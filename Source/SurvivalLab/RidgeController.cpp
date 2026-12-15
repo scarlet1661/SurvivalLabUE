@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogRun.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "Components/InputComponent.h"
@@ -23,15 +24,28 @@ void ARidgeController::BeginPlay()
     Super::BeginPlay();
     if(!IsLocalController())return;
 #if !UE_BUILD_SHIPPING
-    for(auto Param:{TEXT("RidgeCheck"),TEXT("RidgeReel"),TEXT("RidgeNet"),TEXT("RidgeRoute"),TEXT("RidgeInput"),TEXT("RidgeProfile"),TEXT("RidgeAudio"),TEXT("RidgeRival")})
+    for(auto Param:{TEXT("RidgeCheck"),TEXT("RidgeStride"),TEXT("RidgeReel"),TEXT("RidgeNet"),TEXT("RidgeRoute"),TEXT("RidgeInput"),TEXT("RidgeProfile"),TEXT("RidgeAudio"),TEXT("RidgeRival"),TEXT("RidgeFog"),TEXT("RidgeRecover"),TEXT("RidgeContest"),TEXT("RidgeGates")})
         bTesting|=FParse::Param(FCommandLine::Get(),Param);
+    for(auto Param:{TEXT("RidgeFog"),TEXT("RidgeRecover"),TEXT("RidgeContest"),TEXT("RidgeGates")})
+        bFogCheck|=FParse::Param(FCommandLine::Get(),Param);
+    if(bFogCheck&&Voyage()){Checks=Voyage()->CheckTotal;Fails=Voyage()->Rejected;}
 #endif
     if(PlayerCameraManager){PlayerCameraManager->ViewPitchMin=-72;PlayerCameraManager->ViewPitchMax=72;}
     FocusLost=FCoreDelegates::ApplicationWillDeactivateDelegate.AddUObject(this,&ARidgeController::LostFocus);
     Reactivate=FCoreDelegates::ApplicationHasReactivatedDelegate.AddUObject(this,&ARidgeController::RegainFocus);
     SetCapture(false);
+    if(auto* V=Voyage())
+    {
+        Sensitivity=V->Sensitivity;Volume=V->Volume;
+        if(GetNetMode()==NM_Standalone&&GetWorld()->GetMapName().EndsWith(TEXT("Fogline")))
+        {
+            V->Load();
+            bStartDepot=V->bBackToCamp;
+            V->bBackToCamp=true;
+        }
+    }
     SetMix(Volume);
-    Notice(TEXT("RIDGE 06     /     W + hold SPACE to climb     /     F1 controls"));
+    if(!InFog()&&Page==EFogPage::Field)Notice(TEXT("RIDGE 06     /     W + hold SPACE to climb     /     F1 controls"));
 }
 void ARidgeController::EndPlay(const EEndPlayReason::Type Why)
 {
@@ -41,12 +55,17 @@ void ARidgeController::EndPlay(const EEndPlayReason::Type Why)
 }
 void ARidgeController::OnPossess(APawn* InPawn){Super::OnPossess(InPawn);ResetHeld();}
 void ARidgeController::OnUnPossess(){ResetHeld();Super::OnUnPossess();}
-void ARidgeController::LostFocus(){if(!bTesting){ResetHeld();SetCapture(false);}}
+void ARidgeController::LostFocus()
+{
+    if(bTesting)return;
+    ResetHeld();SetCapture(false);
+    if(auto* Run=Fog();Run&&Run->bReady&&Page==EFogPage::Field&&!bChangingWorld)ViewPage(EFogPage::Pause);
+}
 void ARidgeController::RegainFocus(){MouseAccum=FVector2D::ZeroVector;CaptureTime=GetWorld()->GetTimeSeconds();}
 void ARidgeController::SetCapture(bool On)
 {
     MouseAccum=FVector2D::ZeroVector;CaptureTime=GetWorld()->GetTimeSeconds();
-    bCaptured=On&&!bTesting&&!bMenu&&!bBag&&!bHelp;
+    bCaptured=On&&!bTesting&&!bMenu&&!bBag&&!bHelp&&Page==EFogPage::Field&&!bChangingWorld;
     if(!IsLocalController()||bTesting||!GetWorld()->GetGameViewport())return;
     bShowMouseCursor=!bCaptured;
     if(bCaptured)
@@ -80,11 +99,13 @@ void ARidgeController::SetupInputComponent()
         EKeys::MiddleMouseButton,EKeys::LeftMouseButton,EKeys::RightMouseButton,EKeys::C,EKeys::J,EKeys::H,EKeys::L,
         EKeys::Tab,EKeys::F,EKeys::Escape,EKeys::M,EKeys::One,EKeys::Four,EKeys::Up,EKeys::Down,EKeys::Left,
         EKeys::Right,EKeys::Enter,EKeys::Delete,EKeys::Home,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,
-        EKeys::MouseScrollUp,EKeys::MouseScrollDown,EKeys::Equals,EKeys::Hyphen,EKeys::V,EKeys::B,EKeys::R};
+        EKeys::MouseScrollUp,EKeys::MouseScrollDown,EKeys::Equals,EKeys::Hyphen,EKeys::V,EKeys::B,EKeys::R,
+        EKeys::F6,EKeys::G,EKeys::I,EKeys::K,EKeys::N,EKeys::P,EKeys::T,EKeys::U,EKeys::Y,EKeys::Two,EKeys::Three,
+        EKeys::Five,EKeys::Six,EKeys::LeftBracket,EKeys::RightBracket};
     for(const FKey& K:Keys)
     {
-        InputComponent->BindKey(K,IE_Pressed,this,&ARidgeController::Key);
-        InputComponent->BindKey(K,IE_Released,this,&ARidgeController::KeyUp);
+        InputComponent->BindKey(K,IE_Pressed,this,&ARidgeController::Key).bExecuteWhenPaused=true;
+        InputComponent->BindKey(K,IE_Released,this,&ARidgeController::KeyUp).bExecuteWhenPaused=true;
     }
 }
 void ARidgeController::ForwardInput(float Value){Forward=Value;}
@@ -132,8 +153,8 @@ void ARidgeController::Hotkey(FKey K){Key(K);KeyUp(K);}
 void ARidgeController::Key(FKey K)
 {
     auto* Ch=Runner();
-    if(!Ch)return;
-    if(K==EKeys::LeftMouseButton){OnClick();return;}
+    if(!Ch||bStartDepot)return;
+    if(FogKey(K))return;
     if(K==EKeys::Escape)
     {
         if(bBag){bWasActive=false;ToggleBag();}
@@ -196,17 +217,30 @@ void ARidgeController::KeyUp(FKey K)
 {
     if(K==EKeys::LeftMouseButton&&bMouseSpace){bMouseSpace=false;KeyUp(EKeys::SpaceBar);}
     Held.Remove(K);
+    if((K==EKeys::K||K==EKeys::RightMouseButton)&&Fog()&&Runner())
+        Runner()->bClose=Held.Contains(EKeys::K)||Held.Contains(EKeys::RightMouseButton);
     if(K==EKeys::W){bTapSprint=bWDown=false;}
     if(auto* Ch=Runner())
     {
         if(K==EKeys::MiddleMouseButton)Ch->bFreeLook=false;
-        if(K==EKeys::SpaceBar&&!bBag&&!bHelp&&!bMenu)Ch->Space(false);
+        if(K==EKeys::SpaceBar&&!bBag&&!bHelp&&!bMenu&&Page==EFogPage::Field)Ch->Space(false);
     }
 }
 void ARidgeController::ApplyAxes(float Dt)
 {
     auto* Ch=Runner();
-    if(!Ch||bBag||bHelp||bMenu)return;
+    if(!Ch||bBag||bHelp||bMenu||Page!=EFogPage::Field||bChangingWorld)return;
+    if(auto* Run=Fog();Run&&Run->bReady)
+    {
+        const int32 Horizontal=int32(Held.Contains(EKeys::Right))-int32(Held.Contains(EKeys::Left));
+        const int32 Vertical=int32(Held.Contains(EKeys::Up))-int32(Held.Contains(EKeys::Down));
+        if(Horizontal||Vertical)
+        {
+            const float Rate=Ch->bClose?47.f:99.f;
+            AddYawInput(Horizontal*Rate*Dt);AddPitchInput(Vertical*Rate*.72f*Dt);
+        }
+        if(Held.Contains(EKeys::J)||Held.Contains(EKeys::LeftMouseButton))Run->Pulse(0);
+    }
     const bool bAlt=Held.Contains(EKeys::LeftAlt)||Held.Contains(EKeys::RightAlt);
     const bool Walk=Held.Contains(EKeys::LeftControl)||Held.Contains(EKeys::RightControl);
     const int32 Tilt=int32(Held.Contains(EKeys::E))-int32(Held.Contains(EKeys::Q));
@@ -225,7 +259,7 @@ void ARidgeController::ApplyLook()
 {
     auto* Ch=Runner();
     const FVector2D Delta=MouseAccum;MouseAccum=FVector2D::ZeroVector;
-    if(!Ch||bBag||bHelp||bMenu)return;
+    if(!Ch||bBag||bHelp||bMenu||Page!=EFogPage::Field||bChangingWorld)return;
     const float Age=GetWorld()->GetTimeSeconds()-CaptureTime;
     if(!bCaptured||Age<.07f||Delta.Size()>(Age<.30f?115:460))return;
     const auto Scaled=Delta.GetClampedToMaxSize(138.)*(.109*Sensitivity);
@@ -242,10 +276,25 @@ void ARidgeController::ApplyLook()
         AddPitchInput(Scaled.Y);
     }
 }
+void ARidgeController::TickActor(float Dt,ELevelTick Kind,FActorTickFunction& Fn)
+{
+    Super::TickActor(Dt,Kind,Fn);
+#if !UE_BUILD_SHIPPING
+    if(bFogCheck&&Kind==LEVELTICK_PauseTick&&!ShouldPerformFullTickWhenPaused()&&IsLocalController()&&!bChangingWorld)
+        Bench(1.f/60);
+#endif
+}
 void ARidgeController::PlayerTick(float Dt)
 {
     Super::PlayerTick(Dt);
     if(!IsLocalController())return;
+    // Let the character settle and evaluate its pose before pausing the base.
+    if(bStartDepot)
+    {
+        if(!Runner()||GetWorld()->GetTimeSeconds()<.18f)return;
+        bStartDepot=false;
+        ViewPage(EFogPage::Depot);
+    }
 #if !UE_BUILD_SHIPPING
     if(bTesting)Bench(Dt);
 #endif

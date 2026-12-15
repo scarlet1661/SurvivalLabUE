@@ -113,6 +113,8 @@ public:
     void AdvanceTransit(float Dt);
     void FinishTransit(bool Success);
     void UpdatePose(float Dt);
+    void UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,bool bGround);
+    void Footfall(bool bShuffle);
     void UpdateCapsule();
     bool bHoldingSpace=false;
     bool bConsumedSpace=false;
@@ -130,7 +132,18 @@ public:
     FVector PrevFeet=FVector::ZeroVector;
     float PrevYaw=0;
     float TurnOffset=0;
-    float FootDistance=0;
+    struct FFootContact
+    {
+        FVector World=FVector::ZeroVector;
+        FVector Release=FVector::ZeroVector;
+        FVector Offset=FVector::ZeroVector;
+        float Heading=0,FromYaw=0,Pitch=0,FromPitch=0;
+        float Start=0,Duration=0,Progress=0,Duty=.6f,LastPhase=1;
+        bool bPlanted=true;
+    };
+    FFootContact Contact[2];
+    float LastSpeed=0;
+    int NextSupport=1;
     float LastStep=0;
     int32 Sole=0;
     float IdleOffset=0;

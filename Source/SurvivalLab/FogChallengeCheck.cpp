@@ -1,0 +1,264 @@
+#include "RidgeController.h"
+#include "RidgeCharacter.h"
+#include "RidgeRival.h"
+#include "RidgeSession.h"
+#include "FogRun.h"
+#include "FogPoint.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Misc/CommandLine.h"
+
+#if !UE_BUILD_SHIPPING
+void ARidgeController::GateBench()
+{
+    auto* Run=Fog();
+    auto& S=Run->R();auto& Me=Run->Player();auto* Ch=Runner();
+    auto Move=[&](FVector P)
+    {
+        Ch->GetCharacterMovement()->StopMovementImmediately();
+        Ch->SetActorLocation(P+FVector(0,0,92),false,nullptr,ETeleportType::TeleportPhysics);
+    };
+    auto At=[&](int32 I)
+    {
+        Move(Run->Spot(I)+FVector(I<Fog::West?-123:0,0,0));
+        Require(Run->Near(Me)==I,FString::Printf(TEXT("approachable point %d"),I));
+    };
+    auto& L=Voyage()->Ledger;
+    if(Stage==0&&Elapsed>.43f)
+    {
+        for(int I=1;I<S.Runners.Num();++I)
+        {
+            auto& Rival=S.Runners[I];
+            if(Rival.Pilot.IsValid())Rival.Pilot->StopRace();
+            if(Rival.Body.IsValid())Rival.Body->SetActorEnableCollision(false);
+            Rival.Outcome=EFogOutcome::Lost;
+        }
+        Require(S.bPractice&&L.Revision==0,TEXT("test environment isolated from live storage"));
+        Require(Run->Open(40,Me)&&Run->Open(41,Me)&&!Run->Open(42,Me)&&!Run->Open(43,Me)&&!Run->Open(44,Me),TEXT("exact gate defaults"));
+        Require(Run->GateTime(40)==7&&Run->GateTime(41)==7&&Run->GateTime(42)==4&&Run->GateTime(43)==4&&Run->GateTime(44)==3,TEXT("distinct dwell requirements"));
+        At(37);Hotkey(EKeys::F);
+        Require(Me.Order==0&&S.TrainAt<0,TEXT("B cannot precede A"));
+        At(38);Hotkey(EKeys::F);Advance();
+    }
+    else if(Stage==1&&Elapsed>1.f)
+    {
+        Require(S.Decode>.8f&&S.Decode<1.2f,TEXT("decoder started once near echo station"));
+        MaxZ=S.Decode;At(35);Hotkey(EKeys::F);
+        Require(Run->Open(42,Me),TEXT("relay unlocks gate 03"));
+        Advance();
+    }
+    else if(Stage==2&&Elapsed>1.f)
+    {
+        Require(S.Decode==MaxZ,TEXT("leaving radius suspends decoding"));
+        At(36);Hotkey(EKeys::F);
+        Require(Me.Order==1,TEXT("A registers once"));
+        At(37);Hotkey(EKeys::F);const float First=S.TrainAt;Hotkey(EKeys::F);
+        Require(Me.Order==2&&S.TrainAt==First&&FMath::IsNearlyEqual(S.TrainAt,S.Elapsed+24)&&!Run->Open(43,Me),TEXT("train request does not reset or open immediately"));
+        At(38);Advance();
+    }
+    else if(Stage==3&&Elapsed>11.5f)
+    {
+        Require(S.Decode==12.f,TEXT("decoder resumes to a full twelve seconds"));
+        const int32 Cells=Ch->Pack()->Occupied();
+        Ch->Pack()->Capacity=Cells;Hotkey(EKeys::F);
+        Require(!Me.bEcho&&S.EchoBy<0,TEXT("full bag leaves echo available"));
+        Ch->Pack()->Capacity=20;Hotkey(EKeys::F);
+        Require(Me.bEcho&&Ch->Pack()->Occupied()==Cells+1&&FMath::IsNearlyEqual(Ch->Pack()->CargoKg,.7f),TEXT("echo consumes exactly one cell and 0.7 kg"));
+        At(44);Hotkey(EKeys::F);const float Time=S.AirAt;Hotkey(EKeys::F);
+        Require(Time==S.AirAt&&FMath::IsNearlyEqual(S.AirAt,S.Elapsed+14)&&!Run->Open(44,Me),TEXT("air pickup scheduled once"));
+        Move(FVector(4380,3130,0));Advance();
+    }
+    else if(Stage==4&&S.Elapsed>S.TrainAt+.6f)
+    {
+        Require(Run->Open(43,Me)&&!Run->Open(44,Me)&&FMath::Abs(Run->Spot(50).X)<1,TEXT("train arrives on time and visibly stops before air pickup"));
+        if(!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames")))
+        {
+            Move(FVector(0,2820,0));SetControlRotation(FRotator(0,90,0));
+        }
+        Advance();
+    }
+    else if(Stage==5&&Elapsed>.47f)
+    {
+        if(!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames")))TakeFrame(TEXT("fog-10-shuttle"));
+        Advance();
+    }
+    else if(Stage==6&&S.Elapsed>S.AirAt+.22f)
+    {
+        Require(Run->Open(44,Me),TEXT("air pickup opens after fourteen seconds"));
+        At(44);Advance();
+    }
+    else if(Stage==7&&Elapsed>1.1f)
+    {
+        Require(Me.Waiting>=1&&Me.Exit==44,TEXT("air gate dwell counts"));
+        Move(FVector(4380,3130,0));
+        Advance();
+    }
+    else if(Stage==8&&S.Elapsed>S.AirAt+38.25f)
+    {
+        Require(!Run->Open(44,Me)&&Run->Open(43,Me)&&Me.Waiting==0,TEXT("expired air window cannot carry partial progress"));
+        Advance();
+    }
+    else if(Stage==9&&S.Elapsed>S.TrainAt+69.2f)
+    {
+        Require(!Run->Open(43,Me)&&Run->Spot(50).X<-12200,TEXT("train leaves and closes boarding"));
+        Require(S.bSupply&&S.Cache(S.NextFocus)&&S.Cache(S.NextFocus)->Contents.Contains(7),TEXT("supply event creates loot in the world"));
+        At(42);Advance();
+    }
+    else if(Stage==10&&Elapsed>4.12f)
+    {
+        Require(S.bEnded&&Me.Outcome==EFogOutcome::Evacuated&&S.ExitUsed==42,TEXT("relay gate resolves a real timer"));
+        Require(L.Revision==0&&L.Credits==1800&&L.Quantity()==0&&L.Archive==0,TEXT("practice, bonus and archive do not alter persistent data"));
+        EndBench();
+    }
+}
+void ARidgeController::ContestBench()
+{
+    auto* Run=Fog();
+    auto& S=Run->R();auto& Me=Run->Player();auto* Ch=Runner();
+    const bool Rare=FParse::Param(FCommandLine::Get(),TEXT("RidgeVisitor"));
+    const bool Signal=FParse::Param(FCommandLine::Get(),TEXT("RidgeSignal"));
+    const bool Observe=FParse::Param(FCommandLine::Get(),TEXT("RidgeObserve"));
+    const bool Frames=!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames"));
+    if(Stage==0&&Elapsed>.12f)
+    {
+        if(Signal){Advance(30);return;}
+        if(Observe)
+        {
+            Ch->GetCharacterMovement()->DisableMovement();
+            Ch->SetActorEnableCollision(false);
+            Ch->SetActorHiddenInGame(true);
+        }
+        const int32 Expected[]={3,8,15};
+        int Prev=0;
+        for(int Grade=0;Grade<3;++Grade)
+        {
+            FRandomStream Stream(209945);
+            int32 Total=0,Invalid=0;
+            for(int I=0;I<100000;++I)
+            {
+                const int32 Who=Fog::DrawVisitor(Stream,4+Grade*2,Grade);
+                if(Who>0)++Total;
+                if(Who!=-1&&(Who<1||Who>4+Grade*2))++Invalid;
+            }
+            Require(!Invalid&&Total>Prev&&FMath::Abs(Total-1000*Expected[Grade])<400,
+                FString::Printf(TEXT("100000 draws level=%d selected=%d invalid_slot=%d"),Grade,Total,Invalid));
+            Prev=Total;
+        }
+        bool Correct=true;
+        for(int I=1;I<S.Runners.Num();++I)
+        {
+            const auto& Other=S.Runners[I];
+            if(!Other.Pilot.IsValid()||!Other.Body.IsValid()||Other.Body->GetClass()!=Ch->GetClass()){Correct=false;continue;}
+            const int Tier=I==S.Visitor?3:S.Level;
+            Correct&=Other.Pilot->SkillRank==Tier&&Other.Pilot->bExpert==(Tier==3)&&
+                Other.Body->Spec.Sprint==Ch->Spec.Sprint&&Other.Body->Spec.MaxClimb==Ch->Spec.MaxClimb;
+        }
+        Require(Correct,TEXT("difficulty applies to every rival without movement overrides"));
+        if(Rare)Require(S.Visitor==1&&S.Runners[1].Cargo.Contains(7),TEXT("seeded visitor carries a physical high-value item"));
+        if(!Correct){EndBench();return;}
+        ProbeOrigin=S.Runners[1].Body->FootPoint();
+        Advance();
+    }
+    else if(Stage==1&&Elapsed>5.f)
+    {
+        Require(FVector::Dist2D(ProbeOrigin,S.Runners[1].Body.IsValid()?S.Runners[1].Body->FootPoint():S.Runners[1].LastSafe)>320,TEXT("opponent departed using player movement"));
+        if(Frames)TakeFrame(TEXT("fog-11-rivals"));
+        Advance();
+    }
+    else if(Stage==2&&(S.Elapsed>(Observe?120.f:67.f)||S.bEnded||(Observe&&S.Active()==1)))
+    {
+        UE_LOG(LogTemp,Display,TEXT("FOG_CONTEST level=%d visitor=%d ai_loot=%d contacts=%d escapes=%d active=%d time=%.2f"),S.Level,S.Visitor,S.AILoot,S.AIHits,S.Escaped,S.Active(),S.Elapsed);
+        for(const auto& Who:S.Runners)
+        {
+            UE_LOG(LogTemp,Display,TEXT("FOG_PILOT id=%d target=%d goals=%d replans=%d items=%d status=%d position=%s"),Who.Id,Who.Target,Who.Decision,Who.Switches,Who.Collected,int32(Who.Outcome),*Who.LastSafe.ToString());
+        }
+        Require(S.AILoot>=4,TEXT("AI independently collected actual cargo"));
+        Require(S.Escaped>0||S.AIHits>0,TEXT("autonomous extraction or contested signals"));
+        if(Observe)
+        {
+            int32 Exits=0;
+            for(auto& Who:S.Runners)
+                if(Who.Id&&Who.Outcome==EFogOutcome::Evacuated&&Who.Collected>0&&Who.Value()>0&&Who.Waiting>=Run->GateTime(Who.Exit))++Exits;
+            Require(Exits>0&&Exits==S.Escaped,TEXT("rivals independently bank cargo after a full exit hold"));
+            Require(!S.bEnded&&Me.Link==100&&Voyage()->Ledger.Revision==0,TEXT("observation session remains isolated"));
+            EndBench();return;
+        }
+        if(S.bEnded){Require(Me.Outcome==EFogOutcome::Lost,TEXT("contest can eliminate the local runner"));EndBench();return;}
+        Advance(30);
+    }
+    else if(Stage==30)
+    {
+        // Independent signal corridor test. Placement only happens between encounters.
+        for(int I=1;I<S.Runners.Num();++I)
+        {
+            auto& Other=S.Runners[I];
+            if(Other.Pilot.IsValid())Other.Pilot->StopRace();
+            if(!Other.Body.IsValid()||!Other.IsActive())continue;
+            Other.Outcome=EFogOutcome::Lost;Other.Body->SetActorEnableCollision(false);
+            Other.Body->SetActorHiddenInGame(true);
+        }
+        const auto* Mode=GetWorld()->GetAuthGameMode<ARidgeGymMode>();
+        auto* AI=GetWorld()->SpawnActor<ARidgeRivalController>();
+        auto* Counterpart=GetWorld()->SpawnActor<ARidgeCharacter>(Mode->DefaultPawnClass,FVector(1260,0,92),FRotator(0,180,0));
+        if(!AI||!Counterpart){Require(false,TEXT("fixed corridor setup"));EndBench();return;}
+        AI->Possess(Counterpart);AI->SetControlRotation(FRotator(0,180,0));
+        auto& Other=S.Runners[1];
+        Other=FFogRunner{};Other.Id=1;Other.Pilot=AI;Other.Body=Counterpart;Other.NextPlan=S.Elapsed+30;
+        Other.Cargo.Add(7);Run->ApplyCargo(Other);
+        Counterpart->Pack()->Change(ERidgeItem::Scanner,1);Counterpart->Pack()->bScanner=true;
+        Ch->SetActorLocation(FVector(-1250,0,92),false,nullptr,ETeleportType::TeleportPhysics);
+        Ch->GetCharacterMovement()->StopMovementImmediately();
+        Ch->View=ERidgeCamera::Eye;
+        SetControlRotation(FRotator(-1.1f,0,0));
+        S.Pulses.Reset();S.Trails.Reset();
+        Advance(3);
+    }
+    else if(Stage==3&&Elapsed>.45f)
+    {
+        Inject(EKeys::J,true);Advance();
+    }
+    else if(Stage==4&&Elapsed>.13f)
+    {
+        Inject(EKeys::J,false);
+        Require(S.Hits==1&&S.AgeOnContact>.025f&&S.AgeOnContact<.06f,
+            FString::Printf(TEXT("25 m pulse elapsed %.5f s, hits=%d"),S.AgeOnContact,S.Hits));
+        Advance();
+    }
+    else if(Stage==5&&Elapsed>.18f)
+    {
+        Inject(EKeys::J,true);Advance();
+    }
+    else if(Stage==6&&Elapsed>1.14f)
+    {
+        Inject(EKeys::J,false);
+        Require(Me.Tags==1&&S.Runners[1].Outcome==EFogOutcome::Lost,TEXT("shared link reaches zero once"));
+        const auto* Drop=S.Cache(S.NextSerial-1);
+        Require(Drop&&Drop->Contents.Contains(7),TEXT("last competitor's carried item remains in the field"));
+        Me.Link=35;
+        Hotkey(EKeys::H);Advance();
+    }
+    else if(Stage==7&&Elapsed>1.76f)
+    {
+        Require(Me.Link==77&&Ch->Pack()->Pieces(ERidgeItem::Patch)==0,TEXT("restore link once and consume actual patch"));
+        Hotkey(EKeys::R);Advance();
+    }
+    else if(Stage==8&&Elapsed>1.56f)
+    {
+        Require(Me.Charge==12&&Me.Activity==EFogActivity::None,TEXT("recharge finishes"));
+        const int32 Start=S.Blocks;
+        SetControlRotation(FRotator(-7,0,0));
+        MaxZ=Start;Advance();
+    }
+    else if(Stage==9&&Elapsed>.22f)
+    {
+        Hotkey(EKeys::J);Advance();
+    }
+    else if(Stage==10&&Elapsed>.34f)
+    {
+        Require(S.Blocks>MaxZ,TEXT("full segment blocks on solid scenery"));
+        Run->Tag(0,1);Run->Tag(0,1);Run->Tag(0,1);Run->Tag(0,1);
+        Require(S.bEnded&&Me.Outcome==EFogOutcome::Lost&&S.bSaved&&Voyage()->Ledger.Revision==0,TEXT("loss ends a practice mission with no deposit"));
+        EndBench();
+    }
+}
+#endif

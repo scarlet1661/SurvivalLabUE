@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogRun.h"
 #include "RidgeSession.h"
 #include "RidgeCharacter.h"
 #include "Engine/Canvas.h"
@@ -52,6 +53,7 @@ bool ARidgeHUD::DispatchClick(float X,float Y)
         if(D.X<0||D.Y<0||D.X>B.Size.X||D.Y>B.Size.Y)continue;
         if(auto* PC=Cast<ARidgeController>(PlayerOwner))
         {
+            if(B.Key==EKeys::F9){PC->Choice=B.Index;return true;}
             if(B.Key==EKeys::F10){PC->Selected=FMath::Clamp(int32((B.P.Y-(Height-584)*.5f-137)/48),0,5);return true;}
             if(B.Key==EKeys::SpaceBar){PC->bMouseSpace=true;PC->Key(B.Key);return true;}
             if(PC->bBag&&(B.Key==EKeys::Left||B.Key==EKeys::Right)){PC->bHealth=B.Key==EKeys::Right;return true;}
@@ -72,13 +74,14 @@ void ARidgeHUD::DrawHUD()
     Width=Canvas->SizeX/Scale;Height=Canvas->SizeY/Scale;
     float X,Y;
     CursorPos=PC->bShowMouseCursor&&PC->GetMousePosition(X,Y)?FVector2D(X/Scale,Y/Scale):FVector2D(-300,-300);
-    if(PC->bBag)BagView(PC,Ch);
+    if(DrawFog(PC,Ch)){}
+    else if(PC->bBag)BagView(PC,Ch);
     else if(PC->bMenu||PC->bHelp)Guide(PC,Ch);
-    else InField(PC,Ch);
+    else {InField(PC,Ch);if(Ch->View!=ERidgeCamera::Front||!Ch->bClose)EnterFog(PC);}
     if(PC->MessageEnd>GetWorld()->GetTimeSeconds()&&!PC->bHelp&&!PC->bMenu)
     {
-        float At=PC->bBag?Height-59:Height-115;
-        float W=FMath::Max(292.f,PC->Message.Len()*9.4f+44.f);
+        float At=PC->Page!=EFogPage::Field?Height-52:PC->bBag?Height-59:PC->Fog()?Height-149:Height-115;
+        float W=FMath::Max(292.f,PC->Message.Len()*(PC->Fog()||PC->Page!=EFogPage::Field?15.f:9.4f)+44.f);
         Panel((Width-W)*.5f,At,W,32,Card);
         Panel((Width-W)*.5f,At,3,32,Orange);
         Label(PC->Message,Width*.5f,At+7,17,Chalk,true);
@@ -122,7 +125,7 @@ void ARidgeHUD::InField(ARidgeController* PC,ARidgeCharacter* Ch)
             const FVector P=Project(Loc+FVector(0,0,158));
             if(P.Z<=0||P.X/Scale<94||P.Y/Scale<125||P.X/Scale>Width-94||P.Y/Scale>Height-119)continue;
             const float X=P.X/Scale,Y=P.Y/Scale;
-            const FString S=It->Kind==ERidgeStation::Recorder?TEXT("RELAY"):It->Kind==ERidgeStation::Return?TEXT("RETURN"):It->Kind==ERidgeStation::Supply?TEXT("SUPPLY"):It->Kind==ERidgeStation::Locker?TEXT("LOAD"):TEXT("DUMMY");
+            const FString S=It->Kind==ERidgeStation::Recorder?TEXT("RELAY"):It->Kind==ERidgeStation::Return?TEXT("RETURN"):It->Kind==ERidgeStation::Supply?TEXT("SUPPLY"):It->Kind==ERidgeStation::Locker?TEXT("LOAD"):It->Kind==ERidgeStation::Depot?TEXT("DEPOT"):TEXT("DUMMY");
             Panel(X-55,Y-21,110,23,Card);Label(FString::Printf(TEXT("%s  %.0fm"),*S,(Loc-Ch->GetActorLocation()).Size2D()*.01f),X,Y-17,14,It->Kind==Goal?Mint:Chalk,true);
             Ink(X-5,Y+4,X,Y+10,Chalk,2);Ink(X,Y+10,X+5,Y+4,Chalk,2);
         }

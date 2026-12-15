@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogRecord.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -20,6 +21,7 @@
 void ARidgeController::Require(bool OK,const FString& Label)
 {
     ++Checks;if(!OK)++Fails;
+    if(bFogCheck&&Voyage()){Voyage()->CheckTotal=Checks;Voyage()->Rejected=Fails;}
     UE_LOG(LogTemp,Display,TEXT("RIDGE_CHECK %s  %s"),OK?TEXT("PASS"):TEXT("FAIL"),*Label);
 }
 void ARidgeController::TakeFrame(const FString& Stem)
@@ -43,9 +45,11 @@ void ARidgeController::Bench(float Dt)
 {
     if(Stage==9999)return;
     Overall+=Dt;Elapsed+=Dt;
-    if(Overall>90.f){Require(false,FString::Printf(TEXT("timeout stage %d"),Stage));EndBench();return;}
+    if(Overall>(bFogCheck?225.f:90.f)){Require(false,FString::Printf(TEXT("timeout stage %d"),Stage));EndBench();return;}
     auto* Ch=Runner();if(!Ch||!Ch->Record()||!Ch->Pack())return;
-    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeInput")))InputBench();
+    if(bFogCheck)FogBench();
+    else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeStride")))StrideBench();
+    else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeInput")))InputBench();
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeAudio")))AudioBench();
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRival")))RivalBench();
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRoute")))RouteBench(false);

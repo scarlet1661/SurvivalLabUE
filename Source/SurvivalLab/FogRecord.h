@@ -1,0 +1,168 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "GameFramework/SaveGame.h"
+#include "Subsystems/GameInstanceSubsystem.h"
+#include "RidgeTypes.h"
+#include "FogRecord.generated.h"
+
+class AFogRun;
+class ARidgeCharacter;
+class ARidgeRivalController;
+enum class EFogPage : uint8 { Field, Depot, Warehouse, District, Inventory, Pause, Resolve, Confirm, Instructions };
+enum class EFogActivity : uint8 { None, Search, Mend, Charge };
+enum class EFogOutcome : uint8 { Active, Evacuated, Lost, Expired, Abandoned };
+namespace Fog
+{
+    inline constexpr int32 Slots=8;
+    inline constexpr int32 Relay=35, Dispatch=36, Receipt=37, Echo=38, West=40, East=41, North=42, Train=43, Air=44, Shuttle=50, FirstDrop=60;
+    inline constexpr float PulseSpeed=58000.f;
+    struct FGoods { const TCHAR* Title; const TCHAR* Short; int32 Value,Cells; float Kg; };
+    const FGoods& Goods(int32 Id);
+    FString Time(float Seconds);
+    FString Call(int32 Id);
+    FString Site(int32 Id);
+    FString Grade(int32 Level);
+    int32 VisitorChance(int32 Level);
+    int32 DrawVisitor(FRandomStream& Draw,int32 Rivals,int32 Level);
+    struct FSkill
+    {
+        int32 Count;
+        float Reaction,Interval,TurnRate,StopTime,Recovery;
+    };
+    const FSkill& Skill(int32 Level,bool Visitor=false);
+}
+
+USTRUCT()
+struct FFogLedger
+{
+    GENERATED_BODY()
+    UPROPERTY(SaveGame) int32 Revision=0;
+    UPROPERTY(SaveGame) int32 Credits=1800;
+    UPROPERTY(SaveGame) int32 Expeditions=0;
+    UPROPERTY(SaveGame) int32 Returns=0;
+    UPROPERTY(SaveGame) int32 Archive=0;
+    UPROPERTY(SaveGame) int32 Best=0;
+    UPROPERTY(SaveGame) int32 Tier=0;
+    UPROPERTY(SaveGame) int32 Locker=0;
+    UPROPERTY(SaveGame) TArray<int32> Stock;
+    FFogLedger(){Stock.Init(0,Fog::Slots);}
+    bool Valid()const;
+    FString Key()const;
+    int32 Value()const;
+    int32 Quantity()const;
+};
+
+UCLASS()
+class UFogSave : public USaveGame
+{
+    GENERATED_BODY()
+public:
+    UPROPERTY(SaveGame) int32 Format=1;
+    UPROPERTY(SaveGame) FFogLedger Ledger;
+    UPROPERTY(SaveGame) FString Stamp;
+};
+
+struct FFogCache
+{
+    int32 Serial=-1;
+    FVector Position=FVector::ZeroVector;
+    TArray<int32> Contents;
+    int32 ClaimedBy=-1;
+    bool bSearched=false;
+    float Opening=0;
+    int32 Worth()const;
+};
+
+struct FFogRunner
+{
+    TWeakObjectPtr<ARidgeCharacter> Body;
+    TWeakObjectPtr<ARidgeRivalController> Pilot;
+    FVector LastSafe=FVector::ZeroVector;
+    FRotator Rotation=FRotator::ZeroRotator;
+    ERidgeStance Posture=ERidgeStance::Standing;
+    ERidgeCamera Camera=ERidgeCamera::Follow;
+    FRidgeCondition Fitness;
+    TArray<uint8> Gear;
+    bool bLeft=false,bEquipped=true;
+    int32 Id=0,Charge=12,Tags=0,Collected=0,Saves=0;
+    int32 Exit=-1,ActivityNode=-1,Protected=-1,Order=0,Decision=0,Target=-1;
+    int32 Switches=0,Actions=0;
+    float Link=100,Shield=0,Waiting=0,LastHit=-10,NextSignal=0,NextPlan=0,GoalStart=0,LastMoved=0;
+    float ActivityLeft=0,ActivityTime=0,ToolReady=0;
+    FVector Watched=FVector::ZeroVector;
+    TArray<int32> Cargo;
+    TSet<int32> Visited;
+    EFogActivity Activity=EFogActivity::None;
+    EFogOutcome Outcome=EFogOutcome::Active;
+    bool bEcho=false;
+    bool IsActive()const{return Outcome==EFogOutcome::Active;}
+    int32 Value()const;
+    int32 Count(int32 Idx)const;
+    int32 KgTenths()const;
+    void ClearAction(){Activity=EFogActivity::None;ActivityLeft=ActivityTime=0;ActivityNode=-1;}
+};
+struct FFogPulse
+{
+    FVector At=FVector::ZeroVector,Travel=FVector::ZeroVector;
+    int32 Source=-1;
+    float Age=0;
+};
+struct FFogTrace
+{
+    FVector From,To;
+    float Fade;
+    int32 Source;
+    bool bTagged;
+};
+struct FFogRound
+{
+    bool bStarted=false,bAway=false,bPractice=true,bEnded=false,bSaved=false;
+    int32 Seed=0,Level=0,Kit=0,Focus=0,Bonus=0,Paid=0,ExitUsed=-1,MapId=0;
+    int32 RelayBy=-1,EchoBy=-1,Decoder=-1,Hits=0,Sent=0,Blocks=0,AIHits=0,AILoot=0,Actions=0,Escaped=0;
+    int32 NextSerial=Fog::FirstDrop,NextFocus=-1,Visitor=-1;
+    FString NameOf(int32 Id)const{return Visitor>0&&Id==Visitor?TEXT("夜渡 · DUSK"):Fog::Call(Id);}
+    float Elapsed=0,Limit=540,Decode=0,TrainAt=-1,AirAt=-1,SupplyAt=80,LastTag=-10,LastPing=-10,Trip=0;
+    float AgeOnContact=0;
+    FVector Previous=FVector::ZeroVector;
+    bool bSupply=false;
+    TArray<FFogCache> Caches;
+    TArray<FFogRunner> Runners;
+    TArray<FFogPulse> Pulses;
+    TArray<FFogTrace> Trails;
+    TArray<FVector> Trail;
+    TArray<FString> Events;
+    FFogLedger Pending;
+    FRandomStream Random;
+    void News(const FString& Text);
+    FFogCache* Cache(int32 Id);
+    int32 Active()const;
+};
+
+// A voyage outlives world travel. Only the verified depot ledger crosses a process restart.
+UCLASS()
+class SURVIVALLAB_API UFogVoyage : public UGameInstanceSubsystem
+{
+    GENERATED_BODY()
+public:
+    FFogLedger Ledger;
+    FFogRound Round;
+    TWeakObjectPtr<AFogRun> ActiveRun;
+    bool bLoaded=false,bWriteBlocked=false,bPractice=true,bBackToCamp=true;
+    int32 Level=0,Kit=0,MapId=0,Slot=-1;
+    float Volume=1,Sensitivity=1;
+    FString Report;
+    FString SlotName(int32 Idx)const;
+    void Load();
+    bool Commit(FFogLedger Next);
+    bool Sell(int32 Idx);
+    bool Upgrade(bool bSafe);
+    bool Start();
+    int32 Fee()const;
+    bool Suspended()const{return Round.bStarted&&Round.bAway&&!Round.bEnded;}
+    // Bench state survives the same non-seamless travel boundaries as a normal session.
+#if !UE_BUILD_SHIPPING
+    int32 Phase=0,CheckTotal=0,Rejected=0,Expected=0,SampleCount=0;
+    float CheckClock=0;
+    FVector Sample=FVector::ZeroVector;
+#endif
+};

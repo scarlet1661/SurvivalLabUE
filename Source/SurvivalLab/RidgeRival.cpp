@@ -242,7 +242,7 @@ bool ARidgeRivalController::ProcessStop(ARidgeCharacter& Ch,float Dt,float Now,d
         if(Distance<=76)AdvancePoint(Now);
         return !IsRacing();
     }
-    if(Distance>50&&(!bUsedStop||Distance>74))
+    if(Distance>StopRadius&&(!bUsedStop||Distance>StopRadius+24))
     {
         Dwell=0;
         return false;
@@ -268,7 +268,7 @@ bool ARidgeRivalController::ProcessStop(ARidgeCharacter& Ch,float Dt,float Now,d
 
 void ARidgeRivalController::Scan(const ARidgeCharacter& Ch,float Now)
 {
-    NextScan=Now+Choices.FRandRange(.072f,.11f);
+    NextScan=Now+Choices.FRandRange(.079f,.126f)/(1.f+.19f*SkillRank);
     const FVector Eye=RidgeRace::Eyes(Ch);
     const FVector Heading=Ch.AimHeading().Vector();
     const float Radius=FMath::Clamp(SightRadius,0.f,100000.f);
@@ -294,6 +294,11 @@ void ARidgeRivalController::Scan(const ARidgeCharacter& Ch,float Now)
     {
         ReactAt=Now+FMath::Max(.08f,ReactionSeconds)*Choices.FRandRange(.84f,1.19f);
         NextPlay=FMath::Max(NextPlay,ReactAt);
+    }
+    if(Seen)
+    {
+        SampledVelocity=Seen->GetVelocity().GetClampedToMaxSize(580);
+        LastSeenAt=Now;
     }
     VisibleRunner=Seen;
 }
@@ -412,7 +417,24 @@ void ARidgeRivalController::ChoosePlay(ARidgeCharacter& Ch,float Now,const FVect
     bDoSecondMove=false;
     // A player coming around a corner and a player in a long open lane
     // produce different sequences even for the same route and random seed.
-    const int32 Option=ComboIndex++%4;
+    int32 Option=ComboIndex++%4;
+    if(SkillRank==1)
+    {
+        NextPlay=Now+Choices.FRandRange(1.13f,1.57f);
+        if(!bRoom&&Option==1)Option=bFast?0:3;
+    }
+    if(SkillRank>=2)
+    {
+        // Pick a movement from room in the playable scene and the last visible animation.
+        NextPlay=Now+(bExpert?Choices.FRandRange(.78f,1.08f):Choices.FRandRange(.97f,1.39f));
+        const bool Pursuit=ObservedDistance>920;
+        const bool Advance=SampledVelocity.Size2D()>275;
+        if(!bRoom)Option=bFast?0:3;
+        else if(!Pursuit&&Advance&&Option!=3)Option=1;
+        else if(Pursuit&&bFast&&Option==1)Option=0;
+        if(Option==1&&Now-LastDuel<2.1f)Option=3;
+        if(Option==1)LastDuel=Now;
+    }
     if(bFast&&Option==0&&RidgeRace::CanPass(Ch,Ch.GetVelocity().GetSafeNormal2D()*257))
     {
         Ch.PressShift();
@@ -442,9 +464,15 @@ void ARidgeRivalController::Drive(ARidgeCharacter& Ch,FVector Heading,double Dis
     const bool Ground=Ch.GetCharacterMovement()->IsMovingOnGround();
     const bool NearStop=Distance<240&&(Stops.Contains(RouteIndex)||!bManualStops);
     const bool Attention=VisibleRunner.IsValid()&&Now>=ReactAt;
-    const FVector ToSeen=ObservedPoint-RidgeRace::Eyes(Ch);
-    const bool Looking=Attention&&!bClimb&&!Ch.bHoldingSpace&&(Heading|ToSeen.GetSafeNormal2D())>-.56;
-    const bool TravelOnly=bClimb||Ch.bHoldingSpace||NearStop;
+    FVector ToSeen=ObservedPoint-RidgeRace::Eyes(Ch);
+    if(SkillRank>=1&&Attention)
+    {
+        const float Delay=FMath::Clamp(Now-LastSeenAt,0.f,.11f);
+        ToSeen+=SampledVelocity*Delay*(SkillRank==1?.4f:SkillRank==2?.72f:1.f);
+    }
+    const bool Looking=Attention&&!bClimb&&!Ch.bHoldingSpace&&(bExpert||(Heading|ToSeen.GetSafeNormal2D())>-.56-.165*SkillRank);
+    const bool Engage=SkillRank>=1&&Looking&&Distance>195&&ObservedDistance<890+290*SkillRank;
+    const bool TravelOnly=bClimb||Ch.bHoldingSpace||(NearStop&&!Engage);
     if(TravelOnly)Play=EPlay::Travel;
     if(!TravelOnly&&Looking)ChoosePlay(Ch,Now,Heading);
     if(Ch.Transit.IsBusy())return;
@@ -521,6 +549,14 @@ void ARidgeRivalController::Drive(ARidgeCharacter& Ch,FVector Heading,double Dis
     else Ch.FreePitch=Ch.FreeYaw=0;
 
     Face(Ch,Looking?ToSeen:Heading,Dt);
+    if(Engage&&Play==EPlay::Travel&&!ReachSide)
+    {
+        const FVector Across=Ch.GetActorRightVector()*(MoveSide*126);
+        if(!RidgeRace::CanPass(Ch,Across))MoveSide=-MoveSide;
+        Swerve=MoveSide*(.29f+.18f*SkillRank);
+        Tilt=MoveSide;
+        if(ObservedDistance>900)Walk=true;
+    }
     if(Swerve!=0)
     {
         const FVector Curved=(Heading+Ch.GetActorRightVector()*Swerve).GetSafeNormal2D();
@@ -558,7 +594,15 @@ void ARidgeRivalController::Tick(float Dt)
         return;
     }
     const FVector Feet=Ch->FootPoint();
-    if(ProcessStop(*Ch,Dt,Now,FVector::Dist2D(Route[RouteIndex],Feet)))return;
+    if(ProcessStop(*Ch,Dt,Now,FVector::Dist2D(Route[RouteIndex],Feet)))
+    {
+        if(SkillRank>=2&&VisibleRunner.IsValid()&&Now>=ReactAt)
+        {
+            Face(*Ch,ObservedPoint-RidgeRace::Eyes(*Ch),Dt);
+            TrySignal(*Ch,Now);
+        }
+        return;
+    }
     UseKit(*Ch,Now);
     const FVector Delta=Route[RouteIndex]-Feet;
     const double Distance=Delta.Size2D();

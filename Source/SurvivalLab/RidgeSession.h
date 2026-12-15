@@ -31,6 +31,8 @@ public:
     UPROPERTY(EditDefaultsOnly,BlueprintReadOnly,Category=Kit) int32 Capacity=20;
     UPROPERTY(EditDefaultsOnly,BlueprintReadOnly,Category=Kit) float MaxKg=17.f;
     UPROPERTY(Replicated,BlueprintReadOnly,Category=Kit) TArray<uint8> Items;
+    UPROPERTY(Replicated,BlueprintReadOnly,Category=Kit) int32 CargoCells=0;
+    UPROPERTY(Replicated,BlueprintReadOnly,Category=Kit) float CargoKg=0;
     UPROPERTY(Replicated,BlueprintReadOnly,Category=Kit) bool bScanner=false;
     UPROPERTY(Replicated,BlueprintReadOnly,Category=Kit) bool bLeftHand=false;
     UFUNCTION(BlueprintPure,Category=Kit) int32 Pieces(ERidgeItem Item) const;

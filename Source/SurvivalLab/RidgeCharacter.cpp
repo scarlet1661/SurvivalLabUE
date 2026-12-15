@@ -257,6 +257,7 @@ void ARidgeCharacter::ResetCamera()
 {
     PrevFeet=FootPoint();PrevYaw=GetActorRotation().Yaw;TurnOffset=FreeYaw=FreePitch=0;
     EyeHeightOffset=0;CameraZ=158;LastCam=FVector::ZeroVector;Pose=FRidgePose();
+    bInitialPose=true;LastSpeed=0;
 }
 void ARidgeCharacter::Tick(float Dt)
 {

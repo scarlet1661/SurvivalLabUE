@@ -14,7 +14,7 @@ $install=if (Test-Path $vs) { & $vs -products '*' -find 'VC\Tools\MSVC\**\bin\Ho
 if (!$install) {Write-Warning 'MSVC x64 build tools not detected via vswhere. Install game development with C++ before compiling.'}
 else { "MSVC $install" }
 }
-foreach ($name in @('Maps\Ridge06.umap','Silver\SK_SilverH.uasset','Blueprints\BP_PlayerCharacter.uasset','Blueprints\BP_GymMode.uasset','Audio\S_canopy.uasset')) {
+foreach ($name in @('Maps\Fogline.umap','Maps\Ridge06.umap','Maps\NorthRidge.umap','Field\SM_FogDesk.uasset','Silver\SK_SilverH.uasset','Blueprints\BP_PlayerCharacter.uasset','Blueprints\BP_GymMode.uasset','Audio\S_canopy.uasset')) {
     if (!(Test-Path -LiteralPath "$root\Content\Ridge\$name")) {throw "Missing $name"}
 }
 $assets=@(Get-ChildItem -LiteralPath "$root\Content\Ridge" -File -Recurse|Where-Object {$_.Extension -in '.uasset','.umap'})

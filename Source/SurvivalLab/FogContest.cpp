@@ -1,0 +1,229 @@
+#include "FogRun.h"
+#include "FogPoint.h"
+#include "RidgeCharacter.h"
+#include "RidgeRival.h"
+#include "RidgeSession.h"
+#include "RidgeController.h"
+#include "Components/CapsuleComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Engine/World.h"
+
+void AFogRun::Plan(int32 Id)
+{
+    auto& S=R();
+    auto& Who=S.Runners[Id];
+    auto* AI=Who.Pilot.Get();
+    if(!AI||!Who.Body.IsValid()||!Who.IsActive()||Who.Exit>=0)return;
+    const auto* Pawn=Who.Body.Get();
+    const auto Here=Pawn->FootPoint();
+    const auto* Bag=Pawn->Pack();
+    const bool Full=Bag->Occupied()>=Bag->Capacity-1;
+    const bool Expert=S.Visitor==Id;
+    const float Reserve=TimeLeft()-(FVector::Dist2D(Here,Spot(NearestGate(Who)))/250.f+8);
+    const bool ShouldBank=S.Level>=1&&(Reserve<28||Bag->Occupied()>=Bag->Capacity-3||
+        (Who.Value()>=4000&&Who.Link<54&&Who.Shield<=0));
+    const bool Ready=Who.Collected>=(6+Id%3*2)||Full||Who.Value()>=6100||TimeLeft()<55||ShouldBank;
+    const bool Loaded=Who.Cargo.Num()||Who.Order==2||Who.bEcho;
+    const bool Return=Loaded&&(Ready||Who.Link<26+S.Level*7||Who.Decision>11);
+    int32 Goal=-1;
+    if(Return)Goal=NearestGate(Who);
+    else if(Expert&&Who.Decision==0)Goal=Here.X<0?3:4;
+    else if(Expert&&!Who.Visited.Contains(Fog::Relay)&&S.RelayBy<0&&Who.Collected>2)Goal=Fog::Relay;
+    else if(Who.Decision==0&&Id<5)
+    {
+        // Diversify opening goals. After the first stop, choices depend on what the runner has seen and carried.
+        const int32 First[]={0,7,17,23,25};
+        Goal=First[Id];
+    }
+    else if(Id%4==0&&S.RelayBy<0&&!Who.Visited.Contains(Fog::Relay)&&Who.Collected)Goal=Fog::Relay;
+    else if(Id%4==3&&Who.Collected>1&&Who.Order<2&&S.TrainAt<0)Goal=Who.Order==0?Fog::Dispatch:Fog::Receipt;
+    else
+    {
+        double Best=DBL_MAX;
+        for(const auto& C:S.Caches)
+        {
+            if(Who.Visited.Contains(C.Serial))continue;
+            // Closed containers are indistinguishable. A competitor cannot inspect their stock at a distance.
+            const double D=FVector::Dist2D(Here,C.Position);
+            if(C.Serial>=Fog::FirstDrop&&C.Serial!=S.NextFocus&&D>1150)continue;
+            if(D<410&&(C.Contents.IsEmpty()||C.ClaimedBy>=0))continue;
+            if(S.Level>0&&D<840&&C.bSearched&&!C.Contents.Num())
+            {
+                FHitResult Block;
+                if(!GetWorld()->LineTraceSingleByChannel(Block,Here+FVector(0,0,135),C.Position+FVector(0,0,92),
+                    ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(SeenCase),false,Pawn)))continue;
+            }
+            const bool Inner=FMath::Abs(C.Position.X)<1220&&FMath::Abs(C.Position.Y)<1680;
+            const double Score=D*S.Random.FRandRange(.68f+.09f*S.Level,1.24f-.07f*S.Level)-(Inner?190+130*S.Level:0)-(C.Serial==S.NextFocus?470:0);
+            if(Score<Best){Best=Score;Goal=C.Serial;}
+        }
+        if(Goal<0)
+        {
+            if(Loaded)Goal=NearestGate(Who);
+            else{Who.Visited.Reset();Who.NextPlan=S.Elapsed+.55f;return;}
+        }
+    }
+    const bool IsExit=Goal>=Fog::West&&Goal<=Fog::Air;
+    const bool Shortcut=(Expert&&Who.Switches==0)||(Who.Decision+Id)%4<=S.Level+1;
+    const auto Route=Path.To(Here,Spot(Goal),!IsExit,Shortcut);
+    if(Route.Num()==0)
+    {
+        Who.Visited.Add(Goal);Who.NextPlan=S.Elapsed+.48f;
+        ++Who.Decision;return;
+    }
+    Who.Target=Goal;Who.GoalStart=S.Elapsed;Who.LastMoved=S.Elapsed;Who.Watched=Here;++Who.Decision;
+    Who.Actions+=AI->GetActionCount(TEXT("Interact"));
+    AI->SetRoute(Route,false,S.Seed+Id*12071+Who.Decision*271);
+    AI->SetInteractionStops({Route.Num()-1});
+    if(Who.Link<44&&Who.Body->Pack()->Pieces(ERidgeItem::Patch))Action(Id,EFogActivity::Mend);
+    if(Who.Decision%4==1&&Who.ToolReady<=S.Elapsed)Tool(Id);
+    Who.NextPlan=S.Elapsed+.6f;
+}
+void AFogRun::TickPilot(FFogRunner& Who)
+{
+    auto& S=R();
+    auto* AI=Who.Pilot.Get();
+    auto* Ch=Who.Body.Get();
+    if(!AI||!Ch||!Who.IsActive()||Ch->Transit.IsBusy()||Who.Activity!=EFogActivity::None)return;
+    if(Who.Exit!=-1)
+    {
+        if(AI->IsRacing())AI->StopRace();
+        return;
+    }
+    if(Who.Charge<=0||(AI->SkillRank>0&&Who.Charge<=AI->SkillRank+1&&!AI->HasContact()&&S.Elapsed-Who.LastHit>1.7f))
+    {Action(Who.Id,EFogActivity::Charge);return;}
+    if(Who.Link<=Fog::Skill(S.Level,AI->bExpert).Recovery&&Ch->Pack()->Pieces(ERidgeItem::Patch)>0&&S.Elapsed-Who.LastHit>1.48f-.18f*AI->SkillRank)
+    {
+        Action(Who.Id,EFogActivity::Mend);return;
+    }
+    const FVector Here=Ch->FootPoint();
+    if(FVector::DistSquared2D(Here,Who.Watched)>104*104){Who.LastMoved=S.Elapsed;Who.Watched=Here;}
+    if(Who.Target>=0)
+    {
+        if(auto* C=S.Cache(Who.Target);C&&C->bSearched&&!C->Contents.IsEmpty()&&!Who.Visited.Contains(C->Serial)&&
+            FVector::DistSquared2D(Here,C->Position)<=181*181&&C->ClaimedBy<0&&Near(Who)==C->Serial)
+        {
+            Use(Who.Id);
+        }
+    }
+    if(S.Elapsed<Who.NextPlan)return;
+    const bool Stalled=S.Elapsed-Who.LastMoved>4.26f-.54f*AI->SkillRank||S.Elapsed-Who.GoalStart>35;
+    if(Stalled&&AI->IsRacing())
+    {
+        ++Who.Switches;
+        if(Who.Target>=0&&Who.Target<Fog::West)Who.Visited.Add(Who.Target);
+        // Reroute around a changed situation. Never move a pawn to its goal to clear a blockage.
+        auto Route=Path.To(Here,Spot(Who.Target),Who.Target<Fog::West||Who.Target>=Fog::FirstDrop,false);
+        if(!Route.IsEmpty()&&Who.Switches%2==1)
+        {
+            AI->SetRoute(Route,false,S.Seed+Who.Switches*13+Who.Id);
+            AI->SetInteractionStops({Route.Num()-1});
+            Who.LastMoved=Who.GoalStart=S.Elapsed;
+            Who.NextPlan=S.Elapsed+.5f;
+            return;
+        }
+    }
+    if(!AI->IsRacing()||Stalled)
+    {
+        // A blocked or crowded pickup should not send the player back to the same stop forever.
+        if(Who.Target>=0&&S.Cache(Who.Target))Who.Visited.Add(Who.Target);
+        Plan(Who.Id);
+    }
+}
+void AFogRun::Pulse(int32 Id)
+{
+    auto& S=R();
+    if(!bReady||S.bEnded||!S.Runners.IsValidIndex(Id)||Local->Page!=EFogPage::Field)return;
+    auto& Who=S.Runners[Id];
+    auto* Body=Who.Body.Get();
+    if(!Who.IsActive()||!Body||Who.Activity!=EFogActivity::None||Who.NextSignal>S.Elapsed||
+        Body->Transit.IsClimb()||!Body->Pack()||!Body->Pack()->bScanner)return;
+    if(Who.Charge<=0){Action(Id,EFogActivity::Charge);return;}
+    if(Id==0&&Body->View==ERidgeCamera::Front){Body->View=ERidgeCamera::Follow;Body->bClose=false;return;}
+
+    const FVector Base=Body->FootPoint();
+    const float H=Body->Stance==ERidgeStance::Standing?159.f:Body->Stance==ERidgeStance::Low?103.f:35.f;
+    const FVector Anchor=Base+FVector(0,0,H-Body->Reach*Body->Reach*9);
+    FVector From=Anchor+Body->GetActorRightVector()*(Body->Lean*23+Body->Reach*49)+Body->GetActorForwardVector()*(Body->Stance==ERidgeStance::Prone?53:10);
+    const FCollisionQueryParams Q(SCENE_QUERY_STAT(FogSignal),false,Body);
+    FHitResult Hit;
+    if(GetWorld()->SweepSingleByChannel(Hit,Anchor,From,FQuat::Identity,ECC_Camera,FCollisionShape::MakeSphere(6),Q))
+        From=Hit.Location;
+    FVector Direction=Body->AimHeading().Vector();
+    if(Id==0)
+    {
+        FVector Eye;FRotator View;
+        Local->GetPlayerViewPoint(Eye,View);
+        FVector Point=Eye+View.Vector()*14300;
+        if(GetWorld()->LineTraceSingleByChannel(Hit,Eye,Point,ECC_Pawn,Q))Point=Hit.ImpactPoint;
+        if(((Point-From)|View.Vector())>4)Direction=(Point-From).GetSafeNormal();
+    }
+    const float Deviation=Body->GetCharacterMovement()->IsFalling()?3.6f:Body->Sprinting()?1.7f:
+        Body->bFreeLook?.95f:Body->bClose?.11f:.26f;
+    const FVector Forward=S.Random.VRandCone(Direction,FMath::DegreesToRadians(Deviation));
+    FFogPulse P;P.Source=Id;P.Travel=Forward*Fog::PulseSpeed;P.At=From;
+    S.Pulses.Add(P);
+    --Who.Charge;Who.NextSignal=S.Elapsed+(Body->bFreeLook?.255f:.176f);
+    if(Id==0)++S.Sent;
+    Body->Cue(TEXT("clank"),.19f,S.Random.FRandRange(1.35f,1.6f));
+    Body->Cue(TEXT("tick"),.15f,S.Random.FRandRange(.91f,1.1f));
+}
+void AFogRun::TickPulses(float Dt)
+{
+    auto& S=R();
+    for(int32 I=S.Trails.Num()-1;I>=0;--I)
+    {
+        S.Trails[I].Fade-=Dt;
+        if(S.Trails[I].Fade<=0)S.Trails.RemoveAtSwap(I);
+    }
+    for(int32 I=S.Pulses.Num()-1;I>=0;--I)
+    {
+        auto& P=S.Pulses[I];
+        const FVector To=P.At+P.Travel*Dt;
+        FHitResult Hit;
+        const auto* Source=S.Runners[P.Source].Body.Get();
+        const bool Touch=GetWorld()->SweepSingleByChannel(Hit,P.At,To,FQuat::Identity,ECC_Pawn,
+            FCollisionShape::MakeSphere(3.5f),FCollisionQueryParams(SCENE_QUERY_STAT(FogFlight),false,Source));
+        int32 Victim=-1;
+        if(Touch&&Hit.GetActor())
+            for(const auto& Candidate:S.Runners)
+                if(Candidate.Id!=P.Source&&Candidate.IsActive()&&Candidate.Body.Get()==Hit.GetActor()){Victim=Candidate.Id;break;}
+        S.Trails.Add({P.At,Touch?Hit.ImpactPoint:To,.061f,P.Source,Victim>=0});
+        if(Touch||P.Age+Dt>.255f)
+        {
+            const int32 SourceIndex=P.Source;
+            if(Touch)S.AgeOnContact=P.Age+Dt*Hit.Time;
+            S.Pulses.RemoveAtSwap(I);
+            if(Victim>=0)Tag(Victim,SourceIndex);
+            else if(Touch)++S.Blocks;
+            if(S.bEnded)return;
+        }
+        else{P.At=To;P.Age+=Dt;}
+    }
+}
+void AFogRun::Tag(int32 Victim,int32 From)
+{
+    auto& S=R();
+    if(Victim==From||!S.Runners.IsValidIndex(Victim)||!S.Runners.IsValidIndex(From)||S.bEnded)return;
+    auto& Target=S.Runners[Victim];
+    auto& Author=S.Runners[From];
+    if(!Target.IsActive())return;
+    const float Cost=24.f;
+    const float Guard=FMath::Min(Cost,Target.Shield);Target.Shield-=Guard;
+    Target.Link=FMath::Max(0.f,Target.Link-Cost+Guard);
+    Target.LastHit=S.Elapsed;
+    if(Target.Activity==EFogActivity::Mend||Target.Activity==EFogActivity::Search)Abort(Target);
+    if(From==0){++S.Hits;S.LastTag=S.Elapsed;Author.Body->Cue(TEXT("snap"),.37f,1.48f);}
+    else ++S.AIHits;
+    if(Victim==0)
+    {
+        Target.Body->Cue(TEXT("thud"),.4f,1.1f);
+        Notify(0,S.NameOf(From)+TEXT(" 干扰了你的连接    /    H  修复"));
+    }
+    if(Target.Link<=0)
+    {
+        ++Author.Tags;
+        if(From==0)Notify(0,S.NameOf(Victim)+TEXT(" 已离线。"));
+        Resolve(Target,EFogOutcome::Lost);
+    }
+}

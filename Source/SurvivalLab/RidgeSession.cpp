@@ -1,4 +1,5 @@
 #include "RidgeSession.h"
+#include "FogRun.h"
 #include "RidgeCharacter.h"
 #include "RidgeController.h"
 #include "GameFramework/PlayerStart.h"
@@ -52,11 +53,11 @@ float URidgePack::Mass(ERidgeItem I){return RidgeItems::IsValidItem(I)?RidgeItem
 int32 URidgePack::Pieces(ERidgeItem I)const{return Items.IsValidIndex(int32(I))?Items[int32(I)]:0;}
 float URidgePack::Kg()const
 {
-    float Total=0; for(int32 I=0;I<Items.Num();++I) Total+=Mass(ERidgeItem(I))*Items[I];return Total;
+    float Total=CargoKg; for(int32 I=0;I<Items.Num();++I) Total+=Mass(ERidgeItem(I))*Items[I];return Total;
 }
 int32 URidgePack::Occupied()const
 {
-    int32 Total=0; for(int32 I=0;I<Items.Num();++I) Total+=Cells(ERidgeItem(I))*Items[I];return Total;
+    int32 Total=CargoCells; for(int32 I=0;I<Items.Num();++I) Total+=Cells(ERidgeItem(I))*Items[I];return Total;
 }
 bool URidgePack::Change(ERidgeItem I,int32 Num)
 {
@@ -72,6 +73,8 @@ void URidgePack::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifeti
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(URidgePack, Items);
+    DOREPLIFETIME(URidgePack, CargoCells);
+    DOREPLIFETIME(URidgePack, CargoKg);
     DOREPLIFETIME(URidgePack, bScanner);
     DOREPLIFETIME(URidgePack, bLeftHand);
 }
@@ -141,6 +144,7 @@ FString ARidgeStation::Prompt(const ARidgeCharacter* V)const
     case ERidgeStation::Recorder:return R->Pack->Pieces(ERidgeItem::Relay)?TEXT("Log collected"):TEXT("Pick up relay log");
     case ERidgeStation::Return:return R->Pack->Pieces(ERidgeItem::Relay)?TEXT("Return relay log"):TEXT("Check run");
     case ERidgeStation::Mannequin:return TEXT("Dummy drill / reset");
+    case ERidgeStation::Depot:return TEXT("打开行动基地");
     default:return R->Pack->Pieces(ERidgeItem::Weight)?TEXT("Return ballast"):TEXT("Load ballast   +5 kg");
     }
 }
@@ -187,6 +191,12 @@ bool ARidgeStation::Activate(ARidgeCharacter* V)
             V->Say(TEXT("Dummy drill active   /   TAB then select wrap and patch"));
         }else return false;
         break;
+    case ERidgeStation::Depot:
+        if(auto* PC=Cast<ARidgeController>(V->GetController());PC&&GetNetMode()==NM_Standalone)
+        {
+            PC->Hotkey(EKeys::F6);break;
+        }
+        return false;
     case ERidgeStation::Locker:
     {
         const bool bHas=B->Pieces(ERidgeItem::Weight)>0;
@@ -206,6 +216,11 @@ ARidgeGymMode::ARidgeGymMode()
 void ARidgeGymMode::BeginPlay()
 {
     Super::BeginPlay();
+    if(GetWorld()->GetMapName().EndsWith(TEXT("NorthRidge"))&&GetNetMode()==NM_Standalone)
+    {
+        GetWorld()->SpawnActor<AFogRun>();
+        return;
+    }
     for(TActorIterator<ARidgeStation> It(GetWorld());It;++It)
     {
         if(It->Kind!=ERidgeStation::Mannequin)continue;

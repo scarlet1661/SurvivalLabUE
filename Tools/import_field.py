@@ -4,7 +4,7 @@ import json,os
 from pathlib import Path
 root=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))
 src=root/'Import'
-data=json.loads((src/'layout.json').read_text())
+data=json.loads((src/os.environ.get('RIDGE_SCENE','layout.json')).read_text())
 base='/Game/Ridge'
 lib=u.EditorAssetLibrary
 tools=u.AssetToolsHelpers.get_asset_tools()

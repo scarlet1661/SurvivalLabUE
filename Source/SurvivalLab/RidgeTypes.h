@@ -12,7 +12,7 @@ UENUM(BlueprintType)
 enum class ERidgeCamera : uint8 { Follow, Eye, Front };
 
 UENUM(BlueprintType,meta=(ScriptName="RidgeStationKind"))
-enum class ERidgeStation : uint8 { Supply, Recorder, Return, Mannequin, Locker };
+enum class ERidgeStation : uint8 { Supply, Recorder, Return, Mannequin, Locker, Depot };
 
 UENUM(BlueprintType)
 enum class ERidgeItem : uint8 { Canteen, Wrap, Patch, Relay, Weight, Scanner, Count UMETA(Hidden) };
@@ -76,6 +76,10 @@ struct FRidgePose
     UPROPERTY(BlueprintReadOnly) float Phase=0;
     UPROPERTY(BlueprintReadOnly) float Stride=0;
     UPROPERTY(BlueprintReadOnly) float Pace=0;
+    float Run=0,Impulse=0,Support=.6f,Arc=0;
+    FVector Ankle[2]={FVector(0,-12.4,6.62),FVector(0,12.4,6.62)};
+    float FootYaw[2]{};
+    float FootPitch[2]{};
     UPROPERTY(BlueprintReadOnly) float Forward=1;
     UPROPERTY(BlueprintReadOnly) float Right=0;
     UPROPERTY(BlueprintReadOnly) float Crouch=0;

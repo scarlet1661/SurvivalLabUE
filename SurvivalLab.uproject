@@ -2,7 +2,7 @@
   "FileVersion": 3,
   "EngineAssociation": "5.8",
   "Category": "Games",
-  "Description": "Ridge 06 | Survival Lab player framework and traversal gym",
+  "Description": "Fogline | Extraction, field depot and Ridge 06 training court",
   "Modules": [
     {
       "Name": "SurvivalLab",

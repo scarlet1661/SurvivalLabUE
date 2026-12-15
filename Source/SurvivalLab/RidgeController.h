@@ -5,6 +5,9 @@
 #include "RidgeTypes.h"
 #include "RidgeController.generated.h"
 class ARidgeCharacter;
+class AFogRun;
+class UFogVoyage;
+enum class EFogPage : uint8;
 
 UCLASS()
 class SURVIVALLAB_API ARidgeController : public APlayerController
@@ -15,6 +18,14 @@ public:
     virtual void BeginPlay()override;
     virtual void SetupInputComponent()override;
     virtual void PlayerTick(float Dt)override;
+    virtual void TickActor(float Dt,ELevelTick Kind,FActorTickFunction& Fn)override;
+    ERidgeCamera TrainingView=ERidgeCamera::Follow;
+    bool bTrainingZoom=false;
+    bool bFogCheck=false;
+    FString StrideData;
+    void StrideBench();
+    void GateBench();
+    void ContestBench();
     virtual void UpdateRotation(float Dt)override;
     void ApplyLook();
     virtual void OnUnPossess() override;
@@ -26,6 +37,16 @@ public:
     UFUNCTION(BlueprintCallable,Category=Ridge) void Notice(const FString& Text);
     UFUNCTION(BlueprintCallable,Category=Ridge) void SetCapture(bool On);
     UFUNCTION(BlueprintCallable,Category=Ridge) void SetMix(float Level);
+    UFogVoyage* Voyage()const;
+    AFogRun* Fog()const;
+    EFogPage Page{};
+    bool bChangingWorld=false;
+    bool bStartDepot=false;
+    int32 Choice=0;
+    void ViewPage(EFogPage NewPage);
+    bool FogKey(FKey K);
+    void Deploy();
+    bool InFog()const;
     void Key(FKey Button);
     void KeyUp(FKey Button);
     void ForwardInput(float A);
@@ -81,6 +102,7 @@ public:
     void InputBench();
     void AudioBench();
     void RivalBench();
+    void FogBench();
     void RouteBench(bool Profile);
     void Inject(FKey Button,bool Down);
     void InjectLook(float X,float Y);
@@ -95,13 +117,21 @@ class SURVIVALLAB_API ARidgeHUD : public AHUD
     GENERATED_BODY()
 public:
     virtual void DrawHUD()override;
-    struct FHotspot{FVector2D P,Size; FKey Key;};
+    struct FHotspot{FVector2D P,Size; FKey Key; int32 Index=-1;};
     TArray<FHotspot> Buttons;
     bool DispatchClick(float X,float Y);
     void Panel(float X,float Y,float W,float H,FLinearColor C);
     void Label(const FString& Text,float X,float Y,float Size,FLinearColor Color,bool Centre=false);
     void Ink(float X1,float Y1,float X2,float Y2,FLinearColor Color,float Thick=1.f);
     void Box(float X,float Y,float W,float H,const FString& Text,FKey Key,bool Active=false);
+    bool DrawFog(ARidgeController* PC,ARidgeCharacter* Ch);
+    void EnterFog(ARidgeController* PC);
+    void Depot(ARidgeController* PC);
+    void FogField(ARidgeController* PC,AFogRun* Run);
+    void FogInventory(ARidgeController* PC,AFogRun* Run);
+    void FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W,float H,bool bFull);
+    void FogMenu(ARidgeController* PC,AFogRun* Run);
+    void ActionButton(float X,float Y,float W,float H,const FString& Text,FKey Key);
     void BagView(ARidgeController* PC,ARidgeCharacter* Ch);
     void Guide(ARidgeController* PC,ARidgeCharacter* Ch);
     void InField(ARidgeController* PC,ARidgeCharacter* Ch);

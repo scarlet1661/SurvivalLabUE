@@ -1,10 +1,14 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Movement','Reel','Pair','Route','Profile','Input','Audio','Rival')][string]$Case='Movement',
+    [ValidateSet('Movement','Stride','Reel','Pair','Route','Profile','Input','Audio','Rival','Fog','Recover','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace')][string]$Case='Movement',
     [string]$Engine='C:\Program Files\Epic Games\UE_5.8\Engine',
     [string]$Game='',
     [int]$Width=1440,[int]$Height=810,
     [int]$Port=17883,
+    [ValidateRange(0,2)][int]$Rank=0,
+    [ValidateSet(30,60,90,120)][int]$FixedRate=60,
+    [switch]$NoFrames,
+    [switch]$Stops,
     [int]$MaxSeconds=420,
     [string]$Suffix=''
 )
@@ -40,7 +44,7 @@ function Wait-RidgeProcess($Job) {
     if (!$Job.Process.WaitForExit($MaxSeconds*1000)){throw "Timeout $($Job.Name)"}
     if(!(Test-Path -LiteralPath $Job.File)){throw "No runtime log for $($Job.Name)"}
     $record=Get-Content -LiteralPath $Job.File
-    $record | Select-String -Pattern 'RIDGE_END|RIDGE_CHECK|RIDGE_FRAME|RIDGE_PERF|RIDGE_RIVAL|RIDGE_AUDIO|Ridge mesh bones|Fatal error|Assertion failed|Ensure condition failed|LogWindows: Error: Error' | ForEach-Object {Write-Host $_.Line}
+    $record | Select-String -Pattern 'RIDGE_END|RIDGE_CHECK|RIDGE_FRAME|RIDGE_PERF|RIDGE_RIVAL|RIDGE_AUDIO|FOG_|Ridge mesh bones|Fatal error|Assertion failed|Ensure condition failed|LogWindows: Error: Error' | ForEach-Object {Write-Host $_.Line}
     if($Job.Process.ExitCode -ne 0 -or !($record -match 'RIDGE_END checks=[0-9]+ failed=0 ') -or ($record -match 'Ensure condition failed|RIDGE_CHECK FAIL|Fatal error|LogTemp: Error:')){throw "Validation failed: $($Job.File)"}
 }
 try {
@@ -62,10 +66,21 @@ try {
         if(($serverLines|Select-String -Pattern 'Join succeeded:').Count -lt 2){throw 'Missing joins in server log'}
         if($serverLines -match 'Ensure condition failed|Fatal error|LogTemp: Error:'){throw 'Server reported an error'}
     } else {
-        $which=@{Movement='-RidgeCheck';Reel='-RidgeReel';Route='-RidgeRoute';Profile='-RidgeProfile';Input='-RidgeInput';Audio='-RidgeAudio';Rival='-RidgeRival'}[$Case]
+        $which=@{Movement='-RidgeCheck';Stride='-RidgeStride';Reel='-RidgeReel';Route='-RidgeRoute';Profile='-RidgeProfile';Input='-RidgeInput';Audio='-RidgeAudio';Rival='-RidgeRival';Fog='-RidgeFog';Recover='-RidgeRecover';Gates='-RidgeGates';Contest='-RidgeContest';Visitor='-RidgeContest';VisitorPlay='-RidgeFog'}[$Case]
+        if($Case -in 'Signal','RouteRace'){$which='-RidgeContest'}
         $paramsList=@('-game',$which)
-        if($Case -ne 'Profile'){$paramsList+=@('-UseFixedTimeStep','-FPS=60')}
-        $single=Start-RidgeProcess $Case $paramsList ($Case -in 'Reel','Profile','Route','Rival')
+        if($Case -in 'Fog','Recover','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace'){
+            if($Case -eq 'Signal'){$paramsList+=@('-RidgeSignal')}
+            if($Case -eq 'RouteRace'){$paramsList+=@('-RidgeObserve')}
+            $paramsList+=@("-RidgeSlot=Proof_$Suffix","-RidgeGrade=$Rank")
+            if($Case -in 'Visitor','VisitorPlay'){$paramsList+=@('-RidgeVisitor')}
+            if($NoFrames){$paramsList+=@('-RidgeNoFrames')}
+        }
+        else {$paramsList=@('/Game/Ridge/Maps/Ridge06')+$paramsList}
+        if($Case -eq 'Stride' -and $NoFrames){$paramsList+=@('-RidgeNoFrames')}
+        if($Case -eq 'Stride' -and $Stops){$paramsList+=@('-RidgeStops')}
+        if($Case -ne 'Profile'){$paramsList+=@('-UseFixedTimeStep',"-FPS=$FixedRate")}
+        $single=Start-RidgeProcess $Case $paramsList (!$NoFrames -and $Case -in 'Reel','Profile','Route','Rival','Stride','Fog','Gates','Contest','Visitor','VisitorPlay')
         Wait-RidgeProcess $single
     }
 } finally {

@@ -49,6 +49,12 @@ public:
     FSimpleDelegate OnInteract;
     FSimpleDelegate OnSignal;
 
+    UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Ridge|Rival")
+    bool bExpert=false;
+    UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Ridge|Rival",meta=(ClampMin="0",ClampMax="3"))
+    int32 SkillRank=0;
+    bool HasContact()const{return VisibleRunner.IsValid();}
+
     UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Ridge|Rival",meta=(ClampMin="0.0"))
     float SightRadius=1950.f;
 
@@ -63,6 +69,7 @@ public:
 
     UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Ridge|Rival",meta=(ClampMin="0.55"))
     float StopSeconds=1.2f;
+    float StopRadius=50.f;
 
     UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Ridge|Rival",meta=(ClampMin="60",ClampMax="540"))
     float TurnDegreesPerSecond=305.f;
@@ -101,7 +108,8 @@ private:
     float NextScan=0,ReactAt=0,NextPulse=0;
     TWeakObjectPtr<ARidgeCharacter> VisibleRunner;
     FVector ObservedPoint=FVector::ZeroVector;
-    float ObservedDistance=0;
+    float ObservedDistance=0,LastSeenAt=-100,LastDuel=-100;
+    FVector SampledVelocity=FVector::ZeroVector;
     FVector Detour=FVector::ZeroVector;
     float DetourUntil=0;
     int32 PassSide=0;

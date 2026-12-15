@@ -1,0 +1,231 @@
+#include "FogRecord.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/CommandLine.h"
+#include "Misc/SecureHash.h"
+
+namespace Fog
+{
+    int32 VisitorChance(int32 Level)
+    {
+        static constexpr int32 Rates[]={3,8,15};
+        return Rates[FMath::Clamp(Level,0,2)];
+    }
+    const FSkill& Skill(int32 Level,bool Visitor)
+    {
+        static const FSkill Bands[]={
+            {4,.48f,.775f,220.f,1.66f,33.f},
+            {6,.345f,.555f,280.f,1.46f,46.f},
+            {8,.238f,.411f,342.f,1.33f,57.f},
+            {1,.157f,.284f,394.f,1.26f,68.f}};
+        return Bands[Visitor?3:FMath::Clamp(Level,0,2)];
+    }
+    int32 DrawVisitor(FRandomStream& Draw,int32 Rivals,int32 Level)
+    {
+        if(Rivals<1||Draw.RandRange(0,99)>=VisitorChance(Level))return -1;
+        return Draw.RandRange(1,Rivals);
+    }
+    const FGoods& Goods(int32 Id)
+    {
+        static const FGoods Table[]={
+            {TEXT("纤维线轴"),TEXT("FX"),220,1,.4f}, {TEXT("车站邮戳"),TEXT("PS"),360,1,.2f},
+            {TEXT("旧式电芯"),TEXT("DC"),470,2,1.1f},{TEXT("棱镜镜片"),TEXT("LS"),620,1,.3f},
+            {TEXT("气象模块"),TEXT("WX"),860,2,1.6f},{TEXT("陶瓷线圈"),TEXT("RC"),1080,3,2.4f},
+            {TEXT("晨霜晶块"),TEXT("IC"),1440,2,1.2f},{TEXT("北岭黑匣"),TEXT("NR"),1960,3,2.9f}};
+        static_assert(UE_ARRAY_COUNT(Table)==Slots);
+        check(Id>=0&&Id<Slots);
+        return Table[Id];
+    }
+    FString Time(float Seconds)
+    {
+        const int32 N=FMath::CeilToInt(FMath::Max(0.f,Seconds));
+        return FString::Printf(TEXT("%02d:%02d"),N/60,N%60);
+    }
+    FString Call(int32 Id)
+    {
+        static const TCHAR* Names[]={TEXT("Silver H"),TEXT("夜航"),TEXT("白鹭"),TEXT("遥灯"),TEXT("陆桥"),TEXT("冬青"),TEXT("鸢尾"),TEXT("青岚"),TEXT("折光")};
+        return Names[FMath::Clamp(Id,0,8)];
+    }
+    FString Site(int32 Id)
+    {
+        switch(Id)
+        {
+            case Relay:return TEXT("中继台");
+            case Dispatch:return TEXT("南线货单 A");
+            case Receipt:return TEXT("编组回执 B");
+            case Echo:return TEXT("回声舱");
+            case West:return TEXT("西门 01");
+            case East:return TEXT("东门 02");
+            case North:return TEXT("北线应急口 03");
+            case Train:return TEXT("南线列车 04");
+            case Air:return TEXT("空运坪 05");
+            default:return Id>=FirstDrop?TEXT("遗留物资"):FString::Printf(TEXT("补给箱 %02d"),Id+1);
+        }
+    }
+    FString Grade(int32 Level)
+    {
+        return Level==0?TEXT("清晨"):Level==1?TEXT("警戒"):TEXT("风暴");
+    }
+}
+int32 FFogLedger::Value()const
+{
+    int32 N=0; for(int I=0;I<Fog::Slots;++I)N+=Stock[I]*Fog::Goods(I).Value;return N;
+}
+int32 FFogLedger::Quantity()const
+{
+    int32 Count=0;for(int32 Num:Stock)Count+=Num;return Count;
+}
+bool FFogLedger::Valid()const
+{
+    if(Revision<0||Revision>=MAX_int32-1||Credits<0||Credits>1000000000||Expeditions<0||Expeditions>10000000||
+       Returns<0||Returns>Expeditions||Archive<0||Archive>Returns||Best<0||Best>2000000||
+       Tier<0||Tier>3||Locker<0||Locker>1||Stock.Num()!=Fog::Slots)return false;
+    for(const int32 Qty:Stock)if(Qty<0||Qty>100000)return false;
+    return true;
+}
+FString FFogLedger::Key()const
+{
+    FString S=FString::Printf(TEXT("Fog1|%d|%d|%d|%d|%d|%d|%d|%d"),Revision,Credits,Expeditions,Returns,Archive,Best,Tier,Locker);
+    for(int32 V:Stock)S+=FString::Printf(TEXT("|%d"),V);
+    return FMD5::HashAnsiString(*S);
+}
+int32 FFogCache::Worth()const
+{
+    int32 Total=0;for(int32 It:Contents)Total+=Fog::Goods(It).Value;return Total;
+}
+int32 FFogRunner::Value()const
+{
+    int32 N=0;for(int32 It:Cargo)N+=Fog::Goods(It).Value;return N;
+}
+int32 FFogRunner::Count(int32 Idx)const
+{
+    int32 N=0;for(int It:Cargo)N+=It==Idx?1:0;return N;
+}
+int32 FFogRunner::KgTenths()const
+{
+    float M=bEcho?.7f:0.f;for(int It:Cargo)M+=Fog::Goods(It).Kg;return FMath::RoundToInt(M*10);
+}
+void FFogRound::News(const FString& Text)
+{
+    Events.Insert(Fog::Time(Elapsed)+TEXT("   ")+Text,0);
+    if(Events.Num()>6)Events.SetNum(6);
+}
+FFogCache* FFogRound::Cache(int32 Id){return Caches.FindByPredicate([Id](const auto& C){return C.Serial==Id;});}
+int32 FFogRound::Active()const
+{
+    int32 N=0;for(const auto& Runner:Runners)N+=Runner.IsActive();return N;
+}
+
+FString UFogVoyage::SlotName(int32 Idx)const
+{
+    FString Base=TEXT("Fogline_Station01_");
+#if !UE_BUILD_SHIPPING
+    FString Key;
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFog"))||FParse::Param(FCommandLine::Get(),TEXT("RidgeRecover"))||
+       FParse::Param(FCommandLine::Get(),TEXT("RidgeContest"))||FParse::Param(FCommandLine::Get(),TEXT("RidgeGates")))
+    {
+        Base=TEXT("Test_Fog_");
+        if(FParse::Value(FCommandLine::Get(),TEXT("RidgeSlot="),Key))
+            for(TCHAR C:Key.Left(48))if(FChar::IsAlnum(C)||C=='_')Base.AppendChar(C);
+        Base+=TEXT("_");
+    }
+#endif
+    return Base+(Idx==0?TEXT("A"):TEXT("B"));
+}
+static UFogSave* ReadFogSlot(const FString& Path)
+{
+    auto* Data=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(Path,0));
+    if(!Data||Data->Format!=1||!Data->Ledger.Valid()||Data->Stamp!=Data->Ledger.Key())return nullptr;
+    return Data;
+}
+void UFogVoyage::Load()
+{
+    if(bLoaded)return;
+    Ledger=FFogLedger{};Slot=-1;
+    int32 Unreadable=0;
+    for(int I=0;I<2;++I)
+    {
+        const auto Name=SlotName(I);
+        if(!UGameplayStatics::DoesSaveGameExist(Name,0))continue;
+        auto* Data=ReadFogSlot(Name);
+        if(!Data){++Unreadable;continue;}
+        if(Slot==-1||Data->Ledger.Revision>Ledger.Revision){Ledger=Data->Ledger;Slot=I;}
+    }
+    bWriteBlocked=Unreadable>0&&Slot==-1;
+    if(Unreadable)Report=bWriteBlocked?TEXT("仓库文件异常，已保留原件。可用练习模式。"):TEXT("已从有效的上一份仓库记录恢复。");
+    if(Slot>=0)bPractice=false;
+    bLoaded=true;
+}
+bool UFogVoyage::Commit(FFogLedger Next)
+{
+    Load();
+    if(bWriteBlocked||Next.Revision!=Ledger.Revision||!Next.Valid())
+    {
+        Report=TEXT("仓库版本或数据异常，已停止写入。");return false;
+    }
+    if(Slot>=0)
+    {
+        auto* Existing=ReadFogSlot(SlotName(Slot));
+        if(!Existing||Existing->Stamp!=Ledger.Key()){Report=TEXT("仓库已在其他窗口改变，已保留现有记录。");return false;}
+    }
+    const int32 Other=Slot==0?1:0;
+    const FString NewSlot=SlotName(Other);
+    if(UGameplayStatics::DoesSaveGameExist(NewSlot,0))
+    {
+        auto* Old=ReadFogSlot(NewSlot);
+        if(Old&&Old->Ledger.Revision>Ledger.Revision){Report=TEXT("发现较新的仓库记录，已停止写入。");return false;}
+    }
+    Next.Revision++;
+    auto* Out=CastChecked<UFogSave>(UGameplayStatics::CreateSaveGameObject(UFogSave::StaticClass()));
+    Out->Ledger=Next;Out->Stamp=Next.Key();
+    if(!UGameplayStatics::SaveGameToSlot(Out,NewSlot,0)){Report=TEXT("未能写入仓库，请检查磁盘空间后重试。");return false;}
+    auto* ReadBack=ReadFogSlot(NewSlot);
+    if(!ReadBack||ReadBack->Stamp!=Next.Key()){Report=TEXT("仓库写入后校验失败，请重试。");return false;}
+    Ledger=Next;Slot=Other;Report.Reset();return true;
+}
+bool UFogVoyage::Sell(int32 Idx)
+{
+    Load();
+    if(Suspended()||Idx>=Fog::Slots||Idx< -1)return false;
+    auto Next=Ledger;
+    int32 Amount=0;
+    for(int I=0;I<Fog::Slots;++I)
+    {
+        if(Idx>=0&&Idx!=I)continue;
+        const int32 Count=Idx==-1?Next.Stock[I]:FMath::Min(Next.Stock[I],1);
+        Amount+=Fog::Goods(I).Value*Count; Next.Stock[I]-=Count;
+    }
+    if(!Amount){Report=TEXT("没有可出售的库存。");return false;}
+    Next.Credits+=Amount;
+    if(!Commit(Next))return false;
+    Report=FString::Printf(TEXT("出售成功    + %d CR"),Amount);return true;
+}
+bool UFogVoyage::Upgrade(bool bSafe)
+{
+    Load();if(Suspended())return false;
+    if((bSafe&&Ledger.Locker)||(!bSafe&&Ledger.Tier>=3)){Report=TEXT("这项改装已经完成。");return false;}
+    const int32 Cost=bSafe?2500:1600+Ledger.Tier*1100;
+    if(Cost>Ledger.Credits){Report=TEXT("余额不足。可出售带回的物资。");return false;}
+    auto Next=Ledger;
+    Next.Credits-=Cost;
+    if(bSafe)++Next.Locker;else ++Next.Tier;
+    if(!Commit(Next))return false;
+    Report=bSafe?TEXT("保险仓已经启用。"):TEXT("背包已扩容 3 格，负重上限增加 2 kg。");return true;
+}
+int32 UFogVoyage::Fee()const{return bPractice||Kit==0?0:Kit==1?240:490;}
+bool UFogVoyage::Start()
+{
+    Load();
+    if(Suspended())return true;
+    const int32 Payment=Fee();
+    if(!bPractice)
+    {
+        if(Ledger.Credits<Payment){Report=TEXT("余额不足，可切换为免费轻装。");return false;}
+        auto Next=Ledger; ++Next.Expeditions;Next.Credits-=Payment;
+        if(!Commit(Next))return false;
+    }
+    Round=FFogRound{};
+    Round.bPractice=bPractice;Round.Level=Level;Round.Kit=Kit;Round.MapId=MapId;Round.Paid=Payment;
+    Round.Seed=FMath::Rand();Round.Random.Initialize(Round.Seed);
+    Round.bStarted=true;Round.Limit=540-Level*60;
+    Report.Reset();return true;
+}

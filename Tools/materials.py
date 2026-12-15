@@ -1,6 +1,8 @@
 """Build the editable shader graphs and assign all six clothing / face sections."""
 import unreal as u
-import json
+import json,os
+only=os.environ.get('RIDGE_MATERIALS','').split(',')
+selected=bool(only[0])
 from pathlib import Path
 lib=u.EditorAssetLibrary
 tools=u.AssetToolsHelpers.get_asset_tools()
@@ -52,6 +54,7 @@ slots=mesh.get_editor_property('materials')
 assert len(slots)==6
 for i,slot in enumerate(slots):
     key=str(slot.get_editor_property('material_slot_name'))
+    if selected and key not in only:continue
     tex={'Hair':'Silk','Iris':'Amber','Skin':'Petal'}.get(key)
     m=mat('M_Silver_'+key)
     m.set_editor_property('used_with_skeletal_mesh',True)
@@ -69,6 +72,12 @@ for i,slot in enumerate(slots):
         wire(base,mix,'A')
         wire(soft,mix,'B')
         base=mix
+    if key in ('Hair','Body','Textile'):
+        palette=node('VectorParameter',-666,296,parameter_name=u.Name('Palette'),default_value=u.LinearColor(1,1,1,1))
+        painted=node('Multiply',-415,-112)
+        wire(base,painted,'A')
+        wire(palette,painted,'B')
+        base=painted
     strength={'Skin':.92,'Hair':.78,'Iris':1.,'Metal':.76,'Textile':.60}.get(key,.70)
     output(scale(base,strength,-206,-200),p.MP_BASE_COLOR)
     output(scale(base,{'Skin':.31,'Hair':.19,'Iris':.53,'Metal':.052}.get(key,.085),-224,6),p.MP_EMISSIVE_COLOR)
@@ -78,9 +87,11 @@ for i,slot in enumerate(slots):
     finish()
     slot.set_editor_property('material_interface',m)
     slots[i]=slot
-mesh.set_editor_property('materials',slots)
-assert lib.save_loaded_asset(mesh,False)
+if not selected:
+    mesh.set_editor_property('materials',slots)
+    assert lib.save_loaded_asset(mesh,False)
 for name in ('Concrete','Enamel','Wood','Leaf','Glass','Peak','Glow','Sky','Rubber'):
+    if selected and name not in only:continue
     m=mat('M_'+name)
     v=node('VertexColor',-946,-192)
     base=v

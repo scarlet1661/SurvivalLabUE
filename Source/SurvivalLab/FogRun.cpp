@@ -1,0 +1,308 @@
+#include "FogRun.h"
+#include "FogPoint.h"
+#include "RidgeCharacter.h"
+#include "RidgeController.h"
+#include "RidgeRival.h"
+#include "RidgeSession.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "EngineUtils.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/CommandLine.h"
+
+AFogRun::AFogRun()
+{
+    PrimaryActorTick.bCanEverTick=true;
+    PrimaryActorTick.TickGroup=TG_PostPhysics;
+    bReplicates=false;
+}
+AFogPoint* AFogRun::Node(int32 Id)const{return Points.FindRef(Id).Get();}
+FVector AFogRun::Spot(int32 Id)const
+{
+    if(const auto* P=Node(Id))return P->GetActorLocation();
+    return FVector::ZeroVector;
+}
+void AFogRun::BeginPlay()
+{
+    Super::BeginPlay();
+    Voyage=GetGameInstance()->GetSubsystem<UFogVoyage>();
+    Voyage->ActiveRun=this;
+    Voyage->Load();
+    if(!R().bStarted||R().bEnded)
+    {
+        // Opening this map directly from the editor is a practice session.
+        Voyage->bPractice=true;
+        Voyage->Start();
+    }
+    for(TActorIterator<AFogPoint> It(GetWorld());It;++It)
+    {
+        if(Points.Contains(It->NodeId))bMapFault=true;
+        Points.Add(It->NodeId,*It);
+    }
+    for(int I=0;I<=Fog::Air;++I)
+    {
+        if(I==39)continue;
+        AFogPoint* P=Node(I);
+        if(!P||(I<Fog::Relay&&(!P->Frame->GetStaticMesh()||!P->Lid->GetStaticMesh())))bMapFault=true;
+    }
+    if(!Node(Fog::Shuttle))bMapFault=true;
+    if(bMapFault){UE_LOG(LogTemp,Error,TEXT("North Ridge is missing unique stations or meshes."));return;}
+    Path.Gather(GetWorld());
+}
+void AFogRun::EndPlay(const EEndPlayReason::Type Why)
+{
+    if(Voyage&&Voyage->ActiveRun.Get()==this)Voyage->ActiveRun.Reset();
+    Super::EndPlay(Why);
+}
+void AFogRun::MakeCache(int32 Id,const FVector& At)
+{
+    auto& Round=R();
+    auto& C=Round.Caches.AddDefaulted_GetRef();
+    C.Serial=Id;C.Position=At;
+    auto& Random=Round.Random;
+    const int32 Bonus=Id>=Fog::FirstDrop?4:FMath::Abs(At.X)<1250?2:0;
+    const int32 Count=Random.RandRange(2,3)+(Bonus>=2?1:0);
+    for(int32 I=0;I<Count;++I)
+    {
+        int32 Kind=FMath::FloorToInt(FMath::Square(Random.FRand())*6.f)+Bonus/2;
+        if(Round.Level>0&&Random.FRand()<.14f*Round.Level)++Kind;
+        C.Contents.Add(FMath::Clamp(Kind,0,7));
+    }
+    if(Id==0){C.Contents[0]=1;C.Contents[1]=3;}
+    if(Bonus>=4)C.Contents[0]=7;
+    C.Contents.Sort([](int32 A,int32 B){return Fog::Goods(A).Value>Fog::Goods(B).Value;});
+}
+AFogPoint* AFogRun::PlaceDrop(FFogCache& C)
+{
+    auto* Actor=GetWorld()->SpawnActor<AFogPoint>(AFogPoint::StaticClass(),C.Position,FRotator::ZeroRotator);
+    if(!Actor)return nullptr;
+    Actor->NodeId=C.Serial;
+    Actor->Frame->SetStaticMesh(Node(0)->Frame->GetStaticMesh());
+    Actor->Lid->SetStaticMesh(Node(0)->Lid->GetStaticMesh());
+    Actor->SetOpening(C.Opening);
+    Points.Add(C.Serial,Actor);
+    return Actor;
+}
+void AFogRun::Prepare()
+{
+    auto& Round=R();
+    const bool Restore=Round.bAway;
+    if(!Restore)
+    {
+#if !UE_BUILD_SHIPPING
+        if(Local->bTesting)
+        {
+            int32 Seed=44131;
+            if(FParse::Param(FCommandLine::Get(),TEXT("RidgeVisitor")))
+            {
+                for(int32 Candidate=1;Candidate<20000;++Candidate)
+                {
+                    FRandomStream Check(Candidate);
+                    if(Fog::DrawVisitor(Check,Fog::Skill(Round.Level).Count,Round.Level)==1){Seed=Candidate;break;}
+                }
+            }
+            Round.Random.Initialize(Round.Seed=Seed);
+        }
+#endif
+        Round.Visitor=Fog::DrawVisitor(Round.Random,Fog::Skill(Round.Level).Count,Round.Level);
+        for(int32 I=0;I<35;++I)MakeCache(I,Spot(I));
+        Round.Previous=Local->Runner()->FootPoint();
+        Round.Trail.Add(Round.Previous);
+        Round.Runners.SetNum(1+Fog::Skill(Round.Level).Count);
+        for(int32 I=0;I<Round.Runners.Num();++I)Round.Runners[I].Id=I;
+        Round.News(TEXT("到达北岭转运站。"));
+    }
+    else
+    {
+        for(auto& Cache:Round.Caches)
+        {
+            if(Cache.Serial>=Fog::FirstDrop)PlaceDrop(Cache);
+            if(auto* P=Node(Cache.Serial))P->SetOpening(Cache.Opening);
+        }
+        Round.News(TEXT("继续行动。"));
+    }
+    SetUp(Player(),Local->Runner(),Restore);
+    for(int32 Id=1;Id<Round.Runners.Num();++Id)
+        if(Round.Runners[Id].IsActive())RestorePilot(Id,Restore);
+    Round.bAway=false;
+    bReady=true;
+    TickTransport();
+    Local->Notice(Restore?TEXT("已恢复本局    /    L  控制视角"):TEXT("向前寻找黄灯补给箱    /    F  搜索    M  地图"));
+    UE_LOG(LogTemp,Display,TEXT("FOG_READY restored=%d actors=%d cases=%d points=%d solids=%d seed=%d visitor=%d"),
+        Restore,Round.Runners.Num(),Round.Caches.Num(),Points.Num(),Path.Blocks.Num(),Round.Seed,Round.Visitor);
+}
+void AFogRun::SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool Restore)
+{
+    Who.Body=Body;
+    auto* Carry=Body->Pack();
+    const bool Rare=Who.Id==R().Visitor;
+    if(Who.Id>0)
+    {
+        static const FLinearColor Pigment[]={
+            {1.f,1.f,1.f},{.33f,.66f,.72f},{.83f,.41f,.31f},{.49f,.58f,.33f},{.66f,.38f,.58f},
+            {.48f,.51f,.78f},{.94f,.72f,.41f},{.32f,.67f,.48f},{.56f,.71f,.95f}};
+        for(FName Slot:{FName(TEXT("Textile")),FName(TEXT("Body")),FName(TEXT("Hair"))})
+        {
+            const int32 N=Body->GetMesh()->GetMaterialIndex(Slot);
+            if(N<0)continue;
+            auto* Surface=Body->GetMesh()->CreateDynamicMaterialInstance(N);
+            FLinearColor Tone=Pigment[Who.Id];
+            if(Rare)Tone=Slot==TEXT("Hair")?FLinearColor(.35f,.22f,.49f):FLinearColor(.097f,.135f,.206f);
+            if(Surface)Surface->SetVectorParameterValue(TEXT("Palette"),Tone);
+        }
+    }
+    const int32 Tier=Who.Id==0?Voyage->Ledger.Tier:Rare?3:R().Level;
+    Carry->Capacity=20+Tier*3;
+    Carry->MaxKg=17+Tier*2;
+    if(Restore)
+    {
+        Carry->Items=Who.Gear;
+        Carry->bScanner=Who.bEquipped;Carry->bLeftHand=Who.bLeft;
+        Body->Vitals->Status=Who.Fitness;
+        Body->View=Who.Camera;
+        Body->GetController()->SetControlRotation(Who.Rotation);
+        Body->SetActorRotation(FRotator(0,Who.Rotation.Yaw,0));
+        Body->GetCharacterMovement()->StopMovementImmediately();
+        Body->SetActorLocation(Who.LastSafe+FVector(0,0,92),false,nullptr,ETeleportType::TeleportPhysics);
+        if(Who.Posture!=ERidgeStance::Standing)Body->SetPosture(Who.Posture,false);
+    }
+    else
+    {
+        const int32 Kit=Who.Id==0?R().Kit:Rare?2:(Who.Id+R().Level)%3;
+        if(Rare)Who.Cargo.Add(7);
+        Carry->Change(ERidgeItem::Scanner,1);Carry->bScanner=true;
+        Carry->Change(ERidgeItem::Canteen,1);
+        Carry->Change(ERidgeItem::Patch,Kit==1?3:1);
+        Who.Shield=Kit==2?40.f:0.f;
+        Who.LastSafe=Body->FootPoint();
+        Who.Watched=Who.LastSafe;Who.LastMoved=R().Elapsed;
+        if(Who.Id==0)
+        {
+            Body->View=ERidgeCamera::Follow;
+            Body->GetController()->SetControlRotation(FRotator(-2,0,0));
+        }
+    }
+    ApplyCargo(Who);
+}
+void AFogRun::RestorePilot(int32 Id,bool Restore)
+{
+    auto& Who=R().Runners[Id];
+    static const FVector Entries[]={
+        FVector(4820,100,93),FVector(-3750,-2450,93),FVector(3760,2420,93),FVector(650,-3675,93),
+        FVector(-4310,2860,93),FVector(3950,-3180,93),FVector(-780,3710,93),FVector(1990,-536,93)};
+    const FVector P=Restore?Who.LastSafe+FVector(0,0,92):Entries[Id-1];
+    UWorld* World=GetWorld();
+    auto* Mode=World->GetAuthGameMode<ARidgeGymMode>();
+    const FRotator Rot=Restore?Who.Rotation:FRotator(0,(-P).Rotation().Yaw,0);
+    FActorSpawnParameters Params;
+    Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+    auto* AI=World->SpawnActor<ARidgeRivalController>();
+    auto* Pawn=World->SpawnActor<ARidgeCharacter>(Mode->DefaultPawnClass,P,FRotator(0,Rot.Yaw,0),Params);
+    if(AI&&Pawn)AI->Possess(Pawn);
+    if(!AI||!Pawn||!Pawn->Pack()||Pawn->GetController()!=AI)
+    {
+        UE_LOG(LogTemp,Error,TEXT("FOG_RIVAL %d could not join the session"),Id);
+        if(AI)AI->Destroy();if(Pawn)Pawn->Destroy();
+        Who.Outcome=EFogOutcome::Lost;return;
+    }
+    Who.Pilot=AI;
+    SetUp(Who,Pawn,Restore);
+    AI->SetControlRotation(Rot);
+    AI->bExpert=R().Visitor==Id;
+    AI->SkillRank=AI->bExpert?3:R().Level;
+    const auto& Brain=Fog::Skill(R().Level,AI->bExpert);
+    AI->SightRadius=2200+AI->SkillRank*260;
+    AI->HalfViewDegrees=56+Id%4;
+    AI->ReactionSeconds=Brain.Reaction;
+    AI->SignalInterval=Brain.Interval;
+    AI->TurnDegreesPerSecond=Brain.TurnRate;
+    AI->StopSeconds=Brain.StopTime;
+    AI->StopRadius=25.f;
+    AI->OnInteract.BindUObject(this,&AFogRun::Use,Id);
+    AI->OnSignal.BindUObject(this,&AFogRun::Pulse,Id);
+    Who.NextPlan=R().Elapsed+.2f+Id*.09f;
+}
+void AFogRun::Tick(float Dt)
+{
+    Super::Tick(Dt);
+    if(!bReady)
+    {
+        Local=Cast<ARidgeController>(GetWorld()->GetFirstPlayerController());
+        if(!Local||!Local->Runner()||!Local->Runner()->Pack())return;
+        if(bMapFault)
+        {
+            Local->Notice(TEXT("关卡资源不完整，按 F6 返回训练场。"));
+            return;
+        }
+        Prepare();
+    }
+    if(!Local||Local->bChangingWorld||Local->Page!=EFogPage::Field||R().bEnded||R().bAway||Dt<=0)return;
+    TickRound(Dt);
+}
+void AFogRun::SendHome(bool Keep)
+{
+    if(!Local||Local->bChangingWorld)return;
+    auto& Round=R();
+    if(Keep&&bReady&&!Round.bEnded)
+    {
+        if(!Player().Body.IsValid())return;
+        if(Player().Body->Transit.IsBusy()||!Player().Body->GetCharacterMovement()->IsMovingOnGround())
+        {
+            Local->Notice(TEXT("落地并结束动作后可暂存本局。"));return;
+        }
+        for(auto& Who:Round.Runners)
+        {
+            if(!Who.IsActive()||!Who.Body.IsValid())continue;
+            auto* Body=Who.Body.Get();
+            auto* Carry=Body->Pack();
+            if(Body->GetCharacterMovement()->IsMovingOnGround()&&!Body->Transit.IsBusy())Who.LastSafe=Body->FootPoint();
+            Who.Gear=Carry->Items;Who.bLeft=Carry->bLeftHand;Who.bEquipped=Carry->bScanner;
+            Who.Rotation=Body->GetControlRotation();Who.Posture=Body->Stance;Who.Fitness=Body->Vitals->Status;Who.Camera=Body->View;
+            Who.Body.Reset();Who.Pilot.Reset();
+        }
+        Round.bAway=true;
+    }
+    else if(!Round.bEnded&&bReady)return;
+    Voyage->bBackToCamp=!Keep;
+    Voyage->Volume=Local->Volume;Voyage->Sensitivity=Local->Sensitivity;
+    Local->ViewPage(EFogPage::Field);
+    Local->bChangingWorld=true;
+    Local->SetCapture(false);
+    UGameplayStatics::OpenLevel(this,TEXT("/Game/Ridge/Maps/Fogline"));
+}
+void AFogRun::Notify(int32 Id,const FString& Text)
+{
+    if(Id==0&&Local)Local->Notice(Text);
+}
+void AFogRun::ApplyCargo(FFogRunner& Who)
+{
+    if(!Who.Body.IsValid()||!Who.Body->Pack())return;
+    auto* Carry=Who.Body->Pack();
+    Carry->CargoKg=Who.KgTenths()*.1f;
+    Carry->CargoCells=Who.bEcho?1:0;
+    for(int Item:Who.Cargo)Carry->CargoCells+=Fog::Goods(Item).Cells;
+}
+bool AFogRun::CanTake(const FFogRunner& Who,int32 Item)const
+{
+    if(!Who.Body.IsValid()||!Who.Body->Pack())return false;
+    const auto* Bag=Who.Body->Pack();
+    const int32 Space=Item<0?1:Fog::Goods(Item).Cells;
+    const float Kg=Item<0?.7f:Fog::Goods(Item).Kg;
+    return Bag->Occupied()+Space<=Bag->Capacity&&Bag->Kg()+Kg<=Bag->MaxKg+.0001f;
+}
+void AFogRun::TickTransport()
+{
+    if(auto* Train=Node(Fog::Shuttle))
+    {
+        float Offset=12800.f;
+        if(R().TrainAt>=0)
+        {
+            const float Remain=R().TrainAt-R().Elapsed;
+            if(Remain>0)Offset=12800.f*FMath::Square(FMath::Min(1.f,Remain/9.f));
+            else Offset=-12800.f*FMath::Square(FMath::Clamp((-Remain-60)/9.f,0.f,1.f));
+        }
+        Train->SetActorLocation(FVector(Offset,4330,0));
+    }
+}
