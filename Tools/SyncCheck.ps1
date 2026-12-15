@@ -1,13 +1,14 @@
 [CmdletBinding()]
-param([string]$Engine='C:\Program Files\Epic Games\UE_5.8\Engine',[switch]$RequireClean,[switch]$FilesOnly)
+param([string]$Engine='',[switch]$RequireClean,[switch]$FilesOnly)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $project=Get-Content "$root\SurvivalLab.uproject" -Raw|ConvertFrom-Json
 if (!$FilesOnly) {
+. "$PSScriptRoot\Engine59.ps1"
+$Engine=Resolve-FogEngine -EnginePath $Engine
 $v=Get-Content "$Engine\Build\Build.version" -Raw|ConvertFrom-Json
 if("$($v.MajorVersion).$($v.MinorVersion)" -ne $project.EngineAssociation){throw 'UE version mismatch'}
-if($v.PatchVersion -ne 4){Write-Warning 'Tested with patch 5.8.4. Align both machines before editing assets.'}
-if(!(Test-Path -LiteralPath "$Engine\Binaries\Win64\UnrealEditor.exe")){throw 'Unreal Editor not found'}
+if($v.PatchVersion -ne 0){Write-Warning 'Reference patch 5.9.0. Align both machines before editing assets.'}
 "Engine $($v.MajorVersion).$($v.MinorVersion).$($v.PatchVersion) CL $($v.Changelist)"
 $vs=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
 $install=if (Test-Path $vs) { & $vs -products '*' -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\cl.exe' | Select-Object -First 1 }

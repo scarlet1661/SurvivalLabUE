@@ -1,0 +1,53 @@
+"""Review recorded UE post-skin samples, not a reimplementation of the motion."""
+import argparse
+import csv
+import itertools
+import math
+from pathlib import Path
+
+
+def longest_contact(rows, hand):
+    longest = 0
+    start = None
+    for r in rows:
+        x, z = (r['Hand_' + hand + '_' + axis] for axis in 'xz')
+        if abs(x) < 4 and 1.0 <= z < 8.5:
+            if start is None:
+                start = r['t']
+            longest = max(longest, r['t'] - start)
+        else:
+            start = None
+    return longest
+
+
+def review(path, geometry):
+    with Path(path).open(encoding='utf-8-sig', newline='') as f:
+        data = [{k: float(v) for k, v in r.items()} for r in csv.DictReader(f)]
+    assert data and all(math.isfinite(q) for r in data for q in r.values())
+    groups = {int(n): list(rows) for n, rows in itertools.groupby(data, lambda r: r['trial'])}
+    assert set(range(11)) <= groups.keys(), 'missing routes'
+    failures = []
+    for n, rows in groups.items():
+        assert all(a['t'] < b['t'] for a, b in zip(rows, rows[1:]))
+        assert rows[0]['alpha'] < .15 and rows[-1]['alpha'] > .98
+        floor = min(r['ground'] for r in rows)
+        deep = max(r['deep'] for r in rows)
+        contact = [longest_contact(rows, hand) for hand in 'LR']
+        print(f'{n:2}   wrists {contact[0]:.3f} {contact[1]:.3f} s   wall {deep:.2f} cm   lowest {floor:.2f} cm')
+        if geometry and not (deep < 1 and -1.5 < floor < 85):
+            failures.append((n, 'skinned positions'))
+        if n in (2, 8):
+            if max(contact) < .032:
+                failures.append((n, 'vault support'))
+        elif n < 11 and min(contact) < .083:
+            failures.append((n, 'grip duration'))
+    if failures:
+        raise AssertionError(failures)
+
+
+if __name__ == '__main__':
+    p = argparse.ArgumentParser()
+    p.add_argument('file', type=Path)
+    p.add_argument('--geometry', action='store_true', help='requires Check.ps1 -Case Climb -Geometry')
+    args = p.parse_args()
+    review(args.file, args.geometry)

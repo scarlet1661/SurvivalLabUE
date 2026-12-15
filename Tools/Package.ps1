@@ -1,14 +1,16 @@
 [CmdletBinding()]
 param(
-    [string]$Engine='C:\Program Files\Epic Games\UE_5.8\Engine',
+    [string]$Engine='',
     [string]$Destination='',
     [switch]$Compiled,
     [switch]$Iterate
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
+. "$PSScriptRoot\Engine59.ps1"
+$Engine=Resolve-FogEngine -EnginePath $Engine
 $project=Join-Path $root 'SurvivalLab.uproject'
-if (!$Destination) { $Destination=Join-Path $root 'Package' }
+if (!$Destination) { $Destination=Join-Path $root 'Package59' }
 if (!(Test-Path -LiteralPath (Join-Path $root 'Content\Ridge\Maps\Fogline.umap'))) {throw 'Fogline missing. Check Git LFS.'}
 if (!(Test-Path -LiteralPath (Join-Path $root 'Content\Ridge\Maps\Ridge06.umap'))) {throw 'Ridge06 missing. Check Git LFS.'}
 if (!(Test-Path -LiteralPath (Join-Path $root 'Content\Ridge\Maps\NorthRidge.umap'))) {throw 'NorthRidge missing. Check Git LFS.'}
@@ -20,8 +22,10 @@ if (!$Compiled) {
     }
 }
 if(!(Test-Path -LiteralPath "$root\Binaries\Win64\SurvivalLab.exe")){throw 'Build the Win64 game target first.'}
+Test-FogTarget "$root\Binaries\Win64\SurvivalLabEditor.target"
+Test-FogTarget "$root\Binaries\Win64\SurvivalLab.target"
 $uat=Join-Path $Engine 'Build\BatchFiles\RunUAT.bat'
-$paramsList=@('BuildCookRun',"-project=$project",'-utf8output','-noP4','-NoCompileEditor','-skipbuild','-NoCompile',
+$paramsList=@('BuildCookRun',"-project=$project",'-utf8output','-noP4','-NoCompileEditor','-skipbuild',
     '-platform=Win64','-clientconfig=Development','-unattended','-cook','-map=/Game/Ridge/Maps/Fogline+/Game/Ridge/Maps/Ridge06+/Game/Ridge/Maps/NorthRidge',
     '-stage',"-stagingdirectory=$Destination",'-pak','-iostore','-compressed','-nodebuginfo','-nocrashreporter',
     '-additionalcookeroptions=-NoSplash -NoSound -NoShaderWorkerCrashDialog -NoLiveCoding')

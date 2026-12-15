@@ -271,10 +271,16 @@ void ARidgeCharacter::Tick(float Dt)
     if(IsLocallyControlled()&&bHoldingSpace&&!bConsumedSpace&&!Transit.IsBusy())
     {
         HeldFor+=Dt;
-        if(HeldFor>.165f&&Clock()-LastRequest>.08f)
+        if(HeldFor>(bGrabInFlight?.044f:.14f)&&Clock()-LastRequest>.054f)
         {
             FRidgeTransit Test;
-            if(CanTraverse(Test)){LastRequest=Clock();ServerTraverse();}
+            LastRequest=Clock();
+            if(bGrabInFlight&&!GetCharacterMovement()->IsFalling())bConsumedSpace=true;
+            else if(CanTraverse(Test))
+            {
+                if(HasAuthority()){Transit=Test;OnRep_Transit();ForceNetUpdate();}
+                else ServerTraverse();
+            }
         }
     }
     if(GetNetMode()!=NM_DedicatedServer)

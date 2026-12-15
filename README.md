@@ -1,16 +1,17 @@
 # Survival Lab · 雾线撤离
 
-Unreal Engine 5.8.4，Win64。开发以此工程为准。网页工作台与《雾线撤离》旧版保留在原仓库，浏览器存档不受这里的开发影响。角色 Silver H 和声音来自原有可编辑源件，场景、动画控制和交互在 UE 内实现。
+Unreal Engine 5.9.0，Win64。开发以此工程为准。网页工作台与《雾线撤离》旧版保留在原仓库，浏览器存档不受这里的开发影响。角色 Silver H 和声音来自原有可编辑源件，场景、动画控制和交互在 UE 内实现。
 
 ## 第一次运行
 
 玩独立包时，完整解压后运行最外层的 SurvivalLab.exe。默认进入雾线撤离的行动基地，鼠标自由。选好后按 Enter 出击，F6 进入基地内的训练场。进入场地后点击空地或按 L 控制视角，Esc 释放并打开设置，F1 查看操作。
 
-参与开发时，在 GitHub Desktop 克隆本仓库的 main 分支，检查 [同步说明](Docs/Sync.md)。只校验同步的工程文件可双击 [CheckSync.cmd](CheckSync.cmd)，无需安装 UE。要构建编辑器模块，可以在根目录运行以下命令。首次构建需要 Visual Studio 2022 的 C++ 生成工具、Windows SDK 和 UE 5.8.4。打开工程无需 Blender。自定义引擎路径可以用参数 -Engine 指定到 Engine 文件夹。
+参与开发时，在 GitHub Desktop 克隆本仓库的 main 分支，检查 [同步说明](Docs/Sync.md)。只校验同步的工程文件可双击 [CheckSync.cmd](CheckSync.cmd)，无需安装 UE。要构建编辑器模块，可以在根目录运行以下命令。首次构建需要 Visual Studio 2022 的 C++ 生成工具、Windows SDK 和 UE 5.9.0。打开工程无需 Blender。自定义引擎路径可以用参数 -Engine 指定到 Engine 文件夹。
 
 ```powershell
 .\Tools\SyncCheck.ps1 -RequireClean
 .\Tools\BuildEditor.ps1
+.\Tools\OpenEditor.ps1
 ```
 
 也可直接双击根目录 [BuildEditor.cmd](BuildEditor.cmd) 编译，成功后用 UE 打开 [SurvivalLab.uproject](SurvivalLab.uproject)。默认地图为 /Game/Ridge/Maps/Fogline，基地常驻加载 Ridge06 子关卡，出击前往 NorthRidge。需要独立版就运行 `.\Tools\Package.ps1`，产物在 Package/Windows。所有 .uasset 和 .umap 都使用 Git LFS。不要把 Saved、Intermediate、Binaries 或安装包提交到仓库。
@@ -36,7 +37,7 @@ Unreal Engine 5.8.4，Win64。开发以此工程为准。网页工作台与《�
 | --- | --- |
 | WASD、Ctrl、Caps Lock 或连按两次 W | 移动、慢走、冲刺 |
 | Shift、Z | 蹲和趴，冲刺中滑行或快速卧倒 |
-| 空格 | 轻按松开跳跃，靠近障碍按住攀爬 |
+| 空格 | 点按跳跃。对准障碍按住翻越，跳起再按住可空中抓边。翻越中松键或按 Shift 仍会完成动作 |
 | Q / E、Alt + Q / E | 探身、缓慢探身 |
 | Alt + A / D、趴下后 Q / E + 空格 | 跨步、侧闪 |
 | C、J、V、按住中键 | 循环视角、变焦、查看角色、自由观察 |
@@ -48,6 +49,7 @@ Unreal Engine 5.8.4，Win64。开发以此工程为准。网页工作台与《�
 
 - [蓝图与关卡](Content/Ridge) 保存角色、游戏模式、实测碰撞、站点和原生资产。移动参数在 BP_PlayerCharacter 的 Motion 类目，站点半径与障碍尺寸由场景实例配置。
 - [运行时](Source/SurvivalLab) 包含输入控制、运动、全身程序化动画、HUD、玩家记录、背包、健康和网络同步。服务器决定交互、翻越和计分。AI 的移动使用同一个角色。
+- `Tools/Check.ps1 -Case Climb -Geometry` 在编辑器回放斜向、贴墙、助跑和空中抓边，检查支撑、落点与变形后网格。`python Tools/ledge_review.py Saved/RidgeTests/ledge.csv --geometry` 核对接触时间和穿入深度。打包版用 `-Case Climb` 回放，逐顶点检查仅在编辑器启用。
 - [测试入口](Tools/Check.ps1) 可选 Movement、Input、Reel、Route、Profile、Audio、Pair、Rival。Movement 包含隔离布置，Route 从默认入口走完整往返，Profile 同路程开渲染且不录制，Audio 只测游戏的离线混音器，Rival 验证 AI 玩家在练习场的视野、交互、翻越与组合动作，Pair 仅使用本机回环上的编辑器服务端和两个客户端。测试日志在 Saved/RidgeTests，测试录入只进 UE。Pair 不能代替互联网联机测试。
 - [制作约定](AGENTS.md) 记录接手边界、艺术目标和原有计划。Blender 和声音制作原件与独立资源归档分开保存。
 - 用 `.\Tools\Check.ps1 -Case Fog -Suffix Run01` 走默认基地、训练、出击、暂存、继续、撤离和仓库。每次用新的后缀。接着以相同后缀运行 Recover 检查进程重开和交易。Gates 检查各出口，Contest 检查对手，Visitor 和 VisitorPlay 定种稀有对手，RouteRace 以旁观状态检查对手自主撤离，Signal 检查信号和物资掉落。Stride 加 -Stops 采集脚步与刹停，用 Python 运行 `Tools/stride_review.py Saved/RidgeTests/stride.csv --verify` 检查脚步。

@@ -48,6 +48,7 @@ void ARidgeController::Bench(float Dt)
     if(Overall>(bFogCheck?225.f:90.f)){Require(false,FString::Printf(TEXT("timeout stage %d"),Stage));EndBench();return;}
     auto* Ch=Runner();if(!Ch||!Ch->Record()||!Ch->Pack())return;
     if(bFogCheck)FogBench();
+    else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeClimb")))ClimbBench();
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeStride")))StrideBench();
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeInput")))InputBench();
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeAudio")))AudioBench();

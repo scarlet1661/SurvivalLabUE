@@ -64,7 +64,7 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
         const float Side=I?1.f:-1.f;
         auto& C=Contact[I];
         const float Open=FMath::Max(0.f,Reach*Side);
-        Targets[I]=Base+Facing.RotateVector(FVector(Side*Low*6+5*Open,Side*(12.4f+2.5f*Low+44*Open),AnkleHeight));
+        Targets[I]=Base+Facing.RotateVector(FVector(Side*Low*6+5*Open,Side*(12.4f+1.1f*Low+44*Open),AnkleHeight));
         if(Reset||!Regular)
         {
             C=FFootContact{};
@@ -95,11 +95,11 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
             const float T=FMath::Max(0.f,(Phase-C.Duty)/(1-C.Duty));
             const float Sine=FMath::Sin(PI*T);
             const float Swing=FMath::Pow(FMath::Max(0.f,Sine),1.42f);
-            const float Height=(12.4f+16.f*P.Run+15.5f*P.Pace)*(1-.56f*Low);
+            const float Height=(11.2f+12.8f*P.Run+12.4f*P.Pace)*(1-.56f*Low);
             const float Lift=Swing*Height*(1.04f+.4f*FMath::Cos(PI*T));
             const float Lead=FMath::Lerp(C.Duty,P.Support,Soft((T-.18f)/.62f));
-            const float Along=Length*(Lead*(.46f-.04f*P.Pace)-Phase+Soft(T));
-            const float SideShift=Side*(12.4f+Low*2.5f-3.f*P.Run-2.f*P.Pace+Swing*2.3f);
+            const float Along=Length*(Lead*(.46f-.04f*P.Pace)-Phase+Soft(T-.068f*Sine*P.Run));
+            const float SideShift=Side*(12.4f+Low*1.1f-5.f*P.Run-1.15f*P.Pace+Swing*1.1f);
             FVector Local(P.Forward*Along+Side*Low*4,SideShift+P.Right*Along,AnkleHeight+Lift);
             // Lead with the outside foot on a lateral step, keep the knees separated.
             Local.Y=Side*FMath::Max(4.,Side*Local.Y);
@@ -130,7 +130,7 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
                 const float Blend=Soft((T-C.Start)/FMath::Max(.025f,1.f-C.Start));
                 C.World=Goal+C.Offset*(1-Blend);
                 C.Heading=C.FromYaw+FMath::FindDeltaAngleDegrees(C.FromYaw,Yaw)*Blend;
-                C.Pitch=(-14.f-21.f*P.Run-14.f*P.Pace)*Swing*FMath::Cos(PI*(T-.12f)*1.52f)*P.Forward;
+                C.Pitch=(-12.f-18.f*P.Run-13.f*P.Pace)*Swing*FMath::Cos(PI*(T-.12f)*1.52f)*P.Forward;
                 C.bPlanted=false;
             }
         }

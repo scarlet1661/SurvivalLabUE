@@ -24,6 +24,7 @@ public:
     bool bFogCheck=false;
     FString StrideData;
     void StrideBench();
+    void ClimbBench();
     void GateBench();
     void ContestBench();
     virtual void UpdateRotation(float Dt)override;

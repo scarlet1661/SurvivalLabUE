@@ -6,6 +6,7 @@ set "GIT_OPTIONAL_LOCKS=0"
 for /d %%G in ("%LOCALAPPDATA%\GitHubDesktop\app-*") do if exist "%%G\resources\app\git\cmd\git.exe" set "DesktopGit=%%G\resources\app\git\cmd"
 if defined DesktopGit set "PATH=%DesktopGit%;%PATH%"
 if not exist ".git" goto missing
+echo Fogline requires Unreal Engine 5.9 for editing. File validation does not launch Unreal.
 git log -1 --format="Revision %%H"
 if errorlevel 1 goto missing
 git status -sb

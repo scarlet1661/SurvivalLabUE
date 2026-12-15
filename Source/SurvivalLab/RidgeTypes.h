@@ -54,6 +54,8 @@ struct FRidgeTransit
     UPROPERTY(BlueprintReadOnly) float StartTime=0.f;
     UPROPERTY(BlueprintReadOnly) float Duration=0.f;
     UPROPERTY(BlueprintReadOnly) int32 Lane=-1;
+    UPROPERTY(BlueprintReadOnly) float GripSpan=19;
+    UPROPERTY(BlueprintReadOnly) bool bAirCatch=false;
     bool IsClimb()const{return Kind==ERidgeAction::Climb||Kind==ERidgeAction::Vault;}
     bool IsBusy()const{return Kind!=ERidgeAction::Free;}
 };
@@ -69,6 +71,15 @@ struct FRidgeCondition
     UPROPERTY(BlueprintReadOnly) bool bAssisted=false;
 };
 
+// Limb goals expressed in the ledge frame. The animation proxy owns a copy.
+struct FSilverLedge
+{
+    FVector Hip=FVector::ZeroVector, Lip=FVector::ZeroVector;
+    FVector Ankle[2]{};
+    float Pitch[2]{},Knee[2]{},Grip[2]{};
+    float Align=0,Weight=0,Bend=0,Twist=0,Span=0;
+};
+
 USTRUCT(BlueprintType)
 struct FRidgePose
 {
@@ -76,6 +87,7 @@ struct FRidgePose
     UPROPERTY(BlueprintReadOnly) float Phase=0;
     UPROPERTY(BlueprintReadOnly) float Stride=0;
     UPROPERTY(BlueprintReadOnly) float Pace=0;
+    FSilverLedge Ledge;
     float Run=0,Impulse=0,Support=.6f,Arc=0;
     FVector Ankle[2]={FVector(0,-12.4,6.62),FVector(0,12.4,6.62)};
     float FootYaw[2]{};

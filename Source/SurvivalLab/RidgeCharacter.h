@@ -113,11 +113,14 @@ public:
     void AdvanceTransit(float Dt);
     void FinishTransit(bool Success);
     void UpdatePose(float Dt);
+    void ComputeLedgePose(FRidgePose& P)const;
     void UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,bool bGround);
     void Footfall(bool bShuffle);
     void UpdateCapsule();
     bool bHoldingSpace=false;
     bool bConsumedSpace=false;
+    bool bGrabInFlight=false;
+    bool bBraceSound=false;
     float HeldFor=0;
     float LastRequest=-1.f;
     float LastUse=-1.f;

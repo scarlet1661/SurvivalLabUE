@@ -24,7 +24,7 @@ void ARidgeController::BeginPlay()
     Super::BeginPlay();
     if(!IsLocalController())return;
 #if !UE_BUILD_SHIPPING
-    for(auto Param:{TEXT("RidgeCheck"),TEXT("RidgeStride"),TEXT("RidgeReel"),TEXT("RidgeNet"),TEXT("RidgeRoute"),TEXT("RidgeInput"),TEXT("RidgeProfile"),TEXT("RidgeAudio"),TEXT("RidgeRival"),TEXT("RidgeFog"),TEXT("RidgeRecover"),TEXT("RidgeContest"),TEXT("RidgeGates")})
+    for(auto Param:{TEXT("RidgeCheck"),TEXT("RidgeStride"),TEXT("RidgeClimb"),TEXT("RidgeReel"),TEXT("RidgeNet"),TEXT("RidgeRoute"),TEXT("RidgeInput"),TEXT("RidgeProfile"),TEXT("RidgeAudio"),TEXT("RidgeRival"),TEXT("RidgeFog"),TEXT("RidgeRecover"),TEXT("RidgeContest"),TEXT("RidgeGates")})
         bTesting|=FParse::Param(FCommandLine::Get(),Param);
     for(auto Param:{TEXT("RidgeFog"),TEXT("RidgeRecover"),TEXT("RidgeContest"),TEXT("RidgeGates")})
         bFogCheck|=FParse::Param(FCommandLine::Get(),Param);
@@ -199,7 +199,7 @@ void ARidgeController::Key(FKey K)
     if(K==EKeys::J)Ch->bClose=!Ch->bClose;
     if(K==EKeys::V){Ch->View=ERidgeCamera::Front;Ch->bClose=!Ch->bClose;}
     if(K==EKeys::MiddleMouseButton)Ch->bFreeLook=true;
-    if(K==EKeys::LeftShift||K==EKeys::RightShift){Ch->PressShift();bSprintLock=bTapSprint=false;}
+    if((K==EKeys::LeftShift||K==EKeys::RightShift)&&!Ch->Transit.IsBusy()){Ch->PressShift();bSprintLock=bTapSprint=false;}
     if(K==EKeys::Z){Ch->PressProne();bSprintLock=bTapSprint=false;}
     if(K==EKeys::SpaceBar)Ch->Space(true);
     if(K==EKeys::F)Ch->UseLocal();
@@ -237,7 +237,8 @@ void ARidgeController::ApplyAxes(float Dt)
         if(Horizontal||Vertical)
         {
             const float Rate=Ch->bClose?47.f:99.f;
-            AddYawInput(Horizontal*Rate*Dt);AddPitchInput(Vertical*Rate*.72f*Dt);
+            if(!Ch->Transit.IsClimb())AddYawInput(Horizontal*Rate*Dt);
+            AddPitchInput(Vertical*Rate*.72f*Dt);
         }
         if(Held.Contains(EKeys::J)||Held.Contains(EKeys::LeftMouseButton))Run->Pulse(0);
     }

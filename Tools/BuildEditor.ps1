@@ -1,8 +1,11 @@
 [CmdletBinding()]
-param([string]$Engine='C:\Program Files\Epic Games\UE_5.8\Engine')
+param([string]$Engine='')
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
+. "$PSScriptRoot\Engine59.ps1"
+$Engine=Resolve-FogEngine -EnginePath $Engine
 & "$PSScriptRoot\SyncCheck.ps1" -Engine $Engine
 & "$Engine\Build\BatchFiles\Build.bat" SurvivalLabEditor Win64 Development "-Project=$root\SurvivalLab.uproject" -WaitMutex -NoHotReloadFromIDE -MaxParallelActions=6
 if($LASTEXITCODE){throw 'Editor build failed. See the first error from UnrealBuildTool.'}
-Write-Output "Open $root\SurvivalLab.uproject"
+Test-FogTarget "$root\Binaries\Win64\SurvivalLabEditor.target"
+Write-Output "Build finished. Launch OpenEditor.cmd to open the UE 5.9 project."

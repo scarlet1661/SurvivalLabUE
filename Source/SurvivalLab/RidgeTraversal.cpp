@@ -3,6 +3,7 @@
 #include "RidgeController.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/BoxComponent.h"
+#include "Engine/OverlapResult.h"
 #include "GameFramework/GameStateBase.h"
 #include "Engine/World.h"
 #include "Net/UnrealNetwork.h"
@@ -69,6 +70,7 @@ void ARidgeCharacter::MoveAxes(float X,float Y)
 void ARidgeCharacter::Modifiers(bool Run,bool SlowWalk,int32 Tilt,int32 Side,bool Slow)
 {
     Tilt=FMath::Clamp(Tilt,-1,1); Side=FMath::Clamp(Side,-1,1);
+    if(Transit.IsClimb()){Tilt=Side=0;}
     if(Side&&(Transit.IsBusy()||GetCharacterMovement()->IsFalling()))Side=0;
     if(Side)
     {
@@ -146,7 +148,9 @@ void ARidgeCharacter::Space(bool Down)
 {
     if(Down)
     {
-        if(bHoldingSpace||Transit.IsBusy()||!GetCharacterMovement()->IsMovingOnGround())return;
+        if(bHoldingSpace||Transit.IsBusy()||bMannequin)return;
+        bGrabInFlight=GetCharacterMovement()->IsFalling();
+        if(!bGrabInFlight&&!GetCharacterMovement()->IsMovingOnGround())return;
         bHoldingSpace=true;bConsumedSpace=false;HeldFor=0;
         if(Stance==ERidgeStance::Prone&&Lean)
         {
@@ -159,7 +163,7 @@ void ARidgeCharacter::Space(bool Down)
     {
         if(!bHoldingSpace)return;
         bHoldingSpace=false;
-        if(Transit.IsBusy()||bConsumedSpace||!GetCharacterMovement()->IsMovingOnGround()||Reach)return;
+        if(Transit.IsBusy()||bConsumedSpace||bGrabInFlight||!GetCharacterMovement()->IsMovingOnGround()||Reach)return;
         if(Stance!=ERidgeStance::Standing){SetPosture(ERidgeStance::Standing,false);return;}
         Jump();LastJump=Clock();Cue(TEXT("fold2"),.19f);
     }
@@ -184,59 +188,118 @@ bool ARidgeCharacter::PlayBurst(ERidgeAction Kind)
     Transit.StartTime=LastBurst=Clock();Transit.Duration=Slide?.72f:.47f;
     OnRep_Transit();ForceNetUpdate();return true;
 }
+namespace
+{
+    // Capsule travels above the lip, the skeleton reaches down to the actual footholds.
+    // All clearance tests and runtime movement use this function, including on clients.
+    FVector LedgeRoute(const FRidgeTransit& T,float Alpha,float Radius,float Half)
+    {
+        const bool Low=T.Kind==ERidgeAction::Vault;
+        const FVector Axis=(T.Destination-T.Lip).GetSafeNormal2D();
+        const float Depth=(T.Destination-T.Lip).Size2D();
+        const float Near=Radius+3.f;
+        const float Gap=(T.Lip-T.Start)|Axis;
+        const float Plant=FMath::Clamp((Gap-Near)*.002f+.043f,.035f,.16f);
+        const float U=FMath::Clamp((Alpha-Plant)/(1-Plant),0.f,1.f);
+        const float Apex=T.Lip.Z+Half+FloorGap+(Low?5.f:6.f);
+        const double Lift=FMath::Lerp(T.Start.Z,double(Apex),double(Smooth((U-.025f)/(Low?.305f:.43f))));
+        const float Crossing=Smooth((U-(Low?.235f:.33f))/(Low?.588f:.61f));
+        FVector At=T.Lip+Axis*FMath::Lerp(-Near,Depth,Crossing);
+        At.Z=FMath::Lerp(Lift,T.Destination.Z,double(Smooth((U-(Low?.776f:.72f))/(Low?.224f:.28f))));
+        if(Alpha<Plant)
+        {
+            At=FMath::Lerp(T.Start,At,1.f-FMath::Square(1.f-Alpha/Plant));
+        }
+        return At;
+    }
+}
 bool ARidgeCharacter::CanTraverse(FRidgeTransit& Plan)const
 {
-    if(bMannequin||Transit.IsBusy()||!GetCharacterMovement()->IsMovingOnGround()||Stance!=ERidgeStance::Standing||Reach)return false;
-    const FVector Feet=FootPoint(), Facing=GetActorForwardVector(), Z=FVector::UpVector;
-    FHitResult Front;
-    const FCollisionQueryParams Q(SCENE_QUERY_STAT(Traverse),false,this);
-    // Only a face in front, confirmed by a top probe and real capsule clearance, can be traversed.
-    if(!GetWorld()->SweepSingleByChannel(Front,Feet+Z*40,Feet+Z*40+Facing*99,FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(5),Q))return false;
-    UBoxComponent* Block=Cast<UBoxComponent>(Front.GetComponent());
-    if(!Block||!Block->GetOwner()->ActorHasTag(TEXT("Obstacle")))return false;
-    const FVector In=-Front.ImpactNormal.GetSafeNormal2D();
-    if(FVector::DotProduct(Facing,In)<.54f)return false;
-    const FVector Rel=Block->GetComponentTransform().InverseTransformPositionNoScale(Front.ImpactPoint);
-    const auto Ext=Block->GetScaledBoxExtent();
-    const bool bX=FMath::Abs(In|Block->GetForwardVector())>.7;
-    const float Depth=bX?Ext.X:Ext.Y,Width=bX?Ext.Y:Ext.X;
-    const FVector Tangent=bX?Block->GetRightVector():Block->GetForwardVector();
-    const float Along=FMath::Clamp(float(bX?Rel.Y:Rel.X),-Width+12,Width-12);
-    const FVector LipXY=Block->GetComponentLocation()-In*Depth+Tangent*Along;
-    FVector Probe=LipXY+In*FMath::Min(10.f,Depth);
-    Probe.Z=Feet.Z;
-    FHitResult Top;
-    if(!GetWorld()->LineTraceSingleByChannel(Top,Probe+Z*(Spec.MaxClimb+8),Probe+Z*20,ECC_Visibility,Q)||Top.GetComponent()!=Block||Top.ImpactNormal.Z<.87)return false;
-    const float Rise=Top.ImpactPoint.Z-Feet.Z;
-    if(Rise<Spec.StepHeight||Rise>Spec.MaxClimb)return false;
-    const bool Low=Rise<=63;
-    const float H=GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
-    FVector Lip=LipXY;Lip.Z=Top.ImpactPoint.Z;
-    FVector Dest=Lip+In*(Low?Depth*2+Spec.Radius+14:FMath::Min(Depth,Spec.Radius+15));
-    if(Low)
+    Plan=FRidgeTransit();
+    const auto* Motion=GetCharacterMovement();
+    const bool Air=Motion->IsFalling();
+    if(bMannequin||Transit.IsBusy()||Stance!=ERidgeStance::Standing||Reach||
+        (!Air&&!Motion->IsMovingOnGround())||(Air&&Motion->Velocity.Z< -545.f))return false;
+    const FVector Feet=FootPoint(),Facing=GetActorForwardVector(),Z=FVector::UpVector;
+    const float H=GetCapsuleComponent()->GetScaledCapsuleHalfHeight(),Radius=GetCapsuleComponent()->GetScaledCapsuleRadius();
+    const FCollisionQueryParams Q(SCENE_QUERY_STAT(RidgeCatch),false,this);
+    const FVector Origin=GetActorLocation();
+    // Evaluate nearby faces in their own coordinate system. A grazing ray must not
+    // miss an entire broad wall or choose the far side of a thin barrier.
+    TArray<FOverlapResult> Nearby;
+    GetWorld()->OverlapMultiByChannel(Nearby,Feet+Z*84,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(119),Q);
+    double Best=TNumericLimits<double>::Max();
+    const auto Capsule=FCollisionShape::MakeCapsule(Radius-.26f,H-.22f);
+    for(const auto& Candidate:Nearby)
     {
-        FHitResult Landing;
-        if(!GetWorld()->LineTraceSingleByChannel(Landing,Dest+Z*12,Dest-Z*(Rise+28),ECC_Visibility,Q)||Landing.ImpactNormal.Z<.8)return false;
-        if(FMath::Abs(Landing.ImpactPoint.Z-Feet.Z)>24)return false;
-        Dest.Z=Landing.ImpactPoint.Z;
+        const auto* B=Cast<ARidgeBarrier>(Candidate.GetActor());
+        if(!B||B->Lane<0||!B->ActorHasTag(TEXT("Obstacle"))||B->Shape.Get()!=Candidate.GetComponent()||B->GetActorUpVector().Z<.995)continue;
+        const auto Ext=B->Shape->GetScaledBoxExtent();
+        const FVector Centre=B->GetActorLocation();
+        const float TopZ=Centre.Z+Ext.Z;
+        const float Rise=TopZ-Feet.Z;
+        if(Rise<(Air?24.f:Spec.StepHeight)||Rise>Spec.MaxClimb||Centre.Z-Ext.Z>Feet.Z+20.f)continue;
+        for(const auto& In:{B->GetActorForwardVector(),-B->GetActorForwardVector(),B->GetActorRightVector(),-B->GetActorRightVector()})
+        {
+            const double Dot=In|Facing;
+            if(Dot<.46)continue;
+            const bool AlongX=FMath::Abs(In|B->GetActorForwardVector())>.8;
+            const float Depth=AlongX?Ext.X:Ext.Y,Width=AlongX?Ext.Y:Ext.X;
+            const FVector Side=Z^In;
+            const float Range=((Centre-Feet)|In)-Depth;
+            const float Offset=(Feet-Centre)|Side;
+            const float Span=FMath::Min(19.f,Width-6.f);
+            if(Range<Radius-1.5f||Range>(Air?83.f:96.f)||Depth<13.f||Span<12.f||FMath::Abs(Offset)>Width+5.f)continue;
+            const float Lateral=(Facing|Side);
+            if((Offset*Lateral)>0&&FMath::Abs(Offset)>Width-4)continue;
+            const float Margin=Width-Span-4.f;
+            const float Along=FMath::Clamp(Offset+Lateral*FMath::Clamp((Range-Radius)*.28f,0.f,13.f),-Margin,Margin);
+            const double Score=Range+FMath::Abs(Along-Offset)*.6+(1.-Dot)*47.;
+            if(Score>=Best)continue;
+            FVector Lip=Centre-In*Depth+Side*Along;Lip.Z=TopZ;
+            const auto Supported=[&](const FVector& P,const UPrimitiveComponent* Surface)
+            {
+                FHitResult Floor;
+                return GetWorld()->LineTraceSingleByChannel(Floor,P+Z*7,P-Z*5,ECC_Visibility,Q)
+                    &&Floor.GetComponent()==Surface&&Floor.ImpactNormal.Z>.88&&FMath::Abs(Floor.ImpactPoint.Z-P.Z)<1.2;
+            };
+            const FVector Seat=Lip+In*7;
+            if(!Supported(Seat-Side*Span,B->Shape)||!Supported(Seat+Side*Span,B->Shape))continue;
+            // Broad low platforms have a real standing destination rather than a
+            // several-metre vault through the middle of the platform.
+            const bool Low=Rise<=63&&Depth<=81.f;
+            FVector Dest=Lip+In*(Low?2*Depth+Radius+14:FMath::Min(Depth,Radius+12.f));
+            if(Low)
+            {
+                FHitResult Landing;
+                if(!GetWorld()->LineTraceSingleByChannel(Landing,Dest+Z*14,Dest-Z*(Rise+105),ECC_Visibility,Q)||
+                    Landing.ImpactNormal.Z<.85||FMath::Abs(Landing.ImpactPoint.Z-Feet.Z)>(Air?86:24))continue;
+                Dest.Z=Landing.ImpactPoint.Z;
+                if(!Supported(Dest+Side*13,Landing.GetComponent())||!Supported(Dest-Side*13,Landing.GetComponent())||
+                    !Supported(Dest+In*16,Landing.GetComponent()))continue;
+            }
+            else if(Depth<18||!Supported(Dest,B->Shape))continue;
+            Dest+=Z*(H+FloorGap);
+            if(GetWorld()->OverlapBlockingTestByChannel(Dest,FQuat::Identity,ECC_Pawn,Capsule,Q))continue;
+            FRidgeTransit Test;
+            Test.Kind=Low?ERidgeAction::Vault:ERidgeAction::Climb;
+            Test.Start=Origin;Test.Destination=Dest;Test.Lip=Lip;
+            Test.GripSpan=Span;Test.bAirCatch=Air;
+            Test.Duration=(Low?.72f+FMath::Max(0.f,Depth-22)*.0034f:.85f+Rise*.00335f)
+                *(Sprinting()?.88f:1.f)+FMath::Max(0.f,Range-60.f)*.0021f;
+            Test.StartTime=Clock();Test.Lane=B->Lane;
+            FVector Last=Origin;
+            bool Clear=true;
+            for(int I=1;I<=14;++I)
+            {
+                const auto Next=LedgeRoute(Test,I/14.f,Radius,H);
+                if(GetWorld()->SweepTestByChannel(Last,Next,FQuat::Identity,ECC_Pawn,Capsule,Q)){Clear=false;break;}
+                Last=Next;
+            }
+            if(Clear){Plan=Test;Best=Score;}
+        }
     }
-    Dest+=Z*(H+FloorGap);
-    const float Peak=Lip.Z+H+FloorGap+7;
-    const auto Capsule=FCollisionShape::MakeCapsule(Spec.Radius-.4f,H-.35f);
-    // Move to arm's reach before lifting. Check the exact approach, vertical and
-    // overhead segments against the same capsule the character will sweep.
-    FVector Approach=Lip-In*(Spec.Radius+2.f);Approach.Z=GetActorLocation().Z;
-    const FVector A(Approach.X,Approach.Y,Peak),B(Dest.X,Dest.Y,Peak);
-    if(GetWorld()->SweepTestByChannel(GetActorLocation(),Approach,FQuat::Identity,ECC_Pawn,Capsule,Q)
-        ||GetWorld()->SweepTestByChannel(Approach,A,FQuat::Identity,ECC_Pawn,Capsule,Q)
-        ||GetWorld()->SweepTestByChannel(A,B,FQuat::Identity,ECC_Pawn,Capsule,Q)
-        ||GetWorld()->SweepTestByChannel(B,Dest,FQuat::Identity,ECC_Pawn,Capsule,Q))return false;
-    Plan.Kind=Low?ERidgeAction::Vault:ERidgeAction::Climb;
-    Plan.Start=GetActorLocation();Plan.Destination=Dest;Plan.Lip=Lip;
-    Plan.Duration=(Low?.78f+(Depth-22)*.0025f:1.02f+Rise*.0024f)*(Sprinting()?.86f:1.f);
-    Plan.StartTime=Clock();
-    for(int32 I=0;I<4;++I)if(Block->GetOwner()->ActorHasTag(FName(*FString::Printf(TEXT("Lane%d"),I))))Plan.Lane=I;
-    return true;
+    return Plan.IsClimb();
 }
 void ARidgeCharacter::ServerTraverse_Implementation()
 {
@@ -248,10 +311,11 @@ void ARidgeCharacter::OnRep_Transit()
 {
     if(Transit.IsBusy())
     {
-        bConsumedSpace=true;Reach=0;Lean=0;
+        bConsumedSpace=true;bBraceSound=false;Reach=0;Lean=0;
+        StopJumping();
         GetCharacterMovement()->StopMovementImmediately();
         GetCharacterMovement()->SetMovementMode(MOVE_Custom,1);
-        if(IsLocallyControlled())Cue(Transit.IsClimb()?TEXT("grip"):TEXT("brush"),.31f);
+        if(IsLocallyControlled())Cue(TEXT("brush"),Transit.IsClimb()?.19f:.31f);
     }
     else if(GetCharacterMovement()->MovementMode==MOVE_Custom)GetCharacterMovement()->SetMovementMode(MOVE_Falling);
 }
@@ -262,18 +326,7 @@ FVector ARidgeCharacter::TransitPoint(float T)const
     {
         return FMath::Lerp(Transit.Start,Transit.Destination,1.f-FMath::Square(1-T));
     }
-    const bool Low=Transit.Kind==ERidgeAction::Vault;
-    const float Peak=Transit.Lip.Z+GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+FloorGap+7;
-    const float A=Low?.34f:.53f, B=Low?.75f:.84f;
-    const FVector In=(Transit.Destination-Transit.Lip).GetSafeNormal2D();
-    FVector Approach=Transit.Lip-In*(Spec.Radius+2.f);Approach.Z=Transit.Start.Z;
-    const float Plant=FMath::Clamp(float((Approach-Transit.Start).Size())*.0026f,.025f,.19f);
-    const FVector HighA(Approach.X,Approach.Y,Peak);
-    const FVector HighB(Transit.Destination.X,Transit.Destination.Y,Peak);
-    if(T<Plant)return FMath::Lerp(Transit.Start,Approach,1.f-FMath::Square(1-T/Plant));
-    if(T<A)return FMath::Lerp(Approach,HighA,Smooth((T-Plant)/(A-Plant)));
-    if(T<B)return FMath::Lerp(HighA,HighB,Smooth((T-A)/(B-A)));
-    return FMath::Lerp(HighB,Transit.Destination,Smooth((T-B)/(1-B)));
+    return LedgeRoute(Transit,T,GetCapsuleComponent()->GetScaledCapsuleRadius(),GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
 }
 void ARidgeCharacter::AdvanceTransit(float Dt)
 {
@@ -281,6 +334,11 @@ void ARidgeCharacter::AdvanceTransit(float Dt)
     const float T=TransitAlpha();
     auto* M=GetCharacterMovement();
     M->Velocity=FVector::ZeroVector;
+    if(!bBraceSound&&Transit.IsClimb()&&T>=.21f)
+    {
+        if(IsLocallyControlled())Cue(TEXT("grip"),.32f,Transit.Kind==ERidgeAction::Vault?1.11f:.96f);
+        bBraceSound=true;
+    }
     const FVector Target=TransitPoint(T);
     FHitResult Hit;
     M->SafeMoveUpdatedComponent(Target-GetActorLocation(),GetActorQuat(),true,Hit);
@@ -293,7 +351,10 @@ void ARidgeCharacter::AdvanceTransit(float Dt)
 void ARidgeCharacter::FinishTransit(bool Success)
 {
     const auto Old=Transit;Transit=FRidgeTransit();
-    GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+    GetCharacterMovement()->SetMovementMode(Success&&Old.IsClimb()?MOVE_Walking:MOVE_Falling);
+    GetCharacterMovement()->bForceNextFloorCheck=true;
+    if(Success&&Old.IsClimb()&&IsLocallyControlled())
+        Cue(TEXT("sole2"),Old.Kind==ERidgeAction::Vault?.29f:.18f,.94f);
     if(!HasAuthority())return;
     if(Success&&Old.IsClimb()&&Old.Lane>=0&&Old.Lane<4)
     {

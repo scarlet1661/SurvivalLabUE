@@ -7,7 +7,9 @@ UE 共用私有仓库 [scarlet1661/SurvivalLabUE](https://github.com/scarlet1661
 1. 受邀者用被邀请的 GitHub 账号[接受邀请](https://github.com/scarlet1661/SurvivalLabUE/invitations)。如遇 404，先检查右上角账号及 GitHub 通知。已能访问仓库则跳过。
 2. GitHub Desktop 登录同一账号，选 **File → Clone repository → URL**，填入 `https://github.com/scarlet1661/SurvivalLabUE.git`，选一个新的空文件夹。等 Git LFS 下载完成，确认当前分支为 `main`。本机已有该仓库的 Git 副本可用 **File → Add Local Repository** 添加。已有独立 UE 工程的，保留原件，另外克隆本仓库，逐项迁入变更。
 3. 只同步文件无需安装 UE。双击根目录 `CheckSync.cmd` 可核对提交编号、分支和大文件完整性。两边先 Fetch 并 Pull，再比对窗口中的提交编号。先解决本地修改或缺失资产，才能认定内容相同。脚本只读本地副本。
-4. 参加制作需 Windows 64 位、UE 5.8.4、Visual Studio 2022 的 C++ 游戏开发工具和 Windows SDK。双击 `BuildEditor.cmd`，成功后打开 `SurvivalLab.uproject`。自定义安装路径示例为 `BuildEditor.cmd "D:\UE_5.8\Engine"`。只玩独立包无需安装编辑器。外部 .blend 等原件另存私有归档，正常启动使用仓库中的 .uasset。
+4. 参加制作需 Windows 64 位、UE 5.9.0、Visual Studio 2022 的 C++ 游戏开发工具和 Windows SDK。双击 `BuildEditor.cmd`，成功后运行 `OpenEditor.cmd` 打开 `SurvivalLab.uproject`。自定义安装路径示例为 `BuildEditor.cmd "D:\UE_5.9\Engine"`。只玩独立包无需安装编辑器。外部 .blend 等原件另存私有归档，正常启动使用仓库中的 .uasset。
+
+引擎须各自在 Epic 获取。两边使用相同的 5.9.0 补丁和发行渠道，避免新版本写回资产后旧编辑器无法打开。源码引擎使用 [Epic 5.9.0-release](https://github.com/UnrealEngine/UnrealEngine/tree/5.9.0-release)，也可以通过环境变量 `UE59_ROOT` 指定 5.9 根目录。工程脚本会检查实际版本和构建回执。仓库不带 Epic 的引擎源码、个人注册表、项目缓存或存档。
 
 ## 每次交接
 
