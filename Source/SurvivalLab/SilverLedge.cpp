@@ -81,7 +81,16 @@ void ARidgeCharacter::ComputeLedgePose(FRidgePose& P)const
         F.Ankle[1]=F.Lip+FVector(
             Sample({{0,-37},{.18f,-44},{.43f,-58},{.62f,-56},{.70f,-45},{.81f,-7},{.94f,D},{1,D}}),
             12.4f,Sample({{0,-H+Back},{.21f,-H+Back},{.34f,FMath::Max(-H+Back,Rise-80.f)},{.51f,-44},{.65f,-19},{.755f,14},{.83f,24},{.95f,6.75f}}));
-        F.Knee[0]=Sample({{0,.2f},{.27f,.52f},{.405f,.89f},{.54f,.43f},{.72f,.19f},{1,.18f}});
+        // Allow room for the raised knee shell. Keep the shin outside the
+        // corner until it has cleared the lip, then align it with the foot.
+        // Hands, the standing step, the capsule and the landing do not move.
+        F.Knee[0]=Sample({{0,.2f},{.27f,.52f},{.405f,1.03f},{.486f,.82f},{.58f,.35f},{.72f,.19f},{1,.18f}});
+        if(C.bAirCatch)
+        {
+            const float Retract=1.f-EaseLedge(.018f,.165f,T);
+            F.Ankle[0].X-=7.5f*Retract;
+            F.Hip.X-=3.f*Retract;
+        }
         F.Knee[1]=Sample({{0,.2f},{.33f,.47f},{.58f,.34f},{.79f,.25f},{1,.17f}});
         F.Pitch[0]=Sample({{0,0},{.14f,0},{.285f,-28},{.46f,-16},{.55f,6},{.63f,0},{.77f,0},{.84f,-9},{.94f,0}});
         F.Pitch[1]=Sample({{0,0},{.22f,0},{.39f,-28},{.60f,-38},{.71f,-26},{.805f,-10},{.93f,0}});

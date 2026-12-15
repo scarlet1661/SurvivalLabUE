@@ -50,11 +50,43 @@ for source in sorted(content.rglob("*.uasset")):
 for key in ("Field/SM_FieldReader","Field/T_Grain"):
     assert key not in assets,key
 player=assets["Silver/SK_SilverH"]
-assert len(player.get_editor_property("materials"))==6
+slots=player.get_editor_property("materials")
+assert len(slots)==6
+names=set()
+for slot in slots:
+    part=str(slot.get_editor_property("material_slot_name"))
+    assert slot.get_editor_property("material_interface")==assets["Materials/M_Silver_"+part],part
+    names.add(part)
+assert names=={"Body","Skin","Hair","Iris","Textile","Metal"},names
+for part,surface in (("Skin","Petal"),("Hair","Silk"),("Iris","Amber")):
+    tex=assets["Silver/T_"+surface]
+    assert tex.get_editor_property("srgb")
+    assert tex.get_editor_property("address_x")==tex.get_editor_property("address_y")==u.TextureAddress.TA_CLAMP
+    mat=assets["Materials/M_Silver_"+part]
+    assert tex in u.MaterialEditingLibrary.get_used_textures(mat),surface
+params=u.MaterialEditingLibrary.get_vector_parameter_names(assets['Materials/M_Silver_Iris'])
+assert "GazeUV" in {str(key) for key in params},params
+u.log("[Ridge] SILVER_READ 6 materials, 3 portrait maps, pupil travel")
 assert player.get_editor_property("skeleton")==assets["Silver/SK_SilverH_Skeleton"]
-for name,body in (("BP_PlayerCharacter","SK_SilverH"),("BP_TrainingDummy","SK_PracticeDummy")):
+trail=assets["Trail/SK_Trail06"]
+assert trail.get_editor_property("skeleton")==player.get_editor_property("skeleton")
+keys=set()
+for slot in trail.get_editor_property("materials"):
+    key=str(slot.get_editor_property("material_slot_name"))
+    assert slot.get_editor_property("material_interface")==assets["Trail/M_Trail_"+key],key
+    assert assets["Trail/M_Trail_"+key].get_editor_property('used_with_skeletal_mesh'),key
+    keys.add(key)
+assert keys=={"Shell","Visor","Ripstop","Hardware"},keys
+u.log("[Ridge] TRAIL_READ 4 materials on the shared rig")
+for name,body in (("BP_PlayerCharacter","Trail/SK_Trail06"),("BP_TrainingDummy","Silver/SK_PracticeDummy")):
     cdo=u.get_default_object(assets["Blueprints/"+name].generated_class())
-    assert cdo.get_editor_property("body_asset")==assets["Silver/"+body],name
+    assert cdo.get_editor_property("body_asset")==assets[body],name
+    if name=="BP_PlayerCharacter":
+        assert cdo.get_editor_property("silver_look")==player
+        assert not cdo.get_editor_property("mannequin")
+    else:
+        assert cdo.get_editor_property("mannequin")
+        assert assets[body].get_editor_property("skeleton")==player.get_editor_property("skeleton")
     sounds=cdo.get_editor_property("sounds")
     assert len(sounds)==len([k for k in assets if k.startswith("Audio/S_")])>=38
     assert all(wave for wave in sounds.values())

@@ -48,6 +48,12 @@ public:
     UPROPERTY(EditDefaultsOnly,BlueprintReadOnly,Category=Motion) FRidgeMovementSpec Spec;
     UPROPERTY(VisibleAnywhere,BlueprintReadOnly,Category=Condition) TObjectPtr<URidgeVitals> Vitals;
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category=Ridge) TObjectPtr<USkeletalMesh> BodyAsset;
+    // The default mesh belongs to the player blueprint. The optional look is
+    // loaded only on selection and never attached to the rescue mannequin.
+    UPROPERTY(EditDefaultsOnly, Category=Ridge) TSoftObjectPtr<USkeletalMesh> SilverLook;
+    bool SetSilverLook(bool bEnable);
+    bool IsSilver()const{return BodyAsset && BodyAsset.Get()==SilverLook.Get();}
+    void BindAppearance();
     UPROPERTY(EditDefaultsOnly,BlueprintReadOnly,Category=Audio) TMap<FName,TObjectPtr<USoundWave>> Sounds;
     UPROPERTY(BlueprintReadOnly,Category=Motion) FRidgePose Pose;
     UPROPERTY(ReplicatedUsing=OnRep_Stance,BlueprintReadOnly,Category=Motion) ERidgeStance Stance=ERidgeStance::Standing;
@@ -63,6 +69,7 @@ public:
     UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> ArmIndicator;
     UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> LegIndicator;
     UPROPERTY(Transient) TObjectPtr<class UAudioComponent> AmbientLoop;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> IrisSurface;
     int32 LastDrillMask=-1;
     void RefreshIndicators();
     UPROPERTY(BlueprintReadOnly, Category=Camera) ERidgeCamera View=ERidgeCamera::Follow;

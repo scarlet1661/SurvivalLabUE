@@ -7,6 +7,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/World.h"
 
 namespace
@@ -138,7 +139,9 @@ namespace
                 const int Clav=Id(L?TEXT("Clavicle_L"):TEXT("Clavicle_R")),Arm=Id(L?TEXT("Arm_L"):TEXT("Arm_R")),Elbow=Id(L?TEXT("Forearm_L"):TEXT("Forearm_R")),Hand=Id(L?TEXT("Hand_L"):TEXT("Hand_R"));
                 if(Thigh<0||Shin<0||Foot<0||Clav<0||Arm<0||Elbow<0||Hand<0)return true;
                 Carry(Id(L?TEXT("Temple_L"):TEXT("Temple_R")),Turn(2*S*Step+8*Low,2*K*Step));
-                Carry(Id(L?TEXT("Eye_L"):TEXT("Eye_R")),Turn(P.LookPitch*.12f,P.LookYaw*.09f));
+                // Carry the fitted sclera with the head. A rotating patch pierced
+                // the lids in diagonal gaze, particularly during the closing blink.
+                Carry(Id(L?TEXT("Eye_L"):TEXT("Eye_R")),FQuat::Identity);
                 const int I=L?0:1;
                 const float Phase=FMath::Frac(P.Phase+(L?.5f:0.f));
                 const float Lift=Bell((Phase-P.Support)/(1-P.Support))*Step;
@@ -259,8 +262,34 @@ void ARidgeCharacter::UpdatePose(float Dt)
         P.UpHeight=Transit.Lip.Z-Feet.Z;P.LipForward=(Transit.Lip-Feet)|GetActorForwardVector();
     }
     else P.UpAlpha=1;
-    const float Blink=FMath::Fmod(P.IdleTime,4.4f);
-    if(!bMannequin)GetMesh()->SetMorphTarget(TEXT("Blink"),Blink<.21f?Bell(Blink/.21f):0.f);
+    if(IrisSurface && GetNetMode()!=NM_DedicatedServer)
+    {
+        // Faster closing than opening. A short double blink breaks the metronome.
+        const float T=FMath::Fmod(P.IdleTime,14.6f);
+        auto Lid=[T](float At)
+        {
+            return Ease((T-At)/.075f)-Ease((T-At-.105f)/.137f);
+        };
+        const float Blink=Lid(2.81f)+Lid(6.57f)+.88f*Lid(6.93f)+Lid(11.74f);
+        GetMesh()->SetMorphTarget(TEXT("Blink"),Blink);
+        const float Effort=FMath::Max(P.Stride*P.Run,P.Ledge.Weight);
+        GetMesh()->SetMorphTarget(TEXT("A"),Effort*(.129f+.054f*FMath::Sin(4.1f*P.IdleTime)));
+        if(IrisSurface)
+        {
+            // A 29 mm patch in the authored model. Small idle glances settle
+            // before the next blink and yield to intentional look input.
+            const float Idle=(1-P.Stride)*(1-P.Up)*(1-P.Airborne)*(1-P.Prone)*
+                (1-Ease((FMath::Abs(P.LookYaw)+FMath::Abs(P.LookPitch))*.055f));
+            auto Glance=[T](float At,float Hold)
+            {
+                return Ease((T-At)/.108f)-Ease((T-At-Hold)/.17f);
+            };
+            const float Shift=Idle*(.037f*Glance(1.36f,.78f)-.049f*Glance(3.94f,1.12f)+.032f*Glance(9.54f,.94f));
+            const float U=FMath::Clamp(.0014f*P.LookYaw-.00085f*P.Pivot+Shift,-.118f,.118f);
+            const float V=FMath::Clamp(.00163f*P.LookPitch-.023f*Idle*Glance(8.90f,.81f),-.078f,.078f);
+            IrisSurface->SetVectorParameterValue(TEXT("GazeUV"),FLinearColor(U,V,0.f,0.f));
+        }
+    }
     CameraZ=159-56*Ease(P.Crouch)*(1-Ease(P.Prone))-124*Ease(P.Prone)-24*P.Slide-8*P.Landing-9*FMath::Abs(P.Reach)+(1.05f+.45f*P.Pace)*P.Stride*(-FMath::Cos(P.Phase*4*PI-P.Support*2*PI));
     CameraZ=FMath::Lerp(CameraZ,float(P.Ledge.Hip.Z)+57.f-P.Ledge.Bend*.4f,P.Ledge.Weight);
 }

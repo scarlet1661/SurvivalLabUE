@@ -16,6 +16,9 @@
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
 #include "UnrealClient.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "GameFramework/HUD.h"
 
 #if !UE_BUILD_SHIPPING
 void ARidgeController::Require(bool OK,const FString& Label)
@@ -73,6 +76,7 @@ void ARidgeController::Bench(float Dt)
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRoute")))RouteBench(false);
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeProfile")))RouteBench(true);
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeNet")))NetworkBench();
+    else if(FParse::Param(FCommandLine::Get(),TEXT("RidgePortrait")))PortraitBench();
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeReel")))ReelBench();
     else MovementBench();
 }
@@ -97,14 +101,27 @@ void ARidgeController::MovementBench()
     switch(Stage)
     {
     case 0:
+    {
         if(Elapsed<.8f)break;
         Require(GetWorld()->GetMapName().EndsWith(TEXT("Ridge06"))&&D&&D!=Ch&&D->Vitals!=Ch->Vitals,TEXT("map + independent dummy"));
         Require(D&&D->BodyAsset&&D->BodyAsset!=Ch->BodyAsset&&D->BodyAsset->GetSkeleton()==Ch->BodyAsset->GetSkeleton()&&D->LastDrillMask==3&&D->ArmIndicator&&D->LegIndicator,TEXT("independent skinned rescue dummy with two status rings"));
+        auto* Trail=Ch->BodyAsset.Get();
+        Require(Trail&&Trail->GetFName()==TEXT("SK_Trail06")&&Trail->GetRefSkeleton().GetNum()==29&&
+                !Ch->IsSilver()&&!Ch->IrisSurface&&Ch->GetMesh()->GetMaterialIndex(TEXT("Visor"))!=INDEX_NONE,
+                TEXT("original 06 body with a separate visor is the default"));
+        if(!Ch->SetSilverLook(true)){Require(false,TEXT("optional look loads"));EndBench();return;}
         Require(Ch->BodyAsset&&Ch->BodyAsset->GetSkeleton()&&Ch->BodyAsset->GetRefSkeleton().GetNum()==29&&Ch->BodyAsset->GetMorphTargets().Num()>=12&&Ch->BodyAsset->GetMaterials().Num()==6,TEXT("restored skeleton, morphs and material sections"));
+        Require(Ch->BodyAsset&&Ch->BodyAsset->FindMorphTarget(TEXT("Blink"))&&Ch->BodyAsset->FindMorphTarget(TEXT("A"))&&
+                Ch->GetMesh()->GetMaterialIndex(TEXT("Iris"))!=INDEX_NONE,TEXT("addressable expression and iris slots"));
+        Require(Ch->IsSilver()&&Ch->IrisSurface&&D&&!D->SetSilverLook(true),TEXT("only the live player can switch"));
+        Require(Ch->SetSilverLook(false)&&Ch->BodyAsset==Trail&&!Ch->IrisSurface&&
+                Ch->GetMesh()->GetSkeletalMeshAsset()==Trail&&Ch->GetMesh()->GetMaterialIndex(TEXT("Iris"))==INDEX_NONE&&
+                Ch->GetMesh()->GetNumOverrideMaterials()==0,TEXT("original body restored without leftover material overrides"));
         Require(Ch->GetMesh()->GetAnimInstance()&&Ch->GetMesh()->GetAnimInstance()->IsA<USilverMotion>()&&Ch->Sounds.Num()>=30,TEXT("animation and field audio loaded"));
         Require(M->IsMovingOnGround()&&FMath::Abs(Pos.Z-92)<2,TEXT("player start and floor"));
         Require(B->Occupied()==0&&!bCaptured,TEXT("empty pack; no mouse capture"));
         Forward=1;ProbeOrigin=Pos;Advance();break;
+    }
     case 1:
         Forward=1;
         if(Elapsed>.72)
@@ -282,6 +299,8 @@ void ARidgeController::NetworkBench()
     if(Stage==0)
     {
         Require(Ch->GetLocalRole()==ROLE_AutonomousProxy&&Peer->GetLocalRole()==ROLE_SimulatedProxy,TEXT("local and remote roles"));
+        Require(Ch->BodyAsset&&Ch->BodyAsset==Peer->BodyAsset&&Ch->BodyAsset->GetFName()==TEXT("SK_Trail06")&&
+                !Ch->SetSilverLook(true),TEXT("network practice uses the shared 06 body"));
         if(Leader){Ch->ServerResetLane(1);Ch->ServerMirror();}
         else Ch->PressShift();
         Advance();
@@ -300,6 +319,65 @@ void ARidgeController::NetworkBench()
             Advance();
         }
     }
+}
+void ARidgeController::PortraitBench()
+{
+    // Offline inspection only. The active game pawn, clothing, world lighting
+    // and animation tick stay in the level. No possession or input mapping changes.
+    auto* Ch=Runner();
+    if(Stage==0)
+    {
+        if(Elapsed<.34f)return;
+        if(!Ch->SetSilverLook(true)){Require(false,TEXT("load optional portrait"));EndBench();return;}
+        Hotkey(EKeys::V);
+        Advance();return;
+    }
+    if(Stage==1)
+    {
+        if(Elapsed<.18f)return;
+        Require(Ch->View==ERidgeCamera::Front&&Ch->bClose,TEXT("training V opens close view"));
+        Require(Ch->IrisSurface&&Ch->BodyAsset&&Ch->BodyAsset->FindMorphTarget(TEXT("Blink"))&&
+                Ch->BodyAsset->FindMorphTarget(TEXT("A")),TEXT("named eyelid, mouth and fitted iris"));
+        if(Fails){EndBench();return;}
+        ACameraActor* Camera=GetWorld()->SpawnActor<ACameraActor>();
+        if(!Camera){Require(false,TEXT("review camera"));EndBench();return;}
+        Camera->GetCameraComponent()->bConstrainAspectRatio=false;
+        Camera->GetCameraComponent()->SetFieldOfView(30.f);
+        if(auto* H=GetHUD())H->bShowHUD=false;
+        SetViewTarget(Camera);
+        Advance();return;
+    }
+    if(Stage==2)
+    {
+        auto* Camera=Cast<ACameraActor>(GetViewTarget());
+        if(!Camera){Require(false,TEXT("lost review camera"));EndBench();return;}
+        const float T=FMath::Max(0.f,Elapsed-.44f);
+        const float Progress=FMath::Clamp(T/7.2f,0.f,1.f);
+        const float Swing=FMath::Cos(Progress*PI);
+        const FVector Focus=Ch->FootPoint()+FVector(0,0,155.5);
+        const float Dist=84.f+14.f*FMath::Square(Swing);
+        const FVector Offset=FRotator(3.8f+1.7f*Swing,61.f*Swing,0.f).Vector()*Dist;
+        Camera->SetActorLocationAndRotation(Focus+Offset,(-Offset).Rotation());
+        // Exercise the same free-look variables as a middle-button turn.
+        Ch->bFreeLook=true;
+        Ch->FreeYaw=17.f*FMath::Sin(Progress*2*PI);
+        Ch->FreePitch=-6.f*FMath::Square(FMath::Sin(Progress*2*PI));
+        if(Elapsed<.44f)return;
+        const float Lid=Ch->GetMesh()->GetMorphTarget(TEXT("Blink"));
+        if(Lid>.985f)bObserved=true;
+        if(Progress<1)
+        {
+            TakeFrame(FString::Printf(TEXT("Portrait/H-%04d"),Subtest++));
+            return;
+        }
+        Require(bObserved&&Lid<.01f,TEXT("full blink and reopen during turn"));
+        Require(Subtest>=210,TEXT("continuous portrait coverage"));
+        Ch->bFreeLook=false;
+        SetViewTarget(Ch);
+        Camera->Destroy();
+        Advance();return;
+    }
+    if(Elapsed>.2f)EndBench();
 }
 void ARidgeController::ReelBench()
 {

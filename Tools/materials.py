@@ -38,6 +38,41 @@ def texture(t):
     a=lib.load_asset(t)
     assert a,t
     return node('TextureSample',-980,70,texture=a)
+def shader(label,x,y,size,code,**links):
+    args=[]
+    for key in links:
+        a=u.CustomInput()
+        a.set_editor_property('input_name',u.Name(key))
+        args.append(a)
+    out=getattr(u.CustomMaterialOutputType,'CMOT_FLOAT'+str(size))
+    s=node('Custom',x,y,description=label,inputs=args,output_type=out,code=code)
+    for key,item in links.items():wire(item,s,key)
+    return s
+def portrait_light(layer,key):
+    # Match the oblique morning key shared by the departure base and both areas.
+    # Pigment stays in linear space. The broad band follows the animated normals.
+    face="""
+        float side=saturate(dot(Nrm,SunDir.xyz)*.5+.5);
+        float rim=1.-saturate(abs(dot(Nrm,Sight)));
+        float3 shadow=lerp(float3(.83,.63,.73),float3(1.,.98,1.),smoothstep(.435,.60,side));
+        float3 contour=lerp(1.,float3(.6,.34,.45),smoothstep(.74,.96,rim));
+        return Pigment.rgb*shadow*contour;
+    """
+    silk="""
+        float side=saturate(dot(Nrm,SunDir.xyz)*.5+.5);
+        float3 h=normalize(normalize(SunDir.xyz)+Sight+.0001);
+        float ridge=saturate(dot(Nrm,h));
+        float edge=1.-saturate(abs(dot(Sight,Nrm)));
+        float3 shade=lerp(float3(.51,.44,.675),float3(.993,.974,1.),smoothstep(.452,.617,side));
+        float3 sheen=float3(.136,.13,.194)*smoothstep(.874,.996,ridge)*(.34+.66*side);
+        float3 falloff=lerp(1.,float3(.46,.38,.62),smoothstep(.64,.965,edge));
+        return (Pigment.rgb*shade+sheen*sqrt(saturate(Pigment.rgb)))*falloff;
+    """
+    direction=node('Constant3Vector',-920,465,constant=u.LinearColor(.538,-.619,.574,1.))
+    return shader('Silver H - '+key,-108,98,3,face if key=='Skin' else silk,
+                  Pigment=layer,Nrm=node('PixelNormalWS',-660,587),
+                  Sight=node('CameraVectorWS',-662,429),SunDir=direction)
+
 mesh=lib.load_asset(root+'/Silver/SK_SilverH')
 assert mesh and mesh.get_editor_property('skeleton')
 slots=mesh.get_editor_property('materials')
@@ -54,10 +89,20 @@ for i,slot in enumerate(slots):
     if tex:
         base=node('Multiply',-640,-152)
         wire(tint,base,'A')
-        wire(texture(root+'/Silver/T_'+tex),base,'B','RGB')
+        ink=texture(root+'/Silver/T_'+tex)
+        if key=='Iris':
+            # The curved sclera is fitted to the aperture. Moving its pigment
+            # in tangent space avoids lifting its corners through the eyelid.
+            shift=node('VectorParameter',-1790,182,parameter_name=u.Name('GazeUV'),
+                       default_value=u.LinearColor(0,0,0,0))
+            coords=shader('Pupil travel',-1390,73,2,
+                          'return clamp(EyeUV + DeltaUV.xy, 0.002, 0.998);',
+                          EyeUV=node('TextureCoordinate',-1790,-25),DeltaUV=shift)
+            wire(coords,ink,'UVs')
+        wire(ink,base,'B','RGB')
     if key=='Skin' or key=='Iris':
         # Reduce the harshness of the sun on the small brow, jaw and nose.
-        soft=node('Constant3Vector',-640,-381,constant=u.LinearColor(.99,.80,.79,1.) if key=='Skin' else u.LinearColor(1.,.9,.7,1.))
+        soft=node('Constant3Vector',-640,-381,constant=u.LinearColor(1.19,.971,1.021,1.) if key=='Skin' else u.LinearColor(1.12,1.032,1.0,1.))
         mix=node('Multiply',-412,-226)
         wire(base,mix,'A')
         wire(soft,mix,'B')
@@ -68,16 +113,20 @@ for i,slot in enumerate(slots):
         wire(base,painted,'A')
         wire(palette,painted,'B')
         base=painted
-    strength={'Skin':.92,'Hair':.78,'Iris':1.,'Metal':.76,'Textile':.60}.get(key,.70)
-    output(scale(base,strength,-206,-200),p.MP_BASE_COLOR)
-    output(scale(base,{'Skin':.31,'Hair':.19,'Iris':.53,'Metal':.052}.get(key,.085),-224,6),p.MP_EMISSIVE_COLOR)
+    if key in ('Hair','Skin'):
+        base=portrait_light(base,key)
+    strength={'Skin':.47,'Hair':.625,'Iris':.31,'Metal':.745,'Textile':.69}.get(key,.74)
+    fill={'Skin':.615,'Hair':.46,'Iris':.86,'Body':.146,'Metal':.066,'Textile':.14}[key]
+    gloss={'Skin':.064,'Iris':.021,'Hair':.106,'Metal':.35}.get(key,.15)
+    output(scale(base,strength,243,-200),p.MP_BASE_COLOR)
+    output(scale(base,fill,247,-3),p.MP_EMISSIVE_COLOR)
     output(tint,p.MP_ROUGHNESS,'A')
-    output(node('Constant',-218,170,r=.33 if key=='Metal' else .16),p.MP_SPECULAR)
-    if key=='Metal':output(node('Constant',-226,260,r=.32),p.MP_METALLIC)
+    output(node('Constant',231,172,r=gloss),p.MP_SPECULAR)
+    if key=='Metal':output(node('Constant',233,301,r=.32),p.MP_METALLIC)
     finish()
     slot.set_editor_property('material_interface',m)
     slots[i]=slot
-if not selected:
+if not selected or {str(i.get_editor_property('material_slot_name')) for i in slots}<=set(only):
     mesh.set_editor_property('materials',slots)
     assert lib.save_loaded_asset(mesh,False)
 # The same named masks and tile lengths are used by the Blender review scene.
@@ -128,16 +177,6 @@ def mul(a,b,x,y):
 def water_graph(v):
     # xy of the wake field are surface slopes, z is the foam on the crest.
     # The pressure cycle and the contacts use the same clock, including pause.
-    def shader(label,x,y,size,code,**links):
-        args=[]
-        for key in links:
-            a=u.CustomInput()
-            a.set_editor_property('input_name',u.Name(key))
-            args.append(a)
-        out=getattr(u.CustomMaterialOutputType,'CMOT_FLOAT'+str(size))
-        s=node('Custom',x,y,description=label,inputs=args,output_type=out,code=code)
-        for key,item in links.items():wire(item,s,key)
-        return s
     def param(name,y,val):
         return node('VectorParameter',-2440,y,parameter_name=u.Name(name),default_value=u.LinearColor(*val,1))
     # xy are fill and time. z reverses the current for the other pump.

@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Movement','Climb','Terrain','BasinClimb','Stride','Reel','Pair','Route','Profile','Input','Audio','Rival','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace')][string]$Case='Movement',
+    [ValidateSet('Movement','Climb','Terrain','BasinClimb','Stride','Reel','Portrait','Pair','Route','Profile','Input','Audio','Rival','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace')][string]$Case='Movement',
     [string]$Engine='',
     [string]$Game='',
     [int]$Width=1440,[int]$Height=810,
@@ -10,6 +10,7 @@ param(
     [switch]$NoFrames,
     [switch]$Stops,
     [switch]$Geometry,
+    [switch]$Appearance,
     [int]$MaxSeconds=420,
     [string]$Suffix=''
 )
@@ -81,9 +82,17 @@ try {
         if(($serverLines|Select-String -Pattern 'Join succeeded:').Count -lt 2){throw 'Missing joins in server log'}
         if($serverLines -match 'Ensure condition failed|Fatal error|LogTemp: Error:'){throw 'Server reported an error'}
     } else {
-        $which=@{Movement='-RidgeCheck';Climb='-RidgeClimb';Terrain='-RidgeFog';BasinClimb='-RidgeFog';Stride='-RidgeStride';Reel='-RidgeReel';Route='-RidgeRoute';Profile='-RidgeProfile';Input='-RidgeInput';Audio='-RidgeAudio';Rival='-RidgeRival';Fog='-RidgeFog';Basin='-RidgeFog';Career='-RidgeFog';CareerRead='-RidgeFog';LedgerGuard='-RidgeFog';Recover='-RidgeRecover';Gates='-RidgeGates';Contest='-RidgeContest';Visitor='-RidgeContest';VisitorPlay='-RidgeFog'}[$Case]
+        $which=@{Movement='-RidgeCheck';Climb='-RidgeClimb';Terrain='-RidgeFog';BasinClimb='-RidgeFog';Stride='-RidgeStride';Reel='-RidgeReel';Portrait='-RidgeReel';Route='-RidgeRoute';Profile='-RidgeProfile';Input='-RidgeInput';Audio='-RidgeAudio';Rival='-RidgeRival';Fog='-RidgeFog';Basin='-RidgeFog';Career='-RidgeFog';CareerRead='-RidgeFog';LedgerGuard='-RidgeFog';Recover='-RidgeRecover';Gates='-RidgeGates';Contest='-RidgeContest';Visitor='-RidgeContest';VisitorPlay='-RidgeFog'}[$Case]
         if($Case -in 'Signal','RouteRace'){$which='-RidgeContest'}
         $paramsList=@('-game',$which)
+        if($Appearance){
+            if($Case -notin 'Fog','Recover' -or !$Suffix){throw 'Use -Appearance with Fog/Recover and a new matching suffix'}
+            $paramsList+=@('-RidgeAppearance')
+        }
+        if($Case -eq 'Portrait'){
+            if($NoFrames){throw 'Portrait requires the renderer'}
+            $paramsList+=@('-RidgePortrait')
+        }
         if($Case -in 'Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Terrain','BasinClimb'){
             if($Case -in 'Career','CareerRead','LedgerGuard'){
                 $paramsList+=@('-RidgeCareer')
@@ -107,7 +116,7 @@ try {
         if($Case -in 'Stride','Climb' -and $NoFrames){$paramsList+=@('-RidgeNoFrames')}
         if($Case -eq 'Stride' -and $Stops){$paramsList+=@('-RidgeStops')}
         if($Case -ne 'Profile'){$paramsList+=@('-UseFixedTimeStep',"-FPS=$FixedRate")}
-        $single=Start-RidgeProcess $Case $paramsList (!$NoFrames -and $Case -in 'Reel','Profile','Route','Rival','Climb','Terrain','BasinClimb','Stride','Fog','Basin','Career','Gates','Contest','Visitor','VisitorPlay')
+        $single=Start-RidgeProcess $Case $paramsList (!$NoFrames -and $Case -in 'Reel','Portrait','Profile','Route','Rival','Climb','Terrain','BasinClimb','Stride','Fog','Basin','Career','Gates','Contest','Visitor','VisitorPlay')
         Wait-RidgeProcess $single
     }
 } finally {

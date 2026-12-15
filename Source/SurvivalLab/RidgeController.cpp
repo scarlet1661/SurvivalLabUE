@@ -9,6 +9,9 @@
 #include "Kismet/KismetSystemLibrary.h"
 #include "Misc/CoreDelegates.h"
 #include "Misc/CommandLine.h"
+#include "Misc/ConfigCacheIni.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "Camera/PlayerCameraManager.h"
 #include "AudioDevice.h"
 
@@ -34,6 +37,7 @@ void ARidgeController::BeginPlay()
     FocusLost=FCoreDelegates::ApplicationWillDeactivateDelegate.AddUObject(this,&ARidgeController::LostFocus);
     Reactivate=FCoreDelegates::ApplicationHasReactivatedDelegate.AddUObject(this,&ARidgeController::RegainFocus);
     SetCapture(false);
+    RestoreAppearance();
     if(auto* V=Voyage())
     {
         Sensitivity=V->Sensitivity;Volume=V->Volume;
@@ -53,7 +57,59 @@ void ARidgeController::EndPlay(const EEndPlayReason::Type Why)
     if(Reactivate.IsValid())FCoreDelegates::ApplicationHasReactivatedDelegate.Remove(Reactivate);
     Super::EndPlay(Why);
 }
-void ARidgeController::OnPossess(APawn* InPawn){Super::OnPossess(InPawn);ResetHeld();}
+void ARidgeController::OnPossess(APawn* InPawn)
+{
+    Super::OnPossess(InPawn);ResetHeld();
+    if(HasActorBegunPlay())RestoreAppearance();
+}
+FString ARidgeController::AppearanceFile()const
+{
+    const FString Root=FPaths::ProjectSavedDir();
+    if(bTesting)
+    {
+        // Use the existing sanitised suffix to isolate fresh and recovery runs.
+        if(!bFogCheck||!Voyage())return {};
+        return Root/TEXT("RidgeTests")/(Voyage()->SlotName(0)+TEXT("-look.ini"));
+    }
+    return Root/TEXT("Config/FoglineAppearance.ini");
+}
+void ARidgeController::RestoreAppearance()
+{
+    if(GetNetMode()!=NM_Standalone||!IsLocalController()||!Runner())return;
+    const FString Path=AppearanceFile();
+    if(Path.IsEmpty()||!FPaths::FileExists(Path))return;
+    FConfigFile ChoiceFile;
+    ChoiceFile.Read(Path);
+    bool bSilver=false;
+    if(!ChoiceFile.GetBool(TEXT("Appearance"),TEXT("SilverH"),bSilver))
+    {
+        UE_LOG(LogTemp,Warning,TEXT("Unreadable appearance setting, using Trail 06"));
+    }
+    else if(!Runner()->SetSilverLook(bSilver))Notice(TEXT("外观未载入，保留当前造型"));
+}
+void ARidgeController::CycleAppearance()
+{
+    auto* Ch=Runner();
+    if(GetNetMode()!=NM_Standalone||Page!=EFogPage::Depot||!Ch)return;
+    if(!Ch->SetSilverLook(!Ch->IsSilver())){Notice(TEXT("外观未载入，保留当前造型"));return;}
+    Ch->Cue(TEXT("button"),.15f);
+    const FString Path=AppearanceFile();
+    if(Path.IsEmpty())return;
+    FConfigFile ChoiceFile;
+    ChoiceFile.SetBool(TEXT("Appearance"),TEXT("SilverH"),Ch->IsSilver());
+    // This small, local file is outside the engine config hierarchy. Normal
+    // config flushing is suppressed in a multiprocess test. Write only the
+    // per-player file (or the isolated proof file), then verify it on disk.
+    FString Contents,ReadBack;
+    ChoiceFile.WriteToString(Contents);
+    if(Contents.IsEmpty()||
+       !FFileHelper::SaveStringToFile(Contents,*Path,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)||
+       !FFileHelper::LoadFileToString(ReadBack,*Path)||!Contents.Equals(ReadBack,ESearchCase::CaseSensitive))
+    {
+        UE_LOG(LogTemp,Warning,TEXT("Could not save the local appearance preference"));
+        Notice(TEXT("外观已切换，但本地设置保存失败"));
+    }
+}
 void ARidgeController::OnUnPossess(){ResetHeld();Super::OnUnPossess();}
 void ARidgeController::LostFocus()
 {

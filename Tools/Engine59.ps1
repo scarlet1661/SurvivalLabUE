@@ -17,13 +17,31 @@ function Resolve-FogEngine {
     if($EnginePath){ $roots=@($EnginePath) }
     elseif($env:UE59_ROOT){ $roots=@($env:UE59_ROOT) }
     else {
+        # Epic's current per-user launcher and older machine-wide installations.
+        # A source build can still have the same numeric alias in HKCU.
         $roots=@()
+        if(!$SourceOnly) {
+            $official=@("$env:USERPROFILE\Epic Games\UE_5.9","$env:ProgramFiles\Epic Games\UE_5.9")
+            $key='HKLM:\SOFTWARE\EpicGames\Unreal Engine\5.9'
+            if(Test-Path -LiteralPath $key){
+                $registered=(Get-Item -LiteralPath $key).GetValue('InstalledDirectory')
+                if($registered){$official+=$registered}
+            }
+            foreach($candidate in $official) {
+                if((Test-Path -LiteralPath "$candidate\Engine\Build\InstalledBuild.txt") -and
+                   (Test-Path -LiteralPath "$candidate\Engine\Binaries\Win64\UnrealEditor.modules") -and
+                   (Test-Path -LiteralPath "$candidate\Engine\Binaries\Win64\UnrealEditor-Cmd.exe") -and
+                   (Test-Path -LiteralPath "$candidate\Engine\Binaries\Win64\UnrealEditor.exe")){
+                    $roots+=$candidate
+                }
+            }
+        }
         $builds='HKCU:\Software\Epic Games\Unreal Engine\Builds'
         if(Test-Path -LiteralPath $builds){
             $registered=(Get-Item -LiteralPath $builds).GetValue('5.9')
             if($registered){$roots+=$registered}
         }
-        $roots+=@("$env:USERPROFILE\UE59","$env:ProgramFiles\Epic Games\UE_5.9")
+        $roots+="$env:USERPROFILE\UE59"
     }
     foreach($candidate in $roots){
         $path=[IO.Path]::GetFullPath($candidate)

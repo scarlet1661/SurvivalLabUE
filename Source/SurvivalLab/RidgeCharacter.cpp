@@ -31,6 +31,44 @@ ARidgeCharacter::ARidgeCharacter(const FObjectInitializer& O):
     SetMinNetUpdateFrequency(18);
     GetCharacterMovement()->bOrientRotationToMovement=false;
 }
+void ARidgeCharacter::BindAppearance()
+{
+    auto* BodyMesh=GetMesh();
+    IrisSurface=nullptr;
+    BodyMesh->ClearMorphTargets();
+    BodyMesh->EmptyOverrideMaterials();
+    BodyMesh->SetSkeletalMesh(BodyAsset);
+    BodyMesh->SetAnimInstanceClass(USilverMotion::StaticClass());
+    if(IsSilver()&&!bMannequin&&GetNetMode()!=NM_DedicatedServer)
+    {
+        const int32 Slot=BodyMesh->GetMaterialIndex(TEXT("Iris"));
+        if(Slot!=INDEX_NONE)IrisSurface=BodyMesh->CreateDynamicMaterialInstance(Slot);
+    }
+    UE_LOG(LogTemp,Display,TEXT("Ridge appearance %s"),*GetNameSafe(BodyAsset.Get()));
+}
+bool ARidgeCharacter::SetSilverLook(bool bEnable)
+{
+    if(bMannequin||GetNetMode()!=NM_Standalone||!BodyAsset)return false;
+    if(IsSilver()==bEnable)return true;
+    USkeletalMesh* Base=GetClass()->GetDefaultObject<ARidgeCharacter>()->BodyAsset;
+    USkeletalMesh* Next=bEnable?SilverLook.LoadSynchronous():Base;
+    if(!Base||!Next||Base->GetSkeleton()!=Next->GetSkeleton()||
+       (bEnable&&(!Next->FindMorphTarget(TEXT("Blink"))||Next==Base)))
+    {
+        UE_LOG(LogTemp,Error,TEXT("Incompatible appearance %s for %s"),*GetNameSafe(Next),*GetName());
+        return false;
+    }
+    BodyAsset=Next;
+    if(HasActorBegunPlay())
+    {
+        BindAppearance();
+        // The depot is paused. Evaluate the existing pose now so a reference
+        // pose cannot remain on screen until a new level is opened.
+        GetMesh()->TickAnimation(0.f,false);
+        GetMesh()->RefreshBoneTransforms();
+    }
+    return true;
+}
 void ARidgeCharacter::BeginPlay()
 {
     Super::BeginPlay();
@@ -44,8 +82,7 @@ void ARidgeCharacter::BeginPlay()
     GetCapsuleComponent()->SetCapsuleSize(Spec.Radius,Spec.StandingHeight*.5f);
     if(BodyAsset)
     {
-        GetMesh()->SetSkeletalMesh(BodyAsset);
-        GetMesh()->SetAnimInstanceClass(USilverMotion::StaticClass());
+        BindAppearance();
         GetMesh()->SetRelativeLocation(FVector(0,0,-Spec.StandingHeight*.5f-2));
         GetMesh()->SetBoundsScale(2.1f);
         const auto& Ref=BodyAsset->GetRefSkeleton();

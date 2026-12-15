@@ -46,7 +46,7 @@ if north:
 else:
     waves={u.Name(Path(n.split('.')[0]).name[2:]):lib.load_asset(n) for n in lib.list_assets(base+'/Audio',True,False) if '/S_' in n}
     assert len(waves)>=30
-    player=bp('BP_PlayerCharacter',native('RidgeCharacter'),dict(body_asset=load('Silver/SK_SilverH'),sounds=waves))
+    player=bp('BP_PlayerCharacter',native('RidgeCharacter'),dict(body_asset=load('Trail/SK_Trail06'),silver_look=load('Silver/SK_SilverH'),sounds=waves))
     # Generated subclasses inherit assets, locomotion and interaction interfaces from the same player body.
     dummy=bp('BP_TrainingDummy',player,dict(mannequin=True,body_asset=load('Silver/SK_PracticeDummy')))
     controller=bp('BP_FieldController',native('RidgeController'),{})

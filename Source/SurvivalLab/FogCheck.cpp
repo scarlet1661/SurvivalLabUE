@@ -6,6 +6,8 @@
 #include "FogPoint.h"
 #include "EngineUtils.h"
 #include "Engine/StaticMeshActor.h"
+#include "Engine/SkeletalMesh.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -19,6 +21,7 @@ void ARidgeController::FogBench()
     auto* Ch=Runner();
     if(bChangingWorld||!V||!Ch||Stage==9999)return;
     const bool Recovery=FParse::Param(FCommandLine::Get(),TEXT("RidgeRecover"));
+    const bool Appearance=FParse::Param(FCommandLine::Get(),TEXT("RidgeAppearance"));
     const bool Gates=FParse::Param(FCommandLine::Get(),TEXT("RidgeGates"));
     const bool Contest=FParse::Param(FCommandLine::Get(),TEXT("RidgeContest"));
     const bool Visitor=FParse::Param(FCommandLine::Get(),TEXT("RidgeVisitor"));
@@ -47,14 +50,32 @@ void ARidgeController::FogBench()
                 bool Desk=false;
                 for(TActorIterator<ARidgeStation> It(GetWorld());It;++It)Desk|=It->Kind==ERidgeStation::Depot;
                 if(!Guard(Desk&&Ch->Partner()&&Ch->Partner()->bMannequin,TEXT("base contains desk and separate medical dummy")))return;
+                if(!Guard(Ch->IsSilver()==(Appearance&&Recovery)&&Ch->BodyAsset&&
+                          Ch->BodyAsset->GetFName()==FName(Appearance&&Recovery?TEXT("SK_SilverH"):TEXT("SK_Trail06")),
+                          TEXT("fresh default or saved local appearance is present at startup")))return;
                 ProbeOrigin=Ch->FootPoint();
                 Capture(TEXT("fog-00-entry"));Advance(20);
             }
-            else if(Stage==20&&Elapsed>.27f){Press(EKeys::F6);Advance(21);}
+            else if(Stage==20&&Elapsed>.27f)
+            {
+                if(!Appearance){Press(EKeys::F6);Advance(21);return;}
+                Press(EKeys::V);Advance(23);
+            }
+            else if(Stage==23&&Elapsed>.28f)
+            {
+                if(!Guard(Page==EFogPage::Depot&&Ch->IsSilver()!=Recovery&&
+                           Ch->GetMesh()->GetSkeletalMeshAsset()==Ch->BodyAsset&&Ch->GetMesh()->GetAnimInstance()&&
+                           Ch->Partner()->BodyAsset->GetFName()==TEXT("SK_PracticeDummy")&&
+                           V->Ledger.Revision==(Recovery?2:0)&&UGameplayStatics::IsGamePaused(this),
+                           TEXT("depot switch preserves rig, independent dummy, paused world and ledger")))return;
+                Capture(Recovery?TEXT("look-02-restored"):TEXT("look-01-silver"));Advance(24);
+            }
+            else if(Stage==24&&Elapsed>.28f){Press(EKeys::F6);Advance(21);}
             else if(Stage==21&&Elapsed>.33f)
             {
                 if(!Guard(Page==EFogPage::Field&&!bCaptured&&!UGameplayStatics::IsGamePaused(this)&&
                     Ch->Partner()&&FVector::Dist(ProbeOrigin,Ch->FootPoint())<3,TEXT("F6 enters the same base court without travel")))return;
+                if(!Guard(Ch->IsSilver()==(Appearance&&!Recovery),TEXT("selected look carries into the practice court")))return;
                 Capture(TEXT("fog-00-court"));Advance(22);
             }
             else if(Stage==22&&Elapsed>.27f){Press(EKeys::F6);Advance(1);}
@@ -166,6 +187,9 @@ void ARidgeController::FogBench()
         {
             if(!Guard(S.Caches.Num()==35&&Run->Points.Num()==45&&S.Runners.Num()==5+Grade*2,TEXT("playable map, 35 cases, five exits, grade population")))return;
             Require(S.Active()==S.Runners.Num()&&S.Runners[1].Body->GetClass()==Ch->GetClass()&&Ch->Pack()->bScanner,TEXT("every active rival uses shared player class and equipment"));
+            Require(Ch->IsSilver()==Appearance&&Ch->GetMesh()->GetSkeletalMeshAsset()==Ch->BodyAsset&&
+                    S.Runners[1].Body->BodyAsset->GetFName()==TEXT("SK_Trail06")&&!S.Runners[1].Body->IsSilver(),
+                    TEXT("map travel restores player preference, opponents keep the original body"));
             Require(V->Ledger.Expeditions==1&&V->Ledger.Returns==0&&V->Ledger.Revision==1,TEXT("deployment recorded without pre-awarding loot"));
             if(Visitor)Require(S.Visitor==1&&S.Runners[1].Pilot->bExpert,TEXT("rare challenge uses a single seeded visitor"));
             int32 Missing=0;

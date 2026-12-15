@@ -15,7 +15,9 @@ UE 共用私有仓库 [scarlet1661/SurvivalLabUE](https://github.com/scarlet1661
 
 先在 GitHub Desktop 检查 Changes 并保存现有工作，再拉取新版。打开工程前先构建新模块。旧包可以独立保留，切勿把旧的 Binaries、Intermediate、Saved 或打包成品从一台电脑复制给另一台。使用源码版时，Windows 开始菜单中的编辑器、Epic Launcher 的引擎列表以及实际工程目标是三处不同入口。双击仓库中的 OpenEditor.cmd 会核对已安装引擎、工程关联、模块构建编号和文件版本。
 
-本项目使用 Epic 的 `5.9.0-release`。如果你也使用已经准备好的源码树，可以把目录作为第一个参数传给 `BuildEditor.cmd` 和 `OpenEditor.cmd`。源码版首次完整构建还需要编译 ShaderCompileWorker。打包前请确认有同版本的 UnrealPak、UnrealLightmass 和 BootstrapPackagedGame。脚本不会自动降回较旧的引擎。
+0.6.2 的开发和打包使用 Epic Games Launcher 安装的 5.9.0（CL 61469031）。如未显式指定目录或设置 `UE59_ROOT`，脚本优先检测当前用户及全机安装的 Launcher 版本，再找注册过的 5.9。迁移后若仍有旧的 `UE59_ROOT`，请把它指向有效的 5.9 目录或取消该覆盖。脚本不会自动降级。
+
+源码版仍可显式指定。首次完整构建还需编译 ShaderCompileWorker，打包需有同版本的 UnrealPak、UnrealLightmass 和 BootstrapPackagedGame。无需同时安装两套引擎。
 
 开发入口使用 Windows 自带的 PowerShell。在各级执行策略都未配置的机器上，只给本次子进程指定 `RemoteSigned`，可运行本地 Git 检出的脚本。账号和系统设置保持原样。若已配置策略，则全部遵从。下载的未签名脚本可能被系统拒绝，优先使用 GitHub Desktop 克隆的副本。请先确认仓库和脚本可信。
 

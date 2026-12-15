@@ -47,6 +47,9 @@ public:
     void ViewPage(EFogPage NewPage);
     bool FogKey(FKey K);
     void Deploy();
+    void RestoreAppearance();
+    void CycleAppearance();
+    FString AppearanceFile()const;
     bool InFog()const;
     void Key(FKey Button);
     void KeyUp(FKey Button);
@@ -99,6 +102,7 @@ public:
     void NetworkBench();
     void MovementBench();
     void ReelBench();
+    void PortraitBench();
     void InputBench();
     void AudioBench();
     void RivalBench();

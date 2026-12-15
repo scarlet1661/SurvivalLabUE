@@ -16,6 +16,14 @@ Unreal Engine 5.9.0，Win64。开发以此工程为准。网页工作台与《�
 
 也可直接双击根目录 [BuildEditor.cmd](BuildEditor.cmd) 编译，成功后双击 [OpenEditor.cmd](OpenEditor.cmd)，脚本会检查 5.9 版本和模块再打开 [SurvivalLab.uproject](SurvivalLab.uproject)。默认地图为 /Game/Ridge/Maps/Fogline，基地常驻加载 Ridge06 子关卡，出击时按选择载入 NorthRidge 或 TidalBasin。需要独立版就运行 `.\Tools\Package.ps1`，产物在 Package59/Windows。所有 .uasset 和 .umap 都使用 Git LFS。不要把 Saved、Intermediate、Binaries 或安装包提交到仓库。
 
+## 0.6.2 的行动员外观
+
+首次进入行动基地时使用原版风格的 **06 行动员**。点击角色下方的「切换外观」按钮或按 **V**，可以在 06 和可选的 Silver H 之间切换。两者使用同一套动作、碰撞和背包规则。在训练场按 V 仍然查看角色，在仓库仍然交付订单。
+
+外观只影响本机的单人角色，训练人偶保持白色，AI 和联机训练使用 06。切换会单独保存在 `SurvivalLab/Saved/Config/FoglineAppearance.ini`，进入行动区或重开游戏时自动读回。无需修改进度存档。
+
+模型制作和验证见 [06 行动员](Tools/Trail/README.md)。已包含 UE 资产，拉取仓库后可直接编译。
+
 ## 0.6.0 的行动准备
 
 - 在基地按 Q 查看三条委托线。上下选择委托或自由行动，Enter 确认。每条有四章，需要按条件撤离才能领报酬。完成一章就推进一章。无损练习可以试用组件，仓库存货和委托进度保持原样。

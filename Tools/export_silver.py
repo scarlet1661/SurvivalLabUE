@@ -37,7 +37,11 @@ def array(i):
         z[ix]=np.frombuffer(view(vv['bufferView']),dt,sp['count']*cols,vv.get('byteOffset',0)).reshape((-1,cols))
     if a.get('normalized'): z=z.astype('f4')/np.iinfo(z.dtype).max
     return z
-images=['T_Silk','T_Petal','T_Amber']
+# Blender determines image order from scene traversal. Bind by role so changing
+# object names cannot silently swap the eyes and hair.
+roles={'Silk':'T_Silk','Complexion':'T_Petal','Amber':'T_Amber'}
+images=[roles[image['name'].split(' · ')[0]] for image in g['images']]
+assert sorted(images)==sorted(roles.values())
 for image,name in zip(g['images'],images):
     assert image['mimeType']=='image/png'
     (dest/(name+'.png')).write_bytes(view(image['bufferView']))
@@ -67,13 +71,34 @@ for ob in list(scene.objects):
 sections=['Body','Skin','Hair','Iris','Metal','Textile']
 pts=[];norm=[];cols=[];uvs=[];joints=[];weights=[];tri=[];slots=[];deltas={}
 base=0
+def unit(v):
+    return v/np.maximum(1.e-7,np.linalg.norm(v,axis=1,keepdims=True))
+def smooth_face(v,n):
+    # Art-direct lighting normals only, preserving the profile, lid edge, lip seam
+    # and morph positions. Use the rest eye line shared by the animation rig.
+    h=(v[:,2]-160.9)*10
+    x=v[:,1]*10
+    depth=v[:,0]*10
+    sphere=unit(np.stack([np.maximum(depth+16,6),x*1.06,(h+3)*.68],axis=1))
+    def fade(a,b,value):
+        t=np.clip((value-a)/(b-a),0.,1.)
+        return t*t*(3.-2.*t)
+    mask=fade(37,76,depth)*fade(-99,-68,h)*fade(102,35,h)
+    # Retain cavity shading inside the openings.
+    weight=mask*(.61+.24*np.exp(-np.square(x/19)))*fade(-.42,.14,n[:,0])
+    return unit(n*(1.-weight[:,None])+sphere*weight[:,None])
+
 for geo in g['meshes']:
     for p in geo['primitives']:
         a=p['attributes']
         v=vec(array(a['POSITION']))*100.
         n=len(v)
         pts.append(v)
-        norm.append(vec(array(a['NORMAL'])))
+        normals=vec(array(a['NORMAL']))
+        if geo['name']=='Face':
+            normals=smooth_face(v,normals)
+            assert np.max(np.abs(np.linalg.norm(normals,axis=1)-1.))<.0001
+        norm.append(normals)
         ix=array(p['indices']).reshape((-1,3)).astype('i4')+base
         tri.append(ix)
         joints.append(array(a['JOINTS_0']))
@@ -88,7 +113,7 @@ for geo in g['meshes']:
         uvs.append(uv)
         if 'baseColorTexture' in mat:
             idx=g['textures'][mat['baseColorTexture']['index']]['source']
-            slot=[2,1,3][idx]
+            slot={'T_Silk':2,'T_Petal':1,'T_Amber':3}[images[idx]]
         elif mat.get('metallicFactor',1)>.22:slot=4
         elif mat.get('roughnessFactor',.65)>.69:slot=5
         else:slot=0
@@ -138,7 +163,8 @@ bpy.context.view_layer.update()
 res=bpy.ops.export_scene.fbx(filepath=str(dest/'SK_SilverH.fbx'),check_existing=False,
     use_selection=True,object_types={'ARMATURE','MESH'},use_mesh_modifiers=False,
     add_leaf_bones=False,bake_anim=False,apply_unit_scale=True,apply_scale_options='FBX_SCALE_UNITS',
-    mesh_smooth_type='FACE',use_tspace=False,colors_type='SRGB',axis_forward='-Y',axis_up='Z',
+    # UE consumes the vertex colours directly. Pigment is linear already.
+    mesh_smooth_type='FACE',use_tspace=False,colors_type='LINEAR',axis_forward='-Y',axis_up='Z',
     primary_bone_axis='Y',secondary_bone_axis='X',use_armature_deform_only=False)
 assert res=={'FINISHED'}
 info=dict(bones={b.name:list(b.head_local) for b in rig.data.bones},

@@ -1,5 +1,6 @@
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
+#include "RidgeCharacter.h"
 #include "FogRun.h"
 #include "FogCareer.h"
 #include "FogStyle.h"
@@ -91,7 +92,8 @@ void ARidgeHUD::Depot(ARidgeController* PC)
             Tool>=0?TEXT("出击消耗组件，失败会丢失未保护物资。"):TEXT("撤离后入库，失败会丢失未保护物资。"),A,Y+461,16,Ash);
         Label(Dormant?TEXT("继续不会重复收费"):TEXT("本次费用      ")+Credit(V->Fee()),A,Y+501,19,Paper);
         ActionButton(A,Y+535,361,64,Dormant?TEXT("Enter      继续行动"):Practice?TEXT("Enter      开始演练"):TEXT("Enter      出击"),EKeys::Enter);
-        Label(TEXT("S I L V E R    H"),Mid,Y+636,18,Ivory,true);
+        const bool Silver=PC->Runner()&&PC->Runner()->IsSilver();
+        Box(Mid-163,Y+620,326,43,Silver?TEXT("V    切换外观    /    Silver H"):TEXT("V    切换外观    /    06 行动员"),EKeys::V);
         Box(LeftEdge,Y+620,197,43,TEXT("F6    基地训练场"),EKeys::F6);
         Box(RightEdge-180,Y+620,180,43,TEXT("P    设置与退出"),EKeys::P);
         if(!V->Report.IsEmpty()&&PC->MessageEnd<=GetWorld()->GetTimeSeconds())

@@ -166,6 +166,7 @@ bool ARidgeController::FogKey(FKey K)
         if(Back){ViewPage(EFogPage::Field);return true;}
         if(Ok){Deploy();return true;}
         if(K==EKeys::P){ViewPage(EFogPage::Settings);return true;}
+        if(K==EKeys::V){CycleAppearance();return true;}
         if(V->Suspended())return true;
         if(K==EKeys::D){V->MapId=1-V->MapId;V->Report.Reset();return true;}
         if(K==EKeys::Tab){V->Report.Reset();ViewPage(EFogPage::Warehouse);return true;}
