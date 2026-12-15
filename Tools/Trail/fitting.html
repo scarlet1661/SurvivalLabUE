@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="zh">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>雾线撤离 · 06 | 试装</title>
+<style>
+*{box-sizing:border-box}html,body{height:100%;overflow:hidden}body{margin:0;color:#f3efde;background:radial-gradient(ellipse at 51% 37%,#716f66,#494844 58%,#292c2b 100%);font:14px/1.4 'Segoe UI','Microsoft Yahei',sans-serif}
+#stage{position:fixed;inset:0;touch-action:none;cursor:grab}#stage:active{cursor:grabbing}canvas{display:block}header,nav,aside,footer{position:fixed;z-index:1}
+header{top:5%;left:4%;pointer-events:none}header small{display:block;letter-spacing:.16em;color:#ffcd80;font-weight:600}header h1{font-size:24px;font-weight:600;letter-spacing:.08em;margin:4px 0}
+header p,footer{color:#e0daceaa;font-size:12px}header p{margin:7px 0}button,select{font:inherit;color:inherit;border:none;background:#181b1aa8;cursor:pointer;padding:9px 16px;border-radius:2px}
+button:hover,select:hover{background:#1b201fd9}button:focus-visible,select:focus-visible{outline:2px solid #f8c779}
+[aria-pressed=true]{color:#191b17!important;background:#f4c375!important}nav{display:grid;gap:4px;left:4%;top:38%}aside{right:4%;top:5%;display:grid;gap:5px;min-width:114px}
+footer{bottom:4%;right:4%;text-align:right}#clip{position:fixed;left:4%;bottom:4%;display:grid;gap:9px;z-index:1;max-width:210px}
+#clip>div{display:flex;gap:4px}input{width:100%;accent-color:#ebbe77}#load{position:absolute;top:48%;width:100%;text-align:center;pointer-events:none}body.clean :is(nav,header,aside,footer,#clip){display:none}
+@media(max-width:650px){header{top:15px;left:14px}header h1{font-size:19px}footer,header p{display:none}aside{right:10px;top:15px;min-width:76px}button,select{padding:8px;font-size:12px}nav{top:auto;bottom:62px;display:flex;flex-wrap:wrap;gap:2px}#clip{bottom:14px;grid-template-columns:auto minmax(76px,1fr);max-width:none;right:4%}}
+</style>
+<div id="stage"></div><header><small id="tag">FOGLINE / 06</small><h1>雾线撤离　行动员</h1><p>三维试装　/　网页预览</p></header>
+<nav aria-label="观察角度"><button data-angle="0">正面</button><button data-angle="-38">斜侧</button><button data-angle="-90">侧面</button><button data-angle="180">背面</button><button data-angle="148">背侧</button></nav>
+<aside aria-label="显示"><button id="detail">头肩近景</button><button id="light">转动灯光</button><button id="grey">灰模</button><button id="reset">重置视角</button></aside>
+<div id="clip"><div><select id="pose" aria-label="试穿动作"><option value="-1">参考姿势</option><option value="0">站立</option><option value="1">行走</option><option value="3">下蹲</option><option value="4">侧跨</option><option value="7">跳跃</option><option value="9">冲刺</option><option value="10">俯卧</option><option value="12">卧姿闪避</option><option value="15">滑铲</option><option value="18">攀爬</option></select><button id="play">播放</button></div><input type="range" min="0" max="1000" value="850" aria-label="逐帧查看" id="scrub"></div>
+<div id="load">正在加载 06</div><footer>拖动旋转　·　滚轮缩放　·　右键平移<br>骨架动作原地回放　·　光照以 UE 客户端为准</footer>
+<script>/* THREE_JS */</script>
+<script>
+'use strict';
+const $=s=>document.querySelector(s),url=new URLSearchParams(location.search);
+async function unpack(s) {
+ const b=Uint8Array.from(atob(s),a=>a.charCodeAt(0));
+ return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+}
+async function init(){
+ const T=THREE,meta=JSON.parse(new TextDecoder().decode(await unpack('@META@'))),buf=await unpack('@BODY@');
+ if(url.has('clean'))document.body.classList.add('clean')
+ $('#tag').textContent='FOGLINE   /   '+meta.label
+ let k=0
+ function read(type,n){while(k%type.BYTES_PER_ELEMENT)++k;let a=new type(buf,k,n);k+=type.BYTES_PER_ELEMENT*n;return a}
+ const geo=new T.BufferGeometry()
+ function att(name,ty,dim,norm=false){geo.setAttribute(name,new T.BufferAttribute(read(ty,meta.n*dim),dim,norm))}
+ att('position',Float32Array,3);att('normal',Int16Array,3,true);att('color',Uint8Array,3,true);att('skinIndex',Uint8Array,4);att('skinWeight',Uint16Array,4,true);att('uv',Float32Array,2);att('finish',Uint8Array,2,true)
+ k=(k+3)&~3
+ geo.setIndex(new T.BufferAttribute(read(Uint32Array,(buf.byteLength-k)/4),1))
+ let start=0
+ meta.counts.forEach((count,id)=>{if(count)geo.addGroup(start,count,id);start+=count})
+ const renderer=new T.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true})
+ renderer.setPixelRatio(Math.min(window.devicePixelRatio,2))
+ renderer.outputColorSpace=T.SRGBColorSpace
+ renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
+ renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.015
+ const cv=renderer.domElement;$('#stage').append(cv)
+ const scene=new T.Scene(),cam=new T.PerspectiveCamera(26,1,.1,2500)
+ cam.up.set(0,0,1)
+ const rig=meta.keys.map(name=>{let bone=new T.Bone();bone.name=name;return bone})
+ const tiles=await Promise.all(meta.tiles.map(async data=>{
+   const t=await new T.TextureLoader().loadAsync('data:image/png;base64,'+data)
+   t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t
+ }))
+ const materials=[.813,.654,.39,.174].map((roughness,i)=>{
+   const mat=new T.MeshStandardMaterial({roughness,metalness:[.0,.01,.45,.59][i],side:i===0?T.FrontSide:T.DoubleSide,vertexColors:true})
+   if(!tiles.length)return mat
+   if(i===3){
+     mat.onBeforeCompile=shader=>{
+       shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+         vec3 eye=normalize(vViewPosition);
+         vec3 refl=inverseTransformDirection(reflect(-eye,normal),viewMatrix);
+         float edge=pow(1.0-clamp(dot(normal,eye),0.,1.),3.5);
+         float skyline=smoothstep(-.043,.14,refl.z+.041*sin(27.*refl.x)+.018*cos(45.*refl.y));
+         float rim=exp(-abs(refl.z-.09)*14.);
+         totalEmissiveRadiance+=vec3(.069,.095,.116)*skyline+vec3(.042,.031,.022)*rim+vec3(.27,.31,.34)*edge;
+       `)
+     }
+     return mat
+   }
+   mat.normalMap=tiles[1]
+   mat.normalScale.setScalar([.89,.39,.21][i])
+   mat.customProgramCacheKey=()=>'dye'+i
+   mat.onBeforeCompile=shader=>{
+     shader.uniforms.loom={value:tiles[0]}
+     shader.vertexShader='attribute vec2 finish;varying vec2 cut;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\ncut=finish;')
+     shader.fragmentShader='uniform sampler2D loom;varying vec2 cut;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+       vec3 mill=texture2D(loom,vNormalMapUv).rgb;
+       float exposed=cut.x*mill.g;
+       float dirt=mill.b*mill.b*cut.y;
+       float f=1.+(mill.r-.5)*${i===0?'1.22':'.62'}+.49*exposed;
+       diffuseColor.rgb=mix(diffuseColor.rgb*f,vec3(.35,.255,.166),dirt);
+     `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+       roughnessFactor=clamp(roughnessFactor-.24*exposed+.29*dirt,.12,.97);
+     `)
+   }
+   return mat
+ })
+ const neutral=new T.MeshStandardMaterial({color:0xada9a5,roughness:.79,side:T.DoubleSide})
+ const obj=new T.SkinnedMesh(geo,materials)
+ rig.forEach(b=>obj.add(b))
+ obj.bind(new T.Skeleton(rig))
+ obj.frustumCulled=false;obj.receiveShadow=true;obj.castShadow=true;scene.add(obj)
+ const studio=new T.Group()
+ const hemi=new T.HemisphereLight(0xfff7e9,0xcfc1b4,1.27)
+ hemi.position.set(0,0,1);scene.add(hemi,studio)
+ function lamp(x,y,z,c,w){let l=new T.DirectionalLight(c,w);l.position.set(x,y,z);l.target.position.set(0,0,91);studio.add(l,l.target);return l}
+ const key=lamp(170,-116,294,0xffead5,2.86)
+ lamp(-158,125,198,0xd9edff,2.46)
+ lamp(126,192,119,0xe1edff,.847)
+ key.castShadow=true;key.shadow.mapSize.set(2048,2048)
+ Object.assign(key.shadow.camera,{left:-112,right:112,top:112,bottom:-112,near:50,far:600})
+ key.shadow.camera.updateProjectionMatrix();key.shadow.bias=-.00014;key.shadow.normalBias=.055
+ const floor=new T.Mesh(new T.PlaneGeometry(1200,1200),new T.ShadowMaterial({opacity:.22}))
+ floor.position.z=.65;floor.receiveShadow=true;scene.add(floor)
+ const pose=$('#pose'),scrub=$('#scrub'),play=$('#play')
+ let spin=0,angle=-28,pitch=4,z=88,span=190,dx=0,anim=false,seq=[],anchor=0,grey=false,detail=false,frameHandle=0
+ const head=rig[meta.keys.indexOf('Head')]
+ const movingCenter={3:68,4:82,7:88,10:48,12:42,15:61,18:80}
+ const bb=new T.Box3(),point=new T.Vector3()
+ function render(){
+   let t=(+scrub.value/1000)*(seq.length-1),i=Math.max(0,Math.floor(t))
+   for(let j=0;j<rig.length;j++){
+     const bone=rig[j]
+     if(!seq.length){bone.position.set(0,0,0);bone.quaternion.identity();continue}
+     let p=seq[i][2][j],q=seq[Math.min(i+1,seq.length-1)][2][j]
+     bone.quaternion.set(-p[0],p[1],-p[2],p[3]).slerp(new T.Quaternion(-q[0],q[1],-q[2],q[3]),t-i)
+     bone.position.set(p[4],-p[5],p[6]).lerp(new T.Vector3(q[4],-q[5],q[6]),t-i)
+   }
+   const a=angle*Math.PI/180,b=pitch*Math.PI/180,R=span/(2*Math.tan(13*Math.PI/180))
+   const at=new T.Vector3(-Math.sin(a)*dx,Math.cos(a)*dx,z)
+   if(detail)at.add(new T.Vector3(0,0,151).applyQuaternion(head.quaternion)).add(head.position)
+   else if(pose.value in movingCenter){
+     // During a mantle the capsule rises before the skinned hips. Follow
+     // the geometry without modifying the pose or adding artificial root motion.
+     bb.makeEmpty();obj.updateMatrixWorld(true)
+     for(let vi=0;vi<meta.n;vi+=43)bb.expandByPoint(obj.getVertexPosition(vi,point))
+     at.add(bb.getCenter(point));at.z-=movingCenter[pose.value]
+   }
+   cam.position.copy(at).add(new T.Vector3(Math.cos(a)*Math.cos(b),Math.sin(a)*Math.cos(b),Math.sin(b)).multiplyScalar(R))
+   cam.lookAt(at);studio.rotation.z=spin*.5*Math.PI
+   renderer.render(scene,cam)
+   document.querySelectorAll('[data-angle]').forEach(el=>el.setAttribute('aria-pressed',Math.abs((angle-Number(el.dataset.angle))%360)<.01))
+ }
+ function size(){cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);render()}
+ function stop(){cancelAnimationFrame(frameHandle);anim=false;play.textContent='播放'}
+ function seek(kind){
+   stop();pose.value=String(kind);seq=meta.frames.filter(f=>f[0]===+kind)
+   if(!seq.length)pose.value='-1'
+   floor.visible=![7,18].includes(Number(kind))
+   scrub.disabled=!seq.length;play.disabled=!seq.length
+ }
+ function reset(){
+   detail=false;span=innerWidth<640?218:191;z=88;angle=-30;pitch=4;spin=0;dx=0;floor.visible=true
+   scrub.value=800;seek(0);render()
+ }
+ function advance(t){
+   if(!anim)return
+   const dt=Math.max(.2,seq.at(-1)[1]-seq[0][1])
+   scrub.value=((t-anchor)/dt)%1000;render()
+   frameHandle=requestAnimationFrame(advance)
+ }
+ function focus(){
+   const low=['10','12','15'].includes(pose.value)
+   span=detail?(innerWidth<640?85:64):Math.max(innerWidth<640?231:191,low?226/cam.aspect:0,pose.value==='18'?216:0)
+   z=detail?0:movingCenter[pose.value]||88
+   dx=0
+   $('#detail').textContent=detail?'全身':'头肩近景'
+ }
+ pose.onchange=()=>{seek(pose.value);scrub.value=({18:530,15:451,12:540,7:453,9:763})[pose.value]||900;focus();render()}
+ play.onclick=()=>{if(anim){stop();return}anim=true;play.textContent='暂停';anchor=performance.now()-Number(scrub.value)*Math.max(.2,seq.at(-1)[1]-seq[0][1]);frameHandle=requestAnimationFrame(advance)}
+ scrub.oninput=()=>{stop();render()}
+ $('#reset').onclick=()=>{if(grey)$('#grey').click();$('#detail').textContent='头肩近景';reset()}
+ $('#light').onclick=()=>{spin=(spin+1)%4;render()}
+ $('#detail').onclick=()=>{detail=!detail;focus();render()}
+ $('#grey').onclick=()=>{grey=!grey;obj.material=grey?neutral:materials;$('#grey').setAttribute('aria-pressed',grey);render()}
+ document.querySelectorAll('[data-angle]').forEach(el=>el.onclick=()=>{angle=Number(el.dataset.angle);render()})
+ let down=null
+ cv.oncontextmenu=e=>e.preventDefault()
+ cv.onpointerdown=e=>{down=[e.clientX,e.clientY,angle,pitch,z,dx,e.button===2||e.shiftKey];cv.setPointerCapture(e.pointerId)}
+ cv.onpointerup=cv.onpointercancel=cv.onlostpointercapture=()=>{down=null}
+ cv.onpointermove=e=>{if(!down)return;const x=e.clientX-down[0],y=e.clientY-down[1]
+   if(down[6]){z=down[4]+y*span/innerHeight;dx=down[5]-x*span/innerHeight}
+   else{angle=down[2]-.39*x;pitch=Math.min(86,Math.max(-86,down[3]+y*.28))}render()}
+ cv.onwheel=e=>{e.preventDefault();span=Math.max(22,Math.min(320,span*Math.exp(Math.max(-.25,Math.min(.25,e.deltaY*.0014)))));render()}
+ addEventListener('resize',size)
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
+ size();reset()
+ window.fitView=({yaw=-30,height=88,view=191,el=4,stage=0,time=800,pan=0,rot=0}={})=>{
+   detail=false;seek(stage);scrub.value=time;angle=yaw;z=height;span=view;pitch=el;dx=pan;spin=rot;render()
+   return [meta.n,start/3,seq.length,renderer.info.render.triangles]
+ }
+ $('#load').remove()
+}
+init().catch(e=>{$('#load').textContent='预览未能加载，请使用支持 WebGL 的浏览器。';console.error(e)})
+</script>
+</html>

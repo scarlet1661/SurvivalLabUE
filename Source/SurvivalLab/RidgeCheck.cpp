@@ -21,6 +21,53 @@
 #include "GameFramework/HUD.h"
 
 #if !UE_BUILD_SHIPPING
+#if WITH_EDITOR
+// One opt-in, headless movement pass supplies real skin matrices to the local
+// wardrobe preview. Coordinates are mesh-space centimetres; never record input,
+// world locations, player identities, save data or a network session.
+static void RecordTrailFit(USkeletalMeshComponent* Body,int32 Stage,int32 Trial,float Time)
+{
+    static const bool Requested=FParse::Param(FCommandLine::Get(),TEXT("RidgeFit")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("RidgeCheck"));
+    if(!Requested||!Body||Body->GetNetMode()!=NM_Standalone||Stage>19)return;
+    const auto* Asset=Body->GetSkeletalMeshAsset();
+    if(!Asset||Asset->GetFName()!=TEXT("SK_Trail06"))return;
+    const auto& Ref=Asset->GetRefSkeleton();
+    static float Last=-1.f;
+    static int32 Previous=INDEX_NONE;
+    const bool First=Last<0||Time<Last;
+    if(!First&&Previous==Stage&&Time-Last<.032f)return;
+    TArray<FMatrix44f> Matrices;
+    Body->GetCurrentRefToLocalMatrices(Matrices,0);
+    if(Matrices.Num()!=Ref.GetNum())return;
+    const FString Dir=FPaths::ProjectSavedDir()/TEXT("RidgeTests");
+    const FString File=Dir/TEXT("TrailFit.csv");
+    FString Row;
+    if(First)
+    {
+        IFileManager::Get().MakeDirectory(*Dir,true);
+        Row=TEXT("stage,trial,time");
+        for(int32 I=0;I<Matrices.Num();++I)
+            Row+=TEXT(",")+Ref.GetBoneName(I).ToString();
+        Row.AppendChar('\n');
+    }
+    Row+=FString::Printf(TEXT("%d,%d,%.4f"),Stage,Trial,Time);
+    for(const auto& M:Matrices)
+    {
+        const FTransform3f D(M);
+        const auto Q=D.GetRotation();
+        const auto V=D.GetTranslation();
+        Row+=FString::Printf(TEXT(",%.7f %.7f %.7f %.7f %.4f %.4f %.4f"),
+            Q.X,Q.Y,Q.Z,Q.W,V.X,V.Y,V.Z);
+    }
+    Row.AppendChar('\n');
+    if(!FFileHelper::SaveStringToFile(Row,*File,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
+        &IFileManager::Get(),First?0:FILEWRITE_Append))
+        UE_LOG(LogTemp,Error,TEXT("Cannot export 06 fitting poses to %s"),*File);
+    Last=Time;Previous=Stage;
+}
+#endif
+
 void ARidgeController::Require(bool OK,const FString& Label)
 {
     ++Checks;if(!OK)++Fails;
@@ -50,6 +97,9 @@ void ARidgeController::Bench(float Dt)
     Overall+=Dt;Elapsed+=Dt;
     if(Overall>(bFogCheck?225.f:90.f)){Require(false,FString::Printf(TEXT("timeout stage %d"),Stage));EndBench();return;}
     auto* Ch=Runner();if(!Ch||!Ch->Record()||!Ch->Pack())return;
+#if WITH_EDITOR
+    RecordTrailFit(Ch->GetMesh(),Stage,Subtest,Overall);
+#endif
     // InputKey dispatches on the controller input tick. Let each menu
     // transition settle before issuing a second key or checking the result.
     if(!BenchTaps.IsEmpty())

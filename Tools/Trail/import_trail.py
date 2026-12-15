@@ -39,8 +39,26 @@ if not lib.does_asset_exist(dest+'/'+name) or os.getenv('RIDGE_REIMPORT')=='1':
     assert list(job.get_editor_property('imported_object_paths'))
 mesh=load('Trail/'+name)
 assert mesh.get_editor_property('skeleton')==silver.get_editor_property('skeleton')==dummy.get_editor_property('skeleton')==shared
-settings={'Ripstop':(.79,.18,0.,.125),'Shell':(.53,.28,.0,.086),
-          'Hardware':(.34,.44,.42,.082),'Visor':(.19,.55,.52,.14)}
+def cloth_sample(key,normal):
+    path=source.parent/(key+'.png')
+    assert path.is_file() and path.stat().st_size>10000
+    if not lib.does_asset_exist(dest+'/'+key) or os.getenv('RIDGE_REIMPORT')=='1':
+        job=put(u.AssetImportTask(),automated=True,replace_existing=True,save=True,filename=str(path),
+                destination_name=key,destination_path=dest)
+        tools.import_asset_tasks([job])
+        assert list(job.get_editor_property('imported_object_paths')),key
+    tex=load('Trail/'+key)
+    # The source height gradient uses Blender's +V convention.
+    fmt=u.TextureCompressionSettings.TC_NORMALMAP if normal else u.TextureCompressionSettings.TC_MASKS
+    put(tex,srgb=False,compression_settings=fmt,flip_green_channel=normal,
+        address_x=u.TextureAddress.TA_WRAP,address_y=u.TextureAddress.TA_WRAP)
+    assert lib.save_loaded_asset(tex,False)
+    return tex
+cloth=cloth_sample('T_FieldCloth',False)
+thread=cloth_sample('T_FieldThread_N',True)
+settings={'Ripstop':(.813,.188,0.,.106),'Shell':(.654,.265,0.,.081),
+          'Hardware':(.39,.405,.45,.068),'Visor':(.184,.515,.52,.189)}
+
 def make(section):
     rough,reflect,metal,fill=settings[section]
     label='M_Trail_'+section
@@ -61,42 +79,60 @@ def make(section):
     def gain(a,c,y):
         g=node('Multiply',-205,y,const_b=c);link(a,g,'A')
         return g
-    def custom(text,source,**args):
+    def custom(text,source,y=-210,scalar=False,**args):
         inputs=[]
         for key in args:
             t=u.CustomInput();t.set_editor_property('input_name',u.Name(key))
             inputs.append(t)
-        result=node('Custom',-700,-210,description=text,code=source,inputs=inputs,
-                    output_type=u.CustomMaterialOutputType.CMOT_FLOAT3)
+        result=node('Custom',-700,y,description=text,code=source,inputs=inputs,
+                    output_type=(u.CustomMaterialOutputType.CMOT_FLOAT1 if scalar else u.CustomMaterialOutputType.CMOT_FLOAT3))
         for key,val in args.items():link(val,result,key)
         return result
-    paint=node('VertexColor',-1110,-381)
+    paint=node('VertexColor',-1150,-625)
+    if section!='Visor':
+        # Use identical packed masks, thread directions and baked occlusion
+        # as the authoring file. UV1 holds wear and local soil pickup.
+        uv=node('TextureCoordinate',-1225,-417,coordinate_index=1)
+        fields=node('TextureSample',-1225,-125,texture=cloth,sampler_type=u.MaterialSamplerType.SAMPLERTYPE_MASKS)
+        normal=node('TextureSample',-1225,424,texture=thread,sampler_type=u.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+        dye=1.22 if section=='Ripstop' else .62
+        nap={'Ripstop':.89,'Shell':.39,'Hardware':.21}[section]
+        paint=custom('Field cloth and wear',f"""
+float soil = Fields.b * Fields.b * Finish.y;
+float wear = Fields.g * Finish.x;
+float value = 1.0 + {dye} * (Fields.r - .5) + .49 * wear;
+return lerp(Tint.rgb * value, float3(.35,.255,.166), soil);
+""",y=-532,Tint=paint,Fields=fields,Finish=uv)
+        roughness=custom('Polished edges',f"""
+return clamp({rough} - .24 * Finish.x * Fields.g + .29 * Fields.b * Fields.b * Finish.y, .12, .97);
+""",y=-55,scalar=True,Finish=uv,Fields=fields)
+        bump=custom('Thread relief',f"""
+return normalize(float3(SampleN.xy * {nap}, max(.1, SampleN.z)));
+""",y=418,SampleN=normal)
+        output(bump,mp.MP_NORMAL)
+    else:
+        roughness=node('Constant',-200,240,r=rough)
+        # Camera-dependent sky tint across a continuous curved shield.
+        paint=custom('Smoked outer lens',"""
+float3 eye=normalize(V);
+float3 n=normalize(N);
+float3 r=reflect(-eye,n);
+float edge=pow(1-saturate(dot(n,eye)),3.5);
+float sky=smoothstep(-.043,.14,r.z+.041*sin(27*r.x)+.018*cos(45*r.y));
+float horizon=exp(-abs(r.z-.09)*14);
+return Tint.rgb + float3(.069,.095,.116)*sky
+     + float3(.042,.031,.022)*horizon + float3(.27,.31,.34)*edge;
+""",Tint=paint,N=node('PixelNormalWS',-1110,-330),V=node('CameraVectorWS',-1110,-72))
     if section=='Ripstop':
-        # Local, metric UVs. The sample footprint removes the fine threads before
-        # the stitches can alias in the third-person or distant rival views.
-        paint=custom('Woven panels',"""
-float2 p = FabricUV * 11.0;
-float2 size = max(fwidth(p), 0.0001);
-float gate = saturate(1 - max(size.x,size.y) * 1.85);
-float2 e = abs(frac(p + 0.5) - 0.5);
-float seam = 1 - smoothstep(0.02,0.124+0.3*size.x,min(e.x,e.y));
-float fold = sin(6.28318 * (p.x + p.y) * 2.0);
-return Tint.rgb * (1 + gate * (.088 * seam - .018 + .042 * fold));
-""",Tint=paint,FabricUV=node('TextureCoordinate',-1100,-20))
-    elif section=='Visor':
-        # Grazing light follows the real curve of the visor and the camera.
-        paint=custom('Curved shield',"""
-float facing = saturate(dot(normalize(N),normalize(V)));
-float edge = pow(1 - facing, 3.5);
-float3 r = reflect(-V,N);
-float haze = smoothstep(-.17,.18,r.z);
-float horizon = exp(-abs(r.z-.038)*38);
-return Tint.rgb*(.88+.23*haze) + float3(.25,.34,.37)*edge
-     + float3(.053,.069,.078)*horizon;
-""",Tint=paint,N=node('PixelNormalWS',-1110,0),V=node('CameraVectorWS',-1110,215))
-    output(gain(paint,.87,-262),mp.MP_BASE_COLOR)
+        # A faint grazing lobe keeps napped seams legible in the shade.
+        paint=custom('Brushed edges',"""
+float grazing=1.0-saturate(abs(dot(normalize(N),normalize(V))));
+return Cloth.rgb * (1.0+.15*grazing*grazing) + float3(.014,.012,.009)*grazing*grazing;
+""",y=-992,Cloth=paint,N=node('PixelNormalWS',-1225,-996),V=node('CameraVectorWS',-1225,-1244))
+    output(gain(paint,.978,-262),mp.MP_BASE_COLOR)
     output(gain(paint,fill,43),mp.MP_EMISSIVE_COLOR)
-    for val,name,y in ((rough,mp.MP_ROUGHNESS,240),(reflect,mp.MP_SPECULAR,405),(metal,mp.MP_METALLIC,560)):
+    output(roughness,mp.MP_ROUGHNESS)
+    for val,name,y in ((reflect,mp.MP_SPECULAR,405),(metal,mp.MP_METALLIC,560)):
         output(node('Constant',-200,y,r=val),name)
     ed.recompile_material(m)
     assert lib.save_loaded_asset(m,False)
@@ -109,13 +145,27 @@ for i,s in enumerate(slots):
     put(s,material_interface=make(key))
     slots[i]=s
 put(mesh,materials=slots)
+# Reserve the complete stitchwork for the player and the depot. Reduce only
+# small distant figures. Keep the same four surfaces, bone rig and base mesh.
+sk=u.get_editor_subsystem(u.SkeletalMeshEditorSubsystem)
+if sk.get_lod_count(mesh)<3 or os.getenv('RIDGE_REIMPORT')=='1':
+    assert sk.regenerate_lod(mesh,3,False,False)
+for index,threshold in ((1,.174),(2,.078)):
+    sk.set_lod_properties(mesh,index,{'ScreenSize':f'(Default={threshold:.6f})','LODHysteresis':'0.011000'})
+    values=sk.get_lod_properties(mesh,index)
+    assert f'{threshold:.6f}' in values['ScreenSize'],values
+sizes=[sk.get_num_verts(mesh,i) for i in range(3)]
+assert sizes[0]>sizes[1]>sizes[2]>0,sizes
+assert all(sk.get_num_sections(mesh,i)==4 for i in range(3))
+u.log('[Ridge] TRAIL_LOD '+str(sizes))
 assert lib.save_loaded_asset(mesh,False)
 bp=load('Blueprints/BP_PlayerCharacter')
 cdo=u.get_default_object(bp.generated_class())
-put(cdo,body_asset=mesh,silver_look=silver)
+if cdo.get_editor_property('body_asset')!=mesh or cdo.get_editor_property('silver_look')!=silver:
+    put(cdo,body_asset=mesh,silver_look=silver)
+    assert lib.save_loaded_asset(bp,False)
 assert cdo.get_editor_property('body_asset')==mesh
 assert cdo.get_editor_property('silver_look')==silver
-assert lib.save_loaded_asset(bp,False)
 other=u.get_default_object(load('Blueprints/BP_TrainingDummy').generated_class())
 assert other.get_editor_property('body_asset')==dummy and other.get_editor_property('mannequin')
 u.log('[Ridge] TRAIL06_OK 4 surface groups, retained 06 / Silver H / mannequin '+str(mesh.get_bounds()))

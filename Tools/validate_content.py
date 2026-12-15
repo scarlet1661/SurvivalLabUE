@@ -77,7 +77,22 @@ for slot in trail.get_editor_property("materials"):
     assert assets["Trail/M_Trail_"+key].get_editor_property('used_with_skeletal_mesh'),key
     keys.add(key)
 assert keys=={"Shell","Visor","Ripstop","Hardware"},keys
-u.log("[Ridge] TRAIL_READ 4 materials on the shared rig")
+for name,normal in (("T_FieldCloth",False),("T_FieldThread_N",True)):
+    tex=assets["Trail/"+name]
+    fmt=u.TextureCompressionSettings.TC_NORMALMAP if normal else u.TextureCompressionSettings.TC_MASKS
+    assert not tex.get_editor_property("srgb") and tex.get_editor_property("compression_settings")==fmt,name
+    assert tex.get_editor_property('flip_green_channel')==normal,name
+    assert tex.get_editor_property("address_x")==tex.get_editor_property("address_y")==u.TextureAddress.TA_WRAP
+    for key in ("Ripstop","Shell","Hardware"):
+        assert tex in u.MaterialEditingLibrary.get_used_textures(assets["Trail/M_Trail_"+key]),(name,key)
+sk=u.get_editor_subsystem(u.SkeletalMeshEditorSubsystem)
+assert sk.get_lod_count(trail)>=3
+sizes=[sk.get_num_verts(trail,i) for i in range(3)]
+assert sizes[0]>sizes[1]>sizes[2]>0,sizes
+for i,threshold in enumerate((1.,.174,.078)):
+    assert sk.get_num_sections(trail,i)==4
+    assert f"{threshold:.6f}" in sk.get_lod_properties(trail,i)["ScreenSize"]
+u.log("[Ridge] TRAIL_READ 4 materials, 2 weave textures, vertices by LOD "+str(sizes))
 for name,body in (("BP_PlayerCharacter","Trail/SK_Trail06"),("BP_TrainingDummy","Silver/SK_PracticeDummy")):
     cdo=u.get_default_object(assets["Blueprints/"+name].generated_class())
     assert cdo.get_editor_property("body_asset")==assets[body],name

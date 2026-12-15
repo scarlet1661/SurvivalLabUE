@@ -16,7 +16,9 @@ Unreal Engine 5.9.0，Win64。开发以此工程为准。网页工作台与《�
 
 也可直接双击根目录 [BuildEditor.cmd](BuildEditor.cmd) 编译，成功后双击 [OpenEditor.cmd](OpenEditor.cmd)，脚本会检查 5.9 版本和模块再打开 [SurvivalLab.uproject](SurvivalLab.uproject)。默认地图为 /Game/Ridge/Maps/Fogline，基地常驻加载 Ridge06 子关卡，出击时按选择载入 NorthRidge 或 TidalBasin。需要独立版就运行 `.\Tools\Package.ps1`，产物在 Package59/Windows。所有 .uasset 和 .umap 都使用 Git LFS。不要把 Saved、Intermediate、Binaries 或安装包提交到仓库。
 
-## 0.6.2 的行动员外观
+## 0.6.3 的行动员外观
+
+06 的头盔、风帽、护目镜、外套、胸袋、带具、背包、手套、裤装、护膝和靴子由同一套可编辑源件生成。布料和硬件按不同的粗糙度、接触阴影和磨损处理。远景使用两级简化模型。06 站立时重心略偏向一侧，攀爬搭手时提早翻掌，原有移动速度、碰撞和输入不变。
 
 首次进入行动基地时使用原版风格的 **06 行动员**。点击角色下方的「切换外观」按钮或按 **V**，可以在 06 和可选的 Silver H 之间切换。两者使用同一套动作、碰撞和背包规则。在训练场按 V 仍然查看角色，在仓库仍然交付订单。
 

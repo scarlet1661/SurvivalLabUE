@@ -10,11 +10,13 @@ param(
     [switch]$NoFrames,
     [switch]$Stops,
     [switch]$Geometry,
+    [switch]$Fit,
     [switch]$Appearance,
     [int]$MaxSeconds=420,
     [string]$Suffix=''
 )
 $ErrorActionPreference='Stop'
+if($Fit -and ($Game -or $Case -ne 'Movement')){throw '-Fit needs the editor Movement check'}
 $root=Split-Path -Parent $PSScriptRoot
 . "$PSScriptRoot\Engine59.ps1"
 $logs=Join-Path $root 'Saved\RidgeTests'
@@ -85,6 +87,7 @@ try {
         $which=@{Movement='-RidgeCheck';Climb='-RidgeClimb';Terrain='-RidgeFog';BasinClimb='-RidgeFog';Stride='-RidgeStride';Reel='-RidgeReel';Portrait='-RidgeReel';Route='-RidgeRoute';Profile='-RidgeProfile';Input='-RidgeInput';Audio='-RidgeAudio';Rival='-RidgeRival';Fog='-RidgeFog';Basin='-RidgeFog';Career='-RidgeFog';CareerRead='-RidgeFog';LedgerGuard='-RidgeFog';Recover='-RidgeRecover';Gates='-RidgeGates';Contest='-RidgeContest';Visitor='-RidgeContest';VisitorPlay='-RidgeFog'}[$Case]
         if($Case -in 'Signal','RouteRace'){$which='-RidgeContest'}
         $paramsList=@('-game',$which)
+        if($Fit){$paramsList+=@('-RidgeFit')}
         if($Appearance){
             if($Case -notin 'Fog','Recover' -or !$Suffix){throw 'Use -Appearance with Fog/Recover and a new matching suffix'}
             $paramsList+=@('-RidgeAppearance')
