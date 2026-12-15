@@ -80,6 +80,7 @@ public:
     void ReelBench();
     void InputBench();
     void AudioBench();
+    void RivalBench();
     void RouteBench(bool Profile);
     void Inject(FKey Button,bool Down);
     void InjectLook(float X,float Y);

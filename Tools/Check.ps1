@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Movement','Reel','Pair','Route','Profile','Input','Audio')][string]$Case='Movement',
+    [ValidateSet('Movement','Reel','Pair','Route','Profile','Input','Audio','Rival')][string]$Case='Movement',
     [string]$Engine='C:\Program Files\Epic Games\UE_5.8\Engine',
     [string]$Game='',
     [int]$Width=1440,[int]$Height=810,
@@ -40,7 +40,7 @@ function Wait-RidgeProcess($Job) {
     if (!$Job.Process.WaitForExit($MaxSeconds*1000)){throw "Timeout $($Job.Name)"}
     if(!(Test-Path -LiteralPath $Job.File)){throw "No runtime log for $($Job.Name)"}
     $record=Get-Content -LiteralPath $Job.File
-    $record | Select-String -Pattern 'RIDGE_END|RIDGE_CHECK|RIDGE_FRAME|RIDGE_PERF|Ridge mesh bones|Fatal error|Assertion failed|Ensure condition failed|LogWindows: Error: Error' | ForEach-Object {Write-Host $_.Line}
+    $record | Select-String -Pattern 'RIDGE_END|RIDGE_CHECK|RIDGE_FRAME|RIDGE_PERF|RIDGE_RIVAL|RIDGE_AUDIO|Ridge mesh bones|Fatal error|Assertion failed|Ensure condition failed|LogWindows: Error: Error' | ForEach-Object {Write-Host $_.Line}
     if($Job.Process.ExitCode -ne 0 -or !($record -match 'RIDGE_END checks=[0-9]+ failed=0 ') -or ($record -match 'Ensure condition failed|RIDGE_CHECK FAIL|Fatal error|LogTemp: Error:')){throw "Validation failed: $($Job.File)"}
 }
 try {
@@ -62,10 +62,10 @@ try {
         if(($serverLines|Select-String -Pattern 'Join succeeded:').Count -lt 2){throw 'Missing joins in server log'}
         if($serverLines -match 'Ensure condition failed|Fatal error|LogTemp: Error:'){throw 'Server reported an error'}
     } else {
-        $which=@{Movement='-RidgeCheck';Reel='-RidgeReel';Route='-RidgeRoute';Profile='-RidgeProfile';Input='-RidgeInput';Audio='-RidgeAudio'}[$Case]
+        $which=@{Movement='-RidgeCheck';Reel='-RidgeReel';Route='-RidgeRoute';Profile='-RidgeProfile';Input='-RidgeInput';Audio='-RidgeAudio';Rival='-RidgeRival'}[$Case]
         $paramsList=@('-game',$which)
         if($Case -ne 'Profile'){$paramsList+=@('-UseFixedTimeStep','-FPS=60')}
-        $single=Start-RidgeProcess $Case $paramsList ($Case -in 'Reel','Profile','Route')
+        $single=Start-RidgeProcess $Case $paramsList ($Case -in 'Reel','Profile','Route','Rival')
         Wait-RidgeProcess $single
     }
 } finally {

@@ -6,7 +6,7 @@ Unreal Engine 5.8.4，Win64。开发以此工程为准。网页工作台与《�
 
 玩独立包时，完整解压后运行最外层的 SurvivalLab.exe。窗口开启时鼠标自由。点击场地或按 L 进入视角控制，Esc 释放并打开设置，F1 查看操作。游戏内帮助和背包支持键盘与鼠标。
 
-参与开发时，在 GitHub Desktop 克隆本仓库的 main 分支，检查 [同步说明](Docs/Sync.md)。在根目录运行以下命令。首次构建需要 Visual Studio 2022 的 C++ 生成工具、Windows SDK 和 UE 5.8.4。打开工程无需 Blender。自定义引擎路径可以用参数 -Engine 指定到 Engine 文件夹。
+参与开发时，在 GitHub Desktop 克隆本仓库的 main 分支，检查 [同步说明](Docs/Sync.md)。只校验同步的工程文件可双击 [CheckSync.cmd](CheckSync.cmd)，无需安装 UE。要构建编辑器模块，可以在根目录运行以下命令。首次构建需要 Visual Studio 2022 的 C++ 生成工具、Windows SDK 和 UE 5.8.4。打开工程无需 Blender。自定义引擎路径可以用参数 -Engine 指定到 Engine 文件夹。
 
 ```powershell
 .\Tools\SyncCheck.ps1 -RequireClean
@@ -37,5 +37,5 @@ Unreal Engine 5.8.4，Win64。开发以此工程为准。网页工作台与《�
 
 - [蓝图与关卡](Content/Ridge) 保存角色、游戏模式、实测碰撞、站点和原生资产。移动参数在 BP_PlayerCharacter 的 Motion 类目，站点半径与障碍尺寸由场景实例配置。
 - [运行时](Source/SurvivalLab) 包含输入控制、运动、全身程序化动画、HUD、玩家记录、背包、健康和网络同步。服务器决定交互、翻越和计分。AI 的移动使用同一个角色。
-- [测试入口](Tools/Check.ps1) 可选 Movement、Input、Reel、Route、Profile、Audio、Pair。Movement 包含隔离布置，Route 从默认入口走完整往返，Profile 同路程开渲染且不录制，Audio 只测游戏的离线混音器，Pair 仅使用本机回环上的编辑器服务端和两个客户端。测试日志在 Saved/RidgeTests，测试录入只进 UE。Pair 不能代替互联网联机测试。
+- [测试入口](Tools/Check.ps1) 可选 Movement、Input、Reel、Route、Profile、Audio、Pair、Rival。Movement 包含隔离布置，Route 从默认入口走完整往返，Profile 同路程开渲染且不录制，Audio 只测游戏的离线混音器，Rival 验证 AI 玩家在练习场的视野、交互、翻越与组合动作，Pair 仅使用本机回环上的编辑器服务端和两个客户端。测试日志在 Saved/RidgeTests，测试录入只进 UE。Pair 不能代替互联网联机测试。
 - [制作约定](AGENTS.md) 记录接手边界、艺术目标和原有计划。Blender 和声音制作原件与独立资源归档分开保存。

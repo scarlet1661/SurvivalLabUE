@@ -23,7 +23,7 @@ void ARidgeController::BeginPlay()
     Super::BeginPlay();
     if(!IsLocalController())return;
 #if !UE_BUILD_SHIPPING
-    for(auto Param:{TEXT("RidgeCheck"),TEXT("RidgeReel"),TEXT("RidgeNet"),TEXT("RidgeRoute"),TEXT("RidgeInput"),TEXT("RidgeProfile"),TEXT("RidgeAudio")})
+    for(auto Param:{TEXT("RidgeCheck"),TEXT("RidgeReel"),TEXT("RidgeNet"),TEXT("RidgeRoute"),TEXT("RidgeInput"),TEXT("RidgeProfile"),TEXT("RidgeAudio"),TEXT("RidgeRival")})
         bTesting|=FParse::Param(FCommandLine::Get(),Param);
 #endif
     if(PlayerCameraManager){PlayerCameraManager->ViewPitchMin=-72;PlayerCameraManager->ViewPitchMax=72;}

@@ -47,6 +47,7 @@ void ARidgeController::Bench(float Dt)
     auto* Ch=Runner();if(!Ch||!Ch->Record()||!Ch->Pack())return;
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeInput")))InputBench();
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeAudio")))AudioBench();
+    else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRival")))RivalBench();
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRoute")))RouteBench(false);
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeProfile")))RouteBench(true);
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeNet")))NetworkBench();

@@ -1,8 +1,9 @@
 [CmdletBinding()]
-param([string]$Engine='C:\Program Files\Epic Games\UE_5.8\Engine',[switch]$RequireClean)
+param([string]$Engine='C:\Program Files\Epic Games\UE_5.8\Engine',[switch]$RequireClean,[switch]$FilesOnly)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $project=Get-Content "$root\SurvivalLab.uproject" -Raw|ConvertFrom-Json
+if (!$FilesOnly) {
 $v=Get-Content "$Engine\Build\Build.version" -Raw|ConvertFrom-Json
 if("$($v.MajorVersion).$($v.MinorVersion)" -ne $project.EngineAssociation){throw 'UE version mismatch'}
 if($v.PatchVersion -ne 4){Write-Warning 'Tested with patch 5.8.4. Align both machines before editing assets.'}
@@ -12,6 +13,7 @@ $vs=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visua
 $install=if (Test-Path $vs) { & $vs -products '*' -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\cl.exe' | Select-Object -First 1 }
 if (!$install) {Write-Warning 'MSVC x64 build tools not detected via vswhere. Install game development with C++ before compiling.'}
 else { "MSVC $install" }
+}
 foreach ($name in @('Maps\Ridge06.umap','Silver\SK_SilverH.uasset','Blueprints\BP_PlayerCharacter.uasset','Blueprints\BP_GymMode.uasset','Audio\S_canopy.uasset')) {
     if (!(Test-Path -LiteralPath "$root\Content\Ridge\$name")) {throw "Missing $name"}
 }
@@ -27,12 +29,12 @@ foreach ($a in $assets) {
 }
 "Native assets $($assets.Count)"
 if(Test-Path -LiteralPath (Join-Path $root '.git')) {
-    $git=Get-Command git -ErrorAction SilentlyContinue
+    $git=Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
     if(!$git) {
         $git=Get-ChildItem "$env:LOCALAPPDATA\GitHubDesktop\app-*\resources\app\git\cmd\git.exe" -ErrorAction SilentlyContinue |Sort-Object LastWriteTime -Descending |Select-Object -First 1 -ExpandProperty FullName
     }
     if(!$git){throw 'Git not found. Check GitHub Desktop or Git for Windows.'}
-    & $git -C $root log -1 --format='%H %s'
+    & $git -C $root log -1 --format='Revision %H %s'
     if($LASTEXITCODE){throw 'Missing local commit'}
     & $git -C $root status -sb
     if($LASTEXITCODE){throw 'Unable to inspect working tree'}
@@ -56,8 +58,11 @@ if(Test-Path -LiteralPath (Join-Path $root '.git')) {
         }
     }
     "LFS entries $($tracked.Count)"
-    $origin=& $git -C $root remote
-    if(!$origin){'Local repository only. No remote configured.'}
+    $origin=& $git -C $root remote get-url origin
+    if($LASTEXITCODE -or $origin -notmatch '^((https://github\.com/)|(git@github\.com:))scarlet1661/SurvivalLabUE(\.git)?/?$'){
+        Write-Warning 'This checkout does not use the shared SurvivalLabUE origin. Confirm the repository before syncing.'
+    }
+    if($FilesOnly){'Offline check only. Fetch and pull in GitHub Desktop, then compare the Revision on both machines.'}
 } else {
     if($RequireClean){throw 'A Git checkout is required to compare revisions.'}
     'Source archive. Repository state not checked.'
