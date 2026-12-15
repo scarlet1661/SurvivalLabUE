@@ -28,43 +28,43 @@ void AFogRun::Plan(int32 Id)
     int32 Goal=RivalContract(Who,Reserve);
     if(Goal<0)
     {
-    if(Return)Goal=NearestGate(Who);
-    else if(Expert&&Who.Decision==0)Goal=Here.X<0?3:4;
-    else if(Expert&&!Who.Visited.Contains(Fog::Relay)&&S.RelayBy<0&&Who.Collected>2)Goal=Fog::Relay;
-    else if(Who.Decision==0&&Id<5)
-    {
-        // Diversify opening goals. After the first stop, choices depend on what the runner has seen and carried.
-        const int32 First[]={0,7,17,23,25};
-        Goal=First[Id];
-    }
-    else if(Id%4==0&&S.RelayBy<0&&!Who.Visited.Contains(Fog::Relay)&&Who.Collected)Goal=Fog::Relay;
-    else if(Id%4==3&&Who.Collected>1&&Who.Order<2&&S.TrainAt<0)Goal=Who.Order==0?Fog::Dispatch:Fog::Receipt;
-    else
-    {
-        double Best=DBL_MAX;
-        for(const auto& C:S.Caches)
+        if(Return)Goal=NearestGate(Who);
+        else if(Expert&&Who.Decision==0)Goal=Here.X<0?3:4;
+        else if(Expert&&!Who.Visited.Contains(Fog::Relay)&&S.RelayBy<0&&Who.Collected>2)Goal=Fog::Relay;
+        else if(Who.Decision==0&&Id<5)
         {
-            if(Who.Visited.Contains(C.Serial))continue;
-            // Closed containers are indistinguishable. A competitor cannot inspect their stock at a distance.
-            const double D=FVector::Dist2D(Here,C.Position);
-            if(C.Serial>=Fog::FirstDrop&&C.Serial!=S.NextFocus&&D>1150)continue;
-            if(D<410&&(C.Contents.IsEmpty()||C.ClaimedBy>=0))continue;
-            if(S.Level>0&&D<840&&C.bSearched&&!C.Contents.Num())
+            // Diversify opening goals. After the first stop, choices depend on what the runner has seen and carried.
+            const int32 First[]={0,7,17,23,25};
+            Goal=First[Id];
+        }
+        else if(Id%4==0&&S.RelayBy<0&&!Who.Visited.Contains(Fog::Relay)&&Who.Collected)Goal=Fog::Relay;
+        else if(Id%4==3&&Who.Collected>1&&Who.Order<2&&S.TrainAt<0)Goal=Who.Order==0?Fog::Dispatch:Fog::Receipt;
+        else
+        {
+            double Best=DBL_MAX;
+            for(const auto& C:S.Caches)
             {
-                FHitResult Block;
-                if(!GetWorld()->LineTraceSingleByChannel(Block,Here+FVector(0,0,135),C.Position+FVector(0,0,92),
-                    ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(SeenCase),false,Pawn)))continue;
+                if(Who.Visited.Contains(C.Serial))continue;
+                // Closed containers are indistinguishable. A competitor cannot inspect their stock at a distance.
+                const double D=FVector::Dist2D(Here,C.Position);
+                if(C.Serial>=Fog::FirstDrop&&C.Serial!=S.NextFocus&&D>1150)continue;
+                if(D<410&&(C.Contents.IsEmpty()||C.ClaimedBy>=0))continue;
+                if(S.Level>0&&D<840&&C.bSearched&&!C.Contents.Num())
+                {
+                    FHitResult Block;
+                    if(!GetWorld()->LineTraceSingleByChannel(Block,Here+FVector(0,0,135),C.Position+FVector(0,0,92),
+                        ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(SeenCase),false,Pawn)))continue;
+                }
+                const bool Inner=FMath::Abs(C.Position.X)<1220&&FMath::Abs(C.Position.Y)<1680;
+                const double Score=D*S.Random.FRandRange(.68f+.09f*S.Level,1.24f-.07f*S.Level)-(Inner?190+130*S.Level:0)-(C.Serial==S.NextFocus?470:0);
+                if(Score<Best){Best=Score;Goal=C.Serial;}
             }
-            const bool Inner=FMath::Abs(C.Position.X)<1220&&FMath::Abs(C.Position.Y)<1680;
-            const double Score=D*S.Random.FRandRange(.68f+.09f*S.Level,1.24f-.07f*S.Level)-(Inner?190+130*S.Level:0)-(C.Serial==S.NextFocus?470:0);
-            if(Score<Best){Best=Score;Goal=C.Serial;}
+            if(Goal<0)
+            {
+                if(Loaded)Goal=NearestGate(Who);
+                else{Who.Visited.Reset();Who.NextPlan=S.Elapsed+.55f;return;}
+            }
         }
-        if(Goal<0)
-        {
-            if(Loaded)Goal=NearestGate(Who);
-            else{Who.Visited.Reset();Who.NextPlan=S.Elapsed+.55f;return;}
-        }
-    }
     }
     const bool IsExit=Goal>=Fog::West&&Goal<=Fog::Air;
     const bool Shortcut=(Expert&&Who.Switches==0)||(Who.Decision+Id)%4<=S.Level+1;

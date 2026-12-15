@@ -153,6 +153,7 @@ struct FFogRound
     FRandomStream Random;
     void News(const FString& Text);
     FFogCache* Cache(int32 Id);
+    const FFogCache* Cache(int32 Id)const;
     int32 Active()const;
 };
 

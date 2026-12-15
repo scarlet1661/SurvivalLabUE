@@ -3,6 +3,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
 #include "Misc/SecureHash.h"
+#include "HAL/CriticalSection.h"
 
 namespace Fog
 {
@@ -124,6 +125,7 @@ void FFogRound::News(const FString& Text)
     if(Events.Num()>6)Events.SetNum(6);
 }
 FFogCache* FFogRound::Cache(int32 Id){return Caches.FindByPredicate([Id](const auto& C){return C.Serial==Id;});}
+const FFogCache* FFogRound::Cache(int32 Id)const{return Caches.FindByPredicate([Id](const auto& C){return C.Serial==Id;});}
 int32 FFogRound::Active()const
 {
     int32 N=0;for(const auto& Runner:Runners)N+=Runner.IsActive();return N;
@@ -187,17 +189,28 @@ bool UFogVoyage::Commit(FFogLedger Next)
     {
         Report=TEXT("仓库版本或数据异常，已停止写入。");return false;
     }
+    // Pair the revision check with the write, even if two clients open the same depot.
+    FSystemWideCriticalSection WriteLock(TEXT("SurvivalLab_")+SlotName(0));
+    if(!WriteLock.IsValid()){Report=TEXT("其他窗口正在保存仓库，请稍后再试。");return false;}
     if(Slot>=0)
     {
         auto* Existing=ReadFogSlot(SlotName(Slot));
         if(!Existing||Existing->Stamp!=Ledger.Key()){Report=TEXT("仓库已在其他窗口改变，已保留现有记录。");return false;}
+    }
+    else if(UGameplayStatics::DoesSaveGameExist(SlotName(0),0)||UGameplayStatics::DoesSaveGameExist(SlotName(1),0))
+    {
+        Report=TEXT("其他窗口已新建仓库，请重新打开游戏。");return false;
     }
     const int32 Other=Slot==0?1:0;
     const FString NewSlot=SlotName(Other);
     if(UGameplayStatics::DoesSaveGameExist(NewSlot,0))
     {
         auto* Old=ReadFogSlot(NewSlot);
-        if(Old&&Old->Ledger.Revision>Ledger.Revision){Report=TEXT("发现较新的仓库记录，已停止写入。");return false;}
+        if(Old&&(Old->Ledger.Revision>Ledger.Revision||
+            (Old->Ledger.Revision==Ledger.Revision&&Old->Stamp!=Ledger.Key())))
+        {
+            Report=TEXT("仓库记录发生冲突，请重新打开游戏。");return false;
+        }
     }
     Next.Revision++;
     auto* Out=CastChecked<UFogSave>(UGameplayStatics::CreateSaveGameObject(UFogSave::StaticClass()));
@@ -241,6 +254,7 @@ bool UFogVoyage::Start()
 {
     Load();
     if(Suspended())return true;
+    if(Round.bStarted&&!Round.bEnded){Report=TEXT("行动已出发。");return false;}
     if(Contract< -1||Contract>=Fog::Guilds||Module< -1||Module>=Fog::Devices||Kit<0||Kit>2||
        Level<0||Level>2||MapId<0||MapId>1){Report=TEXT("请重新选择行动方案。");return false;}
     if(Contract==1&&Ledger.Completed[1]>=3&&Level<1){Report=TEXT("高空测绘需警戒或风暴，按 Q 可改为自由行动。");return false;}

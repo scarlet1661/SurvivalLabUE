@@ -9,16 +9,6 @@ tools=u.AssetToolsHelpers.get_asset_tools()
 e=u.MaterialEditingLibrary
 p=u.MaterialProperty
 root='/Game/Ridge'
-if not lib.does_asset_exist(root+'/Field/T_Grain'):
-    folder=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))
-    task=u.AssetImportTask()
-    task.filename=str(folder/'Import/T_Grain.png')
-    task.destination_path=root+'/Field'
-    task.automated=task.save=True
-    tools.import_asset_tasks([task])
-    grain=lib.load_asset(root+'/Field/T_Grain')
-    assert grain
-    lib.save_loaded_asset(grain,False)
 def mat(name):
     path=root+'/Materials/'+name
     if lib.does_asset_exist(path):

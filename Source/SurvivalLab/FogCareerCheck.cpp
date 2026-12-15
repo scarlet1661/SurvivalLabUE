@@ -80,6 +80,40 @@ void ARidgeController::CareerBench()
         if(Elapsed<.29)return;
         if(Stage==0&&!Guard(V->SlotName(0).StartsWith(TEXT("Test_Fog_"))&&
             Page==EFogPage::Depot&&!V->bWriteBlocked&&!bCaptured,TEXT("only inspect isolated depot save slots")))return;
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeGuardLedger")))
+        {
+            if(!Guard(V->SlotName(0).StartsWith(TEXT("Test_Fog_LedgerGuard_"))&&V->Slot<0&&L.Revision==0&&
+                      !UGameplayStatics::DoesSaveGameExist(V->SlotName(0),0)&&
+                      !UGameplayStatics::DoesSaveGameExist(V->SlotName(1),0),
+                      TEXT("ledger guard may only create its own two empty test slots")))return;
+            auto* Fixture=CastChecked<UFogSave>(UGameplayStatics::CreateSaveGameObject(UFogSave::StaticClass()));
+            Fixture->Format=2;Fixture->Ledger.Revision=1;Fixture->Ledger.Credits=1946;
+            Fixture->Stamp=Fixture->Ledger.Key();
+            if(!Guard(UGameplayStatics::SaveGameToSlot(Fixture,V->SlotName(0),0),
+                      TEXT("independent writer created a new ledger")))return;
+            Require(!V->Commit(L),TEXT("stale first save rejected before overwrite"));
+            auto Reopen=[&](){V->bLoaded=false;V->Load();};
+            Reopen();
+            Require(L.Credits==1946&&V->Slot==0&&!V->bWriteBlocked,TEXT("independent ledger survives"));
+            Fixture->Ledger.Revision=2;Fixture->Ledger.Credits=9000;
+            // Deliberately keep the previous stamp. The container is valid but the ledger has changed.
+            if(!Guard(UGameplayStatics::SaveGameToSlot(Fixture,V->SlotName(1),0),TEXT("wrote mismatched stamp")))return;
+            Reopen();
+            Require(L.Revision==1&&L.Credits==1946&&!V->bWriteBlocked&&V->Slot==0,
+                    TEXT("bad newest record falls back to previous verified balance"));
+            Fixture->Format=99;Fixture->Stamp=Fixture->Ledger.Key();
+            if(!Guard(UGameplayStatics::SaveGameToSlot(Fixture,V->SlotName(0),0),TEXT("wrote unknown future format")))return;
+            Reopen();
+            Require(V->bWriteBlocked&&V->Slot<0&&V->bPractice&&!V->Commit(L)&&V->Start()&&S.bPractice,
+                    TEXT("two invalid records block all writes but still allow rehearsal"));
+            for(int I=0;I<2;++I)
+            {
+                auto* Original=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(I),0));
+                Require(Original&&Original->Format==(I?2:99)&&Original->Ledger.Credits==9000&&
+                        (Original->Stamp==Original->Ledger.Key())==(I==0),TEXT("invalid input remains untouched"));
+            }
+            EndBench();return;
+        }
         if(Review)
         {
             Require(L.Revision==9&&L.Expeditions==2&&L.Returns==1&&L.Credits==7840&&L.Standing()==1&&
@@ -234,6 +268,9 @@ void ARidgeController::CareerBench()
             if(!Guard(L.Revision==5&&S.Paid==240&&L.Credits==6860&&L.Expeditions==1&&S.Outfit==0&&L.Modules[0]==0&&
                 Ch->Pack()->Capacity==25&&FMath::IsNearlyEqual(Ch->Pack()->MaxKg,20.f),
                 TEXT("formal run consumes exactly one module and one fee for +5 slots / +3 kg")))return;
+            const int32 OriginalSeed=S.Seed;
+            Require(!V->Start()&&S.Seed==OriginalSeed&&L.Revision==5&&L.Credits==6860&&L.Expeditions==1,
+                TEXT("a duplicate deployment cannot reroll or debit an active expedition"));
             Place(0,-116);Advance();return;
         }
         if(Stage==1){Press(EKeys::F);Advance(); return;}

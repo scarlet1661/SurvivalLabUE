@@ -16,11 +16,18 @@ Unreal Engine 5.9.0，Win64。开发以此工程为准。网页工作台与《�
 
 也可直接双击根目录 [BuildEditor.cmd](BuildEditor.cmd) 编译，成功后用 UE 打开 [SurvivalLab.uproject](SurvivalLab.uproject)。默认地图为 /Game/Ridge/Maps/Fogline，基地常驻加载 Ridge06 子关卡，出击前往 NorthRidge。需要独立版就运行 `.\Tools\Package.ps1`，产物在 Package59/Windows。所有 .uasset 和 .umap 都使用 Git LFS。不要把 Saved、Intermediate、Binaries 或安装包提交到仓库。
 
+## 0.6.0 的行动准备
+
+- 在基地按 Q 查看三条委托线。上下选择委托或自由行动，Enter 确认。每条有四章，需要按条件撤离才能领报酬。完成一章就推进一章。无损练习可以试用组件，仓库存货和委托进度保持原样。
+- 在基地按 Tab 管理仓库。Enter 出售一件，Y 进入清仓确认，V 交付本期订单。每次成功撤离刷新订单。U 扩容，I 解锁保险仓。
+- 在基地或仓库按 R 进入工坊。X 消耗材料制作组件，Enter 装上或卸下。出发时结算携行费并消耗一件已装备的组件。暂存继续沿用原局。
+- 升级前保留旧版的 `SurvivalLab/Saved/SaveGames`。新目录若还没有正式存档，可在游戏关闭时把旧版的 `Fogline_Station01_A.sav` 和 `Fogline_Station01_B.sav` 一同复制到新版同一相对路径，已有哪份就复制哪份。已有新进度时请勿覆盖。首次成功保存后开始使用新版格式，不把新档交回旧版。单份异常自动回到另一份有效记录，两份都异常时只能练习。
+
 ## 北岭转运站
 
 在基地用左右选难度，上下选携行方案，G 切换正式行动与无损练习。Tab 整理仓库、出售、扩容或解锁保险仓。首次可先练习，练习结果不会写进正式仓库。单人行动允许按 F6 暂存至训练场，离开游戏会丢失本次暂存。已出发的费用不会因暂存重复收取。训练包和行动包分开。
 
-1. 靠近箱子按 F 搜索，完成后再按 F 装包。Tab 查看总重量和背包空间。M 打开区域地图，可以切换追踪目标。离开撤离圈会重置等待时间。
+1. 靠近箱子按 F 搜索，再按 F 尽量装包。也可以按 G 逐件转移，Enter 取一件，Delete 放回一件。放回的物资也能被对手拿走。Tab 查看重量和空间，Enter 指定保险仓物品，Delete 丢弃，X 用线轴和电芯临时制作修复贴。按 M 看路线，1–7 切换追踪。第 6 项可追踪三批公共补给，落地后才能打开。离开撤离圈会重置等待时间。
 2. 携带物资后可以选择东西出口。接通北线中继可开放北门。在南线先登记 A 再去 B，列车会到站。回声舱需在附近完成解码，取得回声匣后可在东南空运坪发出接驳请求。
 3. 行动中按 J 或鼠标左键发出信号，K 或右键集中视角，R 补能，H 修复连接，T 补水，Y 扫描，N 切镜头，Alt+H 换手。P 暂停。清晨、警戒和风暴各有 4、6、8 位 AI 对手，其中一人有 3%、8%、15% 的整局概率由夜渡替代。各方争夺同一批物资。
 4. 结算后按 Enter 回基地。撤离带回的物资存入仓库，失败只保留保险仓内指定的一件。正式局仓库使用本地双槽存档，测试使用独立槽位。
@@ -29,7 +36,7 @@ Unreal Engine 5.9.0，Win64。开发以此工程为准。网页工作台与《�
 
 按 F6 或到出发台按 F 打开行动基地。切换基地面板期间保留本次训练进度。联网验证只覆盖训练场。
 
-正前方是 02 号障碍。按住 W 和空格翻过去，前往绿色 RELAY 终端按 F 取记录，调转视角翻回，在橙色 RETURN 门边按 F 交回。四条路线任选一条即可。训练计时、背包、姿势独立于他人。Home 或 F2–F5 会中断这一圈，不会保留可交付的记录。
+正前方是 02 号障碍。按住 W 接近，按空格翻越。低窄障碍能直接越过，宽台或高台会攀上去。错过地面起跳点时，可在空中朝向可达的边沿再按空格抓边。按住 Shift 助跑也可以攀爬。越过障碍后前往绿色 RELAY 终端按 F 取记录，调转视角翻回，在橙色 RETURN 门边按 F 交回。四条路线任选一条即可。训练计时、背包、姿势独立于他人。Home 或 F2–F5 会中断这一圈，不会保留可交付的记录。
 
 左前方 SUPPLY 终端可领取装备。靠近右侧的白色医疗人偶，按 B 查看它的七个区域。用方向键选训练绷带、修复贴，分别按 Enter 使用。标记恢复后再按 F 可重开练习。人偶不共享玩家健康。
 
@@ -50,6 +57,8 @@ Unreal Engine 5.9.0，Win64。开发以此工程为准。网页工作台与《�
 - [蓝图与关卡](Content/Ridge) 保存角色、游戏模式、实测碰撞、站点和原生资产。移动参数在 BP_PlayerCharacter 的 Motion 类目，站点半径与障碍尺寸由场景实例配置。
 - [运行时](Source/SurvivalLab) 包含输入控制、运动、全身程序化动画、HUD、玩家记录、背包、健康和网络同步。服务器决定交互、翻越和计分。AI 的移动使用同一个角色。
 - `Tools/Check.ps1 -Case Climb -Geometry` 在编辑器回放斜向、贴墙、助跑和空中抓边，检查支撑、落点与变形后网格。`python Tools/ledge_review.py Saved/RidgeTests/ledge.csv --geometry` 核对接触时间和穿入深度。打包版用 `-Case Climb` 回放，逐顶点检查仅在编辑器启用。
+- `Tools/Check.ps1 -Case Terrain -Geometry` 在北岭行动地图检查障碍和动画。接着用 `python Tools/ledge_review.py Saved/RidgeTests/terrain.csv --geometry --terrain` 复核，训练和行动均可用 `-FixedRate 30`、`60`、`120` 检查不同帧率。
+- 用新后缀运行 `Tools/Check.ps1 -Case Career -Suffix Trial01`，再以同一后缀运行 CareerRead 检验跨进程存档与报酬。LedgerGuard 使用自己的两份测试记录模拟旧窗口、校验异常和未知版本。每次独立测试用新的后缀。测试不会读写正式仓库。
 - [测试入口](Tools/Check.ps1) 可选 Movement、Input、Reel、Route、Profile、Audio、Pair、Rival。Movement 包含隔离布置，Route 从默认入口走完整往返，Profile 同路程开渲染且不录制，Audio 只测游戏的离线混音器，Rival 验证 AI 玩家在练习场的视野、交互、翻越与组合动作，Pair 仅使用本机回环上的编辑器服务端和两个客户端。测试日志在 Saved/RidgeTests，测试录入只进 UE。Pair 不能代替互联网联机测试。
 - [制作约定](AGENTS.md) 记录接手边界、艺术目标和原有计划。Blender 和声音制作原件与独立资源归档分开保存。
 - 用 `.\Tools\Check.ps1 -Case Fog -Suffix Run01` 走默认基地、训练、出击、暂存、继续、撤离和仓库。每次用新的后缀。接着以相同后缀运行 Recover 检查进程重开和交易。Gates 检查各出口，Contest 检查对手，Visitor 和 VisitorPlay 定种稀有对手，RouteRace 以旁观状态检查对手自主撤离，Signal 检查信号和物资掉落。Stride 加 -Stops 采集脚步与刹停，用 Python 运行 `Tools/stride_review.py Saved/RidgeTests/stride.csv --verify` 检查脚步。

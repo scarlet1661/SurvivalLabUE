@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Movement','Climb','Terrain','Stride','Reel','Pair','Route','Profile','Input','Audio','Rival','Fog','Recover','Career','CareerRead','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace')][string]$Case='Movement',
+    [ValidateSet('Movement','Climb','Terrain','Stride','Reel','Pair','Route','Profile','Input','Audio','Rival','Fog','Recover','Career','CareerRead','LedgerGuard','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace')][string]$Case='Movement',
     [string]$Engine='',
     [string]$Game='',
     [int]$Width=1440,[int]$Height=810,
@@ -80,12 +80,13 @@ try {
         if(($serverLines|Select-String -Pattern 'Join succeeded:').Count -lt 2){throw 'Missing joins in server log'}
         if($serverLines -match 'Ensure condition failed|Fatal error|LogTemp: Error:'){throw 'Server reported an error'}
     } else {
-        $which=@{Movement='-RidgeCheck';Climb='-RidgeClimb';Terrain='-RidgeFog';Stride='-RidgeStride';Reel='-RidgeReel';Route='-RidgeRoute';Profile='-RidgeProfile';Input='-RidgeInput';Audio='-RidgeAudio';Rival='-RidgeRival';Fog='-RidgeFog';Career='-RidgeFog';CareerRead='-RidgeFog';Recover='-RidgeRecover';Gates='-RidgeGates';Contest='-RidgeContest';Visitor='-RidgeContest';VisitorPlay='-RidgeFog'}[$Case]
+        $which=@{Movement='-RidgeCheck';Climb='-RidgeClimb';Terrain='-RidgeFog';Stride='-RidgeStride';Reel='-RidgeReel';Route='-RidgeRoute';Profile='-RidgeProfile';Input='-RidgeInput';Audio='-RidgeAudio';Rival='-RidgeRival';Fog='-RidgeFog';Career='-RidgeFog';CareerRead='-RidgeFog';LedgerGuard='-RidgeFog';Recover='-RidgeRecover';Gates='-RidgeGates';Contest='-RidgeContest';Visitor='-RidgeContest';VisitorPlay='-RidgeFog'}[$Case]
         if($Case -in 'Signal','RouteRace'){$which='-RidgeContest'}
         $paramsList=@('-game',$which)
-        if($Case -in 'Fog','Recover','Career','CareerRead','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Terrain'){
-            if($Case -in 'Career','CareerRead'){
+        if($Case -in 'Fog','Recover','Career','CareerRead','LedgerGuard','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Terrain'){
+            if($Case -in 'Career','CareerRead','LedgerGuard'){
                 $paramsList+=@('-RidgeCareer')
+                if($Case -eq 'LedgerGuard'){$paramsList+=@('-RidgeGuardLedger')}
                 if($Case -eq 'CareerRead'){$paramsList+=@('-RidgeReviewLedger')}
             }
             if($Case -eq 'Terrain'){$paramsList=@('/Game/Ridge/Maps/NorthRidge','-RidgeTerrain')+$paramsList}

@@ -11,6 +11,12 @@ UE 共用私有仓库 [scarlet1661/SurvivalLabUE](https://github.com/scarlet1661
 
 引擎须各自在 Epic 获取。两边使用相同的 5.9.0 补丁和发行渠道，避免新版本写回资产后旧编辑器无法打开。源码引擎使用 [Epic 5.9.0-release](https://github.com/UnrealEngine/UnrealEngine/tree/5.9.0-release)，也可以通过环境变量 `UE59_ROOT` 指定 5.9 根目录。工程脚本会检查实际版本和构建回执。仓库不带 Epic 的引擎源码、个人注册表、项目缓存或存档。
 
+## 从旧工程升级
+
+先在 GitHub Desktop 检查 Changes 并保存现有工作，再拉取新版。打开工程前先构建新模块。旧包可以独立保留，切勿把旧的 Binaries、Intermediate、Saved 或打包成品从一台电脑复制给另一台。使用源码版时，Windows 开始菜单中的编辑器、Epic Launcher 的引擎列表以及实际工程目标是三处不同入口。双击仓库中的 OpenEditor.cmd 会核对已安装引擎、工程关联、模块构建编号和文件版本。
+
+本项目使用 Epic 的 `5.9.0-release`。如果你也使用已经准备好的源码树，可以把目录作为第一个参数传给 `BuildEditor.cmd` 和 `OpenEditor.cmd`。源码版首次完整构建还需要编译 ShaderCompileWorker。打包前请确认有同版本的 UnrealPak、UnrealLightmass 和 BootstrapPackagedGame。脚本不会自动降回较旧的引擎。
+
 ## 每次交接
 
 1. 开工前保存本地工作，退出编辑器，再 Fetch origin、Pull origin。核对分支和提交。按需重编 C++，然后打开项目。
