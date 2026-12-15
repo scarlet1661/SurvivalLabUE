@@ -55,6 +55,7 @@ for i,slot in enumerate(slots):
     tex={'Hair':'Silk','Iris':'Amber','Skin':'Petal'}.get(key)
     m=mat('M_Silver_'+key)
     m.set_editor_property('used_with_skeletal_mesh',True)
+    m.set_editor_property('used_with_morph_targets',True)
     tint=node('VertexColor',-980,-260)
     base=tint
     if tex:
@@ -63,13 +64,14 @@ for i,slot in enumerate(slots):
         wire(texture(root+'/Silver/T_'+tex),base,'B','RGB')
     if key=='Skin' or key=='Iris':
         # Reduce the harshness of the sun on the small brow, jaw and nose.
-        soft=node('Constant3Vector',-640,-381,constant=u.LinearColor(1.,.94,.98,1.))
+        soft=node('Constant3Vector',-640,-381,constant=u.LinearColor(.99,.80,.79,1.) if key=='Skin' else u.LinearColor(1.,.9,.7,1.))
         mix=node('Multiply',-412,-226)
         wire(base,mix,'A')
         wire(soft,mix,'B')
         base=mix
-    output(base,p.MP_BASE_COLOR)
-    output(scale(base,{'Skin':.41,'Hair':.22,'Iris':.58,'Metal':.085}.get(key,.14),-224,6),p.MP_EMISSIVE_COLOR)
+    strength={'Skin':.92,'Hair':.78,'Iris':1.,'Metal':.76,'Textile':.60}.get(key,.70)
+    output(scale(base,strength,-206,-200),p.MP_BASE_COLOR)
+    output(scale(base,{'Skin':.31,'Hair':.19,'Iris':.53,'Metal':.052}.get(key,.085),-224,6),p.MP_EMISSIVE_COLOR)
     output(tint,p.MP_ROUGHNESS,'A')
     output(node('Constant',-218,170,r=.33 if key=='Metal' else .16),p.MP_SPECULAR)
     if key=='Metal':output(node('Constant',-226,260,r=.32),p.MP_METALLIC)
@@ -88,13 +90,13 @@ for name in ('Concrete','Enamel','Wood','Leaf','Glass','Peak','Glow','Sky','Rubb
     else:
         if name in ('Concrete','Enamel','Wood','Rubber'):
             noise=texture(root+'/Field/T_Grain')
-            mix=node('LinearInterpolate',-657,72,const_a=.68 if name in ('Concrete','Wood') else .84,const_b=1.14)
+            mix=node('LinearInterpolate',-657,72,const_a=.40 if name in ('Concrete','Wood') else .67,const_b=1.17)
             wire(noise,mix,'Alpha','R')
             base=node('Multiply',-441,-155)
             wire(v,base,'A')
             wire(mix,base,'B')
-        output(base,p.MP_BASE_COLOR)
-        output(scale(base,{'Glass':.50,'Leaf':.22,'Peak':.37}.get(name,.10),-236,18),p.MP_EMISSIVE_COLOR)
+        output(scale(base,.77 if name=='Concrete' else .92,-214,-143),p.MP_BASE_COLOR)
+        output(scale(base,{'Glass':.31,'Leaf':.16,'Peak':.33}.get(name,.064),-236,18),p.MP_EMISSIVE_COLOR)
         output(node('Constant',-221,157,r={'Glass':.19,'Enamel':.45,'Leaf':.82,'Peak':1.,'Rubber':.73}.get(name,.89)),p.MP_ROUGHNESS)
         output(node('Constant',-214,242,r=.51 if name=='Glass' else .21),p.MP_SPECULAR)
         if name=='Enamel':output(node('Constant',-211,326,r=.18),p.MP_METALLIC)

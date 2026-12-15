@@ -1,0 +1,103 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "RidgeTypes.generated.h"
+
+UENUM(BlueprintType)
+enum class ERidgeStance : uint8 { Standing, Low, Prone };
+
+UENUM(BlueprintType)
+enum class ERidgeAction : uint8 { Free, Slide, DodgeLeft, DodgeRight, Vault, Climb };
+
+UENUM(BlueprintType)
+enum class ERidgeCamera : uint8 { Follow, Eye, Front };
+
+UENUM(BlueprintType,meta=(ScriptName="RidgeStationKind"))
+enum class ERidgeStation : uint8 { Supply, Recorder, Return, Mannequin, Locker };
+
+UENUM(BlueprintType)
+enum class ERidgeItem : uint8 { Canteen, Wrap, Patch, Relay, Weight, Scanner, Count UMETA(Hidden) };
+
+USTRUCT(BlueprintType)
+struct FRidgeMovementSpec
+{
+    GENERATED_BODY()
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) float StandingHeight=180;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) float Radius=34;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) float CrouchHalfHeight=55;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) float ProneHalfHeight=35;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) float Walk=150;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) float Run=300;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) float Sprint=550;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) float Crouched=130;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) float Crawl=60;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) float Acceleration=600;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) float Braking=800;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) float Friction=8;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) float JumpVelocity=350;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) float AirControl=.15f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) float StepHeight=35;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) float MaxSlope=40;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) float Mass=80;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) float Backward=.65f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) float Strafe=.85f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) float MaxClimb=163;
+};
+
+USTRUCT(BlueprintType)
+struct FRidgeTransit
+{
+    GENERATED_BODY()
+    UPROPERTY(BlueprintReadOnly) ERidgeAction Kind=ERidgeAction::Free;
+    UPROPERTY(BlueprintReadOnly) FVector Start=FVector::ZeroVector;
+    UPROPERTY(BlueprintReadOnly) FVector Destination=FVector::ZeroVector;
+    UPROPERTY(BlueprintReadOnly) FVector Lip=FVector::ZeroVector;
+    UPROPERTY(BlueprintReadOnly) float StartTime=0.f;
+    UPROPERTY(BlueprintReadOnly) float Duration=0.f;
+    UPROPERTY(BlueprintReadOnly) int32 Lane=-1;
+    bool IsClimb()const{return Kind==ERidgeAction::Climb||Kind==ERidgeAction::Vault;}
+    bool IsBusy()const{return Kind!=ERidgeAction::Free;}
+};
+
+USTRUCT(BlueprintType)
+struct FRidgeCondition
+{
+    GENERATED_BODY()
+    UPROPERTY(BlueprintReadOnly) float Stamina=100.f;
+    UPROPERTY(BlueprintReadOnly) float Hydration=100.f;
+    UPROPERTY(BlueprintReadOnly) TArray<uint8> Zones={100,100,100,100,100,100,100};
+    UPROPERTY(BlueprintReadOnly) bool bDrill=false;
+    UPROPERTY(BlueprintReadOnly) bool bAssisted=false;
+};
+
+USTRUCT(BlueprintType)
+struct FRidgePose
+{
+    GENERATED_BODY()
+    UPROPERTY(BlueprintReadOnly) float Phase=0;
+    UPROPERTY(BlueprintReadOnly) float Stride=0;
+    UPROPERTY(BlueprintReadOnly) float Pace=0;
+    UPROPERTY(BlueprintReadOnly) float Forward=1;
+    UPROPERTY(BlueprintReadOnly) float Right=0;
+    UPROPERTY(BlueprintReadOnly) float Crouch=0;
+    UPROPERTY(BlueprintReadOnly) float Prone=0;
+    UPROPERTY(BlueprintReadOnly) float Airborne=0;
+    UPROPERTY(BlueprintReadOnly) float Landing=0;
+    UPROPERTY(BlueprintReadOnly) float Lean=0;
+    UPROPERTY(BlueprintReadOnly) float Reach=0;
+    UPROPERTY(BlueprintReadOnly) float Slide=0;
+    UPROPERTY(BlueprintReadOnly) float Dodge=0;
+    UPROPERTY(BlueprintReadOnly) float Pivot=0;
+    UPROPERTY(BlueprintReadOnly) float LookYaw=0;
+    UPROPERTY(BlueprintReadOnly) float LookPitch=0;
+    UPROPERTY(BlueprintReadOnly) float IdleTime=0;
+    UPROPERTY(BlueprintReadOnly) float Carry=0;
+    UPROPERTY(BlueprintReadOnly) float HandSide=1;
+    UPROPERTY(BlueprintReadOnly) float Interact=0;
+    UPROPERTY(BlueprintReadOnly) bool bFirst=false;
+    UPROPERTY(BlueprintReadOnly) bool bPack=false;
+    UPROPERTY(BlueprintReadOnly) float Up=0;
+    UPROPERTY(BlueprintReadOnly) float UpAlpha=0;
+    UPROPERTY(BlueprintReadOnly) float UpHeight=0;
+    UPROPERTY(BlueprintReadOnly) float LipForward=0;
+    UPROPERTY(BlueprintReadOnly) bool bVault=false;
+};

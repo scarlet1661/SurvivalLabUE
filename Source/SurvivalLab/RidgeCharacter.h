@@ -1,0 +1,142 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Animation/AnimInstance.h"
+#include "RidgeTypes.h"
+#include "RidgeCharacter.generated.h"
+
+class URidgePack;
+class URidgeVitals;
+class ARidgePlayerState;
+class ARidgeStation;
+class UStaticMeshComponent;
+class USoundWave;
+class ARidgeController;
+
+UCLASS()
+class SURVIVALLAB_API URidgeMotion : public UCharacterMovementComponent
+{
+    GENERATED_BODY()
+public:
+    virtual float GetMaxSpeed() const override;
+    virtual void PhysCustom(float DeltaTime,int32 Iterations) override;
+    virtual float GetMaxAcceleration() const override;
+};
+
+UCLASS(Blueprintable, Transient)
+class SURVIVALLAB_API USilverMotion : public UAnimInstance
+{
+    GENERATED_BODY()
+public:
+    virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;
+    virtual void DestroyAnimInstanceProxy(FAnimInstanceProxy* Proxy) override;
+};
+
+UCLASS()
+class SURVIVALLAB_API ARidgeCharacter : public ACharacter
+{
+    GENERATED_BODY()
+public:
+    ARidgeCharacter(const FObjectInitializer& O);
+    virtual void BeginPlay() override;
+    virtual void Tick(float DeltaTime) override;
+    virtual void Landed(const FHitResult& Hit) override;
+    virtual void CalcCamera(float Dt, FMinimalViewInfo& Out) override;
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
+
+    UPROPERTY(EditDefaultsOnly,BlueprintReadOnly,Category=Motion) FRidgeMovementSpec Spec;
+    UPROPERTY(VisibleAnywhere,BlueprintReadOnly,Category=Condition) TObjectPtr<URidgeVitals> Vitals;
+    UPROPERTY(VisibleAnywhere,BlueprintReadOnly,Category=Ridge) TObjectPtr<UStaticMeshComponent> Scanner;
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category=Ridge) TObjectPtr<USkeletalMesh> BodyAsset;
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category=Ridge) TObjectPtr<UStaticMesh> ScannerAsset;
+    UPROPERTY(EditDefaultsOnly,BlueprintReadOnly,Category=Audio) TMap<FName,TObjectPtr<USoundWave>> Sounds;
+    UPROPERTY(BlueprintReadOnly,Category=Motion) FRidgePose Pose;
+    UPROPERTY(ReplicatedUsing=OnRep_Stance,BlueprintReadOnly,Category=Motion) ERidgeStance Stance=ERidgeStance::Standing;
+    UPROPERTY(ReplicatedUsing=OnRep_Transit,BlueprintReadOnly,Category=Motion) FRidgeTransit Transit;
+    UPROPERTY(Replicated,BlueprintReadOnly,Category=Motion) bool bSprint=false;
+    UPROPERTY(Replicated,BlueprintReadOnly,Category=Motion) bool bWalk=false;
+    UPROPERTY(Replicated,BlueprintReadOnly,Category=Motion) int32 Lean=0;
+    UPROPERTY(Replicated,BlueprintReadOnly,Category=Motion) int32 Reach=0;
+    UPROPERTY(Replicated,BlueprintReadOnly,Category=Motion) bool bSlow=false;
+    UPROPERTY(Replicated,BlueprintReadOnly,Category=Motion) bool bQuickDrop=false;
+    UPROPERTY(Replicated,EditDefaultsOnly,BlueprintReadOnly,Category=Training) bool bMannequin=false;
+    UPROPERTY(Replicated,BlueprintReadOnly,Category=Training) TObjectPtr<ARidgeCharacter> Mirrored;
+    UPROPERTY(BlueprintReadOnly, Category=Camera) ERidgeCamera View=ERidgeCamera::Follow;
+    UPROPERTY(BlueprintReadOnly,Category=Camera) float FreeYaw=0;
+    UPROPERTY(BlueprintReadOnly,Category=Camera) float FreePitch=0;
+    UPROPERTY(BlueprintReadOnly,Category=Camera) bool bFreeLook=false;
+    UPROPERTY(BlueprintReadOnly,Category=Camera) bool bClose=false;
+
+    UFUNCTION(BlueprintPure,Category=Ridge) ARidgePlayerState* Record()const;
+    UFUNCTION(BlueprintPure,Category=Ridge) URidgePack* Pack()const;
+    UFUNCTION(BlueprintPure,Category=Ridge) ARidgeStation* Nearest(float Extra=0.f)const;
+    UFUNCTION(BlueprintPure,Category=Ridge) ARidgeCharacter* Partner()const;
+    UFUNCTION(BlueprintPure,Category=Ridge) float Clock()const;
+    UFUNCTION(BlueprintPure,Category=Motion) bool Sprinting()const;
+    UFUNCTION(BlueprintPure,Category=Motion) bool CanTraverse(FRidgeTransit& Plan)const;
+    UFUNCTION(BlueprintCallable,Category=Motion) bool SetPosture(ERidgeStance NewStance,bool Quick);
+    UFUNCTION(BlueprintCallable,Category=Motion) void PressShift();
+    UFUNCTION(BlueprintCallable,Category=Motion) void PressProne();
+    UFUNCTION(BlueprintCallable,Category=Motion) void Space(bool Down);
+    UFUNCTION(BlueprintCallable,Category=Motion) void MoveAxes(float Forward,float Side);
+    UFUNCTION(BlueprintCallable,Category=Motion) void Modifiers(bool WantsSprint,bool WantsWalk,int32 Tilt,int32 Lunge,bool Slow);
+    UFUNCTION(BlueprintCallable,Category=Motion) void ResetCamera();
+    UFUNCTION(BlueprintCallable,Category=Ridge) void Say(const FString& Text);
+    UFUNCTION(BlueprintCallable,Category=Ridge) void Cue(FName Name,float Gain=.25f,float Rate=1.f)const;
+    UFUNCTION(BlueprintCallable,Category=Ridge) void UseLocal();
+    UFUNCTION(Server,Reliable) void ServerUse();
+    UFUNCTION(Server,Reliable) void ServerItem(ERidgeItem Item, bool Drop);
+    UFUNCTION(Server,Reliable) void ServerResetLane(int32 Lane);
+    UFUNCTION(Server,Reliable) void ServerMirror();
+    UFUNCTION(Server,Reliable) void ServerHand();
+    UFUNCTION(Server,Reliable) void ServerCameraRig(bool bEquip);
+    UFUNCTION(Server,Reliable) void ServerStance(ERidgeStance Desired,bool Quick);
+    UFUNCTION(Server,Reliable) void ServerModifiers(bool WantsSprint,bool WantsWalk,int8 Tilt,int8 Side,bool Slow);
+    UFUNCTION(Server,Reliable) void ServerTraverse();
+    UFUNCTION(Server,Reliable) void ServerBurst(ERidgeAction Kind);
+    UFUNCTION(Client,Reliable) void ClientNotice(const FString& Text);
+    UFUNCTION(Client,Reliable) void ClientSetPosture(ERidgeStance Value);
+    UFUNCTION(NetMulticast,Unreliable) void MulticastCollect();
+    UFUNCTION() void OnRep_Stance();
+    UFUNCTION() void OnRep_Transit();
+    UFUNCTION(BlueprintImplementableEvent,Category=Motion) void OnLaneComplete(int32 CourseLane);
+    UFUNCTION(BlueprintImplementableEvent,Category=Motion) void OnPostureChanged(ERidgeStance Value);
+    UFUNCTION(BlueprintImplementableEvent,Category=Ridge) void OnStationUsed(ERidgeStation StationType);
+    bool PlayBurst(ERidgeAction Kind);
+    void AdvanceTransit(float Dt);
+    void FinishTransit(bool Success);
+    void UpdatePose(float Dt);
+    void UpdateCapsule();
+    bool bHoldingSpace=false;
+    bool bConsumedSpace=false;
+    float HeldFor=0;
+    float LastRequest=-1.f;
+    float LastUse=-1.f;
+    float LastBurst=-1.f;
+    float LastLaneReset=-1.f;
+    float LastLand=-1.f;
+    float LastJump=-1.f;
+    float LastInteract=-1.f;
+    float FreeBlend=0;
+    float CameraZ=154;
+    float EyeHeightOffset=0;
+    FVector PrevFeet=FVector::ZeroVector;
+    float PrevYaw=0;
+    float TurnOffset=0;
+    float FootDistance=0;
+    float LastStep=0;
+    int32 Sole=0;
+    float IdleOffset=0;
+    bool bInitialPose=true;
+    bool bNoStanceUntilLand=false;
+    bool bCueBed=false;
+    FVector FootPoint()const;
+    float TransitAlpha()const;
+    FRotator AimHeading()const;
+    FVector TransitPoint(float Alpha)const;
+    float DeltaUp=0;
+    FRotator LastHeading=FRotator::ZeroRotator;
+    FVector LastCam=FVector::ZeroVector;
+    float StepReach=0;
+};

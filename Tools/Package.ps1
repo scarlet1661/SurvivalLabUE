@@ -1,0 +1,31 @@
+[CmdletBinding()]
+param(
+    [string]$Engine='C:\Program Files\Epic Games\UE_5.8\Engine',
+    [string]$Destination='',
+    [switch]$Compiled,
+    [switch]$Iterate
+)
+$ErrorActionPreference='Stop'
+$root=Split-Path -Parent $PSScriptRoot
+$project=Join-Path $root 'SurvivalLab.uproject'
+if (!$Destination) { $Destination=Join-Path $root 'Package' }
+if (!(Test-Path -LiteralPath (Join-Path $root 'Content\Ridge\Maps\Ridge06.umap'))) {throw 'Ridge06 missing. Check Git LFS.'}
+if ((Get-Item -LiteralPath (Join-Path $root 'Content\Ridge\Silver\SK_SilverH.uasset')).Length -lt 1000000) {throw 'Run git lfs pull before cooking.'}
+if (!$Compiled) {
+    foreach($target in 'SurvivalLabEditor','SurvivalLab') {
+        & "$Engine\Build\BatchFiles\Build.bat" $target Win64 Development "-Project=$project" -WaitMutex -NoHotReloadFromIDE -MaxParallelActions=6
+        if($LASTEXITCODE){throw "Failed to build $target"}
+    }
+}
+if(!(Test-Path -LiteralPath "$root\Binaries\Win64\SurvivalLab.exe")){throw 'Build the Win64 game target first.'}
+$uat=Join-Path $Engine 'Build\BatchFiles\RunUAT.bat'
+$paramsList=@('BuildCookRun',"-project=$project",'-utf8output','-noP4','-NoCompileEditor','-skipbuild','-NoCompile',
+    '-platform=Win64','-clientconfig=Development','-unattended','-cook','-map=/Game/Ridge/Maps/Ridge06',
+    '-stage',"-stagingdirectory=$Destination",'-pak','-iostore','-compressed','-nodebuginfo','-nocrashreporter',
+    '-additionalcookeroptions=-NoSplash -NoSound -NoShaderWorkerCrashDialog -NoLiveCoding')
+if($Iterate){$paramsList+='-iterate'}
+& $uat @paramsList
+if ($LASTEXITCODE){throw "UAT failed ($LASTEXITCODE)"}
+$binary=Join-Path $Destination 'Windows\SurvivalLab\Binaries\Win64\SurvivalLab.exe'
+if(!(Test-Path -LiteralPath $binary)){throw 'No packaged executable'}
+Write-Output "RIDGE_PACKAGE_OK $binary"

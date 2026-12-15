@@ -1,0 +1,239 @@
+#include "RidgeController.h"
+#include "RidgeCharacter.h"
+#include "RidgeSession.h"
+#include "Engine/World.h"
+#include "Engine/GameViewportClient.h"
+#include "InputKeyEventArgs.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Misc/CommandLine.h"
+
+#if !UE_BUILD_SHIPPING
+// Controller-level event replay only. No injection into the host OS, no Slate cursor movement.
+void ARidgeController::Inject(FKey K,bool Down)
+{
+    FViewport* V=GetWorld()->GetGameViewport()?GetWorld()->GetGameViewport()->Viewport:nullptr;
+    InputKey(FInputKeyEventArgs(V,FInputDeviceId::CreateFromInternalId(0),K,Down?IE_Pressed:IE_Released,Down?1.f:0.f,false,FPlatformTime::Cycles64()));
+}
+void ARidgeController::InjectLook(float X,float Y)
+{
+    FViewport* V=GetWorld()->GetGameViewport()?GetWorld()->GetGameViewport()->Viewport:nullptr;
+    auto Axis=[&](FKey K,float Value)
+    {
+        InputKey(FInputKeyEventArgs(V,FInputDeviceId::CreateFromInternalId(0),K,Value,1.f/60,1,FPlatformTime::Cycles64()));
+    };
+    Axis(EKeys::MouseX,X);Axis(EKeys::MouseY,Y);
+}
+void ARidgeController::InputBench()
+{
+    const auto* Ch=Runner();const auto Pos=Ch->GetActorLocation();
+    if(Stage==0)
+    {
+        if(Elapsed<.7)return;
+        ProbeOrigin=Pos;Inject(EKeys::W,true);Advance();
+    }
+    else if(Stage==1&&Elapsed>.64)
+    {
+        Require(Pos.X-ProbeOrigin.X>76&&Ch->GetVelocity().X>260,FString::Printf(TEXT("mapped W %.2f cm"),Pos.X-ProbeOrigin.X));
+        Inject(EKeys::W,false);Inject(EKeys::LeftAlt,true);Inject(EKeys::D,true);Advance();
+    }
+    else if(Stage==2&&Elapsed>.48)
+    {
+        Require(Ch->Pose.Reach>.86f&&Ch->GetVelocity().Size2D()<1,TEXT("Alt+D step locks feet"));
+        Inject(EKeys::LeftShift,true);Advance();
+    }
+    else if(Stage==3&&Elapsed>.43)
+    {
+        Require(Ch->Stance==ERidgeStance::Low&&Ch->Pose.Reach>.94,TEXT("Shift during step"));
+        Inject(EKeys::D,false);Inject(EKeys::LeftAlt,false);Inject(EKeys::LeftShift,false);Advance();
+    }
+    else if(Stage==4&&Elapsed>.25)
+    {Inject(EKeys::Tab,true);Advance();}
+    else if(Stage==5&&Elapsed>.12)
+    {
+        Require(bBag&&!bCaptured,TEXT("mapped Tab"));Inject(EKeys::Tab,false);Inject(EKeys::Escape,true);Advance();
+    }
+    else if(Stage==6&&Elapsed>.14)
+    {
+        Require(!bBag&&!bMenu&&!bCaptured,TEXT("escape pack"));Inject(EKeys::Escape,false);Inject(EKeys::C,true);Advance();
+    }
+    else if(Stage==7&&Elapsed>.1)
+    {
+        Require(Ch->View==ERidgeCamera::Eye,TEXT("mapped camera"));
+        Inject(EKeys::C,false);Inject(EKeys::Z,true);Advance();
+    }
+    else if(Stage==8&&Elapsed>1.18)
+    {
+        Require(Ch->Stance==ERidgeStance::Prone&&Ch->Pose.Prone>.97,TEXT("mapped prone"));
+        Inject(EKeys::Z,false);Inject(EKeys::E,true);Advance();
+    }
+    else if(Stage==9&&Elapsed>.2)
+    {
+        Require(Ch->Lean==1,TEXT("mapped lean"));Inject(EKeys::E,false);Inject(EKeys::F2,true);Advance();
+    }
+    else if(Stage==10&&Elapsed>.4)
+    {
+        Require(Ch->Stance==ERidgeStance::Standing&&FMath::Abs(Pos.Y+424)<2,TEXT("mapped lane restart"));
+        Inject(EKeys::F2,false);Inject(EKeys::SpaceBar,true);Advance();
+    }
+    else if(Stage==11&&Elapsed>.055)
+    {ProbeOrigin=Pos;Inject(EKeys::SpaceBar,false);Advance();}
+    else if(Stage==12)
+    {
+        MaxZ=FMath::Max(MaxZ,float(Pos.Z-ProbeOrigin.Z));
+        if(Elapsed>.93){Require(MaxZ>56&&MaxZ<65&&Ch->GetCharacterMovement()->IsMovingOnGround(),TEXT("mapped jump and land"));Advance();}
+    }
+    else if(Stage==13&&Elapsed>.3)
+    {
+        const auto Yaw=GetControlRotation().Yaw;
+        bCaptured=true;CaptureTime=GetWorld()->GetTimeSeconds();
+        InjectLook(1600,400);Advance();MaxZ=Yaw;
+    }
+    else if(Stage==14&&Elapsed>.18)
+    {
+        Require(FMath::Abs(FMath::FindDeltaAngleDegrees(float(GetControlRotation().Yaw),MaxZ))<.001,TEXT("first capture delta discarded"));
+        InjectLook(7,4);Advance();
+    }
+    else if(Stage==15&&Elapsed>.12)
+    {
+        const float D=FMath::FindDeltaAngleDegrees(MaxZ,float(GetControlRotation().Yaw));
+        Require(D>.25f&&D<1.6f,FString::Printf(TEXT("small turn %.3f degrees"),D));
+        const double P=GetControlRotation().GetNormalized().Pitch;
+        Require(P>.18&&P<1,FString::Printf(TEXT("mapped upwards %.3f degrees"),P));
+        MaxZ=GetControlRotation().Yaw;InjectLook(970,0);Advance();
+    }
+    else if(Stage==16&&Elapsed>.09)
+    {
+        Require(FMath::Abs(FMath::FindDeltaAngleDegrees(float(GetControlRotation().Yaw),MaxZ))<.002,TEXT("warp rejected after lock"));
+        Inject(EKeys::MiddleMouseButton,true);Advance();
+    }
+    else if(Stage==17&&Elapsed>.085)
+    {
+        InjectLook(-44,21);Advance();
+    }
+    else if(Stage==18&&Elapsed>.16)
+    {
+        Require(Ch->FreeYaw<-2&&Ch->FreePitch>1&&FMath::Abs(FMath::FindDeltaAngleDegrees(float(GetControlRotation().Yaw),MaxZ))<.002,TEXT("independent look keeps heading"));
+        Inject(EKeys::MiddleMouseButton,false);Advance();
+    }
+    else if(Stage==19&&Elapsed>.68)
+    {
+        Require(FMath::Abs(Ch->FreeYaw)<.05&&FMath::Abs(Ch->FreePitch)<.05,TEXT("freelook release eases to heading"));
+        Inject(EKeys::Escape,true);Advance();
+    }
+    else if(Stage==20&&Elapsed>.08)
+    {
+        InjectLook(-20,5);Advance();
+    }
+    else if(Stage==21&&Elapsed>.12)
+    {
+        Require(!bCaptured&&bMenu&&FMath::Abs(FMath::FindDeltaAngleDegrees(float(GetControlRotation().Yaw),MaxZ))<.002,TEXT("menu blocks view deltas"));
+        Inject(EKeys::Escape,false);EndBench();
+    }
+}
+void ARidgeController::RouteBench(bool Profile)
+{
+    const double Now=FPlatformTime::Seconds();
+    if(Profile&&Stage>0&&ClockProbe>0)FrameTimes.Add(float(1000*(Now-ClockProbe)));
+    ClockProbe=Now;
+    auto* Ch=Runner();const auto P=Ch->GetActorLocation();auto* R=Ch->Record();
+    auto Mark=[&](const TCHAR* S)
+    {
+        UE_LOG(LogTemp,Display,TEXT("RIDGE_ROUTE %d %s t=%.2f at=%s"),Stage,S,Overall,*P.ToString());
+        if(!Profile)TakeFrame(S);
+    };
+    if(Elapsed>10)
+    {
+        Require(false,FString::Printf(TEXT("route stalled stage %d, %s speed %.1f"),Stage,*P.ToString(),Ch->GetVelocity().Size2D()));EndBench();return;
+    }
+    switch(Stage)
+    {
+    case 0:
+        if(Elapsed<3.4f)break;
+        Require(R->Finishes==0&&Ch->Pack()->Occupied()==0&&P.X< -780,TEXT("start from default entry, empty"));
+        Mark(TEXT("tour-01-start"));Inject(EKeys::W,true);Inject(EKeys::SpaceBar,true);Advance();break;
+    case 1:
+        if(Ch->Transit.IsClimb()){Inject(EKeys::SpaceBar,false);Advance();}
+        break;
+    case 2:
+        if(Elapsed>.51&&!bObserved){Mark(TEXT("tour-02-lift"));bObserved=true;}
+        if(P.X>252)
+        {
+            Require(R->LaneBits==2,TEXT("forward traversal without teleport"));
+            Mark(TEXT("tour-03-relay"));Advance();
+        }break;
+    case 3:
+        if(P.X>620){Inject(EKeys::W,false);Advance();}break;
+    case 4:
+        if(Elapsed>.55)
+        {
+            Require(Ch->Nearest()&&Ch->Nearest()->Kind==ERidgeStation::Recorder,TEXT("approach relay"));
+            Mark(TEXT("tour-04-interact"));Inject(EKeys::F,true);Advance();
+        }break;
+    case 5:
+        if(Elapsed>.24)
+        {
+            Inject(EKeys::F,false);
+            Require(Ch->Pack()->Pieces(ERidgeItem::Relay)==1,TEXT("F collects measured relay"));
+            Inject(EKeys::Tab,true);Advance();
+        }break;
+    case 6:
+        if(Elapsed>.4)
+        {
+            Require(bBag,TEXT("inspect carried log"));Inject(EKeys::Tab,false);Mark(TEXT("tour-05-pack"));Advance();
+        }break;
+    case 7:
+        if(Elapsed>.69){Inject(EKeys::Tab,true);Advance();}
+        break;
+    case 8:
+        if(Elapsed>.23){Inject(EKeys::Tab,false);MaxZ=0;Advance();}
+        break;
+    case 9:
+        // Set view only, like a 180-degree turn. All travel goes through real key bindings and collision.
+        SetControlRotation(FRotator(0,180*FMath::SmoothStep(0.f,.85f,Elapsed),0));
+        if(Elapsed>1.04)
+        {
+            Mark(TEXT("tour-06-return"));Inject(EKeys::W,true);Inject(EKeys::SpaceBar,true);Advance();
+        }break;
+    case 10:
+        if(Ch->Transit.IsClimb()){Mark(TEXT("tour-07-west"));Inject(EKeys::SpaceBar,false);Advance();}
+        break;
+    case 11:
+        if(P.X< -132)
+        {
+            Require(Ch->Pack()->Pieces(ERidgeItem::Relay)==1&&R->Finishes==0,TEXT("relay retained during return climb"));Advance();
+        }break;
+    case 12:
+        if(P.X< -478){Mark(TEXT("tour-08-gate"));Advance();}break;
+    case 13:
+        if(P.X< -937){Inject(EKeys::W,false);Inject(EKeys::A,true);Advance();}
+        break;
+    case 14:
+        if(P.Y>160){Inject(EKeys::A,false);Advance();}break;
+    case 15:
+        if(Elapsed>.52)
+        {
+            Require(Ch->Nearest()&&Ch->Nearest()->Kind==ERidgeStation::Return,TEXT("walk to return gate"));
+            Mark(TEXT("tour-09-finish"));Inject(EKeys::F,true);Advance();
+        }break;
+    case 16:
+        if(Elapsed>.52)
+        {
+            Inject(EKeys::F,false);
+            Require(R->Finishes==1&&!Ch->Pack()->Pieces(ERidgeItem::Relay)&&R->BestSeconds>9&&R->Passed()==0,TEXT("full controller round trip settled"));
+            Mark(TEXT("tour-10-score"));Advance();
+        }break;
+    case 17:
+        if(Elapsed<.54)break;
+        if(Profile&&FrameTimes.Num()>15)
+        {
+            FrameTimes.Sort();
+            double Total=0;int Hitches=0;
+            for(float Ms:FrameTimes){Total+=Ms;Hitches+=Ms>33.33f;}
+            const int N=FrameTimes.Num();
+            UE_LOG(LogTemp,Display,TEXT("RIDGE_PERF frames %d mean %.2fms median %.2fms p95 %.2fms p99 %.2fms max %.2fms over33 %d fps %.2f"),N,
+              Total/N,FrameTimes[N/2],FrameTimes[int(N*.95)],FrameTimes[int(N*.99)],FrameTimes.Last(),Hitches,N*1000./Total);
+        }
+        EndBench();break;
+    }
+}
+#endif

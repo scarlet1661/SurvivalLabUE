@@ -1,0 +1,315 @@
+#include "RidgeCharacter.h"
+#include "RidgeController.h"
+#include "RidgeSession.h"
+#include "Net/UnrealNetwork.h"
+#include "EngineUtils.h"
+#include "Engine/SkeletalMesh.h"
+#include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/AudioComponent.h"
+#include "Sound/SoundWave.h"
+#include "Kismet/GameplayStatics.h"
+#include "Camera/CameraTypes.h"
+
+ARidgeCharacter::ARidgeCharacter(const FObjectInitializer& O):
+    Super(O.SetDefaultSubobjectClass<URidgeMotion>(ACharacter::CharacterMovementComponentName))
+{
+    PrimaryActorTick.bCanEverTick=true;
+    bUseControllerRotationYaw=true;
+    GetCapsuleComponent()->InitCapsuleSize(34,90);
+    Vitals=CreateDefaultSubobject<URidgeVitals>(TEXT("Condition"));
+    GetMesh()->SetRelativeLocation(FVector(0,0,-92));
+    GetMesh()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    GetMesh()->SetGenerateOverlapEvents(false);
+    GetMesh()->SetCastShadow(true);
+    GetMesh()->VisibilityBasedAnimTickOption=EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+    Scanner=CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Field reader"));
+    Scanner->SetupAttachment(GetMesh());
+    Scanner->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Scanner->SetVisibility(false);
+    bReplicates=true;
+    SetNetUpdateFrequency(48);
+    SetMinNetUpdateFrequency(18);
+    GetCharacterMovement()->bOrientRotationToMovement=false;
+}
+void ARidgeCharacter::BeginPlay()
+{
+    Super::BeginPlay();
+    auto* M=GetCharacterMovement();
+    M->JumpZVelocity=Spec.JumpVelocity;M->AirControl=Spec.AirControl;M->MaxStepHeight=Spec.StepHeight;
+    M->SetWalkableFloorAngle(Spec.MaxSlope);M->MaxAcceleration=Spec.Acceleration;
+    M->BrakingDecelerationWalking=Spec.Braking;M->GroundFriction=Spec.Friction;
+    M->MaxWalkSpeed=Spec.Run;M->Mass=Spec.Mass;
+    M->bUseSeparateBrakingFriction=true;M->BrakingFriction=1.6f;M->BrakingFrictionFactor=1;
+    M->bRunPhysicsWithNoController=bMannequin;
+    GetCapsuleComponent()->SetCapsuleSize(Spec.Radius,Spec.StandingHeight*.5f);
+    if(BodyAsset)
+    {
+        GetMesh()->SetSkeletalMesh(BodyAsset);
+        GetMesh()->SetAnimInstanceClass(USilverMotion::StaticClass());
+        GetMesh()->SetRelativeLocation(FVector(0,0,-Spec.StandingHeight*.5f-2));
+        GetMesh()->SetBoundsScale(2.1f);
+        const auto& Ref=BodyAsset->GetRefSkeleton();
+        const auto& P=Ref.GetRefBonePose();
+        for(int32 I=0;I<P.Num();I++)
+        {
+            if(Ref.GetBoneName(I)==FName(TEXT("Head"))||I<2)
+                UE_LOG(LogTemp,Display,TEXT("Ridge rig %s pos %s scl %s"),*Ref.GetBoneName(I).ToString(),*P[I].GetLocation().ToString(),*P[I].GetScale3D().ToString());
+        }
+        UE_LOG(LogTemp,Display,TEXT("Ridge mesh bones=%d morphs=%d materials=%d"),Ref.GetNum(),BodyAsset->GetMorphTargets().Num(),BodyAsset->GetMaterials().Num());
+    }
+    else UE_LOG(LogTemp,Error,TEXT("BodyAsset missing on %s"),*GetName());
+    if(ScannerAsset)
+    {
+        Scanner->SetStaticMesh(ScannerAsset);
+        Scanner->AttachToComponent(GetMesh(),FAttachmentTransformRules::SnapToTargetNotIncludingScale,TEXT("Hand_R"));
+    }
+    UpdateCapsule();
+    IdleOffset=(bMannequin?2.4f:.4f);
+    ResetCamera();
+}
+void ARidgeCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps)const
+{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME(ARidgeCharacter,Stance);
+    DOREPLIFETIME(ARidgeCharacter,Transit);
+    DOREPLIFETIME(ARidgeCharacter,bMannequin);
+    DOREPLIFETIME(ARidgeCharacter,Mirrored);
+    DOREPLIFETIME(ARidgeCharacter,bQuickDrop);
+    DOREPLIFETIME_CONDITION(ARidgeCharacter,bSprint,COND_SkipOwner);
+    DOREPLIFETIME_CONDITION(ARidgeCharacter,bWalk,COND_SkipOwner);
+    DOREPLIFETIME_CONDITION(ARidgeCharacter,Lean,COND_SkipOwner);
+    DOREPLIFETIME_CONDITION(ARidgeCharacter,Reach,COND_SkipOwner);
+    DOREPLIFETIME_CONDITION(ARidgeCharacter,bSlow,COND_SkipOwner);
+}
+ARidgePlayerState* ARidgeCharacter::Record()const{return GetPlayerState<ARidgePlayerState>();}
+URidgePack* ARidgeCharacter::Pack()const{return Record()?Record()->Pack.Get():nullptr;}
+ARidgeCharacter* ARidgeCharacter::Partner()const
+{
+    for(TActorIterator<ARidgeCharacter> It(GetWorld());It;++It)
+        if(It->bMannequin)return *It;
+    return nullptr;
+}
+ARidgeStation* ARidgeCharacter::Nearest(float Extra)const
+{
+    ARidgeStation* Pick=nullptr;
+    float Best=1.e7f;
+    const FVector P=FootPoint();
+    for(TActorIterator<ARidgeStation> It(GetWorld());It;++It)
+    {
+        const FVector Q=It->GetActorLocation();
+        const float Gap=FVector::Dist2D(Q,P);
+        if(Gap<Best&&Gap<=It->Range+Extra&&FMath::Abs(Q.Z-P.Z)<76)
+        {
+            FHitResult Hit;
+            if(GetWorld()->LineTraceSingleByChannel(Hit,P+FVector(0,0,115),Q+FVector(0,0,115),ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(RidgeInteract),false,this))&&Hit.Distance<Gap-58)continue;
+            Best=Gap;Pick=*It;
+        }
+    }
+    return Pick;
+}
+void ARidgeCharacter::Say(const FString& Text)
+{
+    if(IsLocallyControlled())
+    {
+        if(auto* PC=Cast<ARidgeController>(GetController()))PC->Notice(Text);
+    }else if(HasAuthority()&&GetController()) ClientNotice(Text);
+}
+void ARidgeCharacter::ClientNotice_Implementation(const FString& Text){Say(Text);}
+void ARidgeCharacter::Cue(FName Name,float Gain,float Rate)const
+{
+    if(GetNetMode()==NM_DedicatedServer||bMannequin)return;
+    USoundWave* Wave=Sounds.FindRef(Name);
+    if(!Wave)return;
+    const auto* PC=Cast<ARidgeController>(GetWorld()->GetFirstPlayerController());
+    const float Scale=PC?PC->Volume:1.f;
+    if(IsLocallyControlled())UGameplayStatics::PlaySound2D(this,Wave,Gain*Scale,Rate);
+    else if(PC&&PC->Runner())
+    {
+        const float D=FVector::Distance(GetActorLocation(),PC->Runner()->GetActorLocation());
+        if(D<1600)UGameplayStatics::PlaySoundAtLocation(this,Wave,GetActorLocation(),Scale*Gain*.6f*FMath::Square(1-D/1600),Rate);
+    }
+}
+void ARidgeCharacter::MulticastCollect_Implementation(){ LastInteract=Clock();Cue(TEXT("snap"),.24f); }
+void ARidgeCharacter::UseLocal(){if(!Transit.IsBusy())ServerUse();}
+void ARidgeCharacter::ServerUse_Implementation()
+{
+    if(Clock()-LastUse<.24f||bMannequin||Transit.IsBusy())return;
+    LastUse=Clock();
+    if(auto* S=Nearest())
+    {
+        if(S->Activate(this))MulticastCollect();
+    }else Say(TEXT("Move closer to a station"));
+}
+void ARidgeCharacter::ServerItem_Implementation(ERidgeItem I,bool Drop)
+{
+    URidgePack* B=Pack();
+    if(!B||!B->Pieces(I)||Transit.IsBusy()||bMannequin)return;
+    if(Drop)
+    {
+        if(I==ERidgeItem::Relay){Say(TEXT("Return the log at the orange gate"));return;}
+        if(B->Change(I,-1))Say(TEXT("Removed   /   ")+URidgePack::Label(I));
+    }
+    else if(I==ERidgeItem::Canteen)
+    {
+        if(Vitals->Status.Hydration>99.5&&Vitals->Status.Stamina>99){Say(TEXT("Already refreshed"));return;}
+        if(!B->Change(I,-1))return;
+        Vitals->Status.Hydration=FMath::Min(100.f,Vitals->Status.Hydration+32);
+        Vitals->Status.Stamina=FMath::Min(100.f,Vitals->Status.Stamina+40);Say(TEXT("Water   /   Stamina restored"));
+    }
+    else if(I==ERidgeItem::Patch||I==ERidgeItem::Wrap)
+    {
+        auto* D=Partner();
+        const ARidgeStation* S=Nearest();
+        if(!D||!S||S->Kind!=ERidgeStation::Mannequin){Say(TEXT("Bring this to the training dummy"));return;}
+        if(!D->Vitals->Assist(I)){Say(TEXT("Already clear   /   F restarts drill"));return;}
+        verify(B->Change(I,-1));
+        Record()->bServiced=D->Vitals->Status.bAssisted;
+        Say(Record()->bServiced?TEXT("Dummy drill complete"):TEXT("Region clear   /   Inspect health map"));
+    }
+    else if(I==ERidgeItem::Scanner){ServerCameraRig_Implementation(!B->bScanner);return;}
+    else {Say(I==ERidgeItem::Weight?TEXT("Ballast active   /   Remove at the locker"):TEXT("Return to the orange gate"));return;}
+    MulticastCollect();Record()->ForceNetUpdate();
+}
+void ARidgeCharacter::ServerCameraRig_Implementation(bool Equip)
+{
+    if(!Pack()||Transit.IsBusy())return;
+    if(Equip&&!Pack()->Pieces(ERidgeItem::Scanner)){Say(TEXT("Collect a field kit first"));return;}
+    Pack()->bScanner=Equip;
+    Record()->ForceNetUpdate();MulticastCollect();
+}
+void ARidgeCharacter::ServerHand_Implementation()
+{
+    if(!Pack())return;
+    Pack()->bLeftHand=!Pack()->bLeftHand;
+    Say(Pack()->bLeftHand?TEXT("Left hand"):TEXT("Right hand"));
+    Record()->ForceNetUpdate();
+}
+void ARidgeCharacter::ServerMirror_Implementation()
+{
+    if(auto* D=Partner())
+    {
+        D->Mirrored=D->Mirrored==this?nullptr:this;D->ForceNetUpdate();
+        Say(D->Mirrored?TEXT("Dummy   /   Mirror pose"):TEXT("Dummy   /   Independent"));
+    }
+}
+void ARidgeCharacter::ServerResetLane_Implementation(int32 Lane)
+{
+    if(Lane< -1||Lane>3||bMannequin||Transit.IsBusy()||Clock()-LastLaneReset<.23)return;
+    FVector Dest(-845,0,93);FRotator Angle(0,0,0);
+    if(Lane>=0)
+    {
+        ARidgeBarrier* Block=nullptr;
+        for(TActorIterator<ARidgeBarrier> It(GetWorld());It;++It)if(It->Lane==Lane){Block=*It;break;}
+        if(!Block)return;
+        Dest=Block->GetActorLocation()-Block->GetActorForwardVector()*(Block->HalfSize.X+247.f);
+        Dest.Z=93; Angle=Block->GetActorRotation();
+    }
+    if(GetWorld()->OverlapBlockingTestByChannel(Dest,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(Spec.Radius,Spec.StandingHeight*.5f),FCollisionQueryParams(SCENE_QUERY_STAT(ResetLane),false,this)))
+    {Say(TEXT("Entry occupied"));return;}
+    LastLaneReset=Clock();
+    GetCharacterMovement()->StopMovementImmediately();
+    Transit=FRidgeTransit();Stance=ERidgeStance::Standing;OnRep_Stance();
+    Lean=Reach=0;bSprint=false;
+    SetActorLocationAndRotation(Dest,Angle,false,nullptr,ETeleportType::TeleportPhysics);
+    if(GetController()){GetController()->SetControlRotation(Angle);GetController()->ClientSetRotation(Angle,true);}
+    ResetCamera();
+    GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+    if(auto* R=Record())
+    {
+        // A lane shortcut is a practice reset, never a shortcut to a timed return.
+        if(R->Pack->Pieces(ERidgeItem::Relay))R->Pack->Change(ERidgeItem::Relay,-1);
+        R->LaneBits=0;R->StartTimeSeconds=0;R->ForceNetUpdate();
+    }
+    ForceNetUpdate();
+    Say(Lane<0?TEXT("Start line   /   Timing reset"):FString::Printf(TEXT("Lane 0%d   /   Hold W + SPACE"),Lane+1));
+}
+void ARidgeCharacter::ResetCamera()
+{
+    PrevFeet=FootPoint();PrevYaw=GetActorRotation().Yaw;TurnOffset=FreeYaw=FreePitch=0;
+    EyeHeightOffset=0;CameraZ=158;LastCam=FVector::ZeroVector;Pose=FRidgePose();
+}
+void ARidgeCharacter::Tick(float Dt)
+{
+    Super::Tick(Dt);
+    if(HasAuthority()&&!bMannequin)
+    {
+        const float Effort=Transit.IsClimb()?1.15f:GetVelocity().Size2D()>304?1.f:0.f;
+        Vitals->Exercise(Effort,Dt);
+        if(ARidgePlayerState* R=Record();R&&R->StartTimeSeconds<=0&&GetVelocity().Size2D()>12)R->StartTimeSeconds=Clock();
+    }
+    if(IsLocallyControlled()&&bHoldingSpace&&!bConsumedSpace&&!Transit.IsBusy())
+    {
+        HeldFor+=Dt;
+        if(HeldFor>.165f&&Clock()-LastRequest>.08f)
+        {
+            FRidgeTransit Test;
+            if(CanTraverse(Test)){LastRequest=Clock();ServerTraverse();}
+        }
+    }
+    if(GetNetMode()!=NM_DedicatedServer)
+    {
+        UpdatePose(Dt);
+        if(IsLocallyControlled()&&!bCueBed&&!bMannequin)
+        {
+            bCueBed=true;
+            if(auto* Bed=Sounds.FindRef(TEXT("canopy")).Get())UGameplayStatics::SpawnSound2D(this,Bed,.038f,.96f,0,nullptr,false,true);
+        }
+    }
+}
+void ARidgeCharacter::Landed(const FHitResult& Hit)
+{
+    if(GetVelocity().Z< -135){LastLand=Clock();Cue(TEXT("thud"),.17f,.88f);Cue(TEXT("sole2"),.20f,.92f);}
+    Super::Landed(Hit);
+}
+FRotator ARidgeCharacter::AimHeading()const
+{
+    FRotator H=GetControlRotation().GetNormalized();
+    H.Yaw+=FreeYaw;H.Pitch=FMath::Clamp(H.Pitch+FreePitch,-76.,79.);H.Roll=0;
+    return H;
+}
+void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)
+{
+    const auto Right=GetActorRightVector();
+    const auto Front=GetActorForwardVector();
+    const auto Heading=AimHeading();
+    const FVector Feet=FootPoint();
+    const float H=CameraZ;
+    const FVector Anchor=Feet+FVector::UpVector*(H*.70f+1)+Right*(Pose.Reach*36+Pose.Lean*9);
+    const float Zoom=bClose?1.f:0.f;
+    Out.FOV=View==ERidgeCamera::Eye?(bClose?68:88):View==ERidgeCamera::Front?(bClose?34:54):(bClose?59:74);
+    Out.bConstrainAspectRatio=false;
+    FVector Eye;
+    if(View==ERidgeCamera::Eye)
+    {
+        Eye=Feet+FVector::UpVector*H+Front*(10+Pose.Prone*43)+Right*(Pose.Reach*49+Pose.Lean*23);
+        const FVector Safe=Feet+FVector::UpVector*FMath::Min(H,GetCapsuleComponent()->GetScaledCapsuleHalfHeight()*1.60f);
+        FHitResult Hit;
+        if(GetWorld()->SweepSingleByChannel(Hit,Safe,Eye,FQuat::Identity,ECC_Camera,FCollisionShape::MakeSphere(6),FCollisionQueryParams(SCENE_QUERY_STAT(Eyes),false,this)))
+            Eye=Hit.Location;
+        Out.Location=Eye;Out.Rotation=Heading;Out.Rotation.Roll=Pose.Lean*7;
+    }
+    else
+    {
+        FRotator Boom=Heading;
+        FVector Target=Anchor;
+        if(View==ERidgeCamera::Front)
+        {
+            Target=Feet+FVector::UpVector*(FMath::Lerp(94.f,149.f,Zoom)-Pose.Crouch*(27+Zoom*21)-Pose.Prone*(62+Zoom*51))+Right*(Pose.Reach*38+Pose.Lean*10);
+            Boom.Yaw+=180;Boom.Pitch=FMath::Clamp(Heading.Pitch*.48-5.,-50.,17.);
+            Eye=Target-Boom.Vector()*FMath::Lerp(338.f,147.f,Zoom);
+        }
+        else
+        {
+            Boom.Pitch=FMath::Clamp(Heading.Pitch-8.,-68.,38.);
+            Eye=Target-Boom.Vector()*(bClose?232:353)+Right*(bClose?54:35);
+        }
+        FHitResult Hit;
+        if(GetWorld()->SweepSingleByChannel(Hit,Target,Eye,FQuat::Identity,ECC_Camera,FCollisionShape::MakeSphere(11),FCollisionQueryParams(SCENE_QUERY_STAT(RidgeCamera),false,this)))
+            Eye=Hit.Location;
+        Out.Location=Eye;Out.Rotation=View==ERidgeCamera::Front?(Target-Eye).Rotation():Boom;
+    }
+    LastCam=Out.Location;LastHeading=Out.Rotation;
+}

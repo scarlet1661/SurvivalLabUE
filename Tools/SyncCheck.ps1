@@ -1,0 +1,65 @@
+[CmdletBinding()]
+param([string]$Engine='C:\Program Files\Epic Games\UE_5.8\Engine',[switch]$RequireClean)
+$ErrorActionPreference='Stop'
+$root=Split-Path -Parent $PSScriptRoot
+$project=Get-Content "$root\SurvivalLab.uproject" -Raw|ConvertFrom-Json
+$v=Get-Content "$Engine\Build\Build.version" -Raw|ConvertFrom-Json
+if("$($v.MajorVersion).$($v.MinorVersion)" -ne $project.EngineAssociation){throw 'UE version mismatch'}
+if($v.PatchVersion -ne 4){Write-Warning 'Tested with patch 5.8.4. Align both machines before editing assets.'}
+if(!(Test-Path -LiteralPath "$Engine\Binaries\Win64\UnrealEditor.exe")){throw 'Unreal Editor not found'}
+"Engine $($v.MajorVersion).$($v.MinorVersion).$($v.PatchVersion) CL $($v.Changelist)"
+$vs=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+$install=if (Test-Path $vs) { & $vs -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath }
+if (!$install) {Write-Warning 'MSVC x64 build tools not detected via vswhere. Install game development with C++ before compiling.'}
+else { "MSVC $install" }
+foreach ($name in @('Maps\Ridge06.umap','Silver\SK_SilverH.uasset','Blueprints\BP_PlayerCharacter.uasset','Blueprints\BP_GymMode.uasset','Audio\S_canopy.uasset')) {
+    if (!(Test-Path -LiteralPath "$root\Content\Ridge\$name")) {throw "Missing $name"}
+}
+$assets=@(Get-ChildItem -LiteralPath "$root\Content\Ridge" -File -Recurse|Where-Object {$_.Extension -in '.uasset','.umap'})
+foreach ($a in $assets) {
+    $stream=[IO.File]::OpenRead($a.FullName)
+    try {
+        $magic=New-Object byte[] 4
+        if ($stream.Read($magic,0,4) -ne 4 -or [BitConverter]::ToUInt32($magic,0) -ne 2653586369L) {
+            throw "Invalid package or LFS pointer: $($a.FullName). Fetch with git lfs pull."
+        }
+    } finally { $stream.Dispose() }
+}
+"Native assets $($assets.Count)"
+if(Test-Path -LiteralPath (Join-Path $root '.git')) {
+    $git=Get-Command git -ErrorAction SilentlyContinue
+    if(!$git) {
+        $git=Get-ChildItem "$env:LOCALAPPDATA\GitHubDesktop\app-*\resources\app\git\cmd\git.exe" -ErrorAction SilentlyContinue |Sort-Object LastWriteTime -Descending |Select-Object -First 1 -ExpandProperty FullName
+    }
+    if(!$git){throw 'Git not found. Check GitHub Desktop or Git for Windows.'}
+    & $git -C $root log -1 --format='%H %s'
+    if($LASTEXITCODE){throw 'Missing local commit'}
+    & $git -C $root status -sb
+    if($LASTEXITCODE){throw 'Unable to inspect working tree'}
+    $changes=& $git -C $root status --porcelain=v1
+    if($LASTEXITCODE){throw 'Unable to read Git status'}
+    if($changes){
+        if($RequireClean){throw 'Commit or preserve local changes before comparing computers.'}
+        Write-Warning 'Local edits present. Matching commits do not imply matching content.'
+    }
+    & $git -C $root lfs version
+    if($LASTEXITCODE){throw 'Git LFS missing'}
+    $tracked=@(& $git -C $root lfs ls-files --long)
+    if($LASTEXITCODE){throw 'Git LFS list failed'}
+    foreach($line in $tracked) {
+        if($line -notmatch '^([0-9a-f]{64}) (\*|-) (.+)$'){throw 'Cannot parse LFS file listing'}
+        $path=Join-Path $root $Matches[3]
+        $expected=$Matches[1]
+        if((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $expected){
+            if($changes -and !$RequireClean){Write-Warning "LFS changed: $path"}
+            else{throw "LFS content differs: $path"}
+        }
+    }
+    "LFS entries $($tracked.Count)"
+    $origin=& $git -C $root remote
+    if(!$origin){'Local repository only. No remote configured.'}
+} else {
+    if($RequireClean){throw 'A Git checkout is required to compare revisions.'}
+    'Source archive. Repository state not checked.'
+}
+'RIDGE_LOCAL_CHECK_OK'

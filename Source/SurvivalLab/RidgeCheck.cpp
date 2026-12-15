@@ -1,0 +1,303 @@
+#include "RidgeController.h"
+#include "RidgeCharacter.h"
+#include "RidgeSession.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/BoxComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "EngineUtils.h"
+#include "Engine/World.h"
+#include "Engine/GameViewportClient.h"
+#include "InputKeyEventArgs.h"
+#include "GameFramework/GameStateBase.h"
+#include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "HAL/FileManager.h"
+#include "UnrealClient.h"
+
+#if !UE_BUILD_SHIPPING
+void ARidgeController::Require(bool OK,const FString& Label)
+{
+    ++Checks;if(!OK)++Fails;
+    UE_LOG(LogTemp,Display,TEXT("RIDGE_CHECK %s  %s"),OK?TEXT("PASS"):TEXT("FAIL"),*Label);
+}
+void ARidgeController::TakeFrame(const FString& Stem)
+{
+    const auto File=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("RidgeProof")/(Stem+TEXT(".png")));
+    IFileManager::Get().MakeDirectory(*FPaths::GetPath(File),true);
+    FScreenshotRequest::RequestScreenshot(File,false,false);
+    UE_LOG(LogTemp,Display,TEXT("RIDGE_FRAME %s"),*File);
+}
+void ARidgeController::Advance(int32 Next)
+{
+    Stage=Next<0?Stage+1:Next;Elapsed=0;bObserved=false;
+}
+void ARidgeController::EndBench()
+{
+    if(Stage==9999)return;
+    UE_LOG(LogTemp,Display,TEXT("RIDGE_END checks=%d failed=%d time=%.3f"),Checks,Fails,Overall);
+    Stage=9999;ResetHeld();FPlatformMisc::RequestExit(false);
+}
+void ARidgeController::Bench(float Dt)
+{
+    if(Stage==9999)return;
+    Overall+=Dt;Elapsed+=Dt;
+    if(Overall>90.f){Require(false,FString::Printf(TEXT("timeout stage %d"),Stage));EndBench();return;}
+    auto* Ch=Runner();if(!Ch||!Ch->Record()||!Ch->Pack())return;
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeInput")))InputBench();
+    else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRoute")))RouteBench(false);
+    else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeProfile")))RouteBench(true);
+    else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeNet")))NetworkBench();
+    else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeReel")))ReelBench();
+    else MovementBench();
+}
+void ARidgeController::MovementBench()
+{
+    auto* Ch=Runner();
+    auto* M=Ch->GetCharacterMovement();
+    const auto Pos=Ch->GetActorLocation();
+    auto* R=Ch->Record();
+    auto* B=Ch->Pack();
+    auto* D=Ch->Partner();
+    auto Near=[&](ERidgeStation Kind)
+    {
+        for(TActorIterator<ARidgeStation> It(GetWorld());It;++It)if(It->Kind==Kind)
+        {
+            const auto Point=It->GetActorLocation()-It->GetActorForwardVector()*112+FVector(0,0,93);
+            M->StopMovementImmediately();Ch->SetActorLocation(Point,false,nullptr,ETeleportType::TeleportPhysics);
+            Ch->ResetCamera();return;
+        }
+        Require(false,TEXT("missing station"));
+    };
+    switch(Stage)
+    {
+    case 0:
+        if(Elapsed<.8f)break;
+        Require(GetWorld()->GetMapName().EndsWith(TEXT("Ridge06"))&&D&&D!=Ch&&D->Vitals!=Ch->Vitals,TEXT("map + independent dummy"));
+        Require(Ch->BodyAsset&&Ch->BodyAsset->GetSkeleton()&&Ch->BodyAsset->GetRefSkeleton().GetNum()==29&&Ch->BodyAsset->GetMorphTargets().Num()>=12&&Ch->BodyAsset->GetMaterials().Num()==6,TEXT("restored skeleton, morphs and material sections"));
+        Require(Ch->GetMesh()->GetAnimInstance()&&Ch->GetMesh()->GetAnimInstance()->IsA<USilverMotion>()&&Ch->Sounds.Num()>=30,TEXT("animation and field audio loaded"));
+        Require(M->IsMovingOnGround()&&FMath::Abs(Pos.Z-92)<2,TEXT("player start and floor"));
+        Require(B->Occupied()==0&&!bCaptured,TEXT("empty pack; no mouse capture"));
+        Forward=1;ProbeOrigin=Pos;Advance();break;
+    case 1:
+        Forward=1;
+        if(Elapsed>.72)
+        {
+            Require(Pos.X-ProbeOrigin.X>92&&Ch->GetVelocity().X>270,TEXT("accelerates on W"));
+            Forward=0;Advance();
+        }break;
+    case 2:
+        if(Elapsed>.5){Hotkey(EKeys::LeftShift);Advance();}break;
+    case 3:
+        if(Elapsed>.45)
+        {
+            Require(Ch->Stance==ERidgeStance::Low&&Ch->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()==55&&FMath::Abs(Pos.Z-57)<2,TEXT("crouch with stable base"));
+            Key(EKeys::LeftAlt);Key(EKeys::D);ProbeOrigin=Pos;Advance();
+        }break;
+    case 4:
+        if(Elapsed>.5){Hotkey(EKeys::RightShift);Advance();}break;
+    case 5:
+        if(Elapsed>.4)
+        {
+            Require(Ch->Stance==ERidgeStance::Standing&&Ch->Reach==1&&Ch->Pose.Reach>.9&&FVector::Dist2D(Pos,ProbeOrigin)<.5,TEXT("side step survives Shift"));
+            KeyUp(EKeys::D);KeyUp(EKeys::LeftAlt);Advance();
+        }break;
+    case 6:
+        if(Elapsed>.48){ProbeOrigin=Pos;MaxZ=0;Hotkey(EKeys::SpaceBar);Advance();}break;
+    case 7:
+        MaxZ=FMath::Max(MaxZ,float(Pos.Z-ProbeOrigin.Z));
+        if(Elapsed>1.f)
+        {
+            Require(MaxZ>56&&MaxZ<65&&M->IsMovingOnGround(),FString::Printf(TEXT("tap jump %.1f cm and land"),MaxZ));
+            Hotkey(EKeys::Home);Advance();
+        }break;
+    case 8:
+        if(Elapsed>.3){Hotkey(EKeys::CapsLock);Forward=1;Advance();}break;
+    case 9:
+        Forward=1;
+        if(Elapsed>1.01)
+        {
+            Require(Ch->GetVelocity().Size2D()>490,TEXT("sprint"));Hotkey(EKeys::Z);ProbeOrigin=Pos;Advance();
+        }break;
+    case 10:
+        Forward=1;
+        if(Elapsed>.42)
+        {
+            Require(Ch->Stance==ERidgeStance::Prone&&Ch->Pose.Prone>.95f&&!Ch->bSprint&&Pos.X>ProbeOrigin.X,TEXT("quick drop to crawl"));
+            Forward=0;Key(EKeys::Q);Advance();
+        }break;
+    case 11:
+        if(Elapsed>.22){Hotkey(EKeys::SpaceBar);ProbeOrigin=Pos;Advance();}break;
+    case 12:
+        if(Elapsed>.65)
+        {
+            Require(Pos.Y<ProbeOrigin.Y-85&&Ch->Stance==ERidgeStance::Prone&&!Ch->Transit.IsBusy(),TEXT("prone dodge"));
+            KeyUp(EKeys::Q);Hotkey(EKeys::Home);Advance();
+        }break;
+    case 13:
+        if(Elapsed>.38){Hotkey(EKeys::CapsLock);Forward=1;Advance();}break;
+    case 14:
+        Forward=1;
+        if(Elapsed>.94){Hotkey(EKeys::LeftShift);ProbeOrigin=Pos;Forward=0;Advance();}break;
+    case 15:
+        if(Ch->Transit.Kind==ERidgeAction::Slide)bObserved=true;
+        if(Elapsed>1.f)
+        {
+            Require(bObserved&&FVector::Dist2D(Pos,ProbeOrigin)>164&&Ch->Stance==ERidgeStance::Low,TEXT("slide stops in crouch"));
+            Subtest=0;Advance();
+        }break;
+    case 16:
+        if(Elapsed>.27)
+        {
+            Ch->ServerResetLane(Subtest);Advance();
+        }break;
+    case 17:
+        if(Elapsed>.35){Key(EKeys::SpaceBar);Forward=1;Advance();}break;
+    case 18:
+        Forward=1;
+        if(Ch->Transit.IsClimb()||Elapsed>2.1)
+        {
+            Require(Ch->Transit.Lane==Subtest,FString::Printf(TEXT("lane %d W+hold Space detection x=%.1f y=%.1f"),Subtest,Pos.X,Pos.Y));
+            KeyUp(EKeys::SpaceBar);Forward=0;Advance();
+        }break;
+    case 19:
+        if(Elapsed>1.9)
+        {
+            const float H[]={0,95,145,115};
+            Require(!Ch->Transit.IsBusy()&&M->IsMovingOnGround()&&(R->LaneBits&(1<<Subtest))&&FMath::Abs(Pos.Z-92-H[Subtest])<2,
+                FString::Printf(TEXT("lane %d exit x=%.1f z=%.1f"),Subtest,Pos.X,Pos.Z));
+            if(++Subtest<4){Advance(16);break;}
+            Near(ERidgeStation::Supply);Advance();
+        }break;
+    case 20:
+        if(Elapsed>.38)
+        {
+            Hotkey(EKeys::F);Require(B->Pieces(ERidgeItem::Scanner)==1&&B->Pieces(ERidgeItem::Wrap)==1&&B->Occupied()>0,TEXT("collect finite kit"));
+            const int32 OldCells=B->Occupied();
+            Hotkey(EKeys::F);Require(B->Occupied()==OldCells&&!B->Change(ERidgeItem::Weight,5)&&!B->Change(ERidgeItem::Relay,-2),TEXT("duplicate input, load and underflow"));
+            Hotkey(EKeys::One);Hotkey(EKeys::H);Require(B->bScanner&&B->bLeftHand,TEXT("reader equip and swap"));
+            Hotkey(EKeys::Tab);Require(bBag&&!bCaptured,TEXT("Tab opens without capture"));Hotkey(EKeys::Tab);
+            Hotkey(EKeys::C);Require(Ch->View==ERidgeCamera::Eye,TEXT("first person"));Hotkey(EKeys::C);Require(Ch->View==ERidgeCamera::Front,TEXT("front camera"));Hotkey(EKeys::C);
+            Hotkey(EKeys::M);Require(D&&D->Mirrored==Ch,TEXT("mirror linked"));Hotkey(EKeys::M);
+            Near(ERidgeStation::Mannequin);Advance();
+        }break;
+    case 21:
+        if(Elapsed>.39)
+        {
+            Hotkey(EKeys::F);Hotkey(EKeys::B);Selected=1;Hotkey(EKeys::Enter);Selected=2;Hotkey(EKeys::Enter);Hotkey(EKeys::Tab);
+            Require(D&&!D->Mirrored&&D->Vitals->Status.bAssisted&&Ch->Vitals->Status.Zones[2]==100&&!B->Pieces(ERidgeItem::Wrap),TEXT("pack to dummy only"));
+            Near(ERidgeStation::Recorder);Advance();
+        }break;
+    case 22:
+        if(Elapsed>.39)
+        {
+            Hotkey(EKeys::F);Require(B->Pieces(ERidgeItem::Relay)==1,TEXT("collect relay"));Near(ERidgeStation::Return);Advance();
+        }break;
+    case 23:
+        if(Elapsed>.39)
+        {
+            Hotkey(EKeys::F);Require(R->Finishes==1&&R->BestSeconds>0&&B->Pieces(ERidgeItem::Relay)==0,TEXT("timed finish commits once"));Advance();
+        }break;
+    case 24:
+        if(Elapsed>.39)
+        {
+            Hotkey(EKeys::F);Require(R->Finishes==1,TEXT("no repeat credit"));
+            Hotkey(EKeys::Home);Advance();
+        }break;
+    case 25:
+        if(Elapsed>.4)
+        {
+            // Test each actual collision face, including an oblique approach, without assuming a fixed world axis.
+            int32 Faces=0,Clear=0,Behind=0;
+            for(TActorIterator<ARidgeBarrier> It(GetWorld());It;++It)
+            {
+                if(It->Lane<0||It->Lane>=4)continue;
+                for(int I=0;I<4;I++)
+                {
+                    const float A=I*90+It->GetActorRotation().Yaw;
+                    const FRotator In(0,A,0);
+                    FVector At=It->GetActorLocation()-In.Vector()*((I%2?It->HalfSize.Y:It->HalfSize.X)+64.f);At.Z=92;
+                    Ch->SetActorLocationAndRotation(At,In,false,nullptr,ETeleportType::TeleportPhysics);
+                    FRidgeTransit Plan;
+                    if(Ch->CanTraverse(Plan)&&Plan.Lane==It->Lane)++Clear;
+                    Ch->SetActorRotation(FRotator(0,A+180,0));
+                    if(!Ch->CanTraverse(Plan)||Plan.Lane!=It->Lane)++Behind;
+                    ++Faces;
+                }
+            }
+            Require(Clear==16&&Faces==16&&Behind==16,FString::Printf(TEXT("four faces x four lanes %d clear, %d reversed"),Clear,Behind));
+            Hotkey(EKeys::Home);Advance();
+        }break;
+    case 26:
+        if(Elapsed>.4){Hotkey(EKeys::Escape);Require(bMenu&&!bCaptured,TEXT("escape releases"));Hotkey(EKeys::Escape);EndBench();}break;
+    }
+}
+void ARidgeController::NetworkBench()
+{
+    auto* Ch=Runner();const auto* GS=GetWorld()->GetGameState();
+    if(!GS||GetNetMode()!=NM_Client||GS->PlayerArray.Num()!=2||!Ch->Partner())
+    {
+        if(Overall>32){Require(false,TEXT("two remote clients did not arrive"));EndBench();}return;
+    }
+    ARidgeCharacter* Peer=nullptr;
+    for(TActorIterator<ARidgeCharacter> It(GetWorld());It;++It)
+        if(*It!=Ch&&!It->bMannequin&&It->Record())Peer=*It;
+    if(!Peer)return;
+    const bool Leader=FParse::Param(FCommandLine::Get(),TEXT("RidgeLead"));
+    if(Stage==0)
+    {
+        Require(Ch->GetLocalRole()==ROLE_AutonomousProxy&&Peer->GetLocalRole()==ROLE_SimulatedProxy,TEXT("local and remote roles"));
+        if(Leader){Ch->ServerResetLane(1);Ch->ServerMirror();}
+        else Ch->PressShift();
+        Advance();
+    }
+    else if(Stage==1)
+    {
+        if(Leader&&Elapsed>.55&&!bObserved){Key(EKeys::SpaceBar);bObserved=true;}
+        if(Leader&&bObserved&&!Ch->Transit.IsClimb()&&!Ch->Record()->Passed())Forward=1;else Forward=0;
+        auto* Lead=Leader?Ch:Peer;auto* Other=Leader?Peer:Ch;
+        if(Lead->Record()->Passed()||Elapsed>13)
+        {
+            KeyUp(EKeys::SpaceBar);Forward=0;
+            Require(Other->Stance==ERidgeStance::Low&&Other->Record()->Passed()==0,TEXT("independent replicated stance and score"));
+            Require(Lead->Record()->LaneBits==2&&Lead->GetActorLocation().Z>175,TEXT("server validated climb visible to both"));
+            Require(Ch->Partner()->Mirrored==Lead,TEXT("replicated reference on mannequin"));
+            Advance();
+        }
+    }
+    else if(Stage==2&&Elapsed>1.3)EndBench();
+}
+void ARidgeController::ReelBench()
+{
+    auto* Ch=Runner();
+    if(Elapsed<(Stage==0?2.2f:.85f))return;
+    switch(Stage)
+    {
+    case 0:MessageEnd=0;TakeFrame(TEXT("01-entry"));break;
+    case 1:Ch->View=ERidgeCamera::Front;break;
+    case 2:TakeFrame(TEXT("02-front"));break;
+    case 3:Ch->bClose=true;break;
+    case 4:TakeFrame(TEXT("03-detail"));break;
+    case 5:Ch->View=ERidgeCamera::Eye;Ch->bClose=false;SetControlRotation(FRotator(-68,0,0));break;
+    case 6:TakeFrame(TEXT("04-eye"));break;
+    case 7:SetControlRotation(FRotator(0,0,0));Ch->View=ERidgeCamera::Follow;Hotkey(EKeys::LeftShift);break;
+    case 8:TakeFrame(TEXT("05-low"));break;
+    case 9:Hotkey(EKeys::Z);break;
+    case 10:if(Elapsed<1.3)return;TakeFrame(TEXT("06-prone"));break;
+    case 11:Ch->ServerResetLane(2);break;
+    case 12:Key(EKeys::SpaceBar);Forward=1;break;
+    case 13:if(!Ch->Transit.IsClimb()&&Elapsed<3){Forward=1;return;}Forward=0;KeyUp(EKeys::SpaceBar);break;
+    case 14:TakeFrame(TEXT("07-climb"));break;
+    case 15:TakeFrame(TEXT("08-top"));break;
+    case 16:Hotkey(EKeys::B);break;
+    case 17:TakeFrame(TEXT("09-pack"));break;
+    case 18:Hotkey(EKeys::Tab);Hotkey(EKeys::F1);break;
+    case 19:TakeFrame(TEXT("10-help"));break;
+    case 20:Hotkey(EKeys::F1);Ch->ServerResetLane(-1);break;
+    case 21:if(Elapsed<3)return;TakeFrame(TEXT("11-base"));break;
+    default:EndBench();return;
+    }
+    Advance();
+}
+#endif

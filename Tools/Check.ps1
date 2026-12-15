@@ -1,0 +1,73 @@
+[CmdletBinding()]
+param(
+    [ValidateSet('Movement','Reel','Pair','Route','Profile','Input')][string]$Case='Movement',
+    [string]$Engine='C:\Program Files\Epic Games\UE_5.8\Engine',
+    [string]$Game='',
+    [int]$Width=1440,[int]$Height=810,
+    [int]$Port=17883,
+    [int]$MaxSeconds=420,
+    [string]$Suffix=''
+)
+$ErrorActionPreference='Stop'
+$root=Split-Path -Parent $PSScriptRoot
+$logs=Join-Path $root 'Saved\RidgeTests'
+New-Item -ItemType Directory -Path $logs -Force|Out-Null
+if($Suffix -notmatch '^[a-zA-Z0-9_-]*$'){throw 'Invalid log suffix'}
+if($Game){
+  $exe=(Get-Item -LiteralPath $Game).FullName
+  $project=@()
+} else {
+  $exe=(Get-Item -LiteralPath (Join-Path $Engine 'Binaries\Win64\UnrealEditor-Cmd.exe')).FullName
+  $project=@('"'+(Join-Path $root 'SurvivalLab.uproject')+'"')
+}
+$script:running=[Collections.Generic.List[object]]::new()
+function Start-RidgeProcess([string]$Name,[string[]]$Extra,[bool]$Render=$false) {
+    $log=Join-Path $logs ($Name+$Suffix+'.log')
+    $paramsList=@($project)+$Extra+@('-unattended','-NoSplash','-NoSound','-NoLiveCoding','-NoLogWindow','-NoScreenMessages','-nosourcecontrol','-nop4','-NoSteam','-NoPause','-NoVSync','-NoLoadingScreen','-NoMovies','-Multiprocess',('-abslog="'+$log+'"'))
+    if($Render){
+        $paramsList+=@('-RenderOffscreen','-windowed',"-ResX=$Width","-ResY=$Height",'-ForceRes','-d3d11')
+    }else{$paramsList+=@('-nullrhi')}
+    $proc=Start-Process -FilePath $exe -WorkingDirectory $root -ArgumentList $paramsList -PassThru -WindowStyle Hidden
+    $job=[pscustomobject]@{Process=$proc;File=$log;Name=$Name;Started=[datetime]::UtcNow}
+    $script:running.Add($job)
+    Write-Host "Launched $Name PID $($proc.Id) $log"
+    return $job
+}
+function Wait-RidgeProcess($Job) {
+    if (!$Job.Process.WaitForExit($MaxSeconds*1000)){throw "Timeout $($Job.Name)"}
+    if(!(Test-Path -LiteralPath $Job.File)){throw "No runtime log for $($Job.Name)"}
+    $record=Get-Content -LiteralPath $Job.File
+    $record | Select-String -Pattern 'RIDGE_END|RIDGE_CHECK|RIDGE_FRAME|RIDGE_PERF|Ridge mesh bones|Fatal error|Assertion failed|Ensure condition failed|LogWindows: Error: Error' | ForEach-Object {Write-Host $_.Line}
+    if($Job.Process.ExitCode -ne 0 -or !($record -match 'RIDGE_END checks=[0-9]+ failed=0 ') -or ($record -match 'Ensure condition failed|RIDGE_CHECK FAIL|Fatal error|LogTemp: Error:')){throw "Validation failed: $($Job.File)"}
+}
+try {
+    if ($Case -eq 'Pair') {
+        if($Game){throw 'Run the dedicated editor server from an editor build.'}
+        $server=Start-RidgeProcess 'Server' @('/Game/Ridge/Maps/Ridge06','-server',"-port=$Port",'-MULTIHOME=127.0.0.1','-NoBeacon','-NoPacketHandlerLogging')
+        $started=$false
+        for($i=0;$i -lt 150;$i++){
+            if ($server.Process.HasExited){throw 'Dedicated process exited before binding'}
+            if((Test-Path -LiteralPath $server.File) -and (Select-String -LiteralPath $server.File -Pattern 'listening on port|GameNetDriver.*listening' -Quiet)){$started=$true;break}
+            Start-Sleep -Milliseconds 400
+        }
+        if(!$started){throw 'Dedicated server never reported listening.'}
+        $a=Start-RidgeProcess 'ClientA' @("127.0.0.1:$Port",'-game','-RidgeNet','-RidgeLead','-MULTIHOME=127.0.0.1','-NoSound')
+        $b=Start-RidgeProcess 'ClientB' @("127.0.0.1:$Port",'-game','-RidgeNet','-MULTIHOME=127.0.0.1','-NoSound')
+        Wait-RidgeProcess $a
+        Wait-RidgeProcess $b
+        $serverLines=Get-Content -LiteralPath $server.File
+        if(($serverLines|Select-String -Pattern 'Join succeeded:').Count -lt 2){throw 'Missing joins in server log'}
+        if($serverLines -match 'Ensure condition failed|Fatal error|LogTemp: Error:'){throw 'Server reported an error'}
+    } else {
+        $which=@{Movement='-RidgeCheck';Reel='-RidgeReel';Route='-RidgeRoute';Profile='-RidgeProfile';Input='-RidgeInput'}[$Case]
+        $paramsList=@('-game',$which)
+        if($Case -ne 'Profile'){$paramsList+=@('-UseFixedTimeStep','-FPS=60')}
+        $single=Start-RidgeProcess $Case $paramsList ($Case -in 'Reel','Profile','Route')
+        Wait-RidgeProcess $single
+    }
+} finally {
+    foreach($j in $script:running) {
+        if(!$j.Process.HasExited){$j.Process.Kill();$null=$j.Process.WaitForExit(12000)}
+        $j.Process.Dispose()
+    }
+}
