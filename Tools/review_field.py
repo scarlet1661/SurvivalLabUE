@@ -126,9 +126,10 @@ if not pick or any(k in pick for k in ('court','desk','gate')):
     view('court',(-1195,35,161),(-845,0,112),74)
     view('desk',(-831,-288,172),(-1244,-349,110),62)
     view('gate',(-393,121,127),(-845,0,96),43)
-if not pick or any(k in pick for k in ('case','hall','rail','start','shed')):
+if not pick or any(k in pick for k in ('case','hall','rail','start','shed','queue')):
     load('NorthRidge',True)
     view('case',(-4410,49,146),(-4070,100,64),52)
+    view('queue',(-3670,431,170),(-4750,46,156),64)
     view('hall',(-2583,-27,183),(-70,0,164))
     view('rail',(-3740,3011,176),(0,4099,122))
     view('start',(-5170,35,161),(-4820,0,112),74)

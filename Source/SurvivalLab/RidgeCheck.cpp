@@ -261,6 +261,15 @@ void ARidgeController::MovementBench()
 }
 void ARidgeController::NetworkBench()
 {
+    const bool Leader=FParse::Param(FCommandLine::Get(),TEXT("RidgeLead"));
+    // Both replicas have been checked locally by stage 2. Leave a grace
+    // period for replication, but do not restart arrival tests on logout.
+    // Stagger shutdown to exercise this case even on a fast loopback link.
+    if(Stage==2)
+    {
+        if(Elapsed>(Leader?1.3f:1.85f))EndBench();
+        return;
+    }
     auto* Ch=Runner();const auto* GS=GetWorld()->GetGameState();
     if(!GS||GetNetMode()!=NM_Client||GS->PlayerArray.Num()!=2||!Ch->Partner())
     {
@@ -270,7 +279,6 @@ void ARidgeController::NetworkBench()
     for(TActorIterator<ARidgeCharacter> It(GetWorld());It;++It)
         if(*It!=Ch&&!It->bMannequin&&It->Record())Peer=*It;
     if(!Peer)return;
-    const bool Leader=FParse::Param(FCommandLine::Get(),TEXT("RidgeLead"));
     if(Stage==0)
     {
         Require(Ch->GetLocalRole()==ROLE_AutonomousProxy&&Peer->GetLocalRole()==ROLE_SimulatedProxy,TEXT("local and remote roles"));
@@ -292,7 +300,6 @@ void ARidgeController::NetworkBench()
             Advance();
         }
     }
-    else if(Stage==2&&Elapsed>1.3)EndBench();
 }
 void ARidgeController::ReelBench()
 {

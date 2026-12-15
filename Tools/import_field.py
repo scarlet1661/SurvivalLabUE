@@ -16,8 +16,15 @@ def load(p):
     o=lib.load_asset(base+'/'+p)
     if not o:raise ValueError(p)
     return o
+# Permit a targeted reimport of shared station furniture without
+# resaving the unrelated Blender exports or their material overrides.
+names=data['meshes']
+only=os.environ.get('RIDGE_FIELD_MESH','')
+if only:
+    if only not in names:raise ValueError('No such scene mesh: '+only)
+    names=[only]
 jobs=[]
-for name in data['meshes']:
+for name in names:
     here=base+'/Field/'+name
     if lib.does_asset_exist(here) and os.environ.get('RIDGE_REIMPORT')!='1':continue
     task=put(u.AssetImportTask(),automated=True,save=True,replace_existing=True,
@@ -32,7 +39,7 @@ for name in data['meshes']:
     put(task,options=ui,factory=u.FbxFactory())
     jobs.append(task)
 if jobs:tools.import_asset_tasks(jobs)
-for name in data['meshes']:
+for name in names:
     asset=load('Field/'+name)
     slots=asset.get_editor_property('static_materials')
     log(name,asset.get_bounds(),[str(i.get_editor_property('material_slot_name'))for i in slots])
@@ -41,4 +48,4 @@ for name in data['meshes']:
         key=str(i.get_editor_property('material_slot_name'))
         asset.set_material(idx,load('Materials/M_'+key))
     assert lib.save_loaded_asset(asset,False)
-log('FIELD_IMPORT_OK',len(data['meshes']))
+log('FIELD_IMPORT_OK',len(names))

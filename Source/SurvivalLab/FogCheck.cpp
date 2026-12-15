@@ -155,9 +155,14 @@ void ARidgeController::FogBench()
     if(Contest){ContestBench();return;}
     if(Gates){GateBench();return;}
     auto& Me=Run->Player();
+    // Turn the view while finishing the search. Movement still goes through
+    // the normal input map, including braking and stepping out of the gate.
+    const FKey HomeKey=Grade?EKeys::W:EKeys::S;
+    const FKey AwayKey=Grade?EKeys::S:EKeys::W;
     if(V->Phase==1)
     {
-        if(Stage==0&&Elapsed>.65f)
+        if(Grade&&Stage==5)SetControlRotation(FRotator(-2,180*FMath::SmoothStep(.02f,.68f,Elapsed),0));
+        if(Stage==0&&Elapsed>(Grade?.12f:.65f))
         {
             if(!Guard(S.Caches.Num()==35&&Run->Points.Num()==45&&S.Runners.Num()==5+Grade*2,TEXT("playable map, 35 cases, five exits, grade population")))return;
             Require(S.Active()==S.Runners.Num()&&S.Runners[1].Body->GetClass()==Ch->GetClass()&&Ch->Pack()->bScanner,TEXT("every active rival uses shared player class and equipment"));
@@ -166,33 +171,44 @@ void ARidgeController::FogBench()
             int32 Missing=0;
             for(int I=0;I<=44;++I)if(I!=39&&Run->Path.To(Ch->FootPoint(),Run->Spot(I),I<40,false).IsEmpty())++Missing;
             Require(Missing==0,FString::Printf(TEXT("route hints reach every objective without crossing blocked cells, missing=%d"),Missing));
-            Capture(TEXT("fog-02-north"));Inject(EKeys::W,true);Advance();
+            Capture(TEXT("fog-02-north"));
+            // The higher grades can interrupt a standing search in the open.
+            // Use the same sprint, prone and recover inputs offered to players.
+            if(Grade)Press(EKeys::CapsLock);
+            Inject(EKeys::W,true);Advance();
         }
-        else if(Stage==1&&Ch->GetActorLocation().X>=-4240)
+        else if(Stage==1&&Ch->GetActorLocation().X>=(Grade?-4275:-4240))
         {
-            Inject(EKeys::W,false);Advance();
+            Inject(EKeys::W,false);
+            if(Grade)Press(EKeys::CapsLock);
+            Advance();
         }
-        else if(Stage==2&&Elapsed>.48f)
+        else if(Stage==2&&Grade&&!bObserved&&Elapsed>.09f&&Ch->GetVelocity().Size2D()<300)
         {
+            Press(EKeys::Z);bObserved=true;
+        }
+        else if(Stage==2&&(Grade?(bObserved&&Ch->Stance==ERidgeStance::Prone&&Run->Near(Me)==0):Elapsed>.48f))
+        {
+            if(Grade&&!Guard(Ch->Stance==ERidgeStance::Prone,TEXT("lower posture before searching on higher grades")))return;
             if(!Guard(Run->Near(Me)==0,TEXT("walk into range of case 01 from spawn")))return;
             Press(EKeys::F);Advance();
         }
-        else if(Stage==3&&Elapsed>.33f)
+        else if(Stage==3&&Elapsed>(Grade?.18f:.33f))
         {
             Require(Me.Activity==EFogActivity::Search&&S.Caches[0].Opening>.15&&S.Caches[0].Opening<.95,TEXT("lid follows search time"));
             Press(EKeys::F);Advance();
         }
-        else if(Stage==4&&Elapsed>.44f)
+        else if(Stage==4&&Elapsed>(Grade?.2f:.44f))
         {
             Require(Me.Activity==EFogActivity::None&&!S.Caches[0].bSearched&&S.Caches[0].ClaimedBy<0&&S.Caches[0].Opening<.01f,TEXT("interruption releases the case and closes it"));
             Press(EKeys::F);Advance();
         }
-        else if(Stage==5&&Elapsed>.91f)
+        else if(Stage==5&&Elapsed>(Grade?.735f:.91f))
         {
             Require(S.Caches[0].bSearched&&S.Caches[0].Opening==1&&Me.Cargo.Num()==0,TEXT("search finished without auto-collect"));
             Capture(TEXT("fog-03-open"));Advance();
         }
-        else if(Stage==6&&Elapsed>.2f)
+        else if(Stage==6&&Elapsed>(Grade?.075f:.2f))
         {
             V->SampleCount=S.Caches[0].Contents.Num();
             Press(EKeys::F);Advance();
@@ -231,32 +247,46 @@ void ARidgeController::FogBench()
     }
     else if(V->Phase==3)
     {
-        if(Stage==0&&Elapsed>.51f)
+        if(Stage==0&&Elapsed>(Grade?.19f:.51f))
         {
             Require(Me.Cargo.Num()==V->SampleCount&&S.Caches[0].Contents.Num()==0&&Ch->Pack()->CargoCells>=2,TEXT("return resumes the cargo, contested cache and pack mass"));
             Require(S.Elapsed-V->CheckClock<1.2f&&FVector::Dist2D(V->Sample,Ch->FootPoint())<2&&S.Visitor==V->Expected,TEXT("position, clock and rare roll retained"));
             Require(V->Ledger.Expeditions==1&&V->Ledger.Revision==1,TEXT("resume does not bill twice"));
-            Inject(EKeys::S,true);Advance();
+            if(Grade)
+            {
+                Require(Ch->Stance==ERidgeStance::Prone,TEXT("resume restores prone stance"));
+                Require(FMath::Abs(FMath::FindDeltaAngleDegrees(GetControlRotation().Yaw,180.))<1.,TEXT("resume restores orientation to the gate"));
+                Press(EKeys::Z);
+                Press(EKeys::CapsLock);
+            }
+            Inject(HomeKey,true);Advance();
         }
-        else if(Stage==1&&Ch->GetActorLocation().X<=-4955)
+        else if(Stage==1&&Ch->GetActorLocation().X<=(Grade?-4880:-4955))
         {
-            Inject(EKeys::S,false);Advance();
+            Inject(HomeKey,false);
+            if(Grade)Press(EKeys::CapsLock);
+            Advance();
         }
         else if(Stage==2&&Elapsed>.5f)
         {
             Require(Me.Exit==Fog::West&&Me.Waiting>0,TEXT("enter the west gate to start hold"));
-            Inject(EKeys::W,true);Advance();
+            Inject(AwayKey,true);Advance();
         }
         else if(Stage==3&&Ch->GetActorLocation().X>-4790)
         {
-            Inject(EKeys::W,false);Advance();
+            Inject(AwayKey,false);Advance();
         }
         else if(Stage==4&&Elapsed>.36f)
         {
             Require(Me.Waiting==0&&Me.Exit<0,TEXT("leaving the exit cancels its timer"));
-            Inject(EKeys::S,true);Advance();
+            Inject(HomeKey,true);Advance();
         }
-        else if(Stage==5&&Ch->GetActorLocation().X<=-4940){Inject(EKeys::S,false);Advance();}
+        else if(Stage==5&&Ch->GetActorLocation().X<=-4940)
+        {
+            Inject(HomeKey,false);
+            if(Grade)Press(EKeys::Z);
+            Advance();
+        }
         else if(Stage==6&&Elapsed>4)
         {
             Require(Me.Waiting>3.9f&&Me.Waiting<7.f&&!S.bEnded,TEXT("hold must continue until seven seconds"));
