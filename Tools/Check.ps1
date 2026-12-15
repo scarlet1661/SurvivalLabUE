@@ -72,7 +72,10 @@ try {
         if($Case -in 'Fog','Recover','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace'){
             if($Case -eq 'Signal'){$paramsList+=@('-RidgeSignal')}
             if($Case -eq 'RouteRace'){$paramsList+=@('-RidgeObserve')}
-            $paramsList+=@("-RidgeSlot=Proof_$Suffix","-RidgeGrade=$Rank")
+            # Only the recovery case should ever share the formal route's history.
+            $testSlot=if($Case -in 'Fog','Recover','VisitorPlay'){"Proof_$Suffix"}else{"${Case}_$Suffix"}
+            if($testSlot.Length -gt 48){throw 'Use a shorter test suffix to keep slot names unique.'}
+            $paramsList+=@("-RidgeSlot=$testSlot","-RidgeGrade=$Rank")
             if($Case -in 'Visitor','VisitorPlay'){$paramsList+=@('-RidgeVisitor')}
             if($NoFrames){$paramsList+=@('-RidgeNoFrames')}
         }
