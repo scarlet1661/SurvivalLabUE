@@ -34,7 +34,14 @@ for source in sorted(content.rglob("*.uasset")):
         for index,name in enumerate(names):
             mat=obj.get_material(index)
             assert mat and mat.get_path_name().split(".")[0]==base+"Materials/M_"+name,(short,name,mat)
-        u.log("[Ridge] MESH "+source.stem+" "+str(vertices)+" "+" ".join(names))
+        used=[meshes.get_lod_material_slot(obj,0,i) for i in range(obj.get_num_sections(0))]
+        assert used and all(0<=i<len(names) for i in used),short
+        sections={names[i] for i in used}
+        if source.stem=="SM_Forest":
+            assert sections=={"Fir","Needles","Peak","Rush","Wood"},sections
+        if source.stem=="SM_TransferGround":
+            assert {"RoadPaint","Dirt","Asphalt","Water"}<=sections,sections
+        u.log("[Ridge] MESH "+source.stem+" "+str(vertices)+" "+" ".join(sorted(sections)))
     if migrate and (short.startswith(("Audio/","Silver/")) or short=="Materials/M_ServiceIndicator"):
         if not lib.save_loaded_asset(obj,False):raise RuntimeError("Cannot resave "+short)
 
