@@ -15,7 +15,7 @@ if errorlevel 1 goto missing
 for /f "delims=" %%G in ('git status --porcelain') do goto dirty
 git lfs version
 if errorlevel 1 goto missing
-powershell.exe -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; $files=@(git lfs ls-files --long); if($LASTEXITCODE -or !$files.Count){exit 1}; foreach($line in $files){if($line -notmatch '^([0-9a-f]{64}) \* (.+)$'){ Write-Output $line; exit 1 }; $item=$Matches[2]; $sha=$Matches[1]; if((Get-FileHash -LiteralPath $item -Algorithm SHA256).Hash -ne $sha){Write-Output $item; exit 1}}; Write-Output ('Checked LFS assets: '+$files.Count)"
+powershell.exe -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; $files=@(git lfs ls-files --long); if($LASTEXITCODE -or !$files.Count){exit 1}; foreach($line in $files){if($line -notmatch '^([0-9a-f]{64}) \* (.+)$'){ Write-Output $line; exit 1 }; $item=$Matches[2]; $sha=$Matches[1]; $stream=[IO.File]::OpenRead([IO.Path]::GetFullPath($item)); $hasher=[Security.Cryptography.SHA256]::Create(); try{$actual=[BitConverter]::ToString($hasher.ComputeHash($stream)).Replace('-','')}finally{$hasher.Dispose();$stream.Dispose()}; if($actual -ne $sha){Write-Output $item; exit 1}}; Write-Output ('Checked LFS assets: '+$files.Count)"
 if errorlevel 1 goto incomplete
 echo Local files verified. Fetch and pull in Desktop, then compare branch and Revision on both machines.
 set "rc=0"
