@@ -47,7 +47,22 @@ void ARidgeController::Bench(float Dt)
     Overall+=Dt;Elapsed+=Dt;
     if(Overall>(bFogCheck?225.f:90.f)){Require(false,FString::Printf(TEXT("timeout stage %d"),Stage));EndBench();return;}
     auto* Ch=Runner();if(!Ch||!Ch->Record()||!Ch->Pack())return;
+    // InputKey dispatches on the controller input tick. Let each menu
+    // transition settle before issuing a second key or checking the result.
+    if(!BenchTaps.IsEmpty())
+    {
+        if(Elapsed>=.05f)
+        {
+            const FKey Next=BenchTaps[0];
+            BenchTaps.RemoveAt(0,1,EAllowShrinking::No);
+            Inject(Next,true);
+            Inject(Next,false);
+            Elapsed=0;
+        }
+        return;
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeTerrain")))ClimbBench();
+    else if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeBasin")))BasinBench();
     else if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeCareer")))CareerBench();
     else if(bFogCheck)FogBench();
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeClimb")))ClimbBench();

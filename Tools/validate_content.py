@@ -37,6 +37,8 @@ for source in sorted(content.rglob("*.uasset")):
         used=[meshes.get_lod_material_slot(obj,0,i) for i in range(obj.get_num_sections(0))]
         assert used and all(0<=i<len(names) for i in used),short
         sections={names[i] for i in used}
+        if source.stem=="SM_BasinSheet":
+            assert sections=={"Water"},sections
         if source.stem=="SM_Forest":
             assert sections=={"Fir","Needles","Peak","Rush","Wood"},sections
         if source.stem=="SM_TransferGround":
@@ -56,16 +58,34 @@ for name,body in (("BP_PlayerCharacter","SK_SilverH"),("BP_TrainingDummy","SK_Pr
     sounds=cdo.get_editor_property("sounds")
     assert len(sounds)==len([k for k in assets if k.startswith("Audio/S_")])>=38
     assert all(wave for wave in sounds.values())
+    for i in range(4):
+        assert sounds[u.Name("wade%d"%i)]==assets["Audio/S_wade%d"%i],name
 for name in ("Field/SM_FreightBundle","Field/T_Quarry_N","Field/T_Fir","Field/T_RoadWear"):
     assert name in assets,name
-levels=["Ridge06","Fogline","NorthRidge"]
+water=assets["Materials/M_Water"]
+params=set(map(str,u.MaterialEditingLibrary.get_vector_parameter_names(water)))
+assert {"Canal","Wake0","Wake1","Wake2","Wake3"}<=params,params
+levels=["Ridge06","Fogline","NorthRidge","TidalBasin"]
 actor_util=u.get_editor_subsystem(u.EditorActorSubsystem)
 for name in levels:
     world=u.EditorLoadingAndSavingUtils.load_map(base+"Maps/"+name)
     assert world and world.get_name()==name,name
     actors=actor_util.get_all_level_actors()
     assert len(actors)>1,name
-    if name=="NorthRidge":
+    if name=="TidalBasin":
+        for tag,x,z in (("BasinWaterWest",-1800.,16.),("BasinWaterEast",1800.,.7)):
+            sheets=[a for a in actors if a.actor_has_tag(tag)]
+            assert len(sheets)==1,tag
+            a=sheets[0]
+            assert (a.get_actor_location()-u.Vector(x,0.,z)).length()<.1,tag
+            c=a.static_mesh_component
+            assert c.get_editor_property("static_mesh")==assets["Field/SM_BasinSheet"]
+            assert c.get_editor_property("mobility")==u.ComponentMobility.MOVABLE
+            profile=str(c.get_collision_profile_name())
+            assert profile=="NoCollision",(tag,profile)
+            assert c.get_collision_enabled()==u.CollisionEnabled.NO_COLLISION,(tag,c.get_collision_enabled())
+            assert not a.get_actor_enable_collision(),tag
+    if name in ("NorthRidge","TidalBasin"):
         nodes=[a for a in actors if a.get_class().get_name()=="FogPoint"]
         ids=[a.get_editor_property("node_id") for a in nodes]
         assert sorted(ids)==list(range(39))+list(range(40,45))+[50],ids

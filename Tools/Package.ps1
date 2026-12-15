@@ -14,6 +14,7 @@ if (!$Destination) { $Destination=Join-Path $root 'Package59' }
 if (!(Test-Path -LiteralPath (Join-Path $root 'Content\Ridge\Maps\Fogline.umap'))) {throw 'Fogline missing. Check Git LFS.'}
 if (!(Test-Path -LiteralPath (Join-Path $root 'Content\Ridge\Maps\Ridge06.umap'))) {throw 'Ridge06 missing. Check Git LFS.'}
 if (!(Test-Path -LiteralPath (Join-Path $root 'Content\Ridge\Maps\NorthRidge.umap'))) {throw 'NorthRidge missing. Check Git LFS.'}
+if (!(Test-Path -LiteralPath (Join-Path $root 'Content\Ridge\Maps\TidalBasin.umap'))) {throw 'TidalBasin missing. Check Git LFS.'}
 if ((Get-Item -LiteralPath (Join-Path $root 'Content\Ridge\Silver\SK_SilverH.uasset')).Length -lt 1000000) {throw 'Run git lfs pull before cooking.'}
 if (!$Compiled) {
     foreach($target in 'SurvivalLabEditor','SurvivalLab') {
@@ -26,7 +27,7 @@ Test-FogTarget "$root\Binaries\Win64\SurvivalLabEditor.target" -EnginePath $Engi
 Test-FogTarget "$root\Binaries\Win64\SurvivalLab.target"
 $uat=Join-Path $Engine 'Build\BatchFiles\RunUAT.bat'
 $paramsList=@('BuildCookRun',"-project=$project",'-utf8output','-noP4','-NoCompileEditor','-skipbuild',
-    '-platform=Win64','-clientconfig=Development','-unattended','-cook','-map=/Game/Ridge/Maps/Fogline+/Game/Ridge/Maps/Ridge06+/Game/Ridge/Maps/NorthRidge',
+    '-platform=Win64','-clientconfig=Development','-unattended','-cook','-map=/Game/Ridge/Maps/Fogline+/Game/Ridge/Maps/Ridge06+/Game/Ridge/Maps/NorthRidge+/Game/Ridge/Maps/TidalBasin',
     '-stage',"-stagingdirectory=$Destination",'-pak','-iostore','-compressed','-nodebuginfo','-nocrashreporter',
     '-additionalcookeroptions=-NoSplash -NoSound -NoShaderWorkerCrashDialog -NoLiveCoding')
 if($Iterate){$paramsList+='-iterate'}

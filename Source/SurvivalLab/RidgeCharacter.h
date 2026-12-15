@@ -145,6 +145,8 @@ public:
     float LastSpeed=0;
     int NextSupport=1;
     float LastStep=0;
+    // The pump district is standalone. All contestants share this terrain factor.
+    float WadeDrag=0;
     int32 Sole=0;
     float IdleOffset=0;
     bool bInitialPose=true;

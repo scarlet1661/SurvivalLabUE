@@ -1,5 +1,6 @@
 #include "RidgeSession.h"
 #include "FogRun.h"
+#include "FogBasin.h"
 #include "RidgeCharacter.h"
 #include "RidgeController.h"
 #include "GameFramework/PlayerStart.h"
@@ -216,7 +217,7 @@ ARidgeGymMode::ARidgeGymMode()
 void ARidgeGymMode::BeginPlay()
 {
     Super::BeginPlay();
-    if(GetWorld()->GetMapName().EndsWith(TEXT("NorthRidge"))&&GetNetMode()==NM_Standalone)
+    if(Fog::FieldId(GetWorld()->GetMapName())!=INDEX_NONE&&GetNetMode()==NM_Standalone)
     {
         GetWorld()->SpawnActor<AFogRun>();
         return;

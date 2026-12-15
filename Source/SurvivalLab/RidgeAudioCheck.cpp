@@ -62,6 +62,26 @@ void ARidgeController::AudioBench()
         if(Elapsed>.8f)
         {
             Require(Read(TEXT("zipper"))>MaxZ,TEXT("pack sound recovers on unmute"));
+            Advance();
+        }break;
+    case 8:
+        if(Elapsed>.44f)
+        {
+            bool AllClips=true;
+            for(int32 I=0;I<4;++I)
+                AllClips&=Runner()->Sounds.Contains(FName(*FString::Printf(TEXT("wade%d"),I)));
+            Require(AllClips,TEXT("all four basin water contacts are attached"));
+            Begin();
+            Runner()->WadeDrag=.44f;
+            Runner()->Footfall(false);
+            Advance();
+        }break;
+    case 9:
+        if(Elapsed>.48f)
+        {
+            Runner()->WadeDrag=0;
+            const double Rms=Read(TEXT("wet boot"));
+            Require(Rms>MaxZ*1.1&&Rms<.24,TEXT("wet contact rises above ambient without overload"));
             EndBench();
         }break;
     }

@@ -12,6 +12,7 @@ void AFogRun::TickRound(float Dt)
 {
     auto& S=R();
     S.Elapsed+=Dt;
+    if(S.MapId==1)TickTide();
     if(S.Elapsed>=S.Limit){EndRound(EFogOutcome::Expired);return;}
     const FVector Here=Player().Body->FootPoint();
     S.Trip+=FVector::Dist2D(Here,S.Previous)*.01f;

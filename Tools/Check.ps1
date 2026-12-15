@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Movement','Climb','Terrain','Stride','Reel','Pair','Route','Profile','Input','Audio','Rival','Fog','Recover','Career','CareerRead','LedgerGuard','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace')][string]$Case='Movement',
+    [ValidateSet('Movement','Climb','Terrain','BasinClimb','Stride','Reel','Pair','Route','Profile','Input','Audio','Rival','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace')][string]$Case='Movement',
     [string]$Engine='',
     [string]$Game='',
     [int]$Width=1440,[int]$Height=810,
@@ -39,12 +39,13 @@ if($Game){
 $script:running=[Collections.Generic.List[object]]::new()
 function Start-RidgeProcess([string]$Name,[string[]]$Extra,[bool]$Render=$false) {
     $log=Join-Path $logs ($Name+$Suffix+'.log')
-    $paramsList=@($project)+$Extra+@('-unattended','-NoSplash','-NoSound','-NoLiveCoding','-NoLogWindow','-NoScreenMessages','-nosourcecontrol','-nop4','-NoSteam','-NoPause','-NoVSync','-NoLoadingScreen','-NoMovies','-Multiprocess',('-abslog="'+$log+'"'))
+    $paramsList=@($project)+$Extra+@('-unattended','-NoSplash','-NoSound','-NoLiveCoding','-NoLogWindow','-NoScreenMessages','-nosourcecontrol','-nop4','-NoSteam','-NoPause','-NoVSync','-NoLoadingScreen','-NoMovies','-Multiprocess','-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False',('-abslog="'+$log+'"'))
     if($Case -eq 'Audio'){
         $paramsList=@($paramsList | Where-Object {$_ -ne '-NoSound'})+@('-DeterministicAudio','-AudioMixer','-AllowAudioInCommandlet','-NoAudioThread','-ini:Engine:[Audio]:UnfocusedVolumeMultiplier=1.0')
     }
     if($Render){
-        $paramsList+=@('-RenderOffscreen','-windowed',"-ResX=$Width","-ResY=$Height",'-ForceRes','-d3d11')
+        $paramsList+=@('-RenderOffscreen','-windowed',"-ResX=$Width","-ResY=$Height",'-ForceRes','-d3d11',
+            '-ini:Engine:[DevOptions.Shaders]:NumUnusedShaderCompilingThreads=16,[DevOptions.Shaders]:PercentageUnusedShaderCompilingThreads=68')
     }else{$paramsList+=@('-nullrhi')}
     $proc=Start-Process -FilePath $exe -WorkingDirectory $root -ArgumentList $paramsList -PassThru -WindowStyle Hidden
     $job=[pscustomobject]@{Process=$proc;File=$log;Name=$Name;Started=[datetime]::UtcNow}
@@ -80,15 +81,17 @@ try {
         if(($serverLines|Select-String -Pattern 'Join succeeded:').Count -lt 2){throw 'Missing joins in server log'}
         if($serverLines -match 'Ensure condition failed|Fatal error|LogTemp: Error:'){throw 'Server reported an error'}
     } else {
-        $which=@{Movement='-RidgeCheck';Climb='-RidgeClimb';Terrain='-RidgeFog';Stride='-RidgeStride';Reel='-RidgeReel';Route='-RidgeRoute';Profile='-RidgeProfile';Input='-RidgeInput';Audio='-RidgeAudio';Rival='-RidgeRival';Fog='-RidgeFog';Career='-RidgeFog';CareerRead='-RidgeFog';LedgerGuard='-RidgeFog';Recover='-RidgeRecover';Gates='-RidgeGates';Contest='-RidgeContest';Visitor='-RidgeContest';VisitorPlay='-RidgeFog'}[$Case]
+        $which=@{Movement='-RidgeCheck';Climb='-RidgeClimb';Terrain='-RidgeFog';BasinClimb='-RidgeFog';Stride='-RidgeStride';Reel='-RidgeReel';Route='-RidgeRoute';Profile='-RidgeProfile';Input='-RidgeInput';Audio='-RidgeAudio';Rival='-RidgeRival';Fog='-RidgeFog';Basin='-RidgeFog';Career='-RidgeFog';CareerRead='-RidgeFog';LedgerGuard='-RidgeFog';Recover='-RidgeRecover';Gates='-RidgeGates';Contest='-RidgeContest';Visitor='-RidgeContest';VisitorPlay='-RidgeFog'}[$Case]
         if($Case -in 'Signal','RouteRace'){$which='-RidgeContest'}
         $paramsList=@('-game',$which)
-        if($Case -in 'Fog','Recover','Career','CareerRead','LedgerGuard','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Terrain'){
+        if($Case -in 'Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Terrain','BasinClimb'){
             if($Case -in 'Career','CareerRead','LedgerGuard'){
                 $paramsList+=@('-RidgeCareer')
                 if($Case -eq 'LedgerGuard'){$paramsList+=@('-RidgeGuardLedger')}
                 if($Case -eq 'CareerRead'){$paramsList+=@('-RidgeReviewLedger')}
             }
+            if($Case -eq 'Basin'){$paramsList+=@('-RidgeBasin')}
+            if($Case -eq 'BasinClimb'){$paramsList=@('/Game/Ridge/Maps/TidalBasin','-RidgeTerrain')+$paramsList}
             if($Case -eq 'Terrain'){$paramsList=@('/Game/Ridge/Maps/NorthRidge','-RidgeTerrain')+$paramsList}
             if($Case -eq 'Signal'){$paramsList+=@('-RidgeSignal')}
             if($Case -eq 'RouteRace'){$paramsList+=@('-RidgeObserve')}
@@ -100,11 +103,11 @@ try {
             if($NoFrames){$paramsList+=@('-RidgeNoFrames')}
         }
         else {$paramsList=@('/Game/Ridge/Maps/Ridge06')+$paramsList}
-        if($Case -in 'Climb','Terrain' -and $Geometry){if($Game){throw 'Geometry requires the editor CPU buffers'};$paramsList+=@('-RidgeGeometry')}
+        if($Case -in 'Climb','Terrain','BasinClimb' -and $Geometry){if($Game){throw 'Geometry requires the editor CPU buffers'};$paramsList+=@('-RidgeGeometry')}
         if($Case -in 'Stride','Climb' -and $NoFrames){$paramsList+=@('-RidgeNoFrames')}
         if($Case -eq 'Stride' -and $Stops){$paramsList+=@('-RidgeStops')}
         if($Case -ne 'Profile'){$paramsList+=@('-UseFixedTimeStep',"-FPS=$FixedRate")}
-        $single=Start-RidgeProcess $Case $paramsList (!$NoFrames -and $Case -in 'Reel','Profile','Route','Rival','Climb','Terrain','Stride','Fog','Career','Gates','Contest','Visitor','VisitorPlay')
+        $single=Start-RidgeProcess $Case $paramsList (!$NoFrames -and $Case -in 'Reel','Profile','Route','Rival','Climb','Terrain','BasinClimb','Stride','Fog','Basin','Career','Gates','Contest','Visitor','VisitorPlay')
         Wait-RidgeProcess $single
     }
 } finally {

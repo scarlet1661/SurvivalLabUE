@@ -48,6 +48,18 @@ namespace
         {15,0,211,false,true},{11,0,191,false,true,2},
         {24,-46,35,false,false,2,85},{31,43,56,false,false,0,-88}
     };
+    // Basin barriers are measured independently: a long face can use a
+    // step-up while the same low obstacle approached across its cap vaults.
+    const FClimbTrial BasinTrials[]={
+        {5,0,43,false,false},{6,0,55,false,false},{7,0,48,false,false,1},
+        {8,41,60,false,false,3},{9,-34,50,false,false},{10,31,60,false,false,1},
+        {11,0,42,true,false,1},{12,18,46,false,false,2},{13,0,55,false,false},
+        {14,-49,49,false,false,2},{15,0,53,false,false,3},{16,12,44,true,false,1},
+        {17,0,55,false,false,1},{18,-45,44,false,false,2},{19,0,38,false,false,3},
+        {20,-32,53,false,false,1},{21,36,50,false,false,1},{22,-14,50,true,false,2},
+        {23,0,188,false,true,0},{24,0,52,false,false,3},{25,0,61,false,false},
+        {26,-40,43,false,false,3},{6,0,38,false,false,1},{15,0,48,false,false}
+    };
     // Independent geometric evidence, in addition to the capsule and action checks.
     // Read the actual LOD after skinning, including clothes and soles, in the editor only.
     float LedgePenetration(USkeletalMeshComponent* Mesh,const ARidgeBarrier& Block,FVector& Worst,float& Floor)
@@ -86,13 +98,14 @@ void ARidgeController::ClimbBench()
     const bool Render=!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames"));
     const bool Measure=FParse::Param(FCommandLine::Get(),TEXT("RidgeGeometry"));
     const bool Field=FParse::Param(FCommandLine::Get(),TEXT("RidgeTerrain"));
-    const auto* Trials=Field?FieldTrials:CourtTrials;
-    const int32 Count=Field?UE_ARRAY_COUNT(FieldTrials):UE_ARRAY_COUNT(CourtTrials);
+    const bool Basin=Field&&GetWorld()->GetMapName().EndsWith(TEXT("TidalBasin"));
+    const auto* Trials=Basin?BasinTrials:Field?FieldTrials:CourtTrials;
+    const int32 Count=Basin?UE_ARRAY_COUNT(BasinTrials):Field?UE_ARRAY_COUNT(FieldTrials):UE_ARRAY_COUNT(CourtTrials);
     TStaticArray<ARidgeBarrier*,33> Walls{};
     for(auto& Slot:Walls)Slot=nullptr;
     for(TActorIterator<ARidgeBarrier> It(GetWorld());It;++It)
         if(It->Lane>=0&&It->Lane<33)Walls[It->Lane]=*It;
-    const int32 FirstWall=Field?5:0,EndWall=Field?33:9;
+    const int32 FirstWall=Field?5:0,EndWall=Basin?27:Field?33:9;
     for(int32 I=FirstWall;I<EndWall;++I)if(!Walls[I])
     {
         if(Elapsed>2.f){Require(false,FString::Printf(TEXT("missing obstacle %d"),I));EndBench();}
@@ -126,7 +139,7 @@ void ARidgeController::ClimbBench()
             }
         }
         int Clear=0,Rear=0,Far=0,Tests=0,Blocked=0;
-        const int32 Courses=Field?28:4;
+        const int32 Courses=Field?EndWall-FirstWall:4;
         for(int32 Lane=FirstWall;Lane<FirstWall+Courses;++Lane)for(int I=0;I<4;++I)
         {
             auto* B=Walls[Lane];
@@ -190,7 +203,7 @@ void ARidgeController::ClimbBench()
     {
         if(Field)Require(!(Ch->Record()->LaneBits&15)&&!bCaptured,TEXT("field obstacles never grant court credit or capture mouse"));
         else Require((Ch->Record()->LaneBits&15)==15&&!bCaptured,TEXT("all four recorded and cursor free"));
-        const auto Path=FPaths::ProjectSavedDir()/(Field?TEXT("RidgeTests/terrain.csv"):TEXT("RidgeTests/ledge.csv"));
+        const auto Path=FPaths::ProjectSavedDir()/(Basin?TEXT("RidgeTests/banks.csv"):Field?TEXT("RidgeTests/terrain.csv"):TEXT("RidgeTests/ledge.csv"));
         Require(FFileHelper::SaveStringToFile(StrideData,*Path,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM),TEXT("write ledge telemetry"));
         EndBench();return;
     }
@@ -199,7 +212,7 @@ void ARidgeController::ClimbBench()
     const auto Axis=FRotator(0,B->GetActorRotation().Yaw+Trial.Side*90,0);
     const float FaceDepth=Trial.Side%2?B->HalfSize.Y:B->HalfSize.X;
     const auto Lip=B->GetActorLocation()+Axis.RotateVector(FVector(-FaceDepth,0,B->HalfSize.Z));
-    const bool Low=Field?(Trial.Lane==9||Trial.Lane==15)&&Trial.Side%2==0:
+    const bool Low=Basin?(Subtest==1||Subtest==10):Field?(Trial.Lane==9||Trial.Lane==15)&&Trial.Side%2==0:
         Trial.Lane==0;
     if(Stage==1)
     {
@@ -261,7 +274,7 @@ void ARidgeController::ClimbBench()
             const float Frames[]={.19f,.31f,.43f,.55f,.67f,.77f,.88f};
             if(FrameTimes.Num()<UE_ARRAY_COUNT(Frames)&&A>=Frames[FrameTimes.Num()])
             {
-                if(Subtest<=2||FrameTimes.Num()==3)TakeFrame(FString::Printf(TEXT("%s-%02d-%d"),Field?TEXT("terrain"):TEXT("ledge"),Subtest,FrameTimes.Num()));
+                if(Subtest<=2||FrameTimes.Num()==3)TakeFrame(FString::Printf(TEXT("%s-%02d-%d"),Basin?TEXT("banks"):Field?TEXT("terrain"):TEXT("ledge"),Subtest,FrameTimes.Num()));
                 FrameTimes.Add(A);
             }
         }

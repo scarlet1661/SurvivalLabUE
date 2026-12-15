@@ -5,6 +5,8 @@
 #include "FogRun.h"
 #include "FogPoint.h"
 #include "EngineUtils.h"
+#include "Engine/StaticMeshActor.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Misc/CommandLine.h"
@@ -276,5 +278,225 @@ void ARidgeController::FogBench()
     {
         Require(false,FString::Printf(TEXT("field blocked phase=%d stage=%d page=%d at=%s"),V->Phase,Stage,int32(Page),*Ch->FootPoint().ToString()));EndBench();
     }
+}
+
+// Exercise actual depot input and level travel. Move to isolated start marks
+// between trials, then cross both surfaces using normal movement and collision.
+void ARidgeController::BasinBench()
+{
+    auto* V=Voyage();
+    auto* Ch=Runner();
+    if(!V||!Ch||bChangingWorld||Stage==9999||Elapsed<.2f)return;
+    const auto Verify=[&](bool Ok,const TCHAR* Label)
+    {
+        Require(Ok,Label);
+        if(!Ok)EndBench();
+        return Ok;
+    };
+    auto Press=[&](const FKey& K){BenchTaps.Add(K);};
+    auto Frame=[&](const TCHAR* Name)
+    {
+        if(!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames")))TakeFrame(Name);
+    };
+    auto& S=V->Round;
+    if(Elapsed>15.f)
+    {
+        Require(false,FString::Printf(TEXT("basin stalled at phase=%d stage=%d pos=%s"),V->Phase,Stage,*Ch->FootPoint().ToString()));
+        EndBench();return;
+    }
+    if(!InFog())
+    {
+        if(V->Phase==0&&Stage==0&&Elapsed>.5f)
+        {
+            if(!Verify(Page==EFogPage::Depot&&V->Slot<0&&V->SlotName(0).StartsWith(TEXT("Test_Fog_"))&&
+                V->MapId==0&&!V->bPractice,TEXT("isolated depot defaults to North Ridge")))return;
+            Press(EKeys::D);Press(EKeys::G);Advance();return;
+        }
+        if(V->Phase==0&&Stage==1)
+        {
+            if(!Verify(V->MapId==1&&V->bPractice,TEXT("select basin and rehearsal through depot keys")))return;
+            Frame(TEXT("basin-00-depot"));Advance();return;
+        }
+        if(V->Phase==0&&Stage==2){V->Phase=1;Press(EKeys::Enter);Advance();return;}
+        if(V->Phase==2&&Stage==0&&Elapsed>.42f)
+        {
+            if(!Verify(Page==EFogPage::Field&&Ch->Partner()&&V->Suspended()&&S.MapId==1,
+                TEXT("return to training floor keeps basin round")))return;
+            Press(EKeys::F6);Press(EKeys::D);Press(EKeys::Right);Advance();return;
+        }
+        if(V->Phase==2&&Stage==1)
+        {
+            if(!Verify(Page==EFogPage::Depot&&V->Suspended()&&V->MapId==1&&V->Level==0&&S.Elapsed==V->CheckClock,
+                TEXT("suspended map, clock and difficulty cannot be changed")))return;
+            V->Phase=3;Press(EKeys::Enter);Advance();return;
+        }
+        if(V->Phase==4&&Stage==0&&Elapsed>.45f)
+        {
+            if(!Verify(Page==EFogPage::Depot&&!V->Suspended()&&V->MapId==1,TEXT("basin return retains selection")))return;
+            Press(EKeys::D);Advance();return;
+        }
+        if(V->Phase==4&&Stage==1)
+        {
+            Require(V->MapId==0&&!UGameplayStatics::DoesSaveGameExist(V->SlotName(0),0)&&
+                !UGameplayStatics::DoesSaveGameExist(V->SlotName(1),0)&&V->Ledger.Revision==0,
+                TEXT("after settlement switch back to ridge with both real save slots untouched"));
+            EndBench();
+        }
+        return;
+    }
+    auto* Run=Fog();
+    if(!Run||!Run->bReady)return;
+    auto* Move=Ch->GetCharacterMovement();
+    const auto Mark=[&](FVector P)
+    {
+        Move->StopMovementImmediately();
+        Ch->SetActorLocation(P+FVector(0,0,92),false,nullptr,ETeleportType::TeleportPhysics);
+        SetControlRotation(FRotator::ZeroRotator);
+        Ch->SetActorRotation(FRotator::ZeroRotator);
+        Move->SetMovementMode(MOVE_Walking);
+    };
+    const auto AtHeight=[&](int I,float H)
+    {
+        const auto* Actor=Run->Water[I].Get();
+        return Actor&&FMath::Abs(Actor->GetActorLocation().Z-H)<.08;
+    };
+    const FVector From(-2304,288,0),To(-1296,288,0);
+    auto& Me=Run->Player();
+    if(V->Phase==1)
+    {
+        if(Stage==0&&Elapsed>.54f)
+        {
+            if(!Verify(GetWorld()->GetMapName().EndsWith(TEXT("TidalBasin"))&&S.bPractice&&S.MapId==1&&
+                !S.bIntroduction&&S.Caches.Num()==35&&Run->Points.Num()==45&&S.Active()==5,
+                TEXT("basin field, actors and rivals ready")))return;
+            int Missing=0;
+            for(int I=0;I<=44;++I)if(I!=39&&Run->Path.To(Ch->FootPoint(),Run->Spot(I),I<40,false).IsEmpty())++Missing;
+            Require(!Missing,FString::Printf(TEXT("basin routes to 44 objects, missing=%d"),Missing));
+            Require(AtHeight(0,16)&&AtHeight(1,.7f),TEXT("west is full and east drained on entry"));
+            Require(!Run->CanLeaveHome(Me)&&Run->Open(Fog::East,Me),TEXT("first-run west exemption only applies at North Ridge"));
+            const auto Route=Run->Path.To(From,To,false,false);
+            Require(Route.Num()>1&&Route.ContainsByPredicate([](const FVector& P){return FMath::Abs(P.Y)<=161;}),
+                TEXT("high water sends competitors and hint route to bridge"));
+            Frame(TEXT("basin-01-entry"));Advance();return;
+        }
+        if(Stage==1){Press(EKeys::M);Advance();return;}
+        if(Stage==2)
+        {
+            if(!Verify(Page==EFogPage::District,TEXT("basin map opens with clock paused")))return;
+            Frame(TEXT("basin-02-map"));Press(EKeys::M);Advance();return;
+        }
+        if(Stage==3)
+        {
+            Inject(EKeys::W,true);Advance(30);return;
+        }
+        if(Stage==30&&Ch->FootPoint().X>=-4315)
+        {
+            Inject(EKeys::W,false);Advance(31);return;
+        }
+        if(Stage==31&&Elapsed>.42f)
+        {
+            if(!Verify(Run->Near(Me)==0&&Me.Cargo.IsEmpty(),TEXT("reach the first basin case on foot")))return;
+            Press(EKeys::F);Advance(32);return;
+        }
+        if(Stage==32&&Elapsed>.98f)
+        {
+            if(!Verify(S.Caches[0].bSearched&&Me.Cargo.IsEmpty(),TEXT("complete search before taking supplies")))return;
+            Press(EKeys::F);Advance(33);return;
+        }
+        if(Stage==33)
+        {
+            if(!Verify(Me.Count(1)>0&&S.Caches[0].Contents.IsEmpty(),TEXT("carry real basin freight to qualify for extraction")))return;
+            Mark(From);ProbeOrigin=Ch->FootPoint();
+            MaxZ=Move->GetMaxSpeed();Inject(EKeys::W,true);Advance(4);return;
+        }
+        if(Stage==4&&Ch->FootPoint().X>=-1840)
+        {
+            Require(Ch->WadeDrag>.43f&&FMath::IsNearlyEqual(Move->GetMaxSpeed()/MaxZ,.56f,.015f)&&
+                Ch->GetVelocity().Size2D()<=MaxZ*.58f,TEXT("actual wading movement follows flooded speed limit"));
+            auto* West=Run->WaterSkin[0].Get();
+            auto* East=Run->WaterSkin[1].Get();
+            const auto Wake=West?West->K2_GetVectorParameterValue(TEXT("Wake0")):FLinearColor::Black;
+            Require(West&&East&&West!=East&&West->K2_GetVectorParameterValue(TEXT("Canal")).R>.99f&&
+                East->K2_GetVectorParameterValue(TEXT("Canal")).R<.01f&&
+                Wake.R>=-2060&&Wake.R<=-1540&&FMath::Abs(Wake.G-288)<55&&Wake.B>0&&Wake.B<=S.Elapsed,
+                TEXT("fresh planted foot disturbs only the occupied high channel"));
+            Frame(TEXT("basin-03-water"));
+            Inject(EKeys::W,false);Advance();return;
+        }
+        if(Stage==5)
+        {
+            if(!Verify(Ch->WadeDrag>.43f&&Move->IsMovingOnGround(),TEXT("standing in channel stays grounded")))return;
+            Press(EKeys::P);Advance();return;
+        }
+        if(Stage==6)
+        {
+            // Measure the suspension boundary after the input tick, not while
+            // F6 is still waiting behind several live simulation frames.
+            if(!Verify(Page==EFogPage::Pause&&UGameplayStatics::IsGamePaused(this),
+                TEXT("pause clock before comparing exact suspension state")))return;
+            V->CheckClock=S.Elapsed;V->Sample=Ch->FootPoint();V->Expected=S.Seed;V->SampleCount=S.Visitor;
+            V->Phase=2;Press(EKeys::F6);Advance();return;
+        }
+    }
+    if(V->Phase!=3)return;
+    if(Stage==0&&Elapsed>.5f)
+    {
+        if(!Verify(S.MapId==1&&Me.Count(1)>0&&S.Caches[0].Contents.IsEmpty()&&S.Seed==V->Expected&&S.Visitor==V->SampleCount&&S.Elapsed>=V->CheckClock&&
+            S.Elapsed-V->CheckClock<1.2f&&FVector::Dist2D(V->Sample,Ch->FootPoint())<3&&Ch->WadeDrag>.43f&&
+            AtHeight(0,16)&&AtHeight(1,.7f),TEXT("resume restores wet surface, position, time, rivals and seed")))return;
+        Mark(FVector(-2304,0,0));Inject(EKeys::W,true);Advance();return;
+    }
+    if(Stage==1&&Ch->FootPoint().X>=-1870)
+    {
+        Require(Ch->FootPoint().Z>=20&&Ch->FootPoint().Z<25&&Ch->WadeDrag==0&&Ch->GetVelocity().Size2D()>240,
+            TEXT("raised walkway crosses live water at normal pace"));
+        if(auto* West=Run->WaterSkin[0].Get())
+            Require(West->K2_GetVectorParameterValue(TEXT("Wake0")).B<0,
+                TEXT("no stale splash after reopening or on dry bridge"));
+        Frame(TEXT("basin-04-bridge"));Inject(EKeys::W,false);Advance();return;
+    }
+    if(Stage==2)
+    {
+        S.Elapsed=35.f;Run->TickTide();
+        Require(AtHeight(0,8.35f)&&AtHeight(1,8.35f),TEXT("equal depth halfway through pump swap"));
+        S.Elapsed=50;Run->TickTide();
+        Require(AtHeight(0,.7f)&&AtHeight(1,16)&&Run->Path.To(From,To,false,false).Num()==1,
+            TEXT("drained west permits direct route after reversal"));
+        Mark(FVector(1800,780,0));Advance();return;
+    }
+    if(Stage==3)
+    {
+        if(!Verify(Ch->WadeDrag>.43f,TEXT("east now slows player")))return;
+        Frame(TEXT("basin-05-east"));Advance(34);return;
+    }
+    if(Stage==34)
+    {
+        auto* Rival=S.Runners[1].Body.Get();
+        if(!Verify(Rival!=nullptr,TEXT("autonomous contestant still active")))return;
+        auto* Motion=Rival->GetCharacterMovement();
+        const auto Saved=Rival->GetActorTransform();
+        const auto Mode=Motion->MovementMode;
+        const auto Speed=Motion->Velocity;
+        Rival->SetActorLocation(FVector(1800,-740,92),false,nullptr,ETeleportType::TeleportPhysics);
+        Motion->SetMovementMode(MOVE_Walking);
+        Run->TickTide();
+        Require(Rival->WadeDrag>.43f&&FMath::IsNearlyEqual(Ch->WadeDrag,Rival->WadeDrag),
+            TEXT("AI on identical terrain receives same drag"));
+        Rival->SetActorTransform(Saved,false,nullptr,ETeleportType::TeleportPhysics);
+        Motion->SetMovementMode(Mode);Motion->Velocity=Speed;
+        Mark(Run->Spot(Fog::East)+FVector(-25,0,0));Advance(4);return;
+    }
+    if(Stage==4&&Elapsed>.63f)
+    {
+        if(!Verify(Ch->WadeDrag==0&&Me.Exit==Fog::East&&Me.Waiting>0&&!S.bEnded,TEXT("dry exit starts normal hold")))return;
+        Advance();return;
+    }
+    if(Stage==5&&S.bEnded)
+    {
+        if(!Verify(S.bSaved&&Me.Outcome==EFogOutcome::Evacuated&&S.ExitUsed==Fog::East&&Page==EFogPage::Resolve&&
+            S.AILoot>0,TEXT("timed basin exit and autonomous looting completed")))return;
+        Frame(TEXT("basin-06-return"));Advance();return;
+    }
+    if(Stage==6){V->Phase=4;Press(EKeys::Enter);Advance();}
 }
 #endif

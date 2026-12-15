@@ -125,6 +125,68 @@ def mul(a,b,x,y):
     wire(a,q,'A')
     wire(b,q,'B')
     return q
+def water_graph(v):
+    # xy of the wake field are surface slopes, z is the foam on the crest.
+    # The pressure cycle and the contacts use the same clock, including pause.
+    def shader(label,x,y,size,code,**links):
+        args=[]
+        for key in links:
+            a=u.CustomInput()
+            a.set_editor_property('input_name',u.Name(key))
+            args.append(a)
+        out=getattr(u.CustomMaterialOutputType,'CMOT_FLOAT'+str(size))
+        s=node('Custom',x,y,description=label,inputs=args,output_type=out,code=code)
+        for key,item in links.items():wire(item,s,key)
+        return s
+    def param(name,y,val):
+        return node('VectorParameter',-2440,y,parameter_name=u.Name(name),default_value=u.LinearColor(*val,1))
+    # xy are fill and time. z reverses the current for the other pump.
+    # Outside the playable channels the sheet is a distant, static backwater.
+    tide=param('Canal',-505,(.64,0.,0.))
+    pos=node('WorldPosition',-2430,220)
+    taps={'Mark%d'%i:param('Wake%d'%i,440+205*i,(0.,0.,-8.)) for i in range(4)}
+    uv=node('TextureCoordinate',-2430,-880)
+    current=shader('Current',-2000,-953,2,
+        'return SurfUV+float2(.011,-.054)*Pump.y*Pump.z;',SurfUV=uv,Pump=tide)
+    wind=shader('Cross wind',-2000,-678,2,
+        'return float2(UV0.x*1.22+UV0.y*.91,UV0.y*1.22-UV0.x*.91)+float2(.018,.026)*Pump.y;',
+        UV0=uv,Pump=tide)
+    wash=masked('Wash',-1575,-1210,uv=current)
+    slope=masked('Wash',-1575,-767,True,current)
+    detail=masked('Wash',-1575,-392,True,wind)
+    field=shader('Foot contact and wake',-1680,295,3,"""
+float3 outWave=0;
+float3 prints[4]={Mark0.rgb,Mark1.rgb,Mark2.rgb,Mark3.rgb};
+[unroll] for(int w=0;w<4;w++){
+    float age=Pump.y-prints[w].z;
+    if(age>=0 && age<.94){
+        float2 d=P0.xy-prints[w].xy;
+        d.y-=Pump.z*12*age;
+        float dist=max(length(d),.5);
+        float front=dist-(8+age*81);
+        float envelope=saturate(1.0-age/.94);
+        float phase=front*.54;
+        float amp=exp2(-.006*front*front)*envelope*envelope*Pump.x;
+        outWave.xy+=amp*sin(phase)*float2(d.x,-d.y)/dist;
+        outWave.z+=amp*saturate(cos(phase));
+    }
+}
+return outWave;""",P0=pos,Pump=tide,**taps)
+    bent=shader('Cross ripples and wave normals',-966,-470,3,"""
+float2 g=WaveA.xy*.73+float2(.8*WaveB.x-.6*WaveB.y,.6*WaveB.x+.8*WaveB.y)*.63;
+return normalize(float3(g*(.41+Pump.x*.83)+WakeField.xy*.8,1));""",
+        WaveA=slope,WaveB=detail,Pump=tide,WakeField=field)
+    tint=shader('Silt and aerated crest',-775,-105,3,"""
+float3 colour=lerp(float3(1.18,1.02,.73),float3(.124,.44,.52),Pump.x);
+float3 dye=Base.rgb*colour*(.25+Mask.r*1.34);
+return lerp(dye,float3(.49,.61,.58),saturate(WakeField.z*(.94+.38*Mask.r)));""",
+        Base=v,Mask=wash,Pump=tide,WakeField=field)
+    sheen=shader('Wet concrete to open water',-757,306,1,
+        'return clamp(Mask.g+.32-.251*Pump.x+.12*WakeField.z,.21,.7);',
+        Mask=wash,Pump=tide,WakeField=field)
+    output(bent,p.MP_NORMAL)
+    output(sheen,p.MP_ROUGHNESS)
+    return tint
 for name in list(surface_sets)+list(cutouts)+['Glass','Peak','Glow','Sky','Leaf']:
     if selected and name not in only:continue
     m=mat('M_'+name)
@@ -141,7 +203,10 @@ for name in list(surface_sets)+list(cutouts)+['Glass','Peak','Glow','Sky','Leaf'
         output(scale(base,1.42 if name=='Sky' else .89 if name=='Peak' else 2.45,-265,-143),p.MP_EMISSIVE_COLOR)
     else:
         rough=None
-        if name in surface_sets:
+        if name=='Water':
+            base=water_graph(v)
+            rough=True
+        elif name in surface_sets:
             key=surface_sets[name]
             tex=masked(key,-1250,-157)
             ns=masked(key,-724,398,normal=True)
@@ -174,10 +239,10 @@ for name in list(surface_sets)+list(cutouts)+['Glass','Peak','Glow','Sky','Leaf'
                 wire(rim,mix,'Alpha')
                 base=mul(v,mix,-473,-249)
         output(scale(base,{'Concrete':.81,'Water':.64,'Glass':.83,'Asphalt':.83}.get(name,.91),-211,-201),p.MP_BASE_COLOR)
-        ambient={'Glass':.28,'Peak':.34,'Water':.26,'Leaf':.15,'Needles':.14,'Fir':.138,'Rush':.088}.get(name,.039)
+        ambient={'Glass':.28,'Peak':.34,'Water':.17,'Leaf':.15,'Needles':.14,'Fir':.138,'Rush':.088}.get(name,.039)
         output(scale(base,ambient,-215,-41),p.MP_EMISSIVE_COLOR)
         if not rough:
             output(node('Constant',-219,129,r={'Glass':.225,'Leaf':.84,'Peak':1.}.get(name,.89)),p.MP_ROUGHNESS)
-        output(node('Constant',-217,242,r={'Glass':.51,'Concrete':.18,'Enamel':.32,'Asphalt':.22,'Water':.53}.get(name,.16)),p.MP_SPECULAR)
+        output(node('Constant',-217,242,r={'Glass':.51,'Concrete':.18,'Enamel':.32,'Asphalt':.22,'Water':.28}.get(name,.16)),p.MP_SPECULAR)
     finish()
 u.log('[Ridge] MATERIALS_OK '+str(len(slots)))

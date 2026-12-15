@@ -1,5 +1,7 @@
 #include "FogRun.h"
 #include "FogCareer.h"
+#include "FogBasin.h"
+#include "Engine/StaticMeshActor.h"
 #include "FogPoint.h"
 #include "RidgeCharacter.h"
 #include "RidgeController.h"
@@ -32,11 +34,13 @@ void AFogRun::BeginPlay()
     Voyage=GetGameInstance()->GetSubsystem<UFogVoyage>();
     Voyage->ActiveRun=this;
     Voyage->Load();
+    const int32 Field=Fog::FieldId(GetWorld()->GetMapName());
     if(!R().bStarted||R().bEnded)
     {
         // Opening this map directly from the editor is a practice session.
         Voyage->bPractice=true;
-        Voyage->Start();
+        Voyage->MapId=Field;
+        bMapFault=!Voyage->Start();
     }
     for(TActorIterator<AFogPoint> It(GetWorld());It;++It)
     {
@@ -50,8 +54,31 @@ void AFogRun::BeginPlay()
         if(!P||(I<Fog::Relay&&(!P->Frame->GetStaticMesh()||!P->Lid->GetStaticMesh()||!P->BundleAsset)))bMapFault=true;
     }
     if(!Node(Fog::Shuttle))bMapFault=true;
-    if(bMapFault){UE_LOG(LogTemp,Error,TEXT("North Ridge is missing unique stations or meshes."));return;}
-    Path.Gather(GetWorld());
+    if(Field==INDEX_NONE||Field!=R().MapId)bMapFault=true;
+    if(Field==1)
+    {
+        for(TActorIterator<AStaticMeshActor> It(GetWorld());It;++It)
+        {
+            for(int I=0;I<2;++I)
+            {
+                if(!It->ActorHasTag(I==0?TEXT("BasinWaterWest"):TEXT("BasinWaterEast")))continue;
+                auto* Sheet=It->GetStaticMeshComponent();
+                if(Water[I].IsValid()||!Sheet||!Sheet->GetStaticMesh()||
+                    Sheet->Mobility!=EComponentMobility::Movable||Sheet->IsCollisionEnabled())
+                {
+                    bMapFault=true;
+                    continue;
+                }
+                const int32 Slot=Sheet->GetMaterialIndex(TEXT("Water"));
+                if(Slot!=INDEX_NONE)WaterSkin[I]=Sheet->CreateDynamicMaterialInstance(Slot);
+                if(!WaterSkin[I].IsValid())bMapFault=true;
+                Water[I]=*It;
+            }
+        }
+        if(!Water[0].IsValid()||!Water[1].IsValid()||Water[0]==Water[1])bMapFault=true;
+    }
+    if(bMapFault){UE_LOG(LogTemp,Error,TEXT("Invalid field, stations or meshes for %s."),*GetWorld()->GetMapName());return;}
+    Path.Gather(GetWorld(),Field==1);
 }
 void AFogRun::EndPlay(const EEndPlayReason::Type Why)
 {
@@ -127,7 +154,7 @@ void AFogRun::Prepare()
         Round.Trail.Add(Round.Previous);
         Round.Runners.SetNum(1+Fog::Skill(Round.Level).Count);
         for(int32 I=0;I<Round.Runners.Num();++I)Round.Runners[I].Id=I;
-        Round.News(TEXT("到达北岭转运站。"));
+        Round.News(Round.MapId==1?TEXT("到达沉泵湾。泵站轮换水位，走桥可避开深水。"):TEXT("到达北岭转运站。"));
     }
     else
     {
@@ -147,6 +174,7 @@ void AFogRun::Prepare()
         if(Round.Runners[Id].IsActive())RestorePilot(Id,Restore);
     Round.bAway=false;
     bReady=true;
+    if(Round.MapId==1)TickTide();
     TickTransport();
     Local->Notice(Restore?TEXT("已恢复本局    /    L  控制视角"):TEXT("向前寻找黄灯补给箱    /    F  搜索    M  地图"));
     UE_LOG(LogTemp,Display,TEXT("FOG_READY restored=%d actors=%d cases=%d points=%d solids=%d seed=%d visitor=%d"),

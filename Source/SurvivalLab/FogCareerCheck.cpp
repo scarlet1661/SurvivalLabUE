@@ -68,7 +68,7 @@ void ARidgeController::CareerBench()
         return Condition;
     };
     const bool Review=FParse::Param(FCommandLine::Get(),TEXT("RidgeReviewLedger"));
-    auto Press=[&](FKey KeyCode){Inject(KeyCode,true);Inject(KeyCode,false);};
+    auto Press=[&](const FKey& KeyCode){BenchTaps.Add(KeyCode);};
     auto Snapshot=[&](const TCHAR* Title)
     {
         if(!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames")))TakeFrame(Title);
@@ -142,12 +142,19 @@ void ARidgeController::CareerBench()
             }
             if(Stage==2)
             {
-                Press(EKeys::Enter);Require(V->Contract==1&&Page==EFogPage::Depot,TEXT("commit selected contract"));
+                Press(EKeys::Enter);Advance(20);return;
+            }
+            if(Stage==20)
+            {
+                Require(V->Contract==1&&Page==EFogPage::Depot,TEXT("commit selected contract"));
                 Press(EKeys::Q);Press(EKeys::Up);Press(EKeys::Enter);
-                Press(EKeys::G);Press(EKeys::R);Press(EKeys::Down);Press(EKeys::Enter);
+                Press(EKeys::G);Press(EKeys::R);Press(EKeys::Down);Press(EKeys::Enter);Advance(21);return;
+            }
+            if(Stage==21)
+            {
                 if(!Guard(V->bPractice&&V->Contract==0&&V->Module==1&&L.Revision==0&&Page==EFogPage::Workshop,
                     TEXT("practice equips loan module and does not create inventory")))return;
-                Snapshot(TEXT("career-02-loan"));Advance();return;
+                Snapshot(TEXT("career-02-loan"));Advance(3);return;
             }
             if(Stage==3)
             {
@@ -160,7 +167,10 @@ void ARidgeController::CareerBench()
             {
                 if(!Guard(L.Revision==0&&V->Slot<0&&!UGameplayStatics::DoesSaveGameExist(V->SlotName(0),0)&&
                     !UGameplayStatics::DoesSaveGameExist(V->SlotName(1),0),TEXT("leaving a rehearsal did not create a save file")))return;
-                Press(EKeys::G);
+                Press(EKeys::G);Advance(10);return;
+            }
+            if(Stage==10)
+            {
                 if(!Guard(!V->bPractice&&V->Module==-1,TEXT("practice loan is not available for free on deployment")))return;
                 // Give only this test save enough ingredients to check both sides
                 // of a locked recipe, delivery, locker, equipment and settlement.
@@ -168,21 +178,31 @@ void ARidgeController::CareerBench()
                 if(!Guard(V->Commit(SampleLedger)&&L.Revision==1,TEXT("test inventory persisted with readback")))return;
                 Require(!V->Commit(SampleLedger)&&L.Revision==1,TEXT("stale revision cannot pay twice"));
                 Require(!V->Craft(1)&&L.Revision==1,TEXT("locked recipe does not spend materials"));
-                Press(EKeys::Tab);Press(EKeys::V);Press(EKeys::V);Press(EKeys::I);Press(EKeys::I);
+                Press(EKeys::Tab);Press(EKeys::V);Press(EKeys::V);Press(EKeys::I);Press(EKeys::I);Advance(11);return;
+            }
+            if(Stage==11)
+            {
                 Require(L.Stock[1]==1&&L.Credits==7100&&L.Delivery==0&&L.Revision==3&&L.Locker,
                     TEXT("delivery consumes two stamps, delivery and protection unlock cannot repeat"));
-                Snapshot(TEXT("career-04-store"));Advance();return;
+                Snapshot(TEXT("career-04-store"));Advance(1);return;
             }
             if(Stage==1)
             {
-                Press(EKeys::R);Press(EKeys::X);
+                Press(EKeys::R);Press(EKeys::X);Advance(12);return;
+            }
+            if(Stage==12)
+            {
                 if(!Guard(L.Stock[0]==1&&L.Stock[1]==0&&L.Modules[0]==1&&V->Module==0&&L.Revision==4,
                     TEXT("craft one carrier from one spool and one stamp and equip it")))return;
-                Snapshot(TEXT("career-05-workshop"));Advance();return;
+                Snapshot(TEXT("career-05-workshop"));Advance(2);return;
             }
             if(Stage==2)
             {
-                Press(EKeys::X);Require(L.Revision==4&&L.Modules[0]==1,TEXT("failed second craft is free"));
+                Press(EKeys::X);Advance(13);return;
+            }
+            if(Stage==13)
+            {
+                Require(L.Revision==4&&L.Modules[0]==1,TEXT("failed second craft is free"));
                 Press(EKeys::Escape);Press(EKeys::Down);V->Phase=3;Press(EKeys::Enter);Advance();return;
             }
         }
@@ -190,9 +210,12 @@ void ARidgeController::CareerBench()
         {
             if(!Guard(L.Standing()==1&&L.Credits==7840&&L.Revision==6&&L.Streak==1&&L.HighStreak==1&&
                 L.Completed[0]==1&&L.Returns==1&&L.Expeditions==1&&V->Module==-1,TEXT("first completed contract stored exactly once")))return;
-            const int32 Lens=L.Stock[3],Cell=L.Stock[2];
-            Press(EKeys::R);Press(EKeys::Down);Press(EKeys::X);
-            if(!Guard(V->Module==1&&L.Modules[1]==1&&L.Stock[3]==Lens-1&&L.Stock[2]==Cell-1&&L.Revision==7,
+            V->SampleCount=L.Stock[3];V->Expected=L.Stock[2];
+            Press(EKeys::R);Press(EKeys::Down);Press(EKeys::X);Advance(1);return;
+        }
+        if(V->Phase==4&&Stage==1)
+        {
+            if(!Guard(V->Module==1&&L.Modules[1]==1&&L.Stock[3]==V->SampleCount-1&&L.Stock[2]==V->Expected-1&&L.Revision==7,
                 TEXT("first reputation unlocks second recipe")))return;
             Press(EKeys::Escape);
             if(V->Kit!=0)Press(EKeys::Up);
@@ -207,7 +230,8 @@ void ARidgeController::CareerBench()
         return;
     }
     auto* Run=Fog();
-    if(!Run||!Run->bReady||Elapsed<.22f)return;
+    if(!Run||!Run->bReady)return;
+    if(Elapsed<.22f&&!(V->Phase==1&&Stage==10))return;
     auto& W=Run->Player();
     auto Place=[&](int32 Id,double Offset)
     {
@@ -225,15 +249,21 @@ void ARidgeController::CareerBench()
         if(Stage==0)
         {
             if(!Guard(S.bPractice&&W.Module==1&&S.Paid==0&&L.Revision==0,TEXT("free practice really has the selected sensor")))return;
-            Press(EKeys::Y);
+            Press(EKeys::Y);Advance(10);return;
+        }
+        if(Stage==10)
+        {
             Require(FMath::IsNearlyEqual(W.ToolReady-S.Elapsed,17.f,.06f),TEXT("sensor uses shorter cooldown"));
             // Advance only the event clock on this fixture. Player and rivals
             // continue to use their real action, physics and transfer functions.
             S.Elapsed=56.25f;Run->TickSupply();
-            Press(EKeys::M);Press(EKeys::Six);
+            Press(EKeys::M);Press(EKeys::Six);Advance(11);return;
+        }
+        if(Stage==11)
+        {
             if(!Guard(Page==EFogPage::District&&S.bAnnounced&&!Run->Parcel&&Run->Objective()==Fog::Forecast,
                 TEXT("before arrival, public forecast can be tracked but not collected")))return;
-            Snapshot(TEXT("career-03-forecast"));Advance();return;
+            Snapshot(TEXT("career-03-forecast"));Advance(1);return;
         }
         if(Stage==1)
         {
@@ -276,37 +306,59 @@ void ARidgeController::CareerBench()
         if(Stage==1){Press(EKeys::F);Advance(); return;}
         if(Stage==2&&Elapsed>.96f)
         {
-            Press(EKeys::G);
+            Press(EKeys::G);Advance(20);return;
+        }
+        if(Stage==20)
+        {
             const auto* Bin=S.Cache(0);
             if(!Guard(Page==EFogPage::Transfer&&Bin&&Bin->bSearched&&Bin->Contents.Contains(1)&&
                 Run->Node(0)&&Run->Node(0)->Inserts.Num()>=2,TEXT("opened live case contains real stock and inserts")))return;
             V->SampleCount=Bin->Contents.Num();
-            for(int Presses=0;Presses<Fog::Slots&&Choice!=1;++Presses)
-            {
-                const int32 OldChoice=Choice;
-                Press(EKeys::Down);
-                if(Choice==OldChoice)break;
-            }
-            Press(EKeys::Enter);
+            // Transfer opens on the actual first item. Walk the menu one
+            // tick at a time until the stamp row is selected.
+            if(!Guard(Choice>=0&&Choice<Fog::Slots,TEXT("transfer starts on a valid slot")))return;
+            for(int I=0;I<(1-Choice+Fog::Slots)%Fog::Slots;++I)Press(EKeys::Down);
+            Advance(21);return;
+        }
+        if(Stage==21)
+        {
+            if(!Guard(Choice==1,TEXT("transfer selection reached stamp")))return;
+            Press(EKeys::Enter);Advance(22);return;
+        }
+        if(Stage==22)
+        {
+            const auto* Bin=S.Cache(0);
+            if(!Guard(Bin!=nullptr,TEXT("transfer retains the selected case")))return;
             Require(W.Count(1)==1&&W.CountAreas()==1&&Bin->Contents.Num()==V->SampleCount-1,
                 TEXT("individual transfer awards one real discovery"));
-            Snapshot(TEXT("career-06-transfer"));Advance();return;
+            Snapshot(TEXT("career-06-transfer"));Advance(3);return;
         }
         if(Stage==3)
         {
-            Press(EKeys::Delete);
+            Press(EKeys::Delete);Advance(30);return;
+        }
+        if(Stage==30)
+        {
             const auto* Bin=S.Cache(0);
             if(!Guard(!W.Count(1)&&Bin&&Bin->Contents.Num()==V->SampleCount&&Bin->Returned.Contains(1),
                 TEXT("stowing preserves quantity and marks returned items")))return;
-            Press(EKeys::F);
+            Press(EKeys::F);Advance(31);return;
+        }
+        if(Stage==31)
+        {
+            const auto* Bin=S.Cache(0);
+            if(!Guard(Bin!=nullptr,TEXT("case remains available after returning contents")))return;
             const auto* Node=Run->Node(0);
             bool Empty=Node&&!Node->Inserts.IsEmpty();
             if(Node)for(const auto& Part:Node->Inserts)Empty&=!Part->IsVisible();
             Require(W.Cargo.Num()==V->SampleCount&&W.CountAreas()==1&&Bin->Contents.IsEmpty()&&
                 Bin->Returned.IsEmpty()&&Empty,TEXT("take all hides the last insert without double counting a district"));
-            Press(EKeys::Tab);Press(EKeys::Down);Press(EKeys::Enter);
+            Press(EKeys::Tab);Press(EKeys::Down);Press(EKeys::Enter);Advance(32);return;
+        }
+        if(Stage==32)
+        {
             if(!Guard(W.Protected==1,TEXT("select one stamp for insurance")))return;
-            Snapshot(TEXT("career-07-bag"));Advance();return;
+            Snapshot(TEXT("career-07-bag"));Advance(4);return;
         }
         if(Stage==4)
         {
@@ -315,10 +367,13 @@ void ARidgeController::CareerBench()
         if(Stage==5){Press(EKeys::F);Advance();return;}
         if(Stage==6&&Elapsed>.95f)
         {
-            Press(EKeys::F);
+            Press(EKeys::F);Advance(60);return;
+        }
+        if(Stage==60)
+        {
             if(!Guard(W.CountAreas()==2&&W.Count(1)>0&&W.Count(0)>0,TEXT("two distinct zones and stamp before leaving")))return;
             V->SampleCount=L.Quantity()+W.Cargo.Num();
-            Place(Fog::West,22);Advance();return;
+            Place(Fog::West,22);Advance(7);return;
         }
         if(Stage==7)
         {
@@ -350,13 +405,19 @@ void ARidgeController::CareerBench()
             Require(Run->CanLeaveHome(W),TEXT("researched light consignment accepted"));
             W.bRelayRead=false;S.Freight=1;
             V->SampleCount=L.Quantity();V->Expected=L.Stock[7]+1;
-            const int Patches=Ch->Pack()->Pieces(ERidgeItem::Patch);
-            Press(EKeys::Tab);Press(EKeys::Enter);Press(EKeys::X);
+            SamplePatches=Ch->Pack()->Pieces(ERidgeItem::Patch);
+            Press(EKeys::Tab);Press(EKeys::Enter);Press(EKeys::X);Advance(10);return;
+        }
+        if(Stage==10)
+        {
             Require(W.Protected==0&&!W.bRecycled&&W.Count(0)&&W.Count(2),TEXT("field crafting cannot consume insurance"));
-            Press(EKeys::Enter);Press(EKeys::X);Press(EKeys::Up);Press(EKeys::Enter);Press(EKeys::Delete);
-            if(!Guard(W.bRecycled&&!W.Count(0)&&!W.Count(2)&&Ch->Pack()->Pieces(ERidgeItem::Patch)==Patches+1&&
+            Press(EKeys::Enter);Press(EKeys::X);Press(EKeys::Up);Press(EKeys::Enter);Press(EKeys::Delete);Advance(11);return;
+        }
+        if(Stage==11)
+        {
+            if(!Guard(W.bRecycled&&!W.Count(0)&&!W.Count(2)&&Ch->Pack()->Pieces(ERidgeItem::Patch)==SamplePatches+1&&
                 W.Protected==7&&W.Count(7)==1,TEXT("unprotected ingredients yield one patch, protected box cannot be discarded")))return;
-            Press(EKeys::Tab);Abandon();Advance();return;
+            Press(EKeys::Tab);Abandon();Advance(1);return;
         }
         if(Stage==1)
         {

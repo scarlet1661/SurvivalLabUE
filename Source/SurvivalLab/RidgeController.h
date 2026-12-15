@@ -84,13 +84,12 @@ public:
     bool bWasActive=false;
     bool bTesting=false;
     void Bench(float Dt);
-    int32 Stage=0;
-    int32 Subtest=0;
-    float Elapsed=0;
-    float Overall=0;
+    int32 Stage=0,Subtest=0;
+    float Elapsed=0,Overall=0;
     float MaxZ=0;
-    int32 Checks=0;
-    int32 Fails=0;
+    int32 Checks=0,Fails=0;
+    TArray<FKey> BenchTaps;
+    int32 SamplePatches=0;
     FVector ProbeOrigin=FVector::ZeroVector;
     bool bObserved=false;
     bool bMouseSpace=false;
@@ -105,6 +104,7 @@ public:
     void RivalBench();
     void FogBench();
     void CareerBench();
+    void BasinBench();
     void RouteBench(bool Profile);
     void Inject(FKey Button,bool Down);
     void InjectLook(float X,float Y);

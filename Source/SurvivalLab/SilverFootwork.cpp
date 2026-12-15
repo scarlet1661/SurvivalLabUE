@@ -19,7 +19,10 @@ void ARidgeCharacter::Footfall(bool bShuffle)
     if(!Crawl)
     {
         const float Force=bShuffle?.068f:.09f+.1f*Pose.Stride+.074f*Pose.Pace;
-        Cue(FName(*FString::Printf(TEXT("sole%d"),Sole%4)),Force,.944f+.024f*(Sole%5));
+        const float Water=FMath::Clamp(WadeDrag/.44f,0.f,1.f);
+        Cue(FName(*FString::Printf(TEXT("sole%d"),Sole%4)),Force*(1-.56f*Water),.944f+.024f*(Sole%5));
+        if(Water>.025f)
+            Cue(FName(*FString::Printf(TEXT("wade%d"),Sole%4)),Force*.92f*Water,1.03f-.026f*(Sole%5));
     }
     Cue(FName(*FString::Printf(TEXT("fold%d"),(Sole+1)%4)),Crawl?.11f:bShuffle?.023f:.045f,.96f+.017f*(Sole%4));
 }

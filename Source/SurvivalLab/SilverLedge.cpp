@@ -62,11 +62,16 @@ void ARidgeCharacter::ComputeLedgePose(FRidgePose& P)const
     if(!Quick)
     {
         // Rise, transfer weight over the leading boot, then step through.
-        const float Rise=FMath::Min(24.f,Down+(H>122?34.f:14.f));
+        // Low ledges and catches near the jump apex start with the shoulders
+        // well above the lip. Sink through the knees and hinge at the waist
+        // before unweighting the feet, keeping both palms inside arm reach.
+        const float Dip=FMath::Min(Down,10.f);
+        const float Rise=FMath::Min(16.f,Dip+(H>122?34.f:14.f));
         const float X=Sample({{0,-37},{.155f,-43},{.32f,-41},{.45f,-30},{.54f,-19},{.67f,4},{.84f,D-6},{1,D}});
-        const float Z=Sample({{0,LiftOff},{.145f,Down},{.29f,Rise},{.40f,FMath::Max(Rise+7,13.f)},{.53f,41},{.68f,57},{.86f,88},{1,99.2f}});
+        const float Z=Sample({{0,LiftOff},{.145f,Dip},{.29f,Rise},{.40f,FMath::Max(Rise+7,13.f)},{.53f,41},{.68f,57},{.86f,88},{1,99.2f}});
         F.Hip=F.Lip+FVector(X,Sample({{0,0},{.22f,2},{.56f,-2},{.71f,-6},{.96f,0}}),Z);
         F.Bend=Sample({{0,0},{.13f,29},{.32f,50},{.47f,61},{.65f,53},{.85f,23},{1,0}});
+        F.Bend+=11.f*EaseLedge(0,.16f,T)*(1-EaseLedge(.29f,.46f,T))*EaseLedge(100,68,H);
         F.Twist=Sample({{0,0},{.19f,3},{.49f,-10},{.70f,7},{1,0}});
         const float First=FMath::Min(19.f,D-2.f);
         F.Ankle[0]=F.Lip+FVector(

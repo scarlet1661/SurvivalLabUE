@@ -4,8 +4,11 @@ from pathlib import Path
 import os,json
 root=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))
 src=root/'Import'
-north=os.environ.get('RIDGE_SCENE')=='transfer.json'
-data=json.loads((src/('transfer.json' if north else 'layout.json')).read_text())
+scene=os.environ.get('RIDGE_SCENE','layout.json')
+if scene not in {'layout.json','transfer.json','basin.json'}:raise ValueError(scene)
+basin=scene=='basin.json'
+north=scene!='layout.json'
+data=json.loads((src/scene).read_text(encoding='utf8'))
 base='/Game/Ridge'
 lib=u.EditorAssetLibrary
 tools=u.AssetToolsHelpers.get_asset_tools()
@@ -39,7 +42,7 @@ def bp(name,parent,values):
 if north:
     barrier=lib.load_blueprint_class(base+'/Blueprints/BP_MeasuredBarrier')
     assert barrier
-    path=base+'/Maps/NorthRidge'
+    path=base+'/Maps/'+('TidalBasin' if basin else 'NorthRidge')
 else:
     waves={u.Name(Path(n.split('.')[0]).name[2:]):lib.load_asset(n) for n in lib.list_assets(base+'/Audio',True,False) if '/S_' in n}
     assert len(waves)>=30
@@ -66,7 +69,7 @@ else:
         return a
     extras=['SM_AlpineSky','SM_Forest'] if north else []
     for i,n in enumerate(data['meshes']+extras):
-        if n in ('SM_NorthCase','SM_NorthLid','SM_NorthShuttle','SM_FreightBundle'):continue
+        if n in ('SM_NorthCase','SM_NorthLid','SM_NorthShuttle','SM_FreightBundle','SM_BasinSheet'):continue
         actor=spawn(u.StaticMeshActor,(0,0,0),n[3:])
         c=actor.static_mesh_component
         c.set_static_mesh(load('Field/'+n))
@@ -77,6 +80,20 @@ else:
         if n=='SM_AlpineSky':
             c.set_cast_shadow(False)
             put(c,receives_decals=False)
+    if basin:
+        assert len(data['waters'])==2
+        for label,pos in zip(('BasinWaterWest','BasinWaterEast'),data['waters']):
+            sheet=spawn(u.StaticMeshActor,pos,label,folder='Fogline/Channels')
+            c=sheet.static_mesh_component
+            c.set_mobility(u.ComponentMobility.MOVABLE)
+            c.set_static_mesh(load('Field/SM_BasinSheet'))
+            # Set the persistent profile as well as the instance. A movable
+            # mesh can otherwise pick up BlockAllDynamic on the next load.
+            c.set_collision_profile_name('NoCollision')
+            c.set_collision_enabled(u.CollisionEnabled.NO_COLLISION)
+            sheet.set_actor_enable_collision(False)
+            c.set_cast_shadow(False)
+            put(sheet,tags=[label])
     if north:
         point=native('FogPoint')
         for n in data['nodes']+[dict(id=50,p=[12800,4330,0],kind='train',label='South Line',yaw=0)]:

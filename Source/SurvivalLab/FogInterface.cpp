@@ -3,6 +3,7 @@
 #include "RidgeSession.h"
 #include "FogRun.h"
 #include "FogCareer.h"
+#include "FogBasin.h"
 #include "Engine/Canvas.h"
 #include "Engine/World.h"
 
@@ -32,7 +33,7 @@ bool ARidgeHUD::DrawFog(ARidgeController* PC,ARidgeCharacter* Ch)
     if(!Run)return false;
     if(!Run->bReady)
     {
-        Label(Run->bMapFault?TEXT("缺少场景资源    /    F6 返回"):TEXT("北岭转运站    /    连接中"),Width*.5f,Height*.5f,22,Ivory,true);
+        Label(Run->bMapFault?TEXT("缺少场景资源    /    F6 返回"):Run->R().MapId==1?TEXT("沉泵湾    /    连接中"):TEXT("北岭转运站    /    连接中"),Width*.5f,Height*.5f,22,Ivory,true);
         return true;
     }
     switch(PC->Page)
@@ -46,6 +47,7 @@ bool ARidgeHUD::DrawFog(ARidgeController* PC,ARidgeCharacter* Ch)
             const auto& S=Run->R();
             const auto& W=Run->Player();
             PaperWindow(X,Y,1232,686,TEXT("区域地图"),S.MapId==0?TEXT("NORTH RIDGE   /   北岭转运站"):TEXT("TIDAL BASIN   /   沉泵湾"));
+            if(S.MapId==1)Label(Fog::Basin::State(S.Elapsed),X+784,Y+30,18,Steel);
             Box(X+1048,Y+21,152,40,TEXT("M    关闭地图"),EKeys::M);
             FogMap(PC,Run,X+31,Y+100,741,540,true);
             const float A=X+803;
@@ -69,7 +71,8 @@ bool ARidgeHUD::DrawFog(ARidgeController* PC,ARidgeCharacter* Ch)
             Ink(A,Y+570,A+389,Y+570,Rule);
             Label(Fog::ContractInfo(S.Contract,S.Chapter).Name,A,Y+591,19,Warm);
             Label(Fog::Status(S,W),A,Y+629,17,Paper);
-            Label(TEXT("绿线  建议路线       棕线  已走路线       R  中继       A / B  货单       E  回声"),X+32,Y+651,15,Paper);
+            Label(S.MapId==1?TEXT("绿线  建议路线     棕线  已走路线     蓝色  水渠     白色横条  桥     高水位减速 44%"):
+                TEXT("绿线  建议路线       棕线  已走路线       R  中继       A / B  货单       E  回声"),X+32,Y+651,15,Paper);
             break;
         }
         default:FogMenu(PC,Run);break;
@@ -100,6 +103,23 @@ void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W
     const auto Grid=FLinearColor(.108f,.109f,.089f,.68f);
     for(int I=-5;I<6;++I)Ink(C.X+I*1000*K,Y+3,C.X+I*1000*K,Y+H-3,Grid);
     for(int I=-3;I<4;++I)Ink(X+3,C.Y+I*1000*K,X+W-3,C.Y+I*1000*K,Grid);
+    if(S.MapId==1)
+    {
+        for(int I=0;I<2;++I)
+        {
+            const float Bank=C.X+Fog::Basin::X(I)*K;
+            const float Flow=Fog::Basin::Flow(I,S.Elapsed);
+            const FLinearColor Tint(.04f,.18f+.14f*Flow,.24f+.20f*Flow,.52f+.45f*Flow);
+            Panel(Bank-Fog::Basin::HalfWidth*K,C.Y-Fog::Basin::HalfLength*K,
+                2*Fog::Basin::HalfWidth*K,2*Fog::Basin::HalfLength*K,Tint);
+            for(int J=-1;J<=1;++J)
+            {
+                const float Half=Fog::Basin::HalfDeck(J)*K;
+                Panel(Bank-Fog::Basin::Board*K,C.Y+J*Fog::Basin::OuterDeck*K-Half,
+                    2*Fog::Basin::Board*K,2*Half,Paper);
+            }
+        }
+    }
     for(const auto& Block:Run->Path.Blocks)
     {
         const auto Q=C+(Block.Centre-Block.Half)*K;
@@ -271,6 +291,17 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     Label(Fog::Time(Elapsed),195,25,28,Elapsed<60?Alert:Paper);
     Label((S.bPractice?FString(TEXT("演练")):Fog::Grade(S.Level))+
         FString::Printf(TEXT("      在场 %d      撤离 %d      淘汰 %d"),S.Active(),S.Escaped,Me.Tags),38,68,16,Ivory);
+    if(S.MapId==1)
+    {
+        float TideY=102;
+        if(S.Decoder>=0&&S.EchoBy<0)TideY+=52;
+        if(S.bAnnounced&&S.SupplyWave<3)TideY+=52;
+        const bool InWater=Ch->WadeDrag>.004f;
+        Panel(33,TideY,310,37,Shade);
+        Label(Fog::Basin::State(S.Elapsed),46,TideY+8,16,Steel);
+        Label(InWater?FString::Printf(TEXT("涉水  -%d%%"),FMath::RoundToInt(100*Ch->WadeDrag)):
+            TEXT("过桥避水"),226,TideY+8,16,InWater?Warm:Ivory);
+    }
     // Positive X is east, positive Y is south in both action districts.
     const float Heading=FRotator::ClampAxis(Ch->AimHeading().Yaw+90.f);
     static const TCHAR* Cardinal[]={TEXT("北"),TEXT("东北"),TEXT("东"),TEXT("东南"),TEXT("南"),TEXT("西南"),TEXT("西"),TEXT("西北")};

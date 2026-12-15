@@ -20,13 +20,13 @@ def longest_contact(rows, hand):
     return longest
 
 
-def review(path, geometry, terrain=False):
+def review(path, geometry, terrain=False, basin=False):
     with Path(path).open(encoding='utf-8-sig', newline='') as f:
         data = [{k: float(v) for k, v in r.items()} for r in csv.DictReader(f)]
     assert data and all(math.isfinite(q) for r in data for q in r.values())
     groups = {int(n): list(rows) for n, rows in itertools.groupby(data, lambda r: r['trial'])}
-    assert set(range(16 if terrain else 20)) == groups.keys(), 'missing or extra routes'
-    vaults = (4, 12) if terrain else (2, 8, 13, 14)
+    assert set(range(24 if basin else 16 if terrain else 20)) == groups.keys(), 'missing or extra routes'
+    vaults = (1, 10) if basin else (4, 12) if terrain else (2, 8, 13, 14)
     failures = []
     for n, rows in groups.items():
         assert all(a['t'] < b['t'] for a, b in zip(rows, rows[1:]))
@@ -50,6 +50,8 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser()
     p.add_argument('file', type=Path)
     p.add_argument('--geometry', action='store_true', help='requires Check.ps1 -Case Climb -Geometry')
-    p.add_argument('--terrain', action='store_true', help='field course on the live extraction map')
+    level = p.add_mutually_exclusive_group()
+    level.add_argument('--basin', action='store_true', help='live Tidal Basin pump and quay course')
+    level.add_argument('--terrain', action='store_true', help='field course on the live extraction map')
     args = p.parse_args()
-    review(args.file, args.geometry, args.terrain)
+    review(args.file, args.geometry, args.terrain, args.basin)

@@ -3,6 +3,7 @@
 #include "RidgeSession.h"
 #include "FogRun.h"
 #include "FogCareer.h"
+#include "FogBasin.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Kismet/GameplayStatics.h"
 #include "Camera/PlayerCameraManager.h"
@@ -20,7 +21,7 @@ AFogRun* ARidgeController::Fog()const
 }
 bool ARidgeController::InFog()const
 {
-    return GetWorld()&&GetWorld()->GetMapName().EndsWith(TEXT("NorthRidge"));
+    return GetWorld()&&Fog::FieldId(GetWorld()->GetMapName())!=INDEX_NONE;
 }
 void ARidgeController::ViewPage(EFogPage NewPage)
 {
@@ -58,7 +59,7 @@ void ARidgeController::Deploy()
     V->Volume=Volume;V->Sensitivity=Sensitivity;
     ViewPage(EFogPage::Field);
     bChangingWorld=true;
-    UGameplayStatics::OpenLevel(this,TEXT("/Game/Ridge/Maps/NorthRidge"));
+    UGameplayStatics::OpenLevel(this,Fog::FieldLevel(V->Round.MapId));
 }
 bool ARidgeController::FogKey(FKey K)
 {
@@ -166,6 +167,7 @@ bool ARidgeController::FogKey(FKey K)
         if(Ok){Deploy();return true;}
         if(K==EKeys::P){ViewPage(EFogPage::Settings);return true;}
         if(V->Suspended())return true;
+        if(K==EKeys::D){V->MapId=1-V->MapId;V->Report.Reset();return true;}
         if(K==EKeys::Tab){V->Report.Reset();ViewPage(EFogPage::Warehouse);return true;}
         if(K==EKeys::Q){ViewPage(EFogPage::Contracts);Choice=V->Contract<0?Fog::Guilds:V->Contract;return true;}
         if(K==EKeys::R){V->Report.Reset();ViewPage(EFogPage::Workshop);Choice=FMath::Max(0,V->Module);return true;}

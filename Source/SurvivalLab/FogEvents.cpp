@@ -1,4 +1,8 @@
 #include "FogRun.h"
+#include "FogBasin.h"
+#include "Engine/StaticMeshActor.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "FogCareer.h"
 #include "FogPoint.h"
 #include "RidgeCharacter.h"
@@ -7,10 +11,64 @@
 #include "RidgeSession.h"
 #include "Components/StaticMeshComponent.h"
 
+void AFogRun::TickTide()
+{
+    const auto& S=R();
+    float Level[3]={};
+    for(int I=0;I<2;++I)
+    {
+        Level[I+1]=Fog::Basin::Flow(I,S.Elapsed);
+        // Drive both the advected ripples and the height with the round clock.
+        // A menu, suspension or map preview cannot start a second tide timer.
+        if(auto* Surface=WaterSkin[I].Get())
+            Surface->SetVectorParameterValue(TEXT("Canal"),FLinearColor(Level[I+1],S.Elapsed,I==0?1.f:-1.f));
+        if(auto* Actor=Water[I].Get())
+        {
+            auto P=Actor->GetActorLocation();
+            const float Z=Fog::Basin::Height(Level[I+1]);
+            if(!FMath::IsNearlyEqual(float(P.Z),Z,.001f))
+            {
+                P.Z=Z;
+                Actor->SetActorLocation(P);
+            }
+        }
+    }
+    Path.SetWater(Fog::Basin::Drag(Level[1]),Fog::Basin::Drag(Level[2]));
+    LastFootfall.SetNumZeroed(S.Runners.Num());
+    for(int32 I=0;I<S.Runners.Num();++I)
+    {
+        const auto& Who=S.Runners[I];
+        auto* Ch=Who.Body.Get();
+        if(!Ch)continue;
+        const auto Foot=Ch->FootPoint();
+        const int32 Side=Fog::Basin::Channel(Foot);
+        const float Flow=Level[Side];
+        const bool Wet=Side&&Who.IsActive()&&!Ch->Transit.IsBusy()&&Ch->GetCharacterMovement()->IsMovingOnGround()
+            &&Foot.Z<Fog::Basin::Height(Flow);
+        Ch->WadeDrag=Wet?Fog::Basin::Drag(Flow):0.f;
+        // Compare every step, including dry ones. Crossing the bank mid-stride
+        // must not manufacture an impact. Use the planted ankle, not the root.
+        if(LastFootfall[I]==Ch->Sole)continue;
+        LastFootfall[I]=Ch->Sole;
+        if(!Wet||Flow<=.025f||Ch->Stance==ERidgeStance::Prone)continue;
+        const auto& Ankle=Ch->Contact[1-Ch->NextSupport];
+        if(!Ankle.bPlanted||Fog::Basin::Channel(Ankle.World)!=Side)continue;
+        if(auto* Surface=WaterSkin[Side-1].Get())
+        {
+            static const FName Waves[]={TEXT("Wake0"),TEXT("Wake1"),TEXT("Wake2"),TEXT("Wake3")};
+            auto& Cursor=WakeCursor[Side-1];
+            Surface->SetVectorParameterValue(Waves[Cursor],
+                FLinearColor(float(Ankle.World.X),float(Ankle.World.Y),S.Elapsed));
+            Cursor=(Cursor+1)%UE_ARRAY_COUNT(Waves);
+        }
+    }
+}
 FVector AFogRun::SupplyLocation()const
 {
     static const FVector Pads[]={FVector(810,1290,0),FVector(3000,-1530,0),FVector(-3000,1390,0)};
-    return Pads[(R().SupplySite+R().SupplyWave)%UE_ARRAY_COUNT(Pads)];
+    static const FVector BasinPads[]={FVector(-2420,553,0),FVector(2480,-2349,0),FVector(572,-1510,0)};
+    const int32 Index=(R().SupplySite+R().SupplyWave)%UE_ARRAY_COUNT(Pads);
+    return R().MapId==1?BasinPads[Index]:Pads[Index];
 }
 void AFogRun::TickSupply()
 {

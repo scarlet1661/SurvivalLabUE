@@ -1,11 +1,18 @@
 #include "FogPath.h"
+#include "FogBasin.h"
 #include "RidgeSession.h"
 #include "EngineUtils.h"
 #include "Components/BoxComponent.h"
 
-void FFogPath::Gather(UWorld* World)
+void FFogPath::Gather(UWorld* World,bool bBasin)
 {
     Cells.Init(0,Width*Height);Blocks.Reset();
+    Channels.Reset();
+    if(bBasin)
+    {
+        Channels.SetNumUninitialized(Cells.Num());
+        for(int32 I=0;I<Cells.Num();++I)Channels[I]=Fog::Basin::Channel(Position(I));
+    }
     for(TActorIterator<ARidgeBarrier> It(World);It;++It)
     {
         const auto& B=It->Shape->Bounds;
@@ -41,17 +48,22 @@ int32 FFogPath::Nearby(const FVector& P,float Min,float Max,const FVector& From)
     }
     return Best;
 }
-bool FFogPath::Direct(int32 A,int32 B,bool bClimb)const
+bool FFogPath::Direct(int32 A,int32 B,bool bClimb,float Budget)const
 {
     const auto P=Position(A),Q=Position(B);
     const int32 Steps=FMath::Max(1,FMath::CeilToInt(FVector::Dist2D(P,Q)/14));
+    // A clear line across a flooded channel can be slower than a detour
+    // over a bridge. Keep the A* time cost when simplifying its waypoints.
+    float Extra=0;
     for(int32 I=1;I<=Steps;++I)
     {
         FVector V=FMath::Lerp(P,Q,double(I)/Steps);
         const int32 X=Width/2+FMath::RoundToInt(V.X/Pitch),Y=Height/2+FMath::RoundToInt(V.Y/Pitch);
         if(!Valid(X,Y)||Cells[Key(X,Y)]>(bClimb?1:0))return false;
+        Extra+=Travel(Key(X,Y))-1.f;
     }
-    return true;
+    if(Extra<=0)return true;
+    return Budget>0&&FVector::Dist2D(P,Q)*(1.f+Extra/Steps)/Pitch<=Budget+.05f;
 }
 TArray<FVector> FFogPath::To(const FVector& P,const FVector& Target,bool bStopNear,bool bCanClimb)const
 {
@@ -85,7 +97,7 @@ TArray<FVector> FFogPath::To(const FVector& P,const FVector& Target,bool bStopNe
             if((!DX&&!DY)||!Valid(X+DX,Y+DY))continue;
             const int32 J=Key(X+DX,Y+DY);
             if(Done[J]||Cells[J]>Limit||Cells[Key(X+DX,Y)]>Limit||Cells[Key(X,Y+DY)]>Limit)continue;
-            const float Score=Scores[I]+(DX&&DY?1.4143f:1.f)+(Cells[J]==1?.91f:0.f);
+            const float Score=Scores[I]+(DX&&DY?1.4143f:1.f)*Travel(J)+(Cells[J]==1?.91f:0.f);
             if(Score>=Scores[J])continue;
             Prev[J]=I;Scores[J]=Score;
             const float Remaining=FVector::Dist2D(Position(J),Goal)/Pitch;
@@ -99,7 +111,7 @@ TArray<FVector> FFogPath::To(const FVector& P,const FVector& Target,bool bStopNe
     for(int32 I=Back.Num()-1;I>0;)
     {
         int32 J=I-1;
-        while(J>0&&Direct(Back[I],Back[J-1],bCanClimb))--J;
+        while(J>0&&Direct(Back[I],Back[J-1],bCanClimb,Scores[Back[J-1]]-Scores[Back[I]]))--J;
         Way.Add(Position(Back[J]));I=J;
     }
     return Way;

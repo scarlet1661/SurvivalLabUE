@@ -24,6 +24,11 @@ public:
     UPROPERTY(Transient) TMap<int32,TObjectPtr<AFogPoint>> Points;
     UPROPERTY(Transient) TObjectPtr<AFogPoint> Parcel;
     FFogPath Path;
+    TWeakObjectPtr<class AStaticMeshActor> Water[2];
+    TWeakObjectPtr<class UMaterialInstanceDynamic> WaterSkin[2];
+    int32 WakeCursor[2]={};
+    TArray<int32> LastFootfall;
+    void TickTide();
     void TickSupply();
     FVector SupplyLocation()const;
     int32 RivalContract(FFogRunner& Who,float Reserve);

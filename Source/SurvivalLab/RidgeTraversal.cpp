@@ -29,7 +29,7 @@ float URidgeMotion::GetMaxSpeed()const
     float V=R->Stance==ERidgeStance::Prone?D.Crawl:R->Stance==ERidgeStance::Low?D.Crouched:R->bWalk?D.Walk:R->Sprinting()?D.Sprint:D.Run;
     const auto* Kit=R->Pack();
     const float Weight=Kit?FMath::Clamp((Kit->Kg()-2.f)*.022f,0.f,.3f):0.f;
-    V*=DirectionScale(R,Acceleration)*(1.f-Weight);
+    V*=DirectionScale(R,Acceleration)*(1.f-Weight)*(1.f-R->WadeDrag);
     if(R->Reach!=0)V=0;
     return V;
 }

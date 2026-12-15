@@ -133,3 +133,10 @@ if not pick or any(k in pick for k in ('case','hall','rail','start','shed')):
     view('rail',(-3740,3011,176),(0,4099,122))
     view('start',(-5170,35,161),(-4820,0,112),74)
     view('shed',(-4203,-3438,176),(-2345,-1910,94))
+if 'basin' in pick or 'pump' in pick or 'water' in pick or 'deck' in pick or 'locks' in pick:
+    load('TidalBasin',True)
+    view('basin',(-5170,35,161),(-4820,0,112),74)
+    view('pump',(2450,-411,177),(3700,-1690,311),78)
+    view('water',(-2210,-812,167),(-1520,-2120,245),76)
+    view('deck',(-3930,-3220,185),(-4610,-1820,174),76)
+    view('locks',(287,483,171),(-1873,-2840,246),79)

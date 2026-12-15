@@ -3,6 +3,7 @@
 #include "FogRun.h"
 #include "FogCareer.h"
 #include "FogStyle.h"
+#include "Misc/EngineVersion.h"
 
 void ARidgeHUD::Depot(ARidgeController* PC)
 {
@@ -35,10 +36,13 @@ void ARidgeHUD::Depot(ARidgeController* PC)
         Wash(0,Height-164,Width,164,None,Carbon,true);
         Mark(LeftEdge,Y+1,52,Brass);
         Label(TEXT("雾线撤离"),LeftEdge+75,Y-2,44,Ivory);
-        Label(TEXT("F O G L I N E      /      0 9"),LeftEdge+78,Y+49,15,Paper);
-        Label(TEXT("行动区      01"),LeftEdge,Y+120,16,Brass);
-        Label(TEXT("北岭转运站"),LeftEdge,Y+151,36,Ivory);
-        Label(TEXT("NORTH RIDGE     /     铁路货场"),LeftEdge,Y+203,16,Ash);
+        static const FString EngineLine=TEXT("FOGLINE     /     UE ")+FEngineVersion::Current().ToString(EVersionComponent::Patch);
+        Label(EngineLine,LeftEdge+78,Y+49,16,Paper);
+        const bool Basin=(Dormant?S.MapId:V->MapId)==1;
+        Label(Basin?TEXT("行动区      02"):TEXT("行动区      01"),LeftEdge,Y+120,16,Brass);
+        if(!Dormant)Box(LeftEdge+163,Y+106,170,42,TEXT("D    切换区域"),EKeys::D);
+        Label(Basin?TEXT("沉泵湾"):TEXT("北岭转运站"),LeftEdge,Y+151,36,Ivory);
+        Label(Basin?TEXT("TIDAL BASIN    /    双渠轮灌，过桥避水"):TEXT("NORTH RIDGE     /     铁路货场"),LeftEdge,Y+203,16,Ash);
         Ink(LeftEdge,Y+245,LeftEdge+333,Y+245,Rule);
         Label(TEXT("环境"),LeftEdge,Y+274,17,Ash);
         Label(Fog::Grade(Difficulty),LeftEdge+66,Y+266,27,Difficulty==2?Warm:Ivory);
