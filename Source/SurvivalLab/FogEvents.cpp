@@ -1,0 +1,161 @@
+#include "FogRun.h"
+#include "FogCareer.h"
+#include "FogPoint.h"
+#include "RidgeCharacter.h"
+#include "RidgeController.h"
+#include "RidgeRival.h"
+#include "RidgeSession.h"
+#include "Components/StaticMeshComponent.h"
+
+FVector AFogRun::SupplyLocation()const
+{
+    static const FVector Pads[]={FVector(810,1290,0),FVector(3000,-1530,0),FVector(-3000,1390,0)};
+    return Pads[(R().SupplySite+R().SupplyWave)%UE_ARRAY_COUNT(Pads)];
+}
+void AFogRun::TickSupply()
+{
+    auto& S=R();
+    if(S.SupplyWave>=3)return;
+    const FVector Ground=SupplyLocation();
+    const float Seconds=S.SupplyAt-S.Elapsed;
+    if(Seconds<24&&!S.bAnnounced)
+    {
+        S.bAnnounced=true;NextHint=0;
+        S.News(TEXT("补给预计 24 秒后到达。"));
+        Notify(0,FString::Printf(TEXT("补给将抵达%s   /   M 追踪"),Fog::District(Fog::Area(Ground),S.MapId)));
+        Player().Body->Cue(TEXT("tick"),.21f,.73f);
+    }
+    if(Seconds<=6.f&&!Parcel)
+    {
+        Parcel=GetWorld()->SpawnActor<AFogPoint>(AFogPoint::StaticClass(),Ground+FVector(0,0,1400),FRotator::ZeroRotator);
+        if(Parcel)
+        {
+            Parcel->CopyCase(*Node(0));
+        }
+    }
+    if(Parcel)
+    {
+        const float T=FMath::Clamp(Seconds/6.f,0.f,1.f);
+        Parcel->SetActorLocation(Ground+FVector(42*FMath::Sin(7*T),95*T,1410*T*(.56f+.44f*T)));
+    }
+    if(Seconds>0)return;
+    S.bSupply=true;S.NextFocus=S.NextSerial++;
+    MakeCache(S.NextFocus,Ground);
+    auto& Cache=S.Caches.Last();
+    Cache.bSupply=true;
+    if(Parcel)
+    {
+        Parcel->NodeId=Cache.Serial;
+        Points.Add(Cache.Serial,Parcel);
+        Parcel=nullptr;
+    }
+    else PlaceDrop(Cache);
+    S.News(TEXT("一批稀有物资已到达。"));
+    Notify(0,TEXT("补给已抵达    /    M 查看地点"));
+    if(FVector::Dist2D(Player().Body->FootPoint(),Ground)<1800)Player().Body->Cue(TEXT("thud"),.34f,.84f);
+    ++S.SupplyWave;
+    S.SupplyAt=S.SupplyWave==1?172.f:282.f;S.bAnnounced=false;
+    NextHint=0;
+}
+
+// The same case inventory is shared. A more valuable replacement leaves the old item
+// in the opened case, so another runner can actually recover it.
+bool AFogRun::SwapItem(FFogRunner& Who,FFogCache& Bin,int32 Index)
+{
+    const auto* Pack=Who.Body->Pack();
+    const int32 Item=Bin.Contents[Index];
+    const auto& New=Fog::Goods(Item);
+    int32 Cheap=-1,Limit=New.Value;
+    for(int I=0;I<Who.Cargo.Num();++I)
+    {
+        const int32 Id=Who.Cargo[I];
+        if(Id==Who.Protected||Id==7)continue;
+        const auto& Old=Fog::Goods(Id);
+        if(Old.Value>=Limit||Pack->Occupied()-Old.Cells+New.Cells>Pack->Capacity||
+            Pack->Kg()-Old.Kg+New.Kg>Pack->MaxKg+.001f)continue;
+        Cheap=I;Limit=Old.Value;
+    }
+    if(Cheap<0)return false;
+    Swap(Who.Cargo[Cheap],Bin.Contents[Index]);
+    ApplyCargo(Who);++Who.Repacked;return true;
+}
+
+// A dispatch runner wants the train, a surveyor wants the archive, and a
+// collector wants a scheduled delivery. A hurt or late runner can abandon a job.
+int32 AFogRun::RivalContract(FFogRunner& W,float Reserve)
+{
+    auto& S=R();
+    if(Reserve<32||W.Link+W.Shield<35||W.Switches>=5||W.Decision==0)return -1;
+    const bool Courier=W.Id==3||W.Id==6;
+    const bool Survey=W.Id==2||W.Id==8;
+    const bool Collector=W.Id==4||W.Id==7||W.Id==S.Visitor;
+    if(Collector)
+    {
+        const int TargetWave=W.Id==7?1:0;
+        if(!W.bSpecial&&S.Elapsed<(TargetWave==0?109.f:202.f))
+        {
+            if(S.SupplyWave>TargetWave)
+            {
+                const auto* C=S.Cache(S.NextFocus);
+                if(C&&C->Contents.Num()&&!W.Visited.Contains(C->Serial))return C->Serial;
+                return -1;
+            }
+            if(W.Collected>=4||S.SupplyAt-S.Elapsed<22)
+            {
+                // Visit different public stations while awaiting the announced arrival.
+                if(!W.bRelayRead&&W.Collected>=2)return Fog::Relay;
+                if(W.Order==0)return Fog::Dispatch;
+                if(W.Order==1)return Fog::Receipt;
+                const FVector Here=W.Body->FootPoint();
+                const FVector Toward=S.bAnnounced?SupplyLocation():Spot((W.Decision+W.Id)%2?Fog::Relay:Fog::Echo);
+                double Best=DBL_MAX;int32 Goal=-1;
+                for(const auto& C:S.Caches)
+                {
+                    if(C.Serial>=Fog::FirstDrop||W.Visited.Contains(C.Serial))continue;
+                    const double Cost=FVector::Dist2D(Toward,C.Position)+.29*FVector::Dist2D(Here,C.Position);
+                    if(Cost<Best){Goal=C.Serial;Best=Cost;}
+                }
+                if(Goal>=0)return Goal;
+            }
+        }
+    }
+    else if(Courier&&W.Collected>0&&(S.TrainAt<0||S.TrainAt+56>S.Elapsed))
+    {
+        if(W.Order<2)return W.Order==0?Fog::Dispatch:Fog::Receipt;
+        return Fog::Train;
+    }
+    else if(Survey&&W.Collected>0)
+    {
+        if(W.bEcho&&(S.AirAt<0||S.AirAt+34>S.Elapsed))return Fog::Air;
+        if(S.EchoBy<0&&S.Elapsed<88&&CanTake(W,-1))return Fog::Echo;
+    }
+    return -1;
+}
+bool AFogRun::AttendGoal(FFogRunner& W)
+{
+    auto& S=R();
+    auto* AI=W.Pilot.Get();
+    if(!AI||!W.Body.IsValid()||W.Target<0)return false;
+    const int32 Id=W.Target;
+    if(Id!=Fog::Echo&&Id!=Fog::Air&&Id!=Fog::Train)return false;
+    if(Near(W)!=Id)return false;
+    if(W.Charge<=0){Action(W.Id,EFogActivity::Charge);return true;}
+    bool Wait=false;
+    if(Id==Fog::Echo&&!W.bEcho&&S.EchoBy<0&&W.Link>33&&CanTake(W,-1))
+    {
+        if(S.Decoder<0||S.Decode>=12)Use(W.Id);
+        Wait=S.EchoBy<0;
+    }
+    if(Id==Fog::Air&&W.bEcho)
+    {
+        if(S.AirAt<0)Use(W.Id);
+        Wait=S.AirAt>S.Elapsed;
+    }
+    if(Id==Fog::Train&&W.Order==2)Wait=S.TrainAt>S.Elapsed;
+    if(Wait)
+    {
+        AI->Watch();W.LastMoved=S.Elapsed;W.NextPlan=S.Elapsed+.2f;
+        return true;
+    }
+    return false;
+}

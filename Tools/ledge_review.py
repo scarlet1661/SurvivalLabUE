@@ -20,12 +20,13 @@ def longest_contact(rows, hand):
     return longest
 
 
-def review(path, geometry):
+def review(path, geometry, terrain=False):
     with Path(path).open(encoding='utf-8-sig', newline='') as f:
         data = [{k: float(v) for k, v in r.items()} for r in csv.DictReader(f)]
     assert data and all(math.isfinite(q) for r in data for q in r.values())
     groups = {int(n): list(rows) for n, rows in itertools.groupby(data, lambda r: r['trial'])}
-    assert set(range(11)) <= groups.keys(), 'missing routes'
+    assert set(range(16 if terrain else 20)) == groups.keys(), 'missing or extra routes'
+    vaults = (4, 12) if terrain else (2, 8, 13, 14)
     failures = []
     for n, rows in groups.items():
         assert all(a['t'] < b['t'] for a, b in zip(rows, rows[1:]))
@@ -36,10 +37,10 @@ def review(path, geometry):
         print(f'{n:2}   wrists {contact[0]:.3f} {contact[1]:.3f} s   wall {deep:.2f} cm   lowest {floor:.2f} cm')
         if geometry and not (deep < 1 and -1.5 < floor < 85):
             failures.append((n, 'skinned positions'))
-        if n in (2, 8):
+        if n in vaults:
             if max(contact) < .032:
                 failures.append((n, 'vault support'))
-        elif n < 11 and min(contact) < .083:
+        elif min(contact) < .083:
             failures.append((n, 'grip duration'))
     if failures:
         raise AssertionError(failures)
@@ -49,5 +50,6 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser()
     p.add_argument('file', type=Path)
     p.add_argument('--geometry', action='store_true', help='requires Check.ps1 -Case Climb -Geometry')
+    p.add_argument('--terrain', action='store_true', help='field course on the live extraction map')
     args = p.parse_args()
-    review(args.file, args.geometry)
+    review(args.file, args.geometry, args.terrain)

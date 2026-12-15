@@ -22,7 +22,7 @@ if (!$Compiled) {
     }
 }
 if(!(Test-Path -LiteralPath "$root\Binaries\Win64\SurvivalLab.exe")){throw 'Build the Win64 game target first.'}
-Test-FogTarget "$root\Binaries\Win64\SurvivalLabEditor.target"
+Test-FogTarget "$root\Binaries\Win64\SurvivalLabEditor.target" -EnginePath $Engine
 Test-FogTarget "$root\Binaries\Win64\SurvivalLab.target"
 $uat=Join-Path $Engine 'Build\BatchFiles\RunUAT.bat'
 $paramsList=@('BuildCookRun',"-project=$project",'-utf8output','-noP4','-NoCompileEditor','-skipbuild',
@@ -34,4 +34,5 @@ if($Iterate){$paramsList+='-iterate'}
 if ($LASTEXITCODE){throw "UAT failed ($LASTEXITCODE)"}
 $binary=Join-Path $Destination 'Windows\SurvivalLab\Binaries\Win64\SurvivalLab.exe'
 if(!(Test-Path -LiteralPath $binary)){throw 'No packaged executable'}
+Test-FogBinary $binary
 Write-Output "RIDGE_PACKAGE_OK $binary"

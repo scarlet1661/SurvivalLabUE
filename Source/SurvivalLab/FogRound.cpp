@@ -1,4 +1,5 @@
 #include "FogRun.h"
+#include "FogCareer.h"
 #include "FogPoint.h"
 #include "RidgeCharacter.h"
 #include "RidgeController.h"
@@ -22,14 +23,7 @@ void AFogRun::TickRound(float Dt)
         Hint=Path.To(Here,Spot(Id),Id<Fog::West||Id>=Fog::FirstDrop,false);
         NextHint=S.Elapsed+.42f;
     }
-    if(!S.bSupply&&S.Elapsed>=S.SupplyAt)
-    {
-        S.bSupply=true;S.NextFocus=S.NextSerial++;
-        MakeCache(S.NextFocus,FVector(570,1290,0));
-        PlaceDrop(S.Caches.Last());
-        S.News(TEXT("一批稀有物资已到达站台。"));
-        Notify(0,TEXT("空投已到站    /    M  查看地点"));
-    }
+    TickSupply();
     if(S.Decoder>=0&&S.Decode<12)
     {
         for(auto& Who:S.Runners)
@@ -78,7 +72,11 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
                 Abort(Who);Notify(Who.Id,TEXT("已离开箱子，搜索中断。"));return;
             }
             C->Opening=FMath::Clamp(1-Who.ActivityLeft/Who.ActivityTime,0.f,1.f);
-            if(auto* P=Node(C->Serial))P->SetOpening(C->Opening);
+            if(auto* P=Node(C->Serial))
+            {
+                P->SetOpening(C->Opening);
+                if(C->Opening>0&&P->Inserts.IsEmpty())P->ShowStock(C->Contents.Num(),false);
+            }
             if(Who.ActivityLeft<=0)
             {
                 C->bSearched=true;C->ClaimedBy=-1;
@@ -167,10 +165,15 @@ void AFogRun::EndRound(EFogOutcome Outcome)
                 ++S.Pending.Archive;
                 if(S.ExitUsed==Fog::Air)S.Bonus+=900;
             }
+            Fog::Award(S,Me);
             S.Pending.Credits+=S.Bonus;
             S.Pending.Best=FMath::Max(S.Pending.Best,Me.Value()+S.Bonus);
         }
-        else if(Me.Protected>=0&&Me.Count(Me.Protected))++S.Pending.Stock[Me.Protected];
+        else
+        {
+            S.Pending.Streak=0;
+            if(Me.Protected>=0&&Me.Count(Me.Protected))++S.Pending.Stock[Me.Protected];
+        }
     }
     S.News(Won?TEXT("本次行动已撤离。"):TEXT("连接已关闭。"));
     Settle();
@@ -186,5 +189,6 @@ bool AFogRun::Settle()
     if(!S.bEnded)return false;
     if(S.bSaved)return true;
     S.bSaved=S.bPractice||Voyage->Commit(S.Pending);
+    if(S.bSaved&&!S.bPractice&&S.Outfit>=0&&Voyage->Ledger.Modules[S.Outfit]==0)Voyage->Module=-1;
     return S.bSaved;
 }

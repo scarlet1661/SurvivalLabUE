@@ -1,4 +1,5 @@
 #include "FogRecord.h"
+#include "FogCareer.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
 #include "Misc/SecureHash.h"
@@ -53,6 +54,7 @@ namespace Fog
             case Dispatch:return TEXT("南线货单 A");
             case Receipt:return TEXT("编组回执 B");
             case Echo:return TEXT("回声舱");
+            case Forecast:return TEXT("补给落点");
             case West:return TEXT("西门 01");
             case East:return TEXT("东门 02");
             case North:return TEXT("北线应急口 03");
@@ -79,10 +81,22 @@ bool FFogLedger::Valid()const
     if(Revision<0||Revision>=MAX_int32-1||Credits<0||Credits>1000000000||Expeditions<0||Expeditions>10000000||
        Returns<0||Returns>Expeditions||Archive<0||Archive>Returns||Best<0||Best>2000000||
        Tier<0||Tier>3||Locker<0||Locker>1||Stock.Num()!=Fog::Slots)return false;
+    if(Completed.Num()!=Fog::Guilds||Modules.Num()!=Fog::Devices||Delivery< -1||Delivery>Returns||
+        Streak<0||HighStreak<Streak||HighStreak>Returns)return false;
+    for(int32 N:Completed)if(N<0||N>Returns)return false;
+    if(Standing()>Returns)return false;
+    for(int32 N:Modules)if(N<0||N>100000)return false;
     for(const int32 Qty:Stock)if(Qty<0||Qty>100000)return false;
     return true;
 }
 FString FFogLedger::Key()const
+{
+    FString S=FString::Printf(TEXT("Fog2|%s|%d|%d|%d"),*OldKey(),Delivery,HighStreak,Streak);
+    for(int32 V:Completed)S+=FString::Printf(TEXT("|%d"),V);
+    for(int32 V:Modules)S+=FString::Printf(TEXT("|%d"),V);
+    return FMD5::HashAnsiString(*S);
+}
+FString FFogLedger::OldKey()const
 {
     FString S=FString::Printf(TEXT("Fog1|%d|%d|%d|%d|%d|%d|%d|%d"),Revision,Credits,Expeditions,Returns,Archive,Best,Tier,Locker);
     for(int32 V:Stock)S+=FString::Printf(TEXT("|%d"),V);
@@ -125,7 +139,7 @@ FString UFogVoyage::SlotName(int32 Idx)const
     {
         Base=TEXT("Test_Fog_");
         if(FParse::Value(FCommandLine::Get(),TEXT("RidgeSlot="),Key))
-            for(TCHAR C:Key.Left(48))if(FChar::IsAlnum(C)||C=='_')Base.AppendChar(C);
+            for(TCHAR C:Key.Left(48))if(FChar::IsAlnum(C)||C=='_'||C=='-')Base.AppendChar(C);
         Base+=TEXT("_");
     }
 #endif
@@ -134,7 +148,17 @@ FString UFogVoyage::SlotName(int32 Idx)const
 static UFogSave* ReadFogSlot(const FString& Path)
 {
     auto* Data=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(Path,0));
-    if(!Data||Data->Format!=1||!Data->Ledger.Valid()||Data->Stamp!=Data->Ledger.Key())return nullptr;
+    if(!Data||!Data->Ledger.Valid())return nullptr;
+    if(Data->Format==1)
+    {
+        auto& L=Data->Ledger;
+        if(Data->Stamp!=L.OldKey())return nullptr;
+        L.Completed.Init(0,Fog::Guilds);L.Modules.Init(0,Fog::Devices);
+        L.Streak=L.HighStreak=0;L.Delivery=-1;
+        // Upgrade in memory only. The old slot survives the first verified v2 write.
+        Data->Stamp=L.Key();
+    }
+    else if(Data->Format!=2||Data->Stamp!=Data->Ledger.Key())return nullptr;
     return Data;
 }
 void UFogVoyage::Load()
@@ -153,6 +177,7 @@ void UFogVoyage::Load()
     bWriteBlocked=Unreadable>0&&Slot==-1;
     if(Unreadable)Report=bWriteBlocked?TEXT("仓库文件异常，已保留原件。可用练习模式。"):TEXT("已从有效的上一份仓库记录恢复。");
     if(Slot>=0)bPractice=false;
+    if(bWriteBlocked)bPractice=true;
     bLoaded=true;
 }
 bool UFogVoyage::Commit(FFogLedger Next)
@@ -176,10 +201,10 @@ bool UFogVoyage::Commit(FFogLedger Next)
     }
     Next.Revision++;
     auto* Out=CastChecked<UFogSave>(UGameplayStatics::CreateSaveGameObject(UFogSave::StaticClass()));
-    Out->Ledger=Next;Out->Stamp=Next.Key();
+    Out->Format=2;Out->Ledger=Next;Out->Stamp=Next.Key();
     if(!UGameplayStatics::SaveGameToSlot(Out,NewSlot,0)){Report=TEXT("未能写入仓库，请检查磁盘空间后重试。");return false;}
     auto* ReadBack=ReadFogSlot(NewSlot);
-    if(!ReadBack||ReadBack->Stamp!=Next.Key()){Report=TEXT("仓库写入后校验失败，请重试。");return false;}
+    if(!ReadBack||ReadBack->Format!=2||ReadBack->Stamp!=Next.Key()){Report=TEXT("仓库写入后校验失败，请重试。");return false;}
     Ledger=Next;Slot=Other;Report.Reset();return true;
 }
 bool UFogVoyage::Sell(int32 Idx)
@@ -216,15 +241,26 @@ bool UFogVoyage::Start()
 {
     Load();
     if(Suspended())return true;
+    if(Contract< -1||Contract>=Fog::Guilds||Module< -1||Module>=Fog::Devices||Kit<0||Kit>2||
+       Level<0||Level>2||MapId<0||MapId>1){Report=TEXT("请重新选择行动方案。");return false;}
+    if(Contract==1&&Ledger.Completed[1]>=3&&Level<1){Report=TEXT("高空测绘需警戒或风暴，按 Q 可改为自由行动。");return false;}
+    if(Contract==2&&Ledger.Completed[2]>=3&&Level<2){Report=TEXT("穿越风暴需风暴难度，按 Q 可改为自由行动。");return false;}
     const int32 Payment=Fee();
+    const bool First=Fog::Intro(Ledger,MapId);
+    const int32 Schedule=Ledger.Returns%3;
     if(!bPractice)
     {
         if(Ledger.Credits<Payment){Report=TEXT("余额不足，可切换为免费轻装。");return false;}
+        if(Module>=0&&Ledger.Modules[Module]<1){Report=TEXT("该组件已用完，前往工坊制作。");return false;}
         auto Next=Ledger; ++Next.Expeditions;Next.Credits-=Payment;
+        if(Module>=0)--Next.Modules[Module];
         if(!Commit(Next))return false;
     }
     Round=FFogRound{};
     Round.bPractice=bPractice;Round.Level=Level;Round.Kit=Kit;Round.MapId=MapId;Round.Paid=Payment;
+    Round.Contract=Contract;Round.Chapter=Contract>=0?Ledger.Completed[Contract]:0;
+    Round.Outfit=Module;
+    Round.Freight=Schedule;Round.bIntroduction=First;
     Round.Seed=FMath::Rand();Round.Random.Initialize(Round.Seed);
     Round.bStarted=true;Round.Limit=540-Level*60;
     Report.Reset();return true;

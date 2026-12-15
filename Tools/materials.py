@@ -90,26 +90,104 @@ for i,slot in enumerate(slots):
 if not selected:
     mesh.set_editor_property('materials',slots)
     assert lib.save_loaded_asset(mesh,False)
-for name in ('Concrete','Enamel','Wood','Leaf','Glass','Peak','Glow','Sky','Rubber'):
+# The same named masks and tile lengths are used by the Blender review scene.
+surface_sets={'Concrete':'Quarry','Asphalt':'Chipseal','Enamel':'Coat','Wood':'Ashwood',
+              'Rubber':'Seal','Water':'Wash'}
+cutouts={'Needles':'Sprig','Fir':'Fir','Rush':'Rush','RoadPaint':'RoadWear','Dirt':'YardWear'}
+masks=set(surface_sets.values())|set(cutouts.values())|{'Cirrus'}
+all_names=sorted(['T_'+n for n in masks]+['T_'+n+'_N' for n in surface_sets.values()])
+folder=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))/'Import'
+jobs=[]
+for key in all_names:
+    dest=root+'/Field/'+key
+    if lib.does_asset_exist(dest) and os.environ.get('RIDGE_SURFACES')!='1':continue
+    if not (folder/(key+'.png')).is_file():raise RuntimeError('Run Tools/surfaces.py for '+key)
+    job=u.AssetImportTask()
+    job.filename=str(folder/(key+'.png'))
+    job.destination_path=root+'/Field'
+    job.automated=job.replace_existing=job.save=True
+    jobs.append(job)
+if jobs:
+    tools.import_asset_tasks(jobs)
+for key in all_names:
+    t=lib.load_asset(root+'/Field/'+key)
+    if not t:raise ValueError('missing '+key)
+    compression=u.TextureCompressionSettings.TC_NORMALMAP if key.endswith('_N') else u.TextureCompressionSettings.TC_MASKS
+    if t.get_editor_property('srgb') or t.get_editor_property('compression_settings')!=compression:
+        t.set_editor_property('srgb',False)
+        t.set_editor_property('compression_settings',compression)
+        assert lib.save_loaded_asset(t,False)
+u.log('[Ridge] SURFACES_OK '+str(len(all_names)))
+
+def masked(key,x,y,normal=False,uv=None):
+    t=lib.load_asset(root+'/Field/T_'+key+('_N' if normal else ''))
+    sample=node('TextureSample',x,y,texture=t,
+        sampler_type=(u.MaterialSamplerType.SAMPLERTYPE_NORMAL if normal else u.MaterialSamplerType.SAMPLERTYPE_MASKS))
+    if uv:wire(uv,sample,'UVs')
+    return sample
+
+def amount(t,lo,hi,x,y,ch='R'):
+    mix=node('LinearInterpolate',x,y,const_a=lo,const_b=hi)
+    wire(t,mix,'Alpha',ch)
+    return mix
+def mul(a,b,x,y):
+    q=node('Multiply',x,y)
+    wire(a,q,'A')
+    wire(b,q,'B')
+    return q
+for name in list(surface_sets)+list(cutouts)+['Glass','Peak','Glow','Sky','Leaf']:
     if selected and name not in only:continue
     m=mat('M_'+name)
-    v=node('VertexColor',-946,-192)
+    v=node('VertexColor',-1250,-420)
     base=v
-    if name in ('Sky','Glow'):
+    if name in ('Sky','Glow','Peak'):
         m.set_editor_property('shading_model',u.MaterialShadingModel.MSM_UNLIT)
-        output(scale(v,1.27 if name=='Sky' else 2.7,-263,-120),p.MP_EMISSIVE_COLOR)
+        if name=='Sky':
+            cloud=masked('Cirrus',-1220,-83)
+            veil=amount(cloud,.72,1.33,-835,-110)
+            base=mul(v,veil,-540,-294)
+        if name=='Peak':
+            base=mul(v,amount(masked('Quarry',-1225,-115),.60,1.18,-832,-143),-543,-277)
+        output(scale(base,1.42 if name=='Sky' else .89 if name=='Peak' else 2.45,-265,-143),p.MP_EMISSIVE_COLOR)
     else:
-        if name in ('Concrete','Enamel','Wood','Rubber'):
-            noise=texture(root+'/Field/T_Grain')
-            mix=node('LinearInterpolate',-657,72,const_a=.40 if name in ('Concrete','Wood') else .67,const_b=1.17)
-            wire(noise,mix,'Alpha','R')
-            base=node('Multiply',-441,-155)
-            wire(v,base,'A')
-            wire(mix,base,'B')
-        output(scale(base,.77 if name=='Concrete' else .92,-214,-143),p.MP_BASE_COLOR)
-        output(scale(base,{'Glass':.31,'Leaf':.16,'Peak':.33}.get(name,.064),-236,18),p.MP_EMISSIVE_COLOR)
-        output(node('Constant',-221,157,r={'Glass':.19,'Enamel':.45,'Leaf':.82,'Peak':1.,'Rubber':.73}.get(name,.89)),p.MP_ROUGHNESS)
-        output(node('Constant',-214,242,r=.51 if name=='Glass' else .21),p.MP_SPECULAR)
-        if name=='Enamel':output(node('Constant',-211,326,r=.18),p.MP_METALLIC)
+        rough=None
+        if name in surface_sets:
+            key=surface_sets[name]
+            tex=masked(key,-1250,-157)
+            ns=masked(key,-724,398,normal=True)
+            strength=amount(tex,.31,1.42,-921,-237)
+            base=mul(v,strength,-668,-390)
+            output(ns,p.MP_NORMAL,'RGB')
+            output(tex,p.MP_ROUGHNESS,'G')
+            rough=True
+            if name in ('Concrete','Asphalt','Enamel','Wood'):
+                # Separate broad moisture and oxidation from the packed close surface.
+                phase=node('TextureCoordinate',-1616,187,u_tiling=.147,v_tiling=.147)
+                patch=masked('YardWear',-1250,194,uv=phase)
+                variation=amount(patch,.57 if name in ('Concrete','Asphalt') else .74,1.26,-847,151)
+                base=mul(base,variation,-419,-244)
+            if name=='Enamel':
+                output(amount(tex,.22,.085,-481,289,'B'),p.MP_METALLIC)
+        elif name in cutouts:
+            m.set_editor_property('blend_mode',u.BlendMode.BLEND_MASKED)
+            m.set_editor_property('opacity_mask_clip_value',.24 if name in ('Rush','Needles','Fir') else .43)
+            tex=masked(cutouts[name],-1190,-133)
+            output(tex,p.MP_OPACITY_MASK,'B')
+            output(tex,p.MP_ROUGHNESS,'G')
+            rough=True
+            base=mul(v,amount(tex,.19,1.52,-855,-93),-523,-187)
+        else:
+            # A little sheen on slanted glass, no overly bright rim on distant ridges.
+            if name=='Glass':
+                rim=node('Fresnel',-1010,-249,exponent=2.9,base_reflect_fraction=.18)
+                mix=node('LinearInterpolate',-725,-178,const_a=.84,const_b=2.7)
+                wire(rim,mix,'Alpha')
+                base=mul(v,mix,-473,-249)
+        output(scale(base,{'Concrete':.81,'Water':.64,'Glass':.83,'Asphalt':.83}.get(name,.91),-211,-201),p.MP_BASE_COLOR)
+        ambient={'Glass':.28,'Peak':.34,'Water':.26,'Leaf':.15,'Needles':.14,'Fir':.138,'Rush':.088}.get(name,.039)
+        output(scale(base,ambient,-215,-41),p.MP_EMISSIVE_COLOR)
+        if not rough:
+            output(node('Constant',-219,129,r={'Glass':.225,'Leaf':.84,'Peak':1.}.get(name,.89)),p.MP_ROUGHNESS)
+        output(node('Constant',-217,242,r={'Glass':.51,'Concrete':.18,'Enamel':.32,'Asphalt':.22,'Water':.53}.get(name,.16)),p.MP_SPECULAR)
     finish()
 u.log('[Ridge] MATERIALS_OK '+str(len(slots)))

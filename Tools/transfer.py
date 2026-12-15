@@ -3,9 +3,10 @@ import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from field_mesh import *
-ink='233641'; tar='1c313c'; iron='506169'; white='eee9d9'; sun='ed753d'; mint='71d4b7'
-navy='31566b'; ochre='ad5732'; teal='397d78'; grey='879496'; pale='c7ccc3'; amber='ecab52'
-dark='101e2b'; stone='969993'; rust='85422f'
+from industrial import field_case,load_unit,measured,apron,gantry_works,wicket
+ink='292e2d'; tar='232828'; iron='5f6059'; white='dcd3b6'; sun='b76d36'; mint='a6b89a'
+navy='444f54'; ochre='874936'; teal='585f47'; grey='88897f'; pale='bcbbac'; amber='c18a45'
+dark='141918'; stone='88877a'; rust='723824'
 nodes=[];vaults=0
 def solid(at,size,color,mat='Concrete',name='Transfer',lane=-1,yaw=0):
     box(at,size,color,mat,yaw)
@@ -13,22 +14,13 @@ def solid(at,size,color,mat='Concrete',name='Transfer',lane=-1,yaw=0):
 def high(x,y,w,d,h,col=iron,axis=0):
     global vaults
     vaults+=1
-    solid((x,y,h*.5),(w,d,h),col,'Enamel','Measured crate',4+vaults,axis)
-    a=math.radians(axis); f=X*cos(a)+Y*sin(a);s=Y*cos(a)-X*sin(a)
-    p=Vector((x,y,h))
-    for i in [-1,1]:
-        box(p+f*(w*.5-5)*i-Z*2,(8,d,6),ink,'Rubber',axis)
-        box(p+s*(d*.5-4)*i-Z*2,(w,7,6),ink,'Rubber',axis)
-        for j in [-1,1]:
-            box(p+f*(w*.5-5)*i+s*(d*.5-5)*j-Z*(h*.5),(9,9,h+1),ink,'Enamel',axis)
-        for j in [-.24,.24]:
-            box(p+s*d*j-Z*h*.5,(w+1.1,3.2,h+.72),amber,'Enamel',axis)
-        box(p+f*w*.501*i-Z*h*.55,(2.4,d*.23,h*.27),ink,'Rubber',axis)
+    collision((x,y,h*.5),(w,d,h),'Measured crate',4+vaults,axis)
+    measured(x,y,w,d,h,col,axis,4+vaults)
 def mark(index,p,kind='cache',label='',yaw=0):
     assert index not in [n['id'] for n in nodes]
     nodes.append(dict(id=index,p=p,kind=kind,label=label,yaw=yaw))
 def stripes(x,y,count,c=white):
-    for i in range(count):box((x+i*53,y,.4),(25,150,.47),c,'Enamel',12)
+    for i in range(count):box((x+i*53,y,.4),(25,150,.47),c,'RoadPaint',12)
 def guard(a,b,h=112):
     a=Vector(a);b=Vector(b)
     n=max(1,round((b-a).length/158))
@@ -59,49 +51,29 @@ def freight(x,y,col,w=640,d=257,h=266,level=0):
                 beam((x+s*(w/2+6),cy,floor+h*.38),(x+s*(w/2+6),cy+j*28,floor+h*.38),5,7,ink)
         sign('NR  8'+str(abs(int(x/5))%1000).zfill(3), (x-130,y+s*(d*.5+4),floor+h-54),111,18,pale,X*s,Z)
 # The cargo case is placed as an actor. Its top has a separate, rear hinge origin.
-box((0,0,7),(67,94,13),ink,'Rubber')
-box((0,0,32),(62,89,48),teal)
-box((0,0,54),(69,94,8),iron)
-for i in (-1,1):
-    for j in (-1,1):
-        box((i*30,j*42,31),(8,8,46),ink)
-        box((i*33,j*33,35),(3,6,24),amber)
-    box((i*32,0,30),(3,41,19),tar)
-    box((i*33,0,30),(6,30,4),pale)
-    box((0,i*45,28),(28,5,7),ink)
-box((0,0,58),(57,81,2),tar,'Rubber')
-for i in (-1,0,1):box((0,i*23,59),(40,15,4),dye(teal,1+i*.23))
-export('SM_NorthCase')
-box((-32,0,5),(68,96,10),ink,'Rubber')
-box((-32,0,11),(65,94,6),teal)
-for i in (-1,1):
-    box((-32,i*37,14),(62,5,3),amber)
-    pipe((0,26*i-7,0),(0,26*i+7,0),4.1,iron)
-box((-65,0,0),(5,21,19),ink)
-box((-68,0,2),(1,16,5),mint,'Glow')
-box((-30,0,14),(37,36,2),dark)
-sign('F',(-30,0,15.4),9,14,white,Y,X)
-export('SM_NorthLid')
+field_case()
+load_unit()
 # Directional ground texture, room to circle every warehouse, no invisible centre boundaries.
 box((0,0,-29),(11200,8540,56),'616b6b','Concrete')
 collision((0,0,-19),(11200,8460,38),'North apron')
 for i in range(-14,14):
     for j in range(-10,10):
         x=(i+.5)*400;y=(j+.5)*400
-        c='777e7d' if abs(y)<410 or abs(y)>3150 else 'a5a69e'
-        box((x,y,-3),(399.3,399.3,6),dye(c,rng.uniform(.93,1.05)),'Concrete')
+        road=abs(y)<410 or abs(y)>3150
+        c='626260' if road else '919081'
+        box((x,y,-3),(399.3,399.3,6),dye(c,rng.uniform(.90,1.07)),'Asphalt' if road else 'Concrete')
         for k in [-1,1]:
             if (i+j)%3==0:box((x+k*183,y-185,.16),(13,2,.17),iron)
 box((0,0,-38),(21640,20100,59),'757b6b','Concrete')
 for s in (-1,1):
     for y in [374,1539,3013]:
-        box((0,y*s,.11),(10380,7,.14),white if y!=1539 else amber)
+        box((0,y*s,.11),(10380,7,.14),white if y!=1539 else amber,'RoadPaint')
     for x in range(-4850,4850,320):
-        box((x,85*s,.35),(126,4,.3),pale)
-        if x%3==1:box((x+87,372*s,.38),(15,36,.4),white)
+        box((x,85*s,.35),(126,4,.3),pale,'RoadPaint')
+        if x%3==1:box((x+87,372*s,.38),(15,36,.4),white,'RoadPaint')
     for x in range(-5000,5200,800):
-        box((x,3180*s,.3),(246,8,.32),amber)
-        box((x,3295*s,.31),(8,236,.32),amber)
+        box((x,3180*s,.3),(246,8,.32),amber,'RoadPaint')
+        box((x,3295*s,.31),(8,236,.32),amber,'RoadPaint')
     for x in [-3160,-1180,1090,3150]:stripes(x,s*267,6)
     # the far platform and road shoulder
     for i in range(-12,13):
@@ -120,6 +92,7 @@ for s in (-1,1):
     for x in [-5060,-2750,0,2750,5060]:lamp((x,3480*s,0),-s)
 for x in [-4510,-1860,960,3800]:
     for s in [-1,1]:sign('NORTH  RIDGE',(x,246*s,.62),285,37,dye(pale,.84),X*s,-Y*s)
+apron(False)
 export('SM_TransferGround')
 
 # Passenger platform and open transverse halls. Wide doors on both sides of each shelter.
@@ -155,7 +128,7 @@ def platform(cx,cy,col,code):
             sign(code,(x,cy+s*457,368),220,35,white,X*s,Z)
         box((cx,cy+s*444,198),(627,22,394),col)
         collision((cx,cy+s*444,198),(627,22,394),'Kiosk outer panel')
-        for f in (-1,1):
+        for f in (-s,):
             for i in range(-3,4):
                 box((cx+85*i,cy+s*444+14*f,239),(81,8,184),dye('405965',rng.uniform(.69,1.2)),'Glass')
                 box((cx+85*i,cy+s*444+19*f,310),(79,4,4),pale)
@@ -171,6 +144,9 @@ def platform(cx,cy,col,code):
                 box((x+i*81,y,24),(14,64,47),ink)
                 box((x+i*81,y+s*32,55),(11,8,102),ink)
             for z in [78,101]:box((x,y+s*35,z),(221,7,16),'ae875b','Wood')
+    for sign_y in (-1,1):
+        wicket(cx,cy+sign_y*455,1 if sign_y>0 else 3,613,(1 if cx<0 else 2)+(1 if d>0 else 0),-9)
+
 for i,x in enumerate((-2550,2550)):
     platform(x,-2330,teal,'NORTH '+str(i+1))
     platform(x,2330,ochre,'SOUTH '+str(i+1))
@@ -205,9 +181,9 @@ for s in (-1,1):
     for x in range(-1050,1051,210):
         box((x,s*955,637),(191,29,115),navy,'Glass')
     box((0,s*197,1011),(2701,23,35),ink)
-    box((s*1189,0,620),(54,958,185),tar)
-    box((s*1224,0,705),(32,983,12),amber)
-    sign('TRANSFER   09',(s*1220,0,621),737,83,white,-Y*s,Z)
+    box((s*1189,0,620),(54,958,185),'353835')
+    box((s*1224,0,705),(32,983,12),iron)
+    sign('NORTH   /   09',(s*1220,0,621),484,63,white,-Y*s,Z)
     box((s*1180,0,518),(52,405,12),'ffcb83','Glow')
     for j in (-1,1):
         box((s*1168,j*404,554),(71,9,26),sun)
@@ -215,6 +191,7 @@ for s in (-1,1):
         box((s*1170,j*432,601),(62,9,37),sun)
 for j in range(9):
     box((-1200+j*300,0,1023),(287,393,7),'718c94','Glass')
+gantry_works()
 export('SM_ExchangeHalls')
 # Freight lanes, visible alternate routes through the central shed and low parapets.
 for s in (-1,1):
@@ -269,7 +246,7 @@ def gate(i,x,y,code,yaw,accent):
         obox(p+f*(44+t*38.5)+Z*383,f*3,s*470,Z*6,accent,'Glow')
     for j in range(32):
         theta=j*2*pi/32
-        box(p+Vector((cos(theta)*168,sin(theta)*168,.94)),(11,31,.45),accent,'Enamel',math.degrees(theta))
+        box(p+Vector((cos(theta)*168,sin(theta)*168,.94)),(11,31,.45),accent,'RoadPaint',math.degrees(theta))
     for j in [-1,1]:
         beam(p+f*45+Z*1.15,p-f*17+s*j*59+Z*1.15,1.2,17,white)
 gate(40,-5010,0,'01   WEST',180,mint)
@@ -300,7 +277,7 @@ def terminal(i,x,y,code,yaw,co):
 terminal(35,105,-2040,'RELAY',180,mint)
 terminal(36,-2540,2142,'A   LOG',180,amber)
 terminal(37,2540,2142,'B   LOG',0,amber)
-terminal(38,40,383,'ECHO',180,'c8b1f7')
+terminal(38,40,383,'ECHO',180,'cdbc9c')
 for x in (-4520,4520):
     for y in (-670,670):
         box((x,y,142),(22,33,283),iron)
@@ -432,6 +409,8 @@ def place(n,p,yaw=0,clone=True):
         sc.collection.objects.link(ob)
     ob.location=(p[0],-p[1],p[2]);ob.rotation_euler.z=-math.radians(yaw)
     return ob
+bpy.data.objects['SM_FreightBundle'].hide_render=True
+bpy.data.objects['SM_FreightBundle'].hide_set(True)
 for i,item in enumerate(nodes):
     if item['kind']!='cache':continue
     x,y,z=item['p'];a=item['yaw']

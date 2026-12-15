@@ -1,4 +1,5 @@
 #include "FogRun.h"
+#include "FogCareer.h"
 #include "FogPoint.h"
 #include "RidgeCharacter.h"
 #include "RidgeController.h"
@@ -21,6 +22,7 @@ AFogRun::AFogRun()
 AFogPoint* AFogRun::Node(int32 Id)const{return Points.FindRef(Id).Get();}
 FVector AFogRun::Spot(int32 Id)const
 {
+    if(Id==Fog::Forecast)return SupplyLocation();
     if(const auto* P=Node(Id))return P->GetActorLocation();
     return FVector::ZeroVector;
 }
@@ -45,7 +47,7 @@ void AFogRun::BeginPlay()
     {
         if(I==39)continue;
         AFogPoint* P=Node(I);
-        if(!P||(I<Fog::Relay&&(!P->Frame->GetStaticMesh()||!P->Lid->GetStaticMesh())))bMapFault=true;
+        if(!P||(I<Fog::Relay&&(!P->Frame->GetStaticMesh()||!P->Lid->GetStaticMesh()||!P->BundleAsset)))bMapFault=true;
     }
     if(!Node(Fog::Shuttle))bMapFault=true;
     if(bMapFault){UE_LOG(LogTemp,Error,TEXT("North Ridge is missing unique stations or meshes."));return;}
@@ -70,7 +72,19 @@ void AFogRun::MakeCache(int32 Id,const FVector& At)
         if(Round.Level>0&&Random.FRand()<.14f*Round.Level)++Kind;
         C.Contents.Add(FMath::Clamp(Kind,0,7));
     }
-    if(Id==0){C.Contents[0]=1;C.Contents[1]=3;}
+    // Sector specialties can be planned around. A single safe case stops being a guaranteed jackpot.
+    if(Id==0)
+    {
+        C.Contents[0]=1;
+        if(Round.bIntroduction)C.Contents[1]=3;
+        else {C.Contents.SetNum(2);C.Contents[1]=Random.RandRange(0,1);}
+    }
+    if(Id==24||Id==25)C.Contents[0]=1;
+    if(Id==1||Id==6||Id==10||Id==13)C.Contents[0]=0;
+    if(Id==2||Id==5||Id==14||Id==27)C.Contents[0]=3;
+    if(Id==8||Id==11||Id==18||Id==21)C.Contents[0]=2;
+    if(Id==20||Id==17||Id==30)C.Contents[0]=4;
+    if(Id==28||Id==29||Id==31)C.Contents[0]=5;
     if(Bonus>=4)C.Contents[0]=7;
     C.Contents.Sort([](int32 A,int32 B){return Fog::Goods(A).Value>Fog::Goods(B).Value;});
 }
@@ -79,8 +93,8 @@ AFogPoint* AFogRun::PlaceDrop(FFogCache& C)
     auto* Actor=GetWorld()->SpawnActor<AFogPoint>(AFogPoint::StaticClass(),C.Position,FRotator::ZeroRotator);
     if(!Actor)return nullptr;
     Actor->NodeId=C.Serial;
-    Actor->Frame->SetStaticMesh(Node(0)->Frame->GetStaticMesh());
-    Actor->Lid->SetStaticMesh(Node(0)->Lid->GetStaticMesh());
+    Actor->CopyCase(*Node(0));
+    Actor->ShowStock(C.Contents.Num(),!C.bSupply);
     Actor->SetOpening(C.Opening);
     Points.Add(C.Serial,Actor);
     return Actor;
@@ -107,6 +121,7 @@ void AFogRun::Prepare()
         }
 #endif
         Round.Visitor=Fog::DrawVisitor(Round.Random,Fog::Skill(Round.Level).Count,Round.Level);
+        Round.SupplySite=(Round.Seed&0x7fffffff)%3;
         for(int32 I=0;I<35;++I)MakeCache(I,Spot(I));
         Round.Previous=Local->Runner()->FootPoint();
         Round.Trail.Add(Round.Previous);
@@ -119,7 +134,11 @@ void AFogRun::Prepare()
         for(auto& Cache:Round.Caches)
         {
             if(Cache.Serial>=Fog::FirstDrop)PlaceDrop(Cache);
-            if(auto* P=Node(Cache.Serial))P->SetOpening(Cache.Opening);
+            if(auto* P=Node(Cache.Serial))
+            {
+                P->SetOpening(Cache.Opening);
+                if(Cache.Serial<Fog::FirstDrop)P->ShowStock(Cache.bSearched?Cache.Contents.Num():0,false);
+            }
         }
         Round.News(TEXT("继续行动。"));
     }
@@ -154,8 +173,9 @@ void AFogRun::SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool Restore)
         }
     }
     const int32 Tier=Who.Id==0?Voyage->Ledger.Tier:Rare?3:R().Level;
-    Carry->Capacity=20+Tier*3;
-    Carry->MaxKg=17+Tier*2;
+    if(!Restore)Who.Module=Who.Id==0?R().Outfit:Rare?Fog::Coupler:R().Level>0?(Who.Id+R().Level)%Fog::Devices:-1;
+    Carry->Capacity=20+Tier*3+(Who.Module==Fog::Carrier?5:0);
+    Carry->MaxKg=17+Tier*2+(Who.Module==Fog::Carrier?3:0);
     if(Restore)
     {
         Carry->Items=Who.Gear;
@@ -174,8 +194,8 @@ void AFogRun::SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool Restore)
         if(Rare)Who.Cargo.Add(7);
         Carry->Change(ERidgeItem::Scanner,1);Carry->bScanner=true;
         Carry->Change(ERidgeItem::Canteen,1);
-        Carry->Change(ERidgeItem::Patch,Kit==1?3:1);
-        Who.Shield=Kit==2?40.f:0.f;
+        Carry->Change(ERidgeItem::Patch,(Kit==1?3:1)+(Who.Module==Fog::Spare?1:0));
+        Who.Shield=(Kit==2?40.f:0.f)+(Who.Module==Fog::Spare?24.f:0.f);
         Who.LastSafe=Body->FootPoint();
         Who.Watched=Who.LastSafe;Who.LastMoved=R().Elapsed;
         if(Who.Id==0)

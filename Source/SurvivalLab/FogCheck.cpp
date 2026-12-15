@@ -69,7 +69,7 @@ void ARidgeController::FogBench()
                 }
                 if(!Contest&&!Gates&&!Guard(!V->bWriteBlocked&&V->Slot<0&&V->Ledger.Revision==0,TEXT("unique proof save starts clean")))return;
                 for(int I=0;I<Grade;++I)Press(EKeys::Right);
-                if(V->bPractice&&!Contest&&!Gates)Press(EKeys::G);
+                if(V->bPractice!=(Contest||Gates))Press(EKeys::G);
                 Advance();
             }
             else if(Stage==2&&Elapsed>.26f)
@@ -83,8 +83,19 @@ void ARidgeController::FogBench()
             else if(Stage==8&&Elapsed>.21f)
             {
                 if(!Guard(Page==EFogPage::Warehouse,TEXT("reopened warehouse")))return;
-                Press(EKeys::Y);Advance();
+                Press(EKeys::Y);Advance(80);
             }
+            else if(Stage==80&&Elapsed>.24f)
+            {
+                Require(Page==EFogPage::SellConfirm&&V->Ledger.Value()==V->SampleCount,TEXT("bulk sale awaits confirmation without altering stock"));
+                Press(EKeys::Escape);Advance(81);
+            }
+            else if(Stage==81&&Elapsed>.24f)
+            {
+                Require(Page==EFogPage::Warehouse&&V->Ledger.Credits==V->Expected,TEXT("cancel sale keeps wallet"));
+                Press(EKeys::Y);Advance(82);
+            }
+            else if(Stage==82&&Elapsed>.24f){Press(EKeys::Enter);Advance(9);}
             else if(Stage==9&&Elapsed>.23f)
             {
                 Require(V->Ledger.Value()==0&&V->Ledger.Credits==V->Expected+V->SampleCount,TEXT("sell inventory once"));

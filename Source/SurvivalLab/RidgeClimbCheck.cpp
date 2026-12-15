@@ -1,6 +1,8 @@
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
+#include "FogRun.h"
+#include "RidgeRival.h"
 #include "EngineUtils.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -26,11 +28,25 @@ namespace
         float Range;
         bool Air;
         bool Run;
+        int Side=0;
+        float Offset=0;
     };
-    const FClimbTrial Trials[]={
+    const FClimbTrial CourtTrials[]={
         {2,0,56,false,false},{1,0,65,false,false},{0,0,51,false,false},{3,0,38,false,false},
         {1,48,64,false,false},{2,-51,35,false,false},{2,0,48,true,false},{1,0,230,false,true},
-        {0,0,221,false,true},{2,0,145,true,true},{3,-15,63,false,false}
+        {0,0,221,false,true},{2,0,145,true,true},{3,-15,63,false,false},
+        {1,0,47,true,false},{3,33,56,true,false},{0,0,36,false,false,1},
+        {0,-48,49,false,false,2,65},{2,36,44,false,false,3,-33},
+        {4,0,42,false,false},{5,-35,48,false,false,1},{6,26,63,false,false,1},
+        {7,5,51,false,false,1}
+    };
+    const FClimbTrial FieldTrials[]={
+        {5,0,52,false,false},{6,32,59,false,false},{7,0,44,false,false,1},
+        {8,-42,51,false,false},{9,0,52,false,false},{9,0,53,false,false,1},
+        {10,-49,47,false,false},{17,0,53,false,false,2},{18,14,65,false,false},
+        {32,39,50,false,false,2},{18,0,46,true,false},{13,0,47,true,false,3},
+        {15,0,211,false,true},{11,0,191,false,true,2},
+        {24,-46,35,false,false,2,85},{31,43,56,false,false,0,-88}
     };
     // Independent geometric evidence, in addition to the capsule and action checks.
     // Read the actual LOD after skinning, including clothes and soles, in the editor only.
@@ -69,10 +85,19 @@ void ARidgeController::ClimbBench()
     auto* Movement=Ch->GetCharacterMovement();
     const bool Render=!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames"));
     const bool Measure=FParse::Param(FCommandLine::Get(),TEXT("RidgeGeometry"));
-    TStaticArray<ARidgeBarrier*,4> Walls{};
+    const bool Field=FParse::Param(FCommandLine::Get(),TEXT("RidgeTerrain"));
+    const auto* Trials=Field?FieldTrials:CourtTrials;
+    const int32 Count=Field?UE_ARRAY_COUNT(FieldTrials):UE_ARRAY_COUNT(CourtTrials);
+    TStaticArray<ARidgeBarrier*,33> Walls{};
+    for(auto& Slot:Walls)Slot=nullptr;
     for(TActorIterator<ARidgeBarrier> It(GetWorld());It;++It)
-        if(It->Lane>=0&&It->Lane<4)Walls[It->Lane]=*It;
-    for(auto* Wall:Walls)if(!Wall)return;
+        if(It->Lane>=0&&It->Lane<33)Walls[It->Lane]=*It;
+    const int32 FirstWall=Field?5:0,EndWall=Field?33:9;
+    for(int32 I=FirstWall;I<EndWall;++I)if(!Walls[I])
+    {
+        if(Elapsed>2.f){Require(false,FString::Printf(TEXT("missing obstacle %d"),I));EndBench();}
+        return;
+    }
     auto Place=[&](FVector At,FRotator Rot)
     {
         At.Z=92;
@@ -86,16 +111,40 @@ void ARidgeController::ClimbBench()
     if(Stage==0)
     {
         if(Elapsed<.58f||!Movement->IsMovingOnGround())return;
-        int Clear=0,Rear=0,Far=0,Tests=0;
-        for(auto* B:Walls)for(int I=0;I<4;++I)
+        if(Field)
         {
+            auto* Run=Fog();
+            if(!Run||!Run->bReady)return;
+            Require(Run->R().bPractice&&Run->R().Runners.Num()>1,TEXT("live map in an isolated practice round"));
+            // Keep all world geometry and the player's input live while separating
+            // static clearance evidence from the independent moving rival tests.
+            Run->SetActorTickEnabled(false);
+            for(const auto& W:Run->R().Runners)if(W.Id!=0)
+            {
+                if(auto* AI=W.Pilot.Get())AI->SetActorTickEnabled(false);
+                if(auto* Ch2=W.Body.Get()){Ch2->SetActorEnableCollision(false);Ch2->GetCharacterMovement()->DisableMovement();}
+            }
+        }
+        int Clear=0,Rear=0,Far=0,Tests=0,Blocked=0;
+        const int32 Courses=Field?28:4;
+        for(int32 Lane=FirstWall;Lane<FirstWall+Courses;++Lane)for(int I=0;I<4;++I)
+        {
+            auto* B=Walls[Lane];
             const FRotator In(0,B->GetActorRotation().Yaw+I*90,0);
-            const auto Face=B->GetActorLocation()-In.Vector()*(I%2?B->HalfSize.Y:B->HalfSize.X);
+            const float HalfDepth=I%2?B->HalfSize.Y:B->HalfSize.X;
+            const auto Face=B->GetActorLocation()-In.Vector()*HalfDepth;
+            const bool Low=B->HalfSize.Z*2<=63&&HalfDepth<=81;
             FRidgeTransit Plan;
             for(float Range:{35.f,66.f})for(float Angle:{-50.f,0.f,50.f})
             {
                 Place(Face-In.Vector()*Range,In+FRotator(0,Angle,0));
-                if(Ch->CanTraverse(Plan)&&Plan.Lane==B->Lane)++Clear;
+                if(Field&&GetWorld()->OverlapBlockingTestByChannel(Ch->GetActorLocation(),FQuat::Identity,ECC_Pawn,
+                    FCollisionShape::MakeCapsule(34.f,90.f),FCollisionQueryParams(SCENE_QUERY_STAT(StartClearance),false,Ch)))
+                {++Blocked;continue;}
+                const bool Right=Ch->CanTraverse(Plan)&&Plan.Lane==B->Lane&&
+                    Plan.Kind==(Low?ERidgeAction::Vault:ERidgeAction::Climb);
+                if(Right)++Clear;
+                else UE_LOG(LogTemp,Display,TEXT("RIDGE_SURFACE miss lane=%d side=%d distance=%.0f yaw=%.0f chosen=%d"),Lane,I,Range,Angle,Plan.Lane);
                 ++Tests;
             }
             Place(Face-In.Vector()*40,In+FRotator(0,180,0));
@@ -103,22 +152,29 @@ void ARidgeController::ClimbBench()
             Place(Face-In.Vector()*140,In);
             if(!Ch->CanTraverse(Plan)||Plan.Lane!=B->Lane)++Far;
         }
-        Require(Clear==Tests,FString::Printf(TEXT("4 heights x 4 faces x 2 distances x 3 yaw = %d/%d"),Clear,Tests));
-        Require(Rear==16&&Far==16,FString::Printf(TEXT("reject back %d and out of range %d"),Rear,Far));
-        // Add a new obstruction *after* level construction, so a hard-coded lane path cannot pass this check.
-        auto BlockProbe=[&](int Lane,FVector P,FVector Extent)
+        Require(Clear==Tests&&Tests+Blocked==Courses*24&&Blocked<=6,
+            FString::Printf(TEXT("%d obstacles x four faces x two distances x three yaws = %d/%d (%d occupied starts)"),Courses,Clear,Tests,Blocked));
+        Require(Rear==Courses*4&&Far==Courses*4,FString::Printf(TEXT("reject back %d and out of range %d"),Rear,Far));
+        if(!Field)
         {
-            auto* B=Walls[Lane];
-            auto* Extra=GetWorld()->SpawnActor<ARidgeBarrier>(B->GetActorLocation()+P,FRotator::ZeroRotator);
-            Extra->Shape->SetBoxExtent(Extent,true);
-            Place(B->GetActorLocation()-FVector(B->HalfSize.X+40,0,0),FRotator::ZeroRotator);
-            FRidgeTransit Plan;
-            const bool Stopped=!Ch->CanTraverse(Plan);
-            Extra->SetActorEnableCollision(false);Extra->Destroy();
-            return Stopped;
-        };
-        Require(BlockProbe(2,{0,0,201},{41,60,8}),TEXT("ceiling obstructs high climb"));
-        Require(BlockProbe(0,{78,0,35},{13,48,45}),TEXT("obstructed far landing blocks vault"));
+            FRidgeTransit TooHigh;
+            Place(Walls[8]->GetActorLocation()-FVector(0,156,0),FRotator(0,90,0));
+            Require(!Ch->CanTraverse(TooHigh),TEXT("two metre wall remains out of reach from ground"));
+            // Add a new obstruction *after* level construction, so a hard-coded lane path cannot pass this check.
+            auto BlockProbe=[&](int Lane,FVector P,FVector Extent)
+            {
+                auto* B=Walls[Lane];
+                auto* Extra=GetWorld()->SpawnActor<ARidgeBarrier>(B->GetActorLocation()+P,FRotator::ZeroRotator);
+                Extra->Shape->SetBoxExtent(Extent,true);
+                Place(B->GetActorLocation()-FVector(B->HalfSize.X+40,0,0),FRotator::ZeroRotator);
+                FRidgeTransit Plan;
+                const bool Stopped=!Ch->CanTraverse(Plan);
+                Extra->SetActorEnableCollision(false);Extra->Destroy();
+                return Stopped;
+            };
+            Require(BlockProbe(2,{0,0,201},{41,60,8}),TEXT("ceiling obstructs high climb"));
+            Require(BlockProbe(0,{78,0,35},{13,48,45}),TEXT("obstructed far landing blocks vault"));
+        }
         bAutoManageActiveCameraTarget=false;
         auto* Cam=GetWorld()->SpawnActor<ACameraActor>();
         Cam->GetCameraComponent()->SetFieldOfView(60);
@@ -130,21 +186,26 @@ void ARidgeController::ClimbBench()
             for(auto Axis:{TEXT("_x"),TEXT("_y"),TEXT("_z")})StrideData+=FString(TEXT(","))+Bone+Axis;
         StrideData+=TEXT("\n");Subtest=0;Advance();return;
     }
-    if(Subtest>=UE_ARRAY_COUNT(Trials))
+    if(Subtest>=Count)
     {
-        Require((Ch->Record()->LaneBits&15)==15&&!bCaptured,TEXT("all four recorded and cursor free"));
-        const auto Path=FPaths::ProjectSavedDir()/TEXT("RidgeTests/ledge.csv");
+        if(Field)Require(!(Ch->Record()->LaneBits&15)&&!bCaptured,TEXT("field obstacles never grant court credit or capture mouse"));
+        else Require((Ch->Record()->LaneBits&15)==15&&!bCaptured,TEXT("all four recorded and cursor free"));
+        const auto Path=FPaths::ProjectSavedDir()/(Field?TEXT("RidgeTests/terrain.csv"):TEXT("RidgeTests/ledge.csv"));
         Require(FFileHelper::SaveStringToFile(StrideData,*Path,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM),TEXT("write ledge telemetry"));
         EndBench();return;
     }
     const auto& Trial=Trials[Subtest];
     auto* B=Walls[Trial.Lane];
-    const auto Lip=B->GetActorLocation()+FVector(-B->HalfSize.X,0,B->HalfSize.Z);
+    const auto Axis=FRotator(0,B->GetActorRotation().Yaw+Trial.Side*90,0);
+    const float FaceDepth=Trial.Side%2?B->HalfSize.Y:B->HalfSize.X;
+    const auto Lip=B->GetActorLocation()+Axis.RotateVector(FVector(-FaceDepth,0,B->HalfSize.Z));
+    const bool Low=Field?(Trial.Lane==9||Trial.Lane==15)&&Trial.Side%2==0:
+        Trial.Lane==0;
     if(Stage==1)
     {
         ResetHeld();Forward=Side=0;bSprintLock=bTapSprint=false;
-        Place(Lip-FVector(Trial.Range,0,0),FRotator(0,Trial.Yaw,0));
-        if(Subtest==10){Ch->Pack()->Change(ERidgeItem::Scanner,1);Tap(EKeys::One);Tap(EKeys::H);}
+        Place(Lip+Axis.RotateVector(FVector(-Trial.Range,Trial.Offset,0)),Axis+FRotator(0,Trial.Yaw,0));
+        if(!Field&&Subtest==10){Ch->Pack()->Change(ERidgeItem::Scanner,1);Tap(EKeys::One);Tap(EKeys::H);}
         FrameTimes.Reset();MaxZ=0;ClockProbe=0;ProbeOrigin=FVector::ZeroVector;
         Advance();return;
     }
@@ -152,7 +213,7 @@ void ARidgeController::ClimbBench()
     {
         auto Focus=Ch->FootPoint()+FVector(19,0,81);
         if(Ch->Transit.IsClimb())Focus.Z=FMath::Lerp(Focus.Z,Lip.Z+35,0.49);
-        const auto At=Focus+FVector(Subtest==4?156:-84,Subtest%2?352:-352,41);
+        const auto At=Focus+Axis.RotateVector(FVector(Subtest==4?156:-84,Subtest%2?352:-352,41));
         Cam->SetActorLocationAndRotation(At,(Focus-At).Rotation());
     }
     if(Stage==2)
@@ -167,7 +228,7 @@ void ARidgeController::ClimbBench()
         {
             if(!bObserved)
             {
-                if(Trial.Run&&Lip.X-Ch->GetActorLocation().X>107)return;
+                if(Trial.Run&&Axis.UnrotateVector(Lip-Ch->GetActorLocation()).X>107&&Elapsed<.8f)return;
                 Tap(EKeys::SpaceBar);bObserved=true;ClockProbe=Overall;return;
             }
             if(Overall-ClockProbe<.12)return;
@@ -178,7 +239,7 @@ void ARidgeController::ClimbBench()
     if(Stage==4)
     {
         if(!Ch->Transit.IsClimb()&&Elapsed<.96f)return;
-        Require(Ch->Transit.IsClimb()&&Ch->Transit.Lane==Trial.Lane&&(!Trial.Air||Ch->Transit.Start.Z>101),
+        Require(Ch->Transit.Kind==(Low?ERidgeAction::Vault:ERidgeAction::Climb)&&Ch->Transit.Lane==Trial.Lane&&(!Trial.Air||Ch->Transit.Start.Z>101),
             FString::Printf(TEXT("catch trial=%d lane=%d airborne=%d"),Subtest,Trial.Lane,Trial.Air));
         Inject(EKeys::SpaceBar,false);
         if(Trial.Run)Inject(EKeys::W,false);
@@ -195,12 +256,12 @@ void ARidgeController::ClimbBench()
             Tap(EKeys::LeftShift);
             Require(Ch->Transit.IsClimb()&&Ch->Stance==ERidgeStance::Standing,TEXT("release and Shift cannot replace committed climb"));bObserved=true;
         }
-        if(Render&&Subtest<=6)
+        if(Render&&(Subtest<=6||Subtest==11||Subtest==16))
         {
             const float Frames[]={.19f,.31f,.43f,.55f,.67f,.77f,.88f};
             if(FrameTimes.Num()<UE_ARRAY_COUNT(Frames)&&A>=Frames[FrameTimes.Num()])
             {
-                if(Subtest<=2||FrameTimes.Num()==3)TakeFrame(FString::Printf(TEXT("ledge-%02d-%d"),Subtest,FrameTimes.Num()));
+                if(Subtest<=2||FrameTimes.Num()==3)TakeFrame(FString::Printf(TEXT("%s-%02d-%d"),Field?TEXT("terrain"):TEXT("ledge"),Subtest,FrameTimes.Num()));
                 FrameTimes.Add(A);
             }
         }
@@ -211,7 +272,7 @@ void ARidgeController::ClimbBench()
         StrideData+=FString::Printf(TEXT("%d,%.4f,%.4f,%.3f,%.2f,%.2f,%.2f,%.2f"),Subtest,Elapsed,A,Depth,Point.X,Point.Y,Point.Z,Ground);
         for(auto Bone:{TEXT("Pelvis"),TEXT("Head"),TEXT("Hand_L"),TEXT("Hand_R"),TEXT("Shin_L"),TEXT("Shin_R"),TEXT("Foot_L"),TEXT("Foot_R")})
         {
-            const auto P=Mesh->GetSocketLocation(Bone)-Lip;
+            const auto P=Axis.UnrotateVector(Mesh->GetSocketLocation(Bone)-Lip);
             StrideData+=FString::Printf(TEXT(",%.3f,%.3f,%.3f"),P.X,P.Y,P.Z);
         }
         StrideData+=TEXT("\n");
@@ -220,10 +281,9 @@ void ARidgeController::ClimbBench()
     }
     if(Stage==6&&Elapsed>.37f)
     {
-        const auto Delta=Ch->FootPoint()-Lip;
-        const bool Low=Trial.Lane==0;
+        const auto Delta=Axis.UnrotateVector(Ch->FootPoint()-Lip);
         Require(Movement->IsMovingOnGround()&&FMath::Abs(Ch->FootPoint().Z-(Low?0:Lip.Z))<2&&
-            (Low?Delta.X>B->HalfSize.X*2+30:Delta.X>10&&Delta.X<B->HalfSize.X*2-10),
+            (Low?Delta.X>FaceDepth*2+30:Delta.X>10&&Delta.X<FaceDepth*2-10),
             FString::Printf(TEXT("trial %d exits at %.1f %.1f %.1f"),Subtest,Delta.X,Delta.Y,Delta.Z));
         if(Measure)Require(MaxZ<1.f&&ClockProbe>-1.5,FString::Printf(TEXT("trial %d skin wall=%.2f cm floor=%.2f cm"),Subtest,MaxZ,ClockProbe));
         ++Subtest;Advance(1);

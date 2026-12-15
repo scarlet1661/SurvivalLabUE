@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Movement','Climb','Stride','Reel','Pair','Route','Profile','Input','Audio','Rival','Fog','Recover','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace')][string]$Case='Movement',
+    [ValidateSet('Movement','Climb','Terrain','Stride','Reel','Pair','Route','Profile','Input','Audio','Rival','Fog','Recover','Career','CareerRead','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace')][string]$Case='Movement',
     [string]$Engine='',
     [string]$Game='',
     [int]$Width=1440,[int]$Height=810,
@@ -23,11 +23,16 @@ if($Game){
   $exe=(Get-Item -LiteralPath $Game).FullName
   $project=@()
   $win64=Split-Path -Parent $exe
+  $nested=Join-Path $win64 'SurvivalLab\Binaries\Win64\SurvivalLab.exe'
+  if(Test-Path -LiteralPath $nested){
+      throw 'Supply the Win64 game directly under SurvivalLab\Binaries\Win64 for unattended checks. The outer launcher starts a separate process.'
+  }
+  Test-FogBinary $exe
   $receipt=Join-Path $win64 'SurvivalLab.target'
   if(Test-Path -LiteralPath $receipt){Test-FogTarget $receipt}
 } else {
   $Engine=Resolve-FogEngine -EnginePath $Engine
-  Test-FogTarget "$root\Binaries\Win64\SurvivalLabEditor.target"
+  Test-FogTarget "$root\Binaries\Win64\SurvivalLabEditor.target" -EnginePath $Engine
   $exe=(Get-Item -LiteralPath (Join-Path $Engine 'Binaries\Win64\UnrealEditor-Cmd.exe')).FullName
   $project=@('"'+(Join-Path $root 'SurvivalLab.uproject')+'"')
 }
@@ -71,28 +76,34 @@ try {
         Wait-RidgeProcess $a
         Wait-RidgeProcess $b
         $serverLines=Get-Content -LiteralPath $server.File
+        if(!($serverLines -match 'FOGLINE_ENGINE 5\.9\.\d+\s')){throw 'Server did not start with UE 5.9.'}
         if(($serverLines|Select-String -Pattern 'Join succeeded:').Count -lt 2){throw 'Missing joins in server log'}
         if($serverLines -match 'Ensure condition failed|Fatal error|LogTemp: Error:'){throw 'Server reported an error'}
     } else {
-        $which=@{Movement='-RidgeCheck';Climb='-RidgeClimb';Stride='-RidgeStride';Reel='-RidgeReel';Route='-RidgeRoute';Profile='-RidgeProfile';Input='-RidgeInput';Audio='-RidgeAudio';Rival='-RidgeRival';Fog='-RidgeFog';Recover='-RidgeRecover';Gates='-RidgeGates';Contest='-RidgeContest';Visitor='-RidgeContest';VisitorPlay='-RidgeFog'}[$Case]
+        $which=@{Movement='-RidgeCheck';Climb='-RidgeClimb';Terrain='-RidgeFog';Stride='-RidgeStride';Reel='-RidgeReel';Route='-RidgeRoute';Profile='-RidgeProfile';Input='-RidgeInput';Audio='-RidgeAudio';Rival='-RidgeRival';Fog='-RidgeFog';Career='-RidgeFog';CareerRead='-RidgeFog';Recover='-RidgeRecover';Gates='-RidgeGates';Contest='-RidgeContest';Visitor='-RidgeContest';VisitorPlay='-RidgeFog'}[$Case]
         if($Case -in 'Signal','RouteRace'){$which='-RidgeContest'}
         $paramsList=@('-game',$which)
-        if($Case -in 'Fog','Recover','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace'){
+        if($Case -in 'Fog','Recover','Career','CareerRead','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Terrain'){
+            if($Case -in 'Career','CareerRead'){
+                $paramsList+=@('-RidgeCareer')
+                if($Case -eq 'CareerRead'){$paramsList+=@('-RidgeReviewLedger')}
+            }
+            if($Case -eq 'Terrain'){$paramsList=@('/Game/Ridge/Maps/NorthRidge','-RidgeTerrain')+$paramsList}
             if($Case -eq 'Signal'){$paramsList+=@('-RidgeSignal')}
             if($Case -eq 'RouteRace'){$paramsList+=@('-RidgeObserve')}
-            # Only the recovery case should ever share the formal route's history.
-            $testSlot=if($Case -in 'Fog','Recover','VisitorPlay'){"Proof_$Suffix"}else{"${Case}_$Suffix"}
+            # Each reader reopens only its own matching writer's proof slots.
+            $testSlot=if($Case -in 'Fog','Recover','VisitorPlay'){"Proof_$Suffix"}elseif($Case -in 'Career','CareerRead'){"Career_$Suffix"}else{"${Case}_$Suffix"}
             if($testSlot.Length -gt 48){throw 'Use a shorter test suffix to keep slot names unique.'}
             $paramsList+=@("-RidgeSlot=$testSlot","-RidgeGrade=$Rank")
             if($Case -in 'Visitor','VisitorPlay'){$paramsList+=@('-RidgeVisitor')}
             if($NoFrames){$paramsList+=@('-RidgeNoFrames')}
         }
         else {$paramsList=@('/Game/Ridge/Maps/Ridge06')+$paramsList}
-        if($Case -eq 'Climb' -and $Geometry){if($Game){throw 'Geometry requires the editor CPU buffers'};$paramsList+=@('-RidgeGeometry')}
+        if($Case -in 'Climb','Terrain' -and $Geometry){if($Game){throw 'Geometry requires the editor CPU buffers'};$paramsList+=@('-RidgeGeometry')}
         if($Case -in 'Stride','Climb' -and $NoFrames){$paramsList+=@('-RidgeNoFrames')}
         if($Case -eq 'Stride' -and $Stops){$paramsList+=@('-RidgeStops')}
         if($Case -ne 'Profile'){$paramsList+=@('-UseFixedTimeStep',"-FPS=$FixedRate")}
-        $single=Start-RidgeProcess $Case $paramsList (!$NoFrames -and $Case -in 'Reel','Profile','Route','Rival','Climb','Stride','Fog','Gates','Contest','Visitor','VisitorPlay')
+        $single=Start-RidgeProcess $Case $paramsList (!$NoFrames -and $Case -in 'Reel','Profile','Route','Rival','Climb','Terrain','Stride','Fog','Career','Gates','Contest','Visitor','VisitorPlay')
         Wait-RidgeProcess $single
     }
 } finally {

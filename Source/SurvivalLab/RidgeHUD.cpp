@@ -1,5 +1,6 @@
 #include "RidgeController.h"
 #include "FogRun.h"
+#include "FogStyle.h"
 #include "RidgeSession.h"
 #include "RidgeCharacter.h"
 #include "Engine/Canvas.h"
@@ -13,9 +14,9 @@
 
 namespace
 {
-    const FLinearColor Chalk(.89f,.94f,.91f,1),Grey(.47f,.59f,.6f,1),Mint(.16f,.88f,.65f,1),
-        Orange(1,.34f,.075f,1),Card(.013f,.027f,.038f,.91f),Deep(.009f,.018f,.025f,.97f),
-        Border(.096f,.15f,.17f,.91f),Active(.087f,.245f,.226f,.99f);
+    const FLinearColor Chalk=FogStyle::Ivory,Grey=FogStyle::Ash,Mint=FogStyle::Moss,
+        Orange=FogStyle::Brass,Card=FogStyle::Shade,Deep=FogStyle::Carbon,
+        Border=FogStyle::Rule,PressedFill=FogStyle::SelectedInk;
     FString TimeText(float Seconds)
     {
         int32 N=FMath::Max(0,FMath::FloorToInt(Seconds*100));
@@ -29,7 +30,7 @@ void ARidgeHUD::Ink(float X,float Y,float A,float B,FLinearColor C,float T)
 void ARidgeHUD::Label(const FString& Text,float X,float Y,float Size,FLinearColor Tint,bool Centre)
 {
     if(Text.IsEmpty())return;
-    const float Points=FMath::Max(7.f,FMath::RoundToFloat(Scale*Size*.625f));
+    const float Points=FMath::Max(7.f,FMath::RoundToFloat(Scale*Size*.673f));
     // Canvas requires a live UFont, even when the Slate constructor accepts a composite font.
     const FSlateFontInfo Face(GEngine->GetLargeFont(),Points,Size>20?TEXT("Bold"):TEXT("Regular"));
     FCanvasTextItem TextRun(FVector2D(FMath::RoundToDouble(Left+X*Scale),FMath::RoundToDouble(Top+Y*Scale)),FText::FromString(Text),Face,Tint);
@@ -39,9 +40,9 @@ void ARidgeHUD::Label(const FString& Text,float X,float Y,float Size,FLinearColo
 void ARidgeHUD::Box(float X,float Y,float W,float H,const FString& Text,FKey Key,bool Lit)
 {
     const bool Hover=CursorPos.X>=X&&CursorPos.Y>=Y&&CursorPos.X<=X+W&&CursorPos.Y<=Y+H;
-    Panel(X,Y,W,H,Hover?Border:Lit?Active:Card);
-    if(Hover||Lit)Panel(X,Y+H-2,W,2,Hover?Orange:Mint);
-    Label(Text,X+W*.5f,Y+H*.5f-8.5f,17,Hover?Chalk:Lit?Mint:Chalk,true);
+    Panel(X,Y,W,H,Hover?Border:Lit?PressedFill:Card);
+    if(Hover||Lit)Panel(X,Y,3,H,Hover?Chalk:Orange);
+    if(!Text.IsEmpty())Label(Text,X+W*.5f,Y+H*.5f-9,17,Hover?Chalk:Lit?FogStyle::Warm:Chalk,true);
     Buttons.Add({FVector2D(X,Y),FVector2D(W,H),Key});
 }
 bool ARidgeHUD::DispatchClick(float X,float Y)
@@ -87,32 +88,56 @@ void ARidgeHUD::DrawHUD()
         Label(PC->Message,Width*.5f,At+7,17,Chalk,true);
     }
 }
+bool ARidgeHUD::ShowLedge(ARidgeCharacter* Ch,float Y)
+{
+    if(!Ch||Ch->Transit.IsBusy()||Ch->Stance!=ERidgeStance::Standing||Ch->Reach)
+    {
+        HintUntil=-1;
+        return false;
+    }
+    // Cache only the on-screen hint. Pressing Space and the authority always
+    // re-evaluate the actual route and landing with the current collision scene.
+    const float Now=GetWorld()->GetTimeSeconds();
+    const bool Flying=Ch->GetCharacterMovement()->IsFalling();
+    if(HintOwner.Get()!=Ch||Now>=HintUntil||(HintLedge.IsClimb()&&HintLedge.bAirCatch!=Flying))
+    {
+        HintOwner=Ch;
+        HintUntil=Now+(Flying||Ch->Sprinting()?.048f:.098f);
+        Ch->CanTraverse(HintLedge);
+    }
+    if(!HintLedge.IsClimb())return false;
+    const TCHAR* Text=HintLedge.bAirCatch?TEXT("再按住空格    空中抓边"):
+        HintLedge.Kind==ERidgeAction::Vault?TEXT("按住空格    翻越"):TEXT("按住空格    攀上平台");
+    Box(Width*.5f-116,Y,232,39,Text,EKeys::SpaceBar,true);
+    return true;
+}
 void ARidgeHUD::InField(ARidgeController* PC,ARidgeCharacter* Ch)
 {
     auto* R=Ch->Record();const auto& V=Ch->Vitals->Status;
     const bool Secured=R->Pack->Pieces(ERidgeItem::Relay)>0;
     const auto Goal=Secured?ERidgeStation::Return:ERidgeStation::Recorder;
-    const FString Mode=Ch->View==ERidgeCamera::Follow?TEXT("CHASE"):Ch->View==ERidgeCamera::Front?TEXT("FRONT"):TEXT("EYES");
+    const FString Mode=Ch->View==ERidgeCamera::Follow?TEXT("跟随"):Ch->View==ERidgeCamera::Front?TEXT("正面"):TEXT("第一人称");
     if(Ch->View==ERidgeCamera::Front&&Ch->bClose)
     {
-        Box(36,Height-68,162,36,TEXT("C   Change view"),EKeys::C);
-        Box(204,Height-68,123,36,TEXT("J   Framing"),EKeys::J,true);
+        Box(36,Height-68,162,36,TEXT("C   切换镜头"),EKeys::C);
+        Box(204,Height-68,123,36,TEXT("J   近景"),EKeys::J,true);
         return;
     }
-    Panel(30,26,338,100,Card); Panel(30,26,4,100,Orange);
-    Label(TEXT("RIDGE   /   06"),50,37,22,Chalk);
-    Label(TEXT("FIELD  TRIAL"),221,41,14,Mint);
+    Wash(0,0,Width,158,FogStyle::Carbon,FLinearColor(.005f,.006f,.004f,0),true);
+    Wash(0,Height-147,Width,147,FLinearColor(.005f,.006f,.004f,0),FogStyle::Carbon,true);
+    Mark(48,30,37,Orange);
+    Label(TEXT("北岭  /  06"),99,37,22,Chalk);
+    Label(TEXT("基地训练场"),221,41,14,Mint);
     Ink(50,69,347,69,Border,1);
-    Label(Secured?TEXT("Return the log to the orange gate"):R->Passed()?TEXT("Collect the relay log beyond the walls"):TEXT("Clear any lane    /    Hold W + SPACE"),50,80,17,Chalk);
+    Label(Secured?TEXT("将记录带回起点"):R->Passed()?TEXT("到墙后领取中继记录"):TEXT("向前靠近障碍，按住空格攀爬"),50,80,17,Chalk);
     for(int I=0;I<4;++I)
     {
         Panel(51+I*76,109,66,4,R->LaneBits&(1<<I)?Mint:Border);
     }
     const float T=R->StartTimeSeconds>0?Ch->Clock()-R->StartTimeSeconds:0;
-    Panel(Width-251,26,221,68,Card);
     Label(TimeText(T),Width-235,34,29,Chalk);
-    Label(FString::Printf(TEXT("LAP  %02d"),R->Finishes+1),Width-114,42,15,Mint);
-    Label(R->BestSeconds>0?TEXT("BEST   ")+TimeText(R->BestSeconds):TEXT("BEST   --:--.--"),Width-234,69,14,Grey);
+    Label(FString::Printf(TEXT("第 %02d 圈"),R->Finishes+1),Width-114,42,15,Mint);
+    Label(R->BestSeconds>0?TEXT("最佳   ")+TimeText(R->BestSeconds):TEXT("最佳   --:--.--"),Width-234,69,14,Grey);
     Label(Mode,Width-111,69,14,Grey);
     const bool Reader=R->Pack->bScanner;
     if((R->Passed()||Secured||Reader)&&Ch->View!=ERidgeCamera::Front)
@@ -125,31 +150,26 @@ void ARidgeHUD::InField(ARidgeController* PC,ARidgeCharacter* Ch)
             const FVector P=Project(Loc+FVector(0,0,158));
             if(P.Z<=0||P.X/Scale<94||P.Y/Scale<125||P.X/Scale>Width-94||P.Y/Scale>Height-119)continue;
             const float X=P.X/Scale,Y=P.Y/Scale;
-            const FString S=It->Kind==ERidgeStation::Recorder?TEXT("RELAY"):It->Kind==ERidgeStation::Return?TEXT("RETURN"):It->Kind==ERidgeStation::Supply?TEXT("SUPPLY"):It->Kind==ERidgeStation::Locker?TEXT("LOAD"):It->Kind==ERidgeStation::Depot?TEXT("DEPOT"):TEXT("DUMMY");
+            const FString S=It->Kind==ERidgeStation::Recorder?TEXT("中继"):It->Kind==ERidgeStation::Return?TEXT("起点"):It->Kind==ERidgeStation::Supply?TEXT("补给"):It->Kind==ERidgeStation::Locker?TEXT("负重"):It->Kind==ERidgeStation::Depot?TEXT("基地"):TEXT("人偶");
             Panel(X-55,Y-21,110,23,Card);Label(FString::Printf(TEXT("%s  %.0fm"),*S,(Loc-Ch->GetActorLocation()).Size2D()*.01f),X,Y-17,14,It->Kind==Goal?Mint:Chalk,true);
             Ink(X-5,Y+4,X,Y+10,Chalk,2);Ink(X,Y+10,X+5,Y+4,Chalk,2);
         }
     }
     const float Base=Height-96;
-    const FString Status=Ch->Transit.IsClimb()?TEXT("TRAVERSE"):Ch->Transit.Kind==ERidgeAction::Slide?TEXT("SLIDE"):
-        Ch->GetCharacterMovement()->IsFalling()?TEXT("AIR"):Ch->Stance==ERidgeStance::Prone?TEXT("PRONE"):Ch->Stance==ERidgeStance::Low?TEXT("CROUCH"):
-        Ch->GetVelocity().Size2D()<4?TEXT("STAND"):Ch->Sprinting()?TEXT("SPRINT"):Ch->bWalk?TEXT("WALK"):TEXT("RUN");
-    Panel(30,Base,249,68,Card);
+    const FString Status=Ch->Transit.IsClimb()?TEXT("攀爬"):Ch->Transit.Kind==ERidgeAction::Slide?TEXT("滑行"):
+        Ch->GetCharacterMovement()->IsFalling()?TEXT("腾空"):Ch->Stance==ERidgeStance::Prone?TEXT("趴下"):Ch->Stance==ERidgeStance::Low?TEXT("下蹲"):
+        Ch->GetVelocity().Size2D()<4?TEXT("站立"):Ch->Sprinting()?TEXT("冲刺"):Ch->bWalk?TEXT("步行"):TEXT("跑步");
     Label(Status,46,Base+9,17,Chalk);
     Label(FString::Printf(TEXT("%.1f m/s"),Ch->GetVelocity().Size2D()*.01),136,Base+10,15,Grey);
     Label(FString::Printf(TEXT("%d"),FMath::RoundToInt(V.Stamina)),229,Base+9,16,Mint);
     Panel(46,Base+34,217,5,Border); Panel(46,Base+34,2.17f*V.Stamina,5,V.Stamina<25?Orange:Mint);
-    Label(FString::Printf(TEXT("%.1f kg     /     %d cells free"),R->Pack->Kg(),R->Pack->Capacity-R->Pack->Occupied()),46,Base+45,14,Grey);
-    Box(Width-362,Height-66,113,38,TEXT("TAB   Pack"),EKeys::Tab,Reader);
-    Box(Width-243,Height-66,96,38,TEXT("C   View"),EKeys::C);
-    Box(Width-141,Height-66,111,38,TEXT("F1   Guide"),EKeys::F1);
+    Label(FString::Printf(TEXT("%.1f kg     /     余 %d 格"),R->Pack->Kg(),R->Pack->Capacity-R->Pack->Occupied()),46,Base+45,14,Grey);
+    Box(Width-362,Height-66,113,38,TEXT("Tab   背包"),EKeys::Tab,Reader);
+    Box(Width-243,Height-66,96,38,TEXT("C   视角"),EKeys::C);
+    Box(Width-141,Height-66,111,38,TEXT("F1   帮助"),EKeys::F1);
     if(const auto* Station=Ch->Nearest())Box(Width*.5f-142,Height-70,284,39,TEXT("F     ")+Station->Prompt(Ch),EKeys::F,true);
-    else
-    {
-        FRidgeTransit Plan;
-        if(Ch->CanTraverse(Plan))Box(Width*.5f-109,Height-70,218,38,Plan.Kind==ERidgeAction::Vault?TEXT("Hold SPACE    /   Vault"):TEXT("Hold SPACE    /   Climb"),EKeys::SpaceBar,true);
-        else if(!PC->bCaptured)Box(Width*.5f-122,Height-67,244,36,TEXT("L    /    Click to look around"),EKeys::L);
-    }
+    else if(!ShowLedge(Ch,Height-70)&&!PC->bCaptured&&!Ch->Transit.IsBusy())
+        Box(Width*.5f-122,Height-67,244,36,TEXT("L    控制或释放视角"),EKeys::L);
     if(Ch->View==ERidgeCamera::Eye)
     {
         Panel(Width*.5f-2,Height*.5f-2,4,4,Chalk);
@@ -161,13 +181,13 @@ void ARidgeHUD::BagView(ARidgeController* PC,ARidgeCharacter* Ch)
     auto* R=Ch->Record();auto* P=R->Pack.Get();
     const float X=(Width-940)*.5f,Y=(Height-584)*.5f;
     Panel(0,0,Width,Height,FLinearColor(.006f,.014f,.016f,.57f));
-    Panel(X,Y,940,584,Deep);Panel(X,Y,940,3,Mint);
-    Label(TEXT("FIELD  /  PACK"),X+32,Y+25,31,Chalk);
-    Label(FString::Printf(TEXT("%.1f / %.0f kg    |    %d / %d cells"),P->Kg(),P->MaxKg,P->Occupied(),P->Capacity),X+312,Y+34,18,Grey);
-    Box(X+765,Y+22,141,37,TEXT("TAB    Close"),EKeys::Tab);
+    Panel(X,Y,940,584,Deep);Panel(X+33,Y+80,876,1,Border);
+    Label(TEXT("训练背包"),X+32,Y+25,31,Chalk);
+    Label(FString::Printf(TEXT("%.1f / %.0f kg     %d / %d 格"),P->Kg(),P->MaxKg,P->Occupied(),P->Capacity),X+312,Y+34,18,Grey);
+    Box(X+765,Y+22,141,37,TEXT("Tab    关闭"),EKeys::Tab);
     Ink(X+32,Y+81,X+908,Y+81,Border);
-    Label(TEXT("CONTENTS"),X+32,Y+100,16,Mint);
-    Label(TEXT("QTY           LOAD"),X+289,Y+100,15,Grey);
+    Label(TEXT("物品"),X+32,Y+100,16,Mint);
+    Label(TEXT("数量          重量"),X+289,Y+100,15,Grey);
     for(int32 I=0;I<6;++I)
     {
         const ERidgeItem Item=ERidgeItem(I);const int N=P->Pieces(Item);
@@ -181,15 +201,15 @@ void ARidgeHUD::BagView(ARidgeController* PC,ARidgeCharacter* Ch)
         if(I==5&&P->bScanner)Label(P->bLeftHand?TEXT("[L]"):TEXT("[R]"),X+232,V+12,15,Mint);
     }
     for(int32 I=0;I<P->Capacity;++I)Panel(X+32+(I%20)*20,Y+445+(I/20)*12,17,8,I<P->Occupied()?Mint:Border);
-    Box(X+32,Y+483,229,47,TEXT("ENTER    Use / equip"),EKeys::Enter,true);
-    Box(X+271,Y+483,162,47,TEXT("DEL    Remove"),EKeys::Delete);
-    Label(TEXT("Select a row with the mouse or arrow keys"),X+32,Y+544,15,Grey);
+    Box(X+32,Y+483,229,47,TEXT("Enter    使用或装配"),EKeys::Enter,true);
+    Box(X+271,Y+483,162,47,TEXT("Del    放下"),EKeys::Delete);
+    Label(TEXT("鼠标或方向键选择物品"),X+32,Y+544,15,Grey);
     Ink(X+464,Y+105,X+464,Y+543,Border);
-    Box(X+496,Y+99,183,35,TEXT("Your condition"),EKeys::Left,!PC->bHealth);
-    Box(X+688,Y+99,217,35,TEXT("Training dummy"),EKeys::Right,PC->bHealth);
+    Box(X+496,Y+99,183,35,TEXT("自身状态"),EKeys::Left,!PC->bHealth);
+    Box(X+688,Y+99,217,35,TEXT("训练人偶"),EKeys::Right,PC->bHealth);
     auto* D=Ch->Partner();
     auto* Subject=PC->bHealth?D:Ch;
-    if(!Subject||Subject->Vitals->Status.Zones.Num()!=7){Label(TEXT("Waiting for partner"),X+530,Y+202,20,Grey);return;}
+    if(!Subject||Subject->Vitals->Status.Zones.Num()!=7){Label(TEXT("等待人偶就位"),X+530,Y+202,20,Grey);return;}
     const auto& V=Subject->Vitals->Status;
     const float A=X+596,B=Y+175;
     auto Tone=[&](int I){return V.Zones[I]<80?Orange:Mint;};
@@ -230,49 +250,49 @@ void ARidgeHUD::BagView(ARidgeController* PC,ARidgeCharacter* Ch)
         Ink(A+S*10,B+203,A+S*24,B+203,Card,2);
         Ink(A+S*18,B+256,A+S*26,B+256,Card,1.5f);
     }
-    const TCHAR* Names[]={TEXT("Head"),TEXT("Chest"),TEXT("Left arm"),TEXT("Right arm"),TEXT("Left leg"),TEXT("Right leg"),TEXT("Core")};
+    const TCHAR* Names[]={TEXT("头部"),TEXT("胸部"),TEXT("左臂"),TEXT("右臂"),TEXT("左腿"),TEXT("右腿"),TEXT("腹部")};
     for(int I=0;I<7;++I)
     {
         Label(Names[I],X+694,B+I*38,17,Chalk);
-        Label(V.Zones[I]<80?TEXT("Check"):TEXT("Ready"),X+849,B+I*38,16,Tone(I));
+        Label(V.Zones[I]<80?TEXT("待处理"):TEXT("正常"),X+849,B+I*38,16,Tone(I));
         Panel(X+694,B+23+I*38,210,2,Border);Panel(X+694,B+23+I*38,2.10f*V.Zones[I],2,Tone(I));
     }
     Ink(X+498,Y+477,X+907,Y+477,Border);
-    Label(PC->bHealth?(V.bAssisted?TEXT("Drill complete"):TEXT("Use the wrap and patch beside the dummy")):FString::Printf(TEXT("Stamina  %.0f      /      Hydration  %.0f"),V.Stamina,V.Hydration),X+497,Y+499,18,Chalk);
-    Label(TEXT("Left / right   Switch health view"),X+497,Y+544,15,Grey);
+    Label(PC->bHealth?(V.bAssisted?TEXT("训练完成"):TEXT("在人偶旁使用训练绷带和修复贴")):FString::Printf(TEXT("体力  %.0f      /      水分  %.0f"),V.Stamina,V.Hydration),X+497,Y+499,18,Chalk);
+    Label(TEXT("左右方向键切换状态图"),X+497,Y+544,15,Grey);
 }
 void ARidgeHUD::Guide(ARidgeController* PC,ARidgeCharacter* Ch)
 {
-    Panel(0,0,Width,Height,FLinearColor(.006f,.012f,.018f,.54f));
+    Panel(0,0,Width,Height,FogStyle::Veil);
     const float X=Width*.5f,Y=Height*.5f;
     if(PC->bMenu)
     {
         Panel(X-266,Y-232,532,464,Deep);Panel(X-266,Y-232,532,3,Orange);
-        Label(TEXT("RIDGE 06    /    SETTINGS"),X-234,Y-198,26,Chalk);
-        Label(TEXT("The session stays live while you adjust controls."),X-234,Y-153,17,Grey);
-        Label(FString::Printf(TEXT("Look sensitivity      %.1f"),PC->Sensitivity),X-234,Y-88,21,Chalk);
+        Label(TEXT("基地设置    /    06"),X-234,Y-198,26,Chalk);
+        Label(TEXT("调整设置时训练场会继续运行。"),X-234,Y-153,17,Grey);
+        Label(FString::Printf(TEXT("视角灵敏度     %.1f"),PC->Sensitivity),X-234,Y-88,21,Chalk);
         Box(X+92,Y-97,64,40,TEXT("-"),EKeys::Left);Box(X+167,Y-97,64,40,TEXT("+"),EKeys::Right);
-        Label(FString::Printf(TEXT("Sound effects        %d%%"),FMath::RoundToInt(100*PC->Volume)),X-234,Y-26,21,Chalk);
+        Label(FString::Printf(TEXT("游戏音量        %d%%"),FMath::RoundToInt(100*PC->Volume)),X-234,Y-26,21,Chalk);
         Box(X+92,Y-35,64,40,TEXT("-"),EKeys::Down);Box(X+167,Y-35,64,40,TEXT("+"),EKeys::Up);
-        Box(X-234,Y+52,465,46,TEXT("ESC      Resume, cursor released"),EKeys::Escape,true);
-        Box(X-234,Y+111,220,43,TEXT("HOME    Restart lap"),EKeys::Home);
-        Box(X-2,Y+111,233,43,TEXT("F     Exit to desktop"),EKeys::F);
-        Label(TEXT("Click the field or press L to capture again."),X-234,Y+181,16,Grey);
+        Box(X-234,Y+52,465,46,TEXT("Esc      继续训练并释放鼠标"),EKeys::Escape,true);
+        Box(X-234,Y+111,220,43,TEXT("Home    重置本圈"),EKeys::Home);
+        Box(X-2,Y+111,233,43,TEXT("F     退出游戏"),EKeys::F);
+        Label(TEXT("点击空地或按 L 再次控制视角。"),X-234,Y+181,16,Grey);
         return;
     }
-    Panel(X-490,Y-282,980,564,Deep);Panel(X-490,Y-282,980,3,Mint);
-    Label(TEXT("FIELD  GUIDE"),X-454,Y-249,32,Chalk);
-    Box(X+303,Y-246,147,36,TEXT("F1    Close"),EKeys::F1);
-    Label(TEXT("Climb a numbered obstacle, take the relay log on the far side and return to the orange gate."),X-454,Y-190,19,Chalk);
+    Panel(X-490,Y-282,980,564,Deep);Panel(X-455,Y-199,907,1,Border);
+    Label(TEXT("训练指南"),X-454,Y-249,32,Chalk);
+    Box(X+303,Y-246,147,36,TEXT("F1    关闭"),EKeys::F1);
+    Label(TEXT("越过任意编号障碍，领取墙后的中继记录，再返回起点。按 F6 回到行动基地。"),X-454,Y-190,19,Chalk);
     const TCHAR* A[][2]={
-        {TEXT("W A S D"),TEXT("Move   /   Ctrl to walk")},{TEXT("Caps / W twice"),TEXT("Sprint")},{TEXT("Shift"),TEXT("Crouch   /   Slide while sprinting")},{TEXT("Z"),TEXT("Prone   /   Sprint to drop fast")},{TEXT("Tap Space"),TEXT("Jump on release")},{TEXT("Hold Space"),TEXT("Vault or climb from a clear face")},{TEXT("Q / E"),TEXT("Lean   /   Alt for slow lean")},{TEXT("Alt + A / D"),TEXT("Step out and back")},{TEXT("Z, Q / E, Space"),TEXT("Dodge from prone")}};
+        {TEXT("W A S D"),TEXT("移动，Ctrl 慢走")},{TEXT("Caps / 双击 W"),TEXT("冲刺")},{TEXT("Shift"),TEXT("蹲下，冲刺中滑行")},{TEXT("Z"),TEXT("趴下，冲刺中快速卧倒")},{TEXT("点按空格"),TEXT("松开时起跳")},{TEXT("按住空格"),TEXT("翻越，跳起再按可抓边")},{TEXT("Q / E"),TEXT("探身，Alt 缓慢探身")},{TEXT("Alt + A / D"),TEXT("跨步与收回")},{TEXT("Z, Q / E, Space"),TEXT("趴下后侧闪")}};
     const TCHAR* B[][2]={
-        {TEXT("L / Esc"),TEXT("Capture   /   Release and settings")},{TEXT("Middle drag"),TEXT("Look independently")},{TEXT("C / J"),TEXT("Change camera   /   Framing")},{TEXT("F"),TEXT("Use a nearby station")},{TEXT("Tab / B"),TEXT("Pack   /   Dummy condition")},{TEXT("1 / 4 / H"),TEXT("Reader   /   Stow   /   Change hand")},{TEXT("M"),TEXT("Mirror your pose on the dummy")},{TEXT("F2 to F5"),TEXT("Restart at a practice lane")},{TEXT("Home"),TEXT("Restart at the entrance")}};
+        {TEXT("L / Esc"),TEXT("控制视角，释放并打开设置")},{TEXT("按住中键"),TEXT("自由观察")},{TEXT("C / J"),TEXT("视角与景别")},{TEXT("F"),TEXT("与附近设施互动")},{TEXT("Tab / B"),TEXT("背包与人偶状态")},{TEXT("1 / 4 / H"),TEXT("启用、收起、换手")},{TEXT("M"),TEXT("人偶镜像动作")},{TEXT("F2 至 F5"),TEXT("在指定攀爬道起步")},{TEXT("Home"),TEXT("回到入口")}};
     for(int I=0;I<9;++I)
     {
         const float Row=Y-129+I*37;
         Label(A[I][0],X-454,Row,17,Mint); Label(A[I][1],X-295,Row,17,Chalk);
         Label(B[I][0],X+23,Row,17,Mint); Label(B[I][1],X+165,Row,17,Chalk);
     }
-    Label(TEXT("A lane restart ends the active lap. Equipment and best times last for this session."),X-454,Y+228,17,Grey);
+    Label(TEXT("换道会重置本圈计时。当前训练期间保留装备和最佳成绩。"),X-454,Y+228,17,Grey);
 }

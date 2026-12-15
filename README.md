@@ -14,7 +14,7 @@ Unreal Engine 5.9.0，Win64。开发以此工程为准。网页工作台与《�
 .\Tools\OpenEditor.ps1
 ```
 
-也可直接双击根目录 [BuildEditor.cmd](BuildEditor.cmd) 编译，成功后用 UE 打开 [SurvivalLab.uproject](SurvivalLab.uproject)。默认地图为 /Game/Ridge/Maps/Fogline，基地常驻加载 Ridge06 子关卡，出击前往 NorthRidge。需要独立版就运行 `.\Tools\Package.ps1`，产物在 Package/Windows。所有 .uasset 和 .umap 都使用 Git LFS。不要把 Saved、Intermediate、Binaries 或安装包提交到仓库。
+也可直接双击根目录 [BuildEditor.cmd](BuildEditor.cmd) 编译，成功后用 UE 打开 [SurvivalLab.uproject](SurvivalLab.uproject)。默认地图为 /Game/Ridge/Maps/Fogline，基地常驻加载 Ridge06 子关卡，出击前往 NorthRidge。需要独立版就运行 `.\Tools\Package.ps1`，产物在 Package59/Windows。所有 .uasset 和 .umap 都使用 Git LFS。不要把 Saved、Intermediate、Binaries 或安装包提交到仓库。
 
 ## 北岭转运站
 

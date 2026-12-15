@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from field_mesh import *
-coal='122631'; grey='637578';pale='e7e8d6';edge='d46838';steel='42525c'
+coal='282c2b'; grey='707367';pale='d1cdb0';edge='bb7b42';steel='4b514b'
 p=Vector((-1232,-349,0))
 def piece(x,y,z,w,d,h,c,m='Enamel'):
     box(p+Vector((x,y,z)),(w,d,h),c,m)
@@ -35,13 +35,13 @@ for i in range(6):
     piece(-13,0,121+16*i,1,154,1,'476775')
 way=[(-69,-4),(-43,-4),(-32,19),(9,19),(27,-4),(66,-4)]
 for (y0,z0),(y1,z1) in zip(way,way[1:]):
-    beam(p+Vector((-10,y0,161+z0)),p+Vector((-10,y1,161+z1)),2,2,'5de0c2','Glow')
+    beam(p+Vector((-10,y0,161+z0)),p+Vector((-10,y1,161+z1)),2,2,'afc49a','Glow')
 for y,z in way:
     piece(-9,y,161+z,2,4,4,'f3c05b','Glow')
 for j in [-1,1]:
     piece(22,96*j,102,45,64,8,steel)
     for k in range(4):piece(22,96*j+k*11-16,107,35,6,2,coal)
-    for k in range(3):piece(36,k*14+j*91,109,4,8,1,'7ecfbb','Glow')
+    for k in range(3):piece(36,k*14+j*91,109,4,8,1,'b6d1a3','Glow')
 piece(38,0,103,24,91,5,'243842')
 for k in range(4):
     for j in range(14):

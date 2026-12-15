@@ -25,7 +25,9 @@ void AFogRun::Plan(int32 Id)
     const bool Ready=Who.Collected>=(6+Id%3*2)||Full||Who.Value()>=6100||TimeLeft()<55||ShouldBank;
     const bool Loaded=Who.Cargo.Num()||Who.Order==2||Who.bEcho;
     const bool Return=Loaded&&(Ready||Who.Link<26+S.Level*7||Who.Decision>11);
-    int32 Goal=-1;
+    int32 Goal=RivalContract(Who,Reserve);
+    if(Goal<0)
+    {
     if(Return)Goal=NearestGate(Who);
     else if(Expert&&Who.Decision==0)Goal=Here.X<0?3:4;
     else if(Expert&&!Who.Visited.Contains(Fog::Relay)&&S.RelayBy<0&&Who.Collected>2)Goal=Fog::Relay;
@@ -63,6 +65,7 @@ void AFogRun::Plan(int32 Id)
             else{Who.Visited.Reset();Who.NextPlan=S.Elapsed+.55f;return;}
         }
     }
+    }
     const bool IsExit=Goal>=Fog::West&&Goal<=Fog::Air;
     const bool Shortcut=(Expert&&Who.Switches==0)||(Who.Decision+Id)%4<=S.Level+1;
     const auto Route=Path.To(Here,Spot(Goal),!IsExit,Shortcut);
@@ -87,14 +90,19 @@ void AFogRun::TickPilot(FFogRunner& Who)
     if(!AI||!Ch||!Who.IsActive()||Ch->Transit.IsBusy()||Who.Activity!=EFogActivity::None)return;
     if(Who.Exit!=-1)
     {
-        if(AI->IsRacing())AI->StopRace();
+        AI->Watch();
         return;
     }
+    if(AttendGoal(Who))return;
     if(Who.Charge<=0||(AI->SkillRank>0&&Who.Charge<=AI->SkillRank+1&&!AI->HasContact()&&S.Elapsed-Who.LastHit>1.7f))
     {Action(Who.Id,EFogActivity::Charge);return;}
     if(Who.Link<=Fog::Skill(S.Level,AI->bExpert).Recovery&&Ch->Pack()->Pieces(ERidgeItem::Patch)>0&&S.Elapsed-Who.LastHit>1.48f-.18f*AI->SkillRank)
     {
         Action(Who.Id,EFogActivity::Mend);return;
+    }
+    if(Who.Link<65&&Ch->Pack()->Pieces(ERidgeItem::Patch)==0&&Who.Count(0)&&Who.Count(2))
+    {
+        Recycle(Who.Id);return;
     }
     const FVector Here=Ch->FootPoint();
     if(FVector::DistSquared2D(Here,Who.Watched)>104*104){Who.LastMoved=S.Elapsed;Who.Watched=Here;}

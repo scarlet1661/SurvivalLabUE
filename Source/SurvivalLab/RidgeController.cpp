@@ -45,7 +45,7 @@ void ARidgeController::BeginPlay()
         }
     }
     SetMix(Volume);
-    if(!InFog()&&Page==EFogPage::Field)Notice(TEXT("RIDGE 06     /     W + hold SPACE to climb     /     F1 controls"));
+    if(!InFog()&&Page==EFogPage::Field)Notice(TEXT("基地 06     /     W 靠近并按住空格攀爬，F1 查看操作"));
 }
 void ARidgeController::EndPlay(const EEndPlayReason::Type Why)
 {
@@ -101,7 +101,7 @@ void ARidgeController::SetupInputComponent()
         EKeys::Right,EKeys::Enter,EKeys::Delete,EKeys::Home,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,
         EKeys::MouseScrollUp,EKeys::MouseScrollDown,EKeys::Equals,EKeys::Hyphen,EKeys::V,EKeys::B,EKeys::R,
         EKeys::F6,EKeys::G,EKeys::I,EKeys::K,EKeys::N,EKeys::P,EKeys::T,EKeys::U,EKeys::Y,EKeys::Two,EKeys::Three,
-        EKeys::Five,EKeys::Six,EKeys::LeftBracket,EKeys::RightBracket};
+        EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::X,EKeys::LeftBracket,EKeys::RightBracket};
     for(const FKey& K:Keys)
     {
         InputComponent->BindKey(K,IE_Pressed,this,&ARidgeController::Key).bExecuteWhenPaused=true;
@@ -186,7 +186,7 @@ void ARidgeController::Key(FKey K)
         if(K==EKeys::Enter||K==EKeys::Delete)
         {
             if(Ch->Pack()&&Ch->Pack()->Pieces(ERidgeItem(Selected)))Ch->ServerItem(ERidgeItem(Selected),K==EKeys::Delete);
-            else Notice(TEXT("Empty slot   /   Restock at supply"));
+            else Notice(TEXT("此格为空，请到补给处领取"));
         }
         return;
     }

@@ -13,7 +13,7 @@ sc.unit_settings.length_unit='CENTIMETERS'
 rng=random.Random(160519)
 Y=Vector((0,1,0));X=Vector((1,0,0));Z=Vector((0,0,1))
 planes=[];colliders=[];stations=[];files=[]
-MATS=('Concrete','Enamel','Wood','Leaf','Glass','Peak','Glow','Sky','Rubber')
+MATS=('Concrete','Enamel','Wood','Leaf','Glass','Peak','Glow','Sky','Rubber','Asphalt','RoadPaint','Needles','Rush','Dirt','Water','Fir')
 M={n:bpy.data.materials.new(n) for n in MATS}
 @functools.lru_cache(None)
 def linear(s):
@@ -22,7 +22,10 @@ def linear(s):
 def dye(c,k):
     if isinstance(c,str):c=linear(c)
     return tuple(min(1,max(.0004,t*k)) for t in c)
-def face(p,c,m='Concrete',uv=162):
+repeat={'Concrete':287,'Asphalt':367,'Enamel':158,'Glass':273,'Wood':211,'Rubber':79,
+        'RoadPaint':113,'Needles':110,'Rush':85,'Dirt':208,'Water':624}
+def face(p,c,m='Concrete',uv=None):
+    if uv is None:uv=repeat.get(m,162)
     if isinstance(c,str):c=linear(c)
     if isinstance(c,tuple):c=[c]*len(p)
     if not all(len(i)==3 for i in c) or len(c)!=len(p):raise ValueError(c)
@@ -83,6 +86,25 @@ def sign(label,at,w,h,col='e5ebdc',right=Y,up=Z,m='Enamel'):
         bpy.data.objects.remove(ob,do_unlink=True);bpy.data.meshes.remove(mesh);bpy.data.curves.remove(f)
     a=Vector(at)
     for tri in glyph[label]:face([a+right*(u*w)+up*(v*h) for u,v in reversed(tri)],col,m)
+def chamfer(p,size,col,mat='Enamel',cut=2.4,yaw=0):
+    # Field-moulded cases and stamped panel rebates. No protrusion outside the given bounds.
+    p=Vector(p);a=math.radians(yaw);f=X*cos(a)+Y*sin(a);r=-X*sin(a)+Y*cos(a)
+    w,d,h=[v*.5 for v in size];cut=min(cut,w*.46,d*.46,h*.7)
+    rings=[]
+    for z,offset in [(-h,.61*cut),(-h+cut,0),(h-cut,0),(h,.61*cut)]:
+        u,v,k=w-offset,d-offset,cut-offset*.57
+        rings.append([p+f*x+r*y+Z*z for x,y in ((-u+k,-v),(u-k,-v),(u,-v+k),(u,v-k),
+            (u-k,v),(-u+k,v),(-u,v-k),(-u,-v+k))])
+    face(rings[0][::-1],dye(col,.63),mat)
+    for j,(low,high) in enumerate(zip(rings,rings[1:])):
+        for i in range(8):
+            face([low[i-1],low[i],high[i],high[i-1]],dye(col,(.68,.94,1.09)[j]*(1 if i%2 else .91)),mat)
+    face(rings[-1],col,mat)
+def card(p,d,up,bottom,top,mat='Rush'):
+    # UV corners are explicit so a sprig can grow along a hanging branch in any direction.
+    p=Vector(p)
+    face((p-d*.5,p+d*.5,p+d*.5+up,p-d*.5+up),[dye(bottom,.78),bottom,top,dye(top,.91)],mat,
+         [(0.,0.),(1.,0.),(1.,1.),(0.,1.)])
 def export(name):
     used=[i for i in MATS if any(p[2]==i for p in planes)]
     verts=[];polys=[];tints=[];mapuv=[];slots=[]
@@ -90,11 +112,25 @@ def export(name):
         n=len(pts);start=len(verts);p=pts[0];ax=pts[1]-p;bx=pts[-1]-p
         if ax.cross(bx).length<.00001:continue
         ax.normalize();bx=(bx-ax*ax.dot(bx)).normalized()
-        for pt,c in zip(pts[::-1],cols[::-1]):
+        # Textured concrete is continuous in world space across the expansion joints.
+        # Lines and drains keep their own UVs. Explicit card and sky coordinates are preserved.
+        explicit=isinstance(scale,(list,tuple))
+        horizontal=not explicit and mat in ('Concrete','Asphalt','RoadPaint','Dirt','Water') and abs(ax.z)<.04 and abs(bx.z)<.04
+        vertical=not explicit and mat in ('Concrete','Enamel','Wood') and (abs(ax.z)>.95 or abs(bx.z)>.95)
+        for index,(pt,c) in enumerate(zip(pts[::-1],cols[::-1])):
             verts.append((pt.x,-pt.y,pt.z));v=pt-p
-            mapuv.append((ax.dot(v)/scale+.00067*p.y,bx.dot(v)/scale+.0013*p.x))
+            if explicit:mapuv.append(scale[n-index-1])
+            elif horizontal:mapuv.append(((pt.x*.96-pt.y*.28)/scale+.112,(pt.y*.96+pt.x*.28)/scale+.164))
+            elif vertical:
+                across=bx if abs(ax.z)>.95 else ax
+                mapuv.append((across.dot(pt)/scale+.00069*p.x,pt.z/scale+.00147*p.y))
+            else:mapuv.append((ax.dot(v)/scale+.00067*p.y,bx.dot(v)/scale+.0013*p.x))
+            if mat in ('Concrete','Enamel','Wood','Rubber') and vertical:
+                # Capillary darkening. No screen-space colour grade on the character or sky.
+                c=dye(c,.62+.38*min(1.,max(0.,pt.z/39.)))
             tints.extend((*c,1.))
         polys.append(tuple(range(start,start+n)));slots.append(used.index(mat))
+    assert not any(k not in MATS for k in used)
     mesh=bpy.data.meshes.new(name);mesh.from_pydata(verts,[],polys)
     assert all(p.area>.000001 for p in mesh.polygons)
     mesh.uv_layers.new(name='Surface').data.foreach_set('uv',np.asarray(mapuv,'f4').ravel())

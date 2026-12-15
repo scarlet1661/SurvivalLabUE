@@ -1,5 +1,6 @@
 #include "RidgeCharacter.h"
 #include "RidgeController.h"
+#include "FogRecord.h"
 #include "RidgeSession.h"
 #include "Net/UnrealNetwork.h"
 #include "EngineUtils.h"
@@ -7,7 +8,6 @@
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
-#include "Components/StaticMeshComponent.h"
 #include "Components/AudioComponent.h"
 #include "Sound/SoundWave.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -26,10 +26,6 @@ ARidgeCharacter::ARidgeCharacter(const FObjectInitializer& O):
     GetMesh()->SetGenerateOverlapEvents(false);
     GetMesh()->SetCastShadow(true);
     GetMesh()->VisibilityBasedAnimTickOption=EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
-    Scanner=CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Field reader"));
-    Scanner->SetupAttachment(GetMesh());
-    Scanner->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Scanner->SetVisibility(false);
     bReplicates=true;
     SetNetUpdateFrequency(48);
     SetMinNetUpdateFrequency(18);
@@ -62,11 +58,6 @@ void ARidgeCharacter::BeginPlay()
         UE_LOG(LogTemp,Display,TEXT("Ridge mesh bones=%d morphs=%d materials=%d"),Ref.GetNum(),BodyAsset->GetMorphTargets().Num(),BodyAsset->GetMaterials().Num());
     }
     else UE_LOG(LogTemp,Error,TEXT("BodyAsset missing on %s"),*GetName());
-    if(ScannerAsset)
-    {
-        Scanner->SetStaticMesh(ScannerAsset);
-        Scanner->AttachToComponent(GetMesh(),FAttachmentTransformRules::SnapToTargetNotIncludingScale,TEXT("Hand_R"));
-    }
     UpdateCapsule();
     if(bMannequin)
     {
@@ -168,7 +159,7 @@ void ARidgeCharacter::ServerUse_Implementation()
     if(auto* S=Nearest())
     {
         if(S->Activate(this))MulticastCollect();
-    }else Say(TEXT("Move closer to a station"));
+    }else Say(TEXT("靠近设施后再互动"));
 }
 void ARidgeCharacter::ServerItem_Implementation(ERidgeItem I,bool Drop)
 {
@@ -176,34 +167,34 @@ void ARidgeCharacter::ServerItem_Implementation(ERidgeItem I,bool Drop)
     if(!B||!B->Pieces(I)||Transit.IsBusy()||bMannequin)return;
     if(Drop)
     {
-        if(I==ERidgeItem::Relay){Say(TEXT("Return the log at the orange gate"));return;}
-        if(B->Change(I,-1))Say(TEXT("Removed   /   ")+URidgePack::Label(I));
+        if(I==ERidgeItem::Relay){Say(TEXT("在起点归还记录"));return;}
+        if(B->Change(I,-1))Say(TEXT("已放下   ")+URidgePack::Label(I));
     }
     else if(I==ERidgeItem::Canteen)
     {
-        if(Vitals->Status.Hydration>99.5&&Vitals->Status.Stamina>99){Say(TEXT("Already refreshed"));return;}
+        if(Vitals->Status.Hydration>99.5&&Vitals->Status.Stamina>99){Say(TEXT("当前无需补充水分"));return;}
         if(!B->Change(I,-1))return;
         Vitals->Status.Hydration=FMath::Min(100.f,Vitals->Status.Hydration+32);
-        Vitals->Status.Stamina=FMath::Min(100.f,Vitals->Status.Stamina+40);Say(TEXT("Water   /   Stamina restored"));
+        Vitals->Status.Stamina=FMath::Min(100.f,Vitals->Status.Stamina+40);Say(TEXT("已补充水分与体力"));
     }
     else if(I==ERidgeItem::Patch||I==ERidgeItem::Wrap)
     {
         auto* D=Partner();
         const ARidgeStation* S=Nearest();
-        if(!D||!S||S->Kind!=ERidgeStation::Mannequin){Say(TEXT("Bring this to the training dummy"));return;}
-        if(!D->Vitals->Assist(I)){Say(TEXT("Already clear   /   F restarts drill"));return;}
+        if(!D||!S||S->Kind!=ERidgeStation::Mannequin){Say(TEXT("请到训练人偶旁使用"));return;}
+        if(!D->Vitals->Assist(I)){Say(TEXT("人偶状态良好，按 F 重新训练"));return;}
         verify(B->Change(I,-1));
         Record()->bServiced=D->Vitals->Status.bAssisted;
-        Say(Record()->bServiced?TEXT("Dummy drill complete"):TEXT("Region clear   /   Inspect health map"));
+        Say(Record()->bServiced?TEXT("人偶训练完成"):TEXT("该部位已处理，可查看状态图"));
     }
     else if(I==ERidgeItem::Scanner){ServerCameraRig_Implementation(!B->bScanner);return;}
-    else {Say(I==ERidgeItem::Weight?TEXT("Ballast active   /   Remove at the locker"):TEXT("Return to the orange gate"));return;}
+    else {Say(I==ERidgeItem::Weight?TEXT("负重训练中，到储物柜归还"):TEXT("请返回起点"));return;}
     MulticastCollect();Record()->ForceNetUpdate();
 }
 void ARidgeCharacter::ServerCameraRig_Implementation(bool Equip)
 {
     if(!Pack()||Transit.IsBusy())return;
-    if(Equip&&!Pack()->Pieces(ERidgeItem::Scanner)){Say(TEXT("Collect a field kit first"));return;}
+    if(Equip&&!Pack()->Pieces(ERidgeItem::Scanner)){Say(TEXT("先领取训练包"));return;}
     Pack()->bScanner=Equip;
     Record()->ForceNetUpdate();MulticastCollect();
 }
@@ -211,7 +202,7 @@ void ARidgeCharacter::ServerHand_Implementation()
 {
     if(!Pack())return;
     Pack()->bLeftHand=!Pack()->bLeftHand;
-    Say(Pack()->bLeftHand?TEXT("Left hand"):TEXT("Right hand"));
+    Say(Pack()->bLeftHand?TEXT("左手"):TEXT("右手"));
     Record()->ForceNetUpdate();
 }
 void ARidgeCharacter::ServerMirror_Implementation()
@@ -219,7 +210,7 @@ void ARidgeCharacter::ServerMirror_Implementation()
     if(auto* D=Partner())
     {
         D->Mirrored=D->Mirrored==this?nullptr:this;D->ForceNetUpdate();
-        Say(D->Mirrored?TEXT("Dummy   /   Mirror pose"):TEXT("Dummy   /   Independent"));
+        Say(D->Mirrored?TEXT("人偶    镜像动作"):TEXT("人偶    独立训练"));
     }
 }
 void ARidgeCharacter::ServerResetLane_Implementation(int32 Lane)
@@ -235,7 +226,7 @@ void ARidgeCharacter::ServerResetLane_Implementation(int32 Lane)
         Dest.Z=93; Angle=Block->GetActorRotation();
     }
     if(GetWorld()->OverlapBlockingTestByChannel(Dest,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(Spec.Radius,Spec.StandingHeight*.5f),FCollisionQueryParams(SCENE_QUERY_STAT(ResetLane),false,this)))
-    {Say(TEXT("Entry occupied"));return;}
+    {Say(TEXT("入口被占用"));return;}
     LastLaneReset=Clock();
     GetCharacterMovement()->StopMovementImmediately();
     Transit=FRidgeTransit();Stance=ERidgeStance::Standing;OnRep_Stance();
@@ -251,7 +242,7 @@ void ARidgeCharacter::ServerResetLane_Implementation(int32 Lane)
         R->LaneBits=0;R->StartTimeSeconds=0;R->ForceNetUpdate();
     }
     ForceNetUpdate();
-    Say(Lane<0?TEXT("Start line   /   Timing reset"):FString::Printf(TEXT("Lane 0%d   /   Hold W + SPACE"),Lane+1));
+    Say(Lane<0?TEXT("返回起点    已重置计时"):FString::Printf(TEXT("第 0%d 道    按住 W 和空格"),Lane+1));
 }
 void ARidgeCharacter::ResetCamera()
 {
@@ -335,6 +326,14 @@ void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)
             Target=Feet+FVector::UpVector*(FMath::Lerp(94.f,149.f,Zoom)-Pose.Crouch*(27+Zoom*21)-Pose.Prone*(62+Zoom*51))+Right*(Pose.Reach*38+Pose.Lean*10);
             Boom.Yaw+=180;Boom.Pitch=FMath::Clamp(Heading.Pitch*.48-5.,-50.,17.);
             Eye=Target-Boom.Vector()*FMath::Lerp(338.f,147.f,Zoom);
+            if(const auto* PC=Cast<ARidgeController>(Controller);PC&&PC->Page==EFogPage::Depot)
+            {
+                // A longer lens in the depot avoids exaggerating the head. Keep the
+                // same live character, world pose and collision sweep as the court.
+                Target=Feet+FVector::UpVector*(96.f-Pose.Crouch*27-Pose.Prone*62);
+                Eye=Target+Front*452+Right*121+FVector::UpVector*31;
+                Out.FOV=43.f;
+            }
         }
         else
         {

@@ -104,6 +104,7 @@ public:
     void AudioBench();
     void RivalBench();
     void FogBench();
+    void CareerBench();
     void RouteBench(bool Profile);
     void Inject(FKey Button,bool Down);
     void InjectLook(float X,float Y);
@@ -128,6 +129,11 @@ public:
     bool DrawFog(ARidgeController* PC,ARidgeCharacter* Ch);
     void EnterFog(ARidgeController* PC);
     void Depot(ARidgeController* PC);
+    void Wash(float X,float Y,float W,float H,FLinearColor A,FLinearColor B,bool Vertical=false);
+    void Mark(float X,float Y,float D,FLinearColor Tint);
+    void CargoIcon(int32 Id,float X,float Y,float D,FLinearColor Tint);
+    void SelectRow(float X,float Y,float W,float H,int32 Item,int32 ChoiceIndex);
+    void PaperWindow(float X,float Y,float W,float H,const FString& Name,const FString& Code);
     void FogField(ARidgeController* PC,AFogRun* Run);
     void FogInventory(ARidgeController* PC,AFogRun* Run);
     void FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W,float H,bool bFull);
@@ -136,6 +142,10 @@ public:
     void BagView(ARidgeController* PC,ARidgeCharacter* Ch);
     void Guide(ARidgeController* PC,ARidgeCharacter* Ch);
     void InField(ARidgeController* PC,ARidgeCharacter* Ch);
+    bool ShowLedge(ARidgeCharacter* Ch,float Y);
+    TWeakObjectPtr<ARidgeCharacter> HintOwner;
+    FRidgeTransit HintLedge;
+    float HintUntil=-1;
     float Scale=1,Width=0,Height=0,Left=0,Top=0;
     FVector2D CursorPos=FVector2D(-1,-1);
 };

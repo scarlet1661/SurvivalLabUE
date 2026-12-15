@@ -10,7 +10,6 @@ class URidgePack;
 class URidgeVitals;
 class ARidgePlayerState;
 class ARidgeStation;
-class UStaticMeshComponent;
 class USoundWave;
 class ARidgeController;
 
@@ -48,9 +47,7 @@ public:
 
     UPROPERTY(EditDefaultsOnly,BlueprintReadOnly,Category=Motion) FRidgeMovementSpec Spec;
     UPROPERTY(VisibleAnywhere,BlueprintReadOnly,Category=Condition) TObjectPtr<URidgeVitals> Vitals;
-    UPROPERTY(VisibleAnywhere,BlueprintReadOnly,Category=Ridge) TObjectPtr<UStaticMeshComponent> Scanner;
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category=Ridge) TObjectPtr<USkeletalMesh> BodyAsset;
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category=Ridge) TObjectPtr<UStaticMesh> ScannerAsset;
     UPROPERTY(EditDefaultsOnly,BlueprintReadOnly,Category=Audio) TMap<FName,TObjectPtr<USoundWave>> Sounds;
     UPROPERTY(BlueprintReadOnly,Category=Motion) FRidgePose Pose;
     UPROPERTY(ReplicatedUsing=OnRep_Stance,BlueprintReadOnly,Category=Motion) ERidgeStance Stance=ERidgeStance::Standing;

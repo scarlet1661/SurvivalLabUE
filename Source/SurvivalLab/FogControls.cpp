@@ -2,6 +2,8 @@
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "FogRun.h"
+#include "FogCareer.h"
+#include "Kismet/KismetSystemLibrary.h"
 #include "Kismet/GameplayStatics.h"
 #include "Camera/PlayerCameraManager.h"
 
@@ -36,7 +38,7 @@ void ARidgeController::ViewPage(EFogPage NewPage)
             else{Ch->View=TrainingView;Ch->bClose=bTrainingZoom;}
             if(PlayerCameraManager)PlayerCameraManager->UpdateCamera(0.f);
         }
-        if(NewPage==EFogPage::Inventory||NewPage==EFogPage::District)Ch->Cue(TEXT("unzip"),.19f);
+        if(NewPage==EFogPage::Inventory||NewPage==EFogPage::Transfer||NewPage==EFogPage::District)Ch->Cue(TEXT("unzip"),.19f);
         else if(!WasField&&GoingBack)Ch->Cue(TEXT("zip"),.13f);
     }
     bHelp=bMenu=bBag=bHealth=false;
@@ -87,25 +89,95 @@ bool ARidgeController::FogKey(FKey K)
             return true;
         }
         if(Page==EFogPage::Field)return false;
+        if(Page==EFogPage::SellConfirm)
+        {
+            if(Back||Ok)
+            {
+                if(Ok)V->Sell(-1);
+                ViewPage(EFogPage::Warehouse);
+            }
+            return true;
+        }
+        if(Page==EFogPage::ExitGame)
+        {
+            if(Back)ViewPage(EFogPage::Settings);
+            else if(Ok&&!bTesting)UKismetSystemLibrary::QuitGame(this,this,EQuitPreference::Quit,false);
+            return true;
+        }
+        if(Page==EFogPage::Settings)
+        {
+            if(Back||Ok||K==EKeys::P)ViewPage(EFogPage::Depot);
+            else if(K==EKeys::Home)ViewPage(EFogPage::ExitGame);
+            else if(Prev||Next)Sensitivity=FMath::Clamp(Sensitivity+(Prev?-.1f:.1f),.2f,2.f);
+            else if(Up||Down)SetMix(Volume+(Down?-.1f:.1f));
+            V->Sensitivity=Sensitivity;V->Volume=Volume;
+            return true;
+        }
+        if(Page==EFogPage::Contracts)
+        {
+            if(Prev||Up||Next||Down)Choice=(Choice+(Prev||Up?Fog::Guilds:1))%(Fog::Guilds+1);
+            if(Ok||Back||K==EKeys::Q)
+            {
+                if(Ok)
+                {
+                    V->Contract=Choice==Fog::Guilds?-1:Choice;
+                    V->Report.Reset();
+                    Ch->Cue(TEXT("paper"),.23f);
+                }
+                ViewPage(EFogPage::Depot);
+            }
+            return true;
+        }
+        if(Page==EFogPage::Workshop)
+        {
+            if(Back||K==EKeys::R){ViewPage(EFogPage::Depot);return true;}
+            if(K==EKeys::Tab){V->Report.Reset();ViewPage(EFogPage::Warehouse);return true;}
+            if(Prev||Up||Next||Down){Choice=(Choice+(Prev||Up?Fog::Devices-1:1))%Fog::Devices;V->Report.Reset();}
+            if(K==EKeys::X){if(V->Craft(Choice))Ch->Cue(TEXT("seal"),.3f);}
+            if(Ok)
+            {
+                if(V->Module==Choice){V->Module=-1;V->Report=TEXT("已卸下组件。");}
+                else if(V->bPractice||V->Ledger.Modules[Choice]>0)
+                {
+                    V->Module=Choice;
+                    V->Report=V->bPractice?TEXT("已装配试用件，本局不消耗库存。"):TEXT("已装配，下次正式行动扣除一件。");
+                }
+                else V->Report=TEXT("库存不足，按 X 制作组件。");
+            }
+            return true;
+        }
         if(Page==EFogPage::Warehouse)
         {
-            if(K==EKeys::Tab||Back){ViewPage(EFogPage::Depot);return true;}
+            if(K==EKeys::Tab||Back){V->Report.Reset();ViewPage(EFogPage::Depot);return true;}
+            if(K==EKeys::R){V->Report.Reset();ViewPage(EFogPage::Workshop);Choice=FMath::Max(0,V->Module);return true;}
             if(Up||Down)Choice=(Choice+(Up?Fog::Slots-1:1))%Fog::Slots;
             if(Ok)V->Sell(Choice);
-            if(K==EKeys::Y)V->Sell(-1);
+            if(K==EKeys::Y)
+            {
+                if(V->Ledger.Quantity())ViewPage(EFogPage::SellConfirm);
+                else V->Report=TEXT("仓库没有可出售的物资。");
+            }
+            if(K==EKeys::V)V->Deliver();
             if(K==EKeys::U)V->Upgrade(false);
             if(K==EKeys::I)V->Upgrade(true);
             return true;
         }
         if(Back){ViewPage(EFogPage::Field);return true;}
         if(Ok){Deploy();return true;}
-        if(K==EKeys::Tab&&!V->Suspended()){V->Report.Reset();ViewPage(EFogPage::Warehouse);return true;}
+        if(K==EKeys::P){ViewPage(EFogPage::Settings);return true;}
         if(V->Suspended())return true;
+        if(K==EKeys::Tab){V->Report.Reset();ViewPage(EFogPage::Warehouse);return true;}
+        if(K==EKeys::Q){ViewPage(EFogPage::Contracts);Choice=V->Contract<0?Fog::Guilds:V->Contract;return true;}
+        if(K==EKeys::R){V->Report.Reset();ViewPage(EFogPage::Workshop);Choice=FMath::Max(0,V->Module);return true;}
         if(Prev||Next)V->Level=(V->Level+(Prev?2:1))%3;
         if(Up||Down)V->Kit=(V->Kit+(Up?2:1))%3;
         if(K==EKeys::G)
         {
-            if(!V->bWriteBlocked)V->bPractice=!V->bPractice;
+            if(!V->bWriteBlocked)
+            {
+                V->bPractice=!V->bPractice;
+                if(!V->bPractice&&V->Module>=0&&!V->Ledger.Modules[V->Module])V->Module=-1;
+            }
             else Notice(V->Report);
         }
         return true;
@@ -155,10 +227,24 @@ bool ARidgeController::FogKey(FKey K)
             if(Return&&bWasActive)SetCapture(true);
             return true;
         }
+        if(Page==EFogPage::Transfer)
+        {
+            if(Up||Down)Choice=(Choice+(Up?Fog::Slots-1:1))%Fog::Slots;
+            if(Ok)Run->TakeOne(Run->Player(),Choice);
+            if(K==EKeys::Delete)Run->Stow(Choice);
+            if(K==EKeys::G||K==EKeys::F)
+            {
+                ViewPage(EFogPage::Field);
+                if(K==EKeys::F)Run->Use(0);
+                if(bWasActive)SetCapture(true);
+            }
+            return true;
+        }
         if(Page==EFogPage::Inventory)
         {
             if(Up||Down)Choice=(Choice+(Up?Fog::Slots-1:1))%Fog::Slots;
             if(Ok)Run->Protect(Choice);
+            if(K==EKeys::X)Run->Recycle(0);
             if(K==EKeys::Delete)Run->Remove(Choice);
             if(K==EKeys::H){ViewPage(EFogPage::Field);Run->Action(0,EFogActivity::Mend);}
             if(K==EKeys::T){ViewPage(EFogPage::Field);Ch->ServerItem(ERidgeItem::Canteen,false);}
@@ -167,13 +253,14 @@ bool ARidgeController::FogKey(FKey K)
         if(Page==EFogPage::District)
         {
             auto& S=Run->R();
-            if(Prev||Next||Up||Down)S.Focus=(S.Focus+(Prev||Up?5:1))%6;
+            if(Prev||Next||Up||Down)S.Focus=(S.Focus+(Prev||Up?6:1))%7;
             if(K==EKeys::One)S.Focus=0;
             if(K==EKeys::Two)S.Focus=1;
             if(K==EKeys::Three)S.Focus=2;
             if(K==EKeys::Four)S.Focus=3;
             if(K==EKeys::Five)S.Focus=4;
             if(K==EKeys::Six)S.Focus=5;
+            if(K==EKeys::Seven)S.Focus=6;
             const int32 Id=Run->Objective();
             Run->Hint=Run->Path.To(Ch->FootPoint(),Run->Spot(Id),Id<Fog::West||Id>=Fog::FirstDrop,false);
             Run->NextHint=0;
@@ -187,6 +274,18 @@ bool ARidgeController::FogKey(FKey K)
     if(K==EKeys::F1){ViewPage(EFogPage::Instructions);return true;}
     if(K==EKeys::M){ViewPage(EFogPage::District);return true;}
     if(K==EKeys::Tab||K==EKeys::B){ViewPage(EFogPage::Inventory);return true;}
+    if(K==EKeys::G)
+    {
+        auto& W=Run->Player();
+        const auto* Bin=Run->R().Cache(Run->Near(W));
+        if(!Bin||Bin->ClaimedBy>=0||!Bin->bSearched||Ch->Transit.IsBusy()||W.Activity!=EFogActivity::None)
+        {
+            Notice(TEXT("请靠近已搜索的物资箱。"));return true;
+        }
+        ViewPage(EFogPage::Transfer);
+        Choice=Bin->Contents.IsEmpty()?0:Bin->Contents[0];
+        return true;
+    }
     if(K==EKeys::F){Run->Use(0);return true;}
     if(K==EKeys::H&&(Held.Contains(EKeys::LeftAlt)||Held.Contains(EKeys::RightAlt))){Ch->ServerHand();return true;}
     if(K==EKeys::H||K==EKeys::Four){Run->Action(0,EFogActivity::Mend);return true;}
@@ -200,7 +299,7 @@ bool ARidgeController::FogKey(FKey K)
         Ch->bClose=true;return true;
     }
     if(K==EKeys::N){ViewCycle();return true;}
-    if(K==EKeys::C){Ch->PressShift();bSprintLock=bTapSprint=false;return true;}
+    if(K==EKeys::C){if(!Ch->Transit.IsBusy()){Ch->PressShift();bSprintLock=bTapSprint=false;}return true;}
     if(K==EKeys::Home||K==EKeys::F2||K==EKeys::F3||K==EKeys::F4||K==EKeys::F5)return true;
     if(Prev||Next||Up||Down)
     {

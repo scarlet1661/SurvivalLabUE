@@ -1,4 +1,5 @@
 #include "FogRun.h"
+#include "FogCareer.h"
 #include "FogPoint.h"
 #include "RidgeCharacter.h"
 #include "RidgeController.h"
@@ -17,6 +18,11 @@ int32 AFogRun::Near(const FFogRunner& Who,bool bIncludeExits)const
         const int32 I=Pair.Key;
         const bool Exit=I>=Fog::West&&I<=Fog::Air;
         if(I==Fog::Shuttle||(Exit&&!bIncludeExits))continue;
+        if(I>=Fog::FirstDrop)
+        {
+            const auto* Bin=R().Cache(I);
+            if(!Bin||Bin->Contents.IsEmpty())continue;
+        }
         FVector At=Pair.Value->GetActorLocation();
         const double Range=FVector::Dist2D(Feet,At);
         if(Range>(Exit?168.:181.)||FMath::Abs(At.Z-Feet.Z)>84||Range>=Best)continue;
@@ -52,7 +58,8 @@ bool AFogRun::Open(int32 Gate,const FFogRunner& Who)const
     const auto& S=R();
     switch(Gate)
     {
-        case Fog::West:case Fog::East:return true;
+        case Fog::West:return CanLeaveHome(Who);
+        case Fog::East:return true;
         case Fog::North:return S.RelayBy>=0;
         case Fog::Train:return Who.Order==2&&S.TrainAt>=0&&S.Elapsed>=S.TrainAt&&S.Elapsed<S.TrainAt+60;
         case Fog::Air:return Who.bEcho&&S.AirAt>=0&&S.Elapsed>=S.AirAt&&S.Elapsed<S.AirAt+38;
@@ -66,9 +73,12 @@ FString AFogRun::GateNote(int32 Gate,const FFogRunner& Who)const
     {
         if(Gate==Fog::Train)return TEXT("停靠中  ")+Fog::Time(S.TrainAt+60-S.Elapsed);
         if(Gate==Fog::Air)return TEXT("停留中  ")+Fog::Time(S.AirAt+38-S.Elapsed);
+        if(Gate==Fog::West&&!S.bIntroduction)return TimeLeft()<=90.f?TEXT("应急放行"):TEXT("已满足条件");
         return Gate==Fog::North?TEXT("中继已连接"):TEXT("常开");
     }
     if(Gate==Fog::North)return TEXT("需开启中继台");
+    if(Gate==Fog::West)
+        return S.Freight==0?TEXT("需在两区取货"):S.Freight==1?TEXT("需南线回执 B"):TEXT("北线登记且货物 ≤ 8 kg");
     if(Gate==Fog::Train)
     {
         if(Who.Order<2)return Who.Order==0?TEXT("先登记南线货单 A"):TEXT("需登记回执 B");
@@ -93,7 +103,12 @@ int32 AFogRun::Objective()const
         case 2:return S.RelayBy<0?Fog::Relay:Fog::North;
         case 3:return Me.Order==0?Fog::Dispatch:Me.Order==1?Fog::Receipt:Fog::Train;
         case 4:return Me.bEcho?Fog::Air:Fog::Echo;
-        case 5:if(S.NextFocus>=Fog::FirstDrop&&S.Cache(S.NextFocus)&&S.Cache(S.NextFocus)->Contents.Num())return S.NextFocus;break;
+        case 6:return Assignment();
+        case 5:
+            if(S.bAnnounced&&S.SupplyWave<3)return Fog::Forecast;
+            for(int Index=S.Caches.Num()-1;Index>=0;--Index)
+                if(S.Caches[Index].bSupply&&S.Caches[Index].Contents.Num())return S.Caches[Index].Serial;
+            break;
     }
     double D=DBL_MAX;int32 Best=-1;
     for(const auto& C:S.Caches)
@@ -117,9 +132,9 @@ FString AFogRun::Prompt()const
         if(Case->Contents.IsEmpty())return TEXT("已取空");
         if(Case->ClaimedBy>0)return TEXT("其他行动员正在搜索");
         if(!Case->bSearched)return TEXT("F    搜索  /  ")+Fog::Site(Id);
-        return FString::Printf(TEXT("F    收取 %d 件   ·   %d CR"),Case->Contents.Num(),Case->Worth());
+        return FString::Printf(TEXT("F    收取 %d 件   ·   %d CR     /     G  挑选"),Case->Contents.Num(),Case->Worth());
     }
-    if(Id==Fog::Relay)return R().RelayBy<0?TEXT("F    开启中继台"):TEXT("北线应急口已开启");
+    if(Id==Fog::Relay)return R().RelayBy<0?TEXT("F    开启中继台"):!Ch.bRelayRead?TEXT("F    确认北线中继"):TEXT("北线已登记");
     if(Id==Fog::Dispatch)return Ch.Order==0?TEXT("F    登记南线货单 A"):TEXT("货单已登记");
     if(Id==Fog::Receipt)return Ch.Order==1?TEXT("F    提交回执 B"):Ch.Order==0?TEXT("先在 A 站登记"):TEXT("联运已登记");
     if(Id==Fog::Echo)
@@ -155,7 +170,7 @@ void AFogRun::Use(int32 Id)
         {
             C->ClaimedBy=Id;
             Who.Activity=EFogActivity::Search;Who.ActivityNode=Index;
-            Who.ActivityLeft=Who.ActivityTime=.68f;
+            Who.ActivityLeft=Who.ActivityTime=Who.Module==Fog::Coupler?.442f:.68f;
             Ch->Cue(TEXT("box"),.27f);
         }
         else FinishSearch(Who);
@@ -163,6 +178,7 @@ void AFogRun::Use(int32 Id)
     }
     if(Index==Fog::Relay)
     {
+        Who.bRelayRead=true;
         if(S.RelayBy<0){S.RelayBy=Id;S.News(S.NameOf(Id)+TEXT(" 接通北线中继"));Ch->Cue(TEXT("seal"),.4f);}
         Notify(Id,TEXT("北线应急口已启用。"));
     }
@@ -196,28 +212,43 @@ void AFogRun::Use(int32 Id)
     else if(Id==0)Notify(0,Prompt());
     Who.Visited.Add(Index);NextHint=0;
 }
-void AFogRun::FinishSearch(FFogRunner& Who)
+void AFogRun::FinishSearch(FFogRunner& Who,int32 Single)
 {
     const int32 Id=Near(Who);
     auto* C=R().Cache(Id);
     if(!C||!C->bSearched||C->Contents.IsEmpty())return;
     const int32 Initial=Who.Value();
     int Taken=0;
+    bool Discovered=false;
     for(int I=0;I<C->Contents.Num();)
     {
         const int32 Item=C->Contents[I];
-        if(!CanTake(Who,Item)){++I;continue;}
+        if(Single>=0&&Item!=Single){++I;continue;}
+        if(!CanTake(Who,Item))
+        {
+            if(Who.Id>0&&SwapItem(Who,*C,I))
+            {
+                ++Taken;
+                if(!C->Returned.RemoveSingle(Item))Discovered=true;
+                C->Returned.Add(C->Contents[I]);
+            }
+            ++I;continue;
+        }
         Who.Cargo.Add(Item);
+        if(!C->Returned.RemoveSingle(Item))Discovered=true;
         C->Contents.RemoveAt(I);
         ApplyCargo(Who);++Taken;
+        if(Single>=0)break;
     }
     Who.Visited.Add(Id);Who.Collected+=Taken;
     if(!Taken){Notify(Who.Id,TEXT("背包空间不足，按 Tab 整理。"));return;}
+    if(auto* P=Node(Id))P->ShowStock(C->Contents.Num(),Id>=Fog::FirstDrop&&!C->bSupply);
+    if(Discovered)Stamp(Who,*C);
     Who.Body->Cue(TEXT("bag"),.36f);
     if(Who.Id==0)
     {
         Notify(0,FString::Printf(TEXT("收取 %d 件     + %d CR    /    带至出口入库"),Taken,Who.Value()-Initial));
-        if(R().Focus==0&&Who.Collected==Taken)R().Focus=1;
+        if(R().Focus==0&&Who.Collected==Taken)R().Focus=R().bIntroduction?1:6;
         NextHint=0;
     }
     else R().AILoot+=Taken;
@@ -268,7 +299,7 @@ void AFogRun::Action(int32 Id,EFogActivity Kind)
     else if(Kind==EFogActivity::Charge)
     {
         if(Who.Charge>=12)return;
-        Who.ActivityLeft=Who.ActivityTime=1.23f;Ch->Cue(TEXT("links"),.32f);
+        Who.ActivityLeft=Who.ActivityTime=Who.Module==Fog::Coupler?.8f:1.23f;Ch->Cue(TEXT("links"),.32f);
     }
     else return;
     Who.Activity=Kind;
@@ -279,12 +310,12 @@ void AFogRun::Tool(int32 Id)
     auto& Who=R().Runners[Id];
     if(!Who.IsActive()||!Who.Body.IsValid())return;
     if(Who.ToolReady>R().Elapsed){Notify(Id,TEXT("扫描器冷却中。"));return;}
-    Who.ToolReady=R().Elapsed+32;
+    Who.ToolReady=R().Elapsed+(Who.Module==Fog::Scope?17.f:32.f);
     Who.Body->Cue(TEXT("tick"),.46f,.86f);
     if(Id==0)
     {
         R().LastPing=R().Elapsed;
-        Notify(0,TEXT("已标记附近未取空的物资箱    /    8 秒"));
+        Notify(0,Who.Module==Fog::Scope?TEXT("长波扫描    /    36 m 内物资显示 14 秒"):TEXT("扫描    /    附近物资显示 8 秒"));
     }
     ++R().Actions;
 }

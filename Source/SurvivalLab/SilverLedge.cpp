@@ -98,6 +98,19 @@ void ARidgeCharacter::ComputeLedgePose(FRidgePose& P)const
         F.Pitch[0]=Sample({{0,0},{.12f,0},{.22f,-14},{.36f,8},{.61f,12},{.86f,0}});
         F.Pitch[1]=Sample({{0,0},{.17f,0},{.40f,-24},{.52f,-39},{.73f,-23},{.93f,0}});
     }
+    // A broad knee-height platform is a step-up, not a vault. When the
+    // approach is shallow the tucked boot must not sweep under the floor.
+    if(!Quick&&H<78.f)
+    {
+        const float Tuck=EaseLedge(78.f,39.f,H)*EaseLedge(0,.125f,T)*(1-EaseLedge(.42f,.62f,T));
+        for(int I=0;I<2;++I)
+        {
+            const float ToeDrop=FMath::Max(0.f,-FMath::Sin(FMath::DegreesToRadians(F.Pitch[I])))*17.f;
+            F.Ankle[I].Z=FMath::Max(F.Ankle[I].Z,F.Lip.Z-H+6.75f+ToeDrop);
+            F.Knee[I]+=Tuck*.74f;
+            F.Ankle[I].X-=Tuck*(I?9.f:4.f);
+        }
+    }
     F.Grip[0]=Quick?0.f:EaseLedge(.016f,.17f,T)*(1-EaseLedge(.368f,.532f,T));
     F.Grip[1]=EaseLedge(Quick?.013f:.045f,Quick?.145f:.193f,T)*
         (1-EaseLedge(Quick?.237f:.389f,Quick?.419f:.567f,T));

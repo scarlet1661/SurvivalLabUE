@@ -3,22 +3,16 @@ import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from field_mesh import *
-# Handheld data reader. Its case, guard lip and display use the hand socket.
-ink='243940';iron='43545a';storm='6b8086';paper='eee8d8';sage='75968a';sun='ed7539'
-box((1,0,0),(8.2,3.2,13),'24333a','Rubber')
-box((1,-1.69,.7),(7.1,.35,10.5),iron)
-box((1,-1.96,1.7),(6.5,.24,7.8),'74e2d0','Glow')
-for i in range(4):box((-.2+i*.8,-2.13,.3),(0.44,.15,1.5+i*.64),ink)
-for x in [-1,1,3]:box((x,-2.05,-3.7),(.89,.4,.72),sun if x==3 else sage)
-for z in [-5.3,5.4]:box((1,0,z),(8.7,3.7,.57),'657378')
-export('SM_FieldReader')
+from industrial import apron,compound
+from watershed import basin,skyvault
+ink='282d2c';iron='535852';storm='707368';paper='d2c9ac';sage='737963';sun='ba7439'
 # The playable apron. Expansion joints are gaps between slabs, not collision edges.
 box((0,0,-13),(2890,2590,24),'505b5d','Concrete')
 collision((0,0,-16),(3000,2760,32),'Apron')
 for i in range(-7,7):
     for j in range(-5,5):
         x,y=i*200+100,j*200+100
-        box((x,y,-2.5),(199.15,199.15,5),dye('aeb0a6',rng.uniform(.87,1.05)),'Concrete')
+        box((x,y,-2.5),(199.15,199.15,5),dye('8e8b7b',rng.uniform(.91,1.038)),'Concrete')
         if (i+j)%4==0:
             for k in [-1,1]:box((x+91*k,y-95,.12),(8,1.8,.22),'656b64','Concrete')
 for s in [-1,1]:
@@ -31,9 +25,9 @@ for s in [-1,1]:
 # Start and route paint.
 for y in (-825,-211,211,609):
     for x in range(-733,580,121):
-        box((x,y,.34),(70,4,.31),paper)
+        box((x,y,.34),(70,4,.31),paper,'RoadPaint')
 for y in [-424,0,424]:
-    box((-622,y,.25),(7.5,306,.4),'ebe8d3')
+    box((-622,y,.25),(7.5,306,.4),'d2cbad','RoadPaint')
     for s in (-1,1):
         box((-595,y+153*s,.3),(60,5,.4),paper)
         for i in range(6):box((-507+80*i,y+s*110,.28),(3.7,20 if i%2==0 else 11,.4),'eee5c5')
@@ -42,8 +36,8 @@ for y in [-424,0,424]:
             beam((x-13,y+s*29,.64),(x+7,y,.64),.36,7.8,'eedac0')
 for x in [-830,-1220]:
     for i in range(-5,5):
-        box((x,i*147,.4),(5,94,.43),sun)
-for i,(x,y,h,dep,w,c) in enumerate([(52,-424,48,45,148,'74887e'),(24,0,95,72,185,'667f83'),(67,424,145,90,200,'926d57'),(411,-674,115,165,235,'52758c')]):
+        box((x,i*147,.4),(5,94,.43),sun,'RoadPaint')
+for i,(x,y,h,dep,w,c) in enumerate([(52,-424,48,45,148,'747564'),(24,0,95,72,185,'666d62'),(67,424,145,90,200,'826248'),(411,-674,115,165,235,'4d5658')]):
     lane='0'+str(i+1)
     collision((x,y,h/2),(dep,w,h),'Lane_'+lane,i)
     box((x,y,h/2),(dep-3,w-3,h-2),ink)
@@ -68,16 +62,17 @@ for i,(x,y,h,dep,w,c) in enumerate([(52,-424,48,45,148,'74887e'),(24,0,95,72,185
     sign(lane,(x-dep*.5-.57,y-w*.20,h*.51),cw*.66,min(h*.4,cw*.55),paper)
     if h>70:sign(str(h)+' CM',(x-dep*.5-.44,y+w*.234,h*.66),w*.26,9,'ede1bf')
     sign(lane,(-655 if i<3 else 165,y,.68),69,57,paper,Y,X)
-    box((x-dep*.5-44,y,.32),(5,w+44,.4),sun)
+    box((x-dep*.5-44,y,.32),(5,w+44,.4),sun,'RoadPaint')
 # Long side course rising in 40 cm increments, with a descent on the east.
 for i in range(5):
     x=-672+i*216;y=811;h=(i+1)*40
     collision((x,y,h*.5),(181,234,h),'Stair_'+str(i),4+i)
-    box((x,y,h*.5),(181,234,h),'65767a' if i%2 else '74867d')
+    box((x,y,h*.5),(181,234,h),'66675b' if i%2 else '6f715f')
     box((x,y,h-2),(181.4,235,4),ink,'Rubber')
     box((x-90,y,h-6),(2.8,224,4),sun)
     sign(str(h),(x,y-117.3,h*.57),min(h*.6,51),min(30,h*.28),paper,-X,Z)
     box((x,y-117.3,6),(172,1.2,6),iron)
+apron(True)
 export('SM_Apron')
 # Small service stations. The front normal is -forward.
 def console(name,pos,yaw,colour,title):
@@ -98,17 +93,17 @@ def console(name,pos,yaw,colour,title):
     item((0,0,87),(72,120,9),ink)
     item((0,0,91),(67,113,3),colour)
     item((-6,19,97),(38,42,9),ink)
-    item((-8,19,102),(27,32,1.9),'6ad7bd','Glow')
+    item((-8,19,102),(27,32,1.9),'b7cb9b','Glow')
     for side in (-1,1):
         item((6,side*35,105),(11,16,25),iron,'Rubber')
         item((6,side*35,118),(11.2,16.3,4),paper)
     item((24,0,127),(6,98,72),ink)
     item((19,0,144),(6,107,30),colour)
     sign(title,p+f*15.4+Z*144,82,13,paper,r,Z)
-    item((15,0,161),(7,99,1.6),'d1f9df','Glow')
-console('Supply',(-717,-256,0),-62,'377364','SUPPLY')
-console('Recorder',(764,0,0),0,'397677','RELAY')
-console('Return',(-1088,212,0),158,'c45c32','RETURN')
+    item((15,0,161),(7,99,1.6),'dcd6ac','Glow')
+console('Supply',(-717,-256,0),-62,'57624b','SUPPLY')
+console('Recorder',(764,0,0),0,'566051','RELAY')
+console('Return',(-1088,212,0),158,'91573a','RETURN')
 console('Locker',(-467,-879,0),-90,'7f6952','LOAD')
 station('Mannequin',(-370,344,0),-20,174)
 for i in range(22):
@@ -118,11 +113,11 @@ sign('MIRROR',(-467,344,.58),105,20,paper,Y,X)
 # Orange return threshold.
 for y in (102,331):
     box((-1162,y,149),(26,27,300),iron)
-    box((-1162,y,140),(29,30,175),sun)
+    box((-1162,y,140),(29,30,175),'655c40')
     box((-1162,y,25),(56,54,50),ink)
     collision((-1162,y,150),(32,30,300),'Gatepost')
-box((-1162,216,292),(34,260,45),sun)
-sign('FINISH',(-1144,216,292),128,24,paper,-Y,Z)
+box((-1162,216,292),(34,260,45),iron)
+sign('06  /  OUT',(-1144,216,292),118,15,paper,-Y,Z)
 export('SM_Stations')
 # Perimeter netting and concrete curbs. Keep the relay side open to the ridge.
 def fence(a,b):
@@ -166,7 +161,7 @@ def hangar(x,y,w,h,d,number):
             box((x+25+j*(d-50)/11,y+side*(w/2+9),h*.55),(10,20,h*.91),iron)
     for j in range(64):
         yy=y-w*.5+8+(w-16)*j/63
-        box((x-22,yy,h*.52),(9,3.5,h*.94),dye('647981',rng.uniform(.88,1.12)))
+        box((x-22,yy,h*.52),(9,3.5,h*.94),dye('656861',rng.uniform(.88,1.12)))
     box((x-33,y,64),(34,w+10,128),'a09d8e','Concrete')
     box((x-54,y,225),(44,w*.49,450),ink)
     for j in range(15):
@@ -177,12 +172,12 @@ def hangar(x,y,w,h,d,number):
         box((x-104,y+s*w*.241,69),(21,36,24),'e7af45')
     box((x-91,y,438),(142,w*.53,24),iron)
     box((x-176,y,440),(42,w*.55,17),sun)
-    box((x-56,y+410,292),(22,156,211),paper)
-    sign(number,(x-69,y+410,292),112,134,ink)
+    box((x-56,y+410,292),(22,156,211),'807f6f','Concrete')
+    sign(number,(x-69,y+410,292),84,104,paper)
     for j in range(13):
         yy=y+(j-6)*w*.063
         box((x-34,yy,h-51),(26,w*.061,75),ink)
-        box((x-49,yy,h-53),(8,w*.057,62),'7699aa','Glass')
+        box((x-49,yy,h-53),(8,w*.057,62),'525858','Glass')
     for s in [-1,1]:
         box((x+205,y+s*225,h+179),(188,103,91),iron)
         for j in range(5):box((x+109,y+s*225,h+158+j*12),(6,96,4),ink)
@@ -249,20 +244,20 @@ for s in [-1,1]:
         p=x+207*i
         box((p,y-s*300,252),(199,16,129),iron)
         for j in [-1,0,1]:
-            box((p+j*62,y-s*316,252),(59,15,115),'628692','Glass')
+            box((p+j*62,y-s*316,252),(59,15,115),'494f4f','Glass')
         box((p+100,y-s*340,189),(19,119,378),iron)
         if i%3==1:
             for k in range(12):box((p,y-s*334,194+k*11),(182,34,3.5),storm)
     box((x,y-s*374,355),(2840,82,12),storm)
 # Exit gate, road markings and lockers behind the camera.
-box((-1775,0,222),(490,2020,444),'65737a')
+box((-1775,0,222),(490,2020,444),'5c5b51')
 box((-1775,0,444),(668,2115,31),ink)
 for j in [-1,1]:
     for k in range(12):
         box((-1510,586*j,k*23+11),(52,476,21),'818986')
 box((-1514,0,272),(54,528,250),ink)
 for i in range(19):
-    box((-1485,i*27-243,271),(6,6,236),'3e5151')
+    box((-1485,i*27-243,271),(6,6,236),'363832')
 box((-1481,0,335),(11,508,23),'c8844d')
 for xx,yy in [(-1400,-1140),(1060,1305),(1180,-1300),(-735,1310)]:
     p=Vector((xx,yy,0));pipe(p,p+Z*745,10,iron,n=12,r2=6)
@@ -285,71 +280,10 @@ for xx,yy in [(1120,-622),(-978,-862),(710,1080),(1359,270),(-1124,655)]:
             box(a+Z*(67+k*44),(97,116,9),'a18c66','Wood')
         box(a-X*48+Z*65,(2,32,19),paper)
     if abs(xx)<1300:collision((xx+48,yy,105),(208,133,210),'Cases')
+compound()
 export('SM_Depot')
-# Glacial ridgelines. Each successive ring has a cooler aerial perspective.
-for j,(distance,high,c,lit) in enumerate([(5400,870,'416558','708876'),(10300,1590,'536f7e','8e9e9d'),(20600,3610,'698698','bdc8d0'),(39000,6340,'8da5af','ccd9de')]):
-    n=263
-    arr=[]
-    for i in range(n):
-        a=i*2*pi/n
-        h=high*(.89+.25*sin(a*5+j*3)+.19*sin(a*8+1.7*j)+.085*sin(a*17+1.3)+.04*sin(a*39)+rng.uniform(-.035,.035))
-        if j==0:h*=.72+.18*cos(a*3)
-        v=Vector((cos(a),sin(a),0))
-        arr.append([v*(distance*(.57+.39*f+.042*cos(a*15+f)))+Z*(h*f-170+rng.uniform(-29,21)) for f in (0,.26,.59,.79,1)])
-    for i in range(n):
-        for k in range(4):
-            a,b=arr[i-1][k:k+2];d,e=arr[i][k:k+2]
-            for tri in [(a,b,d),(b,e,d)]:
-                normal=(tri[1]-tri[0]).cross(tri[2]-tri[0]).normalized()
-                t=max(.05,min(1,.45+normal.y*.28+rng.uniform(-.042,.042)))
-                col=tuple(u*(1-t)+v*t for u,v in zip(linear(c),linear(lit)))
-                if j>0 and k>=2 and b.z>high*1.03 and abs(normal.z)>.21:
-                    col=dye('c4d3d7',.82+normal.y*.15)
-                face(tri,col,'Peak',960)
-# Layered evergreens with broken branch margins. The far side opens toward the snowy pass.
-for j in range(410):
-    a=2*pi*(j*.61803398875%1)
-    r=rng.uniform(2550,5400)
-    v=Vector((cos(a),sin(a),0));p=v*r
-    if abs(p.y)<1615 and abs(p.x)<3090:continue
-    p.z=rng.uniform(-70,35)+max(0,r-2880)*.14
-    h=rng.uniform(346,910)*(1+.18*sin(a*13));rad=h*rng.uniform(.137,.213)
-    pipe(p-Z*200,p+Z*h*.64,h*.024,'574c40','Wood',6,r2=h*.009)
-    green=dye(rng.choice(['28473d','315951','345349','466152','486c5d']),rng.uniform(.76,1.14))
-    for k in range(6):
-        n=13;base=p+Z*h*(.15+k*.128);end=p+Z*h*(.53+.094*k)
-        row=[]
-        for i in range(n):
-            b=2*pi*i/n+k*.83
-            row.append(base+Vector((cos(b),sin(b),0))*rad*(1-.141*k)*rng.uniform(.73,1.19)+Z*h*rng.uniform(-.067,.085))
-        for i in range(n):
-            face([row[i-1],row[i],end],dye(green,.56+k*.115+rng.uniform(-.10,.15)),'Leaf',785)
-            if i%3==0 and j%2==0:
-                lip=(row[i]+row[i-1])*.5
-                shaft=Vector((lip.x-p.x,lip.y-p.y,0))
-                face([lip-shaft.cross(Z)*.19,lip+shaft*.38-Z*.029*h,lip+shaft.cross(Z)*.16,end-Z*.08*h],dye(green,.72+k*.11),'Leaf',780)
-export('SM_Forest')
-# Vertex-coloured sky dome. Sun and pale cirrus are projected on the same angular grid.
-sunDir=Vector((.31,-.74,.62)).normalized()
-def sky(a,h):
-    v=Vector((cos(h)*cos(a),cos(h)*sin(a),sin(h)))
-    z=max(v.z,0.)
-    t=min(1,z**.57*1.83)
-    p=tuple(v*(1-t)+w*t for v,w in zip(linear('c3d9e0'),linear('447bb2')))
-    s=max(0,v.dot(sunDir))
-    glow=.14*s**8+.21*s**39+.50*s**180
-    f=1.8*a+1.2*h
-    pattern=sin(5*f+1.7*sin(a*3)+18*h)+.46*sin(17*f-35*h+1.2*sin(a*19))+.21*sin(33*f+42*h)+.12*cos(65*a-85*h)
-    cloud=min(1,max(0,(pattern-.47)*1.6))*.52*(min(1,max(0,h*4)))*(max(.05,1-h*.87))
-    return v*86000,tuple(min(1,q*(1-cloud)+cloud*.92+glow*w) for q,w in zip(p,(1,.91,.75)))
-n=163
-arr=[[sky(2*pi*i/n,.5*pi*(j/41)**1.28-.10)for i in range(n)]for j in range(43)]
-for j in range(len(arr)-1):
-    for i in range(n):
-        verts=[arr[j][i-1],arr[j+1][i-1],arr[j+1][i],arr[j][i]]
-        face([v for v,c in verts],[c for v,c in verts],'Sky',9200)
-face([v for v,c in arr[-1]],[c for v,c in arr[-1]],'Sky',9100)
-export('SM_AlpineSky')
+basin()
+skyvault()
 (dst/'layout.json').write_text(json.dumps({'meshes':files,'colliders':colliders,'stations':stations,
     'starts':[[-845,0,93],[-845,-405,93],[-845,422,93],[-844,-596,93]]},indent=2),encoding='utf8')
 sc['source']='Ridge 06 | all dimensions in cm | +X start to relay'

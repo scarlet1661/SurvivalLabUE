@@ -114,7 +114,7 @@ bool ARidgeCharacter::SetPosture(ERidgeStance Desired,bool Quick)
         if(GetWorld()->OverlapBlockingTestByChannel(Centre,FQuat::Identity,ECC_Pawn,
             FCollisionShape::MakeCapsule(Spec.Radius-.25f,H-.25f),FCollisionQueryParams(SCENE_QUERY_STAT(RidgeStand),false,this)))
         {
-            if(IsLocallyControlled())Say(TEXT("Low ceiling   /   Move clear first"));
+            if(IsLocallyControlled())Say(TEXT("上方空间不足"));
             return false;
         }
     }
@@ -267,13 +267,15 @@ bool ARidgeCharacter::CanTraverse(FRidgeTransit& Plan)const
             if(!Supported(Seat-Side*Span,B->Shape)||!Supported(Seat+Side*Span,B->Shape))continue;
             // Broad low platforms have a real standing destination rather than a
             // several-metre vault through the middle of the platform.
-            const bool Low=Rise<=63&&Depth<=81.f;
+            // A jump shortens the remaining reach. It must never make a chest-high
+            // wall into a vault all the way back down to the other side.
+            const bool Low=Rise<=63.f&&Ext.Z*2<=63.f&&Depth<=81.f;
             FVector Dest=Lip+In*(Low?2*Depth+Radius+14:FMath::Min(Depth,Radius+12.f));
             if(Low)
             {
                 FHitResult Landing;
                 if(!GetWorld()->LineTraceSingleByChannel(Landing,Dest+Z*14,Dest-Z*(Rise+105),ECC_Visibility,Q)||
-                    Landing.ImpactNormal.Z<.85||FMath::Abs(Landing.ImpactPoint.Z-Feet.Z)>(Air?86:24))continue;
+                    Landing.ImpactNormal.Z<.85||FMath::Abs(Landing.ImpactPoint.Z-Feet.Z)>(Air?86:24)||TopZ-Landing.ImpactPoint.Z>76.f)continue;
                 Dest.Z=Landing.ImpactPoint.Z;
                 if(!Supported(Dest+Side*13,Landing.GetComponent())||!Supported(Dest-Side*13,Landing.GetComponent())||
                     !Supported(Dest+In*16,Landing.GetComponent()))continue;
@@ -363,9 +365,9 @@ void ARidgeCharacter::FinishTransit(bool Success)
             R->LaneBits|=1<<Old.Lane;
             if(R->StartTimeSeconds<=0)R->StartTimeSeconds=Old.StartTime;
             R->ForceNetUpdate();OnLaneComplete(Old.Lane);
-            Say(FString::Printf(TEXT("Lane 0%d   /   Clear       %d of 4"),Old.Lane+1,R->Passed()));
+            Say(FString::Printf(TEXT("第 0%d 道    通过    %d / 4"),Old.Lane+1,R->Passed()));
         }
     }
-    if(!Success)Say(TEXT("Path blocked"));
+    if(!Success)Say(TEXT("通道被挡住了"));
     ForceNetUpdate();
 }

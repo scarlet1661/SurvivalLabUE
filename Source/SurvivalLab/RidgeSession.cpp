@@ -35,9 +35,9 @@ namespace RidgeItems
 {
     struct FData { const TCHAR* Name; float Kg; int32 Cells; };
     static const FData Data[]={
-        {TEXT("Water pouch"), .65f, 2}, {TEXT("Training wrap"), .13f, 1},
-        {TEXT("Repair patch"), .18f, 1}, {TEXT("Relay log"), .48f, 2},
-        {TEXT("Ballast"), 5.f, 4}, {TEXT("Field reader"), .72f, 2}
+        {TEXT("水袋"), .65f, 2}, {TEXT("训练绷带"), .13f, 1},
+        {TEXT("修复贴"), .18f, 1}, {TEXT("中继记录"), .48f, 2},
+        {TEXT("负重块"), 5.f, 4}, {TEXT("随身读数器"), .72f, 2}
     };
     static_assert(UE_ARRAY_COUNT(Data)==int32(ERidgeItem::Count));
     static bool IsValidItem(ERidgeItem I){return uint8(I)<uint8(ERidgeItem::Count);}
@@ -80,7 +80,7 @@ void URidgePack::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifeti
 }
 ARidgePlayerState::ARidgePlayerState()
 {
-    Pack=CreateDefaultSubobject<URidgePack>(TEXT("Field pack"));
+    Pack=CreateDefaultSubobject<URidgePack>(TEXT("训练包"));
     SetNetUpdateFrequency(14);
 }
 int32 ARidgePlayerState::Passed()const{return FMath::CountBits64(uint64(LaneBits&15));}
@@ -140,12 +140,12 @@ FString ARidgeStation::Prompt(const ARidgeCharacter* V)const
     if(!R)return TEXT("");
     switch(Kind)
     {
-    case ERidgeStation::Supply:return R->bSupplied?TEXT("Refill practice kit"):TEXT("Collect field kit");
-    case ERidgeStation::Recorder:return R->Pack->Pieces(ERidgeItem::Relay)?TEXT("Log collected"):TEXT("Pick up relay log");
-    case ERidgeStation::Return:return R->Pack->Pieces(ERidgeItem::Relay)?TEXT("Return relay log"):TEXT("Check run");
-    case ERidgeStation::Mannequin:return TEXT("Dummy drill / reset");
+    case ERidgeStation::Supply:return R->bSupplied?TEXT("补充训练物资"):TEXT("领取训练包");
+    case ERidgeStation::Recorder:return R->Pack->Pieces(ERidgeItem::Relay)?TEXT("已领取记录"):TEXT("领取中继记录");
+    case ERidgeStation::Return:return R->Pack->Pieces(ERidgeItem::Relay)?TEXT("交还中继记录"):TEXT("查看本圈");
+    case ERidgeStation::Mannequin:return TEXT("启动或重置人偶");
     case ERidgeStation::Depot:return TEXT("打开行动基地");
-    default:return R->Pack->Pieces(ERidgeItem::Weight)?TEXT("Return ballast"):TEXT("Load ballast   +5 kg");
+    default:return R->Pack->Pieces(ERidgeItem::Weight)?TEXT("归还负重块"):TEXT("负重训练    +5 kg");
     }
 }
 bool ARidgeStation::Activate(ARidgeCharacter* V)
@@ -163,24 +163,24 @@ bool ARidgeStation::Activate(ARidgeCharacter* V)
             const int32 Want=I==ERidgeItem::Canteen?2:1;
             if(B->Pieces(I)<Want && B->Change(I,Want-B->Pieces(I)))++Added;
         }
-        if(!Added){V->Say(TEXT("Kit full   /   TAB to inspect"));return false;}
+        if(!Added){V->Say(TEXT("背包已满，按 Tab 整理"));return false;}
         R->bSupplied=true;
-        V->Say(TEXT("Kit ready   /   TAB pack    1 field reader"));break;
+        V->Say(TEXT("训练包已收好，按 Tab 查看，按 1 启用读数器"));break;
     }
     case ERidgeStation::Recorder:
-        if(B->Pieces(ERidgeItem::Relay)){V->Say(TEXT("Log secured   /   Return to the orange gate"));return false;}
-        if(R->Passed()<1){V->Say(TEXT("First clear one marked obstacle   /   Hold SPACE"));return false;}
-        if(!B->Change(ERidgeItem::Relay,1)){V->Say(TEXT("Free two pack cells"));return false;}
-        V->Say(TEXT("Relay log secured   /   Return to the orange gate"));break;
+        if(B->Pieces(ERidgeItem::Relay)){V->Say(TEXT("已领取记录，返回起点"));return false;}
+        if(R->Passed()<1){V->Say(TEXT("按住空格，先越过一个编号障碍"));return false;}
+        if(!B->Change(ERidgeItem::Relay,1)){V->Say(TEXT("需留出 2 格"));return false;}
+        V->Say(TEXT("中继记录已收好，回到起点"));break;
     case ERidgeStation::Return:
     {
-        if(!B->Pieces(ERidgeItem::Relay)){V->Say(TEXT("Clear a lane and collect the relay log beyond it"));return false;}
+        if(!B->Pieces(ERidgeItem::Relay)){V->Say(TEXT("越过任意障碍并带回中继记录"));return false;}
         if(!B->Change(ERidgeItem::Relay,-1))return false;
         const float Time=V->Clock()-R->StartTimeSeconds;
         R->LastSeconds=Time;
         if(R->BestSeconds==0||Time<R->BestSeconds)R->BestSeconds=Time;
         ++R->Finishes;
-        V->Say(FString::Printf(TEXT("Lap %02d    %.2f s     /     %d of 4 lanes"),R->Finishes,Time,R->Passed()));
+        V->Say(FString::Printf(TEXT("第 %02d 圈    %.2f 秒     /     通过 %d 条，合计 4 条"),R->Finishes,Time,R->Passed()));
         R->LaneBits=0;R->StartTimeSeconds=0;
         break;
     }
@@ -188,7 +188,7 @@ bool ARidgeStation::Activate(ARidgeCharacter* V)
         if(ARidgeCharacter* D=V->Partner())
         {
             D->Vitals->ResetDrill();
-            V->Say(TEXT("Dummy drill active   /   TAB then select wrap and patch"));
+            V->Say(TEXT("人偶已就位，按 Tab 选择训练绷带和修复贴"));
         }else return false;
         break;
     case ERidgeStation::Depot:
@@ -200,8 +200,8 @@ bool ARidgeStation::Activate(ARidgeCharacter* V)
     case ERidgeStation::Locker:
     {
         const bool bHas=B->Pieces(ERidgeItem::Weight)>0;
-        if(!B->Change(ERidgeItem::Weight,bHas?-1:1)){V->Say(TEXT("Free four pack cells first"));return false;}
-        V->Say(bHas?TEXT("Ballast returned"):TEXT("Ballast packed   /   +5 kg"));break;
+        if(!B->Change(ERidgeItem::Weight,bHas?-1:1)){V->Say(TEXT("需留出 4 格"));return false;}
+        V->Say(bHas?TEXT("已归还负重块"):TEXT("已装入负重块   +5 kg"));break;
     }
     }
     R->ForceNetUpdate();V->OnStationUsed(Kind);return true;

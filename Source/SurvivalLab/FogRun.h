@@ -22,7 +22,13 @@ public:
     UPROPERTY(Transient) TObjectPtr<UFogVoyage> Voyage;
     UPROPERTY(Transient) TObjectPtr<ARidgeController> Local;
     UPROPERTY(Transient) TMap<int32,TObjectPtr<AFogPoint>> Points;
+    UPROPERTY(Transient) TObjectPtr<AFogPoint> Parcel;
     FFogPath Path;
+    void TickSupply();
+    FVector SupplyLocation()const;
+    int32 RivalContract(FFogRunner& Who,float Reserve);
+    bool AttendGoal(FFogRunner& Who);
+    bool SwapItem(FFogRunner& Who,FFogCache& Bin,int32 Index);
     TArray<FVector> Hint;
     float NextHint=0;
     bool bReady=false;
@@ -34,6 +40,11 @@ public:
     int32 Near(const FFogRunner& Who,bool bIncludeExits=true)const;
     int32 NearestGate(const FFogRunner& Who)const;
     int32 Objective()const;
+    int32 Assignment()const;
+    void Recycle(int32 Id);
+    bool TakeOne(FFogRunner& Who,int32 Item);
+    bool Stow(int32 Item);
+    bool CanLeaveHome(const FFogRunner& Who)const;
     FString Prompt()const;
     FString GateNote(int32 Gate,const FFogRunner& Who)const;
     float GateTime(int32 Id)const;
@@ -59,7 +70,8 @@ private:
     void SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool bRestore);
     void RestorePilot(int32 Id,bool bRestore);
     AFogPoint* PlaceDrop(FFogCache& Cache);
-    void FinishSearch(FFogRunner& Who);
+    void FinishSearch(FFogRunner& Who,int32 Single=-1);
+    void Stamp(FFogRunner& Who,const FFogCache& Cache);
     void Abort(FFogRunner& Who);
     void Notify(int32 Id,const FString& Text);
     void TickRound(float Dt);

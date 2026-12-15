@@ -1,0 +1,332 @@
+#include "RidgeController.h"
+#include "RidgeCharacter.h"
+#include "RidgeSession.h"
+#include "FogCareer.h"
+#include "FogRun.h"
+#include "FogPoint.h"
+#include "Components/StaticMeshComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/CommandLine.h"
+
+#if !UE_BUILD_SHIPPING
+namespace
+{
+    // Each pair differs in just one required condition. Rewards are intentionally
+    // independent of the production table to catch swapped rows and stale text.
+    void VerifyCommissions(ARidgeController& PC)
+    {
+        struct FSample
+        {
+            int32 Exit,Grade,Reward;
+            void (*Remove)(FFogRunner&,int32&,int32&);
+        };
+        const FSample Samples[]={
+            {40,0,800,[](FFogRunner& W,int32&,int32&){W.Cargo.Remove(1);}},
+            {43,0,1560,[](FFogRunner& W,int32&,int32&){W.Order=1;}},
+            {41,0,2300,[](FFogRunner& W,int32&,int32&){W.AreaMask=15;}},
+            {43,0,2650,[](FFogRunner&,int32&,int32& E){E=41;}},
+            {42,0,980,[](FFogRunner& W,int32&,int32&){W.bRelayRead=false;}},
+            {40,0,1640,[](FFogRunner& W,int32&,int32&){W.bEcho=false;}},
+            {44,0,2620,[](FFogRunner&,int32&,int32& E){E=42;}},
+            {44,1,3040,[](FFogRunner&,int32& Level,int32&){Level=0;}},
+            {40,0,890,[](FFogRunner& W,int32&,int32&){W.Cargo.Remove(3);}},
+            {41,0,1980,[](FFogRunner& W,int32&,int32&){W.bSpecial=false;}},
+            {41,0,2240,[](FFogRunner& W,int32&,int32&){W.bRecycled=false;}},
+            {41,2,3350,[](FFogRunner&,int32& Level,int32&){Level=1;}}
+        };
+        int32 Id=0;
+        for(const auto& Example:Samples)
+        {
+            FFogRunner W;W.Order=2;W.AreaMask=31;
+            W.bRelayRead=W.bEcho=W.bSpecial=W.bRecycled=true;
+            W.Cargo={0,1,2,3,4,5,6,7};
+            FFogRound S;S.Contract=Id/4;S.Chapter=Id%4;
+            S.Level=Example.Grade;S.ExitUsed=Example.Exit;
+            Fog::Award(S,W);
+            PC.Require(S.TaskReward==Example.Reward+240*Example.Grade&&S.TravelReward==1530&&
+                S.Pending.Completed[S.Contract]==1&&S.Pending.Standing()==1&&S.Pending.Streak==1,
+                FString::Printf(TEXT("contract %02d award and independent area bonus"),Id));
+            Example.Remove(W,S.Level,S.ExitUsed);
+            PC.Require(!Fog::Fulfilled(S.Contract,S.Chapter,W,S.Level,S.ExitUsed),FString::Printf(TEXT("contract %02d rejects incomplete proof"),Id));
+            ++Id;
+        }
+        FFogRunner Free;
+        PC.Require(!Fog::Fulfilled(-1,0,Free,0,40),TEXT("free run has no employer bonus"));
+    }
+}
+
+void ARidgeController::CareerBench()
+{
+    auto* V=Voyage();
+    auto* Ch=Runner();
+    if(!bTesting||!V||!Ch||bChangingWorld||Stage==9999)return;
+    const auto Guard=[&](bool Condition,const TCHAR* Msg)
+    {
+        Require(Condition,Msg);
+        if(!Condition)EndBench();
+        return Condition;
+    };
+    const bool Review=FParse::Param(FCommandLine::Get(),TEXT("RidgeReviewLedger"));
+    auto Press=[&](FKey KeyCode){Inject(KeyCode,true);Inject(KeyCode,false);};
+    auto Snapshot=[&](const TCHAR* Title)
+    {
+        if(!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames")))TakeFrame(Title);
+    };
+    const auto& L=V->Ledger;
+    auto& S=V->Round;
+    if(!InFog())
+    {
+        if(Elapsed<.29)return;
+        if(Stage==0&&!Guard(V->SlotName(0).StartsWith(TEXT("Test_Fog_"))&&
+            Page==EFogPage::Depot&&!V->bWriteBlocked&&!bCaptured,TEXT("only inspect isolated depot save slots")))return;
+        if(Review)
+        {
+            Require(L.Revision==9&&L.Expeditions==2&&L.Returns==1&&L.Credits==7840&&L.Standing()==1&&
+                L.Completed[0]==1&&L.Streak==0&&L.HighStreak==1&&L.Delivery==0&&L.Locker==1&&L.Stock[7]>=2&&
+                !L.Modules[0]&&!L.Modules[1]&&V->Slot==0,TEXT("independent launch restores exact paid, insured and failed expedition records"));
+            for(int I=0;I<2;++I)
+            {
+                auto* Save=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(I),0));
+                Require(Save&&Save->Format==2&&Save->Ledger.Revision==9-I&&Save->Stamp==Save->Ledger.Key(),
+                    FString::Printf(TEXT("reopen v2 ledger slot %d with valid content and checksum"),I));
+            }
+            EndBench();return;
+        }
+        if(V->Phase==0)
+        {
+            if(Stage==0)
+            {
+                if(!Guard(L.Revision==0&&V->Slot<0&&!V->bPractice,TEXT("empty ledger defaults to formal expedition")))return;
+                VerifyCommissions(*this);
+                Press(EKeys::Q);Press(EKeys::Down);Advance();return;
+            }
+            if(Stage==1)
+            {
+                if(!Guard(Page==EFogPage::Contracts&&Choice==1,TEXT("inspect second sponsor")))return;
+                Snapshot(TEXT("career-01-contracts"));Advance();return;
+            }
+            if(Stage==2)
+            {
+                Press(EKeys::Enter);Require(V->Contract==1&&Page==EFogPage::Depot,TEXT("commit selected contract"));
+                Press(EKeys::Q);Press(EKeys::Up);Press(EKeys::Enter);
+                Press(EKeys::G);Press(EKeys::R);Press(EKeys::Down);Press(EKeys::Enter);
+                if(!Guard(V->bPractice&&V->Contract==0&&V->Module==1&&L.Revision==0&&Page==EFogPage::Workshop,
+                    TEXT("practice equips loan module and does not create inventory")))return;
+                Snapshot(TEXT("career-02-loan"));Advance();return;
+            }
+            if(Stage==3)
+            {
+                Press(EKeys::Escape);V->Phase=1;Press(EKeys::Enter);Advance();return;
+            }
+        }
+        if(V->Phase==2)
+        {
+            if(Stage==0)
+            {
+                if(!Guard(L.Revision==0&&V->Slot<0&&!UGameplayStatics::DoesSaveGameExist(V->SlotName(0),0)&&
+                    !UGameplayStatics::DoesSaveGameExist(V->SlotName(1),0),TEXT("leaving a rehearsal did not create a save file")))return;
+                Press(EKeys::G);
+                if(!Guard(!V->bPractice&&V->Module==-1,TEXT("practice loan is not available for free on deployment")))return;
+                // Give only this test save enough ingredients to check both sides
+                // of a locked recipe, delivery, locker, equipment and settlement.
+                auto SampleLedger=L;SampleLedger.Stock={2,3,3,1,1,1,0,1};SampleLedger.Credits=8400;
+                if(!Guard(V->Commit(SampleLedger)&&L.Revision==1,TEXT("test inventory persisted with readback")))return;
+                Require(!V->Commit(SampleLedger)&&L.Revision==1,TEXT("stale revision cannot pay twice"));
+                Require(!V->Craft(1)&&L.Revision==1,TEXT("locked recipe does not spend materials"));
+                Press(EKeys::Tab);Press(EKeys::V);Press(EKeys::V);Press(EKeys::I);Press(EKeys::I);
+                Require(L.Stock[1]==1&&L.Credits==7100&&L.Delivery==0&&L.Revision==3&&L.Locker,
+                    TEXT("delivery consumes two stamps, delivery and protection unlock cannot repeat"));
+                Snapshot(TEXT("career-04-store"));Advance();return;
+            }
+            if(Stage==1)
+            {
+                Press(EKeys::R);Press(EKeys::X);
+                if(!Guard(L.Stock[0]==1&&L.Stock[1]==0&&L.Modules[0]==1&&V->Module==0&&L.Revision==4,
+                    TEXT("craft one carrier from one spool and one stamp and equip it")))return;
+                Snapshot(TEXT("career-05-workshop"));Advance();return;
+            }
+            if(Stage==2)
+            {
+                Press(EKeys::X);Require(L.Revision==4&&L.Modules[0]==1,TEXT("failed second craft is free"));
+                Press(EKeys::Escape);Press(EKeys::Down);V->Phase=3;Press(EKeys::Enter);Advance();return;
+            }
+        }
+        if(V->Phase==4&&Stage==0)
+        {
+            if(!Guard(L.Standing()==1&&L.Credits==7840&&L.Revision==6&&L.Streak==1&&L.HighStreak==1&&
+                L.Completed[0]==1&&L.Returns==1&&L.Expeditions==1&&V->Module==-1,TEXT("first completed contract stored exactly once")))return;
+            const int32 Lens=L.Stock[3],Cell=L.Stock[2];
+            Press(EKeys::R);Press(EKeys::Down);Press(EKeys::X);
+            if(!Guard(V->Module==1&&L.Modules[1]==1&&L.Stock[3]==Lens-1&&L.Stock[2]==Cell-1&&L.Revision==7,
+                TEXT("first reputation unlocks second recipe")))return;
+            Press(EKeys::Escape);
+            if(V->Kit!=0)Press(EKeys::Up);
+            V->Phase=5;Press(EKeys::Enter);Advance();return;
+        }
+        if(V->Phase==6)
+        {
+            Require(L.Revision==9&&L.Credits==7840&&L.Expeditions==2&&L.Returns==1&&L.Streak==0&&L.HighStreak==1&&
+                L.Quantity()==V->SampleCount+1&&L.Stock[7]==V->Expected,TEXT("abandonment keeps exactly one insured item and stops streak"));
+            EndBench();return;
+        }
+        return;
+    }
+    auto* Run=Fog();
+    if(!Run||!Run->bReady||Elapsed<.22f)return;
+    auto& W=Run->Player();
+    auto Place=[&](int32 Id,double Offset)
+    {
+        auto* M=Ch->GetCharacterMovement();
+        M->StopMovementImmediately();
+        Ch->SetActorLocation(Run->Spot(Id)+FVector(Offset,0,92),false,nullptr,ETeleportType::TeleportPhysics);
+        M->SetMovementMode(MOVE_Walking);
+    };
+    auto Abandon=[&]()
+    {
+        Press(EKeys::P);Press(EKeys::Home);Press(EKeys::Enter);
+    };
+    if(V->Phase==1)
+    {
+        if(Stage==0)
+        {
+            if(!Guard(S.bPractice&&W.Module==1&&S.Paid==0&&L.Revision==0,TEXT("free practice really has the selected sensor")))return;
+            Press(EKeys::Y);
+            Require(FMath::IsNearlyEqual(W.ToolReady-S.Elapsed,17.f,.06f),TEXT("sensor uses shorter cooldown"));
+            // Advance only the event clock on this fixture. Player and rivals
+            // continue to use their real action, physics and transfer functions.
+            S.Elapsed=56.25f;Run->TickSupply();
+            Press(EKeys::M);Press(EKeys::Six);
+            if(!Guard(Page==EFogPage::District&&S.bAnnounced&&!Run->Parcel&&Run->Objective()==Fog::Forecast,
+                TEXT("before arrival, public forecast can be tracked but not collected")))return;
+            Snapshot(TEXT("career-03-forecast"));Advance();return;
+        }
+        if(Stage==1)
+        {
+            Press(EKeys::M);
+            for(int Wave=0;Wave<3;++Wave)
+            {
+                const auto Ground=Run->SupplyLocation();
+                S.Elapsed=(Wave==0?80.f:Wave==1?172.f:282.f)-5;
+                Run->TickSupply();
+                const int32 Before=S.Caches.Num();
+                if(!Guard(S.bAnnounced&&Run->Parcel&&Run->Parcel->GetActorLocation().Z>=Ground.Z+200&&
+                          S.SupplyWave==Wave,TEXT("in transit shipment is not yet a lootable cache")))return;
+                S.Elapsed+=5.1f;Run->TickSupply();Run->TickSupply();
+                auto* Bin=S.Cache(S.NextFocus);
+                if(!Guard(Bin&&Bin->bSupply&&Bin->Contents.Contains(7)&&Run->Node(S.NextFocus)&&
+                    S.Caches.Num()==Before+1&&S.SupplyWave==Wave+1&&!Run->Parcel&&
+                    FVector::Dist(Bin->Position,Ground)<1,TEXT("shipment becomes exactly one real cache with promised stock")))return;
+            }
+            Require(S.SupplyWave==3&&!S.bAnnounced,TEXT("no fourth wave"));
+            Abandon();Advance();return;
+        }
+        if(Stage==2)
+        {
+            if(!Guard(Page==EFogPage::Resolve&&S.bSaved&&L.Revision==0,TEXT("abandoning practice costs nothing")))return;
+            V->Phase=2;Press(EKeys::Enter);Advance();return;
+        }
+    }
+    if(V->Phase==3)
+    {
+        if(Stage==0)
+        {
+            if(!Guard(L.Revision==5&&S.Paid==240&&L.Credits==6860&&L.Expeditions==1&&S.Outfit==0&&L.Modules[0]==0&&
+                Ch->Pack()->Capacity==25&&FMath::IsNearlyEqual(Ch->Pack()->MaxKg,20.f),
+                TEXT("formal run consumes exactly one module and one fee for +5 slots / +3 kg")))return;
+            Place(0,-116);Advance();return;
+        }
+        if(Stage==1){Press(EKeys::F);Advance(); return;}
+        if(Stage==2&&Elapsed>.96f)
+        {
+            Press(EKeys::G);
+            const auto* Bin=S.Cache(0);
+            if(!Guard(Page==EFogPage::Transfer&&Bin&&Bin->bSearched&&Bin->Contents.Contains(1)&&
+                Run->Node(0)&&Run->Node(0)->Inserts.Num()>=2,TEXT("opened live case contains real stock and inserts")))return;
+            V->SampleCount=Bin->Contents.Num();
+            for(int Presses=0;Presses<Fog::Slots&&Choice!=1;++Presses)
+            {
+                const int32 OldChoice=Choice;
+                Press(EKeys::Down);
+                if(Choice==OldChoice)break;
+            }
+            Press(EKeys::Enter);
+            Require(W.Count(1)==1&&W.CountAreas()==1&&Bin->Contents.Num()==V->SampleCount-1,
+                TEXT("individual transfer awards one real discovery"));
+            Snapshot(TEXT("career-06-transfer"));Advance();return;
+        }
+        if(Stage==3)
+        {
+            Press(EKeys::Delete);
+            const auto* Bin=S.Cache(0);
+            if(!Guard(!W.Count(1)&&Bin&&Bin->Contents.Num()==V->SampleCount&&Bin->Returned.Contains(1),
+                TEXT("stowing preserves quantity and marks returned items")))return;
+            Press(EKeys::F);
+            const auto* Node=Run->Node(0);
+            bool Empty=Node&&!Node->Inserts.IsEmpty();
+            if(Node)for(const auto& Part:Node->Inserts)Empty&=!Part->IsVisible();
+            Require(W.Cargo.Num()==V->SampleCount&&W.CountAreas()==1&&Bin->Contents.IsEmpty()&&
+                Bin->Returned.IsEmpty()&&Empty,TEXT("take all hides the last insert without double counting a district"));
+            Press(EKeys::Tab);Press(EKeys::Down);Press(EKeys::Enter);
+            if(!Guard(W.Protected==1,TEXT("select one stamp for insurance")))return;
+            Snapshot(TEXT("career-07-bag"));Advance();return;
+        }
+        if(Stage==4)
+        {
+            Press(EKeys::Tab);Place(1,-117);Advance();return;
+        }
+        if(Stage==5){Press(EKeys::F);Advance();return;}
+        if(Stage==6&&Elapsed>.95f)
+        {
+            Press(EKeys::F);
+            if(!Guard(W.CountAreas()==2&&W.Count(1)>0&&W.Count(0)>0,TEXT("two distinct zones and stamp before leaving")))return;
+            V->SampleCount=L.Quantity()+W.Cargo.Num();
+            Place(Fog::West,22);Advance();return;
+        }
+        if(Stage==7)
+        {
+            if(!S.bEnded&&Elapsed<10.f)return;
+            if(!Guard(S.bEnded&&S.bSaved&&S.ExitUsed==Fog::West&&S.TaskReward==800&&S.Bonus==980&&
+                L.Quantity()==V->SampleCount&&L.Returns==1&&L.Revision==6&&L.Credits==7840,
+                TEXT("real timed west gate pays one 800 CR commission plus 180 CR extraction")))return;
+            Run->EndRound(EFogOutcome::Evacuated);
+            Require(Run->Settle()&&L.Revision==6&&L.Credits==7840,TEXT("closing and retrying settlement are idempotent"));
+            Snapshot(TEXT("career-08-return"));Advance();return;
+        }
+        if(Stage==8){V->Phase=4;Press(EKeys::Enter);Advance();return;}
+    }
+    if(V->Phase==5)
+    {
+        if(Stage==0)
+        {
+            if(!Guard(S.Contract==0&&S.Chapter==1&&!S.bIntroduction&&S.Freight==1&&!Run->CanLeaveHome(W)&&
+                W.Module==1&&L.Modules[1]==0&&L.Revision==8,TEXT("return changes west conditions and advances sponsor chapter")))return;
+            W.Order=2;
+            Require(Run->CanLeaveHome(W),TEXT("signed receipt enables west exit"));
+            W.Order=0;S.Freight=0;W.AreaMask=1;
+            Require(!Run->CanLeaveHome(W),TEXT("one area alone cannot satisfy two-area day"));
+            W.AreaMask=3;
+            Require(Run->CanLeaveHome(W),TEXT("two-area day validates shared cargo stamps"));
+            S.Freight=2;W.bRelayRead=true;W.Cargo={7,7,7};Run->ApplyCargo(W);
+            Require(!Run->CanLeaveHome(W),TEXT("researched relay cannot bypass heavy cargo limit"));
+            W.Cargo={0,2,4,7};Run->ApplyCargo(W);
+            Require(Run->CanLeaveHome(W),TEXT("researched light consignment accepted"));
+            W.bRelayRead=false;S.Freight=1;
+            V->SampleCount=L.Quantity();V->Expected=L.Stock[7]+1;
+            const int Patches=Ch->Pack()->Pieces(ERidgeItem::Patch);
+            Press(EKeys::Tab);Press(EKeys::Enter);Press(EKeys::X);
+            Require(W.Protected==0&&!W.bRecycled&&W.Count(0)&&W.Count(2),TEXT("field crafting cannot consume insurance"));
+            Press(EKeys::Enter);Press(EKeys::X);Press(EKeys::Up);Press(EKeys::Enter);Press(EKeys::Delete);
+            if(!Guard(W.bRecycled&&!W.Count(0)&&!W.Count(2)&&Ch->Pack()->Pieces(ERidgeItem::Patch)==Patches+1&&
+                W.Protected==7&&W.Count(7)==1,TEXT("unprotected ingredients yield one patch, protected box cannot be discarded")))return;
+            Press(EKeys::Tab);Abandon();Advance();return;
+        }
+        if(Stage==1)
+        {
+            if(!Guard(S.bEnded&&Page==EFogPage::Resolve&&W.Outcome==EFogOutcome::Abandoned&&S.bSaved&&L.Revision==9,
+                TEXT("abandon prompt leads to a recorded failed expedition")))return;
+            V->Phase=6;Press(EKeys::Enter);Advance();return;
+        }
+    }
+}
+#endif

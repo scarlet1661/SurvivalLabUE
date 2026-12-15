@@ -70,6 +70,8 @@ public:
     UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Ridge|Rival",meta=(ClampMin="0.55"))
     float StopSeconds=1.2f;
     float StopRadius=50.f;
+    bool bWatching=false;
+    void Watch();
 
     UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Ridge|Rival",meta=(ClampMin="60",ClampMax="540"))
     float TurnDegreesPerSecond=305.f;

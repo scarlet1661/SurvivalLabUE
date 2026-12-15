@@ -91,7 +91,7 @@ void ARidgeRivalController::UpdateControlRotation(float Dt,bool bUpdatePawn)
     // AAIController normally zeroes pitch on any frame without a focus actor.
     // Here, aim follows what was actually seen, without giving a focus actor
     // to the engine that could track a departing player through a wall.
-    if(!IsRacing())Super::UpdateControlRotation(Dt,bUpdatePawn);
+    if(!IsRacing()&&!bWatching)Super::UpdateControlRotation(Dt,bUpdatePawn);
 }
 
 void ARidgeRivalController::StopRace()
@@ -106,6 +106,7 @@ void ARidgeRivalController::StopRace()
         Ch->Modifiers(false,false,0,0,false);
         if(!Ch->Transit.IsBusy()&&Ch->Stance!=ERidgeStance::Standing)Ch->SetPosture(ERidgeStance::Standing,false);
     }
+    bWatching=false;
     RouteIndex=INDEX_NONE;
     Route.Reset();Stops.Reset();VisibleRunner.Reset();
     bManualStops=false;
@@ -577,15 +578,37 @@ void ARidgeRivalController::Drive(ARidgeCharacter& Ch,FVector Heading,double Dis
     if(!ReachSide)Ch.MoveAxes(Forward*Amount,Side*Amount);
 }
 
+void ARidgeRivalController::Watch()
+{
+    if(!HasAuthority()||bWatching)return;
+    StopRace();bWatching=true;
+    NextScan=GetWorld()->GetTimeSeconds();
+}
 void ARidgeRivalController::Tick(float Dt)
 {
     Super::Tick(Dt);
-    if(!HasAuthority()||Dt<=0||!IsRacing())return;
+    if(!HasAuthority()||Dt<=0||(!bWatching&&!IsRacing()))return;
     auto* Ch=Cast<ARidgeCharacter>(GetPawn());
     if(!IsValid(Ch)||Ch->bMannequin||!Ch->Record()||!Ch->Vitals)return;
     ObserveActions(*Ch);
     const float Now=GetWorld()->GetTimeSeconds();
     if(Now>=NextScan)Scan(*Ch,Now);
+    if(bWatching)
+    {
+        if(Ch->Transit.IsBusy())return;
+        if(VisibleRunner.IsValid()&&Now>=ReactAt)
+        {
+            Face(*Ch,ObservedPoint-RidgeRace::Eyes(*Ch),Dt);
+            TrySignal(*Ch,Now);
+        }
+        else if(!VisibleRunner.IsValid())
+        {
+            // Look around locally. No target information survives a lost sighting.
+            const float Rate=23.f+6.f*SkillRank;
+            Face(*Ch,FRotator(-3,GetControlRotation().Yaw+Rate*Dt,0).Vector(),Dt);
+        }
+        UseKit(*Ch,Now);return;
+    }
     if(Ch->Transit.IsBusy())
     {
         if(Ch->bHoldingSpace)Ch->Space(false);

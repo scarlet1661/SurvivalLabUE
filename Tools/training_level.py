@@ -43,8 +43,7 @@ if north:
 else:
     waves={u.Name(Path(n.split('.')[0]).name[2:]):lib.load_asset(n) for n in lib.list_assets(base+'/Audio',True,False) if '/S_' in n}
     assert len(waves)>=30
-    player=bp('BP_PlayerCharacter',native('RidgeCharacter'),dict(body_asset=load('Silver/SK_SilverH'),
-                scanner_asset=load('Field/SM_FieldReader'),sounds=waves))
+    player=bp('BP_PlayerCharacter',native('RidgeCharacter'),dict(body_asset=load('Silver/SK_SilverH'),sounds=waves))
     # Generated subclasses inherit assets, locomotion and interaction interfaces from the same player body.
     dummy=bp('BP_TrainingDummy',player,dict(mannequin=True,body_asset=load('Silver/SK_PracticeDummy')))
     controller=bp('BP_FieldController',native('RidgeController'),{})
@@ -67,7 +66,7 @@ else:
         return a
     extras=['SM_AlpineSky','SM_Forest'] if north else []
     for i,n in enumerate(data['meshes']+extras):
-        if n in ('SM_FieldReader','SM_NorthCase','SM_NorthLid','SM_NorthShuttle'):continue
+        if n in ('SM_NorthCase','SM_NorthLid','SM_NorthShuttle','SM_FreightBundle'):continue
         actor=spawn(u.StaticMeshActor,(0,0,0),n[3:])
         c=actor.static_mesh_component
         c.set_static_mesh(load('Field/'+n))
@@ -84,6 +83,7 @@ else:
             a=spawn(point,n['p'],'%02d '%n['id']+n['label'],(0,n['yaw'],0),'Fogline/'+n['kind'])
             put(a,node_id=n['id'],caption=n['label'])
             if n['kind']=='cache':
+                put(a,bundle_asset=load('Field/SM_FreightBundle'))
                 a.get_editor_property('frame').set_static_mesh(load('Field/SM_NorthCase'))
                 a.get_editor_property('lid').set_static_mesh(load('Field/SM_NorthLid'))
             if n['kind']=='train':
@@ -109,19 +109,19 @@ else:
         c.set_light_color(u.LinearColor(*col,1),True)
         c.set_cast_shadows(shadows)
         if shadows:put(c,dynamic_shadow_distance_movable_light=10400 if north else 8700,dynamic_shadow_cascades=4,light_source_angle=2.15)
-    sunlight('Early sun',(-31,137,0) if north else (-39,118,0),4.22 if north else 4.05,(1.,.865 if north else .896,.715 if north else .757),True)
-    sunlight('Cool bounce',(-36,-47,0),1.31,(.71,.821,1),False)
+    sunlight('Early sun',(-26,137,0) if north else (-35,131,0),3.91 if north else 3.88,(1.,.832 if north else .86,.679 if north else .71),True)
+    sunlight('Cool bounce',(-38,-47,0),1.19,(.68,.765,.94),False)
     a=spawn(u.SkyLight,(0,0,1950),'Horizon fill',folder='Lighting')
     sky=a.get_component_by_class(u.SkyLightComponent)
     sky.set_mobility(u.ComponentMobility.MOVABLE)
-    sky.set_intensity(.74)
+    sky.set_intensity(.79)
     put(sky,lower_hemisphere_is_black=False)
     a=spawn(u.ExponentialHeightFog,(0,0,0),'Valley air',folder='Lighting')
     fog=a.get_component_by_class(u.ExponentialHeightFogComponent)
-    fog.set_fog_density(.018 if north else .0056)
+    fog.set_fog_density(.026 if north else .014)
     fog.set_fog_height_falloff(.18)
     fog.set_start_distance(1280. if north else 1420.)
-    fog.set_fog_inscattering_color(u.LinearColor(.46,.61,.67,1))
+    fog.set_fog_inscattering_color(u.LinearColor(.48,.496,.462,1))
     log('MAP_ACTORS',len(actors.get_all_level_actors()))
     ok=u.EditorLoadingAndSavingUtils.save_map(world,path)
     if not ok: raise RuntimeError('Cannot save '+path)

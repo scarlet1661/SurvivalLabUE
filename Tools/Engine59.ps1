@@ -1,3 +1,13 @@
+function Test-FogBinary {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path)
+    $file=Get-Item -LiteralPath $Path -ErrorAction Stop
+    $info=$file.VersionInfo
+    if($info.FileMajorPart -ne 5 -or $info.FileMinorPart -ne 9){
+        throw "Expected a UE 5.9 binary. Found '$($info.FileVersion)' in $($file.FullName)"
+    }
+}
+
 # Resolve only the 5.9 engine family. Never substitute an older installed editor.
 function Resolve-FogEngine {
     [CmdletBinding()]
@@ -26,6 +36,13 @@ function Resolve-FogEngine {
         if(!$SourceOnly -and !(Test-Path -LiteralPath "$path\Binaries\Win64\UnrealEditor.exe")){
             throw "Finish building the UE 5.9 Win64 editor in $path before opening the project."
         }
+        if(!$SourceOnly){
+            Test-FogBinary "$path\Binaries\Win64\UnrealEditor.exe"
+            Test-FogBinary "$path\Binaries\Win64\UnrealEditor-Cmd.exe"
+            if(!(Test-Path -LiteralPath "$path\Binaries\Win64\UnrealEditor.modules")){
+                throw "The UE 5.9 editor module manifest is missing in $path. Wait for the editor build to finish."
+            }
+        }
         return $path
     }
     throw 'UE 5.9 is required. Set UE59_ROOT or supply your UE 5.9 folder as -Engine.'
@@ -33,12 +50,26 @@ function Resolve-FogEngine {
 
 function Test-FogTarget {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Receipt)
+    param([Parameter(Mandatory)][string]$Receipt,[string]$EnginePath='')
     if(!(Test-Path -LiteralPath $Receipt)){throw "Build required. Receipt missing at $Receipt"}
     $target=Get-Content -LiteralPath $Receipt -Raw|ConvertFrom-Json
     $version=$target.Version
     if($version.MajorVersion -ne 5 -or $version.MinorVersion -ne 9 -or $target.Platform -ne 'Win64' -or $target.Configuration -ne 'Development'){
         throw "Rebuild $($target.TargetName) using UE 5.9 Win64 Development. Receipt reports $($version.MajorVersion).$($version.MinorVersion).$($version.PatchVersion) $($target.Platform) $($target.Configuration)."
+    }
+    $dir=Split-Path -Parent $Receipt
+    $name=[IO.Path]::GetFileNameWithoutExtension($Receipt)
+    if($name -ne $target.TargetName){throw "Unexpected target $($target.TargetName) in $Receipt"}
+    if($name -eq 'SurvivalLabEditor'){
+        if(!$EnginePath){$EnginePath=Resolve-FogEngine}
+        $gameModules=Get-Content -LiteralPath "$dir\UnrealEditor.modules" -Raw|ConvertFrom-Json
+        $editorModules=Get-Content -LiteralPath "$EnginePath\Binaries\Win64\UnrealEditor.modules" -Raw|ConvertFrom-Json
+        if(!$editorModules.BuildId -or $gameModules.BuildId -ne $editorModules.BuildId){
+            throw 'Editor and game module build IDs differ. Rebuild with the selected UE 5.9 engine.'
+        }
+        Test-FogBinary (Join-Path $dir $gameModules.Modules.SurvivalLab)
+    }elseif($name -eq 'SurvivalLab'){
+        Test-FogBinary "$dir\SurvivalLab.exe"
     }
     Write-Output "Verified $($target.TargetName) UE $($version.MajorVersion).$($version.MinorVersion).$($version.PatchVersion) Win64 $($target.Configuration)"
 }
