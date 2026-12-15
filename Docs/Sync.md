@@ -17,6 +17,12 @@ UE 共用私有仓库 [scarlet1661/SurvivalLabUE](https://github.com/scarlet1661
 
 本项目使用 Epic 的 `5.9.0-release`。如果你也使用已经准备好的源码树，可以把目录作为第一个参数传给 `BuildEditor.cmd` 和 `OpenEditor.cmd`。源码版首次完整构建还需要编译 ShaderCompileWorker。打包前请确认有同版本的 UnrealPak、UnrealLightmass 和 BootstrapPackagedGame。脚本不会自动降回较旧的引擎。
 
+## 核对运行版本
+
+- 在工程根目录运行 `./Tools/OpenEditor.ps1 -CheckOnly`。预期显示 `Verified SurvivalLabEditor UE 5.9.0 Win64 Development` 和实际编辑器路径。游戏标题下的版本来自当前引擎，运行日志可搜索 `FOGLINE_ENGINE`。
+- 这个发行标签的 [MetaData.cs](https://github.com/UnrealEngine/UnrealEngine/blob/3eff67728f3af055923319b71972e86b39cc77bd/Engine/Source/Programs/Shared/MetaData.cs#L20-L25) 仍给部分 .NET 工具写入 `5.8.0.0`。核对游戏版本时，请看上面的运行信息、`Engine/Build/Build.version`、原生程序版本和构建回执。保留 Epic 原始标记。
+- 共用同一套引擎时，`Tools/Package.ps1` 会等待另一项打包任务释放 AutomationTool。先看到等待提示时，让已经在跑的任务正常结束。两项任务分别使用各自的输出目录。
+
 ## 每次交接
 
 1. 开工前保存本地工作，退出编辑器，再 Fetch origin、Pull origin。核对分支和提交。按需重编 C++，然后打开项目。
