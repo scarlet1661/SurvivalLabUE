@@ -13,7 +13,7 @@ Unreal Engine 5.8.4，Win64。开发以此工程为准。网页工作台与《�
 .\Tools\BuildEditor.ps1
 ```
 
-用 UE 打开 [SurvivalLab.uproject](SurvivalLab.uproject)。默认地图为 /Game/Ridge/Maps/Ridge06。需要独立版就运行 `.\Tools\Package.ps1`，产物在 Package/Windows。所有 .uasset 和 .umap 都使用 Git LFS。不要把 Saved、Intermediate、Binaries 或安装包提交到仓库。
+也可直接双击根目录 [BuildEditor.cmd](BuildEditor.cmd) 编译，成功后用 UE 打开 [SurvivalLab.uproject](SurvivalLab.uproject)。默认地图为 /Game/Ridge/Maps/Ridge06。需要独立版就运行 `.\Tools\Package.ps1`，产物在 Package/Windows。所有 .uasset 和 .umap 都使用 Git LFS。不要把 Saved、Intermediate、Binaries 或安装包提交到仓库。
 
 ## 训练场 · Ridge 06
 
