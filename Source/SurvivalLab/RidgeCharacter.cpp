@@ -10,6 +10,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/AudioComponent.h"
 #include "Sound/SoundWave.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Kismet/GameplayStatics.h"
 #include "Camera/CameraTypes.h"
 
@@ -67,8 +68,35 @@ void ARidgeCharacter::BeginPlay()
         Scanner->AttachToComponent(GetMesh(),FAttachmentTransformRules::SnapToTargetNotIncludingScale,TEXT("Hand_R"));
     }
     UpdateCapsule();
+    if(bMannequin)
+    {
+        for(auto Name:{FName(TEXT("Zone_2")),FName(TEXT("Zone_5"))})
+        {
+            const int32 Slot=GetMesh()->GetMaterialIndex(Name);
+            if(Slot<0)continue;
+            auto* Light=GetMesh()->CreateDynamicMaterialInstance(Slot);
+            if(Name==TEXT("Zone_2"))ArmIndicator=Light;else LegIndicator=Light;
+        }
+        RefreshIndicators();
+    }
     IdleOffset=(bMannequin?2.4f:.4f);
     ResetCamera();
+}
+void ARidgeCharacter::RefreshIndicators()
+{
+    const auto& State=Vitals->Status;
+    if(!bMannequin||State.Zones.Num()!=7)return;
+    const int32 Mask=(State.Zones[2]<80?1:0)|(State.Zones[5]<80?2:0);
+    if(Mask==LastDrillMask)return;
+    const FLinearColor Open(1.5f,.21f,.018f),Clear(.028f,1.18f,.64f);
+    if(ArmIndicator)ArmIndicator->SetVectorParameterValue(TEXT("Condition"),(Mask&1)?Open:Clear);
+    if(LegIndicator)LegIndicator->SetVectorParameterValue(TEXT("Condition"),(Mask&2)?Open:Clear);
+    LastDrillMask=Mask;
+}
+void ARidgeCharacter::EndPlay(const EEndPlayReason::Type Reason)
+{
+    if(IsValid(AmbientLoop))AmbientLoop->Stop();
+    Super::EndPlay(Reason);
 }
 void ARidgeCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps)const
 {
@@ -124,12 +152,11 @@ void ARidgeCharacter::Cue(FName Name,float Gain,float Rate)const
     USoundWave* Wave=Sounds.FindRef(Name);
     if(!Wave)return;
     const auto* PC=Cast<ARidgeController>(GetWorld()->GetFirstPlayerController());
-    const float Scale=PC?PC->Volume:1.f;
-    if(IsLocallyControlled())UGameplayStatics::PlaySound2D(this,Wave,Gain*Scale,Rate);
+    if(IsLocallyControlled()&&IsPlayerControlled())UGameplayStatics::PlaySound2D(this,Wave,Gain,Rate);
     else if(PC&&PC->Runner())
     {
         const float D=FVector::Distance(GetActorLocation(),PC->Runner()->GetActorLocation());
-        if(D<1600)UGameplayStatics::PlaySoundAtLocation(this,Wave,GetActorLocation(),Scale*Gain*.6f*FMath::Square(1-D/1600),Rate);
+        if(D<1600)UGameplayStatics::PlaySoundAtLocation(this,Wave,GetActorLocation(),Gain*.6f*FMath::Square(1-D/1600),Rate);
     }
 }
 void ARidgeCharacter::MulticastCollect_Implementation(){ LastInteract=Clock();Cue(TEXT("snap"),.24f); }
@@ -252,10 +279,11 @@ void ARidgeCharacter::Tick(float Dt)
     if(GetNetMode()!=NM_DedicatedServer)
     {
         UpdatePose(Dt);
-        if(IsLocallyControlled()&&!bCueBed&&!bMannequin)
+        if(bMannequin)RefreshIndicators();
+        if(IsLocallyControlled()&&IsPlayerControlled()&&!bCueBed&&!bMannequin)
         {
             bCueBed=true;
-            if(auto* Bed=Sounds.FindRef(TEXT("canopy")).Get())UGameplayStatics::SpawnSound2D(this,Bed,.038f,.96f,0,nullptr,false,true);
+            if(auto* Bed=Sounds.FindRef(TEXT("canopy")).Get())AmbientLoop=UGameplayStatics::SpawnSound2D(this,Bed,.038f,.96f,0,nullptr,false,true);
         }
     }
 }

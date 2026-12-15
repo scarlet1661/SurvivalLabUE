@@ -228,6 +228,6 @@ void ARidgeCharacter::UpdatePose(float Dt)
     }
     else P.UpAlpha=1;
     const float Blink=FMath::Fmod(P.IdleTime,4.4f);
-    GetMesh()->SetMorphTarget(TEXT("Blink"),Blink<.21f?Bell(Blink/.21f):0.f);
+    if(!bMannequin)GetMesh()->SetMorphTarget(TEXT("Blink"),Blink<.21f?Bell(Blink/.21f):0.f);
     CameraZ=159-56*Ease(P.Crouch)*(1-Ease(P.Prone))-124*Ease(P.Prone)-24*P.Slide-8*P.Landing-64*P.Up*Bell(P.UpAlpha)-9*FMath::Abs(P.Reach)+1.7f*P.Stride*FMath::Sin(P.Phase*4*PI);
 }

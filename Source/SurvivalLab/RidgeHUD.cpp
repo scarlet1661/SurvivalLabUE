@@ -195,7 +195,7 @@ void ARidgeHUD::BagView(ARidgeController* PC,ARidgeCharacter* Ch)
     auto Shape=[&](int Side,int Zone,std::initializer_list<FVector> Rings)
     {
         const auto C=Tone(Zone);
-        const auto Fill=FLinearColor::LerpUsingHSV(C,Deep,.33f);
+        const auto Fill=FMath::Lerp(C,Deep,.33f);
         auto P=*Rings.begin();
         for(auto It=Rings.begin()+1;It!=Rings.end();++It)
         {

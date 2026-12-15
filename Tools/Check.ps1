@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Movement','Reel','Pair','Route','Profile','Input')][string]$Case='Movement',
+    [ValidateSet('Movement','Reel','Pair','Route','Profile','Input','Audio')][string]$Case='Movement',
     [string]$Engine='C:\Program Files\Epic Games\UE_5.8\Engine',
     [string]$Game='',
     [int]$Width=1440,[int]$Height=810,
@@ -24,6 +24,9 @@ $script:running=[Collections.Generic.List[object]]::new()
 function Start-RidgeProcess([string]$Name,[string[]]$Extra,[bool]$Render=$false) {
     $log=Join-Path $logs ($Name+$Suffix+'.log')
     $paramsList=@($project)+$Extra+@('-unattended','-NoSplash','-NoSound','-NoLiveCoding','-NoLogWindow','-NoScreenMessages','-nosourcecontrol','-nop4','-NoSteam','-NoPause','-NoVSync','-NoLoadingScreen','-NoMovies','-Multiprocess',('-abslog="'+$log+'"'))
+    if($Case -eq 'Audio'){
+        $paramsList=@($paramsList | Where-Object {$_ -ne '-NoSound'})+@('-DeterministicAudio','-AudioMixer','-AllowAudioInCommandlet','-NoAudioThread','-ini:Engine:[Audio]:UnfocusedVolumeMultiplier=1.0')
+    }
     if($Render){
         $paramsList+=@('-RenderOffscreen','-windowed',"-ResX=$Width","-ResY=$Height",'-ForceRes','-d3d11')
     }else{$paramsList+=@('-nullrhi')}
@@ -59,7 +62,7 @@ try {
         if(($serverLines|Select-String -Pattern 'Join succeeded:').Count -lt 2){throw 'Missing joins in server log'}
         if($serverLines -match 'Ensure condition failed|Fatal error|LogTemp: Error:'){throw 'Server reported an error'}
     } else {
-        $which=@{Movement='-RidgeCheck';Reel='-RidgeReel';Route='-RidgeRoute';Profile='-RidgeProfile';Input='-RidgeInput'}[$Case]
+        $which=@{Movement='-RidgeCheck';Reel='-RidgeReel';Route='-RidgeRoute';Profile='-RidgeProfile';Input='-RidgeInput';Audio='-RidgeAudio'}[$Case]
         $paramsList=@('-game',$which)
         if($Case -ne 'Profile'){$paramsList+=@('-UseFixedTimeStep','-FPS=60')}
         $single=Start-RidgeProcess $Case $paramsList ($Case -in 'Reel','Profile','Route')

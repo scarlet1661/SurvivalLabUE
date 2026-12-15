@@ -40,7 +40,7 @@ assert len(waves)>=30
 player=bp('BP_PlayerCharacter',native('RidgeCharacter'),dict(body_asset=load('Silver/SK_SilverH'),
             scanner_asset=load('Field/SM_FieldReader'),sounds=waves))
 # Generated subclasses inherit assets, locomotion and interaction interfaces from the same player body.
-dummy=bp('BP_TrainingDummy',player,dict(mannequin=True))
+dummy=bp('BP_TrainingDummy',player,dict(mannequin=True,body_asset=load('Silver/SK_PracticeDummy')))
 controller=bp('BP_FieldController',native('RidgeController'),{})
 barrier=bp('BP_MeasuredBarrier',native('RidgeBarrier'),{})
 station=bp('BP_FieldStation',native('RidgeStation'),{})

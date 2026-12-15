@@ -1,0 +1,69 @@
+#include "RidgeController.h"
+#include "RidgeCharacter.h"
+#include "AudioDevice.h"
+#include "Engine/World.h"
+
+#if !UE_BUILD_SHIPPING
+// The non-realtime mixer only sees this game's submix. No microphone, OS capture or driver volume.
+void ARidgeController::AudioBench()
+{
+    if(!GetWorld())return;
+    FAudioDeviceHandle Device=GetWorld()->GetAudioDevice();
+    if(!Device||!Device->IsNonRealtime())
+    {
+        Require(false,TEXT("a deterministic, non-realtime mixer is required"));EndBench();return;
+    }
+    auto Begin=[&](){Device->StartRecording(nullptr,3.f);};
+    auto Read=[&](const TCHAR* Label)
+    {
+        float Channels=0,Hz=0;
+        const auto& Samples=Device->StopRecording(nullptr,Channels,Hz);
+        float Peak=0;double Energy=0;
+        for(float S:Samples){Peak=FMath::Max(Peak,FMath::Abs(S));Energy+=S*S;}
+        const double Rms=FMath::Sqrt(Energy/FMath::Max(1,Samples.Num()));
+        UE_LOG(LogTemp,Display,TEXT("RIDGE_AUDIO %s %d samples ch %.0f Hz %.0f rms %.7f peak %.6f"),Label,Samples.Num(),Channels,Hz,Rms,Peak);
+        Require(Channels>=1&&Hz>=22050&&Samples.Num()>Hz*Channels*.28&&FMath::IsFinite(Rms)&&Peak<.99f,TEXT("mixer returns finite, unclipped PCM"));
+        return Rms;
+    };
+    switch(Stage)
+    {
+    case 0:
+        if(Elapsed>1.25f){Begin();Advance();}
+        break;
+    case 1:
+        if(Elapsed>1.4f)
+        {
+            const double Rms=Read(TEXT("ambience"));
+            Require(Rms>.000015&&Rms<.09,TEXT("audible quiet environmental bed"));
+            MaxZ=Rms;Begin();Inject(EKeys::W,true);Advance();
+        }break;
+    case 2:
+        if(Elapsed>1.45f)
+        {
+            Inject(EKeys::W,false);const double Rms=Read(TEXT("footsteps"));
+            Require(Rms>MaxZ*1.13&&Rms<.24,TEXT("motion lifts the mix above ambience"));
+            Hotkey(EKeys::Escape);for(int I=0;I<11;++I)Hotkey(EKeys::Down);
+            Advance();
+        }break;
+    case 3:
+        if(Elapsed>.5f){Begin();Runner()->Cue(TEXT("snap"),.24f);Advance();}break;
+    case 4:
+        if(Elapsed>.77f)
+        {
+            Require(Read(TEXT("menu mute"))<.00001&&Volume==0,TEXT("zero on slider silences both effects and looping ambience"));
+            for(int I=0;I<10;++I)Hotkey(EKeys::Up);
+            Hotkey(EKeys::Escape);Advance();
+        }break;
+    case 5:
+        if(Elapsed>.4f){Begin();Hotkey(EKeys::Tab);Advance();}break;
+    case 6:
+        if(Elapsed>.68f){Hotkey(EKeys::Tab);Advance();}break;
+    case 7:
+        if(Elapsed>.8f)
+        {
+            Require(Read(TEXT("zipper"))>MaxZ,TEXT("pack sound recovers on unmute"));
+            EndBench();
+        }break;
+    }
+}
+#endif

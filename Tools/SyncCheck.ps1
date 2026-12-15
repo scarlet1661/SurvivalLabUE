@@ -9,7 +9,7 @@ if($v.PatchVersion -ne 4){Write-Warning 'Tested with patch 5.8.4. Align both mac
 if(!(Test-Path -LiteralPath "$Engine\Binaries\Win64\UnrealEditor.exe")){throw 'Unreal Editor not found'}
 "Engine $($v.MajorVersion).$($v.MinorVersion).$($v.PatchVersion) CL $($v.Changelist)"
 $vs=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
-$install=if (Test-Path $vs) { & $vs -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath }
+$install=if (Test-Path $vs) { & $vs -products '*' -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\cl.exe' | Select-Object -First 1 }
 if (!$install) {Write-Warning 'MSVC x64 build tools not detected via vswhere. Install game development with C++ before compiling.'}
 else { "MSVC $install" }
 foreach ($name in @('Maps\Ridge06.umap','Silver\SK_SilverH.uasset','Blueprints\BP_PlayerCharacter.uasset','Blueprints\BP_GymMode.uasset','Audio\S_canopy.uasset')) {

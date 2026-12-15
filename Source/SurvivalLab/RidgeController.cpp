@@ -9,6 +9,7 @@
 #include "Misc/CoreDelegates.h"
 #include "Misc/CommandLine.h"
 #include "Camera/PlayerCameraManager.h"
+#include "AudioDevice.h"
 
 ARidgeController::ARidgeController()
 {
@@ -22,13 +23,14 @@ void ARidgeController::BeginPlay()
     Super::BeginPlay();
     if(!IsLocalController())return;
 #if !UE_BUILD_SHIPPING
-    for(auto Param:{TEXT("RidgeCheck"),TEXT("RidgeReel"),TEXT("RidgeNet"),TEXT("RidgeRoute"),TEXT("RidgeInput"),TEXT("RidgeProfile")})
+    for(auto Param:{TEXT("RidgeCheck"),TEXT("RidgeReel"),TEXT("RidgeNet"),TEXT("RidgeRoute"),TEXT("RidgeInput"),TEXT("RidgeProfile"),TEXT("RidgeAudio")})
         bTesting|=FParse::Param(FCommandLine::Get(),Param);
 #endif
     if(PlayerCameraManager){PlayerCameraManager->ViewPitchMin=-72;PlayerCameraManager->ViewPitchMax=72;}
     FocusLost=FCoreDelegates::ApplicationWillDeactivateDelegate.AddUObject(this,&ARidgeController::LostFocus);
     Reactivate=FCoreDelegates::ApplicationHasReactivatedDelegate.AddUObject(this,&ARidgeController::RegainFocus);
     SetCapture(false);
+    SetMix(Volume);
     Notice(TEXT("RIDGE 06     /     W + hold SPACE to climb     /     F1 controls"));
 }
 void ARidgeController::EndPlay(const EEndPlayReason::Type Why)
@@ -60,6 +62,12 @@ void ARidgeController::SetCapture(bool On)
     }
 }
 void ARidgeController::Notice(const FString& Text){Message=Text;MessageEnd=GetWorld()->GetTimeSeconds()+2.65f;}
+void ARidgeController::SetMix(float Level)
+{
+    if(!FMath::IsFinite(Level))return;
+    Volume=FMath::Clamp(Level,0.f,1.f);
+    if(auto Device=GetWorld()->GetAudioDevice())Device->SetTransientPrimaryVolume(Volume);
+}
 void ARidgeController::SetupInputComponent()
 {
     Super::SetupInputComponent();
@@ -143,7 +151,7 @@ void ARidgeController::Key(FKey K)
     {
         if(K==EKeys::Enter){SetMenu(false);}
         if(K==EKeys::Left||K==EKeys::Right)Sensitivity=FMath::Clamp(Sensitivity+(K==EKeys::Left?-.1f:.1f),.2f,2.f);
-        if(K==EKeys::Down||K==EKeys::Up)Volume=FMath::Clamp(Volume+(K==EKeys::Down?-.1f:.1f),0.f,1.f);
+        if(K==EKeys::Down||K==EKeys::Up)SetMix(Volume+(K==EKeys::Down?-.1f:.1f));
         if(K==EKeys::Home){SetMenu(false);Ch->ServerResetLane(-1);}
         if(K==EKeys::F){UKismetSystemLibrary::QuitGame(this,this,EQuitPreference::Quit,false);}
         return;

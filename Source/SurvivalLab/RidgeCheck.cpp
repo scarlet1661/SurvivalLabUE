@@ -46,6 +46,7 @@ void ARidgeController::Bench(float Dt)
     if(Overall>90.f){Require(false,FString::Printf(TEXT("timeout stage %d"),Stage));EndBench();return;}
     auto* Ch=Runner();if(!Ch||!Ch->Record()||!Ch->Pack())return;
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeInput")))InputBench();
+    else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeAudio")))AudioBench();
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRoute")))RouteBench(false);
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeProfile")))RouteBench(true);
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeNet")))NetworkBench();
@@ -75,6 +76,7 @@ void ARidgeController::MovementBench()
     case 0:
         if(Elapsed<.8f)break;
         Require(GetWorld()->GetMapName().EndsWith(TEXT("Ridge06"))&&D&&D!=Ch&&D->Vitals!=Ch->Vitals,TEXT("map + independent dummy"));
+        Require(D&&D->BodyAsset&&D->BodyAsset!=Ch->BodyAsset&&D->BodyAsset->GetSkeleton()==Ch->BodyAsset->GetSkeleton()&&D->LastDrillMask==3&&D->ArmIndicator&&D->LegIndicator,TEXT("independent skinned rescue dummy with two status rings"));
         Require(Ch->BodyAsset&&Ch->BodyAsset->GetSkeleton()&&Ch->BodyAsset->GetRefSkeleton().GetNum()==29&&Ch->BodyAsset->GetMorphTargets().Num()>=12&&Ch->BodyAsset->GetMaterials().Num()==6,TEXT("restored skeleton, morphs and material sections"));
         Require(Ch->GetMesh()->GetAnimInstance()&&Ch->GetMesh()->GetAnimInstance()->IsA<USilverMotion>()&&Ch->Sounds.Num()>=30,TEXT("animation and field audio loaded"));
         Require(M->IsMovingOnGround()&&FMath::Abs(Pos.Z-92)<2,TEXT("player start and floor"));
@@ -192,6 +194,7 @@ void ARidgeController::MovementBench()
     case 22:
         if(Elapsed>.39)
         {
+            Require(D&&D->LastDrillMask==0,TEXT("both independent status bands switched after treatment"));
             Hotkey(EKeys::F);Require(B->Pieces(ERidgeItem::Relay)==1,TEXT("collect relay"));Near(ERidgeStation::Return);Advance();
         }break;
     case 23:
@@ -296,6 +299,12 @@ void ARidgeController::ReelBench()
     case 19:TakeFrame(TEXT("10-help"));break;
     case 20:Hotkey(EKeys::F1);Ch->ServerResetLane(-1);break;
     case 21:if(Elapsed<3)return;TakeFrame(TEXT("11-base"));break;
+    case 22:
+        Ch->SetActorLocation(FVector(-575,414,93),false,nullptr,ETeleportType::TeleportPhysics);
+        Ch->GetCharacterMovement()->StopMovementImmediately();Ch->ResetCamera();
+        SetControlRotation(FRotator(-4,-18,0));Ch->View=ERidgeCamera::Eye;break;
+    case 23:TakeFrame(TEXT("12-rescue"));break;
+    case 24:Ch->View=ERidgeCamera::Follow;Ch->ServerResetLane(-1);break;
     default:EndBench();return;
     }
     Advance();

@@ -41,6 +41,7 @@ public:
     ARidgeCharacter(const FObjectInitializer& O);
     virtual void BeginPlay() override;
     virtual void Tick(float DeltaTime) override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     virtual void Landed(const FHitResult& Hit) override;
     virtual void CalcCamera(float Dt, FMinimalViewInfo& Out) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
@@ -62,6 +63,11 @@ public:
     UPROPERTY(Replicated,BlueprintReadOnly,Category=Motion) bool bQuickDrop=false;
     UPROPERTY(Replicated,EditDefaultsOnly,BlueprintReadOnly,Category=Training) bool bMannequin=false;
     UPROPERTY(Replicated,BlueprintReadOnly,Category=Training) TObjectPtr<ARidgeCharacter> Mirrored;
+    UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> ArmIndicator;
+    UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> LegIndicator;
+    UPROPERTY(Transient) TObjectPtr<class UAudioComponent> AmbientLoop;
+    int32 LastDrillMask=-1;
+    void RefreshIndicators();
     UPROPERTY(BlueprintReadOnly, Category=Camera) ERidgeCamera View=ERidgeCamera::Follow;
     UPROPERTY(BlueprintReadOnly,Category=Camera) float FreeYaw=0;
     UPROPERTY(BlueprintReadOnly,Category=Camera) float FreePitch=0;

@@ -25,6 +25,7 @@ public:
     UFUNCTION(BlueprintCallable,Category=Ridge) void SetMenu(bool Open);
     UFUNCTION(BlueprintCallable,Category=Ridge) void Notice(const FString& Text);
     UFUNCTION(BlueprintCallable,Category=Ridge) void SetCapture(bool On);
+    UFUNCTION(BlueprintCallable,Category=Ridge) void SetMix(float Level);
     void Key(FKey Button);
     void KeyUp(FKey Button);
     void ForwardInput(float A);
@@ -78,6 +79,7 @@ public:
     void MovementBench();
     void ReelBench();
     void InputBench();
+    void AudioBench();
     void RouteBench(bool Profile);
     void Inject(FKey Button,bool Down);
     void InjectLook(float X,float Y);
