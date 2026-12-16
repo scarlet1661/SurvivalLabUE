@@ -122,7 +122,8 @@ void ARidgeController::SetCapture(bool On)
 {
     MouseAccum=FVector2D::ZeroVector;CaptureTime=GetWorld()->GetTimeSeconds();
     bCaptured=On&&!bTesting&&!bMenu&&!bBag&&!bHelp&&Page==EFogPage::Field&&!bChangingWorld;
-    if(!IsLocalController()||bTesting||!GetWorld()->GetGameViewport())return;
+    if(!IsLocalController()||!GetWorld()->GetGameViewport())return;
+    if(bTesting&&!(FParse::Param(FCommandLine::Get(),TEXT("RidgeDisplay"))&&FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"))))return;
     bShowMouseCursor=!bCaptured;
     if(bCaptured)
     {
@@ -132,8 +133,9 @@ void ARidgeController::SetCapture(bool On)
     else
     {
         FInputModeGameAndUI M;M.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock).SetHideCursorDuringCapture(false);
+        // GameAndUI sets CaptureDuringMouseDown. NoCapture swallows the first
+        // viewport press before a Canvas button (or a drag) can receive it.
         SetInputMode(M);
-        GetWorld()->GetGameViewport()->SetMouseCaptureMode(EMouseCaptureMode::NoCapture);
     }
 }
 void ARidgeController::Notice(const FString& Text){Message=Text;MessageEnd=GetWorld()->GetRealTimeSeconds()+2.65f;}
@@ -200,11 +202,23 @@ void ARidgeController::ViewCycle()
         Ch->View=ERidgeCamera((uint8(Ch->View)+1)%3);Ch->bClose=false;Ch->Cue(TEXT("button"),.15f);
     }
 }
+bool ARidgeController::InputKey(const FInputKeyEventArgs& Params)
+{
+    // Key bindings run on the next input tick. Sample the viewport at the
+    // original events so short drags do not collapse to a click at release.
+    if(!bCaptured&&Params.Key==EKeys::LeftMouseButton&&
+       (Params.Event==IE_Pressed||Params.Event==IE_DoubleClick||Params.Event==IE_Released))
+    {
+        float X=0,Y=0;
+        auto& Sample=Params.Event==IE_Released?PointerUpAt:PointerDownAt;
+        Sample=GetMousePosition(X,Y)?FVector2D(X,Y):FVector2D(-1,-1);
+    }
+    return Super::InputKey(Params);
+}
 void ARidgeController::OnClick()
 {
-    float X=0,Y=0;
-    if(!bCaptured&&GetMousePosition(X,Y))
-        if(auto* H=Cast<ARidgeHUD>(GetHUD());H&&H->DispatchClick(X,Y))return;
+    if(!bCaptured&&PointerDownAt.X>=0)
+        if(auto* H=Cast<ARidgeHUD>(GetHUD());H&&H->DispatchClick(PointerDownAt.X,PointerDownAt.Y))return;
     if(!bMenu&&!bBag&&!bHelp&&!bCaptured)SetCapture(true);
 }
 void ARidgeController::Hotkey(FKey K){Key(K);KeyUp(K);}
@@ -275,12 +289,17 @@ void ARidgeController::KeyUp(FKey K)
 {
     if(K==EKeys::LeftMouseButton)
     {
-        bFitDrag=false;
-        if(auto* H=Cast<ARidgeHUD>(GetHUD());H&&H->DragIndex!=INDEX_NONE)
+        auto* H=Cast<ARidgeHUD>(GetHUD());
+        if(bFitDrag||(H&&H->DragIndex!=INDEX_NONE))
         {
-            float X=0,Y=0;
-            if(GetMousePosition(X,Y))H->ReleaseDrag(this,FVector2D((X-H->Left)/H->Scale,(Y-H->Top)/H->Scale));
-            else H->CancelDrag();
+            if(H&&PointerUpAt.X>=0)
+            {
+                const FVector2D At=(PointerUpAt-FVector2D(H->Left,H->Top))/H->Scale;
+                if(bFitDrag)MoveFitDrag(At,true);
+                else H->ReleaseDrag(this,At);
+            }
+            else if(H)H->CancelDrag();
+            bFitDrag=false;
         }
     }
     if(K==EKeys::LeftMouseButton&&bMouseSpace){bMouseSpace=false;KeyUp(EKeys::SpaceBar);}

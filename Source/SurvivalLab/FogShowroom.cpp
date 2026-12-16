@@ -393,14 +393,17 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
     {
         return Body->GetSocketLocation(Name)+Front*X+Right*Y+Z*HeightBias;
     };
-    const float Azimuth=FMath::GridSnap(PC->OutfitTurn*45.f+PC->FitOffset+19.f,.5f);
-    const bool Rear=FMath::Abs(FRotator::NormalizeAxis(Azimuth))>90;
+    const float Azimuth=FRotator::NormalizeAxis(PC->FitYaw+19.f);
+    const bool Rear=FMath::Abs(Azimuth)>90;
+    // Blend anchors across each profile so a close-up never jumps from chest
+    // to back as the pointer passes the side of the character.
+    const float Back=FMath::SmoothStep(55.f,125.f,FMath::Abs(Azimuth));
     const FVector Points[]={
         Prop&&Prop->IsVisible()?Prop->GetComponentTransform().TransformPosition(FVector(10,0,7)):Bone(TEXT("Chest"),20,-16,-20),
-        Rear?Bone(TEXT("Pack"),-13,9,-6):Bone(TEXT("Chest"),7,-18,13),
-        Bone(TEXT("Chest"),13,Rear?-11:10,5),Bone(TEXT("Chest"),17,Rear?-6:7,-11),
-        Bone(TEXT("Head"),1,4,16),Bone(TEXT("Head"),-1,Rear?10:-10,6),Bone(TEXT("Head"),12,0,-2),
-        Rear?Bone(TEXT("Pelvis"),-15,0,-8):Bone(TEXT("Pelvis"),7,-13,-5)
+        FMath::Lerp(Bone(TEXT("Chest"),7,-18,13),Bone(TEXT("Pack"),-13,9,-6),Back),
+        Bone(TEXT("Chest"),13,10.f-21.f*Back,5),Bone(TEXT("Chest"),17,7.f-13.f*Back,-11),
+        Bone(TEXT("Head"),1,4,16),Bone(TEXT("Head"),-1,20.f*Back-10.f,6),Bone(TEXT("Head"),12,0,-2),
+        FMath::Lerp(Bone(TEXT("Pelvis"),7,-13,-5),Bone(TEXT("Pelvis"),-15,0,-8),Back)
     };
     static_assert(UE_ARRAY_COUNT(Points)==FogStore::Slots);
     const int Current=FMath::Clamp(PC->Choice,0,7);

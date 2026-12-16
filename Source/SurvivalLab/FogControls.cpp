@@ -29,7 +29,7 @@ void ARidgeController::ViewPage(EFogPage NewPage)
     const bool GoingBack=NewPage==EFogPage::Field;
     if(WasField)bWasActive=bCaptured;
     bFitDrag=false;
-    if(NewPage==EFogPage::Loadout){OutfitTurn=0;CompareTier=0;FitOffset=0;bInspectFit=false;}
+    if(NewPage==EFogPage::Loadout){FitYaw=0;CompareTier=0;bInspectFit=false;}
     Page=NewPage;
     ResetHeld();
     if(auto* Ch=Runner())
@@ -83,6 +83,7 @@ bool ARidgeController::FogKey(FKey K)
     const bool Down=K==EKeys::Down||K==EKeys::MouseScrollDown;
     const bool Prev=K==EKeys::Left,Next=K==EKeys::Right;
     const bool F6=K==EKeys::F6;
+    if(bFitDrag&&K==EKeys::RightMouseButton){FitYaw=FitGrabYaw;bFitDrag=false;return true;}
     if(auto* HUD=Cast<ARidgeHUD>(GetHUD());HUD&&HUD->DragIndex>=0&&K!=EKeys::LeftMouseButton)
     {
         if(K==EKeys::R)

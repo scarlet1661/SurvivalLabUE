@@ -86,9 +86,10 @@ bool ARidgeHUD::DispatchClick(float X,float Y)
                     Run->Track(0,B.Index,true);
                 return true;
             }
-            if(B.Key==EKeys::F12&&PC->Page==EFogPage::Loadout)
+            if((B.Key==EKeys::F12||B.bPin)&&PC->Page==EFogPage::Loadout)
             {
-                PC->bFitDrag=true;PC->FitStartX=Point.X;PC->FitStartAngle=PC->FitOffset;return true;
+                PC->BeginFitDrag(Point,B.bPin?B.Index:INDEX_NONE);
+                return true;
             }
             if(B.Key==EKeys::BackSpace&&(PC->Page==EFogPage::Inventory||PC->Page==EFogPage::Transfer))
             {

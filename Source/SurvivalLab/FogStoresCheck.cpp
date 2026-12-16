@@ -44,7 +44,9 @@ void ARidgeController::StoresBench()
         {
             if(B.Key!=Key||B.Index!=Index||B.bNav||(Pin!=(B.Size.X==22&&B.Size.Y==22)))continue;
             const auto Pt=B.P+B.Size*.5;
-            return H->DispatchClick(Pt.X*H->Scale+H->Left,Pt.Y*H->Scale+H->Top);
+            if(!H->DispatchClick(Pt.X*H->Scale+H->Left,Pt.Y*H->Scale+H->Top))return false;
+            if(Pin)MoveFitDrag(Pt,true);
+            return true;
         }
         return false;
     };
@@ -170,8 +172,8 @@ void ARidgeController::StoresBench()
                     L.Revision==4&&V->FitReady(),TEXT("eight fitted items and three reserves without billing twice")))return;
                 if(Render)
                 {
-                    if(!Test(H&&H->FitSurface&&H->FitLens&&Hit(EKeys::F9,Safe)&&Choice==Safe&&OutfitTurn==4&&
-                        Hit(EKeys::F9,Vest,true)&&Choice==Vest&&!bFitDrag&&OutfitTurn==0&&Hit(EKeys::F9,Mask),
+                    if(!Test(H&&H->FitSurface&&H->FitLens&&Hit(EKeys::F9,Safe)&&Choice==Safe&&FitYaw==180.f&&
+                        Hit(EKeys::F9,Vest,true)&&Choice==Vest&&!bFitDrag&&FitYaw==0&&Hit(EKeys::F9,Mask),
                         TEXT("garment cards reveal the back; projected torso pin beats central drag region")))return;
                     if(!Test(Hit(EKeys::F12,-1)&&bFitDrag,TEXT("background drag starts in character area")))return;
                     Inject(EKeys::LeftMouseButton,false);
@@ -204,13 +206,14 @@ void ARidgeController::StoresBench()
                     if(!Test(!bFitDrag,TEXT("focus loss reset stops drag even outside viewport")))return;
                 }
                 if(!Test(V->Choose(Vest,0),TEXT("detach vest without losing rig")))return;
-                SyncFitting();PickRow(Rig);KeyPress(EKeys::C);KeyPress(EKeys::A);Advance();return;
+                SyncFitting();PickRow(Rig);KeyPress(EKeys::C);
+                BeginFitDrag({680,480});MoveFitDrag({608,480},true);Advance();return;
             }
             if(Stage==6)
             {
-                if(!Test(bInspectFit&&OutfitTurn==7&&Outfit(Q)&&!Ch->Wearables[Vest]&&Ch->Wearables[Rig],
+                if(!Test(bInspectFit&&FitYaw==-45.f&&!bFitDrag&&Outfit(Q)&&!Ch->Wearables[Vest]&&Ch->Wearables[Rig],
                     TEXT("a solo rig has its own harness; orbit and close inspection work")))return;
-                Pic(TEXT("kit-02-rig"));KeyPress(EKeys::C);KeyPress(EKeys::D);Advance();return;
+                Pic(TEXT("kit-02-rig"));KeyPress(EKeys::C);KeyPress(EKeys::Home);Advance();return;
             }
             if(Stage==7||Stage==9)
             {
@@ -227,7 +230,7 @@ void ARidgeController::StoresBench()
                             !V->Forge(I,Tier),FString::Printf(TEXT("consume only owned materials and replace fitted slot %d with tier %d"),I,Tier)))return;
                 }
                 SyncFitting();PickRow(Tier==2?Pack:Vest);
-                if(!Test((OutfitTurn==4)==(Tier==2),TEXT("selecting a rear or front slot turns the figure to show it")))return;
+                if(!Test((FitYaw==180.f)==(Tier==2),TEXT("selecting a rear or front slot turns the figure to show it")))return;
                 V->Report.Reset();Advance();return;
             }
             if(Stage==8||Stage==10)
@@ -236,7 +239,7 @@ void ARidgeController::StoresBench()
                 Pic(Stage==8?TEXT("kit-03-patrol"):TEXT("kit-04-expedition"));Advance();return;
             }
             if(Stage==11){PickRow(Helmet);KeyPress(EKeys::C);Advance();return;}
-            if(Stage==12){Pic(TEXT("kit-05-head"));KeyPress(EKeys::C);for(int I=0;I<4;++I)KeyPress(EKeys::D);Advance();return;}
+            if(Stage==12){Pic(TEXT("kit-05-head"));KeyPress(EKeys::C);BeginFitDrag({680,480});MoveFitDrag({968,480},true);Advance();return;}
             if(Stage==13){Pic(TEXT("kit-06-back"));PickRow(Safe);KeyPress(EKeys::C);Advance();return;}
             if(Stage==14){Pic(TEXT("kit-07-safe"));KeyPress(EKeys::C);KeyPress(EKeys::N);Advance();return;}
             if(Stage==15)

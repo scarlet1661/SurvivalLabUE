@@ -373,7 +373,7 @@ void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)
                 const int Slot=FMath::Clamp(PC->Choice,0,7);
                 const bool Head=Slot>=4&&Slot<=6;
                 if(Close)Target.Z=Feet.Z+(Head?158.f:Slot==7?98.f:119.f)-Pose.Crouch*27-Pose.Prone*62;
-                const float Yaw=(Inspect?PC->OutfitTurn*45.f:0.f)+15.f;
+                const float Yaw=(Inspect?PC->FitYaw:0.f)+15.f;
                 Eye=Target+Front.RotateAngleAxis(Yaw,FVector::UpVector)*(Close?(Head?153.f:260.f):467.f)+FVector::UpVector*(Close?9.f:31.f);
                 int32 Width=0,Height=0;
                 PC->GetViewportSize(Width,Height);

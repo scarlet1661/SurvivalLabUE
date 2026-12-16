@@ -79,7 +79,7 @@ void ARidgeController::InspectBench()
                   TEXT("only a carried variant can be worn inside the map")))return;
         PickRow(Safe);Advance();return;
     case 86:
-        if(!Check(Linked()&&OutfitTurn==4&&Press(EKeys::Enter)&&Me.Worn.Rank[Safe]==3&&Me.SafeCount()==1,
+        if(!Check(Linked()&&FitYaw==180.f&&Press(EKeys::Enter)&&Me.Worn.Rank[Safe]==3&&Me.SafeCount()==1,
                   TEXT("rear case stays locked with contents intact")))return;
         if(Render)TakeFrame(TEXT("kit-10-rear"));
         Advance();return;

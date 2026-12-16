@@ -35,8 +35,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         Type(TEXT("行动暂停"),CX-95,34,190,16,Ash,Body,.5f);
         Type(PC->Runner()->IsSilver()?TEXT("SILVER H"):TEXT("06    /    行动员"),R,34,L,18,Paper,Heavy,1);
     }
-    if(PC->bFitDrag&&CursorPos.X>=0)
-        PC->FitOffset=FRotator::NormalizeAxis(PC->FitStartAngle+(CursorPos.X-PC->FitStartX)*.66f);
+    if(PC->bFitDrag&&CursorPos.X>=0&&CursorPos.Y>=0)PC->MoveFitDrag(CursorPos);
 
     // The body is rendered directly from the worn skeletal meshes.
     const float D=630,CY=Y+375;
@@ -52,7 +51,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         }
     }
     OutfitSubject(PC,CX,CY,D,Pin);
-    const bool Rear=FMath::Abs(FRotator::NormalizeAxis(PC->OutfitTurn*45.f+PC->FitOffset+19.f))>90;
+    const bool Rear=FMath::Abs(FRotator::NormalizeAxis(PC->FitYaw+19.f))>90;
     if(PC->bInspectFit)
     {
         // Feather the crop into the work surface rather than cutting the shoulders off.
@@ -60,7 +59,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         Wash(CX-D*.36f-1,CY+D*.5f-49,D*.72f+2,50,Ghost,Base,true);
         Wash(CX-D*.36f-1,CY-D*.5f-1,D*.72f+2,39,FLinearColor(.0046f,.005f,.0053f),Ghost,true);
     }
-    Buttons.Add({{CX-148.,Y+79.},{296,596},EKeys::F12});
+    Buttons.Add({{CX-227.,Y+75.},{454,596},EKeys::F12});
     struct Site{int Slot;float X,Y;Icon Mark;};
     constexpr Site Slots[]={
         {4,-184,151,Icon::Shield},{5,187,160,Icon::Radio},
@@ -111,7 +110,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
             Ring(P,5.2f,Opacity(Dark,.92f),3.f);
             Ring(P,5.2f,Tone,1.5f);
             if(Pick||Hover||(Q&&!Far))Panel(P.X-2,P.Y-2,4,4,Tone);
-            Buttons.Add({{P.X-11,P.Y-11},{22,22},EKeys::F9,J});
+            Buttons.Add({{P.X-11,P.Y-11},{22,22},EKeys::F9,J,false,true});
         }
         const auto Frame=Pick||Hover?Tone:Q?FLinearColor(.087f,.108f,.113f):Rule;
         Glyph(At.Mark,A+1,B-22,17,Q||Pick?Tone:Ash);
@@ -286,13 +285,39 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         Type(S.Borrowed()?TEXT("借用装备不计入个人资产"):TEXT("出击有损失风险，保险箱随身保留"),R,Y+674,L,14,Ash);
         ActionButton(R,Y+695,L,44,TEXT("E   完成配装"),EKeys::E);
     }
-    Box(CX-169,Y+699,91,39,TEXT("A  左转"),EKeys::A);
-    Box(CX-70,Y+699,140,39,PC->bInspectFit?TEXT("C  全身"):TEXT("C  细节"),EKeys::C);
-    Box(CX+78,Y+699,91,39,TEXT("D  右转"),EKeys::D);
     const auto& Report=Run?PC->Message:V->Report;
-    if(!Report.IsEmpty()&&(!Run||PC->MessageEnd>GetWorld()->GetRealTimeSeconds()))
+    const bool Turning=PC->bFitDrag&&PC->bFitMoved;
+    if(Turning)
+    {
+        const float Angle=FRotator::NormalizeAxis(PC->FitYaw);
+        const float Mid=Y+680;
+        for(int Tick=-18;Tick<=18;++Tick)
+        {
+            const float U=CX+Tick*8;
+            const float H=Tick%9?3:8;
+            Panel(U,Mid-H*.5f,1,H,Tick%9?Rule:Ash);
+        }
+        const float Here=CX+Angle*.8f;
+        Panel(Here-1,Mid-6,2,12,Honey);
+    }
+    else if(!Report.IsEmpty()&&(!Run||PC->MessageEnd>GetWorld()->GetRealTimeSeconds()))
         Type(Report,CX-339,Y+681,678,15,Warm,Body,.5f);
-    else Type(TEXT("拖动旋转    /    滚轮缩放    /    虚线指向另一面"),CX-221,Y+681,442,14,Ash,Body,.5f);
+    else Type(TEXT("滚轮缩放    /    虚线指向另一面"),CX-220,Y+681,440,14,Ash,Body,.5f);
+
+    // Left-button glyph stays visible even while a report occupies the line above it.
+    const float MX=CX-181,MY=Y+707;
+    const auto Tint=PC->bFitDrag?Honey:Paper;
+    Plate(MX,MY,17,24,Tint,6);
+    Plate(MX+1.5f,MY+1.5f,14,21,Carbon,5);
+    Panel(MX+1.75f,MY+3.5f,6,7,Tint);
+    Panel(MX+3.5f,MY+1.6f,4.25f,3,Tint);
+    Panel(MX+8,MY+1,1,10,Tint);
+    Panel(MX+1,MY+10,15,1,Tint);
+    if(Turning)
+        Type(FString::Printf(TEXT("旋转   %.0f°"),FRotator::ClampAxis(PC->FitYaw)),MX+26,MY+12,129,17,Tint,Heavy);
+    else Type(TEXT("左键拖动旋转"),MX+26,MY+12,128,17,Tint);
+    Box(CX-31,Y+699,103,39,PC->bInspectFit?TEXT("C  全身"):TEXT("C  细节"),EKeys::C);
+    Box(CX+80,Y+699,103,39,TEXT("回正"),EKeys::Home);
 }
 
 void ARidgeHUD::Armory(ARidgeController* PC)

@@ -19,11 +19,10 @@ void ARidgeController::PickRow(int32 I)
         if(InFog())MessageEnd=0;
         // Keep manual angles when a slot is visible. Reveal the opposite side on selection.
         const bool Behind=I==FogStore::Pack||I==FogStore::Safe;
-        const float Angle=FRotator::NormalizeAxis(OutfitTurn*45.f+FitOffset+19.f);
+        const float Angle=FRotator::NormalizeAxis(FitYaw+19.f);
         if((Behind&&FMath::Abs(Angle)<117.f)||(!Behind&&FMath::Abs(Angle)>70.f))
         {
-            OutfitTurn=Behind?4:0;
-            FitOffset=0;
+            FitYaw=Behind?180.f:0.f;
         }
         if(bInspectFit&&PlayerCameraManager)PlayerCameraManager->UpdateCamera(0);
     }
@@ -47,17 +46,41 @@ int32 ARidgeController::BestOutfit(int32 I)const
     return 0;
 }
 
-bool ARidgeController::RotateOutfit(FKey K)
+void ARidgeController::BeginFitDrag(FVector2D At,int32 Pin)
 {
-    if((K==EKeys::MouseScrollUp||K==EKeys::MouseScrollDown))
+    FitGrab=At;
+    FitGrabYaw=FitYaw;
+    PendingPin=Pin;
+    bFitDrag=true;
+    bFitMoved=false;
+}
+
+void ARidgeController::MoveFitDrag(FVector2D At,bool Release)
+{
+    if(!bFitDrag||Page!=EFogPage::Loadout)return;
+    const FVector2D Delta=At-FitGrab;
+    // Wait for a real drag before consuming a pressed body pin. Keep the
+    // original grab angle across the rear seam and when reversing direction.
+    bFitMoved|=Delta.SizeSquared()>=16.;
+    if(bFitMoved)FitYaw=FRotator::NormalizeAxis(FitGrabYaw+float(Delta.X)*.625f);
+    if(Release)
     {
-        if(const auto* HUD=Cast<ARidgeHUD>(GetHUD());HUD&&HUD->Over(HUD->Width*.5f-148,(HUD->Height-768)*.5f+79,296,596))
+        bFitDrag=false;
+        if(!bFitMoved&&PendingPin!=INDEX_NONE)PickRow(PendingPin);
+    }
+}
+
+bool ARidgeController::InspectOutfit(FKey K)
+{
+    if(K==EKeys::MouseScrollUp||K==EKeys::MouseScrollDown)
+    {
+        if(const auto* HUD=Cast<ARidgeHUD>(GetHUD());HUD&&(bFitDrag||HUD->Over(HUD->Width*.5f-227,(HUD->Height-768)*.5f+75,454,596)))
         {bInspectFit=K==EKeys::MouseScrollUp;return true;}
     }
-    if((K==EKeys::A||K==EKeys::D||K==EKeys::C))
+    if(K==EKeys::Home||K==EKeys::C)
     {
-        if(K==EKeys::C)bInspectFit=!bInspectFit;
-        else OutfitTurn=(OutfitTurn+(K==EKeys::A?7:1))%8;
+        if(K==EKeys::Home){bFitDrag=false;FitYaw=0;}
+        else bInspectFit=!bInspectFit;
         if(!InFog())
         {
             Voyage()->Report.Reset();
@@ -75,7 +98,7 @@ bool ARidgeController::FieldOutfitKey(FKey K)
     {
         bFitDrag=false;ViewPage(EFogPage::Inventory);return true;
     }
-    if(RotateOutfit(K))return true;
+    if(InspectOutfit(K))return true;
     const bool Up=K==EKeys::Left||K==EKeys::Up||K==EKeys::MouseScrollUp;
     if(Up||K==EKeys::Right||K==EKeys::Down||K==EKeys::MouseScrollDown)
     {
@@ -139,7 +162,7 @@ bool ARidgeController::OutfitKey(FKey K)
         if(Page==EFogPage::Workshop)Choice=FMath::Max(0,V->Module);
         return true;
     }
-    if(Plan&&RotateOutfit(K))return true;
+    if(Plan&&InspectOutfit(K))return true;
     const bool Up=K==EKeys::Up||K==EKeys::MouseScrollUp,Down=K==EKeys::Down||K==EKeys::MouseScrollDown;
     const bool Left=K==EKeys::Left,Right=K==EKeys::Right;
     const auto& Shelf=V->Ledger.Shelves;

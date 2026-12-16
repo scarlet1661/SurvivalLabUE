@@ -10,11 +10,34 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "Sound/SoundWave.h"
 #include "Engine/GameViewportClient.h"
+#include "Slate/SceneViewport.h"
+#include "Misc/CommandLine.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
 #if !UE_BUILD_SHIPPING
-// Exercises the same Canvas hotspots that a pointer hits. No desktop input,
+namespace
+{
+    enum class EProbe { Down, Move, Up };
+    // Deliver events to this one offscreen viewport. Do not move the system cursor
+    // or post window messages. In particular, never call DispatchClick directly.
+    bool ProbePointer(UWorld* World,FVector2D Pos,EProbe Action,FVector2D From)
+    {
+        auto* Client=World->GetGameViewport();
+        auto* Scene=Client?Client->GetGameViewport():nullptr;
+        if(!Scene||!FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")))return false;
+        const FGeometry Bounds=FGeometry::MakeRoot(FVector2f(Scene->GetSizeXY()),FSlateLayoutTransform());
+        const FKey Left=EKeys::LeftMouseButton;
+        TSet<FKey> HeldKeys;
+        if(Action!=EProbe::Up)HeldKeys.Add(Left);
+        FPointerEvent Event(0,Pos,From,HeldKeys,Action==EProbe::Move?EKeys::Invalid:Left,0.f,FModifierKeysState());
+        if(Action==EProbe::Down)return Scene->OnMouseButtonDown(Bounds,Event).IsEventHandled();
+        if(Action==EProbe::Up)return Scene->OnMouseButtonUp(Bounds,Event).IsEventHandled();
+        Scene->OnMouseMove(Bounds,Event);
+        return true;
+    }
+}
+// Uses normal input routing into the Canvas hotspots. No desktop input,
 // profile access or synthetic item grants. A seeded practice session uses
 // the real equipment cache at the western arrival point.
 void ARidgeController::DisplayBench()
@@ -30,13 +53,16 @@ void ARidgeController::DisplayBench()
         return OK;
     };
     auto Press=[&](FKey K){Inject(K,true);Inject(K,false);};
+    auto Physical=[&](FVector2D Point){return Point*H->Scale+FVector2D(H->Left,H->Top);};
     auto Click=[&](FKey K,int Item=-1,bool Nav=false)
     {
         for(const auto& B:H->Buttons)
         {
             if(B.Key!=K||B.bNav!=Nav||B.Index!=Item)continue;
-            const auto P=(B.P+B.Size*.5)*H->Scale;
-            return Check(H->DispatchClick(P.X+H->Left,P.Y+H->Top),FString(TEXT("click: "))+K.ToString());
+            const auto P=Physical(B.P+B.Size*.5);
+            const bool Down=ProbePointer(GetWorld(),P,EProbe::Down,P);
+            const bool Up=ProbePointer(GetWorld(),P,EProbe::Up,P);
+            return Check(Down&&Up,FString::Printf(TEXT("one mouse down/up: %s stage=%d capture=%d"),*K.ToString(),Stage,int(GetWorld()->GetGameViewport()->GetMouseCaptureMode())));
         }
         return Check(false,FString::Printf(TEXT("missing control %s item=%d stage=%d page=%d"),*K.ToString(),Item,Stage,int(Page)));
     };
@@ -105,22 +131,76 @@ void ARidgeController::DisplayBench()
             V->Ledger.Revision==0,TEXT("ui-21-ready"));break;
 
         case 103:
-        case 120:case 121:case 122:case 123:case 124:case 125:case 126:
         {
-            // At all eight detents each body hotspot has its own clickable centre.
+            if(!Check(!H->Buttons.ContainsByPredicate([](const auto& B){return B.Key==EKeys::A||B.Key==EKeys::D;}),
+                      TEXT("mouse orbit without turn buttons")))return;
+            // Exercise a genuine press on the leg, then continue outside the
+            // silhouette. All points below travel through the scene viewport.
+            const FVector2D P=Physical({H->Width*.5-34,H->Height*.5+132});
+            if(Check(ProbePointer(GetWorld(),P,EProbe::Down,P),TEXT("press on model")))Advance(120);
+            break;
+        }
+        case 120:case 121:case 122:case 123:case 124:case 125:case 126:case 127:case 128:
+        {
+            const int N=Stage-120;
             TArray<FVector2D> Pins;
-            for(const auto& B:H->Buttons)
-                if(B.Key==EKeys::F9&&B.Size.X==22&&B.Size.Y==22)Pins.Add(B.P+B.Size*.5);
+            for(const auto& B:H->Buttons)if(B.bPin)Pins.Add(B.P+B.Size*.5);
             double Gap=1.e5;
             for(int I=0;I<Pins.Num();++I)for(int J=0;J<I;++J)
                 Gap=FMath::Min(Gap,FVector2D::Distance(Pins[I],Pins[J]));
-            if(!Check(Pins.Num()==8&&Gap>=19.9&&V->Selected.Wardrobe()==143&&
-                OutfitTurn==(Stage==103?0:Stage-119),FString::Printf(TEXT("8 distinct body pins at detent %d gap %.1f"),OutfitTurn,Gap)))return;
-            if(Click(EKeys::D))Advance(Stage==103?120:Stage+1);
+            if(!Check(bFitDrag&&PendingPin==INDEX_NONE&&Pins.Num()==8&&Gap>=19.9&&V->Selected.Wardrobe()==143&&
+                FMath::Abs(FRotator::NormalizeAxis(FitYaw-N*45.f))<1.4f&&FMath::Abs(FRotator::NormalizeAxis(H->FitAzimuth-N*45.f-19.f))<1.4f,
+                FString::Printf(TEXT("eight anchors while dragging step %d angle %.2f lens %.2f gap %.1f"),N,FitYaw,H->FitAzimuth,Gap)))return;
+            const FVector2D A=Physical(FitGrab+FVector2D(N*72,0));
+            const FVector2D B=Physical(FitGrab+FVector2D((N+1)*72,0));
+            if(Check(N==8?ProbePointer(GetWorld(),A,EProbe::Up,A):ProbePointer(GetWorld(),B,EProbe::Move,A),
+                     N==8?TEXT("release pointer"):TEXT("drag step")))Advance();
             break;
         }
-        case 127:
-            if(!Check(!OutfitTurn&&V->Ledger.Revision==0,TEXT("orbit returns to front without spending inventory")))return;
+        case 129:
+        {
+            if(!Check(!bFitDrag&&FMath::Abs(FitYaw)<1.4&&V->Ledger.Revision==0,TEXT("one uninterrupted revolution, no debit")))return;
+            const auto* Pin=H->Buttons.FindByPredicate([](const auto& B){return B.bPin&&B.Index==FogStore::Safe;});
+            if(!Check(Pin&&Choice!=FogStore::Safe,TEXT("rear pin available on front view")))return;
+            const FVector2D P=Physical(Pin->P+Pin->Size*.5);
+            if(Check(ProbePointer(GetWorld(),P,EProbe::Down,P),TEXT("press on safe pin")))Advance();
+            break;
+        }
+        case 130:
+            if(!Check(bFitDrag&&PendingPin==FogStore::Safe&&Choice!=FogStore::Safe,TEXT("pin waits for release before selecting")))return;
+            if(Check(ProbePointer(GetWorld(),Physical(FitGrab-FVector2D(159,0)),EProbe::Move,Physical(FitGrab)),TEXT("drag from pin")))Advance();
+            break;
+        case 131:
+        {
+            if(!Check(bFitDrag&&bFitMoved&&FMath::Abs(FitYaw+99.375f)<2.f,TEXT("free drag reaches a non-preset angle")))return;
+            const auto P=Physical(FitGrab-FVector2D(159,0));
+            if(Check(ProbePointer(GetWorld(),P,EProbe::Up,P),TEXT("end pin drag")))Advance();
+            break;
+        }
+        case 132:
+            if(!Check(!bFitDrag&&Choice!=FogStore::Safe&&FMath::Abs(FitYaw+99.375f)<2.f&&V->Ledger.Revision==0,
+                      TEXT("no accidental selection or snap after release")))return;
+            Press(EKeys::A);Advance();break;
+        case 133:
+            if(!Check(FMath::Abs(FitYaw+99.375f)<2.f,TEXT("movement key A does not rotate body")))return;
+            Press(EKeys::D);Advance();break;
+        case 134:
+            if(!Check(FMath::Abs(FitYaw+99.375f)<2.f,TEXT("movement key D does not rotate body")))return;
+            if(Click(EKeys::Home))Advance();break;
+        case 135:
+            if(!Check(FitYaw==0&&V->Ledger.Revision==0,TEXT("single click recenters the model")))return;
+            Advance(136);break;
+        case 136:
+        {
+            // A short flick can begin and finish between two player input ticks.
+            const auto A=Physical({H->Width*.5-34,H->Height*.5+132});
+            const auto B=Physical({H->Width*.5+62,H->Height*.5+132});
+            if(Check(ProbePointer(GetWorld(),A,EProbe::Down,A)&&ProbePointer(GetWorld(),B,EProbe::Move,A)&&
+                     ProbePointer(GetWorld(),B,EProbe::Up,B),TEXT("down/move/up in one tick")))Advance();
+            break;
+        }
+        case 137:
+            if(!Check(!bFitDrag&&FMath::Abs(FitYaw-60.f)<1.4f,FString::Printf(TEXT("short flick keeps its original starting point (%.2f)"),FitYaw)))return;
             if(Click(EKeys::E))Advance(104);break;
         case 104:Frame(Page==EFogPage::Depot&&!V->Selected.Empty(),TEXT("ui-22-equipped"));break;
         case 105:if(Click(EKeys::B,-1,true))Advance();break;
@@ -133,7 +213,18 @@ void ARidgeController::DisplayBench()
             if(!Check(V->Selected.Empty()&&!Ch->bPreviewPrimary&&!Ch->bWearingPack&&V->Ledger.Revision==0,TEXT("fitting is reversible before deployment")))return;
             if(Click(EKeys::Tab,-1,true))Advance(2);break;
         case 2: Frame(Page==EFogPage::Warehouse,TEXT("ui-01-stores"));break;
-        case 3: if(Click(EKeys::R,-1,true))Advance();break;
+        case 3:
+        {
+            if(!Check(H->Board.Tiles.Num()>=2&&H->CellSide>0&&H->DragIndex<0,TEXT("first stash selection starts idle")))return;
+            const auto Cell=H->Board.Tiles[1].Cell;
+            const auto P=Physical(H->BoardAt+FVector2D(Cell%H->Board.Width+.5,Cell/H->Board.Width+.5)*H->CellSide);
+            if(Check(ProbePointer(GetWorld(),P,EProbe::Down,P)&&ProbePointer(GetWorld(),P,EProbe::Up,P),
+                TEXT("one press and release on stash item")))Advance(138);
+            break;
+        }
+        case 138:
+            if(!Check(Choice==1&&H->DragIndex==INDEX_NONE&&V->Ledger.Revision==0,TEXT("select once without moving an item or saving")))return;
+            if(Click(EKeys::R,-1,true))Advance(4);break;
         case 4: Frame(Page==EFogPage::Workshop,TEXT("ui-02-shop"));break;
         case 5: if(Click(EKeys::Q,-1,true))Advance();break;
         case 6: Frame(Page==EFogPage::Contracts,TEXT("ui-03-jobs"));break;
@@ -232,9 +323,27 @@ void ARidgeController::DisplayBench()
     case 193:Frame(bInspectFit&&H->FitDetail==FogStore::Helmet&&Ch->View==ERidgeCamera::Eye&&
         H->StandCode==Me.Worn.Appearance(),TEXT("ui-13-visor"));break;
     case 194:
+    {
+        const auto P=Physical({H->Width*.5-40,H->Height*.5+36});
+        if(Check(ProbePointer(GetWorld(),P,EProbe::Down,P),TEXT("press on zoomed field model")))Advance(370);
+        break;
+    }
+    case 370:
+        if(!Check(bFitDrag&&bInspectFit,TEXT("same drag path in the paused raid")))return;
+        if(Check(ProbePointer(GetWorld(),Physical(FitGrab+FVector2D(136,0)),EProbe::Move,Physical(FitGrab)),
+            TEXT("field drag move")))Advance();
+        break;
+    case 371:
+        if(!Check(FMath::Abs(FitYaw-85.f)<1.4f&&H->FitDetail==FogStore::Helmet,TEXT("close-up orbits while held")))return;
+        if(Check(ProbePointer(GetWorld(),Physical(FitGrab+FVector2D(164,0)),EProbe::Up,Physical(FitGrab+FVector2D(136,0))),
+            TEXT("move and release in one tick")))Advance();
+        break;
+    case 372:
+        if(!Check(!bFitDrag&&FMath::Abs(FitYaw-102.5f)<1.4f&&FMath::Abs(H->FitAzimuth-121.5f)<1.4f&&Choice==FogStore::Helmet,
+            TEXT("last move applied on release without changing item")))return;
         if(!Check(Ch->GetActorLocation().Equals(V->Sample,.01f)&&FMath::Abs(S.Elapsed-V->CheckClock)<.001f,
             TEXT("field inspection cannot advance movement or the raid clock")))return;
-        Press(EKeys::Escape);Advance();break;
+        Press(EKeys::Escape);Advance(195);break;
     case 195:
         if(!Check(Page==EFogPage::Inventory&&UGameplayStatics::IsGamePaused(this),TEXT("escape returns to bag, still paused")))return;
         Press(EKeys::Tab);Advance();break;
@@ -292,7 +401,8 @@ void ARidgeController::DisplayBench()
         Press(EKeys::Home);Advance();break;
     case 43:if(Click(EKeys::Enter))Advance();break;
     case 44:if(Elapsed<.49f)return;Frame(S.bEnded&&Me.Outcome==EFogOutcome::Abandoned&&V->Ledger.Revision==0,TEXT("ui-23-report"));break;
-    default:EndBench();break;
+    case 45:EndBench();break;
+    default:Check(false,FString::Printf(TEXT("unexpected UI test stage %d"),Stage));break;
     }
 }
 #endif
