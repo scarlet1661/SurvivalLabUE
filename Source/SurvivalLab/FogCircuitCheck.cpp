@@ -3,6 +3,7 @@
 #include "RidgeSession.h"
 #include "FogRun.h"
 #include "FogCareer.h"
+#include "FogStyle.h"
 #include "Misc/CommandLine.h"
 
 #if !UE_BUILD_SHIPPING
@@ -40,6 +41,9 @@ void ARidgeController::LineCircuitBench()
                     TEXT("a full playable circuit retains loot and unlocks all three bonuses")))return;
                 EndBench();return;
             }
+            if(!Check(FogStyle::Credit(-490)==TEXT("-490 CR")&&FogStyle::Credit(-1020)==TEXT("-1,020 CR")&&
+                FogStyle::Credit(10090)==TEXT("10,090 CR")&&FogStyle::Format(0)==TEXT("0")&&
+                FogStyle::Format(MIN_int32)==TEXT("-2,147,483,648"),TEXT("signed costs preserve the sign and thousands groups")))return;
             if(V->Kit==0)BenchTaps.Add(EKeys::Up);
             BenchTaps.Add(EKeys::M);Advance();return;
         }

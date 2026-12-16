@@ -112,7 +112,8 @@ void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W
         Label(TEXT("10 m"),X+25+Bar,Y+H-32,15,Paper);
     }
     if(!S.bEnded)Route(Run->Hint,Moss,true);
-    const int32 Target=Run->Objective();
+    const bool Returned=S.bEnded&&Me.Outcome==EFogOutcome::Evacuated;
+    const int32 Target=S.bEnded?S.ExitUsed:Run->Objective();
     static const TCHAR* Icons[]={TEXT("R"),TEXT("A"),TEXT("B"),TEXT("E"),TEXT(""),TEXT("01"),TEXT("02"),TEXT("03"),TEXT("04"),TEXT("05")};
     for(int32 I=Fog::Relay;I<=Fog::Air;++I)
     {
@@ -141,6 +142,9 @@ void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W
             Ink(T.X+FMath::Cos(A)*Radius,T.Y+FMath::Sin(A)*Radius,T.X+FMath::Cos(B)*Radius,T.Y+FMath::Sin(B)*Radius,Warm,Full?2.f:1.2f);
         }
     }
+    // The exit number is the endpoint on a settled map. Keep the facing
+    // arrow in the live map and on loss reports, away from that number.
+    if(Returned)return;
     const auto Pos=At(Here);
     const double Theta=FMath::DegreesToRadians(PC->GetControlRotation().Yaw);
     const FVector2D D(FMath::Cos(Theta),FMath::Sin(Theta)),Side(-D.Y,D.X);
