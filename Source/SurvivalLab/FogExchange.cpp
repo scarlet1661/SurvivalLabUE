@@ -368,23 +368,26 @@ void AFogRun::FinishSearch(FFogRunner& Who,int32 Single)
     }
     else R().AILoot+=Taken;
 }
-void AFogRun::Remove(int32 Item)
+void AFogRun::Remove(int32 Item,int32 BagTile)
 {
+    if(!bReady||R().bEnded||R().bAway||R().Runners.IsEmpty()||Item<0||Item>=Fog::Slots)return;
     auto& Me=Player();
+    if(!Me.IsActive()||Me.Activity!=EFogActivity::None)return;
+    if(BagTile!=INDEX_NONE&&(!Me.Layout.IsValidIndex(BagTile)||Me.Layout[BagTile].Kind!=Item))return;
     if(!Me.Count(Item))return;
     if(Me.Count(Item)<=Me.ProtectedCount(Item)){Notify(0,TEXT("先取消保险仓保护。"));return;}
     if(!Me.Body.IsValid()||!Me.Body->GetCharacterMovement()->IsMovingOnGround()||Me.Body->Transit.IsBusy())
     {Notify(0,TEXT("请在落地后再放下物资。"));return;}
-    Me.Cargo.RemoveSingle(Item);ApplyCargo(Me);
     auto& C=R().Caches.AddDefaulted_GetRef();
     C.Position=Me.Body->FootPoint()-FVector(0,0,2);
-    C.Serial=R().NextSerial++;C.Contents.Add(Item);C.bSearched=true;C.Opening=1;
+    C.Serial=R().NextSerial++;C.Contents.Add(Item);C.Returned.Add(Item);C.bSearched=true;C.Opening=1;
     if(!PlaceDrop(C))
     {
         R().Caches.Pop();--R().NextSerial;
-        Me.Cargo.Add(Item);ApplyCargo(Me);
-        Notify(0,TEXT("无法放下物资，物品已放回背包。"));return;
+        Notify(0,TEXT("无法放下物资，物品仍在背包。"));return;
     }
+    if(BagTile!=INDEX_NONE)Me.Layout.RemoveAt(BagTile);
+    Me.Cargo.RemoveSingle(Item);ApplyCargo(Me);Me.Body->ItemCue(Item,true);
     if(!HasLoad(Me)&&R().Focus==1)Track(0);
     Notify(0,TEXT("物资放回脚边，可按 F 取回。"));
 }
@@ -455,6 +458,7 @@ void AFogRun::Tool(int32 Id)
     if(Id==0)
     {
         R().LastPing=R().Elapsed;
+        if(Who.Body->ActionDistance>28.f)Who.Body->LastCast=Who.Body->Clock();
         Notify(0,Who.Module==Fog::Scope?TEXT("长波扫描    /    36 m 内物资显示 14 秒"):TEXT("扫描    /    附近物资显示 8 秒"));
     }
     ++R().Actions;

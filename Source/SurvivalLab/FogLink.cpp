@@ -9,6 +9,38 @@
 #include "FogStockModels.h"
 #include "Sound/SoundWave.h"
 
+FName FogStore::HandlingSound(int32 Id)
+{
+    if(Id<0||Id>=Kinds)return NAME_None;
+    if(IsGear(Id))
+    {
+        switch(SlotOf(Id))
+        {
+        case Pack:case Vest:case Rig:case Mask:return TEXT("webbing");
+        case Headset:return TEXT("module");
+        default:return TEXT("hardcase");
+        }
+    }
+    if(IsMag(Id)||Id==Belt)return TEXT("bundle");
+    if(IsBox(Id))return TEXT("loose");
+    if(Id==Water)return TEXT("slosh");
+    if(Id==Patch)return TEXT("foil");
+    if(Id==Mail||Id==7)return TEXT("hardcase");
+    if(Id==1)return TEXT("paper");
+    if(Id==0)return TEXT("webbing");
+    if(Id==3||Id==5||Id==6)return TEXT("glass");
+    return TEXT("module");
+}
+
+void ARidgeCharacter::ItemCue(int32 Kind,bool SetDown)const
+{
+    const FName Key=FogStore::HandlingSound(Kind);
+    if(Key.IsNone())return;
+    const float Weight=FMath::Min(FogStore::Mass(Kind)*.035f,.15f);
+    const float Gain=Kind==FogStore::Water?.76f:1.f;
+    Cue(Key,(SetDown?.242f:.145f)*Gain,(SetDown?.96f:1.08f)-Weight);
+}
+
 void ARidgeCharacter::GearCue(int32 PreviousAppearance)const
 {
     int Changed=0;
@@ -35,7 +67,8 @@ void ARidgeCharacter::Dress(int32 Code,bool Preview)
     if(bMannequin||GetNetMode()!=NM_Standalone||!BodyAsset||(WornMask!=-2&&WornCode==Code&&Preview==bFitting))return;
     const bool Training=Code<0;
     if(!Training&&!Sounds.Contains(TEXT("fasten")))
-        for(const auto* Key:{TEXT("fasten"),TEXT("loosen"),TEXT("clasp"),TEXT("place")})
+        for(const auto* Key:{TEXT("fasten"),TEXT("loosen"),TEXT("clasp"),TEXT("place"),
+            TEXT("webbing"),TEXT("hardcase"),TEXT("foil"),TEXT("glass"),TEXT("slosh"),TEXT("bundle"),TEXT("paper"),TEXT("loose"),TEXT("module")})
         {
             auto* Clip=LoadObject<USoundWave>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Line/S_%s.S_%s"),Key,Key));
             if(ensure(Clip))Sounds.Add(Key,Clip);
@@ -151,7 +184,7 @@ FTransform FRidgePose::AccessoryTransform(const USkeletalMeshComponent* Body,con
         Wrist=FMath::Lerp(NearWrist,OldWrist,FMath::SmoothStep(0.f,1.f,SwitchHands));
     }
     const FQuat Q=Orientation*LinkRotation.Quaternion();
-    return FTransform(Q,Wrist+Q.RotateVector(FVector(5.4,LeftHand?1.45:-1.45,-4.4)));
+    return FTransform(Q,Wrist+Q.RotateVector(FVector(5.4,-1.45*GripSide(),-4.4)));
 }
 FVector ARidgeCharacter::SignalPoint()const
 {

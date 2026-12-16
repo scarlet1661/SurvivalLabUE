@@ -162,7 +162,7 @@ void ARidgeController::LineWalkBench()
         }
         if(V->Phase==1)
         {
-            Tap(EKeys::H);V->Phase=2;return;
+            Tap(EKeys::Four);V->Phase=2;return;
         }
         if(V->Phase==2)
         {

@@ -123,7 +123,8 @@ void ARidgeController::SetCapture(bool On)
     MouseAccum=FVector2D::ZeroVector;CaptureTime=GetWorld()->GetTimeSeconds();
     bCaptured=On&&!bTesting&&!bMenu&&!bBag&&!bHelp&&Page==EFogPage::Field&&!bChangingWorld;
     if(!IsLocalController()||!GetWorld()->GetGameViewport())return;
-    if(bTesting&&!(FParse::Param(FCommandLine::Get(),TEXT("RidgeDisplay"))&&FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"))))return;
+    if(bTesting&&!(FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"))&&
+        (FParse::Param(FCommandLine::Get(),TEXT("RidgeDisplay"))||FParse::Param(FCommandLine::Get(),TEXT("RidgeKit")))))return;
     bShowMouseCursor=!bCaptured;
     if(bCaptured)
     {
@@ -178,7 +179,7 @@ void ARidgeController::ResetHeld()
     MouseAccum=FVector2D::ZeroVector;Held.Reset();bMouseSpace=false;
     if(auto* Ch=Runner())
     {
-        Ch->bHoldingSpace=false;Ch->bFreeLook=false;Ch->Modifiers(false,false,0,0,false);
+        Ch->bHoldingSpace=false;Ch->bFreeLook=false;Ch->bSingleAim=false;Ch->bClose=false;Ch->Modifiers(false,false,0,0,false);
         Ch->StopJumping();
     }
 }
@@ -206,7 +207,8 @@ bool ARidgeController::InputKey(const FInputKeyEventArgs& Params)
 {
     // Key bindings run on the next input tick. Sample the viewport at the
     // original events so short drags do not collapse to a click at release.
-    if(!bCaptured&&Params.Key==EKeys::LeftMouseButton&&
+    if(!bCaptured&&(Params.Key==EKeys::LeftMouseButton||
+        (Page==EFogPage::Inventory&&Params.Key==EKeys::RightMouseButton&&Params.Event!=IE_Released))&&
        (Params.Event==IE_Pressed||Params.Event==IE_DoubleClick||Params.Event==IE_Released))
     {
         float X=0,Y=0;
@@ -219,7 +221,7 @@ void ARidgeController::OnClick()
 {
     if(!bCaptured&&PointerDownAt.X>=0)
         if(auto* H=Cast<ARidgeHUD>(GetHUD());H&&H->DispatchClick(PointerDownAt.X,PointerDownAt.Y))return;
-    if(!bMenu&&!bBag&&!bHelp&&!bCaptured)SetCapture(true);
+    if(Page==EFogPage::Field&&!bMenu&&!bBag&&!bHelp&&!bCaptured)SetCapture(true);
 }
 void ARidgeController::Hotkey(FKey K){Key(K);KeyUp(K);}
 void ARidgeController::Key(FKey K)
@@ -304,14 +306,25 @@ void ARidgeController::KeyUp(FKey K)
     }
     if(K==EKeys::LeftMouseButton&&bMouseSpace){bMouseSpace=false;KeyUp(EKeys::SpaceBar);}
     Held.Remove(K);
-    if((K==EKeys::K||K==EKeys::RightMouseButton)&&Fog()&&Runner())
-        Runner()->bClose=Held.Contains(EKeys::K)||Held.Contains(EKeys::RightMouseButton);
+    if((K==EKeys::K||K==EKeys::RightMouseButton||K==EKeys::MiddleMouseButton)&&Fog()&&Runner())
+        SyncFieldAim();
     if(K==EKeys::W){bTapSprint=bWDown=false;}
     if(auto* Ch=Runner())
     {
-        if(K==EKeys::MiddleMouseButton)Ch->bFreeLook=false;
+        if(K==EKeys::MiddleMouseButton&&!Fog())Ch->bFreeLook=false;
         if(K==EKeys::SpaceBar&&!bBag&&!bHelp&&!bMenu&&Page==EFogPage::Field)Ch->Space(false);
     }
+}
+void ARidgeController::SyncFieldAim()
+{
+    auto* Ch=Runner();
+    if(!Ch)return;
+    const bool Middle=Held.Contains(EKeys::MiddleMouseButton);
+    const bool Focus=Held.Contains(EKeys::RightMouseButton)||Held.Contains(EKeys::K);
+    Ch->bSingleAim=Middle&&Focus;
+    Ch->bFreeLook=Middle&&!Focus;
+    Ch->bClose=Focus;
+    if(Focus)bSprintLock=bTapSprint=false;
 }
 void ARidgeController::ApplyAxes(float Dt)
 {
@@ -333,7 +346,8 @@ void ARidgeController::ApplyAxes(float Dt)
     const bool Walk=Held.Contains(EKeys::LeftControl)||Held.Contains(EKeys::RightControl);
     const int32 Tilt=int32(Held.Contains(EKeys::E))-int32(Held.Contains(EKeys::Q));
     const int32 Step=bAlt?int32(Held.Contains(EKeys::D))-int32(Held.Contains(EKeys::A)):0;
-    Ch->Modifiers((bSprintLock||bTapSprint)&&Ch->Stance==ERidgeStance::Standing,Walk,Tilt,Step,bAlt);
+    Ch->Modifiers((bSprintLock||bTapSprint)&&Ch->Stance==ERidgeStance::Standing&&
+        !(Ch->bFieldRunner&&(Ch->bClose||Tilt)),Walk,Tilt,Step,bAlt);
     Ch->MoveAxes(bAlt&&Step?0:Forward,bAlt?0:Side);
 }
 void ARidgeController::UpdateRotation(float Dt)
@@ -368,7 +382,8 @@ void ARidgeController::TickActor(float Dt,ELevelTick Kind,FActorTickFunction& Fn
 {
     Super::TickActor(Dt,Kind,Fn);
 #if !UE_BUILD_SHIPPING
-    if(bFogCheck&&Kind==LEVELTICK_PauseTick&&!ShouldPerformFullTickWhenPaused()&&IsLocalController()&&!bChangingWorld)
+    if((bFogCheck||(bTesting&&FParse::Param(FCommandLine::Get(),TEXT("RidgeAudio"))))&&
+        Kind==LEVELTICK_PauseTick&&!ShouldPerformFullTickWhenPaused()&&IsLocalController()&&!bChangingWorld)
         Bench(1.f/60);
 #endif
 }

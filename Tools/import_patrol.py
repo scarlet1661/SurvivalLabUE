@@ -4,7 +4,8 @@ import os,json
 import unreal as u
 
 assert u.SystemLibrary.get_engine_version().startswith('5.9.')
-staging=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))/'Import'
+base=os.getenv('RIDGE_BASE_ONLY')
+staging=Path(base) if base else Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))/'Import'
 root='/Game/Ridge'
 lib=u.EditorAssetLibrary
 tools=u.AssetToolsHelpers.get_asset_tools()
@@ -21,18 +22,23 @@ shared=load('Silver/SK_SilverH_Skeleton')
 silver=load('Silver/SK_SilverH')
 dummy=load('Silver/SK_PracticeDummy')
 items=json.loads((staging/'garments.json').read_text())['layers']
-assert len(items)==22 and items[0]['name']=='PatrolBase'
+assert len(items)==(1 if base else 22) and items[0]['name']=='PatrolBase'
 for entry in items:
     name='SK_'+entry['name']
     source=staging/(name+'.fbx')
     assert source.is_file() and source.stat().st_size>45000
     if not lib.does_asset_exist(dest+'/'+name) or os.getenv('RIDGE_REIMPORT')=='1':
-        job=put(u.AssetImportTask(),automated=True,save=True,replace_existing=True,filename=str(source),
+        if name=='SK_PatrolBase' and lib.does_asset_exist(dest+'/'+name):
+            # Atomic FBX reimport also reads the previous per-mesh settings.
+            previous=load('Trail/'+name).get_editor_property('asset_import_data')
+            previous.set_editor_property('import_morph_targets',True)
+        job=put(u.AssetImportTask(),automated=True,save=True,replace_existing=True,
+                replace_existing_settings=True,filename=str(source),
                 destination_name=name,destination_path=dest,factory=u.FbxFactory())
         ui=put(u.FbxImportUI(),automated_import_should_detect_type=False,mesh_type_to_import=u.FBXImportType.FBXIT_SKELETAL_MESH,
                import_as_skeletal=True,import_mesh=True,import_materials=False,import_textures=False,import_animations=False,
                create_physics_asset=False,skeleton=shared)
-        put(ui.get_editor_property('skeletal_mesh_import_data'),import_morph_targets=False,convert_scene=True,
+        put(ui.get_editor_property('skeletal_mesh_import_data'),import_morph_targets=name=='SK_PatrolBase',convert_scene=True,
             force_front_x_axis=False,convert_scene_unit=False,import_uniform_scale=1.,preserve_smoothing_groups=True,
             vertex_color_import_option=u.VertexColorImportOption.REPLACE,
             normal_import_method=u.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS)
@@ -41,12 +47,21 @@ for entry in items:
         assert list(job.get_editor_property('imported_object_paths'))
     mesh=load('Trail/'+name)
     assert mesh.get_editor_property('skeleton')==silver.get_editor_property('skeleton')==dummy.get_editor_property('skeleton')==shared
+    if name=='SK_PatrolBase':
+        morphs=list(mesh.get_all_morph_target_names())
+        u.log('[Ridge] PATROL_MORPHS '+str(morphs))
+        assert 'Blink' in morphs,morphs
     slots=mesh.get_editor_property('materials')
     names=[]
     for i,s in enumerate(slots):
         label=str(s.get_editor_property('material_slot_name'))
         assert label in entry['materials'],(label,name)
-        put(s,material_interface=load('Trail/M_Trail_'+label))
+        material=load('Trail/M_Trail_'+label)
+        if name=='SK_PatrolBase' and not material.get_editor_property('used_with_morph_targets'):
+            material.set_editor_property('used_with_morph_targets',True)
+            u.MaterialEditingLibrary.recompile_material(material)
+            assert lib.save_loaded_asset(material,False)
+        put(s,material_interface=material)
         slots[i]=s
         names.append(label)
     assert set(names)==set(entry['materials'])

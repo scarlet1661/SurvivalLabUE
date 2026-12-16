@@ -106,7 +106,7 @@ foreach ($name in @('Maps\Fogline.umap','Maps\Ridge06.umap','Maps\NorthRidge.uma
     if (!(Test-Path -LiteralPath "$root\Content\Ridge\$name")) {throw "Missing $name"}
 }
 $fieldParts='Hauler Impeller Winch Spreader PostPack Checkpoint Hold LineClasp LineCradle Pass RailLeaf ReturnCar ScanFrame ServiceFill ServiceShell'.Split(' ')
-$lineCues='accept award return loss rail lift ridgewind ping send block guard door impact fasten loosen clasp place'.Split(' ')
+$lineCues='accept award return loss rail lift ridgewind ping send block guard door impact fasten loosen clasp place webbing hardcase foil glass slosh bundle paper loose module'.Split(' ')
 $lineRequired=@('Line\T_Districts.uasset','Line\T_Cargo.uasset')
 $lineRequired+=@($fieldParts | ForEach-Object {"Field\SM_$_.uasset"})
 $lineRequired+=@($lineCues | ForEach-Object {"Line\S_$_.uasset"})

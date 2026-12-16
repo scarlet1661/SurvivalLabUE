@@ -11,6 +11,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
 
@@ -336,6 +337,9 @@ bool ARidgeHUD::PrepareStand(ARidgeCharacter* Ch)
         {
             Layer=NewObject<USkeletalMeshComponent>(Studio);
             Layer->SetupAttachment(Stand);
+            // A small follower's bind box remains at standing height in prone.
+            // Cull it with the posed parent, as in the field.
+            Layer->bUseAttachParentBound=true;
             Prepare(Layer);
             Layer->SetSkeletalMesh(Source->GetSkeletalMeshAsset());
             Layer->SetLeaderPoseComponent(Stand);
@@ -373,13 +377,28 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
     if(!Ch||!Ch->GetMesh()||!Ch->GetMesh()->GetSceneProxy())return;
     if(!Studio)Studio=Dispatch::Stage(GetWorld());
     const bool Field=PC->InFog();
-    if(Field&&!PrepareStand(Ch))return;
+    const bool Live=Field&&PC->LiveKit();
+    auto KeepLastFrame=[&]()
+    {
+        if(!Live||!FitSurface||FitCode<0||LiveSpan<=0||LivePins.Num()!=FogStore::Slots)return;
+        for(int I=0;I<FogStore::Slots;++I)Anchor[I]=LivePins[I];
+        DrawMaterial(FitSurface,Left+(CX-D*.36f)*Scale,Top+(CY-D*.5f)*Scale,D*.72f*Scale,D*Scale,0,0,1,1);
+    };
+    // A newly registered layer publishes its proxy on the next render frame.
+    // Keep the previous exposure and projected pins until the new set is ready.
+    if(Field&&!PrepareStand(Ch)){KeepLastFrame();return;}
     auto* Body=Field?Stand.Get():Ch->GetMesh();
     auto* Prop=Field?StandItem.Get():Ch->LinkProp.Get();
-    if(!Body->GetSceneProxy()||(Prop&&Prop->IsVisible()&&!Prop->GetSceneProxy()))return;
+    if(!Body->GetSceneProxy()||(Prop&&Prop->IsVisible()&&!Prop->GetSceneProxy())){KeepLastFrame();return;}
+    if(Live)for(const auto& Layer:StandLayers)
+        if(Layer&&!Layer->GetSceneProxy()){KeepLastFrame();return;}
+    // Field inventory uses the same fixed pose as the outfitter. A different
+    // stance, animation phase or hand in the world must not affect this view.
+    const bool Refresh=Field&&Live!=bool(LiveSpan>0);
+    if(!Live)LiveSpan=0;
     if(!FitLens)
     {
-        auto* RT=Dispatch::Screen(this,1080,1500,true);
+        auto* RT=Dispatch::Screen(this,Field?720:1080,Field?1000:1500,true);
         FitLens=Dispatch::Camera(Studio,RT,true);
         FitSurface=Dispatch::Composite(this,RT,Field?1.04f:2.46f);
         FitLens->LODDistanceFactor=.12f;
@@ -388,9 +407,21 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
     const auto Z=FVector::UpVector;
     const auto Front=Field?Stand->GetForwardVector():Ch->GetActorForwardVector();
     const auto Right=Field?Stand->GetRightVector():Ch->GetActorRightVector();
-    // These points lie on the moving bones, in the garment's local frame.
+    // The pins use the stand's bones, never the in-world player's.
     auto Bone=[&](const TCHAR* Name,float X,float Y,float HeightBias)
     {
+        if(Live)
+        {
+            const auto& Ref=Body->GetSkeletalMeshAsset()->GetRefSkeleton();
+            const int Index=Ref.FindBoneIndex(Name);
+            if(Index!=INDEX_NONE)
+            {
+                FQuat Rest=FQuat::Identity;
+                for(int I=Index;I>=0;I=Ref.GetParentIndex(I))Rest=Ref.GetRefBonePose()[I].GetRotation()*Rest;
+                const auto Socket=Body->GetSocketTransform(Name);
+                return Socket.GetLocation()+Socket.GetRotation().RotateVector(Rest.UnrotateVector(FVector(X,Y,HeightBias)));
+            }
+        }
         return Body->GetSocketLocation(Name)+Front*X+Right*Y+Z*HeightBias;
     };
     const float Azimuth=FRotator::NormalizeAxis(PC->FitYaw+19.f);
@@ -400,7 +431,8 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
     const float Back=FMath::SmoothStep(55.f,125.f,FMath::Abs(Azimuth));
     const FVector Points[]={
         Prop&&Prop->IsVisible()?Prop->GetComponentTransform().TransformPosition(FVector(10,0,7)):Bone(TEXT("Chest"),20,-16,-20),
-        FMath::Lerp(Bone(TEXT("Chest"),7,-18,13),Bone(TEXT("Pack"),-13,9,-6),Back),
+        FMath::Lerp(Bone(TEXT("Chest"),7,-18,13),Bone(TEXT("Pack"),-13,9,-6),
+            Back),
         Bone(TEXT("Chest"),13,10.f-21.f*Back,5),Bone(TEXT("Chest"),17,7.f-13.f*Back,-11),
         Bone(TEXT("Head"),1,4,16),Bone(TEXT("Head"),-1,20.f*Back-10.f,6),Bone(TEXT("Head"),12,0,-2),
         FMath::Lerp(Bone(TEXT("Pelvis"),7,-13,-5),Bone(TEXT("Pelvis"),-15,0,-8),Back)
@@ -408,12 +440,40 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
     static_assert(UE_ARRAY_COUNT(Points)==FogStore::Slots);
     const int Current=FMath::Clamp(PC->Choice,0,7);
     const bool Inspect=PC->bInspectFit;
-    const float Elevation=Inspect?4.5f:2.3f;
+    const float Elevation=Live?5.f:Inspect?4.5f:2.3f;
     const auto Normal=Front.RotateAngleAxis(Azimuth,Z)*FMath::Cos(FMath::DegreesToRadians(Elevation))
         +Z*FMath::Sin(FMath::DegreesToRadians(Elevation));
     const FQuat CameraBasis=(-Normal).Rotation().Quaternion();
-    const float Span=Inspect?(Current>=4&&Current<7?57.f:Current==7?68.f:102.f):194.f;
-    const FVector Centre=Inspect?Points[Current]+Z*(Current==4?-8:Current==6?6:Current==0?0:2):BodyCenter+Z*89.f;
+    float Span=Inspect?(Current>=4&&Current<7?57.f:Current==7?68.f:102.f):194.f;
+    FVector Centre=Inspect?Points[Current]+Z*(Current==4?-8:Current==6?6:Current==0?0:2):BodyCenter+Z*89.f;
+    if(Live)
+    {
+        // Keep the entire outfit in frame at every inspection angle.
+        FBox2D Extent(ForceInit);
+        auto Include=[&](const FVector& Position,double Pad)
+        {
+            const auto P=CameraBasis.UnrotateVector(Position-BodyCenter);
+            Extent+=FVector2D(P.Y-Pad,P.Z-Pad);
+            Extent+=FVector2D(P.Y+Pad,P.Z+Pad);
+        };
+        for(int I=1;I<Body->GetNumBones();++I)
+        {
+            const FName Name=Body->GetBoneName(I);
+            if(Name==TEXT("Pack")&&!(Ch->WornMask&2))continue;
+            Include(Body->GetBoneLocation(Name),Name==TEXT("Head")?16.:Name==TEXT("Chest")?21.:12.);
+        }
+        for(int I=0;I<FogStore::Slots;++I)if(Ch->WornMask&(1<<I))Include(Points[I],10.);
+        if(Prop&&Prop->IsVisible()&&Prop->GetStaticMesh())
+        {
+            const FBox Bounds=Prop->GetStaticMesh()->GetBoundingBox();
+            for(int I=0;I<8;++I)Include(Prop->GetComponentTransform().TransformPosition(FVector(
+                I&1?Bounds.Max.X:Bounds.Min.X,I&2?Bounds.Max.Y:Bounds.Min.Y,I&4?Bounds.Max.Z:Bounds.Min.Z)),2.);
+        }
+        const auto Mid=Extent.GetCenter();
+        const float Needed=FMath::Max(Extent.GetSize().Y,Extent.GetSize().X/.72)*1.05;
+        Centre=BodyCenter+CameraBasis.RotateVector(FVector(0,Mid.X,Mid.Y));
+        Span=LiveSpan=Needed;
+    }
     for(int I=0;I<FogStore::Slots;++I)
     {
         const auto P=CameraBasis.UnrotateVector(Points[I]-Centre);
@@ -421,13 +481,13 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
         // The forward hand is hidden by the torso in a rear view. End its dashed leader
         // at the outer contour instead of drawing it across both load-bearing layers.
     }
-    if(Rear&&!Inspect)
+    if(Rear&&!Inspect&&!Live)
     {
         auto& Hidden=Anchor[FogStore::Primary];
         Hidden.X=FMath::Max(Hidden.X,double(CX+18.f*D/Span));
         Hidden.Y=FMath::Max(Hidden.Y,Anchor[FogStore::Pack].Y+31.);
     }
-    if(!Inspect)
+    if(!Inspect&&!Live)
     {
         // Two distinct body sockets can project to the same pixel in profile.
         // Separate only overlapping leader tips, keeping each within its garment.
@@ -446,8 +506,8 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
         }
     }
     if(!FitSurface)return;
-    if(FitCode!=Ch->WornCode||FitAzimuth!=Azimuth||FitDetail!=(Inspect?Current:-1)||FitBody.Get()!=Ch->BodyAsset||
-       FitOrigin!=Centre)
+    if(Refresh||FitCode!=Ch->WornCode||FitAzimuth!=Azimuth||FitDetail!=(Inspect?Current:-1)||FitBody.Get()!=Ch->BodyAsset||
+       FitOrigin!=Centre||!FMath::IsNearlyEqual(FitLens->OrthoWidth,Span*.72f))
     {
         FitLens->ClearShowOnlyComponents();
         FitLens->ShowOnlyComponent(Body);
@@ -465,6 +525,7 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
         FitCode=Ch->WornCode;FitAzimuth=Azimuth;FitDetail=Inspect?Current:-1;FitBody=Ch->BodyAsset;
         FitOrigin=Centre;
     }
+    if(Live){LivePins.Reset(FogStore::Slots);LivePins.Append(Anchor,FogStore::Slots);}
     DrawMaterial(FitSurface,Left+(CX-D*.36f)*Scale,Top+(CY-D*.5f)*Scale,D*.72f*Scale,D*Scale,0,0,1,1);
 }
 

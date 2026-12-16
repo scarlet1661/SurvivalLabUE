@@ -69,6 +69,7 @@ def make(section):
         m=tools.create_asset(label,dest,u.Material,u.MaterialFactoryNew())
     assert m
     m.set_editor_property('used_with_skeletal_mesh',True)
+    if section in ('Shell','Ripstop','Hardware'):m.set_editor_property('used_with_morph_targets',True)
     m.set_editor_property('two_sided',section in ('Shell','Visor'))
     def node(kind,x,y,**kw):
         return put(ed.create_material_expression(m,getattr(u,'MaterialExpression'+kind),x,y),**kw)

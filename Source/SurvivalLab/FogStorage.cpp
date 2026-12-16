@@ -111,6 +111,12 @@ namespace FogStore
         static const int32 Prices[]={820,380,560,420,490,330,260,1450};
         return Slot>=0&&Slot<Slots?Prices[Slot]:0;
     }
+    int32 ShopCost(int32 Id)
+    {
+        if(Id==Full)return 160;
+        if(Id==Box)return 90;
+        return IsGear(Id)&&GradeOf(Id)==1?Price(SlotOf(Id)):0;
+    }
     int32 Resale(int32 Id)
     {
         if(Id>=0&&Id<Device)return Fog::Goods(Id).Value;

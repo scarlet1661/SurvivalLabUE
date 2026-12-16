@@ -52,6 +52,7 @@ public:
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     virtual void Landed(const FHitResult& Hit) override;
     virtual void CalcCamera(float Dt, FMinimalViewInfo& Out) override;
+    virtual void FaceRotation(FRotator NewControlRotation,float DeltaTime=0.f) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 
     UPROPERTY(EditDefaultsOnly,BlueprintReadOnly,Category=Motion) FRidgeMovementSpec Spec;
@@ -156,9 +157,17 @@ public:
     UPROPERTY(Transient) TObjectPtr<USkeletalMesh> PatrolMesh;
     void Dress(int32 Code,bool Preview=false);
     void GearCue(int32 PreviousAppearance)const;
+    void ItemCue(int32 Kind,bool SetDown=false)const;
     void BindFieldProp();
     void RefreshFieldProp();
     FVector SignalPoint()const;
+    FVector FieldEye()const;
+    FVector FieldFocus()const;
+    bool CanFrameAction(const FVector& Eye,FVector& Offset)const;
+    void FieldCamera(float Dt,FMinimalViewInfo& Out);
+    bool bSingleAim=false,bActionView=true;
+    float ActionMix=0,ActionDistance=0,LastCast=-10;
+    FVector ActionOffset=FVector::ZeroVector;
     float LastFieldSend=-10.f,ScreenRemaining=0.f;
     float FreeBlend=0;
     float CameraZ=154;
@@ -173,7 +182,7 @@ public:
         FVector Offset=FVector::ZeroVector;
         float Heading=0,FromYaw=0,Pitch=0,FromPitch=0;
         float Start=0,Duration=0,Progress=0,Duty=.6f,LastPhase=1;
-        bool bPlanted=true;
+        bool bPlanted=true,bWideStep=false;
     };
     FFootContact Contact[2];
     float LastSpeed=0;

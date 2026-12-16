@@ -19,6 +19,8 @@ public:
     ARidgeController();
     virtual void BeginPlay()override;
     virtual void SetupInputComponent()override;
+    virtual void UpdateHiddenComponents(const FVector& View,TSet<FPrimitiveComponentId>& Hidden)override;
+    bool ActionSight(const ARidgeCharacter* RivalBody,const FVector& Eye)const;
     virtual void PlayerTick(float Dt)override;
     virtual void TickActor(float Dt,ELevelTick Kind,FActorTickFunction& Fn)override;
     ERidgeCamera TrainingView=ERidgeCamera::Follow;
@@ -51,7 +53,9 @@ public:
     bool bStartDepot=false;
     int32 Choice=0;
     int32 UpgradeTo=2;
-    int32 BagPick=INDEX_NONE;
+    int32 BagPick=INDEX_NONE,WearPick=INDEX_NONE;
+    bool bItemInfo=false;
+    bool LiveKit()const;
     int32 CompareTier=0,PendingPin=INDEX_NONE;
     bool bInspectFit=false,bFitDrag=false,bFitMoved=false;
     float FitYaw=0,FitGrabYaw=0;
@@ -65,6 +69,7 @@ public:
     bool FieldOutfitKey(FKey K);
     bool InspectOutfit(FKey K);
     void PickRow(int32 I);
+    bool FieldBagKey(FKey K);
     bool QuickKey(FKey K);
     void SyncFitting();
     void StoresBench();
@@ -84,6 +89,7 @@ public:
     void YawInput(float A);
     void PitchInput(float A);
     void Hotkey(FKey Button);
+    void SyncFieldAim();
     void ApplyAxes(float Dt);
     void ResetHeld();
     virtual bool InputKey(const FInputKeyEventArgs& Params) override;
@@ -137,6 +143,13 @@ public:
     void FogBench();
     void CareerBench();
     void DisplayBench();
+    void FieldKitBench();
+    TWeakObjectPtr<class UStaticMeshComponent> KitWall;
+    TWeakObjectPtr<class UStaticMeshComponent> KitBlock;
+    float KitPeak=0,KitMin=0;
+    TArray<FTransform> KitReference;
+    FTransform KitHand=FTransform::Identity;
+    FVector KitOrigin=FVector::ZeroVector;
     void LineBench();
     void LineContestBench();
     void LineWalkBench();
@@ -181,6 +194,8 @@ public:
     UPROPERTY(Transient) TArray<TObjectPtr<class USkeletalMeshComponent>> StandLayers;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> StandItem;
     int32 StandCode=-3;
+    TArray<FVector2D> LivePins;
+    float LiveSpan=0;
     bool PrepareStand(ARidgeCharacter* Ch);
     int32 FitCode=-3,FitDetail=-1;
     float FitAzimuth=0;
@@ -211,22 +226,24 @@ public:
     void StockArt(int32 Kind,float X,float Y,float Size);
     struct FHotspot{FVector2D P,Size; FKey Key; int32 Index=-1; bool bNav=false,bPin=false;};
     TArray<FHotspot> Buttons;
-    bool DispatchClick(float X,float Y);
+    bool DispatchClick(float X,float Y,bool Context=false);
     FVector2D BoardAt=FVector2D::ZeroVector;
     float CellSide=0;
     FFogGrid Board{1,0};
     EFogPage BoardPage{};
     int32 DragIndex=INDEX_NONE;
-    int32 DragQuick=INDEX_NONE,DragKind=INDEX_NONE;
+    int32 DragQuick=INDEX_NONE,DragWear=INDEX_NONE,DragKind=INDEX_NONE;
+    FVector2D DiscardAt=FVector2D::ZeroVector;
+    bool OverDiscard(FVector2D Point)const;
     FVector2D QuickAt=FVector2D::ZeroVector;
     float QuickWidth=0;
     bool OverQuick(FVector2D Point)const;
-    bool Dragging()const{return DragIndex!=INDEX_NONE||DragQuick!=INDEX_NONE;}
+    bool Dragging()const{return DragIndex!=INDEX_NONE||DragQuick!=INDEX_NONE||DragWear!=INDEX_NONE;}
     FIntPoint GrabCell=FIntPoint::ZeroValue;
     bool bTurnTile=false;
     bool BeginDrag(ARidgeController* PC,FVector2D Point);
     void ReleaseDrag(ARidgeController* PC,FVector2D Point);
-    void CancelDrag(){DragIndex=DragQuick=DragKind=INDEX_NONE;}
+    void CancelDrag(){DragIndex=DragQuick=DragWear=DragKind=INDEX_NONE;}
     int32 DropAt(FVector2D Point)const;
     bool AtWearSlot(FVector2D Point,int32 Kind)const;
     void DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float Y,float Side,int Selected,
@@ -254,6 +271,8 @@ public:
     void SelectRow(float X,float Y,float W,float H,int32 Item,int32 ChoiceIndex);
     void PaperWindow(float X,float Y,float W,float H,const FString& Name,const FString& Code);
     void FogField(ARidgeController* PC,AFogRun* Run);
+    void FieldKit(ARidgeController* PC,AFogRun* Run);
+    void QuickPanel(ARidgeController* PC,AFogRun* Run,float B,float T,float Length);
     void FogInventory(ARidgeController* PC,AFogRun* Run);
     void FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W,float H,bool bFull);
     void FogMenu(ARidgeController* PC,AFogRun* Run);

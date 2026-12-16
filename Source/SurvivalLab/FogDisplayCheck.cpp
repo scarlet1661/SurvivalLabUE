@@ -304,7 +304,7 @@ void ARidgeController::DisplayBench()
         if(Elapsed<.48f)return;
         if(!Check(Page==EFogPage::Field&&Ch->LinkProp->IsVisible()&&!Me.Cargo.IsEmpty(),TEXT("equipped live mesh and physical cargo")))return;
         MessageEnd=0;Press(EKeys::N);Advance();break;
-    case 18:if(Elapsed<.4f)return;Frame(Ch->View==ERidgeCamera::Eye,TEXT("ui-13-first"));break;
+    case 18:if(Elapsed<.4f)return;Frame(Ch->View==ERidgeCamera::Eye&&!Ch->bActionView&&Ch->ActionDistance<.01f,TEXT("ui-13-first"));break;
     case 19:
         if(!Check(Ch->Pose.bFirst&&Ch->View==ERidgeCamera::Eye,TEXT("actual eye-view pose entering the bag")))return;
         Press(EKeys::Tab);Advance(190);break;
@@ -398,7 +398,7 @@ void ARidgeController::DisplayBench()
             return;
         }
         Inject(EKeys::S,false);Press(EKeys::N);Advance(22);break;
-    case 22: if(Elapsed<.45f)return;Frame(Ch->View==ERidgeCamera::Front,TEXT("ui-15-rig"));break;
+    case 22: if(Elapsed<.45f)return;Frame(Ch->View==ERidgeCamera::Eye&&Ch->bActionView&&Ch->ActionDistance<.01f&&Ch->Pose.bFirst,TEXT("ui-15-rig"));break;
     case 23:Inject(EKeys::LeftAlt,true);Inject(EKeys::D,true);Advance();break;
     case 24:
         if(Elapsed<.65f)return;
@@ -412,10 +412,42 @@ void ARidgeController::DisplayBench()
             FVector::Dist(Ch->LinkProp->GetComponentLocation(),Ch->GetMesh()->GetSocketLocation(TEXT("Hand_L")))<9&&
             Ch->Pose.Reach==0,TEXT("pose withdraws smoothly and the other glove receives the prop")))return;
         Press(EKeys::N);Advance();break;
-    case 29:if(Elapsed<.45f)return;Frame(Ch->View==ERidgeCamera::Follow,TEXT("ui-18-carry"));break;
+    case 29:if(Elapsed<.45f)return;Frame(Ch->View==ERidgeCamera::Eye&&!Ch->bActionView&&Ch->ActionDistance<.01f&&Ch->Pose.bFirst,TEXT("ui-18-carry"));break;
     case 30:if(Click(EKeys::Tab))Advance();break;
     case 31:Frame(Page==EFogPage::Inventory,TEXT("ui-19-bag"));break;
-    case 32:if(Click(EKeys::Tab))Advance();break;
+    case 32:
+    {
+        const int I=H->Board.Tiles.IndexOfByPredicate([](const auto& Tile){return Tile.Kind==FogStore::Water;});
+        if(!Check(I!=INDEX_NONE&&H->Stand&&H->StandItem&&H->LiveSpan>0&&H->FitCode==Ch->WornCode,
+            TEXT("live left model and exact carried meshes")))return;
+        const int Cell=H->Board.Tiles[I].Cell+5;
+        const auto Point=Physical(H->BoardAt+FVector2D(Cell%5+.5,Cell/5+.5)*H->CellSide);
+        if(Check(ProbePointer(GetWorld(),Point,EProbe::Down,Point,EKeys::RightMouseButton)&&
+                 ProbePointer(GetWorld(),Point,EProbe::Up,Point,EKeys::RightMouseButton),TEXT("right click lower cell of water")))Advance(450);
+        break;
+    }
+    case 450:Frame(Page==EFogPage::Inventory&&bItemInfo&&Choice==FogStore::Water&&Me.Layout.IsValidIndex(BagPick)&&
+             Me.Layout[BagPick].Kind==FogStore::Water&&!H->Dragging()&&Bag->Pieces(ERidgeItem::Canteen)==1,TEXT("ui-19-water"));break;
+    case 451:
+        for(const auto& Button:H->Buttons)if(Button.Key==EKeys::F12)
+        {
+            const auto P=Physical(Button.P+Button.Size*.5);
+            V->Sample.X=FitYaw;
+            if(Check(Drag(P,P-FVector2D(193*H->Scale,0)),TEXT("drag live model from left column")))Advance();
+            return;
+        }
+        Check(false,TEXT("missing live model drag area"));break;
+    case 452:
+        if(!Check(FMath::Abs(FMath::FindDeltaAngleDegrees(V->Sample.X, double(FitYaw))+193*.625)<1.4&&FMath::IsNearlyEqual(H->FitAzimuth,FRotator::NormalizeAxis(FitYaw+19),.09f)&&!bFitDrag&&
+            bItemInfo&&Choice==FogStore::Water&&Bag->Pieces(ERidgeItem::Canteen)==1,FString::Printf(TEXT("orbit preserves tile and rotates by pointer delta (start %.2f end %.2f lens %.2f pick %d)"),V->Sample.X,FitYaw,H->FitAzimuth,Choice)))return;
+        if(Click(EKeys::B))Advance();break;
+    case 453:Frame(Page==EFogPage::Health&&H->CellSide==0&&H->QuickWidth==0&&H->LiveSpan>0&&
+        H->Buttons.ContainsByPredicate([](const auto& Button){return Button.Key==EKeys::Four;})&&
+        !H->Buttons.ContainsByPredicate([](const auto& Button){return Button.Key==EKeys::BackSpace;}),TEXT("ui-19-health"));break;
+    case 454:if(Click(EKeys::Tab))Advance();break;
+    case 455:
+        if(!Check(Page==EFogPage::Inventory&&!bItemInfo&&H->QuickWidth>0,TEXT("return from health to the bag")))return;
+        if(Click(EKeys::Tab))Advance(33);break;
     case 33:if(Click(EKeys::P))Advance();break;
     case 34:Frame(Page==EFogPage::Pause,TEXT("ui-20-pause"));break;
     case 35:if(Click(EKeys::F1))Advance();break;

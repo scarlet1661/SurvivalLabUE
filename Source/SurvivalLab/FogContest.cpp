@@ -200,7 +200,7 @@ void AFogRun::Pulse(int32 Id)
     if(!Who.IsActive()||!Body||Who.Activity!=EFogActivity::None||Who.NextSignal>S.Elapsed||Who.ScreenEnd>S.Elapsed||
         Body->Transit.IsClimb()||!Body->Pack()||!Body->Pack()->bScanner)return;
     if(Who.Charge<=0){Action(Id,EFogActivity::Charge);return;}
-    if(Id==0&&Body->View==ERidgeCamera::Front){Body->View=ERidgeCamera::Follow;Body->bClose=false;return;}
+    if(!Id&&(Body->Pose.SwitchHands>.05f||Body->Pose.Carry<.5f))return;
 
     // The view only selects a destination. Animation supplies the one origin
     // used for travel, collision, visible trails and observer playback.
@@ -214,17 +214,11 @@ void AFogRun::Pulse(int32 Id)
         if(!Id&&Local->MessageEnd<GetWorld()->GetRealTimeSeconds())Notify(Id,TEXT("前方受阻"));
         return;
     }
-    FVector Direction=Body->AimHeading().Vector();
-    if(Id==0)
-    {
-        FVector Eye;FRotator View;
-        Local->GetPlayerViewPoint(Eye,View);
-        FVector Point=Eye+View.Vector()*14300;
-        if(GetWorld()->LineTraceSingleByChannel(Hit,Eye,Point,ECC_Pawn,Q))Point=Hit.ImpactPoint;
-        if(((Point-From)|View.Vector())>4)Direction=(Point-From).GetSafeNormal();
-    }
+    // The reticle defines a fixed point in the virtual play space. No
+    // camera hit or shoulder-camera position can move the source or retarget a shot.
+    const FVector Direction=Id==0?(Body->FieldFocus()-From).GetSafeNormal():Body->AimHeading().Vector();
     const float Deviation=Body->GetCharacterMovement()->IsFalling()?3.6f:Body->Sprinting()?1.7f:
-        Body->bFreeLook?.95f:Body->bClose?.11f:.26f;
+        Body->bSingleAim?.43f:Body->bFreeLook?.95f:Body->bClose?.11f:.26f;
     const FVector Forward=S.Random.VRandCone(Direction,FMath::DegreesToRadians(Deviation));
     FFogPulse P;P.Source=Id;P.Travel=Forward*Fog::PulseSpeed;P.At=From;
     S.Pulses.Add(P);
@@ -297,7 +291,7 @@ void AFogRun::Tag(int32 Victim,int32 From)
         S.RecentLoss=S.Elapsed; S.LastOpponent=From;
         SignalCue(Target,TEXT("impact"),.64f);
         const bool Available=Target.ScreenReady<=S.Elapsed&&Target.Charge>=3;
-        Notify(0,S.NameOf(From)+(Available?TEXT(" 命中    /    X 脱离    H 急救"):TEXT(" 命中    /    H 急救")));
+        Notify(0,S.NameOf(From)+(Available?TEXT(" 命中    /    X 脱离    4 急救"):TEXT(" 命中    /    4 急救")));
     }
     if(Target.Link<=0)
     {

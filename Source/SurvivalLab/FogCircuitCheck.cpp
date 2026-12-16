@@ -102,7 +102,7 @@ void ARidgeController::LineCircuitBench()
     if((Stage==1||Stage==6||Stage==7)&&W.bEquipped&&W.Link<=76&&W.Activity==EFogActivity::None)
     {
         if(W.ScreenReady<=S.Elapsed&&W.Charge>=3&&W.Link<=60)Tap(EKeys::X);
-        else if((W.ScreenEnd>S.Elapsed+1.55f||S.Elapsed-W.LastHit>1.5f)&&Ch->Pack()->Pieces(ERidgeItem::Patch))Tap(EKeys::H);
+        else if((W.ScreenEnd>S.Elapsed+1.55f||S.Elapsed-W.LastHit>1.5f)&&Ch->Pack()->Pieces(ERidgeItem::Patch))Tap(EKeys::Four);
     }
     if(Stage==1)
     {

@@ -493,8 +493,15 @@ void ARidgeController::StoresBench()
         if(Stage==7)
         {
             Pic(TEXT("kit-10-bag"));
-            if(!Test(Render?Hit(EKeys::BackSpace,Helmet):Run->ChangeWear(Kind(Helmet,3),-1,true),
-                    TEXT("remove a worn helmet into the bag")))return;
+            if(Render)
+            {
+                if(!Test(Hit(EKeys::BackSpace,Helmet)&&WearPick==Helmet&&H->DragWear==Helmet&&W.Worn.Rank[Helmet]==3,
+                    TEXT("one press selects the worn helmet without removing it")))return;
+                H->ReleaseDrag(this,FVector2D(-5,-5));
+                if(!Test(W.Worn.Rank[Helmet]==3&&!H->Dragging(),TEXT("release outside a target retains the worn item")))return;
+                Hotkey(EKeys::Enter);
+            }
+            else if(!Test(Run->ChangeWear(Kind(Helmet,3),-1,true),TEXT("remove a worn helmet into the bag")))return;
             if(!Test(W.Worn.Rank[Helmet]==0&&W.Spares.Contains(Kind(Helmet,3))&&Outfit(W.Worn),
                      TEXT("an empty head slot has no layer, only the extra item")))return;
             Advance(80);return;
@@ -512,7 +519,7 @@ void ARidgeController::StoresBench()
                 for(const auto& B:H->Buttons)if(B.Key==EKeys::BackSpace&&B.Index==Helmet)
                 {H->ReleaseDrag(this,B.P+B.Size*.5);break;}
             }
-            else {PickRow(K);Hotkey(EKeys::Enter);}
+            else {PickRow(K);BagPick=W.Layout.IndexOfByPredicate([K](const auto& Tile){return Tile.Kind==K;});Hotkey(EKeys::Enter);}
             if(!Test(!W.Spares.Contains(K)&&W.Worn.Rank[Helmet]==3&&Outfit(W.Worn),
                 TEXT("wear helmet from bag exactly once via correct body target")))return;
             if(!Test(Run->MoveReserve(Full,-1)&&!Run->ChangeWear(Kind(Rig,3),-1,true)&&

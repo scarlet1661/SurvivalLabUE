@@ -33,6 +33,7 @@ namespace FogStore
     constexpr int32 SafeCells(int32 Rank){return 2*Rank;}
     FIntPoint Shape(int32 Id,bool Turned=false);
     int32 Area(int32 Id);
+    FName HandlingSound(int32 Id);
     float Mass(int32 Id);
     int32 Model(int32 Id);
     int32 OutfitModel(int32 Slot,int32 Tier);
@@ -42,6 +43,7 @@ namespace FogStore
     FString Label(int32 Id);
     FString Effect(int32 Slot,int32 Rank);
     int32 Price(int32 Slot);
+    int32 ShopCost(int32 Id);
     int32 Resale(int32 Id);
     int32 PackSize(int32 Rank);
     int32 LoadKg(int32 Rank);

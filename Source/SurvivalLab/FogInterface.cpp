@@ -39,8 +39,9 @@ bool ARidgeHUD::DrawFog(ARidgeController* PC,ARidgeCharacter* Ch)
     switch(PC->Page)
     {
         case EFogPage::Field:FogField(PC,Run);break;
-        case EFogPage::Transfer:
-        case EFogPage::Inventory:FogInventory(PC,Run);break;
+        case EFogPage::Transfer:FogInventory(PC,Run);break;
+        case EFogPage::Inventory:
+        case EFogPage::Health:FieldKit(PC,Run);break;
         case EFogPage::Loadout:Outfit(PC);break;
         case EFogPage::District:DistrictMap(PC,Run);break;
         default:FogMenu(PC,Run);break;
@@ -68,14 +69,12 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
             Panel(0,D,Width,6,Tint);Panel(0,Height-6-D,Width,6,Tint);
         }
     }
-    if(Ch->View==ERidgeCamera::Front)
-    {
-        Box(27,Height-70,182,42,TEXT("N    切换视角"),EKeys::N);
-        Box(224,Height-70,146,42,TEXT("P    暂停"),EKeys::P);
-        return;
-    }
+    const auto View=Ch->FieldEye();
+    const bool Shoulder=Ch->ActionDistance>1.f;
     for(const auto& T:S.Trails)
     {
+        if(Shoulder&&T.Source>0&&S.Runners.IsValidIndex(T.Source)&&
+            !PC->ActionSight(S.Runners[T.Source].Body.Get(),View))continue;
         auto P=Project(T.From),Q=Project(T.To);
         if(P.Z<=0||Q.Z<=0)continue;
         FLinearColor C=T.Source==0?Moss:T.Source==S.Visitor?RareTint:Warm;
@@ -83,7 +82,6 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         if(P.X>0&&P.X<Width*Scale&&P.Y>0&&P.Y<Height*Scale)
             Ink(P.X/Scale,P.Y/Scale,Q.X/Scale,Q.Y/Scale,C,T.bTagged?3.f:1.2f);
     }
-    const auto View=PC->PlayerCameraManager?PC->PlayerCameraManager->GetCameraLocation():Ch->GetActorLocation();
     const auto CanSee=[&](const FVector& Point,const AActor* Subject)
     {
         FHitResult O;
@@ -97,7 +95,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         if(FVector::DistSquared(Here,Loc)>(S.bPractice?2650*2650:Ch->bClose?1700*1700:750*750))continue;
         const FVector TopPoint=Loc+FVector(0,0,Rival.Body->CameraZ*.55f+45);
         const auto Head=Project(TopPoint);
-        if(Head.Z<=0||!CanSee(Loc,Rival.Body.Get()))continue;
+        if(Head.Z<=0||!CanSee(Loc,Rival.Body.Get())||!PC->ActionSight(Rival.Body.Get(),View))continue;
         const float X=Head.X/Scale,Y=Head.Y/Scale;
         if(X<60||X>Width-60||Y<93||Y>Height-66)continue;
         const bool Rare=S.Visitor==Rival.Id;
@@ -126,6 +124,8 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         if(P.Z<=0||(!Ping&&C.Serial!=Focus&&!CanSee(Above,nullptr)))continue;
         const float X=P.X/Scale,Y=P.Y/Scale;
         if(X<35||X>Width-35||Y<95||Y>Height-154)continue;
+        // Keep the action silhouette and central view clear of pickup labels.
+        if(Shoulder&&(!CanSee(Above,nullptr)||FMath::Abs(X-CX)<73||((X-CX)*Ch->Pose.Lean<0&&Y>CY*.54f)))continue;
         const auto Tint=Run->MailAt(C.Serial)?Brass:C.bSearched?Moss:C.Serial==S.NextFocus?RareTint:Warm;
         if(C.Serial==Focus&&Distance>300)continue;
         const float W=Distance<560?5:3;
@@ -147,6 +147,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         const float X=Inside?Goal.X/Scale:A>0?Width-446:446;
         float Y=Inside?FMath::Clamp(float(Goal.Y/Scale)-39,120.f,Height-222):CY-35;
         if(FMath::Abs(X-CX)<137&&FMath::Abs(Y-CY)<72)Y=CY-88;
+        if(Shoulder)Y=116;
         const FString Name=Run->MailAt(Focus)?FString(TEXT("中转箱")):S.Cache(Focus)&&S.Cache(Focus)->bSupply?FString(TEXT("到站补给")):Fog::Site(Focus);
         Plate(X-99,Y,198,32,Veil,7);
         Glyph(Inside?Icon::Pin:A>0?Icon::Next:Icon::Prev,X-90,Y+7,18,Moss);
@@ -154,7 +155,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         Type(FString::Printf(TEXT("%.0f m"),D),X+41,Y+16,46,15,Moss,Body,1);
         if(Inside){Ink(X-5,Y+33,X,Y+38,Moss,2);Ink(X,Y+38,X+5,Y+33,Moss,2);}
     }
-    const float Ring=(Ch->bClose?5:8)+Kick*7+(Ch->GetCharacterMovement()->IsFalling()?10:0);
+    const float Ring=(Ch->bSingleAim?9:Ch->bClose?5:8)+Kick*(7+Ch->Pose.Single*6)+(Ch->GetCharacterMovement()->IsFalling()?10:0);
     if(Me.ScreenEnd>S.Elapsed)
     {
         const float Alpha=(Me.ScreenEnd-S.Elapsed)/2.4f;
@@ -272,7 +273,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     {
         Glyph(Icon::Patch,Edge+215,B+6,19,Paper);
         Type(FString::Printf(TEXT("× %d"),Patches),Edge+239,B+14,41,16,Paper);
-        KeyTag(Edge+281,B+14,22,TEXT("H"));
+        KeyTag(Edge+281,B+14,22,TEXT("4"));
     }
     Meter(Edge,B+36,303,6,Me.Link*.01f,Health,10);
     if(Me.Shield>0)Meter(Edge,B+31,303,3,Me.Shield*.01f,Steel);

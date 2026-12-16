@@ -1,4 +1,4 @@
-"""Read native Fogline assets back in a fresh 5.9 commandlet. Read-only by default."""
+"""Run in a fresh UE 5.9 editor with -ExecutePythonScript (Tools/Trail/README.md). Read-only by default."""
 import unreal as u
 from pathlib import Path
 import os,re
@@ -111,7 +111,11 @@ for name in ["PatrolBase"]+pieces:
     vertices=[sk.get_num_verts(body,i) for i in range(3)]
     assert vertices[0]>vertices[1]>vertices[2]>0,(name,vertices)
     assert sk.get_num_sections(body,0)==len(slots) and all(sk.get_num_sections(body,i)>0 for i in (1,2)),name
-    if name!="PatrolBase":
+    if name=="PatrolBase":
+        assert "Blink" in body.get_all_morph_target_names(),name
+        for label in slots:
+            assert assets["Trail/M_Trail_"+label].get_editor_property('used_with_morph_targets'),label
+    else:
         preview=assets["Field/SM_"+name]
         shown={str(m.get_editor_property("material_slot_name")) for m in preview.get_editor_property("static_materials")}
         assert slots==shown,(name,slots,shown)
@@ -120,6 +124,10 @@ goods=re.findall(r'TEXT\("([A-Za-z0-9]+)"\)',catalogue)
 assert len(goods)==len(set(goods))==43 and set(pieces)<=set(goods)
 for name in goods+["StockCarrier"]:
     assert isinstance(assets["Field/SM_"+name],u.StaticMesh),name
+# The editor exposes a temporary 32 x 32 placeholder while rebuilding a cold DDC.
+# Resolve those jobs before reading the actual imported UI dimensions.
+editor_world=u.get_editor_subsystem(u.UnrealEditorSubsystem).get_editor_world()
+u.SystemLibrary.execute_console_command(editor_world,"Editor.AsyncTextureCompilationFinishAll")
 for name in ("T_Signals","T_RidgePlan","T_BasinPlan"):
     tex=assets["Dispatch/"+name]
     assert isinstance(tex,u.Texture2D) and tex.get_editor_property("never_stream")
@@ -146,7 +154,7 @@ for name in ("Field/SM_FreightBundle","Field/T_Quarry_N","Field/T_Fir","Field/T_
     assert name in assets,name
 for name in "Hauler Impeller Winch Spreader PostPack Checkpoint Hold LineClasp LineCradle Pass RailLeaf ReturnCar ScanFrame ServiceFill ServiceShell".split():
     assert isinstance(assets["Field/SM_"+name],u.StaticMesh),name
-for name in "accept award return loss rail lift ridgewind ping send block guard door impact fasten loosen clasp place".split():
+for name in "accept award return loss rail lift ridgewind ping send block guard door impact fasten loosen clasp place webbing hardcase foil glass slosh bundle paper loose module".split():
     wave=assets["Line/S_"+name]
     assert isinstance(wave,u.SoundWave),name
     assert bool(wave.get_editor_property('looping'))==(name in ('lift','ridgewind')),name

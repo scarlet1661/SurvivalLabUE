@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Movement','Steps','Apron','Display','Stores','StoresRead','Climb','Terrain','BasinClimb','Stride','Reel','Portrait','Pair','Route','Profile','Input','Audio','Rival','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Migrate','MigrateRead','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Line','LineRead','LineWalk','LineContest')][string]$Case='Movement',
+    [ValidateSet('Movement','Steps','Apron','Display','Kit','Stores','StoresRead','Climb','Terrain','BasinClimb','Stride','Reel','Portrait','Pair','Route','Profile','Input','Audio','Rival','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Migrate','MigrateRead','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Line','LineRead','LineWalk','LineContest')][string]$Case='Movement',
     [string]$Engine='',
     [string]$Game='',
     [int]$Width=1440,[int]$Height=810,
@@ -14,10 +14,13 @@ param(
     [switch]$Geometry,
     [switch]$Fit,
     [switch]$Appearance,
+    [switch]$KitBasin,
     [int]$MaxSeconds=420,
+    [ValidatePattern('^[a-zA-Z0-9_-]{0,48}$')][string]$ProofGroup='',
     [string]$Suffix=''
 )
 $ErrorActionPreference='Stop'
+if($KitBasin -and $Case -ne 'Kit'){throw '-KitBasin requires the Kit scenario'}
 if(($Mix -or $Circuit) -and $Case -ne 'LineWalk'){throw '-Mix and -Circuit require the LineWalk route'}
 if($Fit -and ($Game -or $Case -ne 'Movement')){throw '-Fit needs the editor Movement check'}
 $root=Split-Path -Parent $PSScriptRoot
@@ -49,6 +52,7 @@ function Start-RidgeProcess([string]$Name,[string[]]$Extra,[bool]$Render=$false)
     if($Case -eq 'Audio' -or $Mix){
         $paramsList=@($paramsList | Where-Object {$_ -ne '-NoSound'})+@('-DeterministicAudio','-AudioMixer','-AllowAudioInCommandlet','-NoAudioThread','-ini:Engine:[Audio]:UnfocusedVolumeMultiplier=1.0')
     }
+    if($ProofGroup){$paramsList+="-RidgeProofGroup=$ProofGroup"}
     if($Render){
         $paramsList+=@('-RenderOffscreen','-windowed',"-ResX=$Width","-ResY=$Height",'-ForceRes','-d3d11',
             '-ini:Engine:[DevOptions.Shaders]:NumUnusedShaderCompilingThreads=16,[DevOptions.Shaders]:PercentageUnusedShaderCompilingThreads=68')
@@ -69,6 +73,17 @@ function Wait-RidgeProcess($Job) {
         !($record -match 'RIDGE_CHECK PASS\s+one physical item after a drag round trip') -or
         !($record -match 'RIDGE_CHECK PASS\s+ui-23-report') -or !($record -match 'RIDGE_CHECK PASS\s+short flick keeps its original starting point'))){
         throw "Incomplete offscreen input test: $($Job.File)"
+    }
+    if($Job.Name -eq 'Kit'){
+        $map=if($KitBasin){1}else{0}
+        foreach($proof in @('export every physical kind','held run stays first person','low to prone pelvis',
+            'standing preview while body is prone','rotated stand retains every bone','identical pose from prone and running entry','pack re-equip grants no additional supplies','action lens respects occlusion',
+            "real map $map shelter",'fixed stand holds every joint','only the unpaused field actor blinks',
+            'plain jump stays in first person','vault camera releases before landing','exit on live map with no player writes')){
+            if(!($record -match ('RIDGE_CHECK PASS\s+'+[regex]::Escape($proof)))){
+                throw "Missing Kit check '$proof'. Verify the module and inspect $($Job.File)"
+            }
+        }
     }
     if($Job.Name -eq 'Stores' -and (!($record -match 'RIDGE_CHECK PASS\s+full bag permits a direct drop') -or
         (!$NoFrames -and !($record -match 'RIDGE_CHECK PASS\s+correct empty item returns to the requested rig position')))){
@@ -103,12 +118,12 @@ try {
         if($Case -eq 'LineContest'){$which='-RidgeFog'}
         if($lineCase){$which='-RidgeFog'}
         if($Case -in 'Apron','Steps'){$which='-RidgeClimb'}
-        if($Case -in 'Display','Stores','StoresRead'){$which='-RidgeFog'}
+        if($Case -in 'Display','Kit','Stores','StoresRead'){$which='-RidgeFog'}
         $paramsList=@('-game',$which)
         if($Case -eq 'Steps'){$paramsList+='-RidgeSteps'}
-        if($Case -in 'Apron','Display'){
-            if($NoFrames){throw 'Display and Apron need the renderer'}
-            if($Case -eq 'Display'){
+        if($Case -in 'Apron','Display','Kit'){
+            if($NoFrames){throw 'Display, Kit and Apron require the renderer'}
+            if($Case -in 'Display','Kit'){
                 if(!$Suffix){throw 'Use a new test suffix for the UI'}
                 # Offscreen probes call the scene viewport without applying its capture
                 # reply to the desktop. Exclude Slate's extra hover at the OS cursor.
@@ -116,6 +131,7 @@ try {
             }
             $paramsList+="-Ridge$Case"
         }
+        if($KitBasin){$paramsList+='-RidgeKitBasin'}
         if($Fit){$paramsList+=@('-RidgeFit')}
         if($Appearance){
             if($Case -notin 'Fog','Recover' -or !$Suffix){throw 'Use -Appearance with Fog/Recover and a new matching suffix'}
@@ -125,7 +141,7 @@ try {
             if($NoFrames){throw 'Portrait requires the renderer'}
             $paramsList+=@('-RidgePortrait')
         }
-        if($lineCase -or $Case -in 'Display','Stores','StoresRead','LineContest','LineWalk','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Migrate','MigrateRead','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Terrain','BasinClimb'){
+        if($lineCase -or $Case -in 'Display','Kit','Stores','StoresRead','LineContest','LineWalk','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Migrate','MigrateRead','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Terrain','BasinClimb'){
             if($Case -eq 'LineWalk'){
                 if(!$Suffix){throw 'Use a fresh test suffix'}
                 $paramsList+=@('-RidgeLineWalk')
@@ -173,7 +189,7 @@ try {
         if($Case -in 'Stride','Climb','Steps' -and $NoFrames){$paramsList+=@('-RidgeNoFrames')}
         if($Case -eq 'Stride' -and $Stops){$paramsList+=@('-RidgeStops')}
         if($Case -ne 'Profile'){$paramsList+=@('-UseFixedTimeStep',"-FPS=$FixedRate")}
-        $single=Start-RidgeProcess $Case $paramsList (!$NoFrames -and $Case -in 'Apron','Steps','Display','Stores','Reel','Portrait','Profile','Route','Rival','Climb','Terrain','BasinClimb','Stride','Fog','Basin','Career','Gates','Contest','Visitor','VisitorPlay','Line','LineRead','LineWalk','LineContest')
+        $single=Start-RidgeProcess $Case $paramsList (!$NoFrames -and $Case -in 'Apron','Steps','Display','Kit','Stores','Reel','Portrait','Profile','Route','Rival','Climb','Terrain','BasinClimb','Stride','Fog','Basin','Career','Gates','Contest','Visitor','VisitorPlay','Line','LineRead','LineWalk','LineContest')
         Wait-RidgeProcess $single
     }
 } finally {

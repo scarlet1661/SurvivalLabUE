@@ -225,7 +225,7 @@ void ARidgeHUD::LineDisplay(ARidgeController* PC,AFogRun* Run)
     {
         const bool Patch=W.Body->Pack()->Pieces(ERidgeItem::Patch)>0;
         Panel(33,Height-168,310,39,Carbon);
-        Label(Patch?TEXT("重伤    /    H  使用急救包"):TEXT("缺少急救包    /    Tab  查看合成"),46,Height-158,16,Alert);
+        Label(Patch?TEXT("重伤    /    4  使用急救包"):TEXT("缺少急救包    /    B  查看制作"),46,Height-158,16,Alert);
     }
 }
 

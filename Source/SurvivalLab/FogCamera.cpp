@@ -1,0 +1,179 @@
+#include "RidgeCharacter.h"
+#include "RidgeController.h"
+#include "FogRun.h"
+#include "Camera/CameraTypes.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/PrimitiveComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/World.h"
+
+namespace
+{
+    // A fixed point in game space, independent of scene hits and camera cuts.
+    constexpr float ReticlePlane=3200.f;
+    FVector ClipView(const ARidgeCharacter& Pawn,const FVector& From,const FVector& To,float Radius)
+    {
+        FHitResult Hit;
+        FVector Result=To;
+        const FCollisionQueryParams Params(SCENE_QUERY_STAT(FieldView),false,&Pawn);
+        for(auto Channel:{ECC_Camera,ECC_Visibility})
+        {
+            if(Pawn.GetWorld()->SweepSingleByChannel(Hit,From,Result,FQuat::Identity,Channel,
+                FCollisionShape::MakeSphere(Radius),Params))
+            {
+                if(Hit.bStartPenetrating)return From;
+                Result=Hit.Location+(From-Hit.Location).GetSafeNormal()*.5;
+            }
+        }
+        return Result;
+    }
+}
+
+void ARidgeCharacter::FaceRotation(FRotator Requested,float Dt)
+{
+    // Keep mouse input responsive. The chest leads and the feet follow at a
+    // finite turn rate, including on very large mouse or gamepad deltas.
+    if(bFieldRunner&&IsLocallyControlled()&&IsPlayerControlled()&&Dt>0&&!Transit.IsClimb())
+    {
+        const float Limit=Stance==ERidgeStance::Prone?113.f:
+            Stance==ERidgeStance::Low?218.f:GetVelocity().Size2D()>145?433.f:285.f;
+        Requested.Yaw=FMath::FixedTurn(float(GetActorRotation().Yaw),float(Requested.Yaw),Limit*Dt);
+    }
+    Super::FaceRotation(Requested,Dt);
+}
+
+FVector FRidgePose::LocalEye(FVector Head)const
+{
+    // Sample the same joint on the game thread and the animation worker.
+    // Stabilise footsteps but preserve physical lateral exposure.
+    const float Low=FMath::SmoothStep(0.f,1.f,Prone);
+    const float Exposure=FMath::Clamp(Head.Y,-83.,83.);
+    const float SideBlend=FMath::SmoothStep(0.f,.27f,FMath::Abs(Lean)+FMath::Abs(Reach));
+    const float Ahead=FMath::Clamp(float(Head.X)+10.f,11.f,33.f)+
+        2.5f*FMath::SmoothStep(12.f,54.f,-LookPitch);
+    return FVector(FMath::Lerp(Ahead,42.f,Low),Exposure*SideBlend,EyeLevel);
+}
+
+FVector ARidgeCharacter::FieldEye()const
+{
+    const FVector Feet=FootPoint();
+    const FQuat Facing=GetActorQuat();
+    const auto Head=Facing.UnrotateVector(GetMesh()->GetSocketLocation(TEXT("Head"))-Feet);
+    const FVector Centre=Feet+FVector::UpVector*FMath::Min(Pose.EyeLevel,GetCapsuleComponent()->GetScaledCapsuleHalfHeight()*1.76f);
+    return ClipView(*this,Centre,Feet+Facing.RotateVector(Pose.LocalEye(Head)),4.2f);
+}
+
+FVector ARidgeCharacter::FieldFocus()const
+{
+    return FieldEye()+AimHeading().Vector()*ReticlePlane;
+}
+
+bool ARidgeCharacter::CanFrameAction(const FVector& Eye,FVector& Offset)const
+{
+    Offset=FVector::ZeroVector;
+    if(!bActionView||!bFieldRunner||bFitting||bFreeLook||bClose||Pose.Focus>.14f||
+       Pose.Prone>.16f||Pose.Slide>.08f||GetCharacterMovement()->IsFalling())return false;
+    const FVector Ahead=AimHeading().Vector();
+    const FVector Right=GetActorRightVector();
+    const float Side=FMath::Clamp(Pose.Lean+Pose.Reach,-1.f,1.f);
+    const float CastAge=Clock()-LastCast;
+    const bool Toss=CastAge>=0&&CastAge<.68f;
+    const bool Vault=Transit.Kind==ERidgeAction::Vault&&Pose.Ledge.Weight>.65f&&
+        Eye.Z>Transit.Lip.Z+18&&TransitAlpha()<.82f;
+    const double Exposed=(Eye-FootPoint())|Right;
+    if(!Vault&&(Transit.IsBusy()||FMath::Abs(Side)<.33f||Side*Exposed<5.5))return false;
+    if((Ahead|GetActorForwardVector())<.57f)return false;
+    const FCollisionQueryParams Params(SCENE_QUERY_STAT(ActionLens),false,this);
+    // A corner must hide the unshifted position and the shifted player
+    // must actually see around it. An open floor never triggers a pullback.
+    const FVector Centre=Eye-Right*Exposed;
+    FHitResult Cover;
+    if(!Vault&&(!GetWorld()->LineTraceSingleByChannel(Cover,Centre,Centre+Ahead*123,ECC_Visibility,Params)||
+       FMath::Abs(Cover.ImpactNormal.Z)>.46))return false;
+    const FVector CheckAt=Eye+Ahead*(Vault?140:Cover.Distance+49);
+    if(GetWorld()->SweepTestByChannel(Eye,CheckAt,FQuat::Identity,ECC_Visibility,
+            FCollisionShape::MakeSphere(3.4f),Params))return false;
+    // The lens always moves BACK, to at most the player's eye level. Check
+    // the swept volume and the return sightline before granting any motion.
+    const double Swing=Vault?73.:Side*(Toss?29.:24.);
+    const FVector Back=Ahead.GetSafeNormal2D();
+    const FVector Desired=Eye-Back*(Vault?174.:Toss?107.:84.)+Right*Swing-FVector(0,0,Vault?3.:9.);
+    const FVector End=ClipView(*this,Eye,Desired,8.f);
+    if(FVector::DistSquared(End,Eye)<(Vault?118*118:43*43)||
+       GetWorld()->LineTraceTestByChannel(End,CheckAt,ECC_Visibility,Params))return false;
+    Offset=End-Eye;
+    return true;
+}
+
+void ARidgeCharacter::FieldCamera(float Dt,FMinimalViewInfo& Out)
+{
+    const FVector Eye=FieldEye();
+    FVector Allowed;
+    const bool Legal=CanFrameAction(Eye,Allowed);
+    // Ease back into the eyes before the vault lands and loses clearance.
+    const bool Committed=Transit.Kind==ERidgeAction::Vault?TransitAlpha()<.58f:
+        (Lean||Reach)&&FMath::Abs(Pose.Lean+Pose.Reach)>.7f;
+    const float Frame=FMath::Clamp(Dt,0.f,.0667f);
+    ActionMix=Legal?FMath::FInterpConstantTo(ActionMix,Committed?1.f:0.f,Frame,Committed?3.85f:8.5f):0.f;
+    if(Legal)
+    {
+        if(ActionOffset.IsNearlyZero()||ActionMix<.02f)ActionOffset=Allowed;
+        else ActionOffset=FMath::VInterpTo(ActionOffset,Allowed,Frame,15.f);
+        ActionOffset=ActionOffset.GetClampedToMaxSize(Allowed.Size());
+    }
+    else ActionOffset=FVector::ZeroVector;
+    const float T=FMath::SmoothStep(0.f,1.f,ActionMix);
+    Out.Location=T>0?ClipView(*this,Eye,Eye+ActionOffset*T,6.f):Eye;
+    ActionDistance=FVector::Dist(Out.Location,Eye);
+    const FRotator Heading=AimHeading();
+    Out.Rotation=T>0?(Eye+Heading.Vector()*ReticlePlane-Out.Location).Rotation():Heading;
+    const bool Crossing=Transit.Kind==ERidgeAction::Vault;
+    if(Crossing)Out.Rotation.Pitch-=6.f*T;
+    Out.Rotation.Roll=Pose.Lean*(4.2f-2.1f*T)+Pose.Reach*T*1.4f;
+    const float Zoom=FMath::SmoothStep(0.f,1.f,Pose.Focus);
+    Out.FOV=88.f-Zoom*(22.f-10.f*Pose.Single)-T*(Crossing?2.f:12.f)+Pose.Pace*Pose.Stride*(1-Zoom)*2.4f;
+}
+
+// Geometry and labels share one physical visibility test so text, trails
+// and the 3D model cannot disagree at the edge of the action frame.
+bool ARidgeController::ActionSight(const ARidgeCharacter* RivalBody,const FVector& Eye)const
+{
+    const auto* Self=Runner();
+    if(!Self||!RivalBody)return false;
+    if(Self==RivalBody||Self->ActionDistance<.01f)return true;
+    int32 Width=0,Height=0;GetViewportSize(Width,Height);
+    auto Facing=Self->AimHeading();
+    Facing.Roll=Self->Pose.Lean*4.2f;
+    const double Horiz=FMath::Tan(FMath::DegreesToRadians(44.));
+    const double Vert=Horiz*(Width>0&&Height>0?double(Height)/Width:9./16.);
+    const FCollisionQueryParams Q(SCENE_QUERY_STAT(BodySight),false,Self);
+    for(auto Bone:{TEXT("Head"),TEXT("Chest"),TEXT("Pelvis")})
+    {
+        const auto To=RivalBody->GetMesh()->GetSocketLocation(Bone);
+        const FVector Relative=Facing.UnrotateVector(To-Eye);
+        if(Relative.X<=0||FMath::Abs(Relative.Y)>Relative.X*Horiz||FMath::Abs(Relative.Z)>Relative.X*Vert)continue;
+        FHitResult Hit;
+        if(!GetWorld()->LineTraceSingleByChannel(Hit,Eye,To,ECC_Visibility,Q)||
+           Hit.GetActor()==RivalBody)return true;
+    }
+    return false;
+}
+
+void ARidgeController::UpdateHiddenComponents(const FVector& View,TSet<FPrimitiveComponentId>& Hidden)
+{
+    Super::UpdateHiddenComponents(View,Hidden);
+    auto* Self=Runner();
+    auto* Run=Fog();
+    if(!Self||!Run||!Run->bReady||Self->ActionDistance<.01f)return;
+    // Do not reveal a rival that the player's physical viewpoint cannot see,
+    // even at the edge of the pulled-back frame. No change to simulation.
+    const FVector Eye=Self->FieldEye();
+    for(const auto& Other:Run->R().Runners)
+    {
+        auto* RivalBody=Other.Body.Get();
+        if(!RivalBody||RivalBody==Self)continue;
+        if(ActionSight(RivalBody,Eye))continue;
+        TInlineComponentArray<UPrimitiveComponent*> Parts(RivalBody);
+        for(auto* Part:Parts)Hidden.Add(Part->GetPrimitiveSceneId());
+    }
+}

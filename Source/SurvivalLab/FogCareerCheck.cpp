@@ -269,6 +269,22 @@ void ARidgeController::CareerBench()
     if(!Run||!Run->bReady)return;
     if(Elapsed<.22f&&!(V->Phase==1&&Stage==10))return;
     auto& W=Run->Player();
+    // Inventory now contains supplies and equipment as well as cargo. Select
+    // the actual physical tile via input, then verify it before the next action.
+    auto ChooseCargo=[&](int32 Kind)
+    {
+        const int32 At=W.Layout.IndexOfByPredicate([Kind](const auto& Item){return Item.Kind==Kind;});
+        if(!Guard(Page==EFogPage::Inventory&&At!=INDEX_NONE&&BagPick==INDEX_NONE,
+            TEXT("fresh selection and a physical item in the pack")))return false;
+        for(int32 I=0;I<=At;++I)Press(EKeys::Down);
+        return true;
+    };
+    auto SelectedCargo=[&](int32 Kind)
+    {
+        return Guard(Page==EFogPage::Inventory&&W.Layout.IsValidIndex(BagPick)&&
+            W.Layout[BagPick].Kind==Kind&&Choice==Kind&&ReservePick==INDEX_NONE&&WearPick==INDEX_NONE,
+            TEXT("bag selection identifies the exact intended goods before acting"));
+    };
     auto Place=[&](int32 Id,double Offset)
     {
         auto* M=Ch->GetCharacterMovement();
@@ -398,7 +414,17 @@ void ARidgeController::CareerBench()
             if(Node)for(const auto& Part:Node->Inserts)Empty&=!Part->IsVisible();
             Require(W.Cargo.Num()==V->SampleCount&&W.CountAreas()==1&&Bin->Contents.IsEmpty()&&
                 Bin->Returned.IsEmpty()&&Empty,TEXT("take all hides the last insert without double counting a district"));
-            Press(EKeys::Tab);Press(EKeys::Down);Press(EKeys::Enter);Advance(32);return;
+            Press(EKeys::Tab);Advance(310);return;
+        }
+        if(Stage==310)
+        {
+            if(ChooseCargo(1))Advance(311);
+            return;
+        }
+        if(Stage==311)
+        {
+            if(!SelectedCargo(1))return;
+            Press(EKeys::Enter);Advance(32);return;
         }
         if(Stage==32)
         {
@@ -451,12 +477,32 @@ void ARidgeController::CareerBench()
             W.bRelayRead=false;S.Freight=1;
             V->SampleCount=L.Quantity();V->Expected=L.Stock[7]+1;
             SamplePatches=Ch->Pack()->Pieces(ERidgeItem::Patch);
-            Press(EKeys::Tab);Press(EKeys::Enter);Press(EKeys::X);Advance(10);return;
+            Press(EKeys::Tab);Advance(100);return;
+        }
+        if(Stage==100||Stage==102||Stage==104||Stage==106)
+        {
+            if(ChooseCargo(Stage<104?0:7))Advance();
+            return;
+        }
+        if(Stage==101||Stage==103)
+        {
+            if(!SelectedCargo(0))return;
+            Press(EKeys::Enter);Press(EKeys::X);Advance(Stage==101?10:104);return;
+        }
+        if(Stage==105)
+        {
+            if(!SelectedCargo(7))return;
+            Press(EKeys::Enter);Advance();return;
+        }
+        if(Stage==107)
+        {
+            if(!SelectedCargo(7)||!Guard(W.Protected==7,TEXT("protected cargo reselected before delete")))return;
+            Press(EKeys::Delete);Advance(11);return;
         }
         if(Stage==10)
         {
             Require(W.Protected==0&&!W.bRecycled&&W.Count(0)&&W.Count(2),TEXT("field crafting cannot consume insurance"));
-            Press(EKeys::Enter);Press(EKeys::X);Press(EKeys::Up);Press(EKeys::Enter);Press(EKeys::Delete);Advance(11);return;
+            Advance(102);return;
         }
         if(Stage==11)
         {

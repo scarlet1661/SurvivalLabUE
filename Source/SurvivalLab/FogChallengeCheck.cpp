@@ -282,7 +282,7 @@ void ARidgeController::ContestBench()
         const auto* Drop=S.Cache(S.NextSerial-1);
         Require(Drop&&Drop->Contents.Contains(7),TEXT("last competitor's carried item remains in the field"));
         Me.Link=35;
-        Hotkey(EKeys::H);Advance();
+        Hotkey(EKeys::Four);Advance();
     }
     else if(Stage==7&&Elapsed>1.76f)
     {

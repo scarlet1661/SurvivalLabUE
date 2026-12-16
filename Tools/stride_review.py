@@ -53,6 +53,33 @@ def report(path):
         assert max(spans)-min(spans)<.1 and 90<min(spans)<96
     return summary
 
+def recovery(rows, verify):
+    # Include the key-up frame. Splitting at the stage boundary would miss a
+    # discontinuity if the last planted point was sampled in the prior stage.
+    def check(name, stages):
+        samples=[r for r in rows if r['stage'] in stages]
+        assert all(any(r['stage']==i for r in samples) for i in stages)
+        placed=[]
+        velocity=[]
+        for a,b in zip(samples,samples[1:]):
+            for k in ('Foot_L','Foot_R'):
+                delta=math.dist(xyz(a,k),xyz(b,k))
+                velocity.append(delta/(b['t']-a['t']))
+                if max(r[k+'_z']-r['z'] for r in (a,b))<=7.3:
+                    placed.append(math.dist(xyz(a,k)[:2],xyz(b,k)[:2]))
+        print(f'{name}  max contact shift {max(placed):.2f} cm  peak foot speed {max(velocity):.1f} cm/s')
+        if verify:
+            assert max(placed)<5.5, (name,'planted position discontinuity',max(placed))
+            # A discontinuity in the first airborne frame is invisible to a
+            # test that looks at ground contacts only. Measure in cm/second.
+            assert max(velocity)<800., (name,'discontinuous lift',max(velocity))
+            for k in ('Foot_L','Foot_R'):
+                assert all(abs(r[k+'_z']-r['z']-6.62)<.9 for r in samples[-3:]),(name,k,'foot failed to settle')
+    check('right step + crouch',(7,8,9))
+    if any(r['stage']==14 for r in rows):
+        check('interrupted left step',(14,15))
+        check('step into motion',(16,17,18))
+
 def stops(path,verify):
     rows=read(path)
     if not any(r['stage']==20 for r in rows):
@@ -82,6 +109,7 @@ def main():
     args=cli.parse_args()
     prior=report(args.baseline) if args.baseline else None
     result=report(args.sample)
+    recovery(read(args.sample),args.verify)
     stops(args.sample,args.verify)
     if args.verify:
         for name,(slip,planted,lift,cadence,worst,low,air,counter,pelvis) in result.items():

@@ -53,7 +53,8 @@ public:
     int32 LineTarget(const FFogRunner& W)const;
     bool MailAt(int32 Id)const;
     bool EquipFound(int32 NodeId,uint8 Requested);
-    bool ChangeWear(int32 Kind,int32 Container=INDEX_NONE,bool Stow=false);
+    bool ChangeWear(int32 Kind,int32 Container=INDEX_NONE,bool Stow=false,int32 BagTile=INDEX_NONE,
+        const FFogTile* Target=nullptr,bool Ground=false);
     void CarryLimit(const FFogRunner& Who,int32& Space,float& Kg)const;
     bool CollectExtra(int32 NodeId,int32 Kind,bool Wear=false);
     bool ReleaseExtra(int32 Kind,int32 Container=INDEX_NONE,int32 QuickSlot=INDEX_NONE,int32 BagTile=INDEX_NONE);
@@ -110,7 +111,7 @@ public:
     bool bArrivalSound=false;
     void Recycle(int32 Id);
     bool TakeOne(FFogRunner& Who,int32 Item);
-    bool Stow(int32 Item);
+    bool Stow(int32 Item,int32 BagTile=INDEX_NONE);
     bool CanLeaveHome(const FFogRunner& Who)const;
     FString Prompt()const;
     FString GateNote(int32 Gate,const FFogRunner& Who)const;
@@ -125,8 +126,8 @@ public:
     void SendHome(bool bKeep);
     void EndRound(EFogOutcome Outcome);
     bool Settle();
-    bool Protect(int32 Item,bool RemoveOnly=false);
-    void Remove(int32 Item);
+    bool Protect(int32 Item,bool RemoveOnly=false,int32 BagTile=INDEX_NONE);
+    void Remove(int32 Item,int32 BagTile=INDEX_NONE);
     void ApplyCargo(FFogRunner& Who);
     bool CanTake(const FFogRunner& Who,int32 Item)const;
     void Plan(int32 Id);

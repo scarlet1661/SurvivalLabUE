@@ -7,7 +7,7 @@
 int32 FFogCache::StockCount(int32 K)const
 {
     using namespace FogStore;
-    if(K<0||K>=Owned)return 0;
+    if(K<0||K>Patch)return 0;
     int32 N=IsGear(K)&&Rank(SlotOf(K))==GradeOf(K);
     for(int32 T:Contents)N+=T==K;
     for(int32 T:Extras)N+=T==K;
@@ -55,7 +55,7 @@ bool AFogRun::MoveReserve(int32 K,int32 Index,int32 BagTile,const FFogTile* Drop
         W.Spares.RemoveSingle(K);
         Notify(0,TEXT("已移至快取区。"));
     }
-    ApplyCargo(W);W.Body->Cue(TEXT("place"),.21f);return true;
+    ApplyCargo(W);W.Body->ItemCue(K,true);return true;
 }
 
 bool AFogRun::ReorderReserve(int32 From,int32 To)
@@ -66,6 +66,7 @@ bool AFogRun::ReorderReserve(int32 From,int32 To)
     if(!W.IsActive()||W.Activity!=EFogActivity::None||!Items.IsValidIndex(From)||!Items.IsValidIndex(To))return false;
     const int K=Items[From];
     Items.RemoveAt(From);Items.Insert(K,To);
+    if(W.Body.IsValid())W.Body->ItemCue(K,true);
     return true;
 }
 
@@ -191,7 +192,7 @@ bool AFogRun::FitsExtra(const FFogRunner& W,int32 Kind)const
 bool AFogRun::CollectExtra(int32 NodeId,int32 K,bool Wear)
 {
     using namespace FogStore;
-    if(!bReady||R().bEnded||R().bAway||R().Runners.IsEmpty()||K<Gear||K>=Owned)return false;
+    if(!bReady||R().bEnded||R().bAway||R().Runners.IsEmpty()||K<Gear||K>Patch)return false;
     auto& W=Player();auto* C=R().Cache(NodeId);
     if(!C||!C->bSearched||C->ClaimedBy>=0||!W.IsActive()||!W.Body.IsValid()||
         W.Body->Transit.IsBusy()||W.Activity!=EFogActivity::None||Near(W)!=NodeId)return false;
@@ -204,14 +205,18 @@ bool AFogRun::CollectExtra(int32 NodeId,int32 K,bool Wear)
     if(!Quick)
     {
         if(!FitsExtra(W,K)){Notify(0,TEXT("需要背包、连续空格和剩余负重。"));return false;}
-        W.Spares.Add(K);
+        if(K==Patch||K==FogStore::Water)
+        {
+            if(!W.Body->Pack()->Change(K==Patch?ERidgeItem::Patch:ERidgeItem::Canteen,1))return false;
+        }
+        else W.Spares.Add(K);
     }
     if(Mounted)C->Equipment&=~(1<<Index);else C->Extras.RemoveSingle(K);
     if(Quick&&W.bEquipped&&!W.bMagazine)LoadMag(W);
     ApplyCargo(W);
     if(auto* P=Node(NodeId))P->ShowStock(*C,NodeId>=Fog::FirstDrop&&!C->bSupply);
     Notify(0,FString(Quick?TEXT("已放进快取区    "):TEXT("已放进背包    "))+Label(K));
-    W.Body->Cue(TEXT("place"),.21f);return true;
+    W.Body->ItemCue(K,true);return true;
 }
 bool AFogRun::ReleaseExtra(int32 K,int32 Container,int32 QuickSlot,int32 BagTile)
 {
@@ -220,11 +225,18 @@ bool AFogRun::ReleaseExtra(int32 K,int32 Container,int32 QuickSlot,int32 BagTile
     if(!W.IsActive()||!W.Body.IsValid()||W.Body->Transit.IsBusy()||W.Activity!=EFogActivity::None||
         !W.Body->GetCharacterMovement()->IsMovingOnGround())return false;
     const bool FromQuick=QuickSlot!=INDEX_NONE;
+    auto* Bag=W.Body->Pack();
+    const bool Supply=K==FogStore::Water||K==FogStore::Patch;
+    const auto Item=K==FogStore::Water?ERidgeItem::Canteen:ERidgeItem::Patch;
     if(FromQuick)
     {
         if(!W.Worn.Pouches.IsValidIndex(QuickSlot)||W.Worn.Pouches[QuickSlot]!=K)return false;
     }
-    else if(!W.Spares.Contains(K)||(BagTile!=INDEX_NONE&&(!W.Layout.IsValidIndex(BagTile)||W.Layout[BagTile].Kind!=K)))return false;
+    else
+    {
+        if(Supply?(!Bag||!Bag->Pieces(Item)):!W.Spares.Contains(K))return false;
+        if(BagTile!=INDEX_NONE&&(!W.Layout.IsValidIndex(BagTile)||W.Layout[BagTile].Kind!=K))return false;
+    }
     // Only consume the selected item after its destination has accepted it.
     auto Commit=[&]()
     {
@@ -232,9 +244,14 @@ bool AFogRun::ReleaseExtra(int32 K,int32 Container,int32 QuickSlot,int32 BagTile
         else
         {
             if(BagTile!=INDEX_NONE)W.Layout.RemoveAt(BagTile);
-            W.Spares.RemoveSingle(K);
+            if(Supply)
+            {
+                --Bag->Items[int32(Item)];
+                Bag->GetOwner()->ForceNetUpdate();
+            }
+            else W.Spares.RemoveSingle(K);
         }
-        ApplyCargo(W);
+        ApplyCargo(W);W.Body->ItemCue(K,true);
     };
     if(Container>=0)
     {
@@ -257,11 +274,12 @@ bool AFogRun::ReleaseExtra(int32 K,int32 Container,int32 QuickSlot,int32 BagTile
     Notify(0,TEXT("已放在脚边，可重新拾取。"));return true;
 }
 
-bool AFogRun::Protect(int32 Item,bool RemoveOnly)
+bool AFogRun::Protect(int32 Item,bool RemoveOnly,int32 BagTile)
 {
     using namespace FogStore;
     if(!bReady||R().bEnded||R().bAway||Item<0||Item>=Fog::Slots)return false;
     auto& W=Player();
+    if(BagTile!=INDEX_NONE&&(!W.Layout.IsValidIndex(BagTile)||W.Layout[BagTile].Kind!=Item))return false;
     if(!W.Count(Item)){Notify(0,TEXT("未携带这件物资。"));return false;}
     int Rank=W.Worn.Rank[Safe];
     if(!Rank)
@@ -288,10 +306,12 @@ bool AFogRun::Protect(int32 Item,bool RemoveOnly)
         else
         {
             if(!BoxGrid.Restore(W.Vault)||!BoxGrid.Insert(Item)){Notify(0,TEXT("保险箱里没有足够的连续空格。"));return false;}
+            if(BagTile!=INDEX_NONE)W.Layout.RemoveAt(BagTile);
             W.Vault=MoveTemp(BoxGrid.Tiles);
         }
         ApplyCargo(W);
     }
+    if(W.Body.IsValid())W.Body->ItemCue(Item,true);
     Notify(0,FString::Printf(TEXT("%s    已保护 %d 件"),Fog::Goods(Item).Title,W.ProtectedCount(Item)));
     return true;
 }

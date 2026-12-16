@@ -71,7 +71,7 @@ bool UFogVoyage::CanBorrow()const
     int Need=(BestRank(Primary)?0:Price(Primary))+(BestRank(Pack)?0:Price(Pack));
     bool Magazine=false,Supply=false;
     for(int K=Mag;K<=Box;++K)if(Ledger.Count(K)){Magazine|=IsMag(K);Supply|=Rounds(K)>0;}
-    Need+=!Magazine?160:!Supply?90:0;
+    Need+=!Magazine?ShopCost(Full):!Supply?ShopCost(Box):0;
     return Ledger.Credits<Need;
 }
 bool UFogVoyage::Borrow()
@@ -146,8 +146,8 @@ bool UFogVoyage::Buy(int32 K)
 {
     using namespace FogStore;
     Load();
-    if(Suspended()||!((IsGear(K)&&GradeOf(K)==1)||K==Full||K==Box))return false;
-    const int Cost=K==Full?160:K==Box?90:Price(SlotOf(K));
+    const int Cost=ShopCost(K);
+    if(Suspended()||Cost<=0)return false;
     if(Ledger.Credits<Cost){Report=TEXT("余额不足。出售库存或检查救济资格。");return false;}
     auto Next=Ledger;
     ++Next.Equipment[K-Gear];Next.Credits-=Cost;Next.Arrange();

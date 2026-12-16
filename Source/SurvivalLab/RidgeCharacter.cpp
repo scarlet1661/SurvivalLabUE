@@ -239,6 +239,7 @@ void ARidgeCharacter::ServerHand_Implementation()
 {
     if(!Pack())return;
     Pack()->bLeftHand=!Pack()->bLeftHand;
+    if(bFieldRunner)Cue(TEXT("fold1"),.18f);
     Say(Pack()->bLeftHand?TEXT("左手"):TEXT("右手"));
     Record()->ForceNetUpdate();
 }
@@ -350,7 +351,12 @@ void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)
     Out.FOV=View==ERidgeCamera::Eye?(bClose?68:88):View==ERidgeCamera::Front?(bClose?34:54):(bClose?59:74);
     Out.bConstrainAspectRatio=false;
     FVector Eye;
-    if(View==ERidgeCamera::Eye)
+    if(bFieldRunner&&IsLocallyControlled()&&IsPlayerControlled())
+    {
+        View=ERidgeCamera::Eye;
+        FieldCamera(Dt,Out);
+    }
+    else if(View==ERidgeCamera::Eye)
     {
         Eye=Feet+FVector::UpVector*H+Front*(10+Pose.Prone*43)+Right*(Pose.Reach*62+Pose.Lean*23);
         const FVector Safe=Feet+FVector::UpVector*FMath::Min(H,GetCapsuleComponent()->GetScaledCapsuleHalfHeight()*1.60f);

@@ -130,7 +130,34 @@ void ARidgeController::StrideBench()
             Require(Ch->Stance==ERidgeStance::Low&&Ch->Reach==1&&Ch->Pose.Reach>.98f,TEXT("cross-step survives Shift"));
             Up(EKeys::E);Up(EKeys::D);Up(EKeys::LeftAlt);Tap(EKeys::LeftShift);Advance();
         }break;
-        case 9:if(Elapsed>.65f){Tap(EKeys::SpaceBar);Advance();}break;
+        case 9:if(Elapsed>.65f)
+        {
+            Require(Ch->Reach==0&&FMath::Abs(Ch->Pose.Reach)<.01f,TEXT("step recovers before jumping"));
+            if(FParse::Param(FCommandLine::Get(),TEXT("RidgeStops")))
+            {Down(EKeys::LeftAlt);Down(EKeys::A);Advance(14);}
+            else {Tap(EKeys::SpaceBar);Advance();}
+        }break;
+        case 14:if(Elapsed>.23f)
+        {
+            Require(Ch->Reach<0&&Ch->Pose.Reach<-.15f,TEXT("opposite step begins before interruption"));
+            Up(EKeys::A);Up(EKeys::LeftAlt);Advance();
+        }break;
+        case 15:if(Elapsed>.63f)
+        {
+            Require(Ch->Reach==0&&Ch->Pose.Ankle[0].Y> -19,TEXT("interrupted step returns to stance"));
+            Down(EKeys::LeftAlt);Down(EKeys::A);Advance();
+        }break;
+        case 16:if(Elapsed>.66f)
+        {
+            Require(Ch->Reach<0&&Ch->Pose.Ankle[0].Y< -72,TEXT("left cross-step reaches full width"));
+            Up(EKeys::A);Up(EKeys::LeftAlt);Down(EKeys::W);Advance();
+        }break;
+        case 17:if(Elapsed>.36f){Up(EKeys::W);Advance();}break;
+        case 18:if(Elapsed>.75f)
+        {
+            Require(Ch->Reach==0&&Vel.Size2D()<1,TEXT("moving from a wide step comes to rest"));
+            Tap(EKeys::SpaceBar);Advance(10);
+        }break;
         case 10:
             MaxZ=FMath::Max(MaxZ,float(Feet.Z));
             if(Elapsed>1.21f)
@@ -154,7 +181,13 @@ void ARidgeController::StrideBench()
         }break;
         case 50:
         {
-            const auto File=FPaths::ProjectSavedDir()/TEXT("RidgeTests")/TEXT("stride.csv");
+            FString Folder=FPaths::ProjectSavedDir()/TEXT("RidgeTests"),Group;
+            if(FParse::Value(FCommandLine::Get(),TEXT("RidgeProofGroup="),Group))
+            {
+                for(TCHAR Letter:Group)if(!FChar::IsAlnum(Letter)&&Letter!='-'&&Letter!='_'){Require(false,TEXT("invalid proof group"));EndBench();return;}
+                Folder/=Group.Left(48);
+            }
+            const auto File=Folder/TEXT("stride.csv");
             IFileManager::Get().MakeDirectory(*FPaths::GetPath(File),true);
             Require(FFileHelper::SaveStringToFile(StrideData,*File,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM),TEXT("saved post-evaluation bone metrics"));
             EndBench();break;

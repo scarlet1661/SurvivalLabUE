@@ -1,5 +1,8 @@
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
+#include "FogStorage.h"
+#include "Sound/SoundWave.h"
+#include "Kismet/GameplayStatics.h"
 #include "AudioDevice.h"
 #include "Engine/World.h"
 
@@ -25,6 +28,7 @@ void ARidgeController::AudioBench()
         Require(Channels>=1&&Hz>=22050&&Samples.Num()>Hz*Channels*.28&&FMath::IsFinite(Rms)&&Peak<.99f,TEXT("mixer returns finite, unclipped PCM"));
         return Rms;
     };
+    constexpr int Kinds[]={0,7,FogStore::Patch,3,FogStore::Water,FogStore::Mag,1,FogStore::Box,4};
     switch(Stage)
     {
     case 0:
@@ -82,7 +86,35 @@ void ARidgeController::AudioBench()
             Runner()->WadeDrag=0;
             const double Rms=Read(TEXT("wet boot"));
             Require(Rms>MaxZ*1.1&&Rms<.24,TEXT("wet contact rises above ambient without overload"));
-            EndBench();
+            Runner()->Dress(0,true);
+            TSet<FName> Unique;
+            bool Resident=true;
+            for(int I=0;I<FogStore::Kinds;++I)
+            {
+                const auto Key=FogStore::HandlingSound(I);
+                const auto* Clip=Runner()->Sounds.FindRef(Key).Get();
+                Resident&=Clip&&!Clip->IsLooping()&&Clip->GetDuration()>.1f&&Clip->GetDuration()<.5f;
+                Unique.Add(Key);
+            }
+            TSet<FName> Samples;
+            for(int I:Kinds)Samples.Add(FogStore::HandlingSound(I));
+            Require(Resident&&Unique.Num()==UE_ARRAY_COUNT(Kinds)&&Samples.Num()==Unique.Num(),
+                TEXT("every physical kind maps to one of nine distinct non-looping materials"));
+            Subtest=0;UGameplayStatics::SetGamePaused(this,true);Advance();
+        }break;
+    case 10:
+        if(Elapsed>.5f)
+        {
+            Begin();Runner()->ItemCue(Kinds[Subtest],true);Advance();
+        }break;
+    case 11:
+        if(Elapsed>.55f)
+        {
+            const auto Key=FogStore::HandlingSound(Kinds[Subtest]);
+            const double Rms=Read(*Key.ToString());
+            Require(Rms>.0008&&Rms<.11,TEXT("item audible while paused"));
+            if(++Subtest==UE_ARRAY_COUNT(Kinds)){UGameplayStatics::SetGamePaused(this,false);EndBench();}
+            else Advance(10);
         }break;
     }
 }

@@ -13,7 +13,7 @@ void ARidgeController::SyncFitting()
 }
 void ARidgeController::PickRow(int32 I)
 {
-    CompareTier=0;Choice=I;BagPick=INDEX_NONE;ReservePick=INDEX_NONE;
+    CompareTier=0;Choice=I;BagPick=ReservePick=WearPick=INDEX_NONE;bItemInfo=false;
     if(Page==EFogPage::Loadout)
     {
         if(InFog())MessageEnd=0;
@@ -57,7 +57,7 @@ void ARidgeController::BeginFitDrag(FVector2D At,int32 Pin)
 
 void ARidgeController::MoveFitDrag(FVector2D At,bool Release)
 {
-    if(!bFitDrag||Page!=EFogPage::Loadout)return;
+    if(!bFitDrag||(Page!=EFogPage::Loadout&&!LiveKit()))return;
     const FVector2D Delta=At-FitGrab;
     // Wait for a real drag before consuming a pressed body pin. Keep the
     // original grab angle across the rear seam and when reversing direction.

@@ -9,7 +9,7 @@
 class AFogRun;
 class ARidgeCharacter;
 class ARidgeRivalController;
-enum class EFogPage : uint8 { Field, Depot, Warehouse, District, Inventory, Pause, Resolve, Confirm, Instructions, Contracts, Workshop, Transfer, Settings, SellConfirm, ExitGame, LinePlan, Loadout, Market, Bench };
+enum class EFogPage : uint8 { Field, Depot, Warehouse, District, Inventory, Pause, Resolve, Confirm, Instructions, Contracts, Workshop, Transfer, Settings, SellConfirm, ExitGame, LinePlan, Loadout, Market, Bench, Health };
 enum class EFogActivity : uint8 { None, Search, Mend, Charge };
 enum class EFogOutcome : uint8 { Active, Evacuated, Lost, Expired, Abandoned };
 namespace Fog
@@ -131,7 +131,7 @@ struct FFogRunner
     int32 SafeCount()const;
     int32 Bullets()const;
     int32 ReadyMag()const;
-    bool bLeft=false,bEquipped=false,bHasPack=false;
+    bool bLeft=false,bEquipped=false,bHasPack=false,bStockIssued=false;
     uint8 MissingGear() const
     {
         uint8 Missing=(bEquipped?0:Fog::LinkUnit)|(bHasPack?0:Fog::FieldPack);

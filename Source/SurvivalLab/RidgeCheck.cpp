@@ -76,7 +76,13 @@ void ARidgeController::Require(bool OK,const FString& Label)
 }
 void ARidgeController::TakeFrame(const FString& Stem)
 {
-    const auto File=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("RidgeProof")/(Stem+TEXT(".png")));
+    FString Folder=FPaths::ProjectSavedDir()/TEXT("RidgeProof"),Group;
+    if(FParse::Value(FCommandLine::Get(),TEXT("RidgeProofGroup="),Group))
+    {
+        for(TCHAR Letter:Group)if(!FChar::IsAlnum(Letter)&&Letter!='-'&&Letter!='_')return;
+        Folder/=Group.Left(48);
+    }
+    const auto File=FPaths::ConvertRelativePathToFull(Folder/(Stem+TEXT(".png")));
     IFileManager::Get().MakeDirectory(*FPaths::GetPath(File),true);
     FScreenshotRequest::RequestScreenshot(File,false,false);
     UE_LOG(LogTemp,Display,TEXT("RIDGE_FRAME %s"),*File);
@@ -119,6 +125,7 @@ void ARidgeController::Bench(float Dt)
     }
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeTerrain")))ClimbBench();
     else if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeStores")))StoresBench();
+    else if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeKit")))FieldKitBench();
     else if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeDisplay")))DisplayBench();
     else if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeBasin")))BasinBench();
     else if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeCareer")))CareerBench();

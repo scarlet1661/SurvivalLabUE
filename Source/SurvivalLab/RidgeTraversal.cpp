@@ -29,6 +29,11 @@ float URidgeMotion::GetMaxSpeed()const
     float V=R->Stance==ERidgeStance::Prone?D.Crawl:R->Stance==ERidgeStance::Low?D.Crouched:R->bWalk?D.Walk:R->Sprinting()?D.Sprint:D.Run;
     const auto* Kit=R->Pack();
     const float Weight=Kit?FMath::Clamp((Kit->Kg()-2.f)*.022f,0.f,.3f):0.f;
+    if(R->bFieldRunner&&R->Stance==ERidgeStance::Standing)
+    {
+        if(R->bClose)V=FMath::Min(V,D.Walk*1.08f);
+        else if(R->Lean)V=FMath::Min(V,D.Walk*1.24f);
+    }
     V*=DirectionScale(R,Acceleration)*(1.f-Weight)*(1.f-R->WadeDrag);
     if(R->Reach!=0)V=0;
     return V;
@@ -90,7 +95,7 @@ FVector ARidgeCharacter::FootPoint()const
 }
 bool ARidgeCharacter::Sprinting()const
 {
-    return bSprint&&!bWalk&&!Reach&&!Vitals->bExhausted&&Stance==ERidgeStance::Standing
+    return bSprint&&!(bFieldRunner&&(bClose||Lean))&&!bWalk&&!Reach&&!Vitals->bExhausted&&Stance==ERidgeStance::Standing
         && FVector::DotProduct(GetCharacterMovement()->GetCurrentAcceleration().GetSafeNormal2D(),GetActorForwardVector())>.5f;
 }
 void ARidgeCharacter::MoveAxes(float X,float Y)

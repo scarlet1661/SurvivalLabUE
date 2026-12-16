@@ -15,6 +15,7 @@ def band(t,c,w):
     n=np.fft.irfft(v,n=len(t))
     return n/(np.std(n)+1e-7)
 def save(label,a,pk=.75):
+    if "--handling-only" in sys.argv and label not in "webbing hardcase foil glass slosh bundle paper loose module".split():return
     a=a-a.mean()
     a*=pk/np.max(abs(a))
     assert np.isfinite(a).all() and .018<np.std(a)<.31
@@ -131,3 +132,67 @@ for name,d,body,points in (
     for args in points:a+=click(t,*args)
     x=echo(np.tanh(a),[(8,.078),(19,-.043),(41,.032)])*np.clip((d-t)*73,0,1)
     save(name,x,.64)
+
+# Close, unpitched handling details. Independent from the station music seed.
+# A gesture has contact, a short material response, then a quiet settling sound.
+rng=np.random.default_rng(900174)
+def pulse(t,at,d):
+    u=np.clip((t-at)/d,0,1)
+    return np.sin(np.pi*u)**1.7
+
+def shell(t,at,c,size=1.,level=1.):
+    u=np.maximum(0,t-at)
+    return level*(.68*band(t,c,.42*c)*damp(u,58/size,1830)+
+        .32*band(t,c*3,.65*c)*damp(u,94/size,2350)+
+        .23*np.sin(pi*c*u)*damp(u,45/size,2020))
+
+def handling(name,t,a):
+    x=echo(np.tanh(a),[(5,.065),(12,-.04),(17,.058),(33,.031)])
+    x*=np.minimum(1,t*720)*np.minimum(1,(t[-1]-t)*58)
+    # Similar perceived levels at the same in-game gain, without hard clipping.
+    peak=np.clip(.099*np.max(abs(x))/np.std(x),.46,.72)
+    save(name,x,peak)
+
+t=clock(.326)
+handling('webbing',t,.56*brush(t,.002,.185,896)+.44*brush(t,.115,.184,485)+
+         shell(t,.128,201,1.4,.55)+click(t,.176,.31,1.73))
+t=clock(.216)
+handling('hardcase',t,shell(t,.009,185,1.28,.75)+.18*brush(t,.003,.116,1603)+
+         click(t,.017,.62,1.35)+click(t,.078,.27,1.27)+shell(t,.086,317,.68,.21))
+t=clock(.262)
+a=brush(t,.003,.176,2594)*.58+brush(t,.096,.151,738)*.39
+for at in np.sort(rng.uniform(.003,.18,32)):
+    a+=pulse(t,at,rng.uniform(.0011,.009))*band(t,3544,1819)*rng.uniform(.1,.4)
+handling('foil',t,a+shell(t,.091,346,.69,.39))
+t=clock(.297)
+a=shell(t,.009,561,.44,.68)+shell(t,.066,380,.93,.25)
+for f,strength,d in ((1638,.144,32),(3576,.118,48),(5311,.075,55)):
+    for at,level,offset in ((.011,1,1),(.068,.39,.978)):
+        u=np.maximum(t-at,0)
+        a+=level*strength*np.sin(pi*f*u*offset)*damp(u,d,2001)
+handling('glass',t,a+.36*brush(t,.013,.136,618)+shell(t,.097,286,1.12,.3))
+t=clock(.39)
+a=shell(t,.007,148,1.92,.48)+brush(t,.009,.143,800)*.32+brush(t,.127,.135,1161)*.16
+for at,d,body in ((.012,.16,349),(.097,.21,209),(.25,.11,416)):
+    a+=.177*pulse(t,at,d)*band(t,body,body*.78)
+for at in rng.uniform(.03,.295,33):
+    u=np.maximum(t-at,0)
+    f=rng.uniform(320,1570)
+    a+=.076*np.sin(pi*f*u*(1+1.03*u))*damp(u,78,558)
+handling('slosh',t,a)
+t=clock(.229)
+handling('bundle',t,shell(t,.021,211,1.39,.79)+click(t,.051,.48,1.53)+
+         click(t,.096,.18,1.42)+.17*brush(t,.003,.166,677))
+t=clock(.224)
+a=.37*brush(t,.007,.112,1999)+.22*brush(t,.084,.116,2770)
+for at in (.022,.05,.059,.063,.081,.135):
+    a+=.26*pulse(t,at,.018)*band(t,850,405)
+handling('paper',t,a+shell(t,.085,266,.61,.25))
+t=clock(.276)
+a=.14*brush(t,.003,.165,1464)+shell(t,.008,281,.93,.46)
+for at in (.013,.022,.041,.068,.078,.093,.136,.146,.155):
+    a+=click(t,at,.36*(1-at*4.3),rng.uniform(.56,.88))
+handling('loose',t,a)
+t=clock(.254)
+handling('module',t,shell(t,.007,259,1.01,.81)+click(t,.012,.53,.92)+
+         shell(t,.041,443,.76,.23)+brush(t,.02,.16,1299)*.193+click(t,.148,.21,1.29))

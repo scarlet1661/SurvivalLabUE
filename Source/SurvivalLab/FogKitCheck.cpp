@@ -1,0 +1,580 @@
+#include "RidgeController.h"
+#include "RidgeCharacter.h"
+#include "RidgeSession.h"
+#include "FogCareer.h"
+#include "FogRun.h"
+#include "FogPoint.h"
+#include "FogPointerCheck.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/BoxComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/SceneCaptureComponent2D.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/SkeletalMesh.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/FileHelper.h"
+#include "Misc/App.h"
+
+#if !UE_BUILD_SHIPPING
+namespace
+{
+    // One row per real variant, including zero contents, temporary goods,
+    // loaners and the legacy training items. No access to player saves.
+    bool ExportFieldCatalogue(const UFogVoyage& Voyage)
+    {
+        using namespace FogStore;
+        // FName display case can change with the asset load order in a cooked
+        // build. Emit stable keys for the item sheet on both runtimes.
+        FString Rows=TEXT("id\tname\tslot\tgrade\twidth\theight\tcells\tkg\tbuy\tsell\trounds\teffect\tingredient1\tquantity\tingredient2\tcost\tstanding\tcue\tinitial\n");
+        for(int I=0;I<Kinds;++I)
+        {
+            const int Slot=IsGear(I)?SlotOf(I):INDEX_NONE;
+            const int Tier=IsGear(I)?GradeOf(I):0;
+            const auto Size=Shape(I);
+            if(Area(I)!=Size.X*Size.Y||Label(I).IsEmpty()||HandlingSound(I).IsNone())return false;
+            int A=-1,N=0,B=-1,Cost=0,Standing=-1;
+            FString Effect;
+            if(Tier)Effect=FogStore::Effect(Slot,Tier);
+            if(Tier>1)
+            {
+                const auto& P=Pattern(Slot,Tier);
+                A=P.A;N=P.Need;B=P.B;Cost=P.Cost;
+            }
+            if(I>=Device&&I<Gear)
+            {
+                const auto& P=Fog::Recipe(I-Device);
+                A=P.A;N=P.Qty;B=P.B;Standing=P.Level;Effect=P.Effect;
+            }
+            Rows+=FString::Printf(TEXT("%d\t%s\t%s\t%d\t%d\t%d\t%d\t%.3f\t%d\t%d\t%d\t%s\t%d\t%d\t%d\t%d\t%d\t%s\t%d\n"),
+                I,*Label(I),Name(Slot),Tier,Size.X,Size.Y,Area(I),Mass(I),ShopCost(I),Resale(I),
+                IsMag(I)||IsBox(I)?Rounds(I):-1,*Effect,A,N,B,Cost,Standing,*HandlingSound(I).ToString().ToLower(),I<Owned?Voyage.Ledger.Count(I):0);
+        }
+        for(int I:{Primary,Pack})
+        {
+            const int K=Kind(I,1);
+            Rows+=FString::Printf(TEXT("L%d\t%s\t%s\t-1\t0\t0\t0\t%.3f\t0\t0\t%d\t%s\t-1\t0\t-1\t0\t-1\t%s\t0\n"),
+                I,*Variant(I,-1),Name(I),Mass(K),I==Primary?6:-1,*FogStore::Effect(I,-1),*HandlingSound(K).ToString().ToLower());
+        }
+        for(int I=0;I<int(ERidgeItem::Count);++I)
+        {
+            const auto Id=ERidgeItem(I);
+            Rows+=FString::Printf(TEXT("T%d\t%s\t\t0\t0\t0\t%d\t%.3f\t0\t0\t-1\t\t-1\t0\t-1\t0\t-1\t\t0\n"),
+                I,*URidgePack::Label(Id),URidgePack::Cells(Id),URidgePack::Mass(Id));
+        }
+        const auto File=FPaths::ProjectSavedDir()/TEXT("RidgeTests")/(Voyage.SlotName(0)+TEXT("-catalog.tsv"));
+        if(!IFileManager::Get().MakeDirectory(*FPaths::GetPath(File),true))return false;
+        return FFileHelper::SaveStringToFile(Rows,*File,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+    }
+
+    // Offscreen-only geometry for repeatable shoulder-view occlusion checks.
+    UStaticMeshComponent* TestBlock(AActor* Owner,FVector At,FVector Size)
+    {
+        auto* Block=NewObject<UStaticMeshComponent>(Owner);
+        Block->SetMobility(EComponentMobility::Movable);
+        Block->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube")));
+        Block->SetWorldLocation(At);
+        Block->SetWorldScale3D(Size/100.);
+        Block->SetCollisionProfileName(TEXT("BlockAll"));
+        Block->SetCanEverAffectNavigation(false);
+        Block->RegisterComponent();
+        return Block;
+    }
+}
+
+void ARidgeController::FieldKitBench()
+{
+    using namespace FogProbe;
+    using namespace FogStore;
+    auto* V=Voyage();
+    auto* Ch=Runner();
+    auto* H=Cast<ARidgeHUD>(GetHUD());
+    if(!V||!Ch||!H||bChangingWorld||Stage==9999)return;
+    auto Test=[&](bool OK,const FString& What)
+    {
+        Require(OK,What);
+        if(!OK){UE_LOG(LogTemp,Display,TEXT("KIT_STAGE %d page=%d phase=%.3f"),Stage,int(Page),Ch->Pose.Phase);EndBench();}
+        return OK;
+    };
+    auto Tap=[&](FKey Key){Inject(Key,true);Inject(Key,false);};
+    if(!InFog())
+    {
+        if(bStartDepot||Elapsed<.69f||Stage)return;
+        if(!Test(Page==EFogPage::Depot&&V->Slot<0&&V->Ledger.Revision==0&&V->Selected.Empty()&&
+            FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")),TEXT("isolated new offscreen kit fixture")))return;
+        if(!Test(ExportFieldCatalogue(*V),TEXT("export every physical kind before the equipment fixture")))return;
+        V->bPractice=true;V->Contract=-1;V->Module=-1;V->Kit=0;
+        V->MapId=FParse::Param(FCommandLine::Get(),TEXT("RidgeKitBasin"))?1:0;
+        for(int I=0;I<Slots;++I)
+        {
+            const int K=Kind(I,2);
+            V->Ledger.Equipment[K-Gear]=1;V->Selected.Rank[I]=2;
+        }
+        V->Selected.Pouches={Full,Full,Box};
+        if(!Test(V->FitReady(),TEXT("complete practice kit uses actual equipment rules")))return;
+        Advance();Deploy();return;
+    }
+    auto* Run=Fog();if(!Run||!Run->bReady)return;
+    auto& S=Run->R();auto& W=Run->Player();auto* Bag=Ch->Pack();
+    const auto& P=Ch->Pose;
+    auto* Move=Ch->GetCharacterMovement();
+    auto* Mesh=Ch->GetMesh();
+    auto PoseAt=[&](const TCHAR* Bone){return Mesh->GetSocketLocation(Bone)-Ch->FootPoint();};
+    auto Physical=[&](FVector2D A){return FVector2D(H->Left,H->Top)+A*H->Scale;};
+    auto Drag=[&](FVector2D A,FVector2D B)
+    {
+        const auto From=Physical(A),To=Physical(B);
+        return ProbePointer(GetWorld(),From,EProbe::Down,From)&&ProbePointer(GetWorld(),To,EProbe::Move,From)&&
+            ProbePointer(GetWorld(),To,EProbe::Up,From);
+    };
+    auto Point=[&](FKey Key,int Index=-1)
+    {
+        for(const auto& Button:H->Buttons)if(Button.Key==Key&&Button.Index==Index)return Button.P+Button.Size*.5;
+        return FVector2D(-100,-100);
+    };
+    auto Cell=[&](int I){return H->BoardAt+FVector2D(I%5+.5,I/5+.5)*H->CellSide;};
+    auto Shot=[&](const TCHAR* Name){MessageEnd=0;TakeFrame(FString(TEXT("kit09-"))+Name);};
+    auto PreviewInside=[&]()
+    {
+        if(!H->FitLens||!H->Stand||H->FitCode!=Ch->WornCode||H->LiveSpan<=0||H->LivePins.Num()!=Slots)return false;
+        const auto Lens=H->FitLens->GetComponentQuat();
+        for(const auto* Bone:{TEXT("Head"),TEXT("Pelvis"),TEXT("Foot_L"),TEXT("Foot_R"),TEXT("Hand_L"),TEXT("Hand_R"),TEXT("Chest")})
+        {
+            const FVector InFrame=Lens.UnrotateVector(H->Stand->GetSocketLocation(Bone)-H->FitOrigin);
+            if(FMath::Abs(InFrame.Y)>H->LiveSpan*.36f||FMath::Abs(InFrame.Z)>H->LiveSpan*.5f)
+            {
+                UE_LOG(LogTemp,Warning,TEXT("KIT_EDGE %s %.2f %.2f %.2f"),Bone,InFrame.Y,InFrame.Z,H->LiveSpan);
+                return false;
+            }
+        }
+        const auto HelmetCentre=Lens.UnrotateVector(H->Stand->GetSocketLocation(TEXT("Head"))-H->FitOrigin);
+        const auto HeadsUp=FVector2D((H->Width-1298)*.5+204,(H->Height-706)*.5+375);
+        const auto Pixel=HeadsUp+FVector2D(HelmetCentre.Y,-HelmetCentre.Z)*(527./H->LiveSpan);
+        const float Offset=(Pixel-H->LivePins[Helmet]).Size()*H->LiveSpan/527.;
+        if(Offset>=17.5f)UE_LOG(LogTemp,Warning,TEXT("KIT_PIN %.2f"),Offset);
+        return Offset<17.5f;
+    };
+    auto StandIsFixed=[&]()
+    {
+        if(!PreviewInside()||!H->StandItem||KitReference.IsEmpty()||
+           KitReference.Num()!=H->Stand->GetNumBones()||
+           !KitHand.Equals(H->StandItem->GetComponentTransform(),.01))return false;
+        for(int I=0;I<KitReference.Num();++I)
+        {
+            if(!KitReference[I].Equals(H->Stand->GetBoneTransform(I),.01))return false;
+        }
+        return true;
+    };
+    // InputKey enqueues the event for the next controller pass. Latch the first
+    // actually paused tick, then check every paused tick (including the drag).
+    if(Stage==11&&!bObserved&&Page==EFogPage::Inventory&&UGameplayStatics::IsGamePaused(this))
+    {
+        if(!Test(S.Elapsed-V->CheckClock<=FApp::GetFixedDeltaTime()+.001,TEXT("Tab is dispatched by next tick")))return;
+        V->CheckClock=S.Elapsed;bObserved=true;
+    }
+    if(((Stage==11&&bObserved)||Stage==12||Stage==13)&&FMath::Abs(S.Elapsed-V->CheckClock)>.001f)
+    {Test(false,TEXT("play clock advanced with inventory open"));return;}
+    // Sample every tick during the transitions, not just the end poses.
+    if(Stage==2||Stage==3)
+    {
+        const auto Gap=(PoseAt(TEXT("Foot_L"))-PoseAt(TEXT("Foot_R")))|Ch->GetActorForwardVector();
+        KitMin=FMath::Min(KitMin,float(Gap));KitPeak=FMath::Max(KitPeak,float(Gap));
+    }
+    if(Stage==10)
+    {
+        KitPeak=FMath::Max(KitPeak,float(PoseAt(TEXT("Pelvis")).Z));
+        KitMin=FMath::Min(KitMin,float(PoseAt(TEXT("Pelvis")).X));
+    }
+    if(Stage==52)
+    {
+        const float Lids=Mesh->GetMorphTarget(TEXT("Blink"));
+        KitPeak=FMath::Max(KitPeak,Lids);
+        if(KitPeak>.8f)KitMin=FMath::Min(KitMin,Lids);
+    }
+    if(Stage==40&&Page==EFogPage::Inventory&&!StandIsFixed())
+    {
+        Test(false,TEXT("preview drifted while sprinting in the field"));
+        return;
+    }
+    if(Stage==54)
+    {
+        KitPeak=FMath::Max(KitPeak,Ch->ActionDistance);
+        if(Move->IsFalling())bObserved=true;
+    }
+    if(Stage==56)
+    {
+        const bool Vault=Ch->Transit.Kind==ERidgeAction::Vault;
+        if(Ch->ActionDistance>1.f&&(!Vault||Ch->LastCam.Z>Ch->FieldEye().Z+4.||
+            Ch->FieldEye().Z<=Ch->Transit.Lip.Z+18.))
+        {
+            Test(false,TEXT("vault lens active beyond legal action"));
+            return;
+        }
+        if(Vault)
+        {
+            KitPeak=FMath::Max(KitPeak,Ch->ActionDistance);
+            if(!bObserved&&Ch->ActionDistance>159.f&&!P.bFirst)
+            {
+                const auto R=Ch->LastHeading.UnrotateVector(Mesh->GetSocketLocation(TEXT("Chest"))-Ch->LastCam);
+                if(!Test(R.X>0&&FMath::Abs(R.Y)>R.X*.24,TEXT("vault framing clears the central view")))return;
+                bObserved=true;Shot(TEXT("vault"));
+            }
+            if(Ch->TransitAlpha()>.84f)KitMin=FMath::Max(KitMin,Ch->ActionDistance);
+        }
+    }
+    if(Elapsed<.23f)return;
+    switch(Stage)
+    {
+    case 0:
+        if(Elapsed<.66f)return;
+        if(!Test(Ch->View==ERidgeCamera::Eye&&P.bFirst&&Ch->bActionView&&Ch->ActionDistance<.01f&&
+            W.Worn.Wardrobe()==255&&W.bMagazine&&Bag->Pieces(ERidgeItem::Patch)==1,TEXT("eye view and complete skinned outfit at entry")))return;
+        // An isolated raised pad avoids interruptions from the rival simulation.
+        KitOrigin=FVector(0,0,1900);
+        TestBlock(Run,KitOrigin-FVector(0,0,21),FVector(3200,2100,42));
+        Move->StopMovementImmediately();
+        Ch->SetActorLocation(KitOrigin+FVector(-960,0,95),false,nullptr,ETeleportType::TeleportPhysics);
+        SetControlRotation(FRotator::ZeroRotator);Ch->SetActorRotation(FRotator::ZeroRotator);
+        Move->SetMovementMode(MOVE_Walking);
+        Advance();break;
+    case 1:
+        if(!Test(Move->IsMovingOnGround()&&FMath::Abs(Ch->FootPoint().Z-KitOrigin.Z)<6,TEXT("standing on collision pad")))return;
+        Inject(EKeys::LeftControl,true);Inject(EKeys::W,true);KitMin=KitPeak=0;Advance();break;
+    case 2:
+        if(Elapsed<1.76f)return;
+        if(!Test(P.Stride>.45f&&!Ch->Sprinting()&&KitMin< -11&&KitPeak>11&&P.bFirst,
+            FString::Printf(TEXT("both boots alternate while walking %.1f %.1f speed %.1f"),KitMin,KitPeak,Ch->GetVelocity().Size2D())))return;
+        Inject(EKeys::LeftControl,false);Tap(EKeys::CapsLock);KitMin=KitPeak=0;Advance();break;
+    case 3:
+        if(Elapsed<1.27f)return;
+        if(!Test(Ch->Sprinting()&&P.Run>.88f&&KitMin< -28&&KitPeak>28&&P.LinkRotation.Pitch< -10&&Ch->ActionDistance<.01f,
+            FString::Printf(TEXT("held run stays first person, lower carry, both boots %.1f %.1f run %.2f"),KitMin,KitPeak,P.Run)))return;
+        Shot(TEXT("run"));Inject(EKeys::RightMouseButton,true);Advance();break;
+    case 4:
+        if(!Test(Ch->bClose&&!bSprintLock&&P.Focus>.04f&&!Ch->Sprinting(),TEXT("focus interrupts sprint")))return;
+        Inject(EKeys::W,false);Inject(EKeys::RightMouseButton,false);Advance();break;
+    case 5:
+        if(Elapsed<.52f)return;
+        Tap(EKeys::LeftShift);Advance();break;
+    case 6:
+        if(Elapsed<.49f)return;
+        if(!Test(Ch->Stance==ERidgeStance::Low&&P.Crouch>.98f,TEXT("settled low ready for focus")))return;
+        Inject(EKeys::RightMouseButton,true);Advance();break;
+    case 7:
+    {
+        if(Elapsed<.45f)return;
+        const auto Eye=Ch->FieldEye(),Tip=Ch->SignalPoint(),Anchor=Ch->FieldFocus();
+        if(!Test(Ch->bClose&&P.Focus>.99f&&P.Single<.01f&&Ch->ActionDistance<.01f&&
+            Ch->LinkProp->IsVisible()&&((Tip-Eye)|Ch->AimHeading().Vector())>20&&
+            FMath::IsNearlyEqual(FVector::Dist(Anchor,Eye),3200.,.1),
+            FString::Printf(TEXT("low focus uses fixed virtual plane, visible mesh %.2f %.2f %.2f"),Tip.X-Eye.X,Tip.Y-Eye.Y,Tip.Z-Eye.Z)))return;
+        Shot(TEXT("low"));Run->Pulse(0);
+        if(!Test(!S.Pulses.IsEmpty()&&S.Pulses.Last().Source==0&&S.Pulses.Last().At.Equals(Tip,.01)&&
+            !S.Pulses.Last().At.Equals(Eye,10.)&&((Anchor-Tip).GetSafeNormal()|S.Pulses.Last().Travel.GetSafeNormal())>.99997,
+            TEXT("fixed plane and animated prop origin agree in a low stance")))return;
+        Tap(EKeys::H);Inject(EKeys::MiddleMouseButton,true);Advance();break;
+    }
+    case 8:
+        if(Elapsed<.59f)return;
+        if(!Test(Ch->bSingleAim&&Ch->bClose&&P.Single>.98f&&P.HandSide<0&&
+            FVector::Dist(Mesh->GetSocketLocation(TEXT("Hand_R")),Ch->LinkProp->GetComponentLocation())>28&&
+            FVector::Dist(Mesh->GetSocketLocation(TEXT("Hand_L")),Ch->LinkProp->GetComponentLocation())<9,
+            TEXT("right then middle releases the off hand after H")))return;
+        Shot(TEXT("single"));Inject(EKeys::RightMouseButton,false);Advance();break;
+    case 9:
+        if(!Test(!Ch->bSingleAim&&Ch->bFreeLook&&!Ch->bClose,TEXT("releasing right restores free look")))return;
+        Inject(EKeys::RightMouseButton,true);Advance(90);break;
+    case 90:
+        if(Elapsed<.42f)return;
+        if(!Test(Ch->bSingleAim&&P.Single>.98f&&Ch->bClose&&!Ch->bFreeLook,TEXT("middle then right also enters one-handed pose")))return;
+        Inject(EKeys::MiddleMouseButton,false);Inject(EKeys::RightMouseButton,false);Tap(EKeys::Z);
+        KitPeak=0;KitMin=0;Advance(10);break;
+    case 10:
+        if(Elapsed<1.05f)return;
+        if(!Test(P.Prone>.99f&&KitPeak<67&&KitMin> -45&&PoseAt(TEXT("Pelvis")).Z<30,
+            FString::Printf(TEXT("low to prone pelvis follows the floor with no rise or seated detour %.2f %.2f"),KitPeak,KitMin)))return;
+        V->CheckClock=S.Elapsed;V->Sample=Ch->GetActorLocation();
+        Tap(EKeys::Tab);Advance();break;
+    case 11:
+        if(!Test(bObserved&&Page==EFogPage::Inventory&&UGameplayStatics::IsGamePaused(this)&&PreviewInside()&&H->StandItem&&
+            H->StandLayers.Num()==Slots&&H->StandLayers[Helmet]&&H->StandLayers[Mask]&&
+            H->StandLayers[Helmet]->bUseAttachParentBound&&H->StandLayers[Mask]->bUseAttachParentBound&&
+            H->Stand->GetSocketTransform(TEXT("Head")).GetScale3D().GetMin()>.5,
+            TEXT("complete kit, all pins project inside and head visible only in preview")))return;
+        if(!Test(P.Prone>.99f&&H->Stand->GetSocketLocation(TEXT("Head")).Z-
+            H->Stand->GetSocketLocation(TEXT("Foot_L")).Z>137.f,TEXT("standing preview while body is prone")))return;
+        KitReference.Reset();
+        for(int I=0;I<H->Stand->GetNumBones();++I)KitReference.Add(H->Stand->GetBoneTransform(I));
+        KitHand=H->StandItem->GetComponentTransform();
+        Shot(TEXT("prone"));Advance();break;
+    case 12:
+    {
+        const auto A=Point(EKeys::F12);
+        if(Test(Drag(A,A+FVector2D(113,0)),TEXT("viewport drag turns the fixed stand into profile")))Advance();
+        break;
+    }
+    case 13:
+        UE_LOG(LogTemp,Display,TEXT("KIT_TURN inside=%d dt=%.5f d=%.5f layers=%d %d"),int(PreviewInside()),S.Elapsed-V->CheckClock,
+            (Ch->GetActorLocation()-V->Sample).Size(),int(!!H->StandLayers[Helmet]),int(!!H->StandLayers[Mask]));
+        if(!Test(FMath::Abs(FitYaw-70.625f)<1.4f&&StandIsFixed()&&P.Prone>.99f&&
+            FMath::Abs(S.Elapsed-V->CheckClock)<.001f&&Ch->GetActorLocation().Equals(V->Sample,.01),
+            FString::Printf(TEXT("rotated stand retains every bone while prone span %.1f yaw %.1f"),H->LiveSpan,FitYaw)))return;
+        Shot(TEXT("profile"));Advance();break;
+    case 14:
+        if(Test(Drag(Point(EKeys::BackSpace,Helmet),Cell(18)),TEXT("drag worn helmet to bag cell 18")))Advance();
+        break;
+    case 15:
+        if(!Test(!W.Worn.Rank[Helmet]&&!H->StandLayers[Helmet]&&W.Layout.Contains(FFogTile(Kind(Helmet,2),18))&&
+            H->Board.At(24)==H->Board.At(18)&&PreviewInside(),TEXT("helmet occupies four exact cells and leaves live head")))return;
+        if(Test(Drag(Cell(24),Point(EKeys::BackSpace,Helmet)),TEXT("drag lower right cell onto head slot")))Advance();
+        break;
+    case 16:
+        if(!Test(W.Worn.Rank[Helmet]==2&&H->StandLayers[Helmet]&&H->Board.At(18)<0&&PreviewInside(),
+            TEXT("wearing removes the tile and restores the actual follower layer")))return;
+        if(Test(Drag(Point(EKeys::BackSpace,Mask),H->DiscardAt+FVector2D(82,23)),TEXT("drag facewear into discard zone")))Advance();
+        break;
+    case 17:
+    {
+        const int Id=Run->Near(W);
+        const int K=Kind(Mask,2);
+        if(!Test(!W.Worn.Rank[Mask]&&Id>=Fog::FirstDrop&&S.Cache(Id)&&S.Cache(Id)->StockCount(K)==1&&
+            !W.Spares.Contains(K)&&Run->CollectExtra(Id,K,true)&&W.Worn.Rank[Mask]==2&&!Run->CollectExtra(Id,K,true),
+            TEXT("worn discard makes one recoverable copy and no second copy")))return;
+        Advance();break;
+    }
+    case 18:
+    {
+        const auto I=W.Layout.IndexOfByPredicate([](const auto& T){return T.Kind==FogStore::Water;});
+        if(!Test(I>=0,TEXT("water supply has a real tile")))return;
+        if(Test(Drag(Cell(W.Layout[I].Cell),H->DiscardAt+FVector2D(62,18)),TEXT("discard water through the viewport")))Advance();
+        break;
+    }
+    case 19:
+    {
+        const int Id=Run->Near(W);
+        if(!Test(Bag->Pieces(ERidgeItem::Canteen)==0&&Id>=Fog::FirstDrop&&S.Cache(Id)&&
+            S.Cache(Id)->StockCount(Water)==1&&Run->CollectExtra(Id,Water,false)&&Bag->Pieces(ERidgeItem::Canteen)==1,
+            TEXT("supply pickup restores a usable item, not a spare equipment entry")))return;
+        Advance();break;
+    }
+    case 20:
+        W.Cargo.Add(1);W.Spares.Add(Kind(Headset,1));Run->ApplyCargo(W);
+        Advance();break;
+    case 21:
+        if(Test(Drag(Point(EKeys::BackSpace,Pack),H->DiscardAt+FVector2D(62,18)),TEXT("place backpack with contents on the ground")))Advance();
+        break;
+    case 22:
+    {
+        const int Id=Run->Near(W);
+        const auto* C=S.Cache(Id);
+        if(!Test(!W.bHasPack&&W.Spares.IsEmpty()&&W.Cargo.IsEmpty()&&W.Layout.IsEmpty()&&C&&C->Rank(Pack)==2&&
+            C->StockCount(Water)==1&&C->StockCount(Patch)==1&&C->StockCount(1)==1&&C->StockCount(Kind(Headset,1))==1&&
+            !Bag->Pieces(ERidgeItem::Patch)&&!Bag->Pieces(ERidgeItem::Canteen),TEXT("one bundle retains all physical contents")))return;
+        if(!Test(Run->EquipFound(Id,Fog::FieldPack)&&W.bHasPack&&!Bag->Pieces(ERidgeItem::Patch)&&
+            !Bag->Pieces(ERidgeItem::Canteen)&&Run->CollectExtra(Id,Water,false)&&Run->CollectExtra(Id,Patch,false)&&
+            Run->CollectExtra(Id,Kind(Headset,1),false)&&Run->TakeOne(W,1)&&
+            Bag->Pieces(ERidgeItem::Patch)==1&&Bag->Pieces(ERidgeItem::Canteen)==1&&W.Count(1)==1&&
+            W.Shield==50,TEXT("pack re-equip grants no additional supplies or protection, recover contents once")))return;
+        Tap(EKeys::Tab);Advance();break;
+    }
+    case 23:
+        if(!Test(Ch->Stance==ERidgeStance::Prone&&P.Prone>.99f,TEXT("closing the standing preview preserves prone stance")))return;
+        Tap(EKeys::Z);Advance();break;
+    case 24:
+        if(Elapsed<1.05f)return;
+        if(!Test(Ch->Stance==ERidgeStance::Standing&&P.Prone<.01f,TEXT("stand after prone menu and re-equip")))return;
+        SetControlRotation(FRotator(0,172,0));ProbeOrigin=Ch->GetActorForwardVector();Advance();break;
+    case 25:
+    {
+        const double Turn=FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(ProbeOrigin|Ch->GetActorForwardVector(),-1.,1.)));
+        if(!Test(Turn>22&&Turn<91&&FMath::Abs(P.Turn)>.35f,FString::Printf(TEXT("body turn is bounded under a large view change %.1f"),Turn)))return;
+        SetControlRotation(FRotator::ZeroRotator);Advance();break;
+    }
+    case 26:
+        if(Elapsed<.88f)return;
+        Inject(EKeys::E,true);Advance();break;
+    case 27:
+        if(Elapsed<.54f)return;
+        if(!Test(Ch->ActionDistance<.01f&&P.Lean>.95f,TEXT("open ground lean keeps first person")))return;
+        KitOrigin=Ch->FootPoint();
+        KitWall=TestBlock(Run,KitOrigin+FVector(72,-91,112),FVector(23,192,224));
+        Advance();break;
+    case 28:
+    {
+        if(Elapsed<.58f)return;
+        FVector Offset;
+        const auto View=Ch->FieldEye()-KitOrigin;
+        const bool ClearAction=Ch->CanFrameAction(Ch->FieldEye(),Offset);
+        if(!Test(ClearAction&&Ch->ActionDistance>56&&Ch->ActionMix>.95f&&
+            !P.bFirst&&Ch->LastCam.Z<=Ch->FieldEye().Z,
+            FString::Printf(TEXT("exposed shoulder pulls back only after the physical eye clears cover eye %.1f %.1f %.1f offset %.1f dist %.1f"),
+                View.X,View.Y,View.Z,Offset.Size(),Ch->ActionDistance)))return;
+        auto* Other=S.Runners.IsValidIndex(1)?S.Runners[1].Body.Get():nullptr;
+        if(!Test(Other&&Other->GetMesh(),TEXT("live competing player available for visibility checks")))return;
+        const auto Saved=Other->GetActorTransform();
+        auto Obscured=[&](FVector Local)
+        {
+            Other->SetActorLocation(KitOrigin+Local,false,nullptr,ETeleportType::TeleportPhysics);
+            TSet<FPrimitiveComponentId> Hide;
+            UpdateHiddenComponents(Ch->LastCam,Hide);
+            return Hide.Contains(Other->GetMesh()->GetPrimitiveSceneId());
+        };
+        const bool Hidden=Obscured({370,-170,95}),Peripheral=Obscured({105,248,95}),Clear=!Obscured({370,128,95});
+        Other->SetActorTransform(Saved,false,nullptr,ETeleportType::TeleportPhysics);
+        if(!Test(Hidden&&Peripheral&&Clear,FString::Printf(TEXT("action lens respects occlusion and physical FOV %d %d %d"),
+            int(Hidden),int(Peripheral),int(Clear))))return;
+        Shot(TEXT("corner"));Tap(EKeys::Y);Advance();break;
+    }
+    case 29:
+        if(Elapsed<.34f)return;
+        if(!Test(P.Cast>.6f&&Ch->ActionDistance>88,TEXT("short gesture accent while still exposed")))return;
+        Shot(TEXT("cast"));Inject(EKeys::RightMouseButton,true);Advance();break;
+    case 30:
+        if(!Test(Ch->bClose&&Ch->ActionMix==0&&P.bFirst,TEXT("precision input always returns to eye")))return;
+        Inject(EKeys::RightMouseButton,false);Advance();break;
+    case 31:
+        if(Elapsed<.65f)return;
+        if(!Test(Ch->ActionDistance>56,TEXT("legal view resumes after focus")))return;
+        KitBlock=TestBlock(Run,KitOrigin+FVector(-28,0,110),FVector(12,220,220));
+        Advance();break;
+    case 32:
+        if(!Test(Ch->ActionDistance==0&&P.bFirst,TEXT("rear wall cancels camera even when the player can see ahead")))return;
+        KitBlock->SetWorldLocation(KitOrigin+FVector(68,82,110));
+        Advance();break;
+    case 33:
+        if(!Test(Ch->ActionDistance==0&&P.bFirst&&P.Crowded>.1f,
+            FString::Printf(TEXT("full cover keeps the camera inside and retracts the carried mesh %.2f"),P.Crowded)))return;
+        KitBlock->DestroyComponent();
+        Inject(EKeys::E,false);Advance();break;
+    case 34:
+        if(Elapsed<.5f)return;
+        if(!Test(Ch->ActionDistance==0&&P.bFirst,TEXT("return to cover without late scouting frames")))return;
+        KitWall->SetWorldLocation(KitOrigin+FVector(72,91,112));
+        Inject(EKeys::Q,true);Advance();break;
+    case 35:
+        if(Elapsed<.58f)return;
+        if(!Test(Ch->ActionDistance>56&&!P.bFirst,TEXT("left side uses matching exposure test")))return;
+        Tap(EKeys::N);Advance();break;
+    case 36:
+        if(!Test(Ch->ActionDistance==0&&P.bFirst&&!Ch->bActionView,TEXT("camera preference vetoes an otherwise eligible action")))return;
+        Inject(EKeys::Q,false);Tap(EKeys::N);KitWall->DestroyComponent();Advance();break;
+    case 37:
+        if(!Test(Ch->ActionDistance==0&&P.bFirst&&Ch->bActionView&&S.bPractice&&V->Ledger.Revision==0,
+            TEXT("camera restored and practice did not commit a player save")))return;
+        Inject(EKeys::W,true);Tap(EKeys::CapsLock);Advance();break;
+    case 38:
+        if(Elapsed<.73f)return;
+        if(!Test(Ch->Sprinting()&&P.Run>.8f,TEXT("running entry before inventory")))return;
+        Tap(EKeys::Tab);Advance();break;
+    case 39:
+        if(!Test(Page==EFogPage::Inventory&&P.Run>.7f&&StandIsFixed()&&H->StandItem->IsVisible(),
+            FString::Printf(TEXT("identical pose from prone and running entry, speed %.1f, mix %.2f"),Ch->GetVelocity().Size2D(),P.Run)))return;
+        KitPeak=KitMin=0;V->Sample=Ch->GetActorLocation();V->CheckClock=S.Elapsed;
+        Inject(EKeys::W,false);Shot(TEXT("stride"));Advance();break;
+    case 40:
+        if(Elapsed<1.1f)return;
+        if(!Test(StandIsFixed()&&V->Sample.Equals(Ch->GetActorLocation(),.01)&&
+            FMath::Abs(S.Elapsed-V->CheckClock)<.001f,TEXT("fixed stand holds every joint while preview is open")))return;
+        Shot(TEXT("strideB"));Tap(EKeys::B);Advance();break;
+    case 41:
+        if(!Test(Page==EFogPage::Health&&StandIsFixed(),TEXT("same standing pose on separate health screen")))return;
+        Shot(TEXT("health"));Tap(EKeys::B);Advance();break;
+    case 42:
+        if(!Test(Page==EFogPage::Field&&!UGameplayStatics::IsGamePaused(this),TEXT("health returns to field")))return;
+        // Fixed points on the west shelter and pump gallery. The authored map
+        // supplies all collision here; there are no helper walls at ground level.
+        KitOrigin=S.MapId?FVector(3770,-1960,0):FVector(-4640,2239,0);
+        Move->StopMovementImmediately();
+        Ch->SetActorLocation(KitOrigin+FVector(0,0,95),false,nullptr,ETeleportType::TeleportPhysics);
+        SetControlRotation(FRotator(0,S.MapId?90.:0.,0));Ch->SetActorRotation(GetControlRotation());
+        Move->SetMovementMode(MOVE_Walking);
+        Advance();break;
+    case 43:
+    {
+        if(Elapsed<.68f)return;
+        const auto Eye=Ch->FieldEye();
+        FHitResult Hit;
+        const FCollisionQueryParams Q(SCENE_QUERY_STAT(KitFixtureMap),false,Ch);
+        const bool Behind=GetWorld()->LineTraceSingleByChannel(Hit,Eye,Eye+Ch->GetActorForwardVector()*150,ECC_Visibility,Q);
+        if(!Test(Behind&&P.bFirst&&Ch->ActionDistance==0&&Move->IsMovingOnGround()&&
+            Hit.GetActor()!=Run,FString::Printf(TEXT("real map %d shelter at %s blocks first-person sight, distance %.1f"),
+            S.MapId,*Eye.ToCompactString(),Hit.Distance)))return;
+        Shot(TEXT("shelter"));Inject(EKeys::E,true);Advance();break;
+    }
+    case 44:
+        if(Elapsed<.66f)return;
+        if(!Test(!P.bFirst&&Ch->ActionDistance>60&&Ch->ActionMix>.96f&&Ch->LastCam.Z<=Ch->FieldEye().Z,
+            FString::Printf(TEXT("real map corner opens over shoulder, eye %s distance %.1f"),
+            *Ch->FieldEye().ToCompactString(),Ch->ActionDistance)))return;
+        Shot(TEXT("lookout"));Inject(EKeys::E,false);Advance();break;
+    case 45:
+        if(Elapsed<.51f)return;
+        if(!Test(P.bFirst&&Ch->ActionDistance<.01f&&V->Ledger.Revision==0,TEXT("physical cover restores eye, profile untouched")))return;
+        if(!Test(Ch->BodyAsset&&Ch->BodyAsset->FindMorphTarget(TEXT("Blink")),
+            TEXT("eyelids imported on the default 06 body")))return;
+        Tap(EKeys::Tab);Advance();break;
+    case 46:
+        if(Test(Drag(Point(EKeys::BackSpace,Helmet),H->DiscardAt+FVector2D(75,20)),TEXT("remove helmet on actual map")))Advance();
+        break;
+    case 47:
+        if(Test(!H->StandLayers[Helmet]&&Drag(Point(EKeys::BackSpace,Mask),H->DiscardAt+FVector2D(75,20)),
+            TEXT("remove mask on actual map")))Advance();
+        break;
+    case 48:
+        if(Test(!H->StandLayers[Mask]&&Drag(Point(EKeys::BackSpace,Headset),H->DiscardAt+FVector2D(75,20)),
+            TEXT("remove headset on actual map")))Advance();
+        break;
+    case 49:
+        if(!Test(!H->StandLayers[Headset]&&PreviewInside(),TEXT("no hidden headgear survivors")))return;
+        KitPeak=0;KitMin=1;V->CheckClock=S.Elapsed;
+        Shot(TEXT("uncovered"));Advance();break;
+    case 50:
+        if(Elapsed<.65f)return;
+        if(!Test(H->Stand&&H->Stand->GetMorphTarget(TEXT("Blink"))==0&&S.Elapsed==V->CheckClock&&PreviewInside(),
+            TEXT("bald preview remains fixed without advancing simulation")))return;
+        Tap(EKeys::Tab);Advance();break;
+    case 51:
+        if(!Test(Page==EFogPage::Field&&S.bPractice&&V->Ledger.Revision==0,TEXT("exit on live map with no player writes")))return;
+        KitPeak=0;KitMin=1;Advance();break;
+    case 52:
+        if(Elapsed<6.25f&&(KitPeak<.81f||KitMin>.01f))return;
+        if(!Test(KitPeak>.8f&&KitMin<.02f&&S.Elapsed>V->CheckClock,
+            FString::Printf(TEXT("only the unpaused field actor blinks %.3f %.3f"),KitPeak,KitMin)))return;
+        // Return to the empty pad and use the normal jump and vault inputs.
+        KitOrigin=FVector(0,575,1900);
+        Move->StopMovementImmediately();
+        Ch->SetActorLocationAndRotation(KitOrigin+FVector(0,0,95),FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
+        SetControlRotation(FRotator::ZeroRotator);Move->SetMovementMode(MOVE_Walking);
+        Move->bForceNextFloorCheck=true;Advance();break;
+    case 53:
+        if(Elapsed<.45f)return;
+        KitPeak=0;Tap(EKeys::SpaceBar);Advance();break;
+    case 54:
+        if(Elapsed<1.5f)return;
+        if(!Test(Move->IsMovingOnGround()&&bObserved&&KitPeak==0&&P.bFirst,TEXT("plain jump stays in first person throughout")))return;
+        {
+            auto* Rail=GetWorld()->SpawnActor<ARidgeBarrier>(KitOrigin+FVector(78,0,28),FRotator::ZeroRotator);
+            if(!Test(Rail!=nullptr,TEXT("isolated low rail spawned")))return;
+            Rail->Shape->SetBoxExtent({16,140,28},true);
+            Rail->Lane=7;Rail->Tags.AddUnique(TEXT("Obstacle"));
+            auto* Visible=TestBlock(Run,Rail->GetActorLocation(),FVector(32,280,56));
+            Visible->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        }
+        Advance();break;
+    case 55:
+    {
+        FRidgeTransit Plan;
+        if(!Test(Ch->ProbeLedge(Plan)==ERidgeApproach::Grip&&Plan.Kind==ERidgeAction::Vault,
+            TEXT("physical narrow rail accepts a vault")))return;
+        KitMin=KitPeak=0;Inject(EKeys::SpaceBar,true);Advance();break;
+    }
+    case 56:
+        if(Elapsed<1.33f)return;
+        Inject(EKeys::SpaceBar,false);
+        if(!Test(bObserved&&KitPeak>159&&KitMin<5&&Ch->FootPoint().X>115&&Move->IsMovingOnGround()&&P.bFirst&&
+            Ch->ActionDistance==0,FString::Printf(TEXT("vault camera releases before landing peak %.1f trailing %.1f moved %.1f"),
+            KitPeak,KitMin,Ch->FootPoint().X)))return;
+        EndBench();break;
+    }
+}
+#endif

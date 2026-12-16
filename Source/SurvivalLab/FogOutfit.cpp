@@ -344,7 +344,7 @@ void ARidgeHUD::Armory(ARidgeController* PC)
     const float Pitch=Shop?114.f:142.5f;
     const int I=FMath::Clamp(PC->Choice,0,2*Rows-1);
     auto Id=[](int Slot,int Grade=1){return Slot==8?FogStore::Full:Slot==9?FogStore::Box:FogStore::Kind(Slot,Grade);};
-    auto Cost=[](int Slot){return Slot==8?160:Slot==9?90:FogStore::Price(Slot);};
+    auto Cost=[&](int Slot){return FogStore::ShopCost(Id(Slot));};
     for(int J=0;J<2*Rows;++J)
     {
         const float X0=X+J/Rows*363,T=H+J%Rows*Pitch;

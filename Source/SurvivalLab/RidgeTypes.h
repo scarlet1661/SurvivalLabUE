@@ -115,7 +115,20 @@ struct FRidgePose
     UPROPERTY(BlueprintReadOnly) bool bPack=false;
     bool bField=false;
     float Focus=0,SwitchHands=0;
+    float Single=0,Crowded=0,Cast=0,Turn=0,EyeLevel=159;
+    float GripSide()const{return HandSide*(1.f-2.f*FMath::SmoothStep(0.f,1.f,SwitchHands));}
+    bool bEyePose=false;
     FRotator LinkRotation=FRotator::ZeroRotator;
+    FVector LocalEye(FVector Head)const;
+    float BlinkWeight()const
+    {
+        const float T=FMath::Fmod(IdleTime,14.6f);
+        auto Lid=[T](float At)
+        {
+            return FMath::SmoothStep(At,At+.075f,T)-FMath::SmoothStep(At+.105f,At+.242f,T);
+        };
+        return Lid(2.81f)+Lid(6.57f)+.88f*Lid(6.93f)+Lid(11.74f);
+    }
     void FittingPose(bool InHand,bool Backpack)
     {
         bField=true;bFirst=false;bPack=Backpack;Carry=float(InHand);

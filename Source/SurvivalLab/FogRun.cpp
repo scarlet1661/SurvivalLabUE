@@ -268,7 +268,8 @@ void AFogRun::SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool Restore)
         Carry->Items=Who.Gear;
         Carry->bScanner=Who.bEquipped;Carry->bLeftHand=Who.bLeft;
         Body->Vitals->Status=Who.Fitness;
-        Body->View=Who.Camera;
+        // Old saves can contain free-orbit and front-facing cameras.
+        Body->View=Who.Id==0?ERidgeCamera::Eye:Who.Camera;
         Body->GetController()->SetControlRotation(Who.Rotation);
         Body->SetActorRotation(FRotator(0,Who.Rotation.Yaw,0));
         Body->GetCharacterMovement()->StopMovementImmediately();
@@ -289,7 +290,7 @@ void AFogRun::SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool Restore)
         Who.Watched=Who.LastSafe;Who.LastMoved=R().Elapsed;
         if(Who.Id==0)
         {
-            Body->View=ERidgeCamera::Follow;
+            Body->View=ERidgeCamera::Eye;
             Body->GetController()->SetControlRotation(FRotator(-2,0,0));
         }
     }
@@ -319,6 +320,9 @@ void AFogRun::UpdateCapacity(FFogRunner& Who)
 }
 void AFogRun::StockPack(FFogRunner& Who)
 {
+    // Field supplies belong to this sortie, not to every re-equipped pack.
+    if(Who.bStockIssued)return;
+    Who.bStockIssued=true;
     const int Kit=!Who.Id?R().Kit:Who.Id==R().Visitor?2:(Who.Id+R().Level)%3;
     auto* Carry=Who.Body->Pack();
     Carry->Change(ERidgeItem::Canteen,1);

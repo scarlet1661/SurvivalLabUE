@@ -28,7 +28,7 @@ bool AFogRun::TakeOne(FFogRunner& Who,int32 Item)
     FinishSearch(Who,Item);
     return Who.Cargo.Num()==Old+1;
 }
-bool AFogRun::Stow(int32 Item)
+bool AFogRun::Stow(int32 Item,int32 BagTile)
 {
     if(!bReady||R().bEnded||Item<0||Item>=Fog::Slots)return false;
     auto& W=Player();
@@ -39,12 +39,17 @@ bool AFogRun::Stow(int32 Item)
     {
         Notify(0,W.Count(Item)?TEXT("请先取消保险仓保护。"):TEXT("背包中没有此物资。"));return false;
     }
+    if(BagTile!=INDEX_NONE)
+    {
+        if(!W.Layout.IsValidIndex(BagTile)||W.Layout[BagTile].Kind!=Item)return false;
+        W.Layout.RemoveAt(BagTile);
+    }
     W.Cargo.RemoveSingle(Item);
     Bin->Contents.Add(Item);Bin->Returned.Add(Item);
     if(auto* P=Node(Bin->Serial))P->ShowStock(*Bin,Bin->Serial>=Fog::FirstDrop&&!Bin->bSupply);
     ApplyCargo(W);
     if(!HasLoad(W)&&R().Focus==1)Track(0);
-    W.Body->Cue(TEXT("bag"),.18f);
+    W.Body->ItemCue(Item,true);
     NextHint=0;
     Notify(0,TEXT("已放回箱内，其他行动员也能取走。"));
     return true;

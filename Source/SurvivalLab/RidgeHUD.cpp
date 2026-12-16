@@ -53,10 +53,14 @@ void ARidgeHUD::Box(float X,float Y,float W,float H,const FString& Text,FKey Key
     }
     Buttons.Add({{X,Y},{W,H},Key});
 }
-bool ARidgeHUD::DispatchClick(float X,float Y)
+bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
 {
     const FVector2D Point((X-Left)/Scale,(Y-Top)/Scale);
-    if(auto* PC=Cast<ARidgeController>(PlayerOwner);PC&&BeginDrag(PC,Point))return true;
+    if(auto* PC=Cast<ARidgeController>(PlayerOwner);PC&&BeginDrag(PC,Point))
+    {
+        if(Context){CancelDrag();PC->bItemInfo=true;}
+        return true;
+    }
     const FHotspot* Hit=nullptr;
     double Nearest=1.e20;
     for(const auto& Button:Buttons)
@@ -72,6 +76,7 @@ bool ARidgeHUD::DispatchClick(float X,float Y)
         const auto B=*Hit;
         if(auto* PC=Cast<ARidgeController>(PlayerOwner))
         {
+            if(Context&&B.Key!=EKeys::BackSpace&&B.Key!=EKeys::F7){PC->bItemInfo=false;return true;}
             if(B.bNav)
             {
                 const FKey To=B.Key;
@@ -86,7 +91,7 @@ bool ARidgeHUD::DispatchClick(float X,float Y)
                     Run->Track(0,B.Index,true);
                 return true;
             }
-            if((B.Key==EKeys::F12||B.bPin)&&PC->Page==EFogPage::Loadout)
+            if((B.Key==EKeys::F12||B.bPin)&&(PC->Page==EFogPage::Loadout||PC->LiveKit()))
             {
                 PC->BeginFitDrag(Point,B.bPin?B.Index:INDEX_NONE);
                 return true;
@@ -96,10 +101,23 @@ bool ARidgeHUD::DispatchClick(float X,float Y)
                 auto* Run=PC->Fog();
                 if(!Run||!Run->bReady||Run->R().bEnded||!FMath::IsWithin(B.Index,0,FogStore::Slots))return true;
                 const int Tier=Run->Player().Worn.Rank[B.Index];
+                if(PC->Page==EFogPage::Inventory)
+                {
+                    PC->MessageEnd=0;
+                    PC->PickRow(Tier>0?FogStore::Kind(B.Index,Tier):INDEX_NONE);
+                    PC->WearPick=B.Index;PC->bItemInfo=Context;
+                    if(Tier>0&&PC->Runner())PC->Runner()->ItemCue(PC->Choice);
+                    if(Tier>0&&!Context)
+                    {
+                        DragWear=B.Index;DragKind=PC->Choice;
+                        GrabCell=FIntPoint::ZeroValue;bTurnTile=false;
+                    }
+                    return true;
+                }
                 if(PC->BagPick>=0&&FogStore::IsGear(PC->Choice)&&FogStore::SlotOf(PC->Choice)==B.Index&&
                     Tier!=FogStore::GradeOf(PC->Choice))
                 {
-                    if(Run->ChangeWear(PC->Choice))PC->PickRow(0);
+                    if(Run->ChangeWear(PC->Choice,INDEX_NONE,false,PC->BagPick))PC->PickRow(0);
                 }
                 else if(Tier>0)
                 {
@@ -121,7 +139,10 @@ bool ARidgeHUD::DispatchClick(float X,float Y)
                     if(!Run||!Run->bReady||!Run->Player().Worn.Pouches.IsValidIndex(B.Index))return true;
                     DragKind=Run->Player().Worn.Pouches[B.Index];
                     PC->PickRow(DragKind);
-                    DragQuick=B.Index;
+                    if(PC->Runner())PC->Runner()->ItemCue(DragKind);
+                    PC->bItemInfo=Context;
+                    if(Context)CancelDrag();
+                    else DragQuick=B.Index;
                     GrabCell=FIntPoint::ZeroValue;bTurnTile=false;
                 }
                 PC->MessageEnd=0;PC->ReservePick=B.Index;PC->BagPick=INDEX_NONE;
@@ -154,7 +175,7 @@ void ARidgeHUD::DrawHUD()
     if(!Ch||!Ch->Record())return;
     if(PendingDisplays.Num())FinishDisplays();
     if(!PC->bBag)LastSubject.Reset();
-    if(PC->Page!=EFogPage::Loadout)FitCode=-3;
+    if(PC->Page!=EFogPage::Loadout&&!PC->LiveKit()){FitCode=-3;LiveSpan=0;}
     Buttons.Reset();CellSide=QuickWidth=0;
     Scale=FMath::Max(.35f,FMath::Min(Canvas->SizeX/1366.f,Canvas->SizeY/768.f));
     Width=Canvas->SizeX/Scale;Height=Canvas->SizeY/Scale;
@@ -167,7 +188,7 @@ void ARidgeHUD::DrawHUD()
     if(PC->MessageEnd<=GetWorld()->GetRealTimeSeconds()||PC->bHelp||PC->bMenu||PC->Message.IsEmpty())return;
     const auto* Run=PC->Fog();
     if(PC->Page==EFogPage::Field&&Run&&Run->bReady&&Run->Player().Exit>=0)return;
-    const bool Carry=PC->Page==EFogPage::Inventory||PC->Page==EFogPage::Transfer;
+    const bool Carry=PC->LiveKit()||PC->Page==EFogPage::Transfer;
     if(PC->Page!=EFogPage::Field&&!Carry&&PC->Page!=EFogPage::District)return;
     const float At=Carry?Height*.5f+306:PC->Page==EFogPage::District?Height*.5f-342:
         PC->bBag?Height-57:Run?Height-153:Height-142;

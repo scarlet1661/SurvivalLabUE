@@ -7,7 +7,7 @@ import sys
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parent/'Trail'))
 from trail_fit import *
-import trail_hood,trail_jacket,trail_legs,trail_harness,trail_pack,trail_surface
+import trail_head,trail_jacket,trail_legs,trail_harness,trail_pack,trail_surface
 
 import trail_layers as layers
 from trail_layers import batch
@@ -18,38 +18,17 @@ def discard(items):
         bpy.data.objects.remove(ob,do_unlink=True)
 def category(ob):return int(ob.users_collection[0].name[:2])
 
-# No glasses, vest, helmet, carrying straps or pack are on the base mesh.
-discard([o for o in batch(trail_hood.make) if category(o)>1])
+# The uncovered head shares a skeleton with the removable headgear.
+base_only='--base-only' in args
+trail_head.make()
 trail_jacket.make()
 trail_legs.make()
-layers.eyes()
-section('14 / Fitted thermal cap')
-head='Head'
-crown=pattern([(161,-.77,0,9.33,8.01),(163,-.87,0,9.72,8.14),
-               (165,-.86,0,9.68,8.23),(168,-1,0,8.92,7.48),
-               (170,-1.03,0,7.46,6.45),(172,-1.15,0,5.01,4.41),
-               (173,-1.11,0,2.7,2.36),(173.34,-1.09,0,.22,.2)],.924)
-def hat(z,t,offset=0):
-    p=crown(z,t,offset-.13*gauss(cos(2*t)/.14)+.03*sin(t*31+z*.43))
-    p.z+=1.69*cos(t)*(1-smooth(161,170,z))
-    return p
-tube('Ribbed beanie',head,hat,seq(161.,173.34,26),72,'3e3e35',
-     tint=lambda z,t,p:lum('43423b',.91+.097*sin(t*16+z*.01)-.21*gauss(cos(2*t)/.13)))
-wrap('Folded wool cuff',head,hat,162.69,3.27,.12,'4d4a3d',n=72,thick=.38,edge=True)
-for j in range(84):
-    t=j*tau/84.
-    cord('Knit rib',head,[hat(z,t,.58) for z in seq(161.12,164.28,6)],.067,'545045',n=4)
-for n in range(4):
-    seam('Crown needle',head,hat,164.3,173.28,n*pi/2+.804,offset=.091,c='635f50',r=.053)
-case('Cap tab',head,(9.43,-.17,164.31),(.33,3.9,2.17),'252720',.16,shell)
-for j in range(3):
-    case('Cap embroidery',head,(9.625,-.76+j*.61,164.08+j*.13),(.08,.19,.71),'b5a37b',.03,shell,(20,0,0))
 
 layers_by_name['PatrolBase']=list(objects)
 def make_vest(tier):
     discard([o for o in batch(trail_harness.make,True) if category(o)==13])
     layers.armor(tier)
-for tier in range(1,4):
+for tier in range(1,1 if base_only else 4):
     for key,fn in [('RoadPack',layers.knapsack),('PatrolVest',make_vest),('Rig',layers.organizer),
                    ('Helmet',layers.helmets),('EarSet',layers.comms),('Mask',layers.filters),('Vault',layers.strongbox)]:
         items=batch(fn,tier)
@@ -97,6 +76,11 @@ def export(key,pieces):
         sc.collection.objects.link(ob);copies.append(ob)
     out=join_parts(copies)
     out.name=out.data.name='SK_'+key
+    if key=='PatrolBase':
+        keys=out.data.shape_keys.key_blocks
+        moved=sum((a.co-b.co).length>.08 for a,b in zip(keys['Basis'].data,keys['Blink'].data))
+        assert moved>1200 and keys['Blink'].value==0,moved
+        print('LIDS',moved,flush=True)
     rig.select_set(True)
     assert len(rig.data.bones)==29 and all(abs(sum(i.weight for i in v.groups)-1)<.00025 for v in out.data.vertices)
     assert bpy.ops.export_scene.fbx(filepath=str(dest/(out.name+'.fbx')),object_types={'ARMATURE','MESH'},
@@ -120,8 +104,8 @@ def export(key,pieces):
     bpy.data.objects.remove(out,do_unlink=True)
     return record
 records=[export(key,pieces) for key,pieces in layers_by_name.items()]
-assert len(records)==22
-for slot in range(7):
+assert len(records)==(1 if base_only else 22)
+for slot in range(0 if base_only else 7):
     assert len({r['vertices'] for r in records[1+slot::7]})==3
 for group in list(sc.collection.children):group.hide_viewport=group.hide_render
 bpy.ops.outliner.orphans_purge(do_recursive=True)
