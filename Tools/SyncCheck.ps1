@@ -3,7 +3,8 @@ param([string]$Engine='',[switch]$RequireClean,[switch]$FilesOnly,[switch]$Hydra
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 if($FilesOnly -and $HydrateLfs){throw '-FilesOnly is read-only.'}
-$project=Get-Content "$root\SurvivalLab.uproject" -Raw|ConvertFrom-Json
+if($HydrateLfs){"Asset check UTC $([DateTime]::UtcNow.ToString('o'))"}
+$project=Get-Content -LiteralPath "$root\SurvivalLab.uproject" -Raw|ConvertFrom-Json
 if (!$FilesOnly) {
 . "$PSScriptRoot\Engine59.ps1"
 $Engine=Resolve-FogEngine -EnginePath $Engine
@@ -32,8 +33,9 @@ function Restore-FogLfsPointers([string[]]$Listing) {
         $name
     })
     if(!$pointers.Count){return}
-    & $git -C $root diff --quiet HEAD -- @pointers
-    if($LASTEXITCODE){throw 'Local LFS pointer edits found. Preserve them before restoring assets.'}
+    $edited=@(& $git -C $root diff --name-only --no-ext-diff HEAD -- @pointers)
+    if($LASTEXITCODE){throw 'Could not check for local LFS pointer edits.'}
+    if($edited.Count){throw "Local LFS pointer edits found. Preserve them before restoring assets: $($edited -join ', ')"}
     Write-Output "Restoring $($pointers.Count) LFS assets from the local cache."
     & $git -C $root lfs checkout @pointers
     if($LASTEXITCODE){throw 'Could not restore cached LFS files.'}
@@ -64,10 +66,10 @@ if(Test-Path -LiteralPath (Join-Path $root '.git')) {
     if(!$git){throw 'Git not found. Check GitHub Desktop or Git for Windows.'}
     & $git -C $root log -1 --format='Revision %H %s'
     if($LASTEXITCODE){throw 'Missing local commit'}
-    & $git -C $root status -sb
-    if($LASTEXITCODE){throw 'Unable to inspect working tree'}
-    $changes=& $git -C $root status --porcelain=v1
+    $status=@(& $git -C $root status --porcelain=v1 --branch)
     if($LASTEXITCODE){throw 'Unable to read Git status'}
+    $status
+    $changes=@($status | Where-Object { !$_.StartsWith('## ') })
     if($changes -match '^(DD|AU|UD|UA|DU|AA|UU) '){throw 'Resolve Git conflicts before building.'}
     if($changes){
         if($RequireClean){throw 'Commit or preserve local changes before comparing computers.'}
@@ -87,9 +89,10 @@ if(Test-Path -LiteralPath (Join-Path $root '.git')) {
         if($line -notmatch '^([0-9a-f]{64}) (\*|-) (.+)$'){throw 'Cannot parse LFS file listing'}
         $path=Join-Path $root $Matches[3]
         $expected=$Matches[1]
+        $wasPointer=$Matches[2] -eq '-'
         if(!(Test-Path -LiteralPath $path -PathType Leaf)){throw "Missing LFS asset: $path"}
         if((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $expected){
-            if($changes -and !$RequireClean){Write-Warning "LFS changed: $path"}
+            if(!$wasPointer -and $changes -and !$RequireClean){Write-Warning "LFS changed: $path"}
             else{throw "LFS content differs: $path"}
         }
     }

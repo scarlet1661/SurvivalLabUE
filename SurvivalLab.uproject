@@ -3,6 +3,13 @@
   "EngineAssociation": "5.9",
   "Category": "Games",
   "Description": "Fogline | Extraction, field depot and Ridge 06 training court",
+  "PreBuildSteps": {
+    "Win64": [
+      "if /I not \"$(TargetType)\"==\"Editor\" exit /b 0",
+      "chcp 65001 >nul",
+      "\"$(ProjectDir)\\Tools\\EditorAction.cmd\" SyncCheck \"$(EngineDir)\""
+    ]
+  },
   "Modules": [
     {
       "Name": "SurvivalLab",

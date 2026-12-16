@@ -7,17 +7,19 @@ UE 共用私有仓库 [scarlet1661/SurvivalLabUE](https://github.com/scarlet1661
 1. 受邀者用被邀请的 GitHub 账号[接受邀请](https://github.com/scarlet1661/SurvivalLabUE/invitations)。如遇 404，先检查右上角账号及 GitHub 通知。已能访问仓库则跳过。
 2. GitHub Desktop 登录同一账号，选 **File → Clone repository → URL**，填入 `https://github.com/scarlet1661/SurvivalLabUE.git`，选一个新的空文件夹。等 Git LFS 下载完成，确认当前分支为 `main`。本机已有该仓库的 Git 副本可用 **File → Add Local Repository** 添加。已有独立 UE 工程的，保留原件，另外克隆本仓库，逐项迁入变更。
 3. 只同步文件无需安装 UE。双击根目录 `CheckSync.cmd` 可核对提交编号、分支和大文件完整性。两边先 Fetch 并 Pull，再比对窗口中的提交编号。先解决本地修改或缺失资产，才能认定内容相同。脚本只读本地副本。
-4. 参加制作需 Windows 64 位、UE 5.9.0、Visual Studio 2022 的 C++ 游戏开发工具和 Windows SDK。双击 `OpenEditor.cmd` 即可检查文件、编译并打开 `SurvivalLab.uproject`。自定义安装路径示例为 `OpenEditor.cmd "D:\UE_5.9\Engine"`。只玩独立包无需安装编辑器。外部 .blend 等原件另存私有归档，正常启动使用仓库中的 .uasset。
+4. 参加制作需 Windows 64 位、UE 5.9.0、Visual Studio 2022 的 C++ 游戏开发工具和 Windows SDK。默认双击 `SurvivalLab.uproject`。需指定引擎目录时可用 `OpenEditor.cmd "D:\UE_5.9\Engine"`。只玩独立包无需安装编辑器。外部 .blend 等原件另存私有归档，正常启动使用仓库中的 .uasset。
 
 引擎须各自在 Epic 获取。两边使用相同的 5.9.0 补丁和发行渠道，避免新版本写回资产后旧编辑器无法打开。源码引擎使用 [Epic 5.9.0-release](https://github.com/UnrealEngine/UnrealEngine/tree/5.9.0-release)，也可以通过环境变量 `UE59_ROOT` 指定 5.9 根目录。工程脚本会检查实际版本和构建回执。仓库不带 Epic 的引擎源码、个人注册表、项目缓存或存档。
 
 ## 每次拉取后
 
 1. 保存工作，关闭这个项目的 UE 窗口，在 GitHub Desktop 中 Fetch、Pull。确认是要运行的分支。
-2. 在 Desktop 选 **Repository → Show in Explorer**，双击该文件夹里的 **OpenEditor.cmd**。首次启动会编译项目模块。以后 UnrealBuildTool 每次检查依赖，只编译发生变化的部分。失败会停在错误提示处，修好后重试即可。
-3. 编译入口会检查 Git 冲突和资源。遇到未修改的 UE 大文件指针，先用本地 LFS 缓存，仍缺时仅向本仓库的 origin 请求当前提交需要的内容。已删除或手改的文件不会被还原。遇到下载失败，检查仓库登录和访问权限。启动不会切分支、拉取源码或合并本地工作。
+2. 在 Desktop 选 **Repository → Show in Explorer**，双击该目录里的 **SurvivalLab.uproject**。工程默认开启 UE 的启动编译。每次编辑器构建都会先检查 Git 冲突和资源，即使本次代码没有变化。随后只编译有变化的部分。
+3. 遇到未修改的 UE 大文件占位指针，先从本地 Git LFS 缓存恢复。缓存中没有时，只从本项目的 `origin` 获取当前提交缺少的这些资源，并核对 SHA-256。不会撤销本地删除、覆盖手改的指针、切分支、拉取源码或合并本地工作。
 
-直接双击 `SurvivalLab.uproject` 时，项目默认开启 UE 自带的启动编译检查。已有的个人设置可能覆盖默认值，直接打开也不运行上面的 LFS 修复。如果仍看见旧界面，请先退出这个工程，使用刚拉取目录里的 `OpenEditor.cmd`。旧编辑器进程、其他副本和已打包的游戏各自独立。
+**遇到问题时**　打开同目录下的 `Saved/Logs/EditorAssets.log`，先看首行的 UTC 时间和提交号。末行 `RIDGE_LOCAL_CHECK_OK` 表示本轮资源检查通过，C++ 编译结果另看 UE 的构建日志。下载失败时先检查 GitHub 登录和仓库权限。手改过的占位文件或冲突需先保留工作并由编辑者处理，再重新打开。
+
+如果日志时间没有更新，检查 UE 编辑器偏好设置中的 **Force Compilation at Startup**。个人设置可覆盖项目默认值。此时也可以双击 **OpenEditor.cmd** 强制走同一个构建入口并查看详细输出。已打开的编辑器窗口、其他工程副本和已打包的游戏各自独立。
 
 ## 新成员第一次验收
 
@@ -49,7 +51,7 @@ UE 共用私有仓库 [scarlet1661/SurvivalLabUE](https://github.com/scarlet1661
 
 ## 每次交接
 
-1. 开工前保存本地工作，退出编辑器，再 Fetch origin、Pull origin。核对分支和提交。双击 `OpenEditor.cmd` 启动。
+1. 开工前保存本地工作，退出编辑器，再 Fetch origin、Pull origin。核对分支和提交。双击 `SurvivalLab.uproject` 启动。
 2. 先约定谁改哪张地图、蓝图或骨骼。小改动轮流在 main 提交。需要同时制作时各用独立分支，保持每个二进制文件只有一个作者。合并并拉取同一个提交后两边才会对齐。变更进行中不要让云盘同步器覆盖项目或 .git。
 3. 编辑器 Save All 后退出。检查 Changes 中只有需要交接的源码、项目配置、Content 和说明，Commit 后 Push origin。另一方重复拉取并检查。遇到同名二进制冲突，分别保留两边资产，由作者在编辑器内合并后重新提交。
 4. 运行 Tools/SyncCheck.ps1 核对 git 提交、工作树、LFS 内容及编译工具。它只检查本地，不联网。若来源是解压包，按文件完整性检查，不能证明和远端是同一个提交。客户端实际运行、每位协作者都能构建和相同提交是三种独立证据。
