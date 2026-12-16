@@ -58,9 +58,16 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
 {
     auto& S=R();
     auto* Body=Who.Body.Get();
-    Body->ScreenRemaining=FMath::Max(0.f,Who.ScreenEnd-S.Elapsed);
+    Body->RushRemaining=FMath::Max(0.f,Who.RushUntil-S.Elapsed);
+    Body->WornMagazine=Who.bMagazine?Who.LoadedType:INDEX_NONE;
+    if(Body->bReturningMagazine)
+    {
+        float& Phase=Body->Pose.ReloadPhase;
+        Phase+=Phase>.5f?Dt*3.6f:-Dt*3.6f;
+        if(Phase<=0.f||Phase>=1.f){Phase=-1.f;Body->bReturningMagazine=false;}
+    }
     // Heavier outfits trade sustained movement for protection and space.
-    const float Effort=1.f+FMath::Max(0.f,Who.Worn.Load()-8.f)*.024f;
+    const float Effort=1.f+FMath::Max(0.f,Who.WornMass()-8.f)*.024f;
     Body->ExertionScale=Effort*(Fog::Quiet(S)?1.f-.2f*Who.Worn.Rank[FogStore::Mask]:1.f);
     const FVector Here=Body->FootPoint();
     if(Who.LastSole!=Body->Sole)
@@ -84,6 +91,16 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
     if(Who.Activity!=EFogActivity::None)
     {
         Who.ActivityLeft-=Dt;
+        if(Who.Activity==EFogActivity::SwitchPrimary)
+        {
+            float& Phase=Body->Pose.DrawPhase;
+            const bool Before=Phase<.5f;
+            Phase=FMath::Clamp(1.f-Who.ActivityLeft/Who.ActivityTime,0.f,1.f);
+            if(Before&&Phase>=.5f)ExchangePrimaries(Who);
+            if(Who.ActivityLeft<=0.f)Phase=-1.f;
+        }
+        if(Who.Activity==EFogActivity::Charge)
+            Body->Pose.ReloadPhase=FMath::Clamp(1.f-Who.ActivityLeft/Who.ActivityTime,0.f,1.f);
         if(Who.Activity==EFogActivity::Transcribe){WriteNote(Walkable);return;}
         if(Who.Activity==EFogActivity::Search)
         {
@@ -108,7 +125,12 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
         }
         else if(Who.ActivityLeft<=0)
         {
-            if(Who.Activity==EFogActivity::Charge){LoadMag(Who);Body->Cue(TEXT("grip"),.34f);}
+            if(Who.Activity==EFogActivity::Charge)
+            {
+                Body->Pose.ReloadPhase=-1.f;
+                if(LoadMag(Who)){ApplyCargo(Who);Body->Cue(TEXT("grip"),.34f);}
+                else Notify(Who.Id,TEXT("所选备用匣已移动，请重新选择。"));
+            }
             if(Who.Activity==EFogActivity::Mend&&Body->Pack()->Change(ERidgeItem::Patch,-1))
             {
                 Who.Link=FMath::Min(100.f,Who.Link+42);++Who.Saves;ApplyCargo(Who);
@@ -183,19 +205,36 @@ void AFogRun::EndRound(EFogOutcome Outcome)
     const bool Won=Outcome==EFogOutcome::Evacuated;
     if(!S.bPractice)
     {
+        auto ReturnPiece=[&](int K,const FFogSpec& Spec=FFogSpec{})
+        {
+            if(!S.Pending.Deposit(K,Spec))
+            {
+                // An over-cap or corrupt receipt must not silently consume a piece.
+                S.bReceiptValid=false;
+                UE_LOG(LogTemp,Error,TEXT("FOG_RECEIPT invalid piece k=%d"),K);
+            }
+        };
         // A personal safe remains owned even if the process exits before settlement.
-        for(int I=0;I<FogStore::Slots;++I)
+        for(int I=0;I<FogStore::WearSlots;++I)
             if((Won||I==FogStore::Safe)&&Me.Worn.Rank[I]>0&&!(I==FogStore::Safe&&S.Fitted.Rank[I]>0))
-                ++S.Pending.Equipment[FogStore::Kind(I,Me.Worn.Rank[I])-FogStore::Gear];
+                ReturnPiece(FogStore::Kind(I,Me.Worn.Rank[I]),Me.Worn.Details[I]);
         if(Won)
         {
             ++S.Pending.Returns;
             if(S.Watch.bCopied)S.Pending.Journal|=FogWatch::Site(S.MapId);
             for(int Item:Me.Cargo)++S.Pending.Stock[Item];
-            for(int K:Me.Worn.Pouches)++S.Pending.Equipment[K-FogStore::Gear];
-            for(int K:Me.Spares)++S.Pending.Equipment[K-FogStore::Gear];
-            if(Me.bMagazine&&!Me.bLoanMagazine)++S.Pending.Equipment[FogStore::Mag+Me.Charge-FogStore::Gear];
-            S.Bonus=180+S.Level*200;
+            for(const auto& Part:Me.Unissued)ReturnPiece(FogStore::Plates,Part);
+            for(int K:Me.Worn.Pouches)ReturnPiece(K);
+            auto Details=Me.Layout;
+            for(int K:Me.Spares)
+            {
+                const int Index=Details.IndexOfByPredicate([K](const auto& T){return T.Kind==K;});
+                ReturnPiece(K,Index>=0?Details[Index].State:FFogSpec{});
+                if(Index>=0)Details.RemoveAt(Index);
+            }
+            if(Me.bMagazine&&!Me.bLoanMagazine)ReturnPiece(FogStore::Supply(Me.LoadedType,Me.Charge));
+            if(Me.OtherMagazine>=0&&!Me.bOtherLoan)ReturnPiece(Me.OtherMagazine);
+            S.Bonus=180+S.Level*200+90*Me.MarkedTags;
             if(Me.Order==2)S.Bonus+=S.ExitUsed==Fog::Train?2100:1200;
             if(Me.bEcho)
             {
@@ -228,6 +267,7 @@ bool AFogRun::Settle()
     auto& S=R();
     if(!S.bEnded)return false;
     if(S.bSaved)return true;
+    if(!S.bReceiptValid){Voyage->Report=TEXT("有一件物资无法入账，未覆盖已保存的仓库。");return false;}
     S.bSaved=S.bPractice||Voyage->Commit(S.Pending);
     if(S.bSaved&&!S.bPractice&&S.Outfit>=0&&Voyage->Ledger.Modules[S.Outfit]==0)Voyage->Module=-1;
     return S.bSaved;

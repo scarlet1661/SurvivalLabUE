@@ -33,6 +33,7 @@ float URidgeMotion::GetMaxSpeed()const
     {
         if(R->bClose)V=FMath::Min(V,D.Walk*1.08f);
         else if(R->Lean)V=FMath::Min(V,D.Walk*1.24f);
+        else if(R->RushRemaining>0&&IsMovingOnGround())V*=1.16f;
     }
     V*=DirectionScale(R,Acceleration)*(1.f-Weight)*(1.f-R->WadeDrag);
     if(R->Reach!=0)V=0;

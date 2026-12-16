@@ -13,14 +13,16 @@ void ARidgeController::WatchSaveBench()
     auto* V=Voyage();
     const auto* Cmd=FCommandLine::Get();
     const bool Fault=FParse::Param(Cmd,TEXT("RidgeCallFault"));
-    const bool Cold=FParse::Param(Cmd,TEXT("RidgeCallOldRead"));
+    const bool FromSix=FParse::Param(Cmd,TEXT("RidgeVisorOld"))||FParse::Param(Cmd,TEXT("RidgeVisorOldRead"));
+    const bool FromFive=FParse::Param(Cmd,TEXT("RidgeServiceOld"))||FParse::Param(Cmd,TEXT("RidgeServiceOldRead"));
+    const bool Cold=FParse::Param(Cmd,TEXT("RidgeVisorOldRead"))||FParse::Param(Cmd,TEXT("RidgeCallOldRead"))||FParse::Param(Cmd,TEXT("RidgeServiceOldRead"));
     auto Guard=[&](bool Good,const FString& Text)
     {
         Require(Good,Text);
         if(!Good)EndBench();
         return Good;
     };
-    if(!Guard(V->SlotName(0).StartsWith(Fault?TEXT("Test_Fog_CallFault_"):TEXT("Test_Fog_CallOld_"))&&
+    if(!Guard(V->SlotName(0).StartsWith(FromSix?TEXT("Test_Fog_VisorOld_"):FromFive?TEXT("Test_Fog_ServiceOld_"):Fault?TEXT("Test_Fog_CallFault_"):TEXT("Test_Fog_CallOld_"))&&
         V->SlotName(1)!=V->SlotName(0)&&!InFog(),TEXT("test slot boundary for legacy and failure cases")))return;
     auto Read=[&](int I){return Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(I),0));};
     auto Reload=[&](){auto* Fresh=NewObject<UFogVoyage>(V->GetOuter());Fresh->Load();return Fresh;};
@@ -35,6 +37,79 @@ void ARidgeController::WatchSaveBench()
         uint8 Digest[16];FMD5 Hash;Hash.Update(Bytes.GetData(),Bytes.Num());Hash.Final(Digest);
         return V->SlotName(I)+TEXT("_Before1740_")+BytesToHex(Digest,16);
     };
+    if(FromSix)
+    {
+        using namespace FogStore;
+        const auto& L=V->Ledger;
+        const auto Coat=L.PreferredPiece(Kind(Vest,1));
+        if(!Guard(V->Slot>=0&&!V->bWriteBlocked&&L.Placed()&&!L.Waiting()&&L.Count(Lenses)==0&&!L.Count(Lenses+1)&&
+            !Coat.Front.Rank&&Coat.Back.Rank==1&&Coat.Back.Left()==29&&Coat.Wear==8&&L.Count(Plates+1)==1&&
+            L.PreferredPiece(Kind(Primary,1)).Mod==2&&L.PreferredPiece(Kind(Primary,1)).Sight==0&&L.Returns==1&&
+            L.Count(Supply(1,12))==1&&L.Count(Supply(2,12))==1&&V->Selected.Empty(),
+            TEXT("real v6 full warehouse: exact old coat, separate insert, finish, ammunition, no new glass")))return;
+        for(int I=0;I<2;++I)
+        {
+            const auto* D=Read(I);
+            const bool Fresh=Cold&&V->Slot==I;
+            if(!Guard(D&&D->Format==(Fresh?7:6)&&D->Ledger.Revision==L.Revision-int(I!=V->Slot)&&
+                (Fresh?D->Stamp==D->Ledger.Key():D->Stamp==D->Ledger.Key(6)),TEXT("mixed full warehouse slot digests")))return;
+        }
+        const auto Compare=Read(Cold?1-V->Slot:V->Slot)->Ledger;
+        if(!Cold)
+        {
+            const TArray<uint8> Originals[]={Raw(0),Raw(1)};
+            if(!Guard(!V->Buy(Lenses)&&L.Count(Lenses)==0&&Compare.Credits==L.Credits&&Compare.Revision==L.Revision&&
+                V->PinRecipe(109),TEXT("no space: decline a lens before archiving on one intentional write")))return;
+            for(int I=0;I<2;++I)
+            {
+                TArray<uint8> Copy;
+                if(!Guard(Originals[I].Num()>1000&&UGameplayStatics::LoadDataFromSlot(Copy,Backup(I,Originals[I]),0)&&Copy==Originals[I],
+                    TEXT("each v6 slot archived without rewriting")))return;
+            }
+        }
+        auto Prior=L;
+        Prior.Supplies.SetNum(Lenses-Plates);Prior.Revision--;Prior.Recipe=Compare.Recipe;
+        if(!Guard(L.Recipe==109&&Prior.Key(6)==Compare.Key(6)&&Prior.Shelves==Compare.Shelves&&Prior.Credits==Compare.Credits,
+            TEXT("a full legacy store changes only the pin and revision")))return;
+        EndBench();return;
+    }
+    if(FromFive)
+    {
+        using namespace FogStore;
+        const auto& L=V->Ledger;
+        if(!Guard(V->Slot>=0&&!V->bWriteBlocked&&L.Placed()&&L.Capacity()==90&&L.Workshop==3&&
+            L.Recipe==Kind(Pack,2)&&L.Count(Cloth)==1&&L.Count(Kind(Vest,1))==1&&
+            L.Credits==(Cold?55:300)&&L.Count(Plates)==int(Cold)&&V->Selected.Empty(),
+            TEXT("real v5 workshop, pin, vest and balance survive migration")))return;
+        for(int I=0;I<2;++I)
+        {
+            const auto* D=Read(I);
+            const bool Fresh=Cold&&I==V->Slot;
+            if(!Guard(D&&D->Format==(Fresh?7:5)&&D->Stamp==(Fresh?D->Ledger.Key():D->Ledger.V5Key())&&
+                D->Ledger.Revision==L.Revision-int(I!=V->Slot)&&D->Ledger.Placed(),
+                TEXT("verify both original v5 slots and new format on disk")))return;
+        }
+        const auto Compare=Read(Cold?1-V->Slot:V->Slot)->Ledger;
+        if(!Cold)
+        {
+            const TArray<uint8> Originals[]={Raw(0),Raw(1)};
+            if(!Guard(V->Buy(Plates),TEXT("buy one separate plate in a real v5 profile")))return;
+            for(int I=0;I<2;++I)
+            {
+                TArray<uint8> Copy;
+                if(!Guard(Originals[I].Num()>1000&&UGameplayStatics::LoadDataFromSlot(Copy,Backup(I,Originals[I]),0)&&Copy==Originals[I],
+                    TEXT("each v5 slot archived without rewriting")))return;
+            }
+        }
+        FFogLedger Prior=L;
+        if(!Guard(Prior.Withdraw(Plates),TEXT("purchased plate has its own warehouse tile")))return;
+        Prior.Credits+=245;
+        Prior.Revision--;
+        if(!Guard(Prior.Placed()&&Prior.V5Key()==Compare.V5Key()&&Prior.Shelves==Compare.Shelves&&
+            Prior.Contents()==Compare.Contents()&&L.PreferredPiece(Kind(Vest,1)).Plain()&&L.Credits==55&&
+            L.WaitingDetails.IsEmpty(),TEXT("exact prior coordinates, no granted inserts and no hidden stock")))return;
+        EndBench();return;
+    }
     if(!Fault)
     {
         const auto& L=V->Ledger;
@@ -44,7 +119,7 @@ void ARidgeController::WatchSaveBench()
         {
             const auto* D=Read(I);
             const bool Fresh=Cold&&I==V->Slot;
-            if(!Guard(D&&D->Format==(Fresh?5:4)&&D->Stamp==(Fresh?D->Ledger.Key():D->Ledger.V4Key())&&
+            if(!Guard(D&&D->Format==(Fresh?7:4)&&D->Stamp==(Fresh?D->Ledger.Key():D->Ledger.V4Key())&&
                 D->Ledger.Revision==L.Revision-int(I!=V->Slot)&&D->Ledger.Placed(),
                 TEXT("independently verify real on-disk version, layout and revision")))return;
         }
@@ -77,16 +152,21 @@ void ARidgeController::WatchSaveBench()
     FFogLedger Prior;
     Prior.Credits=4000;Prior.Stock[0]=4;Prior.Revision=5;Prior.Returns=2;Prior.Expeditions=2;Prior.Arrange();
     const auto Pin=FogStore::Kind(FogStore::Pack,2);
-    for(int Format=1;Format<=4;++Format)
+    for(int Format=1;Format<=5;++Format)
     {
         auto Unsigned=Prior;
         Unsigned.LineRuns=Format==3?1:0;
         Unsigned.Journal=15;Unsigned.Recipe=109;Unsigned.Workshop=3;Unsigned.Parts[2]=12;
-        const auto Original=Format==1?Unsigned.OldKey():Format==4?Unsigned.V4Key():Unsigned.LegacyKey();
+        if(Format==5)
+        {
+            Unsigned.Journal=0;Unsigned.Workshop=0;Unsigned.Recipe=-1;Unsigned.Parts[2]=0;
+            Unsigned.Supplies[0]=99;
+        }
+        const auto Original=Format==1?Unsigned.OldKey():Format==5?Unsigned.V5Key():Format==4?Unsigned.V4Key():Unsigned.LegacyKey();
         if(!Guard(Write(0,Unsigned,Format,Original),TEXT("isolated unsigned fixture written")))return;
         auto* Legacy=Reload();const auto& L=Legacy->Ledger;
         if(!Guard(Legacy->Slot==0&&L.Revision==5&&L.Stock[0]==4&&L.Journal==0&&L.Recipe==-1&&L.Count(FogStore::Regulator)==0&&
-            L.Workshop==0&&L.LineRuns==int(Format==3)&&L.Placed(),FString::Printf(TEXT("format %d ignores data outside its digest"),Format)))return;
+            L.Workshop==0&&L.Count(FogStore::Plates)==0&&L.LineRuns==int(Format==3)&&L.Placed(),FString::Printf(TEXT("format %d ignores data outside its digest"),Format)))return;
     }
     auto* Migration=Reload();
     const auto A=Raw(0);
@@ -110,11 +190,11 @@ void ARidgeController::WatchSaveBench()
         if(Damage==2)Broken.Recipe=Pin;
         if(Damage==3)Broken.Journal=15;
         Broken.Arrange();
-        if(!Guard(Broken.Placed()&&Broken.Key()!=Good.Key()&&Write(0,Broken,5,Good.Key())&&
+        if(!Guard(Broken.Placed()&&Broken.Key()!=Good.Key()&&Write(0,Broken,7,Good.Key())&&
             Reload()->Ledger.Revision==6,FString::Printf(TEXT("new field %d participates in digest; surviving peer wins"),Damage)))return;
     }
     auto Conflict=Good;Conflict.Credits+=1;
-    if(!Guard(Write(0,Good,5,Good.Key())&&Write(1,Conflict,5,Conflict.Key()),TEXT("same-generation fork created only under test prefix")))return;
+    if(!Guard(Write(0,Good,7,Good.Key())&&Write(1,Conflict,7,Conflict.Key()),TEXT("same-generation fork created only under test prefix")))return;
     const auto LeftFile=Raw(0),RightFile=Raw(1);
     auto* Fork=Reload();
     if(!Guard(!Fork->PinRecipe(110)&&!Fork->RepairRadio()&&Raw(0)==LeftFile&&Raw(1)==RightFile,
@@ -124,7 +204,7 @@ void ARidgeController::WatchSaveBench()
     auto WrongParts=Good;WrongParts.Parts.Add(1);
     auto BadPin=Good;BadPin.Recipe=111;
     if(!Guard(!Invalid.Valid()&&!BadBits.Valid()&&!WrongParts.Valid()&&!BadPin.Valid()&&
-        Write(0,Invalid,5,Invalid.Key())&&Write(1,BadBits,5,BadBits.Key()),TEXT("structural guards reject impossible signed progress")))return;
+        Write(0,Invalid,7,Invalid.Key())&&Write(1,BadBits,7,BadBits.Key()),TEXT("structural guards reject impossible signed progress")))return;
     auto* Damaged=Reload();
     if(!Guard(Damaged->bWriteBlocked&&Damaged->bPractice&&!Damaged->PinRecipe(110)&&!Damaged->Fabricate(100,0)&&
         Damaged->Ledger.Total()==0,TEXT("two invalid slots permit practice without overwriting or gifting starter equipment")))return;

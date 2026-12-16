@@ -1,0 +1,544 @@
+#include "RidgeController.h"
+#include "RidgeCharacter.h"
+#include "RidgeSession.h"
+#include "RidgeRival.h"
+#include "FogRun.h"
+#include "FogService.h"
+#include "FogStockModels.h"
+#include "FogWatch.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/SceneCaptureComponent2D.h"
+#include "Engine/StaticMesh.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Misc/CommandLine.h"
+
+#if !UE_BUILD_SHIPPING
+// Real model, render and input. Skip long walks between the two shipping
+// stops to compare all three views from the same point in an ordinary map.
+void ARidgeController::VisorBench()
+{
+    using namespace FogStore;
+    using FogService::ETask;
+    auto* Ch=Runner();auto* V=Voyage();
+    auto* H=Cast<ARidgeHUD>(GetHUD());
+    const bool East=FParse::Param(FCommandLine::Get(),TEXT("RidgeKitBasin"));
+    const bool Read=FParse::Param(FCommandLine::Get(),TEXT("RidgeVisorRead"));
+    const auto& L=V->Ledger;
+    const int Window=LensKind(1),Far=LensKind(2),Tool=Kind(Primary,1),SpareTool=Kind(Primary,3);
+    FFogSpec SpareSpec;SpareSpec.Mod=2;SpareSpec.Sight=1;
+    auto OK=[&](bool Good,const FString& Text)
+    {
+        Require(Good,Text);
+        if(!Good)
+        {
+            UE_LOG(LogTemp,Error,TEXT("VISOR_FAIL stage=%d page=%d slot=%d glass=%d pick=%d tile=%d cr=%d a=%d b=%d report=%s note=%s"),
+                Stage,int(Page),ServicePage,bSightPage,ServicePick,ServiceTile,L.Credits,L.Count(Window),L.Count(Far),*V->Report,*ServiceNote);
+            EndBench();
+        }
+        return Good;
+    };
+    auto Tap=[&](FKey Key){BenchTaps.Add(Key);};
+    auto Click=[&](FKey Key,int Item=INDEX_NONE)
+    {
+        if(H)for(const auto& Button:H->Buttons)
+        {
+            if(Button.bNav||Button.Key!=Key||Button.Index!=Item)continue;
+            const auto P=Button.P+Button.Size*.5;
+            return H->DispatchClick(H->Left+P.X*H->Scale,H->Top+P.Y*H->Scale);
+        }
+        return false;
+    };
+    // Capture only a short uninterrupted interactive clip on explicit request.
+    // All poses are evaluated by the real graph at the supplied fixed frame rate.
+    const bool Reel=Stage>=41&&Stage<=44&&InFog()&&FParse::Param(FCommandLine::Get(),TEXT("RidgeMotionClip"));
+    if(Reel)TakeFrame(FString::Printf(TEXT("visor-film-%04d"),Subtest++));
+    auto Photo=[&](const TCHAR* Key){if(!Reel)TakeFrame(FString(TEXT("visor-"))+Key);};
+    auto IsView=[&](int Id)
+    {
+        const auto* Prop=Ch->LinkProp.Get();
+        const int Index=OutfitModel(Primary,1,1,Id);
+        return Prop&&Prop->IsVisible()&&Prop->GetStaticMesh()&&((Ch->WornCode>>26)&3)==Id&&
+            Prop->GetStaticMesh()->GetName()==FString(TEXT("SM_"))+Dispatch::Names[Index];
+    };
+    auto Receipt=[&]()
+    {
+        const auto Spec=L.PreferredPiece(Tool);
+        return L.Placed()&&L.SaveFormat()==7&&L.Expeditions==1&&L.Returns==1&&L.Count(Tool)==1&&
+            Spec.Mod==1&&Spec.Sight==2&&L.Count(Window)==2&&L.Count(Far)==1&&
+            L.Count(SpareTool)==1&&L.HasPiece(SpareTool,SpareSpec)&&L.Count(Full)==2&&L.Count(Supply(0,11))==1;
+    };
+    if(!InFog())
+    {
+        const auto& Fit=V->Selected;
+        if(!V->SlotName(0).StartsWith(TEXT("Test_Fog_Visor_"))||V->bWriteBlocked)
+        {OK(false,TEXT("visor checks require isolated save slots"));return;}
+        if(Read)
+        {
+            if(!OK(V->Slot>=0&&Fit.Empty()&&Receipt(),TEXT("after closing the game, recover mounted and loose pieces exactly")))return;
+            if(!OK(V->Choose(Primary,1)&&Fit.ViewStyle()==2&&Fit.RifleStyle()==1,
+                TEXT("reequip the specific modified object after a cold start")))return;
+            if(!OK(V->Choose(OtherPrimary,3)&&Fit.Details[OtherPrimary]==SpareSpec&&V->FitReady(),
+                TEXT("cold start restores both distinct objects with their own attached items")))return;
+            const int Before=L.Revision;
+            if(!OK(!V->Trade(Tool)&&V->Report.Contains(TEXT("瞄具"))&&L.Revision==Before,
+                TEXT("the seller cannot consume an attached piece")))return;
+            if(!OK(FogService::Submit(*V,ETask::SetSight,Primary,0,INDEX_NONE,Before)&&L.Count(Far)==2&&
+                L.Count(Window)==2&&Fit.ViewStyle()==0&&Fit.RifleStyle()==1&&L.Placed(),
+                TEXT("detaching returns one unit without changing finish")))return;
+            if(!OK(!FogService::Submit(*V,ETask::SetSight,Primary,0,INDEX_NONE,Before)&&L.Count(Far)==2&&
+                L.Revision==Before+1,TEXT("duplicate receipt cannot mint another item")))return;
+            EndBench();return;
+        }
+        if(Stage==0)
+        {
+            if(!OK(H&&V->Slot<0&&Fit.Empty()&&Page==EFogPage::Depot&&L.Revision==0,
+                TEXT("start only on the empty test profile")))return;
+            TSet<int> Unique;
+            for(int Tier=1;Tier<=3;++Tier)for(int Finish=0;Finish<3;++Finish)for(int Glass=0;Glass<3;++Glass)
+            {
+                const int I=OutfitModel(Primary,Tier,Finish,Glass);
+                if(!OK(I>=0&&I<int(UE_ARRAY_COUNT(Dispatch::Names))&&H->Samples.IsValidIndex(I)&&
+                    H->Samples[I]&&H->Samples[I]->GetStaticMesh()&&H->Samples[I]->GetNumMaterials()>=3,
+                    TEXT("each style uses a real three-material mesh from the atlas")))return;
+                Unique.Add(I);
+            }
+            if(!OK(Unique.Num()==27&&OutfitModel(Primary,-1)==42&&Area(Window)==1&&Area(Far)==1&&
+                !IsMag(Window)&&!IsBox(Far)&&!Rounds(Window)&&Family(Far)==0,
+                TEXT("optics never alias legacy rounds, icons or loan silhouettes")))return;
+            FFogSpec Bad;Bad.Sight=3;
+            if(!OK(!Bad.Valid(Tool),TEXT("unknown sight index rejected")))return;
+            Bad.Sight=2;
+            if(!OK(!Bad.Valid(Kind(Vest,1))&&!Bad.Valid(Far),TEXT("only a primary may retain fitted optics")))return;
+            auto Seed=L;Seed.Credits=8000;
+            Seed.Parts={1,1,1,2};
+            if(!OK(Seed.Deposit(SpareTool,SpareSpec),TEXT("seed an independent third-grade piece for the second mount")))return;
+            if(!OK(V->Commit(Seed)&&V->Choose(Pack,1)&&V->Choose(Rig,1)&&V->Choose(Primary,1)&&V->AddSupply(Full)&&V->AddSupply(Full)&&
+                FogService::Submit(*V,ETask::Finish,Primary,1,INDEX_NONE,L.Revision)&&Fit.RifleStyle()==1&&L.Credits==7880,
+                TEXT("use a finished rifle, no gifted glass")))return;
+            V->Contract=-1;V->MapId=int(East);V->Kit=0;V->bPractice=false;V->Module=-1;V->Level=0;
+            Tap(EKeys::E);Tap(EKeys::L);Tap(EKeys::Three);Advance();return;
+        }
+        if(Stage==1)
+        {
+            if(!OK(Page==EFogPage::Service&&ServicePage==2&&!bSightPage&&Click(EKeys::D),
+                TEXT("visible sight tab inside the existing equipment screen")))return;
+            Advance();return;
+        }
+        if(Stage==2)
+        {
+            if(!OK(bSightPage&&ServicePick==0&&Click(EKeys::SpaceBar),TEXT("an optional sight preview opens from the desk")))return;
+            Advance(41);return;
+        }
+        if(Stage>=41&&Stage<=43)
+        {
+            if(Elapsed<.31f)return;
+            const int Pick=Stage-41;
+            const int ModelIndex=OutfitModel(Primary,1,1,Pick);
+            if(!OK(ServicePick==Pick&&bTrySight&&H->TrySample==ModelIndex&&H->TryLens&&H->TryObject&&
+                H->TryObject->GetStaticMesh()==H->Samples[ModelIndex]->GetStaticMesh()&&
+                !H->TryLens->bCaptureEveryFrame&&FMath::IsNearlyEqual(H->TryLens->FOVAngle,Pick==2?46.84706f:81.77706f,.0001f)&&
+                !Fit.ViewStyle()&&L.Credits==7880&&!L.Count(Window)&&!L.Count(Far)&&IsView(0),
+                TEXT("trial uses the selected real model without charges or changing the worn one")))return;
+            Photo(Pick==0?TEXT("try-open"):Pick==1?TEXT("try-window"):TEXT("try-far"));
+            Advance(Stage+3);return;
+        }
+        if(Stage>=44&&Stage<=46)
+        {
+            if(Stage==46)
+            {
+                if(!OK(Click(EKeys::F9,1),TEXT("select the window card while keeping the finish")))return;
+                Tap(EKeys::SpaceBar);
+            }
+            else Tap(EKeys::Down);
+            Advance(Stage==46?3:Stage-2);return;
+        }
+        if(Stage==3)
+        {
+            if(!OK(!bTrySight&&ServicePick==1&&!Fit.ViewStyle()&&!L.Count(Window)&&Click(EKeys::B),
+                TEXT("preview is free, buy a separate item")))return;
+            Advance();return;
+        }
+        if(Stage==4)
+        {
+            if(!OK(L.Count(Window)==1&&L.Credits==7500&&ServiceTile>=0&&Click(EKeys::Enter),
+                TEXT("use one actual warehouse cell")))return;
+            Advance();return;
+        }
+        if(Stage==5)
+        {
+            if(!OK(Fit.RifleStyle()==1&&Fit.ViewStyle()==1&&IsView(1)&&!L.Count(Window)&&L.Placed(),
+                TEXT("window visible in the loadout without changing the finish")))return;
+            Photo(TEXT("desk"));Advance();return;
+        }
+        if(Stage==6){Tap(EKeys::Down);Tap(EKeys::C);Advance();return;}
+        if(Stage==7)
+        {
+            if(!OK(L.Count(Far)==1&&L.Credits==7330&&!L.Count(Regulator)&&!L.Count(Optics)&&Click(EKeys::Enter),
+                TEXT("make a low-power model using the workshop stores")))return;
+            Advance();return;
+        }
+        if(Stage==8)
+        {
+            const int Row=FindPiece(L.Shelves,Window,{});
+            if(!OK(L.Count(Window)==1&&!L.Count(Far)&&Fit.ViewStyle()==2&&IsView(2)&&Row>=0&&
+                !FogService::Submit(*V,ETask::SetSight,Primary,2,Row,L.Revision)&&L.Count(Window)==1&&L.Credits==7330,
+                TEXT("old glass returns in the freed cell, stale type cannot switch again")))return;
+            Photo(TEXT("desk-far"));Tap(EKeys::Down);Tap(EKeys::Enter);Advance();return;
+        }
+        if(Stage==9)
+        {
+            if(!OK(Fit.ViewStyle()==0&&IsView(0)&&Fit.RifleStyle()==1&&L.Count(Window)==1&&L.Count(Far)==1&&L.Placed(),
+                TEXT("restore open view with both optional items loose")))return;
+            Tap(EKeys::Escape);Advance();return;
+        }
+        if(Stage==10)
+        {
+            if(!OK(Page==EFogPage::Loadout&&V->FitReady(),TEXT("loadout remains deployable")))return;
+            if(!OK(Click(EKeys::F9,OtherPrimary)&&bEditOther&&Choice==Primary,
+                TEXT("loadout card selects the empty second mount")))return;
+            Tap(EKeys::Three);Tap(EKeys::G);Advance();return;
+        }
+        if(Stage==11)
+        {
+            if(!OK(Fit.Rank[Primary]==1&&Fit.Rank[OtherPrimary]==3&&Fit.Details[OtherPrimary]==SpareSpec&&
+                Fit.Used()==6&&Fit.OwnsPair(L)&&V->FitReady()&&Ch->Slung&&Ch->SlungModel==OutfitModel(Primary,3,2,1),
+                TEXT("depot reserves two real objects and three separate supply units")))return;
+            Photo(TEXT("dual-depot"));Tap(EKeys::Y);Advance();return;
+        }
+        if(Stage==12)
+        {
+            if(!OK(Fit.bSecondActive&&Fit.Details[Primary]==SpareSpec&&Ch->LinkProp&&Ch->LinkProp->GetStaticMesh()&&((Ch->WornCode>>26)&3)==1,
+                TEXT("other mount can be selected in the depot before deployment")))return;
+            Tap(EKeys::Y);Advance();return;
+        }
+        if(Stage==13)
+        {
+            if(!OK(!Fit.bSecondActive&&Fit.Rank[Primary]==1&&Fit.Details[OtherPrimary]==SpareSpec&&V->FitReady(),
+                TEXT("return to original mount without a second withdrawal")))return;
+            Tap(EKeys::E);Tap(EKeys::Enter);Advance();return;
+        }
+        return;
+    }
+    auto* Run=Fog();if(!Run||!Run->bReady||!PlayerCameraManager)return;
+    auto& S=Run->R();auto& W=Run->Player();
+    auto* Motion=Ch->GetCharacterMovement();
+    auto Move=[&](const FVector& Place)
+    {
+        Motion->StopMovementImmediately();
+        Ch->SetActorLocation(Place,false,nullptr,ETeleportType::TeleportPhysics);
+        Ch->SetActorRotation(FRotator::ZeroRotator);SetControlRotation(FRotator::ZeroRotator);
+        Motion->SetMovementMode(MOVE_Walking);
+    };
+    auto Look=[&](int Glass,const TCHAR* Label)
+    {
+        const double Fov=PlayerCameraManager->GetFOVAngle();
+        if(!OK(Page==EFogPage::Field&&Ch->bClose&&!Ch->bSingleAim&&Ch->Pose.Focus>.99&&
+            IsView(Glass)&&W.Worn.ViewStyle()==Glass&&W.Worn.RifleStyle()==1&&Ch->ActionDistance<.001&&
+            FMath::IsNearlyEqual(Fov,Glass==2?36.:66.,.75),
+            FString::Printf(TEXT("mode %d active first-person view %.2f"),Glass,Fov)))return false;
+        const auto Frame=Ch->LinkProp->GetComponentTransform();
+        const auto Eye=Ch->LastCam;
+        double Error=0;
+        for(const double XPos:{-6.1,0.,31.})
+        {
+            const auto Seen=Ch->LastHeading.UnrotateVector(Frame.TransformPosition(FVector(XPos,0,14.85))-Eye);
+            Error=FMath::Max(Error,640.*FMath::Sqrt(FMath::Square(Seen.Y)+FMath::Square(Seen.Z))/
+                (FMath::Max(.01,Seen.X)*FMath::Tan(FMath::DegreesToRadians(Fov*.5))));
+        }
+        UE_LOG(LogTemp,Display,TEXT("VISOR_VIEW %s stage=%d fov=%.2f error1280=%.3f crowd=%.3f camera=%s"),
+            Label,Stage,Fov,Error,Ch->Pose.Crowded,*Eye.ToCompactString());
+        if(Error>1.)UE_LOG(LogTemp,Warning,TEXT("VISOR_SAMPLE level=%.3f feet=%s actual=%s heading=%s model=%s phase=%.3f"),
+            Ch->Pose.EyeLevel,*Ch->FootPoint().ToCompactString(),*Ch->FieldEye().ToCompactString(),
+            *Ch->LastHeading.ToCompactString(),*Frame.Rotator().ToCompactString(),Ch->Pose.Phase);
+        const auto* Body=Ch->GetMesh();
+        auto At=[&](const TCHAR* Bone){return Ch->LastHeading.UnrotateVector(Body->GetSocketLocation(Bone)-Eye);};
+        const bool LeftArm=Ch->Pose.HandSide<0;
+        UE_LOG(LogTemp,Display,TEXT("VISOR_JOINT a=%s h=%s eye=%s basis=%s"),
+            *At(LeftArm?TEXT("Arm_L"):TEXT("Arm_R")).ToCompactString(),*At(LeftArm?TEXT("Hand_L"):TEXT("Hand_R")).ToCompactString(),
+            *At(TEXT("Head")).ToCompactString(),*Ch->LastHeading.UnrotateVector(Frame.GetLocation()-Eye).ToCompactString());
+        if(!OK(Error<2.0,FString::Printf(TEXT("framing error for %s at reference width %.2fpx"),Label,Error)))return false;
+        Photo(Label);return true;
+    };
+    const int Id=Stage<7?11:27;
+    if(Stage==0)
+    {
+        if(Elapsed<.59f)return;
+        if(!OK(S.MapId==int(East)&&W.bHasPack&&W.bEquipped&&W.bMagazine&&!S.bPractice&&L.Count(Window)==1&&L.Count(Far)==1&&
+            S.Cache(11)&&S.Cache(27)&&S.Cache(11)->StockCount(Window)==1&&S.Cache(27)->StockCount(Far)==1,
+            TEXT("physical supplies on the map separate from unopened warehouse units")))return;
+        if(!OK(L.Count(Tool)==0&&L.Count(SpareTool)==0&&L.Count(Full)==0&&W.Worn.Rank[OtherPrimary]==3&&
+            W.Worn.Details[OtherPrimary]==SpareSpec&&W.OtherMagazine==Full&&Ch->Slung&&Ch->SlungMagazine&&
+            W.Worn.Pouches==TArray<int32>{Full},TEXT("departure withdraws two pieces and three supplies exactly once")))return;
+        for(int I=1;I<S.Runners.Num();++I)
+        {
+            auto& Other=S.Runners[I];
+            if(Other.Pilot.IsValid())Other.Pilot->StopRace();
+            if(Other.Body.IsValid())Other.Body->SetActorEnableCollision(false);
+            Other.Outcome=EFogOutcome::Lost;
+        }
+        KitOrigin=Ch->GetActorLocation();
+        Move(KitOrigin);
+        Inject(EKeys::RightMouseButton,true);Advance();return;
+    }
+    if(Stage==1)
+    {
+        if(Elapsed<.7f)return;
+        if(!Look(0,TEXT("open")))return;
+        Advance();return;
+    }
+    if(Stage==2)
+    {
+        Tap(EKeys::H);Tap(EKeys::LeftShift);Advance();return;
+    }
+    if(Stage==3)
+    {
+        if(Elapsed<.83f)return;
+        if(!OK(Ch->Stance==ERidgeStance::Low&&Ch->Pose.HandSide<0,TEXT("left and crouched"))||
+            !Look(0,TEXT("low")))return;
+        Advance();return;
+    }
+    if(Stage==4)
+    {
+        Inject(EKeys::RightMouseButton,false);Tap(EKeys::H);Tap(EKeys::LeftShift);Advance();return;
+    }
+    if(Stage==5||Stage==7)
+    {
+        if(Elapsed<.59f)return;
+        Move(Run->Spot(Id)+FVector(-124,0,92));
+        if(!OK(!S.Cache(Id)->bSearched&&Run->Near(W)==Id,FString::Printf(TEXT("the source box %d is physically reachable"),Id)))return;
+        Hotkey(EKeys::F);
+        if(!OK(W.Activity==EFogActivity::Search,TEXT("a source requires a timed search")))return;
+        Advance();return;
+    }
+    if(Stage==6||Stage==8)
+    {
+        if(W.Activity==EFogActivity::Search)return;
+        const int K=Stage==6?Window:Far;
+        if(!OK(S.Cache(Id)->bSearched&&Run->CollectExtra(Id,K,false)&&!S.Cache(Id)->StockCount(K)&&
+            !Run->CollectExtra(Id,K,false)&&W.Spares.Contains(K)&&FindPiece(W.Layout,K,{})>=0,
+            TEXT("take exactly one item; the box really empties and a retry cannot duplicate")))return;
+        if(Stage==8)Move(KitOrigin);
+        Advance();return;
+    }
+    if(Stage==9)
+    {
+        if(Elapsed<.55f)return;
+        Tap(EKeys::Tab);Tap(EKeys::L);Tap(EKeys::Three);Tap(EKeys::D);Tap(EKeys::Down);
+        Advance();return;
+    }
+    if(Stage==10||Stage==15)
+    {
+        const int Pick=Stage==10?1:2;
+        if(!OK(Page==EFogPage::Service&&ServicePage==2&&bSightPage&&ServicePick==Pick&&ServiceTile>=0&&
+            W.Layout[ServiceTile].Kind==LensKind(Pick)&&Click(EKeys::Enter),
+            TEXT("a single real click selects the bag item on the equipped object")))return;
+        Advance();return;
+    }
+    if(Stage==11||Stage==16)
+    {
+        const bool Second=Stage==16;
+        if(!OK(W.Worn.ViewStyle()==(Second?2:1)&&IsView(Second?2:1)&&W.Spares.Contains(Second?Window:Far)&&
+            !W.Spares.Contains(Second?Far:Window)&&L.Count(Window)==1&&L.Count(Far)==1,
+            TEXT("mounted display has no duplicate and the previous piece returns to the bag")))return;
+        Tap(EKeys::Tab);Tap(EKeys::Tab);Advance();return;
+    }
+    if(Stage==12||Stage==17)
+    {
+        Inject(EKeys::RightMouseButton,true);Advance();return;
+    }
+    if(Stage==13||Stage==18)
+    {
+        if(Elapsed<.72f)return;
+        if(!Look(Stage==13?1:2,Stage==13?TEXT("window"):TEXT("far")))return;
+        Advance();return;
+    }
+    if(Stage==14)
+    {
+        Inject(EKeys::RightMouseButton,false);
+        Tap(EKeys::Tab);Tap(EKeys::L);Tap(EKeys::Three);Tap(EKeys::D);Tap(EKeys::Down);
+        Advance();return;
+    }
+    if(Stage==19)
+    {
+        Tap(EKeys::H);Tap(EKeys::LeftShift);Advance();return;
+    }
+    if(Stage==20)
+    {
+        if(Elapsed<.8f)return;
+        if(!Look(2,TEXT("far-low")))return;
+        Advance();return;
+    }
+    if(Stage==21)
+    {
+        Inject(EKeys::RightMouseButton,false);Tap(EKeys::Z);Advance();return;
+    }
+    if(Stage==22)
+    {
+        if(Elapsed<1.2f)return;
+        Inject(EKeys::RightMouseButton,true);Advance();return;
+    }
+    if(Stage==23)
+    {
+        if(Elapsed<.7f)return;
+        if(!OK(Ch->Pose.Prone>.9f,TEXT("prone view is stable"))||!Look(2,TEXT("prone")))return;
+        Advance();return;
+    }
+    if(Stage==24)
+    {
+        SetControlRotation(FRotator(27,0,0));Advance();return;
+    }
+    if(Stage==25)
+    {
+        if(Elapsed<.66f)return;
+        if(!OK(Ch->Pose.Prone>.9f&&Ch->LastHeading.Pitch>25,TEXT("prone looking up"))||!Look(2,TEXT("prone-high")))return;
+        Inject(EKeys::RightMouseButton,false);Tap(EKeys::Z);SetControlRotation(FRotator::ZeroRotator);Advance();return;
+    }
+    if(Stage==26)
+    {
+        if(Elapsed<1.3f)return;
+        SetControlRotation(FRotator(-32,0,0));Inject(EKeys::RightMouseButton,true);Advance();return;
+    }
+    if(Stage==27)
+    {
+        if(Elapsed<.82f)return;
+        if(!OK(Ch->Pose.Prone<.1f&&Ch->LastHeading.GetNormalized().Pitch<-30,TEXT("looking down on foot"))||
+            !Look(2,TEXT("tilt-down")))return;
+        SetControlRotation(FRotator(5,0,0));Inject(EKeys::D,true);Advance();return;
+    }
+    if(Stage==28)
+    {
+        if(Elapsed<.37f)return;
+        if(!OK(Ch->GetVelocity().Size2D()>40,TEXT("moving laterally under keyboard input"))||!Look(2,TEXT("step")))return;
+        Inject(EKeys::D,false);Inject(EKeys::RightMouseButton,false);SetControlRotation(FRotator::ZeroRotator);
+        if(Ch->Pose.HandSide<0.f)Tap(EKeys::H);
+        Advance(40);return;
+    }
+    if(Stage==40)
+    {
+        if(Elapsed<.64f)return;
+        if(!OK(W.Charge==12&&W.Worn.Pouches==TArray<int32>{Full}&&Ch->MagazineProp&&Ch->MagazineProp->IsVisible()&&
+            Ch->Pose.HandSide>0.f&&Ch->Pose.Focus<.01f,TEXT("right hand ready, two real items, lens lowered")))return;
+        Move(KitOrigin);
+        Run->Pulse(0);
+        if(!OK(W.Charge==11,TEXT("ordinary action establishes the partial item in hand")))return;
+        Tap(EKeys::R);Advance(45);return;
+    }
+    if(Stage==45)
+    {
+        if(Elapsed<.48f)return;
+        if(!OK(W.Activity==EFogActivity::Charge&&Ch->Pose.ReloadPhase>.3f&&Ch->Pose.ReloadPhase<.5f&&
+            W.Charge==11&&W.Worn.Pouches==TArray<int32>{Full},TEXT("starting the animation spends nothing")))return;
+        Tap(EKeys::F);Advance(46);return;
+    }
+    const auto Seated=[&]()
+    {
+        const auto Parent=Ch->LinkProp->GetComponentTransform();
+        const auto Unit=Ch->MagazineProp->GetComponentTransform();
+        return Ch->MagazineProp->IsVisible()&&
+            Unit.GetLocation().Equals(Parent.TransformPosition(FVector(8.23,0,-1.75)),.03)&&
+            Unit.GetRotation().Equals(Parent.GetRotation(),.0001);
+    };
+    if(Stage==46)
+    {
+        if(Elapsed<.41f)return;
+        if(!OK(W.OtherMagazine==Full&&W.Worn.Details[OtherPrimary]==SpareSpec&&W.Activity==EFogActivity::None&&W.Charge==11&&W.Worn.Pouches==TArray<int32>{Full}&&
+            Ch->Pose.ReloadPhase<0&&Seated(),TEXT("F cancels and restores the visible original without duplication")))return;
+        Subtest=0;KitPeak=0;KitMin=0;KitHand=Ch->LinkProp->GetComponentTransform();
+        Advance(41);return;
+    }
+    if(Stage>=41&&Stage<=44)
+    {
+        const auto& Pose=Ch->Pose;
+        const auto Model=Ch->LinkProp->GetComponentTransform();
+        const auto Item=Ch->MagazineProp->GetComponentTransform();
+        const auto Off=Ch->GetMesh()->GetSocketLocation(TEXT("Hand_L"));
+        const auto Delta=FMath::Max(.001f,GetWorld()->GetDeltaSeconds());
+        const double Speed=FVector::Dist(Model.GetLocation(),KitHand.GetLocation())/Delta;
+        KitHand=Model;
+        KitPeak=FMath::Max(KitPeak,float(Speed));
+        const auto Fov=PlayerCameraManager->GetFOVAngle();
+        const float T=Pose.ReloadPhase;
+        const double Gap=FVector::Dist(Off,Item.TransformPosition(FVector(-6.4,-3.7,-5.9)));
+        const double Apart=FVector::Dist(Item.GetLocation(),Model.TransformPosition(FVector(8.23,0,-1.75)));
+        if(T>=.44f&&T<=.60f)KitMin=FMath::Max(KitMin,float(Gap));
+        UE_LOG(LogTemp,Display,TEXT("VISOR_MOTION st=%d t=%.3f focus=%.3f fov=%.1f phase=%.3f offset=%.2f gap=%.2f frame=%.2f speed=%.2f"),
+            Stage,Elapsed,Pose.Focus,Fov,T,Apart,Gap,Delta,Speed);
+        if(Stage==41)
+        {
+            if(Elapsed<.32f)return;
+            if(!Seated()){OK(false,TEXT("the ready model has its own item"));return;}
+            if(!OK(Ch->GetMesh()->GetMorphTarget(TEXT("Grip_R"))>.97f&&Ch->GetMesh()->GetMorphTarget(TEXT("Cup_L"))>.96f,
+                TEXT("right-handed ready pose has a closed and a cupped glove")))return;
+            Photo(TEXT("ready"));Inject(EKeys::RightMouseButton,true);Advance();return;
+        }
+        if(Stage==42)
+        {
+            if(!bObserved&&Pose.Focus>=.47f&&Pose.Focus<.85f)
+            {
+                if(!OK(Fov>36.4f&&Fov<88.1f&&Seated(),TEXT("pose and camera travel through intermediate frames")))return;
+                bObserved=true;Photo(TEXT("raising"));
+            }
+            if(Elapsed<.80f)return;
+            if(!OK(bObserved&&Pose.Focus>.99f&&FMath::IsNearlyEqual(Fov,36.f,.75f),TEXT("settled before reload")))return;
+            Inject(EKeys::R,true);Inject(EKeys::R,false);Advance();return;
+        }
+        if(Stage==43)
+        {
+            if(T>=.10f&&T<.18f&&!bObserved)Photo(TEXT("unfocus"));
+            if(T>=.25f&&T<.31f)Photo(TEXT("catch"));
+            if(!bObserved&&T>=.461f&&T<.60f)
+            {
+                if(!OK(Ch->bClose&&W.Activity==EFogActivity::Charge&&W.Charge==11&&W.Worn.Pouches==TArray<int32>{Full}&&
+                    Pose.Focus<.01f&&Fov>87.5f&&Apart>16.&&Gap<.6,TEXT("hold right, view opens, item rides with the solved hand, inventory unchanged")))return;
+                if(!OK(Ch->GetMesh()->GetMorphTarget(TEXT("Grip_L"))>.97f&&Ch->GetMesh()->GetMorphTarget(TEXT("Grip_R"))>.97f&&
+                    Ch->GetMesh()->GetMorphTarget(TEXT("Cup_L"))<.03f,TEXT("hand contact changes glove shape on the moving copy")))return;
+                bObserved=true;Photo(TEXT("transfer"));
+            }
+            if(T>=.658f&&T<.71f)Photo(TEXT("back"));
+            if(T>=.80f&&T<.86f)Photo(TEXT("seat"));
+            if(Elapsed<1.94f)return;
+            if(!OK(bObserved&&KitMin<.6f&&Seated()&&W.Charge==12&&W.Worn.Pouches==TArray<int32>{Supply(0,11)}&&
+                W.Activity==EFogActivity::None&&T<0&&Ch->bClose&&IsView(2),
+                TEXT("commit once, return the old item to the rig and recover the held view"))||!Look(2,TEXT("recover")))return;
+            Inject(EKeys::RightMouseButton,false);KitMin=0;Advance();return;
+        }
+        if(!bObserved&&Pose.Focus>.15f&&Pose.Focus<.58f){Photo(TEXT("lowering"));bObserved=true;}
+        if(Elapsed<.68f)return;
+        if(!OK(bObserved&&Pose.Focus<.001f&&Fov>87.8f&&Seated()&&KitPeak<315.f&&
+            W.Charge==12&&W.Worn.Pouches==TArray<int32>{Supply(0,11)},
+            FString::Printf(TEXT("normal release eases out, no doubled transaction, max travel %.2f"),KitPeak)))return;
+        Advance(29);return;
+    }
+    if(Stage==29)
+    {
+        if(Elapsed<.6f)return;
+        const int StoredView=FindPiece(W.Layout,Window,{});
+        FString Why;
+        const auto Before=W.Layout;
+        if(!OK(!FogService::InField(*Run,false,StoredView,Why)&&Before==W.Layout&&W.Worn.ViewStyle()==2,
+            TEXT("cannot mount a lens in a vest plate socket")))return;
+        auto Original=W;
+        FFogGrid FilledGrid(BagWidth,Ch->Pack()->Capacity);
+        if(!OK(StoredView>=0&&Run->FitBag(W,FilledGrid)&&FilledGrid.Tiles==W.Layout,TEXT("physical bag before capacity check")))return;
+        const int Filler=Supply(0,1,true);
+        while(FilledGrid.Insert(Filler))W.Spares.Add(Filler);
+        W.Layout=FilledGrid.Tiles;Run->ApplyCargo(W);
+        const auto Spares=W.Spares;
+        if(!OK(FilledGrid.Used()==FilledGrid.Capacity&&!FogService::InField(*Run,false,INDEX_NONE,Why,true)&&
+            Why==TEXT("背包没有空格。")&&W.Spares==Spares&&W.Layout==FilledGrid.Tiles&&W.Worn.ViewStyle()==2&&IsView(2),
+            TEXT("a full bag blocks removal without losing the model or contents")))return;
+        if(!OK(FogService::InField(*Run,false,StoredView,Why,true)&&W.Worn.ViewStyle()==1&&IsView(1)&&
+            W.Layout[StoredView].Kind==Far&&W.Layout.Num()==FilledGrid.Tiles.Num()&&
+            FogService::InField(*Run,false,StoredView,Why,true)&&W.Worn.ViewStyle()==2&&IsView(2)&&W.Layout==FilledGrid.Tiles,
+            TEXT("a reversible exchange fits exactly in the same occupied cell")))return;
+        W=MoveTemp(Original);Run->ApplyCargo(W);
+        Run->EndRound(EFogOutcome::Evacuated);Advance();return;
+    }
+    if(Stage==30)
+    {
+        if(!OK(S.bSaved&&Receipt(),TEXT("withdrawn gear and cargo are returned once after the controlled exit")))return;
+        EndBench();
+    }
+}
+#endif

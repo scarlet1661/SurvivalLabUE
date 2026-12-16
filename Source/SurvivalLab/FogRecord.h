@@ -9,8 +9,8 @@
 class AFogRun;
 class ARidgeCharacter;
 class ARidgeRivalController;
-enum class EFogPage : uint8 { Field, Depot, Warehouse, District, Inventory, Pause, Resolve, Confirm, Instructions, Contracts, Workshop, Transfer, Settings, SellConfirm, ExitGame, LinePlan, Loadout, Market, Bench, Health, Watch, Fabricate };
-enum class EFogActivity : uint8 { None, Search, Mend, Charge, Transcribe };
+enum class EFogPage : uint8 { Field, Depot, Warehouse, District, Inventory, Pause, Resolve, Confirm, Instructions, Contracts, Workshop, Transfer, Settings, SellConfirm, ExitGame, LinePlan, Loadout, Market, Bench, Health, Watch, Fabricate, Service };
+enum class EFogActivity : uint8 { None, Search, Mend, Charge, Transcribe, SwitchPrimary };
 enum class EFogOutcome : uint8 { Active, Evacuated, Lost, Expired, Abandoned };
 namespace Fog
 {
@@ -79,12 +79,21 @@ struct FFogLedger
     UPROPERTY(SaveGame) int32 Workshop=0;
     UPROPERTY(SaveGame) TArray<int32> Parts;
     UPROPERTY(SaveGame) int32 Recipe=-1;
+    UPROPERTY(SaveGame) TArray<int32> Supplies;
+    // Extra state for pieces still waiting for shelf space, never additional counts.
+    UPROPERTY(SaveGame) TArray<FFogTile> WaitingDetails;
     bool HasNote(int32 Bits)const{return (Journal&Bits)==Bits;}
     int32 Needed(int32 K)const;
     bool LastPart(int32 K)const;
-    FFogLedger(){Stock.Init(0,Fog::Slots);Completed.Init(0,Fog::Guilds);Modules.Init(0,Fog::Devices);Equipment.Init(0,FogStore::Parts-FogStore::Gear);Parts.Init(0,FogStore::Owned-FogStore::Parts);}
+    FFogLedger(){Stock.Init(0,Fog::Slots);Completed.Init(0,Fog::Guilds);Modules.Init(0,Fog::Devices);Equipment.Init(0,FogStore::Parts-FogStore::Gear);Parts.Init(0,FogStore::Plates-FogStore::Parts);Supplies.Init(0,FogStore::Owned-FogStore::Plates);}
     int32 Standing()const;
-    int32 SaveFormat()const{return 5;}
+    int32 SaveFormat()const{return 7;}
+    FString V5Key()const;
+    bool HasPiece(int32 K,const FFogSpec& State)const;
+    bool Withdraw(int32 K,const FFogSpec& State=FFogSpec{});
+    bool Deposit(int32 K,const FFogSpec& State=FFogSpec{});
+    FFogSpec PreferredPiece(int32 K)const;
+    int32& Units(int32 K);
     FString V4Key()const;
     FString LegacyKey()const;
     int32 Capacity()const{return FogStore::DepotWidth*(8+Tier*2+int32((Workshop&1)!=0));}
@@ -100,7 +109,7 @@ struct FFogLedger
     int32 SparePatch()const{return LineRuns>=3?1:0;}
     FString OldKey()const;
     bool Valid()const;
-    FString Key()const;
+    FString Key(int32 Version=7)const;
     int32 Value()const;
     int32 Quantity()const;
 };
@@ -128,6 +137,17 @@ struct FFogCache
     uint8 Equipment=0;
     FFogEquipment Rating;
     TArray<int32> Extras;
+    TArray<FFogTile> ExtraDetails;
+    // Authoritative contents remain Contents, Equipment, Extras and the relay record.
+    // Positions survive closing the box, other runners and a return to this round.
+    TArray<FFogTile> Placement;
+    int32 ShelfLimit=0;
+    FFogGrid Shelf(bool WithMail);
+    bool CanReceive(const FFogTile& Unit,bool WithMail,FFogGrid& Trial);
+    bool HasExtra(int32 Kind,const FFogSpec& Spec)const;
+    FFogSpec PeekExtra(int32 K)const;
+    void AddExtra(int32 K,const FFogSpec& Spec);
+    void RemoveExtra(int32 K,const FFogSpec* Exact=nullptr);
     int32 StockCount(int32 K)const;
     TArray<int32> Picks()const;
     int32 Rank(int32 I)const{return (Equipment&(1<<I))?FMath::Max(1,Rating.Rank[I]):0;}
@@ -149,10 +169,26 @@ struct FFogRunner
     FFogEquipment Worn;
     TArray<int32> Spares;
     TArray<FFogTile> Layout,Vault;
+    TArray<FFogSpec> Unissued;
     bool bMagazine=false,bLoanMagazine=false;
-    // Absorbed protection is spent for the sortie. Reapplying a layer cannot heal it.
-    float VestWear=0;
-    float VestLeft(int32 Tier)const{return FMath::Max(0.f,25.f*Tier-VestWear);}
+    int32 OtherMagazine=INDEX_NONE;
+    bool bOtherLoan=false;
+    void SwapPrimaries();
+    void LoadOther();
+    float WornMass()const;
+    int32 MountedSupply(int32 Slot)const
+    {
+        return Slot==FogStore::OtherPrimary?OtherMagazine:
+            Slot==FogStore::Primary&&bMagazine?FogStore::Supply(LoadedType,Charge):INDEX_NONE;
+    }
+    int32 LoadedType=0,NextSupply=INDEX_NONE,MarkedTags=0;
+    int32 CarrierLeft()const{return Worn.Shell(FogStore::Vest);}
+    int32 SafetyMargin()const;
+    int32 LastZone=0;
+    int32 LastFamily=-1;
+    int32 LastDamage=0;
+    int32 LastStopped=0;
+    bool bLastThrough=false;
     int32 ProtectedCount(int32 K)const;
     int32 SavedValue()const;
     int32 SafeCount()const;
@@ -172,9 +208,9 @@ struct FFogRunner
     FVector HeardFrom=FVector::ZeroVector;
     int32 Exit=-1,ActivityNode=-1,Protected=-1,Order=0,Decision=0,Target=-1;
     int32 Switches=0,Actions=0;
-    float ScreenEnd=-10,ScreenReady=0,LastBlocked=-10,HeardAt=-1000;
-    int32 Blocked=0;
-    float Link=100,Shield=0,Waiting=0,LastHit=-10,NextSignal=0,NextPlan=0,GoalStart=0,LastMoved=0;
+    static constexpr float RushCost=18.f;
+    float RushUntil=-10,RushReady=0,HeardAt=-1000;
+    float Link=100,Waiting=0,LastHit=-10,NextSignal=0,NextPlan=0,GoalStart=0,LastMoved=0;
     float ActivityLeft=0,ActivityTime=0,ToolReady=0;
     FVector Watched=FVector::ZeroVector;
     TArray<int32> Cargo;
@@ -198,7 +234,20 @@ struct FFogPulse
     FVector At=FVector::ZeroVector,Travel=FVector::ZeroVector;
     int32 Source=-1;
     float Age=0;
+    int32 Family=0,Rating=1,Style=0;
 };
+enum class EFogZone : uint8 { Front, Back, Side, Head, Limb };
+struct FFogImpact
+{
+    int32 Damage=0,Stopped=0;
+    bool bThrough=false;
+};
+namespace FogStore
+{
+    EFogZone Region(const ARidgeCharacter* Body,FVector At,FVector Motion);
+    FFogImpact Impact(FFogEquipment& Outfit,EFogZone Zone,int32 Family,int32 Rank);
+    const TCHAR* ZoneName(EFogZone Zone);
+}
 struct FFogTrace
 {
     FVector From,To;
@@ -254,6 +303,7 @@ struct FFogRound
     TArray<FFogTrace> Trails;
     TArray<FVector> Trail;
     TArray<FString> Events;
+    bool bReceiptValid=true;
     FFogLedger Pending;
     FRandomStream Random;
     void News(const FString& Text);
@@ -274,7 +324,7 @@ public:
     bool CanBorrow()const;
     bool Borrow();
     int32 BestRank(int32 I)const;
-    bool Choose(int32 I,int32 Rank);
+    bool Choose(int32 I,int32 Rank,int32 Tile=INDEX_NONE);
     bool AddSupply(int32 K);
     bool ChooseSet();
     bool Buy(int32 K);
@@ -282,7 +332,7 @@ public:
     bool Trade(int32 K,int32 Index=INDEX_NONE);
     bool Sort();
     bool FitReady()const;
-    bool Refill();
+    bool Refill(int32 Preferred=INDEX_NONE);
     TWeakObjectPtr<AFogRun> ActiveRun;
     bool bLoaded=false,bWriteBlocked=false,bPractice=false,bBackToCamp=true;
     bool bTrackLine=false;

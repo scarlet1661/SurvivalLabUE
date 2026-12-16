@@ -13,12 +13,14 @@ int32 AFogRun::Near(const FFogRunner& Who,bool bIncludeExits)const
     if(!Who.Body.IsValid())return -1;
     const FVector Feet=Who.Body->FootPoint();
     int32 Result=-1;double Best=DBL_MAX;
+    const int Pinned=Who.Id==0&&Local&&Local->Page==EFogPage::Transfer?Local->SearchId:INDEX_NONE;
     for(const auto& Pair:Points)
     {
         const int32 I=Pair.Key;
+        if(Pinned>=0&&I!=Pinned)continue;
         const bool Exit=I>=Fog::West&&I<=Fog::Air;
         if(I==Fog::Shuttle||(Exit&&!bIncludeExits))continue;
-        if(I>=Fog::FirstDrop)
+        if(I>=Fog::FirstDrop&&I!=Pinned)
         {
             const auto* Bin=R().Cache(I);
             if(!Bin||(Bin->Contents.IsEmpty()&&!Bin->Equipment&&Bin->Extras.IsEmpty()&&!MailAt(I)))continue;
@@ -132,6 +134,7 @@ FString AFogRun::Prompt()const
     if(Ch.Activity==EFogActivity::Transcribe)return R().MapId?TEXT("拓印回执     F  取消"):TEXT("抄录频段     F  取消");
     if(Ch.Activity==EFogActivity::Search)return TEXT("搜索中     F  取消");
     if(Ch.Activity==EFogActivity::Mend)return TEXT("正在急救");
+    if(Ch.Activity==EFogActivity::SwitchPrimary)return TEXT("切换主武器");
     if(Ch.Activity==EFogActivity::Charge)return TEXT("更换弹匣");
     const int32 Id=Near(Ch);
     if(Id<0)return WatchPrompt();
@@ -178,6 +181,14 @@ void AFogRun::Abort(FFogRunner& Who)
 {
     if(auto* C=R().Cache(Who.ActivityNode);C&&C->ClaimedBy==Who.Id)C->ClaimedBy=-1;
     if(Who.Activity==EFogActivity::Transcribe&&Who.Body.IsValid())Who.Body->Pose.DeskReach=0;
+    if(Who.Activity==EFogActivity::SwitchPrimary&&Who.Body.IsValid())Who.Body->Pose.DrawPhase=-1.f;
+    if(Who.Activity==EFogActivity::Charge&&Who.Body.IsValid())
+    {
+        // A cancelled exchange never commits. Return the hand along its current path.
+        auto* Ch=Who.Body.Get();
+        Ch->IncomingMagazine=Ch->WornMagazine;
+        Ch->bReturningMagazine=Ch->Pose.ReloadPhase>=0.f;
+    }
     Who.ClearAction();
 }
 bool AFogRun::EquipFound(int32 NodeId,uint8 Requested)
@@ -187,6 +198,8 @@ bool AFogRun::EquipFound(int32 NodeId,uint8 Requested)
     auto* C=R().Cache(NodeId);
     if(!Me.IsActive()||!Me.Body.IsValid()||Me.Body->Transit.IsBusy()||Me.Activity!=EFogActivity::None||
         !C||!C->bSearched||C->ClaimedBy>=0||Near(Me)!=NodeId)return false;
+    if(Requested==Fog::LinkUnit&&Me.bEquipped&&!Me.Worn.Rank[FogStore::OtherPrimary]&&C->Rank(FogStore::Primary))
+        return ChangeWear(FogStore::Kind(FogStore::Primary,C->Rank(FogStore::Primary)),NodeId);
     const uint8 Grant=C->Equipment&Me.MissingGear()&Requested;
     if(!Grant)return false;
     const int Previous=Me.Worn.Appearance();
@@ -195,7 +208,7 @@ bool AFogRun::EquipFound(int32 NodeId,uint8 Requested)
     {
         Me.Worn.Rank[FogStore::Pack]=C->Rank(FogStore::Pack);
         Me.bHasPack=true;Me.Module=R().Outfit;
-        UpdateCapacity(Me);StockPack(Me);ApplyCargo(Me);
+        UpdateCapacity(Me);ApplyCargo(Me);
         C->Equipment&=~Fog::FieldPack;
     }
     for(int I=2;I<FogStore::Slots;++I)
@@ -206,7 +219,7 @@ bool AFogRun::EquipFound(int32 NodeId,uint8 Requested)
             Notify(0,TEXT("请先取消基地保险仓标记，再穿戴保险箱。"));continue;
         }
         Me.Worn.Rank[I]=C->Rank(I);C->Equipment&=~(1<<I);
-        if(I==FogStore::Vest)Me.Shield+=Me.VestLeft(Me.Worn.Rank[I]);
+        Me.Worn.Details[I]=C->Rating.Details[I];C->Rating.Details[I]={};
     }
     if(Grant&Fog::LinkUnit)
     {
@@ -216,7 +229,8 @@ bool AFogRun::EquipFound(int32 NodeId,uint8 Requested)
         if(Room&&Bag->Change(ERidgeItem::Scanner,1))
         {
             Me.Worn.Rank[FogStore::Primary]=C->Rank(FogStore::Primary);
-            C->Equipment&=~Fog::LinkUnit;
+            Me.Worn.Details[FogStore::Primary]=C->Rating.Details[FogStore::Primary];
+            C->Rating.Details[FogStore::Primary]={};C->Equipment&=~Fog::LinkUnit;
             Bag->bScanner=true;
             // The case contains real, finite magazines. Move only the ones we can carry.
             LoadMag(Me);
@@ -235,9 +249,14 @@ bool AFogRun::EquipFound(int32 NodeId,uint8 Requested)
         }
     }
     if(Before==C->Equipment)return false;
+    if(Grant&Fog::FieldPack)
+    {
+        StockPack(Me);
+        C=R().Cache(NodeId); // a spare plate may have produced a new ground cache
+    }
     ApplyCargo(Me);
-    if(auto* P=Node(NodeId))P->ShowStock(*C,NodeId>=Fog::FirstDrop&&!C->bSupply);
-    Me.Body->Dress(Me.Worn.Appearance());
+    if(auto* P=Node(NodeId);C&&P)P->ShowStock(*C,NodeId>=Fog::FirstDrop&&!C->bSupply);
+    Me.Body->DressOutfit(Me.Worn,false,Me.OtherMagazine);
     Me.Body->RefreshFieldProp();Me.Body->GearCue(Previous);
     Notify(0,Me.bEquipped&&!Me.Charge?TEXT("步枪已装备，缺弹药。"):TEXT("装备已穿戴"));
     return true;
@@ -421,12 +440,18 @@ void AFogRun::Drop(FFogRunner& Who)
     }
     C.Contents=MoveTemp(Who.Cargo);
     C.Extras=MoveTemp(Who.Spares);
-    if(Who.bMagazine&&!Who.bLoanMagazine)C.Extras.Add(FogStore::Mag+Who.Charge);
+    for(const auto& T:Who.Layout)if(!T.State.Plain())C.ExtraDetails.Emplace(T.Kind,INDEX_NONE,false,T.State);
+    Who.Layout.Reset();
+    if(Who.bMagazine&&!Who.bLoanMagazine)C.Extras.Add(FogStore::Supply(Who.LoadedType,Who.Charge));
+    if(Who.Worn.Rank[FogStore::OtherPrimary]>0)
+        C.AddExtra(FogStore::Kind(FogStore::Primary,Who.Worn.Rank[FogStore::OtherPrimary]),Who.Worn.Details[FogStore::OtherPrimary]);
+    if(Who.OtherMagazine>=0&&!Who.bOtherLoan)C.Extras.Add(Who.OtherMagazine);
+    Who.OtherMagazine=INDEX_NONE;Who.bOtherLoan=false;
     C.Extras.Append(Who.Worn.Pouches);
     for(int I=0;I<FogStore::Safe;++I)
     {
         if(Who.Worn.Rank[I]<=0)continue;
-        C.Equipment|=1<<I;C.Rating.Rank[I]=Who.Worn.Rank[I];
+        C.Equipment|=1<<I;C.Rating.Rank[I]=Who.Worn.Rank[I];C.Rating.Details[I]=Who.Worn.Details[I];
     }
     Who.Worn=FFogEquipment{};Who.bMagazine=false;Who.Charge=0;
     C.bSearched=true;C.Opening=1;
@@ -447,12 +472,24 @@ void AFogRun::Action(int32 Id,EFogActivity Kind)
     else if(Kind==EFogActivity::Charge)
     {
         if(!Who.bEquipped){Notify(Id,TEXT("请先在箱内装备步枪。"));return;}
-        if(Who.Charge>=12)return;
+        if(Who.NextSupply>=0&&!Who.Worn.Pouches.Contains(Who.NextSupply))
+        {Who.NextSupply=INDEX_NONE;Notify(Id,TEXT("所选备用匣已移动，请重新选择。"));return;}
+        if(Who.Charge>=12&&Who.NextSupply<0)return;
         const int M=Who.ReadyMag();
         const int Spare=M<0?0:FogStore::Rounds(Who.Worn.Pouches[M]);
-        const bool Loose=Who.Worn.Pouches.ContainsByPredicate([](int K){return FogStore::IsBox(K);});
-        if(Spare<=Who.Charge&&!(Loose&&((Who.bMagazine&&!Who.bLoanMagazine)||M>=0)))
+        const bool Loose=Who.Worn.Pouches.ContainsByPredicate([&](int K)
+        {return FogStore::IsBox(K)&&(!Who.Charge||FogStore::Family(K)==Who.LoadedType);});
+        if(Who.NextSupply<0&&Spare<=Who.Charge&&!(Loose&&((Who.bMagazine&&!Who.bLoanMagazine)||M>=0)))
         {Notify(Id,TEXT("快取区没有可用弹药。按 G 搜取补给。"));return;}
+        // Resolve the appearance on a value copy using the real inventory rules.
+        // Only the completion event is allowed to consume the selected item.
+        auto Preview=Who;
+        if(!LoadMag(Preview)){Notify(Id,TEXT("快取区没有可用弹药。按 G 搜取补给。"));return;}
+        Ch->WornMagazine=Who.bMagazine?Who.LoadedType:INDEX_NONE;
+        Ch->IncomingMagazine=Preview.LoadedType;
+        Ch->bReturningMagazine=false;
+        Ch->Pose.ReloadPhase=0.f;
+        if(Id==0&&Local)Local->MessageEnd=0;
         Who.ActivityLeft=Who.ActivityTime=Who.Module==Fog::Coupler?.8f:1.23f;Ch->Cue(TEXT("links"),.32f);
     }
     else return;

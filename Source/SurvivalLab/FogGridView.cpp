@@ -1,3 +1,4 @@
+#include "FogService.h"
 #include "RidgeController.h"
 #include "FogRun.h"
 #include "FogCareer.h"
@@ -38,8 +39,25 @@ bool ARidgeHUD::OverDiscard(FVector2D Point)const
 }
 bool ARidgeHUD::BeginDrag(ARidgeController* PC,FVector2D Point)
 {
-    if(CellSide<1||PC->Page!=BoardPage)return false;
+    if(PC->Page!=BoardPage)return false;
     GrabCell=FIntPoint::ZeroValue;
+    if(PC->Page==EFogPage::Transfer)
+    {
+        const int Hit=SearchCellAt(Point);
+        const int Pick=SearchBoard.At(Hit);
+        if(SearchBoard.Tiles.IsValidIndex(Pick))
+        {
+            auto* Run=PC->Fog();
+            if(!Run||!Run->bReady||Run->R().bEnded||SearchSerial<0||PC->SearchId!=SearchSerial)return false;
+            const auto& T=SearchBoard.Tiles[Pick];
+            PC->MessageEnd=0;PC->PickRow(T.Kind);PC->SearchPick=Pick;
+            DragSearch=Pick;bTurnTile=T.bTurned;
+            GrabCell=FIntPoint(Hit%SearchBoard.Width-T.Cell%SearchBoard.Width,Hit/SearchBoard.Width-T.Cell/SearchBoard.Width);
+            if(PC->Runner())PC->Runner()->ItemCue(T.Kind);
+            return true;
+        }
+    }
+    if(CellSide<1)return false;
     const int Cell=DropAt(Point);
     const int Item=Board.At(Cell);
     if(!Board.Tiles.IsValidIndex(Item))return false;
@@ -56,23 +74,26 @@ bool ARidgeHUD::BeginDrag(ARidgeController* PC,FVector2D Point)
     GrabCell=FIntPoint(Cell%Board.Width-T.Cell%Board.Width,Cell/Board.Width-T.Cell/Board.Width);
     return true;
 }
-bool ARidgeHUD::AtWearSlot(FVector2D Point,int32 Kind)const
+int32 ARidgeHUD::WearSlotAt(FVector2D Point,int32 Kind)const
 {
-    if((BoardPage!=EFogPage::Inventory&&BoardPage!=EFogPage::Transfer)||!FogStore::IsGear(Kind))return false;
+    using namespace FogStore;
+    if((BoardPage!=EFogPage::Inventory&&BoardPage!=EFogPage::Transfer)||!IsGear(Kind))return INDEX_NONE;
     for(const auto& B:Buttons)
     {
-        if(B.Key!=EKeys::BackSpace||B.Index!=FogStore::SlotOf(Kind))continue;
+        if(B.Key!=EKeys::BackSpace||!FMath::IsWithin(B.Index,0,WearSlots)||FamilySlot(B.Index)!=SlotOf(Kind))continue;
         const auto D=Point-B.P;
-        return D.X>=0&&D.Y>=0&&D.X<B.Size.X&&D.Y<B.Size.Y;
+        if(D.X>=0&&D.Y>=0&&D.X<B.Size.X&&D.Y<B.Size.Y)return B.Index;
     }
-    return false;
+    return INDEX_NONE;
 }
 void ARidgeHUD::ReleaseDrag(ARidgeController* PC,FVector2D Point)
 {
+    if(PC&&PC->Page==EFogPage::Transfer&&ReleaseSearch(PC,Point)){CancelDrag();return;}
     const int Item=DragIndex,Quick=DragQuick,Wear=DragWear,SourceKind=DragKind;
+    const FFogSpec SourceSpec=DragSpec;
     CancelDrag();
     if(!PC)return;
-    if(PC->Page==EFogPage::Inventory)
+    if(PC->Page==EFogPage::Inventory||(PC->Page==EFogPage::Transfer&&Wear>=0))
     {
         auto* Run=PC->Fog();
         if(BoardPage!=PC->Page||!Run||!Run->bReady||Run->R().bEnded)return;
@@ -80,13 +101,35 @@ void ARidgeHUD::ReleaseDrag(ARidgeController* PC,FVector2D Point)
         if(W.Layout!=Board.Tiles)return;
         if(Wear!=INDEX_NONE)
         {
-            if(PC->WearPick!=Wear||!FogStore::IsGear(SourceKind)||FogStore::SlotOf(SourceKind)!=Wear||
+            if(PC->WearPick!=Wear||!FogStore::IsGear(SourceKind)||!FMath::IsWithin(Wear,0,FogStore::WearSlots)||
+               FogStore::SlotOf(SourceKind)!=FogStore::FamilySlot(Wear)||W.Worn.Details[Wear]!=SourceSpec||
                W.Worn.Rank[Wear]!=FogStore::GradeOf(SourceKind))return;
             if(OverDiscard(Point)){PC->FogKey(EKeys::Delete);return;}
+            const int Over=WearSlotAt(Point,SourceKind);
+            if(Over>=0&&FogStore::FamilySlot(Wear)==FogStore::Primary)
+            {
+                if(Over!=Wear)
+                {
+                    // Move between the two cards without changing what is held.
+                    Run->Player().Worn.bSecondActive=!W.Worn.bSecondActive;
+                    PC->PickRow(INDEX_NONE);
+                }
+                else if(Wear==FogStore::OtherPrimary&&Run->SelectPrimary(true))
+                {
+                    PC->PickRow(SourceKind);
+                    PC->WearPick=FogStore::Primary;
+                }
+                return;
+            }
+            if(PC->Page==EFogPage::Transfer&&Over==Wear)
+            {
+                if(Run->ChangeWear(SourceKind,INDEX_NONE,true,INDEX_NONE,nullptr,false,nullptr,Wear))PC->PickRow(INDEX_NONE);
+                return;
+            }
             const int Cell=DropAt(Point);
             if(Cell==INDEX_NONE)return;
-            const FFogTile Drop(SourceKind,Cell,bTurnTile);
-            if(Run->ChangeWear(SourceKind,INDEX_NONE,true,INDEX_NONE,&Drop))
+            const FFogTile Drop(SourceKind,Cell,bTurnTile,W.Worn.Details[Wear]);
+            if(Run->ChangeWear(SourceKind,INDEX_NONE,true,INDEX_NONE,&Drop,false,nullptr,Wear))
             {
                 PC->PickRow(SourceKind);
                 PC->BagPick=W.Layout.IndexOfByKey(Drop);
@@ -157,7 +200,7 @@ void ARidgeHUD::ReleaseDrag(ARidgeController* PC,FVector2D Point)
     if(AtWearSlot(Point,What))
     {
         auto* Run=PC->Fog();
-        if(Run&&Run->bReady&&!Run->R().bEnded&&Run->Player().Layout==Board.Tiles&&Run->ChangeWear(What,INDEX_NONE,false,Item))
+        if(Run&&Run->bReady&&!Run->R().bEnded&&Run->Player().Layout==Board.Tiles&&Run->ChangeWear(What,INDEX_NONE,false,Item,nullptr,false,nullptr,WearSlotAt(Point,What)))
             PC->PickRow(0);
         return;
     }
@@ -206,23 +249,31 @@ void ARidgeHUD::DrawTile(const FFogTile& T,int Cols,float X,float Y,float Side,b
     }
     float D=FMath::Min(W,H)-2;
     const float Shift=H>W*1.25f?6.f:0.f;
-    Model(FogStore::Model(T.Kind),A+(W-D)*.5f,B+(H-D)*.5f-Shift,D);
+    if(T.bTurned||(Gear&&FogStore::SlotOf(T.Kind)==FogStore::Primary))
+        TileModel(FogService::CurrentModel(T.Kind,T.State),A+2,B+2,W-4,H-4,T.bTurned);
+    else Model(FogService::CurrentModel(T.Kind,T.State),A+(W-D)*.5f,B+(H-D)*.5f-Shift,D);
     const int SizePx=Side<41?12:14;
+    const int Max=FogStore::Endurance(T.Kind);
+    if(Max)
+    {
+        const float Part=1.f-float(T.State.Wear)/Max;
+        Meter(A+2,B+3,W-4,3,Part,Part>.45f?Moss:Warm);
+    }
     if(T.Kind==FogStore::Belt)
     {
         Panel(A,B+H-17,W,17,Veil);
         Type(TEXT("随身"),A+1,B+H-9,W-2,SizePx,Ash,Body,.5f);
     }
-    else if(Stock||Gear)
+    else if(Stock||Gear||FogStore::IsInsert(T.Kind))
     {
-        const auto S=Stock?LexToString(FogStore::Rounds(T.Kind)):FString::ChrN(FogStore::GradeOf(T.Kind),'I');
+        const auto S=Stock?LexToString(FogStore::Rounds(T.Kind)):Max?LexToString(FogStore::Effective(T.Kind,T.State.Wear)):FString::ChrN(FogStore::GradeOf(T.Kind),'I');
         const float Bar=FMath::Min(W,Side<41?21.f:29.f);
         Panel(A+W-Bar,B+H-16,Bar,16,Veil);
         Type(S,A+W-Bar+1,B+H-8,Bar-2,SizePx,Stock?Ivory:Warm,Dial,.5f);
     }
     if((W>94&&H>60)||(W>88&&H>=37&&!Stock))
     {
-        Type(FogStore::Label(T.Kind),A+5,B+H-11,W-(Gear?36:10),14,Paper,Body);
+        Type(FogStore::Label(T.Kind),A+5,B+H-11,W-(Gear||Max||Stock?36:10),14,Paper,Body);
     }
 }
 void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float Y,float Side,int Chosen,
@@ -246,7 +297,8 @@ void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float
         if(Locked)Ink(U+8,V+Side-8,U+Side-8,V+8,Rule);
     }
     int Hot=-1;
-    if(Interactive||(SafeSide>0 && &Grid==&SafeBoard))
+    const bool Search=&Grid==&SearchBoard;
+    if(Interactive||Search||(SafeSide>0 && &Grid==&SafeBoard))
     {
         const auto Rel=(CursorPos-FVector2D(X,Y))/Side;
         if(Rel.X>=0&&Rel.X<Grid.Width&&Rel.Y>=0&&Rel.Y<Rows)
@@ -254,9 +306,10 @@ void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float
     }
     for(int I=0;I<Grid.Tiles.Num();++I)
     {
-        if(Interactive&&I==DragIndex)continue;
+        if((Interactive&&I==DragIndex)||(Search&&I==DragSearch))continue;
         DrawTile(Grid.Tiles[I],Grid.Width,X,Y,Side,I==Chosen,I==Hot,false);
     }
+    if(PC->Page==EFogPage::Transfer)return;
     if(Interactive&&(Grid.Tiles.IsValidIndex(DragIndex)||DragQuick!=INDEX_NONE||DragWear!=INDEX_NONE))
     {
         if(DragQuick!=INDEX_NONE&&OverQuick(CursorPos))return;
@@ -277,14 +330,14 @@ void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float
             }
             else
             {
-                Model(FogStore::Model(T.Kind),CursorPos.X-21,CursorPos.Y-21,42);
+                Model(FogService::CurrentModel(T.Kind,T.State),CursorPos.X-21,CursorPos.Y-21,42);
                 Panel(SafeAt.X+At%SafeBoard.Width*SafeSide,SafeAt.Y+At/SafeBoard.Width*SafeSide,SafeSide-1,SafeSide-1,Opacity(Hue,.43f));
             }
             return;
         }
         if(OverDiscard(CursorPos)||AtWearSlot(CursorPos,T.Kind)||(OverQuick(CursorPos)&&(FogStore::IsMag(T.Kind)||FogStore::IsBox(T.Kind))))
         {
-            Model(FogStore::Model(T.Kind),CursorPos.X-26,CursorPos.Y-26,52);
+            Model(FogService::CurrentModel(T.Kind,T.State),CursorPos.X-26,CursorPos.Y-26,52);
             return;
         }
         int Skip=DragIndex;

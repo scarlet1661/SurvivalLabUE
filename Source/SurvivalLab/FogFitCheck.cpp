@@ -59,7 +59,7 @@ void ARidgeController::InspectBench()
                   TEXT("inspect character through inventory body control")))return;
         PickRow(Vest);Advance();return;
     case 82:
-        if(!Check(Linked()&&Me.Worn.Wardrobe()==255&&Me.Shield>0&&Me.Shield<75,
+        if(!Check(Linked()&&Me.Worn.Wardrobe()==255&&Me.CarrierLeft()>0&&Me.CarrierLeft()<75,
                   TEXT("display reproduces all live gear, including the damaged vest")))return;
         if(Render)TakeFrame(TEXT("kit-10-body"));
         Advance();return;

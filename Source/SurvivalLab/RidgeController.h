@@ -52,6 +52,14 @@ public:
     bool bChangingWorld=false;
     bool bStartDepot=false;
     int32 Choice=0;
+    EFogPage ServiceReturn{};
+    int32 ServiceRow=0,ServiceTier=2,ServicePage=0,ServicePick=0,ServiceTile=INDEX_NONE;
+    int32 ServiceRevision=INDEX_NONE,ServiceCount=0,ServiceIndex=0;
+    bool bRearPlate=false,bSightPage=false,bTrySight=false;
+    FString ServiceNote;
+    void OpenService(int32 Item=INDEX_NONE,int32 Target=INDEX_NONE);
+    void SelectService(int32 Group,int32 Option,int32 Preferred=INDEX_NONE);
+    bool ServiceKey(FKey Key);
     int32 WorkGroup=0,WorkPending=-1,WorkRevision=-1;
     bool bProcessMissing=false;
     int32 SaleItem=-1,SaleRow=-1,SaleRevision=-1;
@@ -68,10 +76,11 @@ public:
     double ReplyUntil=0.;
     int32 UpgradeTo=2;
     int32 BagPick=INDEX_NONE,WearPick=INDEX_NONE;
+    int32 SearchId=INDEX_NONE,SearchPick=INDEX_NONE;
     bool bItemInfo=false;
     bool LiveKit()const;
     int32 CompareTier=0,PendingPin=INDEX_NONE;
-    bool bInspectFit=false,bFitDrag=false,bFitMoved=false;
+    bool bInspectFit=false,bFitDrag=false,bFitMoved=false,bEditOther=false;
     float FitYaw=0,FitGrabYaw=0;
     FVector2D FitGrab=FVector2D::ZeroVector;
     void BeginFitDrag(FVector2D At,int32 Pin=INDEX_NONE);
@@ -157,6 +166,8 @@ public:
     void FogBench();
     void WatchBench();
     void FabricationBench();
+    void ServiceBench();
+    void VisorBench();
     void WatchSaveBench();
     void WatchRouteBench();
     void CareerBench();
@@ -196,6 +207,9 @@ public:
     UPROPERTY(Transient) TObjectPtr<AActor> Studio;
     UPROPERTY(Transient) TObjectPtr<class USceneCaptureComponent2D> DetailLens;
     UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMeshComponent>> Samples;
+    UPROPERTY(Transient) TObjectPtr<class USceneCaptureComponent2D> TryLens;
+    UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> TryObject;
+    int32 TrySample=-1;
     int32 LastSample=-1;
     int32 LastTurn=-1000;
     UPROPERTY(Transient) TArray<TObjectPtr<class USceneCaptureComponent2D>> PendingDisplays;
@@ -211,9 +225,15 @@ public:
     UPROPERTY(Transient) TObjectPtr<class USkeletalMeshComponent> Stand;
     UPROPERTY(Transient) TArray<TObjectPtr<class USkeletalMeshComponent>> StandLayers;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> StandItem;
-    int32 StandCode=-3;
+    UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> StandMagazine;
+    int32 StandCode=-3,StandMagazineCode=-3,FitMagazineCode=-3;
+    UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> StandSlung;
+    UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> StandSlungMagazine;
+    int32 StandOther=-3,StandOtherLoad=-3,FitOther=-3,FitOtherLoad=-3;
+    FVector2D OtherPin=FVector2D::ZeroVector;
     TArray<FVector2D> LivePins;
     float LiveSpan=0;
+    uint64 StandFrame=0;
     bool PrepareStand(ARidgeCharacter* Ch);
     int32 FitCode=-3,FitDetail=-1;
     float FitAzimuth=0;
@@ -224,6 +244,8 @@ public:
     void BuildDisplays();
     void FinishDisplays();
     void Model(int32 Index,float X,float Y,float D);
+    void TileModel(int32 Index,float X,float Y,float W,float H,bool Turned);
+    void PrimaryCard(const FFogEquipment& Outfit,const struct FFogRunner* W,int32 Card,float X,float Y,float D,float H,bool Focus,bool Target,bool Plan=false);
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> Symbols;
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> RidgePlan;
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> BasinPlan;
@@ -249,6 +271,15 @@ public:
     float CellSide=0;
     FFogGrid Board{1,0};
     EFogPage BoardPage{};
+    FFogGrid SearchBoard{1,0};
+    FVector2D SearchAt=FVector2D::ZeroVector;
+    float SearchSide=0;
+    int32 SearchSerial=INDEX_NONE,DragSearch=INDEX_NONE;
+    FFogSpec DragSpec;
+    int32 SearchCellAt(FVector2D Point)const;
+    bool ReleaseSearch(ARidgeController* PC,FVector2D Point);
+    void DrawSearchDrag(ARidgeController* PC);
+    void SearchPanel(ARidgeController* PC,AFogRun* Run,float X,float Y);
     int32 DragIndex=INDEX_NONE;
     int32 DragQuick=INDEX_NONE,DragWear=INDEX_NONE,DragKind=INDEX_NONE;
     FVector2D DiscardAt=FVector2D::ZeroVector;
@@ -261,14 +292,15 @@ public:
     FFogGrid SafeBoard{1,0};
     int32 SafeCellAt(FVector2D Point)const;
     FFogTile SafeDrop(int32 Kind,int32 Hovered)const;
-    bool Dragging()const{return DragIndex!=INDEX_NONE||DragQuick!=INDEX_NONE||DragWear!=INDEX_NONE;}
+    bool Dragging()const{return DragSearch!=INDEX_NONE||DragIndex!=INDEX_NONE||DragQuick!=INDEX_NONE||DragWear!=INDEX_NONE;}
     FIntPoint GrabCell=FIntPoint::ZeroValue;
     bool bTurnTile=false;
     bool BeginDrag(ARidgeController* PC,FVector2D Point);
     void ReleaseDrag(ARidgeController* PC,FVector2D Point);
-    void CancelDrag(){DragIndex=DragQuick=DragWear=DragKind=INDEX_NONE;}
+    void CancelDrag(){DragSearch=DragIndex=DragQuick=DragWear=DragKind=INDEX_NONE;DragSpec={};}
     int32 DropAt(FVector2D Point)const;
-    bool AtWearSlot(FVector2D Point,int32 Kind)const;
+    int32 WearSlotAt(FVector2D Point,int32 Kind)const;
+    bool AtWearSlot(FVector2D Point,int32 Kind)const{return WearSlotAt(Point,Kind)!=INDEX_NONE;}
     void DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float Y,float Side,int Selected,
         FLinearColor Tint,bool Interactive=true,int32 BaseCells=INDEX_NONE);
     void DrawTile(const FFogTile& Tile,int WidthInCells,float X,float Y,float Side,bool Selected,bool Hover,bool Drifting);
@@ -285,6 +317,7 @@ public:
     void Departure(ARidgeController* PC);
     void WorkDesk(ARidgeController* PC);
     void NightDesk(ARidgeController* PC);
+    void TryView(int32 SampleId,int32 VariantId,float X,float Y,float W,float H);
     void NightScene(int32 Bits,float X,float Y,float W,float H);
     UPROPERTY(Transient) TObjectPtr<class USceneCaptureComponent2D> BerthLens;
     UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> BerthSurface;
@@ -303,6 +336,7 @@ public:
     void PaperWindow(float X,float Y,float W,float H,const FString& Name,const FString& Code);
     void FogField(ARidgeController* PC,AFogRun* Run);
     void FieldKit(ARidgeController* PC,AFogRun* Run);
+    void ServiceDesk(ARidgeController* PC,AFogRun* Run);
     void PouchStrip(ARidgeController* PC,AFogRun* Run,float B,float TopY,float Length);
     void QuickPanel(ARidgeController* PC,AFogRun* Run,float B,float T,float Length);
     void FogInventory(ARidgeController* PC,AFogRun* Run);

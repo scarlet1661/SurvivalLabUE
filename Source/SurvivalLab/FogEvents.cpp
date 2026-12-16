@@ -146,7 +146,7 @@ bool AFogRun::SwapItem(FFogRunner& Who,FFogCache& Bin,int32 Index)
 int32 AFogRun::RivalContract(FFogRunner& W,float Reserve)
 {
     auto& S=R();
-    if(Reserve<32||W.Link+W.Shield<35||W.Switches>=5||W.Decision==0)return -1;
+    if(Reserve<32||W.Link+W.SafetyMargin()<35||W.Switches>=5||W.Decision==0)return -1;
     const bool Courier=W.Id==3||W.Id==6;
     const bool Survey=W.Id==2||W.Id==8;
     const bool Collector=W.Id==4||W.Id==7||W.Id==S.Visitor;

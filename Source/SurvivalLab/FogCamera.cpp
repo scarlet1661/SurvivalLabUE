@@ -5,6 +5,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 
 namespace
@@ -51,7 +52,7 @@ FVector FRidgePose::LocalEye(FVector Head)const
     const float SideBlend=FMath::SmoothStep(0.f,.27f,FMath::Abs(Lean)+FMath::Abs(Reach));
     const float Ahead=FMath::Clamp(float(Head.X)+10.f,11.f,33.f)+
         2.5f*FMath::SmoothStep(12.f,54.f,-LookPitch);
-    return FVector(FMath::Lerp(Ahead,42.f,Low),Exposure*SideBlend,EyeLevel);
+    return FVector(FMath::Lerp(Ahead,27.f,Low),Exposure*SideBlend,EyeLevel);
 }
 
 FVector ARidgeCharacter::FieldEye()const
@@ -130,8 +131,11 @@ void ARidgeCharacter::FieldCamera(float Dt,FMinimalViewInfo& Out)
     const bool Crossing=Transit.Kind==ERidgeAction::Vault;
     if(Crossing)Out.Rotation.Pitch-=6.f*T;
     Out.Rotation.Roll=Pose.Lean*(4.2f-2.1f*T)+Pose.Reach*T*1.4f;
-    const float Zoom=FMath::SmoothStep(0.f,1.f,Pose.Focus);
-    Out.FOV=88.f-Zoom*(22.f-10.f*Pose.Single)-T*(Crossing?2.f:12.f)+Pose.Pace*Pose.Stride*(1-Zoom)*2.4f;
+    const float Zoom=FMath::SmoothStep(.12f,1.f,Pose.Focus);
+    // Zoom the actual world. No opaque scope mask and no second view through walls.
+    const float Lens=LinkProp&&LinkProp->IsVisible()&&WornCode>=0&&((WornCode>>26)&3)==2?
+        FMath::SmoothStep(.42f,1.f,Zoom)*(1.f-Pose.Single)*(1.f-Pose.Crowded):0.f;
+    Out.FOV=88.f-Lens*30.f-Zoom*(22.f-10.f*Pose.Single)-T*(Crossing?2.f:12.f)+Pose.Pace*Pose.Stride*(1-Zoom)*2.4f;
 }
 
 // Geometry and labels share one physical visibility test so text, trails

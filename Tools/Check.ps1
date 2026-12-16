@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Movement','Steps','Apron','Display','Kit','Stores','StoresRead','Climb','Terrain','BasinClimb','Stride','Reel','Portrait','Pair','Route','Profile','Input','Audio','Rival','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Migrate','MigrateRead','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Line','LineRead','LineWalk','LineContest','Call','CallRead','Answer','AnswerRead','CallOld','CallOldRead','CallFault','CallWalk','CallEast','CallPractice','CallMix','Fabrication','FabricationRead','FabricationBatch','FabricationBatchRead')][string]$Case='Movement',
+    [ValidateSet('Movement','Steps','Apron','Display','Kit','Stores','StoresRead','Climb','Terrain','BasinClimb','Stride','Reel','Portrait','Pair','Route','Profile','Input','Audio','Rival','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Migrate','MigrateRead','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Line','LineRead','LineWalk','LineContest','Call','CallRead','Answer','AnswerRead','CallOld','CallOldRead','CallFault','CallWalk','CallEast','CallPractice','CallMix','Fabrication','FabricationRead','FabricationBatch','FabricationBatchRead','Service','ServiceRead','ServiceOld','ServiceOldRead','Visor','VisorRead','VisorOld','VisorOldRead','CallSigns')][string]$Case='Movement',
     [string]$Engine='',
     [string]$Game='',
     [int]$Width=1440,[int]$Height=810,
@@ -15,12 +15,14 @@ param(
     [switch]$Fit,
     [switch]$Appearance,
     [switch]$KitBasin,
+    [switch]$MotionClip,
     [int]$MaxSeconds=420,
     [ValidatePattern('^[a-zA-Z0-9_-]{0,48}$')][string]$ProofGroup='',
     [string]$Suffix=''
 )
 $ErrorActionPreference='Stop'
-if($KitBasin -and $Case -ne 'Kit'){throw '-KitBasin requires the Kit scenario'}
+if($MotionClip -and ($Case -ne 'Visor' -or $NoFrames -or !$ProofGroup)){throw 'MotionClip requires Visor with rendering in a named proof group'}
+if($KitBasin -and $Case -notin 'Kit','Service','Visor','CallSigns'){throw '-KitBasin requires Kit, Service, Visor or CallSigns'}
 if($Circuit -and $Case -ne 'LineWalk'){throw '-Circuit requires the LineWalk route'}
 if($Mix -and $Case -notin 'LineWalk','Call','Answer','CallWalk','CallEast'){throw '-Mix requires a relay or watch route'}
 if($Fit -and ($Game -or $Case -ne 'Movement')){throw '-Fit needs the editor Movement check'}
@@ -78,11 +80,25 @@ function Wait-RidgeProcess($Job) {
     if($Job.Name -eq 'Kit'){
         $map=if($KitBasin){1}else{0}
         foreach($proof in @('export every physical kind','held run stays first person','low to prone pelvis',
-            'standing preview while body is prone','rotated stand retains every bone','identical pose from prone and running entry','pack re-equip grants no additional supplies','action lens respects occlusion',
-            "real map $map shelter",'fixed stand holds every joint','only the unpaused field actor blinks',
+            'prone preview matches field head, torso, hands and both feet','rotated snapshot retains every bone','running snapshot replaces prone pose',
+            'left-handed field and prone preview','matching label retains exact fittings','field switch finishes',
+            'overlapping long tile rejected','removed second object','full pack and both mounts fit',
+            'occupied right mount stays right','restored card swaps the correct physical copies once',
+            'pack re-equip grants no additional supplies','action lens respects occlusion',
+            "real map $map shelter",'paused runner holds every joint','same running stride on separate health screen','only the unpaused field actor blinks',
             'plain jump stays in first person','vault camera releases before landing','exit on live map with no player writes')){
             if(!($record -match ('RIDGE_CHECK PASS\s+'+[regex]::Escape($proof)))){
                 throw "Missing Kit check '$proof'. Verify the module and inspect $($Job.File)"
+            }
+        }
+    }
+    if($Job.Name -in 'Visor','VisorRead'){
+        $visorChecks=if($Job.Name -eq 'VisorRead'){@('cold start restores both distinct objects')}else{
+            @('depot reserves two real objects','right-handed ready pose','hand contact changes glove shape','commit once, return the old item')
+        }
+        foreach($proof in $visorChecks){
+            if(!($record -match ('RIDGE_CHECK PASS\s+'+[regex]::Escape($proof)))){
+                throw "Missing optics check '$proof' in $($Job.File)"
             }
         }
     }
@@ -117,7 +133,7 @@ try {
         $lineCase=$Case -in 'Line','LineRead'
         if($Case -eq 'LineWalk'){$which='-RidgeFog'}
         if($Case -eq 'LineContest'){$which='-RidgeFog'}
-        $watchCase=$Case -in 'Call','CallRead','Answer','AnswerRead','CallOld','CallOldRead','CallFault','CallWalk','CallEast','CallPractice','CallMix','Fabrication','FabricationRead','FabricationBatch','FabricationBatchRead'
+        $watchCase=$Case -in 'Call','CallRead','Answer','AnswerRead','CallOld','CallOldRead','CallFault','CallWalk','CallEast','CallPractice','CallMix','Fabrication','FabricationRead','FabricationBatch','FabricationBatchRead','Service','ServiceRead','ServiceOld','ServiceOldRead','Visor','VisorRead','VisorOld','VisorOldRead','CallSigns'
         if($lineCase -or $watchCase){$which='-RidgeFog'}
         if($Case -in 'Apron','Steps'){$which='-RidgeClimb'}
         if($Case -in 'Display','Kit','Stores','StoresRead'){$which='-RidgeFog'}
@@ -134,6 +150,7 @@ try {
             $paramsList+="-Ridge$Case"
         }
         if($KitBasin){$paramsList+='-RidgeKitBasin'}
+        if($MotionClip){$paramsList+='-RidgeMotionClip'}
         if($Fit){$paramsList+=@('-RidgeFit')}
         if($Appearance){
             if($Case -notin 'Fog','Recover' -or !$Suffix){throw 'Use -Appearance with Fog/Recover and a new matching suffix'}

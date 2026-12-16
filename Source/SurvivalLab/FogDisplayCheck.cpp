@@ -80,7 +80,7 @@ void ARidgeController::DisplayBench()
         {
         case 0:
             if(!Check(Page==EFogPage::Depot&&V->Slot<0&&V->Ledger.Revision==0&&!bCaptured,TEXT("fresh isolated desktop-free display proof")))return;
-            if(!Check(H->DispatchFont&&H->Symbols&&H->RidgePlan&&H->BasinPlan&&H->RackSurface&&H->CloseSurface&&H->Rack&&H->Samples.Num()==49&&UE_ARRAY_COUNT(Dispatch::Names)==49&&H->Views.Num()==4&&H->DetailLens,TEXT("all cooked display assets resolved")))return;
+            if(!Check(H->DispatchFont&&H->Symbols&&H->RidgePlan&&H->BasinPlan&&H->RackSurface&&H->CloseSurface&&H->Rack&&H->Samples.Num()==83&&UE_ARRAY_COUNT(Dispatch::Names)==83&&H->Views.Num()==4&&H->DetailLens,TEXT("all cooked display assets resolved")))return;
             for(auto* Key:{TEXT("fasten"),TEXT("loosen"),TEXT("clasp"),TEXT("place")})
                 if(!Check(Ch->Sounds.FindRef(Key)!=nullptr,TEXT("live outfit foley ")+FString(Key)))return;
             for(int I=-1;I<H->Views.Num();++I)
@@ -238,14 +238,23 @@ void ARidgeController::DisplayBench()
     if(!Run||!Run->bReady)return;
     auto& S=Run->R();auto& Me=Run->Player();
     auto* Bag=Ch->Pack();
-    auto Empty=[&](){return !Me.bHasPack&&!Me.bEquipped&&!Me.Shield&&!Ch->bWearingPack&&!Bag->Occupied()&&
+    auto Crate=[&](int I){return Physical(H->SearchAt+FVector2D(I%7+.5,I/7+.5)*H->SearchSide);};
+    auto Satchel=[&](int I){return Physical(H->BoardAt+FVector2D(I%5+.5,I/5+.5)*H->CellSide);};
+    auto Empty=[&](){return !Me.bHasPack&&!Me.bEquipped&&!Me.CarrierLeft()&&!Ch->bWearingPack&&!Bag->Occupied()&&
         !Bag->bScanner&&Ch->LinkProp&&!Ch->LinkProp->IsVisible()&&!Me.Charge&&Me.Module<0;};
     switch(Stage)
     {
     case 0:
         if(Elapsed<.61f)return;
-        if(!Check(Empty()&&S.bPractice&&S.Caches[0].Equipment==Fog::FieldSet,TEXT("new round: no cargo, kit, charges, shield or backpack")))return;
-        Run->Pulse(0);Run->Action(0,EFogActivity::Charge);Run->Isolate(0);Run->Tool(0);
+        if(!Check(Empty()&&S.bPractice&&S.Caches[0].Equipment==Fog::FieldSet,TEXT("new round: no cargo, kit, charges, vest or backpack")))return;
+        Run->Pulse(0);Run->Action(0,EFogActivity::Charge);Run->Tool(0);
+        {
+            const float Rested=Ch->Vitals->Status.Stamina;
+            Ch->Vitals->Status.Stamina=12;Run->BreakAway(0);
+            if(!Check(Me.RushUntil<S.Elapsed&&Me.RushReady<=S.Elapsed&&Ch->Vitals->Status.Stamina==12,
+                TEXT("empty kit and insufficient stamina cannot start a burst or create gear")))return;
+            Ch->Vitals->Status.Stamina=Rested;
+        }
         if(!Check(!S.Sent&&Me.Activity==EFogActivity::None&&Me.ToolReady<=0&&!Run->EquipFound(0,Fog::FieldSet)&&Empty(),
             TEXT("no equipment operations before searching")))return;
         MessageEnd=0;Advance();break;
@@ -273,7 +282,58 @@ void ARidgeController::DisplayBench()
     case 10:if(Elapsed<.95f)return;Frame(Empty()&&S.Caches[0].bSearched,TEXT("ui-11-discovery"));break;
     case 11: Press(EKeys::G);Advance();break;
     case 12:Frame(Empty()&&Page==EFogPage::Transfer,TEXT("ui-12-transfer"));break;
-    case 13:if(Click(EKeys::One))Advance();break;
+    case 13:
+    {
+        const auto& Grid=H->SearchBoard;
+        const int First=Grid.Tiles.IndexOfByPredicate([](const auto& T){return T.Kind==FogStore::Full;});
+        const int Second=Grid.Tiles.IndexOfByPredicate([](const auto& T){return T.Kind==FogStore::Full&&T.Cell!=6;});
+        if(!Check(H->SearchSerial==0&&H->CellSide==0&&Grid.Width==7&&Grid.Capacity==35&&
+            Grid.Tiles.IsValidIndex(First)&&Grid.Tiles.IsValidIndex(Second)&&First!=Second&&
+            Grid.Tiles[First].Cell==6&&Grid.Tiles[Second].Cell==14&&Grid.Fits({FogStore::Full,33,true}),
+            TEXT("two separate copies, container accessible before acquiring a backpack")))return;
+        const auto A=Crate(21),B=Crate(34);
+        if(Check(ProbePointer(GetWorld(),A,EProbe::Down,A)&&ProbePointer(GetWorld(),B,EProbe::Move,A),
+            TEXT("grab the lower half of the second world item")))Advance(580);
+        break;
+    }
+    case 580:
+        if(!Check(H->Dragging()&&H->DragSearch>=0&&H->GrabCell==FIntPoint(0,1)&&BagPick==INDEX_NONE&&
+            H->SearchBoard.Tiles[H->DragSearch].Cell==14,TEXT("box selection retains the grabbed cell and copy")))return;
+        Press(EKeys::R);Advance();break;
+    case 581:
+        if(!Check(H->bTurnTile&&H->GrabCell==FIntPoint(1,0),TEXT("R rotates the dragged copy around its held cell")))return;
+        TakeFrame(TEXT("ui-12a-turn"));Advance();break;
+    case 582:
+        if(Check(ProbePointer(GetWorld(),Crate(34),EProbe::Up,Crate(34)),TEXT("drop the rotated item at the right edge")))Advance();
+        break;
+    case 583:
+        if(!Check(!H->Dragging()&&H->SearchBoard.Tiles.Contains(FFogTile(FogStore::Full,33,true))&&
+            H->SearchBoard.Tiles.Contains(FFogTile(FogStore::Full,6))&&H->SearchBoard.At(14)<0&&S.Caches[0].StockCount(FogStore::Full)==2,
+            TEXT("only the selected item moved and no quantity was created")))return;
+        Press(EKeys::G);Advance();break;
+    case 584:
+        if(!Check(Page==EFogPage::Field&&Run->Near(Me)==0,TEXT("closed over same supply point")))return;
+        Press(EKeys::G);Advance();break;
+    case 585:
+        if(!Check(Page==EFogPage::Transfer&&H->SearchBoard.Tiles.Contains(FFogTile(FogStore::Full,33,true)),
+            TEXT("a rotated container piece persists after closing and reopening")))return;
+        if(Check(Drag(Crate(34),Physical(H->QuickAt+FVector2D(23,24))),TEXT("drag from a container to bare pockets")))Advance();
+        break;
+    case 586:
+        if(!Check(Me.Worn.Pouches==TArray<int32>{FogStore::Full}&&H->SearchBoard.At(34)<0&&
+            H->SearchBoard.Tiles.Contains(FFogTile(FogStore::Full,6)),TEXT("the untouched copy stays in cell six")))return;
+        if(Check(Drag(Physical(H->QuickAt+FVector2D(25,24)),Crate(0)),TEXT("release pocket item on occupied world cells")))Advance();
+        break;
+    case 587:
+        if(!Check(Me.Worn.Pouches.Num()==1&&S.Caches[0].StockCount(FogStore::Full)==1,
+            TEXT("occupied return keeps the exact pocket item")))return;
+        if(Check(Drag(Physical(H->QuickAt+FVector2D(25,24)),Crate(14)),TEXT("drag pocket item back to a free pair")))Advance();
+        break;
+    case 588:
+        if(!Check(Me.Worn.Pouches.IsEmpty()&&S.Caches[0].StockCount(FogStore::Full)==2&&
+            H->SearchBoard.Tiles.Contains(FFogTile(FogStore::Full,14)),TEXT("two-way search transfer without a bag")))return;
+        if(Click(EKeys::One))Advance(14);
+        break;
     case 14:
         if(!Check(Me.bEquipped&&Bag->bScanner&&Me.Charge==12&&!Me.bHasPack&&S.Caches[0].Equipment==Fog::FieldPack&&
             !Run->EquipFound(0,Fog::LinkUnit),TEXT("single tool pickup does not issue a bag or duplicate a tool")))return;
@@ -299,7 +359,33 @@ void ARidgeController::DisplayBench()
     case 16:
         if(!Check(Me.bHasPack&&Me.bEquipped&&Bag->Capacity==20&&Bag->Pieces(ERidgeItem::Canteen)==1&&
             !Run->EquipFound(0,Fog::FieldSet)&&!S.Caches[0].Equipment,TEXT("explicit backpack, one pack of supplies only")))return;
-        if(Click(EKeys::F))Advance();break;
+        Subtest=S.Caches[0].StockCount(1);
+        if(!Check(H->SearchBoard.At(16)>=0&&H->SearchBoard.Tiles[H->SearchBoard.At(16)].Kind==1&&
+            H->Board.At(19)<0,TEXT("actual one-cell discovery and a free corner")))return;
+        if(Check(Drag(Crate(16),Satchel(19)),TEXT("drag from the field container into the last bag cell")))Advance(590);
+        break;
+    case 590:
+        if(!Check(H->Board.Tiles.Contains(FFogTile(1,19))&&H->SearchBoard.At(16)<0&&Me.Count(1)==1&&Me.CountAreas()==1,
+            TEXT("precise drag also grants the genuine discovery")))return;
+        TakeFrame(TEXT("ui-12b-loaded"));Advance();break;
+    case 591:
+        if(Check(Drag(Satchel(19),Crate(15)),TEXT("return over a neighbouring object")))Advance();
+        break;
+    case 592:
+        if(!Check(H->Board.Tiles.Contains(FFogTile(1,19))&&S.Caches[0].StockCount(1)==Subtest-1,
+            TEXT("occupied return cannot remove or swap cargo")))return;
+        if(Check(Drag(Satchel(19),Crate(34)),TEXT("return to another free corner")))Advance();
+        break;
+    case 593:
+        if(!Check(H->Board.At(19)<0&&H->SearchBoard.Tiles.Contains(FFogTile(1,34))&&Me.Count(1)==0&&
+            S.Caches[0].Returned.Contains(1),TEXT("container and backpack share one physical item and no duplicate stamp")))return;
+        if(Check(Drag(Crate(34),Satchel(0)),TEXT("attempt world-to-bag placement over an occupied cell")))Advance();
+        break;
+    case 594:
+        if(!Check(H->SearchBoard.Tiles.Contains(FFogTile(1,34))&&Me.Count(1)==0&&S.Caches[0].StockCount(1)==Subtest,
+            TEXT("invalid bag target leaves the world item in its chosen cell")))return;
+        if(Click(EKeys::F))Advance(17);
+        break;
     case 17:
         if(Elapsed<.48f)return;
         if(!Check(Page==EFogPage::Field&&Ch->LinkProp->IsVisible()&&!Me.Cargo.IsEmpty(),TEXT("equipped live mesh and physical cargo")))return;

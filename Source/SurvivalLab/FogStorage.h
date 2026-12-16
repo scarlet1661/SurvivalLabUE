@@ -2,6 +2,37 @@
 #include "CoreMinimal.h"
 #include "FogStorage.generated.h"
 
+// An item retains its own condition when worn, transferred, sold or sorted.
+// Default constructed data is an ordinary, unused, unmodified piece.
+USTRUCT()
+struct FFogInsert
+{
+    GENERATED_BODY()
+    UPROPERTY(SaveGame) int32 Rank=0;
+    UPROPERTY(SaveGame) int32 Wear=0;
+    int32 Max()const{return Rank*40;}
+    int32 Left()const{return Max()-Wear;}
+    bool Valid()const{return Rank>=0&&Rank<=3&&Wear>=0&&Wear<=Max();}
+    bool operator==(const FFogInsert& B)const{return Rank==B.Rank&&Wear==B.Wear;}
+};
+
+USTRUCT()
+struct FFogSpec
+{
+    GENERATED_BODY()
+    UPROPERTY(SaveGame) int32 Wear=0;
+    UPROPERTY(SaveGame) int32 Mod=0;
+    UPROPERTY(SaveGame) int32 Sight=0;
+    UPROPERTY(SaveGame) FFogInsert Front;
+    UPROPERTY(SaveGame) FFogInsert Back;
+    bool Loaded()const{return Front.Rank||Back.Rank;}
+    bool Plain()const{return !Wear&&!Mod&&!Sight&&!Loaded()&&!Front.Wear&&!Back.Wear;}
+    bool Valid(int32 K)const;
+    bool operator==(const FFogSpec& B)const{return Wear==B.Wear&&Mod==B.Mod&&Sight==B.Sight&&Front==B.Front&&Back==B.Back;}
+    float MassDelta()const;
+    FString Digest()const;
+};
+
 // A cell always means the upper-left corner. Kind is stable across save versions.
 USTRUCT()
 struct FFogTile
@@ -10,27 +41,62 @@ struct FFogTile
     UPROPERTY(SaveGame) int32 Kind=-1;
     UPROPERTY(SaveGame) int32 Cell=-1;
     UPROPERTY(SaveGame) bool bTurned=false;
+    UPROPERTY(SaveGame) FFogSpec State;
     FFogTile()=default;
     FFogTile(int32 K,int32 C,bool T=false):Kind(K),Cell(C),bTurned(T){}
-    bool operator==(const FFogTile& B)const{return Kind==B.Kind&&Cell==B.Cell&&bTurned==B.bTurned;}
+    FFogTile(int32 K,int32 C,bool T,const FFogSpec& Details):Kind(K),Cell(C),bTurned(T),State(Details){}
+    bool operator==(const FFogTile& B)const{return Kind==B.Kind&&Cell==B.Cell&&bTurned==B.bTurned&&State==B.State;}
 };
 
 namespace FogStore
 {
     inline constexpr int32 Device=8, Gear=12, Mag=36, Full=48, Ammo=49, Box=60;
-    // 0..60 are frozen in existing warehouses. Field-only tokens are never saved.
-    inline constexpr int32 Parts=61,Cloth=61,Clasps=62,Regulator=63,Optics=64,Owned=65;
-    inline constexpr int32 Water=65, Patch=66, Belt=67, Echo=68, Mail=69, Kinds=70;
-    constexpr bool IsPart(int32 Id){return Id>=Parts&&Id<Owned;}
+    // The first 65 ids are stable in warehouses. Field-only tokens are never saved.
+    inline constexpr int32 Parts=61,Cloth=61,Clasps=62,Regulator=63,Optics=64;
+    inline constexpr int32 Plates=65,Special=68,FamilySize=24,Families=3,Lenses=Special+2*FamilySize,Owned=Lenses+2;
+    inline constexpr int32 Water=Owned,Patch=Water+1,Belt=Water+2,Echo=Water+3,Mail=Water+4,Kinds=Mail+1;
+    constexpr bool IsPart(int32 Id){return Id>=Parts&&Id<Plates;}
+    constexpr bool IsPlate(int32 Id){return Id>=Plates&&Id<Special;}
+    constexpr int32 PlateKind(int32 Rank){return Rank>0&&Rank<=3?Plates+Rank-1:INDEX_NONE;}
+    constexpr bool IsAlternate(int32 Id){return Id>=Special&&Id<Lenses;}
+    constexpr bool IsLens(int32 Id){return Id>=Lenses&&Id<Owned;}
+    constexpr int32 LensKind(int32 Sight){return Sight>0&&Sight<=2?Lenses+Sight-1:INDEX_NONE;}
+    constexpr bool IsInsert(int32 K){return IsPlate(K)||IsLens(K);}
+    const TCHAR* SightName(int32 Sight);
+    const TCHAR* SightDetail(int32 Sight);
     inline constexpr int32 Primary=0, Pack=1, Vest=2, Rig=3, Helmet=4, Headset=5, Mask=6, Safe=7, Slots=8;
     inline constexpr int32 DepotWidth=10,BagWidth=5;
-    constexpr int32 Kind(int32 Slot,int32 Grade){return Gear+Slot*3+Grade-1;}
+    // A second mount shares the primary item family. Keep the eight serialized
+    // categories and the cache bit mask unchanged.
+    inline constexpr int32 OtherPrimary=Slots, WearSlots=Slots+1;
+    constexpr int32 FamilySlot(int32 Mount){return Mount==OtherPrimary?Primary:Mount;}
+    constexpr int32 Kind(int32 Slot,int32 Grade){return Gear+FamilySlot(Slot)*3+Grade-1;}
     constexpr int32 SlotOf(int32 Id){return (Id-Gear)/3;}
     constexpr int32 GradeOf(int32 Id){return (Id-Gear)%3+1;}
     constexpr bool IsGear(int32 Id){return Id>=Gear&&Id<Mag;}
-    constexpr bool IsMag(int32 Id){return Id>=Mag&&Id<=Full;}
-    constexpr bool IsBox(int32 Id){return Id>=Ammo&&Id<=Box;}
-    constexpr int32 Rounds(int32 Id){return IsMag(Id)?Id-Mag:IsBox(Id)?Id-Ammo+1:0;}
+    constexpr bool IsMag(int32 Id){return (Id>=Mag&&Id<=Full)||(IsAlternate(Id)&&(Id-Special)%FamilySize<12);}
+    constexpr bool IsBox(int32 Id){return (Id>=Ammo&&Id<=Box)||(IsAlternate(Id)&&(Id-Special)%FamilySize>=12);}
+    constexpr int32 Family(int32 Id){return IsAlternate(Id)?1+(Id-Special)/FamilySize:0;}
+    constexpr int32 Rounds(int32 Id){return IsAlternate(Id)?1+(Id-Special)%12:IsMag(Id)?Id-Mag:IsBox(Id)?Id-Ammo+1:0;}
+    // Empty magazines have no family. An empty packet disappears.
+    constexpr int32 Supply(int32 Type,int32 N,bool Loose=false)
+    {
+        if(N<0||N>12||Type<0||Type>=Families)return INDEX_NONE;
+        if(N==0)return Loose?INDEX_NONE:Mag;
+        return Type?Special+(Type-1)*FamilySize+(Loose?12:0)+N-1:Loose?Ammo+N-1:Mag+N;
+    }
+    struct FSeries {const TCHAR* Name;int32 Damage,Penetration,Price;};
+    const FSeries& Series(int32 Type);
+    int32 Endurance(int32 K);
+    int32 GuardClass(int32 K);
+    int32 Effective(int32 K,int32 Wear);
+    const TCHAR* ModName(int32 Id);
+    FString Status(int32 K,const FFogSpec& Spec);
+    FString Inserts(const FFogSpec& Spec);
+    FFogSpec BestPiece(const TArray<FFogTile>& Items,int32 Kind,int32 Skip=INDEX_NONE);
+    int32 FindPiece(const TArray<FFogTile>& Items,int32 Kind,const FFogSpec& State);
+    bool RestoreSpecs(const TArray<FFogTile>& Old,TArray<FFogTile>& Current,TArray<FFogTile>* Unplaced=nullptr);
+    float CarryMass(const TArray<FFogTile>& Items);
     constexpr int32 RigCells(int32 Rank){return Rank>0?4+2*Rank:3;}
     constexpr int32 SafeWidth(int32 Rank){return Rank==3?3:2;}
     constexpr int32 SafeCells(int32 Rank){return 2*Rank;}
@@ -39,7 +105,7 @@ namespace FogStore
     FName HandlingSound(int32 Id);
     float Mass(int32 Id);
     int32 Model(int32 Id);
-    int32 OutfitModel(int32 Slot,int32 Tier);
+    int32 OutfitModel(int32 Slot,int32 Tier,int32 Mod=0,int32 Sight=0);
     FString Variant(int32 Slot,int32 Tier);
     const TCHAR* Name(int32 Slot);
     const TCHAR* Grade(int32 Rank);
@@ -57,7 +123,23 @@ namespace FogStore
 // Rank -1 is borrowed, 0 empty, 1..3 owned. Borrowed gear never enters a ledger.
 struct FFogEquipment
 {
-    int32 Rank[FogStore::Slots]={};
+    int32 Rank[FogStore::WearSlots]={};
+    FFogSpec Details[FogStore::WearSlots];
+    // Primary always refers to the item in hand for the field simulation.
+    // The two physical cards keep their positions when the player switches.
+    bool bSecondActive=false;
+    int32 PrimaryAt(int32 Card)const{return Card==int(bSecondActive)?FogStore::Primary:FogStore::OtherPrimary;}
+    void FlipPrimaries()
+    {
+        Swap(Rank[FogStore::Primary],Rank[FogStore::OtherPrimary]);
+        Swap(Details[FogStore::Primary],Details[FogStore::OtherPrimary]);
+        bSecondActive=!bSecondActive;
+    }
+    bool OwnsPair(const struct FFogLedger& Ledger)const;
+    // Remaining soft carrier fabric, distinct from either removable plate.
+    int32 Shell(int32 I)const{return Rank[I]>0?FogStore::Endurance(FogStore::Kind(I,Rank[I]))-Details[I].Wear:0;}
+    int32 ViewStyle()const{return Details[FogStore::Primary].Sight;}
+    int32 RifleStyle()const{return Details[FogStore::Primary].Mod;}
     TArray<int32> Pouches;
     bool Empty()const{for(int32 N:Rank)if(N)return false;return Pouches.IsEmpty();}
     int32 Used()const{int32 N=0;for(int32 K:Pouches)N+=FogStore::Area(K);return N;}
@@ -66,10 +148,10 @@ struct FFogEquipment
     {
         int32 Bits=0;
         for(int I=0;I<FogStore::Slots;++I)Bits|=(Rank[I]<0?4:Rank[I])<<(3*I);
-        return Bits;
+        return Bits|((Rank[0]>0?RifleStyle():0)<<24)|((Rank[0]>0?ViewStyle():0)<<26);
     }
     float Load()const;
-    bool Borrowed()const{return Rank[0]<0||Rank[1]<0;}
+    bool Borrowed()const{return Rank[0]<0||Rank[1]<0||Rank[FogStore::OtherPrimary]<0;}
 };
 
 struct FFogGrid

@@ -28,7 +28,7 @@ bool AFogRun::TakeOne(FFogRunner& Who,int32 Item)
     FinishSearch(Who,Item);
     return Who.Cargo.Num()==Old+1;
 }
-bool AFogRun::Stow(int32 Item,int32 BagTile)
+bool AFogRun::Stow(int32 Item,int32 BagTile,const FFogTile* Place)
 {
     if(!bReady||R().bEnded||Item<0||Item>=Fog::Slots)return false;
     auto& W=Player();
@@ -39,13 +39,17 @@ bool AFogRun::Stow(int32 Item,int32 BagTile)
     {
         Notify(0,W.Count(Item)?TEXT("请先取消保险仓保护。"):TEXT("背包中没有此物资。"));return false;
     }
+    FFogGrid Slot(1,0);
+    if(Place&&(Place->Kind!=Item||!Place->State.Plain()))return false;
+    if(!Bin->CanReceive(Place?*Place:FFogTile(Item,INDEX_NONE),MailAt(Bin->Serial),Slot))
+    {Notify(0,TEXT("容器这里放不下。"));return false;}
     if(BagTile!=INDEX_NONE)
     {
         if(!W.Layout.IsValidIndex(BagTile)||W.Layout[BagTile].Kind!=Item)return false;
         W.Layout.RemoveAt(BagTile);
     }
     W.Cargo.RemoveSingle(Item);
-    Bin->Contents.Add(Item);Bin->Returned.Add(Item);
+    Bin->Contents.Add(Item);Bin->Returned.Add(Item);Bin->Placement=MoveTemp(Slot.Tiles);
     if(auto* P=Node(Bin->Serial))P->ShowStock(*Bin,Bin->Serial>=Fog::FirstDrop&&!Bin->bSupply);
     ApplyCargo(W);
     if(!HasLoad(W)&&R().Focus==1)Track(0);

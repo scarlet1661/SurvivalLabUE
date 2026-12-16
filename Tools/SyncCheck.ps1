@@ -117,7 +117,7 @@ $lineRequired+=@($watchSounds|ForEach-Object {"Watch\S_$_.uasset"})
 $wardrobe=@("RoadPack","PatrolVest","Rig","Helmet","EarSet","Mask","Vault")
 $catalogue=Get-Content -LiteralPath "$root\Source\SurvivalLab\FogStockModels.h" -Raw
 $models=@([regex]::Matches($catalogue,'TEXT\("([A-Za-z0-9]+)"\)') | ForEach-Object {$_.Groups[1].Value})
-if($models.Count -ne 49 -or @($models|Sort-Object -Unique).Count -ne 49){throw 'Expected 49 unique live display meshes'}
+if($models.Count -ne 83 -or @($models|Sort-Object -Unique).Count -ne 83){throw 'Expected 83 unique live display meshes'}
 $lineRequired+=@($models|ForEach-Object {"Field\SM_$_.uasset"})
 $lineRequired+=@('Field\SM_StockCarrier.uasset','Trail\SK_PatrolBase.uasset','Dispatch\M_Exhibit.uasset',
     'Dispatch\T_Signals.uasset','Dispatch\T_RidgePlan.uasset','Dispatch\T_BasinPlan.uasset')

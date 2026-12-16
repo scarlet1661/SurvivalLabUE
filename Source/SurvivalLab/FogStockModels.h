@@ -3,7 +3,7 @@
 
 namespace Dispatch
 {
-    inline constexpr int32 Side=7;
+    inline constexpr int32 Side=10;
     inline constexpr const TCHAR* Names[]={
         TEXT("WaxedFlax"), TEXT("PostSeal"), TEXT("DryCell"), TEXT("PrismCell"),
         TEXT("WindMeter"), TEXT("Porcelain"), TEXT("DawnQuartz"), TEXT("NorthRecorder"),
@@ -16,6 +16,18 @@ namespace Dispatch
         TEXT("TideStone"),TEXT("RoadPack3"),TEXT("PatrolVest3"),TEXT("Rig3"),TEXT("Helmet3"),
         TEXT("EarSet3"),TEXT("Mask3"),TEXT("Vault3"),TEXT("FieldLoan"),
         TEXT("WatchFabric"),TEXT("WatchBuckles"),TEXT("WatchRegulator"),TEXT("WatchOptics"),
-        TEXT("WatchRack"),TEXT("WatchLoom")
+        TEXT("WatchRack"),TEXT("WatchLoom"),
+        TEXT("ShorePlate1"),TEXT("ShorePlate2"),TEXT("ShorePlate3"),
+        TEXT("LineLinkFog"),TEXT("HillShadeFog"),TEXT("TideStoneFog"),
+        TEXT("LineLinkEcho"),TEXT("HillShadeEcho"),TEXT("TideStoneEcho"),
+        TEXT("MagazineBlue"),TEXT("AmmoCartonBlue"),TEXT("MagazineRed"),TEXT("AmmoCartonRed"),
+        TEXT("VisorOpen"),TEXT("VisorWindow"),TEXT("VisorFar"),
+        TEXT("LineLinkWindow"),TEXT("HillShadeWindow"),TEXT("TideStoneWindow"),
+        TEXT("LineLinkWindowFog"),TEXT("HillShadeWindowFog"),TEXT("TideStoneWindowFog"),
+        TEXT("LineLinkWindowEcho"),TEXT("HillShadeWindowEcho"),TEXT("TideStoneWindowEcho"),
+        TEXT("LineLinkFar"),TEXT("HillShadeFar"),TEXT("TideStoneFar"),
+        TEXT("LineLinkFarFog"),TEXT("HillShadeFarFog"),TEXT("TideStoneFarFog"),
+        TEXT("LineLinkFarEcho"),TEXT("HillShadeFarEcho"),TEXT("TideStoneFarEcho")
     };
+    static_assert(UE_ARRAY_COUNT(Names)<=Side*Side);
 }

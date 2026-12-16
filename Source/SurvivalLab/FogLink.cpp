@@ -21,6 +21,8 @@ FName FogStore::HandlingSound(int32 Id)
         default:return TEXT("hardcase");
         }
     }
+    if(IsLens(Id))return TEXT("glass");
+    if(IsPlate(Id))return TEXT("hardcase");
     if(IsMag(Id)||Id==Belt)return TEXT("bundle");
     if(IsBox(Id))return TEXT("loose");
     if(Id==Water)return TEXT("slosh");
@@ -61,12 +63,79 @@ void ARidgeCharacter::GearCue(int32 PreviousAppearance)const
     else Cue(TEXT("clasp"),.255f);
 }
 
+// The second carried object follows the same chest bone as the pack. Both
+// real and display actors use this local transform, including while prone.
+void ARidgeCharacter::DressOutfit(const FFogEquipment& Outfit,bool Preview,int32 OtherSupply)
+{
+    Dress(Outfit.Appearance(),Preview);
+    using namespace FogStore;
+    const int Tier=Outfit.Rank[OtherPrimary];
+    const auto& Variant=Outfit.Details[OtherPrimary];
+    const int Model=Tier?OutfitModel(Primary,Tier,Variant.Mod,Variant.Sight):INDEX_NONE;
+    const int Sleeve=Tier&&IsMag(OtherSupply)?Family(OtherSupply):INDEX_NONE;
+    if(bMannequin||!GetMesh()||!BodyAsset||GetNetMode()==NM_DedicatedServer)return;
+    if(Model<0)
+    {
+        ClearSlung();
+        return;
+    }
+    const auto* Asset=Dispatch::Names[Model];
+    if(!Slung||SlungModel!=Model)
+    {
+        auto* Part=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Asset,Asset));
+        if(!ensure(Part))return;
+        if(!Slung)
+        {
+            Slung=NewObject<UStaticMeshComponent>(this);
+            Slung->SetupAttachment(GetMesh(),TEXT("Chest"));
+            Slung->SetMobility(EComponentMobility::Movable);
+            Slung->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Slung->SetGenerateOverlapEvents(false);
+            Slung->SetCanEverAffectNavigation(false);
+            Slung->RegisterComponent();
+        }
+        Slung->SetStaticMesh(Part);
+    }
+    const auto& Ref=BodyAsset->GetRefSkeleton();
+    FQuat Rest=FQuat::Identity;
+    const int Chest=Ref.FindBoneIndex(TEXT("Chest"));
+    for(int I=Chest;I>=0;I=Ref.GetParentIndex(I))Rest=Ref.GetRefBonePose()[I].GetRotation()*Rest;
+    const bool HasBackpack=Outfit.Rank[FogStore::Pack]!=0;
+    const FVector Offset=HasBackpack?FVector(-22.8,17.3,-5.1):FVector(-15.,10.,-5.);
+    Slung->SetRelativeTransform(FTransform(Rest.Inverse()*FRotator(-80.f,HasBackpack?-90.f:90.f,89.f).Quaternion(),Rest.UnrotateVector(Offset)));
+    if(MagazineModels.IsValidIndex(Sleeve))
+    {
+        if(!SlungMagazine)
+        {
+            SlungMagazine=NewObject<UStaticMeshComponent>(this);
+            SlungMagazine->SetupAttachment(Slung);
+            SlungMagazine->SetMobility(EComponentMobility::Movable);
+            SlungMagazine->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            SlungMagazine->SetGenerateOverlapEvents(false);
+            SlungMagazine->SetCanEverAffectNavigation(false);
+            SlungMagazine->SetRelativeLocation(FRidgePose::MagazineHome());
+            SlungMagazine->RegisterComponent();
+        }
+        SlungMagazine->SetStaticMesh(MagazineModels[Sleeve]);
+    }
+    else if(SlungMagazine){SlungMagazine->DestroyComponent();SlungMagazine=nullptr;}
+    SlungModel=Model;SlungLoad=Sleeve;
+}
+
+void ARidgeCharacter::ClearSlung()
+{
+    if(SlungMagazine){SlungMagazine->DestroyComponent();SlungMagazine=nullptr;}
+    if(Slung){Slung->DestroyComponent();Slung=nullptr;}
+    SlungModel=SlungLoad=INDEX_NONE;
+}
+
 // Independent skinned pieces share the moving pose of their wearer. The
 // training body and the independent medical mannequin keep their own outfits.
 void ARidgeCharacter::Dress(int32 Code,bool Preview)
 {
     if(bMannequin||GetNetMode()!=NM_Standalone||!BodyAsset||(WornMask!=-2&&WornCode==Code&&Preview==bFitting))return;
     const bool Training=Code<0;
+    if(Training)ClearSlung();
     if(!Training&&!Sounds.Contains(TEXT("fasten")))
         for(const auto* Key:{TEXT("fasten"),TEXT("loosen"),TEXT("clasp"),TEXT("place"),
             TEXT("webbing"),TEXT("hardcase"),TEXT("foil"),TEXT("glass"),TEXT("slosh"),TEXT("bundle"),TEXT("paper"),TEXT("loose"),TEXT("module")})
@@ -90,7 +159,7 @@ void ARidgeCharacter::Dress(int32 Code,bool Preview)
     if(!Training)BindFieldProp();
     if(LinkProp&&Tier(0))
     {
-        const auto* Name=Dispatch::Names[FogStore::OutfitModel(0,Tier(0))];
+        const auto* Name=Dispatch::Names[FogStore::OutfitModel(0,Tier(0),(Code>>24)&3,(Code>>26)&3)];
         auto* WearableAsset=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Name,Name));
         if(!ensure(WearableAsset))return;
         LinkProp->SetStaticMesh(WearableAsset);
@@ -160,6 +229,21 @@ void ARidgeCharacter::BindFieldProp()
     LinkProp->SetStaticMesh(Shape);
     LinkProp->SetVisibility(false);
     LinkProp->RegisterComponent();
+    for(const auto* Id:{TEXT("Magazine"),TEXT("MagazineBlue"),TEXT("MagazineRed")})
+    {
+        auto* Art=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Id,Id));
+        if(!ensureMsgf(Art,TEXT("Missing display model %s"),Id))return;
+        MagazineModels.Add(Art);
+    }
+    MagazineProp=NewObject<UStaticMeshComponent>(this,TEXT("FieldMagazine"));
+    MagazineProp->SetupAttachment(GetRootComponent());
+    MagazineProp->SetMobility(EComponentMobility::Movable);
+    MagazineProp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    MagazineProp->SetGenerateOverlapEvents(false);
+    MagazineProp->SetCanEverAffectNavigation(false);
+    MagazineProp->SetStaticMesh(MagazineModels[0]);
+    MagazineProp->SetVisibility(false);
+    MagazineProp->RegisterComponent();
     GetMesh()->RegisterOnBoneTransformsFinalizedDelegate(
         FOnBoneTransformsFinalizedMultiCast::FDelegate::CreateUObject(this,&ARidgeCharacter::RefreshFieldProp));
 }
@@ -170,8 +254,42 @@ void ARidgeCharacter::RefreshFieldProp()
     const auto* Bag=Pack();
     const bool Visible=(bPreviewPrimary||(bFieldRunner&&Bag&&Bag->bScanner&&Bag->Pieces(ERidgeItem::Scanner)>0))&&!Transit.IsClimb()&&!IsHidden();
     if(Visible!=LinkProp->IsVisible())LinkProp->SetVisibility(Visible);
+    const int Style=bPreviewPrimary?0:Pose.ReloadPhase>=.50f?IncomingMagazine:WornMagazine;
+    const bool Show=Visible&&MagazineModels.IsValidIndex(Style);
+    if(MagazineProp&&Show!=MagazineProp->IsVisible())MagazineProp->SetVisibility(Show);
     if(!Visible)return;
-    LinkProp->SetWorldTransform(Pose.AccessoryTransform(GetMesh(),GetActorQuat()));
+    const FTransform Frame=Pose.AccessoryTransform(GetMesh(),GetActorQuat());
+    LinkProp->SetWorldTransform(Frame);
+    if(Show&&MagazineProp)
+    {
+        if(MagazineProp->GetStaticMesh()!=MagazineModels[Style])MagazineProp->SetStaticMesh(MagazineModels[Style]);
+        MagazineProp->SetWorldTransform(Pose.MagazineTransform(GetMesh(),Frame));
+    }
+}
+
+FTransform FRidgePose::MagazineTransform(const USkeletalMeshComponent* Body,const FTransform& Frame)const
+{
+    FTransform Item=MagazineMotion()*Frame;
+    // Both the world and the inventory use the same solved wrist, even mid-action.
+    const float Weight=CarryWeight();
+    if(Weight>0)
+    {
+        const auto OffHand=Body->GetSocketLocation(HandSide>0?TEXT("Hand_L"):TEXT("Hand_R"));
+        const FVector Held=OffHand-Item.GetRotation().RotateVector(MagazinePalm());
+        Item.SetLocation(FMath::Lerp(Item.GetLocation(),Held,Weight));
+    }
+    return Item;
+}
+
+FTransform FRidgePose::MagazineMotion()const
+{
+    if(ReloadPhase<=.22f||ReloadPhase>=.79f)return FTransform(MagazineHome());
+    const float Drop=FMath::SmoothStep(.22f,.36f,ReloadPhase)-FMath::SmoothStep(.665f,.79f,ReloadPhase);
+    const float ItemReach=FMath::SmoothStep(.30f,.49f,ReloadPhase)-FMath::SmoothStep(.525f,.711f,ReloadPhase);
+    const float ItemArc=FMath::Sin(FMath::Clamp((ReloadPhase-.22f)/.57f,0.f,1.f)*2*PI)*ItemReach;
+    const auto ItemTurn=FRotator(-23.f*ItemReach+8.f*ItemArc,HandSide*(16.f*ItemReach-9.f*ItemArc),HandSide*(-18.f*ItemReach));
+    const auto Sweep=FVector(-4.8f*ItemReach+2.3f*ItemArc,-HandSide*(7.5f*ItemReach+1.65f*ItemArc),-9.6f*Drop-9.2f*ItemReach);
+    return FTransform(ItemTurn,MagazineHome()+Sweep);
 }
 
 FTransform FRidgePose::AccessoryTransform(const USkeletalMeshComponent* Body,const FQuat& Orientation)const
@@ -185,11 +303,11 @@ FTransform FRidgePose::AccessoryTransform(const USkeletalMeshComponent* Body,con
         Wrist=FMath::Lerp(NearWrist,OldWrist,FMath::SmoothStep(0.f,1.f,SwitchHands));
     }
     const FQuat Q=Orientation*LinkRotation.Quaternion();
-    return FTransform(Q,Wrist+Q.RotateVector(FVector(5.4,-1.45*GripSide(),-4.4)));
+    return FTransform(Q,Wrist+Q.RotateVector(HandOffset()));
 }
 FVector ARidgeCharacter::SignalPoint()const
 {
     check(LinkProp);
     // Same local space as the end marker in the authored prop.
-    return LinkProp->GetComponentTransform().TransformPosition(FVector(32,0,8));
+    return LinkProp->GetComponentTransform().TransformPosition(FVector(46,0,8));
 }

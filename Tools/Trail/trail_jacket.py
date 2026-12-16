@@ -94,7 +94,7 @@ arm_folds=[
  (119.31,.8,1.65,.26,1.64,-3.27,1.3),(122.92,-.97,1.04,1.82,1.12,1.86,.58),
  (121.71,.52,1.49,3.11,1.34,-2.45,.84),(133.51,.65,2.2,-.28,.72,-3.45,1.62)]
 
-def sleeve(s,tag):
+def sleeve(s,tag,poses=None):
     section('06 / Set-in sleeve '+tag)
     upper,lower='Arm_'+tag,'Forearm_'+tag
     def binding(p):
@@ -157,9 +157,9 @@ def sleeve(s,tag):
     cord('Yoke zipper',binding,track,.176,shadow,cloth,6)
     master=track[-2]
     cord('Zip loop',binding,[master,master+Vector((.28,s*.28,-1.11)),master+Vector((.53,s*.21,-1.84)),master+Vector((-.026,s*.12,-.13))],.084,metal,hardware,5)
-    glove(s,tag)
+    glove(s,tag,poses)
 
-def glove(s,tag):
+def glove(s,tag,poses=None):
     section('07 / Articulated glove '+tag)
     b='Hand_'+tag
     def bind(pt):return interp(b,'Forearm_'+tag,smooth(88.15,93.45,pt.z))
@@ -187,20 +187,24 @@ def glove(s,tag):
             z=82.5+dz-reach*(sin(q*1.46)*.82+.22*q)
             return Vector((u,v*s,z))
         path=[point(q) for q in (0,.2,.28,.36,.49,.58,.71,.79,.9,.96,1.,1.05)]
-        cord('Gloved digit',b,path,[r*k for k in (1.08,1.01,1.,.94,.978,.898,.92,.835,.83,.765,.61,.21)],'362e2b',shell,11)
+        digit=cord('Gloved digit',b,path,[r*k for k in (1.08,1.01,1.,.94,.978,.898,.92,.835,.83,.765,.61,.21)],'362e2b',shell,11)
         center=point(.026)+Vector((0,s*1.64,.56))
         oval('Articulated knuckle',b,center,(r*.89,.77,1.22),rubber,shell,11,7,.89)
-        longline('Finger welt',b,[point(q)+Vector((r*.66,r*s*.61,0)) for q in [0,.27,.38,.56,.72]],.054,'6d5e4c',shell,4,1)
+        piping=longline('Finger welt',b,[point(q)+Vector((r*.66,r*s*.61,0)) for q in [0,.27,.38,.56,.72]],.054,'6d5e4c',shell,4,1)
+        creases=[]
         for q in (.324,.577):
             v=point(q)
             pts=[v+Vector((r*t,r*s*sqrt(1.05-t*t)*.88,-.47*q)) for t in (-.77,-.39,0,.39,.77)]
-            cord('Flex crease',b,pts,.082,'221e1b',shell,4)
+            creases.append(cord('Flex crease',b,pts,.082,'221e1b',shell,4))
+        if poses:poses.finger(s,tag,idx,point,digit,piping,creases)
     thumb=[(2.19,20.88*s,87.72),(2.98,20.04*s,86.68),(3.86,19.14*s,85.4),
            (4.63,18.35*s,84.08),(4.81,17.72*s,83.01),(4.81,17.28*s,81.87),
            (4.52,16.99*s,81.19),(4.11,16.81*s,80.75)]
-    cord('Thumb',b,thumb,[1.86,1.89,1.66,1.32,1.26,1.18,.97,.48],'403735',shell,12)
-    cord('Thenar gusset',b,[Vector(q)+Vector((r,0,.1)) for q,r in zip(thumb,(1.71,1.8,1.43,1.12,1.15,1.14,.877,.44))],.066,'655749',shell,5)
+    body=cord('Thumb',b,thumb,[1.86,1.89,1.66,1.32,1.26,1.18,.97,.48],'403735',shell,12)
+    seam=cord('Thenar gusset',b,[Vector(q)+Vector((r,0,.1)) for q,r in zip(thumb,(1.71,1.8,1.43,1.12,1.15,1.14,.877,.44))],.066,'655749',shell,5)
 
-def make():
+    if poses:poses.thumb(s,tag,thumb,body,seam)
+
+def make(poses=None):
     shirt()
-    for s,tag in ((1,'L'),(-1,'R')):sleeve(s,tag)
+    for s,tag in ((1,'L'),(-1,'R')):sleeve(s,tag,poses)

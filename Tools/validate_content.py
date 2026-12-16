@@ -112,7 +112,7 @@ for name in ["PatrolBase"]+pieces:
     assert vertices[0]>vertices[1]>vertices[2]>0,(name,vertices)
     assert sk.get_num_sections(body,0)==len(slots) and all(sk.get_num_sections(body,i)>0 for i in (1,2)),name
     if name=="PatrolBase":
-        assert "Blink" in body.get_all_morph_target_names(),name
+        assert {"Blink","Grip_L","Grip_R","Cup_L","Cup_R"} <= set(map(str,body.get_all_morph_target_names())),name
         for label in slots:
             assert assets["Trail/M_Trail_"+label].get_editor_property('used_with_morph_targets'),label
     else:
@@ -121,7 +121,7 @@ for name in ["PatrolBase"]+pieces:
         assert slots==shown,(name,slots,shown)
 catalogue=(content.parents[1]/"Source"/"SurvivalLab"/"FogStockModels.h").read_text(encoding="utf-8")
 goods=re.findall(r'TEXT\("([A-Za-z0-9]+)"\)',catalogue)
-assert len(goods)==len(set(goods))==49 and set(pieces)<=set(goods)
+assert len(goods)==len(set(goods))==83 and set(pieces)<=set(goods)
 for name in "N1 N2 N3 E1 E2 E3 call answer reply0 reply1 reply2 rub tune repair sluice".split():
     sample=assets["Watch/S_"+name]
     assert isinstance(sample,u.SoundWave) and not sample.get_editor_property('looping'),name
@@ -138,7 +138,7 @@ for name in ("T_Signals","T_RidgePlan","T_BasinPlan"):
     w,h=tex.blueprint_get_size_x(),tex.blueprint_get_size_y()
     assert min(w,h)>=800 and ((w,h)==(1713,1251) if name!="T_Signals" else w==h),(w,h)
 assert isinstance(assets["Dispatch/M_Exhibit"],u.Material)
-u.log("[Ridge] OUTFIT_READ 22 skeletal sets, 49 physical previews, display material, HUD symbols and maps")
+u.log("[Ridge] OUTFIT_READ 22 skeletal sets, 83 physical previews, display material, HUD symbols and maps")
 for name,body in (("BP_PlayerCharacter","Trail/SK_Trail06"),("BP_TrainingDummy","Silver/SK_PracticeDummy")):
     cdo=u.get_default_object(assets["Blueprints/"+name].generated_class())
     assert cdo.get_editor_property("body_asset")==assets[body],name

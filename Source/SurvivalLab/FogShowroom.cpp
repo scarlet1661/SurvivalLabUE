@@ -137,10 +137,20 @@ namespace Dispatch
         const auto Q=RackView.Quaternion();
         return RackCentre+Q.GetAxisY()*(Index%Side-(Side-1)*.5)*Cell+Q.GetAxisZ()*((Side-1)*.5-Index/Side)*Cell;
     }
+    bool IsPrimary(int I)
+    {
+        return I==13||I==26||I==34||I==42||(I>=52&&I<=57)||(I>=65&&I<=82);
+    }
     void Frame(UStaticMeshComponent* Part,int I,int Degrees)
     {
-        const auto Bounds=Part->GetStaticMesh()->GetBounds();
-        const FQuat Q=FRotator(0,(I==13||I==26||I==34||I==42?90.:0.)+Degrees,0).Quaternion();
+        auto Bounds=Part->GetStaticMesh()->GetBounds();
+        for(const USceneComponent* Child:Part->GetAttachChildren())
+        {
+            const auto* Item=Cast<UStaticMeshComponent>(Child);
+            if(Item&&Item->GetStaticMesh())
+                Bounds=Bounds+Item->GetStaticMesh()->GetBounds().TransformBy(Child->GetRelativeTransform());
+        }
+        const FQuat Q=FRotator(0,(IsPrimary(I)?90.:0.)+Degrees,0).Quaternion();
         const auto Cam=RackView.Quaternion();
         auto Project=[&](FVector Axis)
         {
@@ -169,6 +179,13 @@ void ARidgeHUD::BuildDisplays()
     {
         auto* Part=Piece(Studio,Group,Names[I],Position(I),FRotator::ZeroRotator,true);
         if(!Part)return;
+        if(IsPrimary(I))
+        {
+            auto* Extra=Piece(Studio,Group,TEXT("Magazine"),Position(I),FRotator::ZeroRotator,true);
+            if(!Extra)return;
+            Extra->AttachToComponent(Part,FAttachmentTransformRules::SnapToTargetIncludingScale);
+            Extra->SetRelativeLocation(FRidgePose::MagazineHome());
+        }
         Samples.Add(Part);
     }
     Closeup=Screen(this,384,384,true);
@@ -238,6 +255,13 @@ void ARidgeHUD::FinishDisplays()
         {
             auto* Part=Ref.Get();
             if(!Part||!Part->GetSceneProxy())return;
+#if WITH_EDITOR
+            // Scene proxies become valid before asynchronous shader compilation
+            // finishes. Do not bake the editor's checker material into the atlas.
+            if(auto* Mesh=Cast<UMeshComponent>(Part))
+                for(int Index=0;Index<Mesh->GetNumMaterials();++Index)
+                    if(const auto* Material=Mesh->GetMaterial(Index);Material&&Material->IsCompiling())return;
+#endif
         }
     if(!bRackFramed)
     {
@@ -256,6 +280,40 @@ void ARidgeHUD::FinishDisplays()
 
 // A small, isolated still life. Re-render only when a returned slip, the
 // personal tuner or the actual playback state changes. No extra player pawn.
+// The depot uses a closed set. A purchase is never required to compare views.
+// Capture only on changes and restrict the scene to this one static exhibit.
+void ARidgeHUD::TryView(int32 SampleId,int32 VariantId,float X,float Y,float W,float H)
+{
+    using namespace Dispatch;
+    if(!Studio||!Samples.IsValidIndex(SampleId)||!Samples[SampleId]||W<=0||H<=0)return;
+    const FVector Origin(0,0,18000);
+    const FVector Eye=Origin+FVector(-4809,0,159.15);
+    if(!TryLens)
+    {
+        TryLens=Camera(Studio,Screen(this,1152,648),false);
+        TryLens->SetWorldLocationAndRotation(Eye,FRotator::ZeroRotator);
+        for(const auto* PartName:{TEXT("AlpineSky"),TEXT("TransferGround"),TEXT("ExchangeHalls"),
+            TEXT("NorthFreight"),TEXT("NorthTransit"),TEXT("NorthRail")})
+            Piece(Studio,TryLens,PartName,Origin);
+        Piece(Studio,TryLens,TEXT("NorthCase"),Origin+FVector(-4090,0,0));
+        Piece(Studio,TryLens,TEXT("NorthLid"),Origin+FVector(-4090,0,58));
+        TryObject=Piece(Studio,TryLens,Names[SampleId],Eye+FVector(FRidgePose::ViewReach+FRidgePose::HandLead,0,-FRidgePose::DisplayHeight));
+    }
+    if(!TryObject||!TryLens->TextureTarget)return;
+    if(TrySample!=SampleId)
+    {
+        TryObject->SetStaticMesh(Samples[SampleId]->GetStaticMesh());
+        // LocalPlayer maintains vertical coverage from a 4:3 base view.
+        // SceneCapture instead takes a horizontal angle at the output ratio.
+        const float HalfView=FMath::DegreesToRadians(VariantId==2?18.f:33.f);
+        const auto* Target=TryLens->TextureTarget.Get();
+        const float Aspect=float(Target->SizeX)/Target->SizeY;
+        TryLens->FOVAngle=FMath::RadiansToDegrees(2.f*FMath::Atan(FMath::Tan(HalfView)*Aspect/FMinimalViewInfo().AspectRatio));
+        TryLens->CaptureScene();
+        TrySample=SampleId;
+    }
+    DrawTexture(TryLens->TextureTarget,Left+X*Scale,Top+Y*Scale,W*Scale,H*Scale,0,0,1,1,FLinearColor::White,BLEND_Opaque);
+}
 void ARidgeHUD::NightScene(int32 Bits,float X,float Y,float W,float H)
 {
     using namespace Dispatch;
@@ -322,6 +380,22 @@ void ARidgeHUD::EndPlay(const EEndPlayReason::Type Reason)
     if(IsValid(Studio))Studio->Destroy();
     Super::EndPlay(Reason);
 }
+// Sample only the centre band of the square, in-engine model atlas.
+// The UV and destination aspect agree, including when a grid item is turned.
+void ARidgeHUD::TileModel(int32 I,float X,float Y,float W,float H,bool Turned)
+{
+    if(!PendingDisplays.IsEmpty()||!RackSurface||!Samples.IsValidIndex(I)||W<=0||H<=0)return;
+    const float A=Turned?H:W,B=Turned?W:H;
+    const float Aspect=Dispatch::IsPrimary(I)?2.06f:1.f;
+    const float Span=FMath::Min(A,B*Aspect);
+    const float Tall=Span/Aspect;
+    constexpr float Tile=1.f/Dispatch::Side;
+    const float UV=Tile-.002f;
+    DrawMaterial(RackSurface,Left+(X+(W-Span)*.5f)*Scale,Top+(Y+(H-Tall)*.5f)*Scale,Span*Scale,Tall*Scale,
+        (I%Dispatch::Side)*Tile+.001f,(I/Dispatch::Side+.5f)*Tile-UV*.5f/Aspect,UV,UV/Aspect,
+        1.f,false,Turned?90.f:0.f,FVector2D(.5f,.5f));
+}
+
 void ARidgeHUD::Model(int32 I,float X,float Y,float D)
 {
     if(PendingDisplays.Num()||!RackSurface||!CloseSurface||!Samples.IsValidIndex(I)||D<=0)return;
@@ -334,6 +408,8 @@ void ARidgeHUD::Model(int32 I,float X,float Y,float D)
         {
             DetailLens->ClearShowOnlyComponents();
             DetailLens->ShowOnlyComponent(Samples[I]);
+            for(USceneComponent* Child:Samples[I]->GetAttachChildren())
+                if(auto* Item=Cast<UStaticMeshComponent>(Child))DetailLens->ShowOnlyComponent(Item);
             Dispatch::Frame(Samples[I],I,Turn);
             DetailLens->SetWorldLocationAndRotation(Dispatch::Position(I)-Dispatch::RackView.Vector()*390,Dispatch::RackView);
             DetailLens->CaptureScene();
@@ -356,7 +432,9 @@ void ARidgeHUD::Model(int32 I,float X,float Y,float D)
 bool ARidgeHUD::PrepareStand(ARidgeCharacter* Ch)
 {
     if(!Studio||Ch->WornCode<0||Ch->WornMask<0)return false;
-    if(Stand&&StandCode==Ch->WornCode&&Stand->GetSkeletalMeshAsset()==Ch->BodyAsset)return true;
+    const auto Magazine=Ch->Pose.ReloadPhase>=.5f?Ch->IncomingMagazine:Ch->WornMagazine;
+    if(Stand&&StandFrame==Ch->PoseFrame&&StandOther==Ch->SlungModel&&StandOtherLoad==Ch->SlungLoad&&
+        StandCode==Ch->WornCode&&StandMagazineCode==Magazine&&Stand->GetSkeletalMeshAsset()==Ch->BodyAsset)return true;
     auto Prepare=[](UPrimitiveComponent* Part)
     {
         Part->SetMobility(EComponentMobility::Movable);
@@ -383,7 +461,24 @@ bool ARidgeHUD::PrepareStand(ARidgeCharacter* Ch)
     auto* Motion=Cast<USilverMotion>(Stand->GetAnimInstance());
     if(!ensure(Motion))return false;
     Motion->bDisplay06=!Ch->IsSilver();
-    Motion->DisplayMask=Ch->WornMask;
+    // Use the same solver inputs that the field proxy evaluated. The local
+    // camera hides the player's head, which must remain visible in this view.
+    auto& Pose=Motion->DisplayPose;
+    Pose=Ch->Pose;
+    Ch->ComputeLedgePose(Pose);
+    Pose.bFirst=false;
+    Pose.bPack=(Ch->WornMask&2)!=0;
+    if((Ch->WornMask&1)==0)
+    {
+        Pose.Carry=Pose.Focus=Pose.Single=0;
+        Pose.ReloadPhase=-1;
+    }
+    else if(Pose.Carry<=0&&!Ch->Transit.IsClimb())
+    {
+        Pose.Carry=1;
+        Pose.LinkRotation=FRotator(-26,-32,-12);
+    }
+    if(Motion->bDisplay06)Pose.PoseGloves(Stand);
     Stand->TickAnimation(0.f,false);Stand->RefreshBoneTransforms();
     StandLayers.SetNum(Ch->Wearables.Num());
     for(int I=0;I<StandLayers.Num();++I)
@@ -414,7 +509,7 @@ bool ARidgeHUD::PrepareStand(ARidgeCharacter* Ch)
             Layer->SetLeaderPoseComponent(Stand,true);
         }
     }
-    if((Ch->WornMask&1)&&Ch->LinkProp)
+    if((Ch->WornMask&1)&&Ch->LinkProp&&!Ch->Transit.IsClimb())
     {
         if(!StandItem)
         {
@@ -423,11 +518,50 @@ bool ARidgeHUD::PrepareStand(ARidgeCharacter* Ch)
             Prepare(StandItem);StandItem->RegisterComponent();
         }
         StandItem->SetStaticMesh(Ch->LinkProp->GetStaticMesh());
-        FRidgePose Pose;
-        Pose.FittingPose(true,(Ch->WornMask&2)!=0);
         StandItem->SetWorldTransform(Pose.AccessoryTransform(Stand,Stand->GetComponentQuat()));
+        if(Ch->MagazineModels.IsValidIndex(Magazine))
+        {
+            if(!StandMagazine)
+            {
+                StandMagazine=NewObject<UStaticMeshComponent>(Studio);
+                StandMagazine->SetupAttachment(StandItem);
+                Prepare(StandMagazine);
+                StandMagazine->SetRelativeLocation(FRidgePose::MagazineHome());
+                StandMagazine->RegisterComponent();
+            }
+            StandMagazine->SetStaticMesh(Ch->MagazineModels[Magazine]);
+            StandMagazine->SetWorldTransform(Pose.MagazineTransform(Stand,StandItem->GetComponentTransform()));
+        }
+        else if(StandMagazine){StandMagazine->DestroyComponent();StandMagazine=nullptr;}
     }
-    else if(StandItem){StandItem->DestroyComponent();StandItem=nullptr;}
+    else if(StandItem)
+    {
+        if(StandMagazine){StandMagazine->DestroyComponent();StandMagazine=nullptr;}
+        StandItem->DestroyComponent();StandItem=nullptr;
+    }
+    auto Mirror=[&](TObjectPtr<UStaticMeshComponent>& Out,UStaticMeshComponent* Source,USceneComponent* Parent,FName Socket)
+    {
+        if(!Source||!Parent)
+        {
+            if(Out){Out->DestroyComponent();Out=nullptr;}
+            return;
+        }
+        if(!Out)
+        {
+            Out=NewObject<UStaticMeshComponent>(Studio);
+            Out->SetupAttachment(Parent,Socket);
+            Prepare(Out);
+            Out->RegisterComponent();
+        }
+        Out->SetStaticMesh(Source->GetStaticMesh());
+        Out->SetRelativeTransform(Source->GetRelativeTransform());
+    };
+    Mirror(StandSlung,Ch->Slung,Stand,TEXT("Chest"));
+    Mirror(StandSlungMagazine,Ch->SlungMagazine,StandSlung,NAME_None);
+    StandOther=Ch->SlungModel;StandOtherLoad=Ch->SlungLoad;
+    StandFrame=Ch->PoseFrame;
+    StandMagazineCode=Magazine;
+    FitDetail=INDEX_NONE-1;
     StandCode=Ch->WornCode;
     // Newly registered meshes publish their scene proxies at the end of the frame.
     return false;
@@ -451,11 +585,14 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
     if(Field&&!PrepareStand(Ch)){KeepLastFrame();return;}
     auto* Body=Field?Stand.Get():Ch->GetMesh();
     auto* Prop=Field?StandItem.Get():Ch->LinkProp.Get();
+    auto* Extra=Field?StandMagazine.Get():Ch->MagazineProp.Get();
+    auto* Other=Field?StandSlung.Get():Ch->Slung.Get();
+    auto* OtherLoad=Field?StandSlungMagazine.Get():Ch->SlungMagazine.Get();
+    for(auto* Part:{Extra,Other,OtherLoad})
+        if(Part&&Part->IsVisible()&&!Part->GetSceneProxy()){KeepLastFrame();return;}
     if(!Body->GetSceneProxy()||(Prop&&Prop->IsVisible()&&!Prop->GetSceneProxy())){KeepLastFrame();return;}
     if(Live)for(const auto& Layer:StandLayers)
         if(Layer&&!Layer->GetSceneProxy()){KeepLastFrame();return;}
-    // Field inventory uses the same fixed pose as the outfitter. A different
-    // stance, animation phase or hand in the world must not affect this view.
     const bool Refresh=Field&&Live!=bool(LiveSpan>0);
     if(!Live)LiveSpan=0;
     if(!FitLens)
@@ -469,10 +606,10 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
     const auto Z=FVector::UpVector;
     const auto Front=Field?Stand->GetForwardVector():Ch->GetActorForwardVector();
     const auto Right=Field?Stand->GetRightVector():Ch->GetActorRightVector();
-    // The pins use the stand's bones, never the in-world player's.
+    // Project on the visible skeleton after the first-person head override has been cleared.
     auto Bone=[&](const TCHAR* Name,float X,float Y,float HeightBias)
     {
-        if(Live)
+        if(Field)
         {
             const auto& Ref=Body->GetSkeletalMeshAsset()->GetRefSkeleton();
             const int Index=Ref.FindBoneIndex(Name);
@@ -486,7 +623,9 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
         }
         return Body->GetSocketLocation(Name)+Front*X+Right*Y+Z*HeightBias;
     };
-    const float Azimuth=FRotator::NormalizeAxis(PC->FitYaw+19.f);
+    const float LowView=Field?FMath::SmoothStep(.12f,.96f,Ch->Pose.Prone):0.f;
+    const float Facing=Live?FMath::Lerp(49.f,64.f,LowView):19.f;
+    const float Azimuth=FRotator::NormalizeAxis(PC->FitYaw+Facing);
     const bool Rear=FMath::Abs(Azimuth)>90;
     // Blend anchors across each profile so a close-up never jumps from chest
     // to back as the pointer passes the side of the character.
@@ -502,13 +641,13 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
     static_assert(UE_ARRAY_COUNT(Points)==FogStore::Slots);
     const int Current=FMath::Clamp(PC->Choice,0,7);
     const bool Inspect=PC->bInspectFit;
-    const float Elevation=Live?5.f:Inspect?4.5f:2.3f;
+    const float Elevation=(Live?5.f:Inspect?4.5f:2.3f)+LowView*22.f;
     const auto Normal=Front.RotateAngleAxis(Azimuth,Z)*FMath::Cos(FMath::DegreesToRadians(Elevation))
         +Z*FMath::Sin(FMath::DegreesToRadians(Elevation));
     const FQuat CameraBasis=(-Normal).Rotation().Quaternion();
     float Span=Inspect?(Current>=4&&Current<7?57.f:Current==7?68.f:102.f):194.f;
     FVector Centre=Inspect?Points[Current]+Z*(Current==4?-8:Current==6?6:Current==0?0:2):BodyCenter+Z*89.f;
-    if(Live)
+    if(Field&&!Inspect)
     {
         // Keep the entire outfit in frame at every inspection angle.
         FBox2D Extent(ForceInit);
@@ -525,16 +664,19 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
             Include(Body->GetBoneLocation(Name),Name==TEXT("Head")?16.:Name==TEXT("Chest")?21.:12.);
         }
         for(int I=0;I<FogStore::Slots;++I)if(Ch->WornMask&(1<<I))Include(Points[I],10.);
-        if(Prop&&Prop->IsVisible()&&Prop->GetStaticMesh())
+        for(auto* Object:{Prop,Extra,Other,OtherLoad})
         {
-            const FBox Bounds=Prop->GetStaticMesh()->GetBoundingBox();
-            for(int I=0;I<8;++I)Include(Prop->GetComponentTransform().TransformPosition(FVector(
+            if(!Object||!Object->IsVisible()||!Object->GetStaticMesh())continue;
+            const FBox Bounds=Object->GetStaticMesh()->GetBoundingBox();
+            for(int I=0;I<8;++I)Include(Object->GetComponentTransform().TransformPosition(FVector(
                 I&1?Bounds.Max.X:Bounds.Min.X,I&2?Bounds.Max.Y:Bounds.Min.Y,I&4?Bounds.Max.Z:Bounds.Min.Z)),2.);
         }
         const auto Mid=Extent.GetCenter();
-        const float Needed=FMath::Max(Extent.GetSize().Y,Extent.GetSize().X/.72)*1.05;
+        const double Vertical=PC->Page==EFogPage::Inventory?D/371.:1.;
+        const float Needed=FMath::Max(Extent.GetSize().Y*Vertical,Extent.GetSize().X/.72)*1.065;
         Centre=BodyCenter+CameraBasis.RotateVector(FVector(0,Mid.X,Mid.Y));
-        Span=LiveSpan=Needed;
+        Span=Needed;
+        if(Live)LiveSpan=Needed;
     }
     for(int I=0;I<FogStore::Slots;++I)
     {
@@ -543,6 +685,12 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
         // The forward hand is hidden by the torso in a rear view. End its dashed leader
         // at the outer contour instead of drawing it across both load-bearing layers.
     }
+    if(Other)
+    {
+        const FVector Point=CameraBasis.UnrotateVector(Other->GetComponentTransform().TransformPosition(FVector(6,0,5))-Centre);
+        OtherPin=FVector2D(CX+Point.Y*D/Span,CY-Point.Z*D/Span);
+    }
+    else OtherPin=Anchor[FogStore::Pack];
     if(Rear&&!Inspect&&!Live)
     {
         auto& Hidden=Anchor[FogStore::Primary];
@@ -568,7 +716,7 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
         }
     }
     if(!FitSurface)return;
-    if(Refresh||FitCode!=Ch->WornCode||FitAzimuth!=Azimuth||FitDetail!=(Inspect?Current:-1)||FitBody.Get()!=Ch->BodyAsset||
+    if(Refresh||FitOther!=Ch->SlungModel||FitOtherLoad!=Ch->SlungLoad||FitMagazineCode!=Ch->WornMagazine||FitCode!=Ch->WornCode||FitAzimuth!=Azimuth||FitDetail!=(Inspect?Current:-1)||FitBody.Get()!=Ch->BodyAsset||
        FitOrigin!=Centre||!FMath::IsNearlyEqual(FitLens->OrthoWidth,Span*.72f))
     {
         FitLens->ClearShowOnlyComponents();
@@ -581,6 +729,11 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
             FitLens->ShowOnlyComponent(Layer);
         }
         if(Prop&&Prop->IsVisible())FitLens->ShowOnlyComponent(Prop);
+        if(Prop&&Prop->IsVisible()&&Extra&&Extra->IsVisible())FitLens->ShowOnlyComponent(Extra);
+        if(Other)FitLens->ShowOnlyComponent(Other);
+        if(OtherLoad)FitLens->ShowOnlyComponent(OtherLoad);
+        FitOther=Ch->SlungModel;FitOtherLoad=Ch->SlungLoad;
+        FitMagazineCode=Ch->WornMagazine;
         FitLens->OrthoWidth=Span*.72f;
         FitLens->SetWorldLocationAndRotation(Centre+Normal*380,CameraBasis);
         FitLens->CaptureScene();

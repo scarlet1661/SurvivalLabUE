@@ -1,4 +1,5 @@
 #include "FogPoint.h"
+#include "FogService.h"
 #include "FogRecord.h"
 #include "FogStockModels.h"
 #include "Components/StaticMeshComponent.h"
@@ -53,9 +54,14 @@ void AFogPoint::ShowStock(const FFogCache& C,bool Loose,bool Reveal)
         auto* Part=Inserts[Drawn++].Get();
         Part->SetVisibility(true);return Part;
     };
+    bool SeenPrimary=false;
     auto Fit=[&](int K,double X,double Y,double SX,double SY,FRotator Rot=FRotator::ZeroRotator)
     {
-        const int Id=FogStore::Model(K);if(Id<0||Id>=int(UE_ARRAY_COUNT(Dispatch::Names)))return;
+        const bool Primary=FogStore::IsGear(K)&&FogStore::SlotOf(K)==FogStore::Primary;
+        const auto State=Primary&&!SeenPrimary&&C.Rank(FogStore::Primary)==FogStore::GradeOf(K)?
+            C.Rating.Details[FogStore::Primary]:C.PeekExtra(K);
+        SeenPrimary|=Primary;
+        const int Id=FogService::CurrentModel(K,State);if(Id<0||Id>=int(UE_ARRAY_COUNT(Dispatch::Names)))return;
         const auto* Name=Dispatch::Names[Id];
         auto* Mesh=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Name,Name));
         if(!ensure(Mesh))return;

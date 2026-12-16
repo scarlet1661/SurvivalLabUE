@@ -30,6 +30,7 @@ bool ARidgeHUD::DrawFog(ARidgeController* PC,ARidgeCharacter* Ch)
         Panel(0,0,Width,Height,Carbon);
         Label(TEXT("FOGLINE     /     转场中"),Width*.5f,Height*.5f-15,24,Moss,true);return true;
     }
+    if(PC->Page==EFogPage::Service){ServiceDesk(PC,Run);return true;}
     if(!Run&&!PC->InFog()&&PC->Page!=EFogPage::Field){Depot(PC);return true;}
     if(!Run)return false;
     if(!Run->bReady)
@@ -72,8 +73,10 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     }
     const auto View=Ch->FieldEye();
     const bool Shoulder=Ch->ActionDistance>1.f;
+    const bool FocusedView=Me.bEquipped&&Ch->bClose&&!Ch->bSingleAim;
     for(const auto& T:S.Trails)
     {
+        if(FocusedView&&T.Source==0)continue;
         if(Shoulder&&T.Source>0&&S.Runners.IsValidIndex(T.Source)&&
             !PC->ActionSight(S.Runners[T.Source].Body.Get(),View))continue;
         auto P=Project(T.From),Q=Project(T.To);
@@ -103,10 +106,10 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         const float Span=Rare?125:86;
         Panel(X-Span*.5f,Y-27,Span,25,Shade);
         Label(S.NameOf(Rival.Id),X,Y-23,15,Rare?RareTint:Ivory,true);
-        if(Rival.ScreenEnd>S.Elapsed)
+        if(Rival.RushUntil>S.Elapsed)
         {
             Panel(X-Span*.5f,Y+3,Span,22,Carbon);
-            Label(TEXT("脱离中"),X,Y+5,14,Steel,true);
+            Label(TEXT("急行中"),X,Y+5,14,Steel,true);
         }
         Panel(X-Span*.5f,Y-2,Span,3,Rule);Panel(X-Span*.5f,Y-2,Span*Rival.Link*.01f,3,Rare?RareTint:Brass);
     }
@@ -115,6 +118,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     const bool Scanning=!Fog::Quiet(S)&&S.LastPing>=0&&S.Elapsed-S.LastPing<(Scope?14.f:8.f);
     for(const auto& C:S.Caches)
     {
+        if(FocusedView)continue;
         if(C.Contents.IsEmpty()&&!Run->MailAt(C.Serial)&&!(C.Equipment&Me.MissingGear()))continue;
         const float Distance=FVector::Dist2D(Here,C.Position);
         if(Distance<200&&Run->Near(Me)==C.Serial)continue;
@@ -159,28 +163,15 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         if(Inside){Ink(X-5,Y+33,X,Y+38,Moss,2);Ink(X,Y+38,X+5,Y+33,Moss,2);}
     }
     const float Ring=(Ch->bSingleAim?9:Ch->bClose?5:8)+Kick*(7+Ch->Pose.Single*6)+(Ch->GetCharacterMovement()->IsFalling()?10:0);
-    if(Me.ScreenEnd>S.Elapsed)
-    {
-        const float Alpha=(Me.ScreenEnd-S.Elapsed)/2.4f;
-        const float Pop=FMath::Clamp(1.f-(S.Elapsed-Me.LastBlocked)*4.f,0.f,1.f);
-        for(float Side:{-1.f,1.f})for(int I=0;I<22;++I)
-        {
-            const float U=I*.084f-.924f,V=U+.084f,Radius=30+Pop*9;
-            Ink(CX+Side*FMath::Cos(U)*Radius,CY+FMath::Sin(U)*Radius,CX+Side*FMath::Cos(V)*Radius,
-                CY+FMath::Sin(V)*Radius,I<Alpha*22?(Pop>.4f?Ivory:Steel):Faint,2.f+Pop*2);
-        }
-        Panel(CX+52,CY-14,147,30,Carbon);
-        Label(FString::Printf(TEXT("%s    %.1f s"),Pop>0?TEXT("已拦截"):TEXT("脱离中"),Me.ScreenEnd-S.Elapsed),CX+125,CY-8,16,Steel,true);
-    }
-    else if(S.Elapsed-S.LastTag<.16f)
+    if(S.Elapsed-S.LastTag<.16f)
     {
         for(float A:{-1.f,1.f})for(float B:{-1.f,1.f})Ink(CX+A*6,CY+B*6,CX+A*14,CY+B*14,Brass,2);
     }
-    else if(Me.bEquipped)
+    else if(Me.bEquipped&&!FocusedView)
     {
         for(float F:{1.f,-1.f}){Ink(CX+F*Ring,CY,CX+F*(Ring+5),CY,Ivory,1.5f);Ink(CX,CY+F*Ring,CX,CY+F*(Ring+5),Ivory,1.5f);}
     }
-    Panel(CX-1,CY-1,2,2,Ivory);
+    if(!FocusedView)Panel(CX-1,CY-1,2,2,Ivory);
     const float Edge=29.f,Right=Width-Edge-292;
     const auto Fade=Opacity(Dark,.87f);
     Wash(0,0,Width,138,Fade,Ghost,true);
@@ -258,18 +249,22 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         Event(Icon::Radio,FogWatch::Forecast(S),Warm);
     if(Call.bCalled&&S.Elapsed-Call.CalledAt<FogWatch::CallSeconds)
     {
-        const float P=124.f;
-        Plate(CX-224,P,448,61,Opacity(Carbon,.92f),6);
-        Glyph(Icon::Radio,CX-207,P+16,26,Brass);
-        Type(FString(Desk.Label)+TEXT("    /    17:40"),CX-163,P+16,246,15,Warm,Heavy);
-        Type(Desk.Recording,CX-163,P+41,372,19,Ivory,Heavy);
-        Type(TEXT("M   记录"),CX+112,P+16,94,14,Paper,Body,1);
+        const float P=FocusedView?94.f:124.f;
+        const float Start=FocusedView?Edge:CX-224;
+        const float Span=FocusedView?311.f:448.f;
+        Plate(Start,P,Span,61,Opacity(Carbon,.92f),6);
+        if(!FocusedView)Glyph(Icon::Radio,Start+17,P+16,26,Brass);
+        const float Pad=FocusedView?13.f:61.f;
+        Type(FString(Desk.Label)+TEXT("    /    17:40"),Start+Pad,P+16,Span-Pad-104,15,Warm,Heavy);
+        Type(Desk.Recording,Start+Pad,P+41,Span-Pad-15,FocusedView?16:19,Ivory,Heavy);
+        Type(TEXT("M   记录"),Start+Span-112,P+16,94,14,Paper,Body,1);
     }
     else if(FogWatch::Early(S)&&S.Elapsed-Call.PreviewAt<FogWatch::PreviewSeconds)
     {
-        Plate(CX-177,124,354,43,Veil);
-        Glyph(Icon::Radio,CX-159,135,21,Brass);
-        Type(FString(TEXT("个人机   /   "))+FogWatch::Forecast(S),CX-126,146,290,18,Ivory,Heavy);
+        const float Start=FocusedView?Edge:CX-177;
+        Plate(Start,124,354,43,Veil);
+        Glyph(Icon::Radio,Start+18,135,21,Brass);
+        Type(FString(TEXT("个人机   /   "))+FogWatch::Forecast(S),Start+51,146,290,18,Ivory,Heavy);
     }
     const bool HoverMap=Over(Right,89,292,39);
     Plate(Right,89,292,39,HoverMap?TabFill:Veil,6);
@@ -288,10 +283,17 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     const auto Health=Me.Link<=40?Alert:Ivory;
     Glyph(Icon::Patch,Edge,B+3,23,Health);
     Type(FString::FromInt(FMath::CeilToInt(Me.Link)),Edge+31,B+14,60,27,Health,Dial);
-    if(Me.Shield>0)
+    const auto& Jacket=Me.Worn.Details[FogStore::Vest];
+    if(Me.Worn.Rank[FogStore::Vest]||Me.Worn.Rank[FogStore::Helmet])
     {
-        Glyph(Icon::Shield,Edge+88,B+4,21,Steel);
-        Type(FString::FromInt(FMath::CeilToInt(Me.Shield)),Edge+116,B+14,50,24,Steel,Dial);
+        const int Values[]={Me.Worn.Shell(FogStore::Helmet),Jacket.Front.Left(),Jacket.Back.Left()};
+        const bool Worn[]={Me.Worn.Rank[FogStore::Helmet]>0,Jacket.Front.Rank>0,Jacket.Back.Rank>0};
+        const TCHAR* Labels[]={TEXT("盔"),TEXT("前"),TEXT("后")};
+        for(int I=0;I<3;++I)
+        {
+            Type(Labels[I],Edge+80+43*I,B+6,37,13,Ash,Body,.5f);
+            Type(Worn[I]?LexToString(Values[I]):FString(TEXT("—")),Edge+80+43*I,B+22,37,15,!Worn[I]?Ash:Values[I]?Steel:Alert,Heavy,.5f);
+        }
     }
     const int Patches=Bag->Pieces(ERidgeItem::Patch);
     if(Patches)
@@ -301,7 +303,6 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         KeyTag(Edge+281,B+14,22,TEXT("4"));
     }
     Meter(Edge,B+36,303,6,Me.Link*.01f,Health,10);
-    if(Me.Shield>0)Meter(Edge,B+31,303,3,Me.Shield*.01f,Steel);
     Meter(Edge,B+48,303,3,Ch->Vitals->Status.Stamina*.01f,Moss);
     Glyph(Icon::Bolt,Edge,B+72,17,Moss);
     Type(FString::FromInt(FMath::CeilToInt(Ch->Vitals->Status.Stamina)),Edge+21,B+81,54,18,Paper,Dial);
@@ -309,20 +310,29 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     Type(Me.bHasPack?FString::Printf(TEXT("%.1f kg     余 %d 格"),Bag->Kg(),Bag->Capacity-Bag->Occupied()):
         FString(TEXT("未装备背包")),Edge+124,B+81,204,16,Paper);
     Wash(Right-87,B-46,408,168,Ghost,Opacity(Carbon,.78f));
+    {
+        const bool Cooling=Me.RushReady>S.Elapsed;
+        const bool On=Me.RushUntil>S.Elapsed;
+        const bool Tired=Ch->Vitals->Status.Stamina<FFogRunner::RushCost||Ch->Vitals->bExhausted;
+        const auto Tint=On?Moss:Cooling||Tired?Ash:Paper;
+        Glyph(Icon::Bolt,Right,B-27,18,Tint);
+        Type(On?FString::Printf(TEXT("急行   %.1f s"),Me.RushUntil-S.Elapsed):Cooling?TEXT("急行  ")+Fog::Time(Me.RushReady-S.Elapsed):
+            Tired?FString(TEXT("体力不足")):FString(TEXT("X  急行")),Right+26,B-18,130,15,Tint);
+    }
     if(Me.bEquipped)
     {
-        Model(FogStore::OutfitModel(FogStore::Primary,Me.Worn.Rank[FogStore::Primary]),Right-67,B-13,55);
-        const bool Cooling=Me.ScreenReady>S.Elapsed;
-        const bool On=Me.ScreenEnd>S.Elapsed;
-        const auto C=On?Steel:Cooling||Me.Charge<3?Ash:Paper;
-        Glyph(Icon::Shield,Right,B-27,18,C);
-        Type(On?FString(TEXT("脱离中")):Cooling?TEXT("脱离  ")+Fog::Time(Me.ScreenReady-S.Elapsed):
-            FString(TEXT("X  脱离")),Right+26,B-18,130,15,C);
+        Model(FogStore::OutfitModel(FogStore::Primary,Me.Worn.Rank[FogStore::Primary],Me.Worn.RifleStyle(),Me.Worn.ViewStyle()),Right-67,B-13,55);
         Type(Quiet?FString(TEXT("静默")):Me.ToolReady<=S.Elapsed?TEXT("Y  扫描"):Fog::Time(Me.ToolReady-S.Elapsed),Right+167,B-18,124,15,Paper,Body,1);
         Type(FogStore::Variant(FogStore::Primary,Me.Worn.Rank[0]),Right,B+15,79,19,Ivory,Heavy);
         Type(FString::Printf(TEXT("%02d  /  %02d"),Me.Charge,Me.Bullets()),Right+84,B+14,122,29,Me.Charge>3?Ivory:Warm,Dial);
         KeyTag(Right+215,B+15,21,TEXT("R"));Type(TEXT("换弹"),Right+246,B+15,44,15,Paper);
         Meter(Right,B+44,292,5,Me.Charge/12.f,Brass,12);
+        Type(Me.Charge>0?FString(FogStore::Series(Me.LoadedType).Name)+TEXT("弹"):TEXT("空匣"),Right+126,B-18,78,14,Me.Charge>0?Paper:Warm,Body,.5f);
+        if(Me.Worn.Rank[FogStore::OtherPrimary])
+        {
+            KeyTag(Right-64,B+82,20,TEXT("3"));
+            Type(TEXT("切换"),Right-39,B+82,37,14,Paper);
+        }
     }
     else
     {

@@ -9,6 +9,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent/'Trail'))
 from trail_fit import *
 import trail_head,trail_jacket,trail_legs,trail_harness,trail_pack,trail_surface
 
+import field_grip
 import trail_layers as layers
 from trail_layers import batch
 layers_by_name={}
@@ -21,7 +22,7 @@ def category(ob):return int(ob.users_collection[0].name[:2])
 # The uncovered head shares a skeleton with the removable headgear.
 base_only='--base-only' in args
 trail_head.make()
-trail_jacket.make()
+trail_jacket.make(field_grip)
 trail_legs.make()
 
 layers_by_name['PatrolBase']=list(objects)
@@ -81,6 +82,12 @@ def export(key,pieces):
         moved=sum((a.co-b.co).length>.08 for a,b in zip(keys['Basis'].data,keys['Blink'].data))
         assert moved>1200 and keys['Blink'].value==0,moved
         print('LIDS',moved,flush=True)
+        for channel in ('Grip_L','Grip_R','Cup_L','Cup_R'):
+            shape=keys[channel]
+            edits=[a.co for a,b in zip(keys['Basis'].data,shape.data) if (a.co-b.co).length>.05]
+            assert 760<len(edits)<1100 and shape.value==0,(channel,len(edits),shape.value)
+            assert all((v.y>0)==channel.endswith('_L') for v in edits),channel
+            print('GLOVE',channel,len(edits),flush=True)
     rig.select_set(True)
     assert len(rig.data.bones)==29 and all(abs(sum(i.weight for i in v.groups)-1)<.00025 for v in out.data.vertices)
     assert bpy.ops.export_scene.fbx(filepath=str(dest/(out.name+'.fbx')),object_types={'ARMATURE','MESH'},

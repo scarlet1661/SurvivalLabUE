@@ -52,7 +52,7 @@ void AFogRun::Plan(int32 Id)
     const bool Expert=S.Visitor==Id;
     const float Reserve=TimeLeft()-(FVector::Dist2D(Here,Spot(NearestGate(Who)))/250.f+8);
     const bool ShouldBank=S.Level>=1&&(Reserve<28||Bag->Occupied()>=Bag->Capacity-3||
-        (Who.Value()>=4000&&Who.Link<54&&Who.Shield<=0));
+        (Who.Value()>=4000&&Who.Link<54&&Who.SafetyMargin()<=0));
     const bool Ready=Who.Collected>=(6+Id%3*2)||Full||Who.Value()>=6100||TimeLeft()<55||ShouldBank;
     const bool Loaded=HasLoad(Who);
     const bool Return=Loaded&&(Ready||Who.Link<26+S.Level*7||Who.Decision>11);
@@ -124,7 +124,7 @@ void AFogRun::TickPilot(FFogRunner& Who)
     if(!AI||!Ch||!Who.IsActive()||Ch->Transit.IsBusy()||Who.Activity!=EFogActivity::None)return;
     const float Since=S.Elapsed-Who.LastHit;
     if((AI->SkillRank>0||Who.bMail)&&Since>.42f-.065f*AI->SkillRank&&Since<1.32f&&
-        Who.Link<=55+6*AI->SkillRank&&Who.ScreenReady<=S.Elapsed&&Who.Charge>=3)Isolate(Who.Id);
+        Who.Link<=55+6*AI->SkillRank&&Who.RushReady<=S.Elapsed&&Ch->Vitals->Status.Stamina>=FFogRunner::RushCost)BreakAway(Who.Id);
     if(Who.Exit!=-1)
     {
         AI->Watch();
@@ -140,12 +140,12 @@ void AFogRun::TickPilot(FFogRunner& Who)
         if(AtDesk(Who))return;
     }
     if(Who.Id==S.Line.OperatorId&&S.Elapsed>=S.Line.NextBid&&Who.Target>=0&&
-        !Who.bMail&&Who.Decision>0&&Who.Link+Who.Shield>=38&&TimeLeft()>40&&SupplyBid(Who,TimeLeft())<0)
+        !Who.bMail&&Who.Decision>0&&Who.Link+Who.SafetyMargin()>=38&&TimeLeft()>40&&SupplyBid(Who,TimeLeft())<0)
     {
         const int32 Goal=CourierBid(Who,TimeLeft()-12);
         if(Goal>=0&&Who.Target!=Goal)Plan(Who.Id);
     }
-    if(Who.Target==Fog::Forecast&&Who.Flight>0&&Who.Link+Who.Shield>=39)
+    if(Who.Target==Fog::Forecast&&Who.Flight>0&&Who.Link+Who.SafetyMargin()>=39)
     {
         if(S.SupplyWave==Who.Flight&&S.NextFocus>=Fog::FirstDrop)
         {
@@ -202,22 +202,27 @@ void AFogRun::TickPilot(FFogRunner& Who)
         Plan(Who.Id);
     }
 }
-void AFogRun::Isolate(int32 Id)
+void AFogRun::BreakAway(int32 Id)
 {
     auto& S=R();
     if(!bReady||S.bEnded||!S.Runners.IsValidIndex(Id)||Local->Page!=EFogPage::Field)return;
     auto& Who=S.Runners[Id];
     auto* Body=Who.Body.Get();
-    if(!Who.IsActive()||!Body||Who.ScreenEnd>S.Elapsed)return;
-    if(Who.ScreenReady>S.Elapsed){Notify(Id,TEXT("脱离冷却中    /    ")+Fog::Time(Who.ScreenReady-S.Elapsed));return;}
+    if(!Who.IsActive()||!Body||Who.RushUntil>S.Elapsed)return;
+    if(Who.RushReady>S.Elapsed){Notify(Id,TEXT("急行冷却中    /    ")+Fog::Time(Who.RushReady-S.Elapsed));return;}
     if(Who.Activity!=EFogActivity::None||Body->Transit.IsBusy())
-    {Notify(Id,TEXT("请先完成当前动作。"));return;}
-    if(!Body->Pack()||!Body->Pack()->bScanner){Notify(Id,TEXT("未装备步枪。"));return;}
-    if(Who.Charge<3){Notify(Id,TEXT("脱离需要 3 发    /    R 换弹"));return;}
-    Who.Charge-=3;
-    Who.ScreenEnd=S.Elapsed+2.4f;Who.ScreenReady=S.Elapsed+18.f;
-    Body->ScreenRemaining=2.4f;
-    SignalCue(Who,TEXT("guard"),.49f);
+    {Notify(Id,TEXT("请先结束当前动作。"));return;}
+    if(Body->Stance!=ERidgeStance::Standing||Body->Reach||Body->Lean||Body->bClose||
+        !Body->GetCharacterMovement()->IsMovingOnGround())
+    {Notify(Id,TEXT("站稳并收回身体后急行。"));return;}
+    auto* Vitals=Body->Vitals.Get();
+    if(!Vitals||Vitals->bExhausted||Vitals->Status.Stamina<FFogRunner::RushCost)
+    {Notify(Id,TEXT("急行需要 18 点体力。"));return;}
+    Vitals->Status.Stamina-=FFogRunner::RushCost;
+    Vitals->bExhausted=Vitals->Status.Stamina<.1f;
+    Who.RushUntil=S.Elapsed+2.4f;Who.RushReady=S.Elapsed+18.f;
+    Body->RushRemaining=2.4f;
+    SignalCue(Who,TEXT("guard"),.39f);
     if(!Id)Local->MessageEnd=0;
 }
 
@@ -227,7 +232,7 @@ void AFogRun::Pulse(int32 Id)
     if(!bReady||S.bEnded||!S.Runners.IsValidIndex(Id)||Local->Page!=EFogPage::Field)return;
     auto& Who=S.Runners[Id];
     auto* Body=Who.Body.Get();
-    if(!Who.IsActive()||!Body||Who.Activity!=EFogActivity::None||Who.NextSignal>S.Elapsed||Who.ScreenEnd>S.Elapsed||
+    if(!Who.IsActive()||!Body||Who.Activity!=EFogActivity::None||Who.NextSignal>S.Elapsed||Who.RushUntil>S.Elapsed||
         Body->Transit.IsClimb()||!Body->Pack()||!Body->Pack()->bScanner)return;
     if(Who.Charge<=0){Action(Id,EFogActivity::Charge);return;}
     if(!Id&&(Body->Pose.SwitchHands>.05f||Body->Pose.Carry<.5f))return;
@@ -251,6 +256,7 @@ void AFogRun::Pulse(int32 Id)
         Body->bSingleAim?.43f:Body->bFreeLook?.95f:Body->bClose?.11f:.26f;
     const FVector Forward=S.Random.VRandCone(Direction,FMath::DegreesToRadians(Deviation));
     FFogPulse P;P.Source=Id;P.Travel=Forward*Fog::PulseSpeed;P.At=From;
+    P.Family=Who.LoadedType;P.Rating=Who.Worn.Rank[FogStore::Primary];P.Style=Who.Worn.RifleStyle();
     S.Pulses.Add(P);
     --Who.Charge;Who.NextSignal=S.Elapsed+(Body->bFreeLook?.255f:.176f);
     if(Id==0)++S.Sent;
@@ -281,36 +287,28 @@ void AFogRun::TickPulses(float Dt)
         if(Touch||P.Age+Dt>.255f)
         {
             const int32 SourceIndex=P.Source;
+            const int32 Family=P.Family,Rating=P.Rating,Style=P.Style;
+            const auto Zone=Victim>=0?FogStore::Region(S.Runners[Victim].Body.Get(),Hit.ImpactPoint,P.Travel):EFogZone::Side;
             if(Touch)S.AgeOnContact=P.Age+Dt*Hit.Time;
             S.Pulses.RemoveAtSwap(I);
-            if(Victim>=0)Tag(Victim,SourceIndex);
+            if(Victim>=0)Tag(Victim,SourceIndex,Zone,Family,Rating,Style);
             else if(Touch)++S.Blocks;
             if(S.bEnded)return;
         }
         else{P.At=To;P.Age+=Dt;}
     }
 }
-void AFogRun::Tag(int32 Victim,int32 From)
+void AFogRun::Tag(int32 Victim,int32 From,EFogZone Zone,int32 Family,int32 Rating,int32 Style)
 {
     auto& S=R();
     if(Victim==From||!S.Runners.IsValidIndex(Victim)||!S.Runners.IsValidIndex(From)||S.bEnded)return;
     auto& Target=S.Runners[Victim];
     auto& Author=S.Runners[From];
     if(!Target.IsActive())return;
-    if(Target.ScreenEnd>S.Elapsed)
-    {
-        ++Target.Blocked;
-        if(S.Elapsed-Target.LastBlocked>.11f)SignalCue(Target,TEXT("block"),.46f);
-        Target.LastBlocked=S.Elapsed;
-        if(!From)Notify(0,S.NameOf(Victim)+TEXT("  正在脱离"));
-        return;
-    }
-    const int Tier=Author.Worn.Rank[FogStore::Primary];
-    const float Power=Tier<0?.60f:Tier>1?1.f+.15f*(Tier-1):1.f;
-    const float Cost=24.f*Power*(1.f-.06f*Target.Worn.Rank[FogStore::Helmet]);
-    const float Guard=FMath::Min(Cost,Target.Shield);Target.VestWear+=FMath::Min(Guard,Target.VestLeft(Target.Worn.Rank[FogStore::Vest]));
-    Target.Shield-=Guard;
-    Target.Link=FMath::Max(0.f,Target.Link-Cost+Guard);
+    const auto Result=FogStore::Impact(Target.Worn,Zone,Family,Rating?Rating:Author.Worn.Rank[FogStore::Primary]);
+    Target.LastZone=int(Zone);Target.LastFamily=Family;
+    Target.LastDamage=Result.Damage;Target.LastStopped=Result.Stopped;Target.bLastThrough=Result.bThrough;
+    Target.Link=FMath::Max(0.f,Target.Link-Result.Damage);
     Target.LastHit=S.Elapsed;
     if(Target.Activity==EFogActivity::Mend||Target.Activity==EFogActivity::Search||Target.Activity==EFogActivity::Transcribe)Abort(Target);
     if(From==0){++S.Hits;S.LastTag=S.Elapsed;Author.Body->Cue(TEXT("snap"),.37f,1.48f);}
@@ -319,13 +317,16 @@ void AFogRun::Tag(int32 Victim,int32 From)
     {
         S.LossAt=Author.Body.IsValid()?Author.Body->FootPoint():Author.LastSafe;
         S.RecentLoss=S.Elapsed; S.LastOpponent=From;
-        SignalCue(Target,TEXT("impact"),.64f);
-        const bool Available=Target.ScreenReady<=S.Elapsed&&Target.Charge>=3;
-        Notify(0,S.NameOf(From)+(Available?TEXT(" 命中    /    X 脱离    4 急救"):TEXT(" 命中    /    4 急救")));
+        SignalCue(Target,Result.Stopped>0?TEXT("block"):TEXT("impact"),.64f);
+        const bool Available=Target.RushReady<=S.Elapsed&&Target.Body.IsValid()&&
+            Target.Body->Vitals->Status.Stamina>=FFogRunner::RushCost;
+        Notify(0,FString::Printf(TEXT("%s   %s −%d   %s"),*S.NameOf(From),FogStore::ZoneName(Zone),Result.Damage,
+            Available?TEXT("X 急行   4 急救"):TEXT("4 急救")));
     }
     if(Target.Link<=0)
     {
         ++Author.Tags;
+        if((Style==INDEX_NONE?Author.Worn.RifleStyle():Style)==2)Author.MarkedTags=FMath::Min(3,Author.MarkedTags+1);
         if(From==0){S.RecentBreak=S.Elapsed;Notify(0,S.NameOf(Victim)+TEXT(" 已倒下。"));}
         Resolve(Target,EFogOutcome::Lost);
     }

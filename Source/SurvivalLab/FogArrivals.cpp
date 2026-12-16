@@ -75,7 +75,7 @@ void AFogRun::Admit()
 }
 int32 AFogRun::SupplyBid(const FFogRunner& W,float Reserve)const
 {
-    if(W.Flight<=0||W.bMail||W.Link+W.Shield<39||W.Switches>=3||Reserve<32)return -1;
+    if(W.Flight<=0||W.bMail||W.Link+W.SafetyMargin()<39||W.Switches>=3||Reserve<32)return -1;
     const auto& S=R();
     if(S.bAnnounced&&S.SupplyWave+1==W.Flight)return Fog::Forecast;
     if(S.SupplyWave==W.Flight)
@@ -98,7 +98,7 @@ void AFogRun::ChooseCourier()
     for(auto& W:S.Runners)
     {
         if(!W.Id||!W.IsActive()||!W.Body.IsValid()||W.Exit>=0||W.bMail||W.Decision==0||
-            W.Switches>=5||W.Link+W.Shield<38||!HasCargoSpace(W)||SupplyBid(W,TimeLeft())>=0)continue;
+            W.Switches>=5||W.Link+W.SafetyMargin()<38||!HasCargoSpace(W)||SupplyBid(W,TimeLeft())>=0)continue;
         const int Wanted=RestockKind(W);
         if(Wanted>=0&&W.Count(Wanted)>0)continue;
         const double Distance=FVector::Dist2D(W.Body->FootPoint(),PublicPosition);

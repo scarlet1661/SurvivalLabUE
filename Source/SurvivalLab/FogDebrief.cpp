@@ -67,7 +67,8 @@ void ARidgeHUD::ReturnBook(ARidgeController* PC,AFogRun* Run)
         Type(Credit(Amount),A+375,TopY+18,181,21,Tint,Dial,1);
     };
     const int Fee=S.Line.Credit+S.Line.SpeedPay;
-    Line(0,TEXT("撤离、联运与探索"),S.Bonus-S.TaskReward-Fee,Paper);
+    Line(0,Won&&Paid&&W.MarkedTags?FString::Printf(TEXT("撤离与探索    含留声 +%d CR"),90*W.MarkedTags):
+        FString(TEXT("撤离、联运与探索")),S.Bonus-S.TaskReward-Fee,Paper);
     Line(1,FString(Fog::ContractInfo(S.Contract,S.Chapter).Name)+(Job?TEXT("    已完成"):S.Contract<0?TEXT(""):TEXT("    未完成")),S.TaskReward,Job?Moss:Ash);
     Line(2,Forward?TEXT("复线交件"):W.bMail&&S.Line.bVerified&&Won?TEXT("本地加单"):Won&&W.bMail?TEXT("提前交件"):TEXT("未交件"),S.Line.Credit,Fee?Warm:Ash);
     Line(3,S.Line.SpeedPay?TEXT("限时加奖"):TEXT("速递奖金"),S.Line.SpeedPay,S.Line.SpeedPay?Warm:Ash);
@@ -103,7 +104,7 @@ void ARidgeHUD::ReturnBook(ARidgeController* PC,AFogRun* Run)
             if(!Q)continue;
             const bool Kept=Won||I==FogStore::Safe;
             const auto Tone=!Paid||Q<0?Ash:Kept?Accent:Alert;
-            Model(FogStore::OutfitModel(I,Q),At+1,Y+601,54);
+            Model(FogStore::OutfitModel(I,Q,W.Worn.RifleStyle(),W.Worn.ViewStyle()),At+1,Y+601,54);
             Panel(At,Y+656,56,2,Tone);
             Type(!Paid?FogStore::Name(I):Q<0?TEXT("归还"):Kept?I==FogStore::Safe?TEXT("保留"):TEXT("入库"):TEXT("损失"),
                 At,Y+669,56,13,Tone,Body,.5f);

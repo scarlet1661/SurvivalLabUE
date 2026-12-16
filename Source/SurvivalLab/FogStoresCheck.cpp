@@ -104,7 +104,7 @@ void ARidgeController::StoresBench()
             for(int I:{0,1})
             {
                 const auto* File=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(I),0));
-                if(!Test(File&&File->Format==5&&File->Ledger.Placed()&&File->Stamp==File->Ledger.Key()&&
+                if(!Test(File&&File->Format==7&&File->Ledger.Placed()&&File->Stamp==File->Ledger.Key()&&
                     File->Ledger.Count(Kind(Safe,3))==1,TEXT("both rotated saves contain a valid grid and one vault")))return;
             }
             EndBench();return;
@@ -317,7 +317,7 @@ void ARidgeController::StoresBench()
         if(Stage==0)
         {
             if(!Test(Outfit(W.Worn)&&W.Worn.Wardrobe()==255&&W.Charge==12&&W.Bullets()==24&&
-                W.Shield==75&&Ch->Pack()->Capacity==30&&L.Expeditions==1&&L.Revision==V->Expected+1&&
+                W.CarrierLeft()==75&&Ch->Pack()->Capacity==30&&L.Expeditions==1&&L.Revision==V->Expected+1&&
                 L.Count(Kind(Safe,3))==1&&L.Count(Full)==1&&L.Count(Box)==1&&Q.Empty()&&
                 !L.Count(Kind(Pack,3))&&!V->Start(),TEXT("all eight choices reach gameplay and are charged only once")))return;
             Pic(TEXT("kit-08-deployed"));Run->Pulse(0);Advance();return;
@@ -526,9 +526,9 @@ void ARidgeController::StoresBench()
                 W.Worn.Rank[Rig]==3&&W.Worn.Used()>3&&Run->MoveReserve(-1,W.Worn.Pouches.IndexOfByKey(Full)),
                 TEXT("overfilled quick pockets prevent detaching chest rig")))return;
             Run->Tag(0,1);
-            const float Shield=W.Shield;
+            const int Shield=W.CarrierLeft();
             if(!Test(Shield>0&&Shield<75&&Run->ChangeWear(Kind(Vest,3),-1,true)&&!Ch->Wearables[Vest]&&
-                W.Shield<.01f&&Run->ChangeWear(Kind(Vest,3))&&FMath::IsNearlyEqual(Shield,W.Shield)&&
+                W.CarrierLeft()<.01f&&Run->ChangeWear(Kind(Vest,3))&&Shield==W.CarrierLeft()&&
                 Outfit(W.Worn)&&W.Spares.Num()==1,TEXT("putting the same vest back on does not restore its protection")))return;
             Advance(81);return;
         }
@@ -562,7 +562,7 @@ void ARidgeController::StoresBench()
         if(Stage==0)
         {
             if(Loan&&!Test(W.Worn.Borrowed()&&W.Charge==6&&W.bLoanMagazine&&Ch->Pack()->Capacity==10&&
-                W.Shield==0&&L.Credits==V->SampleCount&&S.Paid==0,TEXT("loan is a small borrowed bag and a weak six-round game prop only")))return;
+                W.CarrierLeft()==0&&L.Credits==V->SampleCount&&S.Paid==0,TEXT("loan is a small borrowed bag and a weak six-round game prop only")))return;
             Place(0);Advance();return;
         }
         if(Stage==1){KeyPress(EKeys::F);Advance();return;}

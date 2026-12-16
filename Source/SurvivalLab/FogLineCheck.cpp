@@ -39,12 +39,12 @@ void ARidgeController::LineBench()
             if(V->Phase==0)
             {
                 if(!Check(L.Revision==6&&L.Returns==3&&L.Expeditions==3&&L.LineRuns==3&&L.Credits==10270&&
-                    L.SaveFormat()==5&&L.Placed()&&L.BonusSpace()==2&&L.SparePatch()==1&&L.Quantity()==0,
+                    L.SaveFormat()==7&&L.Placed()&&L.BonusSpace()==2&&L.SparePatch()==1&&L.Quantity()==0,
                     TEXT("second process loads all three legs, unlocks and 10270 CR")))return;
                 for(int I=0;I<2;++I)
                 {
                     auto* Save=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(I),0));
-                    if(!Check(Save&&Save->Format==5&&Save->Ledger.Placed()&&Save->Ledger.Key()==Save->Stamp&&
+                    if(!Check(Save&&Save->Format==7&&Save->Ledger.Placed()&&Save->Ledger.Key()==Save->Stamp&&
                         Save->Ledger.Revision>=5&&Save->Ledger.Revision<=6,TEXT("both version 4 slots readable and authenticated")))return;
                 }
                 V->Phase=1;Tap(EKeys::G);Tap(EKeys::Enter);Advance();return;
@@ -122,25 +122,34 @@ void ARidgeController::LineBench()
     if(Stage==23)
     {
         if(!Check(W.ToolReady-S.Elapsed>23.f&&W.ToolReady-S.Elapsed<24.01f,TEXT("earned scanner has a 24s cooldown")))return;
-        const float Link=W.Link,Shield=W.Shield;
+        const float Link=W.Link,Shell=W.CarrierLeft();
         const int Charge=W.Charge,Sends=S.Sent;
+        const float Stamina=Ch->Vitals->Status.Stamina;
+        const auto Speed=Ch->GetCharacterMovement()->GetMaxSpeed();
+        Ch->Vitals->Status.Stamina=17;
         Hotkey(EKeys::X);
-        UE_LOG(LogTemp,Display,TEXT("FOG_SCREEN remain=%.3f cooldown=%.3f charge=%d before=%d tool=%d mode=%d page=%d"),
-            W.ScreenEnd-S.Elapsed,W.ScreenReady-S.Elapsed,W.Charge,Charge,Ch->Pack()->bScanner,int(W.Activity),int(Page));
-        if(!Check(W.Charge==Charge-3&&W.ScreenEnd>S.Elapsed+2.39f&&W.ScreenReady>S.Elapsed+17.99f,
-            TEXT("isolation costs three units once and has a visible lifetime and cooldown")))return;
+        if(!Check(W.RushUntil<=S.Elapsed&&W.RushReady<=S.Elapsed&&Ch->Vitals->Status.Stamina==17&&W.Charge==Charge,
+            TEXT("no emergency pace below threshold, no debt or cooldown")))return;
+        Ch->Vitals->Status.Stamina=Stamina;
+        Hotkey(EKeys::X);
+        if(!Check(W.Charge==Charge&&W.RushUntil>S.Elapsed+2.39f&&W.RushReady>S.Elapsed+17.99f&&
+            Ch->Vitals->Status.Stamina==Stamina-18&&Ch->GetCharacterMovement()->GetMaxSpeed()>Speed*1.15f,
+            TEXT("emergency pace pays stamina once and only increases speed")))return;
         Hotkey(EKeys::X);Hotkey(EKeys::J);Run->Tag(0,1);
-        if(!Check(W.Charge==Charge-3&&S.Sent==Sends&&W.Blocked==1&&W.LastBlocked==S.Elapsed&&W.Link==Link&&W.Shield==Shield,
-            TEXT("cannot transmit or renew during isolation and a real incoming event is absorbed")))return;
+        if(!Check(W.Charge==Charge&&S.Sent==Sends&&Ch->Vitals->Status.Stamina==Stamina-18&&
+            W.LastHit==S.Elapsed&&W.Link==Link-24&&W.LastDamage==24&&W.CarrierLeft()==Shell,
+            TEXT("no repeat or primary action during the burst, incoming event still reaches the body")))return;
         Advance(25);return;
     }
     if(Stage==25&&Elapsed>2.5f)
     {
-        const float Before=W.Link+W.Shield,End=W.ScreenEnd;
+        const float Before=W.Link,Shell=W.CarrierLeft(),End=W.RushUntil;
+        const float Stamina=Ch->Vitals->Status.Stamina;
         const int Charge=W.Charge;
         Hotkey(EKeys::X);Run->Tag(0,1);
-        if(!Check(W.Charge==Charge&&W.ScreenEnd==End&&S.Elapsed>End&&W.Link+W.Shield==Before-24&&W.Blocked==1,
-            TEXT("cooldown never charges twice and exposure returns after isolation")))return;
+        if(!Check(W.Charge==Charge&&W.RushUntil==End&&S.Elapsed>End&&Ch->RushRemaining==0&&W.Link==Before-24&&
+            W.CarrierLeft()==Shell&&Ch->Vitals->Status.Stamina==Stamina,
+            TEXT("cooldown never charges twice and the same event has the same cost outside the burst")))return;
         // Exercise the identical reward function independently of player saves.
         for(int I=0;I<6;++I)
         {

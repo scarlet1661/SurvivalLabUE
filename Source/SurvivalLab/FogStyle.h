@@ -36,7 +36,7 @@ namespace FogStyle
         return Digits;
     }
     inline FString Credit(int32 Q){return Format(Q)+TEXT(" CR");}
-    inline FString Loadout(int32 I){return I==0?TEXT("基础补给"):I==1?TEXT("医疗支援"):TEXT("额外护甲");}
+    inline FString Loadout(int32 I){return I==0?TEXT("基础补给"):I==1?TEXT("医疗支援"):TEXT("防护补给");}
     inline FString Track(int32 I)
     {
         static const TCHAR* Texts[]={TEXT("附近物资"),TEXT("就近撤离"),TEXT("北线中继"),TEXT("南线联运"),TEXT("回声档案"),TEXT("到站补给"),TEXT("当前委托"),TEXT("复线接力")};

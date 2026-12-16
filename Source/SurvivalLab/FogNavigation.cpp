@@ -1,3 +1,4 @@
+#include "FogService.h"
 #include "RidgeController.h"
 #include "FogWorkshop.h"
 #include "RidgeCharacter.h"
@@ -65,7 +66,8 @@ void ARidgeHUD::DistrictMap(ARidgeController* PC,AFogRun* Run)
     Glyph(Icon::Target,A+12,Y+287,21,Moss);
     Type((S.MarkNode<0?FString():FString(TEXT("标记    ")))+Name,A+42,Y+298,276,18,Moss,Heavy);
     Type(FString::Printf(TEXT("%.0f m"),.01*FVector::Dist2D(W.Body->FootPoint(),Run->Spot(Target))),A+319,Y+298,89,17,Moss,Heavy,1);
-    Type(Fog::Condition(S),A+14,Y+322,392,15,Paper);
+    const auto Manifest=S.MarkNode>=0&&!W.Visited.Contains(Target)?FogService::Listing(S,Target):FString();
+    Type(Manifest.IsEmpty()?Fog::Condition(S):FString(TEXT("常备    "))+Manifest+TEXT("    /    余量未知"),A+14,Y+322,392,15,Paper);
     const auto& D=FogWatch::Desk(S.MapId);
     const auto& L=PC->Voyage()->Ledger;
     const bool Mark=FogWatch::CanMark(S,L);

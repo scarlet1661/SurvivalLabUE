@@ -1,0 +1,213 @@
+#include "FogRecord.h"
+#include "Misc/SecureHash.h"
+
+namespace FogStore
+{
+    // Fictional game scales. Feed id zero is also the legacy supply family.
+    const FSeries& Series(int32 Type)
+    {
+        static constexpr FSeries Data[]={
+            {TEXT("标准"),24,2,90},{TEXT("霜蓝"),19,4,290},{TEXT("陶红"),31,1,185}};
+        static_assert(UE_ARRAY_COUNT(Data)==Families);
+        return Data[FMath::Clamp(Type,0,Families-1)];
+    }
+    int32 Endurance(int32 K)
+    {
+        if(IsPlate(K))return (K-Plates+1)*40;
+        if(IsGear(K))
+        {
+            if(SlotOf(K)==Vest)return GradeOf(K)*25;
+            if(SlotOf(K)==Helmet)return 16+GradeOf(K)*16;
+        }
+        return 0;
+    }
+    int32 GuardClass(int32 K)
+    {
+        if(IsPlate(K))return 2+K-Plates;
+        if(IsGear(K))
+        {
+            if(SlotOf(K)==Vest)return GradeOf(K)==3?2:1;
+            if(SlotOf(K)==Helmet)return 1+GradeOf(K);
+        }
+        return 0;
+    }
+    int32 Effective(int32 K,int32 Wear)
+    {
+        const int Cap=Endurance(K);
+        if(!Cap||Wear>=Cap)return 0;
+        return FMath::Max(1,GuardClass(K)-(Wear*4>=Cap*3?2:Wear*2>=Cap?1:0));
+    }
+    const TCHAR* ModName(int32 Id)
+    {
+        static const TCHAR* Names[]={TEXT("原装"),TEXT("雾行"),TEXT("留声")};
+        return Names[FMath::Clamp(Id,0,2)];
+    }
+    const TCHAR* SightName(int32 Sight)
+    {
+        static const TCHAR* Names[]={TEXT("原装机瞄"),TEXT("港灯点镜"),TEXT("望潮低倍镜")};
+        return Names[FMath::Clamp(Sight,0,2)];
+    }
+    const TCHAR* SightDetail(int32 Sight)
+    {
+        static const TCHAR* Info[]={TEXT("开放缺口    /    随枪保留"),TEXT("1×    /    开窗红点"),TEXT("2×    /    环形视野")};
+        return Info[FMath::Clamp(Sight,0,2)];
+    }
+    FString Status(int32 K,const FFogSpec& Spec)
+    {
+        if(Endurance(K))
+        {
+            const int N=Endurance(K);
+            return FString::Printf(TEXT("%d 级   ·   耐久 %d / %d"),Effective(K,Spec.Wear),N-Spec.Wear,N);
+        }
+        if(IsLens(K))return SightDetail(K-Lenses+1);
+        if(IsGear(K)&&SlotOf(K)==Primary)return FString(ModName(Spec.Mod))+TEXT("   /   ")+SightName(Spec.Sight);
+        if((IsMag(K)||IsBox(K))&&Rounds(K))
+        {
+            const auto& S=Series(Family(K));
+            return FString::Printf(TEXT("%s    伤害 %d    穿透 %d"),S.Name,S.Damage,S.Penetration);
+        }
+        return {};
+    }
+
+    FString Inserts(const FFogSpec& Spec)
+    {
+        auto Read=[](const FFogInsert& Plate)->FString
+        {
+            if(!Plate.Rank)return TEXT("空");
+            if(!Plate.Left())return TEXT("损坏");
+            return FString::Printf(TEXT("%d级 %d/%d"),Effective(PlateKind(Plate.Rank),Plate.Wear),Plate.Left(),Plate.Max());
+        };
+        return FString::Printf(TEXT("前 %s    后 %s"),*Read(Spec.Front),*Read(Spec.Back));
+    }
+
+    int32 FindPiece(const TArray<FFogTile>& Items,int32 Kind,const FFogSpec& Spec)
+    {
+        return Items.IndexOfByPredicate([&](const auto& T){return T.Kind==Kind&&T.State==Spec;});
+    }
+    FFogSpec BestPiece(const TArray<FFogTile>& Items,int32 K,int32 Skip)
+    {
+        int Best=MIN_int32;FFogSpec Spec;
+        for(int I=0;I<Items.Num();++I)if(I!=Skip&&Items[I].Kind==K)
+        {
+            const auto& Piece=Items[I].State;
+            const int Score=Piece.Front.Left()+Piece.Back.Left()-Piece.Wear+int(Piece.Mod!=0)+Piece.Sight;
+            if(Score>Best){Spec=Piece;Best=Score;}
+        }
+        return Spec;
+    }
+    // Preserve exact cells first. A sort can move those cells, but it cannot
+    // discard a damaged piece or apply its settings to two identical copies.
+    bool RestoreSpecs(const TArray<FFogTile>& Old,TArray<FFogTile>& Current,TArray<FFogTile>* Unplaced)
+    {
+        TArray<FFogTile> Missing;
+        for(const auto& T:Old)if(!T.State.Plain()&&(T.Cell<0||!Current.Contains(T)))Missing.Add(T);
+        for(const auto& T:Missing)
+        {
+            const int Slot=FindPiece(Current,T.Kind,{});
+            if(Slot>=0)Current[Slot].State=T.State;
+            else if(Unplaced)Unplaced->Emplace(T.Kind,INDEX_NONE,false,T.State);
+            else return false;
+        }
+        return true;
+    }
+    float CarryMass(const TArray<FFogTile>& Items)
+    {
+        float Total=0;
+        for(const auto& T:Items)Total+=T.State.MassDelta();
+        return Total;
+    }
+}
+bool FFogSpec::Valid(int32 K)const
+{
+    using namespace FogStore;
+    if(K<0||K>=Kinds||Wear<0||Wear>Endurance(K)||Mod<0||Mod>2||Sight<0||Sight>2||!Front.Valid()||!Back.Valid())return false;
+    if((Mod||Sight)&&(!IsGear(K)||SlotOf(K)!=Primary))return false;
+    return !Loaded()||(IsGear(K)&&SlotOf(K)==Vest);
+}
+float FFogSpec::MassDelta()const
+{
+    float Delta=Mod==1?-.68f:Mod==2?.23f:0.f;
+    if(Sight)Delta+=FogStore::Mass(FogStore::LensKind(Sight));
+    if(Front.Rank)Delta+=FogStore::Mass(FogStore::PlateKind(Front.Rank));
+    if(Back.Rank)Delta+=FogStore::Mass(FogStore::PlateKind(Back.Rank));
+    return Delta;
+}
+FString FFogSpec::Digest()const
+{
+    auto Base=FString::Printf(TEXT("|%d,%d,%d,%d,%d,%d"),Wear,Mod,Front.Rank,Front.Wear,Back.Rank,Back.Wear);
+    if(Sight)Base+=FString::Printf(TEXT(",s%d"),Sight);
+    return Base;
+}
+
+FString FFogLedger::Key(int32 Version)const
+{
+    FString Text=FString(Version==6?TEXT("Fog6|"):TEXT("Fog7|"))+V5Key();
+    for(int N:Supplies)Text+=FString::Printf(TEXT("|%d"),N);
+    for(const auto& T:Shelves)Text+=T.State.Digest();
+    Text+=TEXT("|waiting");
+    for(const auto& T:WaitingDetails)Text+=FString::Printf(TEXT("|%d"),T.Kind)+T.State.Digest();
+    return FMD5::HashAnsiString(*Text);
+}
+int32& FFogLedger::Units(int32 K)
+{
+    check(K>=0&&K<FogStore::Owned);
+    if(K>=FogStore::Plates)return Supplies[K-FogStore::Plates];
+    if(K>=FogStore::Parts)return Parts[K-FogStore::Parts];
+    if(K>=FogStore::Gear)return Equipment[K-FogStore::Gear];
+    if(K>=FogStore::Device)return Modules[K-FogStore::Device];
+    return Stock[K];
+}
+bool FFogLedger::HasPiece(int32 K,const FFogSpec& State)const
+{
+    if(Count(K)<=0||!State.Valid(K))return false;
+    if(FogStore::FindPiece(Shelves,K,State)>=0||FogStore::FindPiece(WaitingDetails,K,State)>=0)return true;
+    if(!State.Plain())return false;
+    int Remaining=Count(K);
+    for(const auto& T:Shelves)if(T.Kind==K)--Remaining;
+    for(const auto& T:WaitingDetails)if(T.Kind==K)--Remaining;
+    return Remaining>0;
+}
+FFogSpec FFogLedger::PreferredPiece(int32 K)const
+{
+    const auto Shelf=FogStore::BestPiece(Shelves,K);
+    if(HasPiece(K,Shelf))return Shelf;
+    return FogStore::BestPiece(WaitingDetails,K);
+}
+bool FFogLedger::Withdraw(int32 K,const FFogSpec& State)
+{
+    if(!HasPiece(K,State))return false;
+    const int I=FogStore::FindPiece(Shelves,K,State);
+    if(I>=0)Shelves.RemoveAt(I);
+    else if(!State.Plain())
+    {
+        const int J=FogStore::FindPiece(WaitingDetails,K,State);
+        if(J<0)return false;
+        WaitingDetails.RemoveAt(J);
+    }
+    --Units(K);
+    return true;
+}
+bool FFogLedger::Deposit(int32 K,const FFogSpec& State)
+{
+    if(K<0||K>=FogStore::Owned||!State.Valid(K)||Count(K)>=100000)return false;
+    ++Units(K);
+    if(!State.Plain())WaitingDetails.Emplace(K,INDEX_NONE,false,State);
+    return true;
+}
+FFogSpec FFogCache::PeekExtra(int32 K)const
+{
+    for(const auto& T:ExtraDetails)if(T.Kind==K)return T.State;
+    return {};
+}
+void FFogCache::AddExtra(int32 K,const FFogSpec& Spec)
+{
+    Extras.Add(K);
+    if(!Spec.Plain())ExtraDetails.Emplace(K,INDEX_NONE,false,Spec);
+}
+void FFogCache::RemoveExtra(int32 K,const FFogSpec* Exact)
+{
+    if((Exact&&!HasExtra(K,*Exact))||!Extras.RemoveSingle(K))return;
+    const int At=ExtraDetails.IndexOfByPredicate([K,Exact](const auto& T)
+    {return T.Kind==K&&(!Exact||T.State==*Exact);});
+    if(At>=0)ExtraDetails.RemoveAt(At);
+}

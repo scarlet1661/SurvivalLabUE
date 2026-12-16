@@ -93,7 +93,12 @@ bool FFogLedger::Valid()const
     for(int32 N:Completed)if(N<0||N>Returns)return false;
     if(Standing()>Returns)return false;
     for(int32 N:Modules)if(N<0||N>100000)return false;
-    if(Workshop<0||Workshop>3||Parts.Num()!=FogStore::Owned-FogStore::Parts)return false;
+    if(Workshop<0||Workshop>3||Parts.Num()!=FogStore::Plates-FogStore::Parts)return false;
+    if(Supplies.Num()!=FogStore::Owned-FogStore::Plates||WaitingDetails.Num()>100000)return false;
+    for(int N:Supplies)if(N<0||N>100000)return false;
+    for(const auto& T:Shelves)if(T.Kind>=FogStore::Owned||!T.State.Valid(T.Kind))return false;
+    for(const auto& T:WaitingDetails)
+        if(T.Kind>=FogStore::Owned||T.Cell!=INDEX_NONE||T.bTurned||!T.State.Valid(T.Kind)||T.State.Plain())return false;
     for(int32 N:Parts)if(N<0||N>100000)return false;
     if(Equipment.Num()!=FogStore::Parts-FogStore::Gear||Shelves.Num()>Capacity())return false;
     for(int32 N:Equipment)if(N<0||N>100000)return false;
@@ -131,6 +136,7 @@ int32 FFogRunner::KgTenths()const
     float M=(bEcho?.7f:0.f)+(bMail?1.4f:0.f);
     for(int It:Cargo)M+=Fog::Goods(It).Kg;
     for(int K:Spares)M+=FogStore::Mass(K);
+    M+=FogStore::CarryMass(Layout);
     return FMath::RoundToInt(M*10);
 }
 void FFogRound::News(const FString& Text)
@@ -164,11 +170,36 @@ FString UFogVoyage::SlotName(int32 Idx)const
 static UFogSave* ReadFogSlot(const FString& Path)
 {
     auto* Data=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(Path,0));
-    if(!Data||Data->Format<1||Data->Format>5)return nullptr;
+    if(!Data||Data->Format<1||Data->Format>7)return nullptr;
     auto& L=Data->Ledger;
-    if(Data->Format==5)return L.Placed()&&Data->Stamp==L.Key()?Data:nullptr;
+    if(Data->Format==7)return L.Placed()&&Data->Stamp==L.Key()?Data:nullptr;
+    if(Data->Format==6)
+    {
+        // Version 6 recorded armor but neither loose nor fitted glass.
+        // UE omits an array equal to the class default. Only a completely empty
+        // current default may stand in for the former empty default.
+        if(L.Supplies.Num()==FogStore::Owned-FogStore::Plates&&
+            !L.Supplies.ContainsByPredicate([](int N){return N!=0;}))
+            L.Supplies.SetNum(FogStore::Lenses-FogStore::Plates);
+        if(L.Supplies.Num()!=FogStore::Lenses-FogStore::Plates)return nullptr;
+        for(auto& T:L.Shelves){if(T.Kind>=FogStore::Lenses)return nullptr;T.State.Sight=0;}
+        for(auto& T:L.WaitingDetails){if(T.Kind>=FogStore::Lenses)return nullptr;T.State.Sight=0;}
+        if(Data->Stamp!=L.Key(6))return nullptr;
+        L.Supplies.AddZeroed(FogStore::Owned-FogStore::Lenses);
+        if(!L.Placed())return nullptr;
+        Data->Stamp=L.Key();return Data;
+    }
+    L.Supplies.Init(0,FogStore::Owned-FogStore::Plates);
+    L.WaitingDetails.Reset();
+    for(auto& T:L.Shelves)T.State={};
+    if(Data->Format==5)
+    {
+        if(!L.Placed()||Data->Stamp!=L.V5Key())return nullptr;
+        Data->Stamp=L.Key();
+        return Data;
+    }
     // Never import fields outside the original digest, even if present in the container.
-    L.Journal=0;L.Recipe=INDEX_NONE;L.Workshop=0;L.Parts.Init(0,FogStore::Owned-FogStore::Parts);
+    L.Journal=0;L.Recipe=INDEX_NONE;L.Workshop=0;L.Parts.Init(0,FogStore::Plates-FogStore::Parts);
     if(!L.Valid())return nullptr;
     if(Data->Format==4)
     {
@@ -322,9 +353,11 @@ bool UFogVoyage::Start()
         if(Module>=0&&Ledger.Modules[Module]<1){Report=TEXT("该组件已用完，前往工坊制作。");return false;}
         auto Next=Ledger; ++Next.Expeditions;Next.Credits-=Payment;
         if(Module>=0)--Next.Modules[Module];
-        for(int I=0;I<FogStore::Slots;++I)
-            if(I!=FogStore::Safe&&Selected.Rank[I]>0)--Next.Equipment[FogStore::Kind(I,Selected.Rank[I])-FogStore::Gear];
-        for(int K:Selected.Pouches)--Next.Equipment[K-FogStore::Gear];
+        for(int I=0;I<FogStore::WearSlots;++I)
+            if(I!=FogStore::Safe&&Selected.Rank[I]>0&&
+                !Next.Withdraw(FogStore::Kind(I,Selected.Rank[I]),Selected.Details[I]))
+            {Report=TEXT("选中的实物不在仓库中。");return false;}
+        for(int K:Selected.Pouches)if(!Next.Withdraw(K))return false;
         if(!Commit(Next))return false;
     }
     Round=FFogRound{};

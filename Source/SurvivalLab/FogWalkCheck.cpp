@@ -96,6 +96,12 @@ void ARidgeController::LineWalkBench()
         const int Want=Stage==1?0:Stage==5?1:Stage==8?35:42;
         const auto Spot=Run->Spot(Want);
         const float Distance=FVector::Dist2D(Spot,Here);
+        // Follow the same on-foot pace as the two basin legs. The old runner
+        // walked every exposed stretch and depended on the retired hit buffer.
+        const bool Fast=(Stage==8||Stage==11)&&Distance>410;
+        if(bSprintLock!=Fast)Tap(EKeys::CapsLock);
+        if(Stage==11&&W.Link<=76&&S.Elapsed-W.LastHit>.9f&&W.Activity==EFogActivity::None&&
+            Ch->Pack()->Pieces(ERidgeItem::Patch)>0)Tap(EKeys::Four);
         if(Target!=Want&&!(Stage==5&&Here.X< -3778&&S.bFork))
         {
             Check(false,TEXT("the HUD suggests the correct next stop"));return;
@@ -156,7 +162,7 @@ void ARidgeController::LineWalkBench()
     {
         // InputKey is consumed on the subsequent controller tick. Give each key
         // a separate frame, then check the effects without moving the round clock.
-        if(V->Phase==0&&W.Link<=76&&W.Activity==EFogActivity::None&&W.ScreenReady<=S.Elapsed)
+        if(V->Phase==0&&W.Link<=76&&W.Activity==EFogActivity::None&&W.RushReady<=S.Elapsed)
         {
             Tap(EKeys::X);V->Phase=1;return;
         }
@@ -168,9 +174,9 @@ void ARidgeController::LineWalkBench()
         {
             V->Phase=3;
             UE_LOG(LogTemp,Display,TEXT("FOG_PROTECT rest=%.2f holding=%d charge=%d repair=%d"),
-                W.ScreenEnd-S.Elapsed,Ch->Pack()->bScanner,W.Charge,int(W.Activity));
-            if(!Check(W.ScreenEnd>S.Elapsed&&W.Activity==EFogActivity::Mend,
-                TEXT("the wrist terminal can protect a repair during check-in")))return;
+                W.RushUntil-S.Elapsed,Ch->Pack()->bScanner,W.Charge,int(W.Activity));
+            if(!Check(W.RushUntil>S.Elapsed&&W.Activity==EFogActivity::Mend,
+                TEXT("emergency pace and treatment can coexist but a hit still interrupts")))return;
             Log(TEXT("protect"));
         }
         if(Elapsed<4.3f)

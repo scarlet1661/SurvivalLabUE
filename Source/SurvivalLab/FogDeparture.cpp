@@ -158,8 +158,8 @@ void ARidgeHUD::Departure(ARidgeController* PC)
     if(Saved||Practice||Device>=0||Kit||Over(B,G+48,W,70))
     {
         const FString Note=Saved?FString(TEXT("退出游戏将丢失暂存")):Practice?FString(TEXT("演练不计入进度")):
-            FString::Printf(TEXT("急救包 %d    护甲 +%d%s"),(Kit==1?3:1)+(Device==Fog::Spare?1:0)+L.SparePatch(),
-            (Kit==2?40:0)+(Device==Fog::Spare?24:0),Device>=0?TEXT("    出发消耗 1 组件"):TEXT(""));
+            FString::Printf(TEXT("急救包 %d    插板 ×%d%s"),(Kit==1?3:1)+(Device==Fog::Spare?1:0)+L.SparePatch(),
+            int(Kit==2)+int(Device==Fog::Spare),Device>=0?TEXT("    出发消耗 1 组件"):TEXT(""));
         Type(Note,B,G+275,W,15,Paper,Body,1);
     }
     ActionButton(B,Y+655,W,62,Saved?TEXT("Enter  继续行动"):Practice?TEXT("Enter  开始演练"):TEXT("Enter  出击"),EKeys::Enter);

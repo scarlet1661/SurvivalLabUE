@@ -1,5 +1,7 @@
 #include "RidgeController.h"
 #include "AudioDevice.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "RidgeRival.h"
@@ -26,11 +28,19 @@ void ARidgeController::WatchBench()
     const auto* Cmd=FCommandLine::Get();
     if(FParse::Param(Cmd,TEXT("RidgeCallWalk"))||FParse::Param(Cmd,TEXT("RidgeCallEast"))||FParse::Param(Cmd,TEXT("RidgeCallPractice")))
     {WatchRouteBench();return;}
-    if(Elapsed<.22f)return;
+    const bool Visor=FParse::Param(Cmd,TEXT("RidgeVisor"))||FParse::Param(Cmd,TEXT("RidgeVisorRead"));
+    // Menu delays must not skip the first frames of an in-game transition.
+    if(Elapsed<.22f&&!(Visor&&Stage>=41&&Stage<=44&&InFog()))return;
+    if(Visor)
+    {VisorBench();return;}
+    if(FParse::Param(Cmd,TEXT("RidgeService"))||FParse::Param(Cmd,TEXT("RidgeServiceRead")))
+    {ServiceBench();return;}
     if(FParse::Param(Cmd,TEXT("RidgeFabrication"))||FParse::Param(Cmd,TEXT("RidgeFabricationRead"))||
         FParse::Param(Cmd,TEXT("RidgeFabricationBatch"))||FParse::Param(Cmd,TEXT("RidgeFabricationBatchRead")))
     {FabricationBench();return;}
-    if(FParse::Param(Cmd,TEXT("RidgeCallOld"))||FParse::Param(Cmd,TEXT("RidgeCallOldRead"))||FParse::Param(Cmd,TEXT("RidgeCallFault")))
+    if(FParse::Param(Cmd,TEXT("RidgeVisorOld"))||FParse::Param(Cmd,TEXT("RidgeVisorOldRead"))||
+        FParse::Param(Cmd,TEXT("RidgeServiceOld"))||FParse::Param(Cmd,TEXT("RidgeServiceOldRead"))||
+        FParse::Param(Cmd,TEXT("RidgeCallOld"))||FParse::Param(Cmd,TEXT("RidgeCallOldRead"))||FParse::Param(Cmd,TEXT("RidgeCallFault")))
     {WatchSaveBench();return;}
     const bool Mix=FParse::Param(Cmd,TEXT("RidgeCallMix"));
     const bool Reverse=FParse::Param(Cmd,TEXT("RidgeAnswer"))||FParse::Param(Cmd,TEXT("RidgeAnswerRead"));
@@ -55,6 +65,52 @@ void ARidgeController::WatchBench()
     auto Shot=[&](const FString& Name){if(Frames)TakeFrame(Name);};
     if(!V->SlotName(0).StartsWith(TEXT("Test_Fog_"))||V->bWriteBlocked)
     {Check(false,TEXT("watch checks require an isolated readable save"));return;}
+    if(FParse::Param(Cmd,TEXT("RidgeCallSigns")))
+    {
+        const int SiteId=int(FParse::Param(Cmd,TEXT("RidgeKitBasin")));
+        if(!InFog())
+        {
+            if(!Stage)
+            {
+                if(!Check(Frames&&V->Slot<0&&V->SlotName(0).StartsWith(TEXT("Test_Fog_CallSigns_")),TEXT("site camera isolated")))return;
+                V->bPractice=true;V->MapId=SiteId;V->Contract=-1;V->Level=0;V->Kit=0;
+                Tap(EKeys::Enter);Advance();return;
+            }
+            return;
+        }
+        auto* SiteRun=Fog();if(!SiteRun||!SiteRun->bReady)return;
+        if(Stage==0)
+        {
+            if(!Check(S.bPractice&&S.MapId==SiteId,TEXT("use live scene in the correct district")))return;
+            auto* Lens=GetWorld()->SpawnActor<ACameraActor>();
+            if(!Check(Lens!=nullptr,TEXT("station review camera available")))return;
+            Lens->GetCameraComponent()->bConstrainAspectRatio=false;
+            Lens->GetCameraComponent()->SetFieldOfView(76);
+            if(auto* Hud=GetHUD())Hud->bShowHUD=false;
+            SetViewTarget(Lens);Advance();return;
+        }
+        auto* Lens=Cast<ACameraActor>(GetViewTarget());
+        if(!Check(Lens!=nullptr,TEXT("station review uses one view target")))return;
+        if(Stage>6){EndBench();return;}
+        const int Idx=(Stage-1)/2;
+        const auto& Place=Stop(SiteId,Idx);
+        if(Stage%2)
+        {
+            const auto* Sign=SiteRun->StopPlates[Idx].Get();
+            if(!Check(Sign&&Sign->GetStaticMesh()&&Sign->GetStaticMesh()->GetName()==FString(TEXT("SM_Watch"))+Place.Id&&
+                Sign->GetComponentLocation().Equals(Place.Board,.1)&&SiteRun->WatchAudio.Contains(FName(Place.Id)),
+                TEXT("station sign, location and recording resolve to a shared id")))return;
+            const auto EyeAt=Place.Drop+FVector(0,0,160);
+            const FVector Face=Place.Board-FRotator(0,Place.Yaw,0).Vector()*5.5;
+            if(!Check(!GetWorld()->LineTraceTestByChannel(EyeAt,Face,ECC_Visibility,
+                FCollisionQueryParams(SCENE_QUERY_STAT(StationSight),true,Runner())),
+                *FString::Printf(TEXT("%s sign visible from the published stop"),Place.Id)))return;
+            Lens->SetActorLocationAndRotation(EyeAt,(Place.Board-EyeAt).Rotation());
+            Advance();return;
+        }
+        if(Elapsed>.62f){Shot(FString(TEXT("station-"))+Place.Id);Advance();}
+        return;
+    }
     if(!InFog())
     {
         if(Cold)
@@ -67,7 +123,7 @@ void ARidgeController::WatchBench()
             for(int I=0;I<2;++I)
             {
                 auto* File=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(I),0));
-                if(!Check(File&&File->Format==5&&File->Ledger.Placed()&&File->Stamp==File->Ledger.Key(),TEXT("both slot digests cover watch progress")))return;
+                if(!Check(File&&File->Format==7&&File->Ledger.Placed()&&File->Stamp==File->Ledger.Key(),TEXT("both slot digests cover watch progress")))return;
             }
             EndBench();return;
         }

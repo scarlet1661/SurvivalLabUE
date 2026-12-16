@@ -94,11 +94,16 @@ int32 FFogRunner::Bullets()const
 }
 int32 FFogRunner::ReadyMag()const
 {
+    if(NextSupply>=0)
+    {
+        const int Chosen=Worn.Pouches.IndexOfByKey(NextSupply);
+        if(Chosen>=0&&FogStore::IsMag(NextSupply)&&FogStore::Rounds(NextSupply))return Chosen;
+    }
     int Best=-1;
     for(int I=0;I<Worn.Pouches.Num();++I)
     {
         const int K=Worn.Pouches[I];
-        if(FogStore::IsMag(K)&&(Best<0||K>Worn.Pouches[Best]))Best=I;
+        if(FogStore::IsMag(K)&&(Best<0||FogStore::Rounds(K)>FogStore::Rounds(Worn.Pouches[Best])))Best=I;
     }
     return Best;
 }
@@ -107,22 +112,29 @@ bool AFogRun::LoadMag(FFogRunner& W)
     using namespace FogStore;
     if(!W.bEquipped)return false;
     const int Index=W.ReadyMag();
+    const bool Requested=W.NextSupply>=0;
+    const int Desired=W.NextSupply;
+    W.NextSupply=INDEX_NONE;
+    if(Requested&&(Index<0||W.bLoanMagazine||W.Worn.Pouches[Index]!=Desired))return false;
     const int New=Index>=0?Rounds(W.Worn.Pouches[Index]):0;
-    if(Index>=0&&(!W.bMagazine||New>W.Charge))
+    if(Index>=0&&(Requested||!W.bMagazine||New>W.Charge))
     {
-        if(W.bMagazine&&!W.bLoanMagazine)W.Worn.Pouches[Index]=Mag+W.Charge;
+        const int Type=Family(W.Worn.Pouches[Index]);
+        if(W.bMagazine&&!W.bLoanMagazine)W.Worn.Pouches[Index]=Supply(W.LoadedType,W.Charge);
         else W.Worn.Pouches.RemoveAt(Index);
-        W.bMagazine=true;W.bLoanMagazine=false;W.Charge=New;
+        W.bMagazine=true;W.bLoanMagazine=false;W.Charge=New;W.LoadedType=Type;
     }
     if(!W.bMagazine)return false;
-    if(!W.bLoanMagazine&&W.Charge<12&&New<=W.Charge)
+    if(!Requested&&!W.bLoanMagazine&&W.Charge<12&&New<=W.Charge)
     {
         for(int I=W.Worn.Pouches.Num()-1;I>=0&&W.Charge<12;--I)
         {
             int& K=W.Worn.Pouches[I];if(!IsBox(K))continue;
             const int Taken=FMath::Min(12-W.Charge,Rounds(K));
-            W.Charge+=Taken;K-=Taken;
-            if(K<Ammo)W.Worn.Pouches.RemoveAt(I);
+            if(W.Charge>0&&Family(K)!=W.LoadedType)continue;
+            W.LoadedType=Family(K);W.Charge+=Taken;
+            K=Supply(W.LoadedType,Rounds(K)-Taken,true);
+            if(K<0)W.Worn.Pouches.RemoveAt(I);
         }
     }
     return W.Charge>0;
@@ -135,16 +147,19 @@ bool AFogRun::FillMag(FFogRunner& W)
     int Filled=0;
     for(int I=0;I<Items.Num();++I)
     {
-        if(!IsMag(Items[I])||Items[I]>=Full)continue;
-        for(int B=0;B<Items.Num()&&Items[I]<Full;++B)
+        if(!IsMag(Items[I])||Rounds(Items[I])>=12)continue;
+        for(int B=0;B<Items.Num()&&Rounds(Items[I])<12;++B)
         {
             if(!IsBox(Items[B]))continue;
-            const int N=FMath::Min(Full-Items[I],Rounds(Items[B]));
-            Items[I]+=N;Items[B]=Rounds(Items[B])==N?-1:Items[B]-N;Filled+=N;
+            const int Type=Family(Items[B]);
+            if(Rounds(Items[I])&&Family(Items[I])!=Type)continue;
+            const int N=FMath::Min(12-Rounds(Items[I]),Rounds(Items[B]));
+            Items[I]=Supply(Type,Rounds(Items[I])+N);
+            Items[B]=Supply(Type,Rounds(Items[B])-N,true);Filled+=N;
         }
     }
     Items.Remove(-1);
-    Notify(W.Id,Filled?FString::Printf(TEXT("备用弹匣补入 %d 发。"),Filled):FString(TEXT("快取区缺少未满的备用弹匣或弹药。")));
+    Notify(W.Id,Filled?FString::Printf(TEXT("备用弹匣补入 %d 发。"),Filled):FString(TEXT("需要未满的备用弹匣和匹配的弹药。")));
     return Filled>0;
 }
 bool AFogRun::ReadyAmmo(FFogRunner& W,int32 K)
@@ -169,7 +184,8 @@ bool AFogRun::FitBag(const FFogRunner& W,FFogGrid& Grid,bool Sort)const
     Counts[Patch]=Bag->Pieces(ERidgeItem::Patch);
     Counts[Belt]=int(W.bEquipped);
     Counts[Echo]=W.bEcho;Counts[Mail]=W.bMail;
-    return (Sort?Grid.Arrange(Counts,{}):Grid.Arrange(Counts,W.Layout))==0;
+    if((Sort?Grid.Arrange(Counts,{}):Grid.Arrange(Counts,W.Layout))!=0)return false;
+    return RestoreSpecs(W.Layout,Grid.Tiles);
 }
 bool AFogRun::SortBag(FFogRunner& W)
 {
@@ -189,7 +205,7 @@ bool AFogRun::FitsExtra(const FFogRunner& W,int32 Kind)const
     return FitBag(W,Grid)&&Grid.Insert(Kind);
 }
 
-bool AFogRun::CollectExtra(int32 NodeId,int32 K,bool Wear)
+bool AFogRun::CollectExtra(int32 NodeId,int32 K,bool Wear,const FFogTile* Selected)
 {
     using namespace FogStore;
     if(!bReady||R().bEnded||R().bAway||R().Runners.IsEmpty()||K<Gear||K>Patch)return false;
@@ -197,28 +213,36 @@ bool AFogRun::CollectExtra(int32 NodeId,int32 K,bool Wear)
     if(!C||!C->bSearched||C->ClaimedBy>=0||!W.IsActive()||!W.Body.IsValid()||
         W.Body->Transit.IsBusy()||W.Activity!=EFogActivity::None||Near(W)!=NodeId)return false;
     const int Index=IsGear(K)?SlotOf(K):-1;
-    const bool Mounted=Index>=0&&C->Rank(Index)==GradeOf(K);
-    if(!Mounted&&!C->Extras.Contains(K))return false;
-    if(Wear&&Index>=0&&W.Worn.Rank[Index]!=GradeOf(K)&&!(Index==Safe&&W.Worn.Rank[Safe]))
-        return ChangeWear(K,NodeId);
+    if(Selected&&Selected->Kind!=K)return false;
+    const bool Mounted=Index>=0&&C->Rank(Index)==GradeOf(K)&&(!Selected||C->Rating.Details[Index]==Selected->State);
+    const auto Spec=Selected?Selected->State:Mounted?C->Rating.Details[Index]:C->PeekExtra(K);
+    if(!Mounted&&!C->HasExtra(K,Spec))return false;
+    if(Wear&&Index>=0&&((Index==Primary&&!W.Worn.Rank[OtherPrimary])||W.Worn.Rank[Index]!=GradeOf(K)||W.Worn.Details[Index]!=Spec)&&!(Index==Safe&&W.Worn.Rank[Safe]))
+        return ChangeWear(K,NodeId,false,INDEX_NONE,nullptr,false,Selected);
     const bool Quick=Wear&&ReadyAmmo(W,K);
     if(!Quick)
     {
-        if(!FitsExtra(W,K)){Notify(0,TEXT("需要背包、连续空格和剩余负重。"));return false;}
+        const auto* Bag=W.Body->Pack();
+        if(!W.bHasPack||!Bag||Bag->Kg()+Mass(K)+Spec.MassDelta()>Bag->MaxKg+.0001f)
+        {Notify(0,TEXT("需要背包和剩余负重。"));return false;}
+        FFogGrid Trial(BagWidth,Bag->Capacity);
+        if(!FitBag(W,Trial)||!Trial.Insert(K)){Notify(0,TEXT("背包里没有足够的连续空格。"));return false;}
+        Trial.Tiles.Last().State=Spec;
         if(K==Patch||K==FogStore::Water)
         {
             if(!W.Body->Pack()->Change(K==Patch?ERidgeItem::Patch:ERidgeItem::Canteen,1))return false;
         }
         else W.Spares.Add(K);
+        W.Layout=MoveTemp(Trial.Tiles);
     }
-    if(Mounted)C->Equipment&=~(1<<Index);else C->Extras.RemoveSingle(K);
+    if(Mounted){C->Equipment&=~(1<<Index);C->Rating.Details[Index]={};}else C->RemoveExtra(K,&Spec);
     if(Quick&&W.bEquipped&&!W.bMagazine)LoadMag(W);
     ApplyCargo(W);
     if(auto* P=Node(NodeId))P->ShowStock(*C,NodeId>=Fog::FirstDrop&&!C->bSupply);
     Notify(0,FString(Quick?TEXT("已放进快取区    "):TEXT("已放进背包    "))+Label(K));
     W.Body->ItemCue(K,true);return true;
 }
-bool AFogRun::ReleaseExtra(int32 K,int32 Container,int32 QuickSlot,int32 BagTile)
+bool AFogRun::ReleaseExtra(int32 K,int32 Container,int32 QuickSlot,int32 BagTile,const FFogTile* Place)
 {
     if(!bReady||R().bEnded||R().bAway||R().Runners.IsEmpty())return false;
     auto& W=Player();
@@ -237,6 +261,8 @@ bool AFogRun::ReleaseExtra(int32 K,int32 Container,int32 QuickSlot,int32 BagTile
         if(Supply?(!Bag||!Bag->Pieces(Item)):!W.Spares.Contains(K))return false;
         if(BagTile!=INDEX_NONE&&(!W.Layout.IsValidIndex(BagTile)||W.Layout[BagTile].Kind!=K))return false;
     }
+    if(!FromQuick&&BagTile==INDEX_NONE)BagTile=W.Layout.IndexOfByPredicate([K](const auto& T){return T.Kind==K;});
+    const auto Spec=!FromQuick&&W.Layout.IsValidIndex(BagTile)?W.Layout[BagTile].State:FFogSpec{};
     // Only consume the selected item after its destination has accepted it.
     auto Commit=[&]()
     {
@@ -257,14 +283,19 @@ bool AFogRun::ReleaseExtra(int32 K,int32 Container,int32 QuickSlot,int32 BagTile
     {
         auto* Bin=R().Cache(Container);
         if(!Bin||!Bin->bSearched||Bin->ClaimedBy>=0||Container!=Near(W))return false;
-        Bin->Extras.Add(K);
+        FFogGrid Trial(1,0);
+        if(Place&&(Place->Kind!=K||Place->State!=Spec))return false;
+        if(!Bin->CanReceive(Place?*Place:FFogTile(K,INDEX_NONE,false,Spec),MailAt(Container),Trial))
+        {Notify(0,TEXT("容器这里放不下。"));return false;}
+        Bin->AddExtra(K,Spec);
+        Bin->Placement=MoveTemp(Trial.Tiles);
         Commit();
         if(auto* Point=Node(Container))Point->ShowStock(*Bin,Container>=Fog::FirstDrop&&!Bin->bSupply);
         Notify(0,TEXT("已放回容器。"));return true;
     }
     auto& C=R().Caches.AddDefaulted_GetRef();
     C.Position=W.Body->FootPoint();
-    C.Serial=R().NextSerial++;C.bSearched=true;C.Opening=1;C.Extras.Add(K);
+    C.Serial=R().NextSerial++;C.bSearched=true;C.Opening=1;C.AddExtra(K,Spec);
     if(!PlaceDrop(C))
     {
         R().Caches.Pop();--R().NextSerial;

@@ -1,3 +1,4 @@
+#include "FogService.h"
 #include "RidgeController.h"
 #include "FogWorkshop.h"
 #include "RidgeCharacter.h"
@@ -7,7 +8,7 @@
 #include "FogStyle.h"
 
 // The three views (field, kit and inspection) share one wardrobe and inventory.
-// Use a fixed inspection pose and project the anchors again after each manual rotation.
+// Rotate the camera around a copy of the field pose. Project attachment points in this view.
 void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
 {
     using namespace FogStyle;
@@ -25,12 +26,13 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     const auto& S=Run->R();
     PaperWindow(X,Y,1298,706,Health?TEXT("健康"):TEXT("随身装备"),
         FString::Printf(TEXT("%s     /     %s"),S.MapId==1?TEXT("沉泵湾"):TEXT("北岭转运站"),*Fog::Time(Run->TimeLeft())));
+    Box(X+588,Y+18,182,42,TEXT("L   防具与改装"),EKeys::L);
     if(!Health)Box(X+781,Y+18,156,42,TEXT("E   配装细节"),EKeys::E);
     Box(X+948,Y+18,154,42,Health?TEXT("Tab   背包"):TEXT("B   健康"),Health?EKeys::Tab:EKeys::B,true);
     Box(X+1113,Y+18,161,42,Health?TEXT("B   关闭"):TEXT("Tab   关闭"),Health?EKeys::B:EKeys::Tab);
 
     if(PC->bFitDrag&&CursorPos.X>=0&&CursorPos.Y>=0)PC->MoveFitDrag(CursorPos);
-    Buttons.Add({{Health?A:X+140,T},{Health?394.:356.,583},EKeys::F12});
+    Buttons.Add({{Health?A:X+140,T},{Health?394.:356.,Health?583.:442.},EKeys::F12});
     Wash(A,T,Health?390:1260,580,Shade,Carbon,true);
     if(Health)for(int I=0;I<21;++I)
     {
@@ -39,27 +41,60 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
         Panel(StandX+376-(I%5==0?9:0),Baseline,I%5==0?14:5,1,Rule);
     }
     Type(Ch->IsSilver()?TEXT("SILVER H"):TEXT("行动员    /    06"),StandX+(Health?14:33),T+20,164,16,Paper,Heavy);
-    Type(FString::Printf(TEXT("%.1f kg"),Rig.Load()),StandX+(Health?248:228),T+20,124,17,Ash,Dial,1);
-    FVector2D Anchor[FogStore::Slots]{};
-    OutfitSubject(PC,Centre,T+284,527,Anchor);
-    Glyph(Icon::Mouse,StandX+72,T+550,20,PC->bFitDrag?Warm:Ash);
-    Type(TEXT("拖动旋转     /     Home  复位"),StandX+101,T+561,261,15,Ash);
+    Type(FString::Printf(TEXT("%.1f kg"),W.WornMass()),StandX+(Health?248:228),T+20,124,17,Ash,Dial,1);
+    FVector2D Anchor[FogStore::WearSlots]{};
+    OutfitSubject(PC,Centre,T+(Health?284:224),Health?527:465,Anchor);
+    Anchor[FogStore::OtherPrimary]=OtherPin;
+    const float TurnY=T+(Health?550.f:410.f);
+    auto OrbitTip=[&]()
+    {
+        Panel(StandX+65,TurnY-4,218,30,Opacity(Carbon,.92f));
+        Glyph(Icon::Mouse,StandX+72,TurnY,20,PC->bFitDrag?Warm:Ash);
+        Type(TEXT("拖动旋转     /     Home  复位"),StandX+101,TurnY+11,180,15,Ash);
+    };
+    if(Health)OrbitTip();
     if(Health)
     {
         Type(TEXT("身体状态"),E+23,T+21,223,22,Ivory,Heavy);
-        const float Values[]={W.Link,W.Shield,Ch->Vitals->Status.Stamina,Ch->Vitals->Status.Hydration};
-        const TCHAR* Names[]={TEXT("健康"),TEXT("护甲"),TEXT("体力"),TEXT("水分")};
-        const EFogGlyph Signs[]={Icon::Pulse,Icon::Shield,Icon::Bolt,Icon::Water};
+        const float Values[]={W.Link,Ch->Vitals->Status.Stamina,Ch->Vitals->Status.Hydration};
+        const TCHAR* Names[]={TEXT("健康"),TEXT("体力"),TEXT("水分")};
+        const EFogGlyph Signs[]={Icon::Pulse,Icon::Bolt,Icon::Water};
+        for(int I=0;I<3;++I)
+        {
+            const float H=T+55+77*I;
+            const auto Hue=Values[I]<27?Alert:I==2?Steel:Moss;
+            Wash(E+22,H,399,70,SteelPlate,Shade);
+            Glyph(Signs[I],E+43,H+12,26,Hue);
+            Type(Names[I],E+85,H+26,148,19,Paper,Heavy);
+            Type(FString::FromInt(FMath::RoundToInt(Values[I])),E+244,H+26,152,26,Ivory,Dial,1);
+            Meter(E+44,H+49,350,6,Values[I]/100.f,Hue,10);
+        }
+        Type(TEXT("防护状态"),E+23,T+310,191,20,Paper,Heavy);
+        Type(TEXT("有效等级    /    耐久"),E+218,T+310,187,15,Ash,Body,1);
+        const auto& Fabric=Rig.Details[FogStore::Vest];
         for(int I=0;I<4;++I)
         {
-            const float H=T+62+122*I;
-            const auto Hue=I==1?Steel:Values[I]<27?Alert:I==3?Steel:Moss;
-            Wash(E+22,H,399,105,SteelPlate,Shade);
-            Glyph(Signs[I],E+43,H+21,30,Hue);
-            Type(Names[I],E+85,H+37,148,21,Paper,Heavy);
-            Type(FString::FromInt(FMath::RoundToInt(Values[I])),E+244,H+36,152,31,Ivory,Dial,1);
-            Meter(E+44,H+73,350,8,Values[I]/100.f,Hue,10);
+            const float H=T+349+34*I;
+            const int Section=I==0?FogStore::Helmet:FogStore::Vest;
+            const auto& Part=I==3?Fabric.Back:Fabric.Front;
+            const int Tier=I<=1?Rig.Rank[Section]:Part.Rank;
+            const int Id=Tier>0?(I<=1?FogStore::Kind(Section,Tier):FogStore::PlateKind(Tier)):INDEX_NONE;
+            const int Worn=I<=1?Rig.Details[Section].Wear:Part.Wear;
+            const int Max=FogStore::Endurance(Id);
+            const auto Hue=!Max?Ash:Worn==Max?Alert:Worn*2>=Max?Warm:Paper;
+            Type(I==0?TEXT("头盔"):I==1?TEXT("衣身"):I==2?TEXT("前板"):TEXT("后板"),E+35,H,55,16,Paper);
+            Type(Max?FogStore::Label(Id):FString(TEXT("空")),E+102,H,130,16,Hue);
+            if(Max)Type(FString::Printf(TEXT("%d 级       %d / %d"),FogStore::Effective(Id,Worn),Max-Worn,Max),E+241,H,160,17,Hue,Body,1);
+            Panel(E+24,H+17,389,1,Rule);
         }
+        if(W.LastFamily>=0)
+        {
+            Type(FString::Printf(TEXT("上次受击    %s    /    %s    /    %s"),FogStore::ZoneName(EFogZone(W.LastZone)),
+                FogStore::Series(W.LastFamily).Name,W.LastStopped?W.bLastThrough?TEXT("穿透"):TEXT("防护生效"):TEXT("无减免")),
+                E+30,T+507,384,17,Paper,Heavy);
+            Type(FString::Printf(TEXT("生命 −%d      防具减免 %d"),W.LastDamage,W.LastStopped),E+30,T+541,384,17,Warm);
+        }
+        else Type(TEXT("本次行动尚未受击"),E+30,T+520,381,16,Ash);
         const float C=E+459;
         Type(TEXT("随身补给"),C,T+21,220,22,Ivory,Heavy);
         for(int I=0;I<2;++I)
@@ -85,12 +120,12 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     const int Pick=PC->BagPick;
     const bool InBag=SoundLayout&&Grid.Tiles.IsValidIndex(Pick)&&Grid.Tiles[Pick].Kind==PC->Choice;
     const bool Quick=Rig.Pouches.IsValidIndex(PC->ReservePick);
-    const bool Worn=FMath::IsWithin(PC->WearPick,0,FogStore::Slots);
+    const bool Worn=FMath::IsWithin(PC->WearPick,0,FogStore::WearSlots);
     const int Tier=Worn?Rig.Rank[PC->WearPick]:0;
     const int K=Worn?(Tier>0?FogStore::Kind(PC->WearPick,Tier):INDEX_NONE):
         Quick?Rig.Pouches[PC->ReservePick]:InBag?PC->Choice:INDEX_NONE;
     const bool Gear=FogStore::IsGear(K);
-    const int Slot=Worn?PC->WearPick:Gear?FogStore::SlotOf(K):INDEX_NONE;
+    const int Slot=Worn?FogStore::FamilySlot(PC->WearPick):Gear?FogStore::SlotOf(K):INDEX_NONE;
     const int Rank=Worn?Tier:Gear?FogStore::GradeOf(K):0;
     const bool Locked=Slot==FogStore::Safe&&Rig.Rank[FogStore::Safe];
     const bool Goods=K>=0&&K<Fog::Slots;
@@ -98,7 +133,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     const bool Drink=K==FogStore::Water,Heal=K==FogStore::Patch;
     const bool CanDiscard=K>=0&&K!=FogStore::Echo&&K!=FogStore::Belt&&!(Worn&&Locked);
     const bool CanUse=Worn?Tier>0&&!Locked&&Slot!=FogStore::Pack:
-        Gear?!Locked&&Rig.Rank[Slot]!=Rank:Quick?W.bHasPack:Ammo||Goods||Drink||Heal;
+        Gear?!Locked&&((Slot==FogStore::Primary&&!Rig.Rank[FogStore::OtherPrimary])||Rig.Rank[Slot]!=Rank||(InBag&&Grid.Tiles[Pick].State!=Rig.Details[Slot])):Quick?W.bHasPack:Ammo||Goods||Drink||Heal;
     // The figure is the junction. Wearables sit on its left, containers on
     // its right. Each grid shares the origin, border and hit region of its owner.
     using namespace FogStore;
@@ -112,10 +147,11 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     const float U=X+500,M=517,Right=X+1030,Wide=249;
     const float GX=U+360-Cell*Grid.Width*.5f,GY=T+153-Cell*Rows*.5f;
     const float QT=T+316,ST=T+455;
-    const int BodySlots[]={Helmet,Headset,Mask,Vest,Primary};
+    const int BodySlots[]={Helmet,Headset,Mask,Vest};
     struct FMount {float X,Y,W,H; FLinearColor Color;};
-    FMount Mount[Slots];
-    for(int J=0;J<5;++J)Mount[BodySlots[J]]={A,T+J*118.f,117.f,108.f,Steel};
+    FMount Mount[WearSlots];
+    for(int J=0;J<4;++J)Mount[BodySlots[J]]={A,T+J*112.f,117.f,104.f,Steel};
+    for(int Card=0;Card<2;++Card)Mount[Rig.PrimaryAt(Card)]={A+Card*240.f,T+448,230,132,Brass};
     Mount[FogStore::Pack]={U,T,M,306,Moss};
     Mount[FogStore::Rig]={U,QT,M,129,Steel};
     Mount[FogStore::Safe]={U,ST,M,125,Brass};
@@ -123,7 +159,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     const int Source=Worn?PC->WearPick:InBag?FogStore::Pack:QK;
     int Hot=INDEX_NONE;
     double NearSq=14.*14.;
-    for(int I=0;I<Slots;++I)
+    for(int I=0;I<WearSlots;++I)
     {
         const auto& Boxed=Mount[I];
         if(Over(Boxed.X,Boxed.Y,Boxed.W,Boxed.H)){Hot=I;break;}
@@ -138,13 +174,13 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     auto AccentFor=[&](int I)
     {
         if(Focused(I))return Warm;
-        if(I==Slot&&InBag)return Moss;
+        if(FamilySlot(I)==Slot&&InBag)return Moss;
         if(!Rig.Rank[I]&&I!=FogStore::Rig&&!(I==FogStore::Safe&&Legacy))return Ash;
         return Mount[I].Color;
     };
     // Project anchors every frame, including during manual rotation. End the
     // line at the model plate, never in the middle of a draggable cell.
-    for(int Pass=0;Pass<2;++Pass)for(int I=0;I<Slots;++I)
+    for(int Pass=0;Pass<2;++Pass)for(int I=0;I<WearSlots;++I)
     {
         const auto& Rec=Mount[I];
         const bool Focus=Focused(I),ToRight=Container(I);
@@ -152,9 +188,24 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
         const bool Pocket=I==FogStore::Rig&&!RigRank;
         if(!Rig.Rank[I]&&!Pocket&&!Focus)continue;
         if(I==FogStore::Safe&&!SafeRank)continue;
+        if(FamilySlot(I)==Primary&&!Rig.Rank[I])continue;
         FVector2D P=Anchor[I];
         if(Pocket)P=Anchor[FogStore::Safe]+FVector2D(3,13);
         if(P.X<X+123||P.X>U||P.Y<T||P.Y>T+580)continue;
+        if(FamilySlot(I)==Primary)
+        {
+            const auto Hue=AccentFor(I);
+            const float End=FMath::Clamp(float(P.X),Rec.X+23.f,Rec.X+Rec.W-23.f);
+            const float Knee=FMath::Min(Rec.Y-17.f,float(P.Y)+29.f);
+            const float Gain=Focus?1.f:Hot>=0?.08f:.27f;
+            const FLinearColor Stroke(Hue.R*Gain,Hue.G*Gain,Hue.B*Gain);
+            Ink(P.X,P.Y,P.X,Knee,Stroke,Focus?2:1);
+            Ink(P.X,Knee,End,Rec.Y-12,Stroke,Focus?2:1);
+            Ink(End,Rec.Y-12,End,Rec.Y,Stroke,Focus?2:1);
+            Panel(End-3,Rec.Y-3,6,5,Opacity(Hue,Focus?1.f:.6f));
+            Panel(P.X-3,P.Y-3,6,6,Carbon);Panel(P.X-2,P.Y-2,4,4,Hue);
+            continue;
+        }
         const float Dest=ToRight?Rec.X:Rec.X+Rec.W;
         const float Mid=Rec.Y+Rec.H*.5f;
         const float Sign=ToRight?1.f:-1.f;
@@ -165,8 +216,18 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
         auto Stroke=[&](FLinearColor Hue,float Weight)
         {
             Ink(P.X,P.Y,Knee,Bend,Hue,Weight);
-            Ink(Knee,Bend,End,Mid,Hue,Weight);
-            Ink(End,Mid,Dest,Mid,Hue,Weight);
+            if(I==FogStore::Safe)
+            {
+                // Route past the narrow gutter beside both cards.
+                Ink(Knee,Bend,Dest-6,T+403,Hue,Weight);
+                Ink(Dest-6,T+403,Dest-6,Mid,Hue,Weight);
+                Ink(Dest-6,Mid,Dest,Mid,Hue,Weight);
+            }
+            else
+            {
+                Ink(Knee,Bend,End,Mid,Hue,Weight);
+                Ink(End,Mid,Dest,Mid,Hue,Weight);
+            }
         };
         const auto Hue=AccentFor(I);
         if(Focus)Stroke(Carbon,4);
@@ -178,6 +239,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
         if(ToRight||Focus)Panel(P.X-D+2,P.Y-D+2,D*2-4,D*2-4,Carbon);
         Panel(Dest-3,Mid-4,6,8,Hue);
     }
+    OrbitTip();
     auto Ticks=[&](float PX,float PY,int Level,FLinearColor Tone)
     {
         for(int J=0;J<3;++J)Panel(PX+J*7,PY,5,9,J<Level?Tone:Rule);
@@ -194,14 +256,17 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
         Type(FogStore::Name(I),A+9,H+14,73,14,Focus?Warm:Ash);
         if(Level)
         {
-            Ticks(A+88,H+10,Level,Tint);
-            Model(OutfitModel(I,Level),A+25,H+21,67);
-            Type(Variant(I,Level),A+3,H+93,110,15,Paper,Heavy,.5f);
-            if(I==Primary)
+            if(I==Helmet||I==Vest)
             {
-                Panel(A+73,H+62,39,20,Veil);
-                Type(FString::Printf(TEXT("%d/12"),W.Charge),A+73,H+72,39,14,Paper,Dial,.5f);
+                const int Id=Kind(I,Level),N=Endurance(Id),Wear=Rig.Details[I].Wear;
+                const int Class=Effective(Id,Wear);
+                Type(FString::Printf(TEXT("%d 级"),Class),A+75,H+14,34,14,Class?Moss:Alert,Heavy,1);
+                Meter(A+9,H+82,99,2,float(N-Wear)/N,Wear*2>N?Warm:Moss);
             }
+            else Ticks(A+88,H+10,Level,Tint);
+            Model(OutfitModel(I,Level,Rig.RifleStyle(),Rig.ViewStyle()),A+25,H+21,67);
+            Type(Variant(I,Level),A+3,H+93,110,15,Paper,Heavy,.5f);
+
         }
         else
         {
@@ -209,6 +274,13 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
             Type(TEXT("空槽"),A+3,H+92,110,14,Ash,Body,.5f);
         }
         Buttons.Add({{A,H},{Rec.W,Rec.H},EKeys::BackSpace,I});
+    }
+    for(int Card=0;Card<2;++Card)
+    {
+        const int I=Rig.PrimaryAt(Card);
+        const auto& Rect=Mount[I];
+        const bool Target=InBag&&Slot==Primary&&(Rig.Rank[I]!=Rank||Rig.Details[I]!=Grid.Tiles[Pick].State);
+        PrimaryCard(Rig,&W,Card,Rect.X,Rect.Y,Rect.W,Rect.H,Focused(I),Target);
     }
     auto Frame=[&](int I,float WearWidth)
     {
@@ -335,25 +407,31 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
         const auto ParentSlot=Worn?FString(TEXT("穿戴    /    "))+FogStore::Name(Slot):Quick?
             (RigRank?Variant(FogStore::Rig,RigRank):FString(TEXT("衣服口袋"))):Variant(FogStore::Pack,PackRank);
         Type(ParentSlot,C,T+22,223,15,Paper);
-        if(K>=0||Tier)Model(Worn?OutfitModel(Slot,Tier):FogStore::Model(K),Right+71,T+34,108);
+        const FFogSpec Spec=Worn?Rig.Details[PC->WearPick]:InBag?Grid.Tiles[Pick].State:FFogSpec{};
+        if(K>=0||Tier)Model(Worn?OutfitModel(Slot,Tier,Spec.Mod,Spec.Sight):FogService::CurrentModel(K,Spec),Right+71,T+34,108);
         else Glyph(Icon::Layers,Right+94,T+55,60,Faint);
         Type(Worn?(Tier?Variant(Slot,Tier):FString(TEXT("空槽"))):FogStore::Label(K),C,T+160,223,20,Ivory,Heavy,.5f);
         const auto Dim=Shape(K,InBag&&Grid.Tiles[Pick].bTurned);
         if(K>=0)
         {
             const FString What=Gear?FString(FogStore::Name(Slot)):Ammo?TEXT("快取"):Goods?TEXT("物资"):Drink||Heal?TEXT("补给"):TEXT("随身");
-            Type(What+FString::Printf(TEXT("    %d×%d    %.2f kg"),Dim.X,Dim.Y,Mass(K)),C,T+189,223,15,Ash,Body,.5f);
+            Type(What+FString::Printf(TEXT("    %d×%d    %.2f kg"),Dim.X,Dim.Y,Mass(K)+Spec.MassDelta()),C,T+189,223,15,Ash,Body,.5f);
         }
         const FString Effect=Locked&&Worn?TEXT("行动中锁定    ·    失败保留"):
             Worn&&Slot==FogStore::Pack&&Tier>0?TEXT("放下时包含包内所有物资"):
+            K>=0&&(Endurance(K)||(Slot==Primary&&Gear))?FogStore::Status(K,Spec):
             Worn||Gear?FogStore::Effect(Slot,Rank):
             Goods?FString::Printf(TEXT("估值 %s    ·    持有 %d 件"),*Credit(Fog::Goods(K).Value),W.Count(K)):
-            Ammo?FString::Printf(TEXT("快取区    %d 格    ·    余量 %d"),Area(K),Rounds(K)):
+            Ammo?FogStore::Status(K,{}):IsInsert(K)&&InBag?FogStore::Status(K,Grid.Tiles[Pick].State):
             Heal?TEXT("恢复 42 点健康"):Drink?TEXT("补充水分和体力"):
             K==FogStore::Belt?TEXT("随主手装备一同卸下"):K==FogStore::Echo?TEXT("需携带至交付点"):TEXT("中转箱可交接或放下");
         Type(Effect,C,T+222,222,15,Info?Warm:Moss,Heavy,.5f);
         FString Note=K>=0?FogWorks::ShortGoal(PC->Voyage()->Ledger,&W,K):FString();
-        if(Info&&Goods)Note=FogWorks::Uses(K);
+        if(Worn&&Slot==Primary&&Rig.Rank[OtherPrimary])Note=PC->WearPick==OtherPrimary?TEXT("单击切换    /    拖动移位"):TEXT("3    切换主武器");
+        else if(Gear&&Slot==Vest)Note=FString::Printf(TEXT("前板 %d    后板 %d    L 整备"),Spec.Front.Left(),Spec.Back.Left());
+        else if(IsLens(K))Note=TEXT("L    瞄具栏");
+        else if(IsPlate(K))Note=TEXT("L    选择前板或后板");
+        else if(Info&&Goods)Note=FogWorks::Uses(K);
         else if(Info)Note=Gear&&!Worn?FString(TEXT("当前    "))+Variant(Slot,Rig.Rank[Slot]):
             K>=0&&K<Owned?FString(TEXT("回收    "))+Credit(Resale(K)):FString(TEXT("不可出售"));
         else if(Note.IsEmpty()&&StoragePick&&Slot==FogStore::Pack&&W.bHasPack)
@@ -361,7 +439,9 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
                 PC->Voyage()->Ledger.BonusSpace(),W.Module==Fog::Carrier?5:0);
         else if(Note.IsEmpty())Note=TEXT("右键查看详情");
         Type(Note,C,T+250,223,14,Ash,Body,.5f);
-        if(CanUse)
+        if(IsLens(K))Box(C,T+282,223,43,TEXT("Enter    查看瞄具"),EKeys::Enter,true);
+        else if(IsPlate(K))Box(C,T+282,223,43,TEXT("Enter    选择插槽"),EKeys::Enter,true);
+        else if(CanUse)
         {
             const auto Verb=Worn?TEXT("收进背包"):Quick?TEXT("收进背包"):Gear?Rig.Rank[Slot]?TEXT("更换"):TEXT("穿戴"):
                 Ammo?TEXT("转至快取"):Goods?W.Protected==K?TEXT("取消保护"):TEXT("保护"):Drink?TEXT("饮用"):TEXT("使用");

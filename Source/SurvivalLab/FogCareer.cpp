@@ -68,7 +68,7 @@ namespace Fog
         static const FRecipe DevicesList[]={
             {TEXT("轻量外挂袋"),TEXT("多带 5 格、3 kg，适合多区搜集"),0,1,1,0},
             {TEXT("长波探头"),TEXT("扫描 14 秒，冷却减至 17 秒"),3,1,2,1},
-            {TEXT("救援内衬"),TEXT("额外 24 护甲和一个急救包"),0,2,4,2},
+            {TEXT("救援内衬"),TEXT("旧插板一块和一个急救包"),0,2,4,2},
             {TEXT("快接线圈"),TEXT("搜索与换弹耗时缩短 35%"),5,1,2,3}
         };
         static_assert(UE_ARRAY_COUNT(DevicesList)==Devices);

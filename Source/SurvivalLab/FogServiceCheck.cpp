@@ -1,0 +1,544 @@
+#include "RidgeController.h"
+#include "RidgeCharacter.h"
+#include "RidgeSession.h"
+#include "FogRun.h"
+#include "FogService.h"
+#include "FogWorkshop.h"
+#include "FogStockModels.h"
+#include "Misc/CommandLine.h"
+#include "Kismet/GameplayStatics.h"
+#include "Algo/Count.h"
+
+#if !UE_BUILD_SHIPPING
+namespace
+{
+    // These checks exercise game-only ratings on the same equipment objects
+    // as the live session. No production save is loaded.
+    bool CheckLayers(ARidgeController& PC)
+    {
+        using namespace FogStore;
+        const int Before=PC.Fails;
+        auto Test=[&](bool OK,const TCHAR* Msg){PC.Require(OK,Msg);};
+        Test(GuardClass(Plates)==2&&GuardClass(Plates+1)==3&&GuardClass(Plates+2)==4&&
+            Endurance(Plates)==40&&Endurance(Plates+1)==80&&Endurance(Plates+2)==120,
+            TEXT("three insert classes, capacities and inventory identities"));
+        Test(Effective(Plates+2,0)==4&&Effective(Plates+2,59)==4&&Effective(Plates+2,60)==3&&
+            Effective(Plates+2,90)==2&&Effective(Plates+2,120)==0,TEXT("wear thresholds include the exact boundary"));
+        Test(Area(Plates)==4&&Area(Plates+1)==4&&Area(Plates+2)==4&&Mass(Plates+2)>Mass(Plates)&&
+            Kind(Vest,1)!=Plates,TEXT("inserts have a physical size and weight"));
+        FFogEquipment Plain,Kit;
+        Kit.Rank[Vest]=1;Kit.Rank[Helmet]=1;
+        Kit.Details[Vest].Front.Rank=1;
+        Kit.Details[Vest].Back.Rank=2;
+        const auto Initial=Kit;
+        auto Hit=Impact(Kit,EFogZone::Front,0,1);
+        Test(Hit.Damage==8&&Hit.Stopped==16&&!Hit.bThrough&&Kit.Details[Vest].Front.Wear==11&&
+            Kit.Details[Vest].Back.Wear==0&&!Kit.Details[Helmet].Wear&&Kit.Details[Vest].Wear==5,
+            TEXT("front hit spends only the front insert and carrier, with remaining damage"));
+        auto Rear=Initial;
+        Hit=Impact(Rear,EFogZone::Back,0,1);
+        Test(Hit.Damage==4&&Hit.Stopped==20&&Rear.Details[Vest].Back.Wear==11&&!Rear.Details[Vest].Front.Wear&&
+            Rear.Details[Vest].Wear==3&&!Rear.Details[Helmet].Wear,TEXT("back impact never spends the front piece"));
+        auto Side=Initial;
+        Hit=Impact(Side,EFogZone::Side,0,1);
+        Test(Hit.Damage==17&&Hit.Stopped==7&&Side.Details[Vest].Wear==8&&!Side.Details[Vest].Front.Wear&&
+            !Side.Details[Vest].Back.Wear&&!Side.Details[Helmet].Wear,TEXT("side only receives carrier coverage"));
+        auto Top=Initial;
+        Hit=Impact(Top,EFogZone::Head,0,1);
+        Test(Hit.Damage==14&&Hit.Stopped==18&&Top.Shell(Helmet)==18&&Top.Details[Vest]==Initial.Details[Vest],
+            TEXT("head wear and helmet damage stay separate"));
+        auto Limb=Initial;
+        Hit=Impact(Limb,EFogZone::Limb,0,1);
+        Test(Hit.Damage==19&&!Hit.Stopped&&Limb.Details[Vest]==Initial.Details[Vest]&&!Limb.Details[Helmet].Wear,
+            TEXT("limb hit cannot spend any protective gear"));
+        auto Used=Initial;
+        Used.Details[Vest].Front.Wear=40;Used.Details[Vest].Wear=25;
+        Hit=Impact(Used,EFogZone::Front,0,1);
+        Test(Hit.Damage==24&&!Hit.Stopped&&Used.Details[Vest].Front.Left()==0&&!Used.Details[Vest].Back.Wear,
+            TEXT("a broken piece gives no protection and cannot borrow a different panel"));
+        Used=Initial;Used.Details[Vest].Wear=25;
+        Test(Impact(Used,EFogZone::Front,0,1).Damage==11&&Used.Details[Vest].Front.Left()==29,
+            TEXT("the plate survives a failed fabric shell"));
+        FFogEquipment Blue=Initial,Red=Initial;
+        const auto BlueHit=Impact(Blue,EFogZone::Front,1,1),RedHit=Impact(Red,EFogZone::Front,2,1);
+        Test(BlueHit.bThrough&&!RedHit.bThrough&&BlueHit.Damage>RedHit.Damage&&
+            Impact(Plain,EFogZone::Front,1,1).Damage==19&&Impact(Plain,EFogZone::Front,2,1).Damage==31,
+            TEXT("the two new families trade unprotected damage against penetration"));
+        for(int I=0;I<80;++I)Impact(Kit,EFogZone::Front,2,3);
+        Test(!Kit.Shell(Vest)&&Kit.Details[Vest].Front.Left()==0&&Kit.Details[Vest].Back.Left()==80&&
+            Kit.Shell(Helmet)==32,TEXT("repeated wear saturates without overflow or regeneration"));
+        Test(Supply(2,0)==Mag&&Supply(1,0,true)==INDEX_NONE&&Supply(3,4)==INDEX_NONE&&
+            Supply(0,13)==INDEX_NONE&&Supply(-1,6)==INDEX_NONE,TEXT("empty and invalid supply ids are unambiguous"));
+        TSet<int> Keys;
+        bool Values=true;
+        for(int F=0;F<3;++F)for(int A=1;A<=12;++A)for(bool Loose:{false,true})
+        {
+            const int K=Supply(F,A,Loose);
+            Keys.Add(K);
+            Values&=Family(K)==F&&Rounds(K)==A&&IsBox(K)==Loose&&IsMag(K)!=Loose&&
+                Area(K)==(Loose?1:2)&&FogStore::Model(K)>=0&&FogStore::Model(K)<UE_ARRAY_COUNT(Dispatch::Names)&&
+                (!Loose||!ShopCost(K)||ShopCost(K)>Resale(K));
+        }
+        Test(Keys.Num()==72&&Values&&ShopCost(Supply(2,12))==255&&ShopCost(Supply(1,12))==360&&
+            ShopCost(PlateKind(3))==0,TEXT("72 distinct inventory entries, no retail for top plate"));
+        for(int KindId=0;KindId<Kinds;++KindId)
+            if(FogStore::Model(KindId)<0||FogStore::Model(KindId)>=UE_ARRAY_COUNT(Dispatch::Names))Values=false;
+        Test(Values,TEXT("every actual item references a real preview mesh"));
+        FFogEquipment Style;
+        Style.Rank[Primary]=2;Style.Rank[Safe]=3;
+        const auto Old=Style.Appearance();
+        const auto Kg=Style.Load();
+        Style.Details[Primary].Mod=1;
+        Test(Style.Appearance()!=Old&&(Style.Appearance()&0xffffff)==Old&&
+            FMath::IsNearlyEqual(Style.Load(),Kg-.68f)&&FMath::RoundToInt(Kg*1000)==5150&&
+            FMath::RoundToInt(Style.Load()*1000)==4470&&OutfitModel(0,2,1)==53&&OutfitModel(0,2,2)==56,
+            TEXT("modified display and mass do not change the safe slot or base grade"));
+        FFogLedger Scratch;
+        FFogSpec Loaded=Initial.Details[Vest],Damaged;
+        Damaged.Wear=12;
+        Scratch.Deposit(Kind(Vest,1),Loaded);Scratch.Deposit(Kind(Vest,1),Damaged);Scratch.Deposit(Kind(Vest,1));
+        Scratch.Arrange(true);
+        const FString KeyBefore=Scratch.Key();
+        const int Worn=FindPiece(Scratch.Shelves,Kind(Vest,1),Loaded);
+        Test(Scratch.Placed()&&Worn>=0&&FindPiece(Scratch.Shelves,Kind(Vest,1),Damaged)>=0,
+            TEXT("a sort retains all three differently conditioned coats"));
+        if(Worn>=0)
+        {
+            Scratch.Shelves[Worn].State.Front.Wear=1;
+            Test(Scratch.Valid()&&KeyBefore!=Scratch.Key(),TEXT("the warehouse checksum covers fitted durability"));
+            Scratch.Shelves[Worn].State.Front.Wear=41;
+            Test(!Scratch.Valid(),TEXT("wear outside item-specific range is rejected"));
+        }
+        Test(!Loaded.Valid(Kind(Pack,1))&&!Loaded.Valid(Plates)&&!Damaged.Valid(Full)&&
+            !Style.Details[Primary].Valid(Kind(Helmet,1)),TEXT("cross-slot properties cannot be accepted"));
+        return PC.Fails==Before;
+    }
+}
+
+void ARidgeController::ServiceBench()
+{
+    using namespace FogStore;
+    using FogService::ETask;
+    auto* V=Voyage();
+    auto* H=Cast<ARidgeHUD>(GetHUD());
+    const auto& L=V->Ledger;
+    auto* Ch=Runner();
+    const auto* Cmd=FCommandLine::Get();
+    const bool Render=!FParse::Param(Cmd,TEXT("RidgeNoFrames"));
+    const bool Basin=FParse::Param(Cmd,TEXT("RidgeKitBasin"));
+    const int Jacket=Kind(Vest,1),Cap=Kind(Helmet,1),Unit=Kind(Primary,1);
+    const int Blue=Supply(1,12),Red=Supply(2,12);
+    auto Done=[&](bool OK,const FString& Why)
+    {
+        Require(OK,Why);
+        if(!OK)
+        {
+            UE_LOG(LogTemp,Display,TEXT("SERVICE_FAIL stage=%d page=%d tab=%d opt=%d tile=%d rev=%d cr=%d feedback=%s report=%s"),
+                Stage,int(Page),ServicePage,ServicePick,ServiceTile,L.Revision,L.Credits,*ServiceNote,*V->Report);
+            EndBench();
+        }
+        return OK;
+    };
+    auto Tap=[&](FKey K){BenchTaps.Add(K);};
+    auto Click=[&](FKey K,int Row=INDEX_NONE)
+    {
+        if(!Render){if(K==EKeys::F9)PickRow(Row);else Tap(K);return true;}
+        if(H)for(const auto& Button:H->Buttons)
+        {
+            if(Button.bNav||Button.Key!=K||Button.Index!=Row)continue;
+            const auto P=Button.P+Button.Size*.5;
+            return H->DispatchClick(H->Left+P.X*H->Scale,H->Top+P.Y*H->Scale);
+        }
+        return false;
+    };
+    auto Photo=[&](const TCHAR* Name){if(Render)TakeFrame(FString(TEXT("service-"))+Name);};
+    auto Returned=[&]()
+    {
+        const auto Armor=L.PreferredPiece(Jacket);
+        return L.SaveFormat()==7&&L.Placed()&&!L.Waiting()&&L.Returns==1&&L.Expeditions==1&&
+            L.Count(Jacket)==1&&Armor.Wear>0&&Armor.Front.Rank==1&&Armor.Front.Wear==11&&
+            Armor.Back.Rank==2&&Armor.Back.Wear==11&&L.Count(Plates)==0&&L.Count(Plates+1)==0&&
+            L.Count(Cap)==1&&L.PreferredPiece(Cap).Wear==14&&L.Count(Unit)==1&&L.PreferredPiece(Unit).Mod==2&&
+            L.Count(Blue)==1&&L.Count(Red)==1&&L.Count(Full)==3;
+    };
+    if(!V->SlotName(0).StartsWith(TEXT("Test_Fog_Service_"))||V->bWriteBlocked)
+    {Done(false,TEXT("only a writable playtest slot"));return;}
+    if(!InFog())
+    {
+        auto& Fit=V->Selected;
+        const auto& Coat=Fit.Details[Vest];
+        if(FParse::Param(Cmd,TEXT("RidgeServiceRead")))
+        {
+            if(!Done(Page==EFogPage::Depot&&Fit.Empty()&&Returned(),TEXT("cold process reads every separate worn part without auto-equipping")))return;
+            if(!Done(V->Choose(Vest,1)&&V->Choose(Helmet,1)&&V->Choose(Primary,1)&&V->Sort()&&
+                Coat.Front.Wear==11&&Coat.Back.Wear==11&&Fit.Details[Helmet].Wear==14&&Fit.RifleStyle()==2,
+                TEXT("sorting, reselecting and wearing do not reset any condition")))return;
+            const int Before=L.Credits,Count=L.Count(1);
+            if(!Done(FogService::Submit(*V,ETask::FixBack,Vest,0,-1,L.Revision)&&L.Credits==Before-42&&
+                L.Count(1)==Count-1&&Coat.Front.Wear==11&&!Coat.Back.Wear&&Coat.Wear>0,
+                TEXT("single part maintenance consumes exactly the listed material and money")))return;
+            const auto KeyNow=L.Key();
+            if(!Done(!FogService::Submit(*V,ETask::FixBack,Vest,0,-1,L.Revision)&&KeyNow==L.Key()&&
+                !FogService::Submit(*V,ETask::SetFront,Vest,0,-1,L.Revision-1)&&KeyNow==L.Key(),
+                TEXT("repeated and stale work never charge twice")))return;
+            if(!Done(FogService::Submit(*V,ETask::FixShell,Helmet,0,-1,L.Revision)&&!Fit.Details[Helmet].Wear&&
+                Coat.Front.Wear==11&&Coat.Wear>0,TEXT("restoring a helmet does not restore the vest")))return;
+            const int Mark=L.Revision;
+            if(!Done(FogService::Submit(*V,ETask::SetFront,Vest,0,-1,Mark)&&L.Revision==Mark+1&&
+                L.Count(Plates)==1&&L.PreferredPiece(Plates).Wear==11&&!Coat.Front.Rank&&Coat.Back.Rank==2&&
+                !V->Trade(Jacket),TEXT("unmounted front is a single worn object, occupied carrier cannot be sold")))return;
+            auto Filled=L;
+            auto UsedSpace=[](const FFogLedger& Check){int Total=0;for(const auto& T:Check.Shelves)Total+=Area(T.Kind);return Total;};
+            Filled.Stock[0]+=Filled.Capacity()-UsedSpace(Filled);
+            Filled.Arrange();
+            if(!Done(Filled.Placed()&&!Filled.Waiting()&&V->Commit(Filled),TEXT("load a physically full warehouse for the swap fixture")))return;
+            const auto Stamp=L.Key();
+            const int Which=FindPiece(L.Shelves,Plates,L.PreferredPiece(Plates));
+            if(!Done(!FogService::Submit(*V,ETask::SetBack,Vest,0,-1,L.Revision)&&Stamp==L.Key()&&Coat.Back.Rank==2,
+                TEXT("removing a plate with no free space preserves the warehouse and both slots")))return;
+            if(!Done(Which>=0&&FogService::Submit(*V,ETask::SetBack,Vest,0,Which,L.Revision)&&
+                UsedSpace(L)==L.Capacity()&&!L.Waiting()&&L.Count(Plates+1)==1&&L.Count(Plates)==0&&
+                Coat.Back.Wear==11&&Coat.Back.Rank==1&&L.Shelves[Which].Kind==Plates+1,
+                TEXT("a full warehouse can exchange the two pieces at the same cell")))return;
+            EndBench();return;
+        }
+        if(Stage==0)
+        {
+            if(!Done(Page==EFogPage::Depot&&L.Revision==0&&V->Slot<0&&Fit.Empty(),TEXT("new player remains empty until they choose gear")))return;
+            if(!CheckLayers(*this)){EndBench();return;}
+            auto Seed=L;Seed.Credits=8000;
+            Seed.Stock[0]=3;Seed.Stock[1]=3;
+            Seed.Parts={2,2,1,1};
+            auto* Sample=NewObject<UFogVoyage>(V->GetOuter());
+            Sample->bLoaded=true;
+            FFogSpec Loaded;Loaded.Front.Rank=1;Loaded.Front.Wear=9;
+            auto& Shelf=Sample->Ledger;Shelf.Deposit(Jacket,Loaded);Shelf.Arrange();
+            FFogLedger Trial;FString Why;
+            const auto Cut=FogWorks::Plan(Shelf,FogWorks::Salvage+Jacket);
+            if(!Done(!FogWorks::Preview(*Sample,Cut,Trial,Why),TEXT("salvage cannot destroy an insert hidden in a spare coat")))return;
+            FFogSpec Other;Other.Wear=5;
+            Shelf.Deposit(Jacket,Other);Shelf.Arrange();
+            Sample->Selected.Rank[Vest]=1;Sample->Selected.Details[Vest]=Loaded;
+            if(!Done(FogWorks::Preview(*Sample,Cut,Trial,Why)&&Trial.Count(Jacket)==1&&Trial.HasPiece(Jacket,Loaded)&&
+                !Trial.HasPiece(Jacket,Other),TEXT("only an eligible spare of the same kind can be recycled")))return;
+            if(!Done(V->Commit(Seed)&&V->Choose(Pack,1)&&V->Choose(Rig,1)&&V->AddSupply(Full),
+                TEXT("isolate materials, reserve a normal magazine and prepare a bag and rig")))return;
+            V->Contract=-1;V->bPractice=false;V->MapId=int(Basin);V->Kit=0;V->Level=0;V->Module=-1;
+            Tap(EKeys::E);Advance();return;
+        }
+        if(Stage==1)
+        {
+            if(!Done(Page==EFogPage::Loadout&&Click(EKeys::L),TEXT("outfit screen opens the same service desk as the field")))return;
+            Advance();return;
+        }
+        if(Stage==2)
+        {
+            if(!Done(Page==EFogPage::Service&&Click(EKeys::One),TEXT("service navigation has a physical carrier card")))return;
+            Advance();return;
+        }
+        if(Stage==3)
+        {
+            if(!Done(!Fit.Rank[Vest]&&ServicePage==0&&Click(EKeys::V),TEXT("wear an actual owned coat before inserting anything")))return;
+            Advance();return;
+        }
+        if(Stage==4)
+        {
+            if(!Done(Fit.Rank[Vest]==1&&!Coat.Loaded()&&Click(EKeys::C),TEXT("manufacture first insert via real service button")))return;
+            Advance();return;
+        }
+        if(Stage==5)
+        {
+            if(!Done(L.Credits==7975&&L.Count(0)==2&&L.Count(1)==2&&L.Count(Plates)==1&&ServiceTile>=0&&
+                Click(EKeys::Enter),TEXT("only paid plate enters the warehouse then attaches to the front")))return;
+            Advance();return;
+        }
+        if(Stage==6)
+        {
+            if(!Done(Coat.Front.Left()==40&&!Coat.Back.Rank&&!L.Count(Plates)&&L.Credits==7975&&Click(EKeys::G),
+                TEXT("installation consumes one item, no service charge, back is independent")))return;
+            Advance();return;
+        }
+        if(Stage==7)
+        {
+            if(!Done(bRearPlate&&Click(EKeys::F9,1),TEXT("second card changes the preview without buying")))return;
+            Advance();return;
+        }
+        if(Stage==8)
+        {
+            if(!Done(ServicePick==1&&!L.Count(Plates+1)&&Click(EKeys::B),TEXT("buy a medium insert from the equipment desk")))return;
+            Advance();return;
+        }
+        if(Stage==9)
+        {
+            if(!Done(L.Count(Plates+1)==1&&L.Credits==7315&&Click(EKeys::Enter),TEXT("select and mount the newly delivered piece")))return;
+            Advance();return;
+        }
+        if(Stage==10)
+        {
+            if(!Done(Coat.Front.Left()==40&&Coat.Back.Left()==80&&!L.Count(Plates+1)&&L.HasPiece(Jacket,Coat)&&L.Placed(),
+                TEXT("front 40, rear 80, no loose copies, exact warehouse coat")))return;
+            Photo(TEXT("both"));Advance();return;
+        }
+        if(Stage==11){Tap(EKeys::Two);Tap(EKeys::B);Tap(EKeys::Enter);Advance();return;}
+        if(Stage==12)
+        {
+            if(!Done(Fit.Shell(Helmet)==32&&L.Credits==6825&&Click(EKeys::Three),
+                TEXT("headwear is a purchase followed by voluntary equip")))return;
+            Advance();return;
+        }
+        if(Stage==13){Tap(EKeys::V);Tap(EKeys::Up);Advance();return;}
+        if(Stage==14)
+        {
+            if(!Done(ServicePage==2&&Fit.Rank[Primary]==1&&ServicePick==2&&!Fit.RifleStyle()&&L.Credits==6825,
+                TEXT("preview does not spend or mutate a rifle")))return;
+            Photo(TEXT("preview"));Advance();return;
+        }
+        if(Stage==15)
+        {
+            if(!Done(Click(EKeys::Enter),TEXT("confirm the selected game modification")))return;
+            Advance();return;
+        }
+        if(Stage==16)
+        {
+            if(!Done(Fit.RifleStyle()==2&&L.Credits==6635&&!L.Count(Regulator)&&!L.Count(Optics)&&
+                L.PreferredPiece(Unit).Mod==2&&Ch->WornCode==Fit.Appearance(),TEXT("rendered character and warehouse share the modified object")))return;
+            const int Before=L.Revision;
+            if(!Done(!V->Trade(Unit,FindPiece(L.Shelves,Unit,Fit.Details[Primary]))&&V->Report.Contains(TEXT("原装"))&&
+                L.Revision==Before&&Fit.RifleStyle()==2,TEXT("a modified piece cannot be sold as a standard one")))return;
+            if(!Done(!FogService::Submit(*V,ETask::Finish,Primary,2,-1,Before)&&L.Revision==Before&&L.Credits==6635,
+                TEXT("unchanged scheme cannot be billed twice")))return;
+            Tap(EKeys::Four);Tap(EKeys::Down);Tap(EKeys::B);Tap(EKeys::Enter);Tap(EKeys::Y);Advance();return;
+        }
+        if(Stage==17)
+        {
+            if(!Done(ServicePage==3&&ServicePick==1&&Fit.Pouches==TArray<int32>{Blue,Full}&&L.Count(Blue)==1&&L.Credits==6275,
+                TEXT("priority changes quick slot order only, other loaded families survive")))return;
+            Tap(EKeys::Down);Tap(EKeys::T);Tap(EKeys::O);Tap(EKeys::I);Tap(EKeys::Enter);Advance();return;
+        }
+        if(Stage==18)
+        {
+            if(!Done(Fit.Pouches==TArray<int32>{Blue,Full,Red}&&!L.Count(Mag)&&L.Count(Red)==1&&
+                !L.Count(Supply(2,12,true))&&L.Credits==6020&&V->FitReady(),
+                TEXT("boxed alternative family, empty magazine, refill and issue all balance")))return;
+            Photo(TEXT("ammo"));Advance();return;
+        }
+        if(Stage==19){Tap(EKeys::Escape);Advance();return;}
+        if(Stage==20)
+        {
+            if(!Done(Page==EFogPage::Loadout&&V->FitReady(),TEXT("return to the original menu with a deployable outfit")))return;
+            PickRow(Vest);Advance(22);return;
+        }
+        if(Stage==22)
+        {
+            if(!Done(Page==EFogPage::Loadout&&Choice==Vest&&Fit.Details[Vest].Front.Left()==40&&
+                Fit.Details[Vest].Back.Left()==80,TEXT("slot inspection uses the fitted jacket")))return;
+            Photo(TEXT("fit"));Advance(21);return;
+        }
+        if(Stage==21){Tap(EKeys::E);Tap(EKeys::Enter);Advance();return;}
+        return;
+    }
+    auto* Run=Fog();if(!Run||!Run->bReady)return;
+    auto& S=Run->R();auto& W=Run->Player();
+    const auto& Suit=W.Worn.Details[Vest];
+    const auto& Head=W.Worn.Details[Helmet];
+    if(Stage==0)
+    {
+        if(Elapsed<.54f)return;
+        if(!Done(!S.bPractice&&S.MapId==int(Basin)&&W.bHasPack&&W.bEquipped&&W.Worn.RifleStyle()==2&&
+            W.bMagazine&&W.LoadedType==1&&W.Charge==12&&W.Worn.Pouches==TArray<int32>{Full,Red}&&
+            !L.Count(Red)&&!L.Count(Blue)&&!L.Count(Jacket)&&!L.Count(Cap)&&
+            Suit.Front.Left()==40&&Suit.Back.Left()==80&&Head.Wear==0&&Ch->WornCode==W.Worn.Appearance(),
+            TEXT("paid action starts with materialized outfit, chosen family and two independent slots")))return;
+        bool ArmorFound=false,AmmoFound=false,BlueFound=false;
+        for(const auto& Bin:S.Caches)
+        {
+            ArmorFound|=Bin.Extras.Contains(Plates)&&Bin.Extras.Contains(Jacket);
+            AmmoFound|=Bin.Extras.Contains(Supply(2,12,true))&&Bin.Extras.Contains(Mag);
+            BlueFound|=Bin.Extras.Contains(Supply(1,6));
+        }
+        if(!Done(ArmorFound&&AmmoFound&&BlueFound&&S.Cache(0)&&S.Cache(0)->StockCount(Full)==2,
+            TEXT("distinct optional stocks and finite entry load available in this district")))return;
+        const int Before=L.Revision;
+        if(!Done(!FogService::Submit(*V,ETask::Make,Vest,0,-1,Before)&&L.Revision==Before,
+            TEXT("no service desk production from a deployed run")))return;
+        if(Basin)
+        {
+            Hotkey(EKeys::X);
+            if(!Done(W.RushUntil>S.Elapsed&&W.Charge==12,TEXT("same hit sequence while moving away without any shield")))return;
+        }
+        Run->Tag(0,1,EFogZone::Front,0,1);
+        if(!Done(Suit.Wear==5&&Suit.Front.Left()==29&&Suit.Back.Left()==80&&!Head.Wear&&W.Link==92&&
+            W.LastDamage==8&&W.LastStopped==16&&W.LastFamily==0,TEXT("front-only hit through production event updates health report")))return;
+        Run->Tag(0,1,EFogZone::Back,0,1);
+        if(!Done(Suit.Front.Left()==29&&Suit.Back.Left()==69&&!Head.Wear&&W.LastZone==int(EFogZone::Back),
+            TEXT("rear-only hit through production event leaves front intact")))return;
+        Run->Tag(0,1,EFogZone::Head,0,1);
+        if(!Done(Suit.Front.Left()==29&&Suit.Back.Left()==69&&Head.Wear==14&&W.LastZone==int(EFogZone::Head),
+            TEXT("helmet takes separate wear in a live fixture")))return;
+        Tap(EKeys::B);Advance();return;
+    }
+    if(Stage==1)
+    {
+        if(!Done(Page==EFogPage::Health&&UGameplayStatics::IsGamePaused(this),TEXT("health reflects hit zones with simulation paused")))return;
+        Photo(TEXT("hit"));Tap(EKeys::Tab);Advance();return;
+    }
+    if(Stage==2)
+    {
+        if(!Done(Page==EFogPage::Inventory&&Click(EKeys::L),TEXT("inventory opens in-raid service desk in one click")))return;
+        Advance();return;
+    }
+    if(Stage==3)
+    {
+        if(!Done(Page==EFogPage::Service&&!bRearPlate&&!ServicePage&&W.Link<100&&UGameplayStatics::IsGamePaused(this),
+            TEXT("real front control and wounded avatar while paused")))return;
+        Photo(TEXT("damaged"));Advance(30);return;
+    }
+    if(Stage==30)
+    {
+        const int Station=FogService::Lead(S,W,Ch->FootPoint(),0,0);
+        if(!Done(Station>=0&&Station<Fog::Relay&&S.Cache(Station)&&S.Cache(Station)->Extras.Contains(Plates)&&
+            !W.Visited.Contains(Station)&&Click(EKeys::M),TEXT("the marked sourcing guide points at an actual ordinary plate location")))return;
+        V->Expected=Station;Advance(31);return;
+    }
+    if(Stage==31)
+    {
+        if(!Done(Page==EFogPage::District&&S.MarkNode==V->Expected&&Run->Objective()==V->Expected&&
+            !FogService::Listing(S,S.MarkNode).IsEmpty()&&UGameplayStatics::IsGamePaused(this),TEXT("map carries the selected public manifest through the normal tracing path")))return;
+        auto Depleted=S;
+        auto* Bin=Depleted.Cache(S.MarkNode);
+        Bin->Extras.Reset();Bin->Contents.Reset();Bin->Equipment=0;Bin->bSearched=true;Depleted.MarkNode=-1;
+        if(!Done(FogService::Lead(Depleted,W,Ch->FootPoint(),0,0)==V->Expected&&
+            FogService::Lead(S,W,Ch->FootPoint(),0,0)!=V->Expected,TEXT("rival inventory changes are hidden while next lead cycles")))return;
+        Photo(TEXT("map"));Tap(EKeys::M);Tap(EKeys::Tab);Tap(EKeys::L);Advance(4);return;
+    }
+    if(Stage==4)
+    {
+        if(!Done(Click(EKeys::X),TEXT("unmount the front insert from the actual in-raid control")))return;
+        Advance();return;
+    }
+    if(Stage==5)
+    {
+        if(!Done(!Suit.Front.Rank&&Suit.Back.Left()==69&&W.Spares.Contains(Plates)&&ServiceTile>=0&&
+            W.Layout.IsValidIndex(ServiceTile)&&W.Layout[ServiceTile].State.Wear==11&&W.Layout[ServiceTile].Kind==Plates,
+            TEXT("loose front plate has one 2x2 tile with its previous wear")))return;
+        Tap(EKeys::Escape);Advance();return;
+    }
+    if(Stage==6)
+    {
+        if(!Done(Page==EFogPage::Inventory&&Run->SortBag(W),TEXT("sorting real bag after removal preserves all contents")))return;
+        const int At=FindPiece(W.Layout,Plates,BestPiece(W.Layout,Plates));
+        if(!Done(At>=0&&W.Layout[At].State.Wear==11,TEXT("damaged plate remains in the selected ordinary tile")))return;
+        PickRow(Plates);BagPick=At;
+        Advance();return;
+    }
+    if(Stage==7){Photo(TEXT("loose"));Tap(EKeys::Enter);Advance();return;}
+    if(Stage==8)
+    {
+        if(!Done(Page==EFogPage::Service&&ServicePage==0&&ServiceTile>=0&&Click(EKeys::Enter),
+            TEXT("use selected bag tile, not another copy")))return;
+        Advance();return;
+    }
+    if(Stage==9)
+    {
+        if(!Done(Suit.Front.Left()==29&&Suit.Back.Left()==69&&!W.Spares.Contains(Plates),
+            TEXT("reinstalling cannot repair or duplicate a plate")))return;
+        const auto Prior=W;
+        auto* Bag=Ch->Pack();
+        W.Spares.Add(PlateKind(3));Run->ApplyCargo(W);
+        FFogGrid Grid(BagWidth,Bag->Capacity);
+        if(!Done(Run->FitBag(W,Grid),TEXT("room for a single swap target before filling unused spaces")))return;
+        const int Empty=Bag->Capacity-Grid.Used();
+        for(int I=0;I<Empty;++I)W.Spares.Add(Supply(2,1,true));
+        Run->ApplyCargo(W);
+        int At=FindPiece(W.Layout,PlateKind(3),{});
+        const auto Old=W.Layout;
+        FString Feedback;
+        if(!Done(At>=0&&!FogService::InField(*Run,false,INDEX_NONE,Feedback)&&W.Layout==Old&&Suit.Front.Left()==29,
+            TEXT("full bag refuses removal, retaining all cells and equipped state")))return;
+        if(!Done(FogService::InField(*Run,false,At,Feedback)&&Suit.Front.Left()==120&&
+            W.Layout[At].Kind==Plates&&W.Layout[At].State.Wear==11&&W.Layout[At].Cell==Old[At].Cell&&
+            FogService::InField(*Run,false,At,Feedback)&&W.Layout==Old&&Suit.Front.Left()==29,
+            TEXT("full bag allows a reversible exact-cell exchange at normal carry mass")))return;
+        W=Prior;Run->ApplyCargo(W);
+        const FFogSpec Wearing=Suit;
+        if(!Done(Run->ChangeWear(Jacket,INDEX_NONE,true)&&!W.Worn.Rank[Vest]&&FindPiece(W.Layout,Jacket,Wearing)>=0&&
+            Run->ChangeWear(Jacket,INDEX_NONE,false,FindPiece(W.Layout,Jacket,Wearing))&&Suit==Wearing,
+            TEXT("stow and re-equip a complete carrier including both damaged inserts without healing")))return;
+        Tap(EKeys::Four);Advance();return;
+    }
+    if(Stage==10)
+    {
+        if(!Done(ServicePage==3&&ServicePick==1&&Click(EKeys::F9,2),TEXT("select a different available family in the field")))return;
+        Advance();return;
+    }
+    if(Stage==11)
+    {
+        if(!Done(Click(EKeys::Enter),TEXT("set a pending choice without immediately changing rounds")))return;
+        Advance();return;
+    }
+    if(Stage==12)
+    {
+        if(!Done(W.LoadedType==1&&W.Charge==12&&W.NextSupply==Red&&W.Worn.Pouches.Contains(Red),
+            TEXT("selection is not a free change and reserves nothing twice")))return;
+        Photo(TEXT("choose"));Tap(EKeys::Tab);Tap(EKeys::Tab);Tap(EKeys::R);Advance();return;
+    }
+    if(Stage==13)
+    {
+        if(Elapsed<1.62f)return;
+        if(!Done(Page==EFogPage::Field&&W.LoadedType==2&&W.Charge==12&&W.Worn.Pouches.Contains(Blue)&&
+            !W.Worn.Pouches.Contains(Red)&&W.NextSupply==INDEX_NONE&&W.Activity==EFogActivity::None,
+            TEXT("same-fill family switch completes through the normal timed action")))return;
+        const auto Old=Suit;
+        const auto Guard=Head;
+        if(!Done(!FogService::InField(*Run,true,999,ServiceNote)&&Suit==Old&&Head==Guard,
+            TEXT("a stale physical row rejects without damage or loss")))return;
+        auto* Store=S.Cache(0);
+        if(!Done(Store&&!Store->StockCount(Jacket),TEXT("entry fixture has no second jacket before swap test")))return;
+        Ch->SetActorLocation(Run->Spot(0)+FVector(-124,0,92),false,nullptr,ETeleportType::TeleportPhysics);
+        Store->bSearched=true;Store->AddExtra(Jacket,{});
+        Advance(40);return;
+    }
+    if(Stage==40)
+    {
+        if(!Done(Run->Near(W)==0&&S.Cache(0)->StockCount(Jacket)==1,TEXT("same tier plain copy is at the physical nearby box")))return;
+        ViewPage(EFogPage::Transfer);PickRow(Jacket);Advance();return;
+    }
+    if(Stage==41)
+    {
+        if(!Done(Page==EFogPage::Transfer&&Choice==Jacket&&Click(EKeys::Enter),
+            TEXT("transfer has a working swap control for the same type with different details")))return;
+        Advance();return;
+    }
+    if(Stage==42)
+    {
+        const auto* Bin=S.Cache(0);
+        if(!Done(Suit.Plain()&&W.Worn.Rank[Vest]==1&&Bin->StockCount(Jacket)==1&&
+            Bin->Rating.Details[Vest].Front.Left()==29&&Bin->Rating.Details[Vest].Back.Left()==69&&
+            Bin->Rating.Details[Vest].Wear==8&&Choice==Jacket,TEXT("old worn pieces follow their container, never the slot")))return;
+        Photo(TEXT("exchange"));Advance();return;
+    }
+    if(Stage==43)
+    {
+        if(!Done(Click(EKeys::Enter),TEXT("one click on the old piece puts it back on")))return;
+        Advance();return;
+    }
+    if(Stage==44)
+    {
+        if(!Done(Suit.Front.Left()==29&&Suit.Back.Left()==69&&Suit.Wear==8&&Head.Wear==14&&
+            S.Cache(0)->StockCount(Jacket)==1&&S.Cache(0)->Rating.Details[Vest].Plain(),
+            TEXT("both same-tier swaps conserve exact plate wear and quantity")))return;
+        ViewPage(EFogPage::Field);Advance(45);return;
+    }
+    if(Stage==45)
+    {
+        Run->EndRound(EFogOutcome::Evacuated);Advance(14);return;
+    }
+    if(Stage==14)
+    {
+        const auto Stamp=L.Key();
+        if(!Done(S.bEnded&&S.bSaved&&Returned()&&Run->Settle()&&Stamp==L.Key(),
+            TEXT("controlled evacuation posts one paid receipt with every instance accounted for")))return;
+        EndBench();return;
+    }
+}
+#endif

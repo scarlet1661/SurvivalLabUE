@@ -120,6 +120,28 @@ struct FRidgePose
     float Focus=0,SwitchHands=0;
     float Single=0,Crowded=0,Cast=0,Turn=0,EyeLevel=159;
     float GripSide()const{return HandSide*(1.f-2.f*FMath::SmoothStep(0.f,1.f,SwitchHands));}
+    // Authored local coordinates of the kit meshes. Also used by the preview camera.
+    static constexpr float DisplayHeight=14.85f,ViewReach=16.3f,HandLead=7.9f,HandSideGap=3.78f,HandRise=-.96f;
+    FVector HandOffset()const{return FVector(HandLead,-HandSideGap*GripSide(),-HandRise);}
+    static FVector MagazineHome(){return FVector(8.23,0,-1.75);}
+    FVector MagazinePalm()const{return FVector(-6.4,-HandSide*3.7,-5.9);}
+    void PoseGloves(class USkeletalMeshComponent* Body)const;
+    // Driven by the timed game action, never by a second inventory or timer.
+    float ReloadPhase=-1.f,DrawPhase=-1.f;
+    float DrawWeight()const{return FMath::SmoothStep(0.f,.46f,DrawPhase)-FMath::SmoothStep(.54f,1.f,DrawPhase);}
+    float ReloadWeight()const
+    {
+        return FMath::SmoothStep(0.f,.26f,ReloadPhase)-FMath::SmoothStep(.75f,1.f,ReloadPhase);
+    }
+    float HandContact()const
+    {
+        return FMath::SmoothStep(.045f,.22f,ReloadPhase)-FMath::SmoothStep(.795f,.96f,ReloadPhase);
+    }
+    float CarryWeight()const
+    {
+        return FMath::SmoothStep(.23f,.42f,ReloadPhase)-FMath::SmoothStep(.62f,.78f,ReloadPhase);
+    }
+    FTransform MagazineMotion()const;
     bool bEyePose=false;
     FRotator LinkRotation=FRotator::ZeroRotator;
     FVector LocalEye(FVector Head)const;
@@ -137,6 +159,7 @@ struct FRidgePose
         bField=true;bFirst=false;bPack=Backpack;Carry=float(InHand);
         if(InHand)LinkRotation=FRotator(-26,-32,-12);
     }
+    FTransform MagazineTransform(const class USkeletalMeshComponent* Body,const FTransform& Frame)const;
     FTransform AccessoryTransform(const class USkeletalMeshComponent* Body,const FQuat& Orientation)const;
     UPROPERTY(BlueprintReadOnly) float Up=0;
     UPROPERTY(BlueprintReadOnly) float UpAlpha=0;

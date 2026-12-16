@@ -1,3 +1,4 @@
+#include "FogService.h"
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
@@ -120,14 +121,15 @@ void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W
     {
         const int Known=FogWorks::Specialty(Boxed.Serial);
         const bool Prospect=Known>=0&&LookingFor[Known]&&!Me.Visited.Contains(Boxed.Serial);
-        if(!Prospect&&Boxed.Contents.IsEmpty()&&!Run->MailAt(Boxed.Serial)&&!(Boxed.Equipment&Me.MissingGear()))continue;
+        const bool Unknown=Boxed.Serial<Fog::Relay&&!Me.Visited.Contains(Boxed.Serial);
+        if(!Prospect&&!Unknown&&Boxed.Contents.IsEmpty()&&Boxed.Extras.IsEmpty()&&!Run->MailAt(Boxed.Serial)&&!(Boxed.Equipment&Me.MissingGear()))continue;
         const auto P=At(Boxed.Position);
         const float D=Full?(Boxed.Serial==Target?10.f:7.5f):3.f;
         SpotHit(P,12,Boxed.Serial);
-        const auto Tone=Boxed.Serial==Target?Brass:Boxed.bSupply?RareTint:Boxed.bSearched?Moss:Paper;
+        const auto Tone=Boxed.Serial==Target?Brass:Boxed.bSupply?RareTint:!Unknown&&Boxed.bSearched?Moss:Paper;
         Panel(P.X-D*.5f-2,P.Y-D*.5f-2,D+4,D+4,Dark);
         Panel(P.X-D*.5f,P.Y-D*.5f,D,D,Tone);
-        if(Full&&Boxed.bSearched)Panel(P.X-2,P.Y-2,4,4,Dark);
+        if(Full&&!Unknown&&Boxed.bSearched)Panel(P.X-2,P.Y-2,4,4,Dark);
         if(Prospect)
         {
             // Historical manifest only. Do not reveal a sealed case's rolls.
@@ -213,9 +215,12 @@ void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W
         FString Name=Cache&&Cache->bSupply?FString(TEXT("到站补给")):Fog::Site(Hover);
         const int Known=FogWorks::Specialty(Hover);
         if(Known>=0&&LookingFor[Known]&&!Me.Visited.Contains(Hover))Name=FString::Printf(TEXT("%02d  常见 %s"),Hover+1,*FogStore::Label(Known));
-        Plate(TX,TY,220,34,Carbon,6);
-        Glyph(Icon::Pin,TX+8,TY+7,20,Brass);
-        Type(Name,TX+34,TY+17,122,15,Ivory,Heavy);
-        Type(FString::Printf(TEXT("%.0f m"),.01*FVector::Dist2D(Here,Run->Spot(Hover))),TX+156,TY+17,54,15,Brass,Body,1);
+        const auto Listed=Me.Visited.Contains(Hover)?FString():FogService::Listing(S,Hover);
+        const float Offset=Listed.IsEmpty()?0.f:TY+56>T+V?-23.f:0.f;
+        Plate(TX,TY+Offset,220,Listed.IsEmpty()?34:55,Carbon,6);
+        if(!Listed.IsEmpty())Type(FString(TEXT("常备   "))+Listed,TX+12,TY+Offset+40,196,14,Steel);
+        Glyph(Icon::Pin,TX+8,TY+Offset+7,20,Brass);
+        Type(Name,TX+34,TY+Offset+17,122,15,Ivory,Heavy);
+        Type(FString::Printf(TEXT("%.0f m"),.01*FVector::Dist2D(Here,Run->Spot(Hover))),TX+156,TY+Offset+17,54,15,Brass,Body,1);
     }
 }

@@ -37,7 +37,7 @@ void ARidgeController::LineCircuitBench()
                 TEXT("a paid return with no missing or repeated trips at the real depot")))return;
             if(Leg==3)
             {
-                if(!Check(L.BonusSpace()==2&&L.SparePatch()==1&&L.SaveFormat()==5&&L.Placed()&&L.Credits>8000&&L.Quantity()>=4,
+                if(!Check(L.BonusSpace()==2&&L.SparePatch()==1&&L.SaveFormat()==7&&L.Placed()&&L.Credits>8000&&L.Quantity()>=4,
                     TEXT("a full playable circuit retains loot and unlocks all three bonuses")))return;
                 EndBench();return;
             }
@@ -66,9 +66,11 @@ void ARidgeController::LineCircuitBench()
     const int Aim=Run->Objective();
     auto Report=[&](const TCHAR* Name)
     {
-        UE_LOG(LogTemp,Display,TEXT("FOG_CIRCUIT %s leg=%d stage=%d t=%.2f xy=%d,%d aim=%d near=%d hint=%s link=%d kit=%d holder=%d order=%d check=%d gate=%d"),
+        UE_LOG(LogTemp,Display,TEXT("FOG_CIRCUIT %s leg=%d stage=%d t=%.2f xy=%d,%d aim=%d near=%d hint=%s life=%d vest=%d front=%d rear=%d aid=%d status=%d wait=%.2f kit=%d holder=%d order=%d check=%d gate=%d"),
             Name,Leg,Stage,S.Elapsed,int(Here.X),int(Here.Y),Aim,Run->Near(W),
-            Run->Hint.IsEmpty()?TEXT("none"):*Run->Hint[0].ToCompactString(),int(W.Link+W.Shield),int(W.Activity),
+            Run->Hint.IsEmpty()?TEXT("none"):*Run->Hint[0].ToCompactString(),int(W.Link),W.CarrierLeft(),
+            W.Worn.Details[FogStore::Vest].Front.Left(),W.Worn.Details[FogStore::Vest].Back.Left(),
+            Ch->Pack()->Pieces(ERidgeItem::Patch),int(W.RushUntil>S.Elapsed),W.Waiting,int(W.Activity),
             S.MailCarrier(),W.Order,M.bVerified,W.Exit);
     };
     if(Stage==8)
@@ -95,14 +97,15 @@ void ARidgeController::LineCircuitBench()
     {
         Report(TEXT("spawn"));
         if(!Check(S.MapId==1&&S.Line.Leg==Leg&&S.Line.bScheduled&&S.Active()==5&&S.Focus==7&&S.Kit==2&&
-            W.Shield==0&&!W.bEquipped&&!W.bHasPack&&W.Link==100&&Aim==(Leg==1?10:12)&&S.Paid==490&&S.Elapsed<1,
+            W.CarrierLeft()==0&&!W.bEquipped&&!W.bHasPack&&W.Link==100&&Aim==(Leg==1?10:12)&&S.Paid==490&&S.Elapsed<1,
             TEXT("live basin route starts empty with the selected contract, fee and goal")))return;
         Shot(TEXT("start"));Advance();return;
     }
     if((Stage==1||Stage==6||Stage==7)&&W.bEquipped&&W.Link<=76&&W.Activity==EFogActivity::None)
     {
-        if(W.ScreenReady<=S.Elapsed&&W.Charge>=3&&W.Link<=60)Tap(EKeys::X);
-        else if((W.ScreenEnd>S.Elapsed+1.55f||S.Elapsed-W.LastHit>1.5f)&&Ch->Pack()->Pieces(ERidgeItem::Patch))Tap(EKeys::Four);
+        if(W.RushReady<=S.Elapsed&&Ch->Vitals->Status.Stamina>=FFogRunner::RushCost&&W.Link<=60&&
+            ((S.Elapsed-W.LastHit<.9f&&Aim<Fog::West)||W.Exit>=0))Tap(EKeys::X);
+        else if(S.Elapsed-W.LastHit>1.5f&&Ch->Pack()->Pieces(ERidgeItem::Patch))Tap(EKeys::Four);
     }
     if(Stage==1)
     {
@@ -149,7 +152,7 @@ void ARidgeController::LineCircuitBench()
     }
     if(Stage==103)
     {
-        if(!Check(Page==EFogPage::Field&&W.Shield==40&&W.bHasPack&&W.bEquipped&&S.Paid==490,
+        if(!Check(Page==EFogPage::Field&&W.Worn.Rank[FogStore::Vest]==1&&W.Worn.Details[FogStore::Vest].Front.Left()==40&&W.CarrierLeft()==25&&W.bHasPack&&W.bEquipped&&S.Paid==490,
             TEXT("live route fits the paid pack at the indicated crate")))return;
         Tap(EKeys::Eight);Advance(4);return;
     }

@@ -126,7 +126,7 @@ void ARidgeController::FabricationBench()
             !L.Count(Bag1)&&!L.Count(Bag2)&&L.Count(Kind(Vest,1))==1,
             TEXT("fresh process restores exact costs, parts, facilities and pin")))return;
         const auto* Data=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(V->Slot),0));
-        if(!Check(Data&&Data->Format==5&&Data->Stamp==L.Key()&&Data->Ledger.Shelves==L.Shelves&&
+        if(!Check(Data&&Data->Format==7&&Data->Stamp==L.Key()&&Data->Ledger.Shelves==L.Shelves&&
             Plan(L,100).Inputs[0].Count==1&&L.Needed(0)==2&&L.Needed(1)==1,
             TEXT("loom improves cloth only; old upgrade amounts and all coordinates intact")))return;
         EndBench();return;

@@ -9,17 +9,41 @@ void ARidgeController::SyncFitting()
 {
     auto* V=Voyage();
     if(V&&Runner()&&!InFog()&&Page!=EFogPage::Field&&!V->Suspended())
-        Runner()->Dress(V->Selected.Appearance(),true);
+        Runner()->DressOutfit(V->Selected,true);
 }
 void ARidgeController::PickRow(int32 I)
 {
+    if(Page==EFogPage::Service)
+    {
+        if(I>=0&&I<3){SelectService(ServicePage,I);ServiceNote.Reset();}
+        return;
+    }
     if(Page==EFogPage::Fabricate)
     {
         if(!WorkOrders().IsValidIndex(I))return;
         CancelReview();
         Voyage()->Report.Reset();
     }
-    CompareTier=0;Choice=I;BagPick=ReservePick=WearPick=INDEX_NONE;bItemInfo=false;
+    bEditOther=false;
+    if(Page==EFogPage::Loadout&&I==FogStore::OtherPrimary)
+    {
+        if(auto* Run=Fog())
+        {
+            if(!Run->Player().Worn.Rank[FogStore::OtherPrimary])bEditOther=true;
+            else if(!Run->SelectPrimary(true))return;
+        }
+        else if(auto* V=Voyage();V&&!V->Suspended())
+        {
+            if(V->Selected.Rank[FogStore::OtherPrimary])
+            {
+                V->Selected.FlipPrimaries();
+                SyncFitting();
+            }
+            else bEditOther=true;
+        }
+        I=FogStore::Primary;
+    }
+    CompareTier=0;Choice=I;BagPick=ReservePick=WearPick=SearchPick=INDEX_NONE;bItemInfo=false;
     if(Page==EFogPage::Loadout)
     {
         if(InFog())MessageEnd=0;
@@ -78,6 +102,7 @@ void ARidgeController::MoveFitDrag(FVector2D At,bool Release)
 
 bool ARidgeController::InspectOutfit(FKey K)
 {
+    if(K==EKeys::Y){PickRow(bEditOther?FogStore::Primary:FogStore::OtherPrimary);return true;}
     if(K==EKeys::MouseScrollUp||K==EKeys::MouseScrollDown)
     {
         if(const auto* HUD=Cast<ARidgeHUD>(GetHUD());HUD&&(bFitDrag||HUD->Over(HUD->Width*.5f-227,(HUD->Height-768)*.5f+75,454,596)))
@@ -112,7 +137,8 @@ bool ARidgeController::FieldOutfitKey(FKey K)
     }
     auto* Run=Fog();
     if(!Run||!Run->bReady||!FMath::IsWithin(Choice,0,Slots))return true;
-    const int Current=Run->Player().Worn.Rank[Choice];
+    const int Mount=bEditOther&&Choice==Primary?OtherPrimary:Choice;
+    const int Current=Run->Player().Worn.Rank[Mount];
     const bool Confirm=K==EKeys::Enter;
     const int Tier=K==EKeys::One?1:K==EKeys::Two?2:K==EKeys::Three?3:0;
     if(!Tier&&!Confirm)return true;
@@ -120,7 +146,7 @@ bool ARidgeController::FieldOutfitKey(FKey K)
     if(Confirm&&Current)
     {
         if(Current<0)Notice(TEXT("借用件只能用同类装备替换。"));
-        else Run->ChangeWear(Kind(Choice,Current),INDEX_NONE,true);
+        else Run->ChangeWear(Kind(Choice,Current),INDEX_NONE,true,INDEX_NONE,nullptr,false,nullptr,Mount);
         return true;
     }
     const int Want=Tier?Tier:BestOutfit(Choice);
@@ -131,7 +157,8 @@ bool ARidgeController::FieldOutfitKey(FKey K)
         Notice(TEXT("背包中没有这件装备。"));return true;
     }
     CompareTier=0;
-    Run->ChangeWear(Kind(Choice,Want));return true;
+    if(Run->ChangeWear(Kind(Choice,Want),INDEX_NONE,false,INDEX_NONE,nullptr,false,nullptr,Mount))bEditOther=false;
+    return true;
 }
 
 bool ARidgeController::OutfitKey(FKey K)
@@ -204,7 +231,20 @@ bool ARidgeController::OutfitKey(FKey K)
         if(K==EKeys::I)Changed=V->Upgrade(true);
         if(K==EKeys::F)
         {
-            if(IsGear(Id))Changed=V->Choose(SlotOf(Id),V->Selected.Rank[SlotOf(Id)]==GradeOf(Id)?0:GradeOf(Id));
+            if(IsGear(Id))
+            {
+                const int Pick=Shelf.IsValidIndex(Choice)?Choice:INDEX_NONE;
+                const auto State=Pick>=0?Shelf[Pick].State:V->Ledger.PreferredPiece(Id);
+                const int Slot=SlotOf(Id);
+                const bool Same=V->Selected.Rank[Slot]==GradeOf(Id)&&V->Selected.Details[Slot]==State;
+                if(Slot==Primary&&V->Selected.Rank[Primary]>0&&!V->Selected.Rank[OtherPrimary]&&
+                    (!Same||V->Ledger.Count(Id)>1))
+                    Changed=V->Choose(OtherPrimary,GradeOf(Id),Pick);
+                else if(Slot==Primary&&V->Selected.Rank[OtherPrimary]==GradeOf(Id)&&
+                    V->Selected.Details[OtherPrimary]==State&&!Same)
+                    Changed=V->Choose(OtherPrimary,0);
+                else Changed=V->Choose(Slot,Same?0:GradeOf(Id),Pick);
+            }
             else if(IsMag(Id)||IsBox(Id))Changed=V->AddSupply(Id);
             else if(Id>=Device&&Id<Gear&&V->Selected.Borrowed())V->Report=TEXT("救济装不能搭配个人组件。");
             else if(Id>=Device&&Id<Gear){V->Module=V->Module==Id-Device?-1:Id-Device;Changed=true;}
@@ -214,7 +254,7 @@ bool ARidgeController::OutfitKey(FKey K)
     else if(Plan)
     {
         if(!FMath::IsWithin(Choice,0,Slots))return true;
-        if(K==EKeys::X||K==EKeys::N||K==EKeys::F)CompareTier=0;
+        if(K==EKeys::X||K==EKeys::N||K==EKeys::F){CompareTier=0;bEditOther=false;}
         if(K==EKeys::X)Changed=V->ChooseSet();
         if(K==EKeys::F)Changed=V->Borrow();
         if(K==EKeys::N){V->Selected=FFogEquipment{};V->Report.Reset();Changed=true;}
@@ -230,16 +270,20 @@ bool ARidgeController::OutfitKey(FKey K)
                 return true;
             }
             CompareTier=0;
-            if(Confirm&&!V->Selected.Rank[Choice])Tier=FMath::Max(1,V->BestRank(Choice));
-            Changed=V->Choose(Choice,Tier);
+            const int Mount=bEditOther&&Choice==Primary?OtherPrimary:Choice;
+            if(Confirm&&!V->Selected.Rank[Mount])Tier=FMath::Max(1,V->BestRank(Choice));
+            Changed=V->Choose(Mount,Tier);
+            if(Changed)bEditOther=false;
         }
         if(K==EKeys::G||K==EKeys::T)
         {
             if(V->Selected.Borrowed()){V->Report=TEXT("救济套装不搭配自有物品。");return true;}
-            int A=K==EKeys::G?Mag:Ammo,B=K==EKeys::G?Full:Box;
+            const bool Loose=K==EKeys::T;
             V->Report=TEXT("库存不足，前往商店补充。");
-            for(int Id=B;Id>=A;--Id)
+            for(int Fill=12;Fill>=int(Loose)&&!Changed;--Fill)
+            for(int Type=0;Type<Families;++Type)
             {
+                const int Id=Supply(Type,Fill,Loose);
                 int Reserved=0;for(int C:V->Selected.Pouches)Reserved+=C==Id;
                 if(V->Ledger.Count(Id)>Reserved){Changed=V->AddSupply(Id);break;}
             }

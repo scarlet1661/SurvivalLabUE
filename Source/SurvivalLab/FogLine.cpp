@@ -245,7 +245,7 @@ int32 AFogRun::CourierBid(FFogRunner& W,float Reserve)const
         if(L.bVerified||Reserve<31||W.Link<40||W.Switches>4)return NearestGate(W);
         return Fog::NextDesk(S,W);
     }
-    if(Reserve<18||W.Link+W.Shield<27||W.Switches>4)return INDEX_NONE;
+    if(Reserve<18||W.Link+W.SafetyMargin()<27||W.Switches>4)return INDEX_NONE;
     const int Wanted=RestockKind(W);
     if(Wanted>=0&&W.Count(Wanted)>0)return INDEX_NONE;
     // A public position is a sample, not a live tracking feed. A runner

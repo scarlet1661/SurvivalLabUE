@@ -82,6 +82,9 @@ void ARidgeCharacter::BeginPlay()
     GetCapsuleComponent()->SetCapsuleSize(Spec.Radius,Spec.StandingHeight*.5f);
     if(BodyAsset)
     {
+        // The wrist solver reads Pose in PreUpdate. It must see the same
+        // movement frame as the eye, even when the actor pool reorders ticks.
+        GetMesh()->AddTickPrerequisiteActor(this);
         BindAppearance();
         GetMesh()->SetRelativeLocation(FVector(0,0,-Spec.StandingHeight*.5f-2));
         GetMesh()->SetBoundsScale(2.1f);

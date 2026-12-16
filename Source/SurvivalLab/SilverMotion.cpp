@@ -31,10 +31,9 @@ namespace
                 bFieldKit=!Owner->bMannequin&&!Owner->IsSilver();
                 if(!Owner->bMannequin)Owner->ComputeLedgePose(P);
             }
-            else if(const auto* Display=Cast<USilverMotion>(Instance);Display&&Display->DisplayMask>=0)
+            else if(const auto* Display=Cast<USilverMotion>(Instance))
             {
-                P=FRidgePose{};
-                P.FittingPose((Display->DisplayMask&1)!=0,(Display->DisplayMask&2)!=0);
+                P=Display->DisplayPose;
                 bFieldKit=Display->bDisplay06;
             }
         }
@@ -145,11 +144,12 @@ namespace
             }
             World[Pelvis]=FTransform(Pelvic*Rest[Pelvis].GetRotation(),Hip);
             Carry(Spine,Turn(-14*Crouch-.49f*Tilt-5*Low-18*ShoulderLead+8*P.Slide-.35f*BendUp,-Twist*.77f-.66f*Up*Wall.Twist,12*P.Lean+3*Reach-Roll*.6f-3*Step*P.Right));
-            Carry(Chest,Turn(-8*Crouch-.33f*Tilt+Breath*1.1f-.22f*BendUp,-Twist*.89f-.63f*Up*Wall.Twist+P.LookYaw*.35f-10.4f*RestBlend+
-                P.GripSide()*(P.Single*13.f+P.Cast*16.f)-P.Turn*5,10*P.Lean+Reach*3+Roll*.33f+1.78f*Shift));
+            const float Exchange=P.ReloadWeight();
+            Carry(Chest,Turn(-8*Crouch-2.8f*Exchange-.33f*Tilt+Breath*1.1f-.22f*BendUp,-Twist*.89f-.63f*Up*Wall.Twist+P.LookYaw*.35f-10.4f*RestBlend+
+                P.GripSide()*(P.Single*13.f+P.Cast*16.f-6.f*Exchange)-P.Turn*5,10*P.Lean+Reach*3+Roll*.33f+1.78f*Shift));
             Carry(Neck,Turn(14*Crouch+.46f*Tilt+25*Low-13*P.Slide+BendUp*.51f,P.LookYaw*.23f,-4*P.Lean));
             const FVector HeadBase=Base(Head).GetLocation();
-            World[Head]=FTransform(Turn(P.LookPitch*.7f-10*Low+Breath*.5f-.34f*BendUp-.14f*Tilt,P.LookYaw*.88f+P.Pivot*.16f+1.8f*RestBlend,5*P.Lean+S*Step+.54f*Shift)*Rest[Head].GetRotation(),HeadBase);
+            World[Head]=FTransform(Turn(P.LookPitch*.7f-10*Low-7.5f*Exchange+Breath*.5f-.34f*BendUp-.14f*Tilt,P.LookYaw*.88f+P.Pivot*.16f+1.8f*RestBlend,5*P.Lean+S*Step+.54f*Shift)*Rest[Head].GetRotation(),HeadBase);
             const float Flutter=FMath::Sin(Cycle*2-.73f)*Step;
             Carry(Id(TEXT("Pack")),Turn(2.2f*Flutter,1.4f*S*Run));
             Carry(Id(TEXT("Crest")),Turn(-Step*K));
@@ -216,7 +216,7 @@ namespace
                     const float Focused=Ease(P.Focus);
                     const auto Axis=P.LinkRotation.Quaternion();
                     const float Handoff=Bell(P.SwitchHands);
-                    const float Travel=Run*(1-Focused);
+                    const float Travel=Run*(1-Focused)*(1-Exchange);
                     const float Along=32+Focused*4-7.8f*Travel-3*P.Interact-7*Handoff-2.55f*P.Emit;
                     const float Across=(11-7.8f*Focused+4.3f*Travel)*(1-Handoff);
                     const FVector Origin=World[Chest].GetLocation()+FVector(0,5.2*Reach+6*P.Lean,16.5f-10*Low-4.6*P.Slide);
@@ -229,16 +229,48 @@ namespace
                         const float ADS=Focused*(1-P.Single);
                         const auto Eye=P.LocalEye(HeadBase);
                         const float CycleBob=Step*(1-ADS)*(.68f+Travel);
-                        const float SideOffset=(1.44f+(1-ADS)*(10.f+3.f*Travel+1.1f*S*Step))*(1-Handoff);
-                        // Leave a clear central window above the model when focused.
-                        const float Drop=14.1f+(1-ADS)*(1.9f+1.6f*Travel)+
+                        const float RaiseArc=4*ADS*(1-ADS);
+                        const float SideOffset=FMath::Lerp(FRidgePose::HandSideGap+(1-ADS)*(10.f+3.f*Travel+1.1f*S*Step)-
+                            1.55f*RaiseArc,15.1f,Exchange)*(1-Handoff);
+                        // RaiseArc on a shallow curved path and settle before the camera reaches full zoom.
+                        const float Drop=FMath::Lerp(FMath::Lerp(20.68f+1.6f*Travel,FRidgePose::DisplayHeight-FRidgePose::HandRise,ADS)
+                            -.96f*RaiseArc,8.6f+.85f*P.CarryWeight(),Exchange)+
                             P.Crowded*7.8f+P.Cast*12.f+P.Interact*3.3f+2.8f*Handoff;
-                        const float ForwardReach=26+ADS*1.5f-6*Travel-5*Handoff-2*P.Emit-7*P.Crowded;
-                        const auto ViewPose=Eye+Axis.RotateVector(FVector(
-                            ForwardReach,P.HandSide*SideOffset,-Drop+Breath*.2f+K*CycleBob));
+                        float ForwardReach=FMath::Lerp(FMath::Lerp(24.2f,FRidgePose::ViewReach,ADS)+1.45f*RaiseArc-
+                            6*Travel,23.5f-1.1f*P.CarryWeight(),Exchange)-5*Handoff-2*P.Emit-7*P.Crowded;
+                        const FVector RayStart=Eye+Axis.RotateVector(FVector(
+                            0,P.HandSide*SideOffset,-Drop+Breath*.2f*(1-ADS)+K*CycleBob));
+                        if(ADS>.001f&&Device)
+                        {
+                            // In a low pose the rigid arm can run out of reach. Move
+                            // along the view axis before solving the elbow, never
+                            // shorten the line diagonally or stretch either bone.
+                            const double Radius=FVector::Distance(Rest[Arm].GetLocation(),Rest[Elbow].GetLocation())+
+                                FVector::Distance(Rest[Elbow].GetLocation(),Rest[Hand].GetLocation())-.18;
+                            const auto OffsetToShoulder=Axis.UnrotateVector(Shoulder-RayStart);
+                            const double AlongLimit=OffsetToShoulder.X+FMath::Sqrt(FMath::Max(0.,Radius*Radius-
+                                FMath::Square(OffsetToShoulder.Y)-FMath::Square(OffsetToShoulder.Z)));
+                            ForwardReach=FMath::Lerp(ForwardReach,FMath::Clamp(float(AlongLimit),13.f,FMath::Max(13.f,ForwardReach)),ADS);
+                        }
+                        const auto ViewPose=RayStart+Axis.GetAxisX()*ForwardReach;
                         Pivot=FMath::Lerp(Pivot,ViewPose,1.f-Ease(P.Slide));
+                        if(Exchange>0.f)
+                        {
+                            const auto View=FRotator(P.LookPitch,P.LookYaw,0).Quaternion();
+                            const auto Target=Eye+View.RotateVector(FVector(30.5,P.HandSide*6.8,-5.6))
+                                -Axis.RotateVector(P.HandOffset());
+                            Pivot=FMath::Lerp(Pivot,Target,Exchange*(1.f-P.Crowded)*(1.f-Ease(P.Slide)));
+                        }
                     }
-                    const auto BraceAt=Pivot+Axis.RotateVector(FVector(11,-P.HandSide*7.6f,-1.2f));
+                    auto BraceAt=Pivot+Axis.RotateVector(P.HandOffset()+FVector(10.8,-P.HandSide*5.28f,1.18));
+                    if(P.HandContact()>0.f)
+                    {
+                        const auto Target=Pivot+Axis.RotateVector(P.HandOffset()+
+                            P.MagazineMotion().TransformPosition(P.MagazinePalm()));
+                        const float Blend=P.HandContact();
+                        BraceAt=FMath::Lerp(BraceAt,Target,Blend)+
+                            Axis.RotateVector(FVector(0,-P.HandSide*3.2,-3.4))*double(4*Blend*(1-Blend));
+                    }
                     const auto Passing=FMath::Lerp(Device?Pivot:BraceAt,Device?BraceAt:Pivot,Ease(P.SwitchHands));
                     const auto ReachTo=Shoulder+FVector(38,Side*6,-17);
                     auto CarryAt=Device?Passing:FMath::Lerp(Passing,ReachTo,P.Interact*.92f);
@@ -268,7 +300,9 @@ namespace
                 auto Wrist=Turn(9+Holding*39+Low*64+Run*(42+21*Beat),Side*(5-Run*(14+Beat*8)),Side*(5+Run*6));
                 if(Present>0)
                 {
-                    const FQuat Main=Turn(44,-Side*6,Side*7),Other=Turn(59,-Side*26,-Side*39);
+                    const FQuat Main=Turn(75,-Side,.2f*Side);
+                    const FQuat Other=FQuat::Slerp(Turn(3,Side*49,Side*103),
+                        P.MagazineMotion().GetRotation()*Turn(77,-Side*4,-Side*5),P.HandContact());
                     const auto GripRotation=FQuat::Slerp(Device?Main:Other,Device?Other:Main,Ease(P.SwitchHands));
                     Wrist=FQuat::Slerp(Wrist,P.LinkRotation.Quaternion()*GripRotation,
                         Present*(Device?1.f:1.f-Ease(FMath::Max(P.Single,P.Cast))));
@@ -310,8 +344,24 @@ namespace
 FAnimInstanceProxy* USilverMotion::CreateAnimInstanceProxy(){return new FSilverProxy(this);}
 void USilverMotion::DestroyAnimInstanceProxy(FAnimInstanceProxy* Proxy){delete static_cast<FSilverProxy*>(Proxy);}
 
+void FRidgePose::PoseGloves(USkeletalMeshComponent* Body)const
+{
+    const float Holding=bField?Ease(Carry)*(1.f-Ease(Up)):0.f;
+    const float Passing=Ease(SwitchHands);
+    const float LeftHand=HandSide<0?1.f-Passing:Passing;
+    const float Gather=HandContact();
+    const float SupportGrip=Holding*(1.f-Ease(FMath::Max(Single,Cast)))*(1.f-.94f*DeskReach)*(1.f-.68f*Interact);
+    const float Taking=SupportGrip*Gather;
+    const float Rest=SupportGrip*(1.f-Gather);
+    Body->SetMorphTarget(TEXT("Grip_L"),FMath::Lerp(Taking,Holding,LeftHand));
+    Body->SetMorphTarget(TEXT("Grip_R"),FMath::Lerp(Holding,Taking,LeftHand));
+    Body->SetMorphTarget(TEXT("Cup_L"),Rest*(1.f-LeftHand));
+    Body->SetMorphTarget(TEXT("Cup_R"),Rest*LeftHand);
+}
+
 void ARidgeCharacter::UpdatePose(float Dt)
 {
+    PoseFrame=GFrameCounter;
     if(bMannequin&&IsValid(Mirrored)&&!Mirrored->bMannequin)
     {
         Pose=Mirrored->Pose;Pose.bFirst=false;
@@ -374,20 +424,24 @@ void ARidgeCharacter::UpdatePose(float Dt)
     P.LookYaw=FMath::Clamp(FreeYaw+Lead,-84.f,84.f);
     P.bFirst=IsLocallyControlled()&&View==ERidgeCamera::Eye&&(!P.bEyePose||ActionDistance<27.f);
     P.Interact=FMath::Max(P.DeskReach,Bell((Clock()-LastInteract)/.61f));
-    P.Guard=FMath::SmoothStep(0.f,.18f,FMath::Min(ScreenRemaining,2.4f-ScreenRemaining));
+    P.Guard=FMath::SmoothStep(0.f,.18f,FMath::Min(RushRemaining,2.4f-RushRemaining));
     P.Emit=Bell((Clock()-LastFieldSend)/.188f);
     P.Cast=Bell((Clock()-LastCast)/.68f);
     const URidgePack* B=Pack();
     P.bField=bFieldRunner||bFitting;
     P.bPack=(bFieldRunner||bFitting)?bWearingPack:GetWorld()->GetMapName().EndsWith(TEXT("Ridge06"));
-    const float Chosen=B&&B->bLeftHand?-1.f:1.f;
+    // Honour H after the current transfer, without teleporting either hand.
+    const float Chosen=P.ReloadPhase>=0.f||P.DrawPhase>=0.f?P.HandSide:B&&B->bLeftHand?-1.f:1.f;
     if(P.HandSide!=Chosen&&P.Carry>.4f)P.SwitchHands=1.f;
     P.HandSide=Chosen;
     P.SwitchHands=Change(P.SwitchHands,0,Dt,.29f);
     P.Carry=Change(P.Carry,B&&B->bScanner?1:0,Dt,.26f);
-    const bool Focused=bClose&&P.bField&&B&&B->bScanner&&!Transit.IsBusy();
+    const bool Focused=P.DrawPhase<0.f&&bClose&&P.bField&&B&&B->bScanner&&!Transit.IsBusy()&&
+        (P.ReloadPhase<0.f||P.ReloadPhase>.91f);
     P.Single=Change(P.Single,bSingleAim&&Focused?1:0,Dt,.21f);
-    P.Focus=Change(P.Focus,Focused?1:0,Dt,Focused&&Speed>300.f?.54f:.23f);
+    const bool Magnified=WornCode>=0&&((WornCode>>26)&3)==2;
+    const float LiftTime=Speed>300.f?.54f:Magnified?.335f:.275f;
+    P.Focus=Change(P.Focus,Focused?1:0,Dt,Focused?LiftTime:P.ReloadPhase>=0?.172f:.215f);
     // Retract the view model on approach to a surface, then ease it forward
     // again. This is pose only. The gameplay origin remains on the held mesh.
     float Retreat=0;
@@ -402,13 +456,22 @@ void ARidgeCharacter::UpdatePose(float Dt)
     }
     P.Crowded=FMath::FInterpTo(P.Crowded,Retreat,Dt,Retreat>P.Crowded?32.f:12.f);
     const float Rest=1.f-Ease(P.Focus);
-    const float Motion=P.Stride*P.Run*(1-P.Crouch)*(1-P.Prone);
+    const float Exchange=P.ReloadWeight();
+    const float Lift=4.f*Rest*(1.f-Rest)*(1.f-Exchange);
+    const float Transfer=P.CarryWeight();
+    const float Motion=P.Stride*P.Run*(1-P.Crouch)*(1-P.Prone)*(1-Exchange);
     const float ReachAcross=Bell(P.SwitchHands);
     const float HandBreath=FMath::Sin(P.IdleTime*2.05f);
-    P.LinkRotation=FRotator(FMath::Clamp(float(AimHeading().Pitch),-66.f,68.f)
-        -Rest*(3.6f+17*Motion+1.4f*P.Stride)-15*P.Interact+P.Emit*(2.4f+3.8f*P.Single)+HandBreath*.25f-15*P.Guard-18*P.Cast-26*P.Crowded,
-        P.LookYaw-P.GripSide()*((23*Motion+13*P.Interact)*Rest+40*P.Crowded+9*P.Single),
-        -P.GripSide()*((2.f+12*Motion)*Rest+8*P.Single+12*P.Crowded)-6*ReachAcross+P.Lean*5);
+    const float ViewTilt=float(AimHeading().Pitch);
+    const float LinkTilt=P.bEyePose?FMath::Lerp(ViewTilt,FMath::Clamp(ViewTilt,-66.f,68.f),Rest):FMath::Clamp(ViewTilt,-66.f,68.f);
+    P.LinkRotation=FRotator(LinkTilt+19.6f*Exchange-2.2f*Transfer+1.45f*Lift
+        -Rest*(3.6f+17*Motion+1.4f*P.Stride)-15*P.Interact+P.Emit*(2.4f+3.8f*P.Single)+HandBreath*.25f*Rest-15*P.Guard-18*P.Cast-26*P.Crowded,
+        P.LookYaw-P.GripSide()*((23*Motion+13*P.Interact)*Rest+40*P.Crowded+9*P.Single+20*Exchange+2.45f*Lift),
+        -P.GripSide()*((2.f+12*Motion)*Rest+8*P.Single+12*P.Crowded+5*Lift-27.f*Exchange-4.f*Transfer)-6*ReachAcross+P.Lean*(4.2f+.8f*Rest));
+    const float Draw=P.DrawWeight();
+    P.LinkRotation.Pitch-=Draw*53.f;
+    P.LinkRotation.Yaw-=Draw*P.HandSide*31.f;
+    P.LinkRotation.Roll+=Draw*P.HandSide*26.f;
     ComputeLedgePose(P);
     const bool bTraversing=Transit.IsClimb();
     P.Up=Change(P.Up,bTraversing?1:0,Dt,.14f);
@@ -420,6 +483,7 @@ void ARidgeCharacter::UpdatePose(float Dt)
     else P.UpAlpha=1;
     if(GetNetMode()!=NM_DedicatedServer&&(IrisSurface||(PatrolMesh&&BodyAsset==PatrolMesh)))
         GetMesh()->SetMorphTarget(TEXT("Blink"),P.BlinkWeight());
+    if(GetNetMode()!=NM_DedicatedServer&&PatrolMesh&&BodyAsset==PatrolMesh)P.PoseGloves(GetMesh());
     if(IrisSurface && GetNetMode()!=NM_DedicatedServer)
     {
         const float T=FMath::Fmod(P.IdleTime,14.6f);

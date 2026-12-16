@@ -248,9 +248,32 @@ namespace FogWorks
         };
         for(auto I:Job.Inputs)
         {
-            if(IsGear(I.Kind)&&V.Selected.Rank[SlotOf(I.Kind)]==GradeOf(I.Kind)&&L.Count(I.Kind)<=I.Count)
-            {Reason=TEXT("已选入配装，先卸下或换一件");return false;}
-            Change(I.Kind,-I.Count);
+            if(!IsGear(I.Kind)){Change(I.Kind,-I.Count);continue;}
+            const int Slot=SlotOf(I.Kind);
+            const bool Reserved=V.Selected.Rank[Slot]==GradeOf(I.Kind);
+            for(int Piece=0;Piece<I.Count;++Piece)
+            {
+                // Salvage one unreserved piece, never the vest plus its inserts.
+                bool Done=false;
+                auto Try=[&](FFogSpec State)
+                {
+                    if(Done||State.Mod||State.Sight||State.Loaded())return;
+                    auto Candidate=Next;
+                    if(!Candidate.Withdraw(I.Kind,State))return;
+                    if(Reserved&&!Candidate.HasPiece(I.Kind,V.Selected.Details[Slot]))return;
+                    Next=MoveTemp(Candidate);Done=true;
+                };
+                for(int Index=0;!Done&&Index<Next.Shelves.Num();++Index)
+                    if(Next.Shelves[Index].Kind==I.Kind)Try(Next.Shelves[Index].State);
+                for(int Index=0;!Done&&Index<Next.WaitingDetails.Num();++Index)
+                    if(Next.WaitingDetails[Index].Kind==I.Kind)Try(Next.WaitingDetails[Index].State);
+                if(!Done)Try({});
+                if(!Done)
+                {
+                    Reason=Reserved&&Next.Count(I.Kind)==1?TEXT("已选入配装，先卸下或换一件"):TEXT("请先卸下插板或恢复原装");
+                    return false;
+                }
+            }
         }
         Next.Credits-=Job.Cost;
         if(Job.Improvement)Next.Workshop|=Job.Improvement;

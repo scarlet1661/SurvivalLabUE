@@ -1,5 +1,6 @@
 #include "RidgeController.h"
 #include "FogWorkshop.h"
+#include "FogService.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "FogCareer.h"
@@ -37,6 +38,7 @@ namespace
             int A=-1,N=0,B=-1,Cost=0,Standing=-1;
             FString Effect;
             if(Tier)Effect=FogStore::Effect(Slot,Tier);
+            if(IsInsert(I)||IsMag(I)||IsBox(I))Effect=Status(I,{});
             if(Tier>1)
             {
                 const auto& P=Pattern(Slot,Tier);
@@ -94,7 +96,31 @@ namespace
         for(int K=Gear;K<Mag;++K)
             if(FogWorks::Recycle(K)>=0&&!Append(Standard,FogWorks::Recycle(K)))return false;
         const auto JobsPath=FPaths::ProjectSavedDir()/TEXT("RidgeTests")/(Voyage.SlotName(0)+TEXT("-works.tsv"));
-        return FFileHelper::SaveStringToFile(Jobs,*JobsPath,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+        if(!FFileHelper::SaveStringToFile(Jobs,*JobsPath,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))return false;
+
+        // Ledger actions in the L menu are billed separately from workshop
+        // jobs. Export their actual material, credit and item-state data too.
+        using FogService::ETask;
+        FString PartRows=TEXT("id\tname\toutput\tmaterial\tqty\tother\textra\tcost\tkg\teffect\n");
+        auto Part=[&](ETask Task,int Option,int Output,const FString& Code)
+        {
+            const bool Finish=Task==ETask::Finish;
+            auto Bill=FogService::Price(Task,Finish?Kind(Primary,1):INDEX_NONE,{},Option);
+            if(Bill.Material<0||Bill.Other<0||Bill.Units<=0||Bill.Extra<=0||Bill.Fee<=0)return false;
+            FFogSpec State;
+            if(Finish)State.Mod=Option;
+            const FString Title=Finish?FString(ModName(Option)):Label(Output);
+            const FString Info=Finish?FogService::Style(Option):Status(Output,State);
+            PartRows+=FString::Printf(TEXT("%s%d\t%s\t%d\t%d\t%d\t%d\t%d\t%d\t%.3f\t%s\n"),
+                *Code,Option,*Title,Output,Bill.Material,Bill.Units,Bill.Other,Bill.Extra,Bill.Fee,
+                Finish?State.MassDelta():Mass(Output),*Info);
+            return true;
+        };
+        for(int N=0;N<3;++N)if(!Part(ETask::Make,N,PlateKind(N+1),TEXT("P")))return false;
+        for(int N:{1,2})if(!Part(ETask::MakeLens,N,LensKind(N),TEXT("V")))return false;
+        for(int N:{1,2})if(!Part(ETask::Finish,N,INDEX_NONE,TEXT("M")))return false;
+        const auto PartPath=FPaths::ProjectSavedDir()/TEXT("RidgeTests")/(Voyage.SlotName(0)+TEXT("-parts.tsv"));
+        return FFileHelper::SaveStringToFile(PartRows,*PartPath,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
     }
 
     // Offscreen-only geometry for repeatable shoulder-view occlusion checks.
@@ -141,6 +167,8 @@ void ARidgeController::FieldKitBench()
             V->Ledger.Equipment[K-Gear]=1;V->Selected.Rank[I]=2;
         }
         V->Selected.Pouches={Full,Full,Box};
+        if(!Test(!V->Choose(OtherPrimary,2)&&V->Selected.Rank[Primary]==2&&!V->Selected.Rank[OtherPrimary]&&
+            V->FitReady(),TEXT("a single physical stock item cannot occupy both mounts")))return;
         if(!Test(V->FitReady(),TEXT("complete practice kit uses actual equipment rules")))return;
         Advance();Deploy();return;
     }
@@ -163,6 +191,12 @@ void ARidgeController::FieldKitBench()
         return FVector2D(-100,-100);
     };
     auto Cell=[&](int I){return H->BoardAt+FVector2D(I%5+.5,I/5+.5)*H->CellSide;};
+    auto ShelfCell=[&](int I){return H->SearchAt+FVector2D(I%7+.5,I/7+.5)*H->SearchSide;};
+    auto InCache=[&](int K,int Sight=0)
+    {
+        for(const auto& T:H->SearchBoard.Tiles)if(T.Kind==K&&T.State.Sight==Sight)return ShelfCell(T.Cell);
+        return FVector2D(-100,-100);
+    };
     auto VaultPoint=[&](int I){return H->SafeAt+FVector2D(I%2+.5,I/2+.5)*H->SafeSide;};
     auto FirstInBag=[&](int K)
     {
@@ -184,13 +218,37 @@ void ARidgeController::FieldKitBench()
             }
         }
         const auto HelmetCentre=Lens.UnrotateVector(H->Stand->GetSocketLocation(TEXT("Head"))-H->FitOrigin);
-        const auto HeadsUp=FVector2D((H->Width-1298)*.5+(Page==EFogPage::Inventory?309:204),(H->Height-706)*.5+375);
-        const auto Pixel=HeadsUp+FVector2D(HelmetCentre.Y,-HelmetCentre.Z)*(527./H->LiveSpan);
-        const float Offset=(Pixel-H->LivePins[Helmet]).Size()*H->LiveSpan/527.;
+        const auto HeadsUp=FVector2D((H->Width-1298)*.5+(Page==EFogPage::Inventory?309:204),(H->Height-706)*.5+(Page==EFogPage::Inventory?315:375));
+        const double PanelSize=Page==EFogPage::Inventory?465.:527.;
+        const auto Pixel=HeadsUp+FVector2D(HelmetCentre.Y,-HelmetCentre.Z)*(PanelSize/H->LiveSpan);
+        const float Offset=(Pixel-H->LivePins[Helmet]).Size()*H->LiveSpan/PanelSize;
         if(Offset>=17.5f)UE_LOG(LogTemp,Warning,TEXT("KIT_PIN %.2f"),Offset);
         return Offset<17.5f;
     };
-    auto StandIsFixed=[&]()
+    auto MatchesField=[&]()
+    {
+        if(!PreviewInside())return false;
+        for(const auto* Joint:{TEXT("Head"),TEXT("Chest"),TEXT("Pelvis"),TEXT("Hand_L"),TEXT("Hand_R"),TEXT("Foot_L"),TEXT("Foot_R")})
+        {
+            const auto Actual=Mesh->GetSocketTransform(Joint,RTS_Component);
+            const auto Preview=H->Stand->GetSocketTransform(Joint,RTS_Component);
+            if(!Actual.GetLocation().Equals(Preview.GetLocation(),.08)||!Actual.GetRotation().Equals(Preview.GetRotation(),.001))
+            {
+                UE_LOG(LogTemp,Warning,TEXT("KIT_POSE %s delta %.3f angle %.3f actual %s copy %s"),Joint,
+                    (Actual.GetLocation()-Preview.GetLocation()).Size(),Actual.GetRotation().AngularDistance(Preview.GetRotation()),
+                    *Actual.GetLocation().ToString(),*Preview.GetLocation().ToString());
+                return false;
+            }
+        }
+        return true;
+    };
+    auto RememberPose=[&]()
+    {
+        KitReference.Reset();
+        for(int I=0;I<H->Stand->GetNumBones();++I)KitReference.Add(H->Stand->GetBoneTransform(I));
+        KitHand=H->StandItem->GetComponentTransform();
+    };
+    auto RetainsSnapshot=[&]()
     {
         if(!PreviewInside()||!H->StandItem||KitReference.IsEmpty()||
            KitReference.Num()!=H->Stand->GetNumBones()||
@@ -227,7 +285,7 @@ void ARidgeController::FieldKitBench()
         KitPeak=FMath::Max(KitPeak,Lids);
         if(KitPeak>.8f)KitMin=FMath::Min(KitMin,Lids);
     }
-    if(Stage==40&&Page==EFogPage::Inventory&&!StandIsFixed())
+    if(Stage==40&&Page==EFogPage::Inventory&&!RetainsSnapshot())
     {
         Test(false,TEXT("preview drifted while sprinting in the field"));
         return;
@@ -337,24 +395,25 @@ void ARidgeController::FieldKitBench()
             H->StandLayers[Helmet]->bUseAttachParentBound&&H->StandLayers[Mask]->bUseAttachParentBound&&
             H->Stand->GetSocketTransform(TEXT("Head")).GetScale3D().GetMin()>.5,
             TEXT("complete kit, all pins project inside and head visible only in preview")))return;
-        if(!Test(P.Prone>.99f&&H->Stand->GetSocketLocation(TEXT("Head")).Z-
-            H->Stand->GetSocketLocation(TEXT("Foot_L")).Z>137.f,TEXT("standing preview while body is prone")))return;
-        KitReference.Reset();
-        for(int I=0;I<H->Stand->GetNumBones();++I)KitReference.Add(H->Stand->GetBoneTransform(I));
-        KitHand=H->StandItem->GetComponentTransform();
+        if(!Test(P.Prone>.99f&&MatchesField()&&FMath::Abs(H->Stand->GetSocketLocation(TEXT("Head")).Z-
+            H->Stand->GetSocketLocation(TEXT("Foot_L")).Z)<65.f,TEXT("prone preview matches field head, torso, hands and both feet")))return;
+        if(!Test(Mesh->GetMorphTarget(TEXT("Grip_L"))>.97f&&Mesh->GetMorphTarget(TEXT("Cup_R"))>.96f&&
+            H->Stand->GetMorphTarget(TEXT("Grip_L"))>.97f&&H->Stand->GetMorphTarget(TEXT("Cup_R"))>.96f,
+            TEXT("left-handed field and prone preview use both glove shapes")))return;
+        RememberPose();
         Shot(TEXT("prone"));Advance();break;
     case 12:
     {
         const auto A=Point(EKeys::F12);
-        if(Test(Drag(A,A+FVector2D(113,0)),TEXT("viewport drag turns the fixed stand into profile")))Advance();
+        if(Test(Drag(A,A+FVector2D(113,0)),TEXT("viewport drag orbits the prone preview")))Advance();
         break;
     }
     case 13:
         UE_LOG(LogTemp,Display,TEXT("KIT_TURN inside=%d dt=%.5f d=%.5f layers=%d %d"),int(PreviewInside()),S.Elapsed-V->CheckClock,
             (Ch->GetActorLocation()-V->Sample).Size(),int(!!H->StandLayers[Helmet]),int(!!H->StandLayers[Mask]));
-        if(!Test(FMath::Abs(FitYaw-70.625f)<1.4f&&StandIsFixed()&&P.Prone>.99f&&
+        if(!Test(FMath::Abs(FitYaw-70.625f)<1.4f&&RetainsSnapshot()&&P.Prone>.99f&&
             FMath::Abs(S.Elapsed-V->CheckClock)<.001f&&Ch->GetActorLocation().Equals(V->Sample,.01),
-            FString::Printf(TEXT("rotated stand retains every bone while prone span %.1f yaw %.1f"),H->LiveSpan,FitYaw)))return;
+            FString::Printf(TEXT("rotated snapshot retains every bone while prone span %.1f yaw %.1f"),H->LiveSpan,FitYaw)))return;
         Shot(TEXT("profile"));Advance();break;
     case 14:
         if(Test(Drag(Point(EKeys::BackSpace,Helmet),Cell(18)),TEXT("drag worn helmet to bag cell 18")))Advance();
@@ -473,8 +532,130 @@ void ARidgeController::FieldKitBench()
             !Bag->Pieces(ERidgeItem::Patch)&&!Bag->Pieces(ERidgeItem::Canteen),TEXT("one bundle retains all physical contents")))return;
         if(!Test(H->Board.Capacity==0&&H->Board.Tiles.IsEmpty()&&H->QuickWidth>0&&H->SafeSide>0,
             TEXT("dropping the backpack removes just its cells")))return;
-        Shot(TEXT("no-pack"));Advance(214);break;
+        Shot(TEXT("no-pack"));Advance(709);break;
     }
+    case 709:
+        Tap(EKeys::Tab);Advance();break;
+    case 710:
+        if(!Test(Page==EFogPage::Field,TEXT("approach own dropped pack with empty back")))return;
+        Tap(EKeys::G);Advance();break;
+    case 711:
+    {
+        const int Id=Run->Near(W);
+        auto* C=S.Cache(Id);
+        if(!Test(Page==EFogPage::Transfer&&H->SearchSerial==Id&&C&&H->SearchBoard.Capacity==42&&
+            H->Board.Capacity==0&&H->SearchBoard.Tiles.Num()==5,TEXT("ground bundle opens as grid with no backpack")))return;
+        if(!Test(Drag(InCache(Kind(Pack,2)),Point(EKeys::BackSpace,Pack)),TEXT("recover the pack directly from the ground grid")))return;
+        Advance();break;
+    }
+    case 712:
+        if(!Test(W.bHasPack&&Bag->Pieces(ERidgeItem::Patch)==0&&Bag->Pieces(ERidgeItem::Canteen)==0&&
+            H->Board.Capacity==25&&H->SearchBoard.Tiles.Num()==4,TEXT("fresh backpack has no duplicate starter contents")))return;
+        if(!Test(Drag(Point(EKeys::BackSpace,Pack),ShelfCell(25)),TEXT("place the pack into a chosen ground cell")))return;
+        Advance();break;
+    case 713:
+    {
+        auto* C=S.Cache(SearchId);
+        if(!Test(C&&C->Rank(Pack)==2&&!W.bHasPack&&H->SearchBoard.Tiles.Contains(FFogTile(Kind(Pack,2),25))&&
+            H->SearchBoard.Tiles.Num()==5,TEXT("ground grid retains the exact pack destination")))return;
+        FFogSpec Custom;Custom.Mod=2;Custom.Sight=1;
+        C->AddExtra(Kind(Primary,2),Custom);
+        C->AddExtra(Kind(Primary,2),{});
+        Advance();break;
+    }
+    case 714:
+        if(!Test(W.Worn.Rank[Primary]==2&&!W.Worn.Rank[OtherPrimary]&&W.Worn.Used()==3&&
+            W.Worn.Pouches.Contains(Full)&&W.Charge==11,TEXT("two field objects share one grade and have different states")))return;
+        if(Test(Drag(InCache(Kind(Primary,2),1),Point(EKeys::BackSpace,OtherPrimary)),
+            TEXT("drag the fitted copy to the second mount without a pack")))Advance();
+        break;
+    case 715:
+    {
+        const auto* C=S.Cache(SearchId);
+        if(!Test(C&&C->StockCount(Kind(Primary,2))==1&&C->HasExtra(Kind(Primary,2),{})&&
+            W.Worn.Rank[OtherPrimary]==2&&W.Worn.Details[OtherPrimary].Sight==1&&W.Worn.Details[OtherPrimary].Mod==2&&
+            W.Worn.Details[Primary].Plain()&&W.OtherMagazine==Full&&W.Charge==11&&W.Worn.Used()==1&&
+            !W.bHasPack&&Ch->Slung&&Ch->SlungMagazine&&Ch->SlungModel==OutfitModel(Primary,2,2,1),
+            TEXT("matching label retains exact fittings and consumes only the one available magazine")))return;
+        Shot(TEXT("dual-box"));Tap(EKeys::G);Advance();break;
+    }
+    case 716:
+        Tap(EKeys::Tab);Advance();break;
+    case 717:
+    {
+        if(!Test(Page==EFogPage::Inventory&&MatchesField()&&P.Prone>.99f&&H->StandSlung&&
+           H->StandSlung->GetStaticMesh()==Ch->Slung->GetStaticMesh()&&H->StandSlungMagazine&&
+           Point(EKeys::BackSpace,Primary).X<Point(EKeys::BackSpace,OtherPrimary).X,
+           TEXT("both equipped models follow prone body in separate large mounts")))return;
+        Shot(TEXT("dual-prone"));Advance();break;
+    }
+    case 718:
+    {
+        const auto Second=Point(EKeys::BackSpace,OtherPrimary);
+        if(Test(Drag(Second,Second),TEXT("one click selects the second mount")))Advance();
+        break;
+    }
+    case 719:
+        if(!Test(W.Worn.bSecondActive&&W.Worn.RifleStyle()==2&&W.Worn.ViewStyle()==1&&
+            W.Charge==12&&W.OtherMagazine==Supply(0,11)&&H->StandItem&&Ch->LinkProp&&
+            H->StandItem->GetStaticMesh()==Ch->LinkProp->GetStaticMesh()&&Ch->SlungModel==OutfitModel(Primary,2)&&
+            Point(EKeys::BackSpace,Primary).X>Point(EKeys::BackSpace,OtherPrimary).X&&MatchesField(),
+            TEXT("fittings and independent loads follow the active mount while cards stay put")))return;
+        Tap(EKeys::Tab);Advance();break;
+    case 720:
+        Tap(EKeys::Three);Advance();break;
+    case 721:
+        if(!Test(W.Activity==EFogActivity::SwitchPrimary&&P.DrawPhase>.25f&&P.DrawPhase<.5f&&
+            P.DrawWeight()>.6f&&W.Worn.bSecondActive&&W.Charge==12,TEXT("switch gesture lowers the held item before transfer")))return;
+        Tap(EKeys::R);Run->Pulse(0);Advance();break;
+    case 722:
+        if(!Test(W.Activity==EFogActivity::SwitchPrimary&&!W.Worn.bSecondActive&&
+            W.Charge==11&&W.OtherMagazine==Full&&W.Worn.Details[Primary].Plain()&&
+            W.Worn.Details[OtherPrimary].Sight==1,TEXT("timed switch commits once and rejects overlapping actions")))return;
+        Advance();break;
+    case 723:
+        if(!Test(W.Activity==EFogActivity::None&&P.DrawPhase<0.f&&P.Prone>.99f&&!W.Worn.bSecondActive&&
+            W.Charge==11&&W.OtherMagazine==Full,TEXT("field switch finishes with original posture and exact independent loads")))return;
+        Tap(EKeys::G);Advance();break;
+    case 724:
+        if(!Test(Page==EFogPage::Transfer&&H->SearchSerial==SearchId,TEXT("return to the original ground grid")))return;
+        if(Test(Drag(Point(EKeys::BackSpace,OtherPrimary),ShelfCell(14)),TEXT("return the second object to a chosen grid tile")))Advance();
+        break;
+    case 725:
+    {
+        const auto* C=S.Cache(SearchId);
+        if(!Test(C&&C->StockCount(Kind(Primary,2))==1&&C->StockCount(Full)==0&&W.OtherMagazine==Full&&
+            W.Worn.Details[OtherPrimary].Sight==1&&H->SearchBoard.At(14)<0&&H->SearchBoard.At(16)>=0,
+            TEXT("overlapping long tile rejected without losing attached items")))return;
+        const auto A=Physical(Point(EKeys::BackSpace,OtherPrimary)),B=Physical(ShelfCell(14));
+        if(!Test(ProbePointer(GetWorld(),A,EProbe::Down,A)&&ProbePointer(GetWorld(),B,EProbe::Move,A),
+            TEXT("hold second mount over free tall area")))return;
+        Tap(EKeys::R);Advance(730);break;
+    }
+    case 730:
+    {
+        const auto A=Physical(Point(EKeys::BackSpace,OtherPrimary)),B=Physical(ShelfCell(14));
+        if(!Test(H->DragWear==OtherPrimary&&H->bTurnTile&&H->GrabCell==FIntPoint(0,0)&&
+           ProbePointer(GetWorld(),B,EProbe::Up,A),TEXT("rotate the mounted item directly before release")))return;
+        Advance(731);break;
+    }
+    case 731:
+    {
+        const auto* C=S.Cache(SearchId);
+        if(!Test(C&&C->StockCount(Kind(Primary,2))==2&&C->StockCount(Full)==1&&W.Charge==11&&
+            !W.Worn.Rank[OtherPrimary]&&!Ch->Slung&&!Ch->SlungMagazine&&W.OtherMagazine<0&&
+            H->SearchBoard.At(14)>=0&&H->SearchBoard.Tiles[H->SearchBoard.At(14)].bTurned&&
+            H->SearchBoard.Tiles[H->SearchBoard.At(14)].State.Sight==1,
+            TEXT("removed second object, specific parts and magazine returned exactly once")))return;
+        if(Test(Drag(InCache(Full),H->QuickAt+FVector2D(106,20)),TEXT("return the physical magazine to quick access")))Advance(726);
+        break;
+    }
+    case 726:
+        if(!Test(W.Worn.Used()==3&&W.Worn.Pouches.Contains(Full)&&W.Worn.Pouches.Contains(Box)&&
+            S.Cache(SearchId)->StockCount(Full)==0,TEXT("quick access regains only the returned magazine")))return;
+        Tap(EKeys::G);Advance();break;
+    case 727:
+        Tap(EKeys::Tab);Advance(214);break;
     case 214:
     {
         const int Id=Run->Near(W);
@@ -482,16 +663,88 @@ void ARidgeController::FieldKitBench()
             !Bag->Pieces(ERidgeItem::Canteen)&&Run->CollectExtra(Id,Water,false)&&Run->CollectExtra(Id,Patch,false)&&
             Run->CollectExtra(Id,Kind(Headset,1),false)&&Run->TakeOne(W,1)&&
             Bag->Pieces(ERidgeItem::Patch)==1&&Bag->Pieces(ERidgeItem::Canteen)==1&&W.Count(1)==1&&
-            W.Shield==50,TEXT("pack re-equip grants no additional supplies or protection, recover contents once")))return;
-        Tap(EKeys::Tab);Advance(23);break;
+            W.CarrierLeft()==50,TEXT("pack re-equip grants no additional supplies or protection, recover contents once")))return;
+        FFogSpec Fitted;Fitted.Sight=1;Fitted.Mod=2;
+        const FFogTile Extra(Kind(Primary,2),14,true,Fitted);
+        if(!Test(Run->ChangeWear(Extra.Kind,Id,false,INDEX_NONE,nullptr,false,&Extra)&&W.OtherMagazine==Full,
+            TEXT("recover the second copy now carrying a pack")))return;
+        Tap(EKeys::Home);Advance(740);break;
     }
+    case 740:
+        if(!Test(W.bHasPack&&H->StandLayers[Pack]&&H->StandSlung&&H->StandSlungMagazine&&MatchesField()&&
+            H->StandItem&&P.Prone>.99f&&H->Board.Capacity==25&&FitYaw==0,
+            TEXT("full pack and both mounts fit the prone preview")))return;
+        Shot(TEXT("pair-low"));Advance();break;
+    case 741:
+    {
+        const auto A=Point(EKeys::F12);
+        if(Test(Drag(A,A+FVector2D(172,0)),TEXT("orbit while fully equipped and prone")))Advance();
+        break;
+    }
+    case 742:
+        if(!Test(MatchesField()&&P.Prone>.99f&&FitYaw>105.f,TEXT("full kit orbit retains the floor pose")))return;
+        Shot(TEXT("pair-low-back"));Advance();break;
+    case 743:
+        Tap(EKeys::Tab);Advance(23);break;
     case 23:
-        if(!Test(Ch->Stance==ERidgeStance::Prone&&P.Prone>.99f,TEXT("closing the standing preview preserves prone stance")))return;
+        if(!Test(Ch->Stance==ERidgeStance::Prone&&P.Prone>.99f,TEXT("closing the rotated preview preserves prone stance")))return;
         Tap(EKeys::Z);Advance();break;
     case 24:
         if(Elapsed<1.05f)return;
         if(!Test(Ch->Stance==ERidgeStance::Standing&&P.Prone<.01f,TEXT("stand after prone menu and re-equip")))return;
-        SetControlRotation(FRotator(0,172,0));ProbeOrigin=Ch->GetActorForwardVector();Advance();break;
+        Tap(EKeys::Tab);Advance(750);break;
+    case 750:
+        if(!Test(Page==EFogPage::Inventory&&MatchesField()&&FitYaw==0&&H->StandSlung&&
+           H->StandLayers[Pack]&&H->Board.At(15)<0,TEXT("standing preview reopens with the full pair and pack")))return;
+        Shot(TEXT("pair-front"));Advance();break;
+    case 751:
+    {
+        const auto A=Point(EKeys::F12);
+        if(Test(Drag(A,A+FVector2D(66,0)),TEXT("orbit the loaded pack to the side")))Advance();
+        break;
+    }
+    case 752:
+        if(!Test(MatchesField()&&FMath::Abs(FitYaw-41.25f)<1.4f,TEXT("side view keeps the standing field pose")))return;
+        Shot(TEXT("pair-side"));Advance();break;
+    case 753:
+    {
+        const auto A=Point(EKeys::F12);
+        if(Test(Drag(A,A+FVector2D(145,0)),TEXT("orbit the loaded pack to the back")))Advance();
+        break;
+    }
+    case 754:
+        if(!Test(MatchesField()&&FMath::Abs(FitYaw-131.875f)<1.4f,TEXT("rear view keeps the standing field pose")))return;
+        Shot(TEXT("pair-back"));Advance();break;
+    case 755:
+        if(Test(Drag(Point(EKeys::BackSpace,Primary),Cell(15)),TEXT("drag the held copy into the bag")))Advance();
+        break;
+    case 756:
+        if(!Test(W.Worn.bSecondActive&&W.Worn.Rank[Primary]==2&&!W.Worn.Rank[OtherPrimary]&&
+            W.Worn.Details[Primary].Sight==1&&W.Charge==12&&W.OtherMagazine<0&&!H->StandSlung&&
+            W.Worn.Pouches.Contains(Supply(0,11))&&W.Layout.Contains(FFogTile(Kind(Primary,2),15))&&
+            Point(EKeys::BackSpace,OtherPrimary).X<Point(EKeys::BackSpace,Primary).X,
+            TEXT("occupied right mount stays right after active copy is stowed")))return;
+        Shot(TEXT("pair-right"));Advance();break;
+    case 757:
+        if(Test(Drag(Cell(15),Point(EKeys::BackSpace,OtherPrimary)),TEXT("drag stowed copy back into vacant left mount")))Advance();
+        break;
+    case 758:
+    {
+        if(!Test(W.Worn.bSecondActive&&W.Worn.Rank[OtherPrimary]==2&&W.OtherMagazine==Supply(0,11)&&
+            W.Charge==12&&H->Board.At(15)<0&&W.Worn.Used()==1&&W.Worn.Details[OtherPrimary].Plain()&&
+            H->StandSlung&&MatchesField(),TEXT("bag to vacant mount retains charges and selected hand")))return;
+        const auto Left=Point(EKeys::BackSpace,OtherPrimary);
+        if(Test(Drag(Left,Left),TEXT("click the restored left card")))Advance();
+        break;
+    }
+    case 759:
+        if(!Test(!W.Worn.bSecondActive&&W.Charge==11&&W.OtherMagazine==Full&&
+            W.Worn.Details[Primary].Plain()&&W.Worn.Details[OtherPrimary].Sight==1&&MatchesField(),
+            TEXT("restored card swaps the correct physical copies once")))return;
+        Tap(EKeys::Tab);Advance();break;
+    case 760:
+        if(!Test(Page==EFogPage::Field&&!UGameplayStatics::IsGamePaused(this),TEXT("resume from rear inspection")))return;
+        SetControlRotation(FRotator(0,172,0));ProbeOrigin=Ch->GetActorForwardVector();Advance(25);break;
     case 25:
     {
         const double Turn=FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(ProbeOrigin|Ch->GetActorForwardVector(),-1.,1.)));
@@ -575,17 +828,17 @@ void ARidgeController::FieldKitBench()
         if(!Test(Ch->Sprinting()&&P.Run>.8f,TEXT("running entry before inventory")))return;
         Tap(EKeys::Tab);Advance();break;
     case 39:
-        if(!Test(Page==EFogPage::Inventory&&P.Run>.7f&&StandIsFixed()&&H->StandItem->IsVisible(),
-            FString::Printf(TEXT("identical pose from prone and running entry, speed %.1f, mix %.2f"),Ch->GetVelocity().Size2D(),P.Run)))return;
+        if(!Test(Page==EFogPage::Inventory&&P.Run>.7f&&MatchesField()&&H->StandItem&&H->StandItem->IsVisible()&&!RetainsSnapshot(),
+            FString::Printf(TEXT("running snapshot replaces prone pose, speed %.1f, mix %.2f"),Ch->GetVelocity().Size2D(),P.Run)))return;
         KitPeak=KitMin=0;V->Sample=Ch->GetActorLocation();V->CheckClock=S.Elapsed;
-        Inject(EKeys::W,false);Shot(TEXT("stride"));Advance();break;
+        RememberPose();Inject(EKeys::W,false);Shot(TEXT("stride"));Advance();break;
     case 40:
         if(Elapsed<1.1f)return;
-        if(!Test(StandIsFixed()&&V->Sample.Equals(Ch->GetActorLocation(),.01)&&
-            FMath::Abs(S.Elapsed-V->CheckClock)<.001f,TEXT("fixed stand holds every joint while preview is open")))return;
+        if(!Test(RetainsSnapshot()&&V->Sample.Equals(Ch->GetActorLocation(),.01)&&
+            FMath::Abs(S.Elapsed-V->CheckClock)<.001f,TEXT("paused runner holds every joint while preview is open")))return;
         Shot(TEXT("strideB"));Tap(EKeys::B);Advance();break;
     case 41:
-        if(!Test(Page==EFogPage::Health&&StandIsFixed(),TEXT("same standing pose on separate health screen")))return;
+        if(!Test(Page==EFogPage::Health&&MatchesField()&&RetainsSnapshot(),TEXT("same running stride on separate health screen")))return;
         Shot(TEXT("health"));Tap(EKeys::B);Advance();break;
     case 42:
         if(!Test(Page==EFogPage::Field&&!UGameplayStatics::IsGamePaused(this),TEXT("health returns to field")))return;

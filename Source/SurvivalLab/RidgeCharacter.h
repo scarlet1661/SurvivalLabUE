@@ -35,7 +35,7 @@ class SURVIVALLAB_API USilverMotion : public UAnimInstance
     GENERATED_BODY()
 public:
     // Only used by the non-pawn display stand. Never edits the action pose.
-    int32 DisplayMask=INDEX_NONE;
+    FRidgePose DisplayPose;
     bool bDisplay06=false;
     virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;
     virtual void DestroyAnimInstanceProxy(FAnimInstanceProxy* Proxy) override;
@@ -66,6 +66,7 @@ public:
     void BindAppearance();
     UPROPERTY(EditDefaultsOnly,BlueprintReadOnly,Category=Audio) TMap<FName,TObjectPtr<USoundWave>> Sounds;
     UPROPERTY(BlueprintReadOnly,Category=Motion) FRidgePose Pose;
+    uint64 PoseFrame=0;
     UPROPERTY(ReplicatedUsing=OnRep_Stance,BlueprintReadOnly,Category=Motion) ERidgeStance Stance=ERidgeStance::Standing;
     UPROPERTY(ReplicatedUsing=OnRep_Transit,BlueprintReadOnly,Category=Motion) FRidgeTransit Transit;
     UPROPERTY(Replicated,BlueprintReadOnly,Category=Motion) bool bSprint=false;
@@ -151,10 +152,19 @@ public:
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> LinkProp;
     bool bFieldRunner=false,bWearingPack=false;
     bool bFitting=false,bPreviewPrimary=false;
+    UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> MagazineProp;
+    UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMesh>> MagazineModels;
+    int32 WornMagazine=-1,IncomingMagazine=-1;
+    bool bReturningMagazine=false;
     int32 WornMask=-2,WornCode=-2;
     UPROPERTY(Transient) TArray<TObjectPtr<class USkeletalMeshComponent>> Wearables;
     float ExertionScale=1;
     UPROPERTY(Transient) TObjectPtr<USkeletalMesh> PatrolMesh;
+    UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Slung;
+    UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> SlungMagazine;
+    int32 SlungModel=INDEX_NONE,SlungLoad=INDEX_NONE;
+    void DressOutfit(const struct FFogEquipment& Outfit,bool Preview=false,int32 OtherSupply=INDEX_NONE);
+    void ClearSlung();
     void Dress(int32 Code,bool Preview=false);
     void GearCue(int32 PreviousAppearance)const;
     void ItemCue(int32 Kind,bool SetDown=false)const;
@@ -168,7 +178,7 @@ public:
     bool bSingleAim=false,bActionView=true;
     float ActionMix=0,ActionDistance=0,LastCast=-10;
     FVector ActionOffset=FVector::ZeroVector;
-    float LastFieldSend=-10.f,ScreenRemaining=0.f;
+    float LastFieldSend=-10.f,RushRemaining=0.f;
     float FreeBlend=0;
     float CameraZ=154;
     float EyeHeightOffset=0;

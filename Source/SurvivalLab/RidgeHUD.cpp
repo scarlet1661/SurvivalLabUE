@@ -99,9 +99,14 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
             if(B.Key==EKeys::BackSpace&&(PC->Page==EFogPage::Inventory||PC->Page==EFogPage::Transfer))
             {
                 auto* Run=PC->Fog();
-                if(!Run||!Run->bReady||Run->R().bEnded||!FMath::IsWithin(B.Index,0,FogStore::Slots))return true;
+                if(!Run||!Run->bReady||Run->R().bEnded||!FMath::IsWithin(B.Index,0,FogStore::WearSlots))return true;
                 const int Tier=Run->Player().Worn.Rank[B.Index];
-                if(PC->Page==EFogPage::Inventory)
+                if(Tier<0&&!Context&&B.Index==FogStore::OtherPrimary&&(PC->Page==EFogPage::Inventory||PC->BagPick<0))
+                {
+                    if(Run->SelectPrimary(true))PC->PickRow(INDEX_NONE);
+                    return true;
+                }
+                if(PC->Page==EFogPage::Inventory||Tier>0)
                 {
                     PC->MessageEnd=0;
                     PC->PickRow(Tier>0?FogStore::Kind(B.Index,Tier):INDEX_NONE);
@@ -109,24 +114,15 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
                     if(Tier>0&&PC->Runner())PC->Runner()->ItemCue(PC->Choice);
                     if(Tier>0&&!Context)
                     {
-                        DragWear=B.Index;DragKind=PC->Choice;
+                        DragWear=B.Index;DragKind=PC->Choice;DragSpec=Run->Player().Worn.Details[B.Index];
                         GrabCell=FIntPoint::ZeroValue;bTurnTile=false;
                     }
                     return true;
                 }
-                if(PC->BagPick>=0&&FogStore::IsGear(PC->Choice)&&FogStore::SlotOf(PC->Choice)==B.Index&&
+                if(PC->BagPick>=0&&FogStore::IsGear(PC->Choice)&&FogStore::SlotOf(PC->Choice)==FogStore::FamilySlot(B.Index)&&
                     Tier!=FogStore::GradeOf(PC->Choice))
                 {
-                    if(Run->ChangeWear(PC->Choice,INDEX_NONE,false,PC->BagPick))PC->PickRow(0);
-                }
-                else if(Tier>0)
-                {
-                    const int K=FogStore::Kind(B.Index,Tier);
-                    if(Run->ChangeWear(K,INDEX_NONE,true))
-                    {
-                        PC->PickRow(K);
-                        PC->BagPick=Run->Player().Layout.IndexOfByPredicate([&](const auto& T){return T.Kind==K;});
-                    }
+                    if(Run->ChangeWear(PC->Choice,INDEX_NONE,false,PC->BagPick,nullptr,false,nullptr,B.Index))PC->PickRow(0);
                 }
                 else PC->Notice(Tier<0?TEXT("选一件同类装备替换借用件。"):TEXT("可将对应装备从背包拖至此处。"));
                 return true;
@@ -179,7 +175,7 @@ void ARidgeHUD::DrawHUD()
     if(PendingDisplays.Num())FinishDisplays();
     if(!PC->bBag)LastSubject.Reset();
     if(PC->Page!=EFogPage::Loadout&&!PC->LiveKit()){FitCode=-3;LiveSpan=0;}
-    Buttons.Reset();CellSide=QuickWidth=SafeSide=0;
+    Buttons.Reset();CellSide=QuickWidth=SafeSide=SearchSide=0;
     Scale=FMath::Max(.35f,FMath::Min(Canvas->SizeX/1366.f,Canvas->SizeY/768.f));
     Width=Canvas->SizeX/Scale;Height=Canvas->SizeY/Scale;
     float X,Y;

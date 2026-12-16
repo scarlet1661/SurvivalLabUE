@@ -27,96 +27,195 @@ def solid(points,w,c,mat='Enamel',y=0):
     for j,(lo,hi) in enumerate(zip(rings,rings[1:])):
         for i in range(len(points)):
             face([lo[i-1],hi[i-1],hi[i],lo[i]],dye(c,(1.09,.93,.75)[j]),mat)
+# Fogline's courier props are sealed, decorative silhouettes. All four use the
+# same animation root, grip space and endpoint. The moving foreground item is
+# exported once, with the very same origin used by the on-screen inventory.
 def clipblock(detail=0):
-    p=[(-3.55,7),(-3.6,-1.5),(-3,-5.6),(-1.44,-9.2),(5.37,-7.89),(3.72,-2.8),(3.41,7.0)]
-    solid(p,3.25,slate,'Rubber')
+    def path(t):
+        return Vector((.08*t+1.91*t*t,0,5.86-19.92*t+.43*t*t))
+    prev=None
+    for i in range(17):
+        t=i/16
+        p=path(t)
+        f=Quaternion(Y,-.20*t)@X
+        d=3.36+.15*sin(pi*t)
+        w=1.44+.055*sin(pi*t)
+        k=.41
+        pts=[p+f*u+Y*v for u,v in [(-d+k,-w),(d-k,-w),(d,-w+k),(d,w-k),(d-k,w),(-d+k,w),(-d,w-k),(-d,-w+k)]]
+        if prev:
+            for j in range(8):
+                face([prev[j-1],pts[j-1],pts[j],prev[j]],dye('353a37',(.76,.94,.79,1.0,1.12,.82,.95,.81)[j]),'Rubber')
+        else:face(pts,'252928','Rubber')
+        prev=pts
+    face(prev[::-1],'15191a','Rubber')
+    for q in (-1,1):
+        for i in range(1,16):
+            a,b=i/16,(i+1)/16
+            if 4<=i<15:
+                for u in (-2.51,-1.59,-.66,.27,1.2,2.13):
+                    def rib(t):return path(t)+(Quaternion(Y,-.20*t)@X)*u+Y*(1.46+.06*sin(t*pi))*q
+                    beam(rib(a),rib(b),.15,.21,'474b44','Rubber')
+        for u in (1.58,1.94,2.3,2.89,3.21):
+            box((-.73,1.51*q,u),(3.33 if u<2.5 else 1.43,.15,.16),'202521','Rubber')
+        chamfer((2.05,1.48*q,1.91),(1.2,.14,1.59),'776b4f','Rubber',.13)
+    p=path(1)
     idx=len(planes)
-    chamfer((1.92,0,-8.71),(7.52,3.61,1.03),charcoal,'Rubber',.41)
-    tilt(idx,(1.92,0,-8.71),-10)
-    for s in (-1,1):
-        for x in (-2.41,-.98,.48,1.98):
-            beam((x,s*1.67,2.6),(x+.12,s*1.67,-3.53),.19,.36,edge,'Rubber')
-            beam((x+.12,s*1.67,-3.53),(x+1.11,s*1.67,-6.72),.19,.35,edge,'Rubber')
-        if detail:chamfer((0,s*1.64,4.72),(4.16,.12,1.63),palm,'Rubber',.09)
-    box((0,0,6.43),(7.12,3.39,.41),black)
-def portable():
-    start=len(planes)
-    clipblock()
-    for pts,*_ in planes[start:]:
-        for j,v in enumerate(pts):pts[j]=v+Vector((7.67,0,-1.71))
-    solid([(-5,5),(-4,3),(-1,-7),(3.6,-6.9),(2,3.54),(4.48,5)],3.76,charcoal,'Rubber')
-    for i in range(5):box((-1.22+.27*i,0,-.63-i*1.06),(3.35,3.85,.33),slate,'Rubber')
-    solid([(-20.,8.22),(-20,-.44),(-17.94,-.59),(-10,4.47),(-6.5,5.15),(-6.12,9.3),(-16.84,9.86)],4.54,palm,'Rubber')
-    chamfer((-20,0,4.22),(1.62,5.01,11.16),charcoal,'Rubber',.67)
-    chamfer((-13.06,0,9.27),(12.02,4.78,2.44),olive,'Rubber',.59)
-    solid([(-7,4.5),(-3,3),(9.71,3.04),(12.61,5.52),(11.9,10.73),(-4.81,10.79),(-7.38,8.92)],5.,slate)
-    chamfer((2.8,0,9.78),(21.2,4.61,3.54),charcoal,cut=.85)
-    chamfer((17.33,0,7.87),(14.51,4.57,5.96),olive,'Rubber',.94)
-    pipe((24.4,0,8),(30.1,0,8),1.09,charcoal,n=16)
-    pipe((28.08,0,8),(32.,0,8),1.62,black,n=16)
-    pipe((30.21,0,8),(30.71,0,8),1.66,slate,n=16)
-    for x in (-5.35,23):
-        chamfer((x,0,12.23),(1.35,2.43,2.95),black,cut=.36)
-    for i in range(15):chamfer((-3.5+1.73*i,0,11.47),(1.13,3.17,.56),slate,cut=.13)
-    for s in (-1,1):
-        solid([(-18,6.28),(-17,2.33),(-11,5.97),(-11,7.32)],.24,slate,'Rubber',s*2.34)
-        for i in range(6):
-            chamfer((12.24+i*1.92,s*2.23,9.04),(1.42,.28,.87),black,cut=.21)
-            chamfer((12.12+i*1.92,s*2.22,6.68),(.45,.29,1.27),palm,'Rubber',.11)
-        chamfer((4.68,2.56*s,8.15),(8.41,.35,1.93),charcoal,cut=.22)
-        chamfer((5.24,2.71*s,8.17),(5.04,.24,1.15),black,cut=.24)
-        for x,z in [(-5.,6.41),(-.91,7.16),(8.55,5.11),(10.5,8.18)]:
-            pipe((x,s*2.43,z),(x,s*2.62,z),.29,steel,n=10)
-        box((-.92,s*2.59,4.22),(2.31,.19,.71),tan)
-        for j in range(6):box((-1.64+j*.31,s*2.7,4.22),(.13,.06,.34),black)
-    assert abs(max(v.x for ps,*_ in planes for v in ps)-32)<.001
-# Each original game prop shares an animation pivot and silhouette end marker.
-# These are one-piece display shapes, with no mechanisms or removable parts.
-def body_style(index):
-    portable()
-    if index==2:
-        for s in (-1,1):
-            solid([(-20.1,9.43),(-10.52,10.86),(-7.1,9.78),(-9.78,7.74),
-                   (-14.11,7.51),(-18.3,3.16),(-20.4,2.9)],.51,'5f584b','Rubber',s*2.52)
-            solid([(10.7,9.65),(12.12,11.45),(23.7,11.47),(26.8,9.14),(26.64,6.46),(23.11,5.71),(21.14,7.02),(11.27,7.19)],
-                  .56,'7b7058','Enamel',s*2.52)
-            for i in range(6):
-                x=12.82+i*1.93
-                solid([(x,10.2),(x+1.5,10.2),(x+.85,8.3),(x-.63,8.3)],.16,'252421','Rubber',s*2.839)
-            for i in range(3):box((-13.41-i*1.11,s*2.85,8.54),(.64,.12,1.54),'b4a27c')
-            chamfer((-3.11,2.6*s,8.65),(6.77,.54,2.63),'625d48',cut=.21)
-        chamfer((3.,0,12.64),(9.73,4.33,1.53),charcoal,cut=.34)
-        chamfer((2.8,0,14.27),(4.91,3.85,3.12),'514b3e',cut=.74)
-        chamfer((2.32,0,15.74),(4.73,3.82,.77),black,cut=.32)
-    elif index==3:
-        for s in (-1,1):
-            solid([(-21.7,9.63),(-16.25,11.31),(-8.66,11.31),(-3,8.62),(-4.87,5.33),(-13.17,4.96),(-19.83,-1.81),(-21.7,-1.38)],
-                  .74,'3b4342','Rubber',s*2.51)
-            solid([(6.16,10.83),(27.24,10.81),(28.02,7.3),(24.28,5.26),(12.96,4.47),(9.71,5.26)],
-                  .88,'49504a','Enamel',s*2.51)
-            for i in range(9):
-                x=10.+i*1.81
-                chamfer((x,s*2.98,9.1),(1.29,.31,1.57),'1f2321',cut=.19)
-                chamfer((x-.21,s*2.97,6.71),(1.25,.28,.67),'2c3230',cut=.12)
-            chamfer((-15,s*2.94,8.12),(8.71,.82,3.46),'323532',cut=.35)
-            for i in (-1,1):box((-14+i*.63,s*3.44,8.11),(.73,.12,2.21),'8d7858')
-        chamfer((-.04,0,12.05),(14.61,4.25,1.29),'393c39',cut=.38)
-        for i in (-1,1):chamfer((.41+i*3.59,0,13.01),(2.1,4.,2.44),'232a27',cut=.51)
-        for a,b,r,c in [(-8.8,-5.19,2.31,'282d2b'),(-5.19,5.61,1.96,'4a5350'),(5.61,8.76,2.46,'292e2c')]:
-            pipe((a,0,15.11),(b,0,15.11),r,c,n=20)
-        for x in (-6.18,-3.15,3.64,7.23):
-            pipe((x-.44,0,15.11),(x+.45,0,15.11),2.51,'434642',n=20)
-        chamfer((-21.,0,4.14),(1.46,5.81,12.21),'292e2b','Rubber',.49)
-    elif index==0:
-        for s in (-1,1):
-            for i in range(3):
-                chamfer((-17.33+i*1.38,s*2.64,6.06),(1.35,.39,7.18-i*1.22),'715f4a','Rubber',.22)
-            for i in range(2):chamfer((15.73+i*5.21,s*2.49,8.03),(1.59,.53,5.26),'7f7761','Rubber',.17)
-        chamfer((-9.54,0,8.19),(4.54,5.59,3.88),'595441','Rubber',.39)
+    chamfer(p,(7.65,3.45,1.19),black,'Rubber',.31)
+    chamfer(p-Z*.63,(7.38,3.32,.31),slate,'Rubber',.13)
+    for i in range(2):box(p+Y*(i*1.2-.6)-Z*.8,(3.86,.16,.085),black)
+    tilt(idx,p,-11)
+    chamfer((.03,0,4.85),(6.99,3.21,.87),'181b1d',cut=.17)
 
+def stud(x,z,y,r=.26):
+    t=math.copysign(1,y)
+    pipe((x,y-.08*t,z),(x,y+.065*t,z),r,black,n=14)
+    pipe((x,y+.06*t,z),(x,y+.093*t,z),.71*r,'6d7066',n=10)
+    pipe((x,y+.092*t,z),(x,y+.102*t,z),.36*r,'272923',n=6)
+
+def body_style(index):
+    # These are only surface and silhouette variations of the fictional
+    # on-screen device. Narrow highlights come directly from edge faces.
+    dark=('262e29','282f30','3b3c33','202729')[index]
+    body=('524f3f','404a47','665741','333d3f')[index]
+    coat=('645c4b','525951','856d50','424e50')[index]
+    glint=('95835e','a2a286','c39c66','899b96')[index]
+    tip=46.
+    end=(-26.2,-29.2,-28.4,-30.2)[index]
+    # Rear silhouette. Leave a real open triangle between the two webs.
+    e=end
+    chamfer((e,0,4.3),(2.14,4.41,12.06),'1c2120','Rubber',.61)
+    chamfer((e+.92,0,4.41),(1.61,4.32,11.59),dark,'Rubber',.4)
+    chamfer((e-.97,0,4.21),(.53,4.29,10.99),'171b19','Rubber',.23)
+    for i in range(13):
+        chamfer((e-1.19,0,-.57+i*.79),(.36,4.24,.27),'282d29','Rubber',.09)
+    solid([(e+.63,8.43),(e+1.15,2.98),(e+4.31,4.44),(-10.2,6.22),(-6.67,6.26),
+           (-6.56,9.92),(-13.8,10.36),(e+5.74,10.96)],4.32,body,'Rubber')
+    solid([(e+.84,-.59),(e+3.5,-.38),(-10.5,4.31),(-7.7,5.66),(-10.38,6.88),(e+8.31,3.33),(e+1.12,1.09)],3.41,dark,'Rubber')
+    if index in (2,3):
+        solid([(e+2.,.32),(e+6.85,1.32),(-10.1,4.53),(-11.1,6.96),(e+2,5.32)],3.32,coat,'Rubber')
+    chamfer((e+9.7,0,10.35),(14.49,4.72,1.48),coat,'Rubber',.52)
+    chamfer((-7.7,0,7.99),(5.7,3.94,3.62),dark,cut=.43)
+    for i in range(4):
+        chamfer((-9.1+i*.84,0,7.99),(.41,4.11,3.98),slate,cut=.12)
+    for s in (-1,1):
+        solid([(e+1.12,8.94),(e+1.12,1.28),(e+3.86,2.12),(e+6.16,7.33),(e+5.39,9.46)],.33,coat,'Rubber',s*2.08)
+        solid([(e+6.62,8.85),(e+5.84,5.74),(e+15.18,7.18),(e+16.56,8.71)],.14,dark,'Rubber',s*2.21)
+        for i in range(3):
+            chamfer((e+7.54+i*1.27,2.33*s,7.56),(.65,.17,1.32),body,'Rubber',.08)
+        stud(e+2.73,4.61,2.27*s,.42)
+        stud(e+3.89,8.42,2.27*s,.22)
+    # Continuous lower contour around the gloved hand.
+    solid([(-5.53,4.94),(-5.26,2.26),(-4.15,.34),(-4.58,-4.04),(-5.27,-6.62),(-4.23,-8.28),
+           (-.26,-8.04),(.2,-6.61),(.79,-2.16),(2.61,2.52),(2.04,4.25)],3.79,dark,'Rubber')
+    chamfer((-2.57,0,-7.79),(5.56,4.02,1.01),black,'Rubber',.33)
+    for s in (-1,1):
+        solid([(-3.61,1.33),(-4.54,-6.73),(-1.03,-6.79),(.56,-.71),(-.48,1.05)],.25,body,'Rubber',s*1.87)
+        for j in range(9):
+            x=-1.55-.179*j;z=-.92-j*.589
+            beam((x-1.25,s*2.02,z),(x+1.08,s*2.02,z+.42),.155,.133,dark,'Rubber')
+    beam((.43,0,-1.31),(4.04,0,-1.69),.31,1.01,black)
+    beam((4.04,0,-1.69),(5.33,0,1.23),.36,1.07,black)
+    # Panelwork, broken top line and recessed brass serial badge.
+    solid([(-7.21,8.8),(-6.75,5.09),(-3.7,3.12),(3.25,2.73),(4.49,.82),(11.93,.46),
+           (13.42,4.62),(15.05,6.14),(14.43,9.4),(10.3,10.81),(-4.08,10.8)],4.71,body)
+    chamfer((2.94,0,9.56),(21.43,4.65,2.81),dark,cut=.58)
+    chamfer((8.14,0,.86),(7.96,4.25,.93),dark,cut=.23)
+    for s in (-1,1):
+        solid([(-6.73,8.91),(-6.2,5.48),(-3.59,3.83),(4.01,3.81),(6.77,5.71),(12.9,6.03),
+               (13.,9.22),(8.8,10.12),(-3.9,10.15)],.17,coat,'Enamel',s*2.355)
+        chamfer((4.81,s*2.48,8.26),(10.11,.32,1.95),dark,cut=.25)
+        chamfer((5.28,s*2.64,8.34),(7.68,.11,1.33),black,cut=.15)
+        box((5.28,s*2.711,8.86),(7.22,.06,.068),edge)
+        box((7.47,s*2.73,8.32),(.69,.1,.96),slate)
+        chamfer((-3.55,2.47*s,8.15),(4.,.14,1.5),dark,cut=.21)
+        for i in range(7):
+            box((-5.01+i*.38,s*2.56,8.48),(.18 if i%2 else .28,.05,.26),glint)
+        for i,u in enumerate((2.22,1.77,1.39)):box((-3.72,2.56*s,8.13-.25*i),(u,.07,.096),edge)
+        for x,z in ((-5.55,6.36),(-2.78,4.72),(.83,6.52),(4.63,5.98),(10.89,4.13),(12.56,7.64)):
+            stud(x,z,s*2.45,.275)
+        solid([(4.56,3.97),(5.39,1.55),(11.48,1.22),(12.19,4.12),(7.31,5.16)],.25,dark,'Rubber',s*2.33)
+        for n in range(5):
+            chamfer((6.19+1.05*n,2.47*s,2.82),(.49,.18,1.88),body,cut=.1)
+        for i in range(4):
+            box((-.49+i*.35,2.52*s,5.38),(.205,.19,.77),dark)
+    # Longer, narrower forward profile, with separate shade and edge surfaces.
+    length=(14.8,18.81,19.24,22.48)[index]
+    x0=13.16;x1=x0+length
+    chamfer(((x1+x0)/2,0,7.64),(length+1,4.13,5.8),dark,cut=.79)
+    chamfer((13.46,0,7.71),(1.62,4.84,6.58),black,cut=.64)
+    chamfer((x1-.87,0,7.81),(1.63,4.36,6.04),dark,cut=.53)
+    for s in (-1,1):
+        solid([(x0+.97,9.65),(x0+.94,6.45),(x0+2.81,4.71),(x1-3.31,4.71),(x1-.7,6.38),
+               (x1-.8,9.65),(x1-2.28,10.47),(x0+2.02,10.47)],.65,coat,'Rubber' if index<2 else 'Enamel',s*2.05)
+        count=(5,7,7,8)[index]
+        for i in range(count):
+            x=x0+2.54+i*(length-5.28)/(count-1)
+            chamfer((x,s*2.347,8.88),(1.49,.28,.92),black,cut=.135)
+            chamfer((x+.13,s*2.474,8.77),(.93,.08,.42),slate,cut=.05)
+            if index==2:
+                beam((x-.62,s*2.45,5.98),(x+.63,s*2.45,7.85),.33,.19,dark,'Rubber')
+            else:
+                chamfer((x,s*2.37,6.54),(1.03,.26,.54),dark,cut=.125)
+            if index==3:
+                chamfer((x,s*2.46,7.66),(1.63,.34,.47),edge,cut=.1)
+        stud(x0+1.68,7.37,s*2.386)
+        stud(x1-1.16,7.39,s*2.386)
+        beam((x0+3.13,s*2.31,5.06),(x1-3.46,s*2.31,5.06),.24,.17,edge,'Rubber')
+    chamfer(((x1+10.98)*.5,0,5.25),(length+1.77,3.51,1.22),dark,'Rubber',.31)
+    for i in range(10):
+        chamfer((14.+1.26*i,0,4.84),(.67,3.77,.52),slate,'Rubber',.14)
+    # Upper spine. Avoid a bright rail running across the player's view.
+    chamfer(((x1-7.26)*.5,0,10.83),(x1+7.28,2.86,.56),dark,cut=.16)
+    for i in range(int((x1+7.21)/1.43)):
+        chamfer((-6.46+1.43*i,0,11.16),(.93,2.94,.39),'333a38',cut=.12)
+    for a,b,r1,r2,c in [(x1-.44,x1+1.25,1.7,1.62,black),(x1+1.19,41.52,1.09,.85,dark),
+                         (x1+2.84,x1+3.32,1.19,1.2,edge),(40.04,41.51,1.21,1.4,slate),
+                         (41.45,45.61,1.44,1.39,black),(45.57,tip,1.38,1.24,dark)]:
+        pipe((a,0,8),(b,0,8),r1,c,n=24,r2=r2)
+    for i in range(3):
+        pipe((41.67+i*.49,0,8),(41.91+i*.49,0,8),1.46,slate,n=24)
+    for i in range(8):
+        a=i*pi/4
+        u=Y*cos(a)+Z*sin(a)
+        v=-Y*sin(a)+Z*cos(a)
+        obox(44.58*X+1.385*u+8*Z,1.46*X,.09*u,.284*v,'131716')
+    if index==0:
+        for i in range(2):
+            chamfer((17.45+5.5*i,0,7.51),(1.42,5.19,6.61),'7c6a50','Rubber',.42)
+            chamfer((e+6.3+3.7*i,0,7.41),(1.34,4.81,7.68),'66533f','Rubber',.4)
+    if index==3:
+        for s in (-1,1):
+            chamfer((e+10.51,s*2.44,8.54),(9.33,.43,2.21),'353f40','Rubber',.16)
+            for n in range(2):box((e+7.03+n*.8,s*2.69,8.57),(.38,.12,1.16),glint)
+    assert abs(max(v.x for ps,*_ in planes for v in ps)-tip)<.001
+
+from field_optics import styles, open_view, far_view
+# Space the marks in proportion to the revised courier mesh. Keep the small
+# highlights, inner rim and outer shell together when baking the silhouette.
+def draw_fitted(draw):
+    start=len(planes)
+    draw()
+    for pts,*_ in planes[start:]:
+        for v in pts:
+            if draw==open_view:
+                v.x=(v.x-23.4)*.73+31. if v.x>12 else (v.x+5.8)*.74-6.1
+                v.y*=.58
+            elif draw==far_view:
+                v.x=v.x*.58+.73
+                v.y*=.514
+            else:
+                v.x=v.x*.66+.57
+                v.y*=.53
+            v.z=14.85+(v.z-18.5)*.514
+
+for suffix,draw in styles:
+    draw_fitted(draw)
+    export('SM_Visor'+(suffix or 'Open'))
 for index,label in enumerate(('FieldLoan','LineLink','HillShade','TideStone')):
-    body_style(index)
-    export('SM_'+label)
+    for suffix,draw in (styles if index else styles[:1]):
+        body_style(index)
+        draw_fitted(draw)
+        export('SM_'+label+suffix)
 clipblock(1)
 export('SM_Magazine')
 chamfer((0,0,3.18),(8.91,13.5,6.36),palm,'Rubber',.36)
@@ -152,7 +251,7 @@ for y in (-5.41,5.41):
 chamfer((-3.46,0,5.92),(.61,7.41,7.26),'37473b','Rubber',.52)
 for w,h in ((5.66,1.91),(1.92,5.66)):box((-3.82,0,5.97),(.17,w,h),paper)
 export('SM_AidRoll')
-assert len(files)==8
+assert len(files)==17
 for j,name in enumerate(files):
     sc.objects[name].location=(0,(j-2)*-38,0)
 (dst/'patrol_items.json').write_text(json.dumps({'meshes':files},indent=2)+'\n',encoding='utf-8')

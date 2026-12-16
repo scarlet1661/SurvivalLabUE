@@ -70,15 +70,20 @@ public:
     int32 Assignment()const;
     int32 LineTarget(const FFogRunner& W)const;
     bool MailAt(int32 Id)const;
+    bool TakeTile(int32 Id,const FFogTile& From,const FFogTile* Destination,bool Wear,bool Quick,int32 Mount=INDEX_NONE);
+    bool ReturnTile(int32 Id,const FFogTile& Destination,int32 BagTile,int32 QuickSlot,int32 WearSlot);
+    bool Reposition(int32 Id,const FFogTile& From,const FFogTile& To);
     bool EquipFound(int32 NodeId,uint8 Requested);
     bool ChangeWear(int32 Kind,int32 Container=INDEX_NONE,bool Stow=false,int32 BagTile=INDEX_NONE,
-        const FFogTile* Target=nullptr,bool Ground=false);
+        const FFogTile* Target=nullptr,bool Ground=false,const FFogTile* Selected=nullptr,int32 Mount=INDEX_NONE);
     void CarryLimit(const FFogRunner& Who,int32& Space,float& Kg)const;
-    bool CollectExtra(int32 NodeId,int32 Kind,bool Wear=false);
-    bool ReleaseExtra(int32 Kind,int32 Container=INDEX_NONE,int32 QuickSlot=INDEX_NONE,int32 BagTile=INDEX_NONE);
+    bool CollectExtra(int32 NodeId,int32 Kind,bool Wear=false,const FFogTile* Selected=nullptr);
+    bool ReleaseExtra(int32 Kind,int32 Container=INDEX_NONE,int32 QuickSlot=INDEX_NONE,int32 BagTile=INDEX_NONE,const FFogTile* Place=nullptr);
     bool MoveReserve(int32 Kind,int32 Index,int32 BagTile=INDEX_NONE,const FFogTile* Drop=nullptr);
     bool ReorderReserve(int32 From,int32 To);
     bool LoadMag(FFogRunner& Who);
+    bool SelectPrimary(bool FromMenu);
+    void ExchangePrimaries(FFogRunner& Who);
     bool FillMag(FFogRunner& Who);
     bool ReadyAmmo(FFogRunner& Who,int32 K);
     bool SortBag(FFogRunner& Who);
@@ -129,7 +134,7 @@ public:
     bool bArrivalSound=false;
     void Recycle(int32 Id);
     bool TakeOne(FFogRunner& Who,int32 Item);
-    bool Stow(int32 Item,int32 BagTile=INDEX_NONE);
+    bool Stow(int32 Item,int32 BagTile=INDEX_NONE,const FFogTile* Place=nullptr);
     bool CanLeaveHome(const FFogRunner& Who)const;
     FString Prompt()const;
     FString GateNote(int32 Gate,const FFogRunner& Who)const;
@@ -137,7 +142,7 @@ public:
     bool Open(int32 Gate,const FFogRunner& Who)const;
     void Use(int32 Id);
     void Action(int32 Id,EFogActivity Kind);
-    void Isolate(int32 Id);
+    void BreakAway(int32 Id);
     void SignalCue(const FFogRunner& Source,FName Key,float Volume,float Pitch=1.f)const;
     void Pulse(int32 Id);
     void Tool(int32 Id);
@@ -150,7 +155,7 @@ public:
     void ApplyCargo(FFogRunner& Who);
     bool CanTake(const FFogRunner& Who,int32 Item)const;
     void Plan(int32 Id);
-    void Tag(int32 Victim,int32 From);
+    void Tag(int32 Victim,int32 From,EFogZone Zone=EFogZone::Front,int32 Family=0,int32 Rating=0,int32 Style=INDEX_NONE);
     float TimeLeft()const{return R().Limit-R().Elapsed;}
 
 private:

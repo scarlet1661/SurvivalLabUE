@@ -12,7 +12,7 @@ namespace FogStore
         static const FIntPoint Equipment[]={{4,2},{2,3},{2,2},{3,2},{2,2},{1,2},{2,1},{2,2}};
         static_assert(UE_ARRAY_COUNT(Equipment)==Slots&&UE_ARRAY_COUNT(Goods)==Gear);
         if(Id<0||Id>=Kinds)return FIntPoint(0,0);
-        FIntPoint D=(Id==Cloth||Id==Regulator)?FIntPoint(2,1):Id<Gear?Goods[Id]:IsGear(Id)?Equipment[SlotOf(Id)]:
+        FIntPoint D=IsPlate(Id)?FIntPoint(2,2):(Id==Cloth||Id==Regulator)?FIntPoint(2,1):Id<Gear?Goods[Id]:IsGear(Id)?Equipment[SlotOf(Id)]:
             (IsMag(Id)||Id==Water||Id==Belt)?FIntPoint(1,2):Id==Mail?FIntPoint(2,1):FIntPoint(1,1);
         if(Turned)Swap(D.X,D.Y);
         return D;
@@ -36,17 +36,21 @@ namespace FogStore
             static constexpr float Weights[]={.68f,.25f,1.24f,.63f};
             return Weights[Id-Parts];
         }
+        if(IsLens(Id))return Id==Lenses?.21f:.43f;
+        if(IsPlate(Id))return 1.1f+.45f*(Id-Plates);
         if(IsMag(Id))return .19f+.014f*Rounds(Id);
         if(IsBox(Id))return .014f*Rounds(Id);
         if(Id==Water||Id==Patch||Id==Belt)
             return URidgePack::Mass(Id==Water?ERidgeItem::Canteen:Id==Patch?ERidgeItem::Patch:ERidgeItem::Scanner);
         return Id==Mail?1.4f:Id==Echo?.7f:0.f;
     }
-    int32 OutfitModel(int32 Slot,int32 Tier)
+    int32 OutfitModel(int32 Slot,int32 Tier,int32 Mod,int32 Sight)
     {
         static constexpr int32 Models[]={13,12,16,17,18,19,20,21};
         if(Slot<0||Slot>=Slots)return INDEX_NONE;
         if(Tier<0&&Slot==Primary)return 42;
+        if(Slot==Primary&&Tier>0&&Tier<=3&&Sight>0&&Sight<=2&&Mod>=0&&Mod<=2)return 65+(Sight-1)*9+Mod*3+Tier-1;
+        if(Slot==Primary&&Tier>0&&Tier<=3&&Mod>0&&Mod<=2)return 52+(Mod-1)*3+Tier-1;
         return Tier==3?34+Slot:Tier==2?26+Slot:Models[Slot];
     }
     FString Variant(int32 Slot,int32 Tier)
@@ -70,6 +74,9 @@ namespace FogStore
         if(Id>=0&&Id<Gear)return Id;
         if(IsGear(Id))return OutfitModel(SlotOf(Id),GradeOf(Id));
         if(IsPart(Id))return 43+Id-Parts;
+        if(IsLens(Id))return 63+Id-Lenses;
+        if(IsPlate(Id))return 49+Id-Plates;
+        if(IsAlternate(Id))return 58+2*(Family(Id)-1)+int(IsBox(Id));
         if(IsMag(Id))return 22;
         if(IsBox(Id))return 23;
         return Id==Water?24:Id==Patch?25:Id==Belt?22:Id==Echo?7:Id==Mail?15:-1;
@@ -78,7 +85,7 @@ namespace FogStore
     {
         static const TCHAR* Names[]={TEXT("主武器"),TEXT("背包"),TEXT("防护背心"),TEXT("战术胸挂"),
             TEXT("头盔"),TEXT("耳机"),TEXT("面罩"),TEXT("保险箱")};
-        return Slot>=0&&Slot<Slots?Names[Slot]:TEXT("");
+        return Slot==OtherPrimary?TEXT("另一把主武器"):Slot>=0&&Slot<Slots?Names[Slot]:TEXT("");
     }
     const TCHAR* Grade(int32 Rank)
     {
@@ -94,8 +101,14 @@ namespace FogStore
             return PartsName[Id-Parts];
         }
         if(IsGear(Id))return Variant(SlotOf(Id),GradeOf(Id));
-        if(IsMag(Id))return FString::Printf(TEXT("弹匣  %d / 12"),Rounds(Id));
-        if(IsBox(Id))return FString::Printf(TEXT("散装弹药  × %d"),Rounds(Id));
+        if(IsLens(Id))return SightName(Id-Lenses+1);
+        if(IsPlate(Id))
+        {
+            static const TCHAR* Models[]={TEXT("港勤插板"),TEXT("巡行插板"),TEXT("岩灰插板")};
+            return Models[Id-Plates];
+        }
+        if(IsMag(Id))return Rounds(Id)?FString::Printf(TEXT("%s匣  %d/12"),Series(Family(Id)).Name,Rounds(Id)):FString(TEXT("空弹匣"));
+        if(IsBox(Id))return FString::Printf(TEXT("%s弹  × %d"),Series(Family(Id)).Name,Rounds(Id));
         return Id==Water?TEXT("水袋"):Id==Patch?TEXT("急救包"):Id==Belt?TEXT("随身弹袋"):
             Id==Echo?TEXT("回声匣"):Id==Mail?TEXT("中转箱"):TEXT("");
     }
@@ -108,9 +121,9 @@ namespace FogStore
         {
         case Primary:return Rank<0?TEXT("旧式步枪    效能 60%"):FString::Printf(TEXT("步枪    效能 %d%%"),85+15*Rank);
         case Pack:return FString::Printf(TEXT("%d 格    %d kg"),PackSize(Rank),LoadKg(Rank));
-        case Vest:return FString::Printf(TEXT("护甲值  +%d"),Rank*25);
+        case Vest:return FString::Printf(TEXT("本体 %d 级   耐久 %d    双插槽"),GuardClass(Kind(Vest,Rank)),Endurance(Kind(Vest,Rank)));
         case Rig:return FString::Printf(TEXT("快取空间  %d 格"),RigCells(Rank));
-        case Helmet:return FString::Printf(TEXT("减伤  %d%%"),Rank*6);
+        case Helmet:return FString::Printf(TEXT("头部防护 %d 级    耐久 %d"),GuardClass(Kind(Helmet,Rank)),Endurance(Kind(Helmet,Rank)));
         case Headset:return FString::Printf(TEXT("听觉提示  %d m"),14+Rank*7);
         case Mask:return FString::Printf(TEXT("浓雾时体力消耗  -%d%%"),Rank*20);
         case Safe:return FString::Printf(TEXT("保护  %d × %d 格    失败保留"),SafeWidth(Rank),SafeCells(Rank)/SafeWidth(Rank));
@@ -124,8 +137,11 @@ namespace FogStore
     }
     int32 ShopCost(int32 Id)
     {
-        if(Id==Full)return 160;
-        if(Id==Box)return 90;
+        if(Id==Mag)return 70;
+        if(IsLens(Id))return Id==Lenses?380:860;
+        if(IsPlate(Id))return Id==Plates?245:Id==Plates+1?660:0;
+        if(IsMag(Id)&&Rounds(Id)==12)return 70+Series(Family(Id)).Price;
+        if(IsBox(Id)&&Rounds(Id)==12)return Series(Family(Id)).Price;
         return IsGear(Id)&&GradeOf(Id)==1?Price(SlotOf(Id)):0;
     }
     int32 Resale(int32 Id)
@@ -138,7 +154,10 @@ namespace FogStore
             return Prices[Id-Parts];
         }
         if(IsGear(Id))return Price(SlotOf(Id))*GradeOf(Id)*3/10;
-        return IsMag(Id)?24+4*Rounds(Id):IsBox(Id)?4*Rounds(Id):0;
+        if(IsLens(Id))return Id==Lenses?140:310;
+        if(IsPlate(Id))return Id==Plates?90:Id==Plates+1?240:430;
+        const int Per=Family(Id)==1?10:Family(Id)==2?7:4;
+        return IsMag(Id)?24+Per*Rounds(Id):IsBox(Id)?Per*Rounds(Id):0;
     }
     const FPattern& Pattern(int32 Slot,int32 To)
     {
@@ -184,7 +203,7 @@ bool FFogGrid::Place(const FFogTile& T)
 bool FFogGrid::Move(int32 Index,int32 Cell,bool Turn)
 {
     if(!Tiles.IsValidIndex(Index))return false;
-    const FFogTile Next(Tiles[Index].Kind,Cell,Turn);
+    const FFogTile Next(Tiles[Index].Kind,Cell,Turn,Tiles[Index].State);
     if(!Fits(Next,Index))return false;
     Paint(Tiles[Index],INDEX_NONE);Tiles[Index]=Next;Paint(Next,Index);
     return true;
@@ -227,9 +246,13 @@ int32 FFogGrid::Arrange(const TArray<int32>& Wanted,const TArray<FFogTile>& Save
 
 float FFogEquipment::Load()const
 {
-    float Kg=0;
-    for(int Slot=0;Slot<FogStore::Slots;++Slot)
-        if(Rank[Slot])Kg+=FogStore::Mass(FogStore::Kind(Slot,FMath::Max(Rank[Slot],1)));
+    float Kg=0,Adjustment=0;
+    for(int Slot=0;Slot<FogStore::WearSlots;++Slot)
+    {
+        if(!Rank[Slot])continue;
+        Kg+=FogStore::Mass(FogStore::Kind(Slot,FMath::Max(Rank[Slot],1)));
+        Adjustment+=Details[Slot].MassDelta();
+    }
     for(int K:Pouches)Kg+=FogStore::Mass(K);
-    return Kg;
+    return Kg+Adjustment;
 }

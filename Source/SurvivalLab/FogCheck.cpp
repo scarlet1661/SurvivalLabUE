@@ -188,7 +188,7 @@ void ARidgeController::FogBench()
             if(!Guard(S.Caches.Num()==35&&Run->Points.Num()==45&&S.Runners.Num()==5+Grade*2,TEXT("playable map, 35 cases, five exits, grade population")))return;
             Require(S.Active()==S.Runners.Num()&&S.Runners[1].Body->GetClass()==Ch->GetClass()&&S.Runners[1].Body->Pack()->bScanner,TEXT("active rivals use the shared rig and equipment"));
             Require(!Ch->Pack()->bScanner&&!Me.bEquipped&&!Me.bHasPack&&!Ch->Pack()->Occupied()&&!Ch->Pack()->Capacity&&
-                !Me.Charge&&!Me.Shield&&Me.Module<0&&S.Caches[0].Equipment==Fog::FieldSet,TEXT("unarmed new arrival, equipment in field only"));
+                !Me.Charge&&!Me.CarrierLeft()&&Me.Module<0&&S.Caches[0].Equipment==Fog::FieldSet,TEXT("unarmed new arrival, equipment in field only"));
             Require(Ch->IsSilver()==Appearance&&Ch->GetMesh()->GetSkeletalMeshAsset()==Ch->BodyAsset&&
                     S.Runners[1].Body->BodyAsset->GetFName()==TEXT("SK_PatrolBase")&&!S.Runners[1].Body->IsSilver(),
                     TEXT("map travel restores player preference, opponents keep the original body"));

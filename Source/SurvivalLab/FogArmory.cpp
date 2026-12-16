@@ -5,6 +5,7 @@
 int32 FFogLedger::Count(int32 K)const
 {
     if(K<0||K>=FogStore::Owned)return 0;
+    if(K>=FogStore::Plates)return Supplies[K-FogStore::Plates];
     if(FogStore::IsPart(K))return Parts[K-FogStore::Parts];
     return K<FogStore::Device?Stock[K]:K<FogStore::Gear?Modules[K-FogStore::Device]:Equipment[K-FogStore::Gear];
 }
@@ -14,7 +15,7 @@ int32 FFogLedger::Total()const
 }
 TArray<int32> FFogLedger::Contents()const
 {
-    TArray<int32> All=Stock;All.Append(Modules);All.Append(Equipment);All.Append(Parts);return All;
+    TArray<int32> All=Stock;All.Append(Modules);All.Append(Equipment);All.Append(Parts);All.Append(Supplies);return All;
 }
 int32 FFogLedger::OverflowKind()const
 {
@@ -29,6 +30,8 @@ bool FFogLedger::Placed()const
     if(!Grid.Restore(Shelves))return false;
     auto Left=Contents();
     for(const auto& T:Shelves)if(!Left.IsValidIndex(T.Kind)||--Left[T.Kind]<0)return false;
+    auto Unassigned=Left;
+    for(const auto& T:WaitingDetails)if(--Unassigned[T.Kind]<0)return false;
     // Unplaced counts are a recovery queue, never an extra invisible stash.
     for(int K=0;K<Left.Num();++K)if(Left[K]&&Grid.Insert(K))return false;
     return true;
@@ -43,6 +46,9 @@ void FFogLedger::Arrange(bool Sort)
         FFogGrid Sorted(FogStore::DepotWidth,Capacity());
         if(Sorted.Arrange(Counts,{})<=WaitingNow)Grid=MoveTemp(Sorted);
     }
+    TArray<FFogTile> Previous=MoveTemp(Shelves);
+    Previous.Append(WaitingDetails);WaitingDetails.Reset();
+    FogStore::RestoreSpecs(Previous,Grid.Tiles,&WaitingDetails);
     Shelves=MoveTemp(Grid.Tiles);
 }
 void FFogLedger::GrantStock()
@@ -52,7 +58,7 @@ void FFogLedger::GrantStock()
     Equipment[Full-Gear]=3;Equipment[Box-Gear]=2;
     Arrange();
 }
-FString FFogLedger::Key()const
+FString FFogLedger::V5Key()const
 {
     FString S=FString::Printf(TEXT("Fog5|%s|%d|%d|%d"),*V4Key(),Journal,Recipe,Workshop);
     for(int32 V:Parts)S+=FString::Printf(TEXT("|%d"),V);
@@ -77,8 +83,8 @@ bool UFogVoyage::CanBorrow()const
     using namespace FogStore;
     int Need=(BestRank(Primary)?0:Price(Primary))+(BestRank(Pack)?0:Price(Pack));
     bool Magazine=false,Supply=false;
-    for(int K=Mag;K<=Box;++K)if(Ledger.Count(K)){Magazine|=IsMag(K);Supply|=Rounds(K)>0;}
-    Need+=!Magazine?ShopCost(Full):!Supply?ShopCost(Box):0;
+    for(int K=Mag;K<Owned;++K)if((IsMag(K)||IsBox(K))&&Ledger.Count(K)){Magazine|=IsMag(K);Supply|=Rounds(K)>0;}
+    Need+=!Magazine?(Supply?ShopCost(Mag):ShopCost(Full)):!Supply?ShopCost(Box):0;
     return Ledger.Credits<Need;
 }
 bool UFogVoyage::Borrow()
@@ -91,16 +97,33 @@ bool UFogVoyage::Borrow()
     Report=TEXT("已借用旧步枪、6 发弹药和小背包。归还时保留战利品。");
     return true;
 }
-bool UFogVoyage::Choose(int32 I,int32 Rank)
+bool UFogVoyage::Choose(int32 I,int32 Rank,int32 Tile)
 {
     Load();
     using namespace FogStore;
-    if(Suspended()||I<0||I>=Slots||Rank<0||Rank>3)return false;
+    if(Suspended()||I<0||I>=WearSlots||Rank<0||Rank>3)return false;
     if(Rank&&!Ledger.Count(Kind(I,Rank))){Report=TEXT("仓库没有这一档装备。");return false;}
+    if(Rank&&Tile!=INDEX_NONE&&(!Ledger.Shelves.IsValidIndex(Tile)||Ledger.Shelves[Tile].Kind!=Kind(I,Rank)))return false;
     if(Selected.Borrowed())Selected=FFogEquipment{};
     if(I==Rig&&Selected.Used()>RigCells(Rank))
     {Report=TEXT("快取空间不足，请先取下备用弹匣或弹药。");return false;}
-    Selected.Rank[I]=Rank;
+    auto Next=Selected;
+    Next.Rank[I]=Rank;
+    Next.Details[I]=!Rank?FFogSpec{}:Tile>=0?Ledger.Shelves[Tile].State:Ledger.PreferredPiece(Kind(I,Rank));
+    if(!Next.Rank[Primary]&&Next.Rank[OtherPrimary])Next.FlipPrimaries();
+    if(!Next.Rank[Primary])Next.bSecondActive=false;
+    if(!Next.OwnsPair(Ledger))
+    {
+        if(Tile!=INDEX_NONE||!Rank||FamilySlot(I)!=Primary)
+        {Report=TEXT("这件实物已选入另一槽。");return false;}
+        auto Free=Ledger;
+        const int Other=I==Primary?OtherPrimary:Primary;
+        if(!Free.Withdraw(Kind(Primary,Next.Rank[Other]),Next.Details[Other])||!Free.Count(Kind(Primary,Rank)))
+        {Report=TEXT("仓库中没有第二件该档装备。");return false;}
+        Next.Details[I]=Free.PreferredPiece(Kind(Primary,Rank));
+        if(!Next.OwnsPair(Ledger))return false;
+    }
+    Selected=MoveTemp(Next);
     Report=FString(Rank?TEXT("已选  "):TEXT("已卸下  "))+Name(I);
     return true;
 }
@@ -119,15 +142,26 @@ bool UFogVoyage::ChooseSet()
     using namespace FogStore;
     Load();if(Suspended())return false;
     Selected=FFogEquipment{};
-    for(int I=0;I<Slots;++I)Selected.Rank[I]=BestRank(I);
-    const int Limit=RigCells(Selected.Rank[Rig]);
-    for(int K=Full;K>=Mag&&Selected.Used()+2<=Limit;--K)
+    for(int I=0;I<Slots;++I)
     {
+        Selected.Rank[I]=BestRank(I);
+        if(Selected.Rank[I])Selected.Details[I]=Ledger.PreferredPiece(Kind(I,Selected.Rank[I]));
+    }
+    const int Limit=RigCells(Selected.Rank[Rig]);
+    for(int Count=12;Count>=0;--Count)for(int Type=0;Type<(Count?Families:1);++Type)
+    {
+        const int K=Supply(Type,Count);
         for(int N=Ledger.Count(K);N>0&&Selected.Used()+2<=Limit&&Selected.Pouches.Num()<2;--N)
             Selected.Pouches.Add(K);
     }
-    for(int K=Box;K>=Ammo;--K)
-        if(Ledger.Count(K)&&Selected.Used()+1<=Limit){Selected.Pouches.Add(K);break;}
+    const int Wanted=Selected.Pouches.IsEmpty()?0:Family(Selected.Pouches[0]);
+    bool Added=false;
+    for(int J=0;J<Families&&!Added;++J)for(int N=12;N>0;--N)
+    {
+        const int K=Supply((Wanted+J)%Families,N,true);
+        if(Ledger.Count(K)&&Selected.Used()+1<=Limit)
+        {Selected.Pouches.Add(K);Added=true;break;}
+    }
     Report=Selected.Empty()?TEXT("仓库中没有可用装备。"):TEXT("已选库存中最高档装备，可逐件更换。");
     return !Selected.Empty();
 }
@@ -137,13 +171,14 @@ bool UFogVoyage::FitReady()const
     if(Selected.Borrowed())
     {
         if(!CanBorrow()||Selected.Rank[Primary]!=-1||Selected.Rank[Pack]!=-1||!Selected.Pouches.IsEmpty()||Kit||Module>=0)return false;
-        for(int I=2;I<Slots;++I)if(Selected.Rank[I])return false;
+        for(int I=2;I<WearSlots;++I)if(Selected.Rank[I])return false;
         return true;
     }
-    for(int I=0;I<Slots;++I)
+    if(!Selected.OwnsPair(Ledger))return false;
+    for(int I=0;I<WearSlots;++I)
     {
         const int N=Selected.Rank[I];
-        if(N<0||N>3||(N&&!Ledger.Count(Kind(I,N))))return false;
+        if(N<0||N>3||(N?!Ledger.HasPiece(Kind(I,N),Selected.Details[I]):!Selected.Details[I].Plain()))return false;
     }
     if(Selected.Used()>RigCells(Selected.Rank[Rig]))return false;
     for(int K:Selected.Pouches)if((!IsMag(K)&&!IsBox(K))||Algo::Count(Selected.Pouches,K)>Ledger.Count(K))return false;
@@ -157,7 +192,8 @@ bool UFogVoyage::Buy(int32 K)
     if(Suspended()||Cost<=0)return false;
     if(Ledger.Credits<Cost){Report=TEXT("余额不足。出售库存或检查救济资格。");return false;}
     auto Next=Ledger;
-    ++Next.Equipment[K-Gear];Next.Credits-=Cost;Next.Arrange();
+    if(!Next.Deposit(K))return false;
+    Next.Credits-=Cost;Next.Arrange();
     if(Next.Waiting())Next.Arrange(true);
     if(Next.Waiting()){Report=TEXT("仓库装不下，请先整理或扩容。");return false;}
     if(!Commit(Next))return false;
@@ -177,11 +213,14 @@ bool UFogVoyage::Forge(int32 SlotId,int32 To)
     auto Next=Ledger;
     if(Next.Recipe==After)Next.Recipe=-1;
     Next.Stock[P.A]-=P.Need;--Next.Stock[P.B];Next.Credits-=P.Cost;
-    --Next.Equipment[Before-Gear];++Next.Equipment[After-Gear];
-    for(auto& T:Next.Shelves)if(T.Kind==Before){T.Kind=After;break;}
-    const bool Wear=Selected.Rank[SlotId]==To-1;
+    const int Mount=SlotId==Primary&&Selected.Rank[Primary]!=To-1&&Selected.Rank[OtherPrimary]==To-1?OtherPrimary:SlotId;
+    const bool Wear=Selected.Rank[Mount]==To-1;
+    const FFogSpec Spec=Wear?Selected.Details[Mount]:Ledger.PreferredPiece(Before);
+    const int At=FindPiece(Next.Shelves,Before,Spec);
+    if(At>=0){Next.Shelves[At].Kind=After;--Next.Units(Before);++Next.Units(After);}
+    else if(!Next.Withdraw(Before,Spec)||!Next.Deposit(After,Spec))return false;
     if(!Commit(Next))return false;
-    if(Wear)Selected.Rank[SlotId]=To;
+    if(Wear){Selected.Rank[Mount]=To;Selected.Details[Mount]=Spec;}
     Report=TEXT("升级成功    ")+Label(After);return true;
 }
 bool UFogVoyage::Trade(int32 K,int32 Index)
@@ -189,16 +228,28 @@ bool UFogVoyage::Trade(int32 K,int32 Index)
     using namespace FogStore;
     Load();if(Suspended()||K<0||K>=Owned||!Ledger.Count(K))return false;
     if(Index>=0&&(!Ledger.Shelves.IsValidIndex(Index)||Ledger.Shelves[Index].Kind!=K))return false;
-    if(IsGear(K)&&Selected.Rank[SlotOf(K)]==GradeOf(K)&&Ledger.Count(K)==1)
-    {Report=TEXT("此装备已选入配装，请先卸下。");return false;}
+    FFogSpec Spec;
+    if(Index>=0)Spec=Ledger.Shelves[Index].State;
+    else if(IsGear(K)||IsPlate(K))
+    {
+        Spec=Ledger.PreferredPiece(K);
+        if(Ledger.OverflowKind()==K)
+        {
+            const int I=Ledger.WaitingDetails.IndexOfByPredicate([K](const auto& T){return T.Kind==K;});
+            Spec=I>=0?Ledger.WaitingDetails[I].State:FFogSpec{};
+        }
+    }
+    if(Spec.Sight){Report=TEXT("请先在整备台取下瞄具。");return false;}
+    if(Spec.Mod){Report=TEXT("请先在整备台恢复原装，再出售。");return false;}
+    if(Spec.Loaded()){Report=TEXT("请先取下防弹衣中的插板。");return false;}
     if((IsMag(K)||IsBox(K))&&Algo::Count(Selected.Pouches,K)>=Ledger.Count(K))
     {Report=TEXT("弹药已选入配装，请先卸下。");return false;}
     auto Next=Ledger;
-    if(K<Device)--Next.Stock[K];
-    else if(K<Gear)--Next.Modules[K-Device];
-    else if(IsPart(K))--Next.Parts[K-Parts];
-    else --Next.Equipment[K-Gear];
-    if(Index>=0)Next.Shelves.RemoveAt(Index);
+    if(Index>=0){Next.Shelves.RemoveAt(Index);--Next.Units(K);}
+    else if(!Next.Withdraw(K,Spec))return false;
+    if(IsGear(K)&&((Selected.Rank[SlotOf(K)]==GradeOf(K)&&!Next.HasPiece(K,Selected.Details[SlotOf(K)]))||
+        (SlotOf(K)==Primary&&!Selected.OwnsPair(Next))))
+    {Report=TEXT("这件装备已选入配装，请先卸下。");return false;}
     Next.Credits+=Resale(K);
     if(!Commit(Next))return false;
     if(K>=Device&&K<Gear&&Module==K-Device&&!Ledger.Count(K))Module=-1;
@@ -211,31 +262,39 @@ bool UFogVoyage::Sort()
     if(Next.Shelves!=Ledger.Shelves&&!Commit(Next))return false;
     Report=Ledger.Waiting()?FString::Printf(TEXT("已整理，仍有 %d 件待入库。"),Ledger.Waiting()):FString(TEXT("已整理，全部入库。"));return true;
 }
-bool UFogVoyage::Refill()
+bool UFogVoyage::Refill(int32 Preferred)
 {
     using namespace FogStore;
     Load();if(Suspended()||Selected.Borrowed())return false;
     auto Next=Ledger;
     auto Plan=Selected.Pouches;
     int Changed=0;
-    for(int M=Mag;M<Full;++M)
+    if(Preferred<INDEX_NONE||Preferred>=Families)return false;
+    for(int Type=0;Type<Families;++Type)
     {
-        while(Next.Count(M)>0)
+        if(Preferred>=0&&Type!=Preferred)continue;
+        for(int N=0;N<12;++N)
         {
-            int B=Box;while(B>=Ammo&&!Next.Count(B))--B;
-            if(B<Ammo)break;
-            int Used=FMath::Min(Full-M,Rounds(B));
-            --Next.Equipment[M-Gear];++Next.Equipment[M+Used-Gear];--Next.Equipment[B-Gear];
-            if(Used<Rounds(B))++Next.Equipment[B-Used-Gear];
-            for(auto& T:Next.Shelves)if(T.Kind==M){T.Kind=M+Used;break;}
-            if(Used<Rounds(B))for(auto& T:Next.Shelves)if(T.Kind==B){T.Kind=B-Used;break;}
-            int I=Plan.IndexOfByKey(M);if(I>=0)Plan[I]=M+Used;
-            I=Plan.IndexOfByKey(B);
-            if(I>=0){if(Used==Rounds(B))Plan.RemoveAt(I);else Plan[I]=B-Used;}
-            Changed+=Used;
+            const int M=Supply(Type,N);
+            while(Next.Count(M)>0)
+            {
+                int Left=12;
+                while(Left>0&&!Next.Count(Supply(Type,Left,true)))--Left;
+                if(!Left)break;
+                const int B=Supply(Type,Left,true),Used=FMath::Min(12-N,Left);
+                const int Refilled=Supply(Type,N+Used),Rest=Supply(Type,Left-Used,true);
+                --Next.Units(M);++Next.Units(Refilled);--Next.Units(B);
+                if(Rest>=0)++Next.Units(Rest);
+                for(auto& T:Next.Shelves)if(T.Kind==M){T.Kind=Refilled;break;}
+                if(Rest>=0)for(auto& T:Next.Shelves)if(T.Kind==B){T.Kind=Rest;break;}
+                int I=Plan.IndexOfByKey(M);if(I>=0)Plan[I]=Refilled;
+                I=Plan.IndexOfByKey(B);
+                if(I>=0){if(Rest<0)Plan.RemoveAt(I);else Plan[I]=Rest;}
+                Changed+=Used;
+            }
         }
     }
-    if(!Changed){Report=TEXT("需要未满的弹匣和备用弹药。");return false;}
+    if(!Changed){Report=TEXT("需要未满的弹匣和匹配的弹药。");return false;}
     if(!Commit(Next))return false;
     Selected.Pouches=MoveTemp(Plan);
     Report=FString::Printf(TEXT("仓库弹匣已补入 %d 发。"),Changed);return true;
