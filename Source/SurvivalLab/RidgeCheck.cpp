@@ -95,7 +95,10 @@ void ARidgeController::Bench(float Dt)
 {
     if(Stage==9999)return;
     Overall+=Dt;Elapsed+=Dt;
-    if(Overall>(bFogCheck?225.f:90.f)){Require(false,FString::Printf(TEXT("timeout stage %d"),Stage));EndBench();return;}
+    // The third delivery is scheduled at second 282. All other checks keep
+    // their existing budget. The observer still checks all three deadlines.
+    const bool ObserveThree=bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeLineContest"));
+    if(Overall>(ObserveThree?300.f:bFogCheck?225.f:90.f)){Require(false,FString::Printf(TEXT("timeout stage %d"),Stage));EndBench();return;}
     auto* Ch=Runner();if(!Ch||!Ch->Record()||!Ch->Pack())return;
 #if WITH_EDITOR
     RecordTrailFit(Ch->GetMesh(),Stage,Subtest,Overall);
@@ -117,6 +120,9 @@ void ARidgeController::Bench(float Dt)
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeTerrain")))ClimbBench();
     else if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeBasin")))BasinBench();
     else if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeCareer")))CareerBench();
+    else if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeLine")))LineBench();
+    else if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeLineWalk")))LineWalkBench();
+    else if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeLineContest")))LineContestBench();
     else if(bFogCheck)FogBench();
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeClimb")))ClimbBench();
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeStride")))StrideBench();

@@ -109,6 +109,8 @@ struct FRidgePose
     UPROPERTY(BlueprintReadOnly) float Carry=0;
     UPROPERTY(BlueprintReadOnly) float HandSide=1;
     UPROPERTY(BlueprintReadOnly) float Interact=0;
+    UPROPERTY(BlueprintReadOnly) float Guard=0;
+    UPROPERTY(BlueprintReadOnly) float Emit=0;
     UPROPERTY(BlueprintReadOnly) bool bFirst=false;
     UPROPERTY(BlueprintReadOnly) bool bPack=false;
     UPROPERTY(BlueprintReadOnly) float Up=0;

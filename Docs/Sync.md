@@ -1,4 +1,4 @@
-# 两台电脑共用一个 UE 工程
+# 多人共用同一个 UE 工程
 
 UE 共用私有仓库 [scarlet1661/SurvivalLabUE](https://github.com/scarlet1661/SurvivalLabUE)，默认分支 `main`。网页仓库和本地游戏存档各自保留。GitHub Desktop 通过提交、推送和拉取交换工程文件。
 
@@ -11,11 +11,19 @@ UE 共用私有仓库 [scarlet1661/SurvivalLabUE](https://github.com/scarlet1661
 
 引擎须各自在 Epic 获取。两边使用相同的 5.9.0 补丁和发行渠道，避免新版本写回资产后旧编辑器无法打开。源码引擎使用 [Epic 5.9.0-release](https://github.com/UnrealEngine/UnrealEngine/tree/5.9.0-release)，也可以通过环境变量 `UE59_ROOT` 指定 5.9 根目录。工程脚本会检查实际版本和构建回执。仓库不带 Epic 的引擎源码、个人注册表、项目缓存或存档。
 
+## 新成员第一次验收
+
+在 main 上拉取完整的 Content。0.7.0 基线含 4 张地图、155 个原生资源。新版可能增加文件，具体以当前提交的 Git LFS 清单和 CheckSync.cmd 结果为准。首次打开时部分旧资产会提示未记录引擎版本。先检查实际运行版本与资源加载情况，避免只为了消除提示批量重存其他人正在编辑的二进制资产。
+
+需要独立试玩时，用 `Tools\Package.ps1` 在本机生成 Win64 包。打开最外层的 SurvivalLab.exe，按 G 选演练，按 M 查看路线并按 Enter 追踪，回到整备页再次按 Enter 出击。完整操作见 [玩法和按键](../README.md)。新机器的仓库、角色选择和进度相互独立。
+
+准备同时开发时先从同一提交各建自己的分支。尤其是地图、蓝图和角色资源，同一文件同一时间只由一人编辑。提交后在私有仓库开合并请求，其他人在合入之后拉取 main。仓库可以直接用于编译游戏，未跟踪的 Import 原件只在重新制作对应资产时需要。
+
 ## 从旧工程升级
 
 先在 GitHub Desktop 检查 Changes 并保存现有工作，再拉取新版。打开工程前先构建新模块。旧包可以独立保留，切勿把旧的 Binaries、Intermediate、Saved 或打包成品从一台电脑复制给另一台。使用源码版时，Windows 开始菜单中的编辑器、Epic Launcher 的引擎列表以及实际工程目标是三处不同入口。双击仓库中的 OpenEditor.cmd 会核对已安装引擎、工程关联、模块构建编号和文件版本。
 
-0.6.2 的开发和打包使用 Epic Games Launcher 安装的 5.9.0（CL 61469031）。如未显式指定目录或设置 `UE59_ROOT`，脚本优先检测当前用户及全机安装的 Launcher 版本，再找注册过的 5.9。迁移后若仍有旧的 `UE59_ROOT`，请把它指向有效的 5.9 目录或取消该覆盖。脚本不会自动降级。
+0.7.0 的开发和打包使用 Epic Games Launcher 安装的 5.9.0（CL 61469031）。如未显式指定目录或设置 `UE59_ROOT`，脚本优先检测当前用户及全机安装的 Launcher 版本，再找注册过的 5.9。迁移后若仍有旧的 `UE59_ROOT`，请把它指向有效的 5.9 目录或取消该覆盖。脚本不会自动降级。
 
 源码版仍可显式指定。首次完整构建还需编译 ShaderCompileWorker，打包需有同版本的 UnrealPak、UnrealLightmass 和 BootstrapPackagedGame。无需同时安装两套引擎。
 
@@ -32,6 +40,6 @@ UE 共用私有仓库 [scarlet1661/SurvivalLabUE](https://github.com/scarlet1661
 1. 开工前保存本地工作，退出编辑器，再 Fetch origin、Pull origin。核对分支和提交。按需重编 C++，然后打开项目。
 2. 先约定谁改哪张地图、蓝图或骨骼。小改动轮流在 main 提交。需要同时制作时各用独立分支，保持每个二进制文件只有一个作者。合并并拉取同一个提交后两边才会对齐。变更进行中不要让云盘同步器覆盖项目或 .git。
 3. 编辑器 Save All 后退出。检查 Changes 中只有需要交接的源码、项目配置、Content 和说明，Commit 后 Push origin。另一方重复拉取并检查。遇到同名二进制冲突，分别保留两边资产，由作者在编辑器内合并后重新提交。
-4. 运行 Tools/SyncCheck.ps1 核对 git 提交、工作树、LFS 内容及编译工具。它只检查本地，不联网。若来源是解压包，按文件完整性检查，不能证明和远端是同一个提交。客户端实际运行、两人都能构建和相同提交是三种独立证据。
+4. 运行 Tools/SyncCheck.ps1 核对 git 提交、工作树、LFS 内容及编译工具。它只检查本地，不联网。若来源是解压包，按文件完整性检查，不能证明和远端是同一个提交。客户端实际运行、每位协作者都能构建和相同提交是三种独立证据。
 
 [GitHub Desktop 同步说明](https://docs.github.com/en/desktop/keeping-your-local-repository-in-sync-with-github/syncing-your-branch) · [大文件支持](https://docs.github.com/en/desktop/configuring-and-customizing-github-desktop/about-git-large-file-storage-and-github-desktop)

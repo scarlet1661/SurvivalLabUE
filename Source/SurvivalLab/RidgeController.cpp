@@ -136,7 +136,7 @@ void ARidgeController::SetCapture(bool On)
         GetWorld()->GetGameViewport()->SetMouseCaptureMode(EMouseCaptureMode::NoCapture);
     }
 }
-void ARidgeController::Notice(const FString& Text){Message=Text;MessageEnd=GetWorld()->GetTimeSeconds()+2.65f;}
+void ARidgeController::Notice(const FString& Text){Message=Text;MessageEnd=GetWorld()->GetRealTimeSeconds()+2.65f;}
 void ARidgeController::SetMix(float Level)
 {
     if(!FMath::IsFinite(Level))return;
@@ -157,7 +157,7 @@ void ARidgeController::SetupInputComponent()
         EKeys::Right,EKeys::Enter,EKeys::Delete,EKeys::Home,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,
         EKeys::MouseScrollUp,EKeys::MouseScrollDown,EKeys::Equals,EKeys::Hyphen,EKeys::V,EKeys::B,EKeys::R,
         EKeys::F6,EKeys::G,EKeys::I,EKeys::K,EKeys::N,EKeys::P,EKeys::T,EKeys::U,EKeys::Y,EKeys::Two,EKeys::Three,
-        EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::X,EKeys::LeftBracket,EKeys::RightBracket};
+        EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::X,EKeys::LeftBracket,EKeys::RightBracket};
     for(const FKey& K:Keys)
     {
         InputComponent->BindKey(K,IE_Pressed,this,&ARidgeController::Key).bExecuteWhenPaused=true;

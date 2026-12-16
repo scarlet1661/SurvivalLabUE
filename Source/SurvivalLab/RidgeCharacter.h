@@ -133,6 +133,7 @@ public:
     float LastLand=-1.f;
     float LastJump=-1.f;
     float LastInteract=-1.f;
+    float LastFieldSend=-10.f,ScreenRemaining=0.f;
     float FreeBlend=0;
     float CameraZ=154;
     float EyeHeightOffset=0;

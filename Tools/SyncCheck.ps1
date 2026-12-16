@@ -18,6 +18,14 @@ else { "MSVC $install" }
 foreach ($name in @('Maps\Fogline.umap','Maps\Ridge06.umap','Maps\NorthRidge.umap','Maps\TidalBasin.umap','Field\SM_BasinSheet.uasset','Field\SM_BasinQuay.uasset','Field\SM_FogDesk.uasset','Field\SM_FreightBundle.uasset','Field\T_Quarry_N.uasset','Field\T_Fir.uasset','Trail\SK_Trail06.uasset','Trail\T_FieldCloth.uasset','Trail\T_FieldThread_N.uasset','Trail\M_Trail_Ripstop.uasset','Trail\M_Trail_Shell.uasset','Trail\M_Trail_Visor.uasset','Trail\M_Trail_Hardware.uasset','Silver\SK_SilverH.uasset','Silver\SK_PracticeDummy.uasset','Blueprints\BP_PlayerCharacter.uasset','Blueprints\BP_GymMode.uasset','Audio\S_canopy.uasset')) {
     if (!(Test-Path -LiteralPath "$root\Content\Ridge\$name")) {throw "Missing $name"}
 }
+$fieldParts='Hauler Impeller Winch Spreader PostPack Checkpoint Hold LineClasp LineCradle Pass RailLeaf ReturnCar ScanFrame ServiceFill ServiceShell'.Split(' ')
+$lineCues='accept award return loss rail lift ridgewind ping send block guard door impact'.Split(' ')
+$lineRequired=@('Line\T_Districts.uasset','Line\T_Cargo.uasset')
+$lineRequired+=@($fieldParts | ForEach-Object {"Field\SM_$_.uasset"})
+$lineRequired+=@($lineCues | ForEach-Object {"Line\S_$_.uasset"})
+foreach ($name in $lineRequired) {
+    if (!(Test-Path -LiteralPath "$root\Content\Ridge\$name" -PathType Leaf)) {throw "Missing $name"}
+}
 $assets=@(Get-ChildItem -LiteralPath "$root\Content\Ridge" -File -Recurse|Where-Object {$_.Extension -in '.uasset','.umap'})
 foreach ($a in $assets) {
     $stream=[IO.File]::OpenRead($a.FullName)

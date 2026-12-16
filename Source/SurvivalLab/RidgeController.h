@@ -108,6 +108,10 @@ public:
     void RivalBench();
     void FogBench();
     void CareerBench();
+    void LineBench();
+    void LineContestBench();
+    void LineWalkBench();
+    void LineCircuitBench();
     void BasinBench();
     void RouteBench(bool Profile);
     void Inject(FKey Button,bool Down);
@@ -123,6 +127,11 @@ class SURVIVALLAB_API ARidgeHUD : public AHUD
     GENERATED_BODY()
 public:
     virtual void DrawHUD()override;
+    virtual void BeginPlay()override;
+    UPROPERTY(Transient) TObjectPtr<class UTexture2D> Vistas;
+    UPROPERTY(Transient) TObjectPtr<class UTexture2D> CargoSet;
+    void Vista(int32 Field,float X,float Y,float W,float H);
+    void StockArt(int32 Kind,float X,float Y,float Size);
     struct FHotspot{FVector2D P,Size; FKey Key; int32 Index=-1;};
     TArray<FHotspot> Buttons;
     bool DispatchClick(float X,float Y);
@@ -133,6 +142,12 @@ public:
     bool DrawFog(ARidgeController* PC,ARidgeCharacter* Ch);
     void EnterFog(ARidgeController* PC);
     void Depot(ARidgeController* PC);
+    void Departure(ARidgeController* PC);
+    void LinePlan(ARidgeController* PC);
+    void LineDisplay(ARidgeController* PC,AFogRun* Run);
+    void DirectionCue(ARidgeController* PC,AFogRun* Run);
+    void DistrictMap(ARidgeController* PC,AFogRun* Run);
+    void ReturnBook(ARidgeController* PC,AFogRun* Run);
     void Wash(float X,float Y,float W,float H,FLinearColor A,FLinearColor B,bool Vertical=false);
     void Mark(float X,float Y,float D,FLinearColor Tint);
     void CargoIcon(int32 Id,float X,float Y,float D,FLinearColor Tint);

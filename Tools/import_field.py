@@ -18,7 +18,7 @@ def load(p):
     return o
 # Permit a targeted reimport of shared station furniture without
 # resaving the unrelated Blender exports or their material overrides.
-names=data['meshes']
+names=[] if os.environ.get('RIDGE_AUDIO_ONLY')=='1' else data['meshes']
 only=os.environ.get('RIDGE_FIELD_MESH','')
 if only:
     if only not in names:raise ValueError('No such scene mesh: '+only)

@@ -8,13 +8,13 @@
 class AFogRun;
 class ARidgeCharacter;
 class ARidgeRivalController;
-enum class EFogPage : uint8 { Field, Depot, Warehouse, District, Inventory, Pause, Resolve, Confirm, Instructions, Contracts, Workshop, Transfer, Settings, SellConfirm, ExitGame };
+enum class EFogPage : uint8 { Field, Depot, Warehouse, District, Inventory, Pause, Resolve, Confirm, Instructions, Contracts, Workshop, Transfer, Settings, SellConfirm, ExitGame, LinePlan };
 enum class EFogActivity : uint8 { None, Search, Mend, Charge };
 enum class EFogOutcome : uint8 { Active, Evacuated, Lost, Expired, Abandoned };
 namespace Fog
 {
     inline constexpr int32 Slots=8, Guilds=3, Devices=4, Areas=5;
-    inline constexpr int32 Relay=35, Dispatch=36, Receipt=37, Echo=38, Forecast=39, West=40, East=41, North=42, Train=43, Air=44, Shuttle=50, FirstDrop=60;
+    inline constexpr int32 Relay=35, Dispatch=36, Receipt=37, Echo=38, Forecast=39, West=40, East=41, North=42, Train=43, Air=44, Shuttle=50, Broadcast=51, FirstDrop=60;
     inline constexpr float PulseSpeed=58000.f;
     struct FGoods { const TCHAR* Title; const TCHAR* Short; int32 Value,Cells; float Kg; };
     const FGoods& Goods(int32 Id);
@@ -48,10 +48,14 @@ struct FFogLedger
     UPROPERTY(SaveGame) TArray<int32> Completed;
     UPROPERTY(SaveGame) TArray<int32> Modules;
     UPROPERTY(SaveGame) int32 Delivery=-1;
+    UPROPERTY(SaveGame) int32 LineRuns=0;
     UPROPERTY(SaveGame) int32 HighStreak=0;
     UPROPERTY(SaveGame) int32 Streak=0;
     FFogLedger(){Stock.Init(0,Fog::Slots);Completed.Init(0,Fog::Guilds);Modules.Init(0,Fog::Devices);}
     int32 Standing()const;
+    int32 SaveFormat()const{return LineRuns>0?3:2;}
+    int32 BonusSpace()const{return LineRuns>=1?2:0;}
+    int32 SparePatch()const{return LineRuns>=3?1:0;}
     FString OldKey()const;
     bool Valid()const;
     FString Key()const;
@@ -98,6 +102,8 @@ struct FFogRunner
     int32 Id=0,Charge=12,Tags=0,Collected=0,Saves=0;
     int32 Exit=-1,ActivityNode=-1,Protected=-1,Order=0,Decision=0,Target=-1;
     int32 Switches=0,Actions=0;
+    float ScreenEnd=-10,ScreenReady=0,LastBlocked=-10,HeardAt=-1000;
+    int32 Blocked=0;
     float Link=100,Shield=0,Waiting=0,LastHit=-10,NextSignal=0,NextPlan=0,GoalStart=0,LastMoved=0;
     float ActivityLeft=0,ActivityTime=0,ToolReady=0;
     FVector Watched=FVector::ZeroVector;
@@ -105,9 +111,10 @@ struct FFogRunner
     TSet<int32> Visited;
     EFogActivity Activity=EFogActivity::None;
     EFogOutcome Outcome=EFogOutcome::Active;
-    bool bEcho=false,bRelayRead=false,bSpecial=false,bRecycled=false;
+    bool bMail=false,bEcho=false,bRelayRead=false,bSpecial=false,bRecycled=false;
     int32 AreaMask=0,Module=-1;
-    int32 Repacked=0;
+    int32 Repacked=0,Flight=0;
+    FVector Landing=FVector::ZeroVector;
     int32 CountAreas()const;
     int32 Variety()const;
     bool IsActive()const{return Outcome==EFogOutcome::Active;}
@@ -129,18 +136,36 @@ struct FFogTrace
     int32 Source;
     bool bTagged;
 };
+// There is exactly one orange waybill case in each district. Its fitted
+// insert moves from the cache to a single runner, to a loose drop or off-map.
+struct FFogLine
+{
+    int32 Leg=0,CacheId=-1,OperatorId=-1;
+    bool bScheduled=true,bVerified=false,bGone=false,bDelivered=false;
+    int32 Credit=0,SpeedPay=0;
+    float Charge=0,Deadline=-1,LastPing=-100,NextPing=0,NextBid=0,ReviewAt=0;
+    FVector Echo=FVector::ZeroVector;
+    bool bCheckIn=false;
+};
 struct FFogRound
 {
     bool bStarted=false,bAway=false,bPractice=true,bEnded=false,bSaved=false;
+    FFogLine Line;
     int32 Seed=0,Level=0,Kit=0,Focus=0,Bonus=0,Paid=0,ExitUsed=-1,MapId=0;
     int32 Contract=-1,Chapter=0,Outfit=-1,TaskReward=0,TravelReward=0;
-    int32 Freight=0,SupplyWave=0,SupplySite=0,NextSite=0;
+    int32 Freight=0,SupplyWave=0,SupplySite=0,NextSite=0,CalledIn=0;
     bool bIntroduction=true;
     int32 RelayBy=-1,EchoBy=-1,Decoder=-1,Hits=0,Sent=0,Blocks=0,AIHits=0,AILoot=0,Actions=0,Escaped=0;
     int32 NextSerial=Fog::FirstDrop,NextFocus=-1,Visitor=-1;
     FString NameOf(int32 Id)const{return Visitor>0&&Id==Visitor?TEXT("夜渡 · DUSK"):Fog::Call(Id);}
     float Elapsed=0,Limit=540,Decode=0,TrainAt=-1,AirAt=-1,SupplyAt=80,LastTag=-10,LastPing=-10,Trip=0;
     float AgeOnContact=0;
+    bool bManualTrack=false,bFork=false;
+    int32 MarkNode=-1;
+    float RecentLoot=-100,RecentLoss=-100,RecentBreak=-100;
+    int32 LastCache=-1,LastGain=0,LastOpponent=-1;
+    FVector LossAt=FVector::ZeroVector;
+    int32 MailCarrier()const;
     FVector Previous=FVector::ZeroVector;
     bool bSupply=false,bAnnounced=false;
     TArray<FFogCache> Caches;
@@ -167,6 +192,7 @@ public:
     FFogRound Round;
     TWeakObjectPtr<AFogRun> ActiveRun;
     bool bLoaded=false,bWriteBlocked=false,bPractice=false,bBackToCamp=true;
+    bool bTrackLine=false;
     int32 Level=0,Kit=0,MapId=0,Slot=-1;
     int32 Contract=0,Module=-1;
     float Volume=1,Sensitivity=1;

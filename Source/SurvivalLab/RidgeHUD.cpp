@@ -54,6 +54,12 @@ bool ARidgeHUD::DispatchClick(float X,float Y)
         if(D.X<0||D.Y<0||D.X>B.Size.X||D.Y>B.Size.Y)continue;
         if(auto* PC=Cast<ARidgeController>(PlayerOwner))
         {
+            if(B.Key==EKeys::F8)
+            {
+                if(auto* Run=PC->Fog();Run&&PC->Page==EFogPage::District)
+                    Run->Track(0,B.Index,true);
+                return true;
+            }
             if(B.Key==EKeys::F9){PC->Choice=B.Index;return true;}
             if(B.Key==EKeys::F10){PC->Selected=FMath::Clamp(int32((B.P.Y-(Height-584)*.5f-137)/48),0,5);return true;}
             if(B.Key==EKeys::SpaceBar){PC->bMouseSpace=true;PC->Key(B.Key);return true;}
@@ -79,7 +85,8 @@ void ARidgeHUD::DrawHUD()
     else if(PC->bBag)BagView(PC,Ch);
     else if(PC->bMenu||PC->bHelp)Guide(PC,Ch);
     else {InField(PC,Ch);if(Ch->View!=ERidgeCamera::Front||!Ch->bClose)EnterFog(PC);}
-    if(PC->MessageEnd>GetWorld()->GetTimeSeconds()&&!PC->bHelp&&!PC->bMenu)
+    if(PC->MessageEnd>GetWorld()->GetRealTimeSeconds()&&!PC->bHelp&&!PC->bMenu&&
+        !(PC->Page==EFogPage::Field&&PC->Fog()&&PC->Fog()->bReady&&PC->Fog()->Player().Exit>=0))
     {
         float At=PC->Page!=EFogPage::Field?Height-52:PC->bBag?Height-59:PC->Fog()?Height-149:Height-115;
         float W=FMath::Max(292.f,PC->Message.Len()*(PC->Fog()||PC->Page!=EFogPage::Field?15.f:9.4f)+44.f);

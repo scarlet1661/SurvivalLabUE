@@ -18,12 +18,10 @@ void AFogRun::TickRound(float Dt)
     S.Trip+=FVector::Dist2D(Here,S.Previous)*.01f;
     S.Previous=Here;
     if(S.Trail.IsEmpty()||FVector::DistSquared2D(Here,S.Trail.Last())>70*70)S.Trail.Add(Here);
-    if(S.Elapsed>=NextHint)
-    {
-        const int32 Id=Objective();
-        Hint=Path.To(Here,Spot(Id),Id<Fog::West||Id>=Fog::FirstDrop,false);
-        NextHint=S.Elapsed+.42f;
-    }
+    Admit();
+    ChooseCourier();
+    TickLine(Dt);
+    if(S.Elapsed>=NextHint)RefreshRoute();
     TickSupply();
     if(S.Decoder>=0&&S.Decode<12)
     {
@@ -53,11 +51,13 @@ void AFogRun::TickRound(float Dt)
         if(S.bEnded)return;
     }
     TickTransport();TickPulses(Dt);
+    if(!S.bEnded)AnimateScene(Dt);
 }
 void AFogRun::TickRunner(FFogRunner& Who,float Dt)
 {
     auto& S=R();
     auto* Body=Who.Body.Get();
+    Body->ScreenRemaining=FMath::Max(0.f,Who.ScreenEnd-S.Elapsed);
     const FVector Here=Body->FootPoint();
     const bool Walkable=Body->GetCharacterMovement()->IsMovingOnGround()&&!Body->Transit.IsBusy();
     if(Walkable)Who.LastSafe=Here;
@@ -82,7 +82,7 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
             {
                 C->bSearched=true;C->ClaimedBy=-1;
                 Who.ClearAction();Body->Cue(TEXT("snap"),.24f);
-                if(Who.Id==0)Notify(0,TEXT("搜索完成    /    再按 F 收取。"));
+                if(Who.Id==0&&Local)Local->MessageEnd=0;
             }
         }
         else if(Who.ActivityLeft<=0)
@@ -97,7 +97,7 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
         }
     }
     int32 Gate=-1;
-    if(Walkable&&(!Who.Cargo.IsEmpty()||Who.bEcho||Who.Order>=2))
+    if(Walkable&&HasLoad(Who))
     {
         for(int I=Fog::West;I<=Fog::Air;++I)
         {
@@ -126,7 +126,15 @@ void AFogRun::Resolve(FFogRunner& Who,EFogOutcome Status)
             Who.Id,int32(Status),Who.Collected,Who.Tags,S.Elapsed,Who.Switches,*AI->GetActionSummary());
         AI->StopRace();
     }
-    if(Status==EFogOutcome::Evacuated){++S.Escaped;S.News(S.NameOf(Who.Id)+TEXT(" 已撤离。"));}
+    if(Status==EFogOutcome::Evacuated)
+    {
+        if(Who.bMail)
+        {
+            Who.bMail=false;S.Line.bGone=true;S.Line.bCheckIn=false;S.Line.Charge=0;
+            S.News(TEXT("对手带走了中转箱")); Notify(0,TEXT("对手先一步送达    /    仍可带货撤离"));
+            if(S.Focus==7)Track(S.Contract>=0?6:HasLoad(Player())?1:0);
+        }
+        ++S.Escaped;S.News(S.NameOf(Who.Id)+TEXT(" 已撤离。"));}
     else
     {
         S.News(S.NameOf(Who.Id)+TEXT(" 信号离线。"));
@@ -167,6 +175,7 @@ void AFogRun::EndRound(EFogOutcome Outcome)
                 if(S.ExitUsed==Fog::Air)S.Bonus+=900;
             }
             Fog::Award(S,Me);
+            Fog::PayLine(S,Me);
             S.Pending.Credits+=S.Bonus;
             S.Pending.Best=FMath::Max(S.Pending.Best,Me.Value()+S.Bonus);
         }
@@ -180,6 +189,7 @@ void AFogRun::EndRound(EFogOutcome Outcome)
     Settle();
     Local->MessageEnd=0;
     Me.Body->Cue(Won?TEXT("seal"):TEXT("thud"),.38f);
+    FieldCue(Won?TEXT("return"):TEXT("loss"),.47f);
     Local->ViewPage(EFogPage::Resolve);
     UE_LOG(LogTemp,Display,TEXT("FOG_RESULT status=%d exit=%d practice=%d saved=%d time=%.2f loot=%d AI_goods=%d AI_hits=%d AI_out=%d"),
         int32(Outcome),S.ExitUsed,S.bPractice,S.bSaved,S.Elapsed,Me.Value(),S.AILoot,S.AIHits,S.Escaped);

@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Movement','Climb','Terrain','BasinClimb','Stride','Reel','Portrait','Pair','Route','Profile','Input','Audio','Rival','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace')][string]$Case='Movement',
+    [ValidateSet('Movement','Climb','Terrain','BasinClimb','Stride','Reel','Portrait','Pair','Route','Profile','Input','Audio','Rival','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Line','LineRead','LineWalk','LineContest')][string]$Case='Movement',
     [string]$Engine='',
     [string]$Game='',
     [int]$Width=1440,[int]$Height=810,
@@ -8,6 +8,8 @@ param(
     [ValidateRange(0,2)][int]$Rank=0,
     [ValidateSet(30,60,90,120)][int]$FixedRate=60,
     [switch]$NoFrames,
+    [switch]$Mix,
+    [switch]$Circuit,
     [switch]$Stops,
     [switch]$Geometry,
     [switch]$Fit,
@@ -16,6 +18,7 @@ param(
     [string]$Suffix=''
 )
 $ErrorActionPreference='Stop'
+if(($Mix -or $Circuit) -and $Case -ne 'LineWalk'){throw '-Mix and -Circuit require the LineWalk route'}
 if($Fit -and ($Game -or $Case -ne 'Movement')){throw '-Fit needs the editor Movement check'}
 $root=Split-Path -Parent $PSScriptRoot
 . "$PSScriptRoot\Engine59.ps1"
@@ -43,7 +46,7 @@ $script:running=[Collections.Generic.List[object]]::new()
 function Start-RidgeProcess([string]$Name,[string[]]$Extra,[bool]$Render=$false) {
     $log=Join-Path $logs ($Name+$Suffix+'.log')
     $paramsList=@($project)+$Extra+@('-unattended','-NoSplash','-NoSound','-NoLiveCoding','-NoLogWindow','-NoScreenMessages','-nosourcecontrol','-nop4','-NoSteam','-NoPause','-NoVSync','-NoLoadingScreen','-NoMovies','-Multiprocess','-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False',('-abslog="'+$log+'"'))
-    if($Case -eq 'Audio'){
+    if($Case -eq 'Audio' -or $Mix){
         $paramsList=@($paramsList | Where-Object {$_ -ne '-NoSound'})+@('-DeterministicAudio','-AudioMixer','-AllowAudioInCommandlet','-NoAudioThread','-ini:Engine:[Audio]:UnfocusedVolumeMultiplier=1.0')
     }
     if($Render){
@@ -86,6 +89,10 @@ try {
     } else {
         $which=@{Movement='-RidgeCheck';Climb='-RidgeClimb';Terrain='-RidgeFog';BasinClimb='-RidgeFog';Stride='-RidgeStride';Reel='-RidgeReel';Portrait='-RidgeReel';Route='-RidgeRoute';Profile='-RidgeProfile';Input='-RidgeInput';Audio='-RidgeAudio';Rival='-RidgeRival';Fog='-RidgeFog';Basin='-RidgeFog';Career='-RidgeFog';CareerRead='-RidgeFog';LedgerGuard='-RidgeFog';Recover='-RidgeRecover';Gates='-RidgeGates';Contest='-RidgeContest';Visitor='-RidgeContest';VisitorPlay='-RidgeFog'}[$Case]
         if($Case -in 'Signal','RouteRace'){$which='-RidgeContest'}
+        $lineCase=$Case -in 'Line','LineRead'
+        if($Case -eq 'LineWalk'){$which='-RidgeFog'}
+        if($Case -eq 'LineContest'){$which='-RidgeFog'}
+        if($lineCase){$which='-RidgeFog'}
         $paramsList=@('-game',$which)
         if($Fit){$paramsList+=@('-RidgeFit')}
         if($Appearance){
@@ -96,7 +103,22 @@ try {
             if($NoFrames){throw 'Portrait requires the renderer'}
             $paramsList+=@('-RidgePortrait')
         }
-        if($Case -in 'Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Terrain','BasinClimb'){
+        if($lineCase -or $Case -in 'LineContest','LineWalk','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Terrain','BasinClimb'){
+            if($Case -eq 'LineWalk'){
+                if(!$Suffix){throw 'Use a fresh test suffix'}
+                $paramsList+=@('-RidgeLineWalk')
+                if($Mix){$paramsList+=@('-RidgeLineMix')}
+                if($Circuit){$paramsList+=@('-RidgeCircuit')}
+            }
+            if($Case -eq 'LineContest'){
+                if(!$Suffix){throw 'Use a fresh test suffix'}
+                $paramsList+=@('-RidgeLineContest')
+            }
+            if($lineCase){
+                if(!$Suffix){throw 'Supply a fresh relay test suffix for isolation'}
+                $paramsList+=@('-RidgeLine')
+                if($Case -eq 'LineRead'){$paramsList+=@('-RidgeLineRead')}
+            }
             if($Case -in 'Career','CareerRead','LedgerGuard'){
                 $paramsList+=@('-RidgeCareer')
                 if($Case -eq 'LedgerGuard'){$paramsList+=@('-RidgeGuardLedger')}
@@ -108,7 +130,7 @@ try {
             if($Case -eq 'Signal'){$paramsList+=@('-RidgeSignal')}
             if($Case -eq 'RouteRace'){$paramsList+=@('-RidgeObserve')}
             # Each reader reopens only its own matching writer's proof slots.
-            $testSlot=if($Case -in 'Fog','Recover','VisitorPlay'){"Proof_$Suffix"}elseif($Case -in 'Career','CareerRead'){"Career_$Suffix"}else{"${Case}_$Suffix"}
+            $testSlot=if($Case -in 'Fog','Recover','VisitorPlay'){"Proof_$Suffix"}elseif($Case -in 'Career','CareerRead'){"Career_$Suffix"}elseif($lineCase){"Line_$Suffix"}else{"${Case}_$Suffix"}
             if($testSlot.Length -gt 48){throw 'Use a shorter test suffix to keep slot names unique.'}
             $paramsList+=@("-RidgeSlot=$testSlot","-RidgeGrade=$Rank")
             if($Case -in 'Visitor','VisitorPlay'){$paramsList+=@('-RidgeVisitor')}
@@ -119,7 +141,7 @@ try {
         if($Case -in 'Stride','Climb' -and $NoFrames){$paramsList+=@('-RidgeNoFrames')}
         if($Case -eq 'Stride' -and $Stops){$paramsList+=@('-RidgeStops')}
         if($Case -ne 'Profile'){$paramsList+=@('-UseFixedTimeStep',"-FPS=$FixedRate")}
-        $single=Start-RidgeProcess $Case $paramsList (!$NoFrames -and $Case -in 'Reel','Portrait','Profile','Route','Rival','Climb','Terrain','BasinClimb','Stride','Fog','Basin','Career','Gates','Contest','Visitor','VisitorPlay')
+        $single=Start-RidgeProcess $Case $paramsList (!$NoFrames -and $Case -in 'Reel','Portrait','Profile','Route','Rival','Climb','Terrain','BasinClimb','Stride','Fog','Basin','Career','Gates','Contest','Visitor','VisitorPlay','Line','LineRead','LineWalk','LineContest')
         Wait-RidgeProcess $single
     }
 } finally {

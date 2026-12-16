@@ -12,6 +12,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "EngineUtils.h"
+#include "Components/AudioComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
 
@@ -24,6 +25,7 @@ AFogRun::AFogRun()
 AFogPoint* AFogRun::Node(int32 Id)const{return Points.FindRef(Id).Get();}
 FVector AFogRun::Spot(int32 Id)const
 {
+    if(Id==Fog::Broadcast)return R().Line.Echo;
     if(Id==Fog::Forecast)return SupplyLocation();
     if(const auto* P=Node(Id))return P->GetActorLocation();
     return FVector::ZeroVector;
@@ -82,6 +84,8 @@ void AFogRun::BeginPlay()
 }
 void AFogRun::EndPlay(const EEndPlayReason::Type Why)
 {
+    if(IsValid(RotorSound))RotorSound->Stop();
+    if(IsValid(AirSound))AirSound->Stop();
     if(Voyage&&Voyage->ActiveRun.Get()==this)Voyage->ActiveRun.Reset();
     Super::EndPlay(Why);
 }
@@ -148,6 +152,9 @@ void AFogRun::Prepare()
         }
 #endif
         Round.Visitor=Fog::DrawVisitor(Round.Random,Fog::Skill(Round.Level).Count,Round.Level);
+        Round.Line.CacheId=Fog::LineNode(Round);
+        Round.Line.OperatorId=1;
+        Round.Line.NextBid=(Round.bIntroduction?23.f:15.f)-Round.Level*3.f;
         Round.SupplySite=(Round.Seed&0x7fffffff)%3;
         for(int32 I=0;I<35;++I)MakeCache(I,Spot(I));
         Round.Previous=Local->Runner()->FootPoint();
@@ -176,7 +183,12 @@ void AFogRun::Prepare()
     bReady=true;
     if(Round.MapId==1)TickTide();
     TickTransport();
-    Local->Notice(Restore?TEXT("已恢复本局    /    L  控制视角"):TEXT("向前寻找黄灯补给箱    /    F  搜索    M  地图"));
+    SetUpScene();
+    if(Restore&&Round.bAnnounced)TickSupply();
+    AnimateScene(0.f);
+    RefreshRoute();
+    Local->Notice(Restore?TEXT("已恢复本局    /    L  控制视角"):Round.Focus==7?
+        TEXT("已标记中转箱    /    F  搜索    8  接单"):TEXT("WASD  移动    /    靠近箱子按 F 搜索    M 地图"));
     UE_LOG(LogTemp,Display,TEXT("FOG_READY restored=%d actors=%d cases=%d points=%d solids=%d seed=%d visitor=%d"),
         Restore,Round.Runners.Num(),Round.Caches.Num(),Points.Num(),Path.Blocks.Num(),Round.Seed,Round.Visitor);
 }
@@ -195,14 +207,14 @@ void AFogRun::SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool Restore)
             const int32 N=Body->GetMesh()->GetMaterialIndex(Slot);
             if(N<0)continue;
             auto* Surface=Body->GetMesh()->CreateDynamicMaterialInstance(N);
-            FLinearColor Tone=Pigment[Who.Id];
+            FLinearColor Tone=Pigment[1+(Who.Id-1)%(UE_ARRAY_COUNT(Pigment)-1)];
             if(Rare)Tone=Slot==TEXT("Hair")?FLinearColor(.35f,.22f,.49f):FLinearColor(.097f,.135f,.206f);
             if(Surface)Surface->SetVectorParameterValue(TEXT("Palette"),Tone);
         }
     }
     const int32 Tier=Who.Id==0?Voyage->Ledger.Tier:Rare?3:R().Level;
     if(!Restore)Who.Module=Who.Id==0?R().Outfit:Rare?Fog::Coupler:R().Level>0?(Who.Id+R().Level)%Fog::Devices:-1;
-    Carry->Capacity=20+Tier*3+(Who.Module==Fog::Carrier?5:0);
+    Carry->Capacity=20+Tier*3+(Who.Id==0?Voyage->Ledger.BonusSpace():0)+(Who.Module==Fog::Carrier?5:0);
     Carry->MaxKg=17+Tier*2+(Who.Module==Fog::Carrier?3:0);
     if(Restore)
     {
@@ -222,7 +234,7 @@ void AFogRun::SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool Restore)
         if(Rare)Who.Cargo.Add(7);
         Carry->Change(ERidgeItem::Scanner,1);Carry->bScanner=true;
         Carry->Change(ERidgeItem::Canteen,1);
-        Carry->Change(ERidgeItem::Patch,(Kit==1?3:1)+(Who.Module==Fog::Spare?1:0));
+        Carry->Change(ERidgeItem::Patch,(Kit==1?3:1)+(Who.Id==0?Voyage->Ledger.SparePatch():0)+(Who.Module==Fog::Spare?1:0));
         Who.Shield=(Kit==2?40.f:0.f)+(Who.Module==Fog::Spare?24.f:0.f);
         Who.LastSafe=Body->FootPoint();
         Who.Watched=Who.LastSafe;Who.LastMoved=R().Elapsed;
@@ -240,7 +252,7 @@ void AFogRun::RestorePilot(int32 Id,bool Restore)
     static const FVector Entries[]={
         FVector(4820,100,93),FVector(-3750,-2450,93),FVector(3760,2420,93),FVector(650,-3675,93),
         FVector(-4310,2860,93),FVector(3950,-3180,93),FVector(-780,3710,93),FVector(1990,-536,93)};
-    const FVector P=Restore?Who.LastSafe+FVector(0,0,92):Entries[Id-1];
+    const FVector P=Restore?Who.LastSafe+FVector(0,0,92):Who.Flight>0?Who.Landing+FVector(0,0,93):Entries[Id-1];
     UWorld* World=GetWorld();
     auto* Mode=World->GetAuthGameMode<ARidgeGymMode>();
     const FRotator Rot=Restore?Who.Rotation:FRotator(0,(-P).Rotation().Yaw,0);
@@ -270,7 +282,7 @@ void AFogRun::RestorePilot(int32 Id,bool Restore)
     AI->StopRadius=25.f;
     AI->OnInteract.BindUObject(this,&AFogRun::Use,Id);
     AI->OnSignal.BindUObject(this,&AFogRun::Pulse,Id);
-    Who.NextPlan=R().Elapsed+.2f+Id*.09f;
+    Who.NextPlan=R().Elapsed+.2f+(Who.Flight?Id%3:Id)*.09f;
 }
 void AFogRun::Tick(float Dt)
 {
@@ -329,7 +341,7 @@ void AFogRun::ApplyCargo(FFogRunner& Who)
     if(!Who.Body.IsValid()||!Who.Body->Pack())return;
     auto* Carry=Who.Body->Pack();
     Carry->CargoKg=Who.KgTenths()*.1f;
-    Carry->CargoCells=Who.bEcho?1:0;
+    Carry->CargoCells=(Who.bEcho?1:0)+(Who.bMail?2:0);
     for(int Item:Who.Cargo)Carry->CargoCells+=Fog::Goods(Item).Cells;
 }
 bool AFogRun::CanTake(const FFogRunner& Who,int32 Item)const

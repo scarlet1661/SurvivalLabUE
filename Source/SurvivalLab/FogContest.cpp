@@ -1,4 +1,5 @@
 #include "FogRun.h"
+#include "FogCareer.h"
 #include "FogPoint.h"
 #include "RidgeCharacter.h"
 #include "RidgeRival.h"
@@ -23,9 +24,11 @@ void AFogRun::Plan(int32 Id)
     const bool ShouldBank=S.Level>=1&&(Reserve<28||Bag->Occupied()>=Bag->Capacity-3||
         (Who.Value()>=4000&&Who.Link<54&&Who.Shield<=0));
     const bool Ready=Who.Collected>=(6+Id%3*2)||Full||Who.Value()>=6100||TimeLeft()<55||ShouldBank;
-    const bool Loaded=Who.Cargo.Num()||Who.Order==2||Who.bEcho;
+    const bool Loaded=HasLoad(Who);
     const bool Return=Loaded&&(Ready||Who.Link<26+S.Level*7||Who.Decision>11);
-    int32 Goal=RivalContract(Who,Reserve);
+    int32 Goal=SupplyBid(Who,Reserve);
+    if(Goal<0)Goal=CourierBid(Who,Reserve);
+    if(Goal<0)Goal=RivalContract(Who,Reserve);
     if(Goal<0)
     {
         if(Return)Goal=NearestGate(Who);
@@ -88,12 +91,41 @@ void AFogRun::TickPilot(FFogRunner& Who)
     auto* AI=Who.Pilot.Get();
     auto* Ch=Who.Body.Get();
     if(!AI||!Ch||!Who.IsActive()||Ch->Transit.IsBusy()||Who.Activity!=EFogActivity::None)return;
+    const float Since=S.Elapsed-Who.LastHit;
+    if((AI->SkillRank>0||Who.bMail)&&Since>.42f-.065f*AI->SkillRank&&Since<1.32f&&
+        Who.Link<=55+6*AI->SkillRank&&Who.ScreenReady<=S.Elapsed&&Who.Charge>=3)Isolate(Who.Id);
     if(Who.Exit!=-1)
     {
         AI->Watch();
         return;
     }
-    if(AttendGoal(Who))return;
+    if(AtDesk(Who))
+    {
+        AI->Watch();Who.LastMoved=S.Elapsed;Who.NextPlan=S.Elapsed+.12f;return;
+    }
+    if(Who.bMail&&!S.Line.bVerified&&Near(Who)==Fog::NextDesk(S,Who))
+    {
+        Use(Who.Id); Who.NextPlan=0.f;
+        if(AtDesk(Who))return;
+    }
+    if(Who.Id==S.Line.OperatorId&&S.Elapsed>=S.Line.NextBid&&Who.Target>=0&&
+        !Who.bMail&&Who.Decision>0&&Who.Link+Who.Shield>=38&&TimeLeft()>40&&SupplyBid(Who,TimeLeft())<0)
+    {
+        const int32 Goal=CourierBid(Who,TimeLeft()-12);
+        if(Goal>=0&&Who.Target!=Goal)Plan(Who.Id);
+    }
+    if(Who.Target==Fog::Forecast&&Who.Flight>0&&Who.Link+Who.Shield>=39)
+    {
+        if(S.SupplyWave==Who.Flight&&S.NextFocus>=Fog::FirstDrop)
+        {
+            Plan(Who.Id);return;
+        }
+        if(S.bAnnounced&&S.SupplyWave+1==Who.Flight&&FVector::Dist2D(Ch->FootPoint(),SupplyLocation())<260.)
+        {
+            AI->Watch();Who.LastMoved=S.Elapsed;Who.NextPlan=S.Elapsed+.15f;return;
+        }
+    }
+    if(!Who.bMail&&AttendGoal(Who))return;
     if(Who.Charge<=0||(AI->SkillRank>0&&Who.Charge<=AI->SkillRank+1&&!AI->HasContact()&&S.Elapsed-Who.LastHit>1.7f))
     {Action(Who.Id,EFogActivity::Charge);return;}
     if(Who.Link<=Fog::Skill(S.Level,AI->bExpert).Recovery&&Ch->Pack()->Pieces(ERidgeItem::Patch)>0&&S.Elapsed-Who.LastHit>1.48f-.18f*AI->SkillRank)
@@ -108,7 +140,8 @@ void AFogRun::TickPilot(FFogRunner& Who)
     if(FVector::DistSquared2D(Here,Who.Watched)>104*104){Who.LastMoved=S.Elapsed;Who.Watched=Here;}
     if(Who.Target>=0)
     {
-        if(auto* C=S.Cache(Who.Target);C&&C->bSearched&&!C->Contents.IsEmpty()&&!Who.Visited.Contains(C->Serial)&&
+        if(auto* C=S.Cache(Who.Target);C&&C->bSearched&&
+            ((!C->Contents.IsEmpty()&&!Who.Visited.Contains(C->Serial))||(MailAt(C->Serial)&&HasCargoSpace(Who)))&&
             FVector::DistSquared2D(Here,C->Position)<=181*181&&C->ClaimedBy<0&&Near(Who)==C->Serial)
         {
             Use(Who.Id);
@@ -138,13 +171,32 @@ void AFogRun::TickPilot(FFogRunner& Who)
         Plan(Who.Id);
     }
 }
+void AFogRun::Isolate(int32 Id)
+{
+    auto& S=R();
+    if(!bReady||S.bEnded||!S.Runners.IsValidIndex(Id)||Local->Page!=EFogPage::Field)return;
+    auto& Who=S.Runners[Id];
+    auto* Body=Who.Body.Get();
+    if(!Who.IsActive()||!Body||Who.ScreenEnd>S.Elapsed)return;
+    if(Who.ScreenReady>S.Elapsed){Notify(Id,TEXT("隔离恢复中    /    ")+Fog::Time(Who.ScreenReady-S.Elapsed));return;}
+    if(Who.Activity!=EFogActivity::None||Body->Transit.IsBusy())
+    {Notify(Id,TEXT("请先完成当前动作。"));return;}
+    if(!Body->Pack()||!Body->Pack()->bScanner){Notify(Id,TEXT("未持用终端。"));return;}
+    if(Who.Charge<3){Notify(Id,TEXT("隔离需要 3 格电    /    R 补能"));return;}
+    Who.Charge-=3;
+    Who.ScreenEnd=S.Elapsed+2.4f;Who.ScreenReady=S.Elapsed+18.f;
+    Body->ScreenRemaining=2.4f;
+    SignalCue(Who,TEXT("guard"),.49f);
+    if(!Id)Local->MessageEnd=0;
+}
+
 void AFogRun::Pulse(int32 Id)
 {
     auto& S=R();
     if(!bReady||S.bEnded||!S.Runners.IsValidIndex(Id)||Local->Page!=EFogPage::Field)return;
     auto& Who=S.Runners[Id];
     auto* Body=Who.Body.Get();
-    if(!Who.IsActive()||!Body||Who.Activity!=EFogActivity::None||Who.NextSignal>S.Elapsed||
+    if(!Who.IsActive()||!Body||Who.Activity!=EFogActivity::None||Who.NextSignal>S.Elapsed||Who.ScreenEnd>S.Elapsed||
         Body->Transit.IsClimb()||!Body->Pack()||!Body->Pack()->bScanner)return;
     if(Who.Charge<=0){Action(Id,EFogActivity::Charge);return;}
     if(Id==0&&Body->View==ERidgeCamera::Front){Body->View=ERidgeCamera::Follow;Body->bClose=false;return;}
@@ -173,8 +225,8 @@ void AFogRun::Pulse(int32 Id)
     S.Pulses.Add(P);
     --Who.Charge;Who.NextSignal=S.Elapsed+(Body->bFreeLook?.255f:.176f);
     if(Id==0)++S.Sent;
-    Body->Cue(TEXT("clank"),.19f,S.Random.FRandRange(1.35f,1.6f));
-    Body->Cue(TEXT("tick"),.15f,S.Random.FRandRange(.91f,1.1f));
+    Body->LastFieldSend=Body->Clock();
+    SignalCue(Who,TEXT("send"),.69f,1.f+.013f*((Who.Charge+Id)%5-2));
 }
 void AFogRun::TickPulses(float Dt)
 {
@@ -216,6 +268,14 @@ void AFogRun::Tag(int32 Victim,int32 From)
     auto& Target=S.Runners[Victim];
     auto& Author=S.Runners[From];
     if(!Target.IsActive())return;
+    if(Target.ScreenEnd>S.Elapsed)
+    {
+        ++Target.Blocked;
+        if(S.Elapsed-Target.LastBlocked>.11f)SignalCue(Target,TEXT("block"),.46f);
+        Target.LastBlocked=S.Elapsed;
+        if(!From)Notify(0,S.NameOf(Victim)+TEXT("  正在隔离"));
+        return;
+    }
     const float Cost=24.f;
     const float Guard=FMath::Min(Cost,Target.Shield);Target.Shield-=Guard;
     Target.Link=FMath::Max(0.f,Target.Link-Cost+Guard);
@@ -225,13 +285,16 @@ void AFogRun::Tag(int32 Victim,int32 From)
     else ++S.AIHits;
     if(Victim==0)
     {
-        Target.Body->Cue(TEXT("thud"),.4f,1.1f);
-        Notify(0,S.NameOf(From)+TEXT(" 干扰了你的连接    /    H  修复"));
+        S.LossAt=Author.Body.IsValid()?Author.Body->FootPoint():Author.LastSafe;
+        S.RecentLoss=S.Elapsed; S.LastOpponent=From;
+        SignalCue(Target,TEXT("impact"),.64f);
+        const bool Available=Target.ScreenReady<=S.Elapsed&&Target.Charge>=3;
+        Notify(0,S.NameOf(From)+(Available?TEXT(" 干扰了连接    /    X 隔离    H 修复"):TEXT(" 干扰了连接    /    H 修复")));
     }
     if(Target.Link<=0)
     {
         ++Author.Tags;
-        if(From==0)Notify(0,S.NameOf(Victim)+TEXT(" 已离线。"));
+        if(From==0){S.RecentBreak=S.Elapsed;Notify(0,S.NameOf(Victim)+TEXT(" 已离线。"));}
         Resolve(Target,EFogOutcome::Lost);
     }
 }

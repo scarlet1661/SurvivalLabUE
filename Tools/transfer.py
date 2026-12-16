@@ -89,7 +89,7 @@ for s in (-1,1):
         box((s*5390,y,70),(82,448,141),stone,'Concrete')
         for i in (-1,1):box((s*5365,y+119*i,171),(10,11,337),iron)
     for z in [180,232,328]:pipe((s*5366,-3880,z),(s*5366,3880,z),4,iron,n=8)
-    for x in [-5060,-2750,0,2750,5060]:lamp((x,3480*s,0),-s)
+    for x in [-5060,-2750,-590,2750,5060]:lamp((x,3480*s,0),-s)  # clear both entry circles
 for x in [-4510,-1860,960,3800]:
     for s in [-1,1]:sign('NORTH  RIDGE',(x,246*s,.62),285,37,dye(pale,.84),X*s,-Y*s)
 apron(False)

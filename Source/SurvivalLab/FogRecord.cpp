@@ -44,8 +44,10 @@ namespace Fog
     }
     FString Call(int32 Id)
     {
-        static const TCHAR* Names[]={TEXT("Silver H"),TEXT("夜航"),TEXT("白鹭"),TEXT("遥灯"),TEXT("陆桥"),TEXT("冬青"),TEXT("鸢尾"),TEXT("青岚"),TEXT("折光")};
-        return Names[FMath::Clamp(Id,0,8)];
+        static const TCHAR* Names[]={TEXT("你"),TEXT("夜航"),TEXT("白鹭"),TEXT("遥灯"),TEXT("陆桥"),TEXT("冬青"),TEXT("鸢尾"),TEXT("青岚"),TEXT("折光"),
+            TEXT("南风"),TEXT("松柏"),TEXT("灰鲸"),TEXT("寒川"),TEXT("雨燕"),TEXT("陨星"),TEXT("灯塔"),TEXT("电台"),TEXT("黑潮")};
+        static_assert(UE_ARRAY_COUNT(Names)>=1+8+3*3);
+        return Names[FMath::Clamp(Id,0,int32(UE_ARRAY_COUNT(Names))-1)];
     }
     FString Site(int32 Id)
     {
@@ -56,6 +58,7 @@ namespace Fog
             case Receipt:return TEXT("编组回执 B");
             case Echo:return TEXT("回声舱");
             case Forecast:return TEXT("补给落点");
+            case Broadcast:return TEXT("上次广播");
             case West:return TEXT("西门 01");
             case East:return TEXT("东门 02");
             case North:return TEXT("北线应急口 03");
@@ -80,7 +83,7 @@ int32 FFogLedger::Quantity()const
 bool FFogLedger::Valid()const
 {
     if(Revision<0||Revision>=MAX_int32-1||Credits<0||Credits>1000000000||Expeditions<0||Expeditions>10000000||
-       Returns<0||Returns>Expeditions||Archive<0||Archive>Returns||Best<0||Best>2000000||
+       Returns<0||Returns>Expeditions||LineRuns<0||LineRuns>Returns||Archive<0||Archive>Returns||Best<0||Best>2000000||
        Tier<0||Tier>3||Locker<0||Locker>1||Stock.Num()!=Fog::Slots)return false;
     if(Completed.Num()!=Fog::Guilds||Modules.Num()!=Fog::Devices||Delivery< -1||Delivery>Returns||
         Streak<0||HighStreak<Streak||HighStreak>Returns)return false;
@@ -95,6 +98,7 @@ FString FFogLedger::Key()const
     FString S=FString::Printf(TEXT("Fog2|%s|%d|%d|%d"),*OldKey(),Delivery,HighStreak,Streak);
     for(int32 V:Completed)S+=FString::Printf(TEXT("|%d"),V);
     for(int32 V:Modules)S+=FString::Printf(TEXT("|%d"),V);
+    if(LineRuns>0)S+=FString::Printf(TEXT("|Line3|%d"),LineRuns);
     return FMD5::HashAnsiString(*S);
 }
 FString FFogLedger::OldKey()const
@@ -117,7 +121,7 @@ int32 FFogRunner::Count(int32 Idx)const
 }
 int32 FFogRunner::KgTenths()const
 {
-    float M=bEcho?.7f:0.f;for(int It:Cargo)M+=Fog::Goods(It).Kg;return FMath::RoundToInt(M*10);
+    float M=(bEcho?.7f:0.f)+(bMail?1.4f:0.f);for(int It:Cargo)M+=Fog::Goods(It).Kg;return FMath::RoundToInt(M*10);
 }
 void FFogRound::News(const FString& Text)
 {
@@ -154,13 +158,13 @@ static UFogSave* ReadFogSlot(const FString& Path)
     if(Data->Format==1)
     {
         auto& L=Data->Ledger;
-        if(Data->Stamp!=L.OldKey())return nullptr;
+        if(L.LineRuns||Data->Stamp!=L.OldKey())return nullptr;
         L.Completed.Init(0,Fog::Guilds);L.Modules.Init(0,Fog::Devices);
         L.Streak=L.HighStreak=0;L.Delivery=-1;
         // Upgrade in memory only. The old slot survives the first verified v2 write.
         Data->Stamp=L.Key();
     }
-    else if(Data->Format!=2||Data->Stamp!=Data->Ledger.Key())return nullptr;
+    else if(Data->Format!=Data->Ledger.SaveFormat()||Data->Stamp!=Data->Ledger.Key())return nullptr;
     return Data;
 }
 void UFogVoyage::Load()
@@ -214,10 +218,10 @@ bool UFogVoyage::Commit(FFogLedger Next)
     }
     Next.Revision++;
     auto* Out=CastChecked<UFogSave>(UGameplayStatics::CreateSaveGameObject(UFogSave::StaticClass()));
-    Out->Format=2;Out->Ledger=Next;Out->Stamp=Next.Key();
+    Out->Format=Next.SaveFormat();Out->Ledger=Next;Out->Stamp=Next.Key();
     if(!UGameplayStatics::SaveGameToSlot(Out,NewSlot,0)){Report=TEXT("未能写入仓库，请检查磁盘空间后重试。");return false;}
     auto* ReadBack=ReadFogSlot(NewSlot);
-    if(!ReadBack||ReadBack->Format!=2||ReadBack->Stamp!=Next.Key()){Report=TEXT("仓库写入后校验失败，请重试。");return false;}
+    if(!ReadBack||ReadBack->Format!=Next.SaveFormat()||ReadBack->Stamp!=Next.Key()){Report=TEXT("仓库写入后校验失败，请重试。");return false;}
     Ledger=Next;Slot=Other;Report.Reset();return true;
 }
 bool UFogVoyage::Sell(int32 Idx)
@@ -274,6 +278,10 @@ bool UFogVoyage::Start()
     Round.bPractice=bPractice;Round.Level=Level;Round.Kit=Kit;Round.MapId=MapId;Round.Paid=Payment;
     Round.Contract=Contract;Round.Chapter=Contract>=0?Ledger.Completed[Contract]:0;
     Round.Outfit=Module;
+    Round.Line.Leg=Fog::LineLeg(Ledger,MapId);
+    Round.Line.bScheduled=Round.Line.Leg==Ledger.LineRuns%3;
+    if(bTrackLine&&Round.Line.bScheduled){Round.Focus=7;Round.bManualTrack=true;}
+    bTrackLine=false;
     Round.Freight=Schedule;Round.bIntroduction=First;
     Round.Seed=FMath::Rand();Round.Random.Initialize(Round.Seed);
     Round.bStarted=true;Round.Limit=540-Level*60;

@@ -109,6 +109,19 @@ for name,body in (("BP_PlayerCharacter","Trail/SK_Trail06"),("BP_TrainingDummy",
         assert sounds[u.Name("wade%d"%i)]==assets["Audio/S_wade%d"%i],name
 for name in ("Field/SM_FreightBundle","Field/T_Quarry_N","Field/T_Fir","Field/T_RoadWear"):
     assert name in assets,name
+for name in "Hauler Impeller Winch Spreader PostPack Checkpoint Hold LineClasp LineCradle Pass RailLeaf ReturnCar ScanFrame ServiceFill ServiceShell".split():
+    assert isinstance(assets["Field/SM_"+name],u.StaticMesh),name
+for name in "accept award return loss rail lift ridgewind ping send block guard door impact".split():
+    wave=assets["Line/S_"+name]
+    assert isinstance(wave,u.SoundWave),name
+    assert bool(wave.get_editor_property('looping'))==(name in ('lift','ridgewind')),name
+for name in ('T_Districts','T_Cargo'):
+    sheet=assets["Line/"+name]
+    assert isinstance(sheet,u.Texture2D) and sheet.get_editor_property('never_stream'),name
+    assert sheet.get_editor_property('compression_settings')==u.TextureCompressionSettings.TC_EDITOR_ICON,name
+    assert sheet.get_editor_property('lod_group')==u.TextureGroup.TEXTUREGROUP_UI,name
+    for axis in ('address_x','address_y'):
+        assert sheet.get_editor_property(axis)==u.TextureAddress.TA_CLAMP,(name,axis)
 water=assets["Materials/M_Water"]
 params=set(map(str,u.MaterialEditingLibrary.get_vector_parameter_names(water)))
 assert {"Canal","Wake0","Wake1","Wake2","Wake3"}<=params,params
@@ -119,6 +132,11 @@ for name in levels:
     assert world and world.get_name()==name,name
     actors=actor_util.get_all_level_actors()
     assert len(actors)>1,name
+    if name=="NorthRidge":
+        lights=[a.get_actor_location() for a in actors if a.get_actor_label().startswith('Apron light ')]
+        for y in (-3480.,3480.):
+            assert sum((at-u.Vector(-590.,y,244.)).length()<.1 for at in lights)==1,y
+            assert all(abs(at.y-y)>185. or abs(at.x)>185. for at in lights),y
     if name=="TidalBasin":
         for tag,x,z in (("BasinWaterWest",-1800.,16.),("BasinWaterEast",1800.,.7)):
             sheets=[a for a in actors if a.actor_has_tag(tag)]

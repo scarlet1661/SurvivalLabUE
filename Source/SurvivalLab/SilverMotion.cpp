@@ -107,7 +107,7 @@ namespace
             // Fade out at the start of any action. Keep the support targets,
             // control rotation and capsule independent of the rest pose.
             const float RestBlend=bFieldKit&&!P.bFirst?Ease(1.f-1.8f*(P.Stride+P.Crouch+P.Prone+P.Slide+
-                P.Airborne+P.Landing+P.Dodge+P.Interact+P.Carry+P.Up+Up+FMath::Abs(P.Lean)+
+                P.Airborne+P.Landing+P.Dodge+P.Interact+P.Guard+P.Emit+P.Carry+P.Up+Up+FMath::Abs(P.Lean)+
                 FMath::Abs(P.Pivot)+FMath::Abs(P.Reach))):0.f;
             const float Shift=RestBlend*(1.62f+.47f*FMath::Sin(P.IdleTime*.88f));
             Hip+=FVector(-.81f*RestBlend,Shift,-.88f*RestBlend);
@@ -183,6 +183,9 @@ namespace
                 Palm=FMath::Lerp(Palm,Shoulder+FVector(L?-3:27,Side*18,L?-24:-12),P.Airborne);
                 Palm=FMath::Lerp(Palm,Shoulder+FVector(21+Swing*Step*15,Side*6,-26+Breath),Holding);
                 Palm=FMath::Lerp(Palm,Shoulder+FVector(34,Side*5,-13),P.Interact*(L?.35f:1.f));
+                const bool Device=Side*P.HandSide>0;
+                if(Device)Palm=FMath::Lerp(Palm,Shoulder+FVector(46,Side*3,-6),P.Emit);
+                Palm=FMath::Lerp(Palm,Shoulder+(Device?FVector(22,-Side*9,2):FVector(23,-Side*11,-13)),P.Guard);
                 Palm=FMath::Lerp(Palm,Hip+FVector(86+Side*Step*S*13,Side*22, -13+Lift*5),Low);
                 Palm=FMath::Lerp(Palm,Hip+FVector(14,Side*32,-15),P.Slide);
                 const float Grip=Wall.Grip[I]*Up;
@@ -263,6 +266,8 @@ void ARidgeCharacter::UpdatePose(float Dt)
     P.LookYaw=FreeYaw;
     P.bFirst=IsLocallyControlled()&&View==ERidgeCamera::Eye;
     P.Interact=Bell((Clock()-LastInteract)/.61f);
+    P.Guard=FMath::SmoothStep(0.f,.18f,FMath::Min(ScreenRemaining,2.4f-ScreenRemaining));
+    P.Emit=Bell((Clock()-LastFieldSend)/.32f);
     const URidgePack* B=Pack();
     P.bPack=B&&B->Occupied()>0;
     P.HandSide=B&&B->bLeftHand?-1.f:1.f;

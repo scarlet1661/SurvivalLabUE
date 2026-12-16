@@ -43,6 +43,7 @@ bool AFogRun::Stow(int32 Item)
     Bin->Contents.Add(Item);Bin->Returned.Add(Item);
     if(auto* P=Node(Bin->Serial))P->ShowStock(Bin->Contents.Num(),Bin->Serial>=Fog::FirstDrop&&!Bin->bSupply);
     ApplyCargo(W);
+    if(!HasLoad(W)&&R().Focus==1)Track(0);
     W.Body->Cue(TEXT("bag"),.18f);
     NextHint=0;
     Notify(0,TEXT("已放回箱内，其他行动员也能取走。"));

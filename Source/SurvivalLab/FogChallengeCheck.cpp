@@ -6,6 +6,7 @@
 #include "FogPoint.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Misc/CommandLine.h"
 
 #if !UE_BUILD_SHIPPING
@@ -24,15 +25,17 @@ void ARidgeController::GateBench()
         Require(Run->Near(Me)==I,FString::Printf(TEXT("approachable point %d"),I));
     };
     auto& L=Voyage()->Ledger;
+    // Isolate the gate timeline from all competitors, including later arrivals.
+    if(Stage||Elapsed>.43f)for(int I=1;I<S.Runners.Num();++I)
+    {
+        auto& Rival=S.Runners[I];
+        if(!Rival.IsActive())continue;
+        if(Rival.Pilot.IsValid())Rival.Pilot->StopRace();
+        if(Rival.Body.IsValid())Rival.Body->SetActorEnableCollision(false);
+        Rival.Outcome=EFogOutcome::Lost;
+    }
     if(Stage==0&&Elapsed>.43f)
     {
-        for(int I=1;I<S.Runners.Num();++I)
-        {
-            auto& Rival=S.Runners[I];
-            if(Rival.Pilot.IsValid())Rival.Pilot->StopRace();
-            if(Rival.Body.IsValid())Rival.Body->SetActorEnableCollision(false);
-            Rival.Outcome=EFogOutcome::Lost;
-        }
         Require(S.bPractice&&L.Revision==0,TEXT("test environment isolated from live storage"));
         Require(Run->Open(40,Me)&&Run->Open(41,Me)&&!Run->Open(42,Me)&&!Run->Open(43,Me)&&!Run->Open(44,Me),TEXT("exact gate defaults"));
         Require(Run->GateTime(40)==7&&Run->GateTime(41)==7&&Run->GateTime(42)==4&&Run->GateTime(43)==4&&Run->GateTime(44)==3,TEXT("distinct dwell requirements"));
@@ -85,6 +88,9 @@ void ARidgeController::GateBench()
     else if(Stage==6&&S.Elapsed>S.AirAt+.22f)
     {
         Require(Run->Open(44,Me),TEXT("air pickup opens after fourteen seconds"));
+        Require(Run->AirTaxi&&Run->AirTaxi->IsVisible()&&Run->TaxiFans.Num()==4&&
+            FVector::Dist2D(Run->AirTaxi->GetComponentLocation(),Run->Spot(44))<1,
+            TEXT("the independent pickup is physically at the boarding point"));
         At(44);Advance();
     }
     else if(Stage==7&&Elapsed>1.1f)
@@ -101,6 +107,8 @@ void ARidgeController::GateBench()
     else if(Stage==9&&S.Elapsed>S.TrainAt+69.2f)
     {
         Require(!Run->Open(43,Me)&&Run->Spot(50).X<-12200,TEXT("train leaves and closes boarding"));
+        Require(S.Active()==1,TEXT("isolated gate clock also excludes the incoming rivals"));
+        Require(!Run->AirTaxi->IsVisible(),TEXT("transport departure follows the expired air ticket"));
         Require(S.bSupply&&S.Cache(S.NextFocus)&&S.Cache(S.NextFocus)->Contents.Contains(7),TEXT("supply event creates loot in the world"));
         At(42);Advance();
     }

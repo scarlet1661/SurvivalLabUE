@@ -65,8 +65,8 @@ void AFogRun::TickTide()
 }
 FVector AFogRun::SupplyLocation()const
 {
-    static const FVector Pads[]={FVector(810,1290,0),FVector(3000,-1530,0),FVector(-3000,1390,0)};
-    static const FVector BasinPads[]={FVector(-2420,553,0),FVector(2480,-2349,0),FVector(572,-1510,0)};
+    static const FVector Pads[]={FVector(800,1380,0),FVector(3000,-1530,0),FVector(-3000,1390,0)};
+    static const FVector BasinPads[]={FVector(-2410,810,0),FVector(2480,-2349,0),FVector(572,-1510,0)};
     const int32 Index=(R().SupplySite+R().SupplyWave)%UE_ARRAY_COUNT(Pads);
     return R().MapId==1?BasinPads[Index]:Pads[Index];
 }
@@ -79,11 +79,11 @@ void AFogRun::TickSupply()
     if(Seconds<24&&!S.bAnnounced)
     {
         S.bAnnounced=true;NextHint=0;
-        S.News(TEXT("补给预计 24 秒后到达。"));
-        Notify(0,FString::Printf(TEXT("补给将抵达%s   /   M 追踪"),Fog::District(Fog::Area(Ground),S.MapId)));
+        S.News(TEXT("补给预计 24 秒后到达，可能有新对手进场。"));
+        Notify(0,FString::Printf(TEXT("补给将抵达%s   /   注意进场对手    M 追踪"),Fog::District(Fog::Area(Ground),S.MapId)));
         Player().Body->Cue(TEXT("tick"),.21f,.73f);
     }
-    if(Seconds<=6.f&&!Parcel)
+    if(Seconds<=13.f&&!Parcel)
     {
         Parcel=GetWorld()->SpawnActor<AFogPoint>(AFogPoint::StaticClass(),Ground+FVector(0,0,1400),FRotator::ZeroRotator);
         if(Parcel)
@@ -93,8 +93,10 @@ void AFogRun::TickSupply()
     }
     if(Parcel)
     {
-        const float T=FMath::Clamp(Seconds/6.f,0.f,1.f);
-        Parcel->SetActorLocation(Ground+FVector(42*FMath::Sin(7*T),95*T,1410*T*(.56f+.44f*T)));
+        // Approach and descent share the same position as the aircraft and its cable.
+        const float T=FMath::SmoothStep(0.f,6.f,Seconds);
+        const float In=FMath::SmoothStep(6.f,13.f,Seconds);
+        Parcel->SetActorLocation(Ground+FVector(-7300*In,64*T*(1-T),1140*T+740*In));
     }
     if(Seconds>0)return;
     S.bSupply=true;S.NextFocus=S.NextSerial++;

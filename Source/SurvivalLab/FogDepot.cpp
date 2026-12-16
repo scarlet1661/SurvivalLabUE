@@ -1,6 +1,5 @@
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
-#include "RidgeCharacter.h"
 #include "FogRun.h"
 #include "FogCareer.h"
 #include "FogStyle.h"
@@ -12,96 +11,11 @@ void ARidgeHUD::Depot(ARidgeController* PC)
     const auto* V=PC->Voyage();
     if(!V)return;
     const auto& L=V->Ledger;
-    const auto& S=V->Round;
     const bool Dormant=V->Suspended();
     const float X=(Width-1210)*.5f,Y=(Height-658)*.5f;
     const int32 ChoiceIndex=PC->Choice;
-    if(PC->Page==EFogPage::Depot)
-    {
-        const float LeftEdge=FMath::Max(54.f,X-12),RightEdge=Width-LeftEdge;
-        const float A=RightEdge-361;
-        const float Mid=Width*.5f;
-        const int32 Difficulty=Dormant?S.Level:V->Level;
-        const int32 Job=Dormant?S.Contract:V->Contract;
-        const int32 Kit=Dormant?S.Kit:V->Kit;
-        const int32 Tool=Dormant?S.Outfit:V->Module;
-        const bool Practice=Dormant?S.bPractice:V->bPractice;
-        const int32 Chapter=Dormant?S.Chapter:Job>=0?L.Completed[Job]:0;
-        const auto& Work=Fog::ContractInfo(Job,Chapter);
-        const FLinearColor None(.006f,.008f,.007f,0),Edge(.006f,.008f,.007f,.985f);
-        Wash(0,0,LeftEdge+319,Height,Edge,FLinearColor(.006f,.008f,.007f,.885f));
-        Wash(LeftEdge+319,0,Mid-LeftEdge-319,Height,FLinearColor(.006f,.008f,.007f,.885f),None);
-        Wash(Mid,0,A-Mid,Height,None,FLinearColor(.006f,.008f,.007f,.92f));
-        Wash(A,0,Width-A,Height,FLinearColor(.006f,.008f,.007f,.92f),Edge);
-        Wash(0,0,Width,103,Veil,None,true);
-        Wash(0,Height-164,Width,164,None,Carbon,true);
-        Mark(LeftEdge,Y+1,52,Brass);
-        Label(TEXT("雾线撤离"),LeftEdge+75,Y-2,44,Ivory);
-        static const FString EngineLine=TEXT("FOGLINE     /     UE ")+FEngineVersion::Current().ToString(EVersionComponent::Patch);
-        Label(EngineLine,LeftEdge+78,Y+49,16,Paper);
-        const bool Basin=(Dormant?S.MapId:V->MapId)==1;
-        Label(Basin?TEXT("行动区      02"):TEXT("行动区      01"),LeftEdge,Y+120,16,Brass);
-        if(!Dormant)Box(LeftEdge+163,Y+106,170,42,TEXT("D    切换区域"),EKeys::D);
-        Label(Basin?TEXT("沉泵湾"):TEXT("北岭转运站"),LeftEdge,Y+151,36,Ivory);
-        Label(Basin?TEXT("TIDAL BASIN    /    双渠轮灌，过桥避水"):TEXT("NORTH RIDGE     /     铁路货场"),LeftEdge,Y+203,16,Ash);
-        Ink(LeftEdge,Y+245,LeftEdge+333,Y+245,Rule);
-        Label(TEXT("环境"),LeftEdge,Y+274,17,Ash);
-        Label(Fog::Grade(Difficulty),LeftEdge+66,Y+266,27,Difficulty==2?Warm:Ivory);
-        if(!Dormant)
-        {
-            Box(LeftEdge+212,Y+260,57,42,TEXT("<"),EKeys::Left);
-            Box(LeftEdge+276,Y+260,57,42,TEXT(">"),EKeys::Right);
-        }
-        const int32 Odds=Fog::VisitorChance(Difficulty);
-        Label(FString::Printf(TEXT("行动员  %d       夜渡  %d%%       %s"),Fog::Skill(Difficulty).Count,Odds,
-              *Fog::Time(Dormant?S.Limit-S.Elapsed:540-Difficulty*60)),LeftEdge,Y+323,18,Paper);
-        const int32 Flow=Dormant?S.Freight:L.Returns%3;
-        const bool Intro=Dormant?S.bIntroduction:Fog::Intro(L,V->MapId);
-        Label(Intro?TEXT("首程西门开放，东门常开"):Flow==0?TEXT("西门查两区取货，东门常开"):
-            Flow==1?TEXT("西门查南线回执，东门常开"):TEXT("西门查中继及 8 kg 货限，东门常开"),LeftEdge,Y+358,17,Ash);
-        Ink(LeftEdge,Y+401,LeftEdge+333,Y+401,Rule);
-        Label(Fog::Sponsor(Job),LeftEdge,Y+427,17,Brass);
-        Label(Work.Name,LeftEdge,Y+456,26,Ivory);
-        if(Job>=0)Label(TEXT("+ ")+Credit(Work.Reward+Difficulty*240),LeftEdge+209,Y+461,18,Paper);
-        Label(Work.Text,LeftEdge,Y+503,16,Ash);
-        if(!Dormant)Box(LeftEdge,Y+550,333,47,TEXT("Q      选择委托"),EKeys::Q);
-        else Label(TEXT("行动暂停中，继续后保留计时和物资。"),LeftEdge,Y+555,16,Warm);
-        Label(TEXT("仓库余额"),A,Y+5,16,Ash);
-        Label(Credit(L.Credits),A,Y+29,30,Ivory);
-        if(!Dormant)Box(A+190,Y+10,171,48,TEXT("Tab    管理仓库"),EKeys::Tab);
-        Label(FString::Printf(TEXT("撤离  %d / %d      连续  %d      声望  %d"),L.Returns,L.Expeditions,L.Streak,L.Standing()),A,Y+85,17,Paper);
-        Ink(A,Y+128,RightEdge,Y+128,Rule);
-        Label(TEXT("携行配置"),A,Y+153,16,Brass);
-        Label(Loadout(Kit),A,Y+182,27,Ivory);
-        if(!Dormant)
-        {
-            Box(A+240,Y+176,57,42,TEXT("<"),EKeys::Up);
-            Box(A+304,Y+176,57,42,TEXT(">"),EKeys::Down);
-        }
-        const int32 Slots=20+L.Tier*3+(Tool==Fog::Carrier?5:0);
-        const int32 Weight=17+L.Tier*2+(Tool==Fog::Carrier?3:0);
-        const int32 Patches=(Kit==1?3:1)+(Tool==Fog::Spare?1:0),Shield=(Kit==2?40:0)+(Tool==Fog::Spare?24:0);
-        Label(FString::Printf(TEXT("修复贴 × %d      护盾 %d      水袋 × 1"),Patches,Shield),A,Y+231,17,Paper);
-        Label(FString::Printf(TEXT("空间  %d 格      负重  %d kg      保险仓  %d"),Slots,Weight,L.Locker),A,Y+263,17,Ash);
-        if(!Dormant)Box(A,Y+306,361,46,Tool>=0?FString(TEXT("R     工坊    /    "))+Fog::Recipe(Tool).Name:TEXT("R     工坊    /    未装配组件"),EKeys::R);
-        else Label(TEXT("已锁定本局携行配置"),A,Y+317,17,Paper);
-        Ink(A,Y+379,RightEdge,Y+379,Rule);
-        if(!Dormant)Box(A,Y+405,361,44,Practice?TEXT("G    演练     切换为正式行动"):TEXT("G    正式行动     切换为演练"),EKeys::G,Practice);
-        else Label(Practice?TEXT("演练暂停中"):TEXT("正式行动暂停中"),A,Y+411,21,Warm);
-        Label(Dormant?TEXT("退出游戏会丢失暂停的行动。"):Practice?TEXT("演练不扣费，战利品不入库。"):
-            Tool>=0?TEXT("出击消耗组件，失败会丢失未保护物资。"):TEXT("撤离后入库，失败会丢失未保护物资。"),A,Y+461,16,Ash);
-        Label(Dormant?TEXT("继续不会重复收费"):TEXT("本次费用      ")+Credit(V->Fee()),A,Y+501,19,Paper);
-        ActionButton(A,Y+535,361,64,Dormant?TEXT("Enter      继续行动"):Practice?TEXT("Enter      开始演练"):TEXT("Enter      出击"),EKeys::Enter);
-        const bool Silver=PC->Runner()&&PC->Runner()->IsSilver();
-        Box(Mid-163,Y+620,326,43,Silver?TEXT("V    切换外观    /    Silver H"):TEXT("V    切换外观    /    06 行动员"),EKeys::V);
-        Box(LeftEdge,Y+620,197,43,TEXT("F6    基地训练场"),EKeys::F6);
-        Box(RightEdge-180,Y+620,180,43,TEXT("P    设置与退出"),EKeys::P);
-        if(!V->Report.IsEmpty()&&PC->MessageEnd<=GetWorld()->GetTimeSeconds())
-        {
-            Panel(Mid-240,Y+543,480,43,Carbon);Label(V->Report,Mid,Y+554,17,Warm,true);
-        }
-        return;
-    }
+    if(PC->Page==EFogPage::Depot){Departure(PC);return;}
+    if(PC->Page==EFogPage::LinePlan){LinePlan(PC);return;}
     const float R=X+1168;
     auto Feedback=[&]()
     {
@@ -120,7 +34,7 @@ void ARidgeHUD::Depot(ARidgeController* PC)
             const auto& Item=Fog::Goods(I);
             const auto Tint=L.Stock[I]?Ivory:Ash;
             SelectRow(X+29,T,658,46,I,ChoiceIndex);
-            CargoIcon(I,X+43,T+9,28,I>=6?Warm:Paper);
+            StockArt(I,X+40,T+2,42);
             Label(Item.Title,X+86,T+10,19,Tint);Label(Item.Short,X+263,T+14,15,Ash);
             Label(Format(Item.Value),X+344,T+12,17,Tint);
             Label(Format(L.Stock[I]),X+457,T+12,17,Tint);
@@ -137,7 +51,7 @@ void ARidgeHUD::Depot(ARidgeController* PC)
             FString::Printf(TEXT("%s  × 2      库存 %d     /     %s"),Fog::Goods(Wanted).Title,L.Stock[Wanted],*Credit(Fog::Offer(L))),B,Y+149,18,Paper);
         Box(B,Y+190,437,46,Delivered?TEXT("本期已交付"):TEXT("V    交付两件"),EKeys::V,!Delivered&&L.Stock[Wanted]>=2);
         Label(TEXT("携行改装"),B,Y+269,23,Ivory);
-        Label(FString::Printf(TEXT("背包  %d 格    /    %d kg       扩容等级 %d"),L.Tier*3+20,L.Tier*2+17,L.Tier),B,Y+311,18,Paper);
+        Label(FString::Printf(TEXT("背包  %d 格    /    %d kg       扩容等级 %d"),L.Tier*3+20+L.BonusSpace(),L.Tier*2+17,L.Tier),B,Y+311,18,Paper);
         Box(B,Y+352,437,43,L.Tier<3?TEXT("U   增加 3 格与 2 kg    ")+Credit(1600+1100*L.Tier):TEXT("背包已达最大容量"),EKeys::U);
         Box(B,Y+407,437,43,L.Locker?TEXT("已启用保险仓    可保护一件物资"):TEXT("I     解锁保险仓     2,500 CR"),EKeys::I,L.Locker!=0);
         Label(TEXT("出售前可先看工坊配方，保留所需材料。"),B,Y+489,17,Ash);

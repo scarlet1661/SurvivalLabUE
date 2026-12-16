@@ -90,6 +90,18 @@ bool ARidgeController::FogKey(FKey K)
             return true;
         }
         if(Page==EFogPage::Field)return false;
+        if(Page==EFogPage::LinePlan)
+        {
+            if(Ok)
+            {
+                const int Map=Fog::LineJob(V->Ledger.LineRuns%3).Field;
+                if(Map>=0)V->MapId=Map;
+                V->bTrackLine=true;
+                V->Report.Reset();
+            }
+            if(Back||Ok||K==EKeys::M)ViewPage(EFogPage::Depot);
+            return true;
+        }
         if(Page==EFogPage::SellConfirm)
         {
             if(Back||Ok)
@@ -168,7 +180,13 @@ bool ARidgeController::FogKey(FKey K)
         if(K==EKeys::P){ViewPage(EFogPage::Settings);return true;}
         if(K==EKeys::V){CycleAppearance();return true;}
         if(V->Suspended())return true;
-        if(K==EKeys::D){V->MapId=1-V->MapId;V->Report.Reset();return true;}
+        if(K==EKeys::M){ViewPage(EFogPage::LinePlan);return true;}
+        if(K==EKeys::D)
+        {
+            V->MapId=1-V->MapId;
+            if(Fog::LineJob(V->Ledger.LineRuns%3).Field>=0)V->bTrackLine=false;
+            V->Report.Reset();return true;
+        }
         if(K==EKeys::Tab){V->Report.Reset();ViewPage(EFogPage::Warehouse);return true;}
         if(K==EKeys::Q){ViewPage(EFogPage::Contracts);Choice=V->Contract<0?Fog::Guilds:V->Contract;return true;}
         if(K==EKeys::R){V->Report.Reset();ViewPage(EFogPage::Workshop);Choice=FMath::Max(0,V->Module);return true;}
@@ -230,9 +248,11 @@ bool ARidgeController::FogKey(FKey K)
             if(Return&&bWasActive)SetCapture(true);
             return true;
         }
+        if((Prev||Next)&&(Page==EFogPage::Transfer||Page==EFogPage::Inventory))Choice=(Choice+4)%Fog::Slots;
         if(Page==EFogPage::Transfer)
         {
             if(Up||Down)Choice=(Choice+(Up?Fog::Slots-1:1))%Fog::Slots;
+            if(K==EKeys::Eight){Run->TakeMail(Run->Player(),Run->Near(Run->Player()));return true;}
             if(Ok)Run->TakeOne(Run->Player(),Choice);
             if(K==EKeys::Delete)Run->Stow(Choice);
             if(K==EKeys::G||K==EKeys::F)
@@ -246,31 +266,24 @@ bool ARidgeController::FogKey(FKey K)
         if(Page==EFogPage::Inventory)
         {
             if(Up||Down)Choice=(Choice+(Up?Fog::Slots-1:1))%Fog::Slots;
+            if(K==EKeys::Eight){Run->LeaveMail(Run->Player());return true;}
             if(Ok)Run->Protect(Choice);
             if(K==EKeys::X)Run->Recycle(0);
             if(K==EKeys::Delete)Run->Remove(Choice);
-            if(K==EKeys::H){ViewPage(EFogPage::Field);Run->Action(0,EFogActivity::Mend);}
+            if(K==EKeys::H){ViewPage(EFogPage::Field);if(bWasActive)SetCapture(true);Run->Action(0,EFogActivity::Mend);}
             if(K==EKeys::T){ViewPage(EFogPage::Field);Ch->ServerItem(ERidgeItem::Canteen,false);}
             return true;
         }
         if(Page==EFogPage::District)
         {
             auto& S=Run->R();
-            if(Prev||Next||Up||Down)S.Focus=(S.Focus+(Prev||Up?6:1))%7;
-            if(K==EKeys::One)S.Focus=0;
-            if(K==EKeys::Two)S.Focus=1;
-            if(K==EKeys::Three)S.Focus=2;
-            if(K==EKeys::Four)S.Focus=3;
-            if(K==EKeys::Five)S.Focus=4;
-            if(K==EKeys::Six)S.Focus=5;
-            if(K==EKeys::Seven)S.Focus=6;
-            const int32 Id=Run->Objective();
-            Run->Hint=Run->Path.To(Ch->FootPoint(),Run->Spot(Id),Id<Fog::West||Id>=Fog::FirstDrop,false);
-            Run->NextHint=0;
-            if(Ok)ViewPage(EFogPage::Field);
+            if(Prev||Next||Up||Down)Run->Track((S.Focus+(Prev||Up?7:1))%8,-1,true);
+            const FKey Goals[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight};
+            for(int I=0;I<8;++I)if(K==Goals[I])Run->Track(I,-1,true);
+            if(Ok){ViewPage(EFogPage::Field);if(bWasActive)SetCapture(true);}
             return true;
         }
-        if(Ok)ViewPage(EFogPage::Field);
+        if(Ok){ViewPage(EFogPage::Field);if(bWasActive)SetCapture(true);}
         return true;
     }
     if(Back||K==EKeys::P){ViewPage(EFogPage::Pause);return true;}
@@ -289,11 +302,29 @@ bool ARidgeController::FogKey(FKey K)
         Choice=Bin->Contents.IsEmpty()?0:Bin->Contents[0];
         return true;
     }
+    if(K==EKeys::Eight||K==EKeys::Two||K==EKeys::Seven)
+    {
+        auto& W=Run->Player();
+        const int Id=Run->Near(W);
+        if(K==EKeys::Eight&&Run->MailAt(Id))
+        {
+            const auto* Bin=Run->R().Cache(Id);
+            if(Bin&&Bin->bSearched)Run->TakeMail(W,Id);
+            else Notice(TEXT("先按 F 搜索，打开后按 8 接单。"));
+            return true;
+        }
+        if(K==EKeys::Eight&&Run->R().Line.bGone){Notice(TEXT("对手已交件。按 7 追踪委托。"));return true;}
+        if(K==EKeys::Two&&!Run->HasLoad(W)){Notice(TEXT("先取得物资或中转箱再撤离。"));return true;}
+        Run->Track(K==EKeys::Eight?7:K==EKeys::Two?1:6,-1,true);
+        Ch->Cue(TEXT("button"),.18f);
+        return true;
+    }
     if(K==EKeys::F){Run->Use(0);return true;}
     if(K==EKeys::H&&(Held.Contains(EKeys::LeftAlt)||Held.Contains(EKeys::RightAlt))){Ch->ServerHand();return true;}
     if(K==EKeys::H||K==EKeys::Four){Run->Action(0,EFogActivity::Mend);return true;}
     if(K==EKeys::R){Run->Action(0,EFogActivity::Charge);return true;}
     if(K==EKeys::T){Ch->ServerItem(ERidgeItem::Canteen,false);return true;}
+    if(K==EKeys::X){Run->Isolate(0);return true;}
     if(K==EKeys::Y){Run->Tool(0);return true;}
     if(K==EKeys::J){Held.Add(K);Run->Pulse(0);return true;}
     if(K==EKeys::RightMouseButton||K==EKeys::K)
