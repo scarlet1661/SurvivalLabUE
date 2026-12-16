@@ -157,7 +157,7 @@ void ARidgeController::SetupInputComponent()
         EKeys::Right,EKeys::Enter,EKeys::Delete,EKeys::Home,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,
         EKeys::MouseScrollUp,EKeys::MouseScrollDown,EKeys::Equals,EKeys::Hyphen,EKeys::V,EKeys::B,EKeys::R,
         EKeys::F6,EKeys::G,EKeys::I,EKeys::K,EKeys::N,EKeys::P,EKeys::T,EKeys::U,EKeys::Y,EKeys::Two,EKeys::Three,
-        EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::X,EKeys::LeftBracket,EKeys::RightBracket};
+        EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::X,EKeys::O,EKeys::LeftBracket,EKeys::RightBracket};
     for(const FKey& K:Keys)
     {
         InputComponent->BindKey(K,IE_Pressed,this,&ARidgeController::Key).bExecuteWhenPaused=true;
@@ -170,6 +170,8 @@ void ARidgeController::YawInput(float A){if(FMath::IsFinite(A))MouseAccum.X+=A;}
 void ARidgeController::PitchInput(float A){if(FMath::IsFinite(A))MouseAccum.Y+=A;}
 void ARidgeController::ResetHeld()
 {
+    if(auto* H=Cast<ARidgeHUD>(GetHUD()))H->CancelDrag();
+    bFitDrag=false;
     bSprintLock=bTapSprint=bWDown=false;Forward=Side=0;LastW=-1;
     MouseAccum=FVector2D::ZeroVector;Held.Reset();bMouseSpace=false;
     if(auto* Ch=Runner())
@@ -271,6 +273,16 @@ void ARidgeController::Key(FKey K)
 }
 void ARidgeController::KeyUp(FKey K)
 {
+    if(K==EKeys::LeftMouseButton)
+    {
+        bFitDrag=false;
+        if(auto* H=Cast<ARidgeHUD>(GetHUD());H&&H->DragIndex!=INDEX_NONE)
+        {
+            float X=0,Y=0;
+            if(GetMousePosition(X,Y))H->ReleaseDrag(this,FVector2D((X-H->Left)/H->Scale,(Y-H->Top)/H->Scale));
+            else H->CancelDrag();
+        }
+    }
     if(K==EKeys::LeftMouseButton&&bMouseSpace){bMouseSpace=false;KeyUp(EKeys::SpaceBar);}
     Held.Remove(K);
     if((K==EKeys::K||K==EKeys::RightMouseButton)&&Fog()&&Runner())

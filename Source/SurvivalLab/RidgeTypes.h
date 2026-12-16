@@ -113,6 +113,15 @@ struct FRidgePose
     UPROPERTY(BlueprintReadOnly) float Emit=0;
     UPROPERTY(BlueprintReadOnly) bool bFirst=false;
     UPROPERTY(BlueprintReadOnly) bool bPack=false;
+    bool bField=false;
+    float Focus=0,SwitchHands=0;
+    FRotator LinkRotation=FRotator::ZeroRotator;
+    void FittingPose(bool InHand,bool Backpack)
+    {
+        bField=true;bFirst=false;bPack=Backpack;Carry=float(InHand);
+        if(InHand)LinkRotation=FRotator(-26,-32,-12);
+    }
+    FTransform AccessoryTransform(const class USkeletalMeshComponent* Body,const FQuat& Orientation)const;
     UPROPERTY(BlueprintReadOnly) float Up=0;
     UPROPERTY(BlueprintReadOnly) float UpAlpha=0;
     UPROPERTY(BlueprintReadOnly) float UpHeight=0;

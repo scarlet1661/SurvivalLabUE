@@ -80,6 +80,29 @@ void ARidgeController::CareerBench()
         if(Elapsed<.29)return;
         if(Stage==0&&!Guard(V->SlotName(0).StartsWith(TEXT("Test_Fog_"))&&
             Page==EFogPage::Depot&&!V->bWriteBlocked&&!bCaptured,TEXT("only inspect isolated depot save slots")))return;
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeMigrate")))
+        {
+            // Only a pair created by the previous game's Line regression, under a
+            // fresh, isolated test name. There is no path to a player save here.
+            const bool Cold=FParse::Param(FCommandLine::Get(),TEXT("RidgeMigrateRead"));
+            if(!Guard(V->SlotName(0).StartsWith(TEXT("Test_Fog_Migrate_"))&&V->Slot>=0&&
+                L.Revision==(Cold?7:6)&&L.Expeditions==3&&L.Returns==3&&L.LineRuns==3&&
+                L.Credits==(Cold?9890:10270)&&L.Quantity()==0&&L.Placed()&&
+                L.Total()==int(Cold)&&V->Selected.Empty(),TEXT("0.7 Line archive retained without starter items")))return;
+            const int Bag=FogStore::Kind(FogStore::Pack,1);
+            for(int I=0;I<2;++I)
+            {
+                auto* D=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(I),0));
+                const bool Old=!Cold||I!=V->Slot;
+                if(!Guard(D&&D->Format==(Old?3:4)&&D->Ledger.Revision==(I==V->Slot?L.Revision:L.Revision-1)&&
+                   D->Stamp==(Old?D->Ledger.LegacyKey():D->Ledger.Key()),TEXT("original and new disk formats verified independently")))return;
+            }
+            if(!Cold&&!Guard(V->Buy(Bag),TEXT("first ordinary purchase writes one new format slot")))return;
+            Require(L.Revision==7&&L.Count(Bag)==1&&L.Total()==1&&L.Shelves.Num()==1&&
+                L.Shelves[0].Kind==Bag&&L.Placed()&&L.Credits==9890&&L.LineRuns==3&&L.BonusSpace()==2&&L.SparePatch()==1,
+                TEXT("single paid bag survives and courier unlocks carry forward"));
+            EndBench();return;
+        }
         if(FParse::Param(FCommandLine::Get(),TEXT("RidgeGuardLedger")))
         {
             if(!Guard(V->SlotName(0).StartsWith(TEXT("Test_Fog_LedgerGuard_"))&&V->Slot<0&&L.Revision==0&&
@@ -87,8 +110,20 @@ void ARidgeController::CareerBench()
                       !UGameplayStatics::DoesSaveGameExist(V->SlotName(1),0),
                       TEXT("ledger guard may only create its own two empty test slots")))return;
             auto* Fixture=CastChecked<UFogSave>(UGameplayStatics::CreateSaveGameObject(UFogSave::StaticClass()));
+            Fixture->Format=1;Fixture->Ledger.Revision=1;Fixture->Ledger.Credits=1050;
+            Fixture->Ledger.Stock[0]=100;
+            // Simulate untrusted new fields in a v1 container. They were never signed.
+            Fixture->Ledger.Equipment[0]=17;
+            Fixture->Stamp=Fixture->Ledger.OldKey();
+            if(!Guard(UGameplayStatics::SaveGameToSlot(Fixture,V->SlotName(0),0),TEXT("old slot fixture written")))return;
+            auto* Migrated=NewObject<UFogVoyage>(V->GetOuter());Migrated->Load();
+            const auto& Old=Migrated->Ledger;
+            if(!Guard(Migrated->Slot==0&&Old.Total()==100&&Old.Stock[0]==100&&Old.Waiting()>0&&Old.Placed()&&
+                Old.Credits==1050&&!Migrated->Start()&&Old.Revision==1,TEXT("v1 overflow retained, unsigned gear ignored, no silent loss on launch")))return;
+            Fixture->Ledger=FFogLedger{};
+
             Fixture->Format=2;Fixture->Ledger.Revision=1;Fixture->Ledger.Credits=1946;
-            Fixture->Stamp=Fixture->Ledger.Key();
+            Fixture->Stamp=Fixture->Ledger.LegacyKey();
             if(!Guard(UGameplayStatics::SaveGameToSlot(Fixture,V->SlotName(0),0),
                       TEXT("independent writer created a new ledger")))return;
             Require(!V->Commit(L),TEXT("stale first save rejected before overwrite"));
@@ -122,8 +157,8 @@ void ARidgeController::CareerBench()
             for(int I=0;I<2;++I)
             {
                 auto* Save=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(I),0));
-                Require(Save&&Save->Format==2&&Save->Ledger.Revision==9-I&&Save->Stamp==Save->Ledger.Key(),
-                    FString::Printf(TEXT("reopen v2 ledger slot %d with valid content and checksum"),I));
+                Require(Save&&Save->Format==4&&Save->Ledger.Placed()&&Save->Ledger.Revision==9-I&&Save->Stamp==Save->Ledger.Key(),
+                    FString::Printf(TEXT("reopen v4 ledger slot %d with valid content and checksum"),I));
             }
             EndBench();return;
         }
@@ -215,6 +250,7 @@ void ARidgeController::CareerBench()
         }
         if(V->Phase==4&&Stage==1)
         {
+            UE_LOG(LogTemp,Display,TEXT("CAREER_RECIPE space=%d items=%d waiting=%d rev=%d reason=%s"),L.Capacity(),L.Total(),L.Waiting(),L.Revision,*V->Report);
             if(!Guard(V->Module==1&&L.Modules[1]==1&&L.Stock[3]==V->SampleCount-1&&L.Stock[2]==V->Expected-1&&L.Revision==7,
                 TEXT("first reputation unlocks second recipe")))return;
             Press(EKeys::Escape);
@@ -244,6 +280,7 @@ void ARidgeController::CareerBench()
     {
         Press(EKeys::P);Press(EKeys::Home);Press(EKeys::Enter);
     };
+    if((V->Phase==1||V->Phase==5)&&Stage==0&&!GetBenchKit())return;
     if(V->Phase==1)
     {
         if(Stage==0)
@@ -296,8 +333,8 @@ void ARidgeController::CareerBench()
         if(Stage==0)
         {
             if(!Guard(L.Revision==5&&S.Paid==240&&L.Credits==6860&&L.Expeditions==1&&S.Outfit==0&&L.Modules[0]==0&&
-                Ch->Pack()->Capacity==25&&FMath::IsNearlyEqual(Ch->Pack()->MaxKg,20.f),
-                TEXT("formal run consumes exactly one module and one fee for +5 slots / +3 kg")))return;
+                Ch->Pack()->Capacity==0&&!W.bHasPack&&W.Module<0,
+                TEXT("formal run reserves one module and charges one fee without issuing a pack")))return;
             const int32 OriginalSeed=S.Seed;
             Require(!V->Start()&&S.Seed==OriginalSeed&&L.Revision==5&&L.Credits==6860&&L.Expeditions==1,
                 TEXT("a duplicate deployment cannot reroll or debit an active expedition"));
@@ -313,6 +350,14 @@ void ARidgeController::CareerBench()
             const auto* Bin=S.Cache(0);
             if(!Guard(Page==EFogPage::Transfer&&Bin&&Bin->bSearched&&Bin->Contents.Contains(1)&&
                 Run->Node(0)&&Run->Node(0)->Inserts.Num()>=2,TEXT("opened live case contains real stock and inserts")))return;
+            Press(EKeys::Two);Press(EKeys::One);Advance(201);return;
+        }
+        if(Stage==201)
+        {
+            const auto* Bin=S.Cache(0);
+            if(!Guard(Bin&&Page==EFogPage::Transfer&&W.bHasPack&&W.bEquipped&&W.Module==0&&Ch->Pack()->Capacity==25&&FMath::IsNearlyEqual(Ch->Pack()->MaxKg,20.f)&&
+                L.Credits==6860&&L.Revision==5&&L.Modules[0]==0,
+                TEXT("formal run consumes exactly one module and one fee for +5 slots / +3 kg")))return;
             V->SampleCount=Bin->Contents.Num();
             // Transfer opens on the actual first item. Walk the menu one
             // tick at a time until the stamp row is selected.

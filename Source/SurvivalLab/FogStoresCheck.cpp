@@ -1,0 +1,476 @@
+#include "RidgeController.h"
+#include "RidgeCharacter.h"
+#include "RidgeSession.h"
+#include "FogRun.h"
+#include "FogPoint.h"
+#include "FogStockModels.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Kismet/GameplayStatics.h"
+
+#if !UE_BUILD_SHIPPING
+// Follows the player UI. The explicit material fixture is confined to this
+// test profile. Coordinates may be shortened here; LineWalk covers traversal.
+void ARidgeController::StoresBench()
+{
+    using namespace FogStore;
+    auto* V=Voyage();
+    auto* Ch=Runner();
+    auto* H=Cast<ARidgeHUD>(GetHUD());
+    if(!V||!Ch||bChangingWorld||Stage==9999||Elapsed<.37f)return;
+    auto& L=V->Ledger;auto& S=V->Round;
+    auto& Q=V->Selected;
+    const bool Render=!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames"));
+    auto Test=[&](bool OK,const FString& What)
+    {
+        Require(OK,What);
+        if(!OK)
+        {
+            UE_LOG(LogTemp,Display,TEXT("STORES_STOP phase=%d stage=%d page=%d choice=%d revision=%d load=%d report=%s"),
+                   V->Phase,Stage,int(Page),Choice,L.Revision,L.Total(),*V->Report);
+            EndBench();
+        }
+        return OK;
+    };
+    auto KeyPress=[&](FKey Button){BenchTaps.Add(Button);};
+    auto Pic=[&](const TCHAR* Stem){if(Render)TakeFrame(Stem);};
+    auto Hit=[&](FKey Key,int32 Index,bool Pin=false)
+    {
+        if(!Render||!H)return false;
+        for(const auto& B:H->Buttons)
+        {
+            if(B.Key!=Key||B.Index!=Index||B.bNav||(Pin!=(B.Size.X==22&&B.Size.Y==22)))continue;
+            const auto Pt=B.P+B.Size*.5;
+            return H->DispatchClick(Pt.X*H->Scale+H->Left,Pt.Y*H->Scale+H->Top);
+        }
+        return false;
+    };
+    auto CheckShelf=[&]()
+    {
+        if(!Render)return true;
+        TArray<FColor> P;
+        if(!H||!H->Rack||!H->RackSurface||H->PendingDisplays.Num()||
+           !H->Rack->GameThread_GetRenderTargetResource()->ReadPixels(P))return false;
+        const int Wd=H->Rack->SizeX,N=Wd/Dispatch::Side;
+        if(P.Num()!=Wd*Wd||N<32)return false;
+        for(int I=0;I<UE_ARRAY_COUNT(Dispatch::Names);++I)
+        {
+            int Edges=0;
+            for(int Y=4;Y<N-4;Y+=3)for(int X=4;X<N-4;X+=3)
+            {
+                const int J=(Y+N*(I/Dispatch::Side))*Wd+X+N*(I%Dispatch::Side);
+                Edges+=FMath::Abs(int(P[J].G)-int(P[J-3].G))>12;
+            }
+            if(Edges<40){UE_LOG(LogTemp,Error,TEXT("Missing shelf %d (%s): %d edges"),I,Dispatch::Names[I],Edges);return false;}
+        }
+        return true;
+    };
+    auto Outfit=[&](const FFogEquipment& GearSet)
+    {
+        if(Ch->WornCode!=GearSet.Appearance()||Ch->WornMask!=GearSet.Wardrobe()||
+           Ch->Wearables.Num()!=Slots||!Ch->LinkProp||Ch->LinkProp->IsVisible()!=(GearSet.Rank[0]!=0))return false;
+        for(int I=0;I<Slots;++I)
+        {
+            const int R=GearSet.Rank[I];
+            const FString ModelId=Dispatch::Names[OutfitModel(I,R)];
+            if(!I)
+            {
+                if(R&&Ch->LinkProp->GetStaticMesh()->GetName()!=TEXT("SM_")+ModelId)return false;
+                continue;
+            }
+            auto* Layer=Ch->Wearables[I].Get();
+            if(bool(R)!=IsValid(Layer))return false;
+            if(!R)continue;
+            if(!Layer->IsRegistered()||!Layer->IsVisible()||Layer->GetAttachParent()!=Ch->GetMesh()||
+                Layer->LeaderPoseComponent.Get()!=Ch->GetMesh()||Layer->GetSkeletalMeshAsset()->GetName()!=TEXT("SK_")+ModelId)return false;
+        }
+        return true;
+    };
+    if(!InFog())
+    {
+        if(Stage==0&&!Test(V->SlotName(0).StartsWith(TEXT("Test_Fog_Stores_"))&&!V->bWriteBlocked,
+                   TEXT("only isolated gear slots are accessible")))return;
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeStoresRead")))
+        {
+            if(!Test(V->Slot>=0&&L.Placed()&&L.Expeditions==3&&L.Returns==2&&L.Count(Kind(Safe,3))==1&&
+                L.Count(Kind(Primary,3))==0&&L.Count(Kind(Pack,3))==0&&Q.Empty()&&L.Count(Kind(Headset,1))==1&&L.Count(1)==3&&L.Count(3)==1,
+                TEXT("another process restores the exact owned set, safe and secured goods after loss and a loan return")))return;
+            for(int I:{0,1})
+            {
+                const auto* File=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(I),0));
+                if(!Test(File&&File->Format==4&&File->Ledger.Placed()&&File->Stamp==File->Ledger.Key()&&
+                    File->Ledger.Count(Kind(Safe,3))==1,TEXT("both rotated saves contain a valid grid and one vault")))return;
+            }
+            EndBench();return;
+        }
+        if(V->Phase==0)
+        {
+            if(Stage==0)
+            {
+                FFogGrid Start(10,80);
+                if(!Test(V->Slot<0&&L.Revision==0&&L.Credits==1800&&L.Count(Full)==3&&L.Count(Box)==2&&
+                    Q.Empty()&&!V->CanBorrow()&&Start.Restore(L.Shelves)&&Start.Used()==36&&L.Total()==10,
+                    TEXT("bare new runner, finite starter supplies and 36/80 real cells")))return;
+                FFogGrid Space(5,14);
+                if(!Test(Space.Place({Kind(Primary,1),0})&&Space.Place({Box,4})&&!Space.Insert(Kind(Pack,1))&&
+                    !Space.Move(1,3,false)&&!Space.Move(0,1,true)&&Space.Tiles[1].Cell==4&&Space.Used()==9,
+                    TEXT("reject overlapping, rotated out of bounds and noncontiguous placements atomically")))return;
+                TSet<int32> Looks;
+                for(int I=0;I<Slots;++I)for(int G=1;G<=3;++G)Looks.Add(OutfitModel(I,G));
+                if(!Test(Looks.Num()==24&&SafeCells(3)==6&&RigCells(2)==8&&PackSize(2)==25,
+                    TEXT("24 distinct models and functional equipment tiers")))return;
+                KeyPress(EKeys::Tab);Advance();return;
+            }
+            if(Stage==1)
+            {
+                const int Index=L.Shelves.IndexOfByPredicate([](const auto& T){return T.Kind==Kind(Primary,1);});
+                if(!Test(Page==EFogPage::Warehouse&&Index>=0,TEXT("starter inventory displayed")))return;
+                if(Render)
+                {
+                    if(!Test(H&&H->BoardPage==Page&&H->CellSide>0&&H->Board.Tiles==L.Shelves,TEXT("rendered board and save grid agree")))return;
+                    auto Mouse=[&](int Cell){return H->BoardAt+FVector2D((Cell%10+.5)*H->CellSide,(Cell/10+.5)*H->CellSide);};
+                    auto Grab=[&](){return H->BeginDrag(this,Mouse(L.Shelves[Index].Cell));};
+                    if(!Test(Grab(),TEXT("begin real inventory drag")))return;
+                    H->ReleaseDrag(this,Mouse(79));
+                    if(!Test(L.Revision==0&&Grab(),TEXT("bad drop kept original tile and revision")))return;
+                    FogKey(EKeys::R);
+                    H->ReleaseDrag(this,Mouse(46));
+                }
+                else
+                {
+                    FFogGrid Grid(10,80);auto Next=L;
+                    if(!Test(Grid.Restore(L.Shelves)&&Grid.Move(Index,46,true),TEXT("rotate and move in the inventory")))return;
+                    Next.Shelves=Grid.Tiles;V->Commit(Next);
+                }
+                if(!Test(L.Shelves[Index].Cell==46&&L.Shelves[Index].bTurned&&L.Revision==1&&L.Placed(),
+                         TEXT("valid rotation is saved exactly once")))return;
+                Advance();return;
+            }
+            if(Stage==2)
+            {
+                Pic(TEXT("kit-00-grid"));KeyPress(EKeys::B);
+                for(int I=0;I<4;++I)KeyPress(EKeys::Down);
+                KeyPress(EKeys::Enter);KeyPress(EKeys::Down);KeyPress(EKeys::Enter);KeyPress(EKeys::Down);KeyPress(EKeys::Enter);
+                Advance();return;
+            }
+            if(Stage==3)
+            {
+                if(!Test(Page==EFogPage::Market&&L.Count(Kind(Helmet,1))==1&&L.Count(Kind(Headset,1))==1&&
+                    L.Count(Kind(Mask,1))==1&&L.Credits==720&&L.Revision==4&&!V->Buy(Kind(Safe,1))&&L.Credits==720,
+                    TEXT("purchase the three wearables; insufficient funds cannot spend")))return;
+                if(!Test(!V->Forge(Pack,2)&&L.Revision==4,TEXT("missing ingredients cannot consume the original bag")))return;
+                KeyPress(EKeys::E);KeyPress(EKeys::X);Advance();return;
+            }
+            if(Stage==4)
+            {
+                if(!Test(Page==EFogPage::Loadout&&Q.Wardrobe()==255&&Outfit(Q)&&Q.Pouches.Num()==3&&
+                    L.Revision==4&&V->FitReady(),TEXT("eight fitted items and three reserves without billing twice")))return;
+                if(Render)
+                {
+                    if(!Test(H&&H->FitSurface&&H->FitLens&&Hit(EKeys::F9,Safe)&&Choice==Safe&&OutfitTurn==4&&
+                        Hit(EKeys::F9,Vest,true)&&Choice==Vest&&!bFitDrag&&OutfitTurn==0&&Hit(EKeys::F9,Mask),
+                        TEXT("garment cards reveal the back; projected torso pin beats central drag region")))return;
+                    if(!Test(Hit(EKeys::F12,-1)&&bFitDrag,TEXT("background drag starts in character area")))return;
+                    Inject(EKeys::LeftMouseButton,false);
+                }
+                Pic(TEXT("kit-01-light"));PickRow(Vest);KeyPress(EKeys::Three);Advance(50);return;
+            }
+            if(Stage==50)
+            {
+                if(!Test(CompareTier==3&&Q.Rank[Vest]==1&&Outfit(Q)&&L.Revision==4,TEXT("preview does not equip or charge")))return;
+                Pic(TEXT("kit-compare"));
+                KeyPress(EKeys::Enter);Advance();return;
+            }
+            if(Stage==51)
+            {
+                if(!Test(!CompareTier&&Q.Rank[Vest]==1,TEXT("leave comparison safely")))return;
+                KeyPress(EKeys::Three);KeyPress(EKeys::K);Advance();return;
+            }
+            if(Stage==52)
+            {
+                if(!Test(UpgradeTo==3&&Choice==Vest&&Page==EFogPage::Bench,TEXT("matching recipe")))return;
+                KeyPress(EKeys::E);Advance(5);return;
+            }
+            if(Stage==5)
+            {
+                if(Render)
+                {
+                    if(!Test(!bFitDrag,TEXT("releasing mouse ends orbit")))return;
+                    if(!Test(Hit(EKeys::F12,-1)&&bFitDrag,TEXT("second orbit starts")))return;
+                    ResetHeld();
+                    if(!Test(!bFitDrag,TEXT("focus loss reset stops drag even outside viewport")))return;
+                }
+                if(!Test(V->Choose(Vest,0),TEXT("detach vest without losing rig")))return;
+                SyncFitting();PickRow(Rig);KeyPress(EKeys::C);KeyPress(EKeys::A);Advance();return;
+            }
+            if(Stage==6)
+            {
+                if(!Test(bInspectFit&&OutfitTurn==7&&Outfit(Q)&&!Ch->Wearables[Vest]&&Ch->Wearables[Rig],
+                    TEXT("a solo rig has its own harness; orbit and close inspection work")))return;
+                Pic(TEXT("kit-02-rig"));KeyPress(EKeys::C);KeyPress(EKeys::D);Advance();return;
+            }
+            if(Stage==7||Stage==9)
+            {
+                const int Tier=Stage==7?2:3;
+                if(Tier==2&&!Test(V->Choose(Vest,1),TEXT("refit vest")))return;
+                for(int I=0;I<Slots;++I)
+                {
+                    const auto& Plan=Pattern(I,Tier);
+                    // Just enough raw stock to try this ONE recipe. No gear is granted.
+                    auto Batch=L;Batch.Credits+=Plan.Cost;
+                    Batch.Stock[Plan.A]+=Plan.Need;++Batch.Stock[Plan.B];
+                    if(!Test(V->Commit(Batch)&&V->Forge(I,Tier)&&L.Count(Kind(I,Tier))==1&&
+                            L.Count(Kind(I,Tier-1))==0&&L.Quantity()==0&&L.Credits==720&&Q.Rank[I]==Tier&&
+                            !V->Forge(I,Tier),FString::Printf(TEXT("consume only owned materials and replace fitted slot %d with tier %d"),I,Tier)))return;
+                }
+                SyncFitting();PickRow(Tier==2?Pack:Vest);
+                if(!Test((OutfitTurn==4)==(Tier==2),TEXT("selecting a rear or front slot turns the figure to show it")))return;
+                V->Report.Reset();Advance();return;
+            }
+            if(Stage==8||Stage==10)
+            {
+                if(!Test(Outfit(Q)&&L.Placed()&&V->FitReady()&&!L.Waiting(),TEXT("all imported wardrobe layers follow the skeleton")))return;
+                Pic(Stage==8?TEXT("kit-03-patrol"):TEXT("kit-04-expedition"));Advance();return;
+            }
+            if(Stage==11){PickRow(Helmet);KeyPress(EKeys::C);Advance();return;}
+            if(Stage==12){Pic(TEXT("kit-05-head"));KeyPress(EKeys::C);for(int I=0;I<4;++I)KeyPress(EKeys::D);Advance();return;}
+            if(Stage==13){Pic(TEXT("kit-06-back"));PickRow(Safe);KeyPress(EKeys::C);Advance();return;}
+            if(Stage==14){Pic(TEXT("kit-07-safe"));KeyPress(EKeys::C);KeyPress(EKeys::N);Advance();return;}
+            if(Stage==15)
+            {
+                if(!Test(Outfit(Q)&&Q.Empty()&&L.Count(Kind(Headset,3))==1,TEXT("no worn component after clear, all goods remain")))return;
+                KeyPress(EKeys::X);KeyPress(EKeys::E);Advance();return;
+            }
+            if(Stage==16)
+            {
+                if(!Test(Page==EFogPage::Depot&&V->FitReady()&&Outfit(Q)&&Q.Wardrobe()==255&&!V->bPractice,
+                    TEXT("full formal loadout on live actor")))return;
+                V->Phase=1;V->Expected=L.Revision;KeyPress(EKeys::Enter);Advance();return;
+            }
+        }
+
+        if(V->Phase==2)
+        {
+            if(Stage==0)
+            {
+                if(!Test(Page==EFogPage::Field&&V->Suspended()&&L.Revision==V->Expected+1&&!V->Buy(Full),
+                    TEXT("suspension cannot buy, rotate or bill a second time")))return;
+                KeyPress(EKeys::F6);Advance();return;
+            }
+            if(Stage==1)
+            {
+                if(!Test(Page==EFogPage::Depot&&V->Suspended(),TEXT("loadout stays locked until return")))return;
+                V->Phase=3;KeyPress(EKeys::Enter);Advance();return;
+            }
+        }
+        if(V->Phase==4)
+        {
+            if(!Test(L.Count(Kind(Pack,3))==1&&L.Count(Full)==3&&L.Count(Full-1)==1&&
+                L.Count(Box)==2&&L.Count(Kind(Safe,3))==1&&L.Count(1)==1&&L.Count(3)==1,
+                TEXT("real return stores precise rounds, protected and unsecured items exactly once")))return;
+            if(!Test(V->Refill()&&L.Count(Full)==4&&!L.Count(Full-1)&&L.Count(Box-1)==1&&L.Count(Box)==1&&
+                !V->Refill()&&L.Placed(),TEXT("refill consumes one round, retry leaves the rest in its original container")))return;
+            KeyPress(EKeys::E);KeyPress(EKeys::X);KeyPress(EKeys::E);V->Phase=5;KeyPress(EKeys::Enter);Advance();return;
+        }
+        if(V->Phase==6)
+        {
+            if(Stage==0)
+            {
+                if(!Test(V->CanBorrow()&&L.Count(Kind(Primary,3))==0&&L.Count(Kind(Safe,3))==1&&
+                        L.Count(1)==2&&L.Credits<1200,TEXT("failed expedition forfeits worn kit but returns the vault and its contents")))return;
+                KeyPress(EKeys::E);KeyPress(EKeys::F);Advance();return;
+            }
+            if(Stage==1)
+            {
+                if(!Test(Q.Borrowed()&&V->FitReady()&&Outfit(Q)&&Q.Wardrobe()==3&&V->Fee()==0&&Q.Used()==0,
+                         TEXT("a penniless player can select the limited loan once")))return;
+                Pic(TEXT("kit-13-loan"));V->SampleCount=L.Credits;V->Phase=7;KeyPress(EKeys::E);KeyPress(EKeys::Enter);Advance();return;
+            }
+        }
+        if(V->Phase==8)
+        {
+            if(!Test(L.Count(Kind(Headset,1))==1&&!L.Count(Kind(Primary,1))&&!L.Count(Kind(Pack,1))&&L.Count(Kind(Safe,3))==1&&
+                L.Count(1)>=3&&L.Expeditions==3&&L.Returns==2&&L.Count(Full)==2&&L.Count(Box-1)==1,
+                TEXT("loan returned without saleable copies; only actual loot survives")))return;
+            EndBench();return;
+        }
+        return;
+    }
+    auto* Run=Fog();
+    if(!Run||!Run->bReady)return;
+    auto& W=Run->Player();
+    auto Place=[&](int Id)
+    {
+        auto* M=Ch->GetCharacterMovement();M->StopMovementImmediately();
+        Ch->SetActorLocation(Run->Spot(Id)+FVector(Id==0?-113:22,0,92),false,nullptr,ETeleportType::TeleportPhysics);
+        M->SetMovementMode(MOVE_Walking);
+    };
+    if(V->Phase==1)
+    {
+        if(Stage==0)
+        {
+            if(!Test(Outfit(W.Worn)&&W.Worn.Wardrobe()==255&&W.Charge==12&&W.Bullets()==24&&
+                W.Shield==75&&Ch->Pack()->Capacity==30&&L.Expeditions==1&&L.Revision==V->Expected+1&&
+                L.Count(Kind(Safe,3))==1&&L.Count(Full)==1&&L.Count(Box)==1&&Q.Empty()&&
+                !L.Count(Kind(Pack,3))&&!V->Start(),TEXT("all eight choices reach gameplay and are charged only once")))return;
+            Pic(TEXT("kit-08-deployed"));Run->Pulse(0);Advance();return;
+        }
+        if(Stage==1)
+        {
+            if(!Test(W.Charge==11&&S.Sent==1,TEXT("one game action, one round consumed")))return;
+            KeyPress(EKeys::R);Advance();return;
+        }
+        if(Stage==2&&Elapsed>1.5f)
+        {
+            if(!Test(W.Charge==12&&W.Worn.Pouches.Contains(Full-1)&&W.Bullets()==23,TEXT("reserve contains the partial magazine after the animation")))return;
+            Place(0);Advance();return;
+        }
+        if(Stage==3){KeyPress(EKeys::F);Advance();return;}
+        if(Stage==4&&Elapsed>.96f)
+        {
+            if(!Test(S.Cache(0)->bSearched&&S.Cache(0)->StockCount(Full)==2,TEXT("finite contents of searched physical cache")))return;
+            KeyPress(EKeys::G);Advance();return;
+        }
+        if(Stage==5)
+        {
+            if(!Test(Page==EFogPage::Transfer&&Run->TakeOne(W,1)&&Run->TakeOne(W,3)&&
+                Run->CollectExtra(0,Full,false)&&W.Spares.Num()==1&&S.Cache(0)->StockCount(Full)==1&&
+                Run->Protect(1)&&W.SafeCount()==1&&W.Vault.Num()==1,TEXT("carry one spare; a protected seal consumes vault space")))return;
+            auto* Case=S.Cache(0);
+            const int First=Kind(Pack,1),Large=Kind(Pack,3);
+            const int WaterCount=Ch->Pack()->Pieces(ERidgeItem::Canteen);
+            PickRow(First);Hotkey(EKeys::Enter);
+            if(!Test(Case->StockCount(First)==0&&Case->StockCount(Large)==1&&Ch->Pack()->Capacity==20&&
+                W.Worn.Rank[Pack]==1&&Outfit(W.Worn)&&W.SafeCount()==1,TEXT("G and Enter exchange a worn pack for the searched pack")))return;
+            PickRow(Large);Hotkey(EKeys::Enter);
+            if(!Test(Ch->Pack()->Capacity==30&&Ch->Pack()->Pieces(ERidgeItem::Canteen)==WaterCount&&
+                Case->StockCount(Large)==0&&Case->StockCount(First)==1&&Outfit(W.Worn),
+                TEXT("swap back once without granting another starter kit")))return;
+            PickRow(Kind(Primary,1));Hotkey(EKeys::Enter);
+            if(!Test(W.Worn.Rank[Primary]==1&&Outfit(W.Worn)&&W.Bullets()==23&&W.Charge==12&&
+                Case->StockCount(Kind(Primary,3))==1,TEXT("worn primary model changes, carried rounds are conserved")))return;
+            PickRow(Kind(Primary,3));Hotkey(EKeys::Enter);
+            if(!Test(W.Worn.Rank[Primary]==3&&W.Charge==12&&Outfit(W.Worn)&&Case->StockCount(Full)==1,
+                     TEXT("second exchange cannot replenish ammo")))return;
+            const auto Dry=W;
+            for(int I=0;I<14;++I)W.Spares.Add(Box);
+            Run->ApplyCargo(W);const auto Before=W.Layout;
+            if(!Test(Before.Num()==Dry.Layout.Num()+14&&!Run->ChangeWear(First,0)&&W.Layout==Before&&
+                W.Worn.Rank[Pack]==3&&Case->StockCount(First)==1&&Ch->Pack()->Capacity==30&&Outfit(W.Worn),
+                TEXT("undersized bag rejected, preserving both inventories, item positions and appearance")))return;
+            W=Dry;Run->ApplyCargo(W);
+            if(!Test(!Run->ChangeWear(Kind(Safe,3),-1,true)&&W.SafeCount()==1&&Outfit(W.Worn),
+                TEXT("locked case cannot be transferred during the round")))return;
+            PickRow(Kind(Pack,1));Pic(TEXT("kit-09-transfer"));KeyPress(EKeys::Tab);Advance();return;
+        }
+        if(Stage==6)
+        {
+            FFogGrid Layout(5,30);
+            if(!Test(Page==EFogPage::Inventory&&Layout.Restore(W.Layout)&&Layout.Used()==Ch->Pack()->Occupied()&&
+                W.SafeCount()==1&&W.Count(3)==1,TEXT("live bag and pack capacity agree after securing an item")))return;
+            if(!Test(Run->MoveReserve(Full,-1)&&W.Spares.IsEmpty()&&W.Bullets()==35&&
+                Run->MoveReserve(-1,W.Worn.Pouches.IndexOfByKey(Full))&&W.Spares.Num()==1&&W.Bullets()==23,
+                TEXT("move from backpack to rig and back without duplication")))return;
+            Advance();return;
+        }
+        if(Stage==7)
+        {
+            Pic(TEXT("kit-10-bag"));
+            if(!Test(Render?Hit(EKeys::BackSpace,Helmet):Run->ChangeWear(Kind(Helmet,3),-1,true),
+                    TEXT("remove a worn helmet into the bag")))return;
+            if(!Test(W.Worn.Rank[Helmet]==0&&W.Spares.Contains(Kind(Helmet,3))&&Outfit(W.Worn),
+                     TEXT("an empty head slot has no layer, only the extra item")))return;
+            Advance(80);return;
+        }
+        if(Stage==80)
+        {
+            const int K=Kind(Helmet,3);
+            if(Render)
+            {
+                int I=W.Layout.IndexOfByPredicate([&](const auto& Tile){return Tile.Kind==K;});
+                if(!Test(I>=0&&H&&H->Board.Tiles==W.Layout,TEXT("removed wearable visible in physical bag grid")))return;
+                const int A=W.Layout[I].Cell;
+                const auto P=H->BoardAt+FVector2D((A%5+.5)*H->CellSide,(A/5+.5)*H->CellSide);
+                if(!Test(H->BeginDrag(this,P),TEXT("pick up wearable on carried grid")))return;
+                for(const auto& B:H->Buttons)if(B.Key==EKeys::BackSpace&&B.Index==Helmet)
+                {H->ReleaseDrag(this,B.P+B.Size*.5);break;}
+            }
+            else {PickRow(K);Hotkey(EKeys::Enter);}
+            if(!Test(!W.Spares.Contains(K)&&W.Worn.Rank[Helmet]==3&&Outfit(W.Worn),
+                TEXT("wear helmet from bag exactly once via correct body target")))return;
+            if(!Test(Run->MoveReserve(Full,-1)&&!Run->ChangeWear(Kind(Rig,3),-1,true)&&
+                W.Worn.Rank[Rig]==3&&W.Worn.Used()>3&&Run->MoveReserve(-1,W.Worn.Pouches.IndexOfByKey(Full)),
+                TEXT("overfilled quick pockets prevent detaching chest rig")))return;
+            Run->Tag(0,1);
+            const float Shield=W.Shield;
+            if(!Test(Shield>0&&Shield<75&&Run->ChangeWear(Kind(Vest,3),-1,true)&&!Ch->Wearables[Vest]&&
+                W.Shield<.01f&&Run->ChangeWear(Kind(Vest,3))&&FMath::IsNearlyEqual(Shield,W.Shield)&&
+                Outfit(W.Worn)&&W.Spares.Num()==1,TEXT("putting the same vest back on does not restore its protection")))return;
+            Advance(81);return;
+        }
+        if(Stage>=81&&Stage<90){InspectBench();return;}
+        if(Stage==8){V->Phase=2;KeyPress(EKeys::F6);Advance();return;}
+    }
+    if(V->Phase==3)
+    {
+        if(Stage==0)
+        {
+            if(!Test(L.Revision==V->Expected+1&&Outfit(W.Worn)&&W.Worn.Rank[Pack]==3&&W.Vault.Num()==1&&
+                W.Spares.Num()==1&&W.Bullets()==23&&W.Charge==12&&S.Cache(0)->StockCount(Full)==1,
+                TEXT("F6 resume restores every wearable, remaining rounds, vault and changed case")))return;
+            Place(Fog::West);Advance();return;
+        }
+        if(Stage==1)
+        {
+            if(!S.bEnded&&Elapsed<10.f)return;
+            auto Stamp=L.Key();
+            if(!Test(S.bSaved&&S.ExitUsed==Fog::West&&W.Outcome==EFogOutcome::Evacuated&&Run->Settle()&&
+                     L.Key()==Stamp&&L.Revision==V->Expected+2,TEXT("real extraction and duplicate settlement are idempotent")))return;
+            if(!Test(CheckShelf(),TEXT("all 43 native preview cells rendered after resume and settlement")))return;
+            Pic(TEXT("kit-11-onset"));Advance();return;
+        }
+        if(Stage==2){Pic(TEXT("kit-11-return"));Advance();return;}
+        if(Stage==3){V->Phase=4;KeyPress(EKeys::Enter);Advance();return;}
+    }
+    if(V->Phase==5||V->Phase==7)
+    {
+        const bool Loan=V->Phase==7;
+        if(Stage==0)
+        {
+            if(Loan&&!Test(W.Worn.Borrowed()&&W.Charge==6&&W.bLoanMagazine&&Ch->Pack()->Capacity==10&&
+                W.Shield==0&&L.Credits==V->SampleCount&&S.Paid==0,TEXT("loan is a small borrowed bag and a weak six-round game prop only")))return;
+            Place(0);Advance();return;
+        }
+        if(Stage==1){KeyPress(EKeys::F);Advance();return;}
+        if(Stage==2&&Elapsed>.92f)
+        {
+            if(!Test(Run->TakeOne(W,1),TEXT("pick up a fresh seal")))return;
+            if(Loan)
+            {
+                if(!Test(CheckSpoils()&&Outfit(W.Worn),
+                         TEXT("assisted rival drop: finite gear and reserve, equip once from world container")))return;
+                // This branch covers accounting. The first trip tested the timed gate.
+                Run->EndRound(EFogOutcome::Evacuated);
+            }
+            else
+            {
+                if(!Test(Run->Protect(1)&&Run->Protect(1,true)&&W.SafeCount()==0&&Run->Protect(1)&&
+                    W.ProtectedCount(1)==1,TEXT("remove and replace a secured item without making a copy")))return;
+                for(int I=0;I<10&&W.IsActive();++I)Run->Tag(0,1);
+            }
+            Advance();return;
+        }
+        if(Stage==3)
+        {
+            if(!Test(S.bSaved&&Page==EFogPage::Resolve&&W.Outcome==(Loan?EFogOutcome::Evacuated:EFogOutcome::Lost),
+                TEXT("record the actual chosen consequence")))return;
+            if(!Test(CheckShelf(),TEXT("native preview cells rendered on return to report")))return;
+            if(!Loan)Pic(TEXT("kit-12-loss"));Advance();return;
+        }
+        if(Stage==4){V->Phase=Loan?8:6;KeyPress(EKeys::Enter);Advance();return;}
+    }
+}
+#endif

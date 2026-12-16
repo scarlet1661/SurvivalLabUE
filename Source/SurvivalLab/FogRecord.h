@@ -3,18 +3,21 @@
 #include "GameFramework/SaveGame.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "RidgeTypes.h"
+#include "FogStorage.h"
 #include "FogRecord.generated.h"
 
 class AFogRun;
 class ARidgeCharacter;
 class ARidgeRivalController;
-enum class EFogPage : uint8 { Field, Depot, Warehouse, District, Inventory, Pause, Resolve, Confirm, Instructions, Contracts, Workshop, Transfer, Settings, SellConfirm, ExitGame, LinePlan };
+enum class EFogPage : uint8 { Field, Depot, Warehouse, District, Inventory, Pause, Resolve, Confirm, Instructions, Contracts, Workshop, Transfer, Settings, SellConfirm, ExitGame, LinePlan, Loadout, Market, Bench };
 enum class EFogActivity : uint8 { None, Search, Mend, Charge };
 enum class EFogOutcome : uint8 { Active, Evacuated, Lost, Expired, Abandoned };
 namespace Fog
 {
     inline constexpr int32 Slots=8, Guilds=3, Devices=4, Areas=5;
     inline constexpr int32 Relay=35, Dispatch=36, Receipt=37, Echo=38, Forecast=39, West=40, East=41, North=42, Train=43, Air=44, Shuttle=50, Broadcast=51, FirstDrop=60;
+    // Each bit has exactly one matching piece. Spare copies use Extras.
+    inline constexpr uint8 LinkUnit=1, FieldPack=2, FieldSet=LinkUnit|FieldPack,AllGear=255;
     inline constexpr float PulseSpeed=58000.f;
     struct FGoods { const TCHAR* Title; const TCHAR* Short; int32 Value,Cells; float Kg; };
     const FGoods& Goods(int32 Id);
@@ -47,13 +50,25 @@ struct FFogLedger
     UPROPERTY(SaveGame) TArray<int32> Stock;
     UPROPERTY(SaveGame) TArray<int32> Completed;
     UPROPERTY(SaveGame) TArray<int32> Modules;
+    UPROPERTY(SaveGame) TArray<int32> Equipment;
+    UPROPERTY(SaveGame) TArray<FFogTile> Shelves;
     UPROPERTY(SaveGame) int32 Delivery=-1;
     UPROPERTY(SaveGame) int32 LineRuns=0;
     UPROPERTY(SaveGame) int32 HighStreak=0;
     UPROPERTY(SaveGame) int32 Streak=0;
-    FFogLedger(){Stock.Init(0,Fog::Slots);Completed.Init(0,Fog::Guilds);Modules.Init(0,Fog::Devices);}
+    FFogLedger(){Stock.Init(0,Fog::Slots);Completed.Init(0,Fog::Guilds);Modules.Init(0,Fog::Devices);Equipment.Init(0,FogStore::Owned-FogStore::Gear);}
     int32 Standing()const;
-    int32 SaveFormat()const{return LineRuns>0?3:2;}
+    int32 SaveFormat()const{return 4;}
+    FString LegacyKey()const;
+    int32 Capacity()const{return FogStore::DepotWidth*(8+Tier*2);}
+    int32 Count(int32 K)const;
+    int32 Total()const;
+    TArray<int32> Contents()const;
+    int32 Waiting()const{return Total()-Shelves.Num();}
+    int32 OverflowKind()const;
+    bool Placed()const;
+    void Arrange(bool Sort=false);
+    void GrantStock();
     int32 BonusSpace()const{return LineRuns>=1?2:0;}
     int32 SparePatch()const{return LineRuns>=3?1:0;}
     FString OldKey()const;
@@ -83,6 +98,12 @@ struct FFogCache
     // Returned items are transferable, but cannot award a second discovery.
     TArray<int32> Returned;
     int32 ClaimedBy=-1;
+    uint8 Equipment=0;
+    FFogEquipment Rating;
+    TArray<int32> Extras;
+    int32 StockCount(int32 K)const;
+    TArray<int32> Picks()const;
+    int32 Rank(int32 I)const{return (Equipment&(1<<I))?FMath::Max(1,Rating.Rank[I]):0;}
     bool bSearched=false,bSupply=false;
     float Opening=0;
     int32 Worth()const;
@@ -98,8 +119,30 @@ struct FFogRunner
     ERidgeCamera Camera=ERidgeCamera::Follow;
     FRidgeCondition Fitness;
     TArray<uint8> Gear;
-    bool bLeft=false,bEquipped=true;
+    FFogEquipment Worn;
+    TArray<int32> Spares;
+    TArray<FFogTile> Layout,Vault;
+    bool bMagazine=false,bLoanMagazine=false;
+    // Absorbed protection is spent for the sortie. Reapplying a layer cannot heal it.
+    float VestWear=0;
+    float VestLeft(int32 Tier)const{return FMath::Max(0.f,25.f*Tier-VestWear);}
+    int32 ProtectedCount(int32 K)const;
+    int32 SavedValue()const;
+    int32 SafeCount()const;
+    int32 Bullets()const;
+    int32 ReadyMag()const;
+    bool bLeft=false,bEquipped=false,bHasPack=false;
+    uint8 MissingGear() const
+    {
+        uint8 Missing=(bEquipped?0:Fog::LinkUnit)|(bHasPack?0:Fog::FieldPack);
+        for(int32 I=2;I<FogStore::Slots;++I)if(!Worn.Rank[I])Missing|=1<<I;
+        return Missing;
+    }
     int32 Id=0,Charge=12,Tags=0,Collected=0,Saves=0;
+    int32 LastSole=0;
+    float FootstepAt=-100;
+    float FootstepDistance=0;
+    FVector HeardFrom=FVector::ZeroVector;
     int32 Exit=-1,ActivityNode=-1,Protected=-1,Order=0,Decision=0,Target=-1;
     int32 Switches=0,Actions=0;
     float ScreenEnd=-10,ScreenReady=0,LastBlocked=-10,HeardAt=-1000;
@@ -151,6 +194,7 @@ struct FFogRound
 {
     bool bStarted=false,bAway=false,bPractice=true,bEnded=false,bSaved=false;
     FFogLine Line;
+    FFogEquipment Fitted;
     int32 Seed=0,Level=0,Kit=0,Focus=0,Bonus=0,Paid=0,ExitUsed=-1,MapId=0;
     int32 Contract=-1,Chapter=0,Outfit=-1,TaskReward=0,TravelReward=0;
     int32 Freight=0,SupplyWave=0,SupplySite=0,NextSite=0,CalledIn=0;
@@ -190,6 +234,19 @@ class SURVIVALLAB_API UFogVoyage : public UGameInstanceSubsystem
 public:
     FFogLedger Ledger;
     FFogRound Round;
+    FFogEquipment Selected;
+    bool CanBorrow()const;
+    bool Borrow();
+    int32 BestRank(int32 I)const;
+    bool Choose(int32 I,int32 Rank);
+    bool AddSupply(int32 K);
+    bool ChooseSet();
+    bool Buy(int32 K);
+    bool Forge(int32 Slot,int32 To);
+    bool Trade(int32 K,int32 Index=INDEX_NONE);
+    bool Sort();
+    bool FitReady()const;
+    bool Refill();
     TWeakObjectPtr<AFogRun> ActiveRun;
     bool bLoaded=false,bWriteBlocked=false,bPractice=false,bBackToCamp=true;
     bool bTrackLine=false;

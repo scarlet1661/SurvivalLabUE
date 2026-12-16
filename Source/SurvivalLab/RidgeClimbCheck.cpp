@@ -92,6 +92,32 @@ namespace
 }
 void ARidgeController::ClimbBench()
 {
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeApron")))
+    {
+        // Preserve the exact same sight lines across asset rebuilds. Both
+        // centres of the rubber tops and their edges must hold up in motion.
+        const FVector From[]={{-104,247,511},{-95,255,511},{-731,334,413},{397,1037,393},{-822,-637,525}};
+        const FVector At[]={{-86,811,141},{-86,811,141},{-236,811,109},{-321,811,104},{35,92,50}};
+        const int32 Index=Stage/2;
+        if(Index>=UE_ARRAY_COUNT(At)){EndBench();return;}
+        if(Stage%2==0)
+        {
+            bAutoManageActiveCameraTarget=false;
+            auto* Cam=Stage==0?GetWorld()->SpawnActor<ACameraActor>():Cast<ACameraActor>(GetViewTarget());
+            if(!Cam){Require(false,TEXT("apron camera unavailable"));EndBench();return;}
+            Cam->GetCameraComponent()->SetFieldOfView(Index<2?58:76);
+            Cam->GetCameraComponent()->bConstrainAspectRatio=false;
+            Cam->SetActorLocationAndRotation(From[Index],(At[Index]-From[Index]).Rotation());
+            if(auto* Hud=GetHUD())Hud->bShowHUD=false;
+            SetViewTarget(Cam);Advance();
+        }
+        else if(Elapsed>(Index==0?1.2f:.35f))
+        {
+            Require(Cast<ACameraActor>(GetViewTarget())!=nullptr,TEXT("apron view ready"));
+            TakeFrame(FString::Printf(TEXT("apron-%02d"),Index));Advance();
+        }
+        return;
+    }
     auto* Ch=Runner();
     auto* Mesh=Ch->GetMesh();
     auto* Movement=Ch->GetCharacterMovement();

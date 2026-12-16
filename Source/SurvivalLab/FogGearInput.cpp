@@ -1,0 +1,232 @@
+#include "RidgeController.h"
+#include "RidgeCharacter.h"
+#include "FogCareer.h"
+#include "Camera/PlayerCameraManager.h"
+#include "FogRun.h"
+#include "Algo/Count.h"
+
+void ARidgeController::SyncFitting()
+{
+    auto* V=Voyage();
+    if(V&&Runner()&&!InFog()&&Page!=EFogPage::Field&&!V->Suspended())
+        Runner()->Dress(V->Selected.Appearance(),true);
+}
+void ARidgeController::PickRow(int32 I)
+{
+    CompareTier=0;Choice=I;BagPick=INDEX_NONE;ReservePick=INDEX_NONE;
+    if(Page==EFogPage::Loadout)
+    {
+        if(InFog())MessageEnd=0;
+        // Keep manual angles when a slot is visible. Reveal the opposite side on selection.
+        const bool Behind=I==FogStore::Pack||I==FogStore::Safe;
+        const float Angle=FRotator::NormalizeAxis(OutfitTurn*45.f+FitOffset+19.f);
+        if((Behind&&FMath::Abs(Angle)<117.f)||(!Behind&&FMath::Abs(Angle)>70.f))
+        {
+            OutfitTurn=Behind?4:0;
+            FitOffset=0;
+        }
+        if(bInspectFit&&PlayerCameraManager)PlayerCameraManager->UpdateCamera(0);
+    }
+    if(!InFog())
+    {
+        auto* V=Voyage();
+        if(!V)return;
+        V->Report.Reset();
+        if(Page==EFogPage::Bench)UpgradeTo=V->BestRank(I)>=2?3:2;
+    }
+}
+// In a raid the base ledger is read-only. Only bag contents can supply replacements.
+int32 ARidgeController::OutfitCount(int32 K)const
+{
+    if(auto* Run=Fog())return Algo::Count(Run->Player().Spares,K);
+    return InFog()?0:Voyage()->Ledger.Count(K);
+}
+int32 ARidgeController::BestOutfit(int32 I)const
+{
+    for(int T=3;T>0;--T)if(OutfitCount(FogStore::Kind(I,T))>0)return T;
+    return 0;
+}
+
+bool ARidgeController::RotateOutfit(FKey K)
+{
+    if((K==EKeys::MouseScrollUp||K==EKeys::MouseScrollDown))
+    {
+        if(const auto* HUD=Cast<ARidgeHUD>(GetHUD());HUD&&HUD->Over(HUD->Width*.5f-148,(HUD->Height-768)*.5f+79,296,596))
+        {bInspectFit=K==EKeys::MouseScrollUp;return true;}
+    }
+    if((K==EKeys::A||K==EKeys::D||K==EKeys::C))
+    {
+        if(K==EKeys::C)bInspectFit=!bInspectFit;
+        else OutfitTurn=(OutfitTurn+(K==EKeys::A?7:1))%8;
+        if(!InFog())
+        {
+            Voyage()->Report.Reset();
+            if(PlayerCameraManager)PlayerCameraManager->UpdateCamera(0);
+        }
+        return true;
+    }
+    return false;
+}
+
+bool ARidgeController::FieldOutfitKey(FKey K)
+{
+    using namespace FogStore;
+    if(K==EKeys::Escape||K==EKeys::E||K==EKeys::Tab)
+    {
+        bFitDrag=false;ViewPage(EFogPage::Inventory);return true;
+    }
+    if(RotateOutfit(K))return true;
+    const bool Up=K==EKeys::Left||K==EKeys::Up||K==EKeys::MouseScrollUp;
+    if(Up||K==EKeys::Right||K==EKeys::Down||K==EKeys::MouseScrollDown)
+    {
+        PickRow((Choice+Slots+(Up?-1:1))%Slots);return true;
+    }
+    auto* Run=Fog();
+    if(!Run||!Run->bReady||!FMath::IsWithin(Choice,0,Slots))return true;
+    const int Current=Run->Player().Worn.Rank[Choice];
+    const bool Confirm=K==EKeys::Enter;
+    const int Tier=K==EKeys::One?1:K==EKeys::Two?2:K==EKeys::Three?3:0;
+    if(!Tier&&!Confirm)return true;
+    if(Confirm&&CompareTier){CompareTier=0;MessageEnd=0;return true;}
+    if(Confirm&&Current)
+    {
+        if(Current<0)Notice(TEXT("借用件只能用同类装备替换。"));
+        else Run->ChangeWear(Kind(Choice,Current),INDEX_NONE,true);
+        return true;
+    }
+    const int Want=Tier?Tier:BestOutfit(Choice);
+    if(Current&&Want==Current){CompareTier=0;Notice(TEXT("已穿戴此款。"));return true;}
+    if(!Want||!OutfitCount(Kind(Choice,Want)))
+    {
+        CompareTier=Want;
+        Notice(TEXT("背包中没有这件装备。"));return true;
+    }
+    CompareTier=0;
+    Run->ChangeWear(Kind(Choice,Want));return true;
+}
+
+bool ARidgeController::OutfitKey(FKey K)
+{
+    using namespace FogStore;
+    auto* V=Voyage();
+    const bool Store=Page==EFogPage::Warehouse,Plan=Page==EFogPage::Loadout;
+    const bool Shop=Page==EFogPage::Market,Work=Page==EFogPage::Bench;
+    if(!V||V->Suspended())return false;
+    const bool Home=Page==EFogPage::Depot;
+    const bool Here=Store||Plan||Shop||Work;
+    if(!Home&&!Here&&Page!=EFogPage::Workshop)return false;
+    if(K==EKeys::E||K==EKeys::B||K==EKeys::K)
+    {
+        const EFogPage Target=K==EKeys::E?EFogPage::Loadout:K==EKeys::B?EFogPage::Market:EFogPage::Bench;
+        int Row=(Plan||Shop||Work)?FMath::Clamp(Choice,0,Slots-1):0;
+        if(Store&&V->Ledger.Shelves.IsValidIndex(Choice))
+        {
+            int Id=V->Ledger.Shelves[Choice].Kind;
+            if(IsGear(Id))Row=SlotOf(Id);
+            if(Target==EFogPage::Market&&(IsMag(Id)||IsBox(Id)))Row=IsMag(Id)?Slots:Slots+1;
+        }
+        const int Compared=Plan?CompareTier:0;
+        V->Report.Reset();ViewPage(Page==Target?EFogPage::Depot:Target);
+        PickRow(Row);
+        if(Page==EFogPage::Bench&&Compared>=2)UpgradeTo=Compared;
+        return true;
+    }
+    if(!Here)return false;
+    if(K==EKeys::Escape||K==EKeys::Tab||K==EKeys::R)
+    {
+        V->Report.Reset();
+        ViewPage(K==EKeys::Tab&&!Store?EFogPage::Warehouse:K==EKeys::R?EFogPage::Workshop:EFogPage::Depot);
+        if(Page==EFogPage::Workshop)Choice=FMath::Max(0,V->Module);
+        return true;
+    }
+    if(Plan&&RotateOutfit(K))return true;
+    const bool Up=K==EKeys::Up||K==EKeys::MouseScrollUp,Down=K==EKeys::Down||K==EKeys::MouseScrollDown;
+    const bool Left=K==EKeys::Left,Right=K==EKeys::Right;
+    const auto& Shelf=V->Ledger.Shelves;
+    int N=Store?Shelf.Num()+int(V->Ledger.Waiting()>0):Shop?Slots+2:Slots;
+    if(Up||Down||(!Work&&(Left||Right)))
+    {
+        if(N>0)PickRow((Choice+N+((Up||Left)?-1:1)*(Shop&&(Left||Right)?5:1))%N);
+        return true;
+    }
+    const bool Confirm=K==EKeys::Enter;
+    const int Previous=V->Selected.Appearance();
+    bool Changed=false;
+    if(Store)
+    {
+        const int Id=Shelf.IsValidIndex(Choice)?Shelf[Choice].Kind:V->Ledger.OverflowKind();
+        if(K==EKeys::Y)
+        {
+            if(V->Ledger.Quantity())ViewPage(EFogPage::SellConfirm);
+            else V->Report=TEXT("仓库没有可出售的物资。");
+            return true;
+        }
+        if(Confirm)Changed=V->Trade(Id,Shelf.IsValidIndex(Choice)?Choice:INDEX_NONE);
+        if(K==EKeys::X||K==EKeys::O){Changed=V->Sort();Choice=0;}
+        if(K==EKeys::V)Changed=V->Deliver();
+        if(K==EKeys::U)Changed=V->Upgrade(false);
+        if(K==EKeys::I)Changed=V->Upgrade(true);
+        if(K==EKeys::F)
+        {
+            if(IsGear(Id))Changed=V->Choose(SlotOf(Id),V->Selected.Rank[SlotOf(Id)]==GradeOf(Id)?0:GradeOf(Id));
+            else if(IsMag(Id)||IsBox(Id))Changed=V->AddSupply(Id);
+            else if(Id>=Device&&Id<Gear&&V->Selected.Borrowed())V->Report=TEXT("救济装不能搭配个人组件。");
+            else if(Id>=Device&&Id<Gear){V->Module=V->Module==Id-Device?-1:Id-Device;Changed=true;}
+        }
+        Choice=FMath::Clamp(Choice,0,FMath::Max(0,Shelf.Num()-1+int(V->Ledger.Waiting()>0)));
+    }
+    else if(Plan)
+    {
+        if(!FMath::IsWithin(Choice,0,Slots))return true;
+        if(K==EKeys::X||K==EKeys::N||K==EKeys::F)CompareTier=0;
+        if(K==EKeys::X)Changed=V->ChooseSet();
+        if(K==EKeys::F)Changed=V->Borrow();
+        if(K==EKeys::N){V->Selected=FFogEquipment{};V->Report.Reset();Changed=true;}
+        if(Confirm||K==EKeys::One||K==EKeys::Two||K==EKeys::Three||K==EKeys::Z)
+        {
+            int Tier=K==EKeys::One?1:K==EKeys::Two?2:K==EKeys::Three?3:0;
+            if(Confirm&&CompareTier){CompareTier=0;V->Report.Reset();return true;}
+            if(Tier&&!V->Ledger.Count(Kind(Choice,Tier)))
+            {
+                // Keep browsing missing stock separate from actual selection and billing.
+                CompareTier=Tier;
+                V->Report=Tier==1?TEXT("仓库暂无此款，可按 B 前往商店。"):TEXT("仓库暂无此款，可按 K 查看升级材料。");
+                return true;
+            }
+            CompareTier=0;
+            if(Confirm&&!V->Selected.Rank[Choice])Tier=FMath::Max(1,V->BestRank(Choice));
+            Changed=V->Choose(Choice,Tier);
+        }
+        if(K==EKeys::G||K==EKeys::T)
+        {
+            if(V->Selected.Borrowed()){V->Report=TEXT("救济套装不搭配自有物品。");return true;}
+            int A=K==EKeys::G?Mag:Ammo,B=K==EKeys::G?Full:Box;
+            V->Report=TEXT("库存不足，前往商店补充。");
+            for(int Id=B;Id>=A;--Id)
+            {
+                int Reserved=0;for(int C:V->Selected.Pouches)Reserved+=C==Id;
+                if(V->Ledger.Count(Id)>Reserved){Changed=V->AddSupply(Id);break;}
+            }
+        }
+        if(K==EKeys::Delete&&V->Selected.Pouches.Num())
+        {
+            auto& Items=V->Selected.Pouches;
+            Items.RemoveAt(Items.IsValidIndex(ReservePick)?ReservePick:Items.Num()-1);
+            ReservePick=INDEX_NONE;V->Report.Reset();Changed=true;
+        }
+        if(K==EKeys::O)Changed=V->Refill();
+    }
+    else if(Shop)
+    {
+        if(Confirm&&FMath::IsWithin(Choice,0,N))
+            Changed=V->Buy(Choice==Slots?Full:Choice==Slots+1?Box:Kind(Choice,1));
+    }
+    else if(Work)
+    {
+        if(Left||Right||K==EKeys::Two||K==EKeys::Three)
+        {V->Report.Reset();UpgradeTo=K==EKeys::Two?2:K==EKeys::Three?3:5-UpgradeTo;}
+        if(Confirm)Changed=V->Forge(Choice,UpgradeTo);
+    }
+    if(Changed&&Runner()){SyncFitting();Runner()->GearCue(Previous);}
+    return true;
+}

@@ -1,0 +1,505 @@
+#include "RidgeController.h"
+#include "FogBasin.h"
+#include "RidgeCharacter.h"
+#include "RidgeSession.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "FogStyle.h"
+#include "FogStockModels.h"
+#include "Components/SceneCaptureComponent2D.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "Engine/World.h"
+
+namespace Dispatch
+{
+    constexpr double Pitch=-21., Yaw=26., Cell=120.;
+    const FVector RackCentre(0,0,41000);
+    const FRotator RackView(Pitch,Yaw,0);
+    static_assert(UE_ARRAY_COUNT(Names)<=Side*Side);
+
+    AActor* Stage(UWorld* World)
+    {
+        FActorSpawnParameters Spawn;
+        Spawn.ObjectFlags|=RF_Transient;
+        Spawn.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+        auto* Host=World->SpawnActor<AActor>(Spawn);
+        auto* Root=NewObject<USceneComponent>(Host);
+        Host->SetRootComponent(Root);
+        Root->SetMobility(EComponentMobility::Movable);
+        Root->RegisterComponent();
+        Host->SetActorEnableCollision(false);
+        Host->SetActorTickEnabled(false);
+        return Host;
+    }
+    UTextureRenderTarget2D* Screen(UObject* Outer,int W,int H,bool Shelf=false)
+    {
+        auto* Out=NewObject<UTextureRenderTarget2D>(Outer,NAME_None,RF_Transient);
+        Out->ClearColor=FLinearColor::Black;
+        Out->InitCustomFormat(W,H,Shelf?PF_FloatRGBA:PF_B8G8R8A8,true);
+        if(!Shelf)Out->TargetGamma=1.f;
+        Out->UpdateResourceImmediate(true);
+        return Out;
+    }
+    UMaterialInstanceDynamic* Composite(UObject* Outer,UTextureRenderTarget2D* Target,float Exposure)
+    {
+        auto* Template=LoadObject<UMaterial>(nullptr,TEXT("/Game/Ridge/Dispatch/M_Exhibit.M_Exhibit"));
+        if(!ensure(Template))return nullptr;
+        auto* Instance=UMaterialInstanceDynamic::Create(Template,Outer);
+        Instance->SetTextureParameterValue(TEXT("Capture"),Target);
+        Instance->SetScalarParameterValue(TEXT("Exposure"),Exposure);
+        return Instance;
+    }
+    USceneCaptureComponent2D* Camera(AActor* Host,UTextureRenderTarget2D* Image,bool Shelf)
+    {
+        auto* View=NewObject<USceneCaptureComponent2D>(Host);
+        View->SetupAttachment(Host->GetRootComponent());
+        View->TextureTarget=Image;
+        View->PrimitiveRenderMode=ESceneCapturePrimitiveRenderMode::PRM_UseShowOnlyList;
+        View->bCaptureEveryFrame=false;
+        View->bCaptureOnMovement=false;
+        View->CaptureSource=Shelf?ESceneCaptureSource::SCS_SceneColorHDR:ESceneCaptureSource::SCS_FinalColorLDR;
+        View->ShowFlags.SetFog(false);
+        View->ShowFlags.SetMotionBlur(false);
+        View->ShowFlags.SetTemporalAA(false);
+        View->ShowFlags.SetAtmosphere(false);
+        View->ShowFlags.SetBloom(false);
+        View->ShowFlags.SetLensFlares(false);
+        View->ShowFlags.SetEyeAdaptation(false);
+        View->ShowFlags.SetScreenSpaceReflections(false);
+        auto& Grade=View->PostProcessSettings;
+        Grade.bOverride_ColorSaturation=true;
+        Grade.ColorSaturation=FVector4(1,1,.98,Shelf?.81:.58);
+        Grade.bOverride_AutoExposureBias=true;
+        Grade.bOverride_AutoExposureMethod=true;
+        Grade.AutoExposureMethod=AEM_Manual;
+        Grade.bOverride_AutoExposureApplyPhysicalCameraExposure=true;
+        Grade.AutoExposureApplyPhysicalCameraExposure=false;
+        Grade.AutoExposureBias=Shelf?0.f:-.45f;
+        Grade.bOverride_VignetteIntensity=true;
+        Grade.VignetteIntensity=Shelf?0:.35f;
+        if(Shelf)
+        {
+            View->ProjectionType=ECameraProjectionMode::Orthographic;
+            View->OrthoWidth=Cell;
+            View->bAutoCalculateOrthoPlanes=false;
+            View->bUpdateOrthoPlanes=false;
+        }
+        View->RegisterComponent();
+        return View;
+    }
+    // All pieces are independent of the player camera, AI, field interactions
+    // and collision. The same native mesh and materials are used at every size.
+    UStaticMeshComponent* Piece(AActor* Host,USceneCaptureComponent2D* View,const TCHAR* Name,
+                                FVector At,FRotator Rotation=FRotator::ZeroRotator,bool Shelf=false)
+    {
+        auto* Asset=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Name,Name));
+        if(!ensureMsgf(Asset,TEXT("Missing display mesh %s"),Name))return nullptr;
+        auto* Part=NewObject<UStaticMeshComponent>(Host);
+        Part->SetupAttachment(Host->GetRootComponent());
+        Part->SetMobility(EComponentMobility::Movable);
+        Part->SetStaticMesh(Asset);
+        Part->SetCanEverAffectNavigation(false);
+        Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Part->SetGenerateOverlapEvents(false);
+        Part->SetVisibleInSceneCaptureOnly(true);
+        Part->SetCastShadow(false);
+        Part->SetAffectDistanceFieldLighting(false);
+        if(Shelf)Part->SetLightingChannels(false,true,false);
+        Part->SetWorldLocationAndRotation(At,Rotation);
+        Part->RegisterComponent();
+        View->ShowOnlyComponent(Part);
+        return Part;
+    }
+    void Lamp(AActor* Host,FVector LightAt,float Power,FLinearColor Tint)
+    {
+        auto* Light=NewObject<UPointLightComponent>(Host);
+        Light->SetupAttachment(Host->GetRootComponent());
+        Light->SetMobility(EComponentMobility::Movable);
+        Light->SetLightingChannels(false,true,false);
+        Light->SetCastShadows(false);
+        Light->SetUseInverseSquaredFalloff(false);
+        Light->SetAttenuationRadius(2190);
+        Light->SetLightFalloffExponent(2.f);
+        Light->SetIntensity(Power);
+        Light->SetLightColor(Tint);
+        Light->SetWorldLocation(RackCentre+LightAt);
+        Light->RegisterComponent();
+    }
+    FVector Position(int Index)
+    {
+        const auto Q=RackView.Quaternion();
+        return RackCentre+Q.GetAxisY()*(Index%Side-(Side-1)*.5)*Cell+Q.GetAxisZ()*((Side-1)*.5-Index/Side)*Cell;
+    }
+    void Frame(UStaticMeshComponent* Part,int I,int Degrees)
+    {
+        const auto Bounds=Part->GetStaticMesh()->GetBounds();
+        const FQuat Q=FRotator(0,(I==13||I==26||I==34||I==42?90.:0.)+Degrees,0).Quaternion();
+        const auto Cam=RackView.Quaternion();
+        auto Project=[&](FVector Axis)
+        {
+            return 2.*FVector::DotProduct(Bounds.BoxExtent,Q.UnrotateVector(Axis).GetAbs());
+        };
+        const double Span=FMath::Max(Project(Cam.GetAxisY()),Project(Cam.GetAxisZ()));
+        const double Fit=Cell*(Degrees?.91:.95)/FMath::Max(Span,1.);
+        Part->SetWorldTransform(FTransform(Q,Position(I)-Q.RotateVector(Bounds.Origin)*Fit,FVector(Fit)));
+    }
+}
+
+void ARidgeHUD::BuildDisplays()
+{
+    using namespace Dispatch;
+    // One projection for all small cells. No per-frame capture is enabled.
+    Studio=Stage(GetWorld());
+    Rack=Screen(this,Side*320,Side*320,true);
+    RackSurface=Composite(this,Rack,.84f);
+    auto* Group=Camera(Studio,Rack,true);
+    Group->OrthoWidth=Cell*Side;
+    Group->SetWorldLocationAndRotation(RackCentre-RackView.Vector()*700,RackView);
+    Lamp(Studio,FVector(-430,-620,690),9.1f,FLinearColor(1,.9f,.75f));
+    Lamp(Studio,FVector(-405,690,186),4.2f,FLinearColor(.71f,.84f,1));
+    Lamp(Studio,FVector(337,240,680),12.f,FLinearColor(.87f,.95f,1));
+    for(int I=0;I<UE_ARRAY_COUNT(Names);++I)
+    {
+        auto* Part=Piece(Studio,Group,Names[I],Position(I),FRotator::ZeroRotator,true);
+        if(!Part)return;
+        Samples.Add(Part);
+    }
+    Closeup=Screen(this,384,384,true);
+    CloseSurface=Composite(this,Closeup,.84f);
+    DetailLens=Camera(Studio,Closeup,true);
+    PendingDisplays.Add(Group);
+
+    // Only the base needs destination windows. Reuse both maps' actual
+    // world-space mesh chunks and set down the shuttle and the courier rig.
+    // The temporary camera sets disappear after the four exposures.
+    if(Fog::FieldId(GetWorld()->GetMapName())==INDEX_NONE)
+    {
+        for(int I=0;I<4;++I)Views.Add(Screen(this,1056,594));
+        for(int Site=0;Site<2;++Site)
+        {
+            auto* Set=Stage(GetWorld());
+            const FVector Origin(0,0,18000);
+            auto* Lens=Camera(Set,Views[Site],false);
+            auto Put=[&](const TCHAR* Name,FVector At=FVector::ZeroVector,FRotator Turn=FRotator::ZeroRotator)
+            {
+                return Piece(Set,Lens,Name,Origin+At,Turn);
+            };
+            auto Take=[&](int Id,FVector Eye,FVector Centre,float FOV)
+            {
+                auto* Shot=Id==Site?Lens:Camera(Set,Views[Id],false);
+                if(Shot!=Lens)Shot->ShowOnlyComponents=Lens->ShowOnlyComponents;
+                Shot->FOVAngle=FOV;
+                Shot->SetWorldLocationAndRotation(Origin+Eye,(Centre-Eye).Rotation());
+                PendingDisplays.Add(Shot);
+            };
+            Put(TEXT("AlpineSky"));
+            if(!Site)
+            {
+                for(auto* Key:{TEXT("TransferGround"),TEXT("ExchangeHalls"),TEXT("NorthFreight"),TEXT("NorthTransit"),TEXT("NorthRail")})Put(Key);
+                Put(TEXT("NorthShuttle"),FVector(0,4330,0));
+                Take(0,FVector(3150,3290,610),FVector(1373,4260,209),67);
+                // Ground-side recovery, with the actual lid, carrier and frame.
+                const FVector BoxAt(-4090,0,0);
+                Put(TEXT("NorthCase"),BoxAt);
+                Put(TEXT("NorthLid"),BoxAt+FVector(32,0,58),FRotator(-85,0,0));
+                Put(TEXT("StockCarrier"),BoxAt+FVector(0,0,43));
+                Put(TEXT("PostPack"),BoxAt+FVector(-1,0,45));
+                Put(TEXT("LineCradle"),BoxAt+FVector(-40,0,0));
+                Take(3,BoxAt+FVector(-151,-133,113),BoxAt+FVector(5,0,46),52);
+            }
+            else
+            {
+                for(auto* Key:{TEXT("BasinQuay"),TEXT("BasinPumps"),TEXT("BasinControl"),TEXT("BasinWorks"),TEXT("BasinCargo")})Put(Key);
+                for(double XPos:{-1800.,1800.})Put(TEXT("BasinSheet"),FVector(XPos,0,8));
+                Take(1,FVector(-2980,-502,1080),FVector(-634,-2550,583),59);
+                FVector Centre(2250,800,718);
+                Put(TEXT("Hauler"),Centre);
+                for(int XDir:{-1,1})for(int YDir:{-1,1})
+                    Put(TEXT("Impeller"),Centre+FVector(98*XDir,155*YDir,3));
+                Take(2,Centre+FVector(530,-421,178),Centre-FVector(0,0,19),53);
+            }
+        }
+    }
+}
+
+void ARidgeHUD::FinishDisplays()
+{
+    // Assets requested from BeginPlay can still be compiling or waiting for
+    // a render proxy. A single capture of a half-loaded set would freeze it.
+    for(auto& Lens:PendingDisplays)
+        for(auto& Ref:Lens->ShowOnlyComponents)
+        {
+            auto* Part=Ref.Get();
+            if(!Part||!Part->GetSceneProxy())return;
+        }
+    if(!bRackFramed)
+    {
+        // The first HUD tick after travel can precede the scene update for
+        // registered lights and final transforms. Give it a render boundary.
+        for(int I=0;I<Samples.Num();++I)Dispatch::Frame(Samples[I],I,0);
+        bRackFramed=true;
+        return;
+    }
+    for(auto& Lens:PendingDisplays)Lens->CaptureScene();
+    for(auto& Lens:PendingDisplays)
+        if(auto* CaptureHost=Lens->GetOwner();IsValid(CaptureHost)&&CaptureHost!=Studio)CaptureHost->Destroy();
+    PendingDisplays.Reset();
+    UE_LOG(LogTemp,Display,TEXT("DISPATCH_3D models=%d district_views=%d"),Samples.Num(),Views.Num());
+}
+
+void ARidgeHUD::EndPlay(const EEndPlayReason::Type Reason)
+{
+    for(auto& Lens:PendingDisplays)
+        if(auto* CaptureHost=Lens->GetOwner();IsValid(CaptureHost)&&CaptureHost!=Studio)CaptureHost->Destroy();
+    PendingDisplays.Reset();
+    if(IsValid(Studio))Studio->Destroy();
+    Super::EndPlay(Reason);
+}
+void ARidgeHUD::Model(int32 I,float X,float Y,float D)
+{
+    if(PendingDisplays.Num()||!RackSurface||!CloseSurface||!Samples.IsValidIndex(I)||D<=0)return;
+    if(DetailLens&&D>=75.f&&Over(X,Y,D,D))
+    {
+        // Move the pointer across an inspection window to orbit in place.
+        // The lens renders only on an actual change. The small rack never changes.
+        int Turn=FMath::RoundToInt(((CursorPos.X-X)/D-.5)*90)*4;
+        if(LastTurn!=Turn||LastSample!=I)
+        {
+            DetailLens->ClearShowOnlyComponents();
+            DetailLens->ShowOnlyComponent(Samples[I]);
+            Dispatch::Frame(Samples[I],I,Turn);
+            DetailLens->SetWorldLocationAndRotation(Dispatch::Position(I)-Dispatch::RackView.Vector()*390,Dispatch::RackView);
+            DetailLens->CaptureScene();
+            LastTurn=Turn;LastSample=I;
+        }
+        DrawMaterial(CloseSurface,Left+X*Scale,Top+Y*Scale,D*Scale,D*Scale,0,0,1,1);
+        Panel(X,Y+D-2,D,2,FogStyle::Brass);
+        return;
+    }
+    constexpr float Tile=1.f/Dispatch::Side;
+    DrawMaterial(RackSurface,Left+X*Scale,Top+Y*Scale,D*Scale,D*Scale,
+        (I%Dispatch::Side)*Tile+.001f,(I/Dispatch::Side)*Tile+.001f,Tile-.002f,Tile-.002f);
+}
+
+// Capture the live character and only its attached equipment. One refresh per
+// view or outfit change. Anchors and pixels use the same orthographic basis.
+// Field equipment is inspectable even from a prone or first-person view.
+// Use the actual equipped assets and our normal pose solver on the existing
+// item stage. There is no second pawn, gameplay inventory or animation clock.
+bool ARidgeHUD::PrepareStand(ARidgeCharacter* Ch)
+{
+    if(!Studio||Ch->WornCode<0||Ch->WornMask<0)return false;
+    if(Stand&&StandCode==Ch->WornCode&&Stand->GetSkeletalMeshAsset()==Ch->BodyAsset)return true;
+    auto Prepare=[](UPrimitiveComponent* Part)
+    {
+        Part->SetMobility(EComponentMobility::Movable);
+        Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Part->SetGenerateOverlapEvents(false);
+        Part->SetCanEverAffectNavigation(false);
+        Part->SetCastShadow(false);
+        Part->SetLightingChannels(false,true,false);
+        Part->SetVisibleInSceneCaptureOnly(true);
+    };
+    if(!Stand)
+    {
+        Stand=NewObject<USkeletalMeshComponent>(Studio);
+        Stand->SetupAttachment(Studio->GetRootComponent());
+        Prepare(Stand);
+        Stand->SetWorldLocationAndRotation(Dispatch::RackCentre-FVector(0,0,90),FRotator(0,180,0));
+        Stand->VisibilityBasedAnimTickOption=EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+        Stand->SetSkeletalMesh(Ch->BodyAsset);
+        Stand->SetAnimInstanceClass(USilverMotion::StaticClass());
+        Stand->RegisterComponent();
+        Stand->SetComponentTickEnabled(false);
+    }
+    if(Stand->GetSkeletalMeshAsset()!=Ch->BodyAsset)Stand->SetSkeletalMesh(Ch->BodyAsset);
+    auto* Motion=Cast<USilverMotion>(Stand->GetAnimInstance());
+    if(!ensure(Motion))return false;
+    Motion->bDisplay06=!Ch->IsSilver();
+    Motion->DisplayMask=Ch->WornMask;
+    Stand->TickAnimation(0.f,false);Stand->RefreshBoneTransforms();
+    StandLayers.SetNum(Ch->Wearables.Num());
+    for(int I=0;I<StandLayers.Num();++I)
+    {
+        auto& Layer=StandLayers[I];
+        const auto* Source=Ch->Wearables[I].Get();
+        if(!Source)
+        {
+            if(Layer){Layer->DestroyComponent();Layer=nullptr;}
+            continue;
+        }
+        if(!Layer)
+        {
+            Layer=NewObject<USkeletalMeshComponent>(Studio);
+            Layer->SetupAttachment(Stand);
+            Prepare(Layer);
+            Layer->SetSkeletalMesh(Source->GetSkeletalMeshAsset());
+            Layer->SetLeaderPoseComponent(Stand);
+            Layer->RegisterComponent();
+            Layer->SetComponentTickEnabled(false);
+        }
+        else
+        {
+            Layer->SetSkeletalMesh(Source->GetSkeletalMeshAsset());
+            Layer->SetLeaderPoseComponent(Stand,true);
+        }
+    }
+    if((Ch->WornMask&1)&&Ch->LinkProp)
+    {
+        if(!StandItem)
+        {
+            StandItem=NewObject<UStaticMeshComponent>(Studio);
+            StandItem->SetupAttachment(Studio->GetRootComponent());
+            Prepare(StandItem);StandItem->RegisterComponent();
+        }
+        StandItem->SetStaticMesh(Ch->LinkProp->GetStaticMesh());
+        FRidgePose Pose;
+        Pose.FittingPose(true,(Ch->WornMask&2)!=0);
+        StandItem->SetWorldTransform(Pose.AccessoryTransform(Stand,Stand->GetComponentQuat()));
+    }
+    else if(StandItem){StandItem->DestroyComponent();StandItem=nullptr;}
+    StandCode=Ch->WornCode;
+    // Newly registered meshes publish their scene proxies at the end of the frame.
+    return false;
+}
+
+void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVector2D* Anchor)
+{
+    auto* Ch=PC->Runner();
+    if(!Ch||!Ch->GetMesh()||!Ch->GetMesh()->GetSceneProxy())return;
+    if(!Studio)Studio=Dispatch::Stage(GetWorld());
+    const bool Field=PC->InFog();
+    if(Field&&!PrepareStand(Ch))return;
+    auto* Body=Field?Stand.Get():Ch->GetMesh();
+    auto* Prop=Field?StandItem.Get():Ch->LinkProp.Get();
+    if(!Body->GetSceneProxy()||(Prop&&Prop->IsVisible()&&!Prop->GetSceneProxy()))return;
+    if(!FitLens)
+    {
+        auto* RT=Dispatch::Screen(this,1080,1500,true);
+        FitLens=Dispatch::Camera(Studio,RT,true);
+        FitSurface=Dispatch::Composite(this,RT,Field?1.04f:2.46f);
+        FitLens->LODDistanceFactor=.12f;
+    }
+    const auto BodyCenter=Field?Stand->GetComponentLocation()+FVector(0,0,2):Ch->FootPoint();
+    const auto Z=FVector::UpVector;
+    const auto Front=Field?Stand->GetForwardVector():Ch->GetActorForwardVector();
+    const auto Right=Field?Stand->GetRightVector():Ch->GetActorRightVector();
+    // These points lie on the moving bones, in the garment's local frame.
+    auto Bone=[&](const TCHAR* Name,float X,float Y,float HeightBias)
+    {
+        return Body->GetSocketLocation(Name)+Front*X+Right*Y+Z*HeightBias;
+    };
+    const float Azimuth=FMath::GridSnap(PC->OutfitTurn*45.f+PC->FitOffset+19.f,.5f);
+    const bool Rear=FMath::Abs(FRotator::NormalizeAxis(Azimuth))>90;
+    const FVector Points[]={
+        Prop&&Prop->IsVisible()?Prop->GetComponentTransform().TransformPosition(FVector(10,0,7)):Bone(TEXT("Chest"),20,-16,-20),
+        Rear?Bone(TEXT("Pack"),-13,9,-6):Bone(TEXT("Chest"),7,-18,13),
+        Bone(TEXT("Chest"),13,Rear?-11:10,5),Bone(TEXT("Chest"),17,Rear?-6:7,-11),
+        Bone(TEXT("Head"),1,4,16),Bone(TEXT("Head"),-1,Rear?10:-10,6),Bone(TEXT("Head"),12,0,-2),
+        Rear?Bone(TEXT("Pelvis"),-15,0,-8):Bone(TEXT("Pelvis"),7,-13,-5)
+    };
+    static_assert(UE_ARRAY_COUNT(Points)==FogStore::Slots);
+    const int Current=FMath::Clamp(PC->Choice,0,7);
+    const bool Inspect=PC->bInspectFit;
+    const float Elevation=Inspect?4.5f:2.3f;
+    const auto Normal=Front.RotateAngleAxis(Azimuth,Z)*FMath::Cos(FMath::DegreesToRadians(Elevation))
+        +Z*FMath::Sin(FMath::DegreesToRadians(Elevation));
+    const FQuat CameraBasis=(-Normal).Rotation().Quaternion();
+    const float Span=Inspect?(Current>=4&&Current<7?57.f:Current==7?68.f:102.f):194.f;
+    const FVector Centre=Inspect?Points[Current]+Z*(Current==4?-8:Current==6?6:Current==0?0:2):BodyCenter+Z*89.f;
+    for(int I=0;I<FogStore::Slots;++I)
+    {
+        const auto P=CameraBasis.UnrotateVector(Points[I]-Centre);
+        Anchor[I]=FVector2D(CX+P.Y*D/Span,CY-P.Z*D/Span);
+        // The forward hand is hidden by the torso in a rear view. End its dashed leader
+        // at the outer contour instead of drawing it across both load-bearing layers.
+    }
+    if(Rear&&!Inspect)
+    {
+        auto& Hidden=Anchor[FogStore::Primary];
+        Hidden.X=FMath::Max(Hidden.X,double(CX+18.f*D/Span));
+        Hidden.Y=FMath::Max(Hidden.Y,Anchor[FogStore::Pack].Y+31.);
+    }
+    if(!Inspect)
+    {
+        // Two distinct body sockets can project to the same pixel in profile.
+        // Separate only overlapping leader tips, keeping each within its garment.
+        for(int Pass=0;Pass<6;++Pass)
+        {
+            bool Apart=true;
+            for(int I=1;I<FogStore::Slots;++I)for(int J=0;J<I;++J)
+            {
+                const auto Diff=Anchor[I]-Anchor[J];
+                const double Gap=Diff.Size();
+                if(Gap>=21.)continue;
+                const auto Offset=(Gap>.001?Diff/Gap:FVector2D(0,1))*((21.-Gap)*.5);
+                Anchor[I]+=Offset;Anchor[J]-=Offset;Apart=false;
+            }
+            if(Apart)break;
+        }
+    }
+    if(!FitSurface)return;
+    if(FitCode!=Ch->WornCode||FitAzimuth!=Azimuth||FitDetail!=(Inspect?Current:-1)||FitBody.Get()!=Ch->BodyAsset||
+       FitOrigin!=Centre)
+    {
+        FitLens->ClearShowOnlyComponents();
+        FitLens->ShowOnlyComponent(Body);
+        const auto& Clothing=Field?StandLayers:Ch->Wearables;
+        for(const auto& Layer:Clothing)
+        {
+            if(!Layer)continue;
+            if(!Layer->GetSceneProxy())return;
+            FitLens->ShowOnlyComponent(Layer);
+        }
+        if(Prop&&Prop->IsVisible())FitLens->ShowOnlyComponent(Prop);
+        FitLens->OrthoWidth=Span*.72f;
+        FitLens->SetWorldLocationAndRotation(Centre+Normal*380,CameraBasis);
+        FitLens->CaptureScene();
+        FitCode=Ch->WornCode;FitAzimuth=Azimuth;FitDetail=Inspect?Current:-1;FitBody=Ch->BodyAsset;
+        FitOrigin=Centre;
+    }
+    DrawMaterial(FitSurface,Left+(CX-D*.36f)*Scale,Top+(CY-D*.5f)*Scale,D*.72f*Scale,D*Scale,0,0,1,1);
+}
+
+void ARidgeHUD::HealthModel(ARidgeCharacter* Body,float X,float Y,float H)
+{
+    if(!Body||!Body->GetMesh()||!Body->GetMesh()->GetSceneProxy())return;
+    if(!Studio)Studio=Dispatch::Stage(GetWorld());
+    if(!HealthLens)
+    {
+        auto* View=Dispatch::Screen(this,384,576,true);
+        HealthLens=Dispatch::Camera(Studio,View,true);
+        HealthSurface=Dispatch::Composite(this,View,1.18f);
+    }
+    if(!HealthSurface)return;
+    // Use the selected live actor, including both of the dummy's status materials.
+    const auto& Zones=Body->Vitals->Status.Zones;
+    int Condition=0;
+    for(int I=0;I<Zones.Num()&&I<7;++I)if(Zones[I]<80)Condition|=1<<I;
+    if(LastSubject.Get()!=Body||LastCondition!=Condition)
+    {
+        HealthLens->ClearShowOnlyComponents();
+        HealthLens->ShowOnlyComponent(Body->GetMesh());
+        const bool Low=Body->Stance==ERidgeStance::Prone;
+        const auto Centre=Body->FootPoint()+FVector(0,0,Low?28:Body->Stance==ERidgeStance::Low?68:88);
+        const FVector Eye=Centre+(Low?Body->GetActorRightVector():Body->GetActorForwardVector())*352+FVector(0,0,11);
+        HealthLens->OrthoWidth=Low?252.f:135.f;
+        HealthLens->SetWorldLocationAndRotation(Eye,(Centre-Eye).Rotation());
+        HealthLens->CaptureScene();
+        LastSubject=Body;LastCondition=Condition;
+    }
+    DrawMaterial(HealthSurface,Left+X*Scale,Top+Y*Scale,H*Scale*(2.f/3.f),H*Scale,0,0,1,1);
+}
+void ARidgeHUD::StockArt(int32 Id,float X,float Y,float D){Model(Id,X,Y,D);}
+void ARidgeHUD::GearArt(int32 Id,float X,float Y,float D){Model(8+Id,X,Y,D);}
+void ARidgeHUD::Scenic(int32 Id,float X,float Y,float W,float H,float Bias)
+{
+    if(!Views.IsValidIndex(Id)||W<=0||H<=0)return;
+    const float U=FMath::Min(1.f,W/H*9.f/16.f),V=FMath::Min(1.f,H/W*16.f/9.f);
+    DrawTexture(Views[Id],Left+X*Scale,Top+Y*Scale,W*Scale,H*Scale,
+        .5f-.5f*U,(1.f-V)*FMath::Clamp(Bias,0.f,1.f),U,V,FLinearColor::White,BLEND_Opaque);
+}

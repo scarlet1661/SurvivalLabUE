@@ -28,6 +28,9 @@ class SURVIVALLAB_API USilverMotion : public UAnimInstance
 {
     GENERATED_BODY()
 public:
+    // Only used by the non-pawn display stand. Never edits the action pose.
+    int32 DisplayMask=INDEX_NONE;
+    bool bDisplay06=false;
     virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;
     virtual void DestroyAnimInstanceProxy(FAnimInstanceProxy* Proxy) override;
 };
@@ -133,6 +136,19 @@ public:
     float LastLand=-1.f;
     float LastJump=-1.f;
     float LastInteract=-1.f;
+    // Match-only appearance. The training inventory and the mannequin are independent.
+    UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> LinkProp;
+    bool bFieldRunner=false,bWearingPack=false;
+    bool bFitting=false,bPreviewPrimary=false;
+    int32 WornMask=-2,WornCode=-2;
+    UPROPERTY(Transient) TArray<TObjectPtr<class USkeletalMeshComponent>> Wearables;
+    float ExertionScale=1;
+    UPROPERTY(Transient) TObjectPtr<USkeletalMesh> PatrolMesh;
+    void Dress(int32 Code,bool Preview=false);
+    void GearCue(int32 PreviousAppearance)const;
+    void BindFieldProp();
+    void RefreshFieldProp();
+    FVector SignalPoint()const;
     float LastFieldSend=-10.f,ScreenRemaining=0.f;
     float FreeBlend=0;
     float CameraZ=154;

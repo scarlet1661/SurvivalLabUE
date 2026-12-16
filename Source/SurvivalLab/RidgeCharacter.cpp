@@ -34,7 +34,7 @@ ARidgeCharacter::ARidgeCharacter(const FObjectInitializer& O):
 void ARidgeCharacter::BindAppearance()
 {
     auto* BodyMesh=GetMesh();
-    IrisSurface=nullptr;
+    IrisSurface=nullptr;WornMask=-2;
     BodyMesh->ClearMorphTargets();
     BodyMesh->EmptyOverrideMaterials();
     BodyMesh->SetSkeletalMesh(BodyAsset);
@@ -116,7 +116,7 @@ void ARidgeCharacter::RefreshIndicators()
     if(!bMannequin||State.Zones.Num()!=7)return;
     const int32 Mask=(State.Zones[2]<80?1:0)|(State.Zones[5]<80?2:0);
     if(Mask==LastDrillMask)return;
-    const FLinearColor Open(1.5f,.21f,.018f),Clear(.028f,1.18f,.64f);
+    const FLinearColor Open(.74f,.284f,.116f),Clear(.133f,.344f,.278f);
     if(ArmIndicator)ArmIndicator->SetVectorParameterValue(TEXT("Condition"),(Mask&1)?Open:Clear);
     if(LegIndicator)LegIndicator->SetVectorParameterValue(TEXT("Condition"),(Mask&2)?Open:Clear);
     LastDrillMask=Mask;
@@ -293,7 +293,7 @@ void ARidgeCharacter::Tick(float Dt)
     if(HasAuthority()&&!bMannequin)
     {
         const float Effort=Transit.IsClimb()?1.15f:GetVelocity().Size2D()>304?1.f:0.f;
-        Vitals->Exercise(Effort,Dt);
+        Vitals->Exercise(Effort*ExertionScale,Dt);
         if(ARidgePlayerState* R=Record();R&&R->StartTimeSeconds<=0&&GetVelocity().Size2D()>12)R->StartTimeSeconds=Clock();
     }
     if(IsLocallyControlled()&&bHoldingSpace&&!bConsumedSpace&&!Transit.IsBusy())
@@ -340,14 +340,14 @@ void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)
     const auto Heading=AimHeading();
     const FVector Feet=FootPoint();
     const float H=CameraZ;
-    const FVector Anchor=Feet+FVector::UpVector*(H*.70f+1)+Right*(Pose.Reach*36+Pose.Lean*9);
+    const FVector Anchor=Feet+FVector::UpVector*(H*.70f+1)+Right*(Pose.Reach*47+Pose.Lean*9);
     const float Zoom=bClose?1.f:0.f;
     Out.FOV=View==ERidgeCamera::Eye?(bClose?68:88):View==ERidgeCamera::Front?(bClose?34:54):(bClose?59:74);
     Out.bConstrainAspectRatio=false;
     FVector Eye;
     if(View==ERidgeCamera::Eye)
     {
-        Eye=Feet+FVector::UpVector*H+Front*(10+Pose.Prone*43)+Right*(Pose.Reach*49+Pose.Lean*23);
+        Eye=Feet+FVector::UpVector*H+Front*(10+Pose.Prone*43)+Right*(Pose.Reach*62+Pose.Lean*23);
         const FVector Safe=Feet+FVector::UpVector*FMath::Min(H,GetCapsuleComponent()->GetScaledCapsuleHalfHeight()*1.60f);
         FHitResult Hit;
         if(GetWorld()->SweepSingleByChannel(Hit,Safe,Eye,FQuat::Identity,ECC_Camera,FCollisionShape::MakeSphere(6),FCollisionQueryParams(SCENE_QUERY_STAT(Eyes),false,this)))
@@ -360,16 +360,26 @@ void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)
         FVector Target=Anchor;
         if(View==ERidgeCamera::Front)
         {
-            Target=Feet+FVector::UpVector*(FMath::Lerp(94.f,149.f,Zoom)-Pose.Crouch*(27+Zoom*21)-Pose.Prone*(62+Zoom*51))+Right*(Pose.Reach*38+Pose.Lean*10);
+            Target=Feet+FVector::UpVector*(FMath::Lerp(94.f,149.f,Zoom)-Pose.Crouch*(27+Zoom*21)-Pose.Prone*(62+Zoom*51))+Right*(Pose.Reach*49+Pose.Lean*10);
             Boom.Yaw+=180;Boom.Pitch=FMath::Clamp(Heading.Pitch*.48-5.,-50.,17.);
             Eye=Target-Boom.Vector()*FMath::Lerp(338.f,147.f,Zoom);
-            if(const auto* PC=Cast<ARidgeController>(Controller);PC&&PC->Page==EFogPage::Depot)
+            if(const auto* PC=Cast<ARidgeController>(Controller);PC&&(PC->Page==EFogPage::Depot||PC->Page==EFogPage::Loadout))
             {
                 // A longer lens in the depot avoids exaggerating the head. Keep the
                 // same live character, world pose and collision sweep as the court.
                 Target=Feet+FVector::UpVector*(96.f-Pose.Crouch*27-Pose.Prone*62);
-                Eye=Target+Front*452+Right*121+FVector::UpVector*31;
-                Out.FOV=43.f;
+                const bool Inspect=PC->Page==EFogPage::Loadout;
+                const bool Close=Inspect&&PC->bInspectFit;
+                const int Slot=FMath::Clamp(PC->Choice,0,7);
+                const bool Head=Slot>=4&&Slot<=6;
+                if(Close)Target.Z=Feet.Z+(Head?158.f:Slot==7?98.f:119.f)-Pose.Crouch*27-Pose.Prone*62;
+                const float Yaw=(Inspect?PC->OutfitTurn*45.f:0.f)+15.f;
+                Eye=Target+Front.RotateAngleAxis(Yaw,FVector::UpVector)*(Close?(Head?153.f:260.f):467.f)+FVector::UpVector*(Close?9.f:31.f);
+                int32 Width=0,Height=0;
+                PC->GetViewportSize(Width,Height);
+                // UE's default horizontal FOV cuts off the boots on wide screens.
+                const float Ratio=Height?float(Width)/Height:16.f/9.f;
+                Out.FOV=FMath::RadiansToDegrees(2.f*FMath::Atan(FMath::Tan(FMath::DegreesToRadians(21.5f))*FMath::Max(1.f,Ratio*9/16)));
             }
         }
         else
@@ -382,5 +392,14 @@ void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)
             Eye=Hit.Location;
         Out.Location=Eye;Out.Rotation=View==ERidgeCamera::Front?(Target-Eye).Rotation():Boom;
     }
+    // Match the dry concrete and overcast steel tones across all three lenses.
+    auto& Grade=Out.PostProcessSettings;
+    Out.PostProcessBlendWeight=1.f;
+    Grade.bOverride_ColorSaturation=true;
+    Grade.ColorSaturation=FVector4(1.f,.98f,.95f,.64f);
+    Grade.bOverride_ColorContrast=true;
+    Grade.ColorContrast=FVector4(1.f,1.f,1.f,1.037f);
+    Grade.bOverride_BloomIntensity=true;Grade.BloomIntensity=.13f;
+    Grade.bOverride_VignetteIntensity=true;Grade.VignetteIntensity=.22f;
     LastCam=Out.Location;LastHeading=Out.Rotation;
 }

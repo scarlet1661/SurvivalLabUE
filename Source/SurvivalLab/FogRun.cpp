@@ -94,6 +94,29 @@ void AFogRun::MakeCache(int32 Id,const FVector& At)
     auto& Round=R();
     auto& C=Round.Caches.AddDefaulted_GetRef();
     C.Serial=Id;C.Position=At;
+    // A set on the entry route, at each dispatch, and in redundant side stores.
+    // Deliberately do not consume the cargo/AI random stream.
+    if(Id<Fog::Relay)
+    {
+        if(Id==0||Id==Round.Line.CacheId||Id==1||Id==8||Id==9||Id==13||Id==18||Id==22||Id==26||Id==33)
+            C.Equipment=Fog::FieldSet;
+        else if(Id%4==2)C.Equipment=Fog::FieldPack;
+        else if(Id%4==3)C.Equipment=Fog::LinkUnit;
+        if(Id!=0&&Id!=Round.Line.CacheId&&Id%3==0)
+        {
+            const int Slot=2+(Id/3)%5;
+            C.Equipment|=1<<Slot;
+            C.Rating.Rank[Slot]=Round.Level>0&&Id%2?2:1;
+        }
+    }
+    if(Id>=Fog::FirstDrop)
+    {
+        const int Slot=2+Round.SupplyWave%5;
+        C.Equipment|=1<<Slot;
+        C.Rating.Rank[Slot]=2+(Round.Level==2);
+    }
+    if(C.Equipment&Fog::LinkUnit){C.Extras.Add(FogStore::Full);C.Extras.Add(FogStore::Full);}
+    else if(Id%3==0)C.Extras.Add(FogStore::Box);
     auto& Random=Round.Random;
     const int32 Bonus=Id>=Fog::FirstDrop?4:FMath::Abs(At.X)<1250?2:0;
     const int32 Count=Random.RandRange(2,3)+(Bonus>=2?1:0);
@@ -125,7 +148,7 @@ AFogPoint* AFogRun::PlaceDrop(FFogCache& C)
     if(!Actor)return nullptr;
     Actor->NodeId=C.Serial;
     Actor->CopyCase(*Node(0));
-    Actor->ShowStock(C.Contents.Num(),!C.bSupply);
+    Actor->ShowStock(C,!C.bSupply);
     Actor->SetOpening(C.Opening);
     Points.Add(C.Serial,Actor);
     return Actor;
@@ -171,7 +194,7 @@ void AFogRun::Prepare()
             if(auto* P=Node(Cache.Serial))
             {
                 P->SetOpening(Cache.Opening);
-                if(Cache.Serial<Fog::FirstDrop)P->ShowStock(Cache.bSearched?Cache.Contents.Num():0,false);
+                if(Cache.Serial<Fog::FirstDrop)P->ShowStock(Cache,false,Cache.bSearched);
             }
         }
         Round.News(TEXT("继续行动。"));
@@ -188,7 +211,8 @@ void AFogRun::Prepare()
     AnimateScene(0.f);
     RefreshRoute();
     Local->Notice(Restore?TEXT("已恢复本局    /    L  控制视角"):Round.Focus==7?
-        TEXT("已标记中转箱    /    F  搜索    8  接单"):TEXT("WASD  移动    /    靠近箱子按 F 搜索    M 地图"));
+        TEXT("中转箱    /    F 搜索"):Player().Worn.Empty()?TEXT("空手入场    /    靠近 01 号箱按 F 搜索"):
+        Player().Worn.Borrowed()?TEXT("借用装备出发    /    撤离后归还"):TEXT("配装已就绪    /    M 查看撤离点"));
     UE_LOG(LogTemp,Display,TEXT("FOG_READY restored=%d actors=%d cases=%d points=%d solids=%d seed=%d visitor=%d"),
         Restore,Round.Runners.Num(),Round.Caches.Num(),Points.Num(),Path.Blocks.Num(),Round.Seed,Round.Visitor);
 }
@@ -212,10 +236,33 @@ void AFogRun::SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool Restore)
             if(Surface)Surface->SetVectorParameterValue(TEXT("Palette"),Tone);
         }
     }
-    const int32 Tier=Who.Id==0?Voyage->Ledger.Tier:Rare?3:R().Level;
-    if(!Restore)Who.Module=Who.Id==0?R().Outfit:Rare?Fog::Coupler:R().Level>0?(Who.Id+R().Level)%Fog::Devices:-1;
-    Carry->Capacity=20+Tier*3+(Who.Id==0?Voyage->Ledger.BonusSpace():0)+(Who.Module==Fog::Carrier?5:0);
-    Carry->MaxKg=17+Tier*2+(Who.Module==Fog::Carrier?3:0);
+    Body->bFieldRunner=true;
+    Body->BindFieldProp();
+    if(!Restore)
+    {
+        const bool Rival=Who.Id!=0;
+        if(!Rival)Who.Worn=R().Fitted;
+        else
+        {
+            auto& Gear=Who.Worn;
+            const int Tier=Rare?3:R().Level>0&&Who.Id%3==0?2:1;
+            Gear.Rank[FogStore::Primary]=Rare?3:1;
+            Gear.Rank[FogStore::Pack]=Tier;
+            Gear.Rank[FogStore::Rig]=Tier;
+            if(Rare||Who.Id%2==0)Gear.Rank[FogStore::Vest]=Tier;
+            if(Rare||Who.Id%3==0)Gear.Rank[FogStore::Helmet]=Tier;
+            if(Rare||Who.Id%2)Gear.Rank[FogStore::Headset]=Tier;
+            if(Rare||Who.Id%3==2)Gear.Rank[FogStore::Mask]=Tier;
+            Gear.Pouches.Init(FogStore::Full,2+Tier);
+        }
+        Who.bEquipped=Who.Worn.Rank[FogStore::Primary]!=0;
+        Who.bHasPack=Who.Worn.Rank[FogStore::Pack]!=0;
+        Who.Charge=0;Who.Shield=25.f*Who.Worn.Rank[FogStore::Vest];
+        Who.Module=!Rival?(Who.bHasPack?R().Outfit:-1):Rare?Fog::Coupler:R().Level>0?(Who.Id+R().Level)%Fog::Devices:-1;
+        Carry->Items.Init(0,int32(ERidgeItem::Count));
+        Carry->bScanner=false;Carry->bLeftHand=false;
+    }
+    UpdateCapacity(Who);
     if(Restore)
     {
         Carry->Items=Who.Gear;
@@ -230,12 +277,14 @@ void AFogRun::SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool Restore)
     }
     else
     {
-        const int32 Kit=Who.Id==0?R().Kit:Rare?2:(Who.Id+R().Level)%3;
         if(Rare)Who.Cargo.Add(7);
-        Carry->Change(ERidgeItem::Scanner,1);Carry->bScanner=true;
-        Carry->Change(ERidgeItem::Canteen,1);
-        Carry->Change(ERidgeItem::Patch,(Kit==1?3:1)+(Who.Id==0?Voyage->Ledger.SparePatch():0)+(Who.Module==Fog::Spare?1:0));
-        Who.Shield=(Kit==2?40.f:0.f)+(Who.Module==Fog::Spare?24.f:0.f);
+        if(Who.bEquipped)
+        {
+            Carry->bScanner=Carry->Change(ERidgeItem::Scanner,1);
+            if(Who.Worn.Borrowed()){Who.bMagazine=Who.bLoanMagazine=true;Who.Charge=6;}
+            else LoadMag(Who);
+        }
+        if(Who.bHasPack)StockPack(Who);
         Who.LastSafe=Body->FootPoint();
         Who.Watched=Who.LastSafe;Who.LastMoved=R().Elapsed;
         if(Who.Id==0)
@@ -245,6 +294,36 @@ void AFogRun::SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool Restore)
         }
     }
     ApplyCargo(Who);
+    Body->Dress(Who.Worn.Appearance());
+    Body->RefreshFieldProp();
+}
+void AFogRun::CarryLimit(const FFogRunner& Who,int32& Space,float& Kg)const
+{
+    if(!Who.bHasPack)
+    {
+        // Slots for the held prop only. None can be used for goods.
+        Space=Who.bEquipped?URidgePack::Cells(ERidgeItem::Scanner):0;
+        Kg=Who.bEquipped?URidgePack::Mass(ERidgeItem::Scanner):0;
+        return;
+    }
+    const int Tier=!Who.Id?Voyage->Ledger.Tier:Who.Id==R().Visitor?3:R().Level;
+    const int Rank=Who.Worn.Rank[FogStore::Pack];
+    Space=FogStore::PackSize(Rank)+Tier*3+(!Who.Id?Voyage->Ledger.BonusSpace():0)+(Who.Module==Fog::Carrier?5:0);
+    Kg=FogStore::LoadKg(Rank)+Tier*2+(Who.Module==Fog::Carrier?3:0);
+}
+void AFogRun::UpdateCapacity(FFogRunner& Who)
+{
+    auto* Carry=Who.Body->Pack();
+    Who.Body->bWearingPack=Who.bHasPack;
+    CarryLimit(Who,Carry->Capacity,Carry->MaxKg);
+}
+void AFogRun::StockPack(FFogRunner& Who)
+{
+    const int Kit=!Who.Id?R().Kit:Who.Id==R().Visitor?2:(Who.Id+R().Level)%3;
+    auto* Carry=Who.Body->Pack();
+    Carry->Change(ERidgeItem::Canteen,1);
+    Carry->Change(ERidgeItem::Patch,(Kit==1?3:1)+(!Who.Id?Voyage->Ledger.SparePatch():0)+(Who.Module==Fog::Spare?1:0));
+    Who.Shield+=(Kit==2?40.f:0.f)+(Who.Module==Fog::Spare?24.f:0.f);
 }
 void AFogRun::RestorePilot(int32 Id,bool Restore)
 {
@@ -342,15 +421,15 @@ void AFogRun::ApplyCargo(FFogRunner& Who)
     auto* Carry=Who.Body->Pack();
     Carry->CargoKg=Who.KgTenths()*.1f;
     Carry->CargoCells=(Who.bEcho?1:0)+(Who.bMail?2:0);
-    for(int Item:Who.Cargo)Carry->CargoCells+=Fog::Goods(Item).Cells;
+    for(int Item:Who.Cargo)Carry->CargoCells+=FogStore::Area(Item);
+    for(const auto& Item:Who.Vault)Carry->CargoCells-=FogStore::Area(Item.Kind);
+    for(int K:Who.Spares)Carry->CargoCells+=FogStore::Area(K);
+    FFogGrid Grid(FogStore::BagWidth,Carry->Capacity);
+    if(FitBag(Who,Grid))Who.Layout=MoveTemp(Grid.Tiles);
 }
 bool AFogRun::CanTake(const FFogRunner& Who,int32 Item)const
 {
-    if(!Who.Body.IsValid()||!Who.Body->Pack())return false;
-    const auto* Bag=Who.Body->Pack();
-    const int32 Space=Item<0?1:Fog::Goods(Item).Cells;
-    const float Kg=Item<0?.7f:Fog::Goods(Item).Kg;
-    return Bag->Occupied()+Space<=Bag->Capacity&&Bag->Kg()+Kg<=Bag->MaxKg+.0001f;
+    return Item>=-1&&Item<Fog::Slots&&FitsExtra(Who,Item<0?FogStore::Echo:Item);
 }
 void AFogRun::TickTransport()
 {

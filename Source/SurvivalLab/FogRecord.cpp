@@ -32,7 +32,7 @@ namespace Fog
             {TEXT("纤维线轴"),TEXT("FX"),220,1,.4f}, {TEXT("车站邮戳"),TEXT("PS"),360,1,.2f},
             {TEXT("旧式电芯"),TEXT("DC"),470,2,1.1f},{TEXT("棱镜镜片"),TEXT("LS"),620,1,.3f},
             {TEXT("气象模块"),TEXT("WX"),860,2,1.6f},{TEXT("陶瓷线圈"),TEXT("RC"),1080,3,2.4f},
-            {TEXT("晨霜晶块"),TEXT("IC"),1440,2,1.2f},{TEXT("北岭黑匣"),TEXT("NR"),1960,3,2.9f}};
+            {TEXT("晨霜晶块"),TEXT("IC"),1440,2,1.2f},{TEXT("北岭黑匣"),TEXT("NR"),1960,4,2.9f}};
         static_assert(UE_ARRAY_COUNT(Table)==Slots);
         check(Id>=0&&Id<Slots);
         return Table[Id];
@@ -90,10 +90,12 @@ bool FFogLedger::Valid()const
     for(int32 N:Completed)if(N<0||N>Returns)return false;
     if(Standing()>Returns)return false;
     for(int32 N:Modules)if(N<0||N>100000)return false;
+    if(Equipment.Num()!=FogStore::Owned-FogStore::Gear||Shelves.Num()>Capacity())return false;
+    for(int32 N:Equipment)if(N<0||N>100000)return false;
     for(const int32 Qty:Stock)if(Qty<0||Qty>100000)return false;
     return true;
 }
-FString FFogLedger::Key()const
+FString FFogLedger::LegacyKey()const
 {
     FString S=FString::Printf(TEXT("Fog2|%s|%d|%d|%d"),*OldKey(),Delivery,HighStreak,Streak);
     for(int32 V:Completed)S+=FString::Printf(TEXT("|%d"),V);
@@ -121,7 +123,10 @@ int32 FFogRunner::Count(int32 Idx)const
 }
 int32 FFogRunner::KgTenths()const
 {
-    float M=(bEcho?.7f:0.f)+(bMail?1.4f:0.f);for(int It:Cargo)M+=Fog::Goods(It).Kg;return FMath::RoundToInt(M*10);
+    float M=(bEcho?.7f:0.f)+(bMail?1.4f:0.f);
+    for(int It:Cargo)M+=Fog::Goods(It).Kg;
+    for(int K:Spares)M+=FogStore::Mass(K);
+    return FMath::RoundToInt(M*10);
 }
 void FFogRound::News(const FString& Text)
 {
@@ -155,17 +160,20 @@ static UFogSave* ReadFogSlot(const FString& Path)
 {
     auto* Data=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(Path,0));
     if(!Data||!Data->Ledger.Valid())return nullptr;
+    auto& L=Data->Ledger;
+    if(Data->Format==4)return L.Placed()&&Data->Stamp==L.Key()?Data:nullptr;
+    // Earlier hashes never covered gear or coordinates. Never import those fields
+    // from an old record. Leave that slot intact until a verified v4 write.
     if(Data->Format==1)
     {
-        auto& L=Data->Ledger;
         if(L.LineRuns||Data->Stamp!=L.OldKey())return nullptr;
         L.Completed.Init(0,Fog::Guilds);L.Modules.Init(0,Fog::Devices);
         L.Streak=L.HighStreak=0;L.Delivery=-1;
-        // Upgrade in memory only. The old slot survives the first verified v2 write.
-        Data->Stamp=L.Key();
     }
-    else if(Data->Format!=Data->Ledger.SaveFormat()||Data->Stamp!=Data->Ledger.Key())return nullptr;
-    return Data;
+    else if(Data->Format!=(L.LineRuns>0?3:2)||Data->Stamp!=L.LegacyKey())return nullptr;
+    L.Equipment.Init(0,FogStore::Owned-FogStore::Gear);L.Shelves.Reset();L.Arrange();
+    Data->Stamp=L.Key();
+    return L.Placed()?Data:nullptr;
 }
 void UFogVoyage::Load()
 {
@@ -181,6 +189,8 @@ void UFogVoyage::Load()
         if(Slot==-1||Data->Ledger.Revision>Ledger.Revision){Ledger=Data->Ledger;Slot=I;}
     }
     bWriteBlocked=Unreadable>0&&Slot==-1;
+    Selected=FFogEquipment{};
+    if(!bWriteBlocked&&Slot<0)Ledger.GrantStock();
     if(Unreadable)Report=bWriteBlocked?TEXT("仓库文件异常，已保留原件。可用练习模式。"):TEXT("已从有效的上一份仓库记录恢复。");
     if(Slot>=0)bPractice=false;
     if(bWriteBlocked)bPractice=true;
@@ -193,6 +203,9 @@ bool UFogVoyage::Commit(FFogLedger Next)
     {
         Report=TEXT("仓库版本或数据异常，已停止写入。");return false;
     }
+    Next.Arrange();
+    if(Next.Waiting()>Ledger.Waiting())Next.Arrange(true);
+    if(!Next.Placed()){Report=TEXT("仓库格位无效，未保存。");return false;}
     // Pair the revision check with the write, even if two clients open the same depot.
     FSystemWideCriticalSection WriteLock(TEXT("SurvivalLab_")+SlotName(0));
     if(!WriteLock.IsValid()){Report=TEXT("其他窗口正在保存仓库，请稍后再试。");return false;}
@@ -222,7 +235,9 @@ bool UFogVoyage::Commit(FFogLedger Next)
     if(!UGameplayStatics::SaveGameToSlot(Out,NewSlot,0)){Report=TEXT("未能写入仓库，请检查磁盘空间后重试。");return false;}
     auto* ReadBack=ReadFogSlot(NewSlot);
     if(!ReadBack||ReadBack->Format!=Next.SaveFormat()||ReadBack->Stamp!=Next.Key()){Report=TEXT("仓库写入后校验失败，请重试。");return false;}
-    Ledger=Next;Slot=Other;Report.Reset();return true;
+    Ledger=Next;Slot=Other;
+    if(Selected.Borrowed()&&!CanBorrow())Selected=FFogEquipment{};
+    Report.Reset();return true;
 }
 bool UFogVoyage::Sell(int32 Idx)
 {
@@ -251,7 +266,7 @@ bool UFogVoyage::Upgrade(bool bSafe)
     Next.Credits-=Cost;
     if(bSafe)++Next.Locker;else ++Next.Tier;
     if(!Commit(Next))return false;
-    Report=bSafe?TEXT("保险仓已经启用。"):TEXT("背包已扩容 3 格，负重上限增加 2 kg。");return true;
+    Report=bSafe?TEXT("保险仓已经启用。"):TEXT("仓库增加 20 格，背包增加 3 格和 2 kg 负重。");return true;
 }
 int32 UFogVoyage::Fee()const{return bPractice||Kit==0?0:Kit==1?240:490;}
 bool UFogVoyage::Start()
@@ -266,18 +281,25 @@ bool UFogVoyage::Start()
     const int32 Payment=Fee();
     const bool First=Fog::Intro(Ledger,MapId);
     const int32 Schedule=Ledger.Returns%3;
+    if(!FitReady()){Report=TEXT("配装已变化，请重新选择。");return false;}
     if(!bPractice)
     {
+        if(Ledger.Waiting()){Report=TEXT("有物资待入库，请整理或出售后出击。");return false;}
         if(Ledger.Credits<Payment){Report=TEXT("余额不足，可切换为免费轻装。");return false;}
         if(Module>=0&&Ledger.Modules[Module]<1){Report=TEXT("该组件已用完，前往工坊制作。");return false;}
         auto Next=Ledger; ++Next.Expeditions;Next.Credits-=Payment;
         if(Module>=0)--Next.Modules[Module];
+        for(int I=0;I<FogStore::Slots;++I)
+            if(I!=FogStore::Safe&&Selected.Rank[I]>0)--Next.Equipment[FogStore::Kind(I,Selected.Rank[I])-FogStore::Gear];
+        for(int K:Selected.Pouches)--Next.Equipment[K-FogStore::Gear];
         if(!Commit(Next))return false;
     }
     Round=FFogRound{};
     Round.bPractice=bPractice;Round.Level=Level;Round.Kit=Kit;Round.MapId=MapId;Round.Paid=Payment;
     Round.Contract=Contract;Round.Chapter=Contract>=0?Ledger.Completed[Contract]:0;
     Round.Outfit=Module;
+    Round.Fitted=Selected;
+    if(!bPractice)Selected=FFogEquipment{};
     Round.Line.Leg=Fog::LineLeg(Ledger,MapId);
     Round.Line.bScheduled=Round.Line.Leg==Ledger.LineRuns%3;
     if(bTrackLine&&Round.Line.bScheduled){Round.Focus=7;Round.bManualTrack=true;}

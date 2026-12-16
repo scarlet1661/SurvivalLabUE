@@ -88,7 +88,7 @@ def pocket(j):
     frame('Clasp',load,mount,2.57,2.69)
     ring_clasp('Tuck',load,mount+Vector((.07,0,-2.48)),2.51,.95)
 
-def make():
+def make(separate=False):
     section('08 / Load vest')
     # Rear strap anchors are carried by the payload bone, but the yoke and
     # pockets follow the chest on bends so they don't float above the sternum.
@@ -125,7 +125,9 @@ def make():
         cord('Carrier binding',torso,[carrier(u,v,.108) for v in seq(.02,.98,22)],.091,hemp)
     for v in (.69,.784,.956):
         cord('Welt seam',torso,[carrier(u,v,.121) for u in seq(.034,.966,24)],.08,'8f815e')
+    if separate:section('13 / Detachable chest organizer')
     for j in (-1,0,1):pocket(j)
+    if separate:section('08 / Harness')
     shoulders(carrier)
     nametape(carrier)
 

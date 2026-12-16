@@ -8,90 +8,224 @@
 void ARidgeHUD::FogInventory(ARidgeController* PC,AFogRun* Run)
 {
     using namespace FogStyle;
-    const auto& W=Run->Player();
-    auto* Ch=W.Body.Get();
+    auto& W=Run->Player();auto* Ch=W.Body.Get();
     const auto* Bag=Ch->Pack();
-    const float X=(Width-1188)*.5f,Y=(Height-670)*.5f;
+    const float X=(Width-1298)*.5f,Y=(Height-706)*.5f;
+    const float A=X+23,B=X+397,C=X+821,T=Y+91;
     const bool Trade=PC->Page==EFogPage::Transfer;
     const auto* Bin=Trade?Run->R().Cache(Run->Near(W)):nullptr;
-    const int32 Chosen=FMath::Clamp(PC->Choice,0,Fog::Slots-1);
-    const auto& Good=Fog::Goods(Chosen);
-    const int32 Taken=W.Count(Chosen);
-    PaperWindow(X,Y,1188,670,Trade?TEXT("挑选物资"):TEXT("行动背包"),
-        FString::Printf(TEXT("携行     %d / %d 格           %.1f / %.0f kg"),Bag->Occupied(),Bag->Capacity,Bag->Kg(),Bag->MaxKg));
-    Box(X+1000,Y+19,155,43,Trade?TEXT("G    关闭"):TEXT("Tab    关闭"),Trade?EKeys::G:EKeys::Tab);
-    const float A=X+31,B=X+755;
-    Label(Trade?TEXT("物资箱    /    已搜索"):TEXT("物资    /    随身携带"),A,Y+102,18,Paper);
-    Label(TEXT("方向键或鼠标选择"),A+480,Y+103,16,Ash);
-    int32 OnSite=0;
-    for(int I=0;I<Fog::Slots;++I)
+    const auto& Rig=W.Worn;
+    const int Chosen=PC->Choice;
+    const auto& S=Run->R();
+    PaperWindow(X,Y,1298,706,Trade?TEXT("搜取物资"):TEXT("随身装备"),
+        Trade?(Bin?Bin->bSupply?FString(TEXT("到站补给")):Fog::Site(Bin->Serial):FString(TEXT("不在箱旁"))):
+        (Ch->IsSilver()?FString(TEXT("SILVER H")):FString(TEXT("06    /    行动员"))));
+    if(!Trade)Box(B+200,Y+18,182,42,TEXT("E    人物配装"),EKeys::E,true);
+    Glyph(Icon::Wallet,C+10,Y+29,23,Ash);
+    Type(TEXT("物资估值"),C+41,Y+40,81,16,Paper);
+    Type(Credit(W.Value()),C+122,Y+40,142,22,Ivory,Dial,1);
+    Box(C+304,Y+18,147,42,Trade?TEXT("G    关闭"):TEXT("Tab    关闭"),Trade?EKeys::G:EKeys::Tab);
+    Panel(B-19,T+8,1,563,Rule);Panel(C-20,T+8,1,563,Rule);
+    Type(TEXT("背包"),A,T+19,82,21,Ivory,Heavy);
+    FFogGrid Grid(FogStore::BagWidth,W.bHasPack?Bag->Capacity:0);
+    const float Cell=FMath::Min(67.f,FMath::FloorToFloat(413.f/FMath::Max(1,(Grid.Capacity+4)/5)));
+    const float Origin=A+(.5f*(335-Cell*Grid.Width));
+    int Pick=PC->BagPick;
+    if(W.bHasPack)
     {
-        const int Quantity=W.Count(I);
-        const auto& Item=Fog::Goods(I);
-        const float Row=Y+137+I%4*96;
-        const float LeftSide=A+I/4*336;
-        int32 Free=0;
-        if(Bin)for(int Kind:Bin->Contents)Free+=I==Kind;
-        if(I==Chosen)OnSite=Free;
-        const bool Owned=(Trade?Free:Quantity)>0;
-        const auto Tone=Owned?Ivory:Ash;
-        Panel(LeftSide,Row,321,89,Shade);
-        SelectRow(LeftSide,Row,321,89,I,Chosen);
-        StockArt(I,LeftSide+8,Row+5,79);
-        if(!Owned)Panel(LeftSide+8,Row+5,79,79,Veil);
-        const float P=LeftSide+98;
-        Label(Item.Title,P,Row+12,20,Tone);
-        Label(FString::Printf(TEXT("×%d"),Trade?Free:Quantity),LeftSide+265,Row+13,19,Owned?Warm:Ash);
-        Label(Trade?FString::Printf(TEXT("已携带 %d      单件 %d 格"),Quantity,Item.Cells):
-            FString::Printf(TEXT("%.1f kg       %d 格       %s"),Item.Kg,Item.Cells,W.Protected==I?TEXT("已保护 1"):TEXT("")),
-            P,Row+40,15,W.Protected==I?Warm:Ash);
-        Label(Credit(Item.Value),P,Row+62,15,I>=6?Warm:Paper);
-        if(!Trade&&Quantity)Label(TEXT("合计 ")+Credit(Quantity*Item.Value),P+98,Row+62,15,Moss);
+        if(!Run->FitBag(W,Grid))
+        {
+            Type(TEXT("物资排布异常，请整理"),A,T+114,345,17,Alert);
+        }
+        else if(W.Layout!=Grid.Tiles)W.Layout=Grid.Tiles;
+        if(!Grid.Tiles.IsValidIndex(Pick)||Grid.Tiles[Pick].Kind!=Chosen)
+            Pick=Grid.Tiles.IndexOfByPredicate([&](const auto& V){return V.Kind==Chosen;});
+        Type(FString::Printf(TEXT("%d / %d 格"),Grid.Used(),Grid.Capacity),A+75,T+20,118,16,Paper);
+        Type(FString::Printf(TEXT("%.1f / %.0f kg"),Bag->Kg(),Bag->MaxKg),A+180,T+20,152,17,
+            Bag->Kg()>=Bag->MaxKg-.6?Warm:Paper,Body,1);
+        Meter(A,T+41,333,3,Bag->Kg()/FMath::Max(Bag->MaxKg,1.f),Moss);
+        if(Grid.Tiles.IsValidIndex(Pick))
+        {
+            const int Id=Grid.Tiles[Pick].Kind;
+            const auto Dim=FogStore::Shape(Id,Grid.Tiles[Pick].bTurned);
+            Type(FogStore::Label(Id),A,T+495,191,17,Ivory,Heavy);
+            Type(FString::Printf(TEXT("%d×%d   %.2f kg"),Dim.X,Dim.Y,FogStore::Mass(Id)),A+180,T+495,156,16,Ash,Body,1);
+        }
+        else Type(TEXT("拖动放置    /    拖动时 R 旋转"),A,T+494,333,16,Ash);
+        Box(A,T+525,157,43,TEXT("O   整理"),EKeys::O);
+        Box(A+168,T+525,167,43,Trade?TEXT("Del   放回"):TEXT("Del   放下"),EKeys::Delete);
     }
-    const float Unit=658.f/FMath::Max(1,Bag->Capacity);
-    const int32 Fixed=Bag->Occupied()-Bag->CargoCells;
-    for(int I=0;I<Bag->Capacity;++I)
-        Panel(A+I*Unit,Y+543,Unit-3,9,I<Fixed?Steel:I<Bag->Occupied()?Moss:Rule);
-    const bool CanProtect=Run->R().bPractice||PC->Voyage()->Ledger.Locker;
-    Box(A,Y+575,332,45,Trade?TEXT("Enter    从箱内取一件"):W.Protected==Chosen?TEXT("Enter    取消保护"):
-        CanProtect?TEXT("Enter    保护一件"):TEXT("保险仓    需在基地解锁"),EKeys::Enter,Taken&&CanProtect&&!Trade);
-    Box(A+342,Y+575,316,45,Trade?TEXT("Del    放回一件"):TEXT("Del    放下一件"),EKeys::Delete);
-    Label(Trade?TEXT("按单价显示。放回的物资可以被其他人拿走。"):
-        TEXT("蓝灰为基础装备，绿色为携行物资。失败时只保留保险仓的一件物资。"),A,Y+634,15,Ash);
-    Ink(B-32,Y+100,B-32,Y+613,Rule);
-    if(Trade)
+    else
     {
-        Label(Bin?Bin->bSupply?FString(TEXT("到站补给")):Fog::Site(Bin->Serial):FString(TEXT("已离开箱旁")),B,Y+100,20,Paper);
-        StockArt(Chosen,B,Y+138,95);Label(Good.Title,B+112,Y+169,28,Ivory);
-        Label(FString::Printf(TEXT("单件  %.1f kg    /    %d 格    /    %s"),Good.Kg,Good.Cells,*Credit(Good.Value)),B,Y+247,18,Paper);
-        Label(FString::Printf(TEXT("箱内  %d 件     携带  %d 件"),OnSite,Taken),B,Y+287,18,Ivory);
-        Ink(B,Y+343,B+390,Y+343,Rule);
-        const bool Fits=Run->CanTake(W,Chosen);
-        Label(!OnSite?TEXT("箱内没有此物资"):Fits?TEXT("可收取"):TEXT("空间或负重不足"),B,Y+375,21,OnSite&&Fits?Moss:Warm);
-        Label(FString::Printf(TEXT("剩余 %d 格     余量 %.1f kg"),Bag->Capacity-Bag->Occupied(),Bag->MaxKg-Bag->Kg()),B,Y+422,18,Ash);
-        Label(Bin?TEXT("箱内余值     ")+Credit(Bin->Worth()):FString(),B,Y+474,18,Paper);
-        if(Bin&&Run->MailAt(Bin->Serial))Box(B,Y+503,396,43,TEXT("8    接走中转箱   /   2 格  1.4 kg"),EKeys::Eight,true);
-        ActionButton(B,Y+564,396,55,TEXT("F    收取能装下的物资"),EKeys::F);return;
+        Panel(A,T+60,335,405,Shade);
+        Glyph(Icon::Bag,A+136,T+174,62,Faint);
+        Type(TEXT("未装备背包"),A+10,T+277,315,21,Paper,Heavy,.5f);
+        Type(Bin&&Bin->Rank(1)?TEXT("按 2 装备箱内背包"):TEXT("可从物资箱或对手处获得"),A+10,T+316,315,16,Ash,Body,.5f);
     }
-    Label(Ch->IsSilver()?TEXT("SILVER H    /    携行估值"):TEXT("06 行动员    /    携行估值"),B,Y+100,17,Ash);
-    Label(Credit(W.Value()),B,Y+134,33,Ivory);
-    const float Numbers[]={W.Link,W.Shield,Ch->Vitals->Status.Stamina,Ch->Vitals->Status.Hydration};
-    const TCHAR* Stats[]={TEXT("连接"),TEXT("护盾"),TEXT("体力"),TEXT("水分")};
-    for(int I=0;I<4;++I)
+    const bool FromBag=Grid.Tiles.IsValidIndex(PC->BagPick)&&Grid.Tiles[PC->BagPick].Kind==Chosen;
+    const bool Ready=FromBag&&FogStore::IsGear(Chosen);
+    Type(TEXT("穿戴"),B,T+19,80,21,Ivory,Heavy);
+    Type(Ready?TEXT("拖到对应位置换装"):W.Module<0?FString(TEXT("点击穿戴件可卸下")):FString(Fog::Recipe(W.Module).Name),
+        B+98,T+20,286,15,Ready?Moss:Ash,Body,1);
+    for(int I=0;I<FogStore::Slots;++I)
     {
-        const float T=Y+205+I*36;
-        Label(Stats[I],B,T,16,Paper);
-        Panel(B+73,T+8,242,5,Rule);
-        Panel(B+73,T+8,FMath::Clamp(Numbers[I],0.f,100.f)*2.42f,5,I==1?Steel:Numbers[I]<27?Brass:Moss);
-        Label(FString::FromInt(FMath::RoundToInt(Numbers[I])),B+343,T,17,Ivory);
+        float U=B+I%2*196,D=T+48+I/2*59;
+        const int Rank=Rig.Rank[I];
+        const bool Target=Ready&&FogStore::SlotOf(Chosen)==I&&FogStore::GradeOf(Chosen)!=Rank;
+        const bool Hot=Over(U,D,189,54);
+        Panel(U,D,189,54,Hot?TabFill:Target?SelectedInk:Rank?SteelPlate:Shade);
+        if(Hot||Target)Panel(U,D,3,54,Target?Moss:Brass);
+        Buttons.Add({{U,D},{189,54},EKeys::BackSpace,I});
+        if(Rank)Model(FogStore::OutfitModel(I,Rank),U+3,D+2,49);
+        else
+        {
+            Panel(U+3,D+3,48,48,Opacity(Carbon,.56f));
+            Panel(U+20,D+26,14,2,Target?Moss:Ash);
+            Panel(U+26,D+20,2,14,Target?Moss:Ash);
+        }
+        Type(FogStore::Variant(I,Rank),U+55,D+17,124,16,Rank?Ivory:Ash,Heavy);
+        const FString Line=I==0&&Rank?FString::Printf(TEXT("%s   %d / 12"),FogStore::Grade(Rank),W.Charge):
+            I==2&&Rank?FString::Printf(TEXT("护甲  %d"),FMath::CeilToInt(W.Shield)):FString(FogStore::Grade(Rank));
+        const auto Tip=Target?(Rank?TEXT("更换"):TEXT("穿戴")):!Rank?TEXT("拖入穿戴"):
+            I==FogStore::Safe?TEXT("行动中锁定"):I==FogStore::Pack||Rank<0?TEXT("可用同类替换"):TEXT("卸入背包");
+        Type(Hot?FString(Tip):Line,U+55,D+39,124,14,Hot?Warm:Rank>0?Moss:Rank<0?Warm:Ash);
     }
-    Box(B,Y+363,193,41,FString::Printf(TEXT("H    修复贴  ×%d"),Bag->Pieces(ERidgeItem::Patch)),EKeys::H);
-    Box(B+204,Y+363,191,41,FString::Printf(TEXT("T    水袋  ×%d"),Bag->Pieces(ERidgeItem::Canteen)),EKeys::T);
-    const bool Enough=W.Count(0)>int32(W.Protected==0)&&W.Count(2)>int32(W.Protected==2);
-    Box(B,Y+419,395,44,TEXT("X    线轴 + 电芯    制作修复贴"),EKeys::X,Enough);
-    if(W.bMail)Box(B,Y+470,395,34,TEXT("8    放下中转箱    /    放弃携带"),EKeys::Eight);
-    Label(W.bEcho?TEXT("回声匣    携带中"):TEXT("回声匣    未携带"),B,Y+506,17,W.bEcho?Warm:Ash);
-    Label(W.Order==2?TEXT("联运    已取得回执"):W.Order==1?TEXT("联运    等待回执 B"):TEXT("联运    未登记"),B,Y+543,17,W.Order?Moss:Ash);
-    Label(W.Module<0?FString(TEXT("组件    未装配")):FString(TEXT("组件    "))+Fog::Recipe(W.Module).Name,B,Y+581,17,Paper);
-    Label(FString::Printf(TEXT("已取货 %d 区    物资 %d 种"),W.CountAreas(),W.Variety()),B,Y+621,17,Ash);
+    const int Space=FogStore::RigCells(Rig.Rank[FogStore::Rig]);
+    Type(Rig.Rank[FogStore::Rig]?TEXT("胸挂快取"):TEXT("口袋快取"),B,T+308,163,17,Paper,Heavy);
+    Type(FString::Printf(TEXT("%d / %d 格   ·   备用 %d 发"),Rig.Used(),Space,W.Bullets()),
+        B+155,T+308,229,15,Ash,Body,1);
+    const float Each=FMath::Min(59.f,385.f/Space);
+    int Spent=0;
+    for(int I=0;I<Space;++I)Panel(B+I*Each,T+330,Each-2,55,SteelPlate);
+    for(int I=0;I<Rig.Pouches.Num();++I)
+    {
+        const int K=Rig.Pouches[I];
+        const float U=B+Spent*Each,L=Each*FogStore::Area(K)-2;
+        Panel(U,T+330,L,55,PC->ReservePick==I?SelectedInk:TabFill);
+        Panel(U,T+330,L,2,PC->ReservePick==I?Brass:Moss);
+        const float D=FMath::Min(53.f,L);
+        Model(FogStore::Model(K),U+(L-D)*.5,T+331,D);
+        Panel(U+L-20,T+366,20,19,Veil);
+        Type(LexToString(FogStore::Rounds(K)),U+L-20,T+375,19,14,Ivory,Dial,.5f);
+        Buttons.Add({{U,T+330},{L,55},EKeys::F7,I});
+        Spent+=FogStore::Area(K);
+    }
+    Box(B,T+394,181,37,TEXT("I    补备用匣"),EKeys::I);
+    Box(B+192,T+394,193,37,PC->ReservePick>=0?TEXT("V   转至背包"):TEXT("V    转至快取"),EKeys::V);
+    const int Rank=Rig.Rank[FogStore::Safe];
+    const bool Legacy=PC->Voyage()->Ledger.Locker||S.bPractice;
+    Type(Rank?TEXT("保险箱"):TEXT("基地保险仓"),B,T+466,178,18,Ivory,Heavy);
+    Type(FString::Printf(TEXT("保护 %d 件"),W.SafeCount()),B+186,T+466,196,16,W.SafeCount()?Moss:Ash,Body,1);
+    if(Rank)
+    {
+        FFogGrid Secure(FogStore::SafeWidth(Rank),FogStore::SafeCells(Rank));
+        if(ensure(Secure.Restore(W.Vault)))DrawGrid(PC,Secure,B,T+491,45,-1,Moss,false);
+        for(const auto& Obj:W.Vault)
+        {
+            const auto D=FogStore::Shape(Obj.Kind,Obj.bTurned);
+            Buttons.Add({{B+Obj.Cell%Secure.Width*45,T+491+Obj.Cell/Secure.Width*45},{D.X*45.,D.Y*45.},EKeys::F11,Obj.Kind});
+        }
+        Type(TEXT("失败仍保留"),B+157,T+508,205,16,Moss);
+        Type(TEXT("点击物品可放回背包"),B+157,T+538,218,15,Ash);
+    }
+    else
+    {
+        Type(!Legacy?FString(TEXT("需装备保险箱或解锁基地保险仓")):W.Protected>=0?
+            FString(Fog::Goods(W.Protected).Title)+TEXT("    × 1"):FString(TEXT("可标记一件物资")),B,T+518,374,16,Ash);
+    }
+
+    if(Trade&&Bin)
+    {
+        auto List=Bin->Picks();
+        if(!List.Contains(Chosen)&&Chosen>=0&&Chosen<Fog::Slots&&W.Count(Chosen))List.Add(Chosen);
+        const int Index=List.IndexOfByKey(Chosen);
+        const int First=FMath::Clamp(Index-2,0,FMath::Max(0,List.Num()-5));
+        Type(TEXT("箱内与掉落"),C,T+19,182,21,Ivory,Heavy);
+        Type(FString::Printf(TEXT("%d / %d    ← →"),FMath::Max(0,Index+1),List.Num()),C+205,T+19,243,16,Paper,Body,1);
+        for(int I=0;I<5;++I)
+        {
+            const float TopY=T+48+I*60;
+            if(!List.IsValidIndex(First+I)){Panel(C,TopY,453,55,Opacity(Shade,.4f));continue;}
+            const int K=List[First+I];
+            const bool Equipment=FogStore::IsGear(K);
+            const int N=Bin->StockCount(K);
+            Panel(C,TopY,453,55,Shade);SelectRow(C,TopY,453,55,K,Chosen);
+            Model(FogStore::Model(K),C+7,TopY+2,51);
+            Type(FogStore::Label(K),C+68,TopY+17,253,17,K==Chosen?Warm:Ivory,Heavy);
+            const auto D=FogStore::Shape(K);
+            Type(FString::Printf(TEXT("%d × %d    %.2f kg"),D.X,D.Y,FogStore::Mass(K)),C+68,TopY+39,149,14,Ash);
+            if(Equipment&&Rig.Rank[FogStore::SlotOf(K)]!=FogStore::GradeOf(K))
+                Type(!Rig.Rank[FogStore::SlotOf(K)]?TEXT("可穿戴"):FogStore::SlotOf(K)==FogStore::Safe?
+                    TEXT("仅收纳"):TEXT("可换装"),C+264,TopY+27,102,16,Moss);
+            else Type(Credit(FogStore::Resale(K)),C+234,TopY+28,124,16,Ash,Body,1);
+            Type(FString::Printf(TEXT("× %d"),N),C+371,TopY+28,64,17,N?Ivory:Ash,Body,1);
+        }
+        if(List.IsEmpty())Type(TEXT("已取空"),C,T+141,445,18,Ash,Body,.5f);
+        const int Extras=Bin->Equipment&W.MissingGear();
+        Box(C,T+353,221,36,TEXT("1   装备步枪"),EKeys::One,Extras&Fog::LinkUnit);
+        Box(C+232,T+353,221,36,TEXT("2   装备背包"),EKeys::Two,Extras&Fog::FieldPack);
+        const bool Gear=FogStore::IsGear(Chosen);
+        const int Slot=Gear?FogStore::SlotOf(Chosen):0;
+        const bool Filled=Gear&&Rig.Rank[Slot];
+        const bool Wear=Gear&&Rig.Rank[Slot]!=FogStore::GradeOf(Chosen)&&!(Filled&&Slot==FogStore::Safe);
+        const bool Quick=FogStore::IsMag(Chosen)||FogStore::IsBox(Chosen);
+        const bool Available=FromBag||Bin->StockCount(Chosen)>0;
+        const TCHAR* Verb=Wear?Filled?TEXT("Enter   更换"):TEXT("Enter   穿戴"):Gear?
+            TEXT("Enter   装入背包"):Quick?TEXT("Enter   收到快取区"):TEXT("Enter   取一件");
+        const FKey Confirm=FromBag&&Quick?EKeys::V:Gear&&!Wear?EKeys::Three:EKeys::Enter;
+        const bool MoveBack=FromBag||(!Quick&&!Gear);
+        Box(C,T+399,221,41,FromBag&&Quick?TEXT("V   移至快取"):Verb,Confirm,Available&&(!FromBag||Quick||Wear));
+        Box(C+232,T+399,221,41,MoveBack?TEXT("Del   放回"):TEXT("3   装进背包"),MoveBack?EKeys::Delete:EKeys::Three);
+        if(Run->MailAt(Bin->Serial))Box(C,T+449,453,39,TEXT("8    接走中转箱    /    2 格   1.4 kg"),EKeys::Eight,true);
+        else if(Gear)Type(FogStore::Effect(Slot,FogStore::GradeOf(Chosen))+
+            (Wear&&Filled?(FromBag?TEXT("    /    原件放回背包"):TEXT("    /    原件留在箱中")):TEXT("")),C,T+469,453,16,Paper);
+        else Type(TEXT("左右或滚轮选物品    /    备用装备放进背包"),C,T+469,454,15,Ash);
+        ActionButton(C,T+501,453,58,Extras?TEXT("F   装备空槽并收取物资"):TEXT("F   收取可装物资"),EKeys::F);
+    }
+    else
+    {
+        Type(TEXT("身体状态"),C,T+19,236,21,Ivory,Heavy);
+        Type(Ch->IsSilver()?TEXT("SILVER H"):TEXT("行动员 06"),C+273,T+19,174,16,Ash,Body,1);
+        const float Values[]={W.Link,W.Shield,Ch->Vitals->Status.Stamina,Ch->Vitals->Status.Hydration};
+        const TCHAR* Names[]={TEXT("健康"),TEXT("护甲"),TEXT("体力"),TEXT("水分")};
+        const EFogGlyph Signs[]={Icon::Link,Icon::Shield,Icon::Bolt,Icon::Water};
+        for(int I=0;I<4;++I)
+        {
+            const float D=T+73+I*38;
+            const auto Hue=I==1||I==3?Steel:Values[I]<27?Alert:Moss;
+            Glyph(Signs[I],C,D-10,20,Hue);
+            Type(Names[I],C+27,D,62,16,Paper);
+            Meter(C+89,D-3,296,6,Values[I]/100.f,Hue,10);
+            Type(FString::FromInt(FMath::RoundToInt(Values[I])),C+389,D,60,21,Ivory,Dial,1);
+        }
+        Box(C,T+226,220,42,FString::Printf(TEXT("H   急救包   × %d"),Bag->Pieces(ERidgeItem::Patch)),EKeys::H);
+        Box(C+231,T+226,220,42,FString::Printf(TEXT("T   水袋   × %d"),Bag->Pieces(ERidgeItem::Canteen)),EKeys::T);
+        Box(C,T+277,451,40,TEXT("X   线轴 + 电芯    制作急救包"),EKeys::X,W.Count(0)>W.ProtectedCount(0)&&W.Count(2)>W.ProtectedCount(2));
+        if(W.bMail)Box(C,T+329,451,39,TEXT("8    放下中转箱"),EKeys::Eight);
+        else Type(FString::Printf(TEXT("已取货 %d 区    /    %d 种物资"),W.CountAreas(),W.Variety()),C,T+349,441,16,Ash);
+        Type(W.bEcho?TEXT("携带回声匣"):TEXT("无回声匣"),C,T+391,200,16,W.bEcho?Warm:Ash);
+        Type(W.Order==2?TEXT("联运已签收"):W.Order==1?TEXT("等待回执 B"):TEXT("联运未登记"),C+211,T+391,238,16,W.Order?Moss:Ash,Body,1);
+        Panel(C,T+419,451,1,Rule);
+        const bool Good=Chosen>=0&&Chosen<Fog::Slots&&W.Count(Chosen)>0;
+        Type(Good||Grid.Tiles.IsValidIndex(Pick)?FogStore::Label(Chosen):FString(TEXT("选择物品")),C,T+450,285,21,Ivory,Heavy);
+        if(Good)Type(FString::Printf(TEXT("持有 %d 件"),W.Count(Chosen)),C+291,T+450,158,17,Ash,Body,1);
+        if(Good)ActionButton(C,T+501,451,58,Rank||Legacy?
+            W.ProtectedCount(Chosen)&&W.ProtectedCount(Chosen)==W.Count(Chosen)?TEXT("Enter  取消保护"):TEXT("Enter  放入保险箱"):
+            TEXT("未装备保险箱"),EKeys::Enter);
+        else if(Chosen==FogStore::Water||Chosen==FogStore::Patch)
+            Box(C,T+501,451,58,Chosen==FogStore::Water?TEXT("T  喝水"):TEXT("H  急救"),Chosen==FogStore::Water?EKeys::T:EKeys::H);
+        else if(FogStore::IsGear(Chosen)&&Grid.Tiles.IsValidIndex(Pick))
+        {
+            const int I=FogStore::SlotOf(Chosen),Q=FogStore::GradeOf(Chosen);
+            Type(FogStore::Effect(I,Q),C,T+480,451,15,Ash);
+            const bool Locked=Rig.Rank[I]&&I==FogStore::Safe;
+            const bool Same=Rig.Rank[I]==Q;
+            Box(C,T+506,451,53,Locked?TEXT("保险箱出发后锁定"):Same?TEXT("已穿戴同款"):
+                Rig.Rank[I]?TEXT("Enter   换装并收好原件"):TEXT("Enter   穿戴"),EKeys::Enter,!Locked&&!Same);
+        }
+        else if(FogStore::IsMag(Chosen)||FogStore::IsBox(Chosen))
+            Box(C,T+501,451,58,TEXT("V    转至快取区"),EKeys::V);
+        else Type(TEXT("点击背包物品或用左右键选择，拖动可调整位置。"),C,T+522,451,17,Ash);
+    }
+    if(W.bHasPack)DrawGrid(PC,Grid,Origin,T+58,Cell,Pick,Steel);
 }

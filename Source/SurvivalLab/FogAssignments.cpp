@@ -35,13 +35,13 @@ bool AFogRun::Stow(int32 Item)
     if(!W.IsActive()||!W.Body.IsValid()||W.Activity!=EFogActivity::None||W.Body->Transit.IsBusy())return false;
     auto* Bin=R().Cache(Near(W));
     if(!Bin||!Bin->bSearched||Bin->ClaimedBy>=0)return false;
-    if(W.Count(Item)<(W.Protected==Item?2:1))
+    if(W.Count(Item)<=W.ProtectedCount(Item))
     {
         Notify(0,W.Count(Item)?TEXT("请先取消保险仓保护。"):TEXT("背包中没有此物资。"));return false;
     }
     W.Cargo.RemoveSingle(Item);
     Bin->Contents.Add(Item);Bin->Returned.Add(Item);
-    if(auto* P=Node(Bin->Serial))P->ShowStock(Bin->Contents.Num(),Bin->Serial>=Fog::FirstDrop&&!Bin->bSupply);
+    if(auto* P=Node(Bin->Serial))P->ShowStock(*Bin,Bin->Serial>=Fog::FirstDrop&&!Bin->bSupply);
     ApplyCargo(W);
     if(!HasLoad(W)&&R().Focus==1)Track(0);
     W.Body->Cue(TEXT("bag"),.18f);
@@ -56,7 +56,7 @@ void AFogRun::Recycle(int32 Id)
     if(!W.IsActive()||!W.Body.IsValid()||W.Activity!=EFogActivity::None||W.Body->Transit.IsBusy())return;
     for(int I:{0,2})
     {
-        if(W.Count(I)<(W.Protected==I?2:1))
+        if(W.Count(I)<=W.ProtectedCount(I))
         {
             Notify(Id,TEXT("需要未受保护的线轴与电芯各一件。"));return;
         }
@@ -69,9 +69,9 @@ void AFogRun::Recycle(int32 Id)
         W.Cargo.Add(0);W.Cargo.Add(2);ApplyCargo(W);
         Notify(Id,TEXT("没有足够的携行空间。"));return;
     }
-    W.bRecycled=true;
+    ApplyCargo(W);W.bRecycled=true;
     W.Body->Cue(TEXT("zip"),.23f);
-    Notify(Id,TEXT("已用线轴和电芯制作一张修复贴。"));
+    Notify(Id,TEXT("已消耗线轴和电芯，补充一个急救包。"));
 }
 int32 AFogRun::Assignment()const
 {

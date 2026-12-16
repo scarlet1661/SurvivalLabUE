@@ -67,7 +67,7 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
         const float Side=I?1.f:-1.f;
         auto& C=Contact[I];
         const float Open=FMath::Max(0.f,Reach*Side);
-        Targets[I]=Base+Facing.RotateVector(FVector(Side*Low*6+5*Open,Side*(12.4f+1.1f*Low+44*Open),AnkleHeight));
+        Targets[I]=Base+Facing.RotateVector(FVector(Side*Low*6+7.5f*Open,Side*(12.4f+1.1f*Low+62*Open),AnkleHeight));
         if(Reset||!Regular)
         {
             C=FFootContact{};
@@ -144,7 +144,7 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
                 const float Gap=FVector::Dist(C.World,Targets[I]);
                 C.FromPitch=C.Pitch;C.FromYaw=C.Heading;
                 C.Release=C.World;
-                C.Duration=!C.bPlanted?.132f:Gap>30.f?.32f:.154f;
+                C.Duration=!C.bPlanted?.132f:Gap>48.f?.39f:Gap>30.f?.32f:.154f;
                 C.bPlanted=false;C.Progress=0;
             }
             if(!C.bPlanted)
@@ -166,7 +166,7 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
         FVector Local=Facing.UnrotateVector(C.World-Base);
         if(Regular&&C.bPlanted)
         {
-            if(Local.SizeSquared2D()>57*57||FMath::Abs(Local.Z-AnkleHeight)>21)
+            if(Local.SizeSquared2D()>(Reach?81*81:57*57)||FMath::Abs(Local.Z-AnkleHeight)>21)
             {
                 Local=Facing.UnrotateVector(Targets[I]-Base);
                 C.World=Targets[I];C.Heading=Yaw;
@@ -183,7 +183,7 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
             }
         }
         P.Ankle[I]=Local;
-        P.FootYaw[I]=FMath::Clamp(FMath::FindDeltaAngleDegrees(Yaw,C.Heading),-58.f,58.f);
+        P.FootYaw[I]=FMath::Clamp(FMath::FindDeltaAngleDegrees(Yaw,C.Heading),-58.f,58.f)+Side*9.f*FMath::Max(0.f,P.Reach*Side);
         P.FootPitch[I]=C.Pitch;
     }
 }

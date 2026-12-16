@@ -28,6 +28,9 @@ void ARidgeController::ViewPage(EFogPage NewPage)
     const bool WasField=Page==EFogPage::Field;
     const bool GoingBack=NewPage==EFogPage::Field;
     if(WasField)bWasActive=bCaptured;
+    bFitDrag=false;
+    if(NewPage==EFogPage::Loadout){OutfitTurn=0;CompareTier=0;FitOffset=0;bInspectFit=false;}
+    Page=NewPage;
     ResetHeld();
     if(auto* Ch=Runner())
     {
@@ -37,14 +40,20 @@ void ARidgeController::ViewPage(EFogPage NewPage)
         {
             if(!GoingBack)Ch->View=ERidgeCamera::Front;
             else{Ch->View=TrainingView;Ch->bClose=bTrainingZoom;}
+            if(auto* V=Voyage())
+            {
+                const auto& Gear=V->Suspended()&&!V->Round.Runners.IsEmpty()?V->Round.Runners[0].Worn:V->Selected;
+                Ch->Dress(GoingBack?-1:Gear.Appearance(),!GoingBack);
+            }
             if(PlayerCameraManager)PlayerCameraManager->UpdateCamera(0.f);
         }
-        if(NewPage==EFogPage::Inventory||NewPage==EFogPage::Transfer||NewPage==EFogPage::District)Ch->Cue(TEXT("unzip"),.19f);
+        if(WasField&&(NewPage==EFogPage::Inventory||NewPage==EFogPage::Transfer||NewPage==EFogPage::District))Ch->Cue(TEXT("unzip"),.19f);
         else if(!WasField&&GoingBack)Ch->Cue(TEXT("zip"),.13f);
     }
     bHelp=bMenu=bBag=bHealth=false;
-    Page=NewPage;
-    Choice=0;
+    if(NewPage==EFogPage::Inventory||NewPage==EFogPage::Transfer)
+        if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().Runners.IsEmpty())Run->ApplyCargo(Run->Player());
+    Choice=0;BagPick=ReservePick=INDEX_NONE;UpgradeTo=2;
     MessageEnd=0;
     if(GetNetMode()==NM_Standalone)
         UGameplayStatics::SetGamePaused(this,!GoingBack);
@@ -74,6 +83,16 @@ bool ARidgeController::FogKey(FKey K)
     const bool Down=K==EKeys::Down||K==EKeys::MouseScrollDown;
     const bool Prev=K==EKeys::Left,Next=K==EKeys::Right;
     const bool F6=K==EKeys::F6;
+    if(auto* HUD=Cast<ARidgeHUD>(GetHUD());HUD&&HUD->DragIndex>=0&&K!=EKeys::LeftMouseButton)
+    {
+        if(K==EKeys::R)
+        {
+            HUD->bTurnTile=!HUD->bTurnTile;
+            Swap(HUD->GrabCell.X,HUD->GrabCell.Y);
+        }
+        else if(K==EKeys::RightMouseButton||Back)HUD->CancelDrag();
+        return true;
+    }
     if(K==EKeys::LeftMouseButton)
     {
         if(bCaptured&&Run&&Page==EFogPage::Field){Held.Add(K);Run->Pulse(0);}
@@ -90,6 +109,7 @@ bool ARidgeController::FogKey(FKey K)
             return true;
         }
         if(Page==EFogPage::Field)return false;
+        if(OutfitKey(K))return true;
         if(Page==EFogPage::LinePlan)
         {
             if(Ok)
@@ -149,6 +169,7 @@ bool ARidgeController::FogKey(FKey K)
             if(K==EKeys::X){if(V->Craft(Choice))Ch->Cue(TEXT("seal"),.3f);}
             if(Ok)
             {
+                if(V->Selected.Borrowed()){V->Report=TEXT("救济装不能搭配个人组件。");return true;}
                 if(V->Module==Choice){V->Module=-1;V->Report=TEXT("已卸下组件。");}
                 else if(V->bPractice||V->Ledger.Modules[Choice]>0)
                 {
@@ -159,26 +180,10 @@ bool ARidgeController::FogKey(FKey K)
             }
             return true;
         }
-        if(Page==EFogPage::Warehouse)
-        {
-            if(K==EKeys::Tab||Back){V->Report.Reset();ViewPage(EFogPage::Depot);return true;}
-            if(K==EKeys::R){V->Report.Reset();ViewPage(EFogPage::Workshop);Choice=FMath::Max(0,V->Module);return true;}
-            if(Up||Down)Choice=(Choice+(Up?Fog::Slots-1:1))%Fog::Slots;
-            if(Ok)V->Sell(Choice);
-            if(K==EKeys::Y)
-            {
-                if(V->Ledger.Quantity())ViewPage(EFogPage::SellConfirm);
-                else V->Report=TEXT("仓库没有可出售的物资。");
-            }
-            if(K==EKeys::V)V->Deliver();
-            if(K==EKeys::U)V->Upgrade(false);
-            if(K==EKeys::I)V->Upgrade(true);
-            return true;
-        }
         if(Back){ViewPage(EFogPage::Field);return true;}
         if(Ok){Deploy();return true;}
         if(K==EKeys::P){ViewPage(EFogPage::Settings);return true;}
-        if(K==EKeys::V){CycleAppearance();return true;}
+        if(K==EKeys::V){CycleAppearance();Ch->Dress(V->Suspended()?V->Round.Runners[0].Worn.Appearance():V->Selected.Appearance(),true);return true;}
         if(V->Suspended())return true;
         if(K==EKeys::M){ViewPage(EFogPage::LinePlan);return true;}
         if(K==EKeys::D)
@@ -191,7 +196,7 @@ bool ARidgeController::FogKey(FKey K)
         if(K==EKeys::Q){ViewPage(EFogPage::Contracts);Choice=V->Contract<0?Fog::Guilds:V->Contract;return true;}
         if(K==EKeys::R){V->Report.Reset();ViewPage(EFogPage::Workshop);Choice=FMath::Max(0,V->Module);return true;}
         if(Prev||Next)V->Level=(V->Level+(Prev?2:1))%3;
-        if(Up||Down)V->Kit=(V->Kit+(Up?2:1))%3;
+        if((Up||Down)&&!V->Selected.Borrowed())V->Kit=(V->Kit+(Up?2:1))%3;
         if(K==EKeys::G)
         {
             if(!V->bWriteBlocked)
@@ -221,6 +226,12 @@ bool ARidgeController::FogKey(FKey K)
     if(F6){Run->SendHome(true);return true;}
     if(Page!=EFogPage::Field)
     {
+        if(Page==EFogPage::Loadout)return FieldOutfitKey(K);
+        if(Page==EFogPage::Inventory&&K==EKeys::E)
+        {
+            const int Slot=FogStore::IsGear(Choice)?FogStore::SlotOf(Choice):FogStore::Vest;
+            ViewPage(EFogPage::Loadout);PickRow(Slot);return true;
+        }
         if(Page==EFogPage::Confirm)
         {
             if(Back)ViewPage(EFogPage::Pause);
@@ -248,12 +259,78 @@ bool ARidgeController::FogKey(FKey K)
             if(Return&&bWasActive)SetCapture(true);
             return true;
         }
-        if((Prev||Next)&&(Page==EFogPage::Transfer||Page==EFogPage::Inventory))Choice=(Choice+4)%Fog::Slots;
+        if(Page==EFogPage::Transfer||Page==EFogPage::Inventory)
+        {
+            auto& W=Run->Player();
+            const bool FromBag=W.Layout.IsValidIndex(BagPick)&&W.Layout[BagPick].Kind==Choice;
+            if(Ok&&FogStore::IsGear(Choice)&&(FromBag||Page==EFogPage::Inventory))
+            {
+                if(Run->ChangeWear(Choice))PickRow(0);
+                return true;
+            }
+            if(K==EKeys::Delete&&Page==EFogPage::Transfer&&Choice>=FogStore::Gear&&Choice<FogStore::Owned&&!FromBag)
+            {
+                Notice(TEXT("请先点选左侧背包内要放回的物品。"));return true;
+            }
+            if(K==EKeys::I){Run->FillMag(W);ReservePick=INDEX_NONE;return true;}
+            if(K==EKeys::O){Run->SortBag(W);BagPick=INDEX_NONE;return true;}
+            if(K==EKeys::V)
+            {
+                if(Run->MoveReserve(Choice,ReservePick))BagPick=ReservePick=INDEX_NONE;
+                return true;
+            }
+            if(K==EKeys::Delete&&Choice>=Fog::Slots)
+            {
+                if(Choice==FogStore::Mail)Run->LeaveMail(W);
+                else if(!Run->ReleaseExtra(Choice,Page==EFogPage::Transfer?Run->Near(W):INDEX_NONE))
+                    Notice(TEXT("请选择背包中的备用装备或弹药。"));
+                PickRow(0);return true;
+            }
+            const bool Scroll=K==EKeys::MouseScrollUp||K==EKeys::MouseScrollDown;
+            if(Page==EFogPage::Transfer&&(Prev||Next||Scroll))
+            {
+                if(const auto* Bin=Run->R().Cache(Run->Near(W)))
+                {
+                    const auto List=Bin->Picks();
+                    const int Num=List.Num(),Id=List.IndexOfByKey(Choice);
+                    const bool Backward=Prev||Up;
+                    if(Num)PickRow(List[Id<0?(Backward?Num-1:0):(Id+Num+(Backward?-1:1))%Num]);
+                }
+                return true;
+            }
+            if(Page==EFogPage::Inventory&&(Prev||Next||Scroll)&&W.Layout.Num())
+            {
+                const int N=W.Layout.Num();
+                int At=W.Layout.IsValidIndex(BagPick)?BagPick:W.Layout.IndexOfByPredicate([&](const auto& T){return T.Kind==Choice;});
+                const bool Backward=Prev||Up;
+                At=At<0?(Backward?N-1:0):(At+N+(Backward?-1:1))%N;
+                PickRow(W.Layout[At].Kind);BagPick=At;
+                return true;
+            }
+            if(Prev||Next)PickRow((Choice+4)%Fog::Slots);
+        }
         if(Page==EFogPage::Transfer)
         {
-            if(Up||Down)Choice=(Choice+(Up?Fog::Slots-1:1))%Fog::Slots;
+            if(Up||Down)PickRow((Choice+(Up?Fog::Slots-1:1))%Fog::Slots);
+            if(K==EKeys::One||K==EKeys::Two)
+            {
+                if(!Run->EquipFound(Run->Near(Run->Player()),K==EKeys::One?Fog::LinkUnit:Fog::FieldPack)&&
+                   MessageEnd<=GetWorld()->GetRealTimeSeconds())Notice(TEXT("没有可装备的物品。"));
+                return true;
+            }
             if(K==EKeys::Eight){Run->TakeMail(Run->Player(),Run->Near(Run->Player()));return true;}
-            if(Ok)Run->TakeOne(Run->Player(),Choice);
+            if(Ok||K==EKeys::Three)
+            {
+                auto& W=Run->Player();const int Here=Run->Near(W);
+                if(Choice<Fog::Slots&&Ok)Run->TakeOne(W,Choice);
+                else if(Choice>=FogStore::Gear&&Choice<FogStore::Owned&&!W.Layout.IsValidIndex(BagPick))
+                    Run->CollectExtra(Here,Choice,Ok);
+                if(const auto* Bin=Run->R().Cache(Here);Bin&&Choice>=Fog::Slots&&!Bin->StockCount(Choice))
+                {
+                    const auto Available=Bin->Picks();
+                    PickRow(Available.IsEmpty()?0:Available[0]);
+                }
+            }
             if(K==EKeys::Delete)Run->Stow(Choice);
             if(K==EKeys::G||K==EKeys::F)
             {
@@ -265,9 +342,10 @@ bool ARidgeController::FogKey(FKey K)
         }
         if(Page==EFogPage::Inventory)
         {
-            if(Up||Down)Choice=(Choice+(Up?Fog::Slots-1:1))%Fog::Slots;
+            if(Up||Down)PickRow((Choice+(Up?Fog::Slots-1:1))%Fog::Slots);
             if(K==EKeys::Eight){Run->LeaveMail(Run->Player());return true;}
-            if(Ok)Run->Protect(Choice);
+            if(Ok&&Choice<Fog::Slots)Run->Protect(Choice);
+            if(Ok&&(FogStore::IsMag(Choice)||FogStore::IsBox(Choice)))Run->MoveReserve(Choice,INDEX_NONE);
             if(K==EKeys::X)Run->Recycle(0);
             if(K==EKeys::Delete)Run->Remove(Choice);
             if(K==EKeys::H){ViewPage(EFogPage::Field);if(bWasActive)SetCapture(true);Run->Action(0,EFogActivity::Mend);}
@@ -299,7 +377,8 @@ bool ARidgeController::FogKey(FKey K)
             Notice(TEXT("请靠近已搜索的物资箱。"));return true;
         }
         ViewPage(EFogPage::Transfer);
-        Choice=Bin->Contents.IsEmpty()?0:Bin->Contents[0];
+        const auto Available=Bin->Picks();
+        Choice=Available.IsEmpty()?0:Available[0];
         return true;
     }
     if(K==EKeys::Eight||K==EKeys::Two||K==EKeys::Seven)

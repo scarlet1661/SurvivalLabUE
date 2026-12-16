@@ -37,4 +37,13 @@ if ($LASTEXITCODE){throw "UAT failed ($LASTEXITCODE)"}
 $binary=Join-Path $Destination 'Windows\SurvivalLab\Binaries\Win64\SurvivalLab.exe'
 if(!(Test-Path -LiteralPath $binary)){throw 'No packaged executable'}
 Test-FogBinary $binary
+$fontFolder=Join-Path $Destination 'Windows\SurvivalLab\Content\FogFonts'
+foreach($file in 'DispatchMedium.ttf','DispatchHeavy.ttf','BarlowCondensed-Bold.ttf','Noto-OFL.txt','Barlow-OFL.txt') {
+    $staged=Join-Path $fontFolder $file
+    $original=Join-Path $root "Content\FogFonts\$file"
+    if(!(Test-Path -LiteralPath $staged -PathType Leaf) -or
+       (Get-FileHash -LiteralPath $staged).Hash -ne (Get-FileHash -LiteralPath $original).Hash) {
+        throw "Missing or stale staged font or license: $file"
+    }
+}
 Write-Output "RIDGE_PACKAGE_OK $binary"

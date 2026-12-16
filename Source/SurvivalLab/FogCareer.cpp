@@ -68,8 +68,8 @@ namespace Fog
         static const FRecipe DevicesList[]={
             {TEXT("轻量外挂袋"),TEXT("多带 5 格、3 kg，适合多区搜集"),0,1,1,0},
             {TEXT("长波探头"),TEXT("扫描 14 秒，冷却减至 17 秒"),3,1,2,1},
-            {TEXT("救援内衬"),TEXT("额外 24 护盾和一张修复贴"),0,2,4,2},
-            {TEXT("快接线圈"),TEXT("搜索与补能耗时缩短 35%"),5,1,2,3}
+            {TEXT("救援内衬"),TEXT("额外 24 护甲和一个急救包"),0,2,4,2},
+            {TEXT("快接线圈"),TEXT("搜索与换弹耗时缩短 35%"),5,1,2,3}
         };
         static_assert(UE_ARRAY_COUNT(DevicesList)==Devices);
         check(Device>=0&&Device<Devices);
@@ -153,7 +153,9 @@ bool UFogVoyage::Craft(int32 Id)
     if(Ledger.Stock[Recipe.A]<Recipe.Qty||Ledger.Stock[Recipe.B]<1){Report=TEXT("仓库原料不足，撤离后再试。");return false;}
     auto Next=Ledger;
     Next.Stock[Recipe.A]-=Recipe.Qty;
-    --Next.Stock[Recipe.B];++Next.Modules[Id];
+    --Next.Stock[Recipe.B];++Next.Modules[Id];Next.Arrange();
+    if(Next.Waiting()>Ledger.Waiting())Next.Arrange(true);
+    if(Next.Waiting()>Ledger.Waiting()){Report=TEXT("仓库空间不足，请先整理。");return false;}
     if(!Commit(Next))return false;
     Module=Id;
     Report=FString(TEXT("已制作并装上 ")) + Recipe.Name;

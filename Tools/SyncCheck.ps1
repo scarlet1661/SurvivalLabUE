@@ -19,10 +19,30 @@ foreach ($name in @('Maps\Fogline.umap','Maps\Ridge06.umap','Maps\NorthRidge.uma
     if (!(Test-Path -LiteralPath "$root\Content\Ridge\$name")) {throw "Missing $name"}
 }
 $fieldParts='Hauler Impeller Winch Spreader PostPack Checkpoint Hold LineClasp LineCradle Pass RailLeaf ReturnCar ScanFrame ServiceFill ServiceShell'.Split(' ')
-$lineCues='accept award return loss rail lift ridgewind ping send block guard door impact'.Split(' ')
+$lineCues='accept award return loss rail lift ridgewind ping send block guard door impact fasten loosen clasp place'.Split(' ')
 $lineRequired=@('Line\T_Districts.uasset','Line\T_Cargo.uasset')
 $lineRequired+=@($fieldParts | ForEach-Object {"Field\SM_$_.uasset"})
 $lineRequired+=@($lineCues | ForEach-Object {"Line\S_$_.uasset"})
+$wardrobe=@("RoadPack","PatrolVest","Rig","Helmet","EarSet","Mask","Vault")
+$catalogue=Get-Content -LiteralPath "$root\Source\SurvivalLab\FogStockModels.h" -Raw
+$models=@([regex]::Matches($catalogue,'TEXT\("([A-Za-z0-9]+)"\)') | ForEach-Object {$_.Groups[1].Value})
+if($models.Count -ne 43 -or @($models|Sort-Object -Unique).Count -ne 43){throw 'Expected 43 unique live display meshes'}
+$lineRequired+=@($models|ForEach-Object {"Field\SM_$_.uasset"})
+$lineRequired+=@('Field\SM_StockCarrier.uasset','Trail\SK_PatrolBase.uasset','Dispatch\M_Exhibit.uasset',
+    'Dispatch\T_Signals.uasset','Dispatch\T_RidgePlan.uasset','Dispatch\T_BasinPlan.uasset')
+foreach($part in $wardrobe){foreach($level in 1..3){
+    $id="$part$level"
+    if($id -notin $models){throw "Unlisted wearable: $id"}
+    $lineRequired+="Trail\SK_$id.uasset"
+}}
+foreach($face in 'DispatchMedium.ttf','DispatchHeavy.ttf','BarlowCondensed-Bold.ttf'){
+    $path=Join-Path "$root\Content\FogFonts" $face
+    if(!(Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -lt 40000){throw "Missing typeface $face"}
+    if([BitConverter]::ToUInt32([IO.File]::ReadAllBytes($path),0) -ne 256){throw "Invalid TrueType signature $face"}
+}
+foreach($license in 'Barlow-OFL.txt','Noto-OFL.txt'){
+    if(!(Test-Path -LiteralPath "$root\Content\FogFonts\$license" -PathType Leaf)){throw "Missing $license"}
+}
 foreach ($name in $lineRequired) {
     if (!(Test-Path -LiteralPath "$root\Content\Ridge\$name" -PathType Leaf)) {throw "Missing $name"}
 }

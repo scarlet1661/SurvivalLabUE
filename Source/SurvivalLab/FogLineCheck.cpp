@@ -39,13 +39,13 @@ void ARidgeController::LineBench()
             if(V->Phase==0)
             {
                 if(!Check(L.Revision==6&&L.Returns==3&&L.Expeditions==3&&L.LineRuns==3&&L.Credits==10270&&
-                    L.SaveFormat()==3&&L.BonusSpace()==2&&L.SparePatch()==1&&L.Quantity()==0,
+                    L.SaveFormat()==4&&L.Placed()&&L.BonusSpace()==2&&L.SparePatch()==1&&L.Quantity()==0,
                     TEXT("second process loads all three legs, unlocks and 10270 CR")))return;
                 for(int I=0;I<2;++I)
                 {
                     auto* Save=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(I),0));
-                    if(!Check(Save&&Save->Format==3&&Save->Ledger.Key()==Save->Stamp&&
-                        Save->Ledger.Revision>=5&&Save->Ledger.Revision<=6,TEXT("both version 3 slots readable and authenticated")))return;
+                    if(!Check(Save&&Save->Format==4&&Save->Ledger.Placed()&&Save->Ledger.Key()==Save->Stamp&&
+                        Save->Ledger.Revision>=5&&Save->Ledger.Revision<=6,TEXT("both version 4 slots readable and authenticated")))return;
                 }
                 V->Phase=1;Tap(EKeys::G);Tap(EKeys::Enter);Advance();return;
             }
@@ -102,6 +102,7 @@ void ARidgeController::LineBench()
             TEXT("field art, marker, carrier and sound bank mounted")))return;
         if(Read)
         {
+            if(!GetBenchKit())return;
             if(!Check(S.bPractice&&Leg==0&&Ch->Pack()->Capacity==22&&Ch->Pack()->Pieces(ERidgeItem::Patch)==2,
                 TEXT("new cycle starts with all unlocks, no stacking")))return;
             Tap(EKeys::Y);Advance(23);return;
@@ -114,7 +115,7 @@ void ARidgeController::LineBench()
         }
         if(!Check(S.Focus==7&&Run->Objective()==Site&&!V->bTrackLine,TEXT("chosen route leads directly to this leg on deployment")))return;
         if(!Check(!S.bPractice&&Leg==V->Phase&&M.bScheduled&&M.CacheId==Site&&S.MailCarrier()<0&&
-            L.Revision==2*Leg+1&&L.LineRuns==Leg&&Ch->Pack()->Capacity==(Leg?22:20),
+            L.Revision==2*Leg+1&&L.LineRuns==Leg&&!W.bEquipped&&!W.bHasPack&&Ch->Pack()->Capacity==0,
             TEXT("fresh contract, one unpaid parcel and one deployment")))return;
         Place(Site);Tap(EKeys::Eight);Advance();return;
     }
@@ -163,8 +164,16 @@ void ARidgeController::LineBench()
     {
         if(Elapsed<.94f)return;
         if(!Check(S.Cache(Site)&&S.Cache(Site)->bSearched,TEXT("normal search exposes the relay parcel")))return;
-        if(Leg==0){Shot(TEXT("line-01-found"));Tap(EKeys::G);}
-        Tap(EKeys::Eight);Advance();return;
+        if(!Check(!W.bHasPack&&!W.bEquipped&&!Run->TakeMail(W,Site)&&!W.bMail,TEXT("a found parcel requires a real pack")))return;
+        if(Leg==0)Shot(TEXT("line-01-found"));
+        Tap(EKeys::G);Tap(EKeys::Two);Tap(EKeys::One);Advance(102);return;
+    }
+    if(Stage==102)
+    {
+        if(!Check(Page==EFogPage::Transfer&&W.bHasPack&&W.bEquipped&&Ch->Pack()->Capacity==(Leg?22:20)&&
+            W.Cargo.Num()==0&&L.Revision==2*Leg+1,TEXT("the correct pack bonus is applied once before the courier claim")))return;
+        if(Leg)Tap(EKeys::G);
+        Tap(EKeys::Eight);Advance(3);return;
     }
     if(Stage==3)
     {

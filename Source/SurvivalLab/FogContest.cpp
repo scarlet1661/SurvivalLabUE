@@ -6,6 +6,7 @@
 #include "RidgeSession.h"
 #include "RidgeController.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/World.h"
 
@@ -126,7 +127,7 @@ void AFogRun::TickPilot(FFogRunner& Who)
         }
     }
     if(!Who.bMail&&AttendGoal(Who))return;
-    if(Who.Charge<=0||(AI->SkillRank>0&&Who.Charge<=AI->SkillRank+1&&!AI->HasContact()&&S.Elapsed-Who.LastHit>1.7f))
+    if(Who.Bullets()&&(Who.Charge<=0||(AI->SkillRank>0&&Who.Charge<=AI->SkillRank+1&&!AI->HasContact()&&S.Elapsed-Who.LastHit>1.7f)))
     {Action(Who.Id,EFogActivity::Charge);return;}
     if(Who.Link<=Fog::Skill(S.Level,AI->bExpert).Recovery&&Ch->Pack()->Pieces(ERidgeItem::Patch)>0&&S.Elapsed-Who.LastHit>1.48f-.18f*AI->SkillRank)
     {
@@ -178,11 +179,11 @@ void AFogRun::Isolate(int32 Id)
     auto& Who=S.Runners[Id];
     auto* Body=Who.Body.Get();
     if(!Who.IsActive()||!Body||Who.ScreenEnd>S.Elapsed)return;
-    if(Who.ScreenReady>S.Elapsed){Notify(Id,TEXT("隔离恢复中    /    ")+Fog::Time(Who.ScreenReady-S.Elapsed));return;}
+    if(Who.ScreenReady>S.Elapsed){Notify(Id,TEXT("脱离冷却中    /    ")+Fog::Time(Who.ScreenReady-S.Elapsed));return;}
     if(Who.Activity!=EFogActivity::None||Body->Transit.IsBusy())
     {Notify(Id,TEXT("请先完成当前动作。"));return;}
-    if(!Body->Pack()||!Body->Pack()->bScanner){Notify(Id,TEXT("未持用终端。"));return;}
-    if(Who.Charge<3){Notify(Id,TEXT("隔离需要 3 格电    /    R 补能"));return;}
+    if(!Body->Pack()||!Body->Pack()->bScanner){Notify(Id,TEXT("未装备步枪。"));return;}
+    if(Who.Charge<3){Notify(Id,TEXT("脱离需要 3 发    /    R 换弹"));return;}
     Who.Charge-=3;
     Who.ScreenEnd=S.Elapsed+2.4f;Who.ScreenReady=S.Elapsed+18.f;
     Body->ScreenRemaining=2.4f;
@@ -201,14 +202,18 @@ void AFogRun::Pulse(int32 Id)
     if(Who.Charge<=0){Action(Id,EFogActivity::Charge);return;}
     if(Id==0&&Body->View==ERidgeCamera::Front){Body->View=ERidgeCamera::Follow;Body->bClose=false;return;}
 
-    const FVector Base=Body->FootPoint();
-    const float H=Body->Stance==ERidgeStance::Standing?159.f:Body->Stance==ERidgeStance::Low?103.f:35.f;
-    const FVector Anchor=Base+FVector(0,0,H-Body->Reach*Body->Reach*9);
-    FVector From=Anchor+Body->GetActorRightVector()*(Body->Lean*23+Body->Reach*49)+Body->GetActorForwardVector()*(Body->Stance==ERidgeStance::Prone?53:10);
+    // The view only selects a destination. Animation supplies the one origin
+    // used for travel, collision, visible trails and observer playback.
+    if(!Body->LinkProp||!Body->LinkProp->IsVisible())return;
+    const FVector From=Body->SignalPoint();
     const FCollisionQueryParams Q(SCENE_QUERY_STAT(FogSignal),false,Body);
     FHitResult Hit;
-    if(GetWorld()->SweepSingleByChannel(Hit,Anchor,From,FQuat::Identity,ECC_Camera,FCollisionShape::MakeSphere(6),Q))
-        From=Hit.Location;
+    const FVector Anchor=Body->FootPoint()+FVector::UpVector*(Body->CameraZ*.83f);
+    if(GetWorld()->LineTraceSingleByChannel(Hit,Anchor,From,ECC_Visibility,Q))
+    {
+        if(!Id&&Local->MessageEnd<GetWorld()->GetRealTimeSeconds())Notify(Id,TEXT("前方受阻"));
+        return;
+    }
     FVector Direction=Body->AimHeading().Vector();
     if(Id==0)
     {
@@ -273,11 +278,14 @@ void AFogRun::Tag(int32 Victim,int32 From)
         ++Target.Blocked;
         if(S.Elapsed-Target.LastBlocked>.11f)SignalCue(Target,TEXT("block"),.46f);
         Target.LastBlocked=S.Elapsed;
-        if(!From)Notify(0,S.NameOf(Victim)+TEXT("  正在隔离"));
+        if(!From)Notify(0,S.NameOf(Victim)+TEXT("  正在脱离"));
         return;
     }
-    const float Cost=24.f;
-    const float Guard=FMath::Min(Cost,Target.Shield);Target.Shield-=Guard;
+    const int Tier=Author.Worn.Rank[FogStore::Primary];
+    const float Power=Tier<0?.60f:Tier>1?1.f+.15f*(Tier-1):1.f;
+    const float Cost=24.f*Power*(1.f-.06f*Target.Worn.Rank[FogStore::Helmet]);
+    const float Guard=FMath::Min(Cost,Target.Shield);Target.VestWear+=FMath::Min(Guard,Target.VestLeft(Target.Worn.Rank[FogStore::Vest]));
+    Target.Shield-=Guard;
     Target.Link=FMath::Max(0.f,Target.Link-Cost+Guard);
     Target.LastHit=S.Elapsed;
     if(Target.Activity==EFogActivity::Mend||Target.Activity==EFogActivity::Search)Abort(Target);
@@ -289,12 +297,12 @@ void AFogRun::Tag(int32 Victim,int32 From)
         S.RecentLoss=S.Elapsed; S.LastOpponent=From;
         SignalCue(Target,TEXT("impact"),.64f);
         const bool Available=Target.ScreenReady<=S.Elapsed&&Target.Charge>=3;
-        Notify(0,S.NameOf(From)+(Available?TEXT(" 干扰了连接    /    X 隔离    H 修复"):TEXT(" 干扰了连接    /    H 修复")));
+        Notify(0,S.NameOf(From)+(Available?TEXT(" 命中    /    X 脱离    H 急救"):TEXT(" 命中    /    H 急救")));
     }
     if(Target.Link<=0)
     {
         ++Author.Tags;
-        if(From==0){S.RecentBreak=S.Elapsed;Notify(0,S.NameOf(Victim)+TEXT(" 已离线。"));}
+        if(From==0){S.RecentBreak=S.Elapsed;Notify(0,S.NameOf(Victim)+TEXT(" 已倒下。"));}
         Resolve(Target,EFogOutcome::Lost);
     }
 }

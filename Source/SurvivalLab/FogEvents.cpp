@@ -129,10 +129,13 @@ bool AFogRun::SwapItem(FFogRunner& Who,FFogCache& Bin,int32 Index)
     for(int I=0;I<Who.Cargo.Num();++I)
     {
         const int32 Id=Who.Cargo[I];
-        if(Id==Who.Protected||Id==7)continue;
+        if(Who.Count(Id)<=Who.ProtectedCount(Id)||Id==7)continue;
         const auto& Old=Fog::Goods(Id);
         if(Old.Value>=Limit||Pack->Occupied()-Old.Cells+New.Cells>Pack->Capacity||
             Pack->Kg()-Old.Kg+New.Kg>Pack->MaxKg+.001f)continue;
+        auto Candidate=Who;Candidate.Cargo[I]=Item;
+        FFogGrid Grid(FogStore::BagWidth,Pack->Capacity);
+        if(!FitBag(Candidate,Grid))continue;
         Cheap=I;Limit=Old.Value;
     }
     if(Cheap<0)return false;

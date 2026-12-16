@@ -51,7 +51,7 @@ void ARidgeController::FogBench()
                 for(TActorIterator<ARidgeStation> It(GetWorld());It;++It)Desk|=It->Kind==ERidgeStation::Depot;
                 if(!Guard(Desk&&Ch->Partner()&&Ch->Partner()->bMannequin,TEXT("base contains desk and separate medical dummy")))return;
                 if(!Guard(Ch->IsSilver()==(Appearance&&Recovery)&&Ch->BodyAsset&&
-                          Ch->BodyAsset->GetFName()==FName(Appearance&&Recovery?TEXT("SK_SilverH"):TEXT("SK_Trail06")),
+                          Ch->BodyAsset->GetFName()==FName(Appearance&&Recovery?TEXT("SK_SilverH"):TEXT("SK_PatrolBase")),
                           TEXT("fresh default or saved local appearance is present at startup")))return;
                 ProbeOrigin=Ch->FootPoint();
                 Capture(TEXT("fog-00-entry"));Advance(20);
@@ -186,9 +186,11 @@ void ARidgeController::FogBench()
         if(Stage==0&&Elapsed>(Grade?.12f:.65f))
         {
             if(!Guard(S.Caches.Num()==35&&Run->Points.Num()==45&&S.Runners.Num()==5+Grade*2,TEXT("playable map, 35 cases, five exits, grade population")))return;
-            Require(S.Active()==S.Runners.Num()&&S.Runners[1].Body->GetClass()==Ch->GetClass()&&Ch->Pack()->bScanner,TEXT("every active rival uses shared player class and equipment"));
+            Require(S.Active()==S.Runners.Num()&&S.Runners[1].Body->GetClass()==Ch->GetClass()&&S.Runners[1].Body->Pack()->bScanner,TEXT("active rivals use the shared rig and equipment"));
+            Require(!Ch->Pack()->bScanner&&!Me.bEquipped&&!Me.bHasPack&&!Ch->Pack()->Occupied()&&!Ch->Pack()->Capacity&&
+                !Me.Charge&&!Me.Shield&&Me.Module<0&&S.Caches[0].Equipment==Fog::FieldSet,TEXT("unarmed new arrival, equipment in field only"));
             Require(Ch->IsSilver()==Appearance&&Ch->GetMesh()->GetSkeletalMeshAsset()==Ch->BodyAsset&&
-                    S.Runners[1].Body->BodyAsset->GetFName()==TEXT("SK_Trail06")&&!S.Runners[1].Body->IsSilver(),
+                    S.Runners[1].Body->BodyAsset->GetFName()==TEXT("SK_PatrolBase")&&!S.Runners[1].Body->IsSilver(),
                     TEXT("map travel restores player preference, opponents keep the original body"));
             Require(V->Ledger.Expeditions==1&&V->Ledger.Returns==0&&V->Ledger.Revision==1,TEXT("deployment recorded without pre-awarding loot"));
             if(Visitor)Require(S.Visitor==1&&S.Runners[1].Pilot->bExpert,TEXT("rare challenge uses a single seeded visitor"));
@@ -230,6 +232,7 @@ void ARidgeController::FogBench()
         else if(Stage==5&&Elapsed>(Grade?.735f:.91f))
         {
             Require(S.Caches[0].bSearched&&S.Caches[0].Opening==1&&Me.Cargo.Num()==0,TEXT("search finished without auto-collect"));
+            Require(!Me.bEquipped&&!Me.bHasPack&&!Ch->Pack()->Occupied(),TEXT("opening does not equip the player"));
             Capture(TEXT("fog-03-open"));Advance();
         }
         else if(Stage==6&&Elapsed>(Grade?.075f:.2f))
@@ -239,6 +242,8 @@ void ARidgeController::FogBench()
         }
         else if(Stage==7&&Elapsed>.18f)
         {
+            if(!Guard(Me.bHasPack&&Me.bEquipped&&Ch->Pack()->bScanner&&Ch->Pack()->Pieces(ERidgeItem::Scanner)==1&&
+                S.Caches[0].Equipment==0&&Me.Charge==12,TEXT("explicit collection equips each found item once")))return;
             if(!Guard(Me.Cargo.Num()==V->SampleCount&&Ch->Pack()->CargoCells>=2&&Ch->Pack()->CargoKg>=.5,TEXT("second interaction collects and applies size and mass")))return;
             Press(EKeys::F);Advance();
         }
@@ -273,6 +278,7 @@ void ARidgeController::FogBench()
     {
         if(Stage==0&&Elapsed>(Grade?.19f:.51f))
         {
+            Require(Me.bHasPack&&Me.bEquipped&&Ch->Pack()->bScanner&&Ch->Pack()->Pieces(ERidgeItem::Scanner)==1,TEXT("held terminal and pack survive transfer, no extra gear"));
             Require(Me.Cargo.Num()==V->SampleCount&&S.Caches[0].Contents.Num()==0&&Ch->Pack()->CargoCells>=2,TEXT("return resumes the cargo, contested cache and pack mass"));
             Require(S.Elapsed-V->CheckClock<1.2f&&FVector::Dist2D(V->Sample,Ch->FootPoint())<2&&S.Visitor==V->Expected,TEXT("position, clock and rare roll retained"));
             Require(V->Ledger.Expeditions==1&&V->Ledger.Revision==1,TEXT("resume does not bill twice"));

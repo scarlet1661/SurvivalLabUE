@@ -12,141 +12,149 @@ void ARidgeHUD::Depot(ARidgeController* PC)
     if(!V)return;
     const auto& L=V->Ledger;
     const bool Dormant=V->Suspended();
-    const float X=(Width-1210)*.5f,Y=(Height-658)*.5f;
-    const int32 ChoiceIndex=PC->Choice;
     if(PC->Page==EFogPage::Depot){Departure(PC);return;}
     if(PC->Page==EFogPage::LinePlan){LinePlan(PC);return;}
-    const float R=X+1168;
-    auto Feedback=[&]()
+    const float X=Width*.5f-648,Y=(Height-768)*.5f;
+    const bool Workshop=PC->Page==EFogPage::Workshop;
+    if(PC->Page==EFogPage::Warehouse){Stockroom(PC);return;}
+    if(PC->Page==EFogPage::Loadout){Outfit(PC);return;}
+    if(PC->Page==EFogPage::Market||PC->Page==EFogPage::Bench){Armory(PC);return;}
+    const bool Contract=PC->Page==EFogPage::Contracts;
+    if(Workshop||Contract)
     {
-        if(!V->Report.IsEmpty())Label(V->Report,X+34,Y+608,18,Warm);
-    };
-    if(PC->Page==EFogPage::Warehouse)
-    {
-        PaperWindow(X,Y,1210,658,TEXT("个人仓库"),TEXT("LOGISTICS     /     库存与交易"));
-        Label(Credit(L.Credits),X+795,Y+26,23,Paper);
-        Box(R-137,Y+19,145,43,TEXT("Tab    返回"),EKeys::Tab);
-        Label(TEXT("物资"),X+85,Y+104,17,Ash);Label(TEXT("单价"),X+344,Y+104,17,Ash);
-        Label(TEXT("库存"),X+457,Y+104,17,Ash);Label(TEXT("合计"),X+555,Y+104,17,Ash);
-        for(int I=0;I<Fog::Slots;++I)
-        {
-            const float T=Y+140+I*47;
-            const auto& Item=Fog::Goods(I);
-            const auto Tint=L.Stock[I]?Ivory:Ash;
-            SelectRow(X+29,T,658,46,I,ChoiceIndex);
-            StockArt(I,X+40,T+2,42);
-            Label(Item.Title,X+86,T+10,19,Tint);Label(Item.Short,X+263,T+14,15,Ash);
-            Label(Format(Item.Value),X+344,T+12,17,Tint);
-            Label(Format(L.Stock[I]),X+457,T+12,17,Tint);
-            Label(Credit(Item.Value*L.Stock[I]),X+555,T+12,17,Tint);
-        }
-        Box(X+30,Y+544,273,45,TEXT("Enter    卖出所选 1 件"),EKeys::Enter,true);
-        Box(X+313,Y+544,374,45,TEXT("Y    全部出售     ")+Credit(L.Value()),EKeys::Y);
-        const float B=X+738;
-        Ink(B-26,Y+105,B-26,Y+596,Rule);
-        Label(TEXT("收购订单"),B,Y+104,23,Ivory);
-        const int32 Wanted=Fog::Requested(L);
-        const bool Delivered=L.Delivery==L.Returns;
-        Label(Delivered?TEXT("订单已完成，下次成功撤离后更新。"):
-            FString::Printf(TEXT("%s  × 2      库存 %d     /     %s"),Fog::Goods(Wanted).Title,L.Stock[Wanted],*Credit(Fog::Offer(L))),B,Y+149,18,Paper);
-        Box(B,Y+190,437,46,Delivered?TEXT("本期已交付"):TEXT("V    交付两件"),EKeys::V,!Delivered&&L.Stock[Wanted]>=2);
-        Label(TEXT("携行改装"),B,Y+269,23,Ivory);
-        Label(FString::Printf(TEXT("背包  %d 格    /    %d kg       扩容等级 %d"),L.Tier*3+20+L.BonusSpace(),L.Tier*2+17,L.Tier),B,Y+311,18,Paper);
-        Box(B,Y+352,437,43,L.Tier<3?TEXT("U   增加 3 格与 2 kg    ")+Credit(1600+1100*L.Tier):TEXT("背包已达最大容量"),EKeys::U);
-        Box(B,Y+407,437,43,L.Locker?TEXT("已启用保险仓    可保护一件物资"):TEXT("I     解锁保险仓     2,500 CR"),EKeys::I,L.Locker!=0);
-        Label(TEXT("出售前可先看工坊配方，保留所需材料。"),B,Y+489,17,Ash);
-        Box(B,Y+544,437,45,TEXT("R    打开工坊"),EKeys::R);
-        Feedback();return;
+        Panel(0,0,Width,Height,Opacity(FogBlack,.90f));
+        Wash(0,0,Width,Height,Opacity(SteelPlate,.23f),Ghost,true);
+        NavBar(PC,X,0,1296);
+        Type(Workshop?TEXT("基地工坊"):TEXT("行动委托"),X,Y+118,181,35,Ivory,Heavy);
+        Type(FString::Printf(TEXT("行动声望   %d      /      %s"),L.Standing(),Workshop?TEXT("携行组件"):TEXT("成功撤离后结算")),
+            X+197,Y+122,533,17,Paper);
+        if(Workshop)Box(X+928,Y+96,204,42,TEXT("K   升级装备"),EKeys::K,true);
+        Box(X+1152,Y+96,144,42,TEXT("Esc  返回"),EKeys::Escape);
     }
-    if(PC->Page==EFogPage::Contracts||PC->Page==EFogPage::Workshop)
+    const float T=Y+165;
+    if(Workshop||Contract)
     {
-        const bool Workbench=PC->Page==EFogPage::Workshop;
-        PaperWindow(X,Y,1210,658,Workbench?TEXT("基地工坊"):TEXT("行动委托"),Workbench?TEXT("WORKSHOP      /     单次携行组件"):TEXT("DISPATCH     /     成功撤离后结算"));
-        Box(R-137,Y+19,145,43,TEXT("Esc    返回"),EKeys::Escape);
-        const float B=X+541;
-        const int32 Id=FMath::Clamp(ChoiceIndex,0,3);
+        const int Pick=FMath::Clamp(PC->Choice,0,3);
+        const float B=X+464;
         for(int I=0;I<4;++I)
         {
-            const float T=Y+110+I*112;
-            const bool Selected=Workbench?I==V->Module:(I<Fog::Guilds?I:-1)==V->Contract;
-            SelectRow(X+30,T,440,108,I,Id);
-            Label(FString::Printf(TEXT("0%d"),I+1),X+52,T+37,25,I==Id?Brass:Ash);
-            Label(Workbench?Fog::Recipe(I).Name:Fog::Sponsor(I<Fog::Guilds?I:-1),X+125,T+18,23,Ivory);
-            if(Workbench)Label(FString::Printf(TEXT("库存  %d     /    声望要求  %d"),L.Modules[I],Fog::Recipe(I).Level),X+125,T+63,16,Ash);
-            else Label(I<Fog::Guilds?FString::Printf(TEXT("完成  %d     /    %s"),L.Completed[I],L.Completed[I]<3?TEXT("系列委托"):TEXT("常驻委托")):TEXT("无强制目标"),X+125,T+63,16,Ash);
-            if(Selected)Label(Workbench?TEXT("已装配"):TEXT("已接取"),X+374,T+20,16,Moss);
+            const float A=T+I*129;
+            const int Id=I==Fog::Guilds?-1:I;
+            const bool Equipped=Workshop?V->Module==I:V->Contract==Id;
+            const auto C=I==Pick?Brass:Paper;
+            Panel(X,A,441,119,Shade);
+            SelectRow(X,A,441,119,I,Pick);
+            if(Workshop)GearArt(I,X+12,A+9,101);
+            else
+            {
+                Scenic(I==0?0:I==1?2:I==2?3:1,X+5,A+3,126,113);
+                Wash(X+72,A+3,60,113,Ghost,Shade);
+            }
+            Type(Workshop?Fog::Recipe(I).Name:Fog::Sponsor(Id),X+149,A+40,192,22,I==Pick?Ivory:Paper,Heavy);
+            if(Equipped)Type(Workshop?TEXT("已装配"):TEXT("已接取"),X+336,A+40,84,15,Moss,Heavy,1);
+            if(Workshop)
+            {
+                const int Need=Fog::Recipe(I).Level;
+                Type(FString::Printf(TEXT("库存  %d      /      所需声望  %d"),L.Modules[I],Need),X+149,A+80,263,16,L.Standing()>=Need?Ash:Warm);
+            }
+            else Type(Id<0?FString(TEXT("自选目标")):FString::Printf(TEXT("已完成  %d     /     %s"),L.Completed[I],
+                L.Completed[I]<3?TEXT("系列委托"):TEXT("常驻委托")),X+149,A+80,265,16,C);
         }
-        Ink(B-34,Y+108,B-34,Y+571,Rule);
-        Label(FString::Printf(TEXT("行动声望    %d"),L.Standing()),B,Y+125,19,Brass);
-        if(Workbench)
+        Type(TEXT("方向键或鼠标选择"),X,T+541,414,16,Ash);
+        Plate(B,T,832,507,Shade,18);
+        if(Workshop)
         {
-            const auto& Device=Fog::Recipe(Id);
-            Label(Device.Name,B,Y+179,35,Ivory);Label(Device.Effect,B,Y+234,21,Paper);
+            const auto& Device=Fog::Recipe(Pick);
+            const bool Materials=L.Stock[Device.A]>=Device.Qty&&L.Stock[Device.B]>=1;
+            const bool Qualified=L.Standing()>=Device.Level;
+            const bool On=V->Module==Pick;
+            Wash(B,T,832,207,SteelPlate,Ghost);
+            GearArt(Pick,B+590,T+12,191);
+            Glyph(Icon::Module,B+28,T+23,24,Brass);
+            Type(FString::Printf(TEXT("组件  %02d     /     声望要求 %d"),Pick+1,Device.Level),B+65,T+35,317,16,Qualified?Warm:Alert);
+            Type(Device.Name,B+29,T+88,522,36,Ivory,Heavy);
+            Type(Device.Effect,B+30,T+143,540,19,Paper);
+            Type(TEXT("制作材料"),B+29,T+209,183,17,Ash);
+            Panel(B+136,T+207,665,1,Rule);
             for(int I=0;I<2;++I)
             {
-                const int Item=I?Device.B:Device.A;
-                const int Need=I?1:Device.Qty;
-                const float T=Y+304+65*I;
-                CargoIcon(Item,B,T-4,34,Paper);
-                Label(Fog::Goods(Item).Title,B+65,T,21,Ivory);
-                Label(FString::Printf(TEXT("库存  %d     /     需要  %d"),L.Stock[Item],Need),B+374,T+1,19,L.Stock[Item]>=Need?Moss:Warm);
+                const int Item=I?Device.B:Device.A,Need=I?1:Device.Qty;
+                const float A=B+29+I*394;
+                const bool Ready=L.Stock[Item]>=Need;
+                Panel(A,T+235,379,101,SteelPlate);
+                StockArt(Item,A+10,T+241,88);
+                Type(Fog::Goods(Item).Title,A+111,T+265,149,19,Ivory,Heavy);
+                Type(FString::Printf(TEXT("持有 %d     /     需要 %d"),L.Stock[Item],Need),A+111,T+306,174,16,Ready?Moss:Warm);
+                if(Ready)Glyph(Icon::Check,A+328,T+271,26,Moss);
+                else Type(FString::Printf(TEXT("缺 %d"),Need-L.Stock[Item]),A+291,T+284,66,17,Warm,Heavy,1);
             }
-            Label(TEXT("制作会消耗仓库原料。组件装配后，正式出击时消耗一件。"),B,Y+453,16,Ash);
-            Box(B,Y+514,209,51,TEXT("X     制作并装配"),EKeys::X);
-            Box(B+219,Y+514,206,51,V->Module==Id?TEXT("Enter    卸下"):TEXT("Enter   装配"),EKeys::Enter,true);
-            Box(B+435,Y+514,190,51,TEXT("Tab    仓库"),EKeys::Tab);
-            Feedback();
+            const FString Info=!Qualified?FString::Printf(TEXT("还差 %d 点声望，完成委托可增加声望。"),Device.Level-L.Standing()):
+                !Materials?TEXT("材料不足。可从行动区带回物资，或去仓库查看库存。"):TEXT("制作会消耗以上材料。组件在正式出击时消耗一件。");
+            Type(Info,B+31,T+378,753,17,Materials&&Qualified?Paper:Warm);
+            if(Materials&&Qualified)ActionButton(B+30,T+425,323,54,TEXT("X    制作并装配"),EKeys::X);
+            else Box(B+30,T+425,323,54,TEXT("X  制作并装配"),EKeys::X);
+            Box(B+365,T+425,229,54,On?TEXT("Enter  卸下"):V->bPractice?TEXT("Enter  试用"):TEXT("Enter  装配"),EKeys::Enter,On||V->bPractice||L.Modules[Pick]>0);
+            Box(B+605,T+425,193,54,TEXT("Tab  仓库"),EKeys::Tab);
+            Type(!V->Report.IsEmpty()?V->Report:V->bPractice?TEXT("演练可直接试用组件，制作仍会消耗原料。"):
+                TEXT("每次行动可装配一件组件。"),B,T+541,820,17,V->Report.IsEmpty()?Ash:Warm);
         }
         else
         {
-            const int Selected=Id==Fog::Guilds?-1:Id;
-            const int Done=Selected<0?0:L.Completed[Selected];
-            const auto& Job=Fog::ContractInfo(Selected,Done);
-            Label(Job.Name,B,Y+178,36,Ivory);
-            Label(Job.Text,B,Y+239,21,Paper);
-            if(Selected>=0)
+            const int Guild=Pick==Fog::Guilds?-1:Pick;
+            const int Done=Guild>=0?L.Completed[Guild]:0;
+            const auto& Job=Fog::ContractInfo(Guild,Done);
+            if(Pick==3)Scenic(V->MapId,B,T,832,212);
+            else Scenic(Pick==0?0:Pick==1?2:3,B,T,832,212,Pick==1?.28f:.54f);
+            Wash(B,T,832,212,Opacity(Carbon,.91f),Ghost);
+            Wash(B,T+55,832,158,Ghost,Shade,true);
+            Type(Fog::Sponsor(Guild),B+30,T+48,331,19,Warm,Heavy);
+            Type(Job.Name,B+28,T+118,656,42,Ivory,Heavy);
+            Type(Job.Text,B+31,T+176,765,19,Ivory);
+            if(Guild>=0)
             {
-                for(int Step=0;Step<4;++Step)
+                for(int I=0;I<4;++I)
                 {
-                    const float Lx=B+Step*154;
-                    const FLinearColor Color=Done>Step&&Step<3?Moss:FMath::Min(Done,3)==Step?Brass:Ash;
-                    Panel(Lx,Y+311,143,3,Color);
-                    Label(Fog::ContractInfo(Selected,Step).Name,Lx,Y+335,17,Color);
+                    const float A=B+31+I*196;
+                    const auto Tone=Done>I&&I<3?Moss:I==FMath::Min(Done,3)?Brass:Ash;
+                    Panel(A,T+250,183,3,Tone==Ash?Rule:Tone);
+                    Type(FString::Printf(TEXT("%02d"),I+1),A,T+285,34,21,Tone,Dial);
+                    Type(Fog::ContractInfo(Guild,I).Name,A+42,T+285,137,17,Tone);
                 }
-                Label(TEXT("本档难度报酬"),B,Y+414,18,Ash);
-                Label(TEXT("+ ")+Credit(Job.Reward+240*V->Level),B+205,Y+405,27,Warm);
+                const int Required=Done<3?0:Guild==1?1:Guild==2?2:0;
+                Type(Required>V->Level?FString(TEXT("仅限 "))+Fog::Grade(Required)+TEXT(" 及以上难度，请在整备页调整。"):
+                    FString(TEXT("行动中按 7 追踪委托。重复取同一区的货物只计一次。")),B+33,T+355,767,16,Required>V->Level?Warm:Paper);
+                Type(TEXT("委托报酬"),B+30,T+424,177,16,Ash);
+                Type(TEXT("+ ")+Credit(Job.Reward+240*V->Level),B+30,T+461,248,29,Moss,Dial);
             }
-            else Label(TEXT("不领取委托奖金，可自由搜集和撤离。"),B,Y+329,20,Ash);
-            ActionButton(B,Y+510,624,57,Selected<0?TEXT("Enter     自由行动"):TEXT("Enter     接取本次委托"),EKeys::Enter);
-            Label(TEXT("在地图按 7 追踪本次委托。取货区按首次发现计算，放回再取不增加进度。"),X+35,Y+607,17,Ash);
+            else
+            {
+                Type(TEXT("按自己的路线行动"),B+29,T+271,680,25,Ivory,Heavy);
+                Type(TEXT("不领取委托奖金。物资、复线交件和成功撤离照常结算。"),B+30,T+330,745,17,Paper);
+            }
+            ActionButton(B+421,T+416,377,63,Guild<0?TEXT("Enter  自由行动"):TEXT("Enter  接取委托"),EKeys::Enter);
+            if(V->bPractice)Type(TEXT("当前为演练，任务进度不保存。"),B,T+541,814,16,Warm);
         }
         return;
     }
+
     const bool Settings=PC->Page==EFogPage::Settings;
-    const bool ConfirmSale=PC->Page==EFogPage::SellConfirm;
-    const float Lx=(Width-710)*.5f,Ty=(Height-(Settings?454:308))*.5f;
-    PaperWindow(Lx,Ty,710,Settings?454:308,Settings?TEXT("行动设置"):ConfirmSale?TEXT("全部出售"):TEXT("退出游戏"),
-        Settings?TEXT("PREFERENCES"):TEXT("CONFIRMATION"));
+    const bool Sale=PC->Page==EFogPage::SellConfirm;
+    const float A=(Width-736)*.5f,U=(Height-(Settings?447:326))*.5f;
+    PaperWindow(A,U,736,Settings?447:326,Settings?TEXT("行动设置"):Sale?TEXT("全部出售"):TEXT("退出游戏"),
+        Settings?TEXT("操作与声音"):TEXT("请确认操作"));
     if(Settings)
     {
-        Label(TEXT("视角灵敏度"),Lx+35,Ty+123,20,Ivory);
-        Label(FString::Printf(TEXT("%.1f"),PC->Sensitivity),Lx+324,Ty+120,24,Warm,true);
-        Box(Lx+435,Ty+109,112,48,TEXT("<    降低"),EKeys::Left);
-        Box(Lx+558,Ty+109,115,48,TEXT(">    提高"),EKeys::Right);
-        Label(TEXT("游戏音量"),Lx+35,Ty+207,20,Ivory);
-        Label(FString::Printf(TEXT("%d%%"),FMath::RoundToInt(PC->Volume*100)),Lx+324,Ty+205,24,Warm,true);
-        Box(Lx+435,Ty+192,112,48,TEXT("↓    降低"),EKeys::Down);
-        Box(Lx+558,Ty+192,115,48,TEXT("↑    提高"),EKeys::Up);
-        Label(TEXT("L 控制或释放视角    /    F1 查看操作    /    F6 进入基地训练场"),Lx+36,Ty+286,17,Ash);
-        Box(Lx+35,Ty+357,294,54,TEXT("Home     退出游戏"),EKeys::Home);
-        ActionButton(Lx+349,Ty+357,324,54,TEXT("Enter     返回"),EKeys::Enter);
+        Controls(A+34,U+114,668,PC);
+        Panel(A+35,U+265,665,1,Rule);
+        Type(TEXT("行动中按 L 控制视角，F1 查看操作。基地按 F6 进入训练场。"),A+35,U+302,660,17,Paper);
+        Box(A+35,U+359,272,53,TEXT("Home  退出游戏"),EKeys::Home);
+        ActionButton(A+320,U+359,380,53,TEXT("Enter  返回"),EKeys::Enter);
+        return;
     }
-    else
-    {
-        Label(ConfirmSale?FString::Printf(TEXT("卖出仓库中全部 %d 件物资，预计收入 %s。"),L.Quantity(),*Credit(L.Value())):
-            Dormant?TEXT("暂停的行动只保留在本次游戏内，退出将失去这次行动。"):TEXT("确认退出雾线撤离？"),Lx+34,Ty+115,19,Ivory);
-        Label(ConfirmSale?TEXT("工坊原料也会被出售。已制作的组件保留。"):TEXT("已结算的仓库与委托进度保留。"),Lx+34,Ty+163,17,Ash);
-        Box(Lx+34,Ty+221,283,52,TEXT("Esc    取消"),EKeys::Escape);
-        ActionButton(Lx+340,Ty+221,335,52,ConfirmSale?TEXT("Enter    确认全部出售"):TEXT("Enter    确认退出"),EKeys::Enter);
-    }
+    Glyph(Sale?Icon::Wallet:Icon::Alert,A+34,U+113,43,Warm);
+    Type(Sale?FString::Printf(TEXT("卖出全部 %d 件物资，预计收入 %s"),L.Quantity(),*Credit(L.Value())):
+        Dormant?TEXT("退出会丢失尚未结算的暂存行动。"):TEXT("确认退出雾线撤离？"),A+97,U+136,606,21,Ivory,Heavy);
+    Type(Sale?TEXT("工坊原料也会售出。已制成的组件保留。"):TEXT("已结算的仓库与委托进度会保留。"),A+97,U+185,603,17,Ash);
+    Box(A+34,U+238,265,53,TEXT("Esc  取消"),EKeys::Escape);
+    ActionButton(A+313,U+238,389,53,Sale?TEXT("Enter  确认全部出售"):TEXT("Enter  确认退出"),EKeys::Enter);
 }

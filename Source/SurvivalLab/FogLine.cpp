@@ -20,7 +20,7 @@ namespace Fog
         static const FLineJob Route[]={
             {TEXT("北岭来电"),TEXT("领取中转箱，到北线中继台接通电源。"),TEXT("背包永久增加 2 格"),0,Relay,1060,480,68.f},
             {TEXT("跨渠联运"),TEXT("领取中转箱，在南线 A 登记，再到 B 站签收。"),TEXT("扫描冷却永久缩短 25%"),1,Receipt,1580,660,92.f},
-            {TEXT("回声归档"),TEXT("领取中转箱，在回声舱解码并同步记录。"),TEXT("每次出发多一张修复贴"),-1,Echo,2070,880,78.f}
+            {TEXT("回声归档"),TEXT("领取中转箱，在回声舱解码并同步记录。"),TEXT("每次出发多一个急救包"),-1,Echo,2070,880,78.f}
         };
         return Route[FMath::Clamp(Leg,0,2)];
     }
@@ -99,12 +99,12 @@ bool AFogRun::MailAt(int32 Id)const
 }
 bool AFogRun::HasLoad(const FFogRunner& W)const
 {
-    return W.bMail||!W.Cargo.IsEmpty()||W.bEcho||W.Order==2;
+    return W.bMail||!W.Cargo.IsEmpty()||!W.Spares.IsEmpty()||W.bEcho||W.Order==2;
 }
 bool AFogRun::HasCargoSpace(const FFogRunner& W)const
 {
     const auto* Pack=W.Body.IsValid()?W.Body->Pack():nullptr;
-    return Pack&&Pack->Occupied()+2<=Pack->Capacity&&Pack->Kg()+1.4f<=Pack->MaxKg+.0001f;
+    return Pack&&FitsExtra(W,FogStore::Mail);
 }
 int32 AFogRun::LineTarget(const FFogRunner& W)const
 {
@@ -121,6 +121,7 @@ bool AFogRun::TakeMail(FFogRunner& W,int32 Id)
     if(!bReady||S.bEnded||!W.IsActive()||!W.Body.IsValid()||W.Activity!=EFogActivity::None||
         W.Body->Transit.IsBusy()||!MailAt(Id)||!C||C->ClaimedBy>=0||!C->bSearched||
         S.MailCarrier()>=0||Near(W)!=Id)return false;
+    if(!W.bHasPack){Notify(W.Id,TEXT("先从箱内装备背包，再接中转箱。"));return false;}
     if(!HasCargoSpace(W))
     {
         Notify(W.Id,TEXT("中转箱需 2 格和 1.4 kg，按 G 放回物资。"));return false;

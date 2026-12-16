@@ -100,12 +100,19 @@ def apron(court):
 def field_case():
     # Recessed, rounded corners, open interior and rear axle stay within a 68 x 94 cm base.
     chamfer((0,0,5),(67,93,9),night,'Rubber',3)
-    chamfer((0,0,29),(64,91,44),'555d4a',cut=4.1)
-    chamfer((0,0,46),(65,92,9),green,cut=2.1)
-    chamfer((0,0,50.2),(59,85,2.2),night,'Rubber',1.5)
+    # Hollow shell. The movable inner carrier has 7 mm clearance at the
+    # narrowest point between the guides. Exterior, hinge and collision stay put.
+    chamfer((0,0,9.7),(63.6,90.2,3.4),'555d4a',cut=1.35)
     for i in (-1,1):
+        chamfer((29.64*i,0,29),(4.72,90.85,43.9),'555d4a',cut=1.64)
+        chamfer((0,42.96*i,29),(58.4,5.08,43.9),'555d4a',cut=1.48)
+        chamfer((29.61*i,0,45.9),(5.71,89.8,8.8),green,cut=1.93)
+        chamfer((0,42.89*i,45.9),(59.6,6.13,8.8),green,cut=1.67)
         chamfer((30*i,0,53),(6.2,90,10),coal,'Rubber',1.5)
         chamfer((0,43*i,53),(61,6.4,10),coal,'Rubber',1.5)
+        for s in (-1,1):
+            chamfer((26.67*i,19*s,31.1),(1.92,4.27,40.1),zinc,cut=.65)
+            box((i*25.72,s*19,31.23),(.42,1.23,38.84),night,'Rubber')
         for j in (-1,1):
             chamfer((i*28,j*41,28),(10,11.5,54),'313931','Rubber',2.7)
             for h in (12,38):box((i*28,j*41,h),(10.4,12.3,4),coal)
@@ -142,6 +149,18 @@ def field_case():
     box((-65.4,0,5),(2,15,4),coal)
     box((-66.7,0,5),(1,9,1.3),'b8e39d','Glow')
     export('SM_NorthLid')
+def stock_carrier():
+    # The visible surface is z=0. The unladen carrier remains in the case.
+    chamfer((0,0,-2.2),(49.4,76.2,3.87),zinc,cut=1.63)
+    chamfer((0,0,-.59),(48.68,75.77,1.14),night,'Rubber',.39)
+    for sign_x in (-1,1):
+        chamfer((sign_x*24.06,0,.17),(1.28,71.13,2.92),green,cut=.53)
+        chamfer((0,sign_x*37.41,.17),(46.82,1.41,2.91),green,cut=.47)
+        for sign_y in (-1,1):
+            box((sign_x*24.31,sign_y*19,-1.08),(1.76,4.23,5.93),tin)
+            box((sign_x*24.36,sign_y*19,1.95),(1.55,2.04,.42),sand)
+    export('SM_StockCarrier')
+
 def load_unit():
     # One of three fitted inserts. Visible inserts are controlled by the real cache in UE.
     chamfer((0,0,2.45),(47,21.8,4.84),'746646','Wood',1.7)

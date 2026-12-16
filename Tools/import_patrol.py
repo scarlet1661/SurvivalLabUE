@@ -1,0 +1,68 @@
+"""UE 5.9: import the detachable wardrobe, leave the animation skeleton and maps intact."""
+from pathlib import Path
+import os,json
+import unreal as u
+
+assert u.SystemLibrary.get_engine_version().startswith('5.9.')
+staging=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))/'Import'
+root='/Game/Ridge'
+lib=u.EditorAssetLibrary
+tools=u.AssetToolsHelpers.get_asset_tools()
+def put(obj,**values):
+    for k,v in values.items():obj.set_editor_property(k,v)
+    return obj
+def load(name):
+    a=lib.load_asset(root+'/'+name)
+    if not a:raise ValueError(name)
+    return a
+
+dest=root+'/Trail'
+shared=load('Silver/SK_SilverH_Skeleton')
+silver=load('Silver/SK_SilverH')
+dummy=load('Silver/SK_PracticeDummy')
+items=json.loads((staging/'garments.json').read_text())['layers']
+assert len(items)==22 and items[0]['name']=='PatrolBase'
+for entry in items:
+    name='SK_'+entry['name']
+    source=staging/(name+'.fbx')
+    assert source.is_file() and source.stat().st_size>45000
+    if not lib.does_asset_exist(dest+'/'+name) or os.getenv('RIDGE_REIMPORT')=='1':
+        job=put(u.AssetImportTask(),automated=True,save=True,replace_existing=True,filename=str(source),
+                destination_name=name,destination_path=dest,factory=u.FbxFactory())
+        ui=put(u.FbxImportUI(),automated_import_should_detect_type=False,mesh_type_to_import=u.FBXImportType.FBXIT_SKELETAL_MESH,
+               import_as_skeletal=True,import_mesh=True,import_materials=False,import_textures=False,import_animations=False,
+               create_physics_asset=False,skeleton=shared)
+        put(ui.get_editor_property('skeletal_mesh_import_data'),import_morph_targets=False,convert_scene=True,
+            force_front_x_axis=False,convert_scene_unit=False,import_uniform_scale=1.,preserve_smoothing_groups=True,
+            vertex_color_import_option=u.VertexColorImportOption.REPLACE,
+            normal_import_method=u.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS)
+        put(job,options=ui)
+        tools.import_asset_tasks([job])
+        assert list(job.get_editor_property('imported_object_paths'))
+    mesh=load('Trail/'+name)
+    assert mesh.get_editor_property('skeleton')==silver.get_editor_property('skeleton')==dummy.get_editor_property('skeleton')==shared
+    slots=mesh.get_editor_property('materials')
+    names=[]
+    for i,s in enumerate(slots):
+        label=str(s.get_editor_property('material_slot_name'))
+        assert label in entry['materials'],(label,name)
+        put(s,material_interface=load('Trail/M_Trail_'+label))
+        slots[i]=s
+        names.append(label)
+    assert set(names)==set(entry['materials'])
+    put(mesh,materials=slots)
+    sk=u.get_editor_subsystem(u.SkeletalMeshEditorSubsystem)
+    if sk.get_lod_count(mesh)<3 or os.getenv('RIDGE_REIMPORT')=='1':
+        assert sk.regenerate_lod(mesh,3,False,False)
+    for index,threshold in ((1,.174),(2,.078)):
+        sk.set_lod_properties(mesh,index,{'ScreenSize':f'(Default={threshold:.6f})','LODHysteresis':'0.011000'})
+        values=sk.get_lod_properties(mesh,index)
+        assert f'{threshold:.6f}' in values['ScreenSize'],values
+    sizes=[sk.get_num_verts(mesh,i) for i in range(3)]
+    assert sizes[0]>sizes[1]>sizes[2]>0,sizes
+    assert sk.get_num_sections(mesh,0)==len(slots)
+    assert all(sk.get_num_sections(mesh,i)>0 for i in range(3))
+    u.log('[Ridge] PATROL_LOD '+name+' '+str(sizes)+' sections '+str([sk.get_num_sections(mesh,i) for i in range(3)]))
+    assert lib.save_loaded_asset(mesh,False)
+assert u.get_default_object(load('Blueprints/BP_PlayerCharacter').generated_class()).get_editor_property('body_asset')==load('Trail/SK_Trail06')
+u.log('[Ridge] PATROL_IMPORTED base and '+str(len(items)-1)+' wearable meshes')

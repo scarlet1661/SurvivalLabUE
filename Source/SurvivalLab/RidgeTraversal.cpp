@@ -76,8 +76,14 @@ void ARidgeCharacter::Modifiers(bool Run,bool SlowWalk,int32 Tilt,int32 Side,boo
     {
         FHitResult Hit;
         const FVector Start=GetActorLocation();
-        if(GetWorld()->SweepSingleByChannel(Hit,Start,Start+GetActorRightVector()*(Side*48),FQuat::Identity,ECC_Visibility,
-            FCollisionShape::MakeSphere(14),FCollisionQueryParams(SCENE_QUERY_STAT(RidgeReach),false,this)))Side=0;
+        const auto Front=GetActorForwardVector()*7.5;
+        const auto Out=GetActorRightVector()*Side;
+        const auto Foot=FootPoint()+Front+Out*75;
+        const FCollisionQueryParams Params(SCENE_QUERY_STAT(RidgeReach),false,this);
+        if(GetWorld()->SweepSingleByChannel(Hit,Start,Start+Out*64,FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(14),Params)||
+            GetWorld()->SweepSingleByChannel(Hit,FootPoint()+FVector(0,0,15),Foot+FVector(0,0,15),FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(9),Params)||
+            !GetWorld()->LineTraceSingleByChannel(Hit,Foot+FVector(0,0,13),Foot-FVector(0,0,18),ECC_Visibility,Params)||Hit.ImpactNormal.Z<.68)
+            Side=0;
     }
     if(Run==bSprint&&SlowWalk==bWalk&&Lean==Tilt&&Side==Reach&&Slow==bSlow)return;
     if(Side&&!Reach)GetCharacterMovement()->StopMovementImmediately();

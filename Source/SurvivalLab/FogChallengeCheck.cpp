@@ -10,6 +10,43 @@
 #include "Misc/CommandLine.h"
 
 #if !UE_BUILD_SHIPPING
+bool ARidgeController::GetBenchKit()
+{
+    // This fixture only shortens travel. Use the actual closed crate, search
+    // timer and equipment transfer. Do not alter stock, slots, fees or clock.
+    auto* Run=Fog();
+    auto* Ch=Runner();
+    if(!Run||!Ch||!Run->bReady)return false;
+    auto& Me=Run->Player();
+    if(Me.bEquipped&&Me.bHasPack)return true;
+    auto* Cache=Run->R().Cache(0);
+    auto Move=[&](FVector At)
+    {
+        Ch->GetCharacterMovement()->StopMovementImmediately();
+        Ch->SetActorLocation(At,false,nullptr,ETeleportType::TeleportPhysics);
+    };
+    if(!AfterPickup.IsSet())
+    {
+        const bool Ready=Cache&&!Cache->bSearched&&Cache->Equipment==Fog::FieldSet&&
+            !Me.bHasPack&&!Me.bEquipped&&Ch->Pack()->Occupied()==0&&Ch->Pack()->Capacity==0;
+        Require(Ready,TEXT("assisted scenario begins empty at a stocked, closed crate"));
+        if(!Ready){EndBench();return false;}
+        AfterPickup=Ch->GetActorLocation();
+        Move(Run->Spot(0)+FVector(-124,0,92));
+        Hotkey(EKeys::F);
+        if(Me.Activity!=EFogActivity::Search){Require(false,TEXT("entry search did not start"));EndBench();}
+        return false;
+    }
+    if(Me.Activity==EFogActivity::Search)return false;
+    const bool OK=Cache&&Cache->bSearched&&Run->EquipFound(0,Fog::FieldSet)&&
+        Me.bHasPack&&Me.bEquipped&&Ch->Pack()->bScanner&&!Cache->Equipment;
+    Move(AfterPickup.GetValue());
+    AfterPickup.Reset();
+    Require(OK,TEXT("field equipment recovered from a completed search"));
+    if(!OK)EndBench();
+    return false;
+}
+
 void ARidgeController::GateBench()
 {
     auto* Run=Fog();
@@ -36,6 +73,7 @@ void ARidgeController::GateBench()
     }
     if(Stage==0&&Elapsed>.43f)
     {
+        if(!GetBenchKit())return;
         Require(S.bPractice&&L.Revision==0,TEXT("test environment isolated from live storage"));
         Require(Run->Open(40,Me)&&Run->Open(41,Me)&&!Run->Open(42,Me)&&!Run->Open(43,Me)&&!Run->Open(44,Me),TEXT("exact gate defaults"));
         Require(Run->GateTime(40)==7&&Run->GateTime(41)==7&&Run->GateTime(42)==4&&Run->GateTime(43)==4&&Run->GateTime(44)==3,TEXT("distinct dwell requirements"));
@@ -129,6 +167,7 @@ void ARidgeController::ContestBench()
     const bool Frames=!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames"));
     if(Stage==0&&Elapsed>.12f)
     {
+        if(!Observe&&!GetBenchKit())return;
         if(Signal){Advance(30);return;}
         if(Observe)
         {

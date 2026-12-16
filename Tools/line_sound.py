@@ -63,20 +63,31 @@ for n in range(9):
 save('rail',np.minimum(1,t*7)*np.minimum(1,(2.45-t)*2.5)*(.26*band(t,97,54)+.09*band(t,537,384)+rattle)+
      strike(t,.08,185,2.33,.33)+strike(t,.13,233,1.95,.29)+strike(t,.11,278,1.97,.26))
 
-# A capacitive click, a brief falling tone, and the tail of the transducer.
-# The feedback transients remain distinct even under the wind and the hoist.
+# Field accents are broadband and short; leave long musical tones to the
+# station, rewards and route. Three cloth/solid layers remain separable.
 def damp(t,rate,edge=500):
     return (1-np.exp(-edge*t))*np.exp(-rate*t)*np.clip((t[-1]-t)*43,0,1)
+
+def echo(x,reflections):
+    y=x.copy()
+    for ms,g in reflections:
+        n=round(ms*.001*R)
+        y[n:]+=x[:-n]*g
+    return y
+
 t=clock(.28)
-phase=pi*(t*220+8.4*(1-np.exp(-t*76)))
-save('send',damp(t,26)*(.78*np.sin(phase)+.19*np.sin(phase*1.995))+
-     damp(t,73,1250)*.71*band(t,2920,1710)+damp(t,19)*.22*band(t,480,183))
+a=band(t,1820,1500)*damp(t,93,4400)+band(t,226,192)*damp(t,31,1800)*.9
+a=np.tanh(.94*a)
+save('send',echo(a,[(7,.16),(27,.2),(51,-.13),(77,.105),(112,-.056),(159,.036)])*np.clip((.28-t)*42,0,1))
 t=clock(.38)
-save('block',damp(t,21)*(.56*band(t,1170,255)+.28*band(t,3770,499))+
-     strike(t,.013,987.77,.304,.59)+strike(t,.02,659.26,.26,.4))
+a=.54*band(t,710,383)*damp(t,55)+.74*band(t,177,102)*damp(t,32)
+for lag,note in ((.016,1780),(.035,376)):
+    a+=.34*band(t,note,note*.6)*damp(np.maximum(0,t-lag),47)
+save('block',echo(a,[(29,.10),(64,-.08)]),.64)
 t=clock(.77)
-save('guard',damp(t,7,29)*(.43*band(t,259,64)+.12*band(t,2175,737)+
-     .38*np.sin(pi*(t*384-9*(1-np.exp(-t*20)))))+strike(t,.097,587.33,.6,.54))
+a=band(t,310,210)*damp(t,8,25)+.5*band(t,1223,823)*damp(np.maximum(0,t-.073),12,30)
+a+=.14*band(t,3270,1740)*damp(np.maximum(0,t-.129),24,61)
+save('guard',a,.52)
 t=clock(.95)
 u=np.maximum(0,t-.724)
 save('door',np.minimum(t*16,1)*np.clip((.8-t)*10,0,1)*(.34*band(t,206,110)+.11*band(t,950,283)+
@@ -84,3 +95,39 @@ save('door',np.minimum(t*16,1)*np.clip((.8-t)*10,0,1)*(.34*band(t,206,110)+.11*b
 t=clock(.52)
 save('impact',damp(t,14)*(.82*np.sin(pi*(t*79+1.92*(1-np.exp(-t*57))))+.36*band(t,189,61))+
      damp(t,30)*.53*band(t,1633,902)+strike(t,.08,184,.325,.24))
+
+# Original diegetic kit foley. A band-limited cloth scrape with many
+# short fibres, a pair of irregular latch contacts, and a damped body.
+def brush(t,start,d,body):
+    q=(t-start)/d
+    envelope=np.sin(np.pi*np.clip(q,0,1))**1.65
+    grains=.62+.17*np.sin(2*pi*(21*t+12*t*t))+.16*band(t,93,56)
+    return envelope*grains*(.58*band(t,body,body*.62)+.27*band(t,4100,1805))
+
+def click(t,at,weight,size):
+    q=np.maximum(0,t-at)
+    # Fast plastic contact plus three inharmonic, quickly dying partials.
+    ring=sum(g*np.sin(2*pi*q*f/size)*damp(q,k,3100)
+             for f,k,g in ((816,140,.46),(2163,120,.21),(3937,84,.13)))
+    return weight*(ring+.38*band(t,651/size,112/size)*damp(q,112,1800)+
+        .55*band(t,3450/size,1050/size)*damp(q,364,4100)+
+        .28*band(t,243/size,102)*damp(q,64,800))
+
+for name,d,body,points in (
+    ('fasten',.39,1290,[(.033,.36,1.25),(.137,.4,1.26),(.174,.82,1.18),(.19,.28,.77)]),
+    ('loosen',.36,2130,[(.012,.59,.94),(.057,.37,1.11)]),
+    ('clasp',.26,1860,[(.021,.82,.62),(.09,1.04,.87),(.109,.34,.67)]),
+    ('place',.21,980,[(.016,.79,1.98),(.042,.22,1.3)])):
+    t=clock(d)
+    a=brush(t,.002,d*.79,body)*(.31 if name in ('fasten','loosen') else .116)
+    if name=='loosen':
+        for j in range(28):
+            at=.08+.0041*j+.00008*j*j+rng.uniform(0,.0025)
+            a+=click(t,at,rng.uniform(.08,.18)*(1-j/40),rng.uniform(.76,1.11))
+    if name=='place':
+        a+=.47*band(t,126,45)*damp(np.maximum(0,t-.008),41)
+    if name=='fasten':
+        a+=.17*brush(t,.202,.148,840)
+    for args in points:a+=click(t,*args)
+    x=echo(np.tanh(a),[(8,.078),(19,-.043),(41,.032)])*np.clip((d-t)*73,0,1)
+    save(name,x,.64)

@@ -21,7 +21,7 @@ def load(p):
 names=[] if os.environ.get('RIDGE_AUDIO_ONLY')=='1' else data['meshes']
 only=os.environ.get('RIDGE_FIELD_MESH','')
 if only:
-    if only not in names:raise ValueError('No such scene mesh: '+only)
+    if only not in names and only!='SM_LineLink':raise ValueError('No such scene mesh: '+only)
     names=[only]
 jobs=[]
 for name in names:
@@ -46,6 +46,7 @@ for name in names:
     assert len(slots)
     for idx,i in enumerate(slots):
         key=str(i.get_editor_property('material_slot_name'))
-        asset.set_material(idx,load('Materials/M_'+key))
+        mat='Trail/M_Trail_'+key if data.get('layers') else 'Materials/M_'+key
+        asset.set_material(idx,load(mat))
     assert lib.save_loaded_asset(asset,False)
 log('FIELD_IMPORT_OK',len(names))

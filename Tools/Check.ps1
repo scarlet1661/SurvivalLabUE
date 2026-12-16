@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Movement','Climb','Terrain','BasinClimb','Stride','Reel','Portrait','Pair','Route','Profile','Input','Audio','Rival','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Line','LineRead','LineWalk','LineContest')][string]$Case='Movement',
+    [ValidateSet('Movement','Apron','Display','Stores','StoresRead','Climb','Terrain','BasinClimb','Stride','Reel','Portrait','Pair','Route','Profile','Input','Audio','Rival','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Migrate','MigrateRead','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Line','LineRead','LineWalk','LineContest')][string]$Case='Movement',
     [string]$Engine='',
     [string]$Game='',
     [int]$Width=1440,[int]$Height=810,
@@ -87,13 +87,20 @@ try {
         if(($serverLines|Select-String -Pattern 'Join succeeded:').Count -lt 2){throw 'Missing joins in server log'}
         if($serverLines -match 'Ensure condition failed|Fatal error|LogTemp: Error:'){throw 'Server reported an error'}
     } else {
-        $which=@{Movement='-RidgeCheck';Climb='-RidgeClimb';Terrain='-RidgeFog';BasinClimb='-RidgeFog';Stride='-RidgeStride';Reel='-RidgeReel';Portrait='-RidgeReel';Route='-RidgeRoute';Profile='-RidgeProfile';Input='-RidgeInput';Audio='-RidgeAudio';Rival='-RidgeRival';Fog='-RidgeFog';Basin='-RidgeFog';Career='-RidgeFog';CareerRead='-RidgeFog';LedgerGuard='-RidgeFog';Recover='-RidgeRecover';Gates='-RidgeGates';Contest='-RidgeContest';Visitor='-RidgeContest';VisitorPlay='-RidgeFog'}[$Case]
+        $which=@{Movement='-RidgeCheck';Climb='-RidgeClimb';Terrain='-RidgeFog';BasinClimb='-RidgeFog';Stride='-RidgeStride';Reel='-RidgeReel';Portrait='-RidgeReel';Route='-RidgeRoute';Profile='-RidgeProfile';Input='-RidgeInput';Audio='-RidgeAudio';Rival='-RidgeRival';Fog='-RidgeFog';Basin='-RidgeFog';Career='-RidgeFog';CareerRead='-RidgeFog';LedgerGuard='-RidgeFog';Migrate='-RidgeFog';MigrateRead='-RidgeFog';Recover='-RidgeRecover';Gates='-RidgeGates';Contest='-RidgeContest';Visitor='-RidgeContest';VisitorPlay='-RidgeFog'}[$Case]
         if($Case -in 'Signal','RouteRace'){$which='-RidgeContest'}
         $lineCase=$Case -in 'Line','LineRead'
         if($Case -eq 'LineWalk'){$which='-RidgeFog'}
         if($Case -eq 'LineContest'){$which='-RidgeFog'}
         if($lineCase){$which='-RidgeFog'}
+        if($Case -eq 'Apron'){$which='-RidgeClimb'}
+        if($Case -in 'Display','Stores','StoresRead'){$which='-RidgeFog'}
         $paramsList=@('-game',$which)
+        if($Case -in 'Apron','Display'){
+            if($NoFrames){throw 'Display and Apron need the renderer'}
+            if($Case -eq 'Display' -and !$Suffix){throw 'Use a new test suffix for the UI'}
+            $paramsList+="-Ridge$Case"
+        }
         if($Fit){$paramsList+=@('-RidgeFit')}
         if($Appearance){
             if($Case -notin 'Fog','Recover' -or !$Suffix){throw 'Use -Appearance with Fog/Recover and a new matching suffix'}
@@ -103,7 +110,7 @@ try {
             if($NoFrames){throw 'Portrait requires the renderer'}
             $paramsList+=@('-RidgePortrait')
         }
-        if($lineCase -or $Case -in 'LineContest','LineWalk','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Terrain','BasinClimb'){
+        if($lineCase -or $Case -in 'Display','Stores','StoresRead','LineContest','LineWalk','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Migrate','MigrateRead','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Terrain','BasinClimb'){
             if($Case -eq 'LineWalk'){
                 if(!$Suffix){throw 'Use a fresh test suffix'}
                 $paramsList+=@('-RidgeLineWalk')
@@ -119,6 +126,16 @@ try {
                 $paramsList+=@('-RidgeLine')
                 if($Case -eq 'LineRead'){$paramsList+=@('-RidgeLineRead')}
             }
+            if($Case -in 'Stores','StoresRead'){
+                if(!$Suffix){throw 'Use a matching writer and reader suffix for the kit test'}
+                $paramsList+=@('-RidgeStores')
+                if($Case -eq 'StoresRead'){$paramsList+=@('-RidgeStoresRead')}
+            }
+            if($Case -in 'Migrate','MigrateRead'){
+                if(!$Suffix){throw 'Provide a test suffix for the isolated 0.7 Line fixture'}
+                $paramsList+=@('-RidgeCareer','-RidgeMigrate')
+                if($Case -eq 'MigrateRead'){$paramsList+=@('-RidgeMigrateRead')}
+            }
             if($Case -in 'Career','CareerRead','LedgerGuard'){
                 $paramsList+=@('-RidgeCareer')
                 if($Case -eq 'LedgerGuard'){$paramsList+=@('-RidgeGuardLedger')}
@@ -130,7 +147,7 @@ try {
             if($Case -eq 'Signal'){$paramsList+=@('-RidgeSignal')}
             if($Case -eq 'RouteRace'){$paramsList+=@('-RidgeObserve')}
             # Each reader reopens only its own matching writer's proof slots.
-            $testSlot=if($Case -in 'Fog','Recover','VisitorPlay'){"Proof_$Suffix"}elseif($Case -in 'Career','CareerRead'){"Career_$Suffix"}elseif($lineCase){"Line_$Suffix"}else{"${Case}_$Suffix"}
+            $testSlot=if($Case -in 'Fog','Recover','VisitorPlay'){"Proof_$Suffix"}elseif($Case -in 'Career','CareerRead'){"Career_$Suffix"}elseif($Case -in 'Stores','StoresRead'){"Stores_$Suffix"}elseif($Case -in 'Migrate','MigrateRead'){"Migrate_$Suffix"}elseif($lineCase){"Line_$Suffix"}else{"${Case}_$Suffix"}
             if($testSlot.Length -gt 48){throw 'Use a shorter test suffix to keep slot names unique.'}
             $paramsList+=@("-RidgeSlot=$testSlot","-RidgeGrade=$Rank")
             if($Case -in 'Visitor','VisitorPlay'){$paramsList+=@('-RidgeVisitor')}
@@ -141,7 +158,7 @@ try {
         if($Case -in 'Stride','Climb' -and $NoFrames){$paramsList+=@('-RidgeNoFrames')}
         if($Case -eq 'Stride' -and $Stops){$paramsList+=@('-RidgeStops')}
         if($Case -ne 'Profile'){$paramsList+=@('-UseFixedTimeStep',"-FPS=$FixedRate")}
-        $single=Start-RidgeProcess $Case $paramsList (!$NoFrames -and $Case -in 'Reel','Portrait','Profile','Route','Rival','Climb','Terrain','BasinClimb','Stride','Fog','Basin','Career','Gates','Contest','Visitor','VisitorPlay','Line','LineRead','LineWalk','LineContest')
+        $single=Start-RidgeProcess $Case $paramsList (!$NoFrames -and $Case -in 'Apron','Display','Stores','Reel','Portrait','Profile','Route','Rival','Climb','Terrain','BasinClimb','Stride','Fog','Basin','Career','Gates','Contest','Visitor','VisitorPlay','Line','LineRead','LineWalk','LineContest')
         Wait-RidgeProcess $single
     }
 } finally {

@@ -44,13 +44,14 @@ void ARidgeController::LineContestBench()
     };
     if(Stage==0&&Elapsed>.3f)
     {
+        if(!GetBenchKit())return;
         if(!Check(S.bPractice&&S.Active()==5&&L.CacheId==1&&!Run->Open(42,W)&&
             Run->Passes.Num()==5&&Run->Holds[2]&&Run->Holds[2]->IsVisible()&&
             Run->Leaves.Num()==6&&Run->Meters.Num()==4&&Run->Clasp&&Run->Clasp->IsVisible()&&
             Run->Waybill&&Run->Waybill->GetAttachParent()==Run->Node(1)->Frame,
             TEXT("initial gate state and courier saddle match the contract")))return;
         SamplePatches=S.Visitor;
-        // Spectate from the entry with no human interference. Competitors still
+        // Observe from the entry after equipping the scanner. Competitors still
         // use their normal spawn, route, inventory, contact and escape rules.
         Ch->SetActorEnableCollision(false);Ch->SetActorHiddenInGame(true);
         Ch->GetCharacterMovement()->DisableMovement();

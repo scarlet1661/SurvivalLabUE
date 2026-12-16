@@ -58,7 +58,26 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
     auto& S=R();
     auto* Body=Who.Body.Get();
     Body->ScreenRemaining=FMath::Max(0.f,Who.ScreenEnd-S.Elapsed);
+    // Heavier outfits trade sustained movement for protection and space.
+    const float Effort=1.f+FMath::Max(0.f,Who.Worn.Load()-8.f)*.024f;
+    Body->ExertionScale=Effort*(Fog::Quiet(S)?1.f-.2f*Who.Worn.Rank[FogStore::Mask]:1.f);
     const FVector Here=Body->FootPoint();
+    if(Who.LastSole!=Body->Sole)
+    {
+        Who.LastSole=Body->Sole;
+        auto& Listener=Player();
+        const int Headset=Listener.Worn.Rank[FogStore::Headset];
+        if(Who.Id&&Headset>0&&Listener.IsActive()&&Listener.Body.IsValid()&&
+           Body->GetVelocity().Size2D()>65&&Body->Stance!=ERidgeStance::Prone)
+        {
+            const float Distance=FVector::Dist2D(Listener.Body->FootPoint(),Here);
+            const float Range=(1400+Headset*700)*(Body->Stance==ERidgeStance::Low?.55f:1.f);
+            if(Distance<Range&&(S.Elapsed-Listener.FootstepAt>.34f||Distance<Listener.FootstepDistance))
+            {
+                Listener.FootstepAt=S.Elapsed;Listener.HeardFrom=Here;Listener.FootstepDistance=Distance;
+            }
+        }
+    }
     const bool Walkable=Body->GetCharacterMovement()->IsMovingOnGround()&&!Body->Transit.IsBusy();
     if(Walkable)Who.LastSafe=Here;
     if(Who.Activity!=EFogActivity::None)
@@ -76,7 +95,7 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
             if(auto* P=Node(C->Serial))
             {
                 P->SetOpening(C->Opening);
-                if(C->Opening>0&&P->Inserts.IsEmpty())P->ShowStock(C->Contents.Num(),false);
+                if(C->Opening>0&&P->Inserts.IsEmpty())P->ShowStock(*C,false);
             }
             if(Who.ActivityLeft<=0)
             {
@@ -87,11 +106,11 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
         }
         else if(Who.ActivityLeft<=0)
         {
-            if(Who.Activity==EFogActivity::Charge){Who.Charge=12;Body->Cue(TEXT("grip"),.34f);}
+            if(Who.Activity==EFogActivity::Charge){LoadMag(Who);Body->Cue(TEXT("grip"),.34f);}
             if(Who.Activity==EFogActivity::Mend&&Body->Pack()->Change(ERidgeItem::Patch,-1))
             {
-                Who.Link=FMath::Min(100.f,Who.Link+42);++Who.Saves;
-                Body->Cue(TEXT("seal"),.29f);Notify(Who.Id,TEXT("连接恢复。"));
+                Who.Link=FMath::Min(100.f,Who.Link+42);++Who.Saves;ApplyCargo(Who);
+                Body->Cue(TEXT("seal"),.29f);Notify(Who.Id,TEXT("急救完成。"));
             }
             Who.ClearAction();
         }
@@ -137,7 +156,7 @@ void AFogRun::Resolve(FFogRunner& Who,EFogOutcome Status)
         ++S.Escaped;S.News(S.NameOf(Who.Id)+TEXT(" 已撤离。"));}
     else
     {
-        S.News(S.NameOf(Who.Id)+TEXT(" 信号离线。"));
+        S.News(S.NameOf(Who.Id)+TEXT(" 已倒下。"));
         if(Who.Body.IsValid())Drop(Who);
     }
     if(Who.Body.IsValid())
@@ -162,10 +181,17 @@ void AFogRun::EndRound(EFogOutcome Outcome)
     const bool Won=Outcome==EFogOutcome::Evacuated;
     if(!S.bPractice)
     {
+        // A personal safe remains owned even if the process exits before settlement.
+        for(int I=0;I<FogStore::Slots;++I)
+            if((Won||I==FogStore::Safe)&&Me.Worn.Rank[I]>0&&!(I==FogStore::Safe&&S.Fitted.Rank[I]>0))
+                ++S.Pending.Equipment[FogStore::Kind(I,Me.Worn.Rank[I])-FogStore::Gear];
         if(Won)
         {
             ++S.Pending.Returns;
             for(int Item:Me.Cargo)++S.Pending.Stock[Item];
+            for(int K:Me.Worn.Pouches)++S.Pending.Equipment[K-FogStore::Gear];
+            for(int K:Me.Spares)++S.Pending.Equipment[K-FogStore::Gear];
+            if(Me.bMagazine&&!Me.bLoanMagazine)++S.Pending.Equipment[FogStore::Mag+Me.Charge-FogStore::Gear];
             S.Bonus=180+S.Level*200;
             if(Me.Order==2)S.Bonus+=S.ExitUsed==Fog::Train?2100:1200;
             if(Me.bEcho)
@@ -182,10 +208,10 @@ void AFogRun::EndRound(EFogOutcome Outcome)
         else
         {
             S.Pending.Streak=0;
-            if(Me.Protected>=0&&Me.Count(Me.Protected))++S.Pending.Stock[Me.Protected];
+            for(int I=0;I<Fog::Slots;++I)S.Pending.Stock[I]+=Me.ProtectedCount(I);
         }
     }
-    S.News(Won?TEXT("本次行动已撤离。"):TEXT("连接已关闭。"));
+    S.News(Won?TEXT("本次行动已撤离。"):TEXT("行动结束。"));
     Settle();
     Local->MessageEnd=0;
     Me.Body->Cue(Won?TEXT("seal"):TEXT("thud"),.38f);

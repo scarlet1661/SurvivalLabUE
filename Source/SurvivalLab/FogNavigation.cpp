@@ -11,43 +11,58 @@
 void ARidgeHUD::DistrictMap(ARidgeController* PC,AFogRun* Run)
 {
     using namespace FogStyle;
-    const float X=(Width-1252)*.5f,Y=(Height-700)*.5f;
+    const float X=(Width-1300)*.5f,Y=(Height-722)*.5f;
     const auto& S=Run->R();
     const auto& W=Run->Player();
-    PaperWindow(X,Y,1252,700,TEXT("区域地图"),S.MapId==0?TEXT("NORTH RIDGE    /    北岭转运站"):TEXT("TIDAL BASIN    /    沉泵湾"));
-    const float Remaining=Fog::WeatherChange(S);
-    Label((Fog::Quiet(S)?TEXT("静默结束    "):TEXT("浓雾到来    "))+Fog::Time(Remaining),X+777,Y+32,17,Steel);
-    Box(X+1061,Y+20,158,42,TEXT("M    关闭地图"),EKeys::M);
-    FogMap(PC,Run,X+27,Y+100,747,542,true);
-    const float A=X+803;
-    Label(TEXT("追踪目标"),A,Y+101,22,Ivory);
-    Label(Fog::Time(Run->TimeLeft()),A+327,Y+103,20,Warm);
+    const float A=X+854;
+    PaperWindow(X,Y,1300,722,TEXT("行动地图"),S.MapId==0?TEXT("01   /   北岭转运站     NORTH RIDGE"):TEXT("02   /   沉泵湾     TIDAL BASIN"));
+    Glyph(Icon::Cloud,X+838,Y+26,24,Steel);
+    Type((Fog::Quiet(S)?TEXT("静默结束    "):TEXT("浓雾到来    "))+Fog::Time(Fog::WeatherChange(S)),X+875,Y+39,195,16,Steel);
+    Box(X+1110,Y+17,165,43,TEXT("M    关闭地图"),EKeys::M);
+    FogMap(PC,Run,X+22,Y+94,808,590,true);
+    Glyph(Icon::Pin,X+24,Y+692,19,Brass);
+    Type(TEXT("点击站点或箱子标记"),X+50,Y+702,162,15,Paper);
+    Ink(X+227,Y+702,X+251,Y+702,Moss,3);
+    Type(TEXT("路线"),X+260,Y+702,50,15,Paper);
+    Ink(X+320,Y+702,X+344,Y+702,Warm,2);
+    Type(TEXT("足迹"),X+353,Y+702,51,15,Paper);
+    Glyph(Icon::Diamond,X+404,Y+692,19,Brass);
+    Type(TEXT("中转箱"),X+431,Y+702,74,15,Paper);
+    if(S.MapId==1)Type(Fog::Basin::State(S.Elapsed),X+514,Y+702,316,15,Steel,Heavy,1);
+    else Type(TEXT("空心方块   /   已搜索"),X+521,Y+702,309,15,Ash,Body,1);
+    Type(TEXT("追踪目标"),A,Y+114,243,22,Ivory,Heavy);
+    Glyph(Icon::Clock,A+301,Y+101,24,Ash);
+    Type(Fog::Time(Run->TimeLeft()),A+330,Y+113,91,29,Run->TimeLeft()<60?Alert:Ivory,Dial,1);
     const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight};
     for(int I=0;I<8;++I)
-        Box(A+211*(I%2),Y+139+43*(I/2),202,38,FString::FromInt(I+1)+TEXT("     ")+Track(I),Keys[I],S.MarkNode<0&&S.Focus==I);
-    const int32 Target=Run->Objective();
+        Box(A+215*(I%2),Y+138+42*(I/2),206,37,FString::FromInt(I+1)+TEXT("   ")+Track(I),Keys[I],S.MarkNode<0&&S.Focus==I);
+    const int Target=Run->Objective();
     const auto* Cache=S.Cache(Target);
     const FString Name=Cache&&Cache->bSupply?FString(TEXT("到站补给")):Fog::Site(Target);
-    Label((S.MarkNode<0?FString():FString(TEXT("标记   ")))+Name+FString::Printf(TEXT("     %.0f m"),
-        .01*FVector::Dist2D(W.Body->FootPoint(),Run->Spot(Target))),A,Y+325,19,Moss);
-    Label(Fog::Condition(S),A,Y+366,16,Paper);
-    Ink(A,Y+399,A+410,Y+399,Rule);
+    Plate(A,Y+315,421,69,Shade);
+    Glyph(Icon::Target,A+12,Y+326,21,Moss);
+    Type((S.MarkNode<0?FString():FString(TEXT("标记    ")))+Name,A+42,Y+336,276,18,Moss,Heavy);
+    Type(FString::Printf(TEXT("%.0f m"),.01*FVector::Dist2D(W.Body->FootPoint(),Run->Spot(Target))),A+319,Y+336,89,17,Moss,Heavy,1);
+    Type(Fog::Condition(S),A+14,Y+366,392,16,Paper);
+    Type(TEXT("撤离口"),A,Y+410,145,20,Ivory,Heavy);
+    Type(TEXT("选择一行可直接标记"),A+154,Y+411,267,14,Ash,Body,1);
     for(int I=0;I<5;++I)
     {
-        const int32 Gate=I+Fog::West;
-        const float T=Y+415+I*35;
-        const bool Open=Run->Open(Gate,W);
+        const int Gate=I+Fog::West;
+        const float T=Y+432+I*37;
+        const bool Open=Run->Open(Gate,W),Hover=Over(A,T,421,36);
         const auto Color=Open?Moss:Ash;
-        Panel(A,T+7,6,7,Color);
-        Label(Fog::Site(Gate),A+17,T,17,Ivory);
-        Label(Run->GateNote(Gate,W),A+173,T,16,Color);
-        Buttons.Add({{A,T-4},{415,33},EKeys::F8,Gate});
+        Panel(A,T,421,36,Hover?TabFill:Target==Gate?SelectedInk:Shade);
+        Type(FString::Printf(TEXT("0%d"),I+1),A+9,T+18,23,18,Target==Gate?Brass:Color,Dial);
+        Glyph(Open?Icon::Gate:Icon::BoxLock,A+38,T+8,20,Color);
+        Type(Fog::Site(Gate),A+66,T+18,144,16,Target==Gate?Warm:Ivory,Heavy);
+        Type(Run->GateNote(Gate,W),A+211,T+18,197,15,Color,Body,1);
+        Buttons.Add({{A,T},{421,36},EKeys::F8,Gate});
     }
-    Ink(A,Y+597,A+410,Y+597,Rule);
-    Label(TEXT("08    ")+FString(Fog::LineJob(S.Line.Leg).Title)+TEXT("    /    ")+Fog::LineHint(S,W),A,Y+615,17,Warm);
-    Label(Fog::LineDetail(S,W),A,Y+651,16,Paper);
-    Label(TEXT("点击站点或箱子标记     绿线  路线     土黄  足迹     橙菱形  中转箱"),X+31,Y+658,16,Paper);
-    if(S.MapId==1)Label(Fog::Basin::State(S.Elapsed),X+585,Y+658,16,Steel);
+    Plate(A,Y+635,421,69,SelectedInk);
+    Glyph(Icon::Route,A+10,Y+646,21,Brass);
+    Type(FString(Fog::LineJob(S.Line.Leg).Title)+TEXT("   /   ")+Fog::LineHint(S,W),A+39,Y+657,370,16,Warm,Heavy);
+    Type(Fog::LineDetail(S,W),A+12,Y+685,397,15,Paper);
 }
 void ARidgeHUD::LineDisplay(ARidgeController* PC,AFogRun* Run)
 {
@@ -58,16 +73,10 @@ void ARidgeHUD::LineDisplay(ARidgeController* PC,AFogRun* Run)
     const bool Scanning=!Fog::Quiet(S)&&S.LastPing>=0&&S.Elapsed-S.LastPing<(W.Module==Fog::Scope?14.f:8.f);
     const float Y=Scanning||S.bPractice?325.f:152.f;
     const float CX=Width*.5f;
-    const bool Quiet=Fog::Quiet(S);const float Until=Fog::WeatherChange(S);
-    const float Row=102+(S.MapId==1?52:0)+(S.Decoder>=0&&S.EchoBy<0?52:0)+(S.bAnnounced&&S.SupplyWave<3?52:0);
-    if(Quiet||Until<10)
-    {
-        Panel(33,Row,310,40,Shade);
-        Panel(33,Row,3,40,Steel);
-        Label((Quiet?TEXT("静默   扫描与广播暂停      "):TEXT("浓雾将至   暂停广播      "))+Fog::Time(Until),47,Row+9,16,Steel);
-    }
+    const bool Quiet=Fog::Quiet(S);
     const int Nearby=Run->Near(W);
     const bool AtBox=Run->MailAt(Nearby);
+    if(W.Body->bClose&&W.Exit<0)return;
     if(S.bFork&&!AtBox&&!S.bManualTrack&&!W.bMail&&W.Exit<0&&!L.bGone)
     {
         Wash(X,Y,295,117,Carbon,Shade);
@@ -95,67 +104,95 @@ void ARidgeHUD::LineDisplay(ARidgeController* PC,AFogRun* Run)
             Label((L.bVerified?TEXT("带箱撤离    + "):TEXT("核验并撤离    + "))+Credit(Reward),X+14,Y+107,16,Accent);
         }
     }
-    else if(W.Exit<0&&!W.bMail&&!L.bGone&&!S.bPractice&&!Scanning&&S.Elapsed<32.f)
+    else if(W.bHasPack&&W.Exit<0&&!W.bMail&&!L.bGone&&!S.bPractice&&!Scanning&&S.Elapsed<32.f)
     {
         Panel(X,Y,294,35,Shade);
         Label(TEXT("8    追踪橙箱     /     ")+FString(Fog::LineJob(L.Leg).Title),X+13,Y+7,16,Warm);
     }
-    // Only reveal stock after the lid has opened, and tally its present contents.
-    // The same order and residual capacity are used by F, including repeated goods.
+    // The lid, contents, remaining weight and paid provisions determine what
+    // F can actually collect. Empty personal gear never costs warehouse slots.
     const auto* Bin=S.Cache(Nearby);
-    if(Bin&&Bin->bSearched&&Bin->ClaimedBy<0&&!Bin->Contents.IsEmpty()&&
+    const int Found=Bin?Bin->Equipment&W.MissingGear():0;
+    if(Bin&&Bin->bSearched&&Bin->ClaimedBy<0&&(!Bin->Contents.IsEmpty()||Found)&&
         W.Exit<0&&W.Activity==EFogActivity::None&&!W.Body->bClose)
     {
         const auto* Bag=W.Body->Pack();
+        FFogGrid Layout(FogStore::BagWidth,Bag->Capacity);
+        Run->FitBag(W,Layout);
         int Space=Bag->Capacity-Bag->Occupied();
         float Mass=Bag->MaxKg-Bag->Kg();
+        if(Found&Fog::FieldPack)
+        {
+            const auto& Ledger=PC->Voyage()->Ledger;
+            const int Patches=(S.Kit==1?3:1)+(S.Outfit==Fog::Spare?1:0)+Ledger.SparePatch();
+            const int Tier=Bin->Rank(FogStore::Pack);
+            Layout=FFogGrid(FogStore::BagWidth,FogStore::PackSize(Tier)+Ledger.Tier*3+Ledger.BonusSpace()+(S.Outfit==Fog::Carrier?5:0));
+            Layout.Insert(FogStore::Water);
+            if(W.bEquipped)Layout.Insert(FogStore::Belt);
+            for(int I=0;I<Patches;++I)Layout.Insert(FogStore::Patch);
+            Space=Layout.Capacity-Bag->Occupied()-
+                URidgePack::Cells(ERidgeItem::Canteen)-Patches*URidgePack::Cells(ERidgeItem::Patch);
+            Mass=FogStore::LoadKg(Tier)+Ledger.Tier*2+(S.Outfit==Fog::Carrier?3:0)-Bag->Kg()-
+                URidgePack::Mass(ERidgeItem::Canteen)-Patches*URidgePack::Mass(ERidgeItem::Patch);
+        }
+        if((Found&Fog::LinkUnit)&&Space>=URidgePack::Cells(ERidgeItem::Scanner)&&Mass+.0001f>=URidgePack::Mass(ERidgeItem::Scanner)&&Layout.Insert(FogStore::Belt))
+        {
+            Space-=URidgePack::Cells(ERidgeItem::Scanner);Mass-=URidgePack::Mass(ERidgeItem::Scanner);
+        }
         int Counts[Fog::Slots]={},CanCarry[Fog::Slots]={};
         int Order[Fog::Slots]={},Kinds=0,Taken=0;
         for(int Item:Bin->Contents)
         {
             if(!Counts[Item]++)Order[Kinds++]=Item;
             const auto& G=Fog::Goods(Item);
-            if(G.Cells>Space||G.Kg>Mass+.0001f)continue;
+            if(G.Cells>Space||G.Kg>Mass+.0001f||!Layout.Insert(Item))continue;
             Space-=G.Cells;Mass-=G.Kg;
             ++CanCarry[Item];++Taken;
         }
+        const float Edge=29,Bottom=Height-182;
         const int Visible=FMath::Min(Kinds,4);
-        const float LeftX=33,TopY=Height-190.f-(76.f+Visible*52.f);
-        const float Base=TopY+39;
-        const bool All=Taken==Bin->Contents.Num();
-        Panel(LeftX,TopY,310,76+Visible*52,Carbon);
-        Panel(LeftX,TopY,3,36,AtBox?Brass:Moss);
-        Label(Bin->bSupply?FString(TEXT("公共补给")):Fog::Site(Nearby),LeftX+14,TopY+8,17,AtBox?Warm:Moss);
-        Label(Credit(Bin->Worth()),LeftX+206,TopY+8,17,Ivory);
+        const float TopY=Bottom-83-Visible*47-(Found?35:0);
+        const float Base=TopY+40+(Found?35:0);
+        Plate(Edge,TopY,316,Bottom-TopY,Opacity(Carbon,.93f),9);
+        Glyph(Icon::Crate,Edge+12,TopY+10,20,Paper);
+        Type(Bin->bSupply?FString(TEXT("公共补给")):Fog::Site(Nearby),Edge+41,TopY+20,147,17,Ivory,Heavy);
+        Type(Credit(Bin->Worth()),Edge+185,TopY+20,118,19,Paper,Dial,1);
+        if(Found)
+        {
+            Panel(Edge+6,TopY+40,304,32,SelectedInk);
+            Glyph(Found==Fog::LinkUnit?Icon::Pulse:Icon::Bag,Edge+14,TopY+47,18,Warm);
+            Type(Found==Fog::FieldSet?TEXT("步枪  +  背包"):Found==Fog::FieldPack?TEXT("背包"):Found==Fog::LinkUnit?TEXT("步枪"):TEXT("个人装备"),
+                Edge+41,TopY+56,171,16,Warm,Heavy);
+            Type(TEXT("可装备"),Edge+218,TopY+56,82,14,Warm,Body,1);
+        }
         for(int J=0;J<Visible;++J)
         {
             const int Id=Order[J];
             const auto& Kind=Fog::Goods(Id);
-            const float Y0=Base+J*52;
-            Panel(LeftX+7,Y0,296,49,Shade);
-            StockArt(Id,LeftX+10,Y0+2,45);
-            Label(Kind.Title,LeftX+64,Y0+3,17,CanCarry[Id]?Ivory:Ash);
-            Label(FString::Printf(TEXT("%d 格    %.1f kg"),Kind.Cells,Kind.Kg),LeftX+64,Y0+25,15,Ash);
-            Label(TEXT("× ")+FString::FromInt(Counts[Id]),LeftX+157,Y0+4,16,Paper);
-            Label(Credit(Kind.Value*Counts[Id]),LeftX+206,Y0+3,16,Id>=5?Warm:Paper);
-            if(CanCarry[Id]<Counts[Id])Label(TEXT("余量不足"),LeftX+206,Y0+25,15,Warm);
-            else if(Id==1&&S.Contract==0&&S.Chapter==0&&!W.Count(1))
-                Label(TEXT("委托所需"),LeftX+206,Y0+25,15,Moss);
+            const float Row=Base+J*47;
+            Panel(Edge+6,Row,304,45,Shade);
+            StockArt(Id,Edge+9,Row+1,43);
+            Type(Kind.Title,Edge+62,Row+13,119,16,CanCarry[Id]?Ivory:Ash,Heavy);
+            Type(FString::Printf(TEXT("%d 格   %.1f kg"),Kind.Cells,Kind.Kg),Edge+62,Row+33,124,14,Ash);
+            Type(TEXT("× ")+FString::FromInt(Counts[Id]),Edge+170,Row+13,52,15,Paper);
+            Type(Credit(Kind.Value*Counts[Id]),Edge+213,Row+13,87,17,Id>=5?Warm:Paper,Dial,1);
+            if(CanCarry[Id]<Counts[Id])Type(TEXT("余量不足"),Edge+201,Row+33,99,14,Warm,Body,1);
+            else if(Id==1&&S.Contract==0&&S.Chapter==0&&!W.Count(1))Type(TEXT("委托所需"),Edge+200,Row+33,100,14,Moss,Body,1);
         }
-        const auto Extra=Kinds>Visible?FString::Printf(TEXT("另 %d 种    "),Kinds-Visible):FString();
-        Label(Extra+FString::Printf(TEXT("可装入 %d / %d 件      G  挑选"),Taken,Bin->Contents.Num()),
-            LeftX+14,Base+52*Visible+5,16,All?Paper:Warm);
+        Type(FString::Printf(TEXT("可装 %d / %d 件"),Taken,Bin->Contents.Num())+
+            (Kinds>Visible?FString::Printf(TEXT("    另 %d 种"),Kinds-Visible):FString()),Edge+13,Bottom-22,186,15,Taken==Bin->Contents.Num()?Paper:Warm);
+        Box(Edge+205,Bottom-38,99,31,TEXT("G   挑选"),EKeys::G);
     }
     if(AtBox&&W.Activity==EFogActivity::None)
     {
         const auto* C=S.Cache(Nearby);
         if(C&&C->bSearched)
         {
-            if(!PC->bCaptured)Box(X,Height-182,290,42,Run->HasCargoSpace(W)?TEXT("8    接单   /   每 12 秒广播"):TEXT("需 2 格、1.4 kg    G  整理"),Run->HasCargoSpace(W)?EKeys::Eight:EKeys::G,true);
+            if(!PC->bCaptured)Box(X,Height-215,290,42,Run->HasCargoSpace(W)?TEXT("8    接单   /   每 12 秒广播"):TEXT("需 2 格、1.4 kg    G  整理"),Run->HasCargoSpace(W)?EKeys::Eight:EKeys::G,true);
             else
             {
-                Panel(X,Height-182,290,42,Shade);
-                Label(Run->HasCargoSpace(W)?TEXT("8   接单   /   每 12 秒广播"):TEXT("需 2 格、1.4 kg    G  整理"),X+14,Height-171,16,Warm);
+                Panel(X,Height-215,290,42,Shade);
+                Label(Run->HasCargoSpace(W)?TEXT("8   接单   /   每 12 秒广播"):TEXT("需 2 格、1.4 kg    G  整理"),X+14,Height-204,16,Warm);
             }
         }
     }
@@ -188,7 +225,7 @@ void ARidgeHUD::LineDisplay(ARidgeController* PC,AFogRun* Run)
     {
         const bool Patch=W.Body->Pack()->Pieces(ERidgeItem::Patch)>0;
         Panel(33,Height-168,310,39,Carbon);
-        Label(Patch?TEXT("连接不稳    /    H  使用修复贴"):TEXT("缺少修复贴    /    Tab  查看合成"),46,Height-158,16,Alert);
+        Label(Patch?TEXT("重伤    /    H  使用急救包"):TEXT("缺少急救包    /    Tab  查看合成"),46,Height-158,16,Alert);
     }
 }
 
@@ -213,7 +250,7 @@ void ARidgeHUD::DirectionCue(ARidgeController* PC,AFogRun* Run)
     }
     if(S.Elapsed-S.RecentBreak<.97f)
     {
-        Label(TEXT("对手离线"),X,Y-61,17,Warm,true);
+        Label(TEXT("对手已倒下"),X,Y-61,17,Warm,true);
         for(float D:{-1.f,1.f})Ink(X+D*54,Y-51,X+D*72,Y-51,Brass,2);
     }
     if(!Ch->bClose&&W.Exit<0&&Run->Hint.Num()>1)
@@ -234,7 +271,7 @@ void ARidgeHUD::DirectionCue(ARidgeController* PC,AFogRun* Run)
             }
         }
     }
-    if(!Ch->bClose&&W.Exit<0&&S.bFork&&!S.Line.bGone&&S.Line.CacheId==1)
+    if(!Ch->bClose&&W.Exit<0&&S.bFork&&!S.Line.bGone&&S.Line.CacheId==1&&Run->Objective()!=1&&Run->Near(W)<0)
     {
         const auto P=Project(Run->Spot(S.Line.CacheId)+FVector(0,0,135));
         if(P.Z>0&&P.X/Scale>280&&P.X/Scale<Width-333)

@@ -1,7 +1,7 @@
 """Read native Fogline assets back in a fresh 5.9 commandlet. Read-only by default."""
 import unreal as u
 from pathlib import Path
-import os
+import os,re
 
 version=u.SystemLibrary.get_engine_version()
 if not version.startswith("5.9."):
@@ -19,6 +19,10 @@ if migrate:
             if refs:raise RuntimeError(key+" still referenced by "+str(refs))
             if not lib.delete_asset(key):raise RuntimeError("Cannot retire "+key)
             u.log("[Ridge] Retired "+key)
+# World wearables and showroom pieces must resolve to the same material family.
+pieces=[s + str(rank) for rank in (1,2,3)
+        for s in ("RoadPack","PatrolVest","Rig","Helmet","EarSet","Mask","Vault")]
+wearable={"Field/SM_"+x for x in pieces}
 assets={}
 meshes=u.get_editor_subsystem(u.StaticMeshEditorSubsystem)
 for source in sorted(content.rglob("*.uasset")):
@@ -33,7 +37,8 @@ for source in sorted(content.rglob("*.uasset")):
         assert names and vertices>0,short
         for index,name in enumerate(names):
             mat=obj.get_material(index)
-            assert mat and mat.get_path_name().split(".")[0]==base+"Materials/M_"+name,(short,name,mat)
+            prefix="Trail/M_Trail_" if short in wearable else "Materials/M_"
+            assert mat and mat.get_path_name().split(".")[0]==base+prefix+name,(short,name,mat)
         used=[meshes.get_lod_material_slot(obj,0,i) for i in range(obj.get_num_sections(0))]
         assert used and all(0<=i<len(names) for i in used),short
         sections={names[i] for i in used}
@@ -93,6 +98,36 @@ for i,threshold in enumerate((1.,.174,.078)):
     assert sk.get_num_sections(trail,i)==4
     assert f"{threshold:.6f}" in sk.get_lod_properties(trail,i)["ScreenSize"]
 u.log("[Ridge] TRAIL_READ 4 materials, 2 weave textures, vertices by LOD "+str(sizes))
+for name in ["PatrolBase"]+pieces:
+    body=assets["Trail/SK_"+name]
+    assert body.get_editor_property("skeleton")==trail.get_editor_property("skeleton"),name
+    mats=body.get_editor_property("materials")
+    slots={str(m.get_editor_property("material_slot_name")) for m in mats}
+    assert slots and len(slots)==len(mats),name
+    for m in mats:
+        label=str(m.get_editor_property("material_slot_name"))
+        assert m.get_editor_property("material_interface")==assets["Trail/M_Trail_"+label],(name,label)
+    assert sk.get_lod_count(body)>=3,name
+    vertices=[sk.get_num_verts(body,i) for i in range(3)]
+    assert vertices[0]>vertices[1]>vertices[2]>0,(name,vertices)
+    assert sk.get_num_sections(body,0)==len(slots) and all(sk.get_num_sections(body,i)>0 for i in (1,2)),name
+    if name!="PatrolBase":
+        preview=assets["Field/SM_"+name]
+        shown={str(m.get_editor_property("material_slot_name")) for m in preview.get_editor_property("static_materials")}
+        assert slots==shown,(name,slots,shown)
+catalogue=(content.parents[1]/"Source"/"SurvivalLab"/"FogStockModels.h").read_text(encoding="utf-8")
+goods=re.findall(r'TEXT\("([A-Za-z0-9]+)"\)',catalogue)
+assert len(goods)==len(set(goods))==43 and set(pieces)<=set(goods)
+for name in goods+["StockCarrier"]:
+    assert isinstance(assets["Field/SM_"+name],u.StaticMesh),name
+for name in ("T_Signals","T_RidgePlan","T_BasinPlan"):
+    tex=assets["Dispatch/"+name]
+    assert isinstance(tex,u.Texture2D) and tex.get_editor_property("never_stream")
+    assert tex.get_editor_property("lod_group")==u.TextureGroup.TEXTUREGROUP_UI
+    w,h=tex.blueprint_get_size_x(),tex.blueprint_get_size_y()
+    assert min(w,h)>=800 and ((w,h)==(1713,1251) if name!="T_Signals" else w==h),(w,h)
+assert isinstance(assets["Dispatch/M_Exhibit"],u.Material)
+u.log("[Ridge] OUTFIT_READ 22 skeletal sets, 43 physical previews, display material, HUD symbols and maps")
 for name,body in (("BP_PlayerCharacter","Trail/SK_Trail06"),("BP_TrainingDummy","Silver/SK_PracticeDummy")):
     cdo=u.get_default_object(assets["Blueprints/"+name].generated_class())
     assert cdo.get_editor_property("body_asset")==assets[body],name
@@ -111,7 +146,7 @@ for name in ("Field/SM_FreightBundle","Field/T_Quarry_N","Field/T_Fir","Field/T_
     assert name in assets,name
 for name in "Hauler Impeller Winch Spreader PostPack Checkpoint Hold LineClasp LineCradle Pass RailLeaf ReturnCar ScanFrame ServiceFill ServiceShell".split():
     assert isinstance(assets["Field/SM_"+name],u.StaticMesh),name
-for name in "accept award return loss rail lift ridgewind ping send block guard door impact".split():
+for name in "accept award return loss rail lift ridgewind ping send block guard door impact fasten loosen clasp place".split():
     wave=assets["Line/S_"+name]
     assert isinstance(wave,u.SoundWave),name
     assert bool(wave.get_editor_property('looping'))==(name in ('lift','ridgewind')),name

@@ -31,6 +31,12 @@ namespace
                 bFieldKit=!Owner->bMannequin&&!Owner->IsSilver();
                 if(!Owner->bMannequin)Owner->ComputeLedgePose(P);
             }
+            else if(const auto* Display=Cast<USilverMotion>(Instance);Display&&Display->DisplayMask>=0)
+            {
+                P=FRidgePose{};
+                P.FittingPose((Display->DisplayMask&1)!=0,(Display->DisplayMask&2)!=0);
+                bFieldKit=Display->bDisplay06;
+            }
         }
         virtual bool Evaluate(FPoseContext& Output) override
         {
@@ -101,8 +107,8 @@ namespace
             const float Dip=Step*(4.7f+1.7f*LandingWeight)+Run*(1.9f+1.36f*LandingWeight)+Fast*(2.1f+.85f*LandingWeight);
             const float Roll=-Push*(2.7f*Step+.6f*Fast)+P.Right*Step*2;
             FVector Hip(-9*Crouch-11*P.Slide-40*Low-3.4*Step+P.Impulse*1.4,
-                Reach*29+P.Lean*3+Push*Step*(2.5f-.44f*Fast)+P.Right*Step,
-                99.2f-Dip-43*Crouch-79*Low-61*P.Slide-14*P.Landing-10*P.Airborne-10*FMath::Abs(Reach));
+                Reach*38+P.Lean*3+Push*Step*(2.5f-.44f*Fast)+P.Right*Step,
+                99.2f-Dip-43*Crouch-79*Low-61*P.Slide-14*P.Landing-10*P.Airborne-(13.2f-11.f*Crouch)*FMath::Abs(Reach));
             // The pack leaves one shoulder low and the weight on one leg.
             // Fade out at the start of any action. Keep the support targets,
             // control rotation and capsule independent of the rest pose.
@@ -188,6 +194,27 @@ namespace
                 Palm=FMath::Lerp(Palm,Shoulder+(Device?FVector(22,-Side*9,2):FVector(23,-Side*11,-13)),P.Guard);
                 Palm=FMath::Lerp(Palm,Hip+FVector(86+Side*Step*S*13,Side*22, -13+Lift*5),Low);
                 Palm=FMath::Lerp(Palm,Hip+FVector(14,Side*32,-15),P.Slide);
+                // Both palms follow one moving frame. The support hand lifts
+                // for inspection, changes sides at the chest and yields to IK
+                // on a climb. The same frame drives the visible carried object.
+                const float Present=P.bField?Ease(P.Carry)*(1-Up):0;
+                if(Present>0)
+                {
+                    const float Focused=Ease(P.Focus);
+                    const auto Axis=P.LinkRotation.Quaternion();
+                    const float Handoff=Bell(P.SwitchHands);
+                    const float Travel=Run*(1-Focused);
+                    const float Along=32+Focused*4-7.8f*Travel-3*P.Interact-7*Handoff-2.55f*P.Emit;
+                    const float Across=(11-7.8f*Focused+4.3f*Travel)*(1-Handoff);
+                    const FVector Origin=World[Chest].GetLocation()+FVector(0,5.2*Reach+6*P.Lean,16.5f-10*Low-4.6*P.Slide);
+                    const auto Pivot=Origin+Axis.RotateVector(FVector(Along,P.HandSide*Across,-.25f+
+                        5.2f*Focused+Breath*.46f-2.f*P.Guard-2.9f*Travel+K*Step*.63f));
+                    const auto BraceAt=Pivot+Axis.RotateVector(FVector(11,-P.HandSide*7.6f,-1.2f));
+                    const auto Passing=FMath::Lerp(Device?Pivot:BraceAt,Device?BraceAt:Pivot,Ease(P.SwitchHands));
+                    const auto ReachTo=Shoulder+FVector(38,Side*6,-17);
+                    const auto CarryAt=Device?Passing:FMath::Lerp(Passing,ReachTo,P.Interact*.92f);
+                    Palm=FMath::Lerp(Palm,CarryAt,Present);
+                }
                 const float Grip=Wall.Grip[I]*Up;
                 const float Brace=P.bVault&&L?1.f:0.f;
                 const float PushOff=Ease((P.UpAlpha-.37f)/.15f)*(1-Ease((P.UpAlpha-.68f)/.23f));
@@ -203,9 +230,11 @@ namespace
                 // arrives. Both corrections vanish exactly at full contact.
                 Palm.Z+=Arc*(LiftToLip+(bFieldKit?10.6f:0.f));
                 Palm.X-=Arc*38.f;
-                const auto Wrist=Turn(9+Holding*39+Low*64+Run*(42+21*Beat),Side*(5-Run*(14+Beat*8)),Side*(5+Run*6));
+                auto Wrist=Turn(9+Holding*39+Low*64+Run*(42+21*Beat),Side*(5-Run*(14+Beat*8)),Side*(5+Run*6));
+                if(Present>0)Wrist=FQuat::Slerp(Wrist,P.LinkRotation.Quaternion()*
+                    (Device?Turn(44,-Side*6,Side*7):Turn(59,-Side*26,-Side*39)),Present);
                 const auto Flat=Turn(0,0,-Side*81)*Turn(87,Side*4);
-                const auto ElbowPole=FMath::Lerp(FVector(-1,Side*(.22f+.7f*Low-.11f*Run),-.74f),FVector(-1,Side*.94f,.23f),Up);
+                const auto ElbowPole=FMath::Lerp(FVector(-1,Side*(.22f+.7f*Low-.11f*Run+.48f*Present),-.74f-.39f*Present),FVector(-1,Side*.94f,.23f),Up);
                 const float Uncurl=Grip+(bFieldKit?.59f*Arc:0.f);
                 Pair(Arm,Elbow,Hand,Palm,ElbowPole,FQuat::Slerp(Wrist,Flat,Uncurl));
             }
@@ -214,12 +243,13 @@ namespace
                 const FTransform Facing(Turn(0,Wall.Align));
                 for(auto& Bone:World)Bone*=Facing;
             }
+            const int PackBone=Id(TEXT("Pack"));
             for(FCompactPoseBoneIndex Index:Pose.ForEachBoneIndex())
             {
                 const int I=Bones.MakeMeshPoseIndex(Index).GetInt(),Parent=Ref.GetParentIndex(I);
                 FTransform Local=Parent<0?World[I]:World[I].GetRelativeTransform(World[Parent]);
                 Local.NormalizeRotation();
-                if(I==Head&&P.bFirst)Local.SetScale3D(FVector(.0001f));
+                if((I==Head&&P.bFirst)||(I==PackBone&&bFieldKit&&!P.bPack))Local.SetScale3D(FVector(.0001f));
                 Pose[Index]=Local;
             }
             return true;
@@ -249,7 +279,10 @@ void ARidgeCharacter::UpdatePose(float Dt)
     P.Crouch=Change(P.Crouch,Stance==ERidgeStance::Low?1:0,Dt,.30f);
     P.Prone=Change(P.Prone,Stance==ERidgeStance::Prone?1:0,Dt,bQuickDrop?.28f:1.04f);
     P.Lean=FMath::FInterpTo(P.Lean,float(Lean),Dt,bSlow?2.4f:10.f);
-    P.Reach=Change(P.Reach,Reach,Dt,.38f);
+    // First move the boot out, follow with the hips. On release return
+    // weight to the fixed leg before the free foot settles.
+    StepReach=Change(StepReach,Reach,Dt,Reach?.415f:.337f);
+    P.Reach=FMath::Sign(StepReach)*Ease(FMath::Abs(StepReach));
     P.Slide=Change(P.Slide,Transit.Kind==ERidgeAction::Slide?1:0,Dt,.19f);
     P.Dodge=FMath::FInterpTo(P.Dodge,Transit.Kind==ERidgeAction::DodgeLeft?-1.f:Transit.Kind==ERidgeAction::DodgeRight?1.f:0.f,Dt,13.f);
     P.Airborne=Change(P.Airborne,GetCharacterMovement()->IsFalling()?1:0,Dt,.16f);
@@ -269,9 +302,22 @@ void ARidgeCharacter::UpdatePose(float Dt)
     P.Guard=FMath::SmoothStep(0.f,.18f,FMath::Min(ScreenRemaining,2.4f-ScreenRemaining));
     P.Emit=Bell((Clock()-LastFieldSend)/.32f);
     const URidgePack* B=Pack();
-    P.bPack=B&&B->Occupied()>0;
-    P.HandSide=B&&B->bLeftHand?-1.f:1.f;
-    P.Carry=Change(P.Carry,B&&B->bScanner?1:0,Dt,.22f);
+    P.bField=bFieldRunner||bFitting;
+    P.bPack=(bFieldRunner||bFitting)?bWearingPack:GetWorld()->GetMapName().EndsWith(TEXT("Ridge06"));
+    const float Chosen=B&&B->bLeftHand?-1.f:1.f;
+    if(P.HandSide!=Chosen&&P.Carry>.4f)P.SwitchHands=1.f;
+    P.HandSide=Chosen;
+    P.SwitchHands=Change(P.SwitchHands,0,Dt,.29f);
+    P.Carry=Change(P.Carry,B&&B->bScanner?1:0,Dt,.26f);
+    P.Focus=Change(P.Focus,bClose&&P.bField?1:0,Dt,.23f);
+    const float Rest=1.f-Ease(P.Focus);
+    const float Motion=P.Stride*P.Run*(1-P.Crouch)*(1-P.Prone);
+    const float ReachAcross=Bell(P.SwitchHands);
+    const float HandBreath=FMath::Sin(P.IdleTime*2.05f);
+    P.LinkRotation=FRotator(FMath::Clamp(float(AimHeading().Pitch),-66.f,68.f)
+        -Rest*(3.6f+17*Motion+1.4f*P.Stride)-15*P.Interact+P.Emit*2.4f+HandBreath*.45f-15*P.Guard,
+        P.LookYaw-P.HandSide*(25*Motion+13*P.Interact)*Rest,
+        -P.HandSide*(2.f+12*Motion)*Rest-6*ReachAcross+P.Lean*7);
     ComputeLedgePose(P);
     const bool bTraversing=Transit.IsClimb();
     P.Up=Change(P.Up,bTraversing?1:0,Dt,.14f);

@@ -4,6 +4,119 @@
 #include "CanvasItem.h"
 #include "GlobalRenderResources.h"
 
+#include "Engine/Texture2D.h"
+#include "Engine/Engine.h"
+#include "Engine/Font.h"
+#include "Fonts/SlateFontInfo.h"
+#include "Misc/Paths.h"
+
+namespace
+{
+    // Measure with the exact same font, metrics and scale that Canvas will render.
+    class FDispatchLine final : public FCanvasTextStringViewItem
+    {
+    public:
+        using FCanvasTextStringViewItem::FCanvasTextStringViewItem;
+        using FCanvasTextStringViewItem::GetTextSize;
+    };
+}
+
+void ARidgeHUD::SetupArtwork()
+{
+    if(GetNetMode()==NM_DedicatedServer)return;
+    Symbols=LoadObject<UTexture2D>(nullptr,TEXT("/Game/Ridge/Dispatch/T_Signals.T_Signals"));
+    if(GetNetMode()==NM_Standalone)
+    {
+        RidgePlan=LoadObject<UTexture2D>(nullptr,TEXT("/Game/Ridge/Dispatch/T_RidgePlan.T_RidgePlan"));
+        BasinPlan=LoadObject<UTexture2D>(nullptr,TEXT("/Game/Ridge/Dispatch/T_BasinPlan.T_BasinPlan"));
+    }
+    const FString Path=FPaths::ProjectContentDir()/TEXT("FogFonts");
+    const TCHAR* Files[]={TEXT("DispatchMedium.ttf"),TEXT("DispatchHeavy.ttf"),TEXT("BarlowCondensed-Bold.ttf")};
+    for(const auto* File:Files)
+        if(!FPaths::FileExists(Path/File))
+        {
+            UE_LOG(LogTemp,Error,TEXT("Missing dispatch typeface %s"),File);
+            return;
+        }
+    DispatchFont=NewObject<UFont>(this,NAME_None,RF_Transient);
+    DispatchFont->FontCacheType=EFontCacheType::Runtime;
+    auto& Family=DispatchFont->GetMutableInternalCompositeFont().DefaultTypeface;
+    Family.Fonts.Reset();
+    const FName Weights[]={TEXT("Text"),TEXT("Heavy"),TEXT("Numeric")};
+    for(int I=0;I<3;++I)
+        Family.AppendFont(Weights[I],Path/Files[I],EFontHinting::Default,EFontLoadingPolicy::LazyLoad);
+    UE_LOG(LogTemp,Display,TEXT("DISPATCH_UI type=%d symbols=%d plans=%d"),
+        Family.Fonts.Num(),Symbols!=nullptr,int(RidgePlan!=nullptr)+int(BasinPlan!=nullptr));
+}
+
+void ARidgeHUD::Type(const FString& Text,float X,float MidY,float W,float Size,FLinearColor Tint,EFogFace Face,float Align)
+{
+    if(Text.IsEmpty()||!Canvas||W<=0.f)return;
+    static const FName Styles[]={TEXT("Text"),TEXT("Heavy"),TEXT("Numeric")};
+    const float Points=FMath::Max(6.f,Scale*Size*(Face==EFogFace::Number?.808f:.692f));
+    const FSlateFontInfo Info(DispatchFont?DispatchFont.Get():GEngine->GetLargeFont(),Points,
+        DispatchFont?Styles[static_cast<int>(Face)]:FName(TEXT("Regular")));
+    FDispatchLine Line(FVector2D::ZeroVector,FStringView(Text),Info,Tint);
+    const FVector2D Extent=Line.GetTextSize(1.f);
+    const double MaxPx=W*Scale;
+    const double Fit=FMath::Min(1.,MaxPx/FMath::Max(Extent.X,1.));
+    Line.Scale=FVector2D(Fit,Fit);
+    Line.Position=FVector2D(FMath::RoundToDouble(Left+X*Scale+(MaxPx-Extent.X*Fit)*Align),
+        FMath::RoundToDouble(Top+MidY*Scale-Extent.Y*Fit*.5));
+    Canvas->DrawItem(Line);
+}
+
+bool ARidgeHUD::Over(float X,float Y,float W,float H)const
+{
+    return CursorPos.X>=X&&CursorPos.Y>=Y&&CursorPos.X<X+W&&CursorPos.Y<Y+H;
+}
+
+void ARidgeHUD::Glyph(EFogGlyph Id,float X,float Y,float D,FLinearColor Tint)
+{
+    if(!Symbols||D<=0.f)return;
+    const int Index=int(Id);
+    DrawTexture(Symbols,FMath::RoundToFloat(Left+X*Scale),FMath::RoundToFloat(Top+Y*Scale),
+        D*Scale,D*Scale,(Index%8)*.125f,(Index/8)*.125f,.125f,.125f,Tint);
+}
+
+void ARidgeHUD::Meter(float X,float Y,float W,float H,float Amount,FLinearColor Tone,int32 Steps)
+{
+    const float Gap=Steps>10?2.f:3.f;
+    const float Unit=(W+Gap)/FMath::Max(1,Steps);
+    const float Active=FMath::Clamp(Amount,0.f,1.f)*Steps;
+    for(int I=0;I<Steps;++I)
+    {
+        const float P=X+I*Unit,Fill=FMath::Clamp(Active-I,0.f,1.f);
+        if(Fill<1.f)Panel(P,Y,Unit-Gap,H,FogStyle::Rule);
+        if(Fill>0.f)Panel(P,Y,(Unit-Gap)*Fill,H,Tone);
+    }
+}
+
+void ARidgeHUD::KeyTag(float X,float MidY,float W,const FString& Text,bool Bright)
+{
+    using namespace FogStyle;
+    Panel(X,MidY-11,W,22,Bright?Brass:Opacity(Ash,.76f));
+    if(!Bright)Panel(X+1,MidY-10,W-2,20,Carbon);
+    Type(Text,X+2,MidY,W-4,14,Bright?Dark:Ivory,Heavy,.5f);
+}
+
+void ARidgeHUD::Plate(float X,float Y,float W,float H,FLinearColor Tint,float Cut)
+{
+    // One clipped lower corner. The edge and the face meet without alpha overlap.
+    Cut=FMath::Clamp(Cut,0.f,FMath::Min(W,H));
+    if(Cut<1||!GWhiteTexture){Panel(X,Y,W,H,Tint);return;}
+    Panel(X,Y,W,H-Cut,Tint);
+    Panel(X,Y+H-Cut,W-Cut,Cut,Tint);
+    FCanvasUVTri T{};
+    T.V0_Pos=FVector2D(Left+(X+W-Cut)*Scale,Top+(Y+H-Cut)*Scale);
+    T.V1_Pos=T.V0_Pos+FVector2D(Scale*Cut,0);
+    T.V2_Pos=T.V0_Pos+FVector2D(0,Scale*Cut);
+    T.V0_Color=T.V1_Color=T.V2_Color=Tint;
+    FCanvasTriangleItem Fill(T,GWhiteTexture);
+    Fill.BlendMode=SE_BLEND_Translucent;
+    Canvas->DrawItem(Fill);
+}
+
 void ARidgeHUD::Wash(float X,float Y,float W,float H,FLinearColor A,FLinearColor B,bool Vertical)
 {
     if(W<=0||H<=0||!Canvas||!GWhiteTexture)return;
@@ -22,14 +135,8 @@ void ARidgeHUD::Wash(float X,float Y,float W,float H,FLinearColor A,FLinearColor
 
 void ARidgeHUD::Mark(float X,float Y,float D,FLinearColor Tint)
 {
-    // Original folded ridge / outbound track insignia.
-    const float U=D/40.f;
-    auto Stroke=[&](float L,float T,float R,float B,float W)
-    { Ink(X+L*U,Y+T*U,X+R*U,Y+B*U,Tint,U*W); };
-    Stroke(1,30,14,6,4);Stroke(14,6,22,20,4);Stroke(9,32,29,8,4);
-    Stroke(29,8,39,28,4);Stroke(18,32,39,32,4);
+    Glyph(EFogGlyph::Ridge,X,Y,D,Tint);
 }
-
 void ARidgeHUD::CargoIcon(int32 Id,float X,float Y,float D,FLinearColor C)
 {
     const float U=D/32;
@@ -70,36 +177,55 @@ void ARidgeHUD::CargoIcon(int32 Id,float X,float Y,float D,FLinearColor C)
             Frame(2,8,30,26);Edge(2,15,30,15);Edge(10,5,22,5,3);Frame(6,13,10,18);Frame(22,13,26,18);break;
     }
 }
+
 void ARidgeHUD::SelectRow(float X,float Y,float W,float H,int32 Item,int32 ChoiceIndex)
 {
     using namespace FogStyle;
-    const bool Hover=CursorPos.X>=X&&CursorPos.Y>=Y&&CursorPos.X<X+W&&CursorPos.Y<Y+H;
-    const bool Current=Item==ChoiceIndex;
-    if(Hover||Current)
+    const bool Hover=Over(X,Y,W,H),Current=Item==ChoiceIndex;
+    if(Current||Hover)
     {
-        Wash(X,Y,W,H,Current?SelectedInk:TabFill,Shade);
-        Panel(X,Y,3,H,Current?Brass:Paper);
+        Wash(X,Y,W,H,Current?SelectedInk:TabFill,Hover?TabFill:Shade);
+        Panel(X,Y,3,H,Current?Brass:Ivory);
+        Panel(X+3,Y,W-3,1,Current?Opacity(Brass,.62f):Ash);
+        Panel(X+3,Y+H-1,W-3,1,Current?Opacity(Brass,.62f):Ash);
+        Panel(X+W-1,Y,1,H,Current?Opacity(Brass,.62f):Ash);
     }
-    Ink(X,Y+H,X+W,Y+H,Faint);
+    else Panel(X,Y+H-1,W,1,Faint);
     Buttons.Add({{X,Y},{W,H},EKeys::F9,Item});
 }
+
 void ARidgeHUD::ActionButton(float X,float Y,float W,float H,const FString& Text,FKey Key)
 {
     using namespace FogStyle;
-    const bool Hover=CursorPos.X>=X&&CursorPos.Y>=Y&&CursorPos.X<=X+W&&CursorPos.Y<=Y+H;
-    Panel(X,Y,W,H,Hover?Warm:Brass);
-    Label(Text,X+19,Y+(H-24)*.5f,22,Dark);
-    const float A=X+W-29,B=Y+H*.5f;
-    Ink(A-15,B,A+6,B,Dark,2); Ink(A-1,B-7,A+6,B,Dark,2);Ink(A-1,B+7,A+6,B,Dark,2);
+    const bool Hover=Over(X,Y,W,H);
+    FString LabelText=Text;
+    const auto Hot=Key==EKeys::Enter?TEXT("Enter"):Key==EKeys::F6?TEXT("F6"):Key==EKeys::F?TEXT("F"):TEXT("");
+    const bool Show=Hot[0]&&LabelText.RemoveFromStart(Hot);
+    LabelText.TrimStartAndEndInline();
+    Plate(X,Y,W,H,Hover?FLinearColor(1.f,.776f,.292f):Brass,11);
+    float A=X+18;
+    const float C=Y+H*.5f;
+    if(Show)
+    {
+        const float Pad=Key==EKeys::Enter?52.f:32.f;
+        Panel(A,C-12,Pad,24,Dark);
+        Type(Hot,A,C,Pad,15,Ivory,Heavy,.5f);
+        A+=Pad+16;
+    }
+    Type(LabelText,A,C,X+W-A-51,H>=59?25:20,Dark,Heavy);
+    Glyph(Icon::Choice,X+W-(Hover?39:45),C-13,26,Dark);
     Buttons.Add({{X,Y},{W,H},Key});
 }
+
 void ARidgeHUD::PaperWindow(float X,float Y,float W,float H,const FString& Name,const FString& Code)
 {
     using namespace FogStyle;
     Panel(0,0,Width,Height,Veil);
-    Panel(X,Y,W,H,Carbon);
-    Mark(X+28,Y+22,35,Brass);
-    Label(Name,X+84,Y+19,35,Ivory);
-    Label(Code,X+380,Y+32,16,Ash);
-    Ink(X+26,Y+79,X+W-26,Y+79,Rule);
+    Plate(X,Y,W,H,Carbon,18);
+    Wash(X,Y,W,77,SteelPlate,Shade);
+    Panel(X,Y,5,77,Brass);
+    Mark(X+24,Y+17,44,Brass);
+    Type(Name,X+84,Y+39,276,32,Ivory,Heavy);
+    Type(Code,X+383,Y+41,FMath::Max(W-580.f,245.f),16,Ash);
+    Panel(X,Y+77,W,1,Rule);
 }

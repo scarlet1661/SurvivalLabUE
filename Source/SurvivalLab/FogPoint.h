@@ -5,6 +5,7 @@
 
 class UStaticMeshComponent;
 class UStaticMesh;
+struct FFogCache;
 
 // Stable indices are also used by the map, the objectives and same-session suspension.
 UCLASS()
@@ -20,6 +21,8 @@ public:
     UPROPERTY(EditInstanceOnly,BlueprintReadOnly,Category=Fog) TObjectPtr<UStaticMesh> BundleAsset;
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Inserts;
     void SetOpening(float Fraction);
-    void ShowStock(int32 Count,bool Loose);
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Tray;
+    float LidOpen=0;
+    void ShowStock(const FFogCache& Cache,bool Loose,bool Reveal=true);
     void CopyCase(const AFogPoint& Other);
 };

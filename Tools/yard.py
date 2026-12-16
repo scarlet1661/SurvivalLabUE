@@ -47,7 +47,8 @@ for i,(x,y,h,dep,w,c) in enumerate([(52,-424,48,45,148,'747564'),(24,0,95,72,185
         box((x,y+(w/2-1.1)*s,h/2),(dep-8,2.1,h-9),dye(c,.9))
         for k in [-1,1]:
             b=(x+(dep*.5-2.3)*s,y+(w*.5-2.5)*k,h*.5)
-            box(b,(4.6,5,h),ink,'Rubber')
+            # End posts stop inside the top and bottom bands, never on their planes.
+            box(b,(4.6,5,h-8),ink,'Rubber')
             for z in (8,h-8):
                 pipe((b[0],b[1],z),(b[0]+s*2.48,b[1],z),1.24,'b8b6a8',n=8)
         box((x,y,h*(.5+s*.5)-s*2.65),(dep,w,5.3),ink,'Rubber')
@@ -67,12 +68,23 @@ for i,(x,y,h,dep,w,c) in enumerate([(52,-424,48,45,148,'747564'),(24,0,95,72,185
 for i in range(5):
     x=-672+i*216;y=811;h=(i+1)*40
     collision((x,y,h*.5),(181,234,h),'Stair_'+str(i),4+i)
-    box((x,y,h*.5),(181,234,h),'66675b' if i%2 else '6f715f')
+    # Keep the measured landing at h. Only the rubber tread reaches it.
+    # Sink the carcass 3.8 cm so its sides still engage the 4 cm cap.
+    body=h-3.8
+    box((x,y,body*.5),(181,234,body),'66675b' if i%2 else '6f715f')
     box((x,y,h-2),(181.4,235,4),ink,'Rubber')
     box((x-90,y,h-6),(2.8,224,4),sun)
     sign(str(h),(x,y-117.3,h*.57),min(h*.6,51),min(30,h*.28),paper,-X,Z)
     box((x,y-117.3,6),(172,1.2,6),iron)
 apron(True)
+# Test actual generated geometry, not just the nominal collider dimensions.
+# Catch any second top face close to a landing, including on partial rebuilds.
+for i in range(5):
+    x=-672+i*216;h=40*(i+1)
+    faces=[mat for pts,_,mat,_ in planes if all(abs(p.z-h)<.05 for p in pts)
+           and min(p.x for p in pts)<x+90 and max(p.x for p in pts)>x-90
+           and min(p.y for p in pts)<928 and max(p.y for p in pts)>694]
+    assert faces==['Rubber'], (h,faces)
 export('SM_Apron')
 # Small service stations. The front normal is -forward.
 def console(name,pos,yaw,colour,title):

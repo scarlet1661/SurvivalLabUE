@@ -9,39 +9,71 @@ void ARidgeHUD::FogMenu(ARidgeController* PC,AFogRun* Run)
 {
     using namespace FogStyle;
     if(PC->Page==EFogPage::Resolve){ReturnBook(PC,Run);return;}
-    Panel(0,0,Width,Height,Veil);
-    const float X=(Width-780)*.5f,Y=(Height-626)*.5f;
-    Panel(X,Y,780,626,Carbon);Panel(X,Y,780,3,Brass);
+    const auto& S=Run->R();
+    const auto& W=Run->Player();
+    const FString Location=(S.MapId?TEXT("沉泵湾     /     "):TEXT("北岭转运站     /     "))+Fog::Time(Run->TimeLeft());
     if(PC->Page==EFogPage::Confirm)
     {
-        Label(TEXT("放弃这次行动？"),X+43,Y+74,32,Brass);
-        Label(Run->R().bPractice?TEXT("练习进度会结束。"):TEXT("本局会按失败结算，只保留保险仓的物资。"),X+43,Y+170,19,Ivory);
-        Label(TEXT("也可返回菜单，按 F6 暂存并回训练场。"),X+43,Y+218,17,Ash);
-        Box(X+43,Y+371,694,52,TEXT("Esc    返回暂停菜单"),EKeys::Escape,true);
-        Box(X+43,Y+449,694,52,TEXT("Enter    确认放弃"),EKeys::Enter);
+        const float X=(Width-704)*.5f,Y=(Height-369)*.5f;
+        PaperWindow(X,Y,704,369,TEXT("放弃行动？"),Location);
+        const bool Safe=W.SafeCount()>0;
+        Glyph(Icon::Alert,X+37,Y+114,47,Alert);
+        Type(S.bPractice?TEXT("本次演练将结束，仓库保持原状。"):Safe?TEXT("放弃将损失身上的装备和未保管物资。"):
+            TEXT("放弃将损失装备和物资，个人保险箱保留。"),X+106,Y+125,566,22,Ivory,Heavy);
+        Type(!S.bPractice&&Safe?FString::Printf(TEXT("已保管   %d 件    /    估值 %d CR"),W.SafeCount(),W.SavedValue()):
+            TEXT("按 F6 可暂存本局并回训练场，退出游戏后失效。"),X+106,Y+165,564,17,Paper);
+        Panel(X+36,Y+208,632,1,Rule);
+        Box(X+36,Y+234,311,54,TEXT("Esc  返回暂停菜单"),EKeys::Escape,true);
+        Box(X+357,Y+234,311,54,TEXT("Enter  确认放弃"),EKeys::Enter);
+        Panel(X+357,Y+286,311,2,Alert);
+        Box(X+36,Y+302,632,41,TEXT("F6  暂存并回训练场"),EKeys::F6);
+        return;
     }
-    else if(PC->Page==EFogPage::Instructions)
+    if(PC->Page==EFogPage::Instructions)
     {
-        Label(TEXT("行动指南"),X+36,Y+27,29,Ivory);
-        const TCHAR* Keys[]={TEXT("WASD  /  Caps"),TEXT("Shift  /  Z  /  空格"),TEXT("Q  E  /  Alt + A  D"),TEXT("按住中键  /  Alt + H"),TEXT("L  /  N  /  方向键"),TEXT("左键 或 J  /  右键 或 K"),TEXT("R  /  H  /  T"),TEXT("F  /  Y  /  X"),TEXT("G  /  背包内 X"),TEXT("2  /  7  /  8"),TEXT("Tab  /  M  /  P"),TEXT("F6")};
-        const TCHAR* Tasks[]={TEXT("移动、冲刺，也可双击 W"),TEXT("蹲伏或滑行、趴下、跳跃或长按翻越"),TEXT("探身、跨步，趴下时探身加空格侧闪"),TEXT("自由观察、交换持用手"),TEXT("锁定或释放视角、切换镜头、转向"),TEXT("发射信号、聚焦"),TEXT("补充电量、恢复连接、喝水"),TEXT("搜索再收取、扫描、隔离 2.4 秒耗 3 格"),TEXT("开箱后挑选物资、在背包制作修复贴"),TEXT("追踪撤离、委托、橙箱。搜完按 8 接单"),TEXT("背包、路线地图、暂停"),TEXT("暂存并返回训练场，本次运行内有效")};
-        for(int I=0;I<12;++I)
+        const float X=(Width-1152)*.5f,Y=(Height-652)*.5f;
+        PaperWindow(X,Y,1152,652,TEXT("行动指南"),Location);
+        const TCHAR* Keys[]={
+            TEXT("WASD   /   Caps"),TEXT("Shift   /   Z"),TEXT("空格"),TEXT("Q   E   /   Alt + A  D"),
+            TEXT("中键   /   Alt + H"),TEXT("L   /   N   /   方向键"),TEXT("左键 J   /   右键 K"),TEXT("R   /   H   /   T"),
+            TEXT("F"),TEXT("G   /   1   /   2"),TEXT("Enter   /   Del"),TEXT("Y   /   X"),
+            TEXT("Tab   /   背包内 X"),TEXT("M   /   2   7   8"),TEXT("8"),TEXT("P   /   F6")};
+        const TCHAR* Tasks[]={
+            TEXT("移动、冲刺，也可双击 W"),TEXT("蹲伏或滑行、趴下"),TEXT("跳跃，长按翻越，趴地探身时侧闪"),TEXT("左右探身、左右跨步"),
+            TEXT("按住自由观察、交换持用手"),TEXT("锁定视角、切换镜头、转向"),TEXT("射击、瞄准"),TEXT("换弹、急救、喝水"),
+            TEXT("先搜索，再按一次装备并收取"),TEXT("开箱挑选，1 装枪，2 背背包"),TEXT("箱内取放，背包内保护或丢弃"),TEXT("扫描、脱离 2.4 秒（消耗 3 发）"),
+            TEXT("查看背包、制作急救包"),TEXT("查看地图、追踪撤离点或委托或橙箱"),TEXT("背上背包后，在已搜橙箱旁接单"),TEXT("暂停、暂存并回训练场")};
+        for(int Side=0;Side<2;++Side)
         {
-            Label(Keys[I],X+37,Y+89+I*37,17,Moss);Label(Tasks[I],X+319,Y+89+I*37,17,Ivory);
+            const float A=X+34+Side*556;
+            Glyph(Side?Icon::Crate:Icon::Person,A,Y+106,24,Brass);
+            Type(Side?TEXT("搜取与撤离"):TEXT("移动与设备"),A+36,Y+118,331,21,Ivory,Heavy);
+            for(int I=0;I<8;++I)
+            {
+                const int J=I+8*Side;
+                const float Row=Y+153+48*I;
+                if(!(I%2))Panel(A,Row,526,47,Shade);
+                Type(Keys[J],A+12,Row+24,176,17,Warm,Heavy);
+                Type(Tasks[J],A+196,Row+24,319,17,Paper);
+            }
         }
-        Box(X+36,Y+553,708,46,TEXT("Enter    返回行动"),EKeys::Enter,true);
+        Panel(X+34,Y+557,1083,1,Rule);
+        Glyph(Icon::Pin,X+37,Y+589,23,Moss);
+        Type(TEXT("可在基地配装出发。空手时，01 号箱和本段橙箱都有基础装备。"),X+72,Y+601,656,18,Ivory);
+        ActionButton(X+791,Y+576,325,51,TEXT("Enter  返回行动"),EKeys::Enter);
+        return;
     }
-    else
-    {
-        Label(TEXT("行动暂停"),X+38,Y+34,31,Ivory);
-        Label(TEXT("剩余   ")+Fog::Time(Run->TimeLeft()),X+600,Y+45,17,Ash);
-        ActionButton(X+38,Y+106,704,56,TEXT("Enter    继续行动"),EKeys::Enter);
-        Box(X+38,Y+178,704,47,TEXT("F6    暂存本局并回训练场"),EKeys::F6,true);
-        Box(X+38,Y+240,704,47,TEXT("F1    操作指南"),EKeys::F1);
-        Label(FString::Printf(TEXT("视角灵敏度     %.1f"),PC->Sensitivity),X+47,Y+329,19,Ivory);
-        Label(FString::Printf(TEXT("音量             %.0f %%"),PC->Volume*100),X+47,Y+391,19,Ivory);
-        Box(X+550,Y+318,83,44,TEXT("-"),EKeys::Left);Box(X+652,Y+318,83,44,TEXT("+"),EKeys::Right);
-        Box(X+550,Y+378,83,44,TEXT("-"),EKeys::Down);Box(X+652,Y+378,83,44,TEXT("+"),EKeys::Up);
-        Box(X+38,Y+479,704,48,TEXT("Home    放弃行动…"),EKeys::Home);
-    }
+    const float X=(Width-756)*.5f,Y=(Height-590)*.5f;
+    PaperWindow(X,Y,756,590,TEXT("行动暂停"),S.bPractice?TEXT("无损演练"):TEXT("正式行动"));
+    Glyph(Icon::Clock,X+37,Y+107,23,Brass);
+    Type(Location,X+74,Y+119,329,19,Ivory,Heavy);
+    Type(FString::Printf(TEXT("%d 件物资    /    %d 区"),W.Cargo.Num(),W.CountAreas()),X+422,Y+119,295,17,Paper,Body,1);
+    ActionButton(X+37,Y+161,682,60,TEXT("Enter  继续行动"),EKeys::Enter);
+    Box(X+37,Y+233,392,48,TEXT("F6  暂存本局并回训练场"),EKeys::F6);
+    Box(X+441,Y+233,278,48,TEXT("F1  操作指南"),EKeys::F1);
+    Type(TEXT("暂存只在本次运行中有效。"),X+40,Y+308,658,16,Ash);
+    Panel(X+37,Y+338,682,1,Rule);
+    Controls(X+39,Y+354,678,PC);
+    Panel(X+37,Y+487,682,1,Rule);
+    Box(X+37,Y+510,682,51,TEXT("Home  放弃行动…"),EKeys::Home);
 }

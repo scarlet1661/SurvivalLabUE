@@ -1,0 +1,183 @@
+#include "RidgeController.h"
+#include "RidgeCharacter.h"
+#include "RidgeSession.h"
+#include "FogRun.h"
+#include "FogCareer.h"
+#include "FogBasin.h"
+#include "Engine/Canvas.h"
+#include "Engine/World.h"
+
+#include "FogStyle.h"
+#include "Engine/Texture2D.h"
+
+void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W,float H,bool Full)
+{
+    using namespace FogStyle;
+    const auto& S=Run->R();
+    const auto& Me=Run->Player();
+    const FVector Here=Me.Body->FootPoint();
+    const FVector2D C(X+W*.5,Y+H*.5);
+    const float K=FMath::Min(W/11420.f,H/8340.f);
+    const float L=C.X-K*5710.f,T=C.Y-K*4170.f,U=K*11420.f,V=K*8340.f;
+    const bool Live=Full&&!S.bEnded&&PC->Page==EFogPage::District;
+    const int32 Target=S.bEnded?S.ExitUsed:Run->Objective();
+    auto At=[&](const FVector& P){return C+FVector2D(P)*K;};
+    auto Stroke=[&](const FVector2D& A,const FVector2D& B,FLinearColor Tint,float D)
+    {
+        Ink(A.X,A.Y,B.X,B.Y,Opacity(Dark,.74f),D+2);
+        Ink(A.X,A.Y,B.X,B.Y,Tint,D);
+    };
+    auto Route=[&](const TArray<FVector>& Points,FLinearColor Color,bool Connect)
+    {
+        if(Points.IsEmpty())return;
+        auto Prev=Connect?At(Here):At(Points[0]);
+        for(const auto& Point:Points)
+        {
+            const auto P=At(Point);
+            if((P-Prev).Size()>.5)Stroke(Prev,P,Color,Full?(Connect?3.1f:1.85f):1.55f);
+            Prev=P;
+        }
+    };
+    Panel(X,Y,W,H,Shade);
+    auto* Survey=S.MapId==1?BasinPlan.Get():RidgePlan.Get();
+    if(Survey)
+    {
+        DrawTexture(Survey,Left+L*Scale,Top+T*Scale,U*Scale,V*Scale,0,0,1,1,
+            Full?FLinearColor(.57f,.68f,.75f):FLinearColor(.35f,.45f,.52f));
+        Panel(L,T,U,V,Opacity(SteelPlate,Full?.14f:.26f));
+    }
+    if(S.MapId==1)
+    {
+        for(int I=0;I<2;++I)
+        {
+            const float Bank=C.X+Fog::Basin::X(I)*K;
+            const float Flow=Fog::Basin::Flow(I,S.Elapsed);
+            const FLinearColor Tint(.025f,.16f+.12f*Flow,.26f+.28f*Flow,.33f+.39f*Flow);
+            Panel(Bank-Fog::Basin::HalfWidth*K,C.Y-Fog::Basin::HalfLength*K,
+                2*Fog::Basin::HalfWidth*K,2*Fog::Basin::HalfLength*K,Tint);
+            for(int J=-1;J<=1;++J)
+            {
+                const float Half=Fog::Basin::HalfDeck(J)*K;
+                const float KY=C.Y+J*Fog::Basin::OuterDeck*K;
+                const float DX=Fog::Basin::Board*K;
+                Panel(Bank-DX,KY-Half,2*DX,2*Half,Opacity(SteelPlate,.85f));
+                for(int End:{-1,1})Ink(Bank-DX,KY+End*Half,Bank+DX,KY+End*Half,Paper,1.3f);
+            }
+        }
+    }
+    // The survey is photographic. The live collision footprint remains the
+    // reliable source for a closed path or a traversable low barrier.
+    for(const auto& Block:Run->Path.Blocks)
+    {
+        const auto Q=C+(Block.Centre-Block.Half)*K;
+        const auto Size=Block.Half*(2*K);
+        if(Size.X<2&&Size.Y<2&&!Full)continue;
+        auto Col=Block.bVault?Opacity(Warm,.45f):Opacity(Dark,.44f);
+        if(!Survey)Col=Block.bVault?SelectedInk:Rule;
+        Panel(Q.X,Q.Y,FMath::Max(1.,Size.X),FMath::Max(1.,Size.Y),Col);
+    }
+    if(Full)
+    {
+        const auto Grid=Opacity(Paper,.112f);
+        for(int I=-5;I<=5;++I)Panel(C.X+I*1000*K,T,.8f,V,Grid);
+        for(int I=-3;I<=3;++I)Panel(L,C.Y+I*1000*K,U,.8f,Grid);
+        Route(S.Trail,Warm,false);
+    }
+    if(!S.bEnded)Route(Run->Hint,Moss,true);
+    double Best=1.e12;
+    int Hover=-1;
+    auto SpotHit=[&](const FVector2D& P,float R,int Id)
+    {
+        if(!Live)return;
+        Buttons.Add({P-FVector2D(R,R),{2*R,2*R},EKeys::F8,Id});
+        auto Delta=P-CursorPos;
+        if(FMath::Abs(Delta.X)<R&&FMath::Abs(Delta.Y)<R&&Delta.SizeSquared()<Best)
+        {
+            Best=Delta.SizeSquared();Hover=Id;
+        }
+    };
+    for(const auto& Boxed:S.Caches)
+    {
+        if(Boxed.Contents.IsEmpty()&&!Run->MailAt(Boxed.Serial)&&!(Boxed.Equipment&Me.MissingGear()))continue;
+        const auto P=At(Boxed.Position);
+        const float D=Full?(Boxed.Serial==Target?10.f:7.5f):3.f;
+        SpotHit(P,12,Boxed.Serial);
+        const auto Tone=Boxed.Serial==Target?Brass:Boxed.bSupply?RareTint:Boxed.bSearched?Moss:Paper;
+        Panel(P.X-D*.5f-2,P.Y-D*.5f-2,D+4,D+4,Dark);
+        Panel(P.X-D*.5f,P.Y-D*.5f,D,D,Tone);
+        if(Full&&Boxed.bSearched)Panel(P.X-2,P.Y-2,4,4,Dark);
+    }
+    static const TCHAR* IDs[]={TEXT("R"),TEXT("A"),TEXT("B"),TEXT("E"),TEXT(""),TEXT("01"),TEXT("02"),TEXT("03"),TEXT("04"),TEXT("05")};
+    for(int I=Fog::Relay;I<=Fog::Air;++I)
+    {
+        if(I==39)continue;
+        const auto P=At(Run->Spot(I));
+        const bool Gate=I>=Fog::West,Open=Gate&&Run->Open(I,Me);
+        const float D=Full?(Gate?28:23):7;
+        const auto Color=Gate?(Open?Moss:Ash):Steel;
+        Panel(P.X-D*.5-2,P.Y-D*.5-2,D+4,D+4,Dark);
+        Panel(P.X-D*.5,P.Y-D*.5,D,D,Color);
+        if(Full)
+        {
+            if(Gate&&!Open)Panel(P.X-D*.5+1,P.Y-D*.5+1,D-2,D-2,SteelPlate);
+            Type(IDs[I-Fog::Relay],P.X-D*.5,P.Y,D,Gate?20:16,Gate&&!Open?Paper:Dark,Gate?Dial:Heavy,.5f);
+        }
+        SpotHit(P,15,I);
+    }
+    if(!S.bEnded&&!S.Line.bGone&&!Me.bMail)
+    {
+        const auto Z=At(Run->Spot(S.Line.CacheId>=0?S.Line.CacheId:Fog::Broadcast));
+        const float R=Full?15:6;
+        for(float D:{-1.f,1.f})for(float E:{-1.f,1.f})
+            Stroke(Z+FVector2D(D*R,0),Z+FVector2D(0,R*E),Brass,Full?2.7f:1.4f);
+    }
+    if(Target>=0)
+    {
+        auto Z=At(Run->Spot(Target));const float Radius=Full?22.f:8.f;
+        const auto Tone=S.bEnded?Moss:Brass;
+        for(int I=0;I<32;++I)
+        {
+            const float A=PI*I/16,B=PI*(I+1)/16;
+            auto End=[&](float Rad){return Z+FVector2D(FMath::Cos(Rad),FMath::Sin(Rad))*Radius;};
+            const auto P=End(A),Q=End(B);
+            Ink(P.X,P.Y,Q.X,Q.Y,Tone,Full?2.1f:1.3f);
+        }
+    }
+    if(!(S.bEnded&&Me.Outcome==EFogOutcome::Evacuated))
+    {
+        const auto Pos=At(Here);
+        const double Theta=FMath::DegreesToRadians(PC->GetControlRotation().Yaw);
+        const FVector2D D(FMath::Cos(Theta),FMath::Sin(Theta)),Side(-D.Y,D.X);
+        const double R=Full?12.:7.;
+        for(int I=0;I<=R*1.42;++I)
+        {
+            const auto A=Pos+D*(R-I)+Side*((I+1)*.48),B=A-Side*((I+1)*.96);
+            Ink(A.X,A.Y,B.X,B.Y,Dark,5.f);
+        }
+        for(int I=0;I<=R*1.42;++I)
+        {
+            const auto A=Pos+D*(R-I)+Side*((I+1)*.48),B=A-Side*((I+1)*.96);
+            Ink(A.X,A.Y,B.X,B.Y,S.bEnded?Alert:Ivory,1.85f);
+        }
+    }
+    if(!Full)return;
+    Panel(L+6,T+6,43,30,Veil);Glyph(Icon::Up,L+8,T+11,19,Ivory);
+    Type(TEXT("N"),L+28,T+21,18,18,Ivory,Dial);
+    const float Bar=1000*K;
+    Panel(L+6,T+V-34,Bar+70,27,Veil);
+    Ink(L+14,T+V-18,L+14+Bar,T+V-18,Paper,2.f);
+    for(int I:{0,1})Ink(L+14+I*Bar,T+V-23,L+14+I*Bar,T+V-17,Paper,2.f);
+    Type(TEXT("10 m"),L+24+Bar,T+V-21,46,15,Paper);
+    if(Hover>=0)
+    {
+        const auto P=At(Run->Spot(Hover));
+        const float TX=FMath::Clamp(float(P.X)-110.f,L+4,L+U-224);
+        const float TY=P.Y-57<T?P.Y+22:P.Y-57;
+        auto* Cache=S.Cache(Hover);
+        FString Name=Cache&&Cache->bSupply?FString(TEXT("到站补给")):Fog::Site(Hover);
+        Plate(TX,TY,220,34,Carbon,6);
+        Glyph(Icon::Pin,TX+8,TY+7,20,Brass);
+        Type(Name,TX+34,TY+17,122,15,Ivory,Heavy);
+        Type(FString::Printf(TEXT("%.0f m"),.01*FVector::Dist2D(Here,Run->Spot(Hover))),TX+156,TY+17,54,15,Brass,Body,1);
+    }
+}

@@ -1,14 +1,33 @@
 #pragma once
 #include "CoreMinimal.h"
 
+// The UV order is shared with Tools/dispatch_marks.cjs.
+enum class EFogGlyph : uint8
+{
+    Ridge, Crate, Kit, Map, Route, File, Bench, Wallet,
+    Tune, Clock, People, Visitor, Gate, Train, Mail, Radio,
+    Bag, Shield, Link, Bolt, Patch, Water, Scan, BoxLock,
+    Pin, Choice, Check, Pause, Flag, Echo, Tower, Air,
+    Sun, Cloud, Rain, Compass, Layers, Freight, Person, Award,
+    Key, Weight, Music, Mouse, Close, Down, Up, Prev,
+    Next, Target, Eye, Tide, Hill, Repair, Module, Alert,
+    Return, Pulse, Grid, Battery, Training, Drop, Torch, Diamond
+};
+enum class EFogFace : uint8 { Text, Bold, Number };
+
 namespace FogStyle
 {
-    // Cream lettering on ink, amber for delivery and jade for safe travel.
-    inline const FLinearColor Ivory(.93f,.905f,.818f),Ash(.506f,.56f,.523f),Rule(.121f,.15f,.145f),
-        Carbon(.0055f,.0095f,.011f,.98f),Shade(.015f,.024f,.026f,.94f),Veil(.002f,.005f,.007f,.73f),
-        Paper(.694f,.726f,.673f),Brass(.993f,.47f,.105f),Warm(1.f,.627f,.244f),Moss(.414f,.833f,.586f),
-        Steel(.345f,.612f,.74f),RareTint(.877f,.577f,.322f),Dark(.006f,.009f,.009f),Alert(1.f,.191f,.103f),
-        Faint(.16f,.199f,.179f,.49f),TabFill(.075f,.127f,.128f,.91f),SelectedInk(.092f,.048f,.018f,.98f);
+    using Icon=EFogGlyph;
+    inline constexpr auto Body=EFogFace::Text, Heavy=EFogFace::Bold, Dial=EFogFace::Number;
+    // Restrained metal, weathered fabric and paper. Critical states remain
+    // legible without colour through shape, icon, text or a solid underline.
+    inline const FLinearColor Ivory(.872f,.86f,.789f),Ash(.38f,.408f,.386f),Rule(.073f,.081f,.078f),
+        Carbon(.006f,.008f,.008f,.985f),Shade(.014f,.018f,.018f,.975f),Veil(.004f,.0045f,.005f,.78f),
+        Paper(.647f,.672f,.628f),Brass(.648f,.482f,.266f),Warm(.789f,.621f,.387f),Moss(.39f,.62f,.484f),
+        Steel(.384f,.542f,.594f),RareTint(.71f,.391f,.236f),Dark(.004f,.006f,.005f),Alert(.875f,.267f,.166f),
+        Faint(.281f,.315f,.298f,.39f),TabFill(.067f,.084f,.080f,.97f),SelectedInk(.089f,.073f,.047f,.98f),
+        Ghost(.006f,.008f,.008f,0.f),FogBlack(.004f,.0055f,.0055f,.997f),SteelPlate(.031f,.039f,.038f,.979f);
+    inline FLinearColor Opacity(FLinearColor C,float Alpha){C.A=FMath::Clamp(Alpha,0.f,1.f);return C;}
     inline FString Format(int32 Q)
     {
         // Group the digits only. A leading '-' is not part of a thousands group.
@@ -17,7 +36,7 @@ namespace FogStyle
         return Digits;
     }
     inline FString Credit(int32 Q){return Format(Q)+TEXT(" CR");}
-    inline FString Loadout(int32 I){return I==0?TEXT("轻装巡查"):I==1?TEXT("修复支援"):TEXT("护盾套装");}
+    inline FString Loadout(int32 I){return I==0?TEXT("基础补给"):I==1?TEXT("医疗支援"):TEXT("额外护甲");}
     inline FString Track(int32 I)
     {
         static const TCHAR* Texts[]={TEXT("附近物资"),TEXT("就近撤离"),TEXT("北线中继"),TEXT("南线联运"),TEXT("回声档案"),TEXT("到站补给"),TEXT("当前委托"),TEXT("复线接力")};

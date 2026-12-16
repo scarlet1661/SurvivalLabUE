@@ -37,7 +37,7 @@ void ARidgeController::LineCircuitBench()
                 TEXT("a paid return with no missing or repeated trips at the real depot")))return;
             if(Leg==3)
             {
-                if(!Check(L.BonusSpace()==2&&L.SparePatch()==1&&L.SaveFormat()==3&&L.Credits>8000&&L.Quantity()>=4,
+                if(!Check(L.BonusSpace()==2&&L.SparePatch()==1&&L.SaveFormat()==4&&L.Placed()&&L.Credits>8000&&L.Quantity()>=4,
                     TEXT("a full playable circuit retains loot and unlocks all three bonuses")))return;
                 EndBench();return;
             }
@@ -95,9 +95,14 @@ void ARidgeController::LineCircuitBench()
     {
         Report(TEXT("spawn"));
         if(!Check(S.MapId==1&&S.Line.Leg==Leg&&S.Line.bScheduled&&S.Active()==5&&S.Focus==7&&S.Kit==2&&
-            W.Shield==40&&W.Link==100&&Aim==(Leg==1?10:12)&&S.Paid==490&&S.Elapsed<1,
-            TEXT("live basin route starts with the selected equipment, fee and goal")))return;
+            W.Shield==0&&!W.bEquipped&&!W.bHasPack&&W.Link==100&&Aim==(Leg==1?10:12)&&S.Paid==490&&S.Elapsed<1,
+            TEXT("live basin route starts empty with the selected contract, fee and goal")))return;
         Shot(TEXT("start"));Advance();return;
+    }
+    if((Stage==1||Stage==6||Stage==7)&&W.bEquipped&&W.Link<=76&&W.Activity==EFogActivity::None)
+    {
+        if(W.ScreenReady<=S.Elapsed&&W.Charge>=3&&W.Link<=60)Tap(EKeys::X);
+        else if((W.ScreenEnd>S.Elapsed+1.55f||S.Elapsed-W.LastHit>1.5f)&&Ch->Pack()->Pieces(ERidgeItem::Patch))Tap(EKeys::H);
     }
     if(Stage==1)
     {
@@ -132,13 +137,21 @@ void ARidgeController::LineCircuitBench()
     if(Stage==2)
     {
         if(!Check(Run->Near(W)==Aim,TEXT("ordinary stop remains inside reach")))return;
+        if(W.Activity==EFogActivity::Mend&&Elapsed<2.f)return;
         Tap(EKeys::F);Advance(Aim<Fog::Relay?3:5);return;
     }
     if(Stage==3&&Elapsed>1)
     {
         const auto* Box=S.Cache(Aim);
         if(!Check(Box&&Box->bSearched&&Run->MailAt(Aim),TEXT("a normal search exposed the physical parcel")))return;
-        Tap(EKeys::Eight);Advance();return;
+        BenchTaps.Add(EKeys::G);BenchTaps.Add(EKeys::One);BenchTaps.Add(EKeys::Two);BenchTaps.Add(EKeys::G);
+        Advance(103);return;
+    }
+    if(Stage==103)
+    {
+        if(!Check(Page==EFogPage::Field&&W.Shield==40&&W.bHasPack&&W.bEquipped&&S.Paid==490,
+            TEXT("live route fits the paid pack at the indicated crate")))return;
+        Tap(EKeys::Eight);Advance(4);return;
     }
     if(Stage==4)
     {
@@ -160,7 +173,7 @@ void ARidgeController::LineCircuitBench()
     if(Stage==6&&Leg==2&&!M.bVerified&&V->Phase<7)
     {
         const FVector Path[]={FVector(-790,-650,0),FVector(-1115,-650,0),FVector(-1115,-990,0),
-            FVector::ZeroVector,FVector(-1115,-650,0),FVector(-798,-650,0),FVector(-131,-890,0)};
+            FVector::ZeroVector,FVector(-1115,-650,0),FVector(-798,-650,0),FVector(-191,-1120,0)};
         if(V->Phase==3)
         {
             if(S.Decode<12.f)return;
@@ -174,22 +187,25 @@ void ARidgeController::LineCircuitBench()
         auto View=GetControlRotation();View.Yaw+=FMath::Clamp(Delta,-6.,6.);
         SetControlRotation(View);
         const bool Move=!Reached&&FMath::Abs(Delta)<17.;
+        if(bSprintLock!=(Move&&FVector::Dist2D(Here,Waypoint)>145))Tap(EKeys::CapsLock);
         if(bObserved!=Move){Inject(EKeys::W,Move);bObserved=Move;}
-        if(Reached){Report(TEXT("relay"));++V->Phase;}
+        if(Reached)
+        {
+            Report(TEXT("relay"));++V->Phase;bObserved=false;
+            if(V->Phase==7)Tap(EKeys::Z);
+        }
         if(int(Elapsed*60)%300==3)Report(TEXT("decode"));
         return;
     }
     if(Stage==6&&M.bVerified)
     {
+        if(Ch->Stance==ERidgeStance::Prone)Tap(EKeys::Z);
+        if(bSprintLock)Tap(EKeys::CapsLock);
         Report(TEXT("verified"));
         if(!Check(Aim>=Fog::West&&Aim<=Fog::Air&&Run->Open(Aim,W),TEXT("verification directs the player to a usable gate")))return;
         Advance(1);return;
     }
     if(Stage==7&&Elapsed>.86f&&!bObserved){Shot(TEXT("gate"));bObserved=true;}
-    if((Stage==6||Stage==7)&&W.Link<=76&&W.Activity==EFogActivity::None&&Ch->Pack()->Pieces(ERidgeItem::Patch))
-    {
-        if(W.ScreenReady<=S.Elapsed&&W.Charge>=3)Tap(EKeys::X);
-        else if(W.ScreenEnd>S.Elapsed+1.55f||S.Elapsed-W.LastHit>1.5f)Tap(EKeys::H);
-    }
+
 }
 #endif
