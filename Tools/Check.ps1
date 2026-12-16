@@ -65,6 +65,10 @@ function Wait-RidgeProcess($Job) {
     $record=Get-Content -LiteralPath $Job.File
     if(!($record -match 'FOGLINE_ENGINE 5\.9\.\d+\s')){throw "Game was not running under UE 5.9. See $($Job.File)"}
     $record | Select-String -Pattern 'FOGLINE_ENGINE|RIDGE_END|RIDGE_CHECK|RIDGE_FRAME|RIDGE_PERF|RIDGE_RIVAL|RIDGE_AUDIO|FOG_|Ridge mesh bones|Fatal error|Assertion failed|Ensure condition failed|LogWindows: Error: Error' | ForEach-Object {Write-Host $_.Line}
+    if($Job.Name -eq 'Display' -and (!($record -match 'Slate\.EnableSyntheticCursorMoves = "false"') -or
+        !($record -match 'RIDGE_CHECK PASS\s+ui-23-report') -or !($record -match 'RIDGE_CHECK PASS\s+short flick keeps its original starting point'))){
+        throw "Incomplete offscreen input test: $($Job.File)"
+    }
     if($Job.Process.ExitCode -ne 0 -or !($record -match 'RIDGE_END checks=[0-9]+ failed=0 ') -or ($record -match 'Ensure condition failed|RIDGE_CHECK FAIL|Fatal error|LogTemp: Error:')){throw "Validation failed: $($Job.File)"}
 }
 try {
@@ -98,7 +102,12 @@ try {
         $paramsList=@('-game',$which)
         if($Case -in 'Apron','Display'){
             if($NoFrames){throw 'Display and Apron need the renderer'}
-            if($Case -eq 'Display' -and !$Suffix){throw 'Use a new test suffix for the UI'}
+            if($Case -eq 'Display'){
+                if(!$Suffix){throw 'Use a new test suffix for the UI'}
+                # Offscreen probes call the scene viewport without applying its capture
+                # reply to the desktop. Exclude Slate's extra hover at the OS cursor.
+                $paramsList+='-ExecCmds="Slate.EnableSyntheticCursorMoves 0"'
+            }
             $paramsList+="-Ridge$Case"
         }
         if($Fit){$paramsList+=@('-RidgeFit')}
