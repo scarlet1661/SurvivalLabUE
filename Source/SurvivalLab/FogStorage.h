@@ -98,6 +98,8 @@ namespace FogStore
     bool RestoreSpecs(const TArray<FFogTile>& Old,TArray<FFogTile>& Current,TArray<FFogTile>* Unplaced=nullptr);
     float CarryMass(const TArray<FFogTile>& Items);
     constexpr int32 RigCells(int32 Rank){return Rank>0?4+2*Rank:3;}
+    constexpr int32 DeepPockets(int32 Rank){return Rank>0?FMath::Max(3,Rank+1):1;}
+    constexpr int32 PocketWidth(int32 Rank){return RigCells(Rank)-DeepPockets(Rank);}
     constexpr int32 SafeWidth(int32 Rank){return Rank==3?3:2;}
     constexpr int32 SafeCells(int32 Rank){return 2*Rank;}
     FIntPoint Shape(int32 Id,bool Turned=false);
@@ -141,6 +143,16 @@ struct FFogEquipment
     int32 ViewStyle()const{return Details[FogStore::Primary].Sight;}
     int32 RifleStyle()const{return Details[FogStore::Primary].Mod;}
     TArray<int32> Pouches;
+    // Parallel anchors preserve gaps and distinguish two identical objects.
+    // The bottom row exists only under a deep pocket. Never rotate across seams.
+    TArray<int32> PocketCells;
+    bool CanWearRig(int32 Level)const;
+    struct FFogGrid PocketGrid()const;
+    int32 PocketAnchor(int32 K,int32 Hover)const;
+    bool PocketFits(int32 K,int32 Cell,int32 From=INDEX_NONE)const;
+    bool PutPocket(int32 K,int32 Cell=INDEX_NONE);
+    void RemovePocket(int32 Index);
+    int32 ShiftPocket(int32 From,int32 Cell);
     bool Empty()const{for(int32 N:Rank)if(N)return false;return Pouches.IsEmpty();}
     int32 Used()const{int32 N=0;for(int32 K:Pouches)N+=FogStore::Area(K);return N;}
     int32 Wardrobe()const{int32 Bits=0;for(int I=0;I<FogStore::Slots;++I)if(Rank[I])Bits|=1<<I;return Bits;}

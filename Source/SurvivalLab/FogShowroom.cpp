@@ -386,13 +386,14 @@ void ARidgeHUD::TileModel(int32 I,float X,float Y,float W,float H,bool Turned)
 {
     if(!PendingDisplays.IsEmpty()||!RackSurface||!Samples.IsValidIndex(I)||W<=0||H<=0)return;
     const float A=Turned?H:W,B=Turned?W:H;
-    const float Aspect=Dispatch::IsPrimary(I)?2.06f:1.f;
+    const float Aspect=Dispatch::IsPrimary(I)?2.06f:I==22?.53f:1.f;
     const float Span=FMath::Min(A,B*Aspect);
     const float Tall=Span/Aspect;
     constexpr float Tile=1.f/Dispatch::Side;
     const float UV=Tile-.002f;
+    const float U=UV*FMath::Min(1.f,Aspect),V=UV*FMath::Min(1.f,1.f/Aspect);
     DrawMaterial(RackSurface,Left+(X+(W-Span)*.5f)*Scale,Top+(Y+(H-Tall)*.5f)*Scale,Span*Scale,Tall*Scale,
-        (I%Dispatch::Side)*Tile+.001f,(I/Dispatch::Side+.5f)*Tile-UV*.5f/Aspect,UV,UV/Aspect,
+        (I%Dispatch::Side+.5f)*Tile-U*.5f,(I/Dispatch::Side+.5f)*Tile-V*.5f,U,V,
         1.f,false,Turned?90.f:0.f,FVector2D(.5f,.5f));
 }
 

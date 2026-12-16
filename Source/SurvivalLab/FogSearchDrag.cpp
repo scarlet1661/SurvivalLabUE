@@ -52,19 +52,17 @@ bool ARidgeHUD::ReleaseSearch(ARidgeController* PC,FVector2D Point)
     const int Mount=WearSlotAt(Point,From.Kind);
     const bool Wear=Mount!=INDEX_NONE;
     const bool Quick=OverQuick(Point);
+    const int Pocket=Quick?W.Worn.PocketAnchor(From.Kind,PocketCellAt(Point)):INDEX_NONE;
     const int Cell=DropAt(Point);
     if(!Wear&&!Quick&&Cell<0)return true;
     const FFogTile Drop(From.Kind,Cell,bTurnTile,From.State);
     const int Before=W.Worn.Pouches.Num();
-    if(Run->TakeTile(SearchSerial,From,Cell>=0?&Drop:nullptr,Wear,Quick,Mount))
+    if(Run->TakeTile(SearchSerial,From,Cell>=0?&Drop:nullptr,Wear,Quick,Mount,Pocket))
     {
         PC->PickRow(From.Kind);
         if(Quick&&W.Worn.Pouches.Num()==Before+1)
         {
-            int At=Before;
-            for(const auto& B:Buttons)if(B.Key==EKeys::F7&&Point.X<B.P.X+B.Size.X+2)
-            {if(Run->ReorderReserve(Before,B.Index))At=B.Index;break;}
-            PC->ReservePick=At;
+            PC->ReservePick=Before;
         }
         else if(Cell>=0)PC->BagPick=W.Layout.IndexOfByKey(Drop);
         else if(Wear)PC->WearPick=Mount==OtherPrimary&&!W.Worn.Rank[OtherPrimary]?Primary:Mount;
@@ -85,6 +83,7 @@ void ARidgeHUD::DrawSearchDrag(ARidgeController* PC)
         Board.Tiles.IsValidIndex(DragIndex)?Board.Tiles[DragIndex]:FFogTile(DragKind,0,false,DragSpec);
     if(Piece.Kind<0)return;
     Piece.bTurned=bTurnTile;
+    if(OverQuick(CursorPos))return;
     const bool ToBox=SearchCellAt(CursorPos)!=INDEX_NONE;
     const bool ToBag=CellSide>0&&Over(BoardAt.X,BoardAt.Y,CellSide*Board.Width,
         CellSide*FMath::DivideAndRoundUp(Board.Capacity,Board.Width));

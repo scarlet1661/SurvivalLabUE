@@ -197,6 +197,8 @@ void ARidgeController::FieldKitBench()
         for(const auto& T:H->SearchBoard.Tiles)if(T.Kind==K&&T.State.Sight==Sight)return ShelfCell(T.Cell);
         return FVector2D(-100,-100);
     };
+    auto Pocket=[&](int I){return H->PocketSites.IsValidIndex(I)?
+        H->PocketSites[I]+FVector2D(.5,.5)*H->QuickSide:FVector2D(-100,-100);};
     auto VaultPoint=[&](int I){return H->SafeAt+FVector2D(I%2+.5,I/2+.5)*H->SafeSide;};
     auto FirstInBag=[&](int K)
     {
@@ -506,20 +508,50 @@ void ARidgeController::FieldKitBench()
         if(Test(Drag(Point(EKeys::BackSpace,Rig),Cell(12)),TEXT("move the chest rig to free backpack space")))Advance();
         break;
     case 210:
-        if(!Test(!W.Worn.Rank[Rig]&&W.Worn.Used()==3&&H->QuickWidth==177&&W.Layout.Contains(FFogTile(Kind(Rig,2),12))&&
+        if(!Test(!W.Worn.Rank[Rig]&&W.Worn.Used()==3&&H->PocketSites.Num()==3&&H->PocketCellAt(H->QuickAt+FVector2D(16,55))==2&&H->QuickWidth>0&&W.Layout.Contains(FFogTile(Kind(Rig,2),12))&&
             !H->StandLayers[Rig]&&PreviewInside(),TEXT("only three clothing pockets remain when rig leaves body")))return;
         Shot(TEXT("pockets"));Advance();break;
     case 211:
         if(Test(Drag(Cell(18),Point(EKeys::BackSpace,Rig)),TEXT("drag the lower row of the rig back onto its plate")))Advance();
         break;
     case 212:
-        if(!Test(W.Worn.Rank[Rig]==2&&W.Worn.Used()==3&&H->QuickWidth==368&&H->StandLayers[Rig]&&
+        if(!Test(W.Worn.Rank[Rig]==2&&W.Worn.Used()==3&&H->PocketSites.Num()==8&&H->PocketCellAt(H->QuickAt+FVector2D(16,55))==5&&H->QuickWidth>0&&H->StandLayers[Rig]&&
             !W.Spares.Contains(Kind(Rig,2))&&H->Board.At(12)==INDEX_NONE,TEXT("wearing rig restores eight quick cells without cloning")))return;
         if(Test(Drag(Point(EKeys::F7,0),Point(EKeys::F7,0)),TEXT("select actual chest contents with one press")))Advance();
         break;
     case 213:
         if(!Test(ReservePick==0&&WearPick<0&&BagPick<0,TEXT("only fast-access item is selected")))return;
-        Shot(TEXT("chest"));Advance(21);break;
+        Shot(TEXT("chest"));Advance(780);break;
+    case 780:
+        if(!Test(W.Worn.PocketGrid().At(0)==0&&W.Worn.PocketGrid().At(5)==0&&
+            W.Worn.PocketGrid().At(3)==1&&H->PocketCellAt(Pocket(4))==4,
+            TEXT("three tall and two short pockets with separate top and bottom hits")))return;
+        if(Test(Drag(Pocket(5),Pocket(4)),TEXT("attempt tall item in an empty short pocket")))Advance();
+        break;
+    case 781:
+        if(!Test(W.Worn.PocketGrid().At(0)==0&&W.Worn.PocketGrid().At(4)==INDEX_NONE&&
+            W.Worn.Pouches==TArray<int32>{Full,Box}&&W.Worn.Used()==3,TEXT("short pocket rejects tall item even with five free cells")))return;
+        if(Test(Drag(Pocket(5),Pocket(7)),TEXT("move from lower half into lower half of third long pocket")))Advance();
+        break;
+    case 782:
+        if(!Test(W.Worn.PocketGrid().At(2)==0&&W.Worn.PocketGrid().At(7)==0&&
+            W.Worn.PocketGrid().At(0)==INDEX_NONE&&W.Worn.PocketGrid().At(3)==1,
+            TEXT("long pocket preserves deliberate gaps and the neighbour")))return;
+        if(Test(Drag(Pocket(3),Pocket(0)),TEXT("single piece into upper half of empty pocket")))Advance();
+        break;
+    case 783:
+        if(!Test(W.Worn.PocketGrid().At(0)==1&&W.Worn.PocketGrid().At(5)==INDEX_NONE,
+            TEXT("one short item takes just one square")))return;
+        if(Test(Drag(Pocket(2),Pocket(5)),TEXT("aim tall item at remaining half")))Advance();
+        break;
+    case 784:
+        if(!Test(W.Worn.PocketGrid().At(0)==1&&W.Worn.PocketGrid().At(2)==0&&
+            W.Worn.PocketGrid().At(5)==INDEX_NONE&&W.Worn.PocketGrid().At(7)==0&&W.Worn.Used()==3,
+            TEXT("half-full pocket rejects long item without displacing the short item")))return;
+        Shot(TEXT("chest-exact"));Advance();break;
+    case 785:
+        if(Test(Drag(Pocket(0),Pocket(3)),TEXT("return single piece to short pocket")))Advance(21);
+        break;
     case 21:
         if(Test(Drag(Point(EKeys::BackSpace,Pack),H->DiscardAt+FVector2D(62,18)),TEXT("place backpack with contents on the ground")))Advance();
         break;
@@ -647,11 +679,17 @@ void ARidgeController::FieldKitBench()
             H->SearchBoard.At(14)>=0&&H->SearchBoard.Tiles[H->SearchBoard.At(14)].bTurned&&
             H->SearchBoard.Tiles[H->SearchBoard.At(14)].State.Sight==1,
             TEXT("removed second object, specific parts and magazine returned exactly once")))return;
-        if(Test(Drag(InCache(Full),H->QuickAt+FVector2D(106,20)),TEXT("return the physical magazine to quick access")))Advance(726);
+        if(Test(Drag(InCache(Full),Pocket(4)),TEXT("try one short pocket from the searched grid")))Advance(786);
         break;
     }
+    case 786:
+        if(!Test(W.Worn.Pouches==TArray<int32>{Box}&&S.Cache(SearchId)->StockCount(Full)==1&&
+            W.bHasPack==false&&H->SearchBoard.Tiles.ContainsByPredicate([](const FFogTile& T){return T.Kind==FogStore::Full;}),
+            TEXT("rejected searched item remains in the world exactly once")))return;
+        if(Test(Drag(InCache(Full),Pocket(7)),TEXT("return the physical magazine to quick access")))Advance(726);
+        break;
     case 726:
-        if(!Test(W.Worn.Used()==3&&W.Worn.Pouches.Contains(Full)&&W.Worn.Pouches.Contains(Box)&&
+        if(!Test(W.Worn.PocketGrid().At(2)==1&&W.Worn.PocketGrid().At(7)==1&&W.Worn.Used()==3&&W.Worn.Pouches.Contains(Full)&&W.Worn.Pouches.Contains(Box)&&
             S.Cache(SearchId)->StockCount(Full)==0,TEXT("quick access regains only the returned magazine")))return;
         Tap(EKeys::G);Advance();break;
     case 727:

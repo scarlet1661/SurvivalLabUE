@@ -241,7 +241,7 @@ void ARidgeHUD::QuickPanel(ARidgeController* PC,AFogRun* Run,float B,float T,flo
     Type(Rig.Rank[FogStore::Rig]?TEXT("胸挂快取"):TEXT("口袋快取"),B,T+308,98,17,Paper,Heavy);
     Type(FString::Printf(TEXT("%d / %d 格   ·   备用 %d 发"),Rig.Used(),Space,W.Bullets()),
         B+98,T+308,Length-98,15,Ash,Body,1);
-    PouchStrip(PC,Run,B,T+330,Length);
+    PouchStrip(PC,Run,B,T+321,Length);
     const float Third=(Length-12)/3.f;
     Box(B,T+394,Third,37,TEXT("I  补匣"),EKeys::I);
     Box(B+Third+6,T+394,Third,37,FromQuick?TEXT("V  收纳"):TEXT("V  快取"),EKeys::V,FromQuick&&W.bHasPack);
@@ -274,33 +274,88 @@ void ARidgeHUD::QuickPanel(ARidgeController* PC,AFogRun* Run,float B,float T,flo
 
 void ARidgeHUD::PouchStrip(ARidgeController* PC,AFogRun* Run,float B,float TopY,float Length)
 {
-    using namespace FogStyle;
-    const auto& Rig=Run->Player().Worn;
-    const bool FromQuick=Rig.Pouches.IsValidIndex(PC->ReservePick);
-    const int Chosen=FromQuick?INDEX_NONE:PC->Choice;
-    const int Space=FogStore::RigCells(Rig.Rank[FogStore::Rig]);
-    const float Each=FMath::Min(59.f,Length/Space);
-    QuickAt=FVector2D(B,TopY);QuickWidth=Space*Each;
-    const bool ToQuick=(DragIndex!=INDEX_NONE||DragSearch!=INDEX_NONE)&&(FogStore::IsMag(Chosen)||FogStore::IsBox(Chosen));
-    int Spent=0;
-    for(int I=0;I<Space;++I)Panel(B+I*Each,TopY,Each-2,55,SteelPlate);
-    for(int I=0;I<Rig.Pouches.Num();++I)
+    DrawPockets(PC,Run->Player().Worn,B,TopY,Length,PC->Page==EFogPage::Transfer?68.f:80.f);
+}
+
+int32 ARidgeHUD::PocketCellAt(FVector2D Point)const
+{
+    if(QuickWidth<1||QuickSide<1)return INDEX_NONE;
+    for(int I=0;I<PocketSites.Num();++I)
     {
-        const int K=Rig.Pouches[I];
-        const float U=B+Spent*Each,L=Each*FogStore::Area(K)-2;
-        const bool Picked=PC->ReservePick==I,Hover=Over(U,TopY,L,55);
-        Panel(U,TopY,L,55,Picked?SelectedInk:Hover?Opacity(Moss,.28f):TabFill);
-        Panel(U,TopY,L,Picked?3:2,Picked?Brass:Hover?Ivory:Moss);
-        if(Picked){Panel(U,TopY,2,55,Brass);Panel(U+L-2,TopY,2,55,Brass);Panel(U,TopY+53,L,2,Brass);}
-        const float D=FMath::Min(53.f,L);
-        Model(FogStore::Model(K),U+(L-D)*.5,TopY+1,D);
-        Panel(U+L-20,TopY+36,20,19,Veil);
-        Type(LexToString(FogStore::Rounds(K)),U+L-20,TopY+45,19,14,Ivory,Dial,.5f);
-        Buttons.Add({{U,TopY},{L,55},EKeys::F7,I});
-        Spent+=FogStore::Area(K);
+        const auto D=Point-PocketSites[I];
+        if(D.X>=0&&D.X<QuickSide&&D.Y>=0&&D.Y<QuickSide)return I;
     }
-    if(ToQuick&&OverQuick(CursorPos))
-        Panel(B,TopY,QuickWidth-2,55,Opacity(Rig.Used()+FogStore::Area(Chosen)<=Space?Moss:Alert,.34f));
-    if(FromQuick&&Length-QuickWidth>113)
-        Type(FogStore::Label(Rig.Pouches[PC->ReservePick]),B+QuickWidth+8,TopY+28,Length-QuickWidth-8,16,Paper,Heavy);
+    return INDEX_NONE;
+}
+
+void ARidgeHUD::DrawPockets(ARidgeController* PC,const FFogEquipment& Rig,float X,float Y,float Length,float RowsHeight)
+{
+    using namespace FogStyle;
+    const int Deep=FogStore::DeepPockets(Rig.Rank[FogStore::Rig]);
+    const auto Grid=Rig.PocketGrid();
+    const bool Compact=RowsHeight<60;
+    const float Gap=Compact?5.f:8.f,Split=Deep==Grid.Width?0.f:Compact?9.f:16.f;
+    QuickSide=FMath::Min(RowsHeight*.5f,(Length-Gap*(Grid.Width-1)-Split)/Grid.Width);
+    QuickWidth=Grid.Width*(QuickSide+Gap)-Gap+Split;
+    QuickAt=FVector2D(X,Y);
+    PocketSites.SetNum(Grid.Capacity);
+    const auto Edge=Opacity(Ash,.55f);
+    const int Kind=Board.Tiles.IsValidIndex(DragIndex)?Board.Tiles[DragIndex].Kind:
+        SearchBoard.Tiles.IsValidIndex(DragSearch)?SearchBoard.Tiles[DragSearch].Kind:DragKind;
+    const bool Active=Dragging()&&(PC->Page==EFogPage::Inventory||PC->Page==EFogPage::Transfer);
+    for(int I=0;I<Grid.Width;++I)
+    {
+        const bool Tall=I<Deep;
+        const float A=X+I*(QuickSide+Gap)+(Tall?0.f:Split);
+        const float B=Y+(Tall?0.f:QuickSide*.5f);
+        const float D=QuickSide*(Tall?2.f:1.f);
+        PocketSites[I]=FVector2D(A,B);
+        if(Tall)PocketSites[Grid.Width+I]=FVector2D(A,B+QuickSide);
+        Panel(A,B,QuickSide,D,Edge);
+        Panel(A+1,B+1,QuickSide-2,D-2,Shade);
+        if(Tall)
+        {
+            Panel(A+1,B+QuickSide-.5f,QuickSide-2,1,Rule);
+            Panel(A+2,B+2,QuickSide-4,2,Opacity(Steel,.58f));
+        }
+        if(Grid.At(I)<0&&(!Tall||Grid.At(I+Grid.Width)<0))
+            Type(Tall?TEXT("1×2"):TEXT("1×1"),A,B+D*.5f,QuickSide,Compact?12:14,Ash,Body,.5f);
+    }
+    const float Cut=X+Deep*(QuickSide+Gap)+(Split-Gap)*.5f;
+    if(Split>0)Panel(Cut,Y+2,1,QuickSide*2-4,Rule);
+    if(!Compact&&Split>0)
+    {
+        const float Small=Cut+(Split+Gap)*.5f;
+        Type(TEXT("小袋"),Small,Y+QuickSide*1.5f+10,X+QuickWidth-Small,12,Ash,Body,.5f);
+    }
+    const int Hover=PocketCellAt(CursorPos);
+    const int Anchor=Rig.PocketAnchor(Kind,Hover);
+    const bool Fits=Active&&Anchor>=0&&Rig.PocketFits(Kind,Anchor,DragQuick);
+    for(int I=0;I<Grid.Tiles.Num();++I)
+    {
+        const auto& Tile=Grid.Tiles[I];
+        const int K=Tile.Kind,Cell=Tile.Cell;
+        const float A=PocketSites[Cell].X,B=PocketSites[Cell].Y,D=QuickSide*FogStore::Shape(K).Y;
+        const bool Pick=PC->ReservePick==I;
+        const auto Ink=Pick?Brass:Hover>=0&&Grid.At(Hover)==I?Ivory:Moss;
+        Panel(A,B,QuickSide,D,Pick?SelectedInk:SteelPlate);
+        Panel(A,B,QuickSide,2,Ink);
+        if(Pick){Panel(A,B,2,D,Ink);Panel(A+QuickSide-2,B,2,D,Ink);Panel(A,B+D-2,QuickSide,2,Ink);}
+        TileModel(FogStore::Model(K),A+1,B+2,QuickSide-2,D-4,false);
+        const int N=FogStore::Rounds(K);
+        const float Badge=N>9?19:14;
+        Panel(A+QuickSide-Badge,B+D-16,Badge,16,Veil);
+        Type(LexToString(N),A+QuickSide-Badge,B+D-8,Badge,13,N?Ivory:Warm,Dial,.5f);
+        Buttons.Add({{A,B},{QuickSide,D},EKeys::F7,I});
+    }
+    if(Active&&Anchor>=0)
+    {
+        const auto At=PocketSites[Anchor];
+        const float HeightHere=QuickSide*(FogStore::IsMag(Kind)&&Anchor<Deep?2.f:1.f);
+        const auto Tint=Fits?Moss:Alert;
+        if(Fits)TileModel(FogStore::Model(Kind),At.X+2,At.Y+2,QuickSide-4,HeightHere-4,false);
+        Panel(At.X,At.Y,QuickSide,HeightHere,Opacity(Tint,.42f));
+        Panel(At.X,At.Y,QuickSide,3,Tint);
+        if(!Fits)Type(TEXT("×"),At.X,At.Y+HeightHere*.5f,QuickSide,21,Ivory,Heavy,.5f);
+    }
 }

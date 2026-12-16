@@ -87,7 +87,7 @@ bool AFogRun::Reposition(int32 Id,const FFogTile& From,const FFogTile& To)
 
 // One transfer per release. World and bag locations are validated before
 // invoking the same search, equipment, capacity and reward rules as the keys.
-bool AFogRun::TakeTile(int32 Id,const FFogTile& From,const FFogTile* Destination,bool Wear,bool Quick,int32 Mount)
+bool AFogRun::TakeTile(int32 Id,const FFogTile& From,const FFogTile* Destination,bool Wear,bool Quick,int32 Mount,int32 Pocket)
 {
     using namespace FogStore;
     if(!HasAuthority()||!bReady||R().bEnded||R().bAway||R().Runners.IsEmpty())return false;
@@ -109,13 +109,13 @@ bool AFogRun::TakeTile(int32 Id,const FFogTile& From,const FFogTile* Destination
         {Notify(0,TEXT("超过背包负重，物品仍在原位。"));return false;}
     }
     else if(Wear&&!IsGear(K)){Notify(0,TEXT("不匹配的穿戴栏位。"));return false;}
-    else if(Quick&&(!(IsMag(K)||IsBox(K))||W.Worn.Used()+Area(K)>RigCells(W.Worn.Rank[Rig])))
+    else if(Quick&&(!(IsMag(K)||IsBox(K))||(Pocket>=0?!W.Worn.PocketFits(K,Pocket):!FFogEquipment(W.Worn).PutPocket(K))))
     {Notify(0,TEXT("快取区放不下，物品仍在原位。"));return false;}
     bool Taken=false;
     if(K<Fog::Slots)Taken=Destination&&TakeOne(W,K);
     else if(K==Mail)Taken=Destination&&TakeMail(W,Id);
     else if(Wear)Taken=ChangeWear(K,Id,false,INDEX_NONE,nullptr,false,&From,Mount);
-    else Taken=CollectExtra(Id,K,Quick,&From);
+    else Taken=CollectExtra(Id,K,Quick,&From,Pocket);
     if(!Taken)return false;
     if(Destination)W.Layout=MoveTemp(Next.Tiles);
     // StockPack may append a drop and invalidate every pointer into Caches.

@@ -105,9 +105,10 @@ bool UFogVoyage::Choose(int32 I,int32 Rank,int32 Tile)
     if(Rank&&!Ledger.Count(Kind(I,Rank))){Report=TEXT("仓库没有这一档装备。");return false;}
     if(Rank&&Tile!=INDEX_NONE&&(!Ledger.Shelves.IsValidIndex(Tile)||Ledger.Shelves[Tile].Kind!=Kind(I,Rank)))return false;
     if(Selected.Borrowed())Selected=FFogEquipment{};
-    if(I==Rig&&Selected.Used()>RigCells(Rank))
+    if(I==Rig&&!Selected.CanWearRig(Rank))
     {Report=TEXT("快取空间不足，请先取下备用弹匣或弹药。");return false;}
     auto Next=Selected;
+    if(I==Rig&&Next.Rank[I]!=Rank)Next.PocketCells.Reset();
     Next.Rank[I]=Rank;
     Next.Details[I]=!Rank?FFogSpec{}:Tile>=0?Ledger.Shelves[Tile].State:Ledger.PreferredPiece(Kind(I,Rank));
     if(!Next.Rank[Primary]&&Next.Rank[OtherPrimary])Next.FlipPrimaries();
@@ -133,9 +134,9 @@ bool UFogVoyage::AddSupply(int32 K)
     Load();
     if(Suspended()||Selected.Borrowed()||(!IsMag(K)&&!IsBox(K)))return false;
     if(Ledger.Count(K)<=Algo::Count(Selected.Pouches,K)){Report=TEXT("这一规格的库存已全部选中。");return false;}
-    if(Selected.Used()+Area(K)>RigCells(Selected.Rank[Rig]))
+    if(!Selected.PutPocket(K))
     {Report=TEXT("快取空间不足，先装备更大的胸挂。");return false;}
-    Selected.Pouches.Add(K);Report=TEXT("已选择  ")+Label(K);return true;
+    Report=TEXT("已选择  ")+Label(K);return true;
 }
 bool UFogVoyage::ChooseSet()
 {
@@ -151,7 +152,7 @@ bool UFogVoyage::ChooseSet()
     for(int Count=12;Count>=0;--Count)for(int Type=0;Type<(Count?Families:1);++Type)
     {
         const int K=Supply(Type,Count);
-        for(int N=Ledger.Count(K);N>0&&Selected.Used()+2<=Limit&&Selected.Pouches.Num()<2;--N)
+        for(int N=Ledger.Count(K);N>0&&Selected.Used()+2<=Limit&&Selected.Pouches.Num()<FMath::Min(2,DeepPockets(Selected.Rank[Rig]));--N)
             Selected.Pouches.Add(K);
     }
     const int Wanted=Selected.Pouches.IsEmpty()?0:Family(Selected.Pouches[0]);
@@ -180,7 +181,7 @@ bool UFogVoyage::FitReady()const
         const int N=Selected.Rank[I];
         if(N<0||N>3||(N?!Ledger.HasPiece(Kind(I,N),Selected.Details[I]):!Selected.Details[I].Plain()))return false;
     }
-    if(Selected.Used()>RigCells(Selected.Rank[Rig]))return false;
+    if(!Selected.CanWearRig(Selected.Rank[Rig]))return false;
     for(int K:Selected.Pouches)if((!IsMag(K)&&!IsBox(K))||Algo::Count(Selected.Pouches,K)>Ledger.Count(K))return false;
     return true;
 }

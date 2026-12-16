@@ -22,7 +22,7 @@ TArray<int32> FFogCache::Picks()const
     return All;
 }
 
-bool AFogRun::MoveReserve(int32 K,int32 Index,int32 BagTile,const FFogTile* Drop)
+bool AFogRun::MoveReserve(int32 K,int32 Index,int32 BagTile,const FFogTile* Drop,int32 Pocket)
 {
     if(!bReady||R().bEnded||R().bAway||R().Runners.IsEmpty())return false;
     auto& W=Player();
@@ -41,7 +41,7 @@ bool AFogRun::MoveReserve(int32 K,int32 Index,int32 BagTile,const FFogTile* Drop
             {Notify(0,TEXT("这里放不下，物品仍在快取区。"));return false;}
             W.Layout=MoveTemp(Grid.Tiles);
         }
-        W.Worn.Pouches.RemoveAt(Index);W.Spares.Add(K);
+        W.Worn.RemovePocket(Index);W.Spares.Add(K);
         Notify(0,TEXT("已移至背包。"));
     }
     else
@@ -49,7 +49,7 @@ bool AFogRun::MoveReserve(int32 K,int32 Index,int32 BagTile,const FFogTile* Drop
         if(!W.Spares.Contains(K)||(!FogStore::IsBox(K)&&!FogStore::IsMag(K)))
         {Notify(0,TEXT("先选中背包中的弹匣或弹药。"));return false;}
         if(BagTile!=INDEX_NONE&&(!W.Layout.IsValidIndex(BagTile)||W.Layout[BagTile].Kind!=K))return false;
-        if(!ReadyAmmo(W,K)){Notify(0,TEXT("快取区空间不足。"));return false;}
+        if(!ReadyAmmo(W,K,Pocket)){Notify(0,TEXT("此袋放不下，物品仍在背包。"));return false;}
         // Keep the other copies in place when more than one tile has the same kind.
         if(BagTile!=INDEX_NONE)W.Layout.RemoveAt(BagTile);
         W.Spares.RemoveSingle(K);
@@ -58,16 +58,15 @@ bool AFogRun::MoveReserve(int32 K,int32 Index,int32 BagTile,const FFogTile* Drop
     ApplyCargo(W);W.Body->ItemCue(K,true);return true;
 }
 
-bool AFogRun::ReorderReserve(int32 From,int32 To)
+int32 AFogRun::ReorderReserve(int32 From,int32 Cell)
 {
-    if(!bReady||R().bEnded||R().bAway||R().Runners.IsEmpty())return false;
+    if(!HasAuthority()||!bReady||R().bEnded||R().bAway||R().Runners.IsEmpty())return INDEX_NONE;
     auto& W=Player();
-    auto& Items=W.Worn.Pouches;
-    if(!W.IsActive()||W.Activity!=EFogActivity::None||!Items.IsValidIndex(From)||!Items.IsValidIndex(To))return false;
-    const int K=Items[From];
-    Items.RemoveAt(From);Items.Insert(K,To);
-    if(W.Body.IsValid())W.Body->ItemCue(K,true);
-    return true;
+    if(!W.IsActive()||W.Activity!=EFogActivity::None||!W.Worn.Pouches.IsValidIndex(From))return INDEX_NONE;
+    const int At=W.Worn.ShiftPocket(From,Cell);
+    if(At==INDEX_NONE)Notify(0,TEXT("这个袋位放不下。"));
+    else if(W.Body.IsValid())W.Body->ItemCue(W.Worn.Pouches[At],true);
+    return At;
 }
 
 int32 FFogRunner::ProtectedCount(int32 K)const
@@ -121,7 +120,7 @@ bool AFogRun::LoadMag(FFogRunner& W)
     {
         const int Type=Family(W.Worn.Pouches[Index]);
         if(W.bMagazine&&!W.bLoanMagazine)W.Worn.Pouches[Index]=Supply(W.LoadedType,W.Charge);
-        else W.Worn.Pouches.RemoveAt(Index);
+        else W.Worn.RemovePocket(Index);
         W.bMagazine=true;W.bLoanMagazine=false;W.Charge=New;W.LoadedType=Type;
     }
     if(!W.bMagazine)return false;
@@ -134,7 +133,7 @@ bool AFogRun::LoadMag(FFogRunner& W)
             if(W.Charge>0&&Family(K)!=W.LoadedType)continue;
             W.LoadedType=Family(K);W.Charge+=Taken;
             K=Supply(W.LoadedType,Rounds(K)-Taken,true);
-            if(K<0)W.Worn.Pouches.RemoveAt(I);
+            if(K<0)W.Worn.RemovePocket(I);
         }
     }
     return W.Charge>0;
@@ -158,16 +157,13 @@ bool AFogRun::FillMag(FFogRunner& W)
             Items[B]=Supply(Type,Rounds(Items[B])-N,true);Filled+=N;
         }
     }
-    Items.Remove(-1);
+    for(int I=Items.Num()-1;I>=0;--I)if(Items[I]<0)W.Worn.RemovePocket(I);
     Notify(W.Id,Filled?FString::Printf(TEXT("备用弹匣补入 %d 发。"),Filled):FString(TEXT("需要未满的备用弹匣和匹配的弹药。")));
     return Filled>0;
 }
-bool AFogRun::ReadyAmmo(FFogRunner& W,int32 K)
+bool AFogRun::ReadyAmmo(FFogRunner& W,int32 K,int32 Pocket)
 {
-    using namespace FogStore;
-    if(!IsMag(K)&&!IsBox(K))return false;
-    if(W.Worn.Used()+Area(K)>RigCells(W.Worn.Rank[Rig]))return false;
-    W.Worn.Pouches.Add(K);return true;
+    return W.Worn.PutPocket(K,Pocket);
 }
 
 bool AFogRun::FitBag(const FFogRunner& W,FFogGrid& Grid,bool Sort)const
@@ -205,7 +201,7 @@ bool AFogRun::FitsExtra(const FFogRunner& W,int32 Kind)const
     return FitBag(W,Grid)&&Grid.Insert(Kind);
 }
 
-bool AFogRun::CollectExtra(int32 NodeId,int32 K,bool Wear,const FFogTile* Selected)
+bool AFogRun::CollectExtra(int32 NodeId,int32 K,bool Wear,const FFogTile* Selected,int32 Pocket)
 {
     using namespace FogStore;
     if(!bReady||R().bEnded||R().bAway||R().Runners.IsEmpty()||K<Gear||K>Patch)return false;
@@ -219,7 +215,8 @@ bool AFogRun::CollectExtra(int32 NodeId,int32 K,bool Wear,const FFogTile* Select
     if(!Mounted&&!C->HasExtra(K,Spec))return false;
     if(Wear&&Index>=0&&((Index==Primary&&!W.Worn.Rank[OtherPrimary])||W.Worn.Rank[Index]!=GradeOf(K)||W.Worn.Details[Index]!=Spec)&&!(Index==Safe&&W.Worn.Rank[Safe]))
         return ChangeWear(K,NodeId,false,INDEX_NONE,nullptr,false,Selected);
-    const bool Quick=Wear&&ReadyAmmo(W,K);
+    const bool Quick=Wear&&ReadyAmmo(W,K,Pocket);
+    if(Pocket>=0&&!Quick)return false;
     if(!Quick)
     {
         const auto* Bag=W.Body->Pack();
@@ -266,7 +263,7 @@ bool AFogRun::ReleaseExtra(int32 K,int32 Container,int32 QuickSlot,int32 BagTile
     // Only consume the selected item after its destination has accepted it.
     auto Commit=[&]()
     {
-        if(FromQuick)W.Worn.Pouches.RemoveAt(QuickSlot);
+        if(FromQuick)W.Worn.RemovePocket(QuickSlot);
         else
         {
             if(BagTile!=INDEX_NONE)W.Layout.RemoveAt(BagTile);

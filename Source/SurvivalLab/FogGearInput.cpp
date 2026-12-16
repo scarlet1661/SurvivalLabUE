@@ -293,7 +293,7 @@ bool ARidgeController::OutfitKey(FKey K)
             auto& Items=V->Selected.Pouches;
             if(!Items.IsValidIndex(ReservePick)&&Items.Num()>1)
             {V->Report=TEXT("请先选中要取下的快取物品。");return true;}
-            Items.RemoveAt(Items.IsValidIndex(ReservePick)?ReservePick:0);
+            V->Selected.RemovePocket(Items.IsValidIndex(ReservePick)?ReservePick:0);
             ReservePick=INDEX_NONE;V->Report.Reset();Changed=true;
         }
         if(K==EKeys::O)Changed=V->Refill();

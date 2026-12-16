@@ -450,8 +450,8 @@ bool ARidgeController::FogKey(FKey K)
             const auto& Piece=Shelf.Tiles[Index];
             const int Slot=FogStore::IsGear(Choice)?FogStore::SlotOf(Choice):INDEX_NONE;
             const bool Wear=Ok&&Slot>=0&&!(Slot==FogStore::Safe&&W.Worn.Rank[Slot])&&
-                (W.Worn.Rank[Slot]!=FogStore::GradeOf(Choice)||W.Worn.Details[Slot]!=Piece.State);
-            const bool ToRig=Quick&&(K==EKeys::V||(Ok&&W.Worn.Used()+FogStore::Area(Choice)<=FogStore::RigCells(W.Worn.Rank[FogStore::Rig])));
+                ((Slot==FogStore::Primary&&!W.Worn.Rank[FogStore::OtherPrimary])||W.Worn.Rank[Slot]!=FogStore::GradeOf(Choice)||W.Worn.Details[Slot]!=Piece.State);
+            const bool ToRig=Quick&&(K==EKeys::V||(Ok&&FFogEquipment(W.Worn).PutPocket(Choice)));
             if(K==EKeys::V&&!ToRig){Notice(TEXT("请选择备用弹匣或弹药。"));return true;}
             FFogGrid Bag(FogStore::BagWidth,Ch->Pack()->Capacity);
             if(!Wear&&!ToRig)

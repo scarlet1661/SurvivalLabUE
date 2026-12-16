@@ -353,10 +353,16 @@ void ARidgeController::StoresBench()
             if(!Test(Ch->Pack()->Capacity==30&&Ch->Pack()->Pieces(ERidgeItem::Canteen)==WaterCount&&
                 Case->StockCount(Large)==0&&Case->StockCount(First)==1&&Outfit(W.Worn),
                 TEXT("swap back once without granting another starter kit")))return;
-            PickRow(Kind(Primary,1));Hotkey(EKeys::Enter);
+            auto ReplaceHeld=[&](int Level)
+            {
+                const auto Grid=Case->Shelf(Run->MailAt(0));
+                const auto* Piece=Grid.Tiles.FindByPredicate([Level](const FFogTile& T){return T.Kind==Kind(Primary,Level);});
+                return Piece&&Run->TakeTile(0,*Piece,nullptr,true,false,Primary);
+            };
+            if(!Test(ReplaceHeld(1),TEXT("target the occupied card to exchange rather than fill the reserve")))return;
             if(!Test(W.Worn.Rank[Primary]==1&&Outfit(W.Worn)&&W.Bullets()==23&&W.Charge==12&&
                 Case->StockCount(Kind(Primary,3))==1,TEXT("worn primary model changes, carried rounds are conserved")))return;
-            PickRow(Kind(Primary,3));Hotkey(EKeys::Enter);
+            if(!Test(ReplaceHeld(3),TEXT("request the original held copy by its physical card")))return;
             if(!Test(W.Worn.Rank[Primary]==3&&W.Charge==12&&Outfit(W.Worn)&&Case->StockCount(Full)==1,
                      TEXT("second exchange cannot replenish ammo")))return;
             // Reproduce a stale bag selection followed by an empty item in the middle of a rig.
@@ -432,7 +438,7 @@ void ARidgeController::StoresBench()
             }
             Advance();return;
         }
-        if(Stage>=90&&Stage<=95)
+        if(Stage>=90&&Stage<=96)
         {
             using namespace FogProbe;
             if(!Test(Render&&H&&H->CellSide>0&&H->Board.Tiles==W.Layout,TEXT("live rig and bag view")))return;
@@ -482,12 +488,22 @@ void ARidgeController::StoresBench()
                 if(!Test(W.Layout.Contains(FFogTile(Mag,24))&&W.Worn.Used()==3&&W.Bullets()==23&&W.Spares.Num()==2&&
                     !W.Worn.Pouches.Contains(Mag)&&H->Board.At(24)==H->Board.At(29),TEXT("empty item placed in cells 24 and 29")))return;
                 Pic(TEXT("kit-quick-moved"));
-                if(Test(Gesture(Cell(29),Quick(1)),TEXT("drag from its lower cell back into the rig")))Advance();
+                if(Test(Gesture(Cell(29),Quick(1)),TEXT("aim the lower cell at an occupied short pocket")))Advance();
                 return;
             }
-            if(!Test(W.Worn.Pouches.IsValidIndex(1)&&W.Worn.Pouches[1]==Mag&&W.Bullets()==23&&W.Spares.Num()==1&&
-                W.Spares[0]==Full&&H->Board.At(24)<0&&H->Board.At(29)<0,TEXT("correct empty item returns to the requested rig position")))return;
-            W.Worn.Pouches.RemoveAt(1);
+            if(Stage==95)
+            {
+                if(!Test(H->PocketSites.Num()==10&&W.Layout.Contains(FFogTile(Mag,24))&&W.Worn.Pouches==TArray<int32>{Full-1,Box}&&
+                    W.Spares.Num()==2&&W.Bullets()==23,TEXT("short pocket blocks an empty magazine and preserves the previous selection")))return;
+                const auto Lower=H->PocketSites[8]+FVector2D(.5,.5)*H->QuickSide;
+                if(Test(Gesture(Cell(29),Lower),TEXT("drag from its lower cell back into the rig")))Advance();
+                return;
+            }
+            const int Reserved=W.Worn.PocketGrid().At(2);
+            if(!Test(W.Worn.Pouches.IsValidIndex(Reserved)&&W.Worn.Pouches[Reserved]==Mag&&W.Worn.PocketGrid().At(8)==Reserved&&
+                W.Bullets()==23&&W.Spares.Num()==1&&W.Spares[0]==Full&&H->Board.At(24)<0&&H->Board.At(29)<0,
+                TEXT("correct empty item returns to the requested rig position")))return;
+            W.Worn.RemovePocket(Reserved);
             PickRow(0);Advance(7);return;
         }
         if(Stage==7)

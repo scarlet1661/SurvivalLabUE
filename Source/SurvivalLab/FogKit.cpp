@@ -344,9 +344,9 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     Type(RigRank?Variant(FogStore::Rig,RigRank):TEXT("衣服口袋"),PouchX,QT+25,159,19,Ivory,Heavy);
     Type(FString::Printf(TEXT("%d / %d 格    ·    备用 %d 发"),Rig.Used(),PocketSpace,W.Bullets()),
         PouchX+148,QT+25,220,16,RigTint,Heavy,1);
-    PouchStrip(PC,Run,PouchX,QT+49,368);
+    PouchStrip(PC,Run,PouchX,QT+39,368);
     Join(U+106,PouchX-5,QT+76,RigTint);
-    Meter(PouchX,QT+112,QuickWidth-2,2,float(Rig.Used())/PocketSpace,RigTint,PocketSpace);
+    Meter(PouchX,QT+123,QuickWidth,2,float(Rig.Used())/PocketSpace,RigTint,PocketSpace);
 
     Frame(FogStore::Safe,211);
     const auto SafeTint=AccentFor(FogStore::Safe);

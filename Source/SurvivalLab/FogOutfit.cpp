@@ -180,25 +180,9 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
     Panel(X,Y+345,L,1,Rule);
     Type(S.Rank[3]?TEXT("胸挂快取"):TEXT("衣服口袋"),X,Y+371,163,18,Ivory,Heavy);
     Type(FString::Printf(TEXT("%d / %d 格"),S.Used(),Pockets),X+150,Y+371,101,16,Ash,Body,1);
-    const float Cell=L/Pockets;
     const float TopY=Y+393;
-    for(int J=0;J<Pockets;++J)Panel(X+Cell*J,TopY,Cell-2,55,Slate);
     if(!Run&&S.Borrowed())Type(TEXT("借用 6 发    /    撤离后归还"),X+7,TopY+27,241,15,Warm);
-    int Used=0;
-    for(int J=0;J<S.Pouches.Num();++J)
-    {
-        int K=S.Pouches[J];
-        const float A=X+Used*Cell,W=FogStore::Area(K)*Cell-2;
-        const bool Pick=PC->ReservePick==J;
-        Panel(A,TopY,W,55,Pick?SelectedInk:SteelPlate);
-        Panel(A,TopY,W,1.7f,Pick?Honey:Mint);
-        const float Span=FMath::Min(53.f,W);
-        Model(FogStore::Model(K),A+(W-Span)*.5f,TopY+1,Span);
-        Panel(A+W-20,TopY+38,20,17,Veil);
-        Type(LexToString(FogStore::Rounds(K)),A+W-20,TopY+46,20,14,Ivory,Dial,.5f);
-        Buttons.Add({{A,TopY},{W,55},EKeys::F7,J});
-        Used+=FogStore::Area(K);
-    }
+    else DrawPockets(PC,S,X,TopY,L,55);
     if(Run)
     {
         if(S.Pouches.IsValidIndex(PC->ReservePick))

@@ -81,7 +81,8 @@ function Wait-RidgeProcess($Job) {
         $map=if($KitBasin){1}else{0}
         foreach($proof in @('export every physical kind','held run stays first person','low to prone pelvis',
             'prone preview matches field head, torso, hands and both feet','rotated snapshot retains every bone','running snapshot replaces prone pose',
-            'left-handed field and prone preview','matching label retains exact fittings','field switch finishes',
+            'short pocket rejects tall item','long pocket preserves deliberate gaps','half-full pocket rejects long item',
+            'rejected searched item remains in the world','left-handed field and prone preview','matching label retains exact fittings','field switch finishes',
             'overlapping long tile rejected','removed second object','full pack and both mounts fit',
             'occupied right mount stays right','restored card swaps the correct physical copies once',
             'pack re-equip grants no additional supplies','action lens respects occlusion',

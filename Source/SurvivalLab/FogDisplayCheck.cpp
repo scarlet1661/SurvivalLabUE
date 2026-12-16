@@ -524,7 +524,7 @@ void ARidgeController::DisplayBench()
         }
         Check(false,TEXT("missing live model drag area"));break;
     case 452:
-        if(!Check(FMath::Abs(FMath::FindDeltaAngleDegrees(V->Sample.X, double(FitYaw))+193*.625)<1.4&&FMath::IsNearlyEqual(H->FitAzimuth,FRotator::NormalizeAxis(FitYaw+19),.09f)&&!bFitDrag&&
+        if(!Check(FMath::Abs(FMath::FindDeltaAngleDegrees(V->Sample.X, double(FitYaw))+193*.625)<1.4&&FMath::IsNearlyEqual(H->FitAzimuth,FRotator::NormalizeAxis(FitYaw+49),.09f)&&!bFitDrag&&
             bItemInfo&&Choice==FogStore::Water&&Bag->Pieces(ERidgeItem::Canteen)==1,FString::Printf(TEXT("orbit preserves tile and rotates by pointer delta (start %.2f end %.2f lens %.2f pick %d)"),V->Sample.X,FitYaw,H->FitAzimuth,Choice)))return;
         if(Click(EKeys::B))Advance();break;
     case 453:Frame(Page==EFogPage::Health&&H->CellSide==0&&H->QuickWidth==0&&H->LiveSpan>0&&

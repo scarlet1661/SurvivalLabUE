@@ -51,7 +51,7 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
     const auto Incoming=Stow?FFogSpec{}:Selected?Selected->State:Mounted?Cache->Rating.Details[Category]:Cache?Cache->PeekExtra(K):
         W.Layout.IsValidIndex(BagTile)?W.Layout[BagTile].State:FFogSpec{};
     if(Tier==Old&&Incoming==Prior)return Fail(TEXT("已穿戴相同状态的同款装备。"));
-    if(I==Rig&&W.Worn.Used()>RigCells(Tier))return Fail(TEXT("新快取区装不下，先把备用物品转至背包。"));
+    if(I==Rig&&!W.Worn.CanWearRig(Tier))return Fail(TEXT("新快取区装不下，先把备用物品转至背包。"));
 
     if(!Old&&Mounted&&I!=OtherPrimary)
     {
@@ -67,6 +67,7 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
     }
     FFogRunner Next=W;
     if(BagTile!=INDEX_NONE)Next.Layout.RemoveAt(BagTile);
+    if(I==Rig&&Old!=Tier)Next.Worn.PocketCells.Reset();
     Next.Worn.Rank[I]=Tier;Next.Worn.Details[I]=Incoming;
     if(FirstOnSecond)Next.Worn.bSecondActive=true;
     if(!Cache)

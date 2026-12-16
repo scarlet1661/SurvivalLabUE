@@ -31,7 +31,7 @@ void FFogRunner::LoadOther()
     const int Pick=ReadyMag();
     if(Pick==INDEX_NONE)return;
     OtherMagazine=Worn.Pouches[Pick];
-    Worn.Pouches.RemoveAt(Pick);
+    Worn.RemovePocket(Pick);
     bOtherLoan=false;
 }
 

@@ -29,8 +29,7 @@ FFogTile ARidgeHUD::SafeDrop(int32 Kind,int32 Hovered)const
 }
 bool ARidgeHUD::OverQuick(FVector2D Point)const
 {
-    const auto D=Point-QuickAt;
-    return D.X>=0&&D.X<QuickWidth&&D.Y>=0&&D.Y<55;
+    return PocketCellAt(Point)!=INDEX_NONE;
 }
 bool ARidgeHUD::OverDiscard(FVector2D Point)const
 {
@@ -145,12 +144,6 @@ void ARidgeHUD::ReleaseDrag(ARidgeController* PC,FVector2D Point)
             return;
         }
     }
-    auto SlotAt=[&]()->int32
-    {
-        for(const auto& B:Buttons)
-            if(B.Key==EKeys::F7&&Point.X<B.P.X+B.Size.X+2)return B.Index;
-        return INDEX_NONE;
-    };
     if(Quick!=INDEX_NONE)
     {
         // A press/release on the strip selects, but never discards the item.
@@ -162,9 +155,10 @@ void ARidgeHUD::ReleaseDrag(ARidgeController* PC,FVector2D Point)
         if(!Items.IsValidIndex(Quick)||Items[Quick]!=SourceKind){PC->PickRow(0);return;}
         if(OverQuick(Point))
         {
-            const int Target=SlotAt();
-            const int To=Target==INDEX_NONE?Items.Num()-1:Target;
-            if(Quick!=To&&Run->ReorderReserve(Quick,To))PC->ReservePick=To;
+            const int Cell=W.Worn.PocketAnchor(SourceKind,PocketCellAt(Point));
+            if(W.Worn.PocketGrid().At(Cell)==Quick)return;
+            const int To=Run->ReorderReserve(Quick,Cell);
+            if(To>=0)PC->ReservePick=To;
             return;
         }
         if(!W.bHasPack||BoardPage!=PC->Page||W.Layout!=Board.Tiles)return;
@@ -189,12 +183,8 @@ void ARidgeHUD::ReleaseDrag(ARidgeController* PC,FVector2D Point)
     {
         auto* Run=PC->Fog();
         if(Run&&Run->bReady&&!Run->R().bEnded&&Run->Player().Layout==Board.Tiles&&
-            Run->MoveReserve(What,INDEX_NONE,Item))
-        {
-            const int To=SlotAt();
-            if(To!=INDEX_NONE)Run->ReorderReserve(Run->Player().Worn.Pouches.Num()-1,To);
-            PC->PickRow(0);
-        }
+            Run->MoveReserve(What,INDEX_NONE,Item,nullptr,Run->Player().Worn.PocketAnchor(What,PocketCellAt(Point))))
+            PC->PickRow(INDEX_NONE);
         return;
     }
     if(AtWearSlot(Point,What))
@@ -312,7 +302,7 @@ void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float
     if(PC->Page==EFogPage::Transfer)return;
     if(Interactive&&(Grid.Tiles.IsValidIndex(DragIndex)||DragQuick!=INDEX_NONE||DragWear!=INDEX_NONE))
     {
-        if(DragQuick!=INDEX_NONE&&OverQuick(CursorPos))return;
+        if(OverQuick(CursorPos))return;
         FFogTile T(DragIndex==INDEX_NONE?DragKind:Grid.Tiles[DragIndex].Kind,DropAt(CursorPos),bTurnTile);
         const auto Dim=FogStore::Shape(T.Kind,T.bTurned);
         if(const int At=SafeCellAt(CursorPos);At!=INDEX_NONE)

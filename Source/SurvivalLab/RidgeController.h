@@ -285,7 +285,10 @@ public:
     FVector2D DiscardAt=FVector2D::ZeroVector;
     bool OverDiscard(FVector2D Point)const;
     FVector2D QuickAt=FVector2D::ZeroVector;
-    float QuickWidth=0;
+    float QuickWidth=0,QuickSide=0;
+    TArray<FVector2D> PocketSites;
+    int32 PocketCellAt(FVector2D Point)const;
+    void DrawPockets(ARidgeController* PC,const FFogEquipment& Rig,float X,float Y,float Length,float RowsHeight);
     bool OverQuick(FVector2D Point)const;
     FVector2D SafeAt=FVector2D::ZeroVector;
     float SafeSide=0;
