@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogWorkshop.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "FogRun.h"
@@ -107,6 +108,13 @@ void ARidgeHUD::FogInventory(ARidgeController* PC,AFogRun* Run)
             Panel(C,TopY,453,55,Shade);SelectRow(C,TopY,453,55,K,Chosen);
             Model(FogStore::Model(K),C+7,TopY+2,51);
             Type(FogStore::Label(K),C+68,TopY+17,253,17,K==Chosen?Warm:Ivory,Heavy);
+            const auto& Book=PC->Voyage()->Ledger;
+            const int NeedForWork=FogWorks::Need(Book,K,&W);
+            if(NeedForWork>0)
+            {
+                const int Carried=FogWorks::Held(Book,K,&W);
+                Type(FString::Printf(TEXT("备料 %d/%d"),Carried,NeedForWork),C+189,TopY+14,123,14,Carried<NeedForWork?Warm:Moss,Heavy,.5f);
+            }
             const auto D=FogStore::Shape(K);
             Type(FString::Printf(TEXT("%d × %d    %.2f kg"),D.X,D.Y,FogStore::Mass(K)),C+68,TopY+39,149,14,Ash);
             if(Equipment&&Rig.Rank[FogStore::SlotOf(K)]!=FogStore::GradeOf(K))
@@ -141,6 +149,10 @@ void ARidgeHUD::FogInventory(ARidgeController* PC,AFogRun* Run)
         }
         if(Run->MailAt(Bin->Serial))Box(C,T+449,453,39,TEXT("8    接走中转箱    /    2 格   1.4 kg"),EKeys::Eight,true);
         else if(FromQuick)Type(W.bHasPack?TEXT("拖至背包空格    /    R 旋转"):TEXT("未装备背包，可直接放回容器"),C,T+469,451,16,Ash);
+        else if(Chosen>=0&&FogWorks::Need(PC->Voyage()->Ledger,Chosen,&W)>0)
+            Type(FogWorks::ShortGoal(PC->Voyage()->Ledger,&W,Chosen),C,T+469,453,16,Warm,Heavy);
+        else if(Chosen>=0&&Chosen<FogStore::Device)
+            Type(TEXT("用途    /    ")+FogWorks::Uses(Chosen),C,T+469,453,16,Paper);
         else if(Gear)Type(FogStore::Effect(Slot,FogStore::GradeOf(Chosen))+
             (Wear&&Filled?(FromBag?TEXT("    /    原件放回背包"):TEXT("    /    原件留在箱中")):TEXT("")),C,T+469,453,16,Paper);
         else Type(TEXT("左右或滚轮选物品    /    备用装备放进背包"),C,T+469,454,15,Ash);
@@ -156,36 +168,12 @@ void ARidgeHUD::QuickPanel(ARidgeController* PC,AFogRun* Run,float B,float T,flo
     const auto& Rig=W.Worn;
     const auto& S=Run->R();
     const bool FromQuick=Rig.Pouches.IsValidIndex(PC->ReservePick);
-    const int Chosen=FromQuick?INDEX_NONE:PC->Choice;
     const bool Trade=PC->Page==EFogPage::Transfer;
     const int Space=FogStore::RigCells(Rig.Rank[FogStore::Rig]);
     Type(Rig.Rank[FogStore::Rig]?TEXT("胸挂快取"):TEXT("口袋快取"),B,T+308,98,17,Paper,Heavy);
     Type(FString::Printf(TEXT("%d / %d 格   ·   备用 %d 发"),Rig.Used(),Space,W.Bullets()),
         B+98,T+308,Length-98,15,Ash,Body,1);
-    const float Each=FMath::Min(59.f,Length/Space);
-    QuickAt=FVector2D(B,T+330);QuickWidth=Space*Each;
-    const bool ToQuick=DragIndex!=INDEX_NONE&&(FogStore::IsMag(Chosen)||FogStore::IsBox(Chosen));
-    int Spent=0;
-    for(int I=0;I<Space;++I)Panel(B+I*Each,T+330,Each-2,55,SteelPlate);
-    for(int I=0;I<Rig.Pouches.Num();++I)
-    {
-        const int K=Rig.Pouches[I];
-        const float U=B+Spent*Each,L=Each*FogStore::Area(K)-2;
-        const bool Picked=PC->ReservePick==I,Hover=Over(U,T+330,L,55);
-        Panel(U,T+330,L,55,Picked?SelectedInk:Hover?Opacity(Moss,.28f):TabFill);
-        Panel(U,T+330,L,Picked?3:2,Picked?Brass:Hover?Ivory:Moss);
-        if(Picked){Panel(U,T+330,2,55,Brass);Panel(U+L-2,T+330,2,55,Brass);Panel(U,T+383,L,2,Brass);}
-        const float D=FMath::Min(53.f,L);
-        Model(FogStore::Model(K),U+(L-D)*.5,T+331,D);
-        Panel(U+L-20,T+366,20,19,Veil);
-        Type(LexToString(FogStore::Rounds(K)),U+L-20,T+375,19,14,Ivory,Dial,.5f);
-        Buttons.Add({{U,T+330},{L,55},EKeys::F7,I});
-        Spent+=FogStore::Area(K);
-    }
-    if(ToQuick&&OverQuick(CursorPos))
-        Panel(B,T+330,QuickWidth-2,55,Opacity(Rig.Used()+FogStore::Area(Chosen)<=Space?Moss:Alert,.34f));
-    if(FromQuick&&Length-QuickWidth>113)
-        Type(FogStore::Label(Rig.Pouches[PC->ReservePick]),B+QuickWidth+8,T+358,Length-QuickWidth-8,16,Paper,Heavy);
+    PouchStrip(PC,Run,B,T+330,Length);
     const float Third=(Length-12)/3.f;
     Box(B,T+394,Third,37,TEXT("I  补匣"),EKeys::I);
     Box(B+Third+6,T+394,Third,37,FromQuick?TEXT("V  收纳"):TEXT("V  快取"),EKeys::V,FromQuick&&W.bHasPack);
@@ -214,4 +202,37 @@ void ARidgeHUD::QuickPanel(ARidgeController* PC,AFogRun* Run,float B,float T,flo
             FString(Fog::Goods(W.Protected).Title)+TEXT("    × 1"):FString(TEXT("可标记一件物资")),B,T+518,Length,16,Ash);
         if(Legacy&&W.Protected>=0)Buttons.Add({{B,T+491},{Length,54},EKeys::F11,W.Protected});
     }
+}
+
+void ARidgeHUD::PouchStrip(ARidgeController* PC,AFogRun* Run,float B,float TopY,float Length)
+{
+    using namespace FogStyle;
+    const auto& Rig=Run->Player().Worn;
+    const bool FromQuick=Rig.Pouches.IsValidIndex(PC->ReservePick);
+    const int Chosen=FromQuick?INDEX_NONE:PC->Choice;
+    const int Space=FogStore::RigCells(Rig.Rank[FogStore::Rig]);
+    const float Each=FMath::Min(59.f,Length/Space);
+    QuickAt=FVector2D(B,TopY);QuickWidth=Space*Each;
+    const bool ToQuick=DragIndex!=INDEX_NONE&&(FogStore::IsMag(Chosen)||FogStore::IsBox(Chosen));
+    int Spent=0;
+    for(int I=0;I<Space;++I)Panel(B+I*Each,TopY,Each-2,55,SteelPlate);
+    for(int I=0;I<Rig.Pouches.Num();++I)
+    {
+        const int K=Rig.Pouches[I];
+        const float U=B+Spent*Each,L=Each*FogStore::Area(K)-2;
+        const bool Picked=PC->ReservePick==I,Hover=Over(U,TopY,L,55);
+        Panel(U,TopY,L,55,Picked?SelectedInk:Hover?Opacity(Moss,.28f):TabFill);
+        Panel(U,TopY,L,Picked?3:2,Picked?Brass:Hover?Ivory:Moss);
+        if(Picked){Panel(U,TopY,2,55,Brass);Panel(U+L-2,TopY,2,55,Brass);Panel(U,TopY+53,L,2,Brass);}
+        const float D=FMath::Min(53.f,L);
+        Model(FogStore::Model(K),U+(L-D)*.5,TopY+1,D);
+        Panel(U+L-20,TopY+36,20,19,Veil);
+        Type(LexToString(FogStore::Rounds(K)),U+L-20,TopY+45,19,14,Ivory,Dial,.5f);
+        Buttons.Add({{U,TopY},{L,55},EKeys::F7,I});
+        Spent+=FogStore::Area(K);
+    }
+    if(ToQuick&&OverQuick(CursorPos))
+        Panel(B,TopY,QuickWidth-2,55,Opacity(Rig.Used()+FogStore::Area(Chosen)<=Space?Moss:Alert,.34f));
+    if(FromQuick&&Length-QuickWidth>113)
+        Type(FogStore::Label(Rig.Pouches[PC->ReservePick]),B+QuickWidth+8,TopY+28,Length-QuickWidth-8,16,Paper,Heavy);
 }

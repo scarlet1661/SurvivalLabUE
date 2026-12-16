@@ -32,7 +32,7 @@ void ARidgeHUD::NavBar(ARidgeController* PC,float X,float Y,float W)
     for(int I=0;I<8;++I)
     {
         const auto& It=Links[I];
-        const bool Seen=PC->Page==It.Page||(PC->Page==EFogPage::Bench&&I==4),Disabled=Locked&&I!=0&&I!=7;
+        const bool Seen=PC->Page==It.Page||((PC->Page==EFogPage::Bench||PC->Page==EFogPage::Fabricate)&&I==4),Disabled=Locked&&I!=0&&I!=7;
         const float A=X+189+Step*I;
         const bool Hover=Over(A,Y,Step-2,69)&&!Disabled;
         const auto C=Disabled?Rule:Seen?Brass:Hover?Ivory:Paper;

@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogWorkshop.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "FogCareer.h"
@@ -64,7 +65,36 @@ namespace
         }
         const auto File=FPaths::ProjectSavedDir()/TEXT("RidgeTests")/(Voyage.SlotName(0)+TEXT("-catalog.tsv"));
         if(!IFileManager::Get().MakeDirectory(*FPaths::GetPath(File),true))return false;
-        return FFileHelper::SaveStringToFile(Rows,*File,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+        if(!FFileHelper::SaveStringToFile(Rows,*File,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))return false;
+
+        // Read the actual production definitions. The catalogue is a QA export,
+        // never a source of prices, inventory or save data for the client.
+        FString Jobs=TEXT("id\tloom\tname\toutput\tamount\tcost\tvalueIn\tvalueOut\teffect\tinputs\n");
+        const FFogLedger Standard;
+        auto Append=[&](const FFogLedger& L,int Id)
+        {
+            const auto Order=FogWorks::Plan(L,Id);
+            if(!Order.Usable()||Order.Inputs.Num()>3)return false;
+            FString Bill;
+            for(auto I:Order.Inputs)
+            {
+                if(I.Count<=0||I.Kind<0||I.Kind>=Owned)return false;
+                if(!Bill.IsEmpty())Bill+=TEXT(",");
+                Bill+=FString::Printf(TEXT("%d*%d"),I.Kind,I.Count);
+            }
+            Jobs+=FString::Printf(TEXT("%d\t%d\t%s\t%d\t%d\t%d\t%d\t%d\t%s\t%s\n"),
+                Id,int((L.Workshop&FogWorks::Loom)!=0),*Order.Name,Order.Output,Order.Amount,Order.Cost,
+                Order.ValueIn(),Order.ValueOut(),*Order.Effect,*Bill);
+            return true;
+        };
+        for(int Id=FogWorks::First;Id<FogWorks::Last;++Id)if(!Append(Standard,Id))return false;
+        auto Loomed=Standard;
+        Loomed.Workshop=FogWorks::Loom;
+        if(!Append(Loomed,FogWorks::First))return false;
+        for(int K=Gear;K<Mag;++K)
+            if(FogWorks::Recycle(K)>=0&&!Append(Standard,FogWorks::Recycle(K)))return false;
+        const auto JobsPath=FPaths::ProjectSavedDir()/TEXT("RidgeTests")/(Voyage.SlotName(0)+TEXT("-works.tsv"));
+        return FFileHelper::SaveStringToFile(Jobs,*JobsPath,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
     }
 
     // Offscreen-only geometry for repeatable shoulder-view occlusion checks.
@@ -133,6 +163,12 @@ void ARidgeController::FieldKitBench()
         return FVector2D(-100,-100);
     };
     auto Cell=[&](int I){return H->BoardAt+FVector2D(I%5+.5,I/5+.5)*H->CellSide;};
+    auto VaultPoint=[&](int I){return H->SafeAt+FVector2D(I%2+.5,I/2+.5)*H->SafeSide;};
+    auto FirstInBag=[&](int K)
+    {
+        for(const auto& Tile:W.Layout)if(Tile.Kind==K)return Cell(Tile.Cell);
+        return FVector2D(-100,-100);
+    };
     auto Shot=[&](const TCHAR* Name){MessageEnd=0;TakeFrame(FString(TEXT("kit09-"))+Name);};
     auto PreviewInside=[&]()
     {
@@ -148,7 +184,7 @@ void ARidgeController::FieldKitBench()
             }
         }
         const auto HelmetCentre=Lens.UnrotateVector(H->Stand->GetSocketLocation(TEXT("Head"))-H->FitOrigin);
-        const auto HeadsUp=FVector2D((H->Width-1298)*.5+204,(H->Height-706)*.5+375);
+        const auto HeadsUp=FVector2D((H->Width-1298)*.5+(Page==EFogPage::Inventory?309:204),(H->Height-706)*.5+375);
         const auto Pixel=HeadsUp+FVector2D(HelmetCentre.Y,-HelmetCentre.Z)*(527./H->LiveSpan);
         const float Offset=(Pixel-H->LivePins[Helmet]).Size()*H->LiveSpan/527.;
         if(Offset>=17.5f)UE_LOG(LogTemp,Warning,TEXT("KIT_PIN %.2f"),Offset);
@@ -358,8 +394,73 @@ void ARidgeController::FieldKitBench()
         Advance();break;
     }
     case 20:
-        W.Cargo.Add(1);W.Spares.Add(Kind(Headset,1));Run->ApplyCargo(W);
+        W.Cargo.Add(1);W.Cargo.Add(1);W.Cargo.Add(2);W.Spares.Add(Kind(Headset,1));Run->ApplyCargo(W);
+        Advance(200);break;
+    // Isolated cargo for the actual drag route. Use duplicate stamps, since
+    // kind-only clicks could otherwise return the wrong tile without detection.
+    case 200:
+        if(!Test(H->SafeBoard.Width==2&&H->SafeBoard.Capacity==4&&
+                 H->SafeSide>0&&W.Cargo.Num()==3&&H->SafeBoard.Used()==0&&H->Board.Capacity==25,
+                 TEXT("three container grids have independent dimensions")))return;
+        if(Test(Drag(FirstInBag(1),VaultPoint(3)),TEXT("choose the last vault cell by pointer")))Advance();
+        break;
+    case 201:
+        if(!Test(W.Vault.Num()==1&&W.Vault[0]==FFogTile(1,3)&&H->SafeBoard.At(3)==0&&
+            W.ProtectedCount(1)==1&&W.Count(1)==2,TEXT("one stamp at requested bottom right, one in bag")))return;
+        if(Test(Drag(FirstInBag(1),VaultPoint(2)),TEXT("drop the matching stamp in bottom left")))Advance();
+        break;
+    case 202:
+        if(!Test(W.Vault.Num()==2&&W.Vault[1]==FFogTile(1,2)&&W.ProtectedCount(1)==2&&
+            H->SafeBoard.At(2)==1,TEXT("same kind has a different exact index")))return;
+        if(Test(Drag(FirstInBag(2),VaultPoint(1)),TEXT("try inserting a tall cell over a stamp")))Advance();
+        break;
+    case 203:
+        if(!Test(H->Board.Tiles==W.Layout&&W.Vault.Num()==2&&W.ProtectedCount(2)==0&&
+            W.Count(2)==1&&FirstInBag(2).X>0&&H->SafeBoard.Used()==2,
+            TEXT("occupied vault space leaves both stacks intact")))return;
+        if(Test(Drag(VaultPoint(2),VaultPoint(2)),TEXT("click the second stamp, not the first")))Advance();
+        break;
+    case 204:
+        if(!Test(W.Vault.Num()==1&&W.Vault[0]==FFogTile(1,3)&&H->SafeBoard.At(2)<0&&
+            W.ProtectedCount(1)==1&&FirstInBag(1).X>0,TEXT("the other stamp remains where it was")))return;
+        if(Test(Drag(FirstInBag(2),VaultPoint(0)),TEXT("move the tall cell into the free column")))Advance();
+        break;
+    case 205:
+        if(!Test(W.Vault.Num()==2&&W.Vault[1]==FFogTile(2,0)&&H->SafeBoard.At(0)==H->SafeBoard.At(2)&&
+            H->SafeBoard.Used()==3&&W.Count(2)==1&&W.ProtectedCount(2)==1&&FirstInBag(2).X<0,
+            TEXT("protected two-cell item consumes exactly two cells and stays in cargo")))return;
+        Shot(TEXT("vault-grid"));Advance();break;
+    case 206:
+        if(Test(Drag(VaultPoint(2),VaultPoint(2)),TEXT("click the lower half of a protected item")))Advance();
+        break;
+    case 207:
+        if(!Test(W.ProtectedCount(2)==0&&FirstInBag(2).X>=0&&H->SafeBoard.Used()==1,
+            TEXT("tall cell returned to the backpack once")))return;
+        if(Test(Drag(VaultPoint(3),VaultPoint(3)),TEXT("return remaining stamp")))Advance();
+        break;
+    case 208:
+        if(!Test(W.SafeCount()==0&&W.Count(1)==2&&W.Count(2)==1&&W.Layout==H->Board.Tiles,
+            TEXT("all injected physical items accounted for after drag and return")))return;
+        W.Cargo.RemoveSingle(1);W.Cargo.RemoveSingle(2);Run->ApplyCargo(W);PickRow(0);
         Advance();break;
+    case 209:
+        if(Test(Drag(Point(EKeys::BackSpace,Rig),Cell(12)),TEXT("move the chest rig to free backpack space")))Advance();
+        break;
+    case 210:
+        if(!Test(!W.Worn.Rank[Rig]&&W.Worn.Used()==3&&H->QuickWidth==177&&W.Layout.Contains(FFogTile(Kind(Rig,2),12))&&
+            !H->StandLayers[Rig]&&PreviewInside(),TEXT("only three clothing pockets remain when rig leaves body")))return;
+        Shot(TEXT("pockets"));Advance();break;
+    case 211:
+        if(Test(Drag(Cell(18),Point(EKeys::BackSpace,Rig)),TEXT("drag the lower row of the rig back onto its plate")))Advance();
+        break;
+    case 212:
+        if(!Test(W.Worn.Rank[Rig]==2&&W.Worn.Used()==3&&H->QuickWidth==368&&H->StandLayers[Rig]&&
+            !W.Spares.Contains(Kind(Rig,2))&&H->Board.At(12)==INDEX_NONE,TEXT("wearing rig restores eight quick cells without cloning")))return;
+        if(Test(Drag(Point(EKeys::F7,0),Point(EKeys::F7,0)),TEXT("select actual chest contents with one press")))Advance();
+        break;
+    case 213:
+        if(!Test(ReservePick==0&&WearPick<0&&BagPick<0,TEXT("only fast-access item is selected")))return;
+        Shot(TEXT("chest"));Advance(21);break;
     case 21:
         if(Test(Drag(Point(EKeys::BackSpace,Pack),H->DiscardAt+FVector2D(62,18)),TEXT("place backpack with contents on the ground")))Advance();
         break;
@@ -370,12 +471,19 @@ void ARidgeController::FieldKitBench()
         if(!Test(!W.bHasPack&&W.Spares.IsEmpty()&&W.Cargo.IsEmpty()&&W.Layout.IsEmpty()&&C&&C->Rank(Pack)==2&&
             C->StockCount(Water)==1&&C->StockCount(Patch)==1&&C->StockCount(1)==1&&C->StockCount(Kind(Headset,1))==1&&
             !Bag->Pieces(ERidgeItem::Patch)&&!Bag->Pieces(ERidgeItem::Canteen),TEXT("one bundle retains all physical contents")))return;
+        if(!Test(H->Board.Capacity==0&&H->Board.Tiles.IsEmpty()&&H->QuickWidth>0&&H->SafeSide>0,
+            TEXT("dropping the backpack removes just its cells")))return;
+        Shot(TEXT("no-pack"));Advance(214);break;
+    }
+    case 214:
+    {
+        const int Id=Run->Near(W);
         if(!Test(Run->EquipFound(Id,Fog::FieldPack)&&W.bHasPack&&!Bag->Pieces(ERidgeItem::Patch)&&
             !Bag->Pieces(ERidgeItem::Canteen)&&Run->CollectExtra(Id,Water,false)&&Run->CollectExtra(Id,Patch,false)&&
             Run->CollectExtra(Id,Kind(Headset,1),false)&&Run->TakeOne(W,1)&&
             Bag->Pieces(ERidgeItem::Patch)==1&&Bag->Pieces(ERidgeItem::Canteen)==1&&W.Count(1)==1&&
             W.Shield==50,TEXT("pack re-equip grants no additional supplies or protection, recover contents once")))return;
-        Tap(EKeys::Tab);Advance();break;
+        Tap(EKeys::Tab);Advance(23);break;
     }
     case 23:
         if(!Test(Ch->Stance==ERidgeStance::Prone&&P.Prone>.99f,TEXT("closing the standing preview preserves prone stance")))return;

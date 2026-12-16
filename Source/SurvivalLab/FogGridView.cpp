@@ -12,6 +12,20 @@ int32 ARidgeHUD::DropAt(FVector2D Point)const
     const int Row=FMath::FloorToInt(GridPoint.Y)-GrabCell.Y;
     return Col<0||Col>=Board.Width||Row<0||Row*Board.Width+Col>=Board.Capacity?INDEX_NONE:Row*Board.Width+Col;
 }
+int32 ARidgeHUD::SafeCellAt(FVector2D Point)const
+{
+    if(BoardPage!=EFogPage::Inventory||SafeSide<1.f)return INDEX_NONE;
+    const auto D=(Point-SafeAt)/SafeSide;
+    if(D.X<0||D.Y<0||D.X>=SafeBoard.Width||D.Y>=SafeBoard.Capacity)return INDEX_NONE;
+    const int At=int(D.Y)*SafeBoard.Width+int(D.X);
+    return At<SafeBoard.Capacity?At:INDEX_NONE;
+}
+FFogTile ARidgeHUD::SafeDrop(int32 Kind,int32 Hovered)const
+{
+    const int Col=Hovered%SafeBoard.Width-GrabCell.X;
+    const int Row=Hovered/SafeBoard.Width-GrabCell.Y;
+    return {Kind,Col<0||Row<0?INDEX_NONE:Row*SafeBoard.Width+Col,bTurnTile};
+}
 bool ARidgeHUD::OverQuick(FVector2D Point)const
 {
     const auto D=Point-QuickAt;
@@ -119,6 +133,15 @@ void ARidgeHUD::ReleaseDrag(ARidgeController* PC,FVector2D Point)
     }
     if(!PC||BoardPage!=PC->Page||!Board.Tiles.IsValidIndex(Item))return;
     const int What=Board.Tiles[Item].Kind;
+    if(const int At=SafeCellAt(Point);At!=INDEX_NONE)
+    {
+        auto* Run=PC->Fog();
+        if(!Run||!Run->bReady||Run->R().bEnded||Run->Player().Vault!=SafeBoard.Tiles)return;
+        if(What<0||What>=Fog::Slots){PC->Notice(TEXT("保险箱只能放行动物资。"));return;}
+        const FFogTile Drop=SafeDrop(What,At);
+        if(Run->Protect(What,false,Item,&Drop))PC->PickRow(0);
+        return;
+    }
     if(OverQuick(Point)&&(FogStore::IsMag(What)||FogStore::IsBox(What)))
     {
         auto* Run=PC->Fog();
@@ -203,7 +226,7 @@ void ARidgeHUD::DrawTile(const FFogTile& T,int Cols,float X,float Y,float Side,b
     }
 }
 void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float Y,float Side,int Chosen,
-                         FLinearColor Tint,bool Interactive)
+                         FLinearColor Tint,bool Interactive,int32 BaseCells)
 {
     using namespace FogStyle;
     if(Interactive)
@@ -212,18 +235,20 @@ void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float
         Board=Grid;BoardAt=FVector2D(X,Y);CellSide=Side;BoardPage=PC->Page;
     }
     const int Rows=(Grid.Capacity+Grid.Width-1)/Grid.Width;
-    Panel(X-1,Y-1,Side*Grid.Width+2,Side*Rows+2,Opacity(Tint,.22f));
+    if(Rows>0)Panel(X-1,Y-1,Side*Grid.Width+2,Side*Rows+2,Opacity(Tint,BaseCells>=0?.46f:.25f));
     for(int I=0;I<Rows*Grid.Width;++I)
     {
         float U=X+I%Grid.Width*Side,V=Y+I/Grid.Width*Side;
         bool Locked=I>=Grid.Capacity;
-        Panel(U,V,Side-1,Side-1,Locked?Carbon:Shade);
+        const bool Extra=BaseCells>=0&&I>=BaseCells&&!Locked;
+        Panel(U,V,Side-1,Side-1,Locked?Carbon:Extra?SelectedInk:Shade);
+        if(Extra)Panel(U+4,V+Side-5,Side-9,2,Opacity(Warm,.55f));
         if(Locked)Ink(U+8,V+Side-8,U+Side-8,V+8,Rule);
     }
     int Hot=-1;
-    if(Interactive)
+    if(Interactive||(SafeSide>0 && &Grid==&SafeBoard))
     {
-        const auto Rel=(CursorPos-BoardAt)/Side;
+        const auto Rel=(CursorPos-FVector2D(X,Y))/Side;
         if(Rel.X>=0&&Rel.X<Grid.Width&&Rel.Y>=0&&Rel.Y<Rows)
             Hot=Grid.At(int(Rel.X)+Grid.Width*int(Rel.Y));
     }
@@ -237,6 +262,26 @@ void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float
         if(DragQuick!=INDEX_NONE&&OverQuick(CursorPos))return;
         FFogTile T(DragIndex==INDEX_NONE?DragKind:Grid.Tiles[DragIndex].Kind,DropAt(CursorPos),bTurnTile);
         const auto Dim=FogStore::Shape(T.Kind,T.bTurned);
+        if(const int At=SafeCellAt(CursorPos);At!=INDEX_NONE)
+        {
+            const auto Place=SafeDrop(T.Kind,At);
+            const bool Fits=DragIndex!=INDEX_NONE&&T.Kind>=0&&T.Kind<Fog::Slots&&SafeBoard.Fits(Place);
+            const auto Hue=Fits?Moss:Alert;
+            const float U=SafeAt.X+(At%SafeBoard.Width-GrabCell.X)*SafeSide;
+            const float V=SafeAt.Y+(At/SafeBoard.Width-GrabCell.Y)*SafeSide;
+            if(Fits)
+            {
+                DrawTile(Place,SafeBoard.Width,SafeAt.X,SafeAt.Y,SafeSide,false,false,true);
+                Panel(U+1,V+1,SafeSide*Dim.X-2,SafeSide*Dim.Y-2,Opacity(Hue,.23f));
+                Panel(U,V,SafeSide*Dim.X-1,3,Hue);
+            }
+            else
+            {
+                Model(FogStore::Model(T.Kind),CursorPos.X-21,CursorPos.Y-21,42);
+                Panel(SafeAt.X+At%SafeBoard.Width*SafeSide,SafeAt.Y+At/SafeBoard.Width*SafeSide,SafeSide-1,SafeSide-1,Opacity(Hue,.43f));
+            }
+            return;
+        }
         if(OverDiscard(CursorPos)||AtWearSlot(CursorPos,T.Kind)||(OverQuick(CursorPos)&&(FogStore::IsMag(T.Kind)||FogStore::IsBox(T.Kind))))
         {
             Model(FogStore::Model(T.Kind),CursorPos.X-26,CursorPos.Y-26,52);

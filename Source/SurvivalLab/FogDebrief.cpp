@@ -1,6 +1,7 @@
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
 #include "FogRun.h"
+#include "FogWatch.h"
 #include "FogCareer.h"
 #include "FogStyle.h"
 
@@ -73,6 +74,12 @@ void ARidgeHUD::ReturnBook(ARidgeController* PC,AFogRun* Run)
     Line(4,TEXT("携行费"),-S.Paid,S.Paid?Warm:Ash);
     Panel(A,Y+519,557,1,Rule);
     Type(!S.bSaved?PC->Voyage()->Report:S.bPractice?TEXT("演练结束，物资与收益均不计入仓库。"):
+        S.Watch.bCopied&&Won?FString(FogWatch::Note(S.MapId))+
+            (L.HasNote(FogWatch::Both)?TEXT("已归档    /    泊灯号对照两份记录"):
+            S.MapId?TEXT("已归档    /    北调度查找原频段"):
+            L.HasNote(FogWatch::Radio)?TEXT("已归档    /    个人机已接通"):
+            L.Count(FogWatch::Cell)?TEXT("已归档    /    泊灯号可修个人机"):TEXT("已归档    /    修复收音机还缺 1 枚旧式电芯")):
+        S.Watch.bCopied&&!Won&&!Saved?TEXT("本局笔记未带回，下次可回窗台重新记录。"):
         Forward?L.LineRuns<=3?TEXT("已解锁    /    ")+FString(Fog::LineJob(S.Line.Leg).Unlock):TEXT("复线交件已记入履历"):
         !Won?Saved?FString::Printf(TEXT("已保管 %d 件物资，其余随身物资丢失。"),Saved):FString(TEXT("本次没有带回物资，可回基地重新配装。")):
         !Job&&S.Contract>=0?TEXT("下次委托    /    ")+FString(Fog::ContractInfo(S.Contract,S.Chapter).Name):

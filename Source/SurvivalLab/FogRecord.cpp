@@ -58,6 +58,8 @@ namespace Fog
             case Receipt:return TEXT("编组回执 B");
             case Echo:return TEXT("回声舱");
             case Forecast:return TEXT("补给落点");
+            case 52:return TEXT("北调度录音机");
+            case 53:return TEXT("东泵房回执板");
             case Broadcast:return TEXT("上次广播");
             case West:return TEXT("西门 01");
             case East:return TEXT("东门 02");
@@ -82,6 +84,7 @@ int32 FFogLedger::Quantity()const
 }
 bool FFogLedger::Valid()const
 {
+    if(!FogWatch::Valid(Journal,Recipe,Returns))return false;
     if(Revision<0||Revision>=MAX_int32-1||Credits<0||Credits>1000000000||Expeditions<0||Expeditions>10000000||
        Returns<0||Returns>Expeditions||LineRuns<0||LineRuns>Returns||Archive<0||Archive>Returns||Best<0||Best>2000000||
        Tier<0||Tier>3||Locker<0||Locker>1||Stock.Num()!=Fog::Slots)return false;
@@ -90,7 +93,9 @@ bool FFogLedger::Valid()const
     for(int32 N:Completed)if(N<0||N>Returns)return false;
     if(Standing()>Returns)return false;
     for(int32 N:Modules)if(N<0||N>100000)return false;
-    if(Equipment.Num()!=FogStore::Owned-FogStore::Gear||Shelves.Num()>Capacity())return false;
+    if(Workshop<0||Workshop>3||Parts.Num()!=FogStore::Owned-FogStore::Parts)return false;
+    for(int32 N:Parts)if(N<0||N>100000)return false;
+    if(Equipment.Num()!=FogStore::Parts-FogStore::Gear||Shelves.Num()>Capacity())return false;
     for(int32 N:Equipment)if(N<0||N>100000)return false;
     for(const int32 Qty:Stock)if(Qty<0||Qty>100000)return false;
     return true;
@@ -159,11 +164,19 @@ FString UFogVoyage::SlotName(int32 Idx)const
 static UFogSave* ReadFogSlot(const FString& Path)
 {
     auto* Data=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(Path,0));
-    if(!Data||!Data->Ledger.Valid())return nullptr;
+    if(!Data||Data->Format<1||Data->Format>5)return nullptr;
     auto& L=Data->Ledger;
-    if(Data->Format==4)return L.Placed()&&Data->Stamp==L.Key()?Data:nullptr;
-    // Earlier hashes never covered gear or coordinates. Never import those fields
-    // from an old record. Leave that slot intact until a verified v4 write.
+    if(Data->Format==5)return L.Placed()&&Data->Stamp==L.Key()?Data:nullptr;
+    // Never import fields outside the original digest, even if present in the container.
+    L.Journal=0;L.Recipe=INDEX_NONE;L.Workshop=0;L.Parts.Init(0,FogStore::Owned-FogStore::Parts);
+    if(!L.Valid())return nullptr;
+    if(Data->Format==4)
+    {
+        if(!L.Placed()||Data->Stamp!=L.V4Key())return nullptr;
+        Data->Stamp=L.Key(); // normalized for the in-memory compare-and-swap
+        return Data;
+    }
+    // Earlier hashes never covered gear or coordinates.
     if(Data->Format==1)
     {
         if(L.LineRuns||Data->Stamp!=L.OldKey())return nullptr;
@@ -171,9 +184,23 @@ static UFogSave* ReadFogSlot(const FString& Path)
         L.Streak=L.HighStreak=0;L.Delivery=-1;
     }
     else if(Data->Format!=(L.LineRuns>0?3:2)||Data->Stamp!=L.LegacyKey())return nullptr;
-    L.Equipment.Init(0,FogStore::Owned-FogStore::Gear);L.Shelves.Reset();L.Arrange();
+    L.Equipment.Init(0,FogStore::Parts-FogStore::Gear);L.Shelves.Reset();L.Arrange();
     Data->Stamp=L.Key();
     return L.Placed()?Data:nullptr;
+}
+// Keep the original bytes of the legacy slots before touching either. The suffix
+// is deterministic across retries. A different archive is never overwritten.
+static bool KeepLegacySlot(const FString& Name)
+{
+    if(!UGameplayStatics::DoesSaveGameExist(Name,0))return true;
+    TArray<uint8> Original,Check;
+    if(!UGameplayStatics::LoadDataFromSlot(Original,Name,0))return false;
+    FMD5 Hash;uint8 Digest[16];
+    Hash.Update(Original.GetData(),Original.Num());Hash.Final(Digest);
+    const FString Backup=Name+TEXT("_Before1740_")+BytesToHex(Digest,16);
+    if(!UGameplayStatics::DoesSaveGameExist(Backup,0)&&
+        !UGameplayStatics::SaveDataToSlot(Original,Backup,0))return false;
+    return UGameplayStatics::LoadDataFromSlot(Check,Backup,0)&&Check==Original;
 }
 void UFogVoyage::Load()
 {
@@ -209,9 +236,11 @@ bool UFogVoyage::Commit(FFogLedger Next)
     // Pair the revision check with the write, even if two clients open the same depot.
     FSystemWideCriticalSection WriteLock(TEXT("SurvivalLab_")+SlotName(0));
     if(!WriteLock.IsValid()){Report=TEXT("其他窗口正在保存仓库，请稍后再试。");return false;}
+    bool bLegacy=false;
     if(Slot>=0)
     {
         auto* Existing=ReadFogSlot(SlotName(Slot));
+        bLegacy=Existing&&Existing->Format<Next.SaveFormat();
         if(!Existing||Existing->Stamp!=Ledger.Key()){Report=TEXT("仓库已在其他窗口改变，已保留现有记录。");return false;}
     }
     else if(UGameplayStatics::DoesSaveGameExist(SlotName(0),0)||UGameplayStatics::DoesSaveGameExist(SlotName(1),0))
@@ -228,6 +257,10 @@ bool UFogVoyage::Commit(FFogLedger Next)
         {
             Report=TEXT("仓库记录发生冲突，请重新打开游戏。");return false;
         }
+    }
+    if(bLegacy&&(!KeepLegacySlot(SlotName(0))||!KeepLegacySlot(SlotName(1))))
+    {
+        Report=TEXT("未能核对旧档备份，原件已保留。请检查磁盘后重试。");return false;
     }
     Next.Revision++;
     auto* Out=CastChecked<UFogSave>(UGameplayStatics::CreateSaveGameObject(UFogSave::StaticClass()));

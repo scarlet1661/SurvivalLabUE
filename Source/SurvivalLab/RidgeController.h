@@ -52,6 +52,20 @@ public:
     bool bChangingWorld=false;
     bool bStartDepot=false;
     int32 Choice=0;
+    int32 WorkGroup=0,WorkPending=-1,WorkRevision=-1;
+    bool bProcessMissing=false;
+    int32 SaleItem=-1,SaleRow=-1,SaleRevision=-1;
+    TArray<int32> WorkOrders()const;
+    void OpenOrder(int32 Id);
+    bool WorkKey(FKey K);
+    void CancelReview();
+    void StopPlayback();
+    bool NightKey(FKey K);
+    void TickPlayback();
+    void DeskSound(const FName Id);
+    TWeakObjectPtr<class UAudioComponent> PlaybackVoice;
+    int32 ReplyLine=-1;
+    double ReplyUntil=0.;
     int32 UpgradeTo=2;
     int32 BagPick=INDEX_NONE,WearPick=INDEX_NONE;
     bool bItemInfo=false;
@@ -141,6 +155,10 @@ public:
     void AudioBench();
     void RivalBench();
     void FogBench();
+    void WatchBench();
+    void FabricationBench();
+    void WatchSaveBench();
+    void WatchRouteBench();
     void CareerBench();
     void DisplayBench();
     void FieldKitBench();
@@ -238,6 +256,11 @@ public:
     FVector2D QuickAt=FVector2D::ZeroVector;
     float QuickWidth=0;
     bool OverQuick(FVector2D Point)const;
+    FVector2D SafeAt=FVector2D::ZeroVector;
+    float SafeSide=0;
+    FFogGrid SafeBoard{1,0};
+    int32 SafeCellAt(FVector2D Point)const;
+    FFogTile SafeDrop(int32 Kind,int32 Hovered)const;
     bool Dragging()const{return DragIndex!=INDEX_NONE||DragQuick!=INDEX_NONE||DragWear!=INDEX_NONE;}
     FIntPoint GrabCell=FIntPoint::ZeroValue;
     bool bTurnTile=false;
@@ -247,7 +270,7 @@ public:
     int32 DropAt(FVector2D Point)const;
     bool AtWearSlot(FVector2D Point,int32 Kind)const;
     void DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float Y,float Side,int Selected,
-        FLinearColor Tint,bool Interactive=true);
+        FLinearColor Tint,bool Interactive=true,int32 BaseCells=INDEX_NONE);
     void DrawTile(const FFogTile& Tile,int WidthInCells,float X,float Y,float Side,bool Selected,bool Hover,bool Drifting);
     void Stockroom(ARidgeController* PC);
     void Outfit(ARidgeController* PC);
@@ -260,6 +283,14 @@ public:
     void EnterFog(ARidgeController* PC);
     void Depot(ARidgeController* PC);
     void Departure(ARidgeController* PC);
+    void WorkDesk(ARidgeController* PC);
+    void NightDesk(ARidgeController* PC);
+    void NightScene(int32 Bits,float X,float Y,float W,float H);
+    UPROPERTY(Transient) TObjectPtr<class USceneCaptureComponent2D> BerthLens;
+    UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> BerthSurface;
+    UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMeshComponent>> BerthObjects;
+    UPROPERTY(Transient) TObjectPtr<class UPointLightComponent> TunerLight;
+    int32 BerthState=-1;
     void LinePlan(ARidgeController* PC);
     void LineDisplay(ARidgeController* PC,AFogRun* Run);
     void DirectionCue(ARidgeController* PC,AFogRun* Run);
@@ -272,6 +303,7 @@ public:
     void PaperWindow(float X,float Y,float W,float H,const FString& Name,const FString& Code);
     void FogField(ARidgeController* PC,AFogRun* Run);
     void FieldKit(ARidgeController* PC,AFogRun* Run);
+    void PouchStrip(ARidgeController* PC,AFogRun* Run,float B,float TopY,float Length);
     void QuickPanel(ARidgeController* PC,AFogRun* Run,float B,float T,float Length);
     void FogInventory(ARidgeController* PC,AFogRun* Run);
     void FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W,float H,bool bFull);

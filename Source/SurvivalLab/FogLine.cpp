@@ -1,5 +1,6 @@
 #include "FogCareer.h"
 #include "FogRun.h"
+#include "FogWatch.h"
 #include "FogPoint.h"
 #include "RidgeCharacter.h"
 #include "RidgeController.h"
@@ -99,7 +100,7 @@ bool AFogRun::MailAt(int32 Id)const
 }
 bool AFogRun::HasLoad(const FFogRunner& W)const
 {
-    return W.bMail||!W.Cargo.IsEmpty()||!W.Spares.IsEmpty()||W.bEcho||W.Order==2;
+    return (W.Id==0&&R().Watch.bCopied)||W.bMail||!W.Cargo.IsEmpty()||!W.Spares.IsEmpty()||W.bEcho||W.Order==2;
 }
 bool AFogRun::HasCargoSpace(const FFogRunner& W)const
 {
@@ -237,12 +238,16 @@ void AFogRun::TickLine(float Dt)
 int32 AFogRun::CourierBid(FFogRunner& W,float Reserve)const
 {
     const auto& S=R();const auto& L=S.Line;
-    if(L.bGone||Reserve<18||W.Link+W.Shield<27||W.Switches>4)return -1;
+    if(L.bGone)return INDEX_NONE;
+    // A carrier never takes a new unrelated errand halfway to a checkpoint.
     if(W.bMail)
     {
-        if(L.bVerified||Reserve<31||W.Link<40)return NearestGate(W);
+        if(L.bVerified||Reserve<31||W.Link<40||W.Switches>4)return NearestGate(W);
         return Fog::NextDesk(S,W);
     }
+    if(Reserve<18||W.Link+W.Shield<27||W.Switches>4)return INDEX_NONE;
+    const int Wanted=RestockKind(W);
+    if(Wanted>=0&&W.Count(Wanted)>0)return INDEX_NONE;
     // A public position is a sample, not a live tracking feed. A runner
     // visits it once. Subsequent route choices need a new broadcast.
     if(W.Id!=L.OperatorId||W.Decision==0||S.Elapsed<L.NextBid)return -1;
@@ -256,13 +261,23 @@ void AFogRun::RefreshRoute()
 {
     if(!bReady||!Player().Body.IsValid())return;
     const int Id=Objective();
-    Hint=Path.To(Player().Body->FootPoint(),Spot(Id),Id<Fog::West||Id>=Fog::FirstDrop,false);
+    const auto& Desk=FogWatch::Desk(R().MapId);
+    if(Id==Desk.Node)
+    {
+        // A crate can be opened from over a metre away. Finish this route
+        // at the operator's side of the bench, inside hand reach instead.
+        Hint=Path.To(Player().Body->FootPoint(),Desk.Approach(),false,false);
+        if(!Hint.IsEmpty()&&FVector::Dist2D(Hint.Last(),Desk.Approach())<=48.)Hint.Last()=Desk.Approach();
+    }
+    else Hint=Path.To(Player().Body->FootPoint(),Spot(Id),Id<Fog::West||Id>=Fog::FirstDrop,false);
     NextHint=R().Elapsed+.42f;
 }
 void AFogRun::Track(int32 Mode,int32 Mark,bool Manual)
 {
     if(!bReady||R().bEnded||Mode<0||Mode>7)return;
-    if(Mark!=-1&&(!Node(Mark)||Mark==Fog::Shuttle))return;
+    const bool IsWatch=Mark==FogWatch::Desk(R().MapId).Node;
+    if(IsWatch&&!FogWatch::CanMark(R(),Voyage->Ledger))return;
+    if(Mark!=-1&&!IsWatch&&(!Node(Mark)||Mark==Fog::Shuttle))return;
     auto& S=R();
     S.MarkNode=Mark;S.bManualTrack=Manual;S.bFork=false;
     S.Focus=Mode;RefreshRoute();

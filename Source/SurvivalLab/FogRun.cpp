@@ -1,4 +1,6 @@
 #include "FogRun.h"
+#include "FogWatch.h"
+#include "FogWorkshop.h"
 #include "FogCareer.h"
 #include "FogBasin.h"
 #include "Engine/StaticMeshActor.h"
@@ -25,6 +27,7 @@ AFogRun::AFogRun()
 AFogPoint* AFogRun::Node(int32 Id)const{return Points.FindRef(Id).Get();}
 FVector AFogRun::Spot(int32 Id)const
 {
+    if(Id==FogWatch::Desk(R().MapId).Node)return FogWatch::Desk(R().MapId).Point();
     if(Id==Fog::Broadcast)return R().Line.Echo;
     if(Id==Fog::Forecast)return SupplyLocation();
     if(const auto* P=Node(Id))return P->GetActorLocation();
@@ -79,11 +82,13 @@ void AFogRun::BeginPlay()
         }
         if(!Water[0].IsValid()||!Water[1].IsValid()||Water[0]==Water[1])bMapFault=true;
     }
+    if(!bMapFault)BuildWatch(Field);
     if(bMapFault){UE_LOG(LogTemp,Error,TEXT("Invalid field, stations or meshes for %s."),*GetWorld()->GetMapName());return;}
     Path.Gather(GetWorld(),Field==1);
 }
 void AFogRun::EndPlay(const EEndPlayReason::Type Why)
 {
+    if(IsValid(WatchVoice))WatchVoice->Stop();
     if(IsValid(RotorSound))RotorSound->Stop();
     if(IsValid(AirSound))AirSound->Stop();
     if(Voyage&&Voyage->ActiveRun.Get()==this)Voyage->ActiveRun.Reset();
@@ -133,12 +138,8 @@ void AFogRun::MakeCache(int32 Id,const FVector& At)
         if(Round.bIntroduction)C.Contents[1]=3;
         else {C.Contents.SetNum(2);C.Contents[1]=Random.RandRange(0,1);}
     }
-    if(Id==24||Id==25)C.Contents[0]=1;
-    if(Id==1||Id==6||Id==10||Id==13)C.Contents[0]=0;
-    if(Id==2||Id==5||Id==14||Id==27)C.Contents[0]=3;
-    if(Id==8||Id==11||Id==18||Id==21)C.Contents[0]=2;
-    if(Id==20||Id==17||Id==30)C.Contents[0]=4;
-    if(Id==28||Id==29||Id==31)C.Contents[0]=5;
+    const int Packed=FogWorks::Specialty(Id);
+    if(Packed>=0)C.Contents[0]=Packed;
     if(Bonus>=4)C.Contents[0]=7;
     C.Contents.Sort([](int32 A,int32 B){return Fog::Goods(A).Value>Fog::Goods(B).Value;});
 }

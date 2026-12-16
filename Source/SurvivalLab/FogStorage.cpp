@@ -12,7 +12,7 @@ namespace FogStore
         static const FIntPoint Equipment[]={{4,2},{2,3},{2,2},{3,2},{2,2},{1,2},{2,1},{2,2}};
         static_assert(UE_ARRAY_COUNT(Equipment)==Slots&&UE_ARRAY_COUNT(Goods)==Gear);
         if(Id<0||Id>=Kinds)return FIntPoint(0,0);
-        FIntPoint D=Id<Gear?Goods[Id]:IsGear(Id)?Equipment[SlotOf(Id)]:
+        FIntPoint D=(Id==Cloth||Id==Regulator)?FIntPoint(2,1):Id<Gear?Goods[Id]:IsGear(Id)?Equipment[SlotOf(Id)]:
             (IsMag(Id)||Id==Water||Id==Belt)?FIntPoint(1,2):Id==Mail?FIntPoint(2,1):FIntPoint(1,1);
         if(Turned)Swap(D.X,D.Y);
         return D;
@@ -30,6 +30,11 @@ namespace FogStore
         {
             static constexpr float Extra[]={.43f,.72f,1.55f,.59f,.39f,.11f,.18f,.36f};
             return Kg[SlotOf(Id)]+Extra[SlotOf(Id)]*(GradeOf(Id)-1);
+        }
+        if(IsPart(Id))
+        {
+            static constexpr float Weights[]={.68f,.25f,1.24f,.63f};
+            return Weights[Id-Parts];
         }
         if(IsMag(Id))return .19f+.014f*Rounds(Id);
         if(IsBox(Id))return .014f*Rounds(Id);
@@ -64,6 +69,7 @@ namespace FogStore
     {
         if(Id>=0&&Id<Gear)return Id;
         if(IsGear(Id))return OutfitModel(SlotOf(Id),GradeOf(Id));
+        if(IsPart(Id))return 43+Id-Parts;
         if(IsMag(Id))return 22;
         if(IsBox(Id))return 23;
         return Id==Water?24:Id==Patch?25:Id==Belt?22:Id==Echo?7:Id==Mail?15:-1;
@@ -82,6 +88,11 @@ namespace FogStore
     {
         if(Id>=0&&Id<Device)return Fog::Goods(Id).Title;
         if(Id>=Device&&Id<Gear)return Fog::Recipe(Id-Device).Name;
+        if(IsPart(Id))
+        {
+            static const TCHAR* PartsName[]={TEXT("耐磨布卷"),TEXT("密封扣组"),TEXT("稳压模块"),TEXT("校准镜组")};
+            return PartsName[Id-Parts];
+        }
         if(IsGear(Id))return Variant(SlotOf(Id),GradeOf(Id));
         if(IsMag(Id))return FString::Printf(TEXT("弹匣  %d / 12"),Rounds(Id));
         if(IsBox(Id))return FString::Printf(TEXT("散装弹药  × %d"),Rounds(Id));
@@ -121,6 +132,11 @@ namespace FogStore
     {
         if(Id>=0&&Id<Device)return Fog::Goods(Id).Value;
         if(Id>=Device&&Id<Gear)return 240+65*(Id-Device);
+        if(IsPart(Id))
+        {
+            static constexpr int Prices[]={200,320,610,490};
+            return Prices[Id-Parts];
+        }
         if(IsGear(Id))return Price(SlotOf(Id))*GradeOf(Id)*3/10;
         return IsMag(Id)?24+4*Rounds(Id):IsBox(Id)?4*Rounds(Id):0;
     }

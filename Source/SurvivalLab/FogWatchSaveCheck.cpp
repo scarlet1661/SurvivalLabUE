@@ -1,0 +1,133 @@
+#include "RidgeController.h"
+#include "FogWatch.h"
+#include "FogWorkshop.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/CommandLine.h"
+#include "Misc/SecureHash.h"
+
+#if !UE_BUILD_SHIPPING
+// CallOld uses actual files produced by the 0.9 executable, copied under a
+// fresh test suffix by the harness. CallFault only writes to its empty slots.
+void ARidgeController::WatchSaveBench()
+{
+    auto* V=Voyage();
+    const auto* Cmd=FCommandLine::Get();
+    const bool Fault=FParse::Param(Cmd,TEXT("RidgeCallFault"));
+    const bool Cold=FParse::Param(Cmd,TEXT("RidgeCallOldRead"));
+    auto Guard=[&](bool Good,const FString& Text)
+    {
+        Require(Good,Text);
+        if(!Good)EndBench();
+        return Good;
+    };
+    if(!Guard(V->SlotName(0).StartsWith(Fault?TEXT("Test_Fog_CallFault_"):TEXT("Test_Fog_CallOld_"))&&
+        V->SlotName(1)!=V->SlotName(0)&&!InFog(),TEXT("test slot boundary for legacy and failure cases")))return;
+    auto Read=[&](int I){return Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(I),0));};
+    auto Reload=[&](){auto* Fresh=NewObject<UFogVoyage>(V->GetOuter());Fresh->Load();return Fresh;};
+    auto Raw=[&](int I)
+    {
+        TArray<uint8> Bytes;
+        UGameplayStatics::LoadDataFromSlot(Bytes,V->SlotName(I),0);
+        return Bytes;
+    };
+    auto Backup=[&](int I,const TArray<uint8>& Bytes)
+    {
+        uint8 Digest[16];FMD5 Hash;Hash.Update(Bytes.GetData(),Bytes.Num());Hash.Final(Digest);
+        return V->SlotName(I)+TEXT("_Before1740_")+BytesToHex(Digest,16);
+    };
+    if(!Fault)
+    {
+        const auto& L=V->Ledger;
+        if(!Guard(V->Slot>=0&&!V->bWriteBlocked&&L.Placed()&&!L.Journal&&!L.Workshop&&
+            L.Parts==TArray<int32>{0,0,0,0}&&L.Recipe==(Cold?109:INDEX_NONE),TEXT("real v4 ledger has no unearned workshop or journal")))return;
+        for(int I=0;I<2;++I)
+        {
+            const auto* D=Read(I);
+            const bool Fresh=Cold&&I==V->Slot;
+            if(!Guard(D&&D->Format==(Fresh?5:4)&&D->Stamp==(Fresh?D->Ledger.Key():D->Ledger.V4Key())&&
+                D->Ledger.Revision==L.Revision-int(I!=V->Slot)&&D->Ledger.Placed(),
+                TEXT("independently verify real on-disk version, layout and revision")))return;
+        }
+        const auto Compare=Read(Cold?1-V->Slot:V->Slot)->Ledger;
+        if(!Cold)
+        {
+            const TArray<uint8> Originals[]={Raw(0),Raw(1)};
+            if(!Guard(V->PinRecipe(109),TEXT("pin one new recipe to exercise the v4 commit path")))return;
+            for(int I=0;I<2;++I)
+            {
+                TArray<uint8> Copy;
+                if(!Guard(Originals[I].Num()>1000&&UGameplayStatics::LoadDataFromSlot(Copy,Backup(I,Originals[I]),0)&&Copy==Originals[I],
+                    TEXT("byte identical archive for each v4 save")))return;
+            }
+        }
+        FFogLedger Result=L;Result.Revision--;
+        if(!Guard(Result.V4Key()==Compare.V4Key()&&Result.Shelves==Compare.Shelves&&Result.Contents()==Compare.Contents()&&
+            Result.Credits==Compare.Credits&&Result.LineRuns==Compare.LineRuns&&Result.Returns==Compare.Returns&&
+            L.Recipe==109&&V->Selected.Empty(),TEXT("only revision and pin change; old items, cells, cash and route counters unchanged")))return;
+        EndBench();return;
+    }
+    if(!Guard(V->Slot==-1&&!V->bWriteBlocked&&!UGameplayStatics::DoesSaveGameExist(V->SlotName(0),0)&&
+        !UGameplayStatics::DoesSaveGameExist(V->SlotName(1),0),TEXT("fault injection refuses nonempty profiles")))return;
+    auto Write=[&](int I,const FFogLedger& Data,int Version,const FString& Digest)
+    {
+        auto* Out=NewObject<UFogSave>();
+        Out->Format=Version;Out->Ledger=Data;Out->Stamp=Digest;
+        return UGameplayStatics::SaveGameToSlot(Out,V->SlotName(I),0);
+    };
+    FFogLedger Prior;
+    Prior.Credits=4000;Prior.Stock[0]=4;Prior.Revision=5;Prior.Returns=2;Prior.Expeditions=2;Prior.Arrange();
+    const auto Pin=FogStore::Kind(FogStore::Pack,2);
+    for(int Format=1;Format<=4;++Format)
+    {
+        auto Unsigned=Prior;
+        Unsigned.LineRuns=Format==3?1:0;
+        Unsigned.Journal=15;Unsigned.Recipe=109;Unsigned.Workshop=3;Unsigned.Parts[2]=12;
+        const auto Original=Format==1?Unsigned.OldKey():Format==4?Unsigned.V4Key():Unsigned.LegacyKey();
+        if(!Guard(Write(0,Unsigned,Format,Original),TEXT("isolated unsigned fixture written")))return;
+        auto* Legacy=Reload();const auto& L=Legacy->Ledger;
+        if(!Guard(Legacy->Slot==0&&L.Revision==5&&L.Stock[0]==4&&L.Journal==0&&L.Recipe==-1&&L.Count(FogStore::Regulator)==0&&
+            L.Workshop==0&&L.LineRuns==int(Format==3)&&L.Placed(),FString::Printf(TEXT("format %d ignores data outside its digest"),Format)))return;
+    }
+    auto* Migration=Reload();
+    const auto A=Raw(0);
+    const auto Protected=Backup(0,A);
+    const TArray<uint8> InvalidCopy={24,3,5};
+    if(!Guard(!UGameplayStatics::DoesSaveGameExist(Protected,0)&&UGameplayStatics::SaveDataToSlot(InvalidCopy,Protected,0)&&
+        !Migration->Fabricate(100,5)&&Migration->Ledger.Stock[0]==4&&Raw(0)==A&&!UGameplayStatics::DoesSaveGameExist(V->SlotName(1),0),
+        TEXT("wrong archive bytes stop the first migration before any debit or overwrite")))return;
+    if(!Guard(UGameplayStatics::SaveDataToSlot(A,Protected,0)&&Migration->Fabricate(100,5)&&Migration->Ledger.Credits==3965&&
+        Migration->Ledger.Count(FogStore::Cloth)==1,TEXT("retry after archive correction pays once")))return;
+    auto* Stale=Reload();auto* Winner=Reload();
+    if(!Guard(Winner->Fabricate(100,6)&&!Stale->Fabricate(100,6)&&Stale->Ledger.Count(0)==2&&Stale->Ledger.Credits==3965&&
+        Reload()->Ledger.Count(FogStore::Cloth)==2&&!Winner->Fabricate(100,6),
+        TEXT("two windows and replay cannot spend a single revision twice")))return;
+    const auto Good=Winner->Ledger;
+    for(int Damage=0;Damage<4;++Damage)
+    {
+        auto Broken=Good;
+        if(Damage==0)Broken.Parts[0]=22;
+        if(Damage==1)Broken.Workshop=1;
+        if(Damage==2)Broken.Recipe=Pin;
+        if(Damage==3)Broken.Journal=15;
+        Broken.Arrange();
+        if(!Guard(Broken.Placed()&&Broken.Key()!=Good.Key()&&Write(0,Broken,5,Good.Key())&&
+            Reload()->Ledger.Revision==6,FString::Printf(TEXT("new field %d participates in digest; surviving peer wins"),Damage)))return;
+    }
+    auto Conflict=Good;Conflict.Credits+=1;
+    if(!Guard(Write(0,Good,5,Good.Key())&&Write(1,Conflict,5,Conflict.Key()),TEXT("same-generation fork created only under test prefix")))return;
+    const auto LeftFile=Raw(0),RightFile=Raw(1);
+    auto* Fork=Reload();
+    if(!Guard(!Fork->PinRecipe(110)&&!Fork->RepairRadio()&&Raw(0)==LeftFile&&Raw(1)==RightFile,
+        TEXT("never overwrite divergent peers of the same generation")))return;
+    auto Invalid=Good;Invalid.Journal=FogWatch::Reply;
+    auto BadBits=Good;BadBits.Workshop=4;
+    auto WrongParts=Good;WrongParts.Parts.Add(1);
+    auto BadPin=Good;BadPin.Recipe=111;
+    if(!Guard(!Invalid.Valid()&&!BadBits.Valid()&&!WrongParts.Valid()&&!BadPin.Valid()&&
+        Write(0,Invalid,5,Invalid.Key())&&Write(1,BadBits,5,BadBits.Key()),TEXT("structural guards reject impossible signed progress")))return;
+    auto* Damaged=Reload();
+    if(!Guard(Damaged->bWriteBlocked&&Damaged->bPractice&&!Damaged->PinRecipe(110)&&!Damaged->Fabricate(100,0)&&
+        Damaged->Ledger.Total()==0,TEXT("two invalid slots permit practice without overwriting or gifting starter equipment")))return;
+    EndBench();
+}
+#endif

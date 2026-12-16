@@ -129,11 +129,12 @@ int32 AFogRun::Objective()const
 FString AFogRun::Prompt()const
 {
     const auto& Ch=Player();
+    if(Ch.Activity==EFogActivity::Transcribe)return R().MapId?TEXT("拓印回执     F  取消"):TEXT("抄录频段     F  取消");
     if(Ch.Activity==EFogActivity::Search)return TEXT("搜索中     F  取消");
     if(Ch.Activity==EFogActivity::Mend)return TEXT("正在急救");
     if(Ch.Activity==EFogActivity::Charge)return TEXT("更换弹匣");
     const int32 Id=Near(Ch);
-    if(Id<0)return {};
+    if(Id<0)return WatchPrompt();
     if(auto* Case=R().Cache(Id))
     {
         if(Case->bSearched&&Case->ClaimedBy<0&&(Case->Equipment&Ch.MissingGear()))
@@ -176,6 +177,7 @@ FString AFogRun::Prompt()const
 void AFogRun::Abort(FFogRunner& Who)
 {
     if(auto* C=R().Cache(Who.ActivityNode);C&&C->ClaimedBy==Who.Id)C->ClaimedBy=-1;
+    if(Who.Activity==EFogActivity::Transcribe&&Who.Body.IsValid())Who.Body->Pose.DeskReach=0;
     Who.ClearAction();
 }
 bool AFogRun::EquipFound(int32 NodeId,uint8 Requested)
@@ -249,10 +251,12 @@ void AFogRun::Use(int32 Id)
     if(Who.Activity!=EFogActivity::None){Abort(Who);Notify(Id,TEXT("操作已取消。"));return;}
     const int32 Index=Near(Who);
     auto& S=R();
+    if(Id==0&&Index<0&&Transcribe())return;
     if(Index<0){Notify(Id,TEXT("靠近物资箱或终端再按 F。"));return;}
     Ch->MulticastCollect();
     if(auto* C=S.Cache(Index))
     {
+        if(Id==0&&C->bSearched&&C->ClaimedBy<0)NoteSearch();
         if(C->Contents.IsEmpty()&&!MailAt(Index)&&!C->Equipment&&C->Extras.IsEmpty()){Notify(Id,TEXT("物资已被取走。"));Who.Visited.Add(Index);return;}
         if(C->ClaimedBy>=0&&C->ClaimedBy!=Id){Notify(Id,TEXT("已有行动员正在搜索。"));return;}
         if(!C->bSearched)
@@ -321,6 +325,10 @@ void AFogRun::FinishSearch(FFogRunner& Who,int32 Single)
     if(!C||!C->bSearched||C->Contents.IsEmpty())return;
     if(!Who.bHasPack){Notify(Who.Id,TEXT("请先装备背包。"));return;}
     const int32 Initial=Who.Value();
+    const int Needed=RestockKind(Who);
+    // Inspect only this opened container, in reach. A requested part takes
+    // precedence over general resale value. Leave the rest in the box.
+    if(Single<0&&Needed>=0&&!Who.Count(Needed)&&C->Contents.Contains(Needed)&&CanTake(Who,Needed))Single=Needed;
     int Taken=0;
     bool Discovered=false;
     for(int I=0;I<C->Contents.Num();)
@@ -344,6 +352,11 @@ void AFogRun::FinishSearch(FFogRunner& Who,int32 Single)
         if(Single>=0)break;
     }
     Who.Visited.Add(Id);Who.Collected+=Taken;
+    if(Taken&&Needed>=0&&Who.Count(Needed))
+    {
+        Who.NextPlan=0;
+        UE_LOG(LogTemp,Display,TEXT("FOG_RESTOCK runner=%d wanted=%d source=%d remaining=%d t=%.2f"),Who.Id,Needed,Id,C->Contents.Num(),R().Elapsed);
+    }
     if(!Taken){Notify(Who.Id,TEXT("背包空间不足，按 Tab 整理。"));return;}
     if(auto* P=Node(Id))P->ShowStock(*C,Id>=Fog::FirstDrop&&!C->bSupply);
     if(Discovered)Stamp(Who,*C);

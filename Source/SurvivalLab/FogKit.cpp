@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogWorkshop.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "FogRun.h"
@@ -6,7 +7,7 @@
 #include "FogStyle.h"
 
 // The three views (field, kit and inspection) share one wardrobe and inventory.
-// Project the animated mannequin before routing the leaders to the slot column.
+// Use a fixed inspection pose and project the anchors again after each manual rotation.
 void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
 {
     using namespace FogStyle;
@@ -18,8 +19,9 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     const int Med=Bag->Pieces(ERidgeItem::Patch),Water=Bag->Pieces(ERidgeItem::Canteen);
     const bool Health=PC->Page==EFogPage::Health;
     const float X=(Width-1298)*.5f,Y=(Height-706)*.5f,T=Y+91;
-    const float A=X+19,E=X+428,R=X+675,B=X+966;
-    const float Centre=A+185;
+    const float A=X+19,E=X+428;
+    const float Centre=Health?A+185:X+309;
+    const float StandX=Centre-185;
     const auto& S=Run->R();
     PaperWindow(X,Y,1298,706,Health?TEXT("健康"):TEXT("随身装备"),
         FString::Printf(TEXT("%s     /     %s"),S.MapId==1?TEXT("沉泵湾"):TEXT("北岭转运站"),*Fog::Time(Run->TimeLeft())));
@@ -28,20 +30,20 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     Box(X+1113,Y+18,161,42,Health?TEXT("B   关闭"):TEXT("Tab   关闭"),Health?EKeys::B:EKeys::Tab);
 
     if(PC->bFitDrag&&CursorPos.X>=0&&CursorPos.Y>=0)PC->MoveFitDrag(CursorPos);
-    Buttons.Add({{A,T},{394,583},EKeys::F12});
-    Wash(A,T,390,580,Shade,Carbon,true);
-    for(int I=0;I<21;++I)
+    Buttons.Add({{Health?A:X+140,T},{Health?394.:356.,583},EKeys::F12});
+    Wash(A,T,Health?390:1260,580,Shade,Carbon,true);
+    if(Health)for(int I=0;I<21;++I)
     {
         const float Baseline=T+49+I*24;
-        Panel(A+10,Baseline,I%5==0?14:5,1,I%5?Rule:Opacity(Ash,.43f));
-        Panel(A+376-(I%5==0?9:0),Baseline,I%5==0?14:5,1,Rule);
+        Panel(StandX+10,Baseline,I%5==0?14:5,1,I%5?Rule:Opacity(Ash,.43f));
+        Panel(StandX+376-(I%5==0?9:0),Baseline,I%5==0?14:5,1,Rule);
     }
-    Type(Ch->IsSilver()?TEXT("SILVER H"):TEXT("行动员    /    06"),A+14,T+20,164,16,Paper,Heavy);
-    Type(FString::Printf(TEXT("%.1f kg"),Rig.Load()),A+248,T+20,124,17,Ash,Dial,1);
+    Type(Ch->IsSilver()?TEXT("SILVER H"):TEXT("行动员    /    06"),StandX+(Health?14:33),T+20,164,16,Paper,Heavy);
+    Type(FString::Printf(TEXT("%.1f kg"),Rig.Load()),StandX+(Health?248:228),T+20,124,17,Ash,Dial,1);
     FVector2D Anchor[FogStore::Slots]{};
     OutfitSubject(PC,Centre,T+284,527,Anchor);
-    Glyph(Icon::Mouse,A+72,T+550,20,PC->bFitDrag?Warm:Ash);
-    Type(TEXT("拖动旋转     /     Home  复位"),A+101,T+561,261,15,Ash);
+    Glyph(Icon::Mouse,StandX+72,T+550,20,PC->bFitDrag?Warm:Ash);
+    Type(TEXT("拖动旋转     /     Home  复位"),StandX+101,T+561,261,15,Ash);
     if(Health)
     {
         Type(TEXT("身体状态"),E+23,T+21,223,22,Ivory,Heavy);
@@ -97,154 +99,332 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     const bool CanDiscard=K>=0&&K!=FogStore::Echo&&K!=FogStore::Belt&&!(Worn&&Locked);
     const bool CanUse=Worn?Tier>0&&!Locked&&Slot!=FogStore::Pack:
         Gear?!Locked&&Rig.Rank[Slot]!=Rank:Quick?W.bHasPack:Ammo||Goods||Drink||Heal;
-    Type(TEXT("穿戴"),E,T+15,96,20,Ivory,Heavy);
-    Type(W.Module>=0?Fog::Recipe(W.Module).Name:TEXT(""),E+91,T+15,128,15,Ash,Body,1);
-    constexpr int Order[]={FogStore::Helmet,FogStore::Headset,FogStore::Mask,FogStore::Pack,
-        FogStore::Vest,FogStore::Rig,FogStore::Primary,FogStore::Safe};
-    static_assert(UE_ARRAY_COUNT(Order)==FogStore::Slots);
-    const float Step=68;
-    // Keep slots stable while the body rotates. A near-socket hover is a
-    // highlight only: dragging anywhere on the model must still rotate it.
+    // The figure is the junction. Wearables sit on its left, containers on
+    // its right. Each grid shares the origin, border and hit region of its owner.
+    using namespace FogStore;
+    const int PackRank=Rig.Rank[FogStore::Pack],RigRank=Rig.Rank[FogStore::Rig],SafeRank=Rig.Rank[FogStore::Safe];
+    const int PocketSpace=RigCells(RigRank);
+    const bool Legacy=!SafeRank&&(PC->Voyage()->Ledger.Locker||S.bPractice);
+    const int BaseSpace=W.bHasPack?PackSize(PackRank):0;
+    const int Extra=FMath::Max(0,Grid.Capacity-BaseSpace);
+    const int Rows=FMath::Max(1,FMath::DivideAndRoundUp(Grid.Capacity,Grid.Width));
+    const float Cell=FMath::Min(56.f,FMath::FloorToFloat(282.f/Rows));
+    const float U=X+500,M=517,Right=X+1030,Wide=249;
+    const float GX=U+360-Cell*Grid.Width*.5f,GY=T+153-Cell*Rows*.5f;
+    const float QT=T+316,ST=T+455;
+    const int BodySlots[]={Helmet,Headset,Mask,Vest,Primary};
+    struct FMount {float X,Y,W,H; FLinearColor Color;};
+    FMount Mount[Slots];
+    for(int J=0;J<5;++J)Mount[BodySlots[J]]={A,T+J*118.f,117.f,108.f,Steel};
+    Mount[FogStore::Pack]={U,T,M,306,Moss};
+    Mount[FogStore::Rig]={U,QT,M,129,Steel};
+    Mount[FogStore::Safe]={U,ST,M,125,Brass};
+    const int QK=Quick?FogStore::Rig:INDEX_NONE;
+    const int Source=Worn?PC->WearPick:InBag?FogStore::Pack:QK;
     int Hot=INDEX_NONE;
-    double Nearest=14.*14.;
-    for(int J=0;J<FogStore::Slots;++J)
+    double NearSq=14.*14.;
+    for(int I=0;I<Slots;++I)
     {
-        const int I=Order[J];
-        if(Over(E,T+38+Step*J,220,61)){Hot=I;break;}
-        if(PC->bFitDrag||!Rig.Rank[I])continue;
-        const double Dist=(CursorPos-Anchor[I]).SizeSquared();
-        if(Dist<Nearest){Hot=I;Nearest=Dist;}
+        const auto& Boxed=Mount[I];
+        if(Over(Boxed.X,Boxed.Y,Boxed.W,Boxed.H)){Hot=I;break;}
+        if(!Rig.Rank[I]||PC->bFitDrag)continue;
+        const double D2=(CursorPos-Anchor[I]).SizeSquared();
+        if(D2<NearSq){Hot=I;NearSq=D2;}
     }
-    if(Hot<0)Hot=InBag?Slot:PC->WearPick;
-    // Draw the selected path last so a crossing never covers the highlighted socket.
-    for(int Pass=0;Pass<=1;++Pass)for(int J=0;J<FogStore::Slots;++J)
+    if(Hot<0)Hot=Source;
+    const bool Dropping=Dragging()&&Source>=0;
+    auto Focused=[&](int I){return Hot==I||(Dropping&&Source==I);};
+    auto Container=[](int I){return I==FogStore::Pack||I==FogStore::Rig||I==FogStore::Safe;};
+    auto AccentFor=[&](int I)
     {
-        const int I=Order[J],Grade=Rig.Rank[I];
-        const float H=T+38+Step*J;
-        const bool Target=InBag&&Slot==I;
-        const bool Focus=Hot==I;
-        if(Focus!=bool(Pass))continue;
-        const auto Base=J<3?Steel:J<6?Moss:Brass;
-        const auto Accent=Target?Moss:Focus?Warm:Grade?Base:Ash;
-        const float Mid=H+30;
-        if((Grade||Focus)&&Anchor[I].X>A&&Anchor[I].X<E)
+        if(Focused(I))return Warm;
+        if(I==Slot&&InBag)return Moss;
+        if(!Rig.Rank[I]&&I!=FogStore::Rig&&!(I==FogStore::Safe&&Legacy))return Ash;
+        return Mount[I].Color;
+    };
+    // Project anchors every frame, including during manual rotation. End the
+    // line at the model plate, never in the middle of a draggable cell.
+    for(int Pass=0;Pass<2;++Pass)for(int I=0;I<Slots;++I)
+    {
+        const auto& Rec=Mount[I];
+        const bool Focus=Focused(I),ToRight=Container(I);
+        if(bool(Pass)!=Focus)continue;
+        const bool Pocket=I==FogStore::Rig&&!RigRank;
+        if(!Rig.Rank[I]&&!Pocket&&!Focus)continue;
+        if(I==FogStore::Safe&&!SafeRank)continue;
+        FVector2D P=Anchor[I];
+        if(Pocket)P=Anchor[FogStore::Safe]+FVector2D(3,13);
+        if(P.X<X+123||P.X>U||P.Y<T||P.Y>T+580)continue;
+        const float Dest=ToRight?Rec.X:Rec.X+Rec.W;
+        const float Mid=Rec.Y+Rec.H*.5f;
+        const float Sign=ToRight?1.f:-1.f;
+        const float End=Dest-17*Sign;
+        const float Fan=FMath::Clamp(float(FMath::Abs(End-P.X))*.25f,7.f,39.f);
+        const float Knee=P.X+Fan*Sign;
+        const float Bend=P.Y+FMath::Clamp(float(Mid-P.Y)*.23f,-Fan,Fan);
+        auto Stroke=[&](FLinearColor Hue,float Weight)
         {
-            const auto P=Anchor[I];
-            const auto Hue=Opacity(Accent,Focus?.98f:Hot>=0?.09f:.34f);
-            const float Weight=Focus?2.f:1.f;
-            // Fan out immediately; avoid eight lines sharing the same
-            // horizontal track across the face of a prone character.
-            const float Port=E-17.f;
-            const float DX=Port-P.X,DY=Mid-P.Y;
-            const float Spread=FMath::Clamp(DX*.38f,0.f,55.f);
-            const float Turn=P.X+Spread;
-            const float Lane=P.Y+FMath::Clamp(DY*.49f,-Spread*1.62f,Spread*1.62f);
-            if(Focus)
+            Ink(P.X,P.Y,Knee,Bend,Hue,Weight);
+            Ink(Knee,Bend,End,Mid,Hue,Weight);
+            Ink(End,Mid,Dest,Mid,Hue,Weight);
+        };
+        const auto Hue=AccentFor(I);
+        if(Focus)Stroke(Carbon,4);
+        const float Gain=Focus?1.f:Hot>=0?.105f:ToRight?.55f:.20f;
+        Stroke(FLinearColor(Hue.R*Gain,Hue.G*Gain,Hue.B*Gain),Focus?2.2f:ToRight?1.35f:1.f);
+        const float D=Focus?6:ToRight?4:2.4f;
+        Panel(P.X-D-1,P.Y-D-1,D*2+2,D*2+2,Carbon);
+        Panel(P.X-D,P.Y-D,D*2,D*2,Opacity(Hue,Hot<0||Focus?1.f:.58f));
+        if(ToRight||Focus)Panel(P.X-D+2,P.Y-D+2,D*2-4,D*2-4,Carbon);
+        Panel(Dest-3,Mid-4,6,8,Hue);
+    }
+    auto Ticks=[&](float PX,float PY,int Level,FLinearColor Tone)
+    {
+        for(int J=0;J<3;++J)Panel(PX+J*7,PY,5,9,J<Level?Tone:Rule);
+    };
+    for(int I:BodySlots)
+    {
+        const auto& Rec=Mount[I];
+        const int Level=Rig.Rank[I];
+        const bool Focus=Focused(I);
+        const auto Tint=AccentFor(I);
+        const auto H=Rec.Y;
+        Wash(A,H,Rec.W,Rec.H,Focus?SelectedInk:Level?SteelPlate:Shade,Shade,true);
+        Panel(A+Rec.W-2,H,2,Rec.H,Focus?Tint:Level?Opacity(Tint,.5f):Rule);
+        Type(FogStore::Name(I),A+9,H+14,73,14,Focus?Warm:Ash);
+        if(Level)
+        {
+            Ticks(A+88,H+10,Level,Tint);
+            Model(OutfitModel(I,Level),A+25,H+21,67);
+            Type(Variant(I,Level),A+3,H+93,110,15,Paper,Heavy,.5f);
+            if(I==Primary)
             {
-                Ink(P.X,P.Y,Turn,Lane,Carbon,4.f);
-                Ink(Turn,Lane,Port,Mid,Carbon,4.f);
+                Panel(A+73,H+62,39,20,Veil);
+                Type(FString::Printf(TEXT("%d/12"),W.Charge),A+73,H+72,39,14,Paper,Dial,.5f);
             }
-            Ink(P.X,P.Y,Turn,Lane,Hue,Weight);
-            Ink(Turn,Lane,Port,Mid,Hue,Weight);
-            Ink(Port,Mid,E,Mid,Hue,Weight);
-            const float Node=Focus?6.f:3.5f;
-            Panel(P.X-Node,P.Y-Node,2*Node,2*Node,Carbon);
-            Panel(P.X-Node+1.5f,P.Y-Node+1.5f,2*Node-3,2*Node-3,Opacity(Accent,Focus||Hot<0?1.f:.4f));
-            if(Focus)Panel(P.X-2,P.Y-2,4,4,Carbon);
-            Panel(E-4,Mid-4,8,8,Accent);
-        }
-        Panel(E,H,220,61,Focus?SelectedInk:Grade?SteelPlate:Shade);
-        if(Focus||Grade)Panel(E,H,2,61,Accent);
-        Buttons.Add({{E,H},{220,61},EKeys::BackSpace,I});
-        if(Grade)
-        {
-            Model(FogStore::OutfitModel(I,Grade),E+6,H+1,59);
-            Type(FogStore::Variant(I,Grade),E+71,H+19,142,17,Ivory,Heavy);
-            const FString Sub=I==FogStore::Primary?FString::Printf(TEXT("%s     %d / 12"),FogStore::Name(I),W.Charge):
-                FString(FogStore::Name(I))+TEXT("   ·   ")+FogStore::Grade(Grade);
-            Type(Sub,E+71,H+43,143,14,Focus?Warm:Paper);
         }
         else
         {
-            Panel(E+17,H+12,37,37,Opacity(Rule,.62f));Panel(E+28,H+30,15,1,Accent);Panel(E+35,H+23,1,15,Accent);
-            Type(FogStore::Name(I),E+71,H+30,143,17,Focus?Warm:Ash);
+            Panel(A+49,H+55,18,1,Rule);Panel(A+58,H+46,1,18,Rule);
+            Type(TEXT("空槽"),A+3,H+92,110,14,Ash,Body,.5f);
         }
+        Buttons.Add({{A,H},{Rec.W,Rec.H},EKeys::BackSpace,I});
     }
-    Panel(R-14,T+3,1,570,Rule);
-    Type(TEXT("背包"),R,T+15,74,20,Ivory,Heavy);
-    Type(FString::Printf(TEXT("%d / %d 格"),Grid.Used(),Grid.Capacity),R+85,T+15,180,16,Ash,Body,1);
-    const int Rows=FMath::Max(1,(Grid.Capacity+Grid.Width-1)/Grid.Width);
-    const float Cell=FMath::Min(54.f,FMath::FloorToFloat(359.f/Rows));
-    const float Origin=R+(270-Cell*Grid.Width)*.5f;
-    Panel(R,T+39,270,359,Shade);
-    if(!W.bHasPack)
+    auto Frame=[&](int I,float WearWidth)
     {
-        Glyph(Icon::Bag,R+107,T+165,56,Faint);
-        Type(TEXT("未穿戴背包"),R,T+246,270,19,Paper,Heavy,.5);
+        const auto& Rec=Mount[I];
+        const auto Tint=AccentFor(I);
+        const bool Focus=Focused(I);
+        Wash(U,Rec.Y,M,Rec.H,Focus?SelectedInk:SteelPlate,Shade);
+        Panel(U,Rec.Y,3,Rec.H,Tint);
+        Panel(U,Rec.Y,M,1,Opacity(Tint,Focus?.95f:.33f));
+        Panel(U,Rec.Y+Rec.H-1,M,1,Opacity(Tint,Focus?.95f:.33f));
+        if(Focus)Panel(U+M-2,Rec.Y,2,Rec.H,Tint);
+        Panel(U-5,Rec.Y+Rec.H*.5f-5,10,10,Tint);
+        Panel(U-2,Rec.Y+Rec.H*.5f-2,4,4,Carbon);
+        Buttons.Add({{U,Rec.Y},{WearWidth,Rec.H},EKeys::BackSpace,I});
+    };
+    auto Join=[&](float From,float To,float PY,FLinearColor Hue)
+    {
+        if(To-From<8)return;
+        Panel(From,PY,To-From,1.5f,Hue);
+        Panel(To-2,PY-8,2,17,Hue);
+    };
+    Frame(FogStore::Pack,201);
+    const auto PackTint=AccentFor(FogStore::Pack);
+    Glyph(Icon::Bag,U+16,T+13,21,PackTint);
+    Type(TEXT("背包"),U+43,T+24,93,17,PackTint,Heavy);
+    if(PackRank)
+    {
+        Ticks(U+169,T+20,PackRank,PackTint);
+        Type(Variant(FogStore::Pack,PackRank),U+17,T+54,178,21,Ivory,Heavy);
+        Model(OutfitModel(FogStore::Pack,PackRank),U+30,T+67,147);
+        Join(U+174,GX-6,T+153,PackTint);
+        Type(FString::Printf(TEXT("%d / %d 格"),Grid.Used(),Grid.Capacity),U+17,T+229,176,21,Ivory,Heavy);
+        const FString Added=Extra?FString::Printf(TEXT("本体 %d   +  扩展 %d"),BaseSpace,Extra):
+            FString::Printf(TEXT("本体 %d 格"),BaseSpace);
+        Type(Added,U+17,T+254,178,15,Extra?Warm:Ash);
+        Meter(U+17,T+271,172,3,Bag->Kg()/FMath::Max(Bag->MaxKg,1.f),PackTint);
+        Type(FString::Printf(TEXT("%.1f / %.0f kg"),Bag->Kg(),Bag->MaxKg),U+17,T+289,180,15,Paper);
+        if(!SoundLayout)Type(TEXT("物资排布异常，请整理"),U+216,T+152,288,16,Alert,Body,.5f);
     }
-    else if(!SoundLayout)Type(TEXT("物资排布异常，请整理"),R,T+219,270,16,Alert,Body,.5);
     else
     {
-        Meter(R,T+405,270,3,Bag->Kg()/FMath::Max(Bag->MaxKg,1.f),Moss);
-        Type(FString::Printf(TEXT("%.1f  /  %.0f kg"),Bag->Kg(),Bag->MaxKg),R,T+427,156,16,Paper);
-        Type(Credit(W.Value()),R+142,T+427,128,16,W.Value()>0?Warm:Ash,Dial,1);
+        Glyph(Icon::Bag,U+54,T+93,98,Faint);
+        Type(TEXT("未穿戴背包"),U+13,T+226,176,18,Ash,Heavy,.5f);
+        Glyph(Icon::Grid,U+326,T+85,58,Faint);
+        Type(TEXT("暂无储物格"),U+214,T+171,285,21,Paper,Heavy,.5f);
+        Type(TEXT("穿上背包后展开"),U+214,T+204,285,16,Ash,Body,.5f);
     }
-    QuickPanel(PC,Run,B,T-292,307);
-    Panel(B,T+309,307,1,Rule);
-    Type(TEXT("行动物资"),B,T+333,131,17,Ivory,Heavy);
-    Type(FString::Printf(TEXT("%d 区    ·    %d 种"),W.CountAreas(),W.Variety()),B+144,T+333,161,15,Paper,Body,1);
-    Type(W.bEcho?TEXT("携带回声匣"):TEXT("无回声匣"),B,T+365,149,15,W.bEcho?Warm:Ash);
-    Type(W.Order==2?TEXT("联运已签收"):W.Order==1?TEXT("等待回执 B"):TEXT("联运未登记"),B+131,T+365,174,15,W.Order?Moss:Ash,Body,1);
-    if(W.bMail)Box(B,T+388,307,44,TEXT("8   放下中转箱"),EKeys::Eight);
-    else Type(TEXT("拖动放置    /    R  旋转物品"),B,T+415,297,15,Ash);
-
-    const float D=T+453;
-    const bool Info=PC->bItemInfo;
-    Wash(R,D,598,125,Info?SelectedInk:SteelPlate,Shade);
-    Panel(R,D,598,1,Info?Brass:Rule);
-    if(K>=0||Worn)
+    Frame(FogStore::Rig,130);
+    const auto RigTint=AccentFor(FogStore::Rig);
+    if(RigRank)
     {
-        if(K>=0||Tier)Model(Worn?FogStore::OutfitModel(Slot,Tier):FogStore::Model(K),R+3,D+6,101);
-        Type(Worn?FogStore::Variant(Slot,Tier):FogStore::Label(K),R+109,D+22,288,20,Ivory,Heavy);
-        const auto Dim=FogStore::Shape(K,InBag&&Grid.Tiles[Pick].bTurned);
-        FString Where=Worn?TEXT("穿戴"):Quick?(Rig.Rank[FogStore::Rig]?TEXT("胸挂"):TEXT("口袋")):TEXT("背包");
-        if(Gear||Worn)Where+=TEXT("   /   ")+FString(FogStore::Name(Slot));
-        else if(Ammo)Where+=TEXT("   /   快取");
-        else if(Goods)Where+=TEXT("   /   物资");
-        else Where+=Drink||Heal?TEXT("   /   补给"):TEXT("   /   随身");
-        if(K>=0)Where+=FString::Printf(TEXT("    %d×%d    %.2f kg"),Dim.X,Dim.Y,FogStore::Mass(K));
-        Type(Where,R+109,D+52,291,15,Paper);
+        Model(OutfitModel(FogStore::Rig,RigRank),U+12,QT+7,101);
+        Ticks(U+57,QT+106,RigRank,RigTint);
+    }
+    else
+    {
+        Glyph(Icon::Layers,U+31,QT+22,65,RigTint);
+        Type(TEXT("衣物自带"),U+7,QT+104,110,15,Paper,Heavy,.5f);
+    }
+    const float PouchX=U+135;
+    Type(RigRank?Variant(FogStore::Rig,RigRank):TEXT("衣服口袋"),PouchX,QT+25,159,19,Ivory,Heavy);
+    Type(FString::Printf(TEXT("%d / %d 格    ·    备用 %d 发"),Rig.Used(),PocketSpace,W.Bullets()),
+        PouchX+148,QT+25,220,16,RigTint,Heavy,1);
+    PouchStrip(PC,Run,PouchX,QT+49,368);
+    Join(U+106,PouchX-5,QT+76,RigTint);
+    Meter(PouchX,QT+112,QuickWidth-2,2,float(Rig.Used())/PocketSpace,RigTint,PocketSpace);
+
+    Frame(FogStore::Safe,211);
+    const auto SafeTint=AccentFor(FogStore::Safe);
+    const float VX=U+218;
+    if(SafeRank)
+    {
+        Model(OutfitModel(FogStore::Safe,SafeRank),U+6,ST+18,85);
+        Type(Variant(FogStore::Safe,SafeRank),U+91,ST+40,121,17,Ivory,Heavy);
+        Ticks(U+95,ST+62,SafeRank,SafeTint);
+        const int VaultCap=SafeCells(SafeRank);
+        SafeBoard=FFogGrid(SafeWidth(SafeRank),VaultCap);
+        if(ensure(SafeBoard.Restore(W.Vault)))
+        {
+            SafeSide=46;
+            SafeAt={VX,ST+(125-46*(VaultCap/SafeBoard.Width))*.5};
+            DrawGrid(PC,SafeBoard,SafeAt.X,SafeAt.Y,SafeSide,INDEX_NONE,SafeTint,false);
+            for(const auto& Obj:W.Vault)
+            {
+                const auto D=Shape(Obj.Kind,Obj.bTurned);
+                Buttons.Add({SafeAt+FVector2D(Obj.Cell%SafeBoard.Width,Obj.Cell/SafeBoard.Width)*SafeSide,
+                    {D.X*SafeSide,D.Y*SafeSide},EKeys::F11,Obj.Kind});
+            }
+        }
+        Join(U+168,VX-6,ST+66,SafeTint);
+        const float SX=U+369;
+        Type(FString::Printf(TEXT("%d / %d 格"),SafeBoard.Used(),VaultCap),SX,ST+32,136,19,SafeTint,Heavy);
+        Type(TEXT("撤离失败仍保留"),SX,ST+64,136,15,Paper);
+        Type(W.SafeCount()?TEXT("点击放回背包"):TEXT("拖入物资保护"),SX,ST+91,138,14,Ash);
+    }
+    else
+    {
+        Glyph(Icon::BoxLock,U+28,ST+36,55,Legacy?Brass:Faint);
+        Type(Legacy?TEXT("基地保险仓"):TEXT("保险箱空槽"),U+91,ST+43,118,18,Paper,Heavy);
+        Type(Legacy?TEXT("保一件物资"):TEXT("未穿戴"),U+91,ST+79,113,15,Ash);
+        const bool Saved=Legacy&&W.Protected>=0;
+        Panel(VX,ST+21,284,82,Shade);
+        if(Saved)
+        {
+            Model(FogStore::Model(W.Protected),VX+9,ST+26,69);
+            Type(FogStore::Label(W.Protected),VX+86,ST+44,179,18,Ivory,Heavy);
+            Type(TEXT("点击取消保护"),VX+86,ST+78,186,15,Ash);
+            Buttons.Add({{VX,ST+21},{284,82},EKeys::F11,W.Protected});
+        }
+        else Type(Legacy?TEXT("选中物资后按 Enter 保护"):TEXT("穿戴保险箱或解锁基地保险仓"),
+            VX+5,ST+62,274,16,Ash,Body,.5f);
+    }
+
+    // Show the selected item at full scale with its actual parent container.
+    // Action hit boxes stay stationary when a drag starts or a slot changes.
+    const bool Info=PC->bItemInfo;
+    const bool HasItem=K>=0||Worn;
+    const bool StoragePick=Worn&&Container(Slot);
+    Wash(Right,T,Wide,399,Info?SelectedInk:SteelPlate,Shade,true);
+    Panel(Right,T,Wide,2,Source>=0?Mount[Source].Color:Rule);
+    const float C=Right+13;
+    if(HasItem)
+    {
+        const auto ParentSlot=Worn?FString(TEXT("穿戴    /    "))+FogStore::Name(Slot):Quick?
+            (RigRank?Variant(FogStore::Rig,RigRank):FString(TEXT("衣服口袋"))):Variant(FogStore::Pack,PackRank);
+        Type(ParentSlot,C,T+22,223,15,Paper);
+        if(K>=0||Tier)Model(Worn?OutfitModel(Slot,Tier):FogStore::Model(K),Right+71,T+34,108);
+        else Glyph(Icon::Layers,Right+94,T+55,60,Faint);
+        Type(Worn?(Tier?Variant(Slot,Tier):FString(TEXT("空槽"))):FogStore::Label(K),C,T+160,223,20,Ivory,Heavy,.5f);
+        const auto Dim=Shape(K,InBag&&Grid.Tiles[Pick].bTurned);
+        if(K>=0)
+        {
+            const FString What=Gear?FString(FogStore::Name(Slot)):Ammo?TEXT("快取"):Goods?TEXT("物资"):Drink||Heal?TEXT("补给"):TEXT("随身");
+            Type(What+FString::Printf(TEXT("    %d×%d    %.2f kg"),Dim.X,Dim.Y,Mass(K)),C,T+189,223,15,Ash,Body,.5f);
+        }
         const FString Effect=Locked&&Worn?TEXT("行动中锁定    ·    失败保留"):
             Worn&&Slot==FogStore::Pack&&Tier>0?TEXT("放下时包含包内所有物资"):
             Worn||Gear?FogStore::Effect(Slot,Rank):
             Goods?FString::Printf(TEXT("估值 %s    ·    持有 %d 件"),*Credit(Fog::Goods(K).Value),W.Count(K)):
-            Ammo?FString::Printf(TEXT("快取区    %d 格    ·    余量 %d"),FogStore::Area(K),FogStore::Rounds(K)):
+            Ammo?FString::Printf(TEXT("快取区    %d 格    ·    余量 %d"),Area(K),Rounds(K)):
             Heal?TEXT("恢复 42 点健康"):Drink?TEXT("补充水分和体力"):
             K==FogStore::Belt?TEXT("随主手装备一同卸下"):K==FogStore::Echo?TEXT("需携带至交付点"):TEXT("中转箱可交接或放下");
-        Type(Effect,R+109,D+81,291,16,Info?Warm:Moss);
-        if(Info)
-        {
-            const auto Note=Gear&&!Worn?FString(TEXT("当前    "))+FogStore::Variant(Slot,Rig.Rank[Slot]):
-                K>=0&&K<FogStore::Owned?FString(TEXT("回收    "))+Credit(FogStore::Resale(K)):FString(TEXT("不可出售"));
-            Type(Note,R+109,D+107,288,14,Ash);
-        }
-        else Type(TEXT("右键查看详情"),R+109,D+107,288,14,Ash);
+        Type(Effect,C,T+222,222,15,Info?Warm:Moss,Heavy,.5f);
+        FString Note=K>=0?FogWorks::ShortGoal(PC->Voyage()->Ledger,&W,K):FString();
+        if(Info&&Goods)Note=FogWorks::Uses(K);
+        else if(Info)Note=Gear&&!Worn?FString(TEXT("当前    "))+Variant(Slot,Rig.Rank[Slot]):
+            K>=0&&K<Owned?FString(TEXT("回收    "))+Credit(Resale(K)):FString(TEXT("不可出售"));
+        else if(Note.IsEmpty()&&StoragePick&&Slot==FogStore::Pack&&W.bHasPack)
+            Note=FString::Printf(TEXT("基础 %d    改造 %d    接力 %d    外挂 %d"),BaseSpace,PC->Voyage()->Ledger.Tier*3,
+                PC->Voyage()->Ledger.BonusSpace(),W.Module==Fog::Carrier?5:0);
+        else if(Note.IsEmpty())Note=TEXT("右键查看详情");
+        Type(Note,C,T+250,223,14,Ash,Body,.5f);
         if(CanUse)
         {
             const auto Verb=Worn?TEXT("收进背包"):Quick?TEXT("收进背包"):Gear?Rig.Rank[Slot]?TEXT("更换"):TEXT("穿戴"):
                 Ammo?TEXT("转至快取"):Goods?W.Protected==K?TEXT("取消保护"):TEXT("保护"):Drink?TEXT("饮用"):TEXT("使用");
-            Box(R+423,D+13,161,43,FString(TEXT("Enter   "))+Verb,EKeys::Enter,true);
+            Box(C,T+282,223,43,FString(TEXT("Enter   "))+Verb,EKeys::Enter,true);
         }
     }
     else
     {
-        Glyph(Icon::Grid,R+24,D+40,40,Ash);
-        Type(TEXT("选择一件物品"),R+85,D+43,289,20,Paper,Heavy);
-        Type(TEXT("右键查看用途和对应栏位"),R+85,D+79,309,16,Ash);
+        // Show actions instead of repeating the backpack model.
+        Type(TEXT("随身补给"),C,T+25,144,18,Paper,Heavy);
+        Glyph(Icon::Patch,Right+209,T+14,20,Moss);
+        for(int I=0;I<2;++I)
+        {
+            const int Count=I?Water:Med;
+            const auto TopY=T+49+I*65;
+            const auto Action=I?EKeys::T:EKeys::Four;
+            Panel(C,TopY,223,59,Count&&Over(C,TopY,223,59)?TabFill:Shade);
+            if(Count)
+            {
+                Model(FogStore::Model(I?FogStore::Water:FogStore::Patch),C+4,TopY+3,53);
+                Buttons.Add({{C,TopY},{223,59},Action});
+            }
+            else Glyph(I?Icon::Water:Icon::Patch,C+15,TopY+14,30,Faint);
+            Type(I?TEXT("水袋"):TEXT("急救包"),C+62,TopY+21,96,16,Count?Ivory:Ash,Heavy);
+            Type(I?TEXT("T    饮用"):TEXT("4    使用"),C+62,TopY+42,96,14,Count?Moss:Faint);
+            Type(FString::Printf(TEXT("× %d"),Count),C+161,TopY+31,47,17,Count?Paper:Ash,Heavy,1);
+        }
+        const FString Work=FogWorks::ShortGoal(PC->Voyage()->Ledger,&W,INDEX_NONE,S.bPractice);
+        Panel(C,T+191,223,1,Rule);
+        if(!Work.IsEmpty())
+        {
+            Type(TEXT("备料目标"),C,T+215,220,15,Ash);
+            Type(Work,C,T+243,223,16,Warm,Heavy);
+        }
+        else
+        {
+            Type(TEXT("背包余量"),C,T+216,112,15,Ash);
+            Type(W.bHasPack?FString::Printf(TEXT("%d 格"),Grid.Capacity-Grid.Used()):TEXT("未穿戴"),C+115,T+216,108,18,
+                W.bHasPack?Moss:Ash,Heavy,1);
+            if(W.bHasPack)
+                Meter(C,T+241,223,5,float(Grid.Capacity-Grid.Used())/FMath::Max(Grid.Capacity,1),Moss,Grid.Width);
+        }
+        Type(TEXT("右键  详情"),C,T+284,112,15,Ash);
+        Type(TEXT("R  旋转物品"),C+113,T+284,110,15,Ash,Body,1);
     }
-    DiscardAt={R+423,D+68};
-    if(CanDiscard)Box(R+423,D+68,161,43,Worn&&Slot==FogStore::Pack?TEXT("Del   放下整包"):TEXT("Del   放下"),EKeys::Delete);
-    else Type(TEXT("放下物品"),R+423,D+90,161,15,Ash,Body,.5);
-    if(Dragging()&&OverDiscard(CursorPos))Panel(R+423,D+68,161,43,Opacity(CanDiscard?Warm:Alert,.29f));
-    if(SoundLayout)DrawGrid(PC,Grid,Origin,T+39,Cell,InBag?Pick:INDEX_NONE,Steel);
+    DiscardAt={Right+44,T+340};
+    if(CanDiscard)Box(DiscardAt.X,DiscardAt.Y,161,43,Worn&&Slot==FogStore::Pack?TEXT("Del   放下整包"):TEXT("Del   放下"),EKeys::Delete);
+    else
+    {
+        Panel(DiscardAt.X,DiscardAt.Y,161,43,Shade);
+        Type(TEXT("拖到这里放下"),Right+12,T+361,225,15,Ash,Body,.5f);
+    }
+    if(Dragging()&&OverDiscard(CursorPos))Panel(DiscardAt.X,DiscardAt.Y,161,43,Opacity(CanDiscard?Warm:Alert,.29f));
+    Box(Right,T+412,80,40,TEXT("I  补匣"),EKeys::I);
+    Box(Right+84,T+412,81,40,Quick?TEXT("V  收纳"):TEXT("V  快取"),EKeys::V,Quick&&W.bHasPack);
+    Box(Right+169,T+412,80,40,TEXT("O  整理"),EKeys::O);
+    Panel(Right,T+464,Wide,1,Rule);
+    Type(TEXT("行动物资"),Right,T+482,104,17,Paper,Heavy);
+    Type(Credit(W.Value()),Right+99,T+482,148,20,W.Value()?Warm:Ash,Dial,1);
+    Type(FString::Printf(TEXT("%d 区   ·   %d 种"),W.CountAreas(),W.Variety()),Right,T+510,117,14,Ash);
+    Type(W.bEcho?TEXT("携带回声匣"):TEXT("无回声匣"),Right+119,T+510,128,14,W.bEcho?Warm:Ash,Body,1);
+    if(W.bMail)Box(Right,T+534,Wide,43,TEXT("8   放下中转箱"),EKeys::Eight);
+    else Type(W.Order==2?TEXT("联运已签收"):W.Order==1?TEXT("等待回执 B"):
+        W.Module>=0?Fog::Recipe(W.Module).Name:TEXT("联运未登记"),Right,T+553,Wide,16,W.Order?Moss:Ash);
+    if(SoundLayout)DrawGrid(PC,Grid,GX,GY,Cell,InBag?Pick:INDEX_NONE,PackTint,true,BaseSpace);
 }

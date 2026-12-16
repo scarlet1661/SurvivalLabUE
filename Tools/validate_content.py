@@ -121,8 +121,11 @@ for name in ["PatrolBase"]+pieces:
         assert slots==shown,(name,slots,shown)
 catalogue=(content.parents[1]/"Source"/"SurvivalLab"/"FogStockModels.h").read_text(encoding="utf-8")
 goods=re.findall(r'TEXT\("([A-Za-z0-9]+)"\)',catalogue)
-assert len(goods)==len(set(goods))==43 and set(pieces)<=set(goods)
-for name in goods+["StockCarrier"]:
+assert len(goods)==len(set(goods))==49 and set(pieces)<=set(goods)
+for name in "N1 N2 N3 E1 E2 E3 call answer reply0 reply1 reply2 rub tune repair sluice".split():
+    sample=assets["Watch/S_"+name]
+    assert isinstance(sample,u.SoundWave) and not sample.get_editor_property('looping'),name
+for name in goods+["StockCarrier"]+["Watch"+suffix for suffix in "N1 N2 N3 E1 E2 E3 Recorder Tuner Counter Slip Float Cabin Memo Ticket Illum".split()]:
     assert isinstance(assets["Field/SM_"+name],u.StaticMesh),name
 # The editor exposes a temporary 32 x 32 placeholder while rebuilding a cold DDC.
 # Resolve those jobs before reading the actual imported UI dimensions.
@@ -135,7 +138,7 @@ for name in ("T_Signals","T_RidgePlan","T_BasinPlan"):
     w,h=tex.blueprint_get_size_x(),tex.blueprint_get_size_y()
     assert min(w,h)>=800 and ((w,h)==(1713,1251) if name!="T_Signals" else w==h),(w,h)
 assert isinstance(assets["Dispatch/M_Exhibit"],u.Material)
-u.log("[Ridge] OUTFIT_READ 22 skeletal sets, 43 physical previews, display material, HUD symbols and maps")
+u.log("[Ridge] OUTFIT_READ 22 skeletal sets, 49 physical previews, display material, HUD symbols and maps")
 for name,body in (("BP_PlayerCharacter","Trail/SK_Trail06"),("BP_TrainingDummy","Silver/SK_PracticeDummy")):
     cdo=u.get_default_object(assets["Blueprints/"+name].generated_class())
     assert cdo.get_editor_property("body_asset")==assets[body],name

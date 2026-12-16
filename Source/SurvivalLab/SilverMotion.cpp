@@ -273,6 +273,17 @@ namespace
                     Wrist=FQuat::Slerp(Wrist,P.LinkRotation.Quaternion()*GripRotation,
                         Present*(Device?1.f:1.f-Ease(FMath::Max(P.Single,P.Cast))));
                 }
+                if(P.DeskReach>0.f)
+                {
+                    // Leave the load low in the carrying hand. Only the free hand
+                    // reaches the knob or moves over the receipt, in body space.
+                    const bool Work=Present>.1f?!Device:!L;
+                    const auto LowHand=Shoulder+FVector(22,Side*11,-39);
+                    const auto To=Work?P.DeskPalm:LowHand;
+                    Palm=FMath::Lerp(Palm,To,P.DeskReach);
+                    const FQuat PoseAt=Work?Turn(85,Side*-4,Side*(-18+P.DeskTurn)):Turn(27,Side*12,-Side*16);
+                    Wrist=FQuat::Slerp(Wrist,PoseAt,P.DeskReach);
+                }
                 const auto Flat=Turn(0,0,-Side*81)*Turn(87,Side*4);
                 const auto ElbowPole=FMath::Lerp(FVector(-1,Side*(.22f+.7f*Low-.11f*Run+.48f*Present),-.74f-.39f*Present),FVector(-1,Side*.94f,.23f),Up);
                 const float Uncurl=Grip+(bFieldKit?.59f*Arc:0.f);
@@ -362,7 +373,7 @@ void ARidgeCharacter::UpdatePose(float Dt)
     const float Lead=P.bEyePose?FMath::Clamp(float(FMath::FindDeltaAngleDegrees(double(Yaw),GetControlRotation().Yaw)),-52.f,52.f):0.f;
     P.LookYaw=FMath::Clamp(FreeYaw+Lead,-84.f,84.f);
     P.bFirst=IsLocallyControlled()&&View==ERidgeCamera::Eye&&(!P.bEyePose||ActionDistance<27.f);
-    P.Interact=Bell((Clock()-LastInteract)/.61f);
+    P.Interact=FMath::Max(P.DeskReach,Bell((Clock()-LastInteract)/.61f));
     P.Guard=FMath::SmoothStep(0.f,.18f,FMath::Min(ScreenRemaining,2.4f-ScreenRemaining));
     P.Emit=Bell((Clock()-LastFieldSend)/.188f);
     P.Cast=Bell((Clock()-LastCast)/.68f);

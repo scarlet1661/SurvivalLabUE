@@ -99,6 +99,8 @@ void AFogRun::ChooseCourier()
     {
         if(!W.Id||!W.IsActive()||!W.Body.IsValid()||W.Exit>=0||W.bMail||W.Decision==0||
             W.Switches>=5||W.Link+W.Shield<38||!HasCargoSpace(W)||SupplyBid(W,TimeLeft())>=0)continue;
+        const int Wanted=RestockKind(W);
+        if(Wanted>=0&&W.Count(Wanted)>0)continue;
         const double Distance=FVector::Dist2D(W.Body->FootPoint(),PublicPosition);
         if(!Available&&Distance<=350.)W.HeardAt=L.LastPing;
         if(!Available&&W.HeardAt>=L.LastPing)continue;

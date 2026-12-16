@@ -124,6 +124,7 @@ void ARidgeController::Bench(float Dt)
         return;
     }
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeTerrain")))ClimbBench();
+    else if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeWatch")))WatchBench();
     else if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeStores")))StoresBench();
     else if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeKit")))FieldKitBench();
     else if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeDisplay")))DisplayBench();

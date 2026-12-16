@@ -2,6 +2,8 @@
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "FogRun.h"
+#include "FogWatch.h"
+#include "FogWorkshop.h"
 #include "FogCareer.h"
 #include "FogBasin.h"
 #include "Engine/Canvas.h"
@@ -82,6 +84,19 @@ void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W
         for(int I=-5;I<=5;++I)Panel(C.X+I*1000*K,T,.8f,V,Grid);
         for(int I=-3;I<=3;++I)Panel(L,C.Y+I*1000*K,U,.8f,Grid);
         Route(S.Trail,Warm,false);
+        if(Live)
+        {
+            // Label permanent boards, never the randomized landing location.
+            static const FVector2D Offset[]={{26,-14},{-13,21},{-11,16},{-7,-18},{5,-23},{15,-13}};
+            for(int I=0;I<3;++I)
+            {
+                const auto& Stop=FogWatch::Stop(S.MapId,I);
+                const auto P=At(Stop.Board)+Offset[S.MapId*3+I];
+                const float Span=FString(Stop.Title).Len()*15+16;
+                Panel(P.X-Span*.5f,P.Y-10,Span,21,Opacity(Carbon,.84f));
+                Type(Stop.Title,P.X-Span*.5f,P.Y,Span,14,Paper,Body,.5f);
+            }
+        }
     }
     if(!S.bEnded)Route(Run->Hint,Moss,true);
     double Best=1.e12;
@@ -96,9 +111,16 @@ void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W
             Best=Delta.SizeSquared();Hover=Id;
         }
     };
+    const auto& Storage=PC->Voyage()->Ledger;
+    bool LookingFor[FogStore::Device]={};
+    if(Live&&Storage.Recipe>=0)
+        for(int Material=0;Material<FogStore::Device;++Material)
+            LookingFor[Material]=FogWorks::Need(Storage,Material,&Me)>FogWorks::Held(Storage,Material,&Me);
     for(const auto& Boxed:S.Caches)
     {
-        if(Boxed.Contents.IsEmpty()&&!Run->MailAt(Boxed.Serial)&&!(Boxed.Equipment&Me.MissingGear()))continue;
+        const int Known=FogWorks::Specialty(Boxed.Serial);
+        const bool Prospect=Known>=0&&LookingFor[Known]&&!Me.Visited.Contains(Boxed.Serial);
+        if(!Prospect&&Boxed.Contents.IsEmpty()&&!Run->MailAt(Boxed.Serial)&&!(Boxed.Equipment&Me.MissingGear()))continue;
         const auto P=At(Boxed.Position);
         const float D=Full?(Boxed.Serial==Target?10.f:7.5f):3.f;
         SpotHit(P,12,Boxed.Serial);
@@ -106,6 +128,12 @@ void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W
         Panel(P.X-D*.5f-2,P.Y-D*.5f-2,D+4,D+4,Dark);
         Panel(P.X-D*.5f,P.Y-D*.5f,D,D,Tone);
         if(Full&&Boxed.bSearched)Panel(P.X-2,P.Y-2,4,4,Dark);
+        if(Prospect)
+        {
+            // Historical manifest only. Do not reveal a sealed case's rolls.
+            Glyph(Icon::Module,P.X-11,P.Y-23,16,Warm);
+            for(int Side:{-1,1})Stroke(P+FVector2D(8*Side,-6),P+FVector2D(8*Side,6),Warm,1.8f);
+        }
     }
     static const TCHAR* IDs[]={TEXT("R"),TEXT("A"),TEXT("B"),TEXT("E"),TEXT(""),TEXT("01"),TEXT("02"),TEXT("03"),TEXT("04"),TEXT("05")};
     for(int I=Fog::Relay;I<=Fog::Air;++I)
@@ -123,6 +151,14 @@ void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W
             Type(IDs[I-Fog::Relay],P.X-D*.5,P.Y,D,Gate?20:16,Gate&&!Open?Paper:Dark,Gate?Dial:Heavy,.5f);
         }
         SpotHit(P,15,I);
+    }
+    if(Live&&FogWatch::CanMark(S,PC->Voyage()->Ledger))
+    {
+        const auto& D=FogWatch::Desk(S.MapId);
+        const FVector2D P=At(D.Point());
+        Panel(P.X-13,P.Y-13,26,26,Carbon);
+        Glyph(Icon::Radio,P.X-10,P.Y-10,20,Warm);
+        SpotHit(P,13,D.Node);
     }
     if(!S.bEnded&&!S.Line.bGone&&!Me.bMail)
     {
@@ -175,6 +211,8 @@ void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W
         const float TY=P.Y-57<T?P.Y+22:P.Y-57;
         auto* Cache=S.Cache(Hover);
         FString Name=Cache&&Cache->bSupply?FString(TEXT("到站补给")):Fog::Site(Hover);
+        const int Known=FogWorks::Specialty(Hover);
+        if(Known>=0&&LookingFor[Known]&&!Me.Visited.Contains(Hover))Name=FString::Printf(TEXT("%02d  常见 %s"),Hover+1,*FogStore::Label(Known));
         Plate(TX,TY,220,34,Carbon,6);
         Glyph(Icon::Pin,TX+8,TY+7,20,Brass);
         Type(Name,TX+34,TY+17,122,15,Ivory,Heavy);

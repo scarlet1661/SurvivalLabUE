@@ -53,6 +53,7 @@ void ARidgeController::BeginPlay()
 }
 void ARidgeController::EndPlay(const EEndPlayReason::Type Why)
 {
+    StopPlayback();
     if(FocusLost.IsValid())FCoreDelegates::ApplicationWillDeactivateDelegate.Remove(FocusLost);
     if(Reactivate.IsValid())FCoreDelegates::ApplicationHasReactivatedDelegate.Remove(Reactivate);
     Super::EndPlay(Why);
@@ -381,6 +382,9 @@ void ARidgeController::ApplyLook()
 void ARidgeController::TickActor(float Dt,ELevelTick Kind,FActorTickFunction& Fn)
 {
     Super::TickActor(Dt,Kind,Fn);
+    // PlayerTick can be skipped while a local menu pauses the world. UI audio
+    // and its subtitle clock both continue through that pause.
+    if(Page==EFogPage::Watch&&IsLocalController()&&!bChangingWorld)TickPlayback();
 #if !UE_BUILD_SHIPPING
     if((bFogCheck||(bTesting&&FParse::Param(FCommandLine::Get(),TEXT("RidgeAudio"))))&&
         Kind==LEVELTICK_PauseTick&&!ShouldPerformFullTickWhenPaused()&&IsLocalController()&&!bChangingWorld)

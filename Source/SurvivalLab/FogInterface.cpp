@@ -2,6 +2,7 @@
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "FogRun.h"
+#include "FogWatch.h"
 #include "FogCareer.h"
 #include "FogBasin.h"
 #include "Engine/Canvas.h"
@@ -148,6 +149,8 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         float Y=Inside?FMath::Clamp(float(Goal.Y/Scale)-39,120.f,Height-222):CY-35;
         if(FMath::Abs(X-CX)<137&&FMath::Abs(Y-CY)<72)Y=CY-88;
         if(Shoulder)Y=116;
+        if(FMath::Abs(X-CX)<320&&Y<190&&(S.Elapsed-S.Watch.CalledAt<FogWatch::CallSeconds||
+            S.Elapsed-S.Watch.PreviewAt<FogWatch::PreviewSeconds))Y=196;
         const FString Name=Run->MailAt(Focus)?FString(TEXT("中转箱")):S.Cache(Focus)&&S.Cache(Focus)->bSupply?FString(TEXT("到站补给")):Fog::Site(Focus);
         Plate(X-99,Y,198,32,Veil,7);
         Glyph(Inside?Icon::Pin:A>0?Icon::Next:Icon::Prev,X-90,Y+7,18,Moss);
@@ -213,7 +216,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     {
         const bool Inbound=S.CalledIn<=S.SupplyWave&&Run->Seats()>0;
         Event(Icon::Air,FString::Printf(TEXT("%s   %s   %s   M+6"),Inbound?TEXT("对手待进场"):TEXT("补给抵达"),
-            Fog::District(Fog::Area(Run->SupplyLocation()),S.MapId),*Fog::Time(S.SupplyAt-S.Elapsed)),Warm);
+            FogWatch::Current(S).Title,*Fog::Time(S.SupplyAt-S.Elapsed)),Warm);
     }
     if(Quiet||Fog::WeatherChange(S)<10)
         Event(Icon::Cloud,(Quiet?TEXT("静默   扫描与广播暂停    "):TEXT("浓雾将至    "))+Fog::Time(Fog::WeatherChange(S)),Steel);
@@ -245,7 +248,29 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     const bool HasTask=S.Contract>=0;
     Glyph(Icon::File,Right,24,22,Paper);
     Type(HasTask?Fog::ContractInfo(S.Contract,S.Chapter).Name:TEXT("自由行动"),Right+31,36,260,20,Ivory,Heavy);
-    Type(Fog::Status(S,Me),Right+1,68,291,16,Paper);
+    const auto& Call=S.Watch;
+    const auto& Desk=FogWatch::Desk(S.MapId);
+    const bool Optional=FogWatch::CanMark(S,PC->Voyage()->Ledger);
+    Type(HasTask?Fog::Status(S,Me):Call.bCopied?FString(TEXT("笔记已收好    /    "))+FogWatch::Note(S.MapId):
+        Optional?FString(TEXT("可选    /    "))+Desk.Name:Run->HasLoad(Me)?FString(TEXT("已可撤离")):FString(TEXT("搜索物资    /    自选路线")),
+        Right+1,68,291,16,Paper);
+    if(FogWatch::Early(S)&&S.Elapsed-Call.PreviewAt>=FogWatch::PreviewSeconds)
+        Event(Icon::Radio,FogWatch::Forecast(S),Warm);
+    if(Call.bCalled&&S.Elapsed-Call.CalledAt<FogWatch::CallSeconds)
+    {
+        const float P=124.f;
+        Plate(CX-224,P,448,61,Opacity(Carbon,.92f),6);
+        Glyph(Icon::Radio,CX-207,P+16,26,Brass);
+        Type(FString(Desk.Label)+TEXT("    /    17:40"),CX-163,P+16,246,15,Warm,Heavy);
+        Type(Desk.Recording,CX-163,P+41,372,19,Ivory,Heavy);
+        Type(TEXT("M   记录"),CX+112,P+16,94,14,Paper,Body,1);
+    }
+    else if(FogWatch::Early(S)&&S.Elapsed-Call.PreviewAt<FogWatch::PreviewSeconds)
+    {
+        Plate(CX-177,124,354,43,Veil);
+        Glyph(Icon::Radio,CX-159,135,21,Brass);
+        Type(FString(TEXT("个人机   /   "))+FogWatch::Forecast(S),CX-126,146,290,18,Ivory,Heavy);
+    }
     const bool HoverMap=Over(Right,89,292,39);
     Plate(Right,89,292,39,HoverMap?TabFill:Veil,6);
     KeyTag(Right+10,108,24,TEXT("M"),HoverMap);
@@ -321,7 +346,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     }
     else if(!Prompt.IsEmpty()&&Prompt!=TEXT("已取空"))
     {
-        if(Prompt.StartsWith(TEXT("F"))||Me.Activity==EFogActivity::Search)
+        if(Prompt.StartsWith(TEXT("F"))||Me.Activity==EFogActivity::Search||Me.Activity==EFogActivity::Transcribe)
             Box(CX-224,B+40,448,46,Prompt,EKeys::F,true);
         else
         {

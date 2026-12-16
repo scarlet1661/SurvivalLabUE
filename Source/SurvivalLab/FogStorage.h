@@ -18,7 +18,10 @@ struct FFogTile
 namespace FogStore
 {
     inline constexpr int32 Device=8, Gear=12, Mag=36, Full=48, Ammo=49, Box=60;
-    inline constexpr int32 Owned=61, Water=61, Patch=62, Belt=63, Echo=64, Mail=65, Kinds=66;
+    // 0..60 are frozen in existing warehouses. Field-only tokens are never saved.
+    inline constexpr int32 Parts=61,Cloth=61,Clasps=62,Regulator=63,Optics=64,Owned=65;
+    inline constexpr int32 Water=65, Patch=66, Belt=67, Echo=68, Mail=69, Kinds=70;
+    constexpr bool IsPart(int32 Id){return Id>=Parts&&Id<Owned;}
     inline constexpr int32 Primary=0, Pack=1, Vest=2, Rig=3, Helmet=4, Headset=5, Mask=6, Safe=7, Slots=8;
     inline constexpr int32 DepotWidth=10,BagWidth=5;
     constexpr int32 Kind(int32 Slot,int32 Grade){return Gear+Slot*3+Grade-1;}

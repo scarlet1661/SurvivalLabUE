@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogWatch.h"
 #include "FogBasin.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
@@ -115,7 +116,7 @@ namespace Dispatch
         View->ShowOnlyComponent(Part);
         return Part;
     }
-    void Lamp(AActor* Host,FVector LightAt,float Power,FLinearColor Tint)
+    UPointLightComponent* Lamp(AActor* Host,FVector LightAt,float Power,FLinearColor Tint)
     {
         auto* Light=NewObject<UPointLightComponent>(Host);
         Light->SetupAttachment(Host->GetRootComponent());
@@ -129,6 +130,7 @@ namespace Dispatch
         Light->SetLightColor(Tint);
         Light->SetWorldLocation(RackCentre+LightAt);
         Light->RegisterComponent();
+        return Light;
     }
     FVector Position(int Index)
     {
@@ -250,6 +252,66 @@ void ARidgeHUD::FinishDisplays()
         if(auto* CaptureHost=Lens->GetOwner();IsValid(CaptureHost)&&CaptureHost!=Studio)CaptureHost->Destroy();
     PendingDisplays.Reset();
     UE_LOG(LogTemp,Display,TEXT("DISPATCH_3D models=%d district_views=%d"),Samples.Num(),Views.Num());
+}
+
+// A small, isolated still life. Re-render only when a returned slip, the
+// personal tuner or the actual playback state changes. No extra player pawn.
+void ARidgeHUD::NightScene(int32 Bits,float X,float Y,float W,float H)
+{
+    using namespace Dispatch;
+    if(!Studio||!PendingDisplays.IsEmpty())return;
+    const FVector Offset(0,0,9700);
+    const FVector Origin=RackCentre+Offset;
+    if(!BerthLens)
+    {
+        auto* Image=Screen(this,1536,864,true);
+        BerthSurface=Composite(this,Image,.74f);
+        BerthLens=Camera(Studio,Image,true);
+        BerthLens->ProjectionType=ECameraProjectionMode::Perspective;
+        BerthLens->FOVAngle=62.f;
+        const FVector Eye(-114,-25,50),Look(0,0,21);
+        BerthLens->SetWorldLocationAndRotation(Origin+Eye,(Look-Eye).Rotation());
+        for(const TCHAR* Name:{TEXT("WatchCabin"),TEXT("WatchMemo"),TEXT("WatchTicket"),TEXT("WatchIllum")})
+        {
+            auto* Mesh=Piece(Studio,BerthLens,Name,Origin,FRotator::ZeroRotator,true);
+            if(!Mesh)return;
+            BerthObjects.Add(Mesh);
+        }
+        TunerLight=Lamp(Studio,Offset+FVector(-14,-3,20),2.35f,FLinearColor(1.f,.49f,.12f));
+        TunerLight->SetAttenuationRadius(28.f);
+        TunerLight->SetVisibility(false);
+        Lamp(Studio,Offset+FVector(-38,53,54),4.6f,FLinearColor(1,.68f,.39f));
+        Lamp(Studio,Offset+FVector(-64,-63,41),2.3f,FLinearColor(.57f,.79f,1.f));
+        Lamp(Studio,Offset+FVector(55,12,103),4.4f,FLinearColor(.54f,.77f,1.f));
+        return;
+    }
+    if(!BerthSurface||BerthObjects.Num()!=4)return;
+    for(auto& Part:BerthObjects)if(!Part->GetSceneProxy())return;
+    if(BerthState!=Bits)
+    {
+        const bool OnAir=(Bits&16)!=0;
+        TunerLight->SetVisibility((Bits&FogWatch::Radio)!=0);
+        BerthLens->ClearShowOnlyComponents();
+        BerthLens->ShowOnlyComponent(BerthObjects[0]);
+        for(int I=1;I<=3;++I)
+        {
+            if(!(Bits&(1<<(I-1))))continue;
+            auto* PieceRef=BerthObjects[I].Get();
+            if(I<3)
+            {
+                const double Sign=I==1?-1.:1.;
+                // Rotate about the covered top edge, keeping both pages under their clips.
+                const double Roll=Sign*(OnAir?4.5:.92);
+                const double Angle=FMath::DegreesToRadians(Roll);
+                const FVector At(OnAir?7.08:7.34,42+Sign*10.7-11.9*FMath::Sin(Angle),27.41-11.9*FMath::Cos(Angle));
+                PieceRef->SetWorldLocationAndRotation(Origin+At,FRotator(0.,0.,Roll));
+            }
+            BerthLens->ShowOnlyComponent(PieceRef);
+        }
+        BerthState=Bits;
+        BerthLens->CaptureScene();
+    }
+    DrawMaterial(BerthSurface,Left+X*Scale,Top+Y*Scale,W*Scale,H*Scale,0,0,1,1);
 }
 
 void ARidgeHUD::EndPlay(const EEndPlayReason::Type Reason)
@@ -432,9 +494,9 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
     const FVector Points[]={
         Prop&&Prop->IsVisible()?Prop->GetComponentTransform().TransformPosition(FVector(10,0,7)):Bone(TEXT("Chest"),20,-16,-20),
         FMath::Lerp(Bone(TEXT("Chest"),7,-18,13),Bone(TEXT("Pack"),-13,9,-6),
-            Back),
+            Live?FMath::SmoothStep(20.f,80.f,FMath::Abs(Azimuth)):Back),
         Bone(TEXT("Chest"),13,10.f-21.f*Back,5),Bone(TEXT("Chest"),17,7.f-13.f*Back,-11),
-        Bone(TEXT("Head"),1,4,16),Bone(TEXT("Head"),-1,20.f*Back-10.f,6),Bone(TEXT("Head"),12,0,-2),
+        Bone(TEXT("Head"),1,4,16),Bone(TEXT("Head"),-1,Live?10.f-20.f*Back:20.f*Back-10.f,6),Bone(TEXT("Head"),12,0,-2),
         FMath::Lerp(Bone(TEXT("Pelvis"),7,-13,-5),Bone(TEXT("Pelvis"),-15,0,-8),Back)
     };
     static_assert(UE_ARRAY_COUNT(Points)==FogStore::Slots);

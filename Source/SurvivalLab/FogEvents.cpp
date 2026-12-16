@@ -1,4 +1,5 @@
 #include "FogRun.h"
+#include "FogWatch.h"
 #include "FogBasin.h"
 #include "Engine/StaticMeshActor.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -65,10 +66,7 @@ void AFogRun::TickTide()
 }
 FVector AFogRun::SupplyLocation()const
 {
-    static const FVector Pads[]={FVector(800,1380,0),FVector(3000,-1530,0),FVector(-3000,1390,0)};
-    static const FVector BasinPads[]={FVector(-2410,810,0),FVector(2480,-2349,0),FVector(572,-1510,0)};
-    const int32 Index=(R().SupplySite+R().SupplyWave)%UE_ARRAY_COUNT(Pads);
-    return R().MapId==1?BasinPads[Index]:Pads[Index];
+    return FogWatch::Current(R()).Drop;
 }
 void AFogRun::TickSupply()
 {
@@ -79,8 +77,8 @@ void AFogRun::TickSupply()
     if(Seconds<24&&!S.bAnnounced)
     {
         S.bAnnounced=true;NextHint=0;
-        S.News(TEXT("补给预计 24 秒后到达，可能有新对手进场。"));
-        Notify(0,FString::Printf(TEXT("补给将抵达%s   /   注意进场对手    M 追踪"),Fog::District(Fog::Area(Ground),S.MapId)));
+        S.News(FString(FogWatch::Current(S).Title)+TEXT("    /    补给预计 24 秒后到达"));
+        Notify(0,FString::Printf(TEXT("补给将抵达%s   /   注意进场对手    M 追踪"),FogWatch::Current(S).Title));
         Player().Body->Cue(TEXT("tick"),.21f,.73f);
     }
     if(Seconds<=13.f&&!Parcel)
@@ -110,7 +108,7 @@ void AFogRun::TickSupply()
         Parcel=nullptr;
     }
     else PlaceDrop(Cache);
-    S.News(TEXT("一批稀有物资已到达。"));
+    S.News(FString(FogWatch::Current(S).Title)+TEXT("    /    补给已到达"));
     Notify(0,TEXT("补给已抵达    /    M 查看地点"));
     if(FVector::Dist2D(Player().Body->FootPoint(),Ground)<1800)Player().Body->Cue(TEXT("thud"),.34f,.84f);
     ++S.SupplyWave;

@@ -94,7 +94,7 @@ void ARidgeController::CareerBench()
             {
                 auto* D=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(I),0));
                 const bool Old=!Cold||I!=V->Slot;
-                if(!Guard(D&&D->Format==(Old?3:4)&&D->Ledger.Revision==(I==V->Slot?L.Revision:L.Revision-1)&&
+                if(!Guard(D&&D->Format==(Old?3:5)&&D->Ledger.Revision==(I==V->Slot?L.Revision:L.Revision-1)&&
                    D->Stamp==(Old?D->Ledger.LegacyKey():D->Ledger.Key()),TEXT("original and new disk formats verified independently")))return;
             }
             if(!Cold&&!Guard(V->Buy(Bag),TEXT("first ordinary purchase writes one new format slot")))return;
@@ -157,8 +157,8 @@ void ARidgeController::CareerBench()
             for(int I=0;I<2;++I)
             {
                 auto* Save=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(I),0));
-                Require(Save&&Save->Format==4&&Save->Ledger.Placed()&&Save->Ledger.Revision==9-I&&Save->Stamp==Save->Ledger.Key(),
-                    FString::Printf(TEXT("reopen v4 ledger slot %d with valid content and checksum"),I));
+                Require(Save&&Save->Format==5&&Save->Ledger.Placed()&&Save->Ledger.Revision==9-I&&Save->Stamp==Save->Ledger.Key(),
+                    FString::Printf(TEXT("reopen v5 ledger slot %d with valid content and checksum"),I));
             }
             EndBench();return;
         }

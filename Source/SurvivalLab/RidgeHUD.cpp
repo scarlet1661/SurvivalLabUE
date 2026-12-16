@@ -152,8 +152,11 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
             {
                 if(auto* Run=PC->Fog();Run&&(PC->Page==EFogPage::Transfer||PC->Page==EFogPage::Inventory))
                 {
+                    const int At=SafeCellAt(Point);
+                    const int Index=SafeBoard.At(At);
+                    if(At!=INDEX_NONE&&(Index==INDEX_NONE||SafeBoard.Tiles!=Run->Player().Vault))return true;
                     PC->PickRow(B.Index);
-                    Run->Protect(B.Index,true);
+                    Run->Protect(B.Index,true,INDEX_NONE,nullptr,Index);
                 }
                 return true;
             }
@@ -176,7 +179,7 @@ void ARidgeHUD::DrawHUD()
     if(PendingDisplays.Num())FinishDisplays();
     if(!PC->bBag)LastSubject.Reset();
     if(PC->Page!=EFogPage::Loadout&&!PC->LiveKit()){FitCode=-3;LiveSpan=0;}
-    Buttons.Reset();CellSide=QuickWidth=0;
+    Buttons.Reset();CellSide=QuickWidth=SafeSide=0;
     Scale=FMath::Max(.35f,FMath::Min(Canvas->SizeX/1366.f,Canvas->SizeY/768.f));
     Width=Canvas->SizeX/Scale;Height=Canvas->SizeY/Scale;
     float X,Y;

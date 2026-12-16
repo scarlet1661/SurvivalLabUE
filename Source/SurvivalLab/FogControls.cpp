@@ -1,4 +1,6 @@
 #include "RidgeController.h"
+#include "FogWatch.h"
+#include "FogWorkshop.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "FogRun.h"
@@ -29,8 +31,13 @@ bool ARidgeController::LiveKit()const
 }
 void ARidgeController::ViewPage(EFogPage NewPage)
 {
+    CancelReview();
+    if(Page==EFogPage::Watch)StopPlayback();
+    if(NewPage!=EFogPage::SellConfirm)SaleRevision=SaleItem=SaleRow=INDEX_NONE;
     const bool WasField=Page==EFogPage::Field;
     const bool GoingBack=NewPage==EFogPage::Field;
+    if(Page==EFogPage::Transfer&&NewPage!=Page)
+        if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().bEnded)Run->NoteSearch();
     if(WasField)bWasActive=bCaptured;
     bFitDrag=false;
     if(NewPage==EFogPage::Loadout){FitYaw=0;CompareTier=0;bInspectFit=false;}
@@ -217,6 +224,7 @@ bool ARidgeController::FogKey(FKey K)
             return true;
         }
         if(Page==EFogPage::Field)return false;
+        if(WorkKey(K))return true;
         if(OutfitKey(K))return true;
         if(Page==EFogPage::LinePlan)
         {
@@ -234,8 +242,15 @@ bool ARidgeController::FogKey(FKey K)
         {
             if(Back||Ok)
             {
-                if(Ok)V->Sell(-1);
+                const int Row=SaleRow;
+                if(Ok)
+                {
+                    if(V->Ledger.Revision!=SaleRevision)V->Report=TEXT("库存已变，请重新选择。");
+                    else if(SaleItem>=0)V->Trade(SaleItem,SaleRow);
+                    else V->Sell(-1);
+                }
                 ViewPage(EFogPage::Warehouse);
+                if(Row>=0)PickRow(FMath::Clamp(Row,0,FMath::Max(0,V->Ledger.Shelves.Num()-1)));
             }
             return true;
         }
@@ -447,6 +462,13 @@ bool ARidgeController::FogKey(FKey K)
         if(Page==EFogPage::District)
         {
             auto& S=Run->R();
+            if(K==EKeys::V)
+            {
+                const int NextBox=FogWorks::NextLead(V->Ledger,S,Run->Player(),Ch->FootPoint());
+                if(NextBox>=0)Run->Track(0,NextBox,true);
+                return true;
+            }
+            if(K==EKeys::J&&FogWatch::CanMark(S,V->Ledger))Run->Track(0,FogWatch::Desk(S.MapId).Node,true);
             if(Prev||Next||Up||Down)Run->Track((S.Focus+(Prev||Up?7:1))%8,-1,true);
             const FKey Goals[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight};
             for(int I=0;I<8;++I)if(K==Goals[I])Run->Track(I,-1,true);

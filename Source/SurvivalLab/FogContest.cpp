@@ -1,5 +1,6 @@
 #include "FogRun.h"
 #include "FogCareer.h"
+#include "FogWorkshop.h"
 #include "FogPoint.h"
 #include "RidgeCharacter.h"
 #include "RidgeRival.h"
@@ -10,6 +11,34 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/World.h"
 
+// Runners with a short shopping list share the same public packing lists,
+// capacity, gate rules and physical caches as the local player. No global
+// inventory or encounter roll is queried in deciding where to look next.
+int32 AFogRun::RestockKind(const FFogRunner& Who)const
+{
+    const auto& S=R();
+    if((Who.Id!=1&&Who.Id!=5)||Who.Id==S.Visitor||Who.Flight>0||Who.bMail||Who.bEcho)return INDEX_NONE;
+    constexpr int Needs[]={0,2,3,5};
+    return Needs[(S.MapId*3+S.Level+Who.Id/4*2)%4];
+}
+int32 AFogRun::RestockBid(const FFogRunner& Who,float Reserve)const
+{
+    const int Wanted=RestockKind(Who);
+    if(Wanted<0||!Who.Body.IsValid())return INDEX_NONE;
+    if(Who.Count(Wanted)>0)return NearestGate(Who);
+    if(Reserve<45.f||Who.Decision==0||Who.Switches>=3||Who.Link<42||!CanTake(Who,Wanted))return INDEX_NONE;
+    const FVector Here=Who.Body->FootPoint();
+    double Best=DBL_MAX;int Chosen=INDEX_NONE;
+    for(const auto& C:R().Caches)
+    {
+        if(FogWorks::Specialty(C.Serial)!=Wanted||Who.Visited.Contains(C.Serial))continue;
+        const double Distance=FVector::Dist2D(Here,C.Position);
+        if(Distance>=Best||Distance/230.+8.>=Reserve)continue;
+        if(Path.To(Here,C.Position,true,false).IsEmpty())continue;
+        Chosen=C.Serial;Best=Distance;
+    }
+    return Chosen;
+}
 void AFogRun::Plan(int32 Id)
 {
     auto& S=R();
@@ -29,6 +58,7 @@ void AFogRun::Plan(int32 Id)
     const bool Return=Loaded&&(Ready||Who.Link<26+S.Level*7||Who.Decision>11);
     int32 Goal=SupplyBid(Who,Reserve);
     if(Goal<0)Goal=CourierBid(Who,Reserve);
+    if(Goal<0&&!Return)Goal=RestockBid(Who,Reserve);
     if(Goal<0)Goal=RivalContract(Who,Reserve);
     if(Goal<0)
     {
@@ -282,7 +312,7 @@ void AFogRun::Tag(int32 Victim,int32 From)
     Target.Shield-=Guard;
     Target.Link=FMath::Max(0.f,Target.Link-Cost+Guard);
     Target.LastHit=S.Elapsed;
-    if(Target.Activity==EFogActivity::Mend||Target.Activity==EFogActivity::Search)Abort(Target);
+    if(Target.Activity==EFogActivity::Mend||Target.Activity==EFogActivity::Search||Target.Activity==EFogActivity::Transcribe)Abort(Target);
     if(From==0){++S.Hits;S.LastTag=S.Elapsed;Author.Body->Cue(TEXT("snap"),.37f,1.48f);}
     else ++S.AIHits;
     if(Victim==0)

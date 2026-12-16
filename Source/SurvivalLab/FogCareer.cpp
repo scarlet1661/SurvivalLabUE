@@ -152,6 +152,7 @@ bool UFogVoyage::Craft(int32 Id)
     if(Ledger.Standing()<Recipe.Level){Report=TEXT("完成更多委托以解锁配方。");return false;}
     if(Ledger.Stock[Recipe.A]<Recipe.Qty||Ledger.Stock[Recipe.B]<1){Report=TEXT("仓库原料不足，撤离后再试。");return false;}
     auto Next=Ledger;
+    if(Next.Recipe==Id+FogStore::Device)Next.Recipe=INDEX_NONE;
     Next.Stock[Recipe.A]-=Recipe.Qty;
     --Next.Stock[Recipe.B];++Next.Modules[Id];Next.Arrange();
     if(Next.Waiting()>Ledger.Waiting())Next.Arrange(true);

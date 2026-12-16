@@ -9,8 +9,8 @@
 class AFogRun;
 class ARidgeCharacter;
 class ARidgeRivalController;
-enum class EFogPage : uint8 { Field, Depot, Warehouse, District, Inventory, Pause, Resolve, Confirm, Instructions, Contracts, Workshop, Transfer, Settings, SellConfirm, ExitGame, LinePlan, Loadout, Market, Bench, Health };
-enum class EFogActivity : uint8 { None, Search, Mend, Charge };
+enum class EFogPage : uint8 { Field, Depot, Warehouse, District, Inventory, Pause, Resolve, Confirm, Instructions, Contracts, Workshop, Transfer, Settings, SellConfirm, ExitGame, LinePlan, Loadout, Market, Bench, Health, Watch, Fabricate };
+enum class EFogActivity : uint8 { None, Search, Mend, Charge, Transcribe };
 enum class EFogOutcome : uint8 { Active, Evacuated, Lost, Expired, Abandoned };
 namespace Fog
 {
@@ -35,6 +35,25 @@ namespace Fog
     const FSkill& Skill(int32 Level,bool Visitor=false);
 }
 
+namespace FogWatch
+{
+    // Stable ids in personal saves. Physical materials never enter this bit field.
+    inline constexpr int32 North=1, East=2, Both=North|East, Radio=4, Reply=8;
+    inline constexpr int32 Cell=2;
+    inline constexpr int32 Site(int32 MapId){return MapId==1?East:North;}
+    inline constexpr bool IsRecipe(int32 Kind){return FogStore::IsGear(Kind)&&FogStore::GradeOf(Kind)>1;}
+    inline constexpr bool GoalId(int32 Kind)
+    {
+        return IsRecipe(Kind)||(Kind>=FogStore::Device&&Kind<FogStore::Gear)||(Kind>=100&&Kind<111);
+    }
+    inline constexpr bool Valid(int32 State,int32 Goal,int32 Trips)
+    {
+        return !(State&~(Both|Radio|Reply))&&(!(State&Radio)||(State&North))&&
+            (!(State&Reply)||(State&Both)==Both)&&Trips>=int32(!!(State&North))+int32(!!(State&East))&&
+            (Goal==-1||GoalId(Goal));
+    }
+}
+
 USTRUCT()
 struct FFogLedger
 {
@@ -56,11 +75,19 @@ struct FFogLedger
     UPROPERTY(SaveGame) int32 LineRuns=0;
     UPROPERTY(SaveGame) int32 HighStreak=0;
     UPROPERTY(SaveGame) int32 Streak=0;
-    FFogLedger(){Stock.Init(0,Fog::Slots);Completed.Init(0,Fog::Guilds);Modules.Init(0,Fog::Devices);Equipment.Init(0,FogStore::Owned-FogStore::Gear);}
+    UPROPERTY(SaveGame) int32 Journal=0;
+    UPROPERTY(SaveGame) int32 Workshop=0;
+    UPROPERTY(SaveGame) TArray<int32> Parts;
+    UPROPERTY(SaveGame) int32 Recipe=-1;
+    bool HasNote(int32 Bits)const{return (Journal&Bits)==Bits;}
+    int32 Needed(int32 K)const;
+    bool LastPart(int32 K)const;
+    FFogLedger(){Stock.Init(0,Fog::Slots);Completed.Init(0,Fog::Guilds);Modules.Init(0,Fog::Devices);Equipment.Init(0,FogStore::Parts-FogStore::Gear);Parts.Init(0,FogStore::Owned-FogStore::Parts);}
     int32 Standing()const;
-    int32 SaveFormat()const{return 4;}
+    int32 SaveFormat()const{return 5;}
+    FString V4Key()const;
     FString LegacyKey()const;
-    int32 Capacity()const{return FogStore::DepotWidth*(8+Tier*2);}
+    int32 Capacity()const{return FogStore::DepotWidth*(8+Tier*2+int32((Workshop&1)!=0));}
     int32 Count(int32 K)const;
     int32 Total()const;
     TArray<int32> Contents()const;
@@ -190,8 +217,17 @@ struct FFogLine
     FVector Echo=FVector::ZeroVector;
     bool bCheckIn=false;
 };
+struct FFogWatch
+{
+    // Travels with this sortie through F6 only. No inventory ownership.
+    bool bCalled=false,bCopied=false,bPreviewed=false;
+    float CalledAt=-100,PreviewAt=-100,CopiedAt=-100,SearchDue=MAX_flt;
+    int32 LastPump=-1;
+    FVector StartedAt=FVector::ZeroVector;
+};
 struct FFogRound
 {
+    FFogWatch Watch;
     bool bStarted=false,bAway=false,bPractice=true,bEnded=false,bSaved=false;
     FFogLine Line;
     FFogEquipment Fitted;
@@ -257,6 +293,11 @@ public:
     FString SlotName(int32 Idx)const;
     void Load();
     bool Commit(FFogLedger Next);
+    bool CanEditWatch()const{return !bWriteBlocked&&(!Round.bStarted||(Round.bEnded&&Round.bSaved));}
+    bool Fabricate(int32 Key,int32 ExpectedRevision,bool IncludeProcessing=false);
+    bool RepairRadio();
+    bool AcknowledgeReply();
+    bool PinRecipe(int32 Kind);
     bool Sell(int32 Idx);
     bool Upgrade(bool bSafe);
     bool Craft(int32 Id);

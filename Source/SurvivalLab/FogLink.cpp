@@ -26,6 +26,7 @@ FName FogStore::HandlingSound(int32 Id)
     if(Id==Water)return TEXT("slosh");
     if(Id==Patch)return TEXT("foil");
     if(Id==Mail||Id==7)return TEXT("hardcase");
+    if(IsPart(Id))return Id==Cloth?TEXT("webbing"):Id==Clasps?TEXT("loose"):Id==Optics?TEXT("glass"):TEXT("module");
     if(Id==1)return TEXT("paper");
     if(Id==0)return TEXT("webbing");
     if(Id==3||Id==5||Id==6)return TEXT("glass");

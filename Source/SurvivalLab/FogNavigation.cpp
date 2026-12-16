@@ -1,7 +1,9 @@
 #include "RidgeController.h"
+#include "FogWorkshop.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "FogRun.h"
+#include "FogWatch.h"
 #include "FogCareer.h"
 #include "FogBasin.h"
 #include "FogStyle.h"
@@ -15,7 +17,27 @@ void ARidgeHUD::DistrictMap(ARidgeController* PC,AFogRun* Run)
     const auto& S=Run->R();
     const auto& W=Run->Player();
     const float A=X+854;
-    PaperWindow(X,Y,1300,722,TEXT("行动地图"),S.MapId==0?TEXT("01   /   北岭转运站     NORTH RIDGE"):TEXT("02   /   沉泵湾     TIDAL BASIN"));
+    PaperWindow(X,Y,1300,722,TEXT("行动地图"),FString());
+    Type(S.MapId==0?TEXT("01   /   北岭转运站"):TEXT("02   /   沉泵湾"),X+258,Y+40,202,17,Ash);
+    const auto& Book=PC->Voyage()->Ledger;
+    const auto Here=W.Body->FootPoint();
+    const FString Goal=FogWorks::ShortGoal(Book,&W,INDEX_NONE,S.bPractice);
+    const int Lead=FogWorks::NextLead(Book,S,W,Here);
+    if(Lead>=0)
+    {
+        const float BX=X+430;
+        const bool Bright=Over(BX,Y+11,383,55);
+        Panel(BX,Y+11,383,55,Bright?TabFill:Shade);
+        KeyTag(BX+11,Y+38,26,TEXT("V"),Bright);
+        Type(Goal,BX+46,Y+27,331,15,Warm,Heavy);
+        Type(FString::Printf(TEXT("下一候选  %02d  号箱    ·    余量未知"),Lead+1),BX+46,Y+50,328,14,Paper);
+        Buttons.Add({{BX,Y+11},{383,55},EKeys::V});
+    }
+    else if(!Goal.IsEmpty())
+    {
+        Glyph(Icon::Module,X+483,Y+29,20,Warm);
+        Type(Goal,X+511,Y+39,304,15,Warm,Heavy);
+    }
     Glyph(Icon::Cloud,X+838,Y+26,24,Steel);
     Type((Fog::Quiet(S)?TEXT("静默结束    "):TEXT("浓雾到来    "))+Fog::Time(Fog::WeatherChange(S)),X+875,Y+39,195,16,Steel);
     Box(X+1110,Y+17,165,43,TEXT("M    关闭地图"),EKeys::M);
@@ -35,15 +57,28 @@ void ARidgeHUD::DistrictMap(ARidgeController* PC,AFogRun* Run)
     Type(Fog::Time(Run->TimeLeft()),A+330,Y+113,91,29,Run->TimeLeft()<60?Alert:Ivory,Dial,1);
     const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight};
     for(int I=0;I<8;++I)
-        Box(A+215*(I%2),Y+138+42*(I/2),206,37,FString::FromInt(I+1)+TEXT("   ")+Track(I),Keys[I],S.MarkNode<0&&S.Focus==I);
+        Box(A+215*(I%2),Y+134+36*(I/2),206,32,FString::FromInt(I+1)+TEXT("   ")+Track(I),Keys[I],S.MarkNode<0&&S.Focus==I);
     const int Target=Run->Objective();
     const auto* Cache=S.Cache(Target);
     const FString Name=Cache&&Cache->bSupply?FString(TEXT("到站补给")):Fog::Site(Target);
-    Plate(A,Y+315,421,69,Shade);
-    Glyph(Icon::Target,A+12,Y+326,21,Moss);
-    Type((S.MarkNode<0?FString():FString(TEXT("标记    ")))+Name,A+42,Y+336,276,18,Moss,Heavy);
-    Type(FString::Printf(TEXT("%.0f m"),.01*FVector::Dist2D(W.Body->FootPoint(),Run->Spot(Target))),A+319,Y+336,89,17,Moss,Heavy,1);
-    Type(Fog::Condition(S),A+14,Y+366,392,16,Paper);
+    Plate(A,Y+281,421,55,Shade);
+    Glyph(Icon::Target,A+12,Y+287,21,Moss);
+    Type((S.MarkNode<0?FString():FString(TEXT("标记    ")))+Name,A+42,Y+298,276,18,Moss,Heavy);
+    Type(FString::Printf(TEXT("%.0f m"),.01*FVector::Dist2D(W.Body->FootPoint(),Run->Spot(Target))),A+319,Y+298,89,17,Moss,Heavy,1);
+    Type(Fog::Condition(S),A+14,Y+322,392,15,Paper);
+    const auto& D=FogWatch::Desk(S.MapId);
+    const auto& L=PC->Voyage()->Ledger;
+    const bool Mark=FogWatch::CanMark(S,L);
+    const bool Filed=L.HasNote(FogWatch::Site(S.MapId));
+    const bool Early=FogWatch::Early(S);
+    Plate(A,Y+342,421,51,Mark&&Over(A,Y+342,421,51)?TabFill:Shade);
+    Glyph(Icon::Radio,A+11,Y+349,18,Mark?Brass:Steel);
+    Type(S.Watch.bCalled?FString(D.Label)+TEXT("   /   17:40"):Filed?FString(TEXT("泊灯号   /   已归档")):
+        FString(TEXT("泊灯号   /   值班记录")),A+38,Y+358,201,15,Mark?Warm:Steel,Heavy);
+    Type(Early?FogWatch::Forecast(S):Mark?TEXT("J   追踪   ·   可选"):S.Watch.bCopied?
+        (S.bPractice?TEXT("演练笔记"):TEXT("撤离后归档")):TEXT(""),A+202,Y+358,207,15,Moss,Heavy,1);
+    Type(S.Watch.bCalled||Filed?D.Recording:TEXT("听到回话再签。   —   班长"),A+12,Y+380,395,15,Paper);
+    if(Mark)Buttons.Add({{A,Y+342},{421,51},EKeys::F8,D.Node});
     Type(TEXT("撤离口"),A,Y+410,145,20,Ivory,Heavy);
     Type(TEXT("选择一行可直接标记"),A+154,Y+411,267,14,Ash,Body,1);
     for(int I=0;I<5;++I)

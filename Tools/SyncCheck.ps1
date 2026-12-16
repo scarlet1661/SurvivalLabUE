@@ -110,10 +110,14 @@ $lineCues='accept award return loss rail lift ridgewind ping send block guard do
 $lineRequired=@('Line\T_Districts.uasset','Line\T_Cargo.uasset')
 $lineRequired+=@($fieldParts | ForEach-Object {"Field\SM_$_.uasset"})
 $lineRequired+=@($lineCues | ForEach-Object {"Line\S_$_.uasset"})
+$watchObjects='N1 N2 N3 E1 E2 E3 Recorder Tuner Counter Slip Float Cabin Memo Ticket Illum'.Split(' ')
+$watchSounds='N1 N2 N3 E1 E2 E3 call answer reply0 reply1 reply2 rub tune repair sluice'.Split(' ')
+$lineRequired+=@($watchObjects|ForEach-Object {"Field\SM_Watch$_.uasset"})
+$lineRequired+=@($watchSounds|ForEach-Object {"Watch\S_$_.uasset"})
 $wardrobe=@("RoadPack","PatrolVest","Rig","Helmet","EarSet","Mask","Vault")
 $catalogue=Get-Content -LiteralPath "$root\Source\SurvivalLab\FogStockModels.h" -Raw
 $models=@([regex]::Matches($catalogue,'TEXT\("([A-Za-z0-9]+)"\)') | ForEach-Object {$_.Groups[1].Value})
-if($models.Count -ne 43 -or @($models|Sort-Object -Unique).Count -ne 43){throw 'Expected 43 unique live display meshes'}
+if($models.Count -ne 49 -or @($models|Sort-Object -Unique).Count -ne 49){throw 'Expected 49 unique live display meshes'}
 $lineRequired+=@($models|ForEach-Object {"Field\SM_$_.uasset"})
 $lineRequired+=@('Field\SM_StockCarrier.uasset','Trail\SK_PatrolBase.uasset','Dispatch\M_Exhibit.uasset',
     'Dispatch\T_Signals.uasset','Dispatch\T_RidgePlan.uasset','Dispatch\T_BasinPlan.uasset')

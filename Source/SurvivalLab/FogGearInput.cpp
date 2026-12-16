@@ -13,6 +13,12 @@ void ARidgeController::SyncFitting()
 }
 void ARidgeController::PickRow(int32 I)
 {
+    if(Page==EFogPage::Fabricate)
+    {
+        if(!WorkOrders().IsValidIndex(I))return;
+        CancelReview();
+        Voyage()->Report.Reset();
+    }
     CompareTier=0;Choice=I;BagPick=ReservePick=WearPick=INDEX_NONE;bItemInfo=false;
     if(Page==EFogPage::Loadout)
     {
@@ -180,8 +186,15 @@ bool ARidgeController::OutfitKey(FKey K)
         const int Id=Shelf.IsValidIndex(Choice)?Shelf[Choice].Kind:V->Ledger.OverflowKind();
         if(K==EKeys::Y)
         {
-            if(V->Ledger.Quantity())ViewPage(EFogPage::SellConfirm);
+            if(V->Ledger.Quantity()){ViewPage(EFogPage::SellConfirm);SaleRevision=V->Ledger.Revision;}
             else V->Report=TEXT("仓库没有可出售的物资。");
+            return true;
+        }
+        if(Confirm&&Id>=0&&V->Ledger.LastPart(Id))
+        {
+            const int Row=Shelf.IsValidIndex(Choice)?Choice:INDEX_NONE;
+            ViewPage(EFogPage::SellConfirm);
+            SaleItem=Id;SaleRow=Row;SaleRevision=V->Ledger.Revision;
             return true;
         }
         if(Confirm)Changed=V->Trade(Id,Shelf.IsValidIndex(Choice)?Choice:INDEX_NONE);

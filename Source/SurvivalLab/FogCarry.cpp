@@ -274,14 +274,16 @@ bool AFogRun::ReleaseExtra(int32 K,int32 Container,int32 QuickSlot,int32 BagTile
     Notify(0,TEXT("已放在脚边，可重新拾取。"));return true;
 }
 
-bool AFogRun::Protect(int32 Item,bool RemoveOnly,int32 BagTile)
+bool AFogRun::Protect(int32 Item,bool RemoveOnly,int32 BagTile,const FFogTile* Place,int32 VaultTile)
 {
     using namespace FogStore;
     if(!bReady||R().bEnded||R().bAway||Item<0||Item>=Fog::Slots)return false;
     auto& W=Player();
     if(BagTile!=INDEX_NONE&&(!W.Layout.IsValidIndex(BagTile)||W.Layout[BagTile].Kind!=Item))return false;
     if(!W.Count(Item)){Notify(0,TEXT("未携带这件物资。"));return false;}
-    int Rank=W.Worn.Rank[Safe];
+    const int Rank=W.Worn.Rank[Safe];
+    if(Place&&(!Rank||RemoveOnly||BagTile==INDEX_NONE||Place->Kind!=Item||W.ProtectedCount(Item)>=W.Count(Item)))return false;
+    if(VaultTile!=INDEX_NONE&&(!Rank||!RemoveOnly||!W.Vault.IsValidIndex(VaultTile)||W.Vault[VaultTile].Kind!=Item))return false;
     if(!Rank)
     {
         if(!Voyage->Ledger.Locker&&!R().bPractice){Notify(0,TEXT("需要保险箱或解锁基地保险仓。"));return false;}
@@ -293,19 +295,20 @@ bool AFogRun::Protect(int32 Item,bool RemoveOnly,int32 BagTile)
         FFogGrid BoxGrid(SafeWidth(Rank),SafeCells(Rank));
         if(RemoveOnly||W.ProtectedCount(Item)==W.Count(Item))
         {
-            if(!FitsExtra(W,Item)&&W.bHasPack)
+            if(!W.bHasPack||!W.Body.IsValid()||!W.Body->Pack()){Notify(0,TEXT("请先穿戴背包。"));return false;}
+            if(!FitsExtra(W,Item))
             {
                 // Moving back into the bag must fit geometrically, but weight is unchanged.
                 FFogGrid BagGrid(BagWidth,W.Body->Pack()->Capacity);
                 if(!FitBag(W,BagGrid)||!BagGrid.Insert(Item)){Notify(0,TEXT("背包装不下。"));return false;}
             }
-            int I=W.Vault.IndexOfByPredicate([&](const auto& T){return T.Kind==Item;});
+            const int I=VaultTile!=INDEX_NONE?VaultTile:W.Vault.IndexOfByPredicate([&](const auto& T){return T.Kind==Item;});
             if(I<0)return false;
             W.Vault.RemoveAt(I);
         }
         else
         {
-            if(!BoxGrid.Restore(W.Vault)||!BoxGrid.Insert(Item)){Notify(0,TEXT("保险箱里没有足够的连续空格。"));return false;}
+            if(!BoxGrid.Restore(W.Vault)||!(Place?BoxGrid.Place(*Place):BoxGrid.Insert(Item))){Notify(0,TEXT("保险箱里没有足够的连续空格。"));return false;}
             if(BagTile!=INDEX_NONE)W.Layout.RemoveAt(BagTile);
             W.Vault=MoveTemp(BoxGrid.Tiles);
         }

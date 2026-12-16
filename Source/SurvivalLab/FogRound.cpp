@@ -23,6 +23,7 @@ void AFogRun::TickRound(float Dt)
     TickLine(Dt);
     if(S.Elapsed>=NextHint)RefreshRoute();
     TickSupply();
+    TickWatch();
     if(S.Decoder>=0&&S.Decode<12)
     {
         for(auto& Who:S.Runners)
@@ -83,6 +84,7 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
     if(Who.Activity!=EFogActivity::None)
     {
         Who.ActivityLeft-=Dt;
+        if(Who.Activity==EFogActivity::Transcribe){WriteNote(Walkable);return;}
         if(Who.Activity==EFogActivity::Search)
         {
             auto* C=S.Cache(Who.ActivityNode);
@@ -101,7 +103,7 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
             {
                 C->bSearched=true;C->ClaimedBy=-1;
                 Who.ClearAction();Body->Cue(TEXT("snap"),.24f);
-                if(Who.Id==0&&Local)Local->MessageEnd=0;
+                if(Who.Id==0&&Local){Local->MessageEnd=0;NoteSearch();}
             }
         }
         else if(Who.ActivityLeft<=0)
@@ -188,6 +190,7 @@ void AFogRun::EndRound(EFogOutcome Outcome)
         if(Won)
         {
             ++S.Pending.Returns;
+            if(S.Watch.bCopied)S.Pending.Journal|=FogWatch::Site(S.MapId);
             for(int Item:Me.Cargo)++S.Pending.Stock[Item];
             for(int K:Me.Worn.Pouches)++S.Pending.Equipment[K-FogStore::Gear];
             for(int K:Me.Spares)++S.Pending.Equipment[K-FogStore::Gear];

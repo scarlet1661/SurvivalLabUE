@@ -3,6 +3,7 @@
 #include "FogRun.h"
 #include "FogCareer.h"
 #include "FogStyle.h"
+#include "FogWorkshop.h"
 #include "Misc/EngineVersion.h"
 
 void ARidgeHUD::Depot(ARidgeController* PC)
@@ -12,6 +13,8 @@ void ARidgeHUD::Depot(ARidgeController* PC)
     if(!V)return;
     const auto& L=V->Ledger;
     const bool Dormant=V->Suspended();
+    if(PC->Page==EFogPage::Fabricate){WorkDesk(PC);return;}
+    if(PC->Page==EFogPage::Watch){NightDesk(PC);return;}
     if(PC->Page==EFogPage::Depot){Departure(PC);return;}
     if(PC->Page==EFogPage::LinePlan){LinePlan(PC);return;}
     const float X=Width*.5f-648,Y=(Height-768)*.5f;
@@ -28,7 +31,13 @@ void ARidgeHUD::Depot(ARidgeController* PC)
         Type(Workshop?TEXT("基地工坊"):TEXT("行动委托"),X,Y+118,181,35,Ivory,Heavy);
         Type(FString::Printf(TEXT("行动声望   %d      /      %s"),L.Standing(),Workshop?TEXT("携行组件"):TEXT("成功撤离后结算")),
             X+197,Y+122,533,17,Paper);
-        if(Workshop)Box(X+928,Y+96,204,42,TEXT("K   升级装备"),EKeys::K,true);
+        if(Workshop)
+        {
+            const bool Pin=L.Recipe==FogStore::Device+PC->Choice;
+            Box(X+530,Y+96,182,42,Pin?TEXT("Z   取消备料"):TEXT("Z   固定备料"),EKeys::Z,Pin);
+            Box(X+724,Y+96,184,42,TEXT("N   船上制造"),EKeys::N);
+            Box(X+928,Y+96,204,42,TEXT("K   升级装备"),EKeys::K,true);
+        }
         Box(X+1152,Y+96,144,42,TEXT("Esc  返回"),EKeys::Escape);
     }
     const float T=Y+165;
@@ -138,9 +147,13 @@ void ARidgeHUD::Depot(ARidgeController* PC)
     }
 
     const bool Settings=PC->Page==EFogPage::Settings;
-    const bool Sale=PC->Page==EFogPage::SellConfirm;
+    const bool Sale=PC->Page==EFogPage::SellConfirm,Single=Sale&&PC->SaleItem>=0;
+    const bool Protected=Single||(Sale&&L.Recipe>=0&&[&L](){
+        for(int K=0;K<FogStore::Device;++K)if(L.Count(K)>0&&L.Needed(K)>0)return true;
+        return false;
+    }());
     const float A=(Width-736)*.5f,U=(Height-(Settings?447:326))*.5f;
-    PaperWindow(A,U,736,Settings?447:326,Settings?TEXT("行动设置"):Sale?TEXT("全部出售"):TEXT("退出游戏"),
+    PaperWindow(A,U,736,Settings?447:326,Settings?TEXT("行动设置"):Single?TEXT("备料提醒"):Sale?TEXT("出售全部原料"):TEXT("退出游戏"),
         Settings?TEXT("操作与声音"):TEXT("请确认操作"));
     if(Settings)
     {
@@ -152,9 +165,11 @@ void ARidgeHUD::Depot(ARidgeController* PC)
         return;
     }
     Glyph(Sale?Icon::Wallet:Icon::Alert,A+34,U+113,43,Warm);
-    Type(Sale?FString::Printf(TEXT("卖出全部 %d 件物资，预计收入 %s"),L.Quantity(),*Credit(L.Value())):
+    Type(Single?FString::Printf(TEXT("出售 %s × 1    + %s"),*FogStore::Label(PC->SaleItem),*Credit(FogStore::Resale(PC->SaleItem))):
+        Sale?FString::Printf(TEXT("卖出全部 %d 件原料，预计收入 %s"),L.Quantity(),*Credit(L.Value())):
         Dormant?TEXT("退出会丢失尚未结算的暂存行动。"):TEXT("确认退出雾线撤离？"),A+97,U+136,606,21,Ivory,Heavy);
-    Type(Sale?TEXT("工坊原料也会售出。已制成的组件保留。"):TEXT("已结算的仓库与委托进度会保留。"),A+97,U+185,603,17,Ash);
+    Type(Protected?FString::Printf(TEXT("将动用「%s」所需材料，出售后需要重新收集。"),*FogWorks::Plan(L,L.Recipe).Name):
+        Sale?TEXT("仅出售原料，保留加工件、组件与装备。"):TEXT("已结算的仓库与委托进度会保留。"),A+97,U+185,603,17,Ash);
     Box(A+34,U+238,265,53,TEXT("Esc  取消"),EKeys::Escape);
-    ActionButton(A+313,U+238,389,53,Sale?TEXT("Enter  确认全部出售"):TEXT("Enter  确认退出"),EKeys::Enter);
+    ActionButton(A+313,U+238,389,53,Single?TEXT("Enter  仍然出售"):Sale?TEXT("Enter  确认全部出售"):TEXT("Enter  确认退出"),EKeys::Enter);
 }

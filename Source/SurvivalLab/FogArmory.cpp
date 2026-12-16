@@ -5,6 +5,7 @@
 int32 FFogLedger::Count(int32 K)const
 {
     if(K<0||K>=FogStore::Owned)return 0;
+    if(FogStore::IsPart(K))return Parts[K-FogStore::Parts];
     return K<FogStore::Device?Stock[K]:K<FogStore::Gear?Modules[K-FogStore::Device]:Equipment[K-FogStore::Gear];
 }
 int32 FFogLedger::Total()const
@@ -13,7 +14,7 @@ int32 FFogLedger::Total()const
 }
 TArray<int32> FFogLedger::Contents()const
 {
-    TArray<int32> All=Stock;All.Append(Modules);All.Append(Equipment);return All;
+    TArray<int32> All=Stock;All.Append(Modules);All.Append(Equipment);All.Append(Parts);return All;
 }
 int32 FFogLedger::OverflowKind()const
 {
@@ -52,6 +53,12 @@ void FFogLedger::GrantStock()
     Arrange();
 }
 FString FFogLedger::Key()const
+{
+    FString S=FString::Printf(TEXT("Fog5|%s|%d|%d|%d"),*V4Key(),Journal,Recipe,Workshop);
+    for(int32 V:Parts)S+=FString::Printf(TEXT("|%d"),V);
+    return FMD5::HashAnsiString(*S);
+}
+FString FFogLedger::V4Key()const
 {
     FString S=FString(TEXT("Fog4|"))+LegacyKey();
     for(int V:Equipment)S+=FString::Printf(TEXT("|%d"),V);
@@ -168,6 +175,7 @@ bool UFogVoyage::Forge(int32 SlotId,int32 To)
     if(Ledger.Stock[P.A]<P.Need||Ledger.Stock[P.B]<1||Ledger.Credits<P.Cost)
     {Report=TEXT("升级所需材料或余额不足。");return false;}
     auto Next=Ledger;
+    if(Next.Recipe==After)Next.Recipe=-1;
     Next.Stock[P.A]-=P.Need;--Next.Stock[P.B];Next.Credits-=P.Cost;
     --Next.Equipment[Before-Gear];++Next.Equipment[After-Gear];
     for(auto& T:Next.Shelves)if(T.Kind==Before){T.Kind=After;break;}
@@ -188,6 +196,7 @@ bool UFogVoyage::Trade(int32 K,int32 Index)
     auto Next=Ledger;
     if(K<Device)--Next.Stock[K];
     else if(K<Gear)--Next.Modules[K-Device];
+    else if(IsPart(K))--Next.Parts[K-Parts];
     else --Next.Equipment[K-Gear];
     if(Index>=0)Next.Shelves.RemoveAt(Index);
     Next.Credits+=Resale(K);

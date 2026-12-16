@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogWorkshop.h"
 #include "RidgeCharacter.h"
 #include "FogRun.h"
 #include "FogCareer.h"
@@ -103,6 +104,25 @@ void ARidgeHUD::Departure(ARidgeController* PC)
     const bool Short=HaveLink&&(!Ammo||!Clip);
     if(!Saved)
     {
+        const bool MessageReady=L.HasNote(FogWatch::Both)&&!L.HasNote(FogWatch::Reply);
+        const bool Tune=L.HasNote(FogWatch::North)&&!L.HasNote(FogWatch::Radio);
+        for(int Row=0;Row<2;++Row)
+        {
+            const float RowY=Y+102+Row*86;
+            const bool Hover=Over(B,RowY,W,76),Lit=Row?L.Recipe>=0:MessageReady||Tune;
+            Plate(B,RowY,W,76,Hover?TabFill:Shade,7);
+            Panel(B,RowY+7,3,61,Hover?Ivory:Lit?Brass:Rule);
+            KeyTag(B+15,RowY+24,24,Row?TEXT("N"):TEXT("J"),Hover);
+            Type(Row?TEXT("制造与回收"):TEXT("泊灯号  ·  值班角"),B+53,RowY+24,228,19,Hover?Warm:Ivory,Heavy);
+            if(!Row)Type(TEXT("17:40"),B+255,RowY+24,74,21,Lit?Brass:Ash,Dial,1);
+            Glyph(Icon::Next,B+W-32,RowY+17,17,Hover?Brass:Ash);
+            const FString Detail=Row?(L.Recipe>=0?FogWorks::ShortGoal(L):FString(TEXT("加工材料    /    装备    /    船舱改造"))):
+                MessageReady?TEXT("公用机有一条未接回电"):Tune?TEXT("个人机可维修    /    旧式电芯 × 1"):
+                L.HasNote(FogWatch::Both)?TEXT("回电已收录"):L.HasNote(FogWatch::North)?TEXT("频段已记录    /    还缺交班回执"):
+                L.HasNote(FogWatch::East)?TEXT("回执已记录    /    还缺北调度频段"):TEXT("十七码头的晚班");
+            Type(Detail,B+16,RowY+54,W-32,16,Lit?Warm:Ash);
+            Buttons.Add({{B,RowY},{W,76},Row?EKeys::N:EKeys::J});
+        }
         Box(B,G-75,175,47,TEXT("E   配装"),EKeys::E,true);
         Box(B+185,G-75,183,47,TEXT("B   商店"),EKeys::B);
     }

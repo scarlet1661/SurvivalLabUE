@@ -336,6 +336,12 @@ void ARidgeHUD::Armory(ARidgeController* PC)
     NavBar(PC,X,0,1296);
     Type(Shop?TEXT("装备商店"):TEXT("装备升级"),X,Y+114,187,33,Ivory,Heavy);
     Type(Shop?TEXT("购买后送至仓库"):TEXT("消耗一件原装备和所列物资"),X+182,Y+116,372,17,Ash);
+    Box(X+692,Y+91,151,43,TEXT("N   制造"),EKeys::N);
+    if(!Shop)
+    {
+        const bool Pin=V->Ledger.Recipe==FogStore::Kind(PC->Choice,PC->UpgradeTo);
+        Box(X+523,Y+91,157,43,Pin?TEXT("Z  取消备料"):TEXT("Z  固定备料"),EKeys::Z,Pin);
+    }
     Box(X+856,Y+91,139,43,TEXT("E    配装"),EKeys::E);
     Box(X+1006,Y+91,140,43,Shop?TEXT("K   升级"):TEXT("R   组件"),Shop?EKeys::K:EKeys::R);
     Box(X+1157,Y+91,139,43,TEXT("Esc  返回"),EKeys::Escape);

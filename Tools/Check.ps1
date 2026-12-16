@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Movement','Steps','Apron','Display','Kit','Stores','StoresRead','Climb','Terrain','BasinClimb','Stride','Reel','Portrait','Pair','Route','Profile','Input','Audio','Rival','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Migrate','MigrateRead','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Line','LineRead','LineWalk','LineContest')][string]$Case='Movement',
+    [ValidateSet('Movement','Steps','Apron','Display','Kit','Stores','StoresRead','Climb','Terrain','BasinClimb','Stride','Reel','Portrait','Pair','Route','Profile','Input','Audio','Rival','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Migrate','MigrateRead','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Line','LineRead','LineWalk','LineContest','Call','CallRead','Answer','AnswerRead','CallOld','CallOldRead','CallFault','CallWalk','CallEast','CallPractice','CallMix','Fabrication','FabricationRead','FabricationBatch','FabricationBatchRead')][string]$Case='Movement',
     [string]$Engine='',
     [string]$Game='',
     [int]$Width=1440,[int]$Height=810,
@@ -21,7 +21,8 @@ param(
 )
 $ErrorActionPreference='Stop'
 if($KitBasin -and $Case -ne 'Kit'){throw '-KitBasin requires the Kit scenario'}
-if(($Mix -or $Circuit) -and $Case -ne 'LineWalk'){throw '-Mix and -Circuit require the LineWalk route'}
+if($Circuit -and $Case -ne 'LineWalk'){throw '-Circuit requires the LineWalk route'}
+if($Mix -and $Case -notin 'LineWalk','Call','Answer','CallWalk','CallEast'){throw '-Mix requires a relay or watch route'}
 if($Fit -and ($Game -or $Case -ne 'Movement')){throw '-Fit needs the editor Movement check'}
 $root=Split-Path -Parent $PSScriptRoot
 . "$PSScriptRoot\Engine59.ps1"
@@ -49,7 +50,7 @@ $script:running=[Collections.Generic.List[object]]::new()
 function Start-RidgeProcess([string]$Name,[string[]]$Extra,[bool]$Render=$false) {
     $log=Join-Path $logs ($Name+$Suffix+'.log')
     $paramsList=@($project)+$Extra+@('-unattended','-NoSplash','-NoSound','-NoLiveCoding','-NoLogWindow','-NoScreenMessages','-nosourcecontrol','-nop4','-NoSteam','-NoPause','-NoVSync','-NoLoadingScreen','-NoMovies','-Multiprocess','-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False',('-abslog="'+$log+'"'))
-    if($Case -eq 'Audio' -or $Mix){
+    if($Case -eq 'Audio' -or $Case -eq 'CallMix' -or $Mix){
         $paramsList=@($paramsList | Where-Object {$_ -ne '-NoSound'})+@('-DeterministicAudio','-AudioMixer','-AllowAudioInCommandlet','-NoAudioThread','-ini:Engine:[Audio]:UnfocusedVolumeMultiplier=1.0')
     }
     if($ProofGroup){$paramsList+="-RidgeProofGroup=$ProofGroup"}
@@ -116,7 +117,8 @@ try {
         $lineCase=$Case -in 'Line','LineRead'
         if($Case -eq 'LineWalk'){$which='-RidgeFog'}
         if($Case -eq 'LineContest'){$which='-RidgeFog'}
-        if($lineCase){$which='-RidgeFog'}
+        $watchCase=$Case -in 'Call','CallRead','Answer','AnswerRead','CallOld','CallOldRead','CallFault','CallWalk','CallEast','CallPractice','CallMix','Fabrication','FabricationRead','FabricationBatch','FabricationBatchRead'
+        if($lineCase -or $watchCase){$which='-RidgeFog'}
         if($Case -in 'Apron','Steps'){$which='-RidgeClimb'}
         if($Case -in 'Display','Kit','Stores','StoresRead'){$which='-RidgeFog'}
         $paramsList=@('-game',$which)
@@ -141,7 +143,11 @@ try {
             if($NoFrames){throw 'Portrait requires the renderer'}
             $paramsList+=@('-RidgePortrait')
         }
-        if($lineCase -or $Case -in 'Display','Kit','Stores','StoresRead','LineContest','LineWalk','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Migrate','MigrateRead','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Terrain','BasinClimb'){
+        if($watchCase){
+            if(!$Suffix){throw 'Use a unique isolated suffix for a watch test'}
+            $paramsList+=@('-RidgeWatch',"-Ridge$Case",'-ExecCmds="Slate.EnableSyntheticCursorMoves 0"')
+        }
+        if($lineCase -or $watchCase -or $Case -in 'Display','Kit','Stores','StoresRead','LineContest','LineWalk','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Migrate','MigrateRead','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Terrain','BasinClimb'){
             if($Case -eq 'LineWalk'){
                 if(!$Suffix){throw 'Use a fresh test suffix'}
                 $paramsList+=@('-RidgeLineWalk')
@@ -178,7 +184,7 @@ try {
             if($Case -eq 'Signal'){$paramsList+=@('-RidgeSignal')}
             if($Case -eq 'RouteRace'){$paramsList+=@('-RidgeObserve')}
             # Each reader reopens only its own matching writer's proof slots.
-            $testSlot=if($Case -in 'Fog','Recover','VisitorPlay'){"Proof_$Suffix"}elseif($Case -in 'Career','CareerRead'){"Career_$Suffix"}elseif($Case -in 'Stores','StoresRead'){"Stores_$Suffix"}elseif($Case -in 'Migrate','MigrateRead'){"Migrate_$Suffix"}elseif($lineCase){"Line_$Suffix"}else{"${Case}_$Suffix"}
+            $testSlot=if($Case -in 'Fog','Recover','VisitorPlay'){"Proof_$Suffix"}elseif($Case -in 'Career','CareerRead'){"Career_$Suffix"}elseif($Case -in 'Stores','StoresRead'){"Stores_$Suffix"}elseif($Case -in 'Migrate','MigrateRead'){"Migrate_$Suffix"}elseif($lineCase){"Line_$Suffix"}elseif($watchCase){($Case -replace 'Read$','')+"_$Suffix"}else{"${Case}_$Suffix"}
             if($testSlot.Length -gt 48){throw 'Use a shorter test suffix to keep slot names unique.'}
             $paramsList+=@("-RidgeSlot=$testSlot","-RidgeGrade=$Rank")
             if($Case -in 'Visitor','VisitorPlay'){$paramsList+=@('-RidgeVisitor')}
@@ -189,7 +195,7 @@ try {
         if($Case -in 'Stride','Climb','Steps' -and $NoFrames){$paramsList+=@('-RidgeNoFrames')}
         if($Case -eq 'Stride' -and $Stops){$paramsList+=@('-RidgeStops')}
         if($Case -ne 'Profile'){$paramsList+=@('-UseFixedTimeStep',"-FPS=$FixedRate")}
-        $single=Start-RidgeProcess $Case $paramsList (!$NoFrames -and $Case -in 'Apron','Steps','Display','Kit','Stores','Reel','Portrait','Profile','Route','Rival','Climb','Terrain','BasinClimb','Stride','Fog','Basin','Career','Gates','Contest','Visitor','VisitorPlay','Line','LineRead','LineWalk','LineContest')
+        $single=Start-RidgeProcess $Case $paramsList (!$NoFrames -and ($watchCase -or $Case -in 'Apron','Steps','Display','Kit','Stores','Reel','Portrait','Profile','Route','Rival','Climb','Terrain','BasinClimb','Stride','Fog','Basin','Career','Gates','Contest','Visitor','VisitorPlay','Line','LineRead','LineWalk','LineContest'))
         Wait-RidgeProcess $single
     }
 } finally {

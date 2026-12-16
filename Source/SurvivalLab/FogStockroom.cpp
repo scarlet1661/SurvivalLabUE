@@ -1,5 +1,6 @@
 #include "RidgeController.h"
 #include "FogCareer.h"
+#include "FogWorkshop.h"
 
 void ARidgeHUD::Stockroom(ARidgeController* PC)
 {
@@ -43,23 +44,27 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
         Model(FogStore::Model(K),A+5,G+6,183);
         Type(FogStore::Label(K),A+204,G+39,345,28,Ivory,Heavy);
         Type(FString::Printf(TEXT("%d × %d 格     库存 %d 件"),Dim.X,Dim.Y,L.Count(K)),A+204,G+80,342,17,Paper);
+        const FString StockUse=FogWorks::Uses(K);
+        const FString Need=FogWorks::ShortGoal(L,nullptr,K);
         Type(Gear?FogStore::Effect(FogStore::SlotOf(K),FogStore::GradeOf(K)):
             Mod?FString(Fog::Recipe(K-FogStore::Device).Effect):
-            FString::Printf(TEXT("重量   %.2f kg"),FogStore::Mass(K)),A+204,G+113,350,16,Ash);
-        Type(TEXT("回收价"),A+204,G+161,87,16,Ash);
-        Type(Credit(FogStore::Resale(K)),A+303,G+161,246,23,Warm,Dial,1);
+            FString::Printf(TEXT("%.2f kg    %s"),FogStore::Mass(K),*StockUse),A+204,G+109,350,15,Ash);
+        if(!Need.IsEmpty())Type(Need,A+204,G+136,350,15,Warm,Heavy);
+        Type(TEXT("回收价"),A+204,G+171,87,16,Ash);
+        Type(Credit(FogStore::Resale(K)),A+303,G+171,246,23,Warm,Dial,1);
     }
     else Type(TEXT("暂无库存"),A+22,G+98,534,22,Ash,Body,.5f);
     Box(A,G+212,274,44,TEXT("Enter   出售这件"),EKeys::Enter,K>=0);
-    if(K>=FogStore::Device)Box(A+285,G+212,293,44,Gear||Mod?TEXT("F  装备或卸下"):TEXT("F  放入快取区"),EKeys::F,true);
-    else Box(A+285,G+212,293,44,TEXT("K  查看升级配方"),EKeys::K);
+    if(FogStore::IsPart(K))Box(A+285,G+212,293,44,TEXT("N   查看加工配方"),EKeys::N,true);
+    else if(K>=FogStore::Device)Box(A+285,G+212,293,44,Gear||Mod?TEXT("F  装备或卸下"):TEXT("F  放入快取区"),EKeys::F,true);
+    else Box(A+285,G+212,293,44,TEXT("N   制造与回收"),EKeys::N);
     Panel(A,G+276,578,1,Rule);
     const int Request=Fog::Requested(L);
     Type(TEXT("收购"),A,G+312,67,17,Paper,Heavy);
     Type(FString::Printf(TEXT("%s    %d / 2"),Fog::Goods(Request).Title,L.Stock[Request]),A+60,G+312,186,17,Ivory);
     Type(Credit(Fog::Offer(L)),A+247,G+312,124,20,Warm,Dial,1);
     Box(A+386,G+291,192,42,L.Delivery==L.Returns?TEXT("本期已交付"):TEXT("V    交付两件"),EKeys::V,L.Delivery!=L.Returns&&L.Stock[Request]>=2);
-    Box(A,G+355,278,43,TEXT("Y    出售全部物资"),EKeys::Y);
+    Box(A,G+355,278,43,TEXT("Y    出售全部原料"),EKeys::Y);
     Box(A+291,G+355,287,43,TEXT("X    自动整理"),EKeys::X);
     Type(TEXT("仓库扩建"),A,G+433,147,19,Ivory,Heavy);
     Type(L.Tier==3?FString(TEXT("已满级")):FString(TEXT("仓库 +20 格    背包 +3 格    负重 +2 kg")),A+133,G+433,445,16,Paper,Body,1);
@@ -67,6 +72,6 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
     Box(A+291,G+463,287,47,L.Locker?TEXT("基地保险仓已启用"):TEXT("I   保险仓   2,500 CR"),EKeys::I);
     Type(TEXT("拖动移位    按住物品时 R 旋转"),X,Y+734,438,16,Ash);
     Type(!V->Report.IsEmpty()?V->Report:Wait?TEXT("待入库物资均保留。整理、扩建或出售后再出击。"):
-        TEXT("出售全部物资会保留装备、弹药和组件。"),A,Y+733,578,16,Wait||!V->Report.IsEmpty()?Warm:Ash,Body,1);
+        L.Recipe>=0?FogWorks::ShortGoal(L):TEXT("N   制造与回收    /    K   升级装备    /    R   组件"),A,Y+733,578,16,Wait||!V->Report.IsEmpty()?Warm:Ash,Body,1);
     DrawGrid(PC,Grid,SX,G,Side,I,Steel);
 }

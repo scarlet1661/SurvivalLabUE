@@ -114,6 +114,9 @@ struct FRidgePose
     UPROPERTY(BlueprintReadOnly) bool bFirst=false;
     UPROPERTY(BlueprintReadOnly) bool bPack=false;
     bool bField=false;
+    // Local, unreplicated hand target for a single-player station. No camera or root motion.
+    FVector DeskPalm=FVector::ZeroVector;
+    float DeskReach=0,DeskTurn=0;
     float Focus=0,SwitchHands=0;
     float Single=0,Crowded=0,Cast=0,Turn=0,EyeLevel=159;
     float GripSide()const{return HandSide*(1.f-2.f*FMath::SmoothStep(0.f,1.f,SwitchHands));}
