@@ -37,7 +37,7 @@ namespace
         {0,0,221,false,true},{2,0,145,true,true},{3,-15,63,false,false},
         {1,0,47,true,false},{3,33,56,true,false},{0,0,36,false,false,1},
         {0,-48,49,false,false,2,65},{2,36,44,false,false,3,-33},
-        {4,0,42,false,false},{5,-35,48,false,false,1},{6,26,63,false,false,1},
+        {5,0,42,false,false,3},{5,-35,48,false,false,1},{6,26,63,false,false,1},
         {7,5,51,false,false,1}
     };
     const FClimbTrial FieldTrials[]={

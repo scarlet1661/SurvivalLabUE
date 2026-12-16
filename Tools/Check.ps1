@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Movement','Apron','Display','Stores','StoresRead','Climb','Terrain','BasinClimb','Stride','Reel','Portrait','Pair','Route','Profile','Input','Audio','Rival','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Migrate','MigrateRead','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Line','LineRead','LineWalk','LineContest')][string]$Case='Movement',
+    [ValidateSet('Movement','Steps','Apron','Display','Stores','StoresRead','Climb','Terrain','BasinClimb','Stride','Reel','Portrait','Pair','Route','Profile','Input','Audio','Rival','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Migrate','MigrateRead','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Line','LineRead','LineWalk','LineContest')][string]$Case='Movement',
     [string]$Engine='',
     [string]$Game='',
     [int]$Width=1440,[int]$Height=810,
@@ -97,9 +97,10 @@ try {
         if($Case -eq 'LineWalk'){$which='-RidgeFog'}
         if($Case -eq 'LineContest'){$which='-RidgeFog'}
         if($lineCase){$which='-RidgeFog'}
-        if($Case -eq 'Apron'){$which='-RidgeClimb'}
+        if($Case -in 'Apron','Steps'){$which='-RidgeClimb'}
         if($Case -in 'Display','Stores','StoresRead'){$which='-RidgeFog'}
         $paramsList=@('-game',$which)
+        if($Case -eq 'Steps'){$paramsList+='-RidgeSteps'}
         if($Case -in 'Apron','Display'){
             if($NoFrames){throw 'Display and Apron need the renderer'}
             if($Case -eq 'Display'){
@@ -164,10 +165,10 @@ try {
         }
         else {$paramsList=@('/Game/Ridge/Maps/Ridge06')+$paramsList}
         if($Case -in 'Climb','Terrain','BasinClimb' -and $Geometry){if($Game){throw 'Geometry requires the editor CPU buffers'};$paramsList+=@('-RidgeGeometry')}
-        if($Case -in 'Stride','Climb' -and $NoFrames){$paramsList+=@('-RidgeNoFrames')}
+        if($Case -in 'Stride','Climb','Steps' -and $NoFrames){$paramsList+=@('-RidgeNoFrames')}
         if($Case -eq 'Stride' -and $Stops){$paramsList+=@('-RidgeStops')}
         if($Case -ne 'Profile'){$paramsList+=@('-UseFixedTimeStep',"-FPS=$FixedRate")}
-        $single=Start-RidgeProcess $Case $paramsList (!$NoFrames -and $Case -in 'Apron','Display','Stores','Reel','Portrait','Profile','Route','Rival','Climb','Terrain','BasinClimb','Stride','Fog','Basin','Career','Gates','Contest','Visitor','VisitorPlay','Line','LineRead','LineWalk','LineContest')
+        $single=Start-RidgeProcess $Case $paramsList (!$NoFrames -and $Case -in 'Apron','Steps','Display','Stores','Reel','Portrait','Profile','Route','Rival','Climb','Terrain','BasinClimb','Stride','Fog','Basin','Career','Gates','Contest','Visitor','VisitorPlay','Line','LineRead','LineWalk','LineContest')
         Wait-RidgeProcess $single
     }
 } finally {

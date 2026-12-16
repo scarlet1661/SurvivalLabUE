@@ -126,6 +126,7 @@ void ARidgeController::Bench(float Dt)
     else if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeLineWalk")))LineWalkBench();
     else if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeLineContest")))LineContestBench();
     else if(bFogCheck)FogBench();
+    else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeSteps")))StepBench();
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeClimb")))ClimbBench();
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeStride")))StrideBench();
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeInput")))InputBench();

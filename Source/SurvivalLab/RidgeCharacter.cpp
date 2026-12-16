@@ -303,11 +303,16 @@ void ARidgeCharacter::Tick(float Dt)
         {
             FRidgeTransit Test;
             LastRequest=Clock();
-            if(bGrabInFlight&&!GetCharacterMovement()->IsFalling())bConsumedSpace=true;
-            else if(CanTraverse(Test))
+            if(bGrabInFlight!=GetCharacterMovement()->IsFalling())bConsumedSpace=true;
+            else
             {
-                if(HasAuthority()){Transit=Test;OnRep_Transit();ForceNetUpdate();}
-                else ServerTraverse();
+                const auto Action=ProbeLedge(Test);
+                if(Action==ERidgeApproach::Jump)StartOrdinaryJump();
+                else if(Action==ERidgeApproach::Grip)
+                {
+                    if(HasAuthority()){Transit=Test;OnRep_Transit();ForceNetUpdate();}
+                    else ServerTraverse();
+                }
             }
         }
     }

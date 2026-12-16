@@ -39,7 +39,7 @@ void ARidgeHUD::FogMenu(ARidgeController* PC,AFogRun* Run)
             TEXT("F"),TEXT("G   /   1   /   2"),TEXT("Enter   /   Del"),TEXT("Y   /   X"),
             TEXT("Tab   /   背包内 X"),TEXT("M   /   2   7   8"),TEXT("8"),TEXT("P   /   F6")};
         const TCHAR* Tasks[]={
-            TEXT("移动、冲刺，也可双击 W"),TEXT("蹲伏或滑行、趴下"),TEXT("跳跃，长按翻越，趴地探身时侧闪"),TEXT("左右探身、左右跨步"),
+            TEXT("移动、冲刺，也可双击 W"),TEXT("蹲伏或滑行、趴下"),TEXT("跳跃，长按攀爬或翻越，趴地探身时侧闪"),TEXT("左右探身、左右跨步"),
             TEXT("按住自由观察、交换持用手"),TEXT("锁定视角、切换镜头、转向"),TEXT("射击、瞄准"),TEXT("换弹、急救、喝水"),
             TEXT("先搜索，再按一次装备并收取"),TEXT("开箱挑选，1 装枪，2 背背包"),TEXT("箱内取放，背包内保护或丢弃"),TEXT("扫描、脱离 2.4 秒（消耗 3 发）"),
             TEXT("查看背包、制作急救包"),TEXT("查看地图、追踪撤离点或委托或橙箱"),TEXT("背上背包后，在已搜橙箱旁接单"),TEXT("暂停、暂存并回训练场")};

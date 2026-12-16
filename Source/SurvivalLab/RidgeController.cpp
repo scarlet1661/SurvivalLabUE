@@ -49,7 +49,7 @@ void ARidgeController::BeginPlay()
         }
     }
     SetMix(Volume);
-    if(!InFog()&&Page==EFogPage::Field)Notice(TEXT("基地 06     /     W 靠近并按住空格攀爬，F1 查看操作"));
+    if(!InFog()&&Page==EFogPage::Field)Notice(TEXT("基地 06     /     空格跳跃，长按攀爬，F1 查看操作"));
 }
 void ARidgeController::EndPlay(const EEndPlayReason::Type Why)
 {

@@ -16,7 +16,11 @@ Unreal Engine 5.9.0，Win64。开发以此工程为准。网页工作台与《�
 
 也可直接双击根目录 [BuildEditor.cmd](BuildEditor.cmd) 编译，成功后双击 [OpenEditor.cmd](OpenEditor.cmd)，脚本会检查 5.9 版本和模块再打开 [SurvivalLab.uproject](SurvivalLab.uproject)。默认地图为 /Game/Ridge/Maps/Fogline，基地常驻加载 Ridge06 子关卡，出击时按选择载入 NorthRidge 或 TidalBasin。需要独立版就运行 `.\Tools\Package.ps1`，产物在 Package59/Windows。所有 .uasset 和 .umap 都使用 Git LFS。不要把 Saved、Intermediate、Binaries 或安装包提交到仓库。
 
-## 0.8.1 行动配装
+## 0.8.2 跳上平台
+
+五连箱从低到高相邻只差 40 厘米。按住 W，接近每一级时按一次空格，点按或稍微按久一点都能正常起跳。每次跳跃要重新按键。没有方向输入时原地起跳，跳到空中不会自动抓住下一只箱子。第二箱从第一箱接近时可以跳上，从侧边地面接近需要攀上 80 厘米。训练场和两个行动区共用同一套判断。
+
+## 行动配装
 
 - **E 打开配装**。单击圆点或外圈卡片选择部位，虚线指向另一面。按住人物上的鼠标左键左右拖动，松手停在当前角度。圆点上也能起拖。单击「回正」恢复初始角度，滚轮或 C 切换近景。局内按 Tab 再按 E 也能这样查看。右侧点击档位或按 1 / 2 / 3 指定型号，Enter 穿上库存里最高档的同类装备，已穿时按 Enter 卸下。移到其他档位可预览属性和重量差。点缺货型号可固定比较，按 K 跳到对应升级配方，按 Enter 只结束比较。X 一键配装，N 清空穿戴。选择本身不扣库存。
 - **八个部位**分别控制主装备、背包容量、防护值、胸挂快取格、头部防护、声音方位提示、浓雾消耗和保险空间。新档仓库内有五件基础装备和补给，另三件可从商店购买或带回。配装页左侧 G / T 增加弹匣或弹药盒，Del 移除，O 补满。若库存加余额仍凑不齐最低配置，F 可以借救济装。借用品在结算时归还。
@@ -82,7 +86,7 @@ Unreal Engine 5.9.0，Win64。开发以此工程为准。网页工作台与《�
 
 按 F6 或到出发台按 F 打开行动基地。切换基地面板期间保留本次训练进度。联网验证只覆盖训练场。
 
-正前方是 02 号障碍。按住 W 接近，按空格翻越。低窄障碍能直接越过，宽台或高台会攀上去。错过地面起跳点时，可在空中朝向可达的边沿再按空格抓边。按 Caps Lock 或连按两次 W 助跑也可以攀爬。攀爬已经开始时按 Shift 不会打断动作。越过障碍后前往绿色 RELAY 终端按 F 取记录，调转视角翻回，在橙色 RETURN 门边按 F 交回。四条路线任选一条即可。训练计时、背包、姿势独立于他人。Home 或 F2–F5 会中断这一圈，不会保留可交付的记录。
+正前方是 02 号障碍。按住 W 接近，按住空格攀爬。低窄栏杆可以翻越。能正常跳上的宽台优先起跳，更高的台面才提示攀爬。错过地面操作时，可在空中朝向可达的高处再按住空格抓边。按 Caps Lock 或连按两次 W 助跑也可以攀爬。攀爬已经开始时按 Shift 不会打断动作。越过障碍后前往绿色 RELAY 终端按 F 取记录，调转视角翻回，在橙色 RETURN 门边按 F 交回。四条路线任选一条即可。训练计时、背包、姿势独立于他人。Home 或 F2–F5 会中断这一圈，不会保留可交付的记录。
 
 左前方 SUPPLY 终端可领取装备。靠近右侧的白色医疗人偶，按 B 查看它的七个区域。用方向键选训练绷带、修复贴，分别按 Enter 使用。标记恢复后再按 F 可重开练习。人偶不共享玩家健康。
 
@@ -90,7 +94,7 @@ Unreal Engine 5.9.0，Win64。开发以此工程为准。网页工作台与《�
 | --- | --- |
 | WASD、Ctrl、Caps Lock 或连按两次 W | 移动、慢走、冲刺 |
 | Shift、Z | 蹲和趴，冲刺中滑行或快速卧倒 |
-| 空格 | 点按跳跃。对准障碍按住翻越，跳起再按住可空中抓边。翻越中松键或按 Shift 仍会完成动作 |
+| 空格 | 点按跳跃。矮平台按住也起跳。对准窄栏或高墙按住翻越或攀爬，跳起再按住可抓高处边沿。翻越中松键或按 Shift 仍会完成动作 |
 | Q / E、Alt + Q / E | 探身、缓慢探身 |
 | Alt + A / D、趴下后 Q / E + 空格 | 跨步、侧闪 |
 | C、J、V、按住中键 | 循环视角、变焦、查看角色、自由观察 |
@@ -109,6 +113,7 @@ Unreal Engine 5.9.0，Win64。开发以此工程为准。网页工作台与《�
 
 - [蓝图与关卡](Content/Ridge) 保存角色、游戏模式、实测碰撞、站点和原生资产。移动参数在 BP_PlayerCharacter 的 Motion 类目，站点半径与障碍尺寸由场景实例配置。
 - [运行时](Source/SurvivalLab) 包含输入控制、运动、全身程序化动画、HUD、玩家记录、背包、健康和网络同步。服务器决定交互、翻越和计分。AI 的移动使用同一个角色。
+- `Tools/Check.ps1 -Case Steps` 在训练场实际五连箱复测。每组开始时辅助定位，组内用移动和空格连续通过，记录真实峰值、落点、抓边和计分。加 `-NoFrames -FixedRate 30` 或 `-NoFrames -FixedRate 120` 可测不同帧率。
 - `Tools/Check.ps1 -Case Climb -Geometry` 在编辑器回放斜向、贴墙、助跑和空中抓边，检查支撑、落点与变形后网格。`python Tools/ledge_review.py Saved/RidgeTests/ledge.csv --geometry` 核对接触时间和穿入深度。打包版用 `-Case Climb` 回放，逐顶点检查仅在编辑器启用。
 - 用 `Tools/Check.ps1 -Case Basin -Suffix Pump01` 检验选图、泵站水位、建议路线、实际涉水、走桥、回训练场继续及东门撤离。在沉泵湾用 `Tools/Check.ps1 -Case BasinClimb -Geometry` 采样障碍，再用 `python Tools/ledge_review.py Saved/RidgeTests/banks.csv --geometry --basin` 检查 24 条动作。
 - `Tools/Check.ps1 -Case Terrain -Geometry` 在北岭行动地图检查障碍和动画。接着用 `python Tools/ledge_review.py Saved/RidgeTests/terrain.csv --geometry --terrain` 复核，训练和行动均可用 `-FixedRate 30`、`60`、`120` 检查不同帧率。

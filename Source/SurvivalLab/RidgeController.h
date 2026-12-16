@@ -27,6 +27,7 @@ public:
     FString StrideData;
     void StrideBench();
     void ClimbBench();
+    void StepBench();
     // Only for placement-assisted cases. Natural routes and UI checks use player input.
     bool GetBenchKit();
     TOptional<FVector> AfterPickup;
@@ -257,6 +258,7 @@ public:
     bool ShowLedge(ARidgeCharacter* Ch,float Y);
     TWeakObjectPtr<ARidgeCharacter> HintOwner;
     FRidgeTransit HintLedge;
+    bool bHintJump=false;
     float HintUntil=-1;
     float Scale=1,Width=0,Height=0,Left=0,Top=0;
     FVector2D CursorPos=FVector2D(-1,-1);

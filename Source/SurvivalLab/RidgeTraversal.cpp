@@ -38,6 +38,41 @@ float URidgeMotion::GetMaxAcceleration()const
     const auto* R=Cast<ARidgeCharacter>(CharacterOwner);
     return R?R->Spec.Acceleration:Super::GetMaxAcceleration();
 }
+bool URidgeMotion::DoJump(bool Replay,float Dt)
+{
+    // Choose the same assistance on local prediction and on the server. Keep
+    // normal jumps, falls, vaults and the vertical impulse completely intact.
+    if(IsMovingOnGround())
+    {
+        PlatformIn=FVector::ZeroVector;
+        if(auto* Ch=Cast<ARidgeCharacter>(CharacterOwner))
+        {
+            FRidgeTransit Plan;
+            if(Ch->ProbeLedge(Plan)==ERidgeApproach::Jump)
+                PlatformIn=(Plan.Destination-Plan.Lip).GetSafeNormal2D();
+        }
+    }
+    const bool Jumped=Super::DoJump(Replay,Dt);
+    if(!Jumped)PlatformIn=FVector::ZeroVector;
+    return Jumped;
+}
+float URidgeMotion::BoostAirControl(float Dt,float Control,const FVector& Input)
+{
+    // From rest at the lip, the wall has already stopped horizontal motion.
+    // Restore input authority for the push off, never supply input or move
+    // the capsule directly. Letting go or turning away cancels the assistance.
+    if(!PlatformIn.IsZero()&&Velocity.SizeSquared2D()<FMath::Square(166.f)&&
+       (Input.GetSafeNormal2D()|PlatformIn)>.58f&&Control>0)
+        return 1.f;
+    return Super::BoostAirControl(Dt,Control,Input);
+}
+bool URidgeMotion::IsValidLandingSpot(const FVector& At,const FHitResult& Hit)const
+{
+    // The rounded foot can touch the front corner while still going up.
+    // Keep collision and sliding, but don't end a jump against that corner.
+    if(Velocity.Z>0&&!PlatformIn.IsZero()&&Cast<ARidgeBarrier>(Hit.GetActor()))return false;
+    return Super::IsValidLandingSpot(At,Hit);
+}
 void URidgeMotion::PhysCustom(float Dt,int32 Iterations)
 {
     auto* R=Cast<ARidgeCharacter>(CharacterOwner);
@@ -150,6 +185,23 @@ void ARidgeCharacter::PressProne()
 {
     SetPosture(Stance==ERidgeStance::Prone?ERidgeStance::Standing:ERidgeStance::Prone,Sprinting());
 }
+void ARidgeCharacter::OnMovementModeChanged(EMovementMode Previous,uint8 PreviousCustom)
+{
+    Super::OnMovementModeChanged(Previous,PreviousCustom);
+    const auto* M=GetCharacterMovement();
+    if(M->IsFalling()&&(Previous==MOVE_Walking||Previous==MOVE_NavWalking))LaunchFloor=FootPoint().Z;
+    else if(!M->IsFalling())
+    {
+        LaunchFloor.Reset();
+        if(auto* Motion=Cast<URidgeMotion>(GetCharacterMovement()))Motion->PlatformIn=FVector::ZeroVector;
+    }
+}
+void ARidgeCharacter::StartOrdinaryJump()
+{
+    if(!CanJump())return;
+    bConsumedSpace=true;
+    Jump();LastJump=Clock();Cue(TEXT("fold2"),.19f);
+}
 void ARidgeCharacter::Space(bool Down)
 {
     if(Down)
@@ -158,7 +210,12 @@ void ARidgeCharacter::Space(bool Down)
         bGrabInFlight=GetCharacterMovement()->IsFalling();
         if(!bGrabInFlight&&!GetCharacterMovement()->IsMovingOnGround())return;
         bHoldingSpace=true;bConsumedSpace=false;HeldFor=0;
-        if(Stance==ERidgeStance::Prone&&Lean)
+        if(!bGrabInFlight&&Stance==ERidgeStance::Standing)
+        {
+            FRidgeTransit Plan;
+            if(ProbeLedge(Plan)==ERidgeApproach::Jump)StartOrdinaryJump();
+        }
+        else if(Stance==ERidgeStance::Prone&&Lean)
         {
             bConsumedSpace=true;
             const auto Kind=Lean<0?ERidgeAction::DodgeLeft:ERidgeAction::DodgeRight;
@@ -171,7 +228,7 @@ void ARidgeCharacter::Space(bool Down)
         bHoldingSpace=false;
         if(Transit.IsBusy()||bConsumedSpace||bGrabInFlight||!GetCharacterMovement()->IsMovingOnGround()||Reach)return;
         if(Stance!=ERidgeStance::Standing){SetPosture(ERidgeStance::Standing,false);return;}
-        Jump();LastJump=Clock();Cue(TEXT("fold2"),.19f);
+        StartOrdinaryJump();
     }
 }
 void ARidgeCharacter::ServerBurst_Implementation(ERidgeAction Kind){PlayBurst(Kind);}
@@ -221,20 +278,36 @@ namespace
 }
 bool ARidgeCharacter::CanTraverse(FRidgeTransit& Plan)const
 {
+    return ProbeLedge(Plan)==ERidgeApproach::Grip;
+}
+ERidgeApproach ARidgeCharacter::ProbeLedge(FRidgeTransit& Plan)const
+{
     Plan=FRidgeTransit();
     const auto* Motion=GetCharacterMovement();
     const bool Air=Motion->IsFalling();
     if(bMannequin||Transit.IsBusy()||Stance!=ERidgeStance::Standing||Reach||
-        (!Air&&!Motion->IsMovingOnGround())||(Air&&Motion->Velocity.Z< -545.f))return false;
+        (!Air&&!Motion->IsMovingOnGround())||(Air&&Motion->Velocity.Z< -545.f))return ERidgeApproach::None;
     const FVector Feet=FootPoint(),Facing=GetActorForwardVector(),Z=FVector::UpVector;
     const float H=GetCapsuleComponent()->GetScaledCapsuleHalfHeight(),Radius=GetCapsuleComponent()->GetScaledCapsuleRadius();
+    // Use the actual movement component, including per-volume gravity. Leave
+    // a small crest clearance. A platform needs a full capsule and room to
+    // plant the feet. A narrow hurdle may still be vaulted by holding Space.
+    const float Apex=Motion->GetMaxJumpHeight();
+    const float JumpRise=Apex-FloorGap;
+    const float Plant=Radius+12.f;
+    const float Down=FMath::Max(1.f,-Motion->GetGravityZ());
+    const float Speed=Motion->Velocity.Size2D();
     const FCollisionQueryParams Q(SCENE_QUERY_STAT(RidgeCatch),false,this);
     const FVector Origin=GetActorLocation();
     // Evaluate nearby faces in their own coordinate system. A grazing ray must not
     // miss an entire broad wall or choose the far side of a thin barrier.
     TArray<FOverlapResult> Nearby;
-    GetWorld()->OverlapMultiByChannel(Nearby,Feet+Z*84,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(119),Q);
+    // At a sprint a normal take-off can precede hand reach. This extra
+    // search distance is never added to a climb or a vault.
+    const float Search=Air?119.f:FMath::Clamp(2.f*Speed*Motion->JumpZVelocity/Down,119.f,290.f);
+    GetWorld()->OverlapMultiByChannel(Nearby,Feet+Z*84,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(Search),Q);
     double Best=TNumericLimits<double>::Max();
+    auto Result=ERidgeApproach::None;
     const auto Capsule=FCollisionShape::MakeCapsule(Radius-.26f,H-.22f);
     for(const auto& Candidate:Nearby)
     {
@@ -244,7 +317,13 @@ bool ARidgeCharacter::CanTraverse(FRidgeTransit& Plan)const
         const FVector Centre=B->GetActorLocation();
         const float TopZ=Centre.Z+Ext.Z;
         const float Rise=TopZ-Feet.Z;
-        if(Rise<(Air?24.f:Spec.StepHeight)||Rise>Spec.MaxClimb||Centre.Z-Ext.Z>Feet.Z+20.f)continue;
+        if(Rise<=(Air?24.f:Motion->MaxStepHeight)||Rise>Spec.MaxClimb||Centre.Z-Ext.Z>Feet.Z+20.f)continue;
+        const bool Platform=FMath::Min(Ext.X,Ext.Y)>=Plant;
+        // Airborne feet are not a new launch floor. In particular a genuine
+        // 95 cm catch must not be reclassified as a step near the apex.
+        if(Air&&Platform&&LaunchFloor.IsSet()&&Feet.Z>=LaunchFloor.GetValue()-FloorGap&&
+           TopZ-LaunchFloor.GetValue()<=JumpRise)continue;
+        const bool Easy=!Air&&Platform&&Rise<=JumpRise;
         for(const auto& In:{B->GetActorForwardVector(),-B->GetActorForwardVector(),B->GetActorRightVector(),-B->GetActorRightVector()})
         {
             const double Dot=In|Facing;
@@ -255,7 +334,17 @@ bool ARidgeCharacter::CanTraverse(FRidgeTransit& Plan)const
             const float Range=((Centre-Feet)|In)-Depth;
             const float Offset=(Feet-Centre)|Side;
             const float Span=FMath::Min(19.f,Width-6.f);
-            if(Range<Radius-1.5f||Range>(Air?83.f:96.f)||Depth<13.f||Span<12.f||FMath::Abs(Offset)>Width+5.f)continue;
+            const float Approach=Motion->Velocity|In;
+            if(Approach< -40.f)continue;
+            float ReachLimit=Radius+36.f+FMath::Clamp(Approach*.06f,0.f,Air?13.f:26.f);
+            if(Easy)
+            {
+                const float Flight=(Motion->JumpZVelocity+FMath::Sqrt(2.f*Down*(Apex-Rise)))/Down;
+                // The farthest takeoff lands one foot plant inside the face.
+                // Using the far edge here waits too long at sprint speed.
+                ReachLimit=FMath::Clamp(Approach*Flight-Plant,Radius+36.f,270.f);
+            }
+            if(Range<Radius-1.5f||Range>ReachLimit||Depth<13.f||Span<12.f||FMath::Abs(Offset)>Width+5.f)continue;
             const float Lateral=(Facing|Side);
             if((Offset*Lateral)>0&&FMath::Abs(Offset)>Width-4)continue;
             const float Margin=Width-Span-4.f;
@@ -271,8 +360,23 @@ bool ARidgeCharacter::CanTraverse(FRidgeTransit& Plan)const
             };
             const FVector Seat=Lip+In*7;
             if(!Supported(Seat-Side*Span,B->Shape)||!Supported(Seat+Side*Span,B->Shape))continue;
-            // Broad low platforms have a real standing destination rather than a
-            // several-metre vault through the middle of the platform.
+            if(Easy)
+            {
+                // Keep the choice local to this face, without pulling a jumping
+                // player sideways onto a corner or into a blocked landing.
+                const FVector Landing=Lip+In*Plant;
+                const FVector Top=Landing+Z*(H+FloorGap);
+                const FVector Crest=Origin+Z*Apex;
+                if(FMath::Abs(Offset)>Width-Radius||!Supported(Landing,B->Shape)||
+                   GetWorld()->OverlapBlockingTestByChannel(Top,FQuat::Identity,ECC_Pawn,Capsule,Q)||
+                   GetWorld()->SweepTestByChannel(Origin,Crest,FQuat::Identity,ECC_Pawn,Capsule,Q)||
+                   GetWorld()->SweepTestByChannel(Crest,Top+Z*(Apex-Rise),FQuat::Identity,ECC_Pawn,Capsule,Q))continue;
+                Best=Score;
+                Result=ERidgeApproach::Jump;
+                Plan=FRidgeTransit();
+                Plan.Lip=Lip;Plan.Destination=Landing;
+                continue;
+            }
             // A jump shortens the remaining reach. It must never make a chest-high
             // wall into a vault all the way back down to the other side.
             const bool Low=Rise<=63.f&&Ext.Z*2<=63.f&&Depth<=81.f;
@@ -304,10 +408,10 @@ bool ARidgeCharacter::CanTraverse(FRidgeTransit& Plan)const
                 if(GetWorld()->SweepTestByChannel(Last,Next,FQuat::Identity,ECC_Pawn,Capsule,Q)){Clear=false;break;}
                 Last=Next;
             }
-            if(Clear){Plan=Test;Best=Score;}
+            if(Clear){Plan=Test;Best=Score;Result=ERidgeApproach::Grip;}
         }
     }
-    return Plan.IsClimb();
+    return Result;
 }
 void ARidgeCharacter::ServerTraverse_Implementation()
 {

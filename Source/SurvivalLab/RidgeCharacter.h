@@ -13,6 +13,8 @@ class ARidgeStation;
 class USoundWave;
 class ARidgeController;
 
+enum class ERidgeApproach : uint8 { None,Jump,Grip };
+
 UCLASS()
 class SURVIVALLAB_API URidgeMotion : public UCharacterMovementComponent
 {
@@ -21,6 +23,10 @@ public:
     virtual float GetMaxSpeed() const override;
     virtual void PhysCustom(float DeltaTime,int32 Iterations) override;
     virtual float GetMaxAcceleration() const override;
+    virtual bool DoJump(bool Replay,float Dt) override;
+    virtual float BoostAirControl(float Dt,float Control,const FVector& Input) override;
+    virtual bool IsValidLandingSpot(const FVector& At,const FHitResult& Hit) const override;
+    FVector PlatformIn=FVector::ZeroVector;
 };
 
 UCLASS(Blueprintable, Transient)
@@ -88,6 +94,10 @@ public:
     UFUNCTION(BlueprintPure,Category=Ridge) float Clock()const;
     UFUNCTION(BlueprintPure,Category=Motion) bool Sprinting()const;
     UFUNCTION(BlueprintPure,Category=Motion) bool CanTraverse(FRidgeTransit& Plan)const;
+    ERidgeApproach ProbeLedge(FRidgeTransit& Plan)const;
+    virtual void OnMovementModeChanged(EMovementMode Previous,uint8 PreviousCustom=0)override;
+    void StartOrdinaryJump();
+    TOptional<double> LaunchFloor;
     UFUNCTION(BlueprintCallable,Category=Motion) bool SetPosture(ERidgeStance NewStance,bool Quick);
     UFUNCTION(BlueprintCallable,Category=Motion) void PressShift();
     UFUNCTION(BlueprintCallable,Category=Motion) void PressProne();

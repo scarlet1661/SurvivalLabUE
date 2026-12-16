@@ -286,6 +286,23 @@ void ARidgeCharacter::UpdatePose(float Dt)
     P.Slide=Change(P.Slide,Transit.Kind==ERidgeAction::Slide?1:0,Dt,.19f);
     P.Dodge=FMath::FInterpTo(P.Dodge,Transit.Kind==ERidgeAction::DodgeLeft?-1.f:Transit.Kind==ERidgeAction::DodgeRight?1.f:0.f,Dt,13.f);
     P.Airborne=Change(P.Airborne,GetCharacterMovement()->IsFalling()?1:0,Dt,.16f);
+    // Extend the legs before touching a low platform. The visual blend follows
+    // the walkable surface under the next footfall, not a global jump timer.
+    const auto* Movement=Cast<URidgeMotion>(GetCharacterMovement());
+    if(Movement&&!Movement->PlatformIn.IsZero()&&Movement->Velocity.Z<0)
+    {
+        const FVector Horizontal(Movement->Velocity.X,Movement->Velocity.Y,0);
+        const FVector At=Feet+(Horizontal*.1f).GetClampedToMaxSize(28.f);
+        FHitResult Surface;
+        if(GetWorld()->LineTraceSingleByChannel(Surface,At+FVector(0,0,3),At-FVector(0,0,56),
+            ECC_Pawn,FCollisionQueryParams(SCENE_QUERY_STAT(RidgeLanding),false,this))&&Movement->IsWalkable(Surface))
+        {
+            const float Gap=FMath::Max(0.f,float(Feet.Z-Surface.ImpactPoint.Z));
+            const float Down=FMath::Max(1.f,float(-Movement->Velocity.Z));
+            const float ToFloor=2.f*Gap/(Down+FMath::Sqrt(Down*Down-2.f*Movement->GetGravityZ()*Gap));
+            P.Airborne=FMath::Min(P.Airborne,FMath::SmoothStep(.025f,.184f,ToFloor));
+        }
+    }
     P.Landing=Bell((Clock()-LastLand)/.28f);
     const float Yaw=GetActorRotation().Yaw;
     const float TurnDistance=FMath::FindDeltaAngleDegrees(PrevYaw,Yaw); PrevYaw=Yaw;
