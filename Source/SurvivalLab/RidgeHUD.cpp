@@ -113,7 +113,20 @@ bool ARidgeHUD::DispatchClick(float X,float Y)
                 else PC->Notice(Tier<0?TEXT("选一件同类装备替换借用件。"):TEXT("可将对应装备从背包拖至此处。"));
                 return true;
             }
-            if(B.Key==EKeys::F7){PC->ReservePick=B.Index;PC->BagPick=INDEX_NONE;return true;}
+            if(B.Key==EKeys::F7)
+            {
+                if(PC->Page==EFogPage::Inventory||PC->Page==EFogPage::Transfer)
+                {
+                    auto* Run=PC->Fog();
+                    if(!Run||!Run->bReady||!Run->Player().Worn.Pouches.IsValidIndex(B.Index))return true;
+                    DragKind=Run->Player().Worn.Pouches[B.Index];
+                    PC->PickRow(DragKind);
+                    DragQuick=B.Index;
+                    GrabCell=FIntPoint::ZeroValue;bTurnTile=false;
+                }
+                PC->MessageEnd=0;PC->ReservePick=B.Index;PC->BagPick=INDEX_NONE;
+                return true;
+            }
             if(B.Key==EKeys::F11)
             {
                 if(auto* Run=PC->Fog();Run&&(PC->Page==EFogPage::Transfer||PC->Page==EFogPage::Inventory))
@@ -142,7 +155,7 @@ void ARidgeHUD::DrawHUD()
     if(PendingDisplays.Num())FinishDisplays();
     if(!PC->bBag)LastSubject.Reset();
     if(PC->Page!=EFogPage::Loadout)FitCode=-3;
-    Buttons.Reset();CellSide=0;
+    Buttons.Reset();CellSide=QuickWidth=0;
     Scale=FMath::Max(.35f,FMath::Min(Canvas->SizeX/1366.f,Canvas->SizeY/768.f));
     Width=Canvas->SizeX/Scale;Height=Canvas->SizeY/Scale;
     float X,Y;

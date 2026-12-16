@@ -18,7 +18,8 @@ git lfs version
 if errorlevel 1 goto missing
 powershell.exe -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; $files=@(git lfs ls-files --long); if($LASTEXITCODE -or !$files.Count){exit 1}; foreach($line in $files){if($line -notmatch '^([0-9a-f]{64}) \* (.+)$'){ Write-Output $line; exit 1 }; $item=$Matches[2]; $sha=$Matches[1]; $stream=[IO.File]::OpenRead([IO.Path]::GetFullPath($item)); $hasher=[Security.Cryptography.SHA256]::Create(); try{$actual=[BitConverter]::ToString($hasher.ComputeHash($stream)).Replace('-','')}finally{$hasher.Dispose();$stream.Dispose()}; if($actual -ne $sha){Write-Output $item; exit 1}}; Write-Output ('Checked LFS assets: '+$files.Count)"
 if errorlevel 1 goto incomplete
-echo Local files verified. Fetch and pull in Desktop, then compare branch and Revision on both machines.
+echo Local files verified. Compare branch and Revision after pulling in GitHub Desktop.
+echo Editor code has not been built by this check. OpenEditor.cmd updates it before launch.
 set "rc=0"
 goto done
 :missing

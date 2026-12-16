@@ -7,6 +7,7 @@ if /i "%~1"=="OpenEditor" set "action=OpenEditor"
 if not defined action exit /b 2
 set "flag="
 if /i "%~2"=="--check-only" set "flag=-CheckOnly"
+if /i "%~2"=="--prepare-only" set "flag=-PrepareOnly"
 set "hostexe=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
 if not exist "%hostexe%" exit /b 2
 rem A terminal using PowerShell 7 may have exported incompatible modules.

@@ -4,6 +4,7 @@
 #include "FogRun.h"
 #include "FogPoint.h"
 #include "FogStockModels.h"
+#include "FogPointerCheck.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Components/StaticMeshComponent.h"
@@ -358,6 +359,19 @@ void ARidgeController::StoresBench()
             PickRow(Kind(Primary,3));Hotkey(EKeys::Enter);
             if(!Test(W.Worn.Rank[Primary]==3&&W.Charge==12&&Outfit(W.Worn)&&Case->StockCount(Full)==1,
                      TEXT("second exchange cannot replenish ammo")))return;
+            // Reproduce a stale bag selection followed by an empty item in the middle of a rig.
+            const auto Original=W;
+            W.Worn.Pouches={Mag+4,Mag,Box};
+            PickRow(Full);
+            ReservePick=1;
+            const int EmptyBefore=Case->StockCount(Mag);
+            Hotkey(EKeys::Delete);
+            if(!Test(W.Worn.Pouches==TArray<int32>{Mag+4,Box}&&W.Worn.Used()==3&&ReservePick==INDEX_NONE&&
+                Case->StockCount(Mag)==EmptyBefore+1&&W.Spares==Original.Spares&&W.Layout==Original.Layout&&Case->StockCount(Full)==1,
+                TEXT("quick return moves only the empty selected rig item, never the previously focused bag item")))return;
+            if(!Test(Run->CollectExtra(0,Mag,true)&&Case->StockCount(Mag)==EmptyBefore&&W.Worn.Pouches.Last()==Mag,
+                TEXT("a zero-count container stays a physical item when recovered")))return;
+            W=Original;Run->ApplyCargo(W);
             const auto Dry=W;
             for(int I=0;I<14;++I)W.Spares.Add(Box);
             Run->ApplyCargo(W);const auto Before=W.Layout;
@@ -374,10 +388,107 @@ void ARidgeController::StoresBench()
             FFogGrid Layout(5,30);
             if(!Test(Page==EFogPage::Inventory&&Layout.Restore(W.Layout)&&Layout.Used()==Ch->Pack()->Occupied()&&
                 W.SafeCount()==1&&W.Count(3)==1,TEXT("live bag and pack capacity agree after securing an item")))return;
+            // Identical stock in two places must not move a neighbour or collapse the layout.
+            const auto Prior=W;
+            W.Worn.Pouches={Box,Mag,Mag+2};
+            W.Spares.Add(Mag);Run->ApplyCargo(W);
+            const auto FirstEmpty=W.Layout;
+            const int PrevCell=W.Layout.IndexOfByPredicate([](const auto& T){return T.Kind==FogStore::Mag;});
+            if(!Test(PrevCell>=0,TEXT("first identical bag item has a position")))return;
+            const auto Kept=W.Layout[PrevCell];
+            const FFogTile Blocked(Mag,Kept.Cell,Kept.bTurned);
+            if(!Test(!Run->MoveReserve(Mag,1,INDEX_NONE,&Blocked)&&W.Layout==FirstEmpty&&
+                W.Worn.Pouches==TArray<int32>{Box,Mag,Mag+2},TEXT("rejected drop preserves the middle quick item and existing twin")))return;
+            ReservePick=1;BagPick=INDEX_NONE;Choice=Mag;
+            Hotkey(EKeys::V);
+            const int Other=W.Layout.IndexOfByPredicate([&](const auto& T){return T.Kind==Mag&&T.Cell!=Kept.Cell;});
+            if(!Test(Other>=0&&W.Layout.Contains(Kept)&&W.Worn.Pouches==TArray<int32>{Box,Mag+2}&&
+                ReservePick<0&&W.Worn.Used()==3,TEXT("V transfers an empty item and frees exactly two rig cells")))return;
+            PickRow(Mag);BagPick=Other;Hotkey(EKeys::V);
+            if(!Test(W.Layout==FirstEmpty&&W.Worn.Pouches==TArray<int32>{Box,Mag+2,Mag},
+                TEXT("second identical tile returns to quick storage and first stays in its exact cell")))return;
+            const int SpareCells=Ch->Pack()->Capacity-Ch->Pack()->Occupied();
+            for(int I=0;I<SpareCells;++I)W.Spares.Add(Box);
+            Run->ApplyCargo(W);
+            const auto Packed=W.Layout;
+            const int DropIndex=W.Worn.Pouches.IndexOfByKey(Mag);
+            ReservePick=DropIndex;BagPick=INDEX_NONE;Choice=Mag;
+            Hotkey(EKeys::V);
+            if(!Test(DropIndex>=0&&ReservePick==DropIndex&&W.Layout==Packed&&W.Worn.Pouches[DropIndex]==Mag&&
+                Ch->Pack()->Occupied()==Ch->Pack()->Capacity,TEXT("full bag refuses the transfer and keeps the quick selection")))return;
+            const int Serial=S.NextSerial;
+            Hotkey(EKeys::Delete);
+            if(!Test(S.Cache(Serial)&&S.Cache(Serial)->StockCount(Mag)==1&&W.Layout==Packed&&!W.Worn.Pouches.Contains(Mag)&&
+                W.Worn.Used()==3&&Run->CollectExtra(Serial,Mag,true)&&S.Cache(Serial)->StockCount(Mag)==0&&W.Worn.Used()==5,
+                TEXT("full bag permits a direct drop to the ground and one recovery without touching the identical bag item")))return;
+            W=Prior;Run->ApplyCargo(W);PickRow(0);
             if(!Test(Run->MoveReserve(Full,-1)&&W.Spares.IsEmpty()&&W.Bullets()==35&&
                 Run->MoveReserve(-1,W.Worn.Pouches.IndexOfByKey(Full))&&W.Spares.Num()==1&&W.Bullets()==23,
                 TEXT("move from backpack to rig and back without duplication")))return;
+            if(Render)
+            {
+                W.Worn.Pouches.Insert(Mag,1);
+                Advance(90);return;
+            }
             Advance();return;
+        }
+        if(Stage>=90&&Stage<=95)
+        {
+            using namespace FogProbe;
+            if(!Test(Render&&H&&H->CellSide>0&&H->Board.Tiles==W.Layout,TEXT("live rig and bag view")))return;
+            auto Quick=[&](int Slot)
+            {
+                for(const auto& B:H->Buttons)
+                    if(B.Key==EKeys::F7&&B.Index==Slot)return B.P+B.Size*.5;
+                return FVector2D(-1,-1);
+            };
+            auto Cell=[&](int Id){return H->BoardAt+FVector2D(Id%5+.5,Id/5+.5)*H->CellSide;};
+            auto Gesture=[&](FVector2D A,FVector2D B)
+            {
+                if(A.X<0||B.X<0)return false;
+                A=A*H->Scale+FVector2D(H->Left,H->Top);B=B*H->Scale+FVector2D(H->Left,H->Top);
+                return ProbePointer(GetWorld(),A,EProbe::Down,A)&&(A==B||ProbePointer(GetWorld(),B,EProbe::Move,A))&&
+                    ProbePointer(GetWorld(),B,EProbe::Up,B);
+            };
+            if(Stage==90)
+            {
+                int Index=W.Layout.IndexOfByPredicate([](const auto& T){return T.Kind==Full;});
+                if(!Test(Index>=0,TEXT("full spare in the bag before selecting the empty one")))return;
+                const auto At=Cell(W.Layout[Index].Cell);
+                if(Test(Gesture(At,At),TEXT("click an existing bag item")))Advance();
+                return;
+            }
+            if(Stage==91)
+            {
+                if(Test(BagPick>=0&&Choice==Full&&Gesture(Quick(1),Quick(1)),TEXT("choose the middle rig slot after a bag click")))Advance();
+                return;
+            }
+            if(Stage==92)
+            {
+                if(!Test(ReservePick==1&&BagPick<0&&Choice==Mag&&!H->Dragging(),TEXT("single click selects an empty rig item only")))return;
+                Pic(TEXT("kit-quick-selected"));
+                if(Test(Gesture(Quick(1),Quick(0)),TEXT("reorder within the chest rig")))Advance();
+                return;
+            }
+            if(Stage==93)
+            {
+                if(!Test(ReservePick==0&&W.Worn.Pouches[0]==Mag&&W.Bullets()==23&&H->Board.Fits({Mag,24}),
+                    TEXT("selection follows the moved item without changing the other stacks")))return;
+                if(Test(Gesture(Quick(0),Cell(24)),TEXT("drag empty rig item into backpack")))Advance();
+                return;
+            }
+            if(Stage==94)
+            {
+                if(!Test(W.Layout.Contains(FFogTile(Mag,24))&&W.Worn.Used()==3&&W.Bullets()==23&&W.Spares.Num()==2&&
+                    !W.Worn.Pouches.Contains(Mag)&&H->Board.At(24)==H->Board.At(29),TEXT("empty item placed in cells 24 and 29")))return;
+                Pic(TEXT("kit-quick-moved"));
+                if(Test(Gesture(Cell(29),Quick(1)),TEXT("drag from its lower cell back into the rig")))Advance();
+                return;
+            }
+            if(!Test(W.Worn.Pouches.IsValidIndex(1)&&W.Worn.Pouches[1]==Mag&&W.Bullets()==23&&W.Spares.Num()==1&&
+                W.Spares[0]==Full&&H->Board.At(24)<0&&H->Board.At(29)<0,TEXT("correct empty item returns to the requested rig position")))return;
+            W.Worn.Pouches.RemoveAt(1);
+            PickRow(0);Advance(7);return;
         }
         if(Stage==7)
         {

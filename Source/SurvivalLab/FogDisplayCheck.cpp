@@ -9,39 +9,17 @@
 #include "Kismet/GameplayStatics.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Sound/SoundWave.h"
-#include "Engine/GameViewportClient.h"
-#include "Slate/SceneViewport.h"
-#include "Misc/CommandLine.h"
+#include "FogPointerCheck.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
 #if !UE_BUILD_SHIPPING
-namespace
-{
-    enum class EProbe { Down, Move, Up };
-    // Deliver events to this one offscreen viewport. Do not move the system cursor
-    // or post window messages. In particular, never call DispatchClick directly.
-    bool ProbePointer(UWorld* World,FVector2D Pos,EProbe Action,FVector2D From)
-    {
-        auto* Client=World->GetGameViewport();
-        auto* Scene=Client?Client->GetGameViewport():nullptr;
-        if(!Scene||!FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")))return false;
-        const FGeometry Bounds=FGeometry::MakeRoot(FVector2f(Scene->GetSizeXY()),FSlateLayoutTransform());
-        const FKey Left=EKeys::LeftMouseButton;
-        TSet<FKey> HeldKeys;
-        if(Action!=EProbe::Up)HeldKeys.Add(Left);
-        FPointerEvent Event(0,Pos,From,HeldKeys,Action==EProbe::Move?EKeys::Invalid:Left,0.f,FModifierKeysState());
-        if(Action==EProbe::Down)return Scene->OnMouseButtonDown(Bounds,Event).IsEventHandled();
-        if(Action==EProbe::Up)return Scene->OnMouseButtonUp(Bounds,Event).IsEventHandled();
-        Scene->OnMouseMove(Bounds,Event);
-        return true;
-    }
-}
 // Uses normal input routing into the Canvas hotspots. No desktop input,
 // profile access or synthetic item grants. A seeded practice session uses
 // the real equipment cache at the western arrival point.
 void ARidgeController::DisplayBench()
 {
+    using namespace FogProbe;
     auto* V=Voyage();
     auto* H=Cast<ARidgeHUD>(GetHUD());
     auto* Ch=Runner();
@@ -65,6 +43,11 @@ void ARidgeController::DisplayBench()
             return Check(Down&&Up,FString::Printf(TEXT("one mouse down/up: %s stage=%d capture=%d"),*K.ToString(),Stage,int(GetWorld()->GetGameViewport()->GetMouseCaptureMode())));
         }
         return Check(false,FString::Printf(TEXT("missing control %s item=%d stage=%d page=%d"),*K.ToString(),Item,Stage,int(Page)));
+    };
+    auto Drag=[&](FVector2D A,FVector2D B)
+    {
+        return ProbePointer(GetWorld(),A,EProbe::Down,A)&&ProbePointer(GetWorld(),B,EProbe::Move,A)&&
+               ProbePointer(GetWorld(),B,EProbe::Up,B);
     };
     auto Frame=[&](bool OK,const TCHAR* Name)
     {
@@ -294,7 +277,22 @@ void ARidgeController::DisplayBench()
     case 14:
         if(!Check(Me.bEquipped&&Bag->bScanner&&Me.Charge==12&&!Me.bHasPack&&S.Caches[0].Equipment==Fog::FieldPack&&
             !Run->EquipFound(0,Fog::LinkUnit),TEXT("single tool pickup does not issue a bag or duplicate a tool")))return;
-        Press(EKeys::Enter);Advance();break;
+        if(!Check(Me.Worn.Pouches==TArray<int32>{FogStore::Full},TEXT("one pocket item before finding a bag")))return;
+        if(Click(EKeys::F7,0))Advance(140);break;
+    case 140:
+        if(!Check(ReservePick==0&&BagPick==INDEX_NONE&&!H->Dragging(),TEXT("a single pocket click selects the physical item")))return;
+        if(Click(EKeys::V))Advance();break;
+    case 141:
+        if(!Check(ReservePick==0&&Me.Worn.Used()==2&&Me.Spares.IsEmpty(),TEXT("no backpack keeps the selected pocket item")))return;
+        if(Click(EKeys::Delete))Advance();break;
+    case 142:
+        if(!Check(ReservePick==INDEX_NONE&&Me.Worn.Used()==0&&S.Caches[0].StockCount(FogStore::Full)==1,
+            TEXT("direct pocket return to searched container without a backpack")))return;
+        PickRow(FogStore::Full);Press(EKeys::Enter);Advance();break;
+    case 143:
+        if(!Check(Me.Worn.Pouches==TArray<int32>{FogStore::Full}&&S.Caches[0].StockCount(FogStore::Full)==0,
+            TEXT("returned pocket item can be collected exactly once")))return;
+        PickRow(0);Press(EKeys::Enter);Advance(15);break;
     case 15:
         if(!Check(Me.Cargo.IsEmpty()&&Bag->Pieces(ERidgeItem::Scanner)==1,TEXT("held tool is not a backpack")))return;
         if(Click(EKeys::Two))Advance();break;
@@ -312,7 +310,37 @@ void ARidgeController::DisplayBench()
         Press(EKeys::Tab);Advance(190);break;
     case 190:
         if(!Check(Page==EFogPage::Inventory,TEXT("live Tab inventory")))return;
-        V->CheckClock=S.Elapsed;V->Sample=Ch->GetActorLocation();Press(EKeys::E);Advance();break;
+        if(!Check(Me.Worn.Pouches==TArray<int32>{FogStore::Full}&&H->CellSide>0&&H->QuickWidth>0,
+            TEXT("ready for viewport transfer from the live pocket")))return;
+        {
+            const auto A=Physical(H->QuickAt+FVector2D(26,27));
+            const auto B=Physical(H->BoardAt+FVector2D(.5,.5)*H->CellSide);
+            if(!Check(H->Board.At(0)!=INDEX_NONE&&Drag(A,B),TEXT("drag quick item over an occupied bag cell")))return;
+        }
+        Advance(380);break;
+    case 380:
+        if(!Check(ReservePick==0&&Me.Worn.Used()==2&&!H->Dragging()&&!Me.Spares.Contains(FogStore::Full),
+            TEXT("occupied target preserves selection and contents")))return;
+        {
+            const auto A=Physical(H->QuickAt+FVector2D(26,27));
+            const auto B=Physical(H->BoardAt+FVector2D(4.5,2.5)*H->CellSide);
+            if(!Check(H->Board.Fits({FogStore::Full,14})&&Drag(A,B),TEXT("drag pocket item to exact bag cells 14 and 19")))return;
+        }
+        Advance();break;
+    case 381:
+        if(!Check(ReservePick==INDEX_NONE&&Me.Worn.Used()==0&&Me.Spares.Contains(FogStore::Full)&&
+            H->Board.Tiles.Contains(FFogTile(FogStore::Full,14))&&!H->Dragging(),
+            TEXT("viewport drop releases both pocket cells and respects the chosen bag position")))return;
+        {
+            const auto A=Physical(H->BoardAt+FVector2D(4.5,3.5)*H->CellSide);
+            const auto B=Physical(H->QuickAt+FVector2D(22,24));
+            if(!Check(Drag(A,B),TEXT("drag the other half of the two-cell item back to the pocket")))return;
+        }
+        Advance();break;
+    case 382:
+        if(!Check(Me.Worn.Pouches==TArray<int32>{FogStore::Full}&&Me.Worn.Used()==2&&!Me.Spares.Contains(FogStore::Full)&&
+            H->Board.At(14)==INDEX_NONE&&H->Board.At(19)==INDEX_NONE&&!H->Dragging(),TEXT("one physical item after a drag round trip")))return;
+        V->CheckClock=S.Elapsed;V->Sample=Ch->GetActorLocation();Press(EKeys::E);Advance(191);break;
     case 191:
         if(!Check(Page==EFogPage::Loadout&&Ch->Pose.bFirst&&H->Stand&&H->FitSurface&&H->StandItem&&
             H->Stand->GetSocketTransform(TEXT("Head")).GetScale3D().GetMin()>.001&&

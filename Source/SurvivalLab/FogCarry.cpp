@@ -22,16 +22,25 @@ TArray<int32> FFogCache::Picks()const
     return All;
 }
 
-bool AFogRun::MoveReserve(int32 K,int32 Index)
+bool AFogRun::MoveReserve(int32 K,int32 Index,int32 BagTile,const FFogTile* Drop)
 {
     if(!bReady||R().bEnded||R().bAway||R().Runners.IsEmpty())return false;
     auto& W=Player();
-    if(!W.IsActive()||!W.Body.IsValid()||W.Activity!=EFogActivity::None)return false;
+    if(!W.IsActive()||!W.Body.IsValid())return false;
+    if(W.Activity!=EFogActivity::None){Notify(0,TEXT("请先完成当前动作。"));return false;}
     if(Index!=INDEX_NONE)
     {
         if(!W.Worn.Pouches.IsValidIndex(Index))return false;
         K=W.Worn.Pouches[Index];
-        if(!FitsExtra(W,K)){Notify(0,TEXT("背包内没有足够的空间或负重。"));return false;}
+        if(!W.bHasPack){Notify(0,TEXT("未装备背包。可选中后按 Del 放下或放回。"));return false;}
+        if(!FitsExtra(W,K)){Notify(0,TEXT("背包空间或负重不足，物品仍在快取区。"));return false;}
+        if(Drop)
+        {
+            FFogGrid Grid(FogStore::BagWidth,W.Body->Pack()->Capacity);
+            if(Drop->Kind!=K||!Grid.Restore(W.Layout)||!Grid.Place(*Drop))
+            {Notify(0,TEXT("这里放不下，物品仍在快取区。"));return false;}
+            W.Layout=MoveTemp(Grid.Tiles);
+        }
         W.Worn.Pouches.RemoveAt(Index);W.Spares.Add(K);
         Notify(0,TEXT("已移至背包。"));
     }
@@ -39,11 +48,25 @@ bool AFogRun::MoveReserve(int32 K,int32 Index)
     {
         if(!W.Spares.Contains(K)||(!FogStore::IsBox(K)&&!FogStore::IsMag(K)))
         {Notify(0,TEXT("先选中背包中的弹匣或弹药。"));return false;}
+        if(BagTile!=INDEX_NONE&&(!W.Layout.IsValidIndex(BagTile)||W.Layout[BagTile].Kind!=K))return false;
         if(!ReadyAmmo(W,K)){Notify(0,TEXT("快取区空间不足。"));return false;}
+        // Keep the other copies in place when more than one tile has the same kind.
+        if(BagTile!=INDEX_NONE)W.Layout.RemoveAt(BagTile);
         W.Spares.RemoveSingle(K);
         Notify(0,TEXT("已移至快取区。"));
     }
     ApplyCargo(W);W.Body->Cue(TEXT("place"),.21f);return true;
+}
+
+bool AFogRun::ReorderReserve(int32 From,int32 To)
+{
+    if(!bReady||R().bEnded||R().bAway||R().Runners.IsEmpty())return false;
+    auto& W=Player();
+    auto& Items=W.Worn.Pouches;
+    if(!W.IsActive()||W.Activity!=EFogActivity::None||!Items.IsValidIndex(From)||!Items.IsValidIndex(To))return false;
+    const int K=Items[From];
+    Items.RemoveAt(From);Items.Insert(K,To);
+    return true;
 }
 
 int32 FFogRunner::ProtectedCount(int32 K)const
@@ -190,18 +213,35 @@ bool AFogRun::CollectExtra(int32 NodeId,int32 K,bool Wear)
     Notify(0,FString(Quick?TEXT("已放进快取区    "):TEXT("已放进背包    "))+Label(K));
     W.Body->Cue(TEXT("place"),.21f);return true;
 }
-bool AFogRun::ReleaseExtra(int32 K,int32 Container)
+bool AFogRun::ReleaseExtra(int32 K,int32 Container,int32 QuickSlot,int32 BagTile)
 {
     if(!bReady||R().bEnded||R().bAway||R().Runners.IsEmpty())return false;
     auto& W=Player();
     if(!W.IsActive()||!W.Body.IsValid()||W.Body->Transit.IsBusy()||W.Activity!=EFogActivity::None||
-        !W.Body->GetCharacterMovement()->IsMovingOnGround()||!W.Spares.Contains(K))return false;
+        !W.Body->GetCharacterMovement()->IsMovingOnGround())return false;
+    const bool FromQuick=QuickSlot!=INDEX_NONE;
+    if(FromQuick)
+    {
+        if(!W.Worn.Pouches.IsValidIndex(QuickSlot)||W.Worn.Pouches[QuickSlot]!=K)return false;
+    }
+    else if(!W.Spares.Contains(K)||(BagTile!=INDEX_NONE&&(!W.Layout.IsValidIndex(BagTile)||W.Layout[BagTile].Kind!=K)))return false;
+    // Only consume the selected item after its destination has accepted it.
+    auto Commit=[&]()
+    {
+        if(FromQuick)W.Worn.Pouches.RemoveAt(QuickSlot);
+        else
+        {
+            if(BagTile!=INDEX_NONE)W.Layout.RemoveAt(BagTile);
+            W.Spares.RemoveSingle(K);
+        }
+        ApplyCargo(W);
+    };
     if(Container>=0)
     {
         auto* Bin=R().Cache(Container);
         if(!Bin||!Bin->bSearched||Bin->ClaimedBy>=0||Container!=Near(W))return false;
         Bin->Extras.Add(K);
-        W.Spares.RemoveSingle(K);ApplyCargo(W);
+        Commit();
         if(auto* Point=Node(Container))Point->ShowStock(*Bin,Container>=Fog::FirstDrop&&!Bin->bSupply);
         Notify(0,TEXT("已放回容器。"));return true;
     }
@@ -213,7 +253,7 @@ bool AFogRun::ReleaseExtra(int32 K,int32 Container)
         R().Caches.Pop();--R().NextSerial;
         Notify(0,TEXT("无法放下，装备已保留。"));return false;
     }
-    W.Spares.RemoveSingle(K);ApplyCargo(W);
+    Commit();
     Notify(0,TEXT("已放在脚边，可重新拾取。"));return true;
 }
 

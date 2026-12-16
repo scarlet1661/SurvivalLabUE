@@ -6,15 +6,20 @@ Unreal Engine 5.9.0，Win64。开发以此工程为准。网页工作台与《�
 
 独立包完整解压后运行最外层的 SurvivalLab.exe。初次进入基地，行动员只穿基础服。按 **E → X → E** 从仓库配好现有装备并返回，再按 **Enter** 出击。也可以直接空手出发。**D** 在北岭转运站与沉泵湾之间切换，**P** 查看设置和 UE 版本，**F6** 进入训练场。进入场地后点击空地或按 **L** 控制视角，Esc 释放并打开菜单，F1 查看操作。
 
-参与开发时，在 GitHub Desktop 克隆本仓库的 main 分支，检查 [同步说明](Docs/Sync.md)。只校验同步的工程文件可双击 [CheckSync.cmd](CheckSync.cmd)，无需安装 UE。要构建编辑器模块，可以在根目录运行以下命令。首次构建需要 Visual Studio 2022 的 C++ 生成工具、Windows SDK 和 UE 5.9.0。打开工程无需 Blender。自定义引擎路径可以用参数 -Engine 指定到 Engine 文件夹。
+参与开发时，首次安装 UE 5.9.0、Visual Studio 2022 的 C++ 游戏开发工具和 Windows SDK，无需 Blender。详见[同步说明](Docs/Sync.md)。
 
-```powershell
-.\Tools\SyncCheck.ps1 -RequireClean
-.\Tools\BuildEditor.ps1
-.\Tools\OpenEditor.ps1
-```
+**每次更新**　保存并关闭本工程，在 GitHub Desktop 拉取 `main`，双击同一目录的 [OpenEditor.cmd](OpenEditor.cmd)。它会检查资源、按需编译 C++，通过后打开工程。直接打开 [SurvivalLab.uproject](SurvivalLab.uproject) 也默认请求 UE 在启动时检查编译。已经打开的窗口和独立游戏包不会随 Pull 更新。
 
-也可直接双击根目录 [BuildEditor.cmd](BuildEditor.cmd) 编译，成功后双击 [OpenEditor.cmd](OpenEditor.cmd)，脚本会检查 5.9 版本和模块再打开 [SurvivalLab.uproject](SurvivalLab.uproject)。默认地图为 /Game/Ridge/Maps/Fogline，基地常驻加载 Ridge06 子关卡，出击时按选择载入 NorthRidge 或 TidalBasin。需要独立版就运行 `.\Tools\Package.ps1`，产物在 Package59/Windows。所有 .uasset 和 .umap 都使用 Git LFS。不要把 Saved、Intermediate、Binaries 或安装包提交到仓库。
+只想核对提交和文件，可双击 [CheckSync.cmd](CheckSync.cmd)，无需 UE。只编译不开窗口，可运行 `.\OpenEditor.cmd --prepare-only`。自定义路径用 `.\OpenEditor.cmd "D:\UE_5.9\Engine"`。
+
+默认地图为 /Game/Ridge/Maps/Fogline，基地常驻加载 Ridge06 子关卡，出击时按选择载入 NorthRidge 或 TidalBasin。需要独立版就运行 `.\Tools\Package.ps1`，产物在 Package59/Windows。所有 .uasset 和 .umap 都使用 Git LFS。不要把 Saved、Intermediate、Binaries 或安装包提交到仓库。
+
+## 0.8.3 口袋与胸挂
+
+- 行动中按 **Tab**。单击快取物品后，金色边框标明选中项。空弹匣仍占两格。按 **V** 转移，或把它拖到背包里的指定格子，拖动时按 **R** 旋转。也可以从背包拖回快取区，或在同一排拖动调整顺序。
+- 选中快取物品后按 **Del** 放到脚边。在搜取页面会放回当前容器。没有背包、背包已满或目标格被占用时，转移失败不会丢失原物品。标有「随身」的弹袋随装备携带。
+- 局内人物配装页也可点选快取物品，再用 **V** 或 **Del**。基地配装有多件时，先点中要移除的那件。
+- 开发版拉取后直接用 `OpenEditor.cmd`，详见[工程同步](Docs/Sync.md)。离屏 `Stores` 和 `Display` 测试覆盖单击、重排、同类物品、满包及鼠标往返拖放。
 
 ## 0.8.2 跳上平台
 

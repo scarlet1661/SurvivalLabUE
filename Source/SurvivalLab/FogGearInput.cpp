@@ -234,7 +234,9 @@ bool ARidgeController::OutfitKey(FKey K)
         if(K==EKeys::Delete&&V->Selected.Pouches.Num())
         {
             auto& Items=V->Selected.Pouches;
-            Items.RemoveAt(Items.IsValidIndex(ReservePick)?ReservePick:Items.Num()-1);
+            if(!Items.IsValidIndex(ReservePick)&&Items.Num()>1)
+            {V->Report=TEXT("请先选中要取下的快取物品。");return true;}
+            Items.RemoveAt(Items.IsValidIndex(ReservePick)?ReservePick:0);
             ReservePick=INDEX_NONE;V->Report.Reset();Changed=true;
         }
         if(K==EKeys::O)Changed=V->Refill();
@@ -250,6 +252,7 @@ bool ARidgeController::OutfitKey(FKey K)
         {V->Report.Reset();UpgradeTo=K==EKeys::Two?2:K==EKeys::Three?3:5-UpgradeTo;}
         if(Confirm)Changed=V->Forge(Choice,UpgradeTo);
     }
+    if(Changed)ReservePick=INDEX_NONE;
     if(Changed&&Runner()){SyncFitting();Runner()->GearCue(Previous);}
     return true;
 }

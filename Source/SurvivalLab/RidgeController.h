@@ -65,6 +65,7 @@ public:
     bool FieldOutfitKey(FKey K);
     bool InspectOutfit(FKey K);
     void PickRow(int32 I);
+    bool QuickKey(FKey K);
     void SyncFitting();
     void StoresBench();
     bool CheckSpoils();
@@ -216,11 +217,16 @@ public:
     FFogGrid Board{1,0};
     EFogPage BoardPage{};
     int32 DragIndex=INDEX_NONE;
+    int32 DragQuick=INDEX_NONE,DragKind=INDEX_NONE;
+    FVector2D QuickAt=FVector2D::ZeroVector;
+    float QuickWidth=0;
+    bool OverQuick(FVector2D Point)const;
+    bool Dragging()const{return DragIndex!=INDEX_NONE||DragQuick!=INDEX_NONE;}
     FIntPoint GrabCell=FIntPoint::ZeroValue;
     bool bTurnTile=false;
     bool BeginDrag(ARidgeController* PC,FVector2D Point);
     void ReleaseDrag(ARidgeController* PC,FVector2D Point);
-    void CancelDrag(){DragIndex=INDEX_NONE;}
+    void CancelDrag(){DragIndex=DragQuick=DragKind=INDEX_NONE;}
     int32 DropAt(FVector2D Point)const;
     bool AtWearSlot(FVector2D Point,int32 Kind)const;
     void DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float Y,float Side,int Selected,

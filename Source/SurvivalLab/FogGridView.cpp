@@ -12,6 +12,11 @@ int32 ARidgeHUD::DropAt(FVector2D Point)const
     const int Row=FMath::FloorToInt(GridPoint.Y)-GrabCell.Y;
     return Col<0||Col>=Board.Width||Row<0||Row*Board.Width+Col>=Board.Capacity?INDEX_NONE:Row*Board.Width+Col;
 }
+bool ARidgeHUD::OverQuick(FVector2D Point)const
+{
+    const auto D=Point-QuickAt;
+    return D.X>=0&&D.X<QuickWidth&&D.Y>=0&&D.Y<55;
+}
 bool ARidgeHUD::BeginDrag(ARidgeController* PC,FVector2D Point)
 {
     if(CellSide<1||PC->Page!=BoardPage)return false;
@@ -23,7 +28,7 @@ bool ARidgeHUD::BeginDrag(ARidgeController* PC,FVector2D Point)
     if(PC->Page==EFogPage::Warehouse)PC->PickRow(Item);
     else
     {
-        PC->BagPick=Item;PC->ReservePick=INDEX_NONE;
+        PC->MessageEnd=0;PC->BagPick=Item;PC->ReservePick=INDEX_NONE;
         PC->Choice=T.Kind;
     }
     DragIndex=Item;bTurnTile=T.bTurned;
@@ -43,10 +48,51 @@ bool ARidgeHUD::AtWearSlot(FVector2D Point,int32 Kind)const
 }
 void ARidgeHUD::ReleaseDrag(ARidgeController* PC,FVector2D Point)
 {
-    const int Item=DragIndex;
+    const int Item=DragIndex,Quick=DragQuick,SourceKind=DragKind;
     CancelDrag();
+    auto SlotAt=[&]()->int32
+    {
+        for(const auto& B:Buttons)
+            if(B.Key==EKeys::F7&&Point.X<B.P.X+B.Size.X+2)return B.Index;
+        return INDEX_NONE;
+    };
+    if(Quick!=INDEX_NONE)
+    {
+        // A press/release on the strip selects, but never discards the item.
+        if(!PC||PC->ReservePick!=Quick||!(PC->Page==EFogPage::Inventory||PC->Page==EFogPage::Transfer))return;
+        auto* Run=PC->Fog();
+        if(!Run||!Run->bReady||Run->R().bEnded)return;
+        const auto& W=Run->Player();
+        const auto& Items=W.Worn.Pouches;
+        if(!Items.IsValidIndex(Quick)||Items[Quick]!=SourceKind){PC->PickRow(0);return;}
+        if(OverQuick(Point))
+        {
+            const int Target=SlotAt();
+            const int To=Target==INDEX_NONE?Items.Num()-1:Target;
+            if(Quick!=To&&Run->ReorderReserve(Quick,To))PC->ReservePick=To;
+            return;
+        }
+        if(!W.bHasPack||BoardPage!=PC->Page||W.Layout!=Board.Tiles)return;
+        const int Cell=DropAt(Point);
+        if(Cell==INDEX_NONE)return;
+        const FFogTile Drop(SourceKind,Cell,bTurnTile);
+        if(Run->MoveReserve(SourceKind,Quick,INDEX_NONE,&Drop))PC->PickRow(0);
+        return;
+    }
     if(!PC||BoardPage!=PC->Page||!Board.Tiles.IsValidIndex(Item))return;
     const int What=Board.Tiles[Item].Kind;
+    if(OverQuick(Point)&&(FogStore::IsMag(What)||FogStore::IsBox(What)))
+    {
+        auto* Run=PC->Fog();
+        if(Run&&Run->bReady&&!Run->R().bEnded&&Run->Player().Layout==Board.Tiles&&
+            Run->MoveReserve(What,INDEX_NONE,Item))
+        {
+            const int To=SlotAt();
+            if(To!=INDEX_NONE)Run->ReorderReserve(Run->Player().Worn.Pouches.Num()-1,To);
+            PC->PickRow(0);
+        }
+        return;
+    }
     if(AtWearSlot(Point,What))
     {
         auto* Run=PC->Fog();
@@ -101,7 +147,12 @@ void ARidgeHUD::DrawTile(const FFogTile& T,int Cols,float X,float Y,float Side,b
     const float Shift=H>W*1.25f?6.f:0.f;
     Model(FogStore::Model(T.Kind),A+(W-D)*.5f,B+(H-D)*.5f-Shift,D);
     const int SizePx=Side<41?12:14;
-    if(Stock||Gear)
+    if(T.Kind==FogStore::Belt)
+    {
+        Panel(A,B+H-17,W,17,Veil);
+        Type(TEXT("随身"),A+1,B+H-9,W-2,SizePx,Ash,Body,.5f);
+    }
+    else if(Stock||Gear)
     {
         const auto S=Stock?LexToString(FogStore::Rounds(T.Kind)):FString::ChrN(FogStore::GradeOf(T.Kind),'I');
         const float Bar=FMath::Min(W,Side<41?21.f:29.f);
@@ -143,11 +194,12 @@ void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float
         if(Interactive&&I==DragIndex)continue;
         DrawTile(Grid.Tiles[I],Grid.Width,X,Y,Side,I==Chosen,I==Hot,false);
     }
-    if(Interactive&&Grid.Tiles.IsValidIndex(DragIndex))
+    if(Interactive&&(Grid.Tiles.IsValidIndex(DragIndex)||DragQuick!=INDEX_NONE))
     {
-        auto T=Grid.Tiles[DragIndex];T.Cell=DropAt(CursorPos);T.bTurned=bTurnTile;
+        if(DragQuick!=INDEX_NONE&&OverQuick(CursorPos))return;
+        FFogTile T(DragQuick!=INDEX_NONE?DragKind:Grid.Tiles[DragIndex].Kind,DropAt(CursorPos),bTurnTile);
         const auto Dim=FogStore::Shape(T.Kind,T.bTurned);
-        if(AtWearSlot(CursorPos,T.Kind))
+        if(AtWearSlot(CursorPos,T.Kind)||(OverQuick(CursorPos)&&(FogStore::IsMag(T.Kind)||FogStore::IsBox(T.Kind))))
         {
             Model(FogStore::Model(T.Kind),CursorPos.X-26,CursorPos.Y-26,52);
             return;

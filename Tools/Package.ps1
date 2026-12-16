@@ -11,21 +11,14 @@ $root=Split-Path -Parent $PSScriptRoot
 $Engine=Resolve-FogEngine -EnginePath $Engine
 $project=Join-Path $root 'SurvivalLab.uproject'
 if (!$Destination) { $Destination=Join-Path $root 'Package59' }
+if($Compiled){Write-Output '-Compiled still checks for changes before cooking.'}
+& "$PSScriptRoot\BuildEditor.ps1" -Engine $Engine -IncludeGame
 if (!(Test-Path -LiteralPath (Join-Path $root 'Content\Ridge\Maps\Fogline.umap'))) {throw 'Fogline missing. Check Git LFS.'}
 if (!(Test-Path -LiteralPath (Join-Path $root 'Content\Ridge\Maps\Ridge06.umap'))) {throw 'Ridge06 missing. Check Git LFS.'}
 if (!(Test-Path -LiteralPath (Join-Path $root 'Content\Ridge\Maps\NorthRidge.umap'))) {throw 'NorthRidge missing. Check Git LFS.'}
 if (!(Test-Path -LiteralPath (Join-Path $root 'Content\Ridge\Maps\TidalBasin.umap'))) {throw 'TidalBasin missing. Check Git LFS.'}
 if ((Get-Item -LiteralPath (Join-Path $root 'Content\Ridge\Silver\SK_SilverH.uasset')).Length -lt 1000000) {throw 'Run git lfs pull before cooking.'}
 if ((Get-Item -LiteralPath (Join-Path $root 'Content\Ridge\Trail\SK_Trail06.uasset')).Length -lt 1000000) {throw 'Run git lfs pull before cooking Trail 06.'}
-if (!$Compiled) {
-    foreach($target in 'SurvivalLabEditor','SurvivalLab') {
-        & "$Engine\Build\BatchFiles\Build.bat" $target Win64 Development "-Project=$project" -WaitMutex -NoHotReloadFromIDE -MaxParallelActions=6
-        if($LASTEXITCODE){throw "Failed to build $target"}
-    }
-}
-if(!(Test-Path -LiteralPath "$root\Binaries\Win64\SurvivalLab.exe")){throw 'Build the Win64 game target first.'}
-Test-FogTarget "$root\Binaries\Win64\SurvivalLabEditor.target" -EnginePath $Engine
-Test-FogTarget "$root\Binaries\Win64\SurvivalLab.target"
 $uat=Join-Path $Engine 'Build\BatchFiles\RunUAT.bat'
 $paramsList=@('BuildCookRun','-WaitForUATMutex',"-project=$project",'-utf8output','-noP4','-NoCompileEditor','-skipbuild',
     '-platform=Win64','-clientconfig=Development','-unattended','-cook','-map=/Game/Ridge/Maps/Fogline+/Game/Ridge/Maps/Ridge06+/Game/Ridge/Maps/NorthRidge+/Game/Ridge/Maps/TidalBasin',

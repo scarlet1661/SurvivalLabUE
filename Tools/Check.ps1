@@ -38,7 +38,7 @@ if($Game){
   if(Test-Path -LiteralPath $receipt){Test-FogTarget $receipt}
 } else {
   $Engine=Resolve-FogEngine -EnginePath $Engine
-  Test-FogTarget "$root\Binaries\Win64\SurvivalLabEditor.target" -EnginePath $Engine
+  & "$PSScriptRoot\BuildEditor.ps1" -Engine $Engine
   $exe=(Get-Item -LiteralPath (Join-Path $Engine 'Binaries\Win64\UnrealEditor-Cmd.exe')).FullName
   $project=@('"'+(Join-Path $root 'SurvivalLab.uproject')+'"')
 }
@@ -66,8 +66,13 @@ function Wait-RidgeProcess($Job) {
     if(!($record -match 'FOGLINE_ENGINE 5\.9\.\d+\s')){throw "Game was not running under UE 5.9. See $($Job.File)"}
     $record | Select-String -Pattern 'FOGLINE_ENGINE|RIDGE_END|RIDGE_CHECK|RIDGE_FRAME|RIDGE_PERF|RIDGE_RIVAL|RIDGE_AUDIO|FOG_|Ridge mesh bones|Fatal error|Assertion failed|Ensure condition failed|LogWindows: Error: Error' | ForEach-Object {Write-Host $_.Line}
     if($Job.Name -eq 'Display' -and (!($record -match 'Slate\.EnableSyntheticCursorMoves = "false"') -or
+        !($record -match 'RIDGE_CHECK PASS\s+one physical item after a drag round trip') -or
         !($record -match 'RIDGE_CHECK PASS\s+ui-23-report') -or !($record -match 'RIDGE_CHECK PASS\s+short flick keeps its original starting point'))){
         throw "Incomplete offscreen input test: $($Job.File)"
+    }
+    if($Job.Name -eq 'Stores' -and (!($record -match 'RIDGE_CHECK PASS\s+full bag permits a direct drop') -or
+        (!$NoFrames -and !($record -match 'RIDGE_CHECK PASS\s+correct empty item returns to the requested rig position')))){
+        throw "Missing quick-storage checks. Verify the build and inspect $($Job.File)"
     }
     if($Job.Process.ExitCode -ne 0 -or !($record -match 'RIDGE_END checks=[0-9]+ failed=0 ') -or ($record -match 'Ensure condition failed|RIDGE_CHECK FAIL|Fatal error|LogTemp: Error:')){throw "Validation failed: $($Job.File)"}
 }

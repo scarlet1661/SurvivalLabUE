@@ -15,7 +15,8 @@ void ARidgeHUD::FogInventory(ARidgeController* PC,AFogRun* Run)
     const bool Trade=PC->Page==EFogPage::Transfer;
     const auto* Bin=Trade?Run->R().Cache(Run->Near(W)):nullptr;
     const auto& Rig=W.Worn;
-    const int Chosen=PC->Choice;
+    const bool FromQuick=Rig.Pouches.IsValidIndex(PC->ReservePick);
+    const int Chosen=FromQuick?INDEX_NONE:PC->Choice;
     const auto& S=Run->R();
     PaperWindow(X,Y,1298,706,Trade?TEXT("搜取物资"):TEXT("随身装备"),
         Trade?(Bin?Bin->bSupply?FString(TEXT("到站补给")):Fog::Site(Bin->Serial):FString(TEXT("不在箱旁"))):
@@ -38,7 +39,8 @@ void ARidgeHUD::FogInventory(ARidgeController* PC,AFogRun* Run)
             Type(TEXT("物资排布异常，请整理"),A,T+114,345,17,Alert);
         }
         else if(W.Layout!=Grid.Tiles)W.Layout=Grid.Tiles;
-        if(!Grid.Tiles.IsValidIndex(Pick)||Grid.Tiles[Pick].Kind!=Chosen)
+        if(FromQuick)Pick=INDEX_NONE;
+        else if(!Grid.Tiles.IsValidIndex(Pick)||Grid.Tiles[Pick].Kind!=Chosen)
             Pick=Grid.Tiles.IndexOfByPredicate([&](const auto& V){return V.Kind==Chosen;});
         Type(FString::Printf(TEXT("%d / %d 格"),Grid.Used(),Grid.Capacity),A+75,T+20,118,16,Paper);
         Type(FString::Printf(TEXT("%.1f / %.0f kg"),Bag->Kg(),Bag->MaxKg),A+180,T+20,152,17,
@@ -53,7 +55,7 @@ void ARidgeHUD::FogInventory(ARidgeController* PC,AFogRun* Run)
         }
         else Type(TEXT("拖动放置    /    拖动时 R 旋转"),A,T+494,333,16,Ash);
         Box(A,T+525,157,43,TEXT("O   整理"),EKeys::O);
-        Box(A+168,T+525,167,43,Trade?TEXT("Del   放回"):TEXT("Del   放下"),EKeys::Delete);
+        if(!FromQuick)Box(A+168,T+525,167,43,Trade?TEXT("Del   放回"):TEXT("Del   放下"),EKeys::Delete);
     }
     else
     {
@@ -95,14 +97,18 @@ void ARidgeHUD::FogInventory(ARidgeController* PC,AFogRun* Run)
     Type(FString::Printf(TEXT("%d / %d 格   ·   备用 %d 发"),Rig.Used(),Space,W.Bullets()),
         B+155,T+308,229,15,Ash,Body,1);
     const float Each=FMath::Min(59.f,385.f/Space);
+    QuickAt=FVector2D(B,T+330);QuickWidth=Space*Each;
+    const bool ToQuick=DragIndex!=INDEX_NONE&&(FogStore::IsMag(Chosen)||FogStore::IsBox(Chosen));
     int Spent=0;
     for(int I=0;I<Space;++I)Panel(B+I*Each,T+330,Each-2,55,SteelPlate);
     for(int I=0;I<Rig.Pouches.Num();++I)
     {
         const int K=Rig.Pouches[I];
         const float U=B+Spent*Each,L=Each*FogStore::Area(K)-2;
-        Panel(U,T+330,L,55,PC->ReservePick==I?SelectedInk:TabFill);
-        Panel(U,T+330,L,2,PC->ReservePick==I?Brass:Moss);
+        const bool Picked=PC->ReservePick==I,Hover=Over(U,T+330,L,55);
+        Panel(U,T+330,L,55,Picked?SelectedInk:Hover?Opacity(Moss,.28f):TabFill);
+        Panel(U,T+330,L,Picked?3:2,Picked?Brass:Hover?Ivory:Moss);
+        if(Picked){Panel(U,T+330,2,55,Brass);Panel(U+L-2,T+330,2,55,Brass);Panel(U,T+383,L,2,Brass);}
         const float D=FMath::Min(53.f,L);
         Model(FogStore::Model(K),U+(L-D)*.5,T+331,D);
         Panel(U+L-20,T+366,20,19,Veil);
@@ -110,8 +116,14 @@ void ARidgeHUD::FogInventory(ARidgeController* PC,AFogRun* Run)
         Buttons.Add({{U,T+330},{L,55},EKeys::F7,I});
         Spent+=FogStore::Area(K);
     }
-    Box(B,T+394,181,37,TEXT("I    补备用匣"),EKeys::I);
-    Box(B+192,T+394,193,37,PC->ReservePick>=0?TEXT("V   转至背包"):TEXT("V    转至快取"),EKeys::V);
+    if(ToQuick&&OverQuick(CursorPos))
+        Panel(B,T+330,QuickWidth-2,55,Opacity(Rig.Used()+FogStore::Area(Chosen)<=Space?Moss:Alert,.34f));
+    if(FromQuick&&QuickWidth<240)
+        Type(FogStore::Label(Rig.Pouches[PC->ReservePick]),B+QuickWidth+8,T+358,377.f-QuickWidth,16,Paper,Heavy);
+    Box(B,T+394,125,37,TEXT("I  补备用匣"),EKeys::I);
+    Box(B+131,T+394,129,37,FromQuick?TEXT("V  转至背包"):TEXT("V  转至快取"),EKeys::V,FromQuick&&W.bHasPack);
+    if(FromQuick)Box(B+266,T+394,119,37,Trade?TEXT("Del  放回"):TEXT("Del  放下"),EKeys::Delete);
+    else Type(TEXT("点击或拖动"),B+266,T+412,119,15,Ash,Body,.5f);
     const int Rank=Rig.Rank[FogStore::Safe];
     const bool Legacy=PC->Voyage()->Ledger.Locker||S.bPractice;
     Type(Rank?TEXT("保险箱"):TEXT("基地保险仓"),B,T+466,178,18,Ivory,Heavy);
@@ -174,9 +186,18 @@ void ARidgeHUD::FogInventory(ARidgeController* PC,AFogRun* Run)
             TEXT("Enter   装入背包"):Quick?TEXT("Enter   收到快取区"):TEXT("Enter   取一件");
         const FKey Confirm=FromBag&&Quick?EKeys::V:Gear&&!Wear?EKeys::Three:EKeys::Enter;
         const bool MoveBack=FromBag||(!Quick&&!Gear);
-        Box(C,T+399,221,41,FromBag&&Quick?TEXT("V   移至快取"):Verb,Confirm,Available&&(!FromBag||Quick||Wear));
-        Box(C+232,T+399,221,41,MoveBack?TEXT("Del   放回"):TEXT("3   装进背包"),MoveBack?EKeys::Delete:EKeys::Three);
+        if(FromQuick)
+        {
+            Type(FogStore::Label(Rig.Pouches[PC->ReservePick]),C,T+419,213,18,Paper,Heavy);
+            Type(TEXT("已选快取物品"),C+230,T+419,221,17,Moss,Body,1);
+        }
+        else
+        {
+            Box(C,T+399,221,41,FromBag&&Quick?TEXT("V   移至快取"):Verb,Confirm,Available&&(!FromBag||Quick||Wear));
+            Box(C+232,T+399,221,41,MoveBack?TEXT("Del   放回"):TEXT("3   装进背包"),MoveBack?EKeys::Delete:EKeys::Three);
+        }
         if(Run->MailAt(Bin->Serial))Box(C,T+449,453,39,TEXT("8    接走中转箱    /    2 格   1.4 kg"),EKeys::Eight,true);
+        else if(FromQuick)Type(W.bHasPack?TEXT("拖至背包空格    /    R 旋转"):TEXT("未装备背包，可直接放回容器"),C,T+469,451,16,Ash);
         else if(Gear)Type(FogStore::Effect(Slot,FogStore::GradeOf(Chosen))+
             (Wear&&Filled?(FromBag?TEXT("    /    原件放回背包"):TEXT("    /    原件留在箱中")):TEXT("")),C,T+469,453,16,Paper);
         else Type(TEXT("左右或滚轮选物品    /    备用装备放进背包"),C,T+469,454,15,Ash);
@@ -207,9 +228,17 @@ void ARidgeHUD::FogInventory(ARidgeController* PC,AFogRun* Run)
         Type(W.Order==2?TEXT("联运已签收"):W.Order==1?TEXT("等待回执 B"):TEXT("联运未登记"),C+211,T+391,238,16,W.Order?Moss:Ash,Body,1);
         Panel(C,T+419,451,1,Rule);
         const bool Good=Chosen>=0&&Chosen<Fog::Slots&&W.Count(Chosen)>0;
-        Type(Good||Grid.Tiles.IsValidIndex(Pick)?FogStore::Label(Chosen):FString(TEXT("选择物品")),C,T+450,285,21,Ivory,Heavy);
+        Type(FromQuick?FogStore::Label(Rig.Pouches[PC->ReservePick]):
+            Good||Grid.Tiles.IsValidIndex(Pick)?FogStore::Label(Chosen):FString(TEXT("选择物品")),C,T+450,285,21,Ivory,Heavy);
         if(Good)Type(FString::Printf(TEXT("持有 %d 件"),W.Count(Chosen)),C+291,T+450,158,17,Ash,Body,1);
-        if(Good)ActionButton(C,T+501,451,58,Rank||Legacy?
+        if(FromQuick)
+        {
+            const int QuickItem=Rig.Pouches[PC->ReservePick];
+            const auto Size=FogStore::Shape(QuickItem);
+            Type(FString::Printf(TEXT("%d × %d    %.2f kg"),Size.X,Size.Y,FogStore::Mass(QuickItem)),C+265,T+450,184,16,Ash,Body,1);
+            Type(W.bHasPack?TEXT("拖至背包空格    /    R 旋转"):TEXT("未装备背包，可放到脚边"),C,T+508,449,16,Ash);
+        }
+        else if(Good)ActionButton(C,T+501,451,58,Rank||Legacy?
             W.ProtectedCount(Chosen)&&W.ProtectedCount(Chosen)==W.Count(Chosen)?TEXT("Enter  取消保护"):TEXT("Enter  放入保险箱"):
             TEXT("未装备保险箱"),EKeys::Enter);
         else if(Chosen==FogStore::Water||Chosen==FogStore::Patch)

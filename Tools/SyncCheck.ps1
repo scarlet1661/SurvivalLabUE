@@ -1,7 +1,8 @@
 [CmdletBinding()]
-param([string]$Engine='',[switch]$RequireClean,[switch]$FilesOnly)
+param([string]$Engine='',[switch]$RequireClean,[switch]$FilesOnly,[switch]$HydrateLfs)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
+if($FilesOnly -and $HydrateLfs){throw '-FilesOnly is read-only.'}
 $project=Get-Content "$root\SurvivalLab.uproject" -Raw|ConvertFrom-Json
 if (!$FilesOnly) {
 . "$PSScriptRoot\Engine59.ps1"
@@ -14,6 +15,89 @@ $vs=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visua
 $install=if (Test-Path $vs) { & $vs -products '*' -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\cl.exe' | Select-Object -First 1 }
 if (!$install) {Write-Warning 'MSVC x64 build tools not detected via vswhere. Install game development with C++ before compiling.'}
 else { "MSVC $install" }
+}
+function Restore-FogLfsPointers([string[]]$Listing) {
+    $pointers=@(foreach($line in $Listing){
+        if($line -notmatch '^([0-9a-f]{64}) - (.+)$'){continue}
+        $oid=$Matches[1]
+        $name=$Matches[2]
+        # Only hydrate existing, unchanged pointers. Do not undo deletions or pass globs to LFS.
+        if($name -notmatch '^Content/(?:[a-z0-9_-]+/)*[a-z0-9_.-]+\.(uasset|umap)$'){throw "Check LFS path manually: $name"}
+        $item=Get-Item -LiteralPath (Join-Path $root $name) -ErrorAction Stop
+        if($item.Length -gt 1024 -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw "Inspect LFS item: $name"}
+        $pointer=[IO.File]::ReadAllText($item.FullName)
+        if($pointer -cnotmatch "\Aversion https://git-lfs\.github\.com/spec/v1\r?\noid sha256:$oid\r?\nsize [0-9]+\r?\n?\z"){
+            throw "Modified LFS pointer: $name"
+        }
+        $name
+    })
+    if(!$pointers.Count){return}
+    & $git -C $root diff --quiet HEAD -- @pointers
+    if($LASTEXITCODE){throw 'Local LFS pointer edits found. Preserve them before restoring assets.'}
+    Write-Output "Restoring $($pointers.Count) LFS assets from the local cache."
+    & $git -C $root lfs checkout @pointers
+    if($LASTEXITCODE){throw 'Could not restore cached LFS files.'}
+    $missing=@($pointers | Where-Object {(Get-Item -LiteralPath (Join-Path $root $_)).Length -le 1024 -and
+        [IO.File]::ReadAllText((Join-Path $root $_)).StartsWith('version https://git-lfs.github.com/spec/v1')})
+    if(!$missing.Count){return}
+    if(!$shared){throw 'Confirm the repository origin and run git lfs pull manually.'}
+    $prompt=$env:GIT_TERMINAL_PROMPT
+    $interactive=$env:GCM_INTERACTIVE
+    try{
+        $env:GIT_TERMINAL_PROMPT='0'
+        $env:GCM_INTERACTIVE='Never'
+        Write-Output "Fetching $($missing.Count) missing LFS assets for this revision."
+        & $git -C $root lfs fetch "--include=$($missing -join ',')" '--exclude=' origin HEAD
+        if($LASTEXITCODE){throw 'LFS download failed. Sign in to GitHub Desktop, check access, and retry.'}
+        & $git -C $root lfs checkout @missing
+        if($LASTEXITCODE){throw 'LFS checkout failed.'}
+    } finally {
+        $env:GIT_TERMINAL_PROMPT=$prompt
+        $env:GCM_INTERACTIVE=$interactive
+    }
+}
+if(Test-Path -LiteralPath (Join-Path $root '.git')) {
+    $git=Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
+    if(!$git) {
+        $git=Get-ChildItem "$env:LOCALAPPDATA\GitHubDesktop\app-*\resources\app\git\cmd\git.exe" -ErrorAction SilentlyContinue |Sort-Object LastWriteTime -Descending |Select-Object -First 1 -ExpandProperty FullName
+    }
+    if(!$git){throw 'Git not found. Check GitHub Desktop or Git for Windows.'}
+    & $git -C $root log -1 --format='Revision %H %s'
+    if($LASTEXITCODE){throw 'Missing local commit'}
+    & $git -C $root status -sb
+    if($LASTEXITCODE){throw 'Unable to inspect working tree'}
+    $changes=& $git -C $root status --porcelain=v1
+    if($LASTEXITCODE){throw 'Unable to read Git status'}
+    if($changes -match '^(DD|AU|UD|UA|DU|AA|UU) '){throw 'Resolve Git conflicts before building.'}
+    if($changes){
+        if($RequireClean){throw 'Commit or preserve local changes before comparing computers.'}
+        Write-Warning 'Local edits present. Matching commits do not imply matching content.'
+    }
+    & $git -C $root lfs version
+    if($LASTEXITCODE){throw 'Git LFS missing'}
+    $tracked=@(& $git -C $root lfs ls-files --long)
+    if($LASTEXITCODE){throw 'Git LFS list failed'}
+    $origin=& $git -C $root remote get-url origin
+    $shared=(!$LASTEXITCODE -and $origin -match '^((https://github\.com/)|(git@github\.com:))scarlet1661/SurvivalLabUE(\.git)?/?$')
+    if(!$shared){
+        Write-Warning 'This checkout does not use the shared SurvivalLabUE origin. Confirm the repository before syncing.'
+    }
+    if($HydrateLfs){Restore-FogLfsPointers $tracked}
+    foreach($line in $tracked) {
+        if($line -notmatch '^([0-9a-f]{64}) (\*|-) (.+)$'){throw 'Cannot parse LFS file listing'}
+        $path=Join-Path $root $Matches[3]
+        $expected=$Matches[1]
+        if(!(Test-Path -LiteralPath $path -PathType Leaf)){throw "Missing LFS asset: $path"}
+        if((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $expected){
+            if($changes -and !$RequireClean){Write-Warning "LFS changed: $path"}
+            else{throw "LFS content differs: $path"}
+        }
+    }
+    "LFS entries $($tracked.Count)"
+    if($FilesOnly){'Offline check only. Fetch and pull in GitHub Desktop, then compare the Revision on both machines.'}
+} else {
+    if($RequireClean){throw 'A Git checkout is required to compare revisions.'}
+    'Source archive. Repository state not checked.'
 }
 foreach ($name in @('Maps\Fogline.umap','Maps\Ridge06.umap','Maps\NorthRidge.umap','Maps\TidalBasin.umap','Field\SM_BasinSheet.uasset','Field\SM_BasinQuay.uasset','Field\SM_FogDesk.uasset','Field\SM_FreightBundle.uasset','Field\T_Quarry_N.uasset','Field\T_Fir.uasset','Trail\SK_Trail06.uasset','Trail\T_FieldCloth.uasset','Trail\T_FieldThread_N.uasset','Trail\M_Trail_Ripstop.uasset','Trail\M_Trail_Shell.uasset','Trail\M_Trail_Visor.uasset','Trail\M_Trail_Hardware.uasset','Silver\SK_SilverH.uasset','Silver\SK_PracticeDummy.uasset','Blueprints\BP_PlayerCharacter.uasset','Blueprints\BP_GymMode.uasset','Audio\S_canopy.uasset')) {
     if (!(Test-Path -LiteralPath "$root\Content\Ridge\$name")) {throw "Missing $name"}
@@ -57,43 +141,4 @@ foreach ($a in $assets) {
     } finally { $stream.Dispose() }
 }
 "Native assets $($assets.Count)"
-if(Test-Path -LiteralPath (Join-Path $root '.git')) {
-    $git=Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
-    if(!$git) {
-        $git=Get-ChildItem "$env:LOCALAPPDATA\GitHubDesktop\app-*\resources\app\git\cmd\git.exe" -ErrorAction SilentlyContinue |Sort-Object LastWriteTime -Descending |Select-Object -First 1 -ExpandProperty FullName
-    }
-    if(!$git){throw 'Git not found. Check GitHub Desktop or Git for Windows.'}
-    & $git -C $root log -1 --format='Revision %H %s'
-    if($LASTEXITCODE){throw 'Missing local commit'}
-    & $git -C $root status -sb
-    if($LASTEXITCODE){throw 'Unable to inspect working tree'}
-    $changes=& $git -C $root status --porcelain=v1
-    if($LASTEXITCODE){throw 'Unable to read Git status'}
-    if($changes){
-        if($RequireClean){throw 'Commit or preserve local changes before comparing computers.'}
-        Write-Warning 'Local edits present. Matching commits do not imply matching content.'
-    }
-    & $git -C $root lfs version
-    if($LASTEXITCODE){throw 'Git LFS missing'}
-    $tracked=@(& $git -C $root lfs ls-files --long)
-    if($LASTEXITCODE){throw 'Git LFS list failed'}
-    foreach($line in $tracked) {
-        if($line -notmatch '^([0-9a-f]{64}) (\*|-) (.+)$'){throw 'Cannot parse LFS file listing'}
-        $path=Join-Path $root $Matches[3]
-        $expected=$Matches[1]
-        if((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $expected){
-            if($changes -and !$RequireClean){Write-Warning "LFS changed: $path"}
-            else{throw "LFS content differs: $path"}
-        }
-    }
-    "LFS entries $($tracked.Count)"
-    $origin=& $git -C $root remote get-url origin
-    if($LASTEXITCODE -or $origin -notmatch '^((https://github\.com/)|(git@github\.com:))scarlet1661/SurvivalLabUE(\.git)?/?$'){
-        Write-Warning 'This checkout does not use the shared SurvivalLabUE origin. Confirm the repository before syncing.'
-    }
-    if($FilesOnly){'Offline check only. Fetch and pull in GitHub Desktop, then compare the Revision on both machines.'}
-} else {
-    if($RequireClean){throw 'A Git checkout is required to compare revisions.'}
-    'Source archive. Repository state not checked.'
-}
 'RIDGE_LOCAL_CHECK_OK'

@@ -56,8 +56,9 @@ public:
     bool ChangeWear(int32 Kind,int32 Container=INDEX_NONE,bool Stow=false);
     void CarryLimit(const FFogRunner& Who,int32& Space,float& Kg)const;
     bool CollectExtra(int32 NodeId,int32 Kind,bool Wear=false);
-    bool ReleaseExtra(int32 Kind,int32 Container=INDEX_NONE);
-    bool MoveReserve(int32 Kind,int32 Index);
+    bool ReleaseExtra(int32 Kind,int32 Container=INDEX_NONE,int32 QuickSlot=INDEX_NONE,int32 BagTile=INDEX_NONE);
+    bool MoveReserve(int32 Kind,int32 Index,int32 BagTile=INDEX_NONE,const FFogTile* Drop=nullptr);
+    bool ReorderReserve(int32 From,int32 To);
     bool LoadMag(FFogRunner& Who);
     bool FillMag(FFogRunner& Who);
     bool ReadyAmmo(FFogRunner& Who,int32 K);

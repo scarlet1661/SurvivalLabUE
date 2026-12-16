@@ -70,6 +70,29 @@ void ARidgeController::Deploy()
     bChangingWorld=true;
     UGameplayStatics::OpenLevel(this,Fog::FieldLevel(V->Round.MapId));
 }
+// Quick selection wins over stale bag and container choices, including empty items.
+bool ARidgeController::QuickKey(FKey K)
+{
+    if(ReservePick==INDEX_NONE||(K!=EKeys::V&&K!=EKeys::Enter&&K!=EKeys::Delete))return false;
+    auto* Run=Fog();
+    if(!Run||!Run->bReady||Run->R().Runners.IsEmpty())return true;
+    const auto& Items=Run->Player().Worn.Pouches;
+    if(!Items.IsValidIndex(ReservePick)){ReservePick=INDEX_NONE;Notice(TEXT("快取区已变化，请重新选择。"));return true;}
+    const int Kind=Items[ReservePick];
+    if(K==EKeys::Delete)
+    {
+        const bool Return=Page==EFogPage::Transfer;
+        const int Here=Return?Run->Near(Run->Player()):INDEX_NONE;
+        if(Return&&Here==INDEX_NONE){Notice(TEXT("不在容器旁，物品已保留。"));return true;}
+        if(!Run->ReleaseExtra(Kind,Here,ReservePick))
+        {Notice(TEXT("现在无法移出，物品已保留。"));return true;}
+    }
+    else if(!Run->MoveReserve(Kind,ReservePick))return true;
+    ReservePick=BagPick=INDEX_NONE;
+    if(Page!=EFogPage::Loadout)PickRow(0);
+    return true;
+}
+
 bool ARidgeController::FogKey(FKey K)
 {
     auto* Ch=Runner();
@@ -84,7 +107,7 @@ bool ARidgeController::FogKey(FKey K)
     const bool Prev=K==EKeys::Left,Next=K==EKeys::Right;
     const bool F6=K==EKeys::F6;
     if(bFitDrag&&K==EKeys::RightMouseButton){FitYaw=FitGrabYaw;bFitDrag=false;return true;}
-    if(auto* HUD=Cast<ARidgeHUD>(GetHUD());HUD&&HUD->DragIndex>=0&&K!=EKeys::LeftMouseButton)
+    if(auto* HUD=Cast<ARidgeHUD>(GetHUD());HUD&&HUD->Dragging()&&K!=EKeys::LeftMouseButton)
     {
         if(K==EKeys::R)
         {
@@ -227,6 +250,7 @@ bool ARidgeController::FogKey(FKey K)
     if(F6){Run->SendHome(true);return true;}
     if(Page!=EFogPage::Field)
     {
+        if((Page==EFogPage::Inventory||Page==EFogPage::Transfer||Page==EFogPage::Loadout)&&QuickKey(K))return true;
         if(Page==EFogPage::Loadout)return FieldOutfitKey(K);
         if(Page==EFogPage::Inventory&&K==EKeys::E)
         {
@@ -273,17 +297,18 @@ bool ARidgeController::FogKey(FKey K)
             {
                 Notice(TEXT("请先点选左侧背包内要放回的物品。"));return true;
             }
-            if(K==EKeys::I){Run->FillMag(W);ReservePick=INDEX_NONE;return true;}
+            if(K==EKeys::I){if(Run->FillMag(W))PickRow(0);return true;}
             if(K==EKeys::O){Run->SortBag(W);BagPick=INDEX_NONE;return true;}
-            if(K==EKeys::V)
+            if(K==EKeys::V||(Ok&&FromBag&&(FogStore::IsMag(Choice)||FogStore::IsBox(Choice))))
             {
-                if(Run->MoveReserve(Choice,ReservePick))BagPick=ReservePick=INDEX_NONE;
+                if(!FromBag)Notice(TEXT("先点选快取区或背包里的物品。"));
+                else if(Run->MoveReserve(Choice,INDEX_NONE,BagPick))PickRow(0);
                 return true;
             }
             if(K==EKeys::Delete&&Choice>=Fog::Slots)
             {
                 if(Choice==FogStore::Mail)Run->LeaveMail(W);
-                else if(!Run->ReleaseExtra(Choice,Page==EFogPage::Transfer?Run->Near(W):INDEX_NONE))
+                else if(!Run->ReleaseExtra(Choice,Page==EFogPage::Transfer?Run->Near(W):INDEX_NONE,INDEX_NONE,BagPick))
                     Notice(TEXT("请选择背包中的备用装备或弹药。"));
                 PickRow(0);return true;
             }
@@ -346,7 +371,7 @@ bool ARidgeController::FogKey(FKey K)
             if(Up||Down)PickRow((Choice+(Up?Fog::Slots-1:1))%Fog::Slots);
             if(K==EKeys::Eight){Run->LeaveMail(Run->Player());return true;}
             if(Ok&&Choice<Fog::Slots)Run->Protect(Choice);
-            if(Ok&&(FogStore::IsMag(Choice)||FogStore::IsBox(Choice)))Run->MoveReserve(Choice,INDEX_NONE);
+            if(Ok&&(FogStore::IsMag(Choice)||FogStore::IsBox(Choice)))Run->MoveReserve(Choice,INDEX_NONE,BagPick);
             if(K==EKeys::X)Run->Recycle(0);
             if(K==EKeys::Delete)Run->Remove(Choice);
             if(K==EKeys::H){ViewPage(EFogPage::Field);if(bWasActive)SetCapture(true);Run->Action(0,EFogActivity::Mend);}

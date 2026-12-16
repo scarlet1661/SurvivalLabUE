@@ -290,7 +290,7 @@ void ARidgeController::KeyUp(FKey K)
     if(K==EKeys::LeftMouseButton)
     {
         auto* H=Cast<ARidgeHUD>(GetHUD());
-        if(bFitDrag||(H&&H->DragIndex!=INDEX_NONE))
+        if(bFitDrag||(H&&H->Dragging()))
         {
             if(H&&PointerUpAt.X>=0)
             {

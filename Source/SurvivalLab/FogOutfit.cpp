@@ -182,12 +182,17 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         Model(FogStore::Model(K),A+(W-Span)*.5f,TopY+1,Span);
         Panel(A+W-20,TopY+38,20,17,Veil);
         Type(LexToString(FogStore::Rounds(K)),A+W-20,TopY+46,20,14,Ivory,Dial,.5f);
-        if(!Run)Buttons.Add({{A,TopY},{W,55},EKeys::F7,J});
+        Buttons.Add({{A,TopY},{W,55},EKeys::F7,J});
         Used+=FogStore::Area(K);
     }
     if(Run)
     {
-        Panel(X,Y+475,L,1,Rule);
+        if(S.Pouches.IsValidIndex(PC->ReservePick))
+        {
+            Box(X,Y+454,123,34,TEXT("V  入包"),EKeys::V,Player->bHasPack);
+            Box(X+129,Y+454,123,34,TEXT("Del  放下"),EKeys::Delete);
+        }
+        else Panel(X,Y+475,L,1,Rule);
         Type(TEXT("背包内的装备"),X,Y+501,L,18,Paper,Heavy);
         int Index=0;
         for(int Slot=0;Slot<FogStore::Slots;++Slot)
