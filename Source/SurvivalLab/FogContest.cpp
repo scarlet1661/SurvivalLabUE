@@ -82,8 +82,8 @@ void AFogRun::Plan(int32 Id)
                 // Closed containers are indistinguishable. A competitor cannot inspect their stock at a distance.
                 const double D=FVector::Dist2D(Here,C.Position);
                 if(C.Serial>=Fog::FirstDrop&&C.Serial!=S.NextFocus&&D>1150)continue;
-                if(D<410&&(C.Contents.IsEmpty()||C.ClaimedBy>=0))continue;
-                if(S.Level>0&&D<840&&C.bSearched&&!C.Contents.Num())
+                if(D<410&&C.ClaimedBy>=0)continue;
+                if(D<(S.Level>0?840:410)&&C.bSearched&&C.Contents.IsEmpty()&&C.Extras.IsEmpty()&&!MailAt(C.Serial))
                 {
                     FHitResult Block;
                     if(!GetWorld()->LineTraceSingleByChannel(Block,Here+FVector(0,0,135),C.Position+FVector(0,0,92),
@@ -157,9 +157,23 @@ void AFogRun::TickPilot(FFogRunner& Who)
             AI->Watch();Who.LastMoved=S.Elapsed;Who.NextPlan=S.Elapsed+.15f;return;
         }
     }
+    // A count of loose cartridges does not imply a swappable magazine.
+    // Empty rifles use the same physical reload / per-round job as the player.
+    if(!Who.Charge&&Who.bEquipped&&Who.Bullets())
+    {
+        Reload(Who);
+        if(Who.Activity!=EFogActivity::None)return;
+    }
     if(!Who.bMail&&AttendGoal(Who))return;
-    if(Who.Bullets()&&(Who.Charge<=0||(AI->SkillRank>0&&Who.Charge<=AI->SkillRank+1&&!AI->HasContact()&&S.Elapsed-Who.LastHit>1.7f)))
-    {Action(Who.Id,EFogActivity::Charge);return;}
+    if(Who.Charge>0&&AI->SkillRank>0&&Who.Charge<=AI->SkillRank+1&&!AI->HasContact()&&Since>1.7f)
+    {
+        const int Spare=Who.ReadyMag();
+        if(Spare>=0&&FogStore::Rounds(Who.Worn.Pouches[Spare])>Who.Charge)
+        {
+            Reload(Who);
+            if(Who.Activity!=EFogActivity::None)return;
+        }
+    }
     if(Who.Link<=Fog::Skill(S.Level,AI->bExpert).Recovery&&Ch->Pack()->Pieces(ERidgeItem::Patch)>0&&S.Elapsed-Who.LastHit>1.48f-.18f*AI->SkillRank)
     {
         Action(Who.Id,EFogActivity::Mend);return;
@@ -173,7 +187,8 @@ void AFogRun::TickPilot(FFogRunner& Who)
     if(Who.Target>=0)
     {
         if(auto* C=S.Cache(Who.Target);C&&C->bSearched&&
-            ((!C->Contents.IsEmpty()&&!Who.Visited.Contains(C->Serial))||(MailAt(C->Serial)&&HasCargoSpace(Who)))&&
+            ((!Who.Visited.Contains(C->Serial)&&(!C->Contents.IsEmpty()||(C->FallenId<0&&!C->Extras.IsEmpty())))||
+                (MailAt(C->Serial)&&HasCargoSpace(Who)))&&
             FVector::DistSquared2D(Here,C->Position)<=181*181&&C->ClaimedBy<0&&Near(Who)==C->Serial)
         {
             Use(Who.Id);

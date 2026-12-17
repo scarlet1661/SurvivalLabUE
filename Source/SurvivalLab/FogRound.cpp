@@ -210,7 +210,10 @@ void AFogRun::ProgressSearch(FFogRunner& W,float Dt)
     C->bSearched=true;C->ClaimedBy=-1;W.ClearAction();
     if(auto* P=Node(C->Serial))P->ShowStock(*C,C->Serial>=Fog::FirstDrop&&!C->bSupply);
     Body->Cue(TEXT("snap"),.24f);
-    if(W.Id==0&&Local){Local->MessageEnd=0;NoteSearch();}
+    // The completed stop owns this decision. A new contract may change
+    // the runner's route in TickPilot later in this same frame.
+    if(W.Id>0)GatherAtCase(W,C->Serial);
+    else if(Local){Local->MessageEnd=0;NoteSearch();}
 }
 void AFogRun::Resolve(FFogRunner& Who,EFogOutcome Status)
 {

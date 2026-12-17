@@ -1,5 +1,6 @@
 #include "FogRun.h"
 #include "RidgeCharacter.h"
+#include "RidgeRival.h"
 #include "RidgeController.h"
 #include "RidgeSession.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -120,7 +121,8 @@ bool AFogRun::BeginPacking(FFogRunner& W,bool Auto,int32 Target,int32 Source,boo
     if(!W.Condition.Sim.S.Abilities().bReload)
     {Notify(W.Id,TEXT("手臂受限，无法压弹。"));return false;}
     if(Auto&&(!W.bEquipped||W.Charge||W.ReadyMag()>=0||BagSource||BagTarget))return false;
-    if(Auto&&(!Ch->GetCharacterMovement()->IsMovingOnGround()||Ch->GetVelocity().Size2D()>280.f))
+    const bool TooFast=Ch->GetVelocity().Size2D()>280.f;
+    if(Auto&&(!Ch->GetCharacterMovement()->IsMovingOnGround()||(TooFast&&!W.Id)))
     {Notify(W.Id,TEXT("停下冲刺后再压弹。"));return false;}
 
     const auto Grid=W.Worn.PocketGrid();
@@ -157,6 +159,13 @@ bool AFogRun::BeginPacking(FFogRunner& W,bool Auto,int32 Target,int32 Source,boo
     if(!Job.Goal)
     {
         Notify(W.Id,Auto?TEXT("口袋或胸挂需要空弹匣和散弹。"):TEXT("需要未满的弹匣与匹配的散弹。"));
+        return false;
+    }
+    if(Auto&&TooFast)
+    {
+        // Request braking only after finding both the matching packet and an
+        // owned shell. Recheck velocity and inventory on the next field tick.
+        if(auto* Pilot=W.Pilot.Get())Pilot->SettleForPacking();
         return false;
     }
     W.Worn.PocketCells.Reset();

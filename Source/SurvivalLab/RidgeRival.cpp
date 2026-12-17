@@ -107,7 +107,7 @@ void ARidgeRivalController::StopRace()
         Ch->Modifiers(false,false,0,0,false);
         if(!Ch->Transit.IsBusy()&&Ch->Stance!=ERidgeStance::Standing)Ch->SetPosture(ERidgeStance::Standing,false);
     }
-    bWatching=false;
+    bWatching=bEaseOff=false;
     RouteIndex=INDEX_NONE;
     Route.Reset();Stops.Reset();VisibleRunner.Reset();
     bManualStops=false;
@@ -605,6 +605,15 @@ void ARidgeRivalController::Tick(float Dt)
         return;
     }
     if(Now>=NextScan)Scan(*Ch,Now);
+    if(bEaseOff||Ch->Pose.PackStyle>=0)
+    {
+        // Keep the route and last legitimate sighting, relinquish movement
+        // input and let character braking do the work. Hands are occupied.
+        bEaseOff=false;
+        Ch->Modifiers(false,false,0,0,false);
+        LastProgress=Now;
+        return;
+    }
     if(bWatching)
     {
         if(Ch->Transit.IsBusy())return;

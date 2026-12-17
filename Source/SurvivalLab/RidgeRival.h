@@ -79,6 +79,7 @@ public:
     float StopRadius=50.f;
     bool bWatching=false;
     void Watch();
+    void SettleForPacking(){bEaseOff=true;}
 
     UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Ridge|Rival",meta=(ClampMin="60",ClampMax="540"))
     float TurnDegreesPerSecond=305.f;
@@ -99,6 +100,7 @@ private:
     bool bLoopRoute=false;
     bool bManualStops=false;
     bool bUsedStop=false;
+    bool bEaseOff=false;
     float Dwell=0;
     FRandomStream Choices;
 

@@ -284,6 +284,44 @@ bool AFogRun::EquipFound(int32 NodeId,uint8 Requested)
     Notify(0,Me.bEquipped&&!Me.Charge?TEXT("步枪已装备，缺弹药。"):TEXT("装备已穿戴"));
     return true;
 }
+void AFogRun::GatherAtCase(FFogRunner& Who,int32 Index)
+{
+    auto* C=R().Cache(Index);
+    auto* Ch=Who.Body.Get();
+    if(Who.Id<=0||!Who.IsActive()||!Who.bHasPack||!Ch||Who.Activity!=EFogActivity::None||
+        !C||!C->bSearched||C->ClaimedBy>=0||Near(Who)!=Index)return;
+    if(MailAt(Index))TakeMail(Who,Index);
+    // Evaluate a single physical pickup only at the open case. A
+    // complete mag saves a repack, but a packet fits a short pocket.
+    if(C->FallenId<0&&!Who.Visited.Contains(Index))
+    {
+        using namespace FogStore;
+        const auto& Pockets=Who.Worn.Pouches;
+        const auto TakeOne=[&](auto Wanted)
+        {
+            int K=INDEX_NONE;
+            for(int Candidate:C->Extras)
+            {
+                if(Wanted(Candidate)&&C->PeekExtra(Candidate).Plain()&&ReadyAmmo(Who,Candidate))
+                {K=Candidate;break;}
+            }
+            if(K<0)return false;
+            C->RemoveExtra(K);
+            ApplyCargo(Who);
+            if(auto* P=Node(Index))P->ShowStock(*C,Index>=Fog::FirstDrop&&!C->bSupply);
+            Ch->ItemCue(K,true);
+            return true;
+        };
+        const bool Low=Who.bEquipped&&Who.Charge<=Who.ActiveCapacity/3&&!Who.Bullets();
+        const bool Shell=(Who.bMagazine&&!Who.bLoanMagazine)||Pockets.ContainsByPredicate(IsMag);
+        const bool Supplied=Low&&(TakeOne([](int K){return IsMag(K)&&Rounds(K);})||
+            (Shell&&TakeOne(IsBox)));
+        if(!Supplied&&!Pockets.ContainsByPredicate(IsCast))TakeOne(IsCast);
+    }
+    if(C->Contents.Num()>0)FinishSearch(Who);
+    else Who.Visited.Add(Index);
+}
+
 void AFogRun::Use(int32 Id)
 {
     if(!bReady||R().bEnded||!R().Runners.IsValidIndex(Id))return;
@@ -310,34 +348,14 @@ void AFogRun::Use(int32 Id)
             Who.ActivityLeft=Who.ActivityTime=C->BeginSearch(MailAt(Index),Who.Module==Fog::Coupler);
             if(Who.ActivityTime==0.f)ProgressSearch(Who,0.f);
             Ch->Cue(TEXT("box"),.27f);
+            if(Id>0)return; // ProgressSearch takes care of the completed stop.
         }
         if(Id==0)
         {
             if(Local&&Local->Page==EFogPage::Field)Local->ViewPage(EFogPage::Transfer);
             return;
         }
-        if(C->bSearched&&Who.bHasPack)
-        {
-            if(MailAt(Index))TakeMail(Who,Index);
-            // A searched public cache grants at most one real utility item.
-            // Use the same fitting rules as the player; no duplicated bag copy.
-            if(C->FallenId<0&&!Who.Worn.Pouches.ContainsByPredicate(FogStore::IsCast))
-            {
-                const int At=C->Extras.IndexOfByPredicate(FogStore::IsCast);
-                if(At>=0)
-                {
-                    const int K=C->Extras[At];
-                    if(ReadyAmmo(Who,K))
-                    {
-                        C->RemoveExtra(K);
-                        ApplyCargo(Who);
-                        if(auto* P=Node(Index))P->ShowStock(*C,Index>=Fog::FirstDrop&&!C->bSupply);
-                        Ch->ItemCue(K,true);
-                    }
-                }
-            }
-            if(C->Contents.Num()>0)FinishSearch(Who);
-        }
+        GatherAtCase(Who,Index);
         return;
     }
     RegisterLine(Who,Index);

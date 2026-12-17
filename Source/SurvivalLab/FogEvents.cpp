@@ -200,7 +200,7 @@ bool AFogRun::AttendGoal(FFogRunner& W)
     const int32 Id=W.Target;
     if(Id!=Fog::Echo&&Id!=Fog::Air&&Id!=Fog::Train)return false;
     if(Near(W)!=Id)return false;
-    if(W.Charge<=0){Action(W.Id,EFogActivity::Charge);return true;}
+    // TickPilot already attempted a reload. No supplies must not lock a gate.
     bool Wait=false;
     if(Id==Fog::Echo&&!W.bEcho&&S.EchoBy<0&&W.Link>33&&CanTake(W,-1))
     {

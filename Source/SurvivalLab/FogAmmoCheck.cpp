@@ -5,6 +5,7 @@
 #include "RidgeSession.h"
 #include "FogPointerCheck.h"
 #include "RidgeRival.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 
@@ -249,6 +250,204 @@ void ARidgeController::AmmoBench()
         if(!Check(W.Activity==EFogActivity::None&&W.Link<Before&&Webbing.Pouches.Num()==4&&W.bMagazine&&W.Charge==0&&
             Webbing.Pouches[0]==Supply(1,2)&&Webbing.PocketCells[0]==1&&W.Bullets()==5&&
             FMath::Abs(W.WornMass()-KitOrigin.X)<.002,TEXT("a real hit returns the held partial to the exact cell even after a packet disappeared")))return;
+        // Movement was held above just for the player's close-up. Keep the
+        // real field pilot update running and give the rival a physical rig.
+        if(!Check(Run->R().Runners.IsValidIndex(1),TEXT("one opposing runner available")))return;
+        auto& Rival=Run->R().Runners[1];
+        if(!Check(Rival.IsActive()&&Rival.Pilot.IsValid()&&Rival.Body.IsValid()&&
+            Rival.bEquipped&&Rival.Activity==EFogActivity::None,TEXT("rival on foot with a rifle")))return;
+        Rival.Target=INDEX_NONE;
+        Rival.NextPlan=1.e5f;Rival.LastHit=-10;Rival.NextSupply=INDEX_NONE;
+        Rival.bMagazine=true;Rival.bLoanMagazine=false;Rival.Charge=0;Rival.LoadedType=0;
+        Rival.ActiveCapacity=12;Rival.Worn.Rank[Rig]=2;
+        Rival.Worn.Pouches={Mag,Supply(0,5,true)};Rival.Worn.PocketCells={0,3};
+        Run->ApplyCargo(Rival);KitOrigin.X=Rival.WornMass();
+        Advance(14);return;
+    }
+    if(Stage>=14&&Stage<=20)
+    {
+        auto& Rival=Run->R().Runners[1];
+        if(Stage==14)
+        {
+            if(Rival.Activity!=EFogActivity::PackRounds&&Elapsed<1.f)return;
+            if(!Check(Rival.Activity==EFogActivity::PackRounds&&Rival.Pressing.bAuto&&Rival.Pressing.Goal==5&&
+                !Rival.Pressing.bMounted&&Rival.Charge==0&&Rival.Bullets()==5,
+                FString::Printf(TEXT("pilot starts the same per-round reload from a spare and five loose action=%d charge=%d reserve=%d"),
+                int(Rival.Activity),Rival.Charge,Rival.Bullets())))return;
+            Advance();return;
+        }
+        if(Stage==15)
+        {
+            if(Rival.Activity==EFogActivity::PackRounds&&Elapsed<10.f)return;
+            if(!Check(Rival.bMagazine&&Rival.Charge==5&&Rival.Bullets()==0&&Rival.Worn.Pouches==TArray<int32>{Mag}&&
+                FMath::Abs(Rival.WornMass()-KitOrigin.X)<.002,TEXT("opponent seats five rounds and retains only one empty spare")))return;
+            Rival.Charge=1;Rival.Pilot->SkillRank=2;
+            Rival.Worn.Pouches={Mag,Supply(0,3,true)};Rival.Worn.PocketCells={0,3};
+            Run->ApplyCargo(Rival);
+            Rival.NextPlan=0;Subtest=Rival.Decision;
+            Advance();return;
+        }
+        if(Stage==16)
+        {
+            if(Rival.Decision<=Subtest&&Elapsed<1.5f)return;
+            if(!Check(Rival.Decision>Subtest&&Rival.Charge==1&&Rival.Bullets()==3&&Rival.Activity==EFogActivity::None,
+                TEXT("loose-only reserve does not stall next route with a live round chambered")))return;
+            Rival.Pilot->StopRace();Rival.NextPlan=1.e5f;Rival.Target=INDEX_NONE;
+            Rival.Charge=0;Rival.Worn.Pouches={Mag,Supply(1,4),Supply(0,3,true)};Rival.Worn.PocketCells={0,1,3};
+            Run->ApplyCargo(Rival);
+            Advance();return;
+        }
+        if(Stage==17)
+        {
+            if((Rival.Activity!=EFogActivity::None||Rival.Charge!=4)&&Elapsed<4.f)return;
+            if(!Check(Rival.Charge==4&&Rival.LoadedType==1&&Rival.Bullets()==3&&Rival.Activity==EFogActivity::None&&
+                Rival.Worn.Pouches.Contains(Supply(0,3,true)),TEXT("opponent prefers a ready partial to loose rounds")))return;
+            auto* Peer=Rival.Body.Get();
+            auto* Pilot=Rival.Pilot.Get();
+            ProbeOrigin=Peer->FootPoint();
+            Rival.NextSignal=1.e5f;
+            Pilot->SetRoute({ProbeOrigin+Peer->GetActorForwardVector()*950.},false,35071);
+            Pilot->SetActorTickEnabled(true);
+            Rival.bMagazine=false;Rival.Charge=0;
+            Rival.Worn.Pouches={Supply(0,3,true)};Rival.Worn.PocketCells={3};
+            Run->ApplyCargo(Rival);
+            Advance();return;
+        }
+        if(Stage==18)
+        {
+            const float Speed=Rival.Body->GetVelocity().Size2D();
+            if(Speed<315.f&&Elapsed<2.6f)return;
+            if(!Check(Speed>280.f&&Rival.Activity==EFogActivity::None&&!Rival.bMagazine&&Rival.Bullets()==3,
+                FString::Printf(TEXT("moving opponent with no shell neither stops nor invents one at %.0f"),Speed)))return;
+            Rival.Worn.Pouches.Add(Mag);Rival.Worn.PocketCells.Add(0);
+            Run->ApplyCargo(Rival);KitMin=Speed;
+            Advance();return;
+        }
+        if(Stage==19)
+        {
+            if(Rival.Activity!=EFogActivity::PackRounds&&Elapsed<2.5f)return;
+            const float Speed=Rival.Body->GetVelocity().Size2D();
+            if(!Check(Rival.Activity==EFogActivity::PackRounds&&Rival.Pressing.Done==0&&Rival.Pressing.Goal==3&&
+                Speed<=280.f&&KitMin>Speed&&Rival.Pilot->IsRacing(),
+                FString::Printf(TEXT("pilot brakes %.0f to %.0f before handling the packet without losing its route"),KitMin,Speed)))return;
+            Advance();return;
+        }
+        if(Rival.Activity==EFogActivity::PackRounds&&Elapsed<9.f)return;
+        if(!Check(Rival.Charge==3&&Rival.bMagazine&&Rival.Bullets()==0&&Rival.Worn.Pouches.IsEmpty()&&Rival.Pilot->IsRacing(),
+            TEXT("all three seated through shared pacing, route still available")))return;
+        // Follow the normal interaction stop into a real map cache. This
+        // location has both a flash and a single packet of alternate rounds.
+        auto* Case=Run->R().Cache(4);
+        if(!Check(Case&&!Case->bSearched&&Case->StockCount(Supply(2,12,true))==1&&
+            Case->StockCount(Whitecap)==1,TEXT("field case holds one sealed packet and a flash")))return;
+        Rival.Pilot->StopRace();Rival.Target=4;Rival.Visited.Remove(4);
+        auto* Peer=Rival.Body.Get();
+        const auto Stop=Run->Spot(4)-FVector(128,0,0);
+        auto* Move=Peer->GetCharacterMovement();
+        Move->StopMovementImmediately();
+        Peer->SetActorLocationAndRotation(Stop+FVector(0,0,95),FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
+        Rival.Pilot->SetControlRotation(FRotator::ZeroRotator);
+        Move->SetMovementMode(MOVE_Walking);Move->bForceNextFloorCheck=true;
+        Rival.Pilot->SetRoute({Stop},false,35073);
+        Rival.Pilot->SetInteractionStops({0});
+        KitOrigin.X=Rival.WornMass();
+        Advance();return;
+    }
+    if(Stage>=21&&Stage<=24)
+    {
+        auto& Rival=Run->R().Runners[1];
+        const auto* Bin=Run->R().Cache(4);
+        const int Packet=Supply(2,12,true);
+        if(Stage==21)
+        {
+            if(Rival.Activity!=EFogActivity::Search&&Elapsed<3.f)return;
+            if(!Check(Rival.Activity==EFogActivity::Search&&Run->Near(Rival)==4&&Bin->ClaimedBy==1&&
+                !Bin->bSearched&&Bin->StockCount(Packet)==1&&Rival.Worn.Pouches.IsEmpty(),
+                TEXT("opponent waits through a real interaction stop before seeing the ammunition")))return;
+            Advance();return;
+        }
+        if(Stage==22)
+        {
+            if((!Bin->bSearched||!Rival.Visited.Contains(4))&&Elapsed<8.f)return;
+            if(!Check(Bin->bSearched&&Bin->ClaimedBy<0&&Rival.Visited.Contains(4)&&Bin->StockCount(Packet)==0&&
+                Bin->StockCount(Whitecap)==1&&Rival.Worn.Pouches==TArray<int32>{Packet}&&
+                Rival.Bullets()==12&&Rival.Charge==3&&!Rival.BagPieces(Packet)&&Rival.Worn.PocketCells==TArray<int32>{3}&&
+                FMath::Abs(Rival.WornMass()-KitOrigin.X-Mass(Packet))<.002,
+                FString::Printf(TEXT("low reserve takes the real loose packet once before utility searched=%d remaining=%d reserve=%d target=%d near=%d visited=%d pack=%d charged=%d qty=%d"),
+                    Bin->bSearched,Bin->StockCount(Packet),Rival.Bullets(),Rival.Target,Run->Near(Rival),Rival.Visited.Contains(4),
+                    Rival.bHasPack,Rival.Charge,Bin->Contents.Num())))return;
+            Rival.Pilot->StopRace();Rival.NextSignal=0;
+            Run->Use(1);
+            if(!Check(Bin->StockCount(Whitecap)==1&&Rival.Worn.Pouches==TArray<int32>{Packet},
+                TEXT("same visit cannot collect an extra throw on a second interaction")))return;
+            Advance();return;
+        }
+        if(Stage==23)
+        {
+            if(Rival.Charge&&Elapsed<4.f){Run->Pulse(1);return;}
+            if(!Check(!Rival.Charge&&Rival.Bullets()==12&&Rival.bMagazine,
+                TEXT("after firing the last three only the searched rounds remain")))return;
+            KitOrigin.X=Rival.WornMass();
+            Advance();return;
+        }
+        if(Rival.Activity==EFogActivity::PackRounds&&Elapsed<12.f)return;
+        if(!Check(Rival.Activity==EFogActivity::None&&Rival.Charge==12&&Rival.LoadedType==2&&Rival.bMagazine&&
+            Rival.Worn.Pouches.IsEmpty()&&!Rival.Bullets()&&Bin->StockCount(Packet)==0&&
+            FMath::Abs(Rival.WornMass()-KitOrigin.X)<.002,
+            TEXT("searched packet fills the same empty magazine with its own family and conserved weight")))return;
+        // The second public case has full mags, but two isolated 1x1
+        // pouches must not be combined into one 1x2 magazine slot.
+        const auto* Rack=Run->R().Cache(3);
+        if(!Check(Rack&&!Rack->bSearched&&Rack->StockCount(Full)==2,
+            TEXT("separate store still has its two real magazines")))return;
+        Rival.Charge=0;Rival.LoadedType=0;
+        Rival.Worn.Pouches={Mag,Mag,Mag};Rival.Worn.PocketCells={0,1,2};
+        Rival.Target=3;Rival.Visited.Remove(3);Rival.NextPlan=1.e5f;Rival.NextSignal=1.e5f;
+        Rival.Pilot->StopRace();Rival.Pilot->SetActorTickEnabled(false);
+        auto* Peer=Rival.Body.Get();
+        Peer->GetCharacterMovement()->StopMovementImmediately();
+        Peer->SetActorLocationAndRotation(Run->Spot(3)+FVector(-128,0,95),FRotator::ZeroRotator,
+            false,nullptr,ETeleportType::TeleportPhysics);
+        Peer->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+        Peer->GetCharacterMovement()->bForceNextFloorCheck=true;
+        Run->ApplyCargo(Rival);
+        Advance();return;
+    }
+    if(Stage>=25&&Stage<=27)
+    {
+        auto& Rival=Run->R().Runners[1];
+        auto* Rack=Run->R().Cache(3);
+        if(Stage==25)
+        {
+            if(Elapsed<.5f)return;
+            if(!Check(Run->Near(Rival)==3&&Rival.Worn.Used()==6&&Rival.bHasPack,
+                TEXT("rival reaches the magazine case with only short pockets left")))return;
+            Run->Use(1);Advance();return;
+        }
+        if(Stage==26)
+        {
+            if(!Rack->bSearched&&Elapsed<8.f)return;
+            if(!Check(Rack->bSearched&&Rival.Visited.Contains(3)&&Rack->StockCount(Full)==2&&
+                Rival.Worn.Pouches==TArray<int32>{Mag,Mag,Mag}&&Rival.Bullets()==0,
+                TEXT("a failed fit takes nothing from the opened store")))return;
+            // Revisit with one long pocket free. Neither a foreign claim
+            // nor a first failed placement may delete a magazine.
+            Rival.Visited.Remove(3);Rival.Worn.RemovePocket(1);Run->ApplyCargo(Rival);
+            Rack->ClaimedBy=0;Run->Use(1);
+            if(!Check(Rack->StockCount(Full)==2&&!Rival.Bullets(),
+                TEXT("rival cannot take a magazine through a different search claim")))return;
+            Rack->ClaimedBy=-1;
+            KitOrigin.X=Rival.WornMass();Run->Use(1);
+            if(!Check(Rack->StockCount(Full)==1&&Rival.Bullets()==12&&Rival.Worn.Pouches.Last()==Full&&
+                Rival.Worn.PocketCells.Last()==1&&FMath::Abs(Rival.WornMass()-KitOrigin.X-Mass(Full))<.002,
+                TEXT("the one long space holds one physical mag and the other stays in the case")))return;
+            Advance();return;
+        }
+        if((Rival.Activity!=EFogActivity::None||!Rival.Charge)&&Elapsed<5.f)return;
+        if(!Check(Rival.Activity==EFogActivity::None&&Rival.Charge==12&&Rival.Bullets()==0&&
+            Rack->StockCount(Full)==1&&Rival.Worn.Pouches==TArray<int32>{Mag,Mag,Mag}&&
+            FMath::Abs(Rival.WornMass()-KitOrigin.X-Mass(Full))<.002,
+            TEXT("ready mag taken from the public store seats and returns an empty to that long space")))return;
         EndBench();return;
     }
     using namespace FogProbe;
