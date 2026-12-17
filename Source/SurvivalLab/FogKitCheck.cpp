@@ -32,6 +32,12 @@ namespace
         // FName display case can change with the asset load order in a cooked
         // build. Emit stable keys for the item sheet on both runtimes.
         FString Rows=TEXT("id\tname\tslot\tgrade\twidth\theight\tcells\tkg\tbuy\tsell\trounds\teffect\tingredient1\tquantity\tingredient2\tcost\tstanding\tcue\tinitial\n");
+        auto Ballistics=[](int Rank)
+        {
+            const auto Stats=Balance(Rank,{});
+            return FString::Printf(TEXT("工效 %d，垂直后坐 %d，水平后坐 %d，稳定 %d，%.2f MOA，%d m/s，%d 发/分，威力 %d"),
+                Stats.Ergonomics,Stats.Vertical,Stats.Horizontal,Stats.Stability,Stats.MOA,Stats.Velocity,Stats.RPM(),Stats.Power);
+        };
         for(int I=0;I<Kinds;++I)
         {
             const int Slot=IsGear(I)?SlotOf(I):INDEX_NONE;
@@ -40,7 +46,7 @@ namespace
             if(Area(I)!=Size.X*Size.Y||Label(I).IsEmpty()||HandlingSound(I).IsNone())return false;
             int A=-1,N=0,B=-1,Cost=0,Standing=-1;
             FString Effect;
-            if(Tier)Effect=FogStore::Effect(Slot,Tier);
+            if(Tier)Effect=Slot==Primary?Ballistics(Tier):FogStore::Effect(Slot,Tier);
             if(IsInsert(I)||PocketItem(I)||IsSidearm(I))Effect=Status(I,{});
             if(Tier>1&&Slot!=Primary)
             {
@@ -60,7 +66,7 @@ namespace
         {
             const int K=Kind(I,1);
             Rows+=FString::Printf(TEXT("L%d\t%s\t%s\t-1\t0\t0\t0\t%.3f\t0\t0\t%d\t%s\t-1\t0\t-1\t0\t-1\t%s\t0\n"),
-                I,*Variant(I,-1),Name(I),Mass(K),I==Primary?6:-1,*FogStore::Effect(I,-1),*HandlingSound(K).ToString().ToLower());
+                I,*Variant(I,-1),Name(I),Mass(K),I==Primary?6:-1,*(I==Primary?Ballistics(-1):FogStore::Effect(I,-1)),*HandlingSound(K).ToString().ToLower());
         }
         for(int I=0;I<int(ERidgeItem::Count);++I)
         {
@@ -96,6 +102,11 @@ namespace
         auto Loomed=Standard;
         Loomed.Workshop=FogWorks::Loom;
         if(!Append(Loomed,FogWorks::First))return false;
+        for(int K=FirstCare;K<EndCare;++K)
+        {
+            const int Key=FogWorks::MedicalJob(K);
+            if(FogWorks::Plan(Standard,Key).Usable()&&!Append(Standard,Key))return false;
+        }
         for(int K=Gear;K<Mag;++K)
             if(FogWorks::Recycle(K)>=0&&!Append(Standard,FogWorks::Recycle(K)))return false;
         const auto JobsPath=FPaths::ProjectSavedDir()/TEXT("RidgeTests")/(Voyage.SlotName(0)+TEXT("-works.tsv"));

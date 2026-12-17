@@ -27,7 +27,7 @@ namespace FogStore
         static constexpr const TCHAR* Strings[][2]={
             {TEXT("举起 +15     控制 −4"),TEXT("控制 +15     举起 −5")},
             {TEXT("控制 +7     举起 +5"),TEXT("射速 +9     控制 −6")},
-            {TEXT("射速 +8     举起 −6"),TEXT("控制 +9     举起 +6")},
+            {TEXT("射速 +8     举起 −6"),TEXT("控制 +9   举起 +6   射速 −4")},
             {TEXT("轻装    /    举起 +7"),TEXT("回收标记    /    控制 +4")}};
         return Fitting(Group,Option)>=0?Strings[Group][Option-1]:TEXT("保留原件");
     }
