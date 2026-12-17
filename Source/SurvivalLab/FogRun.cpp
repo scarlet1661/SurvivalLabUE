@@ -40,6 +40,7 @@ void AFogRun::BeginPlay()
     Super::BeginPlay();
     Voyage=GetGameInstance()->GetSubsystem<UFogVoyage>();
     Voyage->ActiveRun=this;
+    if(Sighting())return;
     Voyage->Load();
     const int32 Field=Fog::FieldId(GetWorld()->GetMapName());
     if(!R().bStarted||R().bEnded)
@@ -520,6 +521,7 @@ void AFogRun::Tick(float Dt)
     if(!Local||Local->bChangingWorld||R().bAway||Dt<=0)return;
     if(R().bEnded){TickLoss(Dt);return;}
     if(!Local->LiveExpedition())return;
+    if(Sighting()){TickSighting(Dt);return;}
     for(auto& C:R().Caches)
         if(C.FallenId>=0)if(auto* Point=Node(C.Serial);Point&&Point->Falling)Point->FollowFall(C,Dt);
     TickRound(Dt);
@@ -528,6 +530,13 @@ void AFogRun::SendHome(bool Keep)
 {
     if(!Local||Local->bChangingWorld)return;
     auto& Round=R();
+    if(Sighting())
+    {
+        // Discard only the borrowed test state. No settlement, invoice,
+        // campaign checkpoint or mutation of a paused expedition.
+        Keep=false;
+        Round.bSaved=Round.bEnded=true;
+    }
     if(Keep&&bReady&&!Round.bEnded)
     {
         if(!Player().Body.IsValid())return;

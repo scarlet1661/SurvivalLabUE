@@ -84,7 +84,7 @@ void ARidgeHUD::CabinUI(AFogCabin* Space)
     if(Screen==ECabinPage::Passage)
     {
         Row(0,TEXT("甲板"),TEXT("出发与维护"),Icon::Air);
-        Row(1,TEXT("靶场"),TEXT("射击训练"),Icon::Target);
+        Row(1,TEXT("靶场"),TEXT("试射当前配枪"),Icon::Target);
         Row(2,TEXT("枪匠"),TEXT("改装与补给"),Icon::Repair);
         Row(3,TEXT("军营"),TEXT("委托与休息"),Icon::People);
     }

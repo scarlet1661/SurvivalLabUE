@@ -440,7 +440,7 @@ void ARidgeController::SyncFieldAim()
     auto* Ch=Runner();
     if(!Ch)return;
     const bool Middle=Held.Contains(EKeys::MiddleMouseButton);
-    const bool Focus=Held.Contains(EKeys::RightMouseButton)||Held.Contains(EKeys::K);
+    const bool Focus=!Ch->bRangeSafe&&(Held.Contains(EKeys::RightMouseButton)||Held.Contains(EKeys::K));
     Ch->bSingleAim=Middle&&Focus;
     Ch->bFreeLook=Middle&&!Focus;
     Ch->bClose=Focus;

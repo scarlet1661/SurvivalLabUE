@@ -156,7 +156,7 @@ public:
     float LastInteract=-1.f;
     // Match-only appearance. The training inventory and the mannequin are independent.
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> LinkProp;
-    bool bFieldRunner=false,bWearingPack=false;
+    bool bFieldRunner=false,bWearingPack=false,bRangeSafe=false;
     bool bFitting=false,bPreviewPrimary=false;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> MagazineProp;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> HandMagazine;

@@ -111,6 +111,13 @@ void AFogRun::SetUpScene()
         else Fill=Light;
     }
     for(TActorIterator<ASkyLight> It(GetWorld());It;++It)Horizon=It->FindComponentByClass<USkyLightComponent>();
+    LoadFieldSounds();
+    UE_LOG(LogTemp,Display,TEXT("FOG_LINE field=%d leg=%d station=%d fans=%d cues=%d lights=%d%d%d fog=%d"),
+        R().MapId,R().Line.Leg,R().Line.CacheId,Fans.Num(),FieldSounds.Num(),
+        Sun.IsValid(),Fill.IsValid(),Horizon.IsValid(),Valley.IsValid());
+}
+void AFogRun::LoadFieldSounds()
+{
     for(auto* Key:{TEXT("accept"),TEXT("award"),TEXT("return"),TEXT("loss"),TEXT("rail"),TEXT("lift"),TEXT("ridgewind"),TEXT("ping"),
         TEXT("send"),TEXT("block"),TEXT("guard"),TEXT("door"),TEXT("impact")})
     {
@@ -119,9 +126,6 @@ void AFogRun::SetUpScene()
     }
     if(auto* Bed=FieldSounds.FindRef(TEXT("ridgewind")).Get())
         AirSound=UGameplayStatics::SpawnSound2D(this,Bed,.036f,1.f,0.f,nullptr,false,true);
-    UE_LOG(LogTemp,Display,TEXT("FOG_LINE field=%d leg=%d station=%d fans=%d cues=%d lights=%d%d%d fog=%d"),
-        R().MapId,R().Line.Leg,R().Line.CacheId,Fans.Num(),FieldSounds.Num(),
-        Sun.IsValid(),Fill.IsValid(),Horizon.IsValid(),Valley.IsValid());
 }
 void AFogRun::SignalCue(const FFogRunner& Source,FName Key,float Volume,float Pitch)const
 {

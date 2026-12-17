@@ -7,6 +7,7 @@
 #include "FogRecord.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/BoxComponent.h"
+#include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
 #if !UE_BUILD_SHIPPING
@@ -63,6 +64,88 @@ void ARidgeController::CabinBench()
                 TEXT("plate damage, one plain duplicate, magazine and display survive exactly once"))&&
             Check(Room->ExhibitRevision==L.Revision&&Room->Exhibits.Num()>=12,TEXT("cabin uses the actual occupied mounts on load"));
     };
+    if(Reading&&V->Phase==199)
+    {
+        if(Elapsed<.72f)return;
+        if(!Check(!InFog()&&!Fog()&&Room->Inside()&&V->Selected.Rank[FogStore::Primary]==1&&
+            V->Selected.Assigned(FogStore::Full)==1&&L.Count(FogStore::Full)==2&&
+            L.Revision==V->Expected&&L.Expeditions==0&&L.Credits==1990&&LockerSave.Fed==1&&
+            LockerSave.Issued==0&&!V->Round.bStarted,TEXT("gunnery deck exit returns to same chamber, no borrowed ammo retained or personal ammo used")))return;
+        Hotkey(EKeys::Escape);
+        V->Phase=200;
+        Hotkey(EKeys::Enter);
+        if(!Check(bChangingWorld&&L.Expeditions==1&&!LockerSave.Fed&&L.Count(FogStore::Full)==1&&L.Count(FogStore::Box)==2&&
+            V->Round.bMessMeal&&V->Round.Fitted.Assigned(FogStore::Box)==1,TEXT("one standard pack on departure, no warehouse subtraction or meal replay")))return;
+        return;
+    }
+    if(Reading&&Stage>=60)
+    {
+        auto* Range=Fog();
+        if(!Range||!Range->Sighting()||!Range->bReady||Range->R().Runners.Num()!=1)
+        {Check(false,TEXT("isolated gunnery round on deck"));return;}
+        auto& W=Range->Player();
+        const FVector Origin=Range->GetActorLocation();
+        if(Stage==60)
+        {
+            if(Elapsed<1.1f)return;
+            if(!Check(InFog()&&Move->IsMovingOnGround()&&W.bEquipped&&W.Charge==12&&W.Body.Get()==Ch&&
+                W.Worn.Details[0]==V->Selected.Details[0]&&!Ch->bRangeSafe&&Range->LaneClear()&&Ch->Pose.Carry>.95f,
+                TEXT("field hands, loadout and sights on a walkable shooting lane")))return;
+            Shot(TEXT("cabin-lanes"));Advance();return;
+        }
+        if(Stage==61)
+        {
+            SetControlRotation((Origin+FVector(31,487,141)-Ch->FieldEye()).Rotation());
+            Key(EKeys::RightMouseButton);Advance();return;
+        }
+        if(Stage==62)
+        {
+            if(Elapsed<.6f)return;
+            Hotkey(EKeys::J);
+            int Crew=0;
+            for(TActorIterator<ARidgeCharacter> It(GetWorld());It;++It)
+                if(*It!=Ch&&It->BodyAsset&&It->GetMesh()->IsVisible()&&!It->IsHidden()&&
+                    It->GetClass()==Ch->GetClass()&&FVector::Dist(It->GetActorLocation(),Origin)<630)
+                    ++Crew;
+            if(!Check(Crew==2,TEXT("both crewmates have visible fully bound player meshes")))return;
+            if(!Check(!Range->LaneClear()&&Ch->bRangeSafe&&!Ch->bClose&&Ch->Pose.Crowded>.9f&&
+                !Range->R().Sent&&W.Charge==12,TEXT("lowered carry and fire interlock looking at the other crew")))return;
+            Shot(TEXT("cabin-safety"));Advance();return;
+        }
+        if(Stage==63)
+        {
+            SetControlRotation((Origin+FVector(1000,-210,150)-Ch->FieldEye()).Rotation());
+            Advance();return;
+        }
+        if(Stage==64)
+        {
+            if(Elapsed<.94f)return;
+            if(!Check(!Ch->bRangeSafe&&Ch->bClose&&Ch->Pose.Focus>.93f,TEXT("held aim resumes when clear")))return;
+            Shot(TEXT("cabin-zero"));Hotkey(EKeys::J);Advance();return;
+        }
+        if(Stage==65)
+        {
+            if(Elapsed<.24f)return;
+            if(!Check(Range->R().Sent==1&&Range->R().Hits==1&&W.Charge==11,TEXT("real projectile hit the swinging plate from the rifle")))return;
+            KeyUp(EKeys::RightMouseButton);Hotkey(EKeys::R);
+            if(!Check(W.Activity==EFogActivity::Charge,TEXT("uses production reload state")))return;
+            Advance();return;
+        }
+        if(Stage==66)
+        {
+            if(Elapsed<3.6f)return;
+            if(!Check(W.Charge==12&&W.Activity==EFogActivity::None&&W.Worn.Assigned(FogStore::Supply(0,11))==1,
+                TEXT("training magazine exchanged, partial returned to pocket")))return;
+            Hotkey(EKeys::Tab);
+            if(!Check(Page==EFogPage::Inventory,TEXT("field inventory also usable in trial")))return;
+            Hotkey(EKeys::Tab);
+            V->Phase=199;
+            Hotkey(EKeys::Escape);
+            Check(bChangingWorld,TEXT("return through the real exit"));
+            return;
+        }
+        return;
+    }
     if(Reading&&Stage==0)
     {
         if(Elapsed<.75f)return;
@@ -75,11 +158,11 @@ void ARidgeController::CabinBench()
         const auto* Rifle=Stock.FindByPredicate([&](const auto& T){return T.Kind==Gun&&T.Cell==0;});
         if(!Check(Rifle&&Transfer(*V,{L.Revision,RackA,Depot,*Rifle,-1,false})&&
             V->Choose(FogStore::Primary,1)&&V->AddSupply(FogStore::Full),TEXT("withdraw displayed A1, fit a weapon and one magazine")))return;
-        V->Phase=200;
-        Hotkey(EKeys::Enter);
-        if(!Check(bChangingWorld&&L.Expeditions==1&&!LockerSave.Fed&&L.Count(FogStore::Full)==1&&L.Count(FogStore::Box)==2&&
-            V->Round.bMessMeal&&V->Round.Fitted.Assigned(FogStore::Box)==1,TEXT("one standard pack on departure, no warehouse subtraction or meal replay")))return;
-        return;
+        V->Expected=L.Revision;
+        Hotkey(EKeys::Escape);
+        Room->Show(ECabinPage::Passage);
+        Hotkey(EKeys::Two);
+        Advance(60);return;
     }
     if(Stage==0)
     {

@@ -1,0 +1,207 @@
+#include "FogRun.h"
+#include "FogCabin.h"
+#include "RidgeCharacter.h"
+#include "RidgeController.h"
+#include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Kismet/GameplayStatics.h"
+
+// The gunnery deck is part of Fogline. This short-lived session borrows a
+// *copy* of the chosen loadout and never owns Voyage->Round or a save slot.
+bool AFogRun::EnterSighting(ARidgeController* PC)
+{
+    if(!PC||!PC->Quarters||!PC->Quarters->Inside()||!PC->Runner()||PC->Fog()||
+        PC->GetNetMode()!=NM_Standalone||PC->bChangingWorld)return false;
+    auto* V=PC->Voyage();
+    if(!V||V->Suspended()||!V->Selected.Rank[FogStore::Primary])return false;
+    auto* Deck=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/SM_SightingDeck06.SM_SightingDeck06"));
+    auto* Steel=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/SM_SightingPlate06.SM_SightingPlate06"));
+    if(!Deck||!Steel)return false;
+    auto* World=PC->GetWorld();
+    const FTransform Site(PC->Quarters->GetActorLocation()+FVector(-2750,-2450,492));
+    auto* Run=World->SpawnActorDeferred<AFogRun>(StaticClass(),Site,nullptr,nullptr,ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+    if(!Run)return false;
+    Run->Local=PC;
+    Run->SightingRound=MakeUnique<FFogRound>();
+    Run->SetRootComponent(NewObject<USceneComponent>(Run));
+    Run->GetRootComponent()->RegisterComponent();
+    Run->FinishSpawning(Site);
+    Run->SetActorTransform(Site);
+    auto Mesh=[&](UStaticMesh* Shape,FVector At)
+    {
+        auto* Part=NewObject<UStaticMeshComponent>(Run);
+        Part->SetupAttachment(Run->GetRootComponent());
+        Part->SetMobility(EComponentMobility::Movable);
+        Part->SetStaticMesh(Shape);
+        Part->SetGenerateOverlapEvents(false);
+        Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Part->SetCanEverAffectNavigation(false);
+        Part->SetRelativeLocation(At);
+        Part->RegisterComponent();
+        return Part;
+    };
+    auto Bound=[&](USceneComponent* Parent,FVector At,FVector Half)
+    {
+        auto* Solid=NewObject<UBoxComponent>(Run);
+        Solid->SetupAttachment(Parent);
+        Solid->SetBoxExtent(Half);
+        Solid->SetCanEverAffectNavigation(false);
+        Solid->SetGenerateOverlapEvents(false);
+        Solid->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+        Solid->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+        Solid->SetRelativeLocation(At);
+        Solid->RegisterComponent();
+        return Solid;
+    };
+    auto* Floor=Mesh(Deck,FVector::ZeroVector);
+    Bound(Floor,{2400,0,-24},{3000,720,24});
+    Bound(Floor,{-486,0,162},{15,706,162});
+    Bound(Floor,{-151,0,310},{372,720,13});
+    Bound(Floor,{148,0,40},{24,321,40});
+    // Movement-only barrier at the lane line. Bullets also sweep ECC_Pawn,
+    // so keeping players on the deck is handled separately in TickSighting.
+    for(int Side:{-1,1})
+    {
+        Bound(Floor,{-136.,321.*Side,50.},{276,6,50});
+        Bound(Floor,{-136.,321.*Side,202.},{276,6,4});
+        for(double X:{-405.,-205.,137.})Bound(Floor,{X,321.*Side,103.},{5,6,103});
+        FActorSpawnParameters Args;
+        Args.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+        const FVector Post=Site.GetLocation()+FVector(31,487*Side,91);
+        auto* Mate=World->SpawnActor<ARidgeCharacter>(PC->Runner()->GetClass(),Post,FRotator(0,-6*Side,0),Args);
+        if(!Mate||!Mate->BodyAsset)
+        {
+            if(Mate)Mate->Destroy();
+            for(auto& Other:Run->Gunners)if(Other.IsValid())Other->Destroy();
+            Run->Destroy();
+            return false;
+        }
+        Mate->SetActorLocation(Post+FVector(0,0,Mate->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-91));
+        Mate->bFieldRunner=true;
+        FFogEquipment Outfit;
+        Outfit.Rank[FogStore::Headset]=1;
+        Outfit.Rank[FogStore::Rig]=1;
+        Outfit.Rank[FogStore::Vest]=Side>0?2:1;
+        Mate->DressOutfit(Outfit);
+        Run->Gunners.Add(Mate);
+    }
+    for(const auto& At:{FVector(1000,-210,207),FVector(2500,0,207),FVector(5000,210,207)})
+    {
+        Run->Gongs.Add(Bound(Mesh(Steel,At),{0,0,-57},{2,38,46}));
+        Bound(Floor,At+FVector(65,0,-82),{19,81,125});
+    }
+    Bound(Floor,{5260,0,185},{31,700,185});
+    PC->Quarters->Board(false);
+    PC->Quarters->SetActorHiddenInGame(false);
+    auto* Ch=PC->Runner();
+    Ch->SetActorLocationAndRotation(Site.GetLocation()+FVector(0,0,Ch->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+1),
+        FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
+    Ch->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+    auto& Trial=Run->R();
+    Trial.bStarted=Trial.bPractice=true;
+    Trial.Seed=199617;
+    Trial.Random.Initialize(Trial.Seed);
+    Trial.MapId=0;
+    Trial.Limit=3600.f;
+    Trial.Runners.SetNum(1);
+    Trial.Runners[0].Id=0;
+    Trial.Fitted=V->Selected;
+    // Keep inserted calibres and large magazines, issue training rounds
+    // even with an empty magazine well or no consumables in the real fit.
+    for(int Mount:{FogStore::Primary,FogStore::OtherPrimary})
+    {
+        if(!Trial.Fitted.Rank[Mount])continue;
+        int& Cartridge=Mount==FogStore::Primary?Trial.Fitted.MainShell:Trial.Fitted.ReserveShell;
+        const int Plan=V->Selected.PlannedMagazine(Mount);
+        const int Capacity=FogStore::ClipSize(Plan);
+        Cartridge=FogStore::Supply(FogStore::Family(Plan),Capacity,false,Capacity);
+    }
+    Trial.Fitted.Pouches.Reset();
+    Trial.Fitted.PutPocket(Trial.Fitted.MainShell);
+    Trial.Fitted.PutPocket(FogStore::Box);
+    Run->SetUp(Run->Player(),Ch,false);
+    PC->SetControlRotation(FRotator(-.3,0,0));
+    Ch->ResetCamera();
+    Run->LoadFieldSounds();
+    Run->bReady=true;
+    PC->SetCapture(true);
+    return true;
+}
+
+bool AFogRun::LaneClear()const
+{
+    if(!Sighting()||!bReady||!Local||!Local->Runner())return true;
+    const auto* Ch=Local->Runner();
+    // Permit looking around. Raise the rifle only in the downrange sector,
+    // and keep it lowered when the direct view or firing path nears a crew member.
+    const FVector Ray=Local->GetControlRotation().Vector();
+    const FVector Eye=Ch->FieldEye();
+    if(Ray.X<.66)return false;
+    for(const auto& Gunner:Gunners)
+    {
+        if(!Gunner.IsValid())continue;
+        const FVector Delta=Gunner->GetActorLocation()-Eye;
+        const double T=FVector::DotProduct(Delta,Ray);
+        const FVector Gap=Delta-Ray*T;
+        if(T>0&&Gap.Size2D()<76&&FMath::Abs(Gap.Z)<152)return false;
+    }
+    return true;
+}
+
+void AFogRun::StrikePlate(const FHitResult& Hit)
+{
+    const int I=Gongs.IndexOfByPredicate([&](const auto& Box){return Box.Get()==Hit.GetComponent();});
+    if(I<0||I>=3)return;
+    ++R().Hits;
+    SwingRate[I]=FMath::Min(SwingRate[I]+137.f,245.f);
+    FieldCue(TEXT("block"),.57f-.12f*I,1.22f-.09f*I);
+}
+
+void AFogRun::TickSighting(float Dt)
+{
+    auto* Ch=Player().Body.Get();
+    if(!Ch)return;
+    auto& Trial=R();
+    Trial.Elapsed+=Dt;
+    const FVector At=Ch->GetActorLocation()-GetActorLocation();
+    const FVector Along(FMath::Clamp(At.X,-422.,78.),FMath::Clamp(At.Y,-274.,274.),At.Z);
+    if(!At.Equals(Along,.1))Ch->SetActorLocation(GetActorLocation()+Along,false,nullptr,ETeleportType::TeleportPhysics);
+    Ch->bRangeSafe=!LaneClear();
+    if(Local->Page==EFogPage::Field)Local->SyncFieldAim();
+    TickRunner(Player(),Dt);
+    TickPulses(Dt);
+    for(int I=0;I<Gongs.Num();++I)
+    {
+        auto* Hitbox=Gongs[I].Get();
+        if(!Hitbox||!Hitbox->GetAttachParent())continue;
+        float Step=FMath::Min(.125f,Dt);
+        while(Step>0.f)
+        {
+            const float T=FMath::Min(Step,1.f/120.f);
+            SwingRate[I]-=T*(63.f*Swing[I]+3.9f*SwingRate[I]);
+            Swing[I]+=SwingRate[I]*T;
+            Step-=T;
+        }
+        Hitbox->GetAttachParent()->SetRelativeRotation(FRotator(Swing[I],0,0));
+    }
+}
+
+void AFogRun::SupplySighting()
+{
+    auto& W=Player();
+    if(W.Activity!=EFogActivity::None||!W.bEquipped)return;
+    const auto Shell=FogStore::Supply(W.LoadedType,W.ActiveCapacity,false,W.ActiveCapacity);
+    if(!W.Worn.PutPocket(Shell))
+    {
+        const int Empty=W.Worn.Pouches.IndexOfByPredicate([](int K){return FogStore::IsMag(K)&&FogStore::Rounds(K)==0;});
+        if(Empty<0){Notify(0,TEXT("快取已满"));return;}
+        W.Worn.Pouches[Empty]=Shell;
+    }
+    UpdateCapacity(W);
+    ApplyCargo(W);
+    FieldCue(TEXT("accept"),.25f);
+    Notify(0,TEXT("训练匣已放入快取"));
+}

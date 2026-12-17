@@ -237,7 +237,7 @@ void AFogRun::Pulse(int32 Id)
     if(!Who.IsActive()||!Body||Who.Activity!=EFogActivity::None||Who.NextSignal>S.Elapsed||Who.RushUntil>S.Elapsed||
         Body->Transit.IsClimb()||!Body->Pack()||!Body->Pack()->bScanner)return;
     const auto Health=Who.Condition.Sim.S.Abilities();
-    if(!Health.bWeapon)return;
+    if(!Health.bWeapon||(Sighting()&&!LaneClear()))return;
     if(Who.Charge<=0){Action(Id,EFogActivity::Charge);return;}
     if(!Id&&(Body->Pose.SwitchHands>.05f||Body->Pose.Carry<.5f||Body->Pose.Sling>.05f))return;
 
@@ -321,6 +321,7 @@ void AFogRun::TickPulses(float Dt)
             int32 Site=INDEX_NONE;
             const auto Zone=Victim>=0?FogStore::Region(S.Runners[Victim].Body.Get(),Hit.ImpactPoint,P.Travel,&Site):EFogZone::Side;
             if(Touch)S.AgeOnContact=P.Age+Dt*Hit.Time;
+            if(Touch&&Sighting())StrikePlate(Hit);
             S.Pulses.RemoveAtSwap(I);
             if(Victim>=0)Tag(Victim,SourceIndex,Zone,Family,Rating,Style,Site);
             else if(Touch)++S.Blocks;

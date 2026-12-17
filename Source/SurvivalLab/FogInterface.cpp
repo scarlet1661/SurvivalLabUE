@@ -60,6 +60,15 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     const auto* Bag=Ch->Pack();
     const auto Here=Ch->FootPoint();
     const float CX=Width*.5f,CY=Height*.5f;
+    if(Run->Sighting())
+    {
+        FieldVitals(PC,Run);
+        const bool Safe=Ch->bRangeSafe;
+        Vignette(156,49,413,134,Opacity(Carbon,.76f));
+        Type(Safe?FString(TEXT("非射区    /    收枪")):FString::Printf(TEXT("试射     %02d 命中    /    %02d 发"),S.Hits,S.Sent),44,34,350,19,Safe?Warm:Ivory,Heavy);
+        Type(TEXT("F  补训练匣     3  换枪     Esc  回舱"),44,64,373,15,Paper);
+        return;
+    }
     const float Rim=1.f-FMath::Clamp((S.Elapsed-Me.LastHit)*2.35f,0.f,1.f);
     if(Rim>0)
     {

@@ -591,6 +591,7 @@ void ARidgeCharacter::UpdatePose(float Dt)
              FCollisionShape::MakeSphere(7.0f),FCollisionQueryParams(SCENE_QUERY_STAT(CarriedClearance),false,this)))
             Retreat=1.f-FMath::SmoothStep(18.f,69.f,ContactHit.Distance);
     }
+    if(bRangeSafe)Retreat=1.f;
     P.Crowded=FMath::FInterpTo(P.Crowded,Retreat,Dt,Retreat>P.Crowded?32.f:12.f);
     const float Rest=1.f-Ease(P.Focus);
     const float Exchange=P.ReloadWeight();

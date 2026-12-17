@@ -149,6 +149,7 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
             Who.ClearAction();
         }
     }
+    if(Sighting())return;
     int32 Gate=-1;
     if(Walkable&&HasLoad(Who))
     {

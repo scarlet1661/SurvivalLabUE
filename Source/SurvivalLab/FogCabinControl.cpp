@@ -1,6 +1,7 @@
 #include "FogCabin.h"
 #include "FogCabinLayout.h"
 #include "FogRecord.h"
+#include "FogRun.h"
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -52,6 +53,7 @@ bool AFogCabin::Route(FKey K)
     if(!PC||!PC->Runner()||PC->bChangingWorld)return false;
     if(!bAboard)
     {
+        if(PC->Fog())return false;
         if(K!=EKeys::F6||PC->Page!=EFogPage::Field||PC->bBag||PC->bMenu||PC->bHelp)return false;
         Board(true);
         return true;
@@ -99,7 +101,12 @@ bool AFogCabin::MenuKey(FKey K)
     if(Panel==ECabinPage::Passage)
     {
         if(K==EKeys::One)Show(ECabinPage::Deck);
-        if(K==EKeys::Two)Board(false);
+        if(K==EKeys::Two)
+        {
+            if(V->Suspended())Tell(TEXT("请先结束暂存的行动，F6 可独立训练"));
+            else if(!V->Selected.Rank[FogStore::Primary])Tell(TEXT("先在枪匠处装备一把主武器，或按 F6 独立训练"));
+            else if(!AFogRun::EnterSighting(PC))Tell(TEXT("靶场加载失败，请检查资源"));
+        }
         if(K==EKeys::Three)Show(ECabinPage::Smith);
         if(K==EKeys::Four)Show(ECabinPage::Mess);
     }

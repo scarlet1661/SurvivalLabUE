@@ -24,7 +24,7 @@ AFogRun* ARidgeController::Fog()const
 }
 bool ARidgeController::InFog()const
 {
-    return GetWorld()&&Fog::FieldId(GetWorld()->GetMapName())!=INDEX_NONE;
+    return GetWorld()&&(Fog::FieldId(GetWorld()->GetMapName())!=INDEX_NONE||(Fog()&&Fog()->Sighting()));
 }
 bool ARidgeController::LiveKit()const
 {
@@ -298,6 +298,13 @@ bool ARidgeController::FogKey(FKey K)
     {
         FitYaw=0;bFitDrag=false;
         return true;
+    }
+    if(Run&&Run->Sighting())
+    {
+        if(F6||(Page==EFogPage::Field&&Back)){Run->SendHome(false);return true;}
+        if(Page==EFogPage::Field&&K==EKeys::F){Run->SupplySighting();return true;}
+        if(K==EKeys::M||K==EKeys::U||K==EKeys::O||K==EKeys::G||K==EKeys::Two||K==EKeys::Seven||
+            K==EKeys::Eight||K==EKeys::Y||K==EKeys::Home||K==EKeys::F1||K==EKeys::P)return true;
     }
     if(!F6&&ServiceKey(K))return true;
     if(!Run&&!InFog())

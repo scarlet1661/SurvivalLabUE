@@ -78,7 +78,11 @@ public:
     float NextHint=0;
     bool bReady=false;
     bool bMapFault=false;
-    FFogRound& R()const{return Voyage->Round;}
+    static bool EnterSighting(ARidgeController* PC);
+    bool Sighting()const{return SightingRound.IsValid();}
+    bool LaneClear()const;
+    void SupplySighting();
+    FFogRound& R()const{return Sighting()?*SightingRound:Voyage->Round;}
     FFogRunner& Player()const{return R().Runners[0];}
     AFogPoint* Node(int32 Id)const;
     FVector Spot(int32 Id)const;
@@ -188,6 +192,13 @@ public:
     float TimeLeft()const{return R().Limit-R().Elapsed;}
 
 private:
+    TUniquePtr<FFogRound> SightingRound;
+    TArray<TWeakObjectPtr<ARidgeCharacter>> Gunners;
+    TArray<TWeakObjectPtr<class UBoxComponent>> Gongs;
+    float Swing[3]={}, SwingRate[3]={};
+    void TickSighting(float Dt);
+    void StrikePlate(const FHitResult& Hit);
+    void LoadFieldSounds();
     void Prepare();
     void MakeCache(int32 Id,const FVector& At);
     void SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool bRestore);
