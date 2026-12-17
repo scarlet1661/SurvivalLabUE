@@ -33,33 +33,47 @@ void ARidgeHUD::FogMenu(ARidgeController* PC,AFogRun* Run)
     {
         const float X=(Width-1152)*.5f,Y=(Height-652)*.5f;
         PaperWindow(X,Y,1152,652,TEXT("行动指南"),Location);
-        const TCHAR* Keys[]={
-            TEXT("WASD   /   Caps"),TEXT("Shift   /   Z"),TEXT("空格"),TEXT("Q   E   /   Alt + A  D"),
-            TEXT("中键   /   H"),TEXT("L   /   N   /   方向键"),TEXT("左键 J   /   右键 K"),TEXT("R   /   4   /   T"),
-            TEXT("F"),TEXT("G   /   1   /   2"),TEXT("Enter   /   Del"),TEXT("Y   /   X"),
-            TEXT("Tab   /   B   /   U"),TEXT("M   /   2   7   8"),TEXT("8"),TEXT("P   /   F6")};
-        const TCHAR* Tasks[]={
-            TEXT("移动、冲刺，也可双击 W"),TEXT("蹲伏或滑跪、趴下"),TEXT("跳跃，长按攀爬或翻越，趴地探身时侧闪"),TEXT("左右探身、左右跨步"),
-            TEXT("自由观察，加右键单手瞄准 ／ 换手"),TEXT("锁定视角、动作镜头开关、转向"),TEXT("射击、瞄准"),TEXT("换弹、急救、喝水"),
-            TEXT("打开搜取面板，拖动取放"),TEXT("开箱挑选，1 装枪，2 背背包"),TEXT("箱内取放，背包内保护或丢弃"),TEXT("扫描、急行 2.4 秒（消耗 18 体力）"),
-            TEXT("背包、健康、任务"),TEXT("查看地图、追踪撤离点或委托或橙箱"),TEXT("背上背包后，在已搜橙箱旁接单"),TEXT("暂停、暂存并回训练场")};
+        struct FLine { const TCHAR* Key;const TCHAR* Task; };
+        const FLine Move[]={
+            {TEXT("WASD   /   Caps"),TEXT("移动、冲刺    双击 W 也可冲刺")},
+            {TEXT("Shift   /   Z"),TEXT("蹲伏或滑跪、卧倒")},
+            {TEXT("空格"),TEXT("点按跳跃，长按翻越或攀爬")},
+            {TEXT("Q   E   /   Alt + A  D"),TEXT("探身、跨步    卧倒探身时空格侧闪")},
+            {TEXT("中键   /   中键 + 右键"),TEXT("自由观察、单手指向")},
+            {TEXT("左键   /   右键"),TEXT("射击、瞄准    也可用 J 和 K")},
+            {TEXT("H   /   3"),TEXT("左右换手、切换主武器")},
+            {TEXT("R"),TEXT("换匣    打空且无备用实弹匣时可逐发压弹")},
+            {TEXT("侧键   /   5   6"),TEXT("取出手雷或闪光弹    F 收回")},
+            {TEXT("按住左键"),TEXT("拔环，松开投出    同时按住右键低抛")}};
+        const FLine Field[]={
+            {TEXT("F   /   G"),TEXT("搜索、关闭    物品逐件显现后可拖动")},
+            {TEXT("按住 V"),TEXT("拖动箱子或倒地行动员    松开停下")},
+            {TEXT("Tab   /   B   /   U"),TEXT("背包、健康、任务    行动计时继续")},
+            {TEXT("包内 V   /   I   /   O"),TEXT("移入或移出快取、压弹、整理")},
+            {TEXT("拖动时 R   /   Del"),TEXT("旋转物品、放下选中物")},
+            {TEXT("4   /   T"),TEXT("紧急处理一处伤、补水")},
+            {TEXT("Y   /   X"),TEXT("使用工具、急行")},
+            {TEXT("M   /   2   7   8"),TEXT("地图、追踪撤离口或委托或橙箱")},
+            {TEXT("8"),TEXT("背上背包，在已搜橙箱旁接单")},
+            {TEXT("P   /   F6"),TEXT("暂停、暂存本局并回训练场")}};
+        static_assert(UE_ARRAY_COUNT(Move)==UE_ARRAY_COUNT(Field));
         for(int Side=0;Side<2;++Side)
         {
             const float A=X+34+Side*556;
-            Glyph(Side?Icon::Crate:Icon::Person,A,Y+106,24,Brass);
-            Type(Side?TEXT("搜取与撤离"):TEXT("移动与设备"),A+36,Y+118,331,21,Ivory,Heavy);
-            for(int I=0;I<8;++I)
+            Glyph(Side?Icon::Crate:Icon::Person,A,Y+99,24,Brass);
+            Type(Side?TEXT("搜取与撤离"):TEXT("移动与武器"),A+36,Y+111,331,21,Ivory,Heavy);
+            for(int I=0;I<UE_ARRAY_COUNT(Move);++I)
             {
-                const int J=I+8*Side;
-                const float Row=Y+153+48*I;
-                if(!(I%2))Panel(A,Row,526,47,Shade);
-                Type(Keys[J],A+12,Row+24,176,17,Warm,Heavy);
-                Type(Tasks[J],A+196,Row+24,319,17,Paper);
+                const auto& Entry=Side?Field[I]:Move[I];
+                const float Row=Y+139+41*I;
+                if(!(I%2))Panel(A,Row,526,40,Shade);
+                Type(Entry.Key,A+12,Row+20,169,17,Warm,Heavy);
+                Type(Entry.Task,A+189,Row+20,328,17,Paper);
             }
         }
         Panel(X+34,Y+557,1083,1,Rule);
         Glyph(Icon::Pin,X+37,Y+589,23,Moss);
-        Type(TEXT("双击 O 查看区域与撤离口。背包内按 O 整理，按 I 补匣。"),X+72,Y+601,656,18,Ivory);
+        Type(TEXT("双击 O  查看区域与撤离口      L  锁定视角      N  动作镜头"),X+72,Y+601,686,18,Ivory);
         ActionButton(X+791,Y+576,325,51,TEXT("Enter  返回行动"),EKeys::Enter);
         return;
     }
