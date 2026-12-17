@@ -363,6 +363,7 @@ public:
     void Stockroom(ARidgeController* PC);
     void Outfit(ARidgeController* PC);
     void Armory(ARidgeController* PC);
+    void MedicineStock(ARidgeController* PC,float X,float Y);
     void Panel(float X,float Y,float W,float H,FLinearColor C);
     void Label(const FString& Text,float X,float Y,float Size,FLinearColor Color,bool Centre=false);
     void Ink(float X1,float Y1,float X2,float Y2,FLinearColor Color,float Thick=1.f);

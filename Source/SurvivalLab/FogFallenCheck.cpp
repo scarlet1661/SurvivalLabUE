@@ -165,11 +165,16 @@ void ARidgeController::FallenBench()
         if(!Check(Page==EFogPage::Transfer&&SearchId==Subtest&&C->ClaimedBy==0&&
             W.Activity==EFogActivity::Search&&H->SearchBoard.Tiles.IsEmpty()&&H->SearchSide==0,
             TEXT("F opens the search grid immediately with no leaked contents")))return;
+        FFogCache Snapshot=*C;
+        const int Total=Snapshot.SearchList(Snapshot.Shelf(Run->MailAt(Subtest))).Num();
+        if(!Check(FMath::IsNearlyEqual(W.ActivityTime,.35f*Total*(W.Module==Fog::Coupler?.65f:1.f),.0001f),
+            FString::Printf(TEXT("body search counts all %d accessible pieces exactly once in %.4f s"),Total,W.ActivityTime)))return;
         TakeFrame(TEXT("fallen-05-reading"));Tap(EKeys::F);Advance();return;
     }
     if(Stage==9)
     {
-        if(Elapsed<.86f)return;
+        if(Elapsed<.86f||W.Activity==EFogActivity::Search)return;
+        if(H->SearchSide==0&&Elapsed<6.f&&C->bSearched)return;
         if(!Check(Page==EFogPage::Transfer&&C->bSearched&&C->ClaimedBy<0&&H->SearchSide>0&&
             C->Rank(Pack)==1&&W.Worn.Rank[Pack]==2&&H->SearchItems.Num()>=4&&H->BodyHits.Num()>=4&&H->FallenSurface&&
             !H->SearchBoard.Tiles.ContainsByPredicate([](const FFogTile& T){return IsGear(T.Kind);}),

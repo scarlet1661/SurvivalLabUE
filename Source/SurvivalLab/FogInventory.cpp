@@ -191,7 +191,7 @@ void ARidgeHUD::SearchPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
             Panel(X+3+64*I,Y+49+64*J,62,62,Opacity(SteelPlate,.25f+.68f*Highlight));
         }
         Panel(X+106,Y+185,241,47,Carbon);
-        Type(TEXT("正在搜索"),X+106,Y+208,241,19,Paper,Heavy,.5f);
+        Type(FString::Printf(TEXT("正在搜索     %.1f s"),FMath::Max(.1f,W.ActivityLeft)),X+106,Y+208,241,19,Paper,Heavy,.5f);
         Panel(X,Y+381,453,76,Opacity(SteelPlate,.84f));
         Type(TEXT("拖到背包或对应穿戴栏"),X+14,Y+403,428,18,Paper,Heavy);
         Type(TEXT("R  旋转    /    右键  取消    /    滚轮  选物品"),X+14,Y+434,428,15,Ash);

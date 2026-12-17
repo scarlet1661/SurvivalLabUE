@@ -59,7 +59,21 @@ namespace FogWorks
             for(const auto& I:List)J.Inputs.Add(I);
             J.Effect=Why?FString(Why):IsGear(K)?Effect(SlotOf(K),GradeOf(K)):Uses(K);
         };
-        if(Key>=Salvage)
+        if(IsMedical(Key))
+        {
+            const int K=FirstCare+Key-Medical;
+            switch(K)
+            {
+                case CareGauze:Make(K,30,{{0,1}});J.Amount=3;break;
+                case CareSeal:Make(K,95,{{Cloth,1}});J.Amount=2;break;
+                case CareBrace:Make(K,60,{{Cloth,1},{Clasps,1}});J.Amount=2;break;
+                case Patch:Make(K,85,{{0,1},{1,1}});J.Amount=2;break;
+                case CareFlush:Make(K,85,{{1,1}});J.Amount=2;break;
+                default:return J;
+            }
+            J.Effect=Product(K).Effect;
+        }
+        else if(Key>=Salvage)
         {
             const int K=Key-Salvage;
             if(Recycle(K)!=Key)return J;
@@ -237,12 +251,13 @@ namespace FogWorks
         const auto& L=V.Ledger;
         Next=L;Reason.Reset();
         if(!V.CanEditWatch()){Reason=TEXT("完成本次行动后再使用工坊");return false;}
-        if((Job.Id<First||Job.Id>=Last)&&!Job.IsSalvage()){Reason=TEXT("选择加工、制造、回收或改造");return false;}
+        if((Job.Id<First||Job.Id>=Last)&&!Job.IsSalvage()&&!IsMedical(Job.Id)){Reason=TEXT("选择加工、制造、回收或改造");return false;}
         Reason=Job.Missing(L);
         if(!Reason.IsEmpty())return false;
         auto Change=[&](int K,int Delta)
         {
-            if(K<Device)Next.Stock[K]+=Delta;
+            if(IsCare(K))Next.Units(K)+=Delta;
+            else if(K<Device)Next.Stock[K]+=Delta;
             else if(IsPart(K))Next.Parts[K-Parts]+=Delta;
             else if(IsGear(K))Next.Equipment[K-Gear]+=Delta;
         };

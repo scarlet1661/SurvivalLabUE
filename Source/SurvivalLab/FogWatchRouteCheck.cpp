@@ -145,7 +145,7 @@ void ARidgeController::WatchRouteBench()
     }
     if(Stage==3||Stage==8)
     {
-        if(Elapsed<1.14f)return;
+        if(Elapsed<1.14f||W.Activity==EFogActivity::Search)return;
         const auto* C=S.Cache(Stage==3?0:1);
         if(!Check(C&&C->bSearched,TEXT("opened an ordinary shared cache")))return;
         if(Check(Page==EFogPage::Transfer,TEXT("search auto-opens shared loot")))Go(Stage+1);return;

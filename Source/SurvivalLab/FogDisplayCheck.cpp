@@ -3,6 +3,7 @@
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "FogRun.h"
+#include "FogCareer.h"
 #include "FogPoint.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -291,10 +292,30 @@ void ARidgeController::DisplayBench()
         if(Elapsed<.18f)return;
         if(!Check(Page==EFogPage::Transfer&&Me.Activity==EFogActivity::Search&&!S.Caches[0].bSearched&&
             !H->SearchBoard.Tiles.Num()&&H->SearchSide==0,TEXT("first F opens a sealed panel immediately")))return;
+        {
+            using namespace FogStore;
+            FFogCache Probe;
+            if(!Check(Probe.SearchSeconds(false,false)==0.f,TEXT("empty container needs no wait")))return;
+            Probe.Extras.Add(Box);
+            if(!Check(FMath::IsNearlyEqual(Probe.SearchSeconds(false,false),.35f),TEXT("one ammunition stack is one item")))return;
+            Probe.Contents={1,1};Probe.Equipment=Fog::LinkUnit;
+            const auto Layout=Probe.Shelf(false);
+            if(!Check(Layout.Tiles.Num()==4&&Layout.Used()>4&&FMath::IsNearlyEqual(Probe.SearchSeconds(false,false),1.4f)&&
+                FMath::IsNearlyEqual(Probe.SearchSeconds(false,true),.91f)&&FMath::IsNearlyEqual(Probe.SearchSeconds(true,false),1.75f),
+                TEXT("four mixed items take 1.40 s regardless of cells; coupler 0.91 s; one parcel adds 0.35 s")))return;
+            Probe.Extras.Append({Full,Full,Box,Box});
+            if(!Check(FMath::IsNearlyEqual(Probe.SearchSeconds(false,false),2.8f),TEXT("eight pieces take twice as long as four")))return;
+            Probe.bSearched=true;
+            if(!Check(Probe.SearchSeconds(true,false)==0.f,TEXT("a reopened cache never charges twice")))return;
+            auto Snapshot=S.Caches[0];
+            const int Total=Snapshot.Shelf(Run->MailAt(0)).Tiles.Num();
+            if(!Check(FMath::IsNearlyEqual(Me.ActivityTime,.35f*Total*(Me.Module==Fog::Coupler?.65f:1.f),.0001f),
+                FString::Printf(TEXT("field case %d pieces, actual clock %.4f s"),Total,Me.ActivityTime)))return;
+        }
         Press(EKeys::F);
         Frame(Empty(),TEXT("ui-11-discovery"));break;
     case 11:
-        if(Elapsed<.96f)return;
+        if(Elapsed<.96f||Me.Activity==EFogActivity::Search||(!H->SearchSide&&Elapsed<4.f))return;
         if(!Check(S.Caches[0].bSearched&&Page==EFogPage::Transfer&&Empty(),TEXT("second F cannot cancel or take anything")))return;
         Press(EKeys::F);Advance();break;
     case 12:Frame(Empty()&&Page==EFogPage::Transfer,TEXT("ui-12-transfer"));break;

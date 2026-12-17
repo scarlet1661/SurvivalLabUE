@@ -10,6 +10,9 @@ namespace FogWorks
     inline constexpr int First=100,RawCount=4,EquipCount=5,BuildCount=2;
     inline constexpr int Jobs=RawCount+EquipCount+BuildCount, Last=First+Jobs;
     inline constexpr int Salvage=200;
+    inline constexpr int Medical=150;
+    constexpr int MedicalJob(int K){return FogStore::IsCare(K)?Medical+K-FogStore::FirstCare:INDEX_NONE;}
+    constexpr bool IsMedical(int Job){return Job>=Medical&&Job<Medical+FogStore::Owned-FogStore::FirstCare;}
     struct FInput
     {
         int Kind=-1;

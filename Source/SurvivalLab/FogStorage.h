@@ -124,6 +124,19 @@ namespace FogStore
     const TCHAR* SightName(int32 Sight);
     const TCHAR* SightDetail(int32 Sight);
     inline constexpr int32 Primary=0, Pack=1, Vest=2, Rig=3, Helmet=4, Headset=5, Mask=6, Safe=7, Slots=8;
+    inline constexpr int32 CounterStart=Slots+2;
+    inline constexpr int32 CounterGoods[]={Patch,CareGauze,CareSeal,CareFlush,
+        CareBrace,CareRelief,CareAntibiotic,CareTonic,CareRation,Water,CareSpirit,CareTobacco};
+    static_assert(UE_ARRAY_COUNT(CounterGoods)==Owned-FirstCare);
+    constexpr int32 CounterProduct(int32 Row)
+    {
+        return Row>=CounterStart&&Row<CounterStart+int32(UE_ARRAY_COUNT(CounterGoods))?CounterGoods[Row-CounterStart]:INDEX_NONE;
+    }
+    constexpr int32 CounterRow(int32 K)
+    {
+        for(int I=0;I<int(UE_ARRAY_COUNT(CounterGoods));++I)if(CounterGoods[I]==K)return CounterStart+I;
+        return INDEX_NONE;
+    }
     inline constexpr int32 DepotWidth=10,BagWidth=5;
     // A second mount shares the primary item family. Keep the eight serialized
     // categories and the cache bit mask unchanged.

@@ -136,7 +136,7 @@ void ARidgeController::LineWalkBench()
     }
     if(Stage==3||Stage==7)
     {
-        if(Elapsed<1.0f)return;
+        if(Elapsed<1.0f||W.Activity==EFogActivity::Search)return;
         const auto* C=S.Cache(Stage==3?0:1);
         if(!Check(C&&C->bSearched,TEXT("F finished opening the case")))return;
         if(Stage==3)

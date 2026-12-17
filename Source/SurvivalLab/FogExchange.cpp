@@ -291,7 +291,8 @@ void AFogRun::Use(int32 Id)
             C->Opening=0;
             C->ClaimedBy=Id;
             Who.Activity=EFogActivity::Search;Who.ActivityNode=Index;
-            Who.ActivityLeft=Who.ActivityTime=Who.Module==Fog::Coupler?.442f:.68f;
+            Who.ActivityLeft=Who.ActivityTime=C->SearchSeconds(MailAt(Index),Who.Module==Fog::Coupler);
+            if(Who.ActivityTime==0.f)ProgressSearch(Who,0.f);
             Ch->Cue(TEXT("box"),.27f);
         }
         if(Id==0)

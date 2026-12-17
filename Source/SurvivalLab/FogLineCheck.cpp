@@ -171,7 +171,7 @@ void ARidgeController::LineBench()
     }
     if(Stage==2)
     {
-        if(Elapsed<.94f)return;
+        if(Elapsed<.94f||W.Activity==EFogActivity::Search)return;
         if(!Check(S.Cache(Site)&&S.Cache(Site)->bSearched,TEXT("normal search exposes the relay parcel")))return;
         if(!Check(!W.bHasPack&&!W.bEquipped&&!Run->TakeMail(W,Site)&&!W.bMail,TEXT("a found parcel requires a real pack")))return;
         if(Leg==0)Shot(TEXT("line-01-found"));

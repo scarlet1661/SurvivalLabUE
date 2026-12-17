@@ -178,6 +178,7 @@ struct FFogCache
     TArray<FFogTile> Placement;
     int32 ShelfLimit=0;
     FFogGrid Shelf(bool WithMail);
+    float SearchSeconds(bool WithMail,bool Fast)const;
     // Search hits identify the source, never a second inventory. Grid cells
     // are nonnegative, worn gear uses INDEX_NONE and each pocket has its own ID.
     static constexpr int32 FirstPocket=-2;

@@ -346,7 +346,8 @@ void ARidgeHUD::Armory(ARidgeController* PC)
     Panel(0,0,Width,Height,Opacity(FogBlack,.91f));
     Wash(0,0,Width,Height,Opacity(SteelPlate,.27f),Ghost,true);
     NavBar(PC,X,0,1296);
-    Type(Shop?TEXT("装备商店"):TEXT("装备升级"),X,Y+114,187,33,Ivory,Heavy);
+    const bool Medicine=Shop&&FogStore::IsCare(FogStore::CounterProduct(PC->Choice));
+    Type(Medicine?TEXT("医疗补给"):Shop?TEXT("装备商店"):TEXT("装备升级"),X,Y+114,187,33,Ivory,Heavy);
     Box(X+272,Y+91,233,43,TEXT("L   防具、改装与弹药"),EKeys::L);
     Box(X+692,Y+91,151,43,TEXT("N   制造"),EKeys::N);
     if(!Shop&&PC->Choice!=FogStore::Primary)
@@ -357,6 +358,8 @@ void ARidgeHUD::Armory(ARidgeController* PC)
     Box(X+856,Y+91,139,43,TEXT("E    配装"),EKeys::E);
     Box(X+1006,Y+91,140,43,Shop?TEXT("K   升级"):TEXT("R   组件"),Shop?EKeys::K:EKeys::R);
     Box(X+1157,Y+91,139,43,TEXT("Esc  返回"),EKeys::Escape);
+    if(Shop)Box(X+523,Y+91,157,43,Medicine?TEXT("J   装备"):TEXT("J   补给"),EKeys::J,Medicine);
+    if(Medicine){MedicineStock(PC,X,Y);return;}
     const float A=X+744,H=Y+161;
     const int Rows=Shop?5:4;
     const float Pitch=Shop?114.f:142.5f;

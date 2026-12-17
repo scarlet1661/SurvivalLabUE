@@ -46,7 +46,7 @@ void ARidgeHUD::FallenPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
     if(Reading)
     {
         Panel(X,Y+358,Span,147,Shade);
-        Type(TEXT("搜查随身物品"),X,Y+421,Span,18,Paper,Heavy,.5f);
+        Type(FString::Printf(TEXT("搜查随身物品     %.1f s"),FMath::Max(.1f,Run->Player().ActivityLeft)),X,Y+421,Span,18,Paper,Heavy,.5f);
         Meter(X+96,Y+447,Span-192,3,Progress,Brass);
         return;
     }

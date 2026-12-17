@@ -357,7 +357,7 @@ void ARidgeController::CareerBench()
             Place(0,-116);Advance();return;
         }
         if(Stage==1){Press(EKeys::F);Advance(); return;}
-        if(Stage==2&&Elapsed>.96f)
+        if(Stage==2&&Elapsed>.96f&&W.Activity!=EFogActivity::Search)
         {
             if(!Guard(Page==EFogPage::Transfer,TEXT("immediate inspection stays open")))return;
             Advance(20);return;
@@ -446,7 +446,7 @@ void ARidgeController::CareerBench()
             Press(EKeys::Tab);Place(1,-117);Advance();return;
         }
         if(Stage==5){Press(EKeys::F);Advance();return;}
-        if(Stage==6&&Elapsed>.95f)
+        if(Stage==6&&Elapsed>.95f&&W.Activity!=EFogActivity::Search)
         {
             if(!Guard(PackCaseForBench(),TEXT("each second case item taken separately")))return;
             Advance(60);return;

@@ -15,6 +15,7 @@ param(
     [switch]$Fit,
     [switch]$Appearance,
     [switch]$KitBasin,
+    [switch]$MedStock,
     [switch]$BakeDummy,
     [switch]$MotionClip,
     [int]$MaxSeconds=420,
@@ -153,6 +154,10 @@ try {
         }
         if($Case -in 'Fallen','Hands','Ammo'){$paramsList+='-RidgeKit'}
         if($KitBasin){$paramsList+='-RidgeKitBasin'}
+        if($MedStock){
+            if($Case -notin 'Fabrication','FabricationRead' -or !$Suffix){throw 'Use -MedStock with Fabrication or FabricationRead and an isolated suffix'}
+            $paramsList+='-RidgeMedStock'
+        }
  if($BakeDummy){
     if($Case -ne 'Clinic' -or $Game){throw 'Use an editor Clinic test for the mannequin mesh'}
     $paramsList+='-RidgeBakeDummy'

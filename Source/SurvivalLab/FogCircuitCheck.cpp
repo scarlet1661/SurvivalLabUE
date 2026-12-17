@@ -143,7 +143,7 @@ void ARidgeController::LineCircuitBench()
         if(W.Activity==EFogActivity::Mend&&Elapsed<2.f)return;
         Tap(EKeys::F);Advance(Aim<Fog::Relay?3:5);return;
     }
-    if(Stage==3&&Elapsed>1)
+    if(Stage==3&&Elapsed>1&&W.Activity!=EFogActivity::Search)
     {
         const auto* Box=S.Cache(Aim);
         if(!Check(Box&&Box->bSearched&&Run->MailAt(Aim),TEXT("a normal search exposed the physical parcel")))return;

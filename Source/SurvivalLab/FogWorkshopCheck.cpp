@@ -119,6 +119,91 @@ void ARidgeController::FabricationBench()
     }
     if(!V->SlotName(0).StartsWith(TEXT("Test_Fog_Fabrication_"))||V->bWriteBlocked)
     {Check(false,TEXT("fabrication requires an isolated slot"));return;}
+    if(FParse::Param(Cmd,TEXT("RidgeMedStock")))
+    {
+        if(FParse::Param(Cmd,TEXT("RidgeFabricationRead")))
+        {
+            const auto* Written=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(V->Slot),0));
+            if(!Check(Written&&Written->Format==8&&Written->Stamp==L.Key()&&L.Shelves==Written->Ledger.Shelves&&
+                L.Placed()&&!L.Waiting()&&L.Revision==4&&L.Credits==105&&L.Count(Cloth)==0&&
+                L.Count(CareBrace)==1&&L.Count(CareRation)==1&&L.Count(CareGauze)==1&&L.Count(CareSeal)==2&&
+                V->Selected.Empty(),TEXT("physical clinic goods and reflowed old packages retained after restart")))return;
+            EndBench();return;
+        }
+        switch(Stage)
+        {
+            case 0:
+            {
+                if(!Check(!UGameplayStatics::DoesSaveGameExist(V->SlotName(0),0)&&!UGameplayStatics::DoesSaveGameExist(V->SlotName(1),0)&&
+                    Page==EFogPage::Depot&&L.Revision==0&&V->Slot<0,TEXT("empty isolated pre-clinic test slots")))return;
+                auto* Fixture=NewObject<UFogSave>();
+                auto& Old=Fixture->Ledger;
+                Old.Credits=300;Old.Revision=1;Old.Parts[0]=1;Old.Arrange();
+                Fixture->Format=8;
+                Old.Supplies.SetNum(FirstCare-Plates);
+                Fixture->Stamp=Old.Key();
+                if(!Check(UGameplayStatics::SaveGameToSlot(Fixture,V->SlotName(0),0),TEXT("pre-care array fixture")))return;
+                V->bLoaded=false;V->Load();
+                if(!Check(!V->bWriteBlocked&&V->Slot==0&&L.Revision==1&&L.Credits==300&&L.Count(Cloth)==1&&
+                    L.Placed()&&L.Supplies.Num()==Owned-Plates,TEXT("version eight before remedies restored intact")))return;
+                Old.Supplies.SetNumZeroed(Water-Plates);Old.Revision++;
+                Old.Supplies[CareBrace-Plates]=Old.Supplies[CareRation-Plates]=1;
+                Old.Shelves.Emplace(CareBrace,79);Old.Shelves.Emplace(CareRation,78);
+                Fixture->Stamp=Old.Key();
+                if(!Check(UGameplayStatics::SaveGameToSlot(Fixture,V->SlotName(1),0),TEXT("compact one-cell supplies in last row of old warehouse")))return;
+                V->bLoaded=false;V->Load();
+                if(!Check(!V->bWriteBlocked&&V->Slot==1&&L.Revision==2&&L.Credits==300&&L.Count(Cloth)==1&&L.Placed()&&
+                    L.Count(CareBrace)==1&&L.Count(CareRation)==1&&!L.Count(Water)&&L.Supplies.Num()==Owned-Plates,
+                    TEXT("old medical items repacked without losing last-row contents")))return;
+                int Crafts=0;
+                for(int K=FirstCare;K<Owned;++K)
+                {
+                    const auto Recipe=Plan(L,MedicalJob(K));
+                    if(!Check(CounterProduct(CounterRow(K))==K&&ShopCost(K)==(K==CareTonic?0:Product(K).Cost)&&
+                        (!Recipe.Usable()||(Recipe.Output==K&&Recipe.Amount>=2&&Recipe.ValueOut()<=Recipe.ValueIn())),
+                        FString::Printf(TEXT("medical catalogue %d actual price and no resale loop"),K)))return;
+                    Crafts+=int(Recipe.Usable());
+                }
+                if(!Check(Crafts==5&&!V->Buy(CareTonic)&&!V->Fabricate(MedicalJob(CareTonic),2)&&!V->Buy(Patch)&&
+                    !V->Fabricate(MedicalJob(CareBrace),2)&&L.Revision==2,TEXT("scarce, missing parts, and too expensive orders rejected atomically")))return;
+                Tap(EKeys::B);Advance();return;
+            }
+            case 1:
+                if(!Check(Page==EFogPage::Market&&Input(EKeys::J),TEXT("open supply counter from market")))return;
+                Advance();return;
+            case 2:
+                if(!Check(CounterProduct(Choice)==Patch&&Input(EKeys::F9,CounterRow(CareGauze)),TEXT("click on bandage card")))return;
+                Advance();return;
+            case 3:
+                if(!Check(CounterProduct(Choice)==CareGauze&&Input(EKeys::Enter),TEXT("buy selected bandage")))return;
+                Advance();return;
+            case 4:
+                if(!Check(L.Count(CareGauze)==1&&L.Credits==200&&Input(EKeys::V),TEXT("one paid item to ready pocket")))return;
+                Advance();return;
+            case 5:
+                if(!Check(V->Selected.Pouches==TArray<int32>{CareGauze}&&!V->AddSupply(CareGauze)&&
+                    Input(EKeys::F9,CounterRow(CareSeal)),TEXT("cannot reserve the same item twice")))return;
+                Advance();return;
+            case 6:
+                if(!Check(CounterProduct(Choice)==CareSeal&&Input(EKeys::X),TEXT("single click craft two pressure wraps")))return;
+                Advance();return;
+            case 7:
+                if(!Check(L.Revision==4&&L.Credits==105&&!L.Count(Cloth)&&L.Count(CareSeal)==2&&L.Count(CareGauze)==1&&
+                    L.Placed()&&!L.Waiting(),TEXT("clinic transaction charges once and preserves the reserved item")))return;
+                Pic(TEXT("clinic-purchased"));Advance();return;
+            case 8:
+                if(!Check(!V->Fabricate(MedicalJob(CareSeal),3)&&!V->Fabricate(MedicalJob(CareSeal),4)&&L.Revision==4,
+                    TEXT("stale receipt and spent material both rejected")))return;
+                Tap(EKeys::Tab);Advance();return;
+            case 9:
+                if(!Check(Page==EFogPage::Warehouse&&Stashed(CareBrace),TEXT("expanded old brace visible in warehouse")))return;
+                Tap(EKeys::B);Advance();return;
+            case 10:
+                if(!Check(Page==EFogPage::Market&&CounterProduct(Choice)==CareBrace,TEXT("warehouse opens exact supply at counter")))return;
+                Pic(TEXT("clinic-brace"));Advance();return;
+            default:EndBench();return;
+        }
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFabricationRead")))
     {
         if(!Check(L.Placed()&&L.Credits==300&&L.Capacity()==90&&L.Workshop==3&&L.Recipe==Bag2&&

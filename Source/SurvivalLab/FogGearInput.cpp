@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogWorkshop.h"
 #include "RidgeCharacter.h"
 #include "FogCareer.h"
 #include "Camera/PlayerCameraManager.h"
@@ -205,6 +206,7 @@ bool ARidgeController::OutfitKey(FKey K)
         {
             int Id=V->Ledger.Shelves[Choice].Kind;
             if(IsGear(Id))Row=SlotOf(Id);
+            if(Target==EFogPage::Market&&IsCare(Id))Row=CounterRow(Id);
             if(Target==EFogPage::Market&&(IsMag(Id)||IsBox(Id)))Row=IsMag(Id)?Slots:Slots+1;
         }
         const int Compared=Plan?CompareTier:0;
@@ -226,6 +228,31 @@ bool ARidgeController::OutfitKey(FKey K)
     const bool Up=K==EKeys::Up||K==EKeys::MouseScrollUp,Down=K==EKeys::Down||K==EKeys::MouseScrollDown;
     const bool Left=K==EKeys::Left,Right=K==EKeys::Right;
     const auto& Shelf=V->Ledger.Shelves;
+    if(Shop)
+    {
+        const int Id=CounterProduct(Choice);
+        if(K==EKeys::J){PickRow(IsCare(Id)?0:CounterStart);return true;}
+        if(IsCare(Id))
+        {
+            const int LocalRow=Choice-CounterStart;
+            bool Did=false;
+            if(Up||Down||Left||Right)PickRow(CounterStart+(LocalRow+12+(Left?-4:Right?4:Up?-1:1))%12);
+            else if(K==EKeys::Enter)
+            {
+                if(!ShopCost(Id))V->Report=TEXT("仅可从行动中带出。");
+                else Did=V->Buy(Id);
+            }
+            else if(K==EKeys::V)
+            {
+                if(V->Selected.Borrowed())V->Report=TEXT("救济装备不可混用。");
+                else Did=V->AddSupply(Id);
+            }
+            else if(K==EKeys::X)Did=V->Fabricate(FogWorks::MedicalJob(Id),V->Ledger.Revision);
+            else return false;
+            if(Did&&Runner()){SyncFitting();Runner()->ItemCue(Id,true);}
+            return true;
+        }
+    }
     int N=Store?Shelf.Num()+int(V->Ledger.Waiting()>0):Shop?Slots+2:Slots;
     if(Up||Down||(!Work&&(Left||Right)))
     {

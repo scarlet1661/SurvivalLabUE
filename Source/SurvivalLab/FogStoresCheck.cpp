@@ -344,7 +344,7 @@ void ARidgeController::StoresBench()
             Place(0);Advance();return;
         }
         if(Stage==3){KeyPress(EKeys::F);Advance();return;}
-        if(Stage==4&&Elapsed>.96f)
+        if(Stage==4&&Elapsed>.96f&&W.Activity!=EFogActivity::Search)
         {
             if(!Test(S.Cache(0)->bSearched&&S.Cache(0)->StockCount(Full)==2,TEXT("finite contents of searched physical cache")))return;
             Advance();return;
@@ -595,7 +595,7 @@ void ARidgeController::StoresBench()
             Place(0);Advance();return;
         }
         if(Stage==1){KeyPress(EKeys::F);Advance();return;}
-        if(Stage==2&&Elapsed>.92f)
+        if(Stage==2&&Elapsed>.92f&&W.Activity!=EFogActivity::Search)
         {
             if(!Test(Page==EFogPage::Transfer&&Run->TakeOne(W,1),TEXT("pick up a fresh seal")))return;
             Hotkey(EKeys::G);
@@ -625,7 +625,7 @@ void ARidgeController::StoresBench()
             if(!Test(Run->Near(W)==Subtest,TEXT("approach the settled body rather than the original impact point")))return;
             KeyPress(EKeys::F);Advance(26);return;
         }
-        if(Loan&&Stage==26&&Elapsed>.91f)
+        if(Loan&&Stage==26&&Elapsed>.91f&&W.Activity!=EFogActivity::Search)
         {
             const auto* Container=S.Cache(Subtest);
             const int Item=Kind(Headset,1);

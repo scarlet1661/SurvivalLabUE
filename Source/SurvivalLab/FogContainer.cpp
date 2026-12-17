@@ -36,6 +36,18 @@ TArray<FFogTile> FFogCache::SearchList(const FFogGrid& Loose)const
     return Items;
 }
 
+float FFogCache::SearchSeconds(bool WithMail,bool Fast)const
+{
+    if(bSearched)return 0.f;
+    // One inspection per transferable piece. Placement, state, charge and
+    // ammunition inside a tile are not separate physical items.
+    const bool Body=FallenId>=0;
+    int32 Pieces=Contents.Num()+Extras.Num()+int32(WithMail)+(Body?Rating.Pouches.Num():0);
+    for(int32 Slot=0;Slot<(Body?FogStore::Safe:FogStore::Slots);++Slot)
+        Pieces+=int32(Rank(Slot)>0);
+    return float(.35*Pieces*(Fast?.65:1.));
+}
+
 FFogGrid FFogCache::Shelf(bool WithMail)
 {
     using namespace FogStore;

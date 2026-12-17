@@ -219,7 +219,7 @@ void ARidgeController::FogBench()
             if(!Guard(Run->Near(Me)==0,TEXT("walk into range of case 01 from spawn")))return;
             Press(EKeys::F);Advance();
         }
-        else if(Stage==3&&Elapsed>(Grade?.18f:.33f))
+        else if(Stage==3&&Elapsed>Me.ActivityTime*.38f)
         {
             Require(Page==EFogPage::Transfer&&Me.Activity==EFogActivity::Search&&S.Caches[0].Opening>.15&&S.Caches[0].Opening<.95,TEXT("the immediate panel follows search time"));
             Hotkey(EKeys::F);
@@ -231,7 +231,7 @@ void ARidgeController::FogBench()
             Require(Me.Activity==EFogActivity::None&&!S.Caches[0].bSearched&&S.Caches[0].ClaimedBy<0&&S.Caches[0].Opening<.01f,TEXT("interruption releases the case and closes it"));
             Press(EKeys::F);Advance();
         }
-        else if(Stage==5&&Elapsed>(Grade?.735f:.91f))
+        else if(Stage==5&&Elapsed>(Grade?.735f:.91f)&&Me.Activity!=EFogActivity::Search)
         {
             Require(S.Caches[0].bSearched&&S.Caches[0].Opening==1&&Me.Cargo.Num()==0,TEXT("search finished without auto-collect"));
             Require(!Me.bEquipped&&!Me.bHasPack&&!Ch->Pack()->Occupied(),TEXT("opening does not equip the player"));
@@ -463,7 +463,7 @@ void ARidgeController::BasinBench()
             if(!Verify(Run->Near(Me)==0&&Me.Cargo.IsEmpty(),TEXT("reach the first basin case on foot")))return;
             Press(EKeys::F);Advance(32);return;
         }
-        if(Stage==32&&Elapsed>.98f)
+        if(Stage==32&&Elapsed>.98f&&Me.Activity!=EFogActivity::Search)
         {
             if(!Verify(S.Caches[0].bSearched&&Me.Cargo.IsEmpty(),TEXT("complete search before taking supplies")))return;
             if(!Verify(PackCaseForBench(),TEXT("basin case transfers by individual picks")))return;

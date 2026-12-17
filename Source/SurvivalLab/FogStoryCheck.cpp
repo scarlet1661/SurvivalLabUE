@@ -332,7 +332,7 @@ void ARidgeController::WatchBench()
     }
     if(Stage==4)
     {
-        if(Elapsed<.79f)return;
+        if(Elapsed<.79f||Me.Activity==EFogActivity::Search)return;
         if(!Check(S.Cache(1)->bSearched&&!Log.bCalled,TEXT("quick search completes before broadcast")))return;
         Advance();return;
     }
