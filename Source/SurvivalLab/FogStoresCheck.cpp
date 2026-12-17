@@ -99,12 +99,12 @@ void ARidgeController::StoresBench()
         if(FParse::Param(FCommandLine::Get(),TEXT("RidgeStoresRead")))
         {
             if(!Test(V->Slot>=0&&L.Placed()&&L.Expeditions==3&&L.Returns==2&&L.Count(Kind(Safe,3))==1&&
-                L.Count(Kind(Primary,3))==0&&L.Count(Kind(Pack,3))==0&&Q.Empty()&&L.Count(Kind(Headset,1))==1&&L.Count(1)==3&&L.Count(3)==1,
+                L.Count(Kind(Primary,3))==0&&L.Count(Kind(Pack,3))==0&&Q.Rank[Headset]==1&&!Q.Rank[Primary]&&!Q.Rank[Pack]&&L.Count(Kind(Headset,1))==1&&L.Count(1)==3&&L.Count(3)==1,
                 TEXT("another process restores the exact owned set, safe and secured goods after loss and a loan return")))return;
             for(int I:{0,1})
             {
                 const auto* File=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(I),0));
-                if(!Test(File&&File->Format==8&&File->Ledger.Placed()&&File->Stamp==File->Ledger.Key()&&
+                if(!Test(File&&File->Format==9&&File->Ledger.Placed()&&File->Stamp==File->Ledger.Key()&&
                     File->Ledger.Count(Kind(Safe,3))==1,TEXT("both rotated saves contain a valid grid and one vault")))return;
             }
             EndBench();return;
@@ -559,7 +559,7 @@ void ARidgeController::StoresBench()
             if(!Test(Shield>0&&Shield<75&&Run->ChangeWear(Kind(Vest,3),-1,true)&&!Ch->Wearables[Vest]&&
                 W.CarrierLeft()<.01f&&Run->ChangeWear(Kind(Vest,3))&&Shield==W.CarrierLeft()&&
                 Outfit(W.Worn)&&W.Spares.Num()==1,TEXT("putting the same vest back on does not restore its protection")))return;
-            Advance(81);return;
+            V->CheckClock=S.Elapsed;Advance(81);return;
         }
         if(Stage>=81&&Stage<90){InspectBench();return;}
         if(Stage==8){V->Phase=2;KeyPress(EKeys::F6);Advance();return;}

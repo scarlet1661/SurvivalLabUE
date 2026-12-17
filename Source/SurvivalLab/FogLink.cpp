@@ -120,12 +120,19 @@ void ARidgeCharacter::GearCue(int32 PreviousAppearance)const
 
 // The second carried object follows the same chest bone as the pack. Both
 // real and display actors use this local transform, including while prone.
-void ARidgeCharacter::DressOutfit(const FFogEquipment& Outfit,bool Preview,int32 OtherSupply)
+void ARidgeCharacter::DressOutfit(const FFogEquipment& Outfit,bool Preview,int32 OtherSupply,int32 HeldSupply)
 {
     const auto Scores=FogStore::Balance(Outfit.Rank[0],Outfit.Details[0]);
     FieldMotionScale=Scores.Control?100.f/Scores.Control:1.f;
     FieldRaiseScale=Scores.RaiseTime();
+    if(Preview)
+    {
+        if(OtherSupply==FFogEquipment::AutoLoad)OtherSupply=Outfit.PlannedMagazine(FogStore::OtherPrimary);
+        if(HeldSupply==FFogEquipment::AutoLoad)HeldSupply=Outfit.PlannedMagazine(FogStore::Primary);
+        WornMagazine=FogStore::MagazineStyle(HeldSupply);
+    }
     Dress(Outfit.Appearance(),Preview);
+    if(Preview)RefreshFieldProp();
     using namespace FogStore;
     LayerStamp=(Outfit.Rank[0]>0?Outfit.Details[0].LayerCode():0)|
         ((Outfit.Rank[OtherPrimary]>0?Outfit.Details[OtherPrimary].LayerCode():0)<<8);
@@ -215,15 +222,6 @@ void ARidgeCharacter::Dress(int32 Code,bool Preview)
     bFitting=Preview&&!Training;
     bPreviewPrimary=bFitting&&Tier(FogStore::Primary)!=0;
     bWearingPack=Tier(FogStore::Pack)!=0;
-    if(!IsSilver())
-    {
-        if(!Training&&!PatrolMesh)
-            PatrolMesh=LoadObject<USkeletalMesh>(nullptr,TEXT("/Game/Ridge/Trail/SK_PatrolBase.SK_PatrolBase"));
-        USkeletalMesh* Base=GetClass()->GetDefaultObject<ARidgeCharacter>()->BodyAsset;
-        USkeletalMesh* Look=Training?Base:PatrolMesh.Get();
-        if(!ensure(Look&&Base&&Look->GetSkeleton()==Base->GetSkeleton()))return;
-        if(BodyAsset!=Look){BodyAsset=Look;BindAppearance();}
-    }
     if(!Training)BindFieldProp();
     if(LinkProp&&Tier(0))
     {
@@ -343,7 +341,7 @@ void ARidgeCharacter::RefreshFieldProp()
     const float Phase=Pose.ReloadPhase;
     const bool Passing=Phase>=0&&Phase<.90f;
     const bool Stowed=Passing&&Phase>=.50f;
-    const int Style=bPreviewPrimary?0:Passing?Pose.ExchangeOld:WornMagazine;
+    const int Style=Passing&&!bPreviewPrimary?Pose.ExchangeOld:WornMagazine;
     const bool Show=Visible&&MagazineModels.IsValidIndex(Style)&&(!Stowed||Phase<.62f);
     if(MagazineProp&&Show!=MagazineProp->IsVisible())MagazineProp->SetVisibility(Show);
     if(!Visible){ShowPacking(INDEX_NONE,FTransform::Identity);return;}

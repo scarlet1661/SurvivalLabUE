@@ -103,7 +103,9 @@ bool FFogLedger::Valid()const
     if(Equipment.Num()!=FogStore::Parts-FogStore::Gear||Shelves.Num()>Capacity())return false;
     for(int32 N:Equipment)if(N<0||N>100000)return false;
     for(const int32 Qty:Stock)if(Qty<0||Qty>100000)return false;
-    return true;
+    FFogEquipment SavedFit;
+    if(!Wearing.Restore(SavedFit))return false;
+    return !Contents().ContainsByPredicate([](int32 N){return N<0;});
 }
 FString FFogLedger::LegacyKey()const
 {
@@ -170,22 +172,28 @@ FString UFogVoyage::SlotName(int32 Idx)const
 static UFogSave* ReadFogSlot(const FString& Path)
 {
     auto* Data=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(Path,0));
-    if(!Data||Data->Format<1||Data->Format>8)return nullptr;
+    if(!Data||Data->Format<1||Data->Format>9)return nullptr;
     auto& L=Data->Ledger;
+    if(Data->Format==9)return Data->Stamp==L.Key()&&L.Placed()?Data:nullptr;
+    L.Wearing=FFogLoadout{};
     if(Data->Format==8)
     {
         // v8 shipped with two shorter catalogues. A default-valued array can
         // be elided by the serializer. Match its exact signed length first.
         using namespace FogStore;
         const int Current=Owned-Plates;
-        if(L.Supplies.Num()==Current&&Data->Stamp==L.Key())return L.Placed()?Data:nullptr;
+        if(L.Supplies.Num()==Current&&Data->Stamp==L.Key(8))
+        {
+            if(!L.Placed())return nullptr;
+            Data->Stamp=L.Key();return Data;
+        }
         const bool Omitted=L.Supplies.Num()==Current&&!L.Supplies.ContainsByPredicate([](int V){return V!=0;});
         int Limit=INDEX_NONE;
         for(int End:{FirstCare,Water})
         {
             if(!Omitted&&L.Supplies.Num()!=End-Plates)continue;
             if(Omitted)L.Supplies.SetNumZeroed(End-Plates);
-            if(L.Key()==Data->Stamp){Limit=End;break;}
+            if(L.Key(8)==Data->Stamp){Limit=End;break;}
         }
         if(Limit<0)return nullptr;
         L.Supplies.SetNumZeroed(Current);
@@ -296,7 +304,7 @@ void UFogVoyage::Load()
         if(Slot==-1||Data->Ledger.Revision>Ledger.Revision){Ledger=Data->Ledger;Slot=I;}
     }
     bWriteBlocked=Unreadable>0&&Slot==-1;
-    Selected=FFogEquipment{};
+    Selected=Ledger.Outfit();
     if(!bWriteBlocked&&Slot<0)Ledger.GrantStock();
     if(Unreadable)Report=bWriteBlocked?TEXT("仓库文件异常，已保留原件。可用练习模式。"):TEXT("已从有效的上一份仓库记录恢复。");
     if(Slot>=0)bPractice=false;
@@ -400,13 +408,14 @@ bool UFogVoyage::Start()
         if(Ledger.Waiting()){Report=TEXT("有物资待入库，请整理或出售后出击。");return false;}
         if(Ledger.Credits<Payment){Report=TEXT("余额不足，可切换为免费轻装。");return false;}
         if(Module>=0&&Ledger.Modules[Module]<1){Report=TEXT("该组件已用完，前往工坊制作。");return false;}
-        auto Next=Ledger; ++Next.Expeditions;Next.Credits-=Payment;
+        auto Next=Ledger;Next.Unwear();++Next.Expeditions;Next.Credits-=Payment;
         if(Module>=0)--Next.Modules[Module];
         for(int I=0;I<FogStore::WearSlots;++I)
             if(I!=FogStore::Safe&&Selected.Rank[I]>0&&
                 !Next.Withdraw(FogStore::Kind(I,Selected.Rank[I]),Selected.Details[I]))
             {Report=TEXT("选中的实物不在仓库中。");return false;}
         for(int K:Selected.Pouches)if(!Next.Withdraw(K))return false;
+        for(const int K:{Selected.MainShell,Selected.ReserveShell})if(K>=0&&!Next.Withdraw(K))return false;
         if(!Commit(Next))return false;
     }
     Round=FFogRound{};

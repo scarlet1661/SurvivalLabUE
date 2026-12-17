@@ -153,6 +153,7 @@ FString FFogLedger::Key(int32 Version)const
     Text+=TEXT("|waiting");
     for(const auto& T:WaitingDetails)Text+=FString::Printf(TEXT("|%d"),T.Kind)+T.State.Digest();
     if(Version>=8)Text+=Cabin.Digest();
+    if(Version>=9)Text+=Wearing.Digest();
     return FMD5::HashAnsiString(*Text);
 }
 int32& FFogLedger::Units(int32 K)
@@ -166,30 +167,43 @@ int32& FFogLedger::Units(int32 K)
 }
 bool FFogLedger::HasPiece(int32 K,const FFogSpec& State)const
 {
-    if(Count(K)<=0||!State.Valid(K))return false;
+    return FogStore::FindPiece(Wearing.Gear,K,State)>=0||HasStored(K,State);
+}
+bool FFogLedger::HasStored(int32 K,const FFogSpec& State)const
+{
+    if(Count(K)<=Wearing.Count(K)||!State.Valid(K))return false;
     if(FogStore::FindPiece(Shelves,K,State)>=0||FogStore::FindPiece(WaitingDetails,K,State)>=0)return true;
     if(!State.Plain())return false;
-    int Remaining=Count(K);
+    int Remaining=Count(K)-Wearing.Count(K);
     for(const auto& T:Shelves)if(T.Kind==K)--Remaining;
     for(const auto& T:WaitingDetails)if(T.Kind==K)--Remaining;
     return Remaining>0;
 }
 FFogSpec FFogLedger::PreferredPiece(int32 K)const
 {
+    for(const auto& T:Wearing.Gear)if(T.Kind==K)return T.State;
     const auto Shelf=FogStore::BestPiece(Shelves,K);
     if(HasPiece(K,Shelf))return Shelf;
     return FogStore::BestPiece(WaitingDetails,K);
 }
 bool FFogLedger::Withdraw(int32 K,const FFogSpec& State)
 {
-    if(!HasPiece(K,State))return false;
-    const int I=FogStore::FindPiece(Shelves,K,State);
-    if(I>=0)Shelves.RemoveAt(I);
-    else if(!State.Plain())
+    if(!HasStored(K,State))return false;
+    // An item coming off the body has no shelf yet. Consume it before
+    // disturbing an unrelated identical item placed manually in the depot.
+    const int J=FogStore::FindPiece(WaitingDetails,K,State);
+    if(J>=0)WaitingDetails.RemoveAt(J);
+    else
     {
-        const int J=FogStore::FindPiece(WaitingDetails,K,State);
-        if(J<0)return false;
-        WaitingDetails.RemoveAt(J);
+        int Loose=Count(K)-Wearing.Count(K);
+        for(const auto& T:Shelves)if(T.Kind==K)--Loose;
+        for(const auto& T:WaitingDetails)if(T.Kind==K)--Loose;
+        if(!State.Plain()||Loose<=0)
+        {
+            const int I=FogStore::FindPiece(Shelves,K,State);
+            if(I<0)return false;
+            Shelves.RemoveAt(I);
+        }
     }
     --Units(K);
     return true;

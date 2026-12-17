@@ -324,10 +324,23 @@ void AFogRun::SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool Restore)
             if(Who.Worn.Borrowed()){Who.bMagazine=Who.bLoanMagazine=true;Who.Charge=6;}
             else
             {
-                if(!Who.Id)for(int K:Who.Worn.Pouches)
-                    if(FogStore::IsMag(K)&&FogStore::Rounds(K)){Who.NextSupply=K;break;}
-                LoadMag(Who);
-                Who.LoadOther();
+                const int Main=Who.Worn.MainShell,Reserve=Who.Worn.ReserveShell;
+                Who.Worn.MainShell=Who.Worn.ReserveShell=FFogEquipment::AutoLoad;
+                if(Main==FFogEquipment::AutoLoad)
+                {
+                    if(!Who.Id)for(int K:Who.Worn.Pouches)
+                        if(FogStore::IsMag(K)&&FogStore::Rounds(K)){Who.NextSupply=K;break;}
+                    LoadMag(Who);
+                }
+                else
+                {
+                    Who.bMagazine=Main>=0;
+                    Who.Charge=Who.bMagazine?FogStore::Rounds(Main):0;
+                    Who.LoadedType=Who.bMagazine?FogStore::Family(Main):0;
+                    Who.ActiveCapacity=FogStore::ClipSize(Main);
+                }
+                if(Reserve==FFogEquipment::AutoLoad)Who.LoadOther();
+                else Who.OtherMagazine=Reserve;
             }
         }
         if(Who.bHasPack)StockPack(Who);

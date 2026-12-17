@@ -196,7 +196,9 @@ namespace FogService
         {
             if(Rank<=0||V.Selected.Borrowed())return Reject(TEXT("请先穿戴自有装备。"));
             const int Worn=FindPiece(Next.Shelves,K,Prior);
-            if(Worn<0)return Reject(TEXT("这件装备不在仓库格内。"));
+            auto* Target=Next.Wearing.At(Slot);
+            if(!Target&&Next.Shelves.IsValidIndex(Worn))Target=&Next.Shelves[Worn];
+            if(!Target||Target->Kind!=K||Target->State!=Prior)return Reject(TEXT("装备状态已变化，重新选择后再试。"));
             const bool Rear=Task==ETask::SetBack||Task==ETask::FixBack;
             if(Task==ETask::SetFront||Task==ETask::SetBack||Personal)
             {
@@ -211,7 +213,7 @@ namespace FogService
                 if(Part&&After==Prior)return Reject(TEXT("该栏已经是当前选择。"));
                 if(After==Prior&&Lens)return Reject(TEXT("当前已使用该款瞄具。"));
                 if(After==Prior)return Reject(NewPiece?TEXT("两件插板的状态相同。"):TEXT("所选插槽为空。"));
-                Next.Shelves[Worn].State=After;
+                Target->State=After;
                 if(NewPiece)
                 {
                     --Next.Units(NewPiece->Kind);
@@ -242,7 +244,7 @@ namespace FogService
                 else if(Task==ETask::FixBack&&Slot==Vest)After.Back.Wear=0;
                 else return false;
                 if(After==Prior)return Reject(Task==ETask::Finish?TEXT("已采用这一方案。"):TEXT("无需维护。"));
-                Next.Shelves[Worn].State=After;
+                Target->State=After;
             }
         }
         if(!Price(Task,K,Prior,Option).Pay(Next,V.Report))return false;

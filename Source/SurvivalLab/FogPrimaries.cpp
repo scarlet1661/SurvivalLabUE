@@ -9,7 +9,7 @@ bool FFogEquipment::OwnsPair(const FFogLedger& Ledger)const
     using namespace FogStore;
     if(!Rank[OtherPrimary])return Details[OtherPrimary].Plain();
     if(Rank[OtherPrimary]<1||Rank[OtherPrimary]>3||Rank[Primary]<1||Rank[Primary]>3)return false;
-    auto Free=Ledger;
+    auto Free=Ledger;Free.Unwear();
     return Free.Withdraw(Kind(Primary,Rank[Primary]),Details[Primary])&&
            Free.Withdraw(Kind(Primary,Rank[OtherPrimary]),Details[OtherPrimary]);
 }

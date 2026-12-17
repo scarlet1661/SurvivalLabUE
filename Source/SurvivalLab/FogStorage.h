@@ -234,12 +234,21 @@ struct FFogEquipment
     FFogSpec Details[FogStore::WearSlots];
     // Primary always refers to the item in hand for the field simulation.
     // The two physical cards keep their positions when the player switches.
+    static constexpr int32 AutoLoad=-2;
+    // Used only during preparation. In the field, FFogRunner owns both
+    // mounted magazines, and the launch instructions are cleared.
+    int32 MainShell=AutoLoad,ReserveShell=AutoLoad;
+    int32 Assigned(int32 K)const;
+    int32 PlannedMagazine(int32 Mount)const;
+    int32 LoadedRounds()const{return FogStore::Rounds(MainShell)+FogStore::Rounds(ReserveShell);}
+    bool HasMountedMagazine()const{return MainShell>=0||ReserveShell>=0;}
     bool bSecondActive=false;
     int32 PrimaryAt(int32 Card)const{return Card==int(bSecondActive)?FogStore::Primary:FogStore::OtherPrimary;}
     void FlipPrimaries()
     {
         Swap(Rank[FogStore::Primary],Rank[FogStore::OtherPrimary]);
         Swap(Details[FogStore::Primary],Details[FogStore::OtherPrimary]);
+        Swap(MainShell,ReserveShell);
         bSecondActive=!bSecondActive;
     }
     bool OwnsPair(const struct FFogLedger& Ledger)const;

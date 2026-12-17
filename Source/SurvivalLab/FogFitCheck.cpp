@@ -18,8 +18,9 @@ void ARidgeController::InspectBench()
         Require(Ok,Label);if(!Ok)EndBench();return Ok;
     };
     if(!Check(bTesting&&V&&V->SlotName(0).StartsWith(TEXT("Test_Fog_Stores_"))&&Ch&&Run&&
-        Run->bReady&&!V->Round.bEnded&&V->Ledger.Revision==V->Expected+1&&UGameplayStatics::IsGamePaused(this),
-        TEXT("field fitting stays paused, no depot transactions")))return;
+        Run->bReady&&!V->Round.bEnded&&V->Ledger.Revision==V->Expected+1&&!UGameplayStatics::IsGamePaused(this)&&
+        V->Round.Elapsed>V->CheckClock,TEXT("field fitting advances the raid without depot transactions")))return;
+    V->CheckClock=V->Round.Elapsed;
     auto& Me=Run->Player();
     const bool Render=!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames"));
     auto Press=[&](FKey Key)

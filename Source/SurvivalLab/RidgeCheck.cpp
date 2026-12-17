@@ -32,7 +32,7 @@ static void RecordTrailFit(USkeletalMeshComponent* Body,int32 Stage,int32 Trial,
         FParse::Param(FCommandLine::Get(),TEXT("RidgeCheck"));
     if(!Requested||!Body||Body->GetNetMode()!=NM_Standalone||Stage>19)return;
     const auto* Asset=Body->GetSkeletalMeshAsset();
-    if(!Asset||Asset->GetFName()!=TEXT("SK_Trail06"))return;
+    if(!Asset||(Asset->GetFName()!=TEXT("SK_Trail06")&&Asset->GetFName()!=TEXT("SK_PatrolBase")))return;
     const auto& Ref=Asset->GetRefSkeleton();
     static float Last=-1.f;
     static int32 Previous=INDEX_NONE;
@@ -176,9 +176,12 @@ void ARidgeController::MovementBench()
         Require(GetWorld()->GetMapName().EndsWith(TEXT("Ridge06"))&&D&&D!=Ch&&D->Vitals!=Ch->Vitals,TEXT("map + independent dummy"));
         Require(D&&D->BodyAsset&&D->BodyAsset!=Ch->BodyAsset&&D->BodyAsset->GetSkeleton()==Ch->BodyAsset->GetSkeleton()&&D->LastDrillMask==3&&D->ArmIndicator&&D->LegIndicator,TEXT("independent skinned rescue dummy with two status rings"));
         auto* Trail=Ch->BodyAsset.Get();
-        Require(Trail&&Trail->GetFName()==TEXT("SK_Trail06")&&Trail->GetRefSkeleton().GetNum()==29&&
-                !Ch->IsSilver()&&!Ch->IrisSurface&&Ch->GetMesh()->GetMaterialIndex(TEXT("Visor"))!=INDEX_NONE,
-                TEXT("original 06 body with a separate visor is the default"));
+        Require(Trail&&Trail->GetFName()==TEXT("SK_PatrolBase")&&Trail->GetRefSkeleton().GetNum()==29&&
+                !Ch->IsSilver()&&!Ch->IrisSurface&&Trail->FindMorphTarget(TEXT("Blink"))&&
+                Trail->FindMorphTarget(TEXT("Grip_L"))&&Trail->FindMorphTarget(TEXT("Grip_R"))&&
+                Ch->GetMesh()->GetMaterialIndex(TEXT("Shell"))!=INDEX_NONE&&
+                Ch->GetMesh()->GetMaterialIndex(TEXT("Visor"))==INDEX_NONE,
+                TEXT("training uses the expedition body with two hand grips and no permanently attached visor"));
         if(!Ch->SetSilverLook(true)){Require(false,TEXT("optional look loads"));EndBench();return;}
         Require(Ch->BodyAsset&&Ch->BodyAsset->GetSkeleton()&&Ch->BodyAsset->GetRefSkeleton().GetNum()==29&&Ch->BodyAsset->GetMorphTargets().Num()>=12&&Ch->BodyAsset->GetMaterials().Num()==6,TEXT("restored skeleton, morphs and material sections"));
         Require(Ch->BodyAsset&&Ch->BodyAsset->FindMorphTarget(TEXT("Blink"))&&Ch->BodyAsset->FindMorphTarget(TEXT("A"))&&
@@ -371,7 +374,7 @@ void ARidgeController::NetworkBench()
     if(Stage==0)
     {
         Require(Ch->GetLocalRole()==ROLE_AutonomousProxy&&Peer->GetLocalRole()==ROLE_SimulatedProxy,TEXT("local and remote roles"));
-        Require(Ch->BodyAsset&&Ch->BodyAsset==Peer->BodyAsset&&Ch->BodyAsset->GetFName()==TEXT("SK_Trail06")&&
+        Require(Ch->BodyAsset&&Ch->BodyAsset==Peer->BodyAsset&&Ch->BodyAsset->GetFName()==TEXT("SK_PatrolBase")&&
                 !Ch->SetSilverLook(true),TEXT("network practice uses the shared 06 body"));
         if(Leader){Ch->ServerResetLane(1);Ch->ServerMirror();}
         else Ch->PressShift();

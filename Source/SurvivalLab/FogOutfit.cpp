@@ -161,8 +161,8 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         Type(Name,X+29,B,129,16,Paper);
         Type(Value,X+152,B,100,17,Ivory,Heavy,1);
     };
-    int Rounds=Run?Player->Charge+FogStore::Rounds(Player->OtherMagazine):S.Borrowed()?6:0;
-    bool Magazine=S.Borrowed();
+    int Rounds=Run?Player->Charge+FogStore::Rounds(Player->OtherMagazine):S.Borrowed()?6:S.LoadedRounds();
+    bool Magazine=Run?(Player->bMagazine||Player->OtherMagazine>=0):S.Borrowed()||S.HasMountedMagazine();
     for(int K:S.Pouches){Magazine|=FogStore::IsMag(K);Rounds+=FogStore::Rounds(K);}
     const int Pockets=FogStore::RigCells(S.Rank[3]);
     const int Room=Run?(Player->bHasPack?Bag->Capacity:0):S.Rank[1]?FogStore::PackSize(S.Rank[1])+V->Ledger.Tier*3+

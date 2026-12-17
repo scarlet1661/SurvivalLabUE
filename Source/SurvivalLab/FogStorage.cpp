@@ -281,5 +281,6 @@ float FFogEquipment::Load()const
         Adjustment+=Details[Slot].MassDelta();
     }
     for(int K:Pouches)Kg+=FogStore::Mass(K);
+    for(int K:{MainShell,ReserveShell})if(K>=0)Kg+=FogStore::Mass(K);
     return Kg+Adjustment;
 }

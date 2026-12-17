@@ -299,6 +299,22 @@ void AFogRun::EndRound(EFogOutcome Outcome)
             }
             Fog::Award(S,Me);
             Fog::PayLine(S,Me);
+            // Preserve the exact items, not a recipe that could consume a
+            // spare of the same type. Borrowed parts leave with their lender.
+            auto Out=Me.Worn;
+            for(int I=0;I<FogStore::WearSlots;++I)
+                if(Out.Rank[I]<0){Out.Rank[I]=0;Out.Details[I]={};}
+            if(Out.Rank[FogStore::Primary])
+                Out.MainShell=Me.bLoanMagazine?INDEX_NONE:Me.MountedSupply(FogStore::Primary);
+            if(Out.Rank[FogStore::OtherPrimary])
+                Out.ReserveShell=Me.bOtherLoan?INDEX_NONE:Me.OtherMagazine;
+            if(!Out.Rank[FogStore::Primary]&&Out.Rank[FogStore::OtherPrimary])Out.FlipPrimaries();
+            if(!Out.Rank[FogStore::Primary])Out.bSecondActive=false;
+            if(!S.Pending.Dress(Out))
+            {
+                S.bReceiptValid=false;
+                UE_LOG(LogTemp,Error,TEXT("FOG_RECEIPT could not restore worn pieces"));
+            }
             S.Pending.Credits+=S.Bonus;
             S.Pending.Best=FMath::Max(S.Pending.Best,Me.Value()+S.Bonus);
         }
@@ -325,6 +341,7 @@ bool AFogRun::Settle()
     if(S.bSaved)return true;
     if(!S.bReceiptValid){Voyage->Report=TEXT("有一件物资无法入账，未覆盖已保存的仓库。");return false;}
     S.bSaved=S.bPractice||Voyage->Commit(S.Pending);
+    if(S.bSaved&&!S.bPractice)Voyage->Selected=Voyage->Ledger.Outfit();
     if(S.bSaved&&!S.bPractice&&S.Outfit>=0&&Voyage->Ledger.Modules[S.Outfit]==0)Voyage->Module=-1;
     return S.bSaved;
 }

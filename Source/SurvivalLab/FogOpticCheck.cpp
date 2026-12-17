@@ -12,6 +12,7 @@
 #include "Engine/StaticMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Misc/CommandLine.h"
+#include "Kismet/GameplayStatics.h"
 
 #if !UE_BUILD_SHIPPING
 // Real model, render and input. Skip long walks between the two shipping
@@ -64,7 +65,7 @@ void ARidgeController::VisorBench()
     auto Receipt=[&]()
     {
         const auto Spec=L.PreferredPiece(Tool);
-        return L.Placed()&&L.SaveFormat()==8&&L.Expeditions==1&&L.Returns==1&&L.Count(Tool)==1&&
+        return L.Placed()&&L.SaveFormat()==9&&L.Expeditions==1&&L.Returns==1&&L.Count(Tool)==1&&
             Spec.Mod==1&&Spec.Sight==2&&L.Count(Window)==2&&L.Count(Far)==1&&
             L.Count(SpareTool)==1&&L.HasPiece(SpareTool,SpareSpec)&&L.Count(Full)==2&&L.Count(Supply(0,11))==1;
     };
@@ -76,7 +77,36 @@ void ARidgeController::VisorBench()
         if(Read)
         {
             if(East&&!OK(ViewDegrees==105&&!bCompass,TEXT("fresh process restores wide lens with hidden compass")))return;
-            if(!OK(V->Slot>=0&&Fit.Empty()&&Receipt(),TEXT("after closing the game, recover mounted and loose pieces exactly")))return;
+            const auto* File=V->Slot>=0?Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(V->Slot),0)):nullptr;
+            if(!OK(File&&Receipt(),TEXT("after closing the game, recover mounted and loose pieces exactly")))return;
+            if(File->Format<9)
+            {
+                if(!OK(Fit.Empty()&&!L.Wearing.Num(),TEXT("old profiles keep their stored gear on shelves without guessing a loadout")))return;
+            }
+            else
+            {
+                if(!OK(Fit.Rank[Primary]==1&&Fit.Rank[OtherPrimary]==3&&Fit.Details[OtherPrimary]==SpareSpec&&
+                    Fit.ViewStyle()==2&&Fit.MainShell==Full&&Fit.ReserveShell==Full&&Fit.Pouches==TArray<int32>{Supply(0,11)}&&
+                    Fit.PocketGrid().Tiles==L.Wearing.Pockets&&V->FitReady()&&!L.HasStored(Tool,Fit.Details[Primary])&&
+                    !L.HasStored(SpareTool,SpareSpec)&&!L.HasStored(Full,{})&&!L.HasStored(Supply(0,11),{}),
+                    TEXT("cold return keeps both mounted rifles, both full magazines and the partial in just one pocket")))return;
+                auto Empty=Fit;
+                Empty.MainShell=INDEX_NONE;
+                Empty.ReserveShell=WideMag;
+                const auto NoMagazineMass=Empty.Load();
+                if(!OK(Empty.PlannedMagazine(Primary)==INDEX_NONE&&Empty.PlannedMagazine(OtherPrimary)==WideMag&&
+                    Empty.LoadedRounds()==0&&Empty.HasMountedMagazine(),TEXT("absent feeding device and empty wide magazine remain distinct")))return;
+                Empty.MainShell=Supply(2,14,false,WideSize);
+                const auto HeavyMag=Empty.MainShell;
+                Empty.FlipPrimaries();
+                if(!OK(Empty.PlannedMagazine(OtherPrimary)==HeavyMag&&Empty.PlannedMagazine(Primary)==WideMag&&
+                    Empty.LoadedRounds()==14&&FMath::IsNearlyEqual(Empty.Load()-NoMagazineMass,Mass(HeavyMag),.001f),
+                    TEXT("both mounts retain extended shell, family, true round count and weight when swapped")))return;
+                auto Duplicated=Fit;
+                Duplicated.MainShell=Supply(0,11);
+                const auto Prior=L.Key();
+                if(!OK(!V->SetFit(Duplicated)&&Prior==L.Key(),TEXT("one partial magazine cannot be both in the rifle and a pocket")))return;
+            }
             if(!OK(V->Choose(Primary,1)&&Fit.ViewStyle()==2&&Fit.RifleStyle()==1,
                 TEXT("reequip the specific modified object after a cold start")))return;
             if(!OK(V->Choose(OtherPrimary,3)&&Fit.Details[OtherPrimary]==SpareSpec&&V->FitReady(),
@@ -89,7 +119,10 @@ void ARidgeController::VisorBench()
                 TEXT("detaching returns one unit without changing finish")))return;
             if(!OK(!FogService::Submit(*V,ETask::SetSight,Primary,0,INDEX_NONE,Before)&&L.Count(Far)==2&&
                 L.Revision==Before+1,TEXT("duplicate receipt cannot mint another item")))return;
-            EndBench();return;
+            if(File->Format<9){EndBench();return;}
+            V->MapId=int(East);
+            V->Expected=L.Revision;
+            Tap(EKeys::Enter);Advance(91);return;
         }
         if(Stage==0)
         {
@@ -223,6 +256,23 @@ void ARidgeController::VisorBench()
     }
     auto* Run=Fog();if(!Run||!Run->bReady||!PlayerCameraManager)return;
     auto& S=Run->R();auto& W=Run->Player();
+    if(Read)
+    {
+        if(Elapsed<.56f)return;
+        if(Stage==0&&!OK(!S.bPractice&&L.Revision==V->Expected+1&&L.Expeditions==2&&L.Returns==1&&
+            W.bHasPack&&W.Worn.Rank[Primary]==1&&W.Worn.Rank[OtherPrimary]==3&&W.Worn.Details[OtherPrimary]==SpareSpec&&
+            W.Worn.ViewStyle()==0&&W.Worn.RifleStyle()==1&&W.MountedSupply(Primary)==Full&&W.OtherMagazine==Full&&
+            W.Worn.Pouches==TArray<int32>{Supply(0,11)}&&!L.Count(Tool)&&!L.Count(SpareTool)&&!L.Count(Full)&&
+            !L.Count(Supply(0,11))&&!L.Wearing.Num(),TEXT("normal next deployment carries both magazines, sight change and spare once")))return;
+        if(Stage==0)
+        {
+            W.Charge=5;
+            Run->EndRound(EFogOutcome::Evacuated);Advance(1);return;
+        }
+        if(!OK(S.bSaved&&L.Returns==2&&V->Selected.MainShell==Supply(0,5)&&V->Selected.ReserveShell==Full&&
+            L.Count(Full)==1&&L.Count(Supply(0,5))==1,TEXT("a second extraction preserves partially spent rounds")))return;
+        EndBench();return;
+    }
     auto* Motion=Ch->GetCharacterMovement();
     auto Move=[&](const FVector& Place)
     {

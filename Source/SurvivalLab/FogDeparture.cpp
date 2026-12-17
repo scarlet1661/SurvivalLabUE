@@ -98,8 +98,8 @@ void ARidgeHUD::Departure(ARidgeController* PC)
     const auto& Gear=Me?Me->Worn:V->Selected;
     const bool HaveBag=Gear.Rank[1]!=0,HaveLink=Gear.Rank[0]!=0;
     const float G=Y+358;
-    int Ammo=Me?Me->Charge:Gear.Borrowed()?6:0;
-    bool Clip=Me?Me->bMagazine:Gear.Borrowed();
+    int Ammo=Me?Me->Charge+FogStore::Rounds(Me->OtherMagazine):Gear.Borrowed()?6:Gear.LoadedRounds();
+    bool Clip=Me?(Me->bMagazine||Me->OtherMagazine>=0):Gear.Borrowed()||Gear.HasMountedMagazine();
     for(int K:Gear.Pouches){Ammo+=FogStore::Rounds(K);Clip|=FogStore::IsMag(K);}
     const bool Short=HaveLink&&(!Ammo||!Clip);
     if(!Saved)

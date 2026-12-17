@@ -37,7 +37,8 @@ void ARidgeController::PickRow(int32 I)
         {
             if(V->Selected.Rank[FogStore::OtherPrimary])
             {
-                V->Selected.FlipPrimaries();
+                auto Fit=V->Selected;Fit.FlipPrimaries();
+                if(!V->SetFit(Fit))return;
                 SyncFitting();
             }
             else bEditOther=true;
@@ -311,7 +312,7 @@ bool ARidgeController::OutfitKey(FKey K)
         if(K==EKeys::X||K==EKeys::N||K==EKeys::F){CompareTier=0;bEditOther=false;}
         if(K==EKeys::X)Changed=V->ChooseSet();
         if(K==EKeys::F)Changed=V->Borrow();
-        if(K==EKeys::N){V->Selected=FFogEquipment{};V->Report.Reset();Changed=true;}
+        if(K==EKeys::N){Changed=V->SetFit({});if(Changed)V->Report=TEXT("已卸回仓库。");}
         if(Confirm||K==EKeys::One||K==EKeys::Two||K==EKeys::Three||K==EKeys::Z)
         {
             int Tier=K==EKeys::One?1:K==EKeys::Two?2:K==EKeys::Three?3:0;
@@ -340,7 +341,7 @@ bool ARidgeController::OutfitKey(FKey K)
             {
                 if(Changed||Fill>Shell||(Loose&&Shell!=12))continue;
                 const int Id=Supply(Type,Fill,Loose,Shell);
-                int Reserved=0;for(int C:V->Selected.Pouches)Reserved+=C==Id;
+                const int Reserved=V->Selected.Assigned(Id);
                 if(V->Ledger.Count(Id)>Reserved){Changed=V->AddSupply(Id);break;}
             }
         }
@@ -349,8 +350,9 @@ bool ARidgeController::OutfitKey(FKey K)
             auto& Items=V->Selected.Pouches;
             if(!Items.IsValidIndex(ReservePick)&&Items.Num()>1)
             {V->Report=TEXT("请先选中要取下的快取物品。");return true;}
-            V->Selected.RemovePocket(Items.IsValidIndex(ReservePick)?ReservePick:0);
-            ReservePick=INDEX_NONE;V->Report.Reset();Changed=true;
+            auto Fit=V->Selected;Fit.RemovePocket(Items.IsValidIndex(ReservePick)?ReservePick:0);
+            Changed=V->SetFit(Fit);
+            if(Changed){ReservePick=INDEX_NONE;V->Report.Reset();}
         }
         if(K==EKeys::O)Changed=V->Refill();
     }

@@ -74,7 +74,12 @@ void ARidgeController::ViewPage(EFogPage NewPage)
             {
                 const auto& Gear=V->Suspended()&&!V->Round.Runners.IsEmpty()?V->Round.Runners[0].Worn:V->Selected;
                 if(GoingBack)Ch->Dress(-1);
-                else Ch->DressOutfit(Gear,true,V->Suspended()&&!V->Round.Runners.IsEmpty()?V->Round.Runners[0].OtherMagazine:INDEX_NONE);
+                else if(V->Suspended()&&!V->Round.Runners.IsEmpty())
+                {
+                    const auto& PreviewOwner=V->Round.Runners[0];
+                    Ch->DressOutfit(Gear,true,PreviewOwner.OtherMagazine,PreviewOwner.MountedSupply(FogStore::Primary));
+                }
+                else Ch->DressOutfit(Gear,true);
             }
             if(PlayerCameraManager)PlayerCameraManager->UpdateCamera(0.f);
         }
@@ -378,7 +383,17 @@ bool ARidgeController::FogKey(FKey K)
         if(Back){ViewPage(EFogPage::Field);return true;}
         if(Ok){Deploy();return true;}
         if(K==EKeys::P){ViewPage(EFogPage::Settings);return true;}
-        if(K==EKeys::V){CycleAppearance();Ch->DressOutfit(V->Suspended()?V->Round.Runners[0].Worn:V->Selected,true,V->Suspended()?V->Round.Runners[0].OtherMagazine:INDEX_NONE);return true;}
+        if(K==EKeys::V)
+        {
+            CycleAppearance();
+            if(V->Suspended()&&!V->Round.Runners.IsEmpty())
+            {
+                const auto& PreviewOwner=V->Round.Runners[0];
+                Ch->DressOutfit(PreviewOwner.Worn,true,PreviewOwner.OtherMagazine,PreviewOwner.MountedSupply(FogStore::Primary));
+            }
+            else Ch->DressOutfit(V->Selected,true);
+            return true;
+        }
         if(V->Suspended())return true;
         if(K==EKeys::M){ViewPage(EFogPage::LinePlan);return true;}
         if(K==EKeys::D)

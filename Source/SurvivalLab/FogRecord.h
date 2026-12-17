@@ -87,11 +87,34 @@ struct FFogCabinSave
     FString Digest()const;
 };
 
+// These pieces still count as property, but never occupy a second warehouse
+// cell. Gear.Cell addresses a mount. Pocket cells use the real carried grid.
+USTRUCT()
+struct FFogLoadout
+{
+    GENERATED_BODY()
+    UPROPERTY(SaveGame) TArray<FFogTile> Gear;
+    UPROPERTY(SaveGame) TArray<FFogTile> Pockets;
+    UPROPERTY(SaveGame) int32 Hand=-2;
+    UPROPERTY(SaveGame) int32 Back=-2;
+    UPROPERTY(SaveGame) bool bSecondActive=false;
+    int32 Count(int32 K)const;
+    int32 Num()const{return Gear.Num()+Pockets.Num()+int32(Hand>=0)+int32(Back>=0);}
+    FString Digest()const;
+    bool Restore(FFogEquipment& Out)const;
+    FFogTile* At(int32 Mount);
+};
+
 USTRUCT()
 struct FFogLedger
 {
     GENERATED_BODY()
     UPROPERTY(SaveGame) FFogCabinSave Cabin;
+    UPROPERTY(SaveGame) FFogLoadout Wearing;
+    bool HasStored(int32 K,const FFogSpec& State)const;
+    void Unwear();
+    bool Dress(const FFogEquipment& Clothes);
+    FFogEquipment Outfit()const;
     UPROPERTY(SaveGame) int32 Revision=0;
     UPROPERTY(SaveGame) int32 Credits=1800;
     UPROPERTY(SaveGame) int32 Expeditions=0;
@@ -121,7 +144,7 @@ struct FFogLedger
     bool LastPart(int32 K)const;
     FFogLedger(){Stock.Init(0,Fog::Slots);Completed.Init(0,Fog::Guilds);Modules.Init(0,Fog::Devices);Equipment.Init(0,FogStore::Parts-FogStore::Gear);Parts.Init(0,FogStore::Plates-FogStore::Parts);Supplies.Init(0,FogStore::Owned-FogStore::Plates);}
     int32 Standing()const;
-    int32 SaveFormat()const{return 8;}
+    int32 SaveFormat()const{return 9;}
     FString V5Key()const;
     bool HasPiece(int32 K,const FFogSpec& State)const;
     bool Withdraw(int32 K,const FFogSpec& State=FFogSpec{});
@@ -134,7 +157,7 @@ struct FFogLedger
     int32 Count(int32 K)const;
     int32 Total()const;
     TArray<int32> Contents()const;
-    int32 Waiting()const{return Total()-Shelves.Num();}
+    int32 Waiting()const{return Total()-Shelves.Num()-Wearing.Num();}
     int32 OverflowKind()const;
     bool Placed()const;
     void Arrange(bool Sort=false);
@@ -143,7 +166,7 @@ struct FFogLedger
     int32 SparePatch()const{return LineRuns>=3?1:0;}
     FString OldKey()const;
     bool Valid()const;
-    FString Key(int32 Version=8)const;
+    FString Key(int32 Version=9)const;
     int32 Value()const;
     int32 Quantity()const;
 };
@@ -504,6 +527,7 @@ public:
     bool Trade(int32 K,int32 Index=INDEX_NONE);
     bool Sort();
     bool FitReady()const;
+    bool SetFit(FFogEquipment Next);
     bool Refill(int32 Preferred=INDEX_NONE);
     TWeakObjectPtr<AFogRun> ActiveRun;
     bool bLoaded=false,bWriteBlocked=false,bPractice=false,bBackToCamp=true;

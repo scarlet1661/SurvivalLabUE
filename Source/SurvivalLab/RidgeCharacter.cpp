@@ -37,6 +37,15 @@ ARidgeCharacter::ARidgeCharacter(const FObjectInitializer& O):
 void ARidgeCharacter::BindAppearance()
 {
     auto* BodyMesh=GetMesh();
+    // Training and expeditions use the same rig, finger shapes and bare head.
+    // The rescue mannequin and the optional skin have their own mesh.
+    if(!bMannequin&&!IsSilver())
+    {
+        if(!PatrolMesh)
+            PatrolMesh=LoadObject<USkeletalMesh>(nullptr,TEXT("/Game/Ridge/Trail/SK_PatrolBase.SK_PatrolBase"));
+        if(ensure(PatrolMesh&&BodyAsset&&PatrolMesh->GetSkeleton()==BodyAsset->GetSkeleton()))
+            BodyAsset=PatrolMesh;
+    }
     IrisSurface=nullptr;WornMask=-2;
     BodyMesh->ClearMorphTargets();
     BodyMesh->EmptyOverrideMaterials();
@@ -54,7 +63,7 @@ bool ARidgeCharacter::SetSilverLook(bool bEnable)
     if(bMannequin||GetNetMode()!=NM_Standalone||!BodyAsset)return false;
     if(IsSilver()==bEnable)return true;
     USkeletalMesh* Base=GetClass()->GetDefaultObject<ARidgeCharacter>()->BodyAsset;
-    USkeletalMesh* Next=bEnable?SilverLook.LoadSynchronous():Base;
+    USkeletalMesh* Next=bEnable?SilverLook.LoadSynchronous():(PatrolMesh?PatrolMesh.Get():Base);
     if(!Base||!Next||Base->GetSkeleton()!=Next->GetSkeleton()||
        (bEnable&&(!Next->FindMorphTarget(TEXT("Blink"))||Next==Base)))
     {

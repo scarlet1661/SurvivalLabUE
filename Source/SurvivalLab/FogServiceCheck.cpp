@@ -165,7 +165,7 @@ void ARidgeController::ServiceBench()
     auto Returned=[&]()
     {
         const auto Armor=L.PreferredPiece(Jacket);
-        return L.SaveFormat()==8&&L.Placed()&&!L.Waiting()&&L.Returns==1&&L.Expeditions==1&&
+        return L.SaveFormat()==9&&L.Placed()&&!L.Waiting()&&L.Returns==1&&L.Expeditions==1&&
             L.Count(Jacket)==1&&Armor.Wear>0&&Armor.Front.Rank==1&&Armor.Front.Wear==11&&
             Armor.Back.Rank==2&&Armor.Back.Wear==11&&L.Count(Plates)==0&&L.Count(Plates+1)==0&&
             L.Count(Cap)==1&&L.PreferredPiece(Cap).Wear==14&&L.Count(Unit)==1&&L.PreferredPiece(Unit).Mod==2&&
@@ -179,7 +179,23 @@ void ARidgeController::ServiceBench()
         const auto& Coat=Fit.Details[Vest];
         if(FParse::Param(Cmd,TEXT("RidgeServiceRead")))
         {
-            if(!Done(Page==EFogPage::Depot&&Fit.Empty()&&Returned(),TEXT("cold process reads every separate worn part without auto-equipping")))return;
+            const auto* File=V->Slot>=0?Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(V->Slot),0)):nullptr;
+            if(!Done(Page==EFogPage::Depot&&File&&Returned(),TEXT("cold process reads every separate worn part")))return;
+            if(File->Format<9)
+            {
+                if(!Done(Fit.Empty()&&!L.Wearing.Num(),TEXT("legacy outfit stays in storage")))return;
+            }
+            else
+            {
+                if(!Done(Fit.Rank[Vest]==1&&Fit.Rank[Helmet]==1&&Fit.Rank[Primary]==1&&Coat.Front.Wear==11&&
+                    Coat.Back.Wear==11&&Fit.Details[Helmet].Wear==14&&Fit.RifleStyle()==2&&V->FitReady(),
+                    TEXT("cold process restores actual damaged equipment, plates and weapon without choosing again")))return;
+                if(!Done(V->Choose(Helmet,0)&&!Fit.Rank[Helmet]&&L.Shelves.ContainsByPredicate([Cap](const auto& T)
+                    {return T.Kind==Cap&&T.State.Wear==14;})&&L.Count(Cap)==1,TEXT("manual unequip transfers one worn helmet to a real shelf")))return;
+                V->bLoaded=false;V->Load();
+                if(!Done(!V->bWriteBlocked&&!Fit.Rank[Helmet]&&Fit.Rank[Vest]==1&&Coat.Front.Wear==11&&
+                    L.Count(Cap)==1,TEXT("manual removal is durable across a profile reload")))return;
+            }
             if(!Done(V->Choose(Vest,1)&&V->Choose(Helmet,1)&&V->Choose(Primary,1)&&V->Sort()&&
                 Coat.Front.Wear==11&&Coat.Back.Wear==11&&Fit.Details[Helmet].Wear==14&&Fit.RifleStyle()==2,
                 TEXT("sorting, reselecting and wearing do not reset any condition")))return;
@@ -553,7 +569,9 @@ void ARidgeController::ServiceBench()
     auto ExchangeJacket=[&]()
     {
         using namespace FogProbe;
-        if(!Render){Tap(EKeys::Enter);return true;}
+        // The previous transfer selected the equipped object. Select the
+        // actual incoming copy again, just as the pointer path does.
+        if(!Render){PickRow(Jacket);Tap(EKeys::Enter);return true;}
         const auto* T=H->SearchBoard.Tiles.FindByPredicate([&](const auto& It){return It.Kind==Jacket;});
         if(!T)return false;
         for(const auto& B:H->Buttons)if(B.Key==EKeys::BackSpace&&B.Index==Vest)
