@@ -1,116 +1,242 @@
-"""Editable, shared field-supply miniatures. Blender 5.2 in background mode."""
+"""Field medical stock, in centimetres. Blender builds both hand props and the
+inventory's orthographic captures from these individual, material-coloured parts.
+Run with Blender --background --python Tools/remedy_mesh.py -- Import.
+"""
 from pathlib import Path
-import sys, json, math
-sys.path.insert(0,str(Path(__file__).resolve().parent))
-from field_mesh import dst,box,chamfer,pipe,beam,export,files
+import sys
+import json
+from math import cos, sin, pi
 
-paper='d7d2ba'
-linen='bbb79f'
-green='586452'
-char='323836'
-black='151e1e'
-teal='4f8683'
-red='984333'
-ochre='bf884e'
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from field_mesh import dst, box, chamfer, pipe, beam, face, dye, export, files
 
-def badge(x,y,z,w,paint):
-    for a,b in [(1,.32),(.32,1)]:
-        box((x,y,z),(.095,w*a,w*b),paint)
+# Shared, low-chroma supply issue. A shape code survives a monochrome capture.
+ivory, ink, soot, steel = 'e1dfd3', '292d2c', '191c1c', '929793'
+strap, flax, nickel, foil = '4b524c', 'b9b9ab', 'a2a8a6', 'c7cbc5'
+cloth, metal = 'Rubber', 'Enamel'
 
-def code(x,y,z,w,paint):
-    for i,m in enumerate([.93,.75,1,.4]):
-        box((x,y+w*(m-1.)*.5,z-i*.41),(.082,w*m,.18),paint)
 
-# Roll-up fabric splint with stitched seams and two webbing bands.
-for i in range(-3,4):
-    chamfer((.13*i*i,1.09*i,0),(3.1,1.04,15-.16*i*i),green,'Rubber',.27)
-for z in (-4.7,4.7):
-    chamfer((.5,0,z),(4.35,8.6,1.52),char,'Rubber',.52)
-    chamfer((-1.98,-2.2,z),(.66,2.37,1.82),linen,'Enamel',.17)
-    box((-2.34,-2.2,z),(.24,1.2,1.44),black)
-box((-1.59,.2,0),(.3,3.45,3.45),linen)
-badge(-1.77,.2,0,2.35,green)
-export("SM_SplintRoll")
+def label(x,y,z,w,h,base,code=0):
+    """Fabric batch tag. Keep the large identifying bars readable in the rig."""
+    box((x,y,z),(.11,w,h),base,cloth)
+    shade=ink if base in (ivory,flax,foil,nickel) else ivory
+    for i in range(2):
+        box((x-.072,y+w*.127,z+h*(.23-.20*i)),(.044,w*(.48-.13*i),h*.087),shade)
+    for i in range(6):
+        box((x-.073,y+(.04+.062*i)*w,z-h*.265),(.044,w*(.036 if (5*i+code)%3 else .015),h*.18),shade)
+    for i in range(code+1):
+        box((x-.077,y-w*.274,z+(.24-.16*i)*h),(.04,w*.2,.092*h),shade)
 
-# Two offset gauze rolls and a crimped tail.
-for y,z,r in ((-1.6,.9,3.8),(3.4,-.7,2.55)):
-    x=0 if y<0 else -3.76
-    pipe((x,y,z-3),(x,y,z+4),r,paper,'Rubber',30)
-    for j in range(12):
-        t=z-2.91+j*.599
-        pipe((x,y,t),(x,y,t+.19),r+.02,linen,'Rubber',30)
-    for j,hue in enumerate((linen,paper,linen,paper,char)):
-        pipe((x,y,z+4+j*.03),(x,y,z+4.035+j*.03),r*(1.-.184*j),hue,'Rubber',30)
-    pipe((x,y,z-1),(x,y,z+1.43),r+.13,teal,'Rubber',30)
-box((-4.1,-3,-2.54),(.25,5.8,2.33),linen,'Rubber')
-export("SM_Gauze")
 
-chamfer((0,0,0),(4.28,8.91,11.52),red,'Rubber',1.02)
-for x in (-2.14,2.14):
-    box((x,0,0),(.13,7.71,8.77),'b9553c','Rubber')
-    badge(x*1.07,0,1.05,4.83,paper)
-    code(x*1.07,.45,-2.15,4.1,paper)
-for z in (-5.13,5.13):
-    box((0,0,z),(4.87,9.34,1.56),char,'Rubber')
-    box((-2.4,0,z),(.18,8.96,.38),ochre,'Rubber')
-beam((0,-2,5.8),(0,-2,7.2),.6,.9,black)
-beam((0,2,5.8),(0,2,7.2),.6,.9,black)
-beam((0,-2.44,7.2),(0,2.44,7.2),.58,.7,black)
-export("SM_StopCase")
+def stitch(x,y,z,w,c,axis=1):
+    count=max(2,int(w/.51))
+    for i in range(count):
+        d=w*((i+.5)/count-.5)
+        box((x,y+axis*d,z+(1-axis)*d),(.07,.056+axis*.26,.056+(1-axis)*.26),c,cloth)
 
-chamfer((0,0,0),(.65,7.9,10.1),'7a8b8a','Enamel',.2)
-for j in (-1,0,1):
-    for k in (-1,0,1,2):
-        z=k*2.28-1.
-        pipe((-.28,j*2.46,z),(-.86,j*2.46,z),.94,'aeb7b8','Enamel',16,.76)
-        pipe((-.86,j*2.46,z),(-.92,j*2.46,z),.67,paper if k!=2 else ochre,'Rubber',16)
-        box((-.94,j*2.46,z),(.035,1.05,.089),linen)
-export("SM_Lozenge")
 
-chamfer((0,0,0),(4.4,12,13.1),'766748','Rubber',1.18)
-for j in range(3):
+def turn(y,sections,n=24):
+    # Profile rings for bottle shoulders, flanges and tamper bands.
+    for a,b,r,t,c in sections:
+        pipe((0,y,a),(0,y,b),r,c,metal,n,t)
+
+
+def lid(y,start,r,h,c):
+    turn(y,[(start-.31,start-.06,r*.94,r*.94,soot),(start,start+h,r,r,c),
+            (start+h,start+h+.15,r,r*.86,c)])
+    for i in range(24):
+        a=i*pi/12
+        pipe((r*cos(a),y+r*sin(a),start+.09),(r*cos(a),y+r*sin(a),start+h-.08),
+             .057,dye(c,1.13),cloth,5)
+
+
+def pack(width,height,thick,shade):
+    # Puffed flexible package. Crimps collapse to a sealed edge at the corners.
     for side in (-1,1):
-        box((0,0,side*(6.4+j*.42)),(1.71-j*.5,12.38,.35),green,'Rubber')
-box((-2.29,0,0),(.24,10.11,10.24),'baa076','Rubber')
-box((-2.46,0,2.74),(.29,10.23,2.85),char,'Rubber')
-for i in (-1,0,1):
-    beam((-2.66,i*1.8-.94,2),(-2.66,i*1.8+.4,3.5),.42,.36,linen)
-code(-2.51,1.1,-.38,6.5,char)
-box((-2.49,-2.,-3.55),(.1,2.2,1.52),red)
-export("SM_SeaRation")
+        def sample(i,j):
+            y=i/8-1
+            z=j/7-1
+            belly=max(0,1-abs(y)**6)**.39 * max(0,1-abs(z)**7)**.42
+            wrinkle=.084*sin(25*y+10*z)*abs(z)**2+.049*cos(13*z+4*y)*abs(y)
+            x=side*belly*thick*(1+wrinkle)*.5
+            return (x,y*width*.5,z*height*.5)
+        for i in range(16):
+            for j in range(14):
+                p=[sample(i,j),sample(i+1,j),sample(i+1,j+1),sample(i,j+1)]
+                face(p[::side],dye(shade,.95+.052*sin(i*19+j*4)),cloth)
+        for n in range(4):
+            box((0,0,side*(height*.5+.12*n)),(.13,width-.21*n,.115),dye(shade,.85 if n%2 else 1.17),cloth)
 
-chamfer((0,0,0),(2.94,5.68,8.23),paper,'Rubber',.17)
-for z in (-3.36,3.02):
-    box((0,0,z),(3,5.75,1.25),red)
+
+# 01 Folded splint. Ribbed composite strips, padded sides, two retention straps.
+for y in (-3.21,-2.14,-1.07,0,1.07,2.14,3.21):
+    chamfer((y*y*.047,y,0),(3.36,1.05,18.2-.17*y*y),strap,cloth,.36)
+    chamfer((y*y*.047-1.67,y,.02),(.21,.6,17.46-.17*y*y),steel,metal,.095)
+for z in (-5.8,5.8):
+    chamfer((.20,0,z),(4.49,8.42,2.06),ink,cloth,.71)
+    stitch(-2.06,0,z+.64,7.1,flax)
+    chamfer((-2.27,1.55,z),(.68,2.48,2.21),nickel,metal,.21)
+    box((-2.59,1.55,z),(.18,1.23,1.57),soot)
+    box((-2.68,1.68,z),(.21,.32,1.87),flax)
+label(-1.89,.0,.12,4.9,3.65,ivory,1)
+export('SM_SplintRoll')
+
+# 02 Dressing. Exposed winding and loose pull flap on a short fabric roll.
+for j in range(21):
+    h=-3.67+.351*j
+    pipe((0,0,h),(0,0,h+.36),3.32+.026*sin(j),ivory if j%3 else foil,cloth,30)
+for j in range(6):
+    pipe((0,0,3.702+j*.028),(0,0,3.735+j*.028),3.3-.52*j,flax if j%2 else ivory,cloth,30)
+pipe((0,0,3.86),(0,0,3.91),.59,ink,cloth,24)
+pipe((0,0,-1.82),(0,0,1.84),3.43,strap,cloth,32)
+label(-3.42,0,.03,3.61,2.49,flax)
+beam((-2.31,-2.48,.1),(-2.48,-5.05,-1.28),1.83,.26,ivory,cloth)
+beam((-2.48,-5.05,-1.28),(-1.59,-5.89,-2.23),1.82,.24,flax,cloth)
+export('SM_Gauze')
+
+# 03 Compression wrap in a square tear-open sleeve. Woven pull loop.
+pack(11.4,10.7,3.9,'4d524c')
+chamfer((-2.03,0,0),(.4,8.7,6.4),ink,cloth,.12)
+for i in (-1,1):
+    beam((-2.34,i*3.6,2.41),(-2.34,i*2.04,1.32),.64,.15,ivory)
+    beam((-2.34,i*3.6,.23),(-2.34,i*2.04,1.32),.64,.15,ivory)
+label(-2.29,0,-1.37,6.92,1.8,flax,2)
+for j in (-.89,.89):
+    beam((0,j,5.41),(-.4,j,7.12),.65,.54,flax,cloth)
+box((-.4,0,7.12),(.68,2.32,.53),flax,cloth)
+export('SM_StopCase')
+
+# 04 Perforated foil, one cavity peeled open, scored tablets.
+chamfer((0,0,0),(.3,6.46,10.31),nickel,metal,.18)
+for i in (-1,1):
+    for j in range(4):
+        y=i*1.52
+        z=j*2.32-3.6
+        for x,d,r,t,c in ((-.135,-.33,1.13,1.06,foil),(-.33,-.7,1.03,.91,steel),
+                          (-.7,-.9,.91,.81,ivory)):
+            pipe((x,y,z),(d,y,z),r,c,metal,20,t)
+        if i==-1 and j==3:
+            pipe((-.9,y,z),(-.96,y,z),.75,ink,metal,12)
+            box((-1.03,y,z+.61),(.15,1.26,.37),foil)
+        else:
+            box((-.932,y,z),(.076,1.44,.092),steel)
+for i in range(23):
+    box((-.21,0,.42*(i-11)),(.065,.073,.233),ink)
+export('SM_Lozenge')
+
+# 05 Ship ration. Wide gusseted foil with double edge seals and folding utensil.
+pack(17.92,10.23,4.12,'807b69')
+label(-2.18,0,-1.12,12.72,3.89,flax,3)
+box((-2.20,0,2.12),(.17,12.8,2.1),ink,cloth)
+for y in (-1.75,0,1.75):
+    beam((-2.33,y-.63,1.54),(-2.33,y+.43,2.74),.47,.31,ivory)
+for i in range(13):
+    box((-.51,-8.73,i*.68-4.1),(.14,.39,.43),flax)
+export('SM_SeaRation')
+
+# 06 Plain deck issue. Creased paper, foil edge and broken top.
+chamfer((0,0,0),(2.75,5.94,8.6),flax,cloth,.15)
+box((0,0,2.69),(2.96,6.05,1.28),strap)
+box((0,0,-3.37),(2.97,6.1,.89),ink)
+chamfer((0,0,4.37),(2.52,5.72,.36),foil,metal,.098)
+for i in (-1,1):
+    for j in range(5):
+        y=-2.22+1.11*j
+        end=5.+.28*sin(j*8.2+i)
+        pipe((i*.54,y,4.46),(i*.54,y,end),.5,'ae9f84',cloth,14)
+        pipe((i*.54,y,end),(i*.54,y,end+.08),.43,ivory,cloth,14)
+label(-1.47,0,-.39,5.1,3.62,ivory,1)
+export('SM_PaperPack')
+
+# 07 Dark narrow-necked bottle, cork ring and canvas sling.
+turn(0,[(-9,-8.57,2.97,3.39,'393531'),(-8.57,2.13,3.39,3.39,'4a4034'),
+        (2.13,3.3,3.39,2.98,'4d4338'),(3.3,4.6,2.98,1.44,'554939'),
+        (4.6,5.,1.44,1.12,'433c31'),(5.,8.8,1.12,1.12,'433c31'),
+        (-5.6,.7,3.44,3.44,flax),(-4.16,-2.35,3.47,3.47,strap)])
+lid(0,8.18,1.29,1.61,ink)
+label(-3.5,0,-.61,3.62,1.86,ivory,1)
 for j in range(4):
-    y=-1.98+j*1.34
-    pipe((0,y,4.1),(0,y,4.9+.32*(j%2)),.56,ochre,'Rubber',14)
-    pipe((0,y,4.92+.32*(j%2)),(0,y,5+.32*(j%2)),.4,linen,'Rubber',14)
-code(-1.52,.19,1.4,4,char)
-box((-1.51,0,-1.41),(.1,4.79,1.48),'5a5149')
-export("SM_PaperPack")
+    pipe((0,0,-7.8+j*.37),(0,0,-7.6+j*.37),3.46,soot,cloth,28)
+export('SM_Spirits')
 
-for low,hi,r,q,c in ((-8,-7,2.84,3.28,'37251e'),(-7,2.8,3.28,3.28,'60402e'),(2.8,4.54,3.28,1.24,'60402e'),(4.54,8.2,1.24,1.14,'503322'),(7.7,9,1.44,1.44,green),(-5,1,3.32,3.32,linen),(-2,.6,3.38,3.38,red)):
-    pipe((0,0,low),(0,0,hi),r,c,'Enamel',28,q)
-code(-3.36,.18,-2.65,1.61,char)
-export("SM_Spirits")
+# 08 Tamper-evident twin strip carton. The long capsules read differently to
+# the round scored tablets on the uncovered painkiller strip.
+chamfer((0,0,0),(3.52,9.74,7.86),ivory,cloth,.23)
+chamfer((-.022,-3.42,0),(3.64,2.58,7.95),strap,cloth,.16)
+label(-1.82,.71,1.23,5.24,3.16,ivory,2)
+box((-1.85,.23,-2.11),(.21,8.84,2.34),steel)
+for i in range(3):
+    y=-2.48+i*2.7
+    for a,b,c in ((-1.07,-.87,ink),(-.87,0,ink),(0,.84,ivory),(.84,1.07,ivory)):
+        pipe((-2.01,y+a,-2.09),(-2.01,y+b,-2.09),.28 if a<-1 else .54,c,metal,14,.28 if b>1 else .54)
+box((-.096,4.88,.49),(2.29,.15,5.4),flax)
+export('SM_VialSet')
 
-chamfer((0,0,0),(4.41,7.65,6.7),teal,'Rubber',.55)
-for y in (-1.83,1.83):
-    pipe((0,y,3.19),(0,y,4.76),1.64,paper,'Enamel',24,1.27)
-    pipe((0,y,4.76),(0,y,6),1.62,char,'Rubber',24)
-    pipe((0,y,6),(0,y,6.27),1.65,teal,'Rubber',24)
-box((-2.21,0,0),(.17,6.61,5.71),paper)
-badge(-2.35,-1.52,0,2.54,teal)
-code(-2.35,1.64,.58,2.41,teal)
-export("SM_VialSet")
+# 09 Auto-injector with retractable safety collar and recessed sight window.
+for x0,x1,r,r1,c in ((-8.58,-7.89,1.03,1.58,ink),(-7.89,-6.61,1.58,1.58,ink),
+                      (-6.61,-6.13,1.62,1.62,foil),(-6.13,4.83,1.42,1.42,flax),
+                      (4.83,5.26,1.54,1.72,steel),(5.26,7.92,1.73,1.73,strap),
+                      (7.92,8.44,1.73,1.25,ink)):
+    pipe((0,x0,0),(0,x1,0),r,c,metal,24,r1)
+for i in range(6):
+    pipe((0,5.62+i*.37,0),(0,5.73+i*.37,0),1.79,soot,cloth,24)
+box((-1.41,-.72,.06),(.28,7.69,1.12),ink)
+box((-1.57,-.21,.06),(.1,3.14,.5),foil)
+for i in range(5):box((-1.62,-3.94+i*.49,0),(.1,.13,.76),steel)
+beam((0,-1.,1.42),(0,6.22,2.22),.27,.95,steel)
+box((0,6.16,1.6),(1.61,.53,1.3),ink)
+export('SM_Ampoule')
 
-for a,b,r,c in ((-6.,4.,1.18,paper),(-3,3.02,1.24,ochre),(3.1,5.86,1.43,char),(-6.53,-4.6,1.37,char),(4.29,4.78,1.48,'b59458'),(-1.6,.34,1.32,char)):
-    pipe((0,0,a),(0,0,b),r,c,'Rubber',24)
-box((-1.05,-1.02,1.6),(.67,.58,6.49),char)
-for i in range(4):
-    box((0,0,3.5+i*.5),(2.34,2.34,.16),'555348')
-export("SM_Ampoule")
-assert len(files)==len(set(files))==9
+# 10 Water bottle with pressed-in flank, cap tether and stitched insulating cover.
+chamfer((0,0,-1.1),(6.53,10.8,17.6),steel,metal,2.3)
+chamfer((0,0,-2.5),(7.11,11.26,14.88),strap,cloth,1.73)
+turn(.53,[(7.4,8.53,2.,1.89,steel)])
+lid(.53,8.28,2.38,2.62,ink)
+for i in (-1,1):
+    chamfer((-3.46,i*3.6,-2.55),(.6,1.4,14.77),ink,cloth,.2)
+    stitch(-3.79,i*3.6,-2.7,13.6,flax,0)
+box((-3.69,0,-1.23),(.43,9.21,2.48),flax,cloth)
+box((-3.97,0,-1.25),(.18,2.19,2.94),ink)
+pipe((-4.06,0,-1.23),(-4.36,0,-1.23),.5,nickel,metal,16)
+for a,b in (((0,-3.31,6.9),(0,-4.63,9.4)),((0,-4.63,9.4),(0,-4.21,11.24)),
+            ((0,-4.21,11.24),(0,-1.72,10.24))):
+    beam(a,b,.41,.64,ink,cloth)
+export('SM_NavyFlask')
+
+# 11 Compact aid kit, clamshell webbing, recessed zip, a large double stripe
+# and a low-profile grab loop for recognition in the smallest single cell.
+chamfer((0,0,0),(7.,12.54,11.13),ink,cloth,1.36)
+for x in (-2.26,2.26):
+    chamfer((x,0,.04),(3.94,12.98,11.51),strap,cloth,1.61)
+for side in (-1,1):
+    for j in range(20):
+        box((0,side*6.34,4.93-j*.5),(.55,.34,.19),steel)
+    box((-4.17,4.4*side,0),(.51,1.45,9.28),ink,cloth)
+    stitch(-4.44,4.4*side,0,8.53,flax,0)
+chamfer((-4.32,0,.54),(.67,6.41,6.42),flax,cloth,.23)
+for side in (-1,1):
+    beam((-4.7,side*1.68-1.02,-1.54),(-4.7,side*1.68+1.02,2.71),.79,.6,ink)
+box((-4.25,0,-3.97),(.39,6.71,.79),steel)
+for a,b in (((0,-3.74,5.38),(0,-2.63,7.11)),((0,-2.63,7.11),(0,2.63,7.11)),
+            ((0,2.63,7.11),(0,3.74,5.38))):
+    beam(a,b,1.32,.44,ink,cloth)
+export('SM_FoldKit')
+
+# 12 Wash flask, pale shoulders, ruled sidewall, off-axis dispensing spout.
+chamfer((0,0,-1.77),(4.74,7.7,13.15),foil,cloth,1.37)
+turn(0,[(4.72,5.6,1.93,1.78,ivory)])
+lid(0,5.37,1.99,1.74,ink)
+turn(.13,[(7.16,8.68,.85,.65,ivory),(8.68,9.64,.72,.72,strap)])
+pipe((0,.13,9.46),(0,2.79,9.46),.32,strap,metal,14,.24)
+box((-2.39,.0,-1.48),(.18,6.05,6.83),ivory)
+box((-2.53,1.94,-1.48),(.18,1.61,6.73),strap)
+for j in range(7):
+    box((-2.69,1.75,-3.91+j*.8),(.1,1.13 if j%2==0 else .61,.14),ivory)
+label(-2.55,-1.16,-.75,3.34,4.,ink,3)
+for j in (-1,1):
+    box((0,0,j*5.27-1.74),(4.93,7.81,.42),steel)
+export('SM_WashFlask')
+
+assert len(files)==len(set(files))==12
 (dst/'remedies.json').write_text(json.dumps({'meshes':files},indent=2)+'\n',encoding='utf8')
 print('REMEDY_MESH_OK',len(files))
