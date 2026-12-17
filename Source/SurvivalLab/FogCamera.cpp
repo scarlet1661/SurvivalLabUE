@@ -36,7 +36,11 @@ void ARidgeCharacter::FaceRotation(FRotator Requested,float Dt)
     // finite turn rate, including on very large mouse or gamepad deltas.
     if(IsLocallyControlled()&&IsPlayerControlled()&&Dt>0&&!Transit.IsClimb()&&!bFitting)
     {
-        Requested.Yaw=FMath::FixedTurn(float(GetActorRotation().Yaw),float(Requested.Yaw),BodyTurnSpeed()*Dt);
+        const float Lead=FMath::Abs(float(FMath::FindDeltaAngleDegrees(GetActorRotation().Yaw,Requested.Yaw)));
+        const bool Prone=Stance==ERidgeStance::Prone;
+        const float CatchUp=FMath::SmoothStep(Prone?3.f:8.f,Prone?13.f:24.f,Lead);
+        const float Rate=FMath::Lerp(BodyTurnSpeed(),Prone?435.f:Stance==ERidgeStance::Low?680.f:845.f,CatchUp);
+        Requested.Yaw=FMath::FixedTurn(float(GetActorRotation().Yaw),float(Requested.Yaw),Rate*Dt);
     }
     Super::FaceRotation(Requested,Dt);
 }

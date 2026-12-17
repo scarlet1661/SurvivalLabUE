@@ -212,10 +212,10 @@ void ARidgeController::LostFocus()
     ResetHeld();SetCapture(false);
     if(auto* Run=Fog();Run&&Run->bReady&&Page==EFogPage::Field&&!bChangingWorld)ViewPage(EFogPage::Pause);
 }
-void ARidgeController::RegainFocus(){Bay->TrackFocus(true);MouseAccum=FVector2D::ZeroVector;CaptureTime=GetWorld()->GetTimeSeconds();}
+void ARidgeController::RegainFocus(){Bay->TrackFocus(true);MouseAccum=RemainingLook=FVector2D::ZeroVector;CaptureTime=GetWorld()->GetTimeSeconds();}
 void ARidgeController::SetCapture(bool On)
 {
-    MouseAccum=FVector2D::ZeroVector;CaptureTime=GetWorld()->GetTimeSeconds();
+    MouseAccum=RemainingLook=FVector2D::ZeroVector;CaptureTime=GetWorld()->GetTimeSeconds();
     bCaptured=On&&!bTesting&&!bMenu&&!bBag&&!bHelp&&Page==EFogPage::Field&&!bChangingWorld;
     if(!IsLocalController()||!GetWorld()->GetGameViewport())return;
     if(bTesting&&!(FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"))&&
@@ -272,7 +272,7 @@ void ARidgeController::ResetHeld()
     bFitDrag=false;
     bSprintLock=bTapSprint=bWDown=false;Forward=Side=0;LastW=-1;
     if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().Runners.IsEmpty())Run->Player().CountView.Stop();
-    MouseAccum=FVector2D::ZeroVector;Held.Reset();bMouseSpace=false;
+    MouseAccum=RemainingLook=FVector2D::ZeroVector;Held.Reset();bMouseSpace=false;
     if(auto* Ch=Runner())
     {
         Ch->bHoldingSpace=false;Ch->bFreeLook=false;Ch->bSingleAim=false;Ch->bClose=false;Ch->Modifiers(false,false,0,0,false);
@@ -302,6 +302,15 @@ void ARidgeController::ViewCycle()
 }
 bool ARidgeController::InputKey(const FInputKeyEventArgs& Params)
 {
+    // SceneViewport coalesces raw samples into one axis event. Only guard
+    // isolated recenter jumps while acquiring focus, never a whole swipe.
+    if(Params.Event==IE_Axis&&(Params.Key==EKeys::MouseX||Params.Key==EKeys::MouseY))
+    {
+        const float Value=FMath::Abs(Params.AmountDepressed);
+        const float Age=GetWorld()->GetTimeSeconds()-CaptureTime;
+        if(!FMath::IsFinite(Value)||(bCaptured&&Params.NumSamples<=1&&Age<.42f&&
+            Value>(Age<.07f?190.f:900.f)))return true;
+    }
     // Key bindings run on the next input tick. Sample the viewport at the
     // original events so short drags do not collapse to a click at release.
     if(!bCaptured&&(Params.Key==EKeys::LeftMouseButton||
@@ -458,45 +467,59 @@ void ARidgeController::ApplyAxes(float Dt)
 }
 void ARidgeController::UpdateRotation(float Dt)
 {
-    // UE clears RotationInput at the end of PlayerTick. Consume this frame's deltas
-    // before the normal camera manager updates and clamps the player viewpoint.
-    if(IsLocalController())
-    {
-        ApplyLook();
-        if(const auto* Ch=Runner();Ch&&Page==EFogPage::Field&&!bMenu&&!bBag&&!bHelp)
-        {
-            // Apply to the combined input before the engine consumes it.
-            // Never queue excess mouse movement for a subsequent frame.
-            const float Window=FMath::Clamp(Dt,0.f,.05f);
-            const float Turn=Ch->BodyTurnSpeed()*(Ch->bClose?.79f:1.f)*Window;
-            const float PitchRate=(Ch->bClose?167.f:259.f)*Window;
-            RotationInput.Yaw=FMath::Clamp(RotationInput.Yaw,-double(Turn),double(Turn));
-            RotationInput.Pitch=FMath::Clamp(RotationInput.Pitch,-double(PitchRate),double(PitchRate));
-            if(FMath::Abs(RotationInput.Yaw)>0.)
-            {
-                const double Lead=FMath::FindDeltaAngleDegrees(Ch->GetActorRotation().Yaw,GetControlRotation().Yaw);
-                const double Limit=Ch->Stance==ERidgeStance::Prone?19.:36.;
-                const double Delta=FMath::Clamp(Lead+RotationInput.Yaw,-Limit,Limit)-Lead;
-                RotationInput.Yaw=FMath::Clamp(Delta,FMath::Min(0.,RotationInput.Yaw),FMath::Max(0.,RotationInput.Yaw));
-            }
-        }
-    }
+    // Process relative input before PlayerTick consumes RotationInput.
+    if(IsLocalController())ApplyLook(Dt);
     Super::UpdateRotation(Dt);
 }
-void ARidgeController::ApplyLook()
+void ARidgeController::ApplyLook(float Dt)
 {
     auto* Ch=Runner();
-    const FVector2D Delta=MouseAccum;MouseAccum=FVector2D::ZeroVector;
-    if(!Ch||bBag||bHelp||bMenu||Page!=EFogPage::Field||bChangingWorld)return;
-    const float Age=GetWorld()->GetTimeSeconds()-CaptureTime;
-    if(!bCaptured||Age<.07f||Delta.Size()>(Age<.30f?115:460))return;
-    const auto Scaled=Delta.GetClampedToMaxSize(138.)*(.109*Sensitivity);
-    if(Ch->bFreeLook||Ch->bSingleAim)Ch->TurnHead(Scaled.X,Scaled.Y);
+    const FVector2D Counts=MouseAccum;
+    MouseAccum=FVector2D::ZeroVector;
+    if(!Ch||bBag||bHelp||bMenu||Page!=EFogPage::Field||bChangingWorld||!bCaptured||IsLookInputIgnored())
+    {
+        RemainingLook=FVector2D::ZeroVector;
+        return;
+    }
+    const bool Free=Ch->bFreeLook||Ch->bSingleAim;
+    if(Free!=bHeadTurn)RemainingLook=FVector2D::ZeroVector;
+    bHeadTurn=Free;
+    const double Window=FMath::Clamp(double(Dt),0.,.05);
+    // Preserve the integrated mouse travel across frame boundaries. Limit only
+    // the unpresented *angle*. A correction reverses immediately on that axis.
+    auto Step=[Window](double& Pending,double Degrees,double Rate,double Low,double High)
+    {
+        if(Pending*Degrees<0.)Pending=0.;
+        const double Requested=FMath::Clamp(Pending+Degrees,Low,High);
+        const double Applied=FMath::Clamp(Requested,-Rate*Window,Rate*Window);
+        const double Reserve=Rate*.18;
+        Pending=FMath::Clamp(Requested-Applied,-Reserve,Reserve);
+        return Applied;
+    };
+    const auto Degrees=Counts*(.109*Sensitivity);
+    const double Pitch=GetControlRotation().GetNormalized().Pitch;
+    if(Free)
+    {
+        const double X=Step(RemainingLook.X,Degrees.X,620.,-83.-Ch->FreeYaw,83.-Ch->FreeYaw);
+        const double Y=Step(RemainingLook.Y,Degrees.Y,490.,FMath::Max(-48.,-76.-Pitch)-Ch->FreePitch,
+            FMath::Min(50.,79.-Pitch)-Ch->FreePitch);
+        Ch->TurnHead(float(X),float(Y));
+        return;
+    }
+    const bool Prone=Ch->Stance==ERidgeStance::Prone;
+    const double Rate=(Prone?390.:Ch->Stance==ERidgeStance::Low?620.:780.)*(Ch->bClose?.79:1.);
+    if(Ch->Transit.IsClimb())RemainingLook.X=0.;
     else
     {
-        if(!Ch->Transit.IsClimb())AddYawInput(Scaled.X);
-        AddPitchInput(Scaled.Y);
+        const double Lead=FMath::FindDeltaAngleDegrees(Ch->GetActorRotation().Yaw,GetControlRotation().Yaw);
+        const double Stop=Prone?19.:36.;
+        const double Turn=Step(RemainingLook.X,Degrees.X,Rate,-180.,180.);
+        const double Shown=FMath::Clamp(Turn,FMath::Min(0.,-Stop-Lead),FMath::Max(0.,Stop-Lead));
+        RemainingLook.X=FMath::Clamp(RemainingLook.X+Turn-Shown,-Rate*.18,Rate*.18);
+        AddYawInput(float(Shown));
     }
+    AddPitchInput(float(Step(RemainingLook.Y,Degrees.Y,Ch->bClose?384.:560.,
+        FMath::Min(0.,-72.-Pitch),FMath::Max(0.,72.-Pitch))));
 }
 void ARidgeController::TickActor(float Dt,ELevelTick Kind,FActorTickFunction& Fn)
 {

@@ -147,7 +147,20 @@ def ear(s):
     longline('Outer helix',h,[(x,s*(7.35+.18*gauss((z-158.5)/2.1)),z) for x,z in path],.234,'b77c62',shell,9)
     longline('Antihelix',h,[(x,s*7.89,z) for x,z in [(-.91,157.04),(-1.67,158.14),(-1.68,159.24),(-1.06,160.09)]],.163,'b67b60',shell,8)
     oval('Tragus',h,(-.47,s*7.83,158.57),(.36,.19,.52),'af7257',shell,14,10)
+def balance_head(p):
+    # Keep the lower neck seam, eye line and attachment sockets. Shape the
+    # vault, jaw and cheekbones around the same sagittal plane on both sides.
+    x,y,z=p
+    skull_weight=smooth(144.1,149.6,z)
+    cheek=gauss((z-155.7)/4.9)
+    jaw=gauss((z-152.1)/3.1)*smooth(-2,4,x)
+    ear=1.-smooth(7.12,8.12,abs(y))
+    return (x+(.19*jaw-.09*cheek)*smooth(1.0,5.9,x),
+            y*(1.+skull_weight*(.018+.042*cheek+.022*jaw)*ear),
+            z-(z-159.85)*skull_weight*(.068+.034*smooth(160.,170.,z)))
+
 def make():
+    first=len(objects)
     section('01 / Uncovered head')
     # The first-person action camera sees the back of the head close up.
     # Loft the neck directly into the cranium. The rear profile meets the
@@ -193,3 +206,17 @@ def make():
         y=4.93*(u-.5)
         return plane(y,mouth(y)+.12*(v-.5)*(.35+.65*sin(pi*u)),.069)
     patch('Lip margin',h,mouth_line,48,4,'562f28',shell,finish=0)
+    # Apply the same continuous mapping to the eyelids, blink keys and
+    # mouth geometry, so a blink cannot expose the underlying eye surface.
+    for part in objects[first:]:
+        mesh=part.data
+        if mesh.shape_keys:
+            for shape in mesh.shape_keys.key_blocks:
+                for pt in shape.data:pt.co=balance_head(pt.co)
+            for v,base in zip(mesh.vertices,mesh.shape_keys.key_blocks[0].data):v.co=base.co
+        else:
+            for v in mesh.vertices:v.co=balance_head(v.co)
+        mesh.update()
+    assert 171.3<max(v.co.z for v in face_obj.data.vertices)<171.6
+    assert all(abs(balance_head((3,y,z))[1]+balance_head((3,-y,z))[1])<1e-6
+               for y in (0,2,4,6,8) for z in range(143,173))

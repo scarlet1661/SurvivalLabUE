@@ -14,12 +14,12 @@ void ARidgeController::Inject(FKey K,bool Down)
     FViewport* V=GetWorld()->GetGameViewport()?GetWorld()->GetGameViewport()->Viewport:nullptr;
     InputKey(FInputKeyEventArgs(V,FInputDeviceId::CreateFromInternalId(0),K,Down?IE_Pressed:IE_Released,Down?1.f:0.f,false,FPlatformTime::Cycles64()));
 }
-void ARidgeController::InjectLook(float X,float Y)
+void ARidgeController::InjectLook(float X,float Y,int32 Samples)
 {
     FViewport* V=GetWorld()->GetGameViewport()?GetWorld()->GetGameViewport()->Viewport:nullptr;
     auto Axis=[&](FKey K,float Value)
     {
-        InputKey(FInputKeyEventArgs(V,FInputDeviceId::CreateFromInternalId(0),K,Value,1.f/60,1,FPlatformTime::Cycles64()));
+        InputKey(FInputKeyEventArgs(V,FInputDeviceId::CreateFromInternalId(0),K,Value,1.f/60,Samples,FPlatformTime::Cycles64()));
     };
     Axis(EKeys::MouseX,X);Axis(EKeys::MouseY,Y);
 }
@@ -118,7 +118,48 @@ void ARidgeController::InputBench()
     else if(Stage==19&&Elapsed>.68)
     {
         Require(FMath::Abs(Ch->FreeYaw)<.05&&FMath::Abs(Ch->FreePitch)<.05,TEXT("freelook release eases to heading"));
-        Inject(EKeys::Escape,true);Advance();
+        // The same travel can arrive as one high-DPI event or many coalesced samples.
+        // It must survive both cases, including immediately after capture.
+        CaptureTime=GetWorld()->GetTimeSeconds();
+        InjectLook(640,90,16);KitMin=MaxZ;KitPeak=0;Advance(22);
+    }
+    else if(Stage==22||Stage==23)
+    {
+        const float Current=float(GetControlRotation().Yaw);
+        KitPeak=FMath::Max(KitPeak,FMath::Abs(FMath::FindDeltaAngleDegrees(KitMin,Current)));
+        KitMin=Current;
+        if(Elapsed<.27)return;
+        const float Angle=FMath::FindDeltaAngleDegrees(MaxZ,Current);
+        const float Limit=FMath::Min(36.05f,780.f*GetWorld()->GetDeltaSeconds()+.05f);
+        Require(FMath::Abs(Angle-(Stage==22?69.76f:0.f))<.06f&&KitPeak<=Limit&&RemainingLook.IsNearlyZero(),
+            FString::Printf(TEXT("fast sweep %d heading %.3f max step %.3f limit %.3f"),Stage,Angle,KitPeak,Limit));
+        if(Stage==22)
+        {
+            Require(FMath::Abs(GetControlRotation().GetNormalized().Pitch-10.246)<.06,TEXT("diagonal pitch retained independently"));
+            InjectLook(-640,-90);KitPeak=0;Advance();
+        }
+        else {InjectLook(1100,0);Advance();}
+    }
+    else if(Stage==24)
+    {
+        const float Angle=FMath::FindDeltaAngleDegrees(MaxZ,float(GetControlRotation().Yaw));
+        if(Angle<=.1f&&Elapsed<.08)return;
+        Require(Angle>0&&Angle<=36.05f&&RemainingLook.X>0,TEXT("1100 counts turn starts immediately within neck limits"));
+        KitMin=float(GetControlRotation().Yaw);InjectLook(-56,0);Advance();
+    }
+    else if(Stage==25&&Elapsed>.115)
+    {
+        const float Reverse=FMath::FindDeltaAngleDegrees(KitMin,float(GetControlRotation().Yaw));
+        Require(FMath::Abs(Reverse+6.104f)<.06f&&RemainingLook.IsNearlyZero(),
+            FString::Printf(TEXT("instant counterturn %.3f without residual spin"),Reverse));
+        InjectLook(760,0);Advance();
+    }
+    else if(Stage==26)
+    {
+        if(RemainingLook.X<=0&&Elapsed<.06)return;
+        Require(RemainingLook.X>0,TEXT("menu test interrupts active turn"));
+        MaxZ=GetControlRotation().Yaw;
+        Inject(EKeys::Escape,true);Advance(20);
     }
     else if(Stage==20&&Elapsed>.08)
     {

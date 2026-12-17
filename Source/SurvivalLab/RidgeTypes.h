@@ -173,7 +173,7 @@ struct FRidgePose
         const float Weight=MainContact(Side);
         const float PalmArc=4.f*Weight*(1.f-Weight);
         const FVector Main(-HandLead,Side*HandSideGap,HandRise);
-        const FVector BraceGrip(10.8,Side*5.28,1.18);
+        const FVector BraceGrip(13.6,Side*7.26,1.41);
         return FMath::Lerp(BraceGrip,Main,Weight)+FVector(0,Side*PalmArc*5.1,-PalmArc*5.8);
     }
     static FVector MagazineHome(){return FVector(8.23,0,-1.75);}

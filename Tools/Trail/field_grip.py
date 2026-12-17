@@ -29,7 +29,10 @@ def finger(s, tag, index, point, tube, piping, creases):
             a, b, c = ((22, 68, 112) if index == 3 else
                        (39 + 3*(2-index), 105 + 3*(2-index), 153 + 2*(2-index)))
         elif action == 'Cup':
-            a, b, c = (15 + 2*(3-index), 56 + 4*(3-index), 96 + 4*(3-index))
+            # Planted at the bottom left/right edge of the fore-end. Route
+            # each proximal phalanx under the web, then close around the
+            # opposite cheek. The index has farther to travel than the pinky.
+            a, b, c = [(30, 69, 94), (27, 75, 95), (23, 72, 96), (10, 56, 99)][index]
         elif action == 'Cradle':
             # Independent supporting hand. The index wraps around the side
             # with the other digits, rather than remaining on the trigger.
@@ -71,7 +74,7 @@ def finger(s, tag, index, point, tube, piping, creases):
 
 def thumb(s, tag, rest, body, seam):
     # The thumb opposes the fingers instead of following the finger curl.
-    for action, bend, roll in [('Grip', 42, 19), ('Cup', 20, -14), ('Cradle', -31, 17),
+    for action, bend, roll in [('Grip', 42, 19), ('Cup', 58, -42), ('Cradle', -31, 17),
                                ('Gather', 7, -49), ('ThumbPress', 54, -18)]:
         def sweep(t):
             # Keep the supporting thumb alongside the case at the proximal joint.

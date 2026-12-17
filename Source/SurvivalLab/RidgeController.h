@@ -37,7 +37,7 @@ public:
     void GateBench();
     void ContestBench();
     virtual void UpdateRotation(float Dt)override;
-    void ApplyLook();
+    void ApplyLook(float Dt);
     virtual void OnUnPossess() override;
     virtual void OnPossess(APawn* InPawn) override;
     UFUNCTION(BlueprintPure,Category=Ridge) ARidgeCharacter* Runner()const;
@@ -155,6 +155,8 @@ public:
     float Side=0;
     float CaptureTime=-1;
     FVector2D MouseAccum=FVector2D::ZeroVector;
+    FVector2D RemainingLook=FVector2D::ZeroVector;
+    bool bHeadTurn=false;
     TSet<FKey> Held;
     FDelegateHandle FocusLost, Reactivate;
     void LostFocus();
@@ -211,7 +213,7 @@ public:
     void BasinBench();
     void RouteBench(bool Profile);
     void Inject(FKey Button,bool Down);
-    void InjectLook(float X,float Y);
+    void InjectLook(float X,float Y,int32 Samples=1);
     TArray<float> FrameTimes;
     double ClockProbe=0;
     void Advance(int32 Next=-1);

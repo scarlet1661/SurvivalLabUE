@@ -292,12 +292,14 @@ void ARidgeController::MotionBench()
     case 18:
         if(Elapsed<.61)return;
         bCaptured=true;CaptureTime=GetWorld()->GetTimeSeconds()-.6f;
-        InjectLook(211,0);KitOrigin=Feet;Advance();break;
+        InjectLook(211,0);KitPeak=0;KitMin=0;KitOrigin=Feet;Advance();break;
     case 19:
+        KitPeak=FMath::Max(KitPeak,FMath::Abs(float(Yaw())-KitMin));KitMin=float(Yaw());
         if(Elapsed<.14)return;
-        if(!Check(FMath::Abs(Yaw())>.45f&&FMath::Abs(Yaw())<=13.76f&&
+        if(!Check(FMath::IsNearlyEqual(float(Yaw()),23.f,.08f)&&KitPeak<=FMath::Min(36.f,845.f*GetWorld()->GetDeltaSeconds()+.05f)&&
+            RemainingLook.IsNearlyZero()&&
             FMath::Abs(FRotator::NormalizeAxis(GetControlRotation().Yaw)-Yaw())<1.,
-            FString::Printf(TEXT("large look bounded with no deferred turn %.2f degrees"),Yaw())))return;
+            FString::Printf(TEXT("211 counts, bounded body step %.2f, settled %.2f degrees"),KitPeak,Yaw())))return;
         bCaptured=false;Stand(KitOrigin);Advance();break;
     case 20:
         if(Elapsed<.45)return;
@@ -332,6 +334,29 @@ void ARidgeController::MotionBench()
     case 28:
         if(Elapsed<.59)return;
         if(!Check(Velocity.Size()<.1&&FMath::Abs(P.ForwardLoad)<.1&&Voyage()->Ledger.Revision==0,TEXT("rest without personal writes")))return;
+        Inject(EKeys::Q,true);Advance(40);break;
+    case 40:
+    case 41:
+    {
+        if(Elapsed<.68)return;
+        const bool Right=Stage==41;
+        const double Direction=Right?1.:-1.;
+        const auto Lateral=[&](const FVector& Where){return Direction*FVector::DotProduct(Where-Feet,Ch->GetActorRightVector());};
+        const double Eye=Lateral(Ch->FieldEye());
+        const double Face=Lateral(Mesh->GetSocketLocation(TEXT("Head")));
+        const double Arm=Lateral(Mesh->GetSocketLocation(Right?TEXT("Forearm_R"):TEXT("Forearm_L")));
+        if(!Check(P.Lean*Direction>.97&&Eye>26&&Eye<39&&FMath::Abs(Face-Eye)<.8&&Arm<=Eye+5.5&&
+            (!Right||FMath::Abs(KitMin-Eye)<2.5),FString::Printf(TEXT("%s peek eye %.2f head %.2f elbow %.2f cm shoulder %.2f palm %.2f"),
+                Right?TEXT("right"):TEXT("left"),Eye,Face,Arm,Lateral(Mesh->GetSocketLocation(Right?TEXT("Arm_R"):TEXT("Arm_L"))),
+                Lateral(Mesh->GetSocketLocation(Right?TEXT("Hand_R"):TEXT("Hand_L"))))))return;
+        TakeFrame(Right?TEXT("motion-peek-r"):TEXT("motion-peek-l"));
+        if(!Right){KitMin=Eye;Inject(EKeys::Q,false);Inject(EKeys::E,true);Advance();break;}
+        Inject(EKeys::E,false);Advance();break;
+    }
+    case 42:
+        if(Elapsed<.58)return;
+        if(!Check(FMath::Abs(P.Lean)<.01&&FMath::Abs(FVector::DotProduct(Ch->FieldEye()-Feet,Ch->GetActorRightVector()))<1.,
+            TEXT("release returns face to stance without a sidestep")))return;
         EndBench();break;
     }
 }

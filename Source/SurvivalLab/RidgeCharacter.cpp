@@ -430,11 +430,9 @@ float ARidgeCharacter::BodyTurnSpeed()const
 void ARidgeCharacter::TurnHead(float YawDelta,float PitchDelta)
 {
     // The stop belongs to the neck. Never pass overflow to body rotation.
-    const float Budget=373.f*FMath::Min(.05f,GetWorld()->GetDeltaSeconds());
-    const auto Input=FVector2D(YawDelta,PitchDelta).GetClampedToMaxSize(Budget);
-    FreeYaw=FMath::Clamp(FreeYaw+float(Input.X),-83.f,83.f);
+    FreeYaw=FMath::Clamp(FreeYaw+YawDelta,-83.f,83.f);
     const float Pitch=float(GetControlRotation().GetNormalized().Pitch);
-    FreePitch=FMath::Clamp(FMath::Clamp(FreePitch+float(Input.Y),-48.f,50.f),-76.f-Pitch,79.f-Pitch);
+    FreePitch=FMath::Clamp(FMath::Clamp(FreePitch+PitchDelta,-48.f,50.f),-76.f-Pitch,79.f-Pitch);
 }
 FRotator ARidgeCharacter::WeaponHeading()const
 {

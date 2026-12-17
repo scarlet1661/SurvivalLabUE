@@ -116,7 +116,7 @@ namespace
             const float Dip=Step*(4.7f+1.7f*LandingWeight)+Run*(1.9f+1.36f*LandingWeight)+Fast*(2.1f+.85f*LandingWeight);
             const float Roll=-Push*(2.7f*Step+.6f*Fast)+P.Right*Step*2;
             FVector Hip(-9*Crouch-11*P.Slide-33*Low-3.4*Step+P.Impulse*1.4+5*Settle,
-                Reach*38+P.Lean*7+Push*Step*(2.75f-.53f*Fast)+P.Right*Step+3.8*Settle+1.9*P.Turn,
+                Reach*38+P.Lean*11.8+Push*Step*(2.75f-.53f*Fast)+P.Right*Step+3.8*Settle+1.9*P.Turn,
                 99.2f-Dip-43*Crouch-79*Low-61*P.Slide-14*P.Landing-10*P.Airborne-(13.2f-11.f*Crouch)*FMath::Abs(Reach));
             // Feet stay planted while the weight passes from one hip to the
             // other. Breathing, the eyes and the hands run on different beats.
@@ -134,7 +134,7 @@ namespace
                 return Ease((At-T)/.72f)-Ease((At-T-1.18f)/.93f);
             };
             const float Survey=Relax*(9.4f*Watch(2.55f)-12.4f*Watch(8.54f)+6.2f*Watch(15.24f));
-            Hip+=FVector(-.41f*RestBlend+.38f*Drift,Shift,-.84f*Relax+.39f*Breath*Relax);
+            Hip+=FVector(-.41f*RestBlend+.38f*Drift,Shift,1.12f*Quiet+.14f*Breath*Relax-.1f*FMath::Abs(Shift));
             Hip=FMath::Lerp(Hip,Wall.Hip,Up);
             Hip=FMath::Lerp(Hip,FVector(-14.,0.,18.6),P.Seat);
             Hip.Y+=P.FatigueLean*(3.+1.9*Push);
@@ -154,11 +154,12 @@ namespace
                     const double Span=FVector::DistSquared2D(Hip+Offset,P.Ankle[I]);
                     const double Roof=P.Ankle[I].Z+FMath::Sqrt(FMath::Max(0.,Leg*Leg-Span))-Offset.Z;
                     const double Excess=Hip.Z-FMath::Max(Roof,77.);
-                    if(Excess>-3.)Hip.Z-=Excess>3.?Excess:FMath::Square(Excess+3.)/12.;
+                    const double Soft=3.-2.57*Quiet;
+                    if(Excess>-Soft)Hip.Z-=Excess>Soft?Excess:FMath::Square(Excess+Soft)/(4.*Soft);
                 }
             }
             World[Pelvis]=FTransform(Pelvic*Rest[Pelvis].GetRotation(),Hip);
-            Carry(Spine,Turn(-6*P.Seat-14*Crouch-10*P.LowerLook*(1-Low)-.49f*Tilt-5*Low-18*ShoulderLead+8*P.Slide-.35f*BendUp,-Twist*.77f-.66f*Up*Wall.Twist,12*P.Lean+3*Reach-Roll*.6f-3*Step*P.Right+3.4f*P.SideLoad));
+            Carry(Spine,Turn(1.85f*Relax*Breath-6*P.Seat-14*Crouch-10*P.LowerLook*(1-Low)-.49f*Tilt-5*Low-18*ShoulderLead+8*P.Slide-.35f*BendUp,-Twist*.77f-.66f*Up*Wall.Twist,19*P.Lean+3*Reach-Roll*.6f-3*Step*P.Right+3.4f*P.SideLoad));
             const float Exchange=P.ReloadWeight();
             Carry(Chest,Turn(-8*Crouch-2.8f*Exchange-.33f*Tilt+Breath*1.1f-.22f*BendUp,-Twist*.89f-.63f*Up*Wall.Twist+P.WorkYaw*.35f-1.66f*Shift+.22f*Survey+
                 P.GripSide()*(P.Single*13.f+P.Cast*16.f-6.f*Exchange)-P.Turn*5,10*P.Lean+Reach*3+Roll*.33f+1.78f*Shift));
@@ -338,7 +339,7 @@ namespace
                 if(Present>0)
                 {
                     const FQuat Main=Turn(75,-Side,.2f*Side);
-                    const FQuat Other=FQuat::Slerp(Turn(3,Side*49,Side*103),
+                    const FQuat Other=FQuat::Slerp(Turn(3,Side*20,Side*100),
                         P.MagazineMotion().GetRotation()*Turn(86,-Side*2,-Side*2),P.HandContact());
                     const auto GripRotation=FQuat::Slerp(Other,Main,P.MainContact(Side));
                     Wrist=FQuat::Slerp(Wrist,P.LinkRotation.Quaternion()*GripRotation,
@@ -397,7 +398,9 @@ namespace
                     Wrist=FQuat::Slerp(Wrist,ChestTurn*Turn(17.f,-Side*79.f,-Side*44.f),P.ReturnPocket);
                 }
                 const auto Flat=Turn(0,0,-Side*81)*Turn(87,Side*4);
-                const auto ElbowPole=FMath::Lerp(FVector(-1,Side*(.22f+.7f*Low-.11f*Run+.48f*Present),-.74f-.39f*Present),FVector(-1,Side*.94f,.23f),Up);
+                // Tuck the elbow on the exposed side as the operator slices a corner.
+                const float Tuck=Ease(FMath::Max(0.f,Side*P.Lean))*(1.f-Low)*Present;
+                const auto ElbowPole=FMath::Lerp(FVector(-1,Side*(.22f+.7f*Low-.11f*Run+.48f*Present-(Device?1.61f:.78f)*Tuck),-.74f-.39f*Present-.26f*Tuck),FVector(-1,Side*.94f,.23f),Up);
                 const float Uncurl=Grip+(bFieldKit?.59f*Arc:0.f);
                 Pair(Arm,Elbow,Hand,Palm,ElbowPole,FQuat::Slerp(Wrist,Flat,Uncurl));
             }
