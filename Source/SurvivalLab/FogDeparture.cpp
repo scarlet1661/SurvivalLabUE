@@ -2,6 +2,7 @@
 #include "FogWorkshop.h"
 #include "RidgeCharacter.h"
 #include "FogRun.h"
+#include "FogCabin.h"
 #include "FogCareer.h"
 #include "FogStyle.h"
 #include "Misc/App.h"
@@ -34,8 +35,30 @@ void ARidgeHUD::Departure(ARidgeController* PC)
     const float Mid=Width*.5f, X=Mid-648.f, Y=(Height-768.f)*.5f;
     const float B=Mid+280.f, W=368.f;
     const auto Due=Saved?S.Paid:V->Fee();
-    // Keep the live actor and its shadow in the middle. Darken both wings even
-    // on wide monitors. The departure rail never covers the head or feet.
+    if(PC->bFitDrag&&CursorPos.X>=0&&CursorPos.Y>=0)PC->MoveFitDrag(CursorPos);
+    // A wall can push the ordinary third-person camera into the actor. In
+    // the cabin use the same clothed skeleton and fixed lens as the fitter.
+    // Once obstructed, keep this lens until leaving the page even if the
+    // pointer sweeps back through an unobstructed angle.
+    const auto* Ch=PC->Runner();
+    const auto Focus=Ch->FootPoint()+FVector(0,0,96);
+    bShelteredFit|=(PC->Quarters&&PC->Quarters->Inside())||FVector::DistSquared(Ch->LastCam,Focus)<FMath::Square(403.);
+    if(bShelteredFit)
+    {
+        Panel(0,0,Width,Height,Dark);
+        Wash(0,0,Width,Y+505,Dark,SteelPlate,true);
+        Wash(0,Y+505,Width,Height-Y-505,SteelPlate,Carbon,true);
+        for(int J=0;J<22;++J)
+        {
+            const float A=J/22.f;
+            const float Half=104.f*FMath::Sqrt(1.f-A*A);
+            Panel(Mid-Half,Y+652-J*.55f,2*Half,1.1f,Opacity(Dark,.52f*(1-A)));
+            Panel(Mid-Half,Y+652+J*.55f,2*Half,1.1f,Opacity(Dark,.52f*(1-A)));
+        }
+        FVector2D Pins[FogStore::Slots]{};
+        OutfitSubject(PC,Mid,Y+376,600,Pins);
+    }
+    // The ordinary training court retains its real shadow and orbit.
     Wash(0,0,X+364,Height,FogBlack,Opacity(Carbon,.95f));
     Wash(X+364,0,232,Height,Opacity(Carbon,.95f),Ghost);
     Wash(B-206,0,242,Height,Ghost,Opacity(Carbon,.95f));
@@ -165,7 +188,6 @@ void ARidgeHUD::Departure(ARidgeController* PC)
     ActionButton(B,Y+655,W,62,Saved?TEXT("Enter  继续行动"):Practice?TEXT("Enter  开始演练"):V->NeedsReport()?TEXT("Enter  枪匠报到"):TEXT("Enter  出击"),EKeys::Enter);
     if(!V->Report.IsEmpty())StatusBand(Mid-226,Y+87,452,V->Report,Warm);
     Buttons.Add({{Mid-223.,Y+92.},{446.,576.},EKeys::F12});
-    if(PC->bFitDrag&&CursorPos.X>=0&&CursorPos.Y>=0)PC->MoveFitDrag(CursorPos);
     const float Card=Y+675;
     if(PC->bFitDrag||Over(Mid-223,Y+92,446,576))
     {

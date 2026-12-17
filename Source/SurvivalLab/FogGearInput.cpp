@@ -57,6 +57,7 @@ void ARidgeController::PickRow(int32 I)
         {
             FitYaw=Behind?180.f:0.f;
         }
+        if(!HasFitDetail())bInspectFit=false;
         if(bInspectFit&&PlayerCameraManager)PlayerCameraManager->UpdateCamera(0);
     }
     if(!InFog())
@@ -129,18 +130,30 @@ void ARidgeController::MoveFitDrag(FVector2D At,bool Release)
     }
 }
 
+bool ARidgeController::HasFitDetail()const
+{
+    if(Page!=EFogPage::Loadout||!FMath::IsWithin(Choice,0,FogStore::Slots)||bEditOther)return false;
+    // The head itself is inspectable in the field, even without a helmet.
+    if(InFog()&&Choice>=FogStore::Helmet&&Choice<=FogStore::Mask)return true;
+    const auto* Ch=Runner();
+    return Ch&&Ch->WornMask>0&&(Ch->WornMask&(1<<Choice));
+}
+
 bool ARidgeController::InspectOutfit(FKey K)
 {
     if(K==EKeys::Y){PickRow(bEditOther?FogStore::Primary:FogStore::OtherPrimary);return true;}
     if(K==EKeys::MouseScrollUp||K==EKeys::MouseScrollDown)
     {
-        if(const auto* HUD=Cast<ARidgeHUD>(GetHUD());HUD&&(bFitDrag||HUD->Over(HUD->Width*.5f-227,(HUD->Height-768)*.5f+75,454,596)))
-        {bInspectFit=K==EKeys::MouseScrollUp;return true;}
+        // A mouse wheel pulse during an orbit must never change the lens.
+        if(bFitDrag)return true;
+        if(const auto* HUD=Cast<ARidgeHUD>(GetHUD());HUD)
+            for(const auto& Hit:HUD->Buttons)if(Hit.Key==EKeys::F12&&HUD->Over(Hit.P.X,Hit.P.Y,Hit.Size.X,Hit.Size.Y))
+            {bInspectFit=K==EKeys::MouseScrollUp&&HasFitDetail();return true;}
     }
     if(K==EKeys::Home||K==EKeys::C)
     {
-        if(K==EKeys::Home){bFitDrag=false;FitYaw=0;}
-        else bInspectFit=!bInspectFit;
+        if(K==EKeys::Home){bFitDrag=false;FitYaw=0;bInspectFit=false;}
+        else if(!bFitDrag)bInspectFit=!bInspectFit&&HasFitDetail();
         if(!InFog())
         {
             Voyage()->Report.Reset();

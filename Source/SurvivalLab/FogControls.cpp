@@ -42,7 +42,11 @@ bool ARidgeController::LiveExpedition()const
 void ARidgeController::ViewPage(EFogPage NewPage)
 {
     CancelReview();
-    if(auto* HUD=Cast<ARidgeHUD>(GetHUD()))HUD->ItemMenu={};
+    if(auto* HUD=Cast<ARidgeHUD>(GetHUD()))
+    {
+        HUD->ItemMenu={};
+        if(Page!=NewPage)HUD->bShelteredFit=false;
+    }
     if(NewPage!=Page)if(auto* Run=Fog())Run->EndHaul();
     if(Page==EFogPage::Watch)StopPlayback();
     if(NewPage!=EFogPage::SellConfirm)SaleRevision=SaleItem=SaleRow=INDEX_NONE;
@@ -56,7 +60,7 @@ void ARidgeController::ViewPage(EFogPage NewPage)
         if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().bEnded)Run->LeaveSearch(SearchId);
     if(WasField)bWasActive=bCaptured;
     bFitDrag=false;
-    if(NewPage==EFogPage::Depot)FitYaw=0;
+    if(NewPage==EFogPage::Depot){FitYaw=0;bInspectFit=false;}
     if(NewPage==EFogPage::Loadout){FitYaw=0;CompareTier=0;bInspectFit=false;}
     if(WasField&&!GoingBack&&InFog())FitYaw=0;
     SearchId=INDEX_NONE;

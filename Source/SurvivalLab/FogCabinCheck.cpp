@@ -2,6 +2,8 @@
 #include "FogRun.h"
 #include "FogCabinStores.h"
 #include "FogCabinLayout.h"
+#include "FogPointerCheck.h"
+#include "Components/SceneCaptureComponent2D.h"
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
@@ -380,9 +382,38 @@ void ARidgeController::CabinBench()
         if(!Check(Room->Aperture==0.f&&Room->Panel==ECabinPage::Room,TEXT("hatch shuts after clearing the doorway")))return;
         Hotkey(EKeys::Tab);
         if(!Check(Page==EFogPage::Warehouse,TEXT("original depot accessible from room")))return;
-        Hotkey(EKeys::Escape);if(Page==EFogPage::Depot)Hotkey(EKeys::Escape);
+        Hotkey(EKeys::Escape);
+        if(!Check(Page==EFogPage::Depot,TEXT("the cabin can open the embarkation page")))return;
+        if(!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames"))){Advance(801);return;}
+        Advance(803);return;
+    }
+    if(Stage==801||Stage==802)
+    {
+        using namespace FogProbe;
+        if(Elapsed<.47f)return;
+        auto* H=Cast<ARidgeHUD>(GetHUD());
+        if(!Check(H&&H->FitLens&&H->FitSurface&&H->bShelteredFit&&!bInspectFit&&H->FitDetail<0&&
+            FMath::IsNearlyEqual(H->FitLens->OrthoWidth,194.f*.72f,.05f)&&
+            H->FitOrigin.Equals(Ch->FootPoint()+FVector::UpVector*89.,.1)&&Ch->WornMask==0&&Room->Inside(),
+            TEXT("empty fitting inside the cabin stays centred on the full standing figure")))return;
+        if(Stage==801)
+        {
+            Shot(TEXT("cabin-depot-front"));
+            const auto A=FVector2D(H->Left,H->Top)+FVector2D(H->Width*.5f,H->Height*.5f)*H->Scale;
+            const auto B=A+FVector2D(268.,0)*H->Scale;
+            if(Check(ProbePointer(GetWorld(),A,EProbe::Down,A)&&ProbePointer(GetWorld(),B,EProbe::Move,A)&&
+                ProbePointer(GetWorld(),B,EProbe::Up,A),TEXT("drag the full figure past the nearby cabin wall")))Advance();
+            return;
+        }
+        if(!Check(!bFitDrag&&FMath::Abs(FitYaw)>160.f&&FMath::Abs(H->FitAzimuth)>155.f,
+            TEXT("rear view keeps the same scale and clears drag state")))return;
+        Shot(TEXT("cabin-depot-rear"));Advance();return;
+    }
+    if(Stage==803)
+    {
+        Hotkey(EKeys::Escape);
         if(!Check(Page==EFogPage::Field&&Ch->View==ERidgeCamera::Eye,TEXT("return from the depot to first person")))return;
-        Hotkey(EKeys::F6);Advance();return;
+        Hotkey(EKeys::F6);Advance(9);return;
     }
     if(Stage==9)
     {

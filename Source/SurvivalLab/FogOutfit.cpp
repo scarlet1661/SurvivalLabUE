@@ -15,6 +15,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
     const int I=FMath::Clamp(PC->Choice,0,FogStore::Slots-1);
     const int Edit=I==FogStore::Primary&&PC->bEditOther?FogStore::OtherPrimary:I;
     const int Rank=S.Rank[Edit];
+    if(PC->bInspectFit&&!PC->HasFitDetail())PC->bInspectFit=false;
     const float CX=Width*.5f,Y=(Height-768)*.5f;
     const float X=CX-648,R=CX+395,L=252;
     const FLinearColor PaperGrid(.018f,.021f,.019f),Slate(.012f,.018f,.022f);

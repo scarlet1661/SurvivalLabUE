@@ -663,7 +663,10 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
     };
     // A newly registered layer publishes its proxy on the next render frame.
     // Keep the previous exposure and projected pins until the new set is ready.
-    const bool PoseChanged=Field&&StandFrame!=Ch->PoseFrame;
+    // The depot skeleton breathes on the real-time UI clock while gameplay is paused.
+    // Throttle idle captures alone. A rotation or equipment change updates immediately.
+    const double Now=GetWorld()->GetRealTimeSeconds();
+    const bool PoseChanged=Field?StandFrame!=Ch->PoseFrame:Now-LastFitDraw>=1./30.;
     if(Field&&!PrepareStand(Ch)){KeepLastFrame();return;}
     auto* Body=Field?Stand.Get():Ch->GetMesh();
     auto* Prop=Field?StandItem.Get():Ch->LinkProp.Get();
@@ -725,7 +728,7 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
     };
     static_assert(UE_ARRAY_COUNT(Points)==FogStore::Slots);
     const int Current=FMath::Clamp(PC->Choice,0,7);
-    const bool Inspect=PC->bInspectFit;
+    const bool Inspect=PC->bInspectFit&&PC->HasFitDetail();
     const float Elevation=(Live?5.f:Inspect?4.5f:2.3f)+LowView*22.f;
     const auto Normal=Front.RotateAngleAxis(Azimuth,Z)*FMath::Cos(FMath::DegreesToRadians(Elevation))
         +Z*FMath::Sin(FMath::DegreesToRadians(Elevation));
@@ -856,7 +859,7 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
         FitLens->SetWorldLocationAndRotation(Centre+Normal*380,CameraBasis);
         FitLens->CaptureScene();
         FitCode=Ch->WornCode;FitAzimuth=Azimuth;FitDetail=Inspect?Current:-1;FitBody=Ch->BodyAsset;
-        FitOrigin=Centre;
+        FitOrigin=Centre;LastFitDraw=Now;
     }
     if(Live){LivePins.Reset(FogStore::Slots);LivePins.Append(Anchor,FogStore::Slots);}
     DrawFrame();

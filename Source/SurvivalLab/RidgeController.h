@@ -142,6 +142,7 @@ public:
     int32 BestOutfit(int32 Slot)const;
     bool FieldOutfitKey(FKey K);
     bool InspectOutfit(FKey K);
+    bool HasFitDetail()const;
     void PickRow(int32 I);
     bool FieldBagKey(FKey K);
     bool QuickKey(FKey K);
@@ -325,6 +326,8 @@ public:
     bool PrepareStand(ARidgeCharacter* Ch);
     int32 FitCode=-3,FitDetail=-1;
     float FitAzimuth=0;
+    bool bShelteredFit=false;
+    double LastFitDraw=-1.;
     FVector FitOrigin=FVector::ZeroVector;
     void OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVector2D* Anchor);
     void HealthModel(ARidgeCharacter* Body,float X,float Y,float H);

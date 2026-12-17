@@ -204,7 +204,7 @@ void ARidgeHUD::DrawHUD()
     if(!Ch||!Ch->Record())return;
     if(PendingDisplays.Num())FinishDisplays();
     if(!PC->bBag)LastSubject.Reset();
-    if(PC->Page!=EFogPage::Loadout&&!PC->LiveKit()){FitCode=-3;LiveSpan=0;}
+    if(PC->Page!=EFogPage::Loadout&&PC->Page!=EFogPage::Depot&&!PC->LiveKit()){FitCode=-3;LiveSpan=0;}
     Buttons.Reset();PocketSites.Reset();CellSide=QuickSide=QuickWidth=SafeSide=SearchSide=0;
     Scale=FMath::Max(.35f,FMath::Min(Canvas->SizeX/1366.f,Canvas->SizeY/768.f));
     Width=Canvas->SizeX/Scale;Height=Canvas->SizeY/Scale;

@@ -134,7 +134,10 @@ void ARidgeController::DisplayBench()
             if(Click(EKeys::E,-1,true))Advance(100);
             break;
         case 100:Frame(Page==EFogPage::Loadout&&V->Selected.Empty()&&Ch->WornMask==0,TEXT("ui-20-empty-fit"));break;
-        case 101:if(Click(EKeys::X))Advance();break;
+        case 101:
+            Press(EKeys::C);
+            if(!Check(!bInspectFit&&H->FitDetail<0,TEXT("empty primary inspection keeps full-body framing")))return;
+            if(Click(EKeys::X))Advance();break;
         case 102:Frame(Page==EFogPage::Loadout&&V->Selected.Rank[0]==1&&V->Selected.Rank[1]==1&&
             V->Selected.Rank[2]==1&&V->Selected.Rank[3]==1&&V->Selected.Rank[7]==1&&
             V->Selected.Pouches.Num()==3&&Ch->bPreviewPrimary&&Ch->LinkProp&&Ch->LinkProp->IsVisible()&&Ch->bWearingPack&&
@@ -153,6 +156,11 @@ void ARidgeController::DisplayBench()
         case 120:case 121:case 122:case 123:case 124:case 125:case 126:case 127:case 128:
         {
             const int N=Stage-120;
+            if(N==2)
+            {
+                Press(EKeys::MouseScrollUp);
+                if(!Check(!bInspectFit&&bFitDrag,TEXT("a wheel tick cannot zoom while orbiting")))return;
+            }
             TArray<FVector2D> Pins;
             for(const auto& B:H->Buttons)if(B.bPin)Pins.Add(B.P+B.Size*.5);
             double Gap=1.e5;
