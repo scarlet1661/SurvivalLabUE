@@ -38,7 +38,13 @@ void ARidgeCharacter::FaceRotation(FRotator Requested,float Dt)
     {
         const float Lead=FMath::Abs(float(FMath::FindDeltaAngleDegrees(GetActorRotation().Yaw,Requested.Yaw)));
         const bool Prone=Stance==ERidgeStance::Prone;
-        const float CatchUp=FMath::SmoothStep(Prone?3.f:8.f,Prone?13.f:24.f,Lead);
+        // Mouse input advances only within the neck limit (19 / 36 deg).
+        // Beyond that is a discontinuous view change, e.g. leaving inspection.
+        // Make the feet turn through it at walking cadence. Do not accelerate
+        // the entire pose straight to a newly restored view in one stride.
+        const float Follow=FMath::SmoothStep(Prone?3.f:8.f,Prone?13.f:24.f,Lead);
+        const float Discontinuity=FMath::SmoothStep(Prone?22.f:40.f,Prone?44.f:70.f,Lead);
+        const float CatchUp=Follow*(1.f-Discontinuity);
         const float Rate=FMath::Lerp(BodyTurnSpeed(),Prone?435.f:Stance==ERidgeStance::Low?680.f:845.f,CatchUp);
         Requested.Yaw=FMath::FixedTurn(float(GetActorRotation().Yaw),float(Requested.Yaw),Rate*Dt);
     }

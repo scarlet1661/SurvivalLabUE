@@ -334,6 +334,7 @@ void ARidgeController::MotionBench()
     case 28:
         if(Elapsed<.59)return;
         if(!Check(Velocity.Size()<.1&&FMath::Abs(P.ForwardLoad)<.1&&Voyage()->Ledger.Revision==0,TEXT("rest without personal writes")))return;
+        Subtest=0;
         Inject(EKeys::Q,true);Advance(40);break;
     case 40:
     case 41:
@@ -349,7 +350,12 @@ void ARidgeController::MotionBench()
             (!Right||FMath::Abs(KitMin-Eye)<2.5),FString::Printf(TEXT("%s peek eye %.2f head %.2f elbow %.2f cm shoulder %.2f palm %.2f"),
                 Right?TEXT("right"):TEXT("left"),Eye,Face,Arm,Lateral(Mesh->GetSocketLocation(Right?TEXT("Arm_R"):TEXT("Arm_L"))),
                 Lateral(Mesh->GetSocketLocation(Right?TEXT("Hand_R"):TEXT("Hand_L"))))))return;
-        TakeFrame(Right?TEXT("motion-peek-r"):TEXT("motion-peek-l"));
+        const double Wrist=Lateral(Mesh->GetSocketLocation(Right?TEXT("Hand_R"):TEXT("Hand_L")));
+        if(!Check(Wrist<=Eye+5.5&&(Subtest?P.HandSide<0:P.HandSide>0),
+            FString::Printf(TEXT("outside wrist remains tucked relative to the face, hand %d side %d difference %.2f cm"),
+                int(P.HandSide),int(Direction),Wrist-Eye)))return;
+        if(!Subtest)TakeFrame(Right?TEXT("motion-peek-r"):TEXT("motion-peek-l"));
+        else TakeFrame(Right?TEXT("motion-swap-r"):TEXT("motion-swap-l"));
         if(!Right){KitMin=Eye;Inject(EKeys::Q,false);Inject(EKeys::E,true);Advance();break;}
         Inject(EKeys::E,false);Advance();break;
     }
@@ -357,7 +363,13 @@ void ARidgeController::MotionBench()
         if(Elapsed<.58)return;
         if(!Check(FMath::Abs(P.Lean)<.01&&FMath::Abs(FVector::DotProduct(Ch->FieldEye()-Feet,Ch->GetActorRightVector()))<1.,
             TEXT("release returns face to stance without a sidestep")))return;
+        if(!Subtest){Tap(EKeys::H);Advance();break;}
         EndBench();break;
+    case 43:
+        if(Elapsed<.96f)return;
+        if(!Check(P.HandSide<0&&P.SwitchHands<.02f,TEXT("left shoulder ready before mirrored peeks")))return;
+        Subtest=1;
+        Inject(EKeys::Q,true);Advance(40);break;
     }
 }
 #endif

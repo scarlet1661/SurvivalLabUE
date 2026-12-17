@@ -245,7 +245,12 @@ namespace
                     const float Handoff=Bell(P.SwitchHands);
                     const float Travel=Run*(1-Focused)*(1-Exchange);
                     const float Along=32+Focused*4-7.8f*Travel-3*P.Interact-7*Handoff-2.55f*P.Emit;
-                    const float Across=(11-7.8f*Focused+4.3f*Travel)*(1-Handoff);
+                    // Roll the outside wrist in behind the cheek before the head
+                    // clears the corner. The support hand, weapon, and muzzle follow
+                    // the same pivot. Keep the settled irons exactly on their axis.
+                    const float Fold=FMath::SmoothStep(.04f,.78f,P.Lean*P.GripSide())*
+                        (1.f-Exchange)*(1.f-P.Single)*(1.f-Handoff);
+                    const float Across=(11-7.8f*Focused+4.3f*Travel)*(1-Handoff)-6.7f*Fold*(1.f-Focused);
                     const FVector Origin=World[Chest].GetLocation()+FVector(0,5.2*Reach+6*P.Lean,16.5f-10*Low-4.6*P.Slide);
                     auto Pivot=Origin+Axis.RotateVector(FVector(Along,P.GripSide()*Across,-.25f+
                         5.2f*Focused+Breath*.46f-2.f*P.Guard-2.9f*Travel+K*Step*.63f));
@@ -257,7 +262,7 @@ namespace
                         const auto Eye=P.LocalEye(HeadBase);
                         const float CycleBob=Step*(1-ADS)*(.68f+Travel);
                         const float RaiseArc=4*ADS*(1-ADS);
-                        const float SideOffset=FMath::Lerp(FRidgePose::HandSideGap+(1-ADS)*(10.f+3.f*Travel+1.1f*S*Step)-
+                        const float SideOffset=FMath::Lerp(FRidgePose::HandSideGap+(1-ADS)*(10.f+3.f*Travel+1.1f*S*Step-9.1f*Fold)-
                             1.55f*RaiseArc,15.1f,Exchange)*(1-Handoff);
                         // RaiseArc on a shallow curved path and settle before the camera reaches full zoom.
                         const float Drop=FMath::Lerp(FMath::Lerp(20.68f+1.6f*Travel,FRidgePose::DisplayHeight-FRidgePose::HandRise,ADS)
