@@ -174,12 +174,39 @@ static UFogSave* ReadFogSlot(const FString& Path)
     auto& L=Data->Ledger;
     if(Data->Format==8)
     {
-        // The first v8 review used the same schema with a shorter item list.
-        // Authenticate that exact historical array before extending its tail.
-        if(Data->Stamp!=L.Key())return nullptr;
-        if(L.Supplies.Num()==FogStore::FirstCare-FogStore::Plates)
-            L.Supplies.AddZeroed(FogStore::Owned-FogStore::FirstCare);
-        return L.Placed()?Data:nullptr;
+        // v8 shipped with two shorter catalogues. A default-valued array can
+        // be elided by the serializer. Match its exact signed length first.
+        using namespace FogStore;
+        const int Current=Owned-Plates;
+        if(L.Supplies.Num()==Current&&Data->Stamp==L.Key())return L.Placed()?Data:nullptr;
+        const bool Omitted=L.Supplies.Num()==Current&&!L.Supplies.ContainsByPredicate([](int V){return V!=0;});
+        int Limit=INDEX_NONE;
+        for(int End:{FirstCare,Water})
+        {
+            if(!Omitted&&L.Supplies.Num()!=End-Plates)continue;
+            if(Omitted)L.Supplies.SetNumZeroed(End-Plates);
+            if(L.Key()==Data->Stamp){Limit=End;break;}
+        }
+        if(Limit<0)return nullptr;
+        L.Supplies.SetNumZeroed(Current);
+        if(!L.Valid())return nullptr;
+        // The first nine consumables formerly occupied exactly one square.
+        // Validate the old grid before relocating any enlarged packages.
+        FFogGrid Prior(DepotWidth,L.Capacity());
+        auto Left=L.Contents();
+        for(const auto& Item:L.Shelves)
+        {
+            if(Item.Kind<0||Item.Kind>=Limit||--Left[Item.Kind]<0)return nullptr;
+            const auto OldFootprint=Item.Kind>=FirstCare?FFogTile(0,Item.Cell):Item;
+            if(!Prior.Place(OldFootprint))return nullptr;
+        }
+        for(int K=0;K<Limit;++K)if(Left[K]&&Prior.Insert(K>=FirstCare?0:K))return nullptr;
+        for(const auto& Item:L.WaitingDetails)
+            if(Item.Kind<0||Item.Kind>=Limit||--Left[Item.Kind]<0)return nullptr;
+        if(!L.Placed())L.Arrange();
+        if(!L.Placed())return nullptr;
+        Data->Stamp=L.Key();
+        return Data;
     }
     L.Cabin=FFogCabinSave{};
     auto ClearOldTarget=[&L]()
@@ -394,6 +421,6 @@ bool UFogVoyage::Start()
     bTrackLine=false;
     Round.Freight=Schedule;Round.bIntroduction=First;
     Round.Seed=FMath::Rand();Round.Random.Initialize(Round.Seed);
-    Round.bStarted=true;Round.Limit=540-Level*60;
+    Round.bStarted=true;Round.Limit=Fog::RaidLimit(Round.MapId);
     Report.Reset();return true;
 }

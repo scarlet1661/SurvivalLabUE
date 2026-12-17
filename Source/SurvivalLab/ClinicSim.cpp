@@ -198,7 +198,7 @@ void FClinicSim::DeathCheck(FClinicBag* Bag)
 
 void FClinicSim::RollSwelling(FClinicWound& W)
 {
-    if(W.bHeavy&&W.Age>=1200.-1.e-8&&!W.bRolled)
+    if(W.bHeavy&&W.Age>=SwellingDelay-1.e-8&&!W.bRolled)
     {
         W.bRolled=true;
         if(!W.bProtected&&Roll()<.2)
@@ -237,7 +237,13 @@ void FClinicSim::Step(double Dt,FClinicBag* Inventory)
         else
         {
             S.Job.Remaining-=Dt*S.WorkSpeed();
-            if(S.Job.Remaining<=1.e-8)Complete(Inventory);
+            // A raid uses the original physical pocket or pack tile, validated
+            // by the owning runner immediately before committing the dose.
+            if(S.Job.Remaining<=1.e-8)
+            {
+                S.Job.Remaining=0.;
+                if(!S.bRaid)Complete(Inventory);
+            }
         }
     }
     const bool EndStation=S.Station>0.&&S.Station-Dt<=1.e-8;

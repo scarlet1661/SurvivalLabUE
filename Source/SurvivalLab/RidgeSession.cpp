@@ -37,8 +37,8 @@ namespace RidgeItems
 {
     struct FData { const TCHAR* Name; float Kg; int32 Cells; };
     static const FData Data[]={
-        {TEXT("水袋"), .65f, 2}, {TEXT("训练绷带"), .13f, 1},
-        {TEXT("修复贴"), .18f, 1}, {TEXT("中继记录"), .48f, 2},
+        {TEXT("净水壶"), .55f, 2}, {TEXT("训练绷带"), .13f, 1},
+        {TEXT("随身急救包"), .18f, 1}, {TEXT("中继记录"), .48f, 2},
         {TEXT("负重块"), 5.f, 4}, {TEXT("随身读数器"), .72f, 2}
     };
     static_assert(UE_ARRAY_COUNT(Data)==int32(ERidgeItem::Count));
@@ -111,7 +111,8 @@ URidgeVitals::URidgeVitals(){SetIsReplicatedByDefault(true);}
 void URidgeVitals::Exercise(float Effort,float Dt)
 {
     if(!GetOwner()->HasAuthority()||Dt<=0)return;
-    Status.Hydration=FMath::Max(0.f,Status.Hydration-Dt*(.025f+.21f*Effort));
+    const auto* Body=Cast<ARidgeCharacter>(GetOwner());
+    if(!Body||!Body->bFieldRunner)Status.Hydration=FMath::Max(0.f,Status.Hydration-Dt*(.025f+.21f*Effort));
     const float Rate=Effort>0?-SprintDrain*Effort:Status.Hydration>12?10.f:3.5f;
     Status.Stamina=FMath::Clamp(Status.Stamina+Dt*Rate,0.f,100.f);
     if(Status.Stamina<.1f)bExhausted=true;

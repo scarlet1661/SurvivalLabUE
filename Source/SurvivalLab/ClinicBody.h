@@ -83,6 +83,7 @@ public:
     UFUNCTION(BlueprintImplementableEvent,Category=Training) void NewObservation(const FClinicRecord& Report);
     UFUNCTION() void OnRep_Exam();
     void Update(ARidgeCharacter& Body,float Dt);
+    void ProjectMobility(const FClinicRecord& S);
     void Publish(bool Urgent=true);
     void CheckVitals(ARidgeCharacter& Body,float Dt);
     void StepWeapon(ARidgeCharacter& Body,UClinicShelf& Shelf,double Dt);

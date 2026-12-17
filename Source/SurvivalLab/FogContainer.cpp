@@ -236,7 +236,7 @@ bool AFogRun::ToFallenPocket(int32 Id,int32 Cell,const FFogTile& Unit,int32 Sear
     }
     else if(BagIndex>=0)
     {
-        if(!W.Layout.IsValidIndex(BagIndex)||W.Layout[BagIndex]!=Unit||!W.Spares.RemoveSingle(K))return false;
+        if(!W.Layout.IsValidIndex(BagIndex)||W.Layout[BagIndex]!=Unit||!W.ChangeBagPiece(K,-1))return false;
         W.Layout.RemoveAt(BagIndex);
     }
     else

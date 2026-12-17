@@ -2,6 +2,8 @@
 #include "CoreMinimal.h"
 #include "FogStorage.generated.h"
 
+struct FClinicTuning;
+
 // An item retains its own condition when worn, transferred, sold or sorted.
 // Default constructed data is an ordinary, unused, unmodified piece.
 USTRUCT()
@@ -73,19 +75,24 @@ namespace FogStore
     inline constexpr int32 Fittings=Lenses+2,WideMag=Fittings+8,WideSize=20,Sidearms=WideMag+1+Families*WideSize;
     inline constexpr int32 FirstCare=Sidearms+2,CareBrace=FirstCare,CareGauze=FirstCare+1,CareSeal=FirstCare+2,
         CareRelief=FirstCare+3,CareRation=FirstCare+4,CareTobacco=FirstCare+5,CareSpirit=FirstCare+6,
-        CareAntibiotic=FirstCare+7,CareTonic=FirstCare+8,Owned=FirstCare+9;
+        CareAntibiotic=FirstCare+7,CareTonic=FirstCare+8,
+        Water=FirstCare+9,Patch=Water+1,CareFlush=Patch+1,Owned=CareFlush+1;
     constexpr bool IsCare(int32 K){return K>=FirstCare&&K<Owned;}
     struct FProduct
     {
         const TCHAR* Name;
         const TCHAR* Action;
         const TCHAR* Effect;
-        float Weight;
-        int32 Cost;
-        float Time;
+        int32 Use;
+        int32 Model;
+        float Weight=0.f;
+        int32 Cost=0;
+        float Time=0.f;
+        FIntPoint Size{0,0};
     };
     const FProduct& Product(int32 K);
-    inline constexpr int32 Water=Owned,Patch=Water+1,Belt=Water+2,Echo=Water+3,Mail=Water+4,Kinds=Mail+1;
+    bool ConfigureRemedies(const FClinicTuning& Rules);
+    inline constexpr int32 Belt=Owned,Echo=Belt+1,Mail=Belt+2,Kinds=Mail+1;
     constexpr bool IsPart(int32 Id){return Id>=Parts&&Id<Plates;}
     constexpr bool IsPlate(int32 Id){return Id>=Plates&&Id<Special;}
     constexpr int32 PlateKind(int32 Rank){return Rank>0&&Rank<=3?Plates+Rank-1:INDEX_NONE;}

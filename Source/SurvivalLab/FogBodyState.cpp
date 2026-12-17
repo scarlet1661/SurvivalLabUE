@@ -14,27 +14,71 @@ int32 FFogBodyState::Lost(int32 First,int32 Last)const
     return N;
 }
 
+void FFogBodyState::Bind(const FClinicTuning& Rules,int32 Seed,double Limit,bool Restore,double Now)
+{
+    static_assert(int(Count)==int(Clinic::RegionCount)&&int(ArmL)==int(Clinic::LeftArm)&&int(ShinR)==int(Clinic::RightCalf));
+    if(!Restore||!Sim.S.Ready())
+    {
+        Sim.Start(Rules,false,Seed);
+        auto& S=Sim.S;
+        S.bRaid=true;S.bPaused=false;S.bAuto=false;S.Food=90.;
+        S.Events.Reset();
+    }
+    // F6 retains the patient and its RNG, never the previous world's table pointer.
+    Sim.Rules=&Rules;
+    Sim.SwellingDelay=FMath::Clamp(Limit*.16,60.,90.);
+    LastReal=Now;
+    Project();
+}
+
+void FFogBodyState::Project()
+{
+    const auto& S=Sim.S;
+    if(!S.Ready())return;
+    Food=S.Food;Stress=S.Fear;
+    Analgesia=S.Painkiller;Boost=S.Booster;Nausea=S.Alcohol;Smoke=S.Cigarette;
+    for(int I=0;I<Count;++I)
+    {
+        const auto& P=S.Parts[I];
+        auto& A=Injuries[I];
+        A={};
+        A.Harm=FMath::Clamp(int(FMath::RoundToInt(100.*(1.-P.Ratio()))),0,100);
+        A.Pain=S.Pain(I);A.Breaks=P.Fracture;
+        A.bDisabled=P.bLost||P.Health<=0.||P.Fracture>=2;
+        A.Swelling=P.Swollen();
+        A.Bleed=P.Rate()/60.;
+        for(const auto& W:P.Wounds)
+        {
+            if(W.bBleeding){if(W.bHeavy)++A.Major;else ++A.Small;}
+            if(W.bHeavy&&!W.bProtected&&!W.bRolled)A.Exposure+=1.f;
+        }
+    }
+}
+
 void FFogBodyState::Hit(int32 Site,int Damage,bool Through)
 {
-    if(Site<0||Site>=Count||Damage<=0)return;
-    auto& A=Injuries[Site];
-    const int Before=A.Harm;
-    A.Harm=FMath::Min(100,A.Harm+Damage);
-    A.Pain=FMath::Min(100.f,A.Pain+Damage*1.32f);
-    Stress=FMath::Min(100.f,Stress+Damage*.87f);
+    auto& S=Sim.S;
+    if(!S.Ready()||!S.Alive()||Site<0||Site>=Count)return;
+    Sim.Incoming(false);
+    if(Damage<=0)return;
+    // The real plate, helmet and round have already been resolved in Impact().
+    S.HP=Clinic::Limit(S.HP-Damage);
+    S.Fear=Clinic::Limit(S.Fear+.9*Damage);
+    S.Shock=Clinic::Limit(S.Shock+.6*Damage);
+    S.Confusion=Clinic::Limit(S.Confusion+.32*Damage);
+    if(Site==Head)S.Dizziness=Clinic::Limit(S.Dizziness+Damage);
+    auto& Part=S.Parts[Site];
+    const double Prior=Part.Maximum-Part.Health;
+    Part.Lose(Damage);
+    Part.Trauma=Clinic::Limit(Part.Trauma+1.65*Damage);
     if(Site>=ArmL)
     {
-        A.bDisabled|=A.Harm>=42;
-        if((Before<34&&A.Harm>=34)||Damage>=34)A.Breaks=FMath::Min(A.Breaks+1,3);
+        if(Damage>=46)Part.Fracture=2;
+        else if(Damage>=32||(Prior<34.&&Prior+Damage>=34.))Part.Fracture=FMath::Min(2,Part.Fracture+1);
     }
-    if(Through||Damage>=16)
-    {
-        if(Damage>=32)A.Major=FMath::Min(A.Major+1,4);
-        else A.Small=FMath::Min(A.Small+1,5);
-        A.Recount();
-        A.Exposure=FMath::Min(100.f,A.Exposure+9.f);
-    }
-    else A.Swelling=FMath::Min(100.f,A.Swelling+Damage*.86f);
+    if(Through)Sim.Wound(Site,Damage>=32);
+    Sim.DeathCheck();
+    Project();
 }
 
 // The region list and the short field readout use the same live state.
@@ -51,8 +95,8 @@ FString FFogBodyState::FInjury::StateText()const
     if(bDisabled)Add(TEXT("失能"));
     Add(TEXT("大出血"),Major);Add(TEXT("渗血"),Small);
     Add(TEXT("骨损"),Breaks);
-    if(Exposure>=36)Add(TEXT("恶化"));
-    if(Swelling>10)Add(TEXT("肿胀"));
+    if(Exposure>0&&Swelling==0)Add(TEXT("待清理"));
+    if(Swelling>0)Add(TEXT("肿胀"));
     if(Pain>=10)Add(TEXT("疼痛"));
     return Text.IsEmpty()?Harm?TEXT("受损"):TEXT("正常"):Text;
 }
@@ -67,8 +111,8 @@ int32 FFogBodyState::Danger(int32 Site)const
 float FFogBodyState::PainLevel()const
 {
     float Total=0;
-    for(const auto& A:Injuries)Total+=A.Pain+.45f*A.Swelling+A.Breaks*10.f;
-    return FMath::Min(Total,100.f)*(Analgesia>0?.16f:1.f);
+    for(const auto& A:Injuries)Total+=A.Pain;
+    return FMath::Min(Total,100.f);
 }
 float FFogBodyState::StepCost()const
 {
@@ -78,95 +122,34 @@ float FFogBodyState::StepCost()const
     return FMath::Min(2.4f,Scale);
 }
 
-float FFogBodyState::TickCondition(float Dt,FRidgeCondition& Vitals)
+void FFogBodyState::TickCondition(float Dt,float& Link,FRidgeCondition& Vitals)
 {
-    if(Dt<=0.f)return 0;
-    auto Decay=[Dt](float& Value,float RatePerSecond=1.f)
-    {
-        Value=FMath::Max(0.f,Value-RatePerSecond*Dt);
-    };
-    Decay(Food,.087f);Decay(Stress,.065f);
-    Decay(Analgesia);Decay(Guard);Decay(Smoke);Decay(Nausea);
-    if(Boost>0)
-    {
-        Vitals.Stamina=FMath::Min(100.f,Vitals.Stamina+FMath::Min(Boost,Dt)*6.5f);
-        Decay(Boost);
-        if(Boost<=0)Nausea=18.f;
-    }
-    float Loss=0.f;
-    for(auto& A:Injuries)
-    {
-        if(!A.Present())continue;
-        Decay(A.Pain,.048f);Decay(A.Swelling,.024f);
-        if(Guard>0)Decay(A.Exposure,.7f);
-        else if(A.Bleed>0)A.Exposure=FMath::Min(100.f,A.Exposure+Dt*.32f);
-        Loss+=A.Bleed+(A.Exposure>=36?.062f:0.f);
-    }
-    Drain+=FMath::Min(1.88f,Loss)*Dt;
-    const float Amount=FMath::FloorToFloat(Drain+.000001f);
-    Drain=Loss>0?FMath::Max(0.f,Drain-Amount):0.f;
-    return Amount;
+    if(!Sim.S.Ready()||Dt<=0)return;
+    auto& S=Sim.S;
+    S.HP=Link;S.Water=Vitals.Hydration;
+    Sim.Run(Dt);
+    Link=S.bDead?0.f:float(S.HP);
+    Vitals.Hydration=S.Water;
+    Project();
 }
 
-bool FFogBodyState::Accepts(int32 K,int32 Site,bool External)const
+int32 FFogBodyState::Treatment(int32 K,int32 Site,int32& Wound)const
 {
-    using namespace FogStore;
-    if(Site<0||Site>=Count)return false;
-    const auto& A=Injuries[Site];
-    if(External)return K==CareSpirit&&A.Exposure>0;
-    switch(K)
+    if(!FogStore::IsCare(K)||!Sim.S.Ready()||Site<0||Site>=Count)return INDEX_NONE;
+    const auto& S=Sim.S;
+    int Use=FogStore::Product(K).Use;
+    Wound=INDEX_NONE;
+    if(K==FogStore::Patch)
     {
-        case CareBrace:return A.Breaks>0;
-        case CareGauze:return A.Small>0;
-        case CareSeal:return A.Small>0||A.Major>0;
-        case CareRelief:return PainLevel()>0&&Analgesia<=0;
-        case CareRation:return Food<98;
-        case CareTobacco:return Stress>5&&Smoke<=0;
-        case CareSpirit:return Stress>5&&Nausea<=0;
-        case CareAntibiotic:return A.Exposure>0&&Guard<=0;
-        case CareTonic:return Boost<=0&&Nausea<=0;
-        default:return false;
+        if(Injuries[Site].Major>0)Use=Clinic::ClampWrap;
+        else if(Injuries[Site].Small>0)Use=Clinic::Bandage;
+        else return INDEX_NONE;
     }
-}
-
-void FFogBodyState::Treat(int32 Site,int32 K,bool External,float& Link,FRidgeCondition& Vitals)
-{
-    using namespace FogStore;
-    auto& A=Injuries[Site];
-    switch(K)
-    {
-        case Patch:
-        {
-            // A kit stabilises one selected site. No free reset of other regions or lost function.
-            const int Room=FMath::Max(0,A.Harm-(A.bDisabled?42:0));
-            const int Repair=FMath::Min(Room,26);
-            const bool Alone=Danger(Site)==0;
-            Link=FMath::Min(100.f,Link+(Alone?42:12+Repair));
-            A.Harm-=Repair;
-            A.Pain=FMath::Max(0.f,A.Pain-21);
-            A.Swelling=FMath::Max(0.f,A.Swelling-20);
-            if(A.Major)--A.Major;
-            else if(A.Small)--A.Small;
-            break;
-        }
-        case Water:Vitals.Hydration+=32;Vitals.Stamina+=40;break;
-        case CareBrace:--A.Breaks;A.Pain=FMath::Max(0.f,A.Pain-16);break;
-        case CareGauze:--A.Small;break;
-        case CareSeal:if(A.Major)--A.Major;else --A.Small;break;
-        case CareRelief:Analgesia=48;Vitals.Hydration-=8;break;
-        case CareRation:Food=FMath::Min(100.f,Food+47);Vitals.Hydration-=4;Vitals.Stamina+=22;break;
-        case CareTobacco:Stress=FMath::Max(0.f,Stress-27);Smoke=27;break;
-        case CareSpirit:
-            if(External)A.Exposure=0;
-            else {Stress=FMath::Max(0.f,Stress-36);Vitals.Stamina-=15;Nausea=12;}
-            break;
-        case CareAntibiotic:Guard=65;A.Exposure=0;break;
-        case CareTonic:Boost=26;Vitals.Stamina+=14;break;
-        default:return;
-    }
-    A.Recount();
-    Vitals.Hydration=FMath::Clamp(Vitals.Hydration,0.f,100.f);
-    Vitals.Stamina=FMath::Clamp(Vitals.Stamina,0.f,100.f);
+    if(!S.Match(Use,Site,Wound,true))return INDEX_NONE;
+    if(Use==Clinic::Relief&&PainLevel()<1.f)return INDEX_NONE;
+    if((Use==Clinic::Tobacco||Use==Clinic::Drink)&&S.Fear<1.&&
+       (Use!=Clinic::Drink||PainLevel()<1.f))return INDEX_NONE;
+    return S.Reject(Use,Site,Wound).IsEmpty()?Use:INDEX_NONE;
 }
 
 void FFogBodyState::Update(float Dt,float Stamina,float Speed,float Lift,float Single,float Effort,float Link,float HitAge)

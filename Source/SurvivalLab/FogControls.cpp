@@ -79,7 +79,7 @@ void ARidgeController::ViewPage(EFogPage NewPage)
         if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().Runners.IsEmpty())
         {
             Run->ApplyCargo(Run->Player());
-            MarkCare(Run->Player().QuickCareSite());
+            if(!Run->Player().Condition.Obscured())MarkCare(Run->Player().QuickCareSite());
         }
     Choice=NewPage==EFogPage::Transfer?INDEX_NONE:0;
     BagPick=ReservePick=WearPick=SearchPick=INDEX_NONE;bItemInfo=false;UpgradeTo=2;
@@ -109,10 +109,10 @@ void ARidgeController::MarkCare(int32 Site)
     const int Target=W.SuggestCare(Site);
     CarePick=Target>=0?Target:FogStore::Patch;
 }
-bool ARidgeController::UseCare(int32 Site,int32 Item,int32 Index,bool Pocket,bool External)
+bool ARidgeController::UseCare(int32 Site,int32 Item,int32 Index,bool Pocket)
 {
     auto* Run=Fog();
-    if(!Run||!Run->BeginCare(0,Site,Item,Index,Pocket,External))return false;
+    if(!Run||!Run->BeginCare(0,Site,Item,Index,Pocket))return false;
     ViewPage(EFogPage::Field);
     if(bWasActive)SetCapture(true);
     return true;
@@ -161,15 +161,16 @@ bool ARidgeController::FieldBagKey(FKey K)
     }
     if(Page==EFogPage::Health)
     {
+        if(W.Condition.Obscured())return true;
         const bool Up=K==EKeys::Up||K==EKeys::MouseScrollUp;
         if(Up||K==EKeys::Down||K==EKeys::MouseScrollDown)
             MarkCare((CareSite+FFogBodyState::Count+(Up?-1:1))%FFogBodyState::Count);
         else if(K==EKeys::Right||K==EKeys::Left)
         {
-            const int Count=FogStore::Patch-FogStore::FirstCare+1;
+            const int Count=FogStore::Owned-FogStore::FirstCare;
             CarePick=FogStore::FirstCare+(CarePick-FogStore::FirstCare+Count+(K==EKeys::Right?1:-1))%Count;
         }
-        else if(Ok||K==EKeys::Y)UseCare(CareSite,CarePick,INDEX_NONE,false,K==EKeys::Y);
+        else if(Ok||K==EKeys::Y)UseCare(CareSite,K==EKeys::Y?FogStore::CareFlush:CarePick);
         return true;
     }
     if(Use&&(Choice==FogStore::Patch||Choice==FogStore::Water||FogStore::IsCare(Choice)))

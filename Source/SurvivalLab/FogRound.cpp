@@ -1,4 +1,5 @@
 #include "FogRun.h"
+#include "ClinicBody.h"
 #include "FogCareer.h"
 #include "FogPoint.h"
 #include "RidgeCharacter.h"
@@ -70,17 +71,24 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
     const float Effort=1.f+FMath::Max(0.f,Who.WornMass()-8.f)*.024f;
     Body->ExertionScale=Effort*(Fog::Quiet(S)?1.f-.2f*Who.Worn.Rank[FogStore::Mask]:1.f);
     auto& Condition=Who.Condition;
-    const float Loss=Condition.TickCondition(Dt,Body->Vitals->Status);
-    if(Loss>0)
+    auto& Clinical=Condition.Sim;
+    if(Who.Id)Clinical.RealTime(Dt,false);
+    Clinical.S.Gait=Body->GetVelocity().Size2D()<12.f?EClinicGait::Rest:Body->Sprinting()?EClinicGait::Sprint:
+        Body->Stance==ERidgeStance::Prone?EClinicGait::Crawl:EClinicGait::Walk;
+    Condition.TickCondition(Dt,Who.Link,Body->Vitals->Status);
+    if(Who.Link<=0)
     {
-        Who.Link=FMath::Max(0.f,Who.Link-Loss);
-        if(Who.Link<=0)
-        {
-            const int32 Source=Condition.LastSource;
-            if(S.Runners.IsValidIndex(Source)&&Source!=Who.Id)++S.Runners[Source].Tags;
-            Resolve(Who,EFogOutcome::Lost);return;
-        }
+        const int32 Source=Condition.LastSource;
+        if(S.Runners.IsValidIndex(Source)&&Source!=Who.Id)++S.Runners[Source].Tags;
+        Resolve(Who,EFogOutcome::Lost);return;
     }
+    Body->Clinical->ProjectMobility(Clinical.S);
+    const auto& Drive=Body->Clinical->Drive;
+    if((Drive.bCrawl||Drive.bCollapsed)&&Body->Stance!=ERidgeStance::Prone&&!Body->Transit.IsBusy())
+    {
+        Body->Stance=ERidgeStance::Prone;Body->OnRep_Stance();
+    }
+    if((Who.Activity==EFogActivity::Charge||Who.Activity==EFogActivity::PackRounds)&&!Drive.bTwoHands)Abort(Who);
     Condition.Update(Dt,Body->Vitals->Status.Stamina,Body->GetVelocity().Size2D(),
         Who.bEquipped?Body->Pose.Focus:0.f,Body->Pose.Single,Effort,Who.Link,S.Elapsed-Who.LastHit);
     Body->FieldFatigue=FMath::Clamp((30.f-Condition.Hold)/30.f,0.f,1.f);
@@ -108,7 +116,12 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
     else if(Who.Activity==EFogActivity::PackRounds)ProgressPacking(Who,Dt);
     else if(Who.Activity!=EFogActivity::None)
     {
-        Who.ActivityLeft-=Dt;
+        if(Who.Activity==EFogActivity::Mend)
+        {
+            if(!Clinical.S.Job.Active()){Abort(Who);return;}
+            Who.ActivityLeft=Clinical.S.Job.Remaining;
+        }
+        else Who.ActivityLeft-=Dt;
         if(Who.Activity==EFogActivity::SwitchPrimary)
         {
             float& Phase=Body->Pose.DrawPhase;
@@ -261,6 +274,8 @@ void AFogRun::EndRound(EFogOutcome Outcome)
             for(int Item:Me.Cargo)++S.Pending.Stock[Item];
             for(const auto& Part:Me.Unissued)ReturnPiece(FogStore::Plates,Part);
             for(int K:Me.Worn.Pouches)ReturnPiece(K);
+            for(int K:{FogStore::Water,FogStore::Patch})
+                for(int I=Me.BagPieces(K);I>0;--I)ReturnPiece(K);
             auto Details=Me.Layout;
             for(int K:Me.Spares)
             {

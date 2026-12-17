@@ -37,7 +37,7 @@ float URidgeMotion::GetMaxSpeed()const
         else if(R->RushRemaining>0&&IsMovingOnGround())V*=1.16f;
     }
     V*=DirectionScale(R,Acceleration)*(1.f-Weight)*(1.f-R->WadeDrag);
-    if(R->Clinical&&R->Clinical->Operational())
+    if(R->Clinical&&R->Clinical->Drive.bReady)
     {
         const auto& State=R->Clinical->Drive;
         if(!State.bMobile)return 0.f;
@@ -54,7 +54,7 @@ float URidgeMotion::GetMaxAcceleration()const
 }
 bool URidgeMotion::DoJump(bool Replay,float Dt)
 {
-    if(const auto* Ch=Cast<ARidgeCharacter>(CharacterOwner);Ch&&Ch->Clinical&&Ch->Clinical->Operational()&&
+    if(const auto* Ch=Cast<ARidgeCharacter>(CharacterOwner);Ch&&Ch->Clinical&&Ch->Clinical->Drive.bReady&&
         (!Ch->Clinical->Drive.bJump||Ch->Stance==ERidgeStance::Prone))return false;
     // Choose the same assistance on local prediction and on the server. Keep
     // normal jumps, falls, vaults and the vertical impulse completely intact.
@@ -106,7 +106,7 @@ FVector ARidgeCharacter::FootPoint()const
 }
 bool ARidgeCharacter::Sprinting()const
 {
-    if(Clinical&&Clinical->Operational()&&(!Clinical->Drive.bRun||Clinical->Drive.bAim||Clinical->Drive.Focus>0||Clinical->Drive.Brake>0))return false;
+    if(Clinical&&Clinical->Drive.bReady&&(!Clinical->Drive.bRun||Clinical->Drive.bAim||Clinical->Drive.Focus>0||Clinical->Drive.Brake>0))return false;
     return bSprint&&!(bFieldRunner&&(bClose||Lean))&&!bWalk&&!Reach&&!Vitals->bExhausted&&Stance==ERidgeStance::Standing
         && FVector::DotProduct(GetCharacterMovement()->GetCurrentAcceleration().GetSafeNormal2D(),GetActorForwardVector())>.5f;
 }
@@ -165,7 +165,7 @@ bool ARidgeCharacter::SetPosture(ERidgeStance Desired,bool Quick)
 {
     if(uint8(Desired)>uint8(ERidgeStance::Prone)||bMannequin||Transit.IsBusy()||GetCharacterMovement()->IsFalling())return false;
     if(Desired==Stance)return true;
-    if(Clinical->Operational()&&(!Clinical->Drive.bMobile||(!Clinical->Drive.bWalk&&Desired!=ERidgeStance::Prone)))return false;
+    if(Clinical->Drive.bReady&&(!Clinical->Drive.bMobile||(!Clinical->Drive.bWalk&&Desired!=ERidgeStance::Prone)))return false;
     const float H=Desired==ERidgeStance::Standing?Spec.StandingHeight*.5f:Desired==ERidgeStance::Low?Spec.CrouchHalfHeight:Spec.ProneHalfHeight;
     if(H>GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight())
     {
@@ -216,7 +216,7 @@ void ARidgeCharacter::OnMovementModeChanged(EMovementMode Previous,uint8 Previou
 }
 void ARidgeCharacter::StartOrdinaryJump()
 {
-    if(!CanJump()||(Clinical->Operational()&&(!Clinical->Drive.bJump||Stance==ERidgeStance::Prone)))return;
+    if(!CanJump()||(Clinical->Drive.bReady&&(!Clinical->Drive.bJump||Stance==ERidgeStance::Prone)))return;
     bConsumedSpace=true;
     Jump();LastJump=Clock();Cue(TEXT("fold2"),.19f);
 }
@@ -224,7 +224,7 @@ void ARidgeCharacter::Space(bool Down)
 {
     if(Down)
     {
-        if(bHoldingSpace||Transit.IsBusy()||bMannequin||(Clinical->Operational()&&!Clinical->Drive.bJump))return;
+        if(bHoldingSpace||Transit.IsBusy()||bMannequin||(Clinical->Drive.bReady&&!Clinical->Drive.bJump))return;
         bGrabInFlight=GetCharacterMovement()->IsFalling();
         if(!bGrabInFlight&&!GetCharacterMovement()->IsMovingOnGround())return;
         bHoldingSpace=true;bConsumedSpace=false;HeldFor=0;
@@ -303,7 +303,7 @@ ERidgeApproach ARidgeCharacter::ProbeLedge(FRidgeTransit& Plan)const
     Plan=FRidgeTransit();
     const auto* Motion=GetCharacterMovement();
     const bool Air=Motion->IsFalling();
-    if((Clinical->Operational()&&!Clinical->Drive.bClimb)||bMannequin||Transit.IsBusy()||Stance!=ERidgeStance::Standing||Reach||
+    if((Clinical->Drive.bReady&&!Clinical->Drive.bClimb)||bMannequin||Transit.IsBusy()||Stance!=ERidgeStance::Standing||Reach||
         (!Air&&!Motion->IsMovingOnGround())||(Air&&Motion->Velocity.Z< -545.f))return ERidgeApproach::None;
     const FVector Feet=FootPoint(),Facing=GetActorForwardVector(),Z=FVector::UpVector;
     const float H=GetCapsuleComponent()->GetScaledCapsuleHalfHeight(),Radius=GetCapsuleComponent()->GetScaledCapsuleRadius();

@@ -41,7 +41,16 @@ bool FClinicRecord::Match(int Item,int& Region,int& Id,bool Explicit)const
 
 FString FClinicRecord::Reject(int Item,int Region,int Id,bool Packed)const
 {
-    if(!Alive()||!Ready()||!bDummy)return TEXT("人偶不可用");
+    if(!Alive()||!Ready()||(!bDummy&&!bRaid))return TEXT("无法处置");
+    if(bRaid)
+    {
+        if(!Abilities().bActive)return TEXT("当前无法行动");
+        if(Item==Clinic::Relief&&(Painkiller>0.||Alcohol>0.))return TEXT("镇痛仍在生效");
+        if(Item==Clinic::Drink&&Alcohol>0.)return TEXT("饮剂仍在生效");
+        if(Item==Clinic::Tobacco&&Cigarette>0.)return TEXT("镇定仍在生效");
+        if(Item==Clinic::Water&&Water>99.5)return TEXT("水分充足");
+        if(Item==Clinic::Food&&Food>99.5)return TEXT("饱腹充足");
+    }
     if(Job.Active())return TEXT("已有处置在进行");
     if(Extract>0.||bCarried)return TEXT("正在转运或撤离");
     if(Item<0||Item>=Clinic::ItemCount||!Parts.IsValidIndex(Region))return TEXT("未选择目标");

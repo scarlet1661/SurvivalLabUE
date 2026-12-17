@@ -4,6 +4,7 @@
 #include "Misc/Paths.h"
 #include "Misc/FileHelper.h"
 #include "FogBasin.h"
+#include "FogStorage.h"
 #include "Misc/CommandLine.h"
 
 namespace Clinic
@@ -91,6 +92,10 @@ void UClinicRules::Initialize(FSubsystemCollectionBase& Collection)
     if(!LoadSheet(*this,TEXT("Armor"),Armor,Data.Armor,13))return;
     if(!LoadSheet(*this,TEXT("Profiles"),Profiles,Data.Profiles,3))return;
     if(!LoadSheet(*this,TEXT("Regions"),Regions,Data.Regions,9))return;
+    if(!FogStore::ConfigureRemedies(Data))
+    {
+        UE_LOG(LogTemp,Fatal,TEXT("Field remedy definitions and clinical inventory disagree"));return;
+    }
     bTraining=Fog::FieldId(GetWorld()->GetMapName())==INDEX_NONE;
     // Field runners use the shared tables and their own rig. They never get a supply shelf.
     if(!bTraining){bReady=true;return;}

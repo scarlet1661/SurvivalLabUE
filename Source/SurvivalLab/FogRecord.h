@@ -4,6 +4,7 @@
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "RidgeTypes.h"
 #include "FogStorage.h"
+#include "ClinicSim.h"
 #include "FogRecord.generated.h"
 
 class AFogRun;
@@ -18,6 +19,17 @@ namespace Fog
     inline constexpr int32 Relay=35, Dispatch=36, Receipt=37, Echo=38, Forecast=39, West=40, East=41, North=42, Train=43, Air=44, Shuttle=50, Broadcast=51, FirstDrop=60;
     // Each bit has exactly one matching piece. Spare copies use Extras.
     inline constexpr uint8 LinkUnit=1, FieldPack=2, FieldSet=LinkUnit|FieldPack,AllGear=255;
+    // Surveyed route from entry through four supply clusters to the east
+    // exit, in metres. Budget 1.5 m/s with cover, one minute per district,
+    // 90 s for treatment and reloading, 60 s for the last approach.
+    constexpr int32 BudgetSeconds(int32 WalkMetres,int32 Districts)
+    {
+        return 150+Districts*60+30*((WalkMetres+22)/45);
+    }
+    constexpr int32 RaidLimit(int32 MapId)
+    {
+        return MapId==1?BudgetSeconds(258,5):BudgetSeconds(222,5);
+    }
     inline constexpr float PulseSpeed=58000.f;
     struct FGoods { const TCHAR* Title; const TCHAR* Short; int32 Value,Cells; float Kg; };
     const FGoods& Goods(int32 Id);
@@ -200,21 +212,24 @@ struct FFogBodyState
         int32 Harm=0,Small=0,Major=0,Breaks=0;
         bool bDisabled=false;
         float Bleed=0,Pain=0,Swelling=0,Exposure=0;
-        void Recount(){Bleed=FMath::Min(.68f,.105f*Small+.29f*Major);}
         bool Disabled()const{return bDisabled;}
-        bool Present()const{return bDisabled||Harm>0||Breaks>0||Bleed>0||Pain>10||Swelling>10||Exposure>5;}
+        bool Present()const{return bDisabled||Harm>0||Breaks>0||Bleed>0||Pain>10||Swelling>0||Exposure>0;}
         FString StateText()const;
     };
     FInjury Injuries[Count];
-    float Food=90.f,Stress=0,Analgesia=0,Boost=0,Drain=0,Smoke=0,Guard=0,Nausea=0;
+    FClinicSim Sim;
+    double LastReal=-1.;
+    bool Obscured()const{return Sim.RevealAt>=0.&&Sim.S.Alive();}
+    void Bind(const FClinicTuning& Rules,int32 Seed,double Limit,bool Restore,double Now);
+    void Project();
+    int32 Treatment(int32 K,int32 Site,int32& Wound)const;
+    float Food=90.f,Stress=0,Analgesia=0,Boost=0,Smoke=0,Nausea=0;
     float Hold=100.f,Beat=71.f,Phase=0.f,Pending=0.f;
     int32 LastSource=INDEX_NONE;
     int32 Danger(int32 K)const;
-    bool Accepts(int32 K,int32 Site,bool External=false)const;
-    float TickCondition(float Dt,FRidgeCondition& Vitals);
+    void TickCondition(float Dt,float& Link,FRidgeCondition& Vitals);
     float PainLevel()const;
     float StepCost()const;
-    void Treat(int32 Site,int32 Item,bool External,float& Link,FRidgeCondition& Vitals);
     float Strip[Points]={};
     int32 Cursor=0,Recorded=0;
     void Update(float Dt,float Stamina,float Speed,float Lift,float Single,float Effort,float Link,float HitAge);
@@ -294,6 +309,8 @@ struct FFogRunner
     TArray<uint8> Gear;
     FFogEquipment Worn;
     TArray<int32> Spares;
+    int32 BagPieces(int32 K)const;
+    bool ChangeBagPiece(int32 K,int32 Amount);
     TArray<FFogTile> Layout,Vault;
     TArray<FFogSpec> Unissued;
     bool bMagazine=false,bLoanMagazine=false;
@@ -356,17 +373,19 @@ struct FFogRunner
     int32 Count(int32 Idx)const;
     int32 KgTenths()const;
     int32 DressingSite=INDEX_NONE,DressingItem=INDEX_NONE,DressingIndex=INDEX_NONE,DressingCell=INDEX_NONE;
-    bool bFromPocket=false,bExternal=false;
+    bool bFromPocket=false;
     int32 AvailableCare(int32 K)const;
-    bool CanUseCare(int32 K,int32 Site,bool External=false)const;
+    bool CanUseCare(int32 K,int32 Site)const;
     int32 SuggestCare(int32 Site)const;
     int32 QuickCareSite()const;
     void ClearAction()
     {
+        if(Activity==EFogActivity::Mend&&Condition.Sim.S.Job.Active())
+            Condition.Sim.Interrupt(nullptr,TEXT("取消"));
         if(Activity==EFogActivity::PackRounds)Pressing={};
         if(Activity==EFogActivity::PackRounds||Activity==EFogActivity::Charge)MagPass={};
         Activity=EFogActivity::None;ActivityLeft=ActivityTime=0;ActivityNode=-1;
-        DressingSite=DressingItem=DressingIndex=DressingCell=INDEX_NONE;bFromPocket=bExternal=false;
+        DressingSite=DressingItem=DressingIndex=DressingCell=INDEX_NONE;bFromPocket=false;
     }
 };
 struct FFogPulse
@@ -375,6 +394,7 @@ struct FFogPulse
     int32 Source=-1;
     float Age=0;
     int32 Family=0,Rating=1,Style=0;
+    bool bNearPlayer=false;
 };
 enum class EFogZone : uint8 { Front, Back, Side, Head, Limb };
 struct FFogImpact
@@ -427,7 +447,7 @@ struct FFogRound
     int32 RelayBy=-1,EchoBy=-1,Decoder=-1,Hits=0,Sent=0,Blocks=0,AIHits=0,AILoot=0,Actions=0,Escaped=0;
     int32 NextSerial=Fog::FirstDrop,NextFocus=-1,Visitor=-1;
     FString NameOf(int32 Id)const{return Visitor>0&&Id==Visitor?TEXT("夜渡 · DUSK"):Fog::Call(Id);}
-    float Elapsed=0,Limit=540,Decode=0,TrainAt=-1,AirAt=-1,SupplyAt=80,LastTag=-10,LastPing=-10,Trip=0;
+    float Elapsed=0,Limit=Fog::RaidLimit(0),Decode=0,TrainAt=-1,AirAt=-1,SupplyAt=80,LastTag=-10,LastPing=-10,Trip=0;
     float AgeOnContact=0;
     bool bManualTrack=false,bFork=false;
     int32 MarkNode=-1;

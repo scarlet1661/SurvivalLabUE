@@ -12,27 +12,10 @@ namespace FogStore
         static const FIntPoint Equipment[]={{4,2},{2,3},{2,2},{3,2},{2,2},{1,2},{2,1},{2,2}};
         static_assert(UE_ARRAY_COUNT(Equipment)==Slots&&UE_ARRAY_COUNT(Goods)==Gear);
         if(Id<0||Id>=Kinds)return FIntPoint(0,0);
-        FIntPoint D=IsSidearm(Id)||(IsFitting(Id)&&Id<Fittings+2)?FIntPoint(2,1):IsPlate(Id)?FIntPoint(2,2):(Id==Cloth||Id==Regulator)?FIntPoint(2,1):Id<Gear?Goods[Id]:IsGear(Id)?Equipment[SlotOf(Id)]:
-            (IsMag(Id)||Id==Water||Id==Belt)?FIntPoint(1,2):Id==Mail?FIntPoint(2,1):FIntPoint(1,1);
+        FIntPoint D=IsCare(Id)?Product(Id).Size:IsSidearm(Id)||(IsFitting(Id)&&Id<Fittings+2)?FIntPoint(2,1):IsPlate(Id)?FIntPoint(2,2):(Id==Cloth||Id==Regulator)?FIntPoint(2,1):Id<Gear?Goods[Id]:IsGear(Id)?Equipment[SlotOf(Id)]:
+            (IsMag(Id)||Id==Belt)?FIntPoint(1,2):Id==Mail?FIntPoint(2,1):FIntPoint(1,1);
         if(Turned)Swap(D.X,D.Y);
         return D;
-    }
-    const FProduct& Product(int32 K)
-    {
-        static constexpr FProduct Table[]={
-            {TEXT("支具卷"),TEXT("支具"),TEXT("固定受损部位，消除一层骨损"),0.26f,155,1.9f},
-            {TEXT("纱布卷"),TEXT("包扎"),TEXT("处理一处轻度出血"),0.08f,42,1.22f},
-            {TEXT("压迫包"),TEXT("止血"),TEXT("处理一处出血，重度优先"),0.16f,174,1.63f},
-            {TEXT("舒缓片"),TEXT("镇痛"),TEXT("短时减轻疼痛，消耗水分"),0.04f,86,1.23f},
-            {TEXT("船用口粮"),TEXT("进食"),TEXT("恢复饱腹与体力，消耗少量水分"),0.34f,58,2.06f},
-            {TEXT("旧烟盒"),TEXT("缓压"),TEXT("暂降紧张，持枪耐力恢复变慢"),0.055f,34,1.57f},
-            {TEXT("密封烈饮"),TEXT("饮用"),TEXT("暂降紧张，降低体力。也可用于清理"),0.43f,61,1.76f},
-            {TEXT("抗菌剂"),TEXT("抑菌"),TEXT("抑制伤口恶化，无法恢复肢体功能"),0.12f,140,1.8f},
-            {TEXT("应急强化剂"),TEXT("提振"),TEXT("短时加快体力恢复，结束后疲劳"),0.09f,231,1.55f}
-        };
-        static_assert(UE_ARRAY_COUNT(Table)==Owned-FirstCare);
-        check(IsCare(K));
-        return Table[K-FirstCare];
     }
     int32 Area(int32 Id)
     {
@@ -64,8 +47,7 @@ namespace FogStore
         if(IsPlate(Id))return 1.1f+.45f*(Id-Plates);
         if(IsMag(Id))return (IsWide(Id)?.31f:.19f)+.014f*Rounds(Id);
         if(IsBox(Id))return .014f*Rounds(Id);
-        if(Id==Water||Id==Patch||Id==Belt)
-            return URidgePack::Mass(Id==Water?ERidgeItem::Canteen:Id==Patch?ERidgeItem::Patch:ERidgeItem::Scanner);
+        if(Id==Belt)return URidgePack::Mass(ERidgeItem::Scanner);
         return Id==Mail?1.4f:Id==Echo?.7f:0.f;
     }
     int32 OutfitModel(int32 Slot,int32 Tier,int32 Mod,int32 Sight)
@@ -100,14 +82,14 @@ namespace FogStore
         if(IsPart(Id))return 43+Id-Parts;
         if(IsFitting(Id))return 83+Id-Fittings;
         if(IsWide(Id))return 91+Family(Id);
-        if(IsCare(Id))return 96+Id-FirstCare;
+        if(IsCare(Id))return Product(Id).Model;
         if(IsSidearm(Id))return 94+Id-Sidearms;
         if(IsLens(Id))return 63+Id-Lenses;
         if(IsPlate(Id))return 49+Id-Plates;
         if(IsAlternate(Id))return 58+2*(Family(Id)-1)+int(IsBox(Id));
         if(IsMag(Id))return 22;
         if(IsBox(Id))return 23;
-        return Id==Water?24:Id==Patch?25:Id==Belt?22:Id==Echo?7:Id==Mail?15:-1;
+        return Id==Belt?22:Id==Echo?7:Id==Mail?15:-1;
     }
     const TCHAR* Name(int32 Slot)
     {
@@ -141,7 +123,7 @@ namespace FogStore
         if(IsMag(Id))return Rounds(Id)?FString::Printf(TEXT("%s匣  %d/%d"),Series(Family(Id)).Name,Rounds(Id),ClipSize(Id)):
             IsWide(Id)?FString(TEXT("长匣  0/20")):FString(TEXT("空弹匣  0/12"));
         if(IsBox(Id))return FString::Printf(TEXT("%s弹  × %d"),Series(Family(Id)).Name,Rounds(Id));
-        return Id==Water?TEXT("水袋"):Id==Patch?TEXT("急救包"):Id==Belt?TEXT("随身弹袋"):
+        return Id==Belt?TEXT("随身弹袋"):
             Id==Echo?TEXT("回声匣"):Id==Mail?TEXT("中转箱"):TEXT("");
     }
     int32 PackSize(int32 Rank){return Rank<0?10:Rank?15+5*Rank:0;}

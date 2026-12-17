@@ -486,6 +486,19 @@ void ARidgeController::TickActor(float Dt,ELevelTick Kind,FActorTickFunction& Fn
     // PlayerTick can be skipped while a local menu pauses the world. UI audio
     // and its subtitle clock both continue through that pause.
     if(Page==EFogPage::Watch&&IsLocalController()&&!bChangingWorld)TickPlayback();
+    if(IsLocalController()&&!bChangingWorld)
+    {
+        if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().bAway&&!Run->R().bEnded&&!Run->R().Runners.IsEmpty())
+        {
+            auto& State=Run->Player().Condition;
+            const double Now=GetWorld()->GetRealTimeSeconds();
+            const bool Was=State.Obscured();
+            State.Sim.RealTime(FMath::Max(0.,Now-State.LastReal),false);
+            State.LastReal=Now;
+            State.Sim.Inspect(Page==EFogPage::Health);
+            if(Was&&!State.Obscured()&&Page==EFogPage::Health)MarkCare(Run->Player().QuickCareSite());
+        }
+    }
     // Only explicit inventory actions run under the solo inventory pause. Never tick the
     // whole raid from here (damage, AI, departure and other actions stay paused).
     if((Page==EFogPage::Transfer||Page==EFogPage::Inventory||Page==EFogPage::Service)&&IsLocalController()&&!bChangingWorld)

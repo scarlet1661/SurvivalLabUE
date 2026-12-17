@@ -68,7 +68,7 @@ void ARidgeHUD::Departure(ARidgeController* PC)
     Panel(X+16,T+294,W-32,1,Rule);
     const EFogGlyph Stats[]={Icon::Clock,Icon::People,Icon::Visitor};
     const TCHAR* Names[]={Saved?TEXT("剩余"):TEXT("时限"),TEXT("对手"),TEXT("夜渡")};
-    const FString Readings[] = {Fog::Time(Saved?S.Limit-S.Elapsed:540-Rank*60),
+    const FString Readings[] = {Fog::Time(Saved?S.Limit-S.Elapsed:Fog::RaidLimit(Map)),
         FString::FromInt(Fog::Skill(Rank).Count),FString::Printf(TEXT("%d%%"),Fog::VisitorChance(Rank))};
     for(int I=0;I<3;++I)
     {

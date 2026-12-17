@@ -1,4 +1,5 @@
 #include "FogRun.h"
+#include "Algo/Count.h"
 #include "FogPoint.h"
 #include "RidgeSession.h"
 #include "RidgeCharacter.h"
@@ -7,7 +8,7 @@
 int32 FFogCache::StockCount(int32 K)const
 {
     using namespace FogStore;
-    if(K<0||K>Patch)return 0;
+    if(K<0||K>=Owned)return 0;
     int32 N=IsGear(K)&&Rank(SlotOf(K))==GradeOf(K);
     for(int32 T:Contents)N+=T==K;
     for(int32 T:Extras)N+=T==K;
@@ -24,6 +25,28 @@ TArray<int32> FFogCache::Picks()const
     return All;
 }
 
+int32 FFogRunner::BagPieces(int32 K)const
+{
+    if(K==FogStore::Water||K==FogStore::Patch)
+    {
+        const auto* Bag=Body.IsValid()?Body->Pack():nullptr;
+        return Bag?Bag->Pieces(K==FogStore::Water?ERidgeItem::Canteen:ERidgeItem::Patch):0;
+    }
+    return Algo::Count(Spares,K);
+}
+bool FFogRunner::ChangeBagPiece(int32 K,int32 Amount)
+{
+    if(K<FogStore::Gear||K>=FogStore::Owned||(Amount!=1&&Amount!=-1))return false;
+    if(K==FogStore::Water||K==FogStore::Patch)
+    {
+        auto* Bag=Body.IsValid()?Body->Pack():nullptr;
+        return Bag&&Bag->Change(K==FogStore::Water?ERidgeItem::Canteen:ERidgeItem::Patch,Amount);
+    }
+    if(Amount<0)return Spares.RemoveSingle(K)>0;
+    Spares.Add(K);
+    return true;
+}
+
 bool AFogRun::MoveReserve(int32 K,int32 Index,int32 BagTile,const FFogTile* Drop,int32 Pocket)
 {
     if(!bReady||R().bEnded||R().bAway||R().Runners.IsEmpty())return false;
@@ -36,25 +59,25 @@ bool AFogRun::MoveReserve(int32 K,int32 Index,int32 BagTile,const FFogTile* Drop
         K=W.Worn.Pouches[Index];
         if(!W.bHasPack){Notify(0,TEXT("未装备背包。可选中后按 Del 放下或放回。"));return false;}
         if(!FitsExtra(W,K)){Notify(0,TEXT("背包空间或负重不足，物品仍在快取区。"));return false;}
-        if(Drop)
-        {
-            FFogGrid Grid(FogStore::BagWidth,W.Body->Pack()->Capacity);
-            if(Drop->Kind!=K||!Grid.Restore(W.Layout)||!Grid.Place(*Drop))
-            {Notify(0,TEXT("这里放不下，物品仍在快取区。"));return false;}
-            W.Layout=MoveTemp(Grid.Tiles);
-        }
-        W.Worn.RemovePocket(Index);W.Spares.Add(K);
+        FFogGrid Grid(FogStore::BagWidth,W.Body->Pack()->Capacity);
+        if(Drop&&(Drop->Kind!=K||!Drop->State.Plain()||!Grid.Restore(W.Layout)||!Grid.Place(*Drop)))
+        {Notify(0,TEXT("这里放不下，物品仍在快取区。"));return false;}
+        if(!W.ChangeBagPiece(K,1))return false;
+        W.Worn.RemovePocket(Index);
+        if(Drop)W.Layout=MoveTemp(Grid.Tiles);
         Notify(0,TEXT("已移至背包。"));
     }
     else
     {
-        if(!W.Spares.Contains(K)||!FogStore::PocketItem(K))
-        {Notify(0,TEXT("先选中背包中的弹匣或弹药。"));return false;}
+        if(!FogStore::PocketItem(K)||!W.BagPieces(K))
+        {Notify(0,TEXT("请选中弹匣、弹药或补给。"));return false;}
         if(BagTile!=INDEX_NONE&&(!W.Layout.IsValidIndex(BagTile)||W.Layout[BagTile].Kind!=K))return false;
-        if(!ReadyAmmo(W,K,Pocket)){Notify(0,TEXT("此袋放不下，物品仍在背包。"));return false;}
+        auto Trial=W.Worn;
+        if(!Trial.PutPocket(K,Pocket)){Notify(0,TEXT("此袋放不下，物品仍在背包。"));return false;}
+        if(!W.ChangeBagPiece(K,-1))return false;
         // Keep the other copies in place when more than one tile has the same kind.
         if(BagTile!=INDEX_NONE)W.Layout.RemoveAt(BagTile);
-        W.Spares.RemoveSingle(K);
+        W.Worn=MoveTemp(Trial);
         Notify(0,TEXT("已移至快取区。"));
     }
     ApplyCargo(W);W.Body->ItemCue(K,true);return true;
@@ -171,7 +194,7 @@ bool AFogRun::FitsExtra(const FFogRunner& W,int32 Kind)const
 bool AFogRun::CollectExtra(int32 NodeId,int32 K,bool Wear,const FFogTile* Selected,int32 Pocket)
 {
     using namespace FogStore;
-    if(!bReady||R().bEnded||R().bAway||R().Runners.IsEmpty()||K<Gear||K>Patch)return false;
+    if(!bReady||R().bEnded||R().bAway||R().Runners.IsEmpty()||K<Gear||K>=Owned)return false;
     auto& W=Player();auto* C=R().Cache(NodeId);
     if(!C||!C->bSearched||C->ClaimedBy>=0||!W.IsActive()||!W.Body.IsValid()||
         W.Body->Transit.IsBusy()||W.Activity!=EFogActivity::None||Near(W)!=NodeId)return false;
@@ -198,11 +221,7 @@ bool AFogRun::CollectExtra(int32 NodeId,int32 K,bool Wear,const FFogTile* Select
         FFogGrid Trial(BagWidth,Bag->Capacity);
         if(!FitBag(W,Trial)||!Trial.Insert(K)){Notify(0,TEXT("背包里没有足够的连续空格。"));return false;}
         Trial.Tiles.Last().State=Spec;
-        if(K==Patch||K==FogStore::Water)
-        {
-            if(!W.Body->Pack()->Change(K==Patch?ERidgeItem::Patch:ERidgeItem::Canteen,1))return false;
-        }
-        else W.Spares.Add(K);
+        if(!W.ChangeBagPiece(K,1))return false;
         W.Layout=MoveTemp(Trial.Tiles);
     }
     if(InPocket)C->Rating.RemovePocket(Source);

@@ -484,6 +484,7 @@ void AFogRun::Action(int32 Id,EFogActivity Kind)
     if(Kind==EFogActivity::Mend){BeginCare(Id);return;}
     if(Kind==EFogActivity::Charge)
     {
+        if(!Who.Condition.Sim.S.Abilities().bReload){Notify(Id,TEXT("手臂受限，无法换匣。"));return;}
         if(!Who.bEquipped){Notify(Id,TEXT("请先在箱内装备步枪。"));return;}
         if(Who.NextSupply>=0&&!Who.Worn.Pouches.Contains(Who.NextSupply))
         {Who.NextSupply=INDEX_NONE;Notify(Id,TEXT("所选备用匣已移动，请重新选择。"));return;}

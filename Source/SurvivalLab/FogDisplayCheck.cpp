@@ -80,7 +80,7 @@ void ARidgeController::DisplayBench()
         {
         case 0:
             if(!Check(Page==EFogPage::Depot&&V->Slot<0&&V->Ledger.Revision==0&&!bCaptured,TEXT("fresh isolated desktop-free display proof")))return;
-            if(!Check(H->DispatchFont&&H->Symbols&&H->RidgePlan&&H->BasinPlan&&H->RackSurface&&H->CloseSurface&&H->Rack&&H->Samples.Num()==105&&UE_ARRAY_COUNT(Dispatch::Names)==105&&H->Views.Num()==4&&H->DetailLens,TEXT("all cooked display assets resolved")))return;
+            if(!Check(H->DispatchFont&&H->Symbols&&H->RidgePlan&&H->BasinPlan&&H->RackSurface&&H->CloseSurface&&H->Rack&&H->Samples.Num()==108&&UE_ARRAY_COUNT(Dispatch::Names)==108&&H->Views.Num()==4&&H->DetailLens,TEXT("all cooked display assets resolved")))return;
             for(auto* Key:{TEXT("fasten"),TEXT("loosen"),TEXT("clasp"),TEXT("place")})
                 if(!Check(Ch->Sounds.FindRef(Key)!=nullptr,TEXT("live outfit foley ")+FString(Key)))return;
             for(int I=-1;I<H->Views.Num();++I)

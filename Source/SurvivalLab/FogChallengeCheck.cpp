@@ -282,12 +282,13 @@ void ARidgeController::ContestBench()
         Require(Me.Tags==1&&S.Runners[1].Outcome==EFogOutcome::Lost,TEXT("shared link reaches zero once"));
         const auto* Drop=S.Cache(S.NextSerial-1);
         Require(Drop&&Drop->Contents.Contains(7),TEXT("last competitor's carried item remains in the field"));
+        Me.Condition.Sim.Wound(FFogBodyState::ArmL,false);Me.Condition.Project();
         Me.Link=35;
         Hotkey(EKeys::Four);Advance();
     }
-    else if(Stage==7&&Elapsed>1.76f)
+    else if(Stage==7&&Elapsed>5.1f)
     {
-        Require(Me.Link==77&&Ch->Pack()->Pieces(ERidgeItem::Patch)==0,TEXT("restore link once and consume actual patch"));
+        Require(Me.Link>32.9f&&Me.Link<33.2f&&!Me.Condition.Sim.S.Bleeding()&&Ch->Pack()->Pieces(ERidgeItem::Patch)==0,TEXT("stop one active bleed once and consume actual patch"));
         Hotkey(EKeys::R);Advance();
     }
     else if(Stage==8&&Elapsed>1.56f)

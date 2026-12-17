@@ -551,7 +551,7 @@ void ARidgeController::FieldKitBench()
         if(Elapsed<1.2f)return;
         if(Ch->Stance==ERidgeStance::Low){Tap(EKeys::LeftShift);Elapsed=0;return;}
         if(!Test(Ch->Stance==ERidgeStance::Standing&&Bag->Occupied()==3&&
-            Bag->Pieces(ERidgeItem::Scanner)==1&&Bag->Kg()<.86f&&Bag->Kg()>.8f,
+            Bag->Pieces(ERidgeItem::Scanner)==1&&FMath::IsNearlyEqual(Bag->Kg(),.73f,.0001f)&&Bag->Pieces(ERidgeItem::Patch)==1&&Bag->Pieces(ERidgeItem::Canteen)==1,
             TEXT("worn primary uses zero backpack cells and no duplicate weight")))return;
         SetControlRotation(FRotator::ZeroRotator);Ch->SetActorRotation(FRotator::ZeroRotator);
         Advance(1);break;
@@ -1278,65 +1278,78 @@ void ARidgeController::FieldKitBench()
     {
         using B=FFogBodyState;
         B TestBody;
-        TestBody.Hit(B::ArmR,39,true);TestBody.Hit(B::ShinL,24,true);
-        TestBody.Hit(B::ArmR,14,false);
-        float Health=51;FRidgeCondition Vitals;
-        Health-=TestBody.TickCondition(10.f,Vitals);
-        if(!Test(Health==48&&TestBody.Injuries[B::ArmR].Major==1&&TestBody.Injuries[B::ShinL].Small==1&&
+        TestBody.Bind(*W.Condition.Sim.Rules,456,600,false,0.);
+        auto& Sim=TestBody.Sim;
+        auto& Patient=Sim.S;
+        TestBody.Hit(B::ArmR,39,true);TestBody.Hit(B::ShinL,19,true);
+        TestBody.Hit(B::ArmR,21,false);
+        Sim.Run(1.);
+        TestBody.Project();
+        if(!Test(FMath::IsNearlyEqual(Patient.HP,21.-(152.6+24.)/60.,.00001)&&TestBody.Injuries[B::ArmR].Major==1&&TestBody.Injuries[B::ShinL].Small==1&&
             TestBody.Lost(B::ArmL,B::ArmR)==1&&TestBody.PainLevel()>60&&TestBody.StepCost()>1,
-            TEXT("multiple regional marks lose three whole points over ten seconds, impaired limbs cost effort")))return;
-        if(!Test(!TestBody.Accepts(CareGauze,B::ArmR)&&!TestBody.Accepts(CareBrace,B::ShinL)&&
-            TestBody.Accepts(CareBrace,B::ArmR)&&TestBody.Accepts(CareGauze,B::ShinL),TEXT("severity and site restrict supplies")))return;
-        TestBody.Treat(B::ShinL,CareGauze,false,Health,Vitals);
-        TestBody.Treat(B::ArmR,CareBrace,false,Health,Vitals);
+            TEXT("real regional wounds drain continuously and impaired limbs cost effort")))return;
+        int Ticket=-1;
+        auto Give=[&](int K,int Slot)
+        {
+            const int Use=TestBody.Treatment(K,Slot,Ticket);
+            if(Use<0)return false;
+            Patient.Job.Item=Use;Patient.Job.Region=Slot;Patient.Job.WoundId=Ticket;
+            Sim.Complete(nullptr);TestBody.Project();return true;
+        };
+        if(!Test(!Give(CareGauze,B::ArmR)&&!Give(CareSeal,B::ShinL)&&!Give(CareBrace,B::ShinL)&&
+            Give(CareGauze,B::ShinL)&&Give(CareBrace,B::ArmR),TEXT("severity and site restrict supplies")))return;
         if(!Test(TestBody.Injuries[B::ShinL].Bleed==0&&TestBody.Injuries[B::ArmR].Bleed>.2f&&
             !TestBody.Injuries[B::ArmR].Breaks&&TestBody.Lost(B::ArmL,B::ArmR)==1,TEXT("targeted recovery preserves loss of function and other wounds")))return;
-        TestBody.Treat(B::ArmR,CareRelief,false,Health,Vitals);
-        if(!Test(TestBody.PainLevel()<18&&Vitals.Hydration==92&&!TestBody.Accepts(CareRelief,B::Head),
-            TEXT("relief has a cost and cannot be stacked")))return;
-        TestBody.Treat(B::ArmR,CareSpirit,true,Health,Vitals);
-        if(!Test(TestBody.Injuries[B::ArmR].Exposure==0&&TestBody.Injuries[B::ShinL].Exposure>0&&Vitals.Stamina==100,
-            TEXT("cleaning is local and distinct from using the same item for stress")))return;
-        TestBody.Treat(B::ArmR,CareSeal,false,Health,Vitals);
-        TestBody.Treat(B::ShinL,CareAntibiotic,false,Health,Vitals);
-        TestBody.Treat(B::ShinL,CareTonic,false,Health,Vitals);
-        if(!Test(TestBody.TickCondition(27.f,Vitals)==0&&TestBody.Nausea>0&&TestBody.Guard>0&&TestBody.Boost==0&&
-            !TestBody.Accepts(CareTonic,B::ShinL),TEXT("bleeding ends, temporary effects expire without stacking")))return;
+        if(!Test(Give(CareRelief,B::ArmR)&&TestBody.PainLevel()<30&&Patient.Painkiller==120.&&!Give(CareRelief,B::Head),
+            TEXT("analgesia masks pain once without replacing lost health")))return;
+        if(!Test(Give(CareFlush,B::ArmR)&&!Give(CareFlush,B::ShinL)&&!Give(CareAntibiotic,B::ArmR)&&
+            TestBody.Injuries[B::ArmR].Exposure==0&&TestBody.Injuries[B::ArmR].Major==1,
+            TEXT("surface cleaning protects one wound but cannot stop the bleed")))return;
+        if(!Test(Give(CareSeal,B::ArmR)&&Give(CareTonic,B::ShinL)&&!Give(CareTonic,B::ArmL)&&!Patient.Bleeding(),
+            TEXT("bleeding ends without stacking recovery doses")))return;
+        for(int J=0;J<76;++J)Sim.Run(4.);
+        if(!Test(Patient.Booster==0.&&Patient.Painkiller==0.&&Patient.HP<19.&&Patient.Parts[B::ArmR].Swollen()==0,
+            TEXT("timers expire without clearing the critical lock or bypassing protection")))return;
         // Supplemental stock in this isolated practice leg only. Keep the original contents.
-        W.Spares.Append({CareSeal,CareSeal,CareBrace,CareRelief,CareSpirit,CareRation});
+        W.Spares.Append({CareGauze,CareGauze,CareBrace,CareRelief,CareSpirit,CareRation,CareSeal,CareFlush,CareTobacco,CareTonic,CareAntibiotic});
         Run->ApplyCargo(W);
-        if(!Test(W.Layout.ContainsByPredicate([](const auto& T){return T.Kind==CareSeal;})&&W.AvailableCare(CareSeal)==2,
+        if(!Test(W.Layout.ContainsByPredicate([](const auto& T){return T.Kind==CareGauze;})&&W.AvailableCare(CareGauze)==2,
             TEXT("two independent single-cell supplies in the practice pack")))return;
         Tap(EKeys::B);Advance();break;
     }
     case 64:
     {
         const auto Leg=Point(EKeys::F9,FFogBodyState::ShinL);
+        // The controller publishes the result before DrawHUD builds the next
+        // set of hit boxes. Require both the reading and a rendered target.
+        if((W.Condition.Obscured()||Leg.X<0)&&Elapsed<3.5f)return;
+        if(!Test(!W.Condition.Obscured()&&W.Condition.Sim.S.Inspection>=.999,
+            TEXT("one continuous real-time second reveals the examined patient")))return;
         if(!Test(Page==EFogPage::Health&&Regional()&&Leg.X>0&&Drag(Leg,Leg),TEXT("one actual pointer press selects a body region")))return;
         Advance();break;
     }
     case 65:
     {
-        const auto Seal=Point(EKeys::F10,CareSeal);
+        const auto Seal=Point(EKeys::F10,CareGauze);
         if(!Test(CareSite==FFogBodyState::ShinL&&Seal.X>0&&Drag(Seal,Seal),TEXT("choose a supply independently from the wound")))return;
         Advance();break;
     }
     case 66:
-        if(!Test(CarePick==CareSeal&&W.CanUseCare(CarePick,CareSite)&&W.Activity==EFogActivity::None,
+        if(!Test(CarePick==CareGauze&&W.CanUseCare(CarePick,CareSite)&&W.Activity==EFogActivity::None,
             TEXT("selecting a region and item spends nothing while inspecting")))return;
         Shot(TEXT("care"));Tap(EKeys::Enter);Advance();break;
     case 67:
-        if(!Test(W.Activity==EFogActivity::Mend&&W.DressingItem==CareSeal&&W.DressingSite==FFogBodyState::ShinL&&
-            W.AvailableCare(CareSeal)==2,TEXT("return to the field begins timed care without early consumption")))return;
+        if(!Test(W.Activity==EFogActivity::Mend&&W.DressingItem==CareGauze&&W.DressingSite==FFogBodyState::ShinL&&
+            W.AvailableCare(CareGauze)==2,TEXT("return to the field begins timed care without early consumption")))return;
         Run->Tag(0,1,EFogZone::Limb,0,1,0,FFogBodyState::ArmR);
-        if(!Test(W.Activity==EFogActivity::None&&W.DressingItem<0&&W.AvailableCare(CareSeal)==2&&
+        if(!Test(W.Activity==EFogActivity::None&&W.DressingItem<0&&W.AvailableCare(CareGauze)==2&&
             W.Condition.Injuries[FFogBodyState::ShinL].Small>0,TEXT("new contact cancels the active use and the supplies stay put")))return;
         Tap(EKeys::Tab);Advance();break;
     case 68:
     {
-        const int Pick=W.Layout.IndexOfByPredicate([](const auto& T){return T.Kind==CareSeal;});
+        const int Pick=W.Layout.IndexOfByPredicate([](const auto& T){return T.Kind==CareGauze;});
         int Last=INDEX_NONE;
-        for(int I=Pick+1;I<W.Layout.Num();++I)if(W.Layout[I].Kind==CareSeal)Last=I;
+        for(int I=Pick+1;I<W.Layout.Num();++I)if(W.Layout[I].Kind==CareGauze)Last=I;
         if(!Test(Page==EFogPage::Inventory&&Pick>=0&&Last>Pick,TEXT("both physical supplies still visible in bag")))return;
         KitMin=W.Layout[Pick].Cell;KitPeak=W.Layout[Last].Cell;
         const auto P2=Cell(int(KitPeak));
@@ -1347,32 +1360,32 @@ void ARidgeController::FieldKitBench()
         if(!Test(W.Layout.IsValidIndex(BagPick)&&W.Layout[BagPick].Cell==int(KitPeak),TEXT("exact bag instance selected")))return;
         Tap(EKeys::Enter);Advance();break;
     case 70:
-        if(!Test(W.DressingCell==int(KitPeak)&&W.AvailableCare(CareSeal)==2&&W.Activity==EFogActivity::Mend,
+        if(!Test(W.DressingCell==int(KitPeak)&&W.AvailableCare(CareGauze)==2&&W.Activity==EFogActivity::Mend,
             TEXT("treatment binds the clicked cell before unpause")))return;
         Shot(TEXT("treatment"));Advance();break;
     case 71:
-        if(W.Activity!=EFogActivity::None&&Elapsed<2.f)return;
-        if(!Test(W.AvailableCare(CareSeal)==1&&W.Layout.Contains(FFogTile(CareSeal,int(KitMin)))&&
-            !W.Layout.Contains(FFogTile(CareSeal,int(KitPeak)))&&W.Condition.Injuries[FFogBodyState::ArmR].Small==1&&
+        if(W.Activity!=EFogActivity::None&&Elapsed<5.5f)return;
+        if(!Test(W.AvailableCare(CareGauze)==1&&W.Layout.Contains(FFogTile(CareGauze,int(KitMin)))&&
+            !W.Layout.Contains(FFogTile(CareGauze,int(KitPeak)))&&W.Condition.Injuries[FFogBodyState::ArmR].Small==1&&
             W.Condition.Injuries[FFogBodyState::ShinL].Small==1,TEXT("only the selected copy and one mark were consumed")))return;
-        if(!Test(Run->MoveReserve(CareSeal,INDEX_NONE)&&W.Worn.Pouches.Contains(CareSeal),TEXT("physical care supply fits a free quick pouch")))return;
+        if(!Test(Run->MoveReserve(CareGauze,INDEX_NONE)&&W.Worn.Pouches.Contains(CareGauze),TEXT("physical care supply fits a free quick pouch")))return;
         Tap(EKeys::Tab);Advance();break;
     case 72:
     {
-        const auto Quick=Point(EKeys::F7,W.Worn.Pouches.IndexOfByKey(CareSeal));
+        const auto Quick=Point(EKeys::F7,W.Worn.Pouches.IndexOfByKey(CareGauze));
         if(!Test(Quick.X>0&&Drag(Quick,Quick),TEXT("select quick supply through the visible grid")))return;
         Advance();break;
     }
     case 73:
-        if(!Test(W.Worn.Pouches.IsValidIndex(ReservePick)&&W.Worn.Pouches[ReservePick]==CareSeal,TEXT("quick selection retains its origin")))return;
+        if(!Test(W.Worn.Pouches.IsValidIndex(ReservePick)&&W.Worn.Pouches[ReservePick]==CareGauze,TEXT("quick selection retains its origin")))return;
         Tap(EKeys::Enter);Advance();break;
     case 74:
-        if(!Test(W.bFromPocket&&W.Activity==EFogActivity::Mend&&W.ActivityTime<Product(CareSeal).Time,
+        if(!Test(W.bFromPocket&&W.Activity==EFogActivity::Mend&&W.ActivityTime<Product(CareGauze).Time,
             TEXT("using quick supplies saves time")))return;
         Advance();break;
     case 75:
-        if(W.Activity!=EFogActivity::None&&Elapsed<2.f)return;
-        if(!Test(!W.AvailableCare(CareSeal)&&!W.Worn.Pouches.Contains(CareSeal)&&W.Worn.Pouches.Num()==W.Worn.PocketCells.Num()&&
+        if(W.Activity!=EFogActivity::None&&Elapsed<5.5f)return;
+        if(!Test(!W.AvailableCare(CareGauze)&&!W.Worn.Pouches.Contains(CareGauze)&&W.Worn.Pouches.Num()==W.Worn.PocketCells.Num()&&
             W.Condition.Injuries[FFogBodyState::ArmR].Small==0&&W.Condition.Injuries[FFogBodyState::ShinL].Small==1,
             TEXT("quick supply removed with its anchor and other injury left alone")))return;
         Tap(EKeys::Four);Advance();break;
@@ -1381,7 +1394,7 @@ void ARidgeController::FieldKitBench()
             TEXT("emergency shortcut targets the remaining active bleeding")))return;
         Advance();break;
     case 77:
-        if(W.Activity!=EFogActivity::None&&Elapsed<2.f)return;
+        if(W.Activity!=EFogActivity::None&&Elapsed<5.5f)return;
         if(!Test(W.Condition.Injuries[FFogBodyState::ShinL].Bleed==0&&W.Condition.Injuries[FFogBodyState::ArmR].Breaks==1&&
             W.Activity==EFogActivity::None,TEXT("ordinary kit leaves an unrelated injury for separate care")))return;
         Tap(EKeys::B);Advance();break;

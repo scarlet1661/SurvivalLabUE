@@ -161,7 +161,7 @@ void ARidgeHUD::FallenPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
     for(int I=0;I<Carrier.Tiles.Num();++I)
     {
         const auto& Tile=Carrier.Tiles[I];
-        const auto Dim=FogStore::Shape(Tile.Kind);
+        const auto Dim=FogStore::Shape(Tile.Kind,Tile.bTurned);
         const float A=X+SlotSide*(Tile.Cell%Carrier.Width),B=Base+SlotSide*(Tile.Cell/Carrier.Width);
         const int Pick=PocketStart+I;
         BodyHits.Add({{A,B},{SlotSide*Dim.X,SlotSide*Dim.Y},Pick});
@@ -173,7 +173,7 @@ void ARidgeHUD::FallenPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
         const int From=SearchItems.IsValidIndex(DragSearch)&&DragSearch>=PocketStart?DragSearch-PocketStart:INDEX_NONE;
         const int Target=Pockets.PocketAnchor(PC->Choice,Landing);
         const bool Fits=Pockets.PocketFits(PC->Choice,Target,From);
-        const float W=FogStore::PocketItem(PC->Choice)?FogStore::Shape(PC->Choice).Y:1;
+        const float W=FogStore::PocketItem(PC->Choice)?FogStore::Area(PC->Choice):1;
         Panel(X+Target%Carrier.Width*SlotSide,Base+Target/Carrier.Width*SlotSide,SlotSide,SlotSide*W,Opacity(Fits?Moss:Alert,.31f));
     }
     const int Rows=FMath::DivideAndRoundUp(SearchBoard.Capacity,SearchBoard.Width);

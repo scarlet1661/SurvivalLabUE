@@ -370,13 +370,13 @@ void ARidgeHUD::DrawPockets(ARidgeController* PC,const FFogEquipment& Rig,float 
     {
         const auto& Tile=Grid.Tiles[I];
         const int K=Tile.Kind,Cell=Tile.Cell;
-        const float A=PocketSites[Cell].X,B=PocketSites[Cell].Y,D=QuickSide*FogStore::Shape(K).Y;
+        const float A=PocketSites[Cell].X,B=PocketSites[Cell].Y,D=QuickSide*FogStore::Area(K);
         const bool Pick=PC->ReservePick==I;
         const auto Ink=Pick?Brass:Hover>=0&&Grid.At(Hover)==I?Ivory:Moss;
         Panel(A,B,QuickSide,D,Pick?SelectedInk:SteelPlate);
         Panel(A,B,QuickSide,2,Ink);
         if(Pick){Panel(A,B,2,D,Ink);Panel(A+QuickSide-2,B,2,D,Ink);Panel(A,B+D-2,QuickSide,2,Ink);}
-        TileModel(FogStore::Model(K),A+1,B+2,QuickSide-2,D-4,false);
+        TileModel(FogStore::Model(K),A+1,B+2,QuickSide-2,D-4,Tile.bTurned);
         if(!FogStore::IsCare(K))
         {
             const int N=FogStore::Rounds(K);
@@ -390,9 +390,9 @@ void ARidgeHUD::DrawPockets(ARidgeController* PC,const FFogEquipment& Rig,float 
     if(Active&&Anchor>=0)
     {
         const auto At=PocketSites[Anchor];
-        const float HeightHere=QuickSide*(FogStore::IsMag(Kind)&&Anchor<Deep?2.f:1.f);
+        const float HeightHere=QuickSide*(FogStore::PocketItem(Kind)&&FogStore::Area(Kind)==2&&Anchor<Deep?2.f:1.f);
         const auto Tint=Fits?Moss:Alert;
-        if(Fits)TileModel(FogStore::Model(Kind),At.X+2,At.Y+2,QuickSide-4,HeightHere-4,false);
+        if(Fits)TileModel(FogStore::Model(Kind),At.X+2,At.Y+2,QuickSide-4,HeightHere-4,FogStore::Shape(Kind).X>1);
         Panel(At.X,At.Y,QuickSide,HeightHere,Opacity(Tint,.42f));
         Panel(At.X,At.Y,QuickSide,3,Tint);
         if(!Fits)Type(TEXT("×"),At.X,At.Y+HeightHere*.5f,QuickSide,21,Ivory,Heavy,.5f);

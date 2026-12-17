@@ -124,7 +124,8 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
     const float A=44,H=Height-133,L=A+29,Span=214;
     const float Total=Me.Body->Vitals->Status.Stamina;
     const FLinearColor Pearl(.914f,.92f,.884f),Stone(.595f,.669f,.638f),Orange(.847f,.552f,.264f);
-    const FLinearColor Health=Me.Link<30?Alert:Me.Link<60?Warm:Pearl;
+    const bool Hidden=State.Obscured();
+    const FLinearColor Health=Hidden?Stone:Me.Link<30?Alert:Me.Link<60?Warm:Pearl;
     const FLinearColor Cool(.443f,.65f,.678f),Glass(.009f,.013f,.013f,.68f);
     const FLinearColor Hand=State.Hold<23?Orange:Cool,Move=Total<20?Orange:Stone;
     FogInk::FFieldInk Lines(*this,*Canvas);
@@ -137,22 +138,23 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
         Panel(L,Y,Span,Size,Opacity(Pearl,.225f));
         if(Reach>.01f)Panel(L,Y,Reach,Size,Tint);
     };
-    const auto Trace=Me.Link<30?Alert:FLinearColor(.455f,.703f,.588f);
+    const auto Trace=Hidden?Stone:Me.Link<30?Alert:FLinearColor(.455f,.703f,.588f);
     const float Centre=H+22;
     const int Begin=B::Points-State.Recorded;
-    Type(FString::FromInt(FMath::CeilToInt(Me.Link)),A-4,H+16,71,46,Health,EFogFace::Watch);
+    Type(Hidden?FString(TEXT("—")):FString::FromInt(FMath::CeilToInt(Me.Link)),A-4,H+16,71,46,Health,EFogFace::Watch);
     Panel(A+72,H+8,1,23,Opacity(Pearl,.31f));
-    for(int I=1;I<B::Points;++I)
+    for(int I=1;!Hidden&&I<B::Points;++I)
     {
         const float X=A+85+84.f*I/(B::Points-1);
         Lines.Line(X-84.f/(B::Points-1),Centre-State.Sample(I-1)*15.5f,X,Centre-State.Sample(I)*15.5f,
             Opacity(Trace,I<Begin?.27f:.43f+.57f*I/B::Points),1.38f);
     }
-    Type(FString::FromInt(FMath::RoundToInt(State.Beat)),A+170,H+18,40,24,Trace,EFogFace::Watch,1);
-    Type(TEXT("BPM"),A+216,H+20,37,15,Opacity(Trace,.95f),EFogFace::Watch);
+    if(Hidden)Type(TEXT("B    检查伤势"),A+87,H+18,172,18,Pearl,Heavy);
+    else Type(FString::FromInt(FMath::RoundToInt(State.Beat)),A+170,H+18,40,24,Trace,EFogFace::Watch,1);
+    if(!Hidden)Type(TEXT("BPM"),A+216,H+20,37,15,Opacity(Trace,.95f),EFogFace::Watch);
     const float K0=A+2;
     Panel(K0,H+44,15,5,Health);Panel(K0+5,H+39,5,15,Health);
-    Rail(H+43,7,Me.Link,Health);
+    Rail(H+43,7,Hidden?0.f:Me.Link,Health);
     Rail(H+67,3.4f,Total,Move);
     Rail(H+87,3.4f,State.Hold,Hand);
     // Wing and support symbols use a common 16-unit grid.
@@ -165,7 +167,7 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
     Lines.Line(K0+12,H+92,K0+15,H+86,Hand,1.82f);
     Lines.Line(K0+3,H+85,K0+12,H+85,Hand,2.2f);
     int N=0;
-    for(int I=0;I<B::Count;++I)
+    for(int I=0;!Hidden&&I<B::Count;++I)
     {
         const auto& Injury=State.Injuries[I];
         if(!Injury.Present())continue;

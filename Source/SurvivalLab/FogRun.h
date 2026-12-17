@@ -153,7 +153,7 @@ public:
     bool Open(int32 Gate,const FFogRunner& Who)const;
     void Use(int32 Id);
     void Action(int32 Id,EFogActivity Kind);
-    bool BeginCare(int32 Id,int32 Site=INDEX_NONE,int32 Item=INDEX_NONE,int32 Index=INDEX_NONE,bool Pocket=false,bool External=false);
+    bool BeginCare(int32 Id,int32 Site=INDEX_NONE,int32 Item=INDEX_NONE,int32 Index=INDEX_NONE,bool Pocket=false);
     void FinishCare(FFogRunner& W);
     void BreakAway(int32 Id);
     void SignalCue(const FFogRunner& Source,FName Key,float Volume,float Pitch=1.f)const;

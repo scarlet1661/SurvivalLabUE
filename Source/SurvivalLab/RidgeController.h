@@ -92,7 +92,7 @@ public:
     int32 ReservePick=INDEX_NONE;
     int32 CareSite=1,CarePick=FogStore::Patch;
     void MarkCare(int32 Site);
-    bool UseCare(int32 Site,int32 Item,int32 Index=INDEX_NONE,bool Pocket=false,bool External=false);
+    bool UseCare(int32 Site,int32 Item,int32 Index=INDEX_NONE,bool Pocket=false);
     bool OutfitKey(FKey K);
     int32 OutfitCount(int32 Kind)const;
     int32 BestOutfit(int32 Slot)const;

@@ -1,4 +1,5 @@
 #include "FogRun.h"
+#include "ClinicBody.h"
 #include "FogService.h"
 #include "FogWatch.h"
 #include "FogWorkshop.h"
@@ -126,8 +127,8 @@ void AFogRun::MakeCache(int32 Id,const FVector& At)
     {
         // Fixed supply points do not advance the shared story random stream.
         if(Id==3)C.Extras.Append({FogStore::CareSeal,FogStore::CareBrace,FogStore::CareRelief});
-        if(Id==6)C.Extras.Append({FogStore::CareGauze,FogStore::CareAntibiotic,FogStore::CareSpirit});
-        if(Id==9)C.Extras.Append({FogStore::CareRation,FogStore::CareTobacco,FogStore::CareGauze});
+        if(Id==6)C.Extras.Append({FogStore::CareGauze,FogStore::CareAntibiotic,FogStore::CareFlush});
+        if(Id==9)C.Extras.Append({FogStore::CareRation,FogStore::CareTobacco,FogStore::Water,FogStore::CareSpirit});
         if(Id>=Fog::FirstDrop)C.Extras.Add(FogStore::CareTonic);
         const auto List=FogService::Manifest(Id,Round.Line.CacheId);
         const int Glass=FogService::GlassStock(Id,Round.Line.CacheId,Round.Level);
@@ -338,6 +339,10 @@ void AFogRun::SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool Restore)
             Body->GetController()->SetControlRotation(FRotator(-2,0,0));
         }
     }
+    const auto* ClinicData=GetWorld()->GetSubsystem<UClinicRules>();
+    check(ClinicData&&ClinicData->bReady);
+    Who.Condition.Bind(ClinicData->Data,R().Seed^(Who.Id*65537),R().Limit,Restore,GetWorld()->GetRealTimeSeconds());
+    Body->Clinical->ProjectMobility(Who.Condition.Sim.S);
     ApplyCargo(Who);
     Body->DressOutfit(Who.Worn,false,Who.OtherMagazine);
     Body->RefreshFieldProp();
@@ -494,6 +499,7 @@ void AFogRun::SendHome(bool Keep)
             if(Body->GetCharacterMovement()->IsMovingOnGround()&&!Body->Transit.IsBusy())Who.LastSafe=Body->FootPoint();
             Who.Gear=Carry->Items;Who.bLeft=Carry->bLeftHand;Who.bEquipped=Carry->bScanner;
             Who.Rotation=Body->GetControlRotation();Who.Posture=Body->Stance;Who.Fitness=Body->Vitals->Status;Who.Camera=Body->View;
+            Who.Condition.Sim.Inspect(false);Who.Condition.Sim.Rules=nullptr;
             Who.Body.Reset();Who.Pilot.Reset();
         }
         Round.bAway=true;

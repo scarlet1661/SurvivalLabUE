@@ -94,17 +94,27 @@ void ARidgeHUD::HealthView(ARidgeController* PC,AFogRun* Run,float X,float T)
     }
     Type(W.Body->IsSilver()?TEXT("SILVER H"):TEXT("行动员    /    06"),A+12,T+20,172,16,Paper,Heavy);
     Type(FString::Printf(TEXT("%.1f kg"),W.WornMass()),A+141,T+20,88,17,Ash,Dial);
-    float Loss=0.f;
-    for(const auto& Affected:State.Injuries)Loss+=Affected.Bleed+(Affected.Exposure>=36?.062f:0.f);
+    const auto& Record=State.Sim.S;
+    const bool Hidden=State.Obscured();
+    const float Loss=Hidden?0.f:float(Record.Drain()/60.);
     if(Loss>0)
     {
         Glyph(Icon::Pulse,R-203,T+8,24,Alert);
-        Type(FString::Printf(TEXT("持续流失   %.2f / s"),FMath::Min(Loss,1.88f)),R-173,T+20,148,17,Alert,Heavy,1);
+        Type(FString::Printf(TEXT("持续流失   %.2f / s"),Loss),R-173,T+20,148,17,Alert,Heavy,1);
     }
     FVector2D Anchor[WearSlots]{};
     OutfitSubject(PC,CX,CY,720,Anchor);
     Glyph(Icon::Mouse,CX-104,T+548,20,PC->bFitDrag?Warm:Ash);
     Type(TEXT("拖动旋转     /     Home  复位"),CX-76,T+559,196,15,Ash);
+    if(Hidden)
+    {
+        Panel(R-15,T+4,1,574,Rule);
+        Glyph(Icon::Pulse,R+2,T+179,26,Brass);
+        Type(TEXT("检查伤势"),R+42,T+192,220,27,Paper,Heavy);
+        Meter(R+2,T+226,390,5,float(Record.Inspection),Brass);
+        Type(TEXT("保持检查    /    离开中断"),R+2,T+263,385,17,Ash);
+        return;
+    }
     HealthSupply(PC,Run,R,T);
     if(RegionPins.Num()!=B::Count||RegionJoints.Num()!=12||LivePins.Num()!=Slots||LiveSpan<=0)return;
     const bool Ready=!PC->bFitDrag;
@@ -309,14 +319,14 @@ void ARidgeHUD::HealthSupply(ARidgeController* PC,AFogRun* Run,float R,float T)
     {
         if(Seconds>0)Timers+=FString::Printf(TEXT("%s %ds    "),Word,FMath::CeilToInt(Seconds));
     };
-    Append(TEXT("镇痛"),State.Analgesia);Append(TEXT("抑菌"),State.Guard);Append(TEXT("提振"),State.Boost);
-    Append(TEXT("乏力"),State.Nausea);Append(TEXT("缓压"),State.Smoke);
+    Append(TEXT("镇痛"),State.Analgesia);Append(TEXT("强化"),State.Boost);
+    Append(TEXT("饮剂"),State.Nausea);Append(TEXT("缓压"),State.Smoke);
     Type(Timers.IsEmpty()?FString::Printf(TEXT("心率   %d BPM      持枪耐力   %d"),FMath::RoundToInt(State.Beat),FMath::RoundToInt(State.Hold)):Timers,
         R+3,T+174,391,15,Timers.IsEmpty()?Ash:Moss);
     Type(TEXT("随身补给"),R+3,T+209,170,18,Ivory,Heavy);
     const bool Ready=W.Count(0)>W.ProtectedCount(0)&&W.Count(2)>W.ProtectedCount(2);
     Box(R+239,T+191,157,35,TEXT("X    制急救包"),EKeys::X,Ready);
-    constexpr int Items[]={Patch,FogStore::Water,CareGauze,CareSeal,CareBrace,CareRelief,CareAntibiotic,CareTonic,CareRation,CareSpirit,CareTobacco};
+    constexpr int Items[]={Patch,FogStore::Water,CareGauze,CareSeal,CareBrace,CareRelief,CareAntibiotic,CareTonic,CareRation,CareSpirit,CareTobacco,CareFlush};
     const int Selected=PC->CarePick;
     int Shown=0;
     for(int K:Items)
@@ -326,11 +336,11 @@ void ARidgeHUD::HealthSupply(ARidgeController* PC,AFogRun* Run,float R,float T)
         const float X=R+(Shown%6)*67,Y=T+232+(Shown/6)*77;
         ++Shown;
         const bool Hot=Over(X,Y,62,73),On=K==Selected;
-        const bool Usable=W.CanUseCare(K,Site)||W.CanUseCare(K,Site,true);
+        const bool Usable=W.CanUseCare(K,Site);
         if(Hot||On)Wash(X,Y,62,73,Opacity(Brass,.04f),Opacity(Brass,Hot?.29f:.20f),true);
         if(On||Usable)Panel(X+1,Y+71,60,On?2:1,On?Amber:Moss);
         Model(FogStore::Model(K),X+5,Y+1,48);
-        Type(FogStore::Label(K),X+1,Y+59,60,14,On?Ivory:Usable?Paper:Ash,On?Heavy:Body,.5f);
+        Type(FogStore::Label(K),X+1,Y+59,60,12,On?Ivory:Usable?Paper:Ash,On?Heavy:Body,.5f);
         Type(LexToString(Count),X+43,Y+37,16,16,Count?Ivory:Warm,Dial,1);
         Buttons.Add({{X,Y},{62,73},EKeys::F10,K});
     }
@@ -348,15 +358,15 @@ void ARidgeHUD::HealthSupply(ARidgeController* PC,AFogRun* Run,float R,float T)
     Panel(R+1,T+389,395,1,Rule);
     const bool Has=W.AvailableCare(Selected)>0;
     const bool Can=W.CanUseCare(Selected,Site);
-    const bool Clean=Selected==CareSpirit;
-    const FString Detail=IsCare(Selected)?Product(Selected).Effect:Selected==FogStore::Water?TEXT("补充水分与体力"):TEXT("处理一处伤情并恢复健康，失能保留");
-    Type(Detail,R+3,T+413,394,16,Paper,Heavy);
-    const float Took=(Selected==Patch?1.5f:Selected==FogStore::Water?.83f:Product(Selected).Time)*(Uniform.Pouches.Contains(Selected)?.83f:1.f);
+    const auto& Dose=Product(IsCare(Selected)?Selected:Patch);
+    Type(Dose.Effect,R+3,T+413,394,16,Paper,Heavy);
+    const float Took=Dose.Time*(Uniform.Pouches.Contains(Selected)?.83f:1.f);
     const FString Info=!Has?TEXT("未携带"):!Can?TEXT("当前状态不适用"):
         FString::Printf(TEXT("%s    %.1f s    受击中断"),Uniform.Pouches.Contains(Selected)?TEXT("快取"):TEXT("背包"),Took);
     Type(Info,R+3,T+440,394,15,Can?Moss:Ash);
-    Box(R,T+463,Clean?240:396,45,FString(TEXT("Enter   "))+ (IsCare(Selected)?Product(Selected).Action:Selected==FogStore::Water?TEXT("饮用"):TEXT("使用急救包")),EKeys::Enter,Can);
-    if(Clean)Box(R+248,T+463,148,45,TEXT("Y   清理"),EKeys::Y,W.CanUseCare(CareSpirit,Site,true));
+    const bool Clean=W.CanUseCare(CareFlush,Site)&&Selected!=CareFlush;
+    Box(R,T+463,Clean?240:396,45,FString(TEXT("Enter   "))+Dose.Action,EKeys::Enter,Can);
+    if(Clean)Box(R+248,T+463,148,45,TEXT("Y   清理"),EKeys::Y,true);
     Box(R,T+520,193,48,TEXT("4    紧急处理"),EKeys::Four);
     Box(R+201,T+520,195,48,TEXT("T    补水"),EKeys::T);
 }

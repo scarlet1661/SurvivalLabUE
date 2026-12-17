@@ -167,6 +167,7 @@ struct SURVIVALLAB_API FClinicRecord
     UPROPERTY(BlueprintReadOnly,Category=Training) double Ricochet=25;
     UPROPERTY(BlueprintReadOnly,Category=Training) double AutoRemaining=0;
     UPROPERTY(BlueprintReadOnly,Category=Training) bool bDummy=false;
+    UPROPERTY(BlueprintReadOnly,Category=Training) bool bRaid=false;
     UPROPERTY(BlueprintReadOnly,Category=Training) bool bUnknown=false;
     UPROPERTY(BlueprintReadOnly,Category=Training) bool bInspecting=false;
     UPROPERTY(BlueprintReadOnly,Category=Training) bool bPaused=true;
@@ -223,6 +224,7 @@ struct FClinicSim
     TArray<double> Rolls;
     FClinicContact LastHit;
     int32 NextWound=1,NextMark=1;
+    double SwellingDelay=1200.;
     double Debt=0,Manual=0,RealNow=0,RevealAt=-1,ExamAt=-1,LastHitReal=-100;
     bool bExamVisible=false;
     void Start(const FClinicTuning& Tuning,bool Dummy,int Seed);

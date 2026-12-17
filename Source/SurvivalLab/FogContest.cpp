@@ -234,6 +234,8 @@ void AFogRun::Pulse(int32 Id)
     auto* Body=Who.Body.Get();
     if(!Who.IsActive()||!Body||Who.Activity!=EFogActivity::None||Who.NextSignal>S.Elapsed||Who.RushUntil>S.Elapsed||
         Body->Transit.IsClimb()||!Body->Pack()||!Body->Pack()->bScanner)return;
+    const auto Health=Who.Condition.Sim.S.Abilities();
+    if(!Health.bWeapon)return;
     if(Who.Charge<=0){Action(Id,EFogActivity::Charge);return;}
     if(!Id&&(Body->Pose.SwitchHands>.05f||Body->Pose.Carry<.5f||Body->Pose.Sling>.05f))return;
 
@@ -254,7 +256,7 @@ void AFogRun::Pulse(int32 Id)
     const FVector Direction=Id==0?(Body->FieldFocus()-From).GetSafeNormal():Body->AimHeading().Vector();
     const float Deviation=Body->GetCharacterMovement()->IsFalling()?3.6f:Body->Sprinting()?1.7f:
         Body->bSingleAim?.43f:Body->bFreeLook?.95f:Body->bClose?.11f:.26f;
-    const FVector Forward=S.Random.VRandCone(Direction,FMath::DegreesToRadians(Deviation));
+    const FVector Forward=S.Random.VRandCone(Direction,FMath::DegreesToRadians(Deviation)+Health.Spread());
     FFogPulse P;P.Source=Id;P.Travel=Forward*Fog::PulseSpeed;P.At=From;
     P.Family=Who.LoadedType;P.Rating=Who.Worn.Rank[FogStore::Primary];P.Style=Who.Worn.RifleStyle();
     S.Pulses.Add(P);
@@ -284,6 +286,20 @@ void AFogRun::TickPulses(float Dt)
         if(Touch&&Hit.GetActor())
             for(const auto& Candidate:S.Runners)
                 if(Candidate.Id!=P.Source&&Candidate.IsActive()&&Candidate.Body.Get()==Hit.GetActor()){Victim=Candidate.Id;break;}
+        if(P.Source!=0&&Victim!=0&&!P.bNearPlayer&&Player().IsActive()&&Player().Body.IsValid())
+        {
+            const auto* Me=Player().Body.Get();
+            const FVector Centre=Me->GetActorLocation();
+            const auto Pass=FMath::ClosestPointOnSegment(Centre,P.At,Touch?Hit.ImpactPoint:To);
+            FCollisionQueryParams Cover(SCENE_QUERY_STAT(FogPressure),false,Me);
+            Cover.AddIgnoredActor(Source);
+            if(FVector::DistSquared(Centre,Pass)<100.*100.&&
+                !GetWorld()->LineTraceTestByChannel(Centre,Pass,ECC_Visibility,Cover))
+            {
+                P.bNearPlayer=true;
+                Player().Condition.Sim.Incoming(false);
+            }
+        }
         S.Trails.Add({P.At,Touch?Hit.ImpactPoint:To,.061f,P.Source,Victim>=0});
         if(Touch||P.Age+Dt>.255f)
         {
@@ -311,9 +327,10 @@ void AFogRun::Tag(int32 Victim,int32 From,EFogZone Zone,int32 Family,int32 Ratin
     Target.LastZone=int(Zone);Target.LastFamily=Family;
     Target.LastDamage=Result.Damage;Target.LastStopped=Result.Stopped;Target.bLastThrough=Result.bThrough;
     if(Site==INDEX_NONE)Site=Zone==EFogZone::Head?FFogBodyState::Head:Zone==EFogZone::Limb?FFogBodyState::ArmL:FFogBodyState::Thorax;
-    Target.Condition.Hit(Site,Result.Damage,Result.bThrough);
+    Target.Condition.Sim.S.HP=Target.Link;
+    Target.Condition.Hit(Site,Result.Damage,Result.bThrough||Result.Stopped==0);
     if(Result.Damage>0)Target.Condition.LastSource=From;
-    Target.Link=FMath::Max(0.f,Target.Link-Result.Damage);
+    Target.Link=Target.Condition.Sim.S.bDead?0.f:float(Target.Condition.Sim.S.HP);
     Target.LastHit=S.Elapsed;
     if(Target.Activity==EFogActivity::PackRounds||Target.Activity==EFogActivity::Mend||Target.Activity==EFogActivity::Search||Target.Activity==EFogActivity::Transcribe)Abort(Target);
     if(From==0){++S.Hits;S.LastTag=S.Elapsed;if(Local&&Local->DebugField())Author.Body->Cue(TEXT("snap"),.37f,1.48f);}

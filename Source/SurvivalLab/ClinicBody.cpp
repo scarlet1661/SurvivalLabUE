@@ -86,11 +86,8 @@ void UClinicBody::SyncReservation()
     Reserved.Reset();Medic=nullptr;
 }
 
-void UClinicBody::Publish(bool Urgent)
+void UClinicBody::ProjectMobility(const FClinicRecord& S)
 {
-    if(!Rules||!GetOwner()->HasAuthority())return;
-    SyncReservation();
-    const auto& S=Sim.S;
     const auto A=S.Abilities();
     Drive.bReady=true;
     Drive.bMobile=A.bMove;Drive.bRun=A.bSprint;
@@ -107,6 +104,14 @@ void UClinicBody::Publish(bool Urgent)
     Drive.Blur=S.Blur();Drive.Dazzle=S.Dazzle;
     Drive.Darkness=A.bAwake?FMath::Clamp((70.-S.Awareness)/80.,0.,.85):.97f;
     Drive.Sway=A.Sway();
+}
+
+void UClinicBody::Publish(bool Urgent)
+{
+    if(!Rules||!GetOwner()->HasAuthority())return;
+    SyncReservation();
+    const auto& S=Sim.S;
+    ProjectMobility(S);
     if(!Urgent&&LatestClock<NextReport&&Exam.bDead==S.bDead&&Exam.bUnknown==(Sim.RevealAt>=0.))return;
     if(Exam.bDead!=S.bDead)
     {

@@ -17,7 +17,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     if(!Ch||!Ch->Pack()||!Ch->Vitals)return;
     const auto* Bag=Ch->Pack();
     const auto& Rig=W.Worn;
-    const int Med=Bag->Pieces(ERidgeItem::Patch),Water=Bag->Pieces(ERidgeItem::Canteen);
+    const int Med=W.AvailableCare(FogStore::Patch),Water=W.AvailableCare(FogStore::Water);
     const bool Health=PC->Page==EFogPage::Health;
     const float X=(Width-1298)*.5f,Y=(Height-706)*.5f,T=Y+91;
     const float A=X+19;
@@ -334,7 +334,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
         else if(Gear&&Slot==Vest)Note=FString::Printf(TEXT("前板 %d    后板 %d    L 整备"),Spec.Front.Left(),Spec.Back.Left());
         else if(IsLens(K))Note=TEXT("L    瞄具栏");
         else if(IsPlate(K))Note=TEXT("L    选择前板或后板");
-        else if(IsCare(K))Note=K==CareSpirit?TEXT("B   可切换为清理"):TEXT("B   选择目标部位");
+        else if(IsCare(K))Note=TEXT("B   查看适用部位");
         else if(Info&&Goods)Note=FogWorks::Uses(K);
         else if(Info)Note=Gear&&!Worn?FString(TEXT("当前    "))+Variant(Slot,Rig.Rank[Slot]):
             K>=0&&K<Owned?FString(TEXT("回收    "))+Credit(Resale(K)):FString(TEXT("不可出售"));
@@ -369,7 +369,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
                 Buttons.Add({{C,TopY},{223,59},Action});
             }
             else Glyph(I?Icon::Water:Icon::Patch,C+15,TopY+14,30,Faint);
-            Type(I?TEXT("水袋"):TEXT("急救包"),C+62,TopY+21,96,16,Count?Ivory:Ash,Heavy);
+            Type(I?TEXT("净水壶"):TEXT("急救包"),C+62,TopY+21,96,16,Count?Ivory:Ash,Heavy);
             Type(I?TEXT("T    饮用"):TEXT("4    使用"),C+62,TopY+42,96,14,Count?Moss:Faint);
             Type(FString::Printf(TEXT("× %d"),Count),C+161,TopY+31,47,17,Count?Paper:Ash,Heavy,1);
         }
