@@ -252,12 +252,12 @@ bool ARidgeController::ServiceKey(FKey Op)
                 for(int Fill=Cap;Fill>0;--Fill)
                 {
                     const int K=Supply(C,Fill,Loose,Cap);
-                    if(V->Ledger.Count(K)<=Algo::Count(V->Selected.Pouches,K))continue;
+                    if(V->Ledger.Count(K)<=V->Selected.Assigned(K))continue;
                     Changed=V->AddSupply(K);break;
                 }
                 if(!Changed&&V->Report.IsEmpty())ServiceNote=TEXT("没有可分配的同类库存。");
             }
-            auto& Rack=V->Selected.Pouches;
+            auto Fit=V->Selected;auto& Rack=Fit.Pouches;
             if(Remove||Op==EKeys::Y)
             {
                 int Index=INDEX_NONE;
@@ -269,20 +269,20 @@ bool ARidgeController::ServiceKey(FKey Op)
                 if(Index<0)ServiceNote=TEXT("快取区没有匹配的物品。");
                 else
                 {
-                    if(Remove)V->Selected.RemovePocket(Index);
+                    if(Remove)Fit.RemovePocket(Index);
                     else
                     {
-                        auto& Anchors=V->Selected.PocketCells;
+                        auto& Anchors=Fit.PocketCells;
                         if(Anchors.Num()!=Rack.Num())
                         {
                             Anchors.Reset();
-                            for(auto& It:V->Selected.PocketGrid().Tiles)Anchors.Add(It.Cell);
+                            for(auto& It:Fit.PocketGrid().Tiles)Anchors.Add(It.Cell);
                         }
                         if(Anchors.Num()!=Rack.Num()){ServiceNote=TEXT("快取格位异常，已取消。");return true;}
                         Rack.Swap(0,Index);Anchors.Swap(0,Index);
                     }
-                    ServiceNote=Remove?TEXT("已从配装移回仓库。"):TEXT("出击将优先使用所选弹种。");
-                    Changed=true;
+                    Changed=V->SetFit(Fit);
+                    if(Changed)ServiceNote=Remove?TEXT("已从配装移回仓库。"):TEXT("出击将优先使用所选弹种。");
                 }
             }
         }
