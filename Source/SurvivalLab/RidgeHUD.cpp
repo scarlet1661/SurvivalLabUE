@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogCabin.h"
 #include "ClinicBoard.h"
 #include "FogRun.h"
 #include "FogStyle.h"
@@ -215,6 +216,11 @@ void ARidgeHUD::DrawHUD()
             LossTransition(Match);
             return;
         }
+    if(PC->Quarters&&PC->Quarters->Inside()&&PC->Page==EFogPage::Field)
+    {
+        CabinUI(PC->Quarters);
+        return;
+    }
     if(DrawFog(PC,Ch)){}
     else if(PC->bBag&&PC->Bay&&PC->Bay->Board&&PC->Bay->Here())
     {

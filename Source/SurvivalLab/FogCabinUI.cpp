@@ -1,0 +1,96 @@
+#include "FogCabin.h"
+#include "FogRecord.h"
+#include "RidgeController.h"
+#include "Engine/World.h"
+
+void ARidgeHUD::CabinUI(AFogCabin* Space)
+{
+    using namespace FogStyle;
+    const auto* PC=Space->PC.Get();
+    const auto* V=PC->Voyage();
+    if(!V)return;
+    Left=Top=0;
+    if(!DispatchFont)SetupArtwork();
+    const auto Screen=Space->Panel;
+    const auto& Save=V->Ledger.Cabin;
+    if(Screen==ECabinPage::Drawer){DrawerUI(Space);return;}
+    if(Screen==ECabinPage::Room)
+    {
+        // No permanent reticle or health strip in quarters.
+        const float Intro=1.f-FMath::SmoothStep(4.f,6.f,float(GetWorld()->GetTimeSeconds()));
+        if(Intro>0.f)
+        {
+            Panel(42,Height-123,291,80,Opacity(Shade,.84f*Intro));
+            Panel(42,Height-123,3,80,Opacity(Brass,Intro));
+            Type(TEXT("泊灯号   /   06  个人舱"),61,Height-96,260,21,Opacity(Ivory,Intro),Heavy);
+            Type(TEXT("Esc   行动台     Tab   仓库"),61,Height-66,260,15,Opacity(Paper,Intro));
+        }
+        int I=Space->Target();
+        if(I>=0)
+        {
+            const float A=Width*.5f-90,B=Height*.61f;
+            Plate(A,B,180,42,Opacity(Carbon,.87f),6);
+            KeyTag(A+11,B+21,26,TEXT("F"),true);
+            Type(Space->Title(I),A+48,B+21,122,17,Ivory,Heavy);
+        }
+        if(!PC->bCaptured&&!PC->bTesting)
+            Type(TEXT("单击进入视角"),Width*.5f-140,Height-78,280,17,Ivory,Heavy,.5f);
+        return;
+    }
+    FString Caption,Info;
+    switch(Screen)
+    {
+        case ECabinPage::Passage:Caption=TEXT("公共区");Info=TEXT("泊灯号   /   06");break;
+        case ECabinPage::Deck:Caption=TEXT("甲板调度");Info=TEXT("选择出发方式");break;
+        case ECabinPage::Smith:Caption=TEXT("枪匠");Info=TEXT("装备维修与整备");break;
+        case ECabinPage::Mess:Caption=TEXT("军营");Info=TEXT("值班与补给");break;
+        case ECabinPage::Berth:Caption=TEXT("下铺");Info=FString::Printf(TEXT("压力   %d / 100"),Save.Stress);break;
+        case ECabinPage::Window:Caption=TEXT("舷窗");Info=TEXT("栖潮湾   /   外海");break;
+        default:Caption=Space->Title(Space->Site);Info=TEXT("个人保管");break;
+    }
+    const float W=357,H=452,X=Width-W-48,Y=(Height-H)*.5f;
+    Plate(X,Y,W,H,Opacity(Shade,.968f),12);
+    Panel(X,Y,W,2,Brass);
+    Type(Info,X+23,Y+31,W-46,15,Paper);
+    Type(Caption,X+23,Y+68,W-46,29,Ivory,Heavy);
+    Panel(X+22,Y+98,W-44,1,Rule);
+    auto Row=[&](int N,const TCHAR* RowTitle,const TCHAR* Note,EFogGlyph Mark)
+    {
+        const FKey Shortcuts[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four};
+        const float A=X+18,B=Y+112+N*62.f;
+        const bool Lit=Over(A,B,W-36,57);
+        Panel(A,B,W-36,57,Lit?SelectedInk:SteelPlate);
+        Glyph(Mark,A+15,B+15,27,Lit?Warm:Paper);
+        Type(RowTitle,A+57,B+18,W-152,17,Lit?Warm:Ivory,Heavy);
+        Type(Note,A+57,B+39,W-152,14,Ash);
+        KeyTag(A+W-81,B+28,28,FString::FromInt(N+1),Lit);
+        Buttons.Add({{A,B},{W-36,57},Shortcuts[N]});
+    };
+    if(Screen==ECabinPage::Passage)
+    {
+        Row(0,TEXT("甲板"),TEXT("出发与维护"),Icon::Air);
+        Row(1,TEXT("靶场"),TEXT("射击训练"),Icon::Target);
+        Row(2,TEXT("枪匠"),TEXT("改装与补给"),Icon::Repair);
+        Row(3,TEXT("军营"),TEXT("委托与休息"),Icon::People);
+    }
+    else if(Screen==ECabinPage::Deck)
+    {
+        Row(0,TEXT("搭机"),TEXT("沉泵湾   /   高风险"),Icon::Air);
+        Row(1,TEXT("乘车"),TEXT("北岭转运站   /   常规"),Icon::Freight);
+    }
+    else if(Screen==ECabinPage::Mess)
+    {
+        Row(0,TEXT("接取委托"),TEXT("行动任务"),Icon::File);
+        Row(1,TEXT("值班角"),TEXT("电台与记录"),Icon::Radio);
+    }
+    else if(Screen==ECabinPage::Smith)
+    {
+        Row(0,TEXT("装配"),TEXT("武器与防具"),Icon::Bench);
+        Row(1,TEXT("采购"),TEXT("零件和物资"),Icon::Wallet);
+        Row(2,TEXT("整备"),TEXT("穿戴与弹药"),Icon::Kit);
+    }
+    else if(Screen==ECabinPage::Berth)
+        Box(X+18,Y+120,W-36,49,TEXT("Enter  休息"),EKeys::Enter,true);
+    Type(Space->Hint,X+21,Y+376,W-44,15,Warm);
+    Box(X+18,Y+396,W-36,38,TEXT("Esc  返回"),EKeys::Escape);
+}

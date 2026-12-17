@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogCabin.h"
 #include "FogWatch.h"
 #include "FogWorkshop.h"
 #include "RidgeCharacter.h"
@@ -102,7 +103,7 @@ void ARidgeController::ViewPage(EFogPage NewPage)
     const bool Falling=Match&&Match->ShowingLoss();
     if(GetNetMode()==NM_Standalone)
         UGameplayStatics::SetGamePaused(this,!Falling&&!LiveExpedition());
-    SetCapture(false);
+    SetCapture(GoingBack&&Quarters&&Quarters->Inside());
     if(Falling)bShowMouseCursor=false;
 }
 void ARidgeController::Deploy()

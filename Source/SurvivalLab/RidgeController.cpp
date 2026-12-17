@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogCabin.h"
 #include "ClinicControl.h"
 #include "FogRun.h"
 #include "RidgeCharacter.h"
@@ -334,6 +335,7 @@ void ARidgeController::Key(FKey K)
 {
     auto* Ch=Runner();
     if(!Ch||bStartDepot)return;
+    if(Quarters&&Quarters->Route(K))return;
     if(Bay&&Bay->Key(K,true))return;
     if(FogKey(K))return;
     if(K==EKeys::Escape)
@@ -397,6 +399,13 @@ void ARidgeController::Key(FKey K)
 }
 void ARidgeController::KeyUp(FKey K)
 {
+    if(Quarters&&Quarters->Inside()&&Page==EFogPage::Field)
+    {
+        if(K==EKeys::LeftMouseButton&&Quarters->Panel==ECabinPage::Drawer)
+            if(auto* H=Cast<ARidgeHUD>(GetHUD()))Quarters->DrawerPointer(false,PointerUpAt/H->Scale);
+        Held.Remove(K);
+        return;
+    }
     if(Bay&&Bay->Key(K,false)){Held.Remove(K);return;}
     if(K==EKeys::LeftMouseButton)
     {
@@ -441,6 +450,12 @@ void ARidgeController::ApplyAxes(float Dt)
 {
     auto* Ch=Runner();
     if(!Ch||bBag||bHelp||bMenu||Page!=EFogPage::Field||bChangingWorld)return;
+    if(Quarters&&Quarters->Inside())
+    {
+        Ch->Modifiers(false,true,0,0,false);
+        Ch->MoveAxes(Forward,Side);
+        return;
+    }
     if(auto* Run=Fog();Run&&Run->bReady)
     {
         const int32 Horizontal=int32(Held.Contains(EKeys::Right))-int32(Held.Contains(EKeys::Left));
@@ -562,8 +577,20 @@ void ARidgeController::PlayerTick(float Dt)
     {
         if(!Runner()||GetWorld()->GetTimeSeconds()<.18f)return;
         bStartDepot=false;
-        ViewPage(EFogPage::Depot);
+        const auto* Cmd=FCommandLine::Get();
+        if(!bTesting||FParse::Param(Cmd,TEXT("RidgeCabin"))||FParse::Param(Cmd,TEXT("RidgeCabinRead")))
+        {
+            TrainingView=Runner()->View;
+            Quarters=GetWorld()->SpawnActor<AFogCabin>(FVector(30000.,-30000.,6200.),FRotator::ZeroRotator);
+            if(Quarters&&!Quarters->Open(this))
+            {
+                Quarters->Destroy();
+                Quarters=nullptr;
+            }
+        }
+        if(!Quarters)ViewPage(EFogPage::Depot);
     }
+    if(Quarters)Quarters->Step(Dt);
 #if !UE_BUILD_SHIPPING
     if(bTesting)Bench(Dt);
 #endif

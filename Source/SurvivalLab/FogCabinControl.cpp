@@ -1,0 +1,143 @@
+#include "FogCabin.h"
+#include "FogCabinLayout.h"
+#include "FogRecord.h"
+#include "RidgeController.h"
+#include "RidgeCharacter.h"
+#include "GameFramework/CharacterMovementComponent.h"
+
+void AFogCabin::Show(ECabinPage Next)
+{
+    CancelCarry();
+    DrawerTop=0;
+    Panel=Next;
+    bEntering=false;
+    Hint.Reset();
+    PC->SetMenu(Next!=ECabinPage::Room);
+    if(Next==ECabinPage::Room)PC->SetCapture(true);
+    else PC->Runner()->GetCharacterMovement()->StopMovementImmediately();
+}
+
+void AFogCabin::Go(FKey Shortcut)
+{
+    Show(ECabinPage::Room);
+    PC->ViewPage(EFogPage::Depot);
+    if(Shortcut.IsValid())PC->Hotkey(Shortcut);
+}
+
+void AFogCabin::Use(int32 Index)
+{
+    if(Index<0)return;
+    Site=Index;
+    if(Site==0)
+    {
+        if(Aperture>=.97f)Show(ECabinPage::Passage);
+        else if(!bEntering)
+        {
+            bEntering=bOpening=true;
+            PC->Runner()->Cue(TEXT("unzip"),.22f,.65f);
+        }
+        return;
+    }
+    PC->Runner()->Cue(TEXT("button"),.23f);
+    if(Site==1)Show(ECabinPage::Berth);
+    else if(Site==3)Go(EKeys::N);
+    else if(Site==4)Go(EKeys::J);
+    else if(Site==9)Show(ECabinPage::Window);
+    else if(Site==10)Go(EKeys::Q);
+    else Show(ECabinPage::Drawer);
+}
+
+bool AFogCabin::Route(FKey K)
+{
+    if(!PC||!PC->Runner()||PC->bChangingWorld)return false;
+    if(!bAboard)
+    {
+        if(K!=EKeys::F6||PC->Page!=EFogPage::Field||PC->bBag||PC->bMenu||PC->bHelp)return false;
+        Board(true);
+        return true;
+    }
+    if(K==EKeys::F6)
+    {
+        Board(false);
+        return true;
+    }
+    if(PC->Page!=EFogPage::Field)return false;
+    if(Panel!=ECabinPage::Room)
+    {
+        if(K==EKeys::LeftMouseButton)
+        {
+            if(auto* HUD=Cast<ARidgeHUD>(PC->GetHUD());HUD&&PC->PointerDownAt.X>=0)
+            {
+                if(Panel!=ECabinPage::Drawer||!DrawerPointer(true,PC->PointerDownAt/HUD->Scale))
+                    HUD->DispatchClick(PC->PointerDownAt.X,PC->PointerDownAt.Y);
+            }
+            return true;
+        }
+        if(Panel==ECabinPage::Drawer&&DrawerKey(K))return true;
+        return MenuKey(K);
+    }
+    if(K==EKeys::LeftMouseButton)PC->SetCapture(true);
+    else if(K==EKeys::L)PC->SetCapture(!PC->bCaptured);
+    else if(K==EKeys::Escape||K==EKeys::Enter)Go({});
+    else if(K==EKeys::F)Use(Target());
+    else if(K==EKeys::Tab||K==EKeys::E||K==EKeys::P||K==EKeys::F1)Go(K);
+    return true;
+}
+
+bool AFogCabin::MenuKey(FKey K)
+{
+    auto* V=PC->Voyage();
+    if(!V)return true;
+    if(K==EKeys::Escape||K==EKeys::BackSpace||K==EKeys::G||K==EKeys::RightMouseButton)
+    {
+        if(Panel==ECabinPage::Deck||Panel==ECabinPage::Mess||Panel==ECabinPage::Smith)Show(ECabinPage::Passage);
+        else Show(ECabinPage::Room);
+        return true;
+    }
+    if(Panel==ECabinPage::Passage)
+    {
+        if(K==EKeys::One)Show(ECabinPage::Deck);
+        if(K==EKeys::Two)Board(false);
+        if(K==EKeys::Three)Show(ECabinPage::Smith);
+        if(K==EKeys::Four)Show(ECabinPage::Mess);
+    }
+    else if(Panel==ECabinPage::Deck)
+    {
+        if(K==EKeys::One||K==EKeys::Two)
+        {
+            if(!V->Suspended())
+            {
+                V->MapId=K==EKeys::One?1:0;
+                V->Level=K==EKeys::One?2:0;
+                V->bTrackLine=false;
+            }
+            Go({});
+        }
+    }
+    else if(Panel==ECabinPage::Smith)
+    {
+        if(K==EKeys::One)Go(EKeys::L);
+        if(K==EKeys::Two)Go(EKeys::B);
+        if(K==EKeys::Three)Go(EKeys::E);
+    }
+    else if(Panel==ECabinPage::Mess)
+    {
+        if(K==EKeys::One)Go(EKeys::Q);
+        if(K==EKeys::Two)Go(EKeys::J);
+    }
+    else if(Panel==ECabinPage::Drawer)
+    {
+        if(K==EKeys::One)Go(EKeys::Tab);
+        if(K==EKeys::Two)Go(EKeys::E);
+    }
+    else if(Panel==ECabinPage::Berth&&K==EKeys::Enter)
+    {
+        if(V->Suspended()){Tell(TEXT("行动暂存中"));return true;}
+        if(!V->Ledger.Cabin.Stress){Tell(TEXT("已充分休息"));return true;}
+        auto Next=V->Ledger;
+        Next.Cabin.Stress=0;
+        if(V->Commit(Next))Tell(TEXT("已休息"));
+        else Tell(V->Report);
+    }
+    return true;
+}

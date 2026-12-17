@@ -8,6 +8,7 @@
 #include "RidgeController.generated.h"
 class ARidgeCharacter;
 class AFogRun;
+class AFogCabin;
 class UFogVoyage;
 enum class EFogPage : uint8;
 
@@ -52,6 +53,8 @@ public:
     EFogPage Page{};
     bool bChangingWorld=false;
     bool bStartDepot=false;
+    UPROPERTY(Transient) TObjectPtr<AFogCabin> Quarters;
+    void CabinBench();
     int32 Choice=0;
     EFogPage ServiceReturn{};
     int32 ServiceRow=0,ServiceTier=2,ServicePage=0,ServicePick=0,ServiceTile=INDEX_NONE;
@@ -283,7 +286,7 @@ public:
     void BuildDisplays();
     void FinishDisplays();
     void Model(int32 Index,float X,float Y,float D);
-    void TileModel(int32 Index,float X,float Y,float W,float H,bool Turned);
+    void TileModel(int32 Index,float X,float Y,float W,float H,bool Turned,bool MuzzleUp=false);
     void PrimaryCard(const FFogEquipment& Outfit,const struct FFogRunner* W,int32 Card,float X,float Y,float D,float H,bool Focus,bool Target,bool Plan=false);
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> Symbols;
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> RidgePlan;
@@ -371,6 +374,8 @@ public:
     void Label(const FString& Text,float X,float Y,float Size,FLinearColor Color,bool Centre=false);
     void Ink(float X1,float Y1,float X2,float Y2,FLinearColor Color,float Thick=1.f);
     void Box(float X,float Y,float W,float H,const FString& Text,FKey Key,bool Active=false);
+    void CabinUI(AFogCabin* Space);
+    void DrawerUI(AFogCabin* Space);
     bool DrawFog(ARidgeController* PC,ARidgeCharacter* Ch);
     void EnterFog(ARidgeController* PC);
     void Depot(ARidgeController* PC);

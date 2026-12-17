@@ -439,7 +439,7 @@ void ARidgeHUD::EndPlay(const EEndPlayReason::Type Reason)
 }
 // Sample only the centre band of the square, in-engine model atlas.
 // The UV and destination aspect agree, including when a grid item is turned.
-void ARidgeHUD::TileModel(int32 I,float X,float Y,float W,float H,bool Turned)
+void ARidgeHUD::TileModel(int32 I,float X,float Y,float W,float H,bool Turned,bool MuzzleUp)
 {
     if(!PendingDisplays.IsEmpty()||!RackSurface||!Samples.IsValidIndex(I)||W<=0||H<=0)return;
     const float A=Turned?H:W,B=Turned?W:H;
@@ -451,7 +451,7 @@ void ARidgeHUD::TileModel(int32 I,float X,float Y,float W,float H,bool Turned)
     const float U=UV*FMath::Min(1.f,Aspect),V=UV*FMath::Min(1.f,1.f/Aspect);
     DrawMaterial(RackSurface,Left+(X+(W-Span)*.5f)*Scale,Top+(Y+(H-Tall)*.5f)*Scale,Span*Scale,Tall*Scale,
         (I%Dispatch::Side+.5f)*Tile-U*.5f,(I/Dispatch::Side+.5f)*Tile-V*.5f,U,V,
-        1.f,false,Turned?90.f:0.f,FVector2D(.5f,.5f));
+        1.f,false,Turned?(MuzzleUp?-90.f:90.f):0.f,FVector2D(.5f,.5f));
 }
 
 void ARidgeHUD::Model(int32 I,float X,float Y,float D)

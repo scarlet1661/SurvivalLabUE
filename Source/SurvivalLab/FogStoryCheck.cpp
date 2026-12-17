@@ -26,6 +26,8 @@ void ARidgeController::WatchBench()
     auto* V=Voyage();auto* Ch=Runner();
     if(!bTesting||!Ch||!V||bChangingWorld||Stage==9999||bStartDepot)return;
     const auto* Cmd=FCommandLine::Get();
+    if(FParse::Param(Cmd,TEXT("RidgeCabin"))||FParse::Param(Cmd,TEXT("RidgeCabinRead")))
+    {CabinBench();return;}
     if(FParse::Param(Cmd,TEXT("RidgeCallWalk"))||FParse::Param(Cmd,TEXT("RidgeCallEast"))||FParse::Param(Cmd,TEXT("RidgeCallPractice")))
     {WatchRouteBench();return;}
     const bool Visor=FParse::Param(Cmd,TEXT("RidgeVisor"))||FParse::Param(Cmd,TEXT("RidgeVisorRead"));

@@ -1,0 +1,63 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "InputCoreTypes.h"
+#include "FogStorage.h"
+#include "FogCabin.generated.h"
+
+class ARidgeController;
+class ARidgeCharacter;
+class UBoxComponent;
+class UStaticMeshComponent;
+
+enum class ECabinPage : uint8
+{
+    Room, Passage, Deck, Smith, Mess, Berth, Drawer, Inspection, Maintenance, Window, Receipt
+};
+
+// The solo embarkation room shares the loaded training world. Leaving it
+// restores the original start and camera. No multiplayer pawn is teleported.
+UCLASS()
+class AFogCabin final : public AActor
+{
+    GENERATED_BODY()
+public:
+    AFogCabin();
+    bool Open(ARidgeController* Controller);
+    void Board(bool On);
+    bool Route(FKey K);
+    void Step(float Delta);
+    void Show(ECabinPage Next);
+    int32 Target()const;
+    const TCHAR* Title(int32 Index)const;
+    bool Inside()const{return bAboard;}
+    ECabinPage Panel=ECabinPage::Room;
+    float Aperture=0.f;
+    bool bOpening=false,bAboard=false,bReady=false;
+    int32 Site=INDEX_NONE;
+    FString Hint;
+    float MessageUntil=0;
+    UPROPERTY() TObjectPtr<ARidgeController> PC;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> Door;
+    UPROPERTY() TObjectPtr<UBoxComponent> Latch;
+    bool DrawerKey(FKey K);
+    bool DrawerPointer(bool Down,FVector2D At);
+    int32 DrawerTop=0,CarryFrom=-1,GrabCell=-1,CapturedRev=-1;
+    FFogTile InHand;
+    FIntPoint Offset=FIntPoint::ZeroValue;
+    bool bTurning=false,bPressed=false;
+    void CancelCarry();
+    void RefreshContents();
+    UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Exhibits;
+    int32 ExhibitRevision=INDEX_NONE;
+    FTransform Home;
+    FRotator Look;
+private:
+    void Use(int32 Index);
+    void Go(FKey Shortcut);
+    void Tell(const FString& Text);
+    void DoorStep(float Dt);
+    bool MenuKey(FKey K);
+    bool bEntering=false;
+    float PassTime=0;
+};

@@ -1,4 +1,5 @@
 #include "FogRecord.h"
+#include "FogCabinStores.h"
 #include "FogCareer.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
@@ -416,7 +417,7 @@ bool UFogVoyage::Start()
             {Report=TEXT("选中的实物不在仓库中。");return false;}
         for(int K:Selected.Pouches)if(!Next.Withdraw(K))return false;
         for(const int K:{Selected.MainShell,Selected.ReserveShell})if(K>=0&&!Next.Withdraw(K))return false;
-        if(!Commit(Next))return false;
+        if(!CabinStock::Inspect(Next,Ledger.Expeditions,FMath::RandRange(0,3))||!Commit(Next))return false;
     }
     Round=FFogRound{};
     Round.bPractice=bPractice;Round.Level=Level;Round.Kit=Kit;Round.MapId=MapId;Round.Paid=Payment;

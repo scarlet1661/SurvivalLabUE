@@ -77,6 +77,9 @@ struct FFogCabinSave
     UPROPERTY(SaveGame) TArray<FFogTile> Showcase;
     UPROPERTY(SaveGame) int32 ShortA=0;
     UPROPERTY(SaveGame) int32 ShortB=0;
+    UPROPERTY(SaveGame) int32 ShortA2=0;
+    UPROPERTY(SaveGame) int32 ShortB1=0;
+    UPROPERTY(SaveGame) int32 LastInspection=0;
     UPROPERTY(SaveGame) int32 Shifts=0;
     UPROPERTY(SaveGame) int32 Stress=0;
     UPROPERTY(SaveGame) int32 Fed=0;
