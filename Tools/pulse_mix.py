@@ -13,7 +13,8 @@ BANK = tuple(f"report{gun}{take}" for gun in "abc" for take in "123")
 AIR = ("apron", "canopy", "tidewall")
 BED = ("shiproom", "baywash")
 CONTACT = ("haulclip", "haulscrape", "haulcloth", "wheel", "wheelstop", "hatch", "steelplate", "loader")
-ALL = BANK + AIR + BED + CONTACT
+CAST = ('wakecast','flashcast','searing','casthit')
+ALL = BANK + AIR + BED + CONTACT + CAST
 
 
 def time(seconds):
@@ -166,6 +167,29 @@ def contact(key):
     raise KeyError(key)
 
 
+def thrown(key):
+    v = Voice(key, {"wakecast":1.86, "flashcast":.92, "searing":1.4, "casthit":.26}[key])
+    if key == "searing":
+        # Short, low level hearing wash. No continuous piercing test tone.
+        return (.38*v.rush(.01,1.03,480,1060) +
+                v.hit(.01,.38,.044) * (.17*v.grain(1542,82)+.1*v.grain(2459,122)))
+    if key == "casthit":
+        return (.62*v.knock(.001,.53)+.18*v.knock(.033,1.22)+.12*v.rush(.01,.23,713,2420) +
+                v.ring(.002,.046,[(442,.45),(718,.12),(1682,.18)]))
+    if key == "flashcast":
+        return (.63*v.grain(3060,1990)*v.hit(.001,.036) +
+                .75*v.grain(430,290)*v.hit(.002,.065) +
+                .49*v.ring(.003,.037,[(184,.74),(125,.63)]) +
+                .42*v.rush(.019,.42,660,2800) + .16*v.rush(.115,.6,320,720))
+    power = v.hit(.002,.065) * v.grain(1710,1240)
+    pressure = v.hit(.006,.162) * (.93*v.grain(168,100) + .8*v.grain(95,38))
+    chest = 1.23*np.sin(TAU * (56*v.t + .67*(1-np.exp(-v.t*34)))) * v.hit(.005,.149)
+    returns = (.68*v.rush(.056,.41,260,510) + .5*v.rush(.125,.47,131,454) +
+               .37*v.rush(.216,.97,96,210) + .26*v.rush(.37,.95,80,330))
+    chips = sum(.088*v.knock(at,v.roll(.63,1.51)) for at in (.151,.211,.308,.39,.449,.624,.734,.92))
+    return np.tanh(.53*(power+pressure+chest+returns+chips))
+
+
 def build(out):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -177,6 +201,8 @@ def build(out):
             a, peak = return_path(key), .69
         elif key in BED:
             a, peak = habitat(key), .78
+        elif key in CAST:
+            a, peak = thrown(key), .53 if key=='searing' else .86
         else:
             a, peak = contact(key), .75
         a -= a.mean()

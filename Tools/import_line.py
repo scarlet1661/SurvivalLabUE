@@ -9,7 +9,7 @@ dest=base+'/Line'
 if not lib.does_directory_exist(dest):lib.make_directory(dest)
 files=[src/'T_Districts.png',src/'T_Cargo.png']+sorted((src/'Line').glob('S_*.wav'))
 assert {f.stem[2:] for f in files if f.suffix=='.wav'}==set(
-    'accept award return loss rail lift ridgewind ping send block guard door impact fasten loosen clasp place webbing hardcase foil glass slosh bundle paper loose module reporta1 reporta2 reporta3 reportb1 reportb2 reportb3 reportc1 reportc2 reportc3 apron canopy tidewall shiproom baywash haulclip haulscrape haulcloth wheel wheelstop hatch steelplate loader'.split())
+    'accept award return loss rail lift ridgewind ping send block guard door impact fasten loosen clasp place webbing hardcase foil glass slosh bundle paper loose module reporta1 reporta2 reporta3 reportb1 reportb2 reportb3 reportc1 reportc2 reportc3 apron canopy tidewall shiproom baywash haulclip haulscrape haulcloth wheel wheelstop hatch steelplate loader wakecast flashcast searing casthit'.split())
 if os.getenv('RIDGE_AUDIO_ONLY')=='1':files=[f for f in files if f.suffix=='.wav']
 names=set(os.getenv('RIDGE_CUES','').split())
 if names:
