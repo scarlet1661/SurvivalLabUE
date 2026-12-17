@@ -18,6 +18,8 @@ def repertoire():
         if p.suffix in (".h", ".cpp"):
             chars.update(ord(c) for c in p.read_text("utf-8") if ord(c) > 127)
     chars.update(map(ord, "¥·×÷±↑↓←→—°“”‘’《》、：？！。…（）~【】％，／＋－ 0123456789"))
+    # In-world door signage is outlined from this same typeface in Blender.
+    chars.update(map(ord, "泊灯号甲板靶场枪匠军营"))
     for p in sorted((ROOT / "Content/ClinicTables").glob("*.csv")):
         chars.update(ord(c) for c in p.read_text("utf-8") if ord(c) > 127)
     return chars
