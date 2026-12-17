@@ -42,7 +42,8 @@ bool AFogCabin::BeginShift()
     {Tell(TEXT("当前不能接班"));return false;}
     auto* Platform=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/SM_ServiceDeck06.SM_ServiceDeck06"));
     auto* Wheel=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/SM_ServiceValve06.SM_ServiceValve06"));
-    if(!Platform||!Wheel){Tell(TEXT("维护甲板资源不完整"));return false;}
+    auto* Dress=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/SM_WatchDeck06.SM_WatchDeck06"));
+    if(!Platform||!Wheel||!Dress){Tell(TEXT("维护甲板资源不完整"));return false;}
     auto Put=[&](UStaticMesh* Model,FVector P,FRotator R)
     {
         auto* Part=NewObject<UStaticMeshComponent>(this);
@@ -67,6 +68,16 @@ bool AFogCabin::BeginShift()
         Part->RegisterComponent();DeckParts.Add(Part);
     };
     Put(Platform,FVector::ZeroVector,FRotator::ZeroRotator);
+    Put(Dress,FVector::ZeroVector,FRotator::ZeroRotator);
+    // Bitts and the short lines running from them to the rail.
+    Limit({-849,-562,27.5},{73,28,27.5});
+    Limit({1082,262,27.5},{28,72,27.5});
+    Limit({-783,-609,13.5},{15,22,13.5});
+    Limit({1123,331,14},{15,12,14});
+    // The three weather covers sit directly on the original 188 cm housings.
+    Limit({-455,-458,196},{108,10,8});
+    Limit({884,-94,196},{10,108,8});
+    Limit({356,480,196},{108,10,8});
     Limit({0,0,-18},{1150,640,18});
     Limit({0,603,220},{1158,41,220});
     Limit({0,-637,80},{1158,8,80});

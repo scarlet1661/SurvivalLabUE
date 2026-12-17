@@ -8,6 +8,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Components/PointLightComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 
@@ -29,7 +30,8 @@ bool AFogRun::EnterSighting(ARidgeController* PC)
     if(!V||V->Suspended()||!V->Selected.Rank[FogStore::Primary])return false;
     auto* Deck=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/SM_SightingDeck06.SM_SightingDeck06"));
     auto* Steel=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/SM_SightingPlate06.SM_SightingPlate06"));
-    if(!Deck||!Steel)return false;
+    auto* Dress=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/SM_WatchRange06.SM_WatchRange06"));
+    if(!Deck||!Steel||!Dress)return false;
     auto* World=PC->GetWorld();
     const FTransform Site(PC->Quarters->GetActorLocation()+FVector(-2750,-2450,492));
     auto* Run=World->SpawnActorDeferred<AFogRun>(StaticClass(),Site,nullptr,nullptr,ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
@@ -67,6 +69,23 @@ bool AFogRun::EnterSighting(ARidgeController* PC)
         return Solid;
     };
     auto* Floor=Mesh(Deck,FVector::ZeroVector);
+    Mesh(Dress,FVector::ZeroVector);
+    // Local work lights for the two caged fixtures. Their falloff ends
+    // behind the ready line, so the sight picture and targets do not change.
+    for(int Side:{-1,1})
+    {
+        auto* Lamp=NewObject<UPointLightComponent>(Run);
+        Lamp->SetupAttachment(Run->GetRootComponent());
+        Lamp->SetMobility(EComponentMobility::Movable);
+        Lamp->SetRelativeLocation(FVector(-452.,118.*Side,234.));
+        Lamp->SetIntensityUnits(ELightUnits::Lumens);
+        Lamp->SetIntensity(510.f*.005f); // same fixed exposure as the cabin
+        Lamp->SetLightColor(FLinearColor(1.f,.83f,.63f));
+        Lamp->SetSourceRadius(8.f);
+        Lamp->SetCastShadows(false);
+        Lamp->SetAttenuationRadius(305.f);
+        Lamp->RegisterComponent();
+    }
     Bound(Floor,{2400,0,-24},{3000,720,24});
     Bound(Floor,{-486,0,162},{15,706,162});
     Bound(Floor,{-151,0,310},{372,720,13});

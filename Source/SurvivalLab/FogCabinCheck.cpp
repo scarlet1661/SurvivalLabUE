@@ -32,6 +32,19 @@ void ARidgeController::CabinBench()
         return Pass;
     };
     auto Shot=[&](const TCHAR* File){if(!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames")))TakeFrame(File);};
+    auto HasLayer=[](const AActor* HostActor,FName ModelName,const FVector& Offset)
+    {
+        int Found=0;
+        for(auto* Piece:HostActor->GetComponents())
+        {
+            auto* Model=Cast<UStaticMeshComponent>(Piece);
+            if(!Model||!Model->GetStaticMesh()||Model->GetStaticMesh()->GetFName()!=ModelName)continue;
+            if(!Model->IsRegistered()||!Model->IsVisible()||Model->IsCollisionEnabled()||
+               !Model->GetRelativeTransform().Equals(FTransform(Offset),.01))return false;
+            ++Found;
+        }
+        return Found==1;
+    };
     if(Elapsed<.15f)return;
     if(V->Phase==200)
     {
@@ -159,7 +172,19 @@ void ARidgeController::CabinBench()
                 TEXT("field hands, loadout and sights on a walkable shooting lane")))return;
             if(Mixing&&!Check(!IsValid(Room->EngineBed)&&!IsValid(Room->SeaBed)&&!IsValid(Ch->AmbientLoop)&&
                 IsValid(Range->AirSound),TEXT("range replaces the cabin and training loops")))return;
-            Shot(TEXT("cabin-lanes"));Advance();return;
+            if(!Check(HasLayer(Range,TEXT("SM_WatchRange06"),FVector::ZeroVector),
+                TEXT("range fittings share the shooting bay origin, clear of the projectile channel")))return;
+            Shot(TEXT("cabin-lanes"));Advance(208);return;
+        }
+        if(Stage==208)
+        {
+            SetControlRotation((Origin+FVector(-471,-60,95)-Ch->FieldEye()).Rotation());
+            Advance();return;
+        }
+        if(Stage==209)
+        {
+            if(Elapsed<.88f)return;
+            Shot(TEXT("cabin-board"));Advance(61);return;
         }
         if(Stage==61)
         {
@@ -283,19 +308,15 @@ void ARidgeController::CabinBench()
         if(!Check(V->SlotName(0).StartsWith(TEXT("Test_Fog_Cabin_"))&&!V->bWriteBlocked&&Room->Inside()&&
            Page==EFogPage::Field&&Ch->View==ERidgeCamera::Eye&&Move->IsMovingOnGround()&&FVector::Dist(Feet,Cabin06::Spawn)<5.,
            TEXT("single player opens inside 06, eyes at the cabin spawn, separate save")))return;
-        int Interior=0,Stow=0;
+        int Stow=0;
         for(auto* Piece:Room->GetComponents())
         {
-            if(auto* Model=Cast<UStaticMeshComponent>(Piece);Model&&Model->GetStaticMesh()&&
-               Model->GetStaticMesh()->GetFName()==TEXT("SM_LivedIn06")&&Model->IsVisible()&&
-               !Model->IsCollisionEnabled()&&Model->GetRelativeTransform().Equals(FTransform::Identity,.01))
-                ++Interior;
             if(auto* Bin=Cast<UBoxComponent>(Piece);Bin&&Bin->GetFName()==TEXT("DryCorner")&&
                Bin->IsCollisionEnabled()&&Bin->GetCollisionResponseToChannel(ECC_Pawn)==ECR_Block&&
                Bin->GetRelativeLocation().Equals(FVector(-247.5,-171.5,90),.01)&&
                Bin->GetUnscaledBoxExtent().Equals(FVector(42.5,28.5,90),.01))++Stow;
         }
-        if(!Check(Interior==1&&Stow==1&&Base.Equals(FVector(30000.,-30000.,6200.),.1),
+        if(!Check(HasLayer(Room,TEXT("SM_LivedIn06"),FVector::ZeroVector)&&Stow==1&&Base.Equals(FVector(30000.,-30000.,6200.),.1),
            TEXT("one fitted bunk layer, blocked stow and verified room origin for the sky")))return;
         Shot(TEXT("cabin-entry"));
         if(Mixing){SetMix(0.f);Advance(401);}else Advance();
@@ -548,7 +569,32 @@ void ARidgeController::CabinBench()
         if(Elapsed<.65f)return;
         if(!Check(Move->IsMovingOnGround()&&FMath::Abs(Feet.Z-525)<5,TEXT("walkable steel deck with retained player")))return;
         if(Mixing&&!Check(Room->WaterGain>.053f&&Room->InsideGain<.015f,TEXT("waves take over on deck")))return;
-        Shot(TEXT("cabin-deck"));Advance();return;
+        const auto Offset=DeckBase-Base;
+        if(!Check(HasLayer(Room,TEXT("SM_WatchDeck06"),Offset),
+            TEXT("one maintenance detail layer registered with the service deck")))return;
+        for(const auto& At:{FVector(-850,-562,0),FVector(1082,262,0)})
+        {
+            FHitResult Hit;
+            const FVector Start=DeckBase+At+FVector(0,0,110);
+            if(!Check(GetWorld()->LineTraceSingleByChannel(Hit,Start,Start-FVector(0,0,122),ECC_Pawn)&&
+                Hit.GetActor()==Room&&FMath::Abs(Hit.ImpactPoint.Z-DeckBase.Z-55.)<.2,
+                TEXT("raised mooring posts have a real 55 cm player barrier")))return;
+        }
+        Shot(TEXT("cabin-deck"));Advance(230);return;
+    }
+    if(Stage==230)
+    {
+        Move->StopMovementImmediately();
+        Ch->SetActorLocation(DeckBase+FVector(-640,-330,Ch->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+1.),false,nullptr,ETeleportType::TeleportPhysics);
+        Move->SetMovementMode(MOVE_Walking);
+        SetControlRotation(FVector(-210,-280,-147).Rotation());
+        Ch->ResetCamera();
+        Advance();return;
+    }
+    if(Stage==231)
+    {
+        if(Elapsed<.6f)return;
+        Shot(TEXT("cabin-moor"));Advance(21);return;
     }
     if(Stage==21)
     {
