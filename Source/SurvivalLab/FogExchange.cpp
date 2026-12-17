@@ -14,6 +14,11 @@ int32 AFogRun::Near(const FFogRunner& Who,bool bIncludeExits)const
     const FVector Feet=Who.Body->FootPoint();
     int32 Result=-1;double Best=DBL_MAX;
     const int Pinned=Who.Id==0&&Local&&Local->Page==EFogPage::Transfer?Local->SearchId:INDEX_NONE;
+    // Look at a case to choose it over another at your heels. Use head
+    // yaw so looking down at the handle or free-looking both work. AI
+    // and an already open transfer keep their existing target rules.
+    const bool Looking=Who.Id==0&&Pinned<0;
+    const FVector Facing=Looking?FRotator(0,Who.Body->AimHeading().Yaw,0).Vector():FVector::ZeroVector;
     for(const auto& Pair:Points)
     {
         const int32 I=Pair.Key;
@@ -30,7 +35,12 @@ int32 AFogRun::Near(const FFogRunner& Who,bool bIncludeExits)const
         if(Body&&Pair.Value->Falling&&Pair.Value->FallAge<.65f)continue;
         FVector At=Pair.Value->GetActorLocation();
         const double Range=FVector::Dist2D(Feet,At);
-        if(Range>(Exit?168.:181.)||FMath::Abs(At.Z-Feet.Z)>84||Range>=Best)continue;
+        if(Range>(Exit?168.:181.)||FMath::Abs(At.Z-Feet.Z)>84)continue;
+        const double Alignment=Looking?(At-Feet).Dot(Facing)/FMath::Max(Range,1.):1.;
+        // The reach stays a hard limit. Prefer the central 36 degrees,
+        // then fall back to proximity for targets off to the sides.
+        const double Score=Range+181.*FMath::SmoothStep(0.,.95,.95-Alignment);
+        if(Score>=Best)continue;
         if(!Exit)
         {
             // Stop a prompt from reaching through a solid partition.
@@ -39,7 +49,7 @@ int32 AFogRun::Near(const FFogRunner& Who,bool bIncludeExits)const
                 ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FogReach),false,Who.Body.Get()))&&
                 FVector::Dist2D(Occlusion.ImpactPoint,At)>(Body?10.:82.))continue;
         }
-        Best=Range;Result=I;
+        Best=Score;Result=I;
     }
     return Result;
 }

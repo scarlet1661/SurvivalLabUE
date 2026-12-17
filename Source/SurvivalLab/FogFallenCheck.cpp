@@ -521,11 +521,32 @@ void ARidgeController::FallenBench()
         {
             if(!Check(!Run->Hauling()&&!Ch->bHauling&&Entry->ClaimedBy<0&&Entry->StockCount(Full)==1&&Entry->bSearched,
                 TEXT("key-up keeps the last physical location and same discovered contents")))return;
+            const int UnderHand=Run->FindGrip(Grip,Joint);
+            const int Ahead=Run->Near(W);
+            if(!Check(Ahead==0,FString::Printf(TEXT("released handle=%d facing site=%d crate=%.1f body=%.1f"),
+                UnderHand,Ahead,FVector::Dist2D(Ch->FootPoint(),Entry->Position),FVector::Dist2D(Ch->FootPoint(),C->Position))))return;
+            // In the basin the body can be slightly closer than the case.
+            // Before opening, each one should be selectable just by turning.
+            const FVector Behind=C->Position-Ch->FootPoint();
+            if(Behind.X< -70.&&Behind.Size2D()<175.)
+            {
+                const FRotator Previous=GetControlRotation();
+                SetControlRotation((C->Position-Ch->FieldEye()).Rotation());
+                const int Other=Run->Near(W);
+                SetControlRotation(Previous);
+                if(!Check(Other==Subtest&&Run->Near(W)==0,TEXT("turning between the body and the case switches the unopened target")))return;
+            }
             Tap(EKeys::F);Advance(791);return;
         }
         if(Stage==791)
         {
-            if(!Check(Page==EFogPage::Transfer&&SearchId==0&&W.Activity==EFogActivity::None,TEXT("search immediately follows the relocated box")))return;
+            if(!Check(Page==EFogPage::Transfer&&SearchId==0&&W.Activity==EFogActivity::None,
+                FString::Printf(TEXT("search immediately follows the relocated box id=%d action=%d known=%d"),
+                    SearchId,int(W.Activity),Entry->bSearched?1:0)))return;
+            const FRotator Previous=GetControlRotation();
+            SetControlRotation((C->Position-Ch->FieldEye()).Rotation());
+            if(!Check(Run->Near(W)==0,TEXT("looking away never retargets the open case")))return;
+            SetControlRotation(Previous);
             Tap(EKeys::G);
             Move(Ch,C->Position-FVector(122,0,0));
             Advance(774);return;
