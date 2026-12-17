@@ -23,7 +23,7 @@ namespace RidgeRace
         return Desired;
     }
 
-    static bool Visible(const ARidgeCharacter& Ch,const ARidgeCharacter& Other,const FVector& From,
+    bool Visible(const ARidgeCharacter& Ch,const ARidgeCharacter& Other,const FVector& From,
                         const FVector& Facing,double MinDot,double Radius,FVector& Point)
     {
         if(&Ch==&Other||!Other.GetController()||Other.bMannequin||!Other.Record())return false;

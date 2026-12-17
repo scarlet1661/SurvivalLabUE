@@ -31,7 +31,7 @@ void ARidgeHUD::WorkDesk(ARidgeController* PC)
         Buttons.Add({{X+238,Y+91},{455,44},EKeys::V});
     }
     else Type(TEXT("Z   固定工单，行动中核对缺件"),X+238,Y+114,450,17,Ash);
-    Box(X+716,Y+91,134,44,TEXT("K  升级"),EKeys::K);
+    Box(X+716,Y+91,134,44,TEXT("K  穿戴升级"),EKeys::K);
     Box(X+860,Y+91,134,44,TEXT("R  组件"),EKeys::R);
     Box(X+1004,Y+91,134,44,TEXT("Tab  仓库"),EKeys::Tab);
     Box(X+1148,Y+91,148,44,Review?TEXT("Esc  取消"):TEXT("Esc  返回"),EKeys::Escape);

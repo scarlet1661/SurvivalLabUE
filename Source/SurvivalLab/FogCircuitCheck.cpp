@@ -1,6 +1,7 @@
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
+#include "RidgeRival.h"
 #include "FogRun.h"
 #include "FogCareer.h"
 #include "FogStyle.h"
@@ -35,6 +36,12 @@ void ARidgeController::LineCircuitBench()
             if(!Check(Page==EFogPage::Depot&&L.LineRuns==Leg&&L.Expeditions==Leg&&L.Returns==Leg&&
                 L.Revision==Leg*2&&!V->Suspended()&&V->SlotName(0).StartsWith(TEXT("Test_Fog_LineWalk_")),
                 TEXT("a paid return with no missing or repeated trips at the real depot")))return;
+            const auto& Fit=V->Selected;
+            if(!Check(Fit.Rank[FogStore::Primary]>0&&Fit.Rank[FogStore::Pack]>0&&
+                Fit.MainShell==L.Wearing.Hand&&Fit.PocketGrid().Tiles==L.Wearing.Pockets&&
+                L.Wearing.Num()>0&&V->FitReady(),TEXT("a real exit retains the worn rifle, shell, pack and pockets at the depot")))return;
+            UE_LOG(LogTemp,Display,TEXT("FOG_CIRCUIT depot leg=%d bonus=%d patch=%d format=%d grid=%d credits=%d quantity=%d"),
+                Leg,L.BonusSpace(),L.SparePatch(),L.SaveFormat(),L.Placed(),L.Credits,L.Quantity());
             if(Leg==3)
             {
                 if(!Check(L.BonusSpace()==2&&L.SparePatch()==1&&L.SaveFormat()==10&&L.Placed()&&L.Credits>8000&&L.Quantity()>=4,
@@ -66,9 +73,9 @@ void ARidgeController::LineCircuitBench()
     const int Aim=Run->Objective();
     auto Report=[&](const TCHAR* Name)
     {
-        UE_LOG(LogTemp,Display,TEXT("FOG_CIRCUIT %s leg=%d stage=%d t=%.2f xy=%d,%d aim=%d near=%d hint=%s life=%d vest=%d front=%d rear=%d aid=%d status=%d wait=%.2f kit=%d holder=%d order=%d check=%d gate=%d"),
+        UE_LOG(LogTemp,Display,TEXT("FOG_CIRCUIT %s leg=%d stage=%d t=%.2f xy=%d,%d aim=%d near=%d hint=%s life=%d rounds=%d spare=%d ready=%d hit=%.2f page=%d vest=%d front=%d rear=%d aid=%d rush=%d wait=%.2f activity=%d holder=%d order=%d check=%d gate=%d"),
             Name,Leg,Stage,S.Elapsed,int(Here.X),int(Here.Y),Aim,Run->Near(W),
-            Run->Hint.IsEmpty()?TEXT("none"):*Run->Hint[0].ToCompactString(),int(W.Link),W.CarrierLeft(),
+            Run->Hint.IsEmpty()?TEXT("none"):*Run->Hint[0].ToCompactString(),int(W.Link),W.Charge,W.Bullets(),W.ReadyMag(),W.LastHit,int(Page),W.CarrierLeft(),
             W.Worn.Details[FogStore::Vest].Front.Left(),W.Worn.Details[FogStore::Vest].Back.Left(),
             Ch->Pack()->Pieces(ERidgeItem::Patch),int(W.RushUntil>S.Elapsed),W.Waiting,int(W.Activity),
             S.MailCarrier(),W.Order,M.bVerified,W.Exit);
@@ -97,15 +104,97 @@ void ARidgeController::LineCircuitBench()
     {
         Report(TEXT("spawn"));
         if(!Check(S.MapId==1&&S.Line.Leg==Leg&&S.Line.bScheduled&&S.Active()==5&&S.Focus==7&&S.Kit==2&&
-            W.CarrierLeft()==0&&!W.bEquipped&&!W.bHasPack&&W.Link==100&&Aim==(Leg==1?10:12)&&S.Paid==490&&S.Elapsed<1,
-            TEXT("live basin route starts empty with the selected contract, fee and goal")))return;
-        Shot(TEXT("start"));Advance();return;
+            W.Link==100&&Aim==(Leg==1?10:12)&&S.Paid==490&&S.Elapsed<1,
+            TEXT("live basin route starts with the selected contract, fee and goal")))return;
+        const auto& Fit=S.Fitted;
+        if(!Check(!L.Wearing.Num()&&W.bEquipped&&W.bHasPack&&W.bStockIssued&&
+            W.Worn.Rank[FogStore::Pack]==Fit.Rank[FogStore::Pack]&&W.Worn.Rank[FogStore::Primary]==Fit.Rank[FogStore::Primary]&&
+            W.Worn.Details[FogStore::Primary]==Fit.Details[FogStore::Primary]&&
+            W.MountedSupply(FogStore::Primary)==Fit.MainShell&&W.Worn.PocketGrid().Tiles==Fit.PocketGrid().Tiles,
+            TEXT("next journey starts with the same equipment once, without selecting or searching again")))return;
+        const auto& Before=Fit.Details[FogStore::Vest];
+        const auto& After=W.Worn.Details[FogStore::Vest];
+        if(!Check(W.Worn.Rank[FogStore::Vest]==1&&W.CarrierLeft()==25-Before.Wear&&
+            (Leg==1?(!Fit.Rank[FogStore::Vest]&&After.Front.Left()==40&&!After.Back.Rank):
+            (Fit.Rank[FogStore::Vest]==1&&Before.Front.Rank==1&&!Before.Back.Rank&&
+                After.Front==Before.Front&&After.Back.Left()==40)),
+            TEXT("490 CR issue fills the first empty plate slot and never repairs the existing carrier or front plate")))return;
+        Shot(TEXT("start"));
+        KitMin=W.Charge+W.Bullets();
+        if(Leg==2&&W.ReadyMag()>=0&&FogStore::Rounds(W.Worn.Pouches[W.ReadyMag()])>W.Charge)
+        {
+            Tap(EKeys::R);Advance(101);return;
+        }
+        Advance();return;
     }
-    if((Stage==1||Stage==6||Stage==7)&&W.bEquipped&&W.Link<=76&&W.Activity==EFogActivity::None)
+    if(Stage==101)
     {
-        if(W.RushReady<=S.Elapsed&&Ch->Vitals->Status.Stamina>=FFogRunner::RushCost&&W.Link<=60&&
-            ((S.Elapsed-W.LastHit<.9f&&Aim<Fog::West)||W.Exit>=0))Tap(EKeys::X);
-        else if(S.Elapsed-W.LastHit>1.5f&&Ch->Pack()->Pieces(ERidgeItem::Patch))Tap(EKeys::Four);
+        if(Elapsed<.35f||W.Activity!=EFogActivity::None)return;
+        if(!Check(W.Charge>FogStore::Rounds(S.Fitted.MainShell)&&W.Worn.Pouches.Contains(S.Fitted.MainShell)&&
+            W.Charge+W.Bullets()==KitMin,TEXT("an ordinary reload stows the original magazine and conserves the carried rounds")))return;
+        Report(TEXT("prepared"));Advance(1);return;
+    }
+    const bool Crossing=Stage==1&&Leg==1&&Aim==Fog::Receipt;
+    // Replay a defended crossing through player inputs. Reuse the normal
+    // perception cone and occlusion test, never assign hits or move a rival.
+    const auto Eye=Ch->FieldEye();
+    auto Facing=GetControlRotation();
+    FVector Seen;
+    double ContactRange=2250.;
+    bool Contact=false;
+    const bool Patrol=Stage==1||Stage==6||Stage==7||(Leg==2&&Stage==2&&Aim<Fog::Relay);
+    const bool Guarding=(W.bMail||Leg==2)&&Patrol&&Page==EFogPage::Field&&W.Charge>0&&W.Activity==EFogActivity::None&&
+        W.RushUntil<=S.Elapsed&&W.Condition.Sim.S.Dazzle<=.28;
+    if(Guarding)
+    {
+        for(const auto& Opponent:S.Runners)
+        {
+            FVector Point;
+            if(Opponent.Id&&Opponent.IsActive()&&Opponent.Body.IsValid()&&
+                RidgeRace::Visible(*Ch,*Opponent.Body.Get(),Eye,Facing.Vector(),.78,ContactRange,Point))
+            {
+                Seen=Point;ContactRange=(Point-Eye).Size();Contact=true;
+            }
+        }
+    }
+    if(Contact)
+    {
+        if(bObserved){Inject(EKeys::W,false);bObserved=false;}
+        if(bSprintLock)Tap(EKeys::CapsLock);
+        if(!Held.Contains(EKeys::K)){Inject(EKeys::K,true);KitPeak=S.Elapsed;Report(TEXT("contact"));}
+        const auto Turn=((Seen-Eye).Rotation()-Facing).GetNormalized();
+        Facing.Yaw+=FMath::Clamp(Turn.Yaw,-3.,3.);
+        Facing.Pitch+=FMath::Clamp(Turn.Pitch,-3.,3.);
+        SetControlRotation(Facing);
+        if(S.Elapsed-KitPeak>.22f&&W.NextSignal<=S.Elapsed&&
+            FVector::DotProduct(Ch->WeaponHeading().Vector(),(Seen-Eye).GetSafeNormal())>.99991)
+            Tap(EKeys::J);
+        return;
+    }
+    if(Held.Contains(EKeys::K))Inject(EKeys::K,false);
+    // The ordinary HUD flashes on damage without showing the shooter's
+    // location. Look around, then re-acquire through the visible cone.
+    if(Guarding&&S.Elapsed-W.LastHit<1.f&&W.LastHit>0.f)
+    {
+        if(bObserved){Inject(EKeys::W,false);bObserved=false;}
+        Facing.Yaw-=5.8;Facing.Pitch=-4;SetControlRotation(Facing);return;
+    }
+    if(Guarding&&Stage==2&&Elapsed<3.f)
+    {
+        Facing.Yaw-=2.;Facing.Pitch=-4.;SetControlRotation(Facing);return;
+    }
+    if(Guarding&&Stage==6&&Leg==1&&!M.bVerified)
+    {
+        Facing.Yaw-=2.;Facing.Pitch=-4.;SetControlRotation(Facing);return;
+    }
+    if((Stage==1||Stage==6||Stage==7)&&W.bEquipped&&W.Activity==EFogActivity::None)
+    {
+        // Cross the exposed channel before starting a treatment. A second
+        // hit interrupts the dressing and can leave the runner crawling.
+        const bool OpenDeck=Crossing&&Here.X>-2560&&Here.X<-580;
+        if(W.RushReady<=S.Elapsed&&Ch->Vitals->Status.Stamina>=FFogRunner::RushCost&&
+            ((OpenDeck&&W.Charge<=0)||(W.Link<=60&&((S.Elapsed-W.LastHit<.9f&&Aim<Fog::West)||W.Exit>=0))))Tap(EKeys::X);
+        else if(!OpenDeck&&W.Link<=76&&S.Elapsed-W.LastHit>2.6f&&Ch->Pack()->Pieces(ERidgeItem::Patch))Tap(EKeys::Four);
     }
     if(Stage==1)
     {
@@ -125,6 +214,14 @@ void ARidgeController::LineCircuitBench()
             if(FVector::Dist2D(Here,Point)<76)continue;
             Step=Point;break;
         }
+        // Follow the outer rail behind case 24 instead of walking into the
+        // open approach to the pump house. Return to the marker at the train.
+        if(Crossing)
+        {
+            if(Here.Y<3510&&Here.X<-2990)Step=FVector(-3380,3650,0);
+            else if(Here.X<-680)Step=FVector(-554,3650,0);
+        }
+        if(Aim==Fog::East&&Here.Y>2700&&Here.X>1200&&Here.X<2260)Step=FVector(2440,2950,0);
         auto View=GetControlRotation();
         const double Delta=FMath::FindDeltaAngleDegrees(View.Yaw,(Step-Here).Rotation().Yaw);
         View.Yaw+=FMath::Clamp(Delta,-5.8,5.8);View.Pitch=-6;
@@ -145,15 +242,28 @@ void ARidgeController::LineCircuitBench()
     }
     if(Stage==3&&Elapsed>1&&W.Activity!=EFogActivity::Search)
     {
+        Report(TEXT("searched"));
         const auto* Box=S.Cache(Aim);
         if(!Check(Box&&Box->bSearched&&Run->MailAt(Aim),TEXT("a normal search exposed the physical parcel")))return;
-        BenchTaps.Add(EKeys::One);BenchTaps.Add(EKeys::Two);BenchTaps.Add(EKeys::G);
+        // Take the last case's cargo as well as its dispatch. The test uses
+        // actual selection and packing, leaving both mounted weapons alone.
+        if(Leg==2)
+        {
+            if(!Check(PackCaseForBench()&&W.Cargo.Num()>0,TEXT("the final search also transfers its goods without replacing the fitted gear")))return;
+        }
+        else BenchTaps.Add(EKeys::G);
         Advance(103);return;
     }
     if(Stage==103)
     {
-        if(!Check(Page==EFogPage::Field&&W.Worn.Rank[FogStore::Vest]==1&&W.Worn.Details[FogStore::Vest].Front.Left()==40&&W.CarrierLeft()==25&&W.bHasPack&&W.bEquipped&&S.Paid==490,
-            TEXT("live route fits the paid pack at the indicated crate")))return;
+        if(!Check(Page==EFogPage::Field&&W.Worn.Rank[FogStore::Vest]==1&&W.bHasPack&&W.bEquipped&&S.Paid==490&&
+            W.Worn.Details[FogStore::Primary]==S.Fitted.Details[FogStore::Primary]&&
+            W.Worn.Rank[FogStore::Pack]==S.Fitted.Rank[FogStore::Pack]&&
+            W.Charge+W.Bullets()+S.Sent==KitMin&&
+            (W.Worn.Pouches.Contains(S.Fitted.MainShell)||
+             W.MountedSupply(FogStore::Primary)==FogStore::Supply(FogStore::Family(S.Fitted.MainShell),
+                FogStore::Rounds(S.Fitted.MainShell)-S.Sent,false,FogStore::ClipSize(S.Fitted.MainShell))),
+            TEXT("searching the indicated case preserves issued kit and the fitted rifle and magazine")))return;
         Tap(EKeys::Eight);Advance(4);return;
     }
     if(Stage==4)

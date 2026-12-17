@@ -86,7 +86,8 @@ void ARidgeController::LineWalkBench()
     }
     if(Stage==0&&Elapsed>.5f)
     {
-        if(!Check(Target==0&&S.Active()==5&&S.Contract==0&&S.bIntroduction&&!S.bPractice&&W.Cargo.IsEmpty()&&S.Elapsed<1.f,
+        if(!Check(Target==0&&S.Active()==5&&S.Contract==0&&S.bIntroduction&&!S.bPractice&&W.Cargo.IsEmpty()&&S.Elapsed<1.f&&
+            S.Fitted.Empty()&&!W.bHasPack&&!W.bEquipped&&W.CarrierLeft()==0&&W.Link==100,
             TEXT("real first run starts with four active rivals and case 01 guidance")))return;
         if(!Mix(nullptr,true))return;
         Show(TEXT("walk-00-start"));Inject(EKeys::W,true);Next();return;

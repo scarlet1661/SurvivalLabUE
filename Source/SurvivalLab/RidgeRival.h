@@ -6,6 +6,11 @@
 #include "RidgeRival.generated.h"
 
 class ARidgeCharacter;
+namespace RidgeRace
+{
+    bool Visible(const ARidgeCharacter& Ch,const ARidgeCharacter& Other,const FVector& From,
+                 const FVector& Facing,double MinDot,double Radius,FVector& Point);
+}
 
 /**
  * A server-side player of the relay competition. This controller only contributes

@@ -94,7 +94,7 @@ void ARidgeController::CareerBench()
             {
                 auto* D=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(I),0));
                 const bool Old=!Cold||I!=V->Slot;
-                if(!Guard(D&&D->Format==(Old?3:6)&&D->Ledger.Revision==(I==V->Slot?L.Revision:L.Revision-1)&&
+                if(!Guard(D&&D->Format==(Old?3:L.SaveFormat())&&D->Ledger.Revision==(I==V->Slot?L.Revision:L.Revision-1)&&
                    D->Stamp==(Old?D->Ledger.LegacyKey():D->Ledger.Key()),TEXT("original and new disk formats verified independently")))return;
             }
             if(!Cold&&!Guard(V->Buy(Bag),TEXT("first ordinary purchase writes one new format slot")))return;

@@ -86,6 +86,6 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
     Type(TEXT("拖动移位    按住物品时 R 旋转"),X,Y+734,438,16,Ash);
     Box(X+458,Y+710,230,40,TEXT("L   防具、改装与弹药"),EKeys::L);
     Type(!V->Report.IsEmpty()?V->Report:Wait?TEXT("待入库物资均保留。整理、扩建或出售后再出击。"):
-        L.Recipe>=0?FogWorks::ShortGoal(L):TEXT("N   制造与回收    /    K   升级装备    /    R   组件"),A,Y+733,578,16,Wait||!V->Report.IsEmpty()?Warm:Ash,Body,1);
+        L.Recipe>=0?FogWorks::ShortGoal(L):TEXT("N   制造与回收    /    K   穿戴升级    /    R   组件"),A,Y+733,578,16,Wait||!V->Report.IsEmpty()?Warm:Ash,Body,1);
     DrawGrid(PC,Grid,SX,G,Side,I,Steel);
 }
