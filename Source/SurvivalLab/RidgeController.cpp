@@ -320,7 +320,7 @@ bool ARidgeController::InputKey(const FInputKeyEventArgs& Params)
     // Key bindings run on the next input tick. Sample the viewport at the
     // original events so short drags do not collapse to a click at release.
     if(!bCaptured&&(Params.Key==EKeys::LeftMouseButton||
-        ((Page==EFogPage::Inventory||bBag)&&Params.Key==EKeys::RightMouseButton&&Params.Event!=IE_Released))&&
+        ((Page==EFogPage::Inventory||Page==EFogPage::Transfer||bBag)&&Params.Key==EKeys::RightMouseButton&&Params.Event!=IE_Released))&&
        (Params.Event==IE_Pressed||Params.Event==IE_DoubleClick||Params.Event==IE_Released))
     {
         float X=0,Y=0;

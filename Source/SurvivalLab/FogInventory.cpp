@@ -305,7 +305,9 @@ void ARidgeHUD::QuickPanel(ARidgeController* PC,AFogRun* Run,float B,float T,flo
     Type(FString::Printf(TEXT("保护 %d 件"),W.SafeCount()),B+134,T+466,Length-134,16,W.SafeCount()?Moss:Ash,Body,1);
     if(Rank)
     {
-        FFogGrid Secure(FogStore::SafeWidth(Rank),FogStore::SafeCells(Rank));
+        SafeBoard=FFogGrid(FogStore::SafeWidth(Rank),FogStore::SafeCells(Rank));
+        SafeSide=45;SafeAt={B,T+491};
+        auto& Secure=SafeBoard;
         if(ensure(Secure.Restore(W.Vault)))DrawGrid(PC,Secure,B,T+491,45,-1,Moss,false);
         for(const auto& Obj:W.Vault)
         {

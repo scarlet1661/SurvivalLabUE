@@ -307,6 +307,69 @@ void ARidgeController::FallenBench()
     };
     auto LeftBag=[&](int Cell){return H->BoardAt+FVector2D(Cell%BagWidth+.4,Cell/BagWidth+.4)*H->CellSide;};
     const int PackKind=Kind(Rig,1);
+    auto ContextInput=[&](FVector2D Point,FKey Key)
+    {
+        const auto A=FVector2D(H->Left,H->Top)+Point*H->Scale;
+        return ProbePointer(GetWorld(),A,EProbe::Down,A,Key)&&ProbePointer(GetWorld(),A,EProbe::Up,A,Key);
+    };
+    const auto& Menu=H->ItemMenu;
+    auto UseLine=[&](EFogItemOp Action)
+    {
+        const int Row=Menu.Lines.IndexOfByPredicate([&](const auto& L){return L.Op==Action&&L.Enabled;});
+        return Menu.Open()&&Row>=0&&ContextInput(Menu.At+FVector2D(Menu.Width*.5,Menu.Top()+(Row+.5)*Menu.Step),EKeys::LeftMouseButton);
+    };
+    if(Stage==757)
+    {
+        const int I=H->SearchItems.IndexOfByPredicate([&](const auto& T){return T.Kind==PackKind&&T.Cell==INDEX_NONE;});
+        if(Check(I>=0&&ContextInput(Spot(I),EKeys::RightMouseButton),TEXT("open menu over a worn item on the searched body")))Advance();return;
+    }
+    if(Stage==758)
+    {
+        if(!Check(Menu.Place==EFogItemPlace::Cache&&Menu.Tile.Cell==INDEX_NONE&&Menu.Tile.Kind==PackKind&&
+            Menu.At.X+Menu.Width<=H->Width&&Menu.At.Y+Menu.Height()<=H->Height&&
+            Menu.Lines.ContainsByPredicate([](const auto& L){return L.Op==EFogItemOp::Equip;})&&
+            !Menu.Lines.ContainsByPredicate([](const auto& L){return L.Op==EFogItemOp::Discard;}),
+            TEXT("worn source at the right margin offers equip without personal discard")))return;
+        TakeFrame(TEXT("fallen-menu-rig"));Tap(EKeys::Escape);Advance();return;
+    }
+    if(Stage==759)
+    {
+        if(!Check(!Menu.Open()&&Page==EFogPage::Transfer&&C->Rank(Rig)==1&&W.Spares.Contains(PackKind),
+            TEXT("closing the body menu leaves both rigs in place")))return;
+        Tap(EKeys::G);Move(Ch,S.Cache(0)->Position-FVector(116,0,0));Advance(750);return;
+    }
+    if(Stage==760)
+    {
+        const int I=H->SearchItems.IndexOfByPredicate([](const auto& T){return T.Kind==Full&&T.Cell==14;});
+        KitPeak=Algo::Count(W.Spares,Full);
+        if(Check(I>=0&&ContextInput(Spot(I),EKeys::RightMouseButton),TEXT("open actual right button over the remaining supply magazine")))Advance();return;
+    }
+    if(Stage==761)
+    {
+        if(!Check(Menu.Place==EFogItemPlace::Cache&&Menu.Tile.Kind==Full&&Menu.Tile.Cell==14&&Menu.Container==0&&
+            !Menu.Lines.ContainsByPredicate([](const auto& L){return L.Op==EFogItemOp::Strip;}),
+            TEXT("unowned ammunition has a take menu and cannot be unloaded remotely")))return;
+        TakeFrame(TEXT("fallen-menu-crate"));
+        if(Check(UseLine(EFogItemOp::Take),TEXT("click take into bag")))Advance();return;
+    }
+    if(Stage==762)
+    {
+        const int Pick=W.Layout.IndexOfByPredicate([](const auto& T){return T.Kind==Full;});
+        if(!Check(!Menu.Open()&&Pick>=0&&!S.Cache(0)->StockCount(Full)&&Algo::Count(W.Spares,Full)==int(KitPeak)+1&&
+                  ContextInput(LeftBag(W.Layout[Pick].Cell),EKeys::RightMouseButton),
+            TEXT("newly acquired magazine is in exactly one backpack")))return;
+        Advance();return;
+    }
+    if(Stage==763)
+    {
+        if(Check(Menu.Place==EFogItemPlace::Pack&&Menu.Tile.Kind==Full&&UseLine(EFogItemOp::Return),
+            TEXT("return the actual backpack tile through the menu")))Advance();return;
+    }
+    if(Stage==764)
+    {
+        if(Check(S.Cache(0)->StockCount(Full)==1&&Algo::Count(W.Spares,Full)==int(KitPeak)&&!Menu.Open(),
+            TEXT("context round trip restores counts before dragging the world object")))Advance(769);return;
+    }
     if(Stage==14)
     {
         const int Loose=H->SearchBoard.Tiles.IndexOfByPredicate([&](const auto& T){return T.Kind==PackKind;});
@@ -363,7 +426,7 @@ void ARidgeController::FallenBench()
         if(!Check(C->Rating.Pouches.Num()==2&&C->Rating.PocketCells.Last()==0&&W.Worn.Pouches.Num()==int(KitMin)&&
             H->SearchBoard.Width==BagWidth&&H->SearchBoard.Capacity==PackSize(C->Rank(Pack)),
             TEXT("round trip preserves count, the exact pocket and the worn backpack capacity")))return;
-        Tap(EKeys::G);Move(Ch,S.Cache(0)->Position-FVector(116,0,0));Advance(750);return;
+        Advance(757);return;
     }
     if(Stage==750)
     {
@@ -427,7 +490,7 @@ void ARidgeController::FallenBench()
             [](const FFogTile& T){return T.Kind==Full&&T.Cell==14;})&&
             !H->SearchItems.ContainsByPredicate([](const FFogTile& T){return T.Cell==6;}),
             TEXT("after two searches only the magazine that was not taken remains, in its original cell")))return;
-        TakeFrame(TEXT("fallen-09-resume"));Advance(769);return;
+        TakeFrame(TEXT("fallen-09-resume"));Advance(760);return;
     }
     if(Stage==769){Tap(EKeys::G);Advance();return;}
     if(Stage==781)

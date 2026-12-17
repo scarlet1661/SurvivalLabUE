@@ -539,11 +539,263 @@ void ARidgeController::AmmoBench()
             TEXT("both endpoints visible and the old six return to the rig")))return;
         Require(KitOrigin.Z<=1.,FString::Printf(TEXT("%s wrist distance on removal %.3f cm over %.0f samples"),
             *Key,KitOrigin.Z,ProbeOrigin.Z));
-        if(++Subtest<4)Advance(28);else EndBench();
+        if(++Subtest<4)Advance(28);else Advance(201);
         return;
     }
     using namespace FogProbe;
     auto* H=Cast<ARidgeHUD>(GetHUD());
+    if(Stage>=201&&Stage<=234)
+    {
+        using Action=EFogItemOp;
+        const int Twin=Supply(1,6),Partial=Supply(1,10,true),Other=Supply(2,3,true);
+        const int Long=Supply(2,18,false,WideSize);
+        if(Stage==201)
+        {
+            Seed({Partial,Other},{3,4});
+            W.Layout.Reset();
+            W.Spares={Twin,Twin};Run->ApplyCargo(W);
+            SetControlRotation(FRotator(0,0,0));
+            Tap(EKeys::Tab);Advance();return;
+        }
+        if(Stage==227)
+        {
+            if(W.Activity==EFogActivity::Charge&&Elapsed<3.f)return;
+            if(!Check(Page==EFogPage::Field&&W.Activity==EFogActivity::None&&W.Charge==6&&W.LoadedType==1&&
+                Webbing.Pouches.Num()==2&&Webbing.Pouches[0]==Twin&&Webbing.PocketCells[0]==0&&
+                Webbing.Pouches[1]==Mag,TEXT("second rig magazine completes real swap and the first twin stays at cell zero")))return;
+            Webbing.Pouches={Wake,Wake};Webbing.PocketCells={3,4};Run->ApplyCargo(W);
+            Tap(EKeys::Tab);Advance();return;
+        }
+        if(Stage==230)
+        {
+            if(!Check(Page==EFogPage::Field&&W.Activity==EFogActivity::Toss&&W.Toss.Slot==1&&
+                !W.Toss.bStarted&&!W.Toss.bReleased&&Webbing.Pouches.Num()==2,
+                TEXT("menu click readies the second grenade without pulling its pin or releasing it")))return;
+            Tap(EKeys::F);
+            if(!Check(W.Activity==EFogActivity::None&&Webbing.Pouches==TArray<int32>{Wake,Wake},
+                TEXT("cancel ready keeps both grenades")))return;
+            W.Condition.Sim.S.Water=33.;Ch->Vitals->Status.Hydration=33.f;
+            Tap(EKeys::Tab);Advance();return;
+        }
+        if(Stage==233)
+        {
+            if(!Check(Page==EFogPage::Field&&W.Activity==EFogActivity::Mend&&W.DressingItem==Water&&
+                !W.bFromPocket&&W.DressingCell==int(KitOrigin.X),TEXT("drink starts on the exact bottle without instant consumption")))return;
+            Advance();return;
+        }
+        if(Stage==234)
+        {
+            if(W.Activity==EFogActivity::Mend&&Elapsed<7.f)return;
+            if(!Check(W.Activity==EFogActivity::None&&W.Condition.Sim.S.Water>50.&&
+                !W.BagPieces(Water)&&W.Charge==6,TEXT("drink actually resolves through field care, no extra shot or consumption")))return;
+            EndBench();return;
+        }
+        if(!H||H->Board.Tiles!=W.Layout||Page!=EFogPage::Inventory)
+        {if(Elapsed>4.f)Check(false,TEXT("menu uses the live field board"));return;}
+        const auto& Menu=H->ItemMenu;
+        auto Press=[&](FVector2D Where,FKey Key=EKeys::LeftMouseButton)
+        {
+            const auto A=FVector2D(H->Left,H->Top)+Where*H->Scale;
+            return ProbePointer(GetWorld(),A,EProbe::Down,A,Key)&&ProbePointer(GetWorld(),A,EProbe::Up,A,Key);
+        };
+        auto Open=[&](int Cell,bool Lower=false)
+        {
+            if(H->Board.At(Cell)<0)return false;
+            return Press(H->BoardAt+FVector2D(Cell%BagWidth+.5,Cell/BagWidth+(Lower?1.5:.5))*H->CellSide,EKeys::RightMouseButton);
+        };
+        auto Find=[&](Action Op)
+        {return Menu.Lines.IndexOfByPredicate([&](const auto& L){return L.Op==Op;});};
+        auto Choose=[&](Action Op)
+        {
+            const int I=Find(Op);
+            return Menu.Open()&&I>=0&&Press(Menu.At+FVector2D(Menu.Width*.5,Menu.Top()+(I+.5)*Menu.Step));
+        };
+        auto Fits=[&](){return Menu.Open()&&Menu.At.X>0&&Menu.At.Y>0&&Menu.At.X+Menu.Width<H->Width&&Menu.At.Y+Menu.Height()<H->Height;};
+        auto Slot=[&](FKey Key,int Index)
+        {
+            for(const auto& B:H->Buttons)if(B.Key==Key&&B.Index==Index)return Press(B.P+B.Size*.55,EKeys::RightMouseButton);
+            return false;
+        };
+        auto Has=[&](int Cell,int K){return W.Layout.Contains(FFogTile(K,Cell));};
+        auto Count=[&](int FamilyId)
+        {
+            int Total=0;
+            for(const auto& T:W.Layout)if((IsMag(T.Kind)||IsBox(T.Kind))&&Family(T.Kind)==FamilyId)Total+=Rounds(T.Kind);
+            for(int K:Webbing.Pouches)if((IsMag(K)||IsBox(K))&&Family(K)==FamilyId)Total+=Rounds(K);
+            return Total;
+        };
+        const int A=int(KitOrigin.X),B=int(KitOrigin.Y);
+        if(Stage==202)
+        {
+            int First=-1,Second=-1;
+            for(const auto& T:W.Layout)if(T.Kind==Twin){if(First<0)First=T.Cell;else Second=T.Cell;}
+            KitOrigin.X=First;KitOrigin.Y=Second;KitOrigin.Z=Run->R().Elapsed;
+            if(!Check(First>=0&&Second>=0&&Open(Second,true),TEXT("open lower cell of second identical magazine through viewport")))return;
+        }
+        if(Stage==203)
+        {
+            if(!Check(Fits()&&Menu.Place==EFogItemPlace::Pack&&Menu.Tile.Cell==B&&Find(Action::Strip)>=0&&
+                Find(Action::Load)>=0&&Find(Action::Discard)>=0&&!H->Dragging(),TEXT("magazine offers load, strip and discard on the exact cell")))return;
+            Photo(TEXT("ammo-menu-pack"));
+            if(!Check(Choose(Action::Inspect),TEXT("open inline item details")))return;
+        }
+        if(Stage==204)
+        {
+            if(!Check(Fits()&&Menu.Expanded&&Choose(Action::Strip),TEXT("expanded item menu fits and accepts unload")))return;
+        }
+        if(Stage==205)
+        {
+            if(Packing&&Job.Done<2&&Elapsed<3.f)return;
+            if(!Check(Packing&&Job.bUnload&&Job.Done==2&&Has(A,Twin)&&Has(B,Supply(1,4))&&
+                Webbing.Pouches==TArray<int32>{Supply(1,12,true),Other}&&Count(1)==22&&Count(2)==3&&Run->R().Elapsed>KitOrigin.Z+.6,
+                TEXT("two beats merge into the matching stack as the raid clock advances")))return;
+            if(KitPeak<1.f){KitPeak=1.f;Photo(TEXT("ammo-menu-progress"));return;}
+            Tap(EKeys::F);
+        }
+        if(Stage==206)
+        {
+            if(!Check(!Packing&&Has(A,Twin)&&Has(B,Supply(1,4))&&Count(1)==22&&Open(B),TEXT("F keeps completed rounds and leaves the selected shell usable")))return;
+        }
+        if(Stage==207)
+        {
+            if(!Check(Choose(Action::Strip),TEXT("resume stripping via the same menu")))return;
+        }
+        if(Stage==208)
+        {
+            if(Packing&&Elapsed<4.f)return;
+            if(!Check(!Packing&&Has(A,Twin)&&Has(B,Mag)&&W.Spares.Contains(Supply(1,4,true))&&Count(1)==22&&Open(B),
+                TEXT("empty shell remains in place while new loose stack fits beside it")))return;
+        }
+        if(Stage==209)
+        {
+            const int I=Find(Action::Strip);
+            if(!Check(I>=0&&!Menu.Lines[I].Enabled&&Choose(Action::Strip),TEXT("empty magazine visibly disables unload")))return;
+        }
+        if(Stage==210)
+        {
+            if(!Check(!Packing&&Has(A,Twin)&&Has(B,Mag)&&Choose(Action::Load),TEXT("disabled action does not pass through to another item")))return;
+        }
+        if(Stage==211)
+        {
+            if(Packing&&Elapsed<5.f)return;
+            if(!Check(!Packing&&Has(A,Twin)&&Has(B,Supply(1,4))&&!W.Spares.Contains(Supply(1,4,true))&&Count(1)==22&&
+                Open(B,true),TEXT("reload reuses the right empty shell and consumes the actual packet")))return;
+        }
+        if(Stage==212)
+        {
+            if(!Check(Choose(Action::MoveQuick),TEXT("context action moves the marked shell to a rig")))return;
+        }
+        if(Stage==213)
+        {
+            if(!Check(!Has(B,Supply(1,4))&&Has(A,Twin)&&Webbing.Pouches.Num()==3&&Webbing.Pouches[2]==Supply(1,4)&&
+                Count(1)==22&&Slot(EKeys::F7,2),TEXT("magazine belongs to one carrier, right click the rig hotspot")))return;
+        }
+        if(Stage==214)
+        {
+            if(!Check(Fits()&&Menu.Place==EFogItemPlace::Pocket&&Menu.Index==2&&Find(Action::Stow)>=0,
+               TEXT("right edge rig menu stays on screen and targets its own pouch")))return;
+            Photo(TEXT("ammo-menu-rig"));
+            if(!Check(Choose(Action::Strip),TEXT("empty the selected rig magazine")))return;
+        }
+        if(Stage==215)
+        {
+            if(Packing&&Elapsed<4.f)return;
+            if(!Check(!Packing&&Webbing.Pouches[2]==Mag&&Has(A,Twin)&&Count(1)==22&&Count(2)==3&&
+                Slot(EKeys::F7,2),TEXT("rig unload retains empty shell and both calibres")))return;
+        }
+        if(Stage==216)
+        {
+            if(!Check(Choose(Action::Stow),TEXT("return empty shell to pack")))return;
+        }
+        if(Stage==217)
+        {
+            if(!Check(W.Spares.Contains(Mag)&&!Webbing.Pouches.Contains(Mag)&&Count(1)==22&&Open(A),
+                TEXT("return from rig leaves no duplicate")))return;
+        }
+        if(Stage==218)
+        {
+            if(!Check(Fits()&&Menu.Tile.Cell==A,TEXT("a known magazine is selected before a layout change")))return;
+            const auto Stale=W.Layout;
+            if(!Check(Run->MoveReserve(Twin,INDEX_NONE,Menu.Index),TEXT("legitimate transfer changes menu source")))return;
+            H->ChooseItemAction(this,Find(Action::Discard));
+            if(!Check(!Menu.Open()&&W.Layout.Num()+1==Stale.Num()&&Webbing.Pouches.Contains(Twin)&&Count(1)==22,
+                TEXT("stale menu cannot discard the new occupant")))return;
+            Seed({Long,Long},{0,1});W.Layout.Reset();Run->ApplyCargo(W);
+        }
+        if(Stage==219)
+        {
+            if(!Check(Slot(EKeys::F7,1),TEXT("open second long magazine")))return;
+        }
+        if(Stage==220)
+        {
+            if(!Check(Choose(Action::Strip),TEXT("unload eighteen from a long magazine")))return;
+        }
+        if(Stage==221)
+        {
+            if(Packing&&Elapsed<6.f)return;
+            if(!Check(!Packing&&Webbing.Pouches[0]==Long&&Webbing.Pouches[1]==WideMag&&Count(2)==36&&
+                Webbing.Pouches.Contains(Supply(2,12,true))&&Webbing.Pouches.Contains(Supply(2,6,true)),
+                TEXT("18 splits into 12 plus 6 without touching identical long magazine")))return;
+            Seed({Long,Mag,Mag,Box},{0,1,2,3});
+            W.Layout.Reset();W.Spares.Reset();Run->ApplyCargo(W);
+            FFogGrid FullBag(BagWidth,Ch->Pack()->Capacity);
+            if(!Check(FullBag.Restore(W.Layout),TEXT("preserve issued water and dressings in the fixture")))return;
+            while(FullBag.Insert(Box))W.Spares.Add(Box);
+            W.Layout=FullBag.Tiles;
+            Run->ApplyCargo(W);
+            const auto Old=Webbing.PocketGrid().Tiles;
+            const auto OldStock=W.Spares;
+            if(!Check(W.bHasPack&&FullBag.Used()==FullBag.Capacity&&FullBag.Tiles==W.Layout&&
+                Webbing.Used()==7&&Old.Num()==4,TEXT("backpack full, one of eight rig cells remains")))return;
+            if(!Check(!Run->UnloadMag(W,0,INDEX_NONE)&&W.Activity==EFogActivity::None&&Webbing.PocketGrid().Tiles==Old&&
+                W.Layout==FullBag.Tiles&&W.Spares==OldStock&&Count(2)==18,TEXT("one free pocket cannot split eighteen, failed planning changes nothing")))return;
+            if(!Check(Slot(EKeys::BackSpace,Pack),TEXT("right click equipped backpack")))return;
+        }
+        if(Stage==222)
+        {
+            if(!Check(Fits()&&Menu.Place==EFogItemPlace::Outfit&&Choose(Action::Discard),
+                TEXT("dropping a worn backpack first asks for confirmation")))return;
+        }
+        if(Stage==223)
+        {
+            if(!Check(Menu.Open()&&Find(Action::DiscardPack)>=0&&W.bHasPack,TEXT("dangerous action did not drop on first click")))return;
+            Tap(EKeys::Escape);
+        }
+        if(Stage==224)
+        {
+            if(!Check(!Menu.Open()&&Page==EFogPage::Inventory&&W.bHasPack&&W.Charge==0&&!H->Dragging(),
+                TEXT("Escape closes only the popover and no field shot escaped")))return;
+            Seed({Twin,Twin},{0,1});W.Layout.Reset();Run->ApplyCargo(W);
+        }
+        if(Stage==225)
+        {
+            if(!Check(Slot(EKeys::F7,1),TEXT("open second matching rig magazine for a directed swap")))return;
+        }
+        if(Stage==226)
+        {
+            if(!Check(Menu.Tile.Cell==1&&Choose(Action::Reload),TEXT("choose a specific rig magazine to load the primary")))return;
+        }
+        if(Stage==228)
+        {
+            if(!Check(Slot(EKeys::F7,1),TEXT("open the second throwable")))return;
+        }
+        if(Stage==229)
+        {
+            if(!Check(Menu.Index==1&&Choose(Action::Ready),TEXT("select ready on the second throwable")))return;
+        }
+        if(Stage==231)
+        {
+            const auto* Bottle=W.Layout.FindByPredicate([](const auto& T){return T.Kind==Water;});
+            if(!Check(Bottle&&Open(Bottle->Cell,true),TEXT("open the issued water bottle from its lower cell")))return;
+            KitOrigin.X=Bottle->Cell;
+        }
+        if(Stage==232)
+        {
+            if(!Check(Menu.Tile.Kind==Water&&Find(Action::Load)==INDEX_NONE&&Find(Action::Strip)==INDEX_NONE&&
+                Choose(Action::Use),TEXT("medical actions replace ammunition commands")))return;
+        }
+        Advance();return;
+    }
     if(H&&H->Board.Tiles!=W.Layout&&Elapsed<4.f)return;
     if((Stage==8||!H||Page!=EFogPage::Inventory||H->Board.Tiles!=W.Layout||H->PocketSites.Num()!=8)&&
        !Check(H&&Page==EFogPage::Inventory&&H->Board.Tiles==W.Layout&&H->PocketSites.Num()==8,

@@ -49,6 +49,7 @@ bool ARidgeHUD::DrawFog(ARidgeController* PC,ARidgeCharacter* Ch)
         case EFogPage::District:DistrictMap(PC,Run);break;
         default:FogMenu(PC,Run);break;
     }
+    if(PC->Page==EFogPage::Inventory||PC->Page==EFogPage::Transfer)RenderItemMenu(PC);
     if(PC->LiveExpedition()&&!Run->R().Runners.IsEmpty()&&!Run->R().bEnded)
     {
         const float Exposure=Run->Player().Condition.Sim.S.Dazzle;

@@ -42,6 +42,7 @@ bool ARidgeController::LiveExpedition()const
 void ARidgeController::ViewPage(EFogPage NewPage)
 {
     CancelReview();
+    if(auto* HUD=Cast<ARidgeHUD>(GetHUD()))HUD->ItemMenu={};
     if(NewPage!=Page)if(auto* Run=Fog())Run->EndHaul();
     if(Page==EFogPage::Watch)StopPlayback();
     if(NewPage!=EFogPage::SellConfirm)SaleRevision=SaleItem=SaleRow=INDEX_NONE;
@@ -273,7 +274,7 @@ bool ARidgeController::FogKey(FKey K)
     {
         if(K==EKeys::F){Run->Abort(Run->Player());return true;}
         if(K==EKeys::R||K==EKeys::H||K==EKeys::I)return true;
-        if(Page!=EFogPage::Field&&K!=EKeys::Escape&&K!=EKeys::Tab&&K!=EKeys::G)return true;
+        if(Page!=EFogPage::Field&&K!=EKeys::Escape&&K!=EKeys::Tab&&K!=EKeys::G&&K!=EKeys::LeftMouseButton)return true;
     }
     const bool Back=K==EKeys::Escape;
     const bool Ok=K==EKeys::Enter;
@@ -281,6 +282,7 @@ bool ARidgeController::FogKey(FKey K)
     const bool Down=K==EKeys::Down||K==EKeys::MouseScrollDown;
     const bool Prev=K==EKeys::Left,Next=K==EKeys::Right;
     const bool F6=K==EKeys::F6;
+    if(auto* H=Cast<ARidgeHUD>(GetHUD());H&&H->ItemMenu.Open()&&H->ItemMenuKey(this,K))return true;
     if(bFitDrag&&K==EKeys::RightMouseButton){FitYaw=FitGrabYaw;bFitDrag=false;return true;}
     if(auto* HUD=Cast<ARidgeHUD>(GetHUD());HUD&&HUD->Dragging()&&K!=EKeys::LeftMouseButton)
     {

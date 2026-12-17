@@ -15,7 +15,7 @@ int32 ARidgeHUD::DropAt(FVector2D Point)const
 }
 int32 ARidgeHUD::SafeCellAt(FVector2D Point)const
 {
-    if(BoardPage!=EFogPage::Inventory||SafeSide<1.f)return INDEX_NONE;
+    if((BoardPage!=EFogPage::Inventory&&BoardPage!=EFogPage::Transfer)||SafeSide<1.f)return INDEX_NONE;
     const auto D=(Point-SafeAt)/SafeSide;
     if(D.X<0||D.Y<0||D.X>=SafeBoard.Width||D.Y>=SafeBoard.Capacity)return INDEX_NONE;
     const int At=int(D.Y)*SafeBoard.Width+int(D.X);

@@ -58,7 +58,8 @@ void ARidgeController::OpenService(int32 Item,int32 Target)
     if(!Run&&(V->Suspended()||!V->CanEditWatch()))
     {V->Report=TEXT("请先结束当前行动。");return;}
     if(Run&&(!Run->bReady||Run->R().bEnded||Run->R().Runners.IsEmpty()))return;
-    const int Fit=IsGear(Item)?SlotOf(Item):Page==EFogPage::Loadout?Choice:WearPick;
+    const int Fit=Run&&WearPick==OtherPrimary&&IsGear(Item)&&SlotOf(Item)==Primary?OtherPrimary:
+        IsGear(Item)?SlotOf(Item):Page==EFogPage::Loadout?Choice:WearPick;
     bTrySight=false;
     bSightPage=IsLens(Item);
     ServiceMount=IsFitting(Item)?(Item-Fittings)/2:FrontEnd;

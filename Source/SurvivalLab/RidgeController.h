@@ -13,6 +13,46 @@ class UFogVoyage;
 enum class EFogPage : uint8;
 struct FFogStepProbe;
 
+// An item action belongs to one physical tile (including its cell and wear),
+// never to the first object with an equal label.
+enum class EFogItemPlace : uint8 { None, Pack, Pocket, Outfit, Vault, Cache, Locker };
+enum class EFogItemOp : uint8
+{
+    Inspect, Load, Strip, Reload, Equip, First, Second, Take, MoveQuick, Stow, Use, Ready, Protect, Unprotect,
+    Switch, Service, Return, Discard, DiscardPack, Back
+};
+struct FFogItemLine
+{
+    EFogItemOp Op;
+    EFogGlyph Mark;
+    FString Label;
+    FString Hint;
+    bool Enabled=true;
+};
+struct FFogItemMenu
+{
+    EFogItemPlace Place=EFogItemPlace::None;
+    FFogTile Tile;
+    int32 Index=INDEX_NONE,Container=INDEX_NONE,Active=INDEX_NONE;
+    FVector2D At=FVector2D::ZeroVector;
+    TArray<FFogItemLine> Lines;
+    bool Expanded=false;
+    static constexpr float Width=254.f, Header=63.f, Step=37.f;
+    bool Open()const{return Place!=EFogItemPlace::None;}
+    float Top()const{return Header+(Expanded?73.f:0.f);}
+    float Height()const{return Top()+Lines.Num()*Step+6.f;}
+    bool Inside(FVector2D P)const
+    {
+        const auto D=P-At;
+        return D.X>=0&&D.X<Width&&D.Y>=0&&D.Y<Height();
+    }
+    int32 Row(FVector2D P)const
+    {
+        const int32 I=FMath::FloorToInt((P.Y-At.Y-Top())/Step);
+        return Inside(P)&&Lines.IsValidIndex(I)?I:INDEX_NONE;
+    }
+};
+
 UCLASS()
 class SURVIVALLAB_API ARidgeController : public APlayerController
 {
@@ -314,6 +354,12 @@ public:
     void StockArt(int32 Kind,float X,float Y,float Size);
     struct FHotspot{FVector2D P,Size; FKey Key; int32 Index=-1; bool bNav=false,bPin=false;};
     TArray<FHotspot> Buttons;
+    FFogItemMenu ItemMenu;
+    bool OpenItemMenu(ARidgeController* PC,FVector2D Point);
+    void ChooseItemAction(ARidgeController* PC,int32 Row);
+    void RenderItemMenu(ARidgeController* PC);
+    bool ItemMenuKey(ARidgeController* PC,FKey Key);
+    bool ItemMenuClick(ARidgeController* PC,FVector2D Point);
     bool DispatchClick(float X,float Y,bool Context=false);
     FVector2D BoardAt=FVector2D::ZeroVector;
     float CellSide=0;

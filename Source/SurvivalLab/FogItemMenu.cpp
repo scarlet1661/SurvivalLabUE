@@ -1,0 +1,422 @@
+#include "RidgeController.h"
+#include "RidgeCharacter.h"
+#include "RidgeSession.h"
+#include "FogRun.h"
+#include "FogService.h"
+#include "FogWorkshop.h"
+#include "FogCareer.h"
+
+namespace
+{
+    using EPlace=EFogItemPlace;
+    using EOp=EFogItemOp;
+    using EIcon=EFogGlyph;
+
+    bool HasTile(const TArray<FFogTile>& Tiles,const FFogItemMenu& M)
+    {
+        return Tiles.IsValidIndex(M.Index)&&Tiles[M.Index]==M.Tile;
+    }
+
+    bool ItemValid(ARidgeController& PC,const FFogItemMenu& M)
+    {
+        auto* Run=PC.Fog();
+        if(!Run||!Run->bReady||Run->R().bEnded||Run->R().bAway||Run->R().Runners.IsEmpty()||
+           (PC.Page!=EFogPage::Inventory&&PC.Page!=EFogPage::Transfer)||PC.SearchId!=M.Container)return false;
+        const auto& W=Run->Player();
+        if(!W.IsActive()||!W.Body.IsValid()||!W.Body->Pack())return false;
+        if(PC.Page==EFogPage::Transfer)
+        {
+            auto* Bin=Run->R().Cache(M.Container);
+            if(!Bin||!Bin->Readable(W)||Run->Near(W)!=M.Container)return false;
+            if(M.Place==EPlace::Cache)
+                return Bin->SearchList(Bin->SeenShelf(Run->MailAt(M.Container))).Contains(M.Tile);
+        }
+        if(M.Place==EPlace::Pack)return HasTile(W.Layout,M);
+        if(M.Place==EPlace::Pocket)return HasTile(W.Worn.PocketGrid().Tiles,M);
+        if(M.Place==EPlace::Vault)return M.Index>=0?HasTile(W.Vault,M):W.Protected==M.Tile.Kind;
+        return M.Place==EPlace::Outfit&&FMath::IsWithin(M.Index,0,FogStore::WearSlots)&&
+            W.Worn.Rank[M.Index]>0&&FogStore::Kind(M.Index,W.Worn.Rank[M.Index])==M.Tile.Kind&&
+            W.Worn.Details[M.Index]==M.Tile.State;
+    }
+
+    void BuildLines(FFogItemMenu& M,const FFogRunner& W)
+    {
+        using namespace FogStore;
+        const int K=M.Tile.Kind;
+        const bool Bag=M.Place==EPlace::Pack;
+        const bool Ready=M.Place==EPlace::Pocket;
+        const bool Remote=M.Place==EPlace::Cache;
+        const bool Worn=M.Place==EPlace::Outfit;
+        const bool Trade=M.Container>=0;
+        auto Add=[&](EOp Op,EIcon Mark,const FString& Name,const FString& Tip=FString(),bool Valid=true)
+        {M.Lines.Add({Op,Mark,Name,Tip,Valid});};
+        Add(EOp::Inspect,EIcon::Eye,TEXT("查看详情"));
+        if(M.Place==EPlace::Vault)
+        {
+            Add(EOp::Unprotect,EIcon::Bag,M.Index<0?TEXT("取消保护"):TEXT("放回背包"));
+            return;
+        }
+        if(Remote)
+        {
+            Add(EOp::Take,EIcon::Bag,K==Mail?TEXT("接收中转箱"):TEXT("放入背包"));
+            if(PocketItem(K))Add(EOp::MoveQuick,EIcon::Grid,W.Worn.Rank[Rig]?TEXT("移入胸挂"):TEXT("放入口袋"));
+        }
+        const auto ReadyGrid=W.Worn.PocketGrid();
+        auto CanFill=[&]()
+        {
+            auto Fits=[K](const FFogTile& T){return IsMag(K)?CanTopUp(K,T.Kind):CanTopUp(T.Kind,K);};
+            return W.Layout.ContainsByPredicate(Fits)||ReadyGrid.Tiles.ContainsByPredicate(Fits);
+        };
+        if((Bag||Ready)&&IsMag(K))
+        {
+            const int Left=Rounds(K),Room=ClipSize(K)-Left;
+            if(Ready&&W.bEquipped&&Left&&!W.bLoanMagazine)Add(EOp::Reload,EIcon::Target,TEXT("装入当前武器"));
+            Add(EOp::Strip,EIcon::Down,TEXT("卸出子弹"),Left?FString::Printf(TEXT("%d 发"),Left):FString(TEXT("空匣")),Left>0);
+            const bool Fill=Room&&CanFill();
+            Add(EOp::Load,EIcon::Up,TEXT("压入子弹"),Fill?FString::Printf(TEXT("余 %d 位"),Room):
+                FString(Room?TEXT("无匹配弹药"):TEXT("已满")),Fill);
+        }
+        if((Bag||Ready)&&IsBox(K))
+        {
+            const bool Fill=CanFill();
+            Add(EOp::Load,EIcon::Up,TEXT("压入弹匣"),Fill?TEXT(""):TEXT("无匹配弹匣"),Fill);
+        }
+        if((Bag||Ready)&&(IsCare(K)||K==Patch||K==Water))
+            Add(EOp::Use,K==Water?EIcon::Water:EIcon::Patch,K==Water?TEXT("饮用"):IsCare(K)?Product(K).Action:TEXT("使用急救包"));
+        if(Ready&&IsCast(K)&&!Trade)Add(EOp::Ready,EIcon::Target,TEXT("拿到手中"));
+        if(IsGear(K))
+        {
+            const int Slot=SlotOf(K);
+            if(Worn)
+            {
+                if(M.Index==OtherPrimary)Add(EOp::Switch,EIcon::Target,TEXT("切换至此武器"));
+                if(Slot!=Safe&&Slot!=Pack)Add(EOp::Stow,EIcon::Bag,TEXT("卸入背包"));
+            }
+            else if(Slot==Primary)
+            {
+                Add(EOp::First,EIcon::Target,TEXT("装备至主武器 01"));
+                Add(EOp::Second,EIcon::Target,TEXT("装备至主武器 02"));
+            }
+            else if(Slot!=Safe||!W.Worn.Rank[Safe])Add(EOp::Equip,EIcon::Kit,W.Worn.Rank[Slot]?TEXT("替换穿戴"):TEXT("穿戴"));
+        }
+        if(!Trade&&(Bag||Worn)&&(IsInsert(K)||(Worn&&(SlotOf(K)==Vest||SlotOf(K)==Helmet||SlotOf(K)==Primary))))
+            Add(EOp::Service,EIcon::Bench,IsPlate(K)?TEXT("选取插板位"):TEXT("查看装配"));
+        if(Bag&&PocketItem(K))Add(EOp::MoveQuick,EIcon::Grid,W.Worn.Rank[Rig]?TEXT("移入胸挂"):TEXT("放入口袋"));
+        if(Ready)Add(EOp::Stow,EIcon::Bag,TEXT("放回背包"));
+        if(Bag&&K>=0&&K<Fog::Slots&&!Trade)
+            Add(EOp::Protect,EIcon::BoxLock,W.Worn.Rank[Safe]?TEXT("放入保险箱"):
+                W.Protected==K?TEXT("取消保护"):TEXT("标记保护"));
+        if((Bag||Ready||Worn)&&K!=Echo&&!(Worn&&M.Index==Safe))
+        {
+            const bool PackOnBack=Worn&&M.Index==Pack;
+            if(Trade&&!PackOnBack)Add(EOp::Return,EIcon::Crate,TEXT("放回容器"));
+            if(!Trade)Add(EOp::Discard,EIcon::Down,PackOnBack?TEXT("放下整包"):TEXT("放下物品"));
+        }
+    }
+}
+
+bool ARidgeHUD::OpenItemMenu(ARidgeController* PC,FVector2D Point)
+{
+    using namespace FogStore;
+    CancelDrag();
+    ItemMenu={};
+    PC->bItemInfo=false;
+    auto* Run=PC->Fog();
+    if(!Run||!Run->bReady||Run->R().Runners.IsEmpty()||Run->R().bEnded)return true;
+    const auto& W=Run->Player();
+    FFogItemMenu M;
+    M.Container=PC->SearchId;
+    GrabCell=FIntPoint::ZeroValue;
+    if(PC->Page==EFogPage::Transfer&&SearchSerial==M.Container)
+    {
+        const int Cell=SearchCellAt(Point);
+        const int Pick=Cell<0?FallenPickAt(Point):SearchBoard.At(Cell);
+        if(SearchItems.IsValidIndex(Pick))
+        {M.Place=EPlace::Cache;M.Tile=SearchItems[Pick];M.Index=Pick;}
+    }
+    if(!M.Open()&&BoardPage==PC->Page)
+    {
+        const int Pick=Board.At(DropAt(Point));
+        if(Board.Tiles.IsValidIndex(Pick))
+        {M.Place=EPlace::Pack;M.Tile=Board.Tiles[Pick];M.Index=Pick;}
+    }
+    if(!M.Open())
+    {
+        for(const auto& B:Buttons)
+        {
+            const FVector2D Local=Point-B.P;
+            if(Local.X<0||Local.Y<0||Local.X>=B.Size.X||Local.Y>=B.Size.Y)continue;
+            if(B.Key==EKeys::F7)
+            {
+                const auto Ready=W.Worn.PocketGrid();
+                if(!Ready.Tiles.IsValidIndex(B.Index))continue;
+                M.Place=EPlace::Pocket;M.Tile=Ready.Tiles[B.Index];M.Index=B.Index;
+            }
+            else if((B.Key==EKeys::BackSpace||B.bPin)&&FMath::IsWithin(B.Index,0,WearSlots)&&W.Worn.Rank[B.Index]>0)
+            {
+                M.Place=EPlace::Outfit;M.Index=B.Index;
+                M.Tile={Kind(B.Index,W.Worn.Rank[B.Index]),B.Index,false,W.Worn.Details[B.Index]};
+            }
+            else if(B.Key==EKeys::F11)
+            {
+                M.Place=EPlace::Vault;
+                const int Pick=SafeSide>0?SafeBoard.At(SafeCellAt(Point)):INDEX_NONE;
+                if(Pick>=0){M.Tile=SafeBoard.Tiles[Pick];M.Index=Pick;}
+                else if(W.Protected==B.Index)M.Tile={B.Index,INDEX_NONE};
+                else return true;
+            }
+            if(M.Open())break;
+        }
+    }
+    if(!M.Open()||!ItemValid(*PC,M))return true;
+    PC->PickRow(M.Tile.Kind);
+    if(M.Place==EPlace::Pack)PC->BagPick=M.Index;
+    if(M.Place==EPlace::Pocket)PC->ReservePick=M.Index;
+    if(M.Place==EPlace::Outfit)PC->WearPick=M.Index;
+    if(M.Place==EPlace::Cache)PC->SearchPick=M.Index;
+    PC->bItemInfo=true;PC->MessageEnd=0;
+    BuildLines(M,W);
+    M.At.X=FMath::Clamp(Point.X+12+M.Width>Width-10?Point.X-M.Width-12:Point.X+12,10.,double(Width-M.Width-10));
+    M.At.Y=FMath::Clamp(Point.Y-17,10.,double(Height-M.Height()-10));
+    ItemMenu=MoveTemp(M);
+    if(PC->Runner())PC->Runner()->ItemCue(ItemMenu.Tile.Kind);
+    return true;
+}
+
+bool ARidgeHUD::ItemMenuKey(ARidgeController* PC,FKey Key)
+{
+    auto& M=ItemMenu;
+    if(Key==EKeys::LeftMouseButton||Key==EKeys::RightMouseButton)return false;
+    if(Key==EKeys::Escape){M={};PC->bItemInfo=false;return true;}
+    if(Key==EKeys::Tab||Key==EKeys::G||Key==EKeys::B||Key==EKeys::U||Key==EKeys::E)
+    {M={};PC->bItemInfo=false;return false;}
+    if(Key==EKeys::Enter)
+    {
+        ChooseItemAction(PC,M.Active>=0?M.Active:0);
+        return true;
+    }
+    const bool Prev=Key==EKeys::Up||Key==EKeys::MouseScrollUp;
+    if(Prev||Key==EKeys::Down||Key==EKeys::MouseScrollDown)
+    {
+        const int N=M.Lines.Num();
+        for(int I=0;I<N;++I)
+        {
+            M.Active=M.Active<0?(Prev?N-1:0):(M.Active+N+(Prev?-1:1))%N;
+            if(M.Lines[M.Active].Enabled)break;
+        }
+    }
+    return true;
+}
+
+bool ARidgeHUD::ItemMenuClick(ARidgeController* PC,FVector2D Point)
+{
+    auto& M=ItemMenu;
+    if(M.Inside(Point))
+    {
+        const int Row=M.Row(Point);
+        if(Row>=0)ChooseItemAction(PC,Row);
+        else if(Point.Y<M.At.Y+M.Header&&Point.X>M.At.X+M.Width-36){M={};PC->bItemInfo=false;}
+        return true;
+    }
+    M={};
+    // Clicking outside closes the popover without equipping or using an
+    // object beneath it. A deliberate orbit gesture may still start here.
+    for(const auto& B:Buttons)if(B.Key==EKeys::F12&&PC->Page==EFogPage::Inventory)
+    {
+        const auto D=Point-B.P;
+        if(D.X>=0&&D.Y>=0&&D.X<B.Size.X&&D.Y<B.Size.Y)
+        {PC->BeginFitDrag(Point,INDEX_NONE);return true;}
+    }
+    PC->bItemInfo=false;
+    return true;
+}
+
+void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
+{
+    using namespace FogStore;
+    auto& M=ItemMenu;
+    if(!M.Lines.IsValidIndex(Row))return;
+    if(!ItemValid(*PC,M))
+    {
+        M={};PC->PickRow(INDEX_NONE);PC->Notice(TEXT("位置或物品已变化，请重新选择。"));return;
+    }
+    const auto& Line=M.Lines[Row];
+    if(!Line.Enabled)return;
+    if(PC->Fog()->Player().Activity==EFogActivity::Search&&M.Place!=EPlace::Cache&&Line.Op!=EOp::Inspect)return;
+    const auto Op=Line.Op;
+    if(Op==EOp::Inspect)
+    {
+        M.Expanded=!M.Expanded;
+        M.At.Y=FMath::Min(M.At.Y,double(Height-M.Height()-10));
+        return;
+    }
+    if(Op==EOp::Discard&&M.Place==EPlace::Outfit&&M.Index==Pack)
+    {
+        M.Lines.Reset();M.Active=INDEX_NONE;
+        M.Lines.Add({EOp::Back,EIcon::Return,TEXT("保留背包"),{}});
+        M.Lines.Add({EOp::DiscardPack,EIcon::Down,TEXT("连同包内物资放下"),TEXT("确认")});
+        return;
+    }
+    auto* Run=PC->Fog();
+    auto& W=Run->Player();
+    if(Op==EOp::Back){M.Lines.Reset();BuildLines(M,W);M.Active=INDEX_NONE;return;}
+    const auto Chosen=MoveTemp(M);M={};PC->bItemInfo=false;PC->MessageEnd=0;
+    const auto& Item=Chosen.Tile;
+    const int K=Item.Kind,Serial=Chosen.Container;
+    const int Ready=Chosen.Place==EPlace::Pocket?Chosen.Index:INDEX_NONE;
+    const int Bag=Chosen.Place==EPlace::Pack?Chosen.Index:INDEX_NONE;
+    const int Equipped=Chosen.Place==EPlace::Outfit?Chosen.Index:INDEX_NONE;
+    const int Slot=Op==EOp::First||Op==EOp::Second?W.Worn.PrimaryAt(Op==EOp::First?0:1):INDEX_NONE;
+    const auto PageBefore=PC->Page;
+    bool Done=false;
+    if(Chosen.Place==EPlace::Cache)
+    {
+        if(K==Mail)Done=Run->TakeMail(W,Serial);
+        else if(Op==EOp::Take)
+        {
+            FFogGrid To(BagWidth,W.Body->Pack()->Capacity);
+            if(!W.bHasPack||!To.Restore(W.Layout)||!To.Insert(K))
+            {PC->Notice(W.bHasPack?TEXT("背包里没有足够的连续空格。"):TEXT("请先穿戴背包。"));return;}
+            To.Tiles.Last().State=Item.State;
+            Done=Run->TakeTile(Serial,Item,&To.Tiles.Last(),false,false);
+        }
+        else Done=Run->TakeTile(Serial,Item,nullptr,Op!=EOp::MoveQuick,Op==EOp::MoveQuick,Slot);
+    }
+    else if(W.Activity!=EFogActivity::None)
+    {PC->Notice(TEXT("请先结束当前动作。"));return;}
+    else switch(Op)
+    {
+        case EOp::Reload:
+            Run->Action(W.Id,EFogActivity::Charge,Ready);
+            if(W.Activity==EFogActivity::Charge)
+            {
+                PC->ViewPage(EFogPage::Field);
+                if(PC->bWasActive)PC->SetCapture(true);
+                Done=true;
+            }
+            break;
+        case EOp::Strip:Done=Run->UnloadMag(W,Ready,Bag);break;
+        case EOp::Load:Done=Run->FillMag(W,Ready,Bag);break;
+        case EOp::First:case EOp::Second:case EOp::Equip:
+            Done=Run->ChangeWear(K,INDEX_NONE,false,Bag,nullptr,false,nullptr,Slot);break;
+        case EOp::MoveQuick:Done=Run->MoveReserve(K,INDEX_NONE,Bag);break;
+        case EOp::Stow:
+            Done=Ready>=0?Run->MoveReserve(K,Ready):
+                Run->ChangeWear(K,INDEX_NONE,true,INDEX_NONE,nullptr,false,nullptr,Equipped);break;
+        case EOp::Switch:Done=Run->SelectPrimary(true);break;
+        case EOp::Use:Done=PC->UseCare(INDEX_NONE,K,Chosen.Index,Ready>=0);break;
+        case EOp::Ready:
+        {
+            // Leaving a menu clears held inputs (and cancels a pending throw).
+            // Finish that transition before putting the requested grenade in hand.
+            const bool Resume=PC->bWasActive;
+            PC->ViewPage(EFogPage::Field);
+            if(Run->ReadyToss(W,K,Ready))
+            {
+                if(Resume)PC->SetCapture(true);
+                PC->SyncFieldAim();
+                return;
+            }
+            const FString Error=PC->MessageEnd>0.?PC->Message:FString(TEXT("暂时无法准备投掷物。"));
+            PC->ViewPage(PageBefore);PC->bWasActive=Resume;
+            PC->PickRow(K);PC->ReservePick=Ready;PC->Notice(Error);return;
+        }
+        case EOp::Protect:Done=Run->Protect(K,false,Bag);break;
+        case EOp::Unprotect:Done=Run->Protect(K,true,INDEX_NONE,nullptr,Chosen.Index);break;
+        case EOp::Service:PC->OpenService(K,Bag);return;
+        case EOp::Return:
+        {
+            auto* Bin=Run->R().Cache(Serial);
+            if(!Bin)break;
+            auto Shelf=Bin->SeenShelf(Run->MailAt(Serial));
+            if(!Shelf.Insert(K)){PC->Notice(TEXT("容器里没有足够的连续空格。"));return;}
+            Shelf.Tiles.Last().State=Item.State;
+            Done=Run->ReturnTile(Serial,Shelf.Tiles.Last(),Bag,Ready,Equipped);
+            break;
+        }
+        case EOp::Discard:case EOp::DiscardPack:
+            if(Equipped>=0)Done=Run->ChangeWear(K,INDEX_NONE,true,INDEX_NONE,nullptr,true,nullptr,Equipped);
+            else if(K<Fog::Slots)
+            {
+                const int Before=W.Count(K);
+                Run->Remove(K,Bag);Done=W.Count(K)<Before;
+            }
+            else if(K==Mail){Run->LeaveMail(W);Done=!W.bMail;}
+            else Done=Run->ReleaseExtra(K,INDEX_NONE,Ready,Bag);
+            break;
+        default:break;
+    }
+    if(Done){if(PC->Page==PageBefore)PC->PickRow(INDEX_NONE);}
+    else if(PC->MessageEnd<=0.)PC->Notice(TEXT("暂时无法操作，物品仍在原位。"));
+}
+
+void ARidgeHUD::RenderItemMenu(ARidgeController* PC)
+{
+    using namespace FogStyle;
+    auto& M=ItemMenu;
+    if(!M.Open())return;
+    // This panel stays live. Another discovery can reorder the visible list
+    // without changing the chosen parcel's physical position.
+    if(!ItemValid(*PC,M)){M={};PC->PickRow(INDEX_NONE);return;}
+    const int K=M.Tile.Kind;
+    const float D=M.Width,H=M.Height();
+    M.At.X=FMath::Clamp(M.At.X,10.,double(Width-D-10));
+    M.At.Y=FMath::Clamp(M.At.Y,10.,double(Height-H-10));
+    const float X=M.At.X,Y=M.At.Y;
+    const int Hover=M.Row(CursorPos);
+    const auto& W=PC->Fog()->Player();
+    const bool Reading=W.Activity==EFogActivity::Search&&M.Place!=EPlace::Cache;
+    const TCHAR* Source=M.Place==EPlace::Pack?TEXT("背包"):M.Place==EPlace::Vault?TEXT("保险"):
+        M.Place==EPlace::Outfit?TEXT("穿戴"):M.Place==EPlace::Cache?TEXT("搜取"):
+        W.Worn.Rank[FogStore::Rig]?TEXT("胸挂"):TEXT("口袋");
+    Panel(X-4,Y-1,D+8,H+8,Opacity(Dark,.35f));
+    Panel(X-1,Y-1,D+2,H+2,Rule);
+    Panel(X,Y,D,H,FogBlack);
+    Panel(X,Y,D,M.Header-3,SteelPlate);
+    Panel(X,Y,D,2,Moss);
+    Model(FogService::CurrentModel(K,M.Tile.State),X+7,Y+6,49);
+    Type(FogStore::Label(K),X+63,Y+23,D-95,17,Ivory,Heavy);
+    const FIntPoint Cells=FogStore::Shape(K,M.Tile.bTurned);
+    Type(FString::Printf(TEXT("%s     %d×%d     %.2f kg"),Source,Cells.X,Cells.Y,
+        FogStore::Mass(K)+M.Tile.State.MassDelta()),X+63,Y+44,D-82,14,Ash);
+    Glyph(EIcon::Close,X+D-27,Y+14,15,Over(X+D-36,Y,36,M.Header)?Ivory:Ash);
+    if(M.Expanded)
+    {
+        FString Info;
+        if(FogStore::IsCare(K))Info=FogStore::Product(K).Effect;
+        else if(K>=0&&K<Fog::Slots)Info=FogWorks::Uses(K);
+        else if(K==FogStore::Mail||K==FogStore::Echo)Info=TEXT("任务物资    携带至交付点");
+        else Info=FogStore::Status(K,M.Tile.State);
+        if(Info.IsEmpty()&&FogStore::IsGear(K))Info=FogStore::Effect(FogStore::SlotOf(K),FogStore::GradeOf(K));
+        if(Info.IsEmpty())Info=FogWorks::Uses(K);
+        if(Info.IsEmpty())Info=FogStore::Label(K);
+        Type(Info,X+14,Y+M.Header+18,D-28,15,Moss,Heavy);
+        const FString Note=FogStore::IsMag(K)?
+            FString::Printf(TEXT("余弹 %d     容量 %d"),FogStore::Rounds(K),FogStore::ClipSize(K)):
+            K<FogStore::Owned?FString(TEXT("回收估值     "))+Credit(FogStore::Resale(K)):FString(TEXT("不可出售"));
+        Type(Note,X+14,Y+M.Header+45,D-28,15,Paper);
+        Panel(X+12,Y+M.Top()-6,D-24,1,Rule);
+    }
+    for(int I=0;I<M.Lines.Num();++I)
+    {
+        const auto& L=M.Lines[I];
+        const float R=Y+M.Top()+I*M.Step;
+        const bool Danger=L.Op==EOp::Discard||L.Op==EOp::DiscardPack;
+        const bool Busy=Reading&&L.Op!=EOp::Inspect;
+        const bool Enabled=L.Enabled&&!Busy;
+        const bool Hot=Enabled&&I==(M.Active>=0?M.Active:Hover);
+        const auto Ink=!Enabled?Opacity(Ash,.73f):Danger?Alert:Hot?Warm:Ivory;
+        if(Hot)
+        {
+            Panel(X+5,R,D-10,M.Step-1,Danger?Opacity(Alert,.115f):SelectedInk);
+            Panel(X+5,R,2,M.Step-1,Ink);
+        }
+        if(Danger)Panel(X+12,R-1,D-24,1,Rule);
+        Glyph(L.Mark,X+15,R+10,17,Enabled&&!Hot&&!Danger?Paper:Ink);
+        const FString Tip=Busy?FString(TEXT("搜索中")):L.Hint;
+        Type(L.Op==EOp::Inspect&&M.Expanded?FString(TEXT("收起详情")):L.Label,
+            X+44,R+18,Tip.IsEmpty()?D-78:D-140,16,Ink,Hot?Heavy:Body);
+        if(!Tip.IsEmpty())Type(Tip,X+D-94,R+18,78,14,Hot?Ink:Ash,Body,1);
+        else if(L.Op==EOp::Inspect)Glyph(M.Expanded?EIcon::Up:EIcon::Down,X+D-31,R+11,14,Hot?Ink:Ash);
+    }
+}

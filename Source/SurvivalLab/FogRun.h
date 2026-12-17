@@ -115,6 +115,7 @@ public:
     void ExchangePrimaries(FFogRunner& Who);
     void Reload(FFogRunner& Who);
     void Abort(FFogRunner& Who);
+    bool UnloadMag(FFogRunner& Who,int32 Pocket,int32 Bag);
     bool FillMag(FFogRunner& Who,int32 Pocket=INDEX_NONE,int32 Bag=INDEX_NONE);
     bool BeginPacking(FFogRunner& W,bool Auto,int32 Target=INDEX_NONE,int32 Source=INDEX_NONE,
         bool BagTarget=false,bool BagSource=false);
@@ -179,14 +180,14 @@ public:
     float GateTime(int32 Id)const;
     bool Open(int32 Gate,const FFogRunner& Who)const;
     void Use(int32 Id);
-    void Action(int32 Id,EFogActivity Kind);
+    void Action(int32 Id,EFogActivity Kind,int32 ExactMag=INDEX_NONE);
     bool BeginCare(int32 Id,int32 Site=INDEX_NONE,int32 Item=INDEX_NONE,int32 Index=INDEX_NONE,bool Pocket=false);
     void FinishCare(FFogRunner& W);
     void BreakAway(int32 Id);
     void SignalCue(const FFogRunner& Source,FName Key,float Volume,float Pitch=1.f)const;
     void Pulse(int32 Id);
     void Tool(int32 Id);
-    bool ReadyToss(FFogRunner& Who,int Kind);
+    bool ReadyToss(FFogRunner& Who,int Kind,int32 Exact=INDEX_NONE);
     void SendHome(bool bKeep);
     void EndRound(EFogOutcome Outcome);
     bool Settle();

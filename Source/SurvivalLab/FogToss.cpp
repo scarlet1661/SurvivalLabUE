@@ -102,7 +102,7 @@ bool ARidgeController::TossKey(AFogRun& Run,FKey K)
         K==EKeys::LeftShift||K==EKeys::RightShift||K==EKeys::X||K==EKeys::Four||K==EKeys::T;
 }
 
-bool AFogRun::ReadyToss(FFogRunner& Who,int Kind)
+bool AFogRun::ReadyToss(FFogRunner& Who,int Kind,int32 Exact)
 {
     auto* Ch=Who.Body.Get();
     if(!FogStore::IsCast(Kind)||!bReady||Sighting()||R().bEnded||R().bAway||!Ch||!Who.IsActive()||
@@ -110,8 +110,8 @@ bool AFogRun::ReadyToss(FFogRunner& Who,int Kind)
         Ch->bHauling||Ch->bSingleAim||Ch->bFreeLook||Who.RushUntil>R().Elapsed||
         !Who.Condition.Sim.S.Abilities().bReload)
     {Notify(Who.Id,TEXT("双手空闲后可准备投掷物。"));return false;}
-    const int Slot=Who.Worn.Pouches.IndexOfByKey(Kind);
-    if(Slot<0)
+    const int Slot=Exact==INDEX_NONE?Who.Worn.Pouches.IndexOfByKey(Kind):Exact;
+    if(!Who.Worn.Pouches.IsValidIndex(Slot)||Who.Worn.Pouches[Slot]!=Kind)
     {
         Notify(Who.Id,Who.BagPieces(Kind)?TEXT("先把投掷物移入口袋或胸挂。"):
             FogStore::Label(Kind)+TEXT("    快取区没有存货"));

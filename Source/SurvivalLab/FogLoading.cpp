@@ -40,6 +40,51 @@ namespace
         Unit.Kind=Next;
     }
 
+    // Resolve each round against the exact shell and the current layout.
+    // Prefer an existing stack. Never put loose rounds into a second magazine.
+    bool UnseatRound(FFogRunner& W,float& FreeKg)
+    {
+        using namespace FogStore;
+        auto& Job=W.Pressing;
+        const int MagKind=Job.Mag.Kind;
+        if(!IsMag(MagKind)||!Rounds(MagKind)||!Contains(W,Job.Mag,Job.bBagTarget))return false;
+        const int Type=Family(MagKind);
+        const int Next=Supply(Type,Rounds(MagKind)-1,false,ClipSize(MagKind));
+        const int One=Supply(Type,1,true);
+        const float Weight=Mass(One);
+        for(bool Merge:{true,false})
+        for(bool Bag:{Job.bBagTarget,!Job.bBagTarget})
+        {
+            const float Shift=(int(Bag)-int(Job.bBagTarget))*Weight;
+            if(Bag&&(!W.bHasPack||(Shift>0.f&&Shift>FreeKg+.0001f)))continue;
+            if(Merge)
+            {
+                const auto Ready=W.Worn.PocketGrid();
+                const auto& Tiles=Bag?W.Layout:Ready.Tiles;
+                const auto* Stack=Tiles.FindByPredicate([&](const FFogTile& T)
+                {
+                    return IsBox(T.Kind)&&Family(T.Kind)==Type&&Rounds(T.Kind)<12&&T.State.Plain()&&Contains(W,T,Bag);
+                });
+                if(!Stack)continue;
+                auto To=*Stack;
+                Replace(W,To,Supply(Type,Rounds(To.Kind)+1,true),Bag);
+            }
+            else if(Bag)
+            {
+                FFogGrid Room(BagWidth,W.Body->Pack()->Capacity);
+                if(!Room.Restore(W.Layout)||!Room.Insert(One))continue;
+                W.Layout=MoveTemp(Room.Tiles);
+                W.Spares.Add(One);
+            }
+            else if(!W.Worn.PutPocket(One))continue;
+            Replace(W,Job.Mag,Next,Job.bBagTarget);
+            FreeKg-=Shift;
+            ++Job.Done;
+            return true;
+        }
+        return false;
+    }
+
     bool Deposit(FFogRunner& W)
     {
         auto& Job=W.Pressing;
@@ -68,6 +113,7 @@ namespace
 
 FString FFogPacking::Prompt()const
 {
+    if(bUnload)return FString::Printf(TEXT("卸弹    %d / %d    ·    F  停止"),Done,Goal);
     return FString::Printf(TEXT("%s    %d / %d    ·    F  停止"),
         bAuto&&Done==Goal?TEXT("装回弹匣"):TEXT("压弹"),FogStore::Rounds(Mag.Kind),FogStore::ClipSize(Mag.Kind));
 }
@@ -82,6 +128,46 @@ void AFogRun::Reload(FFogRunner& W)
         return;
     }
     BeginPacking(W,true);
+}
+
+bool AFogRun::UnloadMag(FFogRunner& W,int32 Pocket,int32 Bag)
+{
+    using namespace FogStore;
+    auto* Body=W.Body.Get();
+    if(!HasAuthority()||!bReady||R().bEnded||R().bAway||!W.IsActive()||!Body||!Body->Pack()||
+        W.Activity!=EFogActivity::None||Body->Transit.IsBusy()||W.RushUntil>R().Elapsed)return false;
+    if(!W.Condition.Sim.S.Abilities().bReload){Notify(W.Id,TEXT("手臂受限，无法卸弹。"));return false;}
+    if(!Body->GetCharacterMovement()->IsMovingOnGround()||Body->GetVelocity().Size2D()>280.f)
+    {Notify(W.Id,TEXT("站稳后再卸弹。"));return false;}
+    const auto Rack=W.Worn.PocketGrid();
+    if(Rack.Tiles.Num()!=W.Worn.Pouches.Num()||(Pocket>=0)==(Bag>=0))return false;
+    const bool InBag=Bag>=0;
+    const auto& Set=InBag?W.Layout:Rack.Tiles;
+    const int32 Index=InBag?Bag:Pocket;
+    if(!Set.IsValidIndex(Index)||!IsMag(Set[Index].Kind)||!Set[Index].State.Plain())return false;
+    FFogPacking Job;
+    Job.Mag=Set[Index];Job.Goal=Rounds(Job.Mag.Kind);
+    Job.bUnload=true;Job.bBagTarget=InBag;
+    Job.Start=.32f;Job.Cadence=.222f;Job.End=.26f;
+    if(!Job.Goal){Notify(W.Id,TEXT("弹匣已空。"));return false;}
+    // Run the same placement code on a copy before touching either container.
+    // A wide magazine may need two stacks even when the first stack has space.
+    auto Trial=W;
+    Trial.Worn.PocketCells.Reset();
+    for(const auto& T:Rack.Tiles)Trial.Worn.PocketCells.Add(T.Cell);
+    Trial.Pressing=Job;
+    float Room=Body->Pack()->MaxKg-Body->Pack()->Kg();
+    for(int I=0;I<Job.Goal;++I)if(!UnseatRound(Trial,Room))
+    {Notify(W.Id,TEXT("散弹放不下，请腾出格位或减轻负重。"));return false;}
+    W.Worn.PocketCells.Reset();
+    for(const auto& T:Rack.Tiles)W.Worn.PocketCells.Add(T.Cell);
+    W.Pressing=MoveTemp(Job);
+    W.Activity=EFogActivity::PackRounds;
+    W.NextSupply=INDEX_NONE;
+    W.ActivityLeft=W.ActivityTime=W.Pressing.Duration();
+    if(!W.Id&&Local)Local->MessageEnd=0;
+    Body->Cue(TEXT("links"),.24f,.89f);
+    return true;
 }
 
 bool AFogRun::FillMag(FFogRunner& W,int32 Pocket,int32 Bag)
@@ -218,14 +304,16 @@ void AFogRun::ProgressPacking(FFogRunner& W,float Dt)
     }
     while(Job.Done<Job.Goal&&Elapsed+.00001f>=Job.BeginBeat(Job.Done)+Job.BeatLength(Job.Done))
     {
-        if(!Deposit(W))
+        float FreeKg=Ch->Pack()->MaxKg-Ch->Pack()->Kg();
+        const bool Removing=Job.bUnload;
+        if(!(Removing?UnseatRound(W,FreeKg):Deposit(W)))
         {
             Abort(W);
-            Notify(W.Id,TEXT("物品位置或负重已变，已压入的子弹保留。"));
+            Notify(W.Id,Removing?TEXT("物品位置或负重已变，已卸出的散弹保留。"):TEXT("物品位置或负重已变，已压入的子弹保留。"));
             return;
         }
         ApplyCargo(W);
-        SignalCue(W,TEXT("loader"),.24f,.959f+.026f*((Job.Done*3)%5));
+        SignalCue(W,TEXT("loader"),.24f,(Removing?.83f:.959f)+.026f*((Job.Done*3)%5));
     }
     // Manual transfers stay in the live grid and never move the live weapon.
     if(!Job.bAuto){if(W.ActivityLeft<=0.f)Abort(W);return;}

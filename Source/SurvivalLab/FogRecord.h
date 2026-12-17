@@ -309,7 +309,7 @@ struct FFogPacking
     FFogTile Mag;
     TArray<FFogTile> Packets;
     int32 Done=0,Goal=0,Style=INDEX_NONE;
-    bool bAuto=false,bMounted=false,bBagSource=false,bBagTarget=false;
+    bool bAuto=false,bMounted=false,bBagSource=false,bBagTarget=false,bUnload=false;
     static constexpr int32 ScoopSize=3;
     static constexpr float PocketTime=.66f;
     float BeatLength(int32 N)const

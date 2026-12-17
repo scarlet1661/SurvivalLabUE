@@ -65,17 +65,21 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
         {
             for(const auto& Button:Buttons)
             {
-                if(Button.Key!=EKeys::Tab&&Button.Key!=EKeys::G&&Button.Key!=EKeys::Escape)continue;
+                if(Button.Key!=EKeys::Tab&&Button.Key!=EKeys::G&&Button.Key!=EKeys::Escape&&
+                   !(Button.Key==EKeys::F&&Button.Index==-40))continue;
                 const auto D=Point-Button.P;
                 if(D.X>=0&&D.Y>=0&&D.X<Button.Size.X&&D.Y<Button.Size.Y){OwnerPC->FogKey(Button.Key);return true;}
             }
             return true;
         }
-    if(auto* PC=Cast<ARidgeController>(PlayerOwner);PC&&BeginDrag(PC,Point))
+    if(auto* PC=Cast<ARidgeController>(PlayerOwner);PC&&
+       (PC->Page==EFogPage::Inventory||PC->Page==EFogPage::Transfer))
     {
-        if(Context){CancelDrag();PC->bItemInfo=true;}
-        return true;
+        if(Context)return OpenItemMenu(PC,Point);
+        if(ItemMenu.Open()&&ItemMenuClick(PC,Point))return true;
     }
+    if(Context)return true;
+    if(auto* PC=Cast<ARidgeController>(PlayerOwner);PC&&BeginDrag(PC,Point))return true;
     const FHotspot* Hit=nullptr;
     double Nearest=1.e20;
     for(const auto& Button:Buttons)
@@ -91,7 +95,6 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
         const auto B=*Hit;
         if(auto* PC=Cast<ARidgeController>(PlayerOwner))
         {
-            if(Context&&B.Key!=EKeys::BackSpace&&B.Key!=EKeys::F7){PC->bItemInfo=false;return true;}
             if(B.bNav)
             {
                 const FKey To=B.Key;
@@ -127,7 +130,7 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
                 auto* Run=PC->Fog();
                 if(!Run||!Run->bReady||Run->R().bEnded||!FMath::IsWithin(B.Index,0,FogStore::WearSlots))return true;
                 const int Tier=Run->Player().Worn.Rank[B.Index];
-                if(Tier<0&&!Context&&B.Index==FogStore::OtherPrimary&&(PC->Page==EFogPage::Inventory||PC->BagPick<0))
+                if(Tier<0&&B.Index==FogStore::OtherPrimary&&(PC->Page==EFogPage::Inventory||PC->BagPick<0))
                 {
                     if(Run->SelectPrimary(true))PC->PickRow(INDEX_NONE);
                     return true;
@@ -136,9 +139,9 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
                 {
                     PC->MessageEnd=0;
                     PC->PickRow(Tier>0?FogStore::Kind(B.Index,Tier):INDEX_NONE);
-                    PC->WearPick=B.Index;PC->bItemInfo=Context;
+                    PC->WearPick=B.Index;PC->bItemInfo=false;
                     if(Tier>0&&PC->Runner())PC->Runner()->ItemCue(PC->Choice);
-                    if(Tier>0&&!Context)
+                    if(Tier>0)
                     {
                         DragWear=B.Index;DragKind=PC->Choice;DragSpec=Run->Player().Worn.Details[B.Index];
                         GrabCell=FIntPoint::ZeroValue;bTurnTile=false;
@@ -162,9 +165,8 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
                     DragKind=Run->Player().Worn.Pouches[B.Index];
                     PC->PickRow(DragKind);
                     if(PC->Runner())PC->Runner()->ItemCue(DragKind);
-                    PC->bItemInfo=Context;
-                    if(Context)CancelDrag();
-                    else DragQuick=B.Index;
+                    PC->bItemInfo=false;
+                    DragQuick=B.Index;
                     GrabCell=FIntPoint::ZeroValue;bTurnTile=false;
                 }
                 PC->MessageEnd=0;PC->ReservePick=B.Index;PC->BagPick=INDEX_NONE;
@@ -236,8 +238,9 @@ void ARidgeHUD::DrawHUD()
             Match->Player().Activity==EFogActivity::PackRounds)
         {
             const auto& Job=Match->Player();
-            const float CX=Width*.5f-Left,CY=Height*.5f+329-Top;
-            Panel(CX-158,CY-17,316,34,FogStyle::Carbon);
+            const float CX=Width*.5f,CY=Height*.5f+329;
+            Buttons.Add({{CX-158,CY-17},{316,34},EKeys::F,-40});
+            Panel(CX-158,CY-17,316,34,Over(CX-158,CY-17,316,34)?FogStyle::SelectedInk:FogStyle::Carbon);
             Type(Job.Pressing.Prompt(),CX-156,CY-1,312,17,FogStyle::Paper,FogStyle::Heavy,.5f);
             Meter(CX-158,CY+15,316,2,1-Job.ActivityLeft/Job.ActivityTime,FogStyle::Brass);
             return;

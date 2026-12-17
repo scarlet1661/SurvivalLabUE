@@ -342,7 +342,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
         else if(Note.IsEmpty()&&StoragePick&&Slot==FogStore::Pack&&W.bHasPack)
             Note=FString::Printf(TEXT("基础 %d    改造 %d    接力 %d    外挂 %d"),BaseSpace,PC->Voyage()->Ledger.Tier*3,
                 PC->Voyage()->Ledger.BonusSpace(),W.Module==Fog::Carrier?5:0);
-        else if(Note.IsEmpty())Note=TEXT("右键查看详情");
+        else if(Note.IsEmpty())Note=TEXT("右键打开菜单");
         Type(Note,C,T+250,223,14,Ash,Body,.5f);
         if(IsLens(K))Box(C,T+282,223,43,TEXT("Enter    查看瞄具"),EKeys::Enter,true);
         else if(IsPlate(K))Box(C,T+282,223,43,TEXT("Enter    选择插槽"),EKeys::Enter,true);
@@ -389,7 +389,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
             if(W.bHasPack)
                 Meter(C,T+241,223,5,float(Grid.Capacity-Grid.Used())/FMath::Max(Grid.Capacity,1),Moss,Grid.Width);
         }
-        Type(TEXT("右键  详情"),C,T+284,112,15,Ash);
+        Type(TEXT("右键  操作"),C,T+284,112,15,Ash);
         Type(TEXT("R  旋转物品"),C+113,T+284,110,15,Ash,Body,1);
     }
     DiscardAt={Right+44,T+340};
