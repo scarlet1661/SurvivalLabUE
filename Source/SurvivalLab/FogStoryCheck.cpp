@@ -334,7 +334,7 @@ void ARidgeController::WatchBench()
     {
         if(Elapsed<.79f)return;
         if(!Check(S.Cache(1)->bSearched&&!Log.bCalled,TEXT("quick search completes before broadcast")))return;
-        Tap(EKeys::G);Advance();return;
+        Advance();return;
     }
     if(Stage==5)
     {

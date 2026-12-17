@@ -146,75 +146,7 @@ void ARidgeHUD::LineDisplay(ARidgeController* PC,AFogRun* Run)
         Panel(X,Y,294,35,Shade);
         Label(TEXT("8    追踪橙箱     /     ")+FString(Fog::LineJob(L.Leg).Title),X+13,Y+7,16,Warm);
     }
-    // The lid, contents, remaining weight and paid provisions determine what
-    // F can actually collect. Empty personal gear never costs warehouse slots.
-    const auto* Bin=S.Cache(Nearby);
-    const int Found=Bin?Bin->Equipment&W.MissingGear():0;
-    if(Bin&&Bin->bSearched&&Bin->ClaimedBy<0&&(!Bin->Contents.IsEmpty()||Found)&&
-        W.Exit<0&&W.Activity==EFogActivity::None&&!W.Body->bClose)
-    {
-        const auto* Bag=W.Body->Pack();
-        FFogGrid Layout(FogStore::BagWidth,Bag->Capacity);
-        Run->FitBag(W,Layout);
-        int Space=Bag->Capacity-Bag->Occupied();
-        float Mass=Bag->MaxKg-Bag->Kg();
-        if(Found&Fog::FieldPack)
-        {
-            const auto& Ledger=PC->Voyage()->Ledger;
-            const int Patches=(S.Kit==1?3:1)+(S.Outfit==Fog::Spare?1:0)+Ledger.SparePatch();
-            const int Tier=Bin->Rank(FogStore::Pack);
-            Layout=FFogGrid(FogStore::BagWidth,FogStore::PackSize(Tier)+Ledger.Tier*3+Ledger.BonusSpace()+(S.Outfit==Fog::Carrier?5:0));
-            Layout.Insert(FogStore::Water);
-            for(int I=0;I<Patches;++I)Layout.Insert(FogStore::Patch);
-            Space=Layout.Capacity-Bag->Occupied()-
-                URidgePack::Cells(ERidgeItem::Canteen)-Patches*URidgePack::Cells(ERidgeItem::Patch);
-            Mass=FogStore::LoadKg(Tier)+Ledger.Tier*2+(S.Outfit==Fog::Carrier?3:0)-Bag->Kg()-
-                URidgePack::Mass(ERidgeItem::Canteen)-Patches*URidgePack::Mass(ERidgeItem::Patch);
-        }
-        int Counts[Fog::Slots]={},CanCarry[Fog::Slots]={};
-        int Order[Fog::Slots]={},Kinds=0,Taken=0;
-        for(int Item:Bin->Contents)
-        {
-            if(!Counts[Item]++)Order[Kinds++]=Item;
-            const auto& G=Fog::Goods(Item);
-            if(G.Cells>Space||G.Kg>Mass+.0001f||!Layout.Insert(Item))continue;
-            Space-=G.Cells;Mass-=G.Kg;
-            ++CanCarry[Item];++Taken;
-        }
-        const float Edge=29,Bottom=Height-182;
-        const int Visible=FMath::Min(Kinds,4);
-        const float TopY=Bottom-83-Visible*47-(Found?35:0);
-        const float Base=TopY+40+(Found?35:0);
-        Plate(Edge,TopY,316,Bottom-TopY,Opacity(Carbon,.93f),9);
-        Glyph(Icon::Crate,Edge+12,TopY+10,20,Paper);
-        Type(Bin->bSupply?FString(TEXT("公共补给")):Fog::Site(Nearby),Edge+41,TopY+20,147,17,Ivory,Heavy);
-        Type(Credit(Bin->Worth()),Edge+185,TopY+20,118,19,Paper,Dial,1);
-        if(Found)
-        {
-            Panel(Edge+6,TopY+40,304,32,SelectedInk);
-            Glyph(Found==Fog::LinkUnit?Icon::Pulse:Icon::Bag,Edge+14,TopY+47,18,Warm);
-            Type(Found==Fog::FieldSet?TEXT("步枪  +  背包"):Found==Fog::FieldPack?TEXT("背包"):Found==Fog::LinkUnit?TEXT("步枪"):TEXT("个人装备"),
-                Edge+41,TopY+56,171,16,Warm,Heavy);
-            Type(TEXT("可装备"),Edge+218,TopY+56,82,14,Warm,Body,1);
-        }
-        for(int J=0;J<Visible;++J)
-        {
-            const int Id=Order[J];
-            const auto& Kind=Fog::Goods(Id);
-            const float Row=Base+J*47;
-            Panel(Edge+6,Row,304,45,Shade);
-            StockArt(Id,Edge+9,Row+1,43);
-            Type(Kind.Title,Edge+62,Row+13,119,16,CanCarry[Id]?Ivory:Ash,Heavy);
-            Type(FString::Printf(TEXT("%d 格   %.1f kg"),Kind.Cells,Kind.Kg),Edge+62,Row+33,124,14,Ash);
-            Type(TEXT("× ")+FString::FromInt(Counts[Id]),Edge+170,Row+13,52,15,Paper);
-            Type(Credit(Kind.Value*Counts[Id]),Edge+213,Row+13,87,17,Id>=5?Warm:Paper,Dial,1);
-            if(CanCarry[Id]<Counts[Id])Type(TEXT("余量不足"),Edge+201,Row+33,99,14,Warm,Body,1);
-            else if(Id==1&&S.Contract==0&&S.Chapter==0&&!W.Count(1))Type(TEXT("委托所需"),Edge+200,Row+33,100,14,Moss,Body,1);
-        }
-        Type(FString::Printf(TEXT("可装 %d / %d 件"),Taken,Bin->Contents.Num())+
-            (Kinds>Visible?FString::Printf(TEXT("    另 %d 种"),Kinds-Visible):FString()),Edge+13,Bottom-22,186,15,Taken==Bin->Contents.Num()?Paper:Warm);
-        Box(Edge+205,Bottom-38,99,31,TEXT("G   挑选"),EKeys::G);
-    }
+    // Individual contents and transfer actions belong only to the search page.
     if(AtBox&&W.Activity==EFogActivity::None)
     {
         const auto* C=S.Cache(Nearby);

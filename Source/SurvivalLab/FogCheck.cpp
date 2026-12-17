@@ -221,8 +221,10 @@ void ARidgeController::FogBench()
         }
         else if(Stage==3&&Elapsed>(Grade?.18f:.33f))
         {
-            Require(Me.Activity==EFogActivity::Search&&S.Caches[0].Opening>.15&&S.Caches[0].Opening<.95,TEXT("lid follows search time"));
-            Press(EKeys::F);Advance();
+            Require(Page==EFogPage::Transfer&&Me.Activity==EFogActivity::Search&&S.Caches[0].Opening>.15&&S.Caches[0].Opening<.95,TEXT("the immediate panel follows search time"));
+            Hotkey(EKeys::F);
+            Require(Page==EFogPage::Transfer&&Me.Activity==EFogActivity::Search&&S.Caches[0].ClaimedBy==0,TEXT("F does not cancel a search"));
+            Press(EKeys::G);Advance();
         }
         else if(Stage==4&&Elapsed>(Grade?.2f:.44f))
         {
@@ -238,13 +240,16 @@ void ARidgeController::FogBench()
         else if(Stage==6&&Elapsed>(Grade?.075f:.2f))
         {
             V->SampleCount=S.Caches[0].Contents.Num();
-            Press(EKeys::F);Advance();
+            Hotkey(EKeys::F);
+            if(!Guard(Page==EFogPage::Transfer&&!Me.bEquipped&&!Me.bHasPack&&Me.Cargo.IsEmpty()&&
+                PackCaseForBench(),TEXT("F collects nothing, equip and select individual pieces")))return;
+            Advance();
         }
         else if(Stage==7&&Elapsed>.18f)
         {
             if(!Guard(Me.bHasPack&&Me.bEquipped&&Ch->Pack()->bScanner&&Ch->Pack()->Pieces(ERidgeItem::Scanner)==1&&
                 S.Caches[0].Equipment==0&&Me.Charge==12,TEXT("explicit collection equips each found item once")))return;
-            if(!Guard(Me.Cargo.Num()==V->SampleCount&&Ch->Pack()->CargoCells>=2&&Ch->Pack()->CargoKg>=.5,TEXT("second interaction collects and applies size and mass")))return;
+            if(!Guard(Me.Cargo.Num()==V->SampleCount&&Ch->Pack()->CargoCells>=2&&Ch->Pack()->CargoKg>=.5,TEXT("individual transfers apply size and mass")))return;
             Press(EKeys::F);Advance();
         }
         else if(Stage==8&&Elapsed>.2f)
@@ -461,7 +466,8 @@ void ARidgeController::BasinBench()
         if(Stage==32&&Elapsed>.98f)
         {
             if(!Verify(S.Caches[0].bSearched&&Me.Cargo.IsEmpty(),TEXT("complete search before taking supplies")))return;
-            Press(EKeys::F);Advance(33);return;
+            if(!Verify(PackCaseForBench(),TEXT("basin case transfers by individual picks")))return;
+            Advance(33);return;
         }
         if(Stage==33)
         {

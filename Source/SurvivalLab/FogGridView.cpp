@@ -43,15 +43,15 @@ bool ARidgeHUD::BeginDrag(ARidgeController* PC,FVector2D Point)
     if(PC->Page==EFogPage::Transfer)
     {
         const int Hit=SearchCellAt(Point);
-        const int Pick=SearchBoard.At(Hit);
-        if(SearchBoard.Tiles.IsValidIndex(Pick))
+        const int Pick=Hit<0?FallenPickAt(Point):SearchBoard.At(Hit);
+        if(SearchItems.IsValidIndex(Pick))
         {
             auto* Run=PC->Fog();
             if(!Run||!Run->bReady||Run->R().bEnded||SearchSerial<0||PC->SearchId!=SearchSerial)return false;
-            const auto& T=SearchBoard.Tiles[Pick];
+            const auto& T=SearchItems[Pick];
             PC->MessageEnd=0;PC->PickRow(T.Kind);PC->SearchPick=Pick;
             DragSearch=Pick;bTurnTile=T.bTurned;
-            GrabCell=FIntPoint(Hit%SearchBoard.Width-T.Cell%SearchBoard.Width,Hit/SearchBoard.Width-T.Cell/SearchBoard.Width);
+            if(Hit>=0)GrabCell=FIntPoint(Hit%SearchBoard.Width-T.Cell%SearchBoard.Width,Hit/SearchBoard.Width-T.Cell/SearchBoard.Width);
             if(PC->Runner())PC->Runner()->ItemCue(T.Kind);
             return true;
         }

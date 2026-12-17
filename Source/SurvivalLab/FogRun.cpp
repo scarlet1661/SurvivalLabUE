@@ -174,7 +174,8 @@ AFogPoint* AFogRun::PlaceDrop(FFogCache& C)
     auto* Actor=GetWorld()->SpawnActor<AFogPoint>(AFogPoint::StaticClass(),C.Position,FRotator::ZeroRotator);
     if(!Actor)return nullptr;
     Actor->NodeId=C.Serial;
-    Actor->CopyCase(*Node(0));
+    if(C.FallenId>=0)Actor->Caption=TEXT("行动员遗留装备");
+    else Actor->CopyCase(*Node(0));
     Actor->ShowStock(C,!C.bSupply);
     Actor->SetOpening(C.Opening);
     Points.Add(C.Serial,Actor);
@@ -283,7 +284,7 @@ void AFogRun::SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool Restore)
             if(Rare||Who.Id%3==0)Gear.Rank[FogStore::Helmet]=Tier;
             if(Rare||Who.Id%2)Gear.Rank[FogStore::Headset]=Tier;
             if(Rare||Who.Id%3==2)Gear.Rank[FogStore::Mask]=Tier;
-            Gear.Pouches.Init(FogStore::Full,2+Tier);
+            Gear.Pouches.Init(FogStore::Full,FMath::Min(2+Tier,FogStore::DeepPockets(Tier)));
             if(Rare||R().Level>0&&Who.Id%2==1)Gear.Pouches.Last()=FogStore::Supply(Rare?1:2,12);
             if(Gear.Rank[FogStore::Vest]&&(Rare||R().Level>0))
             {
@@ -469,6 +470,8 @@ void AFogRun::Tick(float Dt)
         Prepare();
     }
     if(!Local||Local->bChangingWorld||Local->Page!=EFogPage::Field||R().bEnded||R().bAway||Dt<=0)return;
+    for(auto& C:R().Caches)
+        if(C.FallenId>=0)if(auto* Point=Node(C.Serial);Point&&Point->Falling)Point->FollowFall(C,Dt);
     TickRound(Dt);
 }
 void AFogRun::SendHome(bool Keep)

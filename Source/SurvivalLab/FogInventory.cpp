@@ -59,23 +59,28 @@ void ARidgeHUD::FogInventory(ARidgeController* PC,AFogRun* Run)
     const float A=X+23,B=X+397,C=X+821,T=Y+91;
     auto* Bin=Run->R().Cache(Run->Near(W));
     const int Serial=Bin?Bin->Serial:INDEX_NONE;
-    if(Serial!=PC->SearchId||!Bin||!Bin->bSearched||Bin->ClaimedBy>=0)Bin=nullptr;
-    auto Shelf=Bin?Bin->Shelf(Run->MailAt(Serial)):FFogGrid(1,0);
-    if(BoardPage!=PC->Page||SearchSerial!=Serial||SearchBoard.Tiles!=Shelf.Tiles)
+    const bool Reading=Bin&&W.Activity==EFogActivity::Search&&W.ActivityNode==Serial&&Bin->ClaimedBy==W.Id;
+    if(Serial!=PC->SearchId||!Bin||(!Reading&&(!Bin->bSearched||Bin->ClaimedBy>=0)))Bin=nullptr;
+    auto Shelf=Bin&&!Reading?Bin->Shelf(Run->MailAt(Serial)):FFogGrid(1,0);
+    auto List=Bin&&!Reading?Bin->SearchList(Shelf):TArray<FFogTile>{};
+    BodyHits.Reset();FallenPocketSide=0;
+    if(BoardPage!=PC->Page||SearchSerial!=Serial||SearchItems!=List)
     {
         CancelDrag();
         PC->SearchPick=INDEX_NONE;
     }
     SearchSerial=Bin?Serial:INDEX_NONE;
     SearchBoard=MoveTemp(Shelf);
+    SearchItems=MoveTemp(List);
     const auto& Rig=W.Worn;
     const bool FromQuick=Rig.Pouches.IsValidIndex(PC->ReservePick);
     const int Chosen=FromQuick?INDEX_NONE:PC->Choice;
     if(!FromQuick&&PC->WearPick<0&&PC->BagPick<0&&
-        (!SearchBoard.Tiles.IsValidIndex(PC->SearchPick)||SearchBoard.Tiles[PC->SearchPick].Kind!=Chosen))
-        PC->SearchPick=SearchBoard.Tiles.IndexOfByPredicate([&](const auto& Item){return Item.Kind==Chosen;});
+        (!SearchItems.IsValidIndex(PC->SearchPick)||SearchItems[PC->SearchPick].Kind!=Chosen))
+        PC->SearchPick=SearchItems.IndexOfByPredicate([&](const auto& Item){return Item.Kind==Chosen;});
     PaperWindow(X,Y,1298,706,TEXT("搜取物资"),
-        Bin?Bin->bSupply?FString(TEXT("到站补给")):Fog::Site(Bin->Serial):FString(TEXT("不在箱旁")));
+        !Bin?FString(TEXT("超出范围")):Bin->FallenId>=0?FString(TEXT("行动员遗留装备")):
+        Bin->bSupply?FString(TEXT("到站补给")):Bin->Serial>=Fog::FirstDrop?FString(TEXT("地面物资")):Fog::Site(Bin->Serial));
     Glyph(Icon::Wallet,C+10,Y+29,23,Ash);
     Type(TEXT("物资估值"),C+41,Y+40,81,16,Paper);
     Type(Credit(W.Value()),C+122,Y+40,142,22,Ivory,Dial,1);
@@ -115,13 +120,13 @@ void ARidgeHUD::FogInventory(ARidgeController* PC,AFogRun* Run)
         Panel(A,T+60,335,405,Shade);
         Glyph(Icon::Bag,A+136,T+174,62,Faint);
         Type(TEXT("未装备背包"),A+10,T+277,315,21,Paper,Heavy,.5f);
-        Type(Bin&&Bin->Rank(1)?TEXT("将右侧背包拖到穿戴栏"):TEXT("可从物资箱或对手处获得"),A+10,T+316,315,16,Ash,Body,.5f);
+        Type(Bin&&!Reading&&Bin->Rank(1)?TEXT("将右侧背包拖到穿戴栏"):TEXT("可从物资箱或对手处获得"),A+10,T+316,315,16,Ash,Body,.5f);
     }
     const bool FromBag=Grid.Tiles.IsValidIndex(PC->BagPick)&&Grid.Tiles[PC->BagPick].Kind==Chosen;
-    const bool FromBox=SearchBoard.Tiles.IsValidIndex(PC->SearchPick)&&SearchBoard.Tiles[PC->SearchPick].Kind==Chosen;
+    const bool FromBox=SearchItems.IsValidIndex(PC->SearchPick)&&SearchItems[PC->SearchPick].Kind==Chosen;
     const bool Ready=(FromBag||FromBox)&&FogStore::IsGear(Chosen);
     const FFogSpec SelectedState=FromBag?Grid.Tiles[PC->BagPick].State:
-        FromBox?SearchBoard.Tiles[PC->SearchPick].State:FFogSpec{};
+        FromBox?SearchItems[PC->SearchPick].State:FFogSpec{};
     Type(TEXT("穿戴"),B,T+19,80,21,Ivory,Heavy);
     Type(Ready?TEXT("拖到对应位置换装"):W.Module<0?FString(TEXT("拖入穿戴    /    拖出卸下")):FString(Fog::Recipe(W.Module).Name),
         B+98,T+20,286,15,Ready?Moss:Ash,Body,1);
@@ -170,6 +175,28 @@ void ARidgeHUD::SearchPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
     using namespace FogStyle;
     const auto& W=Run->Player();
     const auto* Bin=Run->R().Cache(SearchSerial);
+    SearchSide=0;
+    if(Bin&&Bin->FallenId>=0){FallenPanel(PC,Run,X,Y);return;}
+    if(Bin&&!Bin->bSearched&&Bin->ClaimedBy==W.Id&&W.ActivityNode==SearchSerial)
+    {
+        // Don't enumerate even the shape or the number of items while sealed.
+        const float Progress=FMath::Clamp(Bin->Opening,0.f,1.f);
+        Type(TEXT("搜索物资"),X,Y+19,270,21,Ivory,Heavy);
+        Type(FString::Printf(TEXT("%d %%"),FMath::FloorToInt(Progress*100)),X+310,Y+20,141,18,Brass,Dial,1);
+        Meter(X,Y+41,451,3,Progress,Brass);
+        Panel(X,Y+47,453,324,Shade);
+        for(int J=0;J<5;++J)for(int I=0;I<7;++I)
+        {
+            const float Highlight=FMath::Max(0.f,1.f-FMath::Abs(I+J*.35f-11*Progress+1)*.52f);
+            Panel(X+3+64*I,Y+49+64*J,62,62,Opacity(SteelPlate,.25f+.68f*Highlight));
+        }
+        Panel(X+106,Y+185,241,47,Carbon);
+        Type(TEXT("正在搜索"),X+106,Y+208,241,19,Paper,Heavy,.5f);
+        Panel(X,Y+381,453,76,Opacity(SteelPlate,.84f));
+        Type(TEXT("拖到背包或对应穿戴栏"),X+14,Y+403,428,18,Paper,Heavy);
+        Type(TEXT("R  旋转    /    右键  取消    /    滚轮  选物品"),X+14,Y+434,428,15,Ash);
+        return;
+    }
     if(!Bin||!SearchBoard.Capacity)
     {
         Type(TEXT("容器已不可用"),X,Y+56,453,19,Alert,Heavy,.5f);
@@ -184,7 +211,7 @@ void ARidgeHUD::SearchPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
     const int Hot=SearchBoard.At(SearchCellAt(CursorPos));
     const int Inspect=Hot>=0&&!Dragging()?Hot:Pick;
     const bool Dropped=Bin->Serial>=Fog::FirstDrop&&!Bin->bSupply;
-    Type(Dropped?TEXT("掉落物"):Bin->bSupply?TEXT("到站补给"):TEXT("容器"),X,Y+19,124,21,Ivory,Heavy);
+    Type(Bin->FallenId>=0?TEXT("遗留物品"):Dropped?TEXT("掉落物"):Bin->bSupply?TEXT("到站补给"):TEXT("容器"),X,Y+19,124,21,Ivory,Heavy);
     Type(Relay?TEXT("8    中转箱"):FString::Printf(TEXT("%d 件"),SearchBoard.Tiles.Num()),X+120,Y+19,151,16,Relay?Warm:Ash);
     if(Relay)Buttons.Add({{X+116,Y+2},{152,35},EKeys::Eight});
     Type(FString::Printf(TEXT("%d / %d 格"),SearchBoard.Used(),SearchBoard.Capacity),X+270,Y+20,181,17,Paper,Body,1);
@@ -226,7 +253,15 @@ void ARidgeHUD::SearchPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
     Box(X,Y+470,145,38,TEXT("1   装备步枪"),EKeys::One,Extras&Fog::LinkUnit);
     Box(X+153,Y+470,145,38,TEXT("2   装备背包"),EKeys::Two,Extras&Fog::FieldPack);
     Box(X+306,Y+470,147,38,TEXT("3   放入背包"),EKeys::Three,Pick>=0&&W.bHasPack);
-    ActionButton(X,Y+518,453,50,Extras?TEXT("F    装备空槽并收取物资"):TEXT("F    收取可装物资"),EKeys::F);
+    if(SearchBoard.Tiles.IsValidIndex(Pick))
+    {
+        const int K=SearchBoard.Tiles[Pick].Kind;
+        const bool CanQuick=FogStore::PocketItem(K);
+        Box(X,Y+518,298,49,FogStore::IsGear(K)?TEXT("Enter    穿戴或收纳"):K==FogStore::Mail?
+            TEXT("Enter    接单"):TEXT("Enter    取出所选"),EKeys::Enter,true);
+        Box(X+306,Y+518,147,49,TEXT("V    快取"),EKeys::V,CanQuick);
+    }
+    else Type(TEXT("选择一件物品或直接拖动"),X,Y+542,453,16,Ash,Body,.5f);
 }
 
 void ARidgeHUD::QuickPanel(ARidgeController* PC,AFogRun* Run,float B,float T,float Length)
@@ -301,7 +336,7 @@ void ARidgeHUD::DrawPockets(ARidgeController* PC,const FFogEquipment& Rig,float 
     PocketSites.SetNum(Grid.Capacity);
     const auto Edge=Opacity(Ash,.55f);
     const int Kind=Board.Tiles.IsValidIndex(DragIndex)?Board.Tiles[DragIndex].Kind:
-        SearchBoard.Tiles.IsValidIndex(DragSearch)?SearchBoard.Tiles[DragSearch].Kind:DragKind;
+        SearchItems.IsValidIndex(DragSearch)?SearchItems[DragSearch].Kind:DragKind;
     const bool Active=Dragging()&&(PC->Page==EFogPage::Inventory||PC->Page==EFogPage::Transfer);
     for(int I=0;I<Grid.Width;++I)
     {

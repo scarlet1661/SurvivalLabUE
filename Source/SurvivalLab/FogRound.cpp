@@ -104,7 +104,8 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
     }
     const bool Walkable=Body->GetCharacterMovement()->IsMovingOnGround()&&!Body->Transit.IsBusy();
     if(Walkable)Who.LastSafe=Here;
-    if(Who.Activity!=EFogActivity::None)
+    if(Who.Activity==EFogActivity::Search)ProgressSearch(Who,Dt);
+    else if(Who.Activity!=EFogActivity::None)
     {
         Who.ActivityLeft-=Dt;
         if(Who.Activity==EFogActivity::SwitchPrimary)
@@ -118,28 +119,7 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
         if(Who.Activity==EFogActivity::Charge)
             Body->Pose.ReloadPhase=FMath::Clamp(1.f-Who.ActivityLeft/Who.ActivityTime,0.f,1.f);
         if(Who.Activity==EFogActivity::Transcribe){WriteNote(Walkable);return;}
-        if(Who.Activity==EFogActivity::Search)
-        {
-            auto* C=S.Cache(Who.ActivityNode);
-            if(!C||C->ClaimedBy!=Who.Id||!Walkable||FVector::Dist2D(C->Position,Here)>185||
-                FMath::Abs(C->Position.Z-Here.Z)>85)
-            {
-                Abort(Who);Notify(Who.Id,TEXT("已离开箱子，搜索中断。"));return;
-            }
-            C->Opening=FMath::Clamp(1-Who.ActivityLeft/Who.ActivityTime,0.f,1.f);
-            if(auto* P=Node(C->Serial))
-            {
-                P->SetOpening(C->Opening);
-                if(C->Opening>0&&P->Inserts.IsEmpty())P->ShowStock(*C,false);
-            }
-            if(Who.ActivityLeft<=0)
-            {
-                C->bSearched=true;C->ClaimedBy=-1;
-                Who.ClearAction();Body->Cue(TEXT("snap"),.24f);
-                if(Who.Id==0&&Local){Local->MessageEnd=0;NoteSearch();}
-            }
-        }
-        else if(Who.ActivityLeft<=0)
+        if(Who.ActivityLeft<=0)
         {
             if(Who.Activity==EFogActivity::Charge)
             {
@@ -166,6 +146,46 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
         if(Who.Waiting>=GateTime(Gate)){Resolve(Who,EFogOutcome::Evacuated);return;}
     }
     if(Who.Id>0)TickPilot(Who);
+}
+void AFogRun::LeaveSearch(int32 Serial)
+{
+    if(R().Runners.IsEmpty())return;
+    auto& W=Player();
+    if(W.Activity==EFogActivity::Search&&W.ActivityNode==Serial)
+    {
+        Abort(W);
+        if(auto* C=R().Cache(Serial);C&&!C->bSearched&&C->ClaimedBy<0)
+        {
+            C->Opening=0;
+            if(auto* P=Node(Serial))P->SetOpening(0.f);
+        }
+    }
+    else if(auto* C=R().Cache(Serial);C&&C->bSearched)NoteSearch();
+}
+void AFogRun::ProgressSearch(FFogRunner& W,float Dt)
+{
+    auto* C=R().Cache(W.ActivityNode);
+    auto* Body=W.Body.Get();
+    if(!C||!Body||!W.IsActive()||C->ClaimedBy!=W.Id||!Body->GetCharacterMovement()->IsMovingOnGround()||
+       Body->Transit.IsBusy()||FVector::Dist2D(C->Position,Body->FootPoint())>185||
+       FMath::Abs(C->Position.Z-Body->FootPoint().Z)>85||(W.Id==0&&Near(W)!=C->Serial))
+    {
+        Abort(W);
+        if(W.Id==0&&Local&&Local->Page==EFogPage::Transfer)
+        {
+            Local->ViewPage(EFogPage::Field);
+            if(Local->bWasActive)Local->SetCapture(true);
+        }
+        Notify(W.Id,TEXT("已离开搜索范围。"));return;
+    }
+    W.ActivityLeft=FMath::Max(0.f,W.ActivityLeft-Dt);
+    C->Opening=1-W.ActivityLeft/FMath::Max(.001f,W.ActivityTime);
+    if(auto* P=Node(C->Serial))P->SetOpening(C->Opening);
+    if(W.ActivityLeft>0.f)return;
+    C->bSearched=true;C->ClaimedBy=-1;W.ClearAction();
+    if(auto* P=Node(C->Serial))P->ShowStock(*C,C->Serial>=Fog::FirstDrop&&!C->bSupply);
+    Body->Cue(TEXT("snap"),.24f);
+    if(W.Id==0&&Local){Local->MessageEnd=0;NoteSearch();}
 }
 void AFogRun::Resolve(FFogRunner& Who,EFogOutcome Status)
 {

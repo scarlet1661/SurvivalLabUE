@@ -5,7 +5,7 @@
 #include "RidgeSession.h"
 #include "FogRun.h"
 #include "FogCareer.h"
-#include "FogStyle.h"
+#include "FogMarkers.h"
 
 // The three views (field, kit and inspection) share one wardrobe and inventory.
 // Rotate the camera around a copy of the field pose. Project attachment points in this view.
@@ -88,19 +88,25 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     Mount[FogStore::Safe]={U,ST,M,125,Brass};
     const int QK=Quick?FogStore::Rig:INDEX_NONE;
     const int Source=Worn?PC->WearPick:InBag?FogStore::Pack:QK;
+    if(!RigRank)Anchor[FogStore::Rig]=Anchor[FogStore::Safe]+FVector2D(3,13);
+    TArray<int,TInlineAllocator<WearSlots>> Shown;
+    if(FitSurface&&Anchor[Helmet]!=FVector2D::ZeroVector)for(int I=0;I<WearSlots;++I)
+        if((Rig.Rank[I]||I==FogStore::Rig)&&Anchor[I]!=FVector2D::ZeroVector)Shown.Add(I);
+    FogMarks::Separate(Anchor,Shown,{X+152,T+41},{U-18,T+395});
+    for(int I:Shown)Buttons.Add({Anchor[I]-FVector2D(12,12),{24,24},EKeys::F9,I,false,true});
     int Hot=INDEX_NONE;
     double NearSq=14.*14.;
     for(int I=0;I<WearSlots;++I)
     {
         const auto& Boxed=Mount[I];
         if(Over(Boxed.X,Boxed.Y,Boxed.W,Boxed.H)){Hot=I;break;}
-        if(!Rig.Rank[I]||PC->bFitDrag)continue;
+        if(!Shown.Contains(I)||PC->bFitDrag)continue;
         const double D2=(CursorPos-Anchor[I]).SizeSquared();
         if(D2<NearSq){Hot=I;NearSq=D2;}
     }
     if(Hot<0)Hot=Source;
     const bool Dropping=Dragging()&&Source>=0;
-    auto Focused=[&](int I){return Hot==I||(Dropping&&Source==I);};
+    auto Focused=[&](int I){return Source==I||(Hot==I&&(Dropping||!Shown.Contains(Source)));};
     auto Container=[](int I){return I==FogStore::Pack||I==FogStore::Rig||I==FogStore::Safe;};
     auto AccentFor=[&](int I)
     {
@@ -109,67 +115,35 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
         if(!Rig.Rank[I]&&I!=FogStore::Rig&&!(I==FogStore::Safe&&Legacy))return Ash;
         return Mount[I].Color;
     };
-    // Project anchors every frame, including during manual rotation. End the
-    // line at the model plate, never in the middle of a draggable cell.
-    for(int Pass=0;Pass<2;++Pass)for(int I=0;I<WearSlots;++I)
+    FogMarks::FLeaders Links;
+    const int Main=Shown.Contains(Source)?Source:Hot;
+    for(int I:Shown)
     {
         const auto& Rec=Mount[I];
-        const bool Focus=Focused(I),ToRight=Container(I);
-        if(bool(Pass)!=Focus)continue;
-        const bool Pocket=I==FogStore::Rig&&!RigRank;
-        if(!Rig.Rank[I]&&!Pocket&&!Focus)continue;
-        if(I==FogStore::Safe&&!SafeRank)continue;
-        if(FamilySlot(I)==Primary&&!Rig.Rank[I])continue;
-        FVector2D P=Anchor[I];
-        if(Pocket)P=Anchor[FogStore::Safe]+FVector2D(3,13);
-        if(P.X<X+123||P.X>U||P.Y<T||P.Y>T+580)continue;
+        const auto P=Anchor[I];
+        const bool Focus=Main==I;
+        const auto Tone=Focus?Warm:Rec.Color;
         if(FamilySlot(I)==Primary)
         {
-            const auto Hue=AccentFor(I);
             const float End=FMath::Clamp(float(P.X),Rec.X+23.f,Rec.X+Rec.W-23.f);
-            const float Knee=FMath::Min(Rec.Y-17.f,float(P.Y)+29.f);
-            const float Gain=Focus?1.f:Hot>=0?.08f:.27f;
-            const FLinearColor Stroke(Hue.R*Gain,Hue.G*Gain,Hue.B*Gain);
-            Ink(P.X,P.Y,P.X,Knee,Stroke,Focus?2:1);
-            Ink(P.X,Knee,End,Rec.Y-12,Stroke,Focus?2:1);
-            Ink(End,Rec.Y-12,End,Rec.Y,Stroke,Focus?2:1);
-            Panel(End-3,Rec.Y-3,6,5,Opacity(Hue,Focus?1.f:.6f));
-            Panel(P.X-3,P.Y-3,6,6,Carbon);Panel(P.X-2,P.Y-2,4,4,Hue);
+            const float Knee=FMath::Min(Rec.Y-17.f,float(P.Y)+17.f);
+            Links.Add({P,{P.X,Knee},{End,Rec.Y-12},{End,Rec.Y}},Tone,Focus);
             continue;
         }
-        const float Dest=ToRight?Rec.X:Rec.X+Rec.W;
-        const float Mid=Rec.Y+Rec.H*.5f;
-        const float Sign=ToRight?1.f:-1.f;
+        const bool RightSide=Container(I);
+        const float Dest=RightSide?Rec.X:Rec.X+Rec.W;
+        const float Mid=FMath::Clamp(float(P.Y),Rec.Y+17,Rec.Y+Rec.H-17);
+        const float Sign=RightSide?1.f:-1.f;
         const float End=Dest-17*Sign;
-        const float Fan=FMath::Clamp(float(FMath::Abs(End-P.X))*.25f,7.f,39.f);
-        const float Knee=P.X+Fan*Sign;
-        const float Bend=P.Y+FMath::Clamp(float(Mid-P.Y)*.23f,-Fan,Fan);
-        auto Stroke=[&](FLinearColor Hue,float Weight)
-        {
-            Ink(P.X,P.Y,Knee,Bend,Hue,Weight);
-            if(I==FogStore::Safe)
-            {
-                // Route past the narrow gutter beside both cards.
-                Ink(Knee,Bend,Dest-6,T+403,Hue,Weight);
-                Ink(Dest-6,T+403,Dest-6,Mid,Hue,Weight);
-                Ink(Dest-6,Mid,Dest,Mid,Hue,Weight);
-            }
-            else
-            {
-                Ink(Knee,Bend,End,Mid,Hue,Weight);
-                Ink(End,Mid,Dest,Mid,Hue,Weight);
-            }
-        };
-        const auto Hue=AccentFor(I);
-        if(Focus)Stroke(Carbon,4);
-        const float Gain=Focus?1.f:Hot>=0?.105f:ToRight?.55f:.20f;
-        Stroke(FLinearColor(Hue.R*Gain,Hue.G*Gain,Hue.B*Gain),Focus?2.2f:ToRight?1.35f:1.f);
-        const float D=Focus?6:ToRight?4:2.4f;
-        Panel(P.X-D-1,P.Y-D-1,D*2+2,D*2+2,Carbon);
-        Panel(P.X-D,P.Y-D,D*2,D*2,Opacity(Hue,Hot<0||Focus?1.f:.58f));
-        if(ToRight||Focus)Panel(P.X-D+2,P.Y-D+2,D*2-4,D*2-4,Carbon);
-        Panel(Dest-3,Mid-4,6,8,Hue);
+        const float Fan=FMath::Clamp(float(FMath::Abs(End-P.X))*.23f,4.f,26.f);
+        const FVector2D Neck(P.X+Fan*Sign,P.Y);
+        if(I==FogStore::Safe)
+            Links.Add({P,Neck,{Dest-7,T+391},{Dest-7,Mid},{Dest,Mid}},Tone,Focus);
+        else Links.Add({P,Neck,{End,Mid},{Dest,Mid}},Tone,Focus);
     }
+    FogInk::FFieldInk Stroke(*this,*Canvas);
+    Links.Draw(Stroke);
+    Stroke.Render();
     OrbitTip();
     auto Ticks=[&](float PX,float PY,int Level,FLinearColor Tone)
     {
@@ -223,8 +197,6 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
         Panel(U,Rec.Y,M,1,Opacity(Tint,Focus?.95f:.33f));
         Panel(U,Rec.Y+Rec.H-1,M,1,Opacity(Tint,Focus?.95f:.33f));
         if(Focus)Panel(U+M-2,Rec.Y,2,Rec.H,Tint);
-        Panel(U-5,Rec.Y+Rec.H*.5f-5,10,10,Tint);
-        Panel(U-2,Rec.Y+Rec.H*.5f-2,4,4,Carbon);
         Buttons.Add({{U,Rec.Y},{WearWidth,Rec.H},EKeys::BackSpace,I});
     };
     auto Join=[&](float From,float To,float PY,FLinearColor Hue)

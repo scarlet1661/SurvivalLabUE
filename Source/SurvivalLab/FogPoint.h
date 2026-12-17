@@ -25,4 +25,14 @@ public:
     float LidOpen=0;
     void ShowStock(const FFogCache& Cache,bool Loose,bool Reveal=true);
     void CopyCase(const AFogPoint& Other);
+    // An eliminated runner becomes a single physical container. The pawn and
+    // controller are released immediately, gear follows this pose until taken.
+    UPROPERTY(Transient) TObjectPtr<class USkeletalMeshComponent> Falling;
+    UPROPERTY(Transient) TObjectPtr<class UPoseableMeshComponent> Rest;
+    UPROPERTY(Transient) TArray<TObjectPtr<class USkeletalMeshComponent>> WornLayers;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> FallenProp;
+    float FallAge=0,StillTime=0;
+    void BeginFall(FFogCache& C,class ARidgeCharacter& Who,const FVector& Push);
+    void FollowFall(FFogCache& C,float Dt);
+    void ShowRemains(const FFogCache& C);
 };

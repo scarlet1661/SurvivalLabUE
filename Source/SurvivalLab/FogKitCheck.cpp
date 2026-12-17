@@ -174,6 +174,8 @@ void ARidgeController::FieldKitBench()
         Advance();Deploy();return;
     }
     auto* Run=Fog();if(!Run||!Run->bReady)return;
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFallen"))){FallenBench();return;}
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeHands"))){HandsBench();return;}
     auto& S=Run->R();auto& W=Run->Player();auto* Bag=Ch->Pack();
     const auto& P=Ch->Pose;
     auto* Move=Ch->GetCharacterMovement();
@@ -961,7 +963,19 @@ void ARidgeController::FieldKitBench()
     case 750:
         if(!Test(Page==EFogPage::Inventory&&MatchesField()&&FitYaw==0&&H->StandSlung&&
            H->StandLayers[Pack]&&H->Board.At(15)<0,TEXT("standing preview reopens with the full pair and pack")))return;
-        Shot(TEXT("pair-front"));Advance();break;
+        Shot(TEXT("pair-front"));Advance(4710);break;
+    case 4710:
+    {
+        const auto Pos=Point(EKeys::F9,Helmet);
+        const auto Off=Point(EKeys::BackSpace,Mask);
+        if(!Test(Pos.X>0&&Drag(Pos,Pos)&&ProbePointer(GetWorld(),Physical(Off),EProbe::Move,Physical(Pos)),
+            TEXT("click a projected helmet, then move over a different garment")))return;
+        Advance();break;
+    }
+    case 4711:
+        if(!Test(!bFitDrag&&WearPick==Helmet&&Choice==Kind(Helmet,W.Worn.Rank[Helmet])&&MatchesField(),
+            TEXT("the clicked helmet remains selected away from its pin and has not been removed")))return;
+        Shot(TEXT("pinned-helmet"));Advance(751);break;
     case 751:
     {
         const auto A=Point(EKeys::F12);

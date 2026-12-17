@@ -139,13 +139,18 @@ void ARidgeController::LineWalkBench()
         if(Elapsed<1.0f)return;
         const auto* C=S.Cache(Stage==3?0:1);
         if(!Check(C&&C->bSearched,TEXT("F finished opening the case")))return;
-        if(Stage==3){Show(TEXT("walk-01-found"));Tap(EKeys::F);Next();return;}
+        if(Stage==3)
+        {
+            Show(TEXT("walk-01-found"));
+            if(Check(PackCaseForBench(),TEXT("select first case items one at a time")))Next();
+            return;
+        }
         if(!bObserved){Show(TEXT("walk-03-mail"));Tap(EKeys::Eight);bObserved=true;return;}
         if(Elapsed<1.40f)return;
         if(!Check(W.bMail&&W.CountAreas()==2&&Target==35&&Ch->Pack()->CargoCells>=4,
             TEXT("taking the parcel stamps the second zone and directs to the relay")))return;
         if(!Mix(TEXT("pickup"),true))return;
-        Tap(EKeys::F);Inject(EKeys::W,true);Next();return;
+        Tap(EKeys::G);Inject(EKeys::W,true);Next();return;
     }
     if(Stage==4)
     {

@@ -123,6 +123,23 @@ struct FRidgePose
     // Authored local coordinates of the kit meshes. Also used by the preview camera.
     static constexpr float DisplayHeight=14.85f,ViewReach=16.3f,HandLead=7.9f,HandSideGap=3.78f,HandRise=-.96f;
     FVector HandOffset()const{return FVector(HandLead,-HandSideGap*GripSide(),-HandRise);}
+    float LowerLook=0;
+    // The glove targets live in model space. Each hand passes on its own
+    // side of the object. Keep one in contact while the other changes role.
+    float MainContact(int32 Side)const
+    {
+        const float Travel=1.f-SwitchHands;
+        return Side*HandSide>0?FMath::SmoothStep(.02f,.57f,Travel):
+            1.f-FMath::SmoothStep(.43f,.98f,Travel);
+    }
+    FVector GripTarget(int32 Side)const
+    {
+        const float Weight=MainContact(Side);
+        const float PalmArc=4.f*Weight*(1.f-Weight);
+        const FVector Main(-HandLead,Side*HandSideGap,HandRise);
+        const FVector BraceGrip(10.8,Side*5.28,1.18);
+        return FMath::Lerp(BraceGrip,Main,Weight)+FVector(0,Side*PalmArc*5.1,-PalmArc*5.8);
+    }
     static FVector MagazineHome(){return FVector(8.23,0,-1.75);}
     FVector MagazinePalm()const{return FVector(-6.4,-HandSide*3.7,-5.9);}
     void PoseGloves(class USkeletalMeshComponent* Body)const;

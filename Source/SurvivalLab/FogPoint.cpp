@@ -28,6 +28,7 @@ void AFogPoint::CopyCase(const AFogPoint& Other)
 }
 void AFogPoint::ShowStock(const FFogCache& C,bool Loose,bool Reveal)
 {
+    if(C.FallenId>=0){ShowRemains(C);return;}
     Frame->SetVisibility(!Loose);
     Lid->SetVisibility(!Loose);
     if(!Reveal)return;

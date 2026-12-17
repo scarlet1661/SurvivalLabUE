@@ -38,6 +38,8 @@ public:
     void WriteNote(bool Grounded);
     void HearStation();
     void NoteSearch();
+    void ProgressSearch(FFogRunner& W,float Dt);
+    void LeaveSearch(int32 Serial);
     void PlayStation(FName Id,float Gain,bool Voice=true);
     float WatchMotion=-1;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> WatchFloat;
@@ -72,6 +74,7 @@ public:
     bool MailAt(int32 Id)const;
     bool TakeTile(int32 Id,const FFogTile& From,const FFogTile* Destination,bool Wear,bool Quick,int32 Mount=INDEX_NONE,int32 Pocket=INDEX_NONE);
     bool ReturnTile(int32 Id,const FFogTile& Destination,int32 BagTile,int32 QuickSlot,int32 WearSlot);
+    bool ToFallenPocket(int32 Id,int32 Cell,const FFogTile& Unit,int32 Search,int32 BagIndex,int32 Ready);
     bool Reposition(int32 Id,const FFogTile& From,const FFogTile& To);
     bool EquipFound(int32 NodeId,uint8 Requested);
     bool ChangeWear(int32 Kind,int32 Container=INDEX_NONE,bool Stow=false,int32 BagTile=INDEX_NONE,

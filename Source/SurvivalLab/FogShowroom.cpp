@@ -1,5 +1,7 @@
 #include "RidgeController.h"
 #include "FogWatch.h"
+#include "FogPoint.h"
+#include "Components/PoseableMeshComponent.h"
 #include "FogBasin.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
@@ -15,6 +17,9 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
+#include "Engine/StaticMeshActor.h"
+#include "EngineUtils.h"
+#include "Math/OrthoMatrix.h"
 
 namespace Dispatch
 {
@@ -884,4 +889,144 @@ void ARidgeHUD::Scenic(int32 Id,float X,float Y,float W,float H,float Bias)
     const float U=FMath::Min(1.f,W/H*9.f/16.f),V=FMath::Min(1.f,H/W*16.f/9.f);
     DrawTexture(Views[Id],Left+X*Scale,Top+Y*Scale,W*Scale,H*Scale,
         .5f-.5f*U,(1.f-V)*FMath::Clamp(Bias,0.f,1.f),U,V,FLinearColor::White,BLEND_Opaque);
+}
+
+// This view reads the very same skinned components that are on the ground.
+// Only its framing is normalized. It neither reposes the skeleton nor creates
+// a second set of inventory models.
+bool ARidgeHUD::FallenSubject(AFogPoint* Point,float X,float Y,float FrameW,float FrameH,FVector2D* Pins)
+{
+    if(!Point)return false;
+    USkinnedMeshComponent* Mesh=Point->Rest?static_cast<USkinnedMeshComponent*>(Point->Rest.Get()):Point->Falling.Get();
+    if(!Mesh||!Mesh->GetSkinnedAsset())return false;
+    if(!Studio)Studio=Dispatch::Stage(GetWorld());
+    if(!FallenLens)
+    {
+        auto* RT=Dispatch::Screen(this,1359,600,true);
+        FallenLens=Dispatch::Camera(Studio,RT,true);
+        FallenSurface=Dispatch::Composite(this,RT,1.43f);
+        FallenLens->LODDistanceFactor=.12f;
+        // A separate, softer pass keeps the scene contact shadows under the
+        // opaque subject and lets the surface feather into the dark panel.
+        auto* Ground=Dispatch::Screen(this,906,400,true);
+        GroundLens=Dispatch::Camera(Studio,Ground,true);
+        GroundLens->LODDistanceFactor=.18f;
+        GroundLens->bUseCustomProjectionMatrix=true;
+        GroundLens->bAutoCalculateOrthoPlanes=false;
+        GroundSurface=Dispatch::Composite(this,Ground,.56f);
+    }
+    auto Joint=[&](const TCHAR* Name){return Mesh->GetSocketLocation(Name);};
+    const auto Origin=Joint(TEXT("Pelvis"));
+    const auto Head=Joint(TEXT("Head"));
+    const auto Heels=(Joint(TEXT("Foot_L"))+Joint(TEXT("Foot_R")))*.5;
+    auto Right=(Heels-Head).GetSafeNormal2D();
+    if(Right.IsNearlyZero())Right=(Origin-Head).GetSafeNormal2D();
+    if(Right.IsNearlyZero())Right=FVector::RightVector;
+    const FVector Normal=(FVector::UpVector+FVector::CrossProduct(FVector::UpVector,Right)*.28).GetSafeNormal();
+    const auto Basis=FRotationMatrix::MakeFromXY(-Normal,Right).ToQuat();
+    auto Project=[&](FVector V)
+    {
+        const auto Local=Basis.UnrotateVector(V-Origin);
+        return FVector2D(Local.Y,-Local.Z);
+    };
+    FBox2D Bounds(ForceInit);
+    auto Include=[&](FVector V,float Radius)
+    {
+        const FVector2D Pad(Radius,Radius);
+        Bounds+=Project(V)-Pad;
+        Bounds+=Project(V)+Pad;
+    };
+    Include(Origin,19);
+    Include(Head,23);
+    Include(Joint(TEXT("Chest")),22);
+    Include(Joint(TEXT("Pack")),16);
+    for(const auto* JointName:{TEXT("Arm_L"),TEXT("Arm_R"),TEXT("Forearm_L"),TEXT("Forearm_R"),
+        TEXT("Hand_L"),TEXT("Hand_R"),TEXT("Thigh_L"),TEXT("Thigh_R"),TEXT("Shin_L"),TEXT("Shin_R"),
+        TEXT("Foot_L"),TEXT("Foot_R")})Include(Joint(JointName),14);
+    auto* Item=Point->FallenProp.Get();
+    if(Item&&Item->GetStaticMesh())
+    {
+        const auto Box=Item->GetStaticMesh()->GetBoundingBox();
+        for(int I=0;I<8;++I)
+            Include(Item->GetComponentTransform().TransformPosition(FVector(I&1?Box.Min.X:Box.Max.X,
+                I&2?Box.Min.Y:Box.Max.Y,I&4?Box.Min.Z:Box.Max.Z)),3);
+    }
+    const auto Mid=Bounds.GetCenter();
+    const auto Extent=Bounds.GetSize();
+    const float Span=FMath::Max(Extent.X,Extent.Y*FrameW/FrameH);
+    const FVector Center=Origin+Basis.RotateVector(FVector(0,Mid.X,-Mid.Y));
+    auto Pin=[&](FVector V){return FVector2D(X+FrameW*.5,Y+FrameH*.5)+(Project(V)-Mid)*(FrameW/Span);};
+    const auto& Ref=Mesh->GetSkinnedAsset()->GetRefSkeleton();
+    auto Offset=[&](FName Name,FVector Local)
+    {
+        FQuat Rest=FQuat::Identity;
+        for(int I=Ref.FindBoneIndex(Name);I>=0;I=Ref.GetParentIndex(I))Rest=Ref.GetRefBonePose()[I].GetRotation()*Rest;
+        auto Socket=Mesh->GetSocketTransform(Name);
+        return Socket.GetLocation()+Socket.GetRotation().RotateVector(Rest.UnrotateVector(Local));
+    };
+    Pins[FogStore::Helmet]=Pin(Offset(TEXT("Head"),{0,0,16}));
+    Pins[FogStore::Headset]=Pin(Offset(TEXT("Head"),{-2,10,6}));
+    Pins[FogStore::Mask]=Pin(Offset(TEXT("Head"),{11,-2,-2}));
+    Pins[FogStore::Vest]=Pin(Offset(TEXT("Chest"),{10,-9,6}));
+    Pins[FogStore::Rig]=Pin(Offset(TEXT("Chest"),{13,8,-12}));
+    Pins[FogStore::Pack]=Pin(Offset(TEXT("Pack"),{-10,0,-7}));
+    Pins[FogStore::Primary]=Pin(Item?Item->Bounds.Origin:Joint(TEXT("Hand_R")));
+    uint32 Outfit=PointerHash(Item?Item->GetStaticMesh():nullptr);
+    for(auto& Layer:Point->WornLayers)Outfit=HashCombine(Outfit,PointerHash(Layer?Layer->GetSkeletalMeshAsset():nullptr));
+    Outfit=HashCombine(Outfit,GetTypeHash(Center));
+    Outfit=HashCombine(Outfit,GetTypeHash(Right));
+    if(!CapturedBody.IsValid()||CapturedBody.Get()!=Mesh||CapturedOutfit!=Outfit||Point->Falling)
+    {
+        FallenLens->ClearShowOnlyComponents();
+        FallenLens->ShowOnlyComponent(Mesh);
+        for(auto& Layer:Point->WornLayers)if(Layer)FallenLens->ShowOnlyComponent(Layer);
+        if(Item)FallenLens->ShowOnlyComponent(Item);
+        FallenLens->OrthoWidth=Span;
+        FallenLens->SetWorldLocationAndRotation(Center+Normal*380,Basis);
+        FallenLens->CaptureScene();
+
+        // Art meshes contain roofs as well as floors. Only project the slab at
+        // the landing height. Explicitly include the victim for its shadows,
+        // never any live pawn, object marker or neighbouring unopened case.
+        GroundLens->ClearShowOnlyComponents();
+        GroundLens->ShowOnlyComponent(Mesh);
+        for(auto& Layer:Point->WornLayers)if(Layer)GroundLens->ShowOnlyComponent(Layer);
+        if(Item)GroundLens->ShowOnlyComponent(Item);
+        const FBox Area=FBox::BuildAABB(Center,FVector(Span*.61,Span*.61,105.));
+        for(TActorIterator<AStaticMeshActor> It(GetWorld());It;++It)
+        {
+            auto* Component=It->GetStaticMeshComponent();
+            if(!Component||!Component->GetStaticMesh()||!Component->IsVisible()||
+                !Component->Bounds.GetBox().Intersect(Area))continue;
+            const auto& Name=Component->GetStaticMesh()->GetName();
+            if(Name.StartsWith(TEXT("SM_"))&&Name!=TEXT("SM_AlpineSky")&&Name!=TEXT("SM_Forest"))
+                GroundLens->ShowOnlyComponent(Component);
+        }
+        // Include the actual contacted surface on props and raised platforms.
+        FHitResult Hit;
+        FCollisionQueryParams Query(SCENE_QUERY_STAT(FallenFloor),false,Point);
+        if(GetWorld()->LineTraceSingleByChannel(Hit,Origin+FVector(0,0,12),Origin-FVector(0,0,110),ECC_WorldStatic,Query))
+            if(auto* Surface=Cast<UStaticMeshComponent>(Hit.GetComponent()))
+                GroundLens->ShowOnlyComponent(Surface);
+        constexpr double Distance=380.,Front=78.,Back=120.;
+        GroundLens->OrthoWidth=Span;
+        GroundLens->CustomProjectionMatrix=FReversedZOrthoMatrix(Span*.5,Span*.5*FrameH/FrameW,
+            1./(Front+Back),Front-Distance);
+        GroundLens->SetWorldLocationAndRotation(Center+Normal*Distance,Basis);
+        GroundLens->CaptureScene();
+        CapturedBody=Mesh;
+        CapturedOutfit=Outfit;
+    }
+    if(!FallenSurface||!GroundSurface)return false;
+    using namespace FogStyle;
+    DrawMaterial(GroundSurface,Left+X*Scale,Top+Y*Scale,FrameW*Scale,FrameH*Scale,0,0,1,1);
+    Panel(X,Y,FrameW,FrameH,Opacity(Carbon,.31f));
+    const auto Edge=Opacity(Shade,.98f),None=Opacity(Shade,0);
+    const float Border=FrameW*.21f,Fade=FrameH*.22f;
+    Wash(X,Y,Border,FrameH,Edge,None);
+    Wash(X+FrameW-Border,Y,Border,FrameH,None,Edge);
+    Wash(X,Y,FrameW,Fade,Edge,None,true);
+    Wash(X,Y+FrameH-Fade,FrameW,Fade,None,Edge,true);
+    DrawMaterial(FallenSurface,Left+X*Scale,Top+Y*Scale,FrameW*Scale,FrameH*Scale,0,0,1,1);
+    return true;
 }

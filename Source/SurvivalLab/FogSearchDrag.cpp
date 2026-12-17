@@ -22,9 +22,26 @@ bool ARidgeHUD::ReleaseSearch(ARidgeController* PC,FVector2D Point)
     auto& W=Run->Player();
     auto* Bin=Run->R().Cache(SearchSerial);
     if(!Bin||Run->Near(W)!=SearchSerial||W.Layout!=Board.Tiles||
-        Bin->Shelf(Run->MailAt(SearchSerial)).Tiles!=SearchBoard.Tiles)
+        Bin->SearchList(Bin->Shelf(Run->MailAt(SearchSerial)))!=SearchItems)
     {
         PC->Notice(TEXT("物品已移动，请重新选择。"));return true;
+    }
+    const int ToRig=FallenPocketAt(Point);
+    if(ToRig>=0)
+    {
+        if(DragWear>=0)return true;
+        const bool Search=SearchItems.IsValidIndex(DragSearch);
+        const FFogTile Unit=Search?SearchItems[DragSearch]:Board.Tiles.IsValidIndex(DragIndex)?
+            Board.Tiles[DragIndex]:FFogTile(DragKind,INDEX_NONE);
+        if(PC->Choice!=Unit.Kind||(Search?PC->SearchPick!=DragSearch:PC->BagPick!=DragIndex||PC->ReservePick!=DragQuick))return true;
+        if(Search&&Unit.Cell<=FFogCache::FirstPocket)
+        {
+            const auto Pockets=Bin->FallenCarrier().PocketGrid();
+            if(Pockets.At(ToRig)==FFogCache::FirstPocket-Unit.Cell)return true;
+        }
+        if(Run->ToFallenPocket(SearchSerial,ToRig,Unit,DragSearch,DragIndex,DragQuick))PC->PickRow(INDEX_NONE);
+        else PC->Notice(TEXT("这个袋位放不下。"));
+        return true;
     }
     const int Target=SearchCellAt(Point);
     if(Target>=0)
@@ -32,12 +49,12 @@ bool ARidgeHUD::ReleaseSearch(ARidgeController* PC,FVector2D Point)
         const int X=Target%SearchBoard.Width-GrabCell.X,Y=Target/SearchBoard.Width-GrabCell.Y;
         if(X<0||Y<0){PC->Notice(TEXT("容器这里放不下。"));return true;}
         const int Cell=Y*SearchBoard.Width+X;
-        if(SearchBoard.Tiles.IsValidIndex(DragSearch))
+        if(SearchItems.IsValidIndex(DragSearch))
         {
-            const auto& From=SearchBoard.Tiles[DragSearch];
+            const auto& From=SearchItems[DragSearch];
             if(PC->SearchPick!=DragSearch||From.Kind!=PC->Choice)return true;
             const FFogTile Next(From.Kind,Cell,bTurnTile,From.State);
-            if(Next!=From)Run->Reposition(SearchSerial,From,Next);
+            if(Next!=From&&Run->Reposition(SearchSerial,From,Next))PC->PickRow(INDEX_NONE);
             return true;
         }
         if(DragIndex!=PC->BagPick||DragQuick!=PC->ReservePick||DragWear!=PC->WearPick)return true;
@@ -46,8 +63,8 @@ bool ARidgeHUD::ReleaseSearch(ARidgeController* PC,FVector2D Point)
         return true;
     }
     if(DragSearch==INDEX_NONE)return false;
-    if(!SearchBoard.Tiles.IsValidIndex(DragSearch)||PC->SearchPick!=DragSearch)return true;
-    const auto& From=SearchBoard.Tiles[DragSearch];
+    if(!SearchItems.IsValidIndex(DragSearch)||PC->SearchPick!=DragSearch)return true;
+    const auto& From=SearchItems[DragSearch];
     if(From.Kind!=PC->Choice)return true;
     const int Mount=WearSlotAt(Point,From.Kind);
     const bool Wear=Mount!=INDEX_NONE;
@@ -78,8 +95,8 @@ void ARidgeHUD::DrawSearchDrag(ARidgeController* PC)
     if(!Dragging()||BoardPage!=EFogPage::Transfer)return;
     auto* Run=PC->Fog();if(!Run||!Run->bReady)return;
     const auto& W=Run->Player();
-    const bool FromBox=SearchBoard.Tiles.IsValidIndex(DragSearch);
-    FFogTile Piece=FromBox?SearchBoard.Tiles[DragSearch]:
+    const bool FromBox=SearchItems.IsValidIndex(DragSearch);
+    FFogTile Piece=FromBox?SearchItems[DragSearch]:
         Board.Tiles.IsValidIndex(DragIndex)?Board.Tiles[DragIndex]:FFogTile(DragKind,0,false,DragSpec);
     if(Piece.Kind<0)return;
     Piece.bTurned=bTurnTile;

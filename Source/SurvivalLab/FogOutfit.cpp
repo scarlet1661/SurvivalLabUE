@@ -1,4 +1,4 @@
-#include "RidgeController.h"
+#include "FogMarkers.h"
 #include "RidgeCharacter.h"
 #include "FogCareer.h"
 #include "FogRun.h"
@@ -68,50 +68,44 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         {2,-293,416,Icon::Layers},{0,293,435,Icon::Target},
         {3,-216,553,Icon::Grid},{7,246,609,Icon::BoxLock}
     };
-    auto Ring=[&](FVector2D P,float Radius,FLinearColor Hue,float Stroke)
+    TArray<int,TInlineAllocator<8>> Shown;
+    if(!PC->bInspectFit)
     {
-        FVector2D A=P+FVector2D(Radius,0);
-        for(int J=1;J<=22;++J)
+        for(const auto& At:Slots)Shown.Add(At.Slot);
+        FogMarks::Separate(Pin,Shown,{CX-150,Y+98},{CX+161,Y+651});
+    }
+    int Hovered=INDEX_NONE;
+    if(!PC->bFitDrag)
+    {
+        for(const auto& At:Slots)
         {
-            const float Angle=J*UE_TWO_PI/22;
-            const auto B=P+FVector2D(FMath::Cos(Angle),FMath::Sin(Angle))*Radius;
-            Ink(A.X,A.Y,B.X,B.Y,Hue,Stroke);
-            A=B;
+            if(At.Slot==FogStore::Primary)continue;
+            if(Over(CX+At.X-53,Y+At.Y-69,106,123)||
+                ((!PC->bInspectFit||At.Slot==I)&&Over(Pin[At.Slot].X-11,Pin[At.Slot].Y-11,22,22)))Hovered=At.Slot;
         }
-    };
+        for(int Card=0;Card<2;++Card)
+            if(Over(CX+188,Y+349+Card*96,186,90))Hovered=S.PrimaryAt(Card);
+        if(!PC->bInspectFit&&Over(Pin[0].X-11,Pin[0].Y-11,22,22))Hovered=FogStore::Primary;
+    }
+    const int Strong=Edit;
+    FogMarks::FLeaders Links;
     // Node centres and the individual equipment cards are both interactive.
     for(const auto& At:Slots)
     {
         int J=At.Slot,Q=S.Rank[J];
         const bool Pick=J==I,ShowLine=!PC->bInspectFit||Pick;
         const float A=CX+At.X-53,B=Y+At.Y-47;
-        const bool Hover=!PC->bFitDrag&&(Over(A,B-22,106,123)||
-            (ShowLine&&Over(Pin[J].X-11,Pin[J].Y-11,22,22)));
+        const bool Hover=Hovered==J;
         const FLinearColor Tone=Pick?Honey:Hover?Ivory:Q>0?Mint:Q<0?Warm:Ash;
         FVector2D Knot(At.X<0?A+106:A,B+49);
         if(J==FogStore::Primary)Knot=FVector2D(CX+188,Y+394+96*int(S.bSecondActive));
         if(ShowLine&&FitSurface&&Pin[J]!=FVector2D::ZeroVector)
         {
             const FVector2D P=Pin[J];
-            const auto Leg=(Knot-P).GetSafeNormal();
-            const FVector2D Tip=P+Leg*5,End=Knot-Leg*6;
-            Ink(Tip.X,Tip.Y,End.X,End.Y,Opacity(Dark,.81f),Pick?3.f:2.25f);
             const bool Far=Rear?(J==FogStore::Rig||J==FogStore::Mask||J==FogStore::Primary||J==FogStore::Vest):(J==FogStore::Pack||J==FogStore::Safe);
-            if(!Far)
-                Ink(Tip.X,Tip.Y,End.X,End.Y,Opacity(Tone,Hover||Pick?.97f:Q?.69f:.49f),Pick?1.62f:1.1f);
-            else
-            {
-                const float Span=(End-Tip).Size();
-                for(float T=0;T<Span;T+=9.f)
-                {
-                    auto H=Tip+Leg*T,G=Tip+Leg*FMath::Min(T+5.f,Span);
-                    Ink(H.X,H.Y,G.X,G.Y,Opacity(Tone,Pick||Hover?.97f:Q?.57f:.44f),Pick?1.62f:1.1f);
-                }
-            }
-            Panel(P.X-4.6f,P.Y-4.6f,9.2f,9.2f,Veil);
-            Ring(P,5.2f,Opacity(Dark,.92f),3.f);
-            Ring(P,5.2f,Tone,1.5f);
-            if(Pick||Hover||(Q&&!Far))Panel(P.X-2,P.Y-2,4,4,Tone);
+            const bool Active=Strong==J;
+            const FVector2D Bend(Knot.X+(At.X<0?16:-16),Knot.Y);
+            Links.Add({P,Bend,Knot},Active?Honey:Q?Steel:Ash,Active,Far);
             Buttons.Add({{P.X-11,P.Y-11},{22,22},EKeys::F9,J,false,true});
         }
         if(J==FogStore::Primary)
@@ -121,8 +115,8 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
                 const int Mount=S.PrimaryAt(Card);
                 const float PY=Y+349+Card*96;
                 if(Mount==FogStore::OtherPrimary&&S.Rank[Mount]&&!PC->bInspectFit)
-                    Ink(OtherPin.X,OtherPin.Y,CX+188,PY+45,Opacity(Mint,.55f),1.15f);
-                PrimaryCard(S,Player,Card,CX+188,PY,186,90,Mount==Edit,false,true);
+                    Links.Add({OtherPin,{CX+170,PY+45},{CX+188,PY+45}},Strong==Mount?Honey:Steel,Strong==Mount,!Rear);
+                PrimaryCard(S,Player,Card,CX+188,PY,186,90,Mount==Edit||Mount==Hovered,false,true);
             }
             continue;
         }
@@ -151,10 +145,11 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
             Panel(A,B,15,2,Honey);Panel(A,B,2,14,Honey);
             Panel(A+91,B+96,15,2,Honey);Panel(A+104,B+84,2,14,Honey);
         }
-        Panel(Knot.X-5.5f,Knot.Y-5.5f,11,11,Carbon);
-        Ring(Knot,5.5f,Tone,1.99f);
         Buttons.Add({{A-4.,B-23.},{114,122},EKeys::F9,J});
     }
+    FogInk::FFieldInk InkBatch(*this,*Canvas);
+    Links.Draw(InkBatch);
+    InkBatch.Render();
     // Left: real capacity. No reserve is implied by owning the chest rig.
     Type(TEXT("行动配装"),X,Y+112,180,31,Ivory,Heavy);
     Type(FString::Printf(TEXT("%d / 9"),int(FMath::CountBits64(uint64(S.Wardrobe())))+int(S.Rank[FogStore::OtherPrimary]!=0)),X+162,Y+114,90,20,Ash,Dial,1);

@@ -281,8 +281,16 @@ void ARidgeController::DisplayBench()
         if(Elapsed<.39f)return;
         if(!Check(Run->Near(Me)==0&&Empty()&&!Run->EquipFound(0,Fog::FieldSet),TEXT("an unopened crate grants nothing")))return;
         Press(EKeys::F);Advance();break;
-    case 10:if(Elapsed<.95f)return;Frame(Empty()&&S.Caches[0].bSearched,TEXT("ui-11-discovery"));break;
-    case 11: Press(EKeys::G);Advance();break;
+    case 10:
+        if(Elapsed<.18f)return;
+        if(!Check(Page==EFogPage::Transfer&&Me.Activity==EFogActivity::Search&&!S.Caches[0].bSearched&&
+            !H->SearchBoard.Tiles.Num()&&H->SearchSide==0,TEXT("first F opens a sealed panel immediately")))return;
+        Press(EKeys::F);
+        Frame(Empty(),TEXT("ui-11-discovery"));break;
+    case 11:
+        if(Elapsed<.96f)return;
+        if(!Check(S.Caches[0].bSearched&&Page==EFogPage::Transfer&&Empty(),TEXT("second F cannot cancel or take anything")))return;
+        Press(EKeys::F);Advance();break;
     case 12:Frame(Empty()&&Page==EFogPage::Transfer,TEXT("ui-12-transfer"));break;
     case 13:
     {
@@ -386,11 +394,21 @@ void ARidgeController::DisplayBench()
     case 594:
         if(!Check(H->SearchBoard.Tiles.Contains(FFogTile(1,34))&&Me.Count(1)==0&&S.Caches[0].StockCount(1)==Subtest,
             TEXT("invalid bag target leaves the world item in its chosen cell")))return;
-        if(Click(EKeys::F))Advance(17);
+        Press(EKeys::F);Advance(595);
+        break;
+    case 595:
+        if(!Check(Page==EFogPage::Transfer&&Me.Count(1)==0&&S.Caches[0].StockCount(1)==Subtest,
+            TEXT("F still has no take-all path after a failed drag")))return;
+        if(!Check(H->Board.At(18)<0&&Drag(Crate(34),Satchel(18)),TEXT("explicit drag to cell 18, leaving the right pocket column free")))return;
+        Advance(596);break;
+    case 596:
+        if(!Check(Me.Count(1)==1&&H->SearchBoard.At(34)<0&&H->Board.At(18)>=0&&H->Board.At(19)<0,
+            TEXT("selected cargo is in the bag before closing")))return;
+        if(Click(EKeys::G))Advance(17);
         break;
     case 17:
         if(Elapsed<.48f)return;
-        if(!Check(Page==EFogPage::Field&&Ch->LinkProp->IsVisible()&&!Me.Cargo.IsEmpty(),TEXT("equipped live mesh and physical cargo")))return;
+        if(!Check(Page==EFogPage::Field&&Ch->LinkProp->IsVisible()&&!Me.Cargo.IsEmpty(),FString::Printf(TEXT("equipped live mesh and physical cargo page %d visible %d items %d"),int(Page),int(Ch->LinkProp->IsVisible()),Me.Cargo.Num())))return;
         MessageEnd=0;Press(EKeys::N);Advance();break;
     case 18:if(Elapsed<.4f)return;Frame(Ch->View==ERidgeCamera::Eye&&!Ch->bActionView&&Ch->ActionDistance<.01f,TEXT("ui-13-first"));break;
     case 19:

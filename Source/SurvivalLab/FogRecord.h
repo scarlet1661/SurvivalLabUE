@@ -166,6 +166,12 @@ struct FFogCache
     TArray<FFogTile> Placement;
     int32 ShelfLimit=0;
     FFogGrid Shelf(bool WithMail);
+    // Search hits identify the source, never a second inventory. Grid cells
+    // are nonnegative, worn gear uses INDEX_NONE and each pocket has its own ID.
+    static constexpr int32 FirstPocket=-2;
+    int32 FallenRig=INDEX_NONE;
+    FFogEquipment FallenCarrier()const;
+    TArray<FFogTile> SearchList(const FFogGrid& Loose)const;
     bool CanReceive(const FFogTile& Unit,bool WithMail,FFogGrid& Trial);
     bool HasExtra(int32 Kind,const FFogSpec& Spec)const;
     FFogSpec PeekExtra(int32 K)const;
@@ -175,6 +181,9 @@ struct FFogCache
     TArray<int32> Picks()const;
     int32 Rank(int32 I)const{return (Equipment&(1<<I))?FMath::Max(1,Rating.Rank[I]):0;}
     bool bSearched=false,bSupply=false;
+    int32 FallenId=INDEX_NONE;
+    FTransform RestTransform=FTransform::Identity;
+    TArray<FTransform> RestBones;
     float Opening=0;
     int32 Worth()const;
 };
@@ -265,6 +274,7 @@ struct FFogRunner
     int32 LastFamily=-1;
     int32 LastDamage=0;
     int32 LastStopped=0;
+    FVector FallPush=FVector::ZeroVector;
     bool bLastThrough=false;
     int32 ProtectedCount(int32 K)const;
     int32 SavedValue()const;

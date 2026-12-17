@@ -347,7 +347,7 @@ void ARidgeController::StoresBench()
         if(Stage==4&&Elapsed>.96f)
         {
             if(!Test(S.Cache(0)->bSearched&&S.Cache(0)->StockCount(Full)==2,TEXT("finite contents of searched physical cache")))return;
-            KeyPress(EKeys::G);Advance();return;
+            Advance();return;
         }
         if(Stage==5)
         {
@@ -359,7 +359,7 @@ void ARidgeController::StoresBench()
             const int WaterCount=Ch->Pack()->Pieces(ERidgeItem::Canteen);
             PickRow(First);Hotkey(EKeys::Enter);
             if(!Test(Case->StockCount(First)==0&&Case->StockCount(Large)==1&&Ch->Pack()->Capacity==20&&
-                W.Worn.Rank[Pack]==1&&Outfit(W.Worn)&&W.SafeCount()==1,TEXT("G and Enter exchange a worn pack for the searched pack")))return;
+                W.Worn.Rank[Pack]==1&&Outfit(W.Worn)&&W.SafeCount()==1,TEXT("F and Enter exchange a worn pack for the searched pack")))return;
             PickRow(Large);Hotkey(EKeys::Enter);
             if(!Test(Ch->Pack()->Capacity==30&&Ch->Pack()->Pieces(ERidgeItem::Canteen)==WaterCount&&
                 Case->StockCount(Large)==0&&Case->StockCount(First)==1&&Outfit(W.Worn),
@@ -597,13 +597,12 @@ void ARidgeController::StoresBench()
         if(Stage==1){KeyPress(EKeys::F);Advance();return;}
         if(Stage==2&&Elapsed>.92f)
         {
-            if(!Test(Run->TakeOne(W,1),TEXT("pick up a fresh seal")))return;
+            if(!Test(Page==EFogPage::Transfer&&Run->TakeOne(W,1),TEXT("pick up a fresh seal")))return;
+            Hotkey(EKeys::G);
             if(Loan)
             {
-                if(!Test(CheckSpoils()&&Outfit(W.Worn),
-                         TEXT("assisted rival drop: finite gear and reserve, equip once from world container")))return;
-                // This branch covers accounting. The first trip tested the timed gate.
-                Run->EndRound(EFogOutcome::Evacuated);
+                if(!Test(CheckSpoils(),TEXT("assisted physical rival fall retains finite gear and reserve")))return;
+                Advance(25);return;
             }
             else
             {
@@ -612,6 +611,34 @@ void ARidgeController::StoresBench()
                 for(int I=0;I<10&&W.IsActive();++I)Run->Tag(0,1);
             }
             Advance();return;
+        }
+        if(Loan&&Stage==25&&Elapsed>2.4f)
+        {
+            auto* Fallen=Run->Node(Subtest);
+            if(!Test(Fallen&&S.Cache(Subtest)&&S.Cache(Subtest)->FallenId==1,TEXT("fallen runner has a persistent search site")))return;
+            Ch->GetCharacterMovement()->StopMovementImmediately();
+            Ch->SetActorLocation(Fallen->GetActorLocation()+FVector(-82,0,94),false,nullptr,ETeleportType::TeleportPhysics);
+            Advance(250);return;
+        }
+        if(Loan&&Stage==250&&Elapsed>.3f)
+        {
+            if(!Test(Run->Near(W)==Subtest,TEXT("approach the settled body rather than the original impact point")))return;
+            KeyPress(EKeys::F);Advance(26);return;
+        }
+        if(Loan&&Stage==26&&Elapsed>.91f)
+        {
+            const auto* Container=S.Cache(Subtest);
+            const int Item=Kind(Headset,1);
+            if(!Test(Page==EFogPage::Transfer&&SearchId==Subtest&&Container&&Container->bSearched&&
+                Container->StockCount(Item)==1&&W.Worn.Rank[Headset]==0,TEXT("first inspection does not grant gear")))return;
+            PickRow(Item);Hotkey(EKeys::Enter);
+            if(!Test(Container->StockCount(Item)==0&&!Run->CollectExtra(Subtest,Item,true)&&
+                W.Worn.Rank[Headset]==1&&!W.Spares.Contains(Item)&&S.NextSerial==Subtest+1&&
+                W.Worn.Borrowed()&&Outfit(W.Worn),TEXT("assisted rival drop: finite gear and reserve, equip once from world container")))return;
+            Hotkey(EKeys::G);
+            // This branch covers accounting. The first trip tested the timed gate.
+            Run->EndRound(EFogOutcome::Evacuated);
+            Advance(3);return;
         }
         if(Stage==3)
         {

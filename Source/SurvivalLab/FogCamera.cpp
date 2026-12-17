@@ -52,7 +52,10 @@ FVector FRidgePose::LocalEye(FVector Head)const
     const float SideBlend=FMath::SmoothStep(0.f,.27f,FMath::Abs(Lean)+FMath::Abs(Reach));
     const float Ahead=FMath::Clamp(float(Head.X)+10.f,11.f,33.f)+
         2.5f*FMath::SmoothStep(12.f,54.f,-LookPitch);
-    return FVector(FMath::Lerp(Ahead,27.f,Low),Exposure*SideBlend,EyeLevel);
+    // Lean over the rig on a deep downward look. The world camera still
+    // sweeps back from walls in ClipView, using this same requested origin.
+    const float LeanForward=LowerLook*(21.f+3.8f*Crouch)*(1.f-Low);
+    return FVector(FMath::Lerp(Ahead,27.f,Low)+LeanForward,Exposure*SideBlend,EyeLevel);
 }
 
 FVector ARidgeCharacter::FieldEye()const

@@ -3,7 +3,7 @@
 #include "RidgeSession.h"
 #include "FogRun.h"
 #include "FogStyle.h"
-#include "FogInk.h"
+#include "FogMarkers.h"
 
 namespace
 {
@@ -210,6 +210,10 @@ void ARidgeHUD::HealthView(ARidgeController* PC,AFogRun* Run,float X,float T)
         const double Dist=(Btn.P+Btn.Size*.5-CursorPos).SizeSquared();
         if(Dist<Nearest){Nearest=Dist;Hover=Btn.Index;}
     }
+    if(Ready)for(const auto& M:Marks)
+        if(Over(M.X,M.Top,M.Width,M.Height)){Hover=M.Id;break;}
+    const int Strong=Focus;
+    FogMarks::FLeaders Links;
     for(int Pass=0;Pass<2;++Pass)for(const auto& M:Marks)
     {
         const int Site=M.Id;
@@ -224,10 +228,11 @@ void ARidgeHUD::HealthView(ARidgeController* PC,AFogRun* Run,float X,float T)
         const float Dir=M.OnRight?1.f:-1.f;
         const float LeftX=M.X,EndX=LeftX+(M.OnRight?0:M.Width);
         const float Y=M.Top,Base=Y+26;
-        const bool Hot=Ready&&(Hover==Site||Over(LeftX,Y,M.Width,M.Height));
-        const auto Accent=Serious?Alert:Active?Orange:Hurt?Warm:Hot?Ivory:Dry;
+        const bool Hot=Ready&&Hover==Site;
+        const bool Bright=Strong==Site;
+        const auto Accent=Serious?Alert:Bright?Orange:Hurt?Warm:Dry;
         const auto Ink=Opacity(Accent,Active||Hot?1.f:Hurt?.86f:.56f);
-        const float Rad=Active||Hot?7.f:Hurt?5.3f:3.8f;
+        const float Rad=Bright?6.2f:Hurt?4.6f:3.1f;
         Buttons.Add({{LeftX,Y},{M.Width,ShowGear?42.f:M.Height},EKeys::F9,Site});
         if(Active||Hot)
         {
@@ -236,12 +241,10 @@ void ARidgeHUD::HealthView(ARidgeController* PC,AFogRun* Run,float X,float T)
         }
         const float ElbowX=EndX-Dir*(Wide?6.f:19.f);
         const FVector2D Start=M.Dot+(FVector2D(ElbowX,Base)-M.Dot).GetSafeNormal()*(Rad+2);
-        const float Thick=Active||Hot?1.65f:1.f;
-        Stroke.Line(Start.X,Start.Y,ElbowX,Base,Ink,Thick);
-        Stroke.Line(ElbowX,Base,EndX,Base,Ink,Thick);
+        Links.Add({Start,{ElbowX,Base},{EndX,Base}},Accent,Bright);
         Stroke.Line(EndX,Base,EndX+M.Width*Dir,Base,Opacity(Ink,Active||Hot?.80f:.28f),1);
         Ring(M.Dot,Rad+1,Opacity(DeepField,.94f),2.9f);
-        Ring(M.Dot,Rad,Accent,Active||Hot?2.1f:1.45f);
+        Ring(M.Dot,Rad,Opacity(Accent,Bright||Hurt?1.f:.56f),Bright?1.9f:1.25f);
         if(Hurt||Active||Hot)Panel(M.Dot.X-1.5f,M.Dot.Y-1.5f,3,3,Accent);
         Type(B::Name(Site),LeftX+6,Y+12,M.Width-12,Active||Hot?20:18,Active||Hot?Ivory:Hurt?Paper:Dry,Heavy,M.OnRight?0.f:1.f);
         const float StartBar=M.OnRight?LeftX+M.Width-69:LeftX+6;
@@ -269,6 +272,7 @@ void ARidgeHUD::HealthView(ARidgeController* PC,AFogRun* Run,float X,float T)
             Type(Part(Spec.Front,TEXT("前板"))+TEXT("    ")+Part(Spec.Back,TEXT("后板")),LeftX+4,TopY+51,M.Width-8,14,Ash,Body,M.OnRight?0.f:1.f);
         }
     }
+    Links.Draw(Stroke,false);
     Stroke.Render();
 }
 

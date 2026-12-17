@@ -23,8 +23,11 @@ int32 AFogRun::Near(const FFogRunner& Who,bool bIncludeExits)const
         if(I>=Fog::FirstDrop&&I!=Pinned)
         {
             const auto* Bin=R().Cache(I);
-            if(!Bin||(Bin->Contents.IsEmpty()&&!Bin->Equipment&&Bin->Extras.IsEmpty()&&!MailAt(I)))continue;
+            if(!Bin||(Bin->FallenId<0&&Bin->Contents.IsEmpty()&&!Bin->Equipment&&Bin->Extras.IsEmpty()&&!MailAt(I)))continue;
         }
+        const auto* Remains=I>=Fog::FirstDrop?R().Cache(I):nullptr;
+        const bool Body=Remains&&Remains->FallenId>=0;
+        if(Body&&Pair.Value->Falling&&Pair.Value->FallAge<.65f)continue;
         FVector At=Pair.Value->GetActorLocation();
         const double Range=FVector::Dist2D(Feet,At);
         if(Range>(Exit?168.:181.)||FMath::Abs(At.Z-Feet.Z)>84||Range>=Best)continue;
@@ -32,9 +35,9 @@ int32 AFogRun::Near(const FFogRunner& Who,bool bIncludeExits)const
         {
             // Stop a prompt from reaching through a solid partition.
             FHitResult Occlusion;
-            if(GetWorld()->LineTraceSingleByChannel(Occlusion,Feet+FVector(0,0,90),At+FVector(0,0,94),
+            if(GetWorld()->LineTraceSingleByChannel(Occlusion,Feet+FVector(0,0,Body?63:90),At+FVector(0,0,Body?19:94),
                 ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FogReach),false,Who.Body.Get()))&&
-                FVector::Dist2D(Occlusion.ImpactPoint,At)>82)continue;
+                FVector::Dist2D(Occlusion.ImpactPoint,At)>(Body?10.:82.))continue;
         }
         Best=Range;Result=I;
     }
@@ -132,7 +135,7 @@ FString AFogRun::Prompt()const
 {
     const auto& Ch=Player();
     if(Ch.Activity==EFogActivity::Transcribe)return R().MapId?TEXT("拓印回执     F  取消"):TEXT("抄录频段     F  取消");
-    if(Ch.Activity==EFogActivity::Search)return TEXT("搜索中     F  取消");
+    if(Ch.Activity==EFogActivity::Search)return TEXT("正在搜索");
     if(Ch.Activity==EFogActivity::Mend)return FogStore::Label(Ch.DressingItem)+TEXT("    /    ")+FFogBodyState::Name(Ch.DressingSite);
     if(Ch.Activity==EFogActivity::SwitchPrimary)return TEXT("切换主武器");
     if(Ch.Activity==EFogActivity::Charge)return TEXT("更换弹匣");
@@ -140,24 +143,11 @@ FString AFogRun::Prompt()const
     if(Id<0)return WatchPrompt();
     if(auto* Case=R().Cache(Id))
     {
-        if(Case->bSearched&&Case->ClaimedBy<0&&(Case->Equipment&Ch.MissingGear()))
-        {
-            const int Found=Case->Equipment&Ch.MissingGear();
-            const auto* What=Found==Fog::FieldSet?TEXT("枪和背包"):Found==Fog::FieldPack?TEXT("背包"):Found==Fog::LinkUnit?TEXT("步枪"):TEXT("可用装备");
-            return FString::Printf(TEXT("F    装备%s%s    /    G 挑选"),What,Case->Contents.Num()&&(Ch.bHasPack||(Found&Fog::FieldPack))?TEXT("并收取"):TEXT(""));
-        }
-        if(MailAt(Id))
-        {
-            if(Case->ClaimedBy>0)return TEXT("有人正在搜索中转箱");
-            if(!Case->bSearched)return TEXT("F    搜索    /    橙色中转箱");
-            if(Case->Contents.IsEmpty())return {};
-            return TEXT("F  收取普通物资     /     G  挑选");
-        }
-        if(Case->Contents.IsEmpty()&&Case->bSearched)return Case->Equipment||Case->Extras.Num()?TEXT("G    挑选剩余装备"):TEXT("已取空");
-        if(Case->bSearched&&!Ch.bHasPack)return TEXT("未找到背包    /    M 追踪附近物资");
         if(Case->ClaimedBy>0)return TEXT("其他行动员正在搜索");
-        if(!Case->bSearched)return TEXT("F    搜索  /  ")+Fog::Site(Id);
-        return FString::Printf(TEXT("F    收取 %d 件   ·   %d CR     /     G  挑选"),Case->Contents.Num(),Case->Worth());
+        const bool ParcelHere=MailAt(Id);
+        const auto Place=Case->FallenId>=0?FString(TEXT("行动员遗留装备")):ParcelHere?FString(TEXT("中转箱")):
+            Case->bSupply?FString(TEXT("到站补给")):Id>=Fog::FirstDrop?FString(TEXT("地面物资")):Fog::Site(Id);
+        return (Case->bSearched?TEXT("F    查看    /    "):TEXT("F    搜索    /    "))+Place;
     }
     if(Ch.bMail&&!R().Line.bVerified&&Id==Fog::NextDesk(R(),Ch))
     {
@@ -233,7 +223,7 @@ bool AFogRun::EquipFound(int32 NodeId,uint8 Requested)
             Bag->bScanner=true;
             // The case contains real, finite magazines. Move only the ones we can carry.
             LoadMag(Me);
-            for(int I=0;I<C->Extras.Num();)
+            for(int I=0;C->FallenId<0&&I<C->Extras.Num();)
             {
                 const int K=C->Extras[I];
                 if(!FogStore::IsMag(K)||!ReadyAmmo(Me,K)){++I;continue;}
@@ -266,6 +256,7 @@ void AFogRun::Use(int32 Id)
     auto& Who=R().Runners[Id];
     auto* Ch=Who.Body.Get();
     if(!Who.IsActive()||!Ch||Ch->Transit.IsBusy())return;
+    if(Id==0&&Who.Activity==EFogActivity::Search)return;
     if(Who.Activity!=EFogActivity::None){Abort(Who);Notify(Id,TEXT("操作已取消。"));return;}
     const int32 Index=Near(Who);
     auto& S=R();
@@ -274,27 +265,25 @@ void AFogRun::Use(int32 Id)
     Ch->MulticastCollect();
     if(auto* C=S.Cache(Index))
     {
-        if(Id==0&&C->bSearched&&C->ClaimedBy<0)NoteSearch();
-        if(C->Contents.IsEmpty()&&!MailAt(Index)&&!C->Equipment&&C->Extras.IsEmpty()){Notify(Id,TEXT("物资已被取走。"));Who.Visited.Add(Index);return;}
+        if(Id>0&&C->Contents.IsEmpty()&&!MailAt(Index)&&!C->Equipment&&C->Extras.IsEmpty()){Notify(Id,TEXT("物资已被取走。"));Who.Visited.Add(Index);return;}
         if(C->ClaimedBy>=0&&C->ClaimedBy!=Id){Notify(Id,TEXT("已有行动员正在搜索。"));return;}
         if(!C->bSearched)
         {
+            if(Id==0&&!Ch->GetCharacterMovement()->IsMovingOnGround()){Notify(0,TEXT("落地后可以搜索。"));return;}
+            C->Opening=0;
             C->ClaimedBy=Id;
             Who.Activity=EFogActivity::Search;Who.ActivityNode=Index;
             Who.ActivityLeft=Who.ActivityTime=Who.Module==Fog::Coupler?.442f:.68f;
             Ch->Cue(TEXT("box"),.27f);
         }
-        else
+        if(Id==0)
         {
-            const bool Equipped=Id==0&&EquipFound(Index,Fog::AllGear);
-            if(Id==0&&!Equipped&&C->Contents.IsEmpty()&&!MailAt(Index)&&(C->Equipment||C->Extras.Num()))
-            {Notify(0,TEXT("按 G 挑选装备和弹药。"));return;}
-            if(!Who.bHasPack)
-            {
-                if(!Equipped)Notify(Id,TEXT("需要背包，可在地图追踪附近物资。"));
-                return;
-            }
-            if(MailAt(Index)&&(Id>0||(!Equipped&&C->Contents.IsEmpty())))TakeMail(Who,Index);
+            if(Local&&Local->Page==EFogPage::Field)Local->ViewPage(EFogPage::Transfer);
+            return;
+        }
+        if(C->bSearched&&Who.bHasPack)
+        {
+            if(MailAt(Index))TakeMail(Who,Index);
             if(C->Contents.Num()>0)FinishSearch(Who);
         }
         return;
@@ -420,13 +409,13 @@ void AFogRun::Remove(int32 Item,int32 BagTile)
     if(BagTile!=INDEX_NONE)Me.Layout.RemoveAt(BagTile);
     Me.Cargo.RemoveSingle(Item);ApplyCargo(Me);Me.Body->ItemCue(Item,true);
     if(!HasLoad(Me)&&R().Focus==1)Track(0);
-    Notify(0,TEXT("物资放回脚边，可按 F 取回。"));
+    Notify(0,TEXT("物资放回脚边，可按 F 查看。"));
 }
 void AFogRun::Drop(FFogRunner& Who)
 {
     if(Who.bEcho){R().EchoBy=-1;Who.bEcho=false;}
-    if(Who.Cargo.IsEmpty()&&!Who.bMail&&Who.Worn.Empty()&&Who.Spares.IsEmpty()&&!Who.bMagazine)return;
     auto& C=R().Caches.AddDefaulted_GetRef();
+    C.FallenId=Who.Id;
     C.Position=Who.Body->GetCharacterMovement()->IsMovingOnGround()?Who.Body->FootPoint():Who.LastSafe;
     C.Serial=R().NextSerial++;
     if(Who.bMail)
@@ -439,6 +428,11 @@ void AFogRun::Drop(FFogRunner& Who)
     }
     C.Contents=MoveTemp(Who.Cargo);
     C.Extras=MoveTemp(Who.Spares);
+    if(auto* Carry=Who.Body->Pack())
+    {
+        for(int N=Carry->Pieces(ERidgeItem::Canteen);N>0;--N)C.Extras.Add(FogStore::Water);
+        for(int N=Carry->Pieces(ERidgeItem::Patch);N>0;--N)C.Extras.Add(FogStore::Patch);
+    }
     for(const auto& T:Who.Layout)if(!T.State.Plain())C.ExtraDetails.Emplace(T.Kind,INDEX_NONE,false,T.State);
     Who.Layout.Reset();
     if(Who.bMagazine&&!Who.bLoanMagazine)C.Extras.Add(Who.MountedSupply(FogStore::Primary));
@@ -446,15 +440,22 @@ void AFogRun::Drop(FFogRunner& Who)
         C.AddExtra(FogStore::Kind(FogStore::Primary,Who.Worn.Rank[FogStore::OtherPrimary]),Who.Worn.Details[FogStore::OtherPrimary]);
     if(Who.OtherMagazine>=0&&!Who.bOtherLoan)C.Extras.Add(Who.OtherMagazine);
     Who.OtherMagazine=INDEX_NONE;Who.bOtherLoan=false;
-    C.Extras.Append(Who.Worn.Pouches);
+    C.FallenRig=Who.Worn.Rank[FogStore::Rig];
+    C.Rating.Pouches=MoveTemp(Who.Worn.Pouches);
+    C.Rating.PocketCells=MoveTemp(Who.Worn.PocketCells);
+    if(C.Rating.PocketCells.Num()!=C.Rating.Pouches.Num())
+    {
+        const auto Pockets=C.FallenCarrier().PocketGrid();
+        C.Rating.PocketCells.Reset();
+        for(const auto& T:Pockets.Tiles)C.Rating.PocketCells.Add(T.Cell);
+    }
     for(int I=0;I<FogStore::Safe;++I)
     {
         if(Who.Worn.Rank[I]<=0)continue;
         C.Equipment|=1<<I;C.Rating.Rank[I]=Who.Worn.Rank[I];C.Rating.Details[I]=Who.Worn.Details[I];
     }
     Who.Worn=FFogEquipment{};Who.bMagazine=false;Who.Charge=0;
-    C.bSearched=true;C.Opening=1;
-    PlaceDrop(C);
+    if(auto* P=PlaceDrop(C))P->BeginFall(C,*Who.Body.Get(),Who.FallPush);
 }
 void AFogRun::Action(int32 Id,EFogActivity Kind)
 {

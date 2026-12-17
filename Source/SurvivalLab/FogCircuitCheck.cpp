@@ -147,7 +147,7 @@ void ARidgeController::LineCircuitBench()
     {
         const auto* Box=S.Cache(Aim);
         if(!Check(Box&&Box->bSearched&&Run->MailAt(Aim),TEXT("a normal search exposed the physical parcel")))return;
-        BenchTaps.Add(EKeys::G);BenchTaps.Add(EKeys::One);BenchTaps.Add(EKeys::Two);BenchTaps.Add(EKeys::G);
+        BenchTaps.Add(EKeys::One);BenchTaps.Add(EKeys::Two);BenchTaps.Add(EKeys::G);
         Advance(103);return;
     }
     if(Stage==103)

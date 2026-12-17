@@ -18,13 +18,31 @@ bool FFogCache::HasExtra(int32 Kind,const FFogSpec& Spec)const
     return Spec.Plain()&&Plain>0;
 }
 
+FFogEquipment FFogCache::FallenCarrier()const
+{
+    // The original pocket layout remains searchable after taking or exchanging the rig.
+    auto Carrier=Rating;
+    if(FallenRig>=0)Carrier.Rank[FogStore::Rig]=FallenRig;
+    return Carrier;
+}
+
+TArray<FFogTile> FFogCache::SearchList(const FFogGrid& Loose)const
+{
+    auto Items=Loose.Tiles;
+    if(FallenId<0)return Items;
+    for(int I=0;I<FogStore::Safe;++I)
+        if(Rank(I))Items.Emplace(FogStore::Kind(I,Rank(I)),INDEX_NONE,false,Rating.Details[I]);
+    for(int I=0;I<Rating.Pouches.Num();++I)Items.Emplace(Rating.Pouches[I],FirstPocket-I);
+    return Items;
+}
+
 FFogGrid FFogCache::Shelf(bool WithMail)
 {
     using namespace FogStore;
-    constexpr int32 Width=7;
+    const int32 Width=FallenId>=0?FogStore::BagWidth:7;
     TArray<FFogTile> Loose;
     for(int K:Contents)Loose.Emplace(K,INDEX_NONE);
-    for(int I=0;I<FogStore::Slots;++I)
+    if(FallenId<0)for(int I=0;I<FogStore::Slots;++I)
         if(Rank(I)>0)Loose.Emplace(Kind(I,Rank(I)),INDEX_NONE,false,Rating.Details[I]);
     auto Others=Extras;
     for(const auto& T:ExtraDetails)
@@ -33,7 +51,8 @@ FFogGrid FFogCache::Shelf(bool WithMail)
     if(WithMail)Loose.Emplace(Mail,INDEX_NONE);
     // A drop may contain an entire outfit. Allocate enough rows when it spawns.
     // Player deposits always have to fit the existing cells, including rotation.
-    if(!ShelfLimit)ShelfLimit=Width*(bSupply||Serial>=Fog::FirstDrop?6:5);
+    if(!ShelfLimit)ShelfLimit=FallenId>=0?FMath::Max(Width*2,PackSize(Rank(Pack))):
+        Width*(bSupply||Serial>=Fog::FirstDrop?6:5);
     FFogGrid Grid(Width,ShelfLimit);
     for(const auto& Saved:Placement)
     {
@@ -77,6 +96,24 @@ bool AFogRun::Reposition(int32 Id,const FFogTile& From,const FFogTile& To)
     auto* Bin=R().Cache(Id);
     if(!Bin||!Bin->bSearched||Bin->ClaimedBy>=0)return false;
     auto Grid=Bin->Shelf(MailAt(Id));
+    if(From.Cell<0)
+    {
+        if(!HasAuthority()||Bin->FallenId<0||!Bin->SearchList(Grid).Contains(From)||
+            Player().Activity!=EFogActivity::None||!Player().Body.IsValid())return false;
+        if(!Grid.Place(To)){Notify(0,TEXT("这里放不下，已保留原位。"));return false;}
+        if(From.Cell==INDEX_NONE)
+        {
+            const int Slot=FogStore::SlotOf(From.Kind);
+            Bin->Equipment&=~(1<<Slot);
+            Bin->Rating.Details[Slot]={};
+        }
+        else Bin->Rating.RemovePocket(FFogCache::FirstPocket-From.Cell);
+        Bin->AddExtra(From.Kind,From.State);
+        Bin->Placement=MoveTemp(Grid.Tiles);
+        if(auto* Point=Node(Id))Point->ShowStock(*Bin,true);
+        Player().Body->ItemCue(To.Kind,true);
+        return true;
+    }
     const int Index=Grid.Tiles.IndexOfByKey(From);
     if(!Grid.Move(Index,To.Cell,To.bTurned))
     {Notify(0,TEXT("这里放不下，已保留原位。"));return false;}
@@ -97,7 +134,7 @@ bool AFogRun::TakeTile(int32 Id,const FFogTile& From,const FFogTile* Destination
         !W.Body.IsValid()||W.Body->Transit.IsBusy()||Near(W)!=Id||!W.Body->Pack())return false;
     const auto View=Bin->Shelf(MailAt(Id));
     const int K=From.Kind;
-    if(!View.Tiles.Contains(From)){Notify(0,TEXT("物品已移动，请重新选择。"));return false;}
+    if(!Bin->SearchList(View).Contains(From)){Notify(0,TEXT("物品已移动，请重新选择。"));return false;}
     if(int(Destination!=nullptr)+int(Wear)+int(Quick)!=1)return false;
     FFogGrid Next(BagWidth,W.Body->Pack()->Capacity);
     if(Destination)
@@ -165,5 +202,51 @@ bool AFogRun::ReturnTile(int32 Id,const FFogTile& Destination,int32 BagTile,int3
     W.bMail=false;W.Layout.RemoveAt(BagTile);ApplyCargo(W);
     Track(HasLoad(W)?1:7);W.Body->ItemCue(K,true);
     Notify(0,TEXT("中转箱已放回，交付时限不变。"));
+    return true;
+}
+
+// A chest pocket accepts exactly one real source. Validate a temporary copy
+// first, including the destination seam, then remove the original once.
+bool AFogRun::ToFallenPocket(int32 Id,int32 Cell,const FFogTile& Unit,int32 Search,int32 BagIndex,int32 Ready)
+{
+    using namespace FogStore;
+    if(!HasAuthority()||!bReady||R().bEnded||R().bAway||R().Runners.IsEmpty()||Cell<0||
+        int(Search>=0)+int(BagIndex>=0)+int(Ready>=0)!=1||!PocketItem(Unit.Kind)||!Unit.State.Plain())return false;
+    auto& W=Player();
+    auto* Bin=R().Cache(Id);
+    if(!Bin||Bin->FallenId<0||!Bin->bSearched||Bin->ClaimedBy>=0||!W.IsActive()||
+        !W.Body.IsValid()||W.Activity!=EFogActivity::None||W.Body->Transit.IsBusy()||Near(W)!=Id)return false;
+    auto Trial=Bin->FallenCarrier();
+    const int K=Unit.Kind;
+    const int At=Trial.PocketAnchor(K,Cell);
+    if(At<0)return false;
+    const int From=Search>=0&&Unit.Cell<=FFogCache::FirstPocket?FFogCache::FirstPocket-Unit.Cell:INDEX_NONE;
+    if(From>=0?Trial.ShiftPocket(From,At)<0:!Trial.PutPocket(K,At))
+    {Notify(0,TEXT("这个袋位放不下。"));return false;}
+    if(Search>=0)
+    {
+        const auto List=Bin->SearchList(Bin->Shelf(MailAt(Id)));
+        if(!List.IsValidIndex(Search)||List[Search]!=Unit)return false;
+        if(From==INDEX_NONE)
+        {
+            if(Unit.Cell<0||!Bin->HasExtra(K,Unit.State))return false;
+            Bin->RemoveExtra(K,&Unit.State);
+            Bin->Placement.RemoveSingle(Unit);
+        }
+    }
+    else if(BagIndex>=0)
+    {
+        if(!W.Layout.IsValidIndex(BagIndex)||W.Layout[BagIndex]!=Unit||!W.Spares.RemoveSingle(K))return false;
+        W.Layout.RemoveAt(BagIndex);
+    }
+    else
+    {
+        if(!W.Worn.Pouches.IsValidIndex(Ready)||W.Worn.Pouches[Ready]!=K)return false;
+        W.Worn.RemovePocket(Ready);
+    }
+    Bin->Rating.Pouches=MoveTemp(Trial.Pouches);
+    Bin->Rating.PocketCells=MoveTemp(Trial.PocketCells);
+    if(Search<0)ApplyCargo(W);
+    W.Body->ItemCue(K,true);
     return true;
 }

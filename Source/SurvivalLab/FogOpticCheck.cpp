@@ -318,6 +318,8 @@ void ARidgeController::VisorBench()
         if(!OK(S.Cache(Id)->bSearched&&Run->CollectExtra(Id,K,false)&&!S.Cache(Id)->StockCount(K)&&
             !Run->CollectExtra(Id,K,false)&&W.Spares.Contains(K)&&FindPiece(W.Layout,K,{})>=0,
             TEXT("take exactly one item; the box really empties and a retry cannot duplicate")))return;
+        if(!OK(Page==EFogPage::Transfer,TEXT("search stays in the physical inventory until closed")))return;
+        Hotkey(EKeys::G);
         if(Stage==8)Move(KitOrigin);
         Advance();return;
     }

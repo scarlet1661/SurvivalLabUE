@@ -148,13 +148,14 @@ void ARidgeController::WatchRouteBench()
         if(Elapsed<1.14f)return;
         const auto* C=S.Cache(Stage==3?0:1);
         if(!Check(C&&C->bSearched,TEXT("opened an ordinary shared cache")))return;
-        Tap(EKeys::G);Go(Stage+1);return;
+        if(Check(Page==EFogPage::Transfer,TEXT("search auto-opens shared loot")))Go(Stage+1);return;
     }
     if(Stage==4||Stage==9)
     {
-        if(!Check(Page==EFogPage::Transfer,TEXT("G exposes shared loot and actual part demand")))return;
+        if(!Check(Page==EFogPage::Transfer,TEXT("F exposes shared loot and actual part demand")))return;
         Frame(Stage==4?TEXT("route-first-case"):TEXT("route-second-case"));
-        Tap(EKeys::F);Go(Stage==4?5:91);return;
+        if(Check(PackCaseForBench(),TEXT("pack each chosen route item")))Go(Stage==4?5:91);
+        return;
     }
     if(Stage==5||Stage==91)
     {

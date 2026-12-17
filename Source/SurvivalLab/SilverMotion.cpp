@@ -144,7 +144,7 @@ namespace
                 }
             }
             World[Pelvis]=FTransform(Pelvic*Rest[Pelvis].GetRotation(),Hip);
-            Carry(Spine,Turn(-14*Crouch-.49f*Tilt-5*Low-18*ShoulderLead+8*P.Slide-.35f*BendUp,-Twist*.77f-.66f*Up*Wall.Twist,12*P.Lean+3*Reach-Roll*.6f-3*Step*P.Right));
+            Carry(Spine,Turn(-14*Crouch-10*P.LowerLook*(1-Low)-.49f*Tilt-5*Low-18*ShoulderLead+8*P.Slide-.35f*BendUp,-Twist*.77f-.66f*Up*Wall.Twist,12*P.Lean+3*Reach-Roll*.6f-3*Step*P.Right));
             const float Exchange=P.ReloadWeight();
             Carry(Chest,Turn(-8*Crouch-2.8f*Exchange-.33f*Tilt+Breath*1.1f-.22f*BendUp,-Twist*.89f-.63f*Up*Wall.Twist+P.LookYaw*.35f-10.4f*RestBlend+
                 P.GripSide()*(P.Single*13.f+P.Cast*16.f-6.f*Exchange)-P.Turn*5,10*P.Lean+Reach*3+Roll*.33f+1.78f*Shift));
@@ -157,6 +157,14 @@ namespace
             Carry(Id(TEXT("Tail_01")),Turn(3*Breath+3.4f*Flutter-9*Run-8*Fast-10*P.Airborne-4*Low-.44f*BendUp,5*S*Step+4*P.Lean));
             Carry(Id(TEXT("Tail_02")),Turn(2*Breath+5.7f*Step*FMath::Sin(Cycle*2-1.54f)-10*Crouch-15*P.Airborne-38*Low,6*Step*FMath::Sin(Cycle-.85f)));
             Carry(Id(TEXT("Tail_03")),Turn(3*Breath+7.8f*Step*FMath::Sin(Cycle*2-2.47f)-18*Low,6*Step*FMath::Sin(Cycle-1.42f)+4*P.Lean+P.Impulse*3));
+            // Evaluate both clavicles before either wrist chooses a target.
+            for(int Side:{-1,1})
+            {
+                const int Clavicle=Id(Side<0?TEXT("Clavicle_L"):TEXT("Clavicle_R"));
+                if(Clavicle<0)return true;
+                const float Swing=-Side*CounterBeat*Forward;
+                Carry(Clavicle,Turn(3.5f*Step*Swing,Side*1.5f*P.Carry*(1-Run)-2.7f*Run*CounterBeat));
+            }
             for(int Side:{-1,1})
             {
                 const bool L=Side<0;
@@ -185,7 +193,6 @@ namespace
                 const float Toe=FMath::Lerp(P.FootPitch[I]-P.Airborne*(L?9:25)-60*Low+37*P.Slide,Wall.Pitch[I],Up);
                 Pair(Thigh,Shin,Foot,Ankle,Pole,Turn(Toe,P.FootYaw[I]+Side*(4.5f+4*Crouch+11*Low-3*Run),0));
                 const float Swing=-Side*CounterBeat*Forward;
-                Carry(Clav,Turn(3.5f*Step*Swing,Side*1.5f*P.Carry*(1-Run)-2.7f*Run*CounterBeat));
                 const FVector Shoulder=Base(Arm).GetLocation();
                 const float Holding=(P.bField?0.f:P.Carry)*(Side*P.HandSide>0?1.f:0.f)*(1-Up)*(1-Run)*(1-P.Airborne);
                 const float Beat=-Side*FMath::Cos(Cycle+.18f)*Forward;
@@ -221,7 +228,7 @@ namespace
                     const float Along=32+Focused*4-7.8f*Travel-3*P.Interact-7*Handoff-2.55f*P.Emit;
                     const float Across=(11-7.8f*Focused+4.3f*Travel)*(1-Handoff);
                     const FVector Origin=World[Chest].GetLocation()+FVector(0,5.2*Reach+6*P.Lean,16.5f-10*Low-4.6*P.Slide);
-                    auto Pivot=Origin+Axis.RotateVector(FVector(Along,P.HandSide*Across,-.25f+
+                    auto Pivot=Origin+Axis.RotateVector(FVector(Along,P.GripSide()*Across,-.25f+
                         5.2f*Focused+Breath*.46f-2.f*P.Guard-2.9f*Travel+K*Step*.63f));
                     // Resolve both hands in the same stabilised view frame as the player.
                     // Keep the spine and shoulders in the world, including while low.
@@ -240,18 +247,28 @@ namespace
                         float ForwardReach=FMath::Lerp(FMath::Lerp(24.2f,FRidgePose::ViewReach,ADS)+1.45f*RaiseArc-
                             6*Travel,23.5f-1.1f*P.CarryWeight(),Exchange)-5*Handoff-2*P.Emit-7*P.Crowded;
                         const FVector RayStart=Eye+Axis.RotateVector(FVector(
-                            0,P.HandSide*SideOffset,-Drop+Breath*.2f*(1-ADS)+K*CycleBob));
-                        if(ADS>.001f&&Device)
+                            0,P.GripSide()*SideOffset,-Drop+Breath*.2f*(1-ADS)+K*CycleBob));
+                        if(Exchange<1.f&&P.DrawWeight()<.01f)
                         {
-                            // In a low pose the rigid arm can run out of reach. Move
-                            // along the view axis before solving the elbow, never
-                            // shorten the line diagonally or stretch either bone.
-                            const double Radius=FVector::Distance(Rest[Arm].GetLocation(),Rest[Elbow].GetLocation())+
-                                FVector::Distance(Rest[Elbow].GetLocation(),Rest[Hand].GetLocation())-.18;
-                            const auto OffsetToShoulder=Axis.UnrotateVector(Shoulder-RayStart);
-                            const double AlongLimit=OffsetToShoulder.X+FMath::Sqrt(FMath::Max(0.,Radius*Radius-
-                                FMath::Square(OffsetToShoulder.Y)-FMath::Square(OffsetToShoulder.Z)));
-                            ForwardReach=FMath::Lerp(ForwardReach,FMath::Clamp(float(AlongLimit),13.f,FMath::Max(13.f,ForwardReach)),ADS);
+                            // The camera, both wrists and the rendered model must
+                            // share one frame. Shorten reach along the viewing line
+                            // before IK, including while prone and on the left.
+                            const auto Anchor=RayStart+Axis.RotateVector(P.HandOffset());
+                            double MaxReach=ForwardReach;
+                            for(int SideId:{-1,1})
+                            {
+                                if(SideId*P.HandSide<0&&(P.Single>.2f||P.Cast>.2f||P.Interact>.35f))continue;
+                                const int A=Id(SideId<0?TEXT("Arm_L"):TEXT("Arm_R"));
+                                const int B=Id(SideId<0?TEXT("Forearm_L"):TEXT("Forearm_R"));
+                                const int C=Id(SideId<0?TEXT("Hand_L"):TEXT("Hand_R"));
+                                if(A<0||B<0||C<0)continue;
+                                const double Radius=FVector::Dist(Rest[A].GetLocation(),Rest[B].GetLocation())+
+                                    FVector::Dist(Rest[B].GetLocation(),Rest[C].GetLocation())-.5;
+                                const auto Local=Axis.UnrotateVector(Base(A).GetLocation()-Anchor)-P.GripTarget(SideId);
+                                const double Span=Radius*Radius-Local.Y*Local.Y-Local.Z*Local.Z;
+                                MaxReach=FMath::Min(MaxReach,Local.X+FMath::Sqrt(FMath::Max(0.,Span)));
+                            }
+                            ForwardReach=FMath::Lerp(ForwardReach,FMath::Max(4.f,float(MaxReach)),1.f-Exchange);
                         }
                         const auto ViewPose=RayStart+Axis.GetAxisX()*ForwardReach;
                         Pivot=FMath::Lerp(Pivot,ViewPose,1.f-Ease(P.Slide));
@@ -263,7 +280,8 @@ namespace
                             Pivot=FMath::Lerp(Pivot,Target,Exchange*(1.f-P.Crowded)*(1.f-Ease(P.Slide)));
                         }
                     }
-                    auto BraceAt=Pivot+Axis.RotateVector(P.HandOffset()+FVector(10.8,-P.HandSide*5.28f,1.18));
+                    const auto Handle=Pivot+Axis.RotateVector(P.HandOffset());
+                    auto BraceAt=Handle+Axis.RotateVector(P.GripTarget(Side));
                     if(P.HandContact()>0.f)
                     {
                         const auto Target=Pivot+Axis.RotateVector(P.HandOffset()+
@@ -272,7 +290,7 @@ namespace
                         BraceAt=FMath::Lerp(BraceAt,Target,Blend)+
                             Axis.RotateVector(FVector(0,-P.HandSide*3.2,-3.4))*double(4*Blend*(1-Blend));
                     }
-                    const auto Passing=FMath::Lerp(Device?Pivot:BraceAt,Device?BraceAt:Pivot,Ease(P.SwitchHands));
+                    const auto Passing=Device?Handle+Axis.RotateVector(P.GripTarget(Side)):BraceAt;
                     const auto ReachTo=Shoulder+FVector(38,Side*6,-17);
                     auto CarryAt=Device?Passing:FMath::Lerp(Passing,ReachTo,P.Interact*.92f);
                     if(!Device)
@@ -304,7 +322,7 @@ namespace
                     const FQuat Main=Turn(75,-Side,.2f*Side);
                     const FQuat Other=FQuat::Slerp(Turn(3,Side*49,Side*103),
                         P.MagazineMotion().GetRotation()*Turn(77,-Side*4,-Side*5),P.HandContact());
-                    const auto GripRotation=FQuat::Slerp(Device?Main:Other,Device?Other:Main,Ease(P.SwitchHands));
+                    const auto GripRotation=FQuat::Slerp(Other,Main,P.MainContact(Side));
                     Wrist=FQuat::Slerp(Wrist,P.LinkRotation.Quaternion()*GripRotation,
                         Present*(Device?1.f:1.f-Ease(FMath::Max(P.Single,P.Cast))));
                 }
@@ -348,16 +366,15 @@ void USilverMotion::DestroyAnimInstanceProxy(FAnimInstanceProxy* Proxy){delete s
 void FRidgePose::PoseGloves(USkeletalMeshComponent* Body)const
 {
     const float Holding=bField?Ease(Carry)*(1.f-Ease(Up)):0.f;
-    const float Passing=Ease(SwitchHands);
-    const float LeftHand=HandSide<0?1.f-Passing:Passing;
+    const float LeftHand=MainContact(-1),RightHand=MainContact(1);
     const float Gather=HandContact();
     const float SupportGrip=Holding*(1.f-Ease(FMath::Max(Single,Cast)))*(1.f-.94f*DeskReach)*(1.f-.68f*Interact);
     const float Taking=SupportGrip*Gather;
     const float Rest=SupportGrip*(1.f-Gather);
     Body->SetMorphTarget(TEXT("Grip_L"),FMath::Lerp(Taking,Holding,LeftHand));
-    Body->SetMorphTarget(TEXT("Grip_R"),FMath::Lerp(Holding,Taking,LeftHand));
+    Body->SetMorphTarget(TEXT("Grip_R"),FMath::Lerp(Taking,Holding,RightHand));
     Body->SetMorphTarget(TEXT("Cup_L"),Rest*(1.f-LeftHand));
-    Body->SetMorphTarget(TEXT("Cup_R"),Rest*LeftHand);
+    Body->SetMorphTarget(TEXT("Cup_R"),Rest*(1.f-RightHand));
 }
 
 void ARidgeCharacter::UpdatePose(float Dt)
@@ -433,9 +450,9 @@ void ARidgeCharacter::UpdatePose(float Dt)
     P.bPack=(bFieldRunner||bFitting)?bWearingPack:GetWorld()->GetMapName().EndsWith(TEXT("Ridge06"));
     // Honour H after the current transfer, without teleporting either hand.
     const float Chosen=P.ReloadPhase>=0.f||P.DrawPhase>=0.f?P.HandSide:B&&B->bLeftHand?-1.f:1.f;
-    if(P.HandSide!=Chosen&&P.Carry>.4f)P.SwitchHands=1.f;
+    if(P.HandSide!=Chosen&&P.Carry>.4f)P.SwitchHands=1.f-P.SwitchHands;
     P.HandSide=Chosen;
-    P.SwitchHands=Change(P.SwitchHands,0,Dt,.29f);
+    P.SwitchHands=Change(P.SwitchHands,0,Dt,.39f);
     P.Carry=Change(P.Carry,B&&B->bScanner?1:0,Dt,.26f);
     const bool Focused=P.DrawPhase<0.f&&bClose&&P.bField&&B&&B->bScanner&&!Transit.IsBusy()&&
         (P.ReloadPhase<0.f||P.ReloadPhase>.91f);
@@ -464,11 +481,12 @@ void ARidgeCharacter::UpdatePose(float Dt)
     const float ReachAcross=Bell(P.SwitchHands);
     const float HandBreath=FMath::Sin(P.IdleTime*2.05f);
     const float ViewTilt=float(AimHeading().Pitch);
+    P.LowerLook=P.bEyePose?FMath::SmoothStep(14.f,70.f,-ViewTilt)*P.Carry:0.f;
     const float LinkTilt=P.bEyePose?FMath::Lerp(ViewTilt,FMath::Clamp(ViewTilt,-66.f,68.f),Rest):FMath::Clamp(ViewTilt,-66.f,68.f);
     P.LinkRotation=FRotator(LinkTilt+19.6f*Exchange-2.2f*Transfer+1.45f*Lift
         -Rest*(3.6f+17*Motion+1.4f*P.Stride)-15*P.Interact+P.Emit*(2.4f+3.8f*P.Single)+HandBreath*.25f*Rest-15*P.Guard-18*P.Cast-26*P.Crowded,
         P.LookYaw-P.GripSide()*((23*Motion+13*P.Interact)*Rest+40*P.Crowded+9*P.Single+20*Exchange+2.45f*Lift),
-        -P.GripSide()*((2.f+12*Motion)*Rest+8*P.Single+12*P.Crowded+5*Lift-27.f*Exchange-4.f*Transfer)-6*ReachAcross+P.Lean*(4.2f+.8f*Rest));
+        -P.GripSide()*((2.f+12*Motion)*Rest+8*P.Single+12*P.Crowded+5*Lift-27.f*Exchange-4.f*Transfer)-6*ReachAcross*P.GripSide()+P.Lean*(4.2f+.8f*Rest));
     const float Draw=P.DrawWeight();
     P.LinkRotation.Pitch-=Draw*53.f;
     P.LinkRotation.Yaw-=Draw*P.HandSide*31.f;

@@ -11,6 +11,7 @@ int32 FFogCache::StockCount(int32 K)const
     int32 N=IsGear(K)&&Rank(SlotOf(K))==GradeOf(K);
     for(int32 T:Contents)N+=T==K;
     for(int32 T:Extras)N+=T==K;
+    if(FallenId>=0)for(int32 T:Rating.Pouches)N+=T==K;
     return N;
 }
 TArray<int32> FFogCache::Picks()const
@@ -19,6 +20,7 @@ TArray<int32> FFogCache::Picks()const
     for(int K:Contents)All.AddUnique(K);
     for(int I=0;I<FogStore::Slots;++I)if(Rank(I))All.AddUnique(FogStore::Kind(I,Rank(I)));
     for(int K:Extras)All.AddUnique(K);
+    if(FallenId>=0)for(int K:Rating.Pouches)All.AddUnique(K);
     return All;
 }
 
@@ -193,9 +195,15 @@ bool AFogRun::CollectExtra(int32 NodeId,int32 K,bool Wear,const FFogTile* Select
         W.Body->Transit.IsBusy()||W.Activity!=EFogActivity::None||Near(W)!=NodeId)return false;
     const int Index=IsGear(K)?SlotOf(K):-1;
     if(Selected&&Selected->Kind!=K)return false;
-    const bool Mounted=Index>=0&&C->Rank(Index)==GradeOf(K)&&(!Selected||C->Rating.Details[Index]==Selected->State);
+    const bool OnBody=C->FallenId>=0&&Selected;
+    const bool InPocket=OnBody&&Selected->Cell<=FFogCache::FirstPocket;
+    const int Source=InPocket?FFogCache::FirstPocket-Selected->Cell:INDEX_NONE;
+    if(InPocket&&(!C->Rating.Pouches.IsValidIndex(Source)||C->Rating.Pouches[Source]!=K||
+        !Selected->State.Plain()||!PocketItem(K)))return false;
+    const bool Mounted=Index>=0&&(!OnBody||Selected->Cell==INDEX_NONE)&&C->Rank(Index)==GradeOf(K)&&
+        (!Selected||C->Rating.Details[Index]==Selected->State);
     const auto Spec=Selected?Selected->State:Mounted?C->Rating.Details[Index]:C->PeekExtra(K);
-    if(!Mounted&&!C->HasExtra(K,Spec))return false;
+    if(!InPocket&&!Mounted&&!C->HasExtra(K,Spec))return false;
     if(Wear&&Index>=0&&((Index==Primary&&!W.Worn.Rank[OtherPrimary])||W.Worn.Rank[Index]!=GradeOf(K)||W.Worn.Details[Index]!=Spec)&&!(Index==Safe&&W.Worn.Rank[Safe]))
         return ChangeWear(K,NodeId,false,INDEX_NONE,nullptr,false,Selected);
     const bool Quick=Wear&&ReadyAmmo(W,K,Pocket);
@@ -215,7 +223,9 @@ bool AFogRun::CollectExtra(int32 NodeId,int32 K,bool Wear,const FFogTile* Select
         else W.Spares.Add(K);
         W.Layout=MoveTemp(Trial.Tiles);
     }
-    if(Mounted){C->Equipment&=~(1<<Index);C->Rating.Details[Index]={};}else C->RemoveExtra(K,&Spec);
+    if(InPocket)C->Rating.RemovePocket(Source);
+    else if(Mounted){C->Equipment&=~(1<<Index);C->Rating.Details[Index]={};}
+    else C->RemoveExtra(K,&Spec);
     if(Quick&&W.bEquipped&&!W.bMagazine)LoadMag(W);
     ApplyCargo(W);
     if(auto* P=Node(NodeId))P->ShowStock(*C,NodeId>=Fog::FirstDrop&&!C->bSupply);

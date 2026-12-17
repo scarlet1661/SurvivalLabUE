@@ -362,15 +362,17 @@ FTransform FRidgePose::MagazineMotion()const
 FTransform FRidgePose::AccessoryTransform(const USkeletalMeshComponent* Body,const FQuat& Orientation)const
 {
     const bool LeftHand=HandSide<0;
-    const auto NearWrist=Body->GetSocketLocation(LeftHand?TEXT("Hand_L"):TEXT("Hand_R"));
-    FVector Wrist=NearWrist;
-    if(SwitchHands>0)
-    {
-        const auto OldWrist=Body->GetSocketLocation(LeftHand?TEXT("Hand_R"):TEXT("Hand_L"));
-        Wrist=FMath::Lerp(NearWrist,OldWrist,FMath::SmoothStep(0.f,1.f,SwitchHands));
-    }
     const FQuat Q=Orientation*LinkRotation.Quaternion();
-    return FTransform(Q,Wrist+Q.RotateVector(HandOffset()));
+    auto FromPalm=[&](int Side)
+    {
+        const auto Wrist=Body->GetSocketLocation(Side<0?TEXT("Hand_L"):TEXT("Hand_R"));
+        return Wrist-Q.RotateVector(GripTarget(Side));
+    };
+    const int Active=LeftHand?-1:1;
+    auto Origin=FromPalm(Active);
+    if(SwitchHands>0)
+        Origin=FMath::Lerp(Origin,FromPalm(-Active),FMath::SmoothStep(.33f,.67f,SwitchHands));
+    return FTransform(Q,Origin);
 }
 FVector ARidgeCharacter::SignalPoint()const
 {

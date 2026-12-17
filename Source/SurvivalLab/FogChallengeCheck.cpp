@@ -40,6 +40,7 @@ bool ARidgeController::GetBenchKit()
     if(Me.Activity==EFogActivity::Search)return false;
     const bool OK=Cache&&Cache->bSearched&&Run->EquipFound(0,Fog::FieldSet)&&
         Me.bHasPack&&Me.bEquipped&&Ch->Pack()->bScanner&&!Cache->Equipment;
+    if(Page==EFogPage::Transfer)Hotkey(EKeys::G);
     Move(AfterPickup.GetValue());
     AfterPickup.Reset();
     Require(OK,TEXT("field equipment recovered from a completed search"));

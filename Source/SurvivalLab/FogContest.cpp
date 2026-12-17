@@ -330,6 +330,14 @@ void AFogRun::Tag(int32 Victim,int32 From,EFogZone Zone,int32 Family,int32 Ratin
     }
     if(Target.Link<=0)
     {
+        if(Victim!=0&&Target.Body.IsValid())
+        {
+            const FVector Source=Author.Body.IsValid()?Author.Body->FootPoint():Author.LastSafe;
+            const auto& Effect=FogStore::Series(Family);
+            const auto Direction=(Target.Body->FootPoint()-Source).GetSafeNormal2D();
+            const double Strength=FMath::Clamp((Effect.Damage+.5*Effect.Penetration)*4.2,65.,210.);
+            Target.FallPush=Direction*Strength;
+        }
         ++Author.Tags;
         if((Style==INDEX_NONE?Author.Worn.RifleStyle():Style)==2)Author.MarkedTags=FMath::Min(3,Author.MarkedTags+1);
         if(From==0){S.RecentBreak=S.Elapsed;if(Local&&Local->DebugField())Notify(0,S.NameOf(Victim)+TEXT(" 已倒下。"));}

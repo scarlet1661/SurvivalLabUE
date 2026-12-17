@@ -359,7 +359,8 @@ void ARidgeController::CareerBench()
         if(Stage==1){Press(EKeys::F);Advance(); return;}
         if(Stage==2&&Elapsed>.96f)
         {
-            Press(EKeys::G);Advance(20);return;
+            if(!Guard(Page==EFogPage::Transfer,TEXT("immediate inspection stays open")))return;
+            Advance(20);return;
         }
         if(Stage==20)
         {
@@ -375,10 +376,18 @@ void ARidgeController::CareerBench()
                 L.Credits==6860&&L.Revision==5&&L.Modules[0]==0,
                 TEXT("formal run consumes exactly one module and one fee for +5 slots / +3 kg")))return;
             V->SampleCount=Bin->Contents.Num();
-            // Transfer opens on the actual first item. Walk the menu one
-            // tick at a time until the stamp row is selected.
-            if(!Guard(Choice>=0&&Choice<Fog::Slots,TEXT("transfer starts on a valid slot")))return;
-            for(int I=0;I<(1-Choice+Fog::Slots)%Fog::Slots;++I)Press(EKeys::Down);
+            if(!Guard(SearchPick<0&&Choice<0,TEXT("nothing selected automatically after equipping")))return;
+            Press(EKeys::Down);Advance(2001);return;
+        }
+        if(Stage==2001)
+        {
+            auto* Source=S.Cache(0);
+            const auto Grid=Source->Shelf(Run->MailAt(0));
+            if(!Guard(SearchPick==0&&Grid.Tiles.IsValidIndex(0)&&Choice==Grid.Tiles[0].Kind,
+                TEXT("first explicit selection uses the actual first item")))return;
+            const int At=Grid.Tiles.IndexOfByPredicate([](const FFogTile& T){return T.Kind==1;});
+            if(!Guard(At>=0,TEXT("a selectable physical stamp is present")))return;
+            for(int I=0;I<At;++I)Press(EKeys::Down);
             Advance(21);return;
         }
         if(Stage==21)
@@ -403,7 +412,8 @@ void ARidgeController::CareerBench()
             const auto* Bin=S.Cache(0);
             if(!Guard(!W.Count(1)&&Bin&&Bin->Contents.Num()==V->SampleCount&&Bin->Returned.Contains(1),
                 TEXT("stowing preserves quantity and marks returned items")))return;
-            Press(EKeys::F);Advance(31);return;
+            if(!Guard(PackCaseForBench(),TEXT("each returned item taken separately")))return;
+            Advance(31);return;
         }
         if(Stage==31)
         {
@@ -413,7 +423,7 @@ void ARidgeController::CareerBench()
             bool Empty=Node&&!Node->Inserts.IsEmpty();
             if(Node)for(const auto& Part:Node->Inserts)Empty&=!Part->IsVisible();
             Require(W.Cargo.Num()==V->SampleCount&&W.CountAreas()==1&&Bin->Contents.IsEmpty()&&
-                Bin->Returned.IsEmpty()&&Empty,TEXT("take all hides the last insert without double counting a district"));
+                Bin->Returned.IsEmpty()&&Empty,TEXT("last selection hides the last insert without double counting a district"));
             Press(EKeys::Tab);Advance(310);return;
         }
         if(Stage==310)
@@ -438,7 +448,8 @@ void ARidgeController::CareerBench()
         if(Stage==5){Press(EKeys::F);Advance();return;}
         if(Stage==6&&Elapsed>.95f)
         {
-            Press(EKeys::F);Advance(60);return;
+            if(!Guard(PackCaseForBench(),TEXT("each second case item taken separately")))return;
+            Advance(60);return;
         }
         if(Stage==60)
         {

@@ -112,6 +112,15 @@ void ARidgeController::MoveFitDrag(FVector2D At,bool Release)
                 }
             }
             else if(Page==EFogPage::Health)MarkCare(PendingPin);
+            else if(Page==EFogPage::Inventory&&FMath::IsWithin(PendingPin,0,FogStore::WearSlots))
+            {
+                if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().Runners.IsEmpty())
+                {
+                    const int Tier=Run->Player().Worn.Rank[PendingPin];
+                    PickRow(Tier>0?FogStore::Kind(PendingPin,Tier):INDEX_NONE);
+                    WearPick=PendingPin;MessageEnd=0;
+                }
+            }
             else PickRow(PendingPin);
         }
     }
