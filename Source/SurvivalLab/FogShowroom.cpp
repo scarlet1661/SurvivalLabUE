@@ -352,8 +352,9 @@ void ARidgeHUD::TryView(int32 SampleId,int32 VariantId,float X,float Y,float W,f
         for(const auto* PartName:{TEXT("AlpineSky"),TEXT("TransferGround"),TEXT("ExchangeHalls"),
             TEXT("NorthFreight"),TEXT("NorthTransit"),TEXT("NorthRail")})
             Piece(Studio,TryLens,PartName,Origin);
-        Piece(Studio,TryLens,TEXT("NorthCase"),Origin+FVector(-4090,0,0));
-        Piece(Studio,TryLens,TEXT("NorthLid"),Origin+FVector(-4090,0,58));
+        const FVector BoxAt=Origin+FVector(-4090,0,0);
+        Piece(Studio,TryLens,TEXT("NorthCase"),BoxAt);
+        Piece(Studio,TryLens,TEXT("NorthLid"),BoxAt+FVector(32,0,58));
         TryObject=Piece(Studio,TryLens,Names[SampleId],Eye+FVector(FRidgePose::ViewReach+FRidgePose::HandLead,0,-FRidgePose::DisplayHeight));
     }
     if(!TryObject||!TryLens->TextureTarget)return;

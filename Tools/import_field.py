@@ -26,6 +26,7 @@ if only:
     if only not in names and only!='SM_LineLink':raise ValueError('No such scene mesh: '+only)
     names=[only]
 jobs=[]
+changed=set()
 for name in names:
     here=base+'/Field/'+name
     if lib.does_asset_exist(here) and os.environ.get('RIDGE_REIMPORT')!='1':continue
@@ -40,6 +41,12 @@ for name in names:
         normal_import_method=u.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS)
     put(task,options=ui,factory=u.FbxFactory())
     jobs.append(task)
+    changed.add(name)
+case_parts=changed.intersection(('SM_NorthCase','SM_NorthLid'))
+if case_parts:
+    editor=u.get_editor_subsystem(u.StaticMeshEditorSubsystem)
+    if not editor:
+        raise RuntimeError('Case LODs require the offscreen editor with -ExecutePythonScript, not a commandlet')
 if jobs:tools.import_asset_tasks(jobs)
 for name in names:
     asset=load('Field/'+name)
@@ -50,5 +57,15 @@ for name in names:
         key=str(i.get_editor_property('material_slot_name'))
         mat='Trail/M_Trail_'+key if data.get('layers') else 'Materials/M_'+key
         asset.set_material(idx,load(mat))
+    if name in case_parts:
+        # Repeated 35 times on both maps. Preserve the real handle at arm's length.
+        levels=[(1.,1.),(.46,.27),(.16,.12),(.057,.050)]
+        options=put(u.StaticMeshReductionOptions(),auto_compute_lod_screen_size=False,
+                    reduction_settings=[put(u.StaticMeshReductionSettings(),percent_triangles=ratio,screen_size=size)
+                                        for ratio,size in levels])
+        assert editor.set_lods(asset,options)==len(levels),name
+        counts=[editor.get_number_verts(asset,n) for n in range(len(levels))]
+        log('FIELD_CASE_LODS',name,counts,editor.get_lod_screen_sizes(asset))
+        assert all(a>b>0 for a,b in zip(counts,counts[1:])),counts
     assert lib.save_loaded_asset(asset,False)
 log('FIELD_IMPORT_OK',len(names))

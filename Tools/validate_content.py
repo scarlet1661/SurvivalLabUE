@@ -46,6 +46,19 @@ for source in sorted(content.rglob("*.uasset")):
             assert sections=={"Water"},sections
         if source.stem=="SM_Forest":
             assert sections=={"Fir","Needles","Peak","Rush","Wood"},sections
+        if source.stem in ("SM_NorthCase","SM_NorthLid"):
+            lid=source.stem=="SM_NorthLid"
+            assert sections==({"Enamel","Rubber","Glow"} if lid else {"Enamel","Rubber"}),sections
+            bounds=obj.get_bounds()
+            real=(bounds.origin.x,bounds.origin.z,bounds.box_extent.x,bounds.box_extent.y,bounds.box_extent.z)
+            target=(-32.26,3.93,33.72,46.98,9.73) if lid else (0.,29.96,33.95,46.95,29.46)
+            assert all(abs(a-b)<.2 for a,b in zip(real,target)),(short,real)
+            assert meshes.get_lod_count(obj)==4,short
+            counts=[meshes.get_number_verts(obj,n) for n in range(4)]
+            screens=meshes.get_lod_screen_sizes(obj)
+            assert all(a>b>0 for a,b in zip(counts,counts[1:])) and counts[-1]<.1*counts[0],counts
+            assert len(screens)==4 and all(abs(a-b)<.001 for a,b in zip(screens,(1.,.27,.12,.05))),screens
+            u.log("[Ridge] GRIP_LODS "+short+" "+str(counts))
         if source.stem=="SM_TransferGround":
             assert {"RoadPaint","Dirt","Asphalt","Water"}<=sections,sections
         u.log("[Ridge] MESH "+source.stem+" "+str(vertices)+" "+" ".join(sorted(sections)))

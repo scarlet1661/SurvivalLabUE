@@ -224,8 +224,8 @@ void ARidgeController::FieldKitBench()
             if(!Test(Lights==2&&Breakers==2,TEXT("both approaches issue finite castables")))return;
         }
         if(!Mesh||!Mesh->GetStaticMesh()){Test(false,TEXT("weathered mesh present"));return;}
-        const int View=Stage/5;
-        const int Phase=Stage%5;
+        const int View=Stage/7;
+        const int Phase=Stage%7;
         const FVector Start(-4440,-60,160);
         const FVector Eye=View==0?Start:Basin?FVector(-130,-420,160):FVector(-2290,-330,160);
         const FRotator Angle=View==0?FRotator(-1,Basin?10.4:7.7,0):Basin?FRotator(1,-140,0):FRotator(11.5,22.9,0);
@@ -270,7 +270,30 @@ void ARidgeController::FieldKitBench()
             Advance();return;
         }
         if(Elapsed<.35f)return;
-        TakeFrame(Prefix+TEXT("hold"));
+        // Compare normal distance selection against the same untouched eye,
+        // framing and lights with all the near meshes. Only this fixture forces LOD.
+        if(Phase==4)TakeFrame(Prefix+TEXT("hold"));
+        if(Phase==5)TakeFrame(Prefix+TEXT("detail"));
+        if(Phase==4||Phase==5)
+        {
+            int Valid=0;
+            for(int Id=0;Id<35;++Id)
+            {
+                auto* Crate=Run->Node(Id);
+                if(!Crate||!Crate->Lid||!Crate->Frame||
+                   !Crate->Lid->GetRelativeLocation().Equals(FVector(32,0,58),.05))continue;
+                for(auto* Part:{Crate->Frame.Get(),Crate->Lid.Get()})
+                {
+                    const UStaticMesh* Shape=Part->GetStaticMesh();
+                    if(!Shape||Shape->GetNumLODs()!=4)continue;
+                    Part->SetForcedLodModel(Phase==4?1:0);
+                    if(Part->GetForcedLodModel()==(Phase==4?1:0))++Valid;
+                }
+            }
+            if(!Test(Valid==70&&FVector::Dist(Ch->LastCam,KitOrigin)<4.,
+                FString::Printf(TEXT("hinged field parts with four LODs %d/70 forced=%d"),Valid,int(Phase==4))))return;
+            Advance();return;
+        }
         if(View==1){EndBench();return;}
         Advance();return;
     }
