@@ -180,6 +180,76 @@ namespace
                 const float Swing=-Side*CounterBeat*Forward;
                 Carry(Clavicle,Turn(3.5f*Step*Swing+Relax*Breath*1.35f,Side*1.5f*P.Carry*(1-Run)-2.7f*Run*CounterBeat+.54f*Shift));
             }
+            // Pair() clamps each wrist on its own. When two hands share one prop and
+            // only one of them is cut short, the thumb leaves the round and the prop
+            // slides in the palm. Bring the shared origin into both arms first.
+            FVector ArmRoot[2];
+            double ArmSpan[2];
+            FVector WeaponPalms[2];
+            for(int I=0;I<2;++I)
+            {
+                const int A=Id(I?TEXT("Arm_R"):TEXT("Arm_L")),B=Id(I?TEXT("Forearm_R"):TEXT("Forearm_L")),C=Id(I?TEXT("Hand_R"):TEXT("Hand_L"));
+                if(A<0||B<0||C<0)return true;
+                ArmRoot[I]=Base(A).GetLocation();
+                ArmSpan[I]=FVector::Dist(Rest[A].GetLocation(),Rest[B].GetLocation())+
+                    FVector::Dist(Rest[B].GetLocation(),Rest[C].GetLocation())-.5;
+                const int GripSide=I?1:-1;
+                WeaponPalms[I]=P.GripTarget(GripSide);
+                if(GripSide*P.HandSide<0&&P.HandContact()>0.f)
+                {
+                    const float Touch=P.HandContact();
+                    WeaponPalms[I]=FMath::Lerp(WeaponPalms[I],P.MagazineMotion().TransformPosition(P.MagazinePalm()),Touch)+
+                        FVector(0,-P.HandSide*3.2,-3.4)*double(4*Touch*(1-Touch));
+                }
+            }
+            const auto WithinArms=[&](FVector Shared,const FVector& Left,const FVector& Right)
+            {
+                // Working hand first, so a left-handed solve mirrors a right-handed one.
+                bool Moved=false;
+                for(int N=0;N<24;++N)
+                {
+                    const int I=(N&1)^(P.HandSide>0?1:0);
+                    const FVector Line=Shared+(I?Right:Left)-ArmRoot[I];
+                    if(Line.SizeSquared()>ArmSpan[I]*ArmSpan[I])
+                    {
+                        Shared-=Line*(1.-ArmSpan[I]/Line.Size());
+                        Moved=true;
+                    }
+                    if(N&1)
+                    {
+                        if(!Moved)break;
+                        Moved=false;
+                    }
+                }
+                return Shared;
+            };
+            FVector PressBase=FVector::ZeroVector;
+            if(P.PressHand>0.f||P.PressHold>0.f)
+            {
+                const auto Facing=P.PackingFacing();
+                const auto EyeAt=P.LocalEye(HeadBase);
+                const auto HeadFrame=FRotator(.79f*FMath::Clamp(P.WorkPitch,-38.f,33.f),.68f*P.WorkYaw,0).Quaternion();
+                // Keep the sightline open. The support arm yields a little to
+                // each stroke, then resets its grip when the other hand leaves.
+                const FVector Ahead=HeadFrame.RotateVector(FVector(
+                    41.8-2.4*Crouch-3.*Low+.56*P.BatchShift-.45*P.Pressure(),
+                    -P.HandSide*(4.75+.64*P.BatchShift+1.54*P.ReturnPocket),
+                    -18.25+1.35*Low+.25*Breath-.48*P.Pressure()-.93*P.ReturnPocket));
+                const FVector Working=Facing.RotateVector(P.FeedPoint())-P.WorkingTurn().RotateVector(P.ThumbPad());
+                const FVector Holding=Facing.RotateVector(P.SupportOffset());
+                const FVector Wrists[2]={P.HandSide>0?Holding:Working,P.HandSide>0?Working:Holding};
+                // First along the line of sight, so the work keeps its place on
+                // screen, then whatever sideways remainder the arms still need.
+                double Near=1.;
+                for(int I=0;I<2;++I)
+                {
+                    const FVector From=EyeAt+Wrists[I]-ArmRoot[I];
+                    const double Square=Ahead|Ahead,Half=From|Ahead;
+                    const double Root=Half*Half-Square*((From|From)-ArmSpan[I]*ArmSpan[I]);
+                    Near=FMath::Min(Near,Root>0.?(FMath::Sqrt(Root)-Half)/Square:0.);
+                }
+                PressBase=WithinArms(EyeAt+Ahead*FMath::Max(.7,Near),Wrists[0],Wrists[1]);
+            }
             for(int Side:{-1,1})
             {
                 const bool L=Side<0;
@@ -282,13 +352,9 @@ namespace
                             for(int SideId:{-1,1})
                             {
                                 if(SideId*P.HandSide<0&&(P.Single>.2f||P.Cast>.2f||P.Interact>.35f))continue;
-                                const int A=Id(SideId<0?TEXT("Arm_L"):TEXT("Arm_R"));
-                                const int B=Id(SideId<0?TEXT("Forearm_L"):TEXT("Forearm_R"));
-                                const int C=Id(SideId<0?TEXT("Hand_L"):TEXT("Hand_R"));
-                                if(A<0||B<0||C<0)continue;
-                                const double Radius=FVector::Dist(Rest[A].GetLocation(),Rest[B].GetLocation())+
-                                    FVector::Dist(Rest[B].GetLocation(),Rest[C].GetLocation())-.5;
-                                const auto Local=Axis.UnrotateVector(Base(A).GetLocation()-Anchor)-P.GripTarget(SideId);
+                                const int ArmIndex=SideId<0?0:1;
+                                const double Radius=ArmSpan[ArmIndex];
+                                const auto Local=Axis.UnrotateVector(ArmRoot[ArmIndex]-Anchor)-P.GripTarget(SideId);
                                 const double Span=Radius*Radius-Local.Y*Local.Y-Local.Z*Local.Z;
                                 MaxReach=FMath::Min(MaxReach,Local.X+FMath::Sqrt(FMath::Max(0.,Span)));
                             }
@@ -304,17 +370,17 @@ namespace
                             Pivot=FMath::Lerp(Pivot,Target,Exchange*(1.f-P.Crowded)*(1.f-Ease(P.Slide)));
                         }
                     }
-                    const auto Handle=Pivot+Axis.RotateVector(P.HandOffset());
-                    auto BraceAt=Handle+Axis.RotateVector(P.GripTarget(Side));
-                    if(P.HandContact()>0.f)
+                    if(Exchange>0.f)
                     {
-                        const auto Target=Pivot+Axis.RotateVector(P.HandOffset()+
-                            P.MagazineMotion().TransformPosition(P.MagazinePalm()));
-                        const float Blend=P.HandContact();
-                        BraceAt=FMath::Lerp(BraceAt,Target,Blend)+
-                            Axis.RotateVector(FVector(0,-P.HandSide*3.2,-3.4))*double(4*Blend*(1-Blend));
+                        // The same rule while the magazine changes hands. Both
+                        // palms and the rendered prop move by one correction.
+                        const auto LeftReach=Axis.RotateVector(P.HandOffset()+WeaponPalms[0]);
+                        const auto RightReach=Axis.RotateVector(P.HandOffset()+WeaponPalms[1]);
+                        Pivot=FMath::Lerp(Pivot,WithinArms(Pivot,LeftReach,RightReach),
+                            FMath::SmoothStep(0.f,.08f,Exchange)*(1.f-Ease(P.Slide)));
                     }
-                    const auto Passing=Device?Handle+Axis.RotateVector(P.GripTarget(Side)):BraceAt;
+                    const auto Handle=Pivot+Axis.RotateVector(P.HandOffset());
+                    const auto Passing=Handle+Axis.RotateVector(WeaponPalms[I]);
                     const auto ReachTo=Shoulder+FVector(38,Side*6,-17);
                     auto CarryAt=Device?Passing:FMath::Lerp(Passing,ReachTo,P.Interact*.92f);
                     if(!Device)
@@ -380,14 +446,6 @@ namespace
                 if(HandWork>0.f)
                 {
                     const auto Q=P.PackingFacing();
-                    const auto Eye=P.LocalEye(HeadBase);
-                    const auto HeadFrame=FRotator(.79f*FMath::Clamp(P.WorkPitch,-38.f,33.f),.68f*P.WorkYaw,0).Quaternion();
-                    // Keep the sightline open. The support arm yields a little to
-                    // each stroke, then resets its grip when the other hand leaves.
-                    const FVector PressBase=Eye+HeadFrame.RotateVector(FVector(
-                        41.8-2.4*Crouch-3.*Low+.56*P.BatchShift-.45*P.Pressure(),
-                        -P.HandSide*(4.75+.64*P.BatchShift+1.54*P.ReturnPocket),
-                        -18.25+1.35*Low+.25*Breath-.48*P.Pressure()-.93*P.ReturnPocket));
                     const FQuat TurnHand=Device?P.WorkingTurn():Q*Turn(88,0,0);
                     const FVector To=Device?PressBase+Q.RotateVector(P.FeedPoint())-TurnHand.RotateVector(P.ThumbPad()):
                         PressBase+Q.RotateVector(P.SupportOffset());
@@ -452,6 +510,7 @@ namespace
         }
     };
 }
+const FRidgePose& USilverMotion::EvaluatedPose()const{return GetProxyOnGameThread<FSilverProxy>().P;}
 FAnimInstanceProxy* USilverMotion::CreateAnimInstanceProxy(){return new FSilverProxy(this);}
 void USilverMotion::DestroyAnimInstanceProxy(FAnimInstanceProxy* Proxy){delete static_cast<FSilverProxy*>(Proxy);}
 

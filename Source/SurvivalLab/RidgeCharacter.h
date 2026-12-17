@@ -38,6 +38,8 @@ public:
     // Only used by the non-pawn display stand. Never edits the action pose.
     FRidgePose DisplayPose;
     bool bDisplay06=false;
+    // Game thread only. Post-physics inventory updates can already be one frame ahead.
+    const FRidgePose& EvaluatedPose()const;
     virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;
     virtual void DestroyAnimInstanceProxy(FAnimInstanceProxy* Proxy) override;
 };

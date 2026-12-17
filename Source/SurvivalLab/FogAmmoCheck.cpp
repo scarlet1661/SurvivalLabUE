@@ -43,7 +43,31 @@ void ARidgeController::AmmoBench()
         W.Spares.Reset();Webbing.Pouches=MoveTemp(Items);Webbing.PocketCells=MoveTemp(Cells);
         Run->ApplyCargo(W);
         KitPeak=0;KitMin=999;
-        KitOrigin.X=W.WornMass();KitOrigin.Y=0;
+        KitOrigin.X=W.WornMass();KitOrigin.Y=0;KitOrigin.Z=ProbeOrigin.Z=0;
+    };
+    // The off hand places the rendered magazine. Independently measure
+    // the working thumb on the other solved wrist, including bind rotation.
+    // Read the same animation sample that produced the sockets. The round
+    // clock advances in PostPhysics, after this skeleton was displayed.
+    const auto* Motion=Cast<USilverMotion>(Ch->GetMesh()->GetAnimInstance());
+    if(!Motion){Check(false,TEXT("the player's field animation is live"));return;}
+    const auto& Drawn=Motion->EvaluatedPose();
+    auto MeasurePress=[&]()
+    {
+        if(Drawn.PressHand<=.99f||Drawn.PressHold<=.99f||Drawn.PressBeat<0.f||Drawn.ReturnPocket>=.01f)return;
+        const FName Working=Drawn.HandSide>0?TEXT("Hand_R"):TEXT("Hand_L");
+        const auto* Mesh=Ch->GetMesh();
+        const auto& Ref=Mesh->GetSkinnedAsset()->GetRefSkeleton();
+        const int Wrist=Ref.FindBoneIndex(Working);
+        if(Wrist<0||!Ch->HandMagazine||!Ch->HandMagazine->IsVisible()){KitOrigin.Z=999.;return;}
+        FQuat Bind=FQuat::Identity;
+        for(int I=Wrist;I>=0;I=Ref.GetParentIndex(I))Bind=Ref.GetRefBonePose()[I].GetRotation()*Bind;
+        auto Glove=Mesh->GetSocketTransform(Working);
+        Glove.SetRotation(Glove.GetRotation()*Bind.Inverse());
+        const double Slip=FVector::Dist(Glove.TransformPosition(Drawn.ThumbPad()),
+            Ch->HandMagazine->GetComponentTransform().TransformPosition(Drawn.FeedPoint()));
+        KitOrigin.Z=FMath::Max(KitOrigin.Z,Slip);
+        ++ProbeOrigin.Z;
     };
     const bool Packing=W.Activity==EFogActivity::PackRounds;
     if(Stage==0)
@@ -86,6 +110,7 @@ void ARidgeController::AmmoBench()
         const int Expected=Stage==1?12:10;
         if(Packing)
         {
+            MeasurePress();
             const int Count=Rounds(Job.Mag.Kind);
             const auto& Pass=W.MagPass;
             const int Hand=Pass.bDrawn&&!Pass.bSeated?Count:0;
@@ -165,6 +190,8 @@ void ARidgeController::AmmoBench()
             Webbing.Pouches[0]==Mag&&Webbing.Pouches[1]==Mag&&Webbing.Pouches.Num()==(Stage==1?3:2)&&
             (Stage==3||Webbing.PocketCells.Last()==4),TEXT("exact new shell seated, old shell goes into its cell and packets vanish only when empty")))return;
         if(!Check(KitOrigin.Y<1.,FString::Printf(TEXT("no gap on pickup, travel or return, worst wrist error %.3f cm"),KitOrigin.Y)))return;
+        Require(KitOrigin.Z<=1.&&ProbeOrigin.Z>12,FString::Printf(TEXT("standing hand %d worst thumb distance %.3f cm over %.0f samples"),
+            int(P.HandSide),KitOrigin.Z,ProbeOrigin.Z));
         if(Stage==1){Tap(EKeys::H);Advance();return;}
         Advance(4);return;
     }
@@ -173,7 +200,7 @@ void ARidgeController::AmmoBench()
         if(Elapsed<.48f)return;
         if(W.Charge){Run->Pulse(0);return;}
         if(!Check(P.HandSide<0&&Run->R().Sent==12&&W.Bullets()==10,TEXT("actual use of all twelve leaves ten loose rounds")))return;
-        KitPeak=0;KitOrigin.X=W.WornMass();Tap(EKeys::R);
+        KitPeak=0;KitOrigin.Z=ProbeOrigin.Z=0;KitOrigin.X=W.WornMass();Tap(EKeys::R);
         if(!Check(Job.Goal==10,TEXT("next R uses only remaining ten rounds")))return;
         Advance();return;
     }
@@ -448,7 +475,72 @@ void ARidgeController::AmmoBench()
             Rack->StockCount(Full)==1&&Rival.Worn.Pouches==TArray<int32>{Mag,Mag,Mag}&&
             FMath::Abs(Rival.WornMass()-KitOrigin.X-Mass(Full))<.002,
             TEXT("ready mag taken from the public store seats and returns an empty to that long space")))return;
-        EndBench();return;
+        Subtest=0;Advance();return;
+    }
+    if(Stage>=28&&Stage<=31)
+    {
+        const bool Prone=Subtest>=2;
+        const int TestSide=Subtest%2?1:-1;
+        const auto Stance=Prone?ERidgeStance::Prone:ERidgeStance::Low;
+        const float Pitch=Prone?0.f:25.f;
+        const auto Key=FString::Printf(TEXT("ammo-%s-%s"),Prone?TEXT("prone"):TEXT("low"),TestSide<0?TEXT("L"):TEXT("R"));
+        if(Stage==28)
+        {
+            if(!Check(Ch->SetPosture(Stance,false),TEXT("change actual posture before checking reach")))return;
+            if(TestSide*P.HandSide<0)Tap(EKeys::H);
+            SetControlRotation(FRotator(Pitch,0,0));
+            Advance();return;
+        }
+        if(Stage==29)
+        {
+            if(Elapsed<1.1f)return;
+            if(!Check(Ch->Stance==Stance&&TestSide*P.HandSide>0&&P.SwitchHands<.01f&&FMath::Abs(P.WorkPitch-Pitch)<1.,
+                FString::Printf(TEXT("%s settled before repack, pitch %.1f"),*Key,P.WorkPitch)))return;
+            Seed({Mag,Supply(0,6,true)},{0,3});
+            Tap(EKeys::R);
+            if(!Check(Job.bAuto&&Job.Goal==6,TEXT("same R input starts six rounds in this stance")))return;
+            bObserved=false;Advance();return;
+        }
+        if(Stage==30)
+        {
+            if(Packing&&Elapsed<11.f)
+            {
+                MeasurePress();
+                if(!bObserved&&Job.Done==3&&P.PressBeat>=.82f&&P.PressHand>.99f)
+                {Photo(*(Key+TEXT("-press")));bObserved=true;}
+                return;
+            }
+            if(!Check(bObserved&&ProbeOrigin.Z>=12&&W.Charge==6&&W.Activity==EFogActivity::None,
+                TEXT("captured fourth press and sampled settled working hand")))return;
+            Require(KitOrigin.Z<=1.,FString::Printf(TEXT("%s worst thumb distance %.3f cm over %.0f samples"),
+                *Key,KitOrigin.Z,ProbeOrigin.Z));
+            Seed({Full},{0});W.Charge=6;
+            Tap(EKeys::R);
+            if(!Check(W.Activity==EFogActivity::Charge,TEXT("directly change a partial for a full spare")))return;
+            Advance();return;
+        }
+        if(W.Activity==EFogActivity::Charge&&Elapsed<4.f)
+        {
+            if(Drawn.ReloadPhase>=.245f&&Drawn.ReloadPhase<.30f)
+            {
+                if(!KitPeak)Photo(*(Key+TEXT("-pull")));
+                KitPeak=1;
+                const auto HandlingWrist=Ch->GetMesh()->GetSocketLocation(TestSide>0?TEXT("Hand_L"):TEXT("Hand_R"));
+                const auto Target=Ch->LinkProp->GetComponentTransform().TransformPosition(
+                    Drawn.MagazineMotion().TransformPosition(Drawn.MagazinePalm()));
+                KitOrigin.Z=FMath::Max(KitOrigin.Z,FVector::Dist(HandlingWrist,Target));
+                ++ProbeOrigin.Z;
+            }
+            if(P.ReloadPhase>=.835f&&KitPeak==1)
+            {Photo(*(Key+TEXT("-seat")));KitPeak=2;}
+            return;
+        }
+        if(!Check(KitPeak==2&&ProbeOrigin.Z>0&&W.Activity==EFogActivity::None&&W.Charge==12&&W.Bullets()==6,
+            TEXT("both endpoints visible and the old six return to the rig")))return;
+        Require(KitOrigin.Z<=1.,FString::Printf(TEXT("%s wrist distance on removal %.3f cm over %.0f samples"),
+            *Key,KitOrigin.Z,ProbeOrigin.Z));
+        if(++Subtest<4)Advance(28);else EndBench();
+        return;
     }
     using namespace FogProbe;
     auto* H=Cast<ARidgeHUD>(GetHUD());
