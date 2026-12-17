@@ -433,7 +433,12 @@ bool ARidgeController::PackCaseForBench()
         const int Old=W.Count(K);
         PickRow(K);SearchPick=I;
         Hotkey(EKeys::Three);
-        if(W.Count(K)!=Old+1)return false;
+        if(W.Count(K)!=Old+1)
+        {
+            UE_LOG(LogTemp,Display,TEXT("FOG_BENCH_PACK rejected kind=%d index=%d choice=%d bag=%d row=%d size=%d kg=%d"),
+                K,I,Choice,BagPick,SearchPick,W.Layout.Num(),W.KgTenths());
+            return false;
+        }
     }
     Hotkey(EKeys::G);
     return Page==EFogPage::Field;

@@ -115,7 +115,8 @@ void ARidgeController::LineBench()
         }
         if(!Check(S.Focus==7&&Run->Objective()==Site&&!V->bTrackLine,TEXT("chosen route leads directly to this leg on deployment")))return;
         if(!Check(!S.bPractice&&Leg==V->Phase&&M.bScheduled&&M.CacheId==Site&&S.MailCarrier()<0&&
-            L.Revision==2*Leg+1&&L.LineRuns==Leg&&!W.bEquipped&&!W.bHasPack&&Ch->Pack()->Capacity==0,
+            L.Revision==2*Leg+1&&L.LineRuns==Leg&&W.bEquipped==(Leg>0)&&W.bHasPack==(Leg>0)&&
+            Ch->Pack()->Capacity==(Leg?22:0)&&(!Leg||(S.Fitted.Rank[FogStore::Primary]&&S.Fitted.Rank[FogStore::Pack])),
             TEXT("fresh contract, one unpaid parcel and one deployment")))return;
         Place(Site);Tap(EKeys::Eight);Advance();return;
     }
@@ -173,9 +174,15 @@ void ARidgeController::LineBench()
     {
         if(Elapsed<.94f||W.Activity==EFogActivity::Search)return;
         if(!Check(S.Cache(Site)&&S.Cache(Site)->bSearched,TEXT("normal search exposes the relay parcel")))return;
-        if(!Check(!W.bHasPack&&!W.bEquipped&&!Run->TakeMail(W,Site)&&!W.bMail,TEXT("a found parcel requires a real pack")))return;
-        if(Leg==0)Shot(TEXT("line-01-found"));
-        Tap(EKeys::Two);Tap(EKeys::One);Advance(102);return;
+        if(!Leg)
+        {
+            if(!Check(!W.bHasPack&&!W.bEquipped&&!Run->TakeMail(W,Site)&&!W.bMail,TEXT("a found parcel requires a real pack")))return;
+            Shot(TEXT("line-01-found"));
+            Tap(EKeys::Two);Tap(EKeys::One);
+        }
+        else if(!Check(W.bEquipped&&W.bHasPack&&!W.bMail&&S.Cache(Site)->Rank(FogStore::Pack)>0,
+            TEXT("returning courier keeps the previous loadout without taking another pack")))return;
+        Advance(102);return;
     }
     if(Stage==102)
     {

@@ -443,12 +443,30 @@ void ARidgeController::CareerBench()
         }
         if(Stage==4)
         {
-            Press(EKeys::Tab);Place(1,-117);Advance();return;
+            Hotkey(EKeys::Tab);
+            if(!Guard(Page==EFogPage::Field,TEXT("close pack before approaching the next container")))return;
+            // Approach the far side of the crate, away from the southwest entrance.
+            Ch->GetCharacterMovement()->StopMovementImmediately();
+            Ch->SetActorLocation(Run->Spot(1)+FVector(46,114,92),false,nullptr,ETeleportType::TeleportPhysics);
+            SetControlRotation(FRotator(-22,-112,0));
+            Ch->PressProne();Advance();return;
         }
-        if(Stage==5){Press(EKeys::F);Advance();return;}
+        if(Stage==5)
+        {
+            Hotkey(EKeys::F);
+            if(Page!=EFogPage::Transfer||SearchId!=1)
+                UE_LOG(LogTemp,Display,TEXT("CAREER_SECOND page=%d near=%d claim=%d at=%s msg=%s"),int(Page),Run->Near(W),
+                    S.Cache(1)->ClaimedBy,*Ch->FootPoint().ToString(),*Message);
+            if(!Guard(Page==EFogPage::Transfer&&SearchId==1,TEXT("F opens the second case immediately")))return;
+            Advance();return;
+        }
         if(Stage==6&&Elapsed>.95f&&W.Activity!=EFogActivity::Search)
         {
+            if(Page!=EFogPage::Transfer)
+                UE_LOG(LogTemp,Display,TEXT("CAREER_STOP page=%d time=%.2f hits=%d near=%d loc=%s msg=%s"),int(Page),S.Elapsed,
+                    S.AIHits,Run->Near(W),*Ch->FootPoint().ToString(),*Message);
             if(!Guard(PackCaseForBench(),TEXT("each second case item taken separately")))return;
+            Ch->SetPosture(ERidgeStance::Standing,false);
             Advance(60);return;
         }
         if(Stage==60)

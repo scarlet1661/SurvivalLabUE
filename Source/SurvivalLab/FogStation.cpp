@@ -179,7 +179,9 @@ void AFogRun::TickWatch()
     {
         const bool Inside=S.MapId?Feet.X>3120&&FVector::Dist2D(Feet,D.Mount)<1000.:
             (S.Elapsed>=W.SearchDue||FVector::Dist2D(Feet,D.Mount)<413.);
-        if(Inside&&S.Elapsed-W.PreviewAt>FogWatch::PreviewSeconds)HearStation();
+        // Browsing a crate no longer pauses the raid. Keep a one-shot radio call
+        // queued until its listener is back in the field, even on a long search.
+        if(Inside&&(!Local||Local->Page==EFogPage::Field)&&S.Elapsed-W.PreviewAt>FogWatch::PreviewSeconds)HearStation();
     }
     const bool Active=Player().Activity==EFogActivity::Transcribe;
     const float Progress=Active?1.f-Player().ActivityLeft/Player().ActivityTime:0.f;

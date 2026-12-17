@@ -404,7 +404,13 @@ void ARidgeController::WatchBench()
             V->CheckClock=S.Elapsed;V->Expected=S.Visitor;
             Tap(EKeys::Tab);Advance(18);return;
         }
-        Place(Run->Spot(Fog::East)+FVector(-80,0,0),FRotator(0,0,0));Advance(15);return;
+        // Use the portal side wall for cover. A stationary unarmoured operator
+        // in the middle of the through-lane is an easy target for arriving rivals.
+        const bool SouthCover=S.MapId||Reverse;
+        Place(Run->Spot(Fog::East)+(SouthCover?FVector(74,-103,0):FVector(-40,151,0)),FRotator(0,180,0));
+        if(SouthCover)Ch->PressProne();
+        else Ch->SetPosture(ERidgeStance::Low,false);
+        Advance(15);return;
     }
     if(Stage==18)
     {
@@ -414,8 +420,8 @@ void ARidgeController::WatchBench()
     if(Stage==19)
     {
         if(!Check(Page==EFogPage::Health&&S.Elapsed>V->CheckClock&&Log.bCopied,TEXT("health is a separate live page")))return;
-        V->CheckClock=S.Elapsed;
-        Phase=2;Tap(EKeys::F6);Advance(20);return;
+        // Sample the clock when the key reaches the controller, not one input frame before.
+        Phase=2;Hotkey(EKeys::F6);V->CheckClock=S.Elapsed;Advance(20);return;
     }
     if(Stage==15)
     {
