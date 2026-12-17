@@ -49,6 +49,10 @@ void AFogRun::SetUpScene()
         Part->RegisterComponent();
         return Part;
     };
+    // Environmental repairs follow the source level's world origin and
+    // deliberately add no collision, navigation, cover or searchable stock.
+    Weathering=Mesh(R().MapId==1?TEXT("WearBasin"):TEXT("WearNorth"));
+    if(Weathering)Weathering->SetCastShadow(false);
     // Mechanical parts use each real site's pivot. The mesh for the return
     // car sits over the existing boundary, beyond the player trigger.
     auto Mount=[&](const TCHAR* Name,int Id)

@@ -9,6 +9,7 @@
 #include "FogPointerCheck.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
@@ -158,6 +159,11 @@ void ARidgeController::FieldKitBench()
     if(!InFog())
     {
         if(bStartDepot||Elapsed<.69f||Stage)return;
+        if(V->Phase==781&&FParse::Param(FCommandLine::Get(),TEXT("RidgeFallen")))
+        {
+            if(!Test(V->Suspended(),TEXT("away state survives haul recovery")))return;
+            V->Phase=782;Deploy();return;
+        }
         if(!Test(Page==EFogPage::Depot&&V->Slot<0&&V->Ledger.Revision==0&&V->Selected.Empty()&&
             FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")),TEXT("isolated new offscreen kit fixture")))return;
         if(!Test(ExportFieldCatalogue(*V),TEXT("export every physical kind before the equipment fixture")))return;
@@ -175,6 +181,63 @@ void ARidgeController::FieldKitBench()
         Advance();Deploy();return;
     }
     auto* Run=Fog();if(!Run||!Run->bReady)return;
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeWeather")))
+    {
+        // Same eye height and angle for both passes. Only the imported
+        // wear mesh changes. No editor fly-through or alternate renderer.
+        auto* Mesh=Run->Weathering.Get();
+        const bool Basin=Run->R().MapId==1;
+        if(!Mesh||!Mesh->GetStaticMesh()){Test(false,TEXT("weathered mesh present"));return;}
+        const int View=Stage/5;
+        const int Phase=Stage%5;
+        const FVector Start(-4440,-60,160);
+        const FVector Eye=View==0?Start:Basin?FVector(-130,-420,160):FVector(-2290,-330,160);
+        const FRotator Angle=View==0?FRotator(-1,Basin?10.4:7.7,0):Basin?FRotator(1,-140,0):FRotator(11.5,22.9,0);
+        const FString Prefix=FString::Printf(TEXT("wear-%s-%d-"),Basin?TEXT("basin"):TEXT("north"),View);
+        if(Phase==0)
+        {
+            if(Elapsed<.35f)return;
+            if(!Test(!Mesh->IsCollisionEnabled()&&!Mesh->CanEverAffectNavigation()&&
+                Mesh->GetComponentTransform().Equals(FTransform::Identity,.01)&&
+                Mesh->GetStaticMesh()->GetFName()==(Basin?TEXT("SM_WearBasin"):TEXT("SM_WearNorth")),
+                TEXT("non-blocking field layer at the authored origin")))return;
+            ViewDegrees=80;
+            Ch->GetCharacterMovement()->StopMovementImmediately();
+            Ch->SetActorLocation(Eye-FVector(0,0,160-Ch->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-1),
+                false,nullptr,ETeleportType::TeleportPhysics);
+            Ch->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+            SetControlRotation(Angle);Ch->ResetCamera();
+            Mesh->SetVisibility(false);
+            Advance();return;
+        }
+        if(Phase==1)
+        {
+            if(Elapsed<1.14f)return;
+            KitOrigin=Ch->LastCam;
+            if(!Test(Ch->GetCharacterMovement()->IsMovingOnGround()&&FVector::Dist(Eye,KitOrigin)<35.,
+                FString::Printf(TEXT("real standing camera delta %.1f at %s"),FVector::Dist(Eye,KitOrigin),*KitOrigin.ToString())))return;
+            TakeFrame(Prefix+TEXT("before"));
+            Advance();return;
+        }
+        if(Phase==2)
+        {
+            if(Elapsed<.22f)return;
+            Mesh->SetVisibility(true);
+            Advance();return;
+        }
+        if(Phase==3)
+        {
+            if(Elapsed<.68f)return;
+            if(!Test(Mesh->IsVisible()&&FVector::Dist(Ch->LastCam,KitOrigin)<4.,
+                TEXT("restored geometry with no extra displacement")))return;
+            TakeFrame(Prefix+TEXT("after"));
+            Advance();return;
+        }
+        if(Elapsed<.35f)return;
+        TakeFrame(Prefix+TEXT("hold"));
+        if(View==1){EndBench();return;}
+        Advance();return;
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFallen"))){FallenBench();return;}
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeHands"))){HandsBench();return;}
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeMotion"))){MotionBench();return;}

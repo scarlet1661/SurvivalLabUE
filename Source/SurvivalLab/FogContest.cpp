@@ -205,7 +205,7 @@ void AFogRun::TickPilot(FFogRunner& Who)
 void AFogRun::BreakAway(int32 Id)
 {
     auto& S=R();
-    if(!bReady||S.bEnded||!S.Runners.IsValidIndex(Id)||!Local->LiveExpedition()||
+    if(!bReady||S.bEnded||!S.Runners.IsValidIndex(Id)||!Local->LiveExpedition()||(!Id&&Hauling())||
         (!Id&&Local->Page!=EFogPage::Field))return;
     auto& Who=S.Runners[Id];
     auto* Body=Who.Body.Get();
@@ -230,7 +230,7 @@ void AFogRun::BreakAway(int32 Id)
 void AFogRun::Pulse(int32 Id)
 {
     auto& S=R();
-    if(!bReady||S.bEnded||!S.Runners.IsValidIndex(Id)||!Local->LiveExpedition()||
+    if(!bReady||S.bEnded||!S.Runners.IsValidIndex(Id)||!Local->LiveExpedition()||(!Id&&Hauling())||
         (!Id&&Local->Page!=EFogPage::Field))return;
     auto& Who=S.Runners[Id];
     auto* Body=Who.Body.Get();
@@ -337,6 +337,7 @@ void AFogRun::Tag(int32 Victim,int32 From,EFogZone Zone,int32 Family,int32 Ratin
     auto& Target=S.Runners[Victim];
     auto& Author=S.Runners[From];
     if(!Target.IsActive())return;
+    if(!Victim)EndHaul();
     const auto Result=FogStore::Impact(Target.Worn,Zone,Family,Rating?Rating:Author.Worn.Rank[FogStore::Primary]);
     Target.LastZone=int(Zone);Target.LastFamily=Family;
     Target.LastDamage=Result.Damage;Target.LastStopped=Result.Stopped;Target.bLastThrough=Result.bThrough;

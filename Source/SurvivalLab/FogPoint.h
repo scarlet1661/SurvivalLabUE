@@ -32,6 +32,13 @@ public:
     UPROPERTY(Transient) TArray<TObjectPtr<class USkeletalMeshComponent>> WornLayers;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> FallenProp;
     float FallAge=0,StillTime=0;
+    bool bTowed=false;
+    bool WakeFall(const FFogCache& C);
+    TWeakObjectPtr<class ARidgeBarrier> CaseWall;
+    bool FindCaseWall(const FFogCache& C);
+    bool MoveCase(FFogCache& C,FVector At,FQuat Rotation);
+    bool TowStep(FFogCache& C,FVector Delta);
+    void SetFallenProp(class USkinnedMeshComponent* Leader,const FFogCache& C);
     void BeginFall(FFogCache& C,class ARidgeCharacter& Who,const FVector& Push);
     void FollowFall(FFogCache& C,float Dt);
     void ShowRemains(const FFogCache& C);

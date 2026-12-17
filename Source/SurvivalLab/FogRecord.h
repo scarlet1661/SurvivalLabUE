@@ -229,7 +229,8 @@ struct FFogCache
     int32 StockCount(int32 K)const;
     TArray<int32> Picks()const;
     int32 Rank(int32 I)const{return (Equipment&(1<<I))?FMath::Max(1,Rating.Rank[I]):0;}
-    bool bSearched=false,bSupply=false;
+    bool bSearched=false,bSupply=false,bRelocated=false;
+    FQuat CaseRotation=FQuat::Identity;
     int32 FallenId=INDEX_NONE;
     FTransform RestTransform=FTransform::Identity;
     TArray<FTransform> RestBones;

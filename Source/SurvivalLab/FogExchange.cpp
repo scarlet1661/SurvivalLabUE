@@ -134,6 +134,7 @@ int32 AFogRun::Objective()const
 FString AFogRun::Prompt()const
 {
     const auto& Ch=Player();
+    if(Hauling())return TowBone.IsNone()?TEXT("拖动补给箱    /    松开 V 放下"):TEXT("拖动行动员    /    松开 V 放下");
     if(Ch.Activity==EFogActivity::Transcribe)return R().MapId?TEXT("拓印回执     F  取消"):TEXT("抄录频段     F  取消");
     if(Ch.Activity==EFogActivity::Search)return TEXT("正在搜索");
     if(Ch.Activity==EFogActivity::Mend)return FogStore::Label(Ch.DressingItem)+TEXT("    /    ")+FFogBodyState::Name(Ch.DressingSite);
@@ -141,6 +142,13 @@ FString AFogRun::Prompt()const
     if(Ch.Activity==EFogActivity::Charge)return TEXT("更换弹匣");
     if(Ch.Activity==EFogActivity::PackRounds)return Ch.Pressing.Prompt();
     const int32 Id=Near(Ch);
+    FVector GripAt;FName GripBone;
+    const int Tow=FindGrip(GripAt,GripBone);
+    if(Tow>=0)
+    {
+        if(Tow==Id)return GripBone.IsNone()?TEXT("F   搜索    /    按住 V 拖动箱子"):TEXT("F   搜身    /    按住 V 拖动行动员");
+        return TEXT("按住 V 拖动");
+    }
     if(Id<0)return WatchPrompt();
     if(auto* Case=R().Cache(Id))
     {

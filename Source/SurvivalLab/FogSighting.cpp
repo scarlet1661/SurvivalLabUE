@@ -119,7 +119,7 @@ bool AFogRun::EnterSighting(ARidgeController* PC)
         const int Capacity=FogStore::ClipSize(Plan);
         Cartridge=FogStore::Supply(FogStore::Family(Plan),Capacity,false,Capacity);
     }
-    Trial.Fitted.Pouches.Reset();
+    Trial.Fitted.Pouches.Reset();Trial.Fitted.PocketCells.Reset();
     Trial.Fitted.PutPocket(Trial.Fitted.MainShell);
     Trial.Fitted.PutPocket(FogStore::Box);
     Run->SetUp(Run->Player(),Ch,false);

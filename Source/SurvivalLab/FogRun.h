@@ -58,6 +58,7 @@ public:
     void LeaveSearch(int32 Serial);
     void PlayStation(FName Id,float Gain,bool Voice=true);
     float WatchMotion=-1;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Weathering;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> WatchFloat;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> WatchDial;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> WatchFixture;
@@ -82,6 +83,10 @@ public:
     bool Sighting()const{return SightingRound.IsValid();}
     bool LaneClear()const;
     void SupplySighting();
+    bool Hauling()const{return TowId!=INDEX_NONE;}
+    int32 FindGrip(FVector& At,FName& Bone)const;
+    void BeginHaul();
+    void EndHaul();
     FFogRound& R()const{return Sighting()?*SightingRound:Voyage->Round;}
     FFogRunner& Player()const{return R().Runners[0];}
     AFogPoint* Node(int32 Id)const;
@@ -192,6 +197,14 @@ public:
     float TimeLeft()const{return R().Limit-R().Elapsed;}
 
 private:
+    void TickHaul(float Dt);
+    int32 TowId=INDEX_NONE;
+    FName TowBone=NAME_None;
+    FVector TowPoint=FVector::ZeroVector;
+    double TowLength=0;
+    float TowAge=0,TowProgress=0;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> TowWeb;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> TowHook;
     TUniquePtr<FFogRound> SightingRound;
     TArray<TWeakObjectPtr<ARidgeCharacter>> Gunners;
     TArray<TWeakObjectPtr<class UBoxComponent>> Gongs;

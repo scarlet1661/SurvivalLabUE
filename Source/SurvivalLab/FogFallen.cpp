@@ -11,6 +11,7 @@
 #include "Components/PoseableMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "PhysicsEngine/PhysicsAsset.h"
+#include "PhysicsEngine/BodyInstance.h"
 #include "PhysicsEngine/PhysicsConstraintTemplate.h"
 #include "PhysicsEngine/SkeletalBodySetup.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -22,9 +23,9 @@ namespace RidgeFall
     // The field suit has a shared animation skeleton and no imported physics asset.
     // Create simple convex primitives in the suit's own bone spaces. No render
     // triangles, navigation, player collision or world-space fixed fall clips.
-    UPhysicsAsset* BuildFallAsset(USkeletalMeshComponent* Body, bool Pack, bool Helmet)
+    static UPhysicsAsset* BuildFromPose(USkinnedMeshComponent* Body,UObject* Outer,bool Pack,bool Helmet)
     {
-        auto* Asset=NewObject<UPhysicsAsset>(Body,NAME_None,RF_Transient);
+        auto* Asset=NewObject<UPhysicsAsset>(Outer,NAME_None,RF_Transient);
         TMap<FName,int32> Index;
         const auto At=[&](FName N){return Body->GetSocketTransform(N);};
         auto Place=[&](FName Bone,FName Parent,FVector Start,FVector End,float Radius,float Weight,
@@ -122,6 +123,11 @@ namespace RidgeFall
         Asset->UpdateBoundsBodiesArray();
         return Asset;
     }
+
+    UPhysicsAsset* BuildFallAsset(USkeletalMeshComponent* Body,bool Pack,bool Helmet)
+    {
+        return BuildFromPose(Body,Body,Pack,Helmet);
+    }
 }
 
 namespace
@@ -186,9 +192,62 @@ void AFogPoint::BeginFall(FFogCache& C,ARidgeCharacter& Who,const FVector& Push)
     Falling->WakeAllRigidBodies();
     ShowRemains(C);
 }
+bool AFogPoint::WakeFall(const FFogCache& C)
+{
+    if(Falling)return true;
+    if(!Rest||C.RestBones.IsEmpty())return false;
+    auto* Base=Cast<USkeletalMesh>(Rest->GetSkinnedAsset());
+    if(!Base||Base->GetRefSkeleton().GetNum()!=C.RestBones.Num())return false;
+    // Build the constraints around the actual resting joints. This also
+    // covers F6 recovery, where the original skeletal component is gone.
+    auto* Live=NewObject<USkeletalMeshComponent>(this,NAME_None,RF_Transient);
+    Passive(Live);
+    Live->SetWorldTransform(C.RestTransform);
+    Live->SetSkeletalMesh(Base);
+    Live->VisibilityBasedAnimTickOption=EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+    auto* Rig=RidgeFall::BuildFromPose(Rest,Live,C.Rank(FogStore::Pack)>0,C.Rank(FogStore::Helmet)>0);
+    if(!Rig){Live->DestroyComponent();return false;}
+    Live->RegisterComponent();
+    Live->SetPhysicsAsset(Rig,true);
+    Live->SetCollisionProfileName(TEXT("Ragdoll"));
+    Live->SetCollisionObjectType(ECC_PhysicsBody);
+    Live->SetCollisionResponseToAllChannels(ECR_Ignore);
+    for(auto Channel:{ECC_WorldStatic,ECC_WorldDynamic,ECC_PhysicsBody})Live->SetCollisionResponseToChannel(Channel,ECR_Block);
+    Live->SetCollisionEnabled(ECollisionEnabled::PhysicsOnly);
+    Live->SetSimulatePhysics(true);
+    Live->SetAllBodiesSimulatePhysics(true);
+    Live->SetAllBodiesPhysicsBlendWeight(1.f);
+    const auto& Ref=Base->GetRefSkeleton();
+    for(const auto& Part:Rig->SkeletalBodySetups)
+    {
+        const int Index=Ref.FindBoneIndex(Part->BoneName);
+        auto* Rigid=Live->GetBodyInstance(Part->BoneName);
+        if(!Rigid||!C.RestBones.IsValidIndex(Index)){Live->DestroyComponent();return false;}
+        Rigid->SetBodyTransform(C.RestBones[Index]*C.RestTransform,ETeleportType::TeleportPhysics);
+    }
+    Live->SetAllPhysicsLinearVelocity(FVector::ZeroVector);
+    Live->WakeAllRigidBodies();
+    Falling=Live;
+    FallAge=StillTime=0;
+    // Keep the final pose on screen until Chaos has supplied bone transforms.
+    Falling->SetVisibility(false);
+    return true;
+}
 void AFogPoint::FollowFall(FFogCache& C,float Dt)
 {
     if(!Falling||Dt<=0)return;
+    if(Rest)
+    {
+        if(!Falling->GetSocketLocation(TEXT("Pelvis")).Equals(Rest->GetSocketLocation(TEXT("Pelvis")),43.)&&FallAge<.09f)
+        {
+            FallAge+=Dt;
+            return;
+        }
+        Falling->SetVisibility(true);
+        ShowRemains(C);
+        Rest->DestroyComponent();
+        Rest=nullptr;
+    }
     FallAge+=Dt;
     const auto Hip=Falling->GetSocketLocation(TEXT("Pelvis"));
     FHitResult Floor;
@@ -202,6 +261,8 @@ void AFogPoint::FollowFall(FFogCache& C,float Dt)
         Falling->GetPhysicsLinearVelocity(TEXT("Head")).SizeSquared()<100&&
         Falling->GetPhysicsLinearVelocity(TEXT("Chest")).SizeSquared()<64;
     StillTime=Quiet?StillTime+Dt:0.f;
+    if(FallenProp)SetFallenProp(Falling,C);
+    if(bTowed){StillTime=0;return;}
     if(!Low||FallAge<1.1f||(StillTime<.42f&&Falling->IsAnyRigidBodyAwake()&&FallAge<6.f))return;
     // Transfer the final post-physics pose once. No repeated solver or animation
     // costs for inactive bodies. Attachments are moved before the old mesh goes.
@@ -281,6 +342,12 @@ void AFogPoint::ShowRemains(const FFogCache& C)
     auto* Model=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Key,Key));
     if(!ensure(Model))return;
     FallenProp->SetStaticMesh(Model);
+    SetFallenProp(Leader,C);
+}
+void AFogPoint::SetFallenProp(USkinnedMeshComponent* Leader,const FFogCache& C)
+{
+    UStaticMesh* Model=FallenProp->GetStaticMesh();
+    if(!Model||!Leader)return;
     const auto Side=(Leader->GetSocketLocation(TEXT("Hand_R"))-C.Position).GetSafeNormal2D();
     const FVector Place=C.Position+Side*49.;
     FHitResult Surface;

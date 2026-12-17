@@ -9,6 +9,7 @@
 #include "Algo/Count.h"
 #include "PhysicsEngine/PhysicsAsset.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/BoxComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/PoseableMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -48,6 +49,27 @@ void ARidgeController::FallenBench()
         Pad->SetCanEverAffectNavigation(false);
         Pad->RegisterComponent();
     };
+    if(auto* Trip=Voyage();Trip&&Trip->Phase==782)
+    {
+        if(Elapsed<.48f)return;
+        auto* Supply=S.Cache(0);
+        auto* Crate=Run->Node(0);
+        auto* Wear=S.Cache(Trip->Expected);
+        auto* Fallen=Run->Node(Trip->Expected);
+        if(!Check(!S.bAway&&Supply&&Crate&&Supply->bRelocated&&Crate->CaseWall.IsValid()&&
+            Supply->Position.Equals(Trip->Sample,.2)&&Crate->GetActorLocation().Equals(Supply->Position,.3)&&
+            Crate->CaseWall->GetActorLocation().Equals(Trip->Sample+FVector(0,0,33),.4)&&
+            Supply->StockCount(Full)==1&&Supply->bSearched&&Supply->ClaimedBy<0,
+            TEXT("F6 restores changed box, collision and actual cargo together")))return;
+        if(!Check(Wear&&Fallen&&Fallen->Rest&&Fallen->GetActorLocation().Equals(Wear->Position,.3)&&
+            FVector::Dist2D(Fallen->Rest->GetSocketLocation(TEXT("Pelvis")),Wear->Position)<3.&&
+            Wear->Rating.Pouches.Num()==2&&Wear->ClaimedBy<0&&Run->Near(W)==Trip->Expected,
+            TEXT("F6 returns to the same moved body, not the old death spot")))return;
+        if(!Check(Run->Weathering&&Run->Weathering->IsVisible()&&!Run->Weathering->IsCollisionEnabled()&&
+            Run->Weathering->GetStaticMesh()->GetFName()==(S.MapId?TEXT("SM_WearBasin"):TEXT("SM_WearNorth")),
+            TEXT("correct non-blocking site details in the restored world")))return;
+        EndBench();return;
+    }
     if(Stage==0)
     {
         if(Elapsed<.72f)return;
@@ -405,7 +427,165 @@ void ARidgeController::FallenBench()
             [](const FFogTile& T){return T.Kind==Full&&T.Cell==14;})&&
             !H->SearchItems.ContainsByPredicate([](const FFogTile& T){return T.Cell==6;}),
             TEXT("after two searches only the magazine that was not taken remains, in its original cell")))return;
-        TakeFrame(TEXT("fallen-09-resume"));EndBench();
+        TakeFrame(TEXT("fallen-09-resume"));Advance(769);return;
+    }
+    if(Stage==769){Tap(EKeys::G);Advance();return;}
+    if(Stage==781)
+    {
+        if(Page!=EFogPage::Field)return;
+        // Isolated elevated collision fixture, removed on travel. Use the
+        // production sweep for a wall, a step, a slope, and an edge.
+        const FVector High(300,800,3110);
+        Make(High-FVector(0,0,20),{410,360,40});
+        Make(High+FVector(110,0,55),{12,190,110});
+        Make(High+FVector(-130,0,6),{90,140,12});
+        const FVector Ramp=High+FVector(0,480,0);
+        Make(Ramp,{410,360,40},12);
+        FFogCache Trial;
+        Trial.bSupply=true;Trial.Serial=Fog::FirstDrop+998;
+        Trial.Position=High;
+        auto* Example=GetWorld()->SpawnActor<AFogPoint>(High,FRotator::ZeroRotator);
+        if(!Check(Example&&Example->FindCaseWall(Trial),TEXT("training blocker for stepped deck")))return;
+        bool Advanced=true;
+        for(int I=0;I<25;++I)if(!Example->TowStep(Trial,{5,0,0})){Advanced=false;break;}
+        if(!Check(!Advanced&&Trial.Position.X>=High.X+58&&Trial.Position.X<=High.X+71,
+            TEXT("box cannot pass through a narrow wall")))return;
+        Example->MoveCase(Trial,High,FQuat::Identity);
+        for(int I=0;I<24;++I)if(!Example->TowStep(Trial,{-5,0,0}))break;
+        if(!Check(Trial.Position.X<High.X-110&&FMath::IsNearlyEqual(Trial.Position.Z,High.Z+12.,1.),
+            TEXT("short step can support the whole footprint")))return;
+        Example->MoveCase(Trial,High,FQuat::Identity);
+        for(int I=0;I<45;++I)if(!Example->TowStep(Trial,{0,5,0}))break;
+        if(!Check(Trial.Position.Y>High.Y+117&&Trial.Position.Y<=High.Y+139,TEXT("supported edge stops before a drop")))return;
+        const auto Tilt=FRotator(12,0,0).Quaternion();
+        Example->MoveCase(Trial,Ramp+Tilt.RotateVector({0,0,20}),Tilt);
+        for(int I=0;I<20;++I)if(!Example->TowStep(Trial,{5,0,0}))break;
+        if(!Check(Trial.Position.X>Ramp.X+88&&Trial.Position.Z>Ramp.Z+39&&
+            Example->GetActorUpVector().Dot(Tilt.GetUpVector())>.996,TEXT("shell, collider and ground align on 12 degree ramp")))return;
+        Example->CaseWall->Destroy();
+        Example->Destroy();
+        auto* Trip=Voyage();
+        Trip->Phase=781;
+        Trip->Expected=Subtest;
+        Trip->Sample=Entry->Position;
+        Tap(EKeys::F6);
+        Advance(783);return;
+    }
+    if(Stage>=770)
+    {
+        auto* Case=Run->Node(0);
+        FName Joint;
+        FVector Grip;
+        auto Press=[&](int ExpectedId,bool Body)
+        {
+            const int SelectedId=Run->FindGrip(Grip,Joint);
+            if(!Check(SelectedId==ExpectedId&&Body!=Joint.IsNone(),FString::Printf(
+                TEXT("grip selection at a real handle or joint id=%d expected=%d bone=%s camera=%s heading=%s"),
+                SelectedId,ExpectedId,*Joint.ToString(),*Ch->FieldEye().ToString(),*Ch->AimHeading().ToString())))return false;
+            Inject(EKeys::V,true);
+            return true;
+        };
+        if(Stage==770)
+        {
+            if(Elapsed<.5f)return;
+            ProbeOrigin=Entry->Position;
+            SetControlRotation((ProbeOrigin+FVector(-34,0,30)-Ch->FieldEye()).Rotation());
+            Advance();return;
+        }
+        if(Stage==771)
+        {
+            if(Elapsed<.34f)return;
+            if(!Press(0,false))return;
+            Advance();return;
+        }
+        if(Stage==772)
+        {
+            if(Elapsed<.52f)return;
+            if(!Check(Run->Hauling()&&Ch->bHauling&&Entry->ClaimedBy==0,FString::Printf(TEXT("V grabs one container claim=%d wall=%d flags=%d%d%d%d"),Entry->ClaimedBy,Case->CaseWall.IsValid(),Ch->bFreeLook,Ch->bClose,Ch->Sprinting(),W.Condition.Sim.S.Abilities().bReload)))return;
+            if(!Check(Ch->Pose.DeskReach>.95f&&Case->CaseWall.IsValid(),TEXT("reaching arm and independently authored solid bound to the shell")))return;
+            TakeFrame(TEXT("haul-01-case"));
+            Inject(EKeys::S,true);
+            Advance();return;
+        }
+        if(Stage==773)
+        {
+            if(Elapsed<1.45f)return;
+            Inject(EKeys::S,false);
+            const auto At=Entry->Position;
+            if(!Check(Run->Hauling()&&At.X<ProbeOrigin.X-30&&FMath::Abs(At.Z-ProbeOrigin.Z)<8&&
+                Case->GetActorLocation().Equals(At,.2)&&Case->CaseWall->GetActorLocation().Equals(At+FVector(0,0,33),.3),
+                FString::Printf(TEXT("box follows actual backwards walking on floor shift=%s player=%s"),*(At-ProbeOrigin).ToString(),*(Ch->FootPoint()-ProbeOrigin).ToString())))return;
+            Inject(EKeys::V,false);Advance(790);return;
+        }
+        if(Stage==790)
+        {
+            if(!Check(!Run->Hauling()&&!Ch->bHauling&&Entry->ClaimedBy<0&&Entry->StockCount(Full)==1&&Entry->bSearched,
+                TEXT("key-up keeps the last physical location and same discovered contents")))return;
+            Tap(EKeys::F);Advance(791);return;
+        }
+        if(Stage==791)
+        {
+            if(!Check(Page==EFogPage::Transfer&&SearchId==0&&W.Activity==EFogActivity::None,TEXT("search immediately follows the relocated box")))return;
+            Tap(EKeys::G);
+            Move(Ch,C->Position-FVector(122,0,0));
+            Advance(774);return;
+        }
+        if(Stage==774)
+        {
+            if(Elapsed<.51f)return;
+            if(!Check(P->Rest&&C->Rating.Pouches.Num()==2,TEXT("settled body and pockets before dragging")))return;
+            ProbeOrigin=C->Position;
+            SetControlRotation((P->Rest->GetSocketLocation(TEXT("Pelvis"))-Ch->FieldEye()).Rotation());
+            Advance();return;
+        }
+        if(Stage==775)
+        {
+            if(Elapsed<.31f)return;
+            if(!Press(Subtest,true))return;
+            Advance();return;
+        }
+        if(Stage==776)
+        {
+            if(Elapsed<.44f)return;
+            if(!Check(P->Falling&&!P->Rest&&P->bTowed&&P->Falling->IsSimulatingPhysics(TEXT("Pelvis"))&&
+                FVector::Dist(C->Position,ProbeOrigin)<74,FString::Printf(TEXT("Chaos wakes at the saved joints without a jump, shift=%s"),*(C->Position-ProbeOrigin).ToString())))return;
+            TakeFrame(TEXT("haul-02-harness"));
+            Inject(EKeys::S,true);Advance();return;
+        }
+        if(Stage==777)
+        {
+            if(Elapsed<1.46f)return;
+            Inject(EKeys::S,false);
+            if(!Check(P->Falling&&Run->Hauling()&&C->Position.X<ProbeOrigin.X-25&&
+               P->WornLayers[Pack]->LeaderPoseComponent.Get()==P->Falling.Get()&&P->GetActorLocation().Equals(C->Position,.5),
+               FString::Printf(TEXT("torso travels with harness, rig and search position shift=%s reach=%s"),*(C->Position-ProbeOrigin).ToString(),*(Ch->FootPoint()-C->Position).ToString())))return;
+            TakeFrame(TEXT("haul-03-pull"));
+            Tap(EKeys::Tab);Advance(792);return;
+        }
+        if(Stage==792)
+        {
+            if(!Check(Page==EFogPage::Inventory&&!P->bTowed&&!Run->Hauling()&&C->ClaimedBy<0,TEXT("open bag interrupts hauling without leaving a stale claim")))return;
+            Inject(EKeys::V,false);
+            Tap(EKeys::Tab);Advance(778);return;
+        }
+        if(Stage==778)
+        {
+            if(Elapsed<1.6f||(!P->Rest&&Elapsed<7.f))return;
+            if(!Check(P->Rest&&!P->Falling&&C->Rating.Pouches.Num()==2&&P->GetActorLocation().Equals(C->Position,.3)&&
+                P->WornLayers[Pack]->LeaderPoseComponent.Get()==P->Rest.Get(),TEXT("resettled pose and contents have one owner")))return;
+            Move(Ch,C->Position-FVector(125,0,0));Advance();return;
+        }
+        if(Stage==779)
+        {
+            if(Elapsed<.48f)return;
+            Tap(EKeys::F);Advance();return;
+        }
+        if(Stage==780)
+        {
+            if(Elapsed<.56f)return;
+            if(!Check(Page==EFogPage::Transfer&&SearchId==Subtest,TEXT("search body again after release")))return;
+            TakeFrame(TEXT("haul-04-search"));Tap(EKeys::G);Advance();return;
+        }
     }
 }
 

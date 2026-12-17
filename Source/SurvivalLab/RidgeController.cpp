@@ -269,6 +269,7 @@ void ARidgeController::YawInput(float A){if(FMath::IsFinite(A))MouseAccum.X+=A;}
 void ARidgeController::PitchInput(float A){if(FMath::IsFinite(A))MouseAccum.Y+=A;}
 void ARidgeController::ResetHeld()
 {
+    if(auto* Run=Fog())Run->EndHaul();
     if(auto* H=Cast<ARidgeHUD>(GetHUD()))H->CancelDrag();
     bFitDrag=false;
     bSprintLock=bTapSprint=bWDown=false;Forward=Side=0;LastW=-1;
@@ -399,6 +400,7 @@ void ARidgeController::Key(FKey K)
 }
 void ARidgeController::KeyUp(FKey K)
 {
+    if(K==EKeys::V)if(auto* Run=Fog())Run->EndHaul();
     if(Quarters&&Quarters->Inside()&&Page==EFogPage::Field)
     {
         if(K==EKeys::LeftMouseButton&&Quarters->Panel==ECabinPage::Drawer)
@@ -450,6 +452,12 @@ void ARidgeController::ApplyAxes(float Dt)
 {
     auto* Ch=Runner();
     if(!Ch||bBag||bHelp||bMenu||Page!=EFogPage::Field||bChangingWorld)return;
+    if(Ch->bHauling)
+    {
+        Ch->Modifiers(false,true,0,0,false);
+        Ch->MoveAxes(Forward*.67f,Side*.55f);
+        return;
+    }
     if(Quarters&&Quarters->Inside())
     {
         Ch->Modifiers(false,true,0,0,false);

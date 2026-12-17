@@ -42,6 +42,7 @@ bool ARidgeController::LiveExpedition()const
 void ARidgeController::ViewPage(EFogPage NewPage)
 {
     CancelReview();
+    if(NewPage!=Page)if(auto* Run=Fog())Run->EndHaul();
     if(Page==EFogPage::Watch)StopPlayback();
     if(NewPage!=EFogPage::SellConfirm)SaleRevision=SaleItem=SaleRow=INDEX_NONE;
     OverviewFirst=OverviewEnd=-1.;
@@ -259,6 +260,13 @@ bool ARidgeController::FogKey(FKey K)
     auto* V=Voyage();
     if(!V)return false;
     auto* Run=Fog();
+    if(Run&&Run->Hauling())
+    {
+        if(K==EKeys::V)return true;
+        if(K==EKeys::W||K==EKeys::A||K==EKeys::S||K==EKeys::D)return false;
+        Run->EndHaul();
+        if(K==EKeys::LeftMouseButton||K==EKeys::J||K==EKeys::Escape)return true;
+    }
     if(Run&&Run->bReady&&!Run->R().Runners.IsEmpty()&&Run->Player().Activity==EFogActivity::PackRounds)
     {
         if(K==EKeys::F){Run->Abort(Run->Player());return true;}
@@ -650,8 +658,8 @@ bool ARidgeController::FogKey(FKey K)
     {
         Held.Add(K);SyncFieldAim();return true;
     }
-    // The depot and the training court own their inspection cameras.
-    if(K==EKeys::V)return true;
+    // V still belongs to quick access in panels. In the field it is hold-to-tow.
+    if(K==EKeys::V){Run->BeginHaul();return true;}
     if(K==EKeys::N)
     {
         Ch->bActionView=!Ch->bActionView;

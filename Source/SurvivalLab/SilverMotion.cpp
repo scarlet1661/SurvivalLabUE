@@ -441,19 +441,20 @@ void FRidgePose::PoseGloves(USkeletalMeshComponent* Body)const
     const float Relaxed=(1.f-Holding)*(1.f-Ease(Up))*(1.f-Slide)*(1.f-Prone)*(1.f-DeskReach)*(1.f-Travel);
     const float IdleCurl=(1.f-Holding)*(1.f-Ease(Up))*Travel+Relaxed*
         (.54f+.13f*FMath::Sin(IdleTime*1.66f)+.17f*Stride+.08f*FMath::Sin(Phase*2*PI)*Stride);
-    auto Shape=[&](float Main,FName Grip,FName Cup,FName Open,FName Thumb,FName Cradle)
+    auto Shape=[&](float Main,bool Right,FName Grip,FName Cup,FName Open,FName Thumb,FName Cradle)
     {
         const float Other=1.f-Main;
         const float Work=FMath::Lerp(PressHold,FMath::Max(PressHand,ReturnPocket),Main);
-        Body->SetMorphTarget(Grip,Holding*Main*(1.f-Work)*(1.f-.22f*Travel)+IdleCurl*(.27f+.12f*Main));
+        const float Web=TowGrip*(Carry>.1f?Other:float(Right));
+        Body->SetMorphTarget(Grip,FMath::Max(Web*.93f,Holding*Main*(1.f-Work)*(1.f-.22f*Travel)+IdleCurl*(.27f+.12f*Main)));
         Body->SetMorphTarget(Cup,Rest*Other*(1.f-Work)*(1.f-.38f*Travel)+IdleCurl*(.18f+.19f*Other));
         const float Push=(1.f-ReturnPocket)*ThumbDrive();
         Body->SetMorphTarget(Open,Work*Main*(1.f-Push)+Travel*(.10f*Main+.18f*Other));
         Body->SetMorphTarget(Thumb,Work*Main*Push);
         Body->SetMorphTarget(Cradle,Other*FMath::Lerp(Taking,1.f,Work)+Brace*.16f*Other);
     };
-    Shape(LeftHand,TEXT("Grip_L"),TEXT("Cup_L"),TEXT("Gather_L"),TEXT("ThumbPress_L"),TEXT("Cradle_L"));
-    Shape(RightHand,TEXT("Grip_R"),TEXT("Cup_R"),TEXT("Gather_R"),TEXT("ThumbPress_R"),TEXT("Cradle_R"));
+    Shape(LeftHand,false,TEXT("Grip_L"),TEXT("Cup_L"),TEXT("Gather_L"),TEXT("ThumbPress_L"),TEXT("Cradle_L"));
+    Shape(RightHand,true,TEXT("Grip_R"),TEXT("Cup_R"),TEXT("Gather_R"),TEXT("ThumbPress_R"),TEXT("Cradle_R"));
 }
 
 void ARidgeCharacter::UpdatePose(float Dt)
@@ -565,7 +566,7 @@ void ARidgeCharacter::UpdatePose(float Dt)
     {
         P.PressHold=Change(P.PressHold,0.f,Dt,.26f);
         P.PressHand=Change(P.PressHand,0.f,Dt,.23f);
-        P.Sling=Change(P.Sling,0.f,Dt,.38f);
+        P.Sling=Change(P.Sling,bHauling&&P.Carry>.5f?1.f:0.f,Dt,.38f);
     }
     const float Chosen=P.ReloadPhase>=0.f||P.DrawPhase>=0.f||P.PackStyle>=0||P.Sling>0?P.HandSide:B&&B->bLeftHand?-1.f:1.f;
     if(P.HandSide!=Chosen&&P.Carry>.4f)P.SwitchHands=1.f-P.SwitchHands;
@@ -592,6 +593,7 @@ void ARidgeCharacter::UpdatePose(float Dt)
             Retreat=1.f-FMath::SmoothStep(18.f,69.f,ContactHit.Distance);
     }
     if(bRangeSafe)Retreat=1.f;
+    P.TowGrip=Change(P.TowGrip,bHauling?P.DeskReach:0.f,Dt,.139f);
     P.Crowded=FMath::FInterpTo(P.Crowded,Retreat,Dt,Retreat>P.Crowded?32.f:12.f);
     const float Rest=1.f-Ease(P.Focus);
     const float Exchange=P.ReloadWeight();

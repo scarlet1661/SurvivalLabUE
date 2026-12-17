@@ -178,6 +178,8 @@ AFogPoint* AFogRun::PlaceDrop(FFogCache& C)
     Actor->NodeId=C.Serial;
     if(C.FallenId>=0)Actor->Caption=TEXT("行动员遗留装备");
     else Actor->CopyCase(*Node(0));
+    if(C.bSupply&&!Actor->FindCaseWall(C))
+        UE_LOG(LogTemp,Warning,TEXT("FOG_SUPPLY_MISSING_BLOCKER id=%d"),C.Serial);
     Actor->ShowStock(C,!C.bSupply);
     Actor->SetOpening(C.Opening);
     Points.Add(C.Serial,Actor);
@@ -223,10 +225,13 @@ void AFogRun::Prepare()
             if(Cache.Serial>=Fog::FirstDrop)PlaceDrop(Cache);
             if(auto* P=Node(Cache.Serial))
             {
+                if(Cache.bRelocated&&!P->MoveCase(Cache,Cache.Position,Cache.CaseRotation))
+                    UE_LOG(LogTemp,Error,TEXT("FOG_CASE_RESTORE_FAILED id=%d"),Cache.Serial);
                 P->SetOpening(Cache.Opening);
                 if(Cache.Serial<Fog::FirstDrop)P->ShowStock(Cache,false,Cache.bSearched);
             }
         }
+        Path.Gather(GetWorld(),Round.MapId==1);
         Round.News(TEXT("继续行动。"));
     }
     SetUp(Player(),Local->Runner(),Restore);
@@ -522,6 +527,7 @@ void AFogRun::Tick(float Dt)
     if(R().bEnded){TickLoss(Dt);return;}
     if(!Local->LiveExpedition())return;
     if(Sighting()){TickSighting(Dt);return;}
+    TickHaul(Dt);
     for(auto& C:R().Caches)
         if(C.FallenId>=0)if(auto* Point=Node(C.Serial);Point&&Point->Falling)Point->FollowFall(C,Dt);
     TickRound(Dt);
@@ -529,6 +535,7 @@ void AFogRun::Tick(float Dt)
 void AFogRun::SendHome(bool Keep)
 {
     if(!Local||Local->bChangingWorld)return;
+    EndHaul();
     auto& Round=R();
     if(Sighting())
     {
