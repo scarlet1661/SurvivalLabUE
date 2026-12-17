@@ -75,6 +75,7 @@ void ARidgeController::VisorBench()
         {OK(false,TEXT("visor checks require isolated save slots"));return;}
         if(Read)
         {
+            if(East&&!OK(ViewDegrees==105&&!bCompass,TEXT("fresh process restores wide lens with hidden compass")))return;
             if(!OK(V->Slot>=0&&Fit.Empty()&&Receipt(),TEXT("after closing the game, recover mounted and loose pieces exactly")))return;
             if(!OK(V->Choose(Primary,1)&&Fit.ViewStyle()==2&&Fit.RifleStyle()==1,
                 TEXT("reequip the specific modified object after a cold start")))return;
@@ -230,12 +231,12 @@ void ARidgeController::VisorBench()
         Ch->SetActorRotation(FRotator::ZeroRotator);SetControlRotation(FRotator::ZeroRotator);
         Motion->SetMovementMode(MOVE_Walking);
     };
-    auto Look=[&](int Glass,const TCHAR* Label)
+    auto Look=[&](int Glass,const TCHAR* Label,double Expected=0.)
     {
         const double Fov=PlayerCameraManager->GetFOVAngle();
         if(!OK(Page==EFogPage::Field&&Ch->bClose&&!Ch->bSingleAim&&Ch->Pose.Focus>.99&&
             IsView(Glass)&&W.Worn.ViewStyle()==Glass&&W.Worn.RifleStyle()==1&&Ch->ActionDistance<.001&&
-            FMath::IsNearlyEqual(Fov,Glass==2?36.:66.,.75),
+            FMath::IsNearlyEqual(Fov,Expected>0.?Expected:Glass==2?36.:66.,.75),
             FString::Printf(TEXT("mode %d active first-person view %.2f"),Glass,Fov)))return false;
         const auto Frame=Ch->LinkProp->GetComponentTransform();
         const auto Eye=Ch->LastCam;
@@ -285,7 +286,17 @@ void ARidgeController::VisorBench()
     {
         if(Elapsed<.7f)return;
         if(!Look(0,TEXT("open")))return;
-        Advance();return;
+        SetViewDegrees(110);Advance(49);return;
+    }
+    if(Stage==49)
+    {
+        if(Elapsed<.21f||!Look(0,TEXT("iron-wide"),95.7263))return;
+        SetViewDegrees(70);Advance();return;
+    }
+    if(Stage==50)
+    {
+        if(Elapsed<.21f||!Look(0,TEXT("iron-narrow"),56.9078))return;
+        SetViewDegrees(80);Advance(2);return;
     }
     if(Stage==2)
     {
@@ -495,7 +506,7 @@ void ARidgeController::VisorBench()
         {
             if(!bObserved&&Pose.Focus>=.47f&&Pose.Focus<.85f)
             {
-                if(!OK(Fov>36.4f&&Fov<88.1f&&Seated(),TEXT("pose and camera travel through intermediate frames")))return;
+                if(!OK(Fov>36.4f&&Fov<80.1f&&Seated(),TEXT("pose and camera travel through intermediate frames")))return;
                 bObserved=true;Photo(TEXT("raising"));
             }
             if(Elapsed<.80f)return;
@@ -509,7 +520,7 @@ void ARidgeController::VisorBench()
             if(!bObserved&&T>=.445f&&T<.488f)
             {
                 if(!OK(Ch->bClose&&W.Activity==EFogActivity::Charge&&W.Charge==11&&W.Worn.Pouches==TArray<int32>{Full}&&
-                    Pose.Focus<.01f&&Fov>87.5f&&Apart>16.&&Gap<.6,TEXT("hold right, view opens, item rides with the solved hand, inventory unchanged")))return;
+                    Pose.Focus<.01f&&FMath::IsNearlyEqual(Fov,80.f,.5f)&&Apart>16.&&Gap<.6,TEXT("hold right, view opens, item rides with the solved hand, inventory unchanged")))return;
                 if(!OK(Ch->GetMesh()->GetMorphTarget(TEXT("Cradle_L"))>.97f&&Ch->GetMesh()->GetMorphTarget(TEXT("Grip_L"))<.03f&&Ch->GetMesh()->GetMorphTarget(TEXT("Grip_R"))>.97f&&
                     Ch->GetMesh()->GetMorphTarget(TEXT("Cup_L"))<.03f,TEXT("hand contact changes glove shape on the moving copy")))return;
                 bObserved=true;Photo(TEXT("transfer"));
@@ -531,10 +542,23 @@ void ARidgeController::VisorBench()
         }
         if(!bObserved&&Pose.Focus>.15f&&Pose.Focus<.58f){Photo(TEXT("lowering"));bObserved=true;}
         if(Elapsed<.68f)return;
-        if(!OK(bObserved&&Pose.Focus<.001f&&Fov>87.8f&&Seated()&&KitPeak<315.f&&
+        if(!OK(bObserved&&Pose.Focus<.001f&&FMath::IsNearlyEqual(Fov,80.f,.2f)&&Seated()&&KitPeak<315.f&&
             W.Charge==12&&W.Worn.Pouches==TArray<int32>{Supply(0,11)},
             FString::Printf(TEXT("normal release eases out, no doubled transaction, max travel %.2f"),KitPeak)))return;
-        Advance(29);return;
+        SetViewDegrees(70);Inject(EKeys::RightMouseButton,true);Advance(47);return;
+    }
+    if(Stage==47)
+    {
+        if(Elapsed<.8f)return;
+        if(!Look(2,TEXT("fov-narrow"),30.34059))return;
+        SetViewDegrees(110);Advance();return;
+    }
+    if(Stage==48)
+    {
+        if(Elapsed<.34f)return;
+        if(!Look(2,TEXT("fov-wide"),57.88637))return;
+        Inject(EKeys::RightMouseButton,false);
+        SetViewDegrees(105);CompassSetting(true);Advance(29);return;
     }
     if(Stage==29)
     {

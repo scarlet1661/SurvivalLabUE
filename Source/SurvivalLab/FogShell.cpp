@@ -71,7 +71,7 @@ void ARidgeHUD::Controls(float X,float Y,float W,ARidgeController* PC)
     using namespace FogStyle;
     for(int I=0;I<2;++I)
     {
-        const float T=Y+I*69;
+        const float T=Y+I*52;
         Glyph(I?Icon::Music:Icon::Mouse,X,T+13,25,Paper);
         Type(I?TEXT("游戏音量"):TEXT("视角灵敏度"),X+36,T+25,109,18,Ivory);
         const float Val=I?PC->Volume:(PC->Sensitivity-.2f)/1.8f;
@@ -81,4 +81,23 @@ void ARidgeHUD::Controls(float X,float Y,float W,ARidgeController* PC)
         Box(X+W-104,T+3,47,44,TEXT("−"),I?EKeys::Down:EKeys::Left);
         Box(X+W-49,T+3,47,44,TEXT("+"),I?EKeys::Up:EKeys::Right);
     }
+    const float A=X+151,T=Y+104,Span=W-345;
+    Glyph(Icon::Eye,X,T+13,25,Paper);
+    Type(TEXT("视野  FOV"),X+36,T+25,109,18,Ivory);
+    const int32 Setting=(PC->ViewDegrees-70)/5;
+    const float Step=Span/8.f;
+    Panel(A,T+24,Span,2,Rule);
+    if(Setting)Panel(A,T+24,Step*Setting,2,Brass);
+    for(int32 I=0;I<=8;++I)
+    {
+        const float Mid=A+Step*I;
+        const bool IsSet=Setting==I;
+        const bool Hot=Over(Mid-Step*.5f,T+4,Step,42);
+        const float H=IsSet?20.f:Hot?16.f:I==2?12.f:7.f;
+        Panel(Mid-(IsSet?2.f:1.f),T+25-H*.5f,IsSet?4.f:2.f,H,IsSet?Brass:Hot?Ivory:I<=Setting?Warm:Ash);
+        Buttons.Add({{Mid-Step*.5f,T+4},{Step,42},EKeys::Equals,70+I*5});
+    }
+    Type(FString::Printf(TEXT("%d°"),PC->ViewDegrees),X+W-180,T+25,65,22,Ivory,Dial,.5f);
+    Box(X+W-104,T+3,47,44,TEXT("−"),EKeys::Hyphen);
+    Box(X+W-49,T+3,47,44,TEXT("+"),EKeys::Equals);
 }

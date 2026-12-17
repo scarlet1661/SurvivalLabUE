@@ -6,8 +6,6 @@
 
 namespace
 {
-    using namespace FogStore;
-
     // Keep the physical cell and the expected payload. Two empty shells in
     // the same carrier must stay distinguishable after a packet disappears.
     int PocketIndex(const FFogEquipment& Carrier,const FFogTile& Unit)
@@ -48,9 +46,9 @@ namespace
         if(!Job.Packets.Num()||!Contains(W,Job.Packets[0],Job.bBagSource)||
             (Job.bAuto?!InHand:!Contains(W,Job.Mag,Job.bBagTarget)))return false;
         int Target=Job.Mag.Kind,Source=Job.Packets[0].Kind;
-        if(!Feed(Target,Source))return false;
+        if(!FogStore::Feed(Target,Source))return false;
         if(Job.bBagTarget&&!Job.bBagSource&&W.Body->Pack()->Kg()+
-            Mass(Target)-Mass(Job.Mag.Kind)>W.Body->Pack()->MaxKg+.0001f)return false;
+            FogStore::Mass(Target)-FogStore::Mass(Job.Mag.Kind)>W.Body->Pack()->MaxKg+.0001f)return false;
         // Both references were validated before either side changed. Re-find
         // the packet by cell so removing its entry never points at its twin.
         if(InHand)

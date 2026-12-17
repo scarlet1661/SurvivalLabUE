@@ -18,6 +18,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Misc/FileHelper.h"
 #include "Misc/App.h"
+#include "Camera/PlayerCameraManager.h"
 
 #if !UE_BUILD_SHIPPING
 namespace
@@ -373,6 +374,7 @@ void ARidgeController::FieldKitBench()
             H->Samples.IsValidIndex(H->OnscreenModel)&&H->Samples[H->OnscreenModel]&&H->Samples[H->OnscreenModel]->GetStaticMesh()==Ch->LinkProp->GetStaticMesh()&&
             W.Condition.Beat>=70.f&&W.Condition.Beat<80.f&&W.Condition.Recorded>38&&W.Condition.Hold>99,
             TEXT("equipped identity, entry count, segment scale and healthy independent readouts")))return;
+        if(!Test(ViewDegrees==80&&FMath::IsNearlyEqual(PlayerCameraManager->GetFOVAngle(),80.f,.05f),TEXT("untouched field camera uses 80 horizontal degrees")))return;
         Shot(TEXT("quiet"));Advance(490);break;
     case 490:Tap(EKeys::O);Advance();break;
     case 491:
@@ -391,7 +393,27 @@ void ARidgeController::FieldKitBench()
         bCompass=true;CompassSetting(false);
         if(!Test(!bCompass,TEXT("local display file reads compass selection back")))return;
         Shot(TEXT("settings"));Advance();break;
-    case 496:Tap(EKeys::Enter);Advance();break;
+    case 496:
+        SetViewDegrees(45);
+        Hotkey(EKeys::Hyphen);
+        if(!Test(ViewDegrees==70,TEXT("minimum field applies to input and out of range settings")))return;
+        Hotkey(EKeys::Equals);
+        if(!Test(ViewDegrees==75,TEXT("adjustment in pause")))return;
+        SetViewDegrees(135);Hotkey(EKeys::Equals);
+        if(!Test(ViewDegrees==110,TEXT("maximum angle clamped")))return;
+        ViewDegrees=80;bCompass=true;CompassSetting(false);
+        if(!Test(ViewDegrees==110&&!bCompass,TEXT("horizontal field and compass both survive ini readback")))return;
+        Tap(EKeys::Enter);Advance(630);break;
+    case 630:
+        if(!Test(Page==EFogPage::Field&&FMath::IsNearlyEqual(PlayerCameraManager->GetFOVAngle(),110.f,.05f),TEXT("110 reaches equipped player's active lens")))return;
+        Shot(TEXT("wide"));Tap(EKeys::P);Advance();break;
+    case 631:
+        SetViewDegrees(70);Tap(EKeys::Enter);Advance();break;
+    case 632:
+        if(!Test(Page==EFogPage::Field&&FMath::IsNearlyEqual(PlayerCameraManager->GetFOVAngle(),70.f,.05f),TEXT("70 reaches equipped player's active lens")))return;
+        Shot(TEXT("narrow"));Tap(EKeys::P);Advance();break;
+    case 633:
+        SetViewDegrees(80);Tap(EKeys::Enter);Advance(497);break;
     case 497:
         if(!Test(Page==EFogPage::Field&&!bCompass&&!OverviewVisible(),TEXT("no overlay leak after resuming")))return;
         Shot(TEXT("bare"));Advance();break;

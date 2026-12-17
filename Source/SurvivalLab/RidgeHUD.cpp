@@ -180,6 +180,8 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
                 }
                 return true;
             }
+            if(B.Key==EKeys::Equals&&B.Index>=70&&B.Index<=110&&(PC->Page==EFogPage::Settings||PC->Page==EFogPage::Pause||PC->bMenu))
+            {PC->SetViewDegrees(B.Index);return true;}
             if(B.Key==EKeys::F9){PC->PickRow(B.Index);return true;}
             if(B.Key==EKeys::F10){PC->Selected=FMath::Clamp(B.Index,0,5);return true;}
             if(B.Key==EKeys::SpaceBar){PC->bMouseSpace=true;PC->Key(B.Key);return true;}
@@ -394,7 +396,7 @@ void ARidgeHUD::Guide(ARidgeController* PC,ARidgeCharacter* Ch)
     {
         const float X=(Width-718)*.5f,Y=(Height-443)*.5f;
         PaperWindow(X,Y,718,443,TEXT("基地设置"),TEXT("训练计时继续"));
-        Controls(X+38,Y+111,642,PC);
+        Controls(X+38,Y+96,642,PC);
         Panel(X+38,Y+249,642,1,Rule);
         Box(X+38,Y+270,642,52,TEXT("Esc  继续训练并释放鼠标"),EKeys::Escape,true);
         Box(X+38,Y+333,315,45,TEXT("Home  重置本圈"),EKeys::Home);

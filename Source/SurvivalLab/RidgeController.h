@@ -113,6 +113,11 @@ public:
     bool DebugField()const;
     bool bCompass=true;
     void CompassSetting(bool Toggle);
+    UPROPERTY(BlueprintReadOnly,Category=Ridge) int32 ViewDegrees=80;
+    UFUNCTION(BlueprintCallable,Category=Ridge) void SetViewDegrees(int32 Angle);
+    bool ViewKey(FKey K);
+    float LensDegrees(float AtDefault)const;
+    void SaveDisplay();
     double OverviewFirst=-1.,OverviewEnd=-1.;
     void MapDoubleTap();
     bool OverviewVisible()const;

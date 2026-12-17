@@ -41,7 +41,7 @@ void ARidgeHUD::FogMenu(ARidgeController* PC,AFogRun* Run)
         const TCHAR* Tasks[]={
             TEXT("移动、冲刺，也可双击 W"),TEXT("蹲伏或滑行、趴下"),TEXT("跳跃，长按攀爬或翻越，趴地探身时侧闪"),TEXT("左右探身、左右跨步"),
             TEXT("自由观察，加右键单手瞄准 ／ 换手"),TEXT("锁定视角、动作镜头开关、转向"),TEXT("射击、瞄准"),TEXT("换弹、急救、喝水"),
-            TEXT("先搜索，再按一次装备并收取"),TEXT("开箱挑选，1 装枪，2 背背包"),TEXT("箱内取放，背包内保护或丢弃"),TEXT("扫描、急行 2.4 秒（消耗 18 体力）"),
+            TEXT("打开搜取面板，拖动取放"),TEXT("开箱挑选，1 装枪，2 背背包"),TEXT("箱内取放，背包内保护或丢弃"),TEXT("扫描、急行 2.4 秒（消耗 18 体力）"),
             TEXT("背包、健康、任务"),TEXT("查看地图、追踪撤离点或委托或橙箱"),TEXT("背上背包后，在已搜橙箱旁接单"),TEXT("暂停、暂存并回训练场")};
         for(int Side=0;Side<2;++Side)
         {
@@ -74,7 +74,7 @@ void ARidgeHUD::FogMenu(ARidgeController* PC,AFogRun* Run)
     Type(TEXT("暂存只在本次运行中有效。"),X+40,Y+308,407,16,Ash);
     Box(X+476,Y+291,242,37,PC->bCompass?TEXT("O  指南针    开"):TEXT("O  指南针    关"),EKeys::O,PC->bCompass);
     Panel(X+37,Y+338,682,1,Rule);
-    Controls(X+39,Y+354,678,PC);
-    Panel(X+37,Y+487,682,1,Rule);
+    Controls(X+39,Y+343,678,PC);
+    Panel(X+37,Y+500,682,1,Rule);
     Box(X+37,Y+510,682,51,TEXT("Home  放弃行动…"),EKeys::Home);
 }

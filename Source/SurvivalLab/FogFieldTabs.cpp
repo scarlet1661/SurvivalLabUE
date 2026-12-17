@@ -204,6 +204,8 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
         const float X=Width-44;
         Vignette(X-41,H+91,323,154,Opacity(Carbon,.64f));
 
+        // Keep the digits legible over the rear sight on a narrow lens.
+        if(PC->ViewDegrees<85)Vignette(X-175,H+49,104,75,Opacity(Carbon,(85-PC->ViewDegrees)*.032f));
         const float Row=H+52;
         const float Y=Row+33;
         const int CapacityTicks=Me.bMagazine?Me.ActiveCapacity:0;

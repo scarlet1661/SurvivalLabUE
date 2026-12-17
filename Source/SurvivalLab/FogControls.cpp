@@ -314,6 +314,7 @@ bool ARidgeController::FogKey(FKey K)
         }
         if(Page==EFogPage::Settings)
         {
+            if(ViewKey(K))return true;
             if(K==EKeys::O)CompassSetting(true);
             else if(Back||Ok||K==EKeys::P)ViewPage(EFogPage::Depot);
             else if(K==EKeys::Home)ViewPage(EFogPage::ExitGame);
@@ -426,6 +427,7 @@ bool ARidgeController::FogKey(FKey K)
         }
         if(Page==EFogPage::Pause)
         {
+            if(ViewKey(K))return true;
             if(K==EKeys::O)CompassSetting(true);
             else if(Ok)ViewPage(EFogPage::Field);
             else if(K==EKeys::F1)ViewPage(EFogPage::Instructions);

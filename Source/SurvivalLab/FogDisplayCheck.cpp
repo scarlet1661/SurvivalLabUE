@@ -215,10 +215,16 @@ void ARidgeController::DisplayBench()
         case 8: Frame(Page==EFogPage::LinePlan,TEXT("ui-04-line"));break;
         case 9: if(Click(EKeys::P,-1,true))Advance();break;
         case 10:Frame(Page==EFogPage::Settings,TEXT("ui-05-settings"));break;
-        case 11:Press(EKeys::Escape);Advance();break;
+        case 11:if(Check(ViewDegrees==80,TEXT("default is horizontal 80"))&&Click(EKeys::Equals))Advance(630);break;
+        case 630:if(Check(ViewDegrees==85,TEXT("one click changes the view by five degrees"))&&Click(EKeys::Equals,105))Advance();break;
+        case 631:if(Check(ViewDegrees==105,TEXT("direct FOV scale selection"))) {Press(EKeys::Escape);Advance(12);}break;
         case 12:if(Click(EKeys::F6,-1,true))Advance();break;
         case 13:Frame(Page==EFogPage::Field&&!bCaptured,TEXT("ui-06-court"));break;
-        case 14:if(Click(EKeys::Tab))Advance();break;
+        case 14:Press(EKeys::Escape);Advance(632);break;
+        case 632:if(Check(bMenu&&ViewDegrees==105,TEXT("same setting at training menu"))&&Click(EKeys::Hyphen))Advance();break;
+        case 633:if(Check(ViewDegrees==100,TEXT("minus button from training"))&&Click(EKeys::Equals,80))Advance();break;
+        case 634:if(Check(ViewDegrees==80,TEXT("restore by scale"))) {Press(EKeys::Escape);Advance();}break;
+        case 635:if(Click(EKeys::Tab))Advance(15);break;
         case 15:if(Click(EKeys::Right))Advance();break;
         case 16:Frame(bBag&&bHealth&&Ch->Partner()&&Ch->Partner()->bMannequin&&H->HealthSurface&&H->LastSubject.Get()==Ch->Partner(),TEXT("ui-07-dummy"));break;
         case 17:if(Click(EKeys::Tab))Advance();break;

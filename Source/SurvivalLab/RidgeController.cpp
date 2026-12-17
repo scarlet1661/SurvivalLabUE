@@ -103,35 +103,66 @@ bool ARidgeController::OverviewVisible()const
 
 void ARidgeController::CompassSetting(bool Toggle)
 {
-    if(!IsLocalController()||GetNetMode()!=NM_Standalone)return;
+    if(!IsLocalController())return;
+    if(Toggle){bCompass=!bCompass;SaveDisplay();return;}
     const FString Base=AppearanceFile();
     if(Base.IsEmpty())return;
-    // A dedicated sidecar avoids rewriting unrelated appearance settings.
     const FString Path=FPaths::ChangeExtension(Base,TEXT("hud.ini"));
-    auto Read=[&Path](bool& Compass)
-    {
-        FConfigFile File;
-        File.Read(Path);
-        return File.GetBool(TEXT("Display"),TEXT("Compass"),Compass);
-    };
-    if(!Toggle)
-    {
-        if(FPaths::FileExists(Path)&&!Read(bCompass))
-            UE_LOG(LogTemp,Warning,TEXT("Could not read compass selection"));
-        return;
-    }
-    bCompass=!bCompass;
+    if(!FPaths::FileExists(Path))return;
     FConfigFile File;
+    File.Read(Path);
+    File.GetBool(TEXT("Display"),TEXT("Compass"),bCompass);
+    int32 Loaded=0;
+    if(File.GetInt(TEXT("Display"),TEXT("HorizontalFOV"),Loaded)&&Loaded>=70&&Loaded<=110&&Loaded%5==0)
+        ViewDegrees=Loaded;
+}
+
+void ARidgeController::SaveDisplay()
+{
+    const FString Base=AppearanceFile();
+    if(Base.IsEmpty())return;
+    const FString Path=FPaths::ChangeExtension(Base,TEXT("hud.ini"));
+    FConfigFile File,ReadBack;
+    if(FPaths::FileExists(Path))File.Read(Path);
     File.SetBool(TEXT("Display"),TEXT("Compass"),bCompass);
+    File.SetInt64(TEXT("Display"),TEXT("HorizontalFOV"),ViewDegrees);
     FString Contents;
     File.WriteToString(Contents);
     bool Check=!bCompass;
-    if(Contents.IsEmpty()||!FFileHelper::SaveStringToFile(Contents,*Path,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)||
-       !Read(Check)||Check!=bCompass)
+    int32 Lens=0;
+    const bool Saved=!Contents.IsEmpty()&&FFileHelper::SaveStringToFile(Contents,*Path,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+    if(Saved)ReadBack.Read(Path);
+    if(!Saved||!ReadBack.GetBool(TEXT("Display"),TEXT("Compass"),Check)||Check!=bCompass||
+       !ReadBack.GetInt(TEXT("Display"),TEXT("HorizontalFOV"),Lens)||Lens!=ViewDegrees)
     {
-        Notice(TEXT("指南针已切换，本次设置未能保存。"));
-        UE_LOG(LogTemp,Warning,TEXT("Failed to save compass selection"));
+        Notice(TEXT("本次显示设置生效，但未能保存。"));
+        UE_LOG(LogTemp,Warning,TEXT("Failed to persist display choices"));
     }
+}
+
+void ARidgeController::SetViewDegrees(int32 Angle)
+{
+    if(!IsLocalController())return;
+    const int32 NewValue=5*FMath::RoundToInt(FMath::Clamp(Angle,70,110)/5.f);
+    if(NewValue==ViewDegrees)return;
+    ViewDegrees=NewValue;
+    SaveDisplay();
+}
+
+bool ARidgeController::ViewKey(FKey K)
+{
+    if(K!=EKeys::Hyphen&&K!=EKeys::Equals)return false;
+    SetViewDegrees(ViewDegrees+(K==EKeys::Equals?5:-5));
+    return true;
+}
+
+float ARidgeController::LensDegrees(float AtDefault)const
+{
+    // Scale the tangent of the half angle, keeping the apparent magnification of each lens.
+    if(ViewDegrees==80)return AtDefault;
+    if(AtDefault==80.f)return float(ViewDegrees);
+    const float Scale=FMath::Tan(FMath::DegreesToRadians(ViewDegrees*.5f))/FMath::Tan(FMath::DegreesToRadians(40.f));
+    return 2.f*FMath::RadiansToDegrees(FMath::Atan(Scale*FMath::Tan(FMath::DegreesToRadians(AtDefault*.5f))));
 }
 
 void ARidgeController::RestoreAppearance()
@@ -306,6 +337,7 @@ void ARidgeController::Key(FKey K)
     if(K==EKeys::Tab&&!bMenu){ToggleBag();return;}
     if(bMenu)
     {
+        if(ViewKey(K))return;
         if(K==EKeys::Enter){SetMenu(false);}
         if(K==EKeys::Left||K==EKeys::Right)Sensitivity=FMath::Clamp(Sensitivity+(K==EKeys::Left?-.1f:.1f),.2f,2.f);
         if(K==EKeys::Down||K==EKeys::Up)SetMix(Volume+(K==EKeys::Down?-.1f:.1f));

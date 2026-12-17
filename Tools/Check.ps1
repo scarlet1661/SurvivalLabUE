@@ -22,7 +22,7 @@ param(
 )
 $ErrorActionPreference='Stop'
 if($MotionClip -and ($Case -notin 'Visor','Ammo' -or $NoFrames -or !$ProofGroup)){throw 'MotionClip requires Visor or Ammo with rendering in a named proof group'}
-if($KitBasin -and $Case -notin 'Kit','Fallen','Hands','Ammo','Service','Visor','CallSigns'){throw '-KitBasin requires Kit, Service, Visor or CallSigns'}
+if($KitBasin -and $Case -notin 'Kit','Fallen','Hands','Ammo','Service','Visor','VisorRead','CallSigns'){throw '-KitBasin requires Kit, Service, Visor or CallSigns'}
 if($Circuit -and $Case -ne 'LineWalk'){throw '-Circuit requires the LineWalk route'}
 if($Mix -and $Case -notin 'LineWalk','Call','Answer','CallWalk','CallEast'){throw '-Mix requires a relay or watch route'}
 if($Fit -and ($Game -or $Case -ne 'Movement')){throw '-Fit needs the editor Movement check'}

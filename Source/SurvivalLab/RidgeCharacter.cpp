@@ -422,7 +422,9 @@ void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)
     const float H=CameraZ;
     const FVector Anchor=Feet+FVector::UpVector*(H*.70f+1)+Right*(Pose.Reach*47+Pose.Lean*9);
     const float Zoom=bClose?1.f:0.f;
-    Out.FOV=View==ERidgeCamera::Eye?(bClose?68:88):View==ERidgeCamera::Front?(bClose?34:54):(bClose?59:74);
+    const auto* OwnerPC=Cast<ARidgeController>(Controller);
+    const float Framing=View==ERidgeCamera::Eye?(bClose?62.f:80.f):View==ERidgeCamera::Front?(bClose?34.f:54.f):(bClose?59.f:80.f);
+    Out.FOV=OwnerPC&&OwnerPC->Page==EFogPage::Field?OwnerPC->LensDegrees(Framing):Framing;
     Out.bConstrainAspectRatio=false;
     FVector Eye;
     if(bFieldRunner&&IsLocallyControlled()&&IsPlayerControlled())

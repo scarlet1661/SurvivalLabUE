@@ -138,7 +138,9 @@ void ARidgeCharacter::FieldCamera(float Dt,FMinimalViewInfo& Out)
     // Zoom the actual world. No opaque scope mask and no second view through walls.
     const float Lens=LinkProp&&LinkProp->IsVisible()&&WornCode>=0&&((WornCode>>26)&3)==2?
         FMath::SmoothStep(.42f,1.f,Zoom)*(1.f-Pose.Single)*(1.f-Pose.Crowded):0.f;
-    Out.FOV=88.f-Lens*30.f-Zoom*(22.f-10.f*Pose.Single)-T*(Crossing?2.f:12.f)+Pose.Pace*Pose.Stride*(1-Zoom)*2.4f;
+    const float Reference=80.f-Lens*30.f-Zoom*(14.f-7.f*Pose.Single)-T*(Crossing?2.f:12.f)+Pose.Pace*Pose.Stride*(1-Zoom)*2.4f;
+    const auto* OwnerPC=Cast<ARidgeController>(Controller);
+    Out.FOV=OwnerPC?OwnerPC->LensDegrees(Reference):Reference;
 }
 
 // Geometry and labels share one physical visibility test so text, trails
@@ -151,7 +153,7 @@ bool ARidgeController::ActionSight(const ARidgeCharacter* RivalBody,const FVecto
     int32 Width=0,Height=0;GetViewportSize(Width,Height);
     auto Facing=Self->AimHeading();
     Facing.Roll=Self->Pose.Lean*4.2f;
-    const double Horiz=FMath::Tan(FMath::DegreesToRadians(44.));
+    const double Horiz=FMath::Tan(FMath::DegreesToRadians(ViewDegrees*.5));
     const double Vert=Horiz*(Width>0&&Height>0?double(Height)/Width:9./16.);
     const FCollisionQueryParams Q(SCENE_QUERY_STAT(BodySight),false,Self);
     for(auto Bone:{TEXT("Head"),TEXT("Chest"),TEXT("Pelvis")})
