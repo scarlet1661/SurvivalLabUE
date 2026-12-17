@@ -5,6 +5,7 @@ from trail_fit import *
 import trail_harness as harness
 import trail_pack as pack
 import trail_hood as hood
+import trail_head
 
 h='Head'
 dark='323632'
@@ -282,9 +283,42 @@ def comms(tier):
     section('04 / Audio')
     def nape(p):return interp('Neck',h,smooth(144,152,p.z))
     cups=batch(hood.headset,nape)
-    if tier==1:
-        transform(cups,lambda p:Vector((p.x,(7.1+(abs(p.y)-7.1)*.77)*copysign(1,p.y),158.72+(p.z-158.72)*.86)))
-    arcpath=[(-1.55,9.97*cos(a),159.87+14.1*sin(a)) for a in seq(0,pi,42)]
+    # The shells, bails and leads are shared. The parts that touch the wearer are
+    # cut here for the bare head, so one mesh serves with and without a helmet.
+    for ob in [o for o in cups if o.name.startswith(('Chin ','Soft padded rim'))]:
+        cups.remove(ob);objects.remove(ob);bpy.data.objects.remove(ob,do_unlink=True)
+    def fit(p):
+        if tier>1:return p
+        return Vector((p.x,(7.1+(abs(p.y)-7.1)*.77)*copysign(1,p.y),158.72+(p.z-158.72)*.86))
+    if tier==1:transform(cups,fit)
+    for s in (-1,1):
+        # A wedge of foam follows the temple and the jaw hinge at one edge and
+        # the flat shell at the other. The middle stays open around the ear.
+        def rim(q,t,w,press=None):
+            x=-1.96+(.11*cos(2*t)+3.91+w)*powr(cos(t),.69)-.18*sin(t)
+            z=158.48+(4.24+w)*powr(sin(t),.74)
+            p=fit(Vector((x,(q+.09*(x+2)-.11*(z-158.4))*s,z)))
+            if press is not None:
+                at=trail_head.breadth((p.x,trail_head.scalp(p.x,p.z),p.z)).y
+                p.y=s*max(abs(p.y)-2.75,at+press)
+            return p
+        # The small cup needs a thinner ring to leave the whole ear free.
+        a,b,c,d=(-1.12,-1.06,-.78,-.22) if tier>1 else (-.48,-.43,-.28,-.02)
+        rows=[(8.70,a,None),(8.70,b,.10),(8.70,c,-.12),(8.70,d,-.12),(8.70,.16,.16),(8.70,.36,.62),(8.66,.19,None),(9.11,-.26,None)]
+        skin('Soft padded rim',h,[[rim(q,t,w,k) for t in seq(0,-s*tau,44)[:-1]] for q,w,k in rows],
+             [lum('282523',.91+.08*sin(j*1.84)) for j in range(len(rows)) for k in range(44)],shell,cap=False)
+        case('Chin slide',h,(2.02,s*7.66,154.48),(1.42,.66,1.5),coal,.23,shell,(-s*39,-15,0))
+        case('Chin tape',h,(2.05,s*7.87,154.36),(.98,.42,1.95),olive,.16,cloth,(-s*39,-15,0))
+    # One strap from cup to cup. It lies along the jaw and passes below the
+    # helmet guard strap, which keeps its own place under the chin.
+    half=[fit(Vector((1.25,9.95,157.7))),(1.86,8.02,155.0),(2.66,6.42,152.9),(3.42,5.26,151.0),
+          (4.20,4.06,149.50),(4.88,2.52,148.70),(5.30,1.1,148.60),(5.38,0,148.58)]
+    path=[tuple(p) for p in half]+[(p[0],-p[1],p[2]) for p in half[-2::-1]]
+    bound_tape('Chin hammock',h,pathfn(path,3),1.30,'433e31',(1,0,.12),thick=.22)
+    # The band rests on the crown. Beside the temples it stays outside the
+    # goggle elastic and inside the helmet wall.
+    side=[(9.86,160.5),(9.70,162.7),(8.86,165.4),(7.36,167.95),(5.66,169.65),(3.8,170.86),(1.9,171.58),(0,171.8)]
+    arcpath=pathfn([(-1.55,y,z) for y,z in side]+[(-1.55,-y,z) for y,z in side[-2::-1]],3)
     webbing('Crown cable',h,arcpath,1.95+tier*.41,.46,'292a27',shell,horizontal=(1,0,0))
     for x in (-.85,.85):
         cord('Band rolls',h,[Vector(p)+Vector((x,0,0)) for p in arcpath],.14,'4c4a3f',shell)

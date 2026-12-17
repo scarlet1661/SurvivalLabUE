@@ -20,8 +20,12 @@ def discard(items):
 def category(ob):return int(ob.users_collection[0].name[:2])
 
 # The uncovered head shares a skeleton with the removable headgear.
+# Rebuild the fitted headset and its matching inventory meshes in one pass.
 base_only='--base-only' in args
+head_fit='--head-fit' in args
+if base_only and head_fit:raise ValueError("Choose --base-only or --head-fit")
 trail_head.make()
+head_parts=len(objects)
 trail_jacket.make(field_grip)
 trail_legs.make()
 
@@ -32,6 +36,7 @@ def make_vest(tier):
 for tier in range(1,1 if base_only else 4):
     for key,fn in [('RoadPack',layers.knapsack),('PatrolVest',make_vest),('Rig',layers.organizer),
                    ('Helmet',layers.helmets),('EarSet',layers.comms),('Mask',layers.filters),('Vault',layers.strongbox)]:
+        if head_fit and key!='EarSet':continue
         items=batch(fn,tier)
         layers_by_name[key+str(tier)]=items
         if key in ('RoadPack','PatrolVest','Rig','Helmet'):
@@ -49,6 +54,7 @@ for key,items in layers_by_name.items():
         group.objects.link(ob)
     if not draft:
         tree=trail_surface.surface_tree(items)
+        if key=='PatrolBase':tree_body=tree
         for i,o in enumerate(items):trail_surface.dye(o,tree,i,20)
     print('SURFACE',key,len(items),sum(len(o.data.vertices) for o in items),flush=True)
 for group in list(sc.collection.children):
@@ -70,17 +76,31 @@ opts=dict(check_existing=False,use_selection=True,use_mesh_modifiers=False,bake_
           apply_scale_options='FBX_SCALE_UNITS',mesh_smooth_type='FACE',use_tspace=False,colors_type='LINEAR',
           axis_forward='-Y',axis_up='Z')
 
-def export(key,pieces):
+def distant_body(pieces,level):
+    # Collapse only the rigid cloth panels. A single collapse of the entire
+    # character also merges the eyelids with the eye and erases the iris.
+    # Fingers keep their original contact points and all ten hand channels.
+    hands=[o for o in pieces if o.data.shape_keys]
+    fabric=join_parts([o for o in pieces if not o.data.shape_keys])
+    reduction=fabric.modifiers.new('Garment distance','DECIMATE')
+    reduction.ratio=.15 if level==1 else .078
+    fabric.modifiers.move(len(fabric.modifiers)-1,0)
+    assert bpy.ops.object.modifier_apply(modifier=reduction.name)=={'FINISHED'}
+    assert bpy.ops.object.vertex_group_normalize_all(lock_active=False)=={'FINISHED'}
+    return hands+[fabric]
+
+def export(key,pieces,level=0,head_count=0):
     copies=[]
     for original in pieces:
         ob=original.copy();ob.data=original.data.copy()
         sc.collection.objects.link(ob);copies.append(ob)
+    if level:copies=copies[:head_count]+distant_body(copies[head_count:],level)
     out=join_parts(copies)
-    out.name=out.data.name='SK_'+key
+    out.name=out.data.name='SK_'+key+('_LOD'+str(level) if level else '')
     if key=='PatrolBase':
         keys=out.data.shape_keys.key_blocks
         moved=sum((a.co-b.co).length>.08 for a,b in zip(keys['Basis'].data,keys['Blink'].data))
-        assert moved>1200 and keys['Blink'].value==0,moved
+        assert moved>(1200,430,190)[level] and keys['Blink'].value==0,moved
         print('LIDS',moved,flush=True)
         for channel in ('Grip_L','Grip_R','Cup_L','Cup_R','Gather_L','Gather_R','ThumbPress_L','ThumbPress_R','Cradle_L','Cradle_R'):
             shape=keys[channel]
@@ -111,8 +131,25 @@ def export(key,pieces):
     bpy.data.objects.remove(out,do_unlink=True)
     return record
 records=[export(key,pieces) for key,pieces in layers_by_name.items()]
-assert len(records)==(1 if base_only else 22)
-for slot in range(0 if base_only else 7):
+near=records[0]
+near['lods']=[]
+for level in (1,2):
+    start=len(objects)
+    trail_head.make(level)
+    face=objects[start:]
+    if not draft:
+        for i,o in enumerate(face):trail_surface.dye(o,tree_body,i,20)
+    smaller=export('PatrolBase',face+layers_by_name['PatrolBase'][head_parts:],level,len(face))
+    assert set(smaller['materials'])==set(near['materials'])
+    near['lods'].append(smaller['vertices'])
+    discard(face)
+assert near['vertices']>near['lods'][0]>near['lods'][1]>0
+if head_fit:
+    assert [r['name'] for r in records]==['PatrolBase','EarSet1','EarSet2','EarSet3']
+    assert len({r['vertices'] for r in records[1:]})==3
+else:
+    assert len(records)==(1 if base_only else 22)
+for slot in range(0 if base_only or head_fit else 7):
     assert len({r['vertices'] for r in records[1+slot::7]})==3
 for group in list(sc.collection.children):group.hide_viewport=group.hide_render
 bpy.ops.outliner.orphans_purge(do_recursive=True)

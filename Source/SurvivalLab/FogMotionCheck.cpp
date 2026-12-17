@@ -4,6 +4,8 @@
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "RidgeRival.h"
+#include "Engine/SkeletalMesh.h"
+#include "Animation/MorphTarget.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -523,7 +525,7 @@ void ARidgeController::MotionBench()
         const FVector Here=Ground+FVector(-1320,0,0);
         if(Stage==55)
         {
-            FVector Origin,Ray;
+            FVector Origin=FVector::ZeroVector,Ray=FVector::ZeroVector;
             if(!Check(Wpx>0&&Hpx>0&&Ch->ActionDistance<.01f&&
                 DeprojectScreenPositionToWorld(Wpx*.94f,Hpx*.5f,Origin,Ray)&&Ray.X>.2,
                 TEXT("unshifted first-person view supplies a physical edge ray")))return;
@@ -537,7 +539,7 @@ void ARidgeController::MotionBench()
         const auto Eye=Ch->FieldEye();
         const auto Head=Other->GetMesh()->GetSocketLocation(TEXT("Head"));
         const auto Relative=Ch->AimHeading().UnrotateVector(Head-Eye);
-        FVector2D Pixel;
+        FVector2D Pixel=FVector2D::ZeroVector;
         const bool InPicture=ProjectWorldLocationToScreen(Head,Pixel)&&Pixel.X>0&&Pixel.X<Wpx&&Pixel.Y>0&&Pixel.Y<Hpx;
         const bool Allowed=ActionSight(Other,Eye);
         TSet<FPrimitiveComponentId> Hidden;
@@ -568,7 +570,74 @@ void ARidgeController::MotionBench()
             Advance();break;
         }
         Require(Frac>1.04&&!Allowed&&!Drawn,TEXT("open area outside the first-person view does not expose an opponent"));
-        Inject(EKeys::E,false);EndBench();break;
+        Inject(EKeys::E,false);Subtest=0;Advance();break;
+    }
+    case 61:
+    case 62:
+    {
+        // Inspect the world mesh, its three LODs and the actual follower
+        // components, with the normal player camera on the same lane.
+        auto& Peer=S.Runners[1];
+        auto* Subject=Peer.Body.Get();
+        auto* AI=Peer.Pilot.Get();
+        if(!Subject||!AI){Check(false,TEXT("observer has a live subject"));return;}
+        const int MovingKit=Subtest>=10?(Subtest-10)/3+1:0;
+        const int Glance=MovingKit?(Subtest-10)%3:-1;
+        const int Ear=MovingKit?MovingKit:Subtest==3||Subtest==5?1:Subtest==4||Subtest==6?2:Subtest==7?3:0;
+        const int Hat=MovingKit?(MovingKit==3?3:0):Subtest>=5&&Subtest<=7?Subtest-4:0;
+        const int Shield=MovingKit>=2?MovingKit:Subtest==7?3:0;
+        const int Lod=Subtest>=8&&Subtest<=9?Subtest-7:0;
+        auto* ViewMesh=Subject->GetMesh();
+        if(Stage==61)
+        {
+            const FVector Anchor=Ground+FVector(-184,0,0);
+            Stand(Anchor);
+            AI->StopRace();
+            const FRotator Turn(0,Subtest==1||Subtest==3?135:Subtest==2||Subtest==4?94:180,0);
+            Subject->SetActorLocationAndRotation(Anchor+FVector(101,0,95),Turn,false,nullptr,ETeleportType::TeleportPhysics);
+            auto* Motion=Subject->GetCharacterMovement();
+            Motion->StopMovementImmediately();
+            Motion->SetMovementMode(MOVE_Walking);
+            Motion->bForceNextFloorCheck=true;
+            AI->SetControlRotation(Turn);Subject->bClose=false;
+            Subject->bFreeLook=MovingKit!=0;
+            Subject->FreePitch=Glance==0?-45:0;
+            Subject->FreeYaw=Glance==1?-58:Glance==2?58:0;
+            Subject->Modifiers(false,false,0,0,false);
+            Peer.Worn.Rank[Helmet]=Hat;Peer.Worn.Rank[Headset]=Ear;Peer.Worn.Rank[Mask]=Shield;
+            Subject->DressOutfit(Peer.Worn,false,Peer.OtherMagazine);
+            ViewMesh->SetForcedLOD(Lod+1);
+            Advance();break;
+        }
+        if(Elapsed<.82f||(ViewMesh->GetMorphTarget(TEXT("Blink"))>.08f&&Elapsed<1.2f))return;
+        const auto Follower=[&](int Slot,int Rank)
+        {
+            auto* Layer=Subject->Wearables.IsValidIndex(Slot)?Subject->Wearables[Slot].Get():nullptr;
+            if(!Rank)return !Layer;
+            const auto Key=FString::Printf(TEXT("SK_%s%d"),Slot==Helmet?TEXT("Helmet"):Slot==Headset?TEXT("EarSet"):TEXT("Mask"),Rank);
+            return Layer&&Layer->IsVisible()&&Layer->LeaderPoseComponent.Get()==ViewMesh&&
+                Layer->GetSocketTransform(TEXT("Head")).Equals(ViewMesh->GetSocketTransform(TEXT("Head")),.01f)&&
+                Layer->GetSkeletalMeshAsset()&&Layer->GetSkeletalMeshAsset()->GetName()==Key;
+        };
+        if(!Check(Subject->WornCode==Peer.Worn.Appearance()&&ViewMesh->GetPredictedLODLevel()==Lod&&
+            ViewMesh->GetSkeletalMeshAsset()&&ViewMesh->GetSkeletalMeshAsset()->GetFName()==TEXT("SK_PatrolBase")&&
+            Follower(Helmet,Hat)&&Follower(Headset,Ear)&&Follower(Mask,Shield),FString::Printf(
+            TEXT("observer head %d hat %d ear %d mask %d actual LOD %d"),Subtest,Hat,Ear,Shield,ViewMesh->GetPredictedLODLevel())))return;
+        if(Subtest==0||Subtest==8||Subtest==9)
+        {
+            const auto* Body=ViewMesh->GetSkeletalMeshAsset();
+            for(const TCHAR* Key:{TEXT("Blink"),TEXT("Grip_L"),TEXT("Grip_R"),TEXT("Cup_L"),TEXT("Cup_R"),
+                TEXT("Gather_L"),TEXT("Gather_R"),TEXT("ThumbPress_L"),TEXT("ThumbPress_R"),TEXT("Cradle_L"),TEXT("Cradle_R")})
+            {
+                const auto* Target=Body->FindMorphTarget(FName(Key));
+                if(!Check(Target&&Target->HasDataForLOD(Lod),
+                    FString::Printf(TEXT("observer %s actually deforms LOD %d"),Key,Lod)))return;
+            }
+        }
+        TakeFrame(FString::Printf(TEXT("motion-face-%02d"),Subtest));
+        if(++Subtest<19){Advance(61);break;}
+        Subject->bFreeLook=false;Subject->FreePitch=Subject->FreeYaw=0;
+        ViewMesh->SetForcedLOD(0);EndBench();break;
     }
     }
 }

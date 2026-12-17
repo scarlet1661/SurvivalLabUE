@@ -5,7 +5,9 @@ import unreal as u
 
 assert u.SystemLibrary.get_engine_version().startswith('5.9.')
 base=os.getenv('RIDGE_BASE_ONLY')
-staging=Path(base) if base else Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))/'Import'
+head_fit=os.getenv('RIDGE_HEAD_FIT')
+if base and head_fit:raise ValueError('Select one staged wardrobe export')
+staging=Path(base or head_fit) if base or head_fit else Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))/'Import'
 root='/Game/Ridge'
 lib=u.EditorAssetLibrary
 tools=u.AssetToolsHelpers.get_asset_tools()
@@ -21,13 +23,26 @@ dest=root+'/Trail'
 shared=load('Silver/SK_SilverH_Skeleton')
 silver=load('Silver/SK_SilverH')
 dummy=load('Silver/SK_PracticeDummy')
-items=json.loads((staging/'garments.json').read_text())['layers']
-assert len(items)==(1 if base else 22) and items[0]['name']=='PatrolBase'
+manifest=staging/'garments.json'
+wardrobe=json.loads(manifest.read_text(encoding='utf-8'))
+items=wardrobe['layers']
+if head_fit:
+    assert [entry['name'] for entry in items]==['PatrolBase','EarSet1','EarSet2','EarSet3']
+    assert wardrobe['meshes']==['SM_EarSet1','SM_EarSet2','SM_EarSet3']
+    assert not os.getenv('RIDGE_FIELD_MESH') and not os.getenv('RIDGE_AUDIO_ONLY')
+    for key in wardrobe['meshes']+['SK_'+row['name'] for row in items]:
+        assert (staging/(key+'.fbx')).stat().st_size>45000,key
+else:
+    assert len(items)==(1 if base else 22) and items[0]['name']=='PatrolBase'
+body_lods=[staging/f'SK_PatrolBase_LOD{i}.fbx' for i in (1,2)]
+if os.getenv('RIDGE_REIMPORT')=='1' or not lib.does_asset_exist(dest+'/SK_PatrolBase'):
+    assert len(items[0].get('lods',[]))==2 and all(p.stat().st_size>45000 for p in body_lods), 'Rebuild PatrolBase with patrol06.py first'
 for entry in items:
     name='SK_'+entry['name']
     source=staging/(name+'.fbx')
     assert source.is_file() and source.stat().st_size>45000
-    if not lib.does_asset_exist(dest+'/'+name) or os.getenv('RIDGE_REIMPORT')=='1':
+    importing=not lib.does_asset_exist(dest+'/'+name) or os.getenv('RIDGE_REIMPORT')=='1'
+    if importing:
         if name=='SK_PatrolBase' and lib.does_asset_exist(dest+'/'+name):
             # Atomic FBX reimport also reads the previous per-mesh settings.
             previous=load('Trail/'+name).get_editor_property('asset_import_data')
@@ -67,7 +82,12 @@ for entry in items:
     assert set(names)==set(entry['materials'])
     put(mesh,materials=slots)
     sk=u.get_editor_subsystem(u.SkeletalMeshEditorSubsystem)
-    if sk.get_lod_count(mesh)<3 or os.getenv('RIDGE_REIMPORT')=='1':
+    if name=='SK_PatrolBase':
+        if importing:
+            for level,path in enumerate(body_lods,1):
+                assert sk.import_lod(mesh,level,str(path.resolve()))==level,path
+        assert sk.get_lod_count(mesh)==3
+    elif sk.get_lod_count(mesh)<3 or importing:
         assert sk.regenerate_lod(mesh,3,False,False)
     for index,threshold in ((1,.174),(2,.078)):
         sk.set_lod_properties(mesh,index,{'ScreenSize':f'(Default={threshold:.6f})','LODHysteresis':'0.011000'})
@@ -80,4 +100,9 @@ for entry in items:
     u.log('[Ridge] PATROL_LOD '+name+' '+str(sizes)+' sections '+str([sk.get_num_sections(mesh,i) for i in range(3)]))
     assert lib.save_loaded_asset(mesh,False)
 assert u.get_default_object(load('Blueprints/BP_PlayerCharacter').generated_class()).get_editor_property('body_asset')==load('Trail/SK_Trail06')
+if head_fit:
+    # Use the same static mesh import and material binding as the full wardrobe.
+    import runpy
+    os.environ['RIDGE_SCENE']=str(manifest.resolve())
+    runpy.run_path(str(Path(__file__).with_name('import_field.py')))
 u.log('[Ridge] PATROL_IMPORTED base and '+str(len(items)-1)+' wearable meshes')
