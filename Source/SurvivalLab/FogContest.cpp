@@ -122,7 +122,7 @@ void AFogRun::TickPilot(FFogRunner& Who)
     auto* AI=Who.Pilot.Get();
     auto* Ch=Who.Body.Get();
     if(!AI||!Ch||!Who.IsActive()||Ch->Transit.IsBusy()||Who.Activity!=EFogActivity::None)return;
-    if(Who.Condition.Sim.S.Dazzle>.28){AI->Watch();return;}
+    if(Who.Condition.Sim.S.Dazzle>.28)return;
     const float Since=S.Elapsed-Who.LastHit;
     if((AI->SkillRank>0||Who.bMail)&&Since>.42f-.065f*AI->SkillRank&&Since<1.32f&&
         Who.Link<=55+6*AI->SkillRank&&Who.RushReady<=S.Elapsed&&Ch->Vitals->Status.Stamina>=FFogRunner::RushCost)BreakAway(Who.Id);
@@ -239,6 +239,32 @@ void AFogRun::Pulse(int32 Id)
         Body->Transit.IsClimb()||!Body->Pack()||!Body->Pack()->bScanner)return;
     const auto Health=Who.Condition.Sim.S.Abilities();
     if(!Health.bWeapon||(Sighting()&&!LaneClear())||(Id&&Who.Condition.Sim.S.Dazzle>.28))return;
+    // Only the local perception callback can propose a cast. A runner
+    // cannot query distant actors, spawn supplies or bypass the handoff.
+    if(Id&&Who.Pilot.IsValid()&&Who.Exit<0&&Body->Clock()-Body->LastCast>5.f&&
+        !Who.bMail&&!Who.bEcho&&!Body->Transit.IsBusy()&&Body->GetCharacterMovement()->IsMovingOnGround())
+    {
+        const float Gap=Who.Pilot->ContactRange();
+        const bool Low=Gap>395&&Gap<560;
+        const bool High=Gap>=760&&Gap<=1230;
+        if(Low||High)
+        {
+            const int K=High&&Who.Worn.Pouches.Contains(FogStore::Wake)?FogStore::Wake:FogStore::Whitecap;
+            if(Who.Worn.Pouches.Contains(K))
+            {
+                const auto Eye=Body->FieldEye();
+                const auto Ahead=Body->AimHeading().Vector();
+                const FCollisionQueryParams Trace(SCENE_QUERY_STAT(ThrowLane),false,Body);
+                const auto Arc=Eye+Ahead*235.+FVector(0,0,Low?-63.:48.);
+                if(!GetWorld()->SweepTestByChannel(Eye,Arc,FQuat::Identity,ECC_Visibility,
+                    FCollisionShape::MakeSphere(11.f),Trace)&&ReadyToss(Who,K))
+                {
+                    Who.Toss.bStarted=true;Who.Toss.bLow=Low;
+                    return;
+                }
+            }
+        }
+    }
     if(Who.Charge<=0){Action(Id,EFogActivity::Charge);return;}
     if(!Id&&(Body->Pose.SwitchHands>.05f||Body->Pose.Carry<.5f||Body->Pose.Sling>.05f))return;
 

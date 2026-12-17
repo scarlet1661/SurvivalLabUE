@@ -303,6 +303,9 @@ void AFogRun::SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool Restore)
             if(Rare||Who.Id%3==2)Gear.Rank[FogStore::Mask]=Tier;
             Gear.Pouches.Init(FogStore::Full,FMath::Min(2+Tier,FogStore::DeepPockets(Tier)));
             if(Rare||R().Level>0&&Who.Id%2==1)Gear.Pouches.Last()=FogStore::Supply(Rare?1:2,12);
+            // The visitor carries one finite flash. Ordinary rivals have to
+            // recover their throws from opened field supplies.
+            if(Rare)verify(Gear.PutPocket(FogStore::Whitecap));
             if(Gear.Rank[FogStore::Vest]&&(Rare||R().Level>0))
             {
                 auto& Coat=Gear.Details[FogStore::Vest];

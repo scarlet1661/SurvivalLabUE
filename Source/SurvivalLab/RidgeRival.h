@@ -54,6 +54,8 @@ public:
     UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Ridge|Rival",meta=(ClampMin="0",ClampMax="3"))
     int32 SkillRank=0;
     bool HasContact()const{return VisibleRunner.IsValid();}
+    // Non-zero only during a fresh line-of-sight checked signal.
+    float ContactRange()const{return ConfirmedRange;}
 
     UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Ridge|Rival",meta=(ClampMin="0.0"))
     float SightRadius=1950.f;
@@ -107,7 +109,7 @@ private:
     int32 ComboIndex=0;
     float PlayStarted=0,NextPlay=0,NextLook=0,LookEnds=0,NextItem=0;
     bool bDoSecondMove=false;
-    float NextScan=0,ReactAt=0,NextPulse=0;
+    float NextScan=0,ReactAt=0,NextPulse=0,ConfirmedRange=0;
     TWeakObjectPtr<ARidgeCharacter> VisibleRunner;
     FVector ObservedPoint=FVector::ZeroVector;
     float ObservedDistance=0,LastSeenAt=-100,LastDuel=-100;

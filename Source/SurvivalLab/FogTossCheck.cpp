@@ -2,6 +2,7 @@
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "RidgeRival.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "FogRun.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -40,6 +41,17 @@ void ARidgeController::TossBench()
     const auto IntoLane=FVector::ForwardVector;
     const auto Foot=Ch->FootPoint();
     const auto Eye=Ch->FieldEye();
+    auto Place=[](ARidgeCharacter* Body,const FVector& At,double Yaw)
+    {
+        auto* Move=Body->GetCharacterMovement();
+        Body->Modifiers(false,false,0,0,false);
+        Body->SetPosture(ERidgeStance::Standing,false);
+        Move->StopMovementImmediately();
+        Body->SetActorLocationAndRotation(At+FVector(0,0,95),FRotator(0,Yaw,0),false,nullptr,ETeleportType::TeleportPhysics);
+        Body->GetController()->SetControlRotation(FRotator(0,Yaw,0));
+        Move->SetMovementMode(MOVE_Walking);
+        Move->bForceNextFloorCheck=true;
+    };
     if(Elapsed>5.4f){Test(false,TEXT("toss step timed out"));return;}
     switch(Stage)
     {
@@ -206,8 +218,141 @@ void ARidgeController::TossBench()
         case 18:
             if(Elapsed<2.45f)return;
             if(!Test(W.Condition.Sim.S.Dazzle==0&&W.Link==100,TEXT("glare fully clears on clinical clock")))return;
-            ArmBurst(Wake,Foot+FVector(260,0,42));
+            if(!Test(S.Runners.IsValidIndex(1)&&S.Runners[1].Body.IsValid()&&S.Runners[1].Pilot.IsValid()
+                &&S.Cache(4)&&S.Cache(4)->StockCount(Whitecap)==1,TEXT("a living rival and one finite flash at the fifth field box")))return;
+            ProbeOrigin=Foot;
+            {
+                auto& Other=S.Runners[1];
+                // Use the actual supply case. The gear must come from its
+                // completed search, not a copy granted by the tactical layer.
+                Other.Worn.Pouches.Reset();
+                Other.Worn.PocketCells.Reset();
+                Other.Target=4;
+                Place(Other.Body.Get(),Run->Spot(4)-IntoLane*128.,0);
+            }
+            Advance(30);return;
+        case 30:
+        {
+            if(Elapsed<.4f)return;
+            auto& Other=S.Runners[1];
+            if(!Test(Run->Near(Other)==4&&Other.Body->GetCharacterMovement()->IsMovingOnGround()&&
+                !S.Cache(4)->bSearched,TEXT("rival reaches real unopened box on foot")))return;
+            Run->Use(1);
+            if(!Test(Other.Activity==EFogActivity::Search&&Other.Worn.Pouches.IsEmpty()&&
+                S.Cache(4)->StockCount(Whitecap)==1,TEXT("search time cannot be skipped by rival")))return;
             Advance();return;
+        }
+        case 31:
+        {
+            auto& Other=S.Runners[1];
+            auto* Bin=S.Cache(4);
+            if(!Bin->bSearched||Other.Activity!=EFogActivity::None)return;
+            if(Bin->StockCount(Whitecap))Run->Use(1);
+            if(!Test(Other.Worn.Pouches==TArray<int32>{Whitecap}&&!Other.BagPieces(Whitecap)&&
+                Bin->StockCount(Whitecap)==0,TEXT("rival moves the single searched throw into a real pocket")))return;
+            Other.Target=INDEX_NONE;
+            // Real map floor, not an invisible raised test plane.
+            KitOrigin=FVector(-525,0,0);
+            Place(Ch,KitOrigin,0);
+            Place(Other.Body.Get(),KitOrigin+IntoLane*1050.,180);
+            auto* AI=Other.Pilot.Get();
+            AI->SetActorTickEnabled(true);AI->Watch();
+            // Keep the clear interval long enough to measure loss of the
+            // first contact independently of the next reaction.
+            AI->ReactionSeconds=.45f;
+            KitMin=Other.Charge;
+            Advance();return;
+        }
+        case 32:
+        {
+            auto& Other=S.Runners[1];
+            auto* AI=Other.Pilot.Get();
+            if(!AI->HasContact())return;
+            if(!Test(Other.Charge==KitMin&&Other.Activity==EFogActivity::None,TEXT("rival initially sees but waits for reaction")))return;
+            ArmBurst(Whitecap,Other.Body->FieldEye()-IntoLane*86.);
+            Advance();return;
+        }
+        case 33:
+        {
+            auto& Other=S.Runners[1];
+            if(Elapsed<.2f)return;
+            if(!Test(Other.Condition.Sim.S.Dazzle>1.5&&!Other.Pilot->HasContact()&&
+                Other.Activity==EFogActivity::None,TEXT("flash erases live contact even for a stationary observer")))return;
+            KitPeak=Other.Pilot->GetControlRotation().Yaw;
+            Place(Ch,KitOrigin+FVector(0,237,0),0);
+            auto* Screen=NewObject<UBoxComponent>(Run,NAME_None,RF_Transient);
+            Screen->SetBoxExtent(FVector(14,260,167));
+            Screen->SetWorldLocation(KitOrigin+FVector(545,120,167));
+            Screen->SetCollisionProfileName(TEXT("BlockAll"));
+            Screen->SetCanEverAffectNavigation(false);
+            Screen->ComponentTags.Add(TEXT("SightDivider"));
+            Screen->RegisterComponent();
+            Advance();return;
+        }
+        case 34:
+        {
+            auto& Other=S.Runners[1];
+            if(Elapsed<1.f)return;
+            if(!Test(!Other.Pilot->HasContact()&&Other.Charge==KitMin&&
+                FMath::Abs(FMath::FindDeltaAngleDegrees(double(KitPeak),Other.Pilot->GetControlRotation().Yaw))<.2,
+                TEXT("dazzled observer cannot turn with a hidden change in position")))return;
+            Advance(40);return;
+        }
+        case 40:
+        {
+            auto& Other=S.Runners[1];
+            if(Other.Condition.Sim.S.Dazzle>0.)return;
+            if(!Test(!Other.Pilot->HasContact()&&Other.Charge==KitMin&&Other.Activity==EFogActivity::None&&
+                Ch->GetCharacterMovement()->IsMovingOnGround()&&Other.Body->GetCharacterMovement()->IsMovingOnGround(),
+                TEXT("map floor under both actors, full vision recovery cannot reveal a player behind cover")))return;
+            const auto Shields=Run->GetComponentsByTag(UBoxComponent::StaticClass(),TEXT("SightDivider"));
+            if(!Test(Shields.Num()==1,TEXT("sight divider intact until physical obstruction removed")))return;
+            Shields[0]->DestroyComponent();
+            Advance(35);return;
+        }
+        case 35:
+        {
+            auto& Other=S.Runners[1];
+            if(!Other.Pilot->HasContact())return;
+            if(!Test(Other.Condition.Sim.S.Dazzle<=.28&&Other.Activity==EFogActivity::None&&Other.Charge==KitMin,
+                TEXT("fresh sighting requires a second reaction after glare")))return;
+            Advance();return;
+        }
+        case 36:
+        {
+            auto& Other=S.Runners[1];
+            if(Other.Activity!=EFogActivity::Toss)return;
+            if(!Test(Elapsed>=.30f&&Other.Toss.Kind==Whitecap&&Other.Toss.Model.IsValid()&&!Other.Toss.bReleased&&
+                Other.Worn.Pouches.Num()==1&&Other.Charge==KitMin,TEXT("rival uses the same held prop after a new response interval")))return;
+            Advance();return;
+        }
+        case 37:
+        {
+            auto& Other=S.Runners[1];
+            if(Elapsed<.69f)return;
+            if(!Test(Other.Toss.Tab.IsValid()&&Other.Toss.Model.IsValid()&&Other.Toss.Model->IsVisible()&&
+                Other.Body->Pose.Fetch>.96f&&Other.Body->Pose.Pinch>.35f&&Other.Worn.Pouches.Num()==1&&
+                S.Flights.IsEmpty(),TEXT("other-view hands telegraph a real, interruptible pull before spend")))return;
+            Snapshot(TEXT("07-other"));
+            Advance();return;
+        }
+        case 38:
+        {
+            auto& Other=S.Runners[1];
+            if(S.Flights.IsEmpty())return;
+            if(!Test(S.Flights.Num()==1&&S.Flights[0].Author==1&&S.Flights[0].Kind==Whitecap&&
+                S.Flights[0].Velocity.X< -850.&&Other.Charge==KitMin&&Other.Worn.Pouches.IsEmpty()&&
+                W.Link==100&&W.Tags==0,TEXT("opponent spends only the recovered item, launches toward the new sightline")))return;
+            Other.Pilot->StopRace();Other.Pilot->SetActorTickEnabled(false);
+            Place(Ch,ProbeOrigin,0);
+            Advance();return;
+        }
+        case 39:
+            if(Elapsed<2.25f)return;
+            if(!Test(S.Flights.IsEmpty()&&S.Runners[1].Worn.Pouches.IsEmpty()&&W.Link==100,
+                TEXT("spent cast does not return on recovery")))return;
+            ArmBurst(Wake,Foot+FVector(260,0,42));
+            Advance(19);return;
         case 19:
             if(Elapsed<.17f)return;
             if(!Test(W.IsActive()&&W.Link<100&&W.Condition.Sim.S.Bleeding()&&W.Tags==0&&W.LastFamily==-2,

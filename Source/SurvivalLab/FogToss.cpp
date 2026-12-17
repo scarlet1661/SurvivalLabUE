@@ -163,6 +163,14 @@ void AFogRun::ProgressToss(FFogRunner& Who,float Dt)
         !Who.Condition.Sim.S.Abilities().bReload||Ch->Transit.IsBusy()))
     {Abort(Who);return;}
 
+    if(Who.Id&&!T.bFlying)
+    {
+        if(Who.Condition.Sim.S.Dazzle>.28){Abort(Who);return;}
+        // Same pull, sling, visible telegraph and release timing as manual input.
+        // The hand aims at the last observed heading, never a hidden location.
+        if(T.Age>=Retrieve+Unclip+.115f)T.bReleased=true;
+    }
+
     // Lock to the heading on release, after this frame's mouse samples have
     // reached the camera. Time-weight angular speed instead of counting events.
     if(!T.bLocked)

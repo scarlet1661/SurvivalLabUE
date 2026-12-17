@@ -204,7 +204,14 @@ void ARidgeController::ContestBench()
                 Other.Body->Spec.Sprint==Ch->Spec.Sprint&&Other.Body->Spec.MaxClimb==Ch->Spec.MaxClimb;
         }
         Require(Correct,TEXT("difficulty applies to every rival without movement overrides"));
-        if(Rare)Require(S.Visitor==1&&S.Runners[1].Cargo.Contains(7),TEXT("seeded visitor carries a physical high-value item"));
+        if(Rare)
+        {
+            Require(S.Visitor==1&&S.Runners[1].Cargo.Contains(7),TEXT("seeded visitor carries a physical high-value item"));
+            const auto& Gear=S.Runners[1].Worn;
+            Require(Gear.Pouches.FilterByPredicate(FogStore::IsCast).Num()==1&&
+                Gear.Pouches.Contains(FogStore::Whitecap)&&Gear.PocketGrid().Tiles.Num()==Gear.Pouches.Num(),
+                TEXT("visitor entry includes just one real flash in a valid pocket"));
+        }
         if(!Correct){EndBench();return;}
         ProbeOrigin=S.Runners[1].Body->FootPoint();
         Advance();
@@ -257,7 +264,20 @@ void ARidgeController::ContestBench()
         // A corridor target needs the same initialized patient as a deployed
         // rival. With no record, mobility correctly classified it unconscious.
         if(!Me.Condition.Sim.Rules){Require(false,TEXT("missing field medical rules"));EndBench();return;}
-        Other.Condition.Bind(*Me.Condition.Sim.Rules,S.Seed^65537,S.Limit,false,GetWorld()->GetRealTimeSeconds());
+        const auto& Rules=*Me.Condition.Sim.Rules;
+        const auto Now=GetWorld()->GetRealTimeSeconds();
+        Other.Condition.Bind(Rules,S.Seed^65537,S.Limit,false,Now);
+        // Match the fresh corridor opponent with a fresh test patient. A survivor
+        // of the preceding 67 s fight can arrive with real, independent wounds.
+        const auto& Arrival=Me.Condition.Sim.S;
+        const double Incoming=Arrival.Drain();
+        Require(Arrival.Alive()&&FMath::IsNearlyEqual(Arrival.HP,double(Me.Link),.01)&&
+            (!Arrival.Bleeding()||(Incoming>=24.&&Me.Condition.LastSource>0)),
+            FString::Printf(TEXT("contest survivor hp=%.2f drain=%.2f source=%d"),Me.Link,Incoming,Me.Condition.LastSource));
+        Me.Condition=FFogBodyState{};
+        Me.Condition.Bind(Rules,S.Seed,S.Limit,false,Now);
+        Me.Link=Me.Condition.Sim.S.HP;
+        Me.LastHit=-100.f;
         Other.Cargo.Add(7);Run->ApplyCargo(Other);
         Counterpart->Pack()->Change(ERidgeItem::Scanner,1);Counterpart->Pack()->bScanner=true;
         Ch->SetActorLocation(FVector(-1250,0,92),false,nullptr,ETeleportType::TeleportPhysics);
@@ -291,13 +311,17 @@ void ARidgeController::ContestBench()
         Require(Me.Tags==1&&S.Runners[1].Outcome==EFogOutcome::Lost,TEXT("shared link reaches zero once"));
         const auto* Drop=S.Cache(S.NextSerial-1);
         Require(Drop&&Drop->Contents.Contains(7),TEXT("last competitor's carried item remains in the field"));
+        Require(!Me.Condition.Sim.S.Bleeding()&&Ch->Pack()->Pieces(ERidgeItem::Patch)==1,
+            TEXT("single-wound corridor starts clean with exactly one acquired patch"));
         Me.Condition.Sim.Wound(FFogBodyState::ArmL,false);Me.Condition.Project();
         Me.Link=35;
         Hotkey(EKeys::Four);Advance();
     }
     else if(Stage==7&&Elapsed>5.1f)
     {
-        Require(Me.Link>32.9f&&Me.Link<33.2f&&!Me.Condition.Sim.S.Bleeding()&&Ch->Pack()->Pieces(ERidgeItem::Patch)==0,TEXT("stop one active bleed once and consume actual patch"));
+        Require(Me.Link>32.9f&&Me.Link<33.2f&&!Me.Condition.Sim.S.Bleeding()&&Ch->Pack()->Pieces(ERidgeItem::Patch)==0,FString::Printf(
+            TEXT("stop one active bleed once and consume actual patch link=%.3f bleeding=%d patch=%d activity=%d"),
+            Me.Link,int(Me.Condition.Sim.S.Bleeding()),Ch->Pack()->Pieces(ERidgeItem::Patch),int(Me.Activity)));
         Hotkey(EKeys::R);Advance();
     }
     else if(Stage==8&&Elapsed>1.56f)

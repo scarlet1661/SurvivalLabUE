@@ -319,6 +319,23 @@ void AFogRun::Use(int32 Id)
         if(C->bSearched&&Who.bHasPack)
         {
             if(MailAt(Index))TakeMail(Who,Index);
+            // A searched public cache grants at most one real utility item.
+            // Use the same fitting rules as the player; no duplicated bag copy.
+            if(C->FallenId<0&&!Who.Worn.Pouches.ContainsByPredicate(FogStore::IsCast))
+            {
+                const int At=C->Extras.IndexOfByPredicate(FogStore::IsCast);
+                if(At>=0)
+                {
+                    const int K=C->Extras[At];
+                    if(ReadyAmmo(Who,K))
+                    {
+                        C->RemoveExtra(K);
+                        ApplyCargo(Who);
+                        if(auto* P=Node(Index))P->ShowStock(*C,Index>=Fog::FirstDrop&&!C->bSupply);
+                        Ch->ItemCue(K,true);
+                    }
+                }
+            }
             if(C->Contents.Num()>0)FinishSearch(Who);
         }
         return;

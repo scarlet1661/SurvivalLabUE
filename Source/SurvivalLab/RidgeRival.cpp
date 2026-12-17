@@ -1,6 +1,7 @@
 #include "RidgeRival.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
+#include "ClinicBody.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
@@ -328,6 +329,7 @@ void ARidgeRivalController::TrySignal(ARidgeCharacter& Ch,float Now)
     if(!RidgeRace::Visible(Ch,*Other,Eye,Heading,.9962,SightRadius,LivePoint))return;
     NextPulse=Now+FMath::Max(.25f,SignalInterval)*Choices.FRandRange(.89f,1.24f);
     Count(TEXT("Signal"));
+    TGuardValue<float> Sample(ConfirmedRange,float(FVector::Distance(Eye,LivePoint)));
     OnSignal.Execute();
 }
 
@@ -592,6 +594,16 @@ void ARidgeRivalController::Tick(float Dt)
     if(!IsValid(Ch)||Ch->bMannequin||!Ch->Record()||!Ch->Vitals)return;
     ObserveActions(*Ch);
     const float Now=GetWorld()->GetTimeSeconds();
+    // Watch() normally scans and tracks. During glare even a stationary
+    // defender must lose the sample, then reacquire and react again.
+    const bool Blind=Ch->bFieldRunner&&Ch->Clinical&&Ch->Clinical->Drive.Dazzle>.28f;
+    if(Blind||Ch->Pose.CastTop>0.f)
+    {
+        VisibleRunner.Reset();ObservedPoint=SampledVelocity=FVector::ZeroVector;
+        LastSeenAt=-100.f;ObservedDistance=0.f;LastProgress=NextScan=Now;
+        Ch->Modifiers(false,false,0,0,false);
+        return;
+    }
     if(Now>=NextScan)Scan(*Ch,Now);
     if(bWatching)
     {
