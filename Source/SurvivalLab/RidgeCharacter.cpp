@@ -157,7 +157,11 @@ void ARidgeCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
     DOREPLIFETIME_CONDITION(ARidgeCharacter,bSlow,COND_SkipOwner);
 }
 ARidgePlayerState* ARidgeCharacter::Record()const{return GetPlayerState<ARidgePlayerState>();}
-URidgePack* ARidgeCharacter::Pack()const{return Record()?Record()->Pack.Get():nullptr;}
+URidgePack* ARidgeCharacter::Pack()const
+{
+    if(TrialKit)return TrialKit.Get();
+    return Record()?Record()->Pack.Get():nullptr;
+}
 ARidgeCharacter* ARidgeCharacter::Partner()const
 {
     for(TActorIterator<ARidgeCharacter> It(GetWorld());It;++It)
@@ -419,7 +423,14 @@ void ARidgeCharacter::Tick(float Dt)
     {
         RefreshShadowPose();
         if(bMannequin)RefreshIndicators();
-        if(IsLocallyControlled()&&IsPlayerControlled()&&!bCueBed&&!bMannequin)
+        const auto* Listener=Cast<ARidgeController>(Controller);
+        const bool OwnAmbience=bFieldRunner||(Listener&&Listener->Quarters&&Listener->Quarters->Inside());
+        if(OwnAmbience&&bCueBed)
+        {
+            if(IsValid(AmbientLoop))AmbientLoop->Stop();
+            AmbientLoop=nullptr;bCueBed=false;
+        }
+        if(!OwnAmbience&&IsLocallyControlled()&&IsPlayerControlled()&&!bCueBed&&!bMannequin)
         {
             bCueBed=true;
             if(auto* Bed=Sounds.FindRef(TEXT("canopy")).Get())AmbientLoop=UGameplayStatics::SpawnSound2D(this,Bed,.038f,.96f,0,nullptr,false,true);

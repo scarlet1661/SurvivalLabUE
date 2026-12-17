@@ -4,10 +4,14 @@
 #include "FogCabinLayout.h"
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
+#include "RidgeSession.h"
+#include "Components/StaticMeshComponent.h"
 #include "FogRecord.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/BoxComponent.h"
 #include "EngineUtils.h"
+#include "AudioDevice.h"
+#include "Components/AudioComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
 #if !UE_BUILD_SHIPPING
@@ -38,6 +42,33 @@ void ARidgeController::CabinBench()
         EndBench();return;
     }
     if(!Room||!Room->bReady){Check(false,TEXT("loaded three cabin assets"));return;}
+    const bool Mixing=FParse::Param(FCommandLine::Get(),TEXT("RidgeLineMix"));
+    auto Device=GetWorld()->GetAudioDevice();
+    if(Mixing&&(!Device||!Device->IsNonRealtime())){Check(false,TEXT("the scene probe requires an isolated mixer"));return;}
+    auto BeginMix=[&](){Device->StartRecording(nullptr,2.f);};
+    auto ReadMix=[&](const TCHAR* Key,bool Muted)
+    {
+        float Channels=0,Hz=0;
+        const auto& Buffer=Device->StopRecording(nullptr,Channels,Hz);
+        double Energy=0;
+        float Peak=0;
+        for(float X:Buffer){Energy+=double(X)*X;Peak=FMath::Max(Peak,FMath::Abs(X));}
+        const auto Rms=FMath::Sqrt(Energy/FMath::Max(1,Buffer.Num()));
+        UE_LOG(LogTemp,Display,TEXT("CABIN_MIX %s %.0f Hz rms %.7f peak %.6f"),Key,Hz,Rms,Peak);
+        return Check(Channels==2&&Hz>=32000&&Buffer.Num()>.36f*Hz*Channels&&FMath::IsFinite(Rms)&&Peak<.98f&&
+            (Muted?Peak<.00002f:Rms>.00012),Key);
+    };
+    if(Mixing&&Stage==401)
+    {
+        if(Elapsed<.35f)return;
+        BeginMix();Room->PlayFitting(TEXT("hatch"),.15f);Advance(402);return;
+    }
+    if(Mixing&&Stage==402)
+    {
+        if(Elapsed<1.15f)return;
+        if(!ReadMix(TEXT("ship and sliding door muted"),true))return;
+        SetMix(KitPeak);Advance(1);return;
+    }
     const auto Base=Room->GetActorLocation();
     const auto Feet=Ch->FootPoint()-Base;
     auto* Move=Ch->GetCharacterMovement();
@@ -64,6 +95,39 @@ void ARidgeController::CabinBench()
                 TEXT("plate damage, one plain duplicate, magazine and display survive exactly once"))&&
             Check(Room->ExhibitRevision==L.Revision&&Room->Exhibits.Num()>=12,TEXT("cabin uses the actual occupied mounts on load"));
     };
+    if(Reading&&Stage==72)
+    {
+        if(Elapsed<.64f)return;
+        if(!Check(!bChangingWorld&&Room->Inside()&&Room==Quarters.Get()&&!Fog()&&!Ch->TrialKit&&
+            Ch->Pack()==Ch->Record()->Pack.Get()&&!Ch->bRangeSafe&&!Ch->bFieldRunner&&
+            !Ch->Pack()->bSeparateHands&&(!Ch->LinkProp||!Ch->LinkProp->IsVisible())&&
+            L.Revision==V->Expected,TEXT("unchanged training pack and no held weapon on return to cabin")))return;
+        if(Mixing&&!Check(IsValid(Room->EngineBed)&&IsValid(Room->SeaBed)&&!IsValid(Ch->AmbientLoop),
+            TEXT("cabin audio is restored after real range exit")))return;
+        Room->Show(ECabinPage::Passage);Hotkey(EKeys::Two);Advance();return;
+    }
+    if(Reading&&Stage==73)
+    {
+        if(Elapsed<.92f)return;
+        if(!Check(Fog()&&Fog()->Sighting()&&Fog()->Player().Charge==12&&Ch->TrialKit&&
+            Ch->Pack()!=Ch->Record()->Pack.Get(),TEXT("second entrance borrows a clean, detached kit")))return;
+        Hotkey(EKeys::J);Advance();return;
+    }
+    if(Reading&&Stage==74)
+    {
+        if(!Check(Fog()->Player().Charge==11,TEXT("second visit can fire immediately")))return;
+        Hotkey(EKeys::R);Advance();return;
+    }
+    if(Reading&&Stage==75)
+    {
+        if(Elapsed<.66f)return;
+        if(!Check(Fog()->Player().Activity==EFogActivity::Charge,TEXT("second visit has a live reload")))return;
+        auto* Same=Ch;
+        Hotkey(EKeys::F6);
+        if(!Check(!bChangingWorld&&!Fog()&&Runner()==Same&&Room->Inside()&&!Ch->TrialKit&&Ch->Pose.ReloadPhase<0&&
+            !Ch->bReturningMagazine,TEXT("F6 can leave mid-reload without restarting the level")))return;
+        V->Phase=199;Advance();return;
+    }
     if(Reading&&V->Phase==199)
     {
         if(Elapsed<.72f)return;
@@ -92,6 +156,8 @@ void ARidgeController::CabinBench()
             if(!Check(InFog()&&Move->IsMovingOnGround()&&W.bEquipped&&W.Charge==12&&W.Body.Get()==Ch&&
                 W.Worn.Details[0]==V->Selected.Details[0]&&!Ch->bRangeSafe&&Range->LaneClear()&&Ch->Pose.Carry>.95f,
                 TEXT("field hands, loadout and sights on a walkable shooting lane")))return;
+            if(Mixing&&!Check(!IsValid(Room->EngineBed)&&!IsValid(Room->SeaBed)&&!IsValid(Ch->AmbientLoop)&&
+                IsValid(Range->AirSound),TEXT("range replaces the cabin and training loops")))return;
             Shot(TEXT("cabin-lanes"));Advance();return;
         }
         if(Stage==61)
@@ -170,9 +236,10 @@ void ARidgeController::CabinBench()
             if(!Check(Range->R().Sent==3&&Range->R().Hits==3&&W.Charge==10&&W.OtherMagazine==FogStore::Full,
                 TEXT("50 m lane stays clear of the middle stand and the other rifle is unchanged")))return;
             KeyUp(EKeys::RightMouseButton);
-            V->Phase=199;
             Hotkey(EKeys::Escape);
-            Check(bChangingWorld,TEXT("return through the real exit"));
+            if(!Check(!bChangingWorld&&!Fog()&&Ch==Runner()&&Room==Quarters.Get()&&Room->Inside(),
+                TEXT("real exit keeps the original operator, cabin and level")))return;
+            Advance();
             return;
         }
         return;
@@ -204,11 +271,20 @@ void ARidgeController::CabinBench()
     }
     if(Stage==0)
     {
+        if(Mixing&&!bObserved)
+        {
+            KitPeak=Volume;SetMix(1.f);BeginMix();bObserved=true;
+        }
         if(Elapsed<1.6f)return;
+        if(Mixing&&(!Check(!IsValid(Ch->AmbientLoop)&&Room->CabinSounds.Num()==5&&IsValid(Room->EngineBed)&&
+            IsValid(Room->SeaBed)&&Room->WaterGain<Room->InsideGain,TEXT("only cabin ambience near the bunk"))||
+            !ReadMix(TEXT("room engine and underdeck wash"),false)))return;
         if(!Check(V->SlotName(0).StartsWith(TEXT("Test_Fog_Cabin_"))&&!V->bWriteBlocked&&Room->Inside()&&
            Page==EFogPage::Field&&Ch->View==ERidgeCamera::Eye&&Move->IsMovingOnGround()&&FVector::Dist(Feet,Cabin06::Spawn)<5.,
            TEXT("single player opens inside 06, eyes at the cabin spawn, separate save")))return;
-        Shot(TEXT("cabin-entry"));Advance();return;
+        Shot(TEXT("cabin-entry"));
+        if(Mixing){SetMix(0.f);Advance(401);}else Advance();
+        return;
     }
     if(Stage==1)
     {
@@ -274,6 +350,7 @@ void ARidgeController::CabinBench()
     }
     if(Stage==9)
     {
+        if(Mixing&&!Check(!IsValid(Room->EngineBed)&&!IsValid(Room->SeaBed)&&IsValid(Ch->AmbientLoop),TEXT("training bed restored without stale cabin sound")))return;
         if(!Check(!Room->Inside()&&FVector::Dist(Room->Home.GetLocation(),Ch->GetActorLocation())<8.&&Move->IsMovingOnGround(),TEXT("F6 restores the separate training start")))return;
         Hotkey(EKeys::F6);Advance();return;
     }
@@ -407,6 +484,7 @@ void ARidgeController::CabinBench()
         if(Elapsed<.8f)return;
         if(!Check(Room->Panel==ECabinPage::Window&&Room->CloseLook>.99f&&Room->SeaSurface&&Room->PortLight&&
             FVector::Dist(Ch->LastCam,Base+FVector(240,-186,157))<3.,TEXT("window inspection stays inside the rim and moves to a live sea surface")))return;
+        if(Mixing&&!Check(Room->WaterGain>Room->InsideGain,TEXT("sea becomes the louder layer near the window")))return;
         Shot(TEXT("cabin-sea"));Advance(28);return;
     }
     if(Stage==28)
@@ -447,6 +525,7 @@ void ARidgeController::CabinBench()
     {
         if(Elapsed<.65f)return;
         if(!Check(Move->IsMovingOnGround()&&FMath::Abs(Feet.Z-525)<5,TEXT("walkable steel deck with retained player")))return;
+        if(Mixing&&!Check(Room->WaterGain>.053f&&Room->InsideGain<.015f,TEXT("waves take over on deck")))return;
         Shot(TEXT("cabin-deck"));Advance();return;
     }
     if(Stage==21)
@@ -464,6 +543,7 @@ void ARidgeController::CabinBench()
     if(Stage==23)
     {
         if(Elapsed<.65f)return;
+        if(Mixing&&!Check(IsValid(Room->WheelSound)&&Room->WheelSound->IsPlaying(),TEXT("mechanical sound follows an active turn")))return;
         if(!Check(Room->Stroke>.2f&&Room->Stroke<.9f,TEXT("valve in motion before result")))return;
         if(!Subtest)Shot(TEXT("cabin-valve"));
         Advance();return;
@@ -471,6 +551,7 @@ void ARidgeController::CabinBench()
     if(Stage==24)
     {
         if(Elapsed<1.45f)return;
+        if(Mixing&&!Check(!IsValid(Room->WheelSound),TEXT("valve clears its voice on release")))return;
         if(!Check(Room->Valve==-1&&LockerSave.Cards==(2<<Subtest)-1&&L.Credits==1800,TEXT("one valve persists and does not pay early")))return;
         const int Rev=L.Revision;
         Hotkey(EKeys::F);

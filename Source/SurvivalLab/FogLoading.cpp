@@ -216,7 +216,7 @@ void AFogRun::ProgressPacking(FFogRunner& W,float Dt)
             return;
         }
         ApplyCargo(W);
-        Ch->Cue(TEXT("grip"),.23f,1.13f+.044f*(Job.Done%4));
+        SignalCue(W,TEXT("loader"),.24f,.959f+.026f*((Job.Done*3)%5));
     }
     // Manual transfers stay in the live grid and never move the live weapon.
     if(!Job.bAuto){if(W.ActivityLeft<=0.f)Abort(W);return;}

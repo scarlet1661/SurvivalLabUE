@@ -97,7 +97,9 @@ void ARidgeController::LineBench()
     const int Gate=Leg==0?42:41;
     if(Stage==0)
     {
-        if(!Check(Run->FieldSounds.Num()==13&&Run->FieldSounds.Contains(TEXT("guard"))&&
+        if(!Check(Run->FieldSounds.Num()==30&&Run->FieldSounds.Contains(TEXT("guard"))&&
+            Run->FieldSounds.Contains(TEXT("reporta1"))&&Run->FieldSounds.Contains(TEXT("reportc3"))&&
+            Run->FieldSounds.Contains(TEXT("haulclip"))&&Run->FieldSounds.Contains(TEXT("canopy"))&&
             Run->FieldSounds.Contains(TEXT("impact"))&&Run->FieldSounds.Contains(TEXT("door"))&&Run->Waybill&&Run->Waybill->IsVisible()&&Run->Fans.Num()==4&&Run->Sling&&Run->Lift,
             TEXT("field art, marker, carrier and sound bank mounted")))return;
         if(Read)

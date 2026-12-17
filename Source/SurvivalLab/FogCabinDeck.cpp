@@ -26,6 +26,7 @@ namespace ServiceDeck
 
 void AFogCabin::ClearDeck()
 {
+    WheelAudio(false);
     for(int I=DeckParts.Num()-1;I>=0;--I)
         if(IsValid(DeckParts[I]))DeckParts[I]->DestroyComponent();
     DeckParts.Reset();
@@ -159,7 +160,7 @@ bool AFogCabin::DeckKey(FKey K)
         if(I<0)return true;
         if(PC->Voyage()->Ledger.Cabin.Cards&(1<<I)){Tell(TEXT("已检查"));return true;}
         Valve=I;Stroke=0.f;
-        PC->Runner()->Cue(TEXT("unzip"),.26f,.84f);
+        WheelAudio(true);
     }
     else if(K==EKeys::LeftMouseButton)PC->SetCapture(true);
     else if(K==EKeys::L)PC->SetCapture(!PC->bCaptured);
@@ -180,14 +181,14 @@ void AFogCabin::DeckStep(float Dt)
         if(!V->Commit(MoveTemp(Next))){Tell(V->Report);Stroke=0.f;}
         else
         {
-            PC->Runner()->Cue(TEXT("button"),.35f);
+            PlayFitting(TEXT("wheelstop"),.32f);
             Tell(V->Ledger.Cabin.Cards==7?TEXT("检查完毕    /    返回 06 舱领款"):TEXT("已检查"));
         }
     }
     auto Face=ServiceDeck::Jobs[Id].Facing.Rotation();
     Face.Roll=525.f*FMath::SmoothStep(0.f,1.f,Stroke);
     Wheels[Id]->SetRelativeRotation(Face);
-    if(!Here||Stroke>=1.f){Valve=INDEX_NONE;Stroke=0.f;}
+    if(!Here||Stroke>=1.f){WheelAudio(false);Valve=INDEX_NONE;Stroke=0.f;}
 }
 
 void ARidgeHUD::DeckUI(AFogCabin* Space)

@@ -120,17 +120,6 @@ void AFogRun::SetUpScene()
         R().MapId,R().Line.Leg,R().Line.CacheId,Fans.Num(),FieldSounds.Num(),
         Sun.IsValid(),Fill.IsValid(),Horizon.IsValid(),Valley.IsValid());
 }
-void AFogRun::LoadFieldSounds()
-{
-    for(auto* Key:{TEXT("accept"),TEXT("award"),TEXT("return"),TEXT("loss"),TEXT("rail"),TEXT("lift"),TEXT("ridgewind"),TEXT("ping"),
-        TEXT("send"),TEXT("block"),TEXT("guard"),TEXT("door"),TEXT("impact")})
-    {
-        auto* Sound=LoadObject<USoundWave>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Line/S_%s.S_%s"),Key,Key));
-        if(ensure(Sound))FieldSounds.Add(FName(Key),Sound);
-    }
-    if(auto* Bed=FieldSounds.FindRef(TEXT("ridgewind")).Get())
-        AirSound=UGameplayStatics::SpawnSound2D(this,Bed,.036f,1.f,0.f,nullptr,false,true);
-}
 void AFogRun::SignalCue(const FFogRunner& Source,FName Key,float Volume,float Pitch)const
 {
     if(!Source.Id){FieldCue(Key,Volume,Pitch);return;}

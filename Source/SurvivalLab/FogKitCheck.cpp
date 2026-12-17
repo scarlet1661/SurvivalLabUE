@@ -181,6 +181,7 @@ void ARidgeController::FieldKitBench()
         Advance();Deploy();return;
     }
     auto* Run=Fog();if(!Run||!Run->bReady)return;
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeAcoustics"))){AcousticBench();return;}
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeWeather")))
     {
         // Same eye height and angle for both passes. Only the imported

@@ -97,6 +97,9 @@ public:
 
     UFUNCTION(BlueprintPure,Category=Ridge) ARidgePlayerState* Record()const;
     UFUNCTION(BlueprintPure,Category=Ridge) URidgePack* Pack()const;
+    // Only the temporary gunnery deck uses a detached inventory. Never
+    // overwrite the player's training kit to stage a loadout preview.
+    UPROPERTY(Transient) TObjectPtr<URidgePack> TrialKit;
     UFUNCTION(BlueprintPure,Category=Ridge) ARidgeStation* Nearest(float Extra=0.f)const;
     UFUNCTION(BlueprintPure,Category=Ridge) ARidgeCharacter* Partner()const;
     UFUNCTION(BlueprintPure,Category=Ridge) float Clock()const;

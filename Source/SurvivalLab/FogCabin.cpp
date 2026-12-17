@@ -126,6 +126,7 @@ void AFogCabin::Board(bool On)
     PC->MessageEnd=0;
     CancelCarry();
     bAboard=On;
+    BoardSound(On);
     CloseLook=0;
     Panel=ECabinPage::Room;
     bEntering=bOpening=false;
@@ -188,6 +189,7 @@ void AFogCabin::DoorStep(float Dt)
     if(!bOpening&&Next<Aperture&&Feet.X>230.)return;
     if(Next!=Aperture)
     {
+        if(Aperture==0.f||Aperture==1.f)PlayFitting(TEXT("hatch"),.163f,bOpening?.885f:.807f);
         Aperture=Next;
         Door->SetRelativeLocation(Cabin06::Slide*FMath::SmoothStep(0.f,1.f,Aperture));
     }
@@ -210,6 +212,7 @@ void AFogCabin::Step(float Delta)
 {
     if(!bAboard||!PC||!PC->Runner()||PC->Page!=EFogPage::Field)return;
     Coast(Delta);
+    SoundStep(Delta);
     if(DeckShift>=0)DeckStep(Delta);
     else DoorStep(Delta);
     if(const auto* V=PC->Voyage();V&&ExhibitRevision!=V->Ledger.Revision)RefreshContents();

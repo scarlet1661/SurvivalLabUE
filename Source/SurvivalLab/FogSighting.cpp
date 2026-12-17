@@ -2,12 +2,22 @@
 #include "FogCabin.h"
 #include "RidgeCharacter.h"
 #include "RidgeController.h"
+#include "RidgeSession.h"
+#include "ClinicBody.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
+
+struct FSightingEntry
+{
+    FRidgeCondition Fitness;
+    FRidgePose Pose;
+    FClinicDrive Clinic;
+    bool bExhausted=false;
+};
 
 // The gunnery deck is part of Fogline. This short-lived session borrows a
 // *copy* of the chosen loadout and never owns Voyage->Round or a save slot.
@@ -97,6 +107,13 @@ bool AFogRun::EnterSighting(ARidgeController* PC)
     PC->Quarters->Board(false);
     PC->Quarters->SetActorHiddenInGame(false);
     auto* Ch=PC->Runner();
+    Run->SightingEntry=MakeShared<FSightingEntry>();
+    Run->SightingEntry->Fitness=Ch->Vitals->Status;
+    Run->SightingEntry->bExhausted=Ch->Vitals->bExhausted;
+    Run->SightingEntry->Clinic=Ch->Clinical->Drive;
+    Run->SightingEntry->Pose=Ch->Pose;
+    Ch->TrialKit=NewObject<URidgePack>(Run);
+    Ch->GetCharacterMovement()->StopMovementImmediately();
     Ch->SetActorLocationAndRotation(Site.GetLocation()+FVector(0,0,Ch->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+1),
         FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
     Ch->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
@@ -131,6 +148,36 @@ bool AFogRun::EnterSighting(ARidgeController* PC)
     return true;
 }
 
+void AFogRun::LeaveSighting()
+{
+    // The same cabin, training character and world are still alive. Unwind
+    // exactly the temporary run, even in the middle of a reload or a jump.
+    auto* Ch=Local?Local->Runner():nullptr;
+    if(!ensure(Ch&&SightingEntry&&Local->Quarters&&Voyage&&Voyage->ActiveRun.Get()==this))return;
+    if(Player().Activity!=EFogActivity::None)Abort(Player());
+    if(Local->Page!=EFogPage::Field)Local->ViewPage(EFogPage::Field);
+    Local->ResetHeld();
+    bReady=false;
+    Voyage->ActiveRun.Reset();
+    if(Ch->Transit.IsBusy())Ch->FinishTransit(false);
+    Ch->TrialKit=nullptr;
+    Ch->bRangeSafe=Ch->bFieldRunner=Ch->bReturningMagazine=false;
+    Ch->WornMagazine=Ch->IncomingMagazine=INDEX_NONE;
+    Ch->ExertionScale=1.f;
+    Ch->FieldMass=Ch->RushRemaining=Ch->ActionDistance=Ch->ActionMix=0.f;
+    Ch->ActionOffset=FVector::ZeroVector;
+    Ch->LastFieldSend=Ch->LastCast=-10.f;
+    Ch->Vitals->Status=SightingEntry->Fitness;
+    Ch->Vitals->bExhausted=SightingEntry->bExhausted;
+    Ch->Clinical->Drive=SightingEntry->Clinic;
+    Ch->Pose=SightingEntry->Pose;
+    for(auto& Mate:Gunners)if(Mate.IsValid())Mate->Destroy();
+    Gunners.Reset();
+    Local->Quarters->Board(true);
+    Ch->RefreshFieldProp();
+    Destroy();
+}
+
 bool AFogRun::LaneClear()const
 {
     if(!Sighting()||!bReady||!Local||!Local->Runner())return true;
@@ -157,7 +204,7 @@ void AFogRun::StrikePlate(const FHitResult& Hit)
     if(I<0||I>=3)return;
     ++R().Hits;
     SwingRate[I]=FMath::Min(SwingRate[I]+137.f,245.f);
-    FieldCue(TEXT("block"),.57f-.12f*I,1.22f-.09f*I);
+    FieldCue(TEXT("steelplate"),.404f-.094f*I,1.04f-.047f*I);
 }
 
 void AFogRun::TickSighting(float Dt)

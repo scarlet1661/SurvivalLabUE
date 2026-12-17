@@ -363,6 +363,7 @@ struct FFogRunner
         return Slot==FogStore::OtherPrimary?OtherMagazine:
             Slot==FogStore::Primary&&bMagazine?FogStore::Supply(LoadedType,Charge,false,ActiveCapacity):INDEX_NONE;
     }
+    uint32 AudioIndex=0;
     int32 ActiveCapacity=12,LoadedType=0,NextSupply=INDEX_NONE,MarkedTags=0;
     int32 HandShell()const{return bMagazine?LoadedType+(ActiveCapacity==FogStore::WideSize?FogStore::Families:0):INDEX_NONE;}
     int32 CarrierLeft()const{return Worn.Shell(FogStore::Vest);}

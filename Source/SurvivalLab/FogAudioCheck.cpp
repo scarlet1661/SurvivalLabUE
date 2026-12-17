@@ -1,0 +1,176 @@
+#include "RidgeController.h"
+#include "RidgeCharacter.h"
+#include "RidgeRival.h"
+#include "FogRun.h"
+#include "FogCabin.h"
+#include "Components/AudioComponent.h"
+#include "Components/BoxComponent.h"
+#include "Sound/SoundWave.h"
+#include "Audio.h"
+#include "AudioDevice.h"
+#include "GameFramework/CharacterMovementComponent.h"
+
+#if !UE_BUILD_SHIPPING
+// Capture only the game's non-realtime mixer. There is no device or OS loopback.
+namespace
+{
+    struct FMixWindow
+    {
+        double L=0,R=0;
+        float Peak=0;
+        double Rms()const{return FMath::Sqrt((L*L+R*R)*.5);}
+        bool Collect(FAudioDevice* Device,const TCHAR* Label,bool Output=false)
+        {
+            float Channels=0,Rate=0;
+            const auto& Buffer=Device->StopRecording(nullptr,Channels,Rate);
+            if(Channels!=2||Rate<32000||Buffer.Num()<.35f*Channels*Rate||Buffer.Num()%2)return false;
+            for(int I=0;I<Buffer.Num();I+=2)
+            {
+                const float Left=Buffer[I],Right=Buffer[I+1];
+                if(!FMath::IsFinite(Left)||!FMath::IsFinite(Right))return false;
+                L+=double(Left)*Left;R+=double(Right)*Right;
+                Peak=FMath::Max(Peak,FMath::Max(FMath::Abs(Left),FMath::Abs(Right)));
+            }
+            L=FMath::Sqrt(L*2./Buffer.Num());R=FMath::Sqrt(R*2./Buffer.Num());
+            UE_LOG(LogTemp,Display,TEXT("FOG_MIX %s stereo %d rate %.0f L %.6f R %.6f peak %.5f"),Label,Buffer.Num(),Rate,L,R,Peak);
+            if(Output)
+            {
+                FString Group;
+                if(FParse::Value(FCommandLine::Get(),TEXT("RidgeProofGroup="),Group)&&
+                    !Group.IsEmpty()&&Group.Len()<=48&&Group==FPaths::MakeValidFileName(Group)&&
+                    !Group.Contains(TEXT(".")))
+                {
+                    TArray<int16> Pcm;
+                    Pcm.Reserve(Buffer.Num());
+                    for(float S:Buffer)Pcm.Add(int16(FMath::RoundToInt(FMath::Clamp(S,-1.f,1.f)*32767)));
+                    TArray<uint8> Wav;
+                    SerializeWaveFile(Wav,reinterpret_cast<const uint8*>(Pcm.GetData()),Pcm.Num()*sizeof(int16),2,FMath::RoundToInt(Rate));
+                    const auto Out=FPaths::ProjectSavedDir()/TEXT("RidgeTests")/(Group+TEXT("-report.wav"));
+                    if(!FFileHelper::SaveArrayToFile(Wav,*Out))return false;
+                }
+            }
+            return Peak<.985f;
+        }
+    };
+}
+
+void ARidgeController::AcousticBench()
+{
+    auto* Run=Fog();
+    auto* Ch=Runner();
+    if(!Run||!Ch||!Run->bReady||Stage==9999)return;
+    auto& S=Run->R();
+    auto& Me=Run->Player();
+    auto Check=[&](bool Ok,const TCHAR* Name)
+    {
+        Require(Ok,Name);
+        if(!Ok){UE_LOG(LogTemp,Display,TEXT("FOG_MIX_FAIL stage=%d"),Stage);EndBench();}
+        return Ok;
+    };
+    auto Device=GetWorld()->GetAudioDevice();
+    if(!Device||!Device->IsNonRealtime()){Check(false,TEXT("isolated, offline UE mixer"));return;}
+    auto Begin=[&](){Device->StartRecording(nullptr,3.f);};
+    if(Stage==0)
+    {
+        if(Elapsed<.59f)return;
+        if(!Check(Run->FieldSounds.Num()==30&&S.Runners.Num()>=2&&Me.bEquipped&&Me.Charge==12&&
+            !IsValid(Ch->AmbientLoop)&&IsValid(Run->AirSound),TEXT("field has a single ambience and full equipment sound bank")))return;
+        for(auto& Rival:S.Runners)if(Rival.Id)
+        {
+            if(auto* AI=Rival.Pilot.Get()){AI->StopRace();AI->SetActorTickEnabled(false);}
+            Rival.NextPlan=1.e5f;
+        }
+        int Reports=0;
+        for(const auto& Row:Run->FieldSounds)if(Row.Key.ToString().StartsWith(TEXT("report")))
+        {
+            if(!Check(IsValid(Row.Value.Get())&&Row.Value->GetDuration()>.5f&&!Row.Value->IsLooping(),
+                TEXT("report includes mechanical decay and never loops")))return;
+            ++Reports;
+        }
+        if(!Check(Reports==9,TEXT("three separate reports on every primary")))return;
+        Ch->GetCharacterMovement()->StopMovementImmediately();
+        Ch->GetCharacterMovement()->SetMovementMode(MOVE_Flying);
+        Ch->SetActorLocation(FVector(-1400,375,3500),false,nullptr,ETeleportType::TeleportPhysics);
+        SetControlRotation(FRotator::ZeroRotator);Ch->ResetCamera();
+        KitPeak=Volume;SetMix(1.f);
+        Advance();return;
+    }
+    if(Stage==1)
+    {
+        if(Elapsed<.65f)return;
+        Begin();Advance();return;
+    }
+    // Dry test with the same physical playback function used by a live rival.
+    auto& Other=S.Runners[1];
+    const auto EmitterPoint=[&](int Facing,float Metres)
+    {
+        return Ch->FieldEye()+FVector(100,100*Facing*Metres,0);
+    };
+    auto Send=[&](int Facing,float Metres)
+    {
+        Other.AudioIndex=0;
+        Begin();
+        Run->FireSound(Other,EmitterPoint(Facing,Metres));
+    };
+    FMixWindow Audio;
+    if(Stage==2)
+    {
+        if(Elapsed<.97f)return;
+        if(!Check(Audio.Collect(Device.GetAudioDevice(),TEXT("air"))&&Audio.Rms()>.00001&&Audio.Rms()<.04,
+            TEXT("quiet field bed at full slider")))return;
+        KitMin=Audio.Rms();
+        Send(-1,6);Advance();return;
+    }
+    if(Stage>=3&&Stage<=6)
+    {
+        if(Elapsed<1.31f)return;
+        const TCHAR* Phases[]={TEXT("left"),TEXT("right"),TEXT("far-right"),TEXT("occluded")};
+        if(!Check(Audio.Collect(Device.GetAudioDevice(),Phases[Stage-3]),TEXT("finite two-channel report without clipping")))return;
+        if(Stage==3)
+        {
+            if(!Check(Audio.L>Audio.R*1.35&&Audio.Rms()>KitMin*1.6,TEXT("a shooter on the left is audible on the left")))return;
+            KitOrigin.X=Audio.Rms();Send(1,6);Advance();return;
+        }
+        if(Stage==4)
+        {
+            if(!Check(Audio.R>Audio.L*1.35&&Audio.Rms()>KitOrigin.X*.78&&Audio.Rms()<KitOrigin.X*1.28,
+                TEXT("the same shooter moved to the right at equal loudness")))return;
+            KitOrigin.Y=Audio.Rms();Send(1,47);Advance();return;
+        }
+        if(Stage==5)
+        {
+            if(!Check(Audio.Rms()<KitOrigin.Y*.65&&Audio.Rms()>KitMin*1.04,TEXT("distant report is quieter but still present")))return;
+            auto* Wall=NewObject<UBoxComponent>(Run);
+            Wall->SetBoxExtent({300,30,320});
+            Wall->SetCollisionProfileName(TEXT("BlockAll"));
+            Wall->SetCanEverAffectNavigation(false);
+            Wall->SetWorldLocation(EmitterPoint(1,3));
+            Wall->RegisterComponent();
+            Send(1,6);Advance();return;
+        }
+        if(!Check(Audio.Rms()<KitOrigin.Y*.83,TEXT("a wall reduces a shot at the same distance")))return;
+        Begin();Subtest=0;Advance();return;
+    }
+    if(Stage==7)
+    {
+        // Six live inputs. Keep the full decay in the recording.
+        if(Subtest<6&&Elapsed>.16f+.22f*Subtest)
+        {
+            Hotkey(EKeys::J);++Subtest;
+        }
+        if(Elapsed<2.53f)return;
+        if(!Check(Audio.Collect(Device.GetAudioDevice(),TEXT("burst"),true)&&Audio.Rms()>KitMin*4&&
+            S.Sent==6&&Me.AudioIndex==6&&Me.Charge==6,TEXT("six live discharges reach the mixer once each with headroom")))return;
+        SetMix(0.f);Advance();return;
+    }
+    if(Stage==8)
+    {
+        if(Elapsed<.45f)return;
+        Begin();Hotkey(EKeys::J);Advance();return;
+    }
+    if(Elapsed<.75f)return;
+    if(!Check(Audio.Collect(Device.GetAudioDevice(),TEXT("muted"))&&Audio.Peak<.00002f&&S.Sent==7,
+        TEXT("slider zero mutes both field return and direct report")))return;
+    SetMix(KitPeak);EndBench();
+}
+#endif

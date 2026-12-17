@@ -277,7 +277,7 @@ void AFogRun::Pulse(int32 Id)
     --Who.Charge;Who.NextSignal=S.Elapsed+Balance.ShotInterval();
     if(Id==0){++S.Sent;Who.CountView.Fired(S.Elapsed);}
     Body->LastFieldSend=Body->Clock();
-    SignalCue(Who,TEXT("send"),.69f,1.f+.013f*((Who.Charge+Id)%5-2));
+    FireSound(Who,From);
 }
 void AFogRun::TickPulses(float Dt)
 {

@@ -544,10 +544,8 @@ void AFogRun::SendHome(bool Keep)
     auto& Round=R();
     if(Sighting())
     {
-        // Discard only the borrowed test state. No settlement, invoice,
-        // campaign checkpoint or mutation of a paused expedition.
-        Keep=false;
-        Round.bSaved=Round.bEnded=true;
+        LeaveSighting();
+        return;
     }
     if(Keep&&bReady&&!Round.bEnded)
     {

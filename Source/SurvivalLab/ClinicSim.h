@@ -181,7 +181,7 @@ struct SURVIVALLAB_API FClinicRecord
     UPROPERTY(BlueprintReadOnly,Category=Training) bool bAuto=true;
     UPROPERTY(BlueprintReadOnly,Category=Training) bool bHidden=false;
     UPROPERTY(BlueprintReadOnly,Category=Training) bool bThrough=false;
-    UPROPERTY(BlueprintReadOnly,Category=Training) bool bMarks=true;
+    UPROPERTY(BlueprintReadOnly,Category=Training,meta=(ScriptName="ShowMarks")) bool bMarks=true;
     UPROPERTY(BlueprintReadOnly,Category=Training) bool bAim=false;
     UPROPERTY(BlueprintReadOnly,Category=Training) bool bHolding=false;
     UPROPERTY(BlueprintReadOnly,Category=Training) bool bActing=false;

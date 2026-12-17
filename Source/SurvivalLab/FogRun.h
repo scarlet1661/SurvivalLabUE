@@ -137,6 +137,7 @@ public:
     int32 CourierBid(FFogRunner& W,float Reserve)const;
     bool AtDesk(const FFogRunner& W)const;
     bool HasCargoSpace(const FFogRunner& W)const;
+    void FireSound(FFogRunner& Source,FVector From);
     void FieldCue(FName Sound,float Volume=1.f,float Pitch=1.f)const;
     void SetUpScene();
     void AnimateScene(float Dt);
@@ -206,12 +207,15 @@ private:
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> TowWeb;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> TowHook;
     TUniquePtr<FFogRound> SightingRound;
+    TSharedPtr<struct FSightingEntry> SightingEntry;
+    void LeaveSighting();
     TArray<TWeakObjectPtr<ARidgeCharacter>> Gunners;
     TArray<TWeakObjectPtr<class UBoxComponent>> Gongs;
     float Swing[3]={}, SwingRate[3]={};
     void TickSighting(float Dt);
     void StrikePlate(const FHitResult& Hit);
     void LoadFieldSounds();
+    UPROPERTY(Transient) TObjectPtr<class USoundAttenuation> ReportFalloff;
     void Prepare();
     void MakeCache(int32 Id,const FVector& At);
     void SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool bRestore);

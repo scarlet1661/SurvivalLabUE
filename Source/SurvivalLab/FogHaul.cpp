@@ -215,7 +215,7 @@ void AFogRun::BeginHaul()
     Site->bTowed=true;
     Ch->bHauling=true;
     Local->bSprintLock=Local->bTapSprint=false;
-    Ch->Cue(TEXT("fold1"),.24f);
+    FieldCue(TEXT("haulclip"),.32f);
 }
 
 void AFogRun::EndHaul()
@@ -238,7 +238,7 @@ void AFogRun::EndHaul()
         auto* Ch=Local->Runner();
         Ch->bHauling=false;
         Ch->Pose.DeskReach=0;
-        Ch->Cue(TEXT("fold1"),.16f,.85f);
+        FieldCue(TEXT("haulclip"),.21f,.79f);
     }
     if(C&&C->bRelocated)
     {
@@ -347,6 +347,6 @@ void AFogRun::TickHaul(float Dt)
     if(TowProgress>72.f)
     {
         TowProgress=0;
-        Ch->Cue(TEXT("fold1"),.16f,Person?.71f:.91f);
+        FieldCue(Person?TEXT("haulcloth"):TEXT("haulscrape"),Person?.175f:.15f,.98f+.07f*FMath::Sin(TowAge*5.f));
     }
 }

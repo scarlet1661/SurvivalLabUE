@@ -25,6 +25,16 @@ public:
     AFogCabin();
     bool Open(ARidgeController* Controller);
     void Board(bool On);
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+    void BoardSound(bool On);
+    void PlayFitting(FName Key,float Gain,float Rate=1.f);
+    void SoundStep(float Dt);
+    void WheelAudio(bool On);
+    UPROPERTY(Transient) TMap<FName,TObjectPtr<class USoundWave>> CabinSounds;
+    UPROPERTY(Transient) TObjectPtr<class UAudioComponent> EngineBed;
+    UPROPERTY(Transient) TObjectPtr<class UAudioComponent> SeaBed;
+    UPROPERTY(Transient) TObjectPtr<class UAudioComponent> WheelSound;
+    float InsideGain=0,WaterGain=0;
     bool Route(FKey K);
     void Step(float Delta);
     void Show(ECabinPage Next);

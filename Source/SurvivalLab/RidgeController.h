@@ -199,6 +199,7 @@ public:
     void DisplayBench();
     void FieldKitBench();
     void FallenBench();
+    void AcousticBench();
     void HandsBench();
     void MotionBench();
     void AmmoBench();
