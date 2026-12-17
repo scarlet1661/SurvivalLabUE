@@ -132,6 +132,11 @@ void AFogRun::MakeCache(int32 Id,const FVector& At)
         // Pick a site without consuming the expedition RNG or rerolling on F6.
         if(Id==14+int32(uint32(Round.Seed)%21u))
             C.Extras.Add(FogStore::Sidearms+(Round.MapId==1?1:0));
+        // A pair on separate approach lanes and a pair further inland.
+        // No auto-credit, story cache or additional roll on a resumed trip.
+        const uint32 SupplyRoute=uint32(Round.Seed)>>6;
+        if(Id==4||Id==14+int(SupplyRoute%9))C.Extras.Add(FogStore::Whitecap);
+        if(Id==5||Id==23+int((SupplyRoute/9)%12))C.Extras.Add(FogStore::Wake);
         if(Id==3)C.Extras.Append({FogStore::CareSeal,FogStore::CareBrace,FogStore::CareRelief});
         if(Id==6)C.Extras.Append({FogStore::CareGauze,FogStore::CareAntibiotic,FogStore::CareFlush});
         if(Id==9)C.Extras.Append({FogStore::CareRation,FogStore::CareTobacco,FogStore::Water,FogStore::CareSpirit});

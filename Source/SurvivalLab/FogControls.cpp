@@ -196,7 +196,7 @@ bool ARidgeController::FieldBagKey(FKey K)
             MarkCare((CareSite+FFogBodyState::Count+(Up?-1:1))%FFogBodyState::Count);
         else if(K==EKeys::Right||K==EKeys::Left)
         {
-            const int Count=FogStore::Owned-FogStore::FirstCare;
+            const int Count=FogStore::EndCare-FogStore::FirstCare;
             CarePick=FogStore::FirstCare+(CarePick-FogStore::FirstCare+Count+(K==EKeys::Right?1:-1))%Count;
         }
         else if(Ok||K==EKeys::Y)UseCare(CareSite,K==EKeys::Y?FogStore::CareFlush:CarePick);
@@ -245,7 +245,7 @@ bool ARidgeController::FieldBagKey(FKey K)
     {
         if(Run->ChangeWear(Choice,INDEX_NONE,false,BagPick))PickRow(0);
     }
-    else if(K==EKeys::V||(Ok&&(FogStore::IsMag(Choice)||FogStore::IsBox(Choice))))
+    else if(K==EKeys::V||(Ok&&(FogStore::IsMag(Choice)||FogStore::IsBox(Choice)||FogStore::IsCast(Choice))))
     {
         if(Run->MoveReserve(Choice,INDEX_NONE,BagPick))PickRow(0);
     }

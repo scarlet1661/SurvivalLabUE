@@ -75,6 +75,7 @@ FName FogStore::HandlingSound(int32 Id)
     if(IsLens(Id))return TEXT("glass");
     if(IsPlate(Id))return TEXT("hardcase");
     if(IsMag(Id)||Id==Belt)return TEXT("bundle");
+    if(IsCast(Id))return Id==Wake?TEXT("hardcase"):TEXT("loose");
     if(IsBox(Id))return TEXT("loose");
     if(Id==Water||Id==CareSpirit||Id==CareFlush)return TEXT("slosh");
     if(Id==CareBrace||Id==CareGauze)return TEXT("webbing");

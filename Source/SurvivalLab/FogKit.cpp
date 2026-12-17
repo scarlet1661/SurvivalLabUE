@@ -60,11 +60,11 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     const int Rank=Worn?Tier:Gear?FogStore::GradeOf(K):0;
     const bool Locked=Slot==FogStore::Safe&&Rig.Rank[FogStore::Safe];
     const bool Goods=K>=0&&K<Fog::Slots;
-    const bool Ammo=FogStore::IsMag(K)||FogStore::IsBox(K);
+    const bool ToPocket=FogStore::IsMag(K)||FogStore::IsBox(K)||FogStore::IsCast(K);
     const bool Drink=K==FogStore::Water,Heal=K==FogStore::Patch;
     const bool CanDiscard=K>=0&&K!=FogStore::Echo&&!(Worn&&Locked);
     const bool CanUse=Worn?Tier>0&&!Locked&&Slot!=FogStore::Pack:
-        Gear?!Locked&&((Slot==FogStore::Primary&&!Rig.Rank[FogStore::OtherPrimary])||Rig.Rank[Slot]!=Rank||(InBag&&Grid.Tiles[Pick].State!=Rig.Details[Slot])):FogStore::IsCare(K)?true:Quick?W.bHasPack:Ammo||Goods||Drink||Heal;
+        Gear?!Locked&&((Slot==FogStore::Primary&&!Rig.Rank[FogStore::OtherPrimary])||Rig.Rank[Slot]!=Rank||(InBag&&Grid.Tiles[Pick].State!=Rig.Details[Slot])):FogStore::IsCare(K)?true:Quick?W.bHasPack:ToPocket||Goods||Drink||Heal;
     // The figure is the junction. Wearables sit on its left, containers on
     // its right. Each grid shares the origin, border and hit region of its owner.
     using namespace FogStore;
@@ -317,7 +317,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
         const auto Dim=Shape(K,InBag&&Grid.Tiles[Pick].bTurned);
         if(K>=0)
         {
-            const FString What=Gear?FString(FogStore::Name(Slot)):Ammo?TEXT("快取"):Goods?TEXT("物资"):Drink||Heal||IsCare(K)?TEXT("补给"):TEXT("随身");
+            const FString What=Gear?FString(FogStore::Name(Slot)):ToPocket?TEXT("快取"):Goods?TEXT("物资"):Drink||Heal||IsCare(K)?TEXT("补给"):TEXT("随身");
             Type(What+FString::Printf(TEXT("    %d×%d    %.2f kg"),Dim.X,Dim.Y,Mass(K)+Spec.MassDelta()),C,T+189,223,15,Ash,Body,.5f);
         }
         const FString Effect=Locked&&Worn?TEXT("行动中锁定    ·    失败保留"):
@@ -325,7 +325,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
             K>=0&&(Endurance(K)||(Slot==Primary&&Gear))?FogStore::Status(K,Spec):
             Worn||Gear?FogStore::Effect(Slot,Rank):
             Goods?FString::Printf(TEXT("估值 %s    ·    持有 %d 件"),*Credit(Fog::Goods(K).Value),W.Count(K)):
-            Ammo?FogStore::Status(K,{}):IsInsert(K)&&InBag?FogStore::Status(K,Grid.Tiles[Pick].State):
+            ToPocket?FogStore::Status(K,{}):IsInsert(K)&&InBag?FogStore::Status(K,Grid.Tiles[Pick].State):
             IsCare(K)?Product(K).Effect:Heal?TEXT("处理单处伤情并恢复健康"):Drink?TEXT("补充水分和体力"):
             K==FogStore::Echo?TEXT("需携带至交付点"):TEXT("中转箱可交接或放下");
         Type(Effect,C,T+222,222,15,Info?Warm:Moss,Heavy,.5f);
@@ -334,6 +334,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
         else if(Gear&&Slot==Vest)Note=FString::Printf(TEXT("前板 %d    后板 %d    L 整备"),Spec.Front.Left(),Spec.Back.Left());
         else if(IsLens(K))Note=TEXT("L    瞄具栏");
         else if(IsPlate(K))Note=TEXT("L    选择前板或后板");
+        else if(IsCast(K))Note=Quick?K==Wake?TEXT("侧键 1   /   5   准备手雷"):TEXT("侧键 2   /   6   准备闪光弹"):TEXT("移入胸挂或口袋后可用");
         else if(IsCare(K))Note=TEXT("B   查看适用部位");
         else if(Info&&Goods)Note=FogWorks::Uses(K);
         else if(Info)Note=Gear&&!Worn?FString(TEXT("当前    "))+Variant(Slot,Rig.Rank[Slot]):
@@ -348,7 +349,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
         else if(CanUse)
         {
             const auto Verb=IsCare(K)?Product(K).Action:Worn?TEXT("收进背包"):Quick?TEXT("收进背包"):Gear?Rig.Rank[Slot]?TEXT("更换"):TEXT("穿戴"):
-                Ammo?TEXT("转至快取"):Goods?W.Protected==K?TEXT("取消保护"):TEXT("保护"):Drink?TEXT("饮用"):TEXT("使用");
+                ToPocket?TEXT("转至快取"):Goods?W.Protected==K?TEXT("取消保护"):TEXT("保护"):Drink?TEXT("饮用"):TEXT("使用");
             Box(C,T+282,223,43,FString(TEXT("Enter   "))+Verb,EKeys::Enter,true);
         }
     }

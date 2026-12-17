@@ -65,7 +65,7 @@ void ARidgeController::VisorBench()
     auto Receipt=[&]()
     {
         const auto Spec=L.PreferredPiece(Tool);
-        return L.Placed()&&L.SaveFormat()==9&&L.Expeditions==1&&L.Returns==1&&L.Count(Tool)==1&&
+        return L.Placed()&&L.SaveFormat()==10&&L.Expeditions==1&&L.Returns==1&&L.Count(Tool)==1&&
             Spec.Mod==1&&Spec.Sight==2&&L.Count(Window)==2&&L.Count(Far)==1&&
             L.Count(SpareTool)==1&&L.HasPiece(SpareTool,SpareSpec)&&L.Count(Full)==2&&L.Count(Supply(0,11))==1;
     };

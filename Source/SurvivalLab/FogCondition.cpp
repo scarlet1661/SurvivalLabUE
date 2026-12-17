@@ -59,6 +59,8 @@ namespace FogStore
             const int N=Endurance(K);
             return FString::Printf(TEXT("%d 级   ·   耐久 %d / %d"),Effective(K,Spec.Wear),N-Spec.Wear,N);
         }
+        if(K==Wake)return TEXT("延时爆炸   ·   靠近会自伤");
+        if(K==Whitecap)return TEXT("强光致盲   ·   转身或找掩体");
         if(IsCare(K))return Product(K).Effect;
         if(IsFitting(K))return PieceEffect((K-Fittings)/2,(K-Fittings)%2+1);
         if(IsSidearm(K))return K==Sidearms?TEXT("北岭藏品    /    退役手枪，存入枪柜抽屉"):

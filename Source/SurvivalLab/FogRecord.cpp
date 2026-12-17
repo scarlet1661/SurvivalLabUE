@@ -173,31 +173,38 @@ FString UFogVoyage::SlotName(int32 Idx)const
 static UFogSave* ReadFogSlot(const FString& Path)
 {
     auto* Data=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(Path,0));
-    if(!Data||Data->Format<1||Data->Format>9)return nullptr;
+    if(!Data||Data->Format<1||Data->Format>10)return nullptr;
     auto& L=Data->Ledger;
-    if(Data->Format==9)return Data->Stamp==L.Key()&&L.Placed()?Data:nullptr;
-    L.Wearing=FFogLoadout{};
-    if(Data->Format==8)
+    if(Data->Format==10)return Data->Stamp==L.Key()&&L.Placed()?Data:nullptr;
+    if(Data->Format<9)L.Wearing=FFogLoadout{};
+    if(Data->Format>=8)
     {
-        // v8 shipped with two shorter catalogues. A default-valued array can
-        // be elided by the serializer. Match its exact signed length first.
+        // v9 and the last v8 catalogue ended at the clinic shelf. A wholly
+        // default array may be omitted. Validate its historical length, digest
+        // and ID domain before any migration. In particular, the old temporary
+        // Belt and Echo codes must never become stored castables.
         using namespace FogStore;
-        const int Current=Owned-Plates;
-        if(L.Supplies.Num()==Current&&Data->Stamp==L.Key(8))
-        {
-            if(!L.Placed())return nullptr;
-            Data->Stamp=L.Key();return Data;
-        }
+        constexpr int Current=Owned-Plates;
         const bool Omitted=L.Supplies.Num()==Current&&!L.Supplies.ContainsByPredicate([](int V){return V!=0;});
         int Limit=INDEX_NONE;
-        for(int End:{FirstCare,Water})
+        for(int End:{EndCare,Water,FirstCare})
         {
+            if(Data->Format==9&&End!=EndCare)break;
             if(!Omitted&&L.Supplies.Num()!=End-Plates)continue;
             if(Omitted)L.Supplies.SetNumZeroed(End-Plates);
-            if(L.Key(8)==Data->Stamp){Limit=End;break;}
+            if(L.Key(Data->Format)==Data->Stamp){Limit=End;break;}
         }
         if(Limit<0)return nullptr;
+        for(const auto* Group:{&L.Shelves,&L.WaitingDetails,&L.Cabin.Locker,&L.Cabin.Wardrobe,
+                &L.Cabin.Racks,&L.Cabin.Showcase,&L.Wearing.Gear,&L.Wearing.Pockets})
+            for(const auto& Piece:*Group)if(Piece.Kind<0||Piece.Kind>=Limit)return nullptr;
         L.Supplies.SetNumZeroed(Current);
+        if(Limit==EndCare)
+        {
+            if(!L.Placed())return nullptr;
+            Data->Stamp=L.Key();
+            return Data;
+        }
         if(!L.Valid())return nullptr;
         // The first nine consumables formerly occupied exactly one square.
         // Validate the old grid before relocating any enlarged packages.

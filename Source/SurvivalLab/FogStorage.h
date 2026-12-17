@@ -76,8 +76,10 @@ namespace FogStore
     inline constexpr int32 FirstCare=Sidearms+2,CareBrace=FirstCare,CareGauze=FirstCare+1,CareSeal=FirstCare+2,
         CareRelief=FirstCare+3,CareRation=FirstCare+4,CareTobacco=FirstCare+5,CareSpirit=FirstCare+6,
         CareAntibiotic=FirstCare+7,CareTonic=FirstCare+8,
-        Water=FirstCare+9,Patch=Water+1,CareFlush=Patch+1,Owned=CareFlush+1;
-    constexpr bool IsCare(int32 K){return K>=FirstCare&&K<Owned;}
+        Water=FirstCare+9,Patch=Water+1,CareFlush=Patch+1,EndCare=CareFlush+1;
+    inline constexpr int32 Wake=EndCare,Whitecap=Wake+1,Owned=Whitecap+1;
+    constexpr bool IsCast(int32 K){return K==Wake||K==Whitecap;}
+    constexpr bool IsCare(int32 K){return K>=FirstCare&&K<EndCare;}
     struct FProduct
     {
         const TCHAR* Name;
@@ -133,7 +135,7 @@ namespace FogStore
     inline constexpr int32 CounterStart=Slots+2;
     inline constexpr int32 CounterGoods[]={Patch,CareGauze,CareSeal,CareFlush,
         CareBrace,CareRelief,CareAntibiotic,CareTonic,CareRation,Water,CareSpirit,CareTobacco};
-    static_assert(UE_ARRAY_COUNT(CounterGoods)==Owned-FirstCare);
+    static_assert(UE_ARRAY_COUNT(CounterGoods)==EndCare-FirstCare);
     constexpr int32 CounterProduct(int32 Row)
     {
         return Row>=CounterStart&&Row<CounterStart+int32(UE_ARRAY_COUNT(CounterGoods))?CounterGoods[Row-CounterStart]:INDEX_NONE;
@@ -155,7 +157,7 @@ namespace FogStore
     constexpr bool IsWide(int32 Id){return Id>=WideMag&&Id<Sidearms;}
     constexpr bool IsMag(int32 Id){return (Id>=Mag&&Id<=Full)||IsWide(Id)||(IsAlternate(Id)&&(Id-Special)%FamilySize<12);}
     constexpr bool IsBox(int32 Id){return (Id>=Ammo&&Id<=Box)||(IsAlternate(Id)&&(Id-Special)%FamilySize>=12);}
-    constexpr bool PocketItem(int32 K){return IsMag(K)||IsBox(K)||IsCare(K);}
+    constexpr bool PocketItem(int32 K){return IsMag(K)||IsBox(K)||IsCare(K)||IsCast(K);}
     constexpr int32 ClipSize(int32 Id){return IsWide(Id)?WideSize:12;}
     constexpr int32 Family(int32 Id){return IsWide(Id)&&Id>WideMag?(Id-WideMag-1)/WideSize:IsAlternate(Id)?1+(Id-Special)/FamilySize:0;}
     constexpr int32 MagazineStyle(int32 Id){return IsMag(Id)?Family(Id)+(IsWide(Id)?Families:0):INDEX_NONE;}

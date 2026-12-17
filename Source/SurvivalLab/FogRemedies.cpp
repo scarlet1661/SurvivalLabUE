@@ -21,7 +21,7 @@ namespace FogStore
             {TEXT("随身急救包"),TEXT("急救"),TEXT("按伤势处理一处出血，优先重伤。不能补血、修复骨折或失能。"),INDEX_NONE,107},
             {TEXT("外用清洁液"),TEXT("清理"),TEXT("保护一处重伤并清除肿胀。已止血也能用，不能止血。"),Clinic::Splash,105}
         };
-        static_assert(UE_ARRAY_COUNT(Products)==Owned-FirstCare);
+        static_assert(UE_ARRAY_COUNT(Products)==EndCare-FirstCare);
     }
 
     bool ConfigureRemedies(const FClinicTuning& Rules)

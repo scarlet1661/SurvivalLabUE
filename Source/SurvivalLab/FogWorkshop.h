@@ -12,7 +12,7 @@ namespace FogWorks
     inline constexpr int Salvage=200;
     inline constexpr int Medical=150;
     constexpr int MedicalJob(int K){return FogStore::IsCare(K)?Medical+K-FogStore::FirstCare:INDEX_NONE;}
-    constexpr bool IsMedical(int Job){return Job>=Medical&&Job<Medical+FogStore::Owned-FogStore::FirstCare;}
+    constexpr bool IsMedical(int Job){return Job>=Medical&&Job<Medical+FogStore::EndCare-FogStore::FirstCare;}
     struct FInput
     {
         int Kind=-1;

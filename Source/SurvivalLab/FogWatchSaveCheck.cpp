@@ -51,7 +51,7 @@ void ARidgeController::WatchSaveBench()
         {
             const auto* D=Read(I);
             const bool Fresh=Cold&&V->Slot==I;
-            if(!Guard(D&&D->Format==(Fresh?7:6)&&D->Ledger.Revision==L.Revision-int(I!=V->Slot)&&
+            if(!Guard(D&&D->Format==(Fresh?10:6)&&D->Ledger.Revision==L.Revision-int(I!=V->Slot)&&
                 (Fresh?D->Stamp==D->Ledger.Key():D->Stamp==D->Ledger.Key(6)),TEXT("mixed full warehouse slot digests")))return;
         }
         const auto Compare=Read(Cold?1-V->Slot:V->Slot)->Ledger;
@@ -85,7 +85,7 @@ void ARidgeController::WatchSaveBench()
         {
             const auto* D=Read(I);
             const bool Fresh=Cold&&I==V->Slot;
-            if(!Guard(D&&D->Format==(Fresh?7:5)&&D->Stamp==(Fresh?D->Ledger.Key():D->Ledger.V5Key())&&
+            if(!Guard(D&&D->Format==(Fresh?10:5)&&D->Stamp==(Fresh?D->Ledger.Key():D->Ledger.V5Key())&&
                 D->Ledger.Revision==L.Revision-int(I!=V->Slot)&&D->Ledger.Placed(),
                 TEXT("verify both original v5 slots and new format on disk")))return;
         }
@@ -119,7 +119,7 @@ void ARidgeController::WatchSaveBench()
         {
             const auto* D=Read(I);
             const bool Fresh=Cold&&I==V->Slot;
-            if(!Guard(D&&D->Format==(Fresh?7:4)&&D->Stamp==(Fresh?D->Ledger.Key():D->Ledger.V4Key())&&
+            if(!Guard(D&&D->Format==(Fresh?10:4)&&D->Stamp==(Fresh?D->Ledger.Key():D->Ledger.V4Key())&&
                 D->Ledger.Revision==L.Revision-int(I!=V->Slot)&&D->Ledger.Placed(),
                 TEXT("independently verify real on-disk version, layout and revision")))return;
         }
@@ -152,6 +152,45 @@ void ARidgeController::WatchSaveBench()
     FFogLedger Prior;
     Prior.Credits=4000;Prior.Stock[0]=4;Prior.Revision=5;Prior.Returns=2;Prior.Expeditions=2;Prior.Arrange();
     const auto Pin=FogStore::Kind(FogStore::Pack,2);
+    // Both shipped ledger widths must be checked against the original stamp,
+    // including the serializer's implicit and explicit zero arrays.
+    for(int LegacyFormat:{8,9})
+    {
+        using namespace FogStore;
+        for(int Mode=0;Mode<3;++Mode)
+        {
+            auto Store=Prior;
+            if(Mode==2)
+            {
+                Store.Units(CareFlush)=1;
+                Store.Cabin.Locker.Emplace(CareBrace,14);
+                if(LegacyFormat==9)Store.Wearing.Pockets.Emplace(CareFlush,0);
+                Store.Arrange();
+            }
+            Store.Supplies.SetNum(EndCare-Plates);
+            const auto Signature=Store.Key(LegacyFormat);
+            if(Mode==0)Store.Supplies.SetNumZeroed(Owned-Plates);
+            if(!Guard(Write(0,Store,LegacyFormat,Signature),TEXT("test old clinic ledger width")))return;
+            auto* Import=Reload();
+            const auto& Restored=Import->Ledger;
+            if(!Guard(Import->Slot==0&&!Import->bWriteBlocked&&Restored.Placed()&&Restored.Shelves==Store.Shelves&&
+                Restored.Wearing.Pockets==Store.Wearing.Pockets&&Restored.Cabin.Locker==Store.Cabin.Locker&&
+                Restored.Count(CareFlush)==int(Mode==2)&&Restored.Count(Wake)==0&&Restored.Count(Whitecap)==0&&
+                Restored.Supplies.Num()==Owned-Plates&&Restored.Credits==4000&&Restored.Revision==5,
+                FString::Printf(TEXT("v%d ledger width %d, clinic, worn and chest preserved without gifting throwables"),LegacyFormat,Mode)))return;
+        }
+        auto InvalidID=Prior;
+        InvalidID.Supplies.SetNum(EndCare-Plates);
+        InvalidID.Cabin.Showcase.Emplace(Wake,0);
+        if(!Guard(Write(0,InvalidID,LegacyFormat,InvalidID.Key(LegacyFormat))&&Reload()->bWriteBlocked,
+            TEXT("previous field token cannot turn into a new prop on a legacy display stand")))return;
+        auto Damaged=Prior;
+        Damaged.Supplies.SetNum(EndCare-Plates);
+        auto Hash=Damaged.Key(LegacyFormat);
+        Damaged.Supplies.Last()=1;
+        if(!Guard(Write(0,Damaged,LegacyFormat,Hash)&&Reload()->bWriteBlocked,
+            TEXT("old short array fails closed if modified after signing")))return;
+    }
     for(int Format=1;Format<=5;++Format)
     {
         auto Unsigned=Prior;
@@ -190,11 +229,11 @@ void ARidgeController::WatchSaveBench()
         if(Damage==2)Broken.Recipe=Pin;
         if(Damage==3)Broken.Journal=15;
         Broken.Arrange();
-        if(!Guard(Broken.Placed()&&Broken.Key()!=Good.Key()&&Write(0,Broken,7,Good.Key())&&
+        if(!Guard(Broken.Placed()&&Broken.Key()!=Good.Key()&&Write(0,Broken,10,Good.Key())&&
             Reload()->Ledger.Revision==6,FString::Printf(TEXT("new field %d participates in digest; surviving peer wins"),Damage)))return;
     }
     auto Conflict=Good;Conflict.Credits+=1;
-    if(!Guard(Write(0,Good,7,Good.Key())&&Write(1,Conflict,7,Conflict.Key()),TEXT("same-generation fork created only under test prefix")))return;
+    if(!Guard(Write(0,Good,10,Good.Key())&&Write(1,Conflict,10,Conflict.Key()),TEXT("same-generation fork created only under test prefix")))return;
     const auto LeftFile=Raw(0),RightFile=Raw(1);
     auto* Fork=Reload();
     if(!Guard(!Fork->PinRecipe(110)&&!Fork->RepairRadio()&&Raw(0)==LeftFile&&Raw(1)==RightFile,
@@ -204,7 +243,7 @@ void ARidgeController::WatchSaveBench()
     auto WrongParts=Good;WrongParts.Parts.Add(1);
     auto BadPin=Good;BadPin.Recipe=111;
     if(!Guard(!Invalid.Valid()&&!BadBits.Valid()&&!WrongParts.Valid()&&!BadPin.Valid()&&
-        Write(0,Invalid,7,Invalid.Key())&&Write(1,BadBits,7,BadBits.Key()),TEXT("structural guards reject impossible signed progress")))return;
+        Write(0,Invalid,10,Invalid.Key())&&Write(1,BadBits,10,BadBits.Key()),TEXT("structural guards reject impossible signed progress")))return;
     auto* Damaged=Reload();
     if(!Guard(Damaged->bWriteBlocked&&Damaged->bPractice&&!Damaged->PinRecipe(110)&&!Damaged->Fabricate(100,0)&&
         Damaged->Ledger.Total()==0,TEXT("two invalid slots permit practice without overwriting or gifting starter equipment")))return;

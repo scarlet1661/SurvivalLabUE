@@ -36,6 +36,7 @@ namespace FogStore
             static constexpr float Weights[]={.68f,.25f,1.24f,.63f};
             return Weights[Id-Parts];
         }
+        if(IsCast(Id))return Id==Wake?.49f:.32f;
         if(IsCare(Id))return Product(Id).Weight;
         if(IsSidearm(Id))return Id==Sidearms?.64f:.78f;
         if(IsFitting(Id))
@@ -82,6 +83,7 @@ namespace FogStore
         if(IsPart(Id))return 43+Id-Parts;
         if(IsFitting(Id))return 83+Id-Fittings;
         if(IsWide(Id))return 91+Family(Id);
+        if(IsCast(Id))return 108+Id-Wake;
         if(IsCare(Id))return Product(Id).Model;
         if(IsSidearm(Id))return 94+Id-Sidearms;
         if(IsLens(Id))return 63+Id-Lenses;
@@ -111,6 +113,7 @@ namespace FogStore
             return PartsName[Id-Parts];
         }
         if(IsGear(Id))return Variant(SlotOf(Id),GradeOf(Id));
+        if(IsCast(Id))return Id==Wake?TEXT("沉潮手雷"):TEXT("白浪闪光弹");
         if(IsCare(Id))return Product(Id).Name;
         if(IsSidearm(Id))return Id==Sidearms?TEXT("潮铃手枪"):TEXT("桥哨手枪");
         if(IsFitting(Id))return PieceLabel((Id-Fittings)/2,1+(Id-Fittings)%2);
@@ -178,6 +181,7 @@ namespace FogStore
         }
         if(IsGear(Id)&&SlotOf(Id)==Primary)return ShopCost(Id)*3/10;
         if(IsGear(Id))return Price(SlotOf(Id))*GradeOf(Id)*3/10;
+        if(IsCast(Id))return Id==Wake?62:45;
         if(IsCare(Id))return Product(Id).Cost*3/10;
         if(IsSidearm(Id))return Id==Sidearms?430:520;
         if(IsFitting(Id))return ShopCost(Id)*3/10;

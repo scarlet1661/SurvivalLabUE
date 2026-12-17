@@ -200,6 +200,17 @@ void ARidgeController::FieldKitBench()
                     ++Finds;
                 }
             if(!Test(Finds==1,TEXT("one shelf collectible on this route")))return;
+            int Lights=0,Breakers=0;
+            for(const auto& Crate:Run->R().Caches)
+                for(const int Id:Crate.Extras)if(FogStore::IsCast(Id))
+                {
+                    if(!Test(Crate.Serial>0&&Crate.Serial<Fog::Relay&&Crate.Serial!=Run->R().Line.CacheId&&
+                        FogStore::PocketItem(Id)&&FogStore::Area(Id)==1&&!FogStore::IsCare(Id)&&!FogStore::Rounds(Id),
+                        TEXT("loose castable is a real single-square pouch item outside story crates")))return;
+                    Lights+=int(Id==FogStore::Whitecap);
+                    Breakers+=int(Id==FogStore::Wake);
+                }
+            if(!Test(Lights==2&&Breakers==2,TEXT("both approaches issue finite castables")))return;
         }
         if(!Mesh||!Mesh->GetStaticMesh()){Test(false,TEXT("weathered mesh present"));return;}
         const int View=Stage/5;
