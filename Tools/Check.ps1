@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Movement','Steps','Apron','Display','Kit','Fallen','Hands','Ammo','Stores','StoresRead','Climb','Terrain','BasinClimb','Stride','Reel','Portrait','Pair','Route','Profile','Input','Audio','Rival','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Migrate','MigrateRead','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Line','LineRead','LineWalk','LineContest','Call','CallRead','Answer','AnswerRead','CallOld','CallOldRead','CallFault','CallWalk','CallEast','CallPractice','CallMix','Fabrication','FabricationRead','FabricationBatch','FabricationBatchRead','Service','ServiceRead','ServiceOld','ServiceOldRead','Visor','VisorRead','VisorOld','VisorOldRead','CallSigns')][string]$Case='Movement',
+    [ValidateSet('Movement','Clinic','ClinicUI','Steps','Apron','Display','Kit','Fallen','Hands','Ammo','Stores','StoresRead','Climb','Terrain','BasinClimb','Stride','Reel','Portrait','Pair','Route','Profile','Input','Audio','Rival','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Migrate','MigrateRead','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Line','LineRead','LineWalk','LineContest','Call','CallRead','Answer','AnswerRead','CallOld','CallOldRead','CallFault','CallWalk','CallEast','CallPractice','CallMix','Fabrication','FabricationRead','FabricationBatch','FabricationBatchRead','Service','ServiceRead','ServiceOld','ServiceOldRead','Visor','VisorRead','VisorOld','VisorOldRead','CallSigns')][string]$Case='Movement',
     [string]$Engine='',
     [string]$Game='',
     [int]$Width=1440,[int]$Height=810,
@@ -15,6 +15,7 @@ param(
     [switch]$Fit,
     [switch]$Appearance,
     [switch]$KitBasin,
+    [switch]$BakeDummy,
     [switch]$MotionClip,
     [int]$MaxSeconds=420,
     [ValidatePattern('^[a-zA-Z0-9_-]{0,48}$')][string]$ProofGroup='',
@@ -129,7 +130,7 @@ try {
         if(($serverLines|Select-String -Pattern 'Join succeeded:').Count -lt 2){throw 'Missing joins in server log'}
         if($serverLines -match 'Ensure condition failed|Fatal error|LogTemp: Error:'){throw 'Server reported an error'}
     } else {
-        $which=@{Movement='-RidgeCheck';Climb='-RidgeClimb';Terrain='-RidgeFog';BasinClimb='-RidgeFog';Stride='-RidgeStride';Reel='-RidgeReel';Portrait='-RidgeReel';Route='-RidgeRoute';Profile='-RidgeProfile';Input='-RidgeInput';Audio='-RidgeAudio';Rival='-RidgeRival';Fog='-RidgeFog';Basin='-RidgeFog';Career='-RidgeFog';CareerRead='-RidgeFog';LedgerGuard='-RidgeFog';Migrate='-RidgeFog';MigrateRead='-RidgeFog';Recover='-RidgeRecover';Gates='-RidgeGates';Contest='-RidgeContest';Visitor='-RidgeContest';VisitorPlay='-RidgeFog'}[$Case]
+        $which=@{Clinic='-RidgeClinic';ClinicUI='-RidgeClinicUI';Movement='-RidgeCheck';Climb='-RidgeClimb';Terrain='-RidgeFog';BasinClimb='-RidgeFog';Stride='-RidgeStride';Reel='-RidgeReel';Portrait='-RidgeReel';Route='-RidgeRoute';Profile='-RidgeProfile';Input='-RidgeInput';Audio='-RidgeAudio';Rival='-RidgeRival';Fog='-RidgeFog';Basin='-RidgeFog';Career='-RidgeFog';CareerRead='-RidgeFog';LedgerGuard='-RidgeFog';Migrate='-RidgeFog';MigrateRead='-RidgeFog';Recover='-RidgeRecover';Gates='-RidgeGates';Contest='-RidgeContest';Visitor='-RidgeContest';VisitorPlay='-RidgeFog'}[$Case]
         if($Case -in 'Signal','RouteRace'){$which='-RidgeContest'}
         $lineCase=$Case -in 'Line','LineRead'
         if($Case -eq 'LineWalk'){$which='-RidgeFog'}
@@ -152,6 +153,10 @@ try {
         }
         if($Case -in 'Fallen','Hands','Ammo'){$paramsList+='-RidgeKit'}
         if($KitBasin){$paramsList+='-RidgeKitBasin'}
+ if($BakeDummy){
+    if($Case -ne 'Clinic' -or $Game){throw 'Use an editor Clinic test for the mannequin mesh'}
+    $paramsList+='-RidgeBakeDummy'
+ }
         if($MotionClip){$paramsList+='-RidgeMotionClip'}
         if($Fit){$paramsList+=@('-RidgeFit')}
         if($Appearance){
@@ -214,7 +219,7 @@ try {
         if($Case -in 'Stride','Climb','Steps' -and $NoFrames){$paramsList+=@('-RidgeNoFrames')}
         if($Case -eq 'Stride' -and $Stops){$paramsList+=@('-RidgeStops')}
         if($Case -ne 'Profile'){$paramsList+=@('-UseFixedTimeStep',"-FPS=$FixedRate")}
-        $single=Start-RidgeProcess $Case $paramsList (!$NoFrames -and ($watchCase -or $Case -in 'Apron','Steps','Display','Kit','Fallen','Hands','Ammo','Stores','Reel','Portrait','Profile','Route','Rival','Climb','Terrain','BasinClimb','Stride','Fog','Basin','Career','Gates','Contest','Visitor','VisitorPlay','Line','LineRead','LineWalk','LineContest'))
+        $single=Start-RidgeProcess $Case $paramsList (!$NoFrames -and ($watchCase -or $Case -in 'ClinicUI','Apron','Steps','Display','Kit','Fallen','Hands','Ammo','Stores','Reel','Portrait','Profile','Route','Rival','Climb','Terrain','BasinClimb','Stride','Fog','Basin','Career','Gates','Contest','Visitor','VisitorPlay','Line','LineRead','LineWalk','LineContest'))
         Wait-RidgeProcess $single
     }
 } finally {

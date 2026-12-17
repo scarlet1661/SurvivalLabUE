@@ -1,0 +1,14 @@
+Name,Label,Tier,Maximum,Mass
+Index0,头盔,3,65,1.5
+Index1,胸前板 1,4,80,3
+Index2,胸前板 2,3,60,3
+Index3,胸前板 3,2,40,3
+Index4,背部板 1,4,80,3
+Index5,背部板 2,3,60,3
+Index6,背部板 3,2,40,3
+Index7,腹前板,3,60,1.3
+Index8,腹后板,3,60,1.3
+Index9,侧板,3,50,2.4
+Index10,护肩,2,40,1.8
+Index11,护足,1,30,1.2
+Index12,护腿,2,50,1.6

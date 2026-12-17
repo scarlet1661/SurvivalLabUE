@@ -27,7 +27,7 @@ void ARidgeController::BeginPlay()
     Super::BeginPlay();
     if(!IsLocalController())return;
 #if !UE_BUILD_SHIPPING
-    for(auto Param:{TEXT("RidgeCheck"),TEXT("RidgeStride"),TEXT("RidgeClimb"),TEXT("RidgeReel"),TEXT("RidgeNet"),TEXT("RidgeRoute"),TEXT("RidgeInput"),TEXT("RidgeProfile"),TEXT("RidgeAudio"),TEXT("RidgeRival"),TEXT("RidgeFog"),TEXT("RidgeRecover"),TEXT("RidgeContest"),TEXT("RidgeGates")})
+    for(auto Param:{TEXT("RidgeClinic"),TEXT("RidgeClinicUI"),TEXT("RidgeCheck"),TEXT("RidgeStride"),TEXT("RidgeClimb"),TEXT("RidgeReel"),TEXT("RidgeNet"),TEXT("RidgeRoute"),TEXT("RidgeInput"),TEXT("RidgeProfile"),TEXT("RidgeAudio"),TEXT("RidgeRival"),TEXT("RidgeFog"),TEXT("RidgeRecover"),TEXT("RidgeContest"),TEXT("RidgeGates")})
         bTesting|=FParse::Param(FCommandLine::Get(),Param);
     for(auto Param:{TEXT("RidgeFog"),TEXT("RidgeRecover"),TEXT("RidgeContest"),TEXT("RidgeGates")})
         bFogCheck|=FParse::Param(FCommandLine::Get(),Param);
