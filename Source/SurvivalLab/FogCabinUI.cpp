@@ -11,6 +11,7 @@ void ARidgeHUD::CabinUI(AFogCabin* Space)
     if(!V)return;
     Left=Top=0;
     if(!DispatchFont)SetupArtwork();
+    if(Space->DeckShift>=0){DeckUI(Space);return;}
     const auto Screen=Space->Panel;
     const auto& Save=V->Ledger.Cabin;
     if(Screen==ECabinPage::Drawer){DrawerUI(Space);return;}
@@ -25,6 +26,7 @@ void ARidgeHUD::CabinUI(AFogCabin* Space)
             Type(TEXT("泊灯号   /   06  个人舱"),61,Height-96,260,21,Opacity(Ivory,Intro),Heavy);
             Type(TEXT("Esc   行动台     Tab   仓库"),61,Height-66,260,15,Opacity(Paper,Intro));
         }
+        Type(Space->Hint,Width*.5f-240,Height-83,480,17,Ivory,Heavy,.5f);
         int I=Space->Target();
         if(I>=0)
         {
@@ -77,17 +79,20 @@ void ARidgeHUD::CabinUI(AFogCabin* Space)
     {
         Row(0,TEXT("搭机"),TEXT("沉泵湾   /   高风险"),Icon::Air);
         Row(1,TEXT("乘车"),TEXT("北岭转运站   /   常规"),Icon::Freight);
+        Row(2,TEXT("维护甲板"),TEXT("无风险    /    190 CR"),Icon::Repair);
     }
     else if(Screen==ECabinPage::Mess)
     {
         Row(0,TEXT("接取委托"),TEXT("行动任务"),Icon::File);
         Row(1,TEXT("值班角"),TEXT("电台与记录"),Icon::Radio);
+        Row(2,TEXT("用餐"),Save.Fed?TEXT("已补充"):TEXT("免费餐食与饮水"),Icon::Crate);
     }
     else if(Screen==ECabinPage::Smith)
     {
         Row(0,TEXT("装配"),TEXT("武器与防具"),Icon::Bench);
         Row(1,TEXT("采购"),TEXT("零件和物资"),Icon::Wallet);
         Row(2,TEXT("整备"),TEXT("穿戴与弹药"),Icon::Kit);
+        Row(3,TEXT("报到"),Save.Issued==V->Ledger.Expeditions?TEXT("本次已登记"):TEXT("出击配给"),Icon::File);
     }
     else if(Screen==ECabinPage::Berth)
         Box(X+18,Y+120,W-36,49,TEXT("Enter  休息"),EKeys::Enter,true);

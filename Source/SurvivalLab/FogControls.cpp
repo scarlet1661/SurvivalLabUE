@@ -111,6 +111,16 @@ void ARidgeController::Deploy()
     auto* V=Voyage();
     if(!V||GetNetMode()!=NM_Standalone||bChangingWorld)return;
     V->Load();
+    if(V->NeedsReport()&&Quarters)
+    {
+        // Keep the selected map and worn equipment while visiting the desk.
+        if(!Quarters->Inside())Quarters->Board(true);
+        ViewPage(EFogPage::Field);
+        Quarters->Show(ECabinPage::Smith);
+        Quarters->Hint=TEXT("正式出击前，请先领取本次配给");
+        Quarters->MessageUntil=GetWorld()->GetTimeSeconds()+5.f;
+        return;
+    }
     if(!V->Start()){Notice(V->Report);return;}
     V->Volume=Volume;V->Sensitivity=Sensitivity;
     ViewPage(EFogPage::Field);

@@ -1,4 +1,5 @@
 #include "FogCabin.h"
+#include "FogRun.h"
 #include "FogCabinStores.h"
 #include "FogCabinLayout.h"
 #include "RidgeController.h"
@@ -26,6 +27,15 @@ void ARidgeController::CabinBench()
     };
     auto Shot=[&](const TCHAR* File){if(!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames")))TakeFrame(File);};
     if(Elapsed<.15f)return;
+    if(V->Phase==200)
+    {
+        auto* Session=Fog();
+        if(!Session||!Session->bReady||Session->R().Runners.IsEmpty()){if(Overall>20.f)Check(false,TEXT("raid entry after deck"));return;}
+        const auto& W=Session->Player();
+        if(!Check(W.bEquipped&&W.Charge==12&&W.Worn.Assigned(FogStore::Box)==1&&W.Condition.Food>98&&
+           W.Condition.Sim.S.Water>98&&!V->Round.bPractice,TEXT("same actor in live raid receives one ration and one ammo packet with chosen rifle")))return;
+        EndBench();return;
+    }
     if(!Room||!Room->bReady){Check(false,TEXT("loaded three cabin assets"));return;}
     const auto Base=Room->GetActorLocation();
     const auto Feet=Ch->FootPoint()-Base;
@@ -57,10 +67,19 @@ void ARidgeController::CabinBench()
     {
         if(Elapsed<.75f)return;
         if(!Recovered())return;
+        if(!Check(!V->NeedsReport()&&LockerSave.Fed==1&&LockerSave.Issued==0&&L.Credits==1990&&LockerSave.Shifts==1&&
+            !Room->SettleShift()&&L.Credits==1990,TEXT("cold read retains meal, one payment and unclaimed registration")))return;
         Hotkey(EKeys::Escape);
         if(!Check(Page==EFogPage::Depot,TEXT("cold read retains the normal embarkation controls")))return;
-        Hotkey(EKeys::Escape);
-        EndBench();return;
+        auto Stock=Items(L,RackA);
+        const auto* Rifle=Stock.FindByPredicate([&](const auto& T){return T.Kind==Gun&&T.Cell==0;});
+        if(!Check(Rifle&&Transfer(*V,{L.Revision,RackA,Depot,*Rifle,-1,false})&&
+            V->Choose(FogStore::Primary,1)&&V->AddSupply(FogStore::Full),TEXT("withdraw displayed A1, fit a weapon and one magazine")))return;
+        V->Phase=200;
+        Hotkey(EKeys::Enter);
+        if(!Check(bChangingWorld&&L.Expeditions==1&&!LockerSave.Fed&&L.Count(FogStore::Full)==1&&L.Count(FogStore::Box)==2&&
+            V->Round.bMessMeal&&V->Round.Fitted.Assigned(FogStore::Box)==1,TEXT("one standard pack on departure, no warehouse subtraction or meal replay")))return;
+        return;
     }
     if(Stage==0)
     {
@@ -264,6 +283,89 @@ void ARidgeController::CabinBench()
         Hotkey(EKeys::RightMouseButton);
         if(!Check(Room->InHand.Kind<0&&Room->Panel==ECabinPage::Drawer,TEXT("right-click cancels item without closing the locker")))return;
         Hotkey(EKeys::Escape);
+        const int Prev=L.Revision;
+        if(!Check(V->NeedsReport()&&!V->Start()&&L.Revision==Prev&&L.Expeditions==0,
+            TEXT("formal deployment refused before report without taking inventory")))return;
+        V->bPractice=true;
+        if(!Check(!V->NeedsReport(),TEXT("practice exempt from gun desk")))return;
+        V->bPractice=false;
+        Room->Show(ECabinPage::Passage);
+        Hotkey(EKeys::Four);Hotkey(EKeys::Three);Hotkey(EKeys::Three);
+        if(!Check(LockerSave.Fed==1&&L.Revision==Prev+1&&L.Credits==1800,TEXT("free crew meal once until launch")))return;
+        Hotkey(EKeys::Escape);Hotkey(EKeys::One);Hotkey(EKeys::Three);
+        if(!Check(Room->DeckShift==0&&Room->Wheels.Num()==3&&Room->Panel==ECabinPage::Room,TEXT("maintenance uses real deck assets, independent of live inventory")))return;
+        Subtest=0;Advance();return;
+    }
+    const FVector DeckBase=Base+FVector(0,-1000,525);
+    auto AimStation=[&](int I)
+    {
+        constexpr double EyeZ=157.;
+        const FVector Faces[]={{-492,-361,107},{787,-131,107},{393,383,107},{-921,532,91}};
+        const FVector Stations[]={{-492,-225,0},{655,-131,0},{393,252,0},{-921,402,0}};
+        Move->StopMovementImmediately();
+        Ch->SetActorLocation(DeckBase+Stations[I]+FVector(0,0,Ch->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+1.),false,nullptr,ETeleportType::TeleportPhysics);
+        Move->SetMovementMode(MOVE_Walking);
+        SetControlRotation((Faces[I]-Stations[I]-FVector(0,0,EyeZ)).Rotation());
+        Ch->ResetCamera();
+    };
+    if(Stage==20)
+    {
+        if(Elapsed<.65f)return;
+        if(!Check(Move->IsMovingOnGround()&&FMath::Abs(Feet.Z-525)<5,TEXT("walkable steel deck with retained player")))return;
+        Shot(TEXT("cabin-deck"));Advance();return;
+    }
+    if(Stage==21)
+    {
+        AimStation(Subtest);Advance();return;
+    }
+    if(Stage==22)
+    {
+        if(Elapsed<.38f)return;
+        if(!Check(Room->ValveTarget()==Subtest&&Move->IsMovingOnGround(),TEXT("reachable valve faces player")))return;
+        Hotkey(EKeys::F);Hotkey(EKeys::F);
+        if(!Check(Room->Valve==Subtest&&LockerSave.Cards==(1<<Subtest)-1,TEXT("duplicate F cannot skip work")))return;
+        Advance();return;
+    }
+    if(Stage==23)
+    {
+        if(Elapsed<.65f)return;
+        if(!Check(Room->Stroke>.2f&&Room->Stroke<.9f,TEXT("valve in motion before result")))return;
+        if(!Subtest)Shot(TEXT("cabin-valve"));
+        Advance();return;
+    }
+    if(Stage==24)
+    {
+        if(Elapsed<1.45f)return;
+        if(!Check(Room->Valve==-1&&LockerSave.Cards==(2<<Subtest)-1&&L.Credits==1800,TEXT("one valve persists and does not pay early")))return;
+        const int Rev=L.Revision;
+        Hotkey(EKeys::F);
+        if(!Check(L.Revision==Rev&&Room->Valve<0,TEXT("finished valve cannot be farmed repeatedly")))return;
+        if(Subtest==0)
+        {
+            Hotkey(EKeys::Escape);Hotkey(EKeys::Enter);
+            if(!Check(Room->DeckShift<0&&Room->DeckParts.IsEmpty()&&LockerSave.Cards==1&&L.Credits==1800,TEXT("early exit without earnings keeps partial inspection")))return;
+            Room->Show(ECabinPage::Deck);Hotkey(EKeys::Three);
+        }
+        if(++Subtest<3){Advance(21);return;}
+        AimStation(3);Advance();return;
+    }
+    if(Stage==25)
+    {
+        if(!Check(Room->ValveTarget()==3,TEXT("return at numbered hatch")))return;
+        Hotkey(EKeys::F);
+        if(!Check(Room->DeckShift<0&&LockerSave.Shifts==1&&L.Credits==1990&&!LockerSave.Cards&&!Room->SettleShift()&&
+            L.Expeditions==0&&L.Credits==1990&&L.Count(FogStore::Full)==2,TEXT("one receipt, no rare rewards, no double payout or expedition loss")))return;
+        Hotkey(EKeys::Escape);Hotkey(EKeys::Enter);
+        if(!Check(!bChangingWorld&&Room->Panel==ECabinPage::Smith,TEXT("action desk routes unregistered deployment to the gun desk")))return;
+        Shot(TEXT("cabin-issue"));Advance();return;
+    }
+    if(Stage==26)
+    {
+        Hotkey(EKeys::Four);
+        if(!Check(!V->NeedsReport()&&Page==EFogPage::Depot&&LockerSave.Issued==0&&L.Count(FogStore::Box)==2,TEXT("registration reserves, never gives sellable stock before departure")))return;
+        const int Rev=L.Revision;
+        Hotkey(EKeys::Escape);Room->Show(ECabinPage::Smith);Hotkey(EKeys::Four);
+        if(!Check(L.Revision==Rev&&L.Count(FogStore::Box)==2,TEXT("second registration on same expedition is inert")))return;
         EndBench();
     }
 }

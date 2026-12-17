@@ -56,7 +56,8 @@ bool AFogCabin::Route(FKey K)
         Board(true);
         return true;
     }
-    if(K==EKeys::F6)
+    if(DeckShift>=0&&Panel==ECabinPage::Room)return DeckKey(K);
+    if(K==EKeys::F6&&DeckShift<0)
     {
         Board(false);
         return true;
@@ -73,6 +74,7 @@ bool AFogCabin::Route(FKey K)
             }
             return true;
         }
+        if(DeckShift>=0)return DeckKey(K);
         if(Panel==ECabinPage::Drawer&&DrawerKey(K))return true;
         return MenuKey(K);
     }
@@ -103,6 +105,7 @@ bool AFogCabin::MenuKey(FKey K)
     }
     else if(Panel==ECabinPage::Deck)
     {
+        if(K==EKeys::Three){BeginShift();return true;}
         if(K==EKeys::One||K==EKeys::Two)
         {
             if(!V->Suspended())
@@ -119,11 +122,33 @@ bool AFogCabin::MenuKey(FKey K)
         if(K==EKeys::One)Go(EKeys::L);
         if(K==EKeys::Two)Go(EKeys::B);
         if(K==EKeys::Three)Go(EKeys::E);
+        if(K==EKeys::Four)
+        {
+            if(!V->CanEditWatch()){Tell(TEXT("行动中不可报到"));return true;}
+            if(V->Ledger.Cabin.Issued!=V->Ledger.Expeditions)
+            {
+                auto Next=V->Ledger;
+                Next.Cabin.Issued=Next.Expeditions;
+                if(!V->Commit(Next)){Tell(V->Report);return true;}
+            }
+            Go({});
+            V->Report=V->Selected.Rank[FogStore::Primary]>0?TEXT("已报到    /    出击时配发 12 发标准弹"):
+                V->Selected.Borrowed()?TEXT("已报到    /    沿用救济配给"):TEXT("已报到    /    可空手出击");
+        }
     }
     else if(Panel==ECabinPage::Mess)
     {
         if(K==EKeys::One)Go(EKeys::Q);
         if(K==EKeys::Two)Go(EKeys::J);
+        if(K==EKeys::Three)
+        {
+            if(!V->CanEditWatch()){Tell(TEXT("当前无法用餐"));return true;}
+            if(V->Ledger.Cabin.Fed){Tell(TEXT("本班已用餐"));return true;}
+            auto Next=V->Ledger;Next.Cabin.Fed=1;
+            if(!V->Commit(Next)){Tell(V->Report);return true;}
+            PC->Runner()->ItemCue(FogStore::Water);
+            Tell(TEXT("下次正式出发时饱腹、水分补满"));
+        }
     }
     else if(Panel==ECabinPage::Drawer)
     {
@@ -132,7 +157,7 @@ bool AFogCabin::MenuKey(FKey K)
     }
     else if(Panel==ECabinPage::Berth&&K==EKeys::Enter)
     {
-        if(V->Suspended()){Tell(TEXT("行动暂存中"));return true;}
+        if(!V->CanEditWatch()){Tell(TEXT("行动暂存中"));return true;}
         if(!V->Ledger.Cabin.Stress){Tell(TEXT("已充分休息"));return true;}
         auto Next=V->Ledger;
         Next.Cabin.Stress=0;

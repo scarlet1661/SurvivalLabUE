@@ -400,6 +400,11 @@ bool UFogVoyage::Start()
        Level<0||Level>2||MapId<0||MapId>1){Report=TEXT("请重新选择行动方案。");return false;}
     if(Contract==1&&Ledger.Completed[1]>=3&&Level<1){Report=TEXT("高空测绘需警戒或风暴，按 Q 可改为自由行动。");return false;}
     if(Contract==2&&Ledger.Completed[2]>=3&&Level<2){Report=TEXT("穿越风暴需风暴难度，按 Q 可改为自由行动。");return false;}
+    if(NeedsReport()){Report=TEXT("请先到枪匠处报到");return false;}
+    auto Departure=Selected;
+    const bool Meal=!bPractice&&Ledger.Cabin.Fed;
+    const int PreviousStress=bPractice?0:Ledger.Cabin.Stress;
+    bool ExtraBox=false;
     const int32 Payment=Fee();
     const bool First=Fog::Intro(Ledger,MapId);
     const int32 Schedule=Ledger.Returns%3;
@@ -417,13 +422,21 @@ bool UFogVoyage::Start()
             {Report=TEXT("选中的实物不在仓库中。");return false;}
         for(int K:Selected.Pouches)if(!Next.Withdraw(K))return false;
         for(const int K:{Selected.MainShell,Selected.ReserveShell})if(K>=0&&!Next.Withdraw(K))return false;
+        // The stamp is for one expedition. A cancelled plan cannot sell
+        // the allowance, and restarting a stored run never grants it twice.
+        Next.Cabin.Fed=0;
+        if(Ledger.Cabin.Issued==Ledger.Expeditions&&Departure.Rank[FogStore::Primary]>0)
+        {
+            if(!Departure.PutPocket(FogStore::Box))ExtraBox=true;
+        }
         if(!CabinStock::Inspect(Next,Ledger.Expeditions,FMath::RandRange(0,3))||!Commit(Next))return false;
     }
     Round=FFogRound{};
     Round.bPractice=bPractice;Round.Level=Level;Round.Kit=Kit;Round.MapId=MapId;Round.Paid=Payment;
     Round.Contract=Contract;Round.Chapter=Contract>=0?Ledger.Completed[Contract]:0;
     Round.Outfit=Module;
-    Round.Fitted=Selected;
+    Round.Fitted=MoveTemp(Departure);
+    Round.bMessMeal=Meal;Round.CarryStress=PreviousStress;Round.bExtraBox=ExtraBox;
     if(!bPractice)Selected=FFogEquipment{};
     Round.Line.Leg=Fog::LineLeg(Ledger,MapId);
     Round.Line.bScheduled=Round.Line.Leg==Ledger.LineRuns%3;

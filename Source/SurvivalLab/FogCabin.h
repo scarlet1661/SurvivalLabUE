@@ -50,6 +50,17 @@ public:
     void RefreshContents();
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Exhibits;
     int32 ExhibitRevision=INDEX_NONE;
+    UPROPERTY(Transient) TArray<TObjectPtr<UPrimitiveComponent>> DeckParts;
+    UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Wheels;
+    int32 DeckShift=INDEX_NONE,Valve=INDEX_NONE;
+    float Stroke=0;
+    bool BeginShift();
+    int32 ValveTarget()const;
+    bool DeckKey(FKey K);
+    void DeckStep(float Dt);
+    bool SettleShift();
+    void LeaveDeck();
+    void ClearDeck();
     FTransform Home;
     FRotator Look;
 private:

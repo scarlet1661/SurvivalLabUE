@@ -344,6 +344,25 @@ void AFogRun::SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool Restore)
             }
         }
         if(Who.bHasPack)StockPack(Who);
+        if(!Who.Id&&R().bExtraBox)
+        {
+            if(!Who.Worn.PutPocket(FogStore::Box))
+            {
+                // A full rig must not overwrite another item. The sealed
+                // packet stays at the entry if every pocket remains occupied.
+                auto& Drop=R().Caches.AddDefaulted_GetRef();
+                Drop.Serial=R().NextSerial++;
+                Drop.Position=Body->FootPoint();Drop.bSearched=true;Drop.Opening=1;
+                Drop.AddExtra(FogStore::Box,FFogSpec{});
+                if(!PlaceDrop(Drop))
+                {
+                    R().Caches.Pop();
+                    UE_LOG(LogTemp,Warning,TEXT("Unable to put the issued packet at entry"));
+                }
+                else Notify(0,TEXT("快取已满，弹药已放在出发点"));
+            }
+            R().bExtraBox=false;
+        }
         Who.LastSafe=Body->FootPoint();
         Who.Watched=Who.LastSafe;Who.LastMoved=R().Elapsed;
         if(Who.Id==0)
@@ -355,6 +374,17 @@ void AFogRun::SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool Restore)
     const auto* ClinicData=GetWorld()->GetSubsystem<UClinicRules>();
     check(ClinicData&&ClinicData->bReady);
     Who.Condition.Bind(ClinicData->Data,R().Seed^(Who.Id*65537),R().Limit,Restore,GetWorld()->GetRealTimeSeconds());
+    if(!Restore&&!Who.Id&&!R().bPractice)
+    {
+        auto& Patient=Who.Condition.Sim.S;
+        if(R().bMessMeal)
+        {
+            Patient.Food=Patient.Water=100.;
+            Body->Vitals->Status.Hydration=100.f;
+        }
+        Patient.Fear=FMath::Max(Patient.Fear,double(R().CarryStress));
+        Who.Condition.Project();
+    }
     Body->Clinical->ProjectMobility(Who.Condition.Sim.S);
     ApplyCargo(Who);
     Body->DressOutfit(Who.Worn,false,Who.OtherMagazine);

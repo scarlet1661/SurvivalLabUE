@@ -162,7 +162,7 @@ void ARidgeHUD::Departure(ARidgeController* PC)
             int(Kit==2)+int(Device==Fog::Spare),Device>=0?TEXT("    出发消耗 1 组件"):TEXT(""));
         Type(Note,B,G+275,W,15,Paper,Body,1);
     }
-    ActionButton(B,Y+655,W,62,Saved?TEXT("Enter  继续行动"):Practice?TEXT("Enter  开始演练"):TEXT("Enter  出击"),EKeys::Enter);
+    ActionButton(B,Y+655,W,62,Saved?TEXT("Enter  继续行动"):Practice?TEXT("Enter  开始演练"):V->NeedsReport()?TEXT("Enter  枪匠报到"):TEXT("Enter  出击"),EKeys::Enter);
     if(!V->Report.IsEmpty())StatusBand(Mid-226,Y+87,452,V->Report,Warm);
     Buttons.Add({{Mid-223.,Y+92.},{446.,576.},EKeys::F12});
     if(PC->bFitDrag&&CursorPos.X>=0&&CursorPos.Y>=0)PC->MoveFitDrag(CursorPos);

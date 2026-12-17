@@ -478,6 +478,8 @@ struct FFogRound
     bool bStarted=false,bAway=false,bPractice=true,bEnded=false,bSaved=false;
     FFogLine Line;
     FFogEquipment Fitted;
+    bool bMessMeal=false,bExtraBox=false;
+    int32 CarryStress=0;
     int32 Seed=0,Level=0,Kit=0,Focus=0,Bonus=0,Paid=0,ExitUsed=-1,MapId=0;
     int32 Contract=-1,Chapter=0,Outfit=-1,TaskReward=0,TravelReward=0;
     int32 Freight=0,SupplyWave=0,SupplySite=0,NextSite=0,CalledIn=0;
@@ -535,6 +537,8 @@ public:
     TWeakObjectPtr<AFogRun> ActiveRun;
     bool bLoaded=false,bWriteBlocked=false,bPractice=false,bBackToCamp=true;
     bool bTrackLine=false;
+    bool bCabinFlow=false;
+    bool NeedsReport()const{return bCabinFlow&&!bPractice&&!Suspended()&&Ledger.Cabin.Issued!=Ledger.Expeditions;}
     int32 Level=0,Kit=0,MapId=0,Slot=-1;
     int32 Contract=0,Module=-1;
     float Volume=1,Sensitivity=1;

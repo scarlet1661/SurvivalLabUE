@@ -376,6 +376,7 @@ public:
     void Box(float X,float Y,float W,float H,const FString& Text,FKey Key,bool Active=false);
     void CabinUI(AFogCabin* Space);
     void DrawerUI(AFogCabin* Space);
+    void DeckUI(AFogCabin* Space);
     bool DrawFog(ARidgeController* PC,ARidgeCharacter* Ch);
     void EnterFog(ARidgeController* PC);
     void Depot(ARidgeController* PC);

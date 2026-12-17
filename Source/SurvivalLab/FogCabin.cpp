@@ -90,6 +90,7 @@ bool AFogCabin::Open(ARidgeController* Controller)
         Light->RegisterComponent();
     }
     bReady=true;
+    if(auto* V=PC->Voyage())V->bCabinFlow=true;
     Board(true);
     return true;
 }
@@ -197,7 +198,8 @@ void AFogCabin::DoorStep(float Dt)
 void AFogCabin::Step(float Delta)
 {
     if(!bAboard||!PC||!PC->Runner()||PC->Page!=EFogPage::Field)return;
-    DoorStep(Delta);
+    if(DeckShift>=0)DeckStep(Delta);
+    else DoorStep(Delta);
     if(const auto* V=PC->Voyage();V&&ExhibitRevision!=V->Ledger.Revision)RefreshContents();
     if(GetWorld()->GetTimeSeconds()>MessageUntil)Hint.Reset();
 }
