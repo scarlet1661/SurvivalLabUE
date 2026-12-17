@@ -255,7 +255,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
         Score(5,TEXT("初速  m/s"),From.Velocity,To.Velocity);
         Score(6,TEXT("射速  RPM"),From.RPM(),To.RPM());
         Score(7,TEXT("威力"),From.Power,To.Power);
-        Box(M,T+493,187,42,PC->bOtherService?TEXT("Y   主武器  02"):TEXT("Y   主武器  01"),EKeys::Y,true);
+        Box(M,T+493,187,42,Slot==GearSet.PrimaryAt(1)?TEXT("Y   主武器  02"):TEXT("Y   主武器  01"),EKeys::Y,true);
         if(Rank>0)
         {
             Type(FString(TEXT("现装   "))+ (OpticTab?SightName(Spec.Sight):PieceLabel(Mount,Spec.Part(Mount))),

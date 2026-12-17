@@ -231,7 +231,23 @@ void ARidgeController::VisorBench()
             if(!OK(Page==EFogPage::Loadout&&V->FitReady(),TEXT("loadout remains deployable")))return;
             if(!OK(Click(EKeys::F9,OtherPrimary)&&bEditOther&&Choice==Primary,
                 TEXT("loadout card selects the empty second mount")))return;
-            Tap(EKeys::Three);Tap(EKeys::G);Advance();return;
+            Advance(101);return;
+        }
+        if(Stage==101)
+        {
+            if(!OK(Click(EKeys::K),TEXT("open the empty second mount from the actual modification control")))return;
+            Advance();return;
+        }
+        if(Stage==102)
+        {
+            if(!OK(Page==EFogPage::Service&&ServicePage==2&&bOtherService&&!Fit.Rank[OtherPrimary]&&Fit.Rank[Primary]==1,
+                TEXT("an empty second mount never silently targets the first rifle")))return;
+            Tap(EKeys::Escape);Advance();return;
+        }
+        if(Stage==103)
+        {
+            if(!OK(Page==EFogPage::Loadout&&bEditOther&&Choice==Primary,TEXT("back preserves the vacant mount")))return;
+            Tap(EKeys::Three);Tap(EKeys::G);Advance(11);return;
         }
         if(Stage==11)
         {
@@ -244,7 +260,19 @@ void ARidgeController::VisorBench()
         {
             if(!OK(Fit.bSecondActive&&Fit.Details[Primary]==SpareSpec&&Ch->LinkProp&&Ch->LinkProp->GetStaticMesh()&&((Ch->WornCode>>26)&3)==1,
                 TEXT("other mount can be selected in the depot before deployment")))return;
-            Tap(EKeys::Y);Advance();return;
+            if(!OK(Click(EKeys::K),TEXT("one click from second weapon to its own service panel")))return;
+            Advance(104);return;
+        }
+        if(Stage==104)
+        {
+            if(!OK(Page==EFogPage::Service&&ServicePage==2&&!bOtherService&&Fit.PrimaryAt(1)==Primary&&
+                Fit.Details[Primary]==SpareSpec&&L.Credits==7330,TEXT("second slot in hand retains original optics and physical slot number")))return;
+            Photo(TEXT("desk-secondary"));Tap(EKeys::Escape);Advance();return;
+        }
+        if(Stage==105)
+        {
+            if(!OK(Page==EFogPage::Loadout&&Fit.bSecondActive&&!bEditOther,TEXT("exit does not swap or spend")))return;
+            Tap(EKeys::Y);Advance(13);return;
         }
         if(Stage==13)
         {

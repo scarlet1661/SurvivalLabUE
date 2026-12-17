@@ -216,8 +216,20 @@ void ARidgeController::DisplayBench()
         case 105:if(Click(EKeys::B,-1,true))Advance();break;
         case 106:Frame(Page==EFogPage::Market&&V->Ledger.Credits==1800,TEXT("ui-23-market"));break;
         case 107:if(Click(EKeys::K))Advance();break;
-        case 108:Frame(Page==EFogPage::Bench&&UpgradeTo==2,TEXT("ui-24-upgrade"));break;
-        case 109:if(Click(EKeys::E))Advance();break;
+        case 108:Frame(Page==EFogPage::Bench&&Choice==FogStore::Pack&&UpgradeTo==2,TEXT("ui-24-upgrade"));break;
+        case 109:Press(EKeys::Up);Advance(1808);break;
+        case 1808:
+            if(!Check(Choice==FogStore::Safe,FString::Printf(TEXT("up wraps past guns to last wearable, got %d"),Choice)))return;
+            Press(EKeys::Down);Advance();break;
+        case 1809:
+            if(!Check(Choice==FogStore::Pack,FString::Printf(TEXT("down wraps to first wearable, got %d"),Choice)))return;
+            if(Click(EKeys::Y))Advance(1810);break;
+        case 1810:
+            if(!Check(Page==EFogPage::Service&&ServicePage==2,TEXT("weapon shortcut goes to real fittings")))return;
+            Press(EKeys::Escape);Advance();break;
+        case 1811:
+            if(!Check(Page==EFogPage::Bench&&Choice==FogStore::Pack,TEXT("return to chosen wearable without a purchase")))return;
+            if(Click(EKeys::E))Advance(110);break;
         case 110:if(Click(EKeys::N))Advance();break;
         case 111:
             if(!Check(V->Selected.Empty()&&!Ch->bPreviewPrimary&&!Ch->bWearingPack&&V->Ledger.Revision==0,TEXT("fitting is reversible before deployment")))return;

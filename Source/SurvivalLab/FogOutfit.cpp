@@ -297,7 +297,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         Box(R,Y+557,L,44,PC->CompareTier?TEXT("Enter  结束比较"):Rank?TEXT("Enter  卸下"):V->BestRank(I)?TEXT("Enter  穿戴"):
             TEXT("Enter  暂无库存"),EKeys::Enter,PC->CompareTier||Rank||V->BestRank(I)>0);
         Box(R,Y+613,122,42,TEXT("B  商店"),EKeys::B);
-        Box(R+130,Y+613,122,42,TEXT("K  升级"),EKeys::K);
+        Box(R+130,Y+613,122,42,I==FogStore::Primary?TEXT("K  改装"):TEXT("K  升级"),EKeys::K);
         Type(S.Borrowed()?TEXT("借用装备不计入个人资产"):TEXT("出击有损失风险，保险箱随身保留"),R,Y+674,L,14,Ash);
         ActionButton(R,Y+695,L,44,TEXT("E   完成配装"),EKeys::E);
     }
@@ -347,7 +347,7 @@ void ARidgeHUD::Armory(ARidgeController* PC)
     Wash(0,0,Width,Height,Opacity(SteelPlate,.27f),Ghost,true);
     NavBar(PC,X,0,1296);
     const bool Medicine=Shop&&FogStore::IsCare(FogStore::CounterProduct(PC->Choice));
-    Type(Medicine?TEXT("医疗补给"):Shop?TEXT("装备商店"):TEXT("装备升级"),X,Y+114,187,33,Ivory,Heavy);
+    Type(Medicine?TEXT("医疗补给"):Shop?TEXT("装备商店"):TEXT("穿戴升级"),X,Y+114,187,33,Ivory,Heavy);
     Box(X+272,Y+91,233,43,TEXT("L   防具、改装与弹药"),EKeys::L);
     Box(X+692,Y+91,151,43,TEXT("N   制造"),EKeys::N);
     if(!Shop&&PC->Choice!=FogStore::Primary)
@@ -356,30 +356,40 @@ void ARidgeHUD::Armory(ARidgeController* PC)
         Box(X+523,Y+91,157,43,Pin?TEXT("Z  取消备料"):TEXT("Z  固定备料"),EKeys::Z,Pin);
     }
     Box(X+856,Y+91,139,43,TEXT("E    配装"),EKeys::E);
-    Box(X+1006,Y+91,140,43,Shop?TEXT("K   升级"):TEXT("R   组件"),Shop?EKeys::K:EKeys::R);
+    Box(X+1006,Y+91,140,43,Shop?TEXT("K   穿戴升级"):TEXT("R   组件"),Shop?EKeys::K:EKeys::R);
     Box(X+1157,Y+91,139,43,TEXT("Esc  返回"),EKeys::Escape);
     if(Shop)Box(X+523,Y+91,157,43,Medicine?TEXT("J   装备"):TEXT("J   补给"),EKeys::J,Medicine);
     if(Medicine){MedicineStock(PC,X,Y);return;}
     const float A=X+744,H=Y+161;
     const int Rows=Shop?5:4;
     const float Pitch=Shop?114.f:142.5f;
-    const int I=FMath::Clamp(PC->Choice,0,2*Rows-1);
+    const int First=Shop?FogStore::Primary:FogStore::Pack;
+    const int I=FMath::Clamp(PC->Choice,First,2*Rows-1);
     auto Id=[](int Slot,int Grade=1){return Slot==8?FogStore::Full:Slot==9?FogStore::Box:FogStore::Kind(Slot,Grade);};
     const int Family=Shop&&I==FogStore::Primary?FMath::Clamp(PC->CompareTier,1,3):1;
     auto Cost=[&](int Slot){return FogStore::ShopCost(Id(Slot,Slot==FogStore::Primary?Family:1));};
-    for(int J=0;J<2*Rows;++J)
+    for(int J=First;J<2*Rows;++J)
     {
-        const float X0=X+J/Rows*363,T=H+J%Rows*Pitch;
+        const int Pos=J-First;
+        const float X0=X+Pos/Rows*363,T=H+Pos%Rows*Pitch;
         const int Q=V->BestRank(J),K=Id(J,Shop?(J==0?Family:1):FMath::Max(1,Q));
         Panel(X0,T,355,Pitch-8,Shade);
         SelectRow(X0,T,355,Pitch-8,J,I);
         Model(FogStore::Model(K),X0+5,T+(Pitch-106)*.5f,98);
         Type(J<8?FogStore::Name(J):J==8?TEXT("满弹匣"):TEXT("弹药盒"),X0+112,T+.29f*Pitch,142,21,J==I?Warm:Ivory,Heavy);
         Type(Shop?FString::Printf(TEXT("× %d"),L.Count(K)):FogStore::GearLabel(J,Q),X0+233,T+.29f*Pitch,103,16,Q?Moss:Ash,Body,1);
-        Type(Shop?Credit(Cost(J)):J==0?FString(TEXT("舰上枪匠")):FogStore::Effect(J,FMath::Max(1,Q)),X0+112,T+.66f*Pitch,221,Shop?22:17,Paper,Shop?Dial:Body);
+        Type(Shop?Credit(Cost(J)):FogStore::Effect(J,FMath::Max(1,Q)),X0+112,T+.66f*Pitch,221,Shop?22:17,Paper,Shop?Dial:Body);
+    }
+    if(!Shop)
+    {
+        const float B=X+363,U=H+3*Pitch;
+        Panel(B,U,355,Pitch-8,Shade);
+        Type(TEXT("舰上枪匠"),B+18,U+26,241,18,Ivory,Heavy);
+        Type(TEXT("更换部件与瞄具"),B+18,U+53,319,16,Paper);
+        Box(B+15,U+77,325,42,TEXT("Y   枪械改装"),EKeys::Y);
     }
     Panel(A,H,552,562,Shade);
-    const int Target=Shop?Family:I==FogStore::Primary?FMath::Max(1,V->BestRank(0)):PC->UpgradeTo;
+    const int Target=Shop?Family:PC->UpgradeTo;
     const int K=Id(I,Target),Owned=L.Count(K);
     Type(FogStore::Label(K),A+24,H+39,347,27,Ivory,Heavy);
     Type(FString::Printf(TEXT("库存  %d"),Owned),A+383,H+39,141,16,Ash,Body,1);
@@ -393,12 +403,6 @@ void ARidgeHUD::Armory(ARidgeController* PC)
     int Price=Cost(I);bool Ready=L.Credits>=Price;
     if(I==FogStore::Primary)
     {
-        if(!Shop)
-        {
-            Type(TEXT("配件由舰上枪匠提供，可单独更换"),A+25,H+405,502,19,Ash,Body,.5f);
-            ActionButton(A+23,H+480,506,59,TEXT("Enter    前往枪匠"),EKeys::Enter);
-            return;
-        }
         const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three};
         for(int Index=0;Index<3;++Index)
             Box(A+23+171*Index,H+352,164,42,LexToString(Index+1)+TEXT("    ")+FogStore::GearLabel(0,Index+1),Keys[Index],Target==Index+1);

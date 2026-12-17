@@ -19,6 +19,7 @@ void ARidgeController::PickRow(int32 I)
         if(I>=0&&I<3){SelectService(ServicePage,I);ServiceNote.Reset();}
         return;
     }
+    if(Page==EFogPage::Bench&&I==FogStore::Primary)I=FogStore::Pack;
     if(Page==EFogPage::Fabricate)
     {
         if(!WorkOrders().IsValidIndex(I))return;
@@ -199,6 +200,11 @@ bool ARidgeController::OutfitKey(FKey K)
     const bool Home=Page==EFogPage::Depot;
     const bool Here=Store||Plan||Shop||Work;
     if(!Home&&!Here&&Page!=EFogPage::Workshop)return false;
+    if((Plan&&Choice==Primary&&K==EKeys::K)||(Work&&K==EKeys::Y))
+    {
+        OpenService(Kind(Primary,1));
+        return true;
+    }
     if(K==EKeys::E||K==EKeys::B||K==EKeys::K)
     {
         const EFogPage Target=K==EKeys::E?EFogPage::Loadout:K==EKeys::B?EFogPage::Market:EFogPage::Bench;
@@ -257,7 +263,12 @@ bool ARidgeController::OutfitKey(FKey K)
     int N=Store?Shelf.Num()+int(V->Ledger.Waiting()>0):Shop?Slots+2:Slots;
     if(Up||Down||(!Work&&(Left||Right)))
     {
-        if(N>0)PickRow((Choice+N+((Up||Left)?-1:1)*(Shop&&(Left||Right)?5:1))%N);
+        if(Work)
+        {
+            constexpr int32 Wearables=Slots-Pack;
+            PickRow(Pack+(Choice-Pack+Wearables+(Up?-1:1))%Wearables);
+        }
+        else if(N>0)PickRow((Choice+N+((Up||Left)?-1:1)*(Shop&&(Left||Right)?5:1))%N);
         return true;
     }
     const bool Confirm=K==EKeys::Enter;
@@ -368,11 +379,7 @@ bool ARidgeController::OutfitKey(FKey K)
     }
     else if(Work)
     {
-        if(Choice==Primary)
-        {
-            if(Confirm)OpenService(Kind(Primary,1));
-            return true;
-        }
+        if(Choice<Pack||Choice>=Slots)return true;
         if(Left||Right||K==EKeys::Two||K==EKeys::Three)
         {V->Report.Reset();UpgradeTo=K==EKeys::Two?2:K==EKeys::Three?3:5-UpgradeTo;}
         if(Confirm)Changed=V->Forge(Choice,UpgradeTo);

@@ -66,7 +66,10 @@ void ARidgeController::OpenService(int32 Item,int32 Target)
     bLongService=IsWide(Item);
     const int Group=bSightPage||IsFitting(Item)?2:IsMag(Item)||IsBox(Item)?3:Fit==Helmet?1:FamilySlot(Fit)==Primary?2:0;
     const int Option=IsFitting(Item)?1+(Item-Fittings)%2:bSightPage?Item-Lenses+1:Group==3?Family(Item):Group==1&&IsGear(Item)?GradeOf(Item)-1:IsPlate(Item)?Item-Plates:INDEX_NONE;
-    ServiceReturn=Page;ServiceRow=Choice;ServiceTier=UpgradeTo;
+    ServiceReturn=Page;ServiceTier=UpgradeTo;
+    // A vacant second mount is still an explicit selection. Do not turn
+    // it into the active weapon when the swivel view closes.
+    ServiceRow=Page==EFogPage::Loadout&&Choice==Primary&&bEditOther?OtherPrimary:Choice;
     const auto& Coat=(Run?Run->Player().Worn:V->Selected).Details[Vest];
     bRearPlate=Coat.Front.Rank&&!Coat.Back.Rank;
     ViewPage(EFogPage::Service);
@@ -112,7 +115,8 @@ bool ARidgeController::ServiceKey(FKey Op)
         if(Return==EFogPage::Health)MarkCare(PreviousSite);
         if(Return==ServiceReturn&&Return!=EFogPage::Inventory&&Return!=EFogPage::Health)
         {
-            Choice=ServiceRow;UpgradeTo=ServiceTier;
+            bEditOther=Return==EFogPage::Loadout&&ServiceRow==OtherPrimary;
+            Choice=bEditOther?Primary:ServiceRow;UpgradeTo=ServiceTier;
             if(Return==EFogPage::Warehouse)Choice=FMath::Clamp(Choice,0,FMath::Max(0,V->Ledger.Shelves.Num()-1));
         }
         V->Report.Reset();return true;
