@@ -11,6 +11,9 @@
 #include "Components/RectLightComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/StaticMesh.h"
+#include "FogCareer.h"
+#include "Camera/CameraTypes.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/World.h"
 
 AFogCabin::AFogCabin()
@@ -46,7 +49,13 @@ bool AFogCabin::Open(ARidgeController* Controller)
         return Part;
     };
     Door=Mesh(TEXT("SM_CabinDoor06"));
-    if(!Door||!Mesh(TEXT("SM_Cabin06"))||!Mesh(TEXT("SM_CabinSea06")))return false;
+    auto* WaterView=Mesh(TEXT("SM_CabinSea06"));
+    if(!Door||!Mesh(TEXT("SM_Cabin06"))||!WaterView)return false;
+    const int WaterSlot=WaterView->GetMaterialIndex(TEXT("Water"));
+    if(WaterSlot==INDEX_NONE)return false;
+    SeaSurface=WaterView->CreateDynamicMaterialInstance(WaterSlot);
+    if(!SeaSurface)return false;
+    WaterView->SetCastShadow(false);
     auto AddBlock=[&](const Cabin06::FBlock& Box,USceneComponent* Parent)
     {
         auto* Part=NewObject<UBoxComponent>(this,FName(Box.Name));
@@ -88,6 +97,7 @@ bool AFogCabin::Open(ARidgeController* Controller)
         Light->SetIntensity(Lamp.Lumens*.005f);
         Light->SetLightColor(Lamp.Color);
         Light->RegisterComponent();
+        if(Lamp.At.Y< -295.&&Lamp.Kind==Cabin06::ELight::Rect)PortLight=Light;
     }
     bReady=true;
     if(auto* V=PC->Voyage())V->bCabinFlow=true;
@@ -116,6 +126,7 @@ void AFogCabin::Board(bool On)
     PC->MessageEnd=0;
     CancelCarry();
     bAboard=On;
+    CloseLook=0;
     Panel=ECabinPage::Room;
     bEntering=bOpening=false;
     Aperture=0;
@@ -198,8 +209,35 @@ void AFogCabin::DoorStep(float Dt)
 void AFogCabin::Step(float Delta)
 {
     if(!bAboard||!PC||!PC->Runner()||PC->Page!=EFogPage::Field)return;
+    Coast(Delta);
     if(DeckShift>=0)DeckStep(Delta);
     else DoorStep(Delta);
     if(const auto* V=PC->Voyage();V&&ExhibitRevision!=V->Ledger.Revision)RefreshContents();
     if(GetWorld()->GetTimeSeconds()>MessageUntil)Hint.Reset();
+}
+
+void AFogCabin::Coast(float Delta)
+{
+    const auto* V=PC->Voyage();
+    if(!V)return;
+    // Suspended travel keeps its own clock. Only air and ocean currents advance here.
+    const float Risk=float(V->Suspended()?V->Round.Level:V->Level);
+    const float Front=V->Suspended()?Fog::FogFront(V->Round):0.f;
+    Swell=FMath::FInterpTo(Swell,.28f*Risk+.44f*Front,Delta,1.5f);
+    CloseLook=FMath::FInterpConstantTo(CloseLook,Panel==ECabinPage::Window?1.f:0.f,Delta,2.3f);
+    SeaTime+=Delta*(.56f+1.75f*Swell);
+    if(SeaSurface)SeaSurface->SetVectorParameterValue(TEXT("Canal"),FLinearColor(.42f+.47f*Swell,SeaTime,1.f));
+    if(PortLight)PortLight->SetIntensity((3.f-1.15f*Swell)*(1.f+.045f*FMath::Sin(SeaTime*.7f)));
+}
+
+void AFogCabin::Porthole(FMinimalViewInfo& Out)const
+{
+    if(CloseLook<=0.f||!bAboard||DeckShift>=0)return;
+    const double T=FMath::SmoothStep(0.f,1.f,CloseLook);
+    const float Lift=.16f+.52f*Swell;
+    const FVector At=GetActorLocation()+FVector(240,-186,156.9+Lift*FMath::Sin(SeaTime*.93f));
+    const FRotator R(-7.f+Lift*FMath::Cos(SeaTime*.8f),-90.,Lift*FMath::Sin(SeaTime*.72f));
+    Out.Location=FMath::Lerp(Out.Location,At,T);
+    Out.Rotation=FQuat::Slerp(Out.Rotation.Quaternion(),R.Quaternion(),T).Rotator();
+    Out.FOV=FMath::Lerp(Out.FOV,71.f,float(T));
 }

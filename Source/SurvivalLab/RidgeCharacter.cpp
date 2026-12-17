@@ -1,6 +1,7 @@
 #include "RidgeCharacter.h"
 #include "ClinicBody.h"
 #include "RidgeController.h"
+#include "FogCabin.h"
 #include "FogRecord.h"
 #include "FogRun.h"
 #include "RidgeSession.h"
@@ -560,5 +561,7 @@ void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)
             Grade.ColorGain=FVector4(1,1,1,1.-Effects.Darkness);
         }
     }
+    if(OwnerPC&&OwnerPC->Quarters&&OwnerPC->Page==EFogPage::Field)
+        OwnerPC->Quarters->Porthole(Out);
     LastCam=Out.Location;LastHeading=Out.Rotation;
 }

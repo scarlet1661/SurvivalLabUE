@@ -35,6 +35,11 @@ public:
     float Aperture=0.f;
     bool bOpening=false,bAboard=false,bReady=false;
     int32 Site=INDEX_NONE;
+    UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> SeaSurface;
+    UPROPERTY(Transient) TObjectPtr<class ULocalLightComponent> PortLight;
+    float CloseLook=0.f,SeaTime=0.f,Swell=0.f;
+    void Coast(float Delta);
+    void Porthole(struct FMinimalViewInfo& Out)const;
     FString Hint;
     float MessageUntil=0;
     UPROPERTY() TObjectPtr<ARidgeController> PC;

@@ -178,7 +178,10 @@ void ARidgeController::CabinBench()
         if(!Check(Room->Target()==Subtest&&Move->IsMovingOnGround(),TEXT("measured interaction position stands on deck and points at the intended site")))return;
         if(Subtest==1)Shot(TEXT("cabin-berth"));
         if(Subtest==5)Shot(TEXT("cabin-racks"));
-        if(Subtest==9)Shot(TEXT("cabin-sea"));
+        if(Subtest==9)
+        {
+            if(Room->Panel==ECabinPage::Room){Hotkey(EKeys::F);Advance(27);return;}
+        }
         if(++Subtest<11){Advance(11);return;}
         Advance();return;
     }
@@ -277,6 +280,17 @@ void ARidgeController::CabinBench()
         if(Elapsed<.4f)return;
         if(!Recovered())return;
         Shot(TEXT("cabin-locker"));Advance();return;
+    }
+    if(Stage==27)
+    {
+        if(Elapsed<.8f)return;
+        if(!Check(Room->Panel==ECabinPage::Window&&Room->CloseLook>.99f&&Room->SeaSurface&&Room->PortLight&&
+            FVector::Dist(Ch->LastCam,Base+FVector(240,-186,157))<3.,TEXT("window inspection stays inside the rim and moves to a live sea surface")))return;
+        Shot(TEXT("cabin-sea"));Advance(28);return;
+    }
+    if(Stage==28)
+    {
+        Hotkey(EKeys::Escape);++Subtest;Advance(11);return;
     }
     if(Stage==19)
     {
