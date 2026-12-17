@@ -12,10 +12,27 @@ namespace FogStore
         static const FIntPoint Equipment[]={{4,2},{2,3},{2,2},{3,2},{2,2},{1,2},{2,1},{2,2}};
         static_assert(UE_ARRAY_COUNT(Equipment)==Slots&&UE_ARRAY_COUNT(Goods)==Gear);
         if(Id<0||Id>=Kinds)return FIntPoint(0,0);
-        FIntPoint D=IsPlate(Id)?FIntPoint(2,2):(Id==Cloth||Id==Regulator)?FIntPoint(2,1):Id<Gear?Goods[Id]:IsGear(Id)?Equipment[SlotOf(Id)]:
+        FIntPoint D=IsSidearm(Id)||(IsFitting(Id)&&Id<Fittings+2)?FIntPoint(2,1):IsPlate(Id)?FIntPoint(2,2):(Id==Cloth||Id==Regulator)?FIntPoint(2,1):Id<Gear?Goods[Id]:IsGear(Id)?Equipment[SlotOf(Id)]:
             (IsMag(Id)||Id==Water||Id==Belt)?FIntPoint(1,2):Id==Mail?FIntPoint(2,1):FIntPoint(1,1);
         if(Turned)Swap(D.X,D.Y);
         return D;
+    }
+    const FProduct& Product(int32 K)
+    {
+        static constexpr FProduct Table[]={
+            {TEXT("支具卷"),TEXT("支具"),TEXT("固定受损部位，消除一层骨损"),0.26f,155,1.9f},
+            {TEXT("纱布卷"),TEXT("包扎"),TEXT("处理一处轻度出血"),0.08f,42,1.22f},
+            {TEXT("压迫包"),TEXT("止血"),TEXT("处理一处出血，重度优先"),0.16f,174,1.63f},
+            {TEXT("舒缓片"),TEXT("镇痛"),TEXT("短时减轻疼痛，消耗水分"),0.04f,86,1.23f},
+            {TEXT("船用口粮"),TEXT("进食"),TEXT("恢复饱腹与体力，消耗少量水分"),0.34f,58,2.06f},
+            {TEXT("旧烟盒"),TEXT("缓压"),TEXT("暂降紧张，持枪耐力恢复变慢"),0.055f,34,1.57f},
+            {TEXT("密封烈饮"),TEXT("饮用"),TEXT("暂降紧张，降低体力。也可用于清理"),0.43f,61,1.76f},
+            {TEXT("抗菌剂"),TEXT("抑菌"),TEXT("抑制伤口恶化，无法恢复肢体功能"),0.12f,140,1.8f},
+            {TEXT("应急强化剂"),TEXT("提振"),TEXT("短时加快体力恢复，结束后疲劳"),0.09f,231,1.55f}
+        };
+        static_assert(UE_ARRAY_COUNT(Table)==Owned-FirstCare);
+        check(IsCare(K));
+        return Table[K-FirstCare];
     }
     int32 Area(int32 Id)
     {
@@ -36,9 +53,16 @@ namespace FogStore
             static constexpr float Weights[]={.68f,.25f,1.24f,.63f};
             return Weights[Id-Parts];
         }
+        if(IsCare(Id))return Product(Id).Weight;
+        if(IsSidearm(Id))return Id==Sidearms?.64f:.78f;
+        if(IsFitting(Id))
+        {
+            static constexpr float Weight[]={.24f,.43f,.11f,.16f,.21f,.34f,.14f,.23f};
+            return Weight[Id-Fittings];
+        }
         if(IsLens(Id))return Id==Lenses?.21f:.43f;
         if(IsPlate(Id))return 1.1f+.45f*(Id-Plates);
-        if(IsMag(Id))return .19f+.014f*Rounds(Id);
+        if(IsMag(Id))return (IsWide(Id)?.31f:.19f)+.014f*Rounds(Id);
         if(IsBox(Id))return .014f*Rounds(Id);
         if(Id==Water||Id==Patch||Id==Belt)
             return URidgePack::Mass(Id==Water?ERidgeItem::Canteen:Id==Patch?ERidgeItem::Patch:ERidgeItem::Scanner);
@@ -74,6 +98,10 @@ namespace FogStore
         if(Id>=0&&Id<Gear)return Id;
         if(IsGear(Id))return OutfitModel(SlotOf(Id),GradeOf(Id));
         if(IsPart(Id))return 43+Id-Parts;
+        if(IsFitting(Id))return 83+Id-Fittings;
+        if(IsWide(Id))return 91+Family(Id);
+        if(IsCare(Id))return 96+Id-FirstCare;
+        if(IsSidearm(Id))return 94+Id-Sidearms;
         if(IsLens(Id))return 63+Id-Lenses;
         if(IsPlate(Id))return 49+Id-Plates;
         if(IsAlternate(Id))return 58+2*(Family(Id)-1)+int(IsBox(Id));
@@ -101,13 +129,17 @@ namespace FogStore
             return PartsName[Id-Parts];
         }
         if(IsGear(Id))return Variant(SlotOf(Id),GradeOf(Id));
+        if(IsCare(Id))return Product(Id).Name;
+        if(IsSidearm(Id))return Id==Sidearms?TEXT("潮铃手枪"):TEXT("桥哨手枪");
+        if(IsFitting(Id))return PieceLabel((Id-Fittings)/2,1+(Id-Fittings)%2);
         if(IsLens(Id))return SightName(Id-Lenses+1);
         if(IsPlate(Id))
         {
             static const TCHAR* Models[]={TEXT("港勤插板"),TEXT("巡行插板"),TEXT("岩灰插板")};
             return Models[Id-Plates];
         }
-        if(IsMag(Id))return Rounds(Id)?FString::Printf(TEXT("%s匣  %d/12"),Series(Family(Id)).Name,Rounds(Id)):FString(TEXT("空弹匣"));
+        if(IsMag(Id))return Rounds(Id)?FString::Printf(TEXT("%s匣  %d/%d"),Series(Family(Id)).Name,Rounds(Id),ClipSize(Id)):
+            IsWide(Id)?FString(TEXT("长匣  0/20")):FString(TEXT("空弹匣  0/12"));
         if(IsBox(Id))return FString::Printf(TEXT("%s弹  × %d"),Series(Family(Id)).Name,Rounds(Id));
         return Id==Water?TEXT("水袋"):Id==Patch?TEXT("急救包"):Id==Belt?TEXT("随身弹袋"):
             Id==Echo?TEXT("回声匣"):Id==Mail?TEXT("中转箱"):TEXT("");
@@ -119,7 +151,7 @@ namespace FogStore
         if(!Rank)return TEXT("未装备");
         switch(Slot)
         {
-        case Primary:return Rank<0?TEXT("旧式步枪    效能 60%"):FString::Printf(TEXT("步枪    效能 %d%%"),85+15*Rank);
+        case Primary:return Readout(Rank,{});
         case Pack:return FString::Printf(TEXT("%d 格    %d kg"),PackSize(Rank),LoadKg(Rank));
         case Vest:return FString::Printf(TEXT("本体 %d 级   耐久 %d    双插槽"),GuardClass(Kind(Vest,Rank)),Endurance(Kind(Vest,Rank)));
         case Rig:return FString::Printf(TEXT("快取空间  %d 格"),RigCells(Rank));
@@ -137,11 +169,20 @@ namespace FogStore
     }
     int32 ShopCost(int32 Id)
     {
+        if(IsGear(Id)&&SlotOf(Id)==Primary)return GradeOf(Id)==1?820:GradeOf(Id)==2?1140:1290;
+        if(IsGear(Id)&&SlotOf(Id)==Vest&&GradeOf(Id)>1)return GradeOf(Id)==2?1250:2150;
+        if(IsFitting(Id))
+        {
+            static constexpr int PriceTag[]={290,415,170,250,315,390,460,610};
+            return PriceTag[Id-Fittings];
+        }
+        if(IsCare(Id))return Id==CareTonic?0:Product(Id).Cost;
         if(Id==Mag)return 70;
+        if(Id==WideMag)return 215;
         if(IsLens(Id))return Id==Lenses?380:860;
         if(IsPlate(Id))return Id==Plates?245:Id==Plates+1?660:0;
-        if(IsMag(Id)&&Rounds(Id)==12)return 70+Series(Family(Id)).Price;
-        if(IsBox(Id)&&Rounds(Id)==12)return Series(Family(Id)).Price;
+        if(Id==Full)return 70+Series(0).Price;
+        if(Id==Box)return Series(0).Price;
         return IsGear(Id)&&GradeOf(Id)==1?Price(SlotOf(Id)):0;
     }
     int32 Resale(int32 Id)
@@ -153,11 +194,15 @@ namespace FogStore
             static constexpr int Prices[]={200,320,610,490};
             return Prices[Id-Parts];
         }
+        if(IsGear(Id)&&SlotOf(Id)==Primary)return ShopCost(Id)*3/10;
         if(IsGear(Id))return Price(SlotOf(Id))*GradeOf(Id)*3/10;
+        if(IsCare(Id))return Product(Id).Cost*3/10;
+        if(IsSidearm(Id))return Id==Sidearms?430:520;
+        if(IsFitting(Id))return ShopCost(Id)*3/10;
         if(IsLens(Id))return Id==Lenses?140:310;
         if(IsPlate(Id))return Id==Plates?90:Id==Plates+1?240:430;
         const int Per=Family(Id)==1?10:Family(Id)==2?7:4;
-        return IsMag(Id)?24+Per*Rounds(Id):IsBox(Id)?Per*Rounds(Id):0;
+        return IsMag(Id)?(IsWide(Id)?72:24)+Per*Rounds(Id):IsBox(Id)?Per*Rounds(Id):0;
     }
     const FPattern& Pattern(int32 Slot,int32 To)
     {

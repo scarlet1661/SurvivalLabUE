@@ -133,7 +133,7 @@ FString AFogRun::Prompt()const
     const auto& Ch=Player();
     if(Ch.Activity==EFogActivity::Transcribe)return R().MapId?TEXT("拓印回执     F  取消"):TEXT("抄录频段     F  取消");
     if(Ch.Activity==EFogActivity::Search)return TEXT("搜索中     F  取消");
-    if(Ch.Activity==EFogActivity::Mend)return TEXT("正在急救");
+    if(Ch.Activity==EFogActivity::Mend)return FogStore::Label(Ch.DressingItem)+TEXT("    /    ")+FFogBodyState::Name(Ch.DressingSite);
     if(Ch.Activity==EFogActivity::SwitchPrimary)return TEXT("切换主武器");
     if(Ch.Activity==EFogActivity::Charge)return TEXT("更换弹匣");
     const int32 Id=Near(Ch);
@@ -442,7 +442,7 @@ void AFogRun::Drop(FFogRunner& Who)
     C.Extras=MoveTemp(Who.Spares);
     for(const auto& T:Who.Layout)if(!T.State.Plain())C.ExtraDetails.Emplace(T.Kind,INDEX_NONE,false,T.State);
     Who.Layout.Reset();
-    if(Who.bMagazine&&!Who.bLoanMagazine)C.Extras.Add(FogStore::Supply(Who.LoadedType,Who.Charge));
+    if(Who.bMagazine&&!Who.bLoanMagazine)C.Extras.Add(Who.MountedSupply(FogStore::Primary));
     if(Who.Worn.Rank[FogStore::OtherPrimary]>0)
         C.AddExtra(FogStore::Kind(FogStore::Primary,Who.Worn.Rank[FogStore::OtherPrimary]),Who.Worn.Details[FogStore::OtherPrimary]);
     if(Who.OtherMagazine>=0&&!Who.bOtherLoan)C.Extras.Add(Who.OtherMagazine);
@@ -463,30 +463,22 @@ void AFogRun::Action(int32 Id,EFogActivity Kind)
     auto& Who=R().Runners[Id];
     auto* Ch=Who.Body.Get();
     if(!Ch||!Who.IsActive()||Who.Activity!=EFogActivity::None||Ch->Transit.IsBusy())return;
-    if(Kind==EFogActivity::Mend)
-    {
-        if(Who.Link>99){Notify(Id,TEXT("生命值已满。"));return;}
-        if(!Ch->Pack()->Pieces(ERidgeItem::Patch)){Notify(Id,TEXT("急救包已用完。"));return;}
-        Who.ActivityLeft=Who.ActivityTime=1.5f;Ch->Cue(TEXT("unzip"),.23f);
-    }
-    else if(Kind==EFogActivity::Charge)
+    if(Kind==EFogActivity::Mend){BeginCare(Id);return;}
+    if(Kind==EFogActivity::Charge)
     {
         if(!Who.bEquipped){Notify(Id,TEXT("请先在箱内装备步枪。"));return;}
         if(Who.NextSupply>=0&&!Who.Worn.Pouches.Contains(Who.NextSupply))
         {Who.NextSupply=INDEX_NONE;Notify(Id,TEXT("所选备用匣已移动，请重新选择。"));return;}
-        if(Who.Charge>=12&&Who.NextSupply<0)return;
         const int M=Who.ReadyMag();
         const int Spare=M<0?0:FogStore::Rounds(Who.Worn.Pouches[M]);
-        const bool Loose=Who.Worn.Pouches.ContainsByPredicate([&](int K)
-        {return FogStore::IsBox(K)&&(!Who.Charge||FogStore::Family(K)==Who.LoadedType);});
-        if(Who.NextSupply<0&&Spare<=Who.Charge&&!(Loose&&((Who.bMagazine&&!Who.bLoanMagazine)||M>=0)))
-        {Notify(Id,TEXT("快取区没有可用弹药。按 G 搜取补给。"));return;}
+        if(Who.NextSupply<0&&Spare<=Who.Charge)
+        {Notify(Id,TEXT("没有可替换的弹匣。Tab 打开背包，选弹药或空匣后按 I。"));return;}
         // Resolve the appearance on a value copy using the real inventory rules.
         // Only the completion event is allowed to consume the selected item.
         auto Preview=Who;
         if(!LoadMag(Preview)){Notify(Id,TEXT("快取区没有可用弹药。按 G 搜取补给。"));return;}
-        Ch->WornMagazine=Who.bMagazine?Who.LoadedType:INDEX_NONE;
-        Ch->IncomingMagazine=Preview.LoadedType;
+        Ch->WornMagazine=Who.HandShell();
+        Ch->IncomingMagazine=Preview.HandShell();
         Ch->bReturningMagazine=false;
         Ch->Pose.ReloadPhase=0.f;
         if(Id==0&&Local)Local->MessageEnd=0;

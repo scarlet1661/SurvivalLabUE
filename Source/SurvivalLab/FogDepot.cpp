@@ -159,7 +159,8 @@ void ARidgeHUD::Depot(ARidgeController* PC)
     {
         Controls(A+34,U+114,668,PC);
         Panel(A+35,U+265,665,1,Rule);
-        Type(TEXT("行动中按 L 控制视角，F1 查看操作。基地按 F6 进入训练场。"),A+35,U+302,660,17,Paper);
+        Box(A+35,U+282,248,44,PC->bCompass?TEXT("O  指南针    开"):TEXT("O  指南针    关"),EKeys::O,PC->bCompass);
+        Type(TEXT("双击 O 查看区域    /    U 任务"),A+307,U+304,390,17,Paper);
         Box(A+35,U+359,272,53,TEXT("Home  退出游戏"),EKeys::Home);
         ActionButton(A+320,U+359,380,53,TEXT("Enter  返回"),EKeys::Enter);
         return;

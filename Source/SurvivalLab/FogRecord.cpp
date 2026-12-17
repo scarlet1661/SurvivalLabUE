@@ -84,7 +84,7 @@ int32 FFogLedger::Quantity()const
 }
 bool FFogLedger::Valid()const
 {
-    if(!FogWatch::Valid(Journal,Recipe,Returns))return false;
+    if(!Cabin.Valid(Expeditions)||!FogWatch::Valid(Journal,Recipe,Returns))return false;
     if(Revision<0||Revision>=MAX_int32-1||Credits<0||Credits>1000000000||Expeditions<0||Expeditions>10000000||
        Returns<0||Returns>Expeditions||LineRuns<0||LineRuns>Returns||Archive<0||Archive>Returns||Best<0||Best>2000000||
        Tier<0||Tier>3||Locker<0||Locker>1||Stock.Num()!=Fog::Slots)return false;
@@ -170,22 +170,42 @@ FString UFogVoyage::SlotName(int32 Idx)const
 static UFogSave* ReadFogSlot(const FString& Path)
 {
     auto* Data=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(Path,0));
-    if(!Data||Data->Format<1||Data->Format>7)return nullptr;
+    if(!Data||Data->Format<1||Data->Format>8)return nullptr;
     auto& L=Data->Ledger;
-    if(Data->Format==7)return L.Placed()&&Data->Stamp==L.Key()?Data:nullptr;
-    if(Data->Format==6)
+    if(Data->Format==8)
     {
-        // Version 6 recorded armor but neither loose nor fitted glass.
-        // UE omits an array equal to the class default. Only a completely empty
-        // current default may stand in for the former empty default.
+        // The first v8 review used the same schema with a shorter item list.
+        // Authenticate that exact historical array before extending its tail.
+        if(Data->Stamp!=L.Key())return nullptr;
+        if(L.Supplies.Num()==FogStore::FirstCare-FogStore::Plates)
+            L.Supplies.AddZeroed(FogStore::Owned-FogStore::FirstCare);
+        return L.Placed()?Data:nullptr;
+    }
+    L.Cabin=FFogCabinSave{};
+    auto ClearOldTarget=[&L]()
+    {
+        // Retiring the two former whole-item recipes must not alter the legacy
+        // signature. Discard only the pin, never equipment, credits or components.
+        if(L.Recipe==FogStore::Kind(0,2)||L.Recipe==FogStore::Kind(0,3))L.Recipe=-1;
+    };
+    if(Data->Format>=6)
+    {
+        const int Limit=Data->Format==6?FogStore::Lenses:FogStore::Fittings;
+        // UE can omit an all-default array. Only an empty new default is
+        // interchangeable with the exact empty array for that old version.
         if(L.Supplies.Num()==FogStore::Owned-FogStore::Plates&&
             !L.Supplies.ContainsByPredicate([](int N){return N!=0;}))
-            L.Supplies.SetNum(FogStore::Lenses-FogStore::Plates);
-        if(L.Supplies.Num()!=FogStore::Lenses-FogStore::Plates)return nullptr;
-        for(auto& T:L.Shelves){if(T.Kind>=FogStore::Lenses)return nullptr;T.State.Sight=0;}
-        for(auto& T:L.WaitingDetails){if(T.Kind>=FogStore::Lenses)return nullptr;T.State.Sight=0;}
-        if(Data->Stamp!=L.Key(6))return nullptr;
-        L.Supplies.AddZeroed(FogStore::Owned-FogStore::Lenses);
+            L.Supplies.SetNum(Limit-FogStore::Plates);
+        if(L.Supplies.Num()!=Limit-FogStore::Plates)return nullptr;
+        for(auto* Items:{&L.Shelves,&L.WaitingDetails})for(auto& T:*Items)
+        {
+            if(T.Kind<0||T.Kind>=Limit)return nullptr;
+            if(Data->Format==6)T.State.Sight=0;
+            T.State.Butt=T.State.Grip=T.State.Guard=0;
+        }
+        if(Data->Stamp!=L.Key(Data->Format))return nullptr;
+        L.Supplies.AddZeroed(FogStore::Owned-Limit);
+        ClearOldTarget();
         if(!L.Placed())return nullptr;
         Data->Stamp=L.Key();return Data;
     }
@@ -194,7 +214,9 @@ static UFogSave* ReadFogSlot(const FString& Path)
     for(auto& T:L.Shelves)T.State={};
     if(Data->Format==5)
     {
-        if(!L.Placed()||Data->Stamp!=L.V5Key())return nullptr;
+        if(Data->Stamp!=L.V5Key())return nullptr;
+        ClearOldTarget();
+        if(!L.Placed())return nullptr;
         Data->Stamp=L.Key();
         return Data;
     }

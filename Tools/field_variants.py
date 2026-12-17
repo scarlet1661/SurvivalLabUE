@@ -1,0 +1,135 @@
+"""Shared surface pieces for Fogline's fictional props.
+
+All variants are sealed sculptures. The preview camera centres by local bounds,
+so the inventory piece and the attached piece can share one mesh and pivot.
+"""
+from math import sin, cos, pi
+from field_mesh import (X,Y,Z,Vector,chamfer,beam,obox,box,pipe,planes,export,files,linear,dye)
+
+ink='191f20'
+coal='2c3434'
+flint='48514d'
+shore='807762'
+bronze='b49b6c'
+chalk='c9bca1'
+
+def model_character(style,solid):
+    if style==1:
+        # A light open rear profile and two separated fabric bands.
+        for side in (-1,1):
+            for j in (0,1):
+                chamfer((-24.4+j*3.1,side*2.25,7.4-j*.26),(1.35,.36,5.66-j*.61),'4b564b','Rubber',.16)
+            chamfer((11.7,side*2.41,8.62),(1.17,.29,2.48),'818274','Rubber',.11)
+    if style==2:
+        # Warm marine enamel, high saddle and an asymmetrical inventory plate.
+        solid([(-26.3,3.8),(-25.5,.15),(-20.7,1.6),(-14.6,4.1),(-9.1,6.8),(-10.9,8.8),(-21.3,7.76)],3.92,'624f39','Rubber')
+        for side in (-1,1):
+            chamfer((-18.4,side*2.53,8.3),(9.1,.42,2.17),'786143','Rubber',.19)
+            for j in (0,1,2):
+                box((-21.26+j*.8,side*2.8,8.26),(.37,.17,1.25),bronze)
+            chamfer((15.16,side*2.4,6.98),(1.07,.41,3.12),'a58a5f',cut=.12)
+    if style==3:
+        # Deep enclosed silhouette, recessed dark side inlays and cloth wraps.
+        solid([(-30,1.5),(-30,-2.3),(-22.6,-2.53),(-20.3,.92),(-10.35,4.45),(-8.2,8.46),(-27.,10.1)],4.04,'293233','Rubber')
+        for side in (-1,1):
+            chamfer((-25.4,side*2.18,.46),(6.65,.36,3.15),'424e4f','Rubber',.15)
+            chamfer((-25.4,side*2.4,.46),(4.97,.13,1.84),ink,'Rubber',.06)
+            for j in range(4):
+                beam((-27.97+1.4*j,2.5*side,-.31),(-27.23+1.4*j,2.5*side,1.28),.31,.23,flint,'Rubber')
+            chamfer((26.5,side*2.4,5.71),(14.3,.57,1.99),'343e3d','Rubber',.24)
+            for j in range(7):
+                box((21.+j*1.8,side*2.74,5.75),(.86,.14,.77),'1d2325','Rubber')
+        chamfer((29,0,4.16),(11,3.91,1.36),coal,'Rubber',.55)
+
+def made(solid,clipblock):
+    first=len(files)
+    for alt in (0,1):
+        if alt==0:
+            chamfer((-27.8,0,4),(1.86,5.45,13.42),ink,'Rubber',.71)
+            for s in (-1,1):
+                beam((-27.5,2.49*s,-1.4),(-11,2.49*s,5.8),1.23,.82,'717664','Rubber')
+                beam((-27.5,2.49*s,8.24),(-11,2.49*s,8.1),1.85,.86,'646e5d','Rubber')
+                chamfer((-27.37,s*2.64,4.3),(2.76,.56,10.8),flint,'Rubber',.23)
+                for j in range(7):
+                    box((-27.35,3*s,1.06+j*.96),(1.55,.19,.41),ink,'Rubber')
+                chamfer((-12.18,2.65*s,7.14),(2.49,.55,3.76),coal,'Rubber',.17)
+            export('SM_SailTail')
+        else:
+            solid([(-30,9.7),(-30.3,-1.56),(-25.62,-1.18),(-21.9,1.1),(-13.16,4.36),(-11.31,7.25),(-13.6,10.73),(-25.24,11.07)],5.07,'645947','Rubber')
+            chamfer((-30.4,0,4.06),(2.05,5.59,12.89),ink,'Rubber',.62)
+            chamfer((-20.14,0,10.33),(15.49,5.89,2.64),'87765c','Rubber',.56)
+            for s in (-1,1):
+                chamfer((-21.31,2.63*s,7.13),(12.69,.57,2.92),coal,'Rubber',.22)
+                for j in range(5):
+                    chamfer((-24.7+1.84*j,2.91*s,7.1),(1.05,.21,1.52),ink,'Rubber',.1)
+                chamfer((-27.7,s*2.58,3.76),(1.84,.48,7.44),bronze,cut=.19)
+            export('SM_BayTail')
+    for alt in (0,1):
+        tone=['69715c','7a6551'][alt]
+        for s in (-1,1):
+            solid([(-4,2.64),(-4.46,-7.63),(-.87,-7.61),(.95,-.87),(.71,2.2)],.52,tone,'Rubber',2.12*s)
+            for j in range(7):
+                z=-6.13+j*1.09
+                beam((-4.03,2.43*s,z),(-1.18+j*.18,2.43*s,z+.64-1.35*alt),.24,.19,coal,'Rubber')
+        chamfer((-2.55,0,-7.91),(5.77+1.42*alt,4.59,1.83),coal,'Rubber',.45)
+        chamfer((-2.55,0,-8.84),(5.34+1.61*alt,4.14,.46),tone,'Rubber',.2)
+        export('SM_'+('RopePalm','DeckPalm')[alt])
+    for alt in (0,1):
+        for s in (-1,1):
+            y=2.73*s
+            chamfer((23.6,y,7.6),(16.78,.47,4.96),ink,'Rubber',.22)
+            if alt:
+                for i in range(6):
+                    x=16.69+i*2.76
+                    chamfer((x,2.92*s,7.55),(2.37,.59,4.88),'76614b','Rubber',.28)
+                    chamfer((x,3.25*s,8.34),(1.74,.16,1.27),coal,cut=.075)
+                beam((16.36,3.15*s,5.89),(31.65,3.15*s,5.89),.28,.31,bronze,'Rubber')
+            else:
+                chamfer((23.6,2.98*s,7.68),(16.33,.43,4.49),flint,cut=.19)
+                for j in range(8):
+                    beam((16.12+1.91*j,3.23*s,6.3),(17.58+1.91*j,3.23*s,9.15),.26,.86,ink,'Rubber')
+                chamfer((27.05,3.23*s,5.83),(6.53,.34,.68),'959579',cut=.14)
+        chamfer((23.65,0,5.24),(16.24,5.65,1.02),ink,'Rubber',.46)
+        export('SM_'+('GullGuard','WheelGuard')[alt])
+    for alt in (0,1):
+        # Solid decorative cap. Radial painted facets are part of the mesh.
+        finish=flint if not alt else '624f3f'
+        pipe((39,0,8),(45.97,0,8),2 if not alt else 2.46,finish,n=16 if alt else 12)
+        for i in range(2+alt):
+            x=39.25+i*(4.96 if not alt else 2.73)
+            pipe((x,0,8),(x+.67,0,8),2.23+.44*alt,coal if i==0 else shore,n=24)
+        for i in range(8):
+            a=i*pi/4
+            u=Y*cos(a)+Z*sin(a)
+            v=-Y*sin(a)+Z*cos(a)
+            obox(42.68*X+(1.94+.5*alt)*u+8*Z,3.94*X,.26*u,.73*v,ink)
+        export('SM_'+('MistTrim','EchoTrim')[alt])
+    for name,tint in [('LongCase','4e574d'),('LongCaseBlue','4c6773'),('LongCaseRed','855040')]:
+        clipblock()
+        for pts,*_ in planes:
+            for p in pts:
+                if p.z<1:
+                    h=1-p.z
+                    p.z-=.38*h
+                    p.x+=.011*h*h
+        for s in (-1,1):
+            chamfer((2.5,1.61*s,-13.06),(6.43,.48,2.75),tint,'Rubber',.21)
+            for j in range(2):
+                chamfer((.91+1.33*j,1.82*s,-13.03),(.68,.18,1.42),chalk,'Rubber',.081)
+        export('SM_'+name)
+    for alt in (0,1):
+        tone='72614d' if alt else '434e4f'
+        chamfer((0,0,4.87),(17.96+alt*2.22,3.47,3.76),tone,cut=.53)
+        chamfer((-1,0,2.19),(15.22,3.33,2.14),coal,'Rubber',.39)
+        solid([(-7.81,3.6),(-7.39,-1.34),(-9.51,-6.84),(-4.16,-6.3),(-1.61,.76),(-.17,2.33)],3.43,'323937','Rubber')
+        for s in (-1,1):
+            solid([(-6.93,1.32),(-8.43,-5.64),(-4.65,-5.16),(-2.83,.43)],.26,tone,'Rubber',1.76*s)
+            for j in range(6):
+                beam((-7.45+.61*j,s*1.8,3.89),(-6.61+.61*j,s*1.8,5.96),.28,.28,ink,'Rubber')
+            for j in range(6):
+                beam((-7.71+.24*j,s*1.97,-4.93+j*.88),(-4.89+.16*j,s*1.97,-4.59+j*.88),.14,.18,ink,'Rubber')
+            chamfer((3.54,s*1.71,4.92),(5.4,.19,.57),shore,cut=.07)
+        chamfer((-6.8,0,-6.62),(6.29,3.91,1.1),ink,'Rubber',.4)
+        export('SM_'+('BellShort','PierShort')[alt])
+    assert len(files)-first==13
+    return files[first:]

@@ -34,6 +34,7 @@ void ARidgeController::ViewPage(EFogPage NewPage)
     CancelReview();
     if(Page==EFogPage::Watch)StopPlayback();
     if(NewPage!=EFogPage::SellConfirm)SaleRevision=SaleItem=SaleRow=INDEX_NONE;
+    OverviewFirst=OverviewEnd=-1.;
     const bool WasField=Page==EFogPage::Field;
     const bool GoingBack=NewPage==EFogPage::Field;
     if(Page==EFogPage::Transfer&&NewPage!=Page)
@@ -70,6 +71,12 @@ void ARidgeController::ViewPage(EFogPage NewPage)
     bHelp=bMenu=bBag=bHealth=false;
     if(NewPage==EFogPage::Inventory||NewPage==EFogPage::Transfer)
         if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().Runners.IsEmpty())Run->ApplyCargo(Run->Player());
+    if(NewPage==EFogPage::Health)
+        if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().Runners.IsEmpty())
+        {
+            Run->ApplyCargo(Run->Player());
+            MarkCare(Run->Player().QuickCareSite());
+        }
     Choice=0;BagPick=ReservePick=WearPick=SearchPick=INDEX_NONE;bItemInfo=false;UpgradeTo=2;
     MessageEnd=0;
     if(GetNetMode()==NM_Standalone)
@@ -88,6 +95,24 @@ void ARidgeController::Deploy()
     UGameplayStatics::OpenLevel(this,Fog::FieldLevel(V->Round.MapId));
 }
 // Quick selection wins over stale bag and container choices, including empty items.
+void ARidgeController::MarkCare(int32 Site)
+{
+    auto* Run=Fog();
+    if(!Run||!Run->bReady||Run->R().Runners.IsEmpty()||Site<0||Site>=FFogBodyState::Count)return;
+    const auto& W=Run->Player();
+    CareSite=Site;MessageEnd=0;
+    const int Target=W.SuggestCare(Site);
+    CarePick=Target>=0?Target:FogStore::Patch;
+}
+bool ARidgeController::UseCare(int32 Site,int32 Item,int32 Index,bool Pocket,bool External)
+{
+    auto* Run=Fog();
+    if(!Run||!Run->BeginCare(0,Site,Item,Index,Pocket,External))return false;
+    ViewPage(EFogPage::Field);
+    if(bWasActive)SetCapture(true);
+    return true;
+}
+
 bool ARidgeController::QuickKey(FKey K)
 {
     if(ReservePick==INDEX_NONE||(K!=EKeys::V&&K!=EKeys::Enter&&K!=EKeys::Delete))return false;
@@ -96,6 +121,8 @@ bool ARidgeController::QuickKey(FKey K)
     const auto& Items=Run->Player().Worn.Pouches;
     if(!Items.IsValidIndex(ReservePick)){ReservePick=INDEX_NONE;Notice(TEXT("快取区已变化，请重新选择。"));return true;}
     const int Kind=Items[ReservePick];
+    if(K==EKeys::Enter&&Page==EFogPage::Inventory&&FogStore::IsCare(Kind))
+    {UseCare(INDEX_NONE,Kind,ReservePick,true);return true;}
     if(K==EKeys::Delete)
     {
         const bool Return=Page==EFogPage::Transfer;
@@ -123,18 +150,27 @@ bool ARidgeController::FieldBagKey(FKey K)
     const bool Use=Ok&&FromBag;
     if(K==EKeys::Home){FitYaw=0;bFitDrag=false;return true;}
     if(K==EKeys::X){Run->Recycle(0);PickRow(0);return true;}
-    if(K==EKeys::Four||K==EKeys::T||(Use&&(Choice==FogStore::Patch||Choice==FogStore::Water)))
+    if(K==EKeys::Four||K==EKeys::T)
     {
-        const bool Heal=K==EKeys::Four||(Use&&Choice==FogStore::Patch);
-        if(!Ch->Pack()->Pieces(Heal?ERidgeItem::Patch:ERidgeItem::Canteen))
-        {Notice(Heal?TEXT("急救包已用完。"):TEXT("没有水袋。"));return true;}
-        ViewPage(EFogPage::Field);
-        if(bWasActive)SetCapture(true);
-        if(Heal)Run->Action(0,EFogActivity::Mend);
-        else Ch->ServerItem(ERidgeItem::Canteen,false);
+        UseCare(INDEX_NONE,K==EKeys::Four?INDEX_NONE:FogStore::Water);return true;
+    }
+    if(Page==EFogPage::Health)
+    {
+        const bool Up=K==EKeys::Up||K==EKeys::MouseScrollUp;
+        if(Up||K==EKeys::Down||K==EKeys::MouseScrollDown)
+            MarkCare((CareSite+FFogBodyState::Count+(Up?-1:1))%FFogBodyState::Count);
+        else if(K==EKeys::Right||K==EKeys::Left)
+        {
+            const int Count=FogStore::Patch-FogStore::FirstCare+1;
+            CarePick=FogStore::FirstCare+(CarePick-FogStore::FirstCare+Count+(K==EKeys::Right?1:-1))%Count;
+        }
+        else if(Ok||K==EKeys::Y)UseCare(CareSite,CarePick,INDEX_NONE,false,K==EKeys::Y);
         return true;
     }
-    if(Page==EFogPage::Health)return true;
+    if(Use&&(Choice==FogStore::Patch||Choice==FogStore::Water||FogStore::IsCare(Choice)))
+    {
+        UseCare(INDEX_NONE,Choice,BagPick);return true;
+    }
     if(K==EKeys::Three){if(Run->SelectPrimary(true))PickRow(INDEX_NONE);return true;}
     if(K==EKeys::Eight){Run->LeaveMail(W);PickRow(0);return true;}
     if(K==EKeys::I){if(Run->FillMag(W))PickRow(0);return true;}
@@ -268,7 +304,8 @@ bool ARidgeController::FogKey(FKey K)
         }
         if(Page==EFogPage::Settings)
         {
-            if(Back||Ok||K==EKeys::P)ViewPage(EFogPage::Depot);
+            if(K==EKeys::O)CompassSetting(true);
+            else if(Back||Ok||K==EKeys::P)ViewPage(EFogPage::Depot);
             else if(K==EKeys::Home)ViewPage(EFogPage::ExitGame);
             else if(Prev||Next)Sensitivity=FMath::Clamp(Sensitivity+(Prev?-.1f:.1f),.2f,2.f);
             else if(Up||Down)SetMix(Volume+(Down?-.1f:.1f));
@@ -371,21 +408,22 @@ bool ARidgeController::FogKey(FKey K)
         if(Back&&bItemInfo){bItemInfo=false;return true;}
         if(Back||K==EKeys::P)
         {
-            const bool LiveReturn=LiveKit();ViewPage(EFogPage::Field);if(bWasActive&&LiveReturn)SetCapture(true);return true;
+            const bool LiveReturn=LiveKit()||Page==EFogPage::FieldOrders;ViewPage(EFogPage::Field);if(bWasActive&&LiveReturn)SetCapture(true);return true;
         }
         if(Page==EFogPage::Pause)
         {
-            if(Ok)ViewPage(EFogPage::Field);
+            if(K==EKeys::O)CompassSetting(true);
+            else if(Ok)ViewPage(EFogPage::Field);
             else if(K==EKeys::F1)ViewPage(EFogPage::Instructions);
             else if(K==EKeys::Home)ViewPage(EFogPage::Confirm);
             else if(Prev||Next)Sensitivity=FMath::Clamp(Sensitivity+(Prev?-.1f:.1f),.2f,2.f);
             else if(Up||Down)SetMix(Volume+(Down?-.1f:.1f));
             return true;
         }
-        if(K==EKeys::Tab||K==EKeys::M||K==EKeys::F1||K==EKeys::B)
+        if(K==EKeys::Tab||K==EKeys::M||K==EKeys::F1||K==EKeys::B||K==EKeys::U)
         {
             const EFogPage Desired=K==EKeys::Tab?EFogPage::Inventory:K==EKeys::B?EFogPage::Health:
-                K==EKeys::M?EFogPage::District:EFogPage::Instructions;
+                K==EKeys::M?EFogPage::District:K==EKeys::U?EFogPage::FieldOrders:EFogPage::Instructions;
             const bool Return=Desired==Page;
             ViewPage(Return?EFogPage::Field:Desired);
             if(Return&&bWasActive)SetCapture(true);
@@ -428,7 +466,7 @@ bool ARidgeController::FogKey(FKey K)
             }
             if(K==EKeys::Eight){if(Run->TakeMail(W,SearchId))PickRow(INDEX_NONE);return true;}
             const bool FromBag=W.Layout.IsValidIndex(BagPick)&&W.Layout[BagPick].Kind==Choice;
-            const bool Quick=FogStore::IsMag(Choice)||FogStore::IsBox(Choice);
+            const bool Quick=FogStore::PocketItem(Choice);
             if(FromBag)
             {
                 bool Moved=false;
@@ -468,7 +506,7 @@ bool ARidgeController::FogKey(FKey K)
             }
             return true;
         }
-        if(Page==EFogPage::District)
+        if(Page==EFogPage::District||Page==EFogPage::FieldOrders)
         {
             auto& S=Run->R();
             if(K==EKeys::V)
@@ -487,6 +525,8 @@ bool ARidgeController::FogKey(FKey K)
         if(Ok){ViewPage(EFogPage::Field);if(bWasActive)SetCapture(true);}
         return true;
     }
+    if(K==EKeys::O){MapDoubleTap();return true;}
+    if(K==EKeys::U){ViewPage(EFogPage::FieldOrders);return true;}
     if(Back||K==EKeys::P){ViewPage(EFogPage::Pause);return true;}
     if(K==EKeys::F1){ViewPage(EFogPage::Instructions);return true;}
     if(K==EKeys::M){ViewPage(EFogPage::District);return true;}
@@ -527,7 +567,7 @@ bool ARidgeController::FogKey(FKey K)
     if(K==EKeys::H){Ch->ServerHand();return true;}
     if(K==EKeys::Four){Run->Action(0,EFogActivity::Mend);return true;}
     if(K==EKeys::R){Run->Action(0,EFogActivity::Charge);return true;}
-    if(K==EKeys::T){Ch->ServerItem(ERidgeItem::Canteen,false);return true;}
+    if(K==EKeys::T){Run->BeginCare(0,INDEX_NONE,FogStore::Water);return true;}
     if(K==EKeys::X){Run->BreakAway(0);return true;}
     if(K==EKeys::Y){Run->Tool(0);return true;}
     if(K==EKeys::J){Held.Add(K);Run->Pulse(0);return true;}

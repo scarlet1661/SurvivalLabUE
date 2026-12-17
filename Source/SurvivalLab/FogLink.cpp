@@ -9,6 +9,55 @@
 #include "FogStockModels.h"
 #include "Sound/SoundWave.h"
 
+// The root and every overlay share authored coordinates. Keep the base mesh
+// stable when a single slot changes. Code is four two-bit cosmetic indices.
+void Dispatch::StyleLayers(UStaticMeshComponent* Parent,int Code,
+    TArray<TObjectPtr<UStaticMeshComponent>>& Layers,bool Exhibit)
+{
+    if(!Parent||!Code)
+    {
+        for(auto& P:Layers)if(IsValid(P))P->DestroyComponent();
+        Layers.Reset();
+        return;
+    }
+    Layers.SetNum(FogStore::Mounts);
+    for(int I=0;I<Layers.Num();++I)
+    {
+        auto& Unit=Layers[I];
+        const int K=FogStore::Fitting(I,(Code>>(2*I))&3);
+        if(K<0)
+        {
+            if(IsValid(Unit))Unit->DestroyComponent();
+            Unit=nullptr;continue;
+        }
+        const auto* Name=Names[FogStore::Model(K)];
+        if(IsValid(Unit)&&Unit->GetAttachParent()==Parent&&Unit->GetStaticMesh()&&
+           Unit->GetStaticMesh()->GetFName()==FName(*(FString(TEXT("SM_"))+Name)))continue;
+        auto* Shape=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Name,Name));
+        if(!ensure(Shape))continue;
+        if(IsValid(Unit)&&Unit->GetAttachParent()!=Parent){Unit->DestroyComponent();Unit=nullptr;}
+        if(!IsValid(Unit))
+        {
+            Unit=NewObject<UStaticMeshComponent>(Parent->GetOwner());
+            Unit->SetupAttachment(Parent);
+            Unit->SetMobility(EComponentMobility::Movable);
+            Unit->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Unit->SetGenerateOverlapEvents(false);
+            Unit->SetCanEverAffectNavigation(false);
+            Unit->SetVisibility(Parent->IsVisible());
+            if(Exhibit)
+            {
+                Unit->SetVisibleInSceneCaptureOnly(true);
+                Unit->SetLightingChannels(false,true,false);
+                Unit->SetCastShadow(false);
+            }
+            Unit->SetStaticMesh(Shape);
+            Unit->RegisterComponent();
+        }
+        else Unit->SetStaticMesh(Shape);
+    }
+}
+
 FName FogStore::HandlingSound(int32 Id)
 {
     if(Id<0||Id>=Kinds)return NAME_None;
@@ -25,7 +74,11 @@ FName FogStore::HandlingSound(int32 Id)
     if(IsPlate(Id))return TEXT("hardcase");
     if(IsMag(Id)||Id==Belt)return TEXT("bundle");
     if(IsBox(Id))return TEXT("loose");
-    if(Id==Water)return TEXT("slosh");
+    if(Id==Water||Id==CareSpirit)return TEXT("slosh");
+    if(Id==CareBrace||Id==CareGauze)return TEXT("webbing");
+    if(Id==CareAntibiotic||Id==CareTonic)return TEXT("glass");
+    if(Id==CareTobacco)return TEXT("paper");
+    if(IsCare(Id))return TEXT("foil");
     if(Id==Patch)return TEXT("foil");
     if(Id==Mail||Id==7)return TEXT("hardcase");
     if(IsPart(Id))return Id==Cloth?TEXT("webbing"):Id==Clasps?TEXT("loose"):Id==Optics?TEXT("glass"):TEXT("module");
@@ -67,12 +120,18 @@ void ARidgeCharacter::GearCue(int32 PreviousAppearance)const
 // real and display actors use this local transform, including while prone.
 void ARidgeCharacter::DressOutfit(const FFogEquipment& Outfit,bool Preview,int32 OtherSupply)
 {
+    const auto Scores=FogStore::Balance(Outfit.Rank[0],Outfit.Details[0]);
+    FieldMotionScale=Scores.Control?100.f/Scores.Control:1.f;
+    FieldRaiseScale=Scores.Focus?100.f/Scores.Focus:1.f;
     Dress(Outfit.Appearance(),Preview);
     using namespace FogStore;
+    LayerStamp=(Outfit.Rank[0]>0?Outfit.Details[0].LayerCode():0)|
+        ((Outfit.Rank[OtherPrimary]>0?Outfit.Details[OtherPrimary].LayerCode():0)<<8);
+    Dispatch::StyleLayers(LinkProp,LayerStamp&255,HeldLayers,false);
     const int Tier=Outfit.Rank[OtherPrimary];
     const auto& Variant=Outfit.Details[OtherPrimary];
     const int Model=Tier?OutfitModel(Primary,Tier,Variant.Mod,Variant.Sight):INDEX_NONE;
-    const int Sleeve=Tier&&IsMag(OtherSupply)?Family(OtherSupply):INDEX_NONE;
+    const int Sleeve=Tier?MagazineStyle(OtherSupply):INDEX_NONE;
     if(bMannequin||!GetMesh()||!BodyAsset||GetNetMode()==NM_DedicatedServer)return;
     if(Model<0)
     {
@@ -119,11 +178,13 @@ void ARidgeCharacter::DressOutfit(const FFogEquipment& Outfit,bool Preview,int32
         SlungMagazine->SetStaticMesh(MagazineModels[Sleeve]);
     }
     else if(SlungMagazine){SlungMagazine->DestroyComponent();SlungMagazine=nullptr;}
+    Dispatch::StyleLayers(Slung,LayerStamp>>8,OtherLayers,false);
     SlungModel=Model;SlungLoad=Sleeve;
 }
 
 void ARidgeCharacter::ClearSlung()
 {
+    Dispatch::StyleLayers(nullptr,0,OtherLayers,false);
     if(SlungMagazine){SlungMagazine->DestroyComponent();SlungMagazine=nullptr;}
     if(Slung){Slung->DestroyComponent();Slung=nullptr;}
     SlungModel=SlungLoad=INDEX_NONE;
@@ -135,7 +196,12 @@ void ARidgeCharacter::Dress(int32 Code,bool Preview)
 {
     if(bMannequin||GetNetMode()!=NM_Standalone||!BodyAsset||(WornMask!=-2&&WornCode==Code&&Preview==bFitting))return;
     const bool Training=Code<0;
-    if(Training)ClearSlung();
+    if(Training)
+    {
+        ClearSlung();LayerStamp=0;
+        Dispatch::StyleLayers(nullptr,0,HeldLayers,false);
+        FieldMotionScale=FieldRaiseScale=1.f;FieldFatigue=0;
+    }
     if(!Training&&!Sounds.Contains(TEXT("fasten")))
         for(const auto* Key:{TEXT("fasten"),TEXT("loosen"),TEXT("clasp"),TEXT("place"),
             TEXT("webbing"),TEXT("hardcase"),TEXT("foil"),TEXT("glass"),TEXT("slosh"),TEXT("bundle"),TEXT("paper"),TEXT("loose"),TEXT("module")})
@@ -229,7 +295,7 @@ void ARidgeCharacter::BindFieldProp()
     LinkProp->SetStaticMesh(Shape);
     LinkProp->SetVisibility(false);
     LinkProp->RegisterComponent();
-    for(const auto* Id:{TEXT("Magazine"),TEXT("MagazineBlue"),TEXT("MagazineRed")})
+    for(const auto* Id:{TEXT("Magazine"),TEXT("MagazineBlue"),TEXT("MagazineRed"),TEXT("LongCase"),TEXT("LongCaseBlue"),TEXT("LongCaseRed")})
     {
         auto* Art=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Id,Id));
         if(!ensureMsgf(Art,TEXT("Missing display model %s"),Id))return;
@@ -253,7 +319,7 @@ void ARidgeCharacter::RefreshFieldProp()
     if(!LinkProp||!GetMesh()||IsActorBeingDestroyed())return;
     const auto* Bag=Pack();
     const bool Visible=(bPreviewPrimary||(bFieldRunner&&Bag&&Bag->bScanner&&Bag->Pieces(ERidgeItem::Scanner)>0))&&!Transit.IsClimb()&&!IsHidden();
-    if(Visible!=LinkProp->IsVisible())LinkProp->SetVisibility(Visible);
+    if(Visible!=LinkProp->IsVisible())LinkProp->SetVisibility(Visible,true);
     const int Style=bPreviewPrimary?0:Pose.ReloadPhase>=.50f?IncomingMagazine:WornMagazine;
     const bool Show=Visible&&MagazineModels.IsValidIndex(Style);
     if(MagazineProp&&Show!=MagazineProp->IsVisible())MagazineProp->SetVisibility(Show);

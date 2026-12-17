@@ -7,7 +7,7 @@ namespace
     int FreeCell(const FFogGrid& Grid,int K)
     {
         const int Deep=Grid.Capacity-Grid.Width;
-        if(FogStore::IsBox(K))
+        if(FogStore::Area(K)==1)
         {
             for(int X=Deep;X<Grid.Width;++X)if(Grid.At(X)<0)return X;
             for(int X=0;X<Deep;++X)
@@ -27,7 +27,7 @@ bool FFogEquipment::CanWearRig(int32 Level)const
     for(int K:Pouches)
     {
         if(FogStore::IsMag(K))++Long;
-        else if(!FogStore::IsBox(K))return false;
+        else if(!FogStore::PocketItem(K))return false;
     }
     return Long<=FogStore::DeepPockets(Level)&&Used()<=FogStore::RigCells(Level);
 }
@@ -70,7 +70,7 @@ int32 FFogEquipment::PocketAnchor(int32 K,int32 Hover)const
 
 bool FFogEquipment::PocketFits(int32 K,int32 Cell,int32 From)const
 {
-    if(!(FogStore::IsMag(K)||FogStore::IsBox(K))||Cell<0)return false;
+    if(!FogStore::PocketItem(K)||Cell<0)return false;
     if(From!=INDEX_NONE&&(!Pouches.IsValidIndex(From)||Pouches[From]!=K))return false;
     const auto Grid=PocketGrid();
     if(Grid.Fits({K,Cell},From))return true;
@@ -83,7 +83,7 @@ bool FFogEquipment::PocketFits(int32 K,int32 Cell,int32 From)const
 bool FFogEquipment::PutPocket(int32 K,int32 Cell)
 {
     using namespace FogStore;
-    if(!IsMag(K)&&!IsBox(K))return false;
+    if(!PocketItem(K))return false;
     const auto Grid=PocketGrid();
     if(Grid.Tiles.Num()!=Pouches.Num())return false;
     if(Cell==INDEX_NONE)Cell=FreeCell(Grid,K);

@@ -37,7 +37,7 @@ void ARidgeController::LineCircuitBench()
                 TEXT("a paid return with no missing or repeated trips at the real depot")))return;
             if(Leg==3)
             {
-                if(!Check(L.BonusSpace()==2&&L.SparePatch()==1&&L.SaveFormat()==7&&L.Placed()&&L.Credits>8000&&L.Quantity()>=4,
+                if(!Check(L.BonusSpace()==2&&L.SparePatch()==1&&L.SaveFormat()==8&&L.Placed()&&L.Credits>8000&&L.Quantity()>=4,
                     TEXT("a full playable circuit retains loot and unlocks all three bonuses")))return;
                 EndBench();return;
             }

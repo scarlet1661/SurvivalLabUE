@@ -37,12 +37,12 @@ void ARidgeHUD::FogMenu(ARidgeController* PC,AFogRun* Run)
             TEXT("WASD   /   Caps"),TEXT("Shift   /   Z"),TEXT("空格"),TEXT("Q   E   /   Alt + A  D"),
             TEXT("中键   /   H"),TEXT("L   /   N   /   方向键"),TEXT("左键 J   /   右键 K"),TEXT("R   /   4   /   T"),
             TEXT("F"),TEXT("G   /   1   /   2"),TEXT("Enter   /   Del"),TEXT("Y   /   X"),
-            TEXT("Tab   /   B   /   X"),TEXT("M   /   2   7   8"),TEXT("8"),TEXT("P   /   F6")};
+            TEXT("Tab   /   B   /   U"),TEXT("M   /   2   7   8"),TEXT("8"),TEXT("P   /   F6")};
         const TCHAR* Tasks[]={
             TEXT("移动、冲刺，也可双击 W"),TEXT("蹲伏或滑行、趴下"),TEXT("跳跃，长按攀爬或翻越，趴地探身时侧闪"),TEXT("左右探身、左右跨步"),
             TEXT("自由观察，加右键单手瞄准 ／ 换手"),TEXT("锁定视角、动作镜头开关、转向"),TEXT("射击、瞄准"),TEXT("换弹、急救、喝水"),
             TEXT("先搜索，再按一次装备并收取"),TEXT("开箱挑选，1 装枪，2 背背包"),TEXT("箱内取放，背包内保护或丢弃"),TEXT("扫描、急行 2.4 秒（消耗 18 体力）"),
-            TEXT("背包、健康、页内制作急救包"),TEXT("查看地图、追踪撤离点或委托或橙箱"),TEXT("背上背包后，在已搜橙箱旁接单"),TEXT("暂停、暂存并回训练场")};
+            TEXT("背包、健康、任务"),TEXT("查看地图、追踪撤离点或委托或橙箱"),TEXT("背上背包后，在已搜橙箱旁接单"),TEXT("暂停、暂存并回训练场")};
         for(int Side=0;Side<2;++Side)
         {
             const float A=X+34+Side*556;
@@ -59,7 +59,7 @@ void ARidgeHUD::FogMenu(ARidgeController* PC,AFogRun* Run)
         }
         Panel(X+34,Y+557,1083,1,Rule);
         Glyph(Icon::Pin,X+37,Y+589,23,Moss);
-        Type(TEXT("可在基地配装出发。空手时，01 号箱和本段橙箱都有基础装备。"),X+72,Y+601,656,18,Ivory);
+        Type(TEXT("双击 O 查看区域与撤离口。背包内按 O 整理，按 I 补匣。"),X+72,Y+601,656,18,Ivory);
         ActionButton(X+791,Y+576,325,51,TEXT("Enter  返回行动"),EKeys::Enter);
         return;
     }
@@ -71,7 +71,8 @@ void ARidgeHUD::FogMenu(ARidgeController* PC,AFogRun* Run)
     ActionButton(X+37,Y+161,682,60,TEXT("Enter  继续行动"),EKeys::Enter);
     Box(X+37,Y+233,392,48,TEXT("F6  暂存本局并回训练场"),EKeys::F6);
     Box(X+441,Y+233,278,48,TEXT("F1  操作指南"),EKeys::F1);
-    Type(TEXT("暂存只在本次运行中有效。"),X+40,Y+308,658,16,Ash);
+    Type(TEXT("暂存只在本次运行中有效。"),X+40,Y+308,407,16,Ash);
+    Box(X+476,Y+291,242,37,PC->bCompass?TEXT("O  指南针    开"):TEXT("O  指南针    关"),EKeys::O,PC->bCompass);
     Panel(X+37,Y+338,682,1,Rule);
     Controls(X+39,Y+354,678,PC);
     Panel(X+37,Y+487,682,1,Rule);

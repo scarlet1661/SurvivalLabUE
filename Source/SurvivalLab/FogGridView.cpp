@@ -179,7 +179,7 @@ void ARidgeHUD::ReleaseDrag(ARidgeController* PC,FVector2D Point)
         if(Run->Protect(What,false,Item,&Drop))PC->PickRow(0);
         return;
     }
-    if(OverQuick(Point)&&(FogStore::IsMag(What)||FogStore::IsBox(What)))
+    if(OverQuick(Point)&&FogStore::PocketItem(What))
     {
         auto* Run=PC->Fog();
         if(Run&&Run->bReady&&!Run->R().bEnded&&Run->Player().Layout==Board.Tiles&&
@@ -325,7 +325,7 @@ void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float
             }
             return;
         }
-        if(OverDiscard(CursorPos)||AtWearSlot(CursorPos,T.Kind)||(OverQuick(CursorPos)&&(FogStore::IsMag(T.Kind)||FogStore::IsBox(T.Kind))))
+        if(OverDiscard(CursorPos)||AtWearSlot(CursorPos,T.Kind)||(OverQuick(CursorPos)&&FogStore::PocketItem(T.Kind)))
         {
             Model(FogService::CurrentModel(T.Kind,T.State),CursorPos.X-26,CursorPos.Y-26,52);
             return;

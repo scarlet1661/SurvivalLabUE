@@ -45,6 +45,7 @@ bool ARidgeHUD::DrawFog(ARidgeController* PC,ARidgeCharacter* Ch)
         case EFogPage::Inventory:
         case EFogPage::Health:FieldKit(PC,Run);break;
         case EFogPage::Loadout:Outfit(PC);break;
+        case EFogPage::FieldOrders:FieldOrders(PC,Run);break;
         case EFogPage::District:DistrictMap(PC,Run);break;
         default:FogMenu(PC,Run);break;
     }
@@ -59,7 +60,6 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     const auto* Bag=Ch->Pack();
     const auto Here=Ch->FootPoint();
     const float CX=Width*.5f,CY=Height*.5f;
-    const float Kick=FMath::Clamp((Me.NextSignal-S.Elapsed)*5.f,0.f,1.f);
     const float Rim=1.f-FMath::Clamp((S.Elapsed-Me.LastHit)*2.35f,0.f,1.f);
     if(Rim>0)
     {
@@ -74,190 +74,288 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     const auto View=Ch->FieldEye();
     const bool Shoulder=Ch->ActionDistance>1.f;
     const bool FocusedView=Me.bEquipped&&Ch->bClose&&!Ch->bSingleAim;
-    for(const auto& T:S.Trails)
-    {
-        if(FocusedView&&T.Source==0)continue;
-        if(Shoulder&&T.Source>0&&S.Runners.IsValidIndex(T.Source)&&
-            !PC->ActionSight(S.Runners[T.Source].Body.Get(),View))continue;
-        auto P=Project(T.From),Q=Project(T.To);
-        if(P.Z<=0||Q.Z<=0)continue;
-        FLinearColor C=T.Source==0?Moss:T.Source==S.Visitor?RareTint:Warm;
-        C.A=FMath::Clamp(T.Fade*11,0.f,.85f);
-        if(P.X>0&&P.X<Width*Scale&&P.Y>0&&P.Y<Height*Scale)
-            Ink(P.X/Scale,P.Y/Scale,Q.X/Scale,Q.Y/Scale,C,T.bTagged?3.f:1.2f);
-    }
+    const float Edge=29.f,CentreBottom=Height-122.f;
+    const bool Debug=PC->DebugField();
+    const int32 Focus=Run->Objective();
+    const bool Scope=Me.Module==Fog::Scope;
+    const bool Scanning=!Fog::Quiet(S)&&S.LastPing>=0&&S.Elapsed-S.LastPing<(Scope?14.f:8.f);
     const auto CanSee=[&](const FVector& Point,const AActor* Subject)
     {
         FHitResult O;
         return !GetWorld()->LineTraceSingleByChannel(O,View,Point,ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FogHud),false,Ch))
             ||O.GetActor()==Subject;
     };
-    for(const auto& Rival:S.Runners)
+    if(Debug)
     {
-        if(!Rival.Id||!Rival.IsActive()||!Rival.Body.IsValid())continue;
-        const auto Loc=Rival.Body->GetActorLocation();
-        if(FVector::DistSquared(Here,Loc)>(S.bPractice?2650*2650:Ch->bClose?1700*1700:750*750))continue;
-        const FVector TopPoint=Loc+FVector(0,0,Rival.Body->CameraZ*.55f+45);
-        const auto Head=Project(TopPoint);
-        if(Head.Z<=0||!CanSee(Loc,Rival.Body.Get())||!PC->ActionSight(Rival.Body.Get(),View))continue;
-        const float X=Head.X/Scale,Y=Head.Y/Scale;
-        if(X<60||X>Width-60||Y<93||Y>Height-66)continue;
-        const bool Rare=S.Visitor==Rival.Id;
-        const float Span=Rare?125:86;
-        Panel(X-Span*.5f,Y-27,Span,25,Shade);
-        Label(S.NameOf(Rival.Id),X,Y-23,15,Rare?RareTint:Ivory,true);
-        if(Rival.RushUntil>S.Elapsed)
+        for(const auto& T:S.Trails)
         {
-            Panel(X-Span*.5f,Y+3,Span,22,Carbon);
-            Label(TEXT("急行中"),X,Y+5,14,Steel,true);
+            if(FocusedView&&T.Source==0)continue;
+            if(Shoulder&&T.Source>0&&S.Runners.IsValidIndex(T.Source)&&
+                !PC->ActionSight(S.Runners[T.Source].Body.Get(),View))continue;
+            auto P=Project(T.From),Q=Project(T.To);
+            if(P.Z<=0||Q.Z<=0)continue;
+            FLinearColor C=T.Source==0?Moss:T.Source==S.Visitor?RareTint:Warm;
+            C.A=FMath::Clamp(T.Fade*11,0.f,.85f);
+            if(P.X>0&&P.X<Width*Scale&&P.Y>0&&P.Y<Height*Scale)
+                Ink(P.X/Scale,P.Y/Scale,Q.X/Scale,Q.Y/Scale,C,T.bTagged?3.f:1.2f);
         }
-        Panel(X-Span*.5f,Y-2,Span,3,Rule);Panel(X-Span*.5f,Y-2,Span*Rival.Link*.01f,3,Rare?RareTint:Brass);
-    }
-    const int32 Focus=Run->Objective();
-    const bool Scope=Me.Module==Fog::Scope;
-    const bool Scanning=!Fog::Quiet(S)&&S.LastPing>=0&&S.Elapsed-S.LastPing<(Scope?14.f:8.f);
-    for(const auto& C:S.Caches)
-    {
-        if(FocusedView)continue;
-        if(C.Contents.IsEmpty()&&!Run->MailAt(C.Serial)&&!(C.Equipment&Me.MissingGear()))continue;
-        const float Distance=FVector::Dist2D(Here,C.Position);
-        if(Distance<200&&Run->Near(Me)==C.Serial)continue;
-        const bool Ping=Scanning&&Distance<(Scope?3600:2170);
-        if(!Ping&&!Run->MailAt(C.Serial)&&Distance>(S.bPractice?1180:520)&&C.Serial!=Focus)continue;
-        const FVector Above=C.Position+FVector(0,0,C.bSearched?145:107);
-        const auto P=Project(Above);
-        if(P.Z<=0||(!Ping&&C.Serial!=Focus&&!CanSee(Above,nullptr)))continue;
-        const float X=P.X/Scale,Y=P.Y/Scale;
-        if(X<35||X>Width-35||Y<95||Y>Height-154)continue;
-        // Keep the action silhouette and central view clear of pickup labels.
-        if(Shoulder&&(!CanSee(Above,nullptr)||FMath::Abs(X-CX)<73||((X-CX)*Ch->Pose.Lean<0&&Y>CY*.54f)))continue;
-        const auto Tint=Run->MailAt(C.Serial)?Brass:C.bSearched?Moss:C.Serial==S.NextFocus?RareTint:Warm;
-        if(C.Serial==Focus&&Distance>300)continue;
-        const float W=Distance<560?5:3;
-        Panel(X-W-1,Y-W-1,2*W+2,2*W+2,Carbon);
-        Panel(X-W,Y-W,2*W,2*W,Tint);
-        if((Distance<650||Ping)&&!Ch->bClose)
+        for(const auto& Rival:S.Runners)
         {
-            const FString Msg=FString::Printf(TEXT("%.0f m"),Distance*.01f);
-            Panel(X-26,Y-33,52,21,Shade);Label(Msg,X,Y-30,14,Ivory,true);
+            if(!Rival.Id||!Rival.IsActive()||!Rival.Body.IsValid())continue;
+            const auto Loc=Rival.Body->GetActorLocation();
+            if(FVector::DistSquared(Here,Loc)>(S.bPractice?2650*2650:Ch->bClose?1700*1700:750*750))continue;
+            const FVector TopPoint=Loc+FVector(0,0,Rival.Body->CameraZ*.55f+45);
+            const auto Head=Project(TopPoint);
+            if(Head.Z<=0||!CanSee(Loc,Rival.Body.Get())||!PC->ActionSight(Rival.Body.Get(),View))continue;
+            const float X=Head.X/Scale,Y=Head.Y/Scale;
+            if(X<60||X>Width-60||Y<93||Y>Height-66)continue;
+            const bool Rare=S.Visitor==Rival.Id;
+            const float Span=Rare?125:86;
+            Panel(X-Span*.5f,Y-27,Span,25,Shade);
+            Label(S.NameOf(Rival.Id),X,Y-23,15,Rare?RareTint:Ivory,true);
+            if(Rival.RushUntil>S.Elapsed)
+            {
+                Panel(X-Span*.5f,Y+3,Span,22,Carbon);
+                Label(TEXT("急行中"),X,Y+5,14,Steel,true);
+            }
+            Panel(X-Span*.5f,Y-2,Span,3,Rule);Panel(X-Span*.5f,Y-2,Span*Rival.Link*.01f,3,Rare?RareTint:Brass);
         }
     }
-    const FVector Aim=Run->Spot(Focus);
-    const auto Goal=Project(Aim+FVector(0,0,177));
-    const float D=FVector::Dist2D(Here,Aim)*.01f;
-    if(D>3&&!Ch->bClose)
+    if(Scanning||Debug)
     {
-        const float A=FMath::FindDeltaAngleDegrees(float(Ch->AimHeading().Yaw),float((Aim-Here).Rotation().Yaw));
-        const bool Inside=Goal.Z>0&&Goal.X/Scale>355&&Goal.X/Scale<Width-355;
-        const float X=Inside?Goal.X/Scale:A>0?Width-446:446;
-        float Y=Inside?FMath::Clamp(float(Goal.Y/Scale)-39,120.f,Height-222):CY-35;
-        if(FMath::Abs(X-CX)<137&&FMath::Abs(Y-CY)<72)Y=CY-88;
-        if(Shoulder)Y=116;
-        if(FMath::Abs(X-CX)<320&&Y<190&&(S.Elapsed-S.Watch.CalledAt<FogWatch::CallSeconds||
-            S.Elapsed-S.Watch.PreviewAt<FogWatch::PreviewSeconds))Y=196;
-        const FString Name=Run->MailAt(Focus)?FString(TEXT("中转箱")):S.Cache(Focus)&&S.Cache(Focus)->bSupply?FString(TEXT("到站补给")):Fog::Site(Focus);
-        Plate(X-99,Y,198,32,Veil,7);
-        Glyph(Inside?Icon::Pin:A>0?Icon::Next:Icon::Prev,X-90,Y+7,18,Moss);
-        Type(Name,X-64,Y+16,105,15,Ivory,Heavy);
-        Type(FString::Printf(TEXT("%.0f m"),D),X+41,Y+16,46,15,Moss,Body,1);
-        if(Inside){Ink(X-5,Y+33,X,Y+38,Moss,2);Ink(X,Y+38,X+5,Y+33,Moss,2);}
+        for(const auto& C:S.Caches)
+        {
+            if(FocusedView)continue;
+            if(C.Contents.IsEmpty()&&!Run->MailAt(C.Serial)&&!(C.Equipment&Me.MissingGear()))continue;
+            const float Distance=FVector::Dist2D(Here,C.Position);
+            if(Distance<200&&Run->Near(Me)==C.Serial)continue;
+            const bool Ping=Scanning&&Distance<(Scope?3600:2170);
+            if(!Debug&&!Ping)continue;
+            if(!Ping&&!Run->MailAt(C.Serial)&&Distance>(S.bPractice?1180:520)&&C.Serial!=Focus)continue;
+            const FVector Above=C.Position+FVector(0,0,C.bSearched?145:107);
+            const auto P=Project(Above);
+            if(P.Z<=0||(!Ping&&C.Serial!=Focus&&!CanSee(Above,nullptr)))continue;
+            const float X=P.X/Scale,Y=P.Y/Scale;
+            if(X<35||X>Width-35||Y<95||Y>Height-154)continue;
+            // Keep the action silhouette and central view clear of pickup labels.
+            if(Shoulder&&(!CanSee(Above,nullptr)||FMath::Abs(X-CX)<73||((X-CX)*Ch->Pose.Lean<0&&Y>CY*.54f)))continue;
+            const auto Tint=Run->MailAt(C.Serial)?Brass:C.bSearched?Moss:C.Serial==S.NextFocus?RareTint:Warm;
+            if(Debug&&C.Serial==Focus&&Distance>300)continue;
+            const float W=Distance<560?5:3;
+            Panel(X-W-1,Y-W-1,2*W+2,2*W+2,Carbon);
+            Panel(X-W,Y-W,2*W,2*W,Tint);
+            if((Distance<650||Ping)&&!Ch->bClose)
+            {
+                const FString Msg=FString::Printf(TEXT("%.0f m"),Distance*.01f);
+                Panel(X-26,Y-33,52,21,Shade);Label(Msg,X,Y-30,14,Ivory,true);
+            }
+        }
     }
-    const float Ring=(Ch->bSingleAim?9:Ch->bClose?5:8)+Kick*(7+Ch->Pose.Single*6)+(Ch->GetCharacterMovement()->IsFalling()?10:0);
-    if(S.Elapsed-S.LastTag<.16f)
+    if(Debug)
     {
-        for(float A:{-1.f,1.f})for(float B:{-1.f,1.f})Ink(CX+A*6,CY+B*6,CX+A*14,CY+B*14,Brass,2);
-    }
-    else if(Me.bEquipped&&!FocusedView)
-    {
-        for(float F:{1.f,-1.f}){Ink(CX+F*Ring,CY,CX+F*(Ring+5),CY,Ivory,1.5f);Ink(CX,CY+F*Ring,CX,CY+F*(Ring+5),Ivory,1.5f);}
-    }
-    if(!FocusedView)Panel(CX-1,CY-1,2,2,Ivory);
-    const float Edge=29.f,Right=Width-Edge-292;
-    const auto Fade=Opacity(Dark,.87f);
-    Wash(0,0,Width,138,Fade,Ghost,true);
-    Wash(0,Height-165,Width,165,Ghost,Fade,true);
-    const float Remaining=Run->TimeLeft();
-    const bool Quiet=Fog::Quiet(S);
-    // Upper-left: the time limit and the room the player is actually in.
-    Panel(Edge,25,3,53,Remaining<60?Alert:Paper);
-    Type(Fog::District(Fog::Area(Here),S.MapId),Edge+15,38,156,23,Ivory,Heavy);
-    Glyph(Icon::Clock,Edge+185,25,21,Ash);
-    Type(Fog::Time(Remaining),Edge+214,36,82,26,Remaining<60?Alert:Ivory,Dial,1);
-    Type((S.bPractice?FString(TEXT("演练")):Fog::Grade(S.Level))+
-        FString::Printf(TEXT("      在场 %d      撤离 %d      淘汰 %d"),S.Active(),S.Escaped,Me.Tags),Edge+15,70,281,15,Paper);
-    float Row=96;
-    auto Event=[&](EFogGlyph I,const FString& BodyText,FLinearColor Tone)
-    {
-        Wash(Edge,Row,316,32,Veil,Opacity(Carbon,.49f));
-        Glyph(I,Edge+9,Row+7,18,Tone);
-        Type(BodyText,Edge+35,Row+16,274,15,Tone);
-        Row+=36;
-    };
-    if(S.MapId==1)
-    {
-        const bool Wet=Ch->WadeDrag>.004f;
-        Event(Icon::Tide,Fog::Basin::State(S.Elapsed)+(Wet?FString::Printf(TEXT("    涉水  -%d%%"),FMath::RoundToInt(100*Ch->WadeDrag)):FString()),Wet?Warm:Steel);
-    }
-    if(S.Decoder>=0&&S.EchoBy<0)
-    {
-        Event(Icon::Echo,S.Decode>=12?TEXT("回声舱已解锁"):FString::Printf(TEXT("回声解码     %.1f / 12 s"),S.Decode),Warm);
-        Meter(Edge,Row-6,316,2,S.Decode/12.f,Brass);
-    }
-    if(S.bAnnounced&&S.SupplyWave<3)
-    {
-        const bool Inbound=S.CalledIn<=S.SupplyWave&&Run->Seats()>0;
-        Event(Icon::Air,FString::Printf(TEXT("%s   %s   %s   M+6"),Inbound?TEXT("对手待进场"):TEXT("补给抵达"),
-            FogWatch::Current(S).Title,*Fog::Time(S.SupplyAt-S.Elapsed)),Warm);
-    }
-    if(Quiet||Fog::WeatherChange(S)<10)
-        Event(Icon::Cloud,(Quiet?TEXT("静默   扫描与广播暂停    "):TEXT("浓雾将至    "))+Fog::Time(Fog::WeatherChange(S)),Steel);
+        const float Kick=FMath::Clamp((Me.NextSignal-S.Elapsed)*5.f,0.f,1.f);
+        const FVector Aim=Run->Spot(Focus);
+        const auto Goal=Project(Aim+FVector(0,0,177));
+        const float D=FVector::Dist2D(Here,Aim)*.01f;
+        if(D>3&&!Ch->bClose)
+        {
+            const float A=FMath::FindDeltaAngleDegrees(float(Ch->AimHeading().Yaw),float((Aim-Here).Rotation().Yaw));
+            const bool Inside=Goal.Z>0&&Goal.X/Scale>355&&Goal.X/Scale<Width-355;
+            const float X=Inside?Goal.X/Scale:A>0?Width-446:446;
+            float Y=Inside?FMath::Clamp(float(Goal.Y/Scale)-39,120.f,Height-222):CY-35;
+            if(FMath::Abs(X-CX)<137&&FMath::Abs(Y-CY)<72)Y=CY-88;
+            if(Shoulder)Y=116;
+            if(FMath::Abs(X-CX)<320&&Y<190&&(S.Elapsed-S.Watch.CalledAt<FogWatch::CallSeconds||
+                S.Elapsed-S.Watch.PreviewAt<FogWatch::PreviewSeconds))Y=196;
+            const FString Name=Run->MailAt(Focus)?FString(TEXT("中转箱")):S.Cache(Focus)&&S.Cache(Focus)->bSupply?FString(TEXT("到站补给")):Fog::Site(Focus);
+            Plate(X-99,Y,198,32,Veil,7);
+            Glyph(Inside?Icon::Pin:A>0?Icon::Next:Icon::Prev,X-90,Y+7,18,Moss);
+            Type(Name,X-64,Y+16,105,15,Ivory,Heavy);
+            Type(FString::Printf(TEXT("%.0f m"),D),X+41,Y+16,46,15,Moss,Body,1);
+            if(Inside){Ink(X-5,Y+33,X,Y+38,Moss,2);Ink(X,Y+38,X+5,Y+33,Moss,2);}
+        }
+        const float Ring=(Ch->bSingleAim?9:Ch->bClose?5:8)+Kick*(7+Ch->Pose.Single*6)+(Ch->GetCharacterMovement()->IsFalling()?10:0);
+        if(S.Elapsed-S.LastTag<.16f)
+        {
+            for(float A:{-1.f,1.f})for(float B:{-1.f,1.f})Ink(CX+A*6,CY+B*6,CX+A*14,CY+B*14,Brass,2);
+        }
+        else if(Me.bEquipped&&!FocusedView)
+        {
+            for(float F:{1.f,-1.f}){Ink(CX+F*Ring,CY,CX+F*(Ring+5),CY,Ivory,1.5f);Ink(CX,CY+F*Ring,CX,CY+F*(Ring+5),Ivory,1.5f);}
+        }
+        if(!FocusedView)Panel(CX-1,CY-1,2,2,Ivory);
+        const float Right=Width-Edge-292;
+        const auto Fade=Opacity(Dark,.87f);
+        Wash(0,0,Width,138,Fade,Ghost,true);
+        Wash(0,Height-165,Width,165,Ghost,Fade,true);
+        const float Remaining=Run->TimeLeft();
+        const bool Quiet=Fog::Quiet(S);
+        // Upper-left: the time limit and the room the player is actually in.
+        Panel(Edge,25,3,53,Remaining<60?Alert:Paper);
+        Type(Fog::District(Fog::Area(Here),S.MapId),Edge+15,38,156,23,Ivory,Heavy);
+        Glyph(Icon::Clock,Edge+185,25,21,Ash);
+        Type(Fog::Time(Remaining),Edge+214,36,82,26,Remaining<60?Alert:Ivory,Dial,1);
+        Type((S.bPractice?FString(TEXT("演练")):Fog::Grade(S.Level))+
+            FString::Printf(TEXT("      在场 %d      撤离 %d      淘汰 %d"),S.Active(),S.Escaped,Me.Tags),Edge+15,70,281,15,Paper);
+        float Row=96;
+        auto Event=[&](EFogGlyph I,const FString& BodyText,FLinearColor Tone)
+        {
+            Wash(Edge,Row,316,32,Veil,Opacity(Carbon,.49f));
+            Glyph(I,Edge+9,Row+7,18,Tone);
+            Type(BodyText,Edge+35,Row+16,274,15,Tone);
+            Row+=36;
+        };
+        if(S.MapId==1)
+        {
+            const bool Wet=Ch->WadeDrag>.004f;
+            Event(Icon::Tide,Fog::Basin::State(S.Elapsed)+(Wet?FString::Printf(TEXT("    涉水  -%d%%"),FMath::RoundToInt(100*Ch->WadeDrag)):FString()),Wet?Warm:Steel);
+        }
+        if(S.Decoder>=0&&S.EchoBy<0)
+        {
+            Event(Icon::Echo,S.Decode>=12?TEXT("回声舱已解锁"):FString::Printf(TEXT("回声解码     %.1f / 12 s"),S.Decode),Warm);
+            Meter(Edge,Row-6,316,2,S.Decode/12.f,Brass);
+        }
+        if(S.bAnnounced&&S.SupplyWave<3)
+        {
+            const bool Inbound=S.CalledIn<=S.SupplyWave&&Run->Seats()>0;
+            Event(Icon::Air,FString::Printf(TEXT("%s   %s   %s   M+6"),Inbound?TEXT("对手待进场"):TEXT("补给抵达"),
+                FogWatch::Current(S).Title,*Fog::Time(S.SupplyAt-S.Elapsed)),Warm);
+        }
+        if(Quiet||Fog::WeatherChange(S)<10)
+            Event(Icon::Cloud,(Quiet?TEXT("静默   扫描与广播暂停    "):TEXT("浓雾将至    "))+Fog::Time(Fog::WeatherChange(S)),Steel);
 
-    const float Heading=FRotator::ClampAxis(Ch->AimHeading().Yaw+90.f);
-    static const TCHAR* Cardinal[]={TEXT("北"),TEXT("东北"),TEXT("东"),TEXT("东南"),TEXT("南"),TEXT("西南"),TEXT("西"),TEXT("西北")};
-    for(int I=-9;I<=9;++I)
-    {
-        const int Index=FMath::RoundToInt(Heading/5.f)+I;
-        const float X=CX+(Index*5.f-Heading)*4.85f;
-        const int Az=(Index+72)%72;
-        const bool Major=Az%9==0;
-        Panel(X,40,Major?1.8f:1,Major?11:Az%3?4:7,Major?Paper:Opacity(Paper,.57f));
-        if(Major)Type(Cardinal[Az/9],X-41,24,82,16,Ivory,Heavy,.5f);
+        if(Me.Worn.Rank[FogStore::Headset]>0&&S.Elapsed-Me.FootstepAt<.82f)
+        {
+            const auto StepAngle=FMath::FindDeltaAngleDegrees(Ch->AimHeading().Yaw,(Me.HeardFrom-Ch->FootPoint()).Rotation().Yaw);
+            const TCHAR* Label=FMath::Abs(StepAngle)>135?TEXT("后方"):FMath::Abs(StepAngle)<45?
+                TEXT("前方"):StepAngle<0?TEXT("左侧"):TEXT("右侧");
+            const float U=CX+(StepAngle< -45&&StepAngle> -135?-163:StepAngle>45&&StepAngle<135?163:0);
+            Panel(U-70,85,140,29,Veil);
+            Type(FString(Label)+TEXT("   ·   脚步"),U-62,100,124,16,Paper,Body,.5f);
+        }
+        const bool HasTask=S.Contract>=0;
+        Glyph(Icon::File,Right,24,22,Paper);
+        Type(HasTask?Fog::ContractInfo(S.Contract,S.Chapter).Name:TEXT("自由行动"),Right+31,36,260,20,Ivory,Heavy);
+        const auto& Call=S.Watch;
+        const auto& Desk=FogWatch::Desk(S.MapId);
+        const bool Optional=FogWatch::CanMark(S,PC->Voyage()->Ledger);
+        Type(HasTask?Fog::Status(S,Me):Call.bCopied?FString(TEXT("笔记已收好    /    "))+FogWatch::Note(S.MapId):
+            Optional?FString(TEXT("可选    /    "))+Desk.Name:Run->HasLoad(Me)?FString(TEXT("已可撤离")):FString(TEXT("搜索物资    /    自选路线")),
+            Right+1,68,291,16,Paper);
+        if(FogWatch::Early(S)&&S.Elapsed-Call.PreviewAt>=FogWatch::PreviewSeconds)
+            Event(Icon::Radio,FogWatch::Forecast(S),Warm);
+        const bool HoverMap=Over(Right,89,292,39);
+        Plate(Right,89,292,39,HoverMap?TabFill:Veil,6);
+        KeyTag(Right+10,108,24,TEXT("M"),HoverMap);
+        Type(S.MarkNode>=0?FString(TEXT("地图标记")):Track(S.Focus),Right+47,108,162,16,Ivory);
+        Type(FString::Printf(TEXT("%.0f m"),D),Right+209,108,68,16,Moss,Heavy,1);
+        Buttons.Add({{Right,89},{292,39},EKeys::M});
+        if(Scanning||S.bPractice)
+        {
+            Panel(Right+60,137,232,170,Veil);
+            FogMap(PC,Run,Right+63,140,226,164,false);
+        }
+        const float B=Height-122.f;
+        Wash(0,B-8,387,130,Opacity(Carbon,.74f),Ghost);
+        // Reserve the same baseline for health, cargo and the held tool.
+        const auto Health=Me.Link<=40?Alert:Ivory;
+        Glyph(Icon::Patch,Edge,B+3,23,Health);
+        Type(FString::FromInt(FMath::CeilToInt(Me.Link)),Edge+31,B+14,60,27,Health,Dial);
+        const auto& Jacket=Me.Worn.Details[FogStore::Vest];
+        if(Me.Worn.Rank[FogStore::Vest]||Me.Worn.Rank[FogStore::Helmet])
+        {
+            const int Values[]={Me.Worn.Shell(FogStore::Helmet),Jacket.Front.Left(),Jacket.Back.Left()};
+            const bool Worn[]={Me.Worn.Rank[FogStore::Helmet]>0,Jacket.Front.Rank>0,Jacket.Back.Rank>0};
+            const TCHAR* Labels[]={TEXT("盔"),TEXT("前"),TEXT("后")};
+            for(int I=0;I<3;++I)
+            {
+                Type(Labels[I],Edge+80+43*I,B+6,37,13,Ash,Body,.5f);
+                Type(Worn[I]?LexToString(Values[I]):FString(TEXT("—")),Edge+80+43*I,B+22,37,15,!Worn[I]?Ash:Values[I]?Steel:Alert,Heavy,.5f);
+            }
+        }
+        const int Patches=Bag->Pieces(ERidgeItem::Patch);
+        if(Patches)
+        {
+            Glyph(Icon::Patch,Edge+215,B+6,19,Paper);
+            Type(FString::Printf(TEXT("× %d"),Patches),Edge+239,B+14,41,16,Paper);
+            KeyTag(Edge+281,B+14,22,TEXT("4"));
+        }
+        Meter(Edge,B+36,303,6,Me.Link*.01f,Health,10);
+        Meter(Edge,B+48,303,3,Ch->Vitals->Status.Stamina*.01f,Moss);
+        Glyph(Icon::Bolt,Edge,B+72,17,Moss);
+        Type(FString::FromInt(FMath::CeilToInt(Ch->Vitals->Status.Stamina)),Edge+21,B+81,54,18,Paper,Dial);
+        Glyph(Icon::Bag,Edge+93,B+70,20,Paper);
+        Type(Me.bHasPack?FString::Printf(TEXT("%.1f kg     余 %d 格"),Bag->Kg(),Bag->Capacity-Bag->Occupied()):
+            FString(TEXT("未装备背包")),Edge+124,B+81,204,16,Paper);
+        Wash(Right-87,B-46,408,168,Ghost,Opacity(Carbon,.78f));
+        {
+            const bool Cooling=Me.RushReady>S.Elapsed;
+            const bool On=Me.RushUntil>S.Elapsed;
+            const bool Tired=Ch->Vitals->Status.Stamina<FFogRunner::RushCost||Ch->Vitals->bExhausted;
+            const auto Tint=On?Moss:Cooling||Tired?Ash:Paper;
+            Glyph(Icon::Bolt,Right,B-27,18,Tint);
+            Type(On?FString::Printf(TEXT("急行   %.1f s"),Me.RushUntil-S.Elapsed):Cooling?TEXT("急行  ")+Fog::Time(Me.RushReady-S.Elapsed):
+                Tired?FString(TEXT("体力不足")):FString(TEXT("X  急行")),Right+26,B-18,130,15,Tint);
+        }
+        if(Me.bEquipped)
+        {
+            Model(FogStore::OutfitModel(FogStore::Primary,Me.Worn.Rank[FogStore::Primary],Me.Worn.RifleStyle(),Me.Worn.ViewStyle()),Right-67,B-13,55);
+            Type(Quiet?FString(TEXT("静默")):Me.ToolReady<=S.Elapsed?TEXT("Y  扫描"):Fog::Time(Me.ToolReady-S.Elapsed),Right+167,B-18,124,15,Paper,Body,1);
+            Type(FogStore::Variant(FogStore::Primary,Me.Worn.Rank[0]),Right,B+15,79,19,Ivory,Heavy);
+            Type(FString::Printf(TEXT("%02d  /  %02d"),Me.Charge,Me.Bullets()),Right+84,B+14,122,29,Me.Charge>3?Ivory:Warm,Dial);
+            KeyTag(Right+215,B+15,21,TEXT("R"));Type(TEXT("换弹"),Right+246,B+15,44,15,Paper);
+            Meter(Right,B+44,292,5,Me.Charge/float(Me.ActiveCapacity),Brass,Me.ActiveCapacity);
+            Type(Me.Charge>0?FString(FogStore::Series(Me.LoadedType).Name)+TEXT("弹"):TEXT("空匣"),Right+126,B-18,78,14,Me.Charge>0?Paper:Warm,Body,.5f);
+            if(Me.Worn.Rank[FogStore::OtherPrimary])
+            {
+                KeyTag(Right-64,B+82,20,TEXT("3"));
+                Type(TEXT("切换"),Right-39,B+82,37,14,Paper);
+            }
+        }
+        else
+        {
+            Glyph(Icon::Person,Right,B+6,23,Paper);
+            Type(TEXT("空手"),Right+34,B+17,75,19,Ivory,Heavy);
+            Type(TEXT("未装备主武器"),Right+108,B+17,183,15,Paper,Body,1);
+        }
+        Box(Right,B+65,187,35,TEXT("Tab    ")+Credit(Me.Value()),EKeys::Tab);
+        Box(Right+197,B+65,95,35,TEXT("P   暂停"),EKeys::P);
+        DirectionCue(PC,Run);
+        LineDisplay(PC,Run);
     }
-    Ink(CX-4,54,CX,49,Brass,2);
-    Ink(CX+4,54,CX,49,Brass,2);
-    Type(FString::Printf(TEXT("%03d"),FMath::RoundToInt(Heading)%360),CX-29,67,58,18,Paper,Dial,.5f);
-
-    if(Me.Worn.Rank[FogStore::Headset]>0&&S.Elapsed-Me.FootstepAt<.82f)
+    else FieldVitals(PC,Run);
+    if(PC->bCompass)
     {
-        const auto StepAngle=FMath::FindDeltaAngleDegrees(Ch->AimHeading().Yaw,(Me.HeardFrom-Ch->FootPoint()).Rotation().Yaw);
-        const TCHAR* Label=FMath::Abs(StepAngle)>135?TEXT("后方"):FMath::Abs(StepAngle)<45?
-            TEXT("前方"):StepAngle<0?TEXT("左侧"):TEXT("右侧");
-        const float U=CX+(StepAngle< -45&&StepAngle> -135?-163:StepAngle>45&&StepAngle<135?163:0);
-        Panel(U-70,85,140,29,Veil);
-        Type(FString(Label)+TEXT("   ·   脚步"),U-62,100,124,16,Paper,Body,.5f);
+        Vignette(CX,1,433,98,Opacity(Carbon,.62f));
+        const float Heading=FRotator::ClampAxis(Ch->AimHeading().Yaw+90.f);
+        static const TCHAR* Cardinal[]={TEXT("北"),TEXT("东北"),TEXT("东"),TEXT("东南"),TEXT("南"),TEXT("西南"),TEXT("西"),TEXT("西北")};
+        for(int I=-9;I<=9;++I)
+        {
+            const int Index=FMath::RoundToInt(Heading/5.f)+I;
+            const float X=CX+(Index*5.f-Heading)*4.85f;
+            const int Az=(Index+72)%72;
+            const bool Major=Az%9==0;
+            const float FadeTick=1.f-.57f*FMath::Pow(FMath::Abs(I)/9.f,2.f);
+            Panel(X,37,Major?1.6f:1,Major?9:Az%3?3:6,Opacity(Ivory,FadeTick*(Major?.93f:.62f)));
+            if(Major)Type(Cardinal[Az/9],X-41,23,82,15,Opacity(Ivory,FadeTick),Body,.5f);
+        }
+        Ink(CX-4,51,CX,47,Brass,1.6f);
+        Ink(CX+4,51,CX,47,Brass,1.6f);
+        Type(FString::Printf(TEXT("%03d"),FMath::RoundToInt(Heading)%360),CX-29,63,58,18,Ivory,EFogFace::Watch,.5f);
     }
-    const bool HasTask=S.Contract>=0;
-    Glyph(Icon::File,Right,24,22,Paper);
-    Type(HasTask?Fog::ContractInfo(S.Contract,S.Chapter).Name:TEXT("自由行动"),Right+31,36,260,20,Ivory,Heavy);
     const auto& Call=S.Watch;
     const auto& Desk=FogWatch::Desk(S.MapId);
-    const bool Optional=FogWatch::CanMark(S,PC->Voyage()->Ledger);
-    Type(HasTask?Fog::Status(S,Me):Call.bCopied?FString(TEXT("笔记已收好    /    "))+FogWatch::Note(S.MapId):
-        Optional?FString(TEXT("可选    /    "))+Desk.Name:Run->HasLoad(Me)?FString(TEXT("已可撤离")):FString(TEXT("搜索物资    /    自选路线")),
-        Right+1,68,291,16,Paper);
-    if(FogWatch::Early(S)&&S.Elapsed-Call.PreviewAt>=FogWatch::PreviewSeconds)
-        Event(Icon::Radio,FogWatch::Forecast(S),Warm);
     if(Call.bCalled&&S.Elapsed-Call.CalledAt<FogWatch::CallSeconds)
     {
         const float P=FocusedView?94.f:124.f;
-        const float Start=FocusedView?Edge:CX-224;
+        const float Start=FocusedView?Width-354:CX-224;
         const float Span=FocusedView?311.f:448.f;
         Plate(Start,P,Span,61,Opacity(Carbon,.92f),6);
         if(!FocusedView)Glyph(Icon::Radio,Start+17,P+16,26,Brass);
         const float Pad=FocusedView?13.f:61.f;
         Type(FString(Desk.Label)+TEXT("    /    17:40"),Start+Pad,P+16,Span-Pad-104,15,Warm,Heavy);
         Type(Desk.Recording,Start+Pad,P+41,Span-Pad-15,FocusedView?16:19,Ivory,Heavy);
-        Type(TEXT("M   记录"),Start+Span-112,P+16,94,14,Paper,Body,1);
+        Type(TEXT("U   任务"),Start+Span-112,P+16,94,14,Paper,Body,1);
     }
     else if(FogWatch::Early(S)&&S.Elapsed-Call.PreviewAt<FogWatch::PreviewSeconds)
     {
@@ -266,84 +364,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         Glyph(Icon::Radio,Start+18,135,21,Brass);
         Type(FString(TEXT("个人机   /   "))+FogWatch::Forecast(S),Start+51,146,290,18,Ivory,Heavy);
     }
-    const bool HoverMap=Over(Right,89,292,39);
-    Plate(Right,89,292,39,HoverMap?TabFill:Veil,6);
-    KeyTag(Right+10,108,24,TEXT("M"),HoverMap);
-    Type(S.MarkNode>=0?FString(TEXT("地图标记")):Track(S.Focus),Right+47,108,162,16,Ivory);
-    Type(FString::Printf(TEXT("%.0f m"),D),Right+209,108,68,16,Moss,Heavy,1);
-    Buttons.Add({{Right,89},{292,39},EKeys::M});
-    if(Scanning||S.bPractice)
-    {
-        Panel(Right+60,137,232,170,Veil);
-        FogMap(PC,Run,Right+63,140,226,164,false);
-    }
-    const float B=Height-122.f;
-    Wash(0,B-8,387,130,Opacity(Carbon,.74f),Ghost);
-    // Reserve the same baseline for health, cargo and the held tool.
-    const auto Health=Me.Link<=40?Alert:Ivory;
-    Glyph(Icon::Patch,Edge,B+3,23,Health);
-    Type(FString::FromInt(FMath::CeilToInt(Me.Link)),Edge+31,B+14,60,27,Health,Dial);
-    const auto& Jacket=Me.Worn.Details[FogStore::Vest];
-    if(Me.Worn.Rank[FogStore::Vest]||Me.Worn.Rank[FogStore::Helmet])
-    {
-        const int Values[]={Me.Worn.Shell(FogStore::Helmet),Jacket.Front.Left(),Jacket.Back.Left()};
-        const bool Worn[]={Me.Worn.Rank[FogStore::Helmet]>0,Jacket.Front.Rank>0,Jacket.Back.Rank>0};
-        const TCHAR* Labels[]={TEXT("盔"),TEXT("前"),TEXT("后")};
-        for(int I=0;I<3;++I)
-        {
-            Type(Labels[I],Edge+80+43*I,B+6,37,13,Ash,Body,.5f);
-            Type(Worn[I]?LexToString(Values[I]):FString(TEXT("—")),Edge+80+43*I,B+22,37,15,!Worn[I]?Ash:Values[I]?Steel:Alert,Heavy,.5f);
-        }
-    }
-    const int Patches=Bag->Pieces(ERidgeItem::Patch);
-    if(Patches)
-    {
-        Glyph(Icon::Patch,Edge+215,B+6,19,Paper);
-        Type(FString::Printf(TEXT("× %d"),Patches),Edge+239,B+14,41,16,Paper);
-        KeyTag(Edge+281,B+14,22,TEXT("4"));
-    }
-    Meter(Edge,B+36,303,6,Me.Link*.01f,Health,10);
-    Meter(Edge,B+48,303,3,Ch->Vitals->Status.Stamina*.01f,Moss);
-    Glyph(Icon::Bolt,Edge,B+72,17,Moss);
-    Type(FString::FromInt(FMath::CeilToInt(Ch->Vitals->Status.Stamina)),Edge+21,B+81,54,18,Paper,Dial);
-    Glyph(Icon::Bag,Edge+93,B+70,20,Paper);
-    Type(Me.bHasPack?FString::Printf(TEXT("%.1f kg     余 %d 格"),Bag->Kg(),Bag->Capacity-Bag->Occupied()):
-        FString(TEXT("未装备背包")),Edge+124,B+81,204,16,Paper);
-    Wash(Right-87,B-46,408,168,Ghost,Opacity(Carbon,.78f));
-    {
-        const bool Cooling=Me.RushReady>S.Elapsed;
-        const bool On=Me.RushUntil>S.Elapsed;
-        const bool Tired=Ch->Vitals->Status.Stamina<FFogRunner::RushCost||Ch->Vitals->bExhausted;
-        const auto Tint=On?Moss:Cooling||Tired?Ash:Paper;
-        Glyph(Icon::Bolt,Right,B-27,18,Tint);
-        Type(On?FString::Printf(TEXT("急行   %.1f s"),Me.RushUntil-S.Elapsed):Cooling?TEXT("急行  ")+Fog::Time(Me.RushReady-S.Elapsed):
-            Tired?FString(TEXT("体力不足")):FString(TEXT("X  急行")),Right+26,B-18,130,15,Tint);
-    }
-    if(Me.bEquipped)
-    {
-        Model(FogStore::OutfitModel(FogStore::Primary,Me.Worn.Rank[FogStore::Primary],Me.Worn.RifleStyle(),Me.Worn.ViewStyle()),Right-67,B-13,55);
-        Type(Quiet?FString(TEXT("静默")):Me.ToolReady<=S.Elapsed?TEXT("Y  扫描"):Fog::Time(Me.ToolReady-S.Elapsed),Right+167,B-18,124,15,Paper,Body,1);
-        Type(FogStore::Variant(FogStore::Primary,Me.Worn.Rank[0]),Right,B+15,79,19,Ivory,Heavy);
-        Type(FString::Printf(TEXT("%02d  /  %02d"),Me.Charge,Me.Bullets()),Right+84,B+14,122,29,Me.Charge>3?Ivory:Warm,Dial);
-        KeyTag(Right+215,B+15,21,TEXT("R"));Type(TEXT("换弹"),Right+246,B+15,44,15,Paper);
-        Meter(Right,B+44,292,5,Me.Charge/12.f,Brass,12);
-        Type(Me.Charge>0?FString(FogStore::Series(Me.LoadedType).Name)+TEXT("弹"):TEXT("空匣"),Right+126,B-18,78,14,Me.Charge>0?Paper:Warm,Body,.5f);
-        if(Me.Worn.Rank[FogStore::OtherPrimary])
-        {
-            KeyTag(Right-64,B+82,20,TEXT("3"));
-            Type(TEXT("切换"),Right-39,B+82,37,14,Paper);
-        }
-    }
-    else
-    {
-        Glyph(Icon::Person,Right,B+6,23,Paper);
-        Type(TEXT("空手"),Right+34,B+17,75,19,Ivory,Heavy);
-        Type(TEXT("未装备主武器"),Right+108,B+17,183,15,Paper,Body,1);
-    }
-    Box(Right,B+65,187,35,TEXT("Tab    ")+Credit(Me.Value()),EKeys::Tab);
-    Box(Right+197,B+65,95,35,TEXT("P   暂停"),EKeys::P);
-    DirectionCue(PC,Run);
-    LineDisplay(PC,Run);
+    const float B=CentreBottom;
     const FString Prompt=Run->Prompt();
     if(Me.Exit>=0)
     {
@@ -366,7 +387,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         if(Me.Activity!=EFogActivity::None)Meter(CX-224,B+83,448,3,1-Me.ActivityLeft/FMath::Max(Me.ActivityTime,.001f),Brass);
     }
     else if(Ch->Transit.IsClimb())Meter(CX-80,B+64,160,3,Ch->TransitAlpha(),Paper);
-    else if(!ShowLedge(Ch,B+40)&&!PC->bCaptured&&!Ch->Transit.IsBusy())
+    else if(!ShowLedge(Ch,B+40)&&Debug&&!PC->bCaptured&&!Ch->Transit.IsBusy())
     {
         Box(CX-136,B+43,144,38,TEXT("L    控制视角"),EKeys::L);
         Box(CX+16,B+43,119,38,TEXT("F1   操作"),EKeys::F1);

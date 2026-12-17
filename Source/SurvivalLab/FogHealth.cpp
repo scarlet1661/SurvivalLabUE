@@ -1,0 +1,358 @@
+#include "RidgeController.h"
+#include "RidgeCharacter.h"
+#include "RidgeSession.h"
+#include "FogRun.h"
+#include "FogStyle.h"
+#include "FogInk.h"
+
+namespace
+{
+    using BodyRegion=FFogBodyState;
+    struct FMarker
+    {
+        int32 Id;
+        FVector2D Dot;
+        float Width,Height,Ideal,Top;
+        bool OnRight;
+        float X=0;
+    };
+
+    // Work in display space after the character has rotated. Keep the vertical
+    // order of each side's joints, including when a knee moves above a hip.
+    void Spread(TArray<FMarker,TInlineAllocator<9>>& Markers,bool Right,float First,float Last)
+    {
+        TArray<int,TInlineAllocator<9>> Side;
+        for(int I=0;I<Markers.Num();++I)if(Markers[I].OnRight==Right)Side.Add(I);
+        Side.Sort([&](int A,int B)
+        {
+            if(Markers[A].Dot.Y!=Markers[B].Dot.Y)return Markers[A].Dot.Y<Markers[B].Dot.Y;
+            return Markers[A].Id<Markers[B].Id;
+        });
+        float At=First;
+        for(int I:Side)
+        {
+            auto& M=Markers[I];
+            M.Top=FMath::Max(At,M.Ideal);
+            At=M.Top+M.Height+7.f;
+        }
+        // Share displacement across overlapping neighbours instead of pushing
+        // every lower tag all the way down when the subject lies horizontally.
+        for(int Pass=0;Pass<3;++Pass)
+        {
+            At=Last;
+            for(int I=Side.Num()-1;I>=0;--I)
+            {
+                auto& M=Markers[Side[I]];
+                const float Room=At-M.Height;
+                M.Top=FMath::Min(M.Top,Room);
+                if(I>0)
+                {
+                    auto& P=Markers[Side[I-1]];
+                    const float Gap=P.Top+P.Height+7.f;
+                    if(Gap>=M.Top-.1f)
+                    {
+                        const float Delta=FMath::Max(0.f,M.Top-M.Ideal)*.44f;
+                        P.Top-=Delta;M.Top-=Delta;
+                    }
+                }
+                At=M.Top-7.f;
+            }
+            At=First;
+            for(int I:Side)
+            {
+                auto& M=Markers[I];
+                M.Top=FMath::Max(At,M.Top);
+                At=M.Top+M.Height+7.f;
+            }
+        }
+    }
+}
+
+void ARidgeHUD::HealthView(ARidgeController* PC,AFogRun* Run,float X,float T)
+{
+    using namespace FogStyle;
+    using namespace FogStore;
+    using B=FFogBodyState;
+    const auto& W=Run->Player();
+    const auto& State=W.Condition;
+    const auto& Outfit=W.Worn;
+    const float A=X+19,CX=X+438,CY=T+285,R=X+881;
+    const FLinearColor Dry(.51f,.608f,.582f),FogTone(.038f,.05f,.047f);
+    const FLinearColor DeepField(.006f,.009f,.009f),Orange(.955f,.657f,.345f);
+    Buttons.Add({{A,T},{842,580},EKeys::F12});
+    Wash(A,T,1259,580,DeepField,Carbon,true);
+    Vignette(CX,CY,417,284,Opacity(FogTone,.96f));
+    Vignette(CX,CY+182,210,89,Opacity(DeepField,.57f));
+    for(int I=0;I<30;++I)for(int J=0;J<19;++J)
+    {
+        const float PX=A+13+I*28,PY=T+40+J*28;
+        if(I%5==2&&J%5==1)
+        {
+            Panel(PX-2,PY,6,1,Opacity(Dry,.09f));Panel(PX,PY-2,1,6,Opacity(Dry,.09f));
+        }
+        else Panel(PX,PY,1.5f,1.5f,Opacity(Dry,.059f));
+    }
+    Type(W.Body->IsSilver()?TEXT("SILVER H"):TEXT("行动员    /    06"),A+12,T+20,172,16,Paper,Heavy);
+    Type(FString::Printf(TEXT("%.1f kg"),W.WornMass()),A+141,T+20,88,17,Ash,Dial);
+    float Loss=0.f;
+    for(const auto& Affected:State.Injuries)Loss+=Affected.Bleed+(Affected.Exposure>=36?.062f:0.f);
+    if(Loss>0)
+    {
+        Glyph(Icon::Pulse,R-203,T+8,24,Alert);
+        Type(FString::Printf(TEXT("持续流失   %.2f / s"),FMath::Min(Loss,1.88f)),R-173,T+20,148,17,Alert,Heavy,1);
+    }
+    FVector2D Anchor[WearSlots]{};
+    OutfitSubject(PC,CX,CY,720,Anchor);
+    Glyph(Icon::Mouse,CX-104,T+548,20,PC->bFitDrag?Warm:Ash);
+    Type(TEXT("拖动旋转     /     Home  复位"),CX-76,T+559,196,15,Ash);
+    HealthSupply(PC,Run,R,T);
+    if(RegionPins.Num()!=B::Count||RegionJoints.Num()!=12||LivePins.Num()!=Slots||LiveSpan<=0)return;
+    const bool Ready=!PC->bFitDrag;
+    // Draw the equipment at the head/chest callout. Keep the condition of an
+    // empty slot legible without putting an empty equipment tile on the actor.
+    auto Section=[](int I){return I==B::Head?Helmet:I==B::Thorax?Vest:INDEX_NONE;};
+    const int Focus=FMath::Clamp(PC->CareSite,0,int(B::Count)-1);
+    TArray<FMarker,TInlineAllocator<9>> Marks;
+    // When the feet and head separate horizontally, use the empty space above
+    // and below the body. This also keeps the connector off the opposite leg.
+    const bool Wide=bRegionsHorizontal;
+    const bool HeadRight=RegionPins[B::Head].X>CX+58;
+    for(int I=0;I<B::Count;++I)
+    {
+        const int Slot=Section(I);
+        const bool GearOn=Slot>=0&&Outfit.Rank[Slot]>0;
+        const bool Pair=I>=B::ArmL;
+        const int Mate=Pair?B::ArmL+((I-B::ArmL)^1):I;
+        const auto& Dot=RegionPins[I];
+        bool Right=Pair?Dot.X>RegionPins[Mate].X||(Dot.X==RegionPins[Mate].X&&I>Mate):
+            I==B::Thorax?!HeadRight:HeadRight;
+        if(Wide)Right=Pair?Dot.Y>RegionPins[Mate].Y||(Dot.Y==RegionPins[Mate].Y&&I>Mate):I==B::Thorax;
+        const float Tall=GearOn?(I==B::Head?90.f:111.f):48.f;
+        const float Span=GearOn?183.f:Wide?132.f:142.f;
+        const float Lift=I==B::Head?(W.Body->Pose.Prone>.55f?-91.f:-24.f):I==B::Thorax?-30.f:I==B::Abdomen?24.f:I>=B::ShinL?6.f:-4.f;
+        Marks.Add({I,Dot,Span,Tall,float(Dot.Y)+Lift-25,0,Right});
+    }
+    if(!Wide)
+    {
+        Spread(Marks,false,T+44,T+531);
+        Spread(Marks,true,T+44,T+531);
+        for(auto& M:Marks)
+        {
+            const float Dir=M.OnRight?1.f:-1.f;
+            float Reach=float((M.Dot.X-CX)*Dir)+85.f;
+            for(const auto Point:RegionPins)
+                if(Point.Y>=M.Top-18&&Point.Y<=M.Top+M.Height+18)Reach=FMath::Max(Reach,float((Point.X-CX)*Dir)+32.f);
+            for(const auto Point:RegionJoints)
+                if(Point.Y>=M.Top-26&&Point.Y<=M.Top+M.Height+26)Reach=FMath::Max(Reach,float((Point.X-CX)*Dir)+41.f);
+            const float Offset=FMath::Clamp(Reach,M.Height>50?146.f:135.f,407.f-M.Width);
+            M.X=CX+Dir*Offset-(M.OnRight?0:M.Width);
+        }
+    }
+    else
+    {
+        for(int Row=0;Row<2;++Row)
+        {
+            TArray<int,TInlineAllocator<5>> Strip;
+            for(const auto& M:Marks)if(int(M.OnRight)==Row)Strip.Add(M.Id);
+            Strip.Sort([&](int I,int J){return Marks[I].Dot.X<Marks[J].Dot.X;});
+            float NearX=A+13;
+            for(int I:Strip)
+            {
+                auto& M=Marks[I];
+                M.Top=T+(Row?416.f:140.f-M.Height);
+                M.X=FMath::Max(NearX,float(M.Dot.X)-M.Width*.5f);
+                NearX=M.X+M.Width+15;
+            }
+            float FarX=R-31;
+            for(int I=Strip.Num()-1;I>=0;--I)
+            {
+                auto& M=Marks[Strip[I]];
+                M.X=FMath::Min(M.X,FarX-M.Width);
+                FarX=M.X-15;
+            }
+            NearX=A+9;
+            for(int I:Strip)
+            {
+                auto& M=Marks[I];
+                M.X=FMath::Max(NearX,M.X);NearX=M.X+M.Width+15;
+            }
+        }
+        for(auto& M:Marks)M.OnRight=M.Dot.X<=M.X+M.Width*.5f;
+    }
+    FogInk::FFieldInk Stroke(*this,*Canvas);
+    auto Ring=[&](FVector2D Loc,float Radius,FLinearColor Tone,float Thickness)
+    {
+        for(int I=0;I<20;++I)
+        {
+            const float Angle=UE_TWO_PI*.05f*I,End=Angle+UE_TWO_PI*.05f;
+            Stroke.Line(Loc.X+FMath::Cos(Angle)*Radius,Loc.Y+FMath::Sin(Angle)*Radius,
+                        Loc.X+FMath::Cos(End)*Radius,Loc.Y+FMath::Sin(End)*Radius,Tone,Thickness);
+        }
+    };
+    // The dot is the exact projected joint. A separate large, transparent
+    // target keeps a mouse press usable even on a narrow shin or sleeve.
+    auto Target=[&](const FVector2D& Pos,int Id,double Size)
+    {
+        Buttons.Add({Pos-FVector2D(Size*.5,Size*.5),{Size,Size},EKeys::F11,Id});
+    };
+    for(const auto& Label:Marks)Target(Label.Dot,Label.Id,Label.Id<B::ArmL?42.:31.);
+    for(int Side=0;Side<2;++Side)for(int J=0;J<4;++J)
+    {
+        const int K=6*Side+(J<2?J:J+1);
+        for(int I=0;I<=5;++I)
+            Target(FMath::Lerp(RegionJoints[K],RegionJoints[K+1],I*.2),Side+(J<2?B::ArmL:J==2?B::ThighL:B::ShinL),28.);
+    }
+    // One shared hit test for highlighting, selection and click-vs-turn.
+    int Hover=INDEX_NONE;
+    double Nearest=DBL_MAX;
+    if(Ready)for(const auto& Btn:Buttons)if(Btn.Key==EKeys::F11&&Over(Btn.P.X,Btn.P.Y,Btn.Size.X,Btn.Size.Y))
+    {
+        const double Dist=(Btn.P+Btn.Size*.5-CursorPos).SizeSquared();
+        if(Dist<Nearest){Nearest=Dist;Hover=Btn.Index;}
+    }
+    for(int Pass=0;Pass<2;++Pass)for(const auto& M:Marks)
+    {
+        const int Site=M.Id;
+        const bool Active=Site==Focus;
+        if(Active!=(Pass==1))continue;
+        const auto& Injury=State.Injuries[Site];
+        const bool Hurt=Injury.Present();
+        const bool Serious=Injury.Major>0||Injury.Disabled();
+        const int Slot=Section(Site);
+        const int Rank=Slot>=0?Outfit.Rank[Slot]:0;
+        const bool ShowGear=Rank>0;
+        const float Dir=M.OnRight?1.f:-1.f;
+        const float LeftX=M.X,EndX=LeftX+(M.OnRight?0:M.Width);
+        const float Y=M.Top,Base=Y+26;
+        const bool Hot=Ready&&(Hover==Site||Over(LeftX,Y,M.Width,M.Height));
+        const auto Accent=Serious?Alert:Active?Orange:Hurt?Warm:Hot?Ivory:Dry;
+        const auto Ink=Opacity(Accent,Active||Hot?1.f:Hurt?.86f:.56f);
+        const float Rad=Active||Hot?7.f:Hurt?5.3f:3.8f;
+        Buttons.Add({{LeftX,Y},{M.Width,ShowGear?42.f:M.Height},EKeys::F9,Site});
+        if(Active||Hot)
+        {
+            const auto Tone=Active?Brass:Dry;
+            Wash(LeftX,Y-2,M.Width,M.Height+4,Opacity(Tone,M.OnRight?.13f:.008f),Opacity(Tone,M.OnRight?.008f:.13f));
+        }
+        const float ElbowX=EndX-Dir*(Wide?6.f:19.f);
+        const FVector2D Start=M.Dot+(FVector2D(ElbowX,Base)-M.Dot).GetSafeNormal()*(Rad+2);
+        const float Thick=Active||Hot?1.65f:1.f;
+        Stroke.Line(Start.X,Start.Y,ElbowX,Base,Ink,Thick);
+        Stroke.Line(ElbowX,Base,EndX,Base,Ink,Thick);
+        Stroke.Line(EndX,Base,EndX+M.Width*Dir,Base,Opacity(Ink,Active||Hot?.80f:.28f),1);
+        Ring(M.Dot,Rad+1,Opacity(DeepField,.94f),2.9f);
+        Ring(M.Dot,Rad,Accent,Active||Hot?2.1f:1.45f);
+        if(Hurt||Active||Hot)Panel(M.Dot.X-1.5f,M.Dot.Y-1.5f,3,3,Accent);
+        Type(B::Name(Site),LeftX+6,Y+12,M.Width-12,Active||Hot?20:18,Active||Hot?Ivory:Hurt?Paper:Dry,Heavy,M.OnRight?0.f:1.f);
+        const float StartBar=M.OnRight?LeftX+M.Width-69:LeftX+6;
+        Meter(StartBar,Y+11,61,4,1.f-.01f*Injury.Harm,Hurt?Accent:Moss,5);
+        if(Hurt)Type(Injury.StateText(),LeftX+6,Y+39,M.Width-12,15,Serious?Alert:Warm,Heavy,M.OnRight?0.f:1.f);
+        else if(Active)Type(TEXT("正常"),LeftX+6,Y+39,M.Width-12,14,Moss,Body,M.OnRight?0.f:1.f);
+        if(!ShowGear)continue;
+        const int Item=Kind(Slot,Rank);
+        const auto& Spec=Outfit.Details[Slot];
+        const float TopY=Y+((Hurt||Active)?49:31);
+        const float MX=M.OnRight?LeftX+3:LeftX+M.Width-48;
+        const float TX=M.OnRight?LeftX+54:LeftX+2;
+        const float BoxH=Slot==Vest?60.f:40.f;
+        Buttons.Add({{LeftX,TopY-2},{M.Width,BoxH},EKeys::F8,Slot});
+        if(Ready&&Over(LeftX,TopY-2,M.Width,BoxH))Panel(LeftX,TopY-2,M.Width,BoxH,Opacity(Moss,.11f));
+        Model(FogStore::Model(Item),MX,TopY-3,44);
+        Type(FogStore::Label(Item),TX,TopY+7,126,15,Paper,Heavy,M.OnRight?0.f:1.f);
+        const int Max=Endurance(Item);
+        Type(FString::Printf(TEXT("%d 级    %d / %d"),Effective(Item,Spec.Wear),Max-Spec.Wear,Max),TX,TopY+29,126,15,
+            Spec.Wear>=Max?Alert:Spec.Wear*2>=Max?Warm:Ash,Body,M.OnRight?0.f:1.f);
+        if(Slot==Vest)
+        {
+            auto Part=[&](const FFogInsert& P,const TCHAR* Prefix)
+            {return FString(Prefix)+(P.Rank?FString::Printf(TEXT(" %d级  %d"),Effective(PlateKind(P.Rank),P.Wear),P.Left()):TEXT(" 空"));};
+            Type(Part(Spec.Front,TEXT("前板"))+TEXT("    ")+Part(Spec.Back,TEXT("后板")),LeftX+4,TopY+51,M.Width-8,14,Ash,Body,M.OnRight?0.f:1.f);
+        }
+    }
+    Stroke.Render();
+}
+
+void ARidgeHUD::HealthSupply(ARidgeController* PC,AFogRun* Run,float R,float T)
+{
+    using namespace FogStyle;
+    using namespace FogStore;
+    using B=FFogBodyState;
+    const auto& W=Run->Player();
+    const auto& State=W.Condition;
+    const auto& V=W.Body->Vitals->Status;
+    const auto& Uniform=W.Worn;
+    const int Site=FMath::Clamp(PC->CareSite,0,int(B::Count)-1);
+    const auto& Injury=State.Injuries[Site];
+    const auto Amber=FLinearColor(.97f,.68f,.35f);
+    Panel(R-15,T+4,1,574,Rule);
+    Type(B::Name(Site),R,T+18,114,28,Ivory,Heavy);
+    Type(Injury.StateText(),R+115,T+18,281,17,Injury.Present()?Warm:Moss,Heavy,1);
+    Type(FString::Printf(TEXT("受损  %d      骨损  %d      疼痛  %d      肿胀  %d      暴露  %d"),
+         Injury.Harm,Injury.Breaks,int(Injury.Pain),int(Injury.Swelling),int(Injury.Exposure)),R+2,T+52,395,15,Ash);
+    Meter(R+1,T+68,394,4,1.f-Injury.Harm*.01f,Injury.Disabled()?Alert:Injury.Present()?Warm:Moss);
+    const float Values[]={W.Link,V.Stamina,V.Hydration,State.Food,State.PainLevel(),State.Stress};
+    const TCHAR* Names[]={TEXT("健康"),TEXT("体力"),TEXT("水分"),TEXT("饱腹"),TEXT("疼痛"),TEXT("紧张")};
+    for(int I=0;I<6;++I)
+    {
+        const float X=R+136*(I%3),Y=T+97+41*(I/3);
+        const bool Warn=I<4?Values[I]<27:Values[I]>65;
+        Type(Names[I],X+3,Y,60,16,Paper);
+        Type(LexToString(FMath::RoundToInt(Values[I])),X+58,Y-1,61,23,Warn?Alert:Ivory,EFogFace::Watch,1);
+        Meter(X+3,Y+14,116,2,Values[I]*.01f,Warn?Alert:I>=4?Warm:I==2?Steel:Moss);
+    }
+    FString Timers;
+    auto Append=[&](const TCHAR* Word,float Seconds)
+    {
+        if(Seconds>0)Timers+=FString::Printf(TEXT("%s %ds    "),Word,FMath::CeilToInt(Seconds));
+    };
+    Append(TEXT("镇痛"),State.Analgesia);Append(TEXT("抑菌"),State.Guard);Append(TEXT("提振"),State.Boost);
+    Append(TEXT("乏力"),State.Nausea);Append(TEXT("缓压"),State.Smoke);
+    Type(Timers.IsEmpty()?FString::Printf(TEXT("心率   %d BPM      持枪耐力   %d"),FMath::RoundToInt(State.Beat),FMath::RoundToInt(State.Hold)):Timers,
+        R+3,T+174,391,15,Timers.IsEmpty()?Ash:Moss);
+    Type(TEXT("随身补给"),R+3,T+209,170,18,Ivory,Heavy);
+    const bool Ready=W.Count(0)>W.ProtectedCount(0)&&W.Count(2)>W.ProtectedCount(2);
+    Box(R+239,T+191,157,35,TEXT("X    制急救包"),EKeys::X,Ready);
+    constexpr int Items[]={Patch,FogStore::Water,CareGauze,CareSeal,CareBrace,CareRelief,CareAntibiotic,CareTonic,CareRation,CareSpirit,CareTobacco};
+    const int Selected=PC->CarePick;
+    int Shown=0;
+    for(int K:Items)
+    {
+        const int Count=W.AvailableCare(K);
+        if(!Count&&K!=Selected)continue;
+        const float X=R+(Shown%6)*67,Y=T+232+(Shown/6)*77;
+        ++Shown;
+        const bool Hot=Over(X,Y,62,73),On=K==Selected;
+        const bool Usable=W.CanUseCare(K,Site)||W.CanUseCare(K,Site,true);
+        if(Hot||On)Wash(X,Y,62,73,Opacity(Brass,.04f),Opacity(Brass,Hot?.29f:.20f),true);
+        if(On||Usable)Panel(X+1,Y+71,60,On?2:1,On?Amber:Moss);
+        Model(FogStore::Model(K),X+5,Y+1,48);
+        Type(FogStore::Label(K),X+1,Y+59,60,14,On?Ivory:Usable?Paper:Ash,On?Heavy:Body,.5f);
+        Type(LexToString(Count),X+43,Y+37,16,16,Count?Ivory:Warm,Dial,1);
+        Buttons.Add({{X,Y},{62,73},EKeys::F10,K});
+    }
+    if(Shown<7)
+    {
+        if(W.LastFamily>=0)
+        {
+            Type(FString::Printf(TEXT("上次受击   %s    /    %s    /    %s"),ZoneName(EFogZone(W.LastZone)),
+                Series(W.LastFamily).Name,W.LastStopped?W.bLastThrough?TEXT("穿透"):TEXT("防护生效"):TEXT("无减免")),
+                R+3,T+335,394,15,Paper,Heavy);
+            Type(FString::Printf(TEXT("健康 −%d      防具减免 %d"),W.LastDamage,W.LastStopped),R+3,T+361,394,15,Warm);
+        }
+        else Type(Ready?TEXT("可用线轴与电芯制作急救包"):TEXT("制作需要纤维线轴和旧式电芯各一件"),R+3,T+342,392,15,Ash);
+    }
+    Panel(R+1,T+389,395,1,Rule);
+    const bool Has=W.AvailableCare(Selected)>0;
+    const bool Can=W.CanUseCare(Selected,Site);
+    const bool Clean=Selected==CareSpirit;
+    const FString Detail=IsCare(Selected)?Product(Selected).Effect:Selected==FogStore::Water?TEXT("补充水分与体力"):TEXT("处理一处伤情并恢复健康，失能保留");
+    Type(Detail,R+3,T+413,394,16,Paper,Heavy);
+    const float Took=(Selected==Patch?1.5f:Selected==FogStore::Water?.83f:Product(Selected).Time)*(Uniform.Pouches.Contains(Selected)?.83f:1.f);
+    const FString Info=!Has?TEXT("未携带"):!Can?TEXT("当前状态不适用"):
+        FString::Printf(TEXT("%s    %.1f s    受击中断"),Uniform.Pouches.Contains(Selected)?TEXT("快取"):TEXT("背包"),Took);
+    Type(Info,R+3,T+440,394,15,Can?Moss:Ash);
+    Box(R,T+463,Clean?240:396,45,FString(TEXT("Enter   "))+ (IsCare(Selected)?Product(Selected).Action:Selected==FogStore::Water?TEXT("饮用"):TEXT("使用急救包")),EKeys::Enter,Can);
+    if(Clean)Box(R+248,T+463,148,45,TEXT("Y   清理"),EKeys::Y,W.CanUseCare(CareSpirit,Site,true));
+    Box(R,T+520,193,48,TEXT("4    紧急处理"),EKeys::Four);
+    Box(R+201,T+520,195,48,TEXT("T    补水"),EKeys::T);
+}

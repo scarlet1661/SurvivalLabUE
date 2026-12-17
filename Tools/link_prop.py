@@ -190,6 +190,7 @@ def body_style(index):
     assert abs(max(v.x for ps,*_ in planes for v in ps)-tip)<.001
 
 from field_optics import styles, open_view, far_view
+from field_variants import model_character
 # Space the marks in proportion to the revised courier mesh. Keep the small
 # highlights, inner rim and outer shell together when baking the silhouette.
 def draw_fitted(draw):
@@ -214,6 +215,7 @@ for suffix,draw in styles:
 for index,label in enumerate(('FieldLoan','LineLink','HillShade','TideStone')):
     for suffix,draw in (styles if index else styles[:1]):
         body_style(index)
+        model_character(index,solid)
         draw_fitted(draw)
         export('SM_'+label+suffix)
 clipblock(1)

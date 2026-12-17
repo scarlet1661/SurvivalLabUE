@@ -163,6 +163,9 @@ public:
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Slung;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> SlungMagazine;
     int32 SlungModel=INDEX_NONE,SlungLoad=INDEX_NONE;
+    int32 LayerStamp=0;
+    UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMeshComponent>> HeldLayers;
+    UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMeshComponent>> OtherLayers;
     void DressOutfit(const struct FFogEquipment& Outfit,bool Preview=false,int32 OtherSupply=INDEX_NONE);
     void ClearSlung();
     void Dress(int32 Code,bool Preview=false);
@@ -179,6 +182,7 @@ public:
     float ActionMix=0,ActionDistance=0,LastCast=-10;
     FVector ActionOffset=FVector::ZeroVector;
     float LastFieldSend=-10.f,RushRemaining=0.f;
+    float FieldMotionScale=1.f,FieldRaiseScale=1.f,FieldFatigue=0.f;
     float FreeBlend=0;
     float CameraZ=154;
     float EyeHeightOffset=0;

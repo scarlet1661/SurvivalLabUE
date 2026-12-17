@@ -80,7 +80,7 @@ void ARidgeController::DisplayBench()
         {
         case 0:
             if(!Check(Page==EFogPage::Depot&&V->Slot<0&&V->Ledger.Revision==0&&!bCaptured,TEXT("fresh isolated desktop-free display proof")))return;
-            if(!Check(H->DispatchFont&&H->Symbols&&H->RidgePlan&&H->BasinPlan&&H->RackSurface&&H->CloseSurface&&H->Rack&&H->Samples.Num()==83&&UE_ARRAY_COUNT(Dispatch::Names)==83&&H->Views.Num()==4&&H->DetailLens,TEXT("all cooked display assets resolved")))return;
+            if(!Check(H->DispatchFont&&H->Symbols&&H->RidgePlan&&H->BasinPlan&&H->RackSurface&&H->CloseSurface&&H->Rack&&H->Samples.Num()==105&&UE_ARRAY_COUNT(Dispatch::Names)==105&&H->Views.Num()==4&&H->DetailLens,TEXT("all cooked display assets resolved")))return;
             for(auto* Key:{TEXT("fasten"),TEXT("loosen"),TEXT("clasp"),TEXT("place")})
                 if(!Check(Ch->Sounds.FindRef(Key)!=nullptr,TEXT("live outfit foley ")+FString(Key)))return;
             for(int I=-1;I<H->Views.Num();++I)
@@ -89,7 +89,7 @@ void ARidgeController::DisplayBench()
                 TArray<FColor> Pixels;
                 if(!Check(Target&&Target->GameThread_GetRenderTargetResource()->ReadPixels(Pixels)&&Pixels.Num()==Target->SizeX*Target->SizeY,TEXT("capture readable")))return;
                 const int N=I<0?Dispatch::Side:1;
-                for(int A=0;A<(I<0?43:1);++A)
+                for(int A=0;A<(I<0?H->Samples.Num():1);++A)
                 {
                     const int W=Target->SizeX/N,D=Target->SizeY/N;
                     int Min=255,Max=0,Edges=0;
@@ -259,7 +259,9 @@ void ARidgeController::DisplayBench()
             TEXT("no equipment operations before searching")))return;
         MessageEnd=0;Advance();break;
     case 1:Frame(Empty(),TEXT("ui-09-empty"));break;
-    case 2:if(Click(EKeys::M))Advance();break;
+    case 2:
+        if(!Check(Page==EFogPage::Field&&!H->Buttons.ContainsByPredicate([](const auto& B){return B.Key==EKeys::M;}),TEXT("minimal field leaves M as a keyboard shortcut")))return;
+        Press(EKeys::M);Advance();break;
     case 3:Frame(Page==EFogPage::District&&UGameplayStatics::IsGamePaused(this),TEXT("ui-10-chart"));break;
     case 4:if(Click(EKeys::F8,Fog::East))Advance();break;
     case 5:
@@ -499,7 +501,9 @@ void ARidgeController::DisplayBench()
             Ch->Pose.Reach==0,TEXT("pose withdraws smoothly and the other glove receives the prop")))return;
         Press(EKeys::N);Advance();break;
     case 29:if(Elapsed<.45f)return;Frame(Ch->View==ERidgeCamera::Eye&&!Ch->bActionView&&Ch->ActionDistance<.01f&&Ch->Pose.bFirst,TEXT("ui-18-carry"));break;
-    case 30:if(Click(EKeys::Tab))Advance();break;
+    case 30:
+        if(!Check(Page==EFogPage::Field&&!H->Buttons.ContainsByPredicate([](const auto& B){return B.Key==EKeys::Tab;}),TEXT("minimal field leaves Tab as a keyboard shortcut")))return;
+        Press(EKeys::Tab);Advance();break;
     case 31:Frame(Page==EFogPage::Inventory,TEXT("ui-19-bag"));break;
     case 32:
     {
@@ -534,7 +538,9 @@ void ARidgeController::DisplayBench()
     case 455:
         if(!Check(Page==EFogPage::Inventory&&!bItemInfo&&H->QuickWidth>0,TEXT("return from health to the bag")))return;
         if(Click(EKeys::Tab))Advance(33);break;
-    case 33:if(Click(EKeys::P))Advance();break;
+    case 33:
+        if(!Check(Page==EFogPage::Field&&!H->Buttons.ContainsByPredicate([](const auto& B){return B.Key==EKeys::P;}),TEXT("minimal field leaves P as a keyboard shortcut")))return;
+        Press(EKeys::P);Advance();break;
     case 34:Frame(Page==EFogPage::Pause,TEXT("ui-20-pause"));break;
     case 35:if(Click(EKeys::F1))Advance();break;
     case 36:Frame(Page==EFogPage::Instructions,TEXT("ui-21-guide"));break;

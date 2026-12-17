@@ -109,7 +109,7 @@ bool AFogRun::TakeTile(int32 Id,const FFogTile& From,const FFogTile* Destination
         {Notify(0,TEXT("超过背包负重，物品仍在原位。"));return false;}
     }
     else if(Wear&&!IsGear(K)){Notify(0,TEXT("不匹配的穿戴栏位。"));return false;}
-    else if(Quick&&(!(IsMag(K)||IsBox(K))||(Pocket>=0?!W.Worn.PocketFits(K,Pocket):!FFogEquipment(W.Worn).PutPocket(K))))
+    else if(Quick&&(!PocketItem(K)||(Pocket>=0?!W.Worn.PocketFits(K,Pocket):!FFogEquipment(W.Worn).PutPocket(K))))
     {Notify(0,TEXT("快取区放不下，物品仍在原位。"));return false;}
     bool Taken=false;
     if(K<Fog::Slots)Taken=Destination&&TakeOne(W,K);

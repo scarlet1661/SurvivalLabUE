@@ -38,6 +38,7 @@ void ARidgeController::BeginPlay()
     Reactivate=FCoreDelegates::ApplicationHasReactivatedDelegate.AddUObject(this,&ARidgeController::RegainFocus);
     SetCapture(false);
     RestoreAppearance();
+    CompassSetting(false);
     if(auto* V=Voyage())
     {
         Sensitivity=V->Sensitivity;Volume=V->Volume;
@@ -74,6 +75,65 @@ FString ARidgeController::AppearanceFile()const
     }
     return Root/TEXT("Config/FoglineAppearance.ini");
 }
+bool ARidgeController::DebugField()const
+{
+#if UE_BUILD_SHIPPING
+    return false;
+#else
+    return FParse::Param(FCommandLine::Get(),TEXT("FogDebugHUD"));
+#endif
+}
+
+void ARidgeController::MapDoubleTap()
+{
+    if(Page!=EFogPage::Field||!InFog())return;
+    const double Now=GetWorld()->GetRealTimeSeconds();
+    if(Now-OverviewFirst<=.38&&Now>=OverviewFirst)
+    {
+        OverviewEnd=Now<OverviewEnd?-1.:Now+6.;
+        OverviewFirst=-1.;
+    }
+    else OverviewFirst=Now;
+}
+
+bool ARidgeController::OverviewVisible()const
+{
+    return Page==EFogPage::Field&&GetWorld()->GetRealTimeSeconds()<OverviewEnd;
+}
+
+void ARidgeController::CompassSetting(bool Toggle)
+{
+    if(!IsLocalController()||GetNetMode()!=NM_Standalone)return;
+    const FString Base=AppearanceFile();
+    if(Base.IsEmpty())return;
+    // A dedicated sidecar avoids rewriting unrelated appearance settings.
+    const FString Path=FPaths::ChangeExtension(Base,TEXT("hud.ini"));
+    auto Read=[&Path](bool& Compass)
+    {
+        FConfigFile File;
+        File.Read(Path);
+        return File.GetBool(TEXT("Display"),TEXT("Compass"),Compass);
+    };
+    if(!Toggle)
+    {
+        if(FPaths::FileExists(Path)&&!Read(bCompass))
+            UE_LOG(LogTemp,Warning,TEXT("Could not read compass selection"));
+        return;
+    }
+    bCompass=!bCompass;
+    FConfigFile File;
+    File.SetBool(TEXT("Display"),TEXT("Compass"),bCompass);
+    FString Contents;
+    File.WriteToString(Contents);
+    bool Check=!bCompass;
+    if(Contents.IsEmpty()||!FFileHelper::SaveStringToFile(Contents,*Path,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)||
+       !Read(Check)||Check!=bCompass)
+    {
+        Notice(TEXT("指南针已切换，本次设置未能保存。"));
+        UE_LOG(LogTemp,Warning,TEXT("Failed to save compass selection"));
+    }
+}
+
 void ARidgeController::RestoreAppearance()
 {
     if(GetNetMode()!=NM_Standalone||!IsLocalController()||!Runner())return;
@@ -177,6 +237,7 @@ void ARidgeController::ResetHeld()
     if(auto* H=Cast<ARidgeHUD>(GetHUD()))H->CancelDrag();
     bFitDrag=false;
     bSprintLock=bTapSprint=bWDown=false;Forward=Side=0;LastW=-1;
+    if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().Runners.IsEmpty())Run->Player().CountView.Stop();
     MouseAccum=FVector2D::ZeroVector;Held.Reset();bMouseSpace=false;
     if(auto* Ch=Runner())
     {
@@ -307,6 +368,8 @@ void ARidgeController::KeyUp(FKey K)
     }
     if(K==EKeys::LeftMouseButton&&bMouseSpace){bMouseSpace=false;KeyUp(EKeys::SpaceBar);}
     Held.Remove(K);
+    if((K==EKeys::J||K==EKeys::LeftMouseButton)&&!Held.Contains(EKeys::J)&&!Held.Contains(EKeys::LeftMouseButton))
+        if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().Runners.IsEmpty())Run->Player().CountView.Stop();
     if((K==EKeys::K||K==EKeys::RightMouseButton||K==EKeys::MiddleMouseButton)&&Fog()&&Runner())
         SyncFieldAim();
     if(K==EKeys::W){bTapSprint=bWDown=false;}

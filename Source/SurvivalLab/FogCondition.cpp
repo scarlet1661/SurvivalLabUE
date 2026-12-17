@@ -59,8 +59,11 @@ namespace FogStore
             const int N=Endurance(K);
             return FString::Printf(TEXT("%d 级   ·   耐久 %d / %d"),Effective(K,Spec.Wear),N-Spec.Wear,N);
         }
+        if(IsCare(K))return Product(K).Effect;
+        if(IsFitting(K))return PieceEffect((K-Fittings)/2,(K-Fittings)%2+1);
+        if(IsSidearm(K))return TEXT("船上收藏    /    可放入武器柜抽屉");
         if(IsLens(K))return SightDetail(K-Lenses+1);
-        if(IsGear(K)&&SlotOf(K)==Primary)return FString(ModName(Spec.Mod))+TEXT("   /   ")+SightName(Spec.Sight);
+        if(IsGear(K)&&SlotOf(K)==Primary)return FString::Printf(TEXT("%s   /   %s    ·    改件 %d"),*GearLabel(Primary,GradeOf(K)),SightName(Spec.Sight),int(!!Spec.Mod)+int(!!Spec.Grip)+int(!!Spec.Guard)+int(!!Spec.Butt));
         if((IsMag(K)||IsBox(K))&&Rounds(K))
         {
             const auto& S=Series(Family(K));
@@ -90,7 +93,7 @@ namespace FogStore
         for(int I=0;I<Items.Num();++I)if(I!=Skip&&Items[I].Kind==K)
         {
             const auto& Piece=Items[I].State;
-            const int Score=Piece.Front.Left()+Piece.Back.Left()-Piece.Wear+int(Piece.Mod!=0)+Piece.Sight;
+            const int Score=Piece.Front.Left()+Piece.Back.Left()-Piece.Wear+int(Piece.Mod!=0)+int(!!Piece.Butt)+int(!!Piece.Grip)+int(!!Piece.Guard)+Piece.Sight;
             if(Score>Best){Spec=Piece;Best=Score;}
         }
         return Spec;
@@ -121,12 +124,14 @@ bool FFogSpec::Valid(int32 K)const
 {
     using namespace FogStore;
     if(K<0||K>=Kinds||Wear<0||Wear>Endurance(K)||Mod<0||Mod>2||Sight<0||Sight>2||!Front.Valid()||!Back.Valid())return false;
-    if((Mod||Sight)&&(!IsGear(K)||SlotOf(K)!=Primary))return false;
+    if(Butt<0||Butt>2||Grip<0||Grip>2||Guard<0||Guard>2)return false;
+    if((HasFittings()||Sight)&&(!IsGear(K)||SlotOf(K)!=Primary))return false;
     return !Loaded()||(IsGear(K)&&SlotOf(K)==Vest);
 }
 float FFogSpec::MassDelta()const
 {
     float Delta=Mod==1?-.68f:Mod==2?.23f:0.f;
+    for(int I=0;I<FogStore::FrontEnd;++I)if(Part(I))Delta+=FogStore::Mass(FogStore::Fitting(I,Part(I)));
     if(Sight)Delta+=FogStore::Mass(FogStore::LensKind(Sight));
     if(Front.Rank)Delta+=FogStore::Mass(FogStore::PlateKind(Front.Rank));
     if(Back.Rank)Delta+=FogStore::Mass(FogStore::PlateKind(Back.Rank));
@@ -136,16 +141,18 @@ FString FFogSpec::Digest()const
 {
     auto Base=FString::Printf(TEXT("|%d,%d,%d,%d,%d,%d"),Wear,Mod,Front.Rank,Front.Wear,Back.Rank,Back.Wear);
     if(Sight)Base+=FString::Printf(TEXT(",s%d"),Sight);
+    if(ExtraCode())Base+=FString::Printf(TEXT(",x%d"),ExtraCode());
     return Base;
 }
 
 FString FFogLedger::Key(int32 Version)const
 {
-    FString Text=FString(Version==6?TEXT("Fog6|"):TEXT("Fog7|"))+V5Key();
+    FString Text=FString::Printf(TEXT("Fog%d|"),Version)+V5Key();
     for(int N:Supplies)Text+=FString::Printf(TEXT("|%d"),N);
     for(const auto& T:Shelves)Text+=T.State.Digest();
     Text+=TEXT("|waiting");
     for(const auto& T:WaitingDetails)Text+=FString::Printf(TEXT("|%d"),T.Kind)+T.State.Digest();
+    if(Version>=8)Text+=Cabin.Digest();
     return FMD5::HashAnsiString(*Text);
 }
 int32& FFogLedger::Units(int32 K)

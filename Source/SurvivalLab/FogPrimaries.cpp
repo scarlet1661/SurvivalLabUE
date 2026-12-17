@@ -44,7 +44,10 @@ void FFogRunner::SwapPrimaries()
     bMagazine=OtherMagazine!=INDEX_NONE;
     LoadedType=bMagazine?Family(OtherMagazine):0;
     Charge=bMagazine?Rounds(OtherMagazine):0;
+    ActiveCapacity=ClipSize(OtherMagazine);
     OtherMagazine=Payload;
+    CountView.Stop();OtherCountView.Stop();
+    Swap(CountView,OtherCountView);
     Swap(bLoanMagazine,bOtherLoan);
     bEquipped=true;
     NextSupply=INDEX_NONE;

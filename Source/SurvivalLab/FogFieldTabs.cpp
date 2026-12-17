@@ -1,0 +1,234 @@
+#include "FogService.h"
+#include "RidgeController.h"
+#include "FogWorkshop.h"
+#include "RidgeCharacter.h"
+#include "RidgeSession.h"
+#include "FogRun.h"
+#include "FogWatch.h"
+#include "FogCareer.h"
+#include "FogBasin.h"
+#include "FogStyle.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/CharacterMovementComponent.h"
+
+#include "Engine/World.h"
+#include "FogInk.h"
+
+void ARidgeHUD::KitTabs(ARidgeController* PC,float X,float Y)
+{
+    const bool Kit=PC->Page==EFogPage::Inventory;
+    const bool Body=PC->Page==EFogPage::Health;
+    const bool Orders=PC->Page==EFogPage::FieldOrders;
+    if(Kit)Box(X+500,Y+18,122,42,TEXT("E  配装"),EKeys::E);
+    if(!Orders)Box(X+631,Y+18,139,42,TEXT("L  防具"),EKeys::L);
+    Box(X+781,Y+18,148,42,TEXT("Tab  背包"),EKeys::Tab,Kit);
+    Box(X+939,Y+18,148,42,TEXT("B  健康"),EKeys::B,Body);
+    Box(X+1097,Y+18,177,42,TEXT("U  任务"),EKeys::U,Orders);
+}
+
+void ARidgeHUD::FieldOrders(ARidgeController* PC,AFogRun* Run)
+{
+    using namespace FogStyle;
+    const float X=(Width-1298)*.5f,Y=(Height-706)*.5f;
+    const float L=X+26,A=X+839;
+    const auto& S=Run->R();
+    const auto& W=Run->Player();
+    const auto& Book=PC->Voyage()->Ledger;
+    const auto& Desk=FogWatch::Desk(S.MapId);
+    const bool Filed=Book.HasNote(FogWatch::Site(S.MapId));
+    const bool Note=FogWatch::CanMark(S,Book);
+    const bool Signed=S.Contract>=0;
+    PaperWindow(X,Y,1298,706,TEXT("任务"),FString::Printf(TEXT("%s     /     %s"),
+        S.MapId?TEXT("沉泵湾"):TEXT("北岭转运站"),*Fog::Time(Run->TimeLeft())));
+    KitTabs(PC,X,Y);
+    auto Row=[&](int Index,EFogGlyph Pic,const FString& Category,const FString& Title,const FString& Detail,
+        const FString& Action,const FKey& Key)
+    {
+        const float H=Y+101+Index*143;
+        const bool Active=Key!=EKeys::Invalid;
+        Wash(L,H,784,129,Index?Shade:SelectedInk,Carbon);
+        Panel(L,H,3,129,Index?Rule:Brass);
+        Glyph(Pic,L+22,H+21,24,Index?Steel:Warm);
+        Type(Category,L+60,H+33,496,17,Index?Ash:Warm,Heavy);
+        Type(Title,L+22,H+67,539,23,Ivory,Heavy);
+        Type(Detail,L+22,H+103,539,17,Paper);
+        if(Active)Box(L+574,H+42,188,47,Action,Key);
+        else Type(Action,L+566,H+65,185,16,Ash,Heavy,1);
+    };
+    Row(0,Icon::File,Signed?Fog::Sponsor(S.Contract):TEXT("行动"),
+        Signed?FString(Fog::ContractInfo(S.Contract,S.Chapter).Name):FString(TEXT("自由行动")),
+        Signed?Fog::Status(S,W):Run->HasLoad(W)?FString(TEXT("携带物资撤离")):FString(TEXT("收集物资，选择撤离口")),
+        Signed?TEXT("7  追踪委托"):TEXT("2  撤离口"),Signed?EKeys::Seven:EKeys::Two);
+    Row(1,Icon::Radio,TEXT("泊灯号   /   17:40"),
+        Filed?FString(TEXT("档案已收录")):S.Watch.bCopied?FString(TEXT("笔记已收好")):FString(Desk.Name),
+        S.Watch.bCalled?FString(Desk.Recording):Filed?FString(FogWatch::Note(S.MapId)):FString(TEXT("等待船上联络")),
+        Note?TEXT("J  追踪记录"):S.Watch.bCopied?TEXT("待带回"):Filed?TEXT("已归档"):TEXT("可选"),Note?EKeys::J:EKeys::Invalid);
+    Row(2,Icon::Route,Fog::LineHint(S,W),Fog::LineJob(S.Line.Leg).Title,Fog::LineDetail(S,W),
+        S.Line.bGone?TEXT("已结束"):TEXT("8  追踪中转箱"),S.Line.bGone?EKeys::Invalid:EKeys::Eight);
+    const auto Goal=FogWorks::ShortGoal(Book,&W,INDEX_NONE,S.bPractice);
+    const auto Next=FogWorks::NextLead(Book,S,W,W.Body->FootPoint());
+    Row(3,Icon::Module,TEXT("船上制造"),Goal.IsEmpty()?FString(TEXT("未指定备料")):Goal,
+        Next>=0?FString::Printf(TEXT("候选位置    %02d 号箱    /    数量未知"),Next+1):FString(TEXT("回舰后可调整制造目标")),
+        Next>=0?TEXT("V  标记材料"):TEXT("备料单"),Next>=0?EKeys::V:EKeys::Invalid);
+    Panel(A,Y+101,433,557,Shade);
+    Type(TEXT("行动路线"),A+23,Y+137,320,21,Ivory,Heavy);
+    FogMap(PC,Run,A+17,Y+173,399,292,false);
+    const int Target=Run->Objective();
+    const auto* Bin=S.Cache(Target);
+    Glyph(Icon::Pin,A+22,Y+499,20,Moss);
+    Type(Bin&&Bin->bSupply?TEXT("到站补给"):Fog::Site(Target),A+59,Y+509,224,19,Moss,Heavy);
+    Type(FString::Printf(TEXT("%.0f m"),.01*FVector::Dist2D(W.Body->FootPoint(),Run->Spot(Target))),A+285,Y+509,121,16,Paper,Dial,1);
+    Type(Fog::Condition(S),A+24,Y+552,386,17,Ash);
+    Box(A+22,Y+587,389,49,TEXT("M  查看地图与撤离条件"),EKeys::M,true);
+}
+
+void ARidgeHUD::FieldOverview(ARidgeController* PC,AFogRun* Run)
+{
+    using namespace FogStyle;
+    const auto& S=Run->R();
+    const auto& W=Run->Player();
+    const float A=32,T=34,Span=366;
+    const float Remaining=Run->TimeLeft();
+    const float End=FMath::Clamp(float(PC->OverviewEnd-GetWorld()->GetRealTimeSeconds()),0.f,6.f);
+    const bool HasForecast=FogWatch::Early(S);
+    Wash(A,T,Span,HasForecast?331:298,Opacity(Carbon,.94f),Opacity(Carbon,.76f));
+    Panel(A,T,Span*End/6,2,Paper);
+    Glyph(Icon::Clock,A+17,T+17,21,Paper);
+    Type(S.MapId?TEXT("沉泵湾"):TEXT("北岭转运站"),A+49,T+28,164,22,Ivory,Heavy);
+    Type(Fog::Time(Remaining),A+225,T+28,Span-242,26,Remaining<60?Alert:Ivory,Dial,1);
+    Type(Fog::District(Fog::Area(W.Body->FootPoint()),S.MapId),A+17,T+60,155,16,Paper);
+    Type(S.bPractice?FString(TEXT("无损演练")):Fog::Grade(S.Level),A+171,T+60,Span-189,15,Ash,Body,1);
+    Panel(A+17,T+79,Span-34,1,Rule);
+    for(int I=0;I<5;++I)
+    {
+        const int Gate=I+Fog::West;
+        const auto Color=Run->Open(Gate,W)?Moss:Ash;
+        const float H=T+101+I*31;
+        Glyph(Run->Open(Gate,W)?Icon::Gate:Icon::BoxLock,A+18,H-8,16,Color);
+        Type(Fog::Site(Gate),A+51,H,123,17,Color,Heavy);
+        Type(Run->GateNote(Gate,W),A+177,H,Span-196,15,Paper,Body,1);
+    }
+    Panel(A+17,T+246,Span-34,1,Rule);
+    Type(Fog::Quiet(S)?FString(TEXT("静默中")):S.MapId?Fog::Basin::State(S.Elapsed):FString(TEXT("距浓雾")),
+        A+17,T+271,216,16,Steel);
+    Type(Fog::Time(Fog::WeatherChange(S)),A+237,T+271,Span-255,18,Steel,Dial,1);
+    if(HasForecast)Type(FogWatch::Forecast(S),A+17,T+306,Span-34,16,Warm);
+}
+
+void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
+{
+    using namespace FogStyle;
+    using B=FFogBodyState;
+    const auto& Me=Run->Player();
+    const auto& State=Me.Condition;
+    const float A=44,H=Height-133,L=A+29,Span=214;
+    const float Total=Me.Body->Vitals->Status.Stamina;
+    const FLinearColor Pearl(.914f,.92f,.884f),Stone(.595f,.669f,.638f),Orange(.847f,.552f,.264f);
+    const FLinearColor Health=Me.Link<30?Alert:Me.Link<60?Warm:Pearl;
+    const FLinearColor Cool(.443f,.65f,.678f),Glass(.009f,.013f,.013f,.68f);
+    const FLinearColor Hand=State.Hold<23?Orange:Cool,Move=Total<20?Orange:Stone;
+    FogInk::FFieldInk Lines(*this,*Canvas);
+    // Both readouts share an unbroken, feathered lower exposure.
+    Wash(0,Height-188,Width,188,Ghost,Opacity(Carbon,.455f),true);
+    Vignette(A+65,H+75,387,158,Opacity(Carbon,.515f));
+    auto Rail=[&](float Y,float Size,float Amount,FLinearColor Tint)
+    {
+        const float Reach=FMath::Clamp(Amount*.01f,0.f,1.f)*Span;
+        Panel(L,Y,Span,Size,Opacity(Pearl,.225f));
+        if(Reach>.01f)Panel(L,Y,Reach,Size,Tint);
+    };
+    const auto Trace=Me.Link<30?Alert:FLinearColor(.455f,.703f,.588f);
+    const float Centre=H+22;
+    const int Begin=B::Points-State.Recorded;
+    Type(FString::FromInt(FMath::CeilToInt(Me.Link)),A-4,H+16,71,46,Health,EFogFace::Watch);
+    Panel(A+72,H+8,1,23,Opacity(Pearl,.31f));
+    for(int I=1;I<B::Points;++I)
+    {
+        const float X=A+85+84.f*I/(B::Points-1);
+        Lines.Line(X-84.f/(B::Points-1),Centre-State.Sample(I-1)*15.5f,X,Centre-State.Sample(I)*15.5f,
+            Opacity(Trace,I<Begin?.27f:.43f+.57f*I/B::Points),1.38f);
+    }
+    Type(FString::FromInt(FMath::RoundToInt(State.Beat)),A+170,H+18,40,24,Trace,EFogFace::Watch,1);
+    Type(TEXT("BPM"),A+216,H+20,37,15,Opacity(Trace,.95f),EFogFace::Watch);
+    const float K0=A+2;
+    Panel(K0,H+44,15,5,Health);Panel(K0+5,H+39,5,15,Health);
+    Rail(H+43,7,Me.Link,Health);
+    Rail(H+67,3.4f,Total,Move);
+    Rail(H+87,3.4f,State.Hold,Hand);
+    // Wing and support symbols use a common 16-unit grid.
+    Lines.Line(K0,H+65,K0+15,H+65,Move,1.75f);
+    Lines.Line(K0+6,H+69,K0+13,H+69,Move,1.65f);
+    Lines.Line(K0+7,H+73,K0+15,H+65,Move,1.75f);
+    Lines.Line(K0+3,H+73,K0+8,H+73,Move,1.85f);
+    Lines.Line(K0,H+86,K0+3,H+92,Hand,1.82f);
+    Lines.Line(K0+3,H+92,K0+12,H+92,Hand,1.82f);
+    Lines.Line(K0+12,H+92,K0+15,H+86,Hand,1.82f);
+    Lines.Line(K0+3,H+85,K0+12,H+85,Hand,2.2f);
+    int N=0;
+    for(int I=0;I<B::Count;++I)
+    {
+        const auto& Injury=State.Injuries[I];
+        if(!Injury.Present())continue;
+        const bool Off=Injury.Disabled();
+        const auto Color=Off||Injury.Bleed>.2f?Alert:Orange;
+        const float X=A+253+(N%4)*49,Y=H+31-(N/4)*36;
+        ++N;
+        Wash(X,Y,45,32,Opacity(Glass,.40f),Opacity(Glass,.56f),true);
+        Panel(X,Y+30,45,1,Opacity(Color,.55f));
+        const bool Arm=I>=B::ArmL&&I<=B::ArmR;
+        const bool Leg=I>=B::ThighL;
+        if(Arm||Leg)
+        {
+            const float Bend=Arm?10.f:16.f;
+            Lines.Line(X+10,Y+7,X+Bend,Y+16,Color,3.2f);
+            Lines.Line(X+Bend,Y+15,X+(Arm?20.f:13.f),Y+(Arm?18.f:24.f),Color,2.9f);
+            if(Leg)Lines.Line(X+12,Y+24,X+19,Y+24,Color,2.5f);
+            Type((I-B::ArmL)%2?TEXT("R"):TEXT("L"),X+24,Y+15,17,15,Color,Heavy);
+        }
+        else Type(B::Name(I),X+3,Y+15,39,14,Color,Heavy,.5f);
+        if(Off){Lines.Line(X+4,Y+3,X+41,Y+29,Alert,2.f);Lines.Line(X+41,Y+3,X+4,Y+29,Alert,2.f);}
+        if(Injury.Bleed>0)Panel(X,Y+30,45,2,Alert);
+    }
+    OnscreenCount=OnscreenModel=INDEX_NONE;
+    OnscreenTicks=0;
+    if(Me.bEquipped)
+    {
+        OnscreenModel=FogStore::OutfitModel(FogStore::Primary,Me.Worn.Rank[0],Me.Worn.RifleStyle(),Me.Worn.ViewStyle());
+        const bool Uncertain=Me.CountView.Unknown(Run->R().Elapsed,Me.Charge);
+        OnscreenCount=Uncertain?-2:Me.Charge;
+        const auto Font=EFogFace::Watch;
+        const auto Active=Uncertain?Orange:Me.Charge==0?Alert:Pearl;
+        const FString Current=Uncertain?FString(TEXT("?")):FString::Printf(TEXT("%02d"),Me.Charge);
+        const FString Title=Me.Worn.Rank[0]<0?FString(TEXT("借用步枪")):FogStore::Variant(FogStore::Primary,Me.Worn.Rank[0]);
+        const FString Kind=Me.bMagazine?FString(FogStore::Series(Me.LoadedType).Name)+TEXT("弹"):FString(TEXT("未装匣"));
+        const float X=Width-44;
+        Vignette(X-41,H+91,323,154,Opacity(Carbon,.64f));
+
+        const float Row=H+52;
+        const float Y=Row+33;
+        const int CapacityTicks=Me.bMagazine?Me.ActiveCapacity:0;
+        OnscreenTicks=Uncertain?0:CapacityTicks;
+        const float SpanX=206.f;
+        const float BeginX=X-SpanX;
+        Type(Current,BeginX-4,Row-4,73,69,Active,Font);
+        Type(Title,X-132,Row-14,133,20,Pearl,Heavy,1);
+        Type(Kind,X-109,Row+11,112,15,Stone,Body,1);
+        for(int I=0;I<3;++I)
+        {
+            const float Px=X-87+I*6;
+            Lines.Line(Px,Row+16,Px+3.4f,Row+6,Orange,2.9f);
+        }
+        const float Delta=SpanX/FMath::Max(1,CapacityTicks);
+        if(Uncertain||!CapacityTicks)
+        {
+            Panel(BeginX,Y,SpanX,2,Uncertain?Opacity(Orange,.55f):Alert);
+        }
+        else for(int I=0;I<CapacityTicks;++I)
+        {
+            const float X0=BeginX+Delta*I;
+            Panel(X0,Y-3,Delta-2.5f,5,I<Me.Charge?I<3?Orange:Stone:Opacity(Pearl,.22f));
+        }
+    }
+    Lines.Render();
+    if(PC->OverviewVisible())FieldOverview(PC,Run);
+}

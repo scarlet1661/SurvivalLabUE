@@ -1,9 +1,11 @@
 #pragma once
 #include "CoreMinimal.h"
 
+class UStaticMeshComponent;
 namespace Dispatch
 {
-    inline constexpr int32 Side=10;
+    void StyleLayers(UStaticMeshComponent* Parent,int Code,TArray<TObjectPtr<UStaticMeshComponent>>& Layers,bool Exhibit);
+    inline constexpr int32 Side=11;
     inline constexpr const TCHAR* Names[]={
         TEXT("WaxedFlax"), TEXT("PostSeal"), TEXT("DryCell"), TEXT("PrismCell"),
         TEXT("WindMeter"), TEXT("Porcelain"), TEXT("DawnQuartz"), TEXT("NorthRecorder"),
@@ -27,7 +29,12 @@ namespace Dispatch
         TEXT("LineLinkWindowEcho"),TEXT("HillShadeWindowEcho"),TEXT("TideStoneWindowEcho"),
         TEXT("LineLinkFar"),TEXT("HillShadeFar"),TEXT("TideStoneFar"),
         TEXT("LineLinkFarFog"),TEXT("HillShadeFarFog"),TEXT("TideStoneFarFog"),
-        TEXT("LineLinkFarEcho"),TEXT("HillShadeFarEcho"),TEXT("TideStoneFarEcho")
+        TEXT("LineLinkFarEcho"),TEXT("HillShadeFarEcho"),TEXT("TideStoneFarEcho"),
+        TEXT("SailTail"),TEXT("BayTail"),TEXT("RopePalm"),TEXT("DeckPalm"),
+        TEXT("GullGuard"),TEXT("WheelGuard"),TEXT("MistTrim"),TEXT("EchoTrim"),
+        TEXT("LongCase"),TEXT("LongCaseBlue"),TEXT("LongCaseRed"),
+        TEXT("BellShort"),TEXT("PierShort"),
+        TEXT("SplintRoll"),TEXT("Gauze"),TEXT("StopCase"),TEXT("Lozenge"),TEXT("SeaRation"),TEXT("PaperPack"),TEXT("Spirits"),TEXT("VialSet"),TEXT("Ampoule")
     };
     static_assert(UE_ARRAY_COUNT(Names)<=Side*Side);
 }

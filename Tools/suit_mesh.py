@@ -14,7 +14,7 @@ import numpy as np
 made=[]
 with tempfile.TemporaryDirectory(prefix="suit_paint_",dir=dst) as scratch:
     fm.dst=Path(scratch)
-    runpy.run_path(str(base/'link_prop.py'),run_name='__main__')
+    built=runpy.run_path(str(base/'link_prop.py'),run_name='__main__')
     fm.dst=dst
     scopes=[name+view for view in ('','Window','Far') for name in ('LineLink','HillShade','TideStone')]
     optics=['SM_'+key for key in scopes+['FieldLoan','VisorOpen','VisorWindow','VisorFar','Magazine']]
@@ -123,6 +123,13 @@ plate(2,'3d535b','263137','619395')
 plate(3,'282e30','151b1e','aa553a')
 assert len(set(made))==len(made)==25
 assert len(set(optics))==len(optics)==34
+from field_variants import made as fittings
+styles=fittings(built['solid'],built['clipblock'])
+assert len(styles)==len(set(styles))==13
+(dst/'deskparts.json').write_text(json.dumps({'meshes':styles},indent=2)+'\n',encoding='utf8')
+hulls=[k for k in optics if k.startswith(('SM_LineLink','SM_HillShade','SM_TideStone'))]
+assert len(hulls)==27
+(dst/'deskmodels.json').write_text(json.dumps({'meshes':styles+hulls},indent=2)+'\n',encoding='utf8')
 (dst/'optical.json').write_text(json.dumps({'meshes':optics},indent=2)+'\n',encoding='utf8')
 (dst/'suit.json').write_text(json.dumps({'meshes':made},indent=2)+'\n',encoding='utf8')
 print('SUIT_MESH_OK',len(made))

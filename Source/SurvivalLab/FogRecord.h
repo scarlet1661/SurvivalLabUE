@@ -9,7 +9,7 @@
 class AFogRun;
 class ARidgeCharacter;
 class ARidgeRivalController;
-enum class EFogPage : uint8 { Field, Depot, Warehouse, District, Inventory, Pause, Resolve, Confirm, Instructions, Contracts, Workshop, Transfer, Settings, SellConfirm, ExitGame, LinePlan, Loadout, Market, Bench, Health, Watch, Fabricate, Service };
+enum class EFogPage : uint8 { Field, Depot, Warehouse, District, Inventory, Pause, Resolve, Confirm, Instructions, Contracts, Workshop, Transfer, Settings, SellConfirm, ExitGame, LinePlan, Loadout, Market, Bench, Health, Watch, Fabricate, Service, FieldOrders };
 enum class EFogActivity : uint8 { None, Search, Mend, Charge, Transcribe, SwitchPrimary };
 enum class EFogOutcome : uint8 { Active, Evacuated, Lost, Expired, Abandoned };
 namespace Fog
@@ -41,7 +41,7 @@ namespace FogWatch
     inline constexpr int32 North=1, East=2, Both=North|East, Radio=4, Reply=8;
     inline constexpr int32 Cell=2;
     inline constexpr int32 Site(int32 MapId){return MapId==1?East:North;}
-    inline constexpr bool IsRecipe(int32 Kind){return FogStore::IsGear(Kind)&&FogStore::GradeOf(Kind)>1;}
+    inline constexpr bool IsRecipe(int32 Kind){return FogStore::IsGear(Kind)&&FogStore::SlotOf(Kind)!=FogStore::Primary&&FogStore::GradeOf(Kind)>1;}
     inline constexpr bool GoalId(int32 Kind)
     {
         return IsRecipe(Kind)||(Kind>=FogStore::Device&&Kind<FogStore::Gear)||(Kind>=100&&Kind<111);
@@ -54,10 +54,33 @@ namespace FogWatch
     }
 }
 
+// Cabin cabinets are separate from the expedition preparation grid. A transfer
+// debits one side before crediting the other in the same revision.
+USTRUCT()
+struct FFogCabinSave
+{
+    GENERATED_BODY()
+    UPROPERTY(SaveGame) TArray<FFogTile> Locker;
+    UPROPERTY(SaveGame) TArray<FFogTile> Wardrobe;
+    UPROPERTY(SaveGame) TArray<FFogTile> Racks;
+    UPROPERTY(SaveGame) TArray<FFogTile> Showcase;
+    UPROPERTY(SaveGame) int32 ShortA=0;
+    UPROPERTY(SaveGame) int32 ShortB=0;
+    UPROPERTY(SaveGame) int32 Shifts=0;
+    UPROPERTY(SaveGame) int32 Stress=0;
+    UPROPERTY(SaveGame) int32 Fed=0;
+    UPROPERTY(SaveGame) int32 LastFine=0;
+    UPROPERTY(SaveGame) int32 Issued=-1;
+    UPROPERTY(SaveGame) int32 Cards=0;
+    bool Valid(int32 Trips)const;
+    FString Digest()const;
+};
+
 USTRUCT()
 struct FFogLedger
 {
     GENERATED_BODY()
+    UPROPERTY(SaveGame) FFogCabinSave Cabin;
     UPROPERTY(SaveGame) int32 Revision=0;
     UPROPERTY(SaveGame) int32 Credits=1800;
     UPROPERTY(SaveGame) int32 Expeditions=0;
@@ -87,7 +110,7 @@ struct FFogLedger
     bool LastPart(int32 K)const;
     FFogLedger(){Stock.Init(0,Fog::Slots);Completed.Init(0,Fog::Guilds);Modules.Init(0,Fog::Devices);Equipment.Init(0,FogStore::Parts-FogStore::Gear);Parts.Init(0,FogStore::Plates-FogStore::Parts);Supplies.Init(0,FogStore::Owned-FogStore::Plates);}
     int32 Standing()const;
-    int32 SaveFormat()const{return 7;}
+    int32 SaveFormat()const{return 8;}
     FString V5Key()const;
     bool HasPiece(int32 K,const FFogSpec& State)const;
     bool Withdraw(int32 K,const FFogSpec& State=FFogSpec{});
@@ -109,7 +132,7 @@ struct FFogLedger
     int32 SparePatch()const{return LineRuns>=3?1:0;}
     FString OldKey()const;
     bool Valid()const;
-    FString Key(int32 Version=7)const;
+    FString Key(int32 Version=8)const;
     int32 Value()const;
     int32 Quantity()const;
 };
@@ -156,8 +179,60 @@ struct FFogCache
     int32 Worth()const;
 };
 
+// Raid-only observations. Persist with the runner across a suspended trip.
+// Sample time is simulation time, so pauses never append a fake history.
+struct FFogBodyState
+{
+    enum ESite { Head,Thorax,Abdomen,ArmL,ArmR,ThighL,ThighR,ShinL,ShinR,Count };
+    static constexpr int32 Points=160;
+    static constexpr int32 Rate=80;
+    struct FInjury
+    {
+        int32 Harm=0,Small=0,Major=0,Breaks=0;
+        bool bDisabled=false;
+        float Bleed=0,Pain=0,Swelling=0,Exposure=0;
+        void Recount(){Bleed=FMath::Min(.68f,.105f*Small+.29f*Major);}
+        bool Disabled()const{return bDisabled;}
+        bool Present()const{return bDisabled||Harm>0||Breaks>0||Bleed>0||Pain>10||Swelling>10||Exposure>5;}
+        FString StateText()const;
+    };
+    FInjury Injuries[Count];
+    float Food=90.f,Stress=0,Analgesia=0,Boost=0,Drain=0,Smoke=0,Guard=0,Nausea=0;
+    float Hold=100.f,Beat=71.f,Phase=0.f,Pending=0.f;
+    int32 LastSource=INDEX_NONE;
+    int32 Danger(int32 K)const;
+    bool Accepts(int32 K,int32 Site,bool External=false)const;
+    float TickCondition(float Dt,FRidgeCondition& Vitals);
+    float PainLevel()const;
+    float StepCost()const;
+    void Treat(int32 Site,int32 Item,bool External,float& Link,FRidgeCondition& Vitals);
+    float Strip[Points]={};
+    int32 Cursor=0,Recorded=0;
+    void Update(float Dt,float Stamina,float Speed,float Lift,float Single,float Effort,float Link,float HitAge);
+    void Hit(int32 Site,int Damage,bool Through);
+    float Sample(int32 I)const{return Strip[(Cursor+I)%Points];}
+    int32 Lost(int32 First,int32 Last)const;
+    static const TCHAR* Name(int32 Site);
+};
+
+// Display confidence belongs to each slot, never to the actual item count.
+struct FFogCountView
+{
+    int32 Streak=0;
+    float Last=-10.f,UncertainUntil=-10.f;
+    void Fired(float Now)
+    {
+        if(Now-Last>.5f)Streak=0;
+        Last=Now;
+        if(++Streak>=7||UncertainUntil>Now)UncertainUntil=Now+2.f;
+    }
+    void Stop(){Streak=0;}
+    bool Unknown(float Now,int32 Loaded)const{return Loaded>0&&Now<UncertainUntil;}
+};
+
 struct FFogRunner
 {
+    FFogCountView CountView,OtherCountView;
     TWeakObjectPtr<ARidgeCharacter> Body;
     TWeakObjectPtr<ARidgeRivalController> Pilot;
     FVector LastSafe=FVector::ZeroVector;
@@ -165,6 +240,7 @@ struct FFogRunner
     ERidgeStance Posture=ERidgeStance::Standing;
     ERidgeCamera Camera=ERidgeCamera::Follow;
     FRidgeCondition Fitness;
+    FFogBodyState Condition;
     TArray<uint8> Gear;
     FFogEquipment Worn;
     TArray<int32> Spares;
@@ -179,9 +255,10 @@ struct FFogRunner
     int32 MountedSupply(int32 Slot)const
     {
         return Slot==FogStore::OtherPrimary?OtherMagazine:
-            Slot==FogStore::Primary&&bMagazine?FogStore::Supply(LoadedType,Charge):INDEX_NONE;
+            Slot==FogStore::Primary&&bMagazine?FogStore::Supply(LoadedType,Charge,false,ActiveCapacity):INDEX_NONE;
     }
-    int32 LoadedType=0,NextSupply=INDEX_NONE,MarkedTags=0;
+    int32 ActiveCapacity=12,LoadedType=0,NextSupply=INDEX_NONE,MarkedTags=0;
+    int32 HandShell()const{return bMagazine?LoadedType+(ActiveCapacity==FogStore::WideSize?FogStore::Families:0):INDEX_NONE;}
     int32 CarrierLeft()const{return Worn.Shell(FogStore::Vest);}
     int32 SafetyMargin()const;
     int32 LastZone=0;
@@ -227,7 +304,17 @@ struct FFogRunner
     int32 Value()const;
     int32 Count(int32 Idx)const;
     int32 KgTenths()const;
-    void ClearAction(){Activity=EFogActivity::None;ActivityLeft=ActivityTime=0;ActivityNode=-1;}
+    int32 DressingSite=INDEX_NONE,DressingItem=INDEX_NONE,DressingIndex=INDEX_NONE,DressingCell=INDEX_NONE;
+    bool bFromPocket=false,bExternal=false;
+    int32 AvailableCare(int32 K)const;
+    bool CanUseCare(int32 K,int32 Site,bool External=false)const;
+    int32 SuggestCare(int32 Site)const;
+    int32 QuickCareSite()const;
+    void ClearAction()
+    {
+        Activity=EFogActivity::None;ActivityLeft=ActivityTime=0;ActivityNode=-1;
+        DressingSite=DressingItem=DressingIndex=DressingCell=INDEX_NONE;bFromPocket=bExternal=false;
+    }
 };
 struct FFogPulse
 {
@@ -244,7 +331,7 @@ struct FFogImpact
 };
 namespace FogStore
 {
-    EFogZone Region(const ARidgeCharacter* Body,FVector At,FVector Motion);
+    EFogZone Region(const ARidgeCharacter* Body,FVector At,FVector Motion,int32* Site=nullptr);
     FFogImpact Impact(FFogEquipment& Outfit,EFogZone Zone,int32 Family,int32 Rank);
     const TCHAR* ZoneName(EFogZone Zone);
 }

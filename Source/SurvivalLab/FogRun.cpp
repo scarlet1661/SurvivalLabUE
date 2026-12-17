@@ -124,6 +124,11 @@ void AFogRun::MakeCache(int32 Id,const FVector& At)
     // Supply, workshop and service stops have different, finite optional stock.
     if(Id!=0&&Id!=Round.Line.CacheId)
     {
+        // Fixed supply points do not advance the shared story random stream.
+        if(Id==3)C.Extras.Append({FogStore::CareSeal,FogStore::CareBrace,FogStore::CareRelief});
+        if(Id==6)C.Extras.Append({FogStore::CareGauze,FogStore::CareAntibiotic,FogStore::CareSpirit});
+        if(Id==9)C.Extras.Append({FogStore::CareRation,FogStore::CareTobacco,FogStore::CareGauze});
+        if(Id>=Fog::FirstDrop)C.Extras.Add(FogStore::CareTonic);
         const auto List=FogService::Manifest(Id,Round.Line.CacheId);
         const int Glass=FogService::GlassStock(Id,Round.Line.CacheId,Round.Level);
         if(Glass!=INDEX_NONE)C.Extras.Add(Glass);
@@ -506,7 +511,7 @@ void AFogRun::ApplyCargo(FFogRunner& Who)
 {
     if(!Who.Body.IsValid()||!Who.Body->Pack())return;
     auto* Carry=Who.Body->Pack();
-    Who.Body->WornMagazine=Who.bMagazine?Who.LoadedType:INDEX_NONE;
+    Who.Body->WornMagazine=Who.HandShell();
     Carry->CargoKg=Who.KgTenths()*.1f;
     Carry->CargoCells=(Who.bEcho?1:0)+(Who.bMail?2:0);
     for(int Item:Who.Cargo)Carry->CargoCells+=FogStore::Area(Item);

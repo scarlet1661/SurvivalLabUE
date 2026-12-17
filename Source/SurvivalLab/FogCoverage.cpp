@@ -26,7 +26,7 @@ namespace FogStore
 
     // The movement capsule encloses a changing pose. Classify the contact
     // against the current head and spine in the image plane of the game trace.
-    EFogZone Region(const ARidgeCharacter* Body,FVector At,FVector Motion)
+    EFogZone Region(const ARidgeCharacter* Body,FVector At,FVector Motion,int32* Site)
     {
         if(!Body||!Body->GetMesh()||Motion.IsNearlyZero())return EFogZone::Side;
         const auto* Bones=Body->GetMesh();
@@ -39,8 +39,35 @@ namespace FogStore
         const auto Chest=Offset(TEXT("Chest"));
         const auto Hip=Offset(TEXT("Pelvis"));
         const auto Spine=FMath::ClosestPointOnSegment(FVector::ZeroVector,Chest,Hip);
-        if(Head.SizeSquared()<225.&&Head.SizeSquared()<Spine.SizeSquared())return EFogZone::Head;
-        if(Spine.SizeSquared()>576.)return EFogZone::Limb;
+        using B=FFogBodyState;
+        if(Head.SizeSquared()<225.&&Head.SizeSquared()<Spine.SizeSquared())
+        {
+            if(Site)*Site=B::Head;
+            return EFogZone::Head;
+        }
+        if(Spine.SizeSquared()>576.)
+        {
+            if(Site)
+            {
+                double Nearest=DBL_MAX;
+                auto Test=[&](int Id,FVector A,FVector Z)
+                {
+                    const double D=FMath::ClosestPointOnSegment(FVector::ZeroVector,A,Z).SizeSquared();
+                    if(D<Nearest){Nearest=D;*Site=Id;}
+                };
+                for(int I=0;I<2;++I)
+                {
+                    const auto Elbow=Offset(I?TEXT("Forearm_R"):TEXT("Forearm_L"));
+                    Test(B::ArmL+I,Offset(I?TEXT("Arm_R"):TEXT("Arm_L")),Elbow);
+                    Test(B::ArmL+I,Elbow,Offset(I?TEXT("Hand_R"):TEXT("Hand_L")));
+                    const auto Knee=Offset(I?TEXT("Shin_R"):TEXT("Shin_L"));
+                    Test(B::ThighL+I,Offset(I?TEXT("Thigh_R"):TEXT("Thigh_L")),Knee);
+                    Test(B::ShinL+I,Knee,Offset(I?TEXT("Foot_R"):TEXT("Foot_L")));
+                }
+            }
+            return EFogZone::Limb;
+        }
+        if(Site)*Site=Hip.SizeSquared()<Chest.SizeSquared()?B::Abdomen:B::Thorax;
         const auto Facing=-FVector::DotProduct(Ray,Body->GetActorForwardVector());
         return Facing>.5?EFogZone::Front:Facing<-.5?EFogZone::Back:EFogZone::Side;
     }
@@ -48,7 +75,7 @@ namespace FogStore
     FFogImpact Impact(FFogEquipment& Outfit,EFogZone Zone,int32 Type,int32 Rank)
     {
         const auto& AmmoRow=Series(Type);
-        const float Power=Rank<0?.60f:Rank>1?1.f+.15f*(FMath::Min(3,Rank)-1):1.f;
+        const float Power=Balance(Rank?Rank:1,{}).Power*.01f;
         FFogImpact Out;
         Out.Damage=FMath::RoundToInt(AmmoRow.Damage*Power*(Zone==EFogZone::Head?1.35f:Zone==EFogZone::Limb?.80f:1.f));
         if(Zone==EFogZone::Limb)return Out;

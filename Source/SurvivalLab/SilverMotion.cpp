@@ -425,7 +425,7 @@ void ARidgeCharacter::UpdatePose(float Dt)
     P.bFirst=IsLocallyControlled()&&View==ERidgeCamera::Eye&&(!P.bEyePose||ActionDistance<27.f);
     P.Interact=FMath::Max(P.DeskReach,Bell((Clock()-LastInteract)/.61f));
     P.Guard=FMath::SmoothStep(0.f,.18f,FMath::Min(RushRemaining,2.4f-RushRemaining));
-    P.Emit=Bell((Clock()-LastFieldSend)/.188f);
+    P.Emit=Bell((Clock()-LastFieldSend)/.188f)*FieldMotionScale;
     P.Cast=Bell((Clock()-LastCast)/.68f);
     const URidgePack* B=Pack();
     P.bField=bFieldRunner||bFitting;
@@ -441,7 +441,7 @@ void ARidgeCharacter::UpdatePose(float Dt)
     P.Single=Change(P.Single,bSingleAim&&Focused?1:0,Dt,.21f);
     const bool Magnified=WornCode>=0&&((WornCode>>26)&3)==2;
     const float LiftTime=Speed>300.f?.54f:Magnified?.335f:.275f;
-    P.Focus=Change(P.Focus,Focused?1:0,Dt,Focused?LiftTime:P.ReloadPhase>=0?.172f:.215f);
+    P.Focus=Change(P.Focus,Focused?1:0,Dt,Focused?LiftTime*FieldRaiseScale*(1.f+.56f*FieldFatigue):P.ReloadPhase>=0?.172f:.215f);
     // Retract the view model on approach to a surface, then ease it forward
     // again. This is pose only. The gameplay origin remains on the held mesh.
     float Retreat=0;

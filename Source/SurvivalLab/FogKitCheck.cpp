@@ -38,8 +38,8 @@ namespace
             int A=-1,N=0,B=-1,Cost=0,Standing=-1;
             FString Effect;
             if(Tier)Effect=FogStore::Effect(Slot,Tier);
-            if(IsInsert(I)||IsMag(I)||IsBox(I))Effect=Status(I,{});
-            if(Tier>1)
+            if(IsInsert(I)||PocketItem(I)||IsSidearm(I))Effect=Status(I,{});
+            if(Tier>1&&Slot!=Primary)
             {
                 const auto& P=Pattern(Slot,Tier);
                 A=P.A;N=P.Need;B=P.B;Cost=P.Cost;
@@ -213,19 +213,60 @@ void ARidgeController::FieldKitBench()
         for(const auto* Bone:{TEXT("Head"),TEXT("Pelvis"),TEXT("Foot_L"),TEXT("Foot_R"),TEXT("Hand_L"),TEXT("Hand_R"),TEXT("Chest")})
         {
             const FVector InFrame=Lens.UnrotateVector(H->Stand->GetSocketLocation(Bone)-H->FitOrigin);
-            if(FMath::Abs(InFrame.Y)>H->LiveSpan*.36f||FMath::Abs(InFrame.Z)>H->LiveSpan*.5f)
+            if(FMath::Abs(InFrame.Y)>H->LiveSpan*.36f||FMath::Abs(InFrame.Z)>H->LiveSpan*(Page==EFogPage::Health?275.f/720.f:.5f))
             {
                 UE_LOG(LogTemp,Warning,TEXT("KIT_EDGE %s %.2f %.2f %.2f"),Bone,InFrame.Y,InFrame.Z,H->LiveSpan);
                 return false;
             }
         }
         const auto HelmetCentre=Lens.UnrotateVector(H->Stand->GetSocketLocation(TEXT("Head"))-H->FitOrigin);
-        const auto HeadsUp=FVector2D((H->Width-1298)*.5+(Page==EFogPage::Inventory?309:204),(H->Height-706)*.5+(Page==EFogPage::Inventory?315:375));
-        const double PanelSize=Page==EFogPage::Inventory?465.:527.;
+        const auto HeadsUp=FVector2D((H->Width-1298)*.5+(Page==EFogPage::Inventory?309:438),(H->Height-706)*.5+(Page==EFogPage::Inventory?315:376));
+        const double PanelSize=Page==EFogPage::Inventory?465.:720.;
         const auto Pixel=HeadsUp+FVector2D(HelmetCentre.Y,-HelmetCentre.Z)*(PanelSize/H->LiveSpan);
         const float Offset=(Pixel-H->LivePins[Helmet]).Size()*H->LiveSpan/PanelSize;
         if(Offset>=17.5f)UE_LOG(LogTemp,Warning,TEXT("KIT_PIN %.2f"),Offset);
         return Offset<17.5f;
+    };
+    auto Regional=[&]()
+    {
+        using B=FFogBodyState;
+        if(Page!=EFogPage::Health||!H->FitLens||H->RegionPins.Num()!=B::Count||
+           H->RegionJoints.Num()!=12||!PreviewInside())return false;
+        const FVector2D View((H->Width-1298)*.5+438,(H->Height-706)*.5+376);
+        const FQuat Lens=H->FitLens->GetComponentQuat();
+        auto At=[&](const TCHAR* Joint)
+        {
+            const auto Q=Lens.UnrotateVector(H->Stand->GetSocketLocation(Joint)-H->FitOrigin);
+            return View+FVector2D(Q.Y,-Q.Z)*(720./H->LiveSpan);
+        };
+        if((H->RegionPins[B::Head]-At(TEXT("Head"))).Size()*H->LiveSpan/720.>8||
+           (H->RegionPins[B::Thorax]-At(TEXT("Chest"))).Size()*H->LiveSpan/720.>3.5||
+           (H->RegionPins[B::Abdomen]-FMath::Lerp(At(TEXT("Pelvis")),At(TEXT("Chest")),.34)).Size()>.16)return false;
+        for(int I=0;I<2;++I)
+        {
+            const auto A=At(I?TEXT("Arm_R"):TEXT("Arm_L")),F=At(I?TEXT("Forearm_R"):TEXT("Forearm_L"));
+            const auto T=At(I?TEXT("Thigh_R"):TEXT("Thigh_L")),K=At(I?TEXT("Shin_R"):TEXT("Shin_L"));
+            const auto Ankle=At(I?TEXT("Foot_R"):TEXT("Foot_L"));
+            if((H->RegionPins[B::ArmL+I]-FMath::Lerp(A,F,.62)).Size()>.2||
+               (H->RegionPins[B::ThighL+I]-FMath::Lerp(T,K,.54)).Size()>.2||
+               (H->RegionPins[B::ShinL+I]-FMath::Lerp(K,Ankle,.50)).Size()>.2)return false;
+        }
+        TArray<FBox2D> Labels;
+        int RegionsSeen=0;
+        for(const auto& Button:H->Buttons)if(Button.Key==EKeys::F9)
+        {
+            const int Wear=Button.Index==B::Head?Helmet:Button.Index==B::Thorax?Vest:INDEX_NONE;
+            const float FullHeight=Wear>=0&&W.Worn.Rank[Wear]>0?(Wear==Helmet?90.f:111.f):48.f;
+            FBox2D Bounds2D(Button.P,Button.P+FVector2D(Button.Size.X,FullHeight));
+            if(Button.Index<0||Button.Index>=B::Count||Bounds2D.Min.X<View.X-419||Bounds2D.Max.X>View.X+428||
+                Bounds2D.Min.Y<View.Y-245||Bounds2D.Max.Y>View.Y+251)return false;
+            for(const auto& Rect:Labels)if(Bounds2D.Intersect(Rect))return false;
+            for(const auto Dot:H->RegionPins)if(Bounds2D.IsInside(Dot))
+            {UE_LOG(LogTemp,Warning,TEXT("KIT_LABEL overlap %d (%s) box %s %s"),Button.Index,*Dot.ToString(),*Bounds2D.Min.ToString(),*Bounds2D.Max.ToString());return false;}
+            Labels.Add(Bounds2D);
+            RegionsSeen|=1<<Button.Index;
+        }
+        return RegionsSeen==(1<<B::Count)-1&&Labels.Num()==B::Count;
     };
     auto MatchesField=[&]()
     {
@@ -322,7 +363,122 @@ void ARidgeController::FieldKitBench()
     switch(Stage)
     {
     case 0:
-        if(Elapsed<.66f)return;
+        if(Elapsed<.72f)return;
+        if(!Test(!OverviewVisible()&&bCompass&&!DebugField(),TEXT("ordinary HUD starts with compass, no debug or region card")))return;
+        if(!Test(H->OnscreenCount==12&&H->OnscreenTicks==12&&
+            H->Samples.IsValidIndex(H->OnscreenModel)&&H->Samples[H->OnscreenModel]&&H->Samples[H->OnscreenModel]->GetStaticMesh()==Ch->LinkProp->GetStaticMesh()&&
+            W.Condition.Beat>=70.f&&W.Condition.Beat<80.f&&W.Condition.Recorded>38&&W.Condition.Hold>99,
+            TEXT("equipped identity, entry count, segment scale and healthy independent readouts")))return;
+        Shot(TEXT("quiet"));Advance(490);break;
+    case 490:Tap(EKeys::O);Advance();break;
+    case 491:
+        if(!Test(!OverviewVisible(),TEXT("single O never opens region card")))return;
+        Tap(EKeys::O);Advance();break;
+    case 492:
+        if(!Test(OverviewVisible()&&Page==EFogPage::Field&&!UGameplayStatics::IsGamePaused(this),
+            TEXT("double O reveals exits and district without changing mode or pausing")))return;
+        Shot(TEXT("district"));Advance();break;
+    case 493:Tap(EKeys::P);Advance();break;
+    case 494:
+        if(!Test(Page==EFogPage::Pause&&!OverviewVisible(),TEXT("pause hides the temporary area card")))return;
+        Tap(EKeys::O);Advance();break;
+    case 495:
+        if(!Test(!bCompass,TEXT("pause menu controls the compass")))return;
+        bCompass=true;CompassSetting(false);
+        if(!Test(!bCompass,TEXT("local display file reads compass selection back")))return;
+        Shot(TEXT("settings"));Advance();break;
+    case 496:Tap(EKeys::Enter);Advance();break;
+    case 497:
+        if(!Test(Page==EFogPage::Field&&!bCompass&&!OverviewVisible(),TEXT("no overlay leak after resuming")))return;
+        Shot(TEXT("bare"));Advance();break;
+    case 498:Tap(EKeys::U);Advance();break;
+    case 499:
+        if(!Test(Page==EFogPage::FieldOrders&&UGameplayStatics::IsGamePaused(this),
+            TEXT("U opens task journal on its own tab")))return;
+        Shot(TEXT("orders"));Advance();break;
+    case 500:Tap(EKeys::B);Advance();break;
+    case 501:
+        if(!Test(Page==EFogPage::Health&&Regional(),TEXT("health from task tab projects nine separate selectable labels in standing frame")))return;
+        Shot(TEXT("regions"));Advance(810);break;
+    case 810:
+    {
+        const auto At=H->RegionPins[FFogBodyState::Head];
+        if(!Test(Drag(At,At),TEXT("click on the model head without using a card")))return;
+        Advance();break;
+    }
+    case 811:
+    {
+        if(!Test(CareSite==FFogBodyState::Head&&!bFitDrag&&Regional(),TEXT("head hotspot selects head and keeps helmet attached")))return;
+        const auto At=H->RegionPins[FFogBodyState::ArmR];
+        if(!Test(Drag(At,At+FVector2D(236,0)),TEXT("dragging from an arm orbits without picking it")))return;
+        Advance();break;
+    }
+    case 812:
+        if(!Test(CareSite==FFogBodyState::Head&&Regional()&&FMath::Abs(FitYaw-147.5f)<1.4f,
+           TEXT("rear frame retains original choice and matching regional pins")))return;
+        Shot(TEXT("regions-rear"));Tap(EKeys::Home);Advance();break;
+    case 813:
+    {
+        const auto At=H->RegionPins[FFogBodyState::ArmR];
+        if(!Test(Regional()&&Drag(At,At),TEXT("single press on the right arm after orbit and reset")))return;
+        Advance();break;
+    }
+    case 814:
+        if(!Test(CareSite==FFogBodyState::ArmR&&Regional(),TEXT("direct arm selection resolves character side")))return;
+        Advance(830);break;
+    case 830:
+    {
+        const auto Pick=Point(EKeys::F8,Helmet);
+        if(!Test(Pick.X>0&&Drag(Pick,Pick),TEXT("click the helmet model at the head callout")))return;
+        Advance();break;
+    }
+    case 831:
+        if(!Test(Page==EFogPage::Service&&ServicePage==1&&ServiceReturn==EFogPage::Health,
+            TEXT("head protection opens at that section and only that section")))return;
+        Tap(EKeys::Escape);Advance();break;
+    case 832:
+    {
+        if(!Test(Page==EFogPage::Health&&Regional()&&CareSite==FFogBodyState::Head,
+            TEXT("return from inspecting head protection to the same body part")))return;
+        const auto Pick=Point(EKeys::F8,Vest);
+        if(!Test(Pick.X>0&&Drag(Pick,Pick),TEXT("click the vest miniature on the torso callout")))return;
+        Advance();break;
+    }
+    case 833:
+        if(!Test(Page==EFogPage::Service&&ServicePage==0&&ServiceReturn==EFogPage::Health,
+            TEXT("vest links to its two layers without disturbing any supplies")))return;
+        Tap(EKeys::Escape);Advance();break;
+    case 834:
+        if(!Test(Page==EFogPage::Health&&Regional()&&CareSite==FFogBodyState::Thorax,
+            TEXT("from plate inspection back to chest without moving the pose")))return;
+        FitYaw=-180;Advance(835);break;
+    case 835:
+    case 836:
+        if(!Regional())
+        {
+            UE_LOG(LogTemp,Warning,TEXT("KIT_LABEL rotation %.1f stage %d"),FitYaw,Stage);
+            Shot(TEXT("overlap"));
+            Test(false,TEXT("regional markers overlap during continuous turn"));return;
+        }
+        if(FitYaw<165){FitYaw+=15;Elapsed=0;break;}
+        if(!Test(Regional(),Stage==835?TEXT("24 standing views keep all labels separate from projected targets"):
+             TEXT("24 prone views keep all labels separate from projected targets")))return;
+        FitYaw=Stage==835?0:70.625f;
+        Tap(EKeys::Tab);Advance(Stage==835?502:14);break;
+    case 502:
+        if(!Test(Page==EFogPage::Inventory,TEXT("health reaches backpack")))return;
+        Tap(EKeys::O);Advance();break;
+    case 503:
+        if(!Test(Page==EFogPage::Inventory&&!bCompass&&OverviewFirst<0,TEXT("pack O is solely a sort action")))return;
+        Tap(EKeys::U);Advance();break;
+    case 504:
+        if(!Test(Page==EFogPage::FieldOrders,TEXT("backpack reaches the task tab")))return;
+        Tap(EKeys::U);Advance();break;
+    case 505:
+        if(!Test(Page==EFogPage::Field&&!UGameplayStatics::IsGamePaused(this),TEXT("second U resumes field play")))return;
+        CompassSetting(true);Advance();break;
+    case 506:
+        if(!Test(bCompass,TEXT("independent compass setting restored")))return;
         if(!Test(Ch->View==ERidgeCamera::Eye&&P.bFirst&&Ch->bActionView&&Ch->ActionDistance<.01f&&
             W.Worn.Wardrobe()==255&&W.bMagazine&&Bag->Pieces(ERidgeItem::Patch)==1,TEXT("eye view and complete skinned outfit at entry")))return;
         // An isolated raised pad avoids interruptions from the rival simulation.
@@ -332,7 +488,7 @@ void ARidgeController::FieldKitBench()
         Ch->SetActorLocation(KitOrigin+FVector(-960,0,95),false,nullptr,ETeleportType::TeleportPhysics);
         SetControlRotation(FRotator::ZeroRotator);Ch->SetActorRotation(FRotator::ZeroRotator);
         Move->SetMovementMode(MOVE_Walking);
-        Advance();break;
+        Advance(1);break;
     case 1:
         if(!Test(Move->IsMovingOnGround()&&FMath::Abs(Ch->FootPoint().Z-KitOrigin.Z)<6,TEXT("standing on collision pad")))return;
         Inject(EKeys::LeftControl,true);Inject(EKeys::W,true);KitMin=KitPeak=0;Advance();break;
@@ -345,6 +501,8 @@ void ARidgeController::FieldKitBench()
         if(Elapsed<1.27f)return;
         if(!Test(Ch->Sprinting()&&P.Run>.88f&&KitMin< -28&&KitPeak>28&&P.LinkRotation.Pitch< -10&&Ch->ActionDistance<.01f,
             FString::Printf(TEXT("held run stays first person, lower carry, both boots %.1f %.1f run %.2f"),KitMin,KitPeak,P.Run)))return;
+        if(!Test(W.Condition.Beat>88.f&&W.Condition.Hold>99.f&&Ch->Vitals->Status.Stamina<96.f&&
+            W.Condition.Recorded==FFogBodyState::Points,TEXT("sprint drives trace and movement reserve without draining idle arms")))return;
         Shot(TEXT("run"));Inject(EKeys::RightMouseButton,true);Advance();break;
     case 4:
         if(!Test(Ch->bClose&&!bSprintLock&&P.Focus>.04f&&!Ch->Sprinting(),TEXT("focus interrupts sprint")))return;
@@ -376,6 +534,7 @@ void ARidgeController::FieldKitBench()
             FVector::Dist(Mesh->GetSocketLocation(TEXT("Hand_R")),Ch->LinkProp->GetComponentLocation())>28&&
             FVector::Dist(Mesh->GetSocketLocation(TEXT("Hand_L")),Ch->LinkProp->GetComponentLocation())<9,
             TEXT("right then middle releases the off hand after H")))return;
+        if(!Test(H->OnscreenCount==11&&W.Condition.Hold<97.f&&W.Charge==11,TEXT("single use decrements the HUD and steady hold spends a separate reserve")))return;
         Shot(TEXT("single"));Inject(EKeys::RightMouseButton,false);Advance();break;
     case 9:
         if(!Test(!Ch->bSingleAim&&Ch->bFreeLook&&!Ch->bClose,TEXT("releasing right restores free look")))return;
@@ -416,7 +575,29 @@ void ARidgeController::FieldKitBench()
         if(!Test(FMath::Abs(FitYaw-70.625f)<1.4f&&RetainsSnapshot()&&P.Prone>.99f&&
             FMath::Abs(S.Elapsed-V->CheckClock)<.001f&&Ch->GetActorLocation().Equals(V->Sample,.01),
             FString::Printf(TEXT("rotated snapshot retains every bone while prone span %.1f yaw %.1f"),H->LiveSpan,FitYaw)))return;
-        Shot(TEXT("profile"));Advance();break;
+        Shot(TEXT("profile"));Tap(EKeys::B);Advance(821);break;
+    case 821:
+    {
+        if(!Test(Regional()&&RetainsSnapshot()&&P.Prone>.99f,TEXT("prone health view follows real pose and all joints after orbit")))return;
+        const auto At=H->RegionPins[FFogBodyState::ShinL];
+        if(!Test(Drag(At,At),TEXT("select prone left shin on body")))return;
+        Shot(TEXT("regions-low"));Advance();break;
+    }
+    case 822:
+        if(!Test(CareSite==FFogBodyState::ShinL&&Regional(),TEXT("left shin and right shin remain distinct while prone")))return;
+        Tap(EKeys::Home);Advance();break;
+    case 823:
+    {
+        if(!Regional())Shot(TEXT("overlap"));
+        if(!Test(Regional()&&RetainsSnapshot()&&P.Prone>.99f,TEXT("wide prone subject remains inside the plate with nine labels")))return;
+        const auto At=H->RegionPins[FFogBodyState::Head];
+        if(!Test(Drag(At,At+FVector2D(113,0)),TEXT("dragging the helmet rotates a prone subject")))return;
+        Shot(TEXT("regions-prone"));Advance();break;
+    }
+    case 824:
+        if(!Test(Regional()&&CareSite==FFogBodyState::ShinL&&RetainsSnapshot()&&FMath::Abs(FitYaw-70.625f)<1.4f&&
+           FMath::Abs(S.Elapsed-V->CheckClock)<.001f,TEXT("orbit retains shin selection, paused clock and actual wound pose")))return;
+        FitYaw=-180;Advance(836);break;
     case 14:
         if(Test(Drag(Point(EKeys::BackSpace,Helmet),Cell(18)),TEXT("drag worn helmet to bag cell 18")))Advance();
         break;
@@ -635,6 +816,9 @@ void ARidgeController::FieldKitBench()
             TEXT("fittings and independent loads follow the active mount while cards stay put")))return;
         Tap(EKeys::Tab);Advance();break;
     case 720:
+        if(!Test(H->OnscreenCount==12&&H->OnscreenModel==OutfitModel(Primary,2,2,1)&&H->Samples.IsValidIndex(H->OnscreenModel)&&H->Samples[H->OnscreenModel]&&H->Samples[H->OnscreenModel]->GetStaticMesh()==Ch->LinkProp->GetStaticMesh(),
+           TEXT("HUD uses the other fitted body and its independent twelve")))return;
+        Shot(TEXT("counter-2"));
         Tap(EKeys::Three);Advance();break;
     case 721:
         if(!Test(W.Activity==EFogActivity::SwitchPrimary&&P.DrawPhase>.25f&&P.DrawPhase<.5f&&
@@ -648,6 +832,8 @@ void ARidgeController::FieldKitBench()
     case 723:
         if(!Test(W.Activity==EFogActivity::None&&P.DrawPhase<0.f&&P.Prone>.99f&&!W.Worn.bSecondActive&&
             W.Charge==11&&W.OtherMagazine==Full,TEXT("field switch finishes with original posture and exact independent loads")))return;
+        if(!Test(H->OnscreenCount==11&&H->OnscreenModel==OutfitModel(Primary,2)&&H->Samples.IsValidIndex(H->OnscreenModel)&&H->Samples[H->OnscreenModel]&&H->Samples[H->OnscreenModel]->GetStaticMesh()==Ch->LinkProp->GetStaticMesh(),
+            TEXT("timed switch restores first model and eleven")))return;
         Tap(EKeys::G);Advance();break;
     case 724:
         if(!Test(Page==EFogPage::Transfer&&H->SearchSerial==SearchId,TEXT("return to the original ground grid")))return;
@@ -876,7 +1062,7 @@ void ARidgeController::FieldKitBench()
             FMath::Abs(S.Elapsed-V->CheckClock)<.001f,TEXT("paused runner holds every joint while preview is open")))return;
         Shot(TEXT("strideB"));Tap(EKeys::B);Advance();break;
     case 41:
-        if(!Test(Page==EFogPage::Health&&MatchesField()&&RetainsSnapshot(),TEXT("same running stride on separate health screen")))return;
+        if(!Test(Page==EFogPage::Health&&MatchesField()&&RetainsSnapshot()&&Regional(),TEXT("same running stride on separate health screen")))return;
         Shot(TEXT("health"));Tap(EKeys::B);Advance();break;
     case 42:
         if(!Test(Page==EFogPage::Field&&!UGameplayStatics::IsGamePaused(this),TEXT("health returns to field")))return;
@@ -973,7 +1159,154 @@ void ARidgeController::FieldKitBench()
         if(!Test(bObserved&&KitPeak>159&&KitMin<5&&Ch->FootPoint().X>115&&Move->IsMovingOnGround()&&P.bFirst&&
             Ch->ActionDistance==0,FString::Printf(TEXT("vault camera releases before landing peak %.1f trailing %.1f moved %.1f"),
             KitPeak,KitMin,Ch->FootPoint().X)))return;
-        EndBench();break;
+        Advance(57);break;
+    case 57:
+    {
+        FFogCountView Trial;
+        for(int I=0;I<15;++I){Trial.Fired(I*.18f);Trial.Stop();}
+        if(!Test(!Trial.Unknown(2.6f,5),TEXT("isolated taps never accumulate a hidden streak")))return;
+        for(int I=0;I<6;++I)Trial.Fired(3.f+I*.19f);
+        if(!Test(!Trial.Unknown(4.f,6),TEXT("six consecutive uses keep the exact count")))return;
+        Trial.Fired(4.14f);
+        if(!Test(Trial.Unknown(4.15f,5)&&!Trial.Unknown(4.15f,0)&&!Trial.Unknown(6.15f,5),TEXT("seventh hides remaining count, empty and settled states stay legible")))return;
+        if(!Test(W.bEquipped&&W.Charge==11&&H->OnscreenCount==11,TEXT("live hold starts from eleven")))return;
+        SetControlRotation(FRotator(4,0,0));Inject(EKeys::J,true);Advance();break;
+    }
+    case 58:
+        if(W.Charge>4&&Elapsed<2.5f)return;
+        Inject(EKeys::J,false);
+        if(!Test(W.Charge==4&&W.CountView.Unknown(S.Elapsed,4),TEXT("continuous input hides the count after seven real accepted uses")))return;
+        Advance();break;
+    case 59:
+        if(!Test(W.Charge==4&&H->OnscreenCount==-2&&H->OnscreenTicks==0,TEXT("hidden count leaves exact inventory intact")))return;
+        Shot(TEXT("unknown"));Advance();break;
+    case 60:
+        if(Elapsed<2.13f)return;
+        if(!Test(W.Charge==4&&H->OnscreenCount==4&&H->OnscreenTicks==12,TEXT("rest restores the true amount on the same mount")))return;
+        Shot(TEXT("known"));Advance();break;
+    case 61:
+        Run->Tag(0,1,EFogZone::Limb,0,1,0,FFogBodyState::ArmR);
+        Run->Tag(0,1,EFogZone::Limb,0,1,0,FFogBodyState::ShinL);
+        Advance();break;
+    case 62:
+        if(Elapsed<.72f)return;
+        if(!Test(W.Condition.Injuries[FFogBodyState::ArmR].Harm>0&&W.Condition.Injuries[FFogBodyState::ShinL].Harm>0&&
+            W.Condition.Injuries[FFogBodyState::ArmL].Harm==0&&W.Link<100,TEXT("two independent injuries survive separate contacts")))return;
+        Shot(TEXT("injured"));Advance();break;
+    case 63:
+    {
+        using B=FFogBodyState;
+        B TestBody;
+        TestBody.Hit(B::ArmR,39,true);TestBody.Hit(B::ShinL,24,true);
+        TestBody.Hit(B::ArmR,14,false);
+        float Health=51;FRidgeCondition Vitals;
+        Health-=TestBody.TickCondition(10.f,Vitals);
+        if(!Test(Health==48&&TestBody.Injuries[B::ArmR].Major==1&&TestBody.Injuries[B::ShinL].Small==1&&
+            TestBody.Lost(B::ArmL,B::ArmR)==1&&TestBody.PainLevel()>60&&TestBody.StepCost()>1,
+            TEXT("multiple regional marks lose three whole points over ten seconds, impaired limbs cost effort")))return;
+        if(!Test(!TestBody.Accepts(CareGauze,B::ArmR)&&!TestBody.Accepts(CareBrace,B::ShinL)&&
+            TestBody.Accepts(CareBrace,B::ArmR)&&TestBody.Accepts(CareGauze,B::ShinL),TEXT("severity and site restrict supplies")))return;
+        TestBody.Treat(B::ShinL,CareGauze,false,Health,Vitals);
+        TestBody.Treat(B::ArmR,CareBrace,false,Health,Vitals);
+        if(!Test(TestBody.Injuries[B::ShinL].Bleed==0&&TestBody.Injuries[B::ArmR].Bleed>.2f&&
+            !TestBody.Injuries[B::ArmR].Breaks&&TestBody.Lost(B::ArmL,B::ArmR)==1,TEXT("targeted recovery preserves loss of function and other wounds")))return;
+        TestBody.Treat(B::ArmR,CareRelief,false,Health,Vitals);
+        if(!Test(TestBody.PainLevel()<18&&Vitals.Hydration==92&&!TestBody.Accepts(CareRelief,B::Head),
+            TEXT("relief has a cost and cannot be stacked")))return;
+        TestBody.Treat(B::ArmR,CareSpirit,true,Health,Vitals);
+        if(!Test(TestBody.Injuries[B::ArmR].Exposure==0&&TestBody.Injuries[B::ShinL].Exposure>0&&Vitals.Stamina==100,
+            TEXT("cleaning is local and distinct from using the same item for stress")))return;
+        TestBody.Treat(B::ArmR,CareSeal,false,Health,Vitals);
+        TestBody.Treat(B::ShinL,CareAntibiotic,false,Health,Vitals);
+        TestBody.Treat(B::ShinL,CareTonic,false,Health,Vitals);
+        if(!Test(TestBody.TickCondition(27.f,Vitals)==0&&TestBody.Nausea>0&&TestBody.Guard>0&&TestBody.Boost==0&&
+            !TestBody.Accepts(CareTonic,B::ShinL),TEXT("bleeding ends, temporary effects expire without stacking")))return;
+        // Supplemental stock in this isolated practice leg only. Keep the original contents.
+        W.Spares.Append({CareSeal,CareSeal,CareBrace,CareRelief,CareSpirit,CareRation});
+        Run->ApplyCargo(W);
+        if(!Test(W.Layout.ContainsByPredicate([](const auto& T){return T.Kind==CareSeal;})&&W.AvailableCare(CareSeal)==2,
+            TEXT("two independent single-cell supplies in the practice pack")))return;
+        Tap(EKeys::B);Advance();break;
+    }
+    case 64:
+    {
+        const auto Leg=Point(EKeys::F9,FFogBodyState::ShinL);
+        if(!Test(Page==EFogPage::Health&&Regional()&&Leg.X>0&&Drag(Leg,Leg),TEXT("one actual pointer press selects a body region")))return;
+        Advance();break;
+    }
+    case 65:
+    {
+        const auto Seal=Point(EKeys::F10,CareSeal);
+        if(!Test(CareSite==FFogBodyState::ShinL&&Seal.X>0&&Drag(Seal,Seal),TEXT("choose a supply independently from the wound")))return;
+        Advance();break;
+    }
+    case 66:
+        if(!Test(CarePick==CareSeal&&W.CanUseCare(CarePick,CareSite)&&W.Activity==EFogActivity::None,
+            TEXT("selecting a region and item spends nothing while inspecting")))return;
+        Shot(TEXT("care"));Tap(EKeys::Enter);Advance();break;
+    case 67:
+        if(!Test(W.Activity==EFogActivity::Mend&&W.DressingItem==CareSeal&&W.DressingSite==FFogBodyState::ShinL&&
+            W.AvailableCare(CareSeal)==2,TEXT("return to the field begins timed care without early consumption")))return;
+        Run->Tag(0,1,EFogZone::Limb,0,1,0,FFogBodyState::ArmR);
+        if(!Test(W.Activity==EFogActivity::None&&W.DressingItem<0&&W.AvailableCare(CareSeal)==2&&
+            W.Condition.Injuries[FFogBodyState::ShinL].Small>0,TEXT("new contact cancels the active use and the supplies stay put")))return;
+        Tap(EKeys::Tab);Advance();break;
+    case 68:
+    {
+        const int Pick=W.Layout.IndexOfByPredicate([](const auto& T){return T.Kind==CareSeal;});
+        int Last=INDEX_NONE;
+        for(int I=Pick+1;I<W.Layout.Num();++I)if(W.Layout[I].Kind==CareSeal)Last=I;
+        if(!Test(Page==EFogPage::Inventory&&Pick>=0&&Last>Pick,TEXT("both physical supplies still visible in bag")))return;
+        KitMin=W.Layout[Pick].Cell;KitPeak=W.Layout[Last].Cell;
+        const auto P2=Cell(int(KitPeak));
+        if(!Test(Drag(P2,P2),TEXT("click the second physical supply")))return;
+        Advance();break;
+    }
+    case 69:
+        if(!Test(W.Layout.IsValidIndex(BagPick)&&W.Layout[BagPick].Cell==int(KitPeak),TEXT("exact bag instance selected")))return;
+        Tap(EKeys::Enter);Advance();break;
+    case 70:
+        if(!Test(W.DressingCell==int(KitPeak)&&W.AvailableCare(CareSeal)==2&&W.Activity==EFogActivity::Mend,
+            TEXT("treatment binds the clicked cell before unpause")))return;
+        Shot(TEXT("treatment"));Advance();break;
+    case 71:
+        if(W.Activity!=EFogActivity::None&&Elapsed<2.f)return;
+        if(!Test(W.AvailableCare(CareSeal)==1&&W.Layout.Contains(FFogTile(CareSeal,int(KitMin)))&&
+            !W.Layout.Contains(FFogTile(CareSeal,int(KitPeak)))&&W.Condition.Injuries[FFogBodyState::ArmR].Small==1&&
+            W.Condition.Injuries[FFogBodyState::ShinL].Small==1,TEXT("only the selected copy and one mark were consumed")))return;
+        if(!Test(Run->MoveReserve(CareSeal,INDEX_NONE)&&W.Worn.Pouches.Contains(CareSeal),TEXT("physical care supply fits a free quick pouch")))return;
+        Tap(EKeys::Tab);Advance();break;
+    case 72:
+    {
+        const auto Quick=Point(EKeys::F7,W.Worn.Pouches.IndexOfByKey(CareSeal));
+        if(!Test(Quick.X>0&&Drag(Quick,Quick),TEXT("select quick supply through the visible grid")))return;
+        Advance();break;
+    }
+    case 73:
+        if(!Test(W.Worn.Pouches.IsValidIndex(ReservePick)&&W.Worn.Pouches[ReservePick]==CareSeal,TEXT("quick selection retains its origin")))return;
+        Tap(EKeys::Enter);Advance();break;
+    case 74:
+        if(!Test(W.bFromPocket&&W.Activity==EFogActivity::Mend&&W.ActivityTime<Product(CareSeal).Time,
+            TEXT("using quick supplies saves time")))return;
+        Advance();break;
+    case 75:
+        if(W.Activity!=EFogActivity::None&&Elapsed<2.f)return;
+        if(!Test(!W.AvailableCare(CareSeal)&&!W.Worn.Pouches.Contains(CareSeal)&&W.Worn.Pouches.Num()==W.Worn.PocketCells.Num()&&
+            W.Condition.Injuries[FFogBodyState::ArmR].Small==0&&W.Condition.Injuries[FFogBodyState::ShinL].Small==1,
+            TEXT("quick supply removed with its anchor and other injury left alone")))return;
+        Tap(EKeys::Four);Advance();break;
+    case 76:
+        if(!Test(W.Activity==EFogActivity::Mend&&W.DressingSite==FFogBodyState::ShinL&&W.DressingItem==Patch,
+            TEXT("emergency shortcut targets the remaining active bleeding")))return;
+        Advance();break;
+    case 77:
+        if(W.Activity!=EFogActivity::None&&Elapsed<2.f)return;
+        if(!Test(W.Condition.Injuries[FFogBodyState::ShinL].Bleed==0&&W.Condition.Injuries[FFogBodyState::ArmR].Breaks==1&&
+            W.Activity==EFogActivity::None,TEXT("ordinary kit leaves an unrelated injury for separate care")))return;
+        Tap(EKeys::B);Advance();break;
+    case 78:
+        Shot(TEXT("recovery"));Advance();break;
+    case 79:EndBench();break;
     }
 }
 #endif

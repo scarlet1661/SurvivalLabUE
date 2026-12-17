@@ -101,13 +101,13 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
         {
             if(Next.bMagazine&&!Next.bLoanMagazine)
             {
-                const int Remaining=Supply(Next.LoadedType,Next.Charge);
+                const int Remaining=Next.MountedSupply(Primary);
                 if(Leaving)Placed.Extras.Add(Remaining);
                 else if(!ReadyAmmo(Next,Remaining))Next.Spares.Add(Remaining);
             }
             Next.bMagazine=false;
             Next.bLoanMagazine=false;
-            Next.Charge=0;Next.LoadedType=0;
+            Next.Charge=0;Next.LoadedType=0;Next.ActiveCapacity=12;
         }
         if(Stow&&Next.Worn.Rank[OtherPrimary])Next.SwapPrimaries();
         else if(Stow)Next.Worn.bSecondActive=false;

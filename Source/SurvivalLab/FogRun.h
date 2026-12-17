@@ -142,6 +142,8 @@ public:
     bool Open(int32 Gate,const FFogRunner& Who)const;
     void Use(int32 Id);
     void Action(int32 Id,EFogActivity Kind);
+    bool BeginCare(int32 Id,int32 Site=INDEX_NONE,int32 Item=INDEX_NONE,int32 Index=INDEX_NONE,bool Pocket=false,bool External=false);
+    void FinishCare(FFogRunner& W);
     void BreakAway(int32 Id);
     void SignalCue(const FFogRunner& Source,FName Key,float Volume,float Pitch=1.f)const;
     void Pulse(int32 Id);
@@ -155,7 +157,7 @@ public:
     void ApplyCargo(FFogRunner& Who);
     bool CanTake(const FFogRunner& Who,int32 Item)const;
     void Plan(int32 Id);
-    void Tag(int32 Victim,int32 From,EFogZone Zone=EFogZone::Front,int32 Family=0,int32 Rating=0,int32 Style=INDEX_NONE);
+    void Tag(int32 Victim,int32 From,EFogZone Zone=EFogZone::Front,int32 Family=0,int32 Rating=0,int32 Style=INDEX_NONE,int32 Site=INDEX_NONE);
     float TimeLeft()const{return R().Limit-R().Elapsed;}
 
 private:

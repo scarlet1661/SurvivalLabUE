@@ -13,7 +13,7 @@ enum class EFogGlyph : uint8
     Next, Target, Eye, Tide, Hill, Repair, Module, Alert,
     Return, Pulse, Grid, Battery, Training, Drop, Torch, Diamond
 };
-enum class EFogFace : uint8 { Text, Bold, Number };
+enum class EFogFace : uint8 { Text, Bold, Number, Watch };
 
 namespace FogStyle
 {

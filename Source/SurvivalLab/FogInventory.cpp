@@ -36,7 +36,7 @@ void ARidgeHUD::PrimaryCard(const FFogEquipment& Outfit,const FFogRunner* W,int3
             Type(FogStore::Variant(FogStore::Primary,Tier),X+11,Y+H-16,86,16,Ivory,Heavy);
             if(Spec.Sight)Type(Spec.Sight==1?TEXT("点镜"):TEXT("低倍"),X+94,Y+H-16,D-175,14,Moss,Body,.5f);
         }
-        const auto Readout=Ammo<0?FString(TEXT("无匣")):FString::Printf(TEXT("%d / 12"),FogStore::Rounds(Ammo));
+        const auto Readout=Ammo<0?FString(TEXT("无匣")):FString::Printf(TEXT("%d / %d"),FogStore::Rounds(Ammo),FogStore::ClipSize(Ammo));
         if(Small&&W)Panel(X+D-59,Y+H-20,58,19,Veil);
         if(W)Type(Readout,X+D-84,Y+H-(Small?11:16),Small?78:73,Small?13:16,Ammo<0||!FogStore::Rounds(Ammo)?Warm:Paper,Body,1);
     }
@@ -202,7 +202,7 @@ void ARidgeHUD::SearchPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
         const int Slot=Gear?FogStore::SlotOf(K):INDEX_NONE;
         const auto& L=PC->Voyage()->Ledger;
         const auto Need=FogWorks::Need(L,K,&W);
-        const bool Quick=FogStore::IsMag(K)||FogStore::IsBox(K);
+        const bool Quick=FogStore::PocketItem(K);
         Panel(X,Y+381,3,76,Hot==Inspect?Moss:Brass);
         Type(FogStore::Label(K),X+12,Y+401,221,18,Ivory,Heavy);
         Type(FString::Printf(TEXT("%d×%d    %.2f kg"),Size.X,Size.Y,FogStore::Mass(K)+Tile.State.MassDelta()),X+235,Y+401,205,16,Paper,Body,1);
@@ -342,10 +342,13 @@ void ARidgeHUD::DrawPockets(ARidgeController* PC,const FFogEquipment& Rig,float 
         Panel(A,B,QuickSide,2,Ink);
         if(Pick){Panel(A,B,2,D,Ink);Panel(A+QuickSide-2,B,2,D,Ink);Panel(A,B+D-2,QuickSide,2,Ink);}
         TileModel(FogStore::Model(K),A+1,B+2,QuickSide-2,D-4,false);
-        const int N=FogStore::Rounds(K);
-        const float Badge=N>9?19:14;
-        Panel(A+QuickSide-Badge,B+D-16,Badge,16,Veil);
-        Type(LexToString(N),A+QuickSide-Badge,B+D-8,Badge,13,N?Ivory:Warm,Dial,.5f);
+        if(!FogStore::IsCare(K))
+        {
+            const int N=FogStore::Rounds(K);
+            const float Badge=N>9?19:14;
+            Panel(A+QuickSide-Badge,B+D-16,Badge,16,Veil);
+            Type(LexToString(N),A+QuickSide-Badge,B+D-8,Badge,13,N?Ivory:Warm,Dial,.5f);
+        }
         Buttons.Add({{A,B},{QuickSide,D},EKeys::F7,I});
     }
     if(Active&&Anchor>=0)

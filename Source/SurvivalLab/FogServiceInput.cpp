@@ -88,6 +88,11 @@ bool ARidgeController::ServiceKey(FKey Op)
         if(Op!=EKeys::L&&!(Op==EKeys::Enter&&PlateSelected)&&!(Op==EKeys::F&&DepotPlate))return false;
         int Item=INDEX_NONE,Tile=INDEX_NONE;
         if(Page==EFogPage::Inventory){Item=Choice;Tile=BagPick;}
+        if(Page==EFogPage::Health&&Run)
+        {
+            const int Section=CareSite==FFogBodyState::Head?Helmet:Vest;
+            Item=Kind(Section,FMath::Max(1,int(Run->Player().Worn.Rank[Section])));
+        }
         if(Page==EFogPage::Warehouse&&V->Ledger.Shelves.IsValidIndex(Choice))
         {Item=V->Ledger.Shelves[Choice].Kind;Tile=Choice;}
         if(Page==EFogPage::Market||Page==EFogPage::Bench)
@@ -98,7 +103,9 @@ bool ARidgeController::ServiceKey(FKey Op)
     {
         const auto Return=Op==EKeys::Tab?(Run?EFogPage::Inventory:EFogPage::Warehouse):ServiceReturn;
         const float Yaw=FitYaw;
+        const int PreviousSite=CareSite;
         ViewPage(Return);FitYaw=Yaw;
+        if(Return==EFogPage::Health)MarkCare(PreviousSite);
         if(Return==ServiceReturn&&Return!=EFogPage::Inventory&&Return!=EFogPage::Health)
         {
             Choice=ServiceRow;UpgradeTo=ServiceTier;

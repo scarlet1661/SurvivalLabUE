@@ -258,8 +258,9 @@ void AFogRun::Pulse(int32 Id)
     FFogPulse P;P.Source=Id;P.Travel=Forward*Fog::PulseSpeed;P.At=From;
     P.Family=Who.LoadedType;P.Rating=Who.Worn.Rank[FogStore::Primary];P.Style=Who.Worn.RifleStyle();
     S.Pulses.Add(P);
-    --Who.Charge;Who.NextSignal=S.Elapsed+(Body->bFreeLook?.255f:.176f);
-    if(Id==0)++S.Sent;
+    const auto Balance=FogStore::Balance(P.Rating,Who.Worn.Details[FogStore::Primary]);
+    --Who.Charge;Who.NextSignal=S.Elapsed+(Body->bFreeLook?.255f:.176f)*100.f/FMath::Max(1,Balance.Pace);
+    if(Id==0){++S.Sent;Who.CountView.Fired(S.Elapsed);}
     Body->LastFieldSend=Body->Clock();
     SignalCue(Who,TEXT("send"),.69f,1.f+.013f*((Who.Charge+Id)%5-2));
 }
@@ -288,17 +289,18 @@ void AFogRun::TickPulses(float Dt)
         {
             const int32 SourceIndex=P.Source;
             const int32 Family=P.Family,Rating=P.Rating,Style=P.Style;
-            const auto Zone=Victim>=0?FogStore::Region(S.Runners[Victim].Body.Get(),Hit.ImpactPoint,P.Travel):EFogZone::Side;
+            int32 Site=INDEX_NONE;
+            const auto Zone=Victim>=0?FogStore::Region(S.Runners[Victim].Body.Get(),Hit.ImpactPoint,P.Travel,&Site):EFogZone::Side;
             if(Touch)S.AgeOnContact=P.Age+Dt*Hit.Time;
             S.Pulses.RemoveAtSwap(I);
-            if(Victim>=0)Tag(Victim,SourceIndex,Zone,Family,Rating,Style);
+            if(Victim>=0)Tag(Victim,SourceIndex,Zone,Family,Rating,Style,Site);
             else if(Touch)++S.Blocks;
             if(S.bEnded)return;
         }
         else{P.At=To;P.Age+=Dt;}
     }
 }
-void AFogRun::Tag(int32 Victim,int32 From,EFogZone Zone,int32 Family,int32 Rating,int32 Style)
+void AFogRun::Tag(int32 Victim,int32 From,EFogZone Zone,int32 Family,int32 Rating,int32 Style,int32 Site)
 {
     auto& S=R();
     if(Victim==From||!S.Runners.IsValidIndex(Victim)||!S.Runners.IsValidIndex(From)||S.bEnded)return;
@@ -308,10 +310,13 @@ void AFogRun::Tag(int32 Victim,int32 From,EFogZone Zone,int32 Family,int32 Ratin
     const auto Result=FogStore::Impact(Target.Worn,Zone,Family,Rating?Rating:Author.Worn.Rank[FogStore::Primary]);
     Target.LastZone=int(Zone);Target.LastFamily=Family;
     Target.LastDamage=Result.Damage;Target.LastStopped=Result.Stopped;Target.bLastThrough=Result.bThrough;
+    if(Site==INDEX_NONE)Site=Zone==EFogZone::Head?FFogBodyState::Head:Zone==EFogZone::Limb?FFogBodyState::ArmL:FFogBodyState::Thorax;
+    Target.Condition.Hit(Site,Result.Damage,Result.bThrough);
+    if(Result.Damage>0)Target.Condition.LastSource=From;
     Target.Link=FMath::Max(0.f,Target.Link-Result.Damage);
     Target.LastHit=S.Elapsed;
     if(Target.Activity==EFogActivity::Mend||Target.Activity==EFogActivity::Search||Target.Activity==EFogActivity::Transcribe)Abort(Target);
-    if(From==0){++S.Hits;S.LastTag=S.Elapsed;Author.Body->Cue(TEXT("snap"),.37f,1.48f);}
+    if(From==0){++S.Hits;S.LastTag=S.Elapsed;if(Local&&Local->DebugField())Author.Body->Cue(TEXT("snap"),.37f,1.48f);}
     else ++S.AIHits;
     if(Victim==0)
     {
@@ -320,14 +325,14 @@ void AFogRun::Tag(int32 Victim,int32 From,EFogZone Zone,int32 Family,int32 Ratin
         SignalCue(Target,Result.Stopped>0?TEXT("block"):TEXT("impact"),.64f);
         const bool Available=Target.RushReady<=S.Elapsed&&Target.Body.IsValid()&&
             Target.Body->Vitals->Status.Stamina>=FFogRunner::RushCost;
-        Notify(0,FString::Printf(TEXT("%s   %s −%d   %s"),*S.NameOf(From),FogStore::ZoneName(Zone),Result.Damage,
+        if(Local&&Local->DebugField())Notify(0,FString::Printf(TEXT("%s   %s −%d   %s"),*S.NameOf(From),FogStore::ZoneName(Zone),Result.Damage,
             Available?TEXT("X 急行   4 急救"):TEXT("4 急救")));
     }
     if(Target.Link<=0)
     {
         ++Author.Tags;
         if((Style==INDEX_NONE?Author.Worn.RifleStyle():Style)==2)Author.MarkedTags=FMath::Min(3,Author.MarkedTags+1);
-        if(From==0){S.RecentBreak=S.Elapsed;Notify(0,S.NameOf(Victim)+TEXT(" 已倒下。"));}
+        if(From==0){S.RecentBreak=S.Elapsed;if(Local&&Local->DebugField())Notify(0,S.NameOf(Victim)+TEXT(" 已倒下。"));}
         Resolve(Target,EFogOutcome::Lost);
     }
 }

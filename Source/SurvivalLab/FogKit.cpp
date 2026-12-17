@@ -20,100 +20,30 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     const int Med=Bag->Pieces(ERidgeItem::Patch),Water=Bag->Pieces(ERidgeItem::Canteen);
     const bool Health=PC->Page==EFogPage::Health;
     const float X=(Width-1298)*.5f,Y=(Height-706)*.5f,T=Y+91;
-    const float A=X+19,E=X+428;
-    const float Centre=Health?A+185:X+309;
+    const float A=X+19;
+    const float Centre=X+309;
     const float StandX=Centre-185;
     const auto& S=Run->R();
     PaperWindow(X,Y,1298,706,Health?TEXT("健康"):TEXT("随身装备"),
         FString::Printf(TEXT("%s     /     %s"),S.MapId==1?TEXT("沉泵湾"):TEXT("北岭转运站"),*Fog::Time(Run->TimeLeft())));
-    Box(X+588,Y+18,182,42,TEXT("L   防具与改装"),EKeys::L);
-    if(!Health)Box(X+781,Y+18,156,42,TEXT("E   配装细节"),EKeys::E);
-    Box(X+948,Y+18,154,42,Health?TEXT("Tab   背包"):TEXT("B   健康"),Health?EKeys::Tab:EKeys::B,true);
-    Box(X+1113,Y+18,161,42,Health?TEXT("B   关闭"):TEXT("Tab   关闭"),Health?EKeys::B:EKeys::Tab);
+    KitTabs(PC,X,Y);
 
     if(PC->bFitDrag&&CursorPos.X>=0&&CursorPos.Y>=0)PC->MoveFitDrag(CursorPos);
-    Buttons.Add({{Health?A:X+140,T},{Health?394.:356.,Health?583.:442.},EKeys::F12});
-    Wash(A,T,Health?390:1260,580,Shade,Carbon,true);
-    if(Health)for(int I=0;I<21;++I)
-    {
-        const float Baseline=T+49+I*24;
-        Panel(StandX+10,Baseline,I%5==0?14:5,1,I%5?Rule:Opacity(Ash,.43f));
-        Panel(StandX+376-(I%5==0?9:0),Baseline,I%5==0?14:5,1,Rule);
-    }
-    Type(Ch->IsSilver()?TEXT("SILVER H"):TEXT("行动员    /    06"),StandX+(Health?14:33),T+20,164,16,Paper,Heavy);
-    Type(FString::Printf(TEXT("%.1f kg"),W.WornMass()),StandX+(Health?248:228),T+20,124,17,Ash,Dial,1);
+    if(Health){HealthView(PC,Run,X,T);return;}
+    Buttons.Add({{X+140,T},{356.,442.},EKeys::F12});
+    Wash(A,T,1260,580,Shade,Carbon,true);
+    Type(Ch->IsSilver()?TEXT("SILVER H"):TEXT("行动员    /    06"),StandX+33,T+20,164,16,Paper,Heavy);
+    Type(FString::Printf(TEXT("%.1f kg"),W.WornMass()),StandX+228,T+20,124,17,Ash,Dial,1);
     FVector2D Anchor[FogStore::WearSlots]{};
-    OutfitSubject(PC,Centre,T+(Health?284:224),Health?527:465,Anchor);
+    OutfitSubject(PC,Centre,T+224,465,Anchor);
     Anchor[FogStore::OtherPrimary]=OtherPin;
-    const float TurnY=T+(Health?550.f:410.f);
+    const float TurnY=T+410.f;
     auto OrbitTip=[&]()
     {
         Panel(StandX+65,TurnY-4,218,30,Opacity(Carbon,.92f));
         Glyph(Icon::Mouse,StandX+72,TurnY,20,PC->bFitDrag?Warm:Ash);
         Type(TEXT("拖动旋转     /     Home  复位"),StandX+101,TurnY+11,180,15,Ash);
     };
-    if(Health)OrbitTip();
-    if(Health)
-    {
-        Type(TEXT("身体状态"),E+23,T+21,223,22,Ivory,Heavy);
-        const float Values[]={W.Link,Ch->Vitals->Status.Stamina,Ch->Vitals->Status.Hydration};
-        const TCHAR* Names[]={TEXT("健康"),TEXT("体力"),TEXT("水分")};
-        const EFogGlyph Signs[]={Icon::Pulse,Icon::Bolt,Icon::Water};
-        for(int I=0;I<3;++I)
-        {
-            const float H=T+55+77*I;
-            const auto Hue=Values[I]<27?Alert:I==2?Steel:Moss;
-            Wash(E+22,H,399,70,SteelPlate,Shade);
-            Glyph(Signs[I],E+43,H+12,26,Hue);
-            Type(Names[I],E+85,H+26,148,19,Paper,Heavy);
-            Type(FString::FromInt(FMath::RoundToInt(Values[I])),E+244,H+26,152,26,Ivory,Dial,1);
-            Meter(E+44,H+49,350,6,Values[I]/100.f,Hue,10);
-        }
-        Type(TEXT("防护状态"),E+23,T+310,191,20,Paper,Heavy);
-        Type(TEXT("有效等级    /    耐久"),E+218,T+310,187,15,Ash,Body,1);
-        const auto& Fabric=Rig.Details[FogStore::Vest];
-        for(int I=0;I<4;++I)
-        {
-            const float H=T+349+34*I;
-            const int Section=I==0?FogStore::Helmet:FogStore::Vest;
-            const auto& Part=I==3?Fabric.Back:Fabric.Front;
-            const int Tier=I<=1?Rig.Rank[Section]:Part.Rank;
-            const int Id=Tier>0?(I<=1?FogStore::Kind(Section,Tier):FogStore::PlateKind(Tier)):INDEX_NONE;
-            const int Worn=I<=1?Rig.Details[Section].Wear:Part.Wear;
-            const int Max=FogStore::Endurance(Id);
-            const auto Hue=!Max?Ash:Worn==Max?Alert:Worn*2>=Max?Warm:Paper;
-            Type(I==0?TEXT("头盔"):I==1?TEXT("衣身"):I==2?TEXT("前板"):TEXT("后板"),E+35,H,55,16,Paper);
-            Type(Max?FogStore::Label(Id):FString(TEXT("空")),E+102,H,130,16,Hue);
-            if(Max)Type(FString::Printf(TEXT("%d 级       %d / %d"),FogStore::Effective(Id,Worn),Max-Worn,Max),E+241,H,160,17,Hue,Body,1);
-            Panel(E+24,H+17,389,1,Rule);
-        }
-        if(W.LastFamily>=0)
-        {
-            Type(FString::Printf(TEXT("上次受击    %s    /    %s    /    %s"),FogStore::ZoneName(EFogZone(W.LastZone)),
-                FogStore::Series(W.LastFamily).Name,W.LastStopped?W.bLastThrough?TEXT("穿透"):TEXT("防护生效"):TEXT("无减免")),
-                E+30,T+507,384,17,Paper,Heavy);
-            Type(FString::Printf(TEXT("生命 −%d      防具减免 %d"),W.LastDamage,W.LastStopped),E+30,T+541,384,17,Warm);
-        }
-        else Type(TEXT("本次行动尚未受击"),E+30,T+520,381,16,Ash);
-        const float C=E+459;
-        Type(TEXT("随身补给"),C,T+21,220,22,Ivory,Heavy);
-        for(int I=0;I<2;++I)
-        {
-            const float H=T+62+I*160;
-            const int Count=I?Water:Med;
-            Panel(C,H,385,147,Shade);
-            Model(FogStore::Model(I?FogStore::Water:FogStore::Patch),C+3,H+8,124);
-            Type(I?TEXT("水袋"):TEXT("急救包"),C+142,H+27,145,20,Ivory,Heavy);
-            Type(FString::Printf(TEXT("× %d"),Count),C+286,H+27,78,18,Count?Moss:Ash,Body,1);
-            Type(I?TEXT("补充水分和体力"):TEXT("完成治疗后恢复 42 点健康"),C+142,H+59,227,16,Ash);
-            Box(C+142,H+87,223,43,I?TEXT("T   饮用"):TEXT("4   使用"),I?EKeys::T:EKeys::Four,Count>0);
-        }
-        const bool Ready=W.Count(0)>W.ProtectedCount(0)&&W.Count(2)>W.ProtectedCount(2);
-        Type(TEXT("应急制作"),C,T+412,221,20,Paper,Heavy);
-        Type(TEXT("纤维线轴  ×1     +     旧式电芯  ×1"),C,T+454,377,17,Ready?Moss:Ash);
-        Box(C,T+491,385,42,TEXT("X   制作急救包"),EKeys::X,Ready);
-        return;
-    }
 
     FFogGrid Grid(FogStore::BagWidth,W.bHasPack?Bag->Capacity:0);
     const bool SoundLayout=Run->FitBag(W,Grid)&&W.Layout==Grid.Tiles;
@@ -133,7 +63,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     const bool Drink=K==FogStore::Water,Heal=K==FogStore::Patch;
     const bool CanDiscard=K>=0&&K!=FogStore::Echo&&K!=FogStore::Belt&&!(Worn&&Locked);
     const bool CanUse=Worn?Tier>0&&!Locked&&Slot!=FogStore::Pack:
-        Gear?!Locked&&((Slot==FogStore::Primary&&!Rig.Rank[FogStore::OtherPrimary])||Rig.Rank[Slot]!=Rank||(InBag&&Grid.Tiles[Pick].State!=Rig.Details[Slot])):Quick?W.bHasPack:Ammo||Goods||Drink||Heal;
+        Gear?!Locked&&((Slot==FogStore::Primary&&!Rig.Rank[FogStore::OtherPrimary])||Rig.Rank[Slot]!=Rank||(InBag&&Grid.Tiles[Pick].State!=Rig.Details[Slot])):FogStore::IsCare(K)?true:Quick?W.bHasPack:Ammo||Goods||Drink||Heal;
     // The figure is the junction. Wearables sit on its left, containers on
     // its right. Each grid shares the origin, border and hit region of its owner.
     using namespace FogStore;
@@ -414,7 +344,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
         const auto Dim=Shape(K,InBag&&Grid.Tiles[Pick].bTurned);
         if(K>=0)
         {
-            const FString What=Gear?FString(FogStore::Name(Slot)):Ammo?TEXT("快取"):Goods?TEXT("物资"):Drink||Heal?TEXT("补给"):TEXT("随身");
+            const FString What=Gear?FString(FogStore::Name(Slot)):Ammo?TEXT("快取"):Goods?TEXT("物资"):Drink||Heal||IsCare(K)?TEXT("补给"):TEXT("随身");
             Type(What+FString::Printf(TEXT("    %d×%d    %.2f kg"),Dim.X,Dim.Y,Mass(K)+Spec.MassDelta()),C,T+189,223,15,Ash,Body,.5f);
         }
         const FString Effect=Locked&&Worn?TEXT("行动中锁定    ·    失败保留"):
@@ -423,7 +353,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
             Worn||Gear?FogStore::Effect(Slot,Rank):
             Goods?FString::Printf(TEXT("估值 %s    ·    持有 %d 件"),*Credit(Fog::Goods(K).Value),W.Count(K)):
             Ammo?FogStore::Status(K,{}):IsInsert(K)&&InBag?FogStore::Status(K,Grid.Tiles[Pick].State):
-            Heal?TEXT("恢复 42 点健康"):Drink?TEXT("补充水分和体力"):
+            IsCare(K)?Product(K).Effect:Heal?TEXT("处理单处伤情并恢复健康"):Drink?TEXT("补充水分和体力"):
             K==FogStore::Belt?TEXT("随主手装备一同卸下"):K==FogStore::Echo?TEXT("需携带至交付点"):TEXT("中转箱可交接或放下");
         Type(Effect,C,T+222,222,15,Info?Warm:Moss,Heavy,.5f);
         FString Note=K>=0?FogWorks::ShortGoal(PC->Voyage()->Ledger,&W,K):FString();
@@ -431,6 +361,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
         else if(Gear&&Slot==Vest)Note=FString::Printf(TEXT("前板 %d    后板 %d    L 整备"),Spec.Front.Left(),Spec.Back.Left());
         else if(IsLens(K))Note=TEXT("L    瞄具栏");
         else if(IsPlate(K))Note=TEXT("L    选择前板或后板");
+        else if(IsCare(K))Note=K==CareSpirit?TEXT("B   可切换为清理"):TEXT("B   选择目标部位");
         else if(Info&&Goods)Note=FogWorks::Uses(K);
         else if(Info)Note=Gear&&!Worn?FString(TEXT("当前    "))+Variant(Slot,Rig.Rank[Slot]):
             K>=0&&K<Owned?FString(TEXT("回收    "))+Credit(Resale(K)):FString(TEXT("不可出售"));
@@ -443,7 +374,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
         else if(IsPlate(K))Box(C,T+282,223,43,TEXT("Enter    选择插槽"),EKeys::Enter,true);
         else if(CanUse)
         {
-            const auto Verb=Worn?TEXT("收进背包"):Quick?TEXT("收进背包"):Gear?Rig.Rank[Slot]?TEXT("更换"):TEXT("穿戴"):
+            const auto Verb=IsCare(K)?Product(K).Action:Worn?TEXT("收进背包"):Quick?TEXT("收进背包"):Gear?Rig.Rank[Slot]?TEXT("更换"):TEXT("穿戴"):
                 Ammo?TEXT("转至快取"):Goods?W.Protected==K?TEXT("取消保护"):TEXT("保护"):Drink?TEXT("饮用"):TEXT("使用");
             Box(C,T+282,223,43,FString(TEXT("Enter   "))+Verb,EKeys::Enter,true);
         }
@@ -496,7 +427,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     }
     if(Dragging()&&OverDiscard(CursorPos))Panel(DiscardAt.X,DiscardAt.Y,161,43,Opacity(CanDiscard?Warm:Alert,.29f));
     Box(Right,T+412,80,40,TEXT("I  补匣"),EKeys::I);
-    Box(Right+84,T+412,81,40,Quick?TEXT("V  收纳"):TEXT("V  快取"),EKeys::V,Quick&&W.bHasPack);
+    Box(Right+84,T+412,81,40,Quick?TEXT("V  收纳"):TEXT("V  快取"),EKeys::V,(Quick&&W.bHasPack)||(InBag&&FogStore::PocketItem(K)));
     Box(Right+169,T+412,80,40,TEXT("O  整理"),EKeys::O);
     Panel(Right,T+464,Wide,1,Rule);
     Type(TEXT("行动物资"),Right,T+482,104,17,Paper,Heavy);

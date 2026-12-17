@@ -96,7 +96,24 @@ void ARidgeController::MoveFitDrag(FVector2D At,bool Release)
     if(Release)
     {
         bFitDrag=false;
-        if(!bFitMoved&&PendingPin!=INDEX_NONE)PickRow(PendingPin);
+        if(!bFitMoved&&PendingPin!=INDEX_NONE)
+        {
+            if(Page==EFogPage::Health&&PendingPin>=FFogBodyState::Count)
+            {
+                const int Wear=PendingPin-FFogBodyState::Count;
+                if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().Runners.IsEmpty()&&(Wear==FogStore::Helmet||Wear==FogStore::Vest))
+                {
+                    const int Rank=Run->Player().Worn.Rank[Wear];
+                    if(Rank>0)
+                    {
+                        MarkCare(Wear==FogStore::Helmet?FFogBodyState::Head:FFogBodyState::Thorax);
+                        OpenService(FogStore::Kind(Wear,Rank));
+                    }
+                }
+            }
+            else if(Page==EFogPage::Health)MarkCare(PendingPin);
+            else PickRow(PendingPin);
+        }
     }
 }
 
@@ -245,7 +262,7 @@ bool ARidgeController::OutfitKey(FKey K)
                     Changed=V->Choose(OtherPrimary,0);
                 else Changed=V->Choose(Slot,Same?0:GradeOf(Id),Pick);
             }
-            else if(IsMag(Id)||IsBox(Id))Changed=V->AddSupply(Id);
+            else if(PocketItem(Id))Changed=V->AddSupply(Id);
             else if(Id>=Device&&Id<Gear&&V->Selected.Borrowed())V->Report=TEXT("救济装不能搭配个人组件。");
             else if(Id>=Device&&Id<Gear){V->Module=V->Module==Id-Device?-1:Id-Device;Changed=true;}
         }

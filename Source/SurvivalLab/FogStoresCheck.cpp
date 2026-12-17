@@ -104,7 +104,7 @@ void ARidgeController::StoresBench()
             for(int I:{0,1})
             {
                 const auto* File=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(I),0));
-                if(!Test(File&&File->Format==7&&File->Ledger.Placed()&&File->Stamp==File->Ledger.Key()&&
+                if(!Test(File&&File->Format==8&&File->Ledger.Placed()&&File->Stamp==File->Ledger.Key()&&
                     File->Ledger.Count(Kind(Safe,3))==1,TEXT("both rotated saves contain a valid grid and one vault")))return;
             }
             EndBench();return;
@@ -222,6 +222,17 @@ void ARidgeController::StoresBench()
                 if(Tier==2&&!Test(V->Choose(Vest,1),TEXT("refit vest")))return;
                 for(int I=0;I<Slots;++I)
                 {
+                    if(I==Primary)
+                    {
+                        const auto Old=L.Key();
+                        const int Origin=Kind(Primary,Tier-1),ModelId=Kind(Primary,Tier);
+                        auto BuySet=L;BuySet.Credits+=ShopCost(ModelId)-Resale(Origin);
+                        if(!Test(!V->Forge(I,Tier)&&!V->PinRecipe(ModelId)&&L.Key()==Old&&
+                            V->Commit(BuySet)&&V->Choose(I,0)&&V->Trade(Origin)&&V->Buy(ModelId)&&V->Choose(I,Tier)&&
+                            L.Count(ModelId)==1&&!L.Count(Origin)&&Q.Rank[I]==Tier&&L.Credits==720&&L.Quantity()==0,
+                            TEXT("no whole-item upgrades, real sale, model purchase and independent fit")))return;
+                        continue;
+                    }
                     const auto& Plan=Pattern(I,Tier);
                     // Just enough raw stock to try this ONE recipe. No gear is granted.
                     auto Batch=L;Batch.Credits+=Plan.Cost;

@@ -59,7 +59,7 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
     auto& S=R();
     auto* Body=Who.Body.Get();
     Body->RushRemaining=FMath::Max(0.f,Who.RushUntil-S.Elapsed);
-    Body->WornMagazine=Who.bMagazine?Who.LoadedType:INDEX_NONE;
+    Body->WornMagazine=Who.HandShell();
     if(Body->bReturningMagazine)
     {
         float& Phase=Body->Pose.ReloadPhase;
@@ -69,6 +69,22 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
     // Heavier outfits trade sustained movement for protection and space.
     const float Effort=1.f+FMath::Max(0.f,Who.WornMass()-8.f)*.024f;
     Body->ExertionScale=Effort*(Fog::Quiet(S)?1.f-.2f*Who.Worn.Rank[FogStore::Mask]:1.f);
+    auto& Condition=Who.Condition;
+    const float Loss=Condition.TickCondition(Dt,Body->Vitals->Status);
+    if(Loss>0)
+    {
+        Who.Link=FMath::Max(0.f,Who.Link-Loss);
+        if(Who.Link<=0)
+        {
+            const int32 Source=Condition.LastSource;
+            if(S.Runners.IsValidIndex(Source)&&Source!=Who.Id)++S.Runners[Source].Tags;
+            Resolve(Who,EFogOutcome::Lost);return;
+        }
+    }
+    Condition.Update(Dt,Body->Vitals->Status.Stamina,Body->GetVelocity().Size2D(),
+        Who.bEquipped?Body->Pose.Focus:0.f,Body->Pose.Single,Effort,Who.Link,S.Elapsed-Who.LastHit);
+    Body->FieldFatigue=FMath::Clamp((30.f-Condition.Hold)/30.f,0.f,1.f);
+    Body->ExertionScale*=Condition.StepCost();
     const FVector Here=Body->FootPoint();
     if(Who.LastSole!=Body->Sole)
     {
@@ -131,11 +147,7 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
                 if(LoadMag(Who)){ApplyCargo(Who);Body->Cue(TEXT("grip"),.34f);}
                 else Notify(Who.Id,TEXT("所选备用匣已移动，请重新选择。"));
             }
-            if(Who.Activity==EFogActivity::Mend&&Body->Pack()->Change(ERidgeItem::Patch,-1))
-            {
-                Who.Link=FMath::Min(100.f,Who.Link+42);++Who.Saves;ApplyCargo(Who);
-                Body->Cue(TEXT("seal"),.29f);Notify(Who.Id,TEXT("急救完成。"));
-            }
+            if(Who.Activity==EFogActivity::Mend)FinishCare(Who);
             Who.ClearAction();
         }
     }
@@ -180,7 +192,7 @@ void AFogRun::Resolve(FFogRunner& Who,EFogOutcome Status)
         ++S.Escaped;S.News(S.NameOf(Who.Id)+TEXT(" 已撤离。"));}
     else
     {
-        S.News(S.NameOf(Who.Id)+TEXT(" 已倒下。"));
+        if(Local&&Local->DebugField())S.News(S.NameOf(Who.Id)+TEXT(" 已倒下。"));
         if(Who.Body.IsValid())Drop(Who);
     }
     if(Who.Body.IsValid())
@@ -232,7 +244,7 @@ void AFogRun::EndRound(EFogOutcome Outcome)
                 ReturnPiece(K,Index>=0?Details[Index].State:FFogSpec{});
                 if(Index>=0)Details.RemoveAt(Index);
             }
-            if(Me.bMagazine&&!Me.bLoanMagazine)ReturnPiece(FogStore::Supply(Me.LoadedType,Me.Charge));
+            if(Me.bMagazine&&!Me.bLoanMagazine)ReturnPiece(Me.MountedSupply(FogStore::Primary));
             if(Me.OtherMagazine>=0&&!Me.bOtherLoan)ReturnPiece(Me.OtherMagazine);
             S.Bonus=180+S.Level*200+90*Me.MarkedTags;
             if(Me.Order==2)S.Bonus+=S.ExitUsed==Fog::Train?2100:1200;

@@ -46,7 +46,7 @@ bool AFogRun::MoveReserve(int32 K,int32 Index,int32 BagTile,const FFogTile* Drop
     }
     else
     {
-        if(!W.Spares.Contains(K)||(!FogStore::IsBox(K)&&!FogStore::IsMag(K)))
+        if(!W.Spares.Contains(K)||!FogStore::PocketItem(K))
         {Notify(0,TEXT("先选中背包中的弹匣或弹药。"));return false;}
         if(BagTile!=INDEX_NONE&&(!W.Layout.IsValidIndex(BagTile)||W.Layout[BagTile].Kind!=K))return false;
         if(!ReadyAmmo(W,K,Pocket)){Notify(0,TEXT("此袋放不下，物品仍在背包。"));return false;}
@@ -102,7 +102,7 @@ int32 FFogRunner::ReadyMag()const
     for(int I=0;I<Worn.Pouches.Num();++I)
     {
         const int K=Worn.Pouches[I];
-        if(FogStore::IsMag(K)&&(Best<0||FogStore::Rounds(K)>FogStore::Rounds(Worn.Pouches[Best])))Best=I;
+        if(FogStore::IsMag(K)&&FogStore::Rounds(K)&&(Best<0||FogStore::Rounds(K)>FogStore::Rounds(Worn.Pouches[Best])))Best=I;
     }
     return Best;
 }
@@ -115,28 +115,17 @@ bool AFogRun::LoadMag(FFogRunner& W)
     const int Desired=W.NextSupply;
     W.NextSupply=INDEX_NONE;
     if(Requested&&(Index<0||W.bLoanMagazine||W.Worn.Pouches[Index]!=Desired))return false;
-    const int New=Index>=0?Rounds(W.Worn.Pouches[Index]):0;
-    if(Index>=0&&(Requested||!W.bMagazine||New>W.Charge))
+    if(Index<0)return false;
+    const int New=Rounds(W.Worn.Pouches[Index]);
+    if(Requested||!W.bMagazine||New>W.Charge)
     {
-        const int Type=Family(W.Worn.Pouches[Index]);
-        if(W.bMagazine&&!W.bLoanMagazine)W.Worn.Pouches[Index]=Supply(W.LoadedType,W.Charge);
+        const int Type=Family(W.Worn.Pouches[Index]),NewSize=ClipSize(W.Worn.Pouches[Index]);
+        if(W.bMagazine&&!W.bLoanMagazine)W.Worn.Pouches[Index]=W.MountedSupply(Primary);
         else W.Worn.RemovePocket(Index);
-        W.bMagazine=true;W.bLoanMagazine=false;W.Charge=New;W.LoadedType=Type;
+        W.CountView={};W.bMagazine=true;W.bLoanMagazine=false;W.Charge=New;W.LoadedType=Type;W.ActiveCapacity=NewSize;
+        return true;
     }
-    if(!W.bMagazine)return false;
-    if(!Requested&&!W.bLoanMagazine&&W.Charge<12&&New<=W.Charge)
-    {
-        for(int I=W.Worn.Pouches.Num()-1;I>=0&&W.Charge<12;--I)
-        {
-            int& K=W.Worn.Pouches[I];if(!IsBox(K))continue;
-            const int Taken=FMath::Min(12-W.Charge,Rounds(K));
-            if(W.Charge>0&&Family(K)!=W.LoadedType)continue;
-            W.LoadedType=Family(K);W.Charge+=Taken;
-            K=Supply(W.LoadedType,Rounds(K)-Taken,true);
-            if(K<0)W.Worn.RemovePocket(I);
-        }
-    }
-    return W.Charge>0;
+    return false;
 }
 bool AFogRun::FillMag(FFogRunner& W)
 {
@@ -146,15 +135,10 @@ bool AFogRun::FillMag(FFogRunner& W)
     int Filled=0;
     for(int I=0;I<Items.Num();++I)
     {
-        if(!IsMag(Items[I])||Rounds(Items[I])>=12)continue;
-        for(int B=0;B<Items.Num()&&Rounds(Items[I])<12;++B)
+        if(!IsMag(Items[I])||Rounds(Items[I])>=ClipSize(Items[I]))continue;
+        for(int B=0;B<Items.Num()&&Rounds(Items[I])<ClipSize(Items[I]);++B)
         {
-            if(!IsBox(Items[B]))continue;
-            const int Type=Family(Items[B]);
-            if(Rounds(Items[I])&&Family(Items[I])!=Type)continue;
-            const int N=FMath::Min(12-Rounds(Items[I]),Rounds(Items[B]));
-            Items[I]=Supply(Type,Rounds(Items[I])+N);
-            Items[B]=Supply(Type,Rounds(Items[B])-N,true);Filled+=N;
+            Filled+=Feed(Items[I],Items[B],WideSize);
         }
     }
     for(int I=Items.Num()-1;I>=0;--I)if(Items[I]<0)W.Worn.RemovePocket(I);

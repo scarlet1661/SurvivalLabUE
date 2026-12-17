@@ -56,8 +56,8 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
         else if(!Need.IsEmpty())Type(Need,A+204,G+136,350,15,Warm,Heavy);
         else if(Gear||FogStore::IsPlate(K))
             Type(FString::Printf(TEXT("总重 %.2f kg"),FogStore::Mass(K)+Spec.MassDelta()),A+204,G+136,350,15,Paper);
-        if(Spec.Loaded()||Spec.Mod||Spec.Sight)
-            Type(Spec.Sight?TEXT("出售前请在整备台取下瞄具"):Spec.Mod?TEXT("出售前请在整备台恢复原装"):TEXT("出售前请在整备台取下插板"),A+204,G+171,350,16,Ash);
+        if(Spec.Loaded()||Spec.HasFittings()||Spec.Sight)
+            Type(Spec.Sight?TEXT("出售前请在枪匠处取下瞄具"):Spec.HasFittings()?TEXT("出售前请在枪匠处取下改件"):TEXT("出售前请在整备台取下插板"),A+204,G+171,350,16,Ash);
         else
         {
             Type(TEXT("回收价"),A+204,G+171,87,16,Ash);

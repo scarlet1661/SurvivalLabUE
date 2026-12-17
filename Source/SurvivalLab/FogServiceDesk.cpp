@@ -261,7 +261,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
         }
         if(W)
         {
-            Type(FString::Printf(TEXT("当前    %s    %d / 12"),Series(W->LoadedType).Name,W->Charge),M+9,T+510,282,18,Paper);
+            Type(FString::Printf(TEXT("当前    %s    %d / %d"),Series(W->LoadedType).Name,W->Charge,W->ActiveCapacity),M+9,T+510,282,18,Paper);
             if(W->NextSupply>=0)Type(FString(TEXT("下次    "))+FogStore::Label(W->NextSupply),M+246,T+510,300,17,Warm,Body,1);
         }
         else

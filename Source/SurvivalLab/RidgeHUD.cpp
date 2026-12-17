@@ -85,6 +85,17 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
                 if(To.IsValid())PC->Hotkey(To);
                 return true;
             }
+            if(PC->Page==EFogPage::Health)
+            {
+                if(B.Key==EKeys::F8){PC->BeginFitDrag(Point,FFogBodyState::Count+B.Index);return true;}
+                if(B.Key==EKeys::F9||B.Key==EKeys::F11){PC->BeginFitDrag(Point,B.Index);return true;}
+                if(B.Key==EKeys::F10)
+                {
+                    PC->CarePick=B.Index;PC->MessageEnd=0;
+                    if(PC->Runner())PC->Runner()->ItemCue(B.Index);
+                    return true;
+                }
+            }
             if(B.Key==EKeys::F8)
             {
                 if(auto* Run=PC->Fog();Run&&PC->Page==EFogPage::District)

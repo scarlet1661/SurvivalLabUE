@@ -31,7 +31,7 @@ void ARidgeHUD::SetupArtwork()
         BasinPlan=LoadObject<UTexture2D>(nullptr,TEXT("/Game/Ridge/Dispatch/T_BasinPlan.T_BasinPlan"));
     }
     const FString Path=FPaths::ProjectContentDir()/TEXT("FogFonts");
-    const TCHAR* Files[]={TEXT("DispatchMedium.ttf"),TEXT("DispatchHeavy.ttf"),TEXT("BarlowCondensed-Bold.ttf")};
+    const TCHAR* Files[]={TEXT("DispatchMedium.ttf"),TEXT("DispatchHeavy.ttf"),TEXT("BarlowCondensed-Bold.ttf"),TEXT("Rajdhani-SemiBold.ttf")};
     for(const auto* File:Files)
         if(!FPaths::FileExists(Path/File))
         {
@@ -42,8 +42,9 @@ void ARidgeHUD::SetupArtwork()
     DispatchFont->FontCacheType=EFontCacheType::Runtime;
     auto& Family=DispatchFont->GetMutableInternalCompositeFont().DefaultTypeface;
     Family.Fonts.Reset();
-    const FName Weights[]={TEXT("Text"),TEXT("Heavy"),TEXT("Numeric")};
-    for(int I=0;I<3;++I)
+    const FName Weights[]={TEXT("Text"),TEXT("Heavy"),TEXT("Numeric"),TEXT("Watch")};
+    static_assert(UE_ARRAY_COUNT(Weights)==UE_ARRAY_COUNT(Files));
+    for(int I=0;I<int(UE_ARRAY_COUNT(Weights));++I)
         Family.AppendFont(Weights[I],Path/Files[I],EFontHinting::Default,EFontLoadingPolicy::LazyLoad);
     UE_LOG(LogTemp,Display,TEXT("DISPATCH_UI type=%d symbols=%d plans=%d"),
         Family.Fonts.Num(),Symbols!=nullptr,int(RidgePlan!=nullptr)+int(BasinPlan!=nullptr));
@@ -52,8 +53,8 @@ void ARidgeHUD::SetupArtwork()
 void ARidgeHUD::Type(const FString& Text,float X,float MidY,float W,float Size,FLinearColor Tint,EFogFace Face,float Align)
 {
     if(Text.IsEmpty()||!Canvas||W<=0.f)return;
-    static const FName Styles[]={TEXT("Text"),TEXT("Heavy"),TEXT("Numeric")};
-    const float Points=FMath::Max(6.f,Scale*Size*(Face==EFogFace::Number?.808f:.692f));
+    static const FName Styles[]={TEXT("Text"),TEXT("Heavy"),TEXT("Numeric"),TEXT("Watch")};
+    const float Points=FMath::Max(6.f,Scale*Size*(Face==EFogFace::Number?.808f:Face==EFogFace::Watch?.826f:.692f));
     const FSlateFontInfo Info(DispatchFont?DispatchFont.Get():GEngine->GetLargeFont(),Points,
         DispatchFont?Styles[static_cast<int>(Face)]:FName(TEXT("Regular")));
     FDispatchLine Line(FVector2D::ZeroVector,FStringView(Text),Info,Tint);
@@ -133,6 +134,44 @@ void ARidgeHUD::Wash(float X,float Y,float W,float H,FLinearColor A,FLinearColor
     Canvas->DrawItem(Fade);
 }
 
+// A soft falloff based on distance to the readout, without a rectangular panel.
+void ARidgeHUD::Vignette(float X,float Y,float W,float H,FLinearColor Tone)
+{
+    if(W<=0||H<=0||!Canvas||!GWhiteTexture)return;
+    const auto Point=[&](float U,float V)
+    {
+        return FVector2D(Left+(X+W*U)*Scale,Top+(Y+H*V)*Scale);
+    };
+    const auto Hue=[&](float U,float V)
+    {
+        const float Weight=FMath::Max(0.f,1.f-U*U-V*V);
+        return FogStyle::Opacity(Tone,Tone.A*Weight*Weight);
+    };
+    TArray<FCanvasUVTri> Batch;
+    constexpr int N=10;
+    Batch.Reserve(N*N*2);
+    for(int Row=-N;Row<N;++Row)
+        for(int Col=-N;Col<N;++Col)
+        {
+            const float U=float(Col)/N,V=float(Row)/N,R=float(Col+1)/N,B=float(Row+1)/N;
+            const auto A=Hue(U,V),C=Hue(R,B),D=Hue(R,V),E=Hue(U,B);
+            if(A.A+C.A+D.A+E.A<.0001f)continue;
+            if(X+W*U>=Width||X+W*R<=0||Y+H*V>=Height||Y+H*B<=0)continue;
+            FCanvasUVTri TopHalf{},Bottom{};
+            TopHalf.V0_Pos=Bottom.V0_Pos=Point(U,V);
+            TopHalf.V1_Pos=Point(R,V);TopHalf.V2_Pos=Bottom.V1_Pos=Point(R,B);
+            Bottom.V2_Pos=Point(U,B);
+            TopHalf.V0_Color=Bottom.V0_Color=A;TopHalf.V1_Color=D;
+            TopHalf.V2_Color=Bottom.V1_Color=C;Bottom.V2_Color=E;
+            Batch.Add(TopHalf);Batch.Add(Bottom);
+        }
+    if(Batch.Num())
+    {
+        FCanvasTriangleItem Fill(Batch,GWhiteTexture);
+        Fill.BlendMode=SE_BLEND_Translucent;
+        Canvas->DrawItem(Fill);
+    }
+}
 void ARidgeHUD::Mark(float X,float Y,float D,FLinearColor Tint)
 {
     Glyph(EFogGlyph::Ridge,X,Y,D,Tint);

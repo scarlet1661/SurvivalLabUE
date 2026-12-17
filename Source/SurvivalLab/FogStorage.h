@@ -23,12 +23,28 @@ struct FFogSpec
     UPROPERTY(SaveGame) int32 Wear=0;
     UPROPERTY(SaveGame) int32 Mod=0;
     UPROPERTY(SaveGame) int32 Sight=0;
+    UPROPERTY(SaveGame) int32 Butt=0;
+    UPROPERTY(SaveGame) int32 Grip=0;
+    UPROPERTY(SaveGame) int32 Guard=0;
+    int32 Part(int32 Group)const
+    {
+        switch(Group){case 0:return Butt;case 1:return Grip;case 2:return Guard;case 3:return Mod;default:return 0;}
+    }
+    bool SetPart(int32 Group,int32 Code)
+    {
+        if(Code<0||Code>2)return false;
+        switch(Group){case 0:Butt=Code;break;case 1:Grip=Code;break;case 2:Guard=Code;break;case 3:Mod=Code;break;default:return false;}
+        return true;
+    }
+    int32 LayerCode()const{return ExtraCode()+64*Mod;}
+    int32 ExtraCode()const{return Butt+Grip*4+Guard*16;}
+    bool HasFittings()const{return Butt||Grip||Guard||Mod;}
     UPROPERTY(SaveGame) FFogInsert Front;
     UPROPERTY(SaveGame) FFogInsert Back;
     bool Loaded()const{return Front.Rank||Back.Rank;}
-    bool Plain()const{return !Wear&&!Mod&&!Sight&&!Loaded()&&!Front.Wear&&!Back.Wear;}
+    bool Plain()const{return !Wear&&!HasFittings()&&!Sight&&!Loaded()&&!Front.Wear&&!Back.Wear;}
     bool Valid(int32 K)const;
-    bool operator==(const FFogSpec& B)const{return Wear==B.Wear&&Mod==B.Mod&&Sight==B.Sight&&Front==B.Front&&Back==B.Back;}
+    bool operator==(const FFogSpec& B)const{return Wear==B.Wear&&Mod==B.Mod&&Butt==B.Butt&&Grip==B.Grip&&Guard==B.Guard&&Sight==B.Sight&&Front==B.Front&&Back==B.Back;}
     float MassDelta()const;
     FString Digest()const;
 };
@@ -53,15 +69,51 @@ namespace FogStore
     inline constexpr int32 Device=8, Gear=12, Mag=36, Full=48, Ammo=49, Box=60;
     // The first 65 ids are stable in warehouses. Field-only tokens are never saved.
     inline constexpr int32 Parts=61,Cloth=61,Clasps=62,Regulator=63,Optics=64;
-    inline constexpr int32 Plates=65,Special=68,FamilySize=24,Families=3,Lenses=Special+2*FamilySize,Owned=Lenses+2;
+    inline constexpr int32 Plates=65,Special=68,FamilySize=24,Families=3,Lenses=Special+2*FamilySize;
+    inline constexpr int32 Fittings=Lenses+2,WideMag=Fittings+8,WideSize=20,Sidearms=WideMag+1+Families*WideSize;
+    inline constexpr int32 FirstCare=Sidearms+2,CareBrace=FirstCare,CareGauze=FirstCare+1,CareSeal=FirstCare+2,
+        CareRelief=FirstCare+3,CareRation=FirstCare+4,CareTobacco=FirstCare+5,CareSpirit=FirstCare+6,
+        CareAntibiotic=FirstCare+7,CareTonic=FirstCare+8,Owned=FirstCare+9;
+    constexpr bool IsCare(int32 K){return K>=FirstCare&&K<Owned;}
+    struct FProduct
+    {
+        const TCHAR* Name;
+        const TCHAR* Action;
+        const TCHAR* Effect;
+        float Weight;
+        int32 Cost;
+        float Time;
+    };
+    const FProduct& Product(int32 K);
     inline constexpr int32 Water=Owned,Patch=Water+1,Belt=Water+2,Echo=Water+3,Mail=Water+4,Kinds=Mail+1;
     constexpr bool IsPart(int32 Id){return Id>=Parts&&Id<Plates;}
     constexpr bool IsPlate(int32 Id){return Id>=Plates&&Id<Special;}
     constexpr int32 PlateKind(int32 Rank){return Rank>0&&Rank<=3?Plates+Rank-1:INDEX_NONE;}
     constexpr bool IsAlternate(int32 Id){return Id>=Special&&Id<Lenses;}
-    constexpr bool IsLens(int32 Id){return Id>=Lenses&&Id<Owned;}
+    constexpr bool IsLens(int32 Id){return Id>=Lenses&&Id<Fittings;}
     constexpr int32 LensKind(int32 Sight){return Sight>0&&Sight<=2?Lenses+Sight-1:INDEX_NONE;}
-    constexpr bool IsInsert(int32 K){return IsPlate(K)||IsLens(K);}
+    // The glass remains a separate part. Codes 1/2 in each family are physical
+    // pieces in stock until the ship desk installs them. Zero is the base body.
+    inline constexpr int32 Tail=0,Palm=1,Fore=2,FrontEnd=3,Mounts=4;
+    constexpr bool IsFitting(int32 Id){return Id>=Fittings&&Id<WideMag;}
+    constexpr bool IsSidearm(int32 Id){return Id>=Sidearms&&Id<FirstCare;}
+    constexpr int32 Fitting(int32 Group,int32 Option)
+    {
+        return Group>=0&&Group<Mounts&&Option>=1&&Option<=2?Fittings+Group*2+Option-1:INDEX_NONE;
+    }
+    constexpr bool IsInsert(int32 K){return IsPlate(K)||IsLens(K)||IsFitting(K);}
+    const TCHAR* SocketLabel(int32 Group);
+    const TCHAR* PieceLabel(int32 Group,int32 Option);
+    const TCHAR* PieceEffect(int32 Group,int32 Option);
+    // These are local arcade balance scores. They are not physical parameters.
+    struct FBalance
+    {
+        int32 Pace=100,Control=100,Focus=100,Power=100,Merit=0;
+        bool operator==(const FBalance&)const=default;
+    };
+    FBalance Balance(int32 Rank,const FFogSpec& Spec);
+    FString Readout(int32 Rank,const FFogSpec& Spec);
+    FString GearLabel(int32 Slot,int32 Rank);
     const TCHAR* SightName(int32 Sight);
     const TCHAR* SightDetail(int32 Sight);
     inline constexpr int32 Primary=0, Pack=1, Vest=2, Rig=3, Helmet=4, Headset=5, Mask=6, Safe=7, Slots=8;
@@ -74,17 +126,44 @@ namespace FogStore
     constexpr int32 SlotOf(int32 Id){return (Id-Gear)/3;}
     constexpr int32 GradeOf(int32 Id){return (Id-Gear)%3+1;}
     constexpr bool IsGear(int32 Id){return Id>=Gear&&Id<Mag;}
-    constexpr bool IsMag(int32 Id){return (Id>=Mag&&Id<=Full)||(IsAlternate(Id)&&(Id-Special)%FamilySize<12);}
+    constexpr bool IsWide(int32 Id){return Id>=WideMag&&Id<Sidearms;}
+    constexpr bool IsMag(int32 Id){return (Id>=Mag&&Id<=Full)||IsWide(Id)||(IsAlternate(Id)&&(Id-Special)%FamilySize<12);}
     constexpr bool IsBox(int32 Id){return (Id>=Ammo&&Id<=Box)||(IsAlternate(Id)&&(Id-Special)%FamilySize>=12);}
-    constexpr int32 Family(int32 Id){return IsAlternate(Id)?1+(Id-Special)/FamilySize:0;}
-    constexpr int32 Rounds(int32 Id){return IsAlternate(Id)?1+(Id-Special)%12:IsMag(Id)?Id-Mag:IsBox(Id)?Id-Ammo+1:0;}
-    // Empty magazines have no family. An empty packet disappears.
-    constexpr int32 Supply(int32 Type,int32 N,bool Loose=false)
+    constexpr bool PocketItem(int32 K){return IsMag(K)||IsBox(K)||IsCare(K);}
+    constexpr int32 ClipSize(int32 Id){return IsWide(Id)?WideSize:12;}
+    constexpr int32 Family(int32 Id){return IsWide(Id)&&Id>WideMag?(Id-WideMag-1)/WideSize:IsAlternate(Id)?1+(Id-Special)/FamilySize:0;}
+    constexpr int32 MagazineStyle(int32 Id){return IsMag(Id)?Family(Id)+(IsWide(Id)?Families:0):INDEX_NONE;}
+    constexpr int32 Rounds(int32 Id)
     {
-        if(N<0||N>12||Type<0||Type>=Families)return INDEX_NONE;
+        if(IsWide(Id))return Id>WideMag?1+(Id-WideMag-1)%WideSize:0;
+        return IsAlternate(Id)?1+(Id-Special)%12:IsMag(Id)?Id-Mag:IsBox(Id)?Id-Ammo+1:0;
+    }
+    // Empty magazines have no family, but keep their shell. Empty packets disappear.
+    constexpr int32 Supply(int32 Type,int32 N,bool Loose=false,int32 Capacity=12)
+    {
+        if(N<0||N>Capacity||Type<0||Type>=Families)return INDEX_NONE;
+        if(Capacity==WideSize&&!Loose)return N?WideMag+Type*WideSize+N:WideMag;
+        if(Capacity!=12)return INDEX_NONE;
         if(N==0)return Loose?INDEX_NONE:Mag;
         return Type?Special+(Type-1)*FamilySize+(Loose?12:0)+N-1:Loose?Ammo+N-1:Mag+N;
     }
+    constexpr bool CanTopUp(int32 Target,int32 Packet)
+    {
+        return IsMag(Target)&&IsBox(Packet)&&Rounds(Target)<ClipSize(Target)&&
+            (!Rounds(Target)||Family(Target)==Family(Packet));
+    }
+    constexpr int32 Feed(int32& Target,int32& Packet,int32 Limit=1)
+    {
+        if(!CanTopUp(Target,Packet)||Limit<1)return 0;
+        int32 Count=ClipSize(Target)-Rounds(Target);
+        if(Count>Rounds(Packet))Count=Rounds(Packet);
+        if(Count>Limit)Count=Limit;
+        Target=Supply(Family(Packet),Rounds(Target)+Count,false,ClipSize(Target));
+        Packet=Supply(Family(Packet),Rounds(Packet)-Count,true);
+        return Count;
+    }
+    static_assert(Supply(2,WideSize,false,WideSize)==Sidearms-1&&Supply(0,0,false,WideSize)==WideMag);
+    static_assert(Owned<249);
     struct FSeries {const TCHAR* Name;int32 Damage,Penetration,Price;};
     const FSeries& Series(int32 Type);
     int32 Endurance(int32 K);
