@@ -134,6 +134,18 @@ void ARidgeController::LineCircuitBench()
             W.Charge+W.Bullets()==KitMin,TEXT("an ordinary reload stows the original magazine and conserves the carried rounds")))return;
         Report(TEXT("prepared"));Advance(1);return;
     }
+    // At the pump wall, use the decoding wait to replace a nearly
+    // spent magazine. Do not stand in the lane with a loaded spare unused.
+    const bool Decoding=Stage==6&&Leg==2&&V->Phase==3&&!M.bVerified&&S.Decode<12.f;
+    if(Decoding)
+    {
+        const int Spare=W.ReadyMag();
+        if(W.Activity==EFogActivity::None&&Spare>=0&&FogStore::Rounds(W.Worn.Pouches[Spare])>W.Charge)
+        {
+            if(Held.Contains(EKeys::K))Inject(EKeys::K,false);
+            Report(TEXT("reserve"));Tap(EKeys::R);return;
+        }
+    }
     const bool Crossing=Stage==1&&Leg==1&&Aim==Fog::Receipt;
     // Replay a defended crossing through player inputs. Reuse the normal
     // perception cone and occlusion test, never assign hits or move a rival.
@@ -154,6 +166,16 @@ void ARidgeController::LineCircuitBench()
                 RidgeRace::Visible(*Ch,*Opponent.Body.Get(),Eye,Facing.Vector(),.78,ContactRange,Point))
             {
                 Seen=Point;ContactRange=(Point-Eye).Size();Contact=true;
+                if(Leg==2)
+                {
+                    // Prefer the head only if the visible opponent's eye is also in view.
+                    const auto Head=Opponent.Body->FieldEye();
+                    FHitResult Hit;
+                    if((Head-Eye).GetSafeNormal().Dot(Facing.Vector())>.78&&
+                        (!GetWorld()->LineTraceSingleByChannel(Hit,Eye,Head,ECC_Visibility,
+                            FCollisionQueryParams(SCENE_QUERY_STAT(DeliverySight),false,Ch))||Hit.GetActor()==Opponent.Body.Get()))
+                        Seen=Head;
+                }
             }
         }
     }
@@ -179,7 +201,7 @@ void ARidgeController::LineCircuitBench()
         if(bObserved){Inject(EKeys::W,false);bObserved=false;}
         Facing.Yaw-=5.8;Facing.Pitch=-4;SetControlRotation(Facing);return;
     }
-    if(Guarding&&Stage==2&&Elapsed<3.f)
+    if(Guarding&&(Decoding||(Stage==2&&Elapsed<3.f)))
     {
         Facing.Yaw-=2.;Facing.Pitch=-4.;SetControlRotation(Facing);return;
     }

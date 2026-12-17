@@ -637,7 +637,84 @@ void ARidgeController::MotionBench()
         TakeFrame(FString::Printf(TEXT("motion-face-%02d"),Subtest));
         if(++Subtest<19){Advance(61);break;}
         Subject->bFreeLook=false;Subject->FreePitch=Subject->FreeYaw=0;
-        ViewMesh->SetForcedLOD(0);EndBench();break;
+        ViewMesh->SetForcedLOD(0);Advance(63);break;
+    }
+    case 63: case 64: case 65: case 66: case 67: case 68: case 69: case 70: case 71:
+    {
+        // A live controller looks over a real half-wall. Input, line of sight
+        // and the visible pose must agree even on the frame stance changes.
+        auto& Peer=S.Runners[1];
+        auto* Subject=Peer.Body.Get();
+        auto* AI=Peer.Pilot.Get();
+        if(!Subject||!AI){Check(false,TEXT("active rival on the sight line"));return;}
+        const FVector Slot=Ground+FVector(-740,-550,0);
+        const FVector Barrier=Slot-FVector(100,0,0);
+        const FVector Eye=RidgeRace::Eyes(*Subject);
+        const auto& Posture=Subject->Pose;
+        const auto Ready=[&](){return AI->HasContact()&&Subject->bClose&&Posture.Focus>.6f;};
+        const auto Detail=[&](){return FString::Printf(TEXT("eye %.1f head %.1f sees %d raised %d focus %.2f task %d busy %d"),
+            Eye.Z-Ground.Z,Subject->FieldEye().Z-Ground.Z,int(AI->HasContact()),int(Subject->bClose),
+            Posture.Focus,int(Peer.Activity),int(AI->bHandsBusy));};
+        switch(Stage)
+        {
+        case 63:
+        {
+            Stand(Slot-FVector(410,0,0));
+            AI->StopRace();AI->Watch();
+            AI->SightRadius=850;AI->ReactionSeconds=.48f;AI->HalfViewDegrees=65;
+            const FRotator Turn(0,180,0);
+            Subject->SetActorLocationAndRotation(Slot+FVector(0,0,95),Turn,false,nullptr,ETeleportType::TeleportPhysics);
+            auto* Motion=Subject->GetCharacterMovement();
+            Motion->StopMovementImmediately();Motion->SetMovementMode(MOVE_Walking);Motion->bForceNextFloorCheck=true;
+            AI->SetControlRotation(Turn);
+            Subject->SetPosture(ERidgeStance::Low,false);
+            Slab(Barrier+FVector(0,0,66),{12,260,132},0);
+            Advance();break;
+        }
+        case 64:
+        {
+            if(Elapsed<.72f)return;
+            FVector Spot;
+            if(!Check(Eye.Equals(Subject->FieldEye(),.01)&&Eye.Z<Ground.Z+130&&
+                !RidgeRace::Visible(*Subject,*Ch,Eye,AI->GetControlRotation().Vector(),.4,850,Spot),
+                TEXT("low eye cannot see through half-wall ")+Detail()))return;
+            AI->SetActorTickEnabled(true);Advance();break;
+        }
+        case 65:
+            if(Elapsed<.21f)return;
+            if(!Check(!AI->HasContact()&&!Subject->bClose,TEXT("no target in cover ")+Detail()))return;
+            Subject->SetPosture(ERidgeStance::Standing,false);
+            if(!Check(RidgeRace::Eyes(*Subject).Equals(Subject->FieldEye(),.01)&&RidgeRace::Eyes(*Subject).Z<Ground.Z+130,
+                TEXT("stance request cannot jump eye past cover ")+Detail()))return;
+            Advance();break;
+        case 66:
+            if(Eye.Z<Ground.Z+130&&AI->HasContact()){Check(false,TEXT("premature contact ")+Detail());return;}
+            if(Elapsed<.18f&&Subject->bClose){Check(false,TEXT("no instant aiming on appearance"));return;}
+            if(Elapsed<1.22f)return;
+            if(!Check(Ready()&&Eye.Equals(Subject->FieldEye(),.01),TEXT("acquire and shoulder ")+Detail()))return;
+            TakeFrame(TEXT("motion-rival-sight"));Advance();break;
+        case 67:
+            Peer.Condition.Sim.S.Dazzle=.95f;Advance();break;
+        case 68:
+            if(Elapsed<.34f)return;
+            if(!Check(!AI->HasContact()&&!Subject->bClose&&Posture.Focus<.28f,TEXT("flash breaks aim ")+Detail()))return;
+            Peer.Condition.Sim.S.Dazzle=0;Advance();break;
+        case 69:
+            if(Elapsed<1.14f)return;
+            if(!Check(Ready(),TEXT("reacquire after glare ")+Detail()))return;
+            Peer.Charge=0;Advance();break;
+        case 70:
+            if(Elapsed<.31f)return;
+            if(!Check((Peer.Activity==EFogActivity::Charge||Peer.Activity==EFogActivity::PackRounds)&&
+                !Subject->bClose&&AI->bHandsBusy&&Posture.Focus<.33f,TEXT("lower to change magazine ")+Detail()))return;
+            Slab(Barrier+FVector(0,0,116),{12,260,232},0);
+            Advance();break;
+        case 71:
+            if(Elapsed<.72f)return;
+            if(!Check(!AI->HasContact()&&!Subject->bClose,TEXT("solid cover clears sight ")+Detail()))return;
+            EndBench();break;
+        }
+        break;
     }
     }
 }

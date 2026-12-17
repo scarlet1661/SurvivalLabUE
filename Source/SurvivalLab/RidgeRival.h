@@ -8,8 +8,18 @@
 class ARidgeCharacter;
 namespace RidgeRace
 {
+    FVector Eyes(const ARidgeCharacter& Ch);
     bool Visible(const ARidgeCharacter& Ch,const ARidgeCharacter& Other,const FVector& From,
                  const FVector& Facing,double MinDot,double Radius,FVector& Point);
+
+    // Whether the rifle is held up. Begin late in the reaction to an actual
+    // sighting, ride over a short break in view, and come down at once when
+    // the hands or feet have other work. Remembers times only, never a place.
+    inline bool HoldSights(bool Up,bool Free,bool Seen,float Now,float ReactAt,float Lead,float LastSeenAt)
+    {
+        if(!Free)return false;
+        return Seen?Up||Now>=ReactAt-Lead:Up&&Now-LastSeenAt<.42f;
+    }
 }
 
 /**
@@ -80,6 +90,9 @@ public:
     bool bWatching=false;
     void Watch();
     void SettleForPacking(){bEaseOff=true;}
+    // Set by the match each tick: reloading, treating, throwing, searching,
+    // rushing or an injury that keeps this runner from using the rifle.
+    bool bHandsBusy=false;
 
     UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Ridge|Rival",meta=(ClampMin="60",ClampMax="540"))
     float TurnDegreesPerSecond=305.f;
@@ -101,6 +114,7 @@ private:
     bool bManualStops=false;
     bool bUsedStop=false;
     bool bEaseOff=false;
+    bool bSights=false;
     float Dwell=0;
     FRandomStream Choices;
 
@@ -134,6 +148,7 @@ private:
     void Scan(const ARidgeCharacter& Ch,float Now);
     void Face(ARidgeCharacter& Ch,const FVector& Direction,float Dt);
     void TrySignal(ARidgeCharacter& Ch,float Now);
+    void Sights(ARidgeCharacter& Ch,float Now,bool bFree);
     void UseKit(ARidgeCharacter& Ch,float Now);
     FVector Steer(ARidgeCharacter& Ch,FVector Heading,double Distance,float Now,bool& bClimb);
     void ChoosePlay(ARidgeCharacter& Ch,float Now,const FVector& Heading);

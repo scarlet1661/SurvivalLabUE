@@ -167,7 +167,15 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
         Who.Waiting+=Dt;
         if(Who.Waiting>=GateTime(Gate)){Resolve(Who,EFogOutcome::Evacuated);return;}
     }
-    if(Who.Id>0)TickPilot(Who);
+    if(Who.Id>0)
+    {
+        TickPilot(Who);
+        // Include actions started by this tick's decision, not just those
+        // already running when the character tick began.
+        if(auto* AI=Who.Pilot.Get())
+            AI->bHandsBusy=Who.Activity!=EFogActivity::None||Who.RushUntil>S.Elapsed||
+                !Who.bEquipped||!Condition.Sim.S.Abilities().bWeapon;
+    }
 }
 void AFogRun::LeaveSearch(int32 Serial)
 {

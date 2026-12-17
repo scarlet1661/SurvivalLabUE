@@ -10,8 +10,11 @@ namespace RidgeRace
 {
     // Match the first-person viewpoint, including blocking geometry between
     // a planted capsule and its leaned head. Pose bones do not tick on a server.
-    static FVector Eyes(const ARidgeCharacter& Ch)
+    FVector Eyes(const ARidgeCharacter& Ch)
     {
+        // In a match the head others see is the head that looks. It eases out
+        // of cover with the pose, through the same point as the player's lens.
+        if(Ch.bFieldRunner&&Ch.PoseFrame>0&&GFrameCounter-Ch.PoseFrame<=1)return Ch.FieldEye();
         const float Height=Ch.Stance==ERidgeStance::Standing?159.f:Ch.Stance==ERidgeStance::Low?103.f:35.f;
         const FVector Base=Ch.FootPoint()+FVector::UpVector*(Height-Ch.Reach*Ch.Reach*9);
         const FVector Desired=Base+Ch.GetActorForwardVector()*(Ch.Stance==ERidgeStance::Prone?53:10)
@@ -82,6 +85,7 @@ void ARidgeRivalController::OnPossess(APawn* InPawn)
 void ARidgeRivalController::OnUnPossess()
 {
     StopRace();
+    if(auto* Ch=Cast<ARidgeCharacter>(GetPawn()))Sights(*Ch,0.f,false);
     OnInteract.Unbind();
     OnSignal.Unbind();
     Super::OnUnPossess();
@@ -321,7 +325,7 @@ void ARidgeRivalController::Face(ARidgeCharacter& Ch,const FVector& Direction,fl
 void ARidgeRivalController::TrySignal(ARidgeCharacter& Ch,float Now)
 {
     ARidgeCharacter* Other=VisibleRunner.Get();
-    if(!Other||!OnSignal.IsBound()||Now<NextPulse||Now<ReactAt||Ch.Transit.IsClimb()||Ch.bFreeLook)return;
+    if(!Other||bHandsBusy||!OnSignal.IsBound()||Now<NextPulse||Now<ReactAt||Ch.Transit.IsClimb()||Ch.bFreeLook)return;
     const FVector Eye=RidgeRace::Eyes(Ch);
     const FVector Heading=GetControlRotation().Vector();
     FVector LivePoint;
@@ -331,6 +335,16 @@ void ARidgeRivalController::TrySignal(ARidgeCharacter& Ch,float Now)
     Count(TEXT("Signal"));
     TGuardValue<float> Sample(ConfirmedRange,float(FVector::Distance(Eye,LivePoint)));
     OnSignal.Execute();
+}
+
+void ARidgeRivalController::Sights(ARidgeCharacter& Ch,float Now,bool bFree)
+{
+    const bool Up=RidgeRace::HoldSights(bSights,bFree&&Ch.bFieldRunner&&!bHandsBusy&&!Ch.bFreeLook&&!Ch.Transit.IsBusy(),
+        VisibleRunner.IsValid(),Now,ReactAt,FMath::Min(.18f,.5f*ReactionSeconds),LastSeenAt);
+    // Put down only what was raised here. Checks may pose an idle rival.
+    if(Up||bSights)Ch.bClose=Up;
+    if(Up&&!bSights)Count(TEXT("Sights"));
+    bSights=Up;
 }
 
 void ARidgeRivalController::UseKit(ARidgeCharacter& Ch,float Now)
@@ -569,6 +583,9 @@ void ARidgeRivalController::Drive(ARidgeCharacter& Ch,FVector Heading,double Dis
     const float Side=float(Heading|Ch.GetActorRightVector());
     const bool Sprint=Play==EPlay::Travel&&!Walk&&Distance>264&&Forward>.63f
         &&Ch.Stance==ERidgeStance::Standing&&!Ch.Vitals->bExhausted&&Ch.Vitals->Status.Stamina>12;
+    // Raised only while already slow or leaning. A run keeps the rifle low.
+    Sights(Ch,Now,!Sprint&&!bClimb&&!Ch.bHoldingSpace&&(Looking||!Attention)&&
+        (Walk||Tilt||Ch.Stance!=ERidgeStance::Standing));
     Ch.Modifiers(Sprint,Walk,Tilt,ReachSide,Slow);
     if(bClimb&&Ground&&Forward>.79f&&Ch.Stance==ERidgeStance::Standing&&!Ch.bHoldingSpace)
     {
@@ -589,8 +606,13 @@ void ARidgeRivalController::Watch()
 void ARidgeRivalController::Tick(float Dt)
 {
     Super::Tick(Dt);
-    if(!HasAuthority()||Dt<=0||(!bWatching&&!IsRacing()))return;
+    if(!HasAuthority()||Dt<=0)return;
     auto* Ch=Cast<ARidgeCharacter>(GetPawn());
+    if(!bWatching&&!IsRacing())
+    {
+        if(IsValid(Ch)&&bSights)Sights(*Ch,0.f,false);
+        return;
+    }
     if(!IsValid(Ch)||Ch->bMannequin||!Ch->Record()||!Ch->Vitals)return;
     ObserveActions(*Ch);
     const float Now=GetWorld()->GetTimeSeconds();
@@ -601,6 +623,7 @@ void ARidgeRivalController::Tick(float Dt)
     {
         VisibleRunner.Reset();ObservedPoint=SampledVelocity=FVector::ZeroVector;
         LastSeenAt=-100.f;ObservedDistance=0.f;LastProgress=NextScan=Now;
+        Sights(*Ch,Now,false);
         Ch->Modifiers(false,false,0,0,false);
         return;
     }
@@ -610,12 +633,14 @@ void ARidgeRivalController::Tick(float Dt)
         // Keep the route and last legitimate sighting, relinquish movement
         // input and let character braking do the work. Hands are occupied.
         bEaseOff=false;
+        Sights(*Ch,Now,false);
         Ch->Modifiers(false,false,0,0,false);
         LastProgress=Now;
         return;
     }
     if(bWatching)
     {
+        Sights(*Ch,Now,true);
         if(Ch->Transit.IsBusy())return;
         if(VisibleRunner.IsValid()&&Now>=ReactAt)
         {
@@ -633,6 +658,7 @@ void ARidgeRivalController::Tick(float Dt)
     if(Ch->Transit.IsBusy())
     {
         if(Ch->bHoldingSpace)Ch->Space(false);
+        Sights(*Ch,Now,false);
         LastProgress=Now;
         if(!Ch->Transit.IsClimb())TrySignal(*Ch,Now);
         return;
@@ -645,6 +671,8 @@ void ARidgeRivalController::Tick(float Dt)
             Face(*Ch,ObservedPoint-RidgeRace::Eyes(*Ch),Dt);
             TrySignal(*Ch,Now);
         }
+        // Finishing a stop may have released this pawn.
+        if(GetPawn()==Ch)Sights(*Ch,Now,SkillRank>=2);
         return;
     }
     UseKit(*Ch,Now);
@@ -655,5 +683,6 @@ void ARidgeRivalController::Tick(float Dt)
     if(Ch->GetCharacterMovement()->IsMovingOnGround())
         Heading=Steer(*Ch,Heading,Distance,Now,bClimb);
     Drive(*Ch,Heading,Distance,Now,Dt,bClimb);
+    if(Ch->Transit.IsBusy())Sights(*Ch,Now,false);
     if(!bClimb)TrySignal(*Ch,Now);
 }

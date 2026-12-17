@@ -124,7 +124,11 @@ void AFogRun::TickPilot(FFogRunner& Who)
     if(Who.Condition.Sim.S.Dazzle>.28)return;
     const float Since=S.Elapsed-Who.LastHit;
     if((AI->SkillRank>0||Who.bMail)&&Since>.42f-.065f*AI->SkillRank&&Since<1.32f&&
-        Who.Link<=55+6*AI->SkillRank&&Who.RushReady<=S.Elapsed&&Ch->Vitals->Status.Stamina>=FFogRunner::RushCost)BreakAway(Who.Id);
+        Who.Link<=55+6*AI->SkillRank&&Who.RushReady<=S.Elapsed&&Ch->Vitals->Status.Stamina>=FFogRunner::RushCost)
+    {
+        if(Ch->Stance==ERidgeStance::Standing&&!Ch->Lean&&!Ch->Reach)Ch->bClose=false;
+        BreakAway(Who.Id);
+    }
     const float Guard=1.48f-.18f*AI->SkillRank;
     const auto Care=Who.ChooseCare(Fog::Skill(S.Level,AI->bExpert).Recovery,Since,Guard);
     const auto Treat=[&](){return Care.Item!=INDEX_NONE&&BeginCare(Who.Id,Care.Site,Care.Item);};
@@ -308,7 +312,8 @@ void AFogRun::Pulse(int32 Id)
     // The reticle defines a fixed point in the virtual play space. No
     // camera hit or shoulder-camera position can move the source or retarget a shot.
     const auto Balance=FogStore::Balance(Who.Worn.Rank[FogStore::Primary],Who.Worn.Details[FogStore::Primary]);
-    const FVector Direction=Id==0?(Body->FieldFocus()-From).GetSafeNormal():Body->WeaponHeading().Vector();
+    const bool HasPose=Body->PoseFrame>0&&GFrameCounter-Body->PoseFrame<=1;
+    const FVector Direction=(!Id||HasPose)?(Body->FieldFocus()-From).GetSafeNormal():Body->WeaponHeading().Vector();
     const auto& Pose=Body->Pose;
     const bool Airborne=Body->GetCharacterMovement()->IsFalling();
     const float One=FMath::Max(Pose.Single,Body->bSingleAim?1.f:0.f);
