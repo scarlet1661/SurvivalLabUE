@@ -207,6 +207,14 @@ void ARidgeHUD::DrawHUD()
     Width=Canvas->SizeX/Scale;Height=Canvas->SizeY/Scale;
     float X,Y;
     CursorPos=PC->bShowMouseCursor&&PC->GetMousePosition(X,Y)?FVector2D(X/Scale,Y/Scale):FVector2D(-300,-300);
+    if(PC->Page==EFogPage::Resolve)
+        if(auto* Match=PC->Fog();Match&&Match->ShowingLoss())
+        {
+            if(Match->LossAge>2.78f)ReturnBook(PC,Match);
+            Buttons.Reset();
+            LossTransition(Match);
+            return;
+        }
     if(DrawFog(PC,Ch)){}
     else if(PC->bBag&&PC->Bay&&PC->Bay->Board&&PC->Bay->Here())
     {

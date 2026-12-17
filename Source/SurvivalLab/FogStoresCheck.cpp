@@ -642,6 +642,7 @@ void ARidgeController::StoresBench()
         }
         if(Stage==3)
         {
+            if(Run->ShowingLoss()&&Elapsed<6.f)return;
             if(!Test(S.bSaved&&Page==EFogPage::Resolve&&W.Outcome==(Loan?EFogOutcome::Evacuated:EFogOutcome::Lost),
                 TEXT("record the actual chosen consequence")))return;
             if(!Test(CheckShelf(),TEXT("native preview cells rendered on return to report")))return;

@@ -93,9 +93,12 @@ void ARidgeController::ViewPage(EFogPage NewPage)
     Choice=NewPage==EFogPage::Transfer?INDEX_NONE:0;
     BagPick=ReservePick=WearPick=SearchPick=INDEX_NONE;bItemInfo=false;UpgradeTo=2;
     MessageEnd=0;
+    const auto* Match=NewPage==EFogPage::Resolve?Fog():nullptr;
+    const bool Falling=Match&&Match->ShowingLoss();
     if(GetNetMode()==NM_Standalone)
-        UGameplayStatics::SetGamePaused(this,!LiveExpedition());
+        UGameplayStatics::SetGamePaused(this,!Falling&&!LiveExpedition());
     SetCapture(false);
+    if(Falling)bShowMouseCursor=false;
 }
 void ARidgeController::Deploy()
 {
@@ -407,6 +410,7 @@ bool ARidgeController::FogKey(FKey K)
     }
     if(Page==EFogPage::Resolve)
     {
+        if(Run->ShowingLoss())return true;
         if(!Run->R().bSaved)
         {
             if(Ok&&!Run->Settle())Notice(V->Report);

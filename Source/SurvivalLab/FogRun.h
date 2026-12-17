@@ -7,6 +7,11 @@
 
 class ARidgeController;
 class AFogPoint;
+namespace FogLossTime
+{
+    inline constexpr float BlackAt=1.26f;
+    inline constexpr float ReportAt=3.18f;
+}
 
 // The standalone round is authoritative. Human and AI issue identical requests.
 UCLASS()
@@ -23,6 +28,17 @@ public:
     UPROPERTY(Transient) TObjectPtr<ARidgeController> Local;
     UPROPERTY(Transient) TMap<int32,TObjectPtr<AFogPoint>> Points;
     UPROPERTY(Transient) TObjectPtr<AFogPoint> Parcel;
+    // The receipt is final before the fall starts. Only the presentation clock
+    // runs until the debrief, including when the hit arrived inside a menu.
+    float LossAge=-1.f,LossSide=1.f;
+    FVector LossEye=FVector::ZeroVector,LossHead=FVector::ZeroVector,LossChest=FVector::ZeroVector;
+    FRotator LossLook=FRotator::ZeroRotator;
+    FFogCache LossPose;
+    UPROPERTY(Transient) TObjectPtr<AFogPoint> LossBody;
+    bool ShowingLoss()const{return LossAge>=0.f&&LossAge<FogLossTime::ReportAt;}
+    void BeginLoss();
+    void TickLoss(float Dt);
+    void LossCamera(struct FMinimalViewInfo& Shot)const;
     FFogPath Path;
     TWeakObjectPtr<class AStaticMeshActor> Water[2];
     TWeakObjectPtr<class UMaterialInstanceDynamic> WaterSkin[2];

@@ -419,6 +419,7 @@ void ARidgeController::WatchBench()
     }
     if(Stage==15)
     {
+        if(Run->ShowingLoss()&&Elapsed<6.f)return;
         if(!S.bEnded){if(Elapsed>12)Check(false,TEXT("normal extraction timer resolves the sortie"));return;}
         const auto Digest=L.Key();
         if(!Check(Page==EFogPage::Resolve&&S.bSaved&&Log.bCopied&&L.HasNote(Site(S.MapId))==(Phase!=3)&&

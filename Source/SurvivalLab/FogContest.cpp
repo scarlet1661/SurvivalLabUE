@@ -365,7 +365,7 @@ void AFogRun::Tag(int32 Victim,int32 From,EFogZone Zone,int32 Family,int32 Ratin
     }
     if(Target.Link<=0)
     {
-        if(Victim!=0&&Target.Body.IsValid())
+        if(Target.Body.IsValid())
         {
             const FVector Source=Author.Body.IsValid()?Author.Body->FootPoint():Author.LastSafe;
             const auto& Effect=FogStore::Series(Family);

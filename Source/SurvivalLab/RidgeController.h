@@ -388,6 +388,7 @@ public:
     void LineDisplay(ARidgeController* PC,AFogRun* Run);
     void DirectionCue(ARidgeController* PC,AFogRun* Run);
     void DistrictMap(ARidgeController* PC,AFogRun* Run);
+    void LossTransition(AFogRun* Run);
     void ReturnBook(ARidgeController* PC,AFogRun* Run);
     void Wash(float X,float Y,float W,float H,FLinearColor A,FLinearColor B,bool Vertical=false);
     void Mark(float X,float Y,float D,FLinearColor Tint);

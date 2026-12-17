@@ -474,7 +474,9 @@ void AFogRun::Tick(float Dt)
         }
         Prepare();
     }
-    if(!Local||Local->bChangingWorld||!Local->LiveExpedition()||R().bEnded||R().bAway||Dt<=0)return;
+    if(!Local||Local->bChangingWorld||R().bAway||Dt<=0)return;
+    if(R().bEnded){TickLoss(Dt);return;}
+    if(!Local->LiveExpedition())return;
     for(auto& C:R().Caches)
         if(C.FallenId>=0)if(auto* Point=Node(C.Serial);Point&&Point->Falling)Point->FollowFall(C,Dt);
     TickRound(Dt);

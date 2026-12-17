@@ -2,6 +2,7 @@
 #include "ClinicBody.h"
 #include "RidgeController.h"
 #include "FogRecord.h"
+#include "FogRun.h"
 #include "RidgeSession.h"
 #include "Net/UnrealNetwork.h"
 #include "EngineUtils.h"
@@ -464,6 +465,11 @@ void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)
     const FVector Anchor=Feet+FVector::UpVector*(H*.70f+1)+Right*(Pose.Reach*47+Pose.Lean*9);
     const float Zoom=bClose?1.f:0.f;
     const auto* OwnerPC=Cast<ARidgeController>(Controller);
+    if(OwnerPC&&OwnerPC->Page==EFogPage::Resolve)
+        if(const auto* Run=OwnerPC->Fog();Run&&Run->LossAge>=0.f)
+        {
+            Run->LossCamera(Out);LastCam=Out.Location;LastHeading=Out.Rotation;return;
+        }
     const float Framing=View==ERidgeCamera::Eye?(bClose?62.f:80.f):View==ERidgeCamera::Front?(bClose?34.f:54.f):(bClose?59.f:80.f);
     Out.FOV=OwnerPC&&OwnerPC->Page==EFogPage::Field?OwnerPC->LensDegrees(Framing):Framing;
     Out.bConstrainAspectRatio=false;

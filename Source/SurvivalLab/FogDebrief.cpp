@@ -20,7 +20,7 @@ void ARidgeHUD::ReturnBook(ARidgeController* PC,AFogRun* Run)
     const float X=(Width-1254)*.5f,Y=(Height-698)*.5f,A=X+31,B=X+629;
     const auto Accent=Won?Moss:W.Outcome==EFogOutcome::Abandoned?Warm:Alert;
     const FString Title=Won?TEXT("成功撤离"):W.Outcome==EFogOutcome::Expired?TEXT("行动超时"):
-        W.Outcome==EFogOutcome::Abandoned?TEXT("放弃行动"):TEXT("行动失败");
+        W.Outcome==EFogOutcome::Abandoned?TEXT("放弃行动"):TEXT("阵亡报告");
     PaperWindow(X,Y,1254,698,Title,S.bPractice?TEXT("演练报告    /    仓库不变"):
         !S.bSaved?TEXT("结算    /    等待保存"):TEXT("行动报告    /    已保存"));
     Type(S.MapId?TEXT("沉泵湾"):TEXT("北岭转运站"),B+230,Y+39,229,19,Paper,Heavy,1);

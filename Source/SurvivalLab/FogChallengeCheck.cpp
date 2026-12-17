@@ -8,6 +8,8 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Misc/CommandLine.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Kismet/GameplayStatics.h"
 
 #if !UE_BUILD_SHIPPING
 bool ARidgeController::GetBenchKit()
@@ -252,6 +254,10 @@ void ARidgeController::ContestBench()
         AI->Possess(Counterpart);AI->SetControlRotation(FRotator(0,180,0));
         auto& Other=S.Runners[1];
         Other=FFogRunner{};Other.Id=1;Other.Pilot=AI;Other.Body=Counterpart;Other.NextPlan=S.Elapsed+30;
+        // A corridor target needs the same initialized patient as a deployed
+        // rival. With no record, mobility correctly classified it unconscious.
+        if(!Me.Condition.Sim.Rules){Require(false,TEXT("missing field medical rules"));EndBench();return;}
+        Other.Condition.Bind(*Me.Condition.Sim.Rules,S.Seed^65537,S.Limit,false,GetWorld()->GetRealTimeSeconds());
         Other.Cargo.Add(7);Run->ApplyCargo(Other);
         Counterpart->Pack()->Change(ERidgeItem::Scanner,1);Counterpart->Pack()->bScanner=true;
         Ch->SetActorLocation(FVector(-1250,0,92),false,nullptr,ETeleportType::TeleportPhysics);
@@ -263,6 +269,9 @@ void ARidgeController::ContestBench()
     }
     else if(Stage==3&&Elapsed>.45f)
     {
+        if(Frames)TakeFrame(TEXT("signal-sight"));
+        Require(S.Runners[1].Condition.Sim.S.Ready()&&S.Runners[1].Body->Stance==ERidgeStance::Standing,
+            TEXT("corridor target upright with nine active body regions"));
         Inject(EKeys::J,true);Advance();
     }
     else if(Stage==4&&Elapsed>.13f)
@@ -307,7 +316,53 @@ void ARidgeController::ContestBench()
         Require(S.Blocks>MaxZ,TEXT("full segment blocks on solid scenery"));
         Run->Tag(0,1);Run->Tag(0,1);Run->Tag(0,1);Run->Tag(0,1);
         Require(S.bEnded&&Me.Outcome==EFogOutcome::Lost&&S.bSaved&&Voyage()->Ledger.Revision==0,TEXT("loss ends a practice mission with no deposit"));
-        EndBench();
+        if(!S.bEnded){EndBench();return;}
+        Require(Run->ShowingLoss()&&Run->LossBody&&Run->LossBody->Falling&&
+            Run->LossBody->Falling->IsSimulatingPhysics(TEXT("Chest"))&&Me.FallPush.Size()>64&&
+            !Ch->GetActorEnableCollision()&&Ch->IsHidden()&&!UGameplayStatics::IsGamePaused(this),
+            TEXT("own death transfers standing pose to a live Chaos body with hit impulse"));
+        ProbeOrigin=Run->LossHead;
+        KitPeak=S.Elapsed;KitMin=S.Caches.Num();Advance();
     }
+    else if(Stage==11&&Run->LossAge>.32f)
+    {
+        if(Frames)TakeFrame(TEXT("loss-01-fall"));
+        Require(Run->ShowingLoss()&&Page==EFogPage::Resolve&&Run->LossHead.Z<ProbeOrigin.Z-7&&
+            !bShowMouseCursor&&!bCaptured,TEXT("camera leaves gameplay as head drops, input disabled"));
+        Hotkey(EKeys::Enter);Hotkey(EKeys::Tab);Advance();
+    }
+    else if(Stage==12&&Run->LossAge>.79f)
+    {
+        if(Frames)TakeFrame(TEXT("loss-02-ground"));
+        Require(Run->ShowingLoss()&&!bChangingWorld&&Page==EFogPage::Resolve&&
+            Run->LossHead.Z<ProbeOrigin.Z-43&&Ch->LastCam.Z<ProbeOrigin.Z+30&&
+            FVector::Dist(Run->LossHead,Ch->LastCam)<200,
+            FString::Printf(TEXT("physical collapse, head drops %.1f cm, camera %.1f cm away"),ProbeOrigin.Z-Run->LossHead.Z,
+                FVector::Dist(Run->LossHead,Ch->LastCam)));
+        Advance();
+    }
+    else if(Stage==13&&Run->LossAge>1.3f)
+    {
+        if(Frames)TakeFrame(TEXT("loss-03-black"));
+        Require(Run->ShowingLoss()&&Run->LossAge>=FogLossTime::BlackAt,TEXT("blackout precedes casualty title"));
+        Advance();
+    }
+    else if(Stage==14&&Run->LossAge>1.92f)
+    {
+        if(Frames)TakeFrame(TEXT("loss-04-title"));
+        Run->EndRound(EFogOutcome::Evacuated);
+        Require(S.bSaved&&Me.Outcome==EFogOutcome::Lost&&!bChangingWorld&&Run->ShowingLoss(),
+            TEXT("repeat settlement and return cannot cut the transition short"));
+        Advance();
+    }
+    else if(Stage==15&&!Run->ShowingLoss())
+    {
+        if(Frames)TakeFrame(TEXT("loss-05-report"));
+        Require(UGameplayStatics::IsGamePaused(this)&&Page==EFogPage::Resolve&&
+            Run->LossAge>=FogLossTime::ReportAt&&S.Elapsed==KitPeak&&S.Caches.Num()==int32(KitMin)&&
+            Voyage()->Ledger.Revision==0,TEXT("report pauses after transition, no extra loot, time, or duplicate payment"));
+        Advance();
+    }
+    else if(Stage==16&&Elapsed>.12f)EndBench();
 }
 #endif
