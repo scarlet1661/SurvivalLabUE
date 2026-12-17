@@ -196,3 +196,8 @@ handling('loose',t,a)
 t=clock(.254)
 handling('module',t,shell(t,.007,259,1.01,.81)+click(t,.012,.53,.92)+
          shell(t,.041,443,.76,.23)+brush(t,.02,.16,1299)*.193+click(t,.148,.21,1.29))
+
+# Keep the one-command bank export complete on clean workstations.
+if "--handling-only" not in sys.argv:
+    from pulse_mix import build
+    build(out)

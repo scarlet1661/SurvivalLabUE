@@ -9,7 +9,7 @@ dest=base+'/Line'
 if not lib.does_directory_exist(dest):lib.make_directory(dest)
 files=[src/'T_Districts.png',src/'T_Cargo.png']+sorted((src/'Line').glob('S_*.wav'))
 assert {f.stem[2:] for f in files if f.suffix=='.wav'}==set(
-    'accept award return loss rail lift ridgewind ping send block guard door impact fasten loosen clasp place webbing hardcase foil glass slosh bundle paper loose module'.split())
+    'accept award return loss rail lift ridgewind ping send block guard door impact fasten loosen clasp place webbing hardcase foil glass slosh bundle paper loose module reporta1 reporta2 reporta3 reportb1 reportb2 reportb3 reportc1 reportc2 reportc3 apron canopy tidewall shiproom baywash haulclip haulscrape haulcloth wheel wheelstop hatch steelplate loader'.split())
 if os.getenv('RIDGE_AUDIO_ONLY')=='1':files=[f for f in files if f.suffix=='.wav']
 names=set(os.getenv('RIDGE_CUES','').split())
 if names:
@@ -33,6 +33,6 @@ for f in files:
             lod_group=u.TextureGroup.TEXTUREGROUP_UI,address_x=u.TextureAddress.TA_CLAMP,address_y=u.TextureAddress.TA_CLAMP)
         log('UI',f.name,item.blueprint_get_size_x(),item.blueprint_get_size_y())
     else:
-        put(item,looping=f.stem in ('S_lift','S_ridgewind'))
+        put(item,looping=f.stem in ('S_lift','S_ridgewind','S_shiproom','S_baywash'))
     assert lib.save_loaded_asset(item,False)
 log('LINE_ASSETS_OK',len(files))

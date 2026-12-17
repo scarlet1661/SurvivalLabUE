@@ -158,10 +158,10 @@ for name in ("Field/SM_FreightBundle","Field/T_Quarry_N","Field/T_Fir","Field/T_
     assert name in assets,name
 for name in "Hauler Impeller Winch Spreader PostPack Checkpoint Hold LineClasp LineCradle Pass RailLeaf ReturnCar ScanFrame ServiceFill ServiceShell".split():
     assert isinstance(assets["Field/SM_"+name],u.StaticMesh),name
-for name in "accept award return loss rail lift ridgewind ping send block guard door impact fasten loosen clasp place webbing hardcase foil glass slosh bundle paper loose module".split():
+for name in "accept award return loss rail lift ridgewind ping send block guard door impact fasten loosen clasp place webbing hardcase foil glass slosh bundle paper loose module reporta1 reporta2 reporta3 reportb1 reportb2 reportb3 reportc1 reportc2 reportc3 apron canopy tidewall shiproom baywash haulclip haulscrape haulcloth wheel wheelstop hatch steelplate loader".split():
     wave=assets["Line/S_"+name]
     assert isinstance(wave,u.SoundWave),name
-    assert bool(wave.get_editor_property('looping'))==(name in ('lift','ridgewind')),name
+    assert bool(wave.get_editor_property('looping'))==(name in ('lift','ridgewind','shiproom','baywash')),name
 for name in ('T_Districts','T_Cargo'):
     sheet=assets["Line/"+name]
     assert isinstance(sheet,u.Texture2D) and sheet.get_editor_property('never_stream'),name
