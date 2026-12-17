@@ -283,6 +283,7 @@ void ARidgeCharacter::Dress(int32 Code,bool Preview)
 void ARidgeCharacter::TickFitting()
 {
     if(!bFitting||bMannequin||bFieldRunner||!GetMesh()||!GetMesh()->GetAnimInstance())return;
+    PositionDepotFigure();
     PoseFrame=GFrameCounter;
     FRidgePose Show;
     Show.IdleTime=FMath::Fmod(GetWorld()->GetRealTimeSeconds()+IdleOffset,7200.);
@@ -346,7 +347,7 @@ void ARidgeCharacter::RefreshFieldProp()
     const bool Show=Visible&&MagazineModels.IsValidIndex(Style)&&(!Stowed||Phase<.62f);
     if(MagazineProp&&Show!=MagazineProp->IsVisible())MagazineProp->SetVisibility(Show);
     if(!Visible){ShowPacking(INDEX_NONE,FTransform::Identity);return;}
-    const FTransform Frame=Pose.AccessoryTransform(GetMesh(),GetActorQuat());
+    const FTransform Frame=Pose.AccessoryTransform(GetMesh(),DepotMeshHome?GetMesh()->GetComponentQuat():GetActorQuat());
     LinkProp->SetWorldTransform(Frame);
     if(Show&&MagazineProp)
     {

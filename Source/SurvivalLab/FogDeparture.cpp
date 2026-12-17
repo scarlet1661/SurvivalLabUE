@@ -36,13 +36,11 @@ void ARidgeHUD::Departure(ARidgeController* PC)
     const float B=Mid+280.f, W=368.f;
     const auto Due=Saved?S.Paid:V->Fee();
     if(PC->bFitDrag&&CursorPos.X>=0&&CursorPos.Y>=0)PC->MoveFitDrag(CursorPos);
-    // A wall can push the ordinary third-person camera into the actor. In
-    // the cabin use the same clothed skeleton and fixed lens as the fitter.
-    // Once obstructed, keep this lens until leaving the page even if the
-    // pointer sweeps back through an unobstructed angle.
+    // The fixed cabin view uses the real floor, lighting and shadows. Only
+    // a blocked training-ground preview needs the offscreen subject.
     const auto* Ch=PC->Runner();
     const auto Focus=Ch->FootPoint()+FVector(0,0,96);
-    bShelteredFit|=(PC->Quarters&&PC->Quarters->Inside())||FVector::DistSquared(Ch->LastCam,Focus)<FMath::Square(403.);
+    bShelteredFit|=(!PC->Quarters||!PC->Quarters->Inside())&&FVector::DistSquared(Ch->LastCam,Focus)<FMath::Square(403.);
     if(bShelteredFit)
     {
         Panel(0,0,Width,Height,Dark);

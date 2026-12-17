@@ -72,6 +72,8 @@ public:
     UPROPERTY(Transient) TArray<TObjectPtr<class USkeletalMeshComponent>> ShadowHeadgear;
     void RefreshShadowPose();
     void TickFitting();
+    void PositionDepotFigure();
+    TOptional<FTransform> DepotMeshHome;
     UPROPERTY(EditDefaultsOnly,BlueprintReadOnly,Category=Audio) TMap<FName,TObjectPtr<USoundWave>> Sounds;
     UPROPERTY(BlueprintReadOnly,Category=Motion) FRidgePose Pose;
     uint64 PoseFrame=0;

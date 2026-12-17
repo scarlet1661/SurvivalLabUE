@@ -730,7 +730,7 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
     const int Current=FMath::Clamp(PC->Choice,0,7);
     const bool Inspect=PC->bInspectFit&&PC->HasFitDetail();
     const float Elevation=(Live?5.f:Inspect?4.5f:2.3f)+LowView*22.f;
-    const auto Normal=Front.RotateAngleAxis(Azimuth,Z)*FMath::Cos(FMath::DegreesToRadians(Elevation))
+    const auto Normal=Front.RotateAngleAxis(PC->Page==EFogPage::Depot?Facing:Azimuth,Z)*FMath::Cos(FMath::DegreesToRadians(Elevation))
         +Z*FMath::Sin(FMath::DegreesToRadians(Elevation));
     const FQuat CameraBasis=(-Normal).Rotation().Quaternion();
     float Span=Inspect?(Current>=4&&Current<7?57.f:Current==7?68.f:102.f):194.f;

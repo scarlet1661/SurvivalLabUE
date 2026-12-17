@@ -476,6 +476,37 @@ FRotator ARidgeCharacter::AimHeading()const
     H.Roll=Kick.Z;
     return H;
 }
+namespace
+{
+    // Fixed marks in the open aisle, clear of the bunk and both locker banks.
+    const FVector DepotFloor(-108,-12,0);
+    const FVector DepotCamera(232,79,119);
+}
+
+void ARidgeCharacter::PositionDepotFigure()
+{
+    const auto* PC=Cast<ARidgeController>(Controller);
+    auto* Body=GetMesh();
+    if(!Body)return;
+    if(!PC||PC->Page!=EFogPage::Depot||bFieldRunner||bMannequin)
+    {
+        if(DepotMeshHome)
+        {
+            Body->SetRelativeTransform(*DepotMeshHome,false,nullptr,ETeleportType::TeleportPhysics);
+            DepotMeshHome.Reset();
+        }
+        return;
+    }
+    // Only the displayed mesh moves. Never teleport the collision capsule, the
+    // movement base, or the controller when entering the menu at a cupboard.
+    if(!DepotMeshHome)DepotMeshHome=Body->GetRelativeTransform();
+    const bool Aboard=PC->Quarters&&PC->Quarters->Inside();
+    const auto Mark=Aboard?PC->Quarters->GetActorLocation()+DepotFloor:FootPoint();
+    const auto Heading=Aboard?0.:GetActorRotation().Yaw;
+    const FQuat Turn=FRotator(0,Heading-PC->FitYaw,0).Quaternion();
+    Body->SetWorldLocationAndRotation(Mark,Turn*DepotMeshHome->GetRotation(),false,nullptr,ETeleportType::TeleportPhysics);
+}
+
 void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)
 {
     const auto Right=GetActorRightVector();
@@ -499,6 +530,21 @@ void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)
     {
         View=ERidgeCamera::Eye;
         FieldCamera(Dt,Out);
+    }
+    else if(OwnerPC&&OwnerPC->Page==EFogPage::Depot&&OwnerPC->Quarters&&OwnerPC->Quarters->Inside())
+    {
+        const auto Origin=OwnerPC->Quarters->GetActorLocation();
+        const FVector Focus=Origin+DepotFloor+FVector(0,0,91);
+        Out.Location=Origin+DepotCamera;
+        Out.Rotation=(Focus-Out.Location).Rotation();
+        int32 Width=0,Height=0;
+        OwnerPC->GetViewportSize(Width,Height);
+        const float Aspect=Height>0?float(Width)/Height:16.f/9.f;
+        // Compose against the same 1366 x 768 safe frame as the two HUD
+        // columns, independent of the local player's field camera setting.
+        Out.AspectRatioAxisConstraint=AspectRatio_MaintainXFOV;
+        const double HalfWidth=134.*FMath::Max(1366.f/768.f,Aspect);
+        Out.FOV=FMath::RadiansToDegrees(2.*FMath::Atan(HalfWidth/FVector::Dist(Focus,Out.Location)));
     }
     else if(View==ERidgeCamera::Eye)
     {
@@ -524,7 +570,7 @@ void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)
                 const int Slot=FMath::Clamp(PC->Choice,0,7);
                 const bool Head=Slot>=4&&Slot<=6;
                 if(Close)Target.Z=Feet.Z+(Head?158.f:Slot==7?98.f:119.f)-Pose.Crouch*27-Pose.Prone*62;
-                const float Yaw=PC->FitYaw+15.f;
+                const float Yaw=Inspect?PC->FitYaw+15.f:15.f;
                 Eye=Target+Front.RotateAngleAxis(Yaw,FVector::UpVector)*(Close?(Head?153.f:260.f):467.f)+FVector::UpVector*(Close?9.f:31.f);
                 int32 Width=0,Height=0;
                 PC->GetViewportSize(Width,Height);

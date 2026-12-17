@@ -122,15 +122,17 @@ void ARidgeController::DisplayBench()
                 FString::Printf(TEXT("depot actor lives independently of world, chest %.2f hand %.2f in %.2fs"),Shift,Fingers,Ch->Pose.IdleTime-KitPeak)))return;
             const auto A=Physical({H->Width*.5,H->Height*.5});
             ProbeOrigin=Ch->LastCam;
+            KitOrigin=Ch->GetMesh()->GetForwardVector();
             if(Check(Drag(A,A-FVector2D(181*H->Scale,0)),TEXT("drag starting on the actual lobby model")))Advance();
             break;
         }
         case 971:
-            if(!Check(FMath::Abs(FitYaw)>98&&FVector::Dist(ProbeOrigin,Ch->LastCam)>260&&Page==EFogPage::Depot&&!bFitDrag,
-                FString::Printf(TEXT("depot orbit yaw %.2f camera %.2f"),FitYaw,FVector::Dist(ProbeOrigin,Ch->LastCam))))return;
+            if(!Check(FMath::Abs(FitYaw)>98&&Ch->LastCam.Equals(ProbeOrigin,.05)&&Page==EFogPage::Depot&&!bFitDrag&&
+                FVector::DotProduct(KitOrigin,Ch->GetMesh()->GetForwardVector())<-.1,
+                FString::Printf(TEXT("depot turntable yaw %.2f camera %.2f"),FitYaw,FVector::Dist(ProbeOrigin,Ch->LastCam))))return;
             TakeFrame(TEXT("ui-00-orbit"));Press(EKeys::Home);Advance();break;
         case 972:
-            if(!Check(FMath::Abs(FitYaw)<.01f&&FVector::Dist(ProbeOrigin,Ch->LastCam)<2&&V->Ledger.Revision==0,TEXT("home restores the original view and leaves the outfit untouched")))return;
+            if(!Check(FMath::Abs(FitYaw)<.01f&&Ch->LastCam.Equals(ProbeOrigin,.05)&&KitOrigin.Equals(Ch->GetMesh()->GetForwardVector(),.01)&&V->Ledger.Revision==0,TEXT("home restores the original view and leaves the outfit untouched")))return;
             if(Click(EKeys::E,-1,true))Advance(100);
             break;
         case 100:Frame(Page==EFogPage::Loadout&&V->Selected.Empty()&&Ch->WornMask==0,TEXT("ui-20-empty-fit"));break;

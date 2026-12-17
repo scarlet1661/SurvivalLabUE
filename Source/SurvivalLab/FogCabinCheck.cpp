@@ -4,6 +4,7 @@
 #include "FogCabinLayout.h"
 #include "FogPointerCheck.h"
 #include "Components/SceneCaptureComponent2D.h"
+#include "Camera/PlayerCameraManager.h"
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
@@ -380,6 +381,9 @@ void ARidgeController::CabinBench()
     {
         if(Elapsed<2.f)return;
         if(!Check(Room->Aperture==0.f&&Room->Panel==ECabinPage::Room,TEXT("hatch shuts after clearing the doorway")))return;
+        ProbeOrigin=Ch->GetActorLocation();
+        KitOrigin=Ch->GetMesh()->GetRelativeLocation();
+        ClockProbe=GetControlRotation().Yaw;
         Hotkey(EKeys::Tab);
         if(!Check(Page==EFogPage::Warehouse,TEXT("original depot accessible from room")))return;
         Hotkey(EKeys::Escape);
@@ -387,32 +391,83 @@ void ARidgeController::CabinBench()
         if(!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames"))){Advance(801);return;}
         Advance(803);return;
     }
-    if(Stage==801||Stage==802)
+    if(Stage==801||Stage==802||(Stage>=804&&Stage<=808))
     {
         using namespace FogProbe;
-        if(Elapsed<.47f)return;
+        if(Elapsed<.45f)return;
         auto* H=Cast<ARidgeHUD>(GetHUD());
-        if(!Check(H&&H->FitLens&&H->FitSurface&&H->bShelteredFit&&!bInspectFit&&H->FitDetail<0&&
-            FMath::IsNearlyEqual(H->FitLens->OrthoWidth,194.f*.72f,.05f)&&
-            H->FitOrigin.Equals(Ch->FootPoint()+FVector::UpVector*89.,.1)&&Ch->WornMask==0&&Room->Inside(),
-            TEXT("empty fitting inside the cabin stays centred on the full standing figure")))return;
+        const auto Eye=Base+FVector(232,79,119);
+        const auto Mark=Base+FVector(-108,-12,0);
+        const auto ExpectedView=(Mark+FVector(0,0,91)-Eye).GetSafeNormal();
+        const auto* Body=Ch->GetMesh();
+        if(!Check(H&&!H->bShelteredFit&&!bInspectFit&&Room->Inside()&&Ch->DepotMeshHome.IsSet()&&
+            Body->GetComponentLocation().Equals(Mark,.05)&&Ch->GetActorLocation().Equals(ProbeOrigin,.05)&&
+            Ch->LastCam.Equals(Eye,.05)&&Ch->LastHeading.Vector().Equals(ExpectedView,.001)&&
+            PlayerCameraManager&&PlayerCameraManager->GetCameraLocation().Equals(Eye,.1)&&
+            FMath::Abs(FRotator::NormalizeAxis(Body->GetComponentRotation().Yaw+FitYaw))<.05,
+            TEXT("stationary camera, real cabin floor and turning mesh stay separate from the pawn")))return;
+        if(Stage==801)KitMin=PlayerCameraManager->GetFOVAngle();
+        if(!Check(KitMin>40&&FMath::IsNearlyEqual(KitMin,PlayerCameraManager->GetFOVAngle(),.01f)&&!bFitDrag,
+            TEXT("drag never changes focal length or leaves the figure captured")))return;
+        auto DragFigure=[&](double Pixels,int Next)
+        {
+            const auto A=FVector2D(H->Left,H->Top)+FVector2D(H->Width*.5f,H->Height*.5f)*H->Scale;
+            const auto B=A+FVector2D(Pixels,0)*H->Scale;
+            if(Check(ProbePointer(GetWorld(),A,EProbe::Down,A)&&ProbePointer(GetWorld(),B,EProbe::Move,A)&&
+                ProbePointer(GetWorld(),B,EProbe::Up,A),TEXT("drag the operator through the real menu")))Advance(Next);
+        };
         if(Stage==801)
         {
-            Shot(TEXT("cabin-depot-front"));
-            const auto A=FVector2D(H->Left,H->Top)+FVector2D(H->Width*.5f,H->Height*.5f)*H->Scale;
-            const auto B=A+FVector2D(268.,0)*H->Scale;
-            if(Check(ProbePointer(GetWorld(),A,EProbe::Down,A)&&ProbePointer(GetWorld(),B,EProbe::Move,A)&&
-                ProbePointer(GetWorld(),B,EProbe::Up,A),TEXT("drag the full figure past the nearby cabin wall")))Advance();
-            return;
+            if(!Check(Ch->WornMask==0&&FMath::Abs(FitYaw)<.1,TEXT("empty figure starts on the front mark")))return;
+            Shot(TEXT("cabin-depot-front"));DragFigure(288,802);return;
         }
-        if(!Check(!bFitDrag&&FMath::Abs(FitYaw)>160.f&&FMath::Abs(H->FitAzimuth)>155.f,
-            TEXT("rear view keeps the same scale and clears drag state")))return;
-        Shot(TEXT("cabin-depot-rear"));Advance();return;
+        if(Stage==802)
+        {
+            if(!Check(FMath::Abs(FitYaw)>178.f,TEXT("the operator can turn his back on the fixed camera")))return;
+            Shot(TEXT("cabin-depot-rear"));DragFigure(-144,804);return;
+        }
+        if(Stage==804)
+        {
+            if(!Check(FMath::Abs(FitYaw-90)<1.f,TEXT("side view after reverse drag")))return;
+            Shot(TEXT("cabin-depot-side"));DragFigure(576,805);return;
+        }
+        if(Stage==805)
+        {
+            if(!Check(FMath::Abs(FitYaw-90)<1.f,TEXT("full extra revolution keeps the mark and framing")))return;
+            Hotkey(EKeys::Home);Advance(806);return;
+        }
+        if(Stage==806)
+        {
+            if(!Check(FMath::Abs(FitYaw)<.01f&&V->Selected.Empty()&&V->ChooseSet(),
+                TEXT("Home resets just the operator before equipping a real loadout")))return;
+            SyncFitting();Advance(807);return;
+        }
+        if(!Check(Ch->bPreviewPrimary&&Ch->bWearingPack&&Ch->LinkProp&&Ch->LinkProp->IsVisible()&&
+            FVector::Dist(Ch->LinkProp->GetComponentLocation(),Body->GetSocketLocation(TEXT("Hand_R")))<50.,
+            TEXT("carried weapon follows the posed hand on both sides of the turntable")))return;
+        if(Stage==807)
+        {
+            Shot(TEXT("cabin-depot-equipped"));DragFigure(288,808);return;
+        }
+        auto* PackLayer=Ch->Wearables[FogStore::Pack].Get();
+        if(!Check(PackLayer&&PackLayer->GetSceneProxy()&&PackLayer->IsVisible()&&
+            PackLayer->GetComponentTransform().Equals(Body->GetComponentTransform(),.02),
+            TEXT("backpack mesh still follows the rotated skeleton in the world view")))return;
+        Shot(TEXT("cabin-depot-pack"));Advance(809);return;
+    }
+    if(Stage==809)
+    {
+        if(Elapsed<.12f)return;
+        if(!Check(FMath::Abs(FitYaw)>178.f&&V->SetFit({})&&V->Selected.Empty(),TEXT("turn fully equipped, then restore empty fitting")))return;
+        SyncFitting();Advance(803);return;
     }
     if(Stage==803)
     {
         Hotkey(EKeys::Escape);
-        if(!Check(Page==EFogPage::Field&&Ch->View==ERidgeCamera::Eye,TEXT("return from the depot to first person")))return;
+        if(!Check(Page==EFogPage::Field&&Ch->View==ERidgeCamera::Eye&&!Ch->DepotMeshHome.IsSet()&&
+            Ch->GetMesh()->GetRelativeLocation().Equals(KitOrigin,.05)&&Ch->GetActorLocation().Equals(ProbeOrigin,.05)&&
+            FMath::Abs(FRotator::NormalizeAxis(GetControlRotation().Yaw-ClockProbe))<.05,
+            TEXT("return from the depot to the original body, heading and first-person position")))return;
         Hotkey(EKeys::F6);Advance(9);return;
     }
     if(Stage==9)

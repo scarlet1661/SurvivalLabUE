@@ -79,6 +79,7 @@ void ARidgeController::ViewPage(EFogPage NewPage)
         Ch->bClose=false;
         if(!InFog())
         {
+            Ch->PositionDepotFigure();
             if(!GoingBack)Ch->View=ERidgeCamera::Front;
             else{Ch->View=TrainingView;Ch->bClose=bTrainingZoom;}
             if(auto* V=Voyage())
