@@ -297,13 +297,14 @@ void AFogRun::GatherAtCase(FFogRunner& Who,int32 Index)
     {
         using namespace FogStore;
         const auto& Pockets=Who.Worn.Pouches;
-        const auto TakeOne=[&](auto Wanted)
+        const auto TakeOne=[&](auto Wanted,bool AllowBag=false)
         {
             int K=INDEX_NONE;
             for(int Candidate:C->Extras)
             {
-                if(Wanted(Candidate)&&C->PeekExtra(Candidate).Plain()&&ReadyAmmo(Who,Candidate))
-                {K=Candidate;break;}
+                if(!Wanted(Candidate)||!C->PeekExtra(Candidate).Plain())continue;
+                if(!ReadyAmmo(Who,Candidate)&&!(AllowBag&&FitsExtra(Who,Candidate)&&Who.ChangeBagPiece(Candidate,1)))continue;
+                K=Candidate;break;
             }
             if(K<0)return false;
             C->RemoveExtra(K);
@@ -312,10 +313,15 @@ void AFogRun::GatherAtCase(FFogRunner& Who,int32 Index)
             Ch->ItemCue(K,true);
             return true;
         };
+        // One field item per visit. A missing dressing takes priority here,
+        // after the seal was opened and only if it fits a real container.
+        const int Need=Who.NeededAid();
+        const bool TookAid=Need>=0&&(TakeOne([Need](int K){return K==Need;},true)||
+            (Need!=CareBrace&&TakeOne([](int K){return K==Patch;},true)));
         const bool Low=Who.bEquipped&&Who.Charge<=Who.ActiveCapacity/3&&!Who.Bullets();
         const bool Shell=(Who.bMagazine&&!Who.bLoanMagazine)||Pockets.ContainsByPredicate(IsMag);
-        const bool Supplied=Low&&(TakeOne([](int K){return IsMag(K)&&Rounds(K);})||
-            (Shell&&TakeOne(IsBox)));
+        const bool Supplied=TookAid||(Low&&(TakeOne([](int K){return IsMag(K)&&Rounds(K);})||
+            (Shell&&TakeOne(IsBox))));
         if(!Supplied&&!Pockets.ContainsByPredicate(IsCast))TakeOne(IsCast);
     }
     if(C->Contents.Num()>0)FinishSearch(Who);

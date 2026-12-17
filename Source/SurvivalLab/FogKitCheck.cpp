@@ -302,6 +302,7 @@ void ARidgeController::FieldKitBench()
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeMotion"))){MotionBench();return;}
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeToss"))){TossBench();return;}
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeAmmo"))){AmmoBench();return;}
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgePilotAid"))){PilotAidBench();return;}
     auto& S=Run->R();auto& W=Run->Player();auto* Bag=Ch->Pack();
     const auto& P=Ch->Pose;
     auto* Move=Ch->GetCharacterMovement();

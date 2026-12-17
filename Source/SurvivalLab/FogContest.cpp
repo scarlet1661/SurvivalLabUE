@@ -112,7 +112,6 @@ void AFogRun::Plan(int32 Id)
     Who.Actions+=AI->GetActionCount(TEXT("Interact"));
     AI->SetRoute(Route,false,S.Seed+Id*12071+Who.Decision*271);
     AI->SetInteractionStops({Route.Num()-1});
-    if(Who.Link<44&&Who.Body->Pack()->Pieces(ERidgeItem::Patch))Action(Id,EFogActivity::Mend);
     if(Who.Decision%4==1&&Who.ToolReady<=S.Elapsed)Tool(Id);
     Who.NextPlan=S.Elapsed+.6f;
 }
@@ -126,15 +125,22 @@ void AFogRun::TickPilot(FFogRunner& Who)
     const float Since=S.Elapsed-Who.LastHit;
     if((AI->SkillRank>0||Who.bMail)&&Since>.42f-.065f*AI->SkillRank&&Since<1.32f&&
         Who.Link<=55+6*AI->SkillRank&&Who.RushReady<=S.Elapsed&&Ch->Vitals->Status.Stamina>=FFogRunner::RushCost)BreakAway(Who.Id);
+    const float Guard=1.48f-.18f*AI->SkillRank;
+    const auto Care=Who.ChooseCare(Fog::Skill(S.Level,AI->bExpert).Recovery,Since,Guard);
+    const auto Treat=[&](){return Care.Item!=INDEX_NONE&&BeginCare(Who.Id,Care.Site,Care.Item);};
     if(Who.Exit!=-1)
     {
         AI->Watch();
+        if(Care.bUrgent)Treat();
         return;
     }
     if(AtDesk(Who))
     {
-        AI->Watch();Who.LastMoved=S.Elapsed;Who.NextPlan=S.Elapsed+.12f;return;
+        AI->Watch();Who.LastMoved=S.Elapsed;Who.NextPlan=S.Elapsed+.12f;
+        if(Care.bUrgent)Treat();
+        return;
     }
+    if(Care.bUrgent&&Treat())return;
     if(Who.bMail&&!S.Line.bVerified&&Near(Who)==Fog::NextDesk(S,Who))
     {
         Use(Who.Id); Who.NextPlan=0.f;
@@ -174,13 +180,17 @@ void AFogRun::TickPilot(FFogRunner& Who)
             if(Who.Activity!=EFogActivity::None)return;
         }
     }
-    if(Who.Link<=Fog::Skill(S.Level,AI->bExpert).Recovery&&Ch->Pack()->Pieces(ERidgeItem::Patch)>0&&S.Elapsed-Who.LastHit>1.48f-.18f*AI->SkillRank)
+    if(!Care.bUrgent&&Treat())return;
+    // Only stop to dismantle supplies if a usable dressing was produced.
+    if(Since>Guard&&Who.Count(0)>Who.ProtectedCount(0)&&Who.Count(2)>Who.ProtectedCount(2))
     {
-        Action(Who.Id,EFogActivity::Mend);return;
-    }
-    if(Who.Link<65&&Ch->Pack()->Pieces(ERidgeItem::Patch)==0&&Who.Count(0)&&Who.Count(2))
-    {
-        Recycle(Who.Id);return;
+        const int Need=Who.NeededAid();
+        if(Need==FogStore::CareSeal||(Need==FogStore::CareGauze&&Who.Link<65.f))
+        {
+            const int Before=Who.AvailableCare(FogStore::Patch);
+            Recycle(Who.Id);
+            if(Who.AvailableCare(FogStore::Patch)>Before)return;
+        }
     }
     const FVector Here=Ch->FootPoint();
     if(FVector::DistSquared2D(Here,Who.Watched)>104*104){Who.LastMoved=S.Elapsed;Who.Watched=Here;}

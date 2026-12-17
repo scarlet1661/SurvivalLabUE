@@ -440,6 +440,9 @@ struct FFogRunner
     bool CanUseCare(int32 K,int32 Site)const;
     int32 SuggestCare(int32 Site)const;
     int32 QuickCareSite()const;
+    struct FCareChoice{int32 Site=INDEX_NONE,Item=INDEX_NONE;bool bUrgent=false;};
+    FCareChoice ChooseCare(float Threshold,float Quiet,float Guard)const;
+    int32 NeededAid()const;
     void ClearAction()
     {
         if(Activity==EFogActivity::Mend&&Condition.Sim.S.Job.Active())
