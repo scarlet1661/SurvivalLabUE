@@ -185,6 +185,7 @@ public:
     void SignalCue(const FFogRunner& Source,FName Key,float Volume,float Pitch=1.f)const;
     void Pulse(int32 Id);
     void Tool(int32 Id);
+    bool ReadyToss(FFogRunner& Who,int Kind);
     void SendHome(bool bKeep);
     void EndRound(EFogOutcome Outcome);
     bool Settle();
@@ -198,6 +199,10 @@ public:
     float TimeLeft()const{return R().Limit-R().Elapsed;}
 
 private:
+    void ProgressToss(FFogRunner& Who,float Dt);
+    void StopToss(FFogRunner& Who);
+    void TickFlights(float Dt);
+    void Burst(const FFogFlight& Item);
     void TickHaul(float Dt);
     int32 TowId=INDEX_NONE;
     FName TowBone=NAME_None;

@@ -249,7 +249,7 @@ void ARidgeController::SetupInputComponent()
     InputComponent->BindAxis(TEXT("Strafe"),this,&ARidgeController::SideInput);
     InputComponent->BindAxis(TEXT("LookYaw"),this,&ARidgeController::YawInput);
     InputComponent->BindAxis(TEXT("LookPitch"),this,&ARidgeController::PitchInput);
-    const FKey Keys[]={EKeys::W,EKeys::A,EKeys::S,EKeys::D,EKeys::CapsLock,EKeys::LeftShift,EKeys::RightShift,
+    const FKey Keys[]={EKeys::ThumbMouseButton,EKeys::ThumbMouseButton2,EKeys::W,EKeys::A,EKeys::S,EKeys::D,EKeys::CapsLock,EKeys::LeftShift,EKeys::RightShift,
         EKeys::Z,EKeys::SpaceBar,EKeys::LeftControl,EKeys::RightControl,EKeys::Q,EKeys::E,EKeys::LeftAlt,EKeys::RightAlt,
         EKeys::MiddleMouseButton,EKeys::LeftMouseButton,EKeys::RightMouseButton,EKeys::C,EKeys::J,EKeys::H,EKeys::L,
         EKeys::Tab,EKeys::F,EKeys::Escape,EKeys::M,EKeys::One,EKeys::Four,EKeys::Up,EKeys::Down,EKeys::Left,
@@ -269,7 +269,11 @@ void ARidgeController::YawInput(float A){if(FMath::IsFinite(A))MouseAccum.X+=A;}
 void ARidgeController::PitchInput(float A){if(FMath::IsFinite(A))MouseAccum.Y+=A;}
 void ARidgeController::ResetHeld()
 {
-    if(auto* Run=Fog())Run->EndHaul();
+    if(auto* Run=Fog())
+    {
+        Run->EndHaul();
+        if(Run->bReady&&!Run->R().Runners.IsEmpty()&&Run->Player().Activity==EFogActivity::Toss)Run->Abort(Run->Player());
+    }
     if(auto* H=Cast<ARidgeHUD>(GetHUD()))H->CancelDrag();
     bFitDrag=false;
     bSprintLock=bTapSprint=bWDown=false;Forward=Side=0;LastW=-1;
@@ -426,6 +430,12 @@ void ARidgeController::KeyUp(FKey K)
     }
     if(K==EKeys::LeftMouseButton&&bMouseSpace){bMouseSpace=false;KeyUp(EKeys::SpaceBar);}
     Held.Remove(K);
+    if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().Runners.IsEmpty()&&Run->Player().Activity==EFogActivity::Toss)
+    {
+        auto& Toss=Run->Player().Toss;
+        if((K==EKeys::J||K==EKeys::LeftMouseButton)&&Toss.bStarted)Toss.bReleased=true;
+        if((K==EKeys::RightMouseButton||K==EKeys::K)&&!Toss.bReleased)Toss.bLow=false;
+    }
     if((K==EKeys::J||K==EKeys::LeftMouseButton)&&!Held.Contains(EKeys::J)&&!Held.Contains(EKeys::LeftMouseButton))
         if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().Runners.IsEmpty())Run->Player().CountView.Stop();
     if((K==EKeys::K||K==EKeys::RightMouseButton||K==EKeys::MiddleMouseButton)&&Fog()&&Runner())
@@ -441,6 +451,8 @@ void ARidgeController::SyncFieldAim()
 {
     auto* Ch=Runner();
     if(!Ch)return;
+    if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().Runners.IsEmpty()&&Run->Player().Activity==EFogActivity::Toss)
+    {Ch->bSingleAim=Ch->bFreeLook=Ch->bClose=false;return;}
     const bool Middle=Held.Contains(EKeys::MiddleMouseButton);
     const bool Focus=!Ch->bRangeSafe&&(Held.Contains(EKeys::RightMouseButton)||Held.Contains(EKeys::K));
     Ch->bSingleAim=Middle&&Focus;

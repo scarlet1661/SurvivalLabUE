@@ -122,6 +122,7 @@ void AFogRun::TickPilot(FFogRunner& Who)
     auto* AI=Who.Pilot.Get();
     auto* Ch=Who.Body.Get();
     if(!AI||!Ch||!Who.IsActive()||Ch->Transit.IsBusy()||Who.Activity!=EFogActivity::None)return;
+    if(Who.Condition.Sim.S.Dazzle>.28){AI->Watch();return;}
     const float Since=S.Elapsed-Who.LastHit;
     if((AI->SkillRank>0||Who.bMail)&&Since>.42f-.065f*AI->SkillRank&&Since<1.32f&&
         Who.Link<=55+6*AI->SkillRank&&Who.RushReady<=S.Elapsed&&Ch->Vitals->Status.Stamina>=FFogRunner::RushCost)BreakAway(Who.Id);
@@ -237,7 +238,7 @@ void AFogRun::Pulse(int32 Id)
     if(!Who.IsActive()||!Body||Who.Activity!=EFogActivity::None||Who.NextSignal>S.Elapsed||Who.RushUntil>S.Elapsed||
         Body->Transit.IsClimb()||!Body->Pack()||!Body->Pack()->bScanner)return;
     const auto Health=Who.Condition.Sim.S.Abilities();
-    if(!Health.bWeapon||(Sighting()&&!LaneClear()))return;
+    if(!Health.bWeapon||(Sighting()&&!LaneClear())||(Id&&Who.Condition.Sim.S.Dazzle>.28))return;
     if(Who.Charge<=0){Action(Id,EFogActivity::Charge);return;}
     if(!Id&&(Body->Pose.SwitchHands>.05f||Body->Pose.Carry<.5f||Body->Pose.Sling>.05f))return;
 

@@ -70,7 +70,7 @@ bool AFogRun::MoveReserve(int32 K,int32 Index,int32 BagTile,const FFogTile* Drop
     else
     {
         if(!FogStore::PocketItem(K)||!W.BagPieces(K))
-        {Notify(0,TEXT("请选中弹匣、弹药或补给。"));return false;}
+        {Notify(0,TEXT("请选中弹匣、弹药、投掷物或补给。"));return false;}
         if(BagTile!=INDEX_NONE&&(!W.Layout.IsValidIndex(BagTile)||W.Layout[BagTile].Kind!=K))return false;
         auto Trial=W.Worn;
         if(!Trial.PutPocket(K,Pocket)){Notify(0,TEXT("此袋放不下，物品仍在背包。"));return false;}

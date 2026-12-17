@@ -49,6 +49,12 @@ bool ARidgeHUD::DrawFog(ARidgeController* PC,ARidgeCharacter* Ch)
         case EFogPage::District:DistrictMap(PC,Run);break;
         default:FogMenu(PC,Run);break;
     }
+    if(PC->LiveExpedition()&&!Run->R().Runners.IsEmpty()&&!Run->R().bEnded)
+    {
+        const float Exposure=Run->Player().Condition.Sim.S.Dazzle;
+        // One smooth wash that clears with the actual clinical timer. Do not strobe.
+        if(Exposure>.001f)Panel(0,0,Width,Height,FLinearColor(.78f,.80f,.77f,FMath::SmoothStep(0.f,1.25f,Exposure)));
+    }
     return true;
 }
 void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
@@ -393,7 +399,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
             Plate(CX-224,B+40,448,46,Veil,8);
             Type(Prompt,CX-214,B+63,428,17,Paper,Heavy,.5f);
         }
-        if(Me.Activity!=EFogActivity::None)Meter(CX-224,B+83,448,3,1-Me.ActivityLeft/FMath::Max(Me.ActivityTime,.001f),Brass);
+        if(Me.Activity!=EFogActivity::None&&Me.Activity!=EFogActivity::Toss)Meter(CX-224,B+83,448,3,1-Me.ActivityLeft/FMath::Max(Me.ActivityTime,.001f),Brass);
     }
     else if(Ch->Transit.IsClimb())Meter(CX-80,B+64,160,3,Ch->TransitAlpha(),Paper);
     else if(!ShowLedge(Ch,B+40)&&Debug&&!PC->bCaptured&&!Ch->Transit.IsBusy())

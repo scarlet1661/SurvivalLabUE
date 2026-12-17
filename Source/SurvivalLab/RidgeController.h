@@ -133,6 +133,7 @@ public:
     void YawInput(float A);
     void PitchInput(float A);
     void Hotkey(FKey Button);
+    bool TossKey(AFogRun& Run,FKey K);
     void SyncFieldAim();
     void ApplyAxes(float Dt);
     void ResetHeld();
@@ -203,6 +204,7 @@ public:
     void HandsBench();
     void MotionBench();
     void AmmoBench();
+    void TossBench();
     bool PackCaseForBench();
     TWeakObjectPtr<class UStaticMeshComponent> KitWall;
     TWeakObjectPtr<class UStaticMeshComponent> KitBlock;

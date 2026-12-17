@@ -73,7 +73,7 @@ void ARidgeController::AcousticBench()
     if(Stage==0)
     {
         if(Elapsed<.59f)return;
-        if(!Check(Run->FieldSounds.Num()==30&&S.Runners.Num()>=2&&Me.bEquipped&&Me.Charge==12&&
+        if(!Check(Run->FieldSounds.Num()==34&&S.Runners.Num()>=2&&Me.bEquipped&&Me.Charge==12&&
             !IsValid(Ch->AmbientLoop)&&IsValid(Run->AirSound),TEXT("field has a single ambience and full equipment sound bank")))return;
         for(auto& Rival:S.Runners)if(Rival.Id)
         {

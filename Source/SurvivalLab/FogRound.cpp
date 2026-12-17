@@ -15,6 +15,8 @@ void AFogRun::TickRound(float Dt)
     S.Elapsed+=Dt;
     if(S.MapId==1)TickTide();
     if(S.Elapsed>=S.Limit){EndRound(EFogOutcome::Expired);return;}
+    TickFlights(Dt);
+    if(S.bEnded)return;
     const FVector Here=Player().Body->FootPoint();
     S.Trip+=FVector::Dist2D(Here,S.Previous)*.01f;
     S.Previous=Here;
@@ -115,6 +117,7 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
     if(Walkable)Who.LastSafe=Here;
     if(Who.Activity==EFogActivity::Search)ProgressSearch(Who,Dt);
     else if(Who.Activity==EFogActivity::PackRounds)ProgressPacking(Who,Dt);
+    else if(Who.Activity==EFogActivity::Toss)ProgressToss(Who,Dt);
     else if(Who.Activity!=EFogActivity::None)
     {
         if(Who.Activity==EFogActivity::Mend)

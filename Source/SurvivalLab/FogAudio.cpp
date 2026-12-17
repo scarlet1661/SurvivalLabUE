@@ -23,7 +23,8 @@ void AFogRun::LoadFieldSounds()
         TEXT("send"),TEXT("block"),TEXT("guard"),TEXT("door"),TEXT("impact"),
         TEXT("reporta1"),TEXT("reporta2"),TEXT("reporta3"),TEXT("reportb1"),TEXT("reportb2"),TEXT("reportb3"),
         TEXT("reportc1"),TEXT("reportc2"),TEXT("reportc3"),TEXT("apron"),TEXT("tidewall"),TEXT("canopy"),
-        TEXT("haulclip"),TEXT("haulcloth"),TEXT("haulscrape"),TEXT("loader"),TEXT("steelplate")})
+        TEXT("haulclip"),TEXT("haulcloth"),TEXT("haulscrape"),TEXT("loader"),TEXT("steelplate"),
+        TEXT("wakecast"),TEXT("flashcast"),TEXT("searing"),TEXT("casthit")})
     {
         if(auto* Wave=Sample(Key))FieldSounds.Add(FName(Key),Wave);
     }

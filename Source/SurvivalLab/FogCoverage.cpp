@@ -76,8 +76,14 @@ namespace FogStore
     {
         const auto& AmmoRow=Series(Type);
         const float Power=Balance(Rank?Rank:1,{}).Power*.01f;
+        const int Damage=FMath::RoundToInt(AmmoRow.Damage*Power*(Zone==EFogZone::Head?1.35f:Zone==EFogZone::Limb?.80f:1.f));
+        return Absorb(Outfit,Zone,Damage,AmmoRow.Penetration);
+    }
+
+    FFogImpact Absorb(FFogEquipment& Outfit,EFogZone Zone,int Damage,int Penetration)
+    {
         FFogImpact Out;
-        Out.Damage=FMath::RoundToInt(AmmoRow.Damage*Power*(Zone==EFogZone::Head?1.35f:Zone==EFogZone::Limb?.80f:1.f));
+        Out.Damage=Damage;
         if(Zone==EFogZone::Limb)return Out;
         // Discrete game ratings, independent durability pools. A spent piece
         // never reduces damage. Wear is paid only by layers actually touched.
@@ -88,10 +94,10 @@ namespace FogStore
             const int Guard=Effective(K,Wear);
             const float Condition=.35f+.65f*float(Left)/Max;
             const float Limit=Fabric?.30f:.90f;
-            const float Factor=FMath::Clamp(.55f+.22f*(Guard-AmmoRow.Penetration),.08f,Limit)*Condition;
+            const float Factor=FMath::Clamp(.55f+.22f*(Guard-Penetration),.08f,Limit)*Condition;
             const int Stop=FMath::Min(Left,FMath::RoundToInt(Out.Damage*Factor));
-            if(!Out.Stopped)Out.bThrough=AmmoRow.Penetration>Guard||Left<=Stop;
-            Wear+=FMath::Min(Left,FMath::Max(1,FMath::RoundToInt((Fabric?.23f:.37f)*Out.Damage)+AmmoRow.Penetration));
+            if(!Out.Stopped)Out.bThrough=Penetration>Guard||Left<=Stop;
+            Wear+=FMath::Min(Left,FMath::Max(1,FMath::RoundToInt((Fabric?.23f:.37f)*Out.Damage)+Penetration));
             Out.Stopped+=Stop;
             Out.Damage-=Stop;
         };

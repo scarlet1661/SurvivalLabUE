@@ -11,7 +11,7 @@ class AFogRun;
 class ARidgeCharacter;
 class ARidgeRivalController;
 enum class EFogPage : uint8 { Field, Depot, Warehouse, District, Inventory, Pause, Resolve, Confirm, Instructions, Contracts, Workshop, Transfer, Settings, SellConfirm, ExitGame, LinePlan, Loadout, Market, Bench, Health, Watch, Fabricate, Service, FieldOrders };
-enum class EFogActivity : uint8 { None, Search, Mend, Charge, Transcribe, SwitchPrimary, PackRounds };
+enum class EFogActivity : uint8 { None, Search, Mend, Charge, Transcribe, SwitchPrimary, PackRounds, Toss };
 enum class EFogOutcome : uint8 { Active, Evacuated, Lost, Expired, Abandoned };
 namespace Fog
 {
@@ -332,8 +332,30 @@ struct FFogPacking
     FString Prompt()const;
 };
 
+// A selection leases one physical pouch cell. Nothing leaves the pouch until
+// the visible glove opens. Only the projectile survives a field suspension.
+struct FFogToss
+{
+    int32 Kind=INDEX_NONE,Slot=INDEX_NONE,Cell=INDEX_NONE;
+    float Age=0,Pull=0,Swing=0,Flick=0;
+    bool bStarted=false,bLow=false,bReleased=false,bLocked=false,bFlying=false;
+    FRotator Heading=FRotator::ZeroRotator;
+    TWeakObjectPtr<class UStaticMeshComponent> Model,Tab;
+};
+struct FFogFlight
+{
+    int32 Kind=INDEX_NONE,Author=INDEX_NONE,Bounces=0;
+    FVector At=FVector::ZeroVector,Velocity=FVector::ZeroVector;
+    FRotator Spin=FRotator::ZeroRotator;
+    float Fuse=0,Age=0;
+    bool bResting=false;
+    TWeakObjectPtr<class UStaticMeshComponent> Model;
+    TWeakObjectPtr<class UPointLightComponent> Light;
+};
+
 struct FFogRunner
 {
+    FFogToss Toss;
     FFogPacking Pressing;
     FFogMagPass MagPass;
     FFogCountView CountView,OtherCountView;
@@ -446,6 +468,7 @@ namespace FogStore
 {
     EFogZone Region(const ARidgeCharacter* Body,FVector At,FVector Motion,int32* Site=nullptr);
     FFogImpact Impact(FFogEquipment& Outfit,EFogZone Zone,int32 Family,int32 Rank);
+    FFogImpact Absorb(FFogEquipment& Outfit,EFogZone Zone,int Damage,int Penetration);
     const TCHAR* ZoneName(EFogZone Zone);
 }
 struct FFogTrace
@@ -502,6 +525,7 @@ struct FFogRound
     TArray<FFogCache> Caches;
     TArray<FFogRunner> Runners;
     TArray<FFogPulse> Pulses;
+    TArray<FFogFlight> Flights;
     TArray<FFogTrace> Trails;
     TArray<FVector> Trail;
     TArray<FString> Events;

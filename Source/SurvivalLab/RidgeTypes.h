@@ -181,6 +181,13 @@ struct FRidgePose
     void PoseGloves(class USkeletalMeshComponent* Body)const;
     // Driven by the timed game action, never by a second inventory or timer.
     float ReloadPhase=-1.f,DrawPhase=-1.f;
+    // Sling, fetch, pull and follow-through use one timeline for the two hands.
+    float Fetch=0,Pinch=0,Wind=0,PitchOut=0,OpenPalm=0,Underarm=0;
+    float CastTop=0,TabDraw=0;
+    FVector TabLocation()const
+    {
+        return FVector(-2.-.94*TabDraw,-HandSide*(1.8+8.*TabDraw),CastTop+1.4*TabDraw);
+    }
     float Sling=0.f,PressHold=0.f,PressHand=0.f,PressBeat=-1.f;
     bool bSeatAfterPack=false;
     int32 PackStyle=INDEX_NONE;

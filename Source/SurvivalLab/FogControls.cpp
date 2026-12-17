@@ -260,6 +260,8 @@ bool ARidgeController::FogKey(FKey K)
     auto* V=Voyage();
     if(!V)return false;
     auto* Run=Fog();
+    if(Run&&Run->bReady&&Page==EFogPage::Field&&!Run->R().bEnded&&!Run->Sighting()&&
+        !Run->R().Runners.IsEmpty()&&TossKey(*Run,K))return true;
     if(Run&&Run->Hauling())
     {
         if(K==EKeys::V)return true;

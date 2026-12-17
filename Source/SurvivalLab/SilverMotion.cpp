@@ -397,6 +397,31 @@ namespace
                     Palm=FMath::Lerp(Palm,Target,P.ReturnPocket)+FVector(5.,Side*5.3,1.8)*FetchArc;
                     Wrist=FQuat::Slerp(Wrist,ChestTurn*Turn(17.f,-Side*79.f,-Side*44.f),P.ReturnPocket);
                 }
+                if(P.Fetch>0.f)
+                {
+                    // Both IK targets are expressed in the same prop frame.
+                    // Cocking happens outside the sightline. At release the
+                    // wrist leads, the supporting hand has already let go.
+                    const float H=P.HandSide;
+                    const float ArcOut=P.PitchOut*(1.f-P.PitchOut)*4.f;
+                    const auto View=FRotator(.82f*FMath::Clamp(P.WorkPitch,-46.f,39.f),.88f*P.WorkYaw,0).Quaternion();
+                    const auto Draw=FMath::Lerp(FVector(10,H*31,-1),FVector(19,H*32,-39),P.Underarm);
+                    const auto RestAt=FVector(35.7, H*(12.4-5.9*P.Pinch), -11.8+3.6*P.Pinch+.68*Breath-.82*P.Stride);
+                    const auto End=FVector(51.,H*(8.-6.*P.OpenPalm),-3.-17.*P.Underarm);
+                    const auto HandPath=FMath::Lerp(FMath::Lerp(RestAt,Draw,P.Wind),End,P.PitchOut);
+                    const auto Centre=P.LocalEye(HeadBase)+View.RotateVector(HandPath+FVector(3,4*H,9.-15.*P.Underarm)*ArcOut);
+                    const auto Shell=View*FRotator(-9+P.Wind*19-36*P.PitchOut,H*(-39-28*P.Wind+41*P.PitchOut),
+                        H*(-16+14*P.Pinch+23*P.Wind-13*P.PitchOut)).Quaternion();
+                    const auto Grasp=Shell*Turn(75.f,-Side,.2f*Side);
+                    const auto MainAt=Centre+Shell.RotateVector(P.GripTarget(Side));
+                    const auto PinAt=Centre+Shell.RotateVector(P.TabLocation());
+                    const auto Hook=View*Turn(43+34*P.Pinch,-Side*(13.f+18.f*P.Pinch),Side*(35.f-17.f*P.Pinch));
+                    // Place the hooked index pad, not the palm, on the moving ring.
+                    const auto OtherAt=FMath::Lerp(P.LocalEye(HeadBase)+FVector(24.,Side*19.,-33.+6.*Low),
+                        PinAt-Hook.RotateVector(FVector(3.36,-Side*4.65,-11.7)),P.Pinch);
+                    Palm=FMath::Lerp(Palm,Device?MainAt:OtherAt,P.Fetch);
+                    Wrist=FQuat::Slerp(Wrist,Device?Grasp:Hook,P.Fetch);
+                }
                 const auto Flat=Turn(0,0,-Side*81)*Turn(87,Side*4);
                 // Tuck the elbow on the exposed side as the operator slices a corner.
                 const float Tuck=Ease(FMath::Max(0.f,Side*P.Lean))*(1.f-Low)*Present;
@@ -446,12 +471,13 @@ void FRidgePose::PoseGloves(USkeletalMeshComponent* Body)const
         const float Other=1.f-Main;
         const float Work=FMath::Lerp(PressHold,FMath::Max(PressHand,ReturnPocket),Main);
         const float Web=TowGrip*(Carry>.1f?Other:float(Right));
-        Body->SetMorphTarget(Grip,FMath::Max(Web*.93f,Holding*Main*(1.f-Work)*(1.f-.22f*Travel)+IdleCurl*(.27f+.12f*Main)));
-        Body->SetMorphTarget(Cup,Rest*Other*(1.f-Work)*(1.f-.38f*Travel)+IdleCurl*(.18f+.19f*Other));
+        const float Curl=Main*(1.f-OpenPalm)+Other*(.19f+.25f*Pinch);
+        Body->SetMorphTarget(Grip,FMath::Lerp(FMath::Max(Web*.93f,Holding*Main*(1.f-Work)*(1.f-.22f*Travel)+IdleCurl*(.27f+.12f*Main)),Curl*.88f,Fetch));
+        Body->SetMorphTarget(Cup,FMath::Lerp(Rest*Other*(1.f-Work)*(1.f-.38f*Travel)+IdleCurl*(.18f+.19f*Other),.31f*Curl,Fetch));
         const float Push=(1.f-ReturnPocket)*ThumbDrive();
-        Body->SetMorphTarget(Open,Work*Main*(1.f-Push)+Travel*(.10f*Main+.18f*Other));
+        Body->SetMorphTarget(Open,FMath::Lerp(Work*Main*(1.f-Push)+Travel*(.10f*Main+.18f*Other),Other*.46f*Pinch,Fetch));
         Body->SetMorphTarget(Thumb,Work*Main*Push);
-        Body->SetMorphTarget(Cradle,Other*FMath::Lerp(Taking,1.f,Work)+Brace*.16f*Other);
+        Body->SetMorphTarget(Cradle,FMath::Lerp(Other*FMath::Lerp(Taking,1.f,Work)+Brace*.16f*Other,.31f*Main*(1.f-OpenPalm),Fetch));
     };
     Shape(LeftHand,false,TEXT("Grip_L"),TEXT("Cup_L"),TEXT("Gather_L"),TEXT("ThumbPress_L"),TEXT("Cradle_L"));
     Shape(RightHand,true,TEXT("Grip_R"),TEXT("Cup_R"),TEXT("Gather_R"),TEXT("ThumbPress_R"),TEXT("Cradle_R"));
@@ -566,7 +592,8 @@ void ARidgeCharacter::UpdatePose(float Dt)
     {
         P.PressHold=Change(P.PressHold,0.f,Dt,.26f);
         P.PressHand=Change(P.PressHand,0.f,Dt,.23f);
-        P.Sling=Change(P.Sling,bHauling&&P.Carry>.5f?1.f:0.f,Dt,.38f);
+        P.Sling=Change(P.Sling,(bHauling||P.CastTop>0.f)&&P.Carry>.5f?1.f:0.f,Dt,.32f);
+        if(P.CastTop<=0.f)P.Fetch=Change(P.Fetch,0.f,Dt,.23f);
     }
     const float Chosen=P.ReloadPhase>=0.f||P.DrawPhase>=0.f||P.PackStyle>=0||P.Sling>0?P.HandSide:B&&B->bLeftHand?-1.f:1.f;
     if(P.HandSide!=Chosen&&P.Carry>.4f)P.SwitchHands=1.f-P.SwitchHands;
