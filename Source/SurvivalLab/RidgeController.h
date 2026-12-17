@@ -195,6 +195,7 @@ public:
     void FieldKitBench();
     void FallenBench();
     void HandsBench();
+    void MotionBench();
     void AmmoBench();
     bool PackCaseForBench();
     TWeakObjectPtr<class UStaticMeshComponent> KitWall;

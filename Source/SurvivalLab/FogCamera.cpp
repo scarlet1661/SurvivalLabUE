@@ -34,11 +34,9 @@ void ARidgeCharacter::FaceRotation(FRotator Requested,float Dt)
 {
     // Keep mouse input responsive. The chest leads and the feet follow at a
     // finite turn rate, including on very large mouse or gamepad deltas.
-    if(bFieldRunner&&IsLocallyControlled()&&IsPlayerControlled()&&Dt>0&&!Transit.IsClimb())
+    if(IsLocallyControlled()&&IsPlayerControlled()&&Dt>0&&!Transit.IsClimb()&&!bFitting)
     {
-        const float Limit=Stance==ERidgeStance::Prone?113.f:
-            Stance==ERidgeStance::Low?218.f:GetVelocity().Size2D()>145?433.f:285.f;
-        Requested.Yaw=FMath::FixedTurn(float(GetActorRotation().Yaw),float(Requested.Yaw),Limit*Dt);
+        Requested.Yaw=FMath::FixedTurn(float(GetActorRotation().Yaw),float(Requested.Yaw),BodyTurnSpeed()*Dt);
     }
     Super::FaceRotation(Requested,Dt);
 }
@@ -51,11 +49,19 @@ FVector FRidgePose::LocalEye(FVector Head)const
     const float Exposure=FMath::Clamp(Head.Y,-83.,83.);
     const float SideBlend=FMath::SmoothStep(0.f,.27f,FMath::Abs(Lean)+FMath::Abs(Reach));
     const float Ahead=FMath::Clamp(float(Head.X)+10.f,11.f,33.f)+
-        2.5f*FMath::SmoothStep(12.f,54.f,-LookPitch);
+        2.5f*FMath::SmoothStep(12.f,54.f,-WorkPitch);
     // Lean over the rig on a deep downward look. The world camera still
     // sweeps back from walls in ClipView, using this same requested origin.
     const float LeanForward=LowerLook*(21.f+3.8f*Crouch)*(1.f-Low);
-    return FVector(FMath::Lerp(Ahead,27.f,Low)+LeanForward,Exposure*SideBlend,EyeLevel);
+    const float Steady=(1.f-Focus)*(1.f-Low)*(1.f-SideBlend);
+    const FVector Normal(FMath::Lerp(Ahead,27.f,Low)+LeanForward-.88f*ForwardLoad*Steady,
+        Exposure*SideBlend-.76f*SideLoad*Steady,EyeLevel-.48f*FMath::Abs(ForwardLoad)*Steady);
+    // The head is well ahead of the capsule while loading the palms and
+    // can be below its centre on a vault. The normal standing X clamp or
+    // a pelvis-height approximation would detach the lens from the face.
+    const float Follow=FMath::SmoothStep(0.f,.72f,Ledge.Weight);
+    const FVector Face=Head+FRotator(0,Ledge.Align,0).RotateVector(FVector(9.0,0,4.1));
+    return FMath::Lerp(Normal,Face,Follow);
 }
 
 FVector ARidgeCharacter::FieldEye()const
@@ -69,7 +75,7 @@ FVector ARidgeCharacter::FieldEye()const
 
 FVector ARidgeCharacter::FieldFocus()const
 {
-    return FieldEye()+AimHeading().Vector()*ReticlePlane;
+    return FieldEye()+WeaponHeading().Vector()*ReticlePlane;
 }
 
 bool ARidgeCharacter::CanFrameAction(const FVector& Eye,FVector& Offset)const
@@ -132,13 +138,12 @@ void ARidgeCharacter::FieldCamera(float Dt,FMinimalViewInfo& Out)
     const FRotator Heading=AimHeading();
     Out.Rotation=T>0?(Eye+Heading.Vector()*ReticlePlane-Out.Location).Rotation():Heading;
     const bool Crossing=Transit.Kind==ERidgeAction::Vault;
-    if(Crossing)Out.Rotation.Pitch-=6.f*T;
-    Out.Rotation.Roll=Pose.Lean*(4.2f-2.1f*T)+Pose.Reach*T*1.4f;
+    Out.Rotation.Roll=Heading.Roll+Pose.Lean*(4.2f-2.1f*T)+Pose.Reach*T*1.4f+Pose.SideLoad*.84f*(1.f-Pose.Focus);
     const float Zoom=FMath::SmoothStep(.12f,1.f,Pose.Focus);
     // Zoom the actual world. No opaque scope mask and no second view through walls.
     const float Lens=LinkProp&&LinkProp->IsVisible()&&WornCode>=0&&((WornCode>>26)&3)==2?
         FMath::SmoothStep(.42f,1.f,Zoom)*(1.f-Pose.Single)*(1.f-Pose.Crowded):0.f;
-    const float Reference=80.f-Lens*30.f-Zoom*(14.f-7.f*Pose.Single)-T*(Crossing?2.f:12.f)+Pose.Pace*Pose.Stride*(1-Zoom)*2.4f;
+    const float Reference=80.f-Lens*30.f-Zoom*14.f*(1.f-Pose.Single)-T*(Crossing?2.f:12.f)+Pose.Pace*Pose.Stride*(1-Zoom)*2.4f;
     const auto* OwnerPC=Cast<ARidgeController>(Controller);
     Out.FOV=OwnerPC?OwnerPC->LensDegrees(Reference):Reference;
 }

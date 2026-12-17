@@ -88,7 +88,7 @@ void ARidgeController::BeginFitDrag(FVector2D At,int32 Pin)
 
 void ARidgeController::MoveFitDrag(FVector2D At,bool Release)
 {
-    if(!bFitDrag||(Page!=EFogPage::Loadout&&!LiveKit()))return;
+    if(!bFitDrag||(Page!=EFogPage::Depot&&Page!=EFogPage::Loadout&&!LiveKit()))return;
     const FVector2D Delta=At-FitGrab;
     // Wait for a real drag before consuming a pressed body pin. Keep the
     // original grab angle across the rear seam and when reversing direction.

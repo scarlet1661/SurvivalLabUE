@@ -68,7 +68,8 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
         if(Phase<=0.f||Phase>=1.f){Phase=-1.f;Body->bReturningMagazine=false;}
     }
     // Heavier outfits trade sustained movement for protection and space.
-    const float Effort=1.f+FMath::Max(0.f,Who.WornMass()-8.f)*.024f;
+    Body->FieldMass=Who.WornMass();
+    const float Effort=1.f+FMath::Max(0.f,Body->FieldMass-8.f)*.024f;
     Body->ExertionScale=Effort*(Fog::Quiet(S)?1.f-.2f*Who.Worn.Rank[FogStore::Mask]:1.f);
     auto& Condition=Who.Condition;
     auto& Clinical=Condition.Sim;

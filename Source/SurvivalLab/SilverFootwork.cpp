@@ -62,6 +62,13 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
     LastSpeed=Speed;
     const float Effort=bMoving?FMath::Clamp((Speed-PrevSpeed)/FMath::Max(Dt,1.f/180)/1000.f,-1.f,1.f):0.f;
     P.Impulse=FMath::FInterpTo(P.Impulse,Effort,Dt,10.f);
+    const FVector Current=GetVelocity().GetSafeNormal2D()*Speed;
+    const FVector DeltaSpeed=Facing.UnrotateVector(Current-PrevGroundVelocity);
+    PrevGroundVelocity=Current;
+    const float Load=bGround&&!Transit.IsBusy()&&Distance<65?1.f/FMath::Max(1.f,850.f*Dt):0.f;
+    const float Absorb=1.f-FMath::Exp(-11.f*Dt);
+    P.SideLoad=FMath::Lerp(P.SideLoad,FMath::Clamp(float(DeltaSpeed.Y)*Load,-1.f,1.f),Absorb);
+    P.ForwardLoad=FMath::Lerp(P.ForwardLoad,FMath::Clamp(float(DeltaSpeed.X)*Load,-1.f,1.f),Absorb);
     P.Run=FMath::FInterpTo(P.Run,Soft((Speed-135.f)/155.f),Dt,13.f);
     P.Pace=FMath::FInterpTo(P.Pace,Soft((Speed-298.f)/246.f),Dt,12.f);
     P.Arc=FMath::FInterpTo(P.Arc,FMath::Clamp(float(GetVelocity().Z)/320.f,-1.f,1.f),Dt,17.f);

@@ -124,7 +124,7 @@ void ARidgeCharacter::DressOutfit(const FFogEquipment& Outfit,bool Preview,int32
 {
     const auto Scores=FogStore::Balance(Outfit.Rank[0],Outfit.Details[0]);
     FieldMotionScale=Scores.Control?100.f/Scores.Control:1.f;
-    FieldRaiseScale=Scores.Focus?100.f/Scores.Focus:1.f;
+    FieldRaiseScale=Scores.RaiseTime();
     Dress(Outfit.Appearance(),Preview);
     using namespace FogStore;
     LayerStamp=(Outfit.Rank[0]>0?Outfit.Details[0].LayerCode():0)|
@@ -202,7 +202,7 @@ void ARidgeCharacter::Dress(int32 Code,bool Preview)
     {
         ClearSlung();LayerStamp=0;
         Dispatch::StyleLayers(nullptr,0,HeldLayers,false);
-        FieldMotionScale=FieldRaiseScale=1.f;FieldFatigue=0;
+        FieldMotionScale=FieldRaiseScale=1.f;FieldFatigue=0;Recoil={};
     }
     if(!Training&&!Sounds.Contains(TEXT("fasten")))
         for(const auto* Key:{TEXT("fasten"),TEXT("loosen"),TEXT("clasp"),TEXT("place"),
@@ -276,6 +276,23 @@ void ARidgeCharacter::Dress(int32 Code,bool Preview)
         else {Pose.Carry=float(Pack()&&Pack()->bScanner);Pose.bPack=GetWorld()->GetMapName().EndsWith(TEXT("Ridge06"));}
         GetMesh()->TickAnimation(0,false);GetMesh()->RefreshBoneTransforms();
     }
+    RefreshFieldProp();
+}
+
+// The depot freezes the court and any suspended round. Animate only the
+// model on display, without ticking the soldier, inventory or clinic.
+void ARidgeCharacter::TickFitting()
+{
+    if(!bFitting||bMannequin||bFieldRunner||!GetMesh()||!GetMesh()->GetAnimInstance())return;
+    PoseFrame=GFrameCounter;
+    FRidgePose Show;
+    Show.IdleTime=FMath::Fmod(GetWorld()->GetRealTimeSeconds()+IdleOffset,7200.);
+    Show.FittingPose(bPreviewPrimary,bWearingPack);
+    Pose=Show;
+    if(!IsSilver())Pose.PoseGloves(GetMesh());
+    GetMesh()->SetMorphTarget(TEXT("Blink"),Pose.BlinkWeight());
+    GetMesh()->TickAnimation(0.f,false);
+    GetMesh()->RefreshBoneTransforms();
     RefreshFieldProp();
 }
 

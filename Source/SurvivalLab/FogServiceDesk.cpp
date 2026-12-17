@@ -235,17 +235,26 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
         Type(FString::Printf(TEXT("%.2f kg"),Mass(Kind(Primary,Tier))+After.MassDelta()),M+313,T+368,224,19,Paper,Body,1);
         Panel(M+19,T+392,523,1,Rule);
         const auto From=Balance(Tier,Spec),To=Balance(Tier,After);
-        const auto Scores=[&](int Column,const TCHAR* Key,int Before,int Value)
+        auto Score=[&](int I,const TCHAR* Key,float Before,float Value,bool Lower=false,bool Decimal=false)
         {
-            const float U=M+17+Column*135;
-            const int Change=Value-Before;
-            Type(Key,U,T+418,82,16,Ash);
-            Type(LexToString(Value),U,T+446,69,24,Ivory,Dial);
-            if(Change!=0)Type(FString::Printf(TEXT("%+d"),Change),U+66,T+446,55,18,Change>0?Moss:Warm,Dial,1);
-            Meter(U,T+463,117,3,Value/150.f,Change>0?Moss:Change<0?Warm:Steel);
+            const float U=M+17+(I%4)*135,V=T+406+42*(I/4);
+            const float Diff=Value-Before;
+            const auto DeltaTone=(Diff<0)==Lower?Moss:Warm;
+            Type(Key,U,V,123,14,Ash);
+            Type(Decimal?FString::Printf(TEXT("%.2f"),Value):LexToString(FMath::RoundToInt(Value)),
+                U,V+19,60,20,Ivory,Dial);
+            if(FMath::Abs(Diff)>.004f)
+                Type(Decimal?FString::Printf(TEXT("%+.2f"),Diff):FString::Printf(TEXT("%+d"),FMath::RoundToInt(Diff)),
+                    U+59,V+19,60,15,DeltaTone,Dial,1);
         };
-        Scores(0,TEXT("射速"),From.Pace,To.Pace);Scores(1,TEXT("控制"),From.Control,To.Control);
-        Scores(2,TEXT("举起"),From.Focus,To.Focus);Scores(3,TEXT("威力"),From.Power,To.Power);
+        Score(0,TEXT("人机工效"),From.Ergonomics,To.Ergonomics);
+        Score(1,TEXT("垂直后坐"),From.Vertical,To.Vertical,true);
+        Score(2,TEXT("水平后坐"),From.Horizontal,To.Horizontal,true);
+        Score(3,TEXT("枪口稳定"),From.Stability,To.Stability);
+        Score(4,TEXT("散布  MOA"),From.MOA,To.MOA,true,true);
+        Score(5,TEXT("初速  m/s"),From.Velocity,To.Velocity);
+        Score(6,TEXT("射速  RPM"),From.RPM(),To.RPM());
+        Score(7,TEXT("威力"),From.Power,To.Power);
         Box(M,T+493,187,42,PC->bOtherService?TEXT("Y   主武器  02"):TEXT("Y   主武器  01"),EKeys::Y,true);
         if(Rank>0)
         {

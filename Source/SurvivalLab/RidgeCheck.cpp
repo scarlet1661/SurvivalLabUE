@@ -256,7 +256,9 @@ void ARidgeController::MovementBench()
         if(Ch->Transit.Kind==ERidgeAction::Slide)bObserved=true;
         if(Elapsed>1.f)
         {
-            Require(bObserved&&FVector::Dist2D(Pos,ProbeOrigin)>164&&Ch->Stance==ERidgeStance::Low,TEXT("slide stops in crouch"));
+            const float Travel=FVector::Dist2D(Pos,ProbeOrigin);
+            Require(bObserved&&Travel>62&&Travel<124&&Ch->Stance==ERidgeStance::Low&&!Ch->Transit.IsBusy()&&M->IsMovingOnGround()&&Ch->GetVelocity().IsNearlyZero(),
+                FString::Printf(TEXT("flat knee stop in crouch %.1f cm"),Travel));
             Subtest=0;Advance();
         }break;
     case 16:

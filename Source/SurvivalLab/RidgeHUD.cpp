@@ -116,7 +116,7 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
                     Run->Track(0,B.Index,true);
                 return true;
             }
-            if((B.Key==EKeys::F12||B.bPin)&&(PC->Page==EFogPage::Loadout||PC->LiveKit()))
+            if((B.Key==EKeys::F12||B.bPin)&&(PC->Page==EFogPage::Depot||PC->Page==EFogPage::Loadout||PC->LiveKit()))
             {
                 PC->BeginFitDrag(Point,B.bPin?B.Index:INDEX_NONE);
                 return true;
@@ -356,7 +356,7 @@ void ARidgeHUD::InField(ARidgeController* PC,ARidgeCharacter* Ch)
         }
     }
     const float Base=Height-102;
-    const FString Status=Ch->Reach?TEXT("跨步"):Ch->Transit.IsClimb()?TEXT("攀爬"):Ch->Transit.Kind==ERidgeAction::Slide?TEXT("滑行"):
+    const FString Status=Ch->Reach?TEXT("跨步"):Ch->Transit.IsClimb()?TEXT("攀爬"):Ch->Transit.Kind==ERidgeAction::Slide?TEXT("滑跪"):
         Ch->GetCharacterMovement()->IsFalling()?TEXT("腾空"):Ch->Stance==ERidgeStance::Prone?TEXT("趴下"):Ch->Stance==ERidgeStance::Low?TEXT("下蹲"):
         Ch->GetVelocity().Size2D()<4?TEXT("站立"):Ch->Sprinting()?TEXT("冲刺"):Ch->bWalk?TEXT("步行"):TEXT("跑步");
     Glyph(Icon::Person,39,Base+3,23,Paper);
@@ -456,7 +456,7 @@ void ARidgeHUD::Guide(ARidgeController* PC,ARidgeCharacter* Ch)
     Glyph(Icon::Flag,X+34,Y+101,24,Brass);
     Type(TEXT("越过任意编号障碍，领取墙后的中继记录，再返回起点。"),X+72,Y+114,836,19,Ivory);
     const TCHAR* A[][2]={
-        {TEXT("W A S D"),TEXT("移动，Ctrl 慢走")},{TEXT("Caps / 双击 W"),TEXT("冲刺")},{TEXT("Shift"),TEXT("蹲下，冲刺中滑行")},{TEXT("Z"),TEXT("趴下，冲刺中快速卧倒")},{TEXT("点按空格"),TEXT("跳跃，可直接跳上平台")},{TEXT("按住空格"),TEXT("攀爬或翻越，空中再按抓边")},{TEXT("Q / E"),TEXT("探身，Alt 缓慢探身")},{TEXT("Alt + A / D"),TEXT("跨步与收回")},{TEXT("Z, Q / E, Space"),TEXT("趴下后侧闪")}};
+        {TEXT("W A S D"),TEXT("移动，Ctrl 慢走")},{TEXT("Caps / 双击 W"),TEXT("冲刺")},{TEXT("Shift"),TEXT("蹲下，冲刺中滑跪")},{TEXT("Z"),TEXT("趴下，冲刺中快速卧倒")},{TEXT("点按空格"),TEXT("跳跃，可直接跳上平台")},{TEXT("按住空格"),TEXT("攀爬或翻越，空中再按抓边")},{TEXT("Q / E"),TEXT("探身，Alt 缓慢探身")},{TEXT("Alt + A / D"),TEXT("跨步与收回")},{TEXT("Z, Q / E, Space"),TEXT("趴下后侧闪")}};
     const TCHAR* B[][2]={
         {TEXT("L / Esc"),TEXT("控制视角，释放并打开设置")},{TEXT("按住中键"),TEXT("自由观察")},{TEXT("C / J"),TEXT("视角与景别")},{TEXT("F"),TEXT("与附近设施互动")},{TEXT("Tab / B"),TEXT("背包与人偶状态")},{TEXT("1 / 4 / H"),TEXT("启用、收起、换手")},{TEXT("M"),TEXT("人偶镜像动作")},{TEXT("F2 至 F5"),TEXT("在指定攀爬道起步")},{TEXT("Home"),TEXT("回到入口")}};
     for(int I=0;I<9;++I)

@@ -53,6 +53,7 @@ void ARidgeController::ViewPage(EFogPage NewPage)
         if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().bEnded)Run->LeaveSearch(SearchId);
     if(WasField)bWasActive=bCaptured;
     bFitDrag=false;
+    if(NewPage==EFogPage::Depot)FitYaw=0;
     if(NewPage==EFogPage::Loadout){FitYaw=0;CompareTier=0;bInspectFit=false;}
     if(WasField&&!GoingBack&&InFog())FitYaw=0;
     SearchId=INDEX_NONE;
@@ -272,6 +273,11 @@ bool ARidgeController::FogKey(FKey K)
     {
         if(bCaptured&&Run&&Page==EFogPage::Field){Held.Add(K);Run->Pulse(0);}
         else OnClick();
+        return true;
+    }
+    if(Page==EFogPage::Depot&&K==EKeys::Home)
+    {
+        FitYaw=0;bFitDrag=false;
         return true;
     }
     if(!F6&&ServiceKey(K))return true;

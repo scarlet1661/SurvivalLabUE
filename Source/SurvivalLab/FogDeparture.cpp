@@ -164,7 +164,14 @@ void ARidgeHUD::Departure(ARidgeController* PC)
     }
     ActionButton(B,Y+655,W,62,Saved?TEXT("Enter  继续行动"):Practice?TEXT("Enter  开始演练"):TEXT("Enter  出击"),EKeys::Enter);
     if(!V->Report.IsEmpty())StatusBand(Mid-226,Y+87,452,V->Report,Warm);
+    Buttons.Add({{Mid-223.,Y+92.},{446.,576.},EKeys::F12});
+    if(PC->bFitDrag&&CursorPos.X>=0&&CursorPos.Y>=0)PC->MoveFitDrag(CursorPos);
     const float Card=Y+675;
+    if(PC->bFitDrag||Over(Mid-223,Y+92,446,576))
+    {
+        Glyph(Icon::Mouse,Mid+110,Card+11,19,PC->bFitDrag?Warm:Paper);
+        Type(TEXT("拖动旋转"),Mid+137,Card+22,94,15,Paper);
+    }
     Box(Mid-98,Card,196,42,Silver?TEXT("V  Silver H"):TEXT("V  06  行动员"),EKeys::V);
     Glyph(Icon::Next,Mid+67,Card+12,18,Ash);
 }

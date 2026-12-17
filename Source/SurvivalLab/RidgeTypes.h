@@ -2,6 +2,35 @@
 #include "CoreMinimal.h"
 #include "RidgeTypes.generated.h"
 
+// An angular impulse (pitch/yaw/roll), resolved analytically in seconds.
+// Keeping velocity across shots lets the muzzle cross its rest position.
+struct FRidgeSpring
+{
+    FVector Offset=FVector::ZeroVector;
+    FVector Rate=FVector::ZeroVector;
+    void Tick(double Dt,double Drag,double Frequency)
+    {
+        const double Fade=FMath::Exp(-Drag*Dt);
+        const double C=FMath::Cos(Frequency*Dt)*Fade;
+        const double S=FMath::Sin(Frequency*Dt)*Fade/Frequency;
+        const auto Last=Offset;
+        Offset=Last*(C+Drag*S)+Rate*S;
+        Rate=Rate*(C-Drag*S)-Last*((Drag*Drag+Frequency*Frequency)*S);
+        if(Offset.IsNearlyZero(.00001)&&Rate.IsNearlyZero(.0001))Offset=Rate=FVector::ZeroVector;
+    }
+};
+
+struct FRidgeRecoil
+{
+    FRidgeSpring Muzzle,Shoulder;
+    float Stock=0.f;
+    int32 Cycle=0,Burst=0;
+    void Tick(float Dt);
+    void Fire(float Vertical,float Horizontal,float Stability,float Support,float Side,float Interval,int32 Identity);
+    FVector Sights()const{return Shoulder.Offset+Muzzle.Offset;}
+    FVector View(float Aim)const{return Shoulder.Offset+Muzzle.Offset*(.42+.51*Aim);}
+};
+
 UENUM(BlueprintType)
 enum class ERidgeStance : uint8 { Standing, Low, Prone };
 
@@ -51,6 +80,7 @@ struct FRidgeTransit
     UPROPERTY(BlueprintReadOnly) FVector Start=FVector::ZeroVector;
     UPROPERTY(BlueprintReadOnly) FVector Destination=FVector::ZeroVector;
     UPROPERTY(BlueprintReadOnly) FVector Lip=FVector::ZeroVector;
+    UPROPERTY(BlueprintReadOnly) float EntrySpeed=0.f;
     UPROPERTY(BlueprintReadOnly) float StartTime=0.f;
     UPROPERTY(BlueprintReadOnly) float Duration=0.f;
     UPROPERTY(BlueprintReadOnly) int32 Lane=-1;
@@ -105,6 +135,9 @@ struct FRidgePose
     UPROPERTY(BlueprintReadOnly) float Pivot=0;
     UPROPERTY(BlueprintReadOnly) float LookYaw=0;
     UPROPERTY(BlueprintReadOnly) float LookPitch=0;
+    // Torso, hands and reload props are independent of a head-only glance.
+    float WorkYaw=0.f,WorkPitch=0.f,AirRise=0.f,AirDrop=0.f,Kneel=0.f;
+    float SideLoad=0.f,ForwardLoad=0.f;
     UPROPERTY(BlueprintReadOnly) float IdleTime=0;
     UPROPERTY(BlueprintReadOnly) float Seat=0;
     UPROPERTY(BlueprintReadOnly) float FatigueLean=0;
@@ -198,7 +231,7 @@ struct FRidgePose
     FQuat WorkingTurn()const
     {
         const float Lift=ReturnArc();
-        return FRotator(.79f*FMath::Clamp(LookPitch,-38.f,33.f),.68f*LookYaw,0).Quaternion()*
+        return FRotator(.79f*FMath::Clamp(WorkPitch,-38.f,33.f),.68f*WorkYaw,0).Quaternion()*
             FRotator(46.f+Lift*(4.f+InPalm)+BatchShift*2.f,
                 -HandSide*(117.f+Lift*(5.f+1.4f*InPalm)-3.f*Pressure()),
                 HandSide*(-79.f+BatchShift*2.5f-Lift*6.f-Pressure()*3.f)).Quaternion();
@@ -212,7 +245,7 @@ struct FRidgePose
     FQuat PackingFacing()const
     {
         const float Lift=ReturnArc();
-        return FRotator(.79f*FMath::Clamp(LookPitch,-38.f,33.f),.68f*LookYaw,0).Quaternion()*
+        return FRotator(.79f*FMath::Clamp(WorkPitch,-38.f,33.f),.68f*WorkYaw,0).Quaternion()*
             FRotator(-4.f+BatchShift*2.2f+Pressure()*1.1f,
                 HandSide*(49.f+BatchShift*3.5f-Lift*1.6f),
                 -HandSide*(8.f+3.f*Lift+2.8f*Pressure())).Quaternion();
@@ -256,7 +289,11 @@ struct FRidgePose
     void FittingPose(bool InHand,bool Backpack)
     {
         bField=true;bFirst=false;bPack=Backpack;Carry=float(InHand);
-        if(InHand)LinkRotation=FRotator(-26,-32,-12);
+        if(InHand)
+        {
+            const float Breathe=FMath::Sin(IdleTime*1.71f+.35f*FMath::Sin(IdleTime*.63f));
+            LinkRotation=FRotator(-24+1.3*Breathe,-29.+1.65*FMath::Sin(IdleTime*.84f),-12+.95*Breathe);
+        }
     }
     FTransform MagazineTransform(const class USkeletalMeshComponent* Body,const FTransform& Frame)const;
     FTransform AccessoryTransform(const class USkeletalMeshComponent* Body,const FQuat& Orientation)const;

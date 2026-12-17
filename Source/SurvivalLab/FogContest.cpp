@@ -255,15 +255,26 @@ void AFogRun::Pulse(int32 Id)
     }
     // The reticle defines a fixed point in the virtual play space. No
     // camera hit or shoulder-camera position can move the source or retarget a shot.
-    const FVector Direction=Id==0?(Body->FieldFocus()-From).GetSafeNormal():Body->AimHeading().Vector();
-    const float Deviation=Body->GetCharacterMovement()->IsFalling()?3.6f:Body->Sprinting()?1.7f:
-        Body->bSingleAim?.43f:Body->bFreeLook?.95f:Body->bClose?.11f:.26f;
-    const FVector Forward=S.Random.VRandCone(Direction,FMath::DegreesToRadians(Deviation)+Health.Spread());
-    FFogPulse P;P.Source=Id;P.Travel=Forward*Fog::PulseSpeed;P.At=From;
+    const auto Balance=FogStore::Balance(Who.Worn.Rank[FogStore::Primary],Who.Worn.Details[FogStore::Primary]);
+    const FVector Direction=Id==0?(Body->FieldFocus()-From).GetSafeNormal():Body->WeaponHeading().Vector();
+    const auto& Pose=Body->Pose;
+    const bool Airborne=Body->GetCharacterMovement()->IsFalling();
+    const float One=FMath::Max(Pose.Single,Body->bSingleAim?1.f:0.f);
+    const float Brace=1.f-.19f*Pose.Crouch-.33f*Pose.Prone;
+    const float Instability=1.f+.49f*Body->FieldFatigue+.17f*Pose.Stride+.43f*Pose.Slide;
+    const float Aim=Pose.Focus*(1.f-One);
+    const float Deviation=FMath::Lerp(.27f,.048f,Aim)*Brace*Instability*
+        (1.44f-.0068f*Balance.Stability)+.75f*One+3.1f*float(Airborne)+
+        1.38f*float(Body->Sprinting())+1.02f*Pose.Slide;
+    const float Radius=FMath::Sqrt(FMath::Square(Deviation)+FMath::Square(Balance.MOA/120.f));
+    const FVector Forward=S.Random.VRandCone(Direction,FMath::DegreesToRadians(Radius)+Health.Spread());
+    FFogPulse P;P.Source=Id;P.Travel=Forward*(100.f*Balance.Velocity);P.At=From;
     P.Family=Who.LoadedType;P.Rating=Who.Worn.Rank[FogStore::Primary];P.Style=Who.Worn.RifleStyle();
     S.Pulses.Add(P);
-    const auto Balance=FogStore::Balance(P.Rating,Who.Worn.Details[FogStore::Primary]);
-    --Who.Charge;Who.NextSignal=S.Elapsed+(Body->bFreeLook?.255f:.176f)*100.f/FMath::Max(1,Balance.Pace);
+    const float Support=Brace*Instability*(1.f-.13f*Aim)*(1.f+1.58f*One+.38f*float(Airborne));
+    Body->Recoil.Fire(Balance.Vertical,Balance.Horizontal,Balance.Stability,Support,Pose.HandSide,
+        Body->Clock()-Body->LastFieldSend,Id*11+P.Rating*7);
+    --Who.Charge;Who.NextSignal=S.Elapsed+Balance.ShotInterval();
     if(Id==0){++S.Sent;Who.CountView.Fired(S.Elapsed);}
     Body->LastFieldSend=Body->Clock();
     SignalCue(Who,TEXT("send"),.69f,1.f+.013f*((Who.Charge+Id)%5-2));

@@ -33,7 +33,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         Panel(0,0,Width,69,Dark);Panel(0,68,Width,1,Rule);
         Glyph(Icon::Layers,X,19,30,Warm);
         Type(TEXT("随身装备"),X+44,34,152,24,Ivory,Heavy);
-        Type(TEXT("行动暂停"),CX-95,34,190,16,Ash,Body,.5f);
+        Type(TEXT("行动中"),CX-95,34,190,16,Ash,Body,.5f);
         Type(PC->Runner()->IsSilver()?TEXT("SILVER H"):TEXT("06    /    行动员"),R,34,L,18,Paper,Heavy,1);
     }
     if(PC->bFitDrag&&CursorPos.X>=0&&CursorPos.Y>=0)PC->MoveFitDrag(CursorPos);

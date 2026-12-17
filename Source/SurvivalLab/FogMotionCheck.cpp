@@ -1,0 +1,338 @@
+#include "RidgeController.h"
+#include "FogRun.h"
+#include "FogCareer.h"
+#include "RidgeCharacter.h"
+#include "RidgeSession.h"
+#include "Components/BoxComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+
+#if !UE_BUILD_SHIPPING
+namespace
+{
+    // Integrate the actual response at two frame rates, with a shot every
+    // fifth 30 Hz tick. No random level or player state is consumed here.
+    bool CheckResponse(const FogStore::FBalance& Gun)
+    {
+        FRidgeRecoil Slow,Fast,Single,Steady;
+        float Up=0,Wide=0,Low=0,Loose=0,Supported=0;
+        for(int N=0;N<120;++N)
+        {
+            if(N<40&&N%5==0)
+            {
+                for(auto* R:{&Slow,&Fast,&Single,&Steady})
+                    R->Fire(Gun.Vertical,Gun.Horizontal,Gun.Stability,R==&Single?2.58f:1.f,1.f,N?.1667f:5.f,14);
+            }
+            Slow.Tick(1.f/30.f);
+            for(int J=0;J<4;++J)Fast.Tick(1.f/120.f);
+            if(FVector::Dist(Slow.Sights(),Fast.Sights())>.0005)return false;
+            Single.Tick(1.f/30.f);Steady.Tick(1.f/30.f);
+            const auto A=Slow.Sights();
+            Up=FMath::Max(Up,float(A.X));Wide=FMath::Max(Wide,float(FMath::Abs(A.Y)));
+            Low=FMath::Min(Low,float(A.X));
+            if(N<4)
+            {
+                Loose=FMath::Max(Loose,float(Single.Sights().Size()));
+                Supported=FMath::Max(Supported,float(Steady.Sights().Size()));
+            }
+        }
+        return Up>.6f&&Wide>.04f&&Low<-.01f&&Slow.Sights().Size()<.004&&Loose>Supported*2.38f;
+    }
+}
+
+void ARidgeController::MotionBench()
+{
+    using namespace FogStore;
+    auto* Ch=Runner();
+    auto* Run=Fog();
+    if(!Ch||!Ch->LinkProp||!Run||!Run->bReady)return;
+    auto& W=Run->Player();
+    auto& S=Run->R();
+    const auto& P=Ch->Pose;
+    auto* Move=Ch->GetCharacterMovement();
+    auto* Mesh=Ch->GetMesh();
+    auto Tap=[&](FKey Key){Inject(Key,true);Inject(Key,false);};
+    auto Check=[&](bool Ok,const FString& Name)
+    {
+        Require(Ok,Name);
+        if(!Ok)
+        {
+            UE_LOG(LogTemp,Error,TEXT("MOTION_FAIL stage=%d case=%d elapsed=%.3f local=%s vel=%s stance=%d transit=%d shot=%d"),
+                Stage,Subtest,Elapsed,*(Ch->FootPoint()-KitOrigin).ToCompactString(),*Ch->GetVelocity().ToCompactString(),
+                int(Ch->Stance),int(Ch->Transit.Kind),W.Charge);
+            EndBench();
+        }
+        return Ok;
+    };
+    const FVector Ground(0,0,1900);
+    auto Slab=[&](const FVector& Centre,const FVector& Size,double Grade)
+    {
+        auto* Object=NewObject<UStaticMeshComponent>(Run);
+        Object->SetMobility(EComponentMobility::Movable);
+        Object->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube")));
+        Object->SetWorldLocationAndRotation(Centre,FRotator(Grade,0,0));
+        Object->SetWorldScale3D(Size/100.);
+        Object->SetCollisionProfileName(TEXT("BlockAll"));
+        Object->SetCanEverAffectNavigation(false);
+        Object->RegisterComponent();
+        return Object;
+    };
+    auto Stand=[&](FVector Here)
+    {
+        ResetHeld();
+        Ch->Modifiers(false,false,0,0,false);
+        Ch->SetPosture(ERidgeStance::Standing,false);
+        Move->StopMovementImmediately();
+        Ch->SetActorLocationAndRotation(Here+FVector(0,0,95),FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
+        SetControlRotation(FRotator::ZeroRotator);
+        Move->SetMovementMode(MOVE_Walking);
+        Move->bForceNextFloorCheck=true;
+    };
+    const auto Feet=Ch->FootPoint();
+    const auto Velocity=Ch->GetVelocity();
+    const auto Grip=[&](){return Mesh->GetMorphTarget(TEXT("Grip_R"));};
+    const auto Cup=[&](){return Mesh->GetMorphTarget(TEXT("Cup_L"));};
+    const auto Yaw=[&](){return FRotator::NormalizeAxis(Ch->GetActorRotation().Yaw);};
+    switch(Stage)
+    {
+    case 0:
+    {
+        if(Elapsed<.76)return;
+        if(!Check(S.bPractice&&!S.bEnded&&W.Charge==12&&P.bFirst&&Voyage()->Ledger.Revision==0,
+            TEXT("isolated live field loadout, common player rig")))return;
+        const auto A=Balance(1,{}),B=Balance(2,{}),C=Balance(3,{}),D=Balance(-1,{});
+        FFogSpec Brace;Brace.Butt=2;Brace.Grip=1;Brace.Guard=2;
+        const auto E=Balance(2,Brace);
+        if(!Check(A.RaiseTime()<C.RaiseTime()&&B.Vertical<A.Vertical&&B.Horizontal<C.Horizontal&&B.Stability>A.Stability&&
+            D.Velocity<A.Velocity&&A.Velocity<B.Velocity&&C.Velocity>B.Velocity&&D.MOA>A.MOA&&B.MOA>C.MOA&&
+            B.RPM()!=C.RPM()&&E.Vertical<B.Vertical&&E.Horizontal<B.Horizontal&&E.Stability>B.Stability&&E.MOA<B.MOA,
+            TEXT("three actions and relief loadout have distinct handling, rate, speed, grouping and physical part changes")))return;
+        for(const auto& Gun:{A,B,C,D})if(!Check(CheckResponse(Gun),
+            FString::Printf(TEXT("30/120Hz recoil, crossing and release, one-hand loss, %d m/s"),Gun.Velocity)))return;
+        FFogBodyState Patient;
+        auto Exert=[&](float Speed){Patient.Update(.01f,100.f,Speed,0,0,1.f,100.f,100.f);};
+        for(int I=0;I<10;++I)Exert(540);
+        const float TapBeat=Patient.Beat;
+        for(int I=0;I<290;++I)Exert(540);
+        const float Running=Patient.Beat;
+        for(int I=0;I<120;++I)Exert(0);
+        const float Easing=Patient.Beat;
+        for(int I=0;I<2250;++I)Exert(0);
+        if(!Check(FMath::Abs(TapBeat-71.f)<.05f&&Running>99.f&&Easing>95.f&&Patient.Beat<72.f,
+            FString::Printf(TEXT("BPM 0.10s %.1f 3s %.1f after 1.2s %.1f recovered %.1f"),TapBeat,Running,Easing,Patient.Beat)))return;
+        Slab(Ground-FVector(0,0,20),{4200,1500,40},0);
+        for(int N=1;N<=2;++N)Slab(Ground+FVector(0,1300*N,-20),{3600,780,40},N==1?-16:16);
+        Stand(Ground-FVector(1300,0,0));
+        Advance();break;
+    }
+    case 1:
+        if(Elapsed<.48)return;
+        if(!Check(Move->IsMovingOnGround()&&Grip()>.97&&Cup()>.95&&W.WornMass()>6,
+            FString::Printf(TEXT("glove contact grip %.3f support %.3f"),Grip(),Cup())))return;
+        KitOrigin=Feet;
+        Inject(EKeys::W,true);Advance(29);break;
+    case 29:
+        if(Elapsed<.98)return;
+        if(!Check(P.Run>.92f&&FMath::Abs(Yaw())<.01,TEXT("forward stride before free look")))return;
+        KitPeak=P.LinkRotation.Yaw;
+        Inject(EKeys::MiddleMouseButton,true);Inject(EKeys::Right,true);Advance(2);break;
+    case 2:
+    {
+        if(Elapsed<1.12)return;
+        Inject(EKeys::W,false);Inject(EKeys::Right,false);
+        if(!Check(Ch->bFreeLook&&Ch->FreeYaw>81&&Ch->FreeYaw<84&&P.LookYaw>79&&FMath::Abs(Yaw())<.01&&
+            Feet.X-KitOrigin.X>454&&FMath::Abs(Feet.Y-KitOrigin.Y)<1.&&FMath::Abs(Ch->WeaponHeading().Yaw)<.01&&
+            FMath::Abs(P.LinkRotation.Yaw-KitPeak)<.75,FString::Printf(TEXT("free look clamps at %.1f, moves straight %.1f cm, gun yaw %.2f"),
+                Ch->FreeYaw,Feet.X-KitOrigin.X,P.LinkRotation.Yaw)))return;
+        Advance(30);break;
+    }
+    case 30:
+    {
+        if(Elapsed<.76)return;
+        if(!Check(FMath::Abs(P.LinkRotation.Yaw)<1.f&&Ch->FreeYaw>81,TEXT("weapon returns from run to forward ready, gaze stays to the right")))return;
+        const auto Tip=Ch->SignalPoint();
+        Run->Pulse(0);
+        if(!Check(!S.Pulses.IsEmpty()&&W.Charge==11,TEXT("field release still functions during free look")))return;
+        const auto& L=S.Pulses.Last();
+        if(!Check(FVector::Dist(L.At,Tip)<.01&&L.Travel.GetSafeNormal().X>.998&&FMath::Abs(L.Travel.Size()-84500.)<1,
+            FString::Printf(TEXT("actual muzzle and heading with head turned, %.2f m/s"),L.Travel.Size()*.01)))return;
+        TakeFrame(TEXT("motion-freelook"));Advance(3);break;
+    }
+    case 3:
+        if(Elapsed<.65)return;
+        Inject(EKeys::RightMouseButton,true);Advance();break;
+    case 4:
+        if(Elapsed<.81)return;
+        if(!Check(Ch->bSingleAim&&P.Single>.97&&FMath::Abs(Ch->WeaponHeading().Yaw-83)<1.2&&FMath::Abs(Yaw())<.05&&
+            PlayerCameraManager->GetFOVAngle()>79.5&&P.LinkRotation.Yaw>75,
+            FString::Printf(TEXT("one-hand transition follows gaze %.2f, sight yaw %.2f FOV %.1f"),
+                Ch->WeaponHeading().Yaw,P.LinkRotation.Yaw,PlayerCameraManager->GetFOVAngle())))return;
+        TakeFrame(TEXT("motion-single"));
+        Inject(EKeys::RightMouseButton,false);Inject(EKeys::MiddleMouseButton,false);Advance();break;
+    case 5:
+        if(Elapsed<.85)return;
+        if(!Check(Ch->FreeYaw<.04&&P.Single<.01&&FMath::Abs(Yaw())<.05&&FMath::Abs(Ch->WeaponHeading().Yaw)<.1&&
+            !Ch->bClose&&Move->IsMovingOnGround(),TEXT("bounded free look releases back to original body direction")))return;
+        KitOrigin=Feet;KitMin=Grip();KitPeak=0;MaxZ=0;
+        Tap(EKeys::SpaceBar);Advance();break;
+    case 6:
+    {
+        if(P.Airborne>.5f&&!bObserved)
+        {
+            bObserved=true;TakeFrame(TEXT("motion-jump"));
+        }
+        KitMin=FMath::Min(KitMin,Grip());
+        KitPeak=FMath::Max(KitPeak,P.AirDrop);
+        MaxZ=FMath::Max(MaxZ,float(Feet.Z-KitOrigin.Z));
+        if(!bObserved||!Move->IsMovingOnGround()||P.Landing<.32f){if(Elapsed>1.6)Check(false,TEXT("missing jump recovery"));return;}
+        if(!Check(MaxZ>55&&MaxZ<65&&KitMin<.90f&&KitPeak>.63f&&Cup()<.91f,
+            FString::Printf(TEXT("rise fall landing, apex %.1f grip %.2f fall %.2f cup %.2f"),MaxZ,KitMin,KitPeak,Cup())))return;
+        TakeFrame(TEXT("motion-land"));Tap(EKeys::SpaceBar);Advance();break;
+    }
+    case 7:
+        if(Elapsed<.42)return;
+        if(!Check(Move->IsMovingOnGround()&&Feet.Z<KitOrigin.Z+2&&Grip()>.97&&Cup()>.95,
+            TEXT("landing cannot chain a free second jump, finger contact restored")))return;
+        Subtest=0;Advance(10);break;
+    case 10:
+    {
+        const double X=-680;
+        const double Height=Subtest==0?0.:X*FMath::Tan(FMath::DegreesToRadians(Subtest==1?-16.:16.));
+        Stand(Ground+FVector(X,Subtest*1300,Height+1.6));Advance();break;
+    }
+    case 11:
+        if(Elapsed<.55)return;
+        if(!Check(Move->IsMovingOnGround()&&Ch->Stance==ERidgeStance::Standing,TEXT("grounded before sprint")))return;
+        Tap(EKeys::CapsLock);Inject(EKeys::W,true);KitOrigin=Feet;Advance();break;
+    case 12:
+        if(Elapsed<1.16)return;
+        if(!Check(Ch->Sprinting()&&Velocity.X>430&&Velocity.X<555,
+            FString::Printf(TEXT("approach speed %.1f on lane %d"),Velocity.X,Subtest)))return;
+        KitOrigin=Feet;KitPeak=0;KitMin=1;
+        Tap(EKeys::LeftShift);Inject(EKeys::W,false);Advance();break;
+    case 13:
+    {
+        if(Ch->Transit.Kind==ERidgeAction::Slide)
+        {
+            // Input reaches the actual movement tick one frame after the
+            // viewport key event. Measure from that replicated takeoff,
+            // never count the last pre-kneel sprint step as a slide.
+            KitOrigin=Ch->Transit.Start-FVector(0,0,Ch->Spec.CrouchHalfHeight+2);
+            KitMin=FMath::Min(Cup(),KitMin);
+            KitPeak=FMath::Max(KitPeak,Ch->KneeSpeed);
+            if(!bObserved&&P.Kneel>.62f)
+            {
+                bObserved=true;
+                if(!Subtest)TakeFrame(TEXT("motion-knee"));
+            }
+        }
+        if(Elapsed<.96)return;
+        const float Distance=Feet.X-KitOrigin.X;
+        const float Fall=KitOrigin.Z-Feet.Z;
+        const bool Flat=Distance>104&&Distance<111&&FMath::Abs(Fall)<2;
+        const bool Up=Distance>82&&Distance<90&&Fall< -10;
+        const bool Down=Distance>335&&Fall>74&&Ch->Transit.Kind==ERidgeAction::Slide&&Ch->KneeSpeed>301;
+        if(!Check(bObserved&&KitMin<.88&&KitPeak<=550.01f&&Ch->Stance==ERidgeStance::Low&&
+            (Subtest==1?Down:Move->IsMovingOnGround()&&!Ch->Transit.IsBusy()&&Velocity.Size()<1&&(Subtest==2?Up:Flat)),
+            FString::Printf(TEXT("lane %d knee travel %.1f cm drop %.1f peak %.1f finger %.2f"),Subtest,Distance,Fall,KitPeak,KitMin)))return;
+        Advance();break;
+    }
+    case 14:
+        if(Subtest==1)
+        {
+            // Let the same simulation carry the knee onto a level runout.
+            if(!bObserved)
+            {
+                const FVector Top=Feet+FVector(170,0,-49);
+                Slab(Top+FVector(390,0,-20),{780,710,40},0);
+                bObserved=true;
+            }
+            if(Elapsed<1.17f)return;
+            if(!Check(Move->IsMovingOnGround()&&!Ch->Transit.IsBusy()&&Velocity.Size()<1,
+                TEXT("a downhill glide brakes to crouch once the floor levels out")))return;
+        }
+        if(++Subtest<3){Advance(10);return;}
+        Stand(Ground+FVector(180,0,0));Advance();break;
+    case 15:
+    {
+        if(Elapsed<.58)return;
+        KitOrigin=Feet;
+        auto* Wall=GetWorld()->SpawnActor<ARidgeBarrier>(KitOrigin+FVector(169,0,80),FRotator::ZeroRotator);
+        if(!Check(Wall!=nullptr,TEXT("isolated climb face")))return;
+        Wall->Shape->SetBoxExtent({101,140,80},true);
+        Wall->Lane=7;Wall->Tags.AddUnique(TEXT("Obstacle"));
+        auto* Skin=Slab(Wall->GetActorLocation(),FVector(202,280,160),0);
+        Skin->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Advance();break;
+    }
+    case 16:
+    {
+        if(Elapsed<.22)return;
+        FRidgeTransit Plan;
+        if(!Check(Ch->ProbeLedge(Plan)==ERidgeApproach::Grip&&Plan.Kind==ERidgeAction::Climb,TEXT("160 cm wall requires a climb")))return;
+        KitPeak=KitMin=MaxZ=0;Inject(EKeys::SpaceBar,true);Advance();break;
+    }
+    case 17:
+    {
+        if(Ch->Transit.IsClimb()&&P.Ledge.Weight>.77f)
+        {
+            const auto Head=Mesh->GetSocketLocation(TEXT("Head"));
+            const auto Eye=Ch->FieldEye();
+            KitPeak=FMath::Max(KitPeak,float(FMath::Abs(Eye.Z-Head.Z-4.1)));
+            KitMin=FMath::Max(KitMin,float(FVector::Dist(Ch->LastCam,Head)));
+            MaxZ=FMath::Max(MaxZ,float(FMath::Abs(Ch->LastHeading.Pitch)));
+            if(!bObserved&&Ch->TransitAlpha()>.38f){TakeFrame(TEXT("motion-climb"));bObserved=true;}
+        }
+        if(Elapsed<2.18)return;
+        Inject(EKeys::SpaceBar,false);
+        if(!Check(bObserved&&Move->IsMovingOnGround()&&FMath::Abs(Feet.Z-KitOrigin.Z-160)<3&&KitPeak<3&&KitMin<25&&MaxZ<.7,
+            FString::Printf(TEXT("climb camera face Z error %.2f cm head gap %.1f cm aim %.2f"),KitPeak,KitMin,MaxZ)))return;
+        Stand(Ground+FVector(-1350,-390,0));Advance();break;
+    }
+    case 18:
+        if(Elapsed<.61)return;
+        bCaptured=true;CaptureTime=GetWorld()->GetTimeSeconds()-.6f;
+        InjectLook(211,0);KitOrigin=Feet;Advance();break;
+    case 19:
+        if(Elapsed<.14)return;
+        if(!Check(FMath::Abs(Yaw())>.45f&&FMath::Abs(Yaw())<=13.76f&&
+            FMath::Abs(FRotator::NormalizeAxis(GetControlRotation().Yaw)-Yaw())<1.,
+            FString::Printf(TEXT("large look bounded with no deferred turn %.2f degrees"),Yaw())))return;
+        bCaptured=false;Stand(KitOrigin);Advance();break;
+    case 20:
+        if(Elapsed<.45)return;
+        Tap(EKeys::CapsLock);Inject(EKeys::W,true);Advance();break;
+    case 21:
+        if(Elapsed<1.25)return;
+        KitPeak=Velocity.X;KitMin=Ch->Vitals->Status.Stamina;
+        Tap(EKeys::SpaceBar);Advance();break;
+    case 22:
+        if(Elapsed<.145)return;
+        if(!Check(Move->IsFalling()&&Velocity.X>200&&Velocity.X<KitPeak*.93f&&Ch->Vitals->Status.Stamina<KitMin-4.f,
+            FString::Printf(TEXT("sprint jump %.1f to %.1f cm/s, cost %.1f"),KitPeak,Velocity.X,KitMin-Ch->Vitals->Status.Stamina)))return;
+        Inject(EKeys::W,false);Advance();break;
+    case 23:
+        if(Elapsed<1.42)return;
+        Stand(Ground+FVector(-1260,-350,0));Advance();break;
+    case 24:
+        if(Elapsed<.5)return;
+        Inject(EKeys::W,true);Advance();break;
+    case 25:
+        if(Elapsed<.74)return;
+        KitPeak=Velocity.X;Inject(EKeys::W,false);Inject(EKeys::S,true);Advance();break;
+    case 26:
+        if(Elapsed<.055)return;
+        if(!Check(Velocity.X>30&&Velocity.X<KitPeak&&P.ForwardLoad<0,
+            FString::Printf(TEXT("reversing direction still carries forward %.1f to %.1f"),KitPeak,Velocity.X)))return;
+        Advance();break;
+    case 27:
+        if(Elapsed<.74)return;
+        if(!Check(Velocity.X<-125&&P.Stride>.7,TEXT("backpedal commits after braking")))return;
+        Inject(EKeys::S,false);Advance();break;
+    case 28:
+        if(Elapsed<.59)return;
+        if(!Check(Velocity.Size()<.1&&FMath::Abs(P.ForwardLoad)<.1&&Voyage()->Ledger.Revision==0,TEXT("rest without personal writes")))return;
+        EndBench();break;
+    }
+}
+#endif

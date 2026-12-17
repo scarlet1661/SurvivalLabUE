@@ -15,7 +15,7 @@ namespace FogStore
         static_assert(UE_ARRAY_COUNT(List)==Mounts);
         return Fitting(Group,Option)>=0?List[Group][Option-1]:TEXT("原装");
     }
-    // Only fictional UI score deltas. The game and the comparison view use this table.
+    // The game and the comparison view use the same changes.
     static constexpr FBalance Bonus[Mounts][2]={
         {{0,-4,15,0,0},{0,15,-5,0,0}},
         {{0,7,5,0,0},{9,-6,0,0,0}},
@@ -44,6 +44,25 @@ namespace FogStore
             Scores.Pace+=Delta.Pace;Scores.Control+=Delta.Control;Scores.Focus+=Delta.Focus;
             Scores.Merit+=Delta.Merit;
         }
+        if(!Rank)return Scores;
+        // Fictional game values. Velocity is in m/s. MOA is the full
+        // angular diameter of a supported group, not a cone half angle.
+        struct FHandling { int Lift,Up,Side,Hold;float Group;int Speed; };
+        static constexpr FHandling Guns[]={
+            {39,101,74,32,6.4f,525},{78,76,47,63,2.55f,805},
+            {64,61,32,78,1.90f,845},{46,93,43,72,1.25f,910}};
+        const auto& Base=Guns[FMath::Clamp(Rank,0,3)];
+        const auto& Reference=Types[FMath::Clamp(Rank+1,0,4)];
+        const int Handling=Scores.Focus-Reference.Focus;
+        const int Damping=Scores.Control-Reference.Control;
+        const bool Firm=Spec.Butt==2,Brace=Spec.Guard==2;
+        const int Lens=Spec.Sight==2?6:Spec.Sight==1?2:0;
+        Scores.Ergonomics=FMath::Clamp(Base.Lift+Handling-Lens,12,100);
+        Scores.Vertical=FMath::Clamp(Base.Up-Damping-int(Firm)*4,24,132);
+        Scores.Horizontal=FMath::Clamp(Base.Side-FMath::RoundToInt(Damping*.53f)-int(Spec.Grip==1)*4,12,110);
+        Scores.Stability=FMath::Clamp(Base.Hold+Damping/2+int(Brace)*7+int(Firm)*6-int(Spec.Guard==1)*4,15,98);
+        Scores.MOA=Base.Group*(Brace?.94f:1.f);
+        Scores.Velocity=Base.Speed;
         return Scores;
     }
     FString Readout(int32 Rank,const FFogSpec& Spec)

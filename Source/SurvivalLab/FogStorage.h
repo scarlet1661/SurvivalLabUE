@@ -112,10 +112,16 @@ namespace FogStore
     const TCHAR* SocketLabel(int32 Group);
     const TCHAR* PieceLabel(int32 Group,int32 Option);
     const TCHAR* PieceEffect(int32 Group,int32 Option);
-    // These are local arcade balance scores. They are not physical parameters.
+    // UI and simulation share these fictional per-model ratings.
     struct FBalance
     {
         int32 Pace=100,Control=100,Focus=100,Power=100,Merit=0;
+        int32 Ergonomics=0,Vertical=0,Horizontal=0,Stability=0;
+        float MOA=0.f;
+        int32 Velocity=0;
+        float RaiseTime()const{return Ergonomics>0?1.51f-.0081f*Ergonomics:1.f;}
+        float ShotInterval()const{return .176f*100.f/FMath::Max(1,Pace);}
+        int32 RPM()const{return FMath::RoundToInt(60.f/ShotInterval());}
         bool operator==(const FBalance&)const=default;
     };
     FBalance Balance(int32 Rank,const FFogSpec& Spec);

@@ -47,10 +47,36 @@ float URidgeMotion::GetMaxSpeed()const
     if(R->Reach!=0)V=0;
     return V;
 }
+namespace
+{
+    float LoadFraction(const ARidgeCharacter& Ch)
+    {
+        const auto* Items=Ch.Pack();
+        const float Mass=(Ch.bFieldRunner?Ch.FieldMass:0.f)+(Items?Items->Kg():0.f);
+        return FMath::Clamp((Mass-3.f)/32.f,0.f,1.f);
+    }
+}
 float URidgeMotion::GetMaxAcceleration()const
 {
     const auto* R=Cast<ARidgeCharacter>(CharacterOwner);
-    return R?R->Spec.Acceleration:Super::GetMaxAcceleration();
+    if(!R)return Super::GetMaxAcceleration();
+    if(!IsMovingOnGround())return R->Spec.Acceleration;
+    // A light first step responds quickly. Pushing a loaded kit up to
+    // sprint speed takes longer, without changing the directional limits.
+    const float Start=1.f-FMath::SmoothStep(0.f,180.f,float(Velocity.Size2D()));
+    return R->Spec.Acceleration*(1.f+.23f*Start)*(1.f-.32f*LoadFraction(*R));
+}
+void URidgeMotion::CalcVelocity(float Dt,float Grip,bool Fluid,float Decel)
+{
+    if(auto* R=Cast<ARidgeCharacter>(CharacterOwner);R&&IsMovingOnGround()&&!Fluid)
+    {
+        const float Load=LoadFraction(*R);
+        const float Speed=FMath::SmoothStep(65.f,405.f,float(Velocity.Size2D()));
+        const float Across=FMath::Clamp(1.f-float(Velocity.GetSafeNormal2D()|Acceleration.GetSafeNormal2D()),0.f,1.f);
+        Grip*=FMath::Lerp(.82f,.31f,Speed*Across)*(1.f-.39f*Load);
+        Decel*=1.f-.33f*Load;
+    }
+    Super::CalcVelocity(Dt,Grip,Fluid,Decel);
 }
 bool URidgeMotion::DoJump(bool Replay,float Dt)
 {
@@ -58,8 +84,11 @@ bool URidgeMotion::DoJump(bool Replay,float Dt)
         (!Ch->Clinical->Drive.bJump||Ch->Stance==ERidgeStance::Prone))return false;
     // Choose the same assistance on local prediction and on the server. Keep
     // normal jumps, falls, vaults and the vertical impulse completely intact.
-    if(IsMovingOnGround())
+    const bool Takeoff=IsMovingOnGround();
+    auto* Runner=Cast<ARidgeCharacter>(CharacterOwner);
+    if(Takeoff)
     {
+        if(Runner&&!Replay&&(Runner->Vitals->bExhausted||Runner->Vitals->Status.Stamina<9.f))return false;
         PlatformIn=FVector::ZeroVector;
         if(auto* Ch=Cast<ARidgeCharacter>(CharacterOwner))
         {
@@ -67,9 +96,25 @@ bool URidgeMotion::DoJump(bool Replay,float Dt)
             if(Ch->ProbeLedge(Plan)==ERidgeApproach::Jump)
                 PlatformIn=(Plan.Destination-Plan.Lip).GetSafeNormal2D();
         }
+        // A reachable ascending foothold is a new step, not a repeated
+        // flat sprint takeoff. Keep paying its stamina and landing cost.
+        if(Runner&&!Replay&&PlatformIn.IsZero()&&Runner->Clock()-Runner->LastLand<.265f)return false;
     }
     const bool Jumped=Super::DoJump(Replay,Dt);
     if(!Jumped)PlatformIn=FVector::ZeroVector;
+    if(Jumped&&Takeoff&&Runner)
+    {
+        const float Load=LoadFraction(*Runner);
+        const float Sprint=FMath::SmoothStep(300.f,490.f,float(Velocity.Size2D()));
+        // Preserve the trajectory checked for an actual platform jump. A
+        // plain sprint takeoff costs horizontal speed and recovery instead.
+        if(PlatformIn.IsZero())
+        {
+            const float Push=1.f-Sprint*(.18f+.13f*Load);
+            Velocity.X*=Push;Velocity.Y*=Push;
+        }
+        if(!Replay)Runner->Vitals->Exercise(.81f+.7f*Sprint+.5f*Load,.56f);
+    }
     return Jumped;
 }
 float URidgeMotion::BoostAirControl(float Dt,float Control,const FVector& Input)
@@ -216,7 +261,12 @@ void ARidgeCharacter::OnMovementModeChanged(EMovementMode Previous,uint8 Previou
 }
 void ARidgeCharacter::StartOrdinaryJump()
 {
-    if(!CanJump()||(Clinical->Drive.bReady&&(!Clinical->Drive.bJump||Stance==ERidgeStance::Prone)))return;
+    if(Vitals->bExhausted||Vitals->Status.Stamina<9.f||!CanJump()||(Clinical->Drive.bReady&&(!Clinical->Drive.bJump||Stance==ERidgeStance::Prone)))return;
+    if(Clock()-LastLand<.265f)
+    {
+        FRidgeTransit Step;
+        if(ProbeLedge(Step)!=ERidgeApproach::Jump)return;
+    }
     bConsumedSpace=true;
     Jump();LastJump=Clock();Cue(TEXT("fold2"),.19f);
 }
@@ -254,19 +304,23 @@ bool ARidgeCharacter::PlayBurst(ERidgeAction Kind)
 {
     if(!HasAuthority()||bMannequin||Transit.IsBusy()||!GetCharacterMovement()->IsMovingOnGround()||Clock()-LastBurst<.66f)return false;
     const bool Slide=Kind==ERidgeAction::Slide;
+    const FVector D=Slide?GetVelocity().GetSafeNormal2D():GetActorRightVector()*(Kind==ERidgeAction::DodgeLeft?-1.f:1.f);
+    const float Speed=GetVelocity().Size2D();
     if(Slide)
     {
-        if(GetVelocity().Size2D()<310||Stance!=ERidgeStance::Standing||Reach||Vitals->bExhausted)return false;
-        if(!SetPosture(ERidgeStance::Low,false))return false;
+        if(Speed<310||!Sprinting()||Clock()-LastBurst<1.25f||!SetPosture(ERidgeStance::Low,false))return false;
+        Vitals->Exercise(1.1f,.21f);
     }
-    else if((Kind!=ERidgeAction::DodgeLeft&&Kind!=ERidgeAction::DodgeRight)||Stance!=ERidgeStance::Prone)return false;
-    const FVector D=Slide?GetVelocity().GetSafeNormal2D():GetActorRightVector()*(Kind==ERidgeAction::DodgeLeft?-1.f:1.f);
-    FHitResult Ground;
-    const float Length=Slide?234.f:118.f;
-    const FVector End=FootPoint()+D*Length;
-    if(!GetWorld()->LineTraceSingleByChannel(Ground,End+FVector(0,0,18),End-FVector(0,0,22),ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(SlideFloor),false,this)))return false;
-    Transit.Kind=Kind;Transit.Start=GetActorLocation();Transit.Destination=GetActorLocation()+D*Length;
-    Transit.StartTime=LastBurst=Clock();Transit.Duration=Slide?.72f:.47f;
+    else
+    {
+        if((Kind!=ERidgeAction::DodgeLeft&&Kind!=ERidgeAction::DodgeRight)||Stance!=ERidgeStance::Prone)return false;
+        FHitResult Ground;
+        const FVector End=FootPoint()+D*118.f;
+        if(!GetWorld()->LineTraceSingleByChannel(Ground,End+FVector(0,0,18),End-FVector(0,0,22),ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(DodgeFloor),false,this)))return false;
+    }
+    Transit.Kind=Kind;Transit.Start=GetActorLocation();Transit.Destination=Transit.Start+D*(Slide?1.f:118.f);
+    Transit.EntrySpeed=Slide?FMath::Min(Spec.Sprint,Speed)*.86f:0.f;
+    Transit.StartTime=LastBurst=Clock();Transit.Duration=Slide?Transit.EntrySpeed/1040.f:.47f;
     OnRep_Transit();ForceNetUpdate();return true;
 }
 namespace
@@ -441,6 +495,7 @@ void ARidgeCharacter::OnRep_Transit()
 {
     if(Transit.IsBusy())
     {
+        KneeSpeed=Transit.EntrySpeed;
         bConsumedSpace=true;bBraceSound=false;Reach=0;Lean=0;
         StopJumping();
         GetCharacterMovement()->StopMovementImmediately();
@@ -463,6 +518,52 @@ void ARidgeCharacter::AdvanceTransit(float Dt)
     if(!Transit.IsBusy()||GetLocalRole()==ROLE_SimulatedProxy)return;
     const float T=TransitAlpha();
     auto* M=GetCharacterMovement();
+    if(Transit.Kind==ERidgeAction::Slide)
+    {
+        // Momentum is spent once, on entry. Split long frames so a short
+        // floor change or a lip is never skipped at higher running speeds.
+        const FVector Along=(Transit.Destination-Transit.Start).GetSafeNormal2D();
+        float Remaining=Dt;
+        while(Remaining>KINDA_SMALL_NUMBER)
+        {
+            const float H=FMath::Min(Remaining,1.f/90.f);
+            Remaining-=H;
+            const FVector Here=GetActorLocation();
+            constexpr float Lift=7.f;
+            FFindFloorResult Floor;
+            M->FindFloor(Here+Along*(KneeSpeed*H)+FVector(0,0,Lift),Floor,false);
+            const float Rise=Lift+FloorGap-Floor.GetDistanceToFloor();
+            if(!Floor.IsWalkableFloor()||Rise<-8.f)
+            {
+                // Keep existing forward momentum on leaving the ground.
+                M->Velocity=Along*KneeSpeed;
+                FinishTransit(false);
+                return;
+            }
+            // Only gravity along the direction of travel counts. Traversing
+            // a hillside across the contour is still a short knee stop.
+            const auto N=Floor.HitResult.ImpactNormal;
+            const float Down=FMath::Clamp(float(N|Along),-.72f,.72f);
+            const float Glide=FMath::SmoothStep(.105f,.225f,Down);
+            const float Resist=FMath::Lerp(1040.f,82.f,Glide);
+            const float Gravity=-M->GetGravityZ()*Down*N.Z;
+            const float Drag=Resist-Gravity;
+            const float Time=Drag>0?FMath::Min(H,KneeSpeed/Drag):H;
+            const float Next=FMath::Clamp(KneeSpeed-Drag*Time,0.f,Spec.Sprint);
+            const float Distance=.5f*(KneeSpeed+Next)*Time;
+            FHitResult Hit;
+            M->SafeMoveUpdatedComponent(Along*Distance+FVector(0,0,Rise),GetActorQuat(),true,Hit);
+            KneeSpeed=Next;
+            if(Hit.bBlockingHit||KneeSpeed<5.f)
+            {
+                M->Velocity=FVector::ZeroVector;
+                FinishTransit(true);
+                return;
+            }
+            M->Velocity=Along*KneeSpeed;
+        }
+        return;
+    }
     M->Velocity=FVector::ZeroVector;
     if(!bBraceSound&&Transit.IsClimb()&&T>=.21f)
     {
@@ -481,7 +582,7 @@ void ARidgeCharacter::AdvanceTransit(float Dt)
 void ARidgeCharacter::FinishTransit(bool Success)
 {
     const auto Old=Transit;Transit=FRidgeTransit();
-    GetCharacterMovement()->SetMovementMode(Success&&Old.IsClimb()?MOVE_Walking:MOVE_Falling);
+    GetCharacterMovement()->SetMovementMode(Success&&(Old.IsClimb()||Old.Kind==ERidgeAction::Slide)?MOVE_Walking:MOVE_Falling);
     GetCharacterMovement()->bForceNextFloorCheck=true;
     if(Success&&Old.IsClimb()&&IsLocallyControlled())
         Cue(TEXT("sole2"),Old.Kind==ERidgeAction::Vault?.29f:.18f,.94f);
@@ -496,6 +597,6 @@ void ARidgeCharacter::FinishTransit(bool Success)
             Say(FString::Printf(TEXT("第 0%d 道    通过    %d / 4"),Old.Lane+1,R->Passed()));
         }
     }
-    if(!Success)Say(TEXT("通道被挡住了"));
+    if(!Success&&Old.Kind!=ERidgeAction::Slide)Say(TEXT("通道被挡住了"));
     ForceNetUpdate();
 }

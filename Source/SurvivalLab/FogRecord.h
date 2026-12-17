@@ -30,7 +30,6 @@ namespace Fog
     {
         return MapId==1?BudgetSeconds(258,5):BudgetSeconds(222,5);
     }
-    inline constexpr float PulseSpeed=58000.f;
     struct FGoods { const TCHAR* Title; const TCHAR* Short; int32 Value,Cells; float Kg; };
     const FGoods& Goods(int32 Id);
     FString Time(float Seconds);
@@ -237,6 +236,7 @@ struct FFogBodyState
     int32 Treatment(int32 K,int32 Site,int32& Wound)const;
     float Food=90.f,Stress=0,Analgesia=0,Boost=0,Smoke=0,Nausea=0;
     float Hold=100.f,Beat=71.f,Phase=0.f,Pending=0.f;
+    float Workload=0.f,EffortTime=0.f;
     int32 LastSource=INDEX_NONE;
     int32 Danger(int32 K)const;
     void TickCondition(float Dt,float& Link,FRidgeCondition& Vitals);

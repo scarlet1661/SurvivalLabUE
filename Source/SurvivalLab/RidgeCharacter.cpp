@@ -298,7 +298,7 @@ void ARidgeCharacter::ServerResetLane_Implementation(int32 Lane)
 }
 void ARidgeCharacter::ResetCamera()
 {
-    PrevFeet=FootPoint();PrevYaw=GetActorRotation().Yaw;TurnOffset=FreeYaw=FreePitch=0;
+    PrevFeet=FootPoint();PrevGroundVelocity=FVector::ZeroVector;PrevYaw=GetActorRotation().Yaw;TurnOffset=FreeYaw=FreePitch=0;Recoil={};
     EyeHeightOffset=0;CameraZ=158;LastCam=FVector::ZeroVector;Pose=FRidgePose();
     bInitialPose=true;LastSpeed=0;
 }
@@ -375,6 +375,7 @@ void ARidgeCharacter::RefreshShadowPose()
 void ARidgeCharacter::Tick(float Dt)
 {
     Super::Tick(Dt);
+    Recoil.Tick(Dt);
     Clinical->Update(*this,Dt);
     if(HasAuthority()&&!bMannequin)
     {
@@ -420,10 +421,39 @@ void ARidgeCharacter::Landed(const FHitResult& Hit)
     Super::Landed(Hit);
     Clinical->TouchDown(FootPoint().Z);
 }
+float ARidgeCharacter::BodyTurnSpeed()const
+{
+    if(Stance==ERidgeStance::Prone)return 112.f;
+    if(Stance==ERidgeStance::Low)return 205.f;
+    return GetVelocity().Size2D()>145.f?330.f:273.f;
+}
+void ARidgeCharacter::TurnHead(float YawDelta,float PitchDelta)
+{
+    // The stop belongs to the neck. Never pass overflow to body rotation.
+    const float Budget=373.f*FMath::Min(.05f,GetWorld()->GetDeltaSeconds());
+    const auto Input=FVector2D(YawDelta,PitchDelta).GetClampedToMaxSize(Budget);
+    FreeYaw=FMath::Clamp(FreeYaw+float(Input.X),-83.f,83.f);
+    const float Pitch=float(GetControlRotation().GetNormalized().Pitch);
+    FreePitch=FMath::Clamp(FMath::Clamp(FreePitch+float(Input.Y),-48.f,50.f),-76.f-Pitch,79.f-Pitch);
+}
+FRotator ARidgeCharacter::WeaponHeading()const
+{
+    FRotator H=GetControlRotation().GetNormalized();
+    const FVector Kick=Recoil.Sights();
+    const float Tracking=bFieldRunner?FMath::SmoothStep(.02f,.98f,Pose.Single):0.f;
+    H.Yaw+=FreeYaw*Tracking+Kick.Y;
+    H.Pitch=FMath::Clamp(H.Pitch+FreePitch*Tracking+Kick.X,-76.,79.);
+    H.Roll=Kick.Z;
+    return H;
+}
 FRotator ARidgeCharacter::AimHeading()const
 {
     FRotator H=GetControlRotation().GetNormalized();
-    H.Yaw+=FreeYaw;H.Pitch=FMath::Clamp(H.Pitch+FreePitch,-76.,79.);H.Roll=0;
+    const float Follow=bFreeLook?0.f:1.f;
+    const FVector Kick=Recoil.View(Pose.Focus*(1.f-Pose.Single))*Follow;
+    H.Yaw+=FreeYaw+Kick.Y;
+    H.Pitch=FMath::Clamp(H.Pitch+FreePitch+Kick.X,-76.,79.);
+    H.Roll=Kick.Z;
     return H;
 }
 void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)
@@ -447,11 +477,7 @@ void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)
     }
     else if(View==ERidgeCamera::Eye)
     {
-        Eye=Feet+FVector::UpVector*H+Front*(10+Pose.Prone*43)+Right*(Pose.Reach*62+Pose.Lean*23);
-        const FVector Safe=Feet+FVector::UpVector*FMath::Min(H,GetCapsuleComponent()->GetScaledCapsuleHalfHeight()*1.60f);
-        FHitResult Hit;
-        if(GetWorld()->SweepSingleByChannel(Hit,Safe,Eye,FQuat::Identity,ECC_Camera,FCollisionShape::MakeSphere(6),FCollisionQueryParams(SCENE_QUERY_STAT(Eyes),false,this)))
-            Eye=Hit.Location;
+        Eye=FieldEye();
         Out.Location=Eye;Out.Rotation=Heading;Out.Rotation.Roll=Pose.Lean*7;
     }
     else
@@ -473,7 +499,7 @@ void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)
                 const int Slot=FMath::Clamp(PC->Choice,0,7);
                 const bool Head=Slot>=4&&Slot<=6;
                 if(Close)Target.Z=Feet.Z+(Head?158.f:Slot==7?98.f:119.f)-Pose.Crouch*27-Pose.Prone*62;
-                const float Yaw=(Inspect?PC->FitYaw:0.f)+15.f;
+                const float Yaw=PC->FitYaw+15.f;
                 Eye=Target+Front.RotateAngleAxis(Yaw,FVector::UpVector)*(Close?(Head?153.f:260.f):467.f)+FVector::UpVector*(Close?9.f:31.f);
                 int32 Width=0,Height=0;
                 PC->GetViewportSize(Width,Height);

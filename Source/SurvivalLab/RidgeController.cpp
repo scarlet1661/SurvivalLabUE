@@ -439,8 +439,12 @@ void ARidgeController::ApplyAxes(float Dt)
         if(Horizontal||Vertical)
         {
             const float Rate=Ch->bClose?47.f:99.f;
-            if(!Ch->Transit.IsClimb())AddYawInput(Horizontal*Rate*Dt);
-            AddPitchInput(Vertical*Rate*.72f*Dt);
+            if(Ch->bFreeLook||Ch->bSingleAim)Ch->TurnHead(Horizontal*Rate*Dt,Vertical*Rate*.72f*Dt);
+            else
+            {
+                if(!Ch->Transit.IsClimb())AddYawInput(Horizontal*Rate*Dt);
+                AddPitchInput(Vertical*Rate*.72f*Dt);
+            }
         }
         if(Held.Contains(EKeys::J)||Held.Contains(EKeys::LeftMouseButton))Run->Pulse(0);
     }
@@ -456,7 +460,27 @@ void ARidgeController::UpdateRotation(float Dt)
 {
     // UE clears RotationInput at the end of PlayerTick. Consume this frame's deltas
     // before the normal camera manager updates and clamps the player viewpoint.
-    if(IsLocalController())ApplyLook();
+    if(IsLocalController())
+    {
+        ApplyLook();
+        if(const auto* Ch=Runner();Ch&&Page==EFogPage::Field&&!bMenu&&!bBag&&!bHelp)
+        {
+            // Apply to the combined input before the engine consumes it.
+            // Never queue excess mouse movement for a subsequent frame.
+            const float Window=FMath::Clamp(Dt,0.f,.05f);
+            const float Turn=Ch->BodyTurnSpeed()*(Ch->bClose?.79f:1.f)*Window;
+            const float PitchRate=(Ch->bClose?167.f:259.f)*Window;
+            RotationInput.Yaw=FMath::Clamp(RotationInput.Yaw,-double(Turn),double(Turn));
+            RotationInput.Pitch=FMath::Clamp(RotationInput.Pitch,-double(PitchRate),double(PitchRate));
+            if(FMath::Abs(RotationInput.Yaw)>0.)
+            {
+                const double Lead=FMath::FindDeltaAngleDegrees(Ch->GetActorRotation().Yaw,GetControlRotation().Yaw);
+                const double Limit=Ch->Stance==ERidgeStance::Prone?19.:36.;
+                const double Delta=FMath::Clamp(Lead+RotationInput.Yaw,-Limit,Limit)-Lead;
+                RotationInput.Yaw=FMath::Clamp(Delta,FMath::Min(0.,RotationInput.Yaw),FMath::Max(0.,RotationInput.Yaw));
+            }
+        }
+    }
     Super::UpdateRotation(Dt);
 }
 void ARidgeController::ApplyLook()
@@ -467,13 +491,7 @@ void ARidgeController::ApplyLook()
     const float Age=GetWorld()->GetTimeSeconds()-CaptureTime;
     if(!bCaptured||Age<.07f||Delta.Size()>(Age<.30f?115:460))return;
     const auto Scaled=Delta.GetClampedToMaxSize(138.)*(.109*Sensitivity);
-    if(Ch->bFreeLook)
-    {
-        Ch->FreePitch=FMath::Clamp(float(Ch->FreePitch+Scaled.Y),-48.f,50.f);
-        const float Desired=Ch->FreeYaw+Scaled.X;
-        Ch->FreeYaw=FMath::Clamp(Desired,-83.f,83.f);
-        if(!Ch->Transit.IsBusy())AddYawInput(Desired-Ch->FreeYaw);
-    }
+    if(Ch->bFreeLook||Ch->bSingleAim)Ch->TurnHead(Scaled.X,Scaled.Y);
     else
     {
         if(!Ch->Transit.IsClimb())AddYawInput(Scaled.X);
@@ -483,6 +501,12 @@ void ARidgeController::ApplyLook()
 void ARidgeController::TickActor(float Dt,ELevelTick Kind,FActorTickFunction& Fn)
 {
     Super::TickActor(Dt,Kind,Fn);
+    if(Kind==LEVELTICK_PauseTick&&IsLocalController()&&!bChangingWorld&&!InFog()&&
+        (Page==EFogPage::Depot||Page==EFogPage::Loadout))
+    {
+        if(auto* Ch=Runner())Ch->TickFitting();
+        if(PlayerCameraManager)PlayerCameraManager->UpdateCamera(0.f);
+    }
     // PlayerTick can be skipped while a local menu pauses the world. UI audio
     // and its subtitle clock both continue through that pause.
     if(Page==EFogPage::Watch&&IsLocalController()&&!bChangingWorld)TickPlayback();

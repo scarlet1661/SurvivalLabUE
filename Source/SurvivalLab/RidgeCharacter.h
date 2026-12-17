@@ -23,6 +23,7 @@ public:
     virtual float GetMaxSpeed() const override;
     virtual void PhysCustom(float DeltaTime,int32 Iterations) override;
     virtual float GetMaxAcceleration() const override;
+    virtual void CalcVelocity(float Dt,float Grip,bool Fluid,float Decel) override;
     virtual bool DoJump(bool Replay,float Dt) override;
     virtual float BoostAirControl(float Dt,float Control,const FVector& Input) override;
     virtual bool IsValidLandingSpot(const FVector& At,const FHitResult& Hit) const override;
@@ -68,6 +69,7 @@ public:
     UPROPERTY(Transient) TObjectPtr<class USkeletalMeshComponent> ShadowBody;
     UPROPERTY(Transient) TArray<TObjectPtr<class USkeletalMeshComponent>> ShadowHeadgear;
     void RefreshShadowPose();
+    void TickFitting();
     UPROPERTY(EditDefaultsOnly,BlueprintReadOnly,Category=Audio) TMap<FName,TObjectPtr<USoundWave>> Sounds;
     UPROPERTY(BlueprintReadOnly,Category=Motion) FRidgePose Pose;
     uint64 PoseFrame=0;
@@ -147,7 +149,7 @@ public:
     float HeldFor=0;
     float LastRequest=-1.f;
     float LastUse=-1.f;
-    float LastBurst=-1.f;
+    float LastBurst=-10.f,KneeSpeed=0.f;
     float LastLaneReset=-1.f;
     float LastLand=-1.f;
     float LastJump=-1.f;
@@ -166,7 +168,7 @@ public:
     bool bReturningMagazine=false;
     int32 WornMask=-2,WornCode=-2;
     UPROPERTY(Transient) TArray<TObjectPtr<class USkeletalMeshComponent>> Wearables;
-    float ExertionScale=1;
+    float ExertionScale=1,FieldMass=0;
     UPROPERTY(Transient) TObjectPtr<USkeletalMesh> PatrolMesh;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Slung;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> SlungMagazine;
@@ -182,6 +184,10 @@ public:
     void BindFieldProp();
     void RefreshFieldProp();
     FVector SignalPoint()const;
+    FRidgeRecoil Recoil;
+    FRotator WeaponHeading()const;
+    float BodyTurnSpeed()const;
+    void TurnHead(float YawDelta,float PitchDelta);
     FVector FieldEye()const;
     FVector FieldFocus()const;
     bool CanFrameAction(const FVector& Eye,FVector& Offset)const;
@@ -194,7 +200,7 @@ public:
     float FreeBlend=0;
     float CameraZ=154;
     float EyeHeightOffset=0;
-    FVector PrevFeet=FVector::ZeroVector;
+    FVector PrevFeet=FVector::ZeroVector,PrevGroundVelocity=FVector::ZeroVector;
     float PrevYaw=0;
     float TurnOffset=0;
     struct FFootContact

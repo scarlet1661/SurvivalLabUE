@@ -164,8 +164,14 @@ void FFogBodyState::Update(float Dt,float Stamina,float Speed,float Lift,float S
     const float HoldCost=(5.7f+PainLevel()*.025f+4.8f*Pace+5.9f*Single)*Effort*Arms;
     Hold=FMath::Clamp(Hold+Dt*FMath::Lerp(Gain,-HoldCost,Load),0.f,100.f);
     const float Shock=FMath::Clamp(1.f-HitAge*.24f,0.f,1.f);
-    const float Target=FMath::Clamp(71.f+43.f*Pace+36.f*Spent+23.f*Injury+24.f*Shock+Load*5.f+Stress*.1f+PainLevel()*.095f,54.f,180.f);
-    const float Decay=Target>Beat?1.22f:.51f;
+    // Short input taps shouldn't immediately change the pulse. Workload has
+    // an onset delay and a longer release. Trauma still has its own channel.
+    const float Drive=FMath::Clamp((43.f*Pace+36.f*Spent+5.f*Load)*Effort,0.f,91.f);
+    EffortTime=Drive>1.f?FMath::Min(.22f,EffortTime+Dt):0.f;
+    const float Desired=EffortTime>=.18f?Drive:0.f;
+    Workload=Desired+(Workload-Desired)*FMath::Exp(-Dt*(Desired>Workload?1.56f:.38f));
+    const float Target=FMath::Clamp(71.f+Workload+23.f*Injury+24.f*Shock+Stress*.1f+PainLevel()*.095f,54.f,180.f);
+    const float Decay=Target>Beat?.86f:.27f;
     Beat=Target+(Beat-Target)*FMath::Exp(-Decay*Dt);
     // Stylised pulse trace. Record each point once as time passes rather than
     // stretching older beats when the runner changes pace.
