@@ -249,12 +249,7 @@ void ARidgeHUD::DrawTile(const FFogTile& T,int Cols,float X,float Y,float Side,b
         const float Part=1.f-float(T.State.Wear)/Max;
         Meter(A+2,B+3,W-4,3,Part,Part>.45f?Moss:Warm);
     }
-    if(T.Kind==FogStore::Belt)
-    {
-        Panel(A,B+H-17,W,17,Veil);
-        Type(TEXT("随身"),A+1,B+H-9,W-2,SizePx,Ash,Body,.5f);
-    }
-    else if(Stock||Gear||FogStore::IsInsert(T.Kind))
+    if(Stock||Gear||FogStore::IsInsert(T.Kind))
     {
         const auto S=Stock?LexToString(FogStore::Rounds(T.Kind)):Max?LexToString(FogStore::Effective(T.Kind,T.State.Wear)):FString::ChrN(FogStore::GradeOf(T.Kind),'I');
         const float Bar=FMath::Min(W,Side<41?21.f:29.f);
@@ -330,10 +325,7 @@ void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float
             Model(FogService::CurrentModel(T.Kind,T.State),CursorPos.X-26,CursorPos.Y-26,52);
             return;
         }
-        int Skip=DragIndex;
-        if(DragWear==FogStore::Primary)
-            Skip=Grid.Tiles.IndexOfByPredicate([](const FFogTile& Tile){return Tile.Kind==FogStore::Belt;});
-        const bool Fits=Grid.Fits(T,Skip)&&DragWear!=FogStore::Pack&&DragWear!=FogStore::Safe;
+        const bool Fits=Grid.Fits(T,DragIndex)&&DragWear!=FogStore::Pack&&DragWear!=FogStore::Safe;
         const float U=FMath::GridSnap(float(CursorPos.X-X-.5*Side),Side)+X-GrabCell.X*Side;
         const float V=FMath::GridSnap(float(CursorPos.Y-Y-.5*Side),Side)+Y-GrabCell.Y*Side;
         T.Cell=0;

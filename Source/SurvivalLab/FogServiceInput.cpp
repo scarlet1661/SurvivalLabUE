@@ -19,7 +19,8 @@ void ARidgeController::SelectService(int32 Group,int32 Option,int32 Preferred)
     const auto& List=Run?Run->Player().Layout:V->Ledger.Shelves;
     if(Option<0)
     {
-        Option=Group==2?(bSightPage?Equipment.ViewStyle():Equipment.RifleStyle()):Group==3&&Run?Run->Player().LoadedType:0;
+        const auto& Base=Equipment.Details[bOtherService?OtherPrimary:Primary];
+        Option=Group==2?(bSightPage?Base.Sight:Base.Part(ServiceMount)):Group==3&&Run?Run->Player().LoadedType:0;
         if(Group<=1)
         {
             for(int C=2;C>=0;--C)
@@ -31,9 +32,9 @@ void ARidgeController::SelectService(int32 Group,int32 Option,int32 Preferred)
     ServicePick=FMath::Clamp(Option,0,2);
     ServiceRevision=V->Ledger.Revision;
     ServiceTile=INDEX_NONE;ServiceCount=0;ServiceIndex=0;
-    if(bSightPage&&ServicePick)
+    if(ServicePage==2&&ServicePick)
     {
-        const auto K=LensKind(ServicePick);
+        const auto K=bSightPage?LensKind(ServicePick):Fitting(ServiceMount,ServicePick);
         ServiceTile=List.IsValidIndex(Preferred)&&List[Preferred].Kind==K?Preferred:FindPiece(List,K,{});
     }
     if(ServicePage>1)return;
@@ -60,8 +61,11 @@ void ARidgeController::OpenService(int32 Item,int32 Target)
     const int Fit=IsGear(Item)?SlotOf(Item):Page==EFogPage::Loadout?Choice:WearPick;
     bTrySight=false;
     bSightPage=IsLens(Item);
-    const int Group=bSightPage?2:IsMag(Item)||IsBox(Item)?3:Fit==Helmet?1:Fit==Primary?2:0;
-    const int Option=bSightPage?Item-Lenses+1:Group==3?Family(Item):Group==1&&IsGear(Item)?GradeOf(Item)-1:IsPlate(Item)?Item-Plates:INDEX_NONE;
+    ServiceMount=IsFitting(Item)?(Item-Fittings)/2:FrontEnd;
+    bOtherService=Fit==OtherPrimary||(Fit==Primary&&Page==EFogPage::Loadout&&bEditOther);
+    bLongService=IsWide(Item);
+    const int Group=bSightPage||IsFitting(Item)?2:IsMag(Item)||IsBox(Item)?3:Fit==Helmet?1:FamilySlot(Fit)==Primary?2:0;
+    const int Option=IsFitting(Item)?1+(Item-Fittings)%2:bSightPage?Item-Lenses+1:Group==3?Family(Item):Group==1&&IsGear(Item)?GradeOf(Item)-1:IsPlate(Item)?Item-Plates:INDEX_NONE;
     ServiceReturn=Page;ServiceRow=Choice;ServiceTier=UpgradeTo;
     const auto& Coat=(Run?Run->Player().Worn:V->Selected).Details[Vest];
     bRearPlate=Coat.Front.Rank&&!Coat.Back.Rank;
@@ -129,6 +133,17 @@ bool ARidgeController::ServiceKey(FKey Op)
     {
         ServiceNote.Reset();SelectService(Group,NewPick,Row);
     };
+    if(G==2&&(Op==EKeys::Five||Op==EKeys::Six||Op==EKeys::Seven||Op==EKeys::Eight))
+    {
+        ServiceMount=Op==EKeys::Five?Tail:Op==EKeys::Six?Palm:Op==EKeys::Seven?Fore:FrontEnd;
+        bSightPage=false;Switch(G,INDEX_NONE);return true;
+    }
+    if(G==2&&Op==EKeys::Y)
+    {
+        bOtherService=!bOtherService;bTrySight=false;Switch(G,INDEX_NONE);return true;
+    }
+    if(G==3&&Op==EKeys::Five)
+    {bLongService=!bLongService;Switch(G,C);return true;}
     if(!Run&&G==2&&bSightPage&&Op==EKeys::SpaceBar){bTrySight=!bTrySight;return true;}
     if(Op==EKeys::D&&G==2){bSightPage=!bSightPage;Switch(2,-1);return true;}
     if(Op==EKeys::One||Op==EKeys::Two||Op==EKeys::Three||Op==EKeys::Four)
@@ -150,20 +165,18 @@ bool ARidgeController::ServiceKey(FKey Op)
     {
         Switch(G,C);ServiceNote=TEXT("库存已更新，请核对本次选择。");return true;
     }
-    const int Slot=FogService::ItemForPage(G);
-    const int Piece=G==0?PlateKind(C+1):G==1?Kind(Helmet,C+1):G==2?(bSightPage&&C?LensKind(C):Kind(Primary,1)):Supply(C,12);
+    const int Slot=G==2&&bOtherService?OtherPrimary:FogService::ItemForPage(G);
+    const int Fitted=bSightPage?LensKind(C):Fitting(ServiceMount,C);
+    const int Piece=G==0?PlateKind(C+1):G==1?Kind(Helmet,C+1):G==2?(C?Fitted:Kind(Primary,1)):
+        Supply(C,12,false,bLongService?WideSize:12);
     const bool Apply=Op==EKeys::Enter,Remove=Op==EKeys::X;
     bool Changed=false;
     ServiceNote.Reset();V->Report.Reset();
     if(Run)
     {
         auto& RunnerState=Run->Player();
-        if(G==2&&bSightPage&&Apply)
-        {
-            if(C>0&&(!List.IsValidIndex(ServiceTile)||List[ServiceTile].Kind!=LensKind(C)))
-                ServiceNote=TEXT("背包中没有该款瞄具。");
-            else Changed=FogService::InField(*Run,false,C?ServiceTile:INDEX_NONE,ServiceNote,true);
-        }
+        if(G==2&&(Apply||Remove||Op==EKeys::B||Op==EKeys::C||Op==EKeys::T))
+            ServiceNote=TEXT("行动中仅可预览，请回舰找枪匠。");
         else if(G==0&&(Apply||Remove))
         {
             if(Apply&&ServiceTile<0)ServiceNote=TEXT("背包内没有该款插板。");
@@ -191,14 +204,24 @@ bool ARidgeController::ServiceKey(FKey Op)
         {
             return FogService::Submit(*V,Job,Slot,C,Row,ServiceRevision);
         };
-        if(bSightPage&&C&&Op==EKeys::B)Changed=V->Buy(Piece);
+        if(G==0&&(Op==EKeys::Five||Op==EKeys::Six))Changed=V->Buy(Kind(Vest,Op==EKeys::Five?2:3));
+        else if(bSightPage&&C&&Op==EKeys::B)Changed=V->Buy(Piece);
         else if(bSightPage&&C&&Op==EKeys::C)Changed=Submit(ETask::MakeLens);
-        else if(bSightPage&&Op==EKeys::Enter)Changed=Submit(ETask::SetSight,C?ServiceTile:INDEX_NONE);
-        else if(bSightPage&&Op==EKeys::T&&V->Selected.Rank[Primary]<=0)Changed=V->Buy(Kind(Primary,1));
-        else if(!bSightPage&&Op==EKeys::B&&ShopCost(Piece)>0&&(G!=2||V->Selected.Rank[Primary]<=0))Changed=V->Buy(Piece);
+        else if(bSightPage&&Apply)Changed=Submit(ETask::SetSight,C?ServiceTile:INDEX_NONE);
+        else if(G==2&&Op==EKeys::T)Changed=V->Buy(Kind(Primary,1));
+        else if(G==2&&!bSightPage&&Op==EKeys::B&&C)Changed=V->Buy(Piece);
+        else if(G==2&&!bSightPage&&Apply)
+        {
+            if(C>0&&ServiceTile==INDEX_NONE&&ServiceMount==FrontEnd)
+                Changed=Submit(ETask::Finish);
+            else Changed=Submit(FogService::FitTask(ServiceMount),C?ServiceTile:INDEX_NONE);
+        }
+        else if(G==3&&C>0&&(Op==EKeys::B||Op==EKeys::T))ServiceNote=TEXT("特殊弹药来自委托和行动搜获。");
+        else if(G==3&&bLongService&&Op==EKeys::B)ServiceNote=TEXT("大容量匣仅售空匣。");
+        else if(G!=2&&Op==EKeys::B&&ShopCost(Piece)>0)Changed=V->Buy(Piece);
         else if(Op==EKeys::V&&(G==0||G==2)&&V->Selected.Rank[Slot]<=0)
         {
-            const int Rank=V->BestRank(Slot);
+            const int Rank=V->BestRank(FamilySlot(Slot));
             if(Rank>0)Changed=V->Choose(Slot,Rank);
             else ServiceNote=TEXT("请先把装备放入仓库。");
         }
@@ -217,18 +240,18 @@ bool ARidgeController::ServiceKey(FKey Op)
             else Changed=V->Choose(Helmet,C+1,ServiceTile);
         }
         else if(G==1&&Remove)Changed=V->Choose(Helmet,0);
-        else if(G==2&&Apply)Changed=Submit(ETask::Finish);
         else if(G==3)
         {
             if(Op==EKeys::I)Changed=V->Refill(C);
             if(Op==EKeys::T)Changed=V->Buy(Supply(C,12,true));
-            if(Op==EKeys::O)Changed=V->Buy(Mag);
+            if(Op==EKeys::O)Changed=V->Buy(bLongService?WideMag:Mag);
             if(Apply||Op==EKeys::G)
             {
                 const bool Loose=Op==EKeys::G;
-                for(int Fill=12;Fill>0;--Fill)
+                const int Cap=bLongService&&!Loose?WideSize:12;
+                for(int Fill=Cap;Fill>0;--Fill)
                 {
-                    const int K=Supply(C,Fill,Loose);
+                    const int K=Supply(C,Fill,Loose,Cap);
                     if(V->Ledger.Count(K)<=Algo::Count(V->Selected.Pouches,K))continue;
                     Changed=V->AddSupply(K);break;
                 }
@@ -240,14 +263,24 @@ bool ARidgeController::ServiceKey(FKey Op)
                 int Index=INDEX_NONE;
                 for(int J=0;J<Rack.Num();++J)
                 {
-                    if(!Rounds(Rack[J])||Family(Rack[J])!=C)continue;
+                    if(!Rounds(Rack[J])||Family(Rack[J])!=C||(IsMag(Rack[J])&&IsWide(Rack[J])!=bLongService))continue;
                     if(Remove||(IsMag(Rack[J])&&(Index<0||Rounds(Rack[J])>Rounds(Rack[Index]))))Index=J;
                 }
                 if(Index<0)ServiceNote=TEXT("快取区没有匹配的物品。");
                 else
                 {
-                    if(Remove)Rack.RemoveAt(Index);
-                    else Rack.Swap(0,Index);
+                    if(Remove)V->Selected.RemovePocket(Index);
+                    else
+                    {
+                        auto& Anchors=V->Selected.PocketCells;
+                        if(Anchors.Num()!=Rack.Num())
+                        {
+                            Anchors.Reset();
+                            for(auto& It:V->Selected.PocketGrid().Tiles)Anchors.Add(It.Cell);
+                        }
+                        if(Anchors.Num()!=Rack.Num()){ServiceNote=TEXT("快取格位异常，已取消。");return true;}
+                        Rack.Swap(0,Index);Anchors.Swap(0,Index);
+                    }
                     ServiceNote=Remove?TEXT("已从配装移回仓库。"):TEXT("出击将优先使用所选弹种。");
                     Changed=true;
                 }

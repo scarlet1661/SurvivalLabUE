@@ -224,9 +224,8 @@ bool AFogRun::EquipFound(int32 NodeId,uint8 Requested)
     if(Grant&Fog::LinkUnit)
     {
         auto* Bag=Me.Body->Pack();
-        const bool Room=!Me.bHasPack||FitsExtra(Me,FogStore::Belt);
         Me.bEquipped=true;UpdateCapacity(Me);
-        if(Room&&Bag->Change(ERidgeItem::Scanner,1))
+        if(Bag->Change(ERidgeItem::Scanner,1))
         {
             Me.Worn.Rank[FogStore::Primary]=C->Rank(FogStore::Primary);
             Me.Worn.Details[FogStore::Primary]=C->Rating.Details[FogStore::Primary];
@@ -245,7 +244,7 @@ bool AFogRun::EquipFound(int32 NodeId,uint8 Requested)
         else
         {
             Me.bEquipped=false;UpdateCapacity(Me);
-            Notify(0,TEXT("步枪的随身弹袋需要连续 2 格。"));
+            Notify(0,TEXT("当前手持状态已变化，请重新选择。"));
         }
     }
     if(Before==C->Equipment)return false;

@@ -102,11 +102,9 @@ void ARidgeHUD::DrawSearchDrag(ARidgeController* PC)
     const float A=Base.X+X*Side,B=Base.Y+Y*Side;
     Piece.Cell=Y*Grid.Width+X;
     int Skip=ToBox?DragSearch:DragIndex;
-    if(!ToBox&&DragWear==FogStore::Primary)
-        Skip=Grid.Tiles.IndexOfByPredicate([](const auto& T){return T.Kind==FogStore::Belt;});
     bool Fits=X>=0&&Y>=0&&Grid.Fits(Piece,Skip)&&DragWear!=FogStore::Safe;
     if(ToBox&&!FromBox)
-        Fits&=Piece.Kind!=FogStore::Belt&&Piece.Kind!=FogStore::Echo;
+        Fits&=Piece.Kind!=FogStore::Echo;
     else if(!ToBox&&FromBox)
     {
         const auto* Bag=W.Body->Pack();

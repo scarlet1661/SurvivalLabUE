@@ -54,17 +54,25 @@ float URidgePack::Mass(ERidgeItem I){return RidgeItems::IsValidItem(I)?RidgeItem
 int32 URidgePack::Pieces(ERidgeItem I)const{return Items.IsValidIndex(int32(I))?Items[int32(I)]:0;}
 float URidgePack::Kg()const
 {
-    float Total=CargoKg; for(int32 I=0;I<Items.Num();++I) Total+=Mass(ERidgeItem(I))*Items[I];return Total;
+    float Total=CargoKg;
+    for(int32 I=0;I<Items.Num();++I)
+        if(!bSeparateHands||I!=int(ERidgeItem::Scanner))Total+=Mass(ERidgeItem(I))*Items[I];
+    return Total;
 }
 int32 URidgePack::Occupied()const
 {
-    int32 Total=CargoCells; for(int32 I=0;I<Items.Num();++I) Total+=Cells(ERidgeItem(I))*Items[I];return Total;
+    int32 Total=CargoCells;
+    for(int32 I=0;I<Items.Num();++I)
+        if(!bSeparateHands||I!=int(ERidgeItem::Scanner))Total+=Cells(ERidgeItem(I))*Items[I];
+    return Total;
 }
 bool URidgePack::Change(ERidgeItem I,int32 Num)
 {
     if(!GetOwner()||!GetOwner()->HasAuthority()||!RidgeItems::IsValidItem(I)||Num==0||Num>64||Num< -64)return false;
     const int32 Value=Pieces(I)+Num;
-    if(Value<0||Value>64||Occupied()+Cells(I)*Num>Capacity||Kg()+Mass(I)*Num>MaxKg+.0001f)return false;
+    if(Value<0||Value>64)return false;
+    if(bSeparateHands&&I==ERidgeItem::Scanner){if(Value>1)return false;}
+    else if(Occupied()+Cells(I)*Num>Capacity||Kg()+Mass(I)*Num>MaxKg+.0001f)return false;
     Items[int32(I)]=uint8(Value);
     if(I==ERidgeItem::Scanner&&Value==0)bScanner=false;
     GetOwner()->ForceNetUpdate();
@@ -76,6 +84,7 @@ void URidgePack::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifeti
     DOREPLIFETIME(URidgePack, Items);
     DOREPLIFETIME(URidgePack, CargoCells);
     DOREPLIFETIME(URidgePack, CargoKg);
+    DOREPLIFETIME(URidgePack, bSeparateHands);
     DOREPLIFETIME(URidgePack, bScanner);
     DOREPLIFETIME(URidgePack, bLeftHand);
 }

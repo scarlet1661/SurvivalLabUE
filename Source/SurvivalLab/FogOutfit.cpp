@@ -268,7 +268,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
     }
     else if(I==FogStore::Primary)Type(TEXT("Y   选择另一主武器槽"),R,Y+339,L,14,Ash);
     else if(I==FogStore::Vest&&Preview>0)Type(FogStore::Inserts(PreviewPiece),R,Y+339,L,14,PreviewPiece.Loaded()?Mint:Ash);
-    else Type(Worn?TEXT("移到其他档位可比较"):Owned?TEXT("点档位穿戴"):Run?TEXT("可在行动区寻找"):Preview==1?TEXT("商店可购入"):TEXT("升级可获得"),
+    else Type(Worn?TEXT("移到其他档位可比较"):Owned?TEXT("点档位穿戴"):Run?TEXT("可在行动区寻找"):Preview==1||PC->Choice==FogStore::Primary?TEXT("商店可购入"):TEXT("升级可获得"),
         R,Y+339,L,14,Ash);
     const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three};
     for(int J=1;J<=3;++J)
@@ -354,7 +354,7 @@ void ARidgeHUD::Armory(ARidgeController* PC)
     Type(Shop?TEXT("装备商店"):TEXT("装备升级"),X,Y+114,187,33,Ivory,Heavy);
     Box(X+272,Y+91,233,43,TEXT("L   防具、改装与弹药"),EKeys::L);
     Box(X+692,Y+91,151,43,TEXT("N   制造"),EKeys::N);
-    if(!Shop)
+    if(!Shop&&PC->Choice!=FogStore::Primary)
     {
         const bool Pin=V->Ledger.Recipe==FogStore::Kind(PC->Choice,PC->UpgradeTo);
         Box(X+523,Y+91,157,43,Pin?TEXT("Z  取消备料"):TEXT("Z  固定备料"),EKeys::Z,Pin);
@@ -367,20 +367,21 @@ void ARidgeHUD::Armory(ARidgeController* PC)
     const float Pitch=Shop?114.f:142.5f;
     const int I=FMath::Clamp(PC->Choice,0,2*Rows-1);
     auto Id=[](int Slot,int Grade=1){return Slot==8?FogStore::Full:Slot==9?FogStore::Box:FogStore::Kind(Slot,Grade);};
-    auto Cost=[&](int Slot){return FogStore::ShopCost(Id(Slot));};
+    const int Family=Shop&&I==FogStore::Primary?FMath::Clamp(PC->CompareTier,1,3):1;
+    auto Cost=[&](int Slot){return FogStore::ShopCost(Id(Slot,Slot==FogStore::Primary?Family:1));};
     for(int J=0;J<2*Rows;++J)
     {
         const float X0=X+J/Rows*363,T=H+J%Rows*Pitch;
-        const int Q=V->BestRank(J),K=Id(J,Shop?1:FMath::Max(1,Q));
+        const int Q=V->BestRank(J),K=Id(J,Shop?(J==0?Family:1):FMath::Max(1,Q));
         Panel(X0,T,355,Pitch-8,Shade);
         SelectRow(X0,T,355,Pitch-8,J,I);
         Model(FogStore::Model(K),X0+5,T+(Pitch-106)*.5f,98);
         Type(J<8?FogStore::Name(J):J==8?TEXT("满弹匣"):TEXT("弹药盒"),X0+112,T+.29f*Pitch,142,21,J==I?Warm:Ivory,Heavy);
-        Type(Shop?FString::Printf(TEXT("× %d"),L.Count(K)):FString(FogStore::Grade(Q)),X0+233,T+.29f*Pitch,103,16,Q?Moss:Ash,Body,1);
-        Type(Shop?Credit(Cost(J)):FogStore::Effect(J,FMath::Max(1,Q)),X0+112,T+.66f*Pitch,221,Shop?22:17,Paper,Shop?Dial:Body);
+        Type(Shop?FString::Printf(TEXT("× %d"),L.Count(K)):FogStore::GearLabel(J,Q),X0+233,T+.29f*Pitch,103,16,Q?Moss:Ash,Body,1);
+        Type(Shop?Credit(Cost(J)):J==0?FString(TEXT("舰上枪匠")):FogStore::Effect(J,FMath::Max(1,Q)),X0+112,T+.66f*Pitch,221,Shop?22:17,Paper,Shop?Dial:Body);
     }
     Panel(A,H,552,562,Shade);
-    const int Target=Shop?1:PC->UpgradeTo;
+    const int Target=Shop?Family:I==FogStore::Primary?FMath::Max(1,V->BestRank(0)):PC->UpgradeTo;
     const int K=Id(I,Target),Owned=L.Count(K);
     Type(FogStore::Label(K),A+24,H+39,347,27,Ivory,Heavy);
     Type(FString::Printf(TEXT("库存  %d"),Owned),A+383,H+39,141,16,Ash,Body,1);
@@ -389,10 +390,24 @@ void ARidgeHUD::Armory(ARidgeController* PC)
     const auto D=FogStore::Shape(K);
     Type(FString::Printf(TEXT("%d × %d 格"),D.X,D.Y),A+23,H+277,100,16,Ash);
     Type(FString::Printf(TEXT("%.2f kg"),FogStore::Mass(K)),A+421,H+277,106,17,Ash,Body,1);
-    Type(I<8?FogStore::Effect(I,Target):I==8?FString(TEXT("含 12 发，可在快取区使用")):
+    Type(I==0?FogStore::Readout(Target,{}):I<8?FogStore::Effect(I,Target):I==8?FString(TEXT("含 12 发，可在快取区使用")):
         FString(TEXT("内含 12 发，用于补充已有弹匣")),A+26,H+321,500,20,Paper,Heavy,.5f);
     int Price=Cost(I);bool Ready=L.Credits>=Price;
-    if(Shop)
+    if(I==FogStore::Primary)
+    {
+        if(!Shop)
+        {
+            Type(TEXT("配件由舰上枪匠提供，可单独更换"),A+25,H+405,502,19,Ash,Body,.5f);
+            ActionButton(A+23,H+480,506,59,TEXT("Enter    前往枪匠"),EKeys::Enter);
+            return;
+        }
+        const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three};
+        for(int Index=0;Index<3;++Index)
+            Box(A+23+171*Index,H+352,164,42,LexToString(Index+1)+TEXT("    ")+FogStore::GearLabel(0,Index+1),Keys[Index],Target==Index+1);
+        Type(TEXT("购买后余额"),A+23,H+432,202,16,Ash);
+        Type(Credit(L.Credits-Price),A+238,H+432,291,22,Ready?Paper:Alert,Dial,1);
+    }
+    else if(Shop)
     {
         Type(TEXT("标准品"),A+23,H+377,90,16,Ash);
         Type(I==7?TEXT("未撤离也会保留"):I<8?TEXT("按 K 可用材料升级"):TEXT("可将余量带回仓库"),

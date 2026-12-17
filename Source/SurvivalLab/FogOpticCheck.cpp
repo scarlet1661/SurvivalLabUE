@@ -331,16 +331,32 @@ void ARidgeController::VisorBench()
     {
         const int Pick=Stage==10?1:2;
         if(!OK(Page==EFogPage::Service&&ServicePage==2&&bSightPage&&ServicePick==Pick&&ServiceTile>=0&&
-            W.Layout[ServiceTile].Kind==LensKind(Pick)&&Click(EKeys::Enter),
-            TEXT("a single real click selects the bag item on the equipped object")))return;
+            W.Layout[ServiceTile].Kind==LensKind(Pick)&&!Click(EKeys::Enter),
+            TEXT("preview identifies the stored item but suppresses the field install button")))return;
+        Tap(EKeys::Enter);
         Advance();return;
     }
     if(Stage==11||Stage==16)
     {
         const bool Second=Stage==16;
-        if(!OK(W.Worn.ViewStyle()==(Second?2:1)&&IsView(Second?2:1)&&W.Spares.Contains(Second?Window:Far)&&
-            !W.Spares.Contains(Second?Far:Window)&&L.Count(Window)==1&&L.Count(Far)==1,
-            TEXT("mounted display has no duplicate and the previous piece returns to the bag")))return;
+        if(!OK(W.Worn.ViewStyle()==(Second?1:0)&&IsView(Second?1:0)&&W.Spares.Contains(Window)&&
+            W.Spares.Contains(Far)&&L.Count(Window)==1&&L.Count(Far)==1&&ServiceNote.Contains(TEXT("枪匠")),
+            TEXT("field hotkey refuses to refit either item and preserves ownership")))return;
+        // Test the other two views using intact, already-equipped finds.
+        const auto Prior=W.Worn.Details[Primary];
+        FFogSpec Found;Found.Mod=1;Found.Sight=Second?2:1;
+        const FFogTile Whole(Tool,INDEX_NONE,false,Found);
+        Move(Run->Spot(27)+FVector(-124,0,92));
+        auto* Source=S.Cache(27);
+        Source->AddExtra(Tool,Found);
+        if(!OK(Run->Near(W)==27&&Run->ChangeWear(Tool,27,false,INDEX_NONE,nullptr,false,&Whole,Primary)&&
+            W.Worn.Details[Primary]==Found&&W.Worn.Details[OtherPrimary]==SpareSpec&&
+            (Source->HasExtra(Tool,Prior)||(Source->Rank(Primary)==1&&Source->Rating.Details[Primary]==Prior))&&
+            !Source->HasExtra(Tool,Found)&&IsView(Found.Sight),
+            TEXT("only whole finds can be swapped, old copy returns to source intact")))return;
+        if(Second&&!OK(Run->ReleaseExtra(Far,27,INDEX_NONE,FindPiece(W.Layout,Far,{}))&&!W.Spares.Contains(Far),
+            TEXT("the recovered loose spare is put back separately")))return;
+        Move(KitOrigin);
         Tap(EKeys::Tab);Tap(EKeys::Tab);Advance();return;
     }
     if(Stage==12||Stage==17)
@@ -526,12 +542,12 @@ void ARidgeController::VisorBench()
         W.Layout=FilledGrid.Tiles;Run->ApplyCargo(W);
         const auto Spares=W.Spares;
         if(!OK(FilledGrid.Used()==FilledGrid.Capacity&&!FogService::InField(*Run,false,INDEX_NONE,Why,true)&&
-            Why==TEXT("背包没有空格。")&&W.Spares==Spares&&W.Layout==FilledGrid.Tiles&&W.Worn.ViewStyle()==2&&IsView(2),
+            Why.Contains(TEXT("枪匠"))&&W.Spares==Spares&&W.Layout==FilledGrid.Tiles&&W.Worn.ViewStyle()==2&&IsView(2),
             TEXT("a full bag blocks removal without losing the model or contents")))return;
-        if(!OK(FogService::InField(*Run,false,StoredView,Why,true)&&W.Worn.ViewStyle()==1&&IsView(1)&&
-            W.Layout[StoredView].Kind==Far&&W.Layout.Num()==FilledGrid.Tiles.Num()&&
-            FogService::InField(*Run,false,StoredView,Why,true)&&W.Worn.ViewStyle()==2&&IsView(2)&&W.Layout==FilledGrid.Tiles,
-            TEXT("a reversible exchange fits exactly in the same occupied cell")))return;
+        if(!OK(!FogService::InField(*Run,false,StoredView,Why,true)&&W.Worn.ViewStyle()==2&&IsView(2)&&
+            !FogService::InField(*Run,false,StoredView,Why,true)&&Why.Contains(TEXT("枪匠"))&&
+            W.Spares==Spares&&W.Layout==FilledGrid.Tiles,
+            TEXT("repeated direct exchange attempts leave all occupied cells unchanged")))return;
         W=MoveTemp(Original);Run->ApplyCargo(W);
         Run->EndRound(EFogOutcome::Evacuated);Advance();return;
     }

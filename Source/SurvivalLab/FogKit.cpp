@@ -24,8 +24,9 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     const float Centre=X+309;
     const float StandX=Centre-185;
     const auto& S=Run->R();
-    PaperWindow(X,Y,1298,706,Health?TEXT("健康"):TEXT("随身装备"),
-        FString::Printf(TEXT("%s     /     %s"),S.MapId==1?TEXT("沉泵湾"):TEXT("北岭转运站"),*Fog::Time(Run->TimeLeft())));
+    PaperWindow(X,Y,1298,706,Health?TEXT("健康"):TEXT("随身装备"),FString());
+    Type(FString::Printf(TEXT("%s    /    %s"),S.MapId==1?TEXT("沉泵湾"):TEXT("北岭转运站"),*Fog::Time(Run->TimeLeft())),
+         X+248,Y+41,225,16,Ash,Body,1);
     KitTabs(PC,X,Y);
 
     if(PC->bFitDrag&&CursorPos.X>=0&&CursorPos.Y>=0)PC->MoveFitDrag(CursorPos);
@@ -61,7 +62,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     const bool Goods=K>=0&&K<Fog::Slots;
     const bool Ammo=FogStore::IsMag(K)||FogStore::IsBox(K);
     const bool Drink=K==FogStore::Water,Heal=K==FogStore::Patch;
-    const bool CanDiscard=K>=0&&K!=FogStore::Echo&&K!=FogStore::Belt&&!(Worn&&Locked);
+    const bool CanDiscard=K>=0&&K!=FogStore::Echo&&!(Worn&&Locked);
     const bool CanUse=Worn?Tier>0&&!Locked&&Slot!=FogStore::Pack:
         Gear?!Locked&&((Slot==FogStore::Primary&&!Rig.Rank[FogStore::OtherPrimary])||Rig.Rank[Slot]!=Rank||(InBag&&Grid.Tiles[Pick].State!=Rig.Details[Slot])):FogStore::IsCare(K)?true:Quick?W.bHasPack:Ammo||Goods||Drink||Heal;
     // The figure is the junction. Wearables sit on its left, containers on
@@ -354,7 +355,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
             Goods?FString::Printf(TEXT("估值 %s    ·    持有 %d 件"),*Credit(Fog::Goods(K).Value),W.Count(K)):
             Ammo?FogStore::Status(K,{}):IsInsert(K)&&InBag?FogStore::Status(K,Grid.Tiles[Pick].State):
             IsCare(K)?Product(K).Effect:Heal?TEXT("处理单处伤情并恢复健康"):Drink?TEXT("补充水分和体力"):
-            K==FogStore::Belt?TEXT("随主手装备一同卸下"):K==FogStore::Echo?TEXT("需携带至交付点"):TEXT("中转箱可交接或放下");
+            K==FogStore::Echo?TEXT("需携带至交付点"):TEXT("中转箱可交接或放下");
         Type(Effect,C,T+222,222,15,Info?Warm:Moss,Heavy,.5f);
         FString Note=K>=0?FogWorks::ShortGoal(PC->Voyage()->Ledger,&W,K):FString();
         if(Worn&&Slot==Primary&&Rig.Rank[OtherPrimary])Note=PC->WearPick==OtherPrimary?TEXT("单击切换    /    拖动移位"):TEXT("3    切换主武器");

@@ -10,7 +10,8 @@ namespace FogService
     int32 GlassStock(int32 Id,int32 Contract,int32 Level);
     FString Listing(const FFogRound& S,int32 Id);
     int32 Lead(const FFogRound& S,const FFogRunner& W,const FVector& Here,int Page,int Choice,bool Sights=false);
-    enum class ETask : uint8 { SetFront, SetBack, FixShell, FixFront, FixBack, Finish, Make, SetSight, MakeLens };
+    enum class ETask : uint8 { SetFront, SetBack, FixShell, FixFront, FixBack, Finish, Make, SetSight, MakeLens, SetTail, SetPalm, SetFore, SetTrim };
+    inline ETask FitTask(int32 Mount){return ETask(int32(ETask::SetTail)+Mount);}
     struct FBill
     {
         int32 Material=INDEX_NONE,Units=0,Other=INDEX_NONE,Extra=0,Fee=0;

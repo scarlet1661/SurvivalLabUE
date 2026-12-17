@@ -56,6 +56,8 @@ public:
     int32 ServiceRow=0,ServiceTier=2,ServicePage=0,ServicePick=0,ServiceTile=INDEX_NONE;
     int32 ServiceRevision=INDEX_NONE,ServiceCount=0,ServiceIndex=0;
     bool bRearPlate=false,bSightPage=false,bTrySight=false;
+    int32 ServiceMount=FogStore::FrontEnd;
+    bool bOtherService=false,bLongService=false;
     FString ServiceNote;
     void OpenService(int32 Item=INDEX_NONE,int32 Target=INDEX_NONE);
     void SelectService(int32 Group,int32 Option,int32 Preferred=INDEX_NONE);

@@ -28,6 +28,7 @@ namespace
             if(auto* Owner=Cast<ARidgeCharacter>(Instance->TryGetPawnOwner()))
             {
                 P=Owner->Pose;
+                if(Instance->GetSkelMeshComponent()==Owner->ShadowBody)P.bFirst=false;
                 bFieldKit=!Owner->bMannequin&&!Owner->IsSilver();
                 if(!Owner->bMannequin)Owner->ComputeLedgePose(P);
             }

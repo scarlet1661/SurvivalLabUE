@@ -265,6 +265,7 @@ void ARidgeCharacter::Dress(int32 Code,bool Preview)
         WornMask|=1<<Slot;
     }
     WornCode=Code;
+    RefreshShadowPose();
     if(Training)WornMask=-1;
     if(bFitting||Training)
     {

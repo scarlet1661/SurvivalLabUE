@@ -126,7 +126,7 @@ namespace FogService
     }
     FBill Price(ETask Task,int32 K,const FFogSpec& Spec,int32 Option)
     {
-        if(Task==ETask::SetFront||Task==ETask::SetBack||Task==ETask::SetSight)return {};
+        if(Task==ETask::SetFront||Task==ETask::SetBack||Task==ETask::SetSight||Task>=ETask::SetTail)return {};
         if(Task==ETask::MakeLens)
         {
             if(Option==1)return {Optics,1,Clasps,1,75};
@@ -177,16 +177,19 @@ namespace FogService
         if(!V.CanEditWatch()||V.Suspended()||Revision!=L.Revision)
             return Reject(TEXT("库存已变化，请重新选择。"));
         if(Option<0||Option>2)return false;
-        if(Slot!=Vest&&Slot!=Helmet&&Slot!=Primary)return false;
+        if(Slot!=Vest&&Slot!=Helmet&&FamilySlot(Slot)!=Primary)return false;
         const int Rank=V.Selected.Rank[Slot],K=Kind(Slot,Rank);
         const auto Prior=V.Selected.Details[Slot];
         auto Next=L;
         auto After=Prior;
         const bool Lens=Task==ETask::SetSight;
+        const int Mount=int(Task)-int(ETask::SetTail);
+        const bool Part=Mount>=0&&Mount<Mounts;
+        const bool Personal=Part||Lens;
         const bool Make=Task==ETask::Make||Task==ETask::MakeLens;
         if(Make)
         {
-            if(Task==ETask::MakeLens&&(!Option||Slot!=Primary))return false;
+            if(Task==ETask::MakeLens&&(!Option||FamilySlot(Slot)!=Primary))return false;
             if(!Next.Deposit(Task==ETask::MakeLens?LensKind(Option):PlateKind(Option+1)))return Reject(TEXT("库存已满。"));
         }
         else
@@ -195,15 +198,17 @@ namespace FogService
             const int Worn=FindPiece(Next.Shelves,K,Prior);
             if(Worn<0)return Reject(TEXT("这件装备不在仓库格内。"));
             const bool Rear=Task==ETask::SetBack||Task==ETask::FixBack;
-            if(Task==ETask::SetFront||Task==ETask::SetBack||Lens)
+            if(Task==ETask::SetFront||Task==ETask::SetBack||Personal)
             {
-                if(Slot!=(Lens?Primary:Vest))return false;
-                if(Lens&&bool(Option)!=(Tile>=0))return Reject(TEXT("请先取得这款瞄具。"));
-                const int Incoming=Lens?LensKind(Option):PlateKind(Option+1);
+                if(FamilySlot(Slot)!=(Personal?Primary:Vest))return false;
+                if(Personal&&bool(Option)!=(Tile>=0))return Reject(TEXT("请先取得这件配件。"));
+                const int Incoming=Part?Fitting(Mount,Option):Lens?LensKind(Option):PlateKind(Option+1);
                 if(Tile!=INDEX_NONE&&(!L.Shelves.IsValidIndex(Tile)||L.Shelves[Tile].Kind!=Incoming))
                     return Reject(TEXT("所选物品不在原位。"));
                 const FFogTile* NewPiece=Tile<0?nullptr:&L.Shelves[Tile];
-                const auto Old=Exchange(After,Rear,NewPiece,Lens);
+                const auto Old=Part?FFogTile(Fitting(Mount,Prior.Part(Mount)),INDEX_NONE):Exchange(After,Rear,NewPiece,Lens);
+                if(Part&&!After.SetPart(Mount,Option))return false;
+                if(Part&&After==Prior)return Reject(TEXT("该栏已经是当前选择。"));
                 if(After==Prior&&Lens)return Reject(TEXT("当前已使用该款瞄具。"));
                 if(After==Prior)return Reject(NewPiece?TEXT("两件插板的状态相同。"):TEXT("所选插槽为空。"));
                 Next.Shelves[Worn].State=After;
@@ -226,7 +231,10 @@ namespace FogService
             {
                 if(Task==ETask::Finish)
                 {
-                    if(Slot!=Primary)return false;
+                    if(FamilySlot(Slot)!=Primary||Tile!=INDEX_NONE)return false;
+                    if(Option==Prior.Mod)return Reject(TEXT("已采用这一方案。"));
+                    // The ship can commission one of the legacy designs. The previous insert goes back to stock.
+                    if(Prior.Mod&&!Next.Deposit(Fitting(FrontEnd,Prior.Mod)))return Reject(TEXT("仓库放不下原配件。"));
                     After.Mod=Option;
                 }
                 else if(Task==ETask::FixShell&&(Slot==Vest||Slot==Helmet))After.Wear=0;
@@ -243,7 +251,7 @@ namespace FogService
         if(Next.Waiting()>L.Waiting()||!Next.Placed())return Reject(TEXT("没有连续空格，原物件和材料已保留。"));
         if(!V.Commit(Next))return false;
         if(!Make)V.Selected.Details[Slot]=After;
-        V.Report=Task==ETask::MakeLens?TEXT("瞄具已入库。"):Lens?
+        V.Report=Part?(Option?TEXT("已替换配件。"):TEXT("已卸回仓库。")):Task==ETask::MakeLens?TEXT("瞄具已入库。"):Lens?
             (Option?TEXT("瞄具已装好。"):TEXT("瞄具已入库，恢复机瞄。")):Task==ETask::Make?TEXT("插板已入库。"):Task==ETask::Finish?TEXT("已保存改装方案。"):
             Task==ETask::SetFront||Task==ETask::SetBack?Tile<0?TEXT("插板已收回仓库。"):TEXT("插板已装好。"):TEXT("已恢复所选部件的耐久。");
         return true;
@@ -257,15 +265,15 @@ namespace FogService
         if(!W.IsActive()||!W.Body.IsValid()||W.Activity!=EFogActivity::None||W.Body->Transit.IsBusy())
             return Reject(TEXT("请先结束当前动作。"));
         if(!W.bHasPack||!W.Body->Pack())return Reject(TEXT("需要背包接收物品。"));
-        const int Slot=Lens?Primary:Vest;
-        if(W.Worn.Rank[Slot]<=0)return Reject(Lens?TEXT("请先穿戴自有步枪。"):TEXT("请先穿上防弹衣。"));
-        if(Tile!=INDEX_NONE&&(!W.Layout.IsValidIndex(Tile)||!(Lens?IsLens(W.Layout[Tile].Kind):IsPlate(W.Layout[Tile].Kind))))return Reject(TEXT("物品已不在原位。"));
+        if(Lens)return Reject(TEXT("请回舰由枪匠更换瞄具。"));
+        const int Slot=Vest;
+        if(W.Worn.Rank[Slot]<=0)return Reject(TEXT("请先穿上防弹衣。"));
+        if(Tile!=INDEX_NONE&&(!W.Layout.IsValidIndex(Tile)||!IsPlate(W.Layout[Tile].Kind)))return Reject(TEXT("物品已不在原位。"));
         const auto* Bag=W.Body->Pack();
         auto Next=W;
         const FFogTile* Incoming=Tile<0?nullptr:&W.Layout[Tile];
         auto& Spec=Next.Worn.Details[Slot];
-        const auto Previous=Exchange(Spec,Back,Incoming,Lens);
-        if(Spec==W.Worn.Details[Slot]&&Lens)return Reject(TEXT("当前已使用该款瞄具。"));
+        const auto Previous=Exchange(Spec,Back,Incoming,false);
         if(Spec==W.Worn.Details[Slot])return Reject(Incoming?TEXT("插板状态相同。"):TEXT("插槽为空。"));
         if(Incoming)
         {
@@ -285,7 +293,7 @@ namespace FogService
             else
             {
                 FFogGrid Space(BagWidth,Bag->Capacity);
-                if(!Space.Restore(W.Layout)||!Space.Insert(Old))return Reject(Lens?TEXT("背包没有空格。"):TEXT("背包没有连续的 2×2 格。"));
+                if(!Space.Restore(W.Layout)||!Space.Insert(Old))return Reject(TEXT("背包没有连续的 2×2 格。"));
                 Space.Tiles.Last().State=Condition;
                 Next.Layout=MoveTemp(Space.Tiles);
             }
@@ -295,10 +303,8 @@ namespace FogService
         if(Bag->Kg()-Bag->CargoKg+.1f*Next.KgTenths()>Bag->MaxKg+.0001f)return Reject(TEXT("卸下会超重，原配装已保留。"));
         W=MoveTemp(Next);
         Run.ApplyCargo(W);
-        if(Lens)W.Body->DressOutfit(W.Worn,false,W.OtherMagazine);
-        const int Mounted=Lens?LensKind(W.Worn.ViewStyle()):PlateKind((Back?W.Worn.Details[Vest].Back:W.Worn.Details[Vest].Front).Rank);
+        const int Mounted=PlateKind((Back?W.Worn.Details[Vest].Back:W.Worn.Details[Vest].Front).Rank);
         W.Body->ItemCue(Previous.Kind!=INDEX_NONE?Previous.Kind:Mounted,true);
-        if(Lens){Result=Tile<0?TEXT("瞄具已收入背包。"):TEXT("瞄具已装好。");return true;}
         Result=Tile<0?TEXT("插板已收进背包。"):Back?TEXT("后板已装好。"):TEXT("前板已装好。");
         return true;
     }

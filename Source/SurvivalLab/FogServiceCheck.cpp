@@ -5,6 +5,7 @@
 #include "FogService.h"
 #include "FogWorkshop.h"
 #include "FogStockModels.h"
+#include "FogPointerCheck.h"
 #include "Misc/CommandLine.h"
 #include "Kismet/GameplayStatics.h"
 #include "Algo/Count.h"
@@ -79,8 +80,17 @@ namespace
                 Area(K)==(Loose?1:2)&&FogStore::Model(K)>=0&&FogStore::Model(K)<UE_ARRAY_COUNT(Dispatch::Names)&&
                 (!Loose||!ShopCost(K)||ShopCost(K)>Resale(K));
         }
-        Test(Keys.Num()==72&&Values&&ShopCost(Supply(2,12))==255&&ShopCost(Supply(1,12))==360&&
+        Test(Keys.Num()==72&&Values&&ShopCost(Supply(2,12))==0&&ShopCost(Supply(1,12))==0&&
+            ShopCost(Supply(2,12,true))==0&&ShopCost(Supply(1,12,true))==0&&
             ShopCost(PlateKind(3))==0,TEXT("72 distinct inventory entries, no retail for top plate"));
+        for(int F=0;F<Families;++F)for(int A=1;A<=WideSize;++A)
+        {
+            const int K=Supply(F,A,false,WideSize);Keys.Add(K);
+            Values&=IsMag(K)&&!IsBox(K)&&Family(K)==F&&Rounds(K)==A&&Area(K)==2&&
+                IsWide(K)&&ClipSize(K)==WideSize&&ShopCost(K)==0;
+        }
+        Test(Keys.Num()==132&&Values&&Supply(1,0,false,WideSize)==WideMag&&ShopCost(WideMag)==215&&
+            Supply(1,21,false,WideSize)==INDEX_NONE,TEXT("extra capacities preserve all 60 amounts and empty shell identity"));
         for(int KindId=0;KindId<Kinds;++KindId)
             if(FogStore::Model(KindId)<0||FogStore::Model(KindId)>=UE_ARRAY_COUNT(Dispatch::Names))Values=false;
         Test(Values,TEXT("every actual item references a real preview mesh"));
@@ -187,6 +197,28 @@ void ARidgeController::ServiceBench()
             if(!Done(FogService::Submit(*V,ETask::SetFront,Vest,0,-1,Mark)&&L.Revision==Mark+1&&
                 L.Count(Plates)==1&&L.PreferredPiece(Plates).Wear==11&&!Coat.Front.Rank&&Coat.Back.Rank==2&&
                 !V->Trade(Jacket),TEXT("unmounted front is a single worn object, occupied carrier cannot be sold")))return;
+            auto Twins=L;
+            if(!Done(Twins.Deposit(Unit,Fit.Details[Primary])&&Twins.Deposit(Fitting(Tail,1))&&Twins.Deposit(Fitting(Tail,2))&&
+                Twins.Deposit(Fitting(Fore,2))&&Twins.Deposit(Fitting(Palm,1))&&Twins.Deposit(LensKind(1))&&
+                V->Commit(Twins)&&V->Choose(OtherPrimary,1)&&Fit.Details[Primary]==Fit.Details[OtherPrimary],
+                TEXT("two identical originals are reserved on separate hangers")))return;
+            const auto First=Fit.Details[Primary];
+            for(int M:{Tail,Fore,Palm})
+            {
+                const int N=M==Fore?2:1;
+                const int Part=Fitting(M,N);
+                const auto Prior=L.Key();
+                const int Spot=FindPiece(L.Shelves,Part,{});
+                if(!Done(Spot>=0&&!FogService::Submit(*V,FogService::FitTask(M),OtherPrimary,3-N,Spot,L.Revision)&&
+                   L.Key()==Prior&&FogService::Submit(*V,FogService::FitTask(M),OtherPrimary,N,Spot,L.Revision)&&
+                   Fit.Details[OtherPrimary].Part(M)==N&&!L.Count(Part)&&Fit.Details[Primary]==First&&
+                   L.HasPiece(Unit,First)&&Fit.OwnsPair(L),TEXT("wrong variant is rejected and correct part binds only to second copy")))return;
+            }
+            const auto& Second=Fit.Details[OtherPrimary];
+            const auto NextStats=Balance(1,Second);
+            if(!Done(NextStats.Control==105&&NextStats.Pace==110&&NextStats.Focus==139&&
+                FogService::Submit(*V,ETask::SetSight,OtherPrimary,1,FindPiece(L.Shelves,LensKind(1),{}),L.Revision)&&
+                Second.Sight==1&&Fit.Details[Primary]==First&&Fit.OwnsPair(L),TEXT("aggregate scores and second view remain distinct")))return;
             auto Filled=L;
             auto UsedSpace=[](const FFogLedger& Check){int Total=0;for(const auto& T:Check.Shelves)Total+=Area(T.Kind);return Total;};
             Filled.Stock[0]+=Filled.Capacity()-UsedSpace(Filled);
@@ -200,6 +232,15 @@ void ARidgeController::ServiceBench()
                 UsedSpace(L)==L.Capacity()&&!L.Waiting()&&L.Count(Plates+1)==1&&L.Count(Plates)==0&&
                 Coat.Back.Wear==11&&Coat.Back.Rank==1&&L.Shelves[Which].Kind==Plates+1,
                 TEXT("a full warehouse can exchange the two pieces at the same cell")))return;
+            const auto NoRoom=L.Key();
+            const int SwapIn=FindPiece(L.Shelves,Fitting(Tail,2),{});
+            if(!Done(SwapIn>=0&&!FogService::Submit(*V,ETask::SetTail,OtherPrimary,0,-1,L.Revision)&&
+                NoRoom==L.Key()&&Second.Butt==1&&Fit.Details[Primary]==First&&!L.Count(Fitting(Tail,1)),
+                TEXT("full shelves refuse removal and do not lose a mounted part")))return;
+            if(!Done(FogService::Submit(*V,ETask::SetTail,OtherPrimary,2,SwapIn,L.Revision)&&
+                L.Shelves[SwapIn].Kind==Fitting(Tail,1)&&Second.Butt==2&&Second.Guard==2&&Second.Grip==1&&
+                L.Count(Fitting(Tail,1))==1&&!L.Count(Fitting(Tail,2))&&Fit.Details[Primary]==First&&
+                Fit.OwnsPair(L)&&UsedSpace(L)==L.Capacity(),TEXT("full swap gives exactly one old item back to the source cell")))return;
             EndBench();return;
         }
         if(Stage==0)
@@ -303,22 +344,28 @@ void ARidgeController::ServiceBench()
             if(!Done(Fit.RifleStyle()==2&&L.Credits==6635&&!L.Count(Regulator)&&!L.Count(Optics)&&
                 L.PreferredPiece(Unit).Mod==2&&Ch->WornCode==Fit.Appearance(),TEXT("rendered character and warehouse share the modified object")))return;
             const int Before=L.Revision;
-            if(!Done(!V->Trade(Unit,FindPiece(L.Shelves,Unit,Fit.Details[Primary]))&&V->Report.Contains(TEXT("原装"))&&
+            if(!Done(!V->Trade(Unit,FindPiece(L.Shelves,Unit,Fit.Details[Primary]))&&V->Report==TEXT("请先由枪匠取下改件，再出售。")&&
                 L.Revision==Before&&Fit.RifleStyle()==2,TEXT("a modified piece cannot be sold as a standard one")))return;
             if(!Done(!FogService::Submit(*V,ETask::Finish,Primary,2,-1,Before)&&L.Revision==Before&&L.Credits==6635,
                 TEXT("unchanged scheme cannot be billed twice")))return;
+            if(!Done(!V->Buy(Blue)&&!V->Buy(Supply(2,12,true))&&L.Revision==Before&&L.Count(Blue)==0,
+                TEXT("special goods have no retail path, including a loose pack")))return;
+            auto Recovered=L;
+            if(!Done(Recovered.Deposit(Blue)&&Recovered.Deposit(Supply(2,12,true))&&V->Commit(Recovered),
+                TEXT("issue one sealed and one boxed find from a completed expedition")))return;
+            SelectService(2,2);
             Tap(EKeys::Four);Tap(EKeys::Down);Tap(EKeys::B);Tap(EKeys::Enter);Tap(EKeys::Y);Advance();return;
         }
         if(Stage==17)
         {
-            if(!Done(ServicePage==3&&ServicePick==1&&Fit.Pouches==TArray<int32>{Blue,Full}&&L.Count(Blue)==1&&L.Credits==6275,
+            if(!Done(ServicePage==3&&ServicePick==1&&Fit.Pouches==TArray<int32>{Blue,Full}&&L.Count(Blue)==1&&L.Credits==6635,
                 TEXT("priority changes quick slot order only, other loaded families survive")))return;
             Tap(EKeys::Down);Tap(EKeys::T);Tap(EKeys::O);Tap(EKeys::I);Tap(EKeys::Enter);Advance();return;
         }
         if(Stage==18)
         {
             if(!Done(Fit.Pouches==TArray<int32>{Blue,Full,Red}&&!L.Count(Mag)&&L.Count(Red)==1&&
-                !L.Count(Supply(2,12,true))&&L.Credits==6020&&V->FitReady(),
+                !L.Count(Supply(2,12,true))&&L.Credits==6565&&V->FitReady(),
                 TEXT("boxed alternative family, empty magazine, refill and issue all balance")))return;
             Photo(TEXT("ammo"));Advance();return;
         }
@@ -503,9 +550,26 @@ void ARidgeController::ServiceBench()
         if(!Done(Run->Near(W)==0&&S.Cache(0)->StockCount(Jacket)==1,TEXT("same tier plain copy is at the physical nearby box")))return;
         ViewPage(EFogPage::Transfer);PickRow(Jacket);Advance();return;
     }
+    auto ExchangeJacket=[&]()
+    {
+        using namespace FogProbe;
+        if(!Render){Tap(EKeys::Enter);return true;}
+        const auto* T=H->SearchBoard.Tiles.FindByPredicate([&](const auto& It){return It.Kind==Jacket;});
+        if(!T)return false;
+        for(const auto& B:H->Buttons)if(B.Key==EKeys::BackSpace&&B.Index==Vest)
+        {
+            auto Pixels=[&](FVector2D At){return At*H->Scale+FVector2D(H->Left,H->Top);};
+            const int Width=H->SearchBoard.Width;
+            const FVector2D From=Pixels(H->SearchAt+FVector2D(T->Cell%Width+.5,T->Cell/Width+.5)*H->SearchSide);
+            const FVector2D To=Pixels(B.P+B.Size*.5);
+            return ProbePointer(GetWorld(),From,EProbe::Down,From)&&ProbePointer(GetWorld(),To,EProbe::Move,From)&&
+                ProbePointer(GetWorld(),To,EProbe::Up,To);
+        }
+        return false;
+    };
     if(Stage==41)
     {
-        if(!Done(Page==EFogPage::Transfer&&Choice==Jacket&&Click(EKeys::Enter),
+        if(!Done(Page==EFogPage::Transfer&&Choice==Jacket&&ExchangeJacket(),
             TEXT("transfer has a working swap control for the same type with different details")))return;
         Advance();return;
     }
@@ -519,7 +583,7 @@ void ARidgeController::ServiceBench()
     }
     if(Stage==43)
     {
-        if(!Done(Click(EKeys::Enter),TEXT("one click on the old piece puts it back on")))return;
+        if(!Done(ExchangeJacket(),TEXT("drag the old piece from its new cell to put it back on")))return;
         Advance();return;
     }
     if(Stage==44)

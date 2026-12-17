@@ -390,9 +390,11 @@ void ARidgeController::StoresBench()
                 TEXT("a zero-count container stays a physical item when recovered")))return;
             W=Original;Run->ApplyCargo(W);
             const auto Dry=W;
-            for(int I=0;I<14;++I)W.Spares.Add(Box);
+            const int AddForOverflow=21-Ch->Pack()->Occupied();
+            for(int I=0;I<AddForOverflow;++I)W.Spares.Add(Box);
             Run->ApplyCargo(W);const auto Before=W.Layout;
-            if(!Test(Before.Num()==Dry.Layout.Num()+14&&!Run->ChangeWear(First,0)&&W.Layout==Before&&
+            if(!Test(AddForOverflow>0&&Ch->Pack()->Occupied()==21&&Before.Num()==Dry.Layout.Num()+AddForOverflow&&
+                !Run->ChangeWear(First,0)&&W.Layout==Before&&
                 W.Worn.Rank[Pack]==3&&Case->StockCount(First)==1&&Ch->Pack()->Capacity==30&&Outfit(W.Worn),
                 TEXT("undersized bag rejected, preserving both inventories, item positions and appearance")))return;
             W=Dry;Run->ApplyCargo(W);

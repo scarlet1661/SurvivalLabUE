@@ -345,9 +345,7 @@ void AFogRun::CarryLimit(const FFogRunner& Who,int32& Space,float& Kg)const
 {
     if(!Who.bHasPack)
     {
-        // Slots for the held prop only. None can be used for goods.
-        Space=Who.bEquipped?URidgePack::Cells(ERidgeItem::Scanner):0;
-        Kg=Who.bEquipped?URidgePack::Mass(ERidgeItem::Scanner):0;
+        Space=0;Kg=0;
         return;
     }
     const int Tier=!Who.Id?Voyage->Ledger.Tier:Who.Id==R().Visitor?3:R().Level;
@@ -359,6 +357,7 @@ void AFogRun::UpdateCapacity(FFogRunner& Who)
 {
     auto* Carry=Who.Body->Pack();
     Who.Body->bWearingPack=Who.bHasPack;
+    Carry->bSeparateHands=true;
     CarryLimit(Who,Carry->Capacity,Carry->MaxKg);
 }
 void AFogRun::StockPack(FFogRunner& Who)

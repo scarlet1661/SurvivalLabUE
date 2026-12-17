@@ -201,6 +201,7 @@ bool ARidgeController::OutfitKey(FKey K)
         const int Compared=Plan?CompareTier:0;
         V->Report.Reset();ViewPage(Page==Target?EFogPage::Depot:Target);
         PickRow(Row);
+        if(Page==EFogPage::Market&&Row==Primary&&Compared>0)CompareTier=Compared;
         if(Page==EFogPage::Bench&&Compared>=2)UpgradeTo=Compared;
         return true;
     }
@@ -283,7 +284,7 @@ bool ARidgeController::OutfitKey(FKey K)
             {
                 // Keep browsing missing stock separate from actual selection and billing.
                 CompareTier=Tier;
-                V->Report=Tier==1?TEXT("仓库暂无此款，可按 B 前往商店。"):TEXT("仓库暂无此款，可按 K 查看升级材料。");
+                V->Report=Tier==1||Choice==Primary?TEXT("仓库暂无此款，可按 B 前往商店。"):TEXT("仓库暂无此款，可按 K 查看升级材料。");
                 return true;
             }
             CompareTier=0;
@@ -297,10 +298,12 @@ bool ARidgeController::OutfitKey(FKey K)
             if(V->Selected.Borrowed()){V->Report=TEXT("救济套装不搭配自有物品。");return true;}
             const bool Loose=K==EKeys::T;
             V->Report=TEXT("库存不足，前往商店补充。");
-            for(int Fill=12;Fill>=int(Loose)&&!Changed;--Fill)
+            for(int Fill=Loose?12:WideSize;Fill>=int(Loose)&&!Changed;--Fill)
+            for(int Shell:{12,WideSize})
             for(int Type=0;Type<Families;++Type)
             {
-                const int Id=Supply(Type,Fill,Loose);
+                if(Changed||Fill>Shell||(Loose&&Shell!=12))continue;
+                const int Id=Supply(Type,Fill,Loose,Shell);
                 int Reserved=0;for(int C:V->Selected.Pouches)Reserved+=C==Id;
                 if(V->Ledger.Count(Id)>Reserved){Changed=V->AddSupply(Id);break;}
             }
@@ -317,11 +320,21 @@ bool ARidgeController::OutfitKey(FKey K)
     }
     else if(Shop)
     {
+        if(Choice==Primary&&(K==EKeys::One||K==EKeys::Two||K==EKeys::Three))
+        {
+            CompareTier=K==EKeys::One?1:K==EKeys::Two?2:3;
+            V->Report.Reset();return true;
+        }
         if(Confirm&&FMath::IsWithin(Choice,0,N))
-            Changed=V->Buy(Choice==Slots?Full:Choice==Slots+1?Box:Kind(Choice,1));
+            Changed=V->Buy(Choice==Slots?Full:Choice==Slots+1?Box:Kind(Choice,Choice==Primary?FMath::Clamp(CompareTier,1,3):1));
     }
     else if(Work)
     {
+        if(Choice==Primary)
+        {
+            if(Confirm)OpenService(Kind(Primary,1));
+            return true;
+        }
         if(Left||Right||K==EKeys::Two||K==EKeys::Three)
         {V->Report.Reset();UpgradeTo=K==EKeys::Two?2:K==EKeys::Three?3:5-UpgradeTo;}
         if(Confirm)Changed=V->Forge(Choice,UpgradeTo);

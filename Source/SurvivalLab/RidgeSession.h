@@ -33,6 +33,8 @@ public:
     UPROPERTY(Replicated,BlueprintReadOnly,Category=Kit) TArray<uint8> Items;
     UPROPERTY(Replicated,BlueprintReadOnly,Category=Kit) int32 CargoCells=0;
     UPROPERTY(Replicated,BlueprintReadOnly,Category=Kit) float CargoKg=0;
+    // In raids this slot is an equipped visual, never a stored inventory item.
+    UPROPERTY(Replicated) bool bSeparateHands=false;
     UPROPERTY(Replicated,BlueprintReadOnly,Category=Kit) bool bScanner=false;
     UPROPERTY(Replicated,BlueprintReadOnly,Category=Kit) bool bLeftHand=false;
     UFUNCTION(BlueprintPure,Category=Kit) int32 Pieces(ERidgeItem Item) const;

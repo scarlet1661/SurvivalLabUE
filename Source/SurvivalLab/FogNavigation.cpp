@@ -165,16 +165,11 @@ void ARidgeHUD::LineDisplay(ARidgeController* PC,AFogRun* Run)
             const int Tier=Bin->Rank(FogStore::Pack);
             Layout=FFogGrid(FogStore::BagWidth,FogStore::PackSize(Tier)+Ledger.Tier*3+Ledger.BonusSpace()+(S.Outfit==Fog::Carrier?5:0));
             Layout.Insert(FogStore::Water);
-            if(W.bEquipped)Layout.Insert(FogStore::Belt);
             for(int I=0;I<Patches;++I)Layout.Insert(FogStore::Patch);
             Space=Layout.Capacity-Bag->Occupied()-
                 URidgePack::Cells(ERidgeItem::Canteen)-Patches*URidgePack::Cells(ERidgeItem::Patch);
             Mass=FogStore::LoadKg(Tier)+Ledger.Tier*2+(S.Outfit==Fog::Carrier?3:0)-Bag->Kg()-
                 URidgePack::Mass(ERidgeItem::Canteen)-Patches*URidgePack::Mass(ERidgeItem::Patch);
-        }
-        if((Found&Fog::LinkUnit)&&Space>=URidgePack::Cells(ERidgeItem::Scanner)&&Mass+.0001f>=URidgePack::Mass(ERidgeItem::Scanner)&&Layout.Insert(FogStore::Belt))
-        {
-            Space-=URidgePack::Cells(ERidgeItem::Scanner);Mass-=URidgePack::Mass(ERidgeItem::Scanner);
         }
         int Counts[Fog::Slots]={},CanCarry[Fog::Slots]={};
         int Order[Fog::Slots]={},Kinds=0,Taken=0;

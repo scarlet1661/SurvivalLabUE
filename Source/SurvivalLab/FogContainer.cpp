@@ -150,9 +150,9 @@ bool AFogRun::ReturnTile(int32 Id,const FFogTile& Destination,int32 BagTile,int3
     }
     if(!W.Layout.IsValidIndex(BagTile)||W.Layout[BagTile].Kind!=K||W.Layout[BagTile].State!=Destination.State)return false;
     if(K<Fog::Slots)return Stow(K,BagTile,&Destination);
-    if(K==Belt||K==Echo)
+    if(K==Echo)
     {
-        Notify(0,K==Belt?TEXT("请从穿戴栏移动主武器。"):TEXT("回声档案在交付前需随身携带。"));
+        Notify(0,TEXT("回声档案在交付前需随身携带。"));
         return false;
     }
     if(K!=Mail)return ReleaseExtra(K,Id,INDEX_NONE,BagTile,&Destination);

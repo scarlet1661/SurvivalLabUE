@@ -291,6 +291,76 @@ void ARidgeCharacter::ResetCamera()
     EyeHeightOffset=0;CameraZ=158;LastCam=FVector::ZeroVector;Pose=FRidgePose();
     bInitialPose=true;LastSpeed=0;
 }
+void ARidgeCharacter::RefreshShadowPose()
+{
+    using namespace FogStore;
+    // The camera rig folds its head out of view. The local player's shadow
+    // samples the same pose without that camera-only scale, including when
+    // the camera moves over the shoulder. Other actors already have full heads.
+    auto* Body=GetMesh();
+    const bool Active=Body&&BodyAsset&&View==ERidgeCamera::Eye&&!bMannequin&&!IsHidden()&&
+        IsLocallyControlled()&&IsPlayerControlled()&&!bFitting;
+    if(!Active&&!ShadowBody)return;
+    if(!Active)
+    {
+        for(auto& Part:ShadowHeadgear)if(Part)Part->DestroyComponent();
+        ShadowHeadgear.Reset();
+        ShadowBody->DestroyComponent();ShadowBody=nullptr;
+        if(Body)Body->SetCastShadow(true);
+        for(int Slot=Helmet;Slot<=Mask;++Slot)
+            if(Wearables.IsValidIndex(Slot)&&Wearables[Slot])Wearables[Slot]->SetCastShadow(true);
+        return;
+    }
+    auto Occluder=[this](USceneComponent* Parent,USkeletalMesh* Geometry)
+    {
+        auto* Part=NewObject<USkeletalMeshComponent>(this);
+        Part->SetupAttachment(Parent);
+        Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Part->SetGenerateOverlapEvents(false);
+        Part->SetCanEverAffectNavigation(false);
+        Part->SetSkeletalMesh(Geometry);
+        Part->SetCastShadow(true);
+        Part->SetCastHiddenShadow(true);
+        Part->SetHiddenInGame(true);
+        Part->SetVisibleInRayTracing(false);
+        return Part;
+    };
+    if(!ShadowBody)
+    {
+        ShadowBody=Occluder(Body,BodyAsset);
+        ShadowBody->VisibilityBasedAnimTickOption=EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+        ShadowBody->SetAnimInstanceClass(USilverMotion::StaticClass());
+        ShadowBody->AddTickPrerequisiteActor(this);
+        ShadowBody->RegisterComponent();
+        ShadowHeadgear.SetNum(Mask-Helmet+1);
+    }
+    else if(ShadowBody->GetSkeletalMeshAsset()!=BodyAsset)ShadowBody->SetSkeletalMesh(BodyAsset);
+    if(Body->CastShadow)Body->SetCastShadow(false);
+    for(int Slot=Helmet;Slot<=Mask;++Slot)
+    {
+        auto& Part=ShadowHeadgear[Slot-Helmet];
+        auto* Hat=Wearables.IsValidIndex(Slot)?Wearables[Slot].Get():nullptr;
+        auto* Shape=Hat?Hat->GetSkeletalMeshAsset():nullptr;
+        if(!Shape)
+        {
+            if(Part){Part->DestroyComponent();Part=nullptr;}
+            continue;
+        }
+        if(!Part)
+        {
+            Part=Occluder(ShadowBody,Shape);
+            Part->SetLeaderPoseComponent(ShadowBody);
+            Part->RegisterComponent();
+        }
+        else if(Part->GetSkeletalMeshAsset()!=Shape)
+        {
+            Part->SetSkeletalMesh(Shape);
+            Part->SetLeaderPoseComponent(ShadowBody,true);
+        }
+        if(Hat->CastShadow)Hat->SetCastShadow(false);
+    }
+}
+
 void ARidgeCharacter::Tick(float Dt)
 {
     Super::Tick(Dt);
@@ -323,6 +393,7 @@ void ARidgeCharacter::Tick(float Dt)
     if(GetNetMode()!=NM_DedicatedServer)
     {
         UpdatePose(Dt);
+        RefreshShadowPose();
         if(bMannequin)RefreshIndicators();
         if(IsLocallyControlled()&&IsPlayerControlled()&&!bCueBed&&!bMannequin)
         {

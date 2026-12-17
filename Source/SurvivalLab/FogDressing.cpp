@@ -130,18 +130,15 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
     int32 Space=0;
     float Kg=0;
     CarryLimit(Next,Space,Kg);
-    const int BeltDelta=int(Next.bEquipped)-Bag->Pieces(ERidgeItem::Scanner);
     if(Target&&!ToContainer)
     {
         if(!Next.bHasPack||K!=Target->Kind)return Fail(TEXT("需要可用背包。"));
-        if(I==Primary&&!Next.bEquipped)Next.Layout.RemoveAll([](const FFogTile& Tile){return Tile.Kind==FogStore::Belt;});
         FFogGrid Exact(BagWidth,Space);
         if(!Exact.Restore(Next.Layout)||!Exact.Place(*Target))
             return Fail(TEXT("目标位置放不下，原装备保留。"));
         Next.Layout=MoveTemp(Exact.Tiles);
     }
-    const float Predicted=Leaving&&I==Pack?float(Next.bEquipped)*Mass(Belt):
-        Bag->Kg()-Bag->CargoKg+Next.KgTenths()*.1f+BeltDelta*Mass(Belt);
+    const float Predicted=Leaving&&I==Pack?0.f:Bag->Kg()-Bag->CargoKg+Next.KgTenths()*.1f;
     FFogGrid Packed(BagWidth,Space);
     if(Predicted>Kg+.0001f)return Fail(TEXT("更换后超重，原配装已保留。"));
     if((!FitBag(Next,Packed)&&(Target||!FitBag(Next,Packed,true)))||(Target&&!ToContainer&&!Packed.Tiles.Contains(*Target)))
@@ -201,7 +198,7 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
     const int Previous=W.Worn.Appearance();
     W=MoveTemp(Next);
     UpdateCapacity(W);
-    if(BeltDelta)
+    if(Bag->Pieces(ERidgeItem::Scanner)!=int(W.bEquipped))
     {
         Bag->Items[int32(ERidgeItem::Scanner)]=W.bEquipped?1:0;
         Bag->bScanner=W.bEquipped;

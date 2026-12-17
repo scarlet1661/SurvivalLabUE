@@ -9,6 +9,7 @@
 #include "FogPointerCheck.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/DirectionalLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Engine/StaticMesh.h"
@@ -478,6 +479,7 @@ void ARidgeController::FieldKitBench()
         if(!Test(Page==EFogPage::Field&&!UGameplayStatics::IsGamePaused(this),TEXT("second U resumes field play")))return;
         CompassSetting(true);Advance();break;
     case 506:
+    {
         if(!Test(bCompass,TEXT("independent compass setting restored")))return;
         if(!Test(Ch->View==ERidgeCamera::Eye&&P.bFirst&&Ch->bActionView&&Ch->ActionDistance<.01f&&
             W.Worn.Wardrobe()==255&&W.bMagazine&&Bag->Pieces(ERidgeItem::Patch)==1,TEXT("eye view and complete skinned outfit at entry")))return;
@@ -486,8 +488,47 @@ void ARidgeController::FieldKitBench()
         TestBlock(Run,KitOrigin-FVector(0,0,21),FVector(3200,2100,42));
         Move->StopMovementImmediately();
         Ch->SetActorLocation(KitOrigin+FVector(-960,0,95),false,nullptr,ETeleportType::TeleportPhysics);
-        SetControlRotation(FRotator::ZeroRotator);Ch->SetActorRotation(FRotator::ZeroRotator);
+        const float Heading=Run->Sun.IsValid()?Run->Sun->GetComponentRotation().Yaw:136.f;
+        SetControlRotation(FRotator(-34,Heading-16,0));Ch->SetActorRotation(FRotator(0,Heading-16,0));
         Move->SetMovementMode(MOVE_Walking);
+        Advance(841);break;
+    }
+    case 841:
+    case 842:
+    case 843:
+    case 844:
+    {
+        if(Elapsed<(Stage==844?1.2f:.72f))return;
+        const auto* Shade=Ch->ShadowBody.Get();
+        if(!Test(Shade&&Shade->bHiddenInGame&&Shade->bCastHiddenShadow&&Shade->CastShadow&&!Mesh->CastShadow&&
+            Shade->GetSkeletalMeshAsset()==Mesh->GetSkeletalMeshAsset()&&
+            Shade->GetSocketTransform(TEXT("Head")).GetScale3D().X>.97&&
+            Mesh->GetSocketTransform(TEXT("Head")).GetScale3D().X<.002&&
+            FVector::Dist(Shade->GetSocketLocation(TEXT("Chest")),Mesh->GetSocketLocation(TEXT("Chest")))<1.,
+            TEXT("single shadow tracks the actual pose with a full-size head and a clear local camera")))return;
+        if(!Test(Ch->ShadowHeadgear.Num()==3&&((Stage==842)?!Ch->ShadowHeadgear[0]&&!Ch->ShadowHeadgear[1]&&!Ch->ShadowHeadgear[2]:
+            Ch->ShadowHeadgear[0]&&Ch->ShadowHeadgear[0]->GetSkeletalMeshAsset()==Ch->Wearables[Helmet]->GetSkeletalMeshAsset()&&
+            Ch->ShadowHeadgear[0]->LeaderPoseComponent.Get()==Shade&&!Ch->Wearables[Helmet]->CastShadow),
+            TEXT("headgear shadow follows actual layers and disappears when removed")))return;
+        Shot(Stage==841?TEXT("shadow"):Stage==842?TEXT("shadow-head"):Stage==843?TEXT("shadow-low"):TEXT("shadow-prone"));
+        if(Stage==841)
+        {
+            auto Plain=W.Worn;
+            for(int N=Helmet;N<=Mask;++N)Plain.Rank[N]=0;
+            Ch->DressOutfit(Plain,false,W.OtherMagazine);
+        }
+        else if(Stage==842){Ch->DressOutfit(W.Worn,false,W.OtherMagazine);Tap(EKeys::LeftShift);}
+        else if(Stage==843)Tap(EKeys::Z);
+        else Tap(EKeys::Z);
+        Advance();break;
+    }
+    case 845:
+        if(Elapsed<1.2f)return;
+        if(Ch->Stance==ERidgeStance::Low){Tap(EKeys::LeftShift);Elapsed=0;return;}
+        if(!Test(Ch->Stance==ERidgeStance::Standing&&Bag->Occupied()==3&&
+            Bag->Pieces(ERidgeItem::Scanner)==1&&Bag->Kg()<.86f&&Bag->Kg()>.8f,
+            TEXT("worn primary uses zero backpack cells and no duplicate weight")))return;
+        SetControlRotation(FRotator::ZeroRotator);Ch->SetActorRotation(FRotator::ZeroRotator);
         Advance(1);break;
     case 1:
         if(!Test(Move->IsMovingOnGround()&&FMath::Abs(Ch->FootPoint().Z-KitOrigin.Z)<6,TEXT("standing on collision pad")))return;
@@ -994,7 +1035,10 @@ void ARidgeController::FieldKitBench()
             !P.bFirst&&Ch->LastCam.Z<=Ch->FieldEye().Z,
             FString::Printf(TEXT("exposed shoulder pulls back only after the physical eye clears cover eye %.1f %.1f %.1f offset %.1f dist %.1f"),
                 View.X,View.Y,View.Z,Offset.Size(),Ch->ActionDistance)))return;
-        auto* Other=S.Runners.IsValidIndex(1)?S.Runners[1].Body.Get():nullptr;
+        // Shadow checks extend this run. The first rival can already have left the region.
+        const auto* Live=S.Runners.FindByPredicate([](const FFogRunner& Rival)
+        {return Rival.Id>0&&Rival.IsActive()&&Rival.Body.IsValid();});
+        auto* Other=Live?Live->Body.Get():nullptr;
         if(!Test(Other&&Other->GetMesh(),TEXT("live competing player available for visibility checks")))return;
         const auto Saved=Other->GetActorTransform();
         auto Obscured=[&](FVector Local)

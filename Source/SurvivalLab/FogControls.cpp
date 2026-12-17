@@ -202,7 +202,6 @@ bool ARidgeController::FieldBagKey(FKey K)
         if(Choice<Fog::Slots)Run->Remove(Choice,BagPick);
         else if(Choice==FogStore::Mail)Run->LeaveMail(W);
         else if(Choice==FogStore::Echo)Notice(TEXT("回声档案在交付前需随身携带。"));
-        else if(Choice==FogStore::Belt)Notice(TEXT("随身弹袋随主手装备一起卸下。"));
         else if(!Run->ReleaseExtra(Choice,INDEX_NONE,INDEX_NONE,BagPick))
         {Notice(TEXT("暂时无法放下，已保留原物品。"));return true;}
         PickRow(0);return true;

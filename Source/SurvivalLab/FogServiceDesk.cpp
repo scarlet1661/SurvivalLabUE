@@ -17,7 +17,8 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
     const auto& GearSet=W?W->Worn:V->Selected;
     const auto& Items=W?W->Layout:L.Shelves;
     const int G=PC->ServicePage,C=PC->ServicePick;
-    const int Slot=FogService::ItemForPage(G);
+    const int Mount=PC->ServiceMount,Capacity=PC->bLongService?WideSize:12;
+    const int Slot=G==2&&PC->bOtherService?OtherPrimary:FogService::ItemForPage(G);
     const int Rank=Slot<0?0:GearSet.Rank[Slot];
     const int Item=Rank>0?Kind(Slot,Rank):INDEX_NONE;
     const auto Spec=Slot<0?FFogSpec{}:GearSet.Details[Slot];
@@ -25,15 +26,16 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
     const bool Back=PC->bRearPlate;
     const auto& Insert=Back?Spec.Back:Spec.Front;
     const auto SupplyTint=[](int J){return !J?Paper:J==1?Steel:RareTint;};
-    const auto Qty=[&](int K)
+    const auto Qty=[&](int K)->int32
     {
-        if(W)return int(Algo::Count(W->Spares,K));
+        if(W)return IsInsert(K)?Algo::CountIf(Items,[&](const auto& Cell){return Cell.Kind==K;}):int(Algo::Count(W->Spares,K));
         return L.Count(K)-int(Algo::Count(GearSet.Pouches,K));
     };
     auto Stock=[&](int FamilyId,bool Loose)
     {
         int N=0;
-        for(int J=1;J<=12;++J)N+=Qty(Supply(FamilyId,J,Loose))*(Loose?J:1);
+        const int Size=Loose?12:Capacity;
+        for(int J=1;J<=Size;++J)N+=Qty(Supply(FamilyId,J,Loose,Size))*(Loose?J:1);
         return N;
     };
     const int Used=GearSet.Used(),RackLimit=RigCells(GearSet.Rank[Rig]);
@@ -56,7 +58,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
     const float X=(Width-1298)*.5f,Y=(Height-706)*.5f,T=Y+94;
     const float A=X+20,M=X+263,R=X+839;
     const float MW=561,RW=439;
-    PaperWindow(X,Y,1298,706,TEXT("装备整备"),W?TEXT("行动暂停    /    随身物资"):TEXT("泊灯号    /    整备台"));
+    PaperWindow(X,Y,1298,706,W?TEXT("装备整备"):TEXT("舰上枪匠"),W?TEXT("行动暂停    /    随身物资"):TEXT("泊灯号    /    整备台"));
     if(!W)Type(Credit(L.Credits),X+738,Y+40,313,22,Paper,Dial,1);
     else Type(FString::Printf(TEXT("总穿戴    %.2f kg"),GearSet.Load()),X+738,Y+40,313,19,Paper,Body,1);
     Box(X+1080,Y+17,198,44,TEXT("Esc    返回"),EKeys::Escape);
@@ -67,7 +69,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
     for(int J=0;J<4;++J)
     {
         const float H=T+44+J*109;
-        const int S=FogService::ItemForPage(J),Q=S<0?0:GearSet.Rank[S];
+        const int S=J==2&&PC->bOtherService?OtherPrimary:FogService::ItemForPage(J),Q=S<0?0:GearSet.Rank[S];
         const bool Active=J==G;
         const auto InkColor=Active?Warm:Paper;
         Wash(A,H,227,99,Active?SelectedInk:Over(A,H,227,99)?TabFill:SteelPlate,Active?SelectedInk:Shade);
@@ -75,7 +77,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
         KeyTag(A+13,H+23,23,LexToString(J+1),Active);
         Type(FogService::Section(J),A+46,H+24,164,19,InkColor,Heavy);
         if(J==3)Model(FogStore::Model(Supply(W?W->LoadedType:C,12)),A+11,H+40,54);
-        else if(Q)Model(OutfitModel(S,Q,GearSet.RifleStyle(),GearSet.ViewStyle()),A+11,H+39,55);
+        else if(Q)Model(OutfitModel(FamilySlot(S),Q,GearSet.Details[S].Mod,GearSet.Details[S].Sight),A+11,H+39,55);
         else Glyph(J==2?Icon::Module:Icon::Shield,A+20,H+52,28,Faint);
         const FString Name=J==3?FString::Printf(TEXT("快取  %d / %d 格"),Used,RackLimit):Q?Variant(S,Q):FString(TEXT("未穿戴"));
         Type(Name,A+75,H+65,141,16,Q||J==3?Paper:Ash);
@@ -97,7 +99,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
     Wash(M,T,MW,477,Shade,Carbon,true);
     for(int P=0;P<20;++P)for(int J=0;J<11;++J)
         Panel(M+22+P*27,T+65+J*23,1.6f,1.6f,Rule);
-    const bool Preview=G==2&&Rank>0&&(OpticTab?Spec.Sight:Spec.Mod)!=C;
+    const bool Preview=G==2&&Rank>0&&(OpticTab?Spec.Sight:Spec.Part(Mount))!=C;
     const auto& SeriesRow=Series(C);
     const FString Title=G==3?FString(SeriesRow.Name)+TEXT("弹"):Rank?Variant(Slot,Rank):FString(TEXT("未穿戴"))+FogService::Section(G);
     Type(Title,M+19,T+28,306,25,Ivory,Heavy);
@@ -175,10 +177,15 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
                 {
                     const auto Task=I?Back?ETask::FixBack:ETask::FixFront:ETask::FixShell;
                     Box(U,T+490,276,40,I?Back?TEXT("Y   维护后板"):TEXT("Y   维护前板"):TEXT("R   维护衣身"),I?EKeys::Y:EKeys::R);
-                    Type(Bill(Task),U+3,T+552,270,15,Warm,Body,.5f);
+                    Type(Bill(Task),U+3,T+544,270,15,Warm,Body,.5f);
                 }
                 else Type(I?Insert.Rank?TEXT("插板完好"):TEXT("未加装插板"):TEXT("衣身完好"),U,T+515,276,17,Ash,Body,.5f);
             }
+        }
+        if(!W)for(int J=0;J<2;++J)
+        {
+            const int Code=Kind(Vest,J+2);
+            Box(M+285*J,T+558,276,37,FString(J?TEXT("6    "):TEXT("5    "))+Variant(Vest,J+2)+TEXT("    ")+Credit(ShopCost(Code)),J?EKeys::Six:EKeys::Five);
         }
     }
     else if(G==1)
@@ -207,38 +214,61 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
         const int Tier=FMath::Max(Rank,1);
         auto After=Spec;
         if(OpticTab)After.Sight=C;
-        else After.Mod=C;
+        else After.SetPart(Mount,C);
         const int Exhibit=OutfitModel(Primary,Tier,After.Mod,After.Sight);
-        if(!W&&OpticTab&&PC->bTrySight)TryView(Exhibit,C,M+19,T+58,521,293);
-        else
+        const FKey Sections[]={EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight};
+        for(int N=0;N<Mounts;++N)
         {
-            Model(Exhibit,M+70,T+5,419);
-            if(Rank<=0)Type(TEXT("方案预览"),M+20,T+68,180,16,Warm,Heavy);
+            const float KeyX=M+12+135*N;
+            const bool Active=!OpticTab&&N==Mount;
+            Panel(KeyX,T+61,129,41,Active?SelectedInk:Over(KeyX,T+61,129,41)?TabFill:SteelPlate);
+            KeyTag(KeyX+9,T+81,21,LexToString(5+N),Active);
+            Type(SocketLabel(N),KeyX+41,T+82,76,16,Active?Warm:Ivory,Heavy);
+            Panel(KeyX,T+101,129,2,Active?Warm:Spec.Part(N)?Moss:Rule);
+            Buttons.Add({{KeyX,T+61},{129,41},Sections[N]});
         }
-        Type(OpticTab?SightName(C):ModName(C),M+17,T+373,264,27,Ivory,Heavy);
-        Type(FString::Printf(TEXT("%.2f kg"),Mass(Kind(Primary,Tier))+After.MassDelta()),M+301,T+372,238,20,Paper,Body,1);
-        Panel(M+19,T+398,523,1,Rule);
-        Type(OpticTab?FString(SightDetail(C)):FogService::Style(C),M+17,T+437,526,18,C==2?Warm:Moss);
+        const bool Trial=!W&&OpticTab&&PC->bTrySight;
+        const int PreviewLoad=W?W->MountedSupply(Slot):Full;
+        if(Trial)TryView(Exhibit,C,M+66,T+108,429,241);
+        else DeskModel(Exhibit,After,PreviewLoad,M+18,T+100,525,268);
+        Type(OpticTab?SightName(C):PieceLabel(Mount,C),M+17,T+368,269,24,Ivory,Heavy);
+        Type(FString::Printf(TEXT("%.2f kg"),Mass(Kind(Primary,Tier))+After.MassDelta()),M+313,T+368,224,19,Paper,Body,1);
+        Panel(M+19,T+392,523,1,Rule);
+        const auto From=Balance(Tier,Spec),To=Balance(Tier,After);
+        const auto Scores=[&](int Column,const TCHAR* Key,int Before,int Value)
+        {
+            const float U=M+17+Column*135;
+            const int Change=Value-Before;
+            Type(Key,U,T+418,82,16,Ash);
+            Type(LexToString(Value),U,T+446,69,24,Ivory,Dial);
+            if(Change!=0)Type(FString::Printf(TEXT("%+d"),Change),U+66,T+446,55,18,Change>0?Moss:Warm,Dial,1);
+            Meter(U,T+463,117,3,Value/150.f,Change>0?Moss:Change<0?Warm:Steel);
+        };
+        Scores(0,TEXT("射速"),From.Pace,To.Pace);Scores(1,TEXT("控制"),From.Control,To.Control);
+        Scores(2,TEXT("举起"),From.Focus,To.Focus);Scores(3,TEXT("威力"),From.Power,To.Power);
+        Box(M,T+493,187,42,PC->bOtherService?TEXT("Y   主武器  02"):TEXT("Y   主武器  01"),EKeys::Y,true);
         if(Rank>0)
         {
-            Type(FString(TEXT("当前    "))+ModName(Spec.Mod)+TEXT("  /  ")+SightName(Spec.Sight),M+15,T+509,OpticTab?521:264,17,Paper,Heavy);
-            if(OpticTab)Type(TEXT("行动中按住右键瞄准"),M+15,T+545,514,16,Ash);
-            else if(W)Type(FString::Printf(TEXT("留声记录    %d / 3"),W->MarkedTags),M+263,T+511,280,16,Ash,Body,1);
-            else if(Preview)Type(TEXT("替换原方案，材料不返还"),M+228,T+511,311,16,Warm,Body,1);
+            Type(FString(TEXT("现装   "))+ (OpticTab?SightName(Spec.Sight):PieceLabel(Mount,Spec.Part(Mount))),
+                M+196,T+515,358,18,Paper,Heavy,1);
+            Type(W?TEXT("行动中可预览，回舰后由枪匠更换"):Preview?TEXT("替换后，原有配件回到仓库"):TEXT("在模型上左右移动鼠标查看细节"),
+                M+5,T+564,548,16,Ash);
         }
         else if(!W)
         {
             const int Best=V->BestRank(Primary);
-            if(Best)Box(M+10,T+499,260,44,FString(TEXT("V    穿戴 "))+Variant(Primary,Best),EKeys::V,true);
-            Box(M+283,T+499,272,44,FString(OpticTab?TEXT("T    购入灰桥步枪    "):TEXT("B    购入灰桥步枪    "))+Credit(ShopCost(Kind(Primary,1))),OpticTab?EKeys::T:EKeys::B);
+            if(Best)Box(M+196,T+493,360,42,FString(TEXT("V    穿戴 "))+Variant(Primary,Best),EKeys::V);
+            Box(M+196,T+543,360,42,FString(TEXT("T    购入灰桥步枪    "))+Credit(ShopCost(Kind(Primary,1))),EKeys::T);
+            Type(TEXT("预览样机"),M+6,T+565,155,16,Ash);
         }
+        else Type(TEXT("空槽    /    预览样机"),M+192,T+515,361,17,Ash,Body,1);
     }
     else
     {
         const auto Tint=SupplyTint(C);
-        Model(FogStore::Model(Supply(C,12)),M+28,T+59,197);
+        Model(FogStore::Model(Supply(C,Capacity,false,Capacity)),M+28,T+59,197);
         Model(FogStore::Model(Supply(C,12,true)),M+300,T+65,180);
-        Type(TEXT("备用匣"),M+25,T+262,198,17,Paper,Body,.5f);
+        Box(M+14,T+239,236,40,PC->bLongService?TEXT("5   大容量   /   20"):TEXT("5   标准   /   12"),EKeys::Five,PC->bLongService);
         Type(TEXT("盒装弹药"),M+297,T+262,193,17,Paper,Body,.5f);
         Panel(M+18,T+289,525,1,Rule);
         Type(TEXT("伤害"),M+28,T+321,79,17,Ash);
@@ -269,16 +299,16 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
             Box(M,T+487,176,42,TEXT("Y   出击优先"),EKeys::Y);
             Box(M+185,T+487,187,42,TEXT("G   盒装放快取"),EKeys::G);
             Box(M+381,T+487,180,42,TEXT("X   移回仓库"),EKeys::X);
-            Type(FString::Printf(TEXT("仓库空匣    %d"),Qty(Mag)),M+6,T+561,191,16,Ash);
+            Type(FString::Printf(TEXT("仓库空匣    %d"),Qty(PC->bLongService?WideMag:Mag)),M+6,T+561,191,16,Ash);
             int First=INDEX_NONE;
             for(int K:GearSet.Pouches)if(IsMag(K)&&Rounds(K)){First=K;break;}
             if(First>=0)Type(FString(TEXT("出击优先    "))+FogStore::Label(First),M+211,T+561,344,16,Moss,Body,1);
         }
     }
 
-    Type(OpticTab?TEXT("瞄具"):G==2?TEXT("改装方案"):W?G==3?TEXT("随身弹种"):TEXT("背包备用件"):TEXT("仓库与采购"),R,T+17,258,19,Paper,Heavy);
+    Type(OpticTab?TEXT("瞄具"):G==2?SocketLabel(Mount):W?G==3?TEXT("随身弹种"):TEXT("背包备用件"):TEXT("仓库与采购"),R,T+17,258,19,Paper,Heavy);
     if(G==2)
-        Box(R+220,T-3,219,40,OpticTab?TEXT("D    改装方案"):TEXT("D    更换瞄具"),EKeys::D,true);
+        Box(R+220,T-3,219,40,OpticTab?TEXT("D    返回配件"):TEXT("D    瞄具"),EKeys::D,true);
     else if(PC->ServiceCount>1)
         Box(R+252,T,187,35,FString::Printf(TEXT("Q   同款  %d / %d"),PC->ServiceIndex+1,PC->ServiceCount),EKeys::Q);
     else if(G!=2)Type(W?G==3?TEXT("背包 + 快取"):TEXT("件数"):G==3?TEXT("库存含快取"):TEXT("仓库格内"),R+316,T+18,110,15,Ash,Body,1);
@@ -287,7 +317,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
     {
         const float H=T+44+J*99;
         const bool Picked=C==J;
-        const int K=G==0?PlateKind(J+1):G==1?Kind(Helmet,J+1):G==2?Kind(Primary,FMath::Max(Rank,1)):Supply(J,12);
+        const int K=G==0?PlateKind(J+1):G==1?Kind(Helmet,J+1):G==2?Kind(Primary,FMath::Max(Rank,1)):Supply(J,Capacity,false,Capacity);
         FFogSpec State;
         if(G<=1)State=Picked&&Items.IsValidIndex(PC->ServiceTile)?Items[PC->ServiceTile].State:BestPiece(Items,K);
         else if(G==2){State.Mod=J;State.Sight=Spec.Sight;}
@@ -296,14 +326,15 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
         Panel(R,H,RW,90,Card);
         Panel(R,H,3,90,Picked?Warm:Rule);
         if(OpticTab)Model(62+J,R+9,H+4,82);
+        else if(G==2&&J)Model(FogStore::Model(Fitting(Mount,J)),R+9,H+4,82);
         else Display(K,State,R+9,H+4,82);
-        Type(OpticTab?FString(SightName(J)):G==2?FString(ModName(J)):G==3?FString(Series(J).Name):FogStore::Label(K),R+106,H+28,225,20,Tint,Heavy);
+        Type(OpticTab?FString(SightName(J)):G==2?FString(PieceLabel(Mount,J)):G==3?FString(Series(J).Name):FogStore::Label(K),R+106,H+28,225,20,Tint,Heavy);
         if(G==3)
         {
             int Clips=Stock(J,false),Loose=Stock(J,true);
             for(int QuickItem:GearSet.Pouches)if(Family(QuickItem)==J&&Rounds(QuickItem))
             {
-                if(IsMag(QuickItem))++Clips;
+                if(IsMag(QuickItem)){if(ClipSize(QuickItem)==Capacity)++Clips;}
                 else Loose+=Rounds(QuickItem);
             }
             Type(FString::Printf(TEXT("%d 匣    盒装 %d 发"),Clips,Loose),R+232,H+28,190,16,Paper,Body,1);
@@ -318,8 +349,10 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
         }
         else if(G==2)
         {
-            if(Rank>0&&J==Spec.Mod)Type(TEXT("当前"),R+283,H+28,135,16,Moss,Body,1);
-            Type(FogService::Style(J),R+106,H+62,314,15,Ash);
+            const bool Mounted=Rank&&J==Spec.Part(Mount);
+            const auto Tag=Mounted?FString(TEXT("当前")):J?FString::Printf(TEXT("%s × %d"),W?TEXT("背包"):TEXT("仓库"),Qty(Fitting(Mount,J))):FString(TEXT("随枪"));
+            Type(Tag,R+291,H+28,127,16,Mounted?Moss:Paper,Body,1);
+            Type(PieceEffect(Mount,J),R+106,H+62,314,15,Ash);
         }
         else
         {
@@ -382,9 +415,10 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
         else if(C)Type(C==1?TEXT("邮务货箱、行动掉落"):TEXT("快递货箱、到站补给及行动掉落"),R,H+26,RW,16,Ash);
         else Type(TEXT("原装机瞄随枪保留"),R,H+26,RW,17,Paper);
         const bool Present=!C||PC->ServiceTile>=0;
-        if(Rank>0&&Spec.Sight!=C&&Present)
+        if(W)Type(TEXT("行动中仅预览，回舰后由枪匠更换"),R,H+168,RW,17,Ash);
+        else if(Rank>0&&Spec.Sight!=C&&Present)
         {
-            if(Spec.Sight)Type(W?TEXT("原瞄具放回背包"):TEXT("原瞄具放回仓库"),R,H+119,RW,16,Ash);
+            if(Spec.Sight)Type(TEXT("原瞄具放回仓库"),R,H+119,RW,16,Ash);
             Box(R,H+154,RW,48,C?TEXT("Enter    装上瞄具"):TEXT("Enter    换回机瞄"),EKeys::Enter,true);
         }
         else Type(Rank<=0?TEXT("需穿戴自有步枪"):Spec.Sight==C?TEXT("当前已选用"):W?TEXT("背包内没有这款瞄具"):TEXT("仓库格内没有这款瞄具"),
@@ -392,17 +426,32 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
     }
     else if(G==2)
     {
-        Type(W?TEXT("行动中仅可预览"):FString(TEXT("改装    "))+Bill(ETask::Finish),R,H+27,RW,17,Paper);
-        if(!W&&Rank>0&&C!=Spec.Mod)Box(R,H+154,RW,48,C?TEXT("Enter    应用改装"):TEXT("Enter    恢复原装"),EKeys::Enter,true);
-        else Type(Rank<=0?TEXT("需穿戴自有步枪"):Preview?TEXT("回舰后可更换方案"):TEXT("正在使用这款方案"),R,H+174,RW,18,Moss);
+        const int K=Fitting(Mount,C);
+        const bool Ready=!C||PC->ServiceTile>=0;
+        const bool Order=!Ready&&Mount==FrontEnd;
+        if(W)Type(TEXT("回到泊灯号后可找枪匠更换"),R,H+34,RW,17,Ash);
+        else
+        {
+            if(C)Box(R,H+4,RW,45,FString(TEXT("B    购入配件    "))+Credit(ShopCost(K)),EKeys::B);
+            if(Order)Type(FString(TEXT("也可委托制作    "))+Bill(ETask::Finish),R,H+83,RW,16,Warm);
+            else Type(C?(Ready?TEXT("使用仓库中的一件库存"):TEXT("仓库暂无此件")):TEXT("保留随装备的原件"),R,H+87,RW,16,Ash);
+            if(Rank>0&&Preview&&(Ready||Order))
+                Box(R,H+154,RW,48,Order?TEXT("Enter    委托制作并装配"):C?TEXT("Enter    请枪匠装配"):TEXT("Enter    卸下并入库"),EKeys::Enter,true);
+            else Type(Rank<=0?TEXT("请先穿戴自有装备"):Preview?TEXT("购入配件后可装配"):TEXT("当前已装配"),R,H+174,RW,17,Ready?Moss:Ash);
+        }
     }
     else
     {
         if(!W)
         {
-            Box(R,H,215,42,FString(TEXT("B   满匣    "))+Credit(ShopCost(Supply(C,12))),EKeys::B);
-            Box(R+225,H,214,42,FString(TEXT("T   弹盒    "))+Credit(SeriesRow.Price),EKeys::T);
-            Box(R,H+53,215,42,FString(TEXT("O   空匣    "))+Credit(ShopCost(Mag)),EKeys::O);
+            if(C)Type(TEXT("特殊弹药来自委托和行动搜获"),R,H+21,RW,17,Ash);
+            else
+            {
+                if(Capacity==12)Box(R,H,215,42,FString(TEXT("B   满匣    "))+Credit(ShopCost(Full)),EKeys::B);
+                else Type(TEXT("大容量仅售空匣"),R,H+21,215,16,Ash);
+                Box(R+225,H,214,42,FString(TEXT("T   弹盒    "))+Credit(ShopCost(FogStore::Box)),EKeys::T);
+            }
+            Box(R,H+53,215,42,FString(TEXT("O   空匣    "))+Credit(ShopCost(PC->bLongService?WideMag:Mag)),EKeys::O);
             Box(R+225,H+53,214,42,TEXT("I   同类补匣"),EKeys::I);
             Type(FString::Printf(TEXT("未分配    %d 匣   /   盒装 %d 发"),Stock(C,false),Stock(C,true)),R,H+124,RW,16,Ash);
         }

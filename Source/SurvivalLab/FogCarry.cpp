@@ -162,7 +162,6 @@ bool AFogRun::FitBag(const FFogRunner& W,FFogGrid& Grid,bool Sort)const
     for(const auto& T:W.Vault)if(--Counts[T.Kind]<0)return false;
     Counts[FogStore::Water]=Bag->Pieces(ERidgeItem::Canteen);
     Counts[Patch]=Bag->Pieces(ERidgeItem::Patch);
-    Counts[Belt]=int(W.bEquipped);
     Counts[Echo]=W.bEcho;Counts[Mail]=W.bMail;
     if((Sort?Grid.Arrange(Counts,{}):Grid.Arrange(Counts,W.Layout))!=0)return false;
     return RestoreSpecs(W.Layout,Grid.Tiles);
