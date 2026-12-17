@@ -25,8 +25,8 @@ def leaf(x0, x1, z0, z1, y, s, paint, hinge=1, vents=(1, 1), tag='', lock=True, 
             case((a, f - s * .25, b), (c, .5, d), paint, b=.22, wear=.5, cell=30)
     for k, on in enumerate(vents):
         if not on: continue
-        zz = z1 - 17 if k == 0 else z0 + 8; o = Vector((cx, f, zz)) - r * (w * .27)
-        louvre(o, r * (w * .54), Z * 9, 4, paint(o))
+        zz = z1 - 17 if k == 0 else z0 + 8; o = Vector((cx, f, zz)) + r * (w * .27)
+        louvre(o, -r * (w * .54), Z * 9, 4, paint(o))
     hx = x1 - 1 if hinge > 0 else x0 + 1
     for zz in (z0 + h * .16, z1 - h * .16):
         rod((hx, f - s * .3, zz - 3.6), (hx, f - s * .3, zz + 3.6), .95, lambda p: wear_tone(p, linear('6d766e'), .8), n=10, bev=.2)
@@ -297,6 +297,8 @@ def bunk():
     light('berth_reading', 'spot', (x0 + 30, y0 + 20, 109), [1., .78, .52], (.35, .35, -.85), cone=52, radius=150, lumens=170, note='床头阅读灯。')
     sheet(lambda u, v: (x1 - 70 + u * 34, y0 + 2 + (1.4 + 2.6 * v) * sin(pi * u) ** .4, 108 - v * 19), 20, 10, lambda p, u, v: dye(linear('4f5748'), 1 + .1 * nz(p, .2)))
     for i, (h, c) in enumerate(((22, '6a3e31'), (20, '3f5259'), (23, '8d8163'))): case((x1 - 62 + i * 4.4, y0 + 3, 100 + h / 2 - 9), (3.4, 4, h), c, b=.3, wear=0)
+    # Boots, drip tray and secured dry bag aft of the lower bunk.
+    solid('DryCorner', -290, -205, -200, -143, 0, 180)
     solid('Bunk', x0, x1, y0, y1 + 1, 0, 180); solid('BunkLadder', -16, 16, y1, y1 + 6, 0, 168)
     anchor('bed_lower', 'interact', (mx, y1, 62), (0, 1, 0), note='下铺休息点。躺姿头朝 -X。', stand=[-70, -68, 0], lie=[-85, my, 58], lie_head=[-1, 0, 0])
     anchor('bed_upper', 'inspect', (mx, my, 148), (0, 1, 0), note='上铺空置，无床垫。将来组队时在这里放床垫，净面 190 x 76。')

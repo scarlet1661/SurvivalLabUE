@@ -138,7 +138,7 @@ assert len(goods)==len(set(goods))==110 and set(pieces)<=set(goods)
 for name in "N1 N2 N3 E1 E2 E3 call answer reply0 reply1 reply2 rub tune repair sluice".split():
     sample=assets["Watch/S_"+name]
     assert isinstance(sample,u.SoundWave) and not sample.get_editor_property('looping'),name
-for name in goods+["StockCarrier","Cabin06","CabinDoor06","CabinSea06","ServiceDeck06","ServiceValve06","SightingDeck06","SightingPlate06","HaulWeb","HaulHook","PullTab06","WearNorth","WearBasin"]+["Watch"+suffix for suffix in "N1 N2 N3 E1 E2 E3 Recorder Tuner Counter Slip Float Cabin Memo Ticket Illum".split()]:
+for name in goods+["StockCarrier","Cabin06","LivedIn06","CabinDoor06","CabinSea06","ServiceDeck06","ServiceValve06","SightingDeck06","SightingPlate06","HaulWeb","HaulHook","PullTab06","WearNorth","WearBasin"]+["Watch"+suffix for suffix in "N1 N2 N3 E1 E2 E3 Recorder Tuner Counter Slip Float Cabin Memo Ticket Illum".split()]:
     assert isinstance(assets["Field/SM_"+name],u.StaticMesh),name
 # The editor exposes a temporary 32 x 32 placeholder while rebuilding a cold DDC.
 # Resolve those jobs before reading the actual imported UI dimensions.
@@ -192,6 +192,15 @@ for name in levels:
     assert world and world.get_name()==name,name
     actors=actor_util.get_all_level_actors()
     assert len(actors)>1,name
+    if name=="Fogline":
+        sky=[part for actor in actors for part in actor.get_components_by_class(u.StaticMeshComponent)
+             if part.get_editor_property("static_mesh")==assets["Field/SM_AlpineSky"]]
+        assert len(sky)==1 and sky[0].get_editor_property("visible"),sky
+        at=sky[0].get_world_location()
+        rot=sky[0].get_world_rotation()
+        scale=sky[0].get_world_scale()
+        assert at.length()<.01 and (scale-u.Vector(1,1,1)).length()<.001,(at,scale)
+        assert max(abs(rot.yaw),abs(rot.pitch),abs(rot.roll))<.01,rot
     if name=="NorthRidge":
         lights=[a.get_actor_location() for a in actors if a.get_actor_label().startswith('Apron light ')]
         for y in (-3480.,3480.):

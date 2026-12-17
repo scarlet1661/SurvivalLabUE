@@ -31,6 +31,7 @@ inline const FBlock Blocks[] = {
     {TEXT("PassageStarboard"), {479, 82, 116}, {161, 12, 116}},
     {TEXT("PassageEnd"), {635.5, 0, 116}, {16.5, 94, 116}},
     {TEXT("PassageTop"), {479, 0, 225}, {161, 94, 19}},
+    {TEXT("DryCorner"), {-247.5, -171.5, 90}, {42.5, 28.5, 90}},
     {TEXT("Bunk"), {-83, -156.5, 90}, {105, 43.5, 90}},
     {TEXT("BunkLadder"), {0, -111, 84}, {16, 3, 84}},
     {TEXT("Showcase"), {82, -179.5, 107.5}, {48, 20.5, 107.5}},

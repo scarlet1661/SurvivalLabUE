@@ -112,9 +112,26 @@ for ex, ey, ez in ((240, -96, 160), (100, -30, 160), (200, 60, 150), (-60, 0, 16
         a = k * 2.39996; r = 22 * math.sqrt((k + .5) / 60); t = Vector((240 + r * math.cos(a), -209, 157 + r * math.sin(a))); e = Vector((ex, ey, ez)); d = (t - e).normalized(); seaonly[1] += 1
         if R.ray_cast(e, d, 100000)[0] is None: seaonly[0] += W.ray_cast(e, d, 200000)[0] is not None
 near_ray = R.ray_cast(Vector((240, -96, 160)), Vector((0, -1, -.02)), 1000)[0]; leak = 0
+# The original porthole insert included its own sky. The open service
+# deck now uses water and islands below the map's visible AlpineSky.
+# The room is translated, the sky in Fogline is at identity.
+_, sky_mesh, sky_points = read(imp / 'SM_AlpineSky.fbx')
+sky = tree(sky_points - np.array([30000., -30000., 6200.]), sky_mesh)
+sea_hits = sky_hits = deep_misses = 0
 for k in range(400):
     a = k * 2.39996; z = -.95 + 1.9 * k / 400; d = Vector((math.cos(a) * math.sqrt(1 - z * z), math.sin(a) * math.sqrt(1 - z * z), z)); e = Vector((240, -232, 157)); s = Vector((d.x, -abs(d.y) - .5, d.z)).normalized()
-    leak += W.ray_cast(e, s, 300000)[0] is None
+    water_hit = W.ray_cast(e, s, 300000)[0]
+    if water_hit is not None:
+        sea_hits += 1
+    elif sky.ray_cast(e, s, 300000)[0] is not None:
+        sky_hits += 1
+        # At 1307 cm above the surface all rays steeper than this
+        # must meet the ~70,000 cm water disk or its islands first.
+        deep_misses += s.z < -.022
+    else:
+        leak += 1
+test('下视不能用天幕遮住穿海的空洞', deep_misses == 0 and sea_hits > 0 and sky_hits > 0 and sea_hits + sky_hits == 400,
+     '海面岛岸 %d，天空 %d，向下漏海 %d' % (sea_hits, sky_hits, deep_misses))
 test('舷窗正视通海', near_ray is None, '四个站位 %d 条视线，%d 条穿窗见海' % (seaonly[1], seaonly[0])); test('窗外可见锥角无空洞', leak == 0, '漏空 %d / 400' % leak)
 
 # 7. The shell has no hole other than window and door.

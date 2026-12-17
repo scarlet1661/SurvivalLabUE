@@ -50,7 +50,7 @@ bool AFogCabin::Open(ARidgeController* Controller)
     };
     Door=Mesh(TEXT("SM_CabinDoor06"));
     auto* WaterView=Mesh(TEXT("SM_CabinSea06"));
-    if(!Door||!Mesh(TEXT("SM_Cabin06"))||!WaterView)return false;
+    if(!Door||!WaterView||!Mesh(TEXT("SM_Cabin06"))||!Mesh(TEXT("SM_LivedIn06")))return false;
     const int WaterSlot=WaterView->GetMaterialIndex(TEXT("Water"));
     if(WaterSlot==INDEX_NONE)return false;
     SeaSurface=WaterView->CreateDynamicMaterialInstance(WaterSlot);

@@ -10,6 +10,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/BoxComponent.h"
 #include "EngineUtils.h"
+#include "Engine/StaticMesh.h"
 #include "AudioDevice.h"
 #include "Components/AudioComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -41,7 +42,7 @@ void ARidgeController::CabinBench()
            W.Condition.Sim.S.Water>98&&!V->Round.bPractice,TEXT("same actor in live raid receives one ration and one ammo packet with chosen rifle")))return;
         EndBench();return;
     }
-    if(!Room||!Room->bReady){Check(false,TEXT("loaded three cabin assets"));return;}
+    if(!Room||!Room->bReady){Check(false,TEXT("cabin shell, living area, sea and door loaded"));return;}
     const bool Mixing=FParse::Param(FCommandLine::Get(),TEXT("RidgeLineMix"));
     auto Device=GetWorld()->GetAudioDevice();
     if(Mixing&&(!Device||!Device->IsNonRealtime())){Check(false,TEXT("the scene probe requires an isolated mixer"));return;}
@@ -282,6 +283,20 @@ void ARidgeController::CabinBench()
         if(!Check(V->SlotName(0).StartsWith(TEXT("Test_Fog_Cabin_"))&&!V->bWriteBlocked&&Room->Inside()&&
            Page==EFogPage::Field&&Ch->View==ERidgeCamera::Eye&&Move->IsMovingOnGround()&&FVector::Dist(Feet,Cabin06::Spawn)<5.,
            TEXT("single player opens inside 06, eyes at the cabin spawn, separate save")))return;
+        int Interior=0,Stow=0;
+        for(auto* Piece:Room->GetComponents())
+        {
+            if(auto* Model=Cast<UStaticMeshComponent>(Piece);Model&&Model->GetStaticMesh()&&
+               Model->GetStaticMesh()->GetFName()==TEXT("SM_LivedIn06")&&Model->IsVisible()&&
+               !Model->IsCollisionEnabled()&&Model->GetRelativeTransform().Equals(FTransform::Identity,.01))
+                ++Interior;
+            if(auto* Bin=Cast<UBoxComponent>(Piece);Bin&&Bin->GetFName()==TEXT("DryCorner")&&
+               Bin->IsCollisionEnabled()&&Bin->GetCollisionResponseToChannel(ECC_Pawn)==ECR_Block&&
+               Bin->GetRelativeLocation().Equals(FVector(-247.5,-171.5,90),.01)&&
+               Bin->GetUnscaledBoxExtent().Equals(FVector(42.5,28.5,90),.01))++Stow;
+        }
+        if(!Check(Interior==1&&Stow==1&&Base.Equals(FVector(30000.,-30000.,6200.),.1),
+           TEXT("one fitted bunk layer, blocked stow and verified room origin for the sky")))return;
         Shot(TEXT("cabin-entry"));
         if(Mixing){SetMix(0.f);Advance(401);}else Advance();
         return;
@@ -357,7 +372,14 @@ void ARidgeController::CabinBench()
     if(Stage==10)
     {
         if(!Check(Room->Inside()&&FVector::Dist(Feet,Cabin06::Spawn)<5,TEXT("F6 back without world or profile duplication")))return;
-        Subtest=1;Advance();return;
+        SetControlRotation((FVector(-284,-168,92)-Feet-FVector(0,0,157)).Rotation());
+        Ch->ResetCamera();Advance(207);return;
+    }
+    if(Stage==207)
+    {
+        if(Elapsed<.65f)return;
+        Shot(TEXT("cabin-dry"));
+        Subtest=1;Advance(11);return;
     }
     if(Stage==11)
     {
