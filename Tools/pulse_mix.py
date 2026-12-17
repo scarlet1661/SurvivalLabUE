@@ -53,58 +53,154 @@ class Voice:
         return self.hit(when, decay, edge) * sum(
             a * np.sin(TAU * f * u) for f, a in notes)
 
+    def spray(self, levels, decays, rise=.0003):
+        # Octave bands from 62 Hz up. Each one dies at its own rate, the top
+        # first, which is what separates a discharge from a puff of noise.
+        n = len(self.t)
+        f = np.maximum(np.fft.rfftfreq(n, 1 / R), 1.)
+        out = np.zeros(n)
+        for k, (level, decay) in enumerate(zip(levels, decays)):
+            sig = np.fft.rfft(self.rng.standard_normal(n))
+            sig *= np.exp(-.5 * (np.log2(f / (62.5 * 2**k)) / .42) ** 2)
+            sig[f < 33] = 0.
+            x = np.fft.irfft(sig, n=n)
+            out += 10**(level / 20) * x / np.std(x) * self.hit(0., decay, rise)
+        return out
+
+    def blast(self, when, width):
+        # Pressure jump, then the short negative phase behind it.
+        u = (self.t - when) / width
+        return np.where(u < 0, 0., (1 - u) * np.exp(-np.maximum(u, 0.)))
+
+    def clack(self, at, modes, weight, grit):
+        # Steel on steel: inharmonic partials under a very short contact.
+        bars = [(f * self.roll(.985, 1.015), a * self.roll(.75, 1.25)) for f, a in modes]
+        return weight * (self.ring(at, .006, bars[1:], .00012) + self.ring(at, .013, bars[:1], .0003) +
+                         .5 * self.grain(grit, .5 * grit) * self.hit(at, .0035, .0001))
+
     def knock(self, at, pitch=1.):
         return (self.ring(at, .033, [(pitch * 272, .39), (pitch * 541, .23), (pitch * 1299, .13)]) +
                 self.hit(at, .0078, .00017) * (self.grain(3220, 2000) * .53 + self.grain(555, 450)))
 
 
+# Light, general and heavy rifle. Blast width ms, chest note and its length,
+# octave levels in dB from 62 Hz to 8 kHz, their decay scale, bolt travel to the
+# rear stop and back into battery, receiver partials, contact grit, loudness.
+RIFLES = {
+    "a": (.23, 148, .015, (-32, -22, -14, -10, -8, -5.5, -4.5, -7), .74, .027, .058,
+          ((1240, .5), (2380, .55), (3910, .4), (6120, .22)), 5200, .35, -16.4),
+    "b": (.40, 104, .026, (-25, -16, -10, -7.5, -8, -8.5, -9.5, -13), 1., .036, .079,
+          ((640, .6), (1430, .5), (2560, .33), (4020, .16)), 3000, .248, -16.2),
+    "c": (.62, 63, .046, (-15, -9.5, -8.5, -10, -11, -9.5, -9.5, -12.5), 1.42, .049, .112,
+          ((310, .8), (790, .5), (1660, .34), (2890, .18)), 1700, .269, -16.0),
+}
+
+
 def report(key):
-    # Three distinct scales. Nonperiodic takes vary early diffusion,
-    # action play, the glove catching the stock and a thin metal aftersound.
-    a, b, c = {
-        "a": (142, .97, 1.21),
-        "b": (114, 1.10, 1.02),
-        "c": (92, 1.19, .82),
-    }[key[6]]
-    v = Voice(key, .55)
+    # Order of events at the shoulder: pressure jump, its bounce off the
+    # ground, burning gas, then the bolt. Takes move all of them slightly.
+    wide, note, chest, tone, long, rear, home, steel, grit, metal, _ = RIFLES[key[6]]
+    v = Voice(key, .62)
     t = v.t
-    a *= v.roll(.974, 1.023)
-    attack = .77 * v.grain(3620 * c, 2900) + .48 * v.grain(7120, 2170)
-    bark = .83 * v.grain(1110 * c, 750) + .65 * v.grain(496, 300)
-    chest = np.sin(TAU * (a * .67 * t + a * .020 * -np.expm1(-t / .011)))
-    hit = (.41 * attack * v.hit(.001, .0065, .00013)
-           + bark * .63 * v.hit(.0016, .018 * b, .00038)
-           + (.78 * chest + .42 * v.grain(a * 1.26, 114)) * v.hit(.0017, .032 * b, .0012))
-    hit = .85 * np.tanh(1.25 * hit)
-    body = hit.copy()
-    for early, volume in ((.009, .30), (.017, -.22), (.034, .17), (.051, .115), (.084, -.07)):
-        n = round(R * early * v.roll(.92, 1.08))
-        body[n:] += volume * hit[:-n]
-    body += (.19 * v.grain(195, 152) + .1 * v.grain(900, 602)) * v.hit(.009, .074 * b, .012)
-    action = .044 * b * v.roll()
-    body += .19 * v.knock(action, 1.3 * c) + .16 * v.knock(1.71 * action, .96 * c)
-    body += .12 * v.rush(.08, .103, 213, 667)
-    body += .048 * v.ring(.103 * v.roll(), .047, [(4632, .58), (2848, .47), (2661, .21)])
-    return np.tanh(body * 1.05)
+    wide *= .001 * v.roll(.92, 1.08)
+    note *= v.roll(.975, 1.025)
+    tilt = v.rng.uniform(-1.1, 1.1)
+    tone = [g + v.rng.uniform(-.62, .62) + tilt * (k - 3.5) / 3.5 for k, g in enumerate(tone)]
+    gas = [long * d for d in (.040, .032, .025, .018, .0125, .0088, .0062, .0042)]
+    front = 5.6 * v.blast(.0004, wide)
+    shot = front + 1.16 * v.spray(tone, gas, .00010)
+    # The first crack scatters back from several distances before the action
+    # closes. Use a different diffuse return for each receiver profile.
+    wavelet = Voice(key[:7] + '-scatter', .62)
+    kick = {'a':(3270,7020), 'b':(1650,4000), 'c':(590,1650)}[key[6]]
+    channel = (.75*wavelet.grain(kick[0], .64*kick[0]) + .56*wavelet.grain(kick[1], .66*kick[1]))
+    shot += channel * (1.01 * wavelet.hit(.0007, .0053*long, .00013) +
+                       .48 * wavelet.hit(.0038, .008*long, .0005) +
+                       .11 * wavelet.hit(.0170, .011*long, .0016))
+    # Keep the diffuse low-mid layer independent of the take's early reflections.
+    bass = Voice(key[:7] + '-bloom', .62)
+    spread = {'a': (-14,-7,-3,-2,-5,-10,-18,-26),
+              'b': (-6,-2,-1,-4,-8,-14,-21,-30),
+              'c': (-2,-1,-3,-6,-9,-12,-19,-25)}[key[6]]
+    shot += {'a':.248, 'b':.315, 'c':.415}[key[6]] * bass.spray(spread, [long**.63 * g for g in (.054,.048,.042,.032,.019,.011,.008,.006)], .003)
+    sweep = note * (t + .011 * -np.expm1(-t / .009))
+    shot += .27 * np.sin(TAU * sweep) * v.hit(.0011, chest, .0016)
+    body = shot.copy()
+    for delay, level, top in ((.0052, .43, 5400), (.0113, -.24, 3750), (.0207, .18, 2400), (.0380, .095, 1560)):
+        n = round(R * delay * v.roll(.87, 1.13))
+        body[n:] += level * v.roll(.8, 1.2) * soften(shot, top)[:-n]
+    # The quiet run-out fills the gap between shots without a second thump.
+    body += .104 * v.spray((-12, -8, -5, -3, -3, -5, -11, -18), [.16 * long**.5 * g for g in (1, .95, .85, .7, .55, .42, .3, .2)], .012)
+    # Irregular, filtered early reflections behind the report. Fill the
+    # interval following the crack without replaying the initial impulse.
+    scattered = wavelet.spray((-16, -12, -8, -6, -5, -3, -7, -14),
+                               (.12,.12,.115,.110,.089,.072,.055,.036),.008)
+    body += .10 * scattered * (.55 + 1.25 * wavelet.hit(.052,.074,.013))
+    # Bolt sounds sit in the space the gas leaves, not on top of the blast.
+    rear *= v.roll(.93, 1.07)
+    home *= v.roll(.94, 1.06)
+    body += metal * v.clack(rear, steel, .72 * v.roll(.8, 1.2), grit)
+    body += metal * v.clack(home, [(f * .86, a) for f, a in steel], v.roll(.85, 1.15), .7 * grit)
+    body += .22 * metal * v.clack(home + .0085 * v.roll(), [(f * 1.31, a) for f, a in steel], v.roll(.6, 1.2), 1.2 * grit)
+    return body
+
+
+def soften(a, top):
+    f = np.fft.rfftfreq(2 * len(a), 1 / R)
+    return np.fft.irfft(np.fft.rfft(a, 2 * len(a)) / (1 + (f / top) ** 2), 2 * len(a))[:len(a)]
 
 
 def return_path(key):
-    # An independent diffuse tail. Crossed metal spans, open pavement,
-    # and water have different early arrivals and lengths.
-    v = Voice(key, 1.11)
-    delay, dur, top, wet = {"apron": (.055, .175, 1580, .26),
-                            "canopy": (.016, .24, 2820, .45),
-                            "tidewall": (.087, .213, 1280, .24)}[key]
-    a = np.zeros_like(v.t)
-    for k in range(7):
-        dt = delay + k * (.033 + k * .004) * v.roll()
-        a += v.hit(dt, .018 + .009 * k, .002 + k * .0027) * (
-            v.grain(top * v.roll(), .74 * top) * wet + v.grain(428, 361)) * .74**k
-    a += (.73 * v.grain(298, 207) + .24 * v.grain(753, 510)) * v.hit(delay, dur, .03)
+    # Every return is the same short discharge, filtered by what it crossed.
+    # Apron: open ground, then a late wash off the ridge. Canopy: a low roof,
+    # dense and bright at once, gone early. Tidewall: two facing concrete walls.
+    walls, wash, share, decay, rise, length = {
+        "apron": (((.058, .72, 1700), (.103, .30, 1200), (.247, .34, 760), (.311, .22, 640), (.462, .18, 500)),
+                  (-16, -10, -5, -3, -4, -9, -19, -32), .245, (.32, .34, .34, .28, .22, .15, .07, .05), .045, 1.22),
+        "canopy": (((.011, .62, 6200), (.019, .55, 5200), (.028, .48, 4800), (.041, .40, 3900), (.057, .31, 3300), (.079, .22, 2700)),
+                   (-17, -9, -5, -3, -2.5, -4, -8, -15), .27, (.12, .15, .17, .175, .16, .125, .085, .05), .006, .98),
+        "tidewall": (((.052, .60, 2500), (.118, .52, 2000), (.183, .40, 1600), (.249, .29, 1300), (.316, .21, 1050), (.383, .14, 850)),
+                     (-17, -10, -6, -4, -4, -7, -15, -25), .24, (.24, .28, .28, .245, .20, .145, .075, .05), .034, 1.22),
+    }[key]
+    v = Voice(key, length)
+    t = v.t
+    shot = .8 * v.blast(.0004, .0005) + .8 * v.spray((-14, -8, -6, -6, -7, -9, -12, -17), (.022, .020, .017, .013, .010, .007, .005, .004))
+    a = np.zeros_like(t)
+    for at, level, top in walls:
+        # Rough surfaces spread one return over several milliseconds.
+        for k in range(5):
+            n = round(R * (at * v.roll(.985, 1.015) + k * .0023 * v.roll(.6, 1.4) * (1 + at * 9)))
+            a[n:] += level * (.62, .5, .38, .27, .18)[k] * v.roll(.8, 1.2) * soften(shot, top)[:len(t) - n]
+    a += share * v.spray(wash, decay, rise)
     if key == "canopy":
-        a += v.ring(.021, .12, [(216, .13), (389, .10), (1220, .046)])
+        a += .10 * v.ring(.013, .085, [(173, .5), (291, .4), (468, .3), (757, .2)], .004)
     return a
 
+
+def loud(a):
+    # ITU-R BS.1770 weighting over the loudest 400 ms.
+    n = 2 * (len(a) + round(.4 * R))
+    z = np.exp(-1j * TAU * np.fft.rfftfreq(n, 1 / R) / R)
+    gain = ((1.53512485958697 - 2.69169618940638*z + 1.19839281085285*z*z) / (1 - 1.69065929318241*z + .73248077421585*z*z) *
+            (1 - z)**2 / (1 - 1.99004745483398*z + .99007225036621*z*z))
+    total = np.cumsum(np.r_[0., np.fft.irfft(np.fft.rfft(a, n) * gain, n)**2])
+    w = round(.4 * R)
+    return -.691 + 10 * np.log10(np.max(total[w:] - total[:-w]) / w)
+
+
+def finish(key, a):
+    # Equal loudness at a fixed peak. Only the drive moves, so no take or
+    # rifle wins by level and the first millisecond stays the highest point.
+    goal, peak = (RIFLES[key[6]][-1], .92) if key in BANK else ({"apron": -17.2, "canopy": -15.0, "tidewall": -16.3}[key], .69)
+    a = a - a.mean()
+    a = a / np.max(np.abs(a))
+    low, high = .2, 30.
+    for _ in range(26):
+        drive = (low * high) ** .5
+        x = np.tanh(drive * a)
+        x *= peak / np.max(np.abs(x))
+        low, high = (drive, high) if loud(x) < goal else (low, drive)
+    return x
 
 def habitat(key):
     # All grains are periodic and all harmonics and modulation complete
@@ -205,6 +301,8 @@ def build(out):
             a, peak = thrown(key), .53 if key=='searing' else .86
         else:
             a, peak = contact(key), .75
+        if key in BANK + AIR:
+            a = finish(key, a)
         a -= a.mean()
         if key not in BED:
             a[:8] *= np.linspace(0, 1, 8)

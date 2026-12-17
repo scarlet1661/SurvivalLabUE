@@ -16,7 +16,7 @@ namespace
 {
     struct FMixWindow
     {
-        double L=0,R=0;
+        double L=0,R=0,Seconds=0;
         float Peak=0;
         double Rms()const{return FMath::Sqrt((L*L+R*R)*.5);}
         bool Collect(FAudioDevice* Device,const TCHAR* Label,bool Output=false)
@@ -31,6 +31,7 @@ namespace
                 L+=double(Left)*Left;R+=double(Right)*Right;
                 Peak=FMath::Max(Peak,FMath::Max(FMath::Abs(Left),FMath::Abs(Right)));
             }
+            Seconds=Buffer.Num()/(double(Channels)*Rate);
             L=FMath::Sqrt(L*2./Buffer.Num());R=FMath::Sqrt(R*2./Buffer.Num());
             UE_LOG(LogTemp,Display,TEXT("FOG_MIX %s stereo %d rate %.0f L %.6f R %.6f peak %.5f"),Label,Buffer.Num(),Rate,L,R,Peak);
             if(Output)
@@ -161,6 +162,15 @@ void ARidgeController::AcousticBench()
         if(Elapsed<2.53f)return;
         if(!Check(Audio.Collect(Device.GetAudioDevice(),TEXT("burst"),true)&&Audio.Rms()>KitMin*4&&
             S.Sent==6&&Me.AudioIndex==6&&Me.Charge==6,TEXT("six live discharges reach the mixer once each with headroom")))return;
+        const auto Timing=FString::Printf(TEXT("six-shot capture %.3fs against game %.3fs"),Audio.Seconds,double(Elapsed));
+        int32 Rate=0;
+        FParse::Value(FCommandLine::Get(),TEXT("FPS="),Rate);
+        if(Rate==30)
+        {
+            if(!Check(FMath::Abs(Audio.Seconds-Elapsed)<.055,*Timing))return;
+        }
+        else if(FMath::Abs(Audio.Seconds-Elapsed)>=.055)
+            UE_LOG(LogTemp,Warning,TEXT("FOG_MIX %s. Repeat Acoustics at 30 Hz to judge timing."),*Timing);
         SetMix(0.f);Advance();return;
     }
     if(Stage==8)

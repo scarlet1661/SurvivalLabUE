@@ -86,8 +86,11 @@ void AFogRun::FireSound(FFogRunner& Source,FVector From)
                 UGameplayStatics::PlaySoundAtLocation(this,Sound,From,FRotator::ZeroRotator,
                     Level*Near,Speed,0.f,ReportFalloff.Get(),nullptr,Source.Body.Get());
         };
-        Place(Dry,Gain);
-        Place(Tail,Air*1.14f);
+        // Far away the sharp report thins out first and the returning
+        // echo carries. Both still share one emitter and one falloff.
+        const float Far=FMath::Clamp((Dist-900.f)/5600.f,0.f,1.f);
+        Place(Dry,Gain*(1.f-.15f*Far));
+        Place(Tail,Air*1.14f*(1.f+Far));
     }
 }
 
