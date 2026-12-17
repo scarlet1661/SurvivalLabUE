@@ -26,6 +26,10 @@ bool ARidgeController::InFog()const
 {
     return GetWorld()&&(Fog::FieldId(GetWorld()->GetMapName())!=INDEX_NONE||(Fog()&&Fog()->Sighting()));
 }
+bool ARidgeController::AtFittingDesk()const
+{
+    return (Page==EFogPage::Warehouse||Page==EFogPage::Loadout)&&!InFog();
+}
 bool ARidgeController::LiveKit()const
 {
     return Page==EFogPage::Inventory||Page==EFogPage::Health;
@@ -298,7 +302,7 @@ bool ARidgeController::FogKey(FKey K)
         else if(K==EKeys::RightMouseButton||Back)HUD->CancelDrag();
         return true;
     }
-    if((Page==EFogPage::Inventory||Page==EFogPage::Transfer)&&K==EKeys::RightMouseButton)
+    if((Page==EFogPage::Inventory||Page==EFogPage::Transfer||AtFittingDesk())&&K==EKeys::RightMouseButton)
     {
         if(auto* H=Cast<ARidgeHUD>(GetHUD());H&&PointerDownAt.X>=0)
             if(H->DispatchClick(PointerDownAt.X,PointerDownAt.Y,true))return true;

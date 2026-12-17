@@ -554,14 +554,21 @@ public:
     bool Borrow();
     int32 BestRank(int32 I)const;
     bool Choose(int32 I,int32 Rank,int32 Tile=INDEX_NONE);
-    bool AddSupply(int32 K);
+    bool AddSupply(int32 K,int32 Tile=INDEX_NONE,int32 Cell=INDEX_NONE);
+    // The first fitting is reversible until deployment. These are temporary
+    // reservations in the existing ledger, never a second source of items.
+    TArray<FFogTile> FitClaims;
+    TArray<FFogTile> LockerItems()const;
+    void RefreshClaims(int32 Preferred=INDEX_NONE);
+    bool ChangeAmmo(const FFogTile& Object,bool bFromPocket,bool bStrip);
+    bool ShiftStock(const FFogTile& Before,const FFogTile& After);
     bool ChooseSet();
     bool Buy(int32 K);
     bool Forge(int32 Slot,int32 To);
     bool Trade(int32 K,int32 Index=INDEX_NONE);
     bool Sort();
     bool FitReady()const;
-    bool SetFit(FFogEquipment Next);
+    bool SetFit(FFogEquipment Next,int32 Preferred=INDEX_NONE);
     bool Refill(int32 Preferred=INDEX_NONE);
     TWeakObjectPtr<AFogRun> ActiveRun;
     bool bLoaded=false,bWriteBlocked=false,bPractice=false,bBackToCamp=true;

@@ -31,7 +31,12 @@ bool ARidgeHUD::DrawFog(ARidgeController* PC,ARidgeCharacter* Ch)
         Label(TEXT("FOGLINE     /     转场中"),Width*.5f,Height*.5f-15,24,Moss,true);return true;
     }
     if(PC->Page==EFogPage::Service){ServiceDesk(PC,Run);return true;}
-    if(!Run&&!PC->InFog()&&PC->Page!=EFogPage::Field){Depot(PC);return true;}
+    if(!Run&&!PC->InFog()&&PC->Page!=EFogPage::Field)
+    {
+        Depot(PC);
+        if(PC->AtFittingDesk())RenderItemMenu(PC);
+        return true;
+    }
     if(!Run)return false;
     if(!Run->bReady)
     {

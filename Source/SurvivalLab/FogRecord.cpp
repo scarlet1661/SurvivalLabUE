@@ -364,7 +364,7 @@ bool UFogVoyage::Commit(FFogLedger Next)
     if(!UGameplayStatics::SaveGameToSlot(Out,NewSlot,0)){Report=TEXT("未能写入仓库，请检查磁盘空间后重试。");return false;}
     auto* ReadBack=ReadFogSlot(NewSlot);
     if(!ReadBack||ReadBack->Format!=Next.SaveFormat()||ReadBack->Stamp!=Next.Key()){Report=TEXT("仓库写入后校验失败，请重试。");return false;}
-    Ledger=Next;Slot=Other;
+    Ledger=Next;Slot=Other;RefreshClaims();
     if(Selected.Borrowed()&&!CanBorrow())Selected=FFogEquipment{};
     Report.Reset();return true;
 }

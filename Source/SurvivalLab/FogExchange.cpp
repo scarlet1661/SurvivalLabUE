@@ -18,7 +18,9 @@ int32 AFogRun::Near(const FFogRunner& Who,bool bIncludeExits)const
     // yaw so looking down at the handle or free-looking both work. AI
     // and an already open transfer keep their existing target rules.
     const bool Looking=Who.Id==0&&Pinned<0;
-    const FVector Facing=Looking?FRotator(0,Who.Body->AimHeading().Yaw,0).Vector():FVector::ZeroVector;
+    const auto View=Looking?Who.Body->AimHeading():FRotator::ZeroRotator;
+    const FVector Facing=Looking?FRotator(0,View.Yaw,0).Vector():FVector::ZeroVector;
+    const double Down=Looking?FMath::SmoothStep(46.,69.,-double(View.Pitch)):0.;
     for(const auto& Pair:Points)
     {
         const int32 I=Pair.Key;
@@ -39,7 +41,10 @@ int32 AFogRun::Near(const FFogRunner& Who,bool bIncludeExits)const
         const double Alignment=Looking?(At-Feet).Dot(Facing)/FMath::Max(Range,1.):1.;
         // The reach stays a hard limit. Prefer the central 36 degrees,
         // then fall back to proximity for targets off to the sides.
-        const double Score=Range+181.*FMath::SmoothStep(0.,.95,.95-Alignment);
+        // At the player's feet yaw has no meaningful direction. A deliberate
+        // look down can recover a dropped item beside a taller supply case.
+        const double FootFocus=Down*(1.-FMath::SmoothStep(16.,64.,Range));
+        const double Score=Range+181.*FMath::SmoothStep(0.,.95,.95-Alignment)*(1.-FootFocus)-FootFocus*38.;
         if(Score>=Best)continue;
         if(!Exit)
         {

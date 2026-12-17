@@ -61,7 +61,12 @@ bool ARidgeHUD::BeginDrag(ARidgeController* PC,FVector2D Point)
     const int Item=Board.At(Cell);
     if(!Board.Tiles.IsValidIndex(Item))return false;
     const auto& T=Board.Tiles[Item];
-    if(PC->Page==EFogPage::Warehouse)PC->PickRow(Item);
+    if(PC->Page==EFogPage::Warehouse)
+    {
+        auto* V=PC->Voyage();
+        if(!V||V->Suspended()||V->LockerItems()!=Board.Tiles)return false;
+        PC->PickRow(V->Ledger.Shelves.IndexOfByKey(T));
+    }
     else
     {
         auto* Run=PC->Fog();
@@ -245,10 +250,8 @@ void ARidgeHUD::ReleaseDrag(ARidgeController* PC,FVector2D Point)
     if(BoardPage==EFogPage::Warehouse)
     {
         auto* V=PC->Voyage();
-        if(!V||V->Suspended()||V->Ledger.Shelves!=Board.Tiles)return;
-        auto Next=V->Ledger;Next.Shelves=Candidate.Tiles;
-        if(!V->Commit(Next))return;
-        V->Report=TEXT("位置已保存。");
+        if(!V||V->LockerItems()!=Board.Tiles||!V->ShiftStock(Board.Tiles[Item],Candidate.Tiles[Item]))return;
+        PC->Choice=V->Ledger.Shelves.IndexOfByKey(Candidate.Tiles[Item]);
     }
     else
     {

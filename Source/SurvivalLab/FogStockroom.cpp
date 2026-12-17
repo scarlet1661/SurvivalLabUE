@@ -11,10 +11,10 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
     Panel(0,0,Width,Height,Opacity(FogBlack,.886f));
     NavBar(PC,X,0,1296);
     FFogGrid Grid(FogStore::DepotWidth,L.Capacity());
-    if(!ensure(Grid.Restore(L.Shelves)))return;
+    if(!ensure(Grid.Restore(V->LockerItems())))return;
     const int Rows=Grid.Capacity/Grid.Width;
     const int Count=Grid.Used();
-    const int I=PC->Choice;
+    const int I=L.Shelves.IsValidIndex(PC->Choice)?Grid.Tiles.IndexOfByKey(L.Shelves[PC->Choice]):INDEX_NONE;
     const auto* T=Grid.Tiles.IsValidIndex(I)?&Grid.Tiles[I]:nullptr;
     const int K=T?T->Kind:L.OverflowKind();
     const bool Gear=FogStore::IsGear(K);

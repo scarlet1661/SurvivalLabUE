@@ -136,20 +136,22 @@ bool UFogVoyage::Choose(int32 I,int32 Rank,int32 Tile)
         Next.Details[I]=Free.PreferredPiece(Kind(Primary,Rank));
         if(!Next.OwnsPair(Ledger))return false;
     }
-    if(!SetFit(Next))return false;
+    if(!SetFit(Next,Tile))return false;
     Report=FString(Rank?TEXT("已选  "):TEXT("已卸下  "))+Name(I);
     return true;
 }
-bool UFogVoyage::AddSupply(int32 K)
+bool UFogVoyage::AddSupply(int32 K,int32 Tile,int32 Cell)
 {
     using namespace FogStore;
     Load();
     if(Suspended()||Selected.Borrowed()||!PocketItem(K))return false;
+    if(Tile>=0&&(!Ledger.Shelves.IsValidIndex(Tile)||Ledger.Shelves[Tile].Kind!=K||
+        !LockerItems().Contains(Ledger.Shelves[Tile])))return false;
     if(Ledger.Count(K)<=Selected.Assigned(K)){Report=TEXT("这一规格的库存已全部选中。");return false;}
     auto Next=Selected;
-    if(!Next.PutPocket(K))
+    if(!Next.PutPocket(K,Cell))
     {Report=TEXT("快取空间不足，先装备更大的胸挂。");return false;}
-    if(!SetFit(Next))return false;
+    if(!SetFit(Next,Tile))return false;
     Report=TEXT("已选择  ")+Label(K);return true;
 }
 bool UFogVoyage::ChooseSet()
@@ -333,6 +335,6 @@ bool UFogVoyage::Refill(int32 Preferred)
     if(!Changed){Report=TEXT("需要未满的弹匣和匹配的弹药。");return false;}
     if(Ledger.Returns>0&&!Next.Dress(Out))return false;
     if(!Commit(Next))return false;
-    Selected=MoveTemp(Out);
+    Selected=MoveTemp(Out);RefreshClaims();
     Report=FString::Printf(TEXT("仓库弹匣已补入 %d 发。"),Changed);return true;
 }

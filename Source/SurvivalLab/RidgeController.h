@@ -19,7 +19,7 @@ enum class EFogItemPlace : uint8 { None, Pack, Pocket, Outfit, Vault, Cache, Loc
 enum class EFogItemOp : uint8
 {
     Inspect, Load, Strip, Reload, Equip, First, Second, Take, MoveQuick, Stow, Use, Ready, Protect, Unprotect,
-    Switch, Service, Return, Discard, DiscardPack, Back
+    Switch, Service, Return, Discard, DiscardPack, Back, Recipe
 };
 struct FFogItemLine
 {
@@ -36,7 +36,7 @@ struct FFogItemMenu
     int32 Index=INDEX_NONE,Container=INDEX_NONE,Active=INDEX_NONE;
     FVector2D At=FVector2D::ZeroVector;
     TArray<FFogItemLine> Lines;
-    bool Expanded=false;
+    bool Expanded=false,bHome=false;
     static constexpr float Width=254.f, Header=63.f, Step=37.f;
     bool Open()const{return Place!=EFogItemPlace::None;}
     float Top()const{return Header+(Expanded?73.f:0.f);}
@@ -143,6 +143,7 @@ public:
     bool FieldOutfitKey(FKey K);
     bool InspectOutfit(FKey K);
     bool HasFitDetail()const;
+    bool AtFittingDesk()const;
     void PickRow(int32 I);
     bool FieldBagKey(FKey K);
     bool QuickKey(FKey K);
@@ -359,6 +360,7 @@ public:
     TArray<FHotspot> Buttons;
     FFogItemMenu ItemMenu;
     bool OpenItemMenu(ARidgeController* PC,FVector2D Point);
+    bool OpenLockerMenu(ARidgeController* PC,FVector2D Point);
     void ChooseItemAction(ARidgeController* PC,int32 Row);
     void RenderItemMenu(ARidgeController* PC);
     bool ItemMenuKey(ARidgeController* PC,FKey Key);

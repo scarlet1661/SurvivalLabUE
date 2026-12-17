@@ -19,6 +19,16 @@ namespace
 
     bool ItemValid(ARidgeController& PC,const FFogItemMenu& M)
     {
+        if(M.bHome)
+        {
+            const auto* V=PC.Voyage();
+            if(!PC.AtFittingDesk()||!V||V->Suspended()||V->Ledger.Revision!=M.Container)return false;
+            const auto& Fit=V->Selected;
+            if(M.Place==EPlace::Locker)return HasTile(V->Ledger.Shelves,M)&&V->LockerItems().Contains(M.Tile);
+            if(M.Place==EPlace::Pocket)return HasTile(Fit.PocketGrid().Tiles,M);
+            return M.Place==EPlace::Outfit&&FMath::IsWithin(M.Index,0,FogStore::WearSlots)&&
+                Fit.Rank[M.Index]>0&&FogStore::Kind(M.Index,Fit.Rank[M.Index])==M.Tile.Kind&&Fit.Details[M.Index]==M.Tile.State;
+        }
         auto* Run=PC.Fog();
         if(!Run||!Run->bReady||Run->R().bEnded||Run->R().bAway||Run->R().Runners.IsEmpty()||
            (PC.Page!=EFogPage::Inventory&&PC.Page!=EFogPage::Transfer)||PC.SearchId!=M.Container)return false;
@@ -113,6 +123,92 @@ namespace
             if(!Trade)Add(EOp::Discard,EIcon::Down,PackOnBack?TEXT("放下整包"):TEXT("放下物品"));
         }
     }
+}
+
+bool ARidgeHUD::OpenLockerMenu(ARidgeController* PC,FVector2D Point)
+{
+    using namespace FogStore;
+    CancelDrag();ItemMenu={};
+    auto* V=PC->Voyage();
+    if(!V||!PC->AtFittingDesk()||V->Suspended())return true;
+    const auto& Fit=V->Selected;
+    FFogItemMenu M;
+    M.bHome=true;
+    M.Container=V->Ledger.Revision;
+    GrabCell=FIntPoint::ZeroValue;
+    const int Pick=Board.At(DropAt(Point));
+    if(BoardPage==PC->Page&&CellSide>0&&Board.Tiles.IsValidIndex(Pick))
+    {
+        M.Tile=Board.Tiles[Pick];
+        M.Index=V->Ledger.Shelves.IndexOfByKey(M.Tile);
+        M.Place=EPlace::Locker;
+    }
+    if(!M.Open())for(const auto& Hit:Buttons)
+    {
+        if(Hit.Key!=EKeys::F7&&Hit.Key!=EKeys::F9)continue;
+        const FVector2D D=Point-Hit.P;
+        if(D.X<0||D.Y<0||D.X>=Hit.Size.X||D.Y>=Hit.Size.Y)continue;
+        const int I=Hit.Index;
+        if(Hit.Key==EKeys::F7&&Fit.Pouches.IsValidIndex(I))
+        {
+            M.Place=EPlace::Pocket;
+            M.Tile=Fit.PocketGrid().Tiles[I];
+        }
+        else if(PC->Page==EFogPage::Loadout&&Hit.Key==EKeys::F9&&FMath::IsWithin(I,0,WearSlots)&&Fit.Rank[I])
+        {
+            M.Place=EPlace::Outfit;
+            M.Tile=FFogTile(Kind(I,Fit.Rank[I]),I,false,Fit.Details[I]);
+        }
+        else continue;
+        M.Index=I;break;
+    }
+    if(!M.Open()||!ItemValid(*PC,M))return true;
+    const int K=M.Tile.Kind;
+    const bool Shelf=M.Place==EPlace::Locker,Ready=M.Place==EPlace::Pocket;
+    auto Add=[&](EOp Op,EIcon Mark,const FString& Name,const FString& Tip=FString(),bool Valid=true)
+    {M.Lines.Add({Op,Mark,Name,Tip,Valid});};
+    Add(EOp::Inspect,EIcon::Eye,TEXT("查看详情"));
+    if(Shelf)
+    {
+        PC->Choice=M.Index;
+        if(IsGear(K)&&SlotOf(K)==Primary)
+        {
+            for(int Card=0;Card<2;++Card)
+            {
+                const int Slot=Fit.PrimaryAt(Card);
+                Add(Card?EOp::Second:EOp::First,EIcon::Target,
+                    Card?TEXT("装备至主武器 02"):TEXT("装备至主武器 01"),
+                    Fit.Rank[Slot]?TEXT("替换"):TEXT("空槽"));
+            }
+        }
+        else if(IsGear(K))Add(EOp::Equip,EIcon::Kit,Fit.Rank[SlotOf(K)]?TEXT("替换穿戴"):TEXT("穿戴"));
+        else if(K>=Device&&K<Gear)Add(EOp::Equip,EIcon::Kit,V->Module==K-Device?TEXT("卸下组件"):TEXT("装上组件"));
+        if(PocketItem(K))Add(EOp::MoveQuick,EIcon::Grid,Fit.Rank[Rig]?TEXT("移入胸挂"):TEXT("放入口袋"));
+        if(K<Device||IsPart(K)||FogWorks::Recycle(K)>=0)Add(EOp::Recipe,EIcon::Bench,TEXT("制造与回收"));
+    }
+    else if(!Fit.Borrowed())
+    {
+        if(!Ready&&M.Index==OtherPrimary)Add(EOp::Switch,EIcon::Target,TEXT("切换至此武器"));
+        Add(EOp::Stow,EIcon::Crate,TEXT("卸回仓库"));
+    }
+    if((Ready&&!Fit.Borrowed())||Shelf)
+    {
+        if(IsMag(K))
+        {
+            const int N=Rounds(K),Space=ClipSize(K)-N;
+            Add(EOp::Strip,EIcon::Down,TEXT("卸出子弹"),N?FString::Printf(TEXT("%d 发"),N):FString(TEXT("空匣")),N>0);
+            Add(EOp::Load,EIcon::Up,TEXT("压入子弹"),Space?FString::Printf(TEXT("余 %d 位"),Space):FString(TEXT("已满")),Space>0);
+        }
+        else if(IsBox(K))Add(EOp::Load,EIcon::Up,TEXT("压入匹配弹匣"));
+    }
+    if(IsPlate(K)||IsFitting(K)||IsLens(K)||(!Shelf&&IsGear(K)&&
+        (SlotOf(K)==Helmet||SlotOf(K)==Vest||SlotOf(K)==Primary)&&!Fit.Borrowed()))
+        Add(EOp::Service,EIcon::Bench,IsPlate(K)?TEXT("选择插板位置"):TEXT("查看装配"));
+    M.At.X=FMath::Clamp(Point.X+12+M.Width>Width-10?Point.X-M.Width-12:Point.X+12,10.,double(Width-M.Width-10));
+    M.At.Y=FMath::Clamp(Point.Y-17,10.,double(Height-M.Height()-10));
+    ItemMenu=MoveTemp(M);
+    if(PC->Runner())PC->Runner()->ItemCue(K);
+    return true;
 }
 
 bool ARidgeHUD::OpenItemMenu(ARidgeController* PC,FVector2D Point)
@@ -242,12 +338,84 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
     }
     const auto& Line=M.Lines[Row];
     if(!Line.Enabled)return;
-    if(PC->Fog()->Player().Activity==EFogActivity::Search&&M.Place!=EPlace::Cache&&Line.Op!=EOp::Inspect)return;
+    if(!M.bHome&&PC->Fog()->Player().Activity==EFogActivity::Search&&M.Place!=EPlace::Cache&&Line.Op!=EOp::Inspect)return;
     const auto Op=Line.Op;
     if(Op==EOp::Inspect)
     {
         M.Expanded=!M.Expanded;
         M.At.Y=FMath::Min(M.At.Y,double(Height-M.Height()-10));
+        return;
+    }
+    if(M.bHome)
+    {
+        auto* V=PC->Voyage();
+        const auto Pick=MoveTemp(M);M={};
+        const auto& T=Pick.Tile;
+        const int K=T.Kind,Index=Pick.Index;
+        const int Previous=V->Selected.Appearance();
+        PC->bItemInfo=false;
+        V->Report.Reset();
+        bool Changed=false;
+        switch(Op)
+        {
+        case EOp::Load:case EOp::Strip:
+            Changed=V->ChangeAmmo(T,Pick.Place==EPlace::Pocket,Op==EOp::Strip);break;
+        case EOp::MoveQuick:
+            if(V->Selected.Borrowed())V->Report=TEXT("救济套装不可混入个人物品。");
+            else Changed=V->AddSupply(K,Index);
+            break;
+        case EOp::Equip:case EOp::First:case EOp::Second:
+            if(IsGear(K))
+            {
+                const int Slot=Op==EOp::Equip?SlotOf(K):V->Selected.PrimaryAt(int(Op==EOp::Second));
+                Changed=V->Choose(Slot,GradeOf(K),Index);
+            }
+            else if(K>=Device&&K<Gear)
+            {
+                if(V->Selected.Borrowed())V->Report=TEXT("救济装不能搭配个人组件。");
+                else {V->Module=V->Module==K-Device?-1:K-Device;Changed=true;}
+            }
+            break;
+        case EOp::Switch:
+        {
+            auto Next=V->Selected;
+            Next.FlipPrimaries();Changed=V->SetFit(Next);break;
+        }
+        case EOp::Stow:
+            if(Pick.Place==EPlace::Pocket)
+            {
+                auto Next=V->Selected;Next.RemovePocket(Index);
+                Changed=V->SetFit(Next);
+            }
+            else Changed=V->Choose(Index,0);
+            if(Changed)V->Report=TEXT("已卸回仓库。");
+            break;
+        case EOp::Recipe:PC->Hotkey(EKeys::N);return;
+        case EOp::Service:
+            if(Pick.Place==EPlace::Outfit)
+            {
+                PC->Choice=FamilySlot(Index);
+                PC->bEditOther=Index==OtherPrimary;
+            }
+            PC->OpenService(K);return;
+        default:return;
+        }
+        if(Changed)
+        {
+            PC->ReservePick=INDEX_NONE;
+            if(PC->Page==EFogPage::Warehouse)
+            {
+                const auto* Match=V->Ledger.Shelves.FindByPredicate([&T](const auto& S){return S.Cell==T.Cell;});
+                PC->Choice=Match?V->Ledger.Shelves.IndexOfByKey(*Match):INDEX_NONE;
+            }
+            PC->SyncFitting();
+            if(auto* Ch=PC->Runner())
+            {
+                if(IsGear(K))Ch->GearCue(Previous);
+                else Ch->ItemCue(K,true);
+            }
+        }
+        else if(V->Report.IsEmpty())V->Report=TEXT("暂时无法操作，物品仍在原位。");
         return;
     }
     if(Op==EOp::Discard&&M.Place==EPlace::Outfit&&M.Index==Pack)
@@ -364,11 +532,12 @@ void ARidgeHUD::RenderItemMenu(ARidgeController* PC)
     M.At.Y=FMath::Clamp(M.At.Y,10.,double(Height-H-10));
     const float X=M.At.X,Y=M.At.Y;
     const int Hover=M.Row(CursorPos);
-    const auto& W=PC->Fog()->Player();
-    const bool Reading=W.Activity==EFogActivity::Search&&M.Place!=EPlace::Cache;
+    const auto* W=M.bHome?nullptr:&PC->Fog()->Player();
+    const bool Reading=W&&W->Activity==EFogActivity::Search&&M.Place!=EPlace::Cache;
+    const auto& Clothes=M.bHome?PC->Voyage()->Selected:W->Worn;
     const TCHAR* Source=M.Place==EPlace::Pack?TEXT("背包"):M.Place==EPlace::Vault?TEXT("保险"):
         M.Place==EPlace::Outfit?TEXT("穿戴"):M.Place==EPlace::Cache?TEXT("搜取"):
-        W.Worn.Rank[FogStore::Rig]?TEXT("胸挂"):TEXT("口袋");
+        M.Place==EPlace::Locker?TEXT("仓库"):Clothes.Rank[FogStore::Rig]?TEXT("胸挂"):TEXT("口袋");
     Panel(X-4,Y-1,D+8,H+8,Opacity(Dark,.35f));
     Panel(X-1,Y-1,D+2,H+2,Rule);
     Panel(X,Y,D,H,FogBlack);

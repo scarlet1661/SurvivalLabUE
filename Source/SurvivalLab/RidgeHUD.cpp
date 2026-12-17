@@ -73,9 +73,9 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
             return true;
         }
     if(auto* PC=Cast<ARidgeController>(PlayerOwner);PC&&
-       (PC->Page==EFogPage::Inventory||PC->Page==EFogPage::Transfer))
+       (PC->Page==EFogPage::Inventory||PC->Page==EFogPage::Transfer||PC->AtFittingDesk()))
     {
-        if(Context)return OpenItemMenu(PC,Point);
+        if(Context)return PC->AtFittingDesk()?OpenLockerMenu(PC,Point):OpenItemMenu(PC,Point);
         if(ItemMenu.Open()&&ItemMenuClick(PC,Point))return true;
     }
     if(Context)return true;
