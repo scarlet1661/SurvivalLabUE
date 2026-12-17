@@ -17,6 +17,12 @@ bool FFogEquipment::OwnsPair(const FFogLedger& Ledger)const
 float FFogRunner::WornMass()const
 {
     float Total=Worn.Load();
+    // The retainer and the working hand are outside the pocket grid. Count
+    // a held item only between the actual removal and insertion callbacks.
+    if(MagPass.bStored&&!MagPass.bDrawn&&MagPass.Was>=0&&!MagPass.bInPouch)
+        Total+=FogStore::Mass(MagPass.Was);
+    if(MagPass.bDrawn&&!MagPass.bSeated)
+        Total+=FogStore::Mass(Activity==EFogActivity::PackRounds?Pressing.Mag.Kind:MagPass.Source);
     for(int Slot:{FogStore::Primary,FogStore::OtherPrimary})
     {
         const int K=MountedSupply(Slot);

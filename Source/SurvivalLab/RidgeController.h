@@ -187,6 +187,7 @@ public:
     void FieldKitBench();
     void FallenBench();
     void HandsBench();
+    void AmmoBench();
     bool PackCaseForBench();
     TWeakObjectPtr<class UStaticMeshComponent> KitWall;
     TWeakObjectPtr<class UStaticMeshComponent> KitBlock;
@@ -342,6 +343,7 @@ public:
     FIntPoint GrabCell=FIntPoint::ZeroValue;
     bool bTurnTile=false;
     bool BeginDrag(ARidgeController* PC,FVector2D Point);
+    bool PackDrag(ARidgeController* PC,FVector2D Point,bool Preview);
     void ReleaseDrag(ARidgeController* PC,FVector2D Point);
     void CancelDrag(){DragSearch=DragIndex=DragQuick=DragWear=DragKind=INDEX_NONE;DragSpec={};}
     int32 DropAt(FVector2D Point)const;

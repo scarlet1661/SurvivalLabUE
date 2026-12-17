@@ -448,16 +448,18 @@ void ARidgeController::TickActor(float Dt,ELevelTick Kind,FActorTickFunction& Fn
     // PlayerTick can be skipped while a local menu pauses the world. UI audio
     // and its subtitle clock both continue through that pause.
     if(Page==EFogPage::Watch&&IsLocalController()&&!bChangingWorld)TickPlayback();
-    // Only the search clock runs under the solo inventory pause. Never tick the
+    // Only explicit inventory actions run under the solo inventory pause. Never tick the
     // whole raid from here (damage, AI, departure and other actions stay paused).
-    if(Page==EFogPage::Transfer&&IsLocalController()&&!bChangingWorld)
+    if((Page==EFogPage::Transfer||Page==EFogPage::Inventory||Page==EFogPage::Service)&&IsLocalController()&&!bChangingWorld)
     {
         const double Now=GetWorld()->GetRealTimeSeconds();
         if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().bEnded&&!Run->R().Runners.IsEmpty())
         {
             auto& W=Run->Player();
-            if(W.Activity==EFogActivity::Search&&W.ActivityNode==SearchId)
+            if(W.Activity==EFogActivity::Search&&Page==EFogPage::Transfer&&W.ActivityNode==SearchId)
                 Run->ProgressSearch(W,FMath::Max(0.,Now-LastSearchTick));
+            else if(W.Activity==EFogActivity::PackRounds&&!W.Pressing.bAuto)
+                Run->ProgressPacking(W,FMath::Max(0.,Now-LastSearchTick));
         }
         LastSearchTick=Now;
     }

@@ -10,7 +10,7 @@ class AFogRun;
 class ARidgeCharacter;
 class ARidgeRivalController;
 enum class EFogPage : uint8 { Field, Depot, Warehouse, District, Inventory, Pause, Resolve, Confirm, Instructions, Contracts, Workshop, Transfer, Settings, SellConfirm, ExitGame, LinePlan, Loadout, Market, Bench, Health, Watch, Fabricate, Service, FieldOrders };
-enum class EFogActivity : uint8 { None, Search, Mend, Charge, Transcribe, SwitchPrimary };
+enum class EFogActivity : uint8 { None, Search, Mend, Charge, Transcribe, SwitchPrimary, PackRounds };
 enum class EFogOutcome : uint8 { Active, Evacuated, Lost, Expired, Abandoned };
 namespace Fog
 {
@@ -239,8 +239,49 @@ struct FFogCountView
     bool Unknown(float Now,int32 Loaded)const{return Loaded>0&&Now<UncertainUntil;}
 };
 
+struct FFogMagPass
+{
+    // Before stow this is a reservation. After draw Source is in hand and
+    // cannot be taken from the rig a second time.
+    TArray<int32> Stock,Cells;
+    int32 Was=-1,Source=-1,Take=-1,FromCell=-1,SpareCell=-1;
+    bool bLoan=false,bStored=false,bInPouch=false,bDrawn=false,bSeated=false;
+    bool KeepsOld()const{return Was>=0&&!bLoan;}
+};
+
+struct FFogPacking
+{
+    float Start=.4f,Cadence=.335f,End=.41f;
+    FFogTile Mag;
+    TArray<FFogTile> Packets;
+    int32 Done=0,Goal=0,Style=INDEX_NONE;
+    bool bAuto=false,bMounted=false,bBagSource=false,bBagTarget=false;
+    static constexpr int32 ScoopSize=3;
+    static constexpr float PocketTime=.66f;
+    float BeatLength(int32 N)const
+    {
+        if(!bAuto)return Cadence;
+        const float Load=float(FogStore::Rounds(Mag.Kind)-Done+N+1)/FogStore::ClipSize(Mag.Kind);
+        const bool Last=N+1==Goal;
+        // The first piece needs aligning, the middle piece slides into place,
+        // and the final seating stroke slows down as resistance increases.
+        return .333f+(.069f*Load*Load)+(N%ScoopSize==0?.094f:N%ScoopSize==1?0.f:.049f)
+            +.019f*FMath::Sin(1.79f*N)+(Last?.105f:0.f);
+    }
+    float BeginBeat(int32 N)const
+    {
+        float At=Start;
+        for(int I=0;I<N;++I)At+=BeatLength(I);
+        return At+(bAuto?N/ScoopSize*PocketTime:0.f);
+    }
+    float Duration()const{return Goal?BeginBeat(Goal-1)+BeatLength(Goal-1)+End:0.f;}
+    FString Prompt()const;
+};
+
 struct FFogRunner
 {
+    FFogPacking Pressing;
+    FFogMagPass MagPass;
     FFogCountView CountView,OtherCountView;
     TWeakObjectPtr<ARidgeCharacter> Body;
     TWeakObjectPtr<ARidgeRivalController> Pilot;
@@ -322,6 +363,8 @@ struct FFogRunner
     int32 QuickCareSite()const;
     void ClearAction()
     {
+        if(Activity==EFogActivity::PackRounds)Pressing={};
+        if(Activity==EFogActivity::PackRounds||Activity==EFogActivity::Charge)MagPass={};
         Activity=EFogActivity::None;ActivityLeft=ActivityTime=0;ActivityNode=-1;
         DressingSite=DressingItem=DressingIndex=DressingCell=INDEX_NONE;bFromPocket=bExternal=false;
     }

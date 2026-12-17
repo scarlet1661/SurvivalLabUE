@@ -24,12 +24,24 @@ def blend(t, a, b):
 def finger(s, tag, index, point, tube, piping, creases):
     # Curve by arc length so the index and little finger follow their own
     # glove patterns. The softer shapes support the object from underneath.
-    for action in ('Grip', 'Cup'):
+    for action in ('Grip', 'Cup', 'Cradle', 'Gather', 'ThumbPress'):
         if action == 'Grip':
             a, b, c = ((22, 68, 112) if index == 3 else
                        (39 + 3*(2-index), 105 + 3*(2-index), 153 + 2*(2-index)))
-        else:
+        elif action == 'Cup':
             a, b, c = (15 + 2*(3-index), 56 + 4*(3-index), 96 + 4*(3-index))
+        elif action == 'Cradle':
+            # Independent supporting hand. The index wraps around the side
+            # with the other digits, rather than remaining on the trigger.
+            a, b, c = [(32, 91, 146), (30, 92, 162), (29, 94, 168), (30, 93, 164)][index]
+        else:
+            # Curl the distal joints back under the palm. With a shrinking
+            # load the little finger closes first, then the index feeds it.
+            a, b, c = [(73, 132, 202), (65, 139, 214), (61, 143, 215), (53, 134, 205)][index]
+            if action == 'ThumbPress':
+                a += 3 if index < 2 else 6
+                b += 7 if index == 3 else 4
+                c += 8 if index == 3 else 5
         key = action + '_' + tag
 
         def angle(t):
@@ -59,13 +71,20 @@ def finger(s, tag, index, point, tube, piping, creases):
 
 def thumb(s, tag, rest, body, seam):
     # The thumb opposes the fingers instead of following the finger curl.
-    for action, bend, roll in [('Grip', 42, 19), ('Cup', 20, -14)]:
+    for action, bend, roll in [('Grip', 42, 19), ('Cup', 20, -14), ('Cradle', -31, 17),
+                               ('Gather', 7, -49), ('ThumbPress', 54, -18)]:
+        def sweep(t):
+            # Keep the supporting thumb alongside the case at the proximal joint.
+            if action == 'Cradle':
+                return .97*blend(t,0.,1.0)+.03*blend(t,0.,4.8)
+            return blend(t,0.,6.9)
+
         def path(i):
-            weight = blend(i, 0, 6.9)
+            weight = sweep(i)
             turn = Matrix.Rotation(radians(-s*bend*weight),3,'X') @ Matrix.Rotation(radians(roll*weight),3,'Y')
             position = Vector(rest[0])
             for j in range(1,i+1):
-                w = blend(j-.5,0,6.9)
+                w = sweep(j-.5)
                 q = Matrix.Rotation(radians(-s*bend*w),3,'X') @ Matrix.Rotation(radians(roll*w),3,'Y')
                 position += q @ (Vector(rest[j])-Vector(rest[j-1]))
             return turn, position-turn @ Vector(rest[i])

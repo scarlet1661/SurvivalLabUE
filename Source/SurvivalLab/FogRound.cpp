@@ -105,6 +105,7 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
     const bool Walkable=Body->GetCharacterMovement()->IsMovingOnGround()&&!Body->Transit.IsBusy();
     if(Walkable)Who.LastSafe=Here;
     if(Who.Activity==EFogActivity::Search)ProgressSearch(Who,Dt);
+    else if(Who.Activity==EFogActivity::PackRounds)ProgressPacking(Who,Dt);
     else if(Who.Activity!=EFogActivity::None)
     {
         Who.ActivityLeft-=Dt;
@@ -117,15 +118,18 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
             if(Who.ActivityLeft<=0.f)Phase=-1.f;
         }
         if(Who.Activity==EFogActivity::Charge)
-            Body->Pose.ReloadPhase=FMath::Clamp(1.f-Who.ActivityLeft/Who.ActivityTime,0.f,1.f);
+        {
+            const float T=FMath::Clamp(1.f-Who.ActivityLeft/Who.ActivityTime,0.f,1.f);
+            if(!StepSwap(Who,Who.MagPass.Was>=0?T:.49f+.51f*T))
+            {Abort(Who);Notify(Who.Id,TEXT("备用匣已移动，换匣取消。"));return;}
+        }
         if(Who.Activity==EFogActivity::Transcribe){WriteNote(Walkable);return;}
         if(Who.ActivityLeft<=0)
         {
             if(Who.Activity==EFogActivity::Charge)
             {
                 Body->Pose.ReloadPhase=-1.f;
-                if(LoadMag(Who)){ApplyCargo(Who);Body->Cue(TEXT("grip"),.34f);}
-                else Notify(Who.Id,TEXT("所选备用匣已移动，请重新选择。"));
+                Body->IncomingMagazine=Body->WornMagazine;
             }
             if(Who.Activity==EFogActivity::Mend)FinishCare(Who);
             Who.ClearAction();

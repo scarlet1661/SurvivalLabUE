@@ -87,7 +87,15 @@ public:
     bool LoadMag(FFogRunner& Who);
     bool SelectPrimary(bool FromMenu);
     void ExchangePrimaries(FFogRunner& Who);
-    bool FillMag(FFogRunner& Who);
+    void Reload(FFogRunner& Who);
+    void Abort(FFogRunner& Who);
+    bool FillMag(FFogRunner& Who,int32 Pocket=INDEX_NONE,int32 Bag=INDEX_NONE);
+    bool BeginPacking(FFogRunner& W,bool Auto,int32 Target=INDEX_NONE,int32 Source=INDEX_NONE,
+        bool BagTarget=false,bool BagSource=false);
+    void ProgressPacking(FFogRunner& W,float Dt);
+    bool PrepareSwap(FFogRunner& W,int Index);
+    bool StepSwap(FFogRunner& W,float Phase);
+    void RestoreSwap(FFogRunner& W);
     bool ReadyAmmo(FFogRunner& Who,int32 K,int32 Pocket=INDEX_NONE);
     bool SortBag(FFogRunner& Who);
     bool FitBag(const FFogRunner& Who,FFogGrid& Grid,bool Sort=false)const;
@@ -171,7 +179,7 @@ private:
     AFogPoint* PlaceDrop(FFogCache& Cache);
     void FinishSearch(FFogRunner& Who,int32 Single=-1);
     void Stamp(FFogRunner& Who,const FFogCache& Cache);
-    void Abort(FFogRunner& Who);
+
     void Notify(int32 Id,const FString& Text);
     void TickRound(float Dt);
     void TickRunner(FFogRunner& Who,float Dt);

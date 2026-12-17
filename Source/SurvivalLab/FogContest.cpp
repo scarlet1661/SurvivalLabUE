@@ -235,7 +235,7 @@ void AFogRun::Pulse(int32 Id)
     if(!Who.IsActive()||!Body||Who.Activity!=EFogActivity::None||Who.NextSignal>S.Elapsed||Who.RushUntil>S.Elapsed||
         Body->Transit.IsClimb()||!Body->Pack()||!Body->Pack()->bScanner)return;
     if(Who.Charge<=0){Action(Id,EFogActivity::Charge);return;}
-    if(!Id&&(Body->Pose.SwitchHands>.05f||Body->Pose.Carry<.5f))return;
+    if(!Id&&(Body->Pose.SwitchHands>.05f||Body->Pose.Carry<.5f||Body->Pose.Sling>.05f))return;
 
     // The view only selects a destination. Animation supplies the one origin
     // used for travel, collision, visible trails and observer playback.
@@ -315,7 +315,7 @@ void AFogRun::Tag(int32 Victim,int32 From,EFogZone Zone,int32 Family,int32 Ratin
     if(Result.Damage>0)Target.Condition.LastSource=From;
     Target.Link=FMath::Max(0.f,Target.Link-Result.Damage);
     Target.LastHit=S.Elapsed;
-    if(Target.Activity==EFogActivity::Mend||Target.Activity==EFogActivity::Search||Target.Activity==EFogActivity::Transcribe)Abort(Target);
+    if(Target.Activity==EFogActivity::PackRounds||Target.Activity==EFogActivity::Mend||Target.Activity==EFogActivity::Search||Target.Activity==EFogActivity::Transcribe)Abort(Target);
     if(From==0){++S.Hits;S.LastTag=S.Elapsed;if(Local&&Local->DebugField())Author.Body->Cue(TEXT("snap"),.37f,1.48f);}
     else ++S.AIHits;
     if(Victim==0)

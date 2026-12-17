@@ -56,6 +56,19 @@ void ARidgeHUD::Box(float X,float Y,float W,float H,const FString& Text,FKey Key
 bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
 {
     const FVector2D Point((X-Left)/Scale,(Y-Top)/Scale);
+    if(auto* OwnerPC=Cast<ARidgeController>(PlayerOwner);OwnerPC&&
+        (OwnerPC->Page==EFogPage::Inventory||OwnerPC->Page==EFogPage::Transfer||OwnerPC->Page==EFogPage::Service))
+        if(auto* Session=OwnerPC->Fog();Session&&Session->bReady&&!Session->R().Runners.IsEmpty()&&
+            Session->Player().Activity==EFogActivity::PackRounds)
+        {
+            for(const auto& Button:Buttons)
+            {
+                if(Button.Key!=EKeys::Tab&&Button.Key!=EKeys::G&&Button.Key!=EKeys::Escape)continue;
+                const auto D=Point-Button.P;
+                if(D.X>=0&&D.Y>=0&&D.X<Button.Size.X&&D.Y<Button.Size.Y){OwnerPC->FogKey(Button.Key);return true;}
+            }
+            return true;
+        }
     if(auto* PC=Cast<ARidgeController>(PlayerOwner);PC&&BeginDrag(PC,Point))
     {
         if(Context){CancelDrag();PC->bItemInfo=true;}
@@ -195,6 +208,19 @@ void ARidgeHUD::DrawHUD()
     else if(PC->bBag)BagView(PC,Ch);
     else if(PC->bMenu||PC->bHelp)Guide(PC,Ch);
     else {InField(PC,Ch);if(Ch->View!=ERidgeCamera::Front||!Ch->bClose)EnterFog(PC);}
+    if(PC->Page==EFogPage::Inventory||PC->Page==EFogPage::Transfer||PC->Page==EFogPage::Service)
+    {
+        if(auto* Match=PC->Fog();Match&&Match->bReady&&!Match->R().Runners.IsEmpty()&&
+            Match->Player().Activity==EFogActivity::PackRounds)
+        {
+            const auto& Job=Match->Player();
+            const float CX=Width*.5f-Left,CY=Height*.5f+329-Top;
+            Panel(CX-158,CY-17,316,34,FogStyle::Carbon);
+            Type(Job.Pressing.Prompt(),CX-156,CY-1,312,17,FogStyle::Paper,FogStyle::Heavy,.5f);
+            Meter(CX-158,CY+15,316,2,1-Job.ActivityLeft/Job.ActivityTime,FogStyle::Brass);
+            return;
+        }
+    }
     if(PC->MessageEnd<=GetWorld()->GetRealTimeSeconds()||PC->bHelp||PC->bMenu||PC->Message.IsEmpty())return;
     const auto* Run=PC->Fog();
     if(PC->Page==EFogPage::Field&&Run&&Run->bReady&&Run->Player().Exit>=0)return;

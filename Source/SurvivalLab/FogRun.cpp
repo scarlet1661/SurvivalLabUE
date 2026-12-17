@@ -489,6 +489,7 @@ void AFogRun::SendHome(bool Keep)
         {
             if(!Who.IsActive()||!Who.Body.IsValid())continue;
             auto* Body=Who.Body.Get();
+            if(Who.Activity==EFogActivity::Charge||Who.Activity==EFogActivity::PackRounds)Abort(Who);
             auto* Carry=Body->Pack();
             if(Body->GetCharacterMovement()->IsMovingOnGround()&&!Body->Transit.IsBusy())Who.LastSafe=Body->FootPoint();
             Who.Gear=Carry->Items;Who.bLeft=Carry->bLeftHand;Who.bEquipped=Carry->bScanner;

@@ -85,8 +85,47 @@ int32 ARidgeHUD::WearSlotAt(FVector2D Point,int32 Kind)const
     }
     return INDEX_NONE;
 }
+// A loose packet can meet a real magazine in either of the player's two
+// containers. Use the raw hit cell (including the bottom half of a long slot).
+bool ARidgeHUD::PackDrag(ARidgeController* PC,FVector2D Point,bool Preview)
+{
+    using namespace FogStore;
+    if(!PC||BoardPage!=PC->Page||(PC->Page!=EFogPage::Inventory&&PC->Page!=EFogPage::Transfer)||
+        DragSearch>=0||DragWear>=0||(DragIndex<0&&DragQuick<0))return false;
+    auto* Run=PC->Fog();
+    if(!Run||!Run->bReady||Run->R().bEnded||Run->R().Runners.IsEmpty())return false;
+    auto& W=Run->Player();
+    if(W.Activity!=EFogActivity::None||Board.Tiles!=W.Layout)return false;
+    const bool FromBag=DragIndex>=0;
+    const int Source=FromBag?DragIndex:DragQuick;
+    const auto Ready=W.Worn.PocketGrid();
+    const auto& Sources=FromBag?Board.Tiles:Ready.Tiles;
+    if(!Sources.IsValidIndex(Source)||!IsBox(Sources[Source].Kind)||
+        (FromBag?PC->BagPick!=Source:PC->ReservePick!=Source||DragKind!=Sources[Source].Kind))return false;
+    const int Pocket=PocketCellAt(Point);
+    const bool IntoBag=Pocket<0;
+    const auto& Grid=IntoBag?Board:Ready;
+    const int Index=Grid.At(IntoBag?DropAt(Point):Pocket);
+    if(!Grid.Tiles.IsValidIndex(Index)||!IsMag(Grid.Tiles[Index].Kind))return false;
+    const auto& End=Grid.Tiles[Index];
+    const bool Accept=CanTopUp(End.Kind,Sources[Source].Kind);
+    if(Preview)
+    {
+        const float D=IntoBag?CellSide:QuickSide;
+        const auto Start=IntoBag?BoardAt+D*FVector2D(End.Cell%Grid.Width,End.Cell/Grid.Width):PocketSites[End.Cell];
+        const auto Dim=Shape(End.Kind,End.bTurned);
+        const auto Ink=Accept?FogStyle::Moss:FogStyle::Alert;
+        Panel(Start.X,Start.Y,Dim.X*D,Dim.Y*D,FogStyle::Opacity(Ink,.46f));
+        Type(Accept?TEXT("压弹"):TEXT("×"),Start.X,Start.Y+D*Dim.Y*.5,D*Dim.X,14,FogStyle::Ivory,FogStyle::Heavy,.5f);
+    }
+    else if(!Accept)PC->Notice(Rounds(End.Kind)==ClipSize(End.Kind)?TEXT("弹匣已满。"):TEXT("弹种不同，无法混装。"));
+    else if(Run->BeginPacking(W,false,Index,Source,IntoBag,FromBag))PC->PickRow(INDEX_NONE);
+    return true;
+}
+
 void ARidgeHUD::ReleaseDrag(ARidgeController* PC,FVector2D Point)
 {
+    if(PackDrag(PC,Point,false)){CancelDrag();return;}
     if(PC&&PC->Page==EFogPage::Transfer&&ReleaseSearch(PC,Point)){CancelDrag();return;}
     const int Item=DragIndex,Quick=DragQuick,Wear=DragWear,SourceKind=DragKind;
     const FFogSpec SourceSpec=DragSpec;
@@ -297,7 +336,7 @@ void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float
     if(PC->Page==EFogPage::Transfer)return;
     if(Interactive&&(Grid.Tiles.IsValidIndex(DragIndex)||DragQuick!=INDEX_NONE||DragWear!=INDEX_NONE))
     {
-        if(OverQuick(CursorPos))return;
+        if(OverQuick(CursorPos)||PackDrag(PC,CursorPos,true))return;
         FFogTile T(DragIndex==INDEX_NONE?DragKind:Grid.Tiles[DragIndex].Kind,DropAt(CursorPos),bTurnTile);
         const auto Dim=FogStore::Shape(T.Kind,T.bTurned);
         if(const int At=SafeCellAt(CursorPos);At!=INDEX_NONE)

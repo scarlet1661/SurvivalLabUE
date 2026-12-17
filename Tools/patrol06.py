@@ -82,7 +82,7 @@ def export(key,pieces):
         moved=sum((a.co-b.co).length>.08 for a,b in zip(keys['Basis'].data,keys['Blink'].data))
         assert moved>1200 and keys['Blink'].value==0,moved
         print('LIDS',moved,flush=True)
-        for channel in ('Grip_L','Grip_R','Cup_L','Cup_R'):
+        for channel in ('Grip_L','Grip_R','Cup_L','Cup_R','Gather_L','Gather_R','ThumbPress_L','ThumbPress_R','Cradle_L','Cradle_R'):
             shape=keys[channel]
             edits=[a.co for a,b in zip(keys['Basis'].data,shape.data) if (a.co-b.co).length>.05]
             assert 760<len(edits)<1100 and shape.value==0,(channel,len(edits),shape.value)

@@ -1,0 +1,257 @@
+#include "FogRun.h"
+#include "RidgeCharacter.h"
+#include "RidgeController.h"
+#include "RidgeSession.h"
+#include "GameFramework/CharacterMovementComponent.h"
+
+namespace
+{
+    using namespace FogStore;
+
+    // Keep the physical cell and the expected payload. Two empty shells in
+    // the same carrier must stay distinguishable after a packet disappears.
+    int PocketIndex(const FFogEquipment& Carrier,const FFogTile& Unit)
+    {
+        const int I=Carrier.PocketCells.IndexOfByKey(Unit.Cell);
+        return Carrier.Pouches.IsValidIndex(I)&&Carrier.Pouches[I]==Unit.Kind?I:INDEX_NONE;
+    }
+
+    bool Contains(const FFogRunner& W,const FFogTile& Unit,bool Bag)
+    {
+        return Bag?W.Layout.Contains(Unit)&&W.Spares.Contains(Unit.Kind):PocketIndex(W.Worn,Unit)>=0;
+    }
+
+    void Replace(FFogRunner& W,FFogTile& Unit,int Next,bool Bag)
+    {
+        if(Bag)
+        {
+            const int Tile=W.Layout.IndexOfByKey(Unit);
+            const int Stock=W.Spares.IndexOfByKey(Unit.Kind);
+            check(Tile>=0&&Stock>=0);
+            if(Next<0){W.Layout.RemoveAt(Tile);W.Spares.RemoveAt(Stock);}
+            else W.Layout[Tile].Kind=W.Spares[Stock]=Next;
+        }
+        else
+        {
+            const int I=PocketIndex(W.Worn,Unit);
+            check(I>=0);
+            if(Next<0)W.Worn.RemovePocket(I);
+            else W.Worn.Pouches[I]=Next;
+        }
+        Unit.Kind=Next;
+    }
+
+    bool Deposit(FFogRunner& W)
+    {
+        auto& Job=W.Pressing;
+        const bool InHand=Job.bAuto&&W.MagPass.bDrawn&&!W.MagPass.bSeated;
+        if(!Job.Packets.Num()||!Contains(W,Job.Packets[0],Job.bBagSource)||
+            (Job.bAuto?!InHand:!Contains(W,Job.Mag,Job.bBagTarget)))return false;
+        int Target=Job.Mag.Kind,Source=Job.Packets[0].Kind;
+        if(!Feed(Target,Source))return false;
+        if(Job.bBagTarget&&!Job.bBagSource&&W.Body->Pack()->Kg()+
+            Mass(Target)-Mass(Job.Mag.Kind)>W.Body->Pack()->MaxKg+.0001f)return false;
+        // Both references were validated before either side changed. Re-find
+        // the packet by cell so removing its entry never points at its twin.
+        if(InHand)
+        {
+            Job.Mag.Kind=Target;
+            if(Source<0&&W.MagPass.Take>=0&&PocketIndex(W.Worn,Job.Packets[0])<W.MagPass.Take)
+                --W.MagPass.Take;
+        }
+        else Replace(W,Job.Mag,Target,Job.bBagTarget);
+        Replace(W,Job.Packets[0],Source,Job.bBagSource);
+        if(Source<0)Job.Packets.RemoveAt(0);
+        ++Job.Done;
+        return true;
+    }
+}
+
+FString FFogPacking::Prompt()const
+{
+    return FString::Printf(TEXT("%s    %d / %d    ·    F  停止"),
+        bAuto&&Done==Goal?TEXT("装回弹匣"):TEXT("压弹"),FogStore::Rounds(Mag.Kind),FogStore::ClipSize(Mag.Kind));
+}
+
+void AFogRun::Reload(FFogRunner& W)
+{
+    if(W.Activity!=EFogActivity::None||!W.IsActive())return;
+    if(!W.bEquipped||W.Charge>0||W.ReadyMag()>=0)
+    {
+        if(W.NextSupply>=0&&!W.Worn.Pouches.Contains(W.NextSupply))W.NextSupply=INDEX_NONE;
+        Action(W.Id,EFogActivity::Charge);
+        return;
+    }
+    BeginPacking(W,true);
+}
+
+bool AFogRun::FillMag(FFogRunner& W,int32 Pocket,int32 Bag)
+{
+    using namespace FogStore;
+    const auto Ready=W.Worn.PocketGrid();
+    const bool OnBelt=Ready.Tiles.IsValidIndex(Pocket);
+    const auto& Self=OnBelt?Ready.Tiles:W.Layout;
+    const int Pick=OnBelt?Pocket:Bag;
+    if(Self.IsValidIndex(Pick))
+    {
+        const int K=Self[Pick].Kind;
+        const bool Packet=IsBox(K);
+        if(Packet||IsMag(K))
+        {
+            for(bool InBag:{!OnBelt,OnBelt})
+            {
+                const auto& Others=InBag?W.Layout:Ready.Tiles;
+                if(!Others.ContainsByPredicate([&](const FFogTile& T)
+                   {return Packet?CanTopUp(T.Kind,K):CanTopUp(K,T.Kind);}))continue;
+                return Packet?BeginPacking(W,false,INDEX_NONE,Pick,InBag,!OnBelt):
+                    BeginPacking(W,false,Pick,INDEX_NONE,!OnBelt,InBag);
+            }
+            Notify(W.Id,TEXT("没有匹配的未满弹匣或散弹。"));
+            return false;
+        }
+    }
+    return BeginPacking(W,false);
+}
+
+bool AFogRun::BeginPacking(FFogRunner& W,bool Auto,int32 Target,int32 Source,bool BagTarget,bool BagSource)
+{
+    using namespace FogStore;
+    auto* Ch=W.Body.Get();
+    if(!HasAuthority()||!bReady||R().bEnded||!W.IsActive()||W.Activity!=EFogActivity::None||
+        !Ch||!Ch->Pack()||Ch->Transit.IsBusy()||W.RushUntil>R().Elapsed)return false;
+    if(Auto&&(!W.bEquipped||W.Charge||W.ReadyMag()>=0||BagSource||BagTarget))return false;
+    if(Auto&&(!Ch->GetCharacterMovement()->IsMovingOnGround()||Ch->GetVelocity().Size2D()>280.f))
+    {Notify(W.Id,TEXT("停下冲刺后再压弹。"));return false;}
+
+    const auto Grid=W.Worn.PocketGrid();
+    if(Grid.Tiles.Num()!=W.Worn.Pouches.Num())return false;
+    const auto& Mags=BagTarget?W.Layout:Grid.Tiles;
+    const auto& Loose=BagSource?W.Layout:Grid.Tiles;
+    if((Target>=0&&!Mags.IsValidIndex(Target))||(Source>=0&&!Loose.IsValidIndex(Source)))return false;
+    FFogPacking Job;
+    Job.bAuto=Auto;Job.bBagTarget=BagTarget;Job.bBagSource=BagSource;
+    auto Plan=[&](FFogTile Shell)
+    {
+        int K=Shell.Kind;
+        if(!IsMag(K)||Rounds(K)>=ClipSize(K)||!Shell.State.Plain())return false;
+        for(int I=0;I<Loose.Num();++I)
+        {
+            if(Source>=0&&I!=Source)continue;
+            int AmmoId=Loose[I].Kind;
+            if(!CanTopUp(K,AmmoId)||!Loose[I].State.Plain())continue;
+            Job.Packets.Add(Loose[I]);
+            Job.Goal+=Feed(K,AmmoId,WideSize);
+            if(Rounds(K)>=ClipSize(K))break;
+        }
+        if(!Job.Goal)return false;
+        Job.Mag=Shell;
+        Job.Style=MagazineStyle(K);
+        return true;
+    };
+    for(int I=0;I<Mags.Num();++I)
+        if((Target<0||I==Target)&&Plan(Mags[I]))break;
+    // A physical empty magazine in the weapon can be reused. The free loan
+    // must never consume a player's ammunition or mint an owned magazine.
+    if(!Job.Goal&&Auto&&W.bMagazine&&!W.bLoanMagazine)
+        Job.bMounted=Plan({W.MountedSupply(Primary),INDEX_NONE});
+    if(!Job.Goal)
+    {
+        Notify(W.Id,Auto?TEXT("口袋或胸挂需要空弹匣和散弹。"):TEXT("需要未满的弹匣与匹配的散弹。"));
+        return false;
+    }
+    W.Worn.PocketCells.Reset();
+    for(const auto& T:Grid.Tiles)W.Worn.PocketCells.Add(T.Cell);
+    if(Auto)
+    {
+        const int Id=Job.bMounted?INDEX_NONE:PocketIndex(W.Worn,Job.Mag);
+        if(!PrepareSwap(W,Id))return false;
+        Job.Start=W.bMagazine?2.09f:1.31f;
+        Job.End=1.44f;
+    }
+    W.Pressing=MoveTemp(Job);
+    W.Activity=EFogActivity::PackRounds;
+    W.NextSupply=INDEX_NONE;
+    W.ActivityLeft=W.ActivityTime=W.Pressing.Duration();
+    if(Auto)Ch->Pose.ExchangeNew=W.Pressing.Style;
+    Ch->Pose.PackStyle=Auto?W.Pressing.Style:INDEX_NONE;
+    Ch->Pose.PressBeat=0;
+    Ch->bReturningMagazine=false;
+    Ch->Pose.ReloadPhase=-1.f;
+    Ch->Cue(TEXT("links"),.27f);
+    if(!W.Id&&Local)Local->MessageEnd=0;
+    return true;
+}
+
+void AFogRun::ProgressPacking(FFogRunner& W,float Dt)
+{
+    if(W.Activity!=EFogActivity::PackRounds)return;
+    auto& Job=W.Pressing;
+    auto* Ch=W.Body.Get();
+    if(!Ch||!W.IsActive()||!Ch->Pack()||Ch->Transit.IsBusy()||Ch->GetVelocity().Size2D()>280.f||
+        !Ch->GetCharacterMovement()->IsMovingOnGround()||(Job.bAuto&&!W.bEquipped))
+    {Abort(W);return;}
+    W.ActivityLeft=FMath::Max(0.f,W.ActivityLeft-Dt);
+    const float Elapsed=W.ActivityTime-W.ActivityLeft;
+    if(Job.bAuto)
+    {
+        const bool Loaded=W.MagPass.Was>=0;
+        // Wait at the webbing until the rifle is on its sling. The empty
+        // supporting hand then crosses to the reserved second pocket.
+        const float Stow=Loaded?FMath::Min(.525f,Elapsed*.536f):.525f;
+        const float Draw=FMath::SmoothStep(Loaded?1.32f:.41f,Job.Start-.39f,Elapsed);
+        const float Retrieve=Stow+.163f*Draw;
+        const float Finish=.688f+.312f*(1.f-FMath::SmoothStep(.005f,.61f,W.ActivityLeft));
+        const float Phase=W.ActivityLeft<=Job.End?Finish:Retrieve;
+        if(!StepSwap(W,Phase))
+        {
+            Abort(W);Notify(W.Id,TEXT("备用匣已移动，操作停止。"));return;
+        }
+    }
+    while(Job.Done<Job.Goal&&Elapsed+.00001f>=Job.BeginBeat(Job.Done)+Job.BeatLength(Job.Done))
+    {
+        if(!Deposit(W))
+        {
+            Abort(W);
+            Notify(W.Id,TEXT("物品位置或负重已变，已压入的子弹保留。"));
+            return;
+        }
+        ApplyCargo(W);
+        Ch->Cue(TEXT("grip"),.23f,1.13f+.044f*(Job.Done%4));
+    }
+    // Manual transfers stay in the paused grid and never move the live weapon.
+    if(!Job.bAuto){if(W.ActivityLeft<=0.f)Abort(W);return;}
+    auto& Pose=Ch->Pose;
+    const int32 Batch=Job.Done/FFogPacking::ScoopSize;
+    const float Begin=Job.Done>=Job.Goal?Elapsed:Job.BeginBeat(Job.Done);
+    const float Beat=Elapsed-Begin;
+    const float Before=Job.Done?FFogPacking::PocketTime:.71f;
+    const float Return=FMath::Clamp(1.f+Beat/Before,0.f,1.f);
+    Pose.PressBeat=Job.Done>=Job.Goal?-1.f:FMath::Clamp(Beat/Job.BeatLength(Job.Done),0.f,1.f);
+    Pose.InPalm=Return<.54f?0:FMath::Min(Job.Goal-Job.Done,FFogPacking::ScoopSize-(Job.Done%FFogPacking::ScoopSize));
+    const float BagReach=FMath::SmoothStep(.0f,.455f,Return)-FMath::SmoothStep(.54f,1.f,Return);
+    Pose.ReturnPocket=BagReach;
+    if(Job.Packets.Num())
+    {
+        const auto Slot=Job.Packets[0].Cell;
+        const int Deep=FogStore::DeepPockets(W.Worn.Rank[FogStore::Rig]);
+        const int Width=FogStore::PocketWidth(W.Worn.Rank[FogStore::Rig]);
+        Pose.AmmoReach=W.Worn.Rank[FogStore::Rig]?
+            FVector(23.,(Slot%Width-(Deep-1)*.5)*5.75+Pose.HandSide*6.8,-(Slot>=Width?7.:1.)):
+            FVector(16.,14.3*Pose.HandSide,-21.);
+    }
+    Pose.PressLoad=float(FogStore::Rounds(Job.Mag.Kind))/FogStore::ClipSize(Job.Mag.Kind);
+    // Shift the grip during the trip to the pouch, not on an individual deposit.
+    const float Shift=Batch-FMath::SmoothStep(.2f,.85f,1.f-Return);
+    Pose.BatchShift=FMath::Sin(Shift*1.84f+.42f);
+
+    const float Stow=W.MagPass.Was>=0?.99f:0.f;
+    Pose.bSeatAfterPack=Job.Done==Job.Goal&&W.ActivityLeft<.95f;
+    Pose.Sling=FMath::SmoothStep(Stow,Stow+.43f,Elapsed)*FMath::SmoothStep(.55f,1.01f,W.ActivityLeft);
+    // Let go after the sling has taken the weight. Hold the magazine up
+    // while the free hand takes the side grip again before lifting.
+    Pose.PressHand=FMath::SmoothStep(Job.Start-.60f,Job.Start-.04f,Elapsed)*FMath::SmoothStep(1.015f,1.37f,W.ActivityLeft);
+    Pose.PressHold=FMath::SmoothStep(Job.Start-.46f,Job.Start,Elapsed)*FMath::SmoothStep(.49f,.85f,W.ActivityLeft);
+    if(W.ActivityLeft>0.f)return;
+    Abort(W);
+    ApplyCargo(W);
+}

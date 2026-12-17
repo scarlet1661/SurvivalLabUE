@@ -5,6 +5,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/SkeletalMesh.h"
 #include "FogStorage.h"
+#include "FogRecord.h"
 
 #include "FogStockModels.h"
 #include "Sound/SoundWave.h"
@@ -321,28 +322,127 @@ void ARidgeCharacter::RefreshFieldProp()
     const auto* Bag=Pack();
     const bool Visible=(bPreviewPrimary||(bFieldRunner&&Bag&&Bag->bScanner&&Bag->Pieces(ERidgeItem::Scanner)>0))&&!Transit.IsClimb()&&!IsHidden();
     if(Visible!=LinkProp->IsVisible())LinkProp->SetVisibility(Visible,true);
-    const int Style=bPreviewPrimary?0:Pose.ReloadPhase>=.50f?IncomingMagazine:WornMagazine;
-    const bool Show=Visible&&MagazineModels.IsValidIndex(Style);
+    const float Phase=Pose.ReloadPhase;
+    const bool Passing=Phase>=0&&Phase<.90f;
+    const bool Stowed=Passing&&Phase>=.50f;
+    const int Style=bPreviewPrimary?0:Passing?Pose.ExchangeOld:WornMagazine;
+    const bool Show=Visible&&MagazineModels.IsValidIndex(Style)&&(!Stowed||Phase<.62f);
     if(MagazineProp&&Show!=MagazineProp->IsVisible())MagazineProp->SetVisibility(Show);
-    if(!Visible)return;
+    if(!Visible){ShowPacking(INDEX_NONE,FTransform::Identity);return;}
     const FTransform Frame=Pose.AccessoryTransform(GetMesh(),GetActorQuat());
     LinkProp->SetWorldTransform(Frame);
     if(Show&&MagazineProp)
     {
         if(MagazineProp->GetStaticMesh()!=MagazineModels[Style])MagazineProp->SetStaticMesh(MagazineModels[Style]);
-        MagazineProp->SetWorldTransform(Pose.MagazineTransform(GetMesh(),Frame));
+        const auto Place=Stowed?Pose.SlotFrame(GetMesh(),.505f):Pose.MagazineTransform(GetMesh(),Frame);
+        MagazineProp->SetWorldTransform(Place);
     }
+    // Never change the skin of the outgoing magazine in flight. The incoming
+    // one is its own mesh, visible in the actual pocket before the hand arrives.
+    const bool Take=Passing&&Phase>=.47f&&(!Pose.KeepPoint.Equals(Pose.TakePoint,.1)||Phase>=.62f);
+    const auto Feed=Take?(Phase<.62f?Pose.SlotFrame(GetMesh(),.61f):Pose.MagazineTransform(GetMesh(),Frame)):FTransform::Identity;
+    ShowPacking(Take?Pose.ExchangeNew:INDEX_NONE,Feed);
+}
+
+void ARidgeCharacter::ShowPacking(int32 Style,const FTransform& Feed)
+{
+    if(!MagazineModels.IsValidIndex(Style))
+    {
+        if(HandMagazine&&HandMagazine->IsVisible())HandMagazine->SetVisibility(false);
+        if(LooseUnit&&LooseUnit->IsVisible())LooseUnit->SetVisibility(false);
+        for(auto& Part:PalmUnits)Part->SetVisibility(false);
+        return;
+    }
+    if(!HandMagazine)
+    {
+        auto Create=[&]()
+        {
+            auto* Part=NewObject<UStaticMeshComponent>(this);
+            Part->SetupAttachment(GetRootComponent());
+            Part->SetMobility(EComponentMobility::Movable);
+            Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Part->SetGenerateOverlapEvents(false);
+            Part->SetCanEverAffectNavigation(false);
+            Part->SetVisibility(false);
+            Part->RegisterComponent();
+            return Part;
+        };
+        HandMagazine=Create();LooseUnit=Create();
+        LooseUnit->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/SM_HandSupply.SM_HandSupply")));
+        ensure(LooseUnit->GetStaticMesh());
+        for(int I=1;I<FFogPacking::ScoopSize;++I)
+        {
+            auto* Piece=Create();
+            Piece->SetStaticMesh(LooseUnit->GetStaticMesh());
+            PalmUnits.Add(Piece);
+        }
+    }
+    auto* Form=MagazineModels[Style].Get();
+    if(HandMagazine->GetStaticMesh()!=Form)HandMagazine->SetStaticMesh(Form);
+    HandMagazine->SetWorldTransform(Feed);
+    HandMagazine->SetVisibility(true);
+    const int Count=Pose.PressHand>.06f?Pose.InPalm:0;
+    LooseUnit->SetVisibility(Count>0);
+    for(int I=0;I<PalmUnits.Num();++I)PalmUnits[I]->SetVisibility(I+1<Count);
+    if(!Count)return;
+
+    const FName Wrist=Pose.HandSide>0?TEXT("Hand_R"):TEXT("Hand_L");
+    const auto& Ref=GetMesh()->GetSkinnedAsset()->GetRefSkeleton();
+    FQuat Rest=FQuat::Identity;
+    for(int I=Ref.FindBoneIndex(Wrist);I>=0;I=Ref.GetParentIndex(I))
+        Rest=Ref.GetRefBonePose()[I].GetRotation()*Rest;
+    auto Hand=GetMesh()->GetSocketTransform(Wrist);
+    Hand.SetRotation(Hand.GetRotation()*Rest.Inverse());
+    const auto Q=Feed.GetRotation();
+    const double Side=Pose.HandSide;
+    const float Along=Pose.FeedTravel();
+    const float Stroke=FMath::SmoothStep(.48f,.98f,Pose.PressBeat);
+    const FQuat Nest=Hand.GetRotation()*FRotator(-8,Side*172.f,0).Quaternion();
+    // Move the same top piece out from the palm and under the thumb.
+    // The other pieces shift one place in the glove without duplicating stock.
+    auto Cradle=[&](float N)
+    {
+        return Hand.TransformPosition(FVector(-.2-.36*N,-Side*(3.13+.42*N),-6.88+N*1.28));
+    };
+    const auto AtPad=Hand.TransformPosition(Pose.ThumbPad())-Q.RotateVector(FVector(1.15,0,1.46));
+    const auto Seated=Feed.TransformPosition(FVector(0,.06*Side,5.82));
+    const auto Lead=FMath::Lerp(Cradle(0),AtPad,Along);
+    const auto Twist=Q*FRotator(4.5*Pose.ReturnArc(),-Side*4*Pose.ReturnArc(),0.).Quaternion();
+    LooseUnit->SetWorldLocationAndRotation(FMath::Lerp(Lead,Seated,Stroke),FQuat::Slerp(Nest,Twist,Along));
+    for(int I=1;I<Count;++I)PalmUnits[I-1]->SetWorldLocationAndRotation(Cradle(I-Along),Nest);
+}
+
+FTransform FRidgePose::SlotFrame(const USkeletalMeshComponent* Body,float CarryPhase)const
+{
+    const auto& Ref=Body->GetSkinnedAsset()->GetRefSkeleton();
+    FQuat Rest=FQuat::Identity;
+    for(int I=Ref.FindBoneIndex(TEXT("Chest"));I>=0;I=Ref.GetParentIndex(I))
+        Rest=Ref.GetRefBonePose()[I].GetRotation()*Rest;
+    auto Mount=Body->GetSocketTransform(TEXT("Chest"));
+    Mount.SetRotation(Mount.GetRotation()*Rest.Inverse());
+    return PocketPose(CarryPhase)*Mount;
 }
 
 FTransform FRidgePose::MagazineTransform(const USkeletalMeshComponent* Body,const FTransform& Frame)const
 {
     FTransform Item=MagazineMotion()*Frame;
     // Both the world and the inventory use the same solved wrist, even mid-action.
-    const float Weight=CarryWeight();
+    const float CarryReach=PocketReach();
+    if(CarryReach>0)
+    {
+        const auto Slot=SlotFrame(Body,ReloadPhase);
+        Item.SetRotation(FQuat::Slerp(Item.GetRotation(),Slot.GetRotation(),CarryReach));
+    }
+    if(PressHold>0)
+        Item.SetRotation(FQuat::Slerp(Item.GetRotation(),Body->GetComponentQuat()*PackingFacing(),PressHold));
+    // Keep the root tied to the solved hand during the entire flight.
+    // CarryWeight describes motion of the rifle, not ownership of the shell.
+    const float Contact=FMath::SmoothStep(.228f,.352f,ReloadPhase)-FMath::SmoothStep(.759f,.797f,ReloadPhase);
+    const float Weight=FMath::Max(PressHold,Contact);
     if(Weight>0)
     {
         const auto OffHand=Body->GetSocketLocation(HandSide>0?TEXT("Hand_L"):TEXT("Hand_R"));
-        const FVector Held=OffHand-Item.GetRotation().RotateVector(MagazinePalm());
+        const FVector Held=OffHand-Item.GetRotation().RotateVector(SupportOffset());
         Item.SetLocation(FMath::Lerp(Item.GetLocation(),Held,Weight));
     }
     return Item;
@@ -372,7 +472,19 @@ FTransform FRidgePose::AccessoryTransform(const USkeletalMeshComponent* Body,con
     auto Origin=FromPalm(Active);
     if(SwitchHands>0)
         Origin=FMath::Lerp(Origin,FromPalm(-Active),FMath::SmoothStep(.33f,.67f,SwitchHands));
-    return FTransform(Q,Origin);
+    FTransform Frame(Q,Origin);
+    if(Sling>0.f)
+    {
+        const auto Chest=Body->GetSocketLocation(TEXT("Chest"));
+        const auto Mount=SlingMount();
+        const auto Axis=FQuat::Slerp(Q,Orientation*Mount.GetRotation(),Sling);
+        // Travel with the actual wrist down to the sling and up from it.
+        const auto Held=Body->GetSocketLocation(LeftHand?TEXT("Hand_L"):TEXT("Hand_R"))-Axis.RotateVector(GripTarget(Active));
+        const auto At=Chest+Orientation.RotateVector(Mount.GetLocation());
+        Frame.SetLocation(FMath::Lerp(Held,At,FMath::SmoothStep(.94f,1.f,Sling)));
+        Frame.SetRotation(Axis);
+    }
+    return Frame;
 }
 FVector ARidgeCharacter::SignalPoint()const
 {

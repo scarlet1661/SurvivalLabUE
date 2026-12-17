@@ -112,7 +112,7 @@ for name in ["PatrolBase"]+pieces:
     assert vertices[0]>vertices[1]>vertices[2]>0,(name,vertices)
     assert sk.get_num_sections(body,0)==len(slots) and all(sk.get_num_sections(body,i)>0 for i in (1,2)),name
     if name=="PatrolBase":
-        assert {"Blink","Grip_L","Grip_R","Cup_L","Cup_R"} <= set(map(str,body.get_all_morph_target_names())),name
+        assert {"Blink","Grip_L","Grip_R","Cup_L","Cup_R","Gather_L","Gather_R","ThumbPress_L","ThumbPress_R","Cradle_L","Cradle_R"} <= set(map(str,body.get_all_morph_target_names())),name
         for label in slots:
             assert assets["Trail/M_Trail_"+label].get_editor_property('used_with_morph_targets'),label
     else:
@@ -138,6 +138,7 @@ for name in ("T_Signals","T_RidgePlan","T_BasinPlan"):
     w,h=tex.blueprint_get_size_x(),tex.blueprint_get_size_y()
     assert min(w,h)>=800 and ((w,h)==(1713,1251) if name!="T_Signals" else w==h),(w,h)
 assert isinstance(assets["Dispatch/M_Exhibit"],u.Material)
+assert isinstance(assets["Field/SM_HandSupply"],u.StaticMesh)
 u.log("[Ridge] OUTFIT_READ 22 skeletal sets, 105 physical previews, display material, HUD symbols and maps")
 for name,body in (("BP_PlayerCharacter","Trail/SK_Trail06"),("BP_TrainingDummy","Silver/SK_PracticeDummy")):
     cdo=u.get_default_object(assets["Blueprints/"+name].generated_class())

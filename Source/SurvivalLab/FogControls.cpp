@@ -36,6 +36,9 @@ void ARidgeController::ViewPage(EFogPage NewPage)
     if(NewPage!=EFogPage::SellConfirm)SaleRevision=SaleItem=SaleRow=INDEX_NONE;
     OverviewFirst=OverviewEnd=-1.;
     const bool WasField=Page==EFogPage::Field;
+    if(NewPage!=Page)
+        if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().Runners.IsEmpty()&&
+            Run->Player().Activity==EFogActivity::PackRounds)Run->Abort(Run->Player());
     const bool GoingBack=NewPage==EFogPage::Field;
     if(Page==EFogPage::Transfer&&NewPage!=Page)
         if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().bEnded)Run->LeaveSearch(SearchId);
@@ -175,7 +178,7 @@ bool ARidgeController::FieldBagKey(FKey K)
     }
     if(K==EKeys::Three){if(Run->SelectPrimary(true))PickRow(INDEX_NONE);return true;}
     if(K==EKeys::Eight){Run->LeaveMail(W);PickRow(0);return true;}
-    if(K==EKeys::I){if(Run->FillMag(W))PickRow(0);return true;}
+    if(K==EKeys::I){if(Run->FillMag(W,ReservePick,BagPick))PickRow(0);return true;}
     if(K==EKeys::O){if(Run->SortBag(W))PickRow(0);return true;}
     const bool Previous=K==EKeys::Up||K==EKeys::Left||K==EKeys::MouseScrollUp;
     if(Previous||K==EKeys::Down||K==EKeys::Right||K==EKeys::MouseScrollDown)
@@ -227,6 +230,12 @@ bool ARidgeController::FogKey(FKey K)
     auto* V=Voyage();
     if(!V)return false;
     auto* Run=Fog();
+    if(Run&&Run->bReady&&!Run->R().Runners.IsEmpty()&&Run->Player().Activity==EFogActivity::PackRounds)
+    {
+        if(K==EKeys::F){Run->Abort(Run->Player());return true;}
+        if(K==EKeys::R||K==EKeys::H||K==EKeys::I)return true;
+        if(Page!=EFogPage::Field&&K!=EKeys::Escape&&K!=EKeys::Tab&&K!=EKeys::G)return true;
+    }
     const bool Back=K==EKeys::Escape;
     const bool Ok=K==EKeys::Enter;
     const bool Up=K==EKeys::Up||K==EKeys::MouseScrollUp;
@@ -463,7 +472,7 @@ bool ARidgeController::FogKey(FKey K)
                 }
                 return true;
             }
-            if(K==EKeys::I){if(Run->FillMag(W))PickRow(INDEX_NONE);return true;}
+            if(K==EKeys::I){if(Run->FillMag(W,ReservePick,BagPick))PickRow(INDEX_NONE);return true;}
             if(K==EKeys::O){if(Run->SortBag(W))PickRow(INDEX_NONE);return true;}
             if(K==EKeys::One||K==EKeys::Two)
             {
@@ -571,7 +580,7 @@ bool ARidgeController::FogKey(FKey K)
     if(K==EKeys::Three){Run->SelectPrimary(false);return true;}
     if(K==EKeys::H){Ch->ServerHand();return true;}
     if(K==EKeys::Four){Run->Action(0,EFogActivity::Mend);return true;}
-    if(K==EKeys::R){Run->Action(0,EFogActivity::Charge);return true;}
+    if(K==EKeys::R){Run->Reload(Run->Player());return true;}
     if(K==EKeys::T){Run->BeginCare(0,INDEX_NONE,FogStore::Water);return true;}
     if(K==EKeys::X){Run->BreakAway(0);return true;}
     if(K==EKeys::Y){Run->Tool(0);return true;}

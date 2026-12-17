@@ -386,6 +386,7 @@ void ARidgeHUD::DrawPockets(ARidgeController* PC,const FFogEquipment& Rig,float 
         }
         Buttons.Add({{A,B},{QuickSide,D},EKeys::F7,I});
     }
+    if(Active&&Anchor>=0&&PackDrag(PC,CursorPos,true))return;
     if(Active&&Anchor>=0)
     {
         const auto At=PocketSites[Anchor];

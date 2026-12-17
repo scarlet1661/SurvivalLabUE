@@ -100,7 +100,7 @@ void ARidgeHUD::DrawSearchDrag(ARidgeController* PC)
         Board.Tiles.IsValidIndex(DragIndex)?Board.Tiles[DragIndex]:FFogTile(DragKind,0,false,DragSpec);
     if(Piece.Kind<0)return;
     Piece.bTurned=bTurnTile;
-    if(OverQuick(CursorPos))return;
+    if(OverQuick(CursorPos)||PackDrag(PC,CursorPos,true))return;
     const bool ToBox=SearchCellAt(CursorPos)!=INDEX_NONE;
     const bool ToBag=CellSide>0&&Over(BoardAt.X,BoardAt.Y,CellSide*Board.Width,
         CellSide*FMath::DivideAndRoundUp(Board.Capacity,Board.Width));

@@ -50,7 +50,7 @@ for entry in items:
     if name=='SK_PatrolBase':
         morphs=list(mesh.get_all_morph_target_names())
         u.log('[Ridge] PATROL_MORPHS '+str(morphs))
-        assert {'Blink','Grip_L','Grip_R','Cup_L','Cup_R'} <= set(map(str,morphs)),morphs
+        assert {'Blink','Grip_L','Grip_R','Cup_L','Cup_R','Gather_L','Gather_R','ThumbPress_L','ThumbPress_R','Cradle_L','Cradle_R'} <= set(map(str,morphs)),morphs
     slots=mesh.get_editor_property('materials')
     names=[]
     for i,s in enumerate(slots):

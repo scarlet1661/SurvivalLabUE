@@ -145,6 +145,84 @@ struct FRidgePose
     void PoseGloves(class USkeletalMeshComponent* Body)const;
     // Driven by the timed game action, never by a second inventory or timer.
     float ReloadPhase=-1.f,DrawPhase=-1.f;
+    float Sling=0.f,PressHold=0.f,PressHand=0.f,PressBeat=-1.f;
+    bool bSeatAfterPack=false;
+    int32 PackStyle=INDEX_NONE;
+    int32 ExchangeOld=INDEX_NONE,ExchangeNew=INDEX_NONE;
+    FVector KeepPoint=FVector::ZeroVector,TakePoint=FVector::ZeroVector;
+    float PocketReach()const
+    {
+        if(bSeatAfterPack)return 0.f;
+        return FMath::SmoothStep(.285f,.485f,ReloadPhase)-FMath::SmoothStep(.627f,.795f,ReloadPhase);
+    }
+    float FreeFingers()const
+    {
+        return FMath::SmoothStep(.478f,.521f,ReloadPhase)-FMath::SmoothStep(.595f,.636f,ReloadPhase);
+    }
+    FTransform PocketPose(float CarryPhase)const
+    {
+        const float Along=FMath::SmoothStep(.513f,.599f,CarryPhase);
+        const float CarryArc=4.f*Along*(1.f-Along);
+        const float Lift=FMath::SmoothStep(.285f,.393f,CarryPhase)-FMath::SmoothStep(.393f,.506f,CarryPhase)
+            +FMath::SmoothStep(.614f,.717f,CarryPhase)-FMath::SmoothStep(.717f,.792f,CarryPhase);
+        return FTransform(FRotator(6.f+4.f*Lift,HandSide*(69.f-16.f*CarryArc),-9.f*HandSide),
+            FMath::Lerp(KeepPoint,TakePoint,Along)+FVector(2.*Lift+6.*CarryArc,0,13.*Lift+10.*CarryArc));
+    }
+    float PressLoad=0.f,ReturnPocket=0.f,BatchShift=0.f;
+    int32 InPalm=0;
+    FVector AmmoReach=FVector::ZeroVector;
+    float ThumbDrive()const
+    {
+        if(PressBeat<0.f)return 1.f;
+        return 1.f-FMath::SmoothStep(.015f,.295f,PressBeat)+FMath::SmoothStep(.46f,.94f,PressBeat);
+    }
+    float FeedTravel()const{return FMath::SmoothStep(.075f,.445f,PressBeat);}
+    float ReturnArc()const
+    {
+        if(PressBeat<0.f)return 0.f;
+        return FMath::SmoothStep(.015f,.355f,PressBeat)-FMath::SmoothStep(.445f,.93f,PressBeat);
+    }
+    float Pressure()const
+    {
+        return (FMath::SmoothStep(.57f,.88f,PressBeat)-FMath::SmoothStep(.91f,1.f,PressBeat))*(.55f+.45f*PressLoad);
+    }
+    // Glove pads from the matching Gather and ThumbPress morph at ring 6.
+    FVector ThumbPad()const
+    {
+        return FMath::Lerp(FVector(6.42,-HandSide*4.88,-8.75),
+            FVector(5.12,-HandSide*6.53,-7.71),ThumbDrive());
+    }
+    FQuat WorkingTurn()const
+    {
+        const float Lift=ReturnArc();
+        return FRotator(.79f*FMath::Clamp(LookPitch,-38.f,33.f),.68f*LookYaw,0).Quaternion()*
+            FRotator(46.f+Lift*(4.f+InPalm)+BatchShift*2.f,
+                -HandSide*(117.f+Lift*(5.f+1.4f*InPalm)-3.f*Pressure()),
+                HandSide*(-79.f+BatchShift*2.5f-Lift*6.f-Pressure()*3.f)).Quaternion();
+    }
+    FVector FeedPoint()const
+    {
+        const float Lift=ReturnArc();
+        return FVector(1.15+Lift*(.5+.28*InPalm),HandSide*(.07+Lift*(.93+.46*InPalm)),
+            7.44+Lift*(1.42+.27*InPalm)-.20*Pressure());
+    }
+    FQuat PackingFacing()const
+    {
+        const float Lift=ReturnArc();
+        return FRotator(.79f*FMath::Clamp(LookPitch,-38.f,33.f),.68f*LookYaw,0).Quaternion()*
+            FRotator(-4.f+BatchShift*2.2f+Pressure()*1.1f,
+                HandSide*(49.f+BatchShift*3.5f-Lift*1.6f),
+                -HandSide*(8.f+3.f*Lift+2.8f*Pressure())).Quaternion();
+    }
+    FTransform SlingMount()const
+    {
+        return FTransform(FRotator(-67.f,13.f*HandSide,-79.f*HandSide),
+            FVector(4.+13.*Prone,HandSide*(29.+6.*Prone),-15.+13.*Prone));
+    }
+    FVector SupportOffset()const
+    {
+        return FMath::Lerp(MagazinePalm(),FVector(-6.92,-HandSide*3.86,-1.64),PressHold);
+    }
     float DrawWeight()const{return FMath::SmoothStep(0.f,.46f,DrawPhase)-FMath::SmoothStep(.54f,1.f,DrawPhase);}
     float ReloadWeight()const
     {
@@ -159,6 +237,7 @@ struct FRidgePose
         return FMath::SmoothStep(.23f,.42f,ReloadPhase)-FMath::SmoothStep(.62f,.78f,ReloadPhase);
     }
     FTransform MagazineMotion()const;
+    FTransform SlotFrame(const USkeletalMeshComponent* Body,float CarryPhase)const;
     bool bEyePose=false;
     FRotator LinkRotation=FRotator::ZeroRotator;
     FVector LocalEye(FVector Head)const;

@@ -469,7 +469,7 @@ void ARidgeController::VisorBench()
     {
         const auto& Pose=Ch->Pose;
         const auto Model=Ch->LinkProp->GetComponentTransform();
-        const auto Item=Ch->MagazineProp->GetComponentTransform();
+        const auto Item=(Ch->Pose.ReloadPhase>=.62f&&Ch->Pose.ReloadPhase<.9f&&Ch->HandMagazine?Ch->HandMagazine:Ch->MagazineProp)->GetComponentTransform();
         const auto Off=Ch->GetMesh()->GetSocketLocation(TEXT("Hand_L"));
         const auto Delta=FMath::Max(.001f,GetWorld()->GetDeltaSeconds());
         const double Speed=FVector::Dist(Model.GetLocation(),KitHand.GetLocation())/Delta;
@@ -479,7 +479,8 @@ void ARidgeController::VisorBench()
         const float T=Pose.ReloadPhase;
         const double Gap=FVector::Dist(Off,Item.TransformPosition(FVector(-6.4,-3.7,-5.9)));
         const double Apart=FVector::Dist(Item.GetLocation(),Model.TransformPosition(FVector(8.23,0,-1.75)));
-        if(T>=.44f&&T<=.60f)KitMin=FMath::Max(KitMin,float(Gap));
+        // The free hand must separate from the old shell between these two grips.
+        if((T>=.44f&&T<.50f)||(T>=.625f&&T<=.70f))KitMin=FMath::Max(KitMin,float(Gap));
         UE_LOG(LogTemp,Display,TEXT("VISOR_MOTION st=%d t=%.3f focus=%.3f fov=%.1f phase=%.3f offset=%.2f gap=%.2f frame=%.2f speed=%.2f"),
             Stage,Elapsed,Pose.Focus,Fov,T,Apart,Gap,Delta,Speed);
         if(Stage==41)
@@ -505,13 +506,20 @@ void ARidgeController::VisorBench()
         {
             if(T>=.10f&&T<.18f&&!bObserved)Photo(TEXT("unfocus"));
             if(T>=.25f&&T<.31f)Photo(TEXT("catch"));
-            if(!bObserved&&T>=.461f&&T<.60f)
+            if(!bObserved&&T>=.445f&&T<.488f)
             {
                 if(!OK(Ch->bClose&&W.Activity==EFogActivity::Charge&&W.Charge==11&&W.Worn.Pouches==TArray<int32>{Full}&&
                     Pose.Focus<.01f&&Fov>87.5f&&Apart>16.&&Gap<.6,TEXT("hold right, view opens, item rides with the solved hand, inventory unchanged")))return;
-                if(!OK(Ch->GetMesh()->GetMorphTarget(TEXT("Grip_L"))>.97f&&Ch->GetMesh()->GetMorphTarget(TEXT("Grip_R"))>.97f&&
+                if(!OK(Ch->GetMesh()->GetMorphTarget(TEXT("Cradle_L"))>.97f&&Ch->GetMesh()->GetMorphTarget(TEXT("Grip_L"))<.03f&&Ch->GetMesh()->GetMorphTarget(TEXT("Grip_R"))>.97f&&
                     Ch->GetMesh()->GetMorphTarget(TEXT("Cup_L"))<.03f,TEXT("hand contact changes glove shape on the moving copy")))return;
                 bObserved=true;Photo(TEXT("transfer"));
+            }
+            if(T>=.542f&&T<.577f)
+            {
+                if(!OK(W.MagPass.bStored&&!W.MagPass.bDrawn&&!W.bMagazine&&W.Worn.Pouches.Contains(Supply(0,11))&&
+                    W.Worn.Pouches.Contains(Full)&&Ch->GetMesh()->GetMorphTarget(TEXT("Grip_L"))<.2f&&Ch->GetMesh()->GetMorphTarget(TEXT("Cradle_L"))<.2f&&Gap>3.,
+                    TEXT("open hand leaves the retained shell while both magazines are in the chest rig")))return;
+                Photo(TEXT("release"));
             }
             if(T>=.658f&&T<.71f)Photo(TEXT("back"));
             if(T>=.80f&&T<.86f)Photo(TEXT("seat"));

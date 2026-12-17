@@ -192,7 +192,7 @@ bool ARidgeController::ServiceKey(FKey Op)
         else if(G==3&&Op==EKeys::I)
         {
             Changed=Run->FillMag(RunnerState);
-            ServiceNote=Changed?TEXT("快取区已补匣。"):TEXT("没有匹配的弹药与未满弹匣。");
+            ServiceNote=Changed?TEXT("正在逐发压弹。按 F 停止。"):TEXT("没有匹配的弹药与未满弹匣。");
         }
         else if(Apply||Op==EKeys::B||Op==EKeys::C||Op==EKeys::R||Op==EKeys::Y)
             ServiceNote=TEXT("回到泊灯号后可采购、维护和改装。");

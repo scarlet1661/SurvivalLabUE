@@ -129,24 +129,6 @@ bool AFogRun::LoadMag(FFogRunner& W)
     }
     return false;
 }
-bool AFogRun::FillMag(FFogRunner& W)
-{
-    using namespace FogStore;
-    if(!bReady||R().bEnded||!W.IsActive()||W.Activity!=EFogActivity::None)return false;
-    auto& Items=W.Worn.Pouches;
-    int Filled=0;
-    for(int I=0;I<Items.Num();++I)
-    {
-        if(!IsMag(Items[I])||Rounds(Items[I])>=ClipSize(Items[I]))continue;
-        for(int B=0;B<Items.Num()&&Rounds(Items[I])<ClipSize(Items[I]);++B)
-        {
-            Filled+=Feed(Items[I],Items[B],WideSize);
-        }
-    }
-    for(int I=Items.Num()-1;I>=0;--I)if(Items[I]<0)W.Worn.RemovePocket(I);
-    Notify(W.Id,Filled?FString::Printf(TEXT("备用弹匣补入 %d 发。"),Filled):FString(TEXT("需要未满的备用弹匣和匹配的弹药。")));
-    return Filled>0;
-}
 bool AFogRun::ReadyAmmo(FFogRunner& W,int32 K,int32 Pocket)
 {
     return W.Worn.PutPocket(K,Pocket);

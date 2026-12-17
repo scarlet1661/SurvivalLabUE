@@ -321,7 +321,7 @@ namespace
                 {
                     const FQuat Main=Turn(75,-Side,.2f*Side);
                     const FQuat Other=FQuat::Slerp(Turn(3,Side*49,Side*103),
-                        P.MagazineMotion().GetRotation()*Turn(77,-Side*4,-Side*5),P.HandContact());
+                        P.MagazineMotion().GetRotation()*Turn(86,-Side*2,-Side*2),P.HandContact());
                     const auto GripRotation=FQuat::Slerp(Other,Main,P.MainContact(Side));
                     Wrist=FQuat::Slerp(Wrist,P.LinkRotation.Quaternion()*GripRotation,
                         Present*(Device?1.f:1.f-Ease(FMath::Max(P.Single,P.Cast))));
@@ -336,6 +336,47 @@ namespace
                     Palm=FMath::Lerp(Palm,To,P.DeskReach);
                     const FQuat PoseAt=Work?Turn(85,Side*-4,Side*(-18+P.DeskTurn)):Turn(27,Side*12,-Side*16);
                     Wrist=FQuat::Slerp(Wrist,PoseAt,P.DeskReach);
+                }
+                if(!Device&&P.PocketReach()>.0f)
+                {
+                    const FQuat ChestTurn=World[Chest].GetRotation()*Rest[Chest].GetRotation().Inverse();
+                    const auto Slot=P.PocketPose(P.ReloadPhase)*FTransform(ChestTurn,World[Chest].GetLocation());
+                    const auto Hold=Slot.TransformPosition(P.MagazinePalm());
+                    Palm=FMath::Lerp(Palm,Hold,P.PocketReach());
+                    Wrist=FQuat::Slerp(Wrist,Slot.GetRotation()*Turn(86,-Side*2,-Side*2),P.PocketReach());
+                }
+                if(Device&&P.Sling>0.f)
+                {
+                    const auto Resting=P.SlingMount();
+                    const FVector AtSide=World[Chest].GetLocation()+Resting.TransformPosition(P.GripTarget(Side));
+                    Palm=FMath::Lerp(Palm,AtSide,P.Sling);
+                    Wrist=FQuat::Slerp(Wrist,Resting.GetRotation()*Turn(75,-Side,.2f*Side),P.Sling);
+                }
+                const float HandWork=Device?P.PressHand:P.PressHold;
+                if(HandWork>0.f)
+                {
+                    const auto Q=P.PackingFacing();
+                    const auto Eye=P.LocalEye(HeadBase);
+                    const auto HeadFrame=FRotator(.79f*FMath::Clamp(P.LookPitch,-38.f,33.f),.68f*P.LookYaw,0).Quaternion();
+                    // Keep the sightline open. The support arm yields a little to
+                    // each stroke, then resets its grip when the other hand leaves.
+                    const FVector PressBase=Eye+HeadFrame.RotateVector(FVector(
+                        41.8-2.4*Crouch-3.*Low+.56*P.BatchShift-.45*P.Pressure(),
+                        -P.HandSide*(4.75+.64*P.BatchShift+1.54*P.ReturnPocket),
+                        -18.25+1.35*Low+.25*Breath-.48*P.Pressure()-.93*P.ReturnPocket));
+                    const FQuat TurnHand=Device?P.WorkingTurn():Q*Turn(88,0,0);
+                    const FVector To=Device?PressBase+Q.RotateVector(P.FeedPoint())-TurnHand.RotateVector(P.ThumbPad()):
+                        PressBase+Q.RotateVector(P.SupportOffset());
+                    Palm=FMath::Lerp(Palm,To,HandWork);
+                    Wrist=FQuat::Slerp(Wrist,TurnHand,HandWork);
+                }
+                if(Device&&P.ReturnPocket>0.f)
+                {
+                    const auto ChestTurn=World[Chest].GetRotation()*Rest[Chest].GetRotation().Inverse();
+                    const auto Target=World[Chest].GetLocation()+ChestTurn.RotateVector(P.AmmoReach);
+                    const float FetchArc=P.ReturnPocket*(1.f-P.ReturnPocket)*4.f;
+                    Palm=FMath::Lerp(Palm,Target,P.ReturnPocket)+FVector(5.,Side*5.3,1.8)*FetchArc;
+                    Wrist=FQuat::Slerp(Wrist,ChestTurn*Turn(17.f,-Side*79.f,-Side*44.f),P.ReturnPocket);
                 }
                 const auto Flat=Turn(0,0,-Side*81)*Turn(87,Side*4);
                 const auto ElbowPole=FMath::Lerp(FVector(-1,Side*(.22f+.7f*Low-.11f*Run+.48f*Present),-.74f-.39f*Present),FVector(-1,Side*.94f,.23f),Up);
@@ -369,12 +410,21 @@ void FRidgePose::PoseGloves(USkeletalMeshComponent* Body)const
     const float LeftHand=MainContact(-1),RightHand=MainContact(1);
     const float Gather=HandContact();
     const float SupportGrip=Holding*(1.f-Ease(FMath::Max(Single,Cast)))*(1.f-.94f*DeskReach)*(1.f-.68f*Interact);
-    const float Taking=SupportGrip*Gather;
+    const float Taking=SupportGrip*Gather*(1.f-FreeFingers());
     const float Rest=SupportGrip*(1.f-Gather);
-    Body->SetMorphTarget(TEXT("Grip_L"),FMath::Lerp(Taking,Holding,LeftHand));
-    Body->SetMorphTarget(TEXT("Grip_R"),FMath::Lerp(Taking,Holding,RightHand));
-    Body->SetMorphTarget(TEXT("Cup_L"),Rest*(1.f-LeftHand));
-    Body->SetMorphTarget(TEXT("Cup_R"),Rest*(1.f-RightHand));
+    auto Shape=[&](float Main,FName Grip,FName Cup,FName Open,FName Thumb,FName Cradle)
+    {
+        const float Other=1.f-Main;
+        const float Work=FMath::Lerp(PressHold,FMath::Max(PressHand,ReturnPocket),Main);
+        Body->SetMorphTarget(Grip,Holding*Main*(1.f-Work));
+        Body->SetMorphTarget(Cup,Rest*Other*(1.f-Work));
+        const float Push=(1.f-ReturnPocket)*ThumbDrive();
+        Body->SetMorphTarget(Open,Work*Main*(1.f-Push));
+        Body->SetMorphTarget(Thumb,Work*Main*Push);
+        Body->SetMorphTarget(Cradle,Other*FMath::Lerp(Taking,1.f,Work));
+    };
+    Shape(LeftHand,TEXT("Grip_L"),TEXT("Cup_L"),TEXT("Gather_L"),TEXT("ThumbPress_L"),TEXT("Cradle_L"));
+    Shape(RightHand,TEXT("Grip_R"),TEXT("Cup_R"),TEXT("Gather_R"),TEXT("ThumbPress_R"),TEXT("Cradle_R"));
 }
 
 void ARidgeCharacter::UpdatePose(float Dt)
@@ -449,12 +499,18 @@ void ARidgeCharacter::UpdatePose(float Dt)
     P.bField=bFieldRunner||bFitting;
     P.bPack=(bFieldRunner||bFitting)?bWearingPack:GetWorld()->GetMapName().EndsWith(TEXT("Ridge06"));
     // Honour H after the current transfer, without teleporting either hand.
-    const float Chosen=P.ReloadPhase>=0.f||P.DrawPhase>=0.f?P.HandSide:B&&B->bLeftHand?-1.f:1.f;
+    if(P.PackStyle<0)
+    {
+        P.PressHold=Change(P.PressHold,0.f,Dt,.26f);
+        P.PressHand=Change(P.PressHand,0.f,Dt,.23f);
+        P.Sling=Change(P.Sling,0.f,Dt,.38f);
+    }
+    const float Chosen=P.ReloadPhase>=0.f||P.DrawPhase>=0.f||P.PackStyle>=0||P.Sling>0?P.HandSide:B&&B->bLeftHand?-1.f:1.f;
     if(P.HandSide!=Chosen&&P.Carry>.4f)P.SwitchHands=1.f-P.SwitchHands;
     P.HandSide=Chosen;
     P.SwitchHands=Change(P.SwitchHands,0,Dt,.39f);
     P.Carry=Change(P.Carry,B&&B->bScanner?1:0,Dt,.26f);
-    const bool Focused=P.DrawPhase<0.f&&bClose&&P.bField&&B&&B->bScanner&&!Transit.IsBusy()&&
+    const bool Focused=P.PackStyle<0&&P.Sling<=0.f&&P.DrawPhase<0.f&&bClose&&P.bField&&B&&B->bScanner&&!Transit.IsBusy()&&
         (P.ReloadPhase<0.f||P.ReloadPhase>.91f);
     P.Single=Change(P.Single,bSingleAim&&Focused?1:0,Dt,.21f);
     const bool Magnified=WornCode>=0&&((WornCode>>26)&3)==2;

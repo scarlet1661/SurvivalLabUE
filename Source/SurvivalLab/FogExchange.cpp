@@ -139,6 +139,7 @@ FString AFogRun::Prompt()const
     if(Ch.Activity==EFogActivity::Mend)return FogStore::Label(Ch.DressingItem)+TEXT("    /    ")+FFogBodyState::Name(Ch.DressingSite);
     if(Ch.Activity==EFogActivity::SwitchPrimary)return TEXT("切换主武器");
     if(Ch.Activity==EFogActivity::Charge)return TEXT("更换弹匣");
+    if(Ch.Activity==EFogActivity::PackRounds)return Ch.Pressing.Prompt();
     const int32 Id=Near(Ch);
     if(Id<0)return WatchPrompt();
     if(auto* Case=R().Cache(Id))
@@ -172,12 +173,29 @@ void AFogRun::Abort(FFogRunner& Who)
     if(auto* C=R().Cache(Who.ActivityNode);C&&C->ClaimedBy==Who.Id)C->ClaimedBy=-1;
     if(Who.Activity==EFogActivity::Transcribe&&Who.Body.IsValid())Who.Body->Pose.DeskReach=0;
     if(Who.Activity==EFogActivity::SwitchPrimary&&Who.Body.IsValid())Who.Body->Pose.DrawPhase=-1.f;
-    if(Who.Activity==EFogActivity::Charge&&Who.Body.IsValid())
+    if(Who.Activity==EFogActivity::PackRounds||Who.Activity==EFogActivity::Charge)
     {
-        // A cancelled exchange never commits. Return the hand along its current path.
-        auto* Ch=Who.Body.Get();
-        Ch->IncomingMagazine=Ch->WornMagazine;
-        Ch->bReturningMagazine=Ch->Pose.ReloadPhase>=0.f;
+        RestoreSwap(Who);
+        if(auto* Ch=Who.Body.Get())
+        {
+            auto& P=Ch->Pose;
+            P.PackStyle=INDEX_NONE;
+            P.PressBeat=-1.f;
+            P.InPalm=0;P.ReturnPocket=0.f;P.bSeatAfterPack=false;
+            Ch->IncomingMagazine=Ch->WornMagazine;
+            Ch->bReturningMagazine=P.ReloadPhase>=0.f&&P.ReloadPhase<1.f;
+            if(Ch->bReturningMagazine)
+            {
+                if(Who.MagPass.bSeated)P.ReloadPhase=FMath::Max(.90f,P.ReloadPhase);
+                else
+                {
+                    P.ReloadPhase=FMath::Min(P.ReloadPhase,.49f);
+                    P.ExchangeNew=INDEX_NONE;
+                    P.ExchangeOld=Ch->WornMagazine;
+                }
+            }
+            else P.ReloadPhase=-1.f;
+        }
     }
     Who.ClearAction();
 }
@@ -472,17 +490,12 @@ void AFogRun::Action(int32 Id,EFogActivity Kind)
         const int M=Who.ReadyMag();
         const int Spare=M<0?0:FogStore::Rounds(Who.Worn.Pouches[M]);
         if(Who.NextSupply<0&&Spare<=Who.Charge)
-        {Notify(Id,TEXT("没有可替换的弹匣。Tab 打开背包，选弹药或空匣后按 I。"));return;}
-        // Resolve the appearance on a value copy using the real inventory rules.
-        // Only the completion event is allowed to consume the selected item.
-        auto Preview=Who;
-        if(!LoadMag(Preview)){Notify(Id,TEXT("快取区没有可用弹药。按 G 搜取补给。"));return;}
-        Ch->WornMagazine=Who.HandShell();
-        Ch->IncomingMagazine=Preview.HandShell();
-        Ch->bReturningMagazine=false;
-        Ch->Pose.ReloadPhase=0.f;
+        {Notify(Id,TEXT("没有可替换的弹匣。备有散弹时按 R 压弹。"));return;}
+        if(M<0||(Who.NextSupply>=0&&(Who.bLoanMagazine||Who.Worn.Pouches[M]!=Who.NextSupply))||
+           !PrepareSwap(Who,M)){Notify(Id,TEXT("快取区没有可用弹药。按 G 搜取补给。"));return;}
         if(Id==0&&Local)Local->MessageEnd=0;
-        Who.ActivityLeft=Who.ActivityTime=Who.Module==Fog::Coupler?.8f:1.23f;Ch->Cue(TEXT("links"),.32f);
+        Who.ActivityLeft=Who.ActivityTime=(Who.Module==Fog::Coupler?1.20f:1.55f)*(Who.bMagazine?1.f:.55f);
+        Ch->Cue(TEXT("links"),.32f);
     }
     else return;
     Who.Activity=Kind;

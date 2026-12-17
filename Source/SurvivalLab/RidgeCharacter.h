@@ -156,6 +156,10 @@ public:
     bool bFieldRunner=false,bWearingPack=false;
     bool bFitting=false,bPreviewPrimary=false;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> MagazineProp;
+    UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> HandMagazine;
+    UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> LooseUnit;
+    UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMeshComponent>> PalmUnits;
+    void ShowPacking(int32 Style,const FTransform& Feed);
     UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMesh>> MagazineModels;
     int32 WornMagazine=-1,IncomingMagazine=-1;
     bool bReturningMagazine=false;
