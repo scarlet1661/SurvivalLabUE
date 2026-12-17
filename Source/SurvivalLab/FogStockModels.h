@@ -34,7 +34,8 @@ namespace Dispatch
         TEXT("GullGuard"),TEXT("WheelGuard"),TEXT("MistTrim"),TEXT("EchoTrim"),
         TEXT("LongCase"),TEXT("LongCaseBlue"),TEXT("LongCaseRed"),
         TEXT("BellShort"),TEXT("PierShort"),
-        TEXT("SplintRoll"),TEXT("Gauze"),TEXT("StopCase"),TEXT("Lozenge"),TEXT("SeaRation"),TEXT("PaperPack"),TEXT("Spirits"),TEXT("VialSet"),TEXT("Ampoule"),TEXT("WashFlask"),TEXT("NavyFlask"),TEXT("FoldKit")
+        TEXT("SplintRoll"),TEXT("Gauze"),TEXT("StopCase"),TEXT("Lozenge"),TEXT("SeaRation"),TEXT("PaperPack"),TEXT("Spirits"),TEXT("VialSet"),TEXT("Ampoule"),TEXT("WashFlask"),TEXT("NavyFlask"),TEXT("FoldKit"),
+        TEXT("WakeCast"),TEXT("WhiteCast")
     };
     static_assert(UE_ARRAY_COUNT(Names)<=Side*Side);
 }
