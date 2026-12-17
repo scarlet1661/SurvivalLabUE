@@ -9,6 +9,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from kit import *
 import shell, fittings
 
+if '--sea-only' in sys.argv:
+    shell.sea()
+    ship('SM_CabinSea06',bake=False)
+    (dst/'layout.json').write_text(json.dumps(dict(meshes=['SM_CabinSea06'])),encoding='utf-8')
+    print('SEA_COMPLETE')
+    sys.exit(0)
+
 SPAWN = (-100, 0, 0); SLIDE = (0, 118, 0)
 stats = []
 shell.floor(); shell.walls(); shell.porthole(); shell.bulkhead(); shell.front_details()

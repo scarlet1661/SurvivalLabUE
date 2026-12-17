@@ -411,42 +411,68 @@ def door():
 
 
 def sea():
-    """Independent view mesh. Player only sees it through the porthole."""
-    z0 = -1150.; near = -236.; far = -46000.; rows = 92; cols = 84
-    def wave(x, y):
-        d = -y; k = clamp(1.25 - d / 26000) ; p = Vector((x, y, 0))
-        return k * (34 * noise.noise(Vector((x * .0011 + y * .0004, y * .0021, 1))) + 17 * noise.noise(Vector((x * .0034, y * .0058, 5))) + 7 * noise.noise(Vector((x * .011, y * .016, 9))))
-    P = []
-    for j in range(rows + 1):
-        y = near + (far - near) * (j / rows) ** 3.1; span = 900 + abs(y) * 2.5
-        P.append([Vector((PORT.x + span * (2 * i / cols - 1), y, z0 + wave(PORT.x + span * (2 * i / cols - 1), y))) for i in range(cols + 1)])
-    def tone(p):
-        d = clamp(-p.y / 42000) ** .55; w = nz(p, .0007, 3) * .16 + nz(p, .004, 7) * .1
-        c = mix(dye('3f5b60', 1 + w), '95a3a3', ease(.35, 1., d))
-        crest = ease(16, 44, p.z - z0 + 12 * nz(p, .02, 2)) * clamp(1.1 - d * 1.6); return mix(c, 'c3ccc6', .6 * crest)
-    for j in range(rows):
-        for i in range(cols):
-            q = [P[j][i], P[j + 1][i], P[j + 1][i + 1], P[j][i + 1]]; nn = []
-            for y, x in ((j, i), (j + 1, i), (j + 1, i + 1), (j, i + 1)):
-                a = P[y][min(x + 1, cols)] - P[y][max(x - 1, 0)]; b = P[max(y - 1, 0)][x] - P[min(y + 1, rows)][x]; nn.append(a.cross(b).normalized())
-            soft[len(planes)] = nn[::-1]; face(q[::-1], [tone(p) for p in q[::-1]], 'Water', [(p.x / 624, p.y / 624) for p in q[::-1]])
-    # Overcast, with a paler break above the horizon. The bowl ends below the sea line.
-    R = 45500; n = 60; bands = [(-1600, '93a2a3', 1), (-1000, '98a6a6', 1), (700, 'a6b0ad', 1), (2600, 'aab2ae', 1), (6500, '8f9c9e', 1), (12500, '788890', 1), (22000, '62737d', .97), (36000, '52636e', .86), (52000, '4b5c67', .6), (64000, '475863', .2), (67000, '475863', .01)]
-    for (h0, c0, k0), (h1, c1, k1) in zip(bands, bands[1:]):
-        for i in range(n):
-            a0, a1 = [pi + pi * (k / n) * 1. for k in (i, i + 1)]
-            q = [Vector((PORT.x + R * cos(a) * 1.9 * g, near + R * sin(a) * g, h)) for a, h, g in ((a0, h0, k0), (a1, h0, k0), (a1, h1, k1), (a0, h1, k1))]
-            def air(p, c): return dye(c, 1 + .16 * nz((p.x, p.y, p.z * 3), .00009, 2))
-            face(q, [air(q[0], c0), air(q[1], c0), air(q[2], c1), air(q[3], c1)], 'Sky', [((i + e) / n * 3, h / 24000 + .1) for e, h in ((0, h0), (1, h0), (1, h1), (0, h1))])
-    # Low headland and a working breakwater light give the window a scale cue.
-    def land(x0, x1, y, peak, seed, c0, c1, n=70):
-        for i in range(n):
-            q = []
-            for k in (i, i + 1):
-                t = k / n; x = x0 + (x1 - x0) * t; e = sin(pi * t) ** .6
-                h = peak * e * (.55 + .5 * noise.noise(Vector((x * .00022, seed, 0))) + .18 * noise.noise(Vector((x * .0011, seed, 3)))); q.append((Vector((x, y, z0 - 60)), Vector((x, y, z0 + max(20, h)))))
-            face([q[1][0], q[0][0], q[0][1], q[1][1]][::-1], [rgb(c0), rgb(c0), rgb(c1), rgb(c1)][::-1], 'Peak')
-    land(-60000, -3000, -43500, 3300, 2, '8d9b9c', '84929a'); land(9000, 64000, -42500, 2300, 6, '8b999a', '7f8e96'); land(-15000, 14500, -30500, 420, 9, '6f7f83', '65757b')
+    """The cabin port and open catwalk share a single continuous horizon."""
+    z0=-1150.
+    ox,oy=0.,-970.
+    bands,steps=66,208
+    def wave(x,y):
+        p=Vector((x,y,0))
+        t=clamp(1.2-p.length/32000.)
+        return t*(35*noise.noise(Vector((x*.0011+y*.0004,y*.0021,1)))+
+                  19*noise.noise(Vector((x*.0034,y*.0058,5)))+
+                  8*noise.noise(Vector((x*.011,y*.016,9))))
+    def surface(p):
+        s=clamp(p.xy.length/56000.)
+        v=nz(p,.0007,3)*.19+nz(p,.004,7)*.13
+        foam=ease(17,39,p.z-z0+15*nz(p,.02,2))*clamp(1.1-s*2.)
+        return mix(mix(dye('36555b',1.+v),'98aaa9',ease(.14,1.,s)), 'c3ccc6',.68*foam)
+    def water(q):
+        nn=[]
+        for p in q:
+            x,y=p.x,p.y
+            nn.append(Vector((wave(x-10,y)-wave(x+10,y),wave(x,y-10)-wave(x,y+10),20.)).normalized())
+        soft[len(planes)]=nn
+        face(q,[surface(p) for p in q],'Water',[(p.x/624,p.y/624) for p in q])
+    origin=Vector((ox,oy,z0+wave(ox,oy)))
+    for row in range(bands):
+        d=65*(row+1)+66500*((row+1)/bands)**3.
+        arc=[]
+        for i in range(steps):
+            x,y=ox+d*cos(2*pi*i/steps),oy+d*sin(2*pi*i/steps)
+            arc.append(Vector((x,y,z0+wave(x,y))))
+        for i in range(steps):
+            j=(i+1)%steps
+            water([prev[i],arc[i],arc[j],prev[j]] if row else [origin,arc[i],arc[j]])
+        prev=arc
+    # Low archipelago profiles, tapering below water on both sides. A second
+    # inland ridge is offset across each one so parallax reveals real depth.
+    def island(x,y,w,d,top,seed):
+        n=112
+        ridges=[]
+        for k in range(7):
+            points=[]
+            a=k/6
+            for j in range(n+1):
+                t=j/n
+                xx=x+w*(t-.5)
+                yy=y+d*(a-.5+noise.noise(Vector((t*5,seed,1)))*.13)
+                q=Vector((xx*.00019,yy*.00028,seed))
+                h=top*sin(pi*t)**1.24*sin(pi*a)**.87*(.92+.57*noise.noise(q)+.2*noise.noise(q*5))
+                points.append(Vector((xx,yy,z0-109.+h)))
+            ridges.append(points)
+        for k in range(6):
+            c=mix('74888b','536a70',k/6)
+            for i in range(n):
+                q=[ridges[k][i],ridges[k][i+1],ridges[k+1][i+1],ridges[k+1][i]]
+                face(q,[dye(c,1+.12*nz(p,.0013,seed)) for p in q],'Peak')
+    island(-20200,-39900,39200,6100,3380,52)
+    island(22900,-37000,38000,5500,2450,23)
+    island(-10200,-28500,21600,2200,785,2)
+    island(26900,-9100,12500,10200,1380,29)
+    island(-25000,-7000,9100,16010,1880,8)
+    island(31800,14090,22900,9300,2350,14)
+    island(-24500,17400,28200,9900,2680,15)
+    # Small mooring dolphins and the lamp at the breakwater, seen through glass.
     bx, by = -6800, -25500
     rod((bx, by, z0 - 50), (bx, by, z0 + 900), 170, '4b5a5e', n=14, r2=110, m='Peak'); rod((bx, by, z0 + 900), (bx, by, z0 + 1160), 130, '3f4c51', n=14, m='Peak'); rod((bx, by, z0 + 960), (bx, by, z0 + 1080), 138, 'cf9a55', n=14, m='Glow')
     for x, y in ((3300, -9200), (-1500, -15500)):
