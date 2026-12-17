@@ -247,7 +247,7 @@ void ARidgeController::AmmoBench()
     if(H&&H->Board.Tiles!=W.Layout&&Elapsed<4.f)return;
     if((Stage==8||!H||Page!=EFogPage::Inventory||H->Board.Tiles!=W.Layout||H->PocketSites.Num()!=8)&&
        !Check(H&&Page==EFogPage::Inventory&&H->Board.Tiles==W.Layout&&H->PocketSites.Num()==8,
-        TEXT("paused pack and toolbar use the actual pocket and bag layouts")))return;
+        TEXT("live pack and toolbar use the actual pocket and bag layouts")))return;
     auto DragItem=[&](FVector2D From,FVector2D To)
     {
         const FVector2D A=FVector2D(H->Left,H->Top)+From*H->Scale;

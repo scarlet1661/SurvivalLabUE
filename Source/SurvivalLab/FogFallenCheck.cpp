@@ -165,11 +165,18 @@ void ARidgeController::FallenBench()
         if(!Check(Page==EFogPage::Transfer&&SearchId==Subtest&&C->ClaimedBy==0&&
             W.Activity==EFogActivity::Search&&H->SearchBoard.Tiles.IsEmpty()&&H->SearchSide==0,
             TEXT("F opens the search grid immediately with no leaked contents")))return;
-        FFogCache Snapshot=*C;
+        FFogCache Snapshot=*C;Snapshot.PendingFinds.Reset();
         const int Total=Snapshot.SearchList(Snapshot.Shelf(Run->MailAt(Subtest))).Num();
         if(!Check(FMath::IsNearlyEqual(W.ActivityTime,.35f*Total*(W.Module==Fog::Coupler?.65f:1.f),.0001f),
             FString::Printf(TEXT("body search counts all %d accessible pieces exactly once in %.4f s"),Total,W.ActivityTime)))return;
-        TakeFrame(TEXT("fallen-05-reading"));Tap(EKeys::F);Advance();return;
+        TakeFrame(TEXT("fallen-05-reading"));Tap(EKeys::F);Advance(90);return;
+    }
+    if(Stage==90)
+    {
+        if(H->SearchItems.Num()<3&&Elapsed<5.f)return;
+        if(!Check(W.Activity==EFogActivity::Search&&H->BodyHits.Num()>=3&&H->SearchBoard.Tiles.IsEmpty()&&
+            !C->PendingFinds.IsEmpty(),TEXT("body reveals individual worn items before inspecting the bag")))return;
+        TakeFrame(TEXT("fallen-05-worn"));Advance(9);return;
     }
     if(Stage==9)
     {
@@ -334,7 +341,71 @@ void ARidgeController::FallenBench()
         if(!Check(C->Rating.Pouches.Num()==2&&C->Rating.PocketCells.Last()==0&&W.Worn.Pouches.Num()==int(KitMin)&&
             H->SearchBoard.Width==BagWidth&&H->SearchBoard.Capacity==PackSize(C->Rank(Pack)),
             TEXT("round trip preserves count, the exact pocket and the worn backpack capacity")))return;
-        EndBench();
+        Tap(EKeys::G);Move(Ch,S.Cache(0)->Position-FVector(116,0,0));Advance(750);return;
+    }
+    if(Stage==750)
+    {
+        if(Elapsed<.38f)return;
+        if(!Check(Run->Near(W)==0&&S.Cache(0)->StockCount(Full)==2,TEXT("fresh supply case with identical magazines")))return;
+        Tap(EKeys::F);Advance();return;
+    }
+    auto* Entry=S.Cache(0);
+    if(Stage==751||Stage==754)
+    {
+        const int Pick=H->SearchItems.IndexOfByPredicate([](const FFogTile& T){return T.Kind==Full;});
+        if(Pick<0&&Elapsed<4.f)return;
+        auto Trial=W.Worn;
+        if(!Check(Pick>=0&&H->SearchItems[Pick].Cell==6&&W.Activity==EFogActivity::Search&&
+            (Stage==754||Entry->PendingFinds.ContainsByPredicate([](const auto& D){return D.Tile.Kind==Full&&D.Tile.Cell==14;}))&&
+            Trial.PutPocket(Full),Stage==751?TEXT("the second identical magazine is still hidden in cell 14"):TEXT("cell 6 remains the source across later reveals")))return;
+        const int At=Trial.PocketCells.Last();
+        const auto Source=Spot(Pick),Target=H->PocketSites[At]+FVector2D(.41,.41)*H->QuickSide;
+        const FVector2D A=FVector2D(H->Left,H->Top)+Source*H->Scale,B=FVector2D(H->Left,H->Top)+Target*H->Scale;
+        if(Stage==751)
+        {
+            TakeFrame(TEXT("fallen-08-stock"));
+            if(Check(ProbePointer(GetWorld(),A,EProbe::Down,A),TEXT("press on first available magazine")))Advance(754);
+            return;
+        }
+        if(!Check(H->DragSearch==Pick&&SearchPick==Pick&&Choice==Full&&H->SearchCellAt(Source)==6&&
+            H->PocketCellAt(Target)==At&&Entry->Readable(W)&&W.Layout==H->Board.Tiles,
+            FString::Printf(TEXT("grab revealed tile %d drag=%d chosen=%d kind=%d/%d cell=%d quick=%d/%d readable=%d layout=%d"),
+                Pick,H->DragSearch,SearchPick,Choice,int(Full),H->SearchCellAt(Source),H->PocketCellAt(Target),At,
+                int(Entry->Readable(W)),int(W.Layout==H->Board.Tiles))))return;
+        if(Check(ProbePointer(GetWorld(),B,EProbe::Move,A)&&ProbePointer(GetWorld(),B,EProbe::Up,A),
+            TEXT("release the magazine inside a specific rig pocket")))Advance(755);
+        return;
+    }
+    if(Stage==755)
+    {
+        if(!Check(Entry->StockCount(Full)==1&&W.Worn.Pouches.Num()==int(KitMin)+1&&
+            W.Activity==EFogActivity::Search&&Page==EFogPage::Transfer,
+            FString::Printf(TEXT("take just the visible magazine during search: left=%d pockets=%d/%d action=%d reserve=%d %s"),
+                Entry->StockCount(Full),W.Worn.Pouches.Num(),int(KitMin)+1,int(W.Activity),ReservePick,*Message)))return;
+        Tap(EKeys::G);Advance(752);return;
+    }
+    if(Stage==752)
+    {
+        if(!Check(!Entry->bSearched&&Entry->ClaimedBy<0&&Page==EFogPage::Field&&Entry->PendingFinds.Num()>0,
+            TEXT("closing a partial search keeps its remaining finds")))return;
+        KitMin=Entry->PendingFinds.Num();
+        Tap(EKeys::F);Advance(756);return;
+    }
+    if(Stage==756)
+    {
+        const int Left=int(KitMin);
+        if(!Check(Page==EFogPage::Transfer&&FMath::IsNearlyEqual(W.ActivityTime,.35f*Left*(W.Module==Fog::Coupler?.65f:1.f),.0001f),
+            TEXT("reopen only charges time for the undiscovered items")))return;
+        Advance(753);return;
+    }
+    if(Stage==753)
+    {
+        if((!Entry->bSearched||H->SearchItems.Num()<5)&&Elapsed<4.f)return;
+        if(!Check(Entry->bSearched&&Entry->StockCount(Full)==1&&H->SearchItems.ContainsByPredicate(
+            [](const FFogTile& T){return T.Kind==Full&&T.Cell==14;})&&
+            !H->SearchItems.ContainsByPredicate([](const FFogTile& T){return T.Cell==6;}),
+            TEXT("after two searches only the magazine that was not taken remains, in its original cell")))return;
+        TakeFrame(TEXT("fallen-09-resume"));EndBench();
     }
 }
 

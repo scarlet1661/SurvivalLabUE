@@ -178,7 +178,18 @@ struct FFogCache
     TArray<FFogTile> Placement;
     int32 ShelfLimit=0;
     FFogGrid Shelf(bool WithMail);
+    struct FFind{FFogTile Tile;float End=0.f;};
+    TArray<FFind> PendingFinds;
+    FFogTile LastFind;
+    double FindUntil=0.;
     float SearchSeconds(bool WithMail,bool Fast)const;
+    float BeginSearch(bool WithMail,bool Fast);
+    int32 Discover(float Progress);
+    FFogGrid SeenShelf(bool WithMail);
+    bool Conceals(const FFogTile& Unit)const;
+    bool Readable(const struct FFogRunner& W)const;
+    bool CanTakeKind(const struct FFogRunner& W,int32 K)const;
+    void TakePocket(int32 At);
     // Search hits identify the source, never a second inventory. Grid cells
     // are nonnegative, worn gear uses INDEX_NONE and each pocket has its own ID.
     static constexpr int32 FirstPocket=-2;

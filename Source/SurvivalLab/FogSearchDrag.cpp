@@ -21,12 +21,25 @@ bool ARidgeHUD::ReleaseSearch(ARidgeController* PC,FVector2D Point)
     if(BoardPage!=PC->Page||!Run||!Run->bReady||Run->R().bEnded||SearchSerial<0||SearchSerial!=PC->SearchId)return true;
     auto& W=Run->Player();
     auto* Bin=Run->R().Cache(SearchSerial);
-    if(!Bin||Run->Near(W)!=SearchSerial||W.Layout!=Board.Tiles||
-        Bin->SearchList(Bin->Shelf(Run->MailAt(SearchSerial)))!=SearchItems)
+    if(!Bin||!Bin->Readable(W)||Run->Near(W)!=SearchSerial||W.Layout!=Board.Tiles)
     {
         PC->Notice(TEXT("物品已移动，请重新选择。"));return true;
     }
+    const auto Live=Bin->SearchList(Bin->SeenShelf(Run->MailAt(SearchSerial)));
+    if(DragSearch>=0&&(!SearchItems.IsValidIndex(DragSearch)||!Live.Contains(SearchItems[DragSearch])))
+    {PC->Notice(TEXT("物品已移动，请重新选择。"));return true;}
     const int ToRig=FallenPocketAt(Point);
+    if(!Bin->bSearched&&(ToRig>=0||SearchCellAt(Point)>=0))
+    {
+        if(SearchItems.IsValidIndex(DragSearch))
+        {
+            const auto& Item=SearchItems[DragSearch];
+            if((Item.Cell>=0&&SearchBoard.At(SearchCellAt(Point))==DragSearch)||
+                (ToRig>=0&&Item.Cell<=FFogCache::FirstPocket&&
+                 Bin->FallenCarrier().PocketGrid().At(ToRig)==FFogCache::FirstPocket-Item.Cell))return true;
+        }
+        PC->Notice(TEXT("搜索中可先取出，搜完可以放回。"));return true;
+    }
     if(ToRig>=0)
     {
         if(DragWear>=0)return true;
@@ -39,7 +52,7 @@ bool ARidgeHUD::ReleaseSearch(ARidgeController* PC,FVector2D Point)
             const auto Pockets=Bin->FallenCarrier().PocketGrid();
             if(Pockets.At(ToRig)==FFogCache::FirstPocket-Unit.Cell)return true;
         }
-        if(Run->ToFallenPocket(SearchSerial,ToRig,Unit,DragSearch,DragIndex,DragQuick))PC->PickRow(INDEX_NONE);
+        if(Run->ToFallenPocket(SearchSerial,ToRig,Unit,Search?Live.IndexOfByKey(Unit):INDEX_NONE,DragIndex,DragQuick))PC->PickRow(INDEX_NONE);
         else PC->Notice(TEXT("这个袋位放不下。"));
         return true;
     }

@@ -259,12 +259,12 @@ void ARidgeController::FogBench()
         }
         else if(Stage==9&&Elapsed>.2f)
         {
-            Require(Page==EFogPage::Inventory&&!bCaptured,TEXT("inventory pauses the match"));
+            Require(Page==EFogPage::Inventory&&!bCaptured&&!UGameplayStatics::IsGamePaused(this),TEXT("inventory releases cursor without pausing"));
             V->CheckClock=S.Elapsed;Capture(TEXT("fog-04-bag"));Advance();
         }
         else if(Stage==10&&Elapsed>.3f)
         {
-            Require(S.Elapsed==V->CheckClock,TEXT("no match ticks while inventory open"));
+            Require(S.Elapsed>V->CheckClock,TEXT("match ticks while inventory open"));
             Press(EKeys::M);Advance();
         }
         else if(Stage==11&&Elapsed>.22f)

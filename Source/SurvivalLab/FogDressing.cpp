@@ -14,7 +14,8 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
     auto* Ch=W.Body.Get();
     auto Fail=[&](const TCHAR* Why){Notify(0,Why);return false;};
     if(!Ch||!Ch->Pack()||!W.IsActive())return false;
-    if(Ch->Transit.IsBusy()||W.Activity!=EFogActivity::None||!Ch->GetCharacterMovement()->IsMovingOnGround())
+    const bool Finding=Container>=0&&!Stow&&Selected&&W.Activity==EFogActivity::Search;
+    if(Ch->Transit.IsBusy()||(!Finding&&W.Activity!=EFogActivity::None)||!Ch->GetCharacterMovement()->IsMovingOnGround())
         return Fail(TEXT("请在站稳并结束当前动作后换装。"));
     auto* Bag=Ch->Pack();
     const int Category=SlotOf(K);
@@ -26,7 +27,8 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
     const int I=FirstOnSecond?Primary:Mount;
     const int Old=W.Worn.Rank[I],Tier=Stow?0:GradeOf(K);
     auto* Cache=Container>=0?R().Cache(Container):nullptr;
-    if(Container>=0&&(!Cache||!Cache->bSearched||Cache->ClaimedBy>=0||Near(W)!=Container))return false;
+    if(Container>=0&&(!Cache||!Cache->Readable(W)||Near(W)!=Container))return false;
+    if(Finding&&!Cache->SearchList(Cache->SeenShelf(MailAt(Container))).Contains(*Selected))return false;
     const bool ToContainer=Cache&&Stow;
     const bool Leaving=Ground||ToContainer;
     if((Ground&&(!Stow||Cache||Target))||(Target&&!Stow)|| (Selected&&(!Cache||Stow||Selected->Kind!=K)))return false;

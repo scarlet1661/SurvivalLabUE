@@ -197,6 +197,9 @@ void AFogRun::ProgressSearch(FFogRunner& W,float Dt)
     }
     W.ActivityLeft=FMath::Max(0.f,W.ActivityLeft-Dt);
     C->Opening=1-W.ActivityLeft/FMath::Max(.001f,W.ActivityTime);
+    const int32 Found=C->Discover(C->Opening);
+    if(Found)C->FindUntil=GetWorld()->GetRealTimeSeconds()+.29;
+    if(Found&&W.Id==0&&W.ActivityLeft>0.f)Body->Cue(TEXT("paper"),.14f,.98f+.07f*(C->PendingFinds.Num()%3));
     if(auto* P=Node(C->Serial))P->SetOpening(C->Opening);
     if(W.ActivityLeft>0.f)return;
     C->bSearched=true;C->ClaimedBy=-1;W.ClearAction();

@@ -408,12 +408,13 @@ void ARidgeController::WatchBench()
     }
     if(Stage==18)
     {
-        if(!Check(Page==EFogPage::Inventory&&S.Elapsed-V->CheckClock<.17f,TEXT("inventory freezes the same time source")))return;
+        if(!Check(Page==EFogPage::Inventory&&S.Elapsed>V->CheckClock,TEXT("inventory shares the live raid clock")))return;
         V->CheckClock=S.Elapsed;Tap(EKeys::B);Advance();return;
     }
     if(Stage==19)
     {
-        if(!Check(Page==EFogPage::Health&&S.Elapsed==V->CheckClock&&Log.bCopied,TEXT("health is a separate paused page")))return;
+        if(!Check(Page==EFogPage::Health&&S.Elapsed>V->CheckClock&&Log.bCopied,TEXT("health is a separate live page")))return;
+        V->CheckClock=S.Elapsed;
         Phase=2;Tap(EKeys::F6);Advance(20);return;
     }
     if(Stage==15)

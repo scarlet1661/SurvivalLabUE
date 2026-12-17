@@ -332,6 +332,19 @@ void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float
     {
         if((Interactive&&I==DragIndex)||(Search&&I==DragSearch))continue;
         DrawTile(Grid.Tiles[I],Grid.Width,X,Y,Side,I==Chosen,I==Hot,false);
+        if(Search&&PC->Fog())
+        {
+            const auto* Bin=PC->Fog()->R().Cache(SearchSerial);
+            const auto& Found=Grid.Tiles[I];
+            const float Glow=Bin&&Bin->LastFind==Found?float(Bin->FindUntil-GetWorld()->GetRealTimeSeconds()):0.f;
+            if(Glow>0.f)
+            {
+                const auto Dim=FogStore::Shape(Found.Kind,Found.bTurned);
+                const float A=X+Side*(Found.Cell%Grid.Width),B=Y+Side*(Found.Cell/Grid.Width);
+                Panel(A,B,Side*Dim.X-1,Side*Dim.Y-1,Opacity(Brass,Glow*.62f));
+                Panel(A,B,Side*Dim.X-1,2,Opacity(Warm,Glow*3.1f));
+            }
+        }
     }
     if(PC->Page==EFogPage::Transfer)return;
     if(Interactive&&(Grid.Tiles.IsValidIndex(DragIndex)||DragQuick!=INDEX_NONE||DragWear!=INDEX_NONE))

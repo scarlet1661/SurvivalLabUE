@@ -119,8 +119,8 @@ bool AFogRun::TakeMail(FFogRunner& W,int32 Id)
 {
     auto& S=R();
     auto* C=S.Cache(Id);
-    if(!bReady||S.bEnded||!W.IsActive()||!W.Body.IsValid()||W.Activity!=EFogActivity::None||
-        W.Body->Transit.IsBusy()||!MailAt(Id)||!C||C->ClaimedBy>=0||!C->bSearched||
+    if(!bReady||S.bEnded||!W.IsActive()||!W.Body.IsValid()||
+        W.Body->Transit.IsBusy()||!MailAt(Id)||!C||!C->CanTakeKind(W,FogStore::Mail)||
         S.MailCarrier()>=0||Near(W)!=Id)return false;
     if(!W.bHasPack){Notify(W.Id,TEXT("先从箱内装备背包，再接中转箱。"));return false;}
     if(!HasCargoSpace(W))

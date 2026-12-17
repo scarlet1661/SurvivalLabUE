@@ -291,7 +291,7 @@ void AFogRun::Use(int32 Id)
             C->Opening=0;
             C->ClaimedBy=Id;
             Who.Activity=EFogActivity::Search;Who.ActivityNode=Index;
-            Who.ActivityLeft=Who.ActivityTime=C->SearchSeconds(MailAt(Index),Who.Module==Fog::Coupler);
+            Who.ActivityLeft=Who.ActivityTime=C->BeginSearch(MailAt(Index),Who.Module==Fog::Coupler);
             if(Who.ActivityTime==0.f)ProgressSearch(Who,0.f);
             Ch->Cue(TEXT("box"),.27f);
         }
@@ -348,7 +348,7 @@ void AFogRun::FinishSearch(FFogRunner& Who,int32 Single)
 {
     const int32 Id=Near(Who);
     auto* C=R().Cache(Id);
-    if(!C||!C->bSearched||C->Contents.IsEmpty())return;
+    if(!C||C->Contents.IsEmpty()||(!C->bSearched&&(Single<0||!C->CanTakeKind(Who,Single))))return;
     if(!Who.bHasPack){Notify(Who.Id,TEXT("请先装备背包。"));return;}
     const int32 Initial=Who.Value();
     const int Needed=RestockKind(Who);

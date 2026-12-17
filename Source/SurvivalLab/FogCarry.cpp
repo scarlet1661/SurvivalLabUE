@@ -196,8 +196,9 @@ bool AFogRun::CollectExtra(int32 NodeId,int32 K,bool Wear,const FFogTile* Select
     using namespace FogStore;
     if(!bReady||R().bEnded||R().bAway||R().Runners.IsEmpty()||K<Gear||K>=Owned)return false;
     auto& W=Player();auto* C=R().Cache(NodeId);
-    if(!C||!C->bSearched||C->ClaimedBy>=0||!W.IsActive()||!W.Body.IsValid()||
-        W.Body->Transit.IsBusy()||W.Activity!=EFogActivity::None||Near(W)!=NodeId)return false;
+    if(!C||!C->Readable(W)||!W.IsActive()||!W.Body.IsValid()||
+        W.Body->Transit.IsBusy()||Near(W)!=NodeId)return false;
+    if(!C->bSearched&&(!Selected||!C->SearchList(C->SeenShelf(MailAt(NodeId))).Contains(*Selected)))return false;
     const int Index=IsGear(K)?SlotOf(K):-1;
     if(Selected&&Selected->Kind!=K)return false;
     const bool OnBody=C->FallenId>=0&&Selected;
@@ -224,7 +225,7 @@ bool AFogRun::CollectExtra(int32 NodeId,int32 K,bool Wear,const FFogTile* Select
         if(!W.ChangeBagPiece(K,1))return false;
         W.Layout=MoveTemp(Trial.Tiles);
     }
-    if(InPocket)C->Rating.RemovePocket(Source);
+    if(InPocket)C->TakePocket(Source);
     else if(Mounted){C->Equipment&=~(1<<Index);C->Rating.Details[Index]={};}
     else C->RemoveExtra(K,&Spec);
     if(Quick&&W.bEquipped&&!W.bMagazine)LoadMag(W);

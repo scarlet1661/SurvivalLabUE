@@ -21,9 +21,9 @@ void AFogRun::Stamp(FFogRunner& Who,const FFogCache& C)
 bool AFogRun::TakeOne(FFogRunner& Who,int32 Item)
 {
     if(!bReady||R().bEnded||!Who.IsActive()||!Who.Body.IsValid()||
-        Who.Activity!=EFogActivity::None||Who.Body->Transit.IsBusy()||Item<0||Item>=Fog::Slots)return false;
+        Who.Body->Transit.IsBusy()||Item<0||Item>=Fog::Slots)return false;
     auto* C=R().Cache(Near(Who));
-    if(!C||C->ClaimedBy>=0||!C->bSearched||!C->Contents.Contains(Item))return false;
+    if(!C||!C->CanTakeKind(Who,Item)||!C->Contents.Contains(Item))return false;
     const int Old=Who.Cargo.Num();
     FinishSearch(Who,Item);
     return Who.Cargo.Num()==Old+1;

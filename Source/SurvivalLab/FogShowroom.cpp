@@ -536,7 +536,11 @@ bool ARidgeHUD::PrepareStand(ARidgeCharacter* Ch)
         Pose.Carry=1;
         Pose.LinkRotation=FRotator(-26,-32,-12);
     }
-    if(Motion->bDisplay06)Pose.PoseGloves(Stand);
+    if(Motion->bDisplay06)
+    {
+        Pose.PoseGloves(Stand);
+        Stand->SetMorphTarget(TEXT("Blink"),Ch->GetMesh()->GetMorphTarget(TEXT("Blink")));
+    }
     Stand->TickAnimation(0.f,false);Stand->RefreshBoneTransforms();
     StandLayers.SetNum(Ch->Wearables.Num());
     for(int I=0;I<StandLayers.Num();++I)
@@ -563,8 +567,11 @@ bool ARidgeHUD::PrepareStand(ARidgeCharacter* Ch)
         }
         else
         {
-            Layer->SetSkeletalMesh(Source->GetSkeletalMeshAsset());
-            Layer->SetLeaderPoseComponent(Stand,true);
+            if(Layer->GetSkeletalMeshAsset()!=Source->GetSkeletalMeshAsset())
+            {
+                Layer->SetSkeletalMesh(Source->GetSkeletalMeshAsset());
+                Layer->SetLeaderPoseComponent(Stand,true);
+            }
         }
     }
     if((Ch->WornMask&1)&&Ch->LinkProp&&!Ch->Transit.IsClimb())
@@ -626,8 +633,9 @@ bool ARidgeHUD::PrepareStand(ARidgeCharacter* Ch)
     StandMagazineCode=Magazine;
     FitDetail=INDEX_NONE-1;
     StandCode=Ch->WornCode;
-    // Newly registered meshes publish their scene proxies at the end of the frame.
-    return false;
+    // A live pose changes on every frame, even without a mesh swap. The
+    // caller checks each scene proxy before capturing a newly registered part.
+    return true;
 }
 
 void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVector2D* Anchor)
@@ -654,6 +662,7 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
     };
     // A newly registered layer publishes its proxy on the next render frame.
     // Keep the previous exposure and projected pins until the new set is ready.
+    const bool PoseChanged=Field&&StandFrame!=Ch->PoseFrame;
     if(Field&&!PrepareStand(Ch)){KeepLastFrame();return;}
     auto* Body=Field?Stand.Get():Ch->GetMesh();
     auto* Prop=Field?StandItem.Get():Ch->LinkProp.Get();
@@ -825,7 +834,7 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
         }
     }
     if(!FitSurface)return;
-    if(Refresh||FitStamp!=Ch->LayerStamp||FitOther!=Ch->SlungModel||FitOtherLoad!=Ch->SlungLoad||FitMagazineCode!=Ch->WornMagazine||FitCode!=Ch->WornCode||FitAzimuth!=Azimuth||FitDetail!=(Inspect?Current:-1)||FitBody.Get()!=Ch->BodyAsset||
+    if(PoseChanged||Refresh||FitStamp!=Ch->LayerStamp||FitOther!=Ch->SlungModel||FitOtherLoad!=Ch->SlungLoad||FitMagazineCode!=Ch->WornMagazine||FitCode!=Ch->WornCode||FitAzimuth!=Azimuth||FitDetail!=(Inspect?Current:-1)||FitBody.Get()!=Ch->BodyAsset||
        FitOrigin!=Centre||!FMath::IsNearlyEqual(FitLens->OrthoWidth,Span*.72f))
     {
         FitLens->ClearShowOnlyComponents();

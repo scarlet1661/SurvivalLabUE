@@ -37,13 +37,13 @@ void ARidgeHUD::FallenPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
     const float Span=453;
     Type(TEXT("搜身"),X,Y+19,93,21,Ivory,Heavy);
     Type(Reading?TEXT("正在检查"):TEXT("穿戴装备"),X+60,Y+20,188,16,Ash);
-    Type(Reading?FString::Printf(TEXT("%d %%"),FMath::FloorToInt(Progress*100)):
+    Type(Reading?FString::Printf(TEXT("%.1f s   /   %d %%"),FMath::Max(.1f,Run->Player().ActivityLeft),FMath::FloorToInt(Progress*100)):
         FString::Printf(TEXT("剩余  %d 件"),SearchItems.Num()),X+260,Y+20,193,16,Reading?Warm:Paper,Body,1);
     Meter(X,Y+38,Span,2,Reading?Progress:1.f,Reading?Brass:Rule);
     Wash(X,Y+45,Span,304,Shade,Carbon,true);
     FVector2D Pins[FogStore::Slots]{};
     const bool Visible=FallenSubject(Run->Node(SearchSerial),X,Y+97,Span,200,Pins);
-    if(Reading)
+    if(Reading&&SearchItems.IsEmpty())
     {
         Panel(X,Y+358,Span,147,Shade);
         Type(FString::Printf(TEXT("搜查随身物品     %.1f s"),FMath::Max(.1f,Run->Player().ActivityLeft)),X,Y+421,Span,18,Paper,Heavy,.5f);
@@ -128,7 +128,8 @@ void ARidgeHUD::FallenPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
             const float L=FMath::Min(13.f,float(FMath::Abs(Mark.Y-B)*.25));
             Links.Add({Mark,{A,B+(Row?-L:L)},{A,B}},Focus?Warm:Long?Brass:Steel,Focus);
         }
-        Panel(U,V,D,49,Focus?SelectedInk:SteelPlate);
+        const bool Fresh=Item==Cache->LastFind&&GetWorld()->GetRealTimeSeconds()<Cache->FindUntil;
+        Panel(U,V,D,49,Focus||Fresh?SelectedInk:SteelPlate);
         Panel(U,V+(Row?0:47),D,Focus?2:1,Focus?Warm:Rule);
         const float Art=Long?D*.46f:D>140?48.f:36.f;
         if(DragSearch!=Pick)TileModel(FogService::CurrentModel(K,Item.State),U+2,V+3,Art,43,false);
@@ -144,7 +145,6 @@ void ARidgeHUD::FallenPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
     const auto Carrier=Pockets.PocketGrid();
     Type(Cache->Rank(FogStore::Rig)?TEXT("胸挂"):Cache->FallenRig>0?TEXT("原胸挂"):TEXT("口袋"),
         X,Y+372,79,16,InPouch?Warm:Ivory,Heavy);
-    Type(FString::Printf(TEXT("%d / %d"),Carrier.Used(),Carrier.Capacity),X+75,Y+372,91,15,Ash,Body,1);
     Type(Cache->Rank(FogStore::Pack)?TEXT("背包"):TEXT("散落物品"),X+174,Y+372,80,16,InBag?Warm:Ivory,Heavy);
     Type(FString::Printf(TEXT("%d / %d 格"),SearchBoard.Used(),SearchBoard.Capacity),X+241,Y+372,80,15,Ash,Body,1);
     const float SlotSide=FMath::Min(52,166/Carrier.Width);
@@ -157,20 +157,24 @@ void ARidgeHUD::FallenPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
         Panel(A,B,SlotSide-1,SlotSide-1,SteelPlate);
         Panel(A,B,SlotSide-1,1,Rule);
     }
-    const int PocketStart=SearchItems.Num()-Carrier.Tiles.Num();
+    int VisibleCells=0;
     for(int I=0;I<Carrier.Tiles.Num();++I)
     {
         const auto& Tile=Carrier.Tiles[I];
         const auto Dim=FogStore::Shape(Tile.Kind,Tile.bTurned);
         const float A=X+SlotSide*(Tile.Cell%Carrier.Width),B=Base+SlotSide*(Tile.Cell/Carrier.Width);
-        const int Pick=PocketStart+I;
+        const int Pick=SearchItems.IndexOfByPredicate([I](const FFogTile& T){return T.Cell==FFogCache::FirstPocket-I;});
+        if(Pick<0)continue;
+        VisibleCells+=Dim.X*Dim.Y;
         BodyHits.Add({{A,B},{SlotSide*Dim.X,SlotSide*Dim.Y},Pick});
         if(Pick!=DragSearch)DrawTile(Tile,Carrier.Width,X,Base,SlotSide,Selected==Pick,Over(A,B,SlotSide*Dim.X,SlotSide*Dim.Y),false);
     }
+    Type(FString::Printf(TEXT("%d / %d"),VisibleCells,Carrier.Capacity),X+75,Y+372,91,15,Ash,Body,1);
     const int Landing=FallenPocketAt(CursorPos);
-    if(Dragging()&&Landing>=0)
+    if(!Reading&&Dragging()&&Landing>=0)
     {
-        const int From=SearchItems.IsValidIndex(DragSearch)&&DragSearch>=PocketStart?DragSearch-PocketStart:INDEX_NONE;
+        const int From=SearchItems.IsValidIndex(DragSearch)&&SearchItems[DragSearch].Cell<=FFogCache::FirstPocket?
+            FFogCache::FirstPocket-SearchItems[DragSearch].Cell:INDEX_NONE;
         const int Target=Pockets.PocketAnchor(PC->Choice,Landing);
         const bool Fits=Pockets.PocketFits(PC->Choice,Target,From);
         const float W=FogStore::PocketItem(PC->Choice)?FogStore::Area(PC->Choice):1;

@@ -269,7 +269,7 @@ void ARidgeController::DisplayBench()
     case 2:
         if(!Check(Page==EFogPage::Field&&!H->Buttons.ContainsByPredicate([](const auto& B){return B.Key==EKeys::M;}),TEXT("minimal field leaves M as a keyboard shortcut")))return;
         Press(EKeys::M);Advance();break;
-    case 3:Frame(Page==EFogPage::District&&UGameplayStatics::IsGamePaused(this),TEXT("ui-10-chart"));break;
+    case 3:Frame(Page==EFogPage::District&&!UGameplayStatics::IsGamePaused(this),TEXT("ui-10-chart"));break;
     case 4:if(Click(EKeys::F8,Fog::East))Advance();break;
     case 5:
         if(!Check(S.MarkNode==Fog::East&&Run->Objective()==Fog::East,TEXT("explicit gate click on the plan")))return;
@@ -315,9 +315,31 @@ void ARidgeController::DisplayBench()
         Press(EKeys::F);
         Frame(Empty(),TEXT("ui-11-discovery"));break;
     case 11:
+    {
+        if(H->SearchItems.IsEmpty()&&Elapsed<3.f)return;
+        auto& Entry=S.Caches[0];
+        if(!Check(Me.Activity==EFogActivity::Search&&H->SearchItems.Num()==1&&H->SearchItems[0].Cell==0&&
+            Entry.PendingFinds.Num()==5&&!Run->TakeTile(0,Entry.PendingFinds[0].Tile,nullptr,true,false),
+            TEXT("only the first physical item is visible and an undiscovered item cannot be taken")))return;
+        TakeFrame(TEXT("ui-11-first"));
+        const auto A=Crate(0);
+        if(Check(ProbePointer(GetWorld(),A,EProbe::Down,A),TEXT("start dragging before the second reveal")))Advance(690);
+        break;
+    }
+    case 690:
+    {
+        if(H->SearchItems.Num()<2&&Elapsed<3.f)return;
+        if(!Check(Me.Activity==EFogActivity::Search&&H->SearchItems.Num()==2&&H->Dragging()&&
+            H->SearchBoard.Tiles.IsValidIndex(H->DragSearch)&&H->SearchBoard.Tiles[H->DragSearch].Cell==0,
+            TEXT("the next item appears without losing the original drag or changing its identity")))return;
+        const auto A=Crate(0);
+        if(!Check(ProbePointer(GetWorld(),A,EProbe::Up,A),TEXT("release original item in place")))return;
+        TakeFrame(TEXT("ui-11-next"));Advance(691);break;
+    }
+    case 691:
         if(Elapsed<.96f||Me.Activity==EFogActivity::Search||(!H->SearchSide&&Elapsed<4.f))return;
         if(!Check(S.Caches[0].bSearched&&Page==EFogPage::Transfer&&Empty(),TEXT("second F cannot cancel or take anything")))return;
-        Press(EKeys::F);Advance();break;
+        Press(EKeys::F);Advance(12);break;
     case 12:Frame(Empty()&&Page==EFogPage::Transfer,TEXT("ui-12-transfer"));break;
     case 13:
     {
@@ -478,7 +500,10 @@ void ARidgeController::DisplayBench()
         if(!Check(Page==EFogPage::Loadout&&Ch->Pose.bFirst&&H->Stand&&H->FitSurface&&H->StandItem&&
             H->Stand->GetSocketTransform(TEXT("Head")).GetScale3D().GetMin()>.001&&
             Ch->GetMesh()->GetSocketTransform(TEXT("Head")).GetScale3D().GetMax()<.001,
-            TEXT("field diagram has a complete head without unhiding the first-person body")))return;
+            FString::Printf(TEXT("separate visible head: page=%d first=%d stand=%d capture=%d prop=%d head=%.4f player=%.4f"),
+                int(Page),int(Ch->Pose.bFirst),int(!!H->Stand),int(!!H->FitSurface),int(!!H->StandItem),
+                H->Stand?H->Stand->GetSocketTransform(TEXT("Head")).GetScale3D().GetMin():0.,
+                Ch->GetMesh()->GetSocketTransform(TEXT("Head")).GetScale3D().GetMax())))return;
         if(Click(EKeys::F9,FogStore::Helmet))Advance();break;
     case 192:Press(EKeys::C);Advance();break;
     case 193:Frame(bInspectFit&&H->FitDetail==FogStore::Helmet&&Ch->View==ERidgeCamera::Eye&&
@@ -490,7 +515,7 @@ void ARidgeController::DisplayBench()
         break;
     }
     case 370:
-        if(!Check(bFitDrag&&bInspectFit,TEXT("same drag path in the paused raid")))return;
+        if(!Check(bFitDrag&&bInspectFit,TEXT("same drag path in the live raid")))return;
         if(Check(ProbePointer(GetWorld(),Physical(FitGrab+FVector2D(136,0)),EProbe::Move,Physical(FitGrab)),
             TEXT("field drag move")))Advance();
         break;
@@ -502,11 +527,11 @@ void ARidgeController::DisplayBench()
     case 372:
         if(!Check(!bFitDrag&&FMath::Abs(FitYaw-102.5f)<1.4f&&FMath::Abs(H->FitAzimuth-121.5f)<1.4f&&Choice==FogStore::Helmet,
             TEXT("last move applied on release without changing item")))return;
-        if(!Check(Ch->GetActorLocation().Equals(V->Sample,.01f)&&FMath::Abs(S.Elapsed-V->CheckClock)<.001f,
-            TEXT("field inspection cannot advance movement or the raid clock")))return;
+        if(!Check(Ch->GetActorLocation().Equals(V->Sample,.01f)&&S.Elapsed>V->CheckClock+.4f,
+            TEXT("field inspection captures input while the raid clock advances")))return;
         Press(EKeys::Escape);Advance(195);break;
     case 195:
-        if(!Check(Page==EFogPage::Inventory&&UGameplayStatics::IsGamePaused(this),TEXT("escape returns to bag, still paused")))return;
+        if(!Check(Page==EFogPage::Inventory&&!UGameplayStatics::IsGamePaused(this),TEXT("escape returns to bag, still running")))return;
         Press(EKeys::Tab);Advance();break;
     case 196:
         if(Elapsed<.21f)return;

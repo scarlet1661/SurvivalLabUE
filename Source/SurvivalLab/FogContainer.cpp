@@ -33,7 +33,83 @@ TArray<FFogTile> FFogCache::SearchList(const FFogGrid& Loose)const
     for(int I=0;I<FogStore::Safe;++I)
         if(Rank(I))Items.Emplace(FogStore::Kind(I,Rank(I)),INDEX_NONE,false,Rating.Details[I]);
     for(int I=0;I<Rating.Pouches.Num();++I)Items.Emplace(Rating.Pouches[I],FirstPocket-I);
+    if(!bSearched&&!PendingFinds.IsEmpty())Items.RemoveAll([&](const FFogTile& T){return Conceals(T);});
     return Items;
+}
+
+// Reserve the reveal order separately from the stock itself. A partial search
+// has no second inventory: equipment, individual pockets and loose cells remain
+// in the original cache, including when the player closes it between two finds.
+bool FFogCache::Conceals(const FFogTile& Unit)const
+{
+    return !bSearched&&PendingFinds.ContainsByPredicate([&](const FFind& Pending){return Pending.Tile==Unit;});
+}
+
+bool FFogCache::Readable(const FFogRunner& W)const
+{
+    if(bSearched)return ClaimedBy<0&&W.Activity==EFogActivity::None;
+    return W.Id==0&&ClaimedBy==W.Id&&W.Activity==EFogActivity::Search&&W.ActivityNode==Serial;
+}
+
+bool FFogCache::CanTakeKind(const FFogRunner& W,int32 K)const
+{
+    if(!Readable(W))return false;
+    return bSearched||Placement.ContainsByPredicate([&](const FFogTile& T){return T.Kind==K&&!Conceals(T);});
+}
+
+float FFogCache::BeginSearch(bool WithMail,bool Fast)
+{
+    if(bSearched)return 0.f;
+    if(PendingFinds.IsEmpty())
+    {
+        const auto All=SearchList(Shelf(WithMail));
+        for(const auto& Piece:All)PendingFinds.Add({Piece,0.f});
+        // Inspect worn items first, then quick pockets. Sweep the loose grid
+        // from top left to bottom right. Keep repeated items in distinct cells.
+        auto Order=[](const FFogTile& T)
+        {
+            if(T.Cell>=0)return 100+T.Cell;
+            if(T.Cell==INDEX_NONE)return FogStore::SlotOf(T.Kind);
+            return 20+FirstPocket-T.Cell;
+        };
+        PendingFinds.StableSort([&](const auto& A,const auto& B){return Order(A.Tile)<Order(B.Tile);});
+    }
+    int32 Total=0;
+    for(auto& Find:PendingFinds)
+    {
+        Total+=3+FogStore::Area(Find.Tile.Kind);
+        Find.End=float(Total);
+    }
+    for(auto& Find:PendingFinds)Find.End/=Total;
+    return SearchSeconds(WithMail,Fast);
+}
+
+int32 FFogCache::Discover(float Progress)
+{
+    int32 Count=0;
+    while(Count<PendingFinds.Num()&&Progress>=PendingFinds[Count].End)++Count;
+    if(Count)
+    {
+        LastFind=PendingFinds[Count-1].Tile;
+        PendingFinds.RemoveAt(0,Count,EAllowShrinking::No);
+    }
+    return Count;
+}
+
+FFogGrid FFogCache::SeenShelf(bool WithMail)
+{
+    auto All=Shelf(WithMail);
+    if(bSearched)return All;
+    FFogGrid Visible(All.Width,All.Capacity);
+    for(const auto& Tile:All.Tiles)if(!Conceals(Tile))Visible.Place(Tile);
+    return Visible;
+}
+
+void FFogCache::TakePocket(int32 At)
+{
+    Rating.RemovePocket(At);
+    for(auto& Pending:PendingFinds)
+        if(Pending.Tile.Cell<FirstPocket-At)++Pending.Tile.Cell;
 }
 
 float FFogCache::SearchSeconds(bool WithMail,bool Fast)const
@@ -45,7 +121,8 @@ float FFogCache::SearchSeconds(bool WithMail,bool Fast)const
     int32 Pieces=Contents.Num()+Extras.Num()+int32(WithMail)+(Body?Rating.Pouches.Num():0);
     for(int32 Slot=0;Slot<(Body?FogStore::Safe:FogStore::Slots);++Slot)
         Pieces+=int32(Rank(Slot)>0);
-    return float(.35*Pieces*(Fast?.65:1.));
+    const int32 Left=PendingFinds.IsEmpty()?Pieces:PendingFinds.Num();
+    return float(.35*Left*(Fast?.65:1.));
 }
 
 FFogGrid FFogCache::Shelf(bool WithMail)
@@ -142,9 +219,9 @@ bool AFogRun::TakeTile(int32 Id,const FFogTile& From,const FFogTile* Destination
     if(!HasAuthority()||!bReady||R().bEnded||R().bAway||R().Runners.IsEmpty())return false;
     auto& W=Player();
     auto* Bin=R().Cache(Id);
-    if(!Bin||!Bin->bSearched||Bin->ClaimedBy>=0||W.Activity!=EFogActivity::None||!W.IsActive()||
+    if(!Bin||!Bin->Readable(W)||Bin->Conceals(From)||!W.IsActive()||
         !W.Body.IsValid()||W.Body->Transit.IsBusy()||Near(W)!=Id||!W.Body->Pack())return false;
-    const auto View=Bin->Shelf(MailAt(Id));
+    const auto View=Bin->SeenShelf(MailAt(Id));
     const int K=From.Kind;
     if(!Bin->SearchList(View).Contains(From)){Notify(0,TEXT("物品已移动，请重新选择。"));return false;}
     if(int(Destination!=nullptr)+int(Wear)+int(Quick)!=1)return false;

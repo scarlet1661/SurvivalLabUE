@@ -205,7 +205,8 @@ void AFogRun::TickPilot(FFogRunner& Who)
 void AFogRun::BreakAway(int32 Id)
 {
     auto& S=R();
-    if(!bReady||S.bEnded||!S.Runners.IsValidIndex(Id)||Local->Page!=EFogPage::Field)return;
+    if(!bReady||S.bEnded||!S.Runners.IsValidIndex(Id)||!Local->LiveExpedition()||
+        (!Id&&Local->Page!=EFogPage::Field))return;
     auto& Who=S.Runners[Id];
     auto* Body=Who.Body.Get();
     if(!Who.IsActive()||!Body||Who.RushUntil>S.Elapsed)return;
@@ -229,7 +230,8 @@ void AFogRun::BreakAway(int32 Id)
 void AFogRun::Pulse(int32 Id)
 {
     auto& S=R();
-    if(!bReady||S.bEnded||!S.Runners.IsValidIndex(Id)||Local->Page!=EFogPage::Field)return;
+    if(!bReady||S.bEnded||!S.Runners.IsValidIndex(Id)||!Local->LiveExpedition()||
+        (!Id&&Local->Page!=EFogPage::Field))return;
     auto& Who=S.Runners[Id];
     auto* Body=Who.Body.Get();
     if(!Who.IsActive()||!Body||Who.Activity!=EFogActivity::None||Who.NextSignal>S.Elapsed||Who.RushUntil>S.Elapsed||
@@ -332,6 +334,11 @@ void AFogRun::Tag(int32 Victim,int32 From,EFogZone Zone,int32 Family,int32 Ratin
     if(Result.Damage>0)Target.Condition.LastSource=From;
     Target.Link=Target.Condition.Sim.S.bDead?0.f:float(Target.Condition.Sim.S.HP);
     Target.LastHit=S.Elapsed;
+    if(Victim==0&&Target.Activity==EFogActivity::Search&&Local&&Local->Page==EFogPage::Transfer)
+    {
+        Local->ViewPage(EFogPage::Field);
+        if(Local->bWasActive&&Target.Link>0.f)Local->SetCapture(true);
+    }
     if(Target.Activity==EFogActivity::PackRounds||Target.Activity==EFogActivity::Mend||Target.Activity==EFogActivity::Search||Target.Activity==EFogActivity::Transcribe)Abort(Target);
     if(From==0){++S.Hits;S.LastTag=S.Elapsed;if(Local&&Local->DebugField())Author.Body->Cue(TEXT("snap"),.37f,1.48f);}
     else ++S.AIHits;

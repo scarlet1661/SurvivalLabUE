@@ -426,7 +426,7 @@ void ARidgeController::ServiceBench()
     }
     if(Stage==1)
     {
-        if(!Done(Page==EFogPage::Health&&UGameplayStatics::IsGamePaused(this),TEXT("health reflects hit zones with simulation paused")))return;
+        if(!Done(Page==EFogPage::Health&&!UGameplayStatics::IsGamePaused(this),TEXT("health reflects hit zones during live inspection")))return;
         Photo(TEXT("hit"));Tap(EKeys::Tab);Advance();return;
     }
     if(Stage==2)
@@ -436,8 +436,8 @@ void ARidgeController::ServiceBench()
     }
     if(Stage==3)
     {
-        if(!Done(Page==EFogPage::Service&&!bRearPlate&&!ServicePage&&W.Link<100&&UGameplayStatics::IsGamePaused(this),
-            TEXT("real front control and wounded avatar while paused")))return;
+        if(!Done(Page==EFogPage::Service&&!bRearPlate&&!ServicePage&&W.Link<100&&!UGameplayStatics::IsGamePaused(this),
+            TEXT("real front control and wounded avatar during live inspection")))return;
         Photo(TEXT("damaged"));Advance(30);return;
     }
     if(Stage==30)
@@ -450,7 +450,7 @@ void ARidgeController::ServiceBench()
     if(Stage==31)
     {
         if(!Done(Page==EFogPage::District&&S.MarkNode==V->Expected&&Run->Objective()==V->Expected&&
-            !FogService::Listing(S,S.MarkNode).IsEmpty()&&UGameplayStatics::IsGamePaused(this),TEXT("map carries the selected public manifest through the normal tracing path")))return;
+            !FogService::Listing(S,S.MarkNode).IsEmpty()&&!UGameplayStatics::IsGamePaused(this),TEXT("map carries the selected public manifest through the normal tracing path")))return;
         auto Depleted=S;
         auto* Bin=Depleted.Cache(S.MarkNode);
         Bin->Extras.Reset();Bin->Contents.Reset();Bin->Equipment=0;Bin->bSearched=true;Depleted.MarkNode=-1;

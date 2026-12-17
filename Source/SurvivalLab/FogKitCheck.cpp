@@ -307,15 +307,16 @@ void ARidgeController::FieldKitBench()
         }
         return true;
     };
-    // InputKey enqueues the event for the next controller pass. Latch the first
-    // actually paused tick, then check every paused tick (including the drag).
-    if(Stage==11&&!bObserved&&Page==EFogPage::Inventory&&UGameplayStatics::IsGamePaused(this))
+    // The viewport delivers the queued input on the following controller tick.
+    // Inventory must neither freeze the simulation nor introduce a second tick.
+    if(Stage==11&&!bObserved&&Page==EFogPage::Inventory&&!UGameplayStatics::IsGamePaused(this))
     {
         if(!Test(S.Elapsed-V->CheckClock<=FApp::GetFixedDeltaTime()+.001,TEXT("Tab is dispatched by next tick")))return;
         V->CheckClock=S.Elapsed;bObserved=true;
     }
-    if(((Stage==11&&bObserved)||Stage==12||Stage==13)&&FMath::Abs(S.Elapsed-V->CheckClock)>.001f)
-    {Test(false,TEXT("play clock advanced with inventory open"));return;}
+    if(((Stage==11&&bObserved)||Stage==12||Stage==13)&&
+        (UGameplayStatics::IsGamePaused(this)||Page!=EFogPage::Inventory||bCaptured))
+    {Test(false,TEXT("live inventory must keep input isolated and simulation running"));return;}
     // Sample every tick during the transitions, not just the end poses.
     if(Stage==2||Stage==3)
     {
@@ -333,9 +334,9 @@ void ARidgeController::FieldKitBench()
         KitPeak=FMath::Max(KitPeak,Lids);
         if(KitPeak>.8f)KitMin=FMath::Min(KitMin,Lids);
     }
-    if(Stage==40&&Page==EFogPage::Inventory&&!RetainsSnapshot())
+    if(Stage==40&&Page==EFogPage::Inventory&&(!MatchesField()||UGameplayStatics::IsGamePaused(this)))
     {
-        Test(false,TEXT("preview drifted while sprinting in the field"));
+        Test(false,TEXT("preview diverged from actual movement under inventory"));
         return;
     }
     if(Stage==54)
@@ -364,7 +365,7 @@ void ARidgeController::FieldKitBench()
             if(Ch->TransitAlpha()>.84f)KitMin=FMath::Max(KitMin,Ch->ActionDistance);
         }
     }
-    if(Elapsed<.23f)return;
+    if(Elapsed<(Stage==39?.06f:.23f))return;
     switch(Stage)
     {
     case 0:
@@ -419,7 +420,7 @@ void ARidgeController::FieldKitBench()
         Shot(TEXT("bare"));Advance();break;
     case 498:Tap(EKeys::U);Advance();break;
     case 499:
-        if(!Test(Page==EFogPage::FieldOrders&&UGameplayStatics::IsGamePaused(this),
+        if(!Test(Page==EFogPage::FieldOrders&&!UGameplayStatics::IsGamePaused(this),
             TEXT("U opens task journal on its own tab")))return;
         Shot(TEXT("orders"));Advance();break;
     case 500:Tap(EKeys::B);Advance();break;
@@ -617,7 +618,7 @@ void ARidgeController::FieldKitBench()
         V->CheckClock=S.Elapsed;V->Sample=Ch->GetActorLocation();
         Tap(EKeys::Tab);Advance();break;
     case 11:
-        if(!Test(bObserved&&Page==EFogPage::Inventory&&UGameplayStatics::IsGamePaused(this)&&PreviewInside()&&H->StandItem&&
+        if(!Test(bObserved&&Page==EFogPage::Inventory&&!UGameplayStatics::IsGamePaused(this)&&PreviewInside()&&H->StandItem&&
             H->StandLayers.Num()==Slots&&H->StandLayers[Helmet]&&H->StandLayers[Mask]&&
             H->StandLayers[Helmet]->bUseAttachParentBound&&H->StandLayers[Mask]->bUseAttachParentBound&&
             H->Stand->GetSocketTransform(TEXT("Head")).GetScale3D().GetMin()>.5,
@@ -638,13 +639,13 @@ void ARidgeController::FieldKitBench()
     case 13:
         UE_LOG(LogTemp,Display,TEXT("KIT_TURN inside=%d dt=%.5f d=%.5f layers=%d %d"),int(PreviewInside()),S.Elapsed-V->CheckClock,
             (Ch->GetActorLocation()-V->Sample).Size(),int(!!H->StandLayers[Helmet]),int(!!H->StandLayers[Mask]));
-        if(!Test(FMath::Abs(FitYaw-70.625f)<1.4f&&RetainsSnapshot()&&P.Prone>.99f&&
-            FMath::Abs(S.Elapsed-V->CheckClock)<.001f&&Ch->GetActorLocation().Equals(V->Sample,.01),
-            FString::Printf(TEXT("rotated snapshot retains every bone while prone span %.1f yaw %.1f"),H->LiveSpan,FitYaw)))return;
+        if(!Test(FMath::Abs(FitYaw-70.625f)<1.4f&&MatchesField()&&P.Prone>.99f&&
+            S.Elapsed>V->CheckClock+.4f&&Ch->GetActorLocation().Equals(V->Sample,.01),
+            FString::Printf(TEXT("rotating keeps live joints aligned while prone span %.1f yaw %.1f"),H->LiveSpan,FitYaw)))return;
         Shot(TEXT("profile"));Tap(EKeys::B);Advance(821);break;
     case 821:
     {
-        if(!Test(Regional()&&RetainsSnapshot()&&P.Prone>.99f,TEXT("prone health view follows real pose and all joints after orbit")))return;
+        if(!Test(Regional()&&MatchesField()&&P.Prone>.99f,TEXT("prone health view follows real pose and all joints after orbit")))return;
         const auto At=H->RegionPins[FFogBodyState::ShinL];
         if(!Test(Drag(At,At),TEXT("select prone left shin on body")))return;
         Shot(TEXT("regions-low"));Advance();break;
@@ -655,14 +656,14 @@ void ARidgeController::FieldKitBench()
     case 823:
     {
         if(!Regional())Shot(TEXT("overlap"));
-        if(!Test(Regional()&&RetainsSnapshot()&&P.Prone>.99f,TEXT("wide prone subject remains inside the plate with nine labels")))return;
+        if(!Test(Regional()&&MatchesField()&&P.Prone>.99f,TEXT("wide prone subject remains inside the plate with nine labels")))return;
         const auto At=H->RegionPins[FFogBodyState::Head];
         if(!Test(Drag(At,At+FVector2D(113,0)),TEXT("dragging the helmet rotates a prone subject")))return;
         Shot(TEXT("regions-prone"));Advance();break;
     }
     case 824:
-        if(!Test(Regional()&&CareSite==FFogBodyState::ShinL&&RetainsSnapshot()&&FMath::Abs(FitYaw-70.625f)<1.4f&&
-           FMath::Abs(S.Elapsed-V->CheckClock)<.001f,TEXT("orbit retains shin selection, paused clock and actual wound pose")))return;
+        if(!Test(Regional()&&CareSite==FFogBodyState::ShinL&&MatchesField()&&FMath::Abs(FitYaw-70.625f)<1.4f&&
+           S.Elapsed>V->CheckClock+1.f,TEXT("orbit retains shin selection while clock and pose update")))return;
         FitYaw=-180;Advance(836);break;
     case 14:
         if(Test(Drag(Point(EKeys::BackSpace,Helmet),Cell(18)),TEXT("drag worn helmet to bag cell 18")))Advance();
@@ -1089,8 +1090,22 @@ void ARidgeController::FieldKitBench()
         Other->SetActorTransform(Saved,false,nullptr,ETeleportType::TeleportPhysics);
         if(!Test(Hidden&&Peripheral&&Clear,FString::Printf(TEXT("action lens respects occlusion and physical FOV %d %d %d"),
             int(Hidden),int(Peripheral),int(Clear))))return;
-        Shot(TEXT("corner"));Tap(EKeys::Y);Advance();break;
+        Shot(TEXT("corner"));
+        // Live inventory now spans part of the first weather cycle. Verify
+        // the silence, then exercise the actual gesture in a clear interval.
+        if(Fog::Quiet(S))
+        {
+            const float Last=Ch->LastCast;
+            Run->Tool(0);
+            if(!Test(Last==Ch->LastCast,TEXT("quiet period blocks scanning during exposure")))return;
+            Advance(934);break;
+        }
+        Tap(EKeys::Y);Advance();break;
     }
+    case 934:
+        if(Fog::Quiet(S)&&Elapsed<21.f)return;
+        if(!Test(!Fog::Quiet(S)&&Ch->ActionDistance>56,TEXT("weather clears and player remains exposed")))return;
+        Tap(EKeys::Y);Advance(29);break;
     case 29:
         if(Elapsed<.34f)return;
         if(!Test(P.Cast>.6f&&Ch->ActionDistance>88,TEXT("short gesture accent while still exposed")))return;
@@ -1139,11 +1154,13 @@ void ARidgeController::FieldKitBench()
         RememberPose();Inject(EKeys::W,false);Shot(TEXT("stride"));Advance();break;
     case 40:
         if(Elapsed<1.1f)return;
-        if(!Test(RetainsSnapshot()&&V->Sample.Equals(Ch->GetActorLocation(),.01)&&
-            FMath::Abs(S.Elapsed-V->CheckClock)<.001f,TEXT("paused runner holds every joint while preview is open")))return;
+        if(!Test(!RetainsSnapshot()&&MatchesField()&&P.Run<.1f&&Ch->GetVelocity().Size2D()<1.f&&
+            S.Elapsed-V->CheckClock>1.f&&S.Elapsed-V->CheckClock<1.25f&&
+            FVector::Dist2D(V->Sample,Ch->GetActorLocation())<130.,
+            TEXT("runner brakes naturally while preview keeps pace and one second advances once")))return;
         Shot(TEXT("strideB"));Tap(EKeys::B);Advance();break;
     case 41:
-        if(!Test(Page==EFogPage::Health&&MatchesField()&&RetainsSnapshot()&&Regional(),TEXT("same running stride on separate health screen")))return;
+        if(!Test(Page==EFogPage::Health&&MatchesField()&&P.Run<.1f&&Regional(),TEXT("health screen shows actual stopped runner")))return;
         Shot(TEXT("health"));Tap(EKeys::B);Advance();break;
     case 42:
         if(!Test(Page==EFogPage::Field&&!UGameplayStatics::IsGamePaused(this),TEXT("health returns to field")))return;
@@ -1196,8 +1213,8 @@ void ARidgeController::FieldKitBench()
         Shot(TEXT("uncovered"));Advance();break;
     case 50:
         if(Elapsed<.65f)return;
-        if(!Test(H->Stand&&H->Stand->GetMorphTarget(TEXT("Blink"))==0&&S.Elapsed==V->CheckClock&&PreviewInside(),
-            TEXT("bald preview remains fixed without advancing simulation")))return;
+        if(!Test(H->Stand&&FMath::IsNearlyEqual(H->Stand->GetMorphTarget(TEXT("Blink")),Mesh->GetMorphTarget(TEXT("Blink")),.01f)&&S.Elapsed>V->CheckClock+.5f&&MatchesField(),
+            TEXT("bald preview tracks the live face during simulation")))return;
         Tap(EKeys::Tab);Advance();break;
     case 51:
         if(!Test(Page==EFogPage::Field&&S.bPractice&&V->Ledger.Revision==0,TEXT("exit on live map with no player writes")))return;
@@ -1205,7 +1222,7 @@ void ARidgeController::FieldKitBench()
     case 52:
         if(Elapsed<6.25f&&(KitPeak<.81f||KitMin>.01f))return;
         if(!Test(KitPeak>.8f&&KitMin<.02f&&S.Elapsed>V->CheckClock,
-            FString::Printf(TEXT("only the unpaused field actor blinks %.3f %.3f"),KitPeak,KitMin)))return;
+            FString::Printf(TEXT("field actor continues blinking %.3f %.3f"),KitPeak,KitMin)))return;
         // Return to the empty pad and use the normal jump and vault inputs.
         KitOrigin=FVector(0,575,1900);
         Move->StopMovementImmediately();
@@ -1361,7 +1378,7 @@ void ARidgeController::FieldKitBench()
         Tap(EKeys::Enter);Advance();break;
     case 70:
         if(!Test(W.DressingCell==int(KitPeak)&&W.AvailableCare(CareGauze)==2&&W.Activity==EFogActivity::Mend,
-            TEXT("treatment binds the clicked cell before unpause")))return;
+            TEXT("treatment binds the clicked cell on the live panel")))return;
         Shot(TEXT("treatment"));Advance();break;
     case 71:
         if(W.Activity!=EFogActivity::None&&Elapsed<5.5f)return;
@@ -1400,7 +1417,28 @@ void ARidgeController::FieldKitBench()
         Tap(EKeys::B);Advance();break;
     case 78:
         Shot(TEXT("recovery"));Advance();break;
-    case 79:EndBench();break;
+    case 79:
+        Tap(EKeys::Tab);Advance();break;
+    case 80:
+    {
+        if(!Test(Page==EFogPage::Inventory&&!bCaptured&&!UGameplayStatics::IsGamePaused(this),
+            TEXT("field bag is not a pause or an invulnerability window")))return;
+        const int RemainingRounds=W.Charge,Sent=S.Sent;
+        Run->Pulse(0);
+        if(!Test(W.Charge==RemainingRounds&&Sent==S.Sent,TEXT("inventory cannot fire the player's gun")))return;
+        const float Before=W.Link;
+        Run->Tag(0,1,EFogZone::Limb,0,1,INDEX_NONE,FFogBodyState::ArmL);
+        if(!Test(W.IsActive()&&W.Link<Before&&W.LastHit==S.Elapsed&&Page==EFogPage::Inventory,
+            TEXT("an incoming strike while in Tab affects the actual player")))return;
+        V->CheckClock=S.Elapsed;S.Limit=S.Elapsed+.65f;
+        Advance();break;
+    }
+    case 81:
+        if(!S.bEnded&&Elapsed<1.2f)return;
+        if(!Test(S.bEnded&&W.Outcome==EFogOutcome::Expired&&Page==EFogPage::Resolve&&
+            S.Elapsed-V->CheckClock>=.649f&&S.Elapsed-V->CheckClock<.70f&&!H->Dragging()&&V->Ledger.Revision==0,
+            TEXT("timeout closes the live bag and resolves the exercise once without a player write")))return;
+        EndBench();break;
     }
 }
 #endif

@@ -82,14 +82,15 @@ function Wait-RidgeProcess($Job) {
     if($Job.Name -eq 'Kit'){
         $map=if($KitBasin){1}else{0}
         foreach($proof in @('export every physical kind','held run stays first person','low to prone pelvis',
-            'prone preview matches field head, torso, hands and both feet','rotated snapshot retains every bone','running snapshot replaces prone pose',
+            'prone preview matches field head, torso, hands and both feet','rotating keeps live joints aligned','running snapshot replaces prone pose',
             'short pocket rejects tall item','long pocket preserves deliberate gaps','half-full pocket rejects long item',
             'rejected searched item remains in the world','left-handed field and prone preview','matching label retains exact fittings','field switch finishes',
             'overlapping long tile rejected','removed second object','full pack and both mounts fit',
             'occupied right mount stays right','restored card swaps the correct physical copies once',
             'pack re-equip grants no additional supplies','action lens respects occlusion',
-            "real map $map shelter",'paused runner holds every joint','same running stride on separate health screen','only the unpaused field actor blinks',
-            'plain jump stays in first person','vault camera releases before landing','exit on live map with no player writes')){
+            "real map $map shelter",'runner brakes naturally while preview keeps pace','health screen shows actual stopped runner','field actor continues blinking',
+            'plain jump stays in first person','vault camera releases before landing','exit on live map with no player writes',
+            'an incoming strike while in Tab','timeout closes the live bag','inventory cannot fire')){
             if(!($record -match ('RIDGE_CHECK PASS\s+'+[regex]::Escape($proof)))){
                 throw "Missing Kit check '$proof'. Verify the module and inspect $($Job.File)"
             }

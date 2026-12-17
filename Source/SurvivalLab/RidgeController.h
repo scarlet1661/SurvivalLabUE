@@ -80,7 +80,7 @@ public:
     int32 UpgradeTo=2;
     int32 BagPick=INDEX_NONE,WearPick=INDEX_NONE;
     int32 SearchId=INDEX_NONE,SearchPick=INDEX_NONE;
-    double LastSearchTick=0;
+    bool LiveExpedition()const;
     bool bItemInfo=false;
     bool LiveKit()const;
     int32 CompareTier=0,PendingPin=INDEX_NONE;

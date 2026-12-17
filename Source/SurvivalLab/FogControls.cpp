@@ -29,6 +29,15 @@ bool ARidgeController::LiveKit()const
 {
     return Page==EFogPage::Inventory||Page==EFogPage::Health;
 }
+bool ARidgeController::LiveExpedition()const
+{
+    if(Page==EFogPage::Field)return true;
+    if(!InFog())return false;
+    // All in-raid panels share the same world clock. The explicit pause,
+    // its confirmation, and the post-raid report remain modal.
+    return LiveKit()||Page==EFogPage::FieldOrders||Page==EFogPage::Transfer||
+        Page==EFogPage::Loadout||Page==EFogPage::Service||Page==EFogPage::District;
+}
 void ARidgeController::ViewPage(EFogPage NewPage)
 {
     CancelReview();
@@ -49,7 +58,6 @@ void ARidgeController::ViewPage(EFogPage NewPage)
     SearchId=INDEX_NONE;
     if(NewPage==EFogPage::Transfer)
         if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().Runners.IsEmpty())SearchId=Run->Near(Run->Player());
-    LastSearchTick=GetWorld()->GetRealTimeSeconds();
     Page=NewPage;bEditOther=false;
     if(LiveKit())bInspectFit=false;
     ResetHeld();
@@ -85,7 +93,7 @@ void ARidgeController::ViewPage(EFogPage NewPage)
     BagPick=ReservePick=WearPick=SearchPick=INDEX_NONE;bItemInfo=false;UpgradeTo=2;
     MessageEnd=0;
     if(GetNetMode()==NM_Standalone)
-        UGameplayStatics::SetGamePaused(this,!GoingBack);
+        UGameplayStatics::SetGamePaused(this,!LiveExpedition());
     SetCapture(false);
 }
 void ARidgeController::Deploy()
@@ -458,11 +466,10 @@ bool ARidgeController::FogKey(FKey K)
                 if(bWasActive)SetCapture(true);
                 return true;
             }
-            if(W.Activity==EFogActivity::Search)return true;
             auto* Bin=Run->R().Cache(SearchId);
-            if(!Bin||!Bin->bSearched||Bin->ClaimedBy>=0||Run->Near(W)!=SearchId)
+            if(!Bin||!Bin->Readable(W)||Run->Near(W)!=SearchId)
             {Notice(TEXT("容器已不可用。"));return true;}
-            auto Shelf=Bin->Shelf(Run->MailAt(SearchId));
+            auto Shelf=Bin->SeenShelf(Run->MailAt(SearchId));
             const auto List=Bin->SearchList(Shelf);
             if(Prev||Next||Up||Down)
             {
@@ -479,6 +486,14 @@ bool ARidgeController::FogKey(FKey K)
             if(K==EKeys::O){if(Run->SortBag(W))PickRow(INDEX_NONE);return true;}
             if(K==EKeys::One||K==EKeys::Two)
             {
+                if(!Bin->bSearched)
+                {
+                    const int Slot=K==EKeys::One?FogStore::Primary:FogStore::Pack;
+                    const auto* Item=List.FindByPredicate([&](const FFogTile& T)
+                    {return FogStore::IsGear(T.Kind)&&FogStore::SlotOf(T.Kind)==Slot;});
+                    if(Item&&Run->TakeTile(SearchId,*Item,nullptr,true,false))PickRow(INDEX_NONE);
+                    return true;
+                }
                 if(Run->EquipFound(SearchId,K==EKeys::One?Fog::LinkUnit:Fog::FieldPack))PickRow(INDEX_NONE);
                 else if(MessageEnd<=GetWorld()->GetRealTimeSeconds())Notice(TEXT("没有可装备的物品。"));
                 return true;
