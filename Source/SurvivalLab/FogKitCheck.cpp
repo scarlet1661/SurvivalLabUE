@@ -187,6 +187,19 @@ void ARidgeController::FieldKitBench()
         // wear mesh changes. No editor fly-through or alternate renderer.
         auto* Mesh=Run->Weathering.Get();
         const bool Basin=Run->R().MapId==1;
+        if(Stage==0&&Elapsed>=.35f)
+        {
+            int Finds=0;
+            for(const auto& Crate:Run->R().Caches)for(int Kind:Crate.Extras)
+                if(FogStore::IsSidearm(Kind))
+                {
+                    if(!Test(Kind==FogStore::Sidearms+int(Basin)&&Crate.Serial>=14&&
+                        Crate.Serial<Fog::Relay&&Crate.Serial!=Run->R().Line.CacheId,
+                        TEXT("only the local cabinet collectible, off the entry and contract route")))return;
+                    ++Finds;
+                }
+            if(!Test(Finds==1,TEXT("one shelf collectible on this route")))return;
+        }
         if(!Mesh||!Mesh->GetStaticMesh()){Test(false,TEXT("weathered mesh present"));return;}
         const int View=Stage/5;
         const int Phase=Stage%5;

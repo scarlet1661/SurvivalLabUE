@@ -69,6 +69,7 @@ void ARidgeController::CabinBench()
         if(Elapsed<.72f)return;
         if(!Check(!InFog()&&!Fog()&&Room->Inside()&&V->Selected.Rank[FogStore::Primary]==1&&
             V->Selected.Assigned(FogStore::Full)==1&&L.Count(FogStore::Full)==2&&
+            V->Selected.Details[FogStore::OtherPrimary]==Built&&V->Selected.PlannedMagazine(FogStore::OtherPrimary)==INDEX_NONE&&
             L.Revision==V->Expected&&L.Expeditions==0&&L.Credits==1990&&LockerSave.Fed==1&&
             LockerSave.Issued==0&&!V->Round.bStarted,TEXT("gunnery deck exit returns to same chamber, no borrowed ammo retained or personal ammo used")))return;
         Hotkey(EKeys::Escape);
@@ -139,6 +140,36 @@ void ARidgeController::CabinBench()
             Hotkey(EKeys::Tab);
             if(!Check(Page==EFogPage::Inventory,TEXT("field inventory also usable in trial")))return;
             Hotkey(EKeys::Tab);
+            Hotkey(EKeys::Three);Advance();return;
+        }
+        if(Stage==67)
+        {
+            if(Elapsed<1.7f)return;
+            if(!Check(W.Worn.Details[0]==Built&&W.OtherMagazine==FogStore::Full&&W.Charge==12&&W.bMagazine&&
+                W.Activity==EFogActivity::None,TEXT("the second rifle has its own training magazine and sight")))return;
+            SetControlRotation((Origin+FVector(2500,0,150)-Ch->FieldEye()).Rotation());
+            Key(EKeys::RightMouseButton);Advance();return;
+        }
+        if(Stage==68||Stage==70)
+        {
+            if(Elapsed<1.1f)return;
+            if(!Check(Ch->bClose&&Ch->Pose.Focus>.97f&&Range->LaneClear(),TEXT("a real sight picture before firing")))return;
+            Shot(Stage==68?TEXT("cabin-mid"):TEXT("cabin-far"));
+            Hotkey(EKeys::J);Advance();return;
+        }
+        if(Stage==69)
+        {
+            if(Elapsed<.35f)return;
+            if(!Check(Range->R().Sent==2&&Range->R().Hits==2&&W.Charge==11,TEXT("second build hits the 25 m plate")))return;
+            SetControlRotation((Origin+FVector(5000,210,150)-Ch->FieldEye()).Rotation());
+            Advance();return;
+        }
+        if(Stage==71)
+        {
+            if(Elapsed<.35f)return;
+            if(!Check(Range->R().Sent==3&&Range->R().Hits==3&&W.Charge==10&&W.OtherMagazine==FogStore::Full,
+                TEXT("50 m lane stays clear of the middle stand and the other rifle is unchanged")))return;
+            KeyUp(EKeys::RightMouseButton);
             V->Phase=199;
             Hotkey(EKeys::Escape);
             Check(bChangingWorld,TEXT("return through the real exit"));
@@ -158,6 +189,13 @@ void ARidgeController::CabinBench()
         const auto* Rifle=Stock.FindByPredicate([&](const auto& T){return T.Kind==Gun&&T.Cell==0;});
         if(!Check(Rifle&&Transfer(*V,{L.Revision,RackA,Depot,*Rifle,-1,false})&&
             V->Choose(FogStore::Primary,1)&&V->AddSupply(FogStore::Full),TEXT("withdraw displayed A1, fit a weapon and one magazine")))return;
+        const auto SecondStock=Items(L,RackB);
+        const auto* Second=SecondStock.FindByPredicate([&](const auto& T){return T.Kind==Gun&&T.State==Built;});
+        if(!Check(Second&&Transfer(*V,{L.Revision,RackB,Depot,*Second,-1,false}),TEXT("withdraw the separate optic build")))return;
+        const int SecondCell=L.Shelves.IndexOfByPredicate([&](const auto& T){return T.Kind==Gun&&T.State==Built;});
+        if(!Check(SecondCell>=0&&V->Choose(FogStore::OtherPrimary,1,SecondCell)&&
+            V->Selected.Details[FogStore::OtherPrimary]==Built&&V->Selected.PlannedMagazine(FogStore::OtherPrimary)==INDEX_NONE,
+            TEXT("reserve is not using the same actual magazine")))return;
         V->Expected=L.Revision;
         Hotkey(EKeys::Escape);
         Room->Show(ECabinPage::Passage);

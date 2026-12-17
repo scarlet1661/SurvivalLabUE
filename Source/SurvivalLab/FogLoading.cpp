@@ -117,6 +117,8 @@ bool AFogRun::BeginPacking(FFogRunner& W,bool Auto,int32 Target,int32 Source,boo
     auto* Ch=W.Body.Get();
     if(!HasAuthority()||!bReady||R().bEnded||!W.IsActive()||W.Activity!=EFogActivity::None||
         !Ch||!Ch->Pack()||Ch->Transit.IsBusy()||W.RushUntil>R().Elapsed)return false;
+    if(!W.Condition.Sim.S.Abilities().bReload)
+    {Notify(W.Id,TEXT("手臂受限，无法压弹。"));return false;}
     if(Auto&&(!W.bEquipped||W.Charge||W.ReadyMag()>=0||BagSource||BagTarget))return false;
     if(Auto&&(!Ch->GetCharacterMovement()->IsMovingOnGround()||Ch->GetVelocity().Size2D()>280.f))
     {Notify(W.Id,TEXT("停下冲刺后再压弹。"));return false;}
@@ -216,7 +218,7 @@ void AFogRun::ProgressPacking(FFogRunner& W,float Dt)
         ApplyCargo(W);
         Ch->Cue(TEXT("grip"),.23f,1.13f+.044f*(Job.Done%4));
     }
-    // Manual transfers stay in the paused grid and never move the live weapon.
+    // Manual transfers stay in the live grid and never move the live weapon.
     if(!Job.bAuto){if(W.ActivityLeft<=0.f)Abort(W);return;}
     auto& Pose=Ch->Pose;
     const int32 Batch=Job.Done/FFogPacking::ScoopSize;

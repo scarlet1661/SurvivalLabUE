@@ -61,7 +61,8 @@ namespace FogStore
         }
         if(IsCare(K))return Product(K).Effect;
         if(IsFitting(K))return PieceEffect((K-Fittings)/2,(K-Fittings)%2+1);
-        if(IsSidearm(K))return TEXT("船上收藏    /    可放入武器柜抽屉");
+        if(IsSidearm(K))return K==Sidearms?TEXT("北岭藏品    /    退役手枪，存入枪柜抽屉"):
+            TEXT("沉泵湾藏品    /    退役手枪，存入枪柜抽屉");
         if(IsLens(K))return SightDetail(K-Lenses+1);
         if(IsGear(K)&&SlotOf(K)==Primary)return FString::Printf(TEXT("%s   /   %s    ·    改件 %d"),*GearLabel(Primary,GradeOf(K)),SightName(Spec.Sight),int(!!Spec.Mod)+int(!!Spec.Grip)+int(!!Spec.Guard)+int(!!Spec.Butt));
         if((IsMag(K)||IsBox(K))&&Rounds(K))

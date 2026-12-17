@@ -127,6 +127,11 @@ void AFogRun::MakeCache(int32 Id,const FVector& At)
     if(Id!=0&&Id!=Round.Line.CacheId)
     {
         // Fixed supply points do not advance the shared story random stream.
+        // The two decommissioned shore-service pieces are chest finds,
+        // one per route, away from the gate, quest caches and free supplies.
+        // Pick a site without consuming the expedition RNG or rerolling on F6.
+        if(Id==14+int32(uint32(Round.Seed)%21u))
+            C.Extras.Add(FogStore::Sidearms+(Round.MapId==1?1:0));
         if(Id==3)C.Extras.Append({FogStore::CareSeal,FogStore::CareBrace,FogStore::CareRelief});
         if(Id==6)C.Extras.Append({FogStore::CareGauze,FogStore::CareAntibiotic,FogStore::CareFlush});
         if(Id==9)C.Extras.Append({FogStore::CareRation,FogStore::CareTobacco,FogStore::Water,FogStore::CareSpirit});

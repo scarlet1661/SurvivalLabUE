@@ -59,6 +59,15 @@ void ARidgeController::AmmoBench()
         }
         SetControlRotation(FRotator(0,0,0));MessageEnd=0;
         Seed({Supply(0,10,true),Mag,Mag,Box},{3,0,1,4});
+        auto& Hurt=W.Condition.Sim.S.Parts[Clinic::LeftArm];
+        const auto BaseFracture=Hurt.Fracture;
+        Hurt.Fracture=2;
+        Run->Reload(W);
+        if(!Check(!Run->FillMag(W,1,INDEX_NONE)&&W.Activity==EFogActivity::None&&
+            W.Bullets()==22&&!W.Charge&&W.bMagazine&&Webbing.Pouches.Num()==4&&
+            Webbing.Pouches[1]==Mag,TEXT("broken supporting arm blocks both quick and manual packing before a shell is touched")))return;
+        Hurt.Fracture=BaseFracture;
+        MessageEnd=0;
         Run->Pulse(0);
         if(!Check(W.Activity==EFogActivity::None&&!W.Charge,TEXT("an empty trigger cannot start a packing job")))return;
         Inject(EKeys::R,true);Inject(EKeys::R,false);Advance(101);return;
