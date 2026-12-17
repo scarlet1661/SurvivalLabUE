@@ -30,6 +30,7 @@ struct SURVIVALLAB_API FClinicBag
     UPROPERTY(BlueprintReadOnly,Category=Training) int32 Rig=0;
     UPROPERTY(BlueprintReadOnly,Category=Training) int32 CaseGrade=0;
     UPROPERTY(BlueprintReadOnly,Category=Training) int32 Slot=-1;
+    UPROPERTY(BlueprintReadOnly,Category=Training) int32 Profile=0;
     UPROPERTY(BlueprintReadOnly,Category=Training) int32 Plate=0;
     UPROPERTY(BlueprintReadOnly,Category=Training) int32 Front=0;
     UPROPERTY(BlueprintReadOnly,Category=Training) int32 Rear=0;

@@ -54,6 +54,7 @@ class SURVIVALLAB_API ARidgePlayerState : public APlayerState
 public:
     ARidgePlayerState();
     UPROPERTY(VisibleAnywhere,BlueprintReadOnly,Category=Session) TObjectPtr<URidgePack> Pack;
+    UPROPERTY(VisibleAnywhere,BlueprintReadOnly,Category=Training) TObjectPtr<class UClinicShelf> Shelf;
     UPROPERTY(Replicated,BlueprintReadOnly,Category=Session) int32 LaneBits=0;
     UPROPERTY(Replicated,BlueprintReadOnly,Category=Session) int32 Finishes=0;
     UPROPERTY(Replicated,BlueprintReadOnly,Category=Session) bool bSupplied=false;

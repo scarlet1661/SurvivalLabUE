@@ -1,4 +1,5 @@
 #include "RidgeSession.h"
+#include "ClinicBody.h"
 #include "FogRun.h"
 #include "FogBasin.h"
 #include "RidgeCharacter.h"
@@ -90,6 +91,7 @@ void URidgePack::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifeti
 }
 ARidgePlayerState::ARidgePlayerState()
 {
+    Shelf=CreateDefaultSubobject<UClinicShelf>(TEXT("TrainingSupplies"));
     Pack=CreateDefaultSubobject<URidgePack>(TEXT("训练包"));
     SetNetUpdateFrequency(14);
 }
@@ -198,6 +200,7 @@ bool ARidgeStation::Activate(ARidgeCharacter* V)
         if(ARidgeCharacter* D=V->Partner())
         {
             D->Vitals->ResetDrill();
+            D->Clinical->RefitPatient(true);
             V->Say(TEXT("人偶已就位，按 Tab 选择训练绷带和修复贴"));
         }else return false;
         break;

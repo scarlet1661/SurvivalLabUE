@@ -1,4 +1,5 @@
 #include "RidgeCharacter.h"
+#include "ClinicBody.h"
 #include "RidgeSession.h"
 #include "Animation/AnimInstanceProxy.h"
 #include "Animation/AnimNodeBase.h"
@@ -125,7 +126,10 @@ namespace
             const float Shift=RestBlend*(1.62f+.47f*FMath::Sin(P.IdleTime*.88f));
             Hip+=FVector(-.81f*RestBlend,Shift,-.88f*RestBlend);
             Hip=FMath::Lerp(Hip,Wall.Hip,Up);
-            const FQuat Pelvic=Turn(-13*Crouch-75*Low-33*ShoulderLead+23*P.Slide-.43f*BendUp-Tilt*.18f,Twist+Up*Wall.Twist+3.7f*RestBlend,Roll-Shift*.72f+Settle*5+P.Turn*2);
+            Hip=FMath::Lerp(Hip,FVector(-14.,0.,18.6),P.Seat);
+            Hip.Y+=P.FatigueLean*(3.+1.9*Push);
+            Hip.Z-=P.FatigueLean*(1.4+2.5*FMath::Max(0.f,Push));
+            const FQuat Pelvic=Turn(8*P.Seat-13*Crouch-75*Low-33*ShoulderLead+23*P.Slide-.43f*BendUp-Tilt*.18f,Twist+Up*Wall.Twist+3.7f*RestBlend,Roll-Shift*.72f+Settle*5+P.Turn*2);
             // Lower the hips if a rigid two-segment leg would otherwise shorten its step.
             // Use this rig's actual bind lengths so the boot remains on the ground.
             if(Low<.1f&&P.Airborne<.12f&&P.Slide<.1f&&Up<.12f)
@@ -144,11 +148,11 @@ namespace
                 }
             }
             World[Pelvis]=FTransform(Pelvic*Rest[Pelvis].GetRotation(),Hip);
-            Carry(Spine,Turn(-14*Crouch-10*P.LowerLook*(1-Low)-.49f*Tilt-5*Low-18*ShoulderLead+8*P.Slide-.35f*BendUp,-Twist*.77f-.66f*Up*Wall.Twist,12*P.Lean+3*Reach-Roll*.6f-3*Step*P.Right));
+            Carry(Spine,Turn(-6*P.Seat-14*Crouch-10*P.LowerLook*(1-Low)-.49f*Tilt-5*Low-18*ShoulderLead+8*P.Slide-.35f*BendUp,-Twist*.77f-.66f*Up*Wall.Twist,12*P.Lean+3*Reach-Roll*.6f-3*Step*P.Right));
             const float Exchange=P.ReloadWeight();
             Carry(Chest,Turn(-8*Crouch-2.8f*Exchange-.33f*Tilt+Breath*1.1f-.22f*BendUp,-Twist*.89f-.63f*Up*Wall.Twist+P.LookYaw*.35f-10.4f*RestBlend+
                 P.GripSide()*(P.Single*13.f+P.Cast*16.f-6.f*Exchange)-P.Turn*5,10*P.Lean+Reach*3+Roll*.33f+1.78f*Shift));
-            Carry(Neck,Turn(14*Crouch+.46f*Tilt+25*Low-13*P.Slide+BendUp*.51f,P.LookYaw*.23f,-4*P.Lean));
+            Carry(Neck,Turn(-21*P.Faint+14*Crouch+.46f*Tilt+25*Low-13*P.Slide+BendUp*.51f,P.LookYaw*.23f,-4*P.Lean));
             const FVector HeadBase=Base(Head).GetLocation();
             World[Head]=FTransform(Turn(P.LookPitch*.7f-10*Low-7.5f*Exchange+Breath*.5f-.34f*BendUp-.14f*Tilt,P.LookYaw*.88f+P.Pivot*.16f+1.8f*RestBlend,5*P.Lean+S*Step+.54f*Shift)*Rest[Head].GetRotation(),HeadBase);
             const float Flutter=FMath::Sin(Cycle*2-.73f)*Step;
@@ -189,9 +193,11 @@ namespace
                 Ankle=FMath::Lerp(Ankle,FVector(-124+Side*K*Step*10,Side*(24+S*Step*7),9+7*Lift),Trail);
                 Ankle.Z+=Settle*(L?7:12);
                 Ankle=FMath::Lerp(Ankle,Wall.Ankle[I],Up);
-                const auto Pole=FMath::Lerp(FVector(1,Side*FMath::Lerp(.16f+.075f*Crouch-.07f*Run+.44f*P.Airborne,Wall.Knee[I],Up),.1),FVector(.1,Side*1.2,-.65),Ease(Trail));
+                Ankle=FMath::Lerp(Ankle,FVector(L?56.:48.,Side*19.,7.),P.Seat);
+                auto Pole=FMath::Lerp(FVector(1,Side*FMath::Lerp(.16f+.075f*Crouch-.07f*Run+.44f*P.Airborne,Wall.Knee[I],Up),.1),FVector(.1,Side*1.2,-.65),Ease(Trail));
                 const float Toe=FMath::Lerp(P.FootPitch[I]-P.Airborne*(L?9:25)-60*Low+37*P.Slide,Wall.Pitch[I],Up);
-                Pair(Thigh,Shin,Foot,Ankle,Pole,Turn(Toe,P.FootYaw[I]+Side*(4.5f+4*Crouch+11*Low-3*Run),0));
+                Pole=FMath::Lerp(Pole,FVector(.24,Side*.42,1.),P.Seat);
+                Pair(Thigh,Shin,Foot,Ankle,Pole,Turn(Toe+P.Seat*28,P.FootYaw[I]+Side*(4.5f+4*Crouch+11*Low-3*Run),0));
                 const float Swing=-Side*CounterBeat*Forward;
                 const FVector Shoulder=Base(Arm).GetLocation();
                 const float Holding=(P.bField?0.f:P.Carry)*(Side*P.HandSide>0?1.f:0.f)*(1-Up)*(1-Run)*(1-P.Airborne);
@@ -430,13 +436,20 @@ void FRidgePose::PoseGloves(USkeletalMeshComponent* Body)const
 void ARidgeCharacter::UpdatePose(float Dt)
 {
     PoseFrame=GFrameCounter;
-    if(bMannequin&&IsValid(Mirrored)&&!Mirrored->bMannequin)
+    const bool Patient=Clinical->Operational()&&!bFitting&&!bFieldRunner;
+    const auto& Medical=Clinical->Drive;
+    const bool Armed=Patient&&!bMannequin&&Medical.Slot>=0;
+    if(bMannequin&&IsValid(Mirrored)&&!Mirrored->bMannequin&&
+        (!Patient||(!Medical.bCollapsed&&!Clinical->Exam.bCarried&&!Clinical->Exam.bSeated&&Clinical->Exam.Dazzle<=0.)))
     {
         Pose=Mirrored->Pose;Pose.bFirst=false;
         GetMesh()->SetRelativeLocation(FVector(0,0,-GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-2));
         return;
     }
     auto& P=Pose;
+    P.Seat=Patient?FMath::FInterpConstantTo(P.Seat,float(Clinical->Exam.Seat),Dt,3.6f):0.f;
+    P.Faint=Change(P.Faint,Patient&&Medical.bCollapsed?1:0,Dt,.45f);
+    P.FatigueLean=Change(P.FatigueLean,Patient&&Medical.bLimp?1:0,Dt,.34f);
     const FVector Feet=FootPoint(),Delta=Feet-PrevFeet;PrevFeet=Feet;
     const float D=Delta.Size2D();
     const float Speed=GetVelocity().Size2D();
@@ -487,7 +500,7 @@ void ARidgeCharacter::UpdatePose(float Dt)
     P.IdleTime=GetWorld()->GetTimeSeconds()+IdleOffset;
     if(!bFreeLook){FreeYaw=FMath::FInterpTo(FreeYaw,0,Dt,9);FreePitch=FMath::FInterpTo(FreePitch,0,Dt,9);}
     P.LookPitch=FMath::Clamp(float(GetBaseAimRotation().GetNormalized().Pitch)+FreePitch,-46.f,43.f);
-    P.bEyePose=bFieldRunner&&IsLocallyControlled()&&IsPlayerControlled();
+    P.bEyePose=(bFieldRunner||(Armed&&View==ERidgeCamera::Eye))&&IsLocallyControlled()&&IsPlayerControlled();
     const float Lead=P.bEyePose?FMath::Clamp(float(FMath::FindDeltaAngleDegrees(double(Yaw),GetControlRotation().Yaw)),-52.f,52.f):0.f;
     P.LookYaw=FMath::Clamp(FreeYaw+Lead,-84.f,84.f);
     P.bFirst=IsLocallyControlled()&&View==ERidgeCamera::Eye&&(!P.bEyePose||ActionDistance<27.f);
@@ -496,7 +509,20 @@ void ARidgeCharacter::UpdatePose(float Dt)
     P.Emit=Bell((Clock()-LastFieldSend)/.188f)*FieldMotionScale;
     P.Cast=Bell((Clock()-LastCast)/.68f);
     const URidgePack* B=Pack();
-    P.bField=bFieldRunner||bFitting;
+    P.bField=bFieldRunner||bFitting||Armed;
+    if(Armed)
+    {
+        P.ReloadPhase=Medical.Phase;
+        if(Medical.bAnxious&&P.ReloadPhase>=0)
+        {
+            // Retain the same physical magazine path. Slow the reach at the
+            // pocket and recover the lost time on the way up.
+            const float Pressure=FMath::SmoothStep(.19f,.47f,P.ReloadPhase)-FMath::SmoothStep(.51f,.83f,P.ReloadPhase);
+            P.ReloadPhase-=.055f*Pressure;
+        }
+        P.ExchangeOld=P.ExchangeNew=0;
+        P.KeepPoint={11.,-13.,-19.};P.TakePoint={13.,-5.,-18.};
+    }
     P.bPack=(bFieldRunner||bFitting)?bWearingPack:GetWorld()->GetMapName().EndsWith(TEXT("Ridge06"));
     // Honour H after the current transfer, without teleporting either hand.
     if(P.PackStyle<0)
@@ -509,13 +535,13 @@ void ARidgeCharacter::UpdatePose(float Dt)
     if(P.HandSide!=Chosen&&P.Carry>.4f)P.SwitchHands=1.f-P.SwitchHands;
     P.HandSide=Chosen;
     P.SwitchHands=Change(P.SwitchHands,0,Dt,.39f);
-    P.Carry=Change(P.Carry,B&&B->bScanner?1:0,Dt,.26f);
+    P.Carry=Change(P.Carry,Armed||(B&&B->bScanner)?1:0,Dt,.26f);
     const bool Focused=P.PackStyle<0&&P.Sling<=0.f&&P.DrawPhase<0.f&&bClose&&P.bField&&B&&B->bScanner&&!Transit.IsBusy()&&
         (P.ReloadPhase<0.f||P.ReloadPhase>.91f);
     P.Single=Change(P.Single,bSingleAim&&Focused?1:0,Dt,.21f);
     const bool Magnified=WornCode>=0&&((WornCode>>26)&3)==2;
     const float LiftTime=Speed>300.f?.54f:Magnified?.335f:.275f;
-    P.Focus=Change(P.Focus,Focused?1:0,Dt,Focused?LiftTime*FieldRaiseScale*(1.f+.56f*FieldFatigue):P.ReloadPhase>=0?.172f:.215f);
+    P.Focus=Armed?Medical.Focus:Change(P.Focus,Focused?1:0,Dt,Focused?LiftTime*FieldRaiseScale*(1.f+.56f*FieldFatigue):P.ReloadPhase>=0?.172f:.215f);
     // Retract the view model on approach to a surface, then ease it forward
     // again. This is pose only. The gameplay origin remains on the held mesh.
     float Retreat=0;
@@ -543,6 +569,14 @@ void ARidgeCharacter::UpdatePose(float Dt)
         -Rest*(3.6f+17*Motion+1.4f*P.Stride)-15*P.Interact+P.Emit*(2.4f+3.8f*P.Single)+HandBreath*.25f*Rest-15*P.Guard-18*P.Cast-26*P.Crowded,
         P.LookYaw-P.GripSide()*((23*Motion+13*P.Interact)*Rest+40*P.Crowded+9*P.Single+20*Exchange+2.45f*Lift),
         -P.GripSide()*((2.f+12*Motion)*Rest+8*P.Single+12*P.Crowded+5*Lift-27.f*Exchange-4.f*Transfer)-6*ReachAcross*P.GripSide()+P.Lean*(4.2f+.8f*Rest));
+    if(Armed)
+    {
+        const float Stress=Medical.bAnxious?1.52f*Exchange:0.f;
+        const float Tremor=Medical.Sway*.082f;
+        P.LinkRotation.Pitch+=Tremor*FMath::Sin(P.IdleTime*2.41f)+Stress*FMath::Sin(P.IdleTime*24.6f);
+        P.LinkRotation.Yaw+=Tremor*.69f*FMath::Cos(P.IdleTime*1.72f)+Stress*.74f*FMath::Sin(P.IdleTime*18.1f);
+        P.LinkRotation.Roll+=Stress*(2.8f+FMath::Sin(P.IdleTime*36.f));
+    }
     const float Draw=P.DrawWeight();
     P.LinkRotation.Pitch-=Draw*53.f;
     P.LinkRotation.Yaw-=Draw*P.HandSide*31.f;

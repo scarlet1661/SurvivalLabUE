@@ -57,6 +57,7 @@ public:
 
     UPROPERTY(EditDefaultsOnly,BlueprintReadOnly,Category=Motion) FRidgeMovementSpec Spec;
     UPROPERTY(VisibleAnywhere,BlueprintReadOnly,Category=Condition) TObjectPtr<URidgeVitals> Vitals;
+    UPROPERTY(VisibleAnywhere,BlueprintReadOnly,Category=Training) TObjectPtr<class UClinicBody> Clinical;
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category=Ridge) TObjectPtr<USkeletalMesh> BodyAsset;
     // The default mesh belongs to the player blueprint. The optional look is
     // loaded only on selection and never attached to the rescue mannequin.

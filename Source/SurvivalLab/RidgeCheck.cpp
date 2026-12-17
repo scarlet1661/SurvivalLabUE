@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "ClinicControl.h"
 #include "FogRecord.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
@@ -123,7 +124,8 @@ void ARidgeController::Bench(float Dt)
         }
         return;
     }
-    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeClinic"))||FParse::Param(FCommandLine::Get(),TEXT("RidgeClinicUI")))ClinicBench();
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeClinicUI")))ClinicUIBench();
+    else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeClinic")))ClinicBench();
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeTerrain")))ClimbBench();
     else if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeWatch")))WatchBench();
     else if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeStores")))StoresBench();
@@ -347,10 +349,10 @@ void ARidgeController::MovementBench()
 void ARidgeController::NetworkBench()
 {
     const bool Leader=FParse::Param(FCommandLine::Get(),TEXT("RidgeLead"));
-    // Both replicas have been checked locally by stage 2. Leave a grace
+    // Both replicas have been checked locally by the final stage. Leave a grace
     // period for replication, but do not restart arrival tests on logout.
     // Stagger shutdown to exercise this case even on a fast loopback link.
-    if(Stage==2)
+    if(Stage==6)
     {
         if(Elapsed>(Leader?1.3f:1.85f))EndBench();
         return;
@@ -384,6 +386,63 @@ void ARidgeController::NetworkBench()
             Require(Other->Stance==ERidgeStance::Low&&Other->Record()->Passed()==0,TEXT("independent replicated stance and score"));
             Require(Lead->Record()->LaneBits==2&&Lead->GetActorLocation().Z>175,TEXT("server validated climb visible to both"));
             Require(Ch->Partner()->Mirrored==Lead,TEXT("replicated reference on mannequin"));
+            Advance();
+        }
+    }
+    else
+    {
+        using Op=EClinicAction;
+        auto* Subject=Bay->Target(false);
+        auto* Stock=Bay->Locker();
+        if(!Subject||!Stock||!Subject->Exam.Ready()||!Peer->Clinical->Exam.Ready())return;
+        const auto& Record=Subject->Exam;
+        const auto& Pouch=Stock->Kit.Items;
+        const auto& Remote=(Leader?Ch:Peer)->Clinical->Exam;
+        if(Stage==2)
+        {
+            if(Elapsed<.4f)return;
+            Require(Bay->Here()&&Subject->GetOwner()==Ch->Partner()&&Record.bDummy,TEXT("shared patient is the training actor"));
+            if(Leader)
+            {
+                Bay->Send(Op::SelectPart,7);
+                Bay->Send(Op::Wound);
+                Bay->Send(Op::SimNear);
+                Bay->Send(Op::Pickup,1);
+            }
+            Advance();
+        }
+        else if(Stage==3)
+        {
+            if(Elapsed<6.f&&(!Record.Bleeding()||!Remote.bUnknown||(Leader&&Pouch.IsEmpty())))return;
+            Require(Record.Parts[7].Wounds.Num()==1&&Record.Bleeding(),TEXT("same patient and wounded leg on both clients"));
+            Require(Remote.bUnknown&&Remote.HP<0.&&Remote.Parts[7].Wounds.IsEmpty()&&!Remote.Bleeding()&&
+                !(Leader?Peer:Ch)->Clinical->Exam.bUnknown,TEXT("incoming conceals only the attacked player on both clients"));
+            Require(Pouch.Num()==(Leader?1:0),TEXT("one authoritative dressing belongs to the leader only"));
+            if(Leader&&Pouch.Num())
+            {
+                const int Serial=Pouch[0].Serial;
+                Bay->Send(Op::Packed,Serial,7,Record.WoundId);
+                Bay->Send(Op::Packed,Serial,7,Record.WoundId);
+            }
+            Advance();
+        }
+        else if(Stage==4)
+        {
+            if(Elapsed<5.f&&(!Record.Job.Active()||(Leader&&(Pouch.IsEmpty()||!Pouch[0].bReserved))))return;
+            Require(Record.Job.Active()&&Record.Job.Item==1&&Record.Job.Region==7,TEXT("treatment and its target replicated to both clients"));
+            if(Leader)Require(Pouch.Num()==1&&Pouch[0].bReserved&&Pouch[0].Count==1,TEXT("replayed use reserves once"));
+            else
+            {
+                Require(Pouch.IsEmpty()&&Peer->Record()->Shelf->Kit.Items.IsEmpty(),TEXT("personal kit stays private"));
+                Bay->Send(Op::Cancel);
+            }
+            Advance();
+        }
+        else if(Stage==5)
+        {
+            if(Elapsed<9.f&&(Record.Job.Active()||!Pouch.IsEmpty()||Record.Bleeding()))return;
+            Require(!Record.Job.Active()&&!Record.Bleeding()&&Record.Parts[7].Wounds.Num()==1&&
+                Pouch.IsEmpty()&&Record.Credit==5000,TEXT("remote cannot cancel, one item spent, two clients see the same result"));
             Advance();
         }
     }

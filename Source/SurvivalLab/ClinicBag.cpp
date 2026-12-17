@@ -14,7 +14,7 @@ void FClinicBag::Reset(const FClinicTuning& Rules)
     NextSerial=NewStart;
     OnShelf.Init(1,Rules.Remedies.Num());
     Profiles=Rules.Profiles;
-    for(const auto& Profile:Profiles)Loaded.Add(Profile.Capacity);
+    for(const auto& Row:Profiles)Loaded.Add(Row.Capacity);
 }
 
 FIntPoint FClinicBag::Size(int CaseId)const

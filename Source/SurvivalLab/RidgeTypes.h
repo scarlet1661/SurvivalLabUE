@@ -106,6 +106,9 @@ struct FRidgePose
     UPROPERTY(BlueprintReadOnly) float LookYaw=0;
     UPROPERTY(BlueprintReadOnly) float LookPitch=0;
     UPROPERTY(BlueprintReadOnly) float IdleTime=0;
+    UPROPERTY(BlueprintReadOnly) float Seat=0;
+    UPROPERTY(BlueprintReadOnly) float FatigueLean=0;
+    UPROPERTY(BlueprintReadOnly) float Faint=0;
     UPROPERTY(BlueprintReadOnly) float Carry=0;
     UPROPERTY(BlueprintReadOnly) float HandSide=1;
     UPROPERTY(BlueprintReadOnly) float Interact=0;

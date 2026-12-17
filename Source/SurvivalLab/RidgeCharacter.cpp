@@ -1,4 +1,5 @@
 #include "RidgeCharacter.h"
+#include "ClinicBody.h"
 #include "RidgeController.h"
 #include "FogRecord.h"
 #include "RidgeSession.h"
@@ -20,6 +21,7 @@ ARidgeCharacter::ARidgeCharacter(const FObjectInitializer& O):
     PrimaryActorTick.bCanEverTick=true;
     bUseControllerRotationYaw=true;
     GetCapsuleComponent()->InitCapsuleSize(34,90);
+    Clinical=CreateDefaultSubobject<UClinicBody>(TEXT("TrainingMedical"));
     Vitals=CreateDefaultSubobject<URidgeVitals>(TEXT("Condition"));
     GetMesh()->SetRelativeLocation(FVector(0,0,-92));
     GetMesh()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -119,7 +121,7 @@ void ARidgeCharacter::RefreshIndicators()
     if(!bMannequin||State.Zones.Num()!=7)return;
     const int32 Mask=(State.Zones[2]<80?1:0)|(State.Zones[5]<80?2:0);
     if(Mask==LastDrillMask)return;
-    const FLinearColor Open(.74f,.284f,.116f),Clear(.133f,.344f,.278f);
+    const FLinearColor Open(.81f,.81f,.81f),Clear(.126f,.126f,.126f);
     if(ArmIndicator)ArmIndicator->SetVectorParameterValue(TEXT("Condition"),(Mask&1)?Open:Clear);
     if(LegIndicator)LegIndicator->SetVectorParameterValue(TEXT("Condition"),(Mask&2)?Open:Clear);
     LastDrillMask=Mask;
@@ -235,6 +237,15 @@ void ARidgeCharacter::ServerCameraRig_Implementation(bool Equip)
 {
     if(!Pack()||Transit.IsBusy())return;
     if(Equip&&!Pack()->Pieces(ERidgeItem::Scanner)){Say(TEXT("先领取训练包"));return;}
+    if(Clinical->Operational()&&Clinical->Drive.Slot>=0)
+    {
+        Clinical->ReleaseTasks();
+        Clinical->Drive.Slot=-1;
+        Clinical->Drive.bAction=false;
+        Clinical->Drive.Phase=-1.f;
+        Clinical->Sim.S.bHolding=Clinical->Sim.S.bActing=false;
+        Record()->Shelf->Kit.Slot=-1;Record()->Shelf->Changed();
+    }
     Pack()->bScanner=Equip;
     Record()->ForceNetUpdate();MulticastCollect();
 }
@@ -364,6 +375,7 @@ void ARidgeCharacter::RefreshShadowPose()
 void ARidgeCharacter::Tick(float Dt)
 {
     Super::Tick(Dt);
+    Clinical->Update(*this,Dt);
     if(HasAuthority()&&!bMannequin)
     {
         const float Effort=Transit.IsClimb()?1.15f:GetVelocity().Size2D()>304?1.f:0.f;
@@ -390,9 +402,9 @@ void ARidgeCharacter::Tick(float Dt)
             }
         }
     }
+    if(GetNetMode()!=NM_DedicatedServer||(Clinical->Operational()&&(bMannequin||Clinical->Drive.Slot>=0)))UpdatePose(Dt);
     if(GetNetMode()!=NM_DedicatedServer)
     {
-        UpdatePose(Dt);
         RefreshShadowPose();
         if(bMannequin)RefreshIndicators();
         if(IsLocallyControlled()&&IsPlayerControlled()&&!bCueBed&&!bMannequin)
@@ -406,6 +418,7 @@ void ARidgeCharacter::Landed(const FHitResult& Hit)
 {
     if(GetVelocity().Z< -135){LastLand=Clock();Cue(TEXT("thud"),.17f,.88f);Cue(TEXT("sole2"),.20f,.92f);}
     Super::Landed(Hit);
+    Clinical->TouchDown(FootPoint().Z);
 }
 FRotator ARidgeCharacter::AimHeading()const
 {
@@ -427,7 +440,7 @@ void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)
     Out.FOV=OwnerPC&&OwnerPC->Page==EFogPage::Field?OwnerPC->LensDegrees(Framing):Framing;
     Out.bConstrainAspectRatio=false;
     FVector Eye;
-    if(bFieldRunner&&IsLocallyControlled()&&IsPlayerControlled())
+    if((bFieldRunner||(Clinical->Operational()&&Clinical->Drive.Slot>=0&&View==ERidgeCamera::Eye&&!bFitting))&&IsLocallyControlled()&&IsPlayerControlled())
     {
         View=ERidgeCamera::Eye;
         FieldCamera(Dt,Out);
@@ -488,5 +501,25 @@ void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)
     Grade.ColorContrast=FVector4(1.f,1.f,1.f,1.037f);
     Grade.bOverride_BloomIntensity=true;Grade.BloomIntensity=.13f;
     Grade.bOverride_VignetteIntensity=true;Grade.VignetteIntensity=.22f;
+    if(!bFitting&&Clinical->Drive.bReady&&OwnerPC&&OwnerPC->Page==EFogPage::Field&&!OwnerPC->bBag)
+    {
+        const auto& Effects=Clinical->Drive;
+        const auto& Exam=Clinical->Exam;
+        if(!Exam.bUnknown&&Exam.Ready())
+            Grade.VignetteIntensity+=.55f*FMath::Clamp(float(1.-Exam.HP/100.),0.f,1.f);
+        const float Blur=Effects.Blur+FMath::Min(Effects.Dazzle*3.f,4.f);
+        if(Blur>.035f)
+        {
+            Grade.bOverride_DepthOfFieldFocalDistance=true;Grade.DepthOfFieldFocalDistance=9.f;
+            Grade.bOverride_DepthOfFieldFstop=true;Grade.DepthOfFieldFstop=FMath::Clamp(19.f/Blur,.8f,64.f);
+            Grade.bOverride_DepthOfFieldDepthBlurRadius=true;Grade.DepthOfFieldDepthBlurRadius=Blur*2.f;
+            Grade.bOverride_DepthOfFieldDepthBlurAmount=true;Grade.DepthOfFieldDepthBlurAmount=.00035f;
+        }
+        if(Effects.Darkness>0.f)
+        {
+            Grade.bOverride_ColorGain=true;
+            Grade.ColorGain=FVector4(1,1,1,1.-Effects.Darkness);
+        }
+    }
     LastCam=Out.Location;LastHeading=Out.Rotation;
 }

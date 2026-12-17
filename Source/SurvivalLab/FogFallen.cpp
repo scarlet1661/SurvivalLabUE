@@ -15,7 +15,9 @@
 #include "PhysicsEngine/SkeletalBodySetup.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
-namespace
+#include "RidgeFall.h"
+
+namespace RidgeFall
 {
     // The field suit has a shared animation skeleton and no imported physics asset.
     // Create simple convex primitives in the suit's own bone spaces. No render
@@ -159,7 +161,7 @@ void AFogPoint::BeginFall(FFogCache& C,ARidgeCharacter& Who,const FVector& Push)
     Falling->RefreshBoneTransforms();
     C.RestBones=Falling->GetComponentSpaceTransforms();
     C.RestTransform=Falling->GetComponentTransform();
-    auto* Asset=BuildFallAsset(Falling,C.Rank(FogStore::Pack)>0,C.Rank(FogStore::Helmet)>0);
+    auto* Asset=RidgeFall::BuildFallAsset(Falling,C.Rank(FogStore::Pack)>0,C.Rank(FogStore::Helmet)>0);
     if(!ensure(Asset))
     {
         Falling->DestroyComponent();Falling=nullptr;

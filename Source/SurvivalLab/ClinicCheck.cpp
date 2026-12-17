@@ -11,6 +11,15 @@
 void ARidgeController::ClinicBench()
 {
     if(Elapsed<.35f)return;
+#if WITH_EDITOR
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeBakeDummy")))
+    {
+        auto* Patient=Runner()?Runner()->Partner():nullptr;
+        Require(Patient&&FClinicShell::Save(Patient->GetMesh()->GetSkeletalMeshAsset(),
+            FPaths::ProjectSavedDir()/TEXT("RidgeTests/Dummy.skin")),TEXT("serialize rigid LOD0 patient geometry"));
+        EndBench();return;
+    }
+#endif
     const auto* Tables=GetWorld()->GetSubsystem<UClinicRules>();
     Require(Tables&&Tables->bReady,TEXT("training data tables are present and valid"));
     if(Tables&&Tables->bReady)
@@ -43,14 +52,6 @@ void ARidgeController::ClinicBench()
             Require(!Tables->Shell->At(*Body,Sample.S,Clinic::LeftArm,Clinic::Skin,Lost),TEXT("a lost arm cannot be hit again"));
         }
     }
-#if WITH_EDITOR
-    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeBakeDummy")))
-    {
-        auto* Patient=Runner()?Runner()->Partner():nullptr;
-        Require(Patient&&FClinicShell::Save(Patient->GetMesh()->GetSkeletalMeshAsset(),
-            FPaths::ProjectSavedDir()/TEXT("RidgeTests/Dummy.skin")),TEXT("serialize rigid LOD0 patient geometry"));
-    }
-#endif
     EndBench();
 }
 #endif

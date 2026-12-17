@@ -4,6 +4,7 @@
 #include "Misc/Paths.h"
 #include "Misc/FileHelper.h"
 #include "FogBasin.h"
+#include "Misc/CommandLine.h"
 
 namespace Clinic
 {
@@ -80,7 +81,7 @@ namespace
 bool UClinicRules::ShouldCreateSubsystem(UObject* Outer)const
 {
     const auto* World=Cast<UWorld>(Outer);
-    return Super::ShouldCreateSubsystem(Outer)&&World&&World->IsGameWorld()&&Fog::FieldId(World->GetMapName())==INDEX_NONE;
+    return Super::ShouldCreateSubsystem(Outer)&&World&&World->IsGameWorld();
 }
 
 void UClinicRules::Initialize(FSubsystemCollectionBase& Collection)
@@ -90,6 +91,12 @@ void UClinicRules::Initialize(FSubsystemCollectionBase& Collection)
     if(!LoadSheet(*this,TEXT("Armor"),Armor,Data.Armor,13))return;
     if(!LoadSheet(*this,TEXT("Profiles"),Profiles,Data.Profiles,3))return;
     if(!LoadSheet(*this,TEXT("Regions"),Regions,Data.Regions,9))return;
+    bTraining=Fog::FieldId(GetWorld()->GetMapName())==INDEX_NONE;
+    // Field runners use the shared tables and their own rig. They never get a supply shelf.
+    if(!bTraining){bReady=true;return;}
+#if WITH_EDITOR
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeBakeDummy")))return;
+#endif
     Shell=MakeShared<FClinicShell>();
     if(!Shell->Load())
     {

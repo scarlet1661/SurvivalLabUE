@@ -17,6 +17,7 @@ class SURVIVALLAB_API ARidgeController : public APlayerController
     GENERATED_BODY()
 public:
     ARidgeController();
+    UPROPERTY(VisibleAnywhere,BlueprintReadOnly,Category=Training) TObjectPtr<class UClinicControl> Bay;
     virtual void BeginPlay()override;
     virtual void SetupInputComponent()override;
     virtual void UpdateHiddenComponents(const FVector& View,TSet<FPrimitiveComponentId>& Hidden)override;
@@ -161,6 +162,7 @@ public:
     bool bWasActive=false;
     bool bTesting=false;
     void ClinicBench();
+    void ClinicUIBench();
     void Bench(float Dt);
     int32 Stage=0,Subtest=0;
     float Elapsed=0,Overall=0;

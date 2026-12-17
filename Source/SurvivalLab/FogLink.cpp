@@ -1,4 +1,5 @@
 #include "RidgeCharacter.h"
+#include "ClinicBody.h"
 #include "RidgeSession.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -281,7 +282,7 @@ void ARidgeCharacter::Dress(int32 Code,bool Preview)
 // All views sample the same moving cosmetic mesh.
 void ARidgeCharacter::BindFieldProp()
 {
-    if(LinkProp||bMannequin||(!bFieldRunner&&!bFitting)||GetNetMode()==NM_DedicatedServer)return;
+    if(LinkProp||bMannequin||(!bFieldRunner&&!bFitting&&!(Clinical->Operational()&&Clinical->Drive.Slot>=0))||GetNetMode()==NM_DedicatedServer)return;
     auto* Shape=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/SM_LineLink.SM_LineLink"));
     if(!Shape)
     {
@@ -320,7 +321,7 @@ void ARidgeCharacter::RefreshFieldProp()
 {
     if(!LinkProp||!GetMesh()||IsActorBeingDestroyed())return;
     const auto* Bag=Pack();
-    const bool Visible=(bPreviewPrimary||(bFieldRunner&&Bag&&Bag->bScanner&&Bag->Pieces(ERidgeItem::Scanner)>0))&&!Transit.IsClimb()&&!IsHidden();
+    const bool Visible=(bPreviewPrimary||(!bFitting&&Clinical->Operational()&&Clinical->Drive.Slot>=0)||(bFieldRunner&&Bag&&Bag->bScanner&&Bag->Pieces(ERidgeItem::Scanner)>0))&&!Transit.IsClimb()&&!IsHidden();
     if(Visible!=LinkProp->IsVisible())LinkProp->SetVisibility(Visible,true);
     const float Phase=Pose.ReloadPhase;
     const bool Passing=Phase>=0&&Phase<.90f;

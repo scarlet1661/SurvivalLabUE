@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "ClinicBoard.h"
 #include "FogRun.h"
 #include "FogStyle.h"
 #include "RidgeSession.h"
@@ -207,6 +208,11 @@ void ARidgeHUD::DrawHUD()
     float X,Y;
     CursorPos=PC->bShowMouseCursor&&PC->GetMousePosition(X,Y)?FVector2D(X/Scale,Y/Scale):FVector2D(-300,-300);
     if(DrawFog(PC,Ch)){}
+    else if(PC->bBag&&PC->Bay&&PC->Bay->Board&&PC->Bay->Here())
+    {
+        PC->Bay->Board->Draw(*this,*PC);
+        return;
+    }
     else if(PC->bBag)BagView(PC,Ch);
     else if(PC->bMenu||PC->bHelp)Guide(PC,Ch);
     else {InField(PC,Ch);if(Ch->View!=ERidgeCamera::Front||!Ch->bClose)EnterFog(PC);}
@@ -292,6 +298,46 @@ void ARidgeHUD::InField(ARidgeController* PC,ARidgeCharacter* Ch)
     Type(FString::Printf(TEXT("第 %02d 圈"),R->Finishes+1),ClockX+161,45,87,17,Warm,Heavy,1);
     Type(R->BestSeconds>0?TEXT("最佳   ")+TimeText(R->BestSeconds):TEXT("最佳   --:--.--"),ClockX+1,83,154,15,Paper);
     Type(Mode,ClockX+150,83,98,15,Ash,Body,1);
+    if(Ch->Clinical->Operational()&&Ch->Clinical->Exam.Ready())
+    {
+        const auto& Exam=Ch->Clinical->Exam;
+        const auto& State=Ch->Clinical->Drive;
+        const auto& Bag=R->Shelf->Kit;
+        const float BaseY=Height-133.f;
+        const FLinearColor Mono(.84f,.84f,.84f,1.f),Dim(.32f,.32f,.32f,1.f);
+        if(State.Dazzle>0.f)Panel(0,0,Width,Height,Opacity(Mono,FMath::SmoothStep(0.f,1.2f,State.Dazzle)));
+        if(State.Darkness>.85f)Panel(0,0,Width,Height,FLinearColor(0,0,0,.94f));
+        Type(Exam.bUnknown?FString(TEXT("生命    未知")):FString::Printf(TEXT("生命    %.0f"),Exam.HP),40,BaseY,112,17,Mono,Heavy);
+        if(Exam.bUnknown)
+        {
+            for(int I=0;I<18;++I)Ink(156+I*8,BaseY+3,160+I*8,BaseY-3,Dim,1.5f);
+        }
+        else Meter(157,BaseY-2,144,4,Exam.HP*.01f,Mono);
+        if(Exam.Adrenaline>0.)
+        {
+            const auto IncomingLabel=Exam.bUnknown?TEXT("受到攻击    反引号检查"):TEXT("肾上腺素");
+            Type(FString::Printf(TEXT("%s    %.0f s"),IncomingLabel,Exam.Adrenaline),39,BaseY-27,310,16,Mono,Heavy);
+        }
+        else if(Exam.Bleeding()||Exam.bDead)Type(Exam.Status(),39,BaseY-27,265,16,Mono,Heavy);
+        if(Bag.Profiles.IsValidIndex(State.Slot)&&Bag.Loaded.IsValidIndex(State.Slot))
+        {
+            const auto& Tool=Bag.Profiles[State.Slot];
+            const float X=Width-362;
+            const double Cycle=Ch->Clock()*1.86;
+            Type(Tool.Label,X,BaseY,148,18,Mono,Heavy);
+            Type(FString::Printf(TEXT("%02d   /   %02d"),Bag.Loaded[State.Slot],Tool.Capacity),X+142,BaseY,186,24,Mono,Dial,1);
+            const auto Info=State.bAction?FString(State.bFast?TEXT("快速换匣"):TEXT("换匣")):
+                FString::Printf(TEXT("瞄准   %.2f s     收回   %.2f s"),State.Measured,State.OutTime);
+            Type(Info,X,BaseY+26,268,15,Mono);
+            Meter(X,BaseY+42,266,3,State.bAction?State.Phase:State.Focus,Mono);
+            for(int I=0;I<32;I++)
+            {
+                const float Y=BaseY+31.f;
+                Ink(X+278+I*1.5f,Y-4.f*FMath::Sin(Cycle+.17*I),X+279.5f+I*1.5f,Y-4.f*FMath::Sin(Cycle+.17*(I+1)),Mono,1.35f);
+            }
+            Meter(X+278,BaseY+42,49,3,FMath::Min(1.f,State.Kick*2.f),Mono);
+        }
+    }
     const bool Reader=R->Pack->bScanner;
     if((R->Passed()||Secured||Reader)&&Ch->View!=ERidgeCamera::Front)
     {
@@ -326,7 +372,7 @@ void ARidgeHUD::InField(ARidgeController* PC,ARidgeCharacter* Ch)
     if(const auto* Station=Ch->Nearest())Box(Width*.5f-142,Height-70,284,39,TEXT("F     ")+Station->Prompt(Ch),EKeys::F,true);
     else if(!ShowLedge(Ch,Height-70)&&!PC->bCaptured&&!Ch->Transit.IsBusy())
         Box(Width*.5f-122,Height-67,244,36,TEXT("L    控制或释放视角"),EKeys::L);
-    if(Ch->View==ERidgeCamera::Eye)
+    if(Ch->View==ERidgeCamera::Eye&&Ch->Clinical->Drive.bHasArm)
     {
         Panel(Width*.5f-2,Height*.5f-2,4,4,Ivory);
         Ink(Width*.5f-10,Height*.5f,Width*.5f-6,Height*.5f,Carbon,2);

@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "ClinicControl.h"
 #include "FogRun.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
@@ -19,6 +20,7 @@ ARidgeController::ARidgeController()
 {
     bShowMouseCursor=true;
     bEnableClickEvents=false;
+    Bay=CreateDefaultSubobject<UClinicControl>(TEXT("TrainingMedicalInput"));
     bAutoManageActiveCameraTarget=true;
 }
 ARidgeCharacter* ARidgeController::Runner()const{return Cast<ARidgeCharacter>(GetPawn());}
@@ -206,17 +208,18 @@ void ARidgeController::OnUnPossess(){ResetHeld();Super::OnUnPossess();}
 void ARidgeController::LostFocus()
 {
     if(bTesting)return;
+    Bay->TrackFocus(false);
     ResetHeld();SetCapture(false);
     if(auto* Run=Fog();Run&&Run->bReady&&Page==EFogPage::Field&&!bChangingWorld)ViewPage(EFogPage::Pause);
 }
-void ARidgeController::RegainFocus(){MouseAccum=FVector2D::ZeroVector;CaptureTime=GetWorld()->GetTimeSeconds();}
+void ARidgeController::RegainFocus(){Bay->TrackFocus(true);MouseAccum=FVector2D::ZeroVector;CaptureTime=GetWorld()->GetTimeSeconds();}
 void ARidgeController::SetCapture(bool On)
 {
     MouseAccum=FVector2D::ZeroVector;CaptureTime=GetWorld()->GetTimeSeconds();
     bCaptured=On&&!bTesting&&!bMenu&&!bBag&&!bHelp&&Page==EFogPage::Field&&!bChangingWorld;
     if(!IsLocalController()||!GetWorld()->GetGameViewport())return;
     if(bTesting&&!(FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"))&&
-        (FParse::Param(FCommandLine::Get(),TEXT("RidgeDisplay"))||FParse::Param(FCommandLine::Get(),TEXT("RidgeKit")))))return;
+        (FParse::Param(FCommandLine::Get(),TEXT("RidgeDisplay"))||FParse::Param(FCommandLine::Get(),TEXT("RidgeClinicUI"))||FParse::Param(FCommandLine::Get(),TEXT("RidgeKit")))))return;
     bShowMouseCursor=!bCaptured;
     if(bCaptured)
     {
@@ -251,7 +254,7 @@ void ARidgeController::SetupInputComponent()
         EKeys::Tab,EKeys::F,EKeys::Escape,EKeys::M,EKeys::One,EKeys::Four,EKeys::Up,EKeys::Down,EKeys::Left,
         EKeys::Right,EKeys::Enter,EKeys::Delete,EKeys::Home,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,
         EKeys::MouseScrollUp,EKeys::MouseScrollDown,EKeys::Equals,EKeys::Hyphen,EKeys::V,EKeys::B,EKeys::R,
-        EKeys::F6,EKeys::G,EKeys::I,EKeys::K,EKeys::N,EKeys::P,EKeys::T,EKeys::U,EKeys::Y,EKeys::Two,EKeys::Three,
+        EKeys::F7,EKeys::Tilde,EKeys::F6,EKeys::G,EKeys::I,EKeys::K,EKeys::N,EKeys::P,EKeys::T,EKeys::U,EKeys::Y,EKeys::Two,EKeys::Three,
         EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::X,EKeys::O,EKeys::LeftBracket,EKeys::RightBracket};
     for(const FKey& K:Keys)
     {
@@ -278,6 +281,7 @@ void ARidgeController::ResetHeld()
 }
 void ARidgeController::ToggleBag()
 {
+    if(Bay&&Bay->Here()&&!bMenu&&!bHelp){Bay->Open(bBag?EClinicPage::Closed:EClinicPage::Gear);return;}
     if(!Runner())return;
     if(!bBag){bWasActive=bCaptured;ResetHeld();}
     bBag=!bBag;bMenu=bHelp=false;bHealth=false;
@@ -301,7 +305,7 @@ bool ARidgeController::InputKey(const FInputKeyEventArgs& Params)
     // Key bindings run on the next input tick. Sample the viewport at the
     // original events so short drags do not collapse to a click at release.
     if(!bCaptured&&(Params.Key==EKeys::LeftMouseButton||
-        (Page==EFogPage::Inventory&&Params.Key==EKeys::RightMouseButton&&Params.Event!=IE_Released))&&
+        ((Page==EFogPage::Inventory||bBag)&&Params.Key==EKeys::RightMouseButton&&Params.Event!=IE_Released))&&
        (Params.Event==IE_Pressed||Params.Event==IE_DoubleClick||Params.Event==IE_Released))
     {
         float X=0,Y=0;
@@ -321,6 +325,7 @@ void ARidgeController::Key(FKey K)
 {
     auto* Ch=Runner();
     if(!Ch||bStartDepot)return;
+    if(Bay&&Bay->Key(K,true))return;
     if(FogKey(K))return;
     if(K==EKeys::Escape)
     {
@@ -383,6 +388,7 @@ void ARidgeController::Key(FKey K)
 }
 void ARidgeController::KeyUp(FKey K)
 {
+    if(Bay&&Bay->Key(K,false)){Held.Remove(K);return;}
     if(K==EKeys::LeftMouseButton)
     {
         auto* H=Cast<ARidgeHUD>(GetHUD());
@@ -505,6 +511,7 @@ void ARidgeController::PlayerTick(float Dt)
 {
     Super::PlayerTick(Dt);
     if(!IsLocalController())return;
+    Bay->SyncPage();
     // Let the character settle and evaluate its pose before pausing the base.
     if(bStartDepot)
     {

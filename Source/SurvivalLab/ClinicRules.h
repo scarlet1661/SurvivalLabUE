@@ -76,6 +76,7 @@ public:
     UPROPERTY(VisibleAnywhere,BlueprintReadOnly,Category=Training) TObjectPtr<UDataTable> Profiles;
     UPROPERTY(VisibleAnywhere,BlueprintReadOnly,Category=Training) TObjectPtr<UDataTable> Regions;
     UPROPERTY(BlueprintReadOnly,Category=Training) bool bReady=false;
+    bool bTraining=false;
     FClinicTuning Data;
     TSharedPtr<struct FClinicShell> Shell;
 };
