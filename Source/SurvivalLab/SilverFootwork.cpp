@@ -6,6 +6,9 @@
 namespace
 {
     constexpr float AnkleHeight=6.62f;
+    // Finish the horizontal reach before heel strike. The final tenth of
+    // swing is for lowering the heel, even when a frame straddles contact.
+    constexpr float SwingAdvance=1.105f;
     float Soft(float T){T=FMath::Clamp(T,0.f,1.f);return T*T*(3.f-2.f*T);}
     float StrideLength(const FRidgePose& P,float Speed,float Low)
     {
@@ -21,7 +24,7 @@ namespace
         const float Height=(11.2f+12.8f*P.Run+12.4f*P.Pace)*(1-.56f*Low);
         const float Lift=Swing*Height*(1.04f+.4f*FMath::Cos(PI*T));
         const float Lead=FMath::Lerp(Duty,P.Support,Soft((T-.18f)/.62f));
-        const float Along=Length*(Lead*(.46f-.04f*P.Pace)-Phase+Soft(T-.068f*Sine*P.Run));
+        const float Along=Length*(Lead*(.46f-.04f*P.Pace)-Phase+Soft((T-.068f*Sine*P.Run)*SwingAdvance));
         const float SideShift=Side*(12.4f+Low*1.1f-5.f*P.Run-1.15f*P.Pace+Swing*1.1f);
         FVector Local(P.Forward*Along+Side*Low*4,SideShift+P.Right*Along,AnkleHeight+Lift);
         // Lead with the outside foot on a lateral step, keep the knees separated.
@@ -64,6 +67,7 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
     P.Impulse=FMath::FInterpTo(P.Impulse,Effort,Dt,10.f);
     const FVector Current=GetVelocity().GetSafeNormal2D()*Speed;
     const FVector DeltaSpeed=Facing.UnrotateVector(Current-PrevGroundVelocity);
+    const bool bRestart=bMoving&&(PrevSpeed<5||(Current|PrevGroundVelocity)<0.);
     PrevGroundVelocity=Current;
     const float Load=bGround&&!Transit.IsBusy()&&Distance<65?1.f/FMath::Max(1.f,850.f*Dt):0.f;
     const float Absorb=1.f-FMath::Exp(-11.f*Dt);
@@ -76,7 +80,25 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
     const float Length=StrideLength(P,Speed,Low);
     P.Support=FMath::Lerp(.6f-.188f*P.Run-.114f*P.Pace,.624f,Low);
     const bool Crawl=Stance==ERidgeStance::Prone;
-    if(PrevSpeed<5&&bMoving)P.Phase=NextSupport==1?.221f:.721f;
+    if(bRestart)
+    {
+        P.Phase=NextSupport==1?.221f:.721f;
+        // A reversal passes through zero with a boot still in the air. Join the
+        // new stride where that boot already is, so it finishes its own swing
+        // and the planted partner keeps the weight.
+        int Free=INDEX_NONE;
+        if(!Crawl)for(int I=0;I<2;++I)
+            if(!Contact[I].bPlanted&&(Free<0||Contact[I].World.Z<Contact[Free].World.Z))Free=I;
+        double Best=1.e9;
+        for(int N=2;Free>=0&&N<=8;++N)
+        {
+            const float T=.1f*N,Phase=P.Support+T*(1-P.Support);
+            float Swing;
+            const FVector Goal=Base+Facing.RotateVector(FootPath(P,Free?1.f:-1.f,Length,Low,Phase,P.Support,T,Swing));
+            const double Gap=FVector::DistSquared2D(Goal,Contact[Free].World);
+            if(Gap<Best){Best=Gap;P.Phase=FMath::Frac(Phase+(Free?0.f:.5f));}
+        }
+    }
     const float Old=P.Phase;
     if(bMoving)P.Phase=FMath::Frac(P.Phase+Distance/(Crawl?54.f:Length));
     if(bMoving&&Crawl&&((Old<.5f&&P.Phase>=.5f)||Old>P.Phase))Footfall(false);
@@ -118,8 +140,10 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
             const float Phase=FMath::Frac(P.Phase+(I?0.f:.5f));
             // Keep a foot's timing for its whole cycle. A sudden change to walking
             // speed must not extend a planted sprint foot beyond the leg's reach.
-            if(Phase<C.LastPhase||PrevSpeed<5)C.Duty=P.Support;
+            if(Phase<C.LastPhase||bRestart)C.Duty=P.Support;
             C.LastPhase=Phase;
+            // Caught in mid-flight, the second boot takes a swing of its own.
+            if(bRestart&&!C.bPlanted&&Phase<C.Duty)C.Duty=FMath::Min(C.Duty,FMath::Max(0.f,(Phase-.2f)/.8f));
             if((C.bPlanted||C.Duration>0)&&(Phase>.08f||C.bWideStep)&&
                 FVector::DistSquared2D(C.World,Base)>42*42)
                 C.Duty=FMath::Min(C.Duty,Phase);
@@ -142,9 +166,10 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
             }
             else
             {
-                if(C.bPlanted||C.Duration>0)
+                const float Angle=(-12.f-18.f*P.Run-13.f*P.Pace)*Swing*FMath::Cos(PI*(T-.12f)*1.52f)*P.Forward;
+                if(C.bPlanted||C.Duration>0||bRestart)
                 {
-                    C.Start=T;
+                    C.Start=T;C.FromPitch=C.Pitch-Angle;
                     C.Offset=C.World-Goal;
                     // Start swing at the previous ground point with continuous world velocity.
                     C.Release=C.World;
@@ -152,7 +177,7 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
                     C.bWideStep=false;
                     C.FromYaw=C.Heading;C.Duration=0;
                 }
-                const float Blend=Soft((T-C.Start)/FMath::Max(.025f,1.f-C.Start));
+                const float Blend=Soft(SwingAdvance*(T-C.Start)/FMath::Max(.025f,1.f-C.Start));
                 C.World=Goal+C.Offset*(1-Blend);
                 // A first moving phase can begin halfway through swing. A boot
                 // leaving a side step must rise from its last evaluated height.
@@ -163,7 +188,7 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
                     C.World.Z=FMath::Lerp(C.Release.Z,Goal.Z,double(Soft((T-C.Start)/Duration)));
                 }
                 C.Heading=C.FromYaw+FMath::FindDeltaAngleDegrees(C.FromYaw,Yaw)*Blend;
-                C.Pitch=(-12.f-18.f*P.Run-13.f*P.Pace)*Swing*FMath::Cos(PI*(T-.12f)*1.52f)*P.Forward;
+                C.Pitch=Angle+C.FromPitch*(1-Blend);
                 C.bPlanted=false;
             }
         }

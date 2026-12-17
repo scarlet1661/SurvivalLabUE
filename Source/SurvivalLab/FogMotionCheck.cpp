@@ -3,11 +3,52 @@
 #include "FogCareer.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
+#include "RidgeRival.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 
 #if !UE_BUILD_SHIPPING
+// Foot contact is measured in the world, not relative to the capsule. A
+// stationary boot must not appear to slide when the camera reverses.
+struct FFogStepProbe
+{
+    FVector Last[2]{},PreviousHip{};
+    bool Grounded[2]{};
+    int Count=0,Landings=0;
+    double Slip=0.,Jump=0.,HipStep=0.,WristError=0.;
+    void Sample(const ARidgeCharacter& Walker)
+    {
+        const auto* Mesh=Walker.GetMesh();
+        const auto Hip=Mesh->GetSocketLocation(TEXT("Pelvis"))-Walker.FootPoint();
+        if(Count)HipStep=FMath::Max(HipStep,FMath::Abs(PreviousHip.Z-Hip.Z));
+        PreviousHip=Hip;
+        for(int I=0;I<2;++I)
+        {
+            const auto& Foot=Walker.Contact[I];
+            if(Count&&Foot.bPlanted)
+            {
+                const double Shift=FVector::Distance(Foot.World,Last[I]);
+                if(Grounded[I])Slip=FMath::Max(Slip,Shift);
+                else {Jump=FMath::Max(Jump,Shift);++Landings;}
+            }
+            Grounded[I]=Foot.bPlanted;
+            Last[I]=Foot.World;
+        }
+        const auto* Motion=Cast<USilverMotion>(Mesh->GetAnimInstance());
+        if(!Motion||!Walker.LinkProp||!Walker.LinkProp->IsVisible())WristError=999.;
+        else
+        {
+            const auto& Sampled=Motion->EvaluatedPose();
+            const int Side=Sampled.HandSide>0.f?-1:1;
+            const auto Wrist=Mesh->GetSocketLocation(Side<0?TEXT("Hand_L"):TEXT("Hand_R"));
+            const auto Grip=Walker.LinkProp->GetComponentTransform().TransformPosition(Sampled.GripTarget(Side));
+            WristError=FMath::Max(WristError,FVector::Dist(Wrist,Grip));
+        }
+        ++Count;
+    }
+};
+
 namespace
 {
     // Integrate the actual response at two frame rates, with a shot every
@@ -120,6 +161,12 @@ void ARidgeController::MotionBench()
         for(int I=0;I<2250;++I)Exert(0);
         if(!Check(FMath::Abs(TapBeat-71.f)<.05f&&Running>99.f&&Easing>95.f&&Patient.Beat<72.f,
             FString::Printf(TEXT("BPM 0.10s %.1f 3s %.1f after 1.2s %.1f recovered %.1f"),TapBeat,Running,Easing,Patient.Beat)))return;
+        // Keep one real rival available for the observer runs below.
+        for(auto& Other:S.Runners)if(Other.Id)
+        {
+            if(auto* AI=Other.Pilot.Get()){AI->StopRace();AI->SetActorTickEnabled(false);}
+            Other.NextPlan=Other.NextSignal=1.e5f;
+        }
         Slab(Ground-FVector(0,0,20),{4200,1500,40},0);
         for(int N=1;N<=2;++N)Slab(Ground+FVector(0,1300*N,-20),{3600,780,40},N==1?-16:16);
         Stand(Ground-FVector(1300,0,0));
@@ -364,12 +411,165 @@ void ARidgeController::MotionBench()
         if(!Check(FMath::Abs(P.Lean)<.01&&FMath::Abs(FVector::DotProduct(Ch->FieldEye()-Feet,Ch->GetActorRightVector()))<1.,
             TEXT("release returns face to stance without a sidestep")))return;
         if(!Subtest){Tap(EKeys::H);Advance();break;}
-        EndBench();break;
+        Tap(EKeys::H);Subtest=0;Stand(Ground+FVector(-1320,0,0));Advance(50);break;
     case 43:
         if(Elapsed<.96f)return;
         if(!Check(P.HandSide<0&&P.SwitchHands<.02f,TEXT("left shoulder ready before mirrored peeks")))return;
         Subtest=1;
         Inject(EKeys::Q,true);Advance(40);break;
+    case 50:
+    {
+        if(Elapsed<.48f)return;
+        if(!Check(Move->IsMovingOnGround()&&Velocity.Size()<1.f&&FMath::Abs(P.Lean)<.01f,
+            TEXT("grounded reset before reverse")))return;
+        const int Mode=Subtest%4;
+        if(Mode==0)Inject(EKeys::LeftControl,true);
+        if(Mode==2)Tap(EKeys::CapsLock);
+        Inject(Mode==3?EKeys::A:EKeys::W,true);
+        StepProbe=MakeShared<FFogStepProbe>();
+        Advance();break;
+    }
+    case 51:
+    case 52:
+    {
+        const int Mode=Subtest%4;
+        const float RunUp=Subtest<4?1.f:Subtest<8?.865f:1.13f;
+        auto& Probe=*StepProbe;
+        if(Stage==51)
+        {
+            if(Elapsed<RunUp)return;
+            const double Speed=Mode==3?-Velocity.Y:Velocity.X;
+            if(!Check(Speed>48&&(Mode!=2||Ch->Sprinting())&&(Mode!=0||Ch->bWalk),
+                FString::Printf(TEXT("approach case %d axis %.1f"),Subtest,Speed)))return;
+            Probe.Sample(*Ch);
+            Inject(Mode==3?EKeys::A:EKeys::W,false);
+            Inject(Mode==3?EKeys::D:EKeys::S,true);
+            Advance();break;
+        }
+        Probe.Sample(*Ch);
+        if(Elapsed<1.08f)return;
+        const double Speed=Mode==3?Velocity.Y:-Velocity.X;
+        if(!Check(Speed>40&&Probe.Count>=30&&Probe.Landings>0,FString::Printf(
+            TEXT("completed reverse %d speed %.1f on %d contacts"),Subtest,Speed,Probe.Landings)))return;
+        const double Frame=GetWorld()->GetDeltaSeconds();
+        Require(Probe.Jump<=FMath::Max(3.,360.*Frame)&&Probe.Slip<.05,
+            FString::Printf(TEXT("step case %02d max landing %.3f cm, slide %.3f cm, pelvis %.3f cm"),Subtest,Probe.Jump,Probe.Slip,Probe.HipStep));
+        Require(Probe.WristError<=1.,FString::Printf(TEXT("first person reversing support hand %02d gap %.3f cm"),Subtest,Probe.WristError));
+        Inject(Mode==3?EKeys::D:EKeys::S,false);
+        if(Mode==0)Inject(EKeys::LeftControl,false);
+        Stand(Ground+FVector(-1320,0,0));
+        if(++Subtest<12){Advance(50);break;}
+        Subtest=0;Advance();break;
+    }
+    case 53:
+    case 54:
+    {
+        // Observe the other rig as drawn by the local client. No camera-pose
+        // correction, teleport or speculative target is used while sampling.
+        if(!S.Runners.IsValidIndex(1)||!S.Runners[1].IsActive()||!S.Runners[1].Pilot.IsValid()||!S.Runners[1].Body.IsValid())
+        {
+            Check(false,TEXT("live opponent on the same map"));return;
+        }
+        auto& Opponent=S.Runners[1];
+        auto* Actor=Opponent.Body.Get();
+        const bool Sight=Subtest%2!=0,Left=Subtest>=2;
+        if(Stage==53)
+        {
+            auto* Pilot=Opponent.Pilot.Get();
+            Run->Abort(Opponent);Opponent.NextPlan=Opponent.NextSignal=1.e5f;
+            Opponent.Target=INDEX_NONE;
+            Actor->GetCharacterMovement()->StopMovementImmediately();
+            Actor->SetActorLocationAndRotation(Ground+FVector(-995,-348,95),FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
+            Actor->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+            Actor->GetCharacterMovement()->bForceNextFloorCheck=true;
+            Pilot->SetControlRotation(FRotator::ZeroRotator);
+            Actor->Pack()->bLeftHand=Left;
+            Actor->bClose=Sight;Actor->Modifiers(false,true,0,0,false);
+            SetControlRotation(FRotator(-9,-37,0));
+            StepProbe=MakeShared<FFogStepProbe>();
+            Advance();break;
+        }
+        Actor->MoveAxes(1,0);
+        if(Elapsed<1.f)return;
+        auto& Probe=*StepProbe;
+        if(!Probe.Count)
+        {
+            const auto& Pose=Actor->Pose;
+            if(!Check(!Pose.bEyePose&&Pose.Stride>.52f&&(Pose.HandSide<0)==Left&&(Sight?Pose.Focus>.98f:Pose.Focus<.02f),
+                FString::Printf(TEXT("third-person gait %d phase %.2f focus %.2f hand %.1f"),Subtest,Pose.Stride,Pose.Focus,Pose.HandSide)))return;
+            TakeFrame(FString::Printf(TEXT("motion-observer-%d"),Subtest));
+        }
+        Probe.Sample(*Actor);
+        if(Elapsed<2.27f)return;
+        Require(Probe.WristError<=1.&&Probe.Count>=30,FString::Printf(
+            TEXT("third-person support case %d gap %.3f cm across %d frames"),Subtest,Probe.WristError,Probe.Count));
+        if(++Subtest<4){Advance(53);break;}
+        StepProbe.Reset();Stand(Ground+FVector(-1320,0,0));Advance();break;
+    }
+    case 55:
+    case 56:
+    case 57:
+    case 58:
+    case 59:
+    case 60:
+    {
+        // Measure the frustum in first person from the actual viewport. A
+        // pulled-back lens cannot legitimately expose a hidden opponent.
+        if(Elapsed<.57f)return;
+        auto* Other=S.Runners[1].Body.Get();
+        if(!Other){Check(false,TEXT("opponent remains on the raised lane"));return;}
+        int Wpx=0,Hpx=0;
+        GetViewportSize(Wpx,Hpx);
+        const FVector Here=Ground+FVector(-1320,0,0);
+        if(Stage==55)
+        {
+            FVector Origin,Ray;
+            if(!Check(Wpx>0&&Hpx>0&&Ch->ActionDistance<.01f&&
+                DeprojectScreenPositionToWorld(Wpx*.94f,Hpx*.5f,Origin,Ray)&&Ray.X>.2,
+                TEXT("unshifted first-person view supplies a physical edge ray")))return;
+            KitOrigin=Ray/Ray.X;
+            Other->SetActorLocation(Here+FVector(300,300*KitOrigin.Y+31,95),false,nullptr,ETeleportType::TeleportPhysics);
+            Other->GetCharacterMovement()->StopMovementImmediately();
+            Other->GetCharacterMovement()->bForceNextFloorCheck=true;
+            Slab(Here+FVector(70,-42,110),{20,100,220},0);
+            Inject(EKeys::E,true);Advance();break;
+        }
+        const auto Eye=Ch->FieldEye();
+        const auto Head=Other->GetMesh()->GetSocketLocation(TEXT("Head"));
+        const auto Relative=Ch->AimHeading().UnrotateVector(Head-Eye);
+        FVector2D Pixel;
+        const bool InPicture=ProjectWorldLocationToScreen(Head,Pixel)&&Pixel.X>0&&Pixel.X<Wpx&&Pixel.Y>0&&Pixel.Y<Hpx;
+        const bool Allowed=ActionSight(Other,Eye);
+        TSet<FPrimitiveComponentId> Hidden;
+        UpdateHiddenComponents(Eye,Hidden);
+        const bool Drawn=!Hidden.Contains(Other->GetMesh()->GetPrimitiveSceneId());
+        if(!Check(Ch->ActionDistance>58.f&&P.Lean>.95f&&Relative.X>0,
+            FString::Printf(TEXT("physical peek stage %d pull %.1f lean %.2f"),Stage,Ch->ActionDistance,P.Lean)))return;
+        const double Frac=Relative.Y/Relative.X/KitOrigin.Y*.88;
+        if(Stage==56)
+        {
+            if(!Check(InPicture&&Frac>.74&&Frac<.98,TEXT("observer sees a real target just inside the first-person view")))return;
+            Require(Allowed&&Drawn,FString::Printf(TEXT("clear physical edge %.3f of half width stays visible at %dx%d"),Frac,Wpx,Hpx));
+            TakeFrame(TEXT("motion-clear-edge"));Advance();break;
+        }
+        if(Stage==57)
+        {
+            Slab(FMath::Lerp(Eye,Head,.425),{12,45,184},0);
+            Advance();break;
+        }
+        if(Stage==58)
+        {
+            Require(InPicture&&!Allowed&&!Drawn,TEXT("a narrow blocker on the physical ray hides the body during pullback"));
+            TakeFrame(TEXT("motion-blocked-edge"));Advance();break;
+        }
+        if(Stage==59)
+        {
+            Other->SetActorLocation(Here+FVector(220,220*1.36*KitOrigin.Y+31,95),false,nullptr,ETeleportType::TeleportPhysics);
+            Advance();break;
+        }
+        Require(Frac>1.04&&!Allowed&&!Drawn,TEXT("open area outside the first-person view does not expose an opponent"));
+        Inject(EKeys::E,false);EndBench();break;
+    }
     }
 }
 #endif

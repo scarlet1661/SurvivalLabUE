@@ -7,6 +7,8 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
+#include "Engine/LocalPlayer.h"
+#include "SceneView.h"
 
 namespace
 {
@@ -166,10 +168,20 @@ bool ARidgeController::ActionSight(const ARidgeCharacter* RivalBody,const FVecto
     if(!Self||!RivalBody)return false;
     if(Self==RivalBody||Self->ActionDistance<.01f)return true;
     int32 Width=0,Height=0;GetViewportSize(Width,Height);
+    const auto* Local=GetLocalPlayer();
+    if(!Local||Width<=0||Height<=0)return false;
+    // Recreate the unshifted view with the same axis policy as the player's
+    // renderer. The action camera itself has a different FOV and origin.
+    const FIntRect Bounds(0,0,Width,Height);
+    FSceneViewProjectionData Frustum;
+    Frustum.SetViewRectangle(Bounds);
+    FMinimalViewInfo Physical;
+    Physical.FOV=ViewDegrees;
+    FMinimalViewInfo::CalculateProjectionMatrixGivenViewRectangle(Physical,Local->AspectRatioAxisConstraint,Bounds,Frustum);
+    const double Horiz=1./Frustum.ProjectionMatrix.M[0][0];
+    const double Vert=1./Frustum.ProjectionMatrix.M[1][1];
     auto Facing=Self->AimHeading();
-    Facing.Roll=Self->Pose.Lean*4.2f;
-    const double Horiz=FMath::Tan(FMath::DegreesToRadians(ViewDegrees*.5));
-    const double Vert=Horiz*(Width>0&&Height>0?double(Height)/Width:9./16.);
+    Facing.Roll+=Self->Pose.Lean*4.2f+Self->Pose.SideLoad*.84f*(1.f-Self->Pose.Focus);
     const FCollisionQueryParams Q(SCENE_QUERY_STAT(BodySight),false,Self);
     for(auto Bone:{TEXT("Head"),TEXT("Chest"),TEXT("Pelvis")})
     {

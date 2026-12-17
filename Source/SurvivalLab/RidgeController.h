@@ -11,6 +11,7 @@ class AFogRun;
 class AFogCabin;
 class UFogVoyage;
 enum class EFogPage : uint8;
+struct FFogStepProbe;
 
 UCLASS()
 class SURVIVALLAB_API ARidgeController : public APlayerController
@@ -203,6 +204,7 @@ public:
     void AcousticBench();
     void HandsBench();
     void MotionBench();
+    TSharedPtr<FFogStepProbe> StepProbe;
     void AmmoBench();
     void PilotAidBench();
     void TossBench();

@@ -113,7 +113,10 @@ namespace
             const float Drive=(Step*5.7f+Run*2.65f+Fast*1.6f)*(1-.37f*P.Focus);
             const float Twist=-Drive*CounterBeat*Forward+P.Pivot*.68f;
             const float Tilt=(Step*4.3f+Run*3.3f+Fast*6.7f+P.Impulse*5.2f)*Forward+P.ForwardLoad*2.7f;
-            const float Dip=Step*(4.7f+1.7f*LandingWeight)+Run*(1.9f+1.36f*LandingWeight)+Fast*(2.1f+.85f*LandingWeight);
+            // A walking hip rises over the straight support leg and sinks between steps, less so while aiming.
+            // Only a run compresses in the middle of its stance. The crouched walk keeps its own line.
+            const float Rise=(1.f-P.Run)*(1.f-Crouch);
+            const float Dip=Step*(4.7f+.9f*Rise+(1.7f-Rise*(3.f-1.3f*P.Focus))*LandingWeight)+Run*(2.9f+.7f*LandingWeight)+Fast*(2.5f+.4f*LandingWeight);
             const float Roll=-Push*(2.7f*Step+.6f*Fast)+P.Right*Step*2;
             FVector Hip(-9*Crouch-11*P.Slide-33*Low-3.4*Step+P.Impulse*1.4+5*Settle,
                 Reach*38+P.Lean*11.8+Push*Step*(2.75f-.53f*Fast)+P.Right*Step+3.8*Settle+1.9*P.Turn,
@@ -123,7 +126,7 @@ namespace
             const float Quiet=Ease(1.f-1.8f*(P.Stride+P.Crouch+P.Prone+P.Slide+
                 P.Airborne+P.Landing+P.Dodge+P.Interact+P.Guard+P.Emit+P.Up+Up+P.DeskReach+
                 P.ReloadWeight()+P.Sling+P.Focus+P.Seat+P.Faint+FMath::Abs(P.Lean)+
-                FMath::Abs(P.Pivot)+FMath::Abs(P.Reach)));
+                FMath::Abs(P.Pivot)/40.f+FMath::Abs(P.Reach)));
             const float Relax=bFieldKit?Quiet*(1.f-.66f*P.Carry):0.f;
             const float RestBlend=Relax*(1.f-P.Carry);
             const float Shift=Relax*(1.66f*FMath::Sin(.81f*P.IdleTime)+.71f*FMath::Sin(.37f*P.IdleTime-1.56f));
@@ -370,14 +373,18 @@ namespace
                             Pivot=FMath::Lerp(Pivot,Target,Exchange*(1.f-P.Crowded)*(1.f-Ease(P.Slide)));
                         }
                     }
-                    if(Exchange>0.f)
+                    // An observer sees the weapon from the chest rig, outside
+                    // the eye-aligned reach solve above. Constrain the shared
+                    // grip there too, until the other hand deliberately lets go.
+                    const float TwoHands=P.bEyePose?0.f:1.f-FMath::SmoothStep(0.f,.2f,
+                        FMath::Max3(P.Single,P.Cast,P.Interact));
+                    const float GripWeight=FMath::Max(TwoHands,FMath::SmoothStep(0.f,.08f,Exchange));
+                    if(GripWeight>0.f)
                     {
-                        // The same rule while the magazine changes hands. Both
-                        // palms and the rendered prop move by one correction.
                         const auto LeftReach=Axis.RotateVector(P.HandOffset()+WeaponPalms[0]);
                         const auto RightReach=Axis.RotateVector(P.HandOffset()+WeaponPalms[1]);
                         Pivot=FMath::Lerp(Pivot,WithinArms(Pivot,LeftReach,RightReach),
-                            FMath::SmoothStep(0.f,.08f,Exchange)*(1.f-Ease(P.Slide)));
+                            GripWeight*(1.f-Ease(P.Slide)));
                     }
                     const auto Handle=Pivot+Axis.RotateVector(P.HandOffset());
                     const auto Passing=Handle+Axis.RotateVector(WeaponPalms[I]);
