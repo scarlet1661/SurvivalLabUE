@@ -36,10 +36,10 @@ struct FFogItemMenu
     int32 Index=INDEX_NONE,Container=INDEX_NONE,Active=INDEX_NONE;
     FVector2D At=FVector2D::ZeroVector;
     TArray<FFogItemLine> Lines;
-    bool Expanded=false,bHome=false;
+    bool Expanded=false,bHome=false,bSide=false;
     static constexpr float Width=254.f, Header=63.f, Step=37.f;
     bool Open()const{return Place!=EFogItemPlace::None;}
-    float Top()const{return Header+(!Expanded?0.f:FogStore::IsMag(Tile.Kind)?93.f:73.f);}
+    float Top()const{return Header+(!Expanded||bSide?0.f:FogStore::IsMag(Tile.Kind)?85.f:73.f);}
     float Height()const{return Top()+Lines.Num()*Step+6.f;}
     bool Inside(FVector2D P)const
     {
@@ -370,6 +370,8 @@ public:
     bool OpenLockerMenu(ARidgeController* PC,FVector2D Point);
     void ChooseItemAction(ARidgeController* PC,int32 Row);
     void PackingBar(const struct FFogPacking& Work,float Progress,float X,float Y,float W,float H);
+    int32 AmmoTrack(int32 Shell,const FFogSpec& Spec,float X,float Y,float W,float H,bool Inspect=false);
+    void MagazineCard(int K,const FFogSpec& Spec,const FString& Parent,float X,float Y,bool Turned);
     int32 MagazineDiagram(int32 Shell,const FFogSpec& Spec,float X,float Y,float W,float H,bool Inspect=false);
     void RoundDetail(int32 Family,float X,float Y,float W,float H,bool FaceOn=false);
     void PrepareSections();

@@ -50,9 +50,10 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
     {
         const auto State=Tile?Tile->State:Overflow?L.OverflowPiece(Id):V->Selected.Details[Mount];
         const auto Dim=FogStore::Shape(Id,Tile&&Tile->bTurned);
-        const bool Section=FogStore::IsMag(Id)&&Room>48;
+        const bool InMenu=Tile&&ItemMenu.Place==EFogItemPlace::Locker&&ItemMenu.Expanded&&*Tile==ItemMenu.Tile;
+        const bool Section=FogStore::IsMag(Id)&&Room>48&&!InMenu;
         const float Pad=Section?FMath::Min(Span*.38f,Room*1.54f):Large?86:0;
-        if(Section)MagazineDiagram(Id,State,X,Start,Pad-8,FMath::Min(Room,83.f));
+        if(Section)AmmoTrack(Id,State,X,Start+5,Pad-8,FMath::Min(Room-9,65.f));
         else if(Large&&FogStore::IsBox(Id))RoundDetail(FogStore::Family(Id),X,Start,80,68);
         else if(Large)Model(FogService::CurrentModel(Id,State),X,Start,80);
         Type(FogStore::Label(Id),X+Pad,CaptionY,Span-Pad-116,Section?15:17,Ivory,Heavy);

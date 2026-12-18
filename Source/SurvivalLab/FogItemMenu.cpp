@@ -255,7 +255,9 @@ bool ARidgeHUD::OpenItemMenu(ARidgeController* PC,FVector2D Point)
     PC->bItemInfo=true;PC->MessageEnd=0;
     BuildLines(M,W);
     M.Expanded=FogStore::IsMag(M.Tile.Kind);
+    M.bSide=M.Expanded&&PC->Page==EFogPage::Inventory&&(M.Place==EPlace::Pocket||M.Place==EPlace::Pack);
     M.At.X=FMath::Clamp(Point.X+12+M.Width>Width-10?Point.X-M.Width-12:Point.X+12,10.,double(Width-M.Width-10));
+    if(M.bSide)M.At.X=FMath::Min(M.At.X,(Width-1298.)*.5+1030-M.Width-8);
     M.At.Y=FMath::Clamp(Point.Y-17,10.,double(Height-M.Height()-10));
     ItemMenu=MoveTemp(M);
     if(PC->Runner())PC->Runner()->ItemCue(ItemMenu.Tile.Kind);
@@ -501,6 +503,133 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
 }
 
 // Walk a copy in feed order. The magazine body always keeps its original capacity.
+namespace
+{
+    FLinearColor SeriesInk(int Kind)
+    {
+        return Kind==2?FLinearColor(.887f,.345f,.195f):
+            Kind==1?FLinearColor(.30f,.604f,.754f):FogStyle::Brass;
+    }
+    int TypeAt(int K,const FFogSpec& State,int Index)
+    {
+        auto Sequence=State.Layers;
+        for(int I=0;I<Index;++I)FogStore::Unseat(K,Sequence);
+        return FogStore::Unseat(K,Sequence);
+    }
+}
+
+// The display reads a copy in firing order. Groups of four or five share a heavier
+// stop. The gaps belong to the neighbouring marks for comfortable scrubbing.
+int32 ARidgeHUD::AmmoTrack(int32 Shell,const FFogSpec& Spec,float X,float Y,float W,float H,bool Inspect)
+{
+    using namespace FogStore;
+    using namespace FogStyle;
+    if(!IsMag(Shell)||W<40||H<12)return INDEX_NONE;
+    const int Cap=ClipSize(Shell),Rows=Cap>15?2:1,Cols=Cap/Rows;
+    const int Group=Cols%5?4:5;
+    const float Step=W/Cols,RowH=H/Rows;
+    int Hit=INDEX_NONE;
+    if(Inspect&&CursorPos.X>=X&&CursorPos.X<X+W&&CursorPos.Y>=Y&&CursorPos.Y<Y+H)
+    {
+        const int D=FMath::FloorToInt((CursorPos.X-X)/Step)+Cols*FMath::FloorToInt((CursorPos.Y-Y)/RowH);
+        if(D>=0&&D<Rounds(Shell))Hit=D;
+    }
+    auto Sequence=Spec.Layers;
+    for(int I=0;I<Cap;++I)
+    {
+        const int Kind=Unseat(Shell,Sequence),Col=I%Cols,Row=I/Cols;
+        const bool Selected=Inspect&&Kind>=0&&I==(Hit>=0?Hit:0);
+        const float A=X+Col*Step,B=Y+Row*RowH;
+        const float Centre=A+Step*.5f,Base=B+RowH-4.f;
+        const float D=FMath::Max(2.f,FMath::Min(12.f,Step-4.5f));
+        const float L=Centre-D*.5f,Tall=FMath::Min(26.f,RowH-8.f);
+        const float Head=Base-Tall;
+        if(Col&&Col%Group==0)Panel(A-.65f,Head-1,1.2f,Tall+2,Rule);
+        Panel(L,Head,D,Tall,Opacity(Ash,.075f));
+        if(Kind<0)
+        {
+            Panel(L,Base-2,D,2,Opacity(Ash,.32f));
+            continue;
+        }
+        const FLinearColor C=SeriesInk(Kind);
+        const float Tip=Kind==1?4.f:Kind==2?2.5f:0.f;
+        Wash(L,Head+Tip,D,Tall-Tip,C,C*.67f,true);
+        if(Kind==1)
+        {
+            Panel(L+D*.18f,Head+2.f,D*.64f,2,C);
+            Panel(L+D*.35f,Head,D*.30f,2,C);
+        }
+        else if(Kind==2)
+        {
+            Panel(L,Head,D*.28f,2.5f,C);
+            Panel(L+D*.72f,Head,D*.28f,2.5f,C);
+        }
+        if(Tall>12.f)Panel(L,Base-4.f,D,1.5f,Carbon);
+        if(Selected)
+        {
+            Panel(L-1,Base+1,D+2,2,Ivory);
+            Panel(L,Head-3,D,1.5f,Ivory);
+        }
+    }
+    return Hit;
+}
+
+void ARidgeHUD::MagazineCard(int K,const FFogSpec& Spec,const FString& Parent,float X,float Y,bool Turned)
+{
+    using namespace FogStore;
+    using namespace FogStyle;
+    const int N=Rounds(K),Capacity=ClipSize(K);
+    const FIntPoint Span=Shape(K,Turned);
+    const float W=223.f;
+    const bool Open=!ItemMenu.bSide||ItemMenu.Expanded;
+    Type(TEXT("弹匣"),X,Y+20,34,15,Ivory,Heavy);
+    Type(TEXT("/  ")+Parent,X+36,Y+20,79,14,Paper);
+    Type(FString::Printf(TEXT("%d×%d   %.2f kg"),Span.X,Span.Y,Mass(K)+Spec.MassDelta()),
+        X+116,Y+20,107,14,Ash,Body,1);
+    Panel(X,Y+38,W,1,Rule);
+    if(!Open)
+    {
+        Model(FogStore::Model(K),X+22,Y+43,174);
+        Type(FogStore::Label(K),X,Y+239,W,19,Ivory,Heavy,.5f);
+        return;
+    }
+    const int Hit=AmmoTrack(K,Spec,X,Y+113,W,Capacity>15?52:34,true);
+    const int Focus=FMath::Max(0,Hit);
+    const int Round=TypeAt(K,Spec,Focus);
+    Type(FString::Printf(TEXT("%02d"),N),X-1,Y+77,64,48,N?Ivory:Alert,Dial);
+    Type(FString::Printf(TEXT("/ %d"),Capacity),X+63,Y+86,63,20,Ash,Dial);
+    if(Round>=0)
+    {
+        RoundDetail(Round,X+110,Y+45,116,63);
+        const auto& Data=Series(Round);
+        const float At=Y+(Capacity>15?187.f:171.f);
+        Panel(X,At-8,3,17,SeriesInk(Round));
+        Type(Hit>0?FString::Printf(TEXT("第 %d 发"),Hit+1):FString(TEXT("下一发")),X+10,At,88,16,Paper);
+        Type(FString(Data.Name)+TEXT("弹"),X+94,At,W-94,19,Ivory,Heavy,1);
+        Type(FString::Printf(TEXT("伤害   %d      穿透   %d"),Data.Damage,Data.Penetration),X,At+29,W,15,Ash);
+        if(Spec.Layers)
+        {
+            int Position=0;
+            for(int I=0;I<Families;++I)
+            {
+                const int FamilyId=(Family(K)+I)%Families;
+                const int Total=CountOf(K,Spec.Layers,FamilyId);
+                if(!Total)continue;
+                const float A=X+Position++*77.f;
+                Panel(A,Y+246,5,13,SeriesInk(FamilyId));
+                Type(FString::Printf(TEXT("%s %d"),Series(FamilyId).Name,Total),A+10,Y+252,64,14,Paper,Heavy);
+            }
+        }
+        else Type(TEXT("回收   ")+Credit(Resale(K,Spec)),X,Y+251,W,14,Ash);
+    }
+    else
+    {
+        Model(FogStore::Model(K),X+135,Y+41,70);
+        Type(TEXT("空弹匣"),X,Y+191,W,19,Ivory,Heavy);
+        Type(TEXT("把散弹拖到弹匣上逐发压入"),X,Y+223,W,15,Paper);
+    }
+}
+
 void ARidgeHUD::PackingBar(const FFogPacking& Work,float Progress,float X,float Y,float W,float H)
 {
     using namespace FogStyle;
@@ -508,7 +637,16 @@ void ARidgeHUD::PackingBar(const FFogPacking& Work,float Progress,float X,float 
     const float BX=Compact?X+W*.53f:X,BY=Compact?Y+(H-42)*.5f:Y+H-39;
     const float BW=Compact?W*.47f:W,BH=Compact?42.f:37.f;
     Panel(X,Y,W,H,FogBlack);
-    MagazineDiagram(Work.Mag.Kind,Work.Mag.State,X+5,Y+3,Compact?W*.52f-10:W-10,Compact?H-6:H-45);
+    const float Room=Compact?H:H-42;
+    const float TrackH=FMath::Min(Room-6,FogStore::ClipSize(Work.Mag.Kind)>15?50.f:32.f);
+    const float Start=Room>95?Y+Room-TrackH-8:Y+(Room-TrackH)*.5f;
+    if(Room>95)
+    {
+        Type(FString::Printf(TEXT("%02d"),FogStore::Rounds(Work.Mag.Kind)),X+12,Y+34,55,43,Ivory,Dial);
+        Type(FString::Printf(TEXT("/ %d"),FogStore::ClipSize(Work.Mag.Kind)),X+69,Y+40,58,20,Ash,Dial);
+        Type(Work.bUnload?TEXT("卸弹"):TEXT("压入"),X+129,Y+36,W-142,17,Moss,Heavy,1);
+    }
+    AmmoTrack(Work.Mag.Kind,Work.Mag.State,X+6,Start,Compact?W*.52f-12:W-12,TrackH);
     Buttons.Add({{BX,BY},{BW,BH},EKeys::F,-40});
     Panel(BX,BY,BW,BH,Over(BX,BY,BW,BH)?SelectedInk:SteelPlate);
     Type(Work.Prompt(),BX+4,BY+BH*.5f,BW-8,Compact?14:16,Paper,Heavy,.5f);
@@ -541,29 +679,25 @@ void ARidgeHUD::RenderItemMenu(ARidgeController* PC)
     Panel(X,Y,D,M.Header-3,SteelPlate);
     Panel(X,Y,D,2,FogStore::IsBox(K)?RoundTint(FogStore::Family(K)):Moss);
     const bool Section=M.Expanded&&FogStore::IsMag(K);
-    const int Index=Section?MagazineDiagram(K,M.Tile.State,X+8,Y+M.Header,D-16,84,true):INDEX_NONE;
-    if(Index>=0)
+    if(Section&&!M.bSide)
     {
-        int32 Shell=K,Sequence=M.Tile.State.Layers;
-        for(int I=0;I<Index;++I)FogStore::Unseat(Shell,Sequence);
-        const int Round=FogStore::Family(Shell);
-        RoundDetail(Round,X+6,Y+6,48,48,true);
-        RoundDetail(Round,X+56,Y+4,86,51);
-        Type(FString(FogStore::Series(Round).Name)+TEXT("弹"),X+148,Y+20,D-181,16,Ivory,Heavy);
-        Type(Index?FString::Printf(TEXT("第 %d 发"),Index+1):FString(TEXT("下一发")),X+148,Y+42,D-174,14,Paper);
+        const int Index=AmmoTrack(K,M.Tile.State,X+11,Y+M.Header+28,D-22,47,true);
+        const int Round=TypeAt(K,M.Tile.State,FMath::Max(Index,0));
+        const FString What=Round<0?FString(TEXT("空匣    拖入散弹")):
+            (Index>0?FString::Printf(TEXT("第 %d 发    "),Index+1):FString(TEXT("下一发    ")))+
+            FogStore::Series(Round).Name+TEXT("弹");
+        Type(What,X+13,Y+M.Header+14,D-79,15,Round<0?Ash:Paper,Heavy);
+        if(Round>=0)RoundDetail(Round,X+D-64,Y+M.Header,48,28);
     }
-    else
-    {
-        if(FogStore::IsBox(K))RoundDetail(FogStore::Family(K),X+6,Y+5,55,50);
-        else Model(FogService::CurrentModel(K,M.Tile.State),X+7,Y+6,49);
-        Type(FogStore::Label(K),X+63,Y+23,D-95,17,Ivory,Heavy);
-        const FIntPoint Cells=FogStore::Shape(K,M.Tile.bTurned);
-        Type(FString::Printf(TEXT("%s     %d×%d     %.2f kg"),Source,Cells.X,Cells.Y,
-            FogStore::Mass(K)+M.Tile.State.MassDelta()),X+63,Y+44,D-82,14,Ash);
-    }
+    if(FogStore::IsBox(K))RoundDetail(FogStore::Family(K),X+6,Y+5,55,50);
+    else Model(FogService::CurrentModel(K,M.Tile.State),X+7,Y+6,49);
+    Type(FogStore::Label(K),X+63,Y+23,D-95,17,Ivory,Heavy);
+    const FIntPoint Cells=FogStore::Shape(K,M.Tile.bTurned);
+    Type(FString::Printf(TEXT("%s     %d×%d     %.2f kg"),Source,Cells.X,Cells.Y,
+        FogStore::Mass(K)+M.Tile.State.MassDelta()),X+63,Y+44,D-82,14,Ash);
     Glyph(EIcon::Close,X+D-27,Y+14,15,Over(X+D-36,Y,36,M.Header)?Ivory:Ash);
-    if(Section)Panel(X+12,Y+M.Top()-6,D-24,1,Rule);
-    else if(M.Expanded)
+    if(Section&&!M.bSide)Panel(X+12,Y+M.Top()-6,D-24,1,Rule);
+    else if(M.Expanded&&!Section)
     {
         FString Info;
         if(FogStore::IsCare(K))Info=FogStore::Product(K).Effect;
@@ -595,7 +729,8 @@ void ARidgeHUD::RenderItemMenu(ARidgeController* PC)
         if(Danger)Panel(X+12,R-1,D-24,1,Rule);
         Glyph(L.Mark,X+15,R+10,17,Enabled&&!Hot&&!Danger?Paper:Ink);
         const FString Tip=Busy?FString(TEXT("搜索中")):L.Hint;
-        Type(L.Op==EOp::Inspect&&M.Expanded?FString(TEXT("收起详情")):L.Label,
+        Type(L.Op==EOp::Inspect&&M.bSide?FString(M.Expanded?TEXT("收起弹序"):TEXT("查看弹序")):
+            L.Op==EOp::Inspect&&M.Expanded?FString(TEXT("收起详情")):L.Label,
             X+44,R+18,Tip.IsEmpty()?D-78:D-140,16,Ink,Hot?Heavy:Body);
         if(!Tip.IsEmpty())Type(Tip,X+D-94,R+18,78,14,Hot?Ink:Ash,Body,1);
         else if(L.Op==EOp::Inspect)Glyph(M.Expanded?EIcon::Up:EIcon::Down,X+D-31,R+11,14,Hot?Ink:Ash);

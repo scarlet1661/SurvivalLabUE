@@ -778,7 +778,7 @@ void ARidgeController::AmmoBench()
         {
             if(!bObserved)
             {
-                if(!Check(Menu.Width<=254.f&&Menu.Top()-Menu.Header<=94.f,FString::Printf(TEXT("compact inspection width %.0f detail %.0f"),Menu.Width,Menu.Top()-Menu.Header)))return;
+                if(!Check(Menu.Width<=254.f&&Menu.bSide&&Menu.Top()==Menu.Header&&Menu.Height()<=Menu.Header+Menu.Step*Menu.Lines.Num()+6.f,FString::Printf(TEXT("compact inspection width %.0f detail %.0f"),Menu.Width,Menu.Top()-Menu.Header)))return;
                 if(!Check(Fits()&&H->SectionSurface&&H->PendingDisplays.IsEmpty()&&Menu.Index==1&&Menu.Expanded&&NoLoad(),TEXT("inspect the interrupted physical magazine")))return;
                 bObserved=true;return;
             }

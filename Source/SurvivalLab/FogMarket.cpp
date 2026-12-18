@@ -193,7 +193,13 @@ void ARidgeHUD::Market(ARidgeController* PC)
         Panel(U,F+60,482,1,Rule);
         const int Art=FogService::CurrentModel(Id,Spec);
         if(IsGear(Id)&&SlotOf(Id)==Primary)TileModel(Art,U+12,F+82,458,144,false);
-        else if(IsMag(Id))MagazineDiagram(Id,Spec,U+47,F+64,388,173);
+        else if(IsMag(Id))
+        {
+            Model(Art,U+7,F+64,142);
+            Type(TEXT("弹序"),U+161,F+97,90,18,Paper,Heavy);
+            Type(FString::Printf(TEXT("%d / %d"),Rounds(Id),ClipSize(Id)),U+343,F+97,120,22,Ivory,Dial,1);
+            AmmoTrack(Id,Spec,U+161,F+124,302,65);
+        }
         else if(IsBox(Id))
         {
             RoundDetail(Family(Id),U+55,F+78,247,146);

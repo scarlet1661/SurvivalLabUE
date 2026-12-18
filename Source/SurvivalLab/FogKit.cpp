@@ -302,7 +302,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     const bool Info=PC->bItemInfo;
     const bool HasItem=K>=0||Worn;
     const bool StoragePick=Worn&&Container(Slot);
-    Wash(Right,T,Wide,399,Info?SelectedInk:SteelPlate,Shade,true);
+    Wash(Right,T,Wide,399,IsMag(K)?TabFill:Info?SelectedInk:SteelPlate,Shade,true);
     Panel(Right,T,Wide,2,Source>=0?Mount[Source].Color:Rule);
     const float C=Right+13;
     const bool Busy=W.Activity==EFogActivity::PackRounds;
@@ -327,55 +327,51 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     {
         const auto ParentSlot=Worn?FString(TEXT("穿戴    /    "))+FogStore::Name(Slot):Quick?
             (RigRank?Variant(FogStore::Rig,RigRank):FString(TEXT("衣服口袋"))):Variant(FogStore::Pack,PackRank);
-        Type(ParentSlot,C,T+22,223,15,Paper);
         const FFogSpec Spec=Worn?Rig.Details[PC->WearPick]:Quick?FFogSpec::Magazine(Rig.LayersAt(PC->ReservePick)):
             InBag?Grid.Tiles[Pick].State:FFogSpec{};
-        if(IsMag(K))MagazineDiagram(K,Spec,C-2,T+34,227,111);
-        else if(IsBox(K))
+        if(IsMag(K))MagazineCard(K,Spec,ParentSlot,C,T,InBag&&Grid.Tiles[Pick].bTurned);
+        else
         {
-            RoundDetail(Family(K),C,T+44,151,90);
-            RoundDetail(Family(K),C+160,T+55,58,58,true);
+            Type(ParentSlot,C,T+22,223,15,Paper);
+            if(IsBox(K))
+            {
+                RoundDetail(Family(K),C,T+44,151,90);
+                RoundDetail(Family(K),C+160,T+55,58,58,true);
+            }
+            else if(K>=0||Tier)Model(Worn?OutfitModel(Slot,Tier,Spec.Mod,Spec.Sight):FogService::CurrentModel(K,Spec),Right+71,T+34,108);
+            else Glyph(Icon::Layers,Right+94,T+55,60,Faint);
+            Type(Worn?(Tier?Variant(Slot,Tier):FString(TEXT("空槽"))):FogStore::Label(K),C,T+160,223,20,Ivory,Heavy,.5f);
+            const auto Dim=Shape(K,InBag&&Grid.Tiles[Pick].bTurned);
+            if(K>=0)
+            {
+                const FString What=Gear?FString(FogStore::Name(Slot)):ToPocket?TEXT("快取"):Goods?TEXT("物资"):Drink||Heal||IsCare(K)?TEXT("补给"):TEXT("随身");
+                Type(What+FString::Printf(TEXT("    %d×%d    %.2f kg"),Dim.X,Dim.Y,Mass(K)+Spec.MassDelta()),C,T+189,223,15,Ash,Body,.5f);
+            }
+            const FString Effect=Locked&&Worn?TEXT("行动中锁定    ·    失败保留"):
+                Worn&&Slot==FogStore::Pack&&Tier>0?TEXT("放下时包含包内所有物资"):
+                K>=0&&(Endurance(K)||(Slot==Primary&&Gear))?FogStore::Status(K,Spec):
+                Worn||Gear?FogStore::Effect(Slot,Rank):
+                Goods?FString::Printf(TEXT("估值 %s    ·    持有 %d 件"),*Credit(Fog::Goods(K).Value),W.Count(K)):
+                ToPocket?FogStore::Status(K,Spec):IsInsert(K)&&InBag?FogStore::Status(K,Grid.Tiles[Pick].State):
+                IsCare(K)?Product(K).Effect:Heal?TEXT("处理单处伤情并恢复健康"):Drink?TEXT("补充水分和体力"):
+                K==FogStore::Echo?TEXT("需携带至交付点"):TEXT("中转箱可交接或放下");
+            Type(Effect,C,T+222,222,15,Info?Warm:Moss,Heavy,.5f);
+            FString Note=K>=0?FogWorks::ShortGoal(PC->Voyage()->Ledger,&W,K):FString();
+            if(Worn&&Slot==Primary&&Rig.Rank[OtherPrimary])Note=PC->WearPick==OtherPrimary?TEXT("单击切换    /    拖动移位"):TEXT("3    切换主武器");
+            else if(Gear&&Slot==Vest)Note=FString::Printf(TEXT("前板 %d    后板 %d    L 整备"),Spec.Front.Left(),Spec.Back.Left());
+            else if(IsLens(K))Note=TEXT("L    瞄具栏");
+            else if(IsPlate(K))Note=TEXT("L    选择前板或后板");
+            else if(IsCast(K))Note=Quick?K==Wake?TEXT("侧键 1   /   5   准备手雷"):TEXT("侧键 2   /   6   准备闪光弹"):TEXT("移入胸挂或口袋后可用");
+            else if(IsCare(K))Note=TEXT("B   查看适用部位");
+            else if(Info&&Goods)Note=FogWorks::Uses(K);
+            else if(Info)Note=Gear&&!Worn?FString(TEXT("当前    "))+Variant(Slot,Rig.Rank[Slot]):
+                K>=0&&K<Owned?FString(TEXT("回收    "))+Credit(Resale(K,Spec)):FString(TEXT("不可出售"));
+            else if(Note.IsEmpty()&&StoragePick&&Slot==FogStore::Pack&&W.bHasPack)
+                Note=FString::Printf(TEXT("基础 %d    改造 %d    接力 %d    外挂 %d"),BaseSpace,PC->Voyage()->Ledger.Tier*3,
+                    PC->Voyage()->Ledger.BonusSpace(),W.Module==Fog::Carrier?5:0);
+            else if(Note.IsEmpty())Note=TEXT("右键打开菜单");
+            Type(Note,C,T+250,223,14,Ash,Body,.5f);
         }
-        else if(K>=0||Tier)Model(Worn?OutfitModel(Slot,Tier,Spec.Mod,Spec.Sight):FogService::CurrentModel(K,Spec),Right+71,T+34,108);
-        else Glyph(Icon::Layers,Right+94,T+55,60,Faint);
-        Type(Worn?(Tier?Variant(Slot,Tier):FString(TEXT("空槽"))):FogStore::Label(K),C,T+160,223,20,Ivory,Heavy,.5f);
-        const auto Dim=Shape(K,InBag&&Grid.Tiles[Pick].bTurned);
-        if(K>=0)
-        {
-            const FString What=Gear?FString(FogStore::Name(Slot)):ToPocket?TEXT("快取"):Goods?TEXT("物资"):Drink||Heal||IsCare(K)?TEXT("补给"):TEXT("随身");
-            Type(What+FString::Printf(TEXT("    %d×%d    %.2f kg"),Dim.X,Dim.Y,Mass(K)+Spec.MassDelta()),C,T+189,223,15,Ash,Body,.5f);
-        }
-        const FString Effect=Locked&&Worn?TEXT("行动中锁定    ·    失败保留"):
-            Worn&&Slot==FogStore::Pack&&Tier>0?TEXT("放下时包含包内所有物资"):
-            K>=0&&(Endurance(K)||(Slot==Primary&&Gear))?FogStore::Status(K,Spec):
-            Worn||Gear?FogStore::Effect(Slot,Rank):
-            Goods?FString::Printf(TEXT("估值 %s    ·    持有 %d 件"),*Credit(Fog::Goods(K).Value),W.Count(K)):
-            ToPocket?FogStore::Status(K,Spec):IsInsert(K)&&InBag?FogStore::Status(K,Grid.Tiles[Pick].State):
-            IsCare(K)?Product(K).Effect:Heal?TEXT("处理单处伤情并恢复健康"):Drink?TEXT("补充水分和体力"):
-            K==FogStore::Echo?TEXT("需携带至交付点"):TEXT("中转箱可交接或放下");
-        if(IsMag(K)&&Rounds(K))
-        {
-            RoundDetail(Family(K),C+3,T+201,71,39);
-            RoundDetail(Family(K),C+81,T+207,27,27,true);
-            Type(FString(TEXT("下一发   "))+Series(Family(K)).Name,C+119,T+222,104,15,Paper,Heavy);
-        }
-        else if(IsMag(K))Type(TEXT("拖入散弹开始压弹"),C,T+222,222,15,Moss,Heavy,.5f);
-        else Type(Effect,C,T+222,222,15,Info?Warm:Moss,Heavy,.5f);
-        FString Note=K>=0?FogWorks::ShortGoal(PC->Voyage()->Ledger,&W,K):FString();
-        if(Worn&&Slot==Primary&&Rig.Rank[OtherPrimary])Note=PC->WearPick==OtherPrimary?TEXT("单击切换    /    拖动移位"):TEXT("3    切换主武器");
-        else if(Gear&&Slot==Vest)Note=FString::Printf(TEXT("前板 %d    后板 %d    L 整备"),Spec.Front.Left(),Spec.Back.Left());
-        else if(IsLens(K))Note=TEXT("L    瞄具栏");
-        else if(IsPlate(K))Note=TEXT("L    选择前板或后板");
-        else if(IsCast(K))Note=Quick?K==Wake?TEXT("侧键 1   /   5   准备手雷"):TEXT("侧键 2   /   6   准备闪光弹"):TEXT("移入胸挂或口袋后可用");
-        else if(IsCare(K))Note=TEXT("B   查看适用部位");
-        else if(Info&&Goods)Note=FogWorks::Uses(K);
-        else if(Info)Note=Gear&&!Worn?FString(TEXT("当前    "))+Variant(Slot,Rig.Rank[Slot]):
-            K>=0&&K<Owned?FString(TEXT("回收    "))+Credit(Resale(K,Spec)):FString(TEXT("不可出售"));
-        else if(Note.IsEmpty()&&StoragePick&&Slot==FogStore::Pack&&W.bHasPack)
-            Note=FString::Printf(TEXT("基础 %d    改造 %d    接力 %d    外挂 %d"),BaseSpace,PC->Voyage()->Ledger.Tier*3,
-                PC->Voyage()->Ledger.BonusSpace(),W.Module==Fog::Carrier?5:0);
-        else if(Note.IsEmpty())Note=TEXT("右键打开菜单");
-        Type(Note,C,T+250,223,14,Ash,Body,.5f);
         if(IsLens(K))Box(C,T+282,223,43,TEXT("Enter    查看瞄具"),EKeys::Enter,true);
         else if(IsPlate(K))Box(C,T+282,223,43,TEXT("Enter    选择插槽"),EKeys::Enter,true);
         else if(CanUse)
