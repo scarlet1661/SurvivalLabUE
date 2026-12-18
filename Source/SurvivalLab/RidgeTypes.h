@@ -211,6 +211,13 @@ struct FRidgePose
         return FVector(-2.-.94*TabDraw,-HandSide*(1.8+8.*TabDraw),CastTop+1.4*TabDraw);
     }
     float Sling=0.f,PressHold=0.f,PressHand=0.f,PressBeat=-1.f;
+    float Blade=0.f,BladeSwing=-1.f;
+    // DockKnife has a grip-centred origin. Share the sculpted grip pose
+    // between the socket placement and the animation solver.
+    static FTransform KnifeGrip(float Side)
+    {
+        return FTransform(FRotator(-25.779,1.318*Side,48.806*Side),FVector(.377,18.47*Side,82.673));
+    }
     bool bSeatAfterPack=false;
     int32 PackStyle=INDEX_NONE;
     int32 ExchangeOld=INDEX_NONE,ExchangeNew=INDEX_NONE;

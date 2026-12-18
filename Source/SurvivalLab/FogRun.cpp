@@ -544,6 +544,7 @@ void AFogRun::Tick(float Dt)
     if(!Local||Local->bChangingWorld||R().bAway||Dt<=0)return;
     if(R().bEnded){TickLoss(Dt);return;}
     if(!Local->LiveExpedition())return;
+    TickKnife(Dt);
     if(Sighting()){TickSighting(Dt);return;}
     TickHaul(Dt);
     for(auto& C:R().Caches)

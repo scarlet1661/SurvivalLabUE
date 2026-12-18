@@ -192,6 +192,8 @@ public:
     void SignalCue(const FFogRunner& Source,FName Key,float Volume,float Pitch=1.f)const;
     // False cuts a held trigger until the next press, including on the last round.
     bool Pulse(int32 Id,bool bFollowing=false);
+    void ToggleKnife();
+    void SwingKnife();
     void Tool(int32 Id);
     bool ReadyToss(FFogRunner& Who,int Kind,int32 Exact=INDEX_NONE);
     void SendHome(bool bKeep);
@@ -226,6 +228,9 @@ private:
     TArray<TWeakObjectPtr<class UBoxComponent>> Gongs;
     float Swing[3]={}, SwingRate[3]={};
     void TickSighting(float Dt);
+    bool KnifeReady()const;
+    void TickKnife(float Dt);
+    void KnifeContact();
     void StrikePlate(const FHitResult& Hit);
     void LoadFieldSounds();
     UPROPERTY(Transient) TObjectPtr<class USoundAttenuation> ReportFalloff;

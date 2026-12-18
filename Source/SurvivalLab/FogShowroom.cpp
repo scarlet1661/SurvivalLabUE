@@ -762,11 +762,15 @@ bool ARidgeHUD::PrepareStand(ARidgeCharacter* Ch)
             Prepare(Out);
             Out->RegisterComponent();
         }
+        if(Out->GetAttachSocketName()!=Socket||Out->GetAttachParent()!=Parent)
+            Out->AttachToComponent(Parent,FAttachmentTransformRules::KeepRelativeTransform,Socket);
         Out->SetStaticMesh(Source->GetStaticMesh());
         Out->SetRelativeTransform(Source->GetRelativeTransform());
     };
     if(!Ch->Slung)Dispatch::StyleLayers(nullptr,0,StandRearPieces,true);
     Mirror(StandSlung,Ch->Slung,Stand,TEXT("Chest"));
+    auto* Blade=Ch->KnifeProp&&Ch->KnifeProp->IsVisible()?Ch->KnifeProp.Get():nullptr;
+    Mirror(StandKnife,Blade,Stand,Blade?Blade->GetAttachSocketName():NAME_None);
     Mirror(StandSlungMagazine,Ch->SlungMagazine,StandSlung,NAME_None);
     // Preserve hand-local contact when converting the first person pose for the inventory camera.
     if(Ch->HandMagazine||StandPacking.Num())
@@ -837,6 +841,7 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
     TArray<UStaticMeshComponent*,TInlineAllocator<12>> ExhibitParts={Prop,Extra,Other,OtherLoad};
     if(Field)
     {
+        if(StandKnife)ExhibitParts.Add(StandKnife);
         for(auto& P:StandPacking)if(P&&P->IsVisible())ExhibitParts.Add(P);
     }
     else if(Ch->HandMagazine&&Ch->HandMagazine->IsVisible())

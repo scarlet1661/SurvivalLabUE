@@ -1,0 +1,194 @@
+#include "RidgeController.h"
+#include "RidgeCharacter.h"
+#include "RidgeSession.h"
+#include "FogRun.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+
+#if !UE_BUILD_SHIPPING
+void ARidgeController::BladeBench()
+{
+    using namespace FogStore;
+    auto* Ch=Runner();
+    auto* Run=Fog();
+    auto& S=Run->R();
+    auto& W=Run->Player();
+    const auto& P=Ch->Pose;
+    auto Check=[&](bool Passed,const FString& Line)
+    {
+        Require(Passed,Line);
+        if(!Passed)
+        {
+            UE_LOG(LogTemp,Error,TEXT("BLADE_FAIL stage=%d page=%d out=%d return=%d hand=%.1f draw=%.2f sling=%.2f phase=%.2f rounds=%d hits=%d"),
+                Stage,int(Page),int(Ch->bKnifeOut),int(Ch->bReturnFromKnife),P.HandSide,P.Blade,P.Sling,P.BladeSwing,W.Charge,S.Hits);
+            EndBench();
+        }
+        return Passed;
+    };
+    auto Tap=[&](FKey Key){Inject(Key,true);Inject(Key,false);};
+    auto Grip=[&](const TCHAR* Hand)
+    {
+        auto* Part=Ch->KnifeProp.Get();
+        return Part&&Part->IsVisible()&&Part->GetAttachParent()==Ch->GetMesh()&&
+            Part->GetAttachSocketName()==FName(Hand)&&Part->GetCollisionEnabled()==ECollisionEnabled::NoCollision&&
+            FVector::Dist(Part->GetComponentLocation(),Ch->GetMesh()->GetSocketLocation(Hand))<18.;
+    };
+    if(Stage==660)
+    {
+        if(Elapsed<.75f)return;
+        if(!Check(Ch->bKnifeOut&&Grip(TEXT("Hand_R"))&&P.Sling>.98f&&P.Blade>.99f&&W.Charge==30,
+            TEXT("0 draws a right-hand tool after slinging a loaded rifle")))return;
+        TakeFrame(TEXT("blade-right"));
+        Tap(EKeys::R);
+        Tap(EKeys::H);
+        Tap(EKeys::Five);
+        Inject(EKeys::RightMouseButton,true);
+        Advance(672);return;
+    }
+    if(Stage==672)
+    {
+        if(Elapsed<.1f)return;
+        if(!Check(!Ch->bClose&&!Ch->bSingleAim&&W.Activity==EFogActivity::None&&
+            !Run->Pulse(0)&&!bLiveTrigger&&W.Charge==30,TEXT("knife blocks reload, handoff, grenade, ADS and rifle fire")))return;
+        Inject(EKeys::RightMouseButton,false);
+        Inject(EKeys::MiddleMouseButton,true);
+        Advance(673);return;
+    }
+    if(Stage==673)
+    {
+        if(Elapsed<.1f)return;
+        Tap(EKeys::LeftMouseButton);
+        Advance(674);return;
+    }
+    if(Stage==674)
+    {
+        if(Elapsed<.1f)return;
+        if(!Check(Ch->bFreeLook&&P.BladeSwing<0.f,TEXT("free look remains independent and cannot aim a swing")))return;
+        Inject(EKeys::MiddleMouseButton,false);
+        if(!Check(S.Runners.Num()>1&&S.Runners[1].Body.IsValid(),TEXT("practice rival available")))return;
+        auto& Target=S.Runners[1];
+        auto* Opponent=Target.Body.Get();
+        Opponent->GetCharacterMovement()->StopMovementImmediately();
+        Opponent->SetActorLocation(Ch->GetActorLocation()+FVector(106,0,0),false,nullptr,ETeleportType::TeleportPhysics);
+        Opponent->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+        SetControlRotation(FRotator(-9,0,0));
+        KitOrigin=FVector(W.Bullets(),S.Hits,Target.Link);
+        Advance(661);return;
+    }
+    if(Stage==661)
+    {
+        if(Elapsed<.35f)return;
+        Inject(EKeys::LeftMouseButton,true);
+        Advance(675);return;
+    }
+    if(Stage==675)
+    {
+        if(Elapsed<.08f)return;
+        if(!Check(P.BladeSwing>=0.f&&S.Hits==KitOrigin.Y&&W.Charge==30,TEXT("wind-up does not instantly damage or shoot")))return;
+        Advance(662);return;
+    }
+    if(Stage==662)
+    {
+        if(Elapsed<.17f)return;
+        TakeFrame(TEXT("blade-touch"));
+        Advance();return;
+    }
+    if(Stage==663)
+    {
+        if(Elapsed<1.02f)return;
+        Inject(EKeys::LeftMouseButton,false);
+        if(!Check(S.Hits==KitOrigin.Y+1&&S.Runners[1].LastFamily==Fog::KnifeHit&&S.Runners[1].Link<KitOrigin.Z&&
+            P.BladeSwing<0.f&&W.Bullets()==KitOrigin.X&&W.Charge==30&&!bLiveTrigger,
+            TEXT("one held click registers one contact with no cartridge consumed")))return;
+        auto* Wall=NewObject<UStaticMeshComponent>(Run);
+        Wall->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube")));
+        Wall->SetWorldLocation(Ch->GetActorLocation()+FVector(52,0,0));
+        Wall->SetWorldScale3D(FVector(.06,1.2,2.2));
+        Wall->SetCollisionProfileName(TEXT("BlockAll"));
+        Wall->SetCanEverAffectNavigation(false);
+        Wall->RegisterComponent();
+        Tap(EKeys::LeftMouseButton);
+        Advance(676);return;
+    }
+    if(Stage==676)
+    {
+        if(Elapsed<.1f)return;
+        if(!Check(P.BladeSwing>=0.f,TEXT("second click initiates a separate swing")))return;
+        Advance(664);return;
+    }
+    if(Stage==664)
+    {
+        if(Elapsed<.71f)return;
+        if(!Check(S.Hits==KitOrigin.Y+1&&P.BladeSwing<0.f,TEXT("a real solid prop stops contact with the same rival")))return;
+        SetControlRotation(FRotator(0,90,0));
+        Tap(EKeys::Zero);
+        Inject(EKeys::LeftMouseButton,true);
+        Advance();return;
+    }
+    if(Stage==665)
+    {
+        if(Elapsed<.9f)return;
+        if(!Check(!Ch->HandlingKnife()&&!Ch->KnifeProp->IsVisible()&&P.Sling==0.f&&W.Charge==30&&
+            W.Bullets()==KitOrigin.X&&!bLiveTrigger,TEXT("held click during sheath never fires the restored rifle")))return;
+        Inject(EKeys::LeftMouseButton,false);
+        Tap(EKeys::H);
+        Advance();return;
+    }
+    if(Stage==666)
+    {
+        if(Elapsed<.66f)return;
+        if(!Check(P.HandSide<0.f,TEXT("hand change remains available with rifle")))return;
+        Tap(EKeys::Zero);
+        Advance();return;
+    }
+    if(Stage==667)
+    {
+        if(Elapsed<.74f)return;
+        TakeFrame(TEXT("blade-left"));
+        if(!Check(Grip(TEXT("Hand_L"))&&P.Blade==1.f,TEXT("left wrist socket receives the same tool")))return;
+        Tap(EKeys::Tab);
+        Advance();return;
+    }
+    if(Stage==668)
+    {
+        if(Elapsed<.8f)return;
+        if(!Check(Page==EFogPage::Inventory&&Ch->bKnifeOut&&Grip(TEXT("Hand_L")),TEXT("opening Tab preserves the live blade pose")))return;
+        TakeFrame(TEXT("blade-inventory"));
+        Tap(EKeys::Tab);
+        Advance(677);return;
+    }
+    if(Stage==677)
+    {
+        if(Elapsed<.1f)return;
+        Tap(EKeys::Three);
+        Advance(669);return;
+    }
+    if(Stage==669)
+    {
+        if(Elapsed<.76f)return;
+        if(!Check(!Ch->HandlingKnife()&&W.bEquipped&&W.Charge==30&&W.Bullets()==KitOrigin.X,
+            TEXT("3 returns to the original loaded primary")))return;
+        if(!Check(Run->ChangeWear(Kind(Primary,W.Worn.Rank[Primary]),INDEX_NONE,true)&&!W.bEquipped,
+            TEXT("stow primary in the backpack for unarmed trial")))return;
+        Advance();return;
+    }
+    if(Stage==670)
+    {
+        if(Elapsed<.6f)return;
+        Tap(EKeys::Zero);
+        Advance();return;
+    }
+    if(Stage==671)
+    {
+        if(Elapsed<.5f)return;
+        TakeFrame(TEXT("blade-no-rifle"));
+        if(!Check(Ch->bKnifeOut&&Ch->KnifeProp->IsVisible()&&P.Blade==1.f&&P.Carry==0.f&&!W.bEquipped,
+            TEXT("unarmed player can draw the fixed tool without creating a gun")))return;
+        Tap(EKeys::Zero);
+        Advance(678);return;
+    }
+    if(Elapsed<.5f)return;
+    if(!Check(!Ch->HandlingKnife()&&!Ch->KnifeProp->IsVisible(),TEXT("knife field controls verified")))return;
+    EndBench();
+}
+#endif

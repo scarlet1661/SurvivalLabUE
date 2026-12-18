@@ -21,6 +21,7 @@ param(
     [switch]$ActionClip,
     [switch]$PackingView,
     [switch]$CycleView,
+    [switch]$BladeView,
     [switch]$FileCache,
     [switch]$PreviousClips,
     [switch]$ReopenClips,
@@ -34,6 +35,7 @@ $ErrorActionPreference='Stop'
 if(($Case -eq 'Acoustics' -or $CycleView) -and !$PSBoundParameters.ContainsKey('FixedRate')){$FixedRate=30}
 if($PackingView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip)){throw 'PackingView requires an isolated Ammo render'}
 if($CycleView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip -or $PackingView)){throw 'CycleView requires an isolated Ammo render'}
+if($BladeView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $CycleView -or $MotionClip -or $ActionClip -or $PackingView)){throw 'BladeView requires an isolated Ammo render'}
 if($ActionClip -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip)){throw 'ActionClip requires a rendered Ammo pass and its own named proof group'}
 if($MotionClip -and ($Case -notin 'Visor','Ammo' -or $NoFrames -or !$ProofGroup)){throw 'MotionClip requires Visor or Ammo with rendering in a named proof group'}
 if($KitBasin -and $Case -notin 'Kit','Fallen','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Service','Visor','VisorRead','CallSigns'){throw '-KitBasin requires Kit, Motion, Service, Visor or CallSigns'}
@@ -41,6 +43,7 @@ if($Circuit -and $Case -ne 'LineWalk'){throw '-Circuit requires the LineWalk rou
 if($Mix -and $Case -notin 'Cabin','CabinRead','LineWalk','Call','Answer','CallWalk','CallEast'){throw '-Mix requires a relay or watch route'}
 if($Fit -and ($Game -or $Case -ne 'Movement')){throw '-Fit needs the editor Movement check'}
 $root=Split-Path -Parent $PSScriptRoot
+if(!$Game){& "$PSScriptRoot\CheckType.ps1"}
 . "$PSScriptRoot\Engine59.ps1"
 $logs=Join-Path $root 'Saved\RidgeTests'
 New-Item -ItemType Directory -Path $logs -Force|Out-Null
@@ -135,6 +138,9 @@ function Wait-RidgeProcess($Job) {
             }
         }
     }
+    if($BladeView -and !($record -match 'RIDGE_CHECK PASS\s+knife field controls verified')){
+        throw "Knife controls not observed. Inspect $($Job.File)"
+    }
     if($CycleView -and !($record -match 'RIDGE_CHECK PASS\s+default shoulder cycle verified')){
         throw "Default shoulder cycle not observed. Inspect $($Job.File)"
     }
@@ -206,6 +212,7 @@ try {
         if($ActionClip){$paramsList+='-RidgeActionClip'}
         if($PackingView){$paramsList+='-RidgePackingView'}
         if($CycleView){$paramsList+='-RidgeCycleView'}
+        if($BladeView){$paramsList+='-RidgeBladeView'}
         if($Fit){$paramsList+=@('-RidgeFit')}
         if($Appearance){
             if($Case -notin 'Fog','Recover' -or !$Suffix){throw 'Use -Appearance with Fog/Recover and a new matching suffix'}

@@ -181,6 +181,11 @@ public:
     // Match-only appearance. The training inventory and the mannequin are independent.
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> LinkProp;
     bool bFieldRunner=false,bWearingPack=false,bRangeSafe=false,bHauling=false;
+    UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> KnifeProp;
+    bool bKnifeOut=false,bReturnFromKnife=false;
+    bool HandlingKnife()const{return bKnifeOut||bReturnFromKnife;}
+    bool AttachKnife();
+    void StowKnife();
     bool bFitting=false,bPreviewPrimary=false,bWearingRig=false;
     float StandYaw=0,StandTwist=0;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> MagazineProp;

@@ -7,6 +7,7 @@ param(
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
+& "$PSScriptRoot\CheckType.ps1"
 . "$PSScriptRoot\Engine59.ps1"
 $Engine=Resolve-FogEngine -EnginePath $Engine
 $project=Join-Path $root 'SurvivalLab.uproject'
@@ -31,7 +32,7 @@ $binary=Join-Path $Destination 'Windows\SurvivalLab\Binaries\Win64\SurvivalLab.e
 if(!(Test-Path -LiteralPath $binary)){throw 'No packaged executable'}
 Test-FogBinary $binary
 $fontFolder=Join-Path $Destination 'Windows\SurvivalLab\Content\FogFonts'
-foreach($file in 'DispatchMedium.ttf','DispatchHeavy.ttf','BarlowCondensed-Bold.ttf','Noto-OFL.txt','Barlow-OFL.txt') {
+foreach($file in 'DispatchMedium.ttf','DispatchHeavy.ttf','BarlowCondensed-Bold.ttf','Rajdhani-SemiBold.ttf','Noto-OFL.txt','Barlow-OFL.txt','Rajdhani-OFL.txt') {
     $staged=Join-Path $fontFolder $file
     $original=Join-Path $root "Content\FogFonts\$file"
     if(!(Test-Path -LiteralPath $staged -PathType Leaf) -or

@@ -50,7 +50,7 @@ def build(original, name, weight, chars, check):
         font.save(dest)
     face = TTFont(dest)
     missing = chars.difference(face.getBestCmap())
-    missing = sorted(c for c in missing if c >= 0x4e00 and c <= 0x9fff or 32 <= c < 127)
+    missing = sorted(c for c in missing if c != 0xfeff)
     if missing:
         raise ValueError("Missing game text: " + "".join(map(chr, missing)))
     print(dest.name, len(face.getBestCmap()), dest.stat().st_size)

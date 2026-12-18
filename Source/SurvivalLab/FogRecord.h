@@ -16,6 +16,7 @@ enum class EFogOutcome : uint8 { Active, Evacuated, Lost, Expired, Abandoned };
 namespace Fog
 {
     inline constexpr int32 Slots=8, Guilds=3, Devices=4, Areas=5;
+    inline constexpr int32 KnifeHit=-3;
     inline constexpr int32 Relay=35, Dispatch=36, Receipt=37, Echo=38, Forecast=39, West=40, East=41, North=42, Train=43, Air=44, Shuttle=50, Broadcast=51, FirstDrop=60;
     // Each bit has exactly one matching piece. Spare copies use Extras.
     inline constexpr uint8 LinkUnit=1, FieldPack=2, FieldSet=LinkUnit|FieldPack,AllGear=255;

@@ -346,10 +346,10 @@ void ARidgeHUD::HealthSupply(ARidgeController* PC,AFogRun* Run,float R,float T)
     }
     if(Shown<7)
     {
-        if(W.LastFamily>=0||W.LastFamily==-2)
+        if(W.LastFamily>=0||W.LastFamily==-2||W.LastFamily==Fog::KnifeHit)
         {
             Type(FString::Printf(TEXT("上次受击   %s    /    %s    /    %s"),ZoneName(EFogZone(W.LastZone)),
-                W.LastFamily==-2?TEXT("手雷"):Series(W.LastFamily).Name,W.LastStopped?W.bLastThrough?TEXT("穿透"):TEXT("防护生效"):TEXT("无减免")),
+                W.LastFamily==Fog::KnifeHit?TEXT("工具刀"):W.LastFamily==-2?TEXT("手雷"):Series(W.LastFamily).Name,W.LastStopped?W.bLastThrough?TEXT("穿透"):TEXT("防护生效"):TEXT("无减免")),
                 R+3,T+335,394,15,Paper,Heavy);
             Type(FString::Printf(TEXT("健康 −%d      防具减免 %d"),W.LastDamage,W.LastStopped),R+3,T+361,394,15,Warm);
         }

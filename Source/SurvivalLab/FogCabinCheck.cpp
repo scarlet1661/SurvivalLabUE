@@ -206,7 +206,23 @@ void ARidgeController::CabinBench()
             if(!Check(Crew==2,TEXT("both crewmates have visible fully bound player meshes")))return;
             if(!Check(!Range->LaneClear()&&Ch->bRangeSafe&&!Ch->bClose&&Ch->Pose.Crowded>.9f&&
                 !Range->R().Sent&&W.Charge==30,TEXT("lowered carry and fire interlock looking at the other crew")))return;
-            Shot(TEXT("cabin-safety"));Advance();return;
+            Shot(TEXT("cabin-safety"));Hotkey(EKeys::Zero);Advance(210);return;
+        }
+        if(Stage==210)
+        {
+            if(Elapsed<.76f)return;
+            Hotkey(EKeys::J);
+            if(!Check(Ch->bKnifeOut&&Ch->Pose.Blade>.99f&&Ch->Pose.BladeSwing<0.f&&
+                !Range->LaneClear()&&!Range->R().Hits&&W.Charge==30,
+                TEXT("deck crew interlock also prevents a swing and leaves rifle loaded")))return;
+            Hotkey(EKeys::Zero);Advance(211);return;
+        }
+        if(Stage==211)
+        {
+            if(Elapsed<.75f)return;
+            if(!Check(!Ch->HandlingKnife()&&Ch->Pose.Sling==0.f&&!Ch->bClose&&Ch->bRangeSafe,
+                TEXT("sheathing cannot override the safety sector")))return;
+            Advance(63);return;
         }
         if(Stage==63)
         {
@@ -225,6 +241,9 @@ void ARidgeController::CabinBench()
             if(!Check(Range->R().Sent==1&&Range->R().Hits==1&&W.Charge==29,TEXT("real projectile hit the swinging plate from the rifle")))return;
             KeyUp(EKeys::RightMouseButton);Hotkey(EKeys::R);
             if(!Check(W.Activity==EFogActivity::Charge,TEXT("uses production reload state")))return;
+            Hotkey(EKeys::Zero);
+            if(!Check(!Ch->HandlingKnife()&&W.Activity==EFogActivity::Charge,
+                TEXT("0 cannot start a blade draw during the magazine exchange")))return;
             Advance();return;
         }
         if(Stage==66)

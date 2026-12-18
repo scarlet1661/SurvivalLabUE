@@ -265,7 +265,7 @@ bool AFogRun::Pulse(int32 Id,bool bFollowing)
     auto& Who=S.Runners[Id];
     auto* Body=Who.Body.Get();
     if(!Who.IsActive()||!Body||Who.Activity!=EFogActivity::None||Who.RushUntil>S.Elapsed||
-        Body->Transit.IsClimb()||!Body->Pack()||!Body->Pack()->bScanner)return false;
+        Body->HandlingKnife()||Body->Transit.IsClimb()||!Body->Pack()||!Body->Pack()->bScanner)return false;
     // Check support before the automatic cadence gate, even between shots.
     // A held trigger cannot resume on landing without a fresh press.
     if(!Body->GetCharacterMovement()->IsMovingOnGround())return false;
@@ -411,7 +411,9 @@ void AFogRun::Tag(int32 Victim,int32 From,EFogZone Zone,int32 Family,int32 Ratin
     auto& Author=S.Runners[From];
     if(!Target.IsActive())return;
     if(!Victim)EndHaul();
-    const auto Result=FogStore::Impact(Target.Worn,Zone,Family,Rating?Rating:Author.Worn.Rank[FogStore::Primary]);
+    const bool Blade=Family==Fog::KnifeHit;
+    const auto Result=Blade?FogStore::Absorb(Target.Worn,Zone,21,0):
+        FogStore::Impact(Target.Worn,Zone,Family,Rating?Rating:Author.Worn.Rank[FogStore::Primary]);
     Target.LastZone=int(Zone);Target.LastFamily=Family;
     Target.LastDamage=Result.Damage;Target.LastStopped=Result.Stopped;Target.bLastThrough=Result.bThrough;
     if(Site==INDEX_NONE)Site=Zone==EFogZone::Head?FFogBodyState::Head:Zone==EFogZone::Limb?FFogBodyState::ArmL:FFogBodyState::Thorax;
@@ -443,13 +445,17 @@ void AFogRun::Tag(int32 Victim,int32 From,EFogZone Zone,int32 Family,int32 Ratin
         if(Target.Body.IsValid())
         {
             const FVector Source=Author.Body.IsValid()?Author.Body->FootPoint():Author.LastSafe;
-            const auto& Effect=FogStore::Series(Family);
             const auto Direction=(Target.Body->FootPoint()-Source).GetSafeNormal2D();
-            const double Strength=FMath::Clamp((Effect.Damage+.5*Effect.Penetration)*4.2,65.,210.);
+            double Strength=65.;
+            if(!Blade)
+            {
+                const auto& Effect=FogStore::Series(Family);
+                Strength=FMath::Clamp((Effect.Damage+.5*Effect.Penetration)*4.2,65.,210.);
+            }
             Target.FallPush=Direction*Strength;
         }
         ++Author.Tags;
-        if((Style==INDEX_NONE?Author.Worn.RifleStyle():Style)==2)Author.MarkedTags=FMath::Min(3,Author.MarkedTags+1);
+        if(!Blade&&(Style==INDEX_NONE?Author.Worn.RifleStyle():Style)==2)Author.MarkedTags=FMath::Min(3,Author.MarkedTags+1);
         if(From==0){S.RecentBreak=S.Elapsed;if(Local&&Local->DebugField())Notify(0,S.NameOf(Victim)+TEXT(" 已倒下。"));}
         Resolve(Target,EFogOutcome::Lost);
     }

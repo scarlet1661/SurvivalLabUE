@@ -270,6 +270,7 @@ public:
     void MotionBench();
     TSharedPtr<FFogStepProbe> StepProbe;
     void AmmoBench();
+    void BladeBench();
     bool CycleAudio(bool Start);
     void PilotAidBench();
     void TossBench();
@@ -348,6 +349,7 @@ public:
     UPROPERTY(Transient) TArray<TObjectPtr<class USkeletalMeshComponent>> StandLayers;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> StandItem;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> StandMagazine;
+    UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> StandKnife;
     UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMeshComponent>> StandPacking;
     int32 StandCode=-3,StandMagazineCode=-3,FitMagazineCode=-3;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> StandSlung;

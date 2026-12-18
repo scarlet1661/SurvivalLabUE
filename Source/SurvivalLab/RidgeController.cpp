@@ -253,7 +253,7 @@ void ARidgeController::SetupInputComponent()
     const FKey Keys[]={EKeys::ThumbMouseButton,EKeys::ThumbMouseButton2,EKeys::W,EKeys::A,EKeys::S,EKeys::D,EKeys::CapsLock,EKeys::LeftShift,EKeys::RightShift,
         EKeys::Z,EKeys::SpaceBar,EKeys::LeftControl,EKeys::RightControl,EKeys::Q,EKeys::E,EKeys::LeftAlt,EKeys::RightAlt,
         EKeys::MiddleMouseButton,EKeys::LeftMouseButton,EKeys::RightMouseButton,EKeys::C,EKeys::J,EKeys::H,EKeys::L,
-        EKeys::Tab,EKeys::F,EKeys::Escape,EKeys::M,EKeys::One,EKeys::Four,EKeys::Up,EKeys::Down,EKeys::Left,
+        EKeys::Tab,EKeys::F,EKeys::Escape,EKeys::M,EKeys::Zero,EKeys::One,EKeys::Four,EKeys::Up,EKeys::Down,EKeys::Left,
         EKeys::Right,EKeys::Enter,EKeys::BackSpace,EKeys::Delete,EKeys::Home,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,
         EKeys::MouseScrollUp,EKeys::MouseScrollDown,EKeys::Equals,EKeys::Hyphen,EKeys::V,EKeys::B,EKeys::R,
         EKeys::F7,EKeys::Tilde,EKeys::F6,EKeys::G,EKeys::I,EKeys::K,EKeys::N,EKeys::P,EKeys::T,EKeys::U,EKeys::Y,EKeys::Two,EKeys::Three,
@@ -473,7 +473,7 @@ void ARidgeController::SyncFieldAim()
     if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().Runners.IsEmpty()&&Run->Player().Activity==EFogActivity::Toss)
     {Ch->bSingleAim=Ch->bFreeLook=Ch->bClose=false;return;}
     const bool Middle=Held.Contains(EKeys::MiddleMouseButton);
-    const bool Focus=!Ch->bRangeSafe&&(Held.Contains(EKeys::RightMouseButton)||Held.Contains(EKeys::K));
+    const bool Focus=!Ch->HandlingKnife()&&!Ch->bRangeSafe&&(Held.Contains(EKeys::RightMouseButton)||Held.Contains(EKeys::K));
     Ch->bSingleAim=Middle&&Focus;
     Ch->bFreeLook=Middle&&!Focus;
     Ch->bClose=Focus;

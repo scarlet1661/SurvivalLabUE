@@ -193,7 +193,17 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
     }
     OnscreenCount=OnscreenModel=INDEX_NONE;
     OnscreenTicks=0;
-    if(Me.bEquipped)
+    if(Me.Body->HandlingKnife())
+    {
+        const auto& P=Me.Body->Pose;
+        const float X=Width-44;
+        Vignette(X-44,H+85,184,100,Opacity(Carbon,.61f));
+        Type(TEXT("船用刀"),X-119,H+27,119,24,Pearl,Heavy,1);
+        Type(Me.Body->bKnifeOut?TEXT("0  收刀"):TEXT("收刀中"),X-121,H+56,121,16,Stone,Body,1);
+        Panel(X-108,H+81,108,2,Opacity(Stone,.25f));
+        Panel(X-108,H+81,108*(P.BladeSwing>=0.f?P.BladeSwing:P.Blade),2,Orange);
+    }
+    else if(Me.bEquipped)
     {
         OnscreenModel=FogStore::OutfitModel(FogStore::Primary,Me.Worn.Rank[0],Me.Worn.RifleStyle(),Me.Worn.ViewStyle());
         // A fresh magazine is seated visually before the swap can be committed.

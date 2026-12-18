@@ -14,7 +14,8 @@ void ARidgeHUD::PrimaryCard(const FFogEquipment& Outfit,const FFogRunner* W,int3
     using namespace FogStyle;
     const int Mount=Outfit.PrimaryAt(Card),Tier=Outfit.Rank[Mount];
     const auto& Spec=Outfit.Details[Mount];
-    const bool Held=Tier&&Mount==FogStore::Primary;
+    const bool Slung=W&&W->Body.IsValid()&&W->Body->HandlingKnife()&&Mount==FogStore::Primary&&Tier;
+    const bool Held=Tier&&Mount==FogStore::Primary&&!Slung;
     const bool Small=H<110.f;
     const bool ShowLoad=W||(Plan&&Tier>0);
     const int Ammo=W?W->MountedSupply(Mount):Outfit.Attached(Mount);
@@ -26,7 +27,7 @@ void ARidgeHUD::PrimaryCard(const FFogEquipment& Outfit,const FFogRunner* W,int3
     Panel(X+8,Y+8,24,18,Held?Warm:Rule);
     Type(Card?TEXT("02"):TEXT("01"),X+8,Y+17,24,14,Held?Carbon:Paper,Dial,.5f);
     Type(Small&&Tier?FogStore::Variant(FogStore::Primary,Tier):FString(TEXT("主武器")),X+39,Y+17,D-99,Small?15:16,Paper,Heavy);
-    const TCHAR* Label=Target?Tier?TEXT("更换"):TEXT("装备"):Held?TEXT("手持"):Tier?Hot?TEXT("切换"):W?TEXT("3 切换"):TEXT("挂载"):TEXT("空槽");
+    const TCHAR* Label=Target?Tier?TEXT("更换"):TEXT("装备"):Slung?TEXT("挂载"):Held?TEXT("手持"):Tier?Hot?TEXT("切换"):W?TEXT("3 切换"):TEXT("挂载"):TEXT("空槽");
     Type(Label,X+D-58,Y+17,48,14,Tone,Body,1);
     if(Tier)
     {

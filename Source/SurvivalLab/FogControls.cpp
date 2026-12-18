@@ -282,6 +282,12 @@ void ARidgeController::PressTrigger(AFogRun& Run,FKey K)
 {
     const bool Down=Held.Contains(EKeys::LeftMouseButton)||Held.Contains(EKeys::J);
     Held.Add(K);
+    if(Runner()&&Runner()->HandlingKnife())
+    {
+        bLiveTrigger=false;
+        if(!Down)Run.SwingKnife();
+        return;
+    }
     if(!Down)bLiveTrigger=Run.Pulse(0);
 }
 
@@ -299,6 +305,22 @@ bool ARidgeController::FogKey(FKey K)
             if(V->AdvanceDeskPack(0.f,true)){ReservePick=INDEX_NONE;SyncFitting();}
         }
         return K!=EKeys::LeftMouseButton;
+    }
+    if(Run&&Run->bReady&&Page==EFogPage::Field&&!Run->R().bEnded&&!Run->R().Runners.IsEmpty())
+    {
+        if(K==EKeys::Zero)
+        {
+            bLiveTrigger=false;
+            Run->ToggleKnife();
+            return true;
+        }
+        if(Ch->HandlingKnife())
+        {
+            if(K==EKeys::Three){if(Ch->bKnifeOut)Run->ToggleKnife();return true;}
+            if(K==EKeys::One||K==EKeys::H||K==EKeys::R||K==EKeys::I||K==EKeys::V||
+                K==EKeys::Five||K==EKeys::Six||K==EKeys::ThumbMouseButton||K==EKeys::ThumbMouseButton2)
+            {Notice(TEXT("0   收刀"));return true;}
+        }
     }
     if(Run&&Run->bReady&&Page==EFogPage::Field&&!Run->R().bEnded&&!Run->Sighting()&&
         !Run->R().Runners.IsEmpty()&&TossKey(*Run,K))return true;

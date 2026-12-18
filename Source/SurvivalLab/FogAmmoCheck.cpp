@@ -16,7 +16,9 @@ void ARidgeController::AmmoBench()
     using namespace FogStore;
     auto* Ch=Runner();
     auto* Run=Fog();
-    if(!Ch||!Ch->LinkProp||!Run||!Run->bReady)return;
+    if(!Ch||!Run||!Run->bReady)return;
+    if(Stage>=660&&Stage<=679){BladeBench();return;}
+    if(!Ch->LinkProp)return;
     const bool Reel=FParse::Param(FCommandLine::Get(),TEXT("RidgeMotionClip"));
     if(Reel&&(Stage==101||Stage==1))
         TakeFrame(FString::Printf(TEXT("hand-film-%04d"),SamplePatches++));
@@ -286,6 +288,13 @@ void ARidgeController::AmmoBench()
             Rival.NextPlan=1.e5f;
         }
         SetControlRotation(FRotator(0,0,0));MessageEnd=0;
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeBladeView")))
+        {
+            ViewDegrees=80;
+            bCaptured=true;CaptureTime=GetWorld()->GetTimeSeconds()-.7;
+            Inject(EKeys::Zero,true);Inject(EKeys::Zero,false);
+            Advance(660);return;
+        }
         if(FParse::Param(FCommandLine::Get(),TEXT("RidgePackingView")))
         {Subtest=0;Advance(601);return;}
         if(FParse::Param(FCommandLine::Get(),TEXT("RidgeCycleView")))

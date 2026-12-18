@@ -182,6 +182,7 @@ void AFogRun::LeaveSighting()
     Voyage->ActiveRun.Reset();
     if(Ch->Transit.IsBusy())Ch->FinishTransit(false);
     Ch->TrialKit=nullptr;
+    Ch->StowKnife();
     Ch->bRangeSafe=Ch->bFieldRunner=Ch->bReturningMagazine=false;
     Ch->WornMagazine=Ch->IncomingMagazine=INDEX_NONE;
     Ch->ExertionScale=1.f;

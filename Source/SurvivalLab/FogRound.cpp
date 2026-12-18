@@ -269,6 +269,7 @@ void AFogRun::EndRound(EFogOutcome Outcome)
     auto& Me=Player();
     S.ExitUsed=Me.Exit;
     S.bEnded=true;Me.Outcome=Outcome;Abort(Me);
+    if(Me.Body.IsValid())Me.Body->StowKnife();
     for(auto& Rival:S.Runners)if(auto* Ctrl=Rival.Pilot.Get())Ctrl->StopRace();
     S.Pending=Voyage->Ledger;
     const bool Won=Outcome==EFogOutcome::Evacuated;
