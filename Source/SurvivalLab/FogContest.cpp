@@ -325,7 +325,7 @@ void AFogRun::Pulse(int32 Id)
         1.38f*float(Body->Sprinting())+1.02f*Pose.Slide;
     const float Radius=FMath::Sqrt(FMath::Square(Deviation)+FMath::Square(Balance.MOA/120.f));
     int Shell=Who.MountedSupply(FogStore::Primary);
-    int RoundOrder=Who.LoadedLayers;
+    int64 RoundOrder=Who.LoadedLayers;
     const int Fired=FogStore::Unseat(Shell,RoundOrder);
     if(Fired==INDEX_NONE)return;
     const FVector Forward=S.Random.VRandCone(Direction,FMath::DegreesToRadians(Radius)+Health.Spread());

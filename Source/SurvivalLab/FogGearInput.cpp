@@ -363,8 +363,8 @@ bool ARidgeController::OutfitKey(FKey K)
             if(V->Selected.Borrowed()){V->Report=TEXT("救济套装不搭配自有物品。");return true;}
             const bool Loose=K==EKeys::T;
             V->Report=TEXT("库存不足，前往商店补充。");
-            for(int Fill=Loose?12:WideSize;Fill>=int(Loose)&&!Changed;--Fill)
-            for(int Shell:{12,WideSize})
+            for(int Fill=Loose?12:RifleSize;Fill>=int(Loose)&&!Changed;--Fill)
+            for(int Shell:{RifleSize,WideSize,12})
             for(int Type=0;Type<Families;++Type)
             {
                 if(Changed||Fill>Shell||(Loose&&Shell!=12))continue;
@@ -392,7 +392,7 @@ bool ARidgeController::OutfitKey(FKey K)
             V->Report.Reset();return true;
         }
         if(Confirm&&FMath::IsWithin(Choice,0,N))
-            Changed=V->Buy(Choice==Slots?Full:Choice==Slots+1?Box:Kind(Choice,Choice==Primary?FMath::Clamp(CompareTier,1,3):1));
+            Changed=V->Buy(Choice==Slots?RifleFull:Choice==Slots+1?Box:Kind(Choice,Choice==Primary?FMath::Clamp(CompareTier,1,3):1));
     }
     else if(Work)
     {

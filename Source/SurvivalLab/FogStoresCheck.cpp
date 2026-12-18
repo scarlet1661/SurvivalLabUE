@@ -109,7 +109,7 @@ void ARidgeController::StoresBench()
             if(!Test(Stock.Deposit(Supply(1,2))&&Stock.Deposit(Supply(2,2,true))&&Stock.Deposit(MixedKey,OrderB)&&
                 !Stock.Deposit(MixedKey,FFogSpec::Magazine(27))&&!Stock.Deposit(Mag,OrderB)&&V->Commit(Stock),
                 TEXT("stock one plain shell, two impact rounds and one mixed shell, reject impossible orders")))return;
-            if(!Test(V->Refill(2)&&TwoOrders()&&!L.Count(Supply(2,2,true))&&L.Count(Full)==2,
+            if(!Test(V->Refill(2)&&TwoOrders()&&!L.Count(Supply(2,2,true))&&L.Count(RifleFull)==2,
                 TEXT("bulk loading adds two impact rounds to penetrators and leaves the other mixed shell untouched")))return;
             const int Index=FindPiece(L.Shelves,MixedKey,OrderA);
             if(!Test(V->AddSupply(MixedKey,Index)&&Q.Pouches.Num()==1&&Q.LayersAt(0)==6&&
@@ -134,7 +134,7 @@ void ARidgeController::StoresBench()
             if(!Test(Restock.Deposit(MixedKey,OrderB)&&V->Commit(Restock),
                 TEXT("return a second mixed magazine before testing save and sort")))return;
             auto Bare=Q;Bare.RemovePocket(0);
-            if(!Test(V->SetFit(Bare)&&V->Sort()&&TwoOrders()&&Q.Pouches.IsEmpty()&&L.Count(Full)==2,
+            if(!Test(V->SetFit(Bare)&&V->Sort()&&TwoOrders()&&Q.Pouches.IsEmpty()&&L.Count(RifleFull)==2,
                 TEXT("both mixed shells survive stow, sorting and rotated save slots")))return;
             auto Offer=L;
             if(!Test(Offer.Deposit(MixedKey,OrderA)&&V->Commit(Offer)&&
@@ -146,7 +146,7 @@ void ARidgeController::StoresBench()
         if(FParse::Param(FCommandLine::Get(),TEXT("RidgeStoresRead")))
         {
             if(!Test(V->Slot>=0&&L.Placed()&&L.Expeditions==3&&L.Returns==2&&L.Count(Kind(Safe,3))==1&&
-                L.Count(Kind(Primary,3))==0&&L.Count(Kind(Pack,3))==0&&Q.Rank[Headset]==1&&!Q.Rank[Primary]&&!Q.Rank[Pack]&&L.Count(Kind(Headset,1))==1&&L.Count(1)==3&&L.Count(3)==1&&L.Count(Full)==2&&Q.Pouches.IsEmpty(),
+                L.Count(Kind(Primary,3))==0&&L.Count(Kind(Pack,3))==0&&Q.Rank[Headset]==1&&!Q.Rank[Primary]&&!Q.Rank[Pack]&&L.Count(Kind(Headset,1))==1&&L.Count(1)==3&&L.Count(3)==1&&L.Count(RifleFull)==2&&Q.Pouches.IsEmpty(),
                 TEXT("another process restores the exact owned set, safe and secured goods after loss and a loan return")))return;
             if(!Test(TwoOrders(),TEXT("new process reads both mixed shells and their original different firing orders")))return;
             if(!Test(L.Listings.Num()==1&&L.Listings[0].Kind==MixedKey&&L.Listings[0].State==OrderA&&
@@ -156,7 +156,7 @@ void ARidgeController::StoresBench()
             for(int I:{0,1})
             {
                 const auto* File=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(I),0));
-                if(!Test(File&&File->Format==10&&File->Ledger.Placed()&&File->Stamp==File->Ledger.Key()&&
+                if(!Test(File&&File->Format==11&&File->Ledger.Placed()&&File->Stamp==File->Ledger.Key()&&
                     File->Ledger.Count(Kind(Safe,3))==1,TEXT("both rotated saves contain a valid grid and one vault")))return;
             }
             EndBench();return;
@@ -166,7 +166,7 @@ void ARidgeController::StoresBench()
             if(Stage==0)
             {
                 FFogGrid Start(10,80);
-                if(!Test(V->Slot<0&&L.Revision==0&&L.Credits==1800&&L.Count(Full)==3&&L.Count(Box)==2&&
+                if(!Test(V->Slot<0&&L.Revision==0&&L.Credits==1800&&L.Count(RifleFull)==3&&L.Count(Box)==2&&
                     Q.Empty()&&!V->CanBorrow()&&Start.Restore(L.Shelves)&&Start.Used()==36&&L.Total()==10,
                     TEXT("bare new runner, finite starter supplies and 36/80 real cells")))return;
                 FFogGrid Space(5,14);
@@ -338,7 +338,7 @@ void ARidgeController::StoresBench()
         {
             if(Stage==0)
             {
-                if(!Test(Page==EFogPage::Field&&V->Suspended()&&L.Revision==V->Expected+1&&!V->Buy(Full),
+                if(!Test(Page==EFogPage::Field&&V->Suspended()&&L.Revision==V->Expected+1&&!V->Buy(RifleFull),
                     TEXT("suspension cannot buy, rotate or bill a second time")))return;
                 KeyPress(EKeys::F6);Advance();return;
             }
@@ -350,10 +350,10 @@ void ARidgeController::StoresBench()
         }
         if(V->Phase==4)
         {
-            if(!Test(L.Count(Kind(Pack,3))==1&&L.Count(Full)==3&&L.Count(Full-1)==1&&
+            if(!Test(L.Count(Kind(Pack,3))==1&&L.Count(RifleFull)==3&&L.Count(RifleFull-1)==1&&
                 L.Count(Box)==2&&L.Count(Kind(Safe,3))==1&&L.Count(1)==1&&L.Count(3)==1,
                 TEXT("real return stores precise rounds, protected and unsecured items exactly once")))return;
-            if(!Test(V->Refill()&&L.Count(Full)==4&&!L.Count(Full-1)&&L.Count(Box-1)==1&&L.Count(Box)==1&&
+            if(!Test(V->Refill()&&L.Count(RifleFull)==4&&!L.Count(RifleFull-1)&&L.Count(Box-1)==1&&L.Count(Box)==1&&
                 !V->Refill()&&L.Placed(),TEXT("refill consumes one round, retry leaves the rest in its original container")))return;
             KeyPress(EKeys::E);KeyPress(EKeys::X);KeyPress(EKeys::E);V->Phase=5;KeyPress(EKeys::Enter);Advance();return;
         }
@@ -375,10 +375,10 @@ void ARidgeController::StoresBench()
         if(V->Phase==8)
         {
             if(!Test(L.Count(Kind(Headset,1))==1&&!L.Count(Kind(Primary,1))&&!L.Count(Kind(Pack,1))&&L.Count(Kind(Safe,3))==1&&
-                L.Count(1)>=3&&L.Expeditions==3&&L.Returns==2&&L.Count(Full)==2&&L.Count(Box-1)==1,
+                L.Count(1)>=3&&L.Expeditions==3&&L.Returns==2&&L.Count(RifleFull)==2&&L.Count(Box-1)==1,
                 TEXT("loan returned without saleable copies; only actual loot survives")))return;
             if(!Render){MixedLedger();return;}
-            V->Expected=L.Revision;V->Phase=9;ViewPage(EFogPage::Warehouse);Advance(850);return;
+            Subtest=0;V->Expected=L.Revision;V->Phase=9;ViewPage(EFogPage::Warehouse);Advance(850);return;
         }
         if(V->Phase==9)
         {
@@ -419,14 +419,14 @@ void ARidgeController::StoresBench()
             if(Stage==850)
             {
                 TArray<int> Cells;
-                for(const auto& T:H->Board.Tiles)if(T.Kind==Full)Cells.Add(T.Cell);
+                for(const auto& T:H->Board.Tiles)if(T.Kind==RifleFull)Cells.Add(T.Cell);
                 if(!Test(Cells.Num()==2&&Open(Cells[1]),TEXT("right-click the second of two identical stocked magazines")))return;
                 V->Sample=FVector(Cells[0],Cells[1],RoundsInStore());
                 Advance();return;
             }
             const int First=int(V->Sample.X),Second=int(V->Sample.Y);
             const int TotalRounds=RoundsInStore()+(L.Listings.Num()==1?Rounds(L.Listings[0].Kind):0);
-            if(!Test(TotalRounds==int(V->Sample.Z)&&At(First,Full)&&L.Placed(),TEXT("first twin and total ammunition unchanged")))return;
+            if(!Test(TotalRounds==int(V->Sample.Z)&&At(First,RifleFull)&&L.Placed(),TEXT("first twin and total ammunition unchanged")))return;
             // Slate dispatches each pointer event on the following input tick.
             if(Stage==851||Stage==853||Stage==855)
             {
@@ -454,14 +454,14 @@ void ARidgeController::StoresBench()
             }
             if(Stage==852)
             {
-                if(!Test(!Menu.Open()&&L.Revision==V->Expected+1&&At(Second,Mag)&&
-                    L.Count(Full)==1&&Open(Second),TEXT("unload exact second shell and persist one transaction")))return;
+                if(!Test(!Menu.Open()&&L.Revision==V->Expected+1&&At(Second,RifleMag)&&
+                    L.Count(RifleFull)==1&&Open(Second),TEXT("unload exact second shell and persist one transaction")))return;
             }
             if(Stage==854)
             {
                 if(KitMin<0.f&&V->DeskPack.Done<2)
             {
-                if(!Test(V->DeskPack.Goal==12&&V->DeskTarget.Cell==Second&&V->DeskPack.Packets.Num()==1&&
+                if(!Test(V->DeskPack.Goal==(Subtest==2?6:12)&&V->DeskTarget.Cell==Second&&V->DeskPack.Packets.Num()==1&&
                     V->DeskPack.Packets[0].Kind==Supply(0,12,true),TEXT("viewport release selects only the stocked twin and loose box")))return;
                 if(Elapsed<9.f)return;
             }
@@ -469,19 +469,25 @@ void ARidgeController::StoresBench()
             {
                 if(V->DeskPack.Done>=2&&V->Sample.Z>0&&KitMin<0.f)
                 {
-                    if(!Test(V->DeskPack.Done<12&&V->DeskTile(V->DeskTarget,true).Kind==Supply(0,V->DeskPack.Done)&&
+                    if(!Test(V->DeskPack.Done<V->DeskPack.Goal&&V->DeskTile(V->DeskTarget,true).Kind==Rifle(0,12*Subtest+V->DeskPack.Done)&&
                         L.Revision==V->Expected+1&&Ch->HandMagazine&&Ch->HandMagazine->IsVisible(),
                         TEXT("fitting hands and tile advance before a single atomic save")))return;
-                    Pic(TEXT("kit-desk-live"));KitMin=0;
+                    if(Subtest==2)Pic(TEXT("kit-desk-live"));KitMin=0;
                 }
                 return;
             }
-            if(!Test(KitMin==0&&!Menu.Open()&&At(Second,Full)&&L.Revision==V->Expected+2&&Open(Second),
+            if(Subtest<2)
+            {
+                if(!Test(KitMin==0&&!Menu.Open()&&At(Second,Rifle(0,12*(Subtest+1)))&&L.Revision==V->Expected+2&&Open(Second),
+                    TEXT("commit only the dragged packet, keeping both magazines in their own cells")))return;
+                ++Subtest;++V->Expected;Advance(853);return;
+            }
+            if(!Test(KitMin==0&&!Menu.Open()&&At(Second,RifleFull)&&L.Revision==V->Expected+2&&Open(Second),
                     TEXT("press back into the exact empty shell using stored ammunition")))return;
             }
             if(Stage==856)
             {
-                if(!Test(Q.Pouches==TArray<int32>{Full}&&!At(Second,Full)&&
+                if(!Test(Q.Pouches==TArray<int32>{RifleFull}&&!At(Second,RifleFull)&&
                     L.Wearing.Pockets.Num()==1&&L.Revision==V->Expected+3,
                     TEXT("second twin is worn once, only first twin remains in the locker")))return;
                 KeyPress(EKeys::E);
@@ -501,20 +507,20 @@ void ARidgeController::StoresBench()
             if(Stage==859)
             {
                 if(!Test(!Q.Pouches.Num()&&!L.Wearing.Pockets.Num()&&L.Revision==V->Expected+4&&
-                    L.Count(Full)==2&&At(First,Full)&&RoundsInStore()==int(V->Sample.Z)&&L.Placed(),
+                    L.Count(RifleFull)==2&&At(First,RifleFull)&&RoundsInStore()==int(V->Sample.Z)&&L.Placed(),
                     TEXT("stow from quick menu and read back both shells exactly once")))return;
                 V->Expected=L.Revision;
-                const auto Stock=H->Board.Tiles.FindByPredicate([&](const auto& T){return T.Kind==Full&&T.Cell!=First;});
+                const auto Stock=H->Board.Tiles.FindByPredicate([&](const auto& T){return T.Kind==RifleFull&&T.Cell!=First;});
                 if(!Test(Stock&&H->PocketSites.Num()>=3&&FMath::IsNearlyEqual(H->CellSide,H->QuickSide),
                     TEXT("both grids agree after a raid and still accept real pointer input")))return;
                 const auto Start=H->BoardAt+FVector2D(Stock->Cell%10+.5,Stock->Cell/10+.5)*H->CellSide;
                 if(!Test(H->BeginDrag(this,Start),TEXT("grab second full shell from merged locker")))return;
                 H->ReleaseDrag(this,H->PocketSites[1]+FVector2D(10,10));
-                if(!Test(L.Revision==V->Expected&&Q.Pouches.IsEmpty()&&L.Count(Full)==2&&H->BeginDrag(this,Start),
+                if(!Test(L.Revision==V->Expected&&Q.Pouches.IsEmpty()&&L.Count(RifleFull)==2&&H->BeginDrag(this,Start),
                     TEXT("one-cell pocket rejects a vertical magazine with no fallback into another pocket")))return;
                 H->ReleaseDrag(this,H->PocketSites[0]+FVector2D(10,10));
-                if(!Test(L.Revision==V->Expected+1&&Q.Pouches==TArray<int32>{Full}&&At(First,Full)&&
-                    L.Wearing.Count(Full)==1&&L.Count(Full)==2,TEXT("exact pointer drop moves only one matching magazine")))return;
+                if(!Test(L.Revision==V->Expected+1&&Q.Pouches==TArray<int32>{RifleFull}&&At(First,RifleFull)&&
+                    L.Wearing.Count(RifleFull)==1&&L.Count(RifleFull)==2,TEXT("exact pointer drop moves only one matching magazine")))return;
             }
             if(Stage==860)
             {
@@ -522,14 +528,14 @@ void ARidgeController::StoresBench()
                 if(!Test(Slot&&Hit(EKeys::F7,0)&&H->DragQuick==0,TEXT("exact quick tile takes the pointer")))return;
                 const FVector2D Land=H->BoardAt+FVector2D(9.5,6.5)*H->CellSide;
                 H->ReleaseDrag(this,Land);
-                if(!Test(L.Revision==V->Expected+2&&Q.Pouches.IsEmpty()&&At(69,Full)&&At(First,Full)&&
-                    L.Count(Full)==2&&L.Wearing.Pockets.IsEmpty()&&L.Placed(),
+                if(!Test(L.Revision==V->Expected+2&&Q.Pouches.IsEmpty()&&At(69,RifleFull)&&At(First,RifleFull)&&
+                    L.Count(RifleFull)==2&&L.Wearing.Pockets.IsEmpty()&&L.Placed(),
                     TEXT("drag quick shell back to lower right without a duplicate or a second save")))return;
                 KeyPress(EKeys::B);
             }
             if(Stage==861)
             {
-                const int At69=L.Shelves.IndexOfByPredicate([](const auto& T){return T.Cell==69&&T.Kind==Full;});
+                const int At69=L.Shelves.IndexOfByPredicate([](const auto& T){return T.Cell==69&&T.Kind==RifleFull;});
                 const auto* Unit=H->Buttons.FindByPredicate([](const auto& B){return B.Key==EKeys::F10&&B.Index==2;});
                 if(!Test(Page==EFogPage::Market&&Unit&&!H->BeginDrag(this,Unit->P+Unit->Size*.5)&&
                     Hit(EKeys::F10,2)&&Choice==Primary&&CompareTier==2&&!bSelling&&L.Revision==V->Expected+2&&
@@ -544,11 +550,11 @@ void ARidgeController::StoresBench()
             }
             if(Stage==863)
             {
-                if(!Test(L.Listings.Num()==1&&L.Listings[0].Kind==Full&&At(First,Full)&&!At(69,Full)&&L.Count(Full)==1&&
+                if(!Test(L.Listings.Num()==1&&L.Listings[0].Kind==RifleFull&&At(First,RifleFull)&&!At(69,RifleFull)&&L.Count(RifleFull)==1&&
                     L.Credits==V->Expected,TEXT("listing takes one exact object, never pays before settlement")))return;
                 Pic(TEXT("kit-market-listed"));
                 const int Before=L.Revision;
-                if(!Test(Hit(EKeys::F11,0)&&L.Listings.IsEmpty()&&L.Count(Full)==2&&L.Revision==Before+1&&
+                if(!Test(Hit(EKeys::F11,0)&&L.Listings.IsEmpty()&&L.Count(RifleFull)==2&&L.Revision==Before+1&&
                     !V->RecallListing(0,Before)&&L.Credits==V->Expected,
                     TEXT("recall exactly one listed shell and reject a second click")))return;
                 MixedLedger();return;
@@ -570,32 +576,32 @@ void ARidgeController::StoresBench()
     {
         if(Stage==0)
         {
-            if(!Test(Outfit(W.Worn)&&W.Worn.Wardrobe()==255&&W.Charge==12&&W.Bullets()==24&&
+            if(!Test(Outfit(W.Worn)&&W.Worn.Wardrobe()==255&&W.Charge==30&&W.Bullets()==42&&
                 W.CarrierLeft()==75&&Ch->Pack()->Capacity==30&&L.Expeditions==1&&L.Revision==V->Expected+1&&
-                L.Count(Kind(Safe,3))==1&&L.Count(Full)==1&&L.Count(Box)==1&&Q.Empty()&&
+                L.Count(Kind(Safe,3))==1&&L.Count(RifleFull)==1&&L.Count(Box)==1&&Q.Empty()&&
                 !L.Count(Kind(Pack,3))&&!V->Start(),TEXT("all eight choices reach gameplay and are charged only once")))return;
             Pic(TEXT("kit-08-deployed"));Run->Pulse(0);Advance();return;
         }
         if(Stage==1)
         {
-            if(!Test(W.Charge==11&&S.Sent==1,TEXT("one game action, one round consumed")))return;
+            if(!Test(W.Charge==29&&S.Sent==1,TEXT("one game action, one round consumed")))return;
             KeyPress(EKeys::R);Advance();return;
         }
         if(Stage==2&&Elapsed>1.5f)
         {
-            if(!Test(W.Charge==12&&W.Worn.Pouches.Contains(Full-1)&&W.Bullets()==23,TEXT("reserve contains the partial magazine after the animation")))return;
+            if(!Test(W.Charge==30&&W.Worn.Pouches.Contains(RifleFull-1)&&W.Bullets()==41,TEXT("reserve contains the partial magazine after the animation")))return;
             Place(0);Advance();return;
         }
         if(Stage==3){KeyPress(EKeys::F);Advance();return;}
         if(Stage==4&&Elapsed>.96f&&W.Activity!=EFogActivity::Search)
         {
-            if(!Test(S.Cache(0)->bSearched&&S.Cache(0)->StockCount(Full)==2,TEXT("finite contents of searched physical cache")))return;
+            if(!Test(S.Cache(0)->bSearched&&S.Cache(0)->StockCount(RifleFull)==2,TEXT("finite contents of searched physical cache")))return;
             Advance();return;
         }
         if(Stage==5)
         {
             if(!Test(Page==EFogPage::Transfer&&Run->TakeOne(W,1)&&Run->TakeOne(W,3)&&
-                Run->CollectExtra(0,Full,false)&&W.Spares.Num()==1&&S.Cache(0)->StockCount(Full)==1&&
+                Run->CollectExtra(0,RifleFull,false)&&W.Spares.Num()==1&&S.Cache(0)->StockCount(RifleFull)==1&&
                 Run->Protect(1)&&W.SafeCount()==1&&W.Vault.Num()==1,TEXT("carry one spare; a protected seal consumes vault space")))return;
             auto* Case=S.Cache(0);
             const int First=Kind(Pack,1),Large=Kind(Pack,3);
@@ -614,20 +620,20 @@ void ARidgeController::StoresBench()
                 return Piece&&Run->TakeTile(0,*Piece,nullptr,true,false,Primary);
             };
             if(!Test(ReplaceHeld(1),TEXT("target the occupied card to exchange rather than fill the reserve")))return;
-            if(!Test(W.Worn.Rank[Primary]==1&&Outfit(W.Worn)&&W.Bullets()==23&&W.Charge==12&&
+            if(!Test(W.Worn.Rank[Primary]==1&&Outfit(W.Worn)&&W.Bullets()==41&&W.Charge==30&&
                 Case->StockCount(Kind(Primary,3))==1,TEXT("worn primary model changes, carried rounds are conserved")))return;
             if(!Test(ReplaceHeld(3),TEXT("request the original held copy by its physical card")))return;
-            if(!Test(W.Worn.Rank[Primary]==3&&W.Charge==12&&Outfit(W.Worn)&&Case->StockCount(Full)==1,
+            if(!Test(W.Worn.Rank[Primary]==3&&W.Charge==30&&Outfit(W.Worn)&&Case->StockCount(RifleFull)==1,
                      TEXT("second exchange cannot replenish ammo")))return;
             // Reproduce a stale bag selection followed by an empty item in the middle of a rig.
             const auto Original=W;
             W.Worn.Pouches={Mag+4,Mag,Box};
-            PickRow(Full);
+            PickRow(RifleFull);
             ReservePick=1;
             const int EmptyBefore=Case->StockCount(Mag);
             Hotkey(EKeys::Delete);
             if(!Test(W.Worn.Pouches==TArray<int32>{Mag+4,Box}&&W.Worn.Used()==3&&ReservePick==INDEX_NONE&&
-                Case->StockCount(Mag)==EmptyBefore+1&&W.Spares==Original.Spares&&W.Layout==Original.Layout&&Case->StockCount(Full)==1,
+                Case->StockCount(Mag)==EmptyBefore+1&&W.Spares==Original.Spares&&W.Layout==Original.Layout&&Case->StockCount(RifleFull)==1,
                 TEXT("quick return moves only the empty selected rig item, never the previously focused bag item")))return;
             if(!Test(Run->CollectExtra(0,Mag,true)&&Case->StockCount(Mag)==EmptyBefore&&W.Worn.Pouches.Last()==Mag,
                 TEXT("a zero-count container stays a physical item when recovered")))return;
@@ -690,8 +696,8 @@ void ARidgeController::StoresBench()
                 TEXT("full bag permits a direct drop to the ground and one recovery without touching the identical bag item")))return;
             SetControlRotation(FacingBefore);
             W=Prior;Run->ApplyCargo(W);PickRow(0);
-            if(!Test(Run->MoveReserve(Full,-1)&&W.Spares.IsEmpty()&&W.Bullets()==35&&
-                Run->MoveReserve(-1,W.Worn.Pouches.IndexOfByKey(Full))&&W.Spares.Num()==1&&W.Bullets()==23,
+            if(!Test(Run->MoveReserve(RifleFull,-1)&&W.Spares.IsEmpty()&&W.Bullets()==71&&
+                Run->MoveReserve(-1,W.Worn.Pouches.IndexOfByKey(RifleFull))&&W.Spares.Num()==1&&W.Bullets()==41,
                 TEXT("move from backpack to rig and back without duplication")))return;
             if(Render)
             {
@@ -720,7 +726,7 @@ void ARidgeController::StoresBench()
             };
             if(Stage==90)
             {
-                int Index=W.Layout.IndexOfByPredicate([](const auto& T){return T.Kind==Full;});
+                int Index=W.Layout.IndexOfByPredicate([](const auto& T){return T.Kind==RifleFull;});
                 if(!Test(Index>=0,TEXT("full spare in the bag before selecting the empty one")))return;
                 const auto At=Cell(W.Layout[Index].Cell);
                 if(Test(Gesture(At,At),TEXT("click an existing bag item")))Advance();
@@ -728,7 +734,7 @@ void ARidgeController::StoresBench()
             }
             if(Stage==91)
             {
-                if(Test(BagPick>=0&&Choice==Full&&Gesture(Quick(1),Quick(1)),TEXT("choose the middle rig slot after a bag click")))Advance();
+                if(Test(BagPick>=0&&Choice==RifleFull&&Gesture(Quick(1),Quick(1)),TEXT("choose the middle rig slot after a bag click")))Advance();
                 return;
             }
             if(Stage==92)
@@ -740,14 +746,14 @@ void ARidgeController::StoresBench()
             }
             if(Stage==93)
             {
-                if(!Test(ReservePick==0&&W.Worn.Pouches[0]==Mag&&W.Bullets()==23&&H->Board.Fits({Mag,24}),
+                if(!Test(ReservePick==0&&W.Worn.Pouches[0]==Mag&&W.Bullets()==41&&H->Board.Fits({Mag,24}),
                     TEXT("selection follows the moved item without changing the other stacks")))return;
                 if(Test(Gesture(Quick(0),Cell(24)),TEXT("drag empty rig item into backpack")))Advance();
                 return;
             }
             if(Stage==94)
             {
-                if(!Test(W.Layout.Contains(FFogTile(Mag,24))&&W.Worn.Used()==3&&W.Bullets()==23&&W.Spares.Num()==2&&
+                if(!Test(W.Layout.Contains(FFogTile(Mag,24))&&W.Worn.Used()==3&&W.Bullets()==41&&W.Spares.Num()==2&&
                     !W.Worn.Pouches.Contains(Mag)&&H->Board.At(24)==H->Board.At(29),TEXT("empty item placed in cells 24 and 29")))return;
                 Pic(TEXT("kit-quick-moved"));
                 if(Test(Gesture(Cell(29),Quick(1)),TEXT("aim the lower cell at an occupied short pocket")))Advance();
@@ -755,15 +761,15 @@ void ARidgeController::StoresBench()
             }
             if(Stage==95)
             {
-                if(!Test(H->PocketSites.Num()==10&&W.Layout.Contains(FFogTile(Mag,24))&&W.Worn.Pouches==TArray<int32>{Full-1,Box}&&
-                    W.Spares.Num()==2&&W.Bullets()==23,TEXT("short pocket blocks an empty magazine and preserves the previous selection")))return;
+                if(!Test(H->PocketSites.Num()==10&&W.Layout.Contains(FFogTile(Mag,24))&&W.Worn.Pouches==TArray<int32>{RifleFull-1,Box}&&
+                    W.Spares.Num()==2&&W.Bullets()==41,TEXT("short pocket blocks an empty magazine and preserves the previous selection")))return;
                 const auto Lower=H->PocketSites[8]+FVector2D(.5,.5)*H->QuickSide;
                 if(Test(Gesture(Cell(29),Lower),TEXT("drag from its lower cell back into the rig")))Advance();
                 return;
             }
             const int Reserved=W.Worn.PocketGrid().At(2);
             if(!Test(W.Worn.Pouches.IsValidIndex(Reserved)&&W.Worn.Pouches[Reserved]==Mag&&W.Worn.PocketGrid().At(8)==Reserved&&
-                W.Bullets()==23&&W.Spares.Num()==1&&W.Spares[0]==Full&&H->Board.At(24)<0&&H->Board.At(29)<0,
+                W.Bullets()==41&&W.Spares.Num()==1&&W.Spares[0]==RifleFull&&H->Board.At(24)<0&&H->Board.At(29)<0,
                 TEXT("correct empty item returns to the requested rig position")))return;
             W.Worn.RemovePocket(Reserved);
             PickRow(0);Advance(7);return;
@@ -800,8 +806,8 @@ void ARidgeController::StoresBench()
             else {PickRow(K);BagPick=W.Layout.IndexOfByPredicate([K](const auto& Tile){return Tile.Kind==K;});Hotkey(EKeys::Enter);}
             if(!Test(!W.Spares.Contains(K)&&W.Worn.Rank[Helmet]==3&&Outfit(W.Worn),
                 TEXT("wear helmet from bag exactly once via correct body target")))return;
-            if(!Test(Run->MoveReserve(Full,-1)&&!Run->ChangeWear(Kind(Rig,3),-1,true)&&
-                W.Worn.Rank[Rig]==3&&W.Worn.Used()>3&&Run->MoveReserve(-1,W.Worn.Pouches.IndexOfByKey(Full)),
+            if(!Test(Run->MoveReserve(RifleFull,-1)&&!Run->ChangeWear(Kind(Rig,3),-1,true)&&
+                W.Worn.Rank[Rig]==3&&W.Worn.Used()>3&&Run->MoveReserve(-1,W.Worn.Pouches.IndexOfByKey(RifleFull)),
                 TEXT("overfilled quick pockets prevent detaching chest rig")))return;
             Run->Tag(0,1);
             const int Shield=W.CarrierLeft();
@@ -818,7 +824,7 @@ void ARidgeController::StoresBench()
         if(Stage==0)
         {
             if(!Test(L.Revision==V->Expected+1&&Outfit(W.Worn)&&W.Worn.Rank[Pack]==3&&W.Vault.Num()==1&&
-                W.Spares.Num()==1&&W.Bullets()==23&&W.Charge==12&&S.Cache(0)->StockCount(Full)==1,
+                W.Spares.Num()==1&&W.Bullets()==41&&W.Charge==30&&S.Cache(0)->StockCount(RifleFull)==1,
                 TEXT("F6 resume restores every wearable, remaining rounds, vault and changed case")))return;
             Place(Fog::West);Advance();return;
         }

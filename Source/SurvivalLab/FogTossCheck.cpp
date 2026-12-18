@@ -58,7 +58,7 @@ void ARidgeController::TossBench()
         case 0:
         {
             if(Elapsed<.86f)return;
-            if(!Test(Page==EFogPage::Field&&S.bPractice&&W.bEquipped&&W.Charge==12&&Grid.Rank[Rig]==2&&
+            if(!Test(Page==EFogPage::Field&&S.bPractice&&W.bEquipped&&W.Charge==30&&Grid.Rank[Rig]==2&&
                 Run->FieldSounds.Contains(TEXT("flashcast"))&&Run->FieldSounds.Contains(TEXT("wakecast")),
                 TEXT("practice kit and field sounds, no profile changes")))return;
             for(auto& Other:S.Runners)if(Other.Id)
@@ -74,7 +74,7 @@ void ARidgeController::TossBench()
             if(!Test(W.Activity==EFogActivity::None&&W.BagPieces(Wake)==1,TEXT("bag-only grenade cannot be fired as a shortcut")))return;
             if(!Test(Run->MoveReserve(Wake,-1,-1,nullptr,3)&&Run->MoveReserve(Whitecap,-1,-1,nullptr,4)&&
                 !W.BagPieces(Wake)&&!W.BagPieces(Whitecap)&&Grid.PocketCells==TArray<int32>{3,4}&&
-                Grid.PutPocket(Full,0),TEXT("two single slots occupied once beside the full length magazine")))return;
+                Grid.PutPocket(RifleFull,0),TEXT("two single slots occupied once beside the full length magazine")))return;
             Hotkey(EKeys::Six);
             if(!Test(T.Kind==Whitecap&&T.Slot==1&&T.Cell==4,TEXT("fallback key picks exact second slot")))return;
             Hotkey(EKeys::Tab);
@@ -92,7 +92,7 @@ void ARidgeController::TossBench()
         case 1:
             if(Elapsed<.75f)return;
             if(!Test(Active&&T.Kind==Wake&&T.Cell==3&&T.Model.IsValid()&&T.Model->IsVisible()&&T.Tab.IsValid()&&T.Tab->IsVisible()&&
-                P.Fetch>.98f&&P.Sling>.98f&&W.Charge==12&&S.Flights.IsEmpty()&&Grid.Pouches.Num()==3,
+                P.Fetch>.98f&&P.Sling>.98f&&W.Charge==30&&S.Flights.IsEmpty()&&Grid.Pouches.Num()==3,
                 TEXT("side button selects the breaker and leaves the safety on")))return;
             if(!Test(T.Model->GetAttachSocketName()==TEXT("Hand_R")&&
                 FVector::Dist(Ch->GetMesh()->GetSocketLocation(TEXT("Hand_R")),T.Model->GetComponentLocation())<11.,
@@ -108,15 +108,15 @@ void ARidgeController::TossBench()
             if(T.Pull>=.26f&&T.Pull-GetWorld()->GetDeltaSeconds()<.26f)Snapshot(TEXT("02b-lift"));
             if(Elapsed<3.01f)return;
             if(!Test(Active&&P.Wind>.98f&&T.Model.IsValid()&&!T.Tab->IsVisible()&&S.Flights.IsEmpty()&&
-                !Run->MoveReserve(Wake,T.Slot)&&W.Charge==12&&W.Link==100,
+                !Run->MoveReserve(Wake,T.Slot)&&W.Charge==30&&W.Link==100,
                 TEXT("holding past a full fuse cannot explode or move the reserved item")))return;
             Snapshot(TEXT("03-wind"));Inject(EKeys::LeftMouseButton,false);
             Advance();return;
         case 4:
             if(S.Flights.IsEmpty())return;
-            if(!Test(S.Flights.Num()==1&&W.Charge==12&&T.bFlying&&!T.Model.IsValid()&&S.Flights[0].Model.IsValid()&&
+            if(!Test(S.Flights.Num()==1&&W.Charge==30&&T.bFlying&&!T.Model.IsValid()&&S.Flights[0].Model.IsValid()&&
                 !S.Flights[0].Model->GetAttachParent()&&S.Flights[0].Velocity.Z>100&&S.Flights[0].Kind==Wake&&
-                Grid.Pouches==TArray<int32>{Whitecap,Full}&&Grid.PocketCells==TArray<int32>{4,0}&&S.Sent==0,
+                Grid.Pouches==TArray<int32>{Whitecap,RifleFull}&&Grid.PocketCells==TArray<int32>{4,0}&&S.Sent==0,
                 TEXT("one handoff into upward flight, take exactly one cell, keep selected magazine")))return;
             KitPeak=S.Flights[0].Velocity.Size();
             KitOrigin=S.Flights[0].At;
@@ -131,7 +131,7 @@ void ARidgeController::TossBench()
             Advance();return;
         case 6:
             if(Elapsed<1.82f)return;
-            if(!Test(S.Flights.IsEmpty()&&Page==EFogPage::Inventory&&W.Link==100&&Grid.Pouches==TArray<int32>{Whitecap,Full},
+            if(!Test(S.Flights.IsEmpty()&&Page==EFogPage::Inventory&&W.Link==100&&Grid.Pouches==TArray<int32>{Whitecap,RifleFull},
                 TEXT("projectile used its fuse during the live backpack, leaving no duplicate")))return;
             Hotkey(EKeys::Tab);Hotkey(EKeys::H);
             Advance();return;
@@ -151,7 +151,7 @@ void ARidgeController::TossBench()
         case 9:
             if(S.Flights.IsEmpty())return;
             if(!Test(S.Flights.Num()==1&&S.Flights[0].Kind==Whitecap&&S.Flights[0].Velocity.Z<0&&
-                S.Flights[0].Velocity.Size()<KitPeak*.67&&Grid.Pouches==TArray<int32>{Full}&&W.Charge==12,
+                S.Flights[0].Velocity.Size()<KitPeak*.67&&Grid.Pouches==TArray<int32>{RifleFull}&&W.Charge==30,
                 TEXT("quick click survives the pull animation and goes low without spending ammunition")))return;
             UE_LOG(LogTemp,Display,TEXT("TOSS_LOW speed=%.2f hand=%s pitch=%.2f"),S.Flights[0].Velocity.Size(),*S.Flights[0].At.ToString(),S.Flights[0].Velocity.Rotation().Pitch);
             KitMin=0.f;
@@ -174,7 +174,7 @@ void ARidgeController::TossBench()
         case 13:
             if(S.Flights.IsEmpty())return;
             if(!Test(S.Flights[0].Velocity.Size()>KitPeak*1.24&&S.Flights[0].Velocity.Rotation().Yaw>17.&&
-                W.Charge==12&&Grid.Pouches==TArray<int32>{Full},TEXT("gesture speed increases range and release heading stays locked during follow-through")))return;
+                W.Charge==30&&Grid.Pouches==TArray<int32>{RifleFull},TEXT("gesture speed increases range and release heading stays locked during follow-through")))return;
             UE_LOG(LogTemp,Display,TEXT("TOSS_SWEEP speed=%.2f yaw=%.2f"),S.Flights[0].Velocity.Size(),S.Flights[0].Velocity.Rotation().Yaw);
             Advance();return;
         case 14:

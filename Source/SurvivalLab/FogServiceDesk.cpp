@@ -81,7 +81,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
         Panel(A,H,3,99,Active?Warm:Rule);
         KeyTag(A+13,H+23,23,LexToString(J+1),Active);
         Type(FogService::Section(J),A+46,H+24,164,19,InkColor,Heavy);
-        if(J==3)Model(FogStore::Model(Supply(W?W->LoadedType:C,12)),A+11,H+40,54);
+        if(J==3)Model(FogStore::Model(Rifle(W?W->LoadedType:C)),A+11,H+40,54);
         else if(Q)Model(OutfitModel(FamilySlot(S),Q,GearSet.Details[S].Mod,GearSet.Details[S].Sight),A+11,H+39,55);
         else Glyph(J==2?Icon::Module:Icon::Shield,A+20,H+52,28,Faint);
         const FString Name=J==3?FString::Printf(TEXT("快取  %d / %d 格"),Used,RackLimit):Q?Variant(S,Q):FString(TEXT("未穿戴"));
@@ -233,7 +233,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
             Buttons.Add({{KeyX,T+61},{129,41},Sections[N]});
         }
         const bool Trial=!W&&OpticTab&&PC->bTrySight;
-        const int PreviewLoad=W?W->MountedSupply(Slot):Full;
+        const int PreviewLoad=W?W->MountedSupply(Slot):RifleFull;
         if(Trial)TryView(Exhibit,C,M+66,T+108,429,241);
         else DeskModel(Exhibit,After,PreviewLoad,M+18,T+100,525,268);
         Type(OpticTab?SightName(C):PieceLabel(Mount,C),M+17,T+368,269,24,Ivory,Heavy);
@@ -280,10 +280,11 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
     else
     {
         const auto Tint=SupplyTint(C);
-        Model(FogStore::Model(Mag),M+28,T+59,197);
-        Model(FogStore::Model(Supply(C,12,true)),M+300,T+65,180);
-        Type(TEXT("通用弹匣   /   12 发"),M+14,T+262,236,17,Paper,Body,.5f);
-        Type(TEXT("盒装弹药"),M+297,T+262,193,17,Paper,Body,.5f);
+        MagazineSample(C,M+12,T+49,316,191);
+        RoundDetail(C,M+362,T+70,165,103);
+        RoundDetail(C,M+400,T+166,78,78,true);
+        Type(TEXT("30 发弹匣   /   剖面样件"),M+12,T+262,316,17,Paper,Body,.5f);
+        Type(FString(SeriesRow.Name)+TEXT("弹"),M+350,T+262,187,17,Tint,Body,.5f);
         Panel(M+18,T+289,525,1,Rule);
         Type(TEXT("伤害"),M+28,T+321,79,17,Ash);
         Type(LexToString(SeriesRow.Damage),M+111,T+321,128,27,Tint,Dial);
@@ -313,7 +314,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
             Box(M,T+487,176,42,TEXT("Y   出击优先"),EKeys::Y);
             Box(M+185,T+487,187,42,TEXT("G   盒装放快取"),EKeys::G);
             Box(M+381,T+487,180,42,TEXT("X   移回仓库"),EKeys::X);
-            Type(FString::Printf(TEXT("仓库空匣    %d"),Qty(Mag)),M+6,T+561,191,16,Ash);
+            Type(FString::Printf(TEXT("仓库空匣    %d"),Qty(RifleMag)),M+6,T+561,191,16,Ash);
             int First=INDEX_NONE;
             for(int K:GearSet.Pouches)if(IsMag(K)&&Rounds(K)){First=K;break;}
             if(First>=0)Type(FString(TEXT("出击优先    "))+FogStore::Label(First),M+211,T+561,344,16,Moss,Body,1);
@@ -461,10 +462,10 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
             if(C)Type(TEXT("特殊弹药来自委托和行动搜获"),R,H+21,RW,17,Ash);
             else
             {
-                Box(R,H,215,42,FString(TEXT("B   满匣    "))+Credit(ShopCost(Full)),EKeys::B);
+                Box(R,H,215,42,FString(TEXT("B   满匣    "))+Credit(ShopCost(RifleFull)),EKeys::B);
                 Box(R+225,H,214,42,FString(TEXT("T   弹盒    "))+Credit(ShopCost(FogStore::Box)),EKeys::T);
             }
-            Box(R,H+53,215,42,FString(TEXT("O   空匣    "))+Credit(ShopCost(Mag)),EKeys::O);
+            Box(R,H+53,215,42,FString(TEXT("O   空匣    "))+Credit(ShopCost(RifleMag)),EKeys::O);
             Type(TEXT("整备页拖动散弹装填"),R+225,H+74,214,15,Moss,Body,.5f);
             Type(FString::Printf(TEXT("首发为该弹种   %d 匣    /    散弹 %d 发"),Stock(C,false),Stock(C,true)),R,H+124,RW,16,Ash);
         }

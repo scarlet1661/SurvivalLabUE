@@ -18,6 +18,8 @@ param(
     [switch]$MedStock,
     [switch]$BakeDummy,
     [switch]$MotionClip,
+    [switch]$PreviousClips,
+    [switch]$ReopenClips,
     [int]$MaxSeconds=420,
     [ValidatePattern('^[a-zA-Z0-9_-]{0,48}$')][string]$ProofGroup='',
     [string]$Suffix=''
@@ -108,7 +110,10 @@ function Wait-RidgeProcess($Job) {
         }
     }
     if($Job.Name -in 'Visor','VisorRead'){
-        $visorChecks=if($Job.Name -eq 'VisorRead'){@('cold start restores both distinct objects')}else{
+        $visorChecks=if($PreviousClips -and $Job.Name -eq 'VisorRead'){
+            $change=if($ReopenClips){'cold reopen finds old partials plus the new full order and valid digest'}else{'migration adds exactly one mixed 30 magazine without replacing old gear'}
+            @('v10 extraction restores all three 12-capacity magazines and distinct orders',$change)
+        }elseif($Job.Name -eq 'VisorRead'){@('cold start restores both distinct objects')}else{
             @('depot reserves two real objects','right-handed ready pose','hand contact changes glove shape','commit once, return the old item')
         }
         foreach($proof in $visorChecks){
@@ -225,7 +230,12 @@ try {
             if($Case -eq 'Terrain'){$paramsList=@('/Game/Ridge/Maps/NorthRidge','-RidgeTerrain')+$paramsList}
             if($Case -eq 'Signal'){$paramsList+=@('-RidgeSignal')}
             if($Case -eq 'RouteRace'){$paramsList+=@('-RidgeObserve')}
-            # Each reader reopens only its own matching writer's proof slots.
+            if($ReopenClips -and !$PreviousClips){throw 'ReopenClips requires PreviousClips.'}
+    if($PreviousClips){
+        if($Case -ne 'VisorRead'){throw 'PreviousClips expects VisorRead and a copy of the v10 post-extraction Visor basin fixture.'}
+        $paramsList+='-RidgePreviousClips'
+    }
+    # Each reader reopens only its own matching writer's proof slots.
             $testSlot=if($Case -in 'Fog','Recover','VisitorPlay'){"Proof_$Suffix"}elseif($Case -in 'Career','CareerRead'){"Career_$Suffix"}elseif($Case -in 'Stores','StoresRead'){"Stores_$Suffix"}elseif($Case -in 'Migrate','MigrateRead'){"Migrate_$Suffix"}elseif($lineCase){"Line_$Suffix"}elseif($watchCase){($Case -replace 'Read$','')+"_$Suffix"}else{"${Case}_$Suffix"}
             if($testSlot.Length -gt 48){throw 'Use a shorter test suffix to keep slot names unique.'}
             $paramsList+=@("-RidgeSlot=$testSlot","-RidgeGrade=$Rank")

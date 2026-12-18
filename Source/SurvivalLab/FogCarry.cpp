@@ -148,7 +148,7 @@ bool AFogRun::LoadMag(FFogRunner& W)
     if(Requested||!W.bMagazine||New>W.Charge)
     {
         const int Type=Family(W.Worn.Pouches[Index]),NewSize=ClipSize(W.Worn.Pouches[Index]);
-        const int RoundOrder=W.Worn.LayersAt(Index);
+        const int64 RoundOrder=W.Worn.LayersAt(Index);
         if(W.bMagazine&&!W.bLoanMagazine)
         {
             W.Worn.Pouches[Index]=W.MountedSupply(Primary);

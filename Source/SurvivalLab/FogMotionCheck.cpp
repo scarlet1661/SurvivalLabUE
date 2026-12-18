@@ -141,7 +141,7 @@ void ARidgeController::MotionBench()
     case 0:
     {
         if(Elapsed<.76)return;
-        if(!Check(S.bPractice&&!S.bEnded&&W.Charge==12&&P.bFirst&&Voyage()->Ledger.Revision==0,
+        if(!Check(S.bPractice&&!S.bEnded&&W.Charge==30&&P.bFirst&&Voyage()->Ledger.Revision==0,
             TEXT("isolated live field loadout, common player rig")))return;
         const auto A=Balance(1,{}),B=Balance(2,{}),C=Balance(3,{}),D=Balance(-1,{});
         FFogSpec Brace;Brace.Butt=2;Brace.Grip=1;Brace.Guard=2;
@@ -201,7 +201,7 @@ void ARidgeController::MotionBench()
         if(!Check(FMath::Abs(P.LinkRotation.Yaw)<1.f&&Ch->FreeYaw>81,TEXT("weapon returns from run to forward ready, gaze stays to the right")))return;
         const auto Tip=Ch->SignalPoint();
         Run->Pulse(0);
-        if(!Check(!S.Pulses.IsEmpty()&&W.Charge==11,TEXT("field release still functions during free look")))return;
+        if(!Check(!S.Pulses.IsEmpty()&&W.Charge==29,TEXT("field release still functions during free look")))return;
         const auto& L=S.Pulses.Last();
         if(!Check(FVector::Dist(L.At,Tip)<.01&&L.Travel.GetSafeNormal().X>.998&&FMath::Abs(L.Travel.Size()-84500.)<1,
             FString::Printf(TEXT("actual muzzle and heading with head turned, %.2f m/s"),L.Travel.Size()*.01)))return;

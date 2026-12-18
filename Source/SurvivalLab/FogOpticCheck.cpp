@@ -62,18 +62,43 @@ void ARidgeController::VisorBench()
         return Prop&&Prop->IsVisible()&&Prop->GetStaticMesh()&&((Ch->WornCode>>26)&3)==Id&&
             Prop->GetStaticMesh()->GetName()==FString(TEXT("SM_"))+Dispatch::Names[Index];
     };
+    // Nonzero base-three digits well past the previous 32-bit limit in all three locations.
+    constexpr int64 PrimaryOrder=2541865830516LL,OtherOrder=5083731656660LL,PouchOrder=282429536482LL;
     auto Receipt=[&]()
     {
         const auto Spec=L.PreferredPiece(Tool);
-        return L.Placed()&&L.SaveFormat()==10&&L.Expeditions==1&&L.Returns==1&&L.Count(Tool)==1&&
+        return L.Placed()&&L.SaveFormat()==11&&L.Expeditions==1&&L.Returns==1&&L.Count(Tool)==1&&
             Spec.Mod==1&&Spec.Sight==2&&L.Count(Window)==2&&L.Count(Far)==1&&
-            L.Count(SpareTool)==1&&L.HasPiece(SpareTool,SpareSpec)&&L.Count(Full)==2&&L.Count(Supply(0,11))==1;
+            L.Count(SpareTool)==1&&L.HasPiece(SpareTool,SpareSpec)&&L.Count(RifleFull)==2&&L.Count(Rifle(0,29))==1;
     };
     if(!InFog())
     {
         const auto& Fit=V->Selected;
         if(!V->SlotName(0).StartsWith(TEXT("Test_Fog_Visor_"))||V->bWriteBlocked)
         {OK(false,TEXT("visor checks require isolated save slots"));return;}
+        if(Read&&FParse::Param(FCommandLine::Get(),TEXT("RidgePreviousClips")))
+        {
+            // Run twice against a separate copy of the v10 east VisorRead A/B pair.
+            // The first pass migrates, the second verifies both the old and new containers.
+            const auto* File=V->Slot>=0?Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(V->Slot),0)):nullptr;
+            if(!OK(File&&L.Expeditions==2&&L.Returns==2&&L.Placed()&&V->FitReady()&&
+                Fit.MainShell==Supply(0,5)&&Fit.ReserveShell==Full&&Fit.Pouches==TArray<int32>{Supply(0,11)}&&
+                Fit.MainLayers==1&&Fit.ReserveLayers==2&&Fit.LayersAt(0)==1&&
+                L.Count(Full)==1&&L.Count(Supply(0,5))==1&&L.Count(Supply(0,11))==1,
+                TEXT("v10 extraction restores all three 12-capacity magazines and distinct orders")))return;
+            if(File->Format==10)
+            {
+                auto Next=L;
+                const int Before=L.Revision;
+                if(!OK(L.Count(RifleFull)==0&&Next.Deposit(RifleFull,FFogSpec::Magazine(PrimaryOrder))&&
+                    V->Commit(Next)&&L.Revision==Before+1&&L.Count(RifleFull)==1&&L.Placed(),
+                    TEXT("migration adds exactly one mixed 30 magazine without replacing old gear")))return;
+            }
+            else if(!OK(File->Format==11&&File->Stamp==L.Key()&&L.Count(RifleFull)==1&&
+                L.HasStored(RifleFull,FFogSpec::Magazine(PrimaryOrder))&&L.Wearing.Pockets==Fit.PocketGrid().Tiles,
+                TEXT("cold reopen finds old partials plus the new full order and valid digest")))return;
+            EndBench();return;
+        }
         if(Read)
         {
             if(East&&!OK(ViewDegrees==105&&!bCompass,TEXT("fresh process restores wide lens with hidden compass")))return;
@@ -86,11 +111,11 @@ void ARidgeController::VisorBench()
             else
             {
                 if(!OK(Fit.Rank[Primary]==1&&Fit.Rank[OtherPrimary]==3&&Fit.Details[OtherPrimary]==SpareSpec&&
-                    Fit.ViewStyle()==2&&Fit.MainShell==Full&&Fit.ReserveShell==Full&&Fit.Pouches==TArray<int32>{Supply(0,11)}&&
+                    Fit.ViewStyle()==2&&Fit.MainShell==RifleFull&&Fit.ReserveShell==RifleFull&&Fit.Pouches==TArray<int32>{Rifle(0,29)}&&
                     Fit.PocketGrid().Tiles==L.Wearing.Pockets&&V->FitReady()&&!L.HasStored(Tool,Fit.Details[Primary])&&
-                    !L.HasStored(SpareTool,SpareSpec)&&!L.HasStored(Full,{})&&!L.HasStored(Supply(0,11),{}),
+                    !L.HasStored(SpareTool,SpareSpec)&&!L.HasStored(RifleFull,{})&&!L.HasStored(Rifle(0,29),{}),
                     TEXT("cold return keeps both mounted rifles, both full magazines and the partial in just one pocket")))return;
-                if(East&&!OK(Fit.MainLayers==2187&&Fit.ReserveLayers==2&&Fit.LayersAt(0)==1,
+                if(East&&!OK(Fit.MainLayers==PrimaryOrder&&Fit.ReserveLayers==OtherOrder&&Fit.LayersAt(0)==PouchOrder,
                     TEXT("cold reopen distinguishes both full mixed magazines and the partial spare")))return;
                 auto Empty=Fit;
                 Empty.MainLayers=Empty.ReserveLayers=0;
@@ -106,7 +131,7 @@ void ARidgeController::VisorBench()
                     Empty.LoadedRounds()==14&&FMath::IsNearlyEqual(Empty.Load()-NoMagazineMass,Mass(HeavyMag),.001f),
                     TEXT("both mounts retain extended shell, family, true round count and weight when swapped")))return;
                 auto Duplicated=Fit;
-                Duplicated.MainShell=Supply(0,11);
+                Duplicated.MainShell=Rifle(0,29);
                 const auto Prior=L.Key();
                 if(!OK(!V->SetFit(Duplicated)&&Prior==L.Key(),TEXT("one partial magazine cannot be both in the rifle and a pocket")))return;
             }
@@ -150,7 +175,7 @@ void ARidgeController::VisorBench()
             auto Seed=L;Seed.Credits=8000;
             Seed.Parts={1,1,1,2};
             if(!OK(Seed.Deposit(SpareTool,SpareSpec),TEXT("seed an independent third-grade piece for the second mount")))return;
-            if(!OK(V->Commit(Seed)&&V->Choose(Pack,1)&&V->Choose(Rig,1)&&V->Choose(Primary,1)&&V->AddSupply(Full)&&V->AddSupply(Full)&&
+            if(!OK(V->Commit(Seed)&&V->Choose(Pack,1)&&V->Choose(Rig,1)&&V->Choose(Primary,1)&&V->AddSupply(RifleFull)&&V->AddSupply(RifleFull)&&
                 FogService::Submit(*V,ETask::Finish,Primary,1,INDEX_NONE,L.Revision)&&Fit.RifleStyle()==1&&L.Credits==7880,
                 TEXT("use a finished rifle, no gifted glass")))return;
             V->Contract=-1;V->MapId=int(East);V->Kit=0;V->bPractice=false;V->Module=-1;V->Level=0;
@@ -302,12 +327,12 @@ void ARidgeController::VisorBench()
         if(Elapsed<.56f)return;
         if(Stage==0&&!OK(!S.bPractice&&L.Revision==V->Expected+1&&L.Expeditions==2&&L.Returns==1&&
             W.bHasPack&&W.Worn.Rank[Primary]==1&&W.Worn.Rank[OtherPrimary]==3&&W.Worn.Details[OtherPrimary]==SpareSpec&&
-            W.Worn.ViewStyle()==0&&W.Worn.RifleStyle()==1&&W.MountedSupply(Primary)==Full&&W.OtherMagazine==Full&&
-            W.Worn.Pouches==TArray<int32>{Supply(0,11)}&&!L.Count(Tool)&&!L.Count(SpareTool)&&!L.Count(Full)&&
-            !L.Count(Supply(0,11))&&!L.Wearing.Num(),TEXT("normal next deployment carries both magazines, sight change and spare once")))return;
+            W.Worn.ViewStyle()==0&&W.Worn.RifleStyle()==1&&W.MountedSupply(Primary)==RifleFull&&W.OtherMagazine==RifleFull&&
+            W.Worn.Pouches==TArray<int32>{Rifle(0,29)}&&!L.Count(Tool)&&!L.Count(SpareTool)&&!L.Count(RifleFull)&&
+            !L.Count(Rifle(0,29))&&!L.Wearing.Num(),TEXT("normal next deployment carries both magazines, sight change and spare once")))return;
         if(Stage==0)
         {
-            if(East&&!OK(W.LoadedLayers==2187&&W.OtherLayers==2&&W.Worn.LayersAt(0)==1,
+            if(East&&!OK(W.LoadedLayers==PrimaryOrder&&W.OtherLayers==OtherOrder&&W.Worn.LayersAt(0)==PouchOrder,
                 TEXT("enter again with the three distinct mixed stacks")))return;
             int TestShell=W.MountedSupply(Primary);
             for(int I=0;I<7;++I)
@@ -315,9 +340,9 @@ void ARidgeController::VisorBench()
             W.Charge=Rounds(TestShell);W.LoadedType=Family(TestShell);
             Run->EndRound(EFogOutcome::Evacuated);Advance(1);return;
         }
-        if(!OK(S.bSaved&&L.Returns==2&&V->Selected.MainShell==Supply(0,5)&&V->Selected.ReserveShell==Full&&
-            L.Count(Full)==1&&L.Count(Supply(0,5))==1&&(!East||(V->Selected.MainLayers==1&&
-            V->Selected.ReserveLayers==2&&V->Selected.LayersAt(0)==1)),TEXT("a second extraction preserves partially spent rounds")))return;
+        if(!OK(S.bSaved&&L.Returns==2&&V->Selected.MainShell==Rifle(0,23)&&V->Selected.ReserveShell==RifleFull&&
+            L.Count(RifleFull)==1&&L.Count(Rifle(0,23))==1&&(!East||(V->Selected.MainLayers==1162261468LL&&
+            V->Selected.ReserveLayers==OtherOrder&&V->Selected.LayersAt(0)==PouchOrder)),TEXT("a second extraction preserves partially spent rounds")))return;
         EndBench();return;
     }
     auto* Motion=Ch->GetCharacterMovement();
@@ -365,9 +390,9 @@ void ARidgeController::VisorBench()
         if(!OK(S.MapId==int(East)&&W.bHasPack&&W.bEquipped&&W.bMagazine&&!S.bPractice&&L.Count(Window)==1&&L.Count(Far)==1&&
             S.Cache(11)&&S.Cache(27)&&S.Cache(11)->StockCount(Window)==1&&S.Cache(27)->StockCount(Far)==1,
             TEXT("physical supplies on the map separate from unopened warehouse units")))return;
-        if(!OK(L.Count(Tool)==0&&L.Count(SpareTool)==0&&L.Count(Full)==0&&W.Worn.Rank[OtherPrimary]==3&&
-            W.Worn.Details[OtherPrimary]==SpareSpec&&W.OtherMagazine==Full&&Ch->Slung&&Ch->SlungMagazine&&
-            W.Worn.Pouches==TArray<int32>{Full},TEXT("departure withdraws two pieces and three supplies exactly once")))return;
+        if(!OK(L.Count(Tool)==0&&L.Count(SpareTool)==0&&L.Count(RifleFull)==0&&W.Worn.Rank[OtherPrimary]==3&&
+            W.Worn.Details[OtherPrimary]==SpareSpec&&W.OtherMagazine==RifleFull&&Ch->Slung&&Ch->SlungMagazine&&
+            W.Worn.Pouches==TArray<int32>{RifleFull},TEXT("departure withdraws two pieces and three supplies exactly once")))return;
         for(int I=1;I<S.Runners.Num();++I)
         {
             auto& Other=S.Runners[I];
@@ -543,18 +568,18 @@ void ARidgeController::VisorBench()
     if(Stage==40)
     {
         if(Elapsed<.64f)return;
-        if(!OK(W.Charge==12&&W.Worn.Pouches==TArray<int32>{Full}&&Ch->MagazineProp&&Ch->MagazineProp->IsVisible()&&
+        if(!OK(W.Charge==30&&W.Worn.Pouches==TArray<int32>{RifleFull}&&Ch->MagazineProp&&Ch->MagazineProp->IsVisible()&&
             Ch->Pose.HandSide>0.f&&Ch->Pose.Focus<.01f,TEXT("right hand ready, two real items, lens lowered")))return;
         Move(KitOrigin);
         Run->Pulse(0);
-        if(!OK(W.Charge==11,TEXT("ordinary action establishes the partial item in hand")))return;
+        if(!OK(W.Charge==29,TEXT("ordinary action establishes the partial item in hand")))return;
         Tap(EKeys::R);Advance(45);return;
     }
     if(Stage==45)
     {
         if(Elapsed<.48f)return;
         if(!OK(W.Activity==EFogActivity::Charge&&Ch->Pose.ReloadPhase>.3f&&Ch->Pose.ReloadPhase<.5f&&
-            W.Charge==11&&W.Worn.Pouches==TArray<int32>{Full},TEXT("starting the animation spends nothing")))return;
+            W.Charge==29&&W.Worn.Pouches==TArray<int32>{RifleFull},TEXT("starting the animation spends nothing")))return;
         Tap(EKeys::F);Advance(46);return;
     }
     const auto Seated=[&]()
@@ -568,7 +593,7 @@ void ARidgeController::VisorBench()
     if(Stage==46)
     {
         if(Elapsed<.41f)return;
-        if(!OK(W.OtherMagazine==Full&&W.Worn.Details[OtherPrimary]==SpareSpec&&W.Activity==EFogActivity::None&&W.Charge==11&&W.Worn.Pouches==TArray<int32>{Full}&&
+        if(!OK(W.OtherMagazine==RifleFull&&W.Worn.Details[OtherPrimary]==SpareSpec&&W.Activity==EFogActivity::None&&W.Charge==29&&W.Worn.Pouches==TArray<int32>{RifleFull}&&
             Ch->Pose.ReloadPhase<0&&Seated(),TEXT("F cancels and restores the visible original without duplication")))return;
         Subtest=0;KitPeak=0;KitMin=0;KitHand=Ch->LinkProp->GetComponentTransform();
         Advance(41);return;
@@ -616,7 +641,7 @@ void ARidgeController::VisorBench()
             if(T>=.25f&&T<.31f)Photo(TEXT("catch"));
             if(!bObserved&&T>=.445f&&T<.488f)
             {
-                if(!OK(Ch->bClose&&W.Activity==EFogActivity::Charge&&W.Charge==11&&W.Worn.Pouches==TArray<int32>{Full}&&
+                if(!OK(Ch->bClose&&W.Activity==EFogActivity::Charge&&W.Charge==29&&W.Worn.Pouches==TArray<int32>{RifleFull}&&
                     Pose.Focus<.01f&&FMath::IsNearlyEqual(Fov,80.f,.5f)&&Apart>16.&&Gap<.6,TEXT("hold right, view opens, item rides with the solved hand, inventory unchanged")))return;
                 if(!OK(Ch->GetMesh()->GetMorphTarget(TEXT("Cradle_L"))>.97f&&Ch->GetMesh()->GetMorphTarget(TEXT("Grip_L"))<.03f&&Ch->GetMesh()->GetMorphTarget(TEXT("Grip_R"))>.97f&&
                     Ch->GetMesh()->GetMorphTarget(TEXT("Cup_L"))<.03f,TEXT("hand contact changes glove shape on the moving copy")))return;
@@ -624,15 +649,15 @@ void ARidgeController::VisorBench()
             }
             if(T>=.542f&&T<.577f)
             {
-                if(!OK(W.MagPass.bStored&&!W.MagPass.bDrawn&&!W.bMagazine&&W.Worn.Pouches.Contains(Supply(0,11))&&
-                    W.Worn.Pouches.Contains(Full)&&Ch->GetMesh()->GetMorphTarget(TEXT("Grip_L"))<.2f&&Ch->GetMesh()->GetMorphTarget(TEXT("Cradle_L"))<.2f&&Gap>3.,
+                if(!OK(W.MagPass.bStored&&!W.MagPass.bDrawn&&!W.bMagazine&&W.Worn.Pouches.Contains(Rifle(0,29))&&
+                    W.Worn.Pouches.Contains(RifleFull)&&Ch->GetMesh()->GetMorphTarget(TEXT("Grip_L"))<.2f&&Ch->GetMesh()->GetMorphTarget(TEXT("Cradle_L"))<.2f&&Gap>3.,
                     TEXT("open hand leaves the retained shell while both magazines are in the chest rig")))return;
                 Photo(TEXT("release"));
             }
             if(T>=.658f&&T<.71f)Photo(TEXT("back"));
             if(T>=.80f&&T<.86f)Photo(TEXT("seat"));
             if(Elapsed<1.94f)return;
-            if(!OK(bObserved&&KitMin<.6f&&Seated()&&W.Charge==12&&W.Worn.Pouches==TArray<int32>{Supply(0,11)}&&
+            if(!OK(bObserved&&KitMin<.6f&&Seated()&&W.Charge==30&&W.Worn.Pouches==TArray<int32>{Rifle(0,29)}&&
                 W.Activity==EFogActivity::None&&T<0&&Ch->bClose&&IsView(2),
                 TEXT("commit once, return the old item to the rig and recover the held view"))||!Look(2,TEXT("recover")))return;
             Inject(EKeys::RightMouseButton,false);KitMin=0;Advance();return;
@@ -640,7 +665,7 @@ void ARidgeController::VisorBench()
         if(!bObserved&&Pose.Focus>.15f&&Pose.Focus<.58f){Photo(TEXT("lowering"));bObserved=true;}
         if(Elapsed<.68f)return;
         if(!OK(bObserved&&Pose.Focus<.001f&&FMath::IsNearlyEqual(Fov,80.f,.2f)&&Seated()&&KitPeak<315.f&&
-            W.Charge==12&&W.Worn.Pouches==TArray<int32>{Supply(0,11)},
+            W.Charge==30&&W.Worn.Pouches==TArray<int32>{Rifle(0,29)},
             FString::Printf(TEXT("normal release eases out, no doubled transaction, max travel %.2f"),KitPeak)))return;
         SetViewDegrees(70);Inject(EKeys::RightMouseButton,true);Advance(47);return;
     }
@@ -684,9 +709,9 @@ void ARidgeController::VisorBench()
         {
             // Four penetrators followed by eight standard rounds. The other
             // rifle and pocket have different underlying rounds at equal top.
-            W.LoadedLayers=2187; W.OtherLayers=2; W.Worn.SetLayers(0,1);
-            if(!OK(CountOf(W.MountedSupply(Primary),W.LoadedLayers,1)==4&&
-                CountOf(W.OtherMagazine,W.OtherLayers,2)==11&&CountOf(W.Worn.Pouches[0],W.Worn.LayersAt(0),1)==10,
+            W.LoadedLayers=PrimaryOrder; W.OtherLayers=OtherOrder; W.Worn.SetLayers(0,PouchOrder);
+            if(!OK(CountOf(W.MountedSupply(Primary),W.LoadedLayers,1)==19&&
+                CountOf(W.OtherMagazine,W.OtherLayers,2)==26&&CountOf(W.Worn.Pouches[0],W.Worn.LayersAt(0),1)==24,
                 TEXT("three physical magazine orders before evacuation")))return;
         }
         Run->ApplyCargo(W);

@@ -98,7 +98,32 @@ namespace
         }
         Test(Keys.Num()==132&&Values&&Supply(1,0,false,WideSize)==WideMag&&ShopCost(WideMag)==215&&
             Supply(1,21,false,WideSize)==INDEX_NONE,TEXT("extra capacities preserve all 60 amounts and empty shell identity"));
-        for(int KindId=0;KindId<Kinds;++KindId)
+        for(int F=0;F<Families;++F)for(int A=0;A<=30;++A)
+    {
+        const int K=Rifle(F,A);Keys.Add(K);
+        Values&=IsRifleMag(K)&&!IsWide(K)&&IsMag(K)&&!IsBox(K)&&Rounds(K)==A&&ClipSize(K)==30&&
+            Family(K)==(A?F:0)&&Area(K)==2&&FogStore::Model(K)==FogStore::Model(RifleMag)&&MagazineStyle(K)==MagazineStyle(RifleFull)&&
+            (A==0||(A==30&&!F)?ShopCost(K)>Resale(K):!ShopCost(K));
+    }
+    Test(Keys.Num()==223&&Values&&Rifle(0,31)==INDEX_NONE&&Rifle(-1)==INDEX_NONE&&Rifle(3)==INDEX_NONE&&
+        Rifle(2,0)==RifleMag&&RifleMag>Whitecap&&Rifle(2)<Belt,TEXT("30 round rifle containers do not alias legacy magazines or utility items"));
+    for(int Phase=0;Phase<Families;++Phase)
+    {
+        int Shell=RifleMag;
+        int64 Order=0;
+        bool Good=true;
+        for(int I=0;I<30;++I)
+        {
+            int Packet=Supply((Phase+I)%3,1,true);
+            Good&=Feed(Shell,Order,Packet)==1&&Packet==INDEX_NONE&&Rounds(Shell)==I+1;
+        }
+        int Extra=Box;
+        Good&=Order>MAX_int32&&ValidLayers(Shell,Order)&&!ValidLayers(Shell,-1)&&
+            !ValidLayers(Shell,68630377364883LL)&&!Feed(Shell,Order,Extra)&&Extra==Box;
+        for(int I=29;I>=0;--I)Good&=Unseat(Shell,Order)==(Phase+I)%3;
+        Test(Good&&Shell==RifleMag&&!Order&&Unseat(Shell,Order)==INDEX_NONE,TEXT("all thirty layers unpack in exact reverse order without overflow"));
+    }
+    for(int KindId=0;KindId<Kinds;++KindId)
             if(FogStore::Model(KindId)<0||FogStore::Model(KindId)>=UE_ARRAY_COUNT(Dispatch::Names))Values=false;
         Test(Values,TEXT("every actual item references a real preview mesh"));
         FFogEquipment Style;
@@ -126,7 +151,7 @@ namespace
             Scratch.Shelves[Worn].State.Front.Wear=41;
             Test(!Scratch.Valid(),TEXT("wear outside item-specific range is rejected"));
         }
-        Test(!Loaded.Valid(Kind(Pack,1))&&!Loaded.Valid(Plates)&&!Damaged.Valid(Full)&&
+        Test(!Loaded.Valid(Kind(Pack,1))&&!Loaded.Valid(Plates)&&!Damaged.Valid(RifleFull)&&
             !Style.Details[Primary].Valid(Kind(Helmet,1)),TEXT("cross-slot properties cannot be accepted"));
         return PC.Fails==Before;
     }
@@ -144,7 +169,7 @@ void ARidgeController::ServiceBench()
     const bool Render=!FParse::Param(Cmd,TEXT("RidgeNoFrames"));
     const bool Basin=FParse::Param(Cmd,TEXT("RidgeKitBasin"));
     const int Jacket=Kind(Vest,1),Cap=Kind(Helmet,1),Unit=Kind(Primary,1);
-    const int Blue=Supply(1,12),Red=Supply(2,12);
+    const int Blue=Rifle(1),Red=Rifle(2,12);
     auto Done=[&](bool OK,const FString& Why)
     {
         Require(OK,Why);
@@ -172,11 +197,11 @@ void ARidgeController::ServiceBench()
     auto Returned=[&]()
     {
         const auto Armor=L.PreferredPiece(Jacket);
-        return L.SaveFormat()==10&&L.Placed()&&!L.Waiting()&&L.Returns==1&&L.Expeditions==1&&
+        return L.SaveFormat()==11&&L.Placed()&&!L.Waiting()&&L.Returns==1&&L.Expeditions==1&&
             L.Count(Jacket)==1&&Armor.Wear>0&&Armor.Front.Rank==1&&Armor.Front.Wear==11&&
             Armor.Back.Rank==2&&Armor.Back.Wear==11&&L.Count(Plates)==0&&L.Count(Plates+1)==0&&
             L.Count(Cap)==1&&L.PreferredPiece(Cap).Wear==14&&L.Count(Unit)==1&&L.PreferredPiece(Unit).Mod==2&&
-            L.Count(Blue)==1&&L.Count(Red)==1&&L.Count(Full)==3;
+            L.Count(Blue)==1&&L.Count(Red)==1&&L.Count(RifleFull)==3;
     };
     if(!V->SlotName(0).StartsWith(TEXT("Test_Fog_Service_"))||V->bWriteBlocked)
     {Done(false,TEXT("only a writable playtest slot"));return;}
@@ -285,14 +310,14 @@ void ARidgeController::ServiceBench()
             Sample->Selected.Rank[Vest]=1;Sample->Selected.Details[Vest]=Loaded;
             if(!Done(FogWorks::Preview(*Sample,Cut,Trial,Why)&&Trial.Count(Jacket)==1&&Trial.HasPiece(Jacket,Loaded)&&
                 !Trial.HasPiece(Jacket,Other),TEXT("only an eligible spare of the same kind can be recycled")))return;
-            if(!Done(V->Commit(Seed)&&V->Choose(Pack,1)&&V->Choose(Rig,1)&&V->AddSupply(Full),
+            if(!Done(V->Commit(Seed)&&V->Choose(Pack,1)&&V->Choose(Rig,1)&&V->AddSupply(RifleFull),
                 TEXT("isolate materials, reserve a normal magazine and prepare a bag and rig")))return;
             V->Contract=-1;V->bPractice=false;V->MapId=int(Basin);V->Kit=0;V->Level=0;V->Module=-1;
             Tap(EKeys::E);Advance();return;
         }
         if(Stage==1)
         {
-            if(!Done(Page==EFogPage::Loadout&&Click(EKeys::L),TEXT("outfit screen opens the same service desk as the field")))return;
+            if(!Done(Page==EFogPage::Loadout&&Choice==Primary&&Click(EKeys::K),TEXT("primary card opens the shared service desk with its gunsmith button")))return;
             Advance();return;
         }
         if(Stage==2)
@@ -381,14 +406,14 @@ void ARidgeController::ServiceBench()
         }
         if(Stage==17)
         {
-            if(!Done(ServicePage==3&&ServicePick==1&&Fit.Pouches==TArray<int32>{Blue,Full}&&L.Count(Blue)==1&&L.Credits==6635,
+            if(!Done(ServicePage==3&&ServicePick==1&&Fit.Pouches==TArray<int32>{Blue,RifleFull}&&L.Count(Blue)==1&&L.Credits==6635,
                 TEXT("priority changes quick slot order only, other loaded families survive")))return;
             Tap(EKeys::Down);Tap(EKeys::T);Tap(EKeys::O);Tap(EKeys::I);Tap(EKeys::Enter);Advance();return;
         }
         if(Stage==18)
         {
-            if(!Done(Fit.Pouches==TArray<int32>{Blue,Full,Red}&&!L.Count(Mag)&&L.Count(Red)==1&&
-                !L.Count(Supply(2,12,true))&&L.Credits==6565&&V->FitReady(),
+            if(!Done(Fit.Pouches==TArray<int32>{Blue,RifleFull,Red}&&!L.Count(RifleMag)&&L.Count(Red)==1&&
+                !L.Count(Supply(2,12,true))&&L.Credits==6530&&V->FitReady(),
                 TEXT("boxed alternative family, empty magazine, refill and issue all balance")))return;
             Photo(TEXT("ammo"));Advance();return;
         }
@@ -415,7 +440,7 @@ void ARidgeController::ServiceBench()
     {
         if(Elapsed<.54f)return;
         if(!Done(!S.bPractice&&S.MapId==int(Basin)&&W.bHasPack&&W.bEquipped&&W.Worn.RifleStyle()==2&&
-            W.bMagazine&&W.LoadedType==1&&W.Charge==12&&W.Worn.Pouches==TArray<int32>{Full,Red}&&
+            W.bMagazine&&W.LoadedType==1&&W.Charge==30&&W.Worn.Pouches==TArray<int32>{RifleFull,Red}&&
             !L.Count(Red)&&!L.Count(Blue)&&!L.Count(Jacket)&&!L.Count(Cap)&&
             Suit.Front.Left()==40&&Suit.Back.Left()==80&&Head.Wear==0&&Ch->WornCode==W.Worn.Appearance(),
             TEXT("paid action starts with materialized outfit, chosen family and two independent slots")))return;
@@ -423,10 +448,10 @@ void ARidgeController::ServiceBench()
         for(const auto& Bin:S.Caches)
         {
             ArmorFound|=Bin.Extras.Contains(Plates)&&Bin.Extras.Contains(Jacket);
-            AmmoFound|=Bin.Extras.Contains(Supply(2,12,true))&&Bin.Extras.Contains(Mag);
-            BlueFound|=Bin.Extras.Contains(Supply(1,6));
+            AmmoFound|=Bin.Extras.Contains(Supply(2,12,true))&&Bin.Extras.Contains(RifleMag);
+            BlueFound|=Bin.Extras.Contains(Rifle(1,15));
         }
-        if(!Done(ArmorFound&&AmmoFound&&BlueFound&&S.Cache(0)&&S.Cache(0)->StockCount(Full)==2,
+        if(!Done(ArmorFound&&AmmoFound&&BlueFound&&S.Cache(0)&&S.Cache(0)->StockCount(RifleFull)==2,
             TEXT("distinct optional stocks and finite entry load available in this district")))return;
         const int Before=L.Revision;
         if(!Done(!FogService::Submit(*V,ETask::Make,Vest,0,-1,Before)&&L.Revision==Before,
@@ -434,7 +459,7 @@ void ARidgeController::ServiceBench()
         if(Basin)
         {
             Hotkey(EKeys::X);
-            if(!Done(W.RushUntil>S.Elapsed&&W.Charge==12,TEXT("same hit sequence while moving away without any shield")))return;
+            if(!Done(W.RushUntil>S.Elapsed&&W.Charge==30,TEXT("same hit sequence while moving away without any shield")))return;
         }
         Run->Tag(0,1,EFogZone::Front,0,1);
         if(!Done(Suit.Wear==5&&Suit.Front.Left()==29&&Suit.Back.Left()==80&&!Head.Wear&&W.Link==92&&
@@ -548,14 +573,14 @@ void ARidgeController::ServiceBench()
     }
     if(Stage==12)
     {
-        if(!Done(W.LoadedType==1&&W.Charge==12&&W.NextSupply==Red&&W.Worn.Pouches.Contains(Red),
+        if(!Done(W.LoadedType==1&&W.Charge==30&&W.NextSupply==Red&&W.Worn.Pouches.Contains(Red),
             TEXT("selection is not a free change and reserves nothing twice")))return;
         Photo(TEXT("choose"));Tap(EKeys::Tab);Tap(EKeys::Tab);Tap(EKeys::R);Advance();return;
     }
     if(Stage==13)
     {
         if(Elapsed<1.62f)return;
-        if(!Done(Page==EFogPage::Field&&W.LoadedType==2&&W.Charge==12&&W.Worn.Pouches.Contains(Blue)&&
+        if(!Done(Page==EFogPage::Field&&W.LoadedType==2&&W.Charge==12&&W.ActiveCapacity==30&&W.Worn.Pouches.Contains(Blue)&&
             !W.Worn.Pouches.Contains(Red)&&W.NextSupply==INDEX_NONE&&W.Activity==EFogActivity::None,
             TEXT("same-fill family switch completes through the normal timed action")))return;
         const auto Old=Suit;

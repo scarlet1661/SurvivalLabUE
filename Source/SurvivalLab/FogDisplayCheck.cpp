@@ -351,7 +351,7 @@ void ARidgeController::DisplayBench()
             if(!Check(Layout.Tiles.Num()==4&&Layout.Used()>4&&FMath::IsNearlyEqual(Probe.SearchSeconds(false,false),1.4f)&&
                 FMath::IsNearlyEqual(Probe.SearchSeconds(false,true),.91f)&&FMath::IsNearlyEqual(Probe.SearchSeconds(true,false),1.75f),
                 TEXT("four mixed items take 1.40 s regardless of cells; coupler 0.91 s; one parcel adds 0.35 s")))return;
-            Probe.Extras.Append({Full,Full,Box,Box});
+            Probe.Extras.Append({RifleFull,RifleFull,Box,Box});
             if(!Check(FMath::IsNearlyEqual(Probe.SearchSeconds(false,false),2.8f),TEXT("eight pieces take twice as long as four")))return;
             Probe.bSearched=true;
             if(!Check(Probe.SearchSeconds(true,false)==0.f,TEXT("a reopened cache never charges twice")))return;
@@ -392,11 +392,11 @@ void ARidgeController::DisplayBench()
     case 13:
     {
         const auto& Grid=H->SearchBoard;
-        const int First=Grid.Tiles.IndexOfByPredicate([](const auto& T){return T.Kind==FogStore::Full;});
-        const int Second=Grid.Tiles.IndexOfByPredicate([](const auto& T){return T.Kind==FogStore::Full&&T.Cell!=6;});
+        const int First=Grid.Tiles.IndexOfByPredicate([](const auto& T){return T.Kind==FogStore::RifleFull;});
+        const int Second=Grid.Tiles.IndexOfByPredicate([](const auto& T){return T.Kind==FogStore::RifleFull&&T.Cell!=6;});
         if(!Check(H->SearchSerial==0&&H->CellSide==0&&Grid.Width==7&&Grid.Capacity==35&&
             Grid.Tiles.IsValidIndex(First)&&Grid.Tiles.IsValidIndex(Second)&&First!=Second&&
-            Grid.Tiles[First].Cell==6&&Grid.Tiles[Second].Cell==14&&Grid.Fits({FogStore::Full,33,true}),
+            Grid.Tiles[First].Cell==6&&Grid.Tiles[Second].Cell==14&&Grid.Fits({FogStore::RifleFull,33,true}),
             TEXT("two separate copies, container accessible before acquiring a backpack")))return;
         const auto A=Crate(21),B=Crate(34);
         if(Check(ProbePointer(GetWorld(),A,EProbe::Down,A)&&ProbePointer(GetWorld(),B,EProbe::Move,A),
@@ -414,37 +414,37 @@ void ARidgeController::DisplayBench()
         if(Check(ProbePointer(GetWorld(),Crate(34),EProbe::Up,Crate(34)),TEXT("drop the rotated item at the right edge")))Advance();
         break;
     case 583:
-        if(!Check(!H->Dragging()&&H->SearchBoard.Tiles.Contains(FFogTile(FogStore::Full,33,true))&&
-            H->SearchBoard.Tiles.Contains(FFogTile(FogStore::Full,6))&&H->SearchBoard.At(14)<0&&S.Caches[0].StockCount(FogStore::Full)==2,
+        if(!Check(!H->Dragging()&&H->SearchBoard.Tiles.Contains(FFogTile(FogStore::RifleFull,33,true))&&
+            H->SearchBoard.Tiles.Contains(FFogTile(FogStore::RifleFull,6))&&H->SearchBoard.At(14)<0&&S.Caches[0].StockCount(FogStore::RifleFull)==2,
             TEXT("only the selected item moved and no quantity was created")))return;
         Press(EKeys::G);Advance();break;
     case 584:
         if(!Check(Page==EFogPage::Field&&Run->Near(Me)==0,TEXT("closed over same supply point")))return;
         Press(EKeys::G);Advance();break;
     case 585:
-        if(!Check(Page==EFogPage::Transfer&&H->SearchBoard.Tiles.Contains(FFogTile(FogStore::Full,33,true)),
+        if(!Check(Page==EFogPage::Transfer&&H->SearchBoard.Tiles.Contains(FFogTile(FogStore::RifleFull,33,true)),
             TEXT("a rotated container piece persists after closing and reopening")))return;
         if(Check(Drag(Crate(34),Physical(H->QuickAt+FVector2D(23,24))),TEXT("drag from a container to bare pockets")))Advance();
         break;
     case 586:
-        if(!Check(Me.Worn.Pouches==TArray<int32>{FogStore::Full}&&H->SearchBoard.At(34)<0&&
-            H->SearchBoard.Tiles.Contains(FFogTile(FogStore::Full,6)),TEXT("the untouched copy stays in cell six")))return;
+        if(!Check(Me.Worn.Pouches==TArray<int32>{FogStore::RifleFull}&&H->SearchBoard.At(34)<0&&
+            H->SearchBoard.Tiles.Contains(FFogTile(FogStore::RifleFull,6)),TEXT("the untouched copy stays in cell six")))return;
         if(Check(Drag(Physical(H->QuickAt+FVector2D(25,24)),Crate(0)),TEXT("release pocket item on occupied world cells")))Advance();
         break;
     case 587:
-        if(!Check(Me.Worn.Pouches.Num()==1&&S.Caches[0].StockCount(FogStore::Full)==1,
+        if(!Check(Me.Worn.Pouches.Num()==1&&S.Caches[0].StockCount(FogStore::RifleFull)==1,
             TEXT("occupied return keeps the exact pocket item")))return;
         if(Check(Drag(Physical(H->QuickAt+FVector2D(25,24)),Crate(14)),TEXT("drag pocket item back to a free pair")))Advance();
         break;
     case 588:
-        if(!Check(Me.Worn.Pouches.IsEmpty()&&S.Caches[0].StockCount(FogStore::Full)==2&&
-            H->SearchBoard.Tiles.Contains(FFogTile(FogStore::Full,14)),TEXT("two-way search transfer without a bag")))return;
+        if(!Check(Me.Worn.Pouches.IsEmpty()&&S.Caches[0].StockCount(FogStore::RifleFull)==2&&
+            H->SearchBoard.Tiles.Contains(FFogTile(FogStore::RifleFull,14)),TEXT("two-way search transfer without a bag")))return;
         if(Click(EKeys::One))Advance(14);
         break;
     case 14:
-        if(!Check(Me.bEquipped&&Bag->bScanner&&Me.Charge==12&&!Me.bHasPack&&S.Caches[0].Equipment==Fog::FieldPack&&
+        if(!Check(Me.bEquipped&&Bag->bScanner&&Me.Charge==30&&!Me.bHasPack&&S.Caches[0].Equipment==Fog::FieldPack&&
             !Run->EquipFound(0,Fog::LinkUnit),TEXT("single tool pickup does not issue a bag or duplicate a tool")))return;
-        if(!Check(Me.Worn.Pouches==TArray<int32>{FogStore::Full},TEXT("one pocket item before finding a bag")))return;
+        if(!Check(Me.Worn.Pouches==TArray<int32>{FogStore::RifleFull},TEXT("one pocket item before finding a bag")))return;
         if(Click(EKeys::F7,0))Advance(140);break;
     case 140:
         if(!Check(ReservePick==0&&BagPick==INDEX_NONE&&!H->Dragging(),TEXT("a single pocket click selects the physical item")))return;
@@ -453,11 +453,11 @@ void ARidgeController::DisplayBench()
         if(!Check(ReservePick==0&&Me.Worn.Used()==2&&Me.Spares.IsEmpty(),TEXT("no backpack keeps the selected pocket item")))return;
         if(Click(EKeys::Delete))Advance();break;
     case 142:
-        if(!Check(ReservePick==INDEX_NONE&&Me.Worn.Used()==0&&S.Caches[0].StockCount(FogStore::Full)==1,
+        if(!Check(ReservePick==INDEX_NONE&&Me.Worn.Used()==0&&S.Caches[0].StockCount(FogStore::RifleFull)==1,
             TEXT("direct pocket return to searched container without a backpack")))return;
-        PickRow(FogStore::Full);Press(EKeys::Enter);Advance();break;
+        PickRow(FogStore::RifleFull);Press(EKeys::Enter);Advance();break;
     case 143:
-        if(!Check(Me.Worn.Pouches==TArray<int32>{FogStore::Full}&&S.Caches[0].StockCount(FogStore::Full)==0,
+        if(!Check(Me.Worn.Pouches==TArray<int32>{FogStore::RifleFull}&&S.Caches[0].StockCount(FogStore::RifleFull)==0,
             TEXT("returned pocket item can be collected exactly once")))return;
         PickRow(0);Press(EKeys::Enter);Advance(15);break;
     case 15:
@@ -513,7 +513,7 @@ void ARidgeController::DisplayBench()
         Press(EKeys::Tab);Advance(190);break;
     case 190:
         if(!Check(Page==EFogPage::Inventory,TEXT("live Tab inventory")))return;
-        if(!Check(Me.Worn.Pouches==TArray<int32>{FogStore::Full}&&H->CellSide>0&&H->QuickWidth>0,
+        if(!Check(Me.Worn.Pouches==TArray<int32>{FogStore::RifleFull}&&H->CellSide>0&&H->QuickWidth>0,
             TEXT("ready for viewport transfer from the live pocket")))return;
         {
             const auto A=Physical(H->QuickAt+FVector2D(26,27));
@@ -522,17 +522,17 @@ void ARidgeController::DisplayBench()
         }
         Advance(380);break;
     case 380:
-        if(!Check(ReservePick==0&&Me.Worn.Used()==2&&!H->Dragging()&&!Me.Spares.Contains(FogStore::Full),
+        if(!Check(ReservePick==0&&Me.Worn.Used()==2&&!H->Dragging()&&!Me.Spares.Contains(FogStore::RifleFull),
             TEXT("occupied target preserves selection and contents")))return;
         {
             const auto A=Physical(H->QuickAt+FVector2D(26,27));
             const auto B=Physical(H->BoardAt+FVector2D(4.5,2.5)*H->CellSide);
-            if(!Check(H->Board.Fits({FogStore::Full,14})&&Drag(A,B),TEXT("drag pocket item to exact bag cells 14 and 19")))return;
+            if(!Check(H->Board.Fits({FogStore::RifleFull,14})&&Drag(A,B),TEXT("drag pocket item to exact bag cells 14 and 19")))return;
         }
         Advance();break;
     case 381:
-        if(!Check(ReservePick==INDEX_NONE&&Me.Worn.Used()==0&&Me.Spares.Contains(FogStore::Full)&&
-            H->Board.Tiles.Contains(FFogTile(FogStore::Full,14))&&!H->Dragging(),
+        if(!Check(ReservePick==INDEX_NONE&&Me.Worn.Used()==0&&Me.Spares.Contains(FogStore::RifleFull)&&
+            H->Board.Tiles.Contains(FFogTile(FogStore::RifleFull,14))&&!H->Dragging(),
             TEXT("viewport drop releases both pocket cells and respects the chosen bag position")))return;
         {
             const auto A=Physical(H->BoardAt+FVector2D(4.5,3.5)*H->CellSide);
@@ -541,7 +541,7 @@ void ARidgeController::DisplayBench()
         }
         Advance();break;
     case 382:
-        if(!Check(Me.Worn.Pouches==TArray<int32>{FogStore::Full}&&Me.Worn.Used()==2&&!Me.Spares.Contains(FogStore::Full)&&
+        if(!Check(Me.Worn.Pouches==TArray<int32>{FogStore::RifleFull}&&Me.Worn.Used()==2&&!Me.Spares.Contains(FogStore::RifleFull)&&
             H->Board.At(14)==INDEX_NONE&&H->Board.At(19)==INDEX_NONE&&!H->Dragging(),TEXT("one physical item after a drag round trip")))return;
         V->CheckClock=S.Elapsed;V->Sample=Ch->GetActorLocation();Press(EKeys::E);Advance(191);break;
     case 191:

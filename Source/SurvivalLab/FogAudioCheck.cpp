@@ -74,7 +74,7 @@ void ARidgeController::AcousticBench()
     if(Stage==0)
     {
         if(Elapsed<.59f)return;
-        if(!Check(Run->FieldSounds.Num()==34&&S.Runners.Num()>=2&&Me.bEquipped&&Me.Charge==12&&
+        if(!Check(Run->FieldSounds.Num()==34&&S.Runners.Num()>=2&&Me.bEquipped&&Me.Charge==30&&
             !IsValid(Ch->AmbientLoop)&&IsValid(Run->AirSound),TEXT("field has a single ambience and full equipment sound bank")))return;
         for(auto& Rival:S.Runners)if(Rival.Id)
         {
@@ -161,7 +161,7 @@ void ARidgeController::AcousticBench()
         }
         if(Elapsed<2.53f)return;
         if(!Check(Audio.Collect(Device.GetAudioDevice(),TEXT("burst"),true)&&Audio.Rms()>KitMin*4&&
-            S.Sent==6&&Me.AudioIndex==6&&Me.Charge==6,TEXT("six live discharges reach the mixer once each with headroom")))return;
+            S.Sent==6&&Me.AudioIndex==6&&Me.Charge==24,TEXT("six live discharges reach the mixer once each with headroom")))return;
         const auto Timing=FString::Printf(TEXT("six-shot capture %.3fs against game %.3fs"),Audio.Seconds,double(Elapsed));
         int32 Rate=0;
         FParse::Value(FCommandLine::Get(),TEXT("FPS="),Rate);

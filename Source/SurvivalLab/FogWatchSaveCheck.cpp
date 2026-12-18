@@ -51,7 +51,7 @@ void ARidgeController::WatchSaveBench()
         {
             const auto* D=Read(I);
             const bool Fresh=Cold&&V->Slot==I;
-            if(!Guard(D&&D->Format==(Fresh?10:6)&&D->Ledger.Revision==L.Revision-int(I!=V->Slot)&&
+            if(!Guard(D&&D->Format==(Fresh?11:6)&&D->Ledger.Revision==L.Revision-int(I!=V->Slot)&&
                 (Fresh?D->Stamp==D->Ledger.Key():D->Stamp==D->Ledger.Key(6)),TEXT("mixed full warehouse slot digests")))return;
         }
         const auto Compare=Read(Cold?1-V->Slot:V->Slot)->Ledger;
@@ -85,7 +85,7 @@ void ARidgeController::WatchSaveBench()
         {
             const auto* D=Read(I);
             const bool Fresh=Cold&&I==V->Slot;
-            if(!Guard(D&&D->Format==(Fresh?10:5)&&D->Stamp==(Fresh?D->Ledger.Key():D->Ledger.V5Key())&&
+            if(!Guard(D&&D->Format==(Fresh?11:5)&&D->Stamp==(Fresh?D->Ledger.Key():D->Ledger.V5Key())&&
                 D->Ledger.Revision==L.Revision-int(I!=V->Slot)&&D->Ledger.Placed(),
                 TEXT("verify both original v5 slots and new format on disk")))return;
         }
@@ -119,7 +119,7 @@ void ARidgeController::WatchSaveBench()
         {
             const auto* D=Read(I);
             const bool Fresh=Cold&&I==V->Slot;
-            if(!Guard(D&&D->Format==(Fresh?10:4)&&D->Stamp==(Fresh?D->Ledger.Key():D->Ledger.V4Key())&&
+            if(!Guard(D&&D->Format==(Fresh?11:4)&&D->Stamp==(Fresh?D->Ledger.Key():D->Ledger.V4Key())&&
                 D->Ledger.Revision==L.Revision-int(I!=V->Slot)&&D->Ledger.Placed(),
                 TEXT("independently verify real on-disk version, layout and revision")))return;
         }
@@ -154,6 +154,41 @@ void ARidgeController::WatchSaveBench()
     const auto Pin=FogStore::Kind(FogStore::Pack,2);
     // Both shipped ledger widths must be checked against the original stamp,
     // including the serializer's implicit and explicit zero arrays.
+    for(int Mode=0;Mode<4;++Mode)
+    {
+        using namespace FogStore;
+        auto Before=Prior;
+        if(Mode==2)
+        {
+            const int Legacy=Supply(2,20,false,WideSize);
+            Before.Units(Full)=1;
+            Before.Units(Legacy)=1;
+            Before.Wearing.Pockets.Emplace(Full,0,false,FFogSpec::Magazine(177146));
+            Before.Cabin.Locker.Emplace(Mag,31);
+            Before.Arrange();
+            if(!Guard(Before.Placed(),TEXT("valid legacy placement before reducing width")))return;
+        }
+        Before.Supplies.SetNum(RifleMag-Plates);
+        if(Mode==3)Before.Cabin.Locker.Emplace(RifleMag,0);
+        const auto Signature=Before.Key(10);
+        if(Mode==0)Before.Supplies.SetNumZeroed(Owned-Plates);
+        if(!Guard(Write(0,Before,10,Signature),TEXT("write isolated v10 pair candidate")))return;
+        auto* Import=Reload();
+        if(Mode==3)
+        {
+            if(!Guard(Import->bWriteBlocked,TEXT("a v10 non-persistent item id cannot become a new rifle magazine")))return;
+            continue;
+        }
+        const auto& Now=Import->Ledger;
+        if(!Guard(Import->Slot==0&&!Import->bWriteBlocked&&Now.Placed()&&Now.Shelves==Before.Shelves&&
+            Now.Cabin.Locker==Before.Cabin.Locker&&Now.Wearing.Pockets==Before.Wearing.Pockets&&
+            !Now.Count(RifleFull)&&!Now.Count(RifleMag)&&Now.Count(Full)==int(Mode==2)&&
+            Now.Revision==Before.Revision&&Now.Supplies.Num()==Owned-Plates,
+            TEXT("v10 keeps zero arrays, legacy stacks and order without a free refill")))return;
+        Before.Supplies.SetNum(RifleMag-Plates);
+        Before.Supplies.Last()=1;
+        if(!Guard(Write(0,Before,10,Signature)&&Reload()->bWriteBlocked,TEXT("validate v10 digest before appending new kinds")))return;
+    }
     for(int LegacyFormat:{8,9})
     {
         using namespace FogStore;

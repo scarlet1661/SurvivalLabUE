@@ -120,7 +120,7 @@ void AFogRun::MakeCache(int32 Id,const FVector& At)
         C.Equipment|=1<<Slot;
         C.Rating.Rank[Slot]=2+(Round.Level==2);
     }
-    if(C.Equipment&Fog::LinkUnit){C.Extras.Add(FogStore::Full);C.Extras.Add(FogStore::Full);}
+    if(C.Equipment&Fog::LinkUnit){C.Extras.Add(FogStore::RifleFull);C.Extras.Add(FogStore::RifleFull);}
     else if(Id%3==0)C.Extras.Add(FogStore::Box);
     // The entry first-aid cache and the contract stop retain their guaranteed set.
     // Supply, workshop and service stops have different, finite optional stock.
@@ -151,12 +151,12 @@ void AFogRun::MakeCache(int32 Id,const FVector& At)
         }
         if(List==FogService::EManifest::Postal)
         {
-            C.Extras.Add(FogStore::Supply(2,12,true));C.Extras.Add(FogStore::Mag);
+            C.Extras.Add(FogStore::Supply(2,12,true));C.Extras.Add(FogStore::RifleMag);
             C.Extras.Add(FogStore::Kind(FogStore::Helmet,1));
         }
         if(Id>=Fog::FirstDrop||List==FogService::EManifest::Express)
         {
-            C.Extras.Add(FogStore::Supply(1,Round.Level?12:6));
+            C.Extras.Add(FogStore::Rifle(1,Round.Level?FogStore::RifleSize:15));
             C.Extras.Add(FogStore::PlateKind(Id>=Fog::FirstDrop&&Round.Level==2?3:Round.Level?2:1));
         }
     }
@@ -303,8 +303,8 @@ void AFogRun::SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool Restore)
             if(Rare||Who.Id%3==0)Gear.Rank[FogStore::Helmet]=Tier;
             if(Rare||Who.Id%2)Gear.Rank[FogStore::Headset]=Tier;
             if(Rare||Who.Id%3==2)Gear.Rank[FogStore::Mask]=Tier;
-            Gear.Pouches.Init(FogStore::Full,FMath::Min(2+Tier,FogStore::DeepPockets(Tier)));
-            if(Rare||R().Level>0&&Who.Id%2==1)Gear.Pouches.Last()=FogStore::Supply(Rare?1:2,12);
+            Gear.Pouches.Init(FogStore::RifleFull,FMath::Min(2+Tier,FogStore::DeepPockets(Tier)));
+            if(Rare||R().Level>0&&Who.Id%2==1)Gear.Pouches.Last()=FogStore::Rifle(Rare?1:2);
             // The visitor carries one finite flash. Ordinary rivals have to
             // recover their throws from opened field supplies.
             if(Rare)verify(Gear.PutPocket(FogStore::Whitecap));

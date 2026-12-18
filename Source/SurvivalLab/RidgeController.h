@@ -372,7 +372,7 @@ public:
     void PackingBar(const struct FFogPacking& Work,float Progress,float X,float Y,float W,float H);
     int32 AmmoTrack(int32 Shell,const FFogSpec& Spec,float X,float Y,float W,float H,bool Inspect=false);
     void MagazineCard(int K,const FFogSpec& Spec,const FString& Parent,float X,float Y,bool Turned);
-    int32 MagazineDiagram(int32 Shell,const FFogSpec& Spec,float X,float Y,float W,float H,bool Inspect=false);
+    void MagazineSample(int32 Family,float X,float Y,float W,float H);
     void RoundDetail(int32 Family,float X,float Y,float W,float H,bool FaceOn=false);
     void PrepareSections();
     void RenderItemMenu(ARidgeController* PC);

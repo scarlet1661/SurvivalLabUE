@@ -185,7 +185,7 @@ void ARidgeController::FieldKitBench()
             const int K=Kind(I,2);
             V->Ledger.Equipment[K-Gear]=1;V->Selected.Rank[I]=2;
         }
-        V->Selected.Pouches={Full,Full,Box};
+        V->Selected.Pouches={RifleFull,RifleFull,Box};
         if(!Test(!V->Choose(OtherPrimary,2)&&V->Selected.Rank[Primary]==2&&!V->Selected.Rank[OtherPrimary]&&
             V->FitReady(),TEXT("a single physical stock item cannot occupy both mounts")))return;
         if(!Test(V->FitReady(),TEXT("complete practice kit uses actual equipment rules")))return;
@@ -496,7 +496,7 @@ void ARidgeController::FieldKitBench()
     case 0:
         if(Elapsed<.72f)return;
         if(!Test(!OverviewVisible()&&bCompass&&!DebugField(),TEXT("ordinary HUD starts with compass, no debug or region card")))return;
-        if(!Test(H->OnscreenCount==12&&H->OnscreenTicks==12&&
+        if(!Test(H->OnscreenCount==30&&H->OnscreenTicks==30&&
             H->Samples.IsValidIndex(H->OnscreenModel)&&H->Samples[H->OnscreenModel]&&H->Samples[H->OnscreenModel]->GetStaticMesh()==Ch->LinkProp->GetStaticMesh()&&
             W.Condition.Beat>=70.f&&W.Condition.Beat<80.f&&W.Condition.Recorded>38&&W.Condition.Hold>99,
             TEXT("equipped identity, entry count, segment scale and healthy independent readouts")))return;
@@ -726,7 +726,7 @@ void ARidgeController::FieldKitBench()
             FVector::Dist(Mesh->GetSocketLocation(TEXT("Hand_R")),Ch->LinkProp->GetComponentLocation())>28&&
             FVector::Dist(Mesh->GetSocketLocation(TEXT("Hand_L")),Ch->LinkProp->GetComponentLocation())<9,
             TEXT("right then middle releases the off hand after H")))return;
-        if(!Test(H->OnscreenCount==11&&W.Condition.Hold<97.f&&W.Charge==11,TEXT("single use decrements the HUD and steady hold spends a separate reserve")))return;
+        if(!Test(H->OnscreenCount==29&&W.Condition.Hold<97.f&&W.Charge==29,TEXT("single use decrements the HUD and steady hold spends a separate reserve")))return;
         Shot(TEXT("single"));Inject(EKeys::RightMouseButton,false);Advance();break;
     case 9:
         if(!Test(!Ch->bSingleAim&&Ch->bFreeLook&&!Ch->bClose,TEXT("releasing right restores free look")))return;
@@ -903,7 +903,7 @@ void ARidgeController::FieldKitBench()
         break;
     case 781:
         if(!Test(W.Worn.PocketGrid().At(0)==0&&W.Worn.PocketGrid().At(4)==INDEX_NONE&&
-            W.Worn.Pouches==TArray<int32>{Full,Box}&&W.Worn.Used()==3,TEXT("short pocket rejects tall item even with five free cells")))return;
+            W.Worn.Pouches==TArray<int32>{RifleFull,Box}&&W.Worn.Used()==3,TEXT("short pocket rejects tall item even with five free cells")))return;
         if(Test(Drag(Pocket(5),Pocket(7)),TEXT("move from lower half into lower half of third long pocket")))Advance();
         break;
     case 782:
@@ -970,7 +970,7 @@ void ARidgeController::FieldKitBench()
     }
     case 714:
         if(!Test(W.Worn.Rank[Primary]==2&&!W.Worn.Rank[OtherPrimary]&&W.Worn.Used()==3&&
-            W.Worn.Pouches.Contains(Full)&&W.Charge==11,TEXT("two field objects share one grade and have different states")))return;
+            W.Worn.Pouches.Contains(RifleFull)&&W.Charge==29,TEXT("two field objects share one grade and have different states")))return;
         if(Test(Drag(InCache(Kind(Primary,2),1),Point(EKeys::BackSpace,OtherPrimary)),
             TEXT("drag the fitted copy to the second mount without a pack")))Advance();
         break;
@@ -979,7 +979,7 @@ void ARidgeController::FieldKitBench()
         const auto* C=S.Cache(SearchId);
         if(!Test(C&&C->StockCount(Kind(Primary,2))==1&&C->HasExtra(Kind(Primary,2),{})&&
             W.Worn.Rank[OtherPrimary]==2&&W.Worn.Details[OtherPrimary].Sight==1&&W.Worn.Details[OtherPrimary].Mod==2&&
-            W.Worn.Details[Primary].Plain()&&W.OtherMagazine==Full&&W.Charge==11&&W.Worn.Used()==1&&
+            W.Worn.Details[Primary].Plain()&&W.OtherMagazine==RifleFull&&W.Charge==29&&W.Worn.Used()==1&&
             !W.bHasPack&&Ch->Slung&&Ch->SlungMagazine&&Ch->SlungModel==OutfitModel(Primary,2,2,1),
             TEXT("matching label retains exact fittings and consumes only the one available magazine")))return;
         Shot(TEXT("dual-box"));Tap(EKeys::G);Advance();break;
@@ -1002,29 +1002,29 @@ void ARidgeController::FieldKitBench()
     }
     case 719:
         if(!Test(W.Worn.bSecondActive&&W.Worn.RifleStyle()==2&&W.Worn.ViewStyle()==1&&
-            W.Charge==12&&W.OtherMagazine==Supply(0,11)&&H->StandItem&&Ch->LinkProp&&
+            W.Charge==30&&W.OtherMagazine==Rifle(0,29)&&H->StandItem&&Ch->LinkProp&&
             H->StandItem->GetStaticMesh()==Ch->LinkProp->GetStaticMesh()&&Ch->SlungModel==OutfitModel(Primary,2)&&
             Point(EKeys::BackSpace,Primary).X>Point(EKeys::BackSpace,OtherPrimary).X&&MatchesField(),
             TEXT("fittings and independent loads follow the active mount while cards stay put")))return;
         Tap(EKeys::Tab);Advance();break;
     case 720:
-        if(!Test(H->OnscreenCount==12&&H->OnscreenModel==OutfitModel(Primary,2,2,1)&&H->Samples.IsValidIndex(H->OnscreenModel)&&H->Samples[H->OnscreenModel]&&H->Samples[H->OnscreenModel]->GetStaticMesh()==Ch->LinkProp->GetStaticMesh(),
+        if(!Test(H->OnscreenCount==30&&H->OnscreenModel==OutfitModel(Primary,2,2,1)&&H->Samples.IsValidIndex(H->OnscreenModel)&&H->Samples[H->OnscreenModel]&&H->Samples[H->OnscreenModel]->GetStaticMesh()==Ch->LinkProp->GetStaticMesh(),
            TEXT("HUD uses the other fitted body and its independent twelve")))return;
         Shot(TEXT("counter-2"));
         Tap(EKeys::Three);Advance();break;
     case 721:
         if(!Test(W.Activity==EFogActivity::SwitchPrimary&&P.DrawPhase>.25f&&P.DrawPhase<.5f&&
-            P.DrawWeight()>.6f&&W.Worn.bSecondActive&&W.Charge==12,TEXT("switch gesture lowers the held item before transfer")))return;
+            P.DrawWeight()>.6f&&W.Worn.bSecondActive&&W.Charge==30,TEXT("switch gesture lowers the held item before transfer")))return;
         Tap(EKeys::R);Run->Pulse(0);Advance();break;
     case 722:
         if(!Test(W.Activity==EFogActivity::SwitchPrimary&&!W.Worn.bSecondActive&&
-            W.Charge==11&&W.OtherMagazine==Full&&W.Worn.Details[Primary].Plain()&&
+            W.Charge==29&&W.OtherMagazine==RifleFull&&W.Worn.Details[Primary].Plain()&&
             W.Worn.Details[OtherPrimary].Sight==1,TEXT("timed switch commits once and rejects overlapping actions")))return;
         Advance();break;
     case 723:
         if(!Test(W.Activity==EFogActivity::None&&P.DrawPhase<0.f&&P.Prone>.99f&&!W.Worn.bSecondActive&&
-            W.Charge==11&&W.OtherMagazine==Full,TEXT("field switch finishes with original posture and exact independent loads")))return;
-        if(!Test(H->OnscreenCount==11&&H->OnscreenModel==OutfitModel(Primary,2)&&H->Samples.IsValidIndex(H->OnscreenModel)&&H->Samples[H->OnscreenModel]&&H->Samples[H->OnscreenModel]->GetStaticMesh()==Ch->LinkProp->GetStaticMesh(),
+            W.Charge==29&&W.OtherMagazine==RifleFull,TEXT("field switch finishes with original posture and exact independent loads")))return;
+        if(!Test(H->OnscreenCount==29&&H->OnscreenModel==OutfitModel(Primary,2)&&H->Samples.IsValidIndex(H->OnscreenModel)&&H->Samples[H->OnscreenModel]&&H->Samples[H->OnscreenModel]->GetStaticMesh()==Ch->LinkProp->GetStaticMesh(),
             TEXT("timed switch restores first model and eleven")))return;
         Tap(EKeys::G);Advance();break;
     case 724:
@@ -1034,7 +1034,7 @@ void ARidgeController::FieldKitBench()
     case 725:
     {
         const auto* C=S.Cache(SearchId);
-        if(!Test(C&&C->StockCount(Kind(Primary,2))==1&&C->StockCount(Full)==0&&W.OtherMagazine==Full&&
+        if(!Test(C&&C->StockCount(Kind(Primary,2))==1&&C->StockCount(RifleFull)==0&&W.OtherMagazine==RifleFull&&
             W.Worn.Details[OtherPrimary].Sight==1&&H->SearchBoard.At(14)<0&&H->SearchBoard.At(16)>=0,
             TEXT("overlapping long tile rejected without losing attached items")))return;
         const auto A=Physical(Point(EKeys::BackSpace,OtherPrimary)),B=Physical(ShelfCell(14));
@@ -1052,23 +1052,23 @@ void ARidgeController::FieldKitBench()
     case 731:
     {
         const auto* C=S.Cache(SearchId);
-        if(!Test(C&&C->StockCount(Kind(Primary,2))==2&&C->StockCount(Full)==1&&W.Charge==11&&
+        if(!Test(C&&C->StockCount(Kind(Primary,2))==2&&C->StockCount(RifleFull)==1&&W.Charge==29&&
             !W.Worn.Rank[OtherPrimary]&&!Ch->Slung&&!Ch->SlungMagazine&&W.OtherMagazine<0&&
             H->SearchBoard.At(14)>=0&&H->SearchBoard.Tiles[H->SearchBoard.At(14)].bTurned&&
             H->SearchBoard.Tiles[H->SearchBoard.At(14)].State.Sight==1,
             TEXT("removed second object, specific parts and magazine returned exactly once")))return;
-        if(Test(Drag(InCache(Full),Pocket(4)),TEXT("try one short pocket from the searched grid")))Advance(786);
+        if(Test(Drag(InCache(RifleFull),Pocket(4)),TEXT("try one short pocket from the searched grid")))Advance(786);
         break;
     }
     case 786:
-        if(!Test(W.Worn.Pouches==TArray<int32>{Box}&&S.Cache(SearchId)->StockCount(Full)==1&&
-            W.bHasPack==false&&H->SearchBoard.Tiles.ContainsByPredicate([](const FFogTile& T){return T.Kind==FogStore::Full;}),
+        if(!Test(W.Worn.Pouches==TArray<int32>{Box}&&S.Cache(SearchId)->StockCount(RifleFull)==1&&
+            W.bHasPack==false&&H->SearchBoard.Tiles.ContainsByPredicate([](const FFogTile& T){return T.Kind==FogStore::RifleFull;}),
             TEXT("rejected searched item remains in the world exactly once")))return;
-        if(Test(Drag(InCache(Full),Pocket(7)),TEXT("return the physical magazine to quick access")))Advance(726);
+        if(Test(Drag(InCache(RifleFull),Pocket(7)),TEXT("return the physical magazine to quick access")))Advance(726);
         break;
     case 726:
-        if(!Test(W.Worn.PocketGrid().At(2)==1&&W.Worn.PocketGrid().At(7)==1&&W.Worn.Used()==3&&W.Worn.Pouches.Contains(Full)&&W.Worn.Pouches.Contains(Box)&&
-            S.Cache(SearchId)->StockCount(Full)==0,TEXT("quick access regains only the returned magazine")))return;
+        if(!Test(W.Worn.PocketGrid().At(2)==1&&W.Worn.PocketGrid().At(7)==1&&W.Worn.Used()==3&&W.Worn.Pouches.Contains(RifleFull)&&W.Worn.Pouches.Contains(Box)&&
+            S.Cache(SearchId)->StockCount(RifleFull)==0,TEXT("quick access regains only the returned magazine")))return;
         Tap(EKeys::G);Advance();break;
     case 727:
         Tap(EKeys::Tab);Advance(214);break;
@@ -1082,7 +1082,7 @@ void ARidgeController::FieldKitBench()
             W.CarrierLeft()==50,TEXT("pack re-equip grants no additional supplies or protection, recover contents once")))return;
         FFogSpec Fitted;Fitted.Sight=1;Fitted.Mod=2;
         const FFogTile Extra(Kind(Primary,2),14,true,Fitted);
-        if(!Test(Run->ChangeWear(Extra.Kind,Id,false,INDEX_NONE,nullptr,false,&Extra)&&W.OtherMagazine==Full,
+        if(!Test(Run->ChangeWear(Extra.Kind,Id,false,INDEX_NONE,nullptr,false,&Extra)&&W.OtherMagazine==RifleFull,
             TEXT("recover the second copy now carrying a pack")))return;
         Tap(EKeys::Home);Advance(740);break;
     }
@@ -1148,8 +1148,8 @@ void ARidgeController::FieldKitBench()
         break;
     case 756:
         if(!Test(W.Worn.bSecondActive&&W.Worn.Rank[Primary]==2&&!W.Worn.Rank[OtherPrimary]&&
-            W.Worn.Details[Primary].Sight==1&&W.Charge==12&&W.OtherMagazine<0&&!H->StandSlung&&
-            W.Worn.Pouches.Contains(Supply(0,11))&&W.Layout.Contains(FFogTile(Kind(Primary,2),15))&&
+            W.Worn.Details[Primary].Sight==1&&W.Charge==30&&W.OtherMagazine<0&&!H->StandSlung&&
+            W.Worn.Pouches.Contains(Rifle(0,29))&&W.Layout.Contains(FFogTile(Kind(Primary,2),15))&&
             Point(EKeys::BackSpace,OtherPrimary).X<Point(EKeys::BackSpace,Primary).X,
             TEXT("occupied right mount stays right after active copy is stowed")))return;
         Shot(TEXT("pair-right"));Advance();break;
@@ -1158,15 +1158,15 @@ void ARidgeController::FieldKitBench()
         break;
     case 758:
     {
-        if(!Test(W.Worn.bSecondActive&&W.Worn.Rank[OtherPrimary]==2&&W.OtherMagazine==Supply(0,11)&&
-            W.Charge==12&&H->Board.At(15)<0&&W.Worn.Used()==1&&W.Worn.Details[OtherPrimary].Plain()&&
+        if(!Test(W.Worn.bSecondActive&&W.Worn.Rank[OtherPrimary]==2&&W.OtherMagazine==Rifle(0,29)&&
+            W.Charge==30&&H->Board.At(15)<0&&W.Worn.Used()==1&&W.Worn.Details[OtherPrimary].Plain()&&
             H->StandSlung&&MatchesField(),TEXT("bag to vacant mount retains charges and selected hand")))return;
         const auto Left=Point(EKeys::BackSpace,OtherPrimary);
         if(Test(Drag(Left,Left),TEXT("click the restored left card")))Advance();
         break;
     }
     case 759:
-        if(!Test(!W.Worn.bSecondActive&&W.Charge==11&&W.OtherMagazine==Full&&
+        if(!Test(!W.Worn.bSecondActive&&W.Charge==29&&W.OtherMagazine==RifleFull&&
             W.Worn.Details[Primary].Plain()&&W.Worn.Details[OtherPrimary].Sight==1&&MatchesField(),
             TEXT("restored card swaps the correct physical copies once")))return;
         Tap(EKeys::Tab);Advance();break;
@@ -1392,20 +1392,20 @@ void ARidgeController::FieldKitBench()
         if(!Test(!Trial.Unknown(4.f,6),TEXT("six consecutive uses keep the exact count")))return;
         Trial.Fired(4.14f);
         if(!Test(Trial.Unknown(4.15f,5)&&!Trial.Unknown(4.15f,0)&&!Trial.Unknown(6.15f,5),TEXT("seventh hides remaining count, empty and settled states stay legible")))return;
-        if(!Test(W.bEquipped&&W.Charge==11&&H->OnscreenCount==11,TEXT("live hold starts from eleven")))return;
+        if(!Test(W.bEquipped&&W.Charge==29&&H->OnscreenCount==29,TEXT("live hold starts from twenty-nine")))return;
         SetControlRotation(FRotator(4,0,0));Inject(EKeys::J,true);Advance();break;
     }
     case 58:
-        if(W.Charge>4&&Elapsed<2.5f)return;
+        if(W.Charge>22&&Elapsed<2.5f)return;
         Inject(EKeys::J,false);
-        if(!Test(W.Charge==4&&W.CountView.Unknown(S.Elapsed,4),TEXT("continuous input hides the count after seven real accepted uses")))return;
+        if(!Test(W.Charge==22&&W.CountView.Unknown(S.Elapsed,22),TEXT("continuous input hides the count after seven real accepted uses")))return;
         Advance();break;
     case 59:
-        if(!Test(W.Charge==4&&H->OnscreenCount==-2&&H->OnscreenTicks==0,TEXT("hidden count leaves exact inventory intact")))return;
+        if(!Test(W.Charge==22&&H->OnscreenCount==-2&&H->OnscreenTicks==0,TEXT("hidden count leaves exact inventory intact")))return;
         Shot(TEXT("unknown"));Advance();break;
     case 60:
         if(Elapsed<2.13f)return;
-        if(!Test(W.Charge==4&&H->OnscreenCount==4&&H->OnscreenTicks==12,TEXT("rest restores the true amount on the same mount")))return;
+        if(!Test(W.Charge==22&&H->OnscreenCount==22&&H->OnscreenTicks==30,TEXT("rest restores the true amount on the same mount")))return;
         Shot(TEXT("known"));Advance();break;
     case 61:
         Run->Tag(0,1,EFogZone::Limb,0,1,0,FFogBodyState::ArmR);

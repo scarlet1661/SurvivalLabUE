@@ -20,7 +20,7 @@ namespace
         return Bag?W.Layout.Contains(Unit)&&W.Spares.Contains(Unit.Kind):PocketIndex(W.Worn,Unit)>=0;
     }
 
-    void Replace(FFogRunner& W,FFogTile& Unit,int Next,bool Bag,int RoundOrder=0)
+    void Replace(FFogRunner& W,FFogTile& Unit,int Next,bool Bag,int64 RoundOrder=0)
     {
         if(Bag)
         {
@@ -52,7 +52,8 @@ namespace
         auto& Job=W.Pressing;
         const int MagKind=Job.Mag.Kind;
         if(!IsMag(MagKind)||!Rounds(MagKind)||!Contains(W,Job.Mag,Job.bBagTarget))return false;
-        int Next=MagKind,RoundOrder=Job.Mag.State.Layers;
+        int Next=MagKind;
+        int64 RoundOrder=Job.Mag.State.Layers;
         const int Type=Unseat(Next,RoundOrder);
         if(Type==INDEX_NONE)return false;
         const int One=Supply(Type,1,true);
@@ -97,7 +98,7 @@ namespace
         if(!Job.Packets.Num()||!Contains(W,Job.Packets[0],Job.bBagSource)||
             (Job.bAuto?!InHand:!Contains(W,Job.Mag,Job.bBagTarget)))return false;
         int Target=Job.Mag.Kind,Source=Job.Packets[0].Kind;
-        int RoundOrder=Job.Mag.State.Layers;
+        int64 RoundOrder=Job.Mag.State.Layers;
         if(!FogStore::Feed(Target,RoundOrder,Source))return false;
         if(Job.bBagTarget&&!Job.bBagSource&&W.Body->Pack()->Kg()+
             FogStore::Mass(Target)-FogStore::Mass(Job.Mag.Kind)>W.Body->Pack()->MaxKg+.0001f)return false;
@@ -226,7 +227,8 @@ bool AFogRun::BeginPacking(FFogRunner& W,bool Auto,int32 Target,int32 Source,boo
     Job.bAuto=Auto;Job.bBagTarget=BagTarget;Job.bBagSource=BagSource;
     auto Plan=[&](FFogTile Shell)
     {
-        int K=Shell.Kind,RoundOrder=Shell.State.Layers;
+        int K=Shell.Kind;
+        int64 RoundOrder=Shell.State.Layers;
         if(!IsMag(K)||Rounds(K)>=ClipSize(K)||!Shell.State.Valid(K))return false;
         for(int I=0;I<Loose.Num();++I)
         {
@@ -234,7 +236,7 @@ bool AFogRun::BeginPacking(FFogRunner& W,bool Auto,int32 Target,int32 Source,boo
             int AmmoId=Loose[I].Kind;
             if(!CanTopUp(K,AmmoId)||!Loose[I].State.Plain()||(Preferred>=0&&Family(AmmoId)!=Preferred))continue;
             Job.Packets.Add(Loose[I]);
-            Job.Goal+=Feed(K,RoundOrder,AmmoId,WideSize);
+            Job.Goal+=Feed(K,RoundOrder,AmmoId,RifleSize);
             if(Rounds(K)>=ClipSize(K))break;
         }
         if(!Job.Goal)return false;

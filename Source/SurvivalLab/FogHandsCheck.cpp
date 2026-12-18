@@ -78,7 +78,7 @@ void ARidgeController::HandsBench()
     {
     case 0:
         if(Elapsed<.74f)return;
-        if(!Check(Run->R().bPractice&&Page==EFogPage::Field&&W.bEquipped&&W.Charge==12,TEXT("isolated hand motion fixture")))return;
+        if(!Check(Run->R().bPractice&&Page==EFogPage::Field&&W.bEquipped&&W.Charge==30,TEXT("isolated hand motion fixture")))return;
         View(0);MessageEnd=0;Next();break;
     case 1:
         if(Elapsed<.53f)return;
@@ -122,18 +122,18 @@ void ARidgeController::HandsBench()
     case 12:
         if(!bObserved&&Elapsed>.048f){TakeFrame(TEXT("hands-12-attack"));bObserved=true;}
         if(Elapsed<.18f)return;
-        if(!Check(W.Charge==11,TEXT("single input produces just one presentation event")))return;
+        if(!Check(W.Charge==29,TEXT("single input produces just one presentation event")))return;
         Run->Pulse(0);Next();break;
     case 13:
-        if(Elapsed>.195f&&W.Charge>5)
+        if(Elapsed>.195f&&W.Charge>23)
         {
             const int Before=W.Charge;
             Run->Pulse(0);if(W.Charge<Before)Elapsed=0;
             return;
         }
-        if(W.Charge>5||Elapsed<.79f)return;
+        if(W.Charge>23||Elapsed<.79f)return;
         if(!Report())return;
-        if(!Check(W.Charge==5&&Run->R().Sent==7,TEXT("motion does not create extra pulses")))return;
+        if(!Check(W.Charge==23&&Run->R().Sent==7,TEXT("motion does not create extra pulses")))return;
         EndBench();break;
     }
 }

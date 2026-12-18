@@ -74,7 +74,7 @@ void ARidgeController::AmmoBench()
     if(Stage==0)
     {
         if(Elapsed<.76f)return;
-        if(!Check(Run->R().bPractice&&Page==EFogPage::Field&&W.bEquipped&&W.Charge==12&&
+        if(!Check(Run->R().bPractice&&Page==EFogPage::Field&&W.bEquipped&&W.Charge==30&&W.ActiveCapacity==30&&
             Webbing.Rank[Rig]==2,TEXT("isolated practice loadout with 8-cell chest rig")))return;
         // Keep this close-up stationary. A controlled, real hit is applied
         // below after the uninterrupted clip, including the in-hand case.
@@ -448,7 +448,7 @@ void ARidgeController::AmmoBench()
         // The second public case has full mags, but two isolated 1x1
         // pouches must not be combined into one 1x2 magazine slot.
         const auto* Rack=Run->R().Cache(3);
-        if(!Check(Rack&&!Rack->bSearched&&Rack->StockCount(Full)==2,
+        if(!Check(Rack&&!Rack->bSearched&&Rack->StockCount(RifleFull)==2,
             TEXT("separate store still has its two real magazines")))return;
         Rival.Charge=0;Rival.LoadedType=0;
         Rival.Worn.Pouches={Mag,Mag,Mag};Rival.Worn.PocketCells={0,1,2};
@@ -477,26 +477,26 @@ void ARidgeController::AmmoBench()
         if(Stage==26)
         {
             if(!Rack->bSearched&&Elapsed<8.f)return;
-            if(!Check(Rack->bSearched&&Rival.Visited.Contains(3)&&Rack->StockCount(Full)==2&&
+            if(!Check(Rack->bSearched&&Rival.Visited.Contains(3)&&Rack->StockCount(RifleFull)==2&&
                 Rival.Worn.Pouches==TArray<int32>{Mag,Mag,Mag}&&Rival.Bullets()==0,
                 TEXT("a failed fit takes nothing from the opened store")))return;
             // Revisit with one long pocket free. Neither a foreign claim
             // nor a first failed placement may delete a magazine.
             Rival.Visited.Remove(3);Rival.Worn.RemovePocket(1);Run->ApplyCargo(Rival);
             Rack->ClaimedBy=0;Run->Use(1);
-            if(!Check(Rack->StockCount(Full)==2&&!Rival.Bullets(),
+            if(!Check(Rack->StockCount(RifleFull)==2&&!Rival.Bullets(),
                 TEXT("rival cannot take a magazine through a different search claim")))return;
             Rack->ClaimedBy=-1;
             KitOrigin.X=Rival.WornMass();Run->Use(1);
-            if(!Check(Rack->StockCount(Full)==1&&Rival.Bullets()==12&&Rival.Worn.Pouches.Last()==Full&&
-                Rival.Worn.PocketCells.Last()==1&&FMath::Abs(Rival.WornMass()-KitOrigin.X-Mass(Full))<.002,
+            if(!Check(Rack->StockCount(RifleFull)==1&&Rival.Bullets()==30&&Rival.Worn.Pouches.Last()==RifleFull&&
+                Rival.Worn.PocketCells.Last()==1&&FMath::Abs(Rival.WornMass()-KitOrigin.X-Mass(RifleFull))<.002,
                 TEXT("the one long space holds one physical mag and the other stays in the case")))return;
             Advance();return;
         }
         if((Rival.Activity!=EFogActivity::None||!Rival.Charge)&&Elapsed<5.f)return;
-        if(!Check(Rival.Activity==EFogActivity::None&&Rival.Charge==12&&Rival.Bullets()==0&&
-            Rack->StockCount(Full)==1&&Rival.Worn.Pouches==TArray<int32>{Mag,Mag,Mag}&&
-            FMath::Abs(Rival.WornMass()-KitOrigin.X-Mass(Full))<.002,
+        if(!Check(Rival.Activity==EFogActivity::None&&Rival.Charge==30&&Rival.ActiveCapacity==30&&Rival.Bullets()==0&&
+            Rack->StockCount(RifleFull)==1&&Rival.Worn.Pouches==TArray<int32>{Mag,Mag,Mag}&&
+            FMath::Abs(Rival.WornMass()-KitOrigin.X-Mass(RifleFull))<.002,
             TEXT("ready mag taken from the public store seats and returns an empty to that long space")))return;
         Subtest=0;Advance();return;
     }
@@ -574,7 +574,7 @@ void ARidgeController::AmmoBench()
         return ProbePointer(GetWorld(),A,EProbe::Down,A)&&ProbePointer(GetWorld(),B,EProbe::Move,A)&&
             ProbePointer(GetWorld(),B,EProbe::Up,A);
     };
-    if(Stage>=201&&Stage<=252)
+    if(Stage>=201&&Stage<=254)
     {
         using Action=EFogItemOp;
         const int Twin=Supply(1,6),Partial=Supply(1,10,true),Other=Supply(2,3,true);
@@ -682,7 +682,18 @@ void ARidgeController::AmmoBench()
             for(int K:W.Spares)if(IsBox(K))Total[Family(K)]+=Rounds(K);
             if(!Check(!Packing&&Webbing.Pouches[0]==Mag&&!Webbing.LayersAt(0)&&
                 Total[0]==3&&Total[1]==0&&Total[2]==2,TEXT("mixed twin returns separated rounds with no loss or conversion")))return;
-            EndBench();return;
+            int Shell=RifleMag;
+            int64 Order=0;
+            for(int I=0;I<30;++I)
+            {
+                int Packet=Supply(I<2?I:I<10?2:I<20?0:1,1,true);
+                if(!Check(Feed(Shell,Order,Packet)==1&&Packet==INDEX_NONE,TEXT("single loose round enters rifle magazine")))return;
+            }
+            if(!Check(Shell==Rifle(1)&&Order>MAX_int32,TEXT("full magazine with a deep mixed stack")))return;
+            Seed({Shell,RifleMag},{0,1});
+            Webbing.SetLayers(0,Order);
+            W.Layout.Reset();Run->ApplyCargo(W);
+            Tap(EKeys::Tab);Advance();return;
         }
         if(!H||H->Board.Tiles!=W.Layout||Page!=EFogPage::Inventory)
         {if(Elapsed>4.f)Check(false,TEXT("menu uses the live field board"));return;}
@@ -727,6 +738,30 @@ void ARidgeController::AmmoBench()
             if(!Check(Slot(EKeys::F7,1),TEXT("open the second partially filled magazine in the rig")))return;
         }
         auto NoLoad=[&](){return !Menu.Lines.ContainsByPredicate([](const auto& L){return L.Label.Contains(TEXT("压入"));});};
+        if(Stage==252)
+        {
+            if(Elapsed<.3f)return;
+            if(!Check(Slot(EKeys::F7,0),TEXT("open the full thirty-round rig magazine by its grid cell")))return;
+        }
+        if(Stage==253)
+        {
+            if(Elapsed<.3f)return;
+            if(!Check(Fits()&&Menu.bSide&&Menu.Width<=254.f&&Menu.Expanded&&Menu.Index==0&&NoLoad()&&
+                Menu.Tile.Kind==Rifle(1)&&Menu.Tile.State.Layers==Webbing.LayersAt(0)&&Menu.Tile.State.Layers>MAX_int32,
+                TEXT("thirty-round side detail keeps the full stack outside the compact menu")))return;
+            int Shell=Menu.Tile.Kind;
+            int64 Order=Menu.Tile.State.Layers;
+            bool Correct=true;
+            for(int I=29;I>=0;--I)
+                Correct&=Unseat(Shell,Order)==(I<2?I:I<10?2:I<20?0:1);
+            if(!Check(Correct&&Shell==RifleMag&&!Order,TEXT("detail shows every round in feed order through the last one")))return;
+            Photo(TEXT("ammo-menu-thirty"));
+        }
+        if(Stage==254)
+        {
+            if(Elapsed<.15f)return;
+            EndBench();return;
+        }
         if(Stage==236||Stage==241)
         {
             if(!Check(Fits()&&Menu.Expanded&&Menu.Index==(Stage==236?1:0)&&NoLoad()&&Find(Action::Strip)>=0,

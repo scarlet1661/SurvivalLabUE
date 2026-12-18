@@ -177,10 +177,28 @@ FString UFogVoyage::SlotName(int32 Idx)const
 static UFogSave* ReadFogSlot(const FString& Path)
 {
     auto* Data=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(Path,0));
-    if(!Data||Data->Format<1||Data->Format>10)return nullptr;
+    if(!Data||Data->Format<1||Data->Format>11)return nullptr;
     auto& L=Data->Ledger;
     if(Data->Format<10&&!L.Listings.IsEmpty())return nullptr;
-    if(Data->Format==10)return Data->Stamp==L.Key()&&L.Placed()?Data:nullptr;
+    if(Data->Format==11)return Data->Stamp==L.Key()&&L.Placed()?Data:nullptr;
+    if(Data->Format==10)
+    {
+        using namespace FogStore;
+        constexpr int32 Previous=RifleMag-Plates;
+        // Unreal may omit the entire default all-zero array. Always check the
+        // old digest against the old table before adding the new empty slots.
+        if(L.Supplies.Num()==Owned-Plates&&!L.Supplies.ContainsByPredicate([](int N){return N!=0;}))
+            L.Supplies.SetNum(Previous);
+        if(L.Supplies.Num()!=Previous||Data->Stamp!=L.Key(10))return nullptr;
+        for(const auto* Group:{&L.Shelves,&L.WaitingDetails,&L.Listings,&L.Cabin.Locker,&L.Cabin.Wardrobe,
+            &L.Cabin.Racks,&L.Cabin.Showcase,&L.Wearing.Gear,&L.Wearing.Pockets})
+            for(const auto& T:*Group)if(T.Kind<0||T.Kind>=RifleMag)return nullptr;
+        if(L.Wearing.Hand>=RifleMag||L.Wearing.Back>=RifleMag)return nullptr;
+        L.Supplies.SetNumZeroed(Owned-Plates);
+        if(!L.Placed())return nullptr;
+        Data->Stamp=L.Key();
+        return Data;
+    }
     if(Data->Format<9)L.Wearing=FFogLoadout{};
     if(Data->Format>=8)
     {

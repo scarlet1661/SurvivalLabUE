@@ -220,17 +220,15 @@ void ARidgeHUD::RoundDetail(int32 Family,float X,float Y,float W,float H,bool Fa
         Size/FogSection::Width,Tall/FogSection::Height);
 }
 
-int32 ARidgeHUD::MagazineDiagram(int32 Shell,const FFogSpec& Spec,float X,float Y,float W,float H,bool Inspect)
+// The armourer displays a sample only. Actual inventories read their own
+// ordered stack in AmmoTrack. Stagger the hidden row behind the visible one.
+void ARidgeHUD::MagazineSample(int32 Family,float X,float Y,float W,float H)
 {
-    using namespace FogStyle;
-    using namespace FogStore;
-    if(!IsMag(Shell)||!SectionSurface||PendingDisplays.Num()||W<=20||H<=12)return INDEX_NONE;
-    const bool Long=IsWide(Shell);
-    const float Span=Long?28.5f:22.f,Tall=Long?12.35f:10.f;
+    if(!SectionSurface||PendingDisplays.Num()||Family<0||Family>=FogStore::Families||W<=20||H<=12)return;
+    constexpr float Span=28.5f,Tall=12.35f;
     const float Unit=FMath::Min(W/Span,H/Tall);
     const float X0=X+(W-Span*Unit)*.5f,Y0=Y+(H-Tall*Unit)*.5f;
-    const float Mid=FogSection::Midline(Long);
-    const float MaxZ=Mid+(Long?8.41f:6.05f);
+    const float Mid=FogSection::Midline(true),MaxZ=Mid+8.41f;
     const float MinX=FogSection::FeedX-6.32f;
     auto Stamp=[&](float U,float V,float A,float B,float D,float E,float Tilt)
     {
@@ -239,49 +237,17 @@ int32 ARidgeHUD::MagazineDiagram(int32 Shell,const FFogSpec& Spec,float X,float 
             1.f,false,Tilt,FVector2D(.5f,.5f));
     };
     Stamp(MinX,MaxZ,X0,Y0,Span,Tall,0.f);
-    const int32 Capacity=ClipSize(Shell),Loaded=Rounds(Shell);
-    int32 Order=Spec.Layers,Hover=INDEX_NONE;
-    for(int I=0;I<Capacity;++I)
+    for(int Bank=1;Bank>=0;--Bank)for(int I=Bank;I<FogStore::RifleSize;I+=2)
     {
-        // Same curve and long-shell deformation as the carried model in magazine_mesh.py.
-        const float T=Long?((I+.56f)/Capacity):(.049f+.86f*I/(Capacity-1));
+        const float T=(I+1.05f)/(FogStore::RifleSize+1);
         const float Z=5.86f-19.92f*T+.43f*T*T;
-        const float Shift=Long?FMath::Max(0.f,1.f-Z):0.f;
+        const float Shift=FMath::Max(0.f,1.f-Z);
         const float Lateral=.08f*T+1.91f*T*T+.011f*Shift*Shift;
         const float A=X0+(FogSection::FeedX-MinX-Z+.38f*Shift)*Unit;
-        const float B=Y0+(MaxZ-Mid-Lateral)*Unit;
-        const float Angle=-.20f*T;
-        const float Sn=FMath::Sin(Angle),Cs=FMath::Cos(Angle);
-        const int32 FamilyHere=Unseat(Shell,Order);
-        if(FamilyHere!=INDEX_NONE)
-        {
-            const float DX=(CursorPos.X-A)/Unit,DY=(CursorPos.Y-B)/Unit;
-            if(Inspect&&I<Loaded&&FMath::Abs(Cs*DX+Sn*DY)<.73f&&FMath::Abs(Cs*DY-Sn*DX)<3.18f)Hover=I;
-            Stamp(FogSection::StackX(FamilyHere)-.76f,FogSection::StackZ+3.36f,A-.76f*Unit,B-3.36f*Unit,
-                1.52f,6.72f,FMath::RadiansToDegrees(Angle));
-            if(Inspect&&(Hover==I||I==0))
-                Panel(A-Unit*(Sn*3.57f+.46f),B+Cs*3.57f*Unit,Unit*.92f,Hover==I?3.f:1.5f,Hover==I?Ivory:Brass);
-        }
-        else
-        {
-            const FLinearColor Trace(.16f,.193f,.175f,.74f);
-            auto Dash=[&](float U,float V,float R,float S)
-            {
-                Ink(A+(U*Cs-V*Sn)*Unit,B+(U*Sn+V*Cs)*Unit,A+(R*Cs-S*Sn)*Unit,B+(R*Sn+S*Cs)*Unit,Trace);
-            };
-            for(float Sign:{-1.f,1.f})
-            {
-                const float D=.49f*Sign;
-                Dash(0,-2.67f,.57f*D,-1.90f);
-                Dash(.60f*D,-1.51f,D,-.89f);
-                Dash(D,-.43f,D,.37f);
-                Dash(D,.85f,D,1.57f);
-                Dash(D,2.05f,D,2.77f);
-            }
-            Dash(-.49f,2.77f,.49f,2.77f);
-        }
+        const float B=Y0+(MaxZ-Mid-Lateral+(Bank?-.27f:.15f))*Unit;
+        Stamp(FogSection::StackX(Family)-.76f,FogSection::StackZ+3.36f,A-.76f*Unit,B-3.36f*Unit,
+              1.52f,6.72f,FMath::RadiansToDegrees(-.20f*T));
     }
-    return Hover;
 }
 
 void ARidgeHUD::BuildDisplays()

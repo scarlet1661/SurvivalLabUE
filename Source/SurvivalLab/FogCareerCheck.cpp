@@ -157,7 +157,7 @@ void ARidgeController::CareerBench()
             for(int I=0;I<2;++I)
             {
                 auto* Save=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(I),0));
-                Require(Save&&Save->Format==10&&Save->Ledger.Placed()&&Save->Ledger.Revision==9-I&&Save->Stamp==Save->Ledger.Key(),
+                Require(Save&&Save->Format==11&&Save->Ledger.Placed()&&Save->Ledger.Revision==9-I&&Save->Stamp==Save->Ledger.Key(),
                     FString::Printf(TEXT("reopen v5 ledger slot %d with valid content and checksum"),I));
             }
             EndBench();return;

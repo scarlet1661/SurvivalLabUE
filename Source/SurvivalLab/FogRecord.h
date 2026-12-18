@@ -100,8 +100,8 @@ struct FFogLoadout
     UPROPERTY(SaveGame) TArray<FFogTile> Pockets;
     UPROPERTY(SaveGame) int32 Hand=-2;
     UPROPERTY(SaveGame) int32 Back=-2;
-    UPROPERTY(SaveGame) int32 HandLayers=0;
-    UPROPERTY(SaveGame) int32 BackLayers=0;
+    UPROPERTY(SaveGame) int64 HandLayers=0;
+    UPROPERTY(SaveGame) int64 BackLayers=0;
     UPROPERTY(SaveGame) bool bSecondActive=false;
     int32 Count(int32 K)const;
     int32 Num()const{return Gear.Num()+Pockets.Num()+int32(Hand>=0)+int32(Back>=0);}
@@ -152,7 +152,7 @@ struct FFogLedger
     bool LastPart(int32 K)const;
     FFogLedger(){Stock.Init(0,Fog::Slots);Completed.Init(0,Fog::Guilds);Modules.Init(0,Fog::Devices);Equipment.Init(0,FogStore::Parts-FogStore::Gear);Parts.Init(0,FogStore::Plates-FogStore::Parts);Supplies.Init(0,FogStore::Owned-FogStore::Plates);}
     int32 Standing()const;
-    int32 SaveFormat()const{return 10;}
+    int32 SaveFormat()const{return 11;}
     FString V5Key()const;
     bool HasPiece(int32 K,const FFogSpec& State)const;
     bool Withdraw(int32 K,const FFogSpec& State=FFogSpec{});
@@ -175,7 +175,7 @@ struct FFogLedger
     int32 SparePatch()const{return LineRuns>=3?1:0;}
     FString OldKey()const;
     bool Valid()const;
-    FString Key(int32 Version=10)const;
+    FString Key(int32 Version=11)const;
     int32 Value()const;
     int32 Quantity()const;
 };
@@ -303,8 +303,9 @@ struct FFogMagPass
 {
     // Before stow this is a reservation. After draw Source is in hand and
     // cannot be taken from the rig a second time.
-    TArray<int32> Stock,Cells,Layers;
-    int32 OldLayers=0,NewLayers=0;
+    TArray<int32> Stock,Cells;
+    TArray<int64> Layers;
+    int64 OldLayers=0,NewLayers=0;
     int32 Was=-1,Source=-1,Take=-1,FromCell=-1,SpareCell=-1;
     bool bLoan=false,bStored=false,bInPouch=false,bDrawn=false,bSeated=false;
     bool KeepsOld()const{return Was>=0&&!bLoan;}
@@ -385,7 +386,7 @@ struct FFogRunner
     TArray<FFogSpec> Unissued;
     bool bMagazine=false,bLoanMagazine=false;
     int32 OtherMagazine=INDEX_NONE;
-    int32 LoadedLayers=0,OtherLayers=0;
+    int64 LoadedLayers=0,OtherLayers=0;
     bool bOtherLoan=false;
     void SwapPrimaries();
     void LoadOther();
@@ -573,7 +574,7 @@ public:
     void RefreshClaims(int32 Preferred=INDEX_NONE);
     bool ChangeAmmo(const FFogTile& Object,bool bFromPocket,bool bStrip,int32 Preferred=INDEX_NONE);
     bool TransferRounds(const FFogTile* Object,bool bFromPocket,bool bStrip,int32 Preferred,
-        const FFogTile* ExactPacket=nullptr,bool FromQuick=false,int32 Limit=FogStore::WideSize);
+        const FFogTile* ExactPacket=nullptr,bool FromQuick=false,int32 Limit=FogStore::RifleSize);
     FFogPacking DeskPack;
     FFogTile DeskTarget;
     int32 DeskRevision=INDEX_NONE;

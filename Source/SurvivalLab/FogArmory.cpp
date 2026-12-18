@@ -64,7 +64,7 @@ void FFogLedger::GrantStock()
 {
     using namespace FogStore;
     for(int I:{Primary,Pack,Vest,Rig,Safe})++Equipment[Kind(I,1)-Gear];
-    Equipment[Full-Gear]=3;Equipment[Box-Gear]=2;
+    Units(RifleFull)=3;Equipment[Box-Gear]=2;
     Arrange();
 }
 FString FFogLedger::V5Key()const
@@ -93,7 +93,7 @@ bool UFogVoyage::CanBorrow()const
     int Need=(BestRank(Primary)?0:Price(Primary))+(BestRank(Pack)?0:Price(Pack));
     bool Magazine=false,Supply=false;
     for(int K=Mag;K<Owned;++K)if((IsMag(K)||IsBox(K))&&Ledger.Count(K)){Magazine|=IsMag(K);Supply|=Rounds(K)>0;}
-    Need+=!Magazine?(Supply?ShopCost(Mag):ShopCost(Full)):!Supply?ShopCost(Box):0;
+    Need+=!Magazine?(Supply?ShopCost(RifleMag):ShopCost(RifleFull)):!Supply?ShopCost(Box):0;
     return Ledger.Credits<Need;
 }
 bool UFogVoyage::Borrow()
@@ -183,14 +183,14 @@ bool UFogVoyage::ChooseSet()
     if(IsMag(Ledger.Wearing.Hand))Available.Emplace(Ledger.Wearing.Hand,INDEX_NONE,false,FFogSpec::Magazine(Ledger.Wearing.HandLayers));
     if(IsMag(Ledger.Wearing.Back))Available.Emplace(Ledger.Wearing.Back,INDEX_NONE,false,FFogSpec::Magazine(Ledger.Wearing.BackLayers));
     Available.Append(Ledger.WaitingDetails);
-    for(int Count=WideSize;Count>0;--Count)for(const int Capacity:{12,WideSize})for(int Type=0;Type<Families;++Type)
+    for(int Count=RifleSize;Count>0;--Count)for(const int Capacity:{RifleSize,WideSize,12})for(int Type=0;Type<Families;++Type)
     {
         if(Count>Capacity)continue;
         const int K=Supply(Type,Count,false,Capacity);
         for(int N=Ledger.Count(K);N>0&&Chosen.Used()+2<=Limit&&Chosen.Pouches.Num()<FMath::Min(2,DeepPockets(Chosen.Rank[Rig]));--N)
         {
             const int Index=Available.IndexOfByPredicate([K](const auto& T){return T.Kind==K;});
-            const int Layers=Index<0?0:Available[Index].State.Layers;
+            const int64 Layers=Index<0?0:Available[Index].State.Layers;
             if(!Chosen.PutPocket(K,INDEX_NONE,Layers))break;
             if(Index>=0)Available.RemoveAt(Index);
         }

@@ -14,7 +14,7 @@ namespace
         return FVector(19.1-.018*Across*Across,Across,Rank==3?-4.9:-1.6);
     }
 
-    void Mount(FFogRunner& W,int KindId,bool Loan,int RoundOrder=0)
+    void Mount(FFogRunner& W,int KindId,bool Loan,int64 RoundOrder=0)
     {
         W.bMagazine=FogStore::IsMag(KindId);
         W.bLoanMagazine=W.bMagazine&&Loan;
@@ -73,7 +73,7 @@ void AFogRun::RestoreSwap(FFogRunner& W)
         if(Pass.Take>=0)
         {
             const int Held=W.Activity==EFogActivity::PackRounds?W.Pressing.Mag.Kind:Pass.Source;
-            const int RoundOrder=W.Activity==EFogActivity::PackRounds?W.Pressing.Mag.State.Layers:Pass.NewLayers;
+            const int64 RoundOrder=W.Activity==EFogActivity::PackRounds?W.Pressing.Mag.State.Layers:Pass.NewLayers;
             if(Pass.KeepsOld())
             {
                 W.Worn.Pouches[Pass.Take]=Held;W.Worn.SetLayers(Pass.Take,RoundOrder);

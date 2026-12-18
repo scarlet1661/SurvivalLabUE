@@ -54,7 +54,7 @@ void ARidgeController::CabinBench()
         auto* Session=Fog();
         if(!Session||!Session->bReady||Session->R().Runners.IsEmpty()){if(Overall>20.f)Check(false,TEXT("raid entry after deck"));return;}
         const auto& W=Session->Player();
-        if(!Check(W.bEquipped&&W.Charge==12&&W.Worn.Assigned(FogStore::Box)==1&&W.Condition.Food>98&&
+        if(!Check(W.bEquipped&&W.Charge==30&&W.Worn.Assigned(FogStore::Box)==1&&W.Condition.Food>98&&
            W.Condition.Sim.S.Water>98&&!V->Round.bPractice,TEXT("same actor in live raid receives one ration and one ammo packet with chosen rifle")))return;
         EndBench();return;
     }
@@ -108,7 +108,7 @@ void ARidgeController::CabinBench()
                 LockerSave.ShortA==1&&LockerSave.ShortA2==1&&LockerSave.ShortB1==1,
                 TEXT("A and B hold distinct long weapons, variant parts and mixed drawers"))&&
             Check(LockerSave.Wardrobe.Contains(FFogTile{Jacket,1,false,Scuffed})&&L.HasPiece(Jacket,FFogSpec{})&&
-                !L.HasPiece(Jacket,Scuffed)&&LockerSave.Showcase.Num()==1&&LockerSave.Locker.Num()==1&&Contraband(LockerSave)==12,
+                !L.HasPiece(Jacket,Scuffed)&&LockerSave.Showcase.Num()==1&&LockerSave.Locker.Num()==1&&Contraband(LockerSave)==30,
                 TEXT("plate damage, one plain duplicate, magazine and display survive exactly once"))&&
             Check(Room->ExhibitRevision==L.Revision&&Room->Exhibits.Num()>=12,TEXT("cabin uses the actual occupied mounts on load"));
     };
@@ -126,13 +126,13 @@ void ARidgeController::CabinBench()
     if(Reading&&Stage==73)
     {
         if(Elapsed<.92f)return;
-        if(!Check(Fog()&&Fog()->Sighting()&&Fog()->Player().Charge==12&&Ch->TrialKit&&
+        if(!Check(Fog()&&Fog()->Sighting()&&Fog()->Player().Charge==30&&Ch->TrialKit&&
             Ch->Pack()!=Ch->Record()->Pack.Get(),TEXT("second entrance borrows a clean, detached kit")))return;
         Hotkey(EKeys::J);Advance();return;
     }
     if(Reading&&Stage==74)
     {
-        if(!Check(Fog()->Player().Charge==11,TEXT("second visit can fire immediately")))return;
+        if(!Check(Fog()->Player().Charge==29,TEXT("second visit can fire immediately")))return;
         Hotkey(EKeys::R);Advance();return;
     }
     if(Reading&&Stage==75)
@@ -149,14 +149,14 @@ void ARidgeController::CabinBench()
     {
         if(Elapsed<.72f)return;
         if(!Check(!InFog()&&!Fog()&&Room->Inside()&&V->Selected.Rank[FogStore::Primary]==1&&
-            V->Selected.Assigned(FogStore::Full)==1&&L.Count(FogStore::Full)==2&&
+            V->Selected.Assigned(FogStore::RifleFull)==1&&L.Count(FogStore::RifleFull)==2&&
             V->Selected.Details[FogStore::OtherPrimary]==Built&&V->Selected.PlannedMagazine(FogStore::OtherPrimary)==INDEX_NONE&&
             L.Revision==V->Expected&&L.Expeditions==0&&L.Credits==1990&&LockerSave.Fed==1&&
             LockerSave.Issued==0&&!V->Round.bStarted,TEXT("gunnery deck exit returns to same chamber, no borrowed ammo retained or personal ammo used")))return;
         Hotkey(EKeys::Escape);
         V->Phase=200;
         Hotkey(EKeys::Enter);
-        if(!Check(bChangingWorld&&L.Expeditions==1&&!LockerSave.Fed&&L.Count(FogStore::Full)==1&&L.Count(FogStore::Box)==2&&
+        if(!Check(bChangingWorld&&L.Expeditions==1&&!LockerSave.Fed&&L.Count(FogStore::RifleFull)==1&&L.Count(FogStore::Box)==2&&
             V->Round.bMessMeal&&V->Round.Fitted.Assigned(FogStore::Box)==1,TEXT("one standard pack on departure, no warehouse subtraction or meal replay")))return;
         return;
     }
@@ -170,7 +170,7 @@ void ARidgeController::CabinBench()
         if(Stage==60)
         {
             if(Elapsed<1.1f)return;
-            if(!Check(InFog()&&Move->IsMovingOnGround()&&W.bEquipped&&W.Charge==12&&W.Body.Get()==Ch&&
+            if(!Check(InFog()&&Move->IsMovingOnGround()&&W.bEquipped&&W.Charge==30&&W.Body.Get()==Ch&&
                 W.Worn.Details[0]==V->Selected.Details[0]&&!Ch->bRangeSafe&&Range->LaneClear()&&Ch->Pose.Carry>.95f,
                 TEXT("field hands, loadout and sights on a walkable shooting lane")))return;
             if(Mixing&&!Check(!IsValid(Room->EngineBed)&&!IsValid(Room->SeaBed)&&!IsValid(Ch->AmbientLoop)&&
@@ -205,7 +205,7 @@ void ARidgeController::CabinBench()
                     ++Crew;
             if(!Check(Crew==2,TEXT("both crewmates have visible fully bound player meshes")))return;
             if(!Check(!Range->LaneClear()&&Ch->bRangeSafe&&!Ch->bClose&&Ch->Pose.Crowded>.9f&&
-                !Range->R().Sent&&W.Charge==12,TEXT("lowered carry and fire interlock looking at the other crew")))return;
+                !Range->R().Sent&&W.Charge==30,TEXT("lowered carry and fire interlock looking at the other crew")))return;
             Shot(TEXT("cabin-safety"));Advance();return;
         }
         if(Stage==63)
@@ -222,7 +222,7 @@ void ARidgeController::CabinBench()
         if(Stage==65)
         {
             if(Elapsed<.24f)return;
-            if(!Check(Range->R().Sent==1&&Range->R().Hits==1&&W.Charge==11,TEXT("real projectile hit the swinging plate from the rifle")))return;
+            if(!Check(Range->R().Sent==1&&Range->R().Hits==1&&W.Charge==29,TEXT("real projectile hit the swinging plate from the rifle")))return;
             KeyUp(EKeys::RightMouseButton);Hotkey(EKeys::R);
             if(!Check(W.Activity==EFogActivity::Charge,TEXT("uses production reload state")))return;
             Advance();return;
@@ -230,7 +230,7 @@ void ARidgeController::CabinBench()
         if(Stage==66)
         {
             if(Elapsed<3.6f)return;
-            if(!Check(W.Charge==12&&W.Activity==EFogActivity::None&&W.Worn.Assigned(FogStore::Supply(0,11))==1,
+            if(!Check(W.Charge==30&&W.Activity==EFogActivity::None&&W.Worn.Assigned(FogStore::Rifle(0,29))==1,
                 TEXT("training magazine exchanged, partial returned to pocket")))return;
             Hotkey(EKeys::Tab);
             if(!Check(Page==EFogPage::Inventory,TEXT("field inventory also usable in trial")))return;
@@ -240,7 +240,7 @@ void ARidgeController::CabinBench()
         if(Stage==67)
         {
             if(Elapsed<1.7f)return;
-            if(!Check(W.Worn.Details[0]==Built&&W.OtherMagazine==FogStore::Full&&W.Charge==12&&W.bMagazine&&
+            if(!Check(W.Worn.Details[0]==Built&&W.OtherMagazine==FogStore::RifleFull&&W.Charge==30&&W.bMagazine&&
                 W.Activity==EFogActivity::None,TEXT("the second rifle has its own training magazine and sight")))return;
             SetControlRotation((Origin+FVector(2500,0,150)-Ch->FieldEye()).Rotation());
             Key(EKeys::RightMouseButton);Advance();return;
@@ -255,14 +255,14 @@ void ARidgeController::CabinBench()
         if(Stage==69)
         {
             if(Elapsed<.35f)return;
-            if(!Check(Range->R().Sent==2&&Range->R().Hits==2&&W.Charge==11,TEXT("second build hits the 25 m plate")))return;
+            if(!Check(Range->R().Sent==2&&Range->R().Hits==2&&W.Charge==29,TEXT("second build hits the 25 m plate")))return;
             SetControlRotation((Origin+FVector(5000,210,150)-Ch->FieldEye()).Rotation());
             Advance();return;
         }
         if(Stage==71)
         {
             if(Elapsed<.35f)return;
-            if(!Check(Range->R().Sent==3&&Range->R().Hits==3&&W.Charge==10&&W.OtherMagazine==FogStore::Full,
+            if(!Check(Range->R().Sent==3&&Range->R().Hits==3&&W.Charge==28&&W.OtherMagazine==FogStore::RifleFull,
                 TEXT("50 m lane stays clear of the middle stand and the other rifle is unchanged")))return;
             KeyUp(EKeys::RightMouseButton);
             Hotkey(EKeys::Escape);
@@ -284,7 +284,7 @@ void ARidgeController::CabinBench()
         auto Stock=Items(L,RackA);
         const auto* Rifle=Stock.FindByPredicate([&](const auto& T){return T.Kind==Gun&&T.Cell==0;});
         if(!Check(Rifle&&Transfer(*V,{L.Revision,RackA,Depot,*Rifle,-1,false})&&
-            V->Choose(FogStore::Primary,1)&&V->AddSupply(FogStore::Full),TEXT("withdraw displayed A1, fit a weapon and one magazine")))return;
+            V->Choose(FogStore::Primary,1)&&V->AddSupply(FogStore::RifleFull),TEXT("withdraw displayed A1, fit a weapon and one magazine")))return;
         const auto SecondStock=Items(L,RackB);
         const auto* Second=SecondStock.FindByPredicate([&](const auto& T){return T.Kind==Gun&&T.State==Built;});
         if(!Check(Second&&Transfer(*V,{L.Revision,RackB,Depot,*Second,-1,false}),TEXT("withdraw the separate optic build")))return;
@@ -567,7 +567,7 @@ void ARidgeController::CabinBench()
         for(int I=0;I<7;++I)Hotkey(EKeys::Down);
         auto* HUD=Cast<ARidgeHUD>(GetHUD());
         if(!Check(HUD&&Room->DrawerTop==65,TEXT("scroll stops at row eighty")))return;
-        const auto* Found=L.Shelves.FindByPredicate([](const FFogTile& T){return T.Kind==FogStore::Full&&!T.bTurned;});
+        const auto* Found=L.Shelves.FindByPredicate([](const FFogTile& T){return T.Kind==FogStore::RifleFull&&!T.bTurned;});
         if(!Check(Found!=nullptr,TEXT("upright two-cell magazine available for input exercise")))return;
         const auto Saved=*Found;
         const auto Origin=FVector2D((HUD->Width-1272)*.5,(HUD->Height-714)*.5);
@@ -589,14 +589,14 @@ void ARidgeController::CabinBench()
         Pointer(false,AtEnd);
         if(!Check(LockerSave.Locker.Num()==0&&L.Revision==Before,TEXT("rotated magazine crossing the last column is refused")))return;
         Pointer(true,From);Pointer(false,AtEnd);
-        if(!Check(LockerSave.Locker.Contains(FFogTile{FogStore::Full,1263,false})&&L.Revision==Before+1&&
-            L.Count(FogStore::Full)==2,TEXT("drag to last two cells; both cells belong to one item")))return;
+        if(!Check(LockerSave.Locker.Contains(FFogTile{FogStore::RifleFull,1263,false})&&L.Revision==Before+1&&
+            L.Count(FogStore::RifleFull)==2,TEXT("drag to last two cells; both cells belong to one item")))return;
         if(!Check(!Transfer(*V,{Before,Depot,Locker,Saved,0,false})&&L.Revision==Before+1,TEXT("duplicate release rejected on the prior revision")))return;
         const auto Copy=L;
         auto Draw=Copy;
         ++Draw.Expeditions;
-        if(!Check(Inspect(Draw,L.Expeditions,0)&&Draw.Credits==L.Credits-36&&
-            !Inspect(Draw,L.Expeditions,0)&&Draw.Credits==L.Credits-36,TEXT("inspection charged only once on this deployment")))return;
+        if(!Check(Inspect(Draw,L.Expeditions,0)&&Draw.Credits==L.Credits-72&&
+            !Inspect(Draw,L.Expeditions,0)&&Draw.Credits==L.Credits-72,TEXT("inspection charged only once on this deployment")))return;
         Draw=Copy;++Draw.Expeditions;
         if(!Check(Inspect(Draw,L.Expeditions,3)&&Draw.Credits==L.Credits&&Draw.Cabin.LastFine==0,TEXT("passed inspection does not charge")))return;
         Pointer(true,AtEnd);Pointer(false,AtEnd);
@@ -724,7 +724,7 @@ void ARidgeController::CabinBench()
         if(!Check(Room->ValveTarget()==3,TEXT("return at numbered hatch")))return;
         Hotkey(EKeys::F);
         if(!Check(Room->DeckShift<0&&LockerSave.Shifts==1&&L.Credits==1990&&!LockerSave.Cards&&!Room->SettleShift()&&
-            L.Expeditions==0&&L.Credits==1990&&L.Count(FogStore::Full)==2,TEXT("one receipt, no rare rewards, no double payout or expedition loss")))return;
+            L.Expeditions==0&&L.Credits==1990&&L.Count(FogStore::RifleFull)==2,TEXT("one receipt, no rare rewards, no double payout or expedition loss")))return;
         Hotkey(EKeys::Escape);Hotkey(EKeys::Enter);
         if(!Check(!bChangingWorld&&Room->Panel==ECabinPage::Smith,TEXT("action desk routes unregistered deployment to the gun desk")))return;
         Shot(TEXT("cabin-issue"));Advance();return;

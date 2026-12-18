@@ -39,12 +39,12 @@ void ARidgeController::LineBench()
             if(V->Phase==0)
             {
                 if(!Check(L.Revision==6&&L.Returns==3&&L.Expeditions==3&&L.LineRuns==3&&L.Credits==10270&&
-                    L.SaveFormat()==10&&L.Placed()&&L.BonusSpace()==2&&L.SparePatch()==1&&L.Quantity()==0,
+                    L.SaveFormat()==11&&L.Placed()&&L.BonusSpace()==2&&L.SparePatch()==1&&L.Quantity()==0,
                     TEXT("second process loads all three legs, unlocks and 10270 CR")))return;
                 for(int I=0;I<2;++I)
                 {
                     auto* Save=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(I),0));
-                    if(!Check(Save&&Save->Format==10&&Save->Ledger.Placed()&&Save->Ledger.Key()==Save->Stamp&&
+                    if(!Check(Save&&Save->Format==11&&Save->Ledger.Placed()&&Save->Ledger.Key()==Save->Stamp&&
                         Save->Ledger.Revision>=5&&Save->Ledger.Revision<=6,TEXT("both version 4 slots readable and authenticated")))return;
                 }
                 V->Phase=1;Tap(EKeys::G);Tap(EKeys::Enter);Advance();return;

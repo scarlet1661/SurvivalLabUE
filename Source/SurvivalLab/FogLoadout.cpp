@@ -42,7 +42,7 @@ FString FFogLoadout::Digest()const
     {
         Result+=FString::Printf(TEXT("|%d,%d,%d"),T.Kind,T.Cell,int32(T.bTurned))+T.State.Digest();
     };
-    if(HandLayers||BackLayers)Result+=FString::Printf(TEXT("|mix:%d:%d"),HandLayers,BackLayers);
+    if(HandLayers||BackLayers)Result+=FString::Printf(TEXT("|mix:%lld:%lld"),HandLayers,BackLayers);
     for(const auto& T:Gear)Add(T);
     Result+=TEXT("|quick");
     for(const auto& T:Pockets)Add(T);
@@ -386,13 +386,13 @@ bool UFogVoyage::TransferRounds(const FFogTile* Object,bool bFromPocket,bool bSt
     if(ExactPacket&&(bStrip||!Object||!CanTopUp(Object->Kind,ExactPacket->Kind)||PacketIndex<0||
         Limit<=0||Limit>Rounds(ExactPacket->Kind)||Limit>ClipSize(Object->Kind)-Rounds(Object->Kind)))return false;
 
-    struct FParcel {int K,Shelf,Slot,Layers,Original;};
+    struct FParcel {int K,Shelf,Slot;int64 Layers;int Original;};
     constexpr int HandSlot=-2,BackSlot=-3;
     TArray<FParcel> Items;
     // Before the first return the selected items still have a physical
     // shelf record. Assign each such record to exactly one quick slot.
     auto Temp=FitClaims;
-    auto AddPhysical=[&](int K,int Slot,int Layers)
+    auto AddPhysical=[&](int K,int Slot,int64 Layers)
     {
         if(!IsMag(K)&&!IsBox(K))return true;
         int Row=INDEX_NONE;
@@ -461,7 +461,7 @@ bool UFogVoyage::TransferRounds(const FFogTile* Object,bool bFromPocket,bool bSt
                     if(!CanTopUp(M.K,B.K)||(Target&&IsBox(Target->Original)&&Target!=&B))continue;
                     if(Preferred>=0&&Family(B.K)!=Preferred)continue;
                     if(!Pass&&Preferred<0&&Rounds(M.K)&&Family(B.K)!=Family(M.K))continue;
-                    Count+=Feed(M.K,M.Layers,B.K,ExactPacket?Limit-Count:WideSize);
+                    Count+=Feed(M.K,M.Layers,B.K,ExactPacket?Limit-Count:RifleSize);
                     if(Target&&IsBox(Target->Original)&&Count)break;
                 }
                 if(Target&&IsBox(Target->Original)&&Count)break;

@@ -103,7 +103,7 @@ bool ARidgeController::ServiceKey(FKey Op)
         if(Page==EFogPage::Warehouse&&V->Ledger.Shelves.IsValidIndex(Choice))
         {Item=V->Ledger.Shelves[Choice].Kind;Tile=Choice;}
         if(Page==EFogPage::Market||Page==EFogPage::Bench)
-            Item=Choice<Slots?Kind(Choice,1):Full;
+            Item=Choice<Slots?Kind(Choice,1):RifleFull;
         OpenService(Item,Tile);return true;
     }
     if(Op==EKeys::L||Op==EKeys::Escape||Op==EKeys::Tab||Op==EKeys::RightMouseButton)
@@ -170,7 +170,7 @@ bool ARidgeController::ServiceKey(FKey Op)
     const int Slot=G==2&&bOtherService?OtherPrimary:FogService::ItemForPage(G);
     const int Fitted=bSightPage?LensKind(C):Fitting(ServiceMount,C);
     const int Piece=G==0?PlateKind(C+1):G==1?Kind(Helmet,C+1):G==2?(C?Fitted:Kind(Primary,1)):
-        Supply(C,12);
+        Rifle(C);
     const bool Apply=Op==EKeys::Enter,Remove=Op==EKeys::X;
     bool Changed=false;
     ServiceNote.Reset();V->Report.Reset();
@@ -245,7 +245,7 @@ bool ARidgeController::ServiceKey(FKey Op)
         {
             if(Op==EKeys::I)Changed=V->Refill(C);
             if(Op==EKeys::T)Changed=V->Buy(Supply(C,12,true));
-            if(Op==EKeys::O)Changed=V->Buy(Mag);
+            if(Op==EKeys::O)Changed=V->Buy(RifleMag);
             if(Apply||Op==EKeys::G)
             {
                 const bool Loose=Op==EKeys::G;
@@ -282,7 +282,7 @@ bool ARidgeController::ServiceKey(FKey Op)
                             for(auto& It:Fit.PocketGrid().Tiles)Anchors.Add(It.Cell);
                         }
                         if(Anchors.Num()!=Rack.Num()){ServiceNote=TEXT("快取格位异常，已取消。");return true;}
-                        const int RoundOrder=Fit.LayersAt(0);
+                        const int64 RoundOrder=Fit.LayersAt(0);
                     Fit.SetLayers(0,Fit.LayersAt(Index));Fit.SetLayers(Index,RoundOrder);
                     Rack.Swap(0,Index);Anchors.Swap(0,Index);
                     }

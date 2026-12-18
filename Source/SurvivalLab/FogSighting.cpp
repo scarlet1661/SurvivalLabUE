@@ -152,7 +152,7 @@ bool AFogRun::EnterSighting(ARidgeController* PC)
         if(!Trial.Fitted.Rank[Mount])continue;
         int& Cartridge=Mount==FogStore::Primary?Trial.Fitted.MainShell:Trial.Fitted.ReserveShell;
         const int Plan=V->Selected.PlannedMagazine(Mount);
-        const int Capacity=FogStore::ClipSize(Plan);
+        const int Capacity=FogStore::IsMag(Plan)?FogStore::ClipSize(Plan):FogStore::RifleSize;
         Cartridge=FogStore::Supply(FogStore::Family(Plan),Capacity,false,Capacity);
         (Mount==FogStore::Primary?Trial.Fitted.MainLayers:Trial.Fitted.ReserveLayers)=0;
     }

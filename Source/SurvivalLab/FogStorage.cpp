@@ -46,7 +46,7 @@ namespace FogStore
         }
         if(IsLens(Id))return Id==Lenses?.21f:.43f;
         if(IsPlate(Id))return 1.1f+.45f*(Id-Plates);
-        if(IsMag(Id))return (IsWide(Id)?.31f:.19f)+.014f*Rounds(Id);
+        if(IsMag(Id))return (LongShell(Id)?.31f:.19f)+.014f*Rounds(Id);
         if(IsBox(Id))return .014f*Rounds(Id);
         if(Id==Belt)return URidgePack::Mass(ERidgeItem::Scanner);
         return Id==Mail?1.4f:Id==Echo?.7f:0.f;
@@ -82,7 +82,7 @@ namespace FogStore
         if(IsGear(Id))return OutfitModel(SlotOf(Id),GradeOf(Id));
         if(IsPart(Id))return 43+Id-Parts;
         if(IsFitting(Id))return 83+Id-Fittings;
-        if(IsMag(Id))return IsWide(Id)?91:22;
+        if(IsMag(Id))return LongShell(Id)?91:22;
         if(IsCast(Id))return 108+Id-Wake;
         if(IsCare(Id))return Product(Id).Model;
         if(IsSidearm(Id))return 94+Id-Sidearms;
@@ -160,7 +160,9 @@ namespace FogStore
             return PriceTag[Id-Fittings];
         }
         if(IsCare(Id))return Id==CareTonic?0:Product(Id).Cost;
-        if(Id==Mag)return 70;
+        if(Id==RifleMag)return 105;
+    if(Id==RifleFull)return ShopCost(RifleMag)+(Series(0).Price*RifleSize+11)/12;
+    if(Id==Mag)return 70;
         if(Id==WideMag)return 215;
         if(IsLens(Id))return Id==Lenses?380:860;
         if(IsPlate(Id))return Id==Plates?245:Id==Plates+1?660:0;
@@ -186,7 +188,7 @@ namespace FogStore
         if(IsLens(Id))return Id==Lenses?140:310;
         if(IsPlate(Id))return Id==Plates?90:Id==Plates+1?240:430;
         const int Per=Family(Id)==1?10:Family(Id)==2?7:4;
-        return IsMag(Id)?(IsWide(Id)?72:24)+Per*Rounds(Id):IsBox(Id)?Per*Rounds(Id):0;
+        return IsMag(Id)?(LongShell(Id)?72:24)+Per*Rounds(Id):IsBox(Id)?Per*Rounds(Id):0;
     }
     const FPattern& Pattern(int32 Slot,int32 To)
     {

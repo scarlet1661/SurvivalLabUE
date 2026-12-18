@@ -326,7 +326,7 @@ void ARidgeController::ContestBench()
     }
     else if(Stage==8&&Elapsed>1.56f)
     {
-        Require(Me.Charge==12&&Me.Activity==EFogActivity::None,TEXT("recharge finishes"));
+        Require(Me.Charge==30&&Me.Activity==EFogActivity::None,TEXT("recharge finishes"));
         const int32 Start=S.Blocks;
         SetControlRotation(FRotator(-7,0,0));
         MaxZ=Start;Advance();

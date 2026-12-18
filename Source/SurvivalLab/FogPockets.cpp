@@ -2,7 +2,7 @@
 
 namespace
 {
-    FFogTile Vertical(int K,int Cell,int Layers=0)
+    FFogTile Vertical(int K,int Cell,int64 Layers=0)
     {
         return {K,Cell,FogStore::Shape(K).X>1,FFogSpec::Magazine(Layers)};
     }
@@ -84,7 +84,7 @@ bool FFogEquipment::PocketFits(int32 K,int32 Cell,int32 From)const
         FogStore::Area(K)==FogStore::Area(Pouches[At]);
 }
 
-bool FFogEquipment::PutPocket(int32 K,int32 Cell,int32 Layers)
+bool FFogEquipment::PutPocket(int32 K,int32 Cell,int64 Layers)
 {
     using namespace FogStore;
     if(!PocketItem(K)||!ValidLayers(K,Layers))return false;

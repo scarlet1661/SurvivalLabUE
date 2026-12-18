@@ -59,7 +59,7 @@ void ARidgeController::FallenBench()
         if(!Check(!S.bAway&&Supply&&Crate&&Supply->bRelocated&&Crate->CaseWall.IsValid()&&
             Supply->Position.Equals(Trip->Sample,.2)&&Crate->GetActorLocation().Equals(Supply->Position,.3)&&
             Crate->CaseWall->GetActorLocation().Equals(Trip->Sample+FVector(0,0,33),.4)&&
-            Supply->StockCount(Full)==1&&Supply->bSearched&&Supply->ClaimedBy<0,
+            Supply->StockCount(RifleFull)==1&&Supply->bSearched&&Supply->ClaimedBy<0,
             TEXT("F6 restores changed box, collision and actual cargo together")))return;
         if(!Check(Wear&&Fallen&&Fallen->Rest&&Fallen->GetActorLocation().Equals(Wear->Position,.3)&&
             FVector::Dist2D(Fallen->Rest->GetSocketLocation(TEXT("Pelvis")),Wear->Position)<3.&&
@@ -340,13 +340,13 @@ void ARidgeController::FallenBench()
     }
     if(Stage==760)
     {
-        const int I=H->SearchItems.IndexOfByPredicate([](const auto& T){return T.Kind==Full&&T.Cell==14;});
-        KitPeak=Algo::Count(W.Spares,Full);
+        const int I=H->SearchItems.IndexOfByPredicate([](const auto& T){return T.Kind==RifleFull&&T.Cell==14;});
+        KitPeak=Algo::Count(W.Spares,RifleFull);
         if(Check(I>=0&&ContextInput(Spot(I),EKeys::RightMouseButton),TEXT("open actual right button over the remaining supply magazine")))Advance();return;
     }
     if(Stage==761)
     {
-        if(!Check(Menu.Place==EFogItemPlace::Cache&&Menu.Tile.Kind==Full&&Menu.Tile.Cell==14&&Menu.Container==0&&
+        if(!Check(Menu.Place==EFogItemPlace::Cache&&Menu.Tile.Kind==RifleFull&&Menu.Tile.Cell==14&&Menu.Container==0&&
             !Menu.Lines.ContainsByPredicate([](const auto& L){return L.Op==EFogItemOp::Strip;}),
             TEXT("unowned ammunition has a take menu and cannot be unloaded remotely")))return;
         TakeFrame(TEXT("fallen-menu-crate"));
@@ -354,20 +354,20 @@ void ARidgeController::FallenBench()
     }
     if(Stage==762)
     {
-        const int Pick=W.Layout.IndexOfByPredicate([](const auto& T){return T.Kind==Full;});
-        if(!Check(!Menu.Open()&&Pick>=0&&!S.Cache(0)->StockCount(Full)&&Algo::Count(W.Spares,Full)==int(KitPeak)+1&&
+        const int Pick=W.Layout.IndexOfByPredicate([](const auto& T){return T.Kind==RifleFull;});
+        if(!Check(!Menu.Open()&&Pick>=0&&!S.Cache(0)->StockCount(RifleFull)&&Algo::Count(W.Spares,RifleFull)==int(KitPeak)+1&&
                   ContextInput(LeftBag(W.Layout[Pick].Cell),EKeys::RightMouseButton),
             TEXT("newly acquired magazine is in exactly one backpack")))return;
         Advance();return;
     }
     if(Stage==763)
     {
-        if(Check(Menu.Place==EFogItemPlace::Pack&&Menu.Tile.Kind==Full&&UseLine(EFogItemOp::Return),
+        if(Check(Menu.Place==EFogItemPlace::Pack&&Menu.Tile.Kind==RifleFull&&UseLine(EFogItemOp::Return),
             TEXT("return the actual backpack tile through the menu")))Advance();return;
     }
     if(Stage==764)
     {
-        if(Check(S.Cache(0)->StockCount(Full)==1&&Algo::Count(W.Spares,Full)==int(KitPeak)&&!Menu.Open(),
+        if(Check(S.Cache(0)->StockCount(RifleFull)==1&&Algo::Count(W.Spares,RifleFull)==int(KitPeak)&&!Menu.Open(),
             TEXT("context round trip restores counts before dragging the world object")))Advance(769);return;
     }
     if(Stage==14)
@@ -431,18 +431,18 @@ void ARidgeController::FallenBench()
     if(Stage==750)
     {
         if(Elapsed<.38f)return;
-        if(!Check(Run->Near(W)==0&&S.Cache(0)->StockCount(Full)==2,TEXT("fresh supply case with identical magazines")))return;
+        if(!Check(Run->Near(W)==0&&S.Cache(0)->StockCount(RifleFull)==2,TEXT("fresh supply case with identical magazines")))return;
         Tap(EKeys::F);Advance();return;
     }
     auto* Entry=S.Cache(0);
     if(Stage==751||Stage==754)
     {
-        const int Pick=H->SearchItems.IndexOfByPredicate([](const FFogTile& T){return T.Kind==Full;});
+        const int Pick=H->SearchItems.IndexOfByPredicate([](const FFogTile& T){return T.Kind==RifleFull;});
         if(Pick<0&&Elapsed<4.f)return;
         auto Trial=W.Worn;
         if(!Check(Pick>=0&&H->SearchItems[Pick].Cell==6&&W.Activity==EFogActivity::Search&&
-            (Stage==754||Entry->PendingFinds.ContainsByPredicate([](const auto& D){return D.Tile.Kind==Full&&D.Tile.Cell==14;}))&&
-            Trial.PutPocket(Full),Stage==751?TEXT("the second identical magazine is still hidden in cell 14"):TEXT("cell 6 remains the source across later reveals")))return;
+            (Stage==754||Entry->PendingFinds.ContainsByPredicate([](const auto& D){return D.Tile.Kind==RifleFull&&D.Tile.Cell==14;}))&&
+            Trial.PutPocket(RifleFull),Stage==751?TEXT("the second identical magazine is still hidden in cell 14"):TEXT("cell 6 remains the source across later reveals")))return;
         const int At=Trial.PocketCells.Last();
         const auto Source=Spot(Pick),Target=H->PocketSites[At]+FVector2D(.41,.41)*H->QuickSide;
         const FVector2D A=FVector2D(H->Left,H->Top)+Source*H->Scale,B=FVector2D(H->Left,H->Top)+Target*H->Scale;
@@ -452,10 +452,10 @@ void ARidgeController::FallenBench()
             if(Check(ProbePointer(GetWorld(),A,EProbe::Down,A),TEXT("press on first available magazine")))Advance(754);
             return;
         }
-        if(!Check(H->DragSearch==Pick&&SearchPick==Pick&&Choice==Full&&H->SearchCellAt(Source)==6&&
+        if(!Check(H->DragSearch==Pick&&SearchPick==Pick&&Choice==RifleFull&&H->SearchCellAt(Source)==6&&
             H->PocketCellAt(Target)==At&&Entry->Readable(W)&&W.Layout==H->Board.Tiles,
             FString::Printf(TEXT("grab revealed tile %d drag=%d chosen=%d kind=%d/%d cell=%d quick=%d/%d readable=%d layout=%d"),
-                Pick,H->DragSearch,SearchPick,Choice,int(Full),H->SearchCellAt(Source),H->PocketCellAt(Target),At,
+                Pick,H->DragSearch,SearchPick,Choice,int(RifleFull),H->SearchCellAt(Source),H->PocketCellAt(Target),At,
                 int(Entry->Readable(W)),int(W.Layout==H->Board.Tiles))))return;
         if(Check(ProbePointer(GetWorld(),B,EProbe::Move,A)&&ProbePointer(GetWorld(),B,EProbe::Up,A),
             TEXT("release the magazine inside a specific rig pocket")))Advance(755);
@@ -463,10 +463,10 @@ void ARidgeController::FallenBench()
     }
     if(Stage==755)
     {
-        if(!Check(Entry->StockCount(Full)==1&&W.Worn.Pouches.Num()==int(KitMin)+1&&
+        if(!Check(Entry->StockCount(RifleFull)==1&&W.Worn.Pouches.Num()==int(KitMin)+1&&
             W.Activity==EFogActivity::Search&&Page==EFogPage::Transfer,
             FString::Printf(TEXT("take just the visible magazine during search: left=%d pockets=%d/%d action=%d reserve=%d %s"),
-                Entry->StockCount(Full),W.Worn.Pouches.Num(),int(KitMin)+1,int(W.Activity),ReservePick,*Message)))return;
+                Entry->StockCount(RifleFull),W.Worn.Pouches.Num(),int(KitMin)+1,int(W.Activity),ReservePick,*Message)))return;
         Tap(EKeys::G);Advance(752);return;
     }
     if(Stage==752)
@@ -486,8 +486,8 @@ void ARidgeController::FallenBench()
     if(Stage==753)
     {
         if((!Entry->bSearched||H->SearchItems.Num()<5)&&Elapsed<4.f)return;
-        if(!Check(Entry->bSearched&&Entry->StockCount(Full)==1&&H->SearchItems.ContainsByPredicate(
-            [](const FFogTile& T){return T.Kind==Full&&T.Cell==14;})&&
+        if(!Check(Entry->bSearched&&Entry->StockCount(RifleFull)==1&&H->SearchItems.ContainsByPredicate(
+            [](const FFogTile& T){return T.Kind==RifleFull&&T.Cell==14;})&&
             !H->SearchItems.ContainsByPredicate([](const FFogTile& T){return T.Cell==6;}),
             TEXT("after two searches only the magazine that was not taken remains, in its original cell")))return;
         TakeFrame(TEXT("fallen-09-resume"));Advance(760);return;
@@ -582,7 +582,7 @@ void ARidgeController::FallenBench()
         }
         if(Stage==790)
         {
-            if(!Check(!Run->Hauling()&&!Ch->bHauling&&Entry->ClaimedBy<0&&Entry->StockCount(Full)==1&&Entry->bSearched,
+            if(!Check(!Run->Hauling()&&!Ch->bHauling&&Entry->ClaimedBy<0&&Entry->StockCount(RifleFull)==1&&Entry->bSearched,
                 TEXT("key-up keeps the last physical location and same discovered contents")))return;
             const int UnderHand=Run->FindGrip(Grip,Joint);
             const int Ahead=Run->Near(W);

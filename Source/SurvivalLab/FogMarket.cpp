@@ -107,7 +107,7 @@ void ARidgeHUD::Market(ARidgeController* PC)
     else
     {
         const int ItemIds[]={Kind(Primary,1),Kind(Primary,2),Kind(Primary,3),Kind(Pack,1),Kind(Vest,1),
-            Kind(Rig,1),Kind(Helmet,1),Kind(Headset,1),Kind(Mask,1),Kind(Safe,1),Full,FogStore::Box};
+            Kind(Rig,1),Kind(Helmet,1),Kind(Headset,1),Kind(Mask,1),Kind(Safe,1),RifleFull,FogStore::Box};
         const int Cells[]={0,5,30,38,60,63,25,57,80,68,4,24};
         for(int I=0;I<int(UE_ARRAY_COUNT(ItemIds));++I)
             verify(GoodsGrid.Place(FFogTile(ItemIds[I],Cells[I])));
@@ -119,7 +119,7 @@ void ARidgeHUD::Market(ARidgeController* PC)
     const int Shelf=ChooseSale&&L.Shelves.IsValidIndex(PC->OfferRow)?
         Stock.Tiles.IndexOfByKey(L.Shelves[PC->OfferRow]):INDEX_NONE;
     const int Row=PC->Choice;
-    const int ProductId=Medicine?CounterProduct(Row):Row==Slots?Full:Row==Slots+1?FogStore::Box:
+    const int ProductId=Medicine?CounterProduct(Row):Row==Slots?RifleFull:Row==Slots+1?FogStore::Box:
         Kind(FMath::Clamp(Row,0,Slots-1),Row==Primary?FMath::Clamp(PC->CompareTier,1,3):1);
     const int Catalog=Selling?INDEX_NONE:GoodsGrid.Tiles.IndexOfByPredicate([&](const auto& T){return T.Kind==ProductId;});
     const FFogTile* Piece=Selling?(Stock.Tiles.IsValidIndex(Shelf)?&Stock.Tiles[Shelf]:nullptr):

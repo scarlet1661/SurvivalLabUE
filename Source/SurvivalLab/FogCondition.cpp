@@ -56,7 +56,7 @@ namespace FogStore
     {
         if(!Spec.Layers||!IsMag(K))return Resale(K);
         if(!Spec.Valid(K))return 0;
-        int Value=IsWide(K)?72:24;
+        int Value=LongShell(K)?72:24;
         for(int Type=0;Type<Families;++Type)Value+=CountOf(K,Spec.Layers,Type)*Resale(Supply(Type,1,true));
         return Value;
     }
@@ -151,7 +151,7 @@ float FFogSpec::MassDelta()const
 FString FFogSpec::Digest()const
 {
     auto Base=FString::Printf(TEXT("|%d,%d,%d,%d,%d,%d"),Wear,Mod,Front.Rank,Front.Wear,Back.Rank,Back.Wear);
-    if(Layers)Base+=FString::Printf(TEXT(",m%d"),Layers);
+    if(Layers)Base+=FString::Printf(TEXT(",m%lld"),Layers);
     if(Sight)Base+=FString::Printf(TEXT(",s%d"),Sight);
     if(ExtraCode())Base+=FString::Printf(TEXT(",x%d"),ExtraCode());
     return Base;

@@ -251,7 +251,7 @@ void ARidgeController::FogBench()
         else if(Stage==7&&Elapsed>.18f)
         {
             if(!Guard(Me.bHasPack&&Me.bEquipped&&Ch->Pack()->bScanner&&Ch->Pack()->Pieces(ERidgeItem::Scanner)==1&&
-                S.Caches[0].Equipment==0&&Me.Charge==12,TEXT("explicit collection equips each found item once")))return;
+                S.Caches[0].Equipment==0&&Me.Charge==30,TEXT("explicit collection equips each found item once")))return;
             if(!Guard(Me.Cargo.Num()==V->SampleCount&&Ch->Pack()->CargoCells>=2&&Ch->Pack()->CargoKg>=.5,TEXT("individual transfers apply size and mass")))return;
             Press(EKeys::F);Advance();
         }
