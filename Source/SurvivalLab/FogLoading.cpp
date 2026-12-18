@@ -292,6 +292,17 @@ void FFogPacking::HandPose(FRidgePose& Pose,float Elapsed,int32 RigTier,bool Arm
     const float Return=FMath::Clamp(1.f+Beat/Before,0.f,1.f);
     Pose.PressBeat=Done>=Goal?-1.f:FMath::Clamp(Beat/BeatLength(Done),0.f,1.f);
     Pose.InPalm=Return<.54f?0:FMath::Min(Goal-Done,FFogPacking::ScoopSize-(Done%FFogPacking::ScoopSize));
+    static_assert(UE_ARRAY_COUNT(Pose.PalmFamily)==ScoopSize);
+    // In the field Deposit already consumed previous units. A desk job keeps
+    // its single source tile intact until commit. Never skip Done a second time.
+    int32 Held=0;
+    for(const auto& Packet:Packets)
+    {
+        const int32 EndHeld=FMath::Min(Pose.InPalm,Held+FogStore::Rounds(Packet.Kind));
+        while(Held<EndHeld)Pose.PalmFamily[Held++]=uint8(FogStore::Family(Packet.Kind));
+        if(Held==Pose.InPalm)break;
+    }
+    Pose.InPalm=Held;
     const float BagReach=FMath::SmoothStep(.0f,.455f,Return)-FMath::SmoothStep(.54f,1.f,Return);
     Pose.ReturnPocket=BagReach;
     if(Packets.Num())

@@ -171,6 +171,7 @@ public:
     UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMeshComponent>> PalmUnits;
     void ShowPacking(int32 Style,const FTransform& Feed);
     UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMesh>> MagazineModels;
+    UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMesh>> RoundModels;
     int32 WornMagazine=-1,IncomingMagazine=-1;
     bool bReturningMagazine=false;
     int32 WornMask=-2,WornCode=-2;

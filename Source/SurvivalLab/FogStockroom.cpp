@@ -50,15 +50,22 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
     {
         const auto State=Tile?Tile->State:Overflow?L.OverflowPiece(Id):V->Selected.Details[Mount];
         const auto Dim=FogStore::Shape(Id,Tile&&Tile->bTurned);
-        const float Pad=Large?86:0;
-        if(Large)Model(FogService::CurrentModel(Id,State),X,Start,80);
-        Type(FogStore::Label(Id),X+Pad,CaptionY,Span-Pad-123,17,Ivory,Heavy);
+        const bool Section=FogStore::IsMag(Id)&&Room>48;
+        const float Pad=Section?FMath::Min(Span*.38f,Room*1.54f):Large?86:0;
+        if(Section)MagazineDiagram(Id,State,X,Start,Pad-8,FMath::Min(Room,83.f));
+        else if(Large&&FogStore::IsBox(Id))RoundDetail(FogStore::Family(Id),X,Start,80,68);
+        else if(Large)Model(FogService::CurrentModel(Id,State),X,Start,80);
+        Type(FogStore::Label(Id),X+Pad,CaptionY,Span-Pad-116,Section?15:17,Ivory,Heavy);
         Type(FString::Printf(TEXT("%d×%d   %.2f kg"),Dim.X,Dim.Y,FogStore::Mass(Id)+State.MassDelta()),
             X+Span-122,CaptionY,122,15,Paper,Body,1);
         FString Effect=FogStore::Status(Id,State);
         if(Effect.IsEmpty()&&FogStore::IsGear(Id))Effect=FogStore::Effect(FogStore::SlotOf(Id),FogStore::GradeOf(Id));
         if(Effect.IsEmpty())Effect=FogWorks::Uses(Id);
-        if(Room>48&&FogStore::IsMag(Id))MagazineDiagram(Id,State,X+Pad,CaptionY+12,Span-Pad,26);
+        if(Section)
+        {
+            const FString Round=FogStore::Rounds(Id)?FString(TEXT("下一发   "))+FogStore::Series(FogStore::Family(Id)).Name:TEXT("拖入散弹");
+            Type(Round,X+Pad,CaptionY+25,Span-Pad,15,Paper);
+        }
         else if(Room>48)Type(Effect,X+Pad,CaptionY+25,Span-Pad,15,Ash);
         if(Large)
         {

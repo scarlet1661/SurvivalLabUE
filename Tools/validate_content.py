@@ -151,7 +151,8 @@ for name in ("T_Signals","T_RidgePlan","T_BasinPlan"):
     w,h=tex.blueprint_get_size_x(),tex.blueprint_get_size_y()
     assert min(w,h)>=800 and ((w,h)==(1713,1251) if name!="T_Signals" else w==h),(w,h)
 assert isinstance(assets["Dispatch/M_Exhibit"],u.Material)
-assert isinstance(assets["Field/SM_HandSupply"],u.StaticMesh)
+for prop in ('HandSupply','RoundFrost','RoundClay','SectionClip','SectionLong'):
+    assert isinstance(assets["Field/SM_"+prop],u.StaticMesh),prop
 u.log("[Ridge] OUTFIT_READ 22 skeletal sets, 110 physical previews, display material, HUD symbols and maps")
 for name,body in (("BP_PlayerCharacter","Trail/SK_Trail06"),("BP_TrainingDummy","Silver/SK_PracticeDummy")):
     cdo=u.get_default_object(assets["Blueprints/"+name].generated_class())

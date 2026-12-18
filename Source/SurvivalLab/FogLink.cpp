@@ -396,12 +396,15 @@ void ARidgeCharacter::ShowPacking(int32 Style,const FTransform& Feed)
             return Part;
         };
         HandMagazine=Create();LooseUnit=Create();
-        LooseUnit->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/SM_HandSupply.SM_HandSupply")));
-        ensure(LooseUnit->GetStaticMesh());
+        for(const TCHAR* Key:FogStore::RoundProps)
+        {
+            auto* Model=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Key,Key));
+            ensureMsgf(Model,TEXT("Missing round model %s"),Key);
+            RoundModels.Add(Model);
+        }
         for(int I=1;I<FFogPacking::ScoopSize;++I)
         {
             auto* Piece=Create();
-            Piece->SetStaticMesh(LooseUnit->GetStaticMesh());
             PalmUnits.Add(Piece);
         }
     }
@@ -410,6 +413,12 @@ void ARidgeCharacter::ShowPacking(int32 Style,const FTransform& Feed)
     HandMagazine->SetWorldTransform(Feed);
     HandMagazine->SetVisibility(true);
     const int Count=Pose.PressHand>.06f?Pose.InPalm:0;
+    for(int I=0;I<Count;++I)
+    {
+        auto* Unit=I==0?LooseUnit.Get():PalmUnits[I-1].Get();
+        auto* Model=RoundModels[Pose.PalmFamily[I]].Get();
+        if(Unit->GetStaticMesh()!=Model)Unit->SetStaticMesh(Model);
+    }
     LooseUnit->SetVisibility(Count>0);
     for(int I=0;I<PalmUnits.Num();++I)PalmUnits[I]->SetVisibility(I+1<Count);
     if(!Count)return;

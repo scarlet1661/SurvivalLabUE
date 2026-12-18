@@ -260,7 +260,11 @@ void ARidgeHUD::SearchPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
         else if(Detail.IsEmpty()&&Gear)Detail=FogStore::Effect(Slot,FogStore::GradeOf(K));
         else if(Detail.IsEmpty())Detail=Quick?TEXT("可放入快取区"):TEXT("拖动放置    /    R 旋转");
         const bool Tag=K<FogStore::Owned;
-        if(FogStore::IsMag(K)&&Need<=0)MagazineDiagram(K,Tile.State,X+12,Y+419,267,30);
+        if(FogStore::IsMag(K)&&Need<=0)
+        {
+            MagazineDiagram(K,Tile.State,X+151,Y+385,154,66);
+            if(FogStore::Rounds(K))Type(FString(TEXT("下一发   "))+FogStore::Series(FogStore::Family(K)).Name,X+12,Y+434,136,15,Paper);
+        }
             else Type(Detail,X+12,Y+434,Tag?301:427,15,Need>0?Warm:Paper);
         if(Tag)Type(Credit(FogStore::Resale(K,Tile.State)),X+315,Y+434,125,16,Ash,Body,1);
     }

@@ -213,6 +213,7 @@ struct FRidgePose
     }
     float PressLoad=0.f,ReturnPocket=0.f,BatchShift=0.f;
     int32 InPalm=0;
+    uint8 PalmFamily[3]={};
     FVector AmmoReach=FVector::ZeroVector;
     float ThumbDrive()const
     {

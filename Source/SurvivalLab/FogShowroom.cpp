@@ -167,6 +167,123 @@ namespace Dispatch
     }
 }
 
+// One orthographic exposure for both shells and all three views of each
+// playable round. The HUD composites from this sheet, even while ammo changes
+// every few frames. No scene capture per slot, mouse move or deposit.
+namespace FogSection
+{
+    constexpr float Width=50.f, Height=30.f;
+    constexpr float DetailZ(int I){return 4.f-I*4.5f;}
+    constexpr float FrontZ(int I){return 7.f-I*7.f;}
+    constexpr float StackX(int I){return 7.f+I*3.f;}
+    constexpr float StackZ=10.5f,DetailX=12.f,FrontX=21.f,FeedX=-17.5f;
+    constexpr float Midline(bool Long){return Long?-9.65f:6.45f;}
+}
+
+void ARidgeHUD::PrepareSections()
+{
+    using namespace Dispatch;
+    const FVector Origin=RackCentre+FVector(0,0,-495);
+    auto* Surface=Screen(this,1200,720,true);
+    SectionSurface=Composite(this,Surface,1.12f);
+    auto* Lens=Camera(Studio,Surface,true);
+    Lens->OrthoWidth=FogSection::Width;
+    Lens->SetWorldLocationAndRotation(Origin+FVector(0,160,0),FRotator(0,-90,0));
+    auto Place=[&](const TCHAR* Key,float X,float Z,FRotator Angle,float Size=1.f)
+    {
+        auto* Item=Piece(Studio,Lens,Key,Origin+FVector(X,0,Z),Angle,true);
+        if(Item&&Size!=1.f)Item->SetWorldScale3D(FVector(Size));
+        return Item!=nullptr;
+    };
+    for(bool Long:{false,true})
+        if(!Place(Long?TEXT("SectionLong"):TEXT("SectionClip"),FogSection::FeedX,
+            FogSection::Midline(Long),FRotator(90,0,0)))return;
+    for(int32 I=0;I<FogStore::Families;++I)
+    {
+        const auto* Prop=FogStore::RoundProps[I];
+        if(!Place(Prop,FogSection::StackX(I),FogSection::StackZ,FRotator(74,90,0))||
+            !Place(Prop,FogSection::DetailX,FogSection::DetailZ(I),FRotator(15,36,0))||
+            !Place(Prop,FogSection::FrontX,FogSection::FrontZ(I),FRotator(0,90,0),4.f))return;
+    }
+    PendingDisplays.Add(Lens);
+}
+
+void ARidgeHUD::RoundDetail(int32 Family,float X,float Y,float W,float H,bool FaceOn)
+{
+    if(Family<0||Family>=FogStore::Families||!SectionSurface||PendingDisplays.Num()||W<=0||H<=0)return;
+    const float U=FaceOn?FogSection::FrontX:FogSection::DetailX;
+    const float V=FaceOn?FogSection::FrontZ(Family):FogSection::DetailZ(Family);
+    const float Size=FaceOn?5.6f:6.4f,Tall=FaceOn?5.6f:3.55f;
+    const float Unit=FMath::Min(W/Size,H/Tall);
+    DrawMaterial(SectionSurface,Left+(X+(W-Size*Unit)*.5f)*Scale,Top+(Y+(H-Tall*Unit)*.5f)*Scale,
+        Size*Unit*Scale,Tall*Unit*Scale,.5f+(U-Size*.5f)/FogSection::Width,.5f-(V+Tall*.5f)/FogSection::Height,
+        Size/FogSection::Width,Tall/FogSection::Height);
+}
+
+int32 ARidgeHUD::MagazineDiagram(int32 Shell,const FFogSpec& Spec,float X,float Y,float W,float H,bool Inspect)
+{
+    using namespace FogStyle;
+    using namespace FogStore;
+    if(!IsMag(Shell)||!SectionSurface||PendingDisplays.Num()||W<=20||H<=12)return INDEX_NONE;
+    const bool Long=IsWide(Shell);
+    const float Span=Long?28.5f:22.f,Tall=Long?12.35f:10.f;
+    const float Unit=FMath::Min(W/Span,H/Tall);
+    const float X0=X+(W-Span*Unit)*.5f,Y0=Y+(H-Tall*Unit)*.5f;
+    const float Mid=FogSection::Midline(Long);
+    const float MaxZ=Mid+(Long?8.41f:6.05f);
+    const float MinX=FogSection::FeedX-6.32f;
+    auto Stamp=[&](float U,float V,float A,float B,float D,float E,float Tilt)
+    {
+        DrawMaterial(SectionSurface,Left+A*Scale,Top+B*Scale,D*Unit*Scale,E*Unit*Scale,
+            .5f+U/FogSection::Width,.5f-V/FogSection::Height,D/FogSection::Width,E/FogSection::Height,
+            1.f,false,Tilt,FVector2D(.5f,.5f));
+    };
+    Stamp(MinX,MaxZ,X0,Y0,Span,Tall,0.f);
+    const int32 Capacity=ClipSize(Shell),Loaded=Rounds(Shell);
+    int32 Order=Spec.Layers,Hover=INDEX_NONE;
+    for(int I=0;I<Capacity;++I)
+    {
+        // Same curve and long-shell deformation as the carried model in magazine_mesh.py.
+        const float T=Long?((I+.56f)/Capacity):(.049f+.86f*I/(Capacity-1));
+        const float Z=5.86f-19.92f*T+.43f*T*T;
+        const float Shift=Long?FMath::Max(0.f,1.f-Z):0.f;
+        const float Lateral=.08f*T+1.91f*T*T+.011f*Shift*Shift;
+        const float A=X0+(FogSection::FeedX-MinX-Z+.38f*Shift)*Unit;
+        const float B=Y0+(MaxZ-Mid-Lateral)*Unit;
+        const float Angle=-.20f*T;
+        const float Sn=FMath::Sin(Angle),Cs=FMath::Cos(Angle);
+        const int32 FamilyHere=Unseat(Shell,Order);
+        if(FamilyHere!=INDEX_NONE)
+        {
+            const float DX=(CursorPos.X-A)/Unit,DY=(CursorPos.Y-B)/Unit;
+            if(Inspect&&I<Loaded&&FMath::Abs(Cs*DX+Sn*DY)<.73f&&FMath::Abs(Cs*DY-Sn*DX)<3.18f)Hover=I;
+            Stamp(FogSection::StackX(FamilyHere)-.76f,FogSection::StackZ+3.36f,A-.76f*Unit,B-3.36f*Unit,
+                1.52f,6.72f,FMath::RadiansToDegrees(Angle));
+            if(Inspect&&(Hover==I||I==0))
+                Panel(A-Unit*(Sn*3.57f+.46f),B+Cs*3.57f*Unit,Unit*.92f,Hover==I?3.f:1.5f,Hover==I?Ivory:Brass);
+        }
+        else
+        {
+            const FLinearColor Trace(.16f,.193f,.175f,.74f);
+            auto Dash=[&](float U,float V,float R,float S)
+            {
+                Ink(A+(U*Cs-V*Sn)*Unit,B+(U*Sn+V*Cs)*Unit,A+(R*Cs-S*Sn)*Unit,B+(R*Sn+S*Cs)*Unit,Trace);
+            };
+            for(float Sign:{-1.f,1.f})
+            {
+                const float D=.49f*Sign;
+                Dash(0,-2.67f,.57f*D,-1.90f);
+                Dash(.60f*D,-1.51f,D,-.89f);
+                Dash(D,-.43f,D,.37f);
+                Dash(D,.85f,D,1.57f);
+                Dash(D,2.05f,D,2.77f);
+            }
+            Dash(-.49f,2.77f,.49f,2.77f);
+        }
+    }
+    return Hover;
+}
+
 void ARidgeHUD::BuildDisplays()
 {
     using namespace Dispatch;
@@ -197,6 +314,7 @@ void ARidgeHUD::BuildDisplays()
     CloseSurface=Composite(this,Closeup,.84f);
     DetailLens=Camera(Studio,Closeup,true);
     PendingDisplays.Add(Group);
+    PrepareSections();
 
     // Only the base needs destination windows. Reuse both maps' actual
     // world-space mesh chunks and set down the shuttle and the courier rig.

@@ -193,6 +193,12 @@ void ARidgeHUD::Market(ARidgeController* PC)
         Panel(U,F+60,482,1,Rule);
         const int Art=FogService::CurrentModel(Id,Spec);
         if(IsGear(Id)&&SlotOf(Id)==Primary)TileModel(Art,U+12,F+82,458,144,false);
+        else if(IsMag(Id))MagazineDiagram(Id,Spec,U+47,F+64,388,173);
+        else if(IsBox(Id))
+        {
+            RoundDetail(Family(Id),U+55,F+78,247,146);
+            RoundDetail(Family(Id),U+319,F+98,100,100,true);
+        }
         else Model(Art,U+147,F+68,188);
         Type(FString::Printf(TEXT("%d × %d 格"),Dim.X,Dim.Y),U,F+234,121,16,Paper);
         Type(FString::Printf(TEXT("%.2f kg"),Mass(Id)+Spec.MassDelta()),U+355,F+234,127,16,Paper,Body,1);
@@ -200,7 +206,11 @@ void ARidgeHUD::Market(ARidgeController* PC)
         if(IsGear(Id)&&SlotOf(Id)==Primary&&!Selling)Info=Readout(GradeOf(Id),Spec);
         if(Info.IsEmpty()&&IsGear(Id))Info=Effect(SlotOf(Id),GradeOf(Id));
         if(Info.IsEmpty())Info=FogWorks::Uses(Id);
-        if(IsMag(Id))MagazineDiagram(Id,Spec,U+87,F+254,308,43);
+        if(IsMag(Id)&&Rounds(Id))
+        {
+            RoundDetail(Family(Id),U+144,F+254,78,40);
+            Type(FString(TEXT("下一发    "))+Series(Family(Id)).Name,U+239,F+277,184,17,Paper,Heavy);
+        }
         else Type(Info,U,F+278,482,17,Paper,Heavy,.5f);
         Panel(U,F+301,482,1,Rule);
         if(Selling)

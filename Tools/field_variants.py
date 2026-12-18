@@ -42,6 +42,7 @@ def model_character(style,solid):
         chamfer((29,0,4.16),(11,3.91,1.36),coal,'Rubber',.55)
 
 def made(solid,clipblock):
+    from magazine_mesh import long_profile
     first=len(files)
     for alt in (0,1):
         if alt==0:
@@ -106,12 +107,7 @@ def made(solid,clipblock):
         export('SM_'+('MistTrim','EchoTrim')[alt])
     for name,tint in [('LongCase','4e574d'),('LongCaseBlue','4c6773'),('LongCaseRed','855040')]:
         clipblock()
-        for pts,*_ in planes:
-            for p in pts:
-                if p.z<1:
-                    h=1-p.z
-                    p.z-=.38*h
-                    p.x+=.011*h*h
+        long_profile()
         for s in (-1,1):
             chamfer((2.5,1.61*s,-13.06),(6.43,.48,2.75),tint,'Rubber',.21)
             for j in range(2):

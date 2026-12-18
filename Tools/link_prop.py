@@ -11,10 +11,8 @@ bpy.context.preferences.filepaths.save_version=0
 bpy.context.preferences.filepaths.file_preview_type='NONE'
 charcoal='242827';black='161b1c';slate='373e3b';edge='585b54';palm='696755'
 steel='7a7c74';brass='ab915d';olive='555444';tan='81735c';paper='cdc3a5'
-def tilt(start,p,a):
-    q=Quaternion(Y,math.radians(a));p=Vector(p)
-    for pts,*_ in planes[start:]:
-        for j,x in enumerate(pts):pts[j]=p+q@(x-p)
+from magazine_mesh import clipblock
+
 def solid(points,w,c,mat='Enamel',y=0):
     rings=[]
     for t,k in ((-1,.95),(-.8,1),(.8,1),(1,.95)):
@@ -30,42 +28,6 @@ def solid(points,w,c,mat='Enamel',y=0):
 # Fogline's courier props are sealed, decorative silhouettes. All four use the
 # same animation root, grip space and endpoint. The moving foreground item is
 # exported once, with the very same origin used by the on-screen inventory.
-def clipblock(detail=0):
-    def path(t):
-        return Vector((.08*t+1.91*t*t,0,5.86-19.92*t+.43*t*t))
-    prev=None
-    for i in range(17):
-        t=i/16
-        p=path(t)
-        f=Quaternion(Y,-.20*t)@X
-        d=3.36+.15*sin(pi*t)
-        w=1.44+.055*sin(pi*t)
-        k=.41
-        pts=[p+f*u+Y*v for u,v in [(-d+k,-w),(d-k,-w),(d,-w+k),(d,w-k),(d-k,w),(-d+k,w),(-d,w-k),(-d,-w+k)]]
-        if prev:
-            for j in range(8):
-                face([prev[j-1],pts[j-1],pts[j],prev[j]],dye('353a37',(.76,.94,.79,1.0,1.12,.82,.95,.81)[j]),'Rubber')
-        else:face(pts,'252928','Rubber')
-        prev=pts
-    face(prev[::-1],'15191a','Rubber')
-    for q in (-1,1):
-        for i in range(1,16):
-            a,b=i/16,(i+1)/16
-            if 4<=i<15:
-                for u in (-2.51,-1.59,-.66,.27,1.2,2.13):
-                    def rib(t):return path(t)+(Quaternion(Y,-.20*t)@X)*u+Y*(1.46+.06*sin(t*pi))*q
-                    beam(rib(a),rib(b),.15,.21,'474b44','Rubber')
-        for u in (1.58,1.94,2.3,2.89,3.21):
-            box((-.73,1.51*q,u),(3.33 if u<2.5 else 1.43,.15,.16),'202521','Rubber')
-        chamfer((2.05,1.48*q,1.91),(1.2,.14,1.59),'776b4f','Rubber',.13)
-    p=path(1)
-    idx=len(planes)
-    chamfer(p,(7.65,3.45,1.19),black,'Rubber',.31)
-    chamfer(p-Z*.63,(7.38,3.32,.31),slate,'Rubber',.13)
-    for i in range(2):box(p+Y*(i*1.2-.6)-Z*.8,(3.86,.16,.085),black)
-    tilt(idx,p,-11)
-    chamfer((.03,0,4.85),(6.99,3.21,.87),'181b1d',cut=.17)
-
 def stud(x,z,y,r=.26):
     t=math.copysign(1,y)
     pipe((x,y-.08*t,z),(x,y+.065*t,z),r,black,n=14)

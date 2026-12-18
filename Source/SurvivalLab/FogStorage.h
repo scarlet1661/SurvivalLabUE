@@ -225,6 +225,9 @@ namespace FogStore
     static_assert(Owned<249);
     struct FSeries {const TCHAR* Name;int32 Damage,Penetration,Price;};
     const FSeries& Series(int32 Type);
+    // The inspection lens and both hands use the same mesh identifiers.
+    inline constexpr const TCHAR* RoundProps[]={TEXT("HandSupply"),TEXT("RoundFrost"),TEXT("RoundClay")};
+    static_assert(UE_ARRAY_COUNT(RoundProps)==Families);
     int32 Endurance(int32 K);
     int32 GuardClass(int32 K);
     int32 Effective(int32 K,int32 Wear);

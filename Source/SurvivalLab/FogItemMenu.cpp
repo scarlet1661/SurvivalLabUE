@@ -501,71 +501,17 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
 }
 
 // Walk a copy in feed order. The magazine body always keeps its original capacity.
-void ARidgeHUD::MagazineDiagram(int32 Shell,const FFogSpec& Spec,float X,float Y,float W,float H)
-{
-    using namespace FogStyle;
-    if(!FogStore::IsMag(Shell)||W<=20||H<=12)return;
-    int32 Order=Spec.Layers;
-    const int Slots=FogStore::ClipSize(Shell);
-    const float Rib=FMath::Clamp(H*.065f,1.5f,4.f);
-    const float Edge=X+W-2*Rib,Step=(Edge-X-3*Rib)/Slots;
-    const FLinearColor Frame(.16f,.19f,.18f),Lip(.39f,.43f,.39f),Void(.009f,.013f,.013f);
-    Panel(X+Rib,Y+Rib,Edge-X-Rib,H-Rib*2,Void);
-    for(float J:{Y+Rib,Y+H-2*Rib})
-    {
-        Panel(X+Rib,J,Edge-X-Rib,Rib,Frame);
-        Panel(X,J,Step*.8f,Rib,Lip);
-        Panel(X+Step,J,Edge-X-Step,1,Opacity(Lip,.46f));
-    }
-    Panel(Edge,Y,Rib*2,H,Frame);
-    Panel(Edge,Y,Rib*.65f,H,Lip);
-    Panel(Edge+Rib,Y+Rib*2,Rib*.5f,H-Rib*4,Void);
-
-    const float HeightPx=H-Rib*5,B=Y+Rib*2.4f;
-    const float D=FMath::Min(Step*.31f,HeightPx*.137f);
-    for(int I=0;I<Slots;++I)
-    {
-        const int Round=FogStore::Unseat(Shell,Order);
-        const float A=X+Rib*1.5f+(I+.5f)*Step;
-        if(Round==INDEX_NONE)
-        {
-            const FLinearColor Trace(.22f,.265f,.254f);
-            for(float Sign:{-1.f,1.f})
-            {
-                const float Shoulder=A+Sign*D,Nose=A+Sign*D*.57f;
-                Ink(A,B,Nose,B+.16f*HeightPx,Trace);
-                Ink(Nose,B+.24f*HeightPx,Shoulder,B+.37f*HeightPx,Trace);
-                Ink(Shoulder,B+.45f*HeightPx,Shoulder,B+.59f*HeightPx,Trace);
-                Ink(Shoulder,B+.68f*HeightPx,Shoulder,B+.82f*HeightPx,Trace);
-                Ink(Shoulder,B+.91f*HeightPx,Shoulder,B+HeightPx,Trace);
-            }
-            Ink(A-D,B+HeightPx,A+D,B+HeightPx,Trace);
-            continue;
-        }
-        const FLinearColor C=RoundTint(Round),Highlight=FMath::Lerp(C,Ivory,.44f);
-        auto Band=[&](float Left,float Right,float Top,float Bottom,FLinearColor Color)
-        {Panel(A+Left*D,B+Top*HeightPx,(Right-Left)*D,(Bottom-Top)*HeightPx,Color);};
-        Band(-.2f,.2f,0,.09f,Highlight);
-        Band(-.43f,.43f,.07f,.16f,C);
-        Band(-.60f,.60f,.14f,.30f,C);
-        Band(-.73f,.73f,.28f,.35f,Highlight);
-        Band(-1.f,1.f,.34f,.895f,C);
-        Band(.56f,1.f,.36f,.895f,C*.58f);
-        Band(-.65f,-.28f,.36f,.87f,Highlight);
-        Band(-1.f,1.f,.93f,1.f,C);
-    }
-}
-
 void ARidgeHUD::PackingBar(const FFogPacking& Work,float Progress,float X,float Y,float W,float H)
 {
     using namespace FogStyle;
-    const bool Compact=H<83;
-    const float BX=Compact?X+W-105:X,BY=Compact?Y:Y+H-36,BW=Compact?105.f:W,BH=Compact?H:36.f;
+    const bool Compact=H<83||W>H*2.5f;
+    const float BX=Compact?X+W*.53f:X,BY=Compact?Y+(H-42)*.5f:Y+H-39;
+    const float BW=Compact?W*.47f:W,BH=Compact?42.f:37.f;
     Panel(X,Y,W,H,FogBlack);
-    MagazineDiagram(Work.Mag.Kind,Work.Mag.State,X+6,Y+3,Compact?W-120:W-12,Compact?H-6:H-43);
+    MagazineDiagram(Work.Mag.Kind,Work.Mag.State,X+5,Y+3,Compact?W*.52f-10:W-10,Compact?H-6:H-45);
     Buttons.Add({{BX,BY},{BW,BH},EKeys::F,-40});
     Panel(BX,BY,BW,BH,Over(BX,BY,BW,BH)?SelectedInk:SteelPlate);
-    Type(Compact?FString(TEXT("F   停止")):Work.Prompt(),BX+4,BY+BH*.5f,BW-8,16,Paper,Heavy,.5f);
+    Type(Work.Prompt(),BX+4,BY+BH*.5f,BW-8,Compact?14:16,Paper,Heavy,.5f);
     Meter(X,Y+H-2,W,2,Progress,Brass);
 }
 
@@ -594,17 +540,29 @@ void ARidgeHUD::RenderItemMenu(ARidgeController* PC)
     Panel(X,Y,D,H,FogBlack);
     Panel(X,Y,D,M.Header-3,SteelPlate);
     Panel(X,Y,D,2,FogStore::IsBox(K)?RoundTint(FogStore::Family(K)):Moss);
-    Model(FogService::CurrentModel(K,M.Tile.State),X+7,Y+6,49);
-    Type(FogStore::Label(K),X+63,Y+23,D-95,17,Ivory,Heavy);
-    const FIntPoint Cells=FogStore::Shape(K,M.Tile.bTurned);
-    Type(FString::Printf(TEXT("%s     %d×%d     %.2f kg"),Source,Cells.X,Cells.Y,
-        FogStore::Mass(K)+M.Tile.State.MassDelta()),X+63,Y+44,D-82,14,Ash);
-    Glyph(EIcon::Close,X+D-27,Y+14,15,Over(X+D-36,Y,36,M.Header)?Ivory:Ash);
-    if(M.Expanded&&FogStore::IsMag(K))
+    const bool Section=M.Expanded&&FogStore::IsMag(K);
+    const int Index=Section?MagazineDiagram(K,M.Tile.State,X+8,Y+M.Header,D-16,84,true):INDEX_NONE;
+    if(Index>=0)
     {
-        MagazineDiagram(K,M.Tile.State,X+10,Y+M.Header+1,D-20,59);
-        Panel(X+12,Y+M.Top()-6,D-24,1,Rule);
+        int32 Shell=K,Sequence=M.Tile.State.Layers;
+        for(int I=0;I<Index;++I)FogStore::Unseat(Shell,Sequence);
+        const int Round=FogStore::Family(Shell);
+        RoundDetail(Round,X+6,Y+6,48,48,true);
+        RoundDetail(Round,X+56,Y+4,86,51);
+        Type(FString(FogStore::Series(Round).Name)+TEXT("弹"),X+148,Y+20,D-181,16,Ivory,Heavy);
+        Type(Index?FString::Printf(TEXT("第 %d 发"),Index+1):FString(TEXT("下一发")),X+148,Y+42,D-174,14,Paper);
     }
+    else
+    {
+        if(FogStore::IsBox(K))RoundDetail(FogStore::Family(K),X+6,Y+5,55,50);
+        else Model(FogService::CurrentModel(K,M.Tile.State),X+7,Y+6,49);
+        Type(FogStore::Label(K),X+63,Y+23,D-95,17,Ivory,Heavy);
+        const FIntPoint Cells=FogStore::Shape(K,M.Tile.bTurned);
+        Type(FString::Printf(TEXT("%s     %d×%d     %.2f kg"),Source,Cells.X,Cells.Y,
+            FogStore::Mass(K)+M.Tile.State.MassDelta()),X+63,Y+44,D-82,14,Ash);
+    }
+    Glyph(EIcon::Close,X+D-27,Y+14,15,Over(X+D-36,Y,36,M.Header)?Ivory:Ash);
+    if(Section)Panel(X+12,Y+M.Top()-6,D-24,1,Rule);
     else if(M.Expanded)
     {
         FString Info;

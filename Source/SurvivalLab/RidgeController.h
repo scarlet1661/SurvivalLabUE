@@ -39,7 +39,7 @@ struct FFogItemMenu
     bool Expanded=false,bHome=false;
     static constexpr float Width=254.f, Header=63.f, Step=37.f;
     bool Open()const{return Place!=EFogItemPlace::None;}
-    float Top()const{return Header+(Expanded?73.f:0.f);}
+    float Top()const{return Header+(!Expanded?0.f:FogStore::IsMag(Tile.Kind)?93.f:73.f);}
     float Height()const{return Top()+Lines.Num()*Step+6.f;}
     bool Inside(FVector2D P)const
     {
@@ -308,6 +308,7 @@ public:
     int32 LastTurn=-1000;
     UPROPERTY(Transient) TArray<TObjectPtr<class USceneCaptureComponent2D>> PendingDisplays;
     UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> RackSurface;
+    UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> SectionSurface;
     UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> CloseSurface;
     UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> HealthSurface;
     UPROPERTY(Transient) TObjectPtr<class USceneCaptureComponent2D> HealthLens;
@@ -369,7 +370,9 @@ public:
     bool OpenLockerMenu(ARidgeController* PC,FVector2D Point);
     void ChooseItemAction(ARidgeController* PC,int32 Row);
     void PackingBar(const struct FFogPacking& Work,float Progress,float X,float Y,float W,float H);
-    void MagazineDiagram(int32 Shell,const FFogSpec& Spec,float X,float Y,float W,float H);
+    int32 MagazineDiagram(int32 Shell,const FFogSpec& Spec,float X,float Y,float W,float H,bool Inspect=false);
+    void RoundDetail(int32 Family,float X,float Y,float W,float H,bool FaceOn=false);
+    void PrepareSections();
     void RenderItemMenu(ARidgeController* PC);
     bool ItemMenuKey(ARidgeController* PC,FKey Key);
     bool ItemMenuClick(ARidgeController* PC,FVector2D Point);

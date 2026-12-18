@@ -312,9 +312,16 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
         const auto Home=Job.bBagTarget?FogStore::Pack:FogStore::Rig;
         Type(Home==FogStore::Rig&&!Rig.Rank[Home]?FString(TEXT("衣服口袋")):Variant(Home,Rig.Rank[Home]),
             C,T+22,223,15,Paper);
-        Model(FogService::CurrentModel(Job.Mag.Kind,Job.Mag.State),Right+45,T+39,158);
-        Type(FogStore::Label(Job.Mag.Kind),C,T+224,223,22,Ivory,Heavy,.5f);
-        PackingBar(Job,1.f-W.ActivityLeft/W.ActivityTime,C,T+258,223,100);
+        const int Kind=Job.bUnload?Job.Mag.Kind:Job.Packets.Num()?Job.Packets[0].Kind:INDEX_NONE;
+        if(Kind>=0&&Rounds(Kind))
+        {
+            const int Round=Family(Kind);
+            RoundDetail(Round,C+5,T+37,134,73);
+            RoundDetail(Round,C+152,T+46,54,54,true);
+            Type(FString(Series(Round).Name)+TEXT("弹"),C,T+127,223,17,Ivory,Heavy,.5f);
+        }
+        else Type(FogStore::Label(Job.Mag.Kind),C,T+92,223,20,Ivory,Heavy,.5f);
+        PackingBar(Job,1.f-W.ActivityLeft/W.ActivityTime,C,T+154,223,171);
     }
     else if(HasItem)
     {
@@ -323,7 +330,13 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
         Type(ParentSlot,C,T+22,223,15,Paper);
         const FFogSpec Spec=Worn?Rig.Details[PC->WearPick]:Quick?FFogSpec::Magazine(Rig.LayersAt(PC->ReservePick)):
             InBag?Grid.Tiles[Pick].State:FFogSpec{};
-        if(K>=0||Tier)Model(Worn?OutfitModel(Slot,Tier,Spec.Mod,Spec.Sight):FogService::CurrentModel(K,Spec),Right+71,T+34,108);
+        if(IsMag(K))MagazineDiagram(K,Spec,C-2,T+34,227,111);
+        else if(IsBox(K))
+        {
+            RoundDetail(Family(K),C,T+44,151,90);
+            RoundDetail(Family(K),C+160,T+55,58,58,true);
+        }
+        else if(K>=0||Tier)Model(Worn?OutfitModel(Slot,Tier,Spec.Mod,Spec.Sight):FogService::CurrentModel(K,Spec),Right+71,T+34,108);
         else Glyph(Icon::Layers,Right+94,T+55,60,Faint);
         Type(Worn?(Tier?Variant(Slot,Tier):FString(TEXT("空槽"))):FogStore::Label(K),C,T+160,223,20,Ivory,Heavy,.5f);
         const auto Dim=Shape(K,InBag&&Grid.Tiles[Pick].bTurned);
@@ -340,7 +353,13 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
             ToPocket?FogStore::Status(K,Spec):IsInsert(K)&&InBag?FogStore::Status(K,Grid.Tiles[Pick].State):
             IsCare(K)?Product(K).Effect:Heal?TEXT("处理单处伤情并恢复健康"):Drink?TEXT("补充水分和体力"):
             K==FogStore::Echo?TEXT("需携带至交付点"):TEXT("中转箱可交接或放下");
-        if(IsMag(K))MagazineDiagram(K,Spec,C+5,T+202,213,39);
+        if(IsMag(K)&&Rounds(K))
+        {
+            RoundDetail(Family(K),C+3,T+201,71,39);
+            RoundDetail(Family(K),C+81,T+207,27,27,true);
+            Type(FString(TEXT("下一发   "))+Series(Family(K)).Name,C+119,T+222,104,15,Paper,Heavy);
+        }
+        else if(IsMag(K))Type(TEXT("拖入散弹开始压弹"),C,T+222,222,15,Moss,Heavy,.5f);
         else Type(Effect,C,T+222,222,15,Info?Warm:Moss,Heavy,.5f);
         FString Note=K>=0?FogWorks::ShortGoal(PC->Voyage()->Ledger,&W,K):FString();
         if(Worn&&Slot==Primary&&Rig.Rank[OtherPrimary])Note=PC->WearPick==OtherPrimary?TEXT("单击切换    /    拖动移位"):TEXT("3    切换主武器");

@@ -8,6 +8,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 
 #if !UE_BUILD_SHIPPING
 void ARidgeController::AmmoBench()
@@ -83,6 +84,17 @@ void ARidgeController::AmmoBench()
             Rival.NextPlan=1.e5f;
         }
         SetControlRotation(FRotator(0,0,0));MessageEnd=0;
+        FFogPacking MixedHand;
+        MixedHand.Goal=3;MixedHand.Mag=FFogTile(Mag,0);
+        MixedHand.Packets={FFogTile(Supply(2,1,true),3),FFogTile(Supply(1,1,true),4),FFogTile(Supply(0,2,true),5)};
+        FRidgePose Grip;
+        MixedHand.HandPose(Grip,MixedHand.BeginBeat(0)+.1f,2,true);
+        if(!Check(Grip.InPalm==3&&Grip.PalmFamily[0]==2&&Grip.PalmFamily[1]==1&&Grip.PalmFamily[2]==0,
+            TEXT("mixed scoop assigns one distinct model to every visible round")))return;
+        MixedHand.Done=1;MixedHand.Packets.RemoveAt(0);
+        MixedHand.HandPose(Grip,MixedHand.BeginBeat(1)+.1f,2,true);
+        if(!Check(Grip.InPalm==2&&Grip.PalmFamily[0]==1&&Grip.PalmFamily[1]==0,
+            TEXT("last round of one packet gives way to first round of next")))return;
         Seed({Supply(0,10,true),Mag,Mag,Box},{3,0,1,4});
         auto& Hurt=W.Condition.Sim.S.Parts[Clinic::LeftArm];
         const auto BaseFracture=Hurt.Fracture;
@@ -160,7 +172,9 @@ void ARidgeController::AmmoBench()
             {
                 const bool First=Job.Done==0;
                 if(!Check(P.InPalm==3-Job.Done&&Ch->PalmUnits.Num()==2&&Ch->PalmUnits[0]->IsVisible()&&
-                    Ch->PalmUnits[1]->IsVisible()==First,TEXT("visible reserve leaves the palm exactly once per deposit")))return;
+                    Ch->LooseUnit&&GetNameSafe(Ch->LooseUnit->GetStaticMesh())==TEXT("SM_HandSupply")&&
+                Ch->PalmUnits[0]->GetStaticMesh()==Ch->LooseUnit->GetStaticMesh()&&
+                Ch->PalmUnits[1]->IsVisible()==First,TEXT("visible reserve leaves the palm exactly once per deposit")))return;
                 Photo(First?TEXT("ammo-01-palm"):TEXT("ammo-01-feed"));++Subtest;
             }
             if(Stage==1&&!bObserved&&Job.Done==2&&P.PressBeat>.40f&&P.PressBeat<.65f)
@@ -248,8 +262,16 @@ void ARidgeController::AmmoBench()
     }
     if(Stage==7)
     {
+        if(Subtest!=76&&Packing&&P.PressBeat>.40f&&P.PressBeat<.68f&&Job.Done==0&&P.PressHold>.94f)
+        {
+            if(!Check(Ch->LooseUnit&&Ch->LooseUnit->IsVisible()&&Ch->PalmUnits[0]->IsVisible()&&
+                GetNameSafe(Ch->LooseUnit->GetStaticMesh())==TEXT("SM_RoundFrost")&&
+                Ch->LooseUnit->GetStaticMesh()==Ch->PalmUnits[0]->GetStaticMesh(),
+                TEXT("first-person frost model on thumb and spare in palm")))return;
+            Subtest=76;Photo(TEXT("ammo-hand-frost"));
+        }
         if(Elapsed<4.9f)return;
-        if(!Check(W.Activity==EFogActivity::None&&W.Charge==2&&W.LoadedType==1&&W.Bullets()==0&&
+        if(!Check(Subtest==76&&W.Activity==EFogActivity::None&&W.Charge==2&&W.LoadedType==1&&W.Bullets()==0&&
             W.Spares==TArray<int32>{Box}&&Ch->MagazineProp->IsVisible()&&!Ch->HandMagazine->IsVisible(),
             TEXT("R leaves backpack packet untouched and returns the magazine to its original mount")))return;
         W.Charge=0;Tap(EKeys::R);
@@ -735,6 +757,7 @@ void ARidgeController::AmmoBench()
             {
                 if(!Check(P.PressHold>.95f&&P.PressHand>.95f&&P.ReloadPhase<0&&P.InPalm>0&&
                     Ch->HandMagazine&&Ch->HandMagazine->IsVisible()&&Ch->LooseUnit&&Ch->LooseUnit->IsVisible()&&
+                    GetNameSafe(Ch->LooseUnit->GetStaticMesh())==TEXT("SM_RoundClay")&&
                     W.Charge==0&&W.bMagazine&&Webbing.Pouches[0]==Supply(0,2)&&Webbing.Pouches[1]==Supply(2,3),
                     TEXT("hands hold the separate spare and rounds, mounted magazine and twin unaffected")))return;
                 KitPeak=.5f;Photo(TEXT("ammo-drag-live"));
@@ -755,7 +778,8 @@ void ARidgeController::AmmoBench()
         {
             if(!bObserved)
             {
-                if(!Check(Fits()&&Menu.Index==1&&Menu.Expanded&&NoLoad(),TEXT("inspect the interrupted physical magazine")))return;
+                if(!Check(Menu.Width<=254.f&&Menu.Top()-Menu.Header<=94.f,FString::Printf(TEXT("compact inspection width %.0f detail %.0f"),Menu.Width,Menu.Top()-Menu.Header)))return;
+                if(!Check(Fits()&&H->SectionSurface&&H->PendingDisplays.IsEmpty()&&Menu.Index==1&&Menu.Expanded&&NoLoad(),TEXT("inspect the interrupted physical magazine")))return;
                 bObserved=true;return;
             }
             if(KitPeak<1.f&&!Check(Fits()&&Menu.Expanded&&Menu.Tile.State.Layers==6,TEXT("mixed round detail stays attached to the selected magazine")))return;
