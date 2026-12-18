@@ -10,7 +10,7 @@ namespace FogWorks
     inline constexpr int First=100,RawCount=4,EquipCount=5,BuildCount=2;
     inline constexpr int Jobs=RawCount+EquipCount+BuildCount, Last=First+Jobs;
     inline constexpr int Salvage=200;
-    inline constexpr int Medical=150;
+    inline constexpr int Medical=FogWatch::MedicalOrders;
     constexpr int MedicalJob(int K){return FogStore::IsCare(K)?Medical+K-FogStore::FirstCare:INDEX_NONE;}
     constexpr bool IsMedical(int Job){return Job>=Medical&&Job<Medical+FogStore::EndCare-FogStore::FirstCare;}
     struct FInput
@@ -31,6 +31,16 @@ namespace FogWorks
         int Model()const;
         FString Missing(const FFogLedger& L)const;
     };
+    struct FMaterial
+    {
+        int Kind=INDEX_NONE;
+        int Nominal=0;
+        int Used=0;
+        TArray<int> Feeds;
+    };
+    // Columns share one node per raw material, even when several parts use it.
+    TArray<FMaterial> Materials(const FFogLedger& L,const FJob& Job);
+    TArray<int> Destinations(const FFogLedger& L,int Item,int Except);
     FJob Plan(const FFogLedger& L,int Key);
     // Build one quote for missing components only. No transient goods are ever
     // placed into the warehouse or credited to a second order.

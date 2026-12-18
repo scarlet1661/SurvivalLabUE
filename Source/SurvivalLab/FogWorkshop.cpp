@@ -123,7 +123,7 @@ namespace FogWorks
     }
     FJob Combine(const FFogLedger& L,const FJob& Original)
     {
-        if(Original.Id<First+RawCount||Original.Id>=Last)return {};
+        if((Original.Id<First+RawCount||Original.Id>=Last)&&!IsMedical(Original.Id))return {};
         FJob Order=Original;
         Order.Inputs.Reset();
         auto Take=[&](int K,int Amount)
@@ -146,6 +146,56 @@ namespace FogWorks
         }
         return Processing?Order:FJob{};
     }
+    TArray<FMaterial> Materials(const FFogLedger& L,const FJob& Job)
+    {
+        TArray<FMaterial> Rows;
+        if(!Job.Usable()||Job.IsSalvage())return Rows;
+        for(int I=0;I<Job.Inputs.Num();++I)
+        {
+            const auto& In=Job.Inputs[I];
+            auto Source=[&](int K,int Amount,int Used)
+            {
+                int Slot=Rows.IndexOfByPredicate([K](const FMaterial& M){return M.Kind==K;});
+                if(Slot<0){Slot=Rows.AddDefaulted();Rows[Slot].Kind=K;}
+                auto& R=Rows[Slot];
+                R.Nominal+=Amount;
+                R.Used+=Used;
+                R.Feeds.AddUnique(I);
+            };
+            if(!IsPart(In.Kind)){Source(In.Kind,In.Count,In.Count);continue;}
+            const auto Part=Plan(L,ComponentJob(In.Kind));
+            const int Short=FMath::Max(0,In.Count-L.Count(In.Kind));
+            for(const auto& Raw:Part.Inputs)Source(Raw.Kind,Raw.Count*In.Count,Raw.Count*Short);
+        }
+        return Rows;
+    }
+
+    TArray<int> Destinations(const FFogLedger& L,int Item,int Except)
+    {
+        TArray<int> To;
+        if(Item<0)return To;
+        auto Add=[&](int Id)
+        {
+            if(Id==Except)return;
+            const auto Job=Plan(L,Id);
+            for(const auto& I:Job.Inputs)
+                if(I.Kind==Item){To.AddUnique(Id);break;}
+        };
+        if(IsGear(Item))
+        {
+            if(GradeOf(Item)<3&&FogWatch::IsRecipe(Item+1))Add(Item+1);
+            return To;
+        }
+        for(int I=First;I<Last;++I)Add(I);
+        for(int K=FirstCare;K<EndCare;++K)if(FogWatch::MedicalGoal(MedicalJob(K)))Add(MedicalJob(K));
+        if(Item<Device)
+        {
+            for(int K=Device;K<Gear;++K)Add(K);
+            for(int K=Gear;K<Mag;++K)if(FogWatch::IsRecipe(K))Add(K);
+        }
+        return To;
+    }
+
     int FJob::ValueIn()const
     {
         int Sum=Cost;

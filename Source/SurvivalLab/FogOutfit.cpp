@@ -347,7 +347,7 @@ void ARidgeHUD::Armory(ARidgeController* PC)
     NavBar(PC,X,0,1296);
     Type(TEXT("穿戴升级"),X,Y+114,187,33,Ivory,Heavy);
     Box(X+272,Y+91,233,43,TEXT("L   防具、改装与弹药"),EKeys::L);
-    Box(X+692,Y+91,151,43,TEXT("N   制造"),EKeys::N);
+    Box(X+692,Y+91,151,43,PC->WorkTrail.IsEmpty()?TEXT("N   制造"):TEXT("N   原配方"),EKeys::N);
     if(PC->Choice!=FogStore::Primary)
     {
         const bool Pin=V->Ledger.Recipe==FogStore::Kind(PC->Choice,PC->UpgradeTo);

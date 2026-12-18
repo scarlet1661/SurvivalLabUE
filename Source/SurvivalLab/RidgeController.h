@@ -108,6 +108,9 @@ public:
     void SelectService(int32 Group,int32 Option,int32 Preferred=INDEX_NONE);
     bool ServiceKey(FKey Key);
     int32 WorkGroup=0,WorkPending=-1,WorkRevision=-1;
+    int32 WorkMaterial=INDEX_NONE,WorkMore=0;
+    TArray<int32> WorkTrail;
+    void FollowOrder(int32 Id);
     bool bProcessMissing=false;
     int32 SaleItem=-1,SaleRow=-1,SaleRevision=-1;
     int32 OfferRow=INDEX_NONE,OfferRevision=INDEX_NONE;

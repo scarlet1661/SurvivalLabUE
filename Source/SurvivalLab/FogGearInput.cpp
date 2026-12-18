@@ -36,6 +36,7 @@ void ARidgeController::PickRow(int32 I)
     if(Page==EFogPage::Fabricate)
     {
         if(!WorkOrders().IsValidIndex(I))return;
+        WorkMaterial=INDEX_NONE;WorkMore=0;WorkTrail.Reset();
         CancelReview();
         Voyage()->Report.Reset();
     }

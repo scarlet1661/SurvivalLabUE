@@ -104,6 +104,16 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
                 if(To.IsValid())PC->Hotkey(To);
                 return true;
             }
+            if(PC->Page==EFogPage::Fabricate)
+            {
+                if(B.Key==EKeys::F10)
+                {
+                    if(PC->WorkPending<0){PC->WorkMaterial=B.Index;PC->WorkMore=0;}
+                    return true;
+                }
+                if(B.Key==EKeys::F11){PC->FollowOrder(B.Index);return true;}
+                if(B.Key==EKeys::F8){PC->WorkMore=B.Index;return true;}
+            }
             if(PC->Page==EFogPage::Market)
             {
                 auto* V=PC->Voyage();

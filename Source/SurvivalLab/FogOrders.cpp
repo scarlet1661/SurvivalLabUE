@@ -12,7 +12,12 @@ TArray<int32> ARidgeController::WorkOrders()const
 {
     using namespace FogWorks;
     TArray<int32> List;
-    if(WorkGroup==3)
+    if(WorkGroup==4)
+    {
+        for(int K=FogStore::FirstCare;K<FogStore::EndCare;++K)
+            if(FogWatch::MedicalGoal(MedicalJob(K)))List.Add(MedicalJob(K));
+    }
+    else if(WorkGroup==3)
     {
         const auto& L=Voyage()->Ledger;
         for(int K=FogStore::Gear;K<FogStore::Mag;++K)
@@ -30,6 +35,7 @@ void ARidgeController::OpenOrder(int32 Id)
     using namespace FogWorks;
     auto* V=Voyage();
     if(!V||V->Suspended())return;
+    WorkMaterial=INDEX_NONE;WorkMore=0;WorkTrail.Reset();
     V->Report.Reset();
     if(FogWatch::IsRecipe(Id))
     {
@@ -42,9 +48,32 @@ void ARidgeController::OpenOrder(int32 Id)
     }
     if(Page!=EFogPage::Fabricate)ViewPage(EFogPage::Fabricate);
     CancelReview();
-    WorkGroup=Id>=Salvage?3:Id>=First+RawCount+EquipCount?2:Id>=First+RawCount?1:0;
+    WorkGroup=IsMedical(Id)?4:Id>=Salvage?3:Id>=First+RawCount+EquipCount?2:Id>=First+RawCount?1:0;
     Choice=FMath::Max(0,WorkOrders().IndexOfByKey(Id));
 }
+void ARidgeController::FollowOrder(int32 Id)
+{
+    const bool BackFromBench=Id==INDEX_NONE&&(Page==EFogPage::Bench||Page==EFogPage::Workshop);
+    if((Page!=EFogPage::Fabricate&&!BackFromBench)||WorkPending>=0||!Voyage()||Voyage()->Suspended())return;
+    auto Trail=WorkTrail;
+    const auto List=WorkOrders();
+    if(Id==INDEX_NONE)
+    {
+        if(Trail.IsEmpty())return;
+        Id=Trail.Pop(EAllowShrinking::No);
+    }
+    else if(List.IsValidIndex(Choice))
+    {
+        if(Id==List[Choice])return;
+        const int Seen=Trail.IndexOfByKey(Id);
+        if(Seen!=INDEX_NONE)Trail.SetNum(Seen);
+        else Trail.Add(List[Choice]);
+    }
+    if(!FogWorks::Plan(Voyage()->Ledger,Id).Usable())return;
+    OpenOrder(Id);
+    if(Page==EFogPage::Fabricate||Page==EFogPage::Bench||Page==EFogPage::Workshop)WorkTrail=MoveTemp(Trail);
+}
+
 bool ARidgeController::WorkKey(FKey K)
 {
     using namespace FogWorks;
@@ -63,6 +92,10 @@ bool ARidgeController::WorkKey(FKey K)
         const bool Home=Page==EFogPage::Depot,Shop=Page==EFogPage::Market,Store=Page==EFogPage::Warehouse;
         const bool Device=Page==EFogPage::Workshop,Upgrade=Page==EFogPage::Bench;
         if(!Home&&!Shop&&!Store&&!Device&&!Upgrade)return false;
+        if((Device||Upgrade)&&!WorkTrail.IsEmpty()&&(K==EKeys::Escape||K==EKeys::BackSpace||K==EKeys::N))
+        {
+            FollowOrder(INDEX_NONE);return true;
+        }
         if(K==EKeys::J&&Home)
         {
             V->Report.Reset();ViewPage(EFogPage::Watch);Runner()->Cue(TEXT("paper"),.17f);return true;
@@ -83,17 +116,19 @@ bool ARidgeController::WorkKey(FKey K)
             }
         OpenOrder(Id);return true;
     }
-    if(K==EKeys::Escape&&WorkPending>=0){CancelReview();V->Report.Reset();return true;}
+    if((K==EKeys::BackSpace||K==EKeys::Escape)&&WorkPending>=0){CancelReview();V->Report.Reset();return true;}
+    if(K==EKeys::BackSpace||(K==EKeys::Escape&&!WorkTrail.IsEmpty())){FollowOrder(INDEX_NONE);return true;}
     if(K==EKeys::Escape||K==EKeys::N){ViewPage(EFogPage::Depot);V->Report.Reset();return true;}
     if(K==EKeys::Tab||K==EKeys::K||K==EKeys::R||K==EKeys::J)
     {
         ViewPage(EFogPage::Depot);V->Report.Reset();Hotkey(K);return true;
     }
     if(K==EKeys::V&&L.Recipe>=0){OpenOrder(L.Recipe);return true;}
-    if(K==EKeys::One||K==EKeys::Two||K==EKeys::Three||K==EKeys::Four||K==EKeys::Left||K==EKeys::Right)
+    if(K==EKeys::One||K==EKeys::Two||K==EKeys::Three||K==EKeys::Four||K==EKeys::Five||K==EKeys::Left||K==EKeys::Right)
     {
-        WorkGroup=K==EKeys::One?0:K==EKeys::Two?1:K==EKeys::Three?2:K==EKeys::Four?3:
-            (WorkGroup+(K==EKeys::Left?3:1))%4;
+        WorkGroup=K==EKeys::One?0:K==EKeys::Two?1:K==EKeys::Three?2:K==EKeys::Four?3:K==EKeys::Five?4:
+            (WorkGroup+(K==EKeys::Left?4:1))%5;
+        WorkMaterial=INDEX_NONE;WorkMore=0;WorkTrail.Reset();
         Choice=0;CancelReview();V->Report.Reset();return true;
     }
     const auto Orders=WorkOrders();
@@ -119,7 +154,7 @@ bool ARidgeController::WorkKey(FKey K)
     }
     const int Index=K==EKeys::F?0:K==EKeys::G?1:K==EKeys::H?2:-1;
     if(!bProcessMissing&&Job.Inputs.IsValidIndex(Index)&&FogStore::IsPart(Job.Inputs[Index].Kind))
-    {OpenOrder(ComponentJob(Job.Inputs[Index].Kind));return true;}
+    {FollowOrder(ComponentJob(Job.Inputs[Index].Kind));return true;}
     if(K==EKeys::X)
     {
         const bool Expanded=bProcessMissing;

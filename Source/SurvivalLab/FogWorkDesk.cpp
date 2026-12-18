@@ -21,7 +21,12 @@ void ARidgeHUD::WorkDesk(ARidgeController* PC)
     Wash(0,0,Width,Height,Opacity(SteelPlate,.41f),Ghost,true);
     NavBar(PC,X,0,1296);
     Type(TEXT("泊灯号制造间"),X,Y+114,216,32,Ivory,Heavy);
-    if(L.Recipe>=0)
+    if(!Review&&!PC->WorkTrail.IsEmpty())
+    {
+        const auto Prev=Plan(L,PC->WorkTrail.Last());
+        Box(X+238,Y+91,455,44,FString(TEXT("返回   /   "))+Prev.Name+TEXT("      Backspace"),EKeys::BackSpace);
+    }
+    else if(L.Recipe>=0)
     {
         const bool Bright=Over(X+238,Y+91,455,44);
         Panel(X+238,Y+91,455,44,Bright?TabFill:Shade);
@@ -36,9 +41,9 @@ void ARidgeHUD::WorkDesk(ARidgeController* PC)
     Box(X+1004,Y+91,134,44,TEXT("Tab  仓库"),EKeys::Tab);
     Box(X+1148,Y+91,148,44,Review?TEXT("Esc  取消"):TEXT("Esc  返回"),EKeys::Escape);
 
-    const FKey Tabs[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four};
-    const TCHAR* Titles[]={TEXT("1  加工"),TEXT("2  制造"),TEXT("3  船舱"),TEXT("4  回收")};
-    for(int I=0;I<4;++I)Box(X+I*108,T,102,44,Titles[I],Tabs[I],I==Group);
+    const FKey Tabs[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five};
+    const TCHAR* Titles[]={TEXT("1  加工"),TEXT("2  制造"),TEXT("3  船舱"),TEXT("4  回收"),TEXT("5  医疗")};
+    for(int I=0;I<5;++I)Box(X+I*86,T,81,44,Titles[I],Tabs[I],I==Group);
     const int Start=FMath::Clamp(Pick-2,0,FMath::Max(0,List.Num()-5));
     for(int I=Start;I<FMath::Min(List.Num(),Start+5);++I)
     {
@@ -80,63 +85,266 @@ void ARidgeHUD::WorkDesk(ARidgeController* PC)
     const bool Ready=Preview(*V,Job,Next,Block);
     const bool Install=Job.Improvement!=0,Done=!!(L.Workshop&Job.Improvement);
     const bool Scrap=Job.IsSalvage(),Pinned=L.Recipe==Job.Id;
-    Wash(A,T,844,182,SteelPlate,Ghost);
-    Model(Job.Model(),A+11,T+2,174);
-    Type(Install?TEXT("永久设施"):Scrap?TEXT("拆解原件"):Group?TEXT("成品装备"):TEXT("加工件"),A+205,T+32,427,15,Brass,Heavy);
-    Type(Job.Name,A+203,T+77,405,32,Ivory,Heavy);
-    Type(Job.Effect,A+205,T+122,Combined.Usable()?421:597,17,Paper);
-    if(Combined.Usable())
+    if(!Review&&!Scrap)
     {
-        Box(A+645,T+81,173,41,Expanded?TEXT("C  分步加工"):TEXT("C  合并加工"),EKeys::C,Expanded);
-        Type(Expanded?TEXT("已有零件优先，其余随单加工"):TEXT("可用原料补齐缺件"),A+205,T+155,422,15,Ash);
-    }
-    if(!Scrap&&!Done)Box(A+645,T+21,173,41,Pinned?TEXT("Z  取消备料"):TEXT("Z  固定备料"),EKeys::Z,Pinned);
-    else if(Done)Type(TEXT("已安装"),A+620,T+45,188,19,Moss,Heavy,1);
-    Type(Scrap?TEXT("拆解所得"):Expanded?TEXT("合并用料"):TEXT("需要材料"),A+24,T+189,115,17,Paper,Heavy);
-    Panel(A+120,T+188,471,1,Rule);
-    Type(Scrap?TEXT("回收数量"):TEXT("仓库持有  /  需要"),A+605,T+188,212,15,Ash,Body,1);
-    const int Size=Scrap?1:Job.Inputs.Num();
-    const float Pitch=797.f/Size;
-    for(int I=0;I<Size;++I)
-    {
-        const int Item=Scrap?Job.Output:Job.Inputs[I].Kind;
-        const int Count=Scrap?Job.Amount:Job.Inputs[I].Count;
-        const int Have=L.Count(Item);
-        const bool Enough=Have>=Count||Scrap,Part=FogStore::IsPart(Item);
-        const float P=A+24+I*Pitch;
-        Panel(P,T+211,Pitch-6,136,SteelPlate);
-        if(Size>3)
+        // The same input can feed several components. Show its net cost once.
+        const auto Raw=Materials(L,Standard);
+        const auto& Steps=Standard.Inputs;
+        int Active=PC->WorkMaterial;
+        if(!Raw.ContainsByPredicate([&](const auto& M){return M.Kind==Active;})&&
+            !Steps.ContainsByPredicate([&](const auto& M){return M.Kind==Active;}))
         {
-            Model(FogStore::Model(Item),P+Pitch*.5f-37,T+210,68);
-            Type(FogStore::Label(Item),P+3,T+291,Pitch-12,16,Ivory,Heavy,.5f);
-            Type(FString::Printf(TEXT("%d  /  %d"),Have,Count),P+3,T+323,Pitch-12,18,Enough?Moss:Warm,Heavy,.5f);
-            continue;
+            const int Missing=Raw.IndexOfByPredicate([&](const auto& M){return M.Used>L.Count(M.Kind);});
+            Active=Missing!=INDEX_NONE?Raw[Missing].Kind:Steps[0].Kind;
         }
-        Model(FogStore::Model(Item),P+5,T+212,85);
-        Type(FogStore::Label(Item),P+100,T+239,Pitch-117,18,Ivory,Heavy);
-        Type(Scrap?FString::Printf(TEXT("+ %d    /    现有 %d"),Count,Have):FString::Printf(TEXT("%d  /  %d"),Have,Count),
-            P+100,T+276,Pitch-117,19,Enough?Moss:Warm,Heavy);
-        if(Part&&!Scrap&&!Expanded)
+        const auto* Chosen=Raw.FindByPredicate([&](const auto& M){return M.Kind==Active;});
+        const int Step=Steps.IndexOfByPredicate([&](const auto& M){return M.Kind==Active;});
+        const bool Part=FogStore::IsPart(Active);
+        const int NeedNow=Chosen?Chosen->Used:Steps[Step].Count;
+        const int Short=FMath::Max(0,NeedNow-L.Count(Active));
+        const bool Direct=!Steps.ContainsByPredicate([](const auto& M){return FogStore::IsPart(M.Kind);});
+        const float RawX=A+18,StepX=A+304,EndX=Direct?StepX:A+590;
+        auto Row=[&](int N,int I){return T+145.f+(I-.5f*(N-1))*FMath::Min(72.f,216.f/N);};
+        auto Wire=[&](float Start,float From,float At,float To,bool Lit,float Bend)
         {
-            const FKey Keys[]={EKeys::F,EKeys::G,EKeys::H};
-            Box(P+8,T+300,Pitch-22,39,FString::Printf(TEXT("%c  查看加工"),TCHAR('F'+I)),Keys[I]);
+            const FLinearColor Color=Lit?Opacity(Brass,.89f):Opacity(Ash,.36f);
+            const float Wide=Lit?1.9f:1.f;
+            Ink(Start,From,Start+Bend,From,Color,Wide);
+            Ink(Start+Bend,From,At-11,To,Color,Wide);
+            Ink(At-11,To,At,To,Color,Wide);
+            Panel(At-3,To-2,4,4,Color);
+        };
+        auto Card=[&](float P,float Q,float H,int K,int Qty,int I)
+        {
+            const float W=228;
+            const bool Hover=Over(P,Q-H*.5f,W,H),Focus=K==Active;
+            const bool Make=I>=0&&FogStore::IsPart(K);
+            const int Have=L.Count(K);
+            const bool Enough=Have>=Qty;
+            Panel(P,Q-H*.5f,W,H,Hover?TabFill:Focus?SelectedInk:SteelPlate);
+            Panel(P,Q-H*.5f,3,H,Focus?Brass:Enough?Moss:Rule);
+            const float Side=FMath::Min(H-4,56.f);
+            Model(FogStore::Model(K),P+30-Side*.5f,Q-Side*.5f,Side);
+            Type(FogStore::Label(K),P+61,Q-10,158,17,Focus?Warm:Ivory,Heavy);
+            Type(Qty?FString::Printf(TEXT("%d / %d"),Have,Qty):TEXT("已备件"),P+61,Q+11,65,16,Enough?Moss:Warm,Heavy);
+            if(I>=0)
+            {
+                const FString Action=!Make?TEXT("直接投入"):Expanded?(Enough?TEXT("库存"):TEXT("随单补齐")):
+                    FString::Printf(TEXT("%c  加工"),TCHAR('F'+I));
+                Type(Action,P+126,Q+11,91,15,Make?Paper:Ash,Body,1);
+            }
+            else if(!Enough)Type(FString::Printf(TEXT("缺 %d"),Qty-Have),P+133,Q+10,82,15,Warm,Body,1);
+            Buttons.Add({{P,Q-H*.5f},{W,H},EKeys::F10,K});
+            if(Make&&!Expanded)
+            {
+                const FKey Keys[]={EKeys::F,EKeys::G,EKeys::H};
+                if(Over(P+135,Q-4,92,32))Panel(P+150,Q+25,67,1,Brass);
+                Buttons.Add({{P+135,Q-4},{92,32},Keys[I]});
+            }
+        };
+        Type(TEXT("原料"),RawX,T+20,76,17,Ivory,Heavy);
+        Type(TEXT("库存 / 净需"),RawX+79,T+20,149,15,Ash,Body,1);
+        if(!Direct)
+        {
+            Type(TEXT("加工件"),StepX,T+20,76,17,Ivory,Heavy);
+            Type(TEXT("库存 / 所需"),StepX+79,T+20,149,15,Ash,Body,1);
         }
-        else Type(Scrap?Uses(Item):Supply(Item,V->MapId),P+12,T+320,Pitch-27,15,Ash);
+        for(int Layer=0;Layer<2;++Layer)
+        {
+            for(int I=0;I<Raw.Num();++I)
+                for(const int To:Raw[I].Feeds)
+                {
+                    const bool Lit=Active==Raw[I].Kind||Step==To;
+                    if(int(Lit)==Layer)Wire(RawX+228,Row(Raw.Num(),I),StepX,
+                        Direct?T+124.f+To*11:Row(Steps.Num(),To),Lit,9+To*5);
+                }
+            if(Direct)continue;
+            for(int I=0;I<Steps.Num();++I)
+            {
+                const bool Lit=Step==I||(Chosen&&Chosen->Feeds.Contains(I));
+                if(int(Lit)==Layer)Wire(StepX+228,Row(Steps.Num(),I),EndX,T+124.f+I*11,Lit,9+I*5);
+            }
+        }
+        for(int I=0;I<Raw.Num();++I)
+            Card(RawX,Row(Raw.Num(),I),FMath::Min(64.f,216.f/Raw.Num()-5),Raw[I].Kind,Raw[I].Used,-1);
+        if(!Direct)for(int I=0;I<Steps.Num();++I)
+        {
+            const float Q=Row(Steps.Num(),I);
+            if(FogStore::IsPart(Steps[I].Kind))Card(StepX,Q,64,Steps[I].Kind,Steps[I].Count,I);
+            else
+            {
+                const bool On=Step==I;
+                const auto Tone=On?Brass:Ash;
+                Ink(StepX,Q,StepX+43,Q,Tone,On?1.9f:1.f);
+                Ink(StepX+185,Q,StepX+228,Q,Tone,On?1.9f:1.f);
+                Panel(StepX+43,Q-16,142,32,Over(StepX+43,Q-16,142,32)?TabFill:Shade);
+                Type(FString::Printf(TEXT("直接投入  × %d"),Steps[I].Count),StepX+43,Q,142,16,Tone,Heavy,.5f);
+                Buttons.Add({{StepX+43,Q-16},{142,32},EKeys::F10,Steps[I].Kind});
+            }
+        }
+        Wash(EndX,T+8,236,248,SteelPlate,Ghost);
+        const bool Upgrade=FogStore::IsGear(Job.Output)&&FogStore::GradeOf(Job.Output)<3&&FogWatch::IsRecipe(Job.Output+1);
+        Type(Install?TEXT("设施"):Group==4?TEXT("医疗"):Group?TEXT("成品"):TEXT("加工件"),EndX+13,T+27,94,15,Brass,Heavy);
+        Type(Done?FString(TEXT("已安装")):FString::Printf(TEXT("× %d"),Job.Amount),EndX+118,T+27,105,17,Paper,Heavy,1);
+        Model(Job.Model(),EndX+62,T+27,112);
+        Type(Job.Name,EndX+7,T+147,222,22,Ivory,Heavy,.5f);
+        Type(Job.Effect,EndX+9,T+177,218,15,Paper,Body,.5f);
+        auto Jump=[&](float P,float Q,float W,int Id,FString Name)
+        {
+            const bool Hover=Over(P,Q,W,36);
+            Panel(P,Q,W,36,Hover?SelectedInk:SteelPlate);
+            Type(Name,P+10,Q+18,W-40,16,Hover?Warm:Paper,Heavy);
+            Glyph(Icon::Next,P+W-24,Q+11,14,Hover?Warm:Ash);
+            Buttons.Add({{P,Q},{W,36},EKeys::F11,Id});
+        };
+        if(Direct&&FogStore::IsPart(Job.Output))
+        {
+            const auto NextJobs=Destinations(L,Job.Output,Job.Id);
+            Type(TEXT("可用于制作"),A+590,T+20,232,17,Ivory,Heavy);
+            for(int I=0;I<FMath::Min(NextJobs.Num(),6);++I)
+            {
+                const float Q=T+55+I*37.f;
+                const int Id=NextJobs[I];
+                const auto To=Plan(L,Id);
+                const bool Hover=Over(A+590,Q-17,236,34);
+                Wire(EndX+236,T+117+I*7,A+590,Q,Hover,9+I*2);
+                Panel(A+590,Q-17,236,34,Hover?SelectedInk:SteelPlate);
+                Model(To.Model(),A+597,Q-16,32);
+                Type(To.Name,A+637,Q,160,16,Hover?Warm:Paper,Heavy);
+                Glyph(Icon::Next,A+803,Q-7,14,Hover?Warm:Ash);
+                Buttons.Add({{A+590,Q-17},{236,34},EKeys::F11,Id});
+            }
+        }
+        else if(Direct&&FogStore::IsCare(Job.Output))
+        {
+            const auto& Med=FogStore::Product(Job.Output);
+            Type(TEXT("单件信息"),A+590,T+20,225,17,Ivory,Heavy);
+            auto Fact=[&](int I,const TCHAR* Name,const FString& Value)
+            {
+                const float Q=T+65+I*49;
+                Type(Name,A+590,Q,92,16,Ash);
+                Type(Value,A+685,Q,137,18,Paper,Heavy,1);
+                Panel(A+590,Q+23,232,1,Rule);
+            };
+            Fact(0,TEXT("用途"),Med.Action);
+            Fact(1,TEXT("使用时间"),FString::Printf(TEXT("%.1f s"),Med.Time));
+            Fact(2,TEXT("重量"),FString::Printf(TEXT("%.2f kg"),Med.Weight));
+            Fact(3,TEXT("占用格数"),FString::Printf(TEXT("%d × %d"),Med.Size.X,Med.Size.Y));
+        }
+        if(Upgrade)Jump(EndX+6,T+211,224,Job.Output+1,FString(TEXT("升级   "))+FogStore::Label(Job.Output+1));
+        else if(Install)Type(TEXT("永久生效"),EndX+10,T+222,216,16,Moss,Heavy,.5f);
+        else Type(FString::Printf(TEXT("仓库已有  %d"),L.Count(Job.Output)),EndX+10,T+222,216,16,Moss,Heavy,.5f);
+        Panel(A+18,T+270,808,1,Rule);
+        Model(FogStore::Model(Active),A+18,T+278,60);
+        Type(FogStore::Label(Active),A+88,T+294,165,20,Ivory,Heavy);
+        Type(Short?FString::Printf(TEXT("还缺 %d 件"),Short):FString(TEXT("已备齐")),A+88,T+322,154,16,Short?Warm:Moss,Heavy);
+        Panel(A+230,T+285,1,47,Rule);
+        if(Part)
+        {
+            const int MakeId=ComponentJob(Active);
+            const auto Piece=Plan(L,MakeId);
+            Jump(A+249,T+290,208,MakeId,TEXT("查看加工配方"));
+            const FString Fee=FString::Printf(TEXT("单件工费   %s"),*Credit(Piece.Cost));
+            Type(Fee,A+477,T+296,321,16,Paper);
+            Type(TEXT("也可拆解相应库存装备"),A+477,T+321,330,15,Ash);
+        }
+        else
+        {
+            Type(Active<6?TEXT("补给箱"):TEXT("搜寻地点"),A+251,T+307,100,16,Ash);
+            if(Active<6)
+            {
+                Type(Supply(Active,0),A+354,T+296,460,17,Paper,Heavy);
+                Type(Supply(Active,1),A+354,T+322,460,17,Paper,Heavy);
+            }
+            else Type(Supply(Active,0),A+354,T+307,460,17,Paper,Heavy);
+        }
+        const auto More=Destinations(L,Active,Job.Id);
+        const int Offset=More.IsValidIndex(PC->WorkMore)?PC->WorkMore:0;
+        Type(TEXT("其他用途"),A+21,T+364,100,16,Ash);
+        if(More.IsEmpty())Type(Uses(Active),A+129,T+364,685,16,Paper);
+        for(int I=0;I<3&&More.IsValidIndex(I+Offset);++I)
+        {
+            const int To=More[I+Offset];
+            Jump(A+128+I*205,T+346,198,To,Plan(L,To).Name);
+        }
+        if(More.Num()>3)
+        {
+            const bool MoreLit=Over(A+743,T+346,82,36);
+            Panel(A+743,T+346,82,36,MoreLit?TabFill:SteelPlate);
+            Type(FString::Printf(TEXT("%d / %d"),1+Offset/3,(More.Num()+2)/3),A+748,T+364,52,16,Paper,Heavy,.5f);
+            Glyph(Icon::Next,A+803,T+357,14,Ash);
+            Buttons.Add({{A+743,T+346},{82,36},EKeys::F8,More.IsValidIndex(Offset+3)?Offset+3:0});
+        }
+        Type(Expanded?TEXT("合并工费"):TEXT("工费"),A+21,T+410,81,15,Ash);
+        Type(Credit(Job.Cost),A+106,T+410,133,20,L.Credits<Job.Cost?Warm:Ivory,Dial);
+        if(Combined.Usable())
+        {
+            Type(Expanded?TEXT("先用库存件，只加工缺件"):TEXT("缺件可和成品一并制作"),A+248,T+410,337,16,Ash);
+            Box(A+600,T+391,225,37,Expanded?TEXT("C  分步加工"):TEXT("C  合并加工"),EKeys::C,Expanded);
+        }
+        else Type(TEXT("单击材料查看来源和用途"),A+277,T+410,537,16,Ash,Body,1);
+        if(!Done)Box(A+277,T+487,189,54,Pinned?TEXT("Z  取消备料"):TEXT("Z  固定备料"),EKeys::Z,Pinned);
     }
-    auto Space=[](const FFogLedger& Stash)
+    else
     {
-        int Used=0;
-        for(const auto& Tile:Stash.Shelves)Used+=FogStore::Area(Tile.Kind);
-        return FString::Printf(TEXT("%d/%d"),Used,Stash.Capacity());
-    };
-    Type(Scrap?TEXT("原件售价"):TEXT("原料售价"),A+25,T+374,147,15,Ash);
-    Type(Credit(Job.ValueIn()-Job.Cost),A+25,T+405,148,20,Paper,Dial);
-    Type(Scrap&&Job.Cost?(Job.Output==0?TEXT("拆线费"):Job.Output==FogStore::Regulator?TEXT("校准费"):TEXT("研磨费")):Expanded?TEXT("工费合计"):TEXT("工费"),A+193,T+374,120,15,Ash);
-    Type(Credit(Job.Cost),A+193,T+405,130,20,L.Credits>=Job.Cost?Paper:Warm,Dial);
-    Type(Install?TEXT("设施"):Scrap?TEXT("材料售价"):TEXT("成品售价"),A+335,T+374,142,15,Ash);
-    Type(Install?FString(TEXT("永久")):Credit(Job.ValueOut()),A+335,T+405,151,19,Paper,Install?Body:Dial);
-    Type(TEXT("占用格数"),A+497,T+374,275,15,Ash);
-    Type(Space(L)+(Ready?TEXT("    >    ")+Space(Next):FString()),A+497,T+405,306,20,Paper,Dial);
+        Wash(A,T,844,182,SteelPlate,Ghost);
+        Model(Job.Model(),A+11,T+2,174);
+        Type(Install?TEXT("永久设施"):Scrap?TEXT("拆解原件"):Group?TEXT("成品装备"):TEXT("加工件"),A+205,T+32,427,15,Brass,Heavy);
+        Type(Job.Name,A+203,T+77,405,32,Ivory,Heavy);
+        Type(Job.Effect,A+205,T+122,Combined.Usable()?421:597,17,Paper);
+        if(Combined.Usable())
+        {
+            Box(A+645,T+81,173,41,Expanded?TEXT("C  分步加工"):TEXT("C  合并加工"),EKeys::C,Expanded);
+            Type(Expanded?TEXT("已有零件优先，其余随单加工"):TEXT("可用原料补齐缺件"),A+205,T+155,422,15,Ash);
+        }
+        if(!Scrap&&!Done)Box(A+645,T+21,173,41,Pinned?TEXT("Z  取消备料"):TEXT("Z  固定备料"),EKeys::Z,Pinned);
+        else if(Done)Type(TEXT("已安装"),A+620,T+45,188,19,Moss,Heavy,1);
+        Type(Scrap?TEXT("拆解所得"):Expanded?TEXT("合并用料"):TEXT("需要材料"),A+24,T+189,115,17,Paper,Heavy);
+        Panel(A+120,T+188,471,1,Rule);
+        Type(Scrap?TEXT("回收数量"):TEXT("仓库持有  /  需要"),A+605,T+188,212,15,Ash,Body,1);
+        const int Size=Scrap?1:Job.Inputs.Num();
+        const float Pitch=797.f/Size;
+        for(int I=0;I<Size;++I)
+        {
+            const int Item=Scrap?Job.Output:Job.Inputs[I].Kind;
+            const int Count=Scrap?Job.Amount:Job.Inputs[I].Count;
+            const int Have=L.Count(Item);
+            const bool Enough=Have>=Count||Scrap,Part=FogStore::IsPart(Item);
+            const float P=A+24+I*Pitch;
+            Panel(P,T+211,Pitch-6,136,SteelPlate);
+            if(Size>3)
+            {
+                Model(FogStore::Model(Item),P+Pitch*.5f-37,T+210,68);
+                Type(FogStore::Label(Item),P+3,T+291,Pitch-12,16,Ivory,Heavy,.5f);
+                Type(FString::Printf(TEXT("%d  /  %d"),Have,Count),P+3,T+323,Pitch-12,18,Enough?Moss:Warm,Heavy,.5f);
+                continue;
+            }
+            Model(FogStore::Model(Item),P+5,T+212,85);
+            Type(FogStore::Label(Item),P+100,T+239,Pitch-117,18,Ivory,Heavy);
+            Type(Scrap?FString::Printf(TEXT("+ %d    /    现有 %d"),Count,Have):FString::Printf(TEXT("%d  /  %d"),Have,Count),
+                P+100,T+276,Pitch-117,19,Enough?Moss:Warm,Heavy);
+            if(Part&&!Review&&!Scrap&&!Expanded)
+            {
+                const FKey Keys[]={EKeys::F,EKeys::G,EKeys::H};
+                Box(P+8,T+300,Pitch-22,39,FString::Printf(TEXT("%c  查看加工"),TCHAR('F'+I)),Keys[I]);
+            }
+            else Type(Scrap?Uses(Item):Supply(Item,V->MapId),P+12,T+320,Pitch-27,15,Ash);
+        }
+        auto Space=[](const FFogLedger& Stash)
+        {
+            int Used=0;
+            for(const auto& Tile:Stash.Shelves)Used+=FogStore::Area(Tile.Kind);
+            return FString::Printf(TEXT("%d/%d"),Used,Stash.Capacity());
+        };
+        Type(Scrap?TEXT("原件售价"):TEXT("原料售价"),A+25,T+374,147,15,Ash);
+        Type(Credit(Job.ValueIn()-Job.Cost),A+25,T+405,148,20,Paper,Dial);
+        Type(Scrap&&Job.Cost?(Job.Output==0?TEXT("拆线费"):Job.Output==FogStore::Regulator?TEXT("校准费"):TEXT("研磨费")):Expanded?TEXT("工费合计"):TEXT("工费"),A+193,T+374,120,15,Ash);
+        Type(Credit(Job.Cost),A+193,T+405,130,20,L.Credits>=Job.Cost?Paper:Warm,Dial);
+        Type(Install?TEXT("设施"):Scrap?TEXT("材料售价"):TEXT("成品售价"),A+335,T+374,142,15,Ash);
+        Type(Install?FString(TEXT("永久")):Credit(Job.ValueOut()),A+335,T+405,151,19,Paper,Install?Body:Dial);
+        Type(TEXT("占用格数"),A+497,T+374,275,15,Ash);
+        Type(Space(L)+(Ready?TEXT("    >    ")+Space(Next):FString()),A+497,T+405,306,20,Paper,Dial);
+    }
     Panel(A+24,T+433,796,1,Rule);
     const FString Balance=Ready?Credit(Next.Credits):Credit(L.Credits);
     Type(!Ready?Block:Review?(Scrap?TEXT("确认拆毁原件，无法还原"):Install?TEXT("消耗所列材料并永久安装"):Expanded?TEXT("含缺件加工费，所列材料只扣一次，制成后不可撤销"):TEXT("消耗所列材料，制成后不可撤销")):
@@ -150,7 +358,6 @@ void ARidgeHUD::WorkDesk(ARidgeController* PC)
         ActionButton(A+496,T+487,320,54,Scrap?TEXT("Enter   确认拆解"):Install?TEXT("Enter   安装"):TEXT("Enter   确认制作"),EKeys::Enter);
     }
     else if(Ready)ActionButton(A+486,T+487,330,54,Scrap?TEXT("X    核对拆解"):TEXT("X    核对工单"),EKeys::X);
-    else if(!Done&&!Scrap&&!Pinned)Box(A+486,T+487,330,54,TEXT("Z    固定所需材料"),EKeys::Z,true);
     else Box(A+486,T+487,330,54,TEXT("Tab    查看仓库"),EKeys::Tab);
     if(!V->Report.IsEmpty()&&(!Ready||Review)&&Block!=V->Report)Type(V->Report,A,Y+745,842,16,Warm);
 }

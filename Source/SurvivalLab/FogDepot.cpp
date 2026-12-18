@@ -35,7 +35,7 @@ void ARidgeHUD::Depot(ARidgeController* PC)
         {
             const bool Pin=L.Recipe==FogStore::Device+PC->Choice;
             Box(X+530,Y+96,182,42,Pin?TEXT("Z   取消备料"):TEXT("Z   固定备料"),EKeys::Z,Pin);
-            Box(X+724,Y+96,184,42,TEXT("N   船上制造"),EKeys::N);
+            Box(X+724,Y+96,184,42,PC->WorkTrail.IsEmpty()?TEXT("N   船上制造"):TEXT("N   原配方"),EKeys::N);
             Box(X+928,Y+96,204,42,TEXT("K   穿戴升级"),EKeys::K,true);
         }
         Box(X+1152,Y+96,144,42,TEXT("Esc  返回"),EKeys::Escape);

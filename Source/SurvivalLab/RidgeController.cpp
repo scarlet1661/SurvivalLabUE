@@ -254,7 +254,7 @@ void ARidgeController::SetupInputComponent()
         EKeys::Z,EKeys::SpaceBar,EKeys::LeftControl,EKeys::RightControl,EKeys::Q,EKeys::E,EKeys::LeftAlt,EKeys::RightAlt,
         EKeys::MiddleMouseButton,EKeys::LeftMouseButton,EKeys::RightMouseButton,EKeys::C,EKeys::J,EKeys::H,EKeys::L,
         EKeys::Tab,EKeys::F,EKeys::Escape,EKeys::M,EKeys::One,EKeys::Four,EKeys::Up,EKeys::Down,EKeys::Left,
-        EKeys::Right,EKeys::Enter,EKeys::Delete,EKeys::Home,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,
+        EKeys::Right,EKeys::Enter,EKeys::BackSpace,EKeys::Delete,EKeys::Home,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,
         EKeys::MouseScrollUp,EKeys::MouseScrollDown,EKeys::Equals,EKeys::Hyphen,EKeys::V,EKeys::B,EKeys::R,
         EKeys::F7,EKeys::Tilde,EKeys::F6,EKeys::G,EKeys::I,EKeys::K,EKeys::N,EKeys::P,EKeys::T,EKeys::U,EKeys::Y,EKeys::Two,EKeys::Three,
         EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::X,EKeys::O,EKeys::LeftBracket,EKeys::RightBracket};

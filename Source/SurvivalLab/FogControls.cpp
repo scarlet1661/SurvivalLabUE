@@ -77,6 +77,10 @@ void ARidgeController::ViewPage(EFogPage NewPage)
     SearchId=INDEX_NONE;
     if(NewPage==EFogPage::Transfer)
         if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().Runners.IsEmpty())SearchId=Run->Near(Run->Player());
+    if(NewPage!=EFogPage::Fabricate)
+    {
+        WorkMaterial=INDEX_NONE;WorkMore=0;WorkTrail.Reset();
+    }
     Page=NewPage;bEditOther=false;
     if(LiveKit())bInspectFit=false;
     ResetHeld();

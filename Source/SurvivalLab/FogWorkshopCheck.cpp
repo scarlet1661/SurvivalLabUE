@@ -91,6 +91,15 @@ void ARidgeController::FabricationBench()
                 if(!Check(PackJob.Inputs.Num()==2&&PackJob.Inputs[0].Kind==0&&PackJob.Inputs[0].Count==1&&
                     PackJob.Cost==115&&Preview(*Trial,PackJob,Simulated,Reason)&&Simulated.Count(Bag2)==1,
                     TEXT("loom quote uses one spool plus held clasp and does not replace other parts")))return;
+                const int MedOrder=MedicalJob(CareBrace);
+                const auto MedBatch=Combine(Loomed,Plan(Loomed,MedOrder));
+                const int Before=Loomed.Count(CareBrace);
+                Loomed.Recipe=MedOrder;
+                if(!Check(MedBatch.Cost==95&&Preview(*Trial,MedBatch,Simulated,Reason)&&
+                    Simulated.Count(CareBrace)==Before+2&&Simulated.Credits==1705&&Simulated.Recipe==INDEX_NONE&&
+                    Simulated.Count(0)==0&&Simulated.Count(Clasps)==0&&Simulated.Count(1)==1&&
+                    Loomed.Count(Clasps)==1&&Loomed.Count(CareBrace)==Before&&Loomed.Credits==1800,
+                    TEXT("a medical batch uses one held clasp and a single discounted spool with no preview debit")))return;
                 Tap(EKeys::N);Advance();return;
             }
             case 1:
@@ -302,7 +311,94 @@ void ARidgeController::FabricationBench()
         case 1:
             if(!Check(Page==EFogPage::Fabricate&&Choice==0&&WorkGroup==0&&WorkOrders().Num()==4,
                 TEXT("fabrication opens with four processing choices")))return;
-            Pic(TEXT("work-empty"));Tap(EKeys::Two);Tap(EKeys::Z);Advance();return;
+            Pic(TEXT("work-empty"));Tap(EKeys::Two);Tap(EKeys::Z);Advance(610);return;
+        case 610:
+        {
+            const auto PackJob=Plan(L,104);
+            const auto Inputs=Materials(L,PackJob);
+            auto OwnedCloth=L;OwnedCloth.Parts[Cloth-Parts]=1;
+            const auto Partial=Materials(OwnedCloth,PackJob);
+            const auto Links=Destinations(L,Cloth,104);
+            const auto CareJob=Plan(L,MedicalJob(CareBrace));
+            const auto CareBatch=Combine(L,CareJob);
+            if(!Check(Inputs.Num()==2&&Inputs[0].Kind==0&&Inputs[0].Nominal==3&&Inputs[0].Used==3&&
+                Inputs[0].Feeds==TArray<int>{0,1}&&Inputs[1].Kind==1&&Inputs[1].Used==1&&
+                Partial.Num()==2&&Partial[0].Nominal==3&&Partial[0].Used==1&&Partial[1].Used==1,
+                TEXT("raw material row merges shared inputs; a stocked part removes only its contribution")))return;
+            if(!Check(Links.Contains(105)&&Links.Contains(109)&&Links.Contains(MedicalJob(CareBrace))&&
+                !Links.Contains(104)&&Destinations(L,Bag2,104).Contains(Bag2+1)&&
+                FogWatch::GoalId(CareJob.Id)&&!FogWatch::GoalId(MedicalJob(CareTonic))&&
+                CareBatch.Cost==150&&CareBatch.Inputs.Num()==2&&CareBatch.Inputs[0].Count==3&&
+                CareBatch.Inputs[1].Count==1,TEXT("reverse links include upgrades, cabin and medical jobs; only real recipes can be pinned")))return;
+            if(!Render){Advance(2);return;}
+            V->Expected=L.Revision;
+            if(!Check(Input(EKeys::F10,Cloth),TEXT("click the actual cloth component in the recipe")))return;
+            Advance();return;
+        }
+        case 611:
+            if(!Check(WorkMaterial==Cloth&&Input(EKeys::F11,ComponentJob(Cloth)),TEXT("open a component recipe from its source strip")))return;
+            Advance();return;
+        case 612:
+            if(!Check(WorkTrail==TArray<int32>{104}&&WorkGroup==0&&Choice==0&&L.Recipe==104,
+                TEXT("browsing keeps the tracked product and one breadcrumb")))return;
+            Pic(TEXT("chain-raw"));Advance(625);return;
+        case 625:
+            if(!Check(Input(EKeys::F11,105),TEXT("open the actual downstream rig from the cloth output")))return;
+            Advance(621);return;
+        case 621:
+            if(!Check(WorkGroup==1&&Choice==1&&WorkTrail==TArray<int32>{104,100},
+                TEXT("the direct cloth recipe links forward to the rig without discarding the pack path")))return;
+            Pic(TEXT("chain-rig"));Advance(626);return;
+        case 626:
+            if(!Check(Input(EKeys::BackSpace),TEXT("return to the source from a mixed rig recipe")))return;
+            Advance(622);return;
+        case 622:
+            if(!Check(WorkGroup==0&&Choice==0&&WorkTrail==TArray<int32>{104},
+                TEXT("reverse navigation returns to the component, not the original pack")))return;
+            if(!Check(Input(EKeys::F10,0),TEXT("select a real source row")))return;
+            Advance(613);return;
+        case 613:
+            if(!Check(WorkMaterial==0&&Input(EKeys::F8,3),TEXT("advance to more downstream recipes")))return;
+            Advance();return;
+        case 614:
+            if(!Check(WorkMore==3&&Input(EKeys::BackSpace),TEXT("one click back to the original product")))return;
+            Advance();return;
+        case 615:
+            if(!Check(WorkGroup==1&&Choice==0&&WorkTrail.IsEmpty()&&WorkMore==0&&Input(EKeys::F11,Bag2+1),
+                TEXT("return to exact item then open its actual upgrade")))return;
+            Advance(629);return;
+        case 629:
+            if(!Check(Page==EFogPage::Bench&&Choice==Pack&&UpgradeTo==3&&WorkTrail==TArray<int32>{104}&&Input(EKeys::N),
+                TEXT("pack upgrade opens at the right tier and returns using the recipe button")))return;
+            Advance(630);return;
+        case 630:
+            if(!Check(Page==EFogPage::Fabricate&&WorkGroup==1&&Choice==0&&WorkTrail.IsEmpty()&&Input(EKeys::Five),
+                TEXT("return to exact item and enter medical catalogue")))return;
+            Advance(616);return;
+        case 616:
+            if(!Check(WorkGroup==4&&WorkOrders().Num()==5&&WorkOrders().Contains(MedicalJob(CareBrace))&&
+                Input(EKeys::F9,WorkOrders().IndexOfByKey(MedicalJob(CareBrace))),TEXT("choose brace among five supported medical recipes")))return;
+            Advance();return;
+        case 617:
+            Pic(TEXT("chain-care"));Advance(627);return;
+        case 627:
+            if(!Check(WorkOrders().IsValidIndex(Choice)&&WorkOrders()[Choice]==MedicalJob(CareBrace)&&
+                Input(EKeys::F9,WorkOrders().IndexOfByKey(MedicalJob(CareGauze))),TEXT("choose unprocessed dressing from the medical list")))return;
+            Advance(623);return;
+        case 623:
+            Pic(TEXT("chain-gauze"));Advance(628);return;
+        case 628:
+            if(!Check(WorkOrders().IsValidIndex(Choice)&&WorkOrders()[Choice]==MedicalJob(CareGauze)&&
+                Input(EKeys::F9,WorkOrders().IndexOfByKey(MedicalJob(CareBrace))),TEXT("return from direct recipe to manufactured brace")))return;
+            Advance(624);return;
+        case 624:
+            if(!Check(WorkOrders().IsValidIndex(Choice)&&WorkOrders()[Choice]==MedicalJob(CareBrace)&&Input(EKeys::C),
+                TEXT("read the combined quote on medical ingredients")))return;
+            Advance(618);return;
+        case 618:
+            if(!Check(bProcessMissing&&WorkPending==INDEX_NONE&&Input(EKeys::V)&&V->Expected==L.Revision&&L.Credits==1800,
+                TEXT("path browsing does not purchase, pin over an order, or charge the ledger")))return;
+            Advance(2);return;
         case 2:
         {
             if(!Check(L.Recipe==104&&L.Needed(0)==3&&L.Needed(1)==1&&L.Needed(Cloth)==1&&L.Needed(Clasps)==1&&

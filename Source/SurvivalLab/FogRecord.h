@@ -53,9 +53,17 @@ namespace FogWatch
     inline constexpr int32 Cell=2;
     inline constexpr int32 Site(int32 MapId){return MapId==1?East:North;}
     inline constexpr bool IsRecipe(int32 Kind){return FogStore::IsGear(Kind)&&FogStore::SlotOf(Kind)!=FogStore::Primary&&FogStore::GradeOf(Kind)>1;}
+    inline constexpr int32 MedicalOrders=150;
+    inline constexpr bool MedicalGoal(int32 Id)
+    {
+        using namespace FogStore;
+        if(Id<MedicalOrders||Id>=MedicalOrders+EndCare-FirstCare)return false;
+        const int K=FirstCare+(Id-MedicalOrders);
+        return K==CareGauze||K==CareSeal||K==CareBrace||K==Patch||K==CareFlush;
+    }
     inline constexpr bool GoalId(int32 Kind)
     {
-        return IsRecipe(Kind)||(Kind>=FogStore::Device&&Kind<FogStore::Gear)||(Kind>=100&&Kind<111);
+        return IsRecipe(Kind)||MedicalGoal(Kind)||(Kind>=FogStore::Device&&Kind<FogStore::Gear)||(Kind>=100&&Kind<111);
     }
     inline constexpr bool Valid(int32 State,int32 Goal,int32 Trips)
     {
