@@ -569,7 +569,13 @@ void ARidgeController::VisorBench()
     {
         if(Elapsed<.66f)return;
         if(!OK(Ch->Pose.Prone>.9f&&Ch->LastHeading.Pitch>25,TEXT("prone looking up"))||!Look(2,TEXT("prone-high")))return;
-        Inject(EKeys::RightMouseButton,false);Tap(EKeys::Z);SetControlRotation(FRotator::ZeroRotator);Advance();return;
+        // A frame request renders at the end of the tick. Do not reset
+        // the camera in the tick whose sight alignment we just measured.
+        Advance(225);return;
+    }
+    if(Stage==225)
+    {
+        Inject(EKeys::RightMouseButton,false);Tap(EKeys::Z);SetControlRotation(FRotator::ZeroRotator);Advance(26);return;
     }
     if(Stage==26)
     {
@@ -581,12 +587,20 @@ void ARidgeController::VisorBench()
         if(Elapsed<.82f)return;
         if(!OK(Ch->Pose.Prone<.1f&&Ch->LastHeading.GetNormalized().Pitch<-30,TEXT("looking down on foot"))||
             !Look(2,TEXT("tilt-down")))return;
-        SetControlRotation(FRotator(5,0,0));Inject(EKeys::D,true);Advance();return;
+        Advance(227);return;
+    }
+    if(Stage==227)
+    {
+        SetControlRotation(FRotator(5,0,0));Inject(EKeys::D,true);Advance(28);return;
     }
     if(Stage==28)
     {
         if(Elapsed<.37f)return;
         if(!OK(Ch->GetVelocity().Size2D()>40,TEXT("moving laterally under keyboard input"))||!Look(2,TEXT("step")))return;
+        Advance(228);return;
+    }
+    if(Stage==228)
+    {
         Inject(EKeys::D,false);Inject(EKeys::RightMouseButton,false);SetControlRotation(FRotator::ZeroRotator);
         if(Ch->Pose.HandSide<0.f)Tap(EKeys::H);
         Advance(40);return;

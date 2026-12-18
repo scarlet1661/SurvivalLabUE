@@ -6,7 +6,12 @@
 #include "RidgeRival.h"
 #include "Engine/SkeletalMesh.h"
 #include "Animation/MorphTarget.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "GameFramework/HUD.h"
+#include "Misc/CommandLine.h"
 #include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 
@@ -172,8 +177,95 @@ void ARidgeController::MotionBench()
         Slab(Ground-FVector(0,0,20),{4200,1500,40},0);
         for(int N=1;N<=2;++N)Slab(Ground+FVector(0,1300*N,-20),{3600,780,40},N==1?-16:16);
         Stand(Ground-FVector(1300,0,0));
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeShoulderView")))
+        {
+            auto* Lens=GetWorld()->SpawnActor<ACameraActor>();
+            if(!Check(Lens&&S.Runners.IsValidIndex(1)&&S.Runners[1].IsActive(),TEXT("shoulder review uses a live opponent")))return;
+            Lens->GetCameraComponent()->bConstrainAspectRatio=false;
+            Lens->GetCameraComponent()->SetFieldOfView(44);
+            if(auto* Hud=GetHUD())Hud->bShowHUD=false;
+            SetViewTarget(Lens);
+            Subtest=0;Advance(80);break;
+        }
         Advance();break;
     }
+    case 80: case 81: case 82:
+    {
+        // A side, front or rear observer sees the real opponent, including the
+        // head and gear that cannot be inspected from the first-person camera.
+        auto& Peer=S.Runners[1];
+        auto* Subject=Peer.Body.Get();
+        auto* Pilot=Peer.Pilot.Get();
+        auto* Lens=Cast<ACameraActor>(GetViewTarget());
+        if(!Lens||!Subject||!Pilot||!Subject->Pack()){Check(false,TEXT("shoulder review subject and lens"));return;}
+        constexpr int PerSide=10;
+        const int Sample=Subtest%PerSide;
+        const bool Left=Subtest>=PerSide;
+        const double GripSign=Left?-1.:1.;
+        const bool Sight=Sample!=0&&Sample!=7;
+        const auto Stance=Sample==4||Sample==8?ERidgeStance::Low:
+            Sample==5||Sample==9?ERidgeStance::Prone:ERidgeStance::Standing;
+        const float Pitch=Sample==3?-35.f:Sample==8?-46.f:Sample==9?27.f:0.f;
+        if(Stage==80)
+        {
+            Run->Abort(Peer);Peer.Target=INDEX_NONE;
+            Peer.NextPlan=Peer.NextSignal=1.e5f;
+            auto* Travel=Subject->GetCharacterMovement();
+            Travel->StopMovementImmediately();
+            Subject->SetActorLocationAndRotation(Ground+FVector(0,0,Subject->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+2.f),
+                FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
+            Travel->SetMovementMode(MOVE_Walking);
+            Travel->bForceNextFloorCheck=true;
+            if(!Check(Subject->SetPosture(Stance,false),TEXT("review posture has floor clearance")))return;
+            Pilot->SetControlRotation(FRotator(Pitch,0,0));
+            Subject->Pack()->bLeftHand=Left;
+            Subject->bClose=Sight;Subject->Modifiers(false,false,0,0,false);
+            Peer.Worn.Rank[Helmet]=Sample==6?2:0;
+            Peer.Worn.Rank[Headset]=Sample==6?2:0;
+            Peer.Worn.Rank[Mask]=0;
+            Subject->DressOutfit(Peer.Worn,false,Peer.OtherMagazine);
+            Subject->GetMesh()->SetForcedLOD(1);
+            Advance();break;
+        }
+        auto* Body=Subject->GetMesh();
+        const auto& Pose=Subject->Pose;
+        const auto Head=Body->GetSocketLocation(TEXT("Head"));
+        if(Stage==81)
+        {
+            if(Elapsed<1.12f)return;
+            const FVector Point=Head+FVector(9,GripSign*3,-6);
+            const FVector Orbit=Sample==2||Sample==6?FVector(76,-69*GripSign,20):
+                Sample==7?FVector(-88,37*GripSign,16):FVector(5,99*GripSign,Stance==ERidgeStance::Prone?22:4);
+            Lens->SetActorLocationAndRotation(Point+Orbit,(-Orbit).Rotation());
+            Advance();break;
+        }
+        if(Elapsed<.16f)return;
+        if(!Check(!Pose.bEyePose&&Subject->LinkProp&&Subject->LinkProp->IsVisible()&&
+            (Pose.HandSide<0)==Left&&(Sight?Pose.Focus>.98f:Pose.Focus<.02f)&&
+            Subject->Stance==Stance&&FMath::Abs(Pose.WorkPitch-Pitch)<1.f,
+            FString::Printf(TEXT("shoulder sample %d hand %.1f focus %.2f stance %d tilt %.1f"),Subtest,
+                Pose.HandSide,Pose.Focus,int(Subject->Stance),Pose.WorkPitch)))return;
+        const auto Frame=Subject->LinkProp->GetComponentTransform();
+        const auto Local=[&](const TCHAR* Joint){return Frame.InverseTransformPosition(Body->GetSocketLocation(Joint));};
+        const auto Face=Local(TEXT("Head")),Shoulder=Local(Left?TEXT("Arm_L"):TEXT("Arm_R"));
+        const auto Eye=Frame.InverseTransformPosition(Subject->FieldEye());
+        const double PalmGap=FVector::Dist(Local(Left?TEXT("Hand_R"):TEXT("Hand_L")),Pose.GripTarget(Left?1:-1));
+        UE_LOG(LogTemp,Display,TEXT("MOUNT sample=%d face=%s arm=%s eye=%s grip=%.2f"),Subtest,
+            *Face.ToCompactString(),*Shoulder.ToCompactString(),*Eye.ToCompactString(),PalmGap);
+        // In weapon space the shoulder must stay behind the pad and on the
+        // same side. The mouth or eye must never replace the shoulder pivot.
+        const bool Seated=Shoulder.X<-29.&&Shoulder.X>-49.&&Shoulder.Y*GripSign>0.&&
+            Shoulder.Z>-7.&&Shoulder.Z<20.&&Face.Y*GripSign<-6.&&Face.Z>4.;
+        if(!Check(PalmGap<1.&&(!Sight||(Seated&&FMath::Abs(Eye.Y)<.5&&FMath::Abs(Eye.Z-FRidgePose::DisplayHeight)<.5)),
+            TEXT("support palm, stock clearance and observer sightline")))return;
+        TakeFrame(FString::Printf(TEXT("mount-%s-%d"),Left?TEXT("left"):TEXT("right"),Sample));
+        if(++Subtest<PerSide*2){Advance(80);break;}
+        Advance();break;
+    }
+    case 83:
+        if(Elapsed<.2f)return;
+        Require(Subtest==20,TEXT("both shoulders and sight alignment verified"));
+        EndBench();return;
     case 1:
         if(Elapsed<.48)return;
         if(!Check(Move->IsMovingOnGround()&&Grip()>.97&&Cup()>.95&&W.WornMass()>6,

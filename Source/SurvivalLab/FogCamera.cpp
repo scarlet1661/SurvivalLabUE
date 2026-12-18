@@ -75,7 +75,20 @@ FVector FRidgePose::LocalEye(FVector Head)const
     // a pelvis-height approximation would detach the lens from the face.
     const float Follow=FMath::SmoothStep(0.f,.72f,Ledge.Weight);
     const FVector Face=Head+FRotator(0,Ledge.Align,0).RotateVector(FVector(9.0,0,4.1));
-    return FMath::Lerp(Normal,Face,Follow);
+    const float Weld=ShoulderMount()*FMath::SmoothStep(0.f,1.f,Focus);
+    const float Tucked=Low+(1.f-Low)*FMath::SmoothStep(0.f,1.f,Crouch);
+    const float PitchDown=FMath::SmoothStep(0.f,34.f,-WorkPitch);
+    const float Steep=FMath::SmoothStep(32.f,67.f,-PackPitch);
+    const double Relief=8.0+1.39*Tucked+.6*Low+PitchDown*(1.65+.23*Low)+2.14*Steep*(1.-Low);
+    const float Bend=TorsoPitch(Low,Tucked-Low);
+    // Keep a steady cheek distance on the selected side of the comb.
+    // When looking up the eye arcs with the head, even if the belly is
+    // against the ground and the chest cannot straighten as far.
+    const float Lift=FMath::Clamp(PackPitch,0.f,50.f);
+    const FVector Offset=FRotator(Lift,0,0).RotateVector(FVector(10.,GripSide()*Relief,3.6+.122*FMath::Min(0.f,Bend)));
+    const FVector Sight=Head+Offset;
+    const FVector Mounted=FMath::Lerp(Normal,Sight,Weld);
+    return FMath::Lerp(Mounted,Face,Follow);
 }
 
 FVector ARidgeCharacter::FieldEye()const

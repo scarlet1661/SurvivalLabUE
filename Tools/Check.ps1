@@ -22,6 +22,7 @@ param(
     [switch]$PackingView,
     [switch]$CycleView,
     [switch]$BladeView,
+    [switch]$ShoulderView,
     [switch]$FileCache,
     [switch]$PreviousClips,
     [switch]$ReopenClips,
@@ -36,6 +37,7 @@ if(($Case -eq 'Acoustics' -or $CycleView) -and !$PSBoundParameters.ContainsKey('
 if($PackingView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip)){throw 'PackingView requires an isolated Ammo render'}
 if($CycleView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip -or $PackingView)){throw 'CycleView requires an isolated Ammo render'}
 if($BladeView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $CycleView -or $MotionClip -or $ActionClip -or $PackingView)){throw 'BladeView requires an isolated Ammo render'}
+if($ShoulderView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip)){throw 'ShoulderView requires an isolated Motion render'}
 if($ActionClip -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip)){throw 'ActionClip requires a rendered Ammo pass and its own named proof group'}
 if($MotionClip -and ($Case -notin 'Visor','Ammo' -or $NoFrames -or !$ProofGroup)){throw 'MotionClip requires Visor or Ammo with rendering in a named proof group'}
 if($KitBasin -and $Case -notin 'Kit','Fallen','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Service','Visor','VisorRead','CallSigns'){throw '-KitBasin requires Kit, Motion, Service, Visor or CallSigns'}
@@ -138,6 +140,9 @@ function Wait-RidgeProcess($Job) {
             }
         }
     }
+    if($ShoulderView -and !($record -match 'RIDGE_CHECK PASS\s+both shoulders and sight alignment verified')){
+        throw "Incomplete shoulder review. Inspect $($Job.File)"
+    }
     if($BladeView -and !($record -match 'RIDGE_CHECK PASS\s+knife field controls verified')){
         throw "Knife controls not observed. Inspect $($Job.File)"
     }
@@ -213,6 +218,7 @@ try {
         if($PackingView){$paramsList+='-RidgePackingView'}
         if($CycleView){$paramsList+='-RidgeCycleView'}
         if($BladeView){$paramsList+='-RidgeBladeView'}
+        if($ShoulderView){$paramsList+='-RidgeShoulderView'}
         if($Fit){$paramsList+=@('-RidgeFit')}
         if($Appearance){
             if($Case -notin 'Fog','Recover' -or !$Suffix){throw 'Use -Appearance with Fog/Recover and a new matching suffix'}

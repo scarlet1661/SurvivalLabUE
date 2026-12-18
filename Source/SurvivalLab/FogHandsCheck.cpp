@@ -103,28 +103,36 @@ void ARidgeController::HandsBench()
         Tap(EKeys::H);Next();break;
     case 7:
         if(!Swap()||!Check(!IsLeft,TEXT("H changes back on a low pitch"))||!Report())return;
-        Tap(EKeys::Z);Next();break;
+        Inject(EKeys::RightMouseButton,true);Next();break;
     case 8:
+        View(-72);
+        if(Elapsed<.63f||!Report())return;
+        if(!Check(P.Crouch>.97f&&P.Focus>.98f&&!IsLeft,TEXT("right shoulder clears the raised knee at full depression")))return;
+        Inject(EKeys::RightMouseButton,false);Next();break;
+    case 9:
+        if(Elapsed<.55f||!Report())return;
+        Tap(EKeys::Z);Next();break;
+    case 10:
         View(-20);
         if(Elapsed<1.1f||!Report())return;
         if(!Check(P.Prone>.97f,TEXT("prone hands")))return;
         Tap(EKeys::H);Next();break;
-    case 9:
+    case 11:
         if(!Swap()||!Report())return;
         View(0);Tap(EKeys::Z);Next();break;
-    case 10:
+    case 12:
         if(Elapsed<1.2f)return;
         if(Ch->Stance==ERidgeStance::Low){Tap(EKeys::LeftShift);Elapsed=0;return;}
         Inject(EKeys::RightMouseButton,true);Next();break;
-    case 11:
+    case 13:
         if(Elapsed<.59f||!Report())return;
         Run->Pulse(0);Next();break;
-    case 12:
+    case 14:
         if(!bObserved&&Elapsed>.048f){TakeFrame(TEXT("hands-12-attack"));bObserved=true;}
         if(Elapsed<.18f)return;
         if(!Check(W.Charge==29,TEXT("single input produces just one presentation event")))return;
         Run->Pulse(0);Next();break;
-    case 13:
+    case 15:
         if(Elapsed>.195f&&W.Charge>23)
         {
             const int Before=W.Charge;

@@ -341,6 +341,19 @@ struct FRidgePose
     float Reaching()const{return FMath::Max(DeskReach,TowGrip);}
     // Hands that are packing, drawing, throwing or towing are not at rest either.
     float Handling()const{return FMath::Max(PressHold,PressHand)+ReturnPocket+Fetch+TowGrip+Cast+Single+DrawWeight();}
+    // The shoulder can carry the butt only while both hands are on the rifle.
+    float ShoulderMount()const
+    {
+        if(!bSightFrame||!bField)return 0.f;
+        return FMath::SmoothStep(.1f,.98f,Carry)*(1.f-FMath::SmoothStep(0.f,1.f,
+            Handling()+ReloadWeight()+Sling+Slide+Ledge.Weight+Crowded+Interact+Run*Stride));
+    }
+    float TorsoPitch(float Low,float Crouched)const
+    {
+        const float Pitch=FMath::Clamp(PackPitch,-53.f,44.f);
+        const float Weight=Pitch>0.f?1.f-.28f*Low-.33f*Crouched:1.f-Low-.61f*Crouched;
+        return Pitch*Weight;
+    }
     FRotator LinkRotation=FRotator::ZeroRotator;
     FVector LocalEye(FVector Head)const;
     float BlinkWeight()const
