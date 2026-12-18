@@ -283,6 +283,29 @@ struct FRidgePose
     FTransform MagazineMotion()const;
     FTransform SlotFrame(const USkeletalMeshComponent* Body,float CarryPhase)const;
     bool bEyePose=false;
+    // The hands are solved from the eyes: the local player, and every runner in
+    // a match, so that others see the same hold the runner has.
+    bool bSightFrame=false;
+    // Lowest pitch that keeps a prone runner's rifle over the ground.
+    float GroundTilt=-76.f;
+    // Off duty and in the depot: the rifle held low across the body, a chest
+    // rig or vest to rest empty hands on, and a stand that is turned by hand.
+    float Ready=0,Stand=0;
+    bool bRig=false;
+    float RigHold(bool Left)const
+    {
+        const float At=FMath::Fmod(IdleTime,38.7f)-(Left?0.f:.35f);
+        return bRig?FMath::SmoothStep(6.2f,7.3f,At)-FMath::SmoothStep(18.8f,20.1f,At)+
+            FMath::SmoothStep(27.5f,28.6f,At)-FMath::SmoothStep(35.8f,37.1f,At):0.f;
+    }
+    // Anything that takes the body out of standing at ease, each from 0 to 1.
+    float Occupied()const
+    {
+        return Stride+Crouch+Prone+Slide+Airborne+Landing+Dodge+Interact+Guard+Emit+Up+DeskReach+
+            ReloadWeight()+Sling+Focus+Seat+Faint+FMath::Abs(Lean)+FMath::Abs(Reach);
+    }
+    // Hands that are packing, drawing, throwing or towing are not at rest either.
+    float Handling()const{return FMath::Max(PressHold,PressHand)+ReturnPocket+Fetch+TowGrip+Cast+Single+DrawWeight();}
     FRotator LinkRotation=FRotator::ZeroRotator;
     FVector LocalEye(FVector Head)const;
     float BlinkWeight()const

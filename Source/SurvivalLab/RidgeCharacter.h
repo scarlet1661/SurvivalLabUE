@@ -164,7 +164,8 @@ public:
     // Match-only appearance. The training inventory and the mannequin are independent.
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> LinkProp;
     bool bFieldRunner=false,bWearingPack=false,bRangeSafe=false,bHauling=false;
-    bool bFitting=false,bPreviewPrimary=false;
+    bool bFitting=false,bPreviewPrimary=false,bWearingRig=false;
+    float StandYaw=0,StandTwist=0;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> MagazineProp;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> HandMagazine;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> LooseUnit;
