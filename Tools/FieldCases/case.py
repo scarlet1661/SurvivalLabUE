@@ -100,7 +100,7 @@ def build_pair():
     # ---- double wall shell with recessed tow handles (X) and finger scoops under the side lip (Y)
     for n,o,half,i in SIDES:
         handle=abs(n.x)>.5
-        wall(n,o,half,6,ZR,shell,(-15,15,22.5,37.5,27.6) if handle else (-19.5,19.5,38.4,46.6,41.1))
+        wall(n,o,half,6,ZR,shell,(-15,15,22.5,37.5,27.6) if handle else (-19.5,19.5,38.4,53.4,41.1))
         wall(-n,-i,half-(OY-IY if handle else OX-IX),ZF,56,inner,cell=8.)
     panel((-IX,-IY,ZF),X*2*IX,Y*2*IY,inner,'Enamel',9.)
     for x in (-14,0,14):span(x-1.1,x+1.1,-36,36,ZF-.1,ZF+.9,inner,b=.3,wear=0,cell=24,skip=('-z',))
@@ -135,7 +135,15 @@ def build_pair():
             for a0,a1 in ((-w,-27.4),(-18.6,18.6),(27.4,w)):bar(a0,a1,46.6,51.4,k,band,b=.5,wear=.75,cell=7)
         elif n.x>0:
             for a0,a1 in ((-w,-33.6),(-18.4,18.4),(33.6,w)):bar(a0,a1,46.6,51.4,k,band,b=.5,wear=.75,cell=7)
-        else:bar(-w,w,46.6,51.4,k,band,b=.6,wear=1.1,cell=8,seed=2)
+        else:
+            # Keep the two long-side grabs at the original tow points. A clip must
+            # fit around the bar; the moulded rub strip used to be solid here.
+            for sign in (-1,1):
+                span(16.8*sign,w*sign,41.05*n.y,46.*n.y,46.6,51.4,band,b=.43,wear=1.,cell=9,seed=2)
+            axis=n*44.77+Z*49.
+            rod(axis-X*17.6,axis+X*17.6,1.19,
+                lambda p:mix(COAL,TIN,.17+.54*ease(16.,2.,abs(p[0]))*ease(-.1,.45,nz(p,.44,172))),
+                n=12,caps=False)
         bar(-w,w,6.4,13.2,1.1,soiled('464b3f',17.,0.,.2),b=.5,wear=1.1,cell=7)
         scrapes(n,o+1.1,w-.5,6.9,12.6,34,(6,26),.05,('9d9c8d','8b8a7a','b0aea0'))
         scrapes(n,o,(13 if n.x else 17),14.,20.5,9,(3,9),.3)
@@ -150,7 +158,7 @@ def build_pair():
             def prof(ax,ay,c):
                 q=[(ax,35.6),(ax,ay-c),(ax-c,ay),(23.4,ay),(23.4,OY-.4),(OX-.4,OY-.4),(OX-.4,35.6)];q=[(sx*x,sy*y) for x,y in q]
                 return q if sx*sy>0 else q[::-1]
-            extrude(prof(33.45,46.45,3.1),[(3.6,.9),(4.6,0),(9,0),(15,0),(24,0),(33,0),(42,0),(52.2,0),(53.2,.9)],gp)
+            extrude(prof(33.45,46.45,3.1),[(3.6,.9),(4.6,0),(15,0),(33,0),(52.2,0),(53.2,.9)],gp)
             for z in (7.2,16.4,38.4,49.):extrude(prof(33.95,46.95,3.2),[(z,.4),(z+.45,0),(z+1.75,0),(z+2.2,.4)],gp)
             for z in (12.6,45.):
                 hexbolt((sx*33.4,sy*39.2,z),X*sx,.85,h=.5);hexbolt((sx*27.4,sy*46.4,z),Y*sy,.85,h=.5)

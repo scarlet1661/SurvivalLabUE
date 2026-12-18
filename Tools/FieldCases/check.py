@@ -95,6 +95,15 @@ for s in (-1,1):
         bars&=abs(abs(h[0].x)-32.7)<1.3;o=h[0]+Vector((-s*.02,0,0))
     room.append(bars)
 test('one bar per end with finger room behind it',min(room[0],room[2])>=3.3 and room[1] and room[3],('room cm, nothing else in the way',room))
+long_sides=[]
+for s in (-1,1):
+    for x in (-9.,0.,9.):
+        inside=Vector((x,s*42.,49.))
+        grip=B.ray_cast(inside,Vector((0,s,0)))
+        backing=B.ray_cast(inside,Vector((0,-s,0)))
+        assert grip[0] is not None and backing[0] is not None
+        long_sides.append(round(grip[3]+backing[3],2))
+test('long-side hooks have real clearance behind the grip',min(long_sides)>2.25,long_sides)
 h=[]
 for s in (-1,1):h.append(round(B.ray_cast(Vector((0,s*50,44)),Vector((0,-s,0)))[3],2))
 test('finger scoop under the side lip',min(h)>7.5,('depth from y 50',h))

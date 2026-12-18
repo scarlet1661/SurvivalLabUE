@@ -548,6 +548,35 @@ void ARidgeController::FallenBench()
             Inject(EKeys::V,true);
             return true;
         };
+        auto Secured=[&](bool Across)
+        {
+            TInlineComponentArray<UStaticMeshComponent*> BeltParts(Run);
+            const UStaticMeshComponent* Strap=nullptr;
+            const UStaticMeshComponent* Clip=nullptr;
+            for(auto* Part:BeltParts)
+            {
+                if(!Part->IsVisible()||!Part->GetStaticMesh())continue;
+                const FName Key=Part->GetStaticMesh()->GetFName();
+                if(Key==TEXT("SM_HaulWeb"))Strap=Part;
+                if(Key==TEXT("SM_HaulHook"))Clip=Part;
+            }
+            if(!Strap||!Clip)return Check(false,TEXT("both hauling components visible"));
+            const bool LeftGrip=Ch->Pose.Carry>.1f&&Ch->Pose.HandSide>0.f;
+            const auto Wrist=Ch->GetMesh()->GetSocketLocation(LeftGrip?TEXT("Hand_L"):TEXT("Hand_R"));
+            const double Reach=FVector::Dist(Wrist,Strap->GetComponentLocation());
+            const auto Tip=Strap->GetComponentTransform().TransformPosition(FVector(100,0,0));
+            const auto Mouth=Clip->GetComponentTransform().TransformPosition(FVector(-5,0,0));
+            const double Gap=FVector::Dist(Tip,Mouth);
+            const auto Attachment=Case->GetActorTransform().InverseTransformPosition(Clip->GetComponentLocation());
+            const FVector Expected=Across?FVector(0,-46,49):FVector(-34,0,30);
+            const bool Fits=Attachment.Equals(Expected,.5);
+            const double Roll=FMath::Abs(Clip->GetComponentQuat().GetAxisY().Dot(Strap->GetComponentQuat().GetAxisY()));
+            if(!Check(Reach>4.&&Reach<16.&&Gap<.35&&Fits&&Roll>.71&&Ch->Pose.TowGrip>.88f,
+                FString::Printf(TEXT("strap to %s hand %.2f, buckle gap %.2f, alignment %.3f, anchor %s grip %.3f"),
+                  LeftGrip?TEXT("left"):TEXT("right"),Reach,Gap,Roll,*Attachment.ToString(),Ch->Pose.TowGrip)))return false;
+            KitHand=Ch->GetMesh()->GetSocketTransform(LeftGrip?TEXT("Hand_L"):TEXT("Hand_R"));
+            return true;
+        };
         if(Stage==770)
         {
             if(Elapsed<.5f)return;
@@ -566,6 +595,7 @@ void ARidgeController::FallenBench()
             if(Elapsed<.52f)return;
             if(!Check(Run->Hauling()&&Ch->bHauling&&Entry->ClaimedBy==0,FString::Printf(TEXT("V grabs one container claim=%d wall=%d flags=%d%d%d%d"),Entry->ClaimedBy,Case->CaseWall.IsValid(),Ch->bFreeLook,Ch->bClose,Ch->Sprinting(),W.Condition.Sim.S.Abilities().bReload)))return;
             if(!Check(Ch->Pose.DeskReach>.95f&&Case->CaseWall.IsValid(),TEXT("reaching arm and independently authored solid bound to the shell")))return;
+            if(!Secured(false))return;
             TakeFrame(TEXT("haul-01-case"));
             Inject(EKeys::S,true);
             Advance();return;
@@ -582,6 +612,16 @@ void ARidgeController::FallenBench()
         }
         if(Stage==790)
         {
+            if(Elapsed<.08f)return;
+            if(!Check(Ch->Pose.DeskReach<.01f&&Ch->Pose.Reaching()>.15f&&Ch->Pose.Reaching()<.99f,
+                FString::Printf(TEXT("hand releases the loose strap over time %.2f"),Ch->Pose.Reaching())))return;
+            TakeFrame(TEXT("haul-03-release"));
+            Advance(793);return;
+        }
+        if(Stage==793)
+        {
+            if(Elapsed<.6f)return;
+            if(!Check(Ch->Pose.Reaching()<.08f,TEXT("letting go fully restores the support hand")))return;
             if(!Check(!Run->Hauling()&&!Ch->bHauling&&Entry->ClaimedBy<0&&Entry->StockCount(RifleFull)==1&&Entry->bSearched,
                 TEXT("key-up keeps the last physical location and same discovered contents")))return;
             const int UnderHand=Run->FindGrip(Grip,Joint);
@@ -611,6 +651,65 @@ void ARidgeController::FallenBench()
             if(!Check(Run->Near(W)==0,TEXT("looking away never retargets the open case")))return;
             SetControlRotation(Previous);
             Tap(EKeys::G);
+            Move(Ch,Case->GetActorTransform().TransformPosition(FVector(0,-137,0)));
+            Tap(EKeys::H);
+            Advance(794);return;
+        }
+        if(Stage==794)
+        {
+            if(Elapsed<.62f)return;
+            Tap(EKeys::C);
+            Advance(795);return;
+        }
+        if(Stage==795)
+        {
+            if(Elapsed<.51f)return;
+            const auto ToSide=Case->GetActorTransform().TransformPosition(FVector(0,-46,49))-Ch->FootPoint();
+            SetControlRotation(FRotator(-45,ToSide.Rotation().Yaw,0));
+            Advance(796);return;
+        }
+        if(Stage==796)
+        {
+            if(Elapsed<.43f)return;
+            // The live eye pivots around the hips as the operator finishes turning.
+            const FVector Target=Case->GetActorTransform().TransformPosition(FVector(0,-46,49));
+            SetControlRotation((Target-Ch->FieldEye()).Rotation());
+            Advance(806);return;
+        }
+        if(Stage==806)
+        {
+            if(Elapsed<.4f)return;
+            const FVector Target=Case->GetActorTransform().TransformPosition(FVector(0,-46,49));
+            const FVector Toward=Target-Ch->FieldEye();
+            const auto Aim=Ch->AimHeading().Vector();
+            const auto Off=(Toward-Toward.Dot(Aim)*Aim).Size();
+            if(!Check(Ch->Stance==ERidgeStance::Low&&Off<19,FString::Printf(
+                TEXT("low stance facing the long-side handle target %s missed %.2f eye %s actor %s"),*Target.ToString(),Off,
+                *Ch->FieldEye().ToString(),*Ch->FootPoint().ToString())))return;
+            if(!Press(0,false))return;
+            Advance(797);return;
+        }
+        if(Stage==797)
+        {
+            if(Elapsed<.57f)return;
+            if(!Check(Run->Hauling()&&Ch->bHauling&&Entry->ClaimedBy==0,TEXT("long side gripped while low")))return;
+            if(!Secured(true))return;
+            TakeFrame(TEXT("haul-04-side"));
+            Advance(798);return;
+        }
+        if(Stage==798)
+        {
+            if(Elapsed<.16f)return;
+            const auto NowHand=Ch->GetMesh()->GetSocketTransform(Ch->Pose.Carry>.1f&&Ch->Pose.HandSide>0.f?TEXT("Hand_L"):TEXT("Hand_R"));
+            const double Shake=FMath::RadiansToDegrees(NowHand.GetRotation().AngularDistance(KitHand.GetRotation()));
+            if(!Check(Shake<3.,FString::Printf(TEXT("quiet wrist during a stationary haul %.2f degrees"),Shake)))return;
+            Inject(EKeys::V,false);
+            Advance(799);return;
+        }
+        if(Stage==799)
+        {
+            if(Elapsed<.55f)return;
+            Tap(EKeys::C);Tap(EKeys::H);
             Move(Ch,C->Position-FVector(122,0,0));
             Advance(774);return;
         }

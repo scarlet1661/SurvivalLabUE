@@ -478,16 +478,17 @@ namespace
                     Wrist=FQuat::Slerp(Wrist,P.LinkRotation.Quaternion()*GripRotation,
                         Present*(Device?1.f:1.f-Ease(FMath::Max(P.Single,P.Cast))));
                 }
-                if(P.DeskReach>0.f)
+                if(P.Reaching()>0.f)
                 {
                     // Leave the load low in the carrying hand. Only the free hand
                     // reaches the knob or moves over the receipt, in body space.
                     const bool Work=Present>.1f?!Device:!L;
                     const auto LowHand=Shoulder+FVector(22,Side*11,-39);
                     const auto To=Work?P.DeskPalm:LowHand;
-                    Palm=FMath::Lerp(Palm,To,P.DeskReach);
+                    // After the webbing is let go the hand goes back as fast as the glove opens.
+                    Palm=FMath::Lerp(Palm,To,P.Reaching());
                     const FQuat PoseAt=Work?Turn(85,Side*-4,Side*(-18+P.DeskTurn)):Turn(27,Side*12,-Side*16);
-                    Wrist=FQuat::Slerp(Wrist,PoseAt,P.DeskReach);
+                    Wrist=FQuat::Slerp(Wrist,PoseAt,P.Reaching());
                 }
                 if(!Device&&P.PocketReach()>.0f)
                 {
@@ -583,7 +584,7 @@ void FRidgePose::PoseGloves(USkeletalMeshComponent* Body)const
     const float Holding=bField?Ease(Carry)*(1.f-Ease(Up)):0.f;
     const float LeftHand=MainContact(-1),RightHand=MainContact(1);
     const float Gather=HandContact();
-    const float SupportGrip=Holding*(1.f-Ease(FMath::Max(Single,Cast)))*(1.f-.94f*DeskReach)*(1.f-.68f*Interact);
+    const float SupportGrip=Holding*(1.f-Ease(FMath::Max(Single,Cast)))*(1.f-.94f*Reaching())*(1.f-.68f*Interact);
     const float Taking=SupportGrip*Gather*(1.f-FreeFingers())*(1.f-BoltReach());
     const float Rest=SupportGrip*((1.f-Gather)*(1.f-BoltReach())+BoltClasp()*.13f);
     // Release a little pressure on lift, brace on contact and re-wrap the
@@ -591,7 +592,7 @@ void FRidgePose::PoseGloves(USkeletalMeshComponent* Body)const
     const float Travel=FMath::Clamp(AirRise*.81f+AirDrop*.49f+Landing*.94f+Kneel,0.f,1.f)*
         (1.f-ReloadWeight())*(1.f-FMath::Max(PressHand,PressHold))*(1.f-DrawWeight());
     const float Brace=FMath::Clamp(AirDrop+Landing+Kneel,0.f,1.f)*Travel;
-    const float Relaxed=(1.f-Holding)*(1.f-Ease(Up))*(1.f-Slide)*(1.f-Prone)*(1.f-DeskReach)*(1.f-Travel);
+    const float Relaxed=(1.f-Holding)*(1.f-Ease(Up))*(1.f-Slide)*(1.f-Prone)*(1.f-Reaching())*(1.f-Travel);
     // In the air the fingers follow the jump: open with the push, gather for the landing.
     const float IdleCurl=(1.f-Holding)*(1.f-Ease(Up))*Travel*(.42f+.7f*AirDrop+.25f*Landing+.08f*FMath::Sin(IdleTime*7.3f))+Relaxed*
         (.54f+.13f*FMath::Sin(IdleTime*1.66f)+.17f*Stride+.08f*FMath::Sin(Phase*2*PI)*Stride);
@@ -700,7 +701,7 @@ void ARidgeCharacter::UpdatePose(float Dt)
     P.WorkPitch=FMath::Clamp(float(GetBaseAimRotation().GetNormalized().Pitch),-46.f,43.f);
     P.LookYaw=FMath::Clamp(FreeYaw+Lead,-84.f,84.f);
     P.bFirst=IsLocallyControlled()&&View==ERidgeCamera::Eye&&(!P.bEyePose||ActionDistance<27.f);
-    P.Interact=FMath::Max(P.DeskReach,Bell((Clock()-LastInteract)/.61f));
+    P.Interact=FMath::Max(P.Reaching(),Bell((Clock()-LastInteract)/.61f));
     P.Guard=FMath::SmoothStep(0.f,.18f,FMath::Min(RushRemaining,2.4f-RushRemaining));
     P.Emit=bFieldRunner?Recoil.Stock:Bell((Clock()-LastFieldSend)/.188f)*FieldMotionScale;
     P.Cast=Bell((Clock()-LastCast)/.68f);
@@ -771,7 +772,8 @@ void ARidgeCharacter::UpdatePose(float Dt)
     P.GroundTilt=Level<=Gaze&&P.GroundTilt<=Gaze+.1f?-76.f:
         FMath::Lerp(Held,Wanted,1.f-FMath::Exp(-(Wanted>Held?34.f:14.f)*Dt));
     if(bRangeSafe)Retreat=1.f;
-    P.TowGrip=Change(P.TowGrip,bHauling?P.DeskReach:0.f,Dt,.139f);
+    // Let go over about a third of a second: the hand comes back with the glove opening, not in one frame.
+    P.TowGrip=Change(P.TowGrip,bHauling?P.DeskReach:0.f,Dt,bHauling?.139f:.32f);
     P.Crowded=FMath::FInterpTo(P.Crowded,Retreat,Dt,Retreat>P.Crowded?32.f:12.f);
     const float Rest=1.f-Ease(P.Focus);
     const float Exchange=FMath::Max(P.ReloadWeight(),P.BoltReach()*.81f);

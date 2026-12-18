@@ -325,6 +325,8 @@ struct FRidgePose
         return Stride+Crouch+Prone+Slide+Airborne+Landing+Dodge+Interact+Guard+Emit+Up+DeskReach+
             ReloadWeight()+Sling+Focus+Seat+Faint+FMath::Abs(Lean)+FMath::Abs(Reach);
     }
+    // A desk reach, or the hauling hand still letting go of the webbing.
+    float Reaching()const{return FMath::Max(DeskReach,TowGrip);}
     // Hands that are packing, drawing, throwing or towing are not at rest either.
     float Handling()const{return FMath::Max(PressHold,PressHand)+ReturnPocket+Fetch+TowGrip+Cast+Single+DrawWeight();}
     FRotator LinkRotation=FRotator::ZeroRotator;

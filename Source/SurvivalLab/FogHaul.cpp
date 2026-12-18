@@ -7,6 +7,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/SkinnedAsset.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "PhysicsEngine/BodyInstance.h"
@@ -168,7 +169,12 @@ int32 AFogRun::FindGrip(FVector& At,FName& Bone)const
                 Joint==TEXT("Chest")||Joint==TEXT("Pelvis")?25.:15.);
         }
         else for(const auto& Grip:Haul::Anchors)
-            Consider(Site->GetActorTransform().TransformPosition(Grip),NAME_None,22.);
+        {
+            const auto& BaseFrame=Site->GetActorTransform();
+            const FVector Location=BaseFrame.TransformPosition(Grip);
+            const FVector Normal=BaseFrame.TransformVectorNoScale(Grip.GetSafeNormal2D());
+            if((Eye-Location).Dot(Normal)>0.)Consider(Location,NAME_None,22.);
+        }
     }
     return Id;
 }
@@ -327,22 +333,48 @@ void AFogRun::TickHaul(float Dt)
     End=Anchor();
     auto& Pose=Ch->Pose;
     Pose.DeskReach=FMath::SmoothStep(.03f,.26f,TowAge);
-    Pose.DeskTurn=-12.f+4.f*FMath::Sin(Pose.IdleTime*4.5f);
+    // The wrist gives a little with each step that drags the load; standing, it holds still.
+    Pose.DeskTurn=-12.f+4.f*Pose.Stride*FMath::Sin(Pose.Phase*2*PI);
     const bool Left=Pose.Carry>.1f&&Pose.HandSide>0;
     const float Waist=86.f-33.f*Pose.Crouch;
     const float Sign=Left?-1.f:1.f;
     Pose.DeskPalm=FVector(47.f+2.5f*Pose.Stride,Sign*14.f,Waist+4.f*Pose.Stride);
-    const auto Wrist=Ch->GetMesh()->GetSocketLocation(Left?TEXT("Hand_L"):TEXT("Hand_R"));
-    const auto Forearm=Ch->GetMesh()->GetSocketLocation(Left?TEXT("Forearm_L"):TEXT("Forearm_R"));
-    const auto Hand=Wrist+(Wrist-Forearm).GetSafeNormal()*7.;
-    const FVector Span=End-Hand;
-    const auto QAxis=FRotationMatrix::MakeFromX(Span).ToQuat();
-    if(TowAge>.16f&&Span.SizeSquared()>16)
+    // The webbing runs through the closed glove and leaves it past the little finger, lying flat across the
+    // slot the fingers make. Both are fixed on the glove in its bind pose and follow the hand bone, the same
+    // way FogAmmoCheck finds the thumb pad. At the load end it stops inside the hook's buckle.
+    const FName Glove=Left?TEXT("Hand_L"):TEXT("Hand_R");
+    const auto* Skin=Ch->GetMesh();
+    if(!Skin||!Skin->GetSkinnedAsset()){EndHaul();return;}
+    const auto& Ref=Skin->GetSkinnedAsset()->GetRefSkeleton();
+    const int32 HandId=Ref.FindBoneIndex(Glove);
+    if(HandId==INDEX_NONE){EndHaul();return;}
+    FQuat Bind=FQuat::Identity;
+    for(int32 I=HandId;I>=0;I=Ref.GetParentIndex(I))Bind=Ref.GetRefBonePose()[I].GetRotation()*Bind;
+    auto Fist=Skin->GetSocketTransform(Glove);
+    Fist.SetRotation(Fist.GetRotation()*Bind.Inverse());
+    const double Middle=Left?1.:-1.;
+    const FVector Hand=Fist.TransformPosition(FVector(-1.5,Middle*3.8,-8.6));
+    const auto QAxis=FRotationMatrix::MakeFromXY(End-Hand,Fist.TransformVectorNoScale(FVector(0.1,Middle*0.87,0.49))).ToQuat();
+    const FVector Span=End-QAxis.GetAxisX()*5.-Hand;
+    // The carabiner stands square to what it is clipped round, open side up: on a field case its tow bar (along
+    // the case's Y at the narrow ends, along X at the long sides). On a fallen body it follows the webbing, so
+    // the buckle stays flat on it.
+    const FVector BarAxis=Person?QAxis.GetAxisY():Site->GetActorQuat().RotateVector(
+        FMath::Abs(TowPoint.X)>FMath::Abs(TowPoint.Y)?FVector::YAxisVector:FVector::XAxisVector);
+    FQuat QHook=FRotationMatrix::MakeFromXY(End-Hand,BarAxis).ToQuat();
+    if(QHook.GetAxisZ().Z<0)QHook*=FQuat(FVector::XAxisVector,PI);
+    // The webbing has two equivalent faces. Share roll between the
+    // hand and buckle without spinning the connector off the grab bar.
+    FQuat Flat=QHook;
+    if(Flat.GetAxisY().Dot(QAxis.GetAxisY())<0.)Flat*=FQuat(FVector::XAxisVector,PI);
+    const FQuat WebAxis=FQuat::Slerp(QAxis,Flat,.53f);
+    const bool Taut=TowAge>.16f&&Span.SizeSquared()>16;
+    if(Taut)
     {
-        TowWeb->SetWorldTransform(FTransform(QAxis,Hand,FVector(Span.Size()/100.,1,1)));
-        TowHook->SetWorldTransform(FTransform(QAxis,End));
-        TowWeb->SetVisibility(true);TowHook->SetVisibility(true);
+        TowWeb->SetWorldTransform(FTransform(WebAxis,Hand,FVector(Span.Size()/100.,1,1)));
+        TowHook->SetWorldTransform(FTransform(QHook,End));
     }
+    TowWeb->SetVisibility(Taut);TowHook->SetVisibility(Taut);
     TowProgress+=Person?float(Ch->GetVelocity().Size2D())*Dt:float(FVector::Dist(Previous,C->Position));
     if(TowProgress>72.f)
     {
