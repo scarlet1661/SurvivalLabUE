@@ -108,6 +108,9 @@ public:
     int32 LastDrillMask=-1;
     void RefreshIndicators();
     UPROPERTY(BlueprintReadOnly, Category=Camera) ERidgeCamera View=ERidgeCamera::Follow;
+    static constexpr float HeadTurn=62.f;
+    static constexpr float GlanceDown=36.f;
+    static constexpr float GlanceUp=38.f;
     UPROPERTY(BlueprintReadOnly,Category=Camera) float FreeYaw=0;
     UPROPERTY(BlueprintReadOnly,Category=Camera) float FreePitch=0;
     UPROPERTY(BlueprintReadOnly,Category=Camera) bool bFreeLook=false;

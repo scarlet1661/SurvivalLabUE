@@ -699,7 +699,7 @@ void ARidgeCharacter::UpdatePose(float Dt)
     const float Lead=P.bEyePose?FMath::Clamp(float(FMath::FindDeltaAngleDegrees(double(Yaw),GetControlRotation().Yaw)),-52.f,52.f):0.f;
     P.WorkYaw=Lead;
     P.WorkPitch=FMath::Clamp(float(GetBaseAimRotation().GetNormalized().Pitch),-46.f,43.f);
-    P.LookYaw=FMath::Clamp(FreeYaw+Lead,-84.f,84.f);
+    P.LookYaw=FMath::Clamp(FreeYaw+Lead,-HeadTurn,HeadTurn);
     P.bFirst=IsLocallyControlled()&&View==ERidgeCamera::Eye&&(!P.bEyePose||ActionDistance<27.f);
     P.Interact=FMath::Max(P.Reaching(),Bell((Clock()-LastInteract)/.61f));
     P.Guard=FMath::SmoothStep(0.f,.18f,FMath::Min(RushRemaining,2.4f-RushRemaining));

@@ -538,9 +538,9 @@ void ARidgeController::ApplyLook(float Dt)
     const double Pitch=GetControlRotation().GetNormalized().Pitch;
     if(Free)
     {
-        const double X=Step(RemainingLook.X,Degrees.X,620.,-83.-Ch->FreeYaw,83.-Ch->FreeYaw);
-        const double Y=Step(RemainingLook.Y,Degrees.Y,490.,FMath::Max(-48.,-76.-Pitch)-Ch->FreePitch,
-            FMath::Min(50.,79.-Pitch)-Ch->FreePitch);
+        const double X=Step(RemainingLook.X,Degrees.X,515.,-Ch->HeadTurn-Ch->FreeYaw,Ch->HeadTurn-Ch->FreeYaw);
+        const double Y=Step(RemainingLook.Y,Degrees.Y,410.,FMath::Max(-double(Ch->GlanceDown),-76.-Pitch)-Ch->FreePitch,
+            FMath::Min(double(Ch->GlanceUp),79.-Pitch)-Ch->FreePitch);
         Ch->TurnHead(float(X),float(Y));
         return;
     }

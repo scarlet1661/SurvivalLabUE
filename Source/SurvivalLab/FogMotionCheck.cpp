@@ -189,7 +189,7 @@ void ARidgeController::MotionBench()
     {
         if(Elapsed<1.12)return;
         Inject(EKeys::W,false);Inject(EKeys::Right,false);
-        if(!Check(Ch->bFreeLook&&Ch->FreeYaw>81&&Ch->FreeYaw<84&&P.LookYaw>79&&FMath::Abs(Yaw())<.01&&
+        if(!Check(Ch->bFreeLook&&FMath::IsNearlyEqual(Ch->FreeYaw,62.f,.05f)&&FMath::IsNearlyEqual(P.LookYaw,62.f,.1f)&&FMath::Abs(Yaw())<.01&&
             Feet.X-KitOrigin.X>454&&FMath::Abs(Feet.Y-KitOrigin.Y)<1.&&FMath::Abs(Ch->WeaponHeading().Yaw)<.01&&
             FMath::Abs(P.LinkRotation.Yaw-KitPeak)<.75,FString::Printf(TEXT("free look clamps at %.1f, moves straight %.1f cm, gun yaw %.2f"),
                 Ch->FreeYaw,Feet.X-KitOrigin.X,P.LinkRotation.Yaw)))return;
@@ -198,7 +198,7 @@ void ARidgeController::MotionBench()
     case 30:
     {
         if(Elapsed<.76)return;
-        if(!Check(FMath::Abs(P.LinkRotation.Yaw)<1.f&&Ch->FreeYaw>81,TEXT("weapon returns from run to forward ready, gaze stays to the right")))return;
+        if(!Check(FMath::Abs(P.LinkRotation.Yaw)<1.f&&FMath::IsNearlyEqual(Ch->FreeYaw,62.f,.05f),TEXT("weapon returns from run to forward ready, gaze stays to the right")))return;
         const auto Tip=Ch->SignalPoint();
         Run->Pulse(0);
         if(!Check(!S.Pulses.IsEmpty()&&W.Charge==29,TEXT("field release still functions during free look")))return;
@@ -212,8 +212,8 @@ void ARidgeController::MotionBench()
         Inject(EKeys::RightMouseButton,true);Advance();break;
     case 4:
         if(Elapsed<.81)return;
-        if(!Check(Ch->bSingleAim&&P.Single>.97&&FMath::Abs(Ch->WeaponHeading().Yaw-83)<1.2&&FMath::Abs(Yaw())<.05&&
-            PlayerCameraManager->GetFOVAngle()>79.5&&P.LinkRotation.Yaw>75,
+        if(!Check(Ch->bSingleAim&&P.Single>.97&&FMath::Abs(Ch->WeaponHeading().Yaw-62)<1.2&&FMath::Abs(Yaw())<.05&&
+            PlayerCameraManager->GetFOVAngle()>79.5&&FMath::Abs(P.LinkRotation.Yaw-62.f)<1.2f,
             FString::Printf(TEXT("one-hand transition follows gaze %.2f, sight yaw %.2f FOV %.1f"),
                 Ch->WeaponHeading().Yaw,P.LinkRotation.Yaw,PlayerCameraManager->GetFOVAngle())))return;
         TakeFrame(TEXT("motion-single"));
@@ -228,7 +228,14 @@ void ARidgeController::MotionBench()
     {
         if(P.Airborne>.5f&&!bObserved)
         {
-            bObserved=true;TakeFrame(TEXT("motion-jump"));
+            const auto SentAtLift=S.Sent;
+                const auto BrassAtLift=Ch->Ejections;
+                const auto Sequence=W.LoadedLayers;
+                Inject(EKeys::J,true);
+                if(!Check(Move->IsFalling()&&!bLiveTrigger&&!Run->Pulse(0,true)&&!Run->Pulse(0)&&
+                    S.Sent==SentAtLift&&Ch->Ejections==BrassAtLift&&W.Charge==29&&W.LoadedLayers==Sequence,
+                    TEXT("a jump rejects a new trigger and automatic follow-up without consuming a cartridge, sending or ejecting")))return;
+                bObserved=true;TakeFrame(TEXT("motion-jump"));
         }
         KitMin=FMath::Min(KitMin,Grip());
         KitPeak=FMath::Max(KitPeak,P.AirDrop);
@@ -242,6 +249,13 @@ void ARidgeController::MotionBench()
         if(Elapsed<.42)return;
         if(!Check(Move->IsMovingOnGround()&&Feet.Z<KitOrigin.Z+2&&Grip()>.97&&Cup()>.95,
             TEXT("landing cannot chain a free second jump, finger contact restored")))return;
+        if(!Check(!bLiveTrigger&&W.Charge==29,TEXT("no queued fire on landing with the key held")))return;
+        Inject(EKeys::J,false);Advance();break;
+    case 8:
+        if(!Check(!Held.Contains(EKeys::J)&&W.Charge==29,TEXT("release after landing clears the rejected trigger")))return;
+        Tap(EKeys::J);Advance();break;
+    case 9:
+        if(!Check(W.Charge==28,TEXT("a fresh press works after the landing")))return;
         Subtest=0;Advance(10);break;
     case 10:
     {
