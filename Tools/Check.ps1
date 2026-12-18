@@ -20,6 +20,7 @@ param(
     [switch]$MotionClip,
     [switch]$ActionClip,
     [switch]$PackingView,
+    [switch]$CycleView,
     [switch]$FileCache,
     [switch]$PreviousClips,
     [switch]$ReopenClips,
@@ -30,8 +31,9 @@ param(
 $ErrorActionPreference='Stop'
 # UE 5.9's offline mixer takes its tick interval during hardware setup,
 # before the game's fixed rate takes effect. Match it for listening captures.
-if($Case -eq 'Acoustics' -and !$PSBoundParameters.ContainsKey('FixedRate')){$FixedRate=30}
+if(($Case -eq 'Acoustics' -or $CycleView) -and !$PSBoundParameters.ContainsKey('FixedRate')){$FixedRate=30}
 if($PackingView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip)){throw 'PackingView requires an isolated Ammo render'}
+if($CycleView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip -or $PackingView)){throw 'CycleView requires an isolated Ammo render'}
 if($ActionClip -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip)){throw 'ActionClip requires a rendered Ammo pass and its own named proof group'}
 if($MotionClip -and ($Case -notin 'Visor','Ammo' -or $NoFrames -or !$ProofGroup)){throw 'MotionClip requires Visor or Ammo with rendering in a named proof group'}
 if($KitBasin -and $Case -notin 'Kit','Fallen','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Service','Visor','VisorRead','CallSigns'){throw '-KitBasin requires Kit, Motion, Service, Visor or CallSigns'}
@@ -64,7 +66,7 @@ $script:running=[Collections.Generic.List[object]]::new()
 function Start-RidgeProcess([string]$Name,[string[]]$Extra,[bool]$Render=$false) {
     $log=Join-Path $logs ($Name+$Suffix+'.log')
     $paramsList=@($project)+$Extra+@('-unattended','-NoSplash','-NoSound','-NoLiveCoding','-NoLogWindow','-NoScreenMessages','-nosourcecontrol','-nop4','-NoSteam','-NoPause','-NoVSync','-NoLoadingScreen','-NoMovies','-Multiprocess','-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False',('-abslog="'+$log+'"'))
-    if($Case -in 'Audio','CallMix','Acoustics' -or $Mix){
+    if($Case -in 'Audio','CallMix','Acoustics' -or $Mix -or $CycleView){
         $paramsList=@($paramsList | Where-Object {$_ -ne '-NoSound'})+@('-DeterministicAudio','-AudioMixer','-AllowAudioInCommandlet','-NoAudioThread','-ini:Engine:[Audio]:UnfocusedVolumeMultiplier=1.0')
     }
     if($FileCache -and !$Game){
@@ -133,6 +135,9 @@ function Wait-RidgeProcess($Job) {
             }
         }
     }
+    if($CycleView -and !($record -match 'RIDGE_CHECK PASS\s+default shoulder cycle verified')){
+        throw "Default shoulder cycle not observed. Inspect $($Job.File)"
+    }
     if($PackingView -and (@($record -match 'RIDGE_CHECK PASS\s+all packing angles').Count -ne 6 -or
         !($record -match 'RIDGE_CHECK PASS\s+full pitch single round and interrupt verified'))){
         throw "Missing packing reach checks. Inspect $($Job.File)"
@@ -200,6 +205,7 @@ try {
         if($MotionClip){$paramsList+='-RidgeMotionClip'}
         if($ActionClip){$paramsList+='-RidgeActionClip'}
         if($PackingView){$paramsList+='-RidgePackingView'}
+        if($CycleView){$paramsList+='-RidgeCycleView'}
         if($Fit){$paramsList+=@('-RidgeFit')}
         if($Appearance){
             if($Case -notin 'Fog','Recover' -or !$Suffix){throw 'Use -Appearance with Fog/Recover and a new matching suffix'}

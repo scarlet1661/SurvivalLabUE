@@ -161,8 +161,7 @@ FString AFogRun::Prompt()const
     if(Ch.Activity==EFogActivity::Search)return TEXT("正在搜索");
     if(Ch.Activity==EFogActivity::Mend)return FogStore::Label(Ch.DressingItem)+TEXT("    /    ")+FFogBodyState::Name(Ch.DressingSite);
     if(Ch.Activity==EFogActivity::SwitchPrimary)return TEXT("切换主武器");
-    if((Ch.Activity==EFogActivity::Charge||Ch.Activity==EFogActivity::PackRounds)&&
-        Ch.MagPass.bFromEmpty&&Ch.ActivityLeft<Ch.MagPass.RackTime())return TEXT("拉栓上膛");
+    if(Ch.Chambering())return TEXT("拉栓上膛");
     if(Ch.Activity==EFogActivity::Charge)return TEXT("更换弹匣");
     if(Ch.Activity==EFogActivity::PackRounds)return Ch.Pressing.Prompt();
     const int32 Id=Near(Ch);

@@ -172,7 +172,7 @@ for name in ("Field/SM_FreightBundle","Field/T_Quarry_N","Field/T_Fir","Field/T_
     assert name in assets,name
 for name in "Hauler Impeller Winch Spreader PostPack Checkpoint Hold LineClasp LineCradle Pass RailLeaf ReturnCar ScanFrame ServiceFill ServiceShell".split():
     assert isinstance(assets["Field/SM_"+name],u.StaticMesh),name
-for name in "accept award return loss rail lift ridgewind ping send block guard door impact fasten loosen clasp place webbing hardcase foil glass slosh bundle paper loose module reporta1 reporta2 reporta3 reportb1 reportb2 reportb3 reportc1 reportc2 reportc3 apron canopy tidewall shiproom baywash haulclip haulscrape haulcloth wheel wheelstop hatch steelplate loader wakecast flashcast searing casthit".split():
+for name in "accept award return loss rail lift ridgewind ping send block guard door impact fasten loosen clasp place webbing hardcase foil glass slosh bundle paper loose module reporta1 reporta2 reporta3 reportb1 reportb2 reportb3 reportc1 reportc2 reportc3 apron canopy tidewall shiproom baywash haulclip haulscrape haulcloth wheel wheelstop hatch steelplate loader rackpull0 rackpull1 rackhome0 rackhome1 casedrop0 casedrop1 casedrop2 casedrop3 casedrop4 casedrop5 wakecast flashcast searing casthit".split():
     wave=assets["Line/S_"+name]
     assert isinstance(wave,u.SoundWave),name
     assert bool(wave.get_editor_property('looping'))==(name in ('lift','ridgewind','shiproom','baywash')),name

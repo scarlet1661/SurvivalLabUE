@@ -109,8 +109,9 @@ bool AFogRun::StepSwap(FFogRunner& W,float Phase)
         const float Old=P.BoltPhase;
         const float T=1.f-W.ActivityLeft/Pass.RackTime();
         P.BoltPhase=T<0.f?-1.f:FMath::Min(1.f,T);
-        if(Old<.28f&&T>=.28f)W.Body->Cue(TEXT("grip"),.31f);
-        if(Old<.55f&&T>=.55f)W.Body->Cue(TEXT("loader"),.32f);
+        const bool Alternate=(W.AudioIndex+W.AudioIndex/RifleSize+W.Id)&1;
+        if(Old<.28f&&T>=.28f)SignalCue(W,Alternate?TEXT("rackpull1"):TEXT("rackpull0"),.43f);
+        if(Old<.55f&&T>=.55f)SignalCue(W,Alternate?TEXT("rackhome1"):TEXT("rackhome0"),.466f);
         Phase=FMath::Min(Phase,.808f+.085f*FMath::SmoothStep(.0f,.42f,T)+.107f*FMath::SmoothStep(.70f,1.f,T));
     }
     P.ReloadPhase=Phase;

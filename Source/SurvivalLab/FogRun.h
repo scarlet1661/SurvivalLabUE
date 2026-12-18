@@ -144,6 +144,7 @@ public:
     bool AtDesk(const FFogRunner& W)const;
     bool HasCargoSpace(const FFogRunner& W)const;
     void FireSound(FFogRunner& Source,FVector From);
+    bool CaseSound(const FHitResult& Hit,float Speed,uint32 Take)const;
     void FieldCue(FName Sound,float Volume=1.f,float Pitch=1.f)const;
     void SetUpScene();
     void AnimateScene(float Dt);

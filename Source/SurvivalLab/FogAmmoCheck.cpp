@@ -79,6 +79,88 @@ void ARidgeController::AmmoBench()
         ++ProbeOrigin.Z;
     };
     const bool Packing=W.Activity==EFogActivity::PackRounds;
+    if(Stage>=620&&Stage<=625)
+    {
+        // Inspect the first shots from the default right shoulder before H,
+        // using the normal trigger and the actual first-person projection.
+        if(Stage==620||Stage==622)
+        {
+            const bool Sight=Stage==622;
+            const int First=Sight?16:1;
+            if(Elapsed>5.f){Check(false,TEXT("held trigger completed its burst"));return;}
+            if(Ch->Ejections!=uint32(RifleSize-W.Charge)||P.HandSide<0)
+            {Check(false,TEXT("right shoulder emits one spent shell per shot"));return;}
+            if(Ch->Ejections>=uint32(First)&&Ch->SpentCases.IsValidIndex(Ch->LastEjected))
+            {
+                auto* Part=Ch->SpentCases[Ch->LastEjected].Get();
+                const FVector At=Part->GetComponentLocation();
+                const int Age=int(GFrameCounter-Ch->FlameFrame);
+                FVector2D Pixel(-1,-1);
+                int X=0,Y=0;
+                GetViewportSize(X,Y);
+                const bool Seen=Part->IsVisible()&&ProjectWorldLocationToScreen(At,Pixel)&&
+                    Pixel.X>0&&Pixel.Y>0&&Pixel.X<X&&Pixel.Y<Y;
+                if(Seen)++SamplePatches;
+                if(Ch->Ejections==uint32(First)&&Age>=0&&Age<9&&X&&Y)
+                {
+                    const auto Key=FString::Printf(TEXT("right-%s-%02d"),Sight?TEXT("aim"):TEXT("hip"),Age);
+                    UE_LOG(LogTemp,Display,TEXT("CASE_VIEW %s visible=%d in_frame=%d xy=%.3f,%.3f slide=%.2f"),
+                        *Key,Part->IsVisible(),Seen,Pixel.X/X,Pixel.Y/Y,Ch->SlideProp->GetRelativeLocation().X);
+                    Photo(*Key);
+                }
+            }
+            if(W.Charge>(Sight?0:15))return;
+            Inject(EKeys::LeftMouseButton,false);
+            if(!Check(SamplePatches>=15,FString::Printf(TEXT("projected shell during %s for %d frames"),
+                Sight?TEXT("ADS"):TEXT("hip fire"),SamplePatches)))return;
+            if(Sight)Inject(EKeys::RightMouseButton,false);
+            else Inject(EKeys::RightMouseButton,true);
+            Advance();return;
+        }
+        if(Stage==621)
+        {
+            if(Elapsed<.85f)return;
+            if(!Check(P.Focus>.96f&&W.Charge==15,TEXT("ADS ready after right-hand burst")))return;
+            SamplePatches=0;
+            Inject(EKeys::LeftMouseButton,true);
+            Advance();return;
+        }
+        if(Stage==623)
+        {
+            if(Elapsed<.8f)return;
+            if(!Check(!W.Charge&&W.bMagazine&&Ch->Ejections==30,TEXT("thirty shots stop at empty")))return;
+            Tap(EKeys::R);
+            if(!Check(W.Activity==EFogActivity::Charge&&W.MagPass.bFromEmpty,TEXT("begin right-hand reload from empty")))return;
+            SamplePatches=0;
+            Advance();return;
+        }
+        if(Stage==624)
+        {
+            if(W.Activity==EFogActivity::Charge&&Elapsed<4.f)
+            {
+                if(P.BoltPhase>=.56f&&P.BoltPhase<.7f&&SamplePatches==0)
+                {
+                    auto* HUD=Cast<ARidgeHUD>(GetHUD());
+                    if(!Check(P.BoltTravel()>.83f&&Ch->SlideProp->IsVisible()&&W.Charge==0&&W.Chambering()&&
+                        HUD&&HUD->OnscreenCount==INDEX_NONE&&!HUD->OnscreenTicks,
+                        TEXT("right hand empty reload physically cycles before activation")))return;
+                    Photo(TEXT("right-rack"));
+                    ++SamplePatches;
+                }
+                return;
+            }
+            if(!Check(W.Activity==EFogActivity::None&&SamplePatches==1&&W.Charge==30&&
+                Webbing.Pouches.Contains(RifleMag)&&P.BoltPhase<0,TEXT("empty shell in rig and fresh thirty loaded")))return;
+            Advance();return;
+        }
+        if(Elapsed<.46f)return;
+        if(!Check(CycleAudio(false),TEXT("complete game-only burst and rack recording without clipping")))return;
+        if(!Check(Ch->CaseContacts>=30&&Ch->CaseContacts<=90,FString::Printf(
+            TEXT("thirty ejections, %u close hard-surface contacts"),Ch->CaseContacts)))return;
+        if(!Check(Ch->Ejections==30&&W.Charge==30&&Ch->SpentCases.Num()<=20,
+            TEXT("default shoulder cycle verified")))return;
+        EndBench();return;
+    }
     if(Stage>=601&&Stage<=603)
     {
         // Drive the actual first-person camera and project the live magazine,
@@ -206,6 +288,14 @@ void ARidgeController::AmmoBench()
         SetControlRotation(FRotator(0,0,0));MessageEnd=0;
         if(FParse::Param(FCommandLine::Get(),TEXT("RidgePackingView")))
         {Subtest=0;Advance(601);return;}
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeCycleView")))
+        {
+            Webbing.Pouches={RifleFull};Webbing.PocketCells={0};Webbing.PocketLayers.Reset();
+            Run->ApplyCargo(W);SamplePatches=0;ViewDegrees=80;
+            if(!Check(CycleAudio(true),TEXT("start isolated right shoulder mixer")))return;
+            bCaptured=true;CaptureTime=GetWorld()->GetTimeSeconds()-.7;
+            Inject(EKeys::LeftMouseButton,true);Advance(620);return;
+        }
         FFogPacking MixedHand;
         MixedHand.Goal=3;MixedHand.Mag=FFogTile(Mag,0);
         MixedHand.Packets={FFogTile(Supply(2,1,true),3),FFogTile(Supply(1,1,true),4),FFogTile(Supply(0,2,true),5)};
@@ -739,11 +829,14 @@ void ARidgeController::AmmoBench()
                 *Key,KitOrigin.Z,ProbeOrigin.Z));
             Seed({Full},{0});W.Charge=6;
             Tap(EKeys::R);
-            if(!Check(W.Activity==EFogActivity::Charge,TEXT("directly change a partial for a full spare")))return;
+            if(!Check(W.Activity==EFogActivity::Charge&&!W.MagPass.bFromEmpty&&W.MagPass.RackTime()==0.f,
+                TEXT("directly change a partial for a full spare without racking")))return;
             Advance();return;
         }
         if(W.Activity==EFogActivity::Charge&&Elapsed<4.f)
         {
+            if(W.Chambering()||P.BoltPhase>=0.f||P.BoltTravel()>0.f)
+            {Check(false,TEXT("no extra charging stroke during tactical exchange"));return;}
             if(Drawn.ReloadPhase>=.245f&&Drawn.ReloadPhase<.30f)
             {
                 if(!KitPeak)Photo(*(Key+TEXT("-pull")));

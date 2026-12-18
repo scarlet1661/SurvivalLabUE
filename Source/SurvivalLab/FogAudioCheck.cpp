@@ -55,6 +55,30 @@ namespace
     };
 }
 
+bool ARidgeController::CycleAudio(bool Start)
+{
+    auto Device=GetWorld()->GetAudioDevice();
+    if(!Device||!Device->IsNonRealtime())return false;
+    if(Start)
+    {
+        KitPeak=Volume;
+        SetMix(1.f);
+        Device->StartRecording(nullptr,10.f);
+        ClockProbe=GetWorld()->GetTimeSeconds();
+        return true;
+    }
+    FMixWindow Cycle;
+    const bool Ok=Cycle.Collect(Device.GetAudioDevice(),TEXT("cycle"),true);
+    SetMix(KitPeak);
+    int32 Rate=0;
+    FParse::Value(FCommandLine::Get(),TEXT("FPS="),Rate);
+    const double ElapsedGame=GetWorld()->GetTimeSeconds()-ClockProbe;
+    const bool Synced=FMath::Abs(Cycle.Seconds-ElapsedGame)<.055;
+    if(!Synced)UE_LOG(LogTemp,Warning,TEXT("FOG_MIX cycle %.3fs against game %.3fs. Only judge timing at 30 Hz."),
+        Cycle.Seconds,ElapsedGame);
+    return Ok&&Cycle.Rms()>.001&&Cycle.Seconds>5.&&(Rate!=30||Synced);
+}
+
 void ARidgeController::AcousticBench()
 {
     auto* Run=Fog();
@@ -74,7 +98,7 @@ void ARidgeController::AcousticBench()
     if(Stage==0)
     {
         if(Elapsed<.59f)return;
-        if(!Check(Run->FieldSounds.Num()==34&&S.Runners.Num()>=2&&Me.bEquipped&&Me.Charge==30&&
+        if(!Check(Run->FieldSounds.Num()==44&&S.Runners.Num()>=2&&Me.bEquipped&&Me.Charge==30&&
             !IsValid(Ch->AmbientLoop)&&IsValid(Run->AirSound),TEXT("field has a single ambience and full equipment sound bank")))return;
         for(auto& Rival:S.Runners)if(Rival.Id)
         {
@@ -89,6 +113,17 @@ void ARidgeController::AcousticBench()
             ++Reports;
         }
         if(!Check(Reports==9,TEXT("three separate reports on every primary")))return;
+        for(const auto* Part:{TEXT("rackpull"),TEXT("rackhome"),TEXT("casedrop")})
+        {
+            const int Takes=FCString::Strcmp(Part,TEXT("casedrop"))==0?6:2;
+            for(int I=0;I<Takes;++I)
+            {
+                auto* Cue=Run->FieldSounds.FindRef(FName(*FString::Printf(TEXT("%s%d"),Part,I))).Get();
+                if(!Check(IsValid(Cue)&&!Cue->IsLooping()&&Cue->GetDuration()>.18f&&Cue->GetDuration()<.42f,
+                    TEXT("independent short mechanical one-shot")))return;
+            }
+        }
+        ProbeOrigin=Ch->GetActorLocation();
         Ch->GetCharacterMovement()->StopMovementImmediately();
         Ch->GetCharacterMovement()->SetMovementMode(MOVE_Flying);
         Ch->SetActorLocation(FVector(-1400,375,3500),false,nullptr,ETeleportType::TeleportPhysics);
@@ -150,7 +185,31 @@ void ARidgeController::AcousticBench()
             Send(1,6);Advance();return;
         }
         if(!Check(Audio.Rms()<KitOrigin.Y*.83,TEXT("a wall reduces a shot at the same distance")))return;
-        Begin();Subtest=0;Advance();return;
+        FHitResult Contact;
+        Contact.ImpactPoint=EmitterPoint(-1,18);
+        if(!Check(!Run->CaseSound(Contact,540.f,0),TEXT("distant case stays inaudible")))return;
+        Contact.ImpactPoint=EmitterPoint(-1,2);
+        if(!Check(!Run->CaseSound(Contact,55.f,0),TEXT("a settling case does not chatter")))return;
+        Begin();
+        if(!Check(Run->CaseSound(Contact,540.f,0),TEXT("local case landing emitted")))return;
+        Advance(9);return;
+    }
+    if(Stage==9)
+    {
+        if(Elapsed<.48f)return;
+        if(!Check(Audio.Collect(Device.GetAudioDevice(),TEXT("case-left"))&&Audio.L>Audio.R*1.2,
+            TEXT("case contact is spatialised at its landing point")))return;
+        // Airborne shots are deliberately blocked. Leave the isolated emitter
+        // setup and return to the real spawn surface for the live inputs.
+        Ch->SetActorLocation(ProbeOrigin,false,nullptr,ETeleportType::TeleportPhysics);
+        Ch->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+        Ch->ResetCamera();Advance(10);return;
+    }
+    if(Stage==10)
+    {
+        if(Elapsed<.55f)return;
+        if(!Check(Ch->GetCharacterMovement()->IsMovingOnGround(),TEXT("live mixer input on solid ground")))return;
+        Begin();Subtest=0;Advance(7);return;
     }
     if(Stage==7)
     {
@@ -176,7 +235,7 @@ void ARidgeController::AcousticBench()
     if(Stage==8)
     {
         if(Elapsed<.45f)return;
-        Begin();Hotkey(EKeys::J);Advance();return;
+        Begin();Hotkey(EKeys::J);Advance(11);return;
     }
     if(Elapsed<.75f)return;
     if(!Check(Audio.Collect(Device.GetAudioDevice(),TEXT("muted"))&&Audio.Peak<.00002f&&S.Sent==7,

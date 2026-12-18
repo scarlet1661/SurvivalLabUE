@@ -270,6 +270,7 @@ public:
     void MotionBench();
     TSharedPtr<FFogStepProbe> StepProbe;
     void AmmoBench();
+    bool CycleAudio(bool Start);
     void PilotAidBench();
     void TossBench();
     bool PackCaseForBench();

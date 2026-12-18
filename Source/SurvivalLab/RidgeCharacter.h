@@ -230,6 +230,7 @@ public:
     FRidgeShotWake Wakes[4];
     int32 LastEjected=INDEX_NONE;
     uint32 Ejections=0;
+    uint32 CaseContacts=0;
     float SlideSeconds=.08f;
     void UpdateFlame();
     float FlameStrength=0.f;

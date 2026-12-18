@@ -1,5 +1,9 @@
 #include "FogRun.h"
 #include "FogCabin.h"
+#include "FogBasin.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "StaticMeshResources.h"
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
 #include "Sound/SoundWave.h"
@@ -24,6 +28,8 @@ void AFogRun::LoadFieldSounds()
         TEXT("reporta1"),TEXT("reporta2"),TEXT("reporta3"),TEXT("reportb1"),TEXT("reportb2"),TEXT("reportb3"),
         TEXT("reportc1"),TEXT("reportc2"),TEXT("reportc3"),TEXT("apron"),TEXT("tidewall"),TEXT("canopy"),
         TEXT("haulclip"),TEXT("haulcloth"),TEXT("haulscrape"),TEXT("loader"),TEXT("steelplate"),
+        TEXT("rackpull0"),TEXT("rackpull1"),TEXT("rackhome0"),TEXT("rackhome1"),
+        TEXT("casedrop0"),TEXT("casedrop1"),TEXT("casedrop2"),TEXT("casedrop3"),TEXT("casedrop4"),TEXT("casedrop5"),
         TEXT("wakecast"),TEXT("flashcast"),TEXT("searing"),TEXT("casthit")})
     {
         if(auto* Wave=Sample(Key))FieldSounds.Add(FName(Key),Wave);
@@ -48,6 +54,50 @@ void AFogRun::LoadFieldSounds()
     A.OcclusionVolumeAttenuation=.46f;
     if(auto* Bed=FieldSounds.FindRef(TEXT("ridgewind")).Get())
         AirSound=UGameplayStatics::SpawnSound2D(this,Bed,.036f,1.f,0.f,nullptr,false,true);
+}
+
+bool AFogRun::CaseSound(const FHitResult& Hit,float Speed,uint32 Take)const
+{
+    if(!bReady||Speed<=60.f||R().Runners.IsEmpty()||!Player().Body.IsValid())return false;
+    const FVector Point=Hit.ImpactPoint;
+    const float Distance=FVector::Dist(Point,Player().Body->FieldEye());
+    if(Distance>=1450.f||Cast<APawn>(Hit.GetActor()))return false;
+    if(!Sighting()&&R().MapId==1)
+    {
+        const int Channel=Fog::Basin::Channel(Point);
+        if(Channel&&Point.Z<Fog::Basin::Height(Fog::Basin::Flow(Channel-1,R().Elapsed)))return false;
+    }
+    float Surface=1.f;
+    if(auto* Part=Cast<UStaticMeshComponent>(Hit.GetComponent()))
+    {
+        UStaticMesh* Shape=Part->GetStaticMesh();
+        if(Shape)
+        {
+            const auto& Slots=Shape->GetStaticMaterials();
+            int Index=Slots.Num()==1?0:INDEX_NONE;
+            if(Hit.FaceIndex>=0&&Slots.Num()>1)
+            {
+                int Section=INDEX_NONE;
+                Part->GetMaterialFromCollisionFaceIndex(Hit.FaceIndex,Section);
+                const auto* Data=Shape->GetRenderData();
+                if(Data&&Data->LODResources.IsValidIndex(0)&&Data->LODResources[0].Sections.IsValidIndex(Section))
+                    Index=Data->LODResources[0].Sections[Section].MaterialIndex;
+            }
+            const FName Slot=Slots.IsValidIndex(Index)?Slots[Index].MaterialSlotName:NAME_None;
+            if(Slot==TEXT("Water")||Slot==TEXT("Dirt")||Slot==TEXT("Leaf")||Slot==TEXT("Rush")||Slot==TEXT("Needles"))return false;
+            if(Slot==TEXT("Rubber")||Slot==TEXT("Wood"))Surface=.33f;
+        }
+    }
+    static const FName Samples[]={TEXT("casedrop0"),TEXT("casedrop1"),TEXT("casedrop2"),
+        TEXT("casedrop3"),TEXT("casedrop4"),TEXT("casedrop5")};
+    auto* Sound=FieldSounds.FindRef(Samples[Take%UE_ARRAY_COUNT(Samples)]).Get();
+    if(!Sound)return false;
+    const float Near=1.f-FMath::SmoothStep(210.f,1450.f,Distance);
+    const float Gain=.325f*Near*Surface*FMath::Min(1.f,Speed/540.f);
+    const float Rate=.97f+.06f*((Take*17u)%43u)/42.f;
+    // The emitter stays at the contact, including after the actor moves on.
+    UGameplayStatics::PlaySoundAtLocation(this,Sound,Point,FRotator::ZeroRotator,Gain,Rate,0.f,ReportFalloff.Get());
+    return true;
 }
 
 void AFogRun::FireSound(FFogRunner& Source,FVector From)

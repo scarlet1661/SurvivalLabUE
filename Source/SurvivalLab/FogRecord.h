@@ -445,6 +445,11 @@ struct FFogRunner
     TArray<int32> Cargo;
     TSet<int32> Visited;
     EFogActivity Activity=EFogActivity::None;
+    bool Chambering()const
+    {
+        return (Activity==EFogActivity::Charge||Activity==EFogActivity::PackRounds)&&
+            MagPass.bFromEmpty&&ActivityLeft<MagPass.RackTime();
+    }
     EFogOutcome Outcome=EFogOutcome::Active;
     bool bMail=false,bEcho=false,bRelayRead=false,bSpecial=false,bRecycled=false;
     int32 AreaMask=0,Module=-1;

@@ -196,13 +196,16 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
     if(Me.bEquipped)
     {
         OnscreenModel=FogStore::OutfitModel(FogStore::Primary,Me.Worn.Rank[0],Me.Worn.RifleStyle(),Me.Worn.ViewStyle());
-        const bool Uncertain=Me.CountView.Unknown(Run->R().Elapsed,Me.Charge);
-        OnscreenCount=Uncertain?-2:Me.Charge;
+        // A fresh magazine is seated visually before the swap can be committed.
+        // Draw the pending stroke without advertising rounds as ready to fire.
+        const bool Stroke=Me.Chambering();
+        const bool Uncertain=!Stroke&&Me.CountView.Unknown(Run->R().Elapsed,Me.Charge);
+        OnscreenCount=Stroke?INDEX_NONE:Uncertain?-2:Me.Charge;
         const auto Font=EFogFace::Watch;
         const auto Active=Uncertain?Orange:Me.Charge==0?Alert:Pearl;
         const FString Current=Uncertain?FString(TEXT("?")):FString::Printf(TEXT("%02d"),Me.Charge);
         const FString Title=Me.Worn.Rank[0]<0?FString(TEXT("借用步枪")):FogStore::Variant(FogStore::Primary,Me.Worn.Rank[0]);
-        const FString Kind=Me.bMagazine?FString(FogStore::Series(Me.LoadedType).Name)+TEXT("弹"):FString(TEXT("未装匣"));
+        const FString Kind=Stroke?FString(TEXT("上膛中")):Me.bMagazine?FString(FogStore::Series(Me.LoadedType).Name)+TEXT("弹"):FString(TEXT("未装匣"));
         const float X=Width-44;
         Vignette(X-41,H+91,323,154,Opacity(Carbon,.64f));
 
@@ -210,13 +213,18 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
         if(PC->ViewDegrees<85)Vignette(X-175,H+49,104,75,Opacity(Carbon,(85-PC->ViewDegrees)*.032f));
         const float Row=H+52;
         const float Y=Row+33;
-        const int CapacityTicks=Me.bMagazine?Me.ActiveCapacity:0;
+        const int CapacityTicks=Me.bMagazine&&!Stroke?Me.ActiveCapacity:0;
         OnscreenTicks=Uncertain?0:CapacityTicks;
         const float SpanX=206.f;
         const float BeginX=X-SpanX;
-        Type(Current,BeginX-4,Row-4,73,69,Active,Font);
+        if(Stroke)
+        {
+            Panel(BeginX,Row+6,21,4,Orange);
+            Panel(BeginX+26,Row+6,21,4,Orange);
+        }
+        else Type(Current,BeginX-4,Row-4,73,69,Active,Font);
         Type(Title,X-132,Row-14,133,20,Pearl,Heavy,1);
-        Type(Kind,X-79,Row+11,82,15,Stone,Body,1);
+        Type(Kind,X-79,Row+11,82,15,Stroke?Orange:Stone,Body,1);
         Type(Me.bSemi?TEXT("单发"):TEXT("全自动"),X-106,Row+11,54,14,Orange,Body);
         for(int I=0;I<(Me.bSemi?1:3);++I)
         {
@@ -224,7 +232,12 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
             Lines.Line(Px,Row+16,Px+3.4f,Row+6,Orange,2.9f);
         }
         const float Delta=SpanX/FMath::Max(1,CapacityTicks);
-        if(Uncertain||!CapacityTicks)
+        if(Stroke)
+        {
+            Panel(BeginX,Y,SpanX,2,Opacity(Orange,.28f));
+            Panel(BeginX,Y,SpanX*FMath::Clamp(1.f-Me.ActivityLeft/Me.MagPass.RackTime(),0.f,1.f),2,Orange);
+        }
+        else if(Uncertain||!CapacityTicks)
         {
             Panel(BeginX,Y,SpanX,2,Uncertain?Opacity(Orange,.55f):Alert);
         }

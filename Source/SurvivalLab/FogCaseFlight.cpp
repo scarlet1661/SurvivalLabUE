@@ -1,4 +1,6 @@
 #include "RidgeCharacter.h"
+#include "RidgeController.h"
+#include "FogRun.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -133,11 +135,18 @@ void ARidgeCharacter::AdvanceAction(float Dt)
         FVector To=From+(F.Speed+Gravity*(Step*.5f))*Step;
         F.Speed+=Gravity*Step;
         FHitResult Hit;
-        if(GetWorld()->LineTraceSingleByChannel(Hit,From,To,ECC_Visibility,
-            FCollisionQueryParams(SCENE_QUERY_STAT(FogCase),false,this)))
+        FCollisionQueryParams Query(SCENE_QUERY_STAT(FogCase),false,this);
+        Query.bReturnFaceIndex=true;
+        if(GetWorld()->LineTraceSingleByChannel(Hit,From,To,ECC_Visibility,Query))
         {
             if(Hit.bStartPenetrating){Piece->SetVisibility(false);F.Age=-1.f;continue;}
             To=Hit.ImpactPoint+Hit.ImpactNormal*.68;
+            const float Knock=-FVector::DotProduct(F.Speed,Hit.ImpactNormal);
+            if(Knock>60.f)
+            {
+                auto* PC=Cast<ARidgeController>(GetWorld()->GetFirstPlayerController());
+                if(auto* Run=PC?PC->Fog():nullptr;Run&&Run->CaseSound(Hit,Knock,5*I+F.Bounces))++CaseContacts;
+            }
             F.Speed=F.Speed.MirrorByVector(Hit.ImpactNormal)*.42;
             F.Spin*=.47;
             ++F.Bounces;

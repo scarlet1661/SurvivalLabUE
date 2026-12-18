@@ -97,7 +97,8 @@ void ARidgeController::LineBench()
     const int Gate=Leg==0?42:41;
     if(Stage==0)
     {
-        if(!Check(Run->FieldSounds.Num()==34&&Run->FieldSounds.Contains(TEXT("guard"))&&
+        if(!Check(Run->FieldSounds.Num()==44&&Run->FieldSounds.Contains(TEXT("guard"))&&
+            Run->FieldSounds.Contains(TEXT("casedrop5"))&&Run->FieldSounds.Contains(TEXT("rackhome1"))&&
             Run->FieldSounds.Contains(TEXT("reporta1"))&&Run->FieldSounds.Contains(TEXT("reportc3"))&&
             Run->FieldSounds.Contains(TEXT("haulclip"))&&Run->FieldSounds.Contains(TEXT("canopy"))&&
             Run->FieldSounds.Contains(TEXT("impact"))&&Run->FieldSounds.Contains(TEXT("door"))&&Run->Waybill&&Run->Waybill->IsVisible()&&Run->Fans.Num()==4&&Run->Sling&&Run->Lift,
@@ -209,11 +210,14 @@ void ARidgeController::LineBench()
     if(Stage==5)
     {
         if(!Check(Page==EFogPage::Inventory&&W.bMail,TEXT("manifest shown in the pack")))return;
-        Shot(TEXT("line-02-inventory"));Tap(EKeys::Eight);Tap(EKeys::Tab);Advance();return;
+        Shot(TEXT("line-02-inventory"));Tap(EKeys::Eight);Tap(EKeys::Tab);
+        // The original container is still straight ahead. Look at our feet
+        // to select the dropped parcel using the same focus rule as a player.
+        SetControlRotation(FRotator(-72,0,0));Advance();return;
     }
     if(Stage==6)
     {
-        if(!Check(!W.bMail&&M.CacheId>=60&&Run->Near(W)==M.CacheId&&Run->MailAt(M.CacheId)&&!Ch->Pack()->CargoCells,
+        if(!Check(!W.bMail&&M.CacheId>=Fog::FirstDrop&&Run->Near(W)==M.CacheId&&Run->MailAt(M.CacheId)&&!Ch->Pack()->CargoCells,
             TEXT("voluntary drop forms one recoverable loose parcel at the feet")))return;
         Tap(EKeys::Eight);Advance();return;
     }
