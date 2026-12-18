@@ -193,6 +193,17 @@ public:
     void BindFieldProp();
     void RefreshFieldProp();
     FVector SignalPoint()const;
+    UPROPERTY(Transient) TObjectPtr<class UProceduralMeshComponent> SightGlass;
+    UPROPERTY(Transient) TObjectPtr<class UProceduralMeshComponent> FlameMesh;
+    UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> SightMaterial;
+    UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> FlameMaterial;
+    UPROPERTY(Transient) TObjectPtr<class UPointLightComponent> FlameLight;
+    void UpdateGlass(const FVector& Eye);
+    void PrepareFlame();
+    void FlashShot(int32 Tip);
+    void UpdateFlame();
+    float FlameStrength=0.f;
+    uint64 FlameFrame=0;
     FRidgeRecoil Recoil;
     FRotator WeaponHeading()const;
     float BodyTurnSpeed()const;

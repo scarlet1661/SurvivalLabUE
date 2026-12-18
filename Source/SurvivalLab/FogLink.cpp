@@ -332,6 +332,7 @@ void ARidgeCharacter::BindFieldProp()
     LinkProp->SetStaticMesh(Shape);
     LinkProp->SetVisibility(false);
     LinkProp->RegisterComponent();
+    PrepareFlame();
     for(const auto* Id:{TEXT("Magazine"),TEXT("MagazineBlue"),TEXT("MagazineRed"),TEXT("LongCase"),TEXT("LongCaseBlue"),TEXT("LongCaseRed")})
     {
         auto* Art=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Id,Id));

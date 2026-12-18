@@ -490,6 +490,11 @@ void ARidgeController::FieldKitBench()
             if(Ch->TransitAlpha()>.84f)KitMin=FMath::Max(KitMin,Ch->ActionDistance);
         }
     }
+    if(Stage==58&&W.Charge==25&&Ch->FlameFrame&&GFrameCounter>=Ch->FlameFrame&&GFrameCounter-Ch->FlameFrame<3)
+    {
+        static const TCHAR* Frames[]={TEXT("firing"),TEXT("firing-one"),TEXT("firing-two")};
+        Shot(Frames[GFrameCounter-Ch->FlameFrame]);
+    }
     if(Elapsed<(Stage==39?.06f:.23f))return;
     switch(Stage)
     {

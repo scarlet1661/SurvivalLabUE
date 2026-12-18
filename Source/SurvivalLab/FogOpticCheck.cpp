@@ -1,4 +1,7 @@
 #include "RidgeController.h"
+#include "Components/PointLightComponent.h"
+#include "ProceduralMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "RidgeRival.h"
@@ -381,6 +384,18 @@ void ARidgeController::VisorBench()
             *At(LeftArm?TEXT("Arm_L"):TEXT("Arm_R")).ToCompactString(),*At(LeftArm?TEXT("Hand_L"):TEXT("Hand_R")).ToCompactString(),
             *At(TEXT("Head")).ToCompactString(),*Ch->LastHeading.UnrotateVector(Frame.GetLocation()-Eye).ToCompactString());
         if(!OK(Error<2.0,FString::Printf(TEXT("framing error for %s at reference width %.2fpx"),Label,Error)))return false;
+        if(Glass&&Ch->SightMaterial)
+        {
+            const auto Aim=Ch->SightMaterial->K2_GetVectorParameterValue(TEXT("Aim"));
+            const auto EyeBox=Ch->SightMaterial->K2_GetVectorParameterValue(TEXT("EyeBox"));
+            if(!OK(EyeBox.B>.98f&&FMath::Abs(Aim.R)<.02f&&FMath::Abs(Aim.G)<.02f&&
+               Aim.B==(Glass==2?1.f:0.f),FString::Printf(TEXT("lit reticle centered on glass for %s at %.3f %.3f level %.3f"),
+               Label,Aim.R,Aim.G,EyeBox.B)))return false;
+        }
+        if(!OK(Glass?(Ch->SightGlass&&Ch->SightGlass->IsVisible()&&Ch->SightMaterial&&
+               Ch->SightGlass->GetCollisionEnabled()==ECollisionEnabled::NoCollision&&
+               FVector::Dist(Ch->SightGlass->GetComponentLocation(),Frame.TransformPosition(FVector(Glass==2?-2.93:-1.49,0,14.85)))<.2)
+               :(!Ch->SightGlass||!Ch->SightGlass->IsVisible()),TEXT("optical plane follows the equipped lens, irons remain clear")))return false;
         Photo(Label);return true;
     };
     const int Id=Stage<7?11:27;
@@ -506,6 +521,17 @@ void ARidgeController::VisorBench()
     }
     if(Stage==14)
     {
+        const auto Across=Ch->LastHeading.RotateVector(FVector::RightVector);
+        Ch->UpdateGlass(Ch->LastCam+Across*.8);
+        const auto NearAim=Ch->SightMaterial->K2_GetVectorParameterValue(TEXT("Aim"));
+        const auto NearBox=Ch->SightMaterial->K2_GetVectorParameterValue(TEXT("EyeBox"));
+        Ch->UpdateGlass(Ch->LastCam+Across*4.);
+        const auto Outside=Ch->SightMaterial->K2_GetVectorParameterValue(TEXT("Aim"));
+        const auto OutsideBox=Ch->SightMaterial->K2_GetVectorParameterValue(TEXT("EyeBox"));
+        Ch->UpdateGlass(Ch->LastCam);
+        if(!OK(NearAim.R>.26f&&NearAim.R<.47f&&NearBox.B>.98f&&Outside.R>1.f&&OutsideBox.B<.01f,
+            FString::Printf(TEXT("reticle moves across glass and disappears outside aperture %.3f %.3f %.3f %.3f"),
+                NearAim.R,NearBox.B,Outside.R,OutsideBox.B)))return;
         Inject(EKeys::RightMouseButton,false);
         Tap(EKeys::Tab);Tap(EKeys::L);Tap(EKeys::Three);Tap(EKeys::D);Tap(EKeys::Down);
         Advance();return;
@@ -570,9 +596,26 @@ void ARidgeController::VisorBench()
         if(Elapsed<.64f)return;
         if(!OK(W.Charge==30&&W.Worn.Pouches==TArray<int32>{RifleFull}&&Ch->MagazineProp&&Ch->MagazineProp->IsVisible()&&
             Ch->Pose.HandSide>0.f&&Ch->Pose.Focus<.01f,TEXT("right hand ready, two real items, lens lowered")))return;
-        Move(KitOrigin);
+        Move(KitOrigin);Advance(38);return;
+    }
+    if(Stage==38)
+    {
+        if(Elapsed<.34f)return;
         Run->Pulse(0);
         if(!OK(W.Charge==29,TEXT("ordinary action establishes the partial item in hand")))return;
+        if(!OK(Ch->FlameMesh&&Ch->FlameMesh->IsVisible()&&Ch->FlameLight&&Ch->FlameLight->IsVisible()&&
+            Ch->FlameMesh->GetCollisionEnabled()==ECollisionEnabled::NoCollision&&
+            FVector::Dist(Ch->SignalPoint(),Ch->FlameMesh->GetComponentLocation())<.001,
+            TEXT("accepted shot produces light and nonblocking geometry at the real muzzle")))return;
+        Photo(TEXT("bloom"));Advance(39);return;
+    }
+    if(Stage==39)
+    {
+        if(GFrameCounter==Ch->FlameFrame+1)Photo(TEXT("bloom-one"));
+        if(GFrameCounter==Ch->FlameFrame+2)Photo(TEXT("bloom-two"));
+        if(Elapsed<.14f)return;
+        if(!OK(!Ch->FlameMesh->IsVisible()&&!Ch->FlameLight->IsVisible(),
+            TEXT("the brief muzzle effect clears without a second input")))return;
         Tap(EKeys::R);Advance(45);return;
     }
     if(Stage==45)

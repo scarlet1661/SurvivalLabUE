@@ -1,5 +1,5 @@
 """Original stylised Bay sight silhouettes for the Fogline game meshes.
-The empty openings and the marks are geometry. No view-space decal is used.
+The open iron sights stay physical. Glass and collimated marks use the live eye and optic frame.
 """
 from field_mesh import box, chamfer, pipe, face, beam, obox, Vector, X, Y, Z, dye
 from math import pi, sin, cos
@@ -81,9 +81,7 @@ def window():
     box((-3.58,0,axis+4.04),(.09,1.47,.084),steel)
     chamfer((-3.66,0,14.08),(1.84,6.,.65),rubber,cut=.19)
     for j in range(3):box((-4.61,-1.86+j*.48,14.12),(.12,.25,.21),amber if j<2 else metal)
-    # Free-standing luminous jewel, rendered by the same depth-tested material.
-    xcylinder(-.21,0,axis,.191,.055,'3d1315','Enamel',20)
-    xcylinder(-.254,0,axis,.122,.052,'fc1709','Glow',20)
+    # Leave the optical path clear for the collimator.
 
 def far_view():
     shoe(.3,11.4,1.04)
@@ -113,12 +111,7 @@ def far_view():
     for s in (-1,1):
         pipe((.9,4.49*s,axis),(.9,5.75*s,axis),1.71,metal,'Enamel',16)
         pipe((.9,5.73*s,axis),(.9,5.96*s,axis),1.42,rubber,'Enamel',16)
-        beam((-2.91,0,axis),(-2.91,s*.254,axis-.248),.111,.062,'1e1010')
-        beam((-3.,0,axis),(-3.,s*.235,axis-.23),.056,.056,'f7450b','Glow')
-        box((-3.,s*2.65,axis),(.08,3.66,.051),dark)
-        for j in range(3):box((-3.05,s*(.98+.8*j),axis),(.084,.07,.215),dark)
-    box((-3.,0,axis-2.59),(.06,.051,3.63),dark)
-    box((-3.,0,axis-1.28),(.06,.49,.06),metal)
+    # The exit pupil, etched scale and aiming mark live on the glass.
     pipe((2.43,0,axis+4.57),(2.43,0,axis+5.49),1.73,rubber,'Enamel',16)
     pipe((2.43,0,axis+5.47),(2.43,0,axis+5.67),1.58,rim,'Enamel',16)
 

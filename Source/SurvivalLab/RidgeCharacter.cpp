@@ -391,6 +391,7 @@ void ARidgeCharacter::Tick(float Dt)
 {
     Super::Tick(Dt);
     Recoil.Tick(Dt);
+    UpdateFlame();
     Clinical->Update(*this,Dt);
     if(HasAuthority()&&!bMannequin)
     {
@@ -620,5 +621,6 @@ void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)
     }
     if(OwnerPC&&OwnerPC->Quarters&&OwnerPC->Page==EFogPage::Field)
         OwnerPC->Quarters->Porthole(Out);
+    UpdateGlass(Out.Location);
     LastCam=Out.Location;LastHeading=Out.Rotation;
 }
