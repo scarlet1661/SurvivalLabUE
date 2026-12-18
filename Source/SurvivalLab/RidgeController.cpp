@@ -418,7 +418,12 @@ void ARidgeController::KeyUp(FKey K)
     if(K==EKeys::LeftMouseButton)
     {
         auto* H=Cast<ARidgeHUD>(GetHUD());
-        if(bFitDrag||(H&&H->Dragging()))
+        if(H&&H->bRoundGrab)
+        {
+            if(PointerUpAt.X>=0)H->RotateRound((PointerUpAt-FVector2D(H->Left,H->Top))/H->Scale);
+            H->bRoundGrab=false;
+        }
+        else if(bFitDrag||(H&&H->Dragging()))
         {
             if(H&&PointerUpAt.X>=0)
             {

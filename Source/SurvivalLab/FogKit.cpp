@@ -316,9 +316,10 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
         if(Kind>=0&&Rounds(Kind))
         {
             const int Round=Family(Kind);
-            RoundDetail(Round,C+5,T+37,134,73);
-            RoundDetail(Round,C+152,T+46,54,54,true);
-            Type(FString(Series(Round).Name)+TEXT("弹"),C,T+127,223,17,Ivory,Heavy,.5f);
+            InspectRound(Round,C+29,T+32,165,82.5f);
+            Type(FString(Series(Round).Name)+TEXT("弹"),C,T+130,108,18,Ivory,Heavy);
+            Type(Over(C+29,T+32,165,83)||bRoundGrab?TEXT("拖动旋转"):Round==1?TEXT("高穿透"):Round==2?TEXT("高伤害"):TEXT("均衡"),
+                C+112,T+130,111,15,Paper,Body,1);
         }
         else Type(FogStore::Label(Job.Mag.Kind),C,T+92,223,20,Ivory,Heavy,.5f);
         PackingBar(Job,1.f-W.ActivityLeft/W.ActivityTime,C,T+154,223,171);
@@ -335,8 +336,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
             Type(ParentSlot,C,T+22,223,15,Paper);
             if(IsBox(K))
             {
-                RoundDetail(Family(K),C,T+44,151,90);
-                RoundDetail(Family(K),C+160,T+55,58,58,true);
+                InspectRound(Family(K),C+13,T+38,197,98.5f);
             }
             else if(K>=0||Tier)Model(Worn?OutfitModel(Slot,Tier,Spec.Mod,Spec.Sight):FogService::CurrentModel(K,Spec),Right+71,T+34,108);
             else Glyph(Icon::Layers,Right+94,T+55,60,Faint);
@@ -359,6 +359,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
             FString Note=K>=0?FogWorks::ShortGoal(PC->Voyage()->Ledger,&W,K):FString();
             if(Worn&&Slot==Primary&&Rig.Rank[OtherPrimary])Note=PC->WearPick==OtherPrimary?TEXT("单击切换    /    拖动移位"):TEXT("3    切换主武器");
             else if(Gear&&Slot==Vest)Note=FString::Printf(TEXT("前板 %d    后板 %d    L 整备"),Spec.Front.Left(),Spec.Back.Left());
+            else if(IsBox(K))Note=FString::Printf(TEXT("每格 %d 发    /    拖动旋转"),LooseMax);
             else if(IsLens(K))Note=TEXT("L    瞄具栏");
             else if(IsPlate(K))Note=TEXT("L    选择前板或后板");
             else if(IsCast(K))Note=Quick?K==Wake?TEXT("侧键 1   /   5   准备手雷"):TEXT("侧键 2   /   6   准备闪光弹"):TEXT("移入胸挂或口袋后可用");

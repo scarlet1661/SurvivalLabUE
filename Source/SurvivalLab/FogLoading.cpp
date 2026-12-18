@@ -1,4 +1,5 @@
 #include "FogRun.h"
+#include "FogPoint.h"
 #include "RidgeCharacter.h"
 #include "RidgeRival.h"
 #include "RidgeController.h"
@@ -69,7 +70,7 @@ namespace
                 const auto& Tiles=Bag?W.Layout:Ready.Tiles;
                 const auto* Stack=Tiles.FindByPredicate([&](const FFogTile& T)
                 {
-                    return IsBox(T.Kind)&&Family(T.Kind)==Type&&Rounds(T.Kind)<12&&T.State.Plain()&&Contains(W,T,Bag);
+                    return IsBox(T.Kind)&&Family(T.Kind)==Type&&Rounds(T.Kind)<LooseMax&&T.State.Plain()&&Contains(W,T,Bag);
                 });
                 if(!Stack)continue;
                 auto To=*Stack;
@@ -116,6 +117,124 @@ namespace
         ++Job.Done;
         return true;
     }
+}
+
+// Resolve both ends against the current physical tiles. Dragging onto a
+// specific pile leaves overflow at the source. Quick take fills matching
+// piles first and uses a free cell for the remainder if possible.
+bool AFogRun::StackPacket(int32 Id,EFogItemPlace Src,FFogTile From,EFogItemPlace Dest,FFogTile To)
+{
+    using namespace FogStore;
+    using Place=EFogItemPlace;
+    if(!HasAuthority()||!bReady||R().bEnded||R().bAway||R().Runners.IsEmpty()||
+        !IsBox(From.Kind)||!From.State.Plain()||(Src==Dest&&(From==To||To.Kind<0)))return false;
+    auto& W=Player();
+    if(!W.IsActive()||!W.Body.IsValid()||!W.Body->Pack()||W.Body->Transit.IsBusy())return false;
+    const bool Remote=Src==Place::Cache||Dest==Place::Cache;
+    FFogCache* Bin=Remote?R().Cache(Id):nullptr;
+    TArray<FFogTile> Seen;
+    if(Remote)
+    {
+        if(!Bin||!Bin->Readable(W)||Near(W)!=Id||(Dest==Place::Cache&&!Bin->bSearched))return false;
+        Seen=Bin->SearchList(Bin->SeenShelf(MailAt(Id)));
+    }
+    else if(W.Activity!=EFogActivity::None)return false;
+    auto Exists=[&](Place Where,const FFogTile& Piece)
+    {
+        if(!Piece.State.Plain()||!IsBox(Piece.Kind))return false;
+        if(Where==Place::Pack)return W.bHasPack&&Contains(W,Piece,true);
+        if(Where==Place::Pocket)return Contains(W,Piece,false);
+        return Where==Place::Cache&&Seen.Contains(Piece)&&!Bin->Conceals(Piece)&&
+            (Piece.Cell<=FFogCache::FirstPocket||(Piece.Cell>=0&&Bin->HasExtra(Piece.Kind,Piece.State)));
+    };
+    if(!Exists(Src,From))return false;
+    const bool Auto=To.Kind==INDEX_NONE;
+    if(Auto?(Dest!=Place::Pocket&&(Dest!=Place::Pack||!W.bHasPack)):!Exists(Dest,To))return false;
+    int Limit=Rounds(From.Kind);
+    if(Dest==Place::Pack&&Src!=Place::Pack)
+    {
+        const auto* Bag=W.Body->Pack();
+        Limit=FMath::Min(Limit,FMath::FloorToInt((Bag->MaxKg-Bag->Kg()+.0001f)/Mass(Ammo)));
+        if(Limit<=0){Notify(0,TEXT("背包负重不足。"));return false;}
+    }
+    auto Write=[&](Place Where,FFogTile Item,int K)
+    {
+        if(Where!=Place::Cache){Replace(W,Item,K,Where==Place::Pack);return;}
+        if(Item.Cell<=FFogCache::FirstPocket)
+        {
+            const int Pocket=FFogCache::FirstPocket-Item.Cell;
+            if(K<0)Bin->TakePocket(Pocket);
+            else Bin->Rating.Pouches[Pocket]=K;
+            return;
+        }
+        const int I=Bin->Placement.IndexOfByKey(Item);
+        check(I>=0);
+        Bin->RemoveExtra(Item.Kind,&Item.State);
+        if(K<0)Bin->Placement.RemoveAt(I);
+        else {Bin->AddExtra(K,{});Bin->Placement[I].Kind=K;}
+    };
+    int Remains=From.Kind;
+    auto FillPile=[&](const FFogTile& Item)
+    {
+        int K=Item.Kind;
+        const int Count=StackRounds(K,Remains,Limit);
+        if(Count){Write(Dest,Item,K);Limit-=Count;}
+    };
+    if(!Auto)FillPile(To);
+    else
+    {
+        const auto Ready=W.Worn.PocketGrid();
+        for(const auto& T:Dest==Place::Pack?W.Layout:Ready.Tiles)
+        {
+            if(!Limit)break;
+            if(Exists(Dest,T))FillPile(T);
+        }
+        if(Limit>0)
+        {
+            const int K=Supply(Family(From.Kind),Limit,true);
+            bool Added=false;
+            if(Dest==Place::Pocket)Added=W.Worn.PutPocket(K);
+            else
+            {
+                FFogGrid Grid(BagWidth,W.Body->Pack()->Capacity);
+                if(Grid.Restore(W.Layout)&&Grid.Insert(K)&&W.ChangeBagPiece(K,1))
+                {W.Layout=MoveTemp(Grid.Tiles);Added=true;}
+            }
+            if(Added)Remains=Supply(Family(From.Kind),Rounds(Remains)-Limit,true);
+        }
+    }
+    const int Moved=Rounds(From.Kind)-Rounds(Remains);
+    if(Moved<=0){Notify(0,TEXT("没有可用空间，弹药仍在原位。"));return false;}
+    Write(Src,From,Remains);
+    ApplyCargo(W);
+    if(Bin)if(auto* P=Node(Id))P->ShowStock(*Bin,Id>=Fog::FirstDrop&&!Bin->bSupply);
+    W.Body->ItemCue(From.Kind,true);
+    Notify(0,Remains<0?FString::Printf(TEXT("已移动 %d 发"),Moved):
+        FString::Printf(TEXT("已移动 %d 发，原位剩余 %d 发"),Moved,Rounds(Remains)));
+    return true;
+}
+
+bool AFogRun::SplitPacket(FFogTile From,bool Bag)
+{
+    using namespace FogStore;
+    if(!HasAuthority()||!bReady||R().bEnded||R().bAway||R().Runners.IsEmpty()||
+        !IsBox(From.Kind)||Rounds(From.Kind)<2||!From.State.Plain())return false;
+    auto& W=Player();
+    if(!W.IsActive()||!W.Body.IsValid()||!W.Body->Pack()||W.Activity!=EFogActivity::None||
+        !Contains(W,From,Bag)||(Bag&&!W.bHasPack))return false;
+    const int Type=Family(From.Kind),N=Rounds(From.Kind)/2;
+    const int Half=Supply(Type,N,true);
+    if(Bag)
+    {
+        FFogGrid Next(BagWidth,W.Body->Pack()->Capacity);
+        if(!Next.Restore(W.Layout)||!Next.Insert(Half)||!W.ChangeBagPiece(Half,1))return false;
+        W.Layout=MoveTemp(Next.Tiles);
+    }
+    else if(!W.Worn.PutPocket(Half))return false;
+    Replace(W,From,Supply(Type,Rounds(From.Kind)-N,true),Bag);
+    ApplyCargo(W);
+    W.Body->ItemCue(Half,true);
+    return true;
 }
 
 FString FFogPacking::Prompt()const

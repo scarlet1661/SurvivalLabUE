@@ -49,6 +49,12 @@ namespace
             W.Worn.Details[M.Index]==M.Tile.State;
     }
 
+    void AddSplit(FFogItemMenu& M)
+    {
+        const int N=FogStore::Rounds(M.Tile.Kind)/2;
+        if(N)M.Lines.Add({EOp::Split,EIcon::Grid,TEXT("拆分一半"),FString::Printf(TEXT("%d 发"),N),true});
+    }
+
     void AddStrip(FFogItemMenu& M)
     {
         const int Left=FogStore::Rounds(M.Tile.Kind);
@@ -80,6 +86,7 @@ namespace
         if(Ready&&IsMag(K)&&W.bEquipped&&Rounds(K)&&!W.bLoanMagazine)
             Add(EOp::Reload,EIcon::Target,TEXT("装入当前武器"));
         if((Bag||Ready)&&IsMag(K))AddStrip(M);
+        if((Bag||Ready)&&IsBox(K))AddSplit(M);
         if((Bag||Ready)&&(IsCare(K)||K==Patch||K==Water))
             Add(EOp::Use,K==Water?EIcon::Water:EIcon::Patch,K==Water?TEXT("饮用"):IsCare(K)?Product(K).Action:TEXT("使用急救包"));
         if(Ready&&IsCast(K)&&!Trade)Add(EOp::Ready,EIcon::Target,TEXT("拿到手中"));
@@ -182,6 +189,7 @@ bool ARidgeHUD::OpenLockerMenu(ARidgeController* PC,FVector2D Point)
         Add(EOp::Stow,EIcon::Crate,TEXT("卸回仓库"));
     }
     if(((Ready&&!Fit.Borrowed())||Shelf)&&IsMag(K))AddStrip(M);
+    if(((Ready&&!Fit.Borrowed())||Shelf)&&IsBox(K))AddSplit(M);
     if(IsPlate(K)||IsFitting(K)||IsLens(K)||(!Shelf&&IsGear(K)&&
         (SlotOf(K)==Helmet||SlotOf(K)==Vest||SlotOf(K)==Primary)&&!Fit.Borrowed()))
         Add(EOp::Service,EIcon::Bench,IsPlate(K)?TEXT("选择插板位置"):TEXT("查看装配"));
@@ -343,6 +351,8 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
         bool Changed=false;
         switch(Op)
         {
+        case EOp::Split:
+            Changed=V->TransferRounds(&T,Pick.Place==EPlace::Pocket,false,INDEX_NONE,nullptr,false,0,true);break;
         case EOp::Strip:
             Changed=V->ChangeAmmo(T,Pick.Place==EPlace::Pocket,true);break;
         case EOp::MoveQuick:
@@ -425,6 +435,8 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
     if(Chosen.Place==EPlace::Cache)
     {
         if(K==Mail)Done=Run->TakeMail(W,Serial);
+        else if(IsBox(K)&&(Op==EOp::Take||Op==EOp::MoveQuick))
+            Done=Run->StackPacket(Serial,EPlace::Cache,Item,Op==EOp::Take?EPlace::Pack:EPlace::Pocket);
         else if(Op==EOp::Take)
         {
             FFogGrid To(BagWidth,W.Body->Pack()->Capacity);
@@ -447,6 +459,10 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
                 if(PC->bWasActive)PC->SetCapture(true);
                 Done=true;
             }
+            break;
+        case EOp::Split:
+            Done=Run->SplitPacket(Item,Bag>=0);
+            if(!Done)PC->Notice(TEXT("请在同一容器留一个空格。"));
             break;
         case EOp::Strip:Done=Run->UnloadMag(W,Ready,Bag);break;
         case EOp::First:case EOp::Second:case EOp::Equip:
@@ -600,7 +616,7 @@ void ARidgeHUD::MagazineCard(int K,const FFogSpec& Spec,const FString& Parent,fl
     Type(FString::Printf(TEXT("/ %d"),Capacity),X+63,Y+86,63,20,Ash,Dial);
     if(Round>=0)
     {
-        RoundDetail(Round,X+110,Y+45,116,63);
+        InspectRound(Round,X+110,Y+45,116,63);
         const auto& Data=Series(Round);
         const float At=Y+(Capacity>15?187.f:171.f);
         Panel(X,At-8,3,17,SeriesInk(Round));

@@ -197,7 +197,7 @@ bool UFogVoyage::ChooseSet()
     }
     const int Wanted=Chosen.Pouches.IsEmpty()?0:Family(Chosen.Pouches[0]);
     bool Added=false;
-    for(int J=0;J<Families&&!Added;++J)for(int N=12;N>0;--N)
+    for(int J=0;J<Families&&!Added;++J)for(int N=LooseMax;N>0;--N)
     {
         const int K=Supply((Wanted+J)%Families,N,true);
         if(Ledger.Count(K)&&Chosen.Used()+1<=Limit)
@@ -235,7 +235,19 @@ bool UFogVoyage::Buy(int32 K)
     if(Suspended()||Cost<=0||IsWide(K))return false;
     if(Ledger.Credits<Cost){Report=TEXT("余额不足。出售库存或检查救济资格。");return false;}
     auto Next=Ledger;
-    if(!Next.Deposit(K))return false;
+    int Incoming=K;
+    if(IsBox(K))
+    {
+        // Do not fill a pile the player has reserved for deployment.
+        for(auto& T:Next.Shelves)
+        {
+            if(!T.State.Plain()||FitClaims.Contains(T))continue;
+            const int Old=T.Kind;
+            if(StackRounds(T.Kind,Incoming)){--Next.Units(Old);++Next.Units(T.Kind);}
+            if(Incoming<0)break;
+        }
+    }
+    if(Incoming>=0&&!Next.Deposit(Incoming))return false;
     Next.Credits-=Cost;Next.Arrange();
     if(Next.Waiting())Next.Arrange(true);
     if(Next.Waiting()){Report=TEXT("仓库装不下，请先整理或扩容。");return false;}

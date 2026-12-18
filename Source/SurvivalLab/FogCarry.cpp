@@ -1,4 +1,5 @@
 #include "FogRun.h"
+#include "RidgeController.h"
 #include "Algo/Count.h"
 #include "FogPoint.h"
 #include "RidgeSession.h"
@@ -58,6 +59,11 @@ bool AFogRun::MoveReserve(int32 K,int32 Index,int32 BagTile,const FFogTile* Drop
         if(!W.Worn.Pouches.IsValidIndex(Index))return false;
         K=W.Worn.Pouches[Index];
         if(!W.bHasPack){Notify(0,TEXT("未装备背包。可选中后按 Del 放下或放回。"));return false;}
+        if(!Drop&&FogStore::IsBox(K))
+        {
+            const auto Ready=W.Worn.PocketGrid();
+            return Ready.Tiles.IsValidIndex(Index)&&StackPacket(INDEX_NONE,EFogItemPlace::Pocket,Ready.Tiles[Index],EFogItemPlace::Pack);
+        }
         if(!FitsExtra(W,K)){Notify(0,TEXT("背包空间或负重不足，物品仍在快取区。"));return false;}
         FFogGrid Grid(FogStore::BagWidth,W.Body->Pack()->Capacity);
         const auto State=FFogSpec::Magazine(W.Worn.LayersAt(Index));
@@ -75,6 +81,8 @@ bool AFogRun::MoveReserve(int32 K,int32 Index,int32 BagTile,const FFogTile* Drop
         {Notify(0,TEXT("请选中弹匣、弹药、投掷物或补给。"));return false;}
         if(BagTile==INDEX_NONE)BagTile=W.Layout.IndexOfByPredicate([K](const auto& T){return T.Kind==K;});
         if(!W.Layout.IsValidIndex(BagTile)||W.Layout[BagTile].Kind!=K)return false;
+        if(Pocket<0&&FogStore::IsBox(K))
+            return StackPacket(INDEX_NONE,EFogItemPlace::Pack,W.Layout[BagTile],EFogItemPlace::Pocket);
         auto Trial=W.Worn;
         if(!Trial.PutPocket(K,Pocket,W.Layout[BagTile].State.Layers)){Notify(0,TEXT("此袋放不下，物品仍在背包。"));return false;}
         if(!W.ChangeBagPiece(K,-1))return false;

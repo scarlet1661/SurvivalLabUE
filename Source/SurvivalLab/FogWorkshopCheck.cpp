@@ -133,7 +133,7 @@ void ARidgeController::FabricationBench()
         if(FParse::Param(Cmd,TEXT("RidgeFabricationRead")))
         {
             const auto* Written=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(V->Slot),0));
-            if(!Check(Written&&Written->Format==11&&Written->Stamp==L.Key()&&L.Shelves==Written->Ledger.Shelves&&
+            if(!Check(Written&&Written->Format==12&&Written->Stamp==L.Key()&&L.Shelves==Written->Ledger.Shelves&&
                 L.Placed()&&!L.Waiting()&&L.Revision==4&&L.Credits==105&&L.Count(Cloth)==0&&
                 L.Count(CareBrace)==1&&L.Count(CareRation)==1&&L.Count(CareGauze)==1&&L.Count(CareSeal)==2&&
                 V->Selected.Empty(),TEXT("physical clinic goods and reflowed old packages retained after restart")))return;
@@ -220,7 +220,7 @@ void ARidgeController::FabricationBench()
             !L.Count(Bag1)&&!L.Count(Bag2)&&L.Count(Kind(Vest,1))==1,
             TEXT("fresh process restores exact costs, parts, facilities and pin")))return;
         const auto* Data=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(V->Slot),0));
-        if(!Check(Data&&Data->Format==11&&Data->Stamp==L.Key()&&Data->Ledger.Shelves==L.Shelves&&
+        if(!Check(Data&&Data->Format==12&&Data->Stamp==L.Key()&&Data->Ledger.Shelves==L.Shelves&&
             Plan(L,100).Inputs[0].Count==1&&L.Needed(0)==2&&L.Needed(1)==1,
             TEXT("loom improves cloth only; old upgrade amounts and all coordinates intact")))return;
         EndBench();return;

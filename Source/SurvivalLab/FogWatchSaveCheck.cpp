@@ -51,7 +51,7 @@ void ARidgeController::WatchSaveBench()
         {
             const auto* D=Read(I);
             const bool Fresh=Cold&&V->Slot==I;
-            if(!Guard(D&&D->Format==(Fresh?11:6)&&D->Ledger.Revision==L.Revision-int(I!=V->Slot)&&
+            if(!Guard(D&&D->Format==(Fresh?12:6)&&D->Ledger.Revision==L.Revision-int(I!=V->Slot)&&
                 (Fresh?D->Stamp==D->Ledger.Key():D->Stamp==D->Ledger.Key(6)),TEXT("mixed full warehouse slot digests")))return;
         }
         const auto Compare=Read(Cold?1-V->Slot:V->Slot)->Ledger;
@@ -85,7 +85,7 @@ void ARidgeController::WatchSaveBench()
         {
             const auto* D=Read(I);
             const bool Fresh=Cold&&I==V->Slot;
-            if(!Guard(D&&D->Format==(Fresh?11:5)&&D->Stamp==(Fresh?D->Ledger.Key():D->Ledger.V5Key())&&
+            if(!Guard(D&&D->Format==(Fresh?12:5)&&D->Stamp==(Fresh?D->Ledger.Key():D->Ledger.V5Key())&&
                 D->Ledger.Revision==L.Revision-int(I!=V->Slot)&&D->Ledger.Placed(),
                 TEXT("verify both original v5 slots and new format on disk")))return;
         }
@@ -119,7 +119,7 @@ void ARidgeController::WatchSaveBench()
         {
             const auto* D=Read(I);
             const bool Fresh=Cold&&I==V->Slot;
-            if(!Guard(D&&D->Format==(Fresh?11:4)&&D->Stamp==(Fresh?D->Ledger.Key():D->Ledger.V4Key())&&
+            if(!Guard(D&&D->Format==(Fresh?12:4)&&D->Stamp==(Fresh?D->Ledger.Key():D->Ledger.V4Key())&&
                 D->Ledger.Revision==L.Revision-int(I!=V->Slot)&&D->Ledger.Placed(),
                 TEXT("independently verify real on-disk version, layout and revision")))return;
         }
@@ -152,6 +152,40 @@ void ARidgeController::WatchSaveBench()
     FFogLedger Prior;
     Prior.Credits=4000;Prior.Stock[0]=4;Prior.Revision=5;Prior.Returns=2;Prior.Expeditions=2;Prior.Arrange();
     const auto Pin=FogStore::Kind(FogStore::Pack,2);
+    for(int Mode=0;Mode<4;++Mode)
+    {
+        using namespace FogStore;
+        auto Prev=Prior;
+        if(Mode==2)
+        {
+            Prev.Units(Rifle(2))=1;
+            Prev.Units(Supply(1,12,true))=1;
+            Prev.Wearing.Pockets.Emplace(Supply(1,12,true),0);
+            Prev.Cabin.Locker.Emplace(Box,31);
+            Prev.Arrange();
+            if(!Guard(Prev.Placed(),TEXT("valid v11 ammunition placement before export")))return;
+        }
+        Prev.Supplies.SetNum(LargePacket-Plates);
+        if(Mode==3)Prev.Cabin.Locker.Emplace(LargePacket,0);
+        const auto Signature=Prev.Key(11);
+        if(Mode==0)Prev.Supplies.SetNumZeroed(Owned-Plates);
+        if(!Guard(Write(0,Prev,11,Signature),TEXT("write v11 with short or omitted supply array")))return;
+        auto* Imported=Reload();
+        if(Mode==3)
+        {
+            if(!Guard(Imported->bWriteBlocked,TEXT("reject transient v11 ids that overlap new packet range")))return;
+            continue;
+        }
+        const auto& Live=Imported->Ledger;
+        if(!Guard(!Imported->bWriteBlocked&&Imported->Slot==0&&Live.Placed()&&Live.Revision==Prev.Revision&&
+            Live.Shelves==Prev.Shelves&&Live.Cabin.Locker==Prev.Cabin.Locker&&Live.Wearing.Pockets==Prev.Wearing.Pockets&&
+            Live.Supplies.Num()==Owned-Plates&&!Live.Count(LargePacket)&&!Live.Count(Supply(2,60,true))&&
+            Live.Count(Rifle(2))==int(Mode==2)&&Live.Count(Supply(1,12,true))==int(Mode==2),
+            TEXT("v11 migration preserves exact quantities, cells and carried ammunition without granting rounds")))return;
+        Prev.Supplies.SetNum(LargePacket-Plates);
+        Prev.Supplies.Last()+=1;
+        if(!Guard(Write(0,Prev,11,Signature)&&Reload()->bWriteBlocked,TEXT("reject bad v11 digest before expansion")))return;
+    }
     // Both shipped ledger widths must be checked against the original stamp,
     // including the serializer's implicit and explicit zero arrays.
     for(int Mode=0;Mode<4;++Mode)

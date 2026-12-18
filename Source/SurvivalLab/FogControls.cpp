@@ -622,6 +622,14 @@ bool ARidgeController::FogKey(FKey K)
             const int Slot=FogStore::IsGear(Choice)?FogStore::SlotOf(Choice):INDEX_NONE;
             const bool Wear=Ok&&Slot>=0&&!(Slot==FogStore::Safe&&W.Worn.Rank[Slot])&&
                 ((Slot==FogStore::Primary&&!W.Worn.Rank[FogStore::OtherPrimary])||W.Worn.Rank[Slot]!=FogStore::GradeOf(Choice)||W.Worn.Details[Slot]!=Piece.State);
+            if(FogStore::IsBox(Choice))
+            {
+                const bool Room=W.Worn.Pouches.ContainsByPredicate([&](int P)
+                {return FogStore::IsBox(P)&&FogStore::Family(P)==FogStore::Family(Choice)&&FogStore::Rounds(P)<FogStore::LooseMax;});
+                const bool IntoRig=K==EKeys::V||(Ok&&(Room||FFogEquipment(W.Worn).PutPocket(Choice)));
+                if(Run->StackPacket(SearchId,EFogItemPlace::Cache,Piece,IntoRig?EFogItemPlace::Pocket:EFogItemPlace::Pack))PickRow(INDEX_NONE);
+                return true;
+            }
             const bool ToRig=Quick&&(K==EKeys::V||(Ok&&FFogEquipment(W.Worn).PutPocket(Choice)));
             if(K==EKeys::V&&!ToRig){Notice(TEXT("请选择备用弹匣或弹药。"));return true;}
             FFogGrid Bag(FogStore::BagWidth,Ch->Pack()->Capacity);

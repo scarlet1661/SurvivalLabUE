@@ -156,7 +156,7 @@ void ARidgeController::StoresBench()
             for(int I:{0,1})
             {
                 const auto* File=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(I),0));
-                if(!Test(File&&File->Format==11&&File->Ledger.Placed()&&File->Stamp==File->Ledger.Key()&&
+                if(!Test(File&&File->Format==12&&File->Ledger.Placed()&&File->Stamp==File->Ledger.Key()&&
                     File->Ledger.Count(Kind(Safe,3))==1,TEXT("both rotated saves contain a valid grid and one vault")))return;
             }
             EndBench();return;
@@ -387,7 +387,7 @@ void ARidgeController::StoresBench()
             // Slate dispatches release on the next tick, and the ledger commit occurs
         // before that tick's HUD paint. Read the visible board after its paint.
         if(Stage==854&&H&&!V->DeskPack.Goal&&L.Revision==V->Expected+2&&
-            H->Board.Tiles!=V->LockerItems()&&Elapsed<9.f)return;
+            H->Board.Tiles!=V->LockerItems()&&Elapsed<15.f)return;
         if(!Test(H&&(Stage>=857||(H->BoardPage==Page&&H->CellSide>0&&H->Board.Tiles==V->LockerItems())),
                 TEXT("check personal shelf after a successful return")))return;
             auto Press=[&](FVector2D Where,FKey K)
@@ -435,7 +435,7 @@ void ARidgeController::StoresBench()
                 if(Stage==851)Pic(TEXT("kit-14-locker-menu"));
             if(Stage==853)
             {
-                const auto* Source=H->Board.Tiles.FindByPredicate([](const auto& T){return T.Kind==Supply(0,12,true);});
+                const auto* Source=H->Board.Tiles.FindByPredicate([](const auto& T){return T.Kind==Supply(0,41,true);});
                 auto Point=[&](int Cell)
                 {
                     return FVector2D(H->Left,H->Top)+(H->BoardAt+
@@ -455,34 +455,30 @@ void ARidgeController::StoresBench()
             if(Stage==852)
             {
                 if(!Test(!Menu.Open()&&L.Revision==V->Expected+1&&At(Second,RifleMag)&&
-                    L.Count(RifleFull)==1&&Open(Second),TEXT("unload exact second shell and persist one transaction")))return;
+                    L.Count(RifleFull)==1&&L.Count(Supply(0,41,true))==1&&Open(Second),TEXT("unload exact second shell and persist one transaction")))return;
             }
             if(Stage==854)
             {
                 if(KitMin<0.f&&V->DeskPack.Done<2)
             {
-                if(!Test(V->DeskPack.Goal==(Subtest==2?6:12)&&V->DeskTarget.Cell==Second&&V->DeskPack.Packets.Num()==1&&
-                    V->DeskPack.Packets[0].Kind==Supply(0,12,true),TEXT("viewport release selects only the stocked twin and loose box")))return;
-                if(Elapsed<9.f)return;
+                if(!Test(V->DeskPack.Goal==30&&V->DeskTarget.Cell==Second&&V->DeskPack.Packets.Num()==1&&
+                    V->DeskPack.Packets[0].Kind==Supply(0,41,true),TEXT("viewport release selects only the stocked twin and loose box")))return;
+                if(Elapsed<15.f)return;
             }
-            if(V->DeskPack.Goal&&Elapsed<9.f)
+            if(V->DeskPack.Goal&&Elapsed<15.f) // 30 beats and nine hand regroups take about 12.6 seconds.
             {
                 if(V->DeskPack.Done>=2&&V->Sample.Z>0&&KitMin<0.f)
                 {
-                    if(!Test(V->DeskPack.Done<V->DeskPack.Goal&&V->DeskTile(V->DeskTarget,true).Kind==Rifle(0,12*Subtest+V->DeskPack.Done)&&
+                    if(!Test(V->DeskPack.Done<V->DeskPack.Goal&&V->DeskTile(V->DeskTarget,true).Kind==Rifle(0,V->DeskPack.Done)&&
                         L.Revision==V->Expected+1&&Ch->HandMagazine&&Ch->HandMagazine->IsVisible(),
                         TEXT("fitting hands and tile advance before a single atomic save")))return;
-                    if(Subtest==2)Pic(TEXT("kit-desk-live"));KitMin=0;
+                    Pic(TEXT("kit-desk-live"));KitMin=0;
                 }
                 return;
             }
-            if(Subtest<2)
-            {
-                if(!Test(KitMin==0&&!Menu.Open()&&At(Second,Rifle(0,12*(Subtest+1)))&&L.Revision==V->Expected+2&&Open(Second),
-                    TEXT("commit only the dragged packet, keeping both magazines in their own cells")))return;
-                ++Subtest;++V->Expected;Advance(853);return;
-            }
-            if(!Test(KitMin==0&&!Menu.Open()&&At(Second,RifleFull)&&L.Revision==V->Expected+2&&Open(Second),
+            // The 30 stripped rounds joined the original 11. One drag reloads
+            // the exact shell and must leave precisely 11 in the supply stack.
+            if(!Test(KitMin==0&&!Menu.Open()&&At(Second,RifleFull)&&L.Count(Box-1)==1&&!L.Count(Supply(0,41,true))&&L.Revision==V->Expected+2&&Open(Second),
                     TEXT("press back into the exact empty shell using stored ammunition")))return;
             }
             if(Stage==856)

@@ -62,6 +62,13 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
     const bool Desk=OwnerPC&&OwnerPC->AtFittingDesk()&&OwnerPC->Voyage()&&OwnerPC->Voyage()->DeskPack.Goal;
     auto* Session=OwnerPC&&(OwnerPC->Page==EFogPage::Inventory||OwnerPC->Page==EFogPage::Transfer||
         OwnerPC->Page==EFogPage::Service)?OwnerPC->Fog():nullptr;
+    if(OwnerPC&&OwnerPC->Page==EFogPage::Inventory&&!ItemMenu.Open()&&!Dragging()&&
+        Point.X>=RoundAt.X&&Point.X<RoundAt.X+RoundSize.X&&Point.Y>=RoundAt.Y&&Point.Y<RoundAt.Y+RoundSize.Y)
+    {
+        if(Context){RoundAngle=FVector2D(25,13);bRoundGrab=false;}
+        else {RoundGrab=Point;RoundStart=RoundAngle;bRoundGrab=true;}
+        return true;
+    }
     if(Desk||(Session&&Session->bReady&&!Session->R().Runners.IsEmpty()&&Session->Player().Activity==EFogActivity::PackRounds))
         {
             for(const auto& Button:Buttons)
@@ -257,6 +264,8 @@ void ARidgeHUD::DrawHUD()
     if(PendingDisplays.Num())FinishDisplays();
     if(!PC->bBag)LastSubject.Reset();
     if(PC->Page!=EFogPage::Loadout&&PC->Page!=EFogPage::Warehouse&&PC->Page!=EFogPage::Depot&&!PC->LiveKit()){FitCode=-3;LiveSpan=0;}
+    if(PC->Page!=EFogPage::Inventory||RoundSize.X<=0||!PC->bShowMouseCursor)bRoundGrab=false;
+    RoundSize=FVector2D::ZeroVector;
     Buttons.Reset();PocketSites.Reset();CellSide=QuickSide=QuickWidth=SafeSide=SearchSide=0;
     Scale=FMath::Max(.35f,FMath::Min(Canvas->SizeX/1366.f,Canvas->SizeY/768.f));
     Width=Canvas->SizeX/Scale;Height=Canvas->SizeY/Scale;

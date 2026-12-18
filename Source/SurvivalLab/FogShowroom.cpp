@@ -208,6 +208,57 @@ void ARidgeHUD::PrepareSections()
     PendingDisplays.Add(Lens);
 }
 
+void ARidgeHUD::RotateRound(FVector2D At)
+{
+    if(!bRoundGrab||RoundSize.X<=0)return;
+    const auto Delta=(At-RoundGrab)/RoundSize.X;
+    RoundAngle.X=FMath::UnwindDegrees(RoundStart.X+Delta.X*240.);
+    RoundAngle.Y=FMath::Clamp(RoundStart.Y-Delta.Y*110.,-70.,70.);
+}
+
+// A single, rotatable copy of the actual hand prop. The static strip and
+// small context menus keep using the atlas. No capture on idle HUD frames.
+void ARidgeHUD::InspectRound(int32 Family,float X,float Y,float W,float H)
+{
+    using namespace Dispatch;
+    if(!Studio||!PendingDisplays.IsEmpty()||Family<0||Family>=FogStore::Families||W<=0||H<=0)return;
+    const FVector Origin=RackCentre+FVector(0,0,-495);
+    if(!RoundLens)
+    {
+        auto* Image=Screen(this,448,224,true);
+        RoundSurface=Composite(this,Image,1.12f);
+        RoundLens=Camera(Studio,Image,true);
+        RoundLens->SetWorldLocationAndRotation(Origin+FVector(0,160,0),FRotator(0,-90,0));
+        RoundProp=Piece(Studio,RoundLens,FogStore::RoundProps[Family],Origin,FRotator::ZeroRotator,true);
+    }
+    if(!RoundLens||!RoundSurface||!RoundProp)return;
+    const bool Changed=RoundKind!=Family;
+    if(Changed)
+    {
+        auto* Key=FogStore::RoundProps[Family];
+        auto* Mesh=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Key,Key));
+        if(!Mesh)return;
+        RoundProp->SetStaticMesh(Mesh);
+        RoundKind=Family;
+        if(!bRoundGrab)RoundAngle=FVector2D(25,13);
+    }
+    RoundAt=FVector2D(X,Y);RoundSize=FVector2D(W,H);
+    if(bRoundGrab&&CursorPos.X>=0&&CursorPos.Y>=0)RotateRound(CursorPos);
+    if(Changed||!CapturedAngle.Equals(RoundAngle,.15))
+    {
+        const auto Bounds=RoundProp->GetStaticMesh()->GetBounds();
+        const FQuat Q=FRotator(RoundAngle.Y,RoundAngle.X,0).Quaternion();
+        const double Vertical=2.*FVector::DotProduct(Bounds.BoxExtent,Q.UnrotateVector(FVector::UpVector).GetAbs());
+        RoundLens->OrthoWidth=FMath::Max(2.45*Bounds.SphereRadius,2.20*Vertical);
+        RoundProp->SetWorldTransform(FTransform(Q,Origin-Q.RotateVector(Bounds.Origin)));
+        RoundLens->CaptureScene();
+        CapturedAngle=RoundAngle;
+    }
+    const float Span=FMath::Min(W,H*2.f);
+    DrawMaterial(RoundSurface,Left+(X+(W-Span)*.5f)*Scale,Top+(Y+(H-Span*.5f)*.5f)*Scale,
+        Span*Scale,Span*.5f*Scale,0,0,1,1);
+}
+
 void ARidgeHUD::RoundDetail(int32 Family,float X,float Y,float W,float H,bool FaceOn)
 {
     if(Family<0||Family>=FogStore::Families||!SectionSurface||PendingDisplays.Num()||W<=0||H<=0)return;

@@ -88,7 +88,7 @@ namespace FogStore
         if(IsSidearm(Id))return 94+Id-Sidearms;
         if(IsLens(Id))return 63+Id-Lenses;
         if(IsPlate(Id))return 49+Id-Plates;
-        if(IsAlternate(Id))return 58+2*(Family(Id)-1)+int(IsBox(Id));
+        if(IsBox(Id)&&Family(Id))return 59+2*(Family(Id)-1);
         if(IsBox(Id))return 23;
         return Id==Belt?22:Id==Echo?7:Id==Mail?15:-1;
     }

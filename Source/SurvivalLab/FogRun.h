@@ -7,6 +7,7 @@
 
 class ARidgeController;
 class AFogPoint;
+enum class EFogItemPlace : uint8;
 namespace FogLossTime
 {
     inline constexpr float BlackAt=1.26f;
@@ -108,6 +109,8 @@ public:
     void CarryLimit(const FFogRunner& Who,int32& Space,float& Kg)const;
     bool CollectExtra(int32 NodeId,int32 Kind,bool Wear=false,const FFogTile* Selected=nullptr,int32 Pocket=INDEX_NONE);
     bool ReleaseExtra(int32 Kind,int32 Container=INDEX_NONE,int32 QuickSlot=INDEX_NONE,int32 BagTile=INDEX_NONE,const FFogTile* Place=nullptr);
+    bool StackPacket(int32 Id,EFogItemPlace Src,FFogTile From,EFogItemPlace Dest,FFogTile To={});
+    bool SplitPacket(FFogTile From,bool Bag);
     bool MoveReserve(int32 Kind,int32 Index,int32 BagTile=INDEX_NONE,const FFogTile* Drop=nullptr,int32 Pocket=INDEX_NONE);
     int32 ReorderReserve(int32 From,int32 Cell);
     bool LoadMag(FFogRunner& Who);

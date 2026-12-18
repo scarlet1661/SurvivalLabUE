@@ -160,7 +160,7 @@ struct FFogLedger
     bool LastPart(int32 K)const;
     FFogLedger(){Stock.Init(0,Fog::Slots);Completed.Init(0,Fog::Guilds);Modules.Init(0,Fog::Devices);Equipment.Init(0,FogStore::Parts-FogStore::Gear);Parts.Init(0,FogStore::Plates-FogStore::Parts);Supplies.Init(0,FogStore::Owned-FogStore::Plates);}
     int32 Standing()const;
-    int32 SaveFormat()const{return 11;}
+    int32 SaveFormat()const{return 12;}
     FString V5Key()const;
     bool HasPiece(int32 K,const FFogSpec& State)const;
     bool Withdraw(int32 K,const FFogSpec& State=FFogSpec{});
@@ -183,7 +183,7 @@ struct FFogLedger
     int32 SparePatch()const{return LineRuns>=3?1:0;}
     FString OldKey()const;
     bool Valid()const;
-    FString Key(int32 Version=11)const;
+    FString Key(int32 Version=12)const;
     int32 Value()const;
     int32 Quantity()const;
 };
@@ -585,7 +585,7 @@ public:
     void RefreshClaims(int32 Preferred=INDEX_NONE);
     bool ChangeAmmo(const FFogTile& Object,bool bFromPocket,bool bStrip,int32 Preferred=INDEX_NONE);
     bool TransferRounds(const FFogTile* Object,bool bFromPocket,bool bStrip,int32 Preferred,
-        const FFogTile* ExactPacket=nullptr,bool FromQuick=false,int32 Limit=FogStore::RifleSize);
+        const FFogTile* ExactPacket=nullptr,bool FromQuick=false,int32 Limit=FogStore::RifleSize,bool Split=false);
     FFogPacking DeskPack;
     FFogTile DeskTarget;
     int32 DeskRevision=INDEX_NONE;

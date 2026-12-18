@@ -98,11 +98,12 @@ int32 ARidgeHUD::WearSlotAt(FVector2D Point,int32 Kind)const
 bool ARidgeHUD::PackDrag(ARidgeController* PC,FVector2D Point,bool Preview)
 {
     using namespace FogStore;
-    if(!PC||BoardPage!=PC->Page||DragSearch>=0||DragWear>=0||(DragIndex<0&&DragQuick<0))return false;
-    const bool Home=PC->AtFittingDesk();
-    const bool FromBag=DragIndex>=0;
-    const int Source=FromBag?DragIndex:DragQuick;
-    if(!Home&&PC->Page!=EFogPage::Inventory&&PC->Page!=EFogPage::Transfer)return false;
+    using Place=EFogItemPlace;
+    if(!PC||BoardPage!=PC->Page||DragWear>=0||(DragIndex<0&&DragQuick<0&&DragSearch<0))return false;
+    const bool Home=PC->AtFittingDesk(),Trade=PC->Page==EFogPage::Transfer;
+    const bool Found=DragSearch>=0,FromBag=DragIndex>=0;
+    const int Source=Found?DragSearch:FromBag?DragIndex:DragQuick;
+    if(!Home&&PC->Page!=EFogPage::Inventory&&!Trade)return false;
     auto* Run=Home?nullptr:PC->Fog();
     auto* V=Home?PC->Voyage():nullptr;
     if(Home)
@@ -110,29 +111,66 @@ bool ARidgeHUD::PackDrag(ARidgeController* PC,FVector2D Point,bool Preview)
         if(!V||V->DeskPack.Goal||V->Suspended()||V->LockerItems()!=Board.Tiles)return false;
     }
     else if(!Run||!Run->bReady||Run->R().bEnded||Run->R().Runners.IsEmpty()||
-        Run->Player().Activity!=EFogActivity::None||Board.Tiles!=Run->Player().Layout)return false;
+        Board.Tiles!=Run->Player().Layout||(Trade&&PC->SearchId!=SearchSerial))return false;
     const auto Ready=(Home?V->Selected:Run->Player().Worn).PocketGrid();
-    const auto& Sources=FromBag?Board.Tiles:Ready.Tiles;
+    const auto& Sources=Found?SearchItems:FromBag?Board.Tiles:Ready.Tiles;
     if(!Sources.IsValidIndex(Source)||!IsBox(Sources[Source].Kind))return false;
     const auto& PacketTile=Sources[Source];
-    if(FromBag?(!Home&&PC->BagPick!=Source):PC->ReservePick!=Source||DragKind!=PacketTile.Kind||!(DragSpec==PacketTile.State))return false;
+    if(Found?(!Trade||PC->SearchPick!=Source||PC->Choice!=PacketTile.Kind):FromBag?
+        (Home?PC->Choice!=V->Ledger.Shelves.IndexOfByKey(PacketTile):PC->BagPick!=Source):
+        PC->ReservePick!=Source||DragKind!=PacketTile.Kind||!(DragSpec==PacketTile.State))return false;
     const int Pocket=PocketCellAt(Point);
-    const bool IntoBag=Pocket<0;
-    const auto& Grid=IntoBag?Board:Ready;
-    const int Index=Grid.At(IntoBag?DropAt(Point):Pocket);
-    if(!Grid.Tiles.IsValidIndex(Index)||!IsMag(Grid.Tiles[Index].Kind))return false;
+    const int Remote=Trade?SearchCellAt(Point):INDEX_NONE;
+    const bool ToCache=Remote>=0;
+    const bool IntoBag=Pocket<0&&!ToCache;
+    const auto& Grid=ToCache?SearchBoard:IntoBag?Board:Ready;
+    const int Index=Grid.At(ToCache?Remote:IntoBag?DropAt(Point):Pocket);
+    if(!Grid.Tiles.IsValidIndex(Index))return false;
     const auto& End=Grid.Tiles[Index];
-    const bool Accept=CanTopUp(End.Kind,PacketTile.Kind)&&!(Home&&V->Selected.Borrowed()&&(!IntoBag||!FromBag));
+    const bool Joining=IsBox(End.Kind);
+    if(!Joining&&(!IsMag(End.Kind)||Found||ToCache))return false;
+    const Place Src=Found?Place::Cache:FromBag?Place::Pack:Place::Pocket;
+    const Place Dest=ToCache?Place::Cache:IntoBag?Place::Pack:Place::Pocket;
+    if(Src==Dest&&PacketTile==End)return false;
+    if(!Home&&Run->Player().Activity!=EFogActivity::None&&!Found)return false;
+    if(ToCache)
+    {
+        const auto* Bin=Run->R().Cache(SearchSerial);
+        if(!Bin||!Bin->bSearched)return false;
+    }
+    int Next=End.Kind,LeftOver=PacketTile.Kind;
+    const int Added=StackRounds(Next,LeftOver);
+    const bool Accept=(Joining?Added>0:CanTopUp(End.Kind,PacketTile.Kind))&&
+        !(Home&&V->Selected.Borrowed()&&(!IntoBag||!FromBag));
     if(Preview)
     {
-        const float D=IntoBag?CellSide:QuickSide;
-        const auto Start=IntoBag?BoardAt+D*FVector2D(End.Cell%Grid.Width,End.Cell/Grid.Width):PocketSites[End.Cell];
+        const float D=ToCache?SearchSide:IntoBag?CellSide:QuickSide;
+        const auto Start=Pocket>=0?PocketSites[End.Cell]:(ToCache?SearchAt:BoardAt)+D*FVector2D(End.Cell%Grid.Width,End.Cell/Grid.Width);
         const auto Dim=Shape(End.Kind,End.bTurned);
         const auto Ink=Accept?FogStyle::Moss:FogStyle::Alert;
         Panel(Start.X,Start.Y,Dim.X*D,Dim.Y*D,FogStyle::Opacity(Ink,.46f));
-        Type(Accept?TEXT("压弹"):TEXT("×"),Start.X,Start.Y+D*Dim.Y*.5,D*Dim.X,14,FogStyle::Ivory,FogStyle::Heavy,.5f);
+        const FString Title=!Accept?FString(TEXT("×")):Joining?FString::Printf(TEXT("+%d"),Added):FString(TEXT("压弹"));
+        Type(Title,Start.X,Start.Y+D*Dim.Y*.5,D*Dim.X,14,FogStyle::Ivory,FogStyle::Heavy,.5f);
     }
-    else if(!Accept)PC->Notice(Rounds(End.Kind)==ClipSize(End.Kind)?TEXT("弹匣已满。"):TEXT("请把散弹放到未满弹匣上。"));
+    else if(!Accept)
+    {
+        if(Joining)PC->Notice(Family(End.Kind)!=Family(PacketTile.Kind)?TEXT("不同弹种不能合并。"):TEXT("这一格已满。"));
+        else PC->Notice(Rounds(End.Kind)==ClipSize(End.Kind)?TEXT("弹匣已满。"):TEXT("请把散弹放到未满弹匣上。"));
+    }
+    else if(Joining)
+    {
+        const bool Done=Home?V->TransferRounds(&End,!IntoBag,false,INDEX_NONE,&PacketTile,!FromBag):
+            Run->StackPacket(SearchSerial,Src,PacketTile,Dest,End);
+        if(Done)
+        {
+            PC->PickRow(INDEX_NONE);
+            if(Home)
+            {
+                PC->SyncFitting();
+                if(PC->Runner())PC->Runner()->ItemCue(End.Kind,true);
+            }
+        }
+    }
     else if(Home)
     {
         if(V->BeginDeskPack(End,IntoBag,PacketTile,FromBag))

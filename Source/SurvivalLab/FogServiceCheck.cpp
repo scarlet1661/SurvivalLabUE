@@ -107,6 +107,35 @@ namespace
     }
     Test(Keys.Num()==223&&Values&&Rifle(0,31)==INDEX_NONE&&Rifle(-1)==INDEX_NONE&&Rifle(3)==INDEX_NONE&&
         Rifle(2,0)==RifleMag&&RifleMag>Whitecap&&Rifle(2)<Belt,TEXT("30 round rifle containers do not alias legacy magazines or utility items"));
+    bool Packets=true;
+    for(int F=0;F<3;++F)
+    {
+        for(int A=13;A<=60;++A)
+        {
+            const int K=Supply(F,A,true);
+            Keys.Add(K);
+            Packets&=K>=LargePacket&&K<Owned&&IsBox(K)&&!IsMag(K)&&Family(K)==F&&Rounds(K)==A&&
+                PocketItem(K)&&Area(K)==1&&FogStore::Model(K)==FogStore::Model(Supply(F,12,true))&&
+                FMath::IsNearlyEqual(Mass(K),.014f*A)&&Resale(K)==A*Resale(Supply(F,1,true));
+        }
+        for(int A=1;A<=60;++A)for(int B=1;B<=60;++B)
+        {
+            int To=Supply(F,A,true),From=Supply(F,B,true);
+            const int Different=Supply((F+1)%3,B,true);
+            int Wrong=Different;
+            Packets&=!StackRounds(To,Wrong)&&Wrong==Different&&To==Supply(F,A,true)&&!StackRounds(To,To);
+            Packets&=StackRounds(To,From)==FMath::Min(60-A,B)&&Rounds(To)==FMath::Min(60,A+B)&&
+                Rounds(From)==FMath::Max(A+B-60,0)&&Family(To)==F&&
+                (A+B>60?IsBox(From)&&Family(From)==F:From==INDEX_NONE);
+        }
+        int Reserve=Supply(F,60,true),Empty=RifleMag;
+        int64 Layers=0;
+        Packets&=Feed(Empty,Layers,Reserve,60)==30&&Empty==Rifle(F)&&Reserve==Supply(F,30,true);
+        Empty=RifleMag;
+        Packets&=Feed(Empty,Layers,Reserve,60)==30&&Empty==Rifle(F)&&Reserve==INDEX_NONE;
+    }
+    Test(Packets&&Keys.Num()==367&&Supply(1,61,true)==INDEX_NONE&&Supply(1,-1,true)==INDEX_NONE,
+        TEXT("three loose families stack to sixty per cell without losses, aliasing, mixed stacks or larger magazines"));
     for(int Phase=0;Phase<Families;++Phase)
     {
         int Shell=RifleMag;
@@ -197,7 +226,7 @@ void ARidgeController::ServiceBench()
     auto Returned=[&]()
     {
         const auto Armor=L.PreferredPiece(Jacket);
-        return L.SaveFormat()==11&&L.Placed()&&!L.Waiting()&&L.Returns==1&&L.Expeditions==1&&
+        return L.SaveFormat()==12&&L.Placed()&&!L.Waiting()&&L.Returns==1&&L.Expeditions==1&&
             L.Count(Jacket)==1&&Armor.Wear>0&&Armor.Front.Rank==1&&Armor.Front.Wear==11&&
             Armor.Back.Rank==2&&Armor.Back.Wear==11&&L.Count(Plates)==0&&L.Count(Plates+1)==0&&
             L.Count(Cap)==1&&L.PreferredPiece(Cap).Wear==14&&L.Count(Unit)==1&&L.PreferredPiece(Unit).Mod==2&&

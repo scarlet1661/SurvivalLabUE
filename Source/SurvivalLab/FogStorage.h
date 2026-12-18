@@ -82,7 +82,10 @@ namespace FogStore
     inline constexpr int32 Wake=EndCare,Whitecap=Wake+1;
     // Preserve identifiers for old shells (12 and 20), loose packets and wearables.
     inline constexpr int32 RifleMag=Whitecap+1,RifleSize=30,RifleFull=RifleMag+RifleSize;
-    inline constexpr int32 Owned=RifleMag+1+Families*RifleSize;
+    // Keep every saved 1..12 round packet and magazine id. Only the new counts
+    // use the appended range, so migrating a ledger never refills its ammo.
+    inline constexpr int32 LooseMax=60,LegacyPacket=Box-Ammo+1,ExtraCounts=LooseMax-LegacyPacket;
+    inline constexpr int32 LargePacket=RifleMag+1+Families*RifleSize,Owned=LargePacket+Families*ExtraCounts;
     constexpr bool IsCast(int32 K){return K==Wake||K==Whitecap;}
     constexpr bool IsCare(int32 K){return K>=FirstCare&&K<EndCare;}
     struct FProduct
@@ -160,17 +163,19 @@ namespace FogStore
     constexpr int32 GradeOf(int32 Id){return (Id-Gear)%3+1;}
     constexpr bool IsGear(int32 Id){return Id>=Gear&&Id<Mag;}
     constexpr bool IsWide(int32 Id){return Id>=WideMag&&Id<Sidearms;}
-    constexpr bool IsRifleMag(int32 Id){return Id>=RifleMag&&Id<Owned;}
+    constexpr bool IsRifleMag(int32 Id){return Id>=RifleMag&&Id<LargePacket;}
+    constexpr bool IsLargePacket(int32 Id){return Id>=LargePacket&&Id<Owned;}
     constexpr bool LongShell(int32 Id){return IsWide(Id)||IsRifleMag(Id);}
     constexpr bool IsMag(int32 Id){return (Id>=Mag&&Id<=Full)||LongShell(Id)||(IsAlternate(Id)&&(Id-Special)%FamilySize<12);}
-    constexpr bool IsBox(int32 Id){return (Id>=Ammo&&Id<=Box)||(IsAlternate(Id)&&(Id-Special)%FamilySize>=12);}
+    constexpr bool IsBox(int32 Id){return IsLargePacket(Id)||(Id>=Ammo&&Id<=Box)||(IsAlternate(Id)&&(Id-Special)%FamilySize>=12);}
     constexpr bool PocketItem(int32 K){return IsMag(K)||IsBox(K)||IsCare(K)||IsCast(K);}
     constexpr int32 ClipSize(int32 Id){return IsRifleMag(Id)?RifleSize:IsWide(Id)?WideSize:12;}
-    constexpr int32 Family(int32 Id){return IsRifleMag(Id)&&Id>RifleMag?(Id-RifleMag-1)/RifleSize:
+    constexpr int32 Family(int32 Id){return IsLargePacket(Id)?(Id-LargePacket)/ExtraCounts:IsRifleMag(Id)&&Id>RifleMag?(Id-RifleMag-1)/RifleSize:
         IsWide(Id)&&Id>WideMag?(Id-WideMag-1)/WideSize:IsAlternate(Id)?1+(Id-Special)/FamilySize:0;}
     constexpr int32 MagazineStyle(int32 Id){return IsMag(Id)?(LongShell(Id)?Families:0):INDEX_NONE;}
     constexpr int32 Rounds(int32 Id)
     {
+        if(IsLargePacket(Id))return LegacyPacket+1+(Id-LargePacket)%ExtraCounts;
         if(IsRifleMag(Id))return Id>RifleMag?1+(Id-RifleMag-1)%RifleSize:0;
         if(IsWide(Id))return Id>WideMag?1+(Id-WideMag-1)%WideSize:0;
         return IsAlternate(Id)?1+(Id-Special)%12:IsMag(Id)?Id-Mag:IsBox(Id)?Id-Ammo+1:0;
@@ -178,15 +183,35 @@ namespace FogStore
     // Empty magazines have no family, but keep their shell. Empty packets disappear.
     constexpr int32 Supply(int32 Type,int32 N,bool Loose=false,int32 Capacity=12)
     {
-        if(N<0||N>Capacity||Type<0||Type>=Families)return INDEX_NONE;
-        if(Capacity==RifleSize&&!Loose)return N?RifleMag+Type*RifleSize+N:RifleMag;
-        if(Capacity==WideSize&&!Loose)return N?WideMag+Type*WideSize+N:WideMag;
+        if(Type<0||Type>=Families||N<0)return INDEX_NONE;
+        if(Loose)
+        {
+            if(N==0||N>LooseMax)return INDEX_NONE;
+            if(N>LegacyPacket)return LargePacket+Type*ExtraCounts+(N-LegacyPacket-1);
+            return Type?Special+(Type-1)*FamilySize+LegacyPacket+N-1:Ammo+N-1;
+        }
+        if(N>Capacity)return INDEX_NONE;
+        if(Capacity==RifleSize)return N?RifleMag+Type*RifleSize+N:RifleMag;
+        if(Capacity==WideSize)return N?WideMag+Type*WideSize+N:WideMag;
         if(Capacity!=12)return INDEX_NONE;
-        if(N==0)return Loose?INDEX_NONE:Mag;
-        return Type?Special+(Type-1)*FamilySize+(Loose?12:0)+N-1:Loose?Ammo+N-1:Mag+N;
+        if(N==0)return Mag;
+        return Type?Special+(Type-1)*FamilySize+N-1:Mag+N;
     }
     constexpr int32 Rifle(int32 Type,int32 Count=RifleSize){return Supply(Type,Count,false,RifleSize);}
-    static_assert(Rifle(0)==RifleFull&&Rifle(1,0)==RifleMag&&Rifle(2)==Owned-1);
+    static_assert(Rifle(0)==RifleFull&&Rifle(1,0)==RifleMag&&Rifle(2)==LargePacket-1);
+    static_assert(Supply(0,12,true)==Box&&Supply(0,13,true)==LargePacket&&Supply(2,60,true)==Owned-1);
+    static_assert(Supply(0,61,true)==INDEX_NONE&&Supply(0,0,true)==INDEX_NONE);
+    // Move only loose rounds of the same family. An empty source ceases to be a tile.
+    constexpr int32 StackRounds(int32& Dest,int32& Source,int32 Limit=LooseMax)
+    {
+        if(&Dest==&Source||!IsBox(Dest)||!IsBox(Source)||Family(Dest)!=Family(Source)||Limit<=0)return 0;
+        const int32 Space=LooseMax-Rounds(Dest);
+        const int32 Available=Rounds(Source)<Limit?Rounds(Source):Limit;
+        const int32 Count=Space<Available?Space:Available;
+        Dest=Supply(Family(Dest),Rounds(Dest)+Count,true);
+        Source=Supply(Family(Source),Rounds(Source)-Count,true);
+        return Count;
+    }
     // The kind still records shell size, count and the next round. Each
     // base-three digit records the change of family to the round underneath.
     // A uniform stack is zero, including every legacy shell. 3^29 fits int64.
@@ -236,7 +261,7 @@ namespace FogStore
     // A magazine is carried by its int32 item id, never by its small display code.
     static_assert(RifleMag<249);
     static_assert(std::is_same_v<decltype(FFogTile::Kind),int32> &&
-        Kinds==RifleMag+1+Families*RifleSize+3 && Belt>Rifle(2) && Echo>Rifle(2) && Mail>Rifle(2));
+        Kinds==RifleMag+1+Families*(RifleSize+ExtraCounts)+3 && Belt>Supply(2,60,true) && Mail>Echo);
     struct FSeries {const TCHAR* Name;int32 Damage,Penetration,Price;};
     const FSeries& Series(int32 Type);
     // The inspection lens and both hands use the same mesh identifiers.

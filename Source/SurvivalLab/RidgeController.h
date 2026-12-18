@@ -19,7 +19,7 @@ enum class EFogItemPlace : uint8 { None, Pack, Pocket, Outfit, Vault, Cache, Loc
 enum class EFogItemOp : uint8
 {
     Inspect, Strip, Reload, Equip, First, Second, Take, MoveQuick, Stow, Use, Ready, Protect, Unprotect,
-    Switch, Service, Return, Discard, DiscardPack, Back, Recipe
+    Switch, Service, Return, Discard, DiscardPack, Back, Recipe, Split
 };
 struct FFogItemLine
 {
@@ -314,6 +314,14 @@ public:
     UPROPERTY(Transient) TArray<TObjectPtr<class USceneCaptureComponent2D>> PendingDisplays;
     UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> RackSurface;
     UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> SectionSurface;
+    UPROPERTY(Transient) TObjectPtr<class USceneCaptureComponent2D> RoundLens;
+    UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> RoundSurface;
+    UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> RoundProp;
+    int32 RoundKind=INDEX_NONE;
+    FVector2D RoundAt{},RoundSize{},RoundGrab{},RoundStart{},RoundAngle{25,13},CapturedAngle{};
+    bool bRoundGrab=false;
+    void InspectRound(int32 Family,float X,float Y,float W,float H);
+    void RotateRound(FVector2D At);
     UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> CloseSurface;
     UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> HealthSurface;
     UPROPERTY(Transient) TObjectPtr<class USceneCaptureComponent2D> HealthLens;
@@ -434,7 +442,7 @@ public:
     bool BeginDrag(ARidgeController* PC,FVector2D Point);
     bool PackDrag(ARidgeController* PC,FVector2D Point,bool Preview);
     void ReleaseDrag(ARidgeController* PC,FVector2D Point);
-    void CancelDrag(){DragSearch=DragIndex=DragQuick=DragWear=DragKind=INDEX_NONE;DragSpec={};}
+    void CancelDrag(){bRoundGrab=false;DragSearch=DragIndex=DragQuick=DragWear=DragKind=INDEX_NONE;DragSpec={};}
     int32 DropAt(FVector2D Point)const;
     int32 WearSlotAt(FVector2D Point,int32 Kind)const;
     bool AtWearSlot(FVector2D Point,int32 Kind)const{return WearSlotAt(Point,Kind)!=INDEX_NONE;}

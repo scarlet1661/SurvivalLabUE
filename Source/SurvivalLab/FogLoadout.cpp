@@ -371,10 +371,17 @@ bool UFogVoyage::ChangeAmmo(const FFogTile& Object,bool bFromPocket,bool bStrip,
 // Bulk refill and item actions mutate exactly the same physical stacks. The
 // staged order and the ledger are committed together, including pre-raid claims.
 bool UFogVoyage::TransferRounds(const FFogTile* Object,bool bFromPocket,bool bStrip,int32 Preferred,
-    const FFogTile* ExactPacket,bool FromQuick,int32 Limit)
+    const FFogTile* ExactPacket,bool FromQuick,int32 Limit,bool Split)
 {
     using namespace FogStore;
+    const bool Stack=Object&&ExactPacket&&IsBox(Object->Kind);
     if(Preferred<INDEX_NONE||Preferred>=Families||(!Object&&bStrip))return false;
+    if(Stack||Split)
+    {
+        if(DeskPack.Goal||Suspended()||bStrip||!Object||!IsBox(Object->Kind)||!Object->State.Plain()||
+            ((bFromPocket||FromQuick)&&Selected.Borrowed()))return false;
+        if(Split&&(ExactPacket||Rounds(Object->Kind)<2))return false;
+    }
     auto Out=Selected;
     auto Next=Ledger;
     const auto Quick=Out.PocketGrid().Tiles;
@@ -383,7 +390,8 @@ bool UFogVoyage::TransferRounds(const FFogTile* Object,bool bFromPocket,bool bSt
     if(Object&&Source<0){Report=TEXT("物品已移动，请重新选择。");return false;}
 
     const int PacketIndex=ExactPacket?(FromQuick?Quick:Visible).IndexOfByKey(*ExactPacket):INDEX_NONE;
-    if(ExactPacket&&(bStrip||!Object||!CanTopUp(Object->Kind,ExactPacket->Kind)||PacketIndex<0||
+    if(Stack&&(PacketIndex<0||!ExactPacket->State.Plain()||!IsBox(ExactPacket->Kind)))return false;
+    if(!Stack&&ExactPacket&&(bStrip||!Object||!CanTopUp(Object->Kind,ExactPacket->Kind)||PacketIndex<0||
         Limit<=0||Limit>Rounds(ExactPacket->Kind)||Limit>ClipSize(Object->Kind)-Rounds(Object->Kind)))return false;
 
     struct FParcel {int K,Shelf,Slot;int64 Layers;int Original;};
@@ -421,7 +429,23 @@ bool UFogVoyage::TransferRounds(const FFogTile* Object,bool bFromPocket,bool bSt
     }):nullptr;
     if(Object&&!Target)return false;
     int Count=0;
-    if(bStrip)
+    if(Stack)
+    {
+        auto* Other=Items.FindByPredicate([&](const FParcel& P)
+        {
+            return FromQuick?P.Slot==PacketIndex:P.Slot==INDEX_NONE&&Ledger.Shelves.IsValidIndex(P.Shelf)&&Ledger.Shelves[P.Shelf]==*ExactPacket;
+        });
+        if(!Other||!Target||!(Count=StackRounds(Target->K,Other->K)))
+        {Report=TEXT("请拖到同种且未满的弹药上。");return false;}
+    }
+    else if(Split)
+    {
+        const int N=Rounds(Target->K),Type=Family(Target->K);
+        Count=N/2;
+        Target->K=Supply(Type,N-Count,true);
+        ++Next.Units(Supply(Type,Count,true));
+    }
+    else if(bStrip)
     {
         Count=Rounds(Target->K);
         int Remaining[Families]={};
@@ -434,13 +458,13 @@ bool UFogVoyage::TransferRounds(const FFogTile* Object,bool bFromPocket,bool bSt
         for(auto& P:Items)if(IsBox(P.K))
         {
             const int Type=Family(P.K);
-            const int N=FMath::Min(12-Rounds(P.K),Remaining[Type]);
+            const int N=FMath::Min(LooseMax-Rounds(P.K),Remaining[Type]);
             P.K=Supply(Type,Rounds(P.K)+N,true);
             Remaining[Type]-=N;
         }
         for(int Type=0;Type<Families;++Type)while(Remaining[Type]>0)
         {
-            const int N=FMath::Min(12,Remaining[Type]);
+            const int N=FMath::Min(LooseMax,Remaining[Type]);
             ++Next.Units(Supply(Type,N,true));
             Remaining[Type]-=N;
         }
@@ -506,6 +530,8 @@ bool UFogVoyage::TransferRounds(const FFogTile* Object,bool bFromPocket,bool bSt
         Selected=MoveTemp(Out);FitClaims=MoveTemp(UpdatedClaims);
         RefreshClaims();
     }
-    Report=bStrip?FString::Printf(TEXT("已卸出 %d 发。"),Count):FString::Printf(TEXT("已压入 %d 发。"),Count);
+    if(Stack)Report=FString::Printf(TEXT("已合并 %d 发。"),Count);
+    else if(Split)Report=FString::Printf(TEXT("已拆出 %d 发至仓库。"),Count);
+    else Report=bStrip?FString::Printf(TEXT("已卸出 %d 发。"),Count):FString::Printf(TEXT("已压入 %d 发。"),Count);
     return true;
 }
