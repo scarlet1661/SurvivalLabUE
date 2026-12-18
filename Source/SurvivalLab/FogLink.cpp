@@ -288,6 +288,8 @@ void ARidgeCharacter::TickFitting()
     FRidgePose Show;
     Show.IdleTime=FMath::Fmod(GetWorld()->GetRealTimeSeconds()+IdleOffset,7200.);
     Show.FittingPose(bPreviewPrimary,bWearingPack);
+    if(auto* V=GetGameInstance()->GetSubsystem<UFogVoyage>();V&&V->DeskPack.Goal)
+        V->DeskPack.HandPose(Show,V->DeskElapsed,V->Selected.Rank[FogStore::Rig],bPreviewPrimary);
     Pose=Show;
     if(!IsSilver())Pose.PoseGloves(GetMesh());
     GetMesh()->SetMorphTarget(TEXT("Blink"),Pose.BlinkWeight());
@@ -346,7 +348,15 @@ void ARidgeCharacter::RefreshFieldProp()
     const int Style=Passing&&!bPreviewPrimary?Pose.ExchangeOld:WornMagazine;
     const bool Show=Visible&&MagazineModels.IsValidIndex(Style)&&(!Stowed||Phase<.62f);
     if(MagazineProp&&Show!=MagazineProp->IsVisible())MagazineProp->SetVisibility(Show);
-    if(!Visible){ShowPacking(INDEX_NONE,FTransform::Identity);return;}
+    // A loose magazine is a different physical object, even with a magazine in the rifle.
+    const bool Packing=Phase<0&&Pose.PackStyle>=0&&Pose.PressHold>.15f&&!IsHidden()&&!Transit.IsClimb();
+    if(Packing)
+    {
+        const FQuat Q=GetMesh()->GetComponentQuat()*Pose.PackingFacing();
+        const auto Wrist=GetMesh()->GetSocketLocation(Pose.HandSide>0?TEXT("Hand_L"):TEXT("Hand_R"));
+        ShowPacking(Pose.PackStyle,FTransform(Q,Wrist-Q.RotateVector(Pose.SupportOffset())));
+    }
+    if(!Visible){if(!Packing)ShowPacking(INDEX_NONE,FTransform::Identity);return;}
     const FTransform Frame=Pose.AccessoryTransform(GetMesh(),DepotMeshHome?GetMesh()->GetComponentQuat():GetActorQuat());
     LinkProp->SetWorldTransform(Frame);
     if(Show&&MagazineProp)
@@ -359,7 +369,7 @@ void ARidgeCharacter::RefreshFieldProp()
     // one is its own mesh, visible in the actual pocket before the hand arrives.
     const bool Take=Passing&&Phase>=.47f&&(!Pose.KeepPoint.Equals(Pose.TakePoint,.1)||Phase>=.62f);
     const auto Feed=Take?(Phase<.62f?Pose.SlotFrame(GetMesh(),.61f):Pose.MagazineTransform(GetMesh(),Frame)):FTransform::Identity;
-    ShowPacking(Take?Pose.ExchangeNew:INDEX_NONE,Feed);
+    if(!Packing)ShowPacking(Take?Pose.ExchangeNew:INDEX_NONE,Feed);
 }
 
 void ARidgeCharacter::ShowPacking(int32 Style,const FTransform& Feed)
@@ -444,6 +454,7 @@ FTransform FRidgePose::SlotFrame(const USkeletalMeshComponent* Body,float CarryP
 FTransform FRidgePose::MagazineTransform(const USkeletalMeshComponent* Body,const FTransform& Frame)const
 {
     FTransform Item=MagazineMotion()*Frame;
+    if(ReloadPhase<0)return Item;
     // Both the world and the inventory use the same solved wrist, even mid-action.
     const float CarryReach=PocketReach();
     if(CarryReach>0)

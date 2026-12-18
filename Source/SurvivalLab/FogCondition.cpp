@@ -52,21 +52,6 @@ namespace FogStore
         static const TCHAR* Info[]={TEXT("开放缺口    /    随枪保留"),TEXT("1×    /    开窗红点"),TEXT("2×    /    环形视野")};
         return Info[FMath::Clamp(Sight,0,2)];
     }
-    FString Sequence(int32 Shell,int32 Layers,int32 Limit)
-    {
-        if(!IsMag(Shell)||!ValidLayers(Shell,Layers)||!Rounds(Shell))return {};
-        FString Result;
-        while(Rounds(Shell)&&Limit-->0)
-        {
-            const int Type=Family(Shell);
-            int Count=0;
-            do{Unseat(Shell,Layers);++Count;}while(Rounds(Shell)&&Family(Shell)==Type);
-            if(!Result.IsEmpty())Result+=TEXT("  /  ");
-            Result+=FString::Printf(TEXT("%s×%d"),Series(Type).Name,Count);
-        }
-        if(Rounds(Shell))Result+=TEXT("  …");
-        return Result;
-    }
     int32 Resale(int32 K,const FFogSpec& Spec)
     {
         if(!Spec.Layers||!IsMag(K))return Resale(K);
@@ -90,8 +75,7 @@ namespace FogStore
             TEXT("沉泵湾藏品    /    退役手枪，存入枪柜抽屉");
         if(IsLens(K))return SightDetail(K-Lenses+1);
         if(IsGear(K)&&SlotOf(K)==Primary)return FString::Printf(TEXT("%s   /   %s    ·    改件 %d"),*GearLabel(Primary,GradeOf(K)),SightName(Spec.Sight),int(!!Spec.Mod)+int(!!Spec.Grip)+int(!!Spec.Guard)+int(!!Spec.Butt));
-        if(IsMag(K)&&Spec.Layers)return TEXT("先出   ")+Sequence(K,Spec.Layers);
-        if((IsMag(K)||IsBox(K))&&Rounds(K))
+        if(IsBox(K)&&Rounds(K))
         {
             const auto& S=Series(Family(K));
             return FString::Printf(TEXT("%s    伤害 %d    穿透 %d"),S.Name,S.Damage,S.Penetration);

@@ -318,10 +318,12 @@ struct FFogPacking
     int32 Done=0,Goal=0,Style=INDEX_NONE;
     bool bAuto=false,bMounted=false,bBagSource=false,bBagTarget=false,bUnload=false;
     static constexpr int32 ScoopSize=3;
-    static constexpr float PocketTime=.66f;
+    static constexpr float PocketTime=.66f,HandPause=.257f;
+    void HandPose(FRidgePose& Pose,float Elapsed,int32 RigTier,bool Armed)const;
     float BeatLength(int32 N)const
     {
-        if(!bAuto)return Cadence;
+        if(bUnload)return Cadence;
+        if(!bAuto)return .302f+.022f*FMath::Sin(1.79f*N)+.038f*(N%ScoopSize==0)+.05f*(N+1==Goal);
         const float Load=float(FogStore::Rounds(Mag.Kind)-Done+N+1)/FogStore::ClipSize(Mag.Kind);
         const bool Last=N+1==Goal;
         // The first piece needs aligning, the middle piece slides into place,
@@ -333,7 +335,7 @@ struct FFogPacking
     {
         float At=Start;
         for(int I=0;I<N;++I)At+=BeatLength(I);
-        return At+(bAuto?N/ScoopSize*PocketTime:0.f);
+        return At+N/ScoopSize*(bUnload?0.f:bAuto?PocketTime:HandPause);
     }
     float Duration()const{return Goal?BeginBeat(Goal-1)+BeatLength(Goal-1)+End:0.f;}
     FString Prompt()const;
@@ -570,7 +572,16 @@ public:
     TArray<FFogTile> LockerItems()const;
     void RefreshClaims(int32 Preferred=INDEX_NONE);
     bool ChangeAmmo(const FFogTile& Object,bool bFromPocket,bool bStrip,int32 Preferred=INDEX_NONE);
-    bool TransferRounds(const FFogTile* Object,bool bFromPocket,bool bStrip,int32 Preferred);
+    bool TransferRounds(const FFogTile* Object,bool bFromPocket,bool bStrip,int32 Preferred,
+        const FFogTile* ExactPacket=nullptr,bool FromQuick=false,int32 Limit=FogStore::WideSize);
+    FFogPacking DeskPack;
+    FFogTile DeskTarget;
+    int32 DeskRevision=INDEX_NONE;
+    float DeskElapsed=0;
+    double DeskLastTick=0;
+    bool BeginDeskPack(const FFogTile& Shell,bool ShelfTarget,const FFogTile& PacketTile,bool ShelfSource);
+    bool AdvanceDeskPack(float Delta,bool Stop=false);
+    FFogTile DeskTile(FFogTile Tile,bool Shelf)const;
     bool ShiftStock(const FFogTile& Before,const FFogTile& After);
     bool StowQuick(int32 Index,const FFogTile& Drop);
     bool ChooseSet();

@@ -78,7 +78,7 @@ void ARidgeController::VisorBench()
         {
             if(East&&!OK(ViewDegrees==105&&!bCompass,TEXT("fresh process restores wide lens with hidden compass")))return;
             const auto* File=V->Slot>=0?Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(V->Slot),0)):nullptr;
-            if(!OK(File&&Receipt(),TEXT("after closing the game, recover mounted and loose pieces exactly")))return;
+            if(!OK(File&&Receipt()&&L.Listings.IsEmpty(),TEXT("after closing the game, recover mounted and loose pieces exactly")))return;
             if(File->Format<9)
             {
                 if(!OK(Fit.Empty()&&!L.Wearing.Num(),TEXT("old profiles keep their stored gear on shelves without guessing a loadout")))return;
@@ -281,6 +281,16 @@ void ARidgeController::VisorBench()
         {
             if(!OK(!Fit.bSecondActive&&Fit.Rank[Primary]==1&&Fit.Details[OtherPrimary]==SpareSpec&&V->FitReady(),
                 TEXT("return to original mount without a second withdrawal")))return;
+            if(East)
+            {
+                auto Stock=L;
+                const auto Offer=FFogSpec::Magazine(6);
+                const auto K=Supply(2,4);
+                if(!OK(Stock.Deposit(K,Offer)&&V->Commit(Stock)&&
+                    V->Trade(K,FindPiece(L.Shelves,K,Offer),true)&&L.Listings.Num()==1&&
+                    L.Listings[0].State==Offer&&L.Credits==7330&&V->FitReady(),
+                    TEXT("consigning the mixed spare before departure pays nothing and cannot touch the outfit")))return;
+            }
             Tap(EKeys::E);Tap(EKeys::Enter);Advance();return;
         }
         return;
@@ -680,10 +690,15 @@ void ARidgeController::VisorBench()
                 TEXT("three physical magazine orders before evacuation")))return;
         }
         Run->ApplyCargo(W);
+        V->Expected=L.Credits;
         Run->EndRound(EFogOutcome::Evacuated);Advance();return;
     }
     if(Stage==30)
     {
+        const int Paid=East?72:0,Snapshot=L.Revision;
+        if(!OK(S.MarketIncome==Paid&&L.Listings.IsEmpty()&&L.Credits==V->Expected+S.Bonus+Paid&&
+            Run->Settle()&&L.Credits==V->Expected+S.Bonus+Paid&&L.Revision==Snapshot,
+            TEXT("the exchange pays for the actual mixed rounds exactly once at extraction")))return;
         if(!OK(S.bSaved&&Receipt(),TEXT("withdrawn gear and cargo are returned once after the controlled exit")))return;
         EndBench();
     }

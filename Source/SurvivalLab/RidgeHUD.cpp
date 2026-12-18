@@ -58,10 +58,11 @@ void ARidgeHUD::Box(float X,float Y,float W,float H,const FString& Text,FKey Key
 bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
 {
     const FVector2D Point((X-Left)/Scale,(Y-Top)/Scale);
-    if(auto* OwnerPC=Cast<ARidgeController>(PlayerOwner);OwnerPC&&
-        (OwnerPC->Page==EFogPage::Inventory||OwnerPC->Page==EFogPage::Transfer||OwnerPC->Page==EFogPage::Service))
-        if(auto* Session=OwnerPC->Fog();Session&&Session->bReady&&!Session->R().Runners.IsEmpty()&&
-            Session->Player().Activity==EFogActivity::PackRounds)
+    auto* OwnerPC=Cast<ARidgeController>(PlayerOwner);
+    const bool Desk=OwnerPC&&OwnerPC->AtFittingDesk()&&OwnerPC->Voyage()&&OwnerPC->Voyage()->DeskPack.Goal;
+    auto* Session=OwnerPC&&(OwnerPC->Page==EFogPage::Inventory||OwnerPC->Page==EFogPage::Transfer||
+        OwnerPC->Page==EFogPage::Service)?OwnerPC->Fog():nullptr;
+    if(Desk||(Session&&Session->bReady&&!Session->R().Runners.IsEmpty()&&Session->Player().Activity==EFogActivity::PackRounds))
         {
             for(const auto& Button:Buttons)
             {
@@ -273,17 +274,17 @@ void ARidgeHUD::DrawHUD()
     else if(PC->bBag)BagView(PC,Ch);
     else if(PC->bMenu||PC->bHelp)Guide(PC,Ch);
     else {InField(PC,Ch);if(Ch->View!=ERidgeCamera::Front||!Ch->bClose)EnterFog(PC);}
+    if(PC->AtFittingDesk()&&PC->Voyage()->DeskPack.Goal)return;
     if(PC->Page==EFogPage::Inventory||PC->Page==EFogPage::Transfer||PC->Page==EFogPage::Service)
     {
         if(auto* Match=PC->Fog();Match&&Match->bReady&&!Match->R().Runners.IsEmpty()&&
             Match->Player().Activity==EFogActivity::PackRounds)
         {
-            const auto& Job=Match->Player();
-            const float CX=Width*.5f,CY=Height*.5f+329;
-            Buttons.Add({{CX-158,CY-17},{316,34},EKeys::F,-40});
-            Panel(CX-158,CY-17,316,34,Over(CX-158,CY-17,316,34)?FogStyle::SelectedInk:FogStyle::Carbon);
-            Type(Job.Pressing.Prompt(),CX-156,CY-1,312,17,FogStyle::Paper,FogStyle::Heavy,.5f);
-            Meter(CX-158,CY+15,316,2,1-Job.ActivityLeft/Job.ActivityTime,FogStyle::Brass);
+            if(PC->Page==EFogPage::Service)
+            {
+                const auto& Job=Match->Player();
+                PackingBar(Job.Pressing,1.f-Job.ActivityLeft/Job.ActivityTime,Width*.5f-158,Height*.5f+257,316,90);
+            }
             return;
         }
     }

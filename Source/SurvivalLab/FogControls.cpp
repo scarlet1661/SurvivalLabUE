@@ -51,6 +51,8 @@ void ARidgeController::ViewPage(EFogPage NewPage)
         HUD->ItemMenu={};
         if(Page!=NewPage)HUD->bShelteredFit=false;
     }
+    if(NewPage!=Page&&AtFittingDesk())
+        if(auto* V=Voyage();V&&V->DeskPack.Goal)V->AdvanceDeskPack(0.f,true);
     if(NewPage!=Page)if(auto* Run=Fog())Run->EndHaul();
     if(Page==EFogPage::Watch)StopPlayback();
     if(NewPage!=EFogPage::SellConfirm){bSelling=bConsigning=false;OfferRow=OfferRevision=INDEX_NONE;}
@@ -275,6 +277,14 @@ bool ARidgeController::FogKey(FKey K)
     auto* V=Voyage();
     if(!V)return false;
     auto* Run=Fog();
+    if(V->DeskPack.Goal&&AtFittingDesk())
+    {
+        if(K==EKeys::F||K==EKeys::Escape||K==EKeys::Tab)
+        {
+            if(V->AdvanceDeskPack(0.f,true)){ReservePick=INDEX_NONE;SyncFitting();}
+        }
+        return K!=EKeys::LeftMouseButton;
+    }
     if(Run&&Run->bReady&&Page==EFogPage::Field&&!Run->R().bEnded&&!Run->Sighting()&&
         !Run->R().Runners.IsEmpty()&&TossKey(*Run,K))return true;
     if(Run&&Run->Hauling())

@@ -626,6 +626,25 @@ bool ARidgeHUD::PrepareStand(ARidgeCharacter* Ch)
     if(!Ch->Slung)Dispatch::StyleLayers(nullptr,0,StandRearPieces,true);
     Mirror(StandSlung,Ch->Slung,Stand,TEXT("Chest"));
     Mirror(StandSlungMagazine,Ch->SlungMagazine,StandSlung,NAME_None);
+    // Preserve hand-local contact when converting the first person pose for the inventory camera.
+    if(Ch->HandMagazine||StandPacking.Num())
+    {
+        StandPacking.SetNum(2+Ch->PalmUnits.Num());
+        for(int I=0;I<StandPacking.Num();++I)
+        {
+            auto* Source=I==0?Ch->HandMagazine.Get():I==1?Ch->LooseUnit.Get():Ch->PalmUnits[I-2].Get();
+            auto& Part=StandPacking[I];
+            if(!Source||!Source->IsVisible()||Pose.PackStyle<0)
+            {
+                if(Part)Part->SetVisibility(false);
+                continue;
+            }
+            const FName Joint=(I==0)==(Pose.HandSide>0)?TEXT("Hand_L"):TEXT("Hand_R");
+            Mirror(Part,Source,Stand,Joint);
+            Part->SetRelativeTransform(Source->GetComponentTransform().GetRelativeTransform(Ch->GetMesh()->GetSocketTransform(Joint)));
+            Part->SetVisibility(true);
+        }
+    }
     StandStamp=Ch->LayerStamp;
     Dispatch::StyleLayers(StandItem,StandStamp&255,StandFrontPieces,true);
     Dispatch::StyleLayers(StandSlung,StandStamp>>8,StandRearPieces,true);
@@ -674,6 +693,16 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
     auto* Other=Field?StandSlung.Get():Ch->Slung.Get();
     auto* OtherLoad=Field?StandSlungMagazine.Get():Ch->SlungMagazine.Get();
     TArray<UStaticMeshComponent*,TInlineAllocator<12>> ExhibitParts={Prop,Extra,Other,OtherLoad};
+    if(Field)
+    {
+        for(auto& P:StandPacking)if(P&&P->IsVisible())ExhibitParts.Add(P);
+    }
+    else if(Ch->HandMagazine&&Ch->HandMagazine->IsVisible())
+    {
+        ExhibitParts.Add(Ch->HandMagazine);
+        if(Ch->LooseUnit)ExhibitParts.Add(Ch->LooseUnit);
+        for(auto& P:Ch->PalmUnits)if(P)ExhibitParts.Add(P);
+    }
     for(auto& P:Field?StandFrontPieces:Ch->HeldLayers)if(P)ExhibitParts.Add(P);
     for(auto& P:Field?StandRearPieces:Ch->OtherLayers)if(P)ExhibitParts.Add(P);
     for(auto* Part:ExhibitParts)

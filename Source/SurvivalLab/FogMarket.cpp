@@ -200,7 +200,8 @@ void ARidgeHUD::Market(ARidgeController* PC)
         if(IsGear(Id)&&SlotOf(Id)==Primary&&!Selling)Info=Readout(GradeOf(Id),Spec);
         if(Info.IsEmpty()&&IsGear(Id))Info=Effect(SlotOf(Id),GradeOf(Id));
         if(Info.IsEmpty())Info=FogWorks::Uses(Id);
-        Type(Info,U,F+278,482,17,Paper,Heavy,.5f);
+        if(IsMag(Id))MagazineDiagram(Id,Spec,U+87,F+254,308,43);
+        else Type(Info,U,F+278,482,17,Paper,Heavy,.5f);
         Panel(U,F+301,482,1,Rule);
         if(Selling)
         {
@@ -226,7 +227,7 @@ void ARidgeHUD::Market(ARidgeController* PC)
                     Box(U+164*I,F+321,154,39,LexToString(I+1)+TEXT("   ")+GearLabel(Primary,I+1),Keys[I],GradeOf(Id)==I+1);
             }
             else
-                Type(IsMag(Id)?TEXT("装有标准弹，可在快取区右键更换弹种。"):IsBox(Id)?TEXT("散弹可压入任一未满弹匣。"):
+                Type(IsMag(Id)?TEXT("装有标准弹，右键可卸弹。"):IsBox(Id)?TEXT("将散弹拖至未满的弹匣上。"):
                     Row==Safe?TEXT("撤离失败仍保留。"):TEXT("购买后入库，在整备台穿戴。"),U,F+340,482,16,Moss);
             if(!Medicine)
             {

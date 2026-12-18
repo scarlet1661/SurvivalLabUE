@@ -136,6 +136,11 @@ void ARidgeController::StoresBench()
             auto Bare=Q;Bare.RemovePocket(0);
             if(!Test(V->SetFit(Bare)&&V->Sort()&&TwoOrders()&&Q.Pouches.IsEmpty()&&L.Count(Full)==2,
                 TEXT("both mixed shells survive stow, sorting and rotated save slots")))return;
+            auto Offer=L;
+            if(!Test(Offer.Deposit(MixedKey,OrderA)&&V->Commit(Offer)&&
+                V->Trade(MixedKey,FindPiece(L.Shelves,MixedKey,OrderA),true)&&TwoOrders()&&
+                L.Listings.Num()==1&&L.Listings[0].State==OrderA&&L.Credits==Wallet+46,
+                TEXT("third mixed shell listed for later, no immediate credit or replacement of the twins")))return;
             EndBench();
         };
         if(FParse::Param(FCommandLine::Get(),TEXT("RidgeStoresRead")))
@@ -144,6 +149,10 @@ void ARidgeController::StoresBench()
                 L.Count(Kind(Primary,3))==0&&L.Count(Kind(Pack,3))==0&&Q.Rank[Headset]==1&&!Q.Rank[Primary]&&!Q.Rank[Pack]&&L.Count(Kind(Headset,1))==1&&L.Count(1)==3&&L.Count(3)==1&&L.Count(Full)==2&&Q.Pouches.IsEmpty(),
                 TEXT("another process restores the exact owned set, safe and secured goods after loss and a loan return")))return;
             if(!Test(TwoOrders(),TEXT("new process reads both mixed shells and their original different firing orders")))return;
+            if(!Test(L.Listings.Num()==1&&L.Listings[0].Kind==MixedKey&&L.Listings[0].State==OrderA&&
+                V->RecallListing(0,L.Revision)&&L.Listings.IsEmpty()&&L.Count(MixedKey)==3&&
+                L.Shelves.FilterByPredicate([&](const auto& T){return T.Kind==MixedKey&&T.State==OrderA;}).Num()==2,
+                TEXT("cold recovery can recall the exact firing order without modifying the other magazine")))return;
             for(int I:{0,1})
             {
                 const auto* File=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(I),0));
@@ -375,7 +384,11 @@ void ARidgeController::StoresBench()
         {
             using namespace FogProbe;
             using Op=EFogItemOp;
-            if(!Test(H&&(Stage>=857||(H->BoardPage==Page&&H->CellSide>0&&H->Board.Tiles==V->LockerItems())),
+            // Slate dispatches release on the next tick, and the ledger commit occurs
+        // before that tick's HUD paint. Read the visible board after its paint.
+        if(Stage==854&&H&&!V->DeskPack.Goal&&L.Revision==V->Expected+2&&
+            H->Board.Tiles!=V->LockerItems()&&Elapsed<9.f)return;
+        if(!Test(H&&(Stage>=857||(H->BoardPage==Page&&H->CellSide>0&&H->Board.Tiles==V->LockerItems())),
                 TEXT("check personal shelf after a successful return")))return;
             auto Press=[&](FVector2D Where,FKey K)
             {
@@ -420,8 +433,24 @@ void ARidgeController::StoresBench()
                 if(!Test(Menu.Open()&&Menu.Place==EFogItemPlace::Locker&&Menu.Tile.Cell==Second&&
                     Menu.Container==L.Revision,TEXT("locker menu tracks the exact cell and revision")))return;
                 if(Stage==851)Pic(TEXT("kit-14-locker-menu"));
-                if(!Test(ChooseAction(Stage==851?Op::Strip:Stage==853?Op::Load:Op::MoveQuick),
-                    TEXT("click a contextual magazine action through the viewport")))return;
+            if(Stage==853)
+            {
+                const auto* Source=H->Board.Tiles.FindByPredicate([](const auto& T){return T.Kind==Supply(0,12,true);});
+                auto Point=[&](int Cell)
+                {
+                    return FVector2D(H->Left,H->Top)+(H->BoardAt+
+                        FVector2D(Cell%DepotWidth+.5,Cell/DepotWidth+.5)*H->CellSide)*H->Scale;
+                };
+                if(!Test(Menu.Expanded&&Source&&!Menu.Lines.ContainsByPredicate([](const auto& A){return A.Label.Contains(TEXT("压入"));})&&
+                    H->ItemMenuKey(this,EKeys::Escape),TEXT("empty magazine diagram with no direct load action")))return;
+                KitMin=-1.f;
+                const auto From=Point(Source->Cell),To=Point(Second);
+                if(!Test(ProbePointer(GetWorld(),From,EProbe::Down,From)&&ProbePointer(GetWorld(),To,EProbe::Move,From)&&
+                    ProbePointer(GetWorld(),To,EProbe::Up,From),
+                    TEXT("drag the physical ammunition box onto the empty stocked twin")))return;
+            }
+            else if(!Test(ChooseAction(Stage==851?Op::Strip:Op::MoveQuick),
+                TEXT("click a contextual magazine action through the viewport")))return;
             }
             if(Stage==852)
             {
@@ -430,7 +459,24 @@ void ARidgeController::StoresBench()
             }
             if(Stage==854)
             {
-                if(!Test(!Menu.Open()&&At(Second,Full)&&L.Revision==V->Expected+2&&Open(Second),
+                if(KitMin<0.f&&V->DeskPack.Done<2)
+            {
+                if(!Test(V->DeskPack.Goal==12&&V->DeskTarget.Cell==Second&&V->DeskPack.Packets.Num()==1&&
+                    V->DeskPack.Packets[0].Kind==Supply(0,12,true),TEXT("viewport release selects only the stocked twin and loose box")))return;
+                if(Elapsed<9.f)return;
+            }
+            if(V->DeskPack.Goal&&Elapsed<9.f)
+            {
+                if(V->DeskPack.Done>=2&&V->Sample.Z>0&&KitMin<0.f)
+                {
+                    if(!Test(V->DeskPack.Done<12&&V->DeskTile(V->DeskTarget,true).Kind==Supply(0,V->DeskPack.Done)&&
+                        L.Revision==V->Expected+1&&Ch->HandMagazine&&Ch->HandMagazine->IsVisible(),
+                        TEXT("fitting hands and tile advance before a single atomic save")))return;
+                    Pic(TEXT("kit-desk-live"));KitMin=0;
+                }
+                return;
+            }
+            if(!Test(KitMin==0&&!Menu.Open()&&At(Second,Full)&&L.Revision==V->Expected+2&&Open(Second),
                     TEXT("press back into the exact empty shell using stored ammunition")))return;
             }
             if(Stage==856)

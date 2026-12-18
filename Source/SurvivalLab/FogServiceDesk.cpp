@@ -465,13 +465,12 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
                 Box(R+225,H,214,42,FString(TEXT("T   弹盒    "))+Credit(ShopCost(FogStore::Box)),EKeys::T);
             }
             Box(R,H+53,215,42,FString(TEXT("O   空匣    "))+Credit(ShopCost(Mag)),EKeys::O);
-            Box(R+225,H+53,214,42,TEXT("I   压入此弹"),EKeys::I);
+            Type(TEXT("整备页拖动散弹装填"),R+225,H+74,214,15,Moss,Body,.5f);
             Type(FString::Printf(TEXT("首发为该弹种   %d 匣    /    散弹 %d 发"),Stock(C,false),Stock(C,true)),R,H+124,RW,16,Ash);
         }
         else
         {
-            Box(R,H+22,213,42,TEXT("I   快取补匣"),EKeys::I);
-            Box(R+223,H+22,216,42,TEXT("X   取消选择"),EKeys::X);
+            Box(R,H+22,RW,42,TEXT("X   取消选择"),EKeys::X);
             Type(TEXT("按首发弹种选匣，回到行动按 R 切换"),R,H+108,RW,17,Paper);
         }
         Box(R,H+154,RW,48,W?TEXT("Enter    选择备用匣"):TEXT("Enter    备用匣加入快取"),EKeys::Enter,true);

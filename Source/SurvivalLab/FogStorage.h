@@ -230,7 +230,6 @@ namespace FogStore
     int32 Effective(int32 K,int32 Wear);
     const TCHAR* ModName(int32 Id);
     FString Status(int32 K,const FFogSpec& Spec);
-    FString Sequence(int32 Shell,int32 Layers,int32 Limit=5);
     int32 Resale(int32 K,const FFogSpec& Spec);
     inline int32 ConsignValue(int32 K,const FFogSpec& Spec)
     {

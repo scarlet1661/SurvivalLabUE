@@ -38,6 +38,12 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
     const float Start=Y+143+Rows*Side;
     const float End=Y+697;
     const float Room=End-Start;
+    if(V->DeskPack.Goal)
+    {
+        const float High=FMath::Min(110.f,Y+741-Start);
+        PackingBar(V->DeskPack,V->DeskElapsed/V->DeskPack.Duration(),X,Start,Span,High);
+        return;
+    }
     const bool Large=Room>=94;
     const float CaptionY=Start+FMath::Min(17.f,Room*.23f);
     if(Id>=0)
@@ -52,7 +58,8 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
         FString Effect=FogStore::Status(Id,State);
         if(Effect.IsEmpty()&&FogStore::IsGear(Id))Effect=FogStore::Effect(FogStore::SlotOf(Id),FogStore::GradeOf(Id));
         if(Effect.IsEmpty())Effect=FogWorks::Uses(Id);
-        if(Room>48)Type(Effect,X+Pad,CaptionY+25,Span-Pad,15,Ash);
+        if(Room>48&&FogStore::IsMag(Id))MagazineDiagram(Id,State,X+Pad,CaptionY+12,Span-Pad,26);
+        else if(Room>48)Type(Effect,X+Pad,CaptionY+25,Span-Pad,15,Ash);
         if(Large)
         {
             const auto Note=State.Loaded()?FogStore::Inserts(State):FogWorks::ShortGoal(L,nullptr,Id);

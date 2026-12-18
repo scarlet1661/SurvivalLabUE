@@ -98,25 +98,31 @@ int32 ARidgeHUD::WearSlotAt(FVector2D Point,int32 Kind)const
 bool ARidgeHUD::PackDrag(ARidgeController* PC,FVector2D Point,bool Preview)
 {
     using namespace FogStore;
-    if(!PC||BoardPage!=PC->Page||(PC->Page!=EFogPage::Inventory&&PC->Page!=EFogPage::Transfer)||
-        DragSearch>=0||DragWear>=0||(DragIndex<0&&DragQuick<0))return false;
-    auto* Run=PC->Fog();
-    if(!Run||!Run->bReady||Run->R().bEnded||Run->R().Runners.IsEmpty())return false;
-    auto& W=Run->Player();
-    if(W.Activity!=EFogActivity::None||Board.Tiles!=W.Layout)return false;
+    if(!PC||BoardPage!=PC->Page||DragSearch>=0||DragWear>=0||(DragIndex<0&&DragQuick<0))return false;
+    const bool Home=PC->AtFittingDesk();
     const bool FromBag=DragIndex>=0;
     const int Source=FromBag?DragIndex:DragQuick;
-    const auto Ready=W.Worn.PocketGrid();
+    if(!Home&&PC->Page!=EFogPage::Inventory&&PC->Page!=EFogPage::Transfer)return false;
+    auto* Run=Home?nullptr:PC->Fog();
+    auto* V=Home?PC->Voyage():nullptr;
+    if(Home)
+    {
+        if(!V||V->DeskPack.Goal||V->Suspended()||V->LockerItems()!=Board.Tiles)return false;
+    }
+    else if(!Run||!Run->bReady||Run->R().bEnded||Run->R().Runners.IsEmpty()||
+        Run->Player().Activity!=EFogActivity::None||Board.Tiles!=Run->Player().Layout)return false;
+    const auto Ready=(Home?V->Selected:Run->Player().Worn).PocketGrid();
     const auto& Sources=FromBag?Board.Tiles:Ready.Tiles;
-    if(!Sources.IsValidIndex(Source)||!IsBox(Sources[Source].Kind)||
-        (FromBag?PC->BagPick!=Source:PC->ReservePick!=Source||DragKind!=Sources[Source].Kind))return false;
+    if(!Sources.IsValidIndex(Source)||!IsBox(Sources[Source].Kind))return false;
+    const auto& PacketTile=Sources[Source];
+    if(FromBag?(!Home&&PC->BagPick!=Source):PC->ReservePick!=Source||DragKind!=PacketTile.Kind||!(DragSpec==PacketTile.State))return false;
     const int Pocket=PocketCellAt(Point);
     const bool IntoBag=Pocket<0;
     const auto& Grid=IntoBag?Board:Ready;
     const int Index=Grid.At(IntoBag?DropAt(Point):Pocket);
     if(!Grid.Tiles.IsValidIndex(Index)||!IsMag(Grid.Tiles[Index].Kind))return false;
     const auto& End=Grid.Tiles[Index];
-    const bool Accept=CanTopUp(End.Kind,Sources[Source].Kind);
+    const bool Accept=CanTopUp(End.Kind,PacketTile.Kind)&&!(Home&&V->Selected.Borrowed()&&(!IntoBag||!FromBag));
     if(Preview)
     {
         const float D=IntoBag?CellSide:QuickSide;
@@ -127,7 +133,16 @@ bool ARidgeHUD::PackDrag(ARidgeController* PC,FVector2D Point,bool Preview)
         Type(Accept?TEXT("压弹"):TEXT("×"),Start.X,Start.Y+D*Dim.Y*.5,D*Dim.X,14,FogStyle::Ivory,FogStyle::Heavy,.5f);
     }
     else if(!Accept)PC->Notice(Rounds(End.Kind)==ClipSize(End.Kind)?TEXT("弹匣已满。"):TEXT("请把散弹放到未满弹匣上。"));
-    else if(Run->BeginPacking(W,false,Index,Source,IntoBag,FromBag))PC->PickRow(INDEX_NONE);
+    else if(Home)
+    {
+        if(V->BeginDeskPack(End,IntoBag,PacketTile,FromBag))
+        {
+            PC->PickRow(INDEX_NONE);
+            if(PC->Runner())PC->Runner()->ItemCue(End.Kind);
+        }
+        else V->Report=TEXT("物品已变化，请重新选择。");
+    }
+    else if(Run->BeginPacking(Run->Player(),false,Index,Source,IntoBag,FromBag))PC->PickRow(INDEX_NONE);
     return true;
 }
 
@@ -339,7 +354,8 @@ void ARidgeHUD::DrawTile(const FFogTile& T,int Cols,float X,float Y,float Side,b
     const auto Hue=Marked?Warm:Gear?FogStore::GradeOf(T.Kind)>1?Steel:Ash:
         Stock?Brass:T.Kind>=FogStore::Owned?Moss:T.Kind>=6?Brass:Ash;
     Panel(A,B,W,H,Marked?SelectedInk:Hover||Moving?TabFill:SteelPlate);
-    Panel(A,B,W,2,Hue);
+    if(FogStore::IsBox(T.Kind))Panel(A,B,W,3,RoundTint(FogStore::Family(T.Kind)));
+    else Panel(A,B,W,2,Hue);
     if(Marked||Hover||Moving)
     {
         Panel(A,B,1.5,H,Hue);Panel(A+W-1.5f,B,1.5,H,Hue);Panel(A,B+H-1.5,W,1.5,Hue);
@@ -399,6 +415,12 @@ void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float
     for(int I=0;I<Grid.Tiles.Num();++I)
     {
         if((Interactive&&I==DragIndex)||(Search&&I==DragSearch))continue;
+        if(Interactive&&PC->AtFittingDesk()&&PC->Voyage()->DeskPack.Goal)
+        {
+            const auto Temp=PC->Voyage()->DeskTile(Grid.Tiles[I],true);
+            if(Temp.Kind>=0)DrawTile(Temp,Grid.Width,X,Y,Side,I==Chosen,I==Hot,false);
+            continue;
+        }
         DrawTile(Grid.Tiles[I],Grid.Width,X,Y,Side,I==Chosen,I==Hot,false);
         if(Search&&PC->Fog())
         {

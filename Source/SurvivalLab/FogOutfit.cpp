@@ -331,7 +331,8 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
     if(Run)Box(CX+194,Y+699,177,39,TEXT("L   防具与改装"),EKeys::L);
     else
     {
-        Box(CX-292,Y+699,101,39,TEXT("L  改装"),EKeys::L);
+        if(!Stock&&I==FogStore::Primary)Box(CX-292,Y+699,101,39,TEXT("K  改枪"),EKeys::K);
+        else Box(CX-292,Y+699,101,39,TEXT("L  改装"),EKeys::L);
         ActionButton(CX+194,Y+699,177,39,Stock?TEXT("Esc   完成配装"):TEXT("E   完成配装"),Stock?EKeys::Escape:EKeys::E);
     }
 }

@@ -305,7 +305,18 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     Wash(Right,T,Wide,399,Info?SelectedInk:SteelPlate,Shade,true);
     Panel(Right,T,Wide,2,Source>=0?Mount[Source].Color:Rule);
     const float C=Right+13;
-    if(HasItem)
+    const bool Busy=W.Activity==EFogActivity::PackRounds;
+    if(Busy)
+    {
+        const auto& Job=W.Pressing;
+        const auto Home=Job.bBagTarget?FogStore::Pack:FogStore::Rig;
+        Type(Home==FogStore::Rig&&!Rig.Rank[Home]?FString(TEXT("衣服口袋")):Variant(Home,Rig.Rank[Home]),
+            C,T+22,223,15,Paper);
+        Model(FogService::CurrentModel(Job.Mag.Kind,Job.Mag.State),Right+45,T+39,158);
+        Type(FogStore::Label(Job.Mag.Kind),C,T+224,223,22,Ivory,Heavy,.5f);
+        PackingBar(Job,1.f-W.ActivityLeft/W.ActivityTime,C,T+258,223,100);
+    }
+    else if(HasItem)
     {
         const auto ParentSlot=Worn?FString(TEXT("穿戴    /    "))+FogStore::Name(Slot):Quick?
             (RigRank?Variant(FogStore::Rig,RigRank):FString(TEXT("衣服口袋"))):Variant(FogStore::Pack,PackRank);
@@ -329,7 +340,8 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
             ToPocket?FogStore::Status(K,Spec):IsInsert(K)&&InBag?FogStore::Status(K,Grid.Tiles[Pick].State):
             IsCare(K)?Product(K).Effect:Heal?TEXT("处理单处伤情并恢复健康"):Drink?TEXT("补充水分和体力"):
             K==FogStore::Echo?TEXT("需携带至交付点"):TEXT("中转箱可交接或放下");
-        Type(Effect,C,T+222,222,15,Info?Warm:Moss,Heavy,.5f);
+        if(IsMag(K))MagazineDiagram(K,Spec,C+5,T+202,213,39);
+        else Type(Effect,C,T+222,222,15,Info?Warm:Moss,Heavy,.5f);
         FString Note=K>=0?FogWorks::ShortGoal(PC->Voyage()->Ledger,&W,K):FString();
         if(Worn&&Slot==Primary&&Rig.Rank[OtherPrimary])Note=PC->WearPick==OtherPrimary?TEXT("单击切换    /    拖动移位"):TEXT("3    切换主武器");
         else if(Gear&&Slot==Vest)Note=FString::Printf(TEXT("前板 %d    后板 %d    L 整备"),Spec.Front.Left(),Spec.Back.Left());
@@ -393,17 +405,19 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
         Type(TEXT("右键  操作"),C,T+284,112,15,Ash);
         Type(TEXT("R  旋转物品"),C+113,T+284,110,15,Ash,Body,1);
     }
-    DiscardAt={Right+44,T+340};
-    if(CanDiscard)Box(DiscardAt.X,DiscardAt.Y,161,43,Worn&&Slot==FogStore::Pack?TEXT("Del   放下整包"):TEXT("Del   放下"),EKeys::Delete);
-    else
+    if(!Busy)
     {
-        Panel(DiscardAt.X,DiscardAt.Y,161,43,Shade);
-        Type(TEXT("拖到这里放下"),Right+12,T+361,225,15,Ash,Body,.5f);
+        DiscardAt={Right+44,T+340};
+        if(CanDiscard)Box(DiscardAt.X,DiscardAt.Y,161,43,Worn&&Slot==FogStore::Pack?TEXT("Del   放下整包"):TEXT("Del   放下"),EKeys::Delete);
+        else
+        {
+            Panel(DiscardAt.X,DiscardAt.Y,161,43,Shade);
+            Type(TEXT("拖到这里放下"),Right+12,T+361,225,15,Ash,Body,.5f);
+        }
+        if(Dragging()&&OverDiscard(CursorPos))Panel(DiscardAt.X,DiscardAt.Y,161,43,Opacity(CanDiscard?Warm:Alert,.29f));
+        Box(Right,T+412,122,40,Quick?TEXT("V  收纳"):TEXT("V  快取"),EKeys::V,(Quick&&W.bHasPack)||(InBag&&FogStore::PocketItem(K)));
+        Box(Right+127,T+412,122,40,TEXT("O  整理"),EKeys::O);
     }
-    if(Dragging()&&OverDiscard(CursorPos))Panel(DiscardAt.X,DiscardAt.Y,161,43,Opacity(CanDiscard?Warm:Alert,.29f));
-    Box(Right,T+412,80,40,TEXT("I  补匣"),EKeys::I);
-    Box(Right+84,T+412,81,40,Quick?TEXT("V  收纳"):TEXT("V  快取"),EKeys::V,(Quick&&W.bHasPack)||(InBag&&FogStore::PocketItem(K)));
-    Box(Right+169,T+412,80,40,TEXT("O  整理"),EKeys::O);
     Panel(Right,T+464,Wide,1,Rule);
     Type(TEXT("行动物资"),Right,T+482,104,17,Paper,Heavy);
     Type(Credit(W.Value()),Right+99,T+482,148,20,W.Value()?Warm:Ash,Dial,1);

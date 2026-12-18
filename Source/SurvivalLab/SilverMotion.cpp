@@ -661,8 +661,11 @@ void ARidgeCharacter::UpdatePose(float Dt)
     // Honour H after the current transfer, without teleporting either hand.
     if(P.PackStyle<0)
     {
-        P.PressHold=Change(P.PressHold,0.f,Dt,.26f);
-        P.PressHand=Change(P.PressHand,0.f,Dt,.23f);
+        // A loose spare goes straight back to storage. Only a weapon reload must
+        // wait for the support hand to follow the magazine back to the rifle.
+        const bool Loose=P.ReloadPhase<0.f;
+        P.PressHold=Change(P.PressHold,0.f,Dt,Loose?.12f:.26f);
+        P.PressHand=Change(P.PressHand,0.f,Dt,Loose?.105f:.23f);
         P.Sling=Change(P.Sling,(bHauling||P.CastTop>0.f)&&P.Carry>.5f?1.f:0.f,Dt,.32f);
         if(P.CastTop<=0.f)P.Fetch=Change(P.Fetch,0.f,Dt,.23f);
     }

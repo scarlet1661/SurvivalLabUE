@@ -27,6 +27,11 @@ namespace FogStyle
         Steel(.384f,.542f,.594f),RareTint(.71f,.391f,.236f),Dark(.004f,.006f,.005f),Alert(.875f,.267f,.166f),
         Faint(.281f,.315f,.298f,.39f),TabFill(.067f,.084f,.080f,.97f),SelectedInk(.089f,.073f,.047f,.98f),
         Ghost(.006f,.008f,.008f,0.f),FogBlack(.004f,.0055f,.0055f,.997f),SteelPlate(.031f,.039f,.038f,.979f);
+    inline FLinearColor RoundTint(int32 Type)
+    {
+        return Type==2?FLinearColor(.895f,.132f,.069f):
+            Type==1?FLinearColor(.079f,.40f,.88f):FLinearColor(.78f,.48f,.155f);
+    }
     inline FLinearColor Opacity(FLinearColor C,float Alpha){C.A=FMath::Clamp(Alpha,0.f,1.f);return C;}
     inline FString Format(int32 Q)
     {

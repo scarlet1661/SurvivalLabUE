@@ -274,13 +274,46 @@ bool AFogRun::BeginPacking(FFogRunner& W,bool Auto,int32 Target,int32 Source,boo
     W.NextSupply=INDEX_NONE;
     W.ActivityLeft=W.ActivityTime=W.Pressing.Duration();
     if(Auto)Ch->Pose.ExchangeNew=W.Pressing.Style;
-    Ch->Pose.PackStyle=Auto?W.Pressing.Style:INDEX_NONE;
+    Ch->Pose.PackStyle=W.Pressing.Style;
     Ch->Pose.PressBeat=0;
     Ch->bReturningMagazine=false;
     Ch->Pose.ReloadPhase=-1.f;
     Ch->Cue(TEXT("links"),.27f);
     if(!W.Id&&Local)Local->MessageEnd=0;
     return true;
+}
+
+void FFogPacking::HandPose(FRidgePose& Pose,float Elapsed,int32 RigTier,bool Armed)const
+{
+    const int32 Batch=Done/FFogPacking::ScoopSize;
+    const float Begin=Done>=Goal?Elapsed:BeginBeat(Done);
+    const float Beat=Elapsed-Begin;
+    const float Before=Done?(bAuto?PocketTime:HandPause):(bAuto?.71f:Start);
+    const float Return=FMath::Clamp(1.f+Beat/Before,0.f,1.f);
+    Pose.PressBeat=Done>=Goal?-1.f:FMath::Clamp(Beat/BeatLength(Done),0.f,1.f);
+    Pose.InPalm=Return<.54f?0:FMath::Min(Goal-Done,FFogPacking::ScoopSize-(Done%FFogPacking::ScoopSize));
+    const float BagReach=FMath::SmoothStep(.0f,.455f,Return)-FMath::SmoothStep(.54f,1.f,Return);
+    Pose.ReturnPocket=BagReach;
+    if(Packets.Num())
+    {
+        const auto Slot=Packets[0].Cell;
+        const int Deep=FogStore::DeepPockets(RigTier);
+        const int Width=FogStore::PocketWidth(RigTier);
+        Pose.AmmoReach=bBagSource?FVector(9.,17.*Pose.HandSide,-12.):RigTier?
+            FVector(23.,(Slot%Width-(Deep-1)*.5)*5.75+Pose.HandSide*6.8,-(Slot>=Width?7.:1.)):
+            FVector(16.,14.3*Pose.HandSide,-21.);
+    }
+    Pose.PressLoad=float(FogStore::Rounds(Mag.Kind))/FogStore::ClipSize(Mag.Kind);
+    // Shift the grip during the trip to the pouch, not on an individual deposit.
+    const float Shift=Batch-FMath::SmoothStep(.2f,.85f,1.f-Return);
+    Pose.BatchShift=FMath::Sin(Shift*1.84f+.42f);
+    if(bAuto)return; // The empty-weapon sequence has its own draw and return timing.
+    const float Left=Duration()-Elapsed;
+    Pose.PackStyle=Style;
+    Pose.bSeatAfterPack=false;
+    Pose.Sling=Armed?FMath::SmoothStep(.0f,.30f,Elapsed)*FMath::SmoothStep(.0f,.30f,Left):0.f;
+    Pose.PressHold=FMath::SmoothStep(.045f,Start-.025f,Elapsed)*FMath::SmoothStep(.055f,End,Left);
+    Pose.PressHand=FMath::SmoothStep(.125f,Start,Elapsed)*FMath::SmoothStep(.11f,End,Left);
 }
 
 void AFogRun::ProgressPacking(FFogRunner& W,float Dt)
@@ -322,30 +355,9 @@ void AFogRun::ProgressPacking(FFogRunner& W,float Dt)
         SignalCue(W,TEXT("loader"),.24f,(Removing?.83f:.959f)+.026f*((Job.Done*3)%5));
     }
     // Manual transfers stay in the live grid and never move the live weapon.
-    if(!Job.bAuto){if(W.ActivityLeft<=0.f)Abort(W);return;}
     auto& Pose=Ch->Pose;
-    const int32 Batch=Job.Done/FFogPacking::ScoopSize;
-    const float Begin=Job.Done>=Job.Goal?Elapsed:Job.BeginBeat(Job.Done);
-    const float Beat=Elapsed-Begin;
-    const float Before=Job.Done?FFogPacking::PocketTime:.71f;
-    const float Return=FMath::Clamp(1.f+Beat/Before,0.f,1.f);
-    Pose.PressBeat=Job.Done>=Job.Goal?-1.f:FMath::Clamp(Beat/Job.BeatLength(Job.Done),0.f,1.f);
-    Pose.InPalm=Return<.54f?0:FMath::Min(Job.Goal-Job.Done,FFogPacking::ScoopSize-(Job.Done%FFogPacking::ScoopSize));
-    const float BagReach=FMath::SmoothStep(.0f,.455f,Return)-FMath::SmoothStep(.54f,1.f,Return);
-    Pose.ReturnPocket=BagReach;
-    if(Job.Packets.Num())
-    {
-        const auto Slot=Job.Packets[0].Cell;
-        const int Deep=FogStore::DeepPockets(W.Worn.Rank[FogStore::Rig]);
-        const int Width=FogStore::PocketWidth(W.Worn.Rank[FogStore::Rig]);
-        Pose.AmmoReach=W.Worn.Rank[FogStore::Rig]?
-            FVector(23.,(Slot%Width-(Deep-1)*.5)*5.75+Pose.HandSide*6.8,-(Slot>=Width?7.:1.)):
-            FVector(16.,14.3*Pose.HandSide,-21.);
-    }
-    Pose.PressLoad=float(FogStore::Rounds(Job.Mag.Kind))/FogStore::ClipSize(Job.Mag.Kind);
-    // Shift the grip during the trip to the pouch, not on an individual deposit.
-    const float Shift=Batch-FMath::SmoothStep(.2f,.85f,1.f-Return);
-    Pose.BatchShift=FMath::Sin(Shift*1.84f+.42f);
+    if(!Job.bUnload)Job.HandPose(Pose,Elapsed,W.Worn.Rank[FogStore::Rig],W.bEquipped);
+    if(!Job.bAuto){if(W.ActivityLeft<=0.f)Abort(W);return;}
 
     const float Stow=W.MagPass.Was>=0?.99f:0.f;
     Pose.bSeatAfterPack=Job.Done==Job.Goal&&W.ActivityLeft<.95f;

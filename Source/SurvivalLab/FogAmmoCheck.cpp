@@ -545,6 +545,13 @@ void ARidgeController::AmmoBench()
     }
     using namespace FogProbe;
     auto* H=Cast<ARidgeHUD>(GetHUD());
+    auto DragItem=[&](FVector2D From,FVector2D To)
+    {
+        const FVector2D A=FVector2D(H->Left,H->Top)+From*H->Scale;
+        const FVector2D B=FVector2D(H->Left,H->Top)+To*H->Scale;
+        return ProbePointer(GetWorld(),A,EProbe::Down,A)&&ProbePointer(GetWorld(),B,EProbe::Move,A)&&
+            ProbePointer(GetWorld(),B,EProbe::Up,A);
+    };
     if(Stage>=201&&Stage<=252)
     {
         using Action=EFogItemOp;
@@ -697,25 +704,43 @@ void ARidgeController::AmmoBench()
         {
             if(!Check(Slot(EKeys::F7,1),TEXT("open the second partially filled magazine in the rig")))return;
         }
+        auto NoLoad=[&](){return !Menu.Lines.ContainsByPredicate([](const auto& L){return L.Label.Contains(TEXT("压入"));});};
         if(Stage==236||Stage==241)
         {
-            const int J=Menu.Lines.IndexOfByPredicate([](const auto& L){return L.Op==Action::Load&&L.AmmoType==2;});
-            const int Std=Menu.Lines.IndexOfByPredicate([](const auto& L){return L.Op==Action::Load&&L.AmmoType==0;});
-            if(!Check(J>=0&&Std>=0&&Fits()&&Menu.Index==(Stage==236?1:0),
-                TEXT("choose the actual packet type from two context actions on the target magazine")))return;
-            if(Stage==236){if(!Check(Choose(Action::Inspect),TEXT("inspect before mixing")))return;}
-            else if(!Check(Press(Menu.At+FVector2D(Menu.Width*.5,Menu.Top()+(J+.5)*Menu.Step)),TEXT("feed the first magazine")))return;
+            if(!Check(Fits()&&Menu.Expanded&&Menu.Index==(Stage==236?1:0)&&NoLoad()&&Find(Action::Strip)>=0,
+                TEXT("visible chamber order, strip only and no text-based load actions")))return;
+            if(!Check(H->ItemMenuKey(this,EKeys::Escape)&&!Menu.Open(),TEXT("close magazine inspection before drag")))return;
         }
-        if(Stage==237)
+        if(Stage==237||Stage==241)
         {
-            const int J=Menu.Lines.IndexOfByPredicate([](const auto& L){return L.Op==Action::Load&&L.AmmoType==2;});
-            if(!Check(Menu.Expanded&&J>=0&&Press(Menu.At+FVector2D(Menu.Width*.5,Menu.Top()+(J+.5)*Menu.Step)),
-                TEXT("click the impact rounds instead of the first load option")))return;
+            const auto Cells=Webbing.PocketGrid();
+            const int Target=Stage==237?1:0;
+            auto Position=[&](int I){return H->PocketSites[Cells.Tiles[I].Cell]+FVector2D(.45,.55)*H->QuickSide;};
+            if(!Check(Cells.Tiles.Num()==4&&H->PocketSites.Num()==Cells.Capacity&&
+                DragItem(Position(2),Position(Target)),
+                TEXT("drag only the red stack to the chosen rig magazine through the viewport")))return;
+        }
+        if((Stage==238||Stage==242)&&Elapsed<.2f)
+        {
+            const auto Cells=Webbing.PocketGrid();
+            if(!Packing&&Elapsed<.085f)return;
+            if(!Check(Packing&&Job.Done==0&&Cells.Tiles.Num()==4&&Job.Mag==Cells.Tiles[Stage==238?1:0]&&
+                Job.Packets.Num()==1&&Job.Packets[0]==Cells.Tiles[2],
+                TEXT("released pointer resolves to exact shell and packet before first press")))return;
+            return;
         }
         if(Stage==238)
         {
+            if(Packing&&Job.Done==1&&KitPeak<.25f)
+            {
+                if(!Check(P.PressHold>.95f&&P.PressHand>.95f&&P.ReloadPhase<0&&P.InPalm>0&&
+                    Ch->HandMagazine&&Ch->HandMagazine->IsVisible()&&Ch->LooseUnit&&Ch->LooseUnit->IsVisible()&&
+                    W.Charge==0&&W.bMagazine&&Webbing.Pouches[0]==Supply(0,2)&&Webbing.Pouches[1]==Supply(2,3),
+                    TEXT("hands hold the separate spare and rounds, mounted magazine and twin unaffected")))return;
+                KitPeak=.5f;Photo(TEXT("ammo-drag-live"));
+            }
             if(Packing&&Job.Done<2&&Elapsed<4.)return;
-            if(!Check(Packing&&Job.Done==2&&Webbing.Pouches[1]==Mixed&&Webbing.LayersAt(1)==6,
+            if(!Check(KitPeak==.5f&&Packing&&Job.Done==2&&Webbing.Pouches[1]==Mixed&&Webbing.LayersAt(1)==6,
                 TEXT("exactly two impact rounds seated above two penetrators")))return;
             Tap(EKeys::F);
         }
@@ -730,7 +755,7 @@ void ARidgeController::AmmoBench()
         {
             if(!bObserved)
             {
-                if(!Check(Fits()&&Menu.Index==1&&Choose(Action::Inspect),TEXT("inspect the interrupted physical magazine")))return;
+                if(!Check(Fits()&&Menu.Index==1&&Menu.Expanded&&NoLoad(),TEXT("inspect the interrupted physical magazine")))return;
                 bObserved=true;return;
             }
             if(KitPeak<1.f&&!Check(Fits()&&Menu.Expanded&&Menu.Tile.State.Layers==6,TEXT("mixed round detail stays attached to the selected magazine")))return;
@@ -765,12 +790,19 @@ void ARidgeController::AmmoBench()
         if(Stage==203)
         {
             if(!Check(Fits()&&Menu.Place==EFogItemPlace::Pack&&Menu.Tile.Cell==B&&Find(Action::Strip)>=0&&
-                Find(Action::Load)>=0&&Find(Action::Discard)>=0&&!H->Dragging(),TEXT("magazine offers load, strip and discard on the exact cell")))return;
+                Menu.Expanded&&NoLoad()&&Find(Action::Discard)>=0&&!H->Dragging(),TEXT("magazine diagram, strip and discard on the exact cell")))return;
             Photo(TEXT("ammo-menu-pack"));
-            if(!Check(Choose(Action::Inspect),TEXT("open inline item details")))return;
+            KitMin=-1.f;
+            if(!Check(Choose(Action::Inspect),TEXT("collapse inline diagram")))return;
         }
         if(Stage==204)
         {
+            if(KitMin<0.f)
+            {
+                if(!Check(Fits()&&!Menu.Expanded&&Choose(Action::Inspect),TEXT("reopen inline diagram")))return;
+                KitMin=0;
+                return;
+            }
             if(!Check(Fits()&&Menu.Expanded&&Choose(Action::Strip),TEXT("expanded item menu fits and accepts unload")))return;
         }
         if(Stage==205)
@@ -803,7 +835,13 @@ void ARidgeController::AmmoBench()
         }
         if(Stage==210)
         {
-            if(!Check(!Packing&&Has(A,Twin)&&Has(B,Mag)&&Choose(Action::Load),TEXT("disabled action does not pass through to another item")))return;
+            const auto* Loose=H->Board.Tiles.FindByPredicate([](const auto& T){return T.Kind==Supply(1,4,true);});
+            auto BagSpot=[&](int Cell){return H->BoardAt+FVector2D(Cell%BagWidth+.5,Cell/BagWidth+.5)*H->CellSide;};
+            if(!Check(Menu.Open()&&!Packing&&Has(A,Twin)&&Has(B,Mag)&&NoLoad()&&Menu.Expanded&&Loose,
+                TEXT("disabled unload prevents click-through on the empty shell")))return;
+            Photo(TEXT("ammo-empty"));
+            if(!Check(H->ItemMenuKey(this,EKeys::Escape)&&DragItem(BagSpot(Loose->Cell),BagSpot(B+BagWidth)),
+                TEXT("drag loose rounds onto the lower half of only the second empty magazine")))return;
         }
         if(Stage==211)
         {
@@ -921,7 +959,7 @@ void ARidgeController::AmmoBench()
         }
         if(Stage==232)
         {
-            if(!Check(Menu.Tile.Kind==Water&&Find(Action::Load)==INDEX_NONE&&Find(Action::Strip)==INDEX_NONE&&
+            if(!Check(Menu.Tile.Kind==Water&&NoLoad()&&Find(Action::Strip)==INDEX_NONE&&
                 Choose(Action::Use),TEXT("medical actions replace ammunition commands")))return;
         }
         Advance();return;
@@ -930,13 +968,6 @@ void ARidgeController::AmmoBench()
     if((Stage==8||!H||Page!=EFogPage::Inventory||H->Board.Tiles!=W.Layout||H->PocketSites.Num()!=8)&&
        !Check(H&&Page==EFogPage::Inventory&&H->Board.Tiles==W.Layout&&H->PocketSites.Num()==8,
         TEXT("live pack and toolbar use the actual pocket and bag layouts")))return;
-    auto DragItem=[&](FVector2D From,FVector2D To)
-    {
-        const FVector2D A=FVector2D(H->Left,H->Top)+From*H->Scale;
-        const FVector2D B=FVector2D(H->Left,H->Top)+To*H->Scale;
-        return ProbePointer(GetWorld(),A,EProbe::Down,A)&&ProbePointer(GetWorld(),B,EProbe::Move,A)&&
-            ProbePointer(GetWorld(),B,EProbe::Up,A);
-    };
     auto Spot=[&](int K,int Skip=0)
     {
         for(const auto& T:H->Board.Tiles)if(T.Kind==K&&!Skip--)

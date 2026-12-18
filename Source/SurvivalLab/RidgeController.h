@@ -18,7 +18,7 @@ struct FFogStepProbe;
 enum class EFogItemPlace : uint8 { None, Pack, Pocket, Outfit, Vault, Cache, Locker };
 enum class EFogItemOp : uint8
 {
-    Inspect, Load, Strip, Reload, Equip, First, Second, Take, MoveQuick, Stow, Use, Ready, Protect, Unprotect,
+    Inspect, Strip, Reload, Equip, First, Second, Take, MoveQuick, Stow, Use, Ready, Protect, Unprotect,
     Switch, Service, Return, Discard, DiscardPack, Back, Recipe
 };
 struct FFogItemLine
@@ -28,7 +28,6 @@ struct FFogItemLine
     FString Label;
     FString Hint;
     bool Enabled=true;
-    int32 AmmoType=INDEX_NONE;
 };
 struct FFogItemMenu
 {
@@ -321,6 +320,7 @@ public:
     UPROPERTY(Transient) TArray<TObjectPtr<class USkeletalMeshComponent>> StandLayers;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> StandItem;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> StandMagazine;
+    UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMeshComponent>> StandPacking;
     int32 StandCode=-3,StandMagazineCode=-3,FitMagazineCode=-3;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> StandSlung;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> StandSlungMagazine;
@@ -368,6 +368,8 @@ public:
     bool OpenItemMenu(ARidgeController* PC,FVector2D Point);
     bool OpenLockerMenu(ARidgeController* PC,FVector2D Point);
     void ChooseItemAction(ARidgeController* PC,int32 Row);
+    void PackingBar(const struct FFogPacking& Work,float Progress,float X,float Y,float W,float H);
+    void MagazineDiagram(int32 Shell,const FFogSpec& Spec,float X,float Y,float W,float H);
     void RenderItemMenu(ARidgeController* PC);
     bool ItemMenuKey(ARidgeController* PC,FKey Key);
     bool ItemMenuClick(ARidgeController* PC,FVector2D Point);
