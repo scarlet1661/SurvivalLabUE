@@ -129,7 +129,20 @@ def body_style(index):
     # Upper spine. Avoid a bright rail running across the player's view.
     chamfer(((x1-7.26)*.5,0,10.83),(x1+7.28,2.86,.56),dark,cut=.16)
     for i in range(int((x1+7.21)/1.43)):
-        chamfer((-6.46+1.43*i,0,11.16),(.93,2.94,.39),'333a38',cut=.12)
+        if index==1 or i<14:chamfer((-6.46+1.43*i,0,11.16),(.93,2.94,.39),'333a38',cut=.12)
+    # Forward of the receiver each top is its own: worn furniture, sprayed alloy cover, ported shell.
+    # All stay under the ribs' 11.36 top, inside the open front post's footing and clear of the guards; the two
+    # with paint variants stay under suit_mesh's 11.28 line, so their tops are repainted like the rest.
+    mid=(x0+x1)*.5+.25
+    if index==0:
+        chamfer((mid,0,10.93),(length-1.1,2.62,.82),'6e5e46','Rubber',.3)
+        for i in range(3):chamfer((x0+3.2+i*2.9,0,11.31),(1.7,.92,.08),'262721','Rubber',.035)
+    if index==2:
+        chamfer((mid,0,10.86),(length-.5,3.08,.78),coat,cut=.34)
+        box((mid,0,11.25),(length-3.4,.42,.04),dark)
+    if index==3:
+        chamfer((mid,0,10.86),(length-.5,3.,.78),'2b3335','Rubber',.3)
+        for s in (-1,1):chamfer((mid+.4,s*.74,11.235),(length-6.2,.38,.06),'111617','Rubber',.03)
     for a,b,r1,r2,c in [(x1-.44,x1+1.25,1.7,1.62,black),(x1+1.19,41.52,1.09,.85,dark),
                          (x1+2.84,x1+3.32,1.19,1.2,edge),(40.04,41.51,1.21,1.4,slate),
                          (41.45,45.61,1.44,1.39,black),(45.57,tip,1.38,1.24,dark)]:
@@ -145,6 +158,9 @@ def body_style(index):
         for i in range(2):
             chamfer((17.45+5.5*i,0,7.51),(1.42,5.19,6.61),'7c6a50','Rubber',.42)
             chamfer((e+6.3+3.7*i,0,7.41),(1.34,4.81,7.68),'66533f','Rubber',.4)
+        # A clamp and tower carry the open front post, which starts at 10.75, down to the barrel.
+        pipe((30.3,0,8),(31.7,0,8),1.34,'2b2f2c',n=16)
+        chamfer((31.,0,9.85),(1.46,1.7,2.3),'34372f',cut=.3)
     if index==3:
         for s in (-1,1):
             chamfer((e+10.51,s*2.44,8.54),(9.33,.43,2.21),'353f40','Rubber',.16)
@@ -153,6 +169,99 @@ def body_style(index):
 
 from field_optics import styles, open_view, far_view
 from field_variants import model_character
+
+# ---- Close finish of the four primaries. M_Enamel and M_Rubber multiply the vertex colour by the Coat and Seal
+# masks laid out for buildings: enamel at 158 cm a tile, and every face that is not wall-like starts its UV at the
+# texture's corner, so all parts sample one patch and near the eye each read as one flat colour. Here: UVs
+# projected along the rifle at a scale of its own (stipple and brushing stay at about a pixel), crevice shade,
+# worn narrow edges and area-weighted corner normals. Vertices, faces, material slots, the Albedo and Surface
+# layers, units and FBX flags are those of field_mesh.export.
+from mathutils.bvhtree import BVHTree
+from mathutils import noise
+FINISH=(dict(tile=(46.,90.),wear=.62,bare='8b897e',shade=.36,mottle=.07),   # FieldLoan: old enamel on steel
+        dict(tile=(34.,55.),wear=.28,bare='7b857d',shade=.3,mottle=.05),     # LineLink: moulded matte polymer
+        dict(tile=(30.,70.),wear=.45,bare='8b8a82',shade=.32,mottle=.04),  # HillShade: sprayed coat on alloy
+        dict(tile=(38.,80.),wear=.36,bare='6d7879',shade=.34,mottle=.03))  # TideStone: hard dark shell
+RAYS=[(cos(i*2.39996)*sqrt(1-z*z),sin(i*2.39996)*sqrt(1-z*z),z) for i,z in ((i,1-(i+.5)/9*.9) for i in range(9))]
+def finish(name,index):
+    f=FINISH[index];vs=[];ps=[];seen={};bare=linear(f['bare']);done=[];before=after=0.
+    for pts,*_ in planes:ps.append(tuple(range(len(vs),len(vs)+len(pts))));vs.extend(pts)
+    tree=BVHTree.FromPolygons(vs,ps)
+    def hidden(q,n):
+        key=(round(q.x,2),round(q.y,2),round(q.z,2),round(n.x,1),round(n.y,1),round(n.z,1))
+        if key not in seen:
+            t=n.cross(X if abs(n.x)<.9 else Y).normalized();u=n.cross(t);o=q+n*.03;hit=0.
+            for a,b,c in RAYS:
+                r=tree.ray_cast(o,t*a+u*b+n*c,2.4)
+                if r[3] is not None:hit+=1-r[3]/2.4
+            seen[key]=min(1.,hit/len(RAYS)*1.15)
+        return seen[key]
+    for k,(pts,cols,mat,uv) in enumerate(planes):
+        if mat not in ('Enamel','Rubber') or isinstance(uv,(list,tuple)):continue
+        p=pts[0];ax=pts[1]-p;bx=pts[-1]-p
+        if ax.cross(bx).length<.00001:continue
+        ax.normalize();bx=(bx-ax*ax.dot(bx)).normalized()
+        if mat=='Enamel' and (abs(ax.z)>.95 or abs(bx.z)>.95):
+            # field_mesh.export shades wall-like enamel by height; explicit UVs skip that, so it is kept here.
+            cols=[dye(c,.62+.38*min(1.,max(0.,q.z/39.))) for c,q in zip(cols,pts)]
+        n=Vector()
+        for i in range(len(pts)):n+=pts[i-1].cross(pts[i])
+        area=n.length*.5;n.normalize()
+        tile=f['tile'][mat=='Rubber'];du,dv=.29*index+.5*(mat=='Rubber'),.53*index
+        axis=max(range(3),key=lambda i:abs(n[i]))
+        uvs=[((q.z if axis==1 else q.y)/tile+du,(q.z if axis==0 else q.x)/tile+dv) for q in pts]
+        width=area/max((pts[i-1]-pts[i]).length for i in range(len(pts)))
+        narrow=max(0.,min(1.,(.75-width)/.55));big=min(1.,1.4/sqrt(max(area,1e-6)))
+        occ=[hidden(q,n) for q in pts];mean=sum(occ)/len(occ);out=[]
+        for c,q,o in zip(cols,pts,occ):
+            o=o*big+mean*(1-big)
+            w=f['wear']*narrow*(1-o)**2*max(0.,min(1.,.55+.9*noise.noise(q*1.1+Vector((index*7.,0,0)))))
+            if mat=='Enamel':goal=bare
+            else:
+                l=.3*c[0]+.59*c[1]+.11*c[2];goal=tuple(.65*ch+.85*l for ch in c)
+            m=(1+f['mottle']*noise.noise(q*.19+Vector((0,index*5.,0))))*(1-f['shade']*o)
+            out.append(tuple(min(1.,max(.0004,(ch+(g-ch)*w)*m)) for ch,g in zip(c,goal)))
+        planes[k]=(pts,out,mat,uvs);done.append((k,cols))
+        before+=area*sum(.25*c[0]+.6*c[1]+.15*c[2] for c in cols)/len(cols)
+        after+=area*sum(.25*c[0]+.6*c[1]+.15*c[2] for c in out)/len(out)
+    # Crevices darken, so open faces are lifted back to the area-weighted mean they had.
+    gain=min(1.2,max(1.,before/max(after,1e-9)))
+    # suit_mesh repaints a corner only when its luminance is over .042; every corner keeps its side of that line,
+    # with room for 8-bit vertex colour.
+    lum=lambda c:.25*c[0]+.6*c[1]+.15*c[2]
+    for k,base in done:
+        pts,cols,mat,uvs=planes[k];out=[]
+        for c,b in zip(cols,base):
+            c=tuple(ch*gain for ch in c);l=lum(c);goal=min(l,.041) if lum(b)<=.042 else max(l,.043)
+            out.append(tuple(min(1.,ch*goal/max(l,1e-9)) for ch in c))
+        planes[k]=(pts,out,mat,uvs)
+    export(name)
+    me=sc.objects[name].data;count=len(me.polygons)
+    me.polygons.foreach_set('use_smooth',np.ones(count,bool))
+    pn=np.empty(count*3,'f4');me.polygons.foreach_get('normal',pn);pn=pn.reshape(-1,3)
+    pa=np.empty(count,'f4');me.polygons.foreach_get('area',pa)
+    total=np.empty(count,'i4');me.polygons.foreach_get('loop_total',total)
+    owner=np.repeat(np.arange(count),total)
+    vi=np.empty(len(me.loops),'i4');me.loops.foreach_get('vertex_index',vi)
+    co=np.empty(len(me.vertices)*3,'f4');me.vertices.foreach_get('co',co)
+    _,group=np.unique(np.round(co.reshape(-1,3)[vi],3),axis=0,return_inverse=True)
+    soft=pn[owner].copy();members={}
+    for loop,g in enumerate(group.ravel()):members.setdefault(g,[]).append(loop)
+    # Each corner averages the faces it touches within 60 degrees, by area: wide faces stay flat, bevels round.
+    for loops in members.values():
+        if len(loops)<2:continue
+        face=owner[loops];nn=pn[face];wa=pa[face][:,None]*nn
+        for j,loop in enumerate(loops):
+            keep=nn@nn[j]>.5
+            s=wa[keep].sum(0);soft[loop]=s/max(np.linalg.norm(s),1e-9)
+    me.normals_split_custom_set([tuple(v) for v in soft]);me.update()
+    for o in sc.objects:o.select_set(False)
+    sc.objects[name].select_set(True);bpy.context.view_layer.objects.active=sc.objects[name]
+    assert 'FINISHED' in bpy.ops.export_scene.fbx(filepath=str(dst/(name+'.fbx')),check_existing=False,
+        use_selection=True,object_types={'MESH'},use_mesh_modifiers=False,
+        bake_anim=False,apply_unit_scale=True,apply_scale_options='FBX_SCALE_UNITS',
+        mesh_smooth_type='FACE',use_tspace=False,colors_type='SRGB',axis_forward='-Y',axis_up='Z')
+    print('FORM16 FINISH',name,len(me.vertices),count,[i.name for i in me.materials],'lift %.3f'%gain,flush=True)
 # Space the marks in proportion to the revised courier mesh. Keep the small
 # highlights, inner rim and outer shell together when baking the silhouette.
 def draw_fitted(draw):
@@ -179,7 +288,7 @@ for index,label in enumerate(('FieldLoan','LineLink','HillShade','TideStone')):
         body_style(index)
         model_character(index,solid)
         draw_fitted(draw)
-        export('SM_'+label+suffix)
+        finish('SM_'+label+suffix,index)
 clipblock(1)
 export('SM_Magazine')
 chamfer((0,0,3.18),(8.91,13.5,6.36),palm,'Rubber',.36)
