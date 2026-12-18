@@ -181,6 +181,27 @@ struct FRidgePose
     void PoseGloves(class USkeletalMeshComponent* Body)const;
     // Driven by the timed game action, never by a second inventory or timer.
     float ReloadPhase=-1.f,DrawPhase=-1.f;
+    float BoltPhase=-1.f;
+    static FVector SlideAt(float T){return FVector(5.28-5.68*T,0.,8.34);}
+    static FVector CasePort(){return FVector(5.8,3.08,8.34);}
+    float BoltTravel()const
+    {
+        return FMath::SmoothStep(.31f,.59f,BoltPhase)-FMath::SmoothStep(.655f,.77f,BoltPhase);
+    }
+    float BoltReach()const
+    {
+        return FMath::SmoothStep(0.f,.29f,BoltPhase)-FMath::SmoothStep(.65f,.995f,BoltPhase);
+    }
+    float BoltClasp()const
+    {
+        return FMath::SmoothStep(.19f,.34f,BoltPhase)-FMath::SmoothStep(.61f,.71f,BoltPhase);
+    }
+    FVector BoltPalm()const
+    {
+        // The fingertips unhook before the spring drives the handle forward.
+        const float DrawBack=FMath::SmoothStep(.31f,.59f,BoltPhase);
+        return SlideAt(DrawBack)+FVector(-5.29,-HandSide*8.45,-.15);
+    }
     // Sling, fetch, pull and follow-through use one timeline for the two hands.
     float Fetch=0,Pinch=0,Wind=0,PitchOut=0,OpenPalm=0,Underarm=0;
     float CastTop=0,TabDraw=0;

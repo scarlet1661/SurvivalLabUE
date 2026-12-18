@@ -392,6 +392,7 @@ void ARidgeCharacter::Tick(float Dt)
     Super::Tick(Dt);
     Recoil.Tick(Dt);
     UpdateFlame();
+    AdvanceAction(Dt);
     Clinical->Update(*this,Dt);
     if(HasAuthority()&&!bMannequin)
     {

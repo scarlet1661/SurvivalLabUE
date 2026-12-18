@@ -1,4 +1,5 @@
-"""Rebuild just the two field effects. Run through UnrealEditor-Cmd with an RHI."""
+"""Rebuild the field effect materials. Run through UnrealEditor-Cmd with an RHI."""
+import os
 import unreal as u
 
 edit = u.MaterialEditingLibrary
@@ -113,6 +114,30 @@ def flame():
     finish(mat)
 
 
-glass()
-flame()
+def mist():
+    mat = effect('M_FieldMist', u.BlendMode.BLEND_TRANSLUCENT)
+    vertex = node(mat, 'VertexColor', -690, -135)
+    uv = node(mat, 'TextureCoordinate', -690, 120)
+    pins = []
+    for key in ('Tex', 'Amount'):
+        pin = u.CustomInput()
+        pin.set_editor_property('input_name', u.Name(key))
+        pins.append(pin)
+    alpha = node(mat, 'Custom', -344, 50, inputs=pins, description='Short-lived drifting haze',
+                 output_type=u.CustomMaterialOutputType.CMOT_FLOAT1, code="""
+float2 p = Tex.xy*2.-1.;
+p+=.096*sin(6.*p.yx+sin(11.*p.xy));
+float weight = 1.-smoothstep(.02,1.,dot(p,p));
+return Amount*weight*(.72+.19*sin(10.*p.x+6.*p.y)+.09*cos(17.*p.x-11.*p.y));""")
+    assert edit.connect_material_expressions(uv, '', alpha, 'Tex')
+    assert edit.connect_material_expressions(vertex, 'A', alpha, 'Amount')
+    assert edit.connect_material_property(vertex, '', prop.MP_EMISSIVE_COLOR)
+    assert edit.connect_material_property(alpha, '', prop.MP_OPACITY)
+    finish(mat)
+
+
+if os.environ.get('RIDGE_MIST_ONLY')!='1':
+    glass()
+    flame()
+mist()
 u.log('[Ridge] FIELD_OPTICS_OK')

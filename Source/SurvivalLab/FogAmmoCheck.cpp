@@ -20,8 +20,16 @@ void ARidgeController::AmmoBench()
     const bool Reel=FParse::Param(FCommandLine::Get(),TEXT("RidgeMotionClip"));
     if(Reel&&(Stage==101||Stage==1))
         TakeFrame(FString::Printf(TEXT("hand-film-%04d"),SamplePatches++));
-    auto Photo=[&](const TCHAR* Key){if(!Reel)TakeFrame(Key);};
     auto& W=Run->Player();
+    const bool Clip=FParse::Param(FCommandLine::Get(),TEXT("RidgeActionClip"));
+    if(Clip)
+    {
+        // Two uninterrupted views. Skip the long packing wait between the two scenarios.
+        const bool Empty=(Stage==1&&W.ActivityLeft<=2.22f)||Stage==2;
+        const bool Mixed=(Stage>=246&&Stage<=250)||(Stage==251&&Elapsed<=.13f);
+        if(Empty||Mixed)TakeFrame(FString::Printf(TEXT("%s-%04d"),Empty?TEXT("auto"):TEXT("mixed"),SamplePatches++));
+    }
+    auto Photo=[&](const TCHAR* Key){if(!Reel&&!Clip)TakeFrame(Key);};
     const auto& P=Ch->Pose;
     const auto& Job=W.Pressing;
     auto& Webbing=W.Worn;
@@ -197,8 +205,24 @@ void ARidgeController::AmmoBench()
             {Photo(TEXT("ammo-02-press"));KitMin=1;}
             if(Stage==3&&Job.Done==3&&P.PressBeat>.55f&&!bObserved)
             {Photo(TEXT("ammo-03-left"));bObserved=true;}
+            const bool Pull=P.BoltPhase>.57f&&P.BoltPhase<.71f;
+            if(Pull&&Subtest!=810+Stage)
+            {
+                const int Before=Run->R().Sent;
+                Run->Pulse(0);
+                const auto Wrist=Ch->GetMesh()->GetSocketLocation(P.HandSide>0.f?TEXT("Hand_L"):TEXT("Hand_R"));
+                const auto Local=Ch->LinkProp->GetComponentTransform().InverseTransformPosition(Wrist);
+                const auto Gap=FVector::Dist(Local,P.BoltPalm());
+                const double At=Ch->SlideProp?Ch->SlideProp->GetRelativeLocation().X:999.;
+                if(!Check(Run->R().Sent==Before&&Job.Done==Expected&&P.PressHold<.01f&&
+                    Ch->SlideProp&&Ch->SlideProp->IsVisible()&&At<1.69&&Gap<2.3,
+                    FString::Printf(TEXT("side %.0f support glove follows slide, trigger blocked at %.2f gap %.3f X %.2f local %s"),
+                    P.HandSide,P.BoltPhase,Gap,At,*Local.ToCompactString())))return;
+                Photo(Stage==1?TEXT("bolt-right"):TEXT("bolt-left"));Subtest=810+Stage;
+            }
             return;
         }
+        if(!Check(Subtest==810+Stage&&P.BoltPhase<0.f,TEXT("empty auto-pack ends after a manual cycle")))return;
         if(!Check(bObserved&&KitPeak==Expected&&W.Charge==Expected&&W.Bullets()==(Stage==1?10:0)&&
             W.Activity==EFogActivity::None&&Webbing.PocketCells[0]==(Stage==1?2:0)&&Webbing.PocketCells[1]==1&&
             Webbing.Pouches[0]==Mag&&Webbing.Pouches[1]==Mag&&Webbing.Pouches.Num()==(Stage==1?3:2)&&
@@ -212,7 +236,43 @@ void ARidgeController::AmmoBench()
     if(Stage==2)
     {
         if(Elapsed<.48f)return;
-        if(W.Charge){Run->Pulse(0);return;}
+        if(Ch->Ejections==1&&GFrameCounter-Ch->FlameFrame<=5)
+        {
+            static const TCHAR* First[]={TEXT("case-ready"),TEXT("case-end"),TEXT("case-free"),
+                TEXT("case-turn"),TEXT("case-flight"),TEXT("case-out")};
+            const int Age=int(GFrameCounter-Ch->FlameFrame);
+            Photo(First[Age]);
+            const auto PortAt=Ch->LinkProp->GetComponentTransform().TransformPosition(FRidgePose::CasePort());
+            const auto HullAt=Ch->SpentCases[Ch->LastEjected]->GetComponentLocation();
+            UE_LOG(LogTemp,Display,TEXT("RIDGE_FLIGHT %d slide=%.2f age=%.3f port=%s hull=%s"),Age,
+                Ch->SlideProp->GetRelativeLocation().X,Ch->Flights[Ch->LastEjected].Age,
+                *Ch->LastHeading.UnrotateVector(PortAt-Ch->LastCam).ToCompactString(),
+                *Ch->LastHeading.UnrotateVector(HullAt-Ch->LastCam).ToCompactString());
+        }
+        if(Ch->Ejections==1&&Ch->Flights[Ch->LastEjected].Age>.04f)
+        {
+            const auto* Shell=Ch->SpentCases[Ch->LastEjected].Get();
+            if(!Check(Shell->IsVisible()&&Ch->LinkProp->GetComponentTransform().InverseTransformPosition(
+                Shell->GetComponentLocation()).Y>FRidgePose::CasePort().Y,TEXT("case clears the open window toward the right of the prop")))return;
+        }
+        if(W.Charge)
+        {
+            const int Before=W.Charge;
+            const uint32 Count=Ch->Ejections;
+            Run->Pulse(0);
+            if(W.Charge<Before)
+            {
+                const int I=Ch->LastEjected;
+                if(!Check(Count+1==Ch->Ejections&&Ch->SpentCases.IsValidIndex(I)&&
+                    !Ch->SpentCases[I]->IsVisible()&&Ch->SpentCases[I]->GetCollisionEnabled()==ECollisionEnabled::NoCollision&&
+                    Ch->SpentCases[I]->GetComponentLocation().Equals(
+                        Ch->LinkProp->GetComponentTransform().TransformPosition(FRidgePose::CasePort()),.01),
+                    TEXT("one case starts at the window for each live round, including the last")))return;
+            }
+            return;
+        }
+        const uint32 Count=Ch->Ejections;Run->Pulse(0);
+        if(!Check(Count==12&&Count==Ch->Ejections,TEXT("empty trigger cannot create another case")))return;
         if(!Check(P.HandSide<0&&Run->R().Sent==12&&W.Bullets()==10,TEXT("actual use of all twelve leaves ten loose rounds")))return;
         KitPeak=0;KitOrigin.Z=ProbeOrigin.Z=0;KitOrigin.X=W.WornMass();Tap(EKeys::R);
         if(!Check(Job.Goal==10,TEXT("next R uses only remaining ten rounds")))return;
@@ -248,7 +308,16 @@ void ARidgeController::AmmoBench()
                 TEXT("empty hand travels between two distinct simultaneous shell models")))return;
             bObserved=true;
         }
-        if(Elapsed<1.68f)return;
+        if(W.Activity==EFogActivity::Charge&&Elapsed<2.25f)
+        {
+            if(P.BoltPhase>.37f&&P.BoltPhase<.52f&&Subtest!=844)
+            {
+                if(!Check(W.MagPass.bFromEmpty&&P.BoltReach()>.98f&&W.Charge==0,TEXT("empty spare inserted before manual pull")))return;
+                Subtest=844;Photo(TEXT("bolt-spare"));
+            }
+            return;
+        }
+        if(!Check(Subtest==844&&W.Activity==EFogActivity::None,TEXT("normal empty exchange completes with a pull")))return;
         if(!Check(W.Charge==3&&W.LoadedType==2&&W.ActiveCapacity==WideSize&&Webbing.Pouches[0]==Mag&&W.Bullets()==12,
             TEXT("ordinary exchange retained shell size, type and count")))return;
         Seed({Supply(1,2,true)},{3});
@@ -257,7 +326,7 @@ void ARidgeController::AmmoBench()
         W.bMagazine=true;W.bLoanMagazine=true;Tap(EKeys::R);
         if(!Check(W.Activity==EFogActivity::None&&W.Bullets()==2,TEXT("loan shell cannot swallow player property")))return;
         W.bLoanMagazine=false;W.Spares.Add(Box);Run->ApplyCargo(W);Tap(EKeys::R);
-        if(!Check(Job.bMounted&&Job.Goal==2,TEXT("reuse an owned empty mounted shell with no spares")))return;
+        if(!Check(Job.bMounted&&Job.Goal==2&&FMath::IsNearlyEqual(W.ActivityTime,Job.Duration()+.54f),TEXT("reuse an owned empty mounted shell with no spares")))return;
         Advance();return;
     }
     if(Stage==7)
@@ -270,17 +339,34 @@ void ARidgeController::AmmoBench()
                 TEXT("first-person frost model on thumb and spare in palm")))return;
             Subtest=76;Photo(TEXT("ammo-hand-frost"));
         }
-        if(Elapsed<4.9f)return;
+        if(Packing&&Elapsed<Job.Duration()+.54f+.09f)return;
         if(!Check(Subtest==76&&W.Activity==EFogActivity::None&&W.Charge==2&&W.LoadedType==1&&W.Bullets()==0&&
             W.Spares==TArray<int32>{Box}&&Ch->MagazineProp->IsVisible()&&!Ch->HandMagazine->IsVisible(),
             TEXT("R leaves backpack packet untouched and returns the magazine to its original mount")))return;
         W.Charge=0;Tap(EKeys::R);
         if(!Check(W.Activity==EFogActivity::None&&W.Spares==TArray<int32>{Box},TEXT("backpack is not a quick supply source")))return;
+        Seed({Supply(0,4,true)},{3});
+        Tap(EKeys::R);Advance(710);return;
+    }
+    if(Stage==710)
+    {
+        if(Packing&&Job.Done<1&&Elapsed<3.f)return;
+        if(!Check(Packing&&Job.bMounted&&Job.Done==1&&Job.Goal==4,TEXT("one round in the sole owned shell")))return;
+        Tap(EKeys::F);Tap(EKeys::F);Run->Pulse(0);
+        if(!Check(W.Activity==EFogActivity::PackRounds&&W.Charge==0&&W.Bullets()==3&&Job.Goal==1,
+            TEXT("stop immediately ends pressing; a second stop cannot skip the return")))return;
+        Advance();return;
+    }
+    if(Stage==711)
+    {
+        if(Packing&&Elapsed<2.17f)return;
+        if(!Check(W.Activity==EFogActivity::None&&W.Charge==1&&W.Bullets()==3&&
+            W.bMagazine&&P.BoltPhase<0.f,TEXT("completed partial return has exactly one usable round")))return;
         Seed({Mag,Mag,Supply(2,4,true)},{0,1,3});
         W.Spares={Supply(1,3,true),Supply(1,3,true),Box,WideMag};
         W.Layout.Reset();
         Run->ApplyCargo(W);
-        Tap(EKeys::Tab);Advance();return;
+        Tap(EKeys::Tab);Advance(8);return;
     }
     if(Elapsed<.17f)return;
     if(Stage==12)
@@ -574,7 +660,7 @@ void ARidgeController::AmmoBench()
         return ProbePointer(GetWorld(),A,EProbe::Down,A)&&ProbePointer(GetWorld(),B,EProbe::Move,A)&&
             ProbePointer(GetWorld(),B,EProbe::Up,A);
     };
-    if(Stage>=201&&Stage<=254)
+    if((Stage>=201&&Stage<=254)||Stage==2460)
     {
         using Action=EFogItemOp;
         const int Twin=Supply(1,6),Partial=Supply(1,10,true),Other=Supply(2,3,true);
@@ -647,7 +733,22 @@ void ARidgeController::AmmoBench()
             if(!Check(W.bMagazine&&!W.Charge&&!W.LoadedLayers&&Webbing.Pouches[J]==Mixed&&
                 Webbing.LayersAt(J)==6&&Webbing.LayersAt(0)==3,TEXT("cancel restores original mixed order and cell")))return;
             Run->Action(0,EFogActivity::Charge,J);
-            Advance();return;
+            Advance(2460);return;
+        }
+        if(Stage==2460)
+        {
+            if(W.Activity==EFogActivity::Charge&&P.BoltPhase<.41f&&Elapsed<2.65f)return;
+            const auto Before=Ch->Ejections;
+            if(!Check(W.Activity==EFogActivity::Charge&&W.MagPass.bFromEmpty&&W.MagPass.bDrawn&&
+                !W.MagPass.bSeated&&W.Charge==0&&P.BoltTravel()>0.f,TEXT("interrupt a loaded spare during the manual stroke")))return;
+            Tap(EKeys::F);
+            Run->Pulse(0);
+            const int J=Webbing.Pouches.Num()-1;
+            if(!Check(W.Activity==EFogActivity::None&&W.bMagazine&&W.Charge==0&&Webbing.Pouches[J]==Mixed&&
+                Webbing.LayersAt(J)==6&&Webbing.LayersAt(0)==3&&Before==Ch->Ejections,
+                TEXT("stopping before chambering restores both original magazines without firing")))return;
+            Run->Action(0,EFogActivity::Charge,J);
+            Advance(246);return;
         }
         if(Stage==246)
         {
@@ -664,6 +765,9 @@ void ARidgeController::AmmoBench()
             auto& S=Run->R();
             const int Before=S.Sent;
             Run->Pulse(0);
+            if(!Check(Ch->SpentCases.IsValidIndex(Ch->LastEjected)&&Ch->SpentModels.IsValidIndex(Expected[ShotNumber])&&
+                Ch->SpentCases[Ch->LastEjected]->GetStaticMesh()==Ch->SpentModels[Expected[ShotNumber]],
+                TEXT("the spent shell matches the consumed layer, not the one below it")))return;
             if(!Check(S.Sent==Before+1&&!S.Pulses.IsEmpty()&&S.Pulses.Last().Family==Expected[ShotNumber]&&
                 W.Charge==3-ShotNumber&&Webbing.LayersAt(0)==3&&
                 (ShotNumber<3?W.LoadedType==Expected[ShotNumber+1]:!W.LoadedLayers),

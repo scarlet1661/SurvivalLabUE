@@ -37,6 +37,7 @@ bool AFogRun::PrepareSwap(FFogRunner& W,int Index)
     auto& Pass=W.MagPass;
     Pass={};
     Pass.Was=Old;Pass.OldLayers=W.LoadedLayers;
+    Pass.bFromEmpty=W.Charge<=0||!W.bMagazine;
     Pass.bLoan=W.bLoanMagazine;
     Pass.Take=Index;
     Pass.FromCell=Reuse?INDEX_NONE:Grid.Tiles[Index].Cell;
@@ -54,6 +55,7 @@ bool AFogRun::PrepareSwap(FFogRunner& W,int Index)
     P.ExchangeNew=MagazineStyle(Pass.Source);
     P.KeepPoint=Pouch(Rank,Pass.SpareCell,Holding,P.HandSide);
     P.TakePoint=Reuse?P.KeepPoint:Pouch(Rank,Pass.Cells[Index],false,P.HandSide);
+    P.BoltPhase=-1.f;
     P.ReloadPhase=Old>=0?0.f:.49f;
     W.Body->bReturningMagazine=false;
     W.Body->WornMagazine=P.ExchangeOld;
@@ -100,6 +102,17 @@ bool AFogRun::StepSwap(FFogRunner& W,float Phase)
     using namespace FogStore;
     auto& Pass=W.MagPass;
     auto& P=W.Body->Pose;
+    if(Pass.bFromEmpty)
+    {
+        // The magazine is visually home at .79. Keep its reservation intact
+        // until the closing stroke so cancelling the pull cannot skip it.
+        const float Old=P.BoltPhase;
+        const float T=1.f-W.ActivityLeft/Pass.RackTime();
+        P.BoltPhase=T<0.f?-1.f:FMath::Min(1.f,T);
+        if(Old<.28f&&T>=.28f)W.Body->Cue(TEXT("grip"),.31f);
+        if(Old<.55f&&T>=.55f)W.Body->Cue(TEXT("loader"),.32f);
+        Phase=FMath::Min(Phase,.808f+.085f*FMath::SmoothStep(.0f,.42f,T)+.107f*FMath::SmoothStep(.70f,1.f,T));
+    }
     P.ReloadPhase=Phase;
     auto& Clothes=W.Worn;
     if(!Pass.bStored&&Phase>=.50f)

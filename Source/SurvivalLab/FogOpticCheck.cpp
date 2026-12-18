@@ -621,7 +621,7 @@ void ARidgeController::VisorBench()
     if(Stage==45)
     {
         if(Elapsed<.48f)return;
-        if(!OK(W.Activity==EFogActivity::Charge&&Ch->Pose.ReloadPhase>.3f&&Ch->Pose.ReloadPhase<.5f&&
+        if(!OK(!W.MagPass.bFromEmpty&&Ch->Pose.BoltPhase<0.f&&W.Activity==EFogActivity::Charge&&Ch->Pose.ReloadPhase>.3f&&Ch->Pose.ReloadPhase<.5f&&
             W.Charge==29&&W.Worn.Pouches==TArray<int32>{RifleFull},TEXT("starting the animation spends nothing")))return;
         Tap(EKeys::F);Advance(46);return;
     }

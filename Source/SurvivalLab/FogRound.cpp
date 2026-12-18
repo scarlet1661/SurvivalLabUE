@@ -136,7 +136,8 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
         }
         if(Who.Activity==EFogActivity::Charge)
         {
-            const float T=FMath::Clamp(1.f-Who.ActivityLeft/Who.ActivityTime,0.f,1.f);
+            const float Rack=Who.MagPass.RackTime();
+            const float T=FMath::Clamp(1.f-(Who.ActivityLeft-Rack)/(Who.ActivityTime-Rack),0.f,1.f);
             if(!StepSwap(Who,Who.MagPass.Was>=0?T:.49f+.51f*T))
             {Abort(Who);Notify(Who.Id,TEXT("备用匣已移动，换匣取消。"));return;}
         }
@@ -145,7 +146,7 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
         {
             if(Who.Activity==EFogActivity::Charge)
             {
-                Body->Pose.ReloadPhase=-1.f;
+                Body->Pose.ReloadPhase=-1.f;Body->Pose.BoltPhase=-1.f;
                 Body->IncomingMagazine=Body->WornMagazine;
             }
             if(Who.Activity==EFogActivity::Mend)FinishCare(Who);

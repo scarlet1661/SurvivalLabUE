@@ -346,7 +346,7 @@ bool AFogRun::Pulse(int32 Id,bool bFollowing)
     Who.NextSignal=S.Elapsed+Step-Carry;
     if(Id==0){++S.Sent;Who.CountView.Fired(S.Elapsed);}
     Body->LastFieldSend=Body->Clock();
-    Body->FlashShot(P.Style);
+    Body->FlashShot(P.Style,Fired,Step);
     FireSound(Who,From);
     return Who.Charge>0&&!Who.bSemi;
 }

@@ -119,6 +119,7 @@ public:
     bool FillMag(FFogRunner& Who,int32 Pocket=INDEX_NONE,int32 Bag=INDEX_NONE,int32 Preferred=INDEX_NONE);
     bool BeginPacking(FFogRunner& W,bool Auto,int32 Target=INDEX_NONE,int32 Source=INDEX_NONE,
         bool BagTarget=false,bool BagSource=false,int32 Preferred=INDEX_NONE);
+    void StopPacking(FFogRunner& W);
     void ProgressPacking(FFogRunner& W,float Dt);
     bool PrepareSwap(FFogRunner& W,int Index);
     bool StepSwap(FFogRunner& W,float Phase);

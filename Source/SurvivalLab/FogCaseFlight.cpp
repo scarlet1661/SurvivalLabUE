@@ -1,0 +1,234 @@
+#include "RidgeCharacter.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
+#include "ProceduralMeshComponent.h"
+
+namespace
+{
+    UStaticMeshComponent* MovingProp(ARidgeCharacter* Ch,USceneComponent* Parent)
+    {
+        auto* Part=NewObject<UStaticMeshComponent>(Ch,NAME_None,RF_Transient);
+        Part->SetupAttachment(Parent);
+        Part->SetMobility(EComponentMobility::Movable);
+        Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Part->SetGenerateOverlapEvents(false);
+        Part->SetCanEverAffectNavigation(false);
+        Part->SetCastShadow(false);
+        Part->SetHiddenInSceneCapture(true);
+        Part->SetVisibility(false);
+        Part->RegisterComponent();
+        return Part;
+    }
+}
+
+void ARidgeCharacter::PrepareActionParts()
+{
+    if(SlideProp||!LinkProp)return;
+    auto* Slide=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/SM_FieldSlide.SM_FieldSlide"));
+    if(!ensure(Slide))return;
+    SlideProp=MovingProp(this,LinkProp);
+    SlideProp->SetStaticMesh(Slide);
+    SlideProp->SetRelativeLocation(FRidgePose::SlideAt(0.f));
+    SlideProp->SetVisibility(LinkProp->IsVisible());
+    for(const auto* Name:{TEXT("SpentStandard"),TEXT("SpentFrost"),TEXT("SpentClay")})
+    {
+        auto* Shape=LoadObject<UStaticMesh>(nullptr,
+            *FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Name,Name));
+        if(!ensure(Shape))return;
+        SpentModels.Add(Shape);
+    }
+}
+
+void ARidgeCharacter::CycleAction(int32 Family,float Interval,float Seed)
+{
+    if(!SlideProp||!SpentModels.IsValidIndex(Family))return;
+    const auto& Mount=LinkProp->GetComponentTransform();
+    SlideSeconds=FMath::Clamp(Interval*.88f,.052f,.089f);
+    // Keep the ejection window on the same side of the model after a shoulder switch.
+    const FVector Port=Mount.TransformPosition(FRidgePose::CasePort());
+    const int Slots=IsLocallyControlled()?20:7;
+    LastEjected=(LastEjected+1)%Slots;
+    if(LastEjected==SpentCases.Num())
+    {
+        auto* Piece=MovingProp(this,GetRootComponent());
+        Piece->SetAbsolute(true,true,true);
+        SpentCases.Add(Piece);
+        Flights.AddDefaulted();
+    }
+    auto* Piece=SpentCases[LastEjected].Get();
+    Piece->SetStaticMesh(SpentModels[Family]);
+    Piece->SetWorldLocationAndRotation(Port,Mount.GetRotation());
+    Piece->SetWorldScale3D(FVector(.86));
+    Piece->SetVisibility(false);
+    auto& Flight=Flights[LastEjected];
+    Flight.Age=0.f;
+    Flight.Release=SlideSeconds*.225f;
+    Flight.Bounces=0;
+    Flight.Speed=Mount.TransformVectorNoScale(FVector(123.+41.*FMath::Sin(Seed),235.+29.*FMath::Cos(Seed),
+        125.+26.*FMath::Sin(Seed*1.14f)))+GetVelocity();
+    Flight.Spin=FVector(13.,-20.+7.*FMath::Sin(Seed),27.+5.*FMath::Cos(Seed));
+    auto& Puff=Wakes[Ejections%UE_ARRAY_COUNT(Wakes)];
+    ++Ejections;
+    Puff.Tip=SignalPoint();
+    Puff.Port=Port;
+    if(WakeMesh)WakeMesh->SetWorldLocation(Puff.Tip);
+    Puff.Aim=Mount.GetRotation();
+    Puff.Start=Clock();
+    Puff.Power=FlameStrength;
+    Puff.Seed=Seed;
+    UpdateWake();
+}
+
+void ARidgeCharacter::AdvanceAction(float Dt)
+{
+    if(!bFieldRunner&&!SlideProp)return;
+    if(!FlameMesh&&bFieldRunner&&LinkProp)PrepareFlame();
+    if(!SlideProp)return;
+    const bool Live=bFieldRunner&&LinkProp&&!IsHidden();
+    const bool Show=Live&&LinkProp->IsVisible();
+    if(Show!=SlideProp->IsVisible())SlideProp->SetVisibility(Show);
+    if(Show)
+    {
+        const float T=(Clock()-LastFieldSend)/SlideSeconds;
+        const float Auto=Ejections?FMath::SmoothStep(0.f,.33f,T)-FMath::SmoothStep(.43f,1.f,T):0.f;
+        SlideProp->SetRelativeLocation(FRidgePose::SlideAt(FMath::Max(Auto,Pose.BoltTravel())));
+    }
+    if(!Ejections)return;
+    UpdateWake();
+    if(Dt<=0.f)return;
+    const FVector Gravity(0,0,GetWorld()->GetGravityZ());
+    for(int I=0;I<Flights.Num();++I)
+    {
+        auto& F=Flights[I];
+        if(F.Age<0.f)continue;
+        auto* Piece=SpentCases[I].Get();
+        if(I==LastEjected&&FlameFrame==GFrameCounter&&Live)continue;
+        const float Start=F.Age;
+        F.Age+=Dt;
+        if(!Live||F.Age>1.51f)
+        {
+            F.Age=-1.f;
+            Piece->SetVisibility(false);
+            continue;
+        }
+        if(F.Bounces>=3)continue;
+        // The rim first clears the moving cover. Integrate the rest of the frame after release.
+        float Step=F.Age-FMath::Max(Start,F.Release);
+        if(Step<=0.f)continue;
+        if(Start<=F.Release)
+        {
+            if(Show&&I==LastEjected)
+            {
+                const auto& Mount=LinkProp->GetComponentTransform();
+                Piece->SetWorldLocationAndRotation(Mount.TransformPosition(FRidgePose::CasePort()),Mount.GetRotation());
+            }
+            Piece->SetVisibility(true);
+            // Keep the first visible sample close to the port even at 30 Hz.
+            Step=FMath::Min(Step,.005f);
+        }
+        const auto From=Piece->GetComponentLocation();
+        FVector To=From+(F.Speed+Gravity*(Step*.5f))*Step;
+        F.Speed+=Gravity*Step;
+        FHitResult Hit;
+        if(GetWorld()->LineTraceSingleByChannel(Hit,From,To,ECC_Visibility,
+            FCollisionQueryParams(SCENE_QUERY_STAT(FogCase),false,this)))
+        {
+            if(Hit.bStartPenetrating){Piece->SetVisibility(false);F.Age=-1.f;continue;}
+            To=Hit.ImpactPoint+Hit.ImpactNormal*.68;
+            F.Speed=F.Speed.MirrorByVector(Hit.ImpactNormal)*.42;
+            F.Spin*=.47;
+            ++F.Bounces;
+        }
+        auto Q=FQuat(F.Spin.GetSafeNormal(),F.Spin.Size()*Step)*Piece->GetComponentQuat();
+        if(F.Bounces>=3)
+        {
+            if(Hit.ImpactNormal.Z<.5f){Piece->SetVisibility(false);F.Age=-1.f;continue;}
+            Q=FRotationMatrix::MakeFromZX(Hit.ImpactNormal,Q.GetAxisX()).ToQuat();
+        }
+        Piece->SetWorldLocationAndRotation(To,Q);
+    }
+}
+
+void ARidgeCharacter::UpdateWake()
+{
+    if(!WakeMesh)return;
+    const float Now=Clock();
+    bool Any=false;
+    for(auto& W:Wakes)
+    {
+        if(W.Start<0.f)continue;
+        if(!bFieldRunner||IsHidden()||Now-W.Start>=.31f)W.Start=-1.f;
+        else Any=true;
+    }
+    if(WakeMesh->IsVisible()!=Any)WakeMesh->SetVisibility(Any);
+    if(!Any)return;
+    const auto* Cam=UGameplayStatics::GetPlayerCameraManager(this,0);
+    const auto CameraFacing=Cam?Cam->GetCameraRotation().Quaternion():GetActorQuat();
+    const FVector Base=WakeMesh->GetComponentLocation();
+    // Reuse fixed sections. Each shot leaves its own wake in world space.
+    for(int Part=0;Part<2;++Part)
+    {
+        const bool Create=!WakeMesh->GetProcMeshSection(Part);
+        TArray<FVector> Points;
+        TArray<FVector2D> UV;
+        TArray<int32> Indices;
+        TArray<FColor> Tints;
+        const int Count=Part?3:6;
+        Points.Reserve(16*Count);Tints.Reserve(16*Count);
+        for(const auto& W:Wakes)
+        {
+            const float Age=W.Start>=0.f?Now-W.Start:1.f;
+            for(int I=0;I<Count;++I)
+            {
+                const double Angle=W.Seed+I*2.4;
+                const FVector Radial(0.,FMath::Sin(Angle),FMath::Cos(Angle));
+                FVector At=W.Start<0.f?Base:W.Tip,Across=FVector::ZeroVector,Up=FVector::ZeroVector;
+                FColor Tint(0,0,0,0);
+                if(Part&&Age<.31f)
+                {
+                    const float T=Age/.31f;
+                    const bool Port=I==2;
+                    const double Size=(Port?1.4:2.5)+(Port?5.6:10.4)*T;
+                    const auto Step=W.Aim.RotateVector(Port?FVector(1.,5.,1.):
+                        FVector(14.+I*21,0.,0.)+Radial*7.);
+                    At=(Port?W.Port:W.Tip)+Step*(.073f+T*(2.f-T))+
+                        FVector(0.,FMath::Sin(T*3.+Angle)*T*3.,T*(5.+I));
+                    const FQuat Turn=CameraFacing*FQuat(FVector::ForwardVector,Angle+.8*T);
+                    Across=Turn.GetAxisY()*Size;
+                    Up=Turn.GetAxisZ()*Size*.81;
+                    const float Opacity=(Port?39.f:58.f)*W.Power*(1.f-T)*(1.f-T);
+                    Tint=FColor(176,171,157,uint8(Opacity));
+                }
+                else if(!Part)
+                {
+                    const float T=Age/(.055f+.011f*((I*3)%5));
+                    if(T<1.f)
+                    {
+                        const auto Speed=W.Aim.RotateVector(FVector(293.+I*67,0.,0.)+Radial*(56.+I*14));
+                        At+=Speed*(W.Power*(Age+.007f))+FVector(0,0,-423.*Age*Age);
+                        const FVector Dir=Speed.GetSafeNormal();
+                        Up=Dir*(1.6-.86*T)*W.Power;
+                        Across=FVector::CrossProduct(CameraFacing.GetAxisX(),Dir).GetSafeNormal()*(.129-.06*T);
+                        Tint=FColor(255,163,53,uint8(251.f*W.Power*.87f*(1.f-T)));
+                    }
+                }
+                const int B=Points.Num();
+                At-=Base;
+                Points.Append({At-Up-Across,At-Up+Across,At+Up+Across,At+Up-Across});
+                if(Create)
+                {
+                    Indices.Append({B,B+1,B+2,B,B+2,B+3});
+                    UV.Append({{0,1},{1,1},{1,0},{0,0}});
+                }
+                auto End=Tint;
+                if(!Part)End.A=0;
+                Tints.Append({End,End,Tint,Tint});
+            }
+        }
+        if(Create)WakeMesh->CreateMeshSection(Part,Points,Indices,{},UV,Tints,{},false);
+        else WakeMesh->UpdateMeshSection(Part,Points,{},UV,Tints,{});
+    }
+}

@@ -13,6 +13,20 @@ class ARidgeStation;
 class USoundWave;
 class ARidgeController;
 
+// Short-lived field visuals. No inventory objects, hit boxes or gameplay RNG.
+struct FRidgeCaseFlight
+{
+    FVector Speed=FVector::ZeroVector,Spin=FVector::ZeroVector;
+    float Age=-1.f,Release=0.f;
+    int32 Bounces=0;
+};
+struct FRidgeShotWake
+{
+    FQuat Aim=FQuat::Identity;
+    FVector Tip=FVector::ZeroVector,Port=FVector::ZeroVector;
+    float Start=-1.f,Power=0.f,Seed=0.f;
+};
+
 enum class ERidgeApproach : uint8 { None,Jump,Grip };
 
 UCLASS()
@@ -200,7 +214,20 @@ public:
     UPROPERTY(Transient) TObjectPtr<class UPointLightComponent> FlameLight;
     void UpdateGlass(const FVector& Eye);
     void PrepareFlame();
-    void FlashShot(int32 Tip);
+    void FlashShot(int32 Tip,int32 Family,float Interval);
+    void PrepareActionParts();
+    void CycleAction(int32 Family,float Interval,float Seed);
+    void AdvanceAction(float Dt);
+    void UpdateWake();
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> SlideProp;
+    UPROPERTY(Transient) TObjectPtr<class UProceduralMeshComponent> WakeMesh;
+    UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMesh>> SpentModels;
+    UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> SpentCases;
+    TArray<FRidgeCaseFlight> Flights;
+    FRidgeShotWake Wakes[4];
+    int32 LastEjected=INDEX_NONE;
+    uint32 Ejections=0;
+    float SlideSeconds=.08f;
     void UpdateFlame();
     float FlameStrength=0.f;
     uint64 FlameFrame=0;

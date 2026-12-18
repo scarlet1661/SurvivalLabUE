@@ -18,6 +18,7 @@ param(
     [switch]$MedStock,
     [switch]$BakeDummy,
     [switch]$MotionClip,
+    [switch]$ActionClip,
     [switch]$PreviousClips,
     [switch]$ReopenClips,
     [int]$MaxSeconds=420,
@@ -28,6 +29,7 @@ $ErrorActionPreference='Stop'
 # UE 5.9's offline mixer takes its tick interval during hardware setup,
 # before the game's fixed rate takes effect. Match it for listening captures.
 if($Case -eq 'Acoustics' -and !$PSBoundParameters.ContainsKey('FixedRate')){$FixedRate=30}
+if($ActionClip -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip)){throw 'ActionClip requires a rendered Ammo pass and its own named proof group'}
 if($MotionClip -and ($Case -notin 'Visor','Ammo' -or $NoFrames -or !$ProofGroup)){throw 'MotionClip requires Visor or Ammo with rendering in a named proof group'}
 if($KitBasin -and $Case -notin 'Kit','Fallen','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Service','Visor','VisorRead','CallSigns'){throw '-KitBasin requires Kit, Motion, Service, Visor or CallSigns'}
 if($Circuit -and $Case -ne 'LineWalk'){throw '-Circuit requires the LineWalk route'}
@@ -180,6 +182,7 @@ try {
     $paramsList+='-RidgeBakeDummy'
  }
         if($MotionClip){$paramsList+='-RidgeMotionClip'}
+        if($ActionClip){$paramsList+='-RidgeActionClip'}
         if($Fit){$paramsList+=@('-RidgeFit')}
         if($Appearance){
             if($Case -notin 'Fog','Recover' -or !$Suffix){throw 'Use -Appearance with Fog/Recover and a new matching suffix'}

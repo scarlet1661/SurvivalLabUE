@@ -490,9 +490,9 @@ void ARidgeController::FieldKitBench()
             if(Ch->TransitAlpha()>.84f)KitMin=FMath::Max(KitMin,Ch->ActionDistance);
         }
     }
-    if(Stage==58&&W.Charge==25&&Ch->FlameFrame&&GFrameCounter>=Ch->FlameFrame&&GFrameCounter-Ch->FlameFrame<3)
+    if(Stage==58&&W.Charge==25&&Ch->FlameFrame&&GFrameCounter>=Ch->FlameFrame&&GFrameCounter-Ch->FlameFrame<5)
     {
-        static const TCHAR* Frames[]={TEXT("firing"),TEXT("firing-one"),TEXT("firing-two")};
+        static const TCHAR* Frames[]={TEXT("firing"),TEXT("firing-one"),TEXT("firing-two"),TEXT("eject-three"),TEXT("eject-four")};
         Shot(Frames[GFrameCounter-Ch->FlameFrame]);
     }
     if(Elapsed<(Stage==39?.06f:.23f))return;
@@ -1399,7 +1399,7 @@ void ARidgeController::FieldKitBench()
         if(!Test(Trial.Unknown(4.15f,5)&&!Trial.Unknown(4.15f,0)&&!Trial.Unknown(6.15f,5),TEXT("seventh hides remaining count, empty and settled states stay legible")))return;
         if(!Test(W.bEquipped&&W.Charge==29&&H->OnscreenCount==29,TEXT("live hold starts from twenty-nine")))return;
         if(!Test(!W.bSemi,TEXT("primary defaults to automatic fire")))return;
-        KitOrigin.X=S.Elapsed;
+        KitOrigin.X=S.Elapsed;KitOrigin.Y=Ch->Ejections;
         SetControlRotation(FRotator(4,0,0));Inject(EKeys::J,true);Advance();break;
     }
     case 58:
@@ -1407,6 +1407,7 @@ void ARidgeController::FieldKitBench()
         Inject(EKeys::J,false);
         if(!Test(S.Elapsed-KitOrigin.X>.37&&S.Elapsed-KitOrigin.X<.81,
             FString::Printf(TEXT("six full-auto intervals %.3fs"),S.Elapsed-KitOrigin.X)))return;
+        if(!Test(Ch->Ejections==uint32(KitOrigin.Y)+7,TEXT("seven accepted automatic shots, seven cases")))return;
         if(!Test(W.Charge==22&&W.CountView.Unknown(S.Elapsed,22),TEXT("continuous input hides the count after seven real accepted uses")))return;
         Advance();break;
     case 59:

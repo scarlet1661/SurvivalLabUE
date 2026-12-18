@@ -1,6 +1,7 @@
 """Build the playable hand props and the two inspection shells together.
 blender -b --factory-startup -P Tools/hand_props.py -- Import
 RIDGE_SCENE=hand_props.json with Tools/import_field.py
+Append --action to export the separate moving parts in field_action.json instead.
 """
 import json
 import sys
@@ -14,8 +15,8 @@ from magazine_mesh import clipblock, long_profile
 
 # Decorative inventory miniatures. The local frame is shared with the glove.
 # Ring colours are accent inlays. The end profiles must also read in greyscale.
-def round_prop(kind):
-    n=36
+def round_prop(kind, spent=False):
+    n=12 if spent else 36
     circle=[Y*cos(i*2*pi/n)+Z*sin(i*2*pi/n) for i in range(n)]
     prev=None
 
@@ -48,6 +49,11 @@ def round_prop(kind):
         (1.54,.43,base),(1.62,.43,rim),(1.80,.43,base),(1.86,.405,rim),
         (1.86,.37,'493320')]:
         ring(x,r,colour)
+    if spent:
+        ring(1.53,.35,'694721')
+        ring(.74,.35,'210f08')
+        face(prev,'120f0c','Rubber')
+        return
     if kind==0:
         # Rounded copper point.
         for spec in [(1.96,.39,'7b402e'),(2.23,.39,'ba6e3d'),(2.48,.354,'da9156'),
@@ -75,12 +81,39 @@ def round_prop(kind):
         ring(2.26,.147,'281615')
         face(prev,'180e0d','Rubber')
 
-for family,name in enumerate(('HandSupply','RoundFrost','RoundClay')):
-    round_prop(family)
-    export('SM_'+name)
-for wide in (False, True):
-    clipblock(section=True)
-    if wide:long_profile()
-    export('SM_SectionLong' if wide else 'SM_SectionClip')
-assert len(files)==len(set(files))==5
-(dst/'hand_props.json').write_text(json.dumps({'meshes':files}),encoding='utf-8')
+def action_parts():
+    from field_mesh import chamfer, box, pipe
+    # Cosmetic overlays on the two dark panels of all four field props.
+    # The origin is the centre of the sliding panel in the closed pose.
+    for side in [-1,1]:
+        s=side
+        chamfer((0,s*2.82,0),(5.96,.26,1.26),'434a49',cut=.09)
+        chamfer((0,s*2.965,.12),(5.67,.06,.59),'555954',cut=.025)
+        box((.04,s*3.01,.395),(5.57,.058,.087),'858779')
+        for i in range(4):
+            box((-2.44+i*.26,s*3.018,-.05),(.122,.059,.67),'212322')
+        pipe((.55,s*2.96,.02),(.55,s*4.52,.02),.42,'393e3d',n=12)
+        chamfer((.51,s*4.74,.02),(2.27,1.17,1.09),'2c3133',cut=.22)
+        box((.51,s*4.76,.57),(1.83,.77,.053),'555954')
+        for i in range(5):
+            chamfer((-.23+i*.36,s*5.31,.01),(.17,.145,.67),'636863',cut=.04)
+    export('SM_FieldSlide')
+    for family,name in enumerate(('SpentStandard','SpentFrost','SpentClay')):
+        round_prop(family,True)
+        export('SM_'+name)
+    assert len(set(files))==4
+    (dst/'field_action.json').write_text(json.dumps({'meshes':files}),encoding='utf-8')
+
+
+if '--action' in sys.argv:
+    action_parts()
+else:
+    for family,name in enumerate(('HandSupply','RoundFrost','RoundClay')):
+        round_prop(family)
+        export('SM_'+name)
+    for wide in (False, True):
+        clipblock(section=True)
+        if wide:long_profile()
+        export('SM_SectionLong' if wide else 'SM_SectionClip')
+    assert len(files)==len(set(files))==5
+    (dst/'hand_props.json').write_text(json.dumps({'meshes':files}),encoding='utf-8')

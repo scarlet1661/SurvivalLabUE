@@ -61,7 +61,7 @@ void ARidgeController::ViewPage(EFogPage NewPage)
     const bool WasField=Page==EFogPage::Field;
     if(NewPage!=Page)
         if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().Runners.IsEmpty()&&
-            Run->Player().Activity==EFogActivity::PackRounds)Run->Abort(Run->Player());
+            Run->Player().Activity==EFogActivity::PackRounds)Run->StopPacking(Run->Player());
     const bool GoingBack=NewPage==EFogPage::Field;
     if(Page==EFogPage::Transfer&&NewPage!=Page)
         if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().bEnded)Run->LeaveSearch(SearchId);
@@ -303,7 +303,7 @@ bool ARidgeController::FogKey(FKey K)
     }
     if(Run&&Run->bReady&&!Run->R().Runners.IsEmpty()&&Run->Player().Activity==EFogActivity::PackRounds)
     {
-        if(K==EKeys::F){Run->Abort(Run->Player());return true;}
+        if(K==EKeys::F){Run->StopPacking(Run->Player());return true;}
         if(K==EKeys::R||K==EKeys::H||K==EKeys::I)return true;
         if(Page!=EFogPage::Field&&K!=EKeys::Escape&&K!=EKeys::Tab&&K!=EKeys::G&&K!=EKeys::LeftMouseButton)return true;
     }

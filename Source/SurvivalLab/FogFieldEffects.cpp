@@ -77,6 +77,14 @@ void ARidgeCharacter::PrepareFlame()
     FlameMaterial=UMaterialInstanceDynamic::Create(Surface,this);
     FlameMesh=EffectSurface(this,FlameMaterial);
     FlameGeometry(*FlameMesh);
+    auto* Mist=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Ridge/Materials/M_FieldMist.M_FieldMist"));
+    if(ensure(Mist))
+    {
+        WakeMesh=EffectSurface(this,Surface);
+        WakeMesh->SetMaterial(1,Mist);
+        WakeMesh->SetAbsolute(true,true,true);
+    }
+    PrepareActionParts();
     FlameLight=NewObject<UPointLightComponent>(this,NAME_None,RF_Transient);
     FlameLight->SetupAttachment(GetRootComponent());
     FlameLight->SetMobility(EComponentMobility::Movable);
@@ -87,7 +95,7 @@ void ARidgeCharacter::PrepareFlame()
     FlameLight->RegisterComponent();
 }
 
-void ARidgeCharacter::FlashShot(int32 Tip)
+void ARidgeCharacter::FlashShot(int32 Tip,int32 Family,float Interval)
 {
     if(!FlameMesh)PrepareFlame();
     if(!FlameMesh)return;
@@ -95,6 +103,7 @@ void ARidgeCharacter::FlashShot(int32 Tip)
     const float Locale=Tip==1?.43f:Tip==2?.64f:1.f;
     FlameStrength=Locale*(.91f+.18f*FMath::Cos(Phase*1.37f));
     FlameFrame=GFrameCounter;
+    CycleAction(Family,Interval,Phase);
     const float Width=FMath::Sqrt(FlameStrength);
     FlameMesh->SetWorldTransform(FTransform(LinkProp->GetComponentQuat()*FQuat(FVector::ForwardVector,Phase),
         SignalPoint(),FVector(FlameStrength,Width,Width)));

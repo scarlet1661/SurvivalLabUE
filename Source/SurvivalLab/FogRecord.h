@@ -308,6 +308,8 @@ struct FFogMagPass
     int64 OldLayers=0,NewLayers=0;
     int32 Was=-1,Source=-1,Take=-1,FromCell=-1,SpareCell=-1;
     bool bLoan=false,bStored=false,bInPouch=false,bDrawn=false,bSeated=false;
+    bool bFromEmpty=false;
+    float RackTime()const{return bFromEmpty?.54f:0.f;}
     bool KeepsOld()const{return Was>=0&&!bLoan;}
 };
 

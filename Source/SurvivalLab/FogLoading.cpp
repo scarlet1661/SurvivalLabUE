@@ -120,6 +120,7 @@ namespace
 
 FString FFogPacking::Prompt()const
 {
+    if(bMounted&&Done>0&&Done==Goal)return FString::Printf(TEXT("装回弹匣    %d / %d"),FogStore::Rounds(Mag.Kind),FogStore::ClipSize(Mag.Kind));
     if(bUnload)return FString::Printf(TEXT("卸弹    %d / %d    ·    F  停止"),Done,Goal);
     return FString::Printf(TEXT("%s    %d / %d    ·    F  停止"),
         bAuto&&Done==Goal?TEXT("装回弹匣"):TEXT("压弹"),FogStore::Rounds(Mag.Kind),FogStore::ClipSize(Mag.Kind));
@@ -274,7 +275,7 @@ bool AFogRun::BeginPacking(FFogRunner& W,bool Auto,int32 Target,int32 Source,boo
     W.Pressing=MoveTemp(Job);
     W.Activity=EFogActivity::PackRounds;
     W.NextSupply=INDEX_NONE;
-    W.ActivityLeft=W.ActivityTime=W.Pressing.Duration();
+    W.ActivityLeft=W.ActivityTime=W.Pressing.Duration()+(Auto?W.MagPass.RackTime():0.f);
     if(Auto)Ch->Pose.ExchangeNew=W.Pressing.Style;
     Ch->Pose.PackStyle=W.Pressing.Style;
     Ch->Pose.PressBeat=0;
@@ -329,6 +330,20 @@ void FFogPacking::HandPose(FRidgePose& Pose,float Elapsed,int32 RigTier,bool Arm
     Pose.PressHand=FMath::SmoothStep(.125f,Start,Elapsed)*FMath::SmoothStep(.11f,End,Left);
 }
 
+void AFogRun::StopPacking(FFogRunner& W)
+{
+    if(W.Activity!=EFogActivity::PackRounds)return;
+    auto& Job=W.Pressing;
+    if(!Job.bAuto||!Job.bMounted||Job.Done==0){Abort(W);return;}
+    // With no spare, the only magazine is in the glove. Stop spending rounds
+    // immediately, but finish returning this magazine and working the action.
+    if(Job.Goal==Job.Done)return;
+    Job.Goal=Job.Done;
+    const float At=W.ActivityTime-W.ActivityLeft;
+    W.ActivityLeft=Job.End+W.MagPass.RackTime();
+    W.ActivityTime=At+W.ActivityLeft;
+}
+
 void AFogRun::ProgressPacking(FFogRunner& W,float Dt)
 {
     if(W.Activity!=EFogActivity::PackRounds)return;
@@ -339,6 +354,7 @@ void AFogRun::ProgressPacking(FFogRunner& W,float Dt)
     {Abort(W);return;}
     W.ActivityLeft=FMath::Max(0.f,W.ActivityLeft-Dt);
     const float Elapsed=W.ActivityTime-W.ActivityLeft;
+    const float ExchangeLeft=FMath::Max(0.f,W.ActivityLeft-W.MagPass.RackTime());
     if(Job.bAuto)
     {
         const bool Loaded=W.MagPass.Was>=0;
@@ -347,8 +363,8 @@ void AFogRun::ProgressPacking(FFogRunner& W,float Dt)
         const float Stow=Loaded?FMath::Min(.525f,Elapsed*.536f):.525f;
         const float Draw=FMath::SmoothStep(Loaded?1.32f:.41f,Job.Start-.39f,Elapsed);
         const float Retrieve=Stow+.163f*Draw;
-        const float Finish=.688f+.312f*(1.f-FMath::SmoothStep(.005f,.61f,W.ActivityLeft));
-        const float Phase=W.ActivityLeft<=Job.End?Finish:Retrieve;
+        const float Finish=.688f+.312f*(1.f-FMath::SmoothStep(.005f,.61f,ExchangeLeft));
+        const float Phase=ExchangeLeft<=Job.End?Finish:Retrieve;
         if(!StepSwap(W,Phase))
         {
             Abort(W);Notify(W.Id,TEXT("备用匣已移动，操作停止。"));return;
@@ -373,12 +389,12 @@ void AFogRun::ProgressPacking(FFogRunner& W,float Dt)
     if(!Job.bAuto){if(W.ActivityLeft<=0.f)Abort(W);return;}
 
     const float Stow=W.MagPass.Was>=0?.99f:0.f;
-    Pose.bSeatAfterPack=Job.Done==Job.Goal&&W.ActivityLeft<.95f;
-    Pose.Sling=FMath::SmoothStep(Stow,Stow+.43f,Elapsed)*FMath::SmoothStep(.55f,1.01f,W.ActivityLeft);
+    Pose.bSeatAfterPack=Job.Done==Job.Goal&&ExchangeLeft<.95f;
+    Pose.Sling=FMath::SmoothStep(Stow,Stow+.43f,Elapsed)*FMath::SmoothStep(.55f,1.01f,ExchangeLeft);
     // Let go after the sling has taken the weight. Hold the magazine up
     // while the free hand takes the side grip again before lifting.
-    Pose.PressHand=FMath::SmoothStep(Job.Start-.60f,Job.Start-.04f,Elapsed)*FMath::SmoothStep(1.015f,1.37f,W.ActivityLeft);
-    Pose.PressHold=FMath::SmoothStep(Job.Start-.46f,Job.Start,Elapsed)*FMath::SmoothStep(.49f,.85f,W.ActivityLeft);
+    Pose.PressHand=FMath::SmoothStep(Job.Start-.60f,Job.Start-.04f,Elapsed)*FMath::SmoothStep(1.015f,1.37f,ExchangeLeft);
+    Pose.PressHold=FMath::SmoothStep(Job.Start-.46f,Job.Start,Elapsed)*FMath::SmoothStep(.49f,.85f,ExchangeLeft);
     if(W.ActivityLeft>0.f)return;
     Abort(W);
     ApplyCargo(W);

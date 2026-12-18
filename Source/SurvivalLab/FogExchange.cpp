@@ -161,6 +161,8 @@ FString AFogRun::Prompt()const
     if(Ch.Activity==EFogActivity::Search)return TEXT("正在搜索");
     if(Ch.Activity==EFogActivity::Mend)return FogStore::Label(Ch.DressingItem)+TEXT("    /    ")+FFogBodyState::Name(Ch.DressingSite);
     if(Ch.Activity==EFogActivity::SwitchPrimary)return TEXT("切换主武器");
+    if((Ch.Activity==EFogActivity::Charge||Ch.Activity==EFogActivity::PackRounds)&&
+        Ch.MagPass.bFromEmpty&&Ch.ActivityLeft<Ch.MagPass.RackTime())return TEXT("拉栓上膛");
     if(Ch.Activity==EFogActivity::Charge)return TEXT("更换弹匣");
     if(Ch.Activity==EFogActivity::PackRounds)return Ch.Pressing.Prompt();
     const int32 Id=Near(Ch);
@@ -210,6 +212,7 @@ void AFogRun::Abort(FFogRunner& Who)
         if(auto* Ch=Who.Body.Get())
         {
             auto& P=Ch->Pose;
+            P.BoltPhase=-1.f;
             P.PackStyle=INDEX_NONE;
             P.PressBeat=-1.f;
             P.InPalm=0;P.ReturnPocket=0.f;P.bSeatAfterPack=false;
@@ -574,7 +577,7 @@ void AFogRun::Action(int32 Id,EFogActivity Kind,int32 ExactMag)
         if(M<0||(!Explicit&&Who.NextSupply>=0&&(Who.bLoanMagazine||Who.Worn.Pouches[M]!=Who.NextSupply))||
            !PrepareSwap(Who,M)){Notify(Id,TEXT("快取区没有可用弹药。按 G 搜取补给。"));return;}
         if(Id==0&&Local)Local->MessageEnd=0;
-        Who.ActivityLeft=Who.ActivityTime=(Who.Module==Fog::Coupler?1.20f:1.55f)*(Who.bMagazine?1.f:.55f);
+        Who.ActivityLeft=Who.ActivityTime=(Who.Module==Fog::Coupler?1.20f:1.55f)*(Who.bMagazine?1.f:.55f)+Who.MagPass.RackTime();
         Ch->Cue(TEXT("links"),.32f);
     }
     else return;

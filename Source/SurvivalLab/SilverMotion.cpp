@@ -227,6 +227,12 @@ namespace
                     WeaponPalms[I]=FMath::Lerp(WeaponPalms[I],P.MagazineMotion().TransformPosition(P.MagazinePalm()),Touch)+
                         FVector(0,-P.HandSide*3.2,-3.4)*double(4*Touch*(1-Touch));
                 }
+                if(GripSide*P.HandSide<0&&P.BoltPhase>=0.f)
+                {
+                    const float PullWeight=P.BoltReach();
+                    const auto Around=FVector(1.4,-P.HandSide*4.9,P.BoltPhase<.4f?1.2:2.7);
+                    WeaponPalms[I]=FMath::Lerp(WeaponPalms[I],P.BoltPalm(),PullWeight)+Around*(4.f*PullWeight*(1.f-PullWeight));
+                }
             }
             const auto WithinArms=[&](FVector Shared,const FVector& Left,const FVector& Right)
             {
@@ -375,7 +381,7 @@ namespace
                         const float SideOffset=FMath::Lerp(FRidgePose::HandSideGap+(1-ADS)*(10.f+3.f*Travel+1.1f*S*Step-9.1f*Fold)-
                             1.55f*RaiseArc,15.1f,Exchange)*(1-Handoff);
                         // RaiseArc on a shallow curved path and settle before the camera reaches full zoom.
-                        const float Drop=FMath::Lerp(FMath::Lerp(20.68f+1.6f*Travel,FRidgePose::DisplayHeight-FRidgePose::HandRise,ADS)
+                        const float Drop=FMath::Lerp(FMath::Lerp(19.05f+1.6f*Travel,FRidgePose::DisplayHeight-FRidgePose::HandRise,ADS)
                             -.96f*RaiseArc,8.6f+.85f*P.CarryWeight(),Exchange)+
                             P.Crowded*7.8f+P.Cast*12.f+P.Interact*3.3f+2.8f*Handoff;
                         float ForwardReach=FMath::Lerp(FMath::Lerp(24.2f,FRidgePose::ViewReach,ADS)+1.45f*RaiseArc-
@@ -410,7 +416,7 @@ namespace
                         if(Exchange>0.f)
                         {
                             const auto View=FRotator(P.WorkPitch,P.WorkYaw,0).Quaternion();
-                            const auto Target=Eye+View.RotateVector(FVector(30.5,P.HandSide*6.8,-5.6))
+                            const auto Target=Eye+View.RotateVector(FVector(30.5+4.7*P.BoltReach(),P.HandSide*(6.8+1.6*P.BoltReach()),-5.6-9.25*P.BoltReach()))
                                 -Axis.RotateVector(P.HandOffset());
                             Pivot=FMath::Lerp(Pivot,Target,Exchange*(1.f-P.Crowded)*(1.f-Ease(P.Slide)));
                         }
@@ -467,7 +473,8 @@ namespace
                     const FQuat Main=Turn(75,-Side,.2f*Side);
                     const FQuat Other=FQuat::Slerp(Turn(3,Side*20,Side*100),
                         P.MagazineMotion().GetRotation()*Turn(86,-Side*2,-Side*2),P.HandContact());
-                    const auto GripRotation=FQuat::Slerp(Other,Main,P.MainContact(Side));
+                    const auto Hook=Turn(52.f+P.BoltClasp()*18.f,Side*4.f,Side*11.f);
+                const auto GripRotation=FQuat::Slerp(FQuat::Slerp(Other,Hook,P.BoltReach()),Main,P.MainContact(Side));
                     Wrist=FQuat::Slerp(Wrist,P.LinkRotation.Quaternion()*GripRotation,
                         Present*(Device?1.f:1.f-Ease(FMath::Max(P.Single,P.Cast))));
                 }
@@ -577,8 +584,8 @@ void FRidgePose::PoseGloves(USkeletalMeshComponent* Body)const
     const float LeftHand=MainContact(-1),RightHand=MainContact(1);
     const float Gather=HandContact();
     const float SupportGrip=Holding*(1.f-Ease(FMath::Max(Single,Cast)))*(1.f-.94f*DeskReach)*(1.f-.68f*Interact);
-    const float Taking=SupportGrip*Gather*(1.f-FreeFingers());
-    const float Rest=SupportGrip*(1.f-Gather);
+    const float Taking=SupportGrip*Gather*(1.f-FreeFingers())*(1.f-BoltReach());
+    const float Rest=SupportGrip*((1.f-Gather)*(1.f-BoltReach())+BoltClasp()*.13f);
     // Release a little pressure on lift, brace on contact and re-wrap the
     // support fingers. The mag/packing contacts own the hand during a reload.
     const float Travel=FMath::Clamp(AirRise*.81f+AirDrop*.49f+Landing*.94f+Kneel,0.f,1.f)*
@@ -596,7 +603,7 @@ void FRidgePose::PoseGloves(USkeletalMeshComponent* Body)const
         const float Curl=Main*(1.f-OpenPalm)+Other*(.19f+.25f*Pinch);
         // Fingers close round the strap while the hand rests on the rig.
         const float Strap=Relaxed*FMath::SmoothStep(0.f,1.f,1.f-1.8f*(Occupied()+Handling()))*(1.f-Carry)*(1.f-Carry)*RigHold(!Right);
-        Body->SetMorphTarget(Grip,FMath::Lerp(FMath::Max3(Web*.93f,.74f*Strap,Holding*Main*(1.f-Work)*(1.f-.22f*Travel)+IdleCurl*(.27f+.12f*Main)),Curl*.88f,Fetch));
+        Body->SetMorphTarget(Grip,FMath::Lerp(FMath::Max3(FMath::Max(Web*.93f,Other*BoltClasp()*.94f),.74f*Strap,Holding*Main*(1.f-Work)*(1.f-.22f*Travel)+IdleCurl*(.27f+.12f*Main)),Curl*.88f,Fetch));
         Body->SetMorphTarget(Cup,FMath::Lerp(Rest*Other*(1.f-Work)*(1.f-.38f*Travel)+IdleCurl*(.18f+.19f*Other),.31f*Curl,Fetch));
         const float Push=(1.f-ReturnPocket)*ThumbDrive();
         Body->SetMorphTarget(Open,FMath::Lerp(Work*Main*(1.f-Push)+Travel*(.10f*Main+.18f*Other),Other*.46f*Pinch,Fetch));
@@ -767,7 +774,7 @@ void ARidgeCharacter::UpdatePose(float Dt)
     P.TowGrip=Change(P.TowGrip,bHauling?P.DeskReach:0.f,Dt,.139f);
     P.Crowded=FMath::FInterpTo(P.Crowded,Retreat,Dt,Retreat>P.Crowded?32.f:12.f);
     const float Rest=1.f-Ease(P.Focus);
-    const float Exchange=P.ReloadWeight();
+    const float Exchange=FMath::Max(P.ReloadWeight(),P.BoltReach()*.81f);
     const float Lift=4.f*Rest*(1.f-Rest)*(1.f-Exchange);
     const float Transfer=P.CarryWeight();
     const float Motion=P.Stride*P.Run*(1-P.Crouch)*(1-P.Prone)*(1-Exchange);
@@ -779,7 +786,7 @@ void ARidgeCharacter::UpdatePose(float Dt)
     P.LowerLook=P.bSightFrame?FMath::SmoothStep(14.f,70.f,-ViewTilt)*P.Carry:0.f;
     const float LinkTilt=FMath::Max(P.GroundTilt,P.bSightFrame?FMath::Lerp(ViewTilt,FMath::Clamp(ViewTilt,-66.f,68.f),Rest):FMath::Clamp(ViewTilt,-66.f,68.f));
     P.LinkRotation=FRotator(LinkTilt+19.6f*Exchange-2.2f*Transfer+1.45f*Lift
-        -Rest*(3.6f+17*Motion+1.4f*P.Stride)-15*P.Interact+(bFieldRunner?0.f:P.Emit*(2.4f+3.8f*P.Single))+HandBreath*.25f*Rest-15*P.Guard-18*P.Cast-26*P.Crowded,
+        -1.9f*P.BoltTravel()-Rest*(3.6f+17*Motion+1.4f*P.Stride)-15*P.Interact+(bFieldRunner?0.f:P.Emit*(2.4f+3.8f*P.Single))+HandBreath*.25f*Rest-15*P.Guard-18*P.Cast-26*P.Crowded,
         WeaponYaw-P.GripSide()*((23*Motion+13*P.Interact)*Rest+40*P.Crowded+.74f*P.Single+20*Exchange+2.45f*Lift),
         Pointing.Roll-P.GripSide()*((2.f+12*Motion)*Rest+8*P.Single+12*P.Crowded+5*Lift-27.f*Exchange-4.f*Transfer)-6*ReachAcross*P.GripSide()+P.Lean*(4.2f+.8f*Rest));
     if(Armed)

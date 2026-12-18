@@ -284,7 +284,7 @@ void AFogRun::SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool Restore)
     Body->bFieldRunner=true;
     // Stable phase per operator, including restores. Don't synchronize idle shifts.
     Body->IdleOffset=.4f+FMath::Fmod(Who.Id*1.819f,9.71f);
-    Body->Pose.ReloadPhase=-1.f;
+    Body->Pose.ReloadPhase=-1.f;Body->Pose.BoltPhase=-1.f;
     Body->bReturningMagazine=false;
     Body->BindFieldProp();
     if(!Restore)
