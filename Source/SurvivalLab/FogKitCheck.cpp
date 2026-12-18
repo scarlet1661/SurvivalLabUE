@@ -1393,11 +1393,15 @@ void ARidgeController::FieldKitBench()
         Trial.Fired(4.14f);
         if(!Test(Trial.Unknown(4.15f,5)&&!Trial.Unknown(4.15f,0)&&!Trial.Unknown(6.15f,5),TEXT("seventh hides remaining count, empty and settled states stay legible")))return;
         if(!Test(W.bEquipped&&W.Charge==29&&H->OnscreenCount==29,TEXT("live hold starts from twenty-nine")))return;
+        if(!Test(!W.bSemi,TEXT("primary defaults to automatic fire")))return;
+        KitOrigin.X=S.Elapsed;
         SetControlRotation(FRotator(4,0,0));Inject(EKeys::J,true);Advance();break;
     }
     case 58:
         if(W.Charge>22&&Elapsed<2.5f)return;
         Inject(EKeys::J,false);
+        if(!Test(S.Elapsed-KitOrigin.X>.37&&S.Elapsed-KitOrigin.X<.81,
+            FString::Printf(TEXT("six full-auto intervals %.3fs"),S.Elapsed-KitOrigin.X)))return;
         if(!Test(W.Charge==22&&W.CountView.Unknown(S.Elapsed,22),TEXT("continuous input hides the count after seven real accepted uses")))return;
         Advance();break;
     case 59:
@@ -1406,7 +1410,34 @@ void ARidgeController::FieldKitBench()
     case 60:
         if(Elapsed<2.13f)return;
         if(!Test(W.Charge==22&&H->OnscreenCount==22&&H->OnscreenTicks==30,TEXT("rest restores the true amount on the same mount")))return;
-        Shot(TEXT("known"));Advance();break;
+        Shot(TEXT("known"));Advance(570);break;
+    case 570:
+        Tap(EKeys::One);Advance(569);break;
+    case 569:
+        if(!Test(W.bSemi&&!bLiveTrigger&&W.Charge==22,TEXT("selector enters semi without a shot")))return;
+        Inject(EKeys::J,true);Advance(571);break;
+    case 571:
+        if(Elapsed<.58f)return;
+        if(!Test(W.Charge==21&&W.bSemi&&!bLiveTrigger,TEXT("held semi trigger consumes only one round")))return;
+        Shot(TEXT("semi"));Advance();break;
+    case 572:
+        Tap(EKeys::One);Advance();break;
+    case 573:
+        if(!Test(W.Charge==21&&!W.bSemi&&!bLiveTrigger,TEXT("selector never starts a held trigger")))return;
+        Inject(EKeys::J,false);Inject(EKeys::J,true);
+        Tap(EKeys::Tab);Advance();break;
+    case 574:
+        if(!Test(Page==EFogPage::Inventory&&!bLiveTrigger&&W.Charge==20,TEXT("opening inventory cuts a held burst after first shot")))return;
+        Tap(EKeys::Tab);Advance();break;
+    case 575:
+        if(!Test(Page==EFogPage::Field&&!bLiveTrigger&&W.Charge==20,TEXT("tab back never resumes a burst")))return;
+        Inject(EKeys::J,false);Inject(EKeys::J,true);
+        Advance();break;
+    case 576:
+        if((W.Charge||Elapsed<2.8f)&&Elapsed<4.f)return;
+        if(!Test(!bLiveTrigger&&W.Charge==0&&W.Activity==EFogActivity::None&&W.bMagazine&&
+            H->OnscreenCount==0,TEXT("running dry stops automatic fire without reloading or auto-packing")))return;
+        Inject(EKeys::J,false);Advance(61);break;
     case 61:
         Run->Tag(0,1,EFogZone::Limb,0,1,0,FFogBodyState::ArmR);
         Run->Tag(0,1,EFogZone::Limb,0,1,0,FFogBodyState::ShinL);

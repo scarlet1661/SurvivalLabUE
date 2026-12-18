@@ -101,6 +101,7 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
     if(I==Primary)
     {
         Next.bEquipped=Tier!=0;
+        Next.bSemi=false;
         if(Stow||Next.bLoanMagazine)
         {
             if(Next.bMagazine&&!Next.bLoanMagazine)
@@ -124,6 +125,7 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
     }
     else if(I==OtherPrimary)
     {
+        Next.bOtherSemi=false;
         if(Stow||Next.bOtherLoan)
         {
             if(Next.OtherMagazine>=0&&!Next.bOtherLoan)

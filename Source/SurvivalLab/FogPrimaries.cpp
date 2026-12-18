@@ -54,6 +54,7 @@ void FFogRunner::SwapPrimaries()
     OtherMagazine=Payload;Swap(LoadedLayers,OtherLayers);
     CountView.Stop();OtherCountView.Stop();
     Swap(CountView,OtherCountView);
+    Swap(bSemi,bOtherSemi);
     Swap(bLoanMagazine,bOtherLoan);
     bEquipped=true;
     NextSupply=INDEX_NONE;

@@ -127,7 +127,7 @@ namespace FogStore
         float MOA=0.f;
         int32 Velocity=0;
         float RaiseTime()const{return Ergonomics>0?1.51f-.0081f*Ergonomics:1.f;}
-        float ShotInterval()const{return .176f*100.f/FMath::Max(1,Pace);}
+        float ShotInterval()const{return .094f*100.f/FMath::Max(1,Pace);}
         int32 RPM()const{return FMath::RoundToInt(60.f/ShotInterval());}
         bool operator==(const FBalance&)const=default;
     };

@@ -217,6 +217,7 @@ void ARidgeController::RegainFocus(){Bay->TrackFocus(true);MouseAccum=RemainingL
 void ARidgeController::SetCapture(bool On)
 {
     MouseAccum=RemainingLook=FVector2D::ZeroVector;CaptureTime=GetWorld()->GetTimeSeconds();
+    if(!On)bLiveTrigger=false;
     bCaptured=On&&!bTesting&&!bMenu&&!bBag&&!bHelp&&Page==EFogPage::Field&&!bChangingWorld;
     if(!IsLocalController()||!GetWorld()->GetGameViewport())return;
     if(bTesting&&!(FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"))&&
@@ -278,7 +279,7 @@ void ARidgeController::ResetHeld()
     bFitDrag=false;
     bSprintLock=bTapSprint=bWDown=false;Forward=Side=0;LastW=-1;
     if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().Runners.IsEmpty())Run->Player().CountView.Stop();
-    MouseAccum=RemainingLook=FVector2D::ZeroVector;Held.Reset();bMouseSpace=false;
+    MouseAccum=RemainingLook=FVector2D::ZeroVector;Held.Reset();bMouseSpace=false;bLiveTrigger=false;
     if(auto* Ch=Runner())
     {
         Ch->bHoldingSpace=false;Ch->bFreeLook=false;Ch->bSingleAim=false;Ch->bClose=false;Ch->Modifiers(false,false,0,0,false);
@@ -404,6 +405,7 @@ void ARidgeController::Key(FKey K)
 }
 void ARidgeController::KeyUp(FKey K)
 {
+    if((K==EKeys::J||K==EKeys::LeftMouseButton)&&!Held.Contains(K==EKeys::J?EKeys::LeftMouseButton:EKeys::J))bLiveTrigger=false;
     if(K==EKeys::V)if(auto* Run=Fog())Run->EndHaul();
     if(Quarters&&Quarters->Inside()&&Page==EFogPage::Field)
     {
@@ -466,6 +468,7 @@ void ARidgeController::ApplyAxes(float Dt)
     if(!Ch||bBag||bHelp||bMenu||Page!=EFogPage::Field||bChangingWorld)return;
     if(Ch->bHauling)
     {
+        bLiveTrigger=false;
         Ch->Modifiers(false,true,0,0,false);
         Ch->MoveAxes(Forward*.67f,Side*.55f);
         return;
@@ -490,7 +493,7 @@ void ARidgeController::ApplyAxes(float Dt)
                 AddPitchInput(Vertical*Rate*.72f*Dt);
             }
         }
-        if(Held.Contains(EKeys::J)||Held.Contains(EKeys::LeftMouseButton))Run->Pulse(0);
+        if(bLiveTrigger)bLiveTrigger=Run->Pulse(0,true);
     }
     const bool bAlt=Held.Contains(EKeys::LeftAlt)||Held.Contains(EKeys::RightAlt);
     const bool Walk=Held.Contains(EKeys::LeftControl)||Held.Contains(EKeys::RightControl);

@@ -524,7 +524,7 @@ void AFogRun::RestorePilot(int32 Id,bool Restore)
     AI->StopSeconds=Brain.StopTime;
     AI->StopRadius=25.f;
     AI->OnInteract.BindUObject(this,&AFogRun::Use,Id);
-    AI->OnSignal.BindUObject(this,&AFogRun::Pulse,Id);
+    AI->OnSignal.BindWeakLambda(this,[this,Id](){Pulse(Id);});
     Who.NextPlan=R().Elapsed+.2f+(Who.Flight?Id%3:Id)*.09f;
 }
 void AFogRun::Tick(float Dt)

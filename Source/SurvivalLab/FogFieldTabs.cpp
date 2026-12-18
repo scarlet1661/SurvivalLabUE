@@ -216,10 +216,11 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
         const float BeginX=X-SpanX;
         Type(Current,BeginX-4,Row-4,73,69,Active,Font);
         Type(Title,X-132,Row-14,133,20,Pearl,Heavy,1);
-        Type(Kind,X-109,Row+11,112,15,Stone,Body,1);
-        for(int I=0;I<3;++I)
+        Type(Kind,X-79,Row+11,82,15,Stone,Body,1);
+        Type(Me.bSemi?TEXT("单发"):TEXT("全自动"),X-106,Row+11,54,14,Orange,Body);
+        for(int I=0;I<(Me.bSemi?1:3);++I)
         {
-            const float Px=X-87+I*6;
+            const float Px=X-126+I*5;
             Lines.Line(Px,Row+16,Px+3.4f,Row+6,Orange,2.9f);
         }
         const float Delta=SpanX/FMath::Max(1,CapacityTicks);

@@ -185,7 +185,8 @@ public:
     void FinishCare(FFogRunner& W);
     void BreakAway(int32 Id);
     void SignalCue(const FFogRunner& Source,FName Key,float Volume,float Pitch=1.f)const;
-    void Pulse(int32 Id);
+    // False cuts a held trigger until the next press, including on the last round.
+    bool Pulse(int32 Id,bool bFollowing=false);
     void Tool(int32 Id);
     bool ReadyToss(FFogRunner& Who,int Kind,int32 Exact=INDEX_NONE);
     void SendHome(bool bKeep);

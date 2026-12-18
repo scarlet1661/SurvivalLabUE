@@ -270,6 +270,13 @@ bool ARidgeController::FieldBagKey(FKey K)
     return true;
 }
 
+void ARidgeController::PressTrigger(AFogRun& Run,FKey K)
+{
+    const bool Down=Held.Contains(EKeys::LeftMouseButton)||Held.Contains(EKeys::J);
+    Held.Add(K);
+    if(!Down)bLiveTrigger=Run.Pulse(0);
+}
+
 bool ARidgeController::FogKey(FKey K)
 {
     auto* Ch=Runner();
@@ -326,7 +333,7 @@ bool ARidgeController::FogKey(FKey K)
     }
     if(K==EKeys::LeftMouseButton)
     {
-        if(bCaptured&&Run&&Page==EFogPage::Field){Held.Add(K);Run->Pulse(0);}
+        if(bCaptured&&Run&&Page==EFogPage::Field){PressTrigger(*Run,K);}
         else OnClick();
         return true;
     }
@@ -682,14 +689,27 @@ bool ARidgeController::FogKey(FKey K)
         return true;
     }
     if(K==EKeys::F){Run->Use(0);return true;}
-    if(K==EKeys::Three){Run->SelectPrimary(false);return true;}
+    if(K==EKeys::One)
+    {
+        auto& Shooter=Run->Player();
+        if(Shooter.bEquipped&&Shooter.Activity==EFogActivity::None)
+        {
+            bLiveTrigger=false;
+            Shooter.CountView.Stop();
+            Shooter.bSemi=!Shooter.bSemi;
+            Ch->Cue(TEXT("button"),.16f);
+            Notice(Shooter.bSemi?TEXT("单发"):TEXT("全自动"));
+        }
+        return true;
+    }
+    if(K==EKeys::Three){bLiveTrigger=false;Run->SelectPrimary(false);return true;}
     if(K==EKeys::H){Ch->ServerHand();return true;}
     if(K==EKeys::Four){Run->Action(0,EFogActivity::Mend);return true;}
     if(K==EKeys::R){Run->Reload(Run->Player());return true;}
     if(K==EKeys::T){Run->BeginCare(0,INDEX_NONE,FogStore::Water);return true;}
     if(K==EKeys::X){Run->BreakAway(0);return true;}
     if(K==EKeys::Y){Run->Tool(0);return true;}
-    if(K==EKeys::J){Held.Add(K);Run->Pulse(0);return true;}
+    if(K==EKeys::J){PressTrigger(*Run,K);return true;}
     if(K==EKeys::RightMouseButton||K==EKeys::K||K==EKeys::MiddleMouseButton)
     {
         Held.Add(K);SyncFieldAim();return true;

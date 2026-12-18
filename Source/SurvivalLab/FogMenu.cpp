@@ -41,7 +41,7 @@ void ARidgeHUD::FogMenu(ARidgeController* PC,AFogRun* Run)
             {TEXT("Q   E   /   Alt + A  D"),TEXT("探身、跨步    卧倒探身时空格侧闪")},
             {TEXT("中键   /   中键 + 右键"),TEXT("自由观察、单手指向")},
             {TEXT("左键   /   右键"),TEXT("射击、瞄准    也可用 J 和 K")},
-            {TEXT("H   /   3"),TEXT("左右换手、切换主武器")},
+            {TEXT("H   /   1   /   3"),TEXT("换手、切换单发与全自动、切换主武器")},
             {TEXT("R"),TEXT("换匣    打空且无备用实弹匣时可逐发压弹")},
             {TEXT("侧键   /   5   6"),TEXT("取出手雷或闪光弹    F 收回")},
             {TEXT("按住左键"),TEXT("拔环，松开投出    同时按住右键低抛")}};

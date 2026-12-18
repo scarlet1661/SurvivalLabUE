@@ -257,17 +257,19 @@ void AFogRun::BreakAway(int32 Id)
     if(!Id)Local->MessageEnd=0;
 }
 
-void AFogRun::Pulse(int32 Id)
+bool AFogRun::Pulse(int32 Id,bool bFollowing)
 {
     auto& S=R();
     if(!bReady||S.bEnded||!S.Runners.IsValidIndex(Id)||!Local->LiveExpedition()||(!Id&&Hauling())||
-        (!Id&&Local->Page!=EFogPage::Field))return;
+        (!Id&&Local->Page!=EFogPage::Field))return false;
     auto& Who=S.Runners[Id];
     auto* Body=Who.Body.Get();
-    if(!Who.IsActive()||!Body||Who.Activity!=EFogActivity::None||Who.NextSignal>S.Elapsed||Who.RushUntil>S.Elapsed||
-        Body->Transit.IsClimb()||!Body->Pack()||!Body->Pack()->bScanner)return;
+    if(!Who.IsActive()||!Body||Who.Activity!=EFogActivity::None||Who.RushUntil>S.Elapsed||
+        Body->Transit.IsClimb()||!Body->Pack()||!Body->Pack()->bScanner)return false;
     const auto Health=Who.Condition.Sim.S.Abilities();
-    if(!Health.bWeapon||(Sighting()&&!LaneClear())||(Id&&Who.Condition.Sim.S.Dazzle>.28))return;
+    if(!Health.bWeapon||(Sighting()&&!LaneClear())||(Id&&Who.Condition.Sim.S.Dazzle>.28))return false;
+    if(bFollowing&&Who.bSemi)return false;
+    if(Who.NextSignal>S.Elapsed)return !Who.bSemi&&Who.Charge>0;
     // Only the local perception callback can propose a cast. A runner
     // cannot query distant actors, spawn supplies or bypass the handoff.
     if(Id&&Who.Pilot.IsValid()&&Who.Exit<0&&Body->Clock()-Body->LastCast>5.f&&
@@ -289,17 +291,17 @@ void AFogRun::Pulse(int32 Id)
                     FCollisionShape::MakeSphere(11.f),Trace)&&ReadyToss(Who,K))
                 {
                     Who.Toss.bStarted=true;Who.Toss.bLow=Low;
-                    return;
+                    return false;
                 }
             }
         }
     }
-    if(Who.Charge<=0){Action(Id,EFogActivity::Charge);return;}
-    if(!Id&&(Body->Pose.SwitchHands>.05f||Body->Pose.Carry<.5f||Body->Pose.Sling>.05f))return;
+    if(Who.Charge<=0){if(Id)Action(Id,EFogActivity::Charge);return false;}
+    if(!Id&&(Body->Pose.SwitchHands>.05f||Body->Pose.Carry<.5f||Body->Pose.Sling>.05f))return false;
 
     // The view only selects a destination. Animation supplies the one origin
     // used for travel, collision, visible trails and observer playback.
-    if(!Body->LinkProp||!Body->LinkProp->IsVisible())return;
+    if(!Body->LinkProp||!Body->LinkProp->IsVisible())return false;
     const FVector From=Body->SignalPoint();
     const FCollisionQueryParams Q(SCENE_QUERY_STAT(FogSignal),false,Body);
     FHitResult Hit;
@@ -307,7 +309,7 @@ void AFogRun::Pulse(int32 Id)
     if(GetWorld()->LineTraceSingleByChannel(Hit,Anchor,From,ECC_Visibility,Q))
     {
         if(!Id&&Local->MessageEnd<GetWorld()->GetRealTimeSeconds())Notify(Id,TEXT("前方受阻"));
-        return;
+        return false;
     }
     // The reticle defines a fixed point in the virtual play space. No
     // camera hit or shoulder-camera position can move the source or retarget a shot.
@@ -327,7 +329,7 @@ void AFogRun::Pulse(int32 Id)
     int Shell=Who.MountedSupply(FogStore::Primary);
     int64 RoundOrder=Who.LoadedLayers;
     const int Fired=FogStore::Unseat(Shell,RoundOrder);
-    if(Fired==INDEX_NONE)return;
+    if(Fired==INDEX_NONE)return false;
     const FVector Forward=S.Random.VRandCone(Direction,FMath::DegreesToRadians(Radius)+Health.Spread());
     FFogPulse P;P.Source=Id;P.Travel=Forward*(100.f*Balance.Velocity);P.At=From;
     P.Family=Fired;P.Rating=Who.Worn.Rank[FogStore::Primary];P.Style=Who.Worn.RifleStyle();
@@ -338,10 +340,14 @@ void AFogRun::Pulse(int32 Id)
     Who.LoadedLayers=RoundOrder;
     Who.Charge=FogStore::Rounds(Shell);
     Who.LoadedType=FogStore::Family(Shell);
-    Who.NextSignal=S.Elapsed+Balance.ShotInterval();
+    // Preserve fractional frame time. A hitch must never bank several shots.
+    const float Step=Balance.ShotInterval();
+    const float Carry=bFollowing?FMath::Clamp(S.Elapsed-Who.NextSignal,0.f,.5f*Step):0.f;
+    Who.NextSignal=S.Elapsed+Step-Carry;
     if(Id==0){++S.Sent;Who.CountView.Fired(S.Elapsed);}
     Body->LastFieldSend=Body->Clock();
     FireSound(Who,From);
+    return Who.Charge>0&&!Who.bSemi;
 }
 void AFogRun::TickPulses(float Dt)
 {

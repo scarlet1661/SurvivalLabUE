@@ -183,6 +183,7 @@ public:
     void Hotkey(FKey Button);
     bool TossKey(AFogRun& Run,FKey K);
     void SyncFieldAim();
+    void PressTrigger(AFogRun& Run,FKey K);
     void ApplyAxes(float Dt);
     void ResetHeld();
     virtual bool InputKey(const FInputKeyEventArgs& Params) override;
@@ -210,6 +211,7 @@ public:
     FVector2D RemainingLook=FVector2D::ZeroVector;
     bool bHeadTurn=false;
     TSet<FKey> Held;
+    bool bLiveTrigger=false;
     FDelegateHandle FocusLost, Reactivate;
     void LostFocus();
     void RegainFocus();

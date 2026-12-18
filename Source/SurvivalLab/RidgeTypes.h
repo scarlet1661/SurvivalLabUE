@@ -22,13 +22,13 @@ struct FRidgeSpring
 
 struct FRidgeRecoil
 {
-    FRidgeSpring Muzzle,Shoulder;
-    float Stock=0.f;
+    FRidgeSpring Muzzle,Shoulder,Climb;
+    float Stock=0.f,Walk=0.f;
     int32 Cycle=0,Burst=0;
     void Tick(float Dt);
     void Fire(float Vertical,float Horizontal,float Stability,float Support,float Side,float Interval,int32 Identity);
-    FVector Sights()const{return Shoulder.Offset+Muzzle.Offset;}
-    FVector View(float Aim)const{return Shoulder.Offset+Muzzle.Offset*(.42+.51*Aim);}
+    FVector Sights()const{return Climb.Offset+Shoulder.Offset+Muzzle.Offset;}
+    FVector View(float Aim)const{return Climb.Offset+Shoulder.Offset+Muzzle.Offset*(.42+.51*Aim);}
 };
 
 UENUM(BlueprintType)
