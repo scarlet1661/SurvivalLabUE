@@ -34,17 +34,17 @@ namespace FogService
     {
         const int Glass=GlassStock(Id,S.Line.CacheId,S.Level);
         if(Glass==LensKind(1))return TEXT("头盔、陶红弹盒、空匣、港灯点镜");
-        if(Glass==LensKind(2))return S.Level?TEXT("巡行插板、霜蓝匣、望潮低倍镜"):TEXT("港勤插板、霜蓝匣、望潮低倍镜");
+        if(Glass==LensKind(2))return S.Level?TEXT("巡行插板、霜蓝弹、望潮低倍镜"):TEXT("港勤插板、霜蓝弹、望潮低倍镜");
         switch(Manifest(Id,S.Line.CacheId))
         {
             case EManifest::Carrier:return TEXT("背心、港勤插板");
             case EManifest::Postal:return TEXT("头盔、陶红弹盒与空匣");
-            case EManifest::Express:return S.Level?TEXT("巡行插板、霜蓝匣"):TEXT("港勤插板、霜蓝匣");
+            case EManifest::Express:return S.Level?TEXT("巡行插板、霜蓝弹"):TEXT("港勤插板、霜蓝弹");
             default:break;
         }
         const uint8 GearBits=BaseKit(Id,S.Line.CacheId);
-        if(GearBits==Fog::FieldSet)return TEXT("背包、主武器与标准匣");
-        if(GearBits&Fog::LinkUnit)return TEXT("主武器与标准匣");
+        if(GearBits==Fog::FieldSet)return TEXT("背包、主武器与备弹匣");
+        if(GearBits&Fog::LinkUnit)return TEXT("主武器与备弹匣");
         if(GearBits&Fog::FieldPack)return TEXT("背包");
         return {};
     }
@@ -322,7 +322,7 @@ namespace FogService
         for(int I=0;I<Rack.Num();++I)
             if(IsMag(Rack[I])&&Rounds(Rack[I])&&Family(Rack[I])==Type&&
                 (Chosen<0||Rounds(Rack[I])>Rounds(Rack[Chosen])))Chosen=I;
-        if(Chosen<0){Result=TEXT("快取区没有这个弹种的备用匣。");return false;}
+        if(Chosen<0){Result=TEXT("快取区没有首发为该弹种的弹匣。");return false;}
         if(W.bLoanMagazine){Result=TEXT("救济配装不支持更换方案。");return false;}
         W.NextSupply=Rack[Chosen];
         Result=FString(Series(Type).Name)+TEXT("   ·   回到行动后按 R 切换");

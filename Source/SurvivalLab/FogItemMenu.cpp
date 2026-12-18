@@ -49,6 +49,36 @@ namespace
             W.Worn.Details[M.Index]==M.Tile.State;
     }
 
+    void AddAmmoLines(FFogItemMenu& M,const TArray<FFogTile>& Quick,const TArray<FFogTile>& Stock)
+    {
+        using namespace FogStore;
+        const int K=M.Tile.Kind;
+        if(IsBox(K))
+        {
+            auto Fits=[K](const FFogTile& T){return CanTopUp(T.Kind,K);};
+            const bool Any=Quick.ContainsByPredicate(Fits)||Stock.ContainsByPredicate(Fits);
+            M.Lines.Add({EOp::Load,EIcon::Up,TEXT("压入弹匣"),Any?TEXT(""):TEXT("无空位"),Any});
+            return;
+        }
+        if(!IsMag(K))return;
+        const int Left=Rounds(K);
+        M.Lines.Add({EOp::Strip,EIcon::Down,TEXT("卸出子弹"),Left?FString::Printf(TEXT("%d 发"),Left):FString(TEXT("空匣")),Left>0});
+        int Loose[Families]={};
+        for(const auto* Group:{&Quick,&Stock})for(const auto& T:*Group)
+            if(IsBox(T.Kind))Loose[Family(T.Kind)]+=Rounds(T.Kind);
+        const bool FullClip=Left>=ClipSize(K);
+        bool Found=false;
+        for(int J=0;!FullClip&&J<Families;++J)
+        {
+            const int F=(Family(K)+J)%Families;
+            if(Loose[F]<=0)continue;
+            M.Lines.Add({EOp::Load,EIcon::Up,FString::Printf(TEXT("压入%s弹"),Series(F).Name),
+                FString::Printf(TEXT("持有 %d 发"),Loose[F]),true,F});
+            Found=true;
+        }
+        if(!Found)M.Lines.Add({EOp::Load,EIcon::Up,TEXT("压入子弹"),FullClip?TEXT("已满"):TEXT("无散弹"),false});
+    }
+
     void BuildLines(FFogItemMenu& M,const FFogRunner& W)
     {
         using namespace FogStore;
@@ -71,26 +101,9 @@ namespace
             Add(EOp::Take,EIcon::Bag,K==Mail?TEXT("接收中转箱"):TEXT("放入背包"));
             if(PocketItem(K))Add(EOp::MoveQuick,EIcon::Grid,W.Worn.Rank[Rig]?TEXT("移入胸挂"):TEXT("放入口袋"));
         }
-        const auto ReadyGrid=W.Worn.PocketGrid();
-        auto CanFill=[&]()
-        {
-            auto Fits=[K](const FFogTile& T){return IsMag(K)?CanTopUp(K,T.Kind):CanTopUp(T.Kind,K);};
-            return W.Layout.ContainsByPredicate(Fits)||ReadyGrid.Tiles.ContainsByPredicate(Fits);
-        };
-        if((Bag||Ready)&&IsMag(K))
-        {
-            const int Left=Rounds(K),Room=ClipSize(K)-Left;
-            if(Ready&&W.bEquipped&&Left&&!W.bLoanMagazine)Add(EOp::Reload,EIcon::Target,TEXT("装入当前武器"));
-            Add(EOp::Strip,EIcon::Down,TEXT("卸出子弹"),Left?FString::Printf(TEXT("%d 发"),Left):FString(TEXT("空匣")),Left>0);
-            const bool Fill=Room&&CanFill();
-            Add(EOp::Load,EIcon::Up,TEXT("压入子弹"),Fill?FString::Printf(TEXT("余 %d 位"),Room):
-                FString(Room?TEXT("无匹配弹药"):TEXT("已满")),Fill);
-        }
-        if((Bag||Ready)&&IsBox(K))
-        {
-            const bool Fill=CanFill();
-            Add(EOp::Load,EIcon::Up,TEXT("压入弹匣"),Fill?TEXT(""):TEXT("无匹配弹匣"),Fill);
-        }
+        if(Ready&&IsMag(K)&&W.bEquipped&&Rounds(K)&&!W.bLoanMagazine)
+            Add(EOp::Reload,EIcon::Target,TEXT("装入当前武器"));
+        if((Bag||Ready)&&(IsMag(K)||IsBox(K)))AddAmmoLines(M,W.Worn.PocketGrid().Tiles,W.Layout);
         if((Bag||Ready)&&(IsCare(K)||K==Patch||K==Water))
             Add(EOp::Use,K==Water?EIcon::Water:EIcon::Patch,K==Water?TEXT("饮用"):IsCare(K)?Product(K).Action:TEXT("使用急救包"));
         if(Ready&&IsCast(K)&&!Trade)Add(EOp::Ready,EIcon::Target,TEXT("拿到手中"));
@@ -191,16 +204,8 @@ bool ARidgeHUD::OpenLockerMenu(ARidgeController* PC,FVector2D Point)
         if(!Ready&&M.Index==OtherPrimary)Add(EOp::Switch,EIcon::Target,TEXT("切换至此武器"));
         Add(EOp::Stow,EIcon::Crate,TEXT("卸回仓库"));
     }
-    if((Ready&&!Fit.Borrowed())||Shelf)
-    {
-        if(IsMag(K))
-        {
-            const int N=Rounds(K),Space=ClipSize(K)-N;
-            Add(EOp::Strip,EIcon::Down,TEXT("卸出子弹"),N?FString::Printf(TEXT("%d 发"),N):FString(TEXT("空匣")),N>0);
-            Add(EOp::Load,EIcon::Up,TEXT("压入子弹"),Space?FString::Printf(TEXT("余 %d 位"),Space):FString(TEXT("已满")),Space>0);
-        }
-        else if(IsBox(K))Add(EOp::Load,EIcon::Up,TEXT("压入匹配弹匣"));
-    }
+    if(((Ready&&!Fit.Borrowed())||Shelf)&&(IsMag(K)||IsBox(K)))
+        AddAmmoLines(M,Fit.Borrowed()?TArray<FFogTile>{}:Fit.PocketGrid().Tiles,V->LockerItems());
     if(IsPlate(K)||IsFitting(K)||IsLens(K)||(!Shelf&&IsGear(K)&&
         (SlotOf(K)==Helmet||SlotOf(K)==Vest||SlotOf(K)==Primary)&&!Fit.Borrowed()))
         Add(EOp::Service,EIcon::Bench,IsPlate(K)?TEXT("选择插板位置"):TEXT("查看装配"));
@@ -340,6 +345,7 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
     if(!Line.Enabled)return;
     if(!M.bHome&&PC->Fog()->Player().Activity==EFogActivity::Search&&M.Place!=EPlace::Cache&&Line.Op!=EOp::Inspect)return;
     const auto Op=Line.Op;
+    const int SelectedAmmo=Line.AmmoType;
     if(Op==EOp::Inspect)
     {
         M.Expanded=!M.Expanded;
@@ -359,7 +365,7 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
         switch(Op)
         {
         case EOp::Load:case EOp::Strip:
-            Changed=V->ChangeAmmo(T,Pick.Place==EPlace::Pocket,Op==EOp::Strip);break;
+            Changed=V->ChangeAmmo(T,Pick.Place==EPlace::Pocket,Op==EOp::Strip,SelectedAmmo);break;
         case EOp::MoveQuick:
             if(V->Selected.Borrowed())V->Report=TEXT("救济套装不可混入个人物品。");
             else Changed=V->AddSupply(K,Index);
@@ -464,7 +470,7 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
             }
             break;
         case EOp::Strip:Done=Run->UnloadMag(W,Ready,Bag);break;
-        case EOp::Load:Done=Run->FillMag(W,Ready,Bag);break;
+        case EOp::Load:Done=Run->FillMag(W,Ready,Bag,SelectedAmmo);break;
         case EOp::First:case EOp::Second:case EOp::Equip:
             Done=Run->ChangeWear(K,INDEX_NONE,false,Bag,nullptr,false,nullptr,Slot);break;
         case EOp::MoveQuick:Done=Run->MoveReserve(K,INDEX_NONE,Bag);break;
@@ -552,7 +558,8 @@ void ARidgeHUD::RenderItemMenu(ARidgeController* PC)
     if(M.Expanded)
     {
         FString Info;
-        if(FogStore::IsCare(K))Info=FogStore::Product(K).Effect;
+        if(FogStore::IsMag(K)&&FogStore::Rounds(K))Info=FString(TEXT("先出   "))+FogStore::Sequence(K,M.Tile.State.Layers,3);
+        else if(FogStore::IsCare(K))Info=FogStore::Product(K).Effect;
         else if(K>=0&&K<Fog::Slots)Info=FogWorks::Uses(K);
         else if(K==FogStore::Mail||K==FogStore::Echo)Info=TEXT("任务物资    携带至交付点");
         else Info=FogStore::Status(K,M.Tile.State);
@@ -561,7 +568,8 @@ void ARidgeHUD::RenderItemMenu(ARidgeController* PC)
         if(Info.IsEmpty())Info=FogStore::Label(K);
         Type(Info,X+14,Y+M.Header+18,D-28,15,Moss,Heavy);
         const FString Note=FogStore::IsMag(K)?
-            FString::Printf(TEXT("余弹 %d     容量 %d"),FogStore::Rounds(K),FogStore::ClipSize(K)):
+            FString::Printf(TEXT("标准 %d    霜蓝 %d    陶红 %d"),FogStore::CountOf(K,M.Tile.State.Layers,0),
+                FogStore::CountOf(K,M.Tile.State.Layers,1),FogStore::CountOf(K,M.Tile.State.Layers,2)):
             K<FogStore::Owned?FString(TEXT("回收估值     "))+Credit(FogStore::Resale(K)):FString(TEXT("不可出售"));
         Type(Note,X+14,Y+M.Header+45,D-28,15,Paper);
         Panel(X+12,Y+M.Top()-6,D-24,1,Rule);

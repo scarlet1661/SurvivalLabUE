@@ -42,6 +42,7 @@ FString FFogLoadout::Digest()const
     {
         Result+=FString::Printf(TEXT("|%d,%d,%d"),T.Kind,T.Cell,int32(T.bTurned))+T.State.Digest();
     };
+    if(HandLayers||BackLayers)Result+=FString::Printf(TEXT("|mix:%d:%d"),HandLayers,BackLayers);
     for(const auto& T:Gear)Add(T);
     Result+=TEXT("|quick");
     for(const auto& T:Pockets)Add(T);
@@ -67,13 +68,15 @@ bool FFogLoadout::Restore(FFogEquipment& Out)const
     };
     if(!ValidMagazine(Loaded.Rank[Primary],Hand)||!ValidMagazine(Loaded.Rank[OtherPrimary],Back)||
        (!Loaded.Rank[Primary]&&(Loaded.Rank[OtherPrimary]||bSecondActive)))return false;
+    if(!ValidLayers(Hand,HandLayers)||!ValidLayers(Back,BackLayers))return false;
+    Loaded.MainLayers=HandLayers;Loaded.ReserveLayers=BackLayers;
     Loaded.MainShell=Hand;
     Loaded.ReserveShell=Back;
     Loaded.bSecondActive=bSecondActive;
     for(const auto& T:Pockets)
     {
-        if(!PocketItem(T.Kind)||!T.State.Plain()||T.Cell<0||T.Cell>=RigCells(Loaded.Rank[Rig]))return false;
-        Loaded.Pouches.Add(T.Kind);
+        if(!PocketItem(T.Kind)||!T.State.Valid(T.Kind)||T.Cell<0||T.Cell>=RigCells(Loaded.Rank[Rig]))return false;
+        Loaded.Pouches.Add(T.Kind);Loaded.PocketLayers.Add(T.State.Layers);
         Loaded.PocketCells.Add(T.Cell);
     }
     if(!Loaded.CanWearRig(Loaded.Rank[Rig])||Loaded.PocketGrid().Tiles!=Pockets)return false;
@@ -94,6 +97,10 @@ void FFogLedger::Unwear()
     // records so a damaged item cannot silently become a pristine spare.
     for(const auto& T:Wearing.Gear)if(!T.State.Plain())
         WaitingDetails.Emplace(T.Kind,INDEX_NONE,false,T.State);
+    for(const auto& T:Wearing.Pockets)if(!T.State.Plain())
+        WaitingDetails.Emplace(T.Kind,INDEX_NONE,false,T.State);
+    if(Wearing.HandLayers)WaitingDetails.Emplace(Wearing.Hand,INDEX_NONE,false,FFogSpec::Magazine(Wearing.HandLayers));
+    if(Wearing.BackLayers)WaitingDetails.Emplace(Wearing.Back,INDEX_NONE,false,FFogSpec::Magazine(Wearing.BackLayers));
     Wearing=FFogLoadout{};
 }
 
@@ -103,6 +110,8 @@ bool FFogLedger::Dress(const FFogEquipment& Clothes)
     FFogLoadout NewWear;
     NewWear.Hand=Clothes.MainShell;
     NewWear.Back=Clothes.ReserveShell;
+    NewWear.HandLayers=Clothes.MainLayers;
+    NewWear.BackLayers=Clothes.ReserveLayers;
     NewWear.bSecondActive=Clothes.bSecondActive;
     for(int I=0;I<WearSlots;++I)
     {
@@ -120,8 +129,9 @@ bool FFogLedger::Dress(const FFogEquipment& Clothes)
     auto Trial=*this;
     Trial.Unwear();
     for(const auto& T:NewWear.Gear)if(!Trial.Withdraw(T.Kind,T.State))return false;
-    for(int K:Clothes.Pouches)if(!Trial.Withdraw(K))return false;
-    for(int K:{NewWear.Hand,NewWear.Back})if(K>=0&&!Trial.Withdraw(K))return false;
+    for(const auto& T:NewWear.Pockets)if(!Trial.Withdraw(T.Kind,T.State))return false;
+    if(NewWear.Hand>=0&&!Trial.Withdraw(NewWear.Hand,FFogSpec::Magazine(NewWear.HandLayers)))return false;
+    if(NewWear.Back>=0&&!Trial.Withdraw(NewWear.Back,FFogSpec::Magazine(NewWear.BackLayers)))return false;
     for(const auto& T:NewWear.Gear)++Trial.Units(T.Kind);
     for(int K:Clothes.Pouches)++Trial.Units(K);
     for(int K:{NewWear.Hand,NewWear.Back})if(K>=0)++Trial.Units(K);
@@ -195,8 +205,9 @@ void UFogVoyage::RefreshClaims(int32 Preferred)
     };
     for(int I=0;I<WearSlots;++I)
         if(Selected.Rank[I])Claim(Kind(I,Selected.Rank[I]),Selected.Details[I]);
-    for(int K:Selected.Pouches)Claim(K);
-    Claim(Selected.MainShell);Claim(Selected.ReserveShell);
+    for(const auto& T:Selected.PocketGrid().Tiles)Claim(T.Kind,T.State);
+    Claim(Selected.MainShell,FFogSpec::Magazine(Selected.MainLayers));
+    Claim(Selected.ReserveShell,FFogSpec::Magazine(Selected.ReserveLayers));
 }
 
 TArray<FFogTile> UFogVoyage::LockerItems()const
@@ -234,85 +245,115 @@ bool UFogVoyage::ShiftStock(const FFogTile& Before,const FFogTile& After)
 
 // Bench actions are atomic. In the field the timed equivalent is handled by
 // AFogRun. Here both the selected outfit and ledger must survive a reload.
-bool UFogVoyage::ChangeAmmo(const FFogTile& Object,bool bFromPocket,bool bStrip)
+bool UFogVoyage::ChangeAmmo(const FFogTile& Object,bool bFromPocket,bool bStrip,int32 Preferred)
 {
     using namespace FogStore;
     Load();
     if(Suspended()||(!IsMag(Object.Kind)&&!IsBox(Object.Kind))||
         (bStrip&&(!IsMag(Object.Kind)||!Rounds(Object.Kind)))||
         (bFromPocket&&Selected.Borrowed()))return false;
+    return TransferRounds(&Object,bFromPocket,bStrip,Preferred);
+}
+
+// Bulk refill and item actions mutate exactly the same physical stacks. The
+// staged order and the ledger are committed together, including pre-raid claims.
+bool UFogVoyage::TransferRounds(const FFogTile* Object,bool bFromPocket,bool bStrip,int32 Preferred)
+{
+    using namespace FogStore;
+    if(Preferred<INDEX_NONE||Preferred>=Families||(!Object&&bStrip))return false;
     auto Out=Selected;
     auto Next=Ledger;
     const auto Quick=Out.PocketGrid().Tiles;
     const auto Visible=LockerItems();
-    const int Source=(bFromPocket?Quick:Visible).IndexOfByKey(Object);
-    if(Source<0){Report=TEXT("物品已移动，请重新选择。");return false;}
+    const int Source=Object?(bFromPocket?Quick:Visible).IndexOfByKey(*Object):INDEX_NONE;
+    if(Object&&Source<0){Report=TEXT("物品已移动，请重新选择。");return false;}
 
-    struct FParcel {int K,Shelf,Slot;};
+    struct FParcel {int K,Shelf,Slot,Layers,Original;};
+    constexpr int HandSlot=-2,BackSlot=-3;
     TArray<FParcel> Items;
     // Before the first return the selected items still have a physical
     // shelf record. Assign each such record to exactly one quick slot.
     auto Temp=FitClaims;
-    if(!Out.Borrowed())for(int I=0;I<Quick.Num();++I)
+    auto AddPhysical=[&](int K,int Slot,int Layers)
     {
-        const int K=Quick[I].Kind;
-        if(!IsMag(K)&&!IsBox(K))continue;
+        if(!IsMag(K)&&!IsBox(K))return true;
         int Row=INDEX_NONE;
         if(!Ledger.Returns)
         {
-            const int J=Temp.IndexOfByPredicate([K](const auto& T){return T.Kind==K;});
+            const int J=Temp.IndexOfByPredicate([&](const auto& T){return T.Kind==K&&T.State==FFogSpec::Magazine(Layers);});
             if(J<0)return false;
             Row=Ledger.Shelves.IndexOfByKey(Temp[J]);Temp.RemoveAt(J);
             if(Row<0)return false;
         }
-        Items.Add(FParcel{K,Row,I});
+        Items.Add(FParcel{K,Row,Slot,Layers,K});
+        return true;
+    };
+    if(!Out.Borrowed())
+    {
+        for(int I=0;I<Quick.Num();++I)
+            if(!AddPhysical(Quick[I].Kind,I,Quick[I].State.Layers))return false;
+        if(!Object&&(!AddPhysical(Out.MainShell,HandSlot,Out.MainLayers)||
+            !AddPhysical(Out.ReserveShell,BackSlot,Out.ReserveLayers)))return false;
     }
     for(const auto& T:Visible)if(IsMag(T.Kind)||IsBox(T.Kind))
-        Items.Add(FParcel{T.Kind,Ledger.Shelves.IndexOfByKey(T),INDEX_NONE});
-    auto* Target=Items.FindByPredicate([&](const FParcel& P)
+        Items.Add(FParcel{T.Kind,Ledger.Shelves.IndexOfByKey(T),INDEX_NONE,T.State.Layers,T.Kind});
+    auto* Target=Object?Items.FindByPredicate([&](const FParcel& P)
     {
-        return bFromPocket?P.Slot==Source:P.Slot<0&&Ledger.Shelves.IsValidIndex(P.Shelf)&&Ledger.Shelves[P.Shelf]==Object;
-    });
-    if(!Target)return false;
+        return bFromPocket?P.Slot==Source:P.Slot==INDEX_NONE&&Ledger.Shelves.IsValidIndex(P.Shelf)&&Ledger.Shelves[P.Shelf]==*Object;
+    }):nullptr;
+    if(Object&&!Target)return false;
     int Count=0;
     if(bStrip)
     {
-        const int Type=Family(Target->K);
         Count=Rounds(Target->K);
-        int Left=Count;
-        Target->K=Supply(Type,0,false,ClipSize(Target->K));
-        for(auto& P:Items)if(IsBox(P.K)&&Family(P.K)==Type)
+        int Remaining[Families]={};
+        for(int I=0;I<Count;++I)
         {
-            const int N=FMath::Min(12-Rounds(P.K),Left);
-            P.K=Supply(Type,Rounds(P.K)+N,true);
-            Left-=N;
-            if(!Left)break;
+            const int Type=Unseat(Target->K,Target->Layers);
+            if(Type==INDEX_NONE)return false;
+            ++Remaining[Type];
         }
-        while(Left>0)
+        for(auto& P:Items)if(IsBox(P.K))
         {
-            const int N=FMath::Min(12,Left);
+            const int Type=Family(P.K);
+            const int N=FMath::Min(12-Rounds(P.K),Remaining[Type]);
+            P.K=Supply(Type,Rounds(P.K)+N,true);
+            Remaining[Type]-=N;
+        }
+        for(int Type=0;Type<Families;++Type)while(Remaining[Type]>0)
+        {
+            const int N=FMath::Min(12,Remaining[Type]);
             ++Next.Units(Supply(Type,N,true));
-            Left-=N;
+            Remaining[Type]-=N;
         }
     }
     else
     {
-        const bool MagSelected=IsMag(Object.Kind);
-        // Consume a selected packet only. For an empty shell, the first
-        // packet sets the family and the usual CanTopUp rule prevents mixing.
-        for(auto& Other:Items)if(&Other!=Target)
+        // Finish a matching stack first unless the player explicitly chose
+        // another packet. An empty magazine has no ammunition preference.
+        for(int Pass=0;Pass<2;++Pass)
         {
-            int& M=MagSelected?Target->K:Other.K;
-            int& B=MagSelected?Other.K:Target->K;
-            Count+=Feed(M,B,WideSize);
-            if(!MagSelected&&Count)break;
+            for(auto& M:Items)
+            {
+                if(!IsMag(M.K)||(Target&&IsMag(Target->Original)&&Target!=&M))continue;
+                for(auto& B:Items)
+                {
+                    if(!CanTopUp(M.K,B.K)||(Target&&IsBox(Target->Original)&&Target!=&B))continue;
+                    if(Preferred>=0&&Family(B.K)!=Preferred)continue;
+                    if(!Pass&&Preferred<0&&Rounds(M.K)&&Family(B.K)!=Family(M.K))continue;
+                    Count+=Feed(M.K,M.Layers,B.K,WideSize);
+                    if(Target&&IsBox(Target->Original)&&Count)break;
+                }
+                if(Target&&IsBox(Target->Original)&&Count)break;
+            }
+            if(Target&&IsBox(Target->Original)&&Count)break;
         }
-        if(!Count){Report=IsBox(Object.Kind)?TEXT("需要匹配的未满弹匣。"):TEXT("没有匹配的散弹或弹匣已满。");return false;}
+        if(!Count){Report=TEXT("需要未满的弹匣和可用散弹。");return false;}
     }
     auto UpdatedClaims=FitClaims;
     for(const auto& P:Items)
     {
-        const int Old=P.Slot>=0?Quick[P.Slot].Kind:Ledger.Shelves[P.Shelf].Kind;
+        const int Old=P.Original;
         if(P.K==Old)continue;
         --Next.Units(Old);
         if(P.K>=0)++Next.Units(P.K);
@@ -320,14 +361,21 @@ bool UFogVoyage::ChangeAmmo(const FFogTile& Object,bool bFromPocket,bool bStrip)
         {
             auto& Row=Next.Shelves[P.Shelf];
             const int Claim=UpdatedClaims.IndexOfByKey(Row);
-            Row.Kind=P.K;
+            Row.Kind=P.K;Row.State.Layers=P.Layers;
             if(Claim>=0)UpdatedClaims[Claim]=Row;
         }
-        if(P.Slot>=0)Out.Pouches[P.Slot]=P.K;
+        if(P.Slot>=0){Out.Pouches[P.Slot]=P.K;Out.SetLayers(P.Slot,P.Layers);}
+        else if(P.Slot==HandSlot){Out.MainShell=P.K;Out.MainLayers=P.Layers;}
+        else if(P.Slot==BackSlot){Out.ReserveShell=P.K;Out.ReserveLayers=P.Layers;}
     }
     Next.Shelves.RemoveAll([](const auto& T){return T.Kind==INDEX_NONE;});
     for(int I=Out.Pouches.Num()-1;I>=0;--I)if(Out.Pouches[I]==INDEX_NONE)Out.RemovePocket(I);
-    if(Ledger.Returns&&!Out.Borrowed())Next.Wearing.Pockets=Out.PocketGrid().Tiles;
+    if(Ledger.Returns&&!Out.Borrowed())
+    {
+        Next.Wearing.Pockets=Out.PocketGrid().Tiles;
+        Next.Wearing.Hand=Out.MainShell;Next.Wearing.HandLayers=Out.MainLayers;
+        Next.Wearing.Back=Out.ReserveShell;Next.Wearing.BackLayers=Out.ReserveLayers;
+    }
     Next.Arrange();
     if(Next.Waiting()>Ledger.Waiting())
     {Report=TEXT("仓库没有足够的格位，未变更弹药。");return false;}

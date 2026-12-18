@@ -294,7 +294,7 @@ void AFogRun::EndRound(EFogOutcome Outcome)
             if(S.Watch.bCopied)S.Pending.Journal|=FogWatch::Site(S.MapId);
             for(int Item:Me.Cargo)++S.Pending.Stock[Item];
             for(const auto& Part:Me.Unissued)ReturnPiece(FogStore::Plates,Part);
-            for(int K:Me.Worn.Pouches)ReturnPiece(K);
+            for(const auto& T:Me.Worn.PocketGrid().Tiles)ReturnPiece(T.Kind,T.State);
             for(int K:{FogStore::Water,FogStore::Patch})
                 for(int I=Me.BagPieces(K);I>0;--I)ReturnPiece(K);
             auto Details=Me.Layout;
@@ -304,8 +304,8 @@ void AFogRun::EndRound(EFogOutcome Outcome)
                 ReturnPiece(K,Index>=0?Details[Index].State:FFogSpec{});
                 if(Index>=0)Details.RemoveAt(Index);
             }
-            if(Me.bMagazine&&!Me.bLoanMagazine)ReturnPiece(Me.MountedSupply(FogStore::Primary));
-            if(Me.OtherMagazine>=0&&!Me.bOtherLoan)ReturnPiece(Me.OtherMagazine);
+            if(Me.bMagazine&&!Me.bLoanMagazine)ReturnPiece(Me.MountedSupply(FogStore::Primary),FFogSpec::Magazine(Me.LoadedLayers));
+            if(Me.OtherMagazine>=0&&!Me.bOtherLoan)ReturnPiece(Me.OtherMagazine,FFogSpec::Magazine(Me.OtherLayers));
             S.Bonus=180+S.Level*200+90*Me.MarkedTags;
             if(Me.Order==2)S.Bonus+=S.ExitUsed==Fog::Train?2100:1200;
             if(Me.bEcho)
@@ -325,7 +325,9 @@ void AFogRun::EndRound(EFogOutcome Outcome)
                 Out.MainShell=Me.bLoanMagazine?INDEX_NONE:Me.MountedSupply(FogStore::Primary);
             if(Out.Rank[FogStore::OtherPrimary])
                 Out.ReserveShell=Me.bOtherLoan?INDEX_NONE:Me.OtherMagazine;
-            if(!Out.Rank[FogStore::Primary]&&Out.Rank[FogStore::OtherPrimary])Out.FlipPrimaries();
+            Out.MainLayers=Out.MainShell>=0?Me.LoadedLayers:0;
+        Out.ReserveLayers=Out.ReserveShell>=0?Me.OtherLayers:0;
+        if(!Out.Rank[FogStore::Primary]&&Out.Rank[FogStore::OtherPrimary])Out.FlipPrimaries();
             if(!Out.Rank[FogStore::Primary])Out.bSecondActive=false;
             if(!S.Pending.Dress(Out))
             {

@@ -60,20 +60,23 @@ bool AFogRun::MoveReserve(int32 K,int32 Index,int32 BagTile,const FFogTile* Drop
         if(!W.bHasPack){Notify(0,TEXT("未装备背包。可选中后按 Del 放下或放回。"));return false;}
         if(!FitsExtra(W,K)){Notify(0,TEXT("背包空间或负重不足，物品仍在快取区。"));return false;}
         FFogGrid Grid(FogStore::BagWidth,W.Body->Pack()->Capacity);
-        if(Drop&&(Drop->Kind!=K||!Drop->State.Plain()||!Grid.Restore(W.Layout)||!Grid.Place(*Drop)))
+        const auto State=FFogSpec::Magazine(W.Worn.LayersAt(Index));
+        if(!Grid.Restore(W.Layout)||(Drop?(Drop->Kind!=K||Drop->State!=State||!Grid.Place(*Drop)):!Grid.Insert(K)))
         {Notify(0,TEXT("这里放不下，物品仍在快取区。"));return false;}
         if(!W.ChangeBagPiece(K,1))return false;
         W.Worn.RemovePocket(Index);
-        if(Drop)W.Layout=MoveTemp(Grid.Tiles);
+        Grid.Tiles.Last().State=State;
+        W.Layout=MoveTemp(Grid.Tiles);
         Notify(0,TEXT("已移至背包。"));
     }
     else
     {
         if(!FogStore::PocketItem(K)||!W.BagPieces(K))
         {Notify(0,TEXT("请选中弹匣、弹药、投掷物或补给。"));return false;}
-        if(BagTile!=INDEX_NONE&&(!W.Layout.IsValidIndex(BagTile)||W.Layout[BagTile].Kind!=K))return false;
+        if(BagTile==INDEX_NONE)BagTile=W.Layout.IndexOfByPredicate([K](const auto& T){return T.Kind==K;});
+        if(!W.Layout.IsValidIndex(BagTile)||W.Layout[BagTile].Kind!=K)return false;
         auto Trial=W.Worn;
-        if(!Trial.PutPocket(K,Pocket)){Notify(0,TEXT("此袋放不下，物品仍在背包。"));return false;}
+        if(!Trial.PutPocket(K,Pocket,W.Layout[BagTile].State.Layers)){Notify(0,TEXT("此袋放不下，物品仍在背包。"));return false;}
         if(!W.ChangeBagPiece(K,-1))return false;
         // Keep the other copies in place when more than one tile has the same kind.
         if(BagTile!=INDEX_NONE)W.Layout.RemoveAt(BagTile);
@@ -145,9 +148,14 @@ bool AFogRun::LoadMag(FFogRunner& W)
     if(Requested||!W.bMagazine||New>W.Charge)
     {
         const int Type=Family(W.Worn.Pouches[Index]),NewSize=ClipSize(W.Worn.Pouches[Index]);
-        if(W.bMagazine&&!W.bLoanMagazine)W.Worn.Pouches[Index]=W.MountedSupply(Primary);
+        const int RoundOrder=W.Worn.LayersAt(Index);
+        if(W.bMagazine&&!W.bLoanMagazine)
+        {
+            W.Worn.Pouches[Index]=W.MountedSupply(Primary);
+            W.Worn.SetLayers(Index,W.LoadedLayers);
+        }
         else W.Worn.RemovePocket(Index);
-        W.CountView={};W.bMagazine=true;W.bLoanMagazine=false;W.Charge=New;W.LoadedType=Type;W.ActiveCapacity=NewSize;
+        W.CountView={};W.bMagazine=true;W.bLoanMagazine=false;W.Charge=New;W.LoadedType=Type;W.LoadedLayers=RoundOrder;W.ActiveCapacity=NewSize;
         return true;
     }
     return false;
@@ -205,14 +213,14 @@ bool AFogRun::CollectExtra(int32 NodeId,int32 K,bool Wear,const FFogTile* Select
     const bool InPocket=OnBody&&Selected->Cell<=FFogCache::FirstPocket;
     const int Source=InPocket?FFogCache::FirstPocket-Selected->Cell:INDEX_NONE;
     if(InPocket&&(!C->Rating.Pouches.IsValidIndex(Source)||C->Rating.Pouches[Source]!=K||
-        !Selected->State.Plain()||!PocketItem(K)))return false;
+        Selected->State!=FFogSpec::Magazine(C->Rating.LayersAt(Source))||!PocketItem(K)))return false;
     const bool Mounted=Index>=0&&(!OnBody||Selected->Cell==INDEX_NONE)&&C->Rank(Index)==GradeOf(K)&&
         (!Selected||C->Rating.Details[Index]==Selected->State);
     const auto Spec=Selected?Selected->State:Mounted?C->Rating.Details[Index]:C->PeekExtra(K);
     if(!InPocket&&!Mounted&&!C->HasExtra(K,Spec))return false;
     if(Wear&&Index>=0&&((Index==Primary&&!W.Worn.Rank[OtherPrimary])||W.Worn.Rank[Index]!=GradeOf(K)||W.Worn.Details[Index]!=Spec)&&!(Index==Safe&&W.Worn.Rank[Safe]))
         return ChangeWear(K,NodeId,false,INDEX_NONE,nullptr,false,Selected);
-    const bool Quick=Wear&&ReadyAmmo(W,K,Pocket);
+    const bool Quick=Wear&&W.Worn.PutPocket(K,Pocket,Spec.Layers);
     if(Pocket>=0&&!Quick)return false;
     if(!Quick)
     {
@@ -254,7 +262,8 @@ bool AFogRun::ReleaseExtra(int32 K,int32 Container,int32 QuickSlot,int32 BagTile
         if(BagTile!=INDEX_NONE&&(!W.Layout.IsValidIndex(BagTile)||W.Layout[BagTile].Kind!=K))return false;
     }
     if(!FromQuick&&BagTile==INDEX_NONE)BagTile=W.Layout.IndexOfByPredicate([K](const auto& T){return T.Kind==K;});
-    const auto Spec=!FromQuick&&W.Layout.IsValidIndex(BagTile)?W.Layout[BagTile].State:FFogSpec{};
+    const auto Spec=FromQuick?FFogSpec::Magazine(W.Worn.LayersAt(QuickSlot)):
+        W.Layout.IsValidIndex(BagTile)?W.Layout[BagTile].State:FFogSpec{};
     // Only consume the selected item after its destination has accepted it.
     auto Commit=[&]()
     {

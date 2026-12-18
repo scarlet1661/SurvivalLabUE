@@ -17,7 +17,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
     const auto& GearSet=W?W->Worn:V->Selected;
     const auto& Items=W?W->Layout:L.Shelves;
     const int G=PC->ServicePage,C=PC->ServicePick;
-    const int Mount=PC->ServiceMount,Capacity=PC->bLongService?WideSize:12;
+    const int Mount=PC->ServiceMount;
     const int Slot=G==2&&PC->bOtherService?OtherPrimary:FogService::ItemForPage(G);
     const int Rank=Slot<0?0:GearSet.Rank[Slot];
     const int Item=Rank>0?Kind(Slot,Rank):INDEX_NONE;
@@ -31,11 +31,16 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
         if(W)return IsInsert(K)?Algo::CountIf(Items,[&](const auto& Cell){return Cell.Kind==K;}):int(Algo::Count(W->Spares,K));
         return L.Count(K)-int(Algo::Count(GearSet.Pouches,K));
     };
+    const auto Supplies=G==3?(W?W->Layout:V->LockerItems()):TArray<FFogTile>{};
     auto Stock=[&](int FamilyId,bool Loose)
     {
         int N=0;
-        const int Size=Loose?12:Capacity;
-        for(int J=1;J<=Size;++J)N+=Qty(Supply(FamilyId,J,Loose,Size))*(Loose?J:1);
+        for(const auto& Parcel:Supplies)
+        {
+            const int K=Parcel.Kind;
+            if(Loose&&IsBox(K)&&Family(K)==FamilyId)N+=Rounds(K);
+            if(!Loose&&IsMag(K)&&Rounds(K)&&Family(K)==FamilyId)++N;
+        }
         return N;
     };
     const int Used=GearSet.Used(),RackLimit=RigCells(GearSet.Rank[Rig]);
@@ -275,9 +280,9 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
     else
     {
         const auto Tint=SupplyTint(C);
-        Model(FogStore::Model(Supply(C,Capacity,false,Capacity)),M+28,T+59,197);
+        Model(FogStore::Model(Mag),M+28,T+59,197);
         Model(FogStore::Model(Supply(C,12,true)),M+300,T+65,180);
-        Box(M+14,T+239,236,40,PC->bLongService?TEXT("5   大容量   /   20"):TEXT("5   标准   /   12"),EKeys::Five,PC->bLongService);
+        Type(TEXT("通用弹匣   /   12 发"),M+14,T+262,236,17,Paper,Body,.5f);
         Type(TEXT("盒装弹药"),M+297,T+262,193,17,Paper,Body,.5f);
         Panel(M+18,T+289,525,1,Rule);
         Type(TEXT("伤害"),M+28,T+321,79,17,Ash);
@@ -293,7 +298,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
         {
             const float Span=Area(K)*Cell;
             Panel(At,T+400,Span-3,57,TabFill);
-            Panel(At,T+400,Span-3,2,SupplyTint(Family(K)));
+            Panel(At,T+400,Span-3,2,IsBox(K)?SupplyTint(Family(K)):Rule);
             Model(FogStore::Model(K),At+2,T+404,46);
             Type(LexToString(Rounds(K)),At+Span-32,T+445,25,15,Ivory,Dial,1);
             At+=Span;
@@ -308,7 +313,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
             Box(M,T+487,176,42,TEXT("Y   出击优先"),EKeys::Y);
             Box(M+185,T+487,187,42,TEXT("G   盒装放快取"),EKeys::G);
             Box(M+381,T+487,180,42,TEXT("X   移回仓库"),EKeys::X);
-            Type(FString::Printf(TEXT("仓库空匣    %d"),Qty(PC->bLongService?WideMag:Mag)),M+6,T+561,191,16,Ash);
+            Type(FString::Printf(TEXT("仓库空匣    %d"),Qty(Mag)),M+6,T+561,191,16,Ash);
             int First=INDEX_NONE;
             for(int K:GearSet.Pouches)if(IsMag(K)&&Rounds(K)){First=K;break;}
             if(First>=0)Type(FString(TEXT("出击优先    "))+FogStore::Label(First),M+211,T+561,344,16,Moss,Body,1);
@@ -326,7 +331,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
     {
         const float H=T+44+J*99;
         const bool Picked=C==J;
-        const int K=G==0?PlateKind(J+1):G==1?Kind(Helmet,J+1):G==2?Kind(Primary,FMath::Max(Rank,1)):Supply(J,Capacity,false,Capacity);
+        const int K=G==0?PlateKind(J+1):G==1?Kind(Helmet,J+1):G==2?Kind(Primary,FMath::Max(Rank,1)):Supply(J,12,true);
         FFogSpec State;
         if(G<=1)State=Picked&&Items.IsValidIndex(PC->ServiceTile)?Items[PC->ServiceTile].State:BestPiece(Items,K);
         else if(G==2){State.Mod=J;State.Sight=Spec.Sight;}
@@ -343,10 +348,10 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
             int Clips=Stock(J,false),Loose=Stock(J,true);
             for(int QuickItem:GearSet.Pouches)if(Family(QuickItem)==J&&Rounds(QuickItem))
             {
-                if(IsMag(QuickItem)){if(ClipSize(QuickItem)==Capacity)++Clips;}
+                if(IsMag(QuickItem))++Clips;
                 else Loose+=Rounds(QuickItem);
             }
-            Type(FString::Printf(TEXT("%d 匣    盒装 %d 发"),Clips,Loose),R+232,H+28,190,16,Paper,Body,1);
+            Type(FString::Printf(TEXT("首发 %d 匣   散弹 %d"),Clips,Loose),R+232,H+28,190,16,Paper,Body,1);
             Type(FString::Printf(TEXT("伤害 %d    /    穿透 %d"),Series(J).Damage,Series(J).Penetration),R+106,H+62,307,16,Paper);
         }
         else if(OpticTab)
@@ -456,19 +461,18 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
             if(C)Type(TEXT("特殊弹药来自委托和行动搜获"),R,H+21,RW,17,Ash);
             else
             {
-                if(Capacity==12)Box(R,H,215,42,FString(TEXT("B   满匣    "))+Credit(ShopCost(Full)),EKeys::B);
-                else Type(TEXT("大容量仅售空匣"),R,H+21,215,16,Ash);
+                Box(R,H,215,42,FString(TEXT("B   满匣    "))+Credit(ShopCost(Full)),EKeys::B);
                 Box(R+225,H,214,42,FString(TEXT("T   弹盒    "))+Credit(ShopCost(FogStore::Box)),EKeys::T);
             }
-            Box(R,H+53,215,42,FString(TEXT("O   空匣    "))+Credit(ShopCost(PC->bLongService?WideMag:Mag)),EKeys::O);
-            Box(R+225,H+53,214,42,TEXT("I   同类补匣"),EKeys::I);
-            Type(FString::Printf(TEXT("未分配    %d 匣   /   盒装 %d 发"),Stock(C,false),Stock(C,true)),R,H+124,RW,16,Ash);
+            Box(R,H+53,215,42,FString(TEXT("O   空匣    "))+Credit(ShopCost(Mag)),EKeys::O);
+            Box(R+225,H+53,214,42,TEXT("I   压入此弹"),EKeys::I);
+            Type(FString::Printf(TEXT("首发为该弹种   %d 匣    /    散弹 %d 发"),Stock(C,false),Stock(C,true)),R,H+124,RW,16,Ash);
         }
         else
         {
             Box(R,H+22,213,42,TEXT("I   快取补匣"),EKeys::I);
             Box(R+223,H+22,216,42,TEXT("X   取消选择"),EKeys::X);
-            Type(TEXT("选择快取区备用匣，回到行动按 R 切换"),R,H+108,RW,17,Paper);
+            Type(TEXT("按首发弹种选匣，回到行动按 R 切换"),R,H+108,RW,17,Paper);
         }
         Box(R,H+154,RW,48,W?TEXT("Enter    选择备用匣"):TEXT("Enter    备用匣加入快取"),EKeys::Enter,true);
     }

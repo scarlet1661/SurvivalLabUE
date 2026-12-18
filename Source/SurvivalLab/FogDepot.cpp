@@ -166,7 +166,8 @@ void ARidgeHUD::Depot(ARidgeController* PC)
         return;
     }
     Glyph(Sale?Icon::Wallet:Icon::Alert,A+34,U+113,43,Warm);
-    Type(Single?FString::Printf(TEXT("出售 %s × 1    + %s"),*FogStore::Label(PC->SaleItem),*Credit(FogStore::Resale(PC->SaleItem))):
+    const auto SaleState=L.Shelves.IsValidIndex(PC->SaleRow)?L.Shelves[PC->SaleRow].State:L.OverflowPiece(PC->SaleItem);
+    Type(Single?FString::Printf(TEXT("出售 %s × 1    + %s"),*FogStore::Label(PC->SaleItem),*Credit(FogStore::Resale(PC->SaleItem,SaleState))):
         Sale?FString::Printf(TEXT("卖出全部 %d 件原料，预计收入 %s"),L.Quantity(),*Credit(L.Value())):
         Dormant?TEXT("退出会丢失尚未结算的暂存行动。"):TEXT("确认退出雾线撤离？"),A+97,U+136,606,21,Ivory,Heavy);
     Type(Protected?FString::Printf(TEXT("将动用「%s」所需材料，出售后需要重新收集。"),*FogWorks::Plan(L,L.Recipe).Name):

@@ -69,6 +69,7 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
         Placed.Equipment=1<<Category;Placed.Rating.Rank[Category]=Old;Placed.Rating.Details[Category]=Prior;
     }
     FFogRunner Next=W;
+    FFogTile LooseShell;
     if(BagTile!=INDEX_NONE)Next.Layout.RemoveAt(BagTile);
     if(I==Rig&&Old!=Tier)Next.Worn.PocketCells.Reset();
     Next.Worn.Rank[I]=Tier;Next.Worn.Details[I]=Incoming;
@@ -105,12 +106,17 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
             if(Next.bMagazine&&!Next.bLoanMagazine)
             {
                 const int Remaining=Next.MountedSupply(Primary);
-                if(Leaving)Placed.Extras.Add(Remaining);
-                else if(!ReadyAmmo(Next,Remaining))Next.Spares.Add(Remaining);
+                const auto Load=FFogSpec::Magazine(Next.LoadedLayers);
+                if(Leaving)Placed.AddExtra(Remaining,Load);
+                else if(!Next.Worn.PutPocket(Remaining,INDEX_NONE,Load.Layers))
+                {
+                    Next.Spares.Add(Remaining);
+                    if(Load.Layers)LooseShell=FFogTile(Remaining,INDEX_NONE,false,Load);
+                }
             }
             Next.bMagazine=false;
             Next.bLoanMagazine=false;
-            Next.Charge=0;Next.LoadedType=0;Next.ActiveCapacity=12;
+            Next.Charge=0;Next.LoadedType=0;Next.LoadedLayers=0;Next.ActiveCapacity=12;
         }
         if(Stow&&Next.Worn.Rank[OtherPrimary])Next.SwapPrimaries();
         else if(Stow)Next.Worn.bSecondActive=false;
@@ -122,10 +128,15 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
         {
             if(Next.OtherMagazine>=0&&!Next.bOtherLoan)
             {
-                if(Leaving)Placed.Extras.Add(Next.OtherMagazine);
-                else if(!ReadyAmmo(Next,Next.OtherMagazine))Next.Spares.Add(Next.OtherMagazine);
+                const auto Load=FFogSpec::Magazine(Next.OtherLayers);
+                if(Leaving)Placed.AddExtra(Next.OtherMagazine,Load);
+                else if(!Next.Worn.PutPocket(Next.OtherMagazine,INDEX_NONE,Load.Layers))
+                {
+                    Next.Spares.Add(Next.OtherMagazine);
+                    if(Load.Layers)LooseShell=FFogTile(Next.OtherMagazine,INDEX_NONE,false,Load);
+                }
             }
-            Next.OtherMagazine=INDEX_NONE;Next.bOtherLoan=false;
+            Next.OtherMagazine=INDEX_NONE;Next.OtherLayers=0;Next.bOtherLoan=false;
         }
         if(!Stow)Next.LoadOther();
     }
@@ -141,6 +152,7 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
             return Fail(TEXT("目标位置放不下，原装备保留。"));
         Next.Layout=MoveTemp(Exact.Tiles);
     }
+    if(LooseShell.State.Layers)Next.Layout.Add(LooseShell);
     const float Predicted=Leaving&&I==Pack?0.f:Bag->Kg()-Bag->CargoKg+Next.KgTenths()*.1f;
     FFogGrid Packed(BagWidth,Space);
     if(Predicted>Kg+.0001f)return Fail(TEXT("更换后超重，原配装已保留。"));

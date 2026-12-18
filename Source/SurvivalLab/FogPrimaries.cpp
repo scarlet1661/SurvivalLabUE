@@ -36,7 +36,7 @@ void FFogRunner::LoadOther()
     if(!Worn.Rank[FogStore::OtherPrimary]||OtherMagazine!=INDEX_NONE)return;
     const int Pick=ReadyMag();
     if(Pick==INDEX_NONE)return;
-    OtherMagazine=Worn.Pouches[Pick];
+    OtherMagazine=Worn.Pouches[Pick];OtherLayers=Worn.LayersAt(Pick);
     Worn.RemovePocket(Pick);
     bOtherLoan=false;
 }
@@ -51,7 +51,7 @@ void FFogRunner::SwapPrimaries()
     LoadedType=bMagazine?Family(OtherMagazine):0;
     Charge=bMagazine?Rounds(OtherMagazine):0;
     ActiveCapacity=ClipSize(OtherMagazine);
-    OtherMagazine=Payload;
+    OtherMagazine=Payload;Swap(LoadedLayers,OtherLayers);
     CountView.Stop();OtherCountView.Stop();
     Swap(CountView,OtherCountView);
     Swap(bLoanMagazine,bOtherLoan);

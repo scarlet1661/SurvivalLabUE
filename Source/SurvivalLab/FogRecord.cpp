@@ -427,8 +427,10 @@ bool UFogVoyage::Start()
             if(I!=FogStore::Safe&&Selected.Rank[I]>0&&
                 !Next.Withdraw(FogStore::Kind(I,Selected.Rank[I]),Selected.Details[I]))
             {Report=TEXT("选中的实物不在仓库中。");return false;}
-        for(int K:Selected.Pouches)if(!Next.Withdraw(K))return false;
-        for(const int K:{Selected.MainShell,Selected.ReserveShell})if(K>=0&&!Next.Withdraw(K))return false;
+        const auto Prepared=Selected.PocketGrid();
+        for(const auto& T:Prepared.Tiles)if(!Next.Withdraw(T.Kind,T.State))return false;
+        if(Selected.MainShell>=0&&!Next.Withdraw(Selected.MainShell,FFogSpec::Magazine(Selected.MainLayers)))return false;
+        if(Selected.ReserveShell>=0&&!Next.Withdraw(Selected.ReserveShell,FFogSpec::Magazine(Selected.ReserveLayers)))return false;
         // The stamp is for one expedition. A cancelled plan cannot sell
         // the allowance, and restarting a stored run never grants it twice.
         Next.Cabin.Fed=0;

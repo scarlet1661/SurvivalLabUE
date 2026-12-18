@@ -45,7 +45,7 @@ bool ARidgeHUD::ReleaseSearch(ARidgeController* PC,FVector2D Point)
         if(DragWear>=0)return true;
         const bool Search=SearchItems.IsValidIndex(DragSearch);
         const FFogTile Unit=Search?SearchItems[DragSearch]:Board.Tiles.IsValidIndex(DragIndex)?
-            Board.Tiles[DragIndex]:FFogTile(DragKind,INDEX_NONE);
+            Board.Tiles[DragIndex]:FFogTile(DragKind,INDEX_NONE,false,DragSpec);
         if(PC->Choice!=Unit.Kind||(Search?PC->SearchPick!=DragSearch:PC->BagPick!=DragIndex||PC->ReservePick!=DragQuick))return true;
         if(Search&&Unit.Cell<=FFogCache::FirstPocket)
         {

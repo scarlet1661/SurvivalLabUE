@@ -43,10 +43,12 @@ struct FFogSpec
     bool HasFittings()const{return Butt||Grip||Guard||Mod;}
     UPROPERTY(SaveGame) FFogInsert Front;
     UPROPERTY(SaveGame) FFogInsert Back;
+    UPROPERTY(SaveGame) int32 Layers=0;
+    static FFogSpec Magazine(int32 Stack){FFogSpec Spec;Spec.Layers=Stack;return Spec;}
     bool Loaded()const{return Front.Rank||Back.Rank;}
-    bool Plain()const{return !Wear&&!HasFittings()&&!Sight&&!Loaded()&&!Front.Wear&&!Back.Wear;}
+    bool Plain()const{return !Layers&&!Wear&&!HasFittings()&&!Sight&&!Loaded()&&!Front.Wear&&!Back.Wear;}
     bool Valid(int32 K)const;
-    bool operator==(const FFogSpec& B)const{return Wear==B.Wear&&Mod==B.Mod&&Butt==B.Butt&&Grip==B.Grip&&Guard==B.Guard&&Sight==B.Sight&&Front==B.Front&&Back==B.Back;}
+    bool operator==(const FFogSpec& B)const{return Layers==B.Layers&&Wear==B.Wear&&Mod==B.Mod&&Butt==B.Butt&&Grip==B.Grip&&Guard==B.Guard&&Sight==B.Sight&&Front==B.Front&&Back==B.Back;}
     float MassDelta()const;
     FString Digest()const;
 };
@@ -160,7 +162,7 @@ namespace FogStore
     constexpr bool PocketItem(int32 K){return IsMag(K)||IsBox(K)||IsCare(K)||IsCast(K);}
     constexpr int32 ClipSize(int32 Id){return IsWide(Id)?WideSize:12;}
     constexpr int32 Family(int32 Id){return IsWide(Id)&&Id>WideMag?(Id-WideMag-1)/WideSize:IsAlternate(Id)?1+(Id-Special)/FamilySize:0;}
-    constexpr int32 MagazineStyle(int32 Id){return IsMag(Id)?Family(Id)+(IsWide(Id)?Families:0):INDEX_NONE;}
+    constexpr int32 MagazineStyle(int32 Id){return IsMag(Id)?(IsWide(Id)?Families:0):INDEX_NONE;}
     constexpr int32 Rounds(int32 Id)
     {
         if(IsWide(Id))return Id>WideMag?1+(Id-WideMag-1)%WideSize:0;
@@ -175,19 +177,48 @@ namespace FogStore
         if(N==0)return Loose?INDEX_NONE:Mag;
         return Type?Special+(Type-1)*FamilySize+(Loose?12:0)+N-1:Loose?Ammo+N-1:Mag+N;
     }
+    // The kind still records shell size, count and the next round. Each
+    // base-three digit records the change of family to the round underneath.
+    // A uniform stack is zero, including every legacy shell. 3^19 fits int32.
+    static_assert(Families==3&&WideSize==20);
+    constexpr bool ValidLayers(int32 Id,int32 Layers)
+    {
+        if(!Layers)return true;
+        if(Layers<0||!IsMag(Id)||Rounds(Id)<2)return false;
+        for(int N=Rounds(Id)-1;N>0&&Layers;--N)Layers/=Families;
+        return !Layers;
+    }
     constexpr bool CanTopUp(int32 Target,int32 Packet)
     {
-        return IsMag(Target)&&IsBox(Packet)&&Rounds(Target)<ClipSize(Target)&&
-            (!Rounds(Target)||Family(Target)==Family(Packet));
+        return IsMag(Target)&&IsBox(Packet)&&Rounds(Target)<ClipSize(Target);
     }
-    constexpr int32 Feed(int32& Target,int32& Packet,int32 Limit=1)
+    constexpr int32 Feed(int32& Target,int32& Layers,int32& Packet,int32 Limit=1)
     {
-        if(!CanTopUp(Target,Packet)||Limit<1)return 0;
-        int32 Count=ClipSize(Target)-Rounds(Target);
-        if(Count>Rounds(Packet))Count=Rounds(Packet);
-        if(Count>Limit)Count=Limit;
-        Target=Supply(Family(Packet),Rounds(Target)+Count,false,ClipSize(Target));
-        Packet=Supply(Family(Packet),Rounds(Packet)-Count,true);
+        if(!CanTopUp(Target,Packet)||!ValidLayers(Target,Layers)||Limit<1)return 0;
+        const int32 Type=Family(Packet);
+        int32 Count=0;
+        while(Count<Limit&&CanTopUp(Target,Packet))
+        {
+            if(Rounds(Target))Layers=Layers*Families+(Family(Target)+Families-Type)%Families;
+            Target=Supply(Type,Rounds(Target)+1,false,ClipSize(Target));
+            Packet=Supply(Type,Rounds(Packet)-1,true);
+            ++Count;
+        }
+        return Count;
+    }
+    constexpr int32 Unseat(int32& Shell,int32& Layers)
+    {
+        if(!IsMag(Shell)||!Rounds(Shell)||!ValidLayers(Shell,Layers))return INDEX_NONE;
+        const int32 Out=Family(Shell);
+        Shell=Supply((Out+Layers%Families)%Families,Rounds(Shell)-1,false,ClipSize(Shell));
+        Layers/=Families;
+        return Out;
+    }
+    constexpr int32 CountOf(int32 Shell,int32 Layers,int32 Type)
+    {
+        if(!ValidLayers(Shell,Layers)||!IsMag(Shell))return 0;
+        int32 Count=0;
+        while(Rounds(Shell))Count+=Unseat(Shell,Layers)==Type;
         return Count;
     }
     static_assert(Supply(2,WideSize,false,WideSize)==Sidearms-1&&Supply(0,0,false,WideSize)==WideMag);
@@ -199,6 +230,8 @@ namespace FogStore
     int32 Effective(int32 K,int32 Wear);
     const TCHAR* ModName(int32 Id);
     FString Status(int32 K,const FFogSpec& Spec);
+    FString Sequence(int32 Shell,int32 Layers,int32 Limit=5);
+    int32 Resale(int32 K,const FFogSpec& Spec);
     FString Inserts(const FFogSpec& Spec);
     FFogSpec BestPiece(const TArray<FFogTile>& Items,int32 Kind,int32 Skip=INDEX_NONE);
     int32 FindPiece(const TArray<FFogTile>& Items,int32 Kind,const FFogSpec& State);
@@ -240,6 +273,14 @@ struct FFogEquipment
     // Used only during preparation. In the field, FFogRunner owns both
     // mounted magazines, and the launch instructions are cleared.
     int32 MainShell=AutoLoad,ReserveShell=AutoLoad;
+    int32 MainLayers=0,ReserveLayers=0;
+    TArray<int32> PocketLayers;
+    int32 LayersAt(int32 I)const{return PocketLayers.IsValidIndex(I)?PocketLayers[I]:0;}
+    void SetLayers(int32 I,int32 Layers)
+    {
+        check(Pouches.IsValidIndex(I));
+        PocketLayers.SetNumZeroed(Pouches.Num());PocketLayers[I]=Layers;
+    }
     int32 Assigned(int32 K)const;
     int32 PlannedMagazine(int32 Mount)const;
     int32 LoadedRounds()const{return FogStore::Rounds(MainShell)+FogStore::Rounds(ReserveShell);}
@@ -250,7 +291,7 @@ struct FFogEquipment
     {
         Swap(Rank[FogStore::Primary],Rank[FogStore::OtherPrimary]);
         Swap(Details[FogStore::Primary],Details[FogStore::OtherPrimary]);
-        Swap(MainShell,ReserveShell);
+        Swap(MainShell,ReserveShell);Swap(MainLayers,ReserveLayers);
         bSecondActive=!bSecondActive;
     }
     bool OwnsPair(const struct FFogLedger& Ledger)const;
@@ -266,7 +307,7 @@ struct FFogEquipment
     struct FFogGrid PocketGrid()const;
     int32 PocketAnchor(int32 K,int32 Hover)const;
     bool PocketFits(int32 K,int32 Cell,int32 From=INDEX_NONE)const;
-    bool PutPocket(int32 K,int32 Cell=INDEX_NONE);
+    bool PutPocket(int32 K,int32 Cell=INDEX_NONE,int32 Layers=0);
     void RemovePocket(int32 Index);
     int32 ShiftPocket(int32 From,int32 Cell);
     bool Empty()const{for(int32 N:Rank)if(N)return false;return Pouches.IsEmpty();}

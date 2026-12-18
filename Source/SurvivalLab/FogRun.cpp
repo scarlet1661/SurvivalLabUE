@@ -315,7 +315,7 @@ void AFogRun::SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool Restore)
         }
         Who.bEquipped=Who.Worn.Rank[FogStore::Primary]!=0;
         Who.bHasPack=Who.Worn.Rank[FogStore::Pack]!=0;
-        Who.Charge=0;Who.LoadedType=0;
+        Who.Charge=0;Who.LoadedType=0;Who.LoadedLayers=Who.OtherLayers=0;
         Who.Module=!Rival?(Who.bHasPack?R().Outfit:-1):Rare?Fog::Coupler:R().Level>0?(Who.Id+R().Level)%Fog::Devices:-1;
         Carry->Items.Init(0,int32(ERidgeItem::Count));
         Carry->bScanner=false;Carry->bLeftHand=false;
@@ -345,6 +345,9 @@ void AFogRun::SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool Restore)
             {
                 const int Main=Who.Worn.MainShell,Reserve=Who.Worn.ReserveShell;
                 Who.Worn.MainShell=Who.Worn.ReserveShell=FFogEquipment::AutoLoad;
+            Who.LoadedLayers=Who.Worn.MainLayers;
+            Who.OtherLayers=Who.Worn.ReserveLayers;
+            Who.Worn.MainLayers=Who.Worn.ReserveLayers=0;
                 if(Main==FFogEquipment::AutoLoad)
                 {
                     if(!Who.Id)for(int K:Who.Worn.Pouches)

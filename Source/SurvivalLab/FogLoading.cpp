@@ -12,7 +12,7 @@ namespace
     int PocketIndex(const FFogEquipment& Carrier,const FFogTile& Unit)
     {
         const int I=Carrier.PocketCells.IndexOfByKey(Unit.Cell);
-        return Carrier.Pouches.IsValidIndex(I)&&Carrier.Pouches[I]==Unit.Kind?I:INDEX_NONE;
+        return Carrier.Pouches.IsValidIndex(I)&&Carrier.Pouches[I]==Unit.Kind&&Carrier.LayersAt(I)==Unit.State.Layers?I:INDEX_NONE;
     }
 
     bool Contains(const FFogRunner& W,const FFogTile& Unit,bool Bag)
@@ -20,7 +20,7 @@ namespace
         return Bag?W.Layout.Contains(Unit)&&W.Spares.Contains(Unit.Kind):PocketIndex(W.Worn,Unit)>=0;
     }
 
-    void Replace(FFogRunner& W,FFogTile& Unit,int Next,bool Bag)
+    void Replace(FFogRunner& W,FFogTile& Unit,int Next,bool Bag,int RoundOrder=0)
     {
         if(Bag)
         {
@@ -28,16 +28,20 @@ namespace
             const int Stock=W.Spares.IndexOfByKey(Unit.Kind);
             check(Tile>=0&&Stock>=0);
             if(Next<0){W.Layout.RemoveAt(Tile);W.Spares.RemoveAt(Stock);}
-            else W.Layout[Tile].Kind=W.Spares[Stock]=Next;
+            else
+            {
+                W.Layout[Tile].Kind=W.Spares[Stock]=Next;
+                W.Layout[Tile].State.Layers=RoundOrder;
+            }
         }
         else
         {
             const int I=PocketIndex(W.Worn,Unit);
             check(I>=0);
             if(Next<0)W.Worn.RemovePocket(I);
-            else W.Worn.Pouches[I]=Next;
+            else {W.Worn.Pouches[I]=Next;W.Worn.SetLayers(I,RoundOrder);}
         }
-        Unit.Kind=Next;
+        Unit.Kind=Next;Unit.State.Layers=RoundOrder;
     }
 
     // Resolve each round against the exact shell and the current layout.
@@ -48,8 +52,9 @@ namespace
         auto& Job=W.Pressing;
         const int MagKind=Job.Mag.Kind;
         if(!IsMag(MagKind)||!Rounds(MagKind)||!Contains(W,Job.Mag,Job.bBagTarget))return false;
-        const int Type=Family(MagKind);
-        const int Next=Supply(Type,Rounds(MagKind)-1,false,ClipSize(MagKind));
+        int Next=MagKind,RoundOrder=Job.Mag.State.Layers;
+        const int Type=Unseat(Next,RoundOrder);
+        if(Type==INDEX_NONE)return false;
         const int One=Supply(Type,1,true);
         const float Weight=Mass(One);
         for(bool Merge:{true,false})
@@ -77,7 +82,7 @@ namespace
                 W.Spares.Add(One);
             }
             else if(!W.Worn.PutPocket(One))continue;
-            Replace(W,Job.Mag,Next,Job.bBagTarget);
+            Replace(W,Job.Mag,Next,Job.bBagTarget,RoundOrder);
             FreeKg-=Shift;
             ++Job.Done;
             return true;
@@ -92,18 +97,19 @@ namespace
         if(!Job.Packets.Num()||!Contains(W,Job.Packets[0],Job.bBagSource)||
             (Job.bAuto?!InHand:!Contains(W,Job.Mag,Job.bBagTarget)))return false;
         int Target=Job.Mag.Kind,Source=Job.Packets[0].Kind;
-        if(!FogStore::Feed(Target,Source))return false;
+        int RoundOrder=Job.Mag.State.Layers;
+        if(!FogStore::Feed(Target,RoundOrder,Source))return false;
         if(Job.bBagTarget&&!Job.bBagSource&&W.Body->Pack()->Kg()+
             FogStore::Mass(Target)-FogStore::Mass(Job.Mag.Kind)>W.Body->Pack()->MaxKg+.0001f)return false;
         // Both references were validated before either side changed. Re-find
         // the packet by cell so removing its entry never points at its twin.
         if(InHand)
         {
-            Job.Mag.Kind=Target;
+            Job.Mag.Kind=Target;Job.Mag.State.Layers=RoundOrder;
             if(Source<0&&W.MagPass.Take>=0&&PocketIndex(W.Worn,Job.Packets[0])<W.MagPass.Take)
                 --W.MagPass.Take;
         }
-        else Replace(W,Job.Mag,Target,Job.bBagTarget);
+        else Replace(W,Job.Mag,Target,Job.bBagTarget,RoundOrder);
         Replace(W,Job.Packets[0],Source,Job.bBagSource);
         if(Source<0)Job.Packets.RemoveAt(0);
         ++Job.Done;
@@ -144,7 +150,7 @@ bool AFogRun::UnloadMag(FFogRunner& W,int32 Pocket,int32 Bag)
     const bool InBag=Bag>=0;
     const auto& Set=InBag?W.Layout:Rack.Tiles;
     const int32 Index=InBag?Bag:Pocket;
-    if(!Set.IsValidIndex(Index)||!IsMag(Set[Index].Kind)||!Set[Index].State.Plain())return false;
+    if(!Set.IsValidIndex(Index)||!IsMag(Set[Index].Kind)||!Set[Index].State.Valid(Set[Index].Kind))return false;
     FFogPacking Job;
     Job.Mag=Set[Index];Job.Goal=Rounds(Job.Mag.Kind);
     Job.bUnload=true;Job.bBagTarget=InBag;
@@ -170,7 +176,7 @@ bool AFogRun::UnloadMag(FFogRunner& W,int32 Pocket,int32 Bag)
     return true;
 }
 
-bool AFogRun::FillMag(FFogRunner& W,int32 Pocket,int32 Bag)
+bool AFogRun::FillMag(FFogRunner& W,int32 Pocket,int32 Bag,int32 Preferred)
 {
     using namespace FogStore;
     const auto Ready=W.Worn.PocketGrid();
@@ -187,18 +193,18 @@ bool AFogRun::FillMag(FFogRunner& W,int32 Pocket,int32 Bag)
             {
                 const auto& Others=InBag?W.Layout:Ready.Tiles;
                 if(!Others.ContainsByPredicate([&](const FFogTile& T)
-                   {return Packet?CanTopUp(T.Kind,K):CanTopUp(K,T.Kind);}))continue;
+                   {return Packet?CanTopUp(T.Kind,K):CanTopUp(K,T.Kind)&&(Preferred<0||Family(T.Kind)==Preferred);}))continue;
                 return Packet?BeginPacking(W,false,INDEX_NONE,Pick,InBag,!OnBelt):
-                    BeginPacking(W,false,Pick,INDEX_NONE,!OnBelt,InBag);
+                    BeginPacking(W,false,Pick,INDEX_NONE,!OnBelt,InBag,Preferred);
             }
-            Notify(W.Id,TEXT("没有匹配的未满弹匣或散弹。"));
+            Notify(W.Id,TEXT("需要未满的弹匣和散弹。"));
             return false;
         }
     }
     return BeginPacking(W,false);
 }
 
-bool AFogRun::BeginPacking(FFogRunner& W,bool Auto,int32 Target,int32 Source,bool BagTarget,bool BagSource)
+bool AFogRun::BeginPacking(FFogRunner& W,bool Auto,int32 Target,int32 Source,bool BagTarget,bool BagSource,int32 Preferred)
 {
     using namespace FogStore;
     auto* Ch=W.Body.Get();
@@ -220,15 +226,15 @@ bool AFogRun::BeginPacking(FFogRunner& W,bool Auto,int32 Target,int32 Source,boo
     Job.bAuto=Auto;Job.bBagTarget=BagTarget;Job.bBagSource=BagSource;
     auto Plan=[&](FFogTile Shell)
     {
-        int K=Shell.Kind;
-        if(!IsMag(K)||Rounds(K)>=ClipSize(K)||!Shell.State.Plain())return false;
+        int K=Shell.Kind,RoundOrder=Shell.State.Layers;
+        if(!IsMag(K)||Rounds(K)>=ClipSize(K)||!Shell.State.Valid(K))return false;
         for(int I=0;I<Loose.Num();++I)
         {
             if(Source>=0&&I!=Source)continue;
             int AmmoId=Loose[I].Kind;
-            if(!CanTopUp(K,AmmoId)||!Loose[I].State.Plain())continue;
+            if(!CanTopUp(K,AmmoId)||!Loose[I].State.Plain()||(Preferred>=0&&Family(AmmoId)!=Preferred))continue;
             Job.Packets.Add(Loose[I]);
-            Job.Goal+=Feed(K,AmmoId,WideSize);
+            Job.Goal+=Feed(K,RoundOrder,AmmoId,WideSize);
             if(Rounds(K)>=ClipSize(K))break;
         }
         if(!Job.Goal)return false;
@@ -241,10 +247,10 @@ bool AFogRun::BeginPacking(FFogRunner& W,bool Auto,int32 Target,int32 Source,boo
     // A physical empty magazine in the weapon can be reused. The free loan
     // must never consume a player's ammunition or mint an owned magazine.
     if(!Job.Goal&&Auto&&W.bMagazine&&!W.bLoanMagazine)
-        Job.bMounted=Plan({W.MountedSupply(Primary),INDEX_NONE});
+        Job.bMounted=Plan({W.MountedSupply(Primary),INDEX_NONE,false,FFogSpec::Magazine(W.LoadedLayers)});
     if(!Job.Goal)
     {
-        Notify(W.Id,Auto?TEXT("口袋或胸挂需要空弹匣和散弹。"):TEXT("需要未满的弹匣与匹配的散弹。"));
+        Notify(W.Id,Auto?TEXT("口袋或胸挂需要空弹匣和散弹。"):TEXT("需要未满的弹匣与散弹。"));
         return false;
     }
     if(Auto&&TooFast)

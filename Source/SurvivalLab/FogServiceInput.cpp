@@ -64,7 +64,6 @@ void ARidgeController::OpenService(int32 Item,int32 Target)
     bSightPage=IsLens(Item);
     ServiceMount=IsFitting(Item)?(Item-Fittings)/2:FrontEnd;
     bOtherService=Fit==OtherPrimary||(Fit==Primary&&Page==EFogPage::Loadout&&bEditOther);
-    bLongService=IsWide(Item);
     const int Group=bSightPage||IsFitting(Item)?2:IsMag(Item)||IsBox(Item)?3:Fit==Helmet?1:FamilySlot(Fit)==Primary?2:0;
     const int Option=IsFitting(Item)?1+(Item-Fittings)%2:bSightPage?Item-Lenses+1:Group==3?Family(Item):Group==1&&IsGear(Item)?GradeOf(Item)-1:IsPlate(Item)?Item-Plates:INDEX_NONE;
     ServiceReturn=Page;ServiceTier=UpgradeTo;
@@ -147,8 +146,6 @@ bool ARidgeController::ServiceKey(FKey Op)
     {
         bOtherService=!bOtherService;bTrySight=false;Switch(G,INDEX_NONE);return true;
     }
-    if(G==3&&Op==EKeys::Five)
-    {bLongService=!bLongService;Switch(G,C);return true;}
     if(!Run&&G==2&&bSightPage&&Op==EKeys::SpaceBar){bTrySight=!bTrySight;return true;}
     if(Op==EKeys::D&&G==2){bSightPage=!bSightPage;Switch(2,-1);return true;}
     if(Op==EKeys::One||Op==EKeys::Two||Op==EKeys::Three||Op==EKeys::Four)
@@ -173,7 +170,7 @@ bool ARidgeController::ServiceKey(FKey Op)
     const int Slot=G==2&&bOtherService?OtherPrimary:FogService::ItemForPage(G);
     const int Fitted=bSightPage?LensKind(C):Fitting(ServiceMount,C);
     const int Piece=G==0?PlateKind(C+1):G==1?Kind(Helmet,C+1):G==2?(C?Fitted:Kind(Primary,1)):
-        Supply(C,12,false,bLongService?WideSize:12);
+        Supply(C,12);
     const bool Apply=Op==EKeys::Enter,Remove=Op==EKeys::X;
     bool Changed=false;
     ServiceNote.Reset();V->Report.Reset();
@@ -197,7 +194,7 @@ bool ARidgeController::ServiceKey(FKey Op)
         else if(G==3&&Op==EKeys::I)
         {
             Changed=Run->FillMag(RunnerState);
-            ServiceNote=Changed?TEXT("正在逐发压弹。按 F 停止。"):TEXT("没有匹配的弹药与未满弹匣。");
+            ServiceNote=Changed?TEXT("正在逐发压弹。按 F 停止。"):TEXT("需要散弹与未满弹匣。");
         }
         else if(Apply||Op==EKeys::B||Op==EKeys::C||Op==EKeys::R||Op==EKeys::Y)
             ServiceNote=TEXT("回到泊灯号后可采购、维护和改装。");
@@ -222,8 +219,7 @@ bool ARidgeController::ServiceKey(FKey Op)
             else Changed=Submit(FogService::FitTask(ServiceMount),C?ServiceTile:INDEX_NONE);
         }
         else if(G==3&&C>0&&(Op==EKeys::B||Op==EKeys::T))ServiceNote=TEXT("特殊弹药来自委托和行动搜获。");
-        else if(G==3&&bLongService&&Op==EKeys::B)ServiceNote=TEXT("大容量匣仅售空匣。");
-        else if(G!=2&&Op==EKeys::B&&ShopCost(Piece)>0)Changed=V->Buy(Piece);
+            else if(G!=2&&Op==EKeys::B&&ShopCost(Piece)>0)Changed=V->Buy(Piece);
         else if(Op==EKeys::V&&(G==0||G==2)&&V->Selected.Rank[Slot]<=0)
         {
             const int Rank=V->BestRank(FamilySlot(Slot));
@@ -249,18 +245,20 @@ bool ARidgeController::ServiceKey(FKey Op)
         {
             if(Op==EKeys::I)Changed=V->Refill(C);
             if(Op==EKeys::T)Changed=V->Buy(Supply(C,12,true));
-            if(Op==EKeys::O)Changed=V->Buy(bLongService?WideMag:Mag);
+            if(Op==EKeys::O)Changed=V->Buy(Mag);
             if(Apply||Op==EKeys::G)
             {
                 const bool Loose=Op==EKeys::G;
-                const int Cap=bLongService&&!Loose?WideSize:12;
-                for(int Fill=Cap;Fill>0;--Fill)
-                {
-                    const int K=Supply(C,Fill,Loose,Cap);
-                    if(V->Ledger.Count(K)<=V->Selected.Assigned(K))continue;
-                    Changed=V->AddSupply(K);break;
-                }
-                if(!Changed&&V->Report.IsEmpty())ServiceNote=TEXT("没有可分配的同类库存。");
+                const auto Stock=V->LockerItems();
+            const FFogTile* Chosen=nullptr;
+            for(const auto& Parcel:Stock)
+            {
+                const int K=Parcel.Kind;
+                if(!(Loose?IsBox(K):IsMag(K))||!Rounds(K)||Family(K)!=C)continue;
+                if(!Chosen||Rounds(K)>Rounds(Chosen->Kind))Chosen=&Parcel;
+            }
+            if(Chosen)Changed=V->AddSupply(Chosen->Kind,V->Ledger.Shelves.IndexOfByKey(*Chosen));
+            if(!Changed&&V->Report.IsEmpty())ServiceNote=TEXT("没有可分配的同类库存。");
             }
             auto Fit=V->Selected;auto& Rack=Fit.Pouches;
             if(Remove||Op==EKeys::Y)
@@ -268,7 +266,7 @@ bool ARidgeController::ServiceKey(FKey Op)
                 int Index=INDEX_NONE;
                 for(int J=0;J<Rack.Num();++J)
                 {
-                    if(!Rounds(Rack[J])||Family(Rack[J])!=C||(IsMag(Rack[J])&&IsWide(Rack[J])!=bLongService))continue;
+                    if(!Rounds(Rack[J])||Family(Rack[J])!=C)continue;
                     if(Remove||(IsMag(Rack[J])&&(Index<0||Rounds(Rack[J])>Rounds(Rack[Index]))))Index=J;
                 }
                 if(Index<0)ServiceNote=TEXT("快取区没有匹配的物品。");
@@ -284,7 +282,9 @@ bool ARidgeController::ServiceKey(FKey Op)
                             for(auto& It:Fit.PocketGrid().Tiles)Anchors.Add(It.Cell);
                         }
                         if(Anchors.Num()!=Rack.Num()){ServiceNote=TEXT("快取格位异常，已取消。");return true;}
-                        Rack.Swap(0,Index);Anchors.Swap(0,Index);
+                        const int RoundOrder=Fit.LayersAt(0);
+                    Fit.SetLayers(0,Fit.LayersAt(Index));Fit.SetLayers(Index,RoundOrder);
+                    Rack.Swap(0,Index);Anchors.Swap(0,Index);
                     }
                     Changed=V->SetFit(Fit);
                     if(Changed)ServiceNote=Remove?TEXT("已从配装移回仓库。"):TEXT("出击将优先使用所选弹种。");

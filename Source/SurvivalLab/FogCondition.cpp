@@ -52,6 +52,29 @@ namespace FogStore
         static const TCHAR* Info[]={TEXT("开放缺口    /    随枪保留"),TEXT("1×    /    开窗红点"),TEXT("2×    /    环形视野")};
         return Info[FMath::Clamp(Sight,0,2)];
     }
+    FString Sequence(int32 Shell,int32 Layers,int32 Limit)
+    {
+        if(!IsMag(Shell)||!ValidLayers(Shell,Layers)||!Rounds(Shell))return {};
+        FString Result;
+        while(Rounds(Shell)&&Limit-->0)
+        {
+            const int Type=Family(Shell);
+            int Count=0;
+            do{Unseat(Shell,Layers);++Count;}while(Rounds(Shell)&&Family(Shell)==Type);
+            if(!Result.IsEmpty())Result+=TEXT("  /  ");
+            Result+=FString::Printf(TEXT("%s×%d"),Series(Type).Name,Count);
+        }
+        if(Rounds(Shell))Result+=TEXT("  …");
+        return Result;
+    }
+    int32 Resale(int32 K,const FFogSpec& Spec)
+    {
+        if(!Spec.Layers||!IsMag(K))return Resale(K);
+        if(!Spec.Valid(K))return 0;
+        int Value=IsWide(K)?72:24;
+        for(int Type=0;Type<Families;++Type)Value+=CountOf(K,Spec.Layers,Type)*Resale(Supply(Type,1,true));
+        return Value;
+    }
     FString Status(int32 K,const FFogSpec& Spec)
     {
         if(Endurance(K))
@@ -67,6 +90,7 @@ namespace FogStore
             TEXT("沉泵湾藏品    /    退役手枪，存入枪柜抽屉");
         if(IsLens(K))return SightDetail(K-Lenses+1);
         if(IsGear(K)&&SlotOf(K)==Primary)return FString::Printf(TEXT("%s   /   %s    ·    改件 %d"),*GearLabel(Primary,GradeOf(K)),SightName(Spec.Sight),int(!!Spec.Mod)+int(!!Spec.Grip)+int(!!Spec.Guard)+int(!!Spec.Butt));
+        if(IsMag(K)&&Spec.Layers)return TEXT("先出   ")+Sequence(K,Spec.Layers);
         if((IsMag(K)||IsBox(K))&&Rounds(K))
         {
             const auto& S=Series(Family(K));
@@ -126,7 +150,7 @@ namespace FogStore
 bool FFogSpec::Valid(int32 K)const
 {
     using namespace FogStore;
-    if(K<0||K>=Kinds||Wear<0||Wear>Endurance(K)||Mod<0||Mod>2||Sight<0||Sight>2||!Front.Valid()||!Back.Valid())return false;
+    if(!ValidLayers(K,Layers)||K<0||K>=Kinds||Wear<0||Wear>Endurance(K)||Mod<0||Mod>2||Sight<0||Sight>2||!Front.Valid()||!Back.Valid())return false;
     if(Butt<0||Butt>2||Grip<0||Grip>2||Guard<0||Guard>2)return false;
     if((HasFittings()||Sight)&&(!IsGear(K)||SlotOf(K)!=Primary))return false;
     return !Loaded()||(IsGear(K)&&SlotOf(K)==Vest);
@@ -143,6 +167,7 @@ float FFogSpec::MassDelta()const
 FString FFogSpec::Digest()const
 {
     auto Base=FString::Printf(TEXT("|%d,%d,%d,%d,%d,%d"),Wear,Mod,Front.Rank,Front.Wear,Back.Rank,Back.Wear);
+    if(Layers)Base+=FString::Printf(TEXT(",m%d"),Layers);
     if(Sight)Base+=FString::Printf(TEXT(",s%d"),Sight);
     if(ExtraCode())Base+=FString::Printf(TEXT(",x%d"),ExtraCode());
     return Base;

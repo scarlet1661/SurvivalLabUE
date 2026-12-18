@@ -163,6 +163,7 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
                     auto* Run=PC->Fog();
                     if(!Run||!Run->bReady||!Run->Player().Worn.Pouches.IsValidIndex(B.Index))return true;
                     DragKind=Run->Player().Worn.Pouches[B.Index];
+                    DragSpec=FFogSpec::Magazine(Run->Player().Worn.LayersAt(B.Index));
                     PC->PickRow(DragKind);
                     if(PC->Runner())PC->Runner()->ItemCue(DragKind);
                     PC->bItemInfo=false;

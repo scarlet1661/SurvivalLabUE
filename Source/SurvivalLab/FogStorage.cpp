@@ -82,14 +82,13 @@ namespace FogStore
         if(IsGear(Id))return OutfitModel(SlotOf(Id),GradeOf(Id));
         if(IsPart(Id))return 43+Id-Parts;
         if(IsFitting(Id))return 83+Id-Fittings;
-        if(IsWide(Id))return 91+Family(Id);
+        if(IsMag(Id))return IsWide(Id)?91:22;
         if(IsCast(Id))return 108+Id-Wake;
         if(IsCare(Id))return Product(Id).Model;
         if(IsSidearm(Id))return 94+Id-Sidearms;
         if(IsLens(Id))return 63+Id-Lenses;
         if(IsPlate(Id))return 49+Id-Plates;
         if(IsAlternate(Id))return 58+2*(Family(Id)-1)+int(IsBox(Id));
-        if(IsMag(Id))return 22;
         if(IsBox(Id))return 23;
         return Id==Belt?22:Id==Echo?7:Id==Mail?15:-1;
     }
@@ -123,8 +122,7 @@ namespace FogStore
             static const TCHAR* Models[]={TEXT("港勤插板"),TEXT("巡行插板"),TEXT("岩灰插板")};
             return Models[Id-Plates];
         }
-        if(IsMag(Id))return Rounds(Id)?FString::Printf(TEXT("%s匣  %d/%d"),Series(Family(Id)).Name,Rounds(Id),ClipSize(Id)):
-            IsWide(Id)?FString(TEXT("长匣  0/20")):FString(TEXT("空弹匣  0/12"));
+        if(IsMag(Id))return FString::Printf(TEXT("弹匣  %d/%d"),Rounds(Id),ClipSize(Id));
         if(IsBox(Id))return FString::Printf(TEXT("%s弹  × %d"),Series(Family(Id)).Name,Rounds(Id));
         return Id==Belt?TEXT("随身弹袋"):
             Id==Echo?TEXT("回声匣"):Id==Mail?TEXT("中转箱"):TEXT("");

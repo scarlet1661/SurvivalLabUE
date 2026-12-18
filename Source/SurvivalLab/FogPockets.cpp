@@ -2,9 +2,9 @@
 
 namespace
 {
-    FFogTile Vertical(int K,int Cell)
+    FFogTile Vertical(int K,int Cell,int Layers=0)
     {
-        return {K,Cell,FogStore::Shape(K).X>1};
+        return {K,Cell,FogStore::Shape(K).X>1,FFogSpec::Magazine(Layers)};
     }
     // Put small items into short pockets before splitting a free long pocket.
     // When a long pocket already holds a small item, use its remaining half first.
@@ -44,7 +44,7 @@ FFogGrid FFogEquipment::PocketGrid()const
     FFogGrid Grid(Width,Space);
     if(PocketCells.Num()==Pouches.Num())
     {
-        for(int I=0;I<Pouches.Num();++I)if(!Grid.Place(Vertical(Pouches[I],PocketCells[I])))break;
+        for(int I=0;I<Pouches.Num();++I)if(!Grid.Place(Vertical(Pouches[I],PocketCells[I],LayersAt(I))))break;
         if(Grid.Tiles.Num()==Pouches.Num())return Grid;
         Grid=FFogGrid(Width,Space);
     }
@@ -56,7 +56,7 @@ FFogGrid FFogEquipment::PocketGrid()const
     {
         const int K=Pouches[I];
         if(Area(K)!=Size)continue;
-        SlotsByItem[I]=Vertical(K,FreeCell(Grid,K));
+        SlotsByItem[I]=Vertical(K,FreeCell(Grid,K),LayersAt(I));
         if(!ensureMsgf(Grid.Place(SlotsByItem[I]),TEXT("Invalid pocket contents at %d for carrier %d"),I,Level))
             return FFogGrid(Width,Space);
     }
@@ -84,10 +84,10 @@ bool FFogEquipment::PocketFits(int32 K,int32 Cell,int32 From)const
         FogStore::Area(K)==FogStore::Area(Pouches[At]);
 }
 
-bool FFogEquipment::PutPocket(int32 K,int32 Cell)
+bool FFogEquipment::PutPocket(int32 K,int32 Cell,int32 Layers)
 {
     using namespace FogStore;
-    if(!PocketItem(K))return false;
+    if(!PocketItem(K)||!ValidLayers(K,Layers))return false;
     const auto Grid=PocketGrid();
     if(Grid.Tiles.Num()!=Pouches.Num())return false;
     if(Cell==INDEX_NONE)Cell=FreeCell(Grid,K);
@@ -95,6 +95,7 @@ bool FFogEquipment::PutPocket(int32 K,int32 Cell)
     PocketCells.Reset();
     for(const auto& T:Grid.Tiles)PocketCells.Add(T.Cell);
     PocketCells.Add(Cell);
+    PocketLayers.SetNumZeroed(Pouches.Num());PocketLayers.Add(Layers);
     Pouches.Add(K);
     return true;
 }
@@ -104,6 +105,7 @@ void FFogEquipment::RemovePocket(int32 Index)
     check(Pouches.IsValidIndex(Index));
     if(PocketCells.Num()==Pouches.Num())PocketCells.RemoveAt(Index);
     else PocketCells.Reset();
+    if(PocketLayers.IsValidIndex(Index))PocketLayers.RemoveAt(Index);
     Pouches.RemoveAt(Index);
 }
 
@@ -116,7 +118,7 @@ int32 FFogEquipment::ShiftPocket(int32 From,int32 Cell)
     const int At=Grid.At(Cell);
     if(At>=0)
     {
-        if(At!=From)Pouches.Swap(From,At);
+        if(At!=From){PocketLayers.SetNumZeroed(Pouches.Num());PocketLayers.Swap(From,At);Pouches.Swap(From,At);}
         return At;
     }
     PocketCells[From]=Cell;

@@ -96,11 +96,54 @@ void ARidgeController::StoresBench()
     {
         if(Stage==0&&!Test(V->SlotName(0).StartsWith(TEXT("Test_Fog_Stores_"))&&!V->bWriteBlocked,
                    TEXT("only isolated gear slots are accessible")))return;
+        const int MixedKey=Supply(2,4);
+        const FFogSpec OrderA=FFogSpec::Magazine(6),OrderB=FFogSpec::Magazine(3);
+        auto TwoOrders=[&]()
+        {
+            return L.Placed()&&L.Count(MixedKey)==2&&L.HasPiece(MixedKey,OrderA)&&L.HasPiece(MixedKey,OrderB)&&
+                FindPiece(L.Shelves,MixedKey,OrderA)>=0&&FindPiece(L.Shelves,MixedKey,OrderB)>=0;
+        };
+        auto MixedLedger=[&]()
+        {
+            auto Stock=L;
+            if(!Test(Stock.Deposit(Supply(1,2))&&Stock.Deposit(Supply(2,2,true))&&Stock.Deposit(MixedKey,OrderB)&&
+                !Stock.Deposit(MixedKey,FFogSpec::Magazine(27))&&!Stock.Deposit(Mag,OrderB)&&V->Commit(Stock),
+                TEXT("stock one plain shell, two impact rounds and one mixed shell, reject impossible orders")))return;
+            if(!Test(V->Refill(2)&&TwoOrders()&&!L.Count(Supply(2,2,true))&&L.Count(Full)==2,
+                TEXT("bulk loading adds two impact rounds to penetrators and leaves the other mixed shell untouched")))return;
+            const int Index=FindPiece(L.Shelves,MixedKey,OrderA);
+            if(!Test(V->AddSupply(MixedKey,Index)&&Q.Pouches.Num()==1&&Q.LayersAt(0)==6&&
+                L.Wearing.Pockets.Num()==1&&L.Wearing.Pockets[0].State==OrderA&&FindPiece(L.Shelves,MixedKey,OrderB)>=0,
+                TEXT("choose the mixed shell by state and slot rather than the first magazine of equal count")))return;
+            const auto SelectedShell=Q.PocketGrid().Tiles[0];
+            const int Before=L.Revision;
+            if(!Test(V->ChangeAmmo(SelectedShell,true,true)&&Q.Pouches[0]==Mag&&!Q.LayersAt(0)&&
+                !V->ChangeAmmo(SelectedShell,true,true)&&L.Revision==Before+1&&L.Count(Supply(1,2,true))==1&&
+                L.Count(Supply(2,2,true))==1&&L.Count(MixedKey)==1,
+                TEXT("unload mixed contents separately, reject duplicate request and preserve the second shell")))return;
+            if(!Test(V->ChangeAmmo(Q.PocketGrid().Tiles[0],true,false,1)&&Q.Pouches[0]==Supply(1,2)&&
+                V->ChangeAmmo(Q.PocketGrid().Tiles[0],true,false,2)&&Q.Pouches[0]==MixedKey&&Q.LayersAt(0)==6,
+                TEXT("manual choice of two packet types rebuilds the original worn sequence")))return;
+            const int Wallet=L.Credits;
+            if(!Test(Resale(MixedKey,OrderA)==58&&Resale(MixedKey,OrderB)==46&&
+                V->Trade(MixedKey,FindPiece(L.Shelves,MixedKey,OrderB))&&L.Credits==Wallet+46&&
+                L.Count(MixedKey)==1&&Q.LayersAt(0)==6&&L.Wearing.Pockets[0].State==OrderA&&
+                !V->Trade(MixedKey)&&L.Credits==Wallet+46,
+                TEXT("pay for actual rounds, sell the shelf twin only and reject the worn shell")))return;
+            auto Restock=L;
+            if(!Test(Restock.Deposit(MixedKey,OrderB)&&V->Commit(Restock),
+                TEXT("return a second mixed magazine before testing save and sort")))return;
+            auto Bare=Q;Bare.RemovePocket(0);
+            if(!Test(V->SetFit(Bare)&&V->Sort()&&TwoOrders()&&Q.Pouches.IsEmpty()&&L.Count(Full)==2,
+                TEXT("both mixed shells survive stow, sorting and rotated save slots")))return;
+            EndBench();
+        };
         if(FParse::Param(FCommandLine::Get(),TEXT("RidgeStoresRead")))
         {
             if(!Test(V->Slot>=0&&L.Placed()&&L.Expeditions==3&&L.Returns==2&&L.Count(Kind(Safe,3))==1&&
                 L.Count(Kind(Primary,3))==0&&L.Count(Kind(Pack,3))==0&&Q.Rank[Headset]==1&&!Q.Rank[Primary]&&!Q.Rank[Pack]&&L.Count(Kind(Headset,1))==1&&L.Count(1)==3&&L.Count(3)==1&&L.Count(Full)==2&&Q.Pouches.IsEmpty(),
                 TEXT("another process restores the exact owned set, safe and secured goods after loss and a loan return")))return;
+            if(!Test(TwoOrders(),TEXT("new process reads both mixed shells and their original different firing orders")))return;
             for(int I:{0,1})
             {
                 const auto* File=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(I),0));
@@ -310,7 +353,7 @@ void ARidgeController::StoresBench()
             if(!Test(L.Count(Kind(Headset,1))==1&&!L.Count(Kind(Primary,1))&&!L.Count(Kind(Pack,1))&&L.Count(Kind(Safe,3))==1&&
                 L.Count(1)>=3&&L.Expeditions==3&&L.Returns==2&&L.Count(Full)==2&&L.Count(Box-1)==1,
                 TEXT("loan returned without saleable copies; only actual loot survives")))return;
-            if(!Render){EndBench();return;}
+            if(!Render){MixedLedger();return;}
             V->Expected=L.Revision;V->Phase=9;ViewPage(EFogPage::Warehouse);Advance(850);return;
         }
         if(V->Phase==9)
@@ -398,7 +441,7 @@ void ARidgeController::StoresBench()
                 if(!Test(!Q.Pouches.Num()&&!L.Wearing.Pockets.Num()&&L.Revision==V->Expected+4&&
                     L.Count(Full)==2&&At(First,Full)&&RoundsInStore()==int(V->Sample.Z)&&L.Placed(),
                     TEXT("stow from quick menu and read back both shells exactly once")))return;
-                EndBench();return;
+                MixedLedger();return;
             }
             Advance();return;
         }

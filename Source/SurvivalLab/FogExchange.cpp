@@ -275,8 +275,9 @@ bool AFogRun::EquipFound(int32 NodeId,uint8 Requested)
             for(int I=0;C->FallenId<0&&I<C->Extras.Num();)
             {
                 const int K=C->Extras[I];
-                if(!FogStore::IsMag(K)||!ReadyAmmo(Me,K)){++I;continue;}
-                C->Extras.RemoveAt(I);
+                const auto State=C->PeekExtra(K);
+                if(!FogStore::IsMag(K)||!Me.Worn.PutPocket(K,INDEX_NONE,State.Layers)){++I;continue;}
+                C->RemoveExtra(K,&State);
                 if(!Me.bMagazine)LoadMag(Me);
             }
         }
@@ -526,14 +527,15 @@ void AFogRun::Drop(FFogRunner& Who)
     }
     for(const auto& T:Who.Layout)if(!T.State.Plain())C.ExtraDetails.Emplace(T.Kind,INDEX_NONE,false,T.State);
     Who.Layout.Reset();
-    if(Who.bMagazine&&!Who.bLoanMagazine)C.Extras.Add(Who.MountedSupply(FogStore::Primary));
+    if(Who.bMagazine&&!Who.bLoanMagazine)C.AddExtra(Who.MountedSupply(FogStore::Primary),FFogSpec::Magazine(Who.LoadedLayers));
     if(Who.Worn.Rank[FogStore::OtherPrimary]>0)
         C.AddExtra(FogStore::Kind(FogStore::Primary,Who.Worn.Rank[FogStore::OtherPrimary]),Who.Worn.Details[FogStore::OtherPrimary]);
-    if(Who.OtherMagazine>=0&&!Who.bOtherLoan)C.Extras.Add(Who.OtherMagazine);
-    Who.OtherMagazine=INDEX_NONE;Who.bOtherLoan=false;
+    if(Who.OtherMagazine>=0&&!Who.bOtherLoan)C.AddExtra(Who.OtherMagazine,FFogSpec::Magazine(Who.OtherLayers));
+    Who.OtherMagazine=INDEX_NONE;Who.LoadedLayers=Who.OtherLayers=0;Who.bOtherLoan=false;
     C.FallenRig=Who.Worn.Rank[FogStore::Rig];
     C.Rating.Pouches=MoveTemp(Who.Worn.Pouches);
     C.Rating.PocketCells=MoveTemp(Who.Worn.PocketCells);
+    C.Rating.PocketLayers=MoveTemp(Who.Worn.PocketLayers);
     if(C.Rating.PocketCells.Num()!=C.Rating.Pouches.Num())
     {
         const auto Pockets=C.FallenCarrier().PocketGrid();

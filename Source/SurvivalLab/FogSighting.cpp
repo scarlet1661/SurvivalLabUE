@@ -154,8 +154,9 @@ bool AFogRun::EnterSighting(ARidgeController* PC)
         const int Plan=V->Selected.PlannedMagazine(Mount);
         const int Capacity=FogStore::ClipSize(Plan);
         Cartridge=FogStore::Supply(FogStore::Family(Plan),Capacity,false,Capacity);
+        (Mount==FogStore::Primary?Trial.Fitted.MainLayers:Trial.Fitted.ReserveLayers)=0;
     }
-    Trial.Fitted.Pouches.Reset();Trial.Fitted.PocketCells.Reset();
+    Trial.Fitted.Pouches.Reset();Trial.Fitted.PocketCells.Reset();Trial.Fitted.PocketLayers.Reset();
     Trial.Fitted.PutPocket(Trial.Fitted.MainShell);
     Trial.Fitted.PutPocket(FogStore::Box);
     Run->SetUp(Run->Player(),Ch,false);
@@ -264,7 +265,7 @@ void AFogRun::SupplySighting()
     {
         const int Empty=W.Worn.Pouches.IndexOfByPredicate([](int K){return FogStore::IsMag(K)&&FogStore::Rounds(K)==0;});
         if(Empty<0){Notify(0,TEXT("快取已满"));return;}
-        W.Worn.Pouches[Empty]=Shell;
+        W.Worn.Pouches[Empty]=Shell;W.Worn.SetLayers(Empty,0);
     }
     UpdateCapacity(W);
     ApplyCargo(W);

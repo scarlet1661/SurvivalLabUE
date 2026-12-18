@@ -80,9 +80,16 @@ namespace
                 Area(K)==(Loose?1:2)&&FogStore::Model(K)>=0&&FogStore::Model(K)<UE_ARRAY_COUNT(Dispatch::Names)&&
                 (!Loose||!ShopCost(K)||ShopCost(K)>Resale(K));
         }
+        for(int N=0;N<=12;++N)for(int F=0;F<Families;++F)
+        {
+            const int K=Supply(F,N);
+            Values&=FogStore::Model(K)==FogStore::Model(Mag)&&MagazineStyle(K)==MagazineStyle(Mag)&&
+                FogStore::Label(K)==FogStore::Label(Supply(0,N))&&
+                (!N||!F||FogStore::Model(Supply(F,N,true))!=FogStore::Model(Box));
+        }
         Test(Keys.Num()==72&&Values&&ShopCost(Supply(2,12))==0&&ShopCost(Supply(1,12))==0&&
             ShopCost(Supply(2,12,true))==0&&ShopCost(Supply(1,12,true))==0&&
-            ShopCost(PlateKind(3))==0,TEXT("72 distinct inventory entries, no retail for top plate"));
+            ShopCost(PlateKind(3))==0,TEXT("one physical magazine at every fill level, ammunition boxes distinct, no retail for top plate"));
         for(int F=0;F<Families;++F)for(int A=1;A<=WideSize;++A)
         {
             const int K=Supply(F,A,false,WideSize);Keys.Add(K);
@@ -364,7 +371,7 @@ void ARidgeController::ServiceBench()
                 L.Revision==Before&&Fit.RifleStyle()==2,TEXT("a modified piece cannot be sold as a standard one")))return;
             if(!Done(!FogService::Submit(*V,ETask::Finish,Primary,2,-1,Before)&&L.Revision==Before&&L.Credits==6635,
                 TEXT("unchanged scheme cannot be billed twice")))return;
-            if(!Done(!V->Buy(Blue)&&!V->Buy(Supply(2,12,true))&&L.Revision==Before&&L.Count(Blue)==0,
+            if(!Done(!V->Buy(WideMag)&&!V->Buy(Blue)&&!V->Buy(Supply(2,12,true))&&L.Revision==Before&&L.Count(Blue)==0,
                 TEXT("special goods have no retail path, including a loose pack")))return;
             auto Recovered=L;
             if(!Done(Recovered.Deposit(Blue)&&Recovered.Deposit(Supply(2,12,true))&&V->Commit(Recovered),

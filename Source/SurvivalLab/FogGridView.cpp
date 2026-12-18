@@ -123,7 +123,7 @@ bool ARidgeHUD::PackDrag(ARidgeController* PC,FVector2D Point,bool Preview)
         Panel(Start.X,Start.Y,Dim.X*D,Dim.Y*D,FogStyle::Opacity(Ink,.46f));
         Type(Accept?TEXT("压弹"):TEXT("×"),Start.X,Start.Y+D*Dim.Y*.5,D*Dim.X,14,FogStyle::Ivory,FogStyle::Heavy,.5f);
     }
-    else if(!Accept)PC->Notice(Rounds(End.Kind)==ClipSize(End.Kind)?TEXT("弹匣已满。"):TEXT("弹种不同，无法混装。"));
+    else if(!Accept)PC->Notice(Rounds(End.Kind)==ClipSize(End.Kind)?TEXT("弹匣已满。"):TEXT("请把散弹放到未满弹匣上。"));
     else if(Run->BeginPacking(W,false,Index,Source,IntoBag,FromBag))PC->PickRow(INDEX_NONE);
     return true;
 }
@@ -208,7 +208,7 @@ void ARidgeHUD::ReleaseDrag(ARidgeController* PC,FVector2D Point)
         if(!W.bHasPack||BoardPage!=PC->Page||W.Layout!=Board.Tiles)return;
         const int Cell=DropAt(Point);
         if(Cell==INDEX_NONE)return;
-        const FFogTile Drop(SourceKind,Cell,bTurnTile);
+        const FFogTile Drop(SourceKind,Cell,bTurnTile,SourceSpec);
         if(Run->MoveReserve(SourceKind,Quick,INDEX_NONE,&Drop))PC->PickRow(0);
         return;
     }

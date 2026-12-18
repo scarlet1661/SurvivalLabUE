@@ -14,13 +14,13 @@ namespace
         return FVector(19.1-.018*Across*Across,Across,Rank==3?-4.9:-1.6);
     }
 
-    void Mount(FFogRunner& W,int KindId,bool Loan)
+    void Mount(FFogRunner& W,int KindId,bool Loan,int RoundOrder=0)
     {
         W.bMagazine=FogStore::IsMag(KindId);
         W.bLoanMagazine=W.bMagazine&&Loan;
         W.Charge=FogStore::Rounds(KindId);
         W.ActiveCapacity=FogStore::ClipSize(KindId);
-        W.LoadedType=FogStore::Family(KindId);
+        W.LoadedType=FogStore::Family(KindId);W.LoadedLayers=RoundOrder;
     }
 }
 
@@ -36,12 +36,13 @@ bool AFogRun::PrepareSwap(FFogRunner& W,int Index)
     if(!Reuse&&(!Grid.Tiles.IsValidIndex(Index)||!IsMag(Grid.Tiles[Index].Kind)))return false;
     auto& Pass=W.MagPass;
     Pass={};
-    Pass.Was=Old;
+    Pass.Was=Old;Pass.OldLayers=W.LoadedLayers;
     Pass.bLoan=W.bLoanMagazine;
     Pass.Take=Index;
     Pass.FromCell=Reuse?INDEX_NONE:Grid.Tiles[Index].Cell;
     Pass.Source=Reuse?Old:Grid.Tiles[Index].Kind;
-    Pass.Stock=Clothes.Pouches;
+    Pass.Stock=Clothes.Pouches;Pass.Layers=Clothes.PocketLayers;
+    Pass.NewLayers=Reuse?W.LoadedLayers:Clothes.LayersAt(Index);
     for(const auto& Tile:Grid.Tiles)Pass.Cells.Add(Tile.Cell);
     const int Rank=Clothes.Rank[Rig];
     if(IsMag(Old)&&!Pass.bLoan)
@@ -72,20 +73,24 @@ void AFogRun::RestoreSwap(FFogRunner& W)
         if(Pass.Take>=0)
         {
             const int Held=W.Activity==EFogActivity::PackRounds?W.Pressing.Mag.Kind:Pass.Source;
+            const int RoundOrder=W.Activity==EFogActivity::PackRounds?W.Pressing.Mag.State.Layers:Pass.NewLayers;
             if(Pass.KeepsOld())
             {
-                W.Worn.Pouches[Pass.Take]=Held;
+                W.Worn.Pouches[Pass.Take]=Held;W.Worn.SetLayers(Pass.Take,RoundOrder);
                 W.Worn.PocketCells[Pass.Take]=Pass.FromCell;
             }
             else
             {
+                W.Worn.PocketLayers.SetNumZeroed(W.Worn.Pouches.Num());
+                W.Worn.PocketLayers.Insert(RoundOrder,Pass.Take);
                 W.Worn.Pouches.Insert(Held,Pass.Take);
                 W.Worn.PocketCells.Insert(Pass.FromCell,Pass.Take);
             }
         }
     }
     else if(Pass.bInPouch)W.Worn.RemovePocket(W.Worn.Pouches.Num()-1);
-    Mount(W,Pass.Take<0?W.Pressing.Mag.Kind:Pass.Was,Pass.bLoan);
+    Mount(W,Pass.Take<0?W.Pressing.Mag.Kind:Pass.Was,Pass.bLoan,
+        Pass.Take<0?W.Pressing.Mag.State.Layers:Pass.OldLayers);
     if(Pass.Take<0&&W.Charge)W.CountView={};
     ApplyCargo(W);
 }
@@ -99,7 +104,8 @@ bool AFogRun::StepSwap(FFogRunner& W,float Phase)
     auto& Clothes=W.Worn;
     if(!Pass.bStored&&Phase>=.50f)
     {
-        if(W.MountedSupply(Primary)!=Pass.Was||Pass.Stock!=Clothes.Pouches)return false;
+        if(W.MountedSupply(Primary)!=Pass.Was||Pass.OldLayers!=W.LoadedLayers||
+            Pass.Stock!=Clothes.Pouches||Pass.Layers!=Clothes.PocketLayers)return false;
         const auto Grid=Clothes.PocketGrid();
         if(Grid.Tiles.Num()!=Pass.Cells.Num())return false;
         for(int I=0;I<Pass.Cells.Num();++I)if(Grid.Tiles[I].Cell!=Pass.Cells[I])return false;
@@ -108,7 +114,7 @@ bool AFogRun::StepSwap(FFogRunner& W,float Phase)
         // until the selected pocket is actually vacant. It adds no storage.
         if(Pass.KeepsOld()&&Pass.SpareCell>=0)
         {
-            if(!Clothes.PutPocket(Pass.Was,Pass.SpareCell))return false;
+            if(!Clothes.PutPocket(Pass.Was,Pass.SpareCell,Pass.OldLayers))return false;
             Pass.bInPouch=true;
         }
         Mount(W,INDEX_NONE,false);
@@ -119,7 +125,8 @@ bool AFogRun::StepSwap(FFogRunner& W,float Phase)
     if(!Pass.bDrawn&&Phase>=.62f)
     {
         if(Pass.Take>=0&&(!Clothes.Pouches.IsValidIndex(Pass.Take)||
-           Clothes.Pouches[Pass.Take]!=Pass.Source||Clothes.PocketCells[Pass.Take]!=Pass.FromCell))return false;
+           Clothes.Pouches[Pass.Take]!=Pass.Source||Clothes.LayersAt(Pass.Take)!=Pass.NewLayers||
+            Clothes.PocketCells[Pass.Take]!=Pass.FromCell))return false;
         // Occupancy is transferred to the hand here. The old shell either
         // stays where it was stowed or enters the newly vacated pocket.
         if(Pass.bInPouch)Clothes.RemovePocket(Clothes.Pouches.Num()-1);
@@ -127,7 +134,7 @@ bool AFogRun::StepSwap(FFogRunner& W,float Phase)
         {
             if(Pass.KeepsOld())
             {
-                Clothes.Pouches[Pass.Take]=Pass.Was;
+                Clothes.Pouches[Pass.Take]=Pass.Was;Clothes.SetLayers(Pass.Take,Pass.OldLayers);
                 Clothes.PocketCells[Pass.Take]=Pass.SpareCell<0?Pass.FromCell:Pass.SpareCell;
             }
             else Clothes.RemovePocket(Pass.Take);
@@ -140,7 +147,7 @@ bool AFogRun::StepSwap(FFogRunner& W,float Phase)
     {
         const int New=W.Activity==EFogActivity::PackRounds?W.Pressing.Mag.Kind:Pass.Source;
         if(!Pass.bDrawn||!IsMag(New)||Rounds(New)<1)return false;
-        Mount(W,New,false);
+        Mount(W,New,false,W.Activity==EFogActivity::PackRounds?W.Pressing.Mag.State.Layers:Pass.NewLayers);
         W.CountView={};
         Pass.bSeated=true;
         W.Body->Cue(TEXT("links"),.3f);

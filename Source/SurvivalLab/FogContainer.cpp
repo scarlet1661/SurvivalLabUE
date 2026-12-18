@@ -32,7 +32,7 @@ TArray<FFogTile> FFogCache::SearchList(const FFogGrid& Loose)const
     if(FallenId<0)return Items;
     for(int I=0;I<FogStore::Safe;++I)
         if(Rank(I))Items.Emplace(FogStore::Kind(I,Rank(I)),INDEX_NONE,false,Rating.Details[I]);
-    for(int I=0;I<Rating.Pouches.Num();++I)Items.Emplace(Rating.Pouches[I],FirstPocket-I);
+    for(int I=0;I<Rating.Pouches.Num();++I)Items.Emplace(Rating.Pouches[I],FirstPocket-I,false,FFogSpec::Magazine(Rating.LayersAt(I)));
     if(!bSearched&&!PendingFinds.IsEmpty())Items.RemoveAll([&](const FFogTile& T){return Conceals(T);});
     return Items;
 }
@@ -271,7 +271,7 @@ bool AFogRun::ReturnTile(int32 Id,const FFogTile& Destination,int32 BagTile,int3
     }
     if(QuickSlot>=0)
     {
-        if(!W.Worn.Pouches.IsValidIndex(QuickSlot)||W.Worn.Pouches[QuickSlot]!=K||!Destination.State.Plain())return false;
+        if(!W.Worn.Pouches.IsValidIndex(QuickSlot)||W.Worn.Pouches[QuickSlot]!=K||Destination.State!=FFogSpec::Magazine(W.Worn.LayersAt(QuickSlot)))return false;
         return ReleaseExtra(K,Id,QuickSlot,INDEX_NONE,&Destination);
     }
     if(!W.Layout.IsValidIndex(BagTile)||W.Layout[BagTile].Kind!=K||W.Layout[BagTile].State!=Destination.State)return false;
@@ -300,7 +300,7 @@ bool AFogRun::ToFallenPocket(int32 Id,int32 Cell,const FFogTile& Unit,int32 Sear
 {
     using namespace FogStore;
     if(!HasAuthority()||!bReady||R().bEnded||R().bAway||R().Runners.IsEmpty()||Cell<0||
-        int(Search>=0)+int(BagIndex>=0)+int(Ready>=0)!=1||!PocketItem(Unit.Kind)||!Unit.State.Plain())return false;
+        int(Search>=0)+int(BagIndex>=0)+int(Ready>=0)!=1||!PocketItem(Unit.Kind)||!Unit.State.Valid(Unit.Kind))return false;
     auto& W=Player();
     auto* Bin=R().Cache(Id);
     if(!Bin||Bin->FallenId<0||!Bin->bSearched||Bin->ClaimedBy>=0||!W.IsActive()||
@@ -310,7 +310,7 @@ bool AFogRun::ToFallenPocket(int32 Id,int32 Cell,const FFogTile& Unit,int32 Sear
     const int At=Trial.PocketAnchor(K,Cell);
     if(At<0)return false;
     const int From=Search>=0&&Unit.Cell<=FFogCache::FirstPocket?FFogCache::FirstPocket-Unit.Cell:INDEX_NONE;
-    if(From>=0?Trial.ShiftPocket(From,At)<0:!Trial.PutPocket(K,At))
+    if(From>=0?Trial.ShiftPocket(From,At)<0:!Trial.PutPocket(K,At,Unit.State.Layers))
     {Notify(0,TEXT("这个袋位放不下。"));return false;}
     if(Search>=0)
     {
@@ -330,11 +330,12 @@ bool AFogRun::ToFallenPocket(int32 Id,int32 Cell,const FFogTile& Unit,int32 Sear
     }
     else
     {
-        if(!W.Worn.Pouches.IsValidIndex(Ready)||W.Worn.Pouches[Ready]!=K)return false;
+        if(!W.Worn.Pouches.IsValidIndex(Ready)||W.Worn.Pouches[Ready]!=K||W.Worn.LayersAt(Ready)!=Unit.State.Layers)return false;
         W.Worn.RemovePocket(Ready);
     }
     Bin->Rating.Pouches=MoveTemp(Trial.Pouches);
     Bin->Rating.PocketCells=MoveTemp(Trial.PocketCells);
+    Bin->Rating.PocketLayers=MoveTemp(Trial.PocketLayers);
     if(Search<0)ApplyCargo(W);
     W.Body->ItemCue(K,true);
     return true;

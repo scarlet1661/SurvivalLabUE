@@ -39,7 +39,7 @@ void ARidgeController::AmmoBench()
     auto Seed=[&](TArray<int32> Items,TArray<int32> Cells)
     {
         W.Charge=0;W.bMagazine=true;W.bLoanMagazine=false;W.ActiveCapacity=12;
-        W.LoadedType=0;W.NextSupply=INDEX_NONE;W.CountView={};
+        W.LoadedType=0;W.LoadedLayers=0;Webbing.PocketLayers.Reset();W.NextSupply=INDEX_NONE;W.CountView={};
         W.Spares.Reset();Webbing.Pouches=MoveTemp(Items);Webbing.PocketCells=MoveTemp(Cells);
         Run->ApplyCargo(W);
         KitPeak=0;KitMin=999;
@@ -213,8 +213,9 @@ void ARidgeController::AmmoBench()
     if(Stage==5)
     {
         if(Packing&&Job.Done<3&&Elapsed<4.8f)return;
-        if(!Check(Packing&&Job.Goal==6&&Job.Done==3&&Job.Mag.Kind==Supply(2,3,false,WideSize)&&!W.bMagazine,
-            TEXT("partial extended shell will not mix two families")))return;
+        if(!Check(Packing&&Job.Goal==15&&Job.Done==3&&Job.Mag.Kind==Supply(2,3,false,WideSize)&&!W.bMagazine&&
+            !Job.Mag.State.Layers&&Job.Packets.Num()==2&&Job.Packets[0].Kind==Supply(2,3,true)&&Job.Packets[1].Kind==Supply(1,9,true),
+            TEXT("legacy shell can accept both families in order without spending the second packet early")))return;
         Tap(EKeys::F);
         if(!Check(W.Activity==EFogActivity::None&&Webbing.Pouches[0]==Supply(2,3,false,WideSize)&&Webbing.Pouches[1]==Supply(2,3,true)&&W.Bullets()==15,
             TEXT("interruption retains three loaded and three loose, without repeating the last step")))return;
@@ -544,7 +545,7 @@ void ARidgeController::AmmoBench()
     }
     using namespace FogProbe;
     auto* H=Cast<ARidgeHUD>(GetHUD());
-    if(Stage>=201&&Stage<=234)
+    if(Stage>=201&&Stage<=252)
     {
         using Action=EFogItemOp;
         const int Twin=Supply(1,6),Partial=Supply(1,10,true),Other=Supply(2,3,true);
@@ -588,6 +589,70 @@ void ARidgeController::AmmoBench()
             if(W.Activity==EFogActivity::Mend&&Elapsed<7.f)return;
             if(!Check(W.Activity==EFogActivity::None&&W.Condition.Sim.S.Water>50.&&
                 !W.BagPieces(Water)&&W.Charge==6,TEXT("drink actually resolves through field care, no extra shot or consumption")))return;
+            Seed({Supply(0,2),Supply(1,2),Supply(2,4,true),Supply(0,1,true)},{0,1,3,4});
+            W.Layout.Reset();Run->ApplyCargo(W);
+            bObserved=false;Tap(EKeys::Tab);Advance();return;
+        }
+        const int Mixed=Supply(2,4);
+        if(Stage==244)
+        {
+            if(Elapsed<.22)return;
+            const int Id=Run->R().Caches.Last().Serial;
+            const auto* Bin=Run->R().Cache(Id);
+            if(!Check(Bin&&Bin->PeekExtra(Mixed).Layers==6&&Run->Near(W)==Id&&
+                Run->CollectExtra(Id,Mixed,true)&&Webbing.Pouches.Last()==Mixed&&
+                Webbing.LayersAt(Webbing.Pouches.Num()-1)==6&&Webbing.LayersAt(0)==3,
+                TEXT("recover this exact mixed magazine from the ground into the rig, twin unchanged")))return;
+            SetControlRotation(FRotator::ZeroRotator);Ch->ResetCamera();
+            Tap(EKeys::Tab);
+            Run->Action(0,EFogActivity::Charge,Webbing.Pouches.Num()-1);
+            Advance();return;
+        }
+        if(Stage==245)
+        {
+            if(W.Activity==EFogActivity::Charge&&!W.MagPass.bDrawn&&Elapsed<4.)return;
+            if(!Check(W.Activity==EFogActivity::Charge&&W.MagPass.bDrawn&&!W.MagPass.bSeated&&
+                W.MagPass.NewLayers==6,TEXT("interrupt between drawing and seating the selected mixed magazine")))return;
+            Run->Abort(W);
+            const int J=Webbing.Pouches.Num()-1;
+            if(!Check(W.bMagazine&&!W.Charge&&!W.LoadedLayers&&Webbing.Pouches[J]==Mixed&&
+                Webbing.LayersAt(J)==6&&Webbing.LayersAt(0)==3,TEXT("cancel restores original mixed order and cell")))return;
+            Run->Action(0,EFogActivity::Charge,J);
+            Advance();return;
+        }
+        if(Stage==246)
+        {
+            if(W.Activity==EFogActivity::Charge&&Elapsed<4.)return;
+            if(!Check(W.Activity==EFogActivity::None&&W.Charge==4&&W.LoadedType==2&&W.LoadedLayers==6&&
+                Webbing.LayersAt(0)==3,TEXT("reload seats the selected twin with the original sequence")))return;
+            Advance();return;
+        }
+        if(Stage>=247&&Stage<=250)
+        {
+            if(Elapsed<.45f)return;
+            const int ShotNumber=Stage-247;
+            const int Expected[4]={2,2,1,1};
+            auto& S=Run->R();
+            const int Before=S.Sent;
+            Run->Pulse(0);
+            if(!Check(S.Sent==Before+1&&!S.Pulses.IsEmpty()&&S.Pulses.Last().Family==Expected[ShotNumber]&&
+                W.Charge==3-ShotNumber&&Webbing.LayersAt(0)==3&&
+                (ShotNumber<3?W.LoadedType==Expected[ShotNumber+1]:!W.LoadedLayers),
+                FString::Printf(TEXT("shot %d uses the next physical round and updates the chamber"),ShotNumber+1)))return;
+            if(ShotNumber==3)
+            {
+                if(!Check(Run->UnloadMag(W,0,INDEX_NONE),TEXT("start stripping the other mixed twin")))return;
+            }
+            Advance();return;
+        }
+        if(Stage==251)
+        {
+            if(Packing&&Elapsed<5.)return;
+            int Total[Families]={};
+            for(int K:Webbing.Pouches)if(IsBox(K))Total[Family(K)]+=Rounds(K);
+            for(int K:W.Spares)if(IsBox(K))Total[Family(K)]+=Rounds(K);
+            if(!Check(!Packing&&Webbing.Pouches[0]==Mag&&!Webbing.LayersAt(0)&&
+                Total[0]==3&&Total[1]==0&&Total[2]==2,TEXT("mixed twin returns separated rounds with no loss or conversion")))return;
             EndBench();return;
         }
         if(!H||H->Board.Tiles!=W.Layout||Page!=EFogPage::Inventory)
@@ -620,11 +685,76 @@ void ARidgeController::AmmoBench()
         auto Count=[&](int FamilyId)
         {
             int Total=0;
-            for(const auto& T:W.Layout)if((IsMag(T.Kind)||IsBox(T.Kind))&&Family(T.Kind)==FamilyId)Total+=Rounds(T.Kind);
-            for(int K:Webbing.Pouches)if((IsMag(K)||IsBox(K))&&Family(K)==FamilyId)Total+=Rounds(K);
+            auto ReadyTiles=Webbing.PocketGrid().Tiles;
+            for(const auto* Tiles:{&W.Layout,&ReadyTiles})
+                for(const auto& T:*Tiles)
+                    Total+=IsMag(T.Kind)?CountOf(T.Kind,T.State.Layers,FamilyId):
+                        IsBox(T.Kind)&&Family(T.Kind)==FamilyId?Rounds(T.Kind):0;
             return Total;
         };
         const int A=int(KitOrigin.X),B=int(KitOrigin.Y);
+        if(Stage==235)
+        {
+            if(!Check(Slot(EKeys::F7,1),TEXT("open the second partially filled magazine in the rig")))return;
+        }
+        if(Stage==236||Stage==241)
+        {
+            const int J=Menu.Lines.IndexOfByPredicate([](const auto& L){return L.Op==Action::Load&&L.AmmoType==2;});
+            const int Std=Menu.Lines.IndexOfByPredicate([](const auto& L){return L.Op==Action::Load&&L.AmmoType==0;});
+            if(!Check(J>=0&&Std>=0&&Fits()&&Menu.Index==(Stage==236?1:0),
+                TEXT("choose the actual packet type from two context actions on the target magazine")))return;
+            if(Stage==236){if(!Check(Choose(Action::Inspect),TEXT("inspect before mixing")))return;}
+            else if(!Check(Press(Menu.At+FVector2D(Menu.Width*.5,Menu.Top()+(J+.5)*Menu.Step)),TEXT("feed the first magazine")))return;
+        }
+        if(Stage==237)
+        {
+            const int J=Menu.Lines.IndexOfByPredicate([](const auto& L){return L.Op==Action::Load&&L.AmmoType==2;});
+            if(!Check(Menu.Expanded&&J>=0&&Press(Menu.At+FVector2D(Menu.Width*.5,Menu.Top()+(J+.5)*Menu.Step)),
+                TEXT("click the impact rounds instead of the first load option")))return;
+        }
+        if(Stage==238)
+        {
+            if(Packing&&Job.Done<2&&Elapsed<4.)return;
+            if(!Check(Packing&&Job.Done==2&&Webbing.Pouches[1]==Mixed&&Webbing.LayersAt(1)==6,
+                TEXT("exactly two impact rounds seated above two penetrators")))return;
+            Tap(EKeys::F);
+        }
+        if(Stage==239)
+        {
+            if(!Check(!Packing&&Count(0)==3&&Count(1)==2&&Count(2)==4,
+                FString::Printf(TEXT("interruption preserves each type std=%d pierce=%d heavy=%d"),
+                    Count(0),Count(1),Count(2)))||
+                !Check(Slot(EKeys::F7,1),TEXT("reopen the partial mixed magazine through its actual slot")))return;
+        }
+        if(Stage==240)
+        {
+            if(!bObserved)
+            {
+                if(!Check(Fits()&&Menu.Index==1&&Choose(Action::Inspect),TEXT("inspect the interrupted physical magazine")))return;
+                bObserved=true;return;
+            }
+            if(KitPeak<1.f&&!Check(Fits()&&Menu.Expanded&&Menu.Tile.State.Layers==6,TEXT("mixed round detail stays attached to the selected magazine")))return;
+            if(Elapsed<.25f)return;
+            if(KitPeak<1.f){Photo(TEXT("ammo-menu-mixed"));KitPeak=1.f;return;}
+            if(Menu.Open()){if(Elapsed>2.f){Check(false,TEXT("escape must dismiss the detail panel"));return;}Tap(EKeys::Escape);return;}
+            if(!Check(Slot(EKeys::F7,0),TEXT("target the other magazine")))return;
+        }
+        if(Stage==242)
+        {
+            if(Packing&&Elapsed<4.)return;
+            if(!Check(!Packing&&Webbing.Pouches[0]==Mixed&&Webbing.Pouches[1]==Mixed&&
+                Webbing.LayersAt(0)==3&&Webbing.LayersAt(1)==6&&Count(0)==3&&Count(1)==2&&Count(2)==4,
+                TEXT("two magazines share top and count but not lower layers")))return;
+            if(!Check(Run->ReorderReserve(0,1)==1&&Webbing.LayersAt(0)==6&&Webbing.LayersAt(1)==3&&
+                Run->MoveReserve(Mixed,0),TEXT("swap identical-looking magazines and move only the chosen one")))return;
+        }
+        if(Stage==243)
+        {
+            const int Idx=W.Layout.IndexOfByPredicate([&](const auto& T){return T.Kind==Mixed&&T.State.Layers==6;});
+            if(!Check(Idx>=0&&Webbing.LayersAt(0)==3&&Run->ReleaseExtra(Mixed,INDEX_NONE,INDEX_NONE,Idx),
+                TEXT("drop the mixed magazine at the operator's feet")))return;
+            SetControlRotation(FRotator(-78,0,0));Ch->ResetCamera();
+        }
         if(Stage==202)
         {
             int First=-1,Second=-1;
@@ -846,13 +976,16 @@ void ARidgeController::AmmoBench()
         if(!Check(bObserved&&!Packing&&W.Spares.Num()==3&&Webbing.Pouches[1]==Supply(1,3)&&
             H->Board.At(int(KitOrigin.Y))<0&&W.Layout.Contains(FFogTile(Trio,int(KitOrigin.X))),
             TEXT("selected packet vanished after three beats while its twin stayed in place")))return;
-        if(!Check(DragItem(Quick(3),Quick(1)),TEXT("try an incompatible packet in the same rig")))return;
+        if(!Check(DragItem(Quick(3),Quick(1)),TEXT("drag a different type onto a partially loaded magazine")))return;
         Advance(91);return;
     }
     if(Stage==91)
     {
-        if(!Check(W.Activity==EFogActivity::None&&Webbing.Pouches[1]==Supply(1,3)&&
-            Webbing.Pouches[2]==Supply(2,4,true),TEXT("incompatible packet will not replace contents")))return;
+        if(!Check(Packing&&Job.Mag.Cell==1&&Job.Goal==4&&Job.Done==0&&Job.Packets.Num()==1&&
+            Job.Packets[0].Kind==Supply(2,4,true),TEXT("mixed load starts from the selected packet in the same rig")))return;
+        Run->Abort(W);
+        if(!Check(W.Activity==EFogActivity::None&&Webbing.Pouches[1]==Supply(1,3)&&!Webbing.LayersAt(1)&&
+            Webbing.Pouches[2]==Supply(2,4,true),TEXT("interrupt before first seating preserves the two original stacks")))return;
         Advance(10);return;
     }
     if(Stage==10)

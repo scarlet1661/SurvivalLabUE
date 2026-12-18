@@ -100,6 +100,8 @@ struct FFogLoadout
     UPROPERTY(SaveGame) TArray<FFogTile> Pockets;
     UPROPERTY(SaveGame) int32 Hand=-2;
     UPROPERTY(SaveGame) int32 Back=-2;
+    UPROPERTY(SaveGame) int32 HandLayers=0;
+    UPROPERTY(SaveGame) int32 BackLayers=0;
     UPROPERTY(SaveGame) bool bSecondActive=false;
     int32 Count(int32 K)const;
     int32 Num()const{return Gear.Num()+Pockets.Num()+int32(Hand>=0)+int32(Back>=0);}
@@ -162,6 +164,7 @@ struct FFogLedger
     TArray<int32> Contents()const;
     int32 Waiting()const{return Total()-Shelves.Num()-Wearing.Num();}
     int32 OverflowKind()const;
+    FFogSpec OverflowPiece(int32 K)const;
     bool Placed()const;
     void Arrange(bool Sort=false);
     void GrantStock();
@@ -297,7 +300,8 @@ struct FFogMagPass
 {
     // Before stow this is a reservation. After draw Source is in hand and
     // cannot be taken from the rig a second time.
-    TArray<int32> Stock,Cells;
+    TArray<int32> Stock,Cells,Layers;
+    int32 OldLayers=0,NewLayers=0;
     int32 Was=-1,Source=-1,Take=-1,FromCell=-1,SpareCell=-1;
     bool bLoan=false,bStored=false,bInPouch=false,bDrawn=false,bSeated=false;
     bool KeepsOld()const{return Was>=0&&!bLoan;}
@@ -376,6 +380,7 @@ struct FFogRunner
     TArray<FFogSpec> Unissued;
     bool bMagazine=false,bLoanMagazine=false;
     int32 OtherMagazine=INDEX_NONE;
+    int32 LoadedLayers=0,OtherLayers=0;
     bool bOtherLoan=false;
     void SwapPrimaries();
     void LoadOther();
@@ -387,7 +392,7 @@ struct FFogRunner
     }
     uint32 AudioIndex=0;
     int32 ActiveCapacity=12,LoadedType=0,NextSupply=INDEX_NONE,MarkedTags=0;
-    int32 HandShell()const{return bMagazine?LoadedType+(ActiveCapacity==FogStore::WideSize?FogStore::Families:0):INDEX_NONE;}
+    int32 HandShell()const{return FogStore::MagazineStyle(MountedSupply(FogStore::Primary));}
     int32 CarrierLeft()const{return Worn.Shell(FogStore::Vest);}
     int32 SafetyMargin()const;
     int32 LastZone=0;
@@ -560,7 +565,8 @@ public:
     TArray<FFogTile> FitClaims;
     TArray<FFogTile> LockerItems()const;
     void RefreshClaims(int32 Preferred=INDEX_NONE);
-    bool ChangeAmmo(const FFogTile& Object,bool bFromPocket,bool bStrip);
+    bool ChangeAmmo(const FFogTile& Object,bool bFromPocket,bool bStrip,int32 Preferred=INDEX_NONE);
+    bool TransferRounds(const FFogTile* Object,bool bFromPocket,bool bStrip,int32 Preferred);
     bool ShiftStock(const FFogTile& Before,const FFogTile& After);
     bool ChooseSet();
     bool Buy(int32 K);

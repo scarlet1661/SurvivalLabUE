@@ -90,7 +90,10 @@ void ARidgeController::VisorBench()
                     Fit.PocketGrid().Tiles==L.Wearing.Pockets&&V->FitReady()&&!L.HasStored(Tool,Fit.Details[Primary])&&
                     !L.HasStored(SpareTool,SpareSpec)&&!L.HasStored(Full,{})&&!L.HasStored(Supply(0,11),{}),
                     TEXT("cold return keeps both mounted rifles, both full magazines and the partial in just one pocket")))return;
+                if(East&&!OK(Fit.MainLayers==2187&&Fit.ReserveLayers==2&&Fit.LayersAt(0)==1,
+                    TEXT("cold reopen distinguishes both full mixed magazines and the partial spare")))return;
                 auto Empty=Fit;
+                Empty.MainLayers=Empty.ReserveLayers=0;
                 Empty.MainShell=INDEX_NONE;
                 Empty.ReserveShell=WideMag;
                 const auto NoMagazineMass=Empty.Load();
@@ -294,11 +297,17 @@ void ARidgeController::VisorBench()
             !L.Count(Supply(0,11))&&!L.Wearing.Num(),TEXT("normal next deployment carries both magazines, sight change and spare once")))return;
         if(Stage==0)
         {
-            W.Charge=5;
+            if(East&&!OK(W.LoadedLayers==2187&&W.OtherLayers==2&&W.Worn.LayersAt(0)==1,
+                TEXT("enter again with the three distinct mixed stacks")))return;
+            int TestShell=W.MountedSupply(Primary);
+            for(int I=0;I<7;++I)
+                if(!OK(Unseat(TestShell,W.LoadedLayers)==0,TEXT("spend one of the first seven standard rounds")))return;
+            W.Charge=Rounds(TestShell);W.LoadedType=Family(TestShell);
             Run->EndRound(EFogOutcome::Evacuated);Advance(1);return;
         }
         if(!OK(S.bSaved&&L.Returns==2&&V->Selected.MainShell==Supply(0,5)&&V->Selected.ReserveShell==Full&&
-            L.Count(Full)==1&&L.Count(Supply(0,5))==1,TEXT("a second extraction preserves partially spent rounds")))return;
+            L.Count(Full)==1&&L.Count(Supply(0,5))==1&&(!East||(V->Selected.MainLayers==1&&
+            V->Selected.ReserveLayers==2&&V->Selected.LayersAt(0)==1)),TEXT("a second extraction preserves partially spent rounds")))return;
         EndBench();return;
     }
     auto* Motion=Ch->GetCharacterMovement();
@@ -660,7 +669,17 @@ void ARidgeController::VisorBench()
             !FogService::InField(*Run,false,StoredView,Why,true)&&Why.Contains(TEXT("枪匠"))&&
             W.Spares==Spares&&W.Layout==FilledGrid.Tiles,
             TEXT("repeated direct exchange attempts leave all occupied cells unchanged")))return;
-        W=MoveTemp(Original);Run->ApplyCargo(W);
+        W=MoveTemp(Original);
+        if(East)
+        {
+            // Four penetrators followed by eight standard rounds. The other
+            // rifle and pocket have different underlying rounds at equal top.
+            W.LoadedLayers=2187; W.OtherLayers=2; W.Worn.SetLayers(0,1);
+            if(!OK(CountOf(W.MountedSupply(Primary),W.LoadedLayers,1)==4&&
+                CountOf(W.OtherMagazine,W.OtherLayers,2)==11&&CountOf(W.Worn.Pouches[0],W.Worn.LayersAt(0),1)==10,
+                TEXT("three physical magazine orders before evacuation")))return;
+        }
+        Run->ApplyCargo(W);
         Run->EndRound(EFogOutcome::Evacuated);Advance();return;
     }
     if(Stage==30)

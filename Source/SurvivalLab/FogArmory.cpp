@@ -27,6 +27,11 @@ int32 FFogLedger::OverflowKind()const
     for(const auto& T:Shelves)--Left[T.Kind];
     return Left.IndexOfByPredicate([](int32 V){return V>0;});
 }
+FFogSpec FFogLedger::OverflowPiece(int32 K)const
+{
+    const auto* Item=WaitingDetails.FindByPredicate([K](const auto& T){return T.Kind==K;});
+    return Item?Item->State:FFogSpec{};
+}
 bool FFogLedger::Placed()const
 {
     if(!Valid())return false;
@@ -115,8 +120,8 @@ bool UFogVoyage::Choose(int32 I,int32 Rank,int32 Tile)
     // Replacing a physical rifle returns its magazine to the locker.
     if(Next.Rank[I]!=Rank||Tile!=INDEX_NONE)
     {
-        if(I==Primary)Next.MainShell=FFogEquipment::AutoLoad;
-        if(I==OtherPrimary)Next.ReserveShell=FFogEquipment::AutoLoad;
+        if(I==Primary){Next.MainShell=FFogEquipment::AutoLoad;Next.MainLayers=0;}
+        if(I==OtherPrimary){Next.ReserveShell=FFogEquipment::AutoLoad;Next.ReserveLayers=0;}
     }
     if(I==Rig&&Next.Rank[I]!=Rank)Next.PocketCells.Reset();
     Next.Rank[I]=Rank;
@@ -148,8 +153,16 @@ bool UFogVoyage::AddSupply(int32 K,int32 Tile,int32 Cell)
     if(Tile>=0&&(!Ledger.Shelves.IsValidIndex(Tile)||Ledger.Shelves[Tile].Kind!=K||
         !LockerItems().Contains(Ledger.Shelves[Tile])))return false;
     if(Ledger.Count(K)<=Selected.Assigned(K)){Report=TEXT("这一规格的库存已全部选中。");return false;}
+    if(Tile<0)
+    {
+        const auto Available=LockerItems();
+        if(const auto* T=Available.FindByPredicate([K](const FFogTile& Piece){return Piece.Kind==K;}))
+            Tile=Ledger.Shelves.IndexOfByKey(*T);
+        else if(!Ledger.Returns)return false;
+    }
     auto Next=Selected;
-    if(!Next.PutPocket(K,Cell))
+    const auto State=Tile>=0?Ledger.Shelves[Tile].State:Ledger.PreferredPiece(K);
+    if(!Next.PutPocket(K,Cell,State.Layers))
     {Report=TEXT("快取空间不足，先装备更大的胸挂。");return false;}
     if(!SetFit(Next,Tile))return false;
     Report=TEXT("已选择  ")+Label(K);return true;
@@ -165,11 +178,22 @@ bool UFogVoyage::ChooseSet()
         if(Chosen.Rank[I])Chosen.Details[I]=Ledger.PreferredPiece(Kind(I,Chosen.Rank[I]));
     }
     const int Limit=RigCells(Chosen.Rank[Rig]);
+    TArray<FFogTile> Available=Ledger.Shelves;
+    Available.Append(Ledger.Wearing.Pockets);
+    if(IsMag(Ledger.Wearing.Hand))Available.Emplace(Ledger.Wearing.Hand,INDEX_NONE,false,FFogSpec::Magazine(Ledger.Wearing.HandLayers));
+    if(IsMag(Ledger.Wearing.Back))Available.Emplace(Ledger.Wearing.Back,INDEX_NONE,false,FFogSpec::Magazine(Ledger.Wearing.BackLayers));
+    Available.Append(Ledger.WaitingDetails);
     for(int Count=WideSize;Count>0;--Count)for(const int Capacity:{12,WideSize})for(int Type=0;Type<Families;++Type)
     {
+        if(Count>Capacity)continue;
         const int K=Supply(Type,Count,false,Capacity);
         for(int N=Ledger.Count(K);N>0&&Chosen.Used()+2<=Limit&&Chosen.Pouches.Num()<FMath::Min(2,DeepPockets(Chosen.Rank[Rig]));--N)
-            Chosen.Pouches.Add(K);
+        {
+            const int Index=Available.IndexOfByPredicate([K](const auto& T){return T.Kind==K;});
+            const int Layers=Index<0?0:Available[Index].State.Layers;
+            if(!Chosen.PutPocket(K,INDEX_NONE,Layers))break;
+            if(Index>=0)Available.RemoveAt(Index);
+        }
     }
     const int Wanted=Chosen.Pouches.IsEmpty()?0:Family(Chosen.Pouches[0]);
     bool Added=false;
@@ -177,7 +201,7 @@ bool UFogVoyage::ChooseSet()
     {
         const int K=Supply((Wanted+J)%Families,N,true);
         if(Ledger.Count(K)&&Chosen.Used()+1<=Limit)
-        {Chosen.Pouches.Add(K);Added=true;break;}
+        {Added=Chosen.PutPocket(K);if(Added)break;}
     }
     if(!SetFit(Chosen))return false;
     Report=Chosen.Empty()?TEXT("仓库中没有可用装备。"):TEXT("已选仓库配装，可逐件更换。");
@@ -208,7 +232,7 @@ bool UFogVoyage::Buy(int32 K)
     using namespace FogStore;
     Load();
     const int Cost=ShopCost(K);
-    if(Suspended()||Cost<=0)return false;
+    if(Suspended()||Cost<=0||IsWide(K))return false;
     if(Ledger.Credits<Cost){Report=TEXT("余额不足。出售库存或检查救济资格。");return false;}
     auto Next=Ledger;
     if(!Next.Deposit(K))return false;
@@ -262,21 +286,18 @@ bool UFogVoyage::Trade(int32 K,int32 Index)
     if(Index>=0&&(!Ledger.Shelves.IsValidIndex(Index)||Ledger.Shelves[Index].Kind!=K))return false;
     FFogSpec Spec;
     if(Index>=0)Spec=Ledger.Shelves[Index].State;
-    else if(IsGear(K)||IsPlate(K))
+    else if(IsGear(K)||IsPlate(K)||IsMag(K))
     {
-        Spec=Ledger.Count(K)==Ledger.Wearing.Count(K)?Ledger.PreferredPiece(K):BestPiece(Ledger.Shelves,K);
-        if(Ledger.OverflowKind()==K)
-        {
-            const int I=Ledger.WaitingDetails.IndexOfByPredicate([K](const auto& T){return T.Kind==K;});
-            Spec=I>=0?Ledger.WaitingDetails[I].State:FFogSpec{};
-        }
+        if(Ledger.OverflowKind()==K)Spec=Ledger.OverflowPiece(K);
+        else if(Ledger.Count(K)==Ledger.Wearing.Count(K))Spec=Ledger.PreferredPiece(K);
+        else Spec=BestPiece(LockerItems(),K);
     }
     if(Spec.Sight){Report=TEXT("请先由枪匠取下瞄具。");return false;}
     if(Spec.HasFittings()){Report=TEXT("请先由枪匠取下改件，再出售。");return false;}
     if(Spec.Loaded()){Report=TEXT("请先取下防弹衣中的插板。");return false;}
     if(Ledger.Count(K)==Ledger.Wearing.Count(K))
     {Report=TEXT("物品还在身上，请先卸回仓库。");return false;}
-    if(PocketItem(K)&&Selected.Assigned(K)>=Ledger.Count(K))
+    if(PocketItem(K)&&(Selected.Assigned(K)>=Ledger.Count(K)||(Index>=0&&FitClaims.Contains(Ledger.Shelves[Index]))))
     {Report=TEXT("弹药已选入配装，请先卸下。");return false;}
     auto Next=Ledger;
     if(Index>=0){Next.Shelves.RemoveAt(Index);--Next.Units(K);}
@@ -284,10 +305,15 @@ bool UFogVoyage::Trade(int32 K,int32 Index)
     if(IsGear(K)&&((Selected.Rank[SlotOf(K)]==GradeOf(K)&&!Next.HasPiece(K,Selected.Details[SlotOf(K)]))||
         (SlotOf(K)==Primary&&!Selected.OwnsPair(Next))))
     {Report=TEXT("这件装备已选入配装，请先卸下。");return false;}
-    Next.Credits+=Resale(K);
+    if(IsMag(K)&&Selected.Assigned(K)>0&&!Ledger.Returns)
+    {
+        auto Available=Next;
+        if(!Available.Dress(Selected)){Report=TEXT("此弹匣已配装，请先卸下。");return false;}
+    }
+    Next.Credits+=Resale(K,Spec);
     if(!Commit(Next))return false;
     if(K>=Device&&K<Gear&&Module==K-Device&&!Ledger.Count(K))Module=-1;
-    Report=FString::Printf(TEXT("已售出  %s    +%d CR"),*Label(K),Resale(K));return true;
+    Report=FString::Printf(TEXT("已售出  %s    +%d CR"),*Label(K),Resale(K,Spec));return true;
 }
 bool UFogVoyage::Sort()
 {
@@ -300,41 +326,5 @@ bool UFogVoyage::Refill(int32 Preferred)
 {
     using namespace FogStore;
     Load();if(Suspended()||Selected.Borrowed())return false;
-    auto Next=Ledger;
-    auto Out=Selected;auto& Plan=Out.Pouches;
-    Next.Unwear();
-    int Changed=0;
-    if(Preferred<INDEX_NONE||Preferred>=Families)return false;
-    for(int Type=0;Type<Families;++Type)
-    {
-        if(Preferred>=0&&Type!=Preferred)continue;
-        for(const int Capacity:{12,WideSize})for(int N=0;N<Capacity;++N)
-        {
-            const int M=Supply(Type,N,false,Capacity);
-            while(Next.Count(M)>0)
-            {
-                int Left=12;
-                while(Left>0&&!Next.Count(Supply(Type,Left,true)))--Left;
-                if(!Left)break;
-                const int B=Supply(Type,Left,true),Used=FMath::Min(Capacity-N,Left);
-                const int Refilled=Supply(Type,N+Used,false,Capacity),Rest=Supply(Type,Left-Used,true);
-                --Next.Units(M);++Next.Units(Refilled);--Next.Units(B);
-                if(Rest>=0)++Next.Units(Rest);
-                for(auto& T:Next.Shelves)if(T.Kind==M){T.Kind=Refilled;break;}
-                if(Rest>=0)for(auto& T:Next.Shelves)if(T.Kind==B){T.Kind=Rest;break;}
-                int I=Plan.IndexOfByKey(M);
-                if(Out.MainShell==M)Out.MainShell=Refilled;
-                else if(Out.ReserveShell==M)Out.ReserveShell=Refilled;
-                else if(I>=0)Plan[I]=Refilled;
-                I=Plan.IndexOfByKey(B);
-                if(I>=0){if(Rest<0)Out.RemovePocket(I);else Plan[I]=Rest;}
-                Changed+=Used;
-            }
-        }
-    }
-    if(!Changed){Report=TEXT("需要未满的弹匣和匹配的弹药。");return false;}
-    if(Ledger.Returns>0&&!Next.Dress(Out))return false;
-    if(!Commit(Next))return false;
-    Selected=MoveTemp(Out);RefreshClaims();
-    Report=FString::Printf(TEXT("仓库弹匣已补入 %d 发。"),Changed);return true;
+    return TransferRounds(nullptr,false,false,Preferred);
 }

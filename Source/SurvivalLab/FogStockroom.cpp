@@ -42,7 +42,7 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
     if(K>=0)
     {
         const auto Dim=FogStore::Shape(K,T&&T->bTurned);
-        const auto Spec=T?T->State:L.PreferredPiece(K);
+        const auto Spec=T?T->State:L.OverflowPiece(K);
         Model(FogService::CurrentModel(K,Spec),A+5,G+6,183);
         Type(FogStore::Label(K),A+204,G+39,345,28,Ivory,Heavy);
         Type(FString::Printf(TEXT("%d × %d 格     库存 %d 件"),Dim.X,Dim.Y,L.Count(K)),A+204,G+80,342,17,Paper);
@@ -61,7 +61,7 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
         else
         {
             Type(TEXT("回收价"),A+204,G+171,87,16,Ash);
-            Type(Credit(FogStore::Resale(K)),A+303,G+171,246,23,Warm,Dial,1);
+            Type(Credit(FogStore::Resale(K,Spec)),A+303,G+171,246,23,Warm,Dial,1);
         }
     }
     else Type(TEXT("暂无库存"),A+22,G+98,534,22,Ash,Body,.5f);

@@ -324,14 +324,21 @@ void AFogRun::Pulse(int32 Id)
         (1.44f-.0068f*Balance.Stability)+.75f*One+3.1f*float(Airborne)+
         1.38f*float(Body->Sprinting())+1.02f*Pose.Slide;
     const float Radius=FMath::Sqrt(FMath::Square(Deviation)+FMath::Square(Balance.MOA/120.f));
+    int Shell=Who.MountedSupply(FogStore::Primary);
+    int RoundOrder=Who.LoadedLayers;
+    const int Fired=FogStore::Unseat(Shell,RoundOrder);
+    if(Fired==INDEX_NONE)return;
     const FVector Forward=S.Random.VRandCone(Direction,FMath::DegreesToRadians(Radius)+Health.Spread());
     FFogPulse P;P.Source=Id;P.Travel=Forward*(100.f*Balance.Velocity);P.At=From;
-    P.Family=Who.LoadedType;P.Rating=Who.Worn.Rank[FogStore::Primary];P.Style=Who.Worn.RifleStyle();
+    P.Family=Fired;P.Rating=Who.Worn.Rank[FogStore::Primary];P.Style=Who.Worn.RifleStyle();
     S.Pulses.Add(P);
     const float Support=Brace*Instability*(1.f-.13f*Aim)*(1.f+1.58f*One+.38f*float(Airborne));
     Body->Recoil.Fire(Balance.Vertical,Balance.Horizontal,Balance.Stability,Support,Pose.HandSide,
         Body->Clock()-Body->LastFieldSend,Id*11+P.Rating*7);
-    --Who.Charge;Who.NextSignal=S.Elapsed+Balance.ShotInterval();
+    Who.LoadedLayers=RoundOrder;
+    Who.Charge=FogStore::Rounds(Shell);
+    Who.LoadedType=FogStore::Family(Shell);
+    Who.NextSignal=S.Elapsed+Balance.ShotInterval();
     if(Id==0){++S.Sent;Who.CountView.Fired(S.Elapsed);}
     Body->LastFieldSend=Body->Clock();
     FireSound(Who,From);
