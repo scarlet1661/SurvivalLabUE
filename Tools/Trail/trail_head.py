@@ -2,6 +2,7 @@
 Skull, facial planes, lids, lips and ears are authored in final centimetres.
 """
 from trail_fit import *
+from mathutils.bvhtree import BVHTree
 
 h='Head'
 skin_color='b78569'
@@ -26,6 +27,11 @@ nose=Profile([(155.35,0,.80),(155.75,.28,.84),(156.05,1.06,.86),(156.40,1.70,.98
 def mouth(y):
     a=abs(y)
     return 153.92-.06*gauss(y/.42)+.035*gauss((a-.62)/.4)-.16*(a/2.5)**3
+def lip_taper(a):return max(0,1-(a/2.5)**2)**.5
+def lip_top(y):
+    # Vermilion border of the upper lip, with a shallow bow.
+    a=abs(y)
+    return mouth(y)+lip_taper(a)*(.60+.09*gauss((a-.44)/.26)-.07*gauss(a/.16))
 def relief(y,z):
     a=abs(y)
     def bump(c,d,w,k):return gauss((a-c)/w)*gauss((z-d)/k)
@@ -42,15 +48,24 @@ def relief(y,z):
         x+=n*exp(-(a/w)**2.5)
     x+=1.16*bump(1.26,156.52,.50,.56)-.18*bump(1.98,156.75,.28,.66)
     # Dental arch, philtrum, both lips and the crease above the chin.
-    ml=mouth(y)
-    x+=.26*bump(0,154.2,2.5,1.5)+.05*bump(.40,155.02,.2,.5)-.07*bump(0,155.02,.22,.5)
-    full=max(0,1-(a/2.62)**2)
-    x+=.30*full*gauss((z-ml-.37+.05*gauss(a/.3))/.33)+.38*max(0,1-(a/2.3)**2)*gauss((z-ml+.48)/.42)
-    x-=.34*(.35+.65*full)*gauss((z-ml)/.13)*gauss(a/2.9)+.14*bump(2.75,153.85,.45,.5)
-    x-=.20*bump(0,152.45,1.7,.5)-.36*bump(0,151.0,1.35,.85)-.05*bump(.75,151.1,.5,.6)
+    ml=mouth(y);t=lip_taper(a);w=max(.35,t)
+    x+=.30*bump(0,154.2,2.5,1.5)+.06*bump(.40,155.02,.2,.5)-.09*bump(0,155.02,.22,.5)
+    # A rounded upper lip under a rolled border. The lower lip is fuller and
+    # throws its own shadow into the crease above the chin.
+    x+=.40*t*gauss((z-ml-.33*w)/(.30*w))+.06*t*gauss((z-lip_top(y))/.07)
+    x+=.50*t*gauss((z-ml+.43*w)/(.37*w))
+    x-=.30*(.35+.65*t)*gauss((z-ml)/.12)*gauss(a/2.9)+.16*bump(2.6,153.85,.40,.5)-.06*bump(3.0,153.9,.45,.7)
+    x-=.26*bump(0,152.5,1.8,.45)-.36*bump(0,151.0,1.35,.85)-.05*bump(.75,151.1,.5,.6)
     fold=1.78+.38*(156.7-z)
     x-=.07*gauss((a-fold)/.34)*smooth(153.2,154.4,z)*(1-smooth(156.2,157.1,z))
     return x
+def strain(p):
+    # Effort: lips pressed and rolled in, corners drawn back, chin pushed up.
+    x,y,z=p;a=abs(y);ml=mouth(y);t=lip_taper(a)
+    if z>156.3 or x<1:return Vector((0,0,0))
+    upper=t*gauss((z-ml-.36)/.34);lower=t*gauss((z-ml+.45)/.40)
+    corner=gauss((a-2.45)/.75)*gauss((z-ml)/.65);chin=gauss(a/1.5)*gauss((z-151.4)/.95)
+    return Vector((-.13*upper-.17*lower-.10*corner+.07*chin,copysign(.12*corner,y),-.03*upper+.07*lower+.09*chin))*smooth(1,4,x)
 def front(y,z):
     c,f,_,w,e=skull(z)
     return c+f*max(0,1-abs(y/w)**e)**(1/e)+relief(y,z)
@@ -71,7 +86,13 @@ def face(z,t):
     y=w*sin(t)
     if cos(t)>0:return breadth((front(y,z),y,z))
     return Vector((c+b*cos(t),y,z))
-def plane(y,z,lift=.04):return breadth((front(y,z)+lift,y,z))
+# Thin details never sink into the skin as tessellated at this level of detail:
+# in hollows, where the coarse skin stands proud of the ideal one, they ride on it.
+surface=None
+def onto(p,lift):
+    hit=surface.ray_cast(Vector((p.x+6,p.y,p.z)),Vector((-1,0,0)),12)[0] if surface else None
+    return Vector((max(p.x,hit.x+lift),p.y,p.z)) if hit else p
+def plane(y,z,lift=.04):return onto(breadth((front(y,z)+lift,y,z)),lift)
 def noise(x,y,z):
     return sin(x*8.7+y*3.2+z*9.4)*sin(11.1*y-7.3*z)
 def hue(p):
@@ -82,6 +103,9 @@ def hue(p):
     warm=.36*gauss((a-4.2)/1.9)*gauss((z-157.3)/1.5)+.42*gauss(a/1.35)*gauss((z-156.7)/1.1)
     col=grad(skin_color,'a9604a',.8*warm*ahead)
     col=grad(col,'c39a7b',.26*gauss(y/4.6)*gauss((z-164.6)/2.4)*ahead)
+    # Thinner, cooler skin under the eyes, and a faint blotch across the face.
+    col=grad(col,'7b5d50',.20*gauss((a-3.1)/1.25)*gauss((z-158.55)/.5)*smooth(3,6,x))
+    col=grad(col,'a5634f',.10*(.5+.5*sin(2.3*a+1.7*z+.6*x)*sin(1.9*z-2.9*a+1.3))*ahead)
     # Shaved beard and scalp shadow with broken, soft borders.
     ragged=.35*noise(x,y,z)
     beard=1-smooth(152.1+2.6*gauss((a-6.2)/1.5),155.3+.5*gauss(a/2.6)+1.2*gauss((a-6.2)/1.3),z+ragged)
@@ -90,9 +114,12 @@ def hue(p):
     col=grad(col,'8a6b55',.34*smooth(164.6-.10*a*a*smooth(0,3,x),168.4,z+ragged)*smooth(-9,5,x))
     # Socket shade and lids, then lips on the same skin.
     col=grad(col,'7c4c3c',.42*gauss((a-3.1)/1.7)*gauss((z-160.05)/.85)*smooth(2,5,x))
-    ml=mouth(y);lip=max(0,1-(a/2.5)**2)**.6
-    edge=gauss((z-ml-.26)/.36) if z>ml else gauss((z-ml+.32)/.42)
-    col=grad(col,'96584a',.78*edge*lip*smooth(4,6,x))
+    # Vermilion with a defined border. The upper lip faces down and reads darker.
+    ml=mouth(y);t=lip_taper(a);top=lip_top(y);lit=smooth(4,6,x)
+    upper=smooth(ml-.03,ml+.05,z)*(1-smooth(top-.06,top+.04,z))
+    lower=smooth(ml-.86*t-.12,ml-.86*t+.10,z)*(1-smooth(ml-.04,ml+.02,z))
+    col=grad(col,grad('8b4d41','9f5e4f',lower),.82*max(upper,lower)*min(1,1.6*t)*lit)
+    col=lum(col,1+.07*t*gauss((z-top-.07)/.07)*lit-.12*gauss((a-2.45)/.32)*gauss((z-ml)/.3)*lit)
     crease=gauss((a-1.78-.38*(156.7-z))/.16)*smooth(153.4,154.5,z)*(1-smooth(156.1,156.9,z))
     lines=sum(gauss((z-k-.05*cos(1.6*y)-.02*y*y)/.09) for k in (163.4,164.5))
     gain=1-.05*crease*ahead-.07*lines*gauss(y/3.6)*smooth(3,6,x)
@@ -109,8 +136,8 @@ def eye(s,detail=0):
     def ball(q,z):
         return 6.81+.5*(outer-inner)*q+(.5*(outer+inner)-6.81)*q*q-.40*(z-cz)**2*(1-q*q)
     def margin(q,v):
-        top=.36*max(0,1-abs(q+.06)**2.5)**.74 if abs(q+.06)<1 else 0
-        low=-.35*max(0,1-abs(q-.08)**2.2)**.85 if abs(q-.08)<1 else 0
+        top=.40*max(0,1-abs(q+.06)**2.5)**.74 if abs(q+.06)<1 else 0
+        low=-.39*max(0,1-abs(q-.08)**2.2)**.85 if abs(q-.08)<1 else 0
         return cz+.085*q+mix(low,top,v)
     def lid(u,v,lift=0.):
         q=2*u-1;z=margin(q,v)
@@ -130,14 +157,30 @@ def eye(s,detail=0):
     def iris(u,v,p):
         dy=abs(p.y)-cy+.02;dz=p.z-cz-.03
         d=hypot(dy,dz)
-        white=lum(grad('b9aea2','a8705f',.75*abs(2*u-1)**5),.97-.30*v**4-.10*(1-v)**4)
+        white=lum(grad('b9aea2','a8705f',.75*abs(2*u-1)**5),.95-.10*(1-v)**4)
         ring=grad('5f4a33','2a211b',smooth(.40,.57,d))
         ring=lum(ring,1.05-.45*smooth(-.1,.5,dz)+.14*sin(17*atan2(dz,dy)))
         ring=grad(ring,'0f0e0e',1-smooth(.205,.255,d))
-        return grad(ring,white,smooth(.555,.625,d))
-    aperture=skin_patch('Eye aperture',h,lid,cols,rows,skin_color,shell,s<0,iris)
+        # The upper lid and lashes shade the top of the eye.
+        return lum(grad(ring,white,smooth(.555,.625,d)),1-.32*smooth(.45,1,v)**1.6-.10*smooth(.85,1,v))
+    # The cornea stands a little proud of the white, over the iris.
+    def cornea(p):
+        return .045*(1-smooth(.25,.70,hypot(abs(p.y)-cy+.02,p.z-cz-.03)))
+    def globe(u,v):
+        p=lid(u,v);p.x+=cornea(p)
+        return p
+    aperture=skin_patch('Eye aperture',h,globe,cols,rows,skin_color,shell,s<0,iris)
     fold(aperture,lambda i,p:shut((i%(cols+1))/cols)+Vector((-.26,0,((i//(cols+1))/rows-.5)*.018)))
-    glint=oval('Eye glint',h,Vector((6.865,s*cy-.17,cz+.17)),(.018,.055,.055),'f5dac4',shell,9,6)
+    # Glance: the painted iris and its cornea travel across the opening, towards
+    # the character's left at +1. Corners and lid margins keep their places.
+    basis=aperture.data.shape_keys.key_blocks['Basis'].data
+    glance=aperture.shape_key_add(name='Glance',from_mix=False)
+    glance.value=0.
+    for i,k in enumerate(glance.data):
+        u=(i%(cols+1))/cols;v=(i//(cols+1))/rows
+        k.co=lid(u+s*.075*sin(pi*u),v)+Vector((cornea(basis[i].co),0,0))
+    gq,gz=-s*.17/1.47,cz+.17
+    glint=oval('Eye glint',h,Vector((max(6.865,ball(gq,gz)+.069),s*cy-.17,gz)),(.018,.055,.055),'f5dac4',shell,9,6)
     fold(glint,lambda i,p:p+Vector((-.74,0,-.28)))
     for v in (0,1):
         # The outer edge dissolves into the socket, so no almond outline shows.
@@ -228,8 +271,11 @@ def make(detail=0):
     # The first-person action camera sees the back of the head close up.
     # Loft the neck directly into the cranium. The rear profile meets the
     # occiput higher than the jaw; weights continue over the same rings.
-    throat=pattern([(138,-1.35,0,7.05,7.11),(144,-1.22,0,5.82,5.91),
-                    (147.3,-1.10,0,5.46,5.50),(149.6,-1.0,0,5.56,5.56),
+    # A working neck: 12.7 cm across at the collar line, flaring into the
+    # trapezius below it. Front to back, and just under the jaw where the headset
+    # chin strap runs, it keeps its old size. The rows from the jaw up are unchanged.
+    throat=pattern([(138,-1.35,0,7.4,7.9),(144,-1.22,0,5.82,6.35),
+                    (147.3,-1.10,0,5.46,5.65),(149.6,-1.0,0,5.56,5.56),
                     (153.2,-.95,0,6.48,5.90),(157,-1.2,0,7.5,6.5)],.97)
     def joined(z,t):
         if z>=157.2:return face(z,t)
@@ -253,8 +299,10 @@ def make(detail=0):
         return grad('986953',hue(p),smooth(146,157-6*smooth(.1,5.9,p.x),z))
     levels=seq(138,148.4,17)[:-1]+seq(148.4,151.8,26)[:-1]+seq(151.8,162.4,84)[:-1]+seq(162.4,167.,18)[:-1]+seq(167.,170.4,14)[:-1]+seq(170.4,171.44,9)
     if detail:
-        # Preserve the same cap and neck seam at every distance.
-        levels=levels[:-1:(2 if detail==1 else 3)]+levels[-1:]
+        # Preserve the same cap and neck seam at every distance. The lips keep
+        # their rows, so the mouth holds the same volume from near to far.
+        lips=[z for z in levels if 152.8<z<155.2][::detail]
+        levels=sorted(set(levels[:-1:(2 if detail==1 else 3)]+levels[-1:]+lips))
     face_obj=tube('Head and neck',weight,joined,levels,(176,88,56)[detail],skin_color,shell,tint=tint,finish=0)
     face_obj.shape_key_add(name='Basis')
     blink=face_obj.shape_key_add(name='Blink',from_mix=False)
@@ -263,13 +311,27 @@ def make(detail=0):
         x,y,z=vertex.co
         if x>3 and 157<z<163:
             vertex.co.z-=.095*gauss((abs(y)-3.2)/1.66)*gauss((z-161.)/.7)
+    # Both diagonals of every quad: details clear the skin whichever way the
+    # engine splits it, and the result is the same on the left and the right.
+    global surface
+    split=[t for p in face_obj.data.polygons for q in [tuple(p.vertices)] for t in
+           (((q[0],q[1],q[2]),(q[0],q[2],q[3]),(q[0],q[1],q[3]),(q[1],q[2],q[3])) if len(q)==4 else (q,))]
+    surface=BVHTree.FromPolygons([v.co.copy() for v in face_obj.data.vertices],split)
     for s in (-1,1):
         eye(s,detail)
         ear(s,detail)
+    # The parting line at each level's own density, on that level's skin.
     def mouth_line(u,v):
         y=4.7*(u-.5)
-        return plane(y,mouth(y)+.10*(v-.5)*sin(pi*u)**.5,.02)
-    skin_patch('Lip margin',h,mouth_line,48,4,'54302a',shell,False,lambda u,v,p:grad(hue(p),'54302a',.2+.8*sin(pi*u)**.6))
+        return plane(y,mouth(y)+(.10+.02*detail)*(v-.5)*sin(pi*u)**.5,.015)
+    line=skin_patch('Lip margin',h,mouth_line,(48,32,22)[detail],(4,2,2)[detail],'54302a',shell,False,lambda u,v,p:grad(hue(p),'5a332b',.15+.75*sin(pi*u)**.6))
+    # Every keyed head part carries Blink, as the joined mesh does.
+    line.shape_key_add(name='Basis');line.shape_key_add(name='Blink',from_mix=False).value=0.
+    for ob in (face_obj,line):
+        key=ob.shape_key_add(name='Strain',from_mix=False)
+        key.value=0.
+        for k in key.data:k.co+=strain(k.co)
+    surface=None
     # Field cloth repeats every 40 cm. On skin the same weave is taken down to
     # pore size, so neither viewer shows threads across the cheeks.
     for part in objects[first:]:

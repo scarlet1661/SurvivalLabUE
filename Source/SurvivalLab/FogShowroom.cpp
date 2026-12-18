@@ -682,7 +682,8 @@ bool ARidgeHUD::PrepareStand(ARidgeCharacter* Ch)
     if(Motion->bDisplay06)
     {
         Pose.PoseGloves(Stand);
-        Stand->SetMorphTarget(TEXT("Blink"),Ch->GetMesh()->GetMorphTarget(TEXT("Blink")));
+        for(const TCHAR* Key:{TEXT("Blink"),TEXT("Glance"),TEXT("Strain")})
+            Stand->SetMorphTarget(Key,Ch->GetMesh()->GetMorphTarget(Key));
     }
     Stand->TickAnimation(0.f,false);Stand->RefreshBoneTransforms();
     StandLayers.SetNum(Ch->Wearables.Num());

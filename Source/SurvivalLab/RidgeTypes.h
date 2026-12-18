@@ -180,6 +180,7 @@ struct FRidgePose
     static FVector MagazineHome(){return FVector(8.23,0,-1.75);}
     FVector MagazinePalm()const{return FVector(-6.4,-HandSide*3.7,-5.9);}
     void PoseGloves(class USkeletalMeshComponent* Body)const;
+    void PoseFace(class USkeletalMeshComponent* Body)const;
     // Driven by the timed game action, never by a second inventory or timer.
     float ReloadPhase=-1.f,DrawPhase=-1.f;
     float BoltPhase=-1.f;

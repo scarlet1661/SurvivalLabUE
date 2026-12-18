@@ -306,7 +306,7 @@ void ARidgeCharacter::TickFitting()
     Show.Stand=Pose.Stand+(StandTwist-Pose.Stand)*(1.f-FMath::Exp(-12.f*FMath::Clamp(Show.IdleTime-Pose.IdleTime,0.f,.1f)));
     Show.LinkRotation.Yaw+=.7f*Show.Stand;
     Pose=Show;
-    if(!IsSilver())Pose.PoseGloves(GetMesh());
+    if(!IsSilver()){Pose.PoseGloves(GetMesh());Pose.PoseFace(GetMesh());}
     GetMesh()->SetMorphTarget(TEXT("Blink"),Pose.BlinkWeight());
     GetMesh()->TickAnimation(0.f,false);
     GetMesh()->RefreshBoneTransforms();

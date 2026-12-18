@@ -18,6 +18,9 @@ def shell_field(p,z,t):
     f+=.37*cos(7*t+.15*z+.67*cos(t*2))+.15*sin(11*t-.3*z)+.08*sin(19*t-.27*z)
     f+=.54*gauss((z-132)/9)*sin(13*t-z*.13)
     p.x+=cos(t)*f*shut;p.y+=sin(t)*f*shut
+    # Rounder front corners of the chest where the upper arm swings past.
+    k=1.1*gauss((atan2(abs(sin(t)),cos(t))-.78)/.3)*smooth(123.,129.,z)*smooth(142.,137.,z)
+    p.x-=cos(t)*k;p.y-=sin(t)*k
     p.z+=(.48*sin(2*t+z*.16)+.31*cos(3*t-.61))*(1-smooth(98,112,z))
     return p
 coat=pattern([(94.88,-.93,0,10.43,15.55),(95.4,-.94,0,11.41,16.75),(97.6,-.79,0,11.67,16.8),
@@ -42,33 +45,40 @@ def shirt():
     for side in (-1,1):
         seam('Zip tape',trunk,coat,95.6,143.2,.053*side,.046*side,.06,moss,.21,46)
     # A double wall at the V opening gives the standing collar a real lining.
+    # The collar stands about 1.5 cm off the neck and rises from the throat to
+    # the nape, so the neck shows between the jaw and the band from every side
+    # and the yoke reads as a sloping trapezius out to the shoulder seam.
+    def collar_bind(p):return interp('Chest','Neck',smooth(140.5,146.5,p.z))
     for s in (-1,1):
         def neckpiece(u,v,pad=0):
             a=s*mix(.009+.339*v**1.35,pi+.008,u)
             # The front opening curves away from the underside of the chin.
-            z=mix(136.75+2.26*sin(a*.77)**2,146.35+2.38*sin(a*.69)**2+.7*v,v)
+            z=mix(136.75+2.26*sin(a*.77)**2,144.3+3.*smooth(.3,2.9,abs(a))+.7*v,v)
             a0=coat(min(z,143.6),a)
             off=.41*sin(2.5*a+v*6)+.25*cos(9*a+v*4)+.28*wave(z-144.5-.59*cos(3*a),.91)
-            edge=Vector((-.92+9.01*cos(a),9.85*sin(a),z))
+            edge=Vector((-1.+7.5*cos(a),7.5*sin(a),z))
             r=smooth(136.25,144,z)
             p=a0.lerp(edge,r)
             ease=.49+pad+.19*(1-v)+off*(.38+.62*smooth(.15,.59,v))
+            # Below the neckline the band tucks under the yoke instead of
+            # flickering through it.
+            ease-=1.1*(1-smooth(140.6,143.2,z))*smooth(.35,.9,abs(a))
             p.x+=cos(a)*ease;p.y+=sin(a)*ease
             return p
-        patch('Stand collar',neck,neckpiece,34,16,moss,reverse=s<0)
-        patch('Lining',neck,lambda u,v:neckpiece(u,v,-.48),22,8,shadow,reverse=s>0)
+        patch('Stand collar',collar_bind,neckpiece,34,16,moss,reverse=s<0)
+        patch('Lining',collar_bind,lambda u,v:neckpiece(u,v,-.48),22,8,shadow,reverse=s>0)
         for pad,sz,col in ((-.215,.296,olive),(.05,.095,web)):
-            cord('Bound neckband',neck,[neckpiece(u,1,pad) for u in seq(0,1,30)],sz,col)
-        cord('Collar topstitch',neck,[neckpiece(u,.932,.051) for u in seq(0,1,29)],.067,hemp)
-        cord('Zipper tape',neck,[neckpiece(0,v,-.01) for v in seq(0,1,16)],.247,shadow)
+            cord('Bound neckband',collar_bind,[neckpiece(u,1,pad) for u in seq(0,1,30)],sz,col)
+        cord('Collar topstitch',collar_bind,[neckpiece(u,.932,.051) for u in seq(0,1,29)],.067,hemp)
+        cord('Zipper tape',collar_bind,[neckpiece(0,v,-.01) for v in seq(0,1,16)],.247,shadow)
         for i in range(27):
             v=(.5+i)/27.
             a=neckpiece(0,v,.18)
-            cord('Zip tooth',neck,[a,a+Vector((.01,-s*.23,0))],.089,metal,hardware,5)
+            cord('Zip tooth',collar_bind,[a,a+Vector((.01,-s*.23,0))],.089,metal,hardware,5)
         if s>0:
             pos=neckpiece(0,.145,.2)
-            case('Runner',neck,pos,(.71,1.19,1.65),metal,.26,hardware)
-            longline('Zip pull',neck,[pos+Vector((.38,y,z)) for y,z in [(-.34,0),(-.32,-1.43),(-.14,-1.61),(.47,-1.48),(.26,-.48)]],.147,coal,hardware,6)
+            case('Runner',collar_bind,pos,(.71,1.19,1.65),metal,.26,hardware)
+            longline('Zip pull',collar_bind,[pos+Vector((.38,y,z)) for y,z in [(-.34,0),(-.32,-1.43),(-.14,-1.61),(.47,-1.48),(.26,-.48)]],.147,coal,hardware,6)
     wrap('Work belt','Pelvis',coat,102.06,4.04,.19,'4b4439',n=52,thick=.54,edge=True)
     for s in (-1,1):
         for t in (.56,1.24,2.36):
@@ -115,6 +125,11 @@ def sleeve(s,tag,poses=None):
         r*=1-.78*gauss((z-104.68)/2)-.72*gauss((z-125.14)/1.85)
         p.x+=cos(t)*r;p.y+=sin(t)*r
         p.z+=.24*sin(t+.4)*smooth(107,94,z)
+        # The inner wall below the shoulder lies inside the chest at rest.
+        # Kept narrow, it no longer sweeps out through the chest when the arm
+        # comes forward to the rifle.
+        k=3.6*max(0.,-sin(t))**1.5*smooth(118.,126.,z)*smooth(141.5,137.5,z)
+        p.x-=k*cos(t);p.y-=k*sin(t)
         return p
     p=pattern([(92,.31,21.88,3.42,3.53),(93.6,.01,21.81,4.04,3.94),
        (95.4,-.11,21.62,4.22,3.77),(97.5,.08,21.47,5.08,4.82),

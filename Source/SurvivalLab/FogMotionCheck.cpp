@@ -640,7 +640,7 @@ void ARidgeController::MotionBench()
         if(Subtest==0||Subtest==8||Subtest==9)
         {
             const auto* Body=ViewMesh->GetSkeletalMeshAsset();
-            for(const TCHAR* Key:{TEXT("Blink"),TEXT("Grip_L"),TEXT("Grip_R"),TEXT("Cup_L"),TEXT("Cup_R"),
+            for(const TCHAR* Key:{TEXT("Blink"),TEXT("Glance"),TEXT("Strain"),TEXT("Grip_L"),TEXT("Grip_R"),TEXT("Cup_L"),TEXT("Cup_R"),
                 TEXT("Gather_L"),TEXT("Gather_R"),TEXT("ThumbPress_L"),TEXT("ThumbPress_R"),TEXT("Cradle_L"),TEXT("Cradle_R")})
             {
                 const auto* Target=Body->FindMorphTarget(FName(Key));

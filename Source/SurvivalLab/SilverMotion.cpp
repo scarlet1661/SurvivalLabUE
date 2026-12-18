@@ -652,6 +652,19 @@ void FRidgePose::PoseGloves(USkeletalMeshComponent* Body)const
     Shape(RightHand,true,TEXT("Grip_R"),TEXT("Cup_R"),TEXT("Gather_R"),TEXT("ThumbPress_R"),TEXT("Cradle_R"));
 }
 
+void FRidgePose::PoseFace(USkeletalMeshComponent* Body)const
+{
+    // The eyes finish a glance before the head turns. Keep the gaze fixed
+    // during sight alignment, regardless of the ambient idle cycle.
+    const float T=FMath::Fmod(IdleTime,14.6f);
+    auto Glance=[T](float At,float Hold){return Ease((T-At)/.108f)-Ease((T-At-Hold)/.17f);};
+    const float Quiet=(1-Stride)*(1-Up)*(1-Airborne)*(1-Prone)*(1-Ease((FMath::Abs(LookYaw)+FMath::Abs(LookPitch))*.055f));
+    const float Shift=Quiet*(.31f*Glance(1.36f,.78f)-.42f*Glance(3.94f,1.12f)+.27f*Glance(9.54f,.94f));
+    const float Alert=1.f-Ease(FMath::Max(Focus,Faint));
+    Body->SetMorphTarget(TEXT("Glance"),Alert*FMath::Clamp(Shift-.0119f*LookYaw+.0072f*Pivot,-1.f,1.f));
+    Body->SetMorphTarget(TEXT("Strain"),.8f*Ease(FMath::Max3(Stride*Run,Ledge.Weight,TowGrip)+.5f*Landing)*(1.f-Faint));
+}
+
 void ARidgeCharacter::UpdatePose(float Dt)
 {
     PoseFrame=GFrameCounter;
@@ -862,7 +875,11 @@ void ARidgeCharacter::UpdatePose(float Dt)
     else P.UpAlpha=1;
     if(GetNetMode()!=NM_DedicatedServer&&(IrisSurface||(PatrolMesh&&BodyAsset==PatrolMesh)))
         GetMesh()->SetMorphTarget(TEXT("Blink"),P.BlinkWeight());
-    if(GetNetMode()!=NM_DedicatedServer&&PatrolMesh&&BodyAsset==PatrolMesh)P.PoseGloves(GetMesh());
+    if(GetNetMode()!=NM_DedicatedServer&&PatrolMesh&&BodyAsset==PatrolMesh)
+    {
+        P.PoseGloves(GetMesh());
+        P.PoseFace(GetMesh());
+    }
     if(IrisSurface && GetNetMode()!=NM_DedicatedServer)
     {
         const float T=FMath::Fmod(P.IdleTime,14.6f);
