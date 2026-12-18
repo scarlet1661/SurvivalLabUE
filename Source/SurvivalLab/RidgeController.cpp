@@ -560,7 +560,7 @@ void ARidgeController::TickActor(float Dt,ELevelTick Kind,FActorTickFunction& Fn
 {
     Super::TickActor(Dt,Kind,Fn);
     if(Kind==LEVELTICK_PauseTick&&IsLocalController()&&!bChangingWorld&&!InFog()&&
-        (Page==EFogPage::Depot||Page==EFogPage::Loadout))
+        (Page==EFogPage::Depot||Page==EFogPage::Loadout||Page==EFogPage::Warehouse))
     {
         if(auto* Ch=Runner())Ch->TickFitting();
         if(PlayerCameraManager)PlayerCameraManager->UpdateCamera(0.f);

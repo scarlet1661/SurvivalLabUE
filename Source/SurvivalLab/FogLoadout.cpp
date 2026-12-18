@@ -218,6 +218,53 @@ TArray<FFogTile> UFogVoyage::LockerItems()const
     return Visible;
 }
 
+bool UFogVoyage::StowQuick(int32 Index,const FFogTile& Drop)
+{
+    using namespace FogStore;
+    if(Suspended()||Selected.Borrowed()||!Selected.Pouches.IsValidIndex(Index)||
+        Selected.Pouches[Index]!=Drop.Kind||!(FFogSpec::Magazine(Selected.LayersAt(Index))==Drop.State))return false;
+    const auto Visible=LockerItems();
+    FFogGrid Screen(DepotWidth,Ledger.Capacity());
+    if(!Screen.Restore(Visible)||!Screen.Place(Drop))
+    {Report=TEXT("放不下，物品仍在快取区。");return false;}
+    auto Fit=Selected;Fit.RemovePocket(Index);
+    auto Next=Ledger;
+    if(Ledger.Returns)
+    {
+        if(!Next.Dress(Fit))return false;
+        if(!Drop.State.Plain())
+        {
+            const int Waiting=FindPiece(Next.WaitingDetails,Drop.Kind,Drop.State);
+            if(Waiting<0)return false;
+            Next.WaitingDetails.RemoveAt(Waiting);
+        }
+        Next.Shelves.Add(Drop);
+    }
+    else
+    {
+        // Before the first raid the kit is a reservation. Move its physical copy once.
+        TArray<FFogTile> Reserved=FitClaims;
+        const int Claim=FindPiece(Reserved,Drop.Kind,Drop.State);
+        if(Claim<0)return false;
+        Reserved.RemoveAt(Claim);
+        Next.Shelves=MoveTemp(Screen.Tiles);
+        Next.Shelves.Append(Reserved);
+    }
+    Next.Arrange();
+    if(Next.Waiting()>Ledger.Waiting()||!Next.Shelves.Contains(Drop))
+    {Report=TEXT("请留出存放装备的空格。");return false;}
+    if(!Commit(Next))return false;
+    Selected=Ledger.Returns?Ledger.Outfit():MoveTemp(Fit);
+    FitClaims.Remove(Drop);
+    RefreshClaims();
+    if(FitClaims.Contains(Drop))
+        for(const auto& T:Ledger.Shelves)
+            if(T.Kind==Drop.Kind&&T.State==Drop.State&&!FitClaims.Contains(T))
+            {FitClaims[FitClaims.IndexOfByKey(Drop)]=T;break;}
+    Report=TEXT("已收回仓库。");
+    return true;
+}
+
 bool UFogVoyage::ShiftStock(const FFogTile& Before,const FFogTile& After)
 {
     if(Suspended()||Before.Kind!=After.Kind||!(Before.State==After.State))return false;

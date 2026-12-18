@@ -279,7 +279,31 @@ bool UFogVoyage::Forge(int32 SlotId,int32 To)
     else if(Wear){Selected.Rank[Mount]=To;Selected.Details[Mount]=Spec;}
     Report=TEXT("升级成功    ")+Label(After);return true;
 }
-bool UFogVoyage::Trade(int32 K,int32 Index)
+int32 FFogLedger::SettleListings()
+{
+    int32 Payout=0;
+    for(const auto& T:Listings)Payout+=FogStore::ConsignValue(T.Kind,T.State);
+    Credits+=Payout;
+    Listings.Reset();
+    return Payout;
+}
+bool UFogVoyage::RecallListing(int32 Index,int32 Revision)
+{
+    Load();
+    if(Suspended()||Revision!=Ledger.Revision||!Ledger.Listings.IsValidIndex(Index))return false;
+    auto Next=Ledger;
+    const auto Item=Next.Listings[Index];
+    Next.Listings.RemoveAt(Index);
+    if(!Next.Deposit(Item.Kind,Item.State))return false;
+    Next.Arrange();
+    if(Next.Waiting()>Ledger.Waiting())Next.Arrange(true);
+    if(Next.Waiting()>Ledger.Waiting())
+    {Report=TEXT("仓库没有空位，寄售保留。");return false;}
+    if(!Commit(Next))return false;
+    Report=TEXT("已撤回寄售，物品回到仓库。");
+    return true;
+}
+bool UFogVoyage::Trade(int32 K,int32 Index,bool bList)
 {
     using namespace FogStore;
     Load();if(Suspended()||K<0||K>=Owned||!Ledger.Count(K))return false;
@@ -310,10 +334,18 @@ bool UFogVoyage::Trade(int32 K,int32 Index)
         auto Available=Next;
         if(!Available.Dress(Selected)){Report=TEXT("此弹匣已配装，请先卸下。");return false;}
     }
-    Next.Credits+=Resale(K,Spec);
+    if(Resale(K,Spec)<=0){Report=TEXT("此物品暂不收购。");return false;}
+    if(bList)
+    {
+        if(Next.Listings.Num()>=FFogLedger::ListingLimit){Report=TEXT("寄售位已满。");return false;}
+        Next.Listings.Emplace(K,INDEX_NONE,false,Spec);
+    }
+    else Next.Credits+=Resale(K,Spec);
     if(!Commit(Next))return false;
     if(K>=Device&&K<Gear&&Module==K-Device&&!Ledger.Count(K))Module=-1;
-    Report=FString::Printf(TEXT("已售出  %s    +%d CR"),*Label(K),Resale(K,Spec));return true;
+    Report=bList?FString::Printf(TEXT("已寄售  %s    行动结束后 +%d CR"),*Label(K),ConsignValue(K,Spec)):
+        FString::Printf(TEXT("已售出  %s    +%d CR"),*Label(K),Resale(K,Spec));
+    return true;
 }
 bool UFogVoyage::Sort()
 {

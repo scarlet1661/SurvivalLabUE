@@ -1,0 +1,250 @@
+#include "FogMarkers.h"
+#include "FogService.h"
+#include "RidgeController.h"
+#include "FogCareer.h"
+#include "FogWorkshop.h"
+#include "RidgeCharacter.h"
+
+void ARidgeController::SelectOffer(int32 Row)
+{
+    auto* V=Voyage();
+    if(Page!=EFogPage::Market||!V||V->Suspended())return;
+    const auto& L=V->Ledger;
+    bSelling=true;
+    OfferRevision=L.Revision;
+    OfferRow=INDEX_NONE;
+    if((L.Shelves.IsValidIndex(Row)&&V->LockerItems().Contains(L.Shelves[Row]))||
+        (Row==L.Shelves.Num()&&L.Waiting()))OfferRow=Row;
+    V->Report.Reset();
+}
+
+bool ARidgeController::MerchantKey(FKey K)
+{
+    auto* V=Voyage();
+    if(Page!=EFogPage::Market||!V||V->Suspended())return false;
+    const auto& L=V->Ledger;
+    if(K==EKeys::Y)
+    {
+        if(!L.Quantity()){V->Report=TEXT("没有可回收的原料。");return true;}
+        ViewPage(EFogPage::SellConfirm);
+        SaleRevision=L.Revision;
+        bConsigning=false;
+        return true;
+    }
+    if(K==EKeys::P)
+    {
+        if(V->Deliver()){OfferRevision=L.Revision;OfferRow=INDEX_NONE;}
+        return true;
+    }
+    if(!bSelling)return false;
+    if(K==EKeys::Up||K==EKeys::Down||K==EKeys::MouseScrollUp||K==EKeys::MouseScrollDown)
+    {
+        const bool Up=K==EKeys::Up||K==EKeys::MouseScrollUp;
+        const auto Items=V->LockerItems();
+        const int End=Items.Num()+int(L.Waiting()>0);
+        if(End)
+        {
+            const int Row=L.Shelves.IsValidIndex(OfferRow)?Items.IndexOfByKey(L.Shelves[OfferRow]):
+                OfferRow==L.Shelves.Num()?Items.Num():Up?0:End-1;
+            const int I=(Row+End+(Up?-1:1))%End;
+            SelectOffer(Items.IsValidIndex(I)?L.Shelves.IndexOfByKey(Items[I]):L.Shelves.Num());
+        }
+        return true;
+    }
+    if(K==EKeys::V||K==EKeys::X)return true;
+    if(K!=EKeys::Enter&&K!=EKeys::H)return false;
+    if(OfferRevision!=L.Revision)
+    {SelectOffer(INDEX_NONE);V->Report=TEXT("库存已变，请重新选择。");return true;}
+    const int Index=L.Shelves.IsValidIndex(OfferRow)?OfferRow:INDEX_NONE;
+    const int Id=Index>=0&&V->LockerItems().Contains(L.Shelves[Index])?L.Shelves[Index].Kind:
+        OfferRow==L.Shelves.Num()?L.OverflowKind():INDEX_NONE;
+    if(Id<0){V->Report=TEXT("从右侧仓库选择一件物品。");return true;}
+    const bool List=K==EKeys::H;
+    if(L.LastPart(Id))
+    {
+        ViewPage(EFogPage::SellConfirm);
+        SaleItem=Id;SaleRow=Index;SaleRevision=L.Revision;bConsigning=List;
+        return true;
+    }
+    if(V->Trade(Id,Index,List))
+    {
+        OfferRow=INDEX_NONE;OfferRevision=L.Revision;
+        SyncFitting();
+        if(Runner())Runner()->ItemCue(Id,true);
+    }
+    return true;
+}
+
+void ARidgeHUD::Market(ARidgeController* PC)
+{
+    using namespace FogStyle;
+    using namespace FogStore;
+    const auto* V=PC->Voyage();
+    const auto& L=V->Ledger;
+    const bool Selling=PC->bSelling;
+    const bool Medicine=IsCare(CounterProduct(PC->Choice));
+    const float X=Width*.5f-648,Y=(Height-768)*.5f;
+    constexpr float Cell=36,Span=DepotWidth*Cell;
+    const float Mid=X+391,Right=X+936;
+    constexpr float Center=514;
+    MarketStamp=L.Revision;
+    Panel(0,0,Width,Height,Opacity(FogBlack,.93f));
+    Wash(0,0,Width,Height,Opacity(SteelPlate,.22f),Ghost,true);
+    NavBar(PC,X,0,1296);
+    Panel(Mid-16,Y+92,1,648,Rule);
+    Panel(Right-16,Y+92,1,648,Rule);
+    Glyph(Icon::Freight,X,Y+96,24,Brass);
+    Type(Medicine?TEXT("医务补给"):TEXT("商人库存"),X+34,Y+108,170,23,Ivory,Heavy);
+    Box(X+221,Y+91,139,35,Medicine?TEXT("J    装备"):TEXT("J    医疗补给"),EKeys::J,Medicine);
+
+    // The merchant and the player's stock are separate hit lists. Neither is a drag board.
+    FFogGrid GoodsGrid(DepotWidth,DepotWidth*(Medicine?6:9));
+    if(Medicine)
+    {
+        for(int I=0;I<int(UE_ARRAY_COUNT(CounterGoods));++I)
+            verify(GoodsGrid.Place(FFogTile(CounterGoods[I],(I/4)*20+(I%4)*2+(I%4>=2?1:0))));
+    }
+    else
+    {
+        const int ItemIds[]={Kind(Primary,1),Kind(Primary,2),Kind(Primary,3),Kind(Pack,1),Kind(Vest,1),
+            Kind(Rig,1),Kind(Helmet,1),Kind(Headset,1),Kind(Mask,1),Kind(Safe,1),Full,FogStore::Box};
+        const int Cells[]={0,5,30,38,60,63,25,57,80,68,4,24};
+        for(int I=0;I<int(UE_ARRAY_COUNT(ItemIds));++I)
+            verify(GoodsGrid.Place(FFogTile(ItemIds[I],Cells[I])));
+    }
+    FFogGrid Stock(DepotWidth,L.Capacity());
+    if(!ensure(Stock.Restore(V->LockerItems())))return;
+    const bool ChooseSale=Selling&&PC->OfferRevision==L.Revision;
+    const bool Overflow=ChooseSale&&PC->OfferRow==L.Shelves.Num()&&L.Waiting();
+    const int Shelf=ChooseSale&&L.Shelves.IsValidIndex(PC->OfferRow)?
+        Stock.Tiles.IndexOfByKey(L.Shelves[PC->OfferRow]):INDEX_NONE;
+    const int Row=PC->Choice;
+    const int ProductId=Medicine?CounterProduct(Row):Row==Slots?Full:Row==Slots+1?FogStore::Box:
+        Kind(FMath::Clamp(Row,0,Slots-1),Row==Primary?FMath::Clamp(PC->CompareTier,1,3):1);
+    const int Catalog=Selling?INDEX_NONE:GoodsGrid.Tiles.IndexOfByPredicate([&](const auto& T){return T.Kind==ProductId;});
+    const FFogTile* Piece=Selling?(Stock.Tiles.IsValidIndex(Shelf)?&Stock.Tiles[Shelf]:nullptr):
+        GoodsGrid.Tiles.IsValidIndex(Catalog)?&GoodsGrid.Tiles[Catalog]:nullptr;
+    const int Id=Piece?Piece->Kind:Overflow?L.OverflowKind():INDEX_NONE;
+    auto Show=[&](const FFogGrid& G,float A,bool Personal,int Focus)
+    {
+        const float OriginY=Y+140;
+        DrawGrid(PC,G,A,OriginY,Cell,Focus,Personal?Steel:Brass,false);
+        for(int I=0;I<G.Tiles.Num();++I)
+        {
+            const auto& T=G.Tiles[I];
+            const auto D=Shape(T.Kind,T.bTurned);
+            const float U=A+Cell*(T.Cell%DepotWidth),B=OriginY+Cell*(T.Cell/DepotWidth);
+            const float W=Cell*D.X,H=Cell*D.Y;
+            if(Over(U,B,W,H))DrawTile(T,DepotWidth,A,OriginY,Cell,I==Focus,true,false);
+            const bool Gun=IsGear(T.Kind)&&SlotOf(T.Kind)==Primary;
+            const FKey Button=Personal?EKeys::F8:Gun?EKeys::F10:EKeys::F9;
+            const int Pick=Personal?L.Shelves.IndexOfByKey(T):Gun?GradeOf(T.Kind):Medicine?CounterRow(T.Kind):
+                IsGear(T.Kind)?SlotOf(T.Kind):IsMag(T.Kind)?Slots:Slots+1;
+            Buttons.Add({{U,B},{W,H},Button,Pick});
+        }
+    };
+    Show(GoodsGrid,X,false,Catalog);
+    Glyph(Icon::Crate,Right,Y+96,24,Steel);
+    Type(TEXT("我的仓库"),Right+34,Y+108,125,23,Ivory,Heavy);
+    if(L.Waiting())
+    {
+        Box(Right+143,Y+91,111,35,FString::Printf(TEXT("待入库 %d"),L.Waiting()),EKeys::F8,Overflow);
+        Buttons.Last().Index=L.Shelves.Num();
+    }
+    Type(FString::Printf(TEXT("%d / %d 格"),Stock.Used(),Stock.Capacity),Right+254,Y+109,106,16,Ash,Body,1);
+    Show(Stock,Right,true,Shelf);
+    Box(Right,Y+701,174,38,TEXT("Y   回收全部原料"),EKeys::Y);
+    Box(Right+182,Y+701,178,38,TEXT("E   前往整备"),EKeys::E);
+    const float OrderY=Y+484;
+    Panel(X,OrderY,Span,1,Rule);
+    Type(TEXT("本期收购"),X,OrderY+26,180,18,Paper,Heavy);
+    const int Ask=Fog::Requested(L);
+    Type(Credit(Fog::Offer(L)),X+184,OrderY+26,176,22,Warm,Dial,1);
+    Model(FogStore::Model(Ask),X,OrderY+46,48);
+    Type(FString::Printf(TEXT("%s   %d / 2"),Fog::Goods(Ask).Title,L.Stock[Ask]),X+54,OrderY+69,172,16,Ivory);
+    Box(X+228,OrderY+50,132,37,L.Delivery==L.Returns?TEXT("本期已交付"):TEXT("P    交付"),EKeys::P,L.Delivery!=L.Returns&&L.Stock[Ask]>=2);
+    Panel(X,OrderY+110,Span,1,Rule);
+    Type(TEXT("跳蚤市场"),X,OrderY+135,134,18,Paper,Heavy);
+    Type(TEXT("寄售   /   下次行动后到账"),X+120,OrderY+135,240,15,Ash,Body,1);
+    for(int I=0;I<FFogLedger::ListingLimit;++I)
+    {
+        const float A=X+I*122,T=OrderY+157;
+        Panel(A,T,116,98,Shade);
+        if(!L.Listings.IsValidIndex(I)){Type(TEXT("空位"),A,T+49,116,15,Ash,Body,.5f);continue;}
+        const auto& Offer=L.Listings[I];
+        TileModel(FogService::CurrentModel(Offer.Kind,Offer.State),A+5,T+5,106,39,false);
+        Type(Credit(ConsignValue(Offer.Kind,Offer.State)),A,T+55,116,16,Warm,Dial,.5f);
+        Box(A,T+69,116,29,TEXT("撤回"),EKeys::F11);
+        Buttons.Last().Index=I;
+    }
+    Type(Selling?TEXT("出售物品"):TEXT("选购"),Mid,Y+108,202,23,Ivory,Heavy);
+    Box(Mid+221,Y+91,133,35,TEXT("K   穿戴升级"),EKeys::K);
+    Box(Mid+362,Y+91,152,35,TEXT("L   枪匠与弹药"),EKeys::L);
+    const float U=Mid+16,F=Y+140;
+    Panel(Mid,F,Center,512,Shade);
+    Panel(Mid,F,Center,2,Selling?Steel:Brass);
+    if(Id>=0)
+    {
+        const auto Spec=Piece?Piece->State:L.OverflowPiece(Id);
+        const auto Dim=Shape(Id,Piece&&Piece->bTurned);
+        const int Price=Selling?Resale(Id,Spec):ShopCost(Id);
+        Type(FogStore::Label(Id),U,F+33,320,24,Ivory,Heavy);
+        Type(FString::Printf(TEXT("拥有  %d"),L.Count(Id)),U+322,F+33,160,17,Ash,Body,1);
+        Panel(U,F+60,482,1,Rule);
+        const int Art=FogService::CurrentModel(Id,Spec);
+        if(IsGear(Id)&&SlotOf(Id)==Primary)TileModel(Art,U+12,F+82,458,144,false);
+        else Model(Art,U+147,F+68,188);
+        Type(FString::Printf(TEXT("%d × %d 格"),Dim.X,Dim.Y),U,F+234,121,16,Paper);
+        Type(FString::Printf(TEXT("%.2f kg"),Mass(Id)+Spec.MassDelta()),U+355,F+234,127,16,Paper,Body,1);
+        FString Info=Status(Id,Spec);
+        if(IsGear(Id)&&SlotOf(Id)==Primary&&!Selling)Info=Readout(GradeOf(Id),Spec);
+        if(Info.IsEmpty()&&IsGear(Id))Info=Effect(SlotOf(Id),GradeOf(Id));
+        if(Info.IsEmpty())Info=FogWorks::Uses(Id);
+        Type(Info,U,F+278,482,17,Paper,Heavy,.5f);
+        Panel(U,F+301,482,1,Rule);
+        if(Selling)
+        {
+            const bool Can=Price>0&&!Spec.HasFittings()&&!Spec.Sight&&!Spec.Loaded();
+            const FString Hint=Spec.Loaded()?TEXT("请先取下插板"):Spec.HasFittings()||Spec.Sight?
+                TEXT("请先由枪匠取下瞄具和改件"):!Price?TEXT("此物品暂不收购"):
+                L.LastPart(Id)?TEXT("此件用于固定配方，出售前会再次确认。"):TEXT("回收立即到账，寄售在下一场正式行动后结算。");
+            Type(Hint,U,F+333,482,16,Can?Paper:Warm);
+            Type(TEXT("回收商"),U,F+388,228,16,Ash,Heavy);
+            Type(TEXT("跳蚤市场"),U+248,F+388,233,16,Ash,Heavy);
+            Box(U,F+411,233,62,FString(TEXT("Enter   回收  "))+Credit(Price),EKeys::Enter,Can);
+            const bool FullBoard=L.Listings.Num()>=FFogLedger::ListingLimit;
+            Box(U+248,F+411,234,62,FullBoard?FString(TEXT("寄售位已满")):
+                FString(TEXT("H   寄售  "))+Credit(ConsignValue(Id,Spec)),EKeys::H,Can&&!FullBoard);
+        }
+        else
+        {
+            if(Medicine)MedicineStock(PC,U,F);
+            else if(Row==Primary)
+            {
+                const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three};
+                for(int I=0;I<3;++I)
+                    Box(U+164*I,F+321,154,39,LexToString(I+1)+TEXT("   ")+GearLabel(Primary,I+1),Keys[I],GradeOf(Id)==I+1);
+            }
+            else
+                Type(IsMag(Id)?TEXT("装有标准弹，可在快取区右键更换弹种。"):IsBox(Id)?TEXT("散弹可压入任一未满弹匣。"):
+                    Row==Safe?TEXT("撤离失败仍保留。"):TEXT("购买后入库，在整备台穿戴。"),U,F+340,482,16,Moss);
+            if(!Medicine)
+            {
+                Type(TEXT("购后余额"),U,F+400,155,16,Ash);
+                Type(Credit(L.Credits-Price),U+172,F+400,309,19,L.Credits>=Price?Paper:Alert,Dial,1);
+            }
+            if(Price)ActionButton(Medicine?U+211:U,F+438,Medicine?271:482,51,TEXT("Enter   购买    ")+Credit(Price),EKeys::Enter);
+            else Type(TEXT("需在行动中带出"),U+211,F+463,271,17,Warm,Body,.5f);
+        }
+    }
+    else
+    {
+        Glyph(Icon::Wallet,Mid+224,F+139,66,Ash);
+        Type(TEXT("选择右侧仓库中的物品"),U,F+265,482,20,Paper,Heavy,.5f);
+        Type(TEXT("回收或寄售    /    选择左侧商品继续购买"),U,F+303,482,16,Ash,Body,.5f);
+    }
+    Type(!V->Report.IsEmpty()?V->Report:TEXT("左侧选购     /     右侧出售     /     Esc 返回"),Mid,Y+680,Center,16,V->Report.IsEmpty()?Ash:Warm,Body,.5f);
+    Box(Mid,Y+701,151,38,TEXT("N    制造"),EKeys::N);
+    Box(Mid+160,Y+701,173,38,TEXT("Tab    仓库"),EKeys::Tab);
+    Box(Mid+342,Y+701,172,38,TEXT("Esc    返回"),EKeys::Escape);
+}

@@ -19,9 +19,9 @@ void ARidgeHUD::Depot(ARidgeController* PC)
     if(PC->Page==EFogPage::LinePlan){LinePlan(PC);return;}
     const float X=Width*.5f-648,Y=(Height-768)*.5f;
     const bool Workshop=PC->Page==EFogPage::Workshop;
-    if(PC->Page==EFogPage::Warehouse){Stockroom(PC);return;}
-    if(PC->Page==EFogPage::Loadout){Outfit(PC);return;}
-    if(PC->Page==EFogPage::Market||PC->Page==EFogPage::Bench){Armory(PC);return;}
+    if(PC->AtFittingDesk()){Outfit(PC);return;}
+    if(PC->Page==EFogPage::Market){Market(PC);return;}
+    if(PC->Page==EFogPage::Bench){Armory(PC);return;}
     const bool Contract=PC->Page==EFogPage::Contracts;
     if(Workshop||Contract)
     {
@@ -167,11 +167,11 @@ void ARidgeHUD::Depot(ARidgeController* PC)
     }
     Glyph(Sale?Icon::Wallet:Icon::Alert,A+34,U+113,43,Warm);
     const auto SaleState=L.Shelves.IsValidIndex(PC->SaleRow)?L.Shelves[PC->SaleRow].State:L.OverflowPiece(PC->SaleItem);
-    Type(Single?FString::Printf(TEXT("出售 %s × 1    + %s"),*FogStore::Label(PC->SaleItem),*Credit(FogStore::Resale(PC->SaleItem,SaleState))):
+    Type(Single?FString::Printf(TEXT("%s %s × 1    %s+ %s"),PC->bConsigning?TEXT("寄售"):TEXT("出售"),*FogStore::Label(PC->SaleItem),PC->bConsigning?TEXT("行动后 "):TEXT(""),*Credit(PC->bConsigning?FogStore::ConsignValue(PC->SaleItem,SaleState):FogStore::Resale(PC->SaleItem,SaleState))):
         Sale?FString::Printf(TEXT("卖出全部 %d 件原料，预计收入 %s"),L.Quantity(),*Credit(L.Value())):
         Dormant?TEXT("退出会丢失尚未结算的暂存行动。"):TEXT("确认退出雾线撤离？"),A+97,U+136,606,21,Ivory,Heavy);
     Type(Protected?FString::Printf(TEXT("将动用「%s」所需材料，出售后需要重新收集。"),*FogWorks::Plan(L,L.Recipe).Name):
         Sale?TEXT("仅出售原料，保留加工件、组件与装备。"):TEXT("已结算的仓库与委托进度会保留。"),A+97,U+185,603,17,Ash);
     Box(A+34,U+238,265,53,TEXT("Esc  取消"),EKeys::Escape);
-    ActionButton(A+313,U+238,389,53,Single?TEXT("Enter  仍然出售"):Sale?TEXT("Enter  确认全部出售"):TEXT("Enter  确认退出"),EKeys::Enter);
+    ActionButton(A+313,U+238,389,53,Single?(PC->bConsigning?TEXT("Enter  仍然寄售"):TEXT("Enter  仍然出售")):Sale?TEXT("Enter  确认全部出售"):TEXT("Enter  确认退出"),EKeys::Enter);
 }

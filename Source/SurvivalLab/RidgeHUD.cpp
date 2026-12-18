@@ -103,6 +103,38 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
                 if(To.IsValid())PC->Hotkey(To);
                 return true;
             }
+            if(PC->Page==EFogPage::Market)
+            {
+                auto* V=PC->Voyage();
+                if(!V||V->Suspended())return true;
+                if(B.Key==EKeys::F8||B.Key==EKeys::F11)
+                {
+                    if(MarketStamp!=V->Ledger.Revision)
+                    {V->Report=TEXT("库存已变，请重新选择。");return true;}
+                    if(B.Key==EKeys::F8)PC->SelectOffer(B.Index);
+                    else if(V->RecallListing(B.Index,MarketStamp))
+                    {PC->OfferRow=INDEX_NONE;PC->OfferRevision=V->Ledger.Revision;}
+                    return true;
+                }
+                if(B.Key==EKeys::F10)
+                {
+                    PC->PickRow(FogStore::Primary);
+                    PC->CompareTier=B.Index;
+                    return true;
+                }
+            }
+            if(PC->AtFittingDesk()&&B.Key!=EKeys::F12)
+            {
+                const bool ShelfClick=B.P.X>=Width*.5f+287;
+                if(B.Key==EKeys::F9&&ShelfClick)
+                {
+                    PC->FocusFitting(true);
+                    PC->PickRow(B.Index);
+                    return true;
+                }
+                if(B.Key!=EKeys::Escape&&B.Key!=EKeys::E&&B.Key!=EKeys::Tab)
+                    PC->FocusFitting(ShelfClick);
+            }
             if(PC->Page==EFogPage::Health)
             {
                 if(B.Key==EKeys::F8){PC->BeginFitDrag(Point,FFogBodyState::Count+B.Index);return true;}
@@ -120,7 +152,7 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
                     Run->Track(0,B.Index,true);
                 return true;
             }
-            if((B.Key==EKeys::F12||B.bPin)&&(PC->Page==EFogPage::Depot||PC->Page==EFogPage::Loadout||PC->LiveKit()))
+            if((B.Key==EKeys::F12||B.bPin)&&(PC->Page==EFogPage::Depot||PC->Page==EFogPage::Loadout||PC->Page==EFogPage::Warehouse||PC->LiveKit()))
             {
                 PC->BeginFitDrag(Point,B.bPin?B.Index:INDEX_NONE);
                 return true;
@@ -158,7 +190,15 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
             }
             if(B.Key==EKeys::F7)
             {
-                if(PC->Page==EFogPage::Inventory||PC->Page==EFogPage::Transfer)
+                if(PC->AtFittingDesk())
+                {
+                    const auto& Fit=PC->Voyage()->Selected;
+                    if(!Fit.Pouches.IsValidIndex(B.Index)||Fit.Borrowed())return true;
+                    DragKind=Fit.Pouches[B.Index];DragSpec=FFogSpec::Magazine(Fit.LayersAt(B.Index));
+                    DragQuick=B.Index;GrabCell=FIntPoint::ZeroValue;bTurnTile=false;
+                    if(PC->Runner())PC->Runner()->ItemCue(DragKind);
+                }
+                else if(PC->Page==EFogPage::Inventory||PC->Page==EFogPage::Transfer)
                 {
                     auto* Run=PC->Fog();
                     if(!Run||!Run->bReady||!Run->Player().Worn.Pouches.IsValidIndex(B.Index))return true;
@@ -205,7 +245,7 @@ void ARidgeHUD::DrawHUD()
     if(!Ch||!Ch->Record())return;
     if(PendingDisplays.Num())FinishDisplays();
     if(!PC->bBag)LastSubject.Reset();
-    if(PC->Page!=EFogPage::Loadout&&PC->Page!=EFogPage::Depot&&!PC->LiveKit()){FitCode=-3;LiveSpan=0;}
+    if(PC->Page!=EFogPage::Loadout&&PC->Page!=EFogPage::Warehouse&&PC->Page!=EFogPage::Depot&&!PC->LiveKit()){FitCode=-3;LiveSpan=0;}
     Buttons.Reset();PocketSites.Reset();CellSide=QuickSide=QuickWidth=SafeSide=SearchSide=0;
     Scale=FMath::Max(.35f,FMath::Min(Canvas->SizeX/1366.f,Canvas->SizeY/768.f));
     Width=Canvas->SizeX/Scale;Height=Canvas->SizeY/Scale;

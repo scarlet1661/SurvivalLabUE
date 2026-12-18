@@ -182,6 +182,7 @@ FString FFogLedger::Key(int32 Version)const
     for(const auto& T:WaitingDetails)Text+=FString::Printf(TEXT("|%d"),T.Kind)+T.State.Digest();
     if(Version>=8)Text+=Cabin.Digest();
     if(Version>=9)Text+=Wearing.Digest();
+    for(const auto& T:Listings)Text+=FString::Printf(TEXT("|market:%d:"),T.Kind)+T.State.Digest();
     return FMD5::HashAnsiString(*Text);
 }
 int32& FFogLedger::Units(int32 K)

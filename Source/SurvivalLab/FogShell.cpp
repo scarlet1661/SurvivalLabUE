@@ -23,7 +23,7 @@ void ARidgeHUD::NavBar(ARidgeController* PC,float X,float Y,float W)
         {EFogPage::Depot,Icon::Compass,TEXT("整备"),TEXT(""),EKeys::Invalid},
         {EFogPage::Loadout,Icon::Kit,TEXT("配装"),TEXT("E"),EKeys::E},
         {EFogPage::Warehouse,Icon::Crate,TEXT("仓库"),TEXT("Tab"),EKeys::Tab},
-        {EFogPage::Market,Icon::Freight,TEXT("商店"),TEXT("B"),EKeys::B},
+        {EFogPage::Market,Icon::Freight,TEXT("市场"),TEXT("B"),EKeys::B},
         {EFogPage::Workshop,Icon::Bench,TEXT("工坊"),TEXT("R"),EKeys::R},
         {EFogPage::Contracts,Icon::File,TEXT("委托"),TEXT("Q"),EKeys::Q},
         {EFogPage::LinePlan,Icon::Route,TEXT("复线"),TEXT("M"),EKeys::M},

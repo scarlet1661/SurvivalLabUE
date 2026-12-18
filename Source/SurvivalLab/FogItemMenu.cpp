@@ -167,7 +167,7 @@ bool ARidgeHUD::OpenLockerMenu(ARidgeController* PC,FVector2D Point)
             M.Place=EPlace::Pocket;
             M.Tile=Fit.PocketGrid().Tiles[I];
         }
-        else if(PC->Page==EFogPage::Loadout&&Hit.Key==EKeys::F9&&FMath::IsWithin(I,0,WearSlots)&&Fit.Rank[I])
+        else if(Hit.P.X<BoardAt.X&&Hit.Key==EKeys::F9&&FMath::IsWithin(I,0,WearSlots)&&Fit.Rank[I])
         {
             M.Place=EPlace::Outfit;
             M.Tile=FFogTile(Kind(I,Fit.Rank[I]),I,false,Fit.Details[I]);
@@ -178,6 +178,7 @@ bool ARidgeHUD::OpenLockerMenu(ARidgeController* PC,FVector2D Point)
     if(!M.Open()||!ItemValid(*PC,M))return true;
     const int K=M.Tile.Kind;
     const bool Shelf=M.Place==EPlace::Locker,Ready=M.Place==EPlace::Pocket;
+    PC->FocusFitting(Shelf);
     auto Add=[&](EOp Op,EIcon Mark,const FString& Name,const FString& Tip=FString(),bool Valid=true)
     {M.Lines.Add({Op,Mark,Name,Tip,Valid});};
     Add(EOp::Inspect,EIcon::Eye,TEXT("查看详情"));

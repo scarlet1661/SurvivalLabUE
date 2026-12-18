@@ -16,7 +16,7 @@ void ARidgeHUD::ReturnBook(ARidgeController* PC,AFogRun* Run)
     const bool Job=Won&&Fog::Fulfilled(S.Contract,S.Chapter,W,S.Level,S.ExitUsed);
     const bool Forward=Won&&W.bMail&&S.Line.bVerified&&S.Line.bScheduled;
     const int Saved=Paid?(Won?W.Cargo.Num():W.SafeCount()):0;
-    const int Profit=S.Bonus-S.Paid;
+    const int Profit=S.Bonus-S.Paid+S.MarketIncome;
     const float X=(Width-1254)*.5f,Y=(Height-698)*.5f,A=X+31,B=X+629;
     const auto Accent=Won?Moss:W.Outcome==EFogOutcome::Abandoned?Warm:Alert;
     const FString Title=Won?TEXT("成功撤离"):W.Outcome==EFogOutcome::Expired?TEXT("行动超时"):
@@ -72,7 +72,9 @@ void ARidgeHUD::ReturnBook(ARidgeController* PC,AFogRun* Run)
     Line(1,FString(Fog::ContractInfo(S.Contract,S.Chapter).Name)+(Job?TEXT("    已完成"):S.Contract<0?TEXT(""):TEXT("    未完成")),S.TaskReward,Job?Moss:Ash);
     Line(2,Forward?TEXT("复线交件"):W.bMail&&S.Line.bVerified&&Won?TEXT("本地加单"):Won&&W.bMail?TEXT("提前交件"):TEXT("未交件"),S.Line.Credit,Fee?Warm:Ash);
     Line(3,S.Line.SpeedPay?TEXT("限时加奖"):TEXT("速递奖金"),S.Line.SpeedPay,S.Line.SpeedPay?Warm:Ash);
-    Line(4,TEXT("携行费"),-S.Paid,S.Paid?Warm:Ash);
+    if(S.MarketIncome)
+        Line(4,FString::Printf(TEXT("寄售 +%d   /   携行费 −%d"),S.MarketIncome,S.Paid),S.MarketIncome-S.Paid,Warm);
+    else Line(4,TEXT("携行费"),-S.Paid,S.Paid?Warm:Ash);
     Panel(A,Y+519,557,1,Rule);
     Type(!S.bSaved?PC->Voyage()->Report:S.bPractice?TEXT("演练结束，物资与收益均不计入仓库。"):
         S.Watch.bCopied&&Won?FString(FogWatch::Note(S.MapId))+

@@ -85,6 +85,10 @@ int32 FFogLedger::Quantity()const
 }
 bool FFogLedger::Valid()const
 {
+    if(Listings.Num()>ListingLimit)return false;
+    for(const auto& T:Listings)
+        if(T.Kind<0||T.Kind>=FogStore::Owned||T.Cell!=INDEX_NONE||T.bTurned||!T.State.Valid(T.Kind)||
+            T.State.Sight||T.State.HasFittings()||T.State.Loaded()||FogStore::Resale(T.Kind,T.State)<=0)return false;
     if(!Cabin.Valid(Expeditions)||!FogWatch::Valid(Journal,Recipe,Returns))return false;
     if(Revision<0||Revision>=MAX_int32-1||Credits<0||Credits>1000000000||Expeditions<0||Expeditions>10000000||
        Returns<0||Returns>Expeditions||LineRuns<0||LineRuns>Returns||Archive<0||Archive>Returns||Best<0||Best>2000000||
@@ -175,6 +179,7 @@ static UFogSave* ReadFogSlot(const FString& Path)
     auto* Data=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(Path,0));
     if(!Data||Data->Format<1||Data->Format>10)return nullptr;
     auto& L=Data->Ledger;
+    if(Data->Format<10&&!L.Listings.IsEmpty())return nullptr;
     if(Data->Format==10)return Data->Stamp==L.Key()&&L.Placed()?Data:nullptr;
     if(Data->Format<9)L.Wearing=FFogLoadout{};
     if(Data->Format>=8)

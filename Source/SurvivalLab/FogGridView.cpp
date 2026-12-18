@@ -61,8 +61,9 @@ bool ARidgeHUD::BeginDrag(ARidgeController* PC,FVector2D Point)
     const int Item=Board.At(Cell);
     if(!Board.Tiles.IsValidIndex(Item))return false;
     const auto& T=Board.Tiles[Item];
-    if(PC->Page==EFogPage::Warehouse)
+    if(PC->AtFittingDesk())
     {
+        PC->FocusFitting(true);
         auto* V=PC->Voyage();
         if(!V||V->Suspended()||V->LockerItems()!=Board.Tiles)return false;
         PC->PickRow(V->Ledger.Shelves.IndexOfByKey(T));
@@ -81,10 +82,12 @@ bool ARidgeHUD::BeginDrag(ARidgeController* PC,FVector2D Point)
 int32 ARidgeHUD::WearSlotAt(FVector2D Point,int32 Kind)const
 {
     using namespace FogStore;
-    if((BoardPage!=EFogPage::Inventory&&BoardPage!=EFogPage::Transfer)||!IsGear(Kind))return INDEX_NONE;
+    const bool Fitting=BoardPage==EFogPage::Warehouse||BoardPage==EFogPage::Loadout;
+    if((!Fitting&&BoardPage!=EFogPage::Inventory&&BoardPage!=EFogPage::Transfer)||!IsGear(Kind))return INDEX_NONE;
     for(const auto& B:Buttons)
     {
-        if(B.Key!=EKeys::BackSpace||!FMath::IsWithin(B.Index,0,WearSlots)||FamilySlot(B.Index)!=SlotOf(Kind))continue;
+        if(B.Key!=(Fitting?EKeys::F9:EKeys::BackSpace)||(Fitting&&B.P.X>=BoardAt.X)||
+            !FMath::IsWithin(B.Index,0,WearSlots)||FamilySlot(B.Index)!=SlotOf(Kind))continue;
         const auto D=Point-B.P;
         if(D.X>=0&&D.Y>=0&&D.X<B.Size.X&&D.Y<B.Size.Y)return B.Index;
     }
@@ -136,6 +139,68 @@ void ARidgeHUD::ReleaseDrag(ARidgeController* PC,FVector2D Point)
     const FFogSpec SourceSpec=DragSpec;
     CancelDrag();
     if(!PC)return;
+    if(PC->AtFittingDesk())
+    {
+        using namespace FogStore;
+        auto* V=PC->Voyage();
+        if(!V||V->Suspended()||PC->Page!=BoardPage||V->LockerItems()!=Board.Tiles)return;
+        const auto& Fit=V->Selected;
+        const int Pocket=PocketCellAt(Point);
+        if(Quick>=0)
+        {
+            if(PC->ReservePick!=Quick||!Fit.Pouches.IsValidIndex(Quick)||Fit.Pouches[Quick]!=SourceKind||
+                !(FFogSpec::Magazine(Fit.LayersAt(Quick))==SourceSpec))return;
+            if(Pocket>=0)
+            {
+                const int Cell=Fit.PocketAnchor(SourceKind,Pocket);
+                if(Cell>=0&&Fit.PocketGrid().At(Cell)==Quick)return;
+                auto Candidate=Fit;
+                const int Moved=Cell<0?INDEX_NONE:Candidate.ShiftPocket(Quick,Cell);
+                if(Moved<0){V->Report=TEXT("袋位不合适，已保留原位。");return;}
+                if(!V->SetFit(Candidate))return;
+                PC->ReservePick=Moved;
+            }
+            else
+            {
+                const int At=DropAt(Point);
+                if(At<0)return;
+                const FFogTile Drop(SourceKind,At,bTurnTile,SourceSpec);
+                if(!V->StowQuick(Quick,Drop))return;
+                PC->FocusFitting(true);
+                PC->Choice=V->Ledger.Shelves.IndexOfByKey(Drop);
+            }
+            PC->SyncFitting();
+            if(auto* Ch=PC->Runner())Ch->ItemCue(SourceKind,true);
+            return;
+        }
+        if(!Board.Tiles.IsValidIndex(Item))return;
+        const auto& Src=Board.Tiles[Item];
+        const int Row=V->Ledger.Shelves.IndexOfByKey(Src);
+        if(Row<0||PC->Choice!=Row)return;
+        if(Pocket>=0)
+        {
+            const int Anchor=Fit.PocketAnchor(Src.Kind,Pocket);
+            if(!PocketItem(Src.Kind)||Anchor<0||!Fit.PocketFits(Src.Kind,Anchor))
+            {V->Report=TEXT("袋位不合适，物品仍在仓库。");return;}
+            if(!V->AddSupply(Src.Kind,Row,Anchor))return;
+            PC->FocusFitting(false);PC->ReservePick=Fit.PocketGrid().At(Anchor);
+            PC->SyncFitting();
+            if(auto* Ch=PC->Runner())Ch->ItemCue(Src.Kind,true);
+            return;
+        }
+        const int Mount=WearSlotAt(Point,Src.Kind);
+        if(Mount>=0)
+        {
+            const int Before=Fit.Appearance();
+            if(!V->Choose(Mount,GradeOf(Src.Kind),Row))return;
+            PC->FocusFitting(false);PC->Choice=FamilySlot(Mount);
+            PC->bEditOther=Mount==OtherPrimary&&Fit.Rank[OtherPrimary]>0;
+            PC->SyncFitting();
+            if(auto* Ch=PC->Runner())Ch->GearCue(Before);
+            return;
+        }
+        if(DropAt(Point)<0)return;
+    }
     if(PC->Page==EFogPage::Inventory||(PC->Page==EFogPage::Transfer&&Wear>=0))
     {
         auto* Run=PC->Fog();
@@ -353,7 +418,8 @@ void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float
     if(Interactive&&(Grid.Tiles.IsValidIndex(DragIndex)||DragQuick!=INDEX_NONE||DragWear!=INDEX_NONE))
     {
         if(OverQuick(CursorPos)||PackDrag(PC,CursorPos,true))return;
-        FFogTile T(DragIndex==INDEX_NONE?DragKind:Grid.Tiles[DragIndex].Kind,DropAt(CursorPos),bTurnTile);
+        FFogTile T(DragIndex==INDEX_NONE?DragKind:Grid.Tiles[DragIndex].Kind,DropAt(CursorPos),bTurnTile,
+            DragIndex==INDEX_NONE?DragSpec:Grid.Tiles[DragIndex].State);
         const auto Dim=FogStore::Shape(T.Kind,T.bTurned);
         if(const int At=SafeCellAt(CursorPos);At!=INDEX_NONE)
         {

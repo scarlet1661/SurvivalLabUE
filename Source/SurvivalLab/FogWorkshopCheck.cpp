@@ -315,7 +315,14 @@ void ARidgeController::FabricationBench()
         case 3:
             if(!Check(Page==EFogPage::Warehouse&&Stashed(0),TEXT("locate spool in restored grid")))return;
             V->Expected=L.Revision;Advance();return;
-        case 4:Pic(TEXT("work-shelf"));Tap(EKeys::Enter);Advance();return;
+        case 4:
+            Pic(TEXT("work-shelf"));Tap(EKeys::Enter);
+            if(!Check(Page==EFogPage::Warehouse&&L.Stock[0]==3&&L.Revision==V->Expected,TEXT("materials cannot be sold from fitting")))return;
+            Tap(EKeys::B);Advance(401);return;
+        case 401:
+            if(!Check(Page==EFogPage::Market&&Input(EKeys::F8,L.Shelves.IndexOfByPredicate([](const auto& T){return T.Kind==0;})),
+                TEXT("click the real spool on the seller side of the market")))return;
+            Tap(EKeys::Enter);Advance(5);return;
         case 5:
             if(!Check(Page==EFogPage::SellConfirm&&SaleItem==0&&L.Revision==V->Expected,TEXT("selling needed spool requires review")))return;
             Pic(TEXT("part-guard"));Tap(EKeys::Escape);Tap(EKeys::Y);Advance();return;

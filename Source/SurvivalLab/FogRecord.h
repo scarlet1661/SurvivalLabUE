@@ -144,6 +144,9 @@ struct FFogLedger
     UPROPERTY(SaveGame) TArray<int32> Supplies;
     // Extra state for pieces still waiting for shelf space, never additional counts.
     UPROPERTY(SaveGame) TArray<FFogTile> WaitingDetails;
+    UPROPERTY(SaveGame) TArray<FFogTile> Listings;
+    static constexpr int32 ListingLimit=3;
+    int32 SettleListings();
     bool HasNote(int32 Bits)const{return (Journal&Bits)==Bits;}
     int32 Needed(int32 K)const;
     bool LastPart(int32 K)const;
@@ -515,6 +518,7 @@ struct FFogRound
     int32 CarryStress=0;
     int32 Seed=0,Level=0,Kit=0,Focus=0,Bonus=0,Paid=0,ExitUsed=-1,MapId=0;
     int32 Contract=-1,Chapter=0,Outfit=-1,TaskReward=0,TravelReward=0;
+    int32 MarketIncome=0;
     int32 Freight=0,SupplyWave=0,SupplySite=0,NextSite=0,CalledIn=0;
     bool bIntroduction=true;
     int32 RelayBy=-1,EchoBy=-1,Decoder=-1,Hits=0,Sent=0,Blocks=0,AIHits=0,AILoot=0,Actions=0,Escaped=0;
@@ -568,10 +572,12 @@ public:
     bool ChangeAmmo(const FFogTile& Object,bool bFromPocket,bool bStrip,int32 Preferred=INDEX_NONE);
     bool TransferRounds(const FFogTile* Object,bool bFromPocket,bool bStrip,int32 Preferred);
     bool ShiftStock(const FFogTile& Before,const FFogTile& After);
+    bool StowQuick(int32 Index,const FFogTile& Drop);
     bool ChooseSet();
     bool Buy(int32 K);
     bool Forge(int32 Slot,int32 To);
-    bool Trade(int32 K,int32 Index=INDEX_NONE);
+    bool Trade(int32 K,int32 Index=INDEX_NONE,bool bList=false);
+    bool RecallListing(int32 Index,int32 Revision);
     bool Sort();
     bool FitReady()const;
     bool SetFit(FFogEquipment Next,int32 Preferred=INDEX_NONE);

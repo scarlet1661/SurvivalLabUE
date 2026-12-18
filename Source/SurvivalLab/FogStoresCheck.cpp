@@ -197,7 +197,22 @@ void ARidgeController::StoresBench()
             }
             if(Stage==2)
             {
-                Pic(TEXT("kit-00-grid"));KeyPress(EKeys::B);
+                Pic(TEXT("kit-00-grid"));
+                if(Render)
+                {
+                    const auto* VestTile=H->Board.Tiles.FindByPredicate([](const auto& T){return T.Kind==Kind(Vest,1);});
+                    const auto* VestSlot=H->Buttons.FindByPredicate([](const auto& B){return B.Key==EKeys::F9&&B.Index==Vest&&!B.bPin;});
+                    if(!Test(VestTile&&VestSlot&&H->CellSide==36.f&&H->QuickSide==36.f&&H->FitSurface,
+                        TEXT("fitting body, quick pockets and locker use one screen and a 36-unit grid")))return;
+                    const auto Start=H->BoardAt+FVector2D(VestTile->Cell%10+.5,VestTile->Cell/10+.5)*H->CellSide;
+                    if(!Test(H->BeginDrag(this,Start),TEXT("grab real armor from locker")))return;
+                    H->ReleaseDrag(this,VestSlot->P+VestSlot->Size*.5);
+                    if(!Test(Q.Rank[Vest]==1&&L.Count(Kind(Vest,1))==1&&!V->LockerItems().Contains(*VestTile)&&
+                        L.Revision==1&&L.Credits==1800&&V->FitReady()&&V->SetFit({}),
+                        TEXT("wearing a starter piece hides one reserved tile and neither sells nor buys it")))return;
+                    SyncFitting();FocusFitting(true);Choice=0;
+                }
+                KeyPress(EKeys::B);
                 for(int I=0;I<4;++I)KeyPress(EKeys::Down);
                 KeyPress(EKeys::Enter);KeyPress(EKeys::Down);KeyPress(EKeys::Enter);KeyPress(EKeys::Down);KeyPress(EKeys::Enter);
                 Advance();return;
@@ -397,7 +412,8 @@ void ARidgeController::StoresBench()
                 Advance();return;
             }
             const int First=int(V->Sample.X),Second=int(V->Sample.Y);
-            if(!Test(RoundsInStore()==int(V->Sample.Z)&&At(First,Full)&&L.Placed(),TEXT("first twin and total ammunition unchanged")))return;
+            const int TotalRounds=RoundsInStore()+(L.Listings.Num()==1?Rounds(L.Listings[0].Kind):0);
+            if(!Test(TotalRounds==int(V->Sample.Z)&&At(First,Full)&&L.Placed(),TEXT("first twin and total ammunition unchanged")))return;
             // Slate dispatches each pointer event on the following input tick.
             if(Stage==851||Stage==853||Stage==855)
             {
@@ -441,6 +457,54 @@ void ARidgeController::StoresBench()
                 if(!Test(!Q.Pouches.Num()&&!L.Wearing.Pockets.Num()&&L.Revision==V->Expected+4&&
                     L.Count(Full)==2&&At(First,Full)&&RoundsInStore()==int(V->Sample.Z)&&L.Placed(),
                     TEXT("stow from quick menu and read back both shells exactly once")))return;
+                V->Expected=L.Revision;
+                const auto Stock=H->Board.Tiles.FindByPredicate([&](const auto& T){return T.Kind==Full&&T.Cell!=First;});
+                if(!Test(Stock&&H->PocketSites.Num()>=3&&FMath::IsNearlyEqual(H->CellSide,H->QuickSide),
+                    TEXT("both grids agree after a raid and still accept real pointer input")))return;
+                const auto Start=H->BoardAt+FVector2D(Stock->Cell%10+.5,Stock->Cell/10+.5)*H->CellSide;
+                if(!Test(H->BeginDrag(this,Start),TEXT("grab second full shell from merged locker")))return;
+                H->ReleaseDrag(this,H->PocketSites[1]+FVector2D(10,10));
+                if(!Test(L.Revision==V->Expected&&Q.Pouches.IsEmpty()&&L.Count(Full)==2&&H->BeginDrag(this,Start),
+                    TEXT("one-cell pocket rejects a vertical magazine with no fallback into another pocket")))return;
+                H->ReleaseDrag(this,H->PocketSites[0]+FVector2D(10,10));
+                if(!Test(L.Revision==V->Expected+1&&Q.Pouches==TArray<int32>{Full}&&At(First,Full)&&
+                    L.Wearing.Count(Full)==1&&L.Count(Full)==2,TEXT("exact pointer drop moves only one matching magazine")))return;
+            }
+            if(Stage==860)
+            {
+                const auto* Slot=H->Buttons.FindByPredicate([](const auto& B){return B.Key==EKeys::F7&&B.Index==0;});
+                if(!Test(Slot&&Hit(EKeys::F7,0)&&H->DragQuick==0,TEXT("exact quick tile takes the pointer")))return;
+                const FVector2D Land=H->BoardAt+FVector2D(9.5,6.5)*H->CellSide;
+                H->ReleaseDrag(this,Land);
+                if(!Test(L.Revision==V->Expected+2&&Q.Pouches.IsEmpty()&&At(69,Full)&&At(First,Full)&&
+                    L.Count(Full)==2&&L.Wearing.Pockets.IsEmpty()&&L.Placed(),
+                    TEXT("drag quick shell back to lower right without a duplicate or a second save")))return;
+                KeyPress(EKeys::B);
+            }
+            if(Stage==861)
+            {
+                const int At69=L.Shelves.IndexOfByPredicate([](const auto& T){return T.Cell==69&&T.Kind==Full;});
+                const auto* Unit=H->Buttons.FindByPredicate([](const auto& B){return B.Key==EKeys::F10&&B.Index==2;});
+                if(!Test(Page==EFogPage::Market&&Unit&&!H->BeginDrag(this,Unit->P+Unit->Size*.5)&&
+                    Hit(EKeys::F10,2)&&Choice==Primary&&CompareTier==2&&!bSelling&&L.Revision==V->Expected+2&&
+                    At69>=0&&Hit(EKeys::F8,At69)&&bSelling&&OfferRow==At69,
+                    TEXT("read-only merchant catalog and separate exact sell-side pointer selection")))return;
+            }
+            if(Stage==862)
+            {
+                Pic(TEXT("kit-market-sell"));
+                V->Expected=L.Credits;
+                if(!Test(Hit(EKeys::H,-1),TEXT("submit to the exchange via the visible button")))return;
+            }
+            if(Stage==863)
+            {
+                if(!Test(L.Listings.Num()==1&&L.Listings[0].Kind==Full&&At(First,Full)&&!At(69,Full)&&L.Count(Full)==1&&
+                    L.Credits==V->Expected,TEXT("listing takes one exact object, never pays before settlement")))return;
+                Pic(TEXT("kit-market-listed"));
+                const int Before=L.Revision;
+                if(!Test(Hit(EKeys::F11,0)&&L.Listings.IsEmpty()&&L.Count(Full)==2&&L.Revision==Before+1&&
+                    !V->RecallListing(0,Before)&&L.Credits==V->Expected,
+                    TEXT("recall exactly one listed shell and reject a second click")))return;
                 MixedLedger();return;
             }
             Advance();return;

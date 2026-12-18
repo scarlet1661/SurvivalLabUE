@@ -273,6 +273,7 @@ void AFogRun::EndRound(EFogOutcome Outcome)
     const bool Won=Outcome==EFogOutcome::Evacuated;
     if(!S.bPractice)
     {
+        S.MarketIncome=S.Pending.SettleListings();
         const int Carry=FMath::RoundToInt(Me.Condition.Stress*.45f)+(Won?0:15);
         S.Pending.Cabin.Stress=FMath::Clamp(Carry,0,60);
         auto ReturnPiece=[&](int K,const FFogSpec& Spec=FFogSpec{})

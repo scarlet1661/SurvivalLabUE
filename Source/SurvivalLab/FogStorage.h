@@ -232,6 +232,11 @@ namespace FogStore
     FString Status(int32 K,const FFogSpec& Spec);
     FString Sequence(int32 Shell,int32 Layers,int32 Limit=5);
     int32 Resale(int32 K,const FFogSpec& Spec);
+    inline int32 ConsignValue(int32 K,const FFogSpec& Spec)
+    {
+        const int32 Base=Resale(K,Spec);
+        return Base+Base/4;
+    }
     FString Inserts(const FFogSpec& Spec);
     FFogSpec BestPiece(const TArray<FFogTile>& Items,int32 Kind,int32 Skip=INDEX_NONE);
     int32 FindPiece(const TArray<FFogTile>& Items,int32 Kind,const FFogSpec& State);

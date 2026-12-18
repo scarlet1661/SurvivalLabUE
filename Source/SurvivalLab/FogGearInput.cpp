@@ -12,6 +12,18 @@ void ARidgeController::SyncFitting()
     if(V&&Runner()&&!InFog()&&Page!=EFogPage::Field&&!V->Suspended())
         Runner()->DressOutfit(V->Selected,true);
 }
+// Both panes live in one paused scene. Changing the input focus must not
+// reset the preview, recapture player input, or swap either primary.
+void ARidgeController::FocusFitting(bool Stock)
+{
+    const auto Target=Stock?EFogPage::Warehouse:EFogPage::Loadout;
+    if(!AtFittingDesk()||Page==Target)return;
+    Page=Target;
+    bInspectFit=bEditOther=false;
+    ReservePick=INDEX_NONE;
+    Choice=0;CompareTier=0;
+    if(auto* HUD=Cast<ARidgeHUD>(GetHUD()))HUD->BoardPage=Page;
+}
 void ARidgeController::PickRow(int32 I)
 {
     if(Page==EFogPage::Service)
@@ -19,6 +31,7 @@ void ARidgeController::PickRow(int32 I)
         if(I>=0&&I<3){SelectService(ServicePage,I);ServiceNote.Reset();}
         return;
     }
+    if(Page==EFogPage::Market){OfferRow=OfferRevision=INDEX_NONE;bSelling=bConsigning=false;}
     if(Page==EFogPage::Bench&&I==FogStore::Primary)I=FogStore::Pack;
     if(Page==EFogPage::Fabricate)
     {
@@ -91,7 +104,7 @@ void ARidgeController::BeginFitDrag(FVector2D At,int32 Pin)
 
 void ARidgeController::MoveFitDrag(FVector2D At,bool Release)
 {
-    if(!bFitDrag||(Page!=EFogPage::Depot&&Page!=EFogPage::Loadout&&!LiveKit()))return;
+    if(!bFitDrag||(Page!=EFogPage::Depot&&Page!=EFogPage::Loadout&&Page!=EFogPage::Warehouse&&!LiveKit()))return;
     const FVector2D Delta=At-FitGrab;
     // Wait for a real drag before consuming a pressed body pin. Keep the
     // original grab angle across the rear seam and when reversing direction.
@@ -141,7 +154,7 @@ bool ARidgeController::HasFitDetail()const
 
 bool ARidgeController::InspectOutfit(FKey K)
 {
-    if(K==EKeys::Y){PickRow(bEditOther?FogStore::Primary:FogStore::OtherPrimary);return true;}
+    if(Page==EFogPage::Loadout&&K==EKeys::Y){PickRow(bEditOther?FogStore::Primary:FogStore::OtherPrimary);return true;}
     if(K==EKeys::MouseScrollUp||K==EKeys::MouseScrollDown)
     {
         // A mouse wheel pulse during an orbit must never change the lens.
@@ -244,7 +257,7 @@ bool ARidgeController::OutfitKey(FKey K)
         if(Page==EFogPage::Workshop)Choice=FMath::Max(0,V->Module);
         return true;
     }
-    if(Plan&&InspectOutfit(K))return true;
+    if((Plan||Store)&&InspectOutfit(K))return true;
     const bool Up=K==EKeys::Up||K==EKeys::MouseScrollUp,Down=K==EKeys::Down||K==EKeys::MouseScrollDown;
     const bool Left=K==EKeys::Left,Right=K==EKeys::Right;
     const auto& Shelf=V->Ledger.Shelves;
@@ -281,6 +294,17 @@ bool ARidgeController::OutfitKey(FKey K)
             constexpr int32 Wearables=Slots-Pack;
             PickRow(Pack+(Choice-Pack+Wearables+(Up?-1:1))%Wearables);
         }
+        else if(Store&&N>0)
+        {
+            const auto List=V->LockerItems();
+            int Row=Choice<0&&!(Up||Left)?N-1:FMath::Max(Choice,0);
+            for(int I=0;I<N;++I)
+            {
+                Row=(Row+N+((Up||Left)?-1:1))%N;
+                if(Row==Shelf.Num()||List.Contains(Shelf[Row])){PickRow(Row);return true;}
+            }
+            Choice=INDEX_NONE;
+        }
         else if(N>0)PickRow((Choice+N+((Up||Left)?-1:1)*(Shop&&(Left||Right)?5:1))%N);
         return true;
     }
@@ -289,46 +313,26 @@ bool ARidgeController::OutfitKey(FKey K)
     bool Changed=false;
     if(Store)
     {
-        const int Id=Shelf.IsValidIndex(Choice)?Shelf[Choice].Kind:V->Ledger.OverflowKind();
-        if(K==EKeys::Y)
-        {
-            if(V->Ledger.Quantity()){ViewPage(EFogPage::SellConfirm);SaleRevision=V->Ledger.Revision;}
-            else V->Report=TEXT("仓库没有可出售的物资。");
-            return true;
-        }
-        if(Confirm&&Id>=0&&V->Ledger.LastPart(Id))
-        {
-            const int Row=Shelf.IsValidIndex(Choice)?Choice:INDEX_NONE;
-            ViewPage(EFogPage::SellConfirm);
-            SaleItem=Id;SaleRow=Row;SaleRevision=V->Ledger.Revision;
-            return true;
-        }
-        if(Confirm)Changed=V->Trade(Id,Shelf.IsValidIndex(Choice)?Choice:INDEX_NONE);
-        if(K==EKeys::X||K==EKeys::O){Changed=V->Sort();Choice=0;}
-        if(K==EKeys::V)Changed=V->Deliver();
+        const bool Overflow=Choice==Shelf.Num()&&V->Ledger.Waiting();
+        const bool OnShelf=Shelf.IsValidIndex(Choice)&&V->LockerItems().Contains(Shelf[Choice]);
+        const int Id=OnShelf?Shelf[Choice].Kind:Overflow?V->Ledger.OverflowKind():INDEX_NONE;
+        if(K==EKeys::O){Changed=V->Sort();Choice=INDEX_NONE;}
         if(K==EKeys::U)Changed=V->Upgrade(false);
         if(K==EKeys::I)Changed=V->Upgrade(true);
-        if(K==EKeys::F)
+        if(K==EKeys::F||Confirm)
         {
             if(IsGear(Id))
             {
                 const int Pick=Shelf.IsValidIndex(Choice)?Choice:INDEX_NONE;
-                const auto State=Pick>=0?Shelf[Pick].State:V->Ledger.PreferredPiece(Id);
                 const int Slot=SlotOf(Id);
-                const bool Same=V->Selected.Rank[Slot]==GradeOf(Id)&&V->Selected.Details[Slot]==State;
-                if(Slot==Primary&&V->Selected.Rank[Primary]>0&&!V->Selected.Rank[OtherPrimary]&&
-                    (!Same||V->Ledger.Count(Id)>1))
-                    Changed=V->Choose(OtherPrimary,GradeOf(Id),Pick);
-                else if(Slot==Primary&&V->Selected.Rank[OtherPrimary]==GradeOf(Id)&&
-                    V->Selected.Details[OtherPrimary]==State&&!Same)
-                    Changed=V->Choose(OtherPrimary,0);
-                else Changed=V->Choose(Slot,Same?0:GradeOf(Id),Pick);
+                const int Target=Slot==Primary&&V->Selected.Rank[Primary]>0&&!V->Selected.Rank[OtherPrimary]?OtherPrimary:Slot;
+                Changed=V->Choose(Target,GradeOf(Id),Pick);
             }
-            else if(PocketItem(Id))Changed=V->AddSupply(Id);
+            else if(PocketItem(Id))Changed=V->AddSupply(Id,Shelf.IsValidIndex(Choice)?Choice:INDEX_NONE);
             else if(Id>=Device&&Id<Gear&&V->Selected.Borrowed())V->Report=TEXT("救济装不能搭配个人组件。");
             else if(Id>=Device&&Id<Gear){V->Module=V->Module==Id-Device?-1:Id-Device;Changed=true;}
         }
-        Choice=FMath::Clamp(Choice,0,FMath::Max(0,Shelf.Num()-1+int(V->Ledger.Waiting()>0)));
+        if(Changed)Choice=INDEX_NONE;
     }
     else if(Plan)
     {

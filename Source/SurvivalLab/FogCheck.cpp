@@ -106,7 +106,10 @@ void ARidgeController::FogBench()
             else if(Stage==8&&Elapsed>.21f)
             {
                 if(!Guard(Page==EFogPage::Warehouse,TEXT("reopened warehouse")))return;
-                Press(EKeys::Y);Advance(80);
+                Press(EKeys::Y);
+                if(!Guard(Page==EFogPage::Warehouse&&V->Ledger.Value()==V->SampleCount&&V->Ledger.Credits==V->Expected,
+                    TEXT("warehouse never opens a sale or changes the wallet")))return;
+                Press(EKeys::B);Press(EKeys::Y);Advance(80);
             }
             else if(Stage==80&&Elapsed>.24f)
             {
@@ -115,7 +118,7 @@ void ARidgeController::FogBench()
             }
             else if(Stage==81&&Elapsed>.24f)
             {
-                Require(Page==EFogPage::Warehouse&&V->Ledger.Credits==V->Expected,TEXT("cancel sale keeps wallet"));
+                Require(Page==EFogPage::Market&&V->Ledger.Credits==V->Expected,TEXT("cancel sale keeps wallet and returns to market"));
                 Press(EKeys::Y);Advance(82);
             }
             else if(Stage==82&&Elapsed>.24f){Press(EKeys::Enter);Advance(9);}
@@ -127,7 +130,7 @@ void ARidgeController::FogBench()
             else if(Stage==10&&Elapsed>.2f)
             {
                 Require(V->Ledger.Revision==3&&V->Ledger.Credits==V->Expected+V->SampleCount,TEXT("repeat sale cannot duplicate credits"));
-                Press(EKeys::U);Advance();
+                Press(EKeys::Tab);Press(EKeys::U);Advance();
             }
             else if(Stage==11&&Elapsed>.2f)
             {

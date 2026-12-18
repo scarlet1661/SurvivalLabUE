@@ -347,7 +347,8 @@ void ARidgeHUD::DrawPockets(ARidgeController* PC,const FFogEquipment& Rig,float 
     const int Deep=FogStore::DeepPockets(Rig.Rank[FogStore::Rig]);
     const auto Grid=Rig.PocketGrid();
     const bool Compact=RowsHeight<60;
-    const float Gap=Compact?5.f:8.f,Split=Deep==Grid.Width?0.f:Compact?9.f:16.f;
+    const bool Home=PC->AtFittingDesk();
+    const float Gap=Home?3.f:Compact?5.f:8.f,Split=Deep==Grid.Width?0.f:(Home||Compact)?9.f:16.f;
     QuickSide=FMath::Min(RowsHeight*.5f,(Length-Gap*(Grid.Width-1)-Split)/Grid.Width);
     QuickWidth=Grid.Width*(QuickSide+Gap)-Gap+Split;
     QuickAt=FVector2D(X,Y);
@@ -355,7 +356,7 @@ void ARidgeHUD::DrawPockets(ARidgeController* PC,const FFogEquipment& Rig,float 
     const auto Edge=Opacity(Ash,.55f);
     const int Kind=Board.Tiles.IsValidIndex(DragIndex)?Board.Tiles[DragIndex].Kind:
         SearchItems.IsValidIndex(DragSearch)?SearchItems[DragSearch].Kind:DragKind;
-    const bool Active=Dragging()&&(PC->Page==EFogPage::Inventory||PC->Page==EFogPage::Transfer);
+    const bool Active=Dragging()&&(Home||PC->Page==EFogPage::Inventory||PC->Page==EFogPage::Transfer);
     for(int I=0;I<Grid.Width;++I)
     {
         const bool Tall=I<Deep;

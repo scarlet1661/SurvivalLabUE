@@ -53,6 +53,7 @@ void ARidgeController::ViewPage(EFogPage NewPage)
     }
     if(NewPage!=Page)if(auto* Run=Fog())Run->EndHaul();
     if(Page==EFogPage::Watch)StopPlayback();
+    if(NewPage!=EFogPage::SellConfirm){bSelling=bConsigning=false;OfferRow=OfferRevision=INDEX_NONE;}
     if(NewPage!=EFogPage::SellConfirm)SaleRevision=SaleItem=SaleRow=INDEX_NONE;
     OverviewFirst=OverviewEnd=-1.;
     const bool WasField=Page==EFogPage::Field;
@@ -65,7 +66,11 @@ void ARidgeController::ViewPage(EFogPage NewPage)
     if(WasField)bWasActive=bCaptured;
     bFitDrag=false;
     if(NewPage==EFogPage::Depot){FitYaw=0;bInspectFit=false;}
-    if(NewPage==EFogPage::Loadout){FitYaw=0;CompareTier=0;bInspectFit=false;}
+    if(NewPage==EFogPage::Loadout||NewPage==EFogPage::Warehouse)
+    {
+        if(!AtFittingDesk())FitYaw=0;
+        CompareTier=0;bInspectFit=false;
+    }
     if(WasField&&!GoingBack&&InFog())FitYaw=0;
     SearchId=INDEX_NONE;
     if(NewPage==EFogPage::Transfer)
@@ -338,6 +343,12 @@ bool ARidgeController::FogKey(FKey K)
             return true;
         }
         if(Page==EFogPage::Field)return false;
+        if(AtFittingDesk())
+        {
+            if(K==EKeys::U||K==EKeys::I)FocusFitting(true);
+            else if(K==EKeys::X||K==EKeys::G||K==EKeys::T||K==EKeys::Delete)FocusFitting(false);
+        }
+        if(Page==EFogPage::Market&&MerchantKey(K))return true;
         if(WorkKey(K))return true;
         if(OutfitKey(K))return true;
         if(Page==EFogPage::LinePlan)
@@ -360,11 +371,13 @@ bool ARidgeController::FogKey(FKey K)
                 if(Ok)
                 {
                     if(V->Ledger.Revision!=SaleRevision)V->Report=TEXT("库存已变，请重新选择。");
-                    else if(SaleItem>=0)V->Trade(SaleItem,SaleRow);
+                    else if(SaleItem>=0)V->Trade(SaleItem,SaleRow,bConsigning);
                     else V->Sell(-1);
                 }
-                ViewPage(EFogPage::Warehouse);
-                if(Row>=0)PickRow(FMath::Clamp(Row,0,FMath::Max(0,V->Ledger.Shelves.Num()-1)));
+                ViewPage(EFogPage::Market);
+                const FString NoticeText=V->Report;
+                SelectOffer(!Ok&&Row>=0?Row:INDEX_NONE);
+                if(Ok)V->Report=NoticeText;
             }
             return true;
         }

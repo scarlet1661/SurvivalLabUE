@@ -111,6 +111,10 @@ public:
     int32 WorkGroup=0,WorkPending=-1,WorkRevision=-1;
     bool bProcessMissing=false;
     int32 SaleItem=-1,SaleRow=-1,SaleRevision=-1;
+    int32 OfferRow=INDEX_NONE,OfferRevision=INDEX_NONE;
+    bool bSelling=false,bConsigning=false;
+    void SelectOffer(int32 Row);
+    bool MerchantKey(FKey K);
     TArray<int32> WorkOrders()const;
     void OpenOrder(int32 Id);
     bool WorkKey(FKey K);
@@ -145,6 +149,7 @@ public:
     bool InspectOutfit(FKey K);
     bool HasFitDetail()const;
     bool AtFittingDesk()const;
+    void FocusFitting(bool Stock);
     void PickRow(int32 I);
     bool FieldBagKey(FKey K);
     bool QuickKey(FKey K);
@@ -427,6 +432,8 @@ public:
     void Stockroom(ARidgeController* PC);
     void Outfit(ARidgeController* PC);
     void Armory(ARidgeController* PC);
+    int32 MarketStamp=INDEX_NONE;
+    void Market(ARidgeController* PC);
     void MedicineStock(ARidgeController* PC,float X,float Y);
     void Panel(float X,float Y,float W,float H,FLinearColor C);
     void Label(const FString& Text,float X,float Y,float Size,FLinearColor Color,bool Centre=false);
