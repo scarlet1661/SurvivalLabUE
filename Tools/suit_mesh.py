@@ -130,6 +130,9 @@ assert len(styles)==len(set(styles))==13
 hulls=[k for k in optics if k.startswith(('SM_LineLink','SM_HillShade','SM_TideStone'))]
 assert len(hulls)==27
 (dst/'primaries.json').write_text(json.dumps({'meshes':hulls+['SM_FieldLoan']},indent=2)+'\n',encoding='utf8')
+fitted=[key for key in hulls if 'Window' in key or 'Far' in key]+['SM_VisorWindow','SM_VisorFar']
+assert len(set(fitted))==len(fitted)==20
+(dst/'sightmodels.json').write_text(json.dumps({'meshes':fitted},indent=2)+'\n',encoding='utf8')
 (dst/'deskmodels.json').write_text(json.dumps({'meshes':styles+hulls},indent=2)+'\n',encoding='utf8')
 (dst/'optical.json').write_text(json.dumps({'meshes':optics},indent=2)+'\n',encoding='utf8')
 (dst/'suit.json').write_text(json.dumps({'meshes':made},indent=2)+'\n',encoding='utf8')

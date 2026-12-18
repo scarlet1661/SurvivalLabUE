@@ -65,54 +65,159 @@ def open_view():
     box((x,0,17.832),(.88,.454,1.336),dark)
     box((x-.461,0,18.22),(.062,.26,.551),light,'Glow')
 
+# The two glass sights are drawn in the rifle's own centimetres and handed to draw_fitted() in link_prop.py
+# already squeezed back, so the fitted result lands exactly where it is written here. The runtime glass is a
+# quad across the lens station (FogFieldEffects.cpp: Window at x -1.49, 2.145 x 1.865 half size, rounded like
+# M_VisorGlass; Far at x -2.93, radius 2.38; both centred at z 14.85). Every wall in front of that quad opens
+# along the lines of sight from the aiming eye, so no frame or bore is seen inside the glass, and nothing at
+# all lies in the optical path. Both sides are drawn alike for either hand.
+class _fitted:
+    def __init__(s,ox,sx,sy):s.ox,s.sx,s.sy=ox,sx,sy
+    def __call__(s,p):return Vector(((p[0]-s.ox)/s.sx,p[1]/s.sy,axis+(p[2]-14.85)/.514))
+
+def _solid(faces,F):
+    # Hand a closed part to field_mesh, every face turned out of the solid: the part's signed volume decides.
+    vol=sum(P[0].dot(P[j].cross(P[j+1])) for P,_,_ in faces for j in range(1,len(P)-1))
+    for P,col,mat in faces:face([F(v) for v in (P if vol>0 else P[::-1])],col,mat)
+
+def _sq(a,ry,up,down,eu,ed):
+    c,s=cos(a),sin(a);e=eu if s>=0 else ed
+    return (ry*(abs(c)**(2/e))*(1 if c>=0 else -1),(up if s>=0 else down)*(abs(s)**(2/e))*(1 if s>=0 else -1))
+
+def _lathe(F,prof,n=48,z0=14.85):
+    # A closed loop of stations (x, half width, up, down, exponent up, exponent down, colour, material) swept
+    # round the sight line; every face is turned to face out of the solid.
+    # A station may carry a rake: it leans forward at the crown and back at the foot.
+    area=sum(p[0]*q[1]-q[0]*p[1] for p,q in zip(prof,prof[1:]+prof[:1]))
+    # A tenth entry (count, height) raises soft grip lobes round the station.
+    def at(r,a):
+        y,z=_sq(a,*r[1:6]);g=1.
+        if len(r)>9 and r[9]:g+=r[9][1]*max(0.,cos(r[9][0]*a))**2
+        return Vector((r[0]+(r[8] if len(r)>8 else 0.)*sin(a),y*g,z0+z*g))
+    out=[]
+    for p,q in zip(prof,prof[1:]+prof[:1]):
+        tx,tr=q[0]-p[0],q[1]-p[1];nx,nr=(tr,-tx) if area>0 else (-tr,tx)
+        for i in range(n):
+            a0,a1=2*pi*i/n,2*pi*(i+1)/n;am=(a0+a1)/2
+            pts=[at(r,a) for r,a in ((p,a0),(p,a1),(q,a1),(q,a0))]
+            if (pts[1]-pts[0]).cross(pts[3]-pts[0]).length<1e-9 and (pts[2]-pts[1]).cross(pts[2]-pts[3]).length<1e-9:continue
+            nrm=(pts[2]-pts[0]).cross(pts[3]-pts[1])
+            if nrm.dot(Vector((nx,cos(am)*nr,sin(am)*nr)))<0:pts.reverse()
+            shade=1.+.05*sin(am)
+            out.append((pts,dye(p[6],shade),p[7]))
+    _solid(out,F)
+
+def _block(F,p,size,col,mat='Enamel',cut=.12,yaw=0.,side=False):
+    # field_mesh.chamfer drawn in the fitted space; side=True stands it on its flank (a plate on a wall).
+    p=Vector(p);w,d,h=[v*.5 for v in size];cut=min(cut,w*.46,d*.46,h*.7);rings=[]
+    c,s=cos(yaw),sin(yaw)
+    def put(x,y,z):
+        if side:y,z=z,y
+        return p+Vector((x*c-y*s,x*s+y*c,z))
+    for z,o in [(-h,.61*cut),(-h+cut,0),(h-cut,0),(h,.61*cut)]:
+        u,v,k=w-o,d-o,cut-o*.57
+        rings.append([put(x,y,z) for x,y in ((-u+k,-v),(u-k,-v),(u,-v+k),(u,v-k),(u-k,v),(-u+k,v),(-u,v-k),(-u,-v+k))])
+    out=[(rings[0][::-1],dye(col,.7),mat),(rings[-1],col,mat)]
+    for j,(lo,hi) in enumerate(zip(rings,rings[1:])):
+        for i in range(8):out.append(([lo[i-1],lo[i],hi[i],hi[i-1]],dye(col,(.8,.96,1.06)[j]),mat))
+    _solid(out,F)
+
+def _post(F,a,b,r,col,mat='Enamel',n=16,r2=None):
+    a,b=Vector(a),Vector(b);ax=(b-a).normalized();t=ax.cross(Z if abs(ax.z)<.92 else X).normalized();u=ax.cross(t)
+    ring=lambda c,rr:[c+rr*(cos(i*2*pi/n)*t+sin(i*2*pi/n)*u) for i in range(n)]
+    s,e=ring(a,r),ring(b,r if r2 is None else r2)
+    _solid([([s[i-1],s[i],e[i],e[i-1]],col,mat) for i in range(n)]+[(e,dye(col,1.05),mat),(s[::-1],dye(col,.75),mat)],F)
+
+def _sweep(F,stations,col,mat='Enamel',bottom=11.3):
+    # A mount rail swept along the bore: stations (x, half width, top), a section chamfered all round like
+    # field_mesh.chamfer, the foot drawn in as the shoe's is.
+    ring=[]
+    for x,w,top in stations:
+        c=min(.14,(top-bottom)*.4,w*.3);d=min(.11,(top-bottom)*.3)
+        ring.append([Vector((x,y,z)) for y,z in ((-w+d,bottom),(w-d,bottom),(w,bottom+d),(w,top-c),(w-c,top),(-w+c,top),(-w,top-c),(-w,bottom+d))])
+    out=[(ring[0],dye(col,.75),mat),(ring[-1][::-1],dye(col,.85),mat)]
+    for j,(a,b) in enumerate(zip(ring,ring[1:])):
+        for i in range(8):out.append(([a[i-1],b[i-1],b[i],a[i]],dye(col,(.62,.62,.8,.9,1.06,1.,.9,.8)[i]),mat))
+    _solid(out,F)
+
+def _mount(F,x0,x1,cap,riser):
+    # The Far's shoe: the same seat on the rail (length, width, depth) as shoe(.3,11.4,1.04), but its top
+    # stays under cap(x), the lowest line of sight through the glass, where the old riser showed at the
+    # foot of the picture.
+    xs=[x0+(x1-x0)*i/24 for i in range(25)]
+    _sweep(F,[(x,1.31,min(12.13,cap(x))) for x in xs],rubber,'Rubber')
+    _sweep(F,[(x,1.10,min(riser,cap(x))) for x in xs if x0+.12<=x<=x1-.12 and cap(x)>11.85],base,'Enamel',11.6)
+
+body='313839';edge='4b5354';deep='0c1011';lip='171c1d';cap='1c2223';key='2c3334';base='242a2b';tint='10201f'
+
 def window():
     shoe(-.3,9.,1.19)
-    aperture([(-3.54,4.34,metal),(-3.54,4.84,rim),(-3.25,5.12,metal),
-              (.42,5.12,rubber),(1.25,4.85,rim),(1.25,4.21,dark),
-              (.6,3.99,rubber),(-3.16,4.05,dark),(-3.47,4.23,'43504c')],.595,40)
-    for s in (-1,1):
-        chamfer((-1.04,4.96*s,16.5),(4.72,1.74,3.21),metal,cut=.42)
-        chamfer((-1.07,4.43*s,14.52),(4.68,1.51,1.61),dark,cut=.28)
-        xcylinder(-3.56,5.18*s,16.42,.34,.43,dark)
-        xcylinder(-3.61,5.18*s,16.42,.221,.2,steel,'Enamel',8)
-        for i in range(5):
-            box((-2.55+.77*i,s*5.87,16.43),(.36,.15,1.55),rubber)
-        box((-3.58,s*3.65,axis-3.44),(.08,.56,.13),amber)
-    box((-3.58,0,axis+4.04),(.09,1.47,.084),steel)
-    chamfer((-3.66,0,14.08),(1.84,6.,.65),rubber,cut=.19)
-    for j in range(3):box((-4.61,-1.86+j*.48,14.12),(.12,.25,.21),amber if j<2 else metal)
-    # Leave the optical path clear for the collimator.
+    F=_fitted(.57,.66,.53)
+    # Clear of the lines from the nearest aiming eye (prone, x -15.33) through the glass window, with a hair
+    # to spare; the floor stops where the mount begins. The hood is cut back at the foot.
+    k=lambda x:(x+15.33)/13.84+.012
+    gy,gz=2.16,1.88;f=1.36;s=.16
+    up=lambda x:gz*k(x+s);dn=lambda x:min(gz*k(x),2.19)
+    E=(3.36,3.36)
+    _lathe(F,[(-1.78,2.36,2.14,2.13,3.,3.36,edge,'Enamel'),
+              (-1.66,2.46,2.24,2.23,3.,3.36,body,'Enamel'),
+              (f-.14,2.90,2.62,2.24,3.,3.36,edge,'Enamel',s),
+              (f,2.80,2.52,2.22,3.,3.36,lip,'Rubber',s),
+              (f,gy*k(f+s),up(f),dn(f),*E,tint,'Rubber',s),
+              (f-.4,gy*k(f+s),up(f-.4),dn(f-.4),*E,deep,'Rubber',s),
+              (-1.30,2.145,1.865,1.865,*E,lip,'Rubber'),
+              (-1.78,2.145,1.865,1.865,*E,lip,'Rubber'),
+              (-1.80,2.205,1.925,1.925,*E,edge,'Enamel'),
+              (-1.81,2.24,1.96,1.96,*E,base,'Enamel')],56)
+    # Battery and brightness deck on the crown, keys flush, the same from either side.
+    _block(F,(-.62,0,17.28),(1.85,2.1,.42),cap,'Rubber',.13)
+    for x in (-1.05,-.2):_block(F,(x,0,17.50),(.5,.72,.12),key,'Rubber',.04)
+    # Inset side plates along the flare, alike on both flanks.
+    from math import atan2
+    for s2 in (-1,1):
+        ry=2.46+.44*(1.46/2.88)
+        _block(F,(-.2,s2*(ry+.02),14.85),(2.3,1.55,.09),cap,'Rubber',.04,s2*atan2(.44,2.88),True)
+        # Fasteners sit in the lower corners of the rim, outside the rubber seal.
+        y=s2*1.965
+        _post(F,(-1.77,y,13.38),(-1.83,y,13.38),.108,lip,'Rubber',14)
+        _post(F,(-1.82,y,13.38),(-1.855,y,13.38),.069,rim,'Enamel',10)
+        _post(F,(-1.85,y,13.38),(-1.86,y,13.38),.036,deep,'Enamel',6)
+    # The pod sits on the shoe through a short neck, below the floor of the bore.
+    _block(F,(-.25,0,12.74),(2.9,2.3,.42),base,'Enamel',.14)
 
 def far_view():
-    shoe(.3,11.4,1.04)
-    aperture([(-6.51,4.64,dark),(-6.61,4.99,metal),(-6.27,5.31,rubber),
-              (-3.12,5.31,metal),(-2.87,5.02,dark),(-2.68,4.74,metal),
-              (.71,4.74,dark),(1.17,4.98,metal),(5.95,4.98,rim),
-              (6.38,4.72,rubber),(6.38,4.55,'0a1113'),(5.,4.54,'101817'),
-              (1.5,4.54,'141819'),(1.28,4.62,'0d1011'),(-2.69,4.62,'1b2221'),
-              (-4.28,4.59,'272c2a'),(-6.28,4.58,'474641')],1,96)
-    aperture([(-6.68,4.74,'797263'),(-6.68,4.85,metal),(-6.55,4.85,dark),(-6.55,4.74,metal)],1,96)
-    # Restrained edge highlights and the broken registration band belong to
-    # the game prop. No part of the foreground ring is attached to the HUD.
-    for j in range(72):
-        a=2*pi*j/72.
-        radial=cos(a)*Y+sin(a)*Z
-        tangent=-sin(a)*Y+cos(a)*Z
-        if j%18 not in (0,1,17):
-            obox(-6.65*X+4.93*radial+Z*axis,X*.055,radial*(.085 if j%6 else .14),
-                 tangent*.104,'4d504b' if j%6 else '737067','Rubber')
-    for i in range(44):
-        a=i*pi/22
-        u=cos(a)*Y+sin(a)*Z
-        v=-sin(a)*Y+cos(a)*Z
-        obox(-4.35*X+5.3*u+Z*axis,X*2.69,u*.34,v*.37,rubber if i%4 else metal,'Rubber')
-        if i%11==0:
-            obox(-6.70*X+4.78*u+Z*axis,X*.11,u*.36,v*.15,amber)
+    F=_fitted(.73,.58,.514)
+    # Bore clear of the lines from an eye at x -19.5 through the glass: the standing and head-down welds see
+    # the whole window, the low and prone welds all but a sliver at the rim. Short enough for the objective
+    # to stay above the rail; the thin eyecup keeps the ring round the picture narrow.
+    r=lambda x:2.40*(x+19.5)/16.57+.01
+    C=lambda x,rr,col,mat:(x,rr,rr,rr,2.,2.,col,mat)
+    f=2.1
+    _lathe(F,[C(-3.52,2.54,lip,'Rubber'),C(-3.42,2.64,cap,'Rubber'),C(-2.62,2.64,cap,'Rubber'),
+              C(-2.54,2.60,base,'Enamel'),C(-2.36,2.62,edge,'Enamel'),(-2.28,2.72,2.72,2.72,2.,2.,key,'Rubber',0.,(12,.035)),
+              (-1.78,2.74,2.74,2.74,2.,2.,edge,'Enamel',0.,(12,.035)),C(-1.70,2.72,body,'Enamel'),C(.74,3.09,edge,'Enamel'),C(.80,3.14,edge,'Enamel'),C(.90,3.15,body,'Enamel'),
+              C(1.96,3.34,edge,'Enamel'),C(f,3.27,lip,'Rubber'),C(f,r(f),tint,'Rubber'),
+              C(1.6,r(1.6),deep,'Rubber'),C(-2.78,r(-2.78),lip,'Rubber'),C(-2.78,2.385,lip,'Rubber'),C(-3.02,2.385,deep,'Rubber'),
+              C(-3.52,2.46,lip,'Rubber')],64)
+    # Two low rings clamp the tube; the mount follows its underside and runs out ahead below the sight lines.
+    out=lambda x:2.72+(3.10-2.72)*(x+1.70)/2.50
+    under=lambda x:14.85-(2.62 if x<-1.7 else out(x) if x<.8 else 3.10+(3.34-3.10)*(x-.8)/1.16)+.08
+    _mount(F,-2.40,4.21,lambda x:under(x) if x<2.0 else 14.85-2.347*(x+19.5)/16.57-.04,12.56)
+    for x0,x1 in ((-1.62,-1.16),(.36,.80)):
+        _lathe(F,[C(x0,out(x0)+.02,base,'Enamel'),C(x0+.07,out(x0)+.13,base,'Enamel'),C(x1-.07,out(x1)+.13,edge,'Enamel'),
+                  C(x1,out(x1)+.02,base,'Enamel')],48)
+    # Low capped turrets: elevation on the crown on a flat saddle, the same cap on each side.
+    t=out(-.42)
+    # Even the forward lip of each cap must clear the flared bore. The near
+    # eye in prone can see the inner faces of an overlong cylinder.
+    seat=r(-.42+.66)+.035
+    assert seat<t and t+.02>r(-.42+.875)
+    _block(F,(-.42,0,14.85+t+.16),(1.75,1.3,.28),base,'Enamel',.10)
+    _post(F,(-.42,0,14.85+seat),(-.42,0,14.85+t+.32),.66,body,'Enamel',24)
+    _post(F,(-.42,0,14.85+t+.27),(-.42,0,14.85+t+.44),.7,cap,'Rubber',24)
     for s in (-1,1):
-        pipe((.9,4.49*s,axis),(.9,5.75*s,axis),1.71,metal,'Enamel',16)
-        pipe((.9,5.73*s,axis),(.9,5.96*s,axis),1.42,rubber,'Enamel',16)
-    # The exit pupil, etched scale and aiming mark live on the glass.
-    pipe((2.43,0,axis+4.57),(2.43,0,axis+5.49),1.73,rubber,'Enamel',16)
-    pipe((2.43,0,axis+5.47),(2.43,0,axis+5.67),1.58,rim,'Enamel',16)
-
+        _post(F,(-.42,s*seat,14.85),(-.42,s*(t+.1),14.85),.6,body,'Enamel',24)
+        _post(F,(-.42,s*(t+.07),14.85),(-.42,s*(t+.24),14.85),.63,cap,'Rubber',24)
+    for s in (-1,1):
+        for x in (-.95,1.2):_post(F,(x,s*1.3,11.72),(x,s*1.4,11.72),.14,lip,'Enamel',10)
 styles=(('',open_view),('Window',window),('Far',far_view))

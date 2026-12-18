@@ -56,40 +56,52 @@ float scope = step(.5,Mark.z);
 float radius = lerp(rounded,length(p),scope);
 float px = max(.001, .5 * (length(ddx(p))+length(ddy(p))));
 float window = 1.0-smoothstep(.986-px,1.003,radius);
-float edge = smoothstep(.64,1.,radius);
-float shade = smoothstep(.80,1.02,length(p-EyePos.xy));
+float edge = smoothstep(.71,1.,radius);
+float shade = smoothstep(.84,1.01,length(p-EyePos.xy));
 float shadow = scope*shade*window;
-float shine = pow(saturate(.5-p.y*.41+p.x*.19),5.0);
-float3 col = lerp(float3(.028,.095,.117),float3(.062,.092,.09),scope);
-col += float3(.105,.13,.15)*shine;
-float alpha = (.052+.19*edge+.12*shine)*window;
+// Two quiet coating reflections move in the opposite direction to the
+// emitter. Leave the centre nearly clear against light and dark scenery.
+float2 coat=p+clamp(EyePos.xy,-1.,1.)*.27;
+float shine=pow(saturate(.54-coat.y*.42+coat.x*.24),5.);
+float glint=pow(saturate(.29+coat.y*.49-coat.x*.34),6.);
+float3 col=lerp(float3(.009,.037,.046),float3(.018,.03,.026),scope);
+col+=float3(.038,.106,.136)*shine+float3(.143,.073,.025)*glint;
+float alpha=(.045+.2*edge+.14*shine+.12*glint)*window;
 col = lerp(col,float3(.001,.002,.002),shadow);
 alpha = max(alpha,shadow*.982);
 float2 q = p-Mark.xy;
 float mask = window*(1.-shadow)*saturate(EyePos.z);
-float d = length(q*float2(1,lerp(.886,1.,scope)));
-float rad = max(.016,1.12*px);
-float dotMark = 1.-smoothstep(rad-.55*px,rad+.6*px,d);
-float glow = exp2(-d*d/max(.0001,rad*rad*3.85));
-float lit = mask*(1.-scope)*saturate(.98*dotMark+.26*glow);
+float d = length(q*float2(1,lerp(.87,1.,scope)));
+float rad=clamp(.026,1.72*px,2.9*px);
+float dotMark=1.-smoothstep(rad-.55*px,rad+.52*px,d);
+float glow=exp2(-d*d/max(.0001,rad*rad*4.1));
+float lit=mask*(1.-scope)*saturate(dotMark+.23*glow);
+// A dark transition around the emitting core preserves it against haze.
+float corona=mask*(1.-scope)*(1.-smoothstep(rad,rad+1.35*px,d));
+col=lerp(col,float3(.044,.006,.003),corona);
+alpha=max(alpha,corona*.74);
 if(scope>.5) {
     float2 v=abs(q);
-    float gap = max(.003,px*.64);
+    float gap = max(.0026,px*.69);
     float h=1.-smoothstep(gap*.38,gap*1.42,v.y);
     float ticks=1.-smoothstep(gap*.4,gap*1.46,abs(frac(v.x/.167+.5)-.5)*.167);
     float vert=1.-smoothstep(gap*.38,gap*1.42,v.x);
     float stadia=h*step(.117,v.x);
     stadia=max(stadia,ticks*step(.127,v.x)*step(v.x,.68)*(1.-smoothstep(.022,.022+px,v.y)));
     stadia=max(stadia,vert*step(.119,q.y));
-    float arc=abs(length(q)-.184);
-    float ring=(1.-smoothstep(.004,.004+px,arc))*smoothstep(.05,.06,v.x);
-    float chevron=(1.-smoothstep(.003,.003+px,abs(q.y-v.x*.81)))*(1.-smoothstep(.047,.05+px,v.x));
-    float ink=mask*saturate(stadia+ring*.8);
+    float arc=abs(length(q)-.151);
+    float ring=(1.-smoothstep(.0024,.0024+px,arc))*smoothstep(.045,.05,v.x);
+    float chevronEdge=abs(q.y-v.x*.84);
+    float chevron=(1.-smoothstep(gap,gap+px,chevronEdge))*(1.-smoothstep(.036,.04+px,v.x));
+    float border=(1.-smoothstep(gap+px,gap+2.*px,chevronEdge))*(1.-smoothstep(.04,.04+2.*px,v.x));
+    alpha=max(alpha,mask*border*.5);
+    float ink=mask*saturate(stadia+ring*.65);
     col=lerp(col,float3(.006,.007,.006),ink);
     alpha=max(alpha,ink);
     lit=mask*chevron;
 }
-col=lerp(col,float3(4.75,.085,.017),lit);
+// Keep the centre below the film curve's white shoulder in bright haze.
+col=lerp(col,float3(.68,.0018,.0004),lit);
 alpha=max(alpha,lit);
 return float4(col,saturate(alpha));
 """)
@@ -136,8 +148,12 @@ return Amount*weight*(.72+.19*sin(10.*p.x+6.*p.y)+.09*cos(17.*p.x-11.*p.y));""")
     finish(mat)
 
 
-if os.environ.get('RIDGE_MIST_ONLY')!='1':
+if os.environ.get('RIDGE_GLASS_ONLY')=='1':
+    glass()
+elif os.environ.get('RIDGE_MIST_ONLY')!='1':
     glass()
     flame()
-mist()
+    mist()
+else:
+    mist()
 u.log('[Ridge] FIELD_OPTICS_OK')
