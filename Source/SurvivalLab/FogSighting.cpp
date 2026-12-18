@@ -145,6 +145,7 @@ bool AFogRun::EnterSighting(ARidgeController* PC)
     Trial.Runners.SetNum(1);
     Trial.Runners[0].Id=0;
     Trial.Fitted=V->Selected;
+    Trial.Fitted.PrepareMagazines();
     // Keep inserted calibres and large magazines, issue training rounds
     // even with an empty magazine well or no consumables in the real fit.
     for(int Mount:{FogStore::Primary,FogStore::OtherPrimary})

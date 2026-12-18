@@ -136,6 +136,8 @@ bool FFogSpec::Valid(int32 K)const
     using namespace FogStore;
     if(!ValidLayers(K,Layers)||K<0||K>=Kinds||Wear<0||Wear>Endurance(K)||Mod<0||Mod>2||Sight<0||Sight>2||!Front.Valid()||!Back.Valid())return false;
     if(Butt<0||Butt>2||Grip<0||Grip>2||Guard<0||Guard>2)return false;
+    if(Seated!=UnsetWell&&(!IsGear(K)||SlotOf(K)!=Primary||(Seated!=INDEX_NONE&&!IsMag(Seated))))return false;
+    if(!ValidLayers(Seated,SeatedLayers))return false;
     if((HasFittings()||Sight)&&(!IsGear(K)||SlotOf(K)!=Primary))return false;
     return !Loaded()||(IsGear(K)&&SlotOf(K)==Vest);
 }
@@ -143,6 +145,7 @@ float FFogSpec::MassDelta()const
 {
     float Delta=Mod==1?-.68f:Mod==2?.23f:0.f;
     for(int I=0;I<FogStore::FrontEnd;++I)if(Part(I))Delta+=FogStore::Mass(FogStore::Fitting(I,Part(I)));
+    if(Seated>=0)Delta+=FogStore::Mass(Seated);
     if(Sight)Delta+=FogStore::Mass(FogStore::LensKind(Sight));
     if(Front.Rank)Delta+=FogStore::Mass(FogStore::PlateKind(Front.Rank));
     if(Back.Rank)Delta+=FogStore::Mass(FogStore::PlateKind(Back.Rank));
@@ -151,6 +154,7 @@ float FFogSpec::MassDelta()const
 FString FFogSpec::Digest()const
 {
     auto Base=FString::Printf(TEXT("|%d,%d,%d,%d,%d,%d"),Wear,Mod,Front.Rank,Front.Wear,Back.Rank,Back.Wear);
+    if(Seated!=UnsetWell)Base+=FString::Printf(TEXT(",a%d:%lld"),Seated,SeatedLayers);
     if(Layers)Base+=FString::Printf(TEXT(",m%lld"),Layers);
     if(Sight)Base+=FString::Printf(TEXT(",s%d"),Sight);
     if(ExtraCode())Base+=FString::Printf(TEXT(",x%d"),ExtraCode());

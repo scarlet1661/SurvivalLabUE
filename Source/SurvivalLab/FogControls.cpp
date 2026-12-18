@@ -46,10 +46,14 @@ bool ARidgeController::LiveExpedition()const
 void ARidgeController::ViewPage(EFogPage NewPage)
 {
     CancelReview();
+    if(NewPage!=Page)
+    {
+        GunTarget={};GunStock.Reset();GunChoice=INDEX_NONE;bGunDrag=false;
+    }
     if(auto* HUD=Cast<ARidgeHUD>(GetHUD()))
     {
         HUD->ItemMenu={};
-        if(Page!=NewPage)HUD->bShelteredFit=false;
+        if(Page!=NewPage){HUD->bShelteredFit=false;HUD->LastRifleClick=-10.;}
     }
     if(NewPage!=Page&&AtFittingDesk())
         if(auto* V=Voyage();V&&V->DeskPack.Goal)V->AdvanceDeskPack(0.f,true);

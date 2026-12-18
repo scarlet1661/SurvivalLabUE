@@ -88,7 +88,7 @@ bool FFogLedger::Valid()const
     if(Listings.Num()>ListingLimit)return false;
     for(const auto& T:Listings)
         if(T.Kind<0||T.Kind>=FogStore::Owned||T.Cell!=INDEX_NONE||T.bTurned||!T.State.Valid(T.Kind)||
-            T.State.Sight||T.State.HasFittings()||T.State.Loaded()||FogStore::Resale(T.Kind,T.State)<=0)return false;
+            T.State.Seated>=0||T.State.Sight||T.State.HasFittings()||T.State.Loaded()||FogStore::Resale(T.Kind,T.State)<=0)return false;
     if(!Cabin.Valid(Expeditions)||!FogWatch::Valid(Journal,Recipe,Returns))return false;
     if(Revision<0||Revision>=MAX_int32-1||Credits<0||Credits>1000000000||Expeditions<0||Expeditions>10000000||
        Returns<0||Returns>Expeditions||LineRuns<0||LineRuns>Returns||Archive<0||Archive>Returns||Best<0||Best>2000000||
@@ -193,7 +193,7 @@ static UFogSave* ReadFogSlot(const FString& Path)
         if(L.Supplies.Num()!=Previous||Data->Stamp!=L.Key(Data->Format))return nullptr;
         for(const auto* Group:{&L.Shelves,&L.WaitingDetails,&L.Listings,&L.Cabin.Locker,&L.Cabin.Wardrobe,
             &L.Cabin.Racks,&L.Cabin.Showcase,&L.Wearing.Gear,&L.Wearing.Pockets})
-            for(const auto& T:*Group)if(T.Kind<0||T.Kind>=OldEnd)return nullptr;
+            for(const auto& T:*Group)if(T.Kind<0||T.Kind>=OldEnd||T.State.Seated!=FFogSpec::UnsetWell)return nullptr;
         if(L.Wearing.Hand>=OldEnd||L.Wearing.Back>=OldEnd)return nullptr;
         L.Supplies.SetNumZeroed(Owned-Plates);
         if(!L.Placed())return nullptr;
@@ -468,6 +468,7 @@ bool UFogVoyage::Start()
     Round.bPractice=bPractice;Round.Level=Level;Round.Kit=Kit;Round.MapId=MapId;Round.Paid=Payment;
     Round.Contract=Contract;Round.Chapter=Contract>=0?Ledger.Completed[Contract]:0;
     Round.Outfit=Module;
+    Departure.PrepareMagazines();
     Round.Fitted=MoveTemp(Departure);
     Round.bMessMeal=Meal;Round.CarryStress=PreviousStress;Round.bExtraBox=ExtraBox;
     if(!bPractice)Selected=FFogEquipment{};

@@ -443,11 +443,15 @@ void ARidgeHUD::DeskModel(int32 Id,const FFogSpec& Spec,int Load,float X,float Y
     }
     if(!BenchLens||!BenchSurface||!BenchProp||!BenchMag)return;
     const int Code=Spec.LayerCode();
-    const int Turn=Over(X,Y,W,H)?FMath::RoundToInt(((CursorPos.X-X)/W-.5f)*90.f)*4:0;
+    const auto* OperatorPC=Cast<ARidgeController>(PlayerOwner);
+    const bool Pinned=OperatorPC&&OperatorPC->GunOpen();
+    const int Turn=Pinned?FMath::RoundToInt(OperatorPC->GunYaw):
+        Over(X,Y,W,H)?FMath::RoundToInt(((CursorPos.X-X)/W-.5f)*90.f)*4:0;
+    const int PitchStep=Pinned?FMath::RoundToInt(OperatorPC->GunTilt):0;
     const int Extra=FogStore::IsMag(Load)?FogStore::Model(Load):INDEX_NONE;
-    if(DeskId!=Id||DeskYaw!=Turn||DeskCode!=Code||DeskLoad!=Extra)
+    if(DeskId!=Id||DeskYaw!=Turn||DeskTilt!=PitchStep||bDeskPinned!=Pinned||DeskCode!=Code||DeskLoad!=Extra)
     {
-        DeskId=Id;DeskYaw=Turn;DeskCode=Code;DeskLoad=Extra;
+        DeskId=Id;DeskYaw=Turn;DeskTilt=PitchStep;bDeskPinned=Pinned;DeskCode=Code;DeskLoad=Extra;
         BenchProp->SetStaticMesh(Samples[Id]->GetStaticMesh());
         BenchMag->SetVisibility(Extra>=0);
         if(Extra>=0)BenchMag->SetStaticMesh(Samples[Extra]->GetStaticMesh());
@@ -462,10 +466,13 @@ void ARidgeHUD::DeskModel(int32 Id,const FFogSpec& Spec,int Load,float X,float Y
                 Bounds=Bounds+PieceShown->GetStaticMesh()->GetBounds().TransformBy(PieceShown->GetRelativeTransform());
                 BenchLens->ShowOnlyComponent(PieceShown);
             }
-        const FQuat Q=FRotator(0.,90.+Turn,0.).Quaternion();
         const auto LensAxis=RackView.Quaternion();
+        const FQuat Q=Pinned?LensAxis*FRotator(0.,90.+Turn,PitchStep).Quaternion():
+            FRotator(0.,90.+Turn,0.).Quaternion();
         auto Span=[&](FVector Axis){return 2.*FVector::DotProduct(Bounds.BoxExtent,Q.UnrotateVector(Axis).GetAbs());};
-        const double Required=FMath::Max(Span(LensAxis.GetAxisY()),Span(LensAxis.GetAxisZ())*1120./600.);
+        // Reserve the two socket rows and the space for their short leaders.
+        // Fit the actual visible attachments, including extended magazines.
+        const double Required=FMath::Max(Span(LensAxis.GetAxisY()),Span(LensAxis.GetAxisZ())*1120./(Pinned?386.:600.));
         const float Zoom=94.f/FMath::Max(80.,Required);
         BenchProp->SetWorldTransform(FTransform(Q,Origin-Q.RotateVector(Bounds.Origin)*Zoom,FVector(Zoom)));
         BenchLens->OrthoWidth=100.f;

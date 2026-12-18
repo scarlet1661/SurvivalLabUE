@@ -6,11 +6,11 @@ int32 FFogEquipment::PlannedMagazine(int32 Mount)const
     if(Mount!=Primary&&Mount!=OtherPrimary)return INDEX_NONE;
     if(!Rank[Mount])return INDEX_NONE;
     if(Borrowed())return Mount==Primary?Supply(0,6):INDEX_NONE;
-    const int Explicit=Mount==Primary?MainShell:ReserveShell;
+    const int Explicit=Attached(Mount);
     if(Explicit!=AutoLoad)return Explicit;
     // Match LoadMag (first prepared mag) then LoadOther (fullest remaining).
     int Skip=INDEX_NONE;
-    if(MainShell==AutoLoad)
+    if(Attached(Primary)==AutoLoad)
         Skip=Pouches.IndexOfByPredicate([](int K){return IsMag(K)&&Rounds(K)>0;});
     if(Mount==Primary)return Skip>=0?Pouches[Skip]:INDEX_NONE;
     int Best=INDEX_NONE;
@@ -21,6 +21,18 @@ int32 FFogEquipment::PlannedMagazine(int32 Mount)const
 
 // Empty mount, an intentionally absent magazine, and an empty magazine are
 // distinct. Only a newly equipped primary may load from the prepared pockets.
+// Called on the departing copy, only after the stored gun (including its
+// exact contents) was withdrawn. Gameplay then owns one magazine per mount.
+void FFogEquipment::PrepareMagazines()
+{
+    MainShell=Attached(FogStore::Primary);
+    ReserveShell=Attached(FogStore::OtherPrimary);
+    MainLayers=AttachedOrder(FogStore::Primary);
+    ReserveLayers=AttachedOrder(FogStore::OtherPrimary);
+    Details[FogStore::Primary].ClearWell();
+    Details[FogStore::OtherPrimary].ClearWell();
+}
+
 int32 FFogLoadout::Count(int32 K)const
 {
     if(K<0)return 0;
@@ -69,6 +81,8 @@ bool FFogLoadout::Restore(FFogEquipment& Out)const
     if(!ValidMagazine(Loaded.Rank[Primary],Hand)||!ValidMagazine(Loaded.Rank[OtherPrimary],Back)||
        (!Loaded.Rank[Primary]&&(Loaded.Rank[OtherPrimary]||bSecondActive)))return false;
     if(!ValidLayers(Hand,HandLayers)||!ValidLayers(Back,BackLayers))return false;
+    if((Loaded.Details[Primary].Seated!=FFogEquipment::AutoLoad&&Hand!=FFogEquipment::AutoLoad)||
+        (Loaded.Details[OtherPrimary].Seated!=FFogEquipment::AutoLoad&&Back!=FFogEquipment::AutoLoad))return false;
     Loaded.MainLayers=HandLayers;Loaded.ReserveLayers=BackLayers;
     Loaded.MainShell=Hand;
     Loaded.ReserveShell=Back;

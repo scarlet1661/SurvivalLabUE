@@ -160,7 +160,10 @@ namespace CabinStock
     {
         int N=0;
         for(const auto& T:Cabin.Locker)
+        {
             if(FogStore::IsBox(T.Kind)||FogStore::IsMag(T.Kind))N+=FogStore::Rounds(T.Kind);
+            N+=FogStore::Rounds(T.State.Seated);
+        }
         return N;
     }
     int Fine(int Rounds){return Rounds>0?FMath::Min(360,12+Rounds*2):0;}

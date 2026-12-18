@@ -221,8 +221,8 @@ void ARidgeHUD::Market(ARidgeController* PC)
         Panel(U,F+301,482,1,Rule);
         if(Selling)
         {
-            const bool Can=Price>0&&!Spec.HasFittings()&&!Spec.Sight&&!Spec.Loaded();
-            const FString Hint=Spec.Loaded()?TEXT("请先取下插板"):Spec.HasFittings()||Spec.Sight?
+            const bool Can=Price>0&&Spec.Seated<0&&!Spec.HasFittings()&&!Spec.Sight&&!Spec.Loaded();
+            const FString Hint=Spec.Seated>=0?TEXT("请先卸下弹匣"):Spec.Loaded()?TEXT("请先取下插板"):Spec.HasFittings()||Spec.Sight?
                 TEXT("请先由枪匠取下瞄具和改件"):!Price?TEXT("此物品暂不收购"):
                 L.LastPart(Id)?TEXT("此件用于固定配方，出售前会再次确认。"):TEXT("回收立即到账，寄售在下一场正式行动后结算。");
             Type(Hint,U,F+333,482,16,Can?Paper:Warm);

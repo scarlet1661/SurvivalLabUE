@@ -583,6 +583,8 @@ public:
     TArray<FFogTile> FitClaims;
     TArray<FFogTile> LockerItems()const;
     void RefreshClaims(int32 Preferred=INDEX_NONE);
+    bool InspectRifle(int32 Row,int32 Mount,FFogGunTarget& Out)const;
+    bool RefitRifle(FFogGunTarget& Target,int32 Socket,const FFogTile* Incoming);
     bool ChangeAmmo(const FFogTile& Object,bool bFromPocket,bool bStrip,int32 Preferred=INDEX_NONE);
     bool TransferRounds(const FFogTile* Object,bool bFromPocket,bool bStrip,int32 Preferred,
         const FFogTile* ExactPacket=nullptr,bool FromQuick=false,int32 Limit=FogStore::RifleSize,bool Split=false);

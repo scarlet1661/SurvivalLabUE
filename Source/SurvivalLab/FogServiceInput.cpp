@@ -106,6 +106,7 @@ bool ARidgeController::ServiceKey(FKey Op)
             Item=Choice<Slots?Kind(Choice,1):RifleFull;
         OpenService(Item,Tile);return true;
     }
+    if(GunOpen())return GunInput(Op);
     if(Op==EKeys::L||Op==EKeys::Escape||Op==EKeys::Tab||Op==EKeys::RightMouseButton)
     {
         const auto Return=Op==EKeys::Tab?(Run?EFogPage::Inventory:EFogPage::Warehouse):ServiceReturn;

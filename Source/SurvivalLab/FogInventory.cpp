@@ -16,7 +16,8 @@ void ARidgeHUD::PrimaryCard(const FFogEquipment& Outfit,const FFogRunner* W,int3
     const auto& Spec=Outfit.Details[Mount];
     const bool Held=Tier&&Mount==FogStore::Primary;
     const bool Small=H<110.f;
-    const int Ammo=W?W->MountedSupply(Mount):INDEX_NONE;
+    const bool ShowLoad=W||(Plan&&Tier>0);
+    const int Ammo=W?W->MountedSupply(Mount):Outfit.Attached(Mount);
     const bool Hot=Focus||Over(X,Y,D,H);
     const auto Tone=Target?Moss:Held||Hot?Warm:Tier?Steel:Ash;
     Wash(X,Y,D,H,Hot?SelectedInk:Tier?SteelPlate:Shade,Carbon,true);
@@ -37,8 +38,8 @@ void ARidgeHUD::PrimaryCard(const FFogEquipment& Outfit,const FFogRunner* W,int3
             if(Spec.Sight)Type(Spec.Sight==1?TEXT("点镜"):TEXT("低倍"),X+94,Y+H-16,D-175,14,Moss,Body,.5f);
         }
         const auto Readout=Ammo<0?FString(TEXT("无匣")):FString::Printf(TEXT("%d / %d"),FogStore::Rounds(Ammo),FogStore::ClipSize(Ammo));
-        if(Small&&W)Panel(X+D-59,Y+H-20,58,19,Veil);
-        if(W)Type(Readout,X+D-84,Y+H-(Small?11:16),Small?78:73,Small?13:16,Ammo<0||!FogStore::Rounds(Ammo)?Warm:Paper,Body,1);
+        if(Small&&ShowLoad)Panel(X+D-59,Y+H-20,58,19,Veil);
+        if(ShowLoad)Type(Readout,X+D-84,Y+H-(Small?11:16),Small?78:73,Small?13:16,Ammo<0||!FogStore::Rounds(Ammo)?Warm:Paper,Body,1);
     }
     else
     {

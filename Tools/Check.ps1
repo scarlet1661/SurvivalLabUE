@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Movement','Clinic','ClinicUI','Steps','Apron','Display','Kit','Fallen','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Stores','StoresRead','Climb','Terrain','BasinClimb','Stride','Reel','Portrait','Pair','Route','Profile','Input','Audio','Rival','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Migrate','MigrateRead','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Line','LineRead','LineWalk','LineContest','Call','CallRead','Answer','AnswerRead','CallOld','CallOldRead','CallFault','CallWalk','CallEast','CallPractice','CallMix','Fabrication','FabricationRead','FabricationBatch','FabricationBatchRead','Service','ServiceRead','ServiceOld','ServiceOldRead','Visor','VisorRead','VisorOld','VisorOldRead','CallSigns','Cabin','CabinRead')][string]$Case='Movement',
+    [ValidateSet('Movement','Clinic','ClinicUI','Steps','Apron','Display','Kit','Fallen','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Stores','StoresRead','GunDesk','GunDeskRead','Climb','Terrain','BasinClimb','Stride','Reel','Portrait','Pair','Route','Profile','Input','Audio','Rival','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Migrate','MigrateRead','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Line','LineRead','LineWalk','LineContest','Call','CallRead','Answer','AnswerRead','CallOld','CallOldRead','CallFault','CallWalk','CallEast','CallPractice','CallMix','Fabrication','FabricationRead','FabricationBatch','FabricationBatchRead','Service','ServiceRead','ServiceOld','ServiceOldRead','Visor','VisorRead','VisorOld','VisorOldRead','CallSigns','Cabin','CabinRead')][string]$Case='Movement',
     [string]$Engine='',
     [string]$Game='',
     [int]$Width=1440,[int]$Height=810,
@@ -124,6 +124,9 @@ function Wait-RidgeProcess($Job) {
             }
         }
     }
+    if($Job.Name -in 'GunDesk','GunDeskRead' -and !($record -match 'RIDGE_CHECK PASS\s+weapon bench verified')){
+        throw "Missing rifle and magazine checks. Inspect $($Job.File)"
+    }
     if($Job.Name -eq 'Stores' -and (!($record -match 'RIDGE_CHECK PASS\s+full bag permits a direct drop') -or
         (!$NoFrames -and !($record -match 'RIDGE_CHECK PASS\s+correct empty item returns to the requested rig position')))){
         throw "Missing quick-storage checks. Verify the build and inspect $($Job.File)"
@@ -158,7 +161,7 @@ try {
         $watchCase=$Case -in 'Call','CallRead','Answer','AnswerRead','CallOld','CallOldRead','CallFault','CallWalk','CallEast','CallPractice','CallMix','Fabrication','FabricationRead','FabricationBatch','FabricationBatchRead','Service','ServiceRead','ServiceOld','ServiceOldRead','Visor','VisorRead','VisorOld','VisorOldRead','CallSigns','Cabin','CabinRead'
         if($lineCase -or $watchCase){$which='-RidgeFog'}
         if($Case -in 'Apron','Steps'){$which='-RidgeClimb'}
-        if($Case -in 'Display','Kit','Fallen','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Stores','StoresRead'){$which='-RidgeFog'}
+        if($Case -in 'Display','Kit','Fallen','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Stores','StoresRead','GunDesk','GunDeskRead'){$which='-RidgeFog'}
         $paramsList=@('-game',$which)
         if($Case -eq 'Steps'){$paramsList+='-RidgeSteps'}
         if($Case -in 'Apron','Display','Kit','Fallen','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion'){
@@ -197,7 +200,7 @@ try {
             if(!$Suffix){throw 'Use a unique isolated suffix for a watch test'}
             $paramsList+=@('-RidgeWatch',"-Ridge$Case",'-ExecCmds="Slate.EnableSyntheticCursorMoves 0"')
         }
-        if($lineCase -or $watchCase -or $Case -in 'Display','Kit','Fallen','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Stores','StoresRead','LineContest','LineWalk','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Migrate','MigrateRead','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Terrain','BasinClimb'){
+        if($lineCase -or $watchCase -or $Case -in 'Display','Kit','Fallen','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Stores','StoresRead','GunDesk','GunDeskRead','LineContest','LineWalk','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Migrate','MigrateRead','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Terrain','BasinClimb'){
             if($Case -eq 'LineWalk'){
                 if(!$Suffix){throw 'Use a fresh test suffix'}
                 $paramsList+=@('-RidgeLineWalk')
@@ -212,6 +215,11 @@ try {
                 if(!$Suffix){throw 'Supply a fresh relay test suffix for isolation'}
                 $paramsList+=@('-RidgeLine')
                 if($Case -eq 'LineRead'){$paramsList+=@('-RidgeLineRead')}
+            }
+            if($Case -in 'GunDesk','GunDeskRead'){
+                if(!$Suffix -or ($Case -eq 'GunDesk' -and $NoFrames)){throw 'Use an isolated GunDesk suffix and a rendered writer'}
+                $paramsList+=@('-RidgeStores','-RidgeGunDesk')
+                if($Case -eq 'GunDeskRead'){$paramsList+='-RidgeGunDeskRead'}
             }
             if($Case -in 'Stores','StoresRead'){
                 if(!$Suffix){throw 'Use a matching writer and reader suffix for the kit test'}
@@ -239,7 +247,7 @@ try {
         $paramsList+='-RidgePreviousClips'
     }
     # Each reader reopens only its own matching writer's proof slots.
-            $testSlot=if($Case -in 'Fog','Recover','VisitorPlay'){"Proof_$Suffix"}elseif($Case -in 'Career','CareerRead'){"Career_$Suffix"}elseif($Case -in 'Stores','StoresRead'){"Stores_$Suffix"}elseif($Case -in 'Migrate','MigrateRead'){"Migrate_$Suffix"}elseif($lineCase){"Line_$Suffix"}elseif($watchCase){($Case -replace 'Read$','')+"_$Suffix"}else{"${Case}_$Suffix"}
+            $testSlot=if($Case -in 'Fog','Recover','VisitorPlay'){"Proof_$Suffix"}elseif($Case -in 'Career','CareerRead'){"Career_$Suffix"}elseif($Case -in 'GunDesk','GunDeskRead'){"GunDesk_$Suffix"}elseif($Case -in 'Stores','StoresRead'){"Stores_$Suffix"}elseif($Case -in 'Migrate','MigrateRead'){"Migrate_$Suffix"}elseif($lineCase){"Line_$Suffix"}elseif($watchCase){($Case -replace 'Read$','')+"_$Suffix"}else{"${Case}_$Suffix"}
             if($testSlot.Length -gt 48){throw 'Use a shorter test suffix to keep slot names unique.'}
             $paramsList+=@("-RidgeSlot=$testSlot","-RidgeGrade=$Rank")
             if($Case -in 'Visitor','VisitorPlay'){$paramsList+=@('-RidgeVisitor')}
@@ -250,7 +258,7 @@ try {
         if($Case -in 'Stride','Climb','Steps' -and $NoFrames){$paramsList+=@('-RidgeNoFrames')}
         if($Case -eq 'Stride' -and $Stops){$paramsList+=@('-RidgeStops')}
         if($Case -ne 'Profile'){$paramsList+=@('-UseFixedTimeStep',"-FPS=$FixedRate")}
-        $single=Start-RidgeProcess $Case $paramsList (!$NoFrames -and ($watchCase -or $Case -in 'ClinicUI','Apron','Steps','Display','Kit','Fallen','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Stores','Reel','Portrait','Profile','Route','Rival','Climb','Terrain','BasinClimb','Stride','Fog','Basin','Career','Gates','Contest','Signal','Visitor','VisitorPlay','Line','LineRead','LineWalk','LineContest'))
+        $single=Start-RidgeProcess $Case $paramsList (!$NoFrames -and ($watchCase -or $Case -in 'ClinicUI','Apron','Steps','Display','Kit','Fallen','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Stores','GunDesk','Reel','Portrait','Profile','Route','Rival','Climb','Terrain','BasinClimb','Stride','Fog','Basin','Career','Gates','Contest','Signal','Visitor','VisitorPlay','Line','LineRead','LineWalk','LineContest'))
         Wait-RidgeProcess $single
     }
 } finally {

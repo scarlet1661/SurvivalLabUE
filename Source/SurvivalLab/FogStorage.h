@@ -44,11 +44,17 @@ struct FFogSpec
     UPROPERTY(SaveGame) FFogInsert Front;
     UPROPERTY(SaveGame) FFogInsert Back;
     UPROPERTY(SaveGame) int64 Layers=0;
+    // On a stored rifle the complete magazine is one contained piece. -2 is
+    // the legacy automatic deployment choice, -1 is an intentionally open well.
+    static constexpr int32 UnsetWell=-2;
+    UPROPERTY(SaveGame) int32 Seated=UnsetWell;
+    UPROPERTY(SaveGame) int64 SeatedLayers=0;
+    void ClearWell(){Seated=UnsetWell;SeatedLayers=0;}
     static FFogSpec Magazine(int64 Stack){FFogSpec Spec;Spec.Layers=Stack;return Spec;}
     bool Loaded()const{return Front.Rank||Back.Rank;}
-    bool Plain()const{return !Layers&&!Wear&&!HasFittings()&&!Sight&&!Loaded()&&!Front.Wear&&!Back.Wear;}
+    bool Plain()const{return Seated==UnsetWell&&!SeatedLayers&&!Layers&&!Wear&&!HasFittings()&&!Sight&&!Loaded()&&!Front.Wear&&!Back.Wear;}
     bool Valid(int32 K)const;
-    bool operator==(const FFogSpec& B)const{return Layers==B.Layers&&Wear==B.Wear&&Mod==B.Mod&&Butt==B.Butt&&Grip==B.Grip&&Guard==B.Guard&&Sight==B.Sight&&Front==B.Front&&Back==B.Back;}
+    bool operator==(const FFogSpec& B)const{return Seated==B.Seated&&SeatedLayers==B.SeatedLayers&&Layers==B.Layers&&Wear==B.Wear&&Mod==B.Mod&&Butt==B.Butt&&Grip==B.Grip&&Guard==B.Guard&&Sight==B.Sight&&Front==B.Front&&Back==B.Back;}
     float MassDelta()const;
     FString Digest()const;
 };
@@ -308,6 +314,32 @@ namespace FogStore
     const FPattern& Pattern(int32 Slot,int32 To);
 }
 
+// A work order pins a particular cell or physical worn mount, never a grade.
+struct FFogGunTarget
+{
+    static constexpr int32 Glass=FogStore::Mounts,Well=Glass+1,Count=Well+1;
+    int32 Revision=INDEX_NONE,Mount=INDEX_NONE;
+    FFogTile Piece;
+    int32 Shell=FFogSpec::UnsetWell;
+    int64 Order=0;
+    bool operator==(const FFogGunTarget&)const=default;
+    bool Matches(int32 Socket,int32 K)const
+    {
+        using namespace FogStore;
+        if(Socket==Well)return IsMag(K);
+        if(Socket==Glass)return IsLens(K);
+        return IsFitting(K)&&Socket==(K-Fittings)/2;
+    }
+    int32 Installed(int32 Socket)const
+    {
+        using namespace FogStore;
+        if(Socket==Well)return Shell<0?INDEX_NONE:Shell;
+        if(Socket==Glass)return LensKind(Piece.State.Sight);
+        return Fitting(Socket,Piece.State.Part(Socket));
+    }
+    bool Preview(int32 Socket,const FFogTile* Incoming,FFogGunTarget& Result)const;
+};
+
 // Rank -1 is borrowed, 0 empty, 1..3 owned. Borrowed gear never enters a ledger.
 struct FFogEquipment
 {
@@ -315,7 +347,7 @@ struct FFogEquipment
     FFogSpec Details[FogStore::WearSlots];
     // Primary always refers to the item in hand for the field simulation.
     // The two physical cards keep their positions when the player switches.
-    static constexpr int32 AutoLoad=-2;
+    static constexpr int32 AutoLoad=FFogSpec::UnsetWell;
     // Used only during preparation. In the field, FFogRunner owns both
     // mounted magazines, and the launch instructions are cleared.
     int32 MainShell=AutoLoad,ReserveShell=AutoLoad;
@@ -329,8 +361,19 @@ struct FFogEquipment
     }
     int32 Assigned(int32 K)const;
     int32 PlannedMagazine(int32 Mount)const;
-    int32 LoadedRounds()const{return FogStore::Rounds(MainShell)+FogStore::Rounds(ReserveShell);}
-    bool HasMountedMagazine()const{return MainShell>=0||ReserveShell>=0;}
+    int32 Attached(int32 Mount)const
+    {
+        const int32 Separate=Mount==FogStore::Primary?MainShell:ReserveShell;
+        return Separate==AutoLoad?Details[Mount].Seated:Separate;
+    }
+    int64 AttachedOrder(int32 Mount)const
+    {
+        if(Details[Mount].Seated!=AutoLoad)return Details[Mount].SeatedLayers;
+        return Mount==FogStore::Primary?MainLayers:ReserveLayers;
+    }
+    int32 LoadedRounds()const{return FogStore::Rounds(Attached(FogStore::Primary))+FogStore::Rounds(Attached(FogStore::OtherPrimary));}
+    bool HasMountedMagazine()const{return Attached(FogStore::Primary)>=0||Attached(FogStore::OtherPrimary)>=0;}
+    void PrepareMagazines();
     bool bSecondActive=false;
     int32 PrimaryAt(int32 Card)const{return Card==int(bSecondActive)?FogStore::Primary:FogStore::OtherPrimary;}
     void FlipPrimaries()

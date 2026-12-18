@@ -12,6 +12,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
     using FogService::ETask;
     const auto* V=PC->Voyage();
     if(!V||(Run&&(!Run->bReady||Run->R().Runners.IsEmpty())))return;
+    if(!Run&&PC->GunOpen()){RifleDesk(PC);return;}
     const auto& L=V->Ledger;
     const auto* W=Run?&Run->Player():nullptr;
     const auto& GearSet=W?W->Worn:V->Selected;
@@ -233,7 +234,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
             Buttons.Add({{KeyX,T+61},{129,41},Sections[N]});
         }
         const bool Trial=!W&&OpticTab&&PC->bTrySight;
-        const int PreviewLoad=W?W->MountedSupply(Slot):RifleFull;
+        const int PreviewLoad=W?W->MountedSupply(Slot):GearSet.PlannedMagazine(Slot);
         if(Trial)TryView(Exhibit,C,M+66,T+108,429,241);
         else DeskModel(Exhibit,After,PreviewLoad,M+18,T+100,525,268);
         Type(OpticTab?SightName(C):PieceLabel(Mount,C),M+17,T+368,269,24,Ivory,Heavy);

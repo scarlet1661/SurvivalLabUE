@@ -22,6 +22,7 @@ void ARidgeController::StoresBench()
     auto* Ch=Runner();
     auto* H=Cast<ARidgeHUD>(GetHUD());
     if(!V||!Ch||bChangingWorld||Stage==9999||Elapsed<.37f)return;
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeGunDesk"))){RifleBenchCheck();return;}
     auto& L=V->Ledger;auto& S=V->Round;
     auto& Q=V->Selected;
     const bool Render=!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames"));

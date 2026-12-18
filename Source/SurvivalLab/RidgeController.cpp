@@ -328,6 +328,13 @@ bool ARidgeController::InputKey(const FInputKeyEventArgs& Params)
         auto& Sample=Params.Event==IE_Released?PointerUpAt:PointerDownAt;
         Sample=GetMousePosition(X,Y)?FVector2D(X,Y):FVector2D(-1,-1);
     }
+    // Some platforms deliver a second press as a double-click. Consume it
+    // through the regular mouse binding so drag and single click still work.
+    if(AtFittingDesk()&&Params.Key==EKeys::LeftMouseButton&&Params.Event==IE_DoubleClick)
+    {
+        auto Down=Params;Down.Event=IE_Pressed;
+        return Super::InputKey(Down);
+    }
     return Super::InputKey(Params);
 }
 void ARidgeController::OnClick()
@@ -418,7 +425,12 @@ void ARidgeController::KeyUp(FKey K)
     if(K==EKeys::LeftMouseButton)
     {
         auto* H=Cast<ARidgeHUD>(GetHUD());
-        if(H&&H->bRoundGrab)
+        if(bGunDrag)
+        {
+            if(H&&PointerUpAt.X>=0)MoveRifle((PointerUpAt-FVector2D(H->Left,H->Top))/H->Scale);
+            bGunDrag=false;
+        }
+        else if(H&&H->bRoundGrab)
         {
             if(PointerUpAt.X>=0)H->RotateRound((PointerUpAt-FVector2D(H->Left,H->Top))/H->Scale);
             H->bRoundGrab=false;

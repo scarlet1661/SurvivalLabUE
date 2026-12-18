@@ -19,7 +19,7 @@ enum class EFogItemPlace : uint8 { None, Pack, Pocket, Outfit, Vault, Cache, Loc
 enum class EFogItemOp : uint8
 {
     Inspect, Strip, Reload, Equip, First, Second, Take, MoveQuick, Stow, Use, Ready, Protect, Unprotect,
-    Switch, Service, Return, Discard, DiscardPack, Back, Recipe, Split
+    Switch, Service, Return, Discard, DiscardPack, Back, Recipe, Split, Unseat
 };
 struct FFogItemLine
 {
@@ -104,6 +104,17 @@ public:
     int32 ServiceMount=FogStore::FrontEnd;
     bool bOtherService=false;
     FString ServiceNote;
+    FFogGunTarget GunTarget;
+    int32 GunSocket=FFogGunTarget::Well,GunChoice=INDEX_NONE;
+    TArray<FFogTile> GunStock;
+    bool OpenRifle(int32 Row,int32 Mount=INDEX_NONE);
+    void GunList(int32 Socket);
+    bool GunInput(FKey Key,int32 Hit=INDEX_NONE);
+    bool GunOpen()const{return GunTarget.Revision>=0;}
+    float GunYaw=0,GunTilt=0;
+    FVector2D GunGrab{},GunOrigin{};
+    bool bGunDrag=false;
+    void MoveRifle(FVector2D Point);
     void OpenService(int32 Item=INDEX_NONE,int32 Target=INDEX_NONE);
     void SelectService(int32 Group,int32 Option,int32 Preferred=INDEX_NONE);
     bool ServiceKey(FKey Key);
@@ -157,6 +168,7 @@ public:
     bool QuickKey(FKey K);
     void SyncFitting();
     void StoresBench();
+    void RifleBenchCheck();
     bool CheckSpoils();
     void InspectBench();
     void ViewPage(EFogPage NewPage);
@@ -305,7 +317,8 @@ public:
     UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMeshComponent>> BenchLayers;
     UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMeshComponent>> StandFrontPieces;
     UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMeshComponent>> StandRearPieces;
-    int32 DeskId=-1,DeskCode=-1,DeskLoad=-1,DeskYaw=0,StandStamp=-1,FitStamp=-1;
+    bool bDeskPinned=false;
+    int32 DeskId=-1,DeskCode=-1,DeskLoad=-1,DeskYaw=0,DeskTilt=0,StandStamp=-1,FitStamp=-1;
     int32 OnscreenCount=INDEX_NONE,OnscreenModel=INDEX_NONE,OnscreenTicks=0;
     void Vignette(float X,float Y,float W,float H,FLinearColor Tone);
     void DeskModel(int32 Id,const FFogSpec& Spec,int Load,float X,float Y,float W,float H);
@@ -494,6 +507,12 @@ public:
     void FieldKit(ARidgeController* PC,AFogRun* Run);
     void HealthView(ARidgeController* PC,AFogRun* Run,float X,float T);
     void HealthSupply(ARidgeController* PC,AFogRun* Run,float R,float T);
+    void RifleDesk(ARidgeController* PC);
+    FFogTile LastRifle;
+    int32 LastRifleRevision=INDEX_NONE,LastRifleSlot=INDEX_NONE;
+    bool RifleTap(ARidgeController* PC,FVector2D Point,int32 Row,int32 Mount=INDEX_NONE);
+    double LastRifleClick=-10.;
+    FVector2D LastRiflePoint{};
     void ServiceDesk(ARidgeController* PC,AFogRun* Run);
     void PouchStrip(ARidgeController* PC,AFogRun* Run,float B,float TopY,float Length);
     void QuickPanel(ARidgeController* PC,AFogRun* Run,float B,float T,float Length);

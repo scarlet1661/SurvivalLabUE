@@ -66,7 +66,9 @@ bool ARidgeHUD::BeginDrag(ARidgeController* PC,FVector2D Point)
         PC->FocusFitting(true);
         auto* V=PC->Voyage();
         if(!V||V->Suspended()||V->LockerItems()!=Board.Tiles)return false;
-        PC->PickRow(V->Ledger.Shelves.IndexOfByKey(T));
+        const int StockRow=V->Ledger.Shelves.IndexOfByKey(T);
+        PC->PickRow(StockRow);
+        if(RifleTap(PC,Point,StockRow))return true;
     }
     else
     {
@@ -114,7 +116,41 @@ bool ARidgeHUD::PackDrag(ARidgeController* PC,FVector2D Point,bool Preview)
         Board.Tiles!=Run->Player().Layout||(Trade&&PC->SearchId!=SearchSerial))return false;
     const auto Ready=(Home?V->Selected:Run->Player().Worn).PocketGrid();
     const auto& Sources=Found?SearchItems:FromBag?Board.Tiles:Ready.Tiles;
-    if(!Sources.IsValidIndex(Source)||!IsBox(Sources[Source].Kind))return false;
+    if(!Sources.IsValidIndex(Source))return false;
+    if(Home&&FromBag&&(IsMag(Sources[Source].Kind)||IsFitting(Sources[Source].Kind)||IsLens(Sources[Source].Kind)))
+    {
+        const auto& Part=Sources[Source];
+        if(PC->Choice!=V->Ledger.Shelves.IndexOfByKey(Part))return false;
+        const int Slot=WearSlotAt(Point,Kind(Primary,1));
+        // Find the object under the cursor, even if the lower half of a mag
+        // was grabbed. Empty cells still use the normal grid move offset.
+        const int Hover=Board.At(DropAt(Point+FVector2D(GrabCell)*CellSide));
+        const bool Shelf=Slot<0&&Board.Tiles.IsValidIndex(Hover)&&
+            IsGear(Board.Tiles[Hover].Kind)&&SlotOf(Board.Tiles[Hover].Kind)==Primary;
+        if(Slot<0&&!Shelf)return false;
+        if(!Shelf&&!V->Selected.Rank[Slot])return false;
+        const int Row=Shelf?V->Ledger.Shelves.IndexOfByKey(Board.Tiles[Hover]):INDEX_NONE;
+        const int Socket=IsMag(Part.Kind)?FFogGunTarget::Well:IsLens(Part.Kind)?FFogGunTarget::Glass:(Part.Kind-Fittings)/2;
+        FFogGunTarget Gun;
+        const bool Valid=V->InspectRifle(Row,Slot,Gun);
+        if(Preview)
+        {
+            const auto Hint=!Valid?TEXT("不可装配"):Gun.Installed(Socket)>=0?TEXT("替换"):TEXT("装入");
+            Panel(Point.X-40,Point.Y-41,80,32,FogStyle::Carbon);
+            Type(Hint,Point.X-40,Point.Y-25,80,15,Valid?FogStyle::Warm:FogStyle::Alert,FogStyle::Heavy,.5f);
+        }
+        else if(!Valid)V->Report=TEXT("这把枪暂不能装配。");
+        else if(V->RefitRifle(Gun,Socket,&Part))
+        {
+            LastRifleClick=-10.;
+            PC->FocusFitting(Shelf);
+            PC->Choice=Shelf?V->Ledger.Shelves.IndexOfByKey(Gun.Piece):Primary;
+            PC->bEditOther=Slot==OtherPrimary;PC->SyncFitting();
+            if(auto* Ch=PC->Runner())Ch->ItemCue(Part.Kind,true);
+        }
+        return true;
+    }
+    if(!IsBox(Sources[Source].Kind))return false;
     const auto& PacketTile=Sources[Source];
     if(Found?(!Trade||PC->SearchPick!=Source||PC->Choice!=PacketTile.Kind):FromBag?
         (Home?PC->Choice!=V->Ledger.Shelves.IndexOfByKey(PacketTile):PC->BagPick!=Source):
@@ -186,6 +222,9 @@ bool ARidgeHUD::PackDrag(ARidgeController* PC,FVector2D Point,bool Preview)
 
 void ARidgeHUD::ReleaseDrag(ARidgeController* PC,FVector2D Point)
 {
+    // A rejected move is still a drag, never the first click on a rifle.
+    if(DragIndex>=0&&PC&&PC->AtFittingDesk()&&
+        ((Point-LastRiflePoint).SizeSquared()>16.||bTurnTile!=LastRifle.bTurned))LastRifleClick=-10.;
     if(PackDrag(PC,Point,false)){CancelDrag();return;}
     if(PC&&PC->Page==EFogPage::Transfer&&ReleaseSearch(PC,Point)){CancelDrag();return;}
     const int Item=DragIndex,Quick=DragQuick,Wear=DragWear,SourceKind=DragKind;
@@ -404,6 +443,13 @@ void ARidgeHUD::DrawTile(const FFogTile& T,int Cols,float X,float Y,float Side,b
         TileModel(FogService::CurrentModel(T.Kind,T.State),A+2,B+2,W-4,H-4,T.bTurned);
     else Model(FogService::CurrentModel(T.Kind,T.State),A+(W-D)*.5f,B+(H-D)*.5f-Shift,D);
     const int SizePx=Side<41?12:14;
+    if(Gear&&FogStore::SlotOf(T.Kind)==FogStore::Primary&&T.State.Seated>=0&&W>=54&&H>=42)
+    {
+        const int N=FogStore::Rounds(T.State.Seated);
+        const auto Ammo=FString::Printf(TEXT("%d/%d"),N,FogStore::ClipSize(T.State.Seated));
+        Panel(A+W-47,B+3,47,16,Veil);
+        Type(Ammo,A+W-46,B+11,44,SizePx,N?Ivory:Warm,Dial,.5f);
+    }
     const int Max=FogStore::Endurance(T.Kind);
     if(Max)
     {
@@ -477,6 +523,8 @@ void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float
     if(PC->Page==EFogPage::Transfer)return;
     if(Interactive&&(Grid.Tiles.IsValidIndex(DragIndex)||DragQuick!=INDEX_NONE||DragWear!=INDEX_NONE))
     {
+        if(DragIndex>=0&&PC->AtFittingDesk()&&CursorPos.X>=0&&(CursorPos-LastRiflePoint).SizeSquared()>16.)
+            LastRifleClick=-10.;
         if(OverQuick(CursorPos)||PackDrag(PC,CursorPos,true))return;
         FFogTile T(DragIndex==INDEX_NONE?DragKind:Grid.Tiles[DragIndex].Kind,DropAt(CursorPos),bTurnTile,
             DragIndex==INDEX_NONE?DragSpec:Grid.Tiles[DragIndex].State);

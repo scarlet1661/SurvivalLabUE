@@ -103,6 +103,16 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
         const auto B=*Hit;
         if(auto* PC=Cast<ARidgeController>(PlayerOwner))
         {
+            if(PC->GunOpen()&&PC->Page==EFogPage::Service)
+            {
+                if(B.Key==EKeys::F10)
+                {
+                    PC->bGunDrag=true;PC->GunGrab=Point;
+                    PC->GunOrigin=FVector2D(PC->GunYaw,PC->GunTilt);
+                    return true;
+                }
+                return PC->GunInput(B.Key,B.Index);
+            }
             if(B.bNav)
             {
                 const FKey To=B.Key;
@@ -144,6 +154,20 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
             if(PC->AtFittingDesk()&&B.Key!=EKeys::F12)
             {
                 const bool ShelfClick=B.P.X>=Width*.5f+287;
+                if(B.Key==EKeys::F9&&!ShelfClick&&!B.bPin&&
+                   (B.Index==FogStore::Primary||B.Index==FogStore::OtherPrimary))
+                {
+                    PC->FocusFitting(false);
+                    const auto& Kit=PC->Voyage()->Selected;
+                    const bool WasSecond=Kit.bSecondActive;
+                    PC->PickRow(B.Index);
+                    // Clicking the slung weapon makes it primary. Record the
+                    // post-selection identity, since the next click hits it there.
+                    if(!PC->bEditOther&&(B.Index==FogStore::Primary||WasSecond!=Kit.bSecondActive))
+                        RifleTap(PC,Point,INDEX_NONE,FogStore::Primary);
+                    else LastRifleClick=-10.;
+                    return true;
+                }
                 if(B.Key==EKeys::F9&&ShelfClick)
                 {
                     PC->FocusFitting(true);

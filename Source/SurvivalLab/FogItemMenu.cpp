@@ -190,8 +190,14 @@ bool ARidgeHUD::OpenLockerMenu(ARidgeController* PC,FVector2D Point)
     }
     if(((Ready&&!Fit.Borrowed())||Shelf)&&IsMag(K))AddStrip(M);
     if(((Ready&&!Fit.Borrowed())||Shelf)&&IsBox(K))AddSplit(M);
-    if(IsPlate(K)||IsFitting(K)||IsLens(K)||(!Shelf&&IsGear(K)&&
-        (SlotOf(K)==Helmet||SlotOf(K)==Vest||SlotOf(K)==Primary)&&!Fit.Borrowed()))
+    if(IsGear(K)&&SlotOf(K)==Primary&&(Shelf||!Fit.Borrowed()))
+    {
+        Add(EOp::Service,EIcon::Bench,TEXT("枪械改装"));
+        if((Shelf?M.Tile.State.Seated:Fit.Attached(M.Index))>=0)
+            Add(EOp::Unseat,EIcon::Down,TEXT("卸下弹匣"),TEXT("放回仓库"));
+    }
+    else if(IsPlate(K)||IsFitting(K)||IsLens(K)||(!Shelf&&IsGear(K)&&
+        (SlotOf(K)==Helmet||SlotOf(K)==Vest)&&!Fit.Borrowed()))
         Add(EOp::Service,EIcon::Bench,IsPlate(K)?TEXT("选择插板位置"):TEXT("查看装配"));
     M.Expanded=FogStore::IsMag(M.Tile.Kind);
     M.At.X=FMath::Clamp(Point.X+12+M.Width>Width-10?Point.X-M.Width-12:Point.X+12,10.,double(Width-M.Width-10));
@@ -386,7 +392,22 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
             if(Changed)V->Report=TEXT("已卸回仓库。");
             break;
         case EOp::Recipe:PC->Hotkey(EKeys::N);return;
+        case EOp::Unseat:
+        {
+            FFogGunTarget Target;
+            const bool Worn=Pick.Place==EPlace::Outfit;
+            if(V->InspectRifle(Worn?INDEX_NONE:Index,Worn?Index:INDEX_NONE,Target))
+                Changed=V->RefitRifle(Target,FFogGunTarget::Well,nullptr);
+            else V->Report=TEXT("枪械已移动，请重新选择。");
+            break;
+        }
         case EOp::Service:
+            if(IsGear(K)&&SlotOf(K)==Primary)
+            {
+                const bool Worn=Pick.Place==EPlace::Outfit;
+                PC->OpenRifle(Worn?INDEX_NONE:Index,Worn?Index:INDEX_NONE);
+                return;
+            }
             if(Pick.Place==EPlace::Outfit)
             {
                 PC->Choice=FamilySlot(Index);

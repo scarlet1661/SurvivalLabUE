@@ -322,7 +322,7 @@ namespace FogWorks
                 bool Done=false;
                 auto Try=[&](FFogSpec State)
                 {
-                    if(Done||State.Mod||State.Sight||State.Loaded())return;
+                    if(Done||State.Seated>=0||State.HasFittings()||State.Sight||State.Loaded())return;
                     auto Candidate=Next;
                     if(!Candidate.Withdraw(I.Kind,State))return;
                     if(Reserved&&!Candidate.HasPiece(I.Kind,V.Selected.Details[Slot]))return;

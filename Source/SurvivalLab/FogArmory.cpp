@@ -330,6 +330,7 @@ bool UFogVoyage::Trade(int32 K,int32 Index,bool bList)
     }
     if(Spec.Sight){Report=TEXT("请先由枪匠取下瞄具。");return false;}
     if(Spec.HasFittings()){Report=TEXT("请先由枪匠取下改件，再出售。");return false;}
+    if(Spec.Seated>=0){Report=TEXT("请先卸下枪上的弹匣。");return false;}
     if(Spec.Loaded()){Report=TEXT("请先取下防弹衣中的插板。");return false;}
     if(Ledger.Count(K)==Ledger.Wearing.Count(K))
     {Report=TEXT("物品还在身上，请先卸回仓库。");return false;}

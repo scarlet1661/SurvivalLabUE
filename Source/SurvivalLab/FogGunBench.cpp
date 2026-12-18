@@ -1,0 +1,139 @@
+#include "FogRecord.h"
+
+bool FFogGunTarget::Preview(int32 Socket,const FFogTile* Incoming,FFogGunTarget& Result)const
+{
+    using namespace FogStore;
+    if(Socket<0||Socket>=Count||!IsGear(Piece.Kind)||SlotOf(Piece.Kind)!=Primary||
+        (Incoming?(!Matches(Socket,Incoming->Kind)||!Incoming->State.Valid(Incoming->Kind)):Installed(Socket)<0))return false;
+    Result=*this;
+    auto& Detail=Result.Piece.State;
+    if(Socket==Well)
+    {
+        Result.Shell=Detail.Seated=Incoming?Incoming->Kind:INDEX_NONE;
+        Result.Order=Detail.SeatedLayers=Incoming?Incoming->State.Layers:0;
+    }
+    else if(Socket==Glass)Detail.Sight=Incoming?Incoming->Kind-Lenses+1:0;
+    else if(!Detail.SetPart(Socket,Incoming?1+(Incoming->Kind-Fittings)%2:0))return false;
+    return Detail.Valid(Piece.Kind);
+}
+
+bool UFogVoyage::InspectRifle(int32 Row,int32 Mount,FFogGunTarget& Out)const
+{
+    using namespace FogStore;
+    if(Suspended()||!CanEditWatch()||DeskPack.Goal)return false;
+    FFogGunTarget Source;
+    if(Mount==INDEX_NONE)
+    {
+        if(!Ledger.Shelves.IsValidIndex(Row))return false;
+        const auto& Tile=Ledger.Shelves[Row];
+        if(!IsGear(Tile.Kind)||SlotOf(Tile.Kind)!=Primary||!LockerItems().Contains(Tile))return false;
+        Source.Piece=Tile;
+        Source.Shell=Tile.State.Seated;Source.Order=Tile.State.SeatedLayers;
+    }
+    else
+    {
+        if((Mount!=Primary&&Mount!=OtherPrimary)||Selected.Borrowed()||Selected.Rank[Mount]<=0)return false;
+        Source.Piece=FFogTile(Kind(Primary,Selected.Rank[Mount]),Mount,false,Selected.Details[Mount]);
+        if(Ledger.Returns)
+        {
+            if(!Ledger.Wearing.Gear.Contains(Source.Piece))return false;
+        }
+        else
+        {
+            // A first deployment is a reversible reservation, not another gun.
+            const auto Match=[&](const FFogTile& T){return T.Kind==Source.Piece.Kind&&T.State==Source.Piece.State;};
+            int Index=INDEX_NONE;
+            for(int I=0;I<FitClaims.Num();++I)if(Match(FitClaims[I]))
+            {
+                Index=I;
+                if(Mount==Primary)break;
+            }
+            if(Index<0||!Ledger.Shelves.Contains(FitClaims[Index]))return false;
+            Source.Piece=FitClaims[Index];
+        }
+        Source.Mount=Mount;
+        Source.Shell=Selected.Attached(Mount);Source.Order=Selected.AttachedOrder(Mount);
+    }
+    Source.Revision=Ledger.Revision;
+    Out=Source;
+    return true;
+}
+
+bool UFogVoyage::RefitRifle(FFogGunTarget& Target,int32 Socket,const FFogTile* Incoming)
+{
+    using namespace FogStore;
+    auto Reject=[&](const TCHAR* Why){Report=Why;return false;};
+    FFogGunTarget Current,After;
+    if(Target.Revision!=Ledger.Revision||
+        !InspectRifle(Ledger.Shelves.IndexOfByKey(Target.Piece),Target.Mount,Current)||!(Target==Current))
+        return Reject(TEXT("枪械已移动，请重新打开。"));
+    const int Row=Incoming?Ledger.Shelves.IndexOfByKey(*Incoming):INDEX_NONE;
+    if(Incoming&&(Row<0||!LockerItems().Contains(*Incoming)))return Reject(TEXT("物品已移动，请重新选择。"));
+    if(!Current.Preview(Socket,Incoming,After))return Reject(TEXT("无法装入此栏。"));
+    const int Old=Current.Installed(Socket);
+    const int64 Order=Socket==FFogGunTarget::Well?Current.Order:0;
+    if(Incoming&&Incoming->Kind==Old&&Incoming->State.Layers==Order)
+        return Reject(TEXT("已经装有相同物品。"));
+
+    auto Next=Ledger;
+    const bool Carried=Target.Mount!=INDEX_NONE;
+    const bool Worn=Carried&&Ledger.Returns>0;
+    const int Shelf=Ledger.Shelves.IndexOfByKey(Current.Piece);
+    auto* Gun=Worn?Next.Wearing.At(Target.Mount):Next.Shelves.IsValidIndex(Shelf)?&Next.Shelves[Shelf]:nullptr;
+    if(!Gun||*Gun!=Current.Piece)return Reject(TEXT("原枪已移位。"));
+    Gun->State=After.Piece.State;
+    // Returned weapons may still own the separate v9+ hand/back magazine.
+    // Move it out exactly once when changing to a self-contained weapon.
+    if(Carried&&Socket==FFogGunTarget::Well)
+    {
+        const bool Main=Target.Mount==Primary;
+        const int Before=Main?Selected.MainShell:Selected.ReserveShell;
+        if(Before>=0)
+        {
+            if(!Worn||Before!=Old||Next.Count(Before)<=0)return Reject(TEXT("弹匣已移动。"));
+            --Next.Units(Before);
+        }
+        if(Worn)
+        {
+            (Main?Next.Wearing.Hand:Next.Wearing.Back)=FFogEquipment::AutoLoad;
+            (Main?Next.Wearing.HandLayers:Next.Wearing.BackLayers)=0;
+        }
+    }
+    const auto Returned=FFogSpec::Magazine(Order);
+    if(Incoming)
+    {
+        if(Next.Count(Incoming->Kind)<=0)return Reject(TEXT("库存数量已变化。"));
+        --Next.Units(Incoming->Kind);
+        if(Old>=0)
+        {
+            // All magazines occupy the same 1x2 footprint, even when turned.
+            auto& Cell=Next.Shelves[Row];
+            Cell.Kind=Old;Cell.State=Returned;
+            ++Next.Units(Old);
+        }
+        else Next.Shelves.RemoveAt(Row);
+    }
+    else if(Old<0||!Next.Deposit(Old,Returned))return Reject(TEXT("仓库装不下卸下的物品。"));
+    Next.Arrange();
+    if(Next.Waiting()>Ledger.Waiting()||!Next.Placed())return Reject(TEXT("仓库空间不足，已保留原装配。"));
+    if(!Worn&&!Next.Shelves.Contains(After.Piece))return Reject(TEXT("原格位被占用，已保留原装配。"));
+    if(!Commit(Next))return false;
+    if(Carried)
+    {
+        if(Worn)Selected=Ledger.Outfit();
+        else
+        {
+            Selected.Details[Target.Mount]=After.Piece.State;
+            if(Socket==FFogGunTarget::Well)
+            {
+                (Target.Mount==Primary?Selected.MainShell:Selected.ReserveShell)=FFogEquipment::AutoLoad;
+                (Target.Mount==Primary?Selected.MainLayers:Selected.ReserveLayers)=0;
+            }
+            RefreshClaims(Ledger.Shelves.IndexOfByKey(After.Piece));
+        }
+    }
+    After.Revision=Ledger.Revision;
+    Target=After;
+    Report=Incoming?(Old>=0?TEXT("替换完成，原件放回仓库。"):TEXT("已装入。")):TEXT("已卸回仓库。");
+    return true;
+}
