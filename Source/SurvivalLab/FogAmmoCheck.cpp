@@ -79,6 +79,118 @@ void ARidgeController::AmmoBench()
         ++ProbeOrigin.Z;
     };
     const bool Packing=W.Activity==EFogActivity::PackRounds;
+    if(Stage>=601&&Stage<=603)
+    {
+        // Drive the actual first-person camera and project the live magazine,
+        // not an idealised transform. Each pose sees both limits and level.
+        const bool LeftHand=(Subtest%2)!=0;
+        const int StanceId=Subtest/2;
+        const auto Wanted=StanceId==2?ERidgeStance::Prone:StanceId==1?ERidgeStance::Low:ERidgeStance::Standing;
+        const TCHAR* Title=StanceId==2?TEXT("prone"):StanceId==1?TEXT("low"):TEXT("stand");
+        const TCHAR* GripName=LeftHand?TEXT("L"):TEXT("R");
+        constexpr int Angles[]={-72,-39,0,39,72,0};
+        if(Stage==601)
+        {
+            if(!Check(Ch->Stance==Wanted||Ch->SetPosture(Wanted,false),TEXT("change posture for packing camera")))return;
+            if((P.HandSide<0)!=LeftHand)Tap(EKeys::H);
+            ViewDegrees=LeftHand?70:80;
+            SetControlRotation(FRotator(Angles[0],0,0));
+            Advance();return;
+        }
+        if(Stage==602)
+        {
+            if(Elapsed<1.15f)return;
+            if(!Check(Ch->Stance==Wanted&&(P.HandSide<0)==LeftHand&&P.SwitchHands<.01f,TEXT("stance and grip settled")))return;
+            Seed({Mag,Supply(0,6,true)},{0,3});SamplePatches=0;
+            Tap(EKeys::R);
+            if(!Check(Job.bAuto&&Job.Goal==6,TEXT("start packing at full downward angle")))return;
+            Advance();return;
+        }
+        if(Packing&&Elapsed<10.f)
+        {
+            MeasurePress();
+            if(Job.Done<0||Job.Done>=6)return;
+            const int Index=Job.Done;
+            const int Tilt=Angles[Index];
+            ViewDegrees=Index==5?110:LeftHand?70:80;
+            SetControlRotation(FRotator(Tilt,0,0));
+            if((SamplePatches&(1<<Index))||Drawn.PressHand<.995f||Drawn.PressHold<.995f||
+                Drawn.PressBeat<.32f||Drawn.PressBeat>.70f||Drawn.ReturnPocket>.01f||
+                FMath::Abs(float(Ch->AimHeading().Pitch)-Tilt)>1.f)return;
+            if(!Check(Ch->HandMagazine&&Ch->HandMagazine->IsVisible()&&Ch->LooseUnit&&Ch->LooseUnit->IsVisible(),
+                TEXT("physical magazine and round visible during thumb press")))return;
+            const auto Mat=Ch->HandMagazine->GetComponentTransform();
+            const FVector Lip=Mat.TransformPosition(Drawn.FeedPoint());
+            const FVector Base=Mat.GetLocation();
+            const FVector RoundAt=Ch->LooseUnit->GetComponentLocation();
+            FVector2D LipAt(-1,-1),BaseAt(-1,-1),RoundPos(-1,-1);
+            int X=0,Y=0;GetViewportSize(X,Y);
+            const bool Front=X&&Y&&ProjectWorldLocationToScreen(Lip,LipAt)&&
+                ProjectWorldLocationToScreen(Base,BaseAt)&&ProjectWorldLocationToScreen(RoundAt,RoundPos);
+            if(Front)
+            {
+                LipAt/=FVector2D(X,Y);BaseAt/=FVector2D(X,Y);RoundPos/=FVector2D(X,Y);
+            }
+            const auto Key=FString::Printf(TEXT("press-%s-%s-%d"),Title,GripName,Index);
+            const auto Detail=FString::Printf(TEXT("%s pitch %d fov %d lip %.3f %.3f body %.3f %.3f unit %.3f %.3f above %.2f"),
+                *Key,Tilt,ViewDegrees,LipAt.X,LipAt.Y,BaseAt.X,BaseAt.Y,RoundPos.X,RoundPos.Y,Base.Z-Ch->FootPoint().Z);
+            if(Index%2==0)Photo(*Key);
+            Require(Front&&LipAt.X>.22&&LipAt.X<.78&&LipAt.Y>.53&&LipAt.Y<.90&&
+                RoundPos.X>.18&&RoundPos.X<.82&&RoundPos.Y>.49&&RoundPos.Y<.92&&
+                BaseAt.X>.2&&BaseAt.X<.8&&BaseAt.Y<1.09&&Base.Z-Ch->FootPoint().Z>4.,Detail);
+            SamplePatches|=1<<Index;
+            return;
+        }
+        if(!Check(SamplePatches==63&&W.Charge==6&&W.Activity==EFogActivity::None&&ProbeOrigin.Z>12,
+            FString::Printf(TEXT("all packing angles %s %s photographed mask=%d charge=%d"),Title,GripName,SamplePatches,W.Charge)))return;
+        Require(KitOrigin.Z<=1.,FString::Printf(TEXT("%s %s packing worst thumb error %.3f cm"),Title,GripName,KitOrigin.Z));
+        if(++Subtest<6)Advance(601);else Advance(604);
+        return;
+    }
+    if(Stage==604)
+    {
+        if(Elapsed<.34f)return;
+        // No spare. Interrupt at the steepest angle with just one round
+        // seated, and keep looking around as the shell goes back in.
+        ViewDegrees=80;
+        SetControlRotation(FRotator(-72,0,0));
+        Seed({Supply(0,4,true)},{3});
+        Tap(EKeys::R);
+        if(!Check(W.Activity==EFogActivity::PackRounds&&Job.bMounted&&Job.Goal==4,TEXT("begin partial pack while prone")))return;
+        Advance();return;
+    }
+    if(Stage==605)
+    {
+        MeasurePress();
+        if(Packing&&Job.Done<1&&Elapsed<4.f)return;
+        if(!Check(Packing&&Job.Done==1&&KitOrigin.Z<=1.&&ProbeOrigin.Z>=3,
+            TEXT("one completed prone stroke before interruption")))return;
+        Tap(EKeys::F);
+        SetControlRotation(FRotator(72,0,0));
+        if(!Check(Job.Goal==1&&W.Charge==0&&W.Bullets()==3,TEXT("stop debits only the first completed stroke")))return;
+        Advance();return;
+    }
+    if(Stage==606)
+    {
+        if((Packing||P.PressHold>0||P.PressHand>0)&&Elapsed<3.f)return;
+        if(!Check(W.Activity==EFogActivity::None&&W.bMagazine&&W.Charge==1&&W.Bullets()==3&&
+            P.PressHold==0&&P.PressHand==0&&P.BoltPhase<0&&!Ch->LooseUnit->IsVisible()&&!Ch->HandMagazine->IsVisible(),
+            TEXT("looking up during stop returns the loaded shell and clears both hands")))return;
+        Seed({Mag,Supply(0,1,true)},{0,3});
+        Tap(EKeys::R);
+        if(!Check(Job.bAuto&&!Job.bMounted&&Job.Goal==1,TEXT("single round with a spare at full upward pitch")))return;
+        Advance();return;
+    }
+    if(Stage==607)
+    {
+        MeasurePress();
+        if(Packing&&Elapsed<7.f)return;
+        if(!Check(W.Activity==EFogActivity::None&&W.Charge==1&&W.bMagazine&&W.Bullets()==0&&
+            KitOrigin.Z<=1.&&ProbeOrigin.Z>=3&&P.BoltPhase<0&&!Ch->LooseUnit->IsVisible()&&!Ch->HandMagazine->IsVisible(),
+            TEXT("full pitch single round and interrupt verified")))return;
+        EndBench();
+        return;
+    }
     if(Stage==0)
     {
         if(Elapsed<.76f)return;
@@ -92,6 +204,8 @@ void ARidgeController::AmmoBench()
             Rival.NextPlan=1.e5f;
         }
         SetControlRotation(FRotator(0,0,0));MessageEnd=0;
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgePackingView")))
+        {Subtest=0;Advance(601);return;}
         FFogPacking MixedHand;
         MixedHand.Goal=3;MixedHand.Mag=FFogTile(Mag,0);
         MixedHand.Packets={FFogTile(Supply(2,1,true),3),FFogTile(Supply(1,1,true),4),FFogTile(Supply(0,2,true),5)};

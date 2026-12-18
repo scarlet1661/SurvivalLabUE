@@ -2,6 +2,7 @@
 #include "FogWorkshop.h"
 #include "FogService.h"
 #include "RidgeCharacter.h"
+#include "RidgeRival.h"
 #include "RidgeSession.h"
 #include "FogCareer.h"
 #include "FogRun.h"
@@ -496,10 +497,25 @@ void ARidgeController::FieldKitBench()
         Shot(Frames[GFrameCounter-Ch->FlameFrame]);
     }
     if(Elapsed<(Stage==39?.06f:.23f))return;
+    const FVector HoldingOffset(0,0,20000);
     switch(Stage)
     {
     case 0:
         if(Elapsed<.72f)return;
+        // Keep one runner out of the firefight until the visibility probe.
+        // The other runners and the round clock continue normally.
+        {
+            if(!Test(S.bPractice&&S.Runners.Num()>1,TEXT("practice rivals present")))return;
+            auto& Reserved=S.Runners.Last();
+            auto* Peer=Reserved.Body.Get();
+            if(!Test(Reserved.Pilot.IsValid()&&Peer&&Reserved.IsActive(),
+                TEXT("isolate a live runner for the corner test")))return;
+            Reserved.Pilot->StopRace();
+            Reserved.Pilot->SetActorTickEnabled(false);
+            Reserved.NextPlan=1.e5f;
+            Peer->GetCharacterMovement()->DisableMovement();
+            Peer->AddActorWorldOffset(HoldingOffset,false,nullptr,ETeleportType::TeleportPhysics);
+        }
         if(!Test(!OverviewVisible()&&bCompass&&!DebugField(),TEXT("ordinary HUD starts with compass, no debug or region card")))return;
         if(!Test(H->OnscreenCount==30&&H->OnscreenTicks==30&&
             H->Samples.IsValidIndex(H->OnscreenModel)&&H->Samples[H->OnscreenModel]&&H->Samples[H->OnscreenModel]->GetStaticMesh()==Ch->LinkProp->GetStaticMesh()&&
@@ -1203,10 +1219,8 @@ void ARidgeController::FieldKitBench()
             !P.bFirst&&Ch->LastCam.Z<=Ch->FieldEye().Z,
             FString::Printf(TEXT("exposed shoulder pulls back only after the physical eye clears cover eye %.1f %.1f %.1f offset %.1f dist %.1f"),
                 View.X,View.Y,View.Z,Offset.Size(),Ch->ActionDistance)))return;
-        // Shadow checks extend this run. The first rival can already have left the region.
-        const auto* Live=S.Runners.FindByPredicate([](const FFogRunner& Rival)
-        {return Rival.Id>0&&Rival.IsActive()&&Rival.Body.IsValid();});
-        auto* Other=Live?Live->Body.Get():nullptr;
+        auto& Witness=S.Runners.Last();
+        auto* Other=Witness.Id>0&&Witness.IsActive()?Witness.Body.Get():nullptr;
         if(!Test(Other&&Other->GetMesh(),TEXT("live competing player available for visibility checks")))return;
         const auto Saved=Other->GetActorTransform();
         auto Obscured=[&](FVector Local)
@@ -1217,7 +1231,11 @@ void ARidgeController::FieldKitBench()
             return Hide.Contains(Other->GetMesh()->GetPrimitiveSceneId());
         };
         const bool Hidden=Obscured({370,-170,95}),Peripheral=Obscured({105,248,95}),Clear=!Obscured({370,128,95});
-        Other->SetActorTransform(Saved,false,nullptr,ETeleportType::TeleportPhysics);
+        Other->SetActorLocationAndRotation(Saved.GetLocation()-HoldingOffset,Saved.GetRotation(),false,nullptr,ETeleportType::TeleportPhysics);
+        Other->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+        if(!Test(Witness.Pilot.IsValid(),TEXT("reserved runner rejoins the exercise")))return;
+        Witness.Pilot->SetActorTickEnabled(true);
+        Witness.NextPlan=S.Elapsed;
         if(!Test(Hidden&&Peripheral&&Clear,FString::Printf(TEXT("action lens respects occlusion and physical FOV %d %d %d"),
             int(Hidden),int(Peripheral),int(Clear))))return;
         Shot(TEXT("corner"));

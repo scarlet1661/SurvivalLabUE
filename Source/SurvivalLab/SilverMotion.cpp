@@ -260,10 +260,15 @@ namespace
             {
                 const auto Facing=P.PackingFacing();
                 const auto EyeAt=P.LocalEye(HeadBase);
-                const auto HeadFrame=FRotator(.79f*FMath::Clamp(P.WorkPitch,-38.f,33.f),.68f*P.WorkYaw,0).Quaternion();
+                const auto HeadFrame=P.PackingFrame();
                 // Keep the sightline open. The support arm yields a little to
                 // each stroke, then resets its grip when the other hand leaves.
-                const FVector Ahead=HeadFrame.RotateVector(FVector(
+                // Retract about a point on the upper magazine. Scaling the
+                // vector to its base would sweep the feed across the reticle
+                // as the elbows fold, even though the round is not moving.
+                const FVector PivotAt=HeadFrame.RotateVector(FVector(0,0,5.4));
+                const FVector Origin=EyeAt-PivotAt;
+                const FVector Ahead=PivotAt+HeadFrame.RotateVector(FVector(
                     41.8-2.4*Crouch-3.*Low+.56*P.BatchShift-.45*P.Pressure(),
                     -P.HandSide*(4.75+.64*P.BatchShift+1.54*P.ReturnPocket),
                     -18.25+1.35*Low+.25*Breath-.48*P.Pressure()-.93*P.ReturnPocket));
@@ -275,12 +280,15 @@ namespace
                 double Near=1.;
                 for(int I=0;I<2;++I)
                 {
-                    const FVector From=EyeAt+Wrists[I]-ArmRoot[I];
+                    const FVector From=Origin+Wrists[I]-ArmRoot[I];
                     const double Square=Ahead|Ahead,Half=From|Ahead;
                     const double Root=Half*Half-Square*((From|From)-ArmSpan[I]*ArmSpan[I]);
                     Near=FMath::Min(Near,Root>0.?(FMath::Sqrt(Root)-Half)/Square:0.);
                 }
-                PressBase=WithinArms(EyeAt+Ahead*FMath::Max(.7,Near),Wrists[0],Wrists[1]);
+                // Pull both hands in together before a prone, downward stroke
+                // reaches the floor. Keep the lip and thumb at full scale.
+                if(Ahead.Z<-.01)Near=FMath::Min(Near,(Origin.Z-8.)/-Ahead.Z);
+                PressBase=WithinArms(Origin+Ahead*FMath::Max(.42,Near),Wrists[0],Wrists[1]);
             }
             for(int Side:{-1,1})
             {
@@ -698,7 +706,8 @@ void ARidgeCharacter::UpdatePose(float Dt)
     P.bRig=bWearingRig;
     const float Lead=P.bEyePose?FMath::Clamp(float(FMath::FindDeltaAngleDegrees(double(Yaw),GetControlRotation().Yaw)),-52.f,52.f):0.f;
     P.WorkYaw=Lead;
-    P.WorkPitch=FMath::Clamp(float(GetBaseAimRotation().GetNormalized().Pitch),-46.f,43.f);
+    P.PackPitch=FMath::Clamp(float(GetBaseAimRotation().GetNormalized().Pitch),-72.f,72.f);
+    P.WorkPitch=FMath::Clamp(P.PackPitch,-46.f,43.f);
     P.LookYaw=FMath::Clamp(FreeYaw+Lead,-HeadTurn,HeadTurn);
     P.bFirst=IsLocallyControlled()&&View==ERidgeCamera::Eye&&(!P.bEyePose||ActionDistance<27.f);
     P.Interact=FMath::Max(P.Reaching(),Bell((Clock()-LastInteract)/.61f));

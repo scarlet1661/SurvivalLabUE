@@ -64,7 +64,9 @@ FVector FRidgePose::LocalEye(FVector Head)const
         2.5f*FMath::SmoothStep(12.f,54.f,-WorkPitch);
     // Lean over the rig on a deep downward look. The world camera still
     // sweeps back from walls in ClipView, using this same requested origin.
-    const float LeanForward=LowerLook*(21.f+3.8f*Crouch)*(1.f-Low);
+    // With the rifle slung there is no fore-end to peer over. Leaving the
+    // lens out there places the hands too close, especially when crouched.
+    const float LeanForward=LowerLook*(21.f+3.8f*Crouch)*(1.f-Low)*(1.f-.56f*PressHold);
     const float Steady=(1.f-Focus)*(1.f-Low)*(1.f-SideBlend);
     const FVector Normal(FMath::Lerp(Ahead,27.f,Low)+LeanForward-.88f*ForwardLoad*Steady,
         Exposure*SideBlend-.76f*SideLoad*Steady,EyeLevel-.48f*FMath::Abs(ForwardLoad)*Steady);

@@ -137,6 +137,7 @@ struct FRidgePose
     UPROPERTY(BlueprintReadOnly) float LookPitch=0;
     // Torso, hands and reload props are independent of a head-only glance.
     float WorkYaw=0.f,WorkPitch=0.f,AirRise=0.f,AirDrop=0.f,Kneel=0.f;
+    float PackPitch=0.f;
     float SideLoad=0.f,ForwardLoad=0.f;
     UPROPERTY(BlueprintReadOnly) float IdleTime=0;
     UPROPERTY(BlueprintReadOnly) float Seat=0;
@@ -257,10 +258,13 @@ struct FRidgePose
         return FMath::Lerp(FVector(6.42,-HandSide*4.88,-8.75),
             FVector(5.12,-HandSide*6.53,-7.71),ThumbDrive());
     }
+    // The chest stops bending before the view reaches its limits. Both palms
+    // and the magazine still work in the same frame, independent of free look.
+    FQuat PackingFrame()const{return FRotator(PackPitch,WorkYaw,0).Quaternion();}
     FQuat WorkingTurn()const
     {
         const float Lift=ReturnArc();
-        return FRotator(.79f*FMath::Clamp(WorkPitch,-38.f,33.f),.68f*WorkYaw,0).Quaternion()*
+        return PackingFrame()*
             FRotator(46.f+Lift*(4.f+InPalm)+BatchShift*2.f,
                 -HandSide*(117.f+Lift*(5.f+1.4f*InPalm)-3.f*Pressure()),
                 HandSide*(-79.f+BatchShift*2.5f-Lift*6.f-Pressure()*3.f)).Quaternion();
@@ -274,7 +278,7 @@ struct FRidgePose
     FQuat PackingFacing()const
     {
         const float Lift=ReturnArc();
-        return FRotator(.79f*FMath::Clamp(WorkPitch,-38.f,33.f),.68f*WorkYaw,0).Quaternion()*
+        return PackingFrame()*
             FRotator(-4.f+BatchShift*2.2f+Pressure()*1.1f,
                 HandSide*(49.f+BatchShift*3.5f-Lift*1.6f),
                 -HandSide*(8.f+3.f*Lift+2.8f*Pressure())).Quaternion();

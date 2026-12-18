@@ -19,6 +19,8 @@ param(
     [switch]$BakeDummy,
     [switch]$MotionClip,
     [switch]$ActionClip,
+    [switch]$PackingView,
+    [switch]$FileCache,
     [switch]$PreviousClips,
     [switch]$ReopenClips,
     [int]$MaxSeconds=420,
@@ -29,6 +31,7 @@ $ErrorActionPreference='Stop'
 # UE 5.9's offline mixer takes its tick interval during hardware setup,
 # before the game's fixed rate takes effect. Match it for listening captures.
 if($Case -eq 'Acoustics' -and !$PSBoundParameters.ContainsKey('FixedRate')){$FixedRate=30}
+if($PackingView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip)){throw 'PackingView requires an isolated Ammo render'}
 if($ActionClip -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip)){throw 'ActionClip requires a rendered Ammo pass and its own named proof group'}
 if($MotionClip -and ($Case -notin 'Visor','Ammo' -or $NoFrames -or !$ProofGroup)){throw 'MotionClip requires Visor or Ammo with rendering in a named proof group'}
 if($KitBasin -and $Case -notin 'Kit','Fallen','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Service','Visor','VisorRead','CallSigns'){throw '-KitBasin requires Kit, Motion, Service, Visor or CallSigns'}
@@ -63,6 +66,12 @@ function Start-RidgeProcess([string]$Name,[string[]]$Extra,[bool]$Render=$false)
     $paramsList=@($project)+$Extra+@('-unattended','-NoSplash','-NoSound','-NoLiveCoding','-NoLogWindow','-NoScreenMessages','-nosourcecontrol','-nop4','-NoSteam','-NoPause','-NoVSync','-NoLoadingScreen','-NoMovies','-Multiprocess','-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False',('-abslog="'+$log+'"'))
     if($Case -in 'Audio','CallMix','Acoustics' -or $Mix){
         $paramsList=@($paramsList | Where-Object {$_ -ne '-NoSound'})+@('-DeterministicAudio','-AudioMixer','-AllowAudioInCommandlet','-NoAudioThread','-ini:Engine:[Audio]:UnfocusedVolumeMultiplier=1.0')
+    }
+    if($FileCache -and !$Game){
+        # Opt-in for an isolated editor that cannot reach the per-user Zen
+        # service. Reuse installed paks, keep local writes under Saved.
+        $paramsList+=@('-DDC=(ProjectPak,InstalledProjectPak,EnginePak=InstalledEnginePak,Local)',
+            ('-LocalDataCachePath="'+(Join-Path $logs 'AssetCache')+'"'))
     }
     if($ProofGroup){$paramsList+="-RidgeProofGroup=$ProofGroup"}
     if($Render){
@@ -123,6 +132,10 @@ function Wait-RidgeProcess($Job) {
                 throw "Missing optics check '$proof' in $($Job.File)"
             }
         }
+    }
+    if($PackingView -and (@($record -match 'RIDGE_CHECK PASS\s+all packing angles').Count -ne 6 -or
+        !($record -match 'RIDGE_CHECK PASS\s+full pitch single round and interrupt verified'))){
+        throw "Missing packing reach checks. Inspect $($Job.File)"
     }
     if($Job.Name -in 'GunDesk','GunDeskRead' -and !($record -match 'RIDGE_CHECK PASS\s+weapon bench verified')){
         throw "Missing rifle and magazine checks. Inspect $($Job.File)"
@@ -186,6 +199,7 @@ try {
  }
         if($MotionClip){$paramsList+='-RidgeMotionClip'}
         if($ActionClip){$paramsList+='-RidgeActionClip'}
+        if($PackingView){$paramsList+='-RidgePackingView'}
         if($Fit){$paramsList+=@('-RidgeFit')}
         if($Appearance){
             if($Case -notin 'Fog','Recover' -or !$Suffix){throw 'Use -Appearance with Fog/Recover and a new matching suffix'}
