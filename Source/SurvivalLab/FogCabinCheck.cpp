@@ -530,6 +530,61 @@ void ARidgeController::CabinBench()
     {
         Shot(TEXT("cabin-quick-locker"));Advance();return;
     }
+    if(Stage>=8210&&Stage<=8214)
+    {
+        auto* H=Cast<ARidgeHUD>(GetHUD());
+        if(!Check(H&&H->Scale>0,TEXT("cabin panel has viewport coordinates")))return;
+        const FVector2D Start((H->Width-1272)*.5,(H->Height-714)*.5);
+        auto Drag=[&](FVector2D A,FVector2D B)
+        {
+            PointerDownAt=(Start+A)*H->Scale;Key(EKeys::LeftMouseButton);
+            PointerUpAt=(Start+B)*H->Scale;KeyUp(EKeys::LeftMouseButton);
+        };
+        auto Ready=[](int Cell){return FVector2D(45+Cell%10*34,135+Cell/10*34);};
+        const FVector2D Bag(454+3*34,151+2*34),Store(694+4*34,135+1*34);
+        const int PackId=FogStore::Kind(FogStore::Pack,1);
+        const int Mag=FogStore::RifleFull;
+        if(Stage==8210)
+        {
+            const int I=FogStore::FindPiece(L.Shelves,PackId,{});
+            if(!Check(I>=0&&V->Selected.Empty(),TEXT("fresh pack in ready storage")))return;
+            const auto P=Ready(L.Shelves[I].Cell);
+            Drag(P,P);Inject(EKeys::LeftAlt,false);
+            if(!Check(V->Selected.Rank[FogStore::Pack]==1&&V->LockerItems().Num()==9&&Room->InHand.Kind<0,
+                TEXT("Alt-click in the actual Tab drawer equips an empty pack")))return;
+            Advance();return;
+        }
+        if(Stage==8211)
+        {
+            const int I=FogStore::FindPiece(L.Shelves,Mag,{});
+            if(!Check(I>=0&&!L.Shelves[I].bTurned,TEXT("two-cell magazine in ready storage")))return;
+            const int Cell=L.Shelves[I].Cell;
+            Drag(Ready(Cell+10),Ready(Cell+10));
+            if(!Check(Room->InHand.Kind==Mag&&V->Selected.Packed.IsEmpty(),TEXT("simple click in drawer only selects")))return;
+            Drag(Ready(Cell+10),Bag);
+            if(!Check(V->Selected.Packed.Contains(FFogTile{Mag,8,false})&&V->LockerItems().Num()==8&&
+                V->FitReady(),TEXT("lower half of a magazine lands at the exact cell in the travel bag")))return;
+            Advance();return;
+        }
+        if(Stage==8212)
+        {
+            Shot(TEXT("cabin-tab-backpack"));Advance();return;
+        }
+        if(Stage==8213)
+        {
+            const int Revision=L.Revision;
+            Drag(Bag,Store);
+            if(!Check(V->Selected.Packed.IsEmpty()&&LockerSave.Locker.Contains(FFogTile{Mag,4,false})&&
+                L.Revision==Revision+1&&L.Count(Mag)==2&&V->FitReady(),TEXT("pre-return reservation moves into physical locker once")))return;
+            Inject(EKeys::LeftControl,true);Advance();return;
+        }
+        Drag(Store,Store);Inject(EKeys::LeftControl,false);
+        if(!Check(V->Selected.Packed.Num()==1&&V->Selected.Packed[0].Kind==Mag&&LockerSave.Locker.IsEmpty()&&
+            V->LockerItems().Num()==8&&L.Count(Mag)==3&&V->FitReady(),TEXT("Ctrl-click from locker into the worn pack, no duplicate")))return;
+        if(!Check(V->SetFit({})&&V->LockerItems().Num()==10&&L.Placed()&&Room->InHand.Kind<0,
+            TEXT("first fitting can be undone after either direction of drawer transfer")))return;
+        Hotkey(EKeys::Tab);Advance(8215);return;
+    }
     if(Stage==8202)
     {
         Hotkey(EKeys::One);
@@ -721,6 +776,10 @@ void ARidgeController::CabinBench()
     if(Stage==13)
     {
         if(!Check(L.Revision==0&&V->Slot<0&&V->SlotName(0).StartsWith(TEXT("Test_Fog_Cabin_")),TEXT("visiting cabin stations made no account edits")))return;
+        Hotkey(EKeys::Tab);Inject(EKeys::LeftAlt,true);Advance(8210);return;
+    }
+    if(Stage==8215)
+    {
         auto Set=L;
         if(!Check(Set.Deposit(Jacket,Scuffed)&&Set.Deposit(Gun,Built)&&Set.Deposit(Small)&&Set.Deposit(Small)&&
             Set.Deposit(Small+1)&&Set.Deposit(FogStore::Kind(FogStore::Helmet,2)),TEXT("load exact variants in a clean fixture")))return;

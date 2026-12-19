@@ -392,6 +392,8 @@ struct FFogEquipment
     TArray<FFogTile> Packed;
     float PackedKg()const;
     bool CanPack(const struct FFogLedger& Ledger)const;
+    bool PackTile(const struct FFogLedger& Ledger,FFogTile Item,FString& Report);
+    bool WearTile(const FFogTile& Item,int Mount,FString& Report);
     TArray<int32> Pouches;
     // Parallel anchors preserve gaps and distinguish two identical objects.
     // The bottom row exists only under a deep pocket. Never rotate across seams.

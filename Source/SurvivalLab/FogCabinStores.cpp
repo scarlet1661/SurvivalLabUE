@@ -53,6 +53,7 @@ namespace CabinStock
     {
         using namespace FogStore;
         if(K<0||K>=Owned)return false;
+        if(Area==TravelBag)return K>=Gear;
         if(Area==Depot||Area==Locker||Area==Case)return true;
         if(Area==Wardrobe)return IsGear(K)&&SlotOf(K)!=Primary;
         if(Rack(Area))return (IsGear(K)&&SlotOf(K)==Primary)||IsSidearm(K);
@@ -129,19 +130,109 @@ namespace CabinStock
         return true;
     }
 
+    // The cabin and the fitting desk share one staged loadout. A direct move
+    // across their inventories must not write an intermediate deposit.
+    static bool OutfitMove(UFogVoyage& V,const FMove& R)
+    {
+        using namespace FogStore;
+        const FFogTile To(R.Item.Kind,R.Cell,R.Turn,R.Item.State);
+        int Mount=INDEX_NONE;
+        if(R.Wear)
+        {
+            if(!IsGear(To.Kind)){V.Report=TEXT("该物品不能直接穿戴。");return false;}
+            Mount=SlotOf(To.Kind);
+            if(Mount==Primary)
+            {
+                const auto& Fit=V.Selected;
+                Mount=Fit.PrimaryAt(Fit.Rank[Fit.PrimaryAt(0)]&&!Fit.Rank[Fit.PrimaryAt(1)]?1:0);
+            }
+        }
+        if(R.From==Depot)
+        {
+            const int I=V.Ledger.Shelves.IndexOfByKey(R.Item);
+            return I>=0&&(R.Wear?V.Choose(Mount,GradeOf(To.Kind),I):V.PackPiece(I,R.Cell,R.Turn));
+        }
+        auto Next=V.Ledger;
+        auto Fit=V.Selected;
+        int Preferred=INDEX_NONE;
+        if(R.From==TravelBag)
+        {
+            const int I=Fit.Packed.IndexOfByKey(R.Item);
+            if(I<0||Fit.Borrowed()){V.Report=TEXT("背包已变化，请重新选择");return false;}
+            if(R.Wear)return V.WearPacked(I,Mount);
+            if(R.To==TravelBag)return V.MovePacked(I,R.Cell,R.Turn);
+            if(R.To==Depot&&R.Cell>=0)return V.StowQuick(I,To,true);
+            Fit.Packed.RemoveAt(I);
+            if(R.To==Depot)return V.SetFit(MoveTemp(Fit));
+            if(!IsStore(R.To)||!Insert(Next,R.To,To))
+            {V.Report=TEXT("位置已占用或空间不足");return false;}
+            if(Next.Returns)
+            {
+                if(!Next.Dress(Fit)||!Next.Withdraw(To.Kind,To.State))
+                {V.Report=TEXT("物资状态已变化，请重新选择");return false;}
+            }
+            else
+            {
+                const int Claim=FindPiece(V.FitClaims,To.Kind,To.State);
+                if(Claim<0||!Remove(Next,Depot,V.FitClaims[Claim]))
+                {V.Report=TEXT("物资状态已变化，请重新选择");return false;}
+            }
+        }
+        else
+        {
+            if(!IsStore(R.From)||!Remove(Next,R.From,R.Item))
+            {V.Report=TEXT("物品已移动");return false;}
+            if(R.Wear)
+            {
+                if(Fit.Borrowed())Fit={};
+                if(!Fit.WearTile(To,Mount,V.Report))return false;
+                if(!Fit.CanPack(Next)){V.Report=TEXT("背包放不下当前物品，请先取出或整理。");return false;}
+            }
+            else if(!Fit.PackTile(Next,To,V.Report))return false;
+            if(Next.Returns)
+            {
+                if(!Next.Deposit(To.Kind,To.State)||!Next.Dress(Fit))
+                {V.Report=TEXT("配装已变化，请重新选择");return false;}
+            }
+            else
+            {
+                // Until first extraction each chosen object still has a
+                // reversible physical home, even if the user closes the game.
+                if(!Insert(Next,Depot,{To.Kind,INDEX_NONE,false,To.State}))
+                {V.Report=TEXT("请先腾出整备快取区。");return false;}
+                Preferred=Next.Shelves.Num()-1;
+            }
+        }
+        if(!Next.Returns)
+        {
+            auto Trial=Next;
+            if(!Trial.Dress(Fit)){V.Report=TEXT("物资状态已变化，请重新选择");return false;}
+        }
+        Next.Arrange();
+        if(Next.Waiting()>V.Ledger.Waiting())Next.Arrange(true);
+        if(Next.Waiting()>V.Ledger.Waiting()){V.Report=TEXT("请先腾出整备快取区。");return false;}
+        if(!V.Commit(MoveTemp(Next)))return false;
+        V.Selected=V.Ledger.Returns?V.Ledger.Outfit():MoveTemp(Fit);
+        V.RefreshClaims(Preferred);
+        V.Report.Reset();
+        return true;
+    }
+
     bool Transfer(UFogVoyage& V,const FMove& Request)
     {
         const auto& R=Request;
-        if(V.Suspended()||V.bWriteBlocked||R.Revision!=V.Ledger.Revision)
+        if(V.Suspended()||V.bWriteBlocked||V.DeskPack.Goal||R.Revision!=V.Ledger.Revision||R.Cell<INDEX_NONE)
         {V.Report=TEXT("物资状态已变化，请重新选择");return false;}
-        if(R.From==R.To&&R.Item.Cell==R.Cell&&R.Item.bTurned==R.Turn)return false;
+        if(!R.Wear&&R.From==R.To&&R.Item.Cell==R.Cell&&R.Item.bTurned==R.Turn)return false;
         if(R.From==Depot&&!V.LockerItems().Contains(R.Item))
         {V.Report=TEXT("物资状态已变化，请重新选择");return false;}
-        if(!Accepts(R.To,R.Item.Kind))
+        if(!R.Wear&&!Accepts(R.To,R.Item.Kind))
         {
-            V.Report=R.To==Wardrobe?TEXT("装备柜仅收穿戴件"):TEXT("此处仅放武器");
+            V.Report=R.To==TravelBag?TEXT("原料与预设组件留在舰上，请选随身物品。"):
+                R.To==Wardrobe?TEXT("装备柜仅收穿戴件"):TEXT("此处仅放武器");
             return false;
         }
+        if(R.Wear||R.From==TravelBag||R.To==TravelBag)return OutfitMove(V,R);
         // All checks run against a copy. From either direction a bad drop
         // must leave the exact variant, its original cell and the save intact.
         auto Next=V.Ledger;

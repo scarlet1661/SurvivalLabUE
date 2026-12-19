@@ -54,19 +54,30 @@ bool UFogVoyage::PackPiece(int32 Row,int32 Cell,bool Turned,bool FromPocket)
         if(!Ledger.Shelves.IsValidIndex(Row)||!LockerItems().Contains(Ledger.Shelves[Row]))return false;
         Item=Ledger.Shelves[Row];
     }
-    if(Item.Kind<Gear||Item.Kind>=Owned)
-    {Report=TEXT("原料与预设组件留在舰上，请选随身物品。");return false;}
-    FFogGrid Grid(BagWidth,Ledger.BagSpace(Fit.Rank[Pack]));
-    if(!Grid.Restore(Fit.Packed))return false;
     Item.Cell=Cell;Item.bTurned=Turned;
-    if(!(Cell==INDEX_NONE?Grid.Insert(Item.Kind):Grid.Place(Item)))
+    if(!Fit.PackTile(Ledger,Item,Report)||!SetFit(MoveTemp(Fit),FromPocket?INDEX_NONE:Row))return false;
+    Report=TEXT("已放入背包    /    ")+Label(Item.Kind);
+    return true;
+}
+
+bool FFogEquipment::PackTile(const FFogLedger& Ledger,FFogTile Item,FString& Report)
+{
+    using namespace FogStore;
+    if(Borrowed()||Rank[Pack]<1)
+    {Report=TEXT("请先穿上自己的背包。");return false;}
+    if(Item.Kind<Gear||Item.Kind>=Owned||!Item.State.Valid(Item.Kind))
+    {Report=TEXT("原料与预设组件留在舰上，请选随身物品。");return false;}
+    FFogGrid Grid(BagWidth,Ledger.BagSpace(Rank[Pack]));
+    if(!Grid.Restore(Packed))return false;
+    if(!(Item.Cell==INDEX_NONE?Grid.Insert(Item.Kind):Grid.Place(Item)))
     {Report=TEXT("背包没有合适的空格，物品仍在原位。");return false;}
     Grid.Tiles.Last().State=Item.State;
-    Fit.Packed=MoveTemp(Grid.Tiles);
-    if(Fit.PackedKg()>Ledger.BagKg(Fit.Rank[Pack])+.0001f)
-    {Report=TEXT("超出背包负重，物品仍在原位。");return false;}
-    if(!SetFit(MoveTemp(Fit),FromPocket?INDEX_NONE:Row))return false;
-    Report=TEXT("已放入背包    /    ")+Label(Item.Kind);
+    Swap(Packed,Grid.Tiles);
+    if(PackedKg()>Ledger.BagKg(Rank[Pack])+.0001f)
+    {
+        Swap(Packed,Grid.Tiles);
+        Report=TEXT("超出背包负重，物品仍在原位。");return false;
+    }
     return true;
 }
 
@@ -101,18 +112,24 @@ bool UFogVoyage::WearPacked(int32 Index,int32 Mount)
         !FMath::IsWithin(Mount,0,WearSlots))return false;
     auto Fit=Selected;
     const auto Item=Fit.Packed[Index];
-    if(!IsGear(Item.Kind)||SlotOf(Item.Kind)!=FamilySlot(Mount))return false;
     Fit.Packed.RemoveAt(Index);
-    const int NewRank=GradeOf(Item.Kind);
-    if(Mount==Rig&&!Fit.CanWearRig(NewRank))
-    {Report=TEXT("快取空间不足，请先取下备用弹匣或弹药。");return false;}
-    if(Mount==Rig&&Fit.Rank[Rig]!=NewRank)Fit.PocketCells.Reset();
-    if(Mount==Primary){Fit.MainShell=FFogEquipment::AutoLoad;Fit.MainLayers=0;}
-    if(Mount==OtherPrimary){Fit.ReserveShell=FFogEquipment::AutoLoad;Fit.ReserveLayers=0;}
-    Fit.Rank[Mount]=NewRank;
-    Fit.Details[Mount]=Item.State;
-    if(!Fit.Rank[Primary]&&Fit.Rank[OtherPrimary])Fit.FlipPrimaries();
-    if(!SetFit(MoveTemp(Fit)))return false;
+    if(!Fit.WearTile(Item,Mount,Report)||!SetFit(MoveTemp(Fit)))return false;
     Report=TEXT("已穿戴    /    ")+Label(Item.Kind);
+    return true;
+}
+
+bool FFogEquipment::WearTile(const FFogTile& Item,int Mount,FString& Report)
+{
+    using namespace FogStore;
+    if(!FMath::IsWithin(Mount,0,WearSlots)||!IsGear(Item.Kind)||SlotOf(Item.Kind)!=FamilySlot(Mount))return false;
+    const int NewRank=GradeOf(Item.Kind);
+    if(Mount==Rig&&!CanWearRig(NewRank))
+    {Report=TEXT("快取空间不足，请先取下备用弹匣或弹药。");return false;}
+    if(Mount==Rig&&Rank[Rig]!=NewRank)PocketCells.Reset();
+    if(Mount==Primary){MainShell=AutoLoad;MainLayers=0;}
+    if(Mount==OtherPrimary){ReserveShell=AutoLoad;ReserveLayers=0;}
+    Rank[Mount]=NewRank;
+    Details[Mount]=Item.State;
+    if(!Rank[Primary]&&Rank[OtherPrimary])FlipPrimaries();
     return true;
 }

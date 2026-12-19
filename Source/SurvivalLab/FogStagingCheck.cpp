@@ -1,6 +1,7 @@
 #include "RidgeController.h"
 #include "FogRun.h"
 #include "FogPointerCheck.h"
+#include "FogCabinStores.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "Kismet/GameplayStatics.h"
@@ -204,6 +205,21 @@ void ARidgeController::StagingBench()
             TEXT("right-click inspects the exact staged item")))return;
         TakeFrame(TEXT("staging-menu"));
         if(!Test(!V->Choose(Pack,0)&&Kept(),TEXT("cannot detach nonempty pack")))return;
+        {
+            using namespace CabinStock;
+            const int Rev=L.Revision;
+            const auto Twin=L.Shelves[FindPiece(L.Shelves,K,B)];
+            const FFogTile Stored(K,15,false,A);
+            if(!Test(Transfer(*V,{Rev,TravelBag,Locker,Mixed,15,false})&&L.Revision==Rev+1&&
+                L.Cabin.Locker.Contains(Stored)&&Q.Packed.Num()==1&&L.Count(K)==1&&L.Shelves.Contains(Twin),
+                TEXT("carried to locker in a single write without touching the twin")))return;
+            const auto Key=L.Key();
+            if(!Test(!Transfer(*V,{Rev,Locker,TravelBag,Stored,7,false})&&
+                !Transfer(*V,{Rev+1,Locker,TravelBag,Stored,0,false})&&L.Key()==Key&&Q.Packed.Num()==1&&
+                L.Cabin.Locker.Contains(Stored),TEXT("stale or overlapping locker drop preserves the original state")))return;
+            if(!Test(Transfer(*V,{Rev+1,Locker,TravelBag,Stored,7,false})&&L.Revision==Rev+2&&L.Cabin.Locker.IsEmpty()&&
+                L.Shelves.Contains(Twin)&&Kept(),TEXT("restore from personal locker without exposing a duplicate on the ready shelf")))return;
+        }
         Require(Kept(),TEXT("staged bag verified with reversible fitting, v12 restore and v13 commit"));EndBench();break;
     default:Test(false,TEXT("unexpected staging stage"));break;
     }
