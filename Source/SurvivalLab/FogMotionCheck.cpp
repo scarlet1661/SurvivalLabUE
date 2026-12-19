@@ -21,87 +21,24 @@
 #if !UE_BUILD_SHIPPING
 #if WITH_EDITOR
 #include "Rendering/SkeletalMeshRenderData.h"
-#include "StaticMeshResources.h"
+#include "RidgePropShell.h"
 
 namespace
 {
-    // Project through all three pairs of faces. The shortest inset from
-    // the outer shell measures buried cloth instead of mere touching.
-    // The open web of a stock has no side faces across its cut-outs.
-    struct FStockShell
+    struct FStockShell : RidgeTest::FPropShell
     {
-        struct FFacet
+        TArray<FFacet> Pad;
+        explicit FStockShell(UStaticMeshComponent* Prop) : FPropShell(Prop,TEXT("FactoryStock"))
         {
-            FVector A,U,V;
-            FBox Box;
-        };
-        TArray<FFacet> Faces,Pad;
-        FBox Bounds{ForceInit};
-        explicit FStockShell(UStaticMeshComponent* Prop)
-        {
-            const UStaticMesh* Shape=Prop->GetStaticMesh();
-            const auto* Geometry=Shape?Shape->GetRenderData():nullptr;
-            if(!Geometry||Geometry->LODResources.IsEmpty())return;
-            const auto& Lod=Geometry->LODResources[0];
-            const int Stock=Prop->GetMaterialIndex(TEXT("FactoryStock"));
-            if(Stock==INDEX_NONE||!Lod.VertexBuffers.PositionVertexBuffer.GetAllowCPUAccess())return;
-            auto Vertex=[&](int Index)
-            {
-                return FVector(Lod.VertexBuffers.PositionVertexBuffer.VertexPosition(Lod.IndexBuffer.GetIndex(Index)));
-            };
-            for(const auto& Section:Lod.Sections)
-            {
-                if(Section.MaterialIndex!=Stock)continue;
-                for(uint32 I=0;I<Section.NumTriangles;++I)
-                {
-                    const int First=Section.FirstIndex+I*3;
-                    const FVector A=Vertex(First),B=Vertex(First+1),C=Vertex(First+2);
-                    const FBox Box=FBox(ForceInit)+A+B+C;
-                    Faces.Add(FFacet{A,B-A,C-A,Box});
-                    Bounds+=Box;
-                }
-            }
             // The rubber heel and raised treads form the last centimetre
             // of the stock. Measure against their actual surface.
             for(const auto& F:Faces)
-                if(F.Box.Max.X<=Bounds.Min.X+1.&&FVector::CrossProduct(F.U,F.V).SizeSquared()>1.e-12)
+                if(F.Box.Max.X<=Bounds.Min.X+1.)
                     Pad.Add(F);
         }
         double PadDistance(const FVector& Point,double Best)const
         {
-            for(const auto& F:Pad)
-            {
-                if(F.Box.ComputeSquaredDistanceToPoint(Point)>=Best*Best)continue;
-                const auto Near=FMath::ClosestPointOnTriangleToPoint(Point,F.A,F.A+F.U,F.A+F.V);
-                Best=FVector::Distance(Point,Near);
-            }
-            return Best;
-        }
-        double Inset(const FVector& V)const
-        {
-            if(!Bounds.IsInside(V))return 0.;
-            double D=100.;
-            for(int Axis:{1,0,2})
-            {
-                const int I=(Axis+1)%3,J=(Axis+2)%3;
-                double Lo=100.,Hi=-100.;
-                for(const auto& F:Faces)
-                {
-                    if(V[I]<F.Box.Min[I]||V[I]>F.Box.Max[I]||V[J]<F.Box.Min[J]||V[J]>F.Box.Max[J])continue;
-                    const double Det=F.U[I]*F.V[J]-F.U[J]*F.V[I];
-                    if(FMath::Abs(Det)<1.e-8)continue;
-                    const FVector R=V-F.A;
-                    const double S=(R[I]*F.V[J]-R[J]*F.V[I])/Det;
-                    const double T=(F.U[I]*R[J]-F.U[J]*R[I])/Det;
-                    if(S<0.||T<0.||S+T>1.)continue;
-                    const double At=S*F.U[Axis]+T*F.V[Axis]-R[Axis];
-                    Lo=FMath::Min(Lo,At);
-                    Hi=FMath::Max(Hi,At);
-                }
-                D=FMath::Min(D,FMath::Min(-Lo,Hi));
-                if(D<=0.)return 0.;
-            }
-            return D;
+            return Nearest(Pad,Point,Best);
         }
     };
 }

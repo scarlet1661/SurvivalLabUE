@@ -117,11 +117,11 @@ struct FRidgeAidPose
     float Phase=0.f,Side=1.f,Blend=0.f;
     bool bActive=false;
     int32 Site=INDEX_NONE;
-    FQuat Clasp()const{return FRotator(80.f,-Side,.2f*Side).Quaternion();}
-    FVector Offset()const{return FVector(-7.7,Side*4.16,-.4);}
+    FQuat WristFrame=FQuat::Identity;
+    FVector GripToPalm=FVector::ZeroVector;
+    float Closure=0.f;
     FVector PartFromGrip=FVector::ZeroVector;
     FVector FingerPad()const{return FVector(3.36,Side*4.65,-11.7);}
-    float Grip()const;
     float Pinch()const;
     void Solve(bool Holding,FVector Eye,FQuat View,float Breath,FVector& Palm,FQuat& Wrist)const;
 };

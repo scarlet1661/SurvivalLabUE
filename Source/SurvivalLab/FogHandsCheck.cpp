@@ -10,6 +10,74 @@
 #include "Camera/PlayerCameraManager.h"
 
 #if !UE_BUILD_SHIPPING
+#if WITH_EDITOR
+#include "Engine/SkeletalMesh.h"
+#include "RidgeArticulation.h"
+#include "Rendering/SkeletalMeshRenderData.h"
+#include "Rendering/SkinWeightVertexBuffer.h"
+#include "RidgePropShell.h"
+
+namespace
+{
+    bool AidContactPoints(USkeletalMeshComponent* Body,UStaticMeshComponent* Prop,bool Left,FString& Report)
+    {
+        TArray<FVector3f> Skin;
+        if(!RidgeArticulation::ReadSurface(Body,Skin))return false;
+        const auto& Data=Body->GetSkeletalMeshAsset()->GetResourceForRendering()->LODRenderData[0];
+        const auto* Weights=Body->GetSkinWeightBuffer(0);
+        const auto Local=Body->GetComponentTransform().GetRelativeTransform(Prop->GetComponentTransform());
+        const TCHAR* Prefixes[]={TEXT("Hand_"),TEXT("Thumb_"),TEXT("Index_"),TEXT("Middle_"),TEXT("Ring_"),TEXT("Little_")};
+        if(!Weights||!Weights->GetNeedsCPUAccess())return false;
+        const RidgeTest::FPropShell Shell(Prop);
+        if(Shell.Faces.IsEmpty())return false;
+        double Gap[]={20.,20.,20.,20.,20.,20.};
+        double Depth=0.;
+        FVector Deepest=FVector::ZeroVector;
+        int Part=INDEX_NONE;
+        int Seen=0;
+        for(const auto& Section:Data.RenderSections)
+        {
+            TArray<int> Digits;
+            for(const auto Bone:Section.BoneMap)
+            {
+                const auto Name=Body->GetBoneName(Bone).ToString();
+                int Digit=INDEX_NONE;
+                if(Name.EndsWith(Left?TEXT("_L"):TEXT("_R")))for(int D=0;D<6;++D)
+                    if(Name.StartsWith(Prefixes[D])){Digit=D;break;}
+                Digits.Add(Digit);
+            }
+            for(uint32 N=0;N<Section.NumVertices;++N)
+            {
+                const uint32 J=Section.BaseVertexIndex+N;
+                if(!Skin.IsValidIndex(J))return false;
+                int Largest=0,Digit=INDEX_NONE;
+                for(uint32 K=0;K<Weights->GetMaxBoneInfluences();++K)
+                {
+                    const int Amount=Weights->GetBoneWeight(J,K);
+                    if(Amount<=Largest)continue;
+                    Largest=Amount;
+                    Digit=Digits[Weights->GetBoneIndex(J,K)];
+                }
+                if(Digit==INDEX_NONE)continue;
+                const FVector X=Local.TransformPosition(FVector(Skin[J]));
+                Seen|=1<<Digit;
+                if(Shell.Bounds.ComputeSquaredDistanceToPoint(X)<Gap[Digit]*Gap[Digit])
+                    Gap[Digit]=Shell.Nearest(Shell.Faces,X,Gap[Digit]);
+                const double D=Shell.Inset(X);
+                if(D>Depth){Depth=D;Part=Digit;Deepest=X;}
+            }
+        }
+        int Fingers=0;
+        for(int D=2;D<6;++D)Fingers+=Gap[D]<.30;
+        Report=FString::Printf(TEXT("palm=%.3f thumb=%.3f opposing=%d inset=%.3f finger=%.2f,%.2f,%.2f,%.2f"),
+            Gap[0],Gap[1],Fingers,Depth,Gap[2],Gap[3],Gap[4],Gap[5]);
+        if(Depth>.4)Report+=FString::Printf(TEXT(" buried=%d at %.2f,%.2f,%.2f"),Part,Deepest.X,Deepest.Y,Deepest.Z);
+        // Require opposing fingers, thumb and palm against the actual exterior.
+        // Allow a few millimetres of padded glove compression, never a buried digit.
+        return Seen==63&&Gap[0]<.30&&Gap[1]<.20&&Fingers>=2&&Depth<.45;
+    }
+}
+#endif
 void ARidgeController::HandsBench()
 {
     auto* Ch=Runner();
@@ -47,12 +115,26 @@ void ARidgeController::HandsBench()
         constexpr int Sites[]={B::ArmR,B::ArmL,B::ShinL,B::Head,B::Abdomen,B::Head,B::Head,
             B::ArmL,B::ArmR,B::Head,B::ThighR,B::ArmL,B::ArmL,B::ArmR};
         constexpr int Count=UE_ARRAY_COUNT(Items);
-        const int N=(Stage-1)/4,Step=(Stage-1)%4;
-        if(N>=Count){EndBench();return;}
-        const int Kind=Items[N],Region=Sites[N];
+        static_assert(Count==EndCare-FirstCare+2&&Count==UE_ARRAY_COUNT(Sites));
+        const int Trial=(Stage-1)/4,Step=(Stage-1)%4;
+        if(Trial>=Count*2-4){EndBench();return;}
+        // Brace and gauze already exercise both arms. Switch shoulders and
+        // treat the opposite arm for the injector and the wash bottle.
+        const bool Mirror=Trial>=Count;
+        const int N=Mirror?Trial-Count+2:Trial;
+        const int Kind=Items[N],Region=Mirror&&N==8?B::ArmL:Mirror&&N==11?B::ArmR:Sites[N];
         auto& Aid=Ch->Pose.Aid;
         if(Step==0)
         {
+            if(Trial==Count)
+            {
+                Ch->Pack()->bLeftHand=true;
+                if(P.HandSide>-.99f||P.SwitchHands>.01f)
+                {
+                    if(Elapsed>1.5f)Check(false,TEXT("failed to change carry hand for aid"));
+                    return;
+                }
+            }
             if(Elapsed<.47f)return;
             if(!Check(!Aid.bActive&&Aid.Blend<.01f&&(!Ch->AidProp||!Ch->AidProp->IsVisible())&&P.Sling<.01f&&
                 (!Ch->AidDetail||!Ch->AidDetail->IsVisible()),
@@ -69,15 +151,23 @@ void ARidgeController::HandsBench()
                 if(!Check(Ch->AidDetail&&Ch->AidDetail->IsVisible()&&
                     FVector::Distance(Ch->AidProp->GetComponentTransform().TransformPosition(Ch->AidSeat),
                         Ch->AidDetail->GetComponentLocation())>5.,TEXT("lifted free before bringing to mouth")))return;
-                TakeFrame(FString::Printf(TEXT("aid-%02d-lift"),N));
+                TakeFrame(FString::Printf(TEXT("aid-%02d-lift"),Trial));
             }
             if(Elapsed<(Step==1?.96f:.71f))return;
-            const bool LeftUse=Region==B::ArmR;
+            const bool LeftUse=Mirror?N!=8:Region==B::ArmR;
             const auto UseBone=FName(LeftUse?TEXT("Hand_L"):TEXT("Hand_R"));
             if(!Check(Ch->AidProp&&Ch->AidProp->IsVisible()&&Ch->AidProp->GetStaticMesh()&&
                 Ch->AidProp->GetAttachSocketName()==UseBone&&Aid.Blend>.99f&&P.Sling>.99f&&Aid.Item==Kind&&
                 P.Focus<.05f&&FVector::Distance(At(UseBone),Ch->AidProp->Bounds.Origin)<18.,
                 FString::Printf(TEXT("stowed rifle with visible held dose %d stage %d"),N,Step)))return;
+#if WITH_EDITOR
+            if(Step==1)
+            {
+                FString Fit;
+                const bool OK=AidContactPoints(Body,Ch->AidProp,LeftUse,Fit);
+                if(!Check(OK,FString::Printf(TEXT("aid contact trial=%d %s"),Trial,*Fit)))return;
+            }
+#endif
             const bool BottlePart=N==6||N==9,PillPart=N==3||N==7;
             if(BottlePart||PillPart)
             {
@@ -92,7 +182,7 @@ void ARidgeController::HandsBench()
             else if(!Check(!Ch->AidDetail||!Ch->AidDetail->IsVisible(),TEXT("no stray part on other actions")))return;
             if(Step==1)ProbeOrigin=At(UseBone);
             if(Step==2&&!Check(FVector::Distance(ProbeOrigin,At(UseBone))>1.f,TEXT("use differs from opening")))return;
-            TakeFrame(FString::Printf(TEXT("aid-%02d-%d"),N,Step));
+            TakeFrame(FString::Printf(TEXT("aid-%02d-%d"),Trial,Step));
             Advance();return;
         }
         Aid.Phase=FMath::Lerp(.62f,1.f,FMath::Min(1.f,Elapsed/.65f));

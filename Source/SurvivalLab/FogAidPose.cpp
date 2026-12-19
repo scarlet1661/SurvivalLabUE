@@ -25,6 +25,33 @@ namespace
         if(K==FogStore::CareAntibiotic)return FVector(-2.01,-2.48,-2.09);
         return FVector(-.80,-1.52,1.04);
     }
+    // Pivots are in the item's own centimetre space at the graspable surface.
+    // Flaps, zips, the strap and the lid must not move a hand off that surface.
+    struct FRemedyGrip
+    {
+        FVector Pivot;
+        FRotator Turn;
+        float Curl;
+    };
+    FRemedyGrip GripForRemedy(int Kind)
+    {
+        switch(Kind)
+        {
+        case FogStore::CareBrace:      return {{-1.07,2.40,-2.33},{8.9,-27.6,-23.3},.50f};
+        case FogStore::CareGauze:      return {{ .61,1.01, 3.37},{ 6.,  9., -1.},.86f};
+        case FogStore::CareSeal:       return {{-1.63,5.14,1.26},{18., -6., 24.},.53f};
+        case FogStore::CareRelief:     return {{-1.34,-.78,-.54},{-21.6,13.9,11.4},.65f};
+        case FogStore::CareRation:     return {{-2.06,6.55,2.06},{15., -8.,  2.},.49f};
+        case FogStore::CareTobacco:    return {{ .47, .30,2.11},{ 4.,-16., -7.},.91f};
+        case FogStore::CareSpirit:     return {{-.06, .85,3.42},{12., 22., -2.},.84f};
+        case FogStore::CareAntibiotic: return {{-1.79,2.77,1.73},{ 4.,-17.,-20.},.50f};
+        case FogStore::CareTonic:      return {{-.04,1.63,-1.04},{-4., -1.,118.},1.f};
+        case FogStore::Water:          return {{-1.47,3.95,6.06},{26.9,2.6,11.7},.53f};
+        case FogStore::Patch:          return {{-.13,6.25,4.40},{15.,  6., 25.},.55f};
+        case FogStore::CareFlush:      return {{-1.45,1.05,4.03},{13.4,2.7,-3.5},.63f};
+        default: checkNoEntry();return {FVector::ZeroVector,FRotator::ZeroRotator,0.f};
+        }
+    }
     UStaticMesh* RemedyShape(const FString& Name)
     {
         return LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),*Name,*Name));
@@ -69,12 +96,16 @@ void ARidgeCharacter::BeginFieldAid(int32 Kind,int32 Site)
         Prop->RegisterComponent();
         return true;
     };
-    if(!Attach(AidProp,Hand))return;
-    // Use the same grasp frame for the rendered prop and the animation targets.
-    const FQuat Frame=BindInverse(Ref,Joint)*A.Clasp().Inverse();
-    const auto Bounds=Shape->GetBounds();
-    const double Edge=FMath::Max(0.,Bounds.BoxExtent.Y-3.25);
-    const FVector Grab(0.,A.Side*Edge,-FMath::Max(0.,Bounds.BoxExtent.Z-5.5)*.5);
+    if(!ensure(FogStore::IsCare(Kind))||!Attach(AidProp,Hand))return;
+    auto Grip=GripForRemedy(Kind);
+    Grip.Pivot.Y*=A.Side;
+    Grip.Turn.Yaw*=A.Side;
+    Grip.Turn.Roll*=A.Side;
+    const FQuat Fit=Grip.Turn.Quaternion();
+    A.WristFrame=Fit*FRotator(80.,-A.Side,.2*A.Side).Quaternion();
+    A.GripToPalm=Fit.RotateVector(FVector(-7.7,A.Side*4.16,-.4));
+    A.Closure=Grip.Curl;
+    const FQuat Frame=BindInverse(Ref,Joint)*A.WristFrame.Inverse();
     if(Bottle(Kind)||Tablet(Kind))
     {
         const FName Free=A.Side>0?TEXT("Hand_L"):TEXT("Hand_R");
@@ -85,12 +116,12 @@ void ARidgeCharacter::BeginFieldAid(int32 Kind,int32 Site)
         Shape=Open;
         AidDetail->SetStaticMesh(Part);
         AidSeat=Seat(Kind);
-        A.PartFromGrip=AidSeat-Bounds.Origin-Grab;
+        A.PartFromGrip=AidSeat-Grip.Pivot;
         const FQuat Pad=BindInverse(Ref,Other);
         AidInFingers=FTransform(Pad*FRotator(-81.,0.,0.).Quaternion(),Pad.RotateVector(A.FingerPad()));
     }
     AidProp->SetStaticMesh(Shape);
-    AidProp->SetRelativeTransform(FTransform(Frame,Frame.RotateVector(-A.Offset()-Bounds.Origin-Grab)));
+    AidProp->SetRelativeTransform(FTransform(Frame,Frame.RotateVector(-A.GripToPalm-Grip.Pivot)));
 }
 
 void ARidgeCharacter::RefreshAidDetail()
@@ -116,13 +147,6 @@ void ARidgeCharacter::RefreshAidDetail()
     Part.Blend((Seated*Base).GetRelativeTransform(Free),AidInFingers,Loose);
     AidDetail->SetRelativeTransform(Part);
     if(!AidDetail->IsVisible())AidDetail->SetVisibility(true);
-}
-
-float FRidgeAidPose::Grip()const
-{
-    if(Tablet(Item)||Item==FogStore::CareTobacco)return .48f;
-    if(Item==FogStore::CareRation||Item==FogStore::Patch||Item==FogStore::CareSeal)return .66f;
-    return .91f;
 }
 
 float FRidgeAidPose::Pinch()const
@@ -154,8 +178,11 @@ void FRidgeAidPose::Solve(bool Holding,FVector Eye,FQuat View,float Breath,FVect
     if(Bottle(Item))
     {
         const float Tip=Use*(Item==FogStore::CareSpirit?61.f:52.f)+4.f*Press;
-        Prop+=FVector(-18.*Use,S*(-6.3*Use+.54*Roll),5.3*Use);
         Angle=FRotator(Tip,-S*(9.-6.*Use),S*(6.f+2.f*Roll-7.f*Use));
+        // The lip reaches the same place whichever side of the shell we hold.
+        const FVector Lip(10.5,S*.9,-5.4);
+        Prop=FMath::Lerp(Prop,Lip-Angle.RotateVector(PartFromGrip),Use);
+        Prop.Y+=S*.54*Roll;
         Free=FMath::Lerp(Free,FVector(31.,-S*4.,-10.+1.3*Roll),Pin);
         Other=FRotator(34+42*Use,S*(41.f+16*Pin),S*(79.f-53*Use+24*Pin*Roll));
     }
@@ -193,7 +220,7 @@ void FRidgeAidPose::Solve(bool Holding,FVector Eye,FQuat View,float Breath,FVect
     Prop=FMath::Lerp(Stowed,Prop,Out)+FVector(0.,0.,.48*Breath);
     Free=FMath::Lerp(FVector(26.,-S*24.,-34.),Free,Out);
     const auto Q=View*Angle.Quaternion();
-    FVector Target=Eye+(Holding?View.RotateVector(Prop)+Q.RotateVector(Offset()):View.RotateVector(Free));
+    FVector Target=Eye+(Holding?View.RotateVector(Prop)+Q.RotateVector(GripToPalm):View.RotateVector(Free));
     if(!Holding&&(Bottle(Item)||Tablet(Item)))
     {
         const bool Lid=Bottle(Item);
@@ -211,5 +238,5 @@ void FRidgeAidPose::Solve(bool Holding,FVector Eye,FQuat View,float Breath,FVect
     }
     Target.Z=FMath::Max(Target.Z,8.);
     PalmTarget=FMath::Lerp(PalmTarget,Target,Blend);
-    Wrist=FQuat::Slerp(Wrist,Holding?Q*Clasp():View*Other.Quaternion(),Blend);
+    Wrist=FQuat::Slerp(Wrist,Holding?Q*WristFrame:View*Other.Quaternion(),Blend);
 }

@@ -1057,7 +1057,7 @@ void FRidgePose::GloveWeights(FRidgeGripWeights& Both)const
         Weights[FRidgeGripWeights::ThumbPress]=Normal*Work*Main*Push+Aid.Blend*Pin*.56f;
         Weights[FRidgeGripWeights::Cradle]=Normal*Other*(FMath::Lerp(Taking,1.f,Work)+Brace*.16f)*(1.f-Fetch);
         Weights[FRidgeGripWeights::Enclose]=Normal*Main*Fetch*(1.f-OpenPalm)+
-            (AidHand&&Aid.Blend>0.f?Aid.Blend*Aid.Grip():0.f);
+            (AidHand&&Aid.Blend>0.f?Aid.Blend*Aid.Closure:0.f);
         Weights[FRidgeGripWeights::Hook]=Normal*Other*Fetch*Pinch+Aid.Blend*Pin;
     };
     Shape(LeftHand,false);
