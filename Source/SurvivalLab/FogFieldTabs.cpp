@@ -211,6 +211,7 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
     }
     OnscreenCount=OnscreenModel=INDEX_NONE;
     OnscreenTicks=0;
+    OnscreenFeed.Reset();
     if(Me.Body->HandlingKnife())
     {
         const auto& P=Me.Body->Pose;
@@ -220,6 +221,30 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
         Type(Me.Body->bKnifeOut?TEXT("0  收刀"):TEXT("收刀中"),X-121,H+56,121,16,Stone,Body,1);
         Panel(X-108,H+81,108,2,Opacity(Stone,.25f));
         Panel(X-108,H+81,108*(P.BladeSwing>=0.f?P.BladeSwing:P.Blade),2,Orange);
+    }
+    else if(Me.Activity==EFogActivity::Toss)
+    {
+        // The piece in hand is reserved in its pouch until release. Do not
+        // add it twice or include matching supplies stored in the backpack.
+        const auto& Job=Me.Toss;
+        OnscreenModel=FogStore::Model(Job.Kind);
+        OnscreenCount=0;
+        for(int Id:Me.Worn.Pouches)OnscreenCount+=Id==Job.Kind;
+        OnscreenFeed=Job.bFlying?TEXT("已投出"):Job.bLow?TEXT("低抛"):TEXT("高抛");
+        const float X=Width-44,Row=H+52;
+        Vignette(X-41,H+91,323,154,Opacity(Carbon,.64f));
+        Type(FString::Printf(TEXT("%02d"),OnscreenCount),X-210,Row-4,73,69,
+            OnscreenCount?Pearl:Stone,EFogFace::Watch);
+        Type(FogStore::Label(Job.Kind),X-132,Row-14,133,20,Pearl,Heavy,1);
+        Type(OnscreenFeed,X-72,Row+11,74,16,Job.bFlying?Stone:Orange,Heavy,1);
+        const float Arc=Job.bLow?4.f:14.f;
+        for(int I=0;I<12;++I)
+        {
+            const float U=I/12.f,V=(I+1)/12.f;
+            Lines.Line(X-123+54*U,Row+17-Arc*4*U*(1-U),X-123+54*V,Row+17-Arc*4*V*(1-V),
+                Job.bFlying?Stone:Orange,2.f);
+        }
+        Panel(X-206,Row+31,206,2,Opacity(Stone,.35f));
     }
     else if(Me.bEquipped)
     {
@@ -233,7 +258,10 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
         const auto Active=Uncertain?Orange:Me.Charge==0?Alert:Pearl;
         const FString Current=Uncertain?FString(TEXT("?")):FString::Printf(TEXT("%02d"),Me.Charge);
         const FString Title=Me.Worn.Rank[0]<0?FString(TEXT("借用步枪")):FogStore::Variant(FogStore::Primary,Me.Worn.Rank[0]);
-        const FString Kind=Stroke?FString(TEXT("上膛中")):Me.bMagazine?FString(FogStore::Series(Me.LoadedType).Name)+TEXT("弹"):FString(TEXT("未装匣"));
+        if(Stroke)OnscreenFeed=TEXT("上膛中");
+        else if(!Me.bMagazine)OnscreenFeed=TEXT("未装匣");
+        else if(!Me.Charge)OnscreenFeed=TEXT("空膛");
+        else {OnscreenFeed=FogStore::Series(Me.LoadedType).Name;OnscreenFeed+=TEXT("弹");}
         const float X=Width-44;
         Vignette(X-41,H+91,323,154,Opacity(Carbon,.64f));
 
@@ -252,7 +280,7 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
         }
         else Type(Current,BeginX-4,Row-4,73,69,Active,Font);
         Type(Title,X-132,Row-14,133,20,Pearl,Heavy,1);
-        Type(Kind,X-79,Row+11,82,15,Stroke?Orange:Stone,Body,1);
+        Type(OnscreenFeed,X-79,Row+11,82,15,Stroke?Orange:Me.Charge?Stone:Alert,Body,1);
         Type(Me.bSemi?TEXT("单发"):TEXT("全自动"),X-106,Row+11,54,14,Orange,Body);
         for(int I=0;I<(Me.bSemi?1:3);++I)
         {

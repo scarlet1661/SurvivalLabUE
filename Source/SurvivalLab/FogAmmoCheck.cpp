@@ -84,6 +84,7 @@ void ARidgeController::AmmoBench()
     const bool Packing=W.Activity==EFogActivity::PackRounds;
     if(Stage>=620&&Stage<=625)
     {
+        const auto* Readout=Cast<ARidgeHUD>(GetHUD());
         // Inspect the first shots from the default right shoulder before H,
         // using the normal trigger and the actual first-person projection.
         if(Stage==620||Stage==622)
@@ -124,6 +125,9 @@ void ARidgeController::AmmoBench()
         {
             if(Elapsed<.85f)return;
             if(!Check(P.Focus>.96f&&W.Charge==15,TEXT("ADS ready after right-hand burst")))return;
+            if(!Check(Readout&&Readout->OnscreenCount==-2&&!Readout->OnscreenTicks,
+                TEXT("long burst hides the precise count and the individual ticks")))return;
+            Photo(TEXT("right-uncertain"));
             SamplePatches=0;
             Inject(EKeys::LeftMouseButton,true);
             Advance();return;
@@ -132,20 +136,29 @@ void ARidgeController::AmmoBench()
         {
             if(Elapsed<.8f)return;
             if(!Check(!W.Charge&&W.bMagazine&&Ch->Ejections==30,TEXT("thirty shots stop at empty")))return;
+            if(!Check(Readout&&Readout->OnscreenCount==0&&Readout->OnscreenTicks==30&&Readout->OnscreenFeed==TEXT("空膛"),
+                TEXT("empty magazine clears uncertainty and cannot advertise the previous cartridge")))return;
+            Photo(TEXT("right-empty"));
             Tap(EKeys::R);
             if(!Check(W.Activity==EFogActivity::Charge&&W.MagPass.bFromEmpty,TEXT("begin right-hand reload from empty")))return;
-            SamplePatches=0;
+            SamplePatches=-1;
             Advance();return;
         }
         if(Stage==624)
         {
             if(W.Activity==EFogActivity::Charge&&Elapsed<4.f)
             {
+                if(SamplePatches<0&&P.ReloadPhase>.62f&&P.ReloadPhase<.75f)
+                {
+                    if(!Check(!W.bMagazine&&Readout&&Readout->OnscreenFeed==TEXT("未装匣")&&!Readout->OnscreenTicks,
+                        TEXT("stowed magazine leaves an empty well with no capacity ticks")))return;
+                    Photo(TEXT("right-no-mag"));
+                    ++SamplePatches;
+                }
                 if(P.BoltPhase>=.56f&&P.BoltPhase<.7f&&SamplePatches==0)
                 {
-                    auto* HUD=Cast<ARidgeHUD>(GetHUD());
                     if(!Check(P.BoltTravel()>.83f&&Ch->SlideProp->IsVisible()&&W.Charge==0&&W.Chambering()&&
-                        HUD&&HUD->OnscreenCount==INDEX_NONE&&!HUD->OnscreenTicks,
+                        Readout&&Readout->OnscreenCount==INDEX_NONE&&!Readout->OnscreenTicks&&Readout->OnscreenFeed==TEXT("上膛中"),
                         TEXT("right hand empty reload physically cycles before activation")))return;
                     Photo(TEXT("right-rack"));
                     ++SamplePatches;
@@ -158,6 +171,9 @@ void ARidgeController::AmmoBench()
         }
         if(Elapsed<.46f)return;
         if(!Check(CycleAudio(false),TEXT("complete game-only burst and rack recording without clipping")))return;
+        if(!Check(Readout&&Readout->OnscreenCount==30&&Readout->OnscreenTicks==30&&Readout->OnscreenFeed==TEXT("标准弹"),
+            TEXT("closed action restores capacity and the loaded family")))return;
+        Photo(TEXT("right-ready"));
         if(!Check(Ch->CaseContacts>=30&&Ch->CaseContacts<=90,FString::Printf(
             TEXT("thirty ejections, %u close hard-surface contacts"),Ch->CaseContacts)))return;
         if(!Check(Ch->Ejections==30&&W.Charge==30&&Ch->SpentCases.Num()<=20,

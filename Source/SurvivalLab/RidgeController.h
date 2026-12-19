@@ -324,6 +324,7 @@ public:
     bool bDeskPinned=false;
     int32 DeskId=-1,DeskCode=-1,DeskLoad=-1,DeskYaw=0,DeskTilt=0,StandStamp=-1,FitStamp=-1;
     int32 OnscreenCount=INDEX_NONE,OnscreenModel=INDEX_NONE,OnscreenTicks=0;
+    FString OnscreenFeed;
     void Vignette(float X,float Y,float W,float H,FLinearColor Tone);
     void DeskModel(int32 Id,const FFogSpec& Spec,int Load,float X,float Y,float W,float H);
     int32 LastSample=-1;

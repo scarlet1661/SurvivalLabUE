@@ -38,6 +38,7 @@ void ARidgeController::TossBench()
         Cast.Author=0;Cast.Kind=Id;Cast.At=At;Cast.Fuse=.027f;Cast.bResting=true;
     };
     const bool Active=W.Activity==EFogActivity::Toss;
+    const auto* Readout=Cast<ARidgeHUD>(GetHUD());
     const auto IntoLane=FVector::ForwardVector;
     const auto Foot=Ch->FootPoint();
     const auto Eye=Ch->FieldEye();
@@ -97,6 +98,9 @@ void ARidgeController::TossBench()
             if(!Test(T.Model->GetAttachSocketName()==TEXT("Hand_R")&&
                 FVector::Dist(Ch->GetMesh()->GetSocketLocation(TEXT("Hand_R")),T.Model->GetComponentLocation())<11.,
                 TEXT("visible model follows the right glove")))return;
+            if(!Test(Readout&&Readout->OnscreenCount==1&&Readout->OnscreenModel==Model(Wake)&&
+                Readout->OnscreenFeed==TEXT("高抛")&&!Readout->OnscreenTicks,
+                TEXT("ready HUD counts only the selected throwable once and hides the rifle")))return;
             Snapshot(TEXT("01-ready"));Inject(EKeys::LeftMouseButton,true);
             Advance();return;
         case 2:
@@ -124,6 +128,8 @@ void ARidgeController::TossBench()
             Snapshot(TEXT("04-release"));Advance();return;
         case 5:
             if(Elapsed<1.47f)return;
+            if(!Test(Readout&&Readout->OnscreenCount==30&&Readout->OnscreenTicks==30&&
+                Readout->OnscreenModel!=Model(Wake),TEXT("weapon display returns with the unchanged magazine")))return;
             if(!Test(S.Flights.Num()==1&&S.Flights[0].Bounces>0&&S.Flights[0].Model.IsValid()&&!S.Flights[0].Light.IsValid()&&
                 S.Flights[0].Age<S.Flights[0].Fuse&&W.Activity==EFogActivity::None&&P.Sling<.05f,
                 TEXT("ground contact bounces, with independent timer and recovered rifle")))return;
@@ -141,10 +147,14 @@ void ARidgeController::TossBench()
             bCaptured=true;CaptureTime=GetWorld()->GetTimeSeconds()-.7;
             Inject(EKeys::ThumbMouseButton2,true);Inject(EKeys::ThumbMouseButton2,false);Advance();return;
         case 8:
+            if(Elapsed>.42f&&!T.bLow)Key(EKeys::RightMouseButton);
             if(Elapsed<.68f)return;
             if(!Test(T.Kind==Whitecap&&T.Model.IsValid()&&T.Model->GetAttachSocketName()==TEXT("Hand_L"),
                 TEXT("other side button selects a real left handed flash prop")))return;
-            Snapshot(TEXT("05-left"));Key(EKeys::RightMouseButton);
+            if(!Test(Readout&&Readout->OnscreenCount==1&&Readout->OnscreenModel==Model(Whitecap)&&
+                Readout->OnscreenFeed==TEXT("低抛")&&!Readout->OnscreenTicks,
+                TEXT("left-handed flash prop and low arc update together")))return;
+            Snapshot(TEXT("05-left"));
             Hotkey(EKeys::LeftMouseButton);
             KeyUp(EKeys::RightMouseButton);
             Advance();return;

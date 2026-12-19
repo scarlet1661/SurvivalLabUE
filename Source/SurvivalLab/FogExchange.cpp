@@ -152,9 +152,9 @@ FString AFogRun::Prompt()const
     if(Ch.Activity==EFogActivity::Toss)
     {
         const auto& Job=Ch.Toss;
-        if(Job.bFlying)return {};
-        return FogStore::Label(Job.Kind)+(Job.bLow?TEXT("    低抛"):TEXT("    高抛"))+
-            (Job.bReleased?TEXT("    投出"):Job.bStarted?TEXT("    松开左键投出"):TEXT("    左键投出  /  按住右键低抛"));
+        if(Job.bFlying||Job.bReleased)return {};
+        return FString(Job.bStarted?TEXT("松开左键投出"):TEXT("按住左键拔环"))+
+            (Job.bLow?TEXT("    松开右键高抛"):TEXT("    按住右键低抛"))+TEXT("    F 收回");
     }
     if(Hauling())return TowBone.IsNone()?TEXT("拖动补给箱    /    松开 V 放下"):TEXT("拖动行动员    /    松开 V 放下");
     if(Ch.Activity==EFogActivity::Transcribe)return R().MapId?TEXT("拓印回执     F  取消"):TEXT("抄录频段     F  取消");
