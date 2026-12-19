@@ -290,10 +290,32 @@ void ARidgeController::DisplayBench()
         case 4: Frame(Page==EFogPage::Workshop,TEXT("ui-02-shop"));break;
         case 5:
             if(!Check(Choice==Fog::Carrier&&V->Module<0,TEXT("browse devices from unequipped workshop")))return;
+            if(Click(EKeys::F10,0))Advance(980);break;
+        case 980:
+            if(Check(WorkMaterial==0&&WorkMore==0,TEXT("focus cloth in component needs"))&&Click(EKeys::F8,3))Advance();break;
+        case 981:
+            if(!Check(WorkMore==3&&V->Ledger.Revision==0,TEXT("page through uses without spending")))return;
             Press(EKeys::Down);Advance(973);break;
         case 973:
-            Frame(Page==EFogPage::Workshop&&Choice==Fog::Scope&&Fog::Recipe(Choice).A==3,TEXT("ui-02-prism"));break;
-        case 974:Press(EKeys::Up);Advance();break;
+            Frame(Page==EFogPage::Workshop&&Choice==Fog::Scope&&Fog::Recipe(Choice).A==3&&WorkMaterial<0&&WorkMore==0,TEXT("ui-02-prism"));break;
+        case 974:if(Click(EKeys::F10,2))Advance(982);break;
+        case 982:Frame(Page==EFogPage::Workshop&&WorkMaterial==2&&WorkMore==0,TEXT("ui-02-cell"));break;
+        case 983:if(Click(EKeys::F11,102))Advance();break;
+        case 984:
+            if(!Check(Page==EFogPage::Fabricate&&WorkGroup==0&&Choice==2&&WorkMaterial==2&&
+                      WorkTrail==TArray<int32>{FogStore::Device+Fog::Scope},TEXT("cell leads to regulator and remembers probe")))return;
+            if(Click(EKeys::BackSpace))Advance();break;
+        case 985:
+            if(!Check(Page==EFogPage::Workshop&&Choice==Fog::Scope&&WorkMaterial==2&&WorkTrail.IsEmpty(),TEXT("return to same component and cell")))return;
+            if(Click(EKeys::F10,3))Advance();break;
+        case 986:if(Click(EKeys::F11,103))Advance();break;
+        case 987:
+            if(!Check(Page==EFogPage::Fabricate&&WorkGroup==0&&Choice==3&&WorkMaterial==3,TEXT("prism leads to optics")))return;
+            Press(EKeys::Escape);Advance();break;
+        case 988:
+            if(!Check(Page==EFogPage::Workshop&&Choice==Fog::Scope&&WorkMaterial==3&&WorkTrail.IsEmpty()&&
+                      V->Ledger.Recipe<0&&V->Ledger.Revision==0,TEXT("escape keeps materials, leaves pin and save alone")))return;
+            Press(EKeys::Up);Advance(975);break;
         case 975:Press(EKeys::Up);Advance();break;
         case 976:
             Frame(Page==EFogPage::Workshop&&Choice==Fog::Coupler&&Fog::Recipe(Choice).A==5,TEXT("ui-02-coils"));break;

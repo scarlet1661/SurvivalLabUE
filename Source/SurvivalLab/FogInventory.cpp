@@ -384,7 +384,7 @@ void ARidgeHUD::DrawPockets(ARidgeController* PC,const FFogEquipment& Rig,float 
             Panel(A+2,B+2,QuickSide-4,2,Opacity(Steel,.58f));
         }
         if(Grid.At(I)<0&&(!Tall||Grid.At(I+Grid.Width)<0))
-            Type(Tall?TEXT("1×2"):TEXT("1×1"),A,B+D*.5f,QuickSide,14,Ash,Body,.5f);
+            Type(Tall?TEXT("1×2"):TEXT("1×1"),A,B+D*.5f,QuickSide,16,Ash,Dial,.5f);
     }
     const float Cut=X+Deep*(QuickSide+Gap)+(Split-Gap)*.5f;
     if(Split>0)Panel(Cut,Y+2,1,QuickSide*2-4,Rule);

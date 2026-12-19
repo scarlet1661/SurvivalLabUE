@@ -36,7 +36,7 @@ void ARidgeHUD::Depot(ARidgeController* PC)
             const bool Pin=L.Recipe==FogStore::Device+PC->Choice;
             Box(X+530,Y+96,182,42,Pin?TEXT("Z   取消备料"):TEXT("Z   固定备料"),EKeys::Z,Pin);
             Box(X+724,Y+96,184,42,PC->WorkTrail.IsEmpty()?TEXT("N   船上制造"):TEXT("N   原配方"),EKeys::N);
-            Box(X+928,Y+96,204,42,TEXT("K   穿戴升级"),EKeys::K,true);
+            Box(X+928,Y+96,204,42,TEXT("K   穿戴升级"),EKeys::K);
         }
         Box(X+1152,Y+96,144,42,TEXT("Esc  返回"),EKeys::Escape);
     }
@@ -77,29 +77,47 @@ void ARidgeHUD::Depot(ARidgeController* PC)
             const bool Materials=L.Stock[Device.A]>=Device.Qty&&L.Stock[Device.B]>=1;
             const bool Qualified=L.Standing()>=Device.Level;
             const bool On=V->Module==Pick;
-            Wash(B,T,832,207,SteelPlate,Ghost);
-            GearArt(Pick,B+590,T+12,191);
-            Glyph(Icon::Module,B+28,T+23,24,Brass);
-            Type(FString::Printf(TEXT("组件  %02d     /     声望要求 %d"),Pick+1,Device.Level),B+65,T+35,317,16,Qualified?Warm:Alert);
-            Type(Device.Name,B+29,T+88,522,36,Ivory,Heavy);
-            Type(Device.Effect,B+30,T+143,540,19,Paper);
-            Type(TEXT("制作材料"),B+29,T+209,183,17,Ash);
-            Panel(B+136,T+207,665,1,Rule);
+            const int Active=PC->WorkMaterial==Device.A||PC->WorkMaterial==Device.B?PC->WorkMaterial:
+                L.Stock[Device.A]>=Device.Qty&&!L.Stock[Device.B]?Device.B:Device.A;
+            Wash(B,T,832,148,SteelPlate,Ghost);
+            GearArt(Pick,B+603,T+2,148);
+            Glyph(Icon::Module,B+28,T+15,22,Brass);
+            const FString Rank=Qualified?FString(Materials?TEXT("材料已齐"):TEXT("已解锁")):
+                FString::Printf(TEXT("还差 %d 点声望    /    完成委托解锁"),Device.Level-L.Standing());
+            Type(FString::Printf(TEXT("组件  %02d     /     %s"),Pick+1,*Rank),B+63,T+26,490,16,Qualified?Warm:Alert);
+            Type(Device.Name,B+29,T+72,522,34,Ivory,Heavy);
+            Type(Device.Effect,B+30,T+115,540,18,Paper);
+            Type(TEXT("制作材料"),B+29,T+160,110,16,Paper,Heavy);
+            Type(TEXT("单击材料查看来源和用途"),B+145,T+160,355,15,Ash);
             for(int I=0;I<2;++I)
             {
                 const int Item=I?Device.B:Device.A,Need=I?1:Device.Qty;
                 const float A=B+29+I*394;
-                const bool Ready=L.Stock[Item]>=Need;
-                Panel(A,T+235,379,101,SteelPlate);
-                StockArt(Item,A+10,T+241,88);
-                Type(Fog::Goods(Item).Title,A+111,T+265,149,19,Ivory,Heavy);
-                Type(FString::Printf(TEXT("持有 %d     /     需要 %d"),L.Stock[Item],Need),A+111,T+306,174,16,Ready?Moss:Warm);
-                if(Ready)Glyph(Icon::Check,A+328,T+271,26,Moss);
-                else Type(FString::Printf(TEXT("缺 %d"),Need-L.Stock[Item]),A+291,T+284,66,17,Warm,Heavy,1);
+                const bool Ready=L.Stock[Item]>=Need,Focus=Item==Active;
+                const bool Hover=Over(A,T+174,379,89);
+                const auto Accent=Focus?Brass:Hover?Paper:Rule;
+                Panel(A,T+174,379,89,Hover?TabFill:Focus?SelectedInk:SteelPlate);
+                Panel(A,T+174,3,89,Accent);
+                StockArt(Item,A+8,T+179,78);
+                Type(Fog::Goods(Item).Title,A+99,T+201,177,19,Ivory,Heavy);
+                Type(FString::Printf(TEXT("持有 %d     /     需要 %d"),L.Stock[Item],Need),A+99,T+237,188,16,Ready?Moss:Warm);
+                if(Ready)Glyph(Icon::Check,A+328,T+206,25,Moss);
+                else Type(FString::Printf(TEXT("缺 %d"),Need-L.Stock[Item]),A+291,T+218,66,17,Warm,Heavy,1);
+                Buttons.Add({{A,T+174},{379,89},EKeys::F10,Item});
+                if(Focus)
+                {
+                    Panel(A,T+262,379,2,Brass);
+                    Panel(A+188,T+264,2,13,Brass);
+                }
             }
-            const FString Info=!Qualified?FString::Printf(TEXT("还差 %d 点声望，完成委托可增加声望。"),Device.Level-L.Standing()):
-                !Materials?TEXT("材料不足。可从行动区带回物资，或去仓库查看库存。"):TEXT("制作会消耗以上材料。组件在正式出击时消耗一件。");
-            Type(Info,B+31,T+378,753,17,Materials&&Qualified?Paper:Warm);
+            Panel(B+29,T+277,773,64,Opacity(SelectedInk,.48f));
+            Type(Fog::Goods(Active).Title,B+43,T+299,158,17,Ivory,Heavy);
+            Type(TEXT("补给箱位置"),B+43,T+324,150,15,Ash);
+            Panel(B+209,T+288,1,42,Rule);
+            Type(FogWorks::Supply(Active,0),B+234,T+296,553,16,Paper,Heavy);
+            Type(FogWorks::Supply(Active,1),B+234,T+322,553,16,Paper,Heavy);
+            MaterialUses(PC,B+16,T+357,Active,FogStore::Device+Pick);
+            Panel(B+30,T+408,771,1,Rule);
             if(Materials&&Qualified)ActionButton(B+30,T+425,323,54,TEXT("X    制作并装配"),EKeys::X);
             else Box(B+30,T+425,323,54,TEXT("X  制作并装配"),EKeys::X);
             Box(B+365,T+425,229,54,On?TEXT("Enter  卸下"):V->bPractice?TEXT("Enter  试用"):TEXT("Enter  装配"),EKeys::Enter,On||V->bPractice||L.Modules[Pick]>0);

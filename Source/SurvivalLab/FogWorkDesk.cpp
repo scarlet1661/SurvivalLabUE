@@ -3,6 +3,40 @@
 #include "FogCareer.h"
 #include "FogStyle.h"
 
+void ARidgeHUD::RecipeLink(float X,float Y,float W,int32 Id,const FString& Name)
+{
+    using namespace FogStyle;
+    const bool Hover=Over(X,Y,W,36);
+    Panel(X,Y,W,36,Hover?SelectedInk:SteelPlate);
+    Type(Name,X+10,Y+18,W-40,16,Hover?Warm:Paper,Heavy);
+    Glyph(Icon::Next,X+W-24,Y+11,14,Hover?Warm:Ash);
+    Buttons.Add({{X,Y},{W,36},EKeys::F11,Id});
+}
+
+void ARidgeHUD::MaterialUses(ARidgeController* PC,float X,float Y,int32 Material,int32 Current)
+{
+    using namespace FogStyle;
+    using namespace FogWorks;
+    const auto& L=PC->Voyage()->Ledger;
+    const auto More=Destinations(L,Material,Current);
+    const int Offset=More.IsValidIndex(PC->WorkMore)?PC->WorkMore:0;
+    Type(TEXT("其他用途"),X,Y+18,100,16,Ash);
+    if(More.IsEmpty())Type(Uses(Material),X+108,Y+18,685,16,Paper);
+    for(int I=0;I<3&&More.IsValidIndex(I+Offset);++I)
+    {
+        const int To=More[I+Offset];
+        RecipeLink(X+107+I*205,Y,198,To,Plan(L,To).Name);
+    }
+    if(More.Num()>3)
+    {
+        const bool MoreLit=Over(X+722,Y,82,36);
+        Panel(X+722,Y,82,36,MoreLit?TabFill:SteelPlate);
+        Type(FString::Printf(TEXT("%d / %d"),1+Offset/3,(More.Num()+2)/3),X+727,Y+18,52,16,Paper,Heavy,.5f);
+        Glyph(Icon::Next,X+782,Y+11,14,Ash);
+        Buttons.Add({{X+722,Y},{82,36},EKeys::F8,More.IsValidIndex(Offset+3)?Offset+3:0});
+    }
+}
+
 void ARidgeHUD::WorkDesk(ARidgeController* PC)
 {
     using namespace FogStyle;
@@ -188,15 +222,13 @@ void ARidgeHUD::WorkDesk(ARidgeController* PC)
         Type(Done?FString(TEXT("已安装")):FString::Printf(TEXT("× %d"),Job.Amount),EndX+118,T+27,105,17,Paper,Heavy,1);
         Model(Job.Model(),EndX+62,T+27,112);
         Type(Job.Name,EndX+7,T+147,222,22,Ivory,Heavy,.5f);
-        Type(Job.Effect,EndX+9,T+177,218,15,Paper,Body,.5f);
-        auto Jump=[&](float P,float Q,float W,int Id,FString Name)
+        FString Effect,Limit;
+        if(FogStore::IsCare(Job.Output)&&Job.Effect.Split(TEXT("。"),&Effect,&Limit)&&!Limit.IsEmpty())
         {
-            const bool Hover=Over(P,Q,W,36);
-            Panel(P,Q,W,36,Hover?SelectedInk:SteelPlate);
-            Type(Name,P+10,Q+18,W-40,16,Hover?Warm:Paper,Heavy);
-            Glyph(Icon::Next,P+W-24,Q+11,14,Hover?Warm:Ash);
-            Buttons.Add({{P,Q},{W,36},EKeys::F11,Id});
-        };
+            Type(Effect+TEXT("。"),EndX+5,T+173,226,15,Paper,Body,.5f);
+            Type(Limit,EndX+5,T+194,226,15,Paper,Body,.5f);
+        }
+        else Type(Job.Effect,EndX+9,T+177,218,15,Paper,Body,.5f);
         if(Direct&&FogStore::IsPart(Job.Output))
         {
             const auto NextJobs=Destinations(L,Job.Output,Job.Id);
@@ -231,7 +263,7 @@ void ARidgeHUD::WorkDesk(ARidgeController* PC)
             Fact(2,TEXT("重量"),FString::Printf(TEXT("%.2f kg"),Med.Weight));
             Fact(3,TEXT("占用格数"),FString::Printf(TEXT("%d × %d"),Med.Size.X,Med.Size.Y));
         }
-        if(Upgrade)Jump(EndX+6,T+211,224,Job.Output+1,FString(TEXT("升级   "))+FogStore::Label(Job.Output+1));
+        if(Upgrade)RecipeLink(EndX+6,T+211,224,Job.Output+1,FString(TEXT("升级   "))+FogStore::Label(Job.Output+1));
         else if(Install)Type(TEXT("永久生效"),EndX+10,T+222,216,16,Moss,Heavy,.5f);
         else Type(FString::Printf(TEXT("仓库已有  %d"),L.Count(Job.Output)),EndX+10,T+222,216,16,Moss,Heavy,.5f);
         Panel(A+18,T+270,808,1,Rule);
@@ -243,7 +275,7 @@ void ARidgeHUD::WorkDesk(ARidgeController* PC)
         {
             const int MakeId=ComponentJob(Active);
             const auto Piece=Plan(L,MakeId);
-            Jump(A+249,T+290,208,MakeId,TEXT("查看加工配方"));
+            RecipeLink(A+249,T+290,208,MakeId,TEXT("查看加工配方"));
             const FString Fee=FString::Printf(TEXT("单件工费   %s"),*Credit(Piece.Cost));
             Type(Fee,A+477,T+296,321,16,Paper);
             Type(TEXT("也可拆解相应库存装备"),A+477,T+321,330,15,Ash);
@@ -258,23 +290,7 @@ void ARidgeHUD::WorkDesk(ARidgeController* PC)
             }
             else Type(Supply(Active,0),A+354,T+307,460,17,Paper,Heavy);
         }
-        const auto More=Destinations(L,Active,Job.Id);
-        const int Offset=More.IsValidIndex(PC->WorkMore)?PC->WorkMore:0;
-        Type(TEXT("其他用途"),A+21,T+364,100,16,Ash);
-        if(More.IsEmpty())Type(Uses(Active),A+129,T+364,685,16,Paper);
-        for(int I=0;I<3&&More.IsValidIndex(I+Offset);++I)
-        {
-            const int To=More[I+Offset];
-            Jump(A+128+I*205,T+346,198,To,Plan(L,To).Name);
-        }
-        if(More.Num()>3)
-        {
-            const bool MoreLit=Over(A+743,T+346,82,36);
-            Panel(A+743,T+346,82,36,MoreLit?TabFill:SteelPlate);
-            Type(FString::Printf(TEXT("%d / %d"),1+Offset/3,(More.Num()+2)/3),A+748,T+364,52,16,Paper,Heavy,.5f);
-            Glyph(Icon::Next,A+803,T+357,14,Ash);
-            Buttons.Add({{A+743,T+346},{82,36},EKeys::F8,More.IsValidIndex(Offset+3)?Offset+3:0});
-        }
+        MaterialUses(PC,A+21,T+346,Active,Job.Id);
         Type(Expanded?TEXT("合并工费"):TEXT("工费"),A+21,T+410,81,15,Ash);
         Type(Credit(Job.Cost),A+106,T+410,133,20,L.Credits<Job.Cost?Warm:Ivory,Dial);
         if(Combined.Usable())

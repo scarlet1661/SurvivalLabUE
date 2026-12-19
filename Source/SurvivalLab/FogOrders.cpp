@@ -53,24 +53,40 @@ void ARidgeController::OpenOrder(int32 Id)
 }
 void ARidgeController::FollowOrder(int32 Id)
 {
-    const bool BackFromBench=Id==INDEX_NONE&&(Page==EFogPage::Bench||Page==EFogPage::Workshop);
-    if((Page!=EFogPage::Fabricate&&!BackFromBench)||WorkPending>=0||!Voyage()||Voyage()->Suspended())return;
+    const bool BackFromBench=Id==INDEX_NONE&&Page==EFogPage::Bench;
+    const bool Module=Page==EFogPage::Workshop;
+    if((Page!=EFogPage::Fabricate&&!Module&&!BackFromBench)||WorkPending>=0||!Voyage()||Voyage()->Suspended())return;
     auto Trail=WorkTrail;
-    const auto List=WorkOrders();
+    const int Material=WorkMaterial;
     if(Id==INDEX_NONE)
     {
         if(Trail.IsEmpty())return;
         Id=Trail.Pop(EAllowShrinking::No);
     }
-    else if(List.IsValidIndex(Choice))
+    else
     {
-        if(Id==List[Choice])return;
+        int Current=INDEX_NONE;
+        if(Module)
+        {
+            if(Choice<0||Choice>=Fog::Devices)return;
+            Current=FogStore::Device+Choice;
+        }
+        else
+        {
+            const auto List=WorkOrders();
+            if(!List.IsValidIndex(Choice))return;
+            Current=List[Choice];
+        }
+        if(Id==Current)return;
         const int Seen=Trail.IndexOfByKey(Id);
         if(Seen!=INDEX_NONE)Trail.SetNum(Seen);
-        else Trail.Add(List[Choice]);
+        else Trail.Add(Current);
     }
-    if(!FogWorks::Plan(Voyage()->Ledger,Id).Usable())return;
+    const auto Destination=FogWorks::Plan(Voyage()->Ledger,Id);
+    if(!Destination.Usable())return;
     OpenOrder(Id);
+    if(Material>=0&&Destination.Inputs.ContainsByPredicate([Material](const auto& Input){return Input.Kind==Material;}))
+        WorkMaterial=Material;
     if(Page==EFogPage::Fabricate||Page==EFogPage::Bench||Page==EFogPage::Workshop)WorkTrail=MoveTemp(Trail);
 }
 

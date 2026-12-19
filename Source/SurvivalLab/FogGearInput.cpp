@@ -32,6 +32,7 @@ void ARidgeController::PickRow(int32 I)
         return;
     }
     if(Page==EFogPage::Market){OfferRow=OfferRevision=INDEX_NONE;bSelling=bConsigning=false;}
+    if(Page==EFogPage::Workshop&&Choice!=I){WorkMaterial=INDEX_NONE;WorkMore=0;}
     if(Page==EFogPage::Bench&&I==FogStore::Primary)I=FogStore::Pack;
     if(Page==EFogPage::Fabricate)
     {

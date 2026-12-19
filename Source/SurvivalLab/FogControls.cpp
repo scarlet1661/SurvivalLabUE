@@ -464,7 +464,7 @@ bool ARidgeController::FogKey(FKey K)
         {
             if(Back||K==EKeys::R){ViewPage(EFogPage::Depot);return true;}
             if(K==EKeys::Tab){V->Report.Reset();ViewPage(EFogPage::Warehouse);return true;}
-            if(Prev||Up||Next||Down){Choice=(Choice+(Prev||Up?Fog::Devices-1:1))%Fog::Devices;V->Report.Reset();}
+            if(Prev||Up||Next||Down)PickRow((Choice+(Prev||Up?Fog::Devices-1:1))%Fog::Devices);
             if(K==EKeys::X){if(V->Craft(Choice))Ch->Cue(TEXT("seal"),.3f);}
             if(Ok)
             {

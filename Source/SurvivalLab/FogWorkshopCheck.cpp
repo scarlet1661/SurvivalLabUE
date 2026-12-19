@@ -361,8 +361,25 @@ void ARidgeController::FabricationBench()
             if(!Check(WorkMaterial==0&&Input(EKeys::F8,3),TEXT("advance to more downstream recipes")))return;
             Advance();return;
         case 614:
-            if(!Check(WorkMore==3&&Input(EKeys::BackSpace),TEXT("one click back to the original product")))return;
+            if(!Check(WorkMore==3&&Input(EKeys::F11,FogStore::Device+Fog::Carrier),
+                TEXT("page two of spool uses opens the actual carrier device")))return;
+            Advance(631);return;
+        case 631:
+            if(!Check(Page==EFogPage::Workshop&&Choice==Fog::Carrier&&WorkMaterial==0&&WorkMore==0&&
+                WorkTrail==TArray<int32>{104,100}&&L.Recipe==104&&L.Revision==V->Expected,
+                TEXT("the carry device keeps the clicked spool and the tracked backpack")))return;
+            Pic(TEXT("chain-device"));Advance(634);return;
+        case 634:
+            if(!Check(Input(EKeys::F11,100),TEXT("the device links to its original cloth recipe")))return;
+            Advance(632);return;
+        case 632:
+            if(!Check(Page==EFogPage::Fabricate&&WorkGroup==0&&Choice==0&&WorkMaterial==0&&
+                WorkTrail==TArray<int32>{104}&&L.Recipe==104&&L.Revision==V->Expected&&Input(EKeys::F8,3),
+                TEXT("following a previous recipe collapses the loop without saving or changing the pin")))return;
             Advance();return;
+        case 633:
+            if(!Check(WorkMore==3&&Input(EKeys::BackSpace),TEXT("one click back to the original product")))return;
+            Advance(615);return;
         case 615:
             if(!Check(WorkGroup==1&&Choice==0&&WorkTrail.IsEmpty()&&WorkMore==0&&Input(EKeys::F11,Bag2+1),
                 TEXT("return to exact item then open its actual upgrade")))return;
@@ -389,7 +406,22 @@ void ARidgeController::FabricationBench()
             Pic(TEXT("chain-gauze"));Advance(628);return;
         case 628:
             if(!Check(WorkOrders().IsValidIndex(Choice)&&WorkOrders()[Choice]==MedicalJob(CareGauze)&&
-                Input(EKeys::F9,WorkOrders().IndexOfByKey(MedicalJob(CareBrace))),TEXT("return from direct recipe to manufactured brace")))return;
+                Input(EKeys::F9,WorkOrders().IndexOfByKey(MedicalJob(CareSeal))),TEXT("check pressure wrap card")))return;
+            Advance(635);return;
+        case 635:
+            if(!Check(WorkOrders().IsValidIndex(Choice)&&WorkOrders()[Choice]==MedicalJob(CareSeal)&&
+                Input(EKeys::F9,WorkOrders().IndexOfByKey(MedicalJob(CareFlush))),TEXT("check wound cleaner card")))return;
+            Advance();return;
+        case 636:
+            if(!Check(WorkOrders().IsValidIndex(Choice)&&WorkOrders()[Choice]==MedicalJob(CareFlush)&&
+                Input(EKeys::F9,WorkOrders().IndexOfByKey(MedicalJob(Patch))),TEXT("check first aid card")))return;
+            Advance();return;
+        case 637:
+            if(!Check(WorkOrders().IsValidIndex(Choice)&&WorkOrders()[Choice]==MedicalJob(Patch)&&
+                L.Recipe==104&&L.Revision==V->Expected,TEXT("all medical details preserve tracked pack and stock")))return;
+            Pic(TEXT("chain-kit"));Advance();return;
+        case 638:
+            if(!Check(Input(EKeys::F9,WorkOrders().IndexOfByKey(MedicalJob(CareBrace))),TEXT("return from direct recipe to manufactured brace")))return;
             Advance(624);return;
         case 624:
             if(!Check(WorkOrders().IsValidIndex(Choice)&&WorkOrders()[Choice]==MedicalJob(CareBrace)&&Input(EKeys::C),

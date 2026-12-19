@@ -486,6 +486,8 @@ public:
     void Depot(ARidgeController* PC);
     void Departure(ARidgeController* PC);
     void WorkDesk(ARidgeController* PC);
+    void RecipeLink(float X,float Y,float W,int32 Id,const FString& Name);
+    void MaterialUses(ARidgeController* PC,float X,float Y,int32 Material,int32 Current);
     void NightDesk(ARidgeController* PC);
     void TryView(int32 SampleId,int32 VariantId,float X,float Y,float W,float H);
     void NightScene(int32 Bits,float X,float Y,float W,float H);

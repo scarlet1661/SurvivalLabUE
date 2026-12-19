@@ -122,7 +122,7 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
                 if(To.IsValid())PC->Hotkey(To);
                 return true;
             }
-            if(PC->Page==EFogPage::Fabricate)
+            if(PC->Page==EFogPage::Fabricate||PC->Page==EFogPage::Workshop)
             {
                 if(B.Key==EKeys::F10)
                 {
