@@ -454,7 +454,7 @@ namespace
                             1.55f*RaiseArc,15.1f,Exchange)*(1-Handoff);
                         // RaiseArc on a shallow curved path and settle before the camera reaches full zoom.
                         const float Drop=FMath::Lerp(FMath::Lerp(19.05f+1.6f*Travel,FRidgePose::DisplayHeight-FRidgePose::HandRise,ADS)
-                            -.96f*RaiseArc,8.6f+.85f*P.CarryWeight(),Exchange)+
+                            -.96f*RaiseArc,17.9f+.85f*P.CarryWeight(),Exchange)+
                             P.Crowded*7.8f+P.Cast*12.f+P.Interact*3.3f+2.8f*Handoff;
                         float ForwardReach=FMath::Lerp(FMath::Lerp(24.2f,FRidgePose::ViewReach,ADS)+1.45f*RaiseArc-
                             6*Travel,23.5f-1.1f*P.CarryWeight(),Exchange)-5*Handoff-2*P.Emit-7*P.Crowded;
@@ -497,7 +497,8 @@ namespace
                             // Keep the support sleeve below the sightline. Prone
                             // needs less drop for the same motion above the ground.
                             const float Pull=P.BoltReach();
-                            const auto Target=Eye+View.RotateVector(FVector(30.5+8.3*Pull,P.HandSide*(6.8+1.6*Pull),-5.6-(14.3-3.5*Low)*Pull))
+                            const float Below=FMath::Lerp(13.6f-2.9f*Low,19.9f-3.5f*Low,Pull);
+                            const auto Target=Eye+View.RotateVector(FVector(36.+2.8*Pull,P.HandSide*(8.1+.3*Pull),-Below))
                                 -Axis.RotateVector(P.HandOffset());
                             Pivot=FMath::Lerp(Pivot,Target,Exchange*(1.f-P.Crowded)*(1.f-Ease(P.Slide)));
                         }
@@ -987,10 +988,10 @@ void ARidgeCharacter::UpdatePose(float Dt)
     const float HandBreath=FMath::Sin(P.IdleTime*2.05f);
     const auto Pointing=WeaponHeading();
     const float ViewTilt=float(Pointing.Pitch);
-    const float WeaponYaw=P.WorkYaw+FMath::SmoothStep(.02f,.98f,P.Single)*FreeYaw+Recoil.Sights().Y;
+    const float WeaponYaw=P.WorkYaw+FMath::FindDeltaAngleDegrees(GetControlRotation().Yaw,Pointing.Yaw);
     P.LowerLook=P.bSightFrame?FMath::SmoothStep(14.f,70.f,-ViewTilt)*P.Carry:0.f;
     const float LinkTilt=FMath::Max(P.GroundTilt,P.bSightFrame?FMath::Lerp(ViewTilt,FMath::Clamp(ViewTilt,-66.f,68.f),Rest):FMath::Clamp(ViewTilt,-66.f,68.f));
-    P.LinkRotation=FRotator(LinkTilt+19.6f*Exchange-2.2f*Transfer+1.45f*Lift
+    P.LinkRotation=FRotator(LinkTilt+6.1f*Exchange-1.5f*Transfer+1.45f*Lift
         -1.9f*P.BoltTravel()-Rest*(3.6f+17*Motion+1.4f*P.Stride)-15*P.Interact+(bFieldRunner?0.f:P.Emit*(2.4f+3.8f*P.Single))+HandBreath*.25f*Rest-15*P.Guard-18*P.Cast,
         WeaponYaw-P.GripSide()*((23*Motion+13*P.Interact)*Rest+.74f*P.Single+20*Exchange+2.45f*Lift),
         Pointing.Roll-P.GripSide()*((2.f+12*Motion)*Rest+8*P.Single+12*P.Crowded+5*Lift-27.f*Exchange-4.f*Transfer)-6*ReachAcross*P.GripSide()+P.Lean*(4.2f+.8f*Rest));

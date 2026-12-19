@@ -714,12 +714,42 @@ void ARidgeController::VisorBench()
             }
             if(Elapsed<.80f)return;
             if(!OK(bObserved&&Pose.Focus>.99f&&FMath::IsNearlyEqual(Fov,36.f,.75f),TEXT("settled before reload")))return;
+            {
+                const auto Actual=Ch->SightDrift();
+                const FRotator Relative=(Ch->WeaponHeading()-Ch->AimHeading()).GetNormalized();
+                TGuardValue<float> Time(Ch->Pose.IdleTime,Pose.IdleTime+.71f);
+                const double Change=FVector::Dist(Ch->SightDrift(),Actual);
+                if(!OK(Change>.003&&Change<.42&&Relative.Equals((Ch->WeaponHeading()-Ch->AimHeading()).GetNormalized(),.001),
+                    TEXT("a settled sight breathes with its viewing ray, never sliding the reticle off the lens")))return;
+                TGuardValue<float> Steady(Ch->FieldSteadiness,.90f);
+                const double BaseDrift=Ch->SightDrift().Size();
+                Ch->FieldSteadiness=.22f;
+                const double LooseDrift=Ch->SightDrift().Size();
+                TGuardValue<float> Effort(Ch->FieldFatigue,1.f);
+                if(!OK(BaseDrift>0.&&LooseDrift>BaseDrift*2.&&Ch->SightDrift().Size()>LooseDrift*1.5,
+                    TEXT("a less stable weapon and tired arms each increase the apparent arc")))return;
+            }
             if(!OK(Ch->GetMesh()->GetMorphTarget(TEXT("IndexOut_R"))<.02f&&Ch->GetMesh()->GetMorphTarget(TEXT("Wield_R"))>.97f,
                 TEXT("main index folds into the aimed pose without releasing the grip")))return;
             Inject(EKeys::R,true);Inject(EKeys::R,false);Advance();return;
         }
         if(Stage==43)
         {
+            // Track the same model landmarks in screen-height fractions.
+            // Art/pose edits must leave the centre of the view readable.
+            if(T>=.26f&&T<=.76f)
+            {
+                int32 ViewX=0,ViewY=0;
+                GetViewportSize(ViewX,ViewY);
+                FVector2D Tip,Middle;
+                const bool Visible=ViewY>0&&ProjectWorldLocationToScreen(Model.TransformPosition(FVector(31.,0.,14.85)),Tip)&&
+                    ProjectWorldLocationToScreen(Model.TransformPosition(FVector(3.,0.,14.85)),Middle);
+                if(T>=.445f&&T<.488f&&!bObserved&&
+                    !OK(Visible&&Tip.Y>.465*ViewY&&Middle.Y>.47*ViewY&&Middle.Y<.65*ViewY,
+                        TEXT("the tilted receiver clears the target but remains visible during the transfer")))return;
+                if(Visible)UE_LOG(LogTemp,Display,TEXT("RELOAD_FRAME phase=%.3f front=%.4f rear=%.4f pitch=%.2f"),
+                    T,Tip.Y/ViewY,Middle.Y/ViewY,Model.Rotator().Pitch);
+            }
             if(T>=.10f&&T<.18f&&!bObserved)Photo(TEXT("unfocus"));
             if(T>=.25f&&T<.31f)Photo(TEXT("catch"));
             if(!bObserved&&T>=.445f&&T<.488f)

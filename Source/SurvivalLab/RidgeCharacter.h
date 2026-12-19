@@ -242,6 +242,7 @@ public:
     uint64 FlameFrame=0;
     FRidgeRecoil Recoil;
     FRotator WeaponHeading()const;
+    FVector SightDrift()const;
     float BodyTurnSpeed()const;
     void TurnHead(float YawDelta,float PitchDelta);
     FVector FieldEye()const;
@@ -255,6 +256,7 @@ public:
     FVector ActionOffset=FVector::ZeroVector;
     float LastFieldSend=-10.f,RushRemaining=0.f;
     float FieldMotionScale=1.f,FieldRaiseScale=1.f,FieldFatigue=0.f;
+    float FieldSteadiness=1.f;
     float FreeBlend=0;
     float CameraZ=154;
     float EyeHeightOffset=0;

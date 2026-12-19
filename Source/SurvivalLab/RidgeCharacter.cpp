@@ -459,10 +459,24 @@ void ARidgeCharacter::TurnHead(float YawDelta,float PitchDelta)
     const float Pitch=float(GetControlRotation().GetNormalized().Pitch);
     FreePitch=FMath::Clamp(FMath::Clamp(FreePitch+PitchDelta,-GlanceDown,GlanceUp),-76.f-Pitch,79.f-Pitch);
 }
+FVector ARidgeCharacter::SightDrift()const
+{
+    // The actor, optic and focus ray breathe together. Sample the existing
+    // pose clock without accumulating rotations on the player's input.
+    if(!bFieldRunner||bRangeSafe||bFitting||bFreeLook||Pose.Focus<=.22f)return FVector::ZeroVector;
+    const float Hold=FMath::SmoothStep(.22f,.96f,Pose.Focus)*(1.f-Pose.Crowded)*(1.f-Pose.ReloadWeight());
+    const float Brace=1.f-.21f*Pose.Crouch-.40f*Pose.Prone;
+    const float EffortScale=1.f+.58f*Pose.Stride+1.42f*FieldFatigue+1.65f*Pose.Single;
+    const float Arc=(.054f+.163f*(1.f-FieldSteadiness))*Hold*Brace*EffortScale;
+    const float T=Pose.IdleTime;
+    return FVector(.79f*FMath::Sin(T*1.72f)+.21f*FMath::Sin(T*4.12f+.4f),
+        .57f*FMath::Cos(T*1.34f)+.19f*FMath::Sin(T*3.23f),.22f*FMath::Sin(T*1.15f))*Arc;
+}
+
 FRotator ARidgeCharacter::WeaponHeading()const
 {
     FRotator H=GetControlRotation().GetNormalized();
-    const FVector Kick=Recoil.Sights();
+    const FVector Kick=Recoil.Sights()+SightDrift();
     const float Tracking=bFieldRunner?FMath::SmoothStep(.02f,.98f,Pose.Single):0.f;
     H.Yaw+=FreeYaw*Tracking+Kick.Y;
     H.Pitch=FMath::Clamp(H.Pitch+FreePitch*Tracking+Kick.X,-76.,79.);
@@ -473,7 +487,7 @@ FRotator ARidgeCharacter::AimHeading()const
 {
     FRotator H=GetControlRotation().GetNormalized();
     const float Follow=bFreeLook?0.f:1.f;
-    const FVector Kick=Recoil.View(Pose.Focus*(1.f-Pose.Single))*Follow;
+    const FVector Kick=(Recoil.View(Pose.Focus*(1.f-Pose.Single))+SightDrift())*Follow;
     H.Yaw+=FreeYaw+Kick.Y;
     H.Pitch=FMath::Clamp(H.Pitch+FreePitch+Kick.X,-76.,79.);
     H.Roll=Kick.Z;

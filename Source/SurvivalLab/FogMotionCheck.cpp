@@ -86,6 +86,8 @@ namespace
                 Supported=FMath::Max(Supported,float(Steady.Sights().Size()));
             }
         }
+        UE_LOG(LogTemp,Display,TEXT("RESPONSE_TRACE profile=%d peak=%.4f lateral=%.4f low=%.4f single=%.4f steady=%.4f"),
+            Gun.Vertical,Up,Wide,Low,Loose,Supported);
         return Up>.6f&&Wide>.04f&&Low<-.01f&&Slow.Sights().Size()<.004&&Loose>Supported*2.38f;
     }
 }

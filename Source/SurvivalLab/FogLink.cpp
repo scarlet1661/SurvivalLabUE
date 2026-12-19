@@ -160,6 +160,7 @@ void ARidgeCharacter::DressOutfit(const FFogEquipment& Outfit,bool Preview,int32
     const auto Scores=FogStore::Balance(Outfit.Rank[0],Outfit.Details[0]);
     FieldMotionScale=Scores.Control?100.f/Scores.Control:1.f;
     FieldRaiseScale=Scores.RaiseTime();
+    FieldSteadiness=FMath::Clamp(.01f*Scores.Stability,0.f,1.f);
     if(Preview)
     {
         if(OtherSupply==FFogEquipment::AutoLoad)OtherSupply=Outfit.PlannedMagazine(FogStore::OtherPrimary);
@@ -244,7 +245,7 @@ void ARidgeCharacter::Dress(int32 Code,bool Preview)
     {
         ClearSlung();LayerStamp=0;
         Dispatch::StyleLayers(LinkProp,0,HeldLayers,false);
-        FieldMotionScale=FieldRaiseScale=1.f;FieldFatigue=0;Recoil={};
+        FieldSteadiness=FieldMotionScale=FieldRaiseScale=1.f;FieldFatigue=0;Recoil={};
     }
     if(!Training&&!Sounds.Contains(TEXT("fasten")))
         for(const auto* Key:{TEXT("fasten"),TEXT("loosen"),TEXT("clasp"),TEXT("place"),

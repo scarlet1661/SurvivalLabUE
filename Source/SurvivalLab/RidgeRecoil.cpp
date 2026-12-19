@@ -29,18 +29,20 @@ void FRidgeRecoil::Fire(float Vertical,float Horizontal,float Stability,float Su
     Walk=FMath::Clamp(Walk*.72f*Link+.36f*Jitter+.25f*Bias,-1.f,1.f);
     const float Seat=Cycle==1?1.18f:1.f-.08f*Steady*Link;
     const float Power=Support*(1.f+.10f*Jitter);
-    const float Up=Vertical*.0127f*Power;
-    const float SideKick=Horizontal*.017f*Power;
+    const float Up=Vertical*.0146f*Power;
+    const float SideKick=Horizontal*.0187f*Power;
     const float Lateral=SideKick*(Jitter+.26f*Bias+.16f*Side);
     const float Twist=Side*Up*.22f+Lateral*.37f;
     Muzzle.Rate+=FVector(Up*Seat,Lateral,Twist)*68.;
-    Shoulder.Rate+=FVector(Up,Lateral*.8,-Twist*.25)*(15.3-6.4*Steady);
+    Shoulder.Rate+=FVector(Up,Lateral*.8,-Twist*.25)*(16.9-6.8*Steady);
     // Sustained fire builds a slower climb and correlated lateral drift.
     // The sight and eye share that motion, but only part of the fast kick.
-    const float Drive=(Link+.33f*Travel)*(1.f-.46f*Steady);
-    Climb.Rate+=FVector(Up*(7.6f-2.25f*Travel),SideKick*(6.f*Walk+Side),Twist*.65f)*Drive;
-    Muzzle.Rate=Muzzle.Rate.GetClampedToMaxSize(460.);
-    Shoulder.Rate=Shoulder.Rate.GetClampedToMaxSize(75.);
+    // A sustained burst loads the shoulder faster than it can recover.
+    // Keep the horizontal walk restrained even when vertical travel grows.
+    const float Drive=(Link+.46f*Travel)*(1.f-.46f*Steady);
+    Climb.Rate+=FVector(Up*(9.15f-.95f*Travel),SideKick*(6.1f*Walk+Side),Twist*.65f)*Drive;
+    Muzzle.Rate=Muzzle.Rate.GetClampedToMaxSize(500.);
+    Shoulder.Rate=Shoulder.Rate.GetClampedToMaxSize(84.);
     Climb.Rate=Climb.Rate.GetClampedToMaxSize(26.);
     Stock=FMath::Min(1.42f,Stock+.32f+.49f*Seat*Up);
 }
