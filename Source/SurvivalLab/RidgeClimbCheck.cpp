@@ -284,12 +284,20 @@ void ARidgeController::ClimbBench()
         if(Trial.Run)Inject(EKeys::W,false);
         Forward=0;
         if(!Ch->Transit.IsClimb()){++Subtest;Advance(1);return;}
-        MaxZ=0;ClockProbe=0;
+        MaxZ=0;ClockProbe=0;KitMin=1000.f;KitPeak=-1.f;
         Advance();return;
     }
     if(Stage==5)
     {
         const float A=Ch->Transit.IsClimb()?Ch->TransitAlpha():1.f;
+        // The observer camera is external here. Sample the player's actual
+        // eye solver, including both transitions, against the whole obstacle.
+        const FVector Eye=Ch->FieldEye();
+        const FVector Local=B->GetActorQuat().UnrotateVector(Eye-B->GetActorLocation()).GetAbs();
+        const FVector Outside=Local-FVector(B->HalfSize);
+        KitMin=FMath::Min(KitMin,float(Outside.GetMax()));
+        if(Ch->Transit.IsClimb()&&Ch->Pose.Ledge.Weight>.77f)
+            KitPeak=FMath::Max(KitPeak,float(FVector::Dist(Eye,Mesh->GetSocketLocation(TEXT("Head")))));
         if(!bObserved&&A>.32f)
         {
             Tap(EKeys::LeftShift);
@@ -324,6 +332,8 @@ void ARidgeController::ClimbBench()
         Require(Movement->IsMovingOnGround()&&FMath::Abs(Ch->FootPoint().Z-(Low?0:Lip.Z))<2&&
             (Low?Delta.X>FaceDepth*2+30:Delta.X>10&&Delta.X<FaceDepth*2-10),
             FString::Printf(TEXT("trial %d exits at %.1f %.1f %.1f"),Subtest,Delta.X,Delta.Y,Delta.Z));
+        Require(KitMin>0.f&&KitMin<1000.f&&KitPeak>0.f&&KitPeak<25.f,
+            FString::Printf(TEXT("trial %d eye clearance=%.2f cm head gap=%.2f cm"),Subtest,KitMin,KitPeak));
         if(Measure)Require(MaxZ<1.f&&ClockProbe>-1.5,FString::Printf(TEXT("trial %d skin wall=%.2f cm floor=%.2f cm"),Subtest,MaxZ,ClockProbe));
         ++Subtest;Advance(1);
     }
