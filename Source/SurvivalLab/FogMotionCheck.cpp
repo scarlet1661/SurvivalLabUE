@@ -6,6 +6,7 @@
 #include "RidgeSession.h"
 #include "RidgeRival.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
 #include "Animation/MorphTarget.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -114,6 +115,47 @@ void ARidgeController::MotionBench()
         return Ok;
     };
     const FVector Ground(0,0,1900);
+    struct FCoverPose { double Distance,Yaw=0.,Pitch=0.; bool Low=false,Aim=false; };
+    static constexpr FCoverPose Cover[]={
+        {109},{88},{68},{52},{36},{36,0,0,true,true},{68,0,0,true},{36,0,-22,false,true},
+        {36,41},{36,-41},{52,32},{52,-32},{36,49,-14,true,true},{36,-49,-14,true,true},
+        {68,28,0,true},{68,-28,0,true},{36,20},{36,-20},
+        {68,20},{68,-20},{77,28},{77,-28},{79,28,-10,true,true},{79,-28,-10,true,true},
+        {80,41},{80,-41},{60,41},{60,-41},{52,56},{52,-56},{68,46},{68,-46},
+        {36,55},{36,-55},{68,0,0,true,true},{68,0,0,false,true},
+        {81,23},{81,-23},{84,15},{84,-15}
+    };
+    constexpr int32 PosesPerSide=UE_ARRAY_COUNT(Cover);
+    static constexpr FCoverPose Handoffs[]={
+        {36},{36,41},{36,-41},{36,0,0,true,true},{36,41,-14,true,true},{36,-41,-14,true,true},
+        {52,32},{52,-32},{68,20},{68,-20},{80},{77,28},{77,-28}
+    };
+    auto BarrelGap=[&]()
+    {
+        // Signed clearance from the solid half-planes at the wall lip.
+        // The smallest gap along the segment must be at an end or where
+        // the distances to the front and top surface are equal.
+        const auto A=Ch->LinkProp->GetComponentTransform().TransformPosition(FVector(-8,0,8));
+        const auto B=Ch->SignalPoint();
+        const auto Gap=[&](const FVector& V){return FMath::Max(KitOrigin.X+68.-V.X,V.Z-KitOrigin.Z-160.);};
+        const double Span=(B.X-A.X)+(B.Z-A.Z);
+        double Result=FMath::Min(Gap(A),Gap(B));
+        if(FMath::Abs(Span)>1.e-6)
+        {
+            const double T=((KitOrigin.X+68.-A.X)-(A.Z-KitOrigin.Z-160.))/Span;
+            if(T>0.&&T<1.)Result=FMath::Min(Result,Gap(FMath::Lerp(A,B,T)));
+        }
+        return float(Result);
+    };
+    auto MagazineGap=[&]()
+    {
+        const auto* Installed=Ch->MagazineProp.Get();
+        if(!Installed||!Installed->IsVisible()||!Installed->GetStaticMesh())return -200.f;
+        // The magazine hangs below the top of this wall. Test the complete
+        // installed part independently of the rotating barrel centreline.
+        const auto Bounds=Installed->GetStaticMesh()->GetBoundingBox().TransformBy(Installed->GetComponentTransform());
+        return float(KitOrigin.X+68.-Bounds.Max.X);
+    };
     auto Slab=[&](const FVector& Centre,const FVector& Size,double Grade)
     {
         auto* Object=NewObject<UStaticMeshComponent>(Run);
@@ -427,11 +469,185 @@ void ARidgeController::MotionBench()
         Wall->Lane=7;Wall->Tags.AddUnique(TEXT("Obstacle"));
         auto* Skin=Slab(Wall->GetActorLocation(),FVector(202,280,160),0);
         Skin->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        // In this offscreen replay only the captured field routes LMB to
+        // PressTrigger. No desktop cursor capture is requested.
+        bCaptured=true;CaptureTime=GetWorld()->GetTimeSeconds()-.6f;
+        Subtest=0;KitPeak=KitMin=200.f;ClockProbe=S.Sent;Advance(84);break;
+    }
+    case 84:
+    {
+        const auto& Trial=Cover[Subtest%PosesPerSide];
+        Stand(KitOrigin+FVector(68.-Trial.Distance,0,0));
+        if(Trial.Low)Tap(EKeys::LeftShift);
+        Ch->SetActorRotation(FRotator(0,Trial.Yaw,0));
+        SetControlRotation(FRotator(Trial.Pitch,Trial.Yaw,0));
+        if(Trial.Aim)Inject(EKeys::RightMouseButton,true);
         Advance();break;
+    }
+    case 85:
+    {
+        if(Elapsed<.64f)return;
+        const auto Eye=Ch->FieldEye(),Tip=Ch->SignalPoint();
+        const double Front=KitOrigin.X+68.;
+        const auto Top=KitOrigin.Z+160.;
+        const auto& Trial=Cover[Subtest%PosesPerSide];
+        if(!Check(Ch->LinkProp->IsVisible()&&((P.HandSide<0)==(Subtest>=PosesPerSide))&&Eye.X<Front-4.&&
+            (P.Crouch>.85f)==Trial.Low&&(P.Focus>.85f)==Trial.Aim&&FMath::Abs(Yaw()-Trial.Yaw)<1.,
+            FString::Printf(TEXT("wall stance %d visible and on the correct shoulder"),Subtest)))return;
+        // Check the installed barrel all the way to the visible muzzle,
+        // including positions below the eye where the optical axis is clear.
+        const float Gap=BarrelGap();
+        KitMin=FMath::Min(KitMin,Gap);
+        const float MagGap=MagazineGap();
+        KitPeak=FMath::Min(KitPeak,MagGap);
+        UE_LOG(LogTemp,Display,TEXT("FIELD_CLEARANCE slot=%d wall=%.1f eye=%.1f,%.1f tip=%.1f,%.1f nearest=%.2f mag=%.2f retreat=%.2f aim=%.2f"),
+            Subtest,Front-Feet.X,Front-Eye.X,Eye.Z-Top,Front-Tip.X,Tip.Z-Top,Gap,MagGap,P.Crowded,P.Focus);
+        if(Subtest==2||Subtest==4||Subtest==5||Subtest==7||Subtest==8||Subtest==PosesPerSide+4)
+            TakeFrame(FString::Printf(TEXT("motion-face-wall-%02d"),Subtest));
+        if(Subtest%PosesPerSide>=2&&Subtest%PosesPerSide<=7)
+        {
+            Tap(EKeys::LeftMouseButton);
+            if(!Check(P.Crowded>.06f&&bCaptured&&W.Charge==28&&S.Sent==ClockProbe,
+                TEXT("tucked weapon cannot fire across cover or lose a round")))return;
+        }
+        Inject(EKeys::RightMouseButton,false);
+        ++Subtest;
+        if(Subtest==PosesPerSide)Tap(EKeys::H);
+        if(Subtest<2*PosesPerSide){Advance(84);break;}
+        auto* Lens=GetWorld()->SpawnActor<ACameraActor>();
+        if(!Check(Lens!=nullptr,TEXT("external contact review camera")))return;
+        Lens->GetCameraComponent()->bConstrainAspectRatio=false;
+        Lens->GetCameraComponent()->SetFieldOfView(51);
+        const FVector At=KitOrigin+FVector(40,0,129),From=KitOrigin+FVector(51,-204,157);
+        Lens->SetActorLocationAndRotation(From,(At-From).Rotation());
+        MaxZ=200;Subtest=0;ProbeOrigin=FVector(1000.,1000.,0.);
+        Ch->View=ERidgeCamera::Follow;SetViewTarget(Lens);Advance(86);break;
+    }
+    case 86:
+    {
+        const auto& Trial=Handoffs[Subtest/2];
+        Stand(KitOrigin+FVector(68.-Trial.Distance,0,0));
+        if(Trial.Low)Tap(EKeys::LeftShift);
+        Ch->SetActorRotation(FRotator(0,Trial.Yaw,0));
+        SetControlRotation(FRotator(Trial.Pitch,Trial.Yaw,0));
+        if(Trial.Aim)Inject(EKeys::RightMouseButton,true);
+        Advance(87);break;
+    }
+    case 87:
+    {
+        if(Elapsed<.65)return;
+        const auto& Trial=Handoffs[Subtest/2];
+        if(!Check(P.HandSide<0&&FMath::Abs(Yaw()-Trial.Yaw)<1.&&(P.Crouch>.85f)==Trial.Low&&(P.Focus>.85f)==Trial.Aim,
+            FString::Printf(TEXT("contact transfer starts on the left, yaw %.0f low %d"),Trial.Yaw,int(Trial.Low))))return;
+        Tap(EKeys::H);Advance(88);break;
+    }
+    case 88:
+    {
+        const float MagGap=MagazineGap();
+        KitPeak=FMath::Min(KitPeak,MagGap);
+        MaxZ=FMath::Min(MaxZ,BarrelGap());
+        if(P.SwitchHands>0.f)
+        {
+            const auto Bone=[&](FName Name){return Mesh->GetSocketLocation(Name);};
+            const auto BodyAxis=[&](const FVector& V){return FMath::PointDistToSegment(V,Bone(TEXT("Pelvis")),Bone(TEXT("Neck")));};
+            const auto& Frame=Ch->LinkProp->GetComponentTransform();
+            const FVector L=Bone(TEXT("Hand_L")),RHand=Bone(TEXT("Hand_R"));
+            const double WristGap=FMath::Min(BodyAxis(L),BodyAxis(RHand));
+            double Beam=1000.;
+            for(double X:{-28.,-19.,-8.,0.,10.,22.})Beam=FMath::Min(Beam,BodyAxis(Frame.TransformPosition({X,0.,7.})));
+            ProbeOrigin.X=FMath::Min(ProbeOrigin.X,Beam);
+            ProbeOrigin.Y=FMath::Min(ProbeOrigin.Y,WristGap);
+            const auto* Anim=Cast<USilverMotion>(Mesh->GetAnimInstance());
+            if(!Anim){Check(false,TEXT("armed transfer has a sampled pose"));return;}
+            const auto& Hands=Anim->EvaluatedPose();
+            ProbeOrigin.Z=FMath::Max3(ProbeOrigin.Z,FVector::Dist(Frame.TransformPosition(Hands.GripTarget(-1)),L),
+                FVector::Dist(Frame.TransformPosition(Hands.GripTarget(1)),RHand));
+            const double WallGap=KitOrigin.X+68.-FMath::Max(L.X,RHand.X);
+            if(WallGap<4.||Beam<=15.||WristGap<=8.||ProbeOrigin.Z>=1.||MagGap<1.f||BarrelGap()<2.5f)
+                UE_LOG(LogTemp,Warning,TEXT("FIELD_TRANSFER dir=%d hand=%.2f mag=%.2f barrel=%.2f spine=%.2f hands=%.2f drift=%.2f wall=%.2f"),
+                    Subtest,P.GripSide(),MagGap,BarrelGap(),Beam,WristGap,ProbeOrigin.Z,WallGap);
+            if(WallGap<4.){Check(false,TEXT("wrist stays inside the cover face"));return;}
+            if(!bObserved&&P.SwitchHands<.52f)
+            {
+                if(Subtest<2)TakeFrame(Subtest?TEXT("motion-face-wall-reverse"):TEXT("motion-face-wall-exchange"));
+                if(Subtest==9)TakeFrame(TEXT("motion-face-wall-diagonal"));
+                bObserved=true;
+            }
+        }
+        if(Elapsed<.71)return;
+        if(!Check(bObserved&&P.SwitchHands==0.f&&(P.HandSide>0)==(Subtest%2==0),TEXT("hand transfer at wall completes")))return;
+        ++Subtest;
+        if(Subtest%2){Tap(EKeys::H);Advance(88);break;}
+        if(Subtest==2)TakeFrame(TEXT("motion-face-wall-side"));
+        Inject(EKeys::RightMouseButton,false);
+        if(Subtest<2*int32(UE_ARRAY_COUNT(Handoffs))){Advance(86);break;}
+        Advance();break;
+    }
+    case 89:
+    {
+        auto* Lens=Cast<ACameraActor>(GetViewTarget());
+        Ch->View=ERidgeCamera::Eye;SetViewTarget(Ch);
+        if(Lens)Lens->Destroy();
+        if(!Check(ProbeOrigin.X>15.&&ProbeOrigin.Y>8.&&ProbeOrigin.Z<1.,
+            FString::Printf(TEXT("transfer spine=%.2f hands=%.2f drift=%.2f"),ProbeOrigin.X,ProbeOrigin.Y,ProbeOrigin.Z)))return;
+        if(!Check(KitMin>=2.5f&&MaxZ>=2.5f&&MaxZ<200.f&&KitPeak>=1.f,
+            FString::Printf(TEXT("barrel clears solid face on both shoulders by %.2f cm, transfer %.2f cm, magazine %.2f cm"),KitMin,MaxZ,KitPeak)))return;
+        Tap(EKeys::H);
+        Stand(KitOrigin-FVector(142.,0.,0.));Advance(90);break;
+    }
+    case 90:
+        if(Elapsed<.7f)return;
+        if(!Check(P.Crowded<.01f&&P.HandSide>0,TEXT("free shoulder before moving into cover")))return;
+        KitPeak=KitMin=200.f;
+        Inject(EKeys::W,true);Advance();break;
+    case 91:
+    case 92:
+    case 93:
+    {
+        KitMin=FMath::Min(KitMin,BarrelGap());
+        KitPeak=FMath::Min(KitPeak,MagazineGap());
+        const float Distance=float(KitOrigin.X+68.-Feet.X);
+        if(Stage==91)
+        {
+            if(Distance>40.f&&Elapsed<2.2)return;
+            Inject(EKeys::W,false);
+            if(!Check(Distance<=40.f&&P.Crowded>.7f,TEXT("walk into solid wall brings the weapon in")))return;
+            Inject(EKeys::RightMouseButton,true);Advance();break;
+        }
+        if(Stage==92)
+        {
+            if(Elapsed<.55f)return;
+            Tap(EKeys::LeftMouseButton);
+            if(!Check(P.Focus>.9f&&P.Crowded>.7f&&bCaptured&&W.Charge==28&&S.Sent==ClockProbe,
+                TEXT("holding aim into the wall does not bypass the obstruction")))return;
+            Inject(EKeys::S,true);Advance();break;
+        }
+        if(Distance<175.f&&Elapsed<2.8)return;
+        Inject(EKeys::S,false);
+        if(!Check(Distance>=175.f&&KitMin>=2.5f&&KitPeak>=1.f,
+            FString::Printf(TEXT("walking to and back from cover clears barrel %.2f cm magazine %.2f cm"),KitMin,KitPeak)))return;
+        Advance();break;
+    }
+    case 94:
+    {
+        if(Elapsed<.38f)return;
+        if(!Check(P.Focus>.9f&&P.Crowded<.01f&&bCaptured&&W.Charge==28&&S.Sent==ClockProbe,
+            FString::Printf(TEXT("holding aim after backing clear, focus %.2f retreat %.3f rounds %d"),P.Focus,P.Crowded,W.Charge)))return;
+        Tap(EKeys::LeftMouseButton);
+        Advance();break;
+    }
+    case 95:
+    {
+        // Inject goes through UE's input tick, including the release.
+        if(!Check(P.Focus>.9f&&P.Crowded<.01f&&W.Charge==27&&S.Sent==ClockProbe+1&&!bLiveTrigger,
+            TEXT("backing clear restores the held sight and a fresh trigger press")))return;
+        bCaptured=false;
+        Inject(EKeys::RightMouseButton,false);
+        Stand(KitOrigin);Advance(16);break;
     }
     case 16:
     {
-        if(Elapsed<.22)return;
+        if(Elapsed<.68)return;
         FRidgeTransit Plan;
         if(!Check(Ch->ProbeLedge(Plan)==ERidgeApproach::Grip&&Plan.Kind==ERidgeAction::Climb,TEXT("160 cm wall requires a climb")))return;
         KitPeak=KitMin=MaxZ=0;Inject(EKeys::SpaceBar,true);Advance();break;

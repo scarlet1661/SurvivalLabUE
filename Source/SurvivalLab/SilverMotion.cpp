@@ -169,7 +169,11 @@ namespace
             Hip=FMath::Lerp(Hip,FVector(-14.,0.,18.6),P.Seat);
             Hip.Y+=P.FatigueLean*(3.+1.9*Push);
             Hip.Z-=P.FatigueLean*(1.4+2.5*FMath::Max(0.f,Push));
-            const FQuat Pelvic=Turn(8*P.Seat-13*Crouch-75*Low-33*ShoulderLead-4*P.Slide-.43f*BendUp-Tilt*.18f,Twist+Up*Wall.Twist+Shift*1.42f,Roll-Shift*.72f+Settle*5+P.Turn*2);
+            // Give the forearms space by straightening the crouched trunk.
+            // The hips stay low and the planted feet keep their targets.
+            const float CrouchBend=Crouch*(1.f-.65f*P.Crowded);
+            const float FaceWall=P.CoverYaw*P.Crowded*(1.f-Low);
+            const FQuat Pelvic=Turn(8*P.Seat-13*CrouchBend-75*Low-33*ShoulderLead-4*P.Slide-.43f*BendUp-Tilt*.18f,Twist+Up*Wall.Twist+Shift*1.42f,Roll-Shift*.72f+Settle*5+P.Turn*2);
             // Lower the hips if a rigid two-segment leg would otherwise shorten its step.
             // Use this rig's actual bind lengths so the boot remains on the ground.
             if(Low<.1f&&P.Airborne<.12f&&P.Slide<.1f&&Up<.12f)
@@ -197,11 +201,11 @@ namespace
             const float LeadShoulder=(13.f*Mount+8.f*Weld)*(1.f-.52f*Low);
             const float FollowPitch=P.TorsoPitch(Low,Crouch)*Weld;
             const float Bend=FollowPitch*.77f-7.5f*Weld*(1.f-Low-Crouch);
-            Carry(Spine,Turn(1.85f*Relax*Breath-6*P.Seat-14*Crouch-10*P.LowerLook*(1-Low)-.49f*Tilt-5*Low-18*ShoulderLead+8*P.Slide-.35f*BendUp,-Gait*.77f-Planted*(.77f-.43f*Loose)+.2f*P.Stand-.66f*Up*Wall.Twist,19*P.Lean+3*Reach-Roll*.6f-3*Step*P.Right+3.4f*P.SideLoad));
+            Carry(Spine,Turn(1.85f*Relax*Breath-6*P.Seat-14*CrouchBend-10*P.LowerLook*(1-Low)*(1.f-P.Crowded)-.49f*Tilt-5*Low-18*ShoulderLead+8*P.Slide-.35f*BendUp,-Gait*.77f-Planted*(.77f-.43f*Loose)+.2f*P.Stand-.66f*Up*Wall.Twist+.34f*FaceWall,19*P.Lean+3*Reach-Roll*.6f-3*Step*P.Right+3.4f*P.SideLoad));
             const float Exchange=P.ReloadWeight();
             if(Mount>0.f)
                 World[Spine].SetRotation((Turn(.58f*Bend,Handed*LeadShoulder*.42f,-4.5f*Handed*Weld)*World[Spine].GetRotation()).GetNormalized());
-            Carry(Chest,Turn(-8*Crouch-2.8f*Exchange-.33f*Tilt+Breath*1.1f-.22f*BendUp,-Gait*.89f-Planted*(.89f-.47f*Loose)+.2f*P.Stand-.63f*Up*Wall.Twist+P.WorkYaw*.35f-1.66f*Shift+.22f*Survey+
+            Carry(Chest,Turn(-8*CrouchBend-2.8f*Exchange-.33f*Tilt+Breath*1.1f-.22f*BendUp,-Gait*.89f-Planted*(.89f-.47f*Loose)+.2f*P.Stand-.63f*Up*Wall.Twist+P.WorkYaw*.35f-1.66f*Shift+.22f*Survey+.4f*FaceWall+
                 P.GripSide()*(P.Single*13.f+P.Cast*16.f-6.f*Exchange)-P.Turn*5,10*P.Lean+Reach*3+Roll*.33f+1.78f*Shift));
             if(Mount>0.f)
                 World[Chest].SetRotation((Turn(.42f*Bend,Handed*LeadShoulder*.58f,-2.f*Handed*Weld)*World[Chest].GetRotation()).GetNormalized());
@@ -472,6 +476,27 @@ namespace
                             const auto Target=Eye+View.RotateVector(FVector(30.5+8.3*Pull,P.HandSide*(6.8+1.6*Pull),-5.6-(14.3-3.5*Low)*Pull))
                                 -Axis.RotateVector(P.HandOffset());
                             Pivot=FMath::Lerp(Pivot,Target,Exchange*(1.f-P.Crowded)*(1.f-Ease(P.Slide)));
+                        }
+                        // Fold both hands around the same pivot in front of the
+                        // vest. Rotating around the camera would drive the rear
+                        // of the prop into the neck as the barrel swings in.
+                        if(P.Crowded>0.f)
+                        {
+                            // Pass outside the vest on the same path in both
+                            // directions. The tilted magazine occupies the
+                            // deepest part of the arc just beyond the middle.
+                            const float SideGrip=P.GripSide();
+                            const float Outside=1.f-FMath::SmoothStep(.72f,1.f,SideGrip);
+                            const float Around=FMath::SmoothStep(-.66f,.19f,SideGrip)*(1.f-FMath::SmoothStep(.79f,1.f,SideGrip));
+                            const float PullIn=FMath::SmoothStep(-.09f,.57f,SideGrip)*Outside;
+                            const float PushOut=FMath::SmoothStep(-.75f,-.35f,SideGrip)*(1.f-FMath::SmoothStep(-.3f,.30f,SideGrip));
+                            // During a partial fold, keep the butt outside the
+                            // vest while the other hand reaches the handguard.
+                            const float Room=Handoff*(1.f-P.Crowded)*(1.f+.65f*(1.f-P.Crowded));
+                            const FVector Tuck=FRotator(0,P.CoverYaw,0).RotateVector(
+                                FVector(19.+8.*Low+5.*PushOut-14.*PullIn+31.*Room,16.*SideGrip+10.*P.Lean+21.*Around,
+                                    World[Chest].GetLocation().Z+9.+Breath*.4-10.*Handoff));
+                            Pivot=FMath::Lerp(Pivot,Tuck,P.Crowded);
                         }
                     }
                     // The reach above stays on the line of sight. Whatever the two
@@ -855,21 +880,48 @@ void ARidgeCharacter::UpdatePose(float Dt)
     // again. This is pose only. The gameplay origin remains on the held mesh.
     float Retreat=0,Level=-76.f;
     const bool bProne=P.bSightFrame&&P.Prone>.1f&&P.WorkPitch<-10.f;
-    if((P.bEyePose||bProne)&&P.Carry>.05f&&!Transit.IsClimb())
+    if(P.bSightFrame&&P.Carry>.05f&&!Transit.IsClimb())
     {
         const FVector From=FieldEye();
-        const FVector To=From+WeaponHeading().Vector()*(bProne?130.f:73.f);
+        const auto Look=WeaponHeading();
+        const auto Query=FCollisionQueryParams(SCENE_QUERY_STAT(CarriedClearance),false,this);
         FHitResult ContactHit;
-        if(GetWorld()->SweepSingleByChannel(ContactHit,From,To,FQuat::Identity,ECC_Visibility,
-             FCollisionShape::MakeSphere(7.0f),FCollisionQueryParams(SCENE_QUERY_STAT(CarriedClearance),false,this)))
+        if(bProne&&GetWorld()->SweepSingleByChannel(ContactHit,From,From+Look.Vector()*130.,FQuat::Identity,ECC_Visibility,
+             FCollisionShape::MakeSphere(7.0f),Query))
         {
             // Lying down, the view meets the floor long before the rifle does.
             // Lay the rifle along it. Only a wall pushes the rifle back.
-            if(bProne&&ContactHit.ImpactNormal.Z>.7f)
+            if(ContactHit.ImpactNormal.Z>.7f)
                 Level=-FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(
                     (float(From.Z-ContactHit.ImpactPoint.Z)-FMath::Lerp(22.f+6.f*P.Single,7.f,Ease(P.Focus)*(1.f-P.Single))-
                         5.f*Bell(P.SwitchHands))/73.f,.08f,.96f)));
-            else if(P.bEyePose)Retreat=1.f-FMath::SmoothStep(18.f,69.f,ContactHit.Distance);
+        }
+        // Probe the unobstructed carry line below and beside the eye. Probing
+        // last frame's already folded prop oscillates in and out of cover.
+        const float Aim=Ease(P.Focus)*(1.f-P.Single);
+        const float Span=FMath::Lerp(80.f,73.f,Aim);
+        const float LeadIn=FMath::Clamp(float(GetVelocity()|Look.Vector())*Dt,0.f,16.f);
+        const float SideGap=10.f*(1.f-Aim)*P.GripSide();
+        const FVector Start=From+Look.RotateVector(FVector(0,SideGap,FMath::Lerp(-11.f,-6.85f,Aim)));
+        const FVector End=From+Look.RotateVector(FVector(Span+LeadIn,SideGap,FMath::Lerp(-16.f,-6.85f,Aim)));
+        if(GetWorld()->SweepSingleByChannel(ContactHit,Start,End,FQuat::Identity,ECC_Visibility,
+            FCollisionShape::MakeSphere(4.f),Query)&&ContactHit.ImpactNormal.Z<.7f)
+        {
+            const float Tight=FMath::Clamp((Span+LeadIn-float(ContactHit.Distance))/(Span-21.f),0.f,1.f);
+            Retreat=Tight*FMath::Sqrt(3.f-2.f*Tight);
+            // At a shallow angle the usual cross-body turn can point
+            // straight through the wall. Finish parallel to that face and
+            // allow the inside wrist to move with the opposite shoulder.
+            const FVector Into=(-ContactHit.ImpactNormal).GetSafeNormal2D();
+            const float Relative=FMath::FindDeltaAngleDegrees(float(Look.Yaw),float(Into.Rotation().Yaw));
+            // Use the same wall frame throughout the handoff, even when the
+            // signed hand weight crosses zero at mid-transfer.
+            P.CoverYaw=FMath::Clamp(Relative,-65.f,65.f);
+            const float Depth=(ContactHit.ImpactPoint-Feet)|Into;
+            // From an oblique approach the fore-end first swings towards
+            // the normal. Reserve space for that sweep, on either shoulder.
+            const float SwingRoom=7.f*FMath::SmoothStep(0.f,28.f,FMath::Abs(P.CoverYaw));
+            Retreat=FMath::Max(Retreat,1.f-FMath::SmoothStep(54.f,96.f,Depth-LeadIn-SwingRoom));
         }
     }
     // Take over from the line of sight, and hand back to it, without a step and
@@ -878,10 +930,10 @@ void ARidgeCharacter::UpdatePose(float Dt)
     const float Held=FMath::Max(P.GroundTilt,Gaze),Wanted=FMath::Max(Level,Gaze);
     P.GroundTilt=Level<=Gaze&&P.GroundTilt<=Gaze+.1f?-76.f:
         FMath::Lerp(Held,Wanted,1.f-FMath::Exp(-(Wanted>Held?34.f:14.f)*Dt));
-    if(bRangeSafe)Retreat=1.f;
+    if(bRangeSafe){Retreat=1.f;P.CoverYaw=0.f;}
     // Let go over about a third of a second: the hand comes back with the glove opening, not in one frame.
     P.TowGrip=Change(P.TowGrip,bHauling?P.DeskReach:0.f,Dt,bHauling?.139f:.32f);
-    P.Crowded=FMath::FInterpTo(P.Crowded,Retreat,Dt,Retreat>P.Crowded?32.f:12.f);
+    P.Crowded=Retreat>P.Crowded?Retreat:FMath::FInterpTo(P.Crowded,Retreat,Dt,12.f);
     const float Rest=1.f-Ease(P.Focus);
     const float Exchange=FMath::Max(P.ReloadWeight(),P.BoltReach()*.81f);
     const float Lift=4.f*Rest*(1.f-Rest)*(1.f-Exchange);
@@ -895,8 +947,8 @@ void ARidgeCharacter::UpdatePose(float Dt)
     P.LowerLook=P.bSightFrame?FMath::SmoothStep(14.f,70.f,-ViewTilt)*P.Carry:0.f;
     const float LinkTilt=FMath::Max(P.GroundTilt,P.bSightFrame?FMath::Lerp(ViewTilt,FMath::Clamp(ViewTilt,-66.f,68.f),Rest):FMath::Clamp(ViewTilt,-66.f,68.f));
     P.LinkRotation=FRotator(LinkTilt+19.6f*Exchange-2.2f*Transfer+1.45f*Lift
-        -1.9f*P.BoltTravel()-Rest*(3.6f+17*Motion+1.4f*P.Stride)-15*P.Interact+(bFieldRunner?0.f:P.Emit*(2.4f+3.8f*P.Single))+HandBreath*.25f*Rest-15*P.Guard-18*P.Cast-26*P.Crowded,
-        WeaponYaw-P.GripSide()*((23*Motion+13*P.Interact)*Rest+40*P.Crowded+.74f*P.Single+20*Exchange+2.45f*Lift),
+        -1.9f*P.BoltTravel()-Rest*(3.6f+17*Motion+1.4f*P.Stride)-15*P.Interact+(bFieldRunner?0.f:P.Emit*(2.4f+3.8f*P.Single))+HandBreath*.25f*Rest-15*P.Guard-18*P.Cast,
+        WeaponYaw-P.GripSide()*((23*Motion+13*P.Interact)*Rest+.74f*P.Single+20*Exchange+2.45f*Lift),
         Pointing.Roll-P.GripSide()*((2.f+12*Motion)*Rest+8*P.Single+12*P.Crowded+5*Lift-27.f*Exchange-4.f*Transfer)-6*ReachAcross*P.GripSide()+P.Lean*(4.2f+.8f*Rest));
     if(Armed)
     {
@@ -917,6 +969,16 @@ void ARidgeCharacter::UpdatePose(float Dt)
     P.LinkRotation.Pitch-=Draw*53.f;
     P.LinkRotation.Yaw-=Draw*P.HandSide*31.f;
     P.LinkRotation.Roll+=Draw*P.HandSide*26.f;
+    if(P.Crowded>0.f)
+    {
+        // While passing the grip between hands the two lateral angles
+        // cancel. Arc up through the middle instead of swinging forward.
+        const double Across=1.-FMath::Square(FMath::Square(double(P.GripSide())));
+        const double Port=FMath::Lerp(FMath::Lerp(13.-5.*P.Crouch,1.,double(P.Prone)),84.,Across);
+        P.LinkRotation.Pitch=FMath::Lerp(P.LinkRotation.Pitch,Port,P.Crowded);
+        P.LinkRotation.Yaw=FMath::Lerp(P.LinkRotation.Yaw,WeaponYaw+P.CoverYaw-80.*P.GripSide(),P.Crowded);
+        P.LinkRotation.Roll-=74.*Across*P.Crowded*(1.f-FMath::SmoothStep(.28f,.88f,P.GripSide()));
+    }
     ComputeLedgePose(P);
     const bool bTraversing=Transit.IsClimb();
     P.Up=Change(P.Up,bTraversing?1:0,Dt,.14f);

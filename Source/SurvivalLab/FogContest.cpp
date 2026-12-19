@@ -310,7 +310,7 @@ bool AFogRun::Pulse(int32 Id,bool bFollowing)
     const FCollisionQueryParams Q(SCENE_QUERY_STAT(FogSignal),false,Body);
     FHitResult Hit;
     const FVector Anchor=Body->FootPoint()+FVector::UpVector*(Body->CameraZ*.83f);
-    if(GetWorld()->LineTraceSingleByChannel(Hit,Anchor,From,ECC_Visibility,Q))
+    if(Body->Pose.Crowded>.06f||GetWorld()->LineTraceSingleByChannel(Hit,Anchor,From,ECC_Visibility,Q))
     {
         if(!Id&&Local->MessageEnd<GetWorld()->GetRealTimeSeconds())Notify(Id,TEXT("前方受阻"));
         return false;

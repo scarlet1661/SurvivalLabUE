@@ -49,7 +49,11 @@ void ARidgeController::HandsBench()
             Stage,F.Rotator().Pitch,P.HandSide,*A.ToCompactString(),*B.ToCompactString(),Clearance,Thigh,*To.ToCompactString(),
             *(Ch->LastCam-Head).ToCompactString());
         const double Side=IsLeft?-1.:1.;
-        if(!Check(A.Equals(FVector(-7.9,3.78*Side,-.96),.8)&&B.Equals(FVector(13.6,-7.26*Side,1.41),.8),
+        // Patrol 06 glove fit in the prop's local frame, measured independently
+        // of GripTarget. Bound the total wrist error, including diagonal drift.
+        const double MainError=FVector::Dist(A,FVector(-7.9,3.78*Side,-.96));
+        const double SupportError=FVector::Dist(B,FVector(14.6,-7.51*Side,.66));
+        if(!Check(MainError<=.8&&SupportError<=.8,
             TEXT("both wrists meet their mirrored grips in weapon space")))return false;
         if(!Check(Clearance>19.&&Thigh>14.,TEXT("hands and fore-end clear chest and bent thighs")))return false;
         TakeFrame(FString::Printf(TEXT("hands-%02d"),Stage));

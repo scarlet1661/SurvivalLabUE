@@ -156,6 +156,7 @@ struct FRidgePose
     float DeskReach=0,DeskTurn=0,TowGrip=0;
     float Focus=0,SwitchHands=0;
     float Single=0,Crowded=0,Cast=0,Turn=0,EyeLevel=159;
+    float CoverYaw=0;
     float GripSide()const{return HandSide*(1.f-2.f*FMath::SmoothStep(0.f,1.f,SwitchHands));}
     // Authored local coordinates of the kit meshes. Also used by the preview camera.
     static constexpr float DisplayHeight=14.85f,ViewReach=16.3f,HandLead=7.9f,HandSideGap=3.78f,HandRise=-.96f;
