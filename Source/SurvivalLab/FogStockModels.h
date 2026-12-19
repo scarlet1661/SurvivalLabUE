@@ -2,8 +2,10 @@
 #include "CoreMinimal.h"
 
 class UStaticMeshComponent;
+class UMaterialInterface;
 namespace Dispatch
 {
+    UMaterialInterface* StockMask();
     void StyleLayers(UStaticMeshComponent* Parent,int Code,TArray<TObjectPtr<UStaticMeshComponent>>& Layers,bool Exhibit);
     inline constexpr int32 Side=11;
     inline constexpr const TCHAR* Names[]={

@@ -42,9 +42,10 @@ def body_style(index):
     coat=('645c4b','525951','856d50','424e50')[index]
     glint=('95835e','a2a286','c39c66','899b96')[index]
     tip=46.
-    end=(-26.2,-29.2,-28.4,-30.2)[index]
-    # Rear silhouette. Leave a real open triangle between the two webs.
-    e=end
+    # Keep one shoulder contact across the four bodies. The whole authored
+    # rear (including the overlapping ends of the webs) swaps as one part.
+    rear=len(planes)
+    e=-29.2
     chamfer((e,0,4.3),(2.14,4.41,12.06),'1c2120','Rubber',.61)
     chamfer((e+.92,0,4.41),(1.61,4.32,11.59),dark,'Rubber',.4)
     chamfer((e-.97,0,4.21),(.53,4.29,10.99),'171b19','Rubber',.23)
@@ -56,9 +57,6 @@ def body_style(index):
     if index in (2,3):
         solid([(e+2.,.32),(e+6.85,1.32),(-10.1,4.53),(-11.1,6.96),(e+2,5.32)],3.32,coat,'Rubber')
     chamfer((e+9.7,0,10.35),(14.49,4.72,1.48),coat,'Rubber',.52)
-    chamfer((-7.7,0,7.99),(5.7,3.94,3.62),dark,cut=.43)
-    for i in range(4):
-        chamfer((-9.1+i*.84,0,7.99),(.41,4.11,3.98),slate,cut=.12)
     for s in (-1,1):
         solid([(e+1.12,8.94),(e+1.12,1.28),(e+3.86,2.12),(e+6.16,7.33),(e+5.39,9.46)],.33,coat,'Rubber',s*2.08)
         solid([(e+6.62,8.85),(e+5.84,5.74),(e+15.18,7.18),(e+16.56,8.71)],.14,dark,'Rubber',s*2.21)
@@ -66,6 +64,18 @@ def body_style(index):
             chamfer((e+7.54+i*1.27,2.33*s,7.56),(.65,.17,1.32),body,'Rubber',.08)
         stud(e+2.73,4.61,2.27*s,.42)
         stud(e+3.89,8.42,2.27*s,.22)
+    if index==0:
+        for i in range(2):
+            chamfer((e+6.3+3.7*i,0,7.41),(1.34,4.81,7.68),'66533f','Rubber',.4)
+    if index==3:
+        for s in (-1,1):
+            chamfer((e+10.51,s*2.44,8.54),(9.33,.43,2.21),'353f40','Rubber',.16)
+            for n in range(2):box((e+7.03+n*.8,s*2.69,8.57),(.38,.12,1.16),glint)
+    stock_character(index,solid)
+    stock=range(rear,len(planes))
+    chamfer((-7.7,0,7.99),(5.7,3.94,3.62),dark,cut=.43)
+    for i in range(4):
+        chamfer((-9.1+i*.84,0,7.99),(.41,4.11,3.98),slate,cut=.12)
     # Continuous lower contour around the gloved hand.
     solid([(-5.53,4.94),(-5.26,2.26),(-4.15,.34),(-4.58,-4.04),(-5.27,-6.62),(-4.23,-8.28),
            (-.26,-8.04),(.2,-6.61),(.79,-2.16),(2.61,2.52),(2.04,4.25)],3.79,dark,'Rubber')
@@ -157,18 +167,14 @@ def body_style(index):
     if index==0:
         for i in range(2):
             chamfer((17.45+5.5*i,0,7.51),(1.42,5.19,6.61),'7c6a50','Rubber',.42)
-            chamfer((e+6.3+3.7*i,0,7.41),(1.34,4.81,7.68),'66533f','Rubber',.4)
         # A clamp and tower carry the open front post, which starts at 10.75, down to the barrel.
         pipe((30.3,0,8),(31.7,0,8),1.34,'2b2f2c',n=16)
         chamfer((31.,0,9.85),(1.46,1.7,2.3),'34372f',cut=.3)
-    if index==3:
-        for s in (-1,1):
-            chamfer((e+10.51,s*2.44,8.54),(9.33,.43,2.21),'353f40','Rubber',.16)
-            for n in range(2):box((e+7.03+n*.8,s*2.69,8.57),(.38,.12,1.16),glint)
     assert abs(max(v.x for ps,*_ in planes for v in ps)-tip)<.001
+    return stock
 
 from field_optics import styles, open_view, far_view
-from field_variants import model_character
+from field_variants import model_character,stock_character
 
 # ---- Close finish of the four primaries. M_Enamel and M_Rubber multiply the vertex colour by the Coat and Seal
 # masks laid out for buildings: enamel at 158 cm a tile, and every face that is not wall-like starts its UV at the
@@ -183,7 +189,7 @@ FINISH=(dict(tile=(46.,90.),wear=.62,bare='8b897e',shade=.36,mottle=.07),   # Fi
         dict(tile=(30.,70.),wear=.45,bare='8b8a82',shade=.32,mottle=.04),  # HillShade: sprayed coat on alloy
         dict(tile=(38.,80.),wear=.36,bare='6d7879',shade=.34,mottle=.03))  # TideStone: hard dark shell
 RAYS=[(cos(i*2.39996)*sqrt(1-z*z),sin(i*2.39996)*sqrt(1-z*z),z) for i,z in ((i,1-(i+.5)/9*.9) for i in range(9))]
-def finish(name,index):
+def finish(name,index,stock):
     f=FINISH[index];vs=[];ps=[];seen={};bare=linear(f['bare']);done=[];before=after=0.
     for pts,*_ in planes:ps.append(tuple(range(len(vs),len(vs)+len(pts))));vs.extend(pts)
     tree=BVHTree.FromPolygons(vs,ps)
@@ -235,6 +241,11 @@ def finish(name,index):
             c=tuple(ch*gain for ch in c);l=lum(c);goal=min(l,.041) if lum(b)<=.042 else max(l,.043)
             out.append(tuple(min(1.,ch*goal/max(l,1e-9)) for ch in c))
         planes[k]=(pts,out,mat,uvs)
+    # Preserve the finish above. The separate slot is only for mounting.
+    for k in stock:
+        pts,cols,_,uvs=planes[k]
+        planes[k]=(pts,cols,'FactoryStock',uvs)
+    assert all(min(v.x for v in pts)>=-10.56 for pts,_,mat,_ in planes if mat!='FactoryStock'),name
     export(name)
     me=sc.objects[name].data;count=len(me.polygons)
     me.polygons.foreach_set('use_smooth',np.ones(count,bool))
@@ -285,10 +296,10 @@ for suffix,draw in styles:
     export('SM_Visor'+(suffix or 'Open'))
 for index,label in enumerate(('FieldLoan','LineLink','HillShade','TideStone')):
     for suffix,draw in (styles if index else styles[:1]):
-        body_style(index)
+        stock=body_style(index)
         model_character(index,solid)
         draw_fitted(draw)
-        finish('SM_'+label+suffix,index)
+        finish('SM_'+label+suffix,index,stock)
 clipblock(1)
 export('SM_Magazine')
 chamfer((0,0,3.18),(8.91,13.5,6.36),palm,'Rubber',.36)

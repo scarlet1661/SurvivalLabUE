@@ -4,12 +4,43 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 #include "Engine/SkeletalMesh.h"
 #include "FogStorage.h"
 #include "FogRecord.h"
 
 #include "FogStockModels.h"
 #include "Sound/SoundWave.h"
+
+UMaterialInterface* Dispatch::StockMask()
+{
+    static TWeakObjectPtr<UMaterialInterface> Cached;
+    if(!Cached.IsValid())
+    {
+        Cached=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Ridge/Materials/M_StockHidden.M_StockHidden"));
+#if WITH_EDITOR
+        // On-demand compilation can cache a solid gray stock in the first still.
+        if(Cached.IsValid())Cached->EnsureIsComplete();
+#endif
+    }
+    return Cached.Get();
+}
+
+// The original rear stays on the unmodified mesh, including stock thumbnails.
+// Override only that section on a fitted instance. A reused prop may have a
+// different set of material slots after swapping a sight or switching hands.
+static void ShowStockReplacement(UStaticMeshComponent* Parent,bool bMounted)
+{
+    if(!Parent||(!bMounted&&!Parent->GetNumOverrideMaterials()))return;
+    static const FName SlotName(TEXT("FactoryStock"));
+    auto* Hidden=Dispatch::StockMask();
+    if(!ensure(Hidden))return;
+    const int Slot=bMounted?Parent->GetMaterialIndex(SlotName):INDEX_NONE;
+    for(int I=Parent->GetNumOverrideMaterials()-1;I>=0;--I)
+        if(I!=Slot&&Parent->GetMaterial(I)==Hidden)Parent->SetMaterial(I,nullptr);
+    if(!bMounted||!ensure(Slot!=INDEX_NONE))return;
+    if(Parent->GetMaterial(Slot)!=Hidden)Parent->SetMaterial(Slot,Hidden);
+}
 
 // The root and every overlay share authored coordinates. Keep the base mesh
 // stable when a single slot changes. Code is four two-bit cosmetic indices.
@@ -18,6 +49,7 @@ void Dispatch::StyleLayers(UStaticMeshComponent* Parent,int Code,
 {
     if(!Parent||!Code)
     {
+        ShowStockReplacement(Parent,false);
         for(auto& P:Layers)if(IsValid(P))P->DestroyComponent();
         Layers.Reset();
         return;
@@ -58,6 +90,8 @@ void Dispatch::StyleLayers(UStaticMeshComponent* Parent,int Code,
         }
         else Unit->SetStaticMesh(Shape);
     }
+    const auto* Tail=Layers[FogStore::Tail].Get();
+    ShowStockReplacement(Parent,IsValid(Tail)&&Tail->GetAttachParent()==Parent&&Tail->GetStaticMesh());
 }
 
 FName FogStore::HandlingSound(int32 Id)
@@ -209,7 +243,7 @@ void ARidgeCharacter::Dress(int32 Code,bool Preview)
     if(Training)
     {
         ClearSlung();LayerStamp=0;
-        Dispatch::StyleLayers(nullptr,0,HeldLayers,false);
+        Dispatch::StyleLayers(LinkProp,0,HeldLayers,false);
         FieldMotionScale=FieldRaiseScale=1.f;FieldFatigue=0;Recoil={};
     }
     if(!Training&&!Sounds.Contains(TEXT("fasten")))

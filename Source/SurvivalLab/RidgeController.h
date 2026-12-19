@@ -316,6 +316,7 @@ public:
     UPROPERTY(Transient) TObjectPtr<class USceneCaptureComponent2D> BenchLens;
     UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> BenchSurface;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> BenchProp;
+    UPROPERTY(Transient) TObjectPtr<class UMaterialInterface> BenchStockMask;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> BenchMag;
     UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMeshComponent>> BenchLayers;
     UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMeshComponent>> StandFrontPieces;

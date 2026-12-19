@@ -304,6 +304,7 @@ void ARidgeHUD::MagazineSample(int32 Family,float X,float Y,float W,float H)
 void ARidgeHUD::BuildDisplays()
 {
     using namespace Dispatch;
+    BenchStockMask=StockMask();
     // One projection for all small cells. No per-frame capture is enabled.
     Studio=Stage(GetWorld());
     Rack=Screen(this,Side*320,Side*320,true);

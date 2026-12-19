@@ -18,6 +18,22 @@ def load(p):
     o=lib.load_asset(base+'/'+p)
     if not o:raise ValueError(p)
     return o
+
+def ensure_hidden_stock():
+    # Shared, fully clipped material for the factory section of a fitted prop.
+    name='M_StockHidden'
+    if lib.does_asset_exist(base+'/Materials/'+name):
+        mat=load('Materials/'+name)
+        assert mat.get_editor_property('blend_mode')==u.BlendMode.BLEND_MASKED,name
+        return
+    mat=tools.create_asset(name,base+'/Materials',u.Material,u.MaterialFactoryNew())
+    put(mat,shading_model=u.MaterialShadingModel.MSM_UNLIT,blend_mode=u.BlendMode.BLEND_MASKED)
+    edit=u.MaterialEditingLibrary
+    zero=put(edit.create_material_expression(mat,u.MaterialExpressionConstant,-225,0),r=0.)
+    assert edit.connect_material_property(zero,'',u.MaterialProperty.MP_OPACITY_MASK)
+    edit.recompile_material(mat)
+    assert lib.save_loaded_asset(mat,False)
+
 # Permit a targeted reimport of shared station furniture without
 # resaving the unrelated Blender exports or their material overrides.
 names=[] if os.environ.get('RIDGE_AUDIO_ONLY')=='1' else data['meshes']
@@ -53,8 +69,13 @@ for name in names:
     slots=asset.get_editor_property('static_materials')
     log(name,asset.get_bounds(),[str(i.get_editor_property('material_slot_name'))for i in slots])
     assert len(slots)
+    if layout.name=='stockmodels.json' and name not in ('SM_SailTail','SM_BayTail'):
+        assert sum(str(i.get_editor_property('material_slot_name'))=='FactoryStock' for i in slots)==1,name
     for idx,i in enumerate(slots):
         key=str(i.get_editor_property('material_slot_name'))
+        if key=='FactoryStock':
+            ensure_hidden_stock()
+            key='Rubber'
         mat='Trail/M_Trail_'+key if data.get('layers') else 'Materials/M_'+key
         asset.set_material(idx,load(mat))
     if name in case_parts:

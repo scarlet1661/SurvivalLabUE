@@ -2,6 +2,11 @@
 #include "FogRun.h"
 #include "FogPointerCheck.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
+#include "RidgeCharacter.h"
+#include "Components/SceneCaptureComponent2D.h"
+#include "Engine/TextureRenderTarget2D.h"
 
 #if !UE_BUILD_SHIPPING
 void ARidgeController::RifleBenchCheck()
@@ -12,6 +17,18 @@ void ARidgeController::RifleBenchCheck()
     auto* V=Voyage();
     auto* H=Cast<ARidgeHUD>(GetHUD());
     auto& L=V->Ledger;
+    auto CorrectRear=[](UStaticMeshComponent* Prop,const TArray<TObjectPtr<UStaticMeshComponent>>& FittedPieces,int Option)
+    {
+        if(!Prop||!Prop->GetStaticMesh())return false;
+        const int Slot=Prop->GetMaterialIndex(TEXT("FactoryStock"));
+        const auto* Rear=FittedPieces.IsValidIndex(Tail)?FittedPieces[Tail].Get():nullptr;
+        if(Slot==INDEX_NONE||!Prop->GetMaterial(Slot))return false;
+        if(!Option)return !Rear&&Prop->GetMaterial(Slot)==Prop->GetStaticMesh()->GetMaterial(Slot);
+        return Rear&&Rear->GetAttachParent()==Prop&&Rear->GetStaticMesh()&&
+            Rear->GetStaticMesh()->GetFName()==(Option==1?TEXT("SM_SailTail"):TEXT("SM_BayTail"))&&
+            Prop->GetMaterial(Slot)->GetFName()==TEXT("M_StockHidden")&&
+            Prop->GetMaterial(Slot)->GetBlendMode()==BLEND_Masked&&!Prop->GetMaterial(Slot)->IsCompiling();
+    };
     auto Test=[&](bool OK,const TCHAR* Reason)
     {
         Require(OK,Reason);
@@ -49,6 +66,9 @@ void ARidgeController::RifleBenchCheck()
                     W.Worn.Details[Primary].Seated==FFogSpec::UnsetWell&&!L.Count(K)&&!L.Count(Mixed)&&L.Count(Alt)==1&&
                     L.Expeditions==2&&L.Revision==V->Expected+1&&!V->Start(),
                     TEXT("actual deployment seats both magazines once without refilling or dropping mixed rounds")))return;
+                auto* Ch=Runner();
+                if(!Test(Ch&&CorrectRear(Ch->LinkProp,Ch->HeldLayers,W.Worn.Details[Primary].Butt)&&
+                    CorrectRear(Ch->Slung,Ch->OtherLayers,0),TEXT("deployed fitted and original twins keep independent visible stocks")))return;
                 if(!Test(Run->Pulse(0),TEXT("fire first round from warehouse-fitted rifle")))return;
                 Advance();return;
             }
@@ -166,13 +186,42 @@ void ARidgeController::RifleBenchCheck()
         if(!Test(GunYaw>25&&GunTilt< -5&&!bGunDrag&&H->DeskYaw>25&&Hit(EKeys::F8,Tail),
             TEXT("rotated model stays in place after mouse release")))return;
     }
+    // Measure the same physical patch before and after mounting SailTail.
+    // A late shader may leave the gray fallback in a cached preview even
+    // when the component already reports the right material and attachment.
+    auto RearOpening=[H](bool Open)
+    {
+        auto* Camera=H->BenchLens.Get();
+        UTextureRenderTarget2D* Surface=Camera?Camera->TextureTarget.Get():nullptr;
+        if(!Surface||!H->BenchProp||Camera->OrthoWidth<=0)return false;
+        TArray<FColor> Pixels;
+        if(!Surface->GameThread_GetRenderTargetResource()->ReadPixels(Pixels)||
+            Pixels.Num()!=Surface->SizeX*Surface->SizeY)return false;
+        const auto Probe=H->BenchProp->GetComponentTransform().TransformPosition(FVector(-22,0,4.55));
+        const auto Local=Camera->GetComponentTransform().InverseTransformPosition(Probe);
+        const float Rate=Surface->SizeX/Camera->OrthoWidth;
+        const int CX=FMath::RoundToInt(Surface->SizeX*.5+Local.Y*Rate);
+        const int CY=FMath::RoundToInt(Surface->SizeY*.5-Local.Z*Rate);
+        if(CX<2||CY<2||CX+2>=Surface->SizeX||CY+2>=Surface->SizeY)return false;
+        int Clear=0;
+        for(int Y=CY-2;Y<=CY+2;++Y)for(int X=CX-2;X<=CX+2;++X)
+            Clear+=Pixels[Y*Surface->SizeX+X].A>200;
+        UE_LOG(LogTemp,Display,TEXT("RIFLE_APERTURE open=%d clear=%d/25"),Open,Clear);
+        return Open?Clear>=22:Clear<=3;
+    };
     if(Stage==10)
     {
+        if(!Test(CorrectRear(H->BenchProp,H->BenchLayers,0),TEXT("factory stock visible before fitting")))return;
+        if(!Test(RearOpening(false),TEXT("factory stock covers the center of its panel")))return;
+        TakeFrame(TEXT("rifle-03-original"));
         if(!Test(GunSocket==Tail&&GunStock.Num()==2&&Hit(EKeys::F9,0),TEXT("choose alternate buttstock")))return;
     }
     if(Stage==11)
     {
         TakeFrame(TEXT("rifle-03-compare"));
+        if(!Test(!GunTarget.Piece.State.Butt&&GunStock.IsValidIndex(GunChoice)&&
+            CorrectRear(H->BenchProp,H->BenchLayers,GunStock[GunChoice].Kind==Fitting(Tail,1)?1:2),
+            TEXT("preview replaces factory silhouette before touching the owned rifle")))return;
         if(!Test(Hit(EKeys::Enter),TEXT("fit chosen stock")))return;
     }
     if(Stage==12)
@@ -183,6 +232,8 @@ void ARidgeController::RifleBenchCheck()
     if(Stage==13)
     {
         TakeFrame(TEXT("rifle-04-fitted"));
+        if(!Test(RearOpening(true),TEXT("preview background visible through the open stock without a second click")))return;
+        if(!Test(CorrectRear(H->BenchProp,H->BenchLayers,GunTarget.Piece.State.Butt),TEXT("fitted rear remains after switching sockets")))return;
         if(!Test(Hit(EKeys::Delete),TEXT("unseat magazine at the ship desk")))return;
     }
     if(Stage==14)
@@ -299,7 +350,33 @@ void ARidgeController::RifleBenchCheck()
         if(!Test(GunOpen()&&GunTarget.Order==37&&GunTarget.Piece.State.Sight==1&&GunTarget.Shell==Mixed&&
             H->BenchMag&&H->BenchMag->IsVisible(),TEXT("carried gun renders its mounted magazine at the ship desk")))return;
     }
-    if(Stage==25){Finish();return;}
+    if(Stage==25)
+    {
+        if(!Test(GunTarget.Piece.State.Butt==2&&CorrectRear(H->BenchProp,H->BenchLayers,2)&&Hit(EKeys::F8,Tail),
+            TEXT("reopening carried rifle shows second stock only")))return;
+    }
+    if(Stage==26)
+    {
+        if(!Test(Hit(EKeys::Delete),TEXT("return replacement to warehouse from the carried rifle")))return;
+    }
+    if(Stage==27)
+    {
+        TakeFrame(TEXT("rifle-07-restored"));
+        const int Pick=GunStock.IndexOfByPredicate([](const auto& T){return T.Kind==Fitting(Tail,2);});
+        if(!Test(!GunTarget.Piece.State.Butt&&CorrectRear(H->BenchProp,H->BenchLayers,0)&&
+            L.Count(Fitting(Tail,2))==1&&Pick>=0&&Hit(EKeys::F9,Pick),
+            TEXT("removal restores factory section even with other fittings present")))return;
+    }
+    if(Stage==28)
+    {
+        if(!Test(CorrectRear(H->BenchProp,H->BenchLayers,2)&&Hit(EKeys::Enter),TEXT("refit returned stock on same preview component")))return;
+    }
+    if(Stage==29)
+    {
+        if(!Test(GunTarget.Piece.State.Butt==2&&GunTarget.Order==37&&!L.Count(Fitting(Tail,2))&&
+            CorrectRear(H->BenchProp,H->BenchLayers,2)&&V->FitReady(),TEXT("refit preserves exact ammunition and component state")))return;
+        Finish();return;
+    }
     Advance();
     if(Stage==2||Stage==20||Stage==23)Elapsed=.34f;
 }
