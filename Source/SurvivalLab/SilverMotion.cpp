@@ -526,10 +526,12 @@ namespace
                 const FVector AirStep(L?-5.f+5.f*Flight:-12.f,Side*11.7f,6.62f+(L?3:2)+Flight*(L?3:6));
                 Ankle=FMath::Lerp(Ankle,AirStep,P.Airborne);
                 // Slide one knee out behind the pelvis while the other leg
-                // still supports the body. The hands reach the floor first.
-                const float Trail=Ease((P.Prone-(L?.09f:.22f))/(L?.79f:.74f));
+                // still supports the body. From standing, bring the hips
+                // down before the forward foot leaves its starting point.
+                const float HighDrop=1.f-Ease(P.Crouch);
+                const float PlantUntil=(L?.19f:.12f)+HighDrop*(L?.12f:.04f);
+                const float Trail=Ease((P.Prone-PlantUntil)/((L?.96f:.86f+.09f*HighDrop)-PlantUntil));
                 Ankle=FMath::Lerp(Ankle,P.OnTread(FVector(-121.+17.*GatherLeg,Side*(25.+6.*GatherLeg),18.+3.1*GatherLeg)),Trail);
-                Ankle.Z+=Settle*(L?7:12);
                 Ankle=FMath::Lerp(Ankle,Wall.Ankle[I],Up);
                 Ankle=FMath::Lerp(Ankle,FVector(L?56.:48.,Side*19.,7.),P.Seat);
                 auto Pole=FMath::Lerp(FVector(1,Side*FMath::Lerp(.16f+.075f*Crouch-.07f*Run+.2f*P.Airborne,Wall.Knee[I],Up),.1),FVector(.1,Side*1.2,-.65),Ease(Trail));
@@ -545,11 +547,14 @@ namespace
                 const float Toe=FMath::Lerp(P.FootPitch[I]-P.Airborne*(L?9:25),Wall.Pitch[I],Up);
                 Pole=FMath::Lerp(Pole,FVector(.24,Side*.42,1.),P.Seat);
                 const auto Level=P.TreadTilt*Turn(Toe+P.Seat*28,P.FootYaw[I]+Side*(4.5f+4*Crouch-3*Run)+Stood*(Side*3.f-2.f*Rested));
-                const float KneeFloor=FMath::Max(Ease((Trail-.46f)/.54f),P.LeadBoot==I?0.f:Ease(P.Slide))*(1.f-Up)*(1.f-P.Seat);
+                // Drop onto the rear knee while the other foot still has a
+                // purchase, then hand the weight over to both knees and palms.
+                const float KneeDown=Ease((P.Prone-(L?.44f:.195f)-HighDrop*(L?.05f:.19f))/(L?.255f:.17f));
+                const float KneeFloor=FMath::Max(KneeDown,P.LeadBoot==I?0.f:Ease(P.Slide))*(1.f-Up)*(1.f-P.Seat);
                 // More of the cupped knee shell faces the ground when
                 // upright on one knee than when both knees lie outwards.
-                Pair(Thigh,Shin,Foot,Ankle,Pole,Level,0.f,KneeFloor,7.8+1.38*P.Slide);
-                const float FoldFoot=Ease((P.Prone-(L?.035f:.14f))/.37f)*(1.f-Up)*(1.f-P.Seat);
+                Pair(Thigh,Shin,Foot,Ankle,Pole,Level,0.f,KneeFloor,7.8+1.81*P.Slide);
+                const float FoldFoot=Ease((P.Prone-.025f)/.345f)*(1.f-Up)*(1.f-P.Seat);
                 if(FoldFoot>.001f)
                 {
                     // A prone boot unwinds with the tibia. Its long axis
@@ -559,16 +564,24 @@ namespace
                     const FVector Facing=FMath::Lerp(FVector(1.,Side*.16,-.14),
                         FVector(-.33,Side*.97,-.28-.14*GatherLeg),RollOut);
                     const double Gather=Height(Ankle);
+                    // The front of the cup carries a kneel. The side of
+                    // the knee takes over as the thigh rolls out flat.
+                    const double Landing=9.46-1.00*Ease((P.Prone-.318f)/.241f)+.37*Ease((P.Prone-.65f)/.16f)
+                        -1.03*Ease((P.Prone-.88f)/.12f)+HighDrop*1.25*(1.-Ease((P.Prone-.68f)/.24f));
+                    const float ToeBend=RidgeArticulation::ToeHinge(P,I);
                     for(int Pass=0;Pass<3;++Pass)
                     {
                         const FVector Axis=(World[Shin].GetLocation()-World[Foot].GetLocation()).GetSafeNormal();
                         const auto Across=FRotationMatrix::MakeFromZX(Axis,P.TreadTilt.RotateVector(Facing)).ToQuat()*Turn(-9.f*RollOut);
-                        const auto Boot=FQuat::Slerp(Level,Across,FoldFoot).GetNormalized();
-                        const double Support=RidgeGait::BootSupport(P.TreadTilt.Inverse()*Boot);
-                        const double Target=FMath::Lerp(FMath::Max(Gather,Support),Support+1.7*GatherLeg,
-                            double(Ease((P.Prone-.52f)/.35f)));
+                        const auto Aligned=FQuat::FindBetweenNormals(Level.GetUpVector(),Axis)*Level;
+                        const auto Unfurl=FQuat::Slerp(Aligned,Across,double(RollOut));
+                        const auto Boot=FQuat::Slerp(Level,Unfurl,double(FoldFoot)).GetNormalized();
+                        const double Support=RidgeGait::BootSupport(P.TreadTilt.Inverse()*Boot,ToeBend)+.09*HighDrop*(1.-Ease((P.Prone-.87f)/.13f));
+                        const double Raise=(L?4.:7.)*KneeDown*Bell(Trail)+1.7*GatherLeg*Ease((P.Prone-.62f)/.32f);
+                        const double Target=FMath::Lerp(FMath::Max(Gather,Support),Support+Raise,
+                            double(Ease(P.Prone/.17f)));
                         Ankle+=FloorAxis*(Target-Height(Ankle));
-                        Pair(Thigh,Shin,Foot,Ankle,Pole,Boot,0.f,KneeFloor);
+                        Pair(Thigh,Shin,Foot,Ankle,Pole,Boot,0.f,KneeFloor,Landing);
                     }
                     const FQuat Sole=World[Foot].GetRotation()*Rest[Foot].GetRotation().Inverse();
                     const auto RestAxis=(Rest[Shin].GetLocation()-Rest[Foot].GetLocation()).GetSafeNormal();

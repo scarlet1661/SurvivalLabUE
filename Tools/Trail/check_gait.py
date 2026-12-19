@@ -49,6 +49,28 @@ def review(path, cross=False):
         # boot/shin mismatch and the sole edge. Use UE's actual skinned LOD0.
         low=[r for r in data if r['stage']==5][round(rate*.4):]
         settled=[r for r in data if r['stage']==6][-round(rate*.18):]
+        # Exercise the two transfers themselves, including the frame on
+        # either side of each input. Steady walking and crawling alone
+        # missed a 23 cm pop at the drop and a folded boot on the way up.
+        for k,action in ((6,'drop'),(8,'rise')):
+            window=[i for i,r in enumerate(data) if r['stage']==k]
+            movement=data[window[0]-span:window[-1]+1]
+            def step_distance(a,b,side):
+                keys=[f'Foot_{side}_{axis}' for axis in 'xyz']
+                return math.dist([a[key] for key in keys],[b[key] for key in keys])
+            peak=max(step_distance(a,b,s) for a,b in zip(movement,movement[span:]) for s in 'LR')
+            check(peak<13., f'{action} boot jumps {peak:.2f} cm/30 Hz')
+            check(max(r['cuff'+s] for r in movement for s in 'LR')<45., f'{action} folds boot off shin')
+            if 'kneeL' not in movement[0]:
+                errors.append('record again with the knee pad probes enabled')
+                continue
+            clearance=[min(r['meshL'],r['meshR'],r['kneeL'],r['kneeR']) for r in movement]
+            check(min(clearance)>-.1, f'{action} sole or pad intersects floor {min(clearance):.2f} cm')
+            check(max(clearance)<1., f'{action} lacks support for both legs {max(clearance):.2f} cm')
+            print(f'  {action} foot travel <= {peak:.2f} cm/30 Hz, support {min(clearance):.2f}..{max(clearance):.2f} cm')
+        brace=[r for r in data if r['stage']==8][-round(rate*.15):]
+        check(all(r['Foot_L_x']-r['Foot_R_x']>20. and max(r['heelL'],r['toeL'])<.4
+                  and r['heelR']>5. and r['toeR']<.4 for r in brace),'crouch needs a flat leading foot and a braced rear toe')
         for side in 'LR':
             if 'cuff'+side not in crawl[0]:
                 raise ValueError('record again with the sole and cuff probes enabled')

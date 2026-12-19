@@ -715,9 +715,22 @@ void ARidgeController::MotionBench()
             if(Elapsed>.4)KitPeak=FMath::Max(KitPeak,Lower);
         }
 #endif
-        // One more half-cycle up the last ramp exercises the opposite
-        // leading leg at exactly the same speed.
-        if(Elapsed<(Ramps&&Subtest==2?1.45:1.16))return;
+        if(Elapsed<1.16)return;
+        if(Ramps)
+        {
+            // The previous stop can leave either foot supporting the first
+            // step. Ask for each lead when it is actually out in front.
+            // Do not advance the test by writing pose or contact state.
+            const int Lead=Subtest==2?1:0;
+            if(P.Ankle[Lead].X-P.Ankle[1-Lead].X<18.)
+            {
+                if(Elapsed>1.86)Check(false,TEXT("sprinting leg never reaches the requested lead"));
+                return;
+            }
+            if(!Check((Mesh->GetSocketLocation(Lead?TEXT("Foot_R"):TEXT("Foot_L"))-
+                       Mesh->GetSocketLocation(Lead?TEXT("Foot_L"):TEXT("Foot_R"))).X>0.,
+                      TEXT("requested boot is ahead in the rendered sprint pose")))return;
+        }
 #if WITH_EDITOR
         if(Subtest&&!Check(KitMin>-.15f&&KitMin<.55f&&KitPeak>1.f,FString::Printf(
             TEXT("sprint tread lane=%d worst=%.3f flight=%.3f"),Subtest,KitMin,KitPeak)))return;
@@ -803,6 +816,12 @@ void ARidgeController::MotionBench()
         Advance();break;
     case 121:
         if(Elapsed<.5f)return;
+        // A teleport swaps the test surface, it does not reset the pose.
+        if(P.Prone>.001f||P.Crouch>.001f)
+        {
+            if(Elapsed>1.4f)Check(false,TEXT("failed to stand before testing the new slope"));
+            return;
+        }
         if(!Check(Ch->SetPosture(ERidgeStance::Prone,false),TEXT("slope prone clearance")))return;
         KitMin=KitPeak=100.f;
         Advance();break;
@@ -820,8 +839,6 @@ void ARidgeController::MotionBench()
 #if WITH_EDITOR
         if(!Check(KitMin>-.15f&&KitPeak>-.15f,FString::Printf(
             TEXT("descending to prone lane=%d sole=%.3f knee=%.3f"),Subtest,KitMin,KitPeak)))return;
-#endif
-#if WITH_EDITOR
         {
             double L=0,R=0,K[2]{};
             if(!RidgeArticulation::BootHeights(Mesh,Survey(),L,R,K)){Check(false,TEXT("prone slope sample unavailable"));return;}

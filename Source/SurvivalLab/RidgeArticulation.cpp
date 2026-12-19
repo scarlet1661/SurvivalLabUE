@@ -52,10 +52,25 @@ namespace RidgeArticulation
             };
             const auto& A=Arms[I];
             if(!ChildOf(A[3],A[0]) || !ChildOf(A[4],A[1]) || !ChildOf(A[5],I?TEXT("Foot_R"):TEXT("Foot_L")))return false;
+            if(!ChildOf(I?TEXT("Patella_R"):TEXT("Patella_L"),I?TEXT("Shin_R"):TEXT("Shin_L")))return false;
             for(const auto& Finger:Digits[I])
                 if(!ChildOf(Finger[0],A[2]) || !ChildOf(Finger[1],Finger[0]) || !ChildOf(Finger[2],Finger[1]))return false;
         }
         return true;
+    }
+
+    float ToeHinge(const FRidgePose& P,int I)
+    {
+        if(P.Recline>=0.f)return 0.f;
+        const float Resting=(1.f-P.Slide)*(1.f-P.Airborne)*(1.f-P.Up);
+        // Stay on the ball of the forward foot while the other knee lands.
+        // Release the hinge again as the boot turns onto its outer edge.
+        const float Tall=1.f-FMath::SmoothStep(0.f,1.f,P.Crouch);
+        const float Plant=FMath::SmoothStep(.056f,.27f,P.Prone)*
+            (1.f-FMath::SmoothStep(.28f+.13f*Tall,.52f+.09f*Tall,P.Prone));
+        // Keep the loaded bending angle until the ankle solver takes over.
+        const float Release=P.Prone*FMath::SmoothStep(.035f,.115f,P.Prone);
+        return Resting*FMath::Max(P.BallPitch[I]*(1.f-Release),Plant*(I?26.f:33.f+9.f*Tall));
     }
 
     void Solve(const FRidgePose& P,const FReferenceSkeleton& Ref,TArrayView<const FTransform> Rest,TArrayView<FTransform> World)
@@ -72,14 +87,35 @@ namespace RidgeArticulation
             const FTransform Joint=Ref.GetRefBonePose()[Bone]*World[Parent];
             World[Bone]=FTransform((Delta(Parent)*Motion*Rest[Bone].GetRotation()).GetNormalized(),Joint.GetLocation());
         };
-        const float Resting=(P.Recline>=0.f?0.f:1.f)*(1.f-P.Slide)*(1.f-P.Prone)*(1.f-P.Airborne)*(1.f-P.Up);
         const float Free=P.bAtCounter||P.Recline>=0.f?0.f:1.f-FMath::SmoothStep(0.f,.82f,
             P.Carry+P.Blade+P.Handling()+P.Interact+P.Guard+P.Emit+P.DeskReach+P.Up+P.Prone+P.Faint);
         for(int I=0;I<2;++I)
         {
             const auto& A=Arms[I];
             const int Ball=Ref.FindBoneIndex(A[5]);
-            if(Ball>0)Articulate(Ball,FRotator(P.BallPitch[I]*Resting,0.,0.).Quaternion());
+            if(Ball>0)Articulate(Ball,FRotator(ToeHinge(P,I),0.,0.).Quaternion());
+            // A rigid plate carried between upper and lower straps must not
+            // shear like cloth or face the floor just because the shin does.
+            const int Cap=Ref.FindBoneIndex(I?TEXT("Patella_R"):TEXT("Patella_L"));
+            if(Cap>0&&Ball>0)
+            {
+                const int Lower=Ref.GetParentIndex(Cap),Upper=Ref.GetParentIndex(Lower);
+                const int Ankle=Ref.GetParentIndex(Ball);
+                const FVector Centre=World[Lower].GetLocation();
+                const FVector Above=(World[Upper].GetLocation()-Centre).GetSafeNormal();
+                const FVector Below=(Centre-World[Ankle].GetLocation()).GetSafeNormal();
+                const auto Axis=(Above+Below).GetSafeNormal();
+                const auto Front=Below-Above;
+                const auto Neutral=Delta(Lower);
+                const float Flex=FMath::SmoothStep(.11f,.64f,float(Front.Length()));
+                FQuat Cover=Neutral;
+                if(Flex>.001f&&!Axis.IsNearlyZero())
+                {
+                    const FQuat Bent=FRotationMatrix::MakeFromZX(Axis,Front).ToQuat();
+                    Cover=FQuat::Slerp(Neutral,Bent,double(Flex));
+                }
+                World[Cap]=FTransform((Cover*Rest[Cap].GetRotation()).GetNormalized(),Centre);
+            }
             // Transfer only axial roll to the cloth. Wrist flexion must not
             // bend the sleeve a second time. Each twist pivots on its own shaft.
             for(int J=0;J<2;++J)

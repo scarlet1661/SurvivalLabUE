@@ -18,6 +18,7 @@ struct FRidgeGripWeights
 namespace RidgeArticulation
 {
     bool HasPatrolJoints(const FReferenceSkeleton& Ref);
+    float ToeHinge(const FRidgePose& P,int I);
 #if WITH_EDITOR && !UE_BUILD_SHIPPING
     bool ReadSurface(USkeletalMeshComponent* Body,TArray<FVector3f>& Points);
     bool BootHeights(USkeletalMeshComponent* Mesh,const FPlane& Floor,double& Left,double& Right,double* Knees=nullptr);

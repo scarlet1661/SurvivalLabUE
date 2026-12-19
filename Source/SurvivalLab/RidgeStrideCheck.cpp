@@ -138,13 +138,14 @@ void ARidgeController::StrideBench()
                 {
                     const auto Name=Ref.GetBoneName(J).ToString();
                     if(!Name.StartsWith(TEXT("Ball_"))&&!Name.Contains(TEXT("Twist_"))&&
+                        !Name.StartsWith(TEXT("Patella_"))&&
                         !Name.StartsWith(TEXT("Thumb_"))&&!Name.StartsWith(TEXT("Index_"))&&
                         !Name.StartsWith(TEXT("Middle_"))&&!Name.StartsWith(TEXT("Ring_"))&&!Name.StartsWith(TEXT("Little_")))continue;
                     if(LOD.RenderSections.ContainsByPredicate([J](const auto& S){return S.BoneMap.Contains(J);}))++Count;
                 }
-                Require(Count==36,FString::Printf(TEXT("LOD %d maps %d of 36 articulated joints into the skin"),L,Count));
+                Require(Count==38,FString::Printf(TEXT("LOD %d maps %d of 38 articulated joints into the skin"),L,Count));
             }
-            StrideData+=TEXT(",rollL,rollR,heelL,heelR,ballL,ballR,toeL,toeR,bendL,bendR,indexL,indexR,pinkyL,pinkyR,wristL,wristR,cuffL,cuffR,outerL,outerR,meshL,meshR");
+            StrideData+=TEXT(",rollL,rollR,heelL,heelR,ballL,ballR,toeL,toeR,bendL,bendR,indexL,indexR,pinkyL,pinkyR,wristL,wristR,cuffL,cuffR,outerL,outerR,meshL,meshR,kneeL,kneeR");
         }
         StrideData+=TEXT("\n");
         Advance();return;
@@ -175,10 +176,10 @@ void ARidgeController::StrideBench()
     }
     if(Review)
     {
-        double Contact[22]{};
-        Contact[20]=Contact[21]=100.;
+        double Contact[24]{};
+        Contact[20]=Contact[21]=Contact[22]=Contact[23]=100.;
 #if WITH_EDITOR
-        if(!RidgeArticulation::BootHeights(Body,FPlane(Feet,FVector::UpVector),Contact[20],Contact[21]))
+        if(!RidgeArticulation::BootHeights(Body,FPlane(Feet,FVector::UpVector),Contact[20],Contact[21],Contact+22))
         {
             Require(false,TEXT("editor LOD0 foot samples unavailable"));EndBench();return;
         }

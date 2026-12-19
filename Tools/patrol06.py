@@ -27,6 +27,7 @@ if base_only and head_fit:raise ValueError("Choose --base-only or --head-fit")
 trail_head.make()
 head_parts=len(objects)
 trail_jacket.make(field_grip)
+articulation.knee_caps()
 trail_legs.make()
 articulation.finish()
 
@@ -125,7 +126,7 @@ def export(key,pieces,level=0,head_count=0):
                 assert all((v.y>0)==(side=='L') for v in edits),channel
                 print('GLOVE',channel,len(edits),flush=True)
     rig.select_set(True)
-    assert len(rig.data.bones)==65 and all(abs(sum(i.weight for i in v.groups)-1)<.00025 for v in out.data.vertices)
+    assert len(rig.data.bones)==67 and all(abs(sum(i.weight for i in v.groups)-1)<.00025 for v in out.data.vertices)
     assert bpy.ops.export_scene.fbx(filepath=str(dest/(out.name+'.fbx')),object_types={'ARMATURE','MESH'},
         add_leaf_bones=False,primary_bone_axis='Y',secondary_bone_axis='X',**opts)=={'FINISHED'}
     record={'name':key,'vertices':len(out.data.vertices),'faces':len(out.data.polygons),

@@ -120,9 +120,10 @@ def half(s,tag):
         return p(86+8.72*v+.61*u,.62+.49*v+.147*u,.29+.27*sin(pi*u))
     patch('Slant pocket',binder,hip,3,12,'48483c',reverse=s<0)
     welt('Pocket edge',binder,hip,'6d644d',.082,10,edges=(1,3))
-    # SL-SKIN-35: the moulded cup and its rivets ride rigidly on the shin. Blended between thigh and shin the hard
-    # shell was squashed and sheared through the trouser (volume x1.6-2, 38-54 crossings); rigid it keeps its form.
-    pad(s,binder,p,shin)
+    # The legacy 29-bone display model retains the lower strap binding.
+    # On 06 a rigid joint links the cup to the moving centre of the knee.
+    cap='Patella_'+tag
+    pad(s,binder,p,cap if cap in rig.data.bones else shin)
 
 def pad(s,b,p,cup_bone=None):
     # A wrapped foam foundation and an articulated dished cup. The perimeter
@@ -130,8 +131,12 @@ def pad(s,b,p,cup_bone=None):
     def foundation(u,v):
         z=45.52+15.06*v+1.69*(2*u-1)**4*(1-2*v)
         return p(z,(u-.5)*2.37,.57+.46*sin(pi*v)*sin(pi*u))
-    patch('Knee foam',b,foundation,22,16,'33322d',reverse=s<0)
-    welt('Bound foam',b,foundation,'423d33',.179,16)
+    def cushion(q):
+        if not cup_bone or not cup_bone.startswith('Patella_'):return b(q)
+        share=smooth(1.8,6.45,q.x)*smooth(8.1,5.35,abs(q.z-53.36))
+        return {**{bone:w*(1.-share) for bone,w in b(q).items()},cup_bone:share}
+    patch('Knee foam',cushion,foundation,22,16,'33322d',reverse=s<0)
+    welt('Bound foam',cushion,foundation,'423d33',.179,16)
     def point(t,k=1,off=0):
         a=powr(cos(t),.644);v=powr(sin(t),.68)
         u=a*(5.04+.17*v-.49*gauss(v/.371))*k

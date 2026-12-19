@@ -177,7 +177,7 @@ void ARidgeController::MovementBench()
         Require(GetWorld()->GetMapName().EndsWith(TEXT("Ridge06"))&&D&&D!=Ch&&D->Vitals!=Ch->Vitals,TEXT("map + independent dummy"));
         Require(D&&D->BodyAsset&&D->BodyAsset!=Ch->BodyAsset&&D->BodyAsset->GetSkeleton()==Ch->BodyAsset->GetSkeleton()&&D->LastDrillMask==3&&D->ArmIndicator&&D->LegIndicator,TEXT("independent skinned rescue dummy with two status rings"));
         auto* Trail=Ch->BodyAsset.Get();
-        Require(Trail&&Trail->GetFName()==TEXT("SK_PatrolBase")&&Trail->GetRefSkeleton().GetNum()==65&&
+        Require(Trail&&Trail->GetFName()==TEXT("SK_PatrolBase")&&Trail->GetRefSkeleton().GetNum()==67&&
                 RidgeArticulation::HasPatrolJoints(Trail->GetRefSkeleton())&&
                 !Ch->IsSilver()&&!Ch->IrisSurface&&Trail->FindMorphTarget(TEXT("Blink"))&&
                 Trail->FindMorphTarget(TEXT("Grip_L"))&&Trail->FindMorphTarget(TEXT("Grip_R"))&&

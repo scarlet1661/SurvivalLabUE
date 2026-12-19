@@ -149,6 +149,10 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
     const bool Reset=bInitialPose||Distance>65||FMath::Abs(Delta.Z)>43;
     bInitialPose=false;
     const bool Regular=bGround&&!Transit.IsBusy()&&!Crawl&&P.Prone<.5f;
+    // On a descent keep the last two footprints until both legs have
+    // left them. Resetting them to the idle stance on the Z edge snaps
+    // the swinging foot backwards before the knee has even flexed.
+    const bool Descending=Crawl&&P.Prone<.99f&&bGround&&!Transit.IsBusy()&&!Reset;
     // The capsule contacts the slope off-centre. Use its actual support
     // plane, not the capsule bottom, as the origin of both tread pivots.
     const bool Gliding=Transit.Kind==ERidgeAction::Slide;
@@ -184,7 +188,7 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
         const float Width=Brace?16.f:12.4f+1.1f*Low;
         Targets[I]=Base+Facing.RotateVector(FVector(Along+7.5f*Open,Side*(Width+62*Open),AnkleHeight));
         if(Gliding){C.World=Targets[I];C.Heading=Yaw;}
-        else if(Reset||!Regular)
+        else if(Reset||(!Regular&&!Descending))
         {
             C=FFootContact{};
             C.World=Targets[I];C.Heading=Yaw;
@@ -345,7 +349,7 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
             // displayed, including the lifted heel and independent toes.
             C.Pitch=P.FootPitch[I];C.Bend=P.BallPitch[I];
         }
-        else if(Regular&&(C.Pitch!=0.f||C.Bend!=0.f))
+        else if((Regular||Descending)&&(C.Pitch!=0.f||C.Bend!=0.f))
         {
             const auto Rise=RidgeGait::Clearance(C.Pitch,C.Bend)-AnkleHeight;
             P.Ankle[I].Z=FMath::Max(P.Ankle[I].Z,FMath::Min(Local.Z,double(AnkleHeight))+Rise);

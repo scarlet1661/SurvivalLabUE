@@ -124,7 +124,7 @@ namespace RidgeGait
 
     // Profile of the 06 boot in ankle space. During a crawl the sole
     // rests on an edge. Length-only clearance would miss its width.
-    double BootSupport(const FQuat& Shoe)
+    double BootSupport(const FQuat& Shoe,float Bend)
     {
         const FVector Vertical=Shoe.UnrotateVector(FVector::UpVector);
         static constexpr double Section[][4]={
@@ -133,11 +133,21 @@ namespace RidgeGait
             { 5.3,5.1,-5.7, .6}, {11.8,4.9,-5.4, .1}, {15.4,3.7,-4.9,-.5},
             {17.2,2.1,-4.3,-1.5}, {19.,0.,-6.6,-6.6}
         };
-        double Depth=0.;
+        // On the way down the ball of the foot is still bent. A straight
+        // toe estimate lifts a bent boot off the floor before the knee lands.
+        const auto Tip=FRotator(Bend,0,0).Quaternion();
+        const auto ToeVertical=Tip.UnrotateVector(Vertical);
+        const double Pivot=(Vertical-ToeVertical)|BallJoint;
+        double Depth=FMath::Max(-(HeelPoint|Vertical),-(FVector(12.,0.,-6.6)|Vertical));
         for(const auto& Slice:Section)
-            Depth=FMath::Max(Depth,-Slice[0]*Vertical.X+Slice[1]*FMath::Abs(Vertical.Y)-
-                (Vertical.Z>0.?Slice[2]:Slice[3])*Vertical.Z);
-        return Depth+.32;
+        {
+            const bool Forward=Slice[0]>BallJoint.X;
+            const FVector& N=Forward?ToeVertical:Vertical;
+            Depth=FMath::Max(Depth,-Slice[0]*N.X+Slice[1]*FMath::Abs(N.Y)-
+                (N.Z>0.?Slice[2]:Slice[3])*N.Z-(Forward?Pivot:0.));
+        }
+        return Depth+FMath::Lerp(.035,.32,Smooth(FMath::Abs(float(Vertical.Y))*3.f))+
+            .26*Smooth(Bend/28.f);
     }
 
     // Rotate about the planted rear tread, then the ball, not the ankle.
