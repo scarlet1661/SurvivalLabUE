@@ -31,6 +31,7 @@ bool ARidgeHUD::DrawFog(ARidgeController* PC,ARidgeCharacter* Ch)
         Panel(0,0,Width,Height,Carbon);
         Label(TEXT("FOGLINE     /     转场中"),Width*.5f,Height*.5f-15,24,Moss,true);return true;
     }
+    if(IndexItem>=0&&!Run){DrawIndex(PC);return true;}
     if(PC->Page==EFogPage::Service&&!Run){ServiceDesk(PC,nullptr);return true;}
     if(!Run&&!PC->InFog()&&PC->Page!=EFogPage::Field)
     {
@@ -44,7 +45,8 @@ bool ARidgeHUD::DrawFog(ARidgeController* PC,ARidgeCharacter* Ch)
         Label(Run->bMapFault?TEXT("缺少场景资源    /    F6 返回"):Run->R().MapId==1?TEXT("沉泵湾    /    连接中"):TEXT("北岭转运站    /    连接中"),Width*.5f,Height*.5f,22,Ivory,true);
         return true;
     }
-    switch(PC->Page)
+    if(IndexItem>=0)DrawIndex(PC);
+    else switch(PC->Page)
     {
         case EFogPage::Field:FogField(PC,Run);break;
         case EFogPage::Service:ServiceDesk(PC,Run);break;

@@ -60,6 +60,21 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
 {
     const FVector2D Point((X-Left)/Scale,(Y-Top)/Scale);
     auto* OwnerPC=Cast<ARidgeController>(PlayerOwner);
+    if(OwnerPC&&IndexItem>=0)
+    {
+        if(FogStore::IsBox(IndexItem)&&RoundSize.X>0&&Point.X>=RoundAt.X&&Point.X<RoundAt.X+RoundSize.X&&
+            Point.Y>=RoundAt.Y&&Point.Y<RoundAt.Y+RoundSize.Y)
+        {RoundGrab=Point;RoundStart=RoundAngle;bRoundGrab=true;return true;}
+        for(const auto& B:Buttons)
+        {
+            const auto D=Point-B.P;
+            if(D.X<0||D.Y<0||D.X>=B.Size.X||D.Y>=B.Size.Y)continue;
+            if(B.Key==EKeys::F2&&B.Index>=0)IndexItem=B.Index;
+            else if(B.Key==EKeys::Escape)IndexKey(OwnerPC,B.Key);
+            break;
+        }
+        return true;
+    }
     const bool Desk=OwnerPC&&OwnerPC->AtFittingDesk()&&OwnerPC->Voyage()&&OwnerPC->Voyage()->DeskPack.Goal;
     auto* Session=OwnerPC&&(OwnerPC->Page==EFogPage::Inventory||OwnerPC->Page==EFogPage::Transfer||
         OwnerPC->Page==EFogPage::Service)?OwnerPC->Fog():nullptr;
@@ -84,7 +99,13 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
     if(auto* PC=Cast<ARidgeController>(PlayerOwner);PC&&
        (PC->Page==EFogPage::Inventory||PC->Page==EFogPage::Transfer||PC->AtFittingDesk()))
     {
-        if(Context)return PC->AtFittingDesk()?OpenLockerMenu(PC,Point):OpenItemMenu(PC,Point);
+        if(Context)
+        {
+            const bool Hit=PC->AtFittingDesk()?OpenLockerMenu(PC,Point):OpenItemMenu(PC,Point);
+            if(Hit&&ItemMenu.Open()&&(PC->IsInputKeyDown(EKeys::LeftAlt)||PC->IsInputKeyDown(EKeys::RightAlt)))
+                OpenIndex(PC,ItemMenu.Tile.Kind);
+            return Hit;
+        }
         if(ItemMenu.Open()&&ItemMenuClick(PC,Point))return true;
     }
     if(Context)return true;
@@ -294,7 +315,7 @@ void ARidgeHUD::DrawHUD()
     if(PendingDisplays.Num())FinishDisplays();
     if(!PC->bBag)LastSubject.Reset();
     if(PC->Page!=EFogPage::Loadout&&PC->Page!=EFogPage::Warehouse&&PC->Page!=EFogPage::Depot&&!PC->LiveKit()){FitCode=-3;LiveSpan=0;}
-    if(PC->Page!=EFogPage::Inventory||RoundSize.X<=0||!PC->bShowMouseCursor)bRoundGrab=false;
+    if((IndexItem>=0?!FogStore::IsBox(IndexItem):PC->Page!=EFogPage::Inventory)||RoundSize.X<=0||!PC->bShowMouseCursor)bRoundGrab=false;
     RoundSize=FVector2D::ZeroVector;
     Buttons.Reset();PocketSites.Reset();CellSide=QuickSide=QuickWidth=SafeSide=SearchSide=0;
     Scale=FMath::Max(.35f,FMath::Min(Canvas->SizeX/1366.f,Canvas->SizeY/768.f));

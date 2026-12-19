@@ -95,6 +95,7 @@ void ARidgeHUD::FogInventory(ARidgeController* PC,AFogRun* Run)
     PaperWindow(X,Y,1298,706,TEXT("搜取物资"),
         !Bin?FString(TEXT("超出范围")):Bin->FallenId>=0?FString(TEXT("行动员遗留装备")):
         Bin->bSupply?FString(TEXT("到站补给")):Bin->Serial>=Fog::FirstDrop?FString(TEXT("地面物资")):Fog::Site(Bin->Serial));
+    Box(C-148,Y+18,121,42,TEXT("F2  图鉴"),EKeys::F2);
     Glyph(Icon::Wallet,C+10,Y+29,23,Ash);
     Type(TEXT("物资估值"),C+41,Y+40,81,16,Paper);
     Type(Credit(W.Value()),C+122,Y+40,142,22,Ivory,Dial,1);

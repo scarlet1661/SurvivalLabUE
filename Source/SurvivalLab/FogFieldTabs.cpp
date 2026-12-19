@@ -19,16 +19,17 @@ void ARidgeHUD::KitTabs(ARidgeController* PC,float X,float Y)
     const bool Kit=PC->Page==EFogPage::Inventory;
     const bool Body=PC->Page==EFogPage::Health;
     const bool Orders=PC->Page==EFogPage::FieldOrders;
-    if(Kit)Box(X+500,Y+18,122,42,TEXT("E  配装"),EKeys::E);
-    if(!Orders)Box(X+631,Y+18,139,42,TEXT("L  防具"),EKeys::L);
-    Box(X+781,Y+18,148,42,TEXT("Tab  背包"),EKeys::Tab,Kit);
+    Box(X+490,Y+18,114,42,TEXT("F2  图鉴"),EKeys::F2);
+    if(Kit)Box(X+612,Y+18,106,42,TEXT("E  配装"),EKeys::E);
+    if(!Orders)Box(X+726,Y+18,108,42,TEXT("L  防具"),EKeys::L);
+    Box(X+842,Y+18,130,42,TEXT("Tab  背包"),EKeys::Tab,Kit);
     const auto* Run=PC->Fog();
     const auto* Patient=Run&&Run->bReady&&!Run->R().Runners.IsEmpty()?&Run->Player().Condition:nullptr;
     const bool Pending=Patient&&Patient->Obscured();
-    Box(X+939,Y+18,148,42,Pending&&!Body?TEXT("B  检查伤势"):TEXT("B  健康"),EKeys::B,Body);
+    Box(X+980,Y+18,151,42,Pending&&!Body?TEXT("B  检查伤势"):TEXT("B  健康"),EKeys::B,Body);
     if(Pending||(!Body&&Patient&&Patient->Sim.S.Bleeding()))
-        Panel(X+939,Y+58,148,2,Pending?FogStyle::Brass:FogStyle::Alert);
-    Box(X+1097,Y+18,177,42,TEXT("U  任务"),EKeys::U,Orders);
+        Panel(X+980,Y+58,151,2,Pending?FogStyle::Brass:FogStyle::Alert);
+    Box(X+1139,Y+18,135,42,TEXT("U  任务"),EKeys::U,Orders);
 }
 
 void ARidgeHUD::FieldOrders(ARidgeController* PC,AFogRun* Run)

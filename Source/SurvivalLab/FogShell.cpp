@@ -16,7 +16,13 @@ void ARidgeHUD::NavBar(ARidgeController* PC,float X,float Y,float W)
     Panel(0,Y+69,Width,1,Rule);
     Mark(X,Y+11,48,Brass);
     Type(TEXT("雾线撤离"),X+57,Y+26,125,24,Ivory,Heavy);
-    Type(TEXT("F O G L I N E"),X+58,Y+49,110,14,Brass,Dial);
+    if(PC->Page==EFogPage::Depot||PC->AtFittingDesk())
+    {
+        const bool Lit=Over(X+52,Y+35,126,31);
+        Type(TEXT("F2   物品图鉴"),X+58,Y+50,121,15,Lit?Ivory:Brass,Heavy);
+        Buttons.Add({{X+52,Y+35},{126,31},EKeys::F2});
+    }
+    else Type(TEXT("F O G L I N E"),X+58,Y+49,110,14,Brass,Dial);
     Panel(X+185,Y+19,1,32,Rule);
     struct FEntry {EFogPage Page;EFogGlyph Sign;const TCHAR* Name;const TCHAR* Shortcut;FKey Key;};
     const FEntry Links[]={

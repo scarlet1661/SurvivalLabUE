@@ -413,6 +413,13 @@ public:
     struct FHotspot{FVector2D P,Size; FKey Key; int32 Index=-1; bool bNav=false,bPin=false;};
     TArray<FHotspot> Buttons;
     FFogItemMenu ItemMenu;
+    int32 IndexItem=INDEX_NONE;
+    bool OpenIndex(ARidgeController* PC,int32 Kind=INDEX_NONE);
+    bool IndexKey(ARidgeController* PC,FKey Key);
+    void DrawIndex(ARidgeController* PC);
+#if !UE_BUILD_SHIPPING
+    bool AuditIndex(const ARidgeController* PC)const;
+#endif
     bool OpenItemMenu(ARidgeController* PC,FVector2D Point);
     bool OpenLockerMenu(ARidgeController* PC,FVector2D Point);
     void ChooseItemAction(ARidgeController* PC,int32 Row);

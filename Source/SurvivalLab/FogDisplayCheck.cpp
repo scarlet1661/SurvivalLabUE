@@ -727,6 +727,63 @@ void ARidgeController::DisplayBench()
     case 454:if(Click(EKeys::Tab))Advance();break;
     case 455:
         if(!Check(Page==EFogPage::Inventory&&!bItemInfo&&H->QuickWidth>0,TEXT("return from health to the bag")))return;
+        if(!Check(H->AuditIndex(this),TEXT("all physical ids resolve once, grouped into 78 useful records with sources, use and model")))return;
+        V->Sample.X=S.Elapsed;
+        if(Click(EKeys::F2))Advance(4551);break;
+    case 4551:
+        Frame(H->IndexItem==FogStore::Gear&&Page==EFogPage::Inventory&&H->CellSide==0&&LiveExpedition(),TEXT("ui-19-index-guns"));break;
+    case 4552:
+        if(Click(EKeys::F2,FogStore::Lenses))Advance();break;
+    case 4553:
+        Frame(H->IndexItem==FogStore::Lenses,TEXT("ui-19-index-parts"));break;
+    case 4554:
+        Press(EKeys::Five);Press(EKeys::Down);Advance();break;
+    case 4555:
+        Frame(H->IndexItem==FogStore::Supply(1,1,true),TEXT("ui-19-index-ammo"));break;
+    case 4556:
+    {
+        const auto A=Physical(H->RoundAt+H->RoundSize*.5);
+        V->Sample.Y=H->RoundAngle.X;
+        if(Check(H->RoundSize.X>0&&Drag(A,A+FVector2D(H->RoundSize.X*.25*H->Scale,0)),TEXT("drag 3D round inside the guide")))Advance(45561);
+        break;
+    }
+    case 45561:
+        if(!Check(!H->bRoundGrab&&FMath::Abs(FMath::FindDeltaAngleDegrees(V->Sample.Y,H->RoundAngle.X)-60.)<1.5,
+            TEXT("guide bullet rotates independently and releases capture")))return;
+        Press(EKeys::Two);Advance(4557);break;
+    case 4557:
+        Frame(H->IndexItem==0,TEXT("ui-19-index-raw"));break;
+    case 4558:
+        Press(EKeys::Three);Advance(45581);break;
+    case 45581:
+        if(!Check(H->IndexItem==FogStore::Echo,TEXT("mission items are separate from materials")))return;
+        Press(EKeys::Four);Advance(4559);break;
+    case 4559:
+        Frame(H->IndexItem==FogStore::CareBrace,TEXT("ui-19-index-medical"));break;
+    case 4560:
+        if(Click(EKeys::Escape))Advance();break;
+    case 4561:
+        if(!Check(Page==EFogPage::Inventory&&H->IndexItem<0&&H->QuickWidth>0&&S.Elapsed>V->Sample.X+.7&&
+            Bag->Pieces(ERidgeItem::Canteen)==1&&V->Ledger.Revision==0&&H->Board.Tiles==Me.Layout,
+            TEXT("guide returns to the same live bag without pausing, spending, equipping or revealing a container")))return;
+        Inject(EKeys::LeftAlt,true);Advance();break;
+    case 4562:
+    {
+        const auto* Bottle=H->Board.Tiles.FindByPredicate([](const FFogTile& Tile){return Tile.Kind==FogStore::Water;});
+        if(!Check(Bottle!=nullptr,TEXT("bottle still accessible after dismissing guide")))return;
+        const auto P=Satchel(Bottle->Cell+5);
+        if(!Check(ProbePointer(GetWorld(),P,EProbe::Down,P,EKeys::RightMouseButton)&&
+                  ProbePointer(GetWorld(),P,EProbe::Up,P,EKeys::RightMouseButton),TEXT("Alt right-click a specific item")))return;
+        Advance();break;
+    }
+    case 4563:
+        Inject(EKeys::LeftAlt,false);
+        if(!Check(H->IndexItem==FogStore::Water&&!H->ItemMenu.Open()&&Bag->Pieces(ERidgeItem::Canteen)==1,
+            TEXT("Alt right-click shows the exact design without using it")))return;
+        Press(EKeys::Escape);Advance();break;
+    case 4564:
+        if(!Check(Page==EFogPage::Inventory&&H->IndexItem<0&&bItemInfo&&Me.Layout.IsValidIndex(BagPick)&&
+            Me.Layout[BagPick].Kind==FogStore::Water&&H->Board.Tiles==Me.Layout,TEXT("guide returns with inspected item selected")))return;
         if(Click(EKeys::Tab))Advance(33);break;
     case 33:
         if(!Check(Page==EFogPage::Field&&!H->Buttons.ContainsByPredicate([](const auto& B){return B.Key==EKeys::P;}),TEXT("minimal field leaves P as a keyboard shortcut")))return;
