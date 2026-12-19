@@ -9,6 +9,10 @@
 #include "Engine/Font.h"
 #include "Fonts/SlateFontInfo.h"
 #include "Misc/Paths.h"
+#if WITH_EDITOR
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#endif
 
 namespace
 {
@@ -61,6 +65,22 @@ void ARidgeHUD::Type(const FString& Text,float X,float MidY,float W,float Size,F
     const FVector2D Extent=Line.GetTextSize(1.f);
     const double MaxPx=W*Scale;
     const double Fit=FMath::Min(1.,MaxPx/FMath::Max(Extent.X,1.));
+#if WITH_EDITOR
+    // Only the isolated UI checks opt in. Measure the real composed string,
+    // including suffixes, with the same font fallback that will draw it.
+    static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("RidgeTypeAudit"));
+    if(Audit&&(Fit<.90||Size*Fit<13.9))
+    {
+        static TSet<FString> Seen;
+        const FString Key=FString::Printf(TEXT("%.0f %.0f %.0f %s"),W,Size,Extent.X/Scale,*Text);
+        if(!Seen.Contains(Key))
+        {
+            Seen.Add(Key);
+            UE_LOG(LogTemp,Display,TEXT("RIDGE_TYPE %.1f %d %.0f %.0f %s"),
+                Size*Fit,int(Face),X,MidY,*Key);
+        }
+    }
+#endif
     Line.Scale=FVector2D(Fit,Fit);
     Line.Position=FVector2D(FMath::RoundToDouble(Left+X*Scale+(MaxPx-Extent.X*Fit)*Align),
         FMath::RoundToDouble(Top+MidY*Scale-Extent.Y*Fit*.5));
@@ -98,7 +118,8 @@ void ARidgeHUD::KeyTag(float X,float MidY,float W,const FString& Text,bool Brigh
     using namespace FogStyle;
     Panel(X,MidY-11,W,22,Bright?Brass:Opacity(Ash,.76f));
     if(!Bright)Panel(X+1,MidY-10,W-2,20,Carbon);
-    Type(Text,X+2,MidY,W-4,14,Bright?Dark:Ivory,Heavy,.5f);
+    const float Inset=Text.Len()>=4?1.f:2.f;
+    Type(Text,X+Inset,MidY,W-2*Inset,14,Bright?Dark:Ivory,Heavy,.5f);
 }
 
 void ARidgeHUD::Plate(float X,float Y,float W,float H,FLinearColor Tint,float Cut)

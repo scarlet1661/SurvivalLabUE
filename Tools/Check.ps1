@@ -24,6 +24,7 @@ param(
     [switch]$BladeView,
     [switch]$ShoulderView,
     [switch]$ImpactView,
+    [switch]$TypeAudit,
     [switch]$FileCache,
     [switch]$PreviousClips,
     [switch]$ReopenClips,
@@ -83,6 +84,7 @@ function Start-RidgeProcess([string]$Name,[string[]]$Extra,[bool]$Render=$false)
             ('-LocalDataCachePath="'+(Join-Path $logs 'AssetCache')+'"'))
     }
     if($ProofGroup){$paramsList+="-RidgeProofGroup=$ProofGroup"}
+    if($TypeAudit){$paramsList+='-RidgeTypeAudit'}
     if($Render){
         $paramsList+=@('-RenderOffscreen','-windowed',"-ResX=$Width","-ResY=$Height",'-ForceRes','-d3d11',
             '-ini:Engine:[DevOptions.Shaders]:NumUnusedShaderCompilingThreads=16,[DevOptions.Shaders]:PercentageUnusedShaderCompilingThreads=68')

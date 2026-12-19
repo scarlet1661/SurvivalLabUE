@@ -340,7 +340,7 @@ void ARidgeHUD::HealthSupply(ARidgeController* PC,AFogRun* Run,float R,float T)
         if(Hot||On)Wash(X,Y,62,73,Opacity(Brass,.04f),Opacity(Brass,Hot?.29f:.20f),true);
         if(On||Usable)Panel(X+1,Y+71,60,On?2:1,On?Amber:Moss);
         Model(FogStore::Model(K),X+5,Y+1,48);
-        Type(FogStore::Label(K),X+1,Y+59,60,12,On?Ivory:Usable?Paper:Ash,On?Heavy:Body,.5f);
+        Type(FogStore::Label(K),X-1,Y+59,64,14,On?Ivory:Usable?Paper:Ash,On?Heavy:Body,.5f);
         Type(LexToString(Count),X+43,Y+37,16,16,Count?Ivory:Warm,Dial,1);
         Buttons.Add({{X,Y},{62,73},EKeys::F10,K});
     }

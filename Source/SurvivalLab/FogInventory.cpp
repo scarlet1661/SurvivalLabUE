@@ -40,7 +40,7 @@ void ARidgeHUD::PrimaryCard(const FFogEquipment& Outfit,const FFogRunner* W,int3
         }
         const auto Readout=Ammo<0?FString(TEXT("无匣")):FString::Printf(TEXT("%d / %d"),FogStore::Rounds(Ammo),FogStore::ClipSize(Ammo));
         if(Small&&ShowLoad)Panel(X+D-59,Y+H-20,58,19,Veil);
-        if(ShowLoad)Type(Readout,X+D-84,Y+H-(Small?11:16),Small?78:73,Small?13:16,Ammo<0||!FogStore::Rounds(Ammo)?Warm:Paper,Body,1);
+        if(ShowLoad)Type(Readout,X+D-84,Y+H-(Small?11:16),Small?78:73,Small?14:16,Ammo<0||!FogStore::Rounds(Ammo)?Warm:Paper,Body,1);
     }
     else
     {
@@ -179,7 +179,7 @@ void ARidgeHUD::FogInventory(ARidgeController* PC,AFogRun* Run)
         const int End=FogStore::Endurance(Id);
         const auto Tip=Target?Rank?TEXT("更换"):TEXT("穿戴"):!Rank?TEXT("空槽"):
             Hot?I==FogStore::Safe?TEXT("锁定"):I==FogStore::Pack||Rank<0?TEXT("替换"):TEXT("卸下"):FogStore::Grade(Rank);
-        Type(Tip,U+140,D+17,41,13,Hot?Warm:Rank>0?Moss:Rank<0?Warm:Ash,Body,1);
+        Type(Tip,U+140,D+17,41,14,Hot?Warm:Rank>0?Moss:Rank<0?Warm:Ash,Body,1);
         if(End)Meter(U+40,D+31,139,2,float(End-Rig.Details[I].Wear)/End,Moss);
     }
     if(Rig.Rank[FogStore::OtherPrimary])Type(TEXT("单击切换    /    拖动换位"),B+196,T+271,187,14,Ash,Body,.5f);
@@ -384,14 +384,14 @@ void ARidgeHUD::DrawPockets(ARidgeController* PC,const FFogEquipment& Rig,float 
             Panel(A+2,B+2,QuickSide-4,2,Opacity(Steel,.58f));
         }
         if(Grid.At(I)<0&&(!Tall||Grid.At(I+Grid.Width)<0))
-            Type(Tall?TEXT("1×2"):TEXT("1×1"),A,B+D*.5f,QuickSide,Compact?12:14,Ash,Body,.5f);
+            Type(Tall?TEXT("1×2"):TEXT("1×1"),A,B+D*.5f,QuickSide,14,Ash,Body,.5f);
     }
     const float Cut=X+Deep*(QuickSide+Gap)+(Split-Gap)*.5f;
     if(Split>0)Panel(Cut,Y+2,1,QuickSide*2-4,Rule);
     if(!Compact&&Split>0)
     {
         const float Small=Cut+(Split+Gap)*.5f;
-        Type(TEXT("小袋"),Small,Y+QuickSide*1.5f+10,X+QuickWidth-Small,12,Ash,Body,.5f);
+        Type(TEXT("小袋"),Small,Y+QuickSide*1.5f+10,X+QuickWidth-Small,14,Ash,Body,.5f);
     }
     const int Hover=PocketCellAt(CursorPos);
     const int Anchor=Rig.PocketAnchor(Kind,Hover);
@@ -414,7 +414,7 @@ void ARidgeHUD::DrawPockets(ARidgeController* PC,const FFogEquipment& Rig,float 
             const int N=FogStore::Rounds(K);
             const float Badge=N>9?19:14;
             Panel(A+QuickSide-Badge,B+D-16,Badge,16,Veil);
-            Type(LexToString(N),A+QuickSide-Badge,B+D-8,Badge,13,N?Ivory:Warm,Dial,.5f);
+            Type(LexToString(N),A+QuickSide-Badge,B+D-8,Badge,14,N?Ivory:Warm,Dial,.5f);
         }
         Buttons.Add({{A,B},{QuickSide,D},EKeys::F7,I});
     }

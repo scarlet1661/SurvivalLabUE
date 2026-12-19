@@ -109,7 +109,7 @@ void ARidgeHUD::ReturnBook(ARidgeController* PC,AFogRun* Run)
             Model(FogStore::OutfitModel(I,Q,W.Worn.RifleStyle(),W.Worn.ViewStyle()),At+1,Y+601,54);
             Panel(At,Y+656,56,2,Tone);
             Type(!Paid?FogStore::Name(I):Q<0?TEXT("归还"):Kept?I==FogStore::Safe?TEXT("保留"):TEXT("入库"):TEXT("损失"),
-                At,Y+669,56,13,Tone,Body,.5f);
+                At,Y+669,56,14,Tone,Body,.5f);
         }
     }
     for(int I=0;I<FMath::Min(S.Events.Num(),ShowKit?2:4);++I)

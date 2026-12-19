@@ -282,7 +282,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
             const TCHAR* Labels[]={TEXT("盔"),TEXT("前"),TEXT("后")};
             for(int I=0;I<3;++I)
             {
-                Type(Labels[I],Edge+80+43*I,B+6,37,13,Ash,Body,.5f);
+                Type(Labels[I],Edge+80+43*I,B+6,37,14,Ash,Body,.5f);
                 Type(Worn[I]?LexToString(Values[I]):FString(TEXT("—")),Edge+80+43*I,B+22,37,15,!Worn[I]?Ash:Values[I]?Steel:Alert,Heavy,.5f);
             }
         }

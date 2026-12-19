@@ -241,7 +241,7 @@ void ARidgeHUD::DrawerUI(AFogCabin* Space)
             if(FogStore::IsMag(T.Kind)||FogStore::IsBox(T.Kind))
             {
                 Panel(B.X+B.W-23,B.Y+B.H-18,22,17,Carbon);
-                Type(LexToString(FogStore::Rounds(T.Kind)),B.X+B.W-23,B.Y+B.H-10,20,13,Ivory,Heavy,1);
+                Type(LexToString(FogStore::Rounds(T.Kind)),B.X+B.W-23,B.Y+B.H-10,20,14,Ivory,Heavy,1);
             }
         }
     };

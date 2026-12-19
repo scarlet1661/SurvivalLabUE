@@ -442,7 +442,7 @@ void ARidgeHUD::DrawTile(const FFogTile& T,int Cols,float X,float Y,float Side,b
     if(T.bTurned||(Gear&&FogStore::SlotOf(T.Kind)==FogStore::Primary))
         TileModel(FogService::CurrentModel(T.Kind,T.State),A+2,B+2,W-4,H-4,T.bTurned);
     else Model(FogService::CurrentModel(T.Kind,T.State),A+(W-D)*.5f,B+(H-D)*.5f-Shift,D);
-    const int SizePx=Side<41?12:14;
+    constexpr int SizePx=14;
     if(Gear&&FogStore::SlotOf(T.Kind)==FogStore::Primary&&T.State.Seated>=0&&W>=54&&H>=42)
     {
         const int N=FogStore::Rounds(T.State.Seated);
