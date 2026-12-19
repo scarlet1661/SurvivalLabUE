@@ -1574,14 +1574,19 @@ void ARidgeController::FieldKitBench()
         Run->ApplyCargo(W);
         if(!Test(W.Layout.ContainsByPredicate([](const auto& T){return T.Kind==CareGauze;})&&W.AvailableCare(CareGauze)==2,
             TEXT("two independent single-cell supplies in the practice pack")))return;
-        Tap(EKeys::B);Advance();break;
+        Inject(EKeys::Four,true);Advance(895);break;
     }
+    case 895:
+        if(Elapsed<.34f)return;
+        if(!Test(RemedyOpen()&&W.Condition.Obscured()&&!UGameplayStatics::IsGamePaused(this),
+            TEXT("wheel cannot inspect hidden wounds")))return;
+        Shot(TEXT("wheel-unexamined"));Tap(EKeys::B);Inject(EKeys::Four,false);Advance(64);break;
     case 64:
     {
         const auto Leg=Point(EKeys::F9,FFogBodyState::ShinL);
         if(W.Condition.Obscured()&&!bObserved)
         {
-            if(!Test(Leg.X<0&&FFogInjuryView::Local(Run).Edge(true)>0.f,
+            if(!Test(Leg.X<0&&FFogInjuryView::Local(Run).Edge(true)>0.f&&RemedyDown<0&&W.Activity==EFogActivity::None,
                 TEXT("inspection shows peripheral distress but no hidden site controls")))return;
             Shot(TEXT("inspecting"));bObserved=true;
         }
@@ -1693,7 +1698,57 @@ void ARidgeController::FieldKitBench()
     case 885:
         if(!Test(Page==EFogPage::Field&&!W.Condition.Obscured()&&!W.Condition.Sim.S.Bleeding(),
             TEXT("return to the field with known injuries and no active bleed")))return;
-        Shot(TEXT("field-treated"));Advance(79);break;
+        Shot(TEXT("field-treated"));Advance(886);break;
+    case 886:
+        KitPeak=W.AvailableCare(CareBrace);KitMin=W.Charge;
+        V->CheckClock=S.Elapsed;
+        Inject(EKeys::Four,true);Advance();break;
+    case 887:
+        if(Elapsed<.36f)return;
+        if(!Test(RemedyOpen()&&Page==EFogPage::Field&&!UGameplayStatics::IsGamePaused(this)&&
+            S.Elapsed-V->CheckClock>.25f&&RemedyItem==INDEX_NONE&&KitPeak==1&&W.Activity==EFogActivity::None,
+            TEXT("held first aid opens an unpaused chart without starting a treatment")))return;
+        ProbeOrigin=GetControlRotation().Vector();
+        InjectLook(85.f,0.f,3);Tap(EKeys::LeftMouseButton);Advance();break;
+    case 888:
+        if(Elapsed<.2f)return;
+        if(!Test(RemedyOpen()&&RemedyItem==CareBrace&&W.QuickCareSite(RemedyItem)==FFogBodyState::ArmR&&
+            W.Charge==int(KitMin)&&!bLiveTrigger&&FVector::Dist(GetControlRotation().Vector(),ProbeOrigin)<.002,
+            TEXT("wheel points right to brace without shooting or yawing the camera")))return;
+        Shot(TEXT("wheel-brace"));Tap(EKeys::MouseScrollDown);Advance();break;
+    case 889:
+        if(!Test(RemedyItem==CareFlush,TEXT("wheel scroll advances to the next carried item")))return;
+        Tap(EKeys::RightMouseButton);Inject(EKeys::Four,false);Advance();break;
+    case 890:
+        if(!Test(RemedyDown<0&&W.Activity==EFogActivity::None&&W.AvailableCare(CareBrace)==int(KitPeak)&&
+            !Ch->bClose&&Page==EFogPage::Field,TEXT("cancel and late release cost nothing and do not aim")))return;
+        Inject(EKeys::Four,true);Advance();break;
+    case 891:
+        if(Elapsed<.35f)return;
+        InjectLook(89.f,0.f,3);Advance();break;
+    case 892:
+        if(!Test(RemedyItem==CareBrace,TEXT("return to the same direction after cancel")))return;
+        Inject(EKeys::Four,false);Advance();break;
+    case 893:
+        if(!Test(W.Activity==EFogActivity::Mend&&W.DressingItem==CareBrace&&W.DressingSite==FFogBodyState::ArmR&&
+            W.AvailableCare(CareBrace)==int(KitPeak)&&RemedyDown<0.,TEXT("release uses the same site and reserves until the final frame")))return;
+        Advance();break;
+    case 894:
+        if(W.Activity!=EFogActivity::None&&Elapsed<8.f)return;
+        if(!Test(W.Activity==EFogActivity::None&&W.AvailableCare(CareBrace)==int(KitPeak)-1&&
+            W.Condition.Injuries[FFogBodyState::ArmR].Breaks==0,TEXT("selected brace consumed exactly once on the injured arm")))return;
+        Inject(EKeys::Four,true);Advance(896);break;
+    case 896:
+        if(Elapsed<.35f)return;
+        InjectLook(89.f,0.f,3);Advance();break;
+    case 897:
+        if(!Test(RemedyOpen()&&RemedyItem==CareBrace&&W.QuickCareSite(CareBrace)==INDEX_NONE,
+            TEXT("last brace leaves its empty wheel sector and has no eligible target")))return;
+        Inject(EKeys::Four,false);Advance();break;
+    case 898:
+        if(!Test(W.Activity==EFogActivity::None&&W.AvailableCare(CareBrace)==0&&RemedyDown<0,
+            TEXT("release on empty dose cannot substitute a different item")))return;
+        Advance(79);break;
     case 79:
         Tap(EKeys::Tab);Advance();break;
     case 80:

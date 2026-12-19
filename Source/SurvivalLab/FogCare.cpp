@@ -25,8 +25,21 @@ int32 FFogRunner::SuggestCare(int32 Site)const
     return INDEX_NONE;
 }
 
-int32 FFogRunner::QuickCareSite()const
+int32 FFogRunner::QuickCareSite(int32 Item)const
 {
+    // The wheel preview and the final application must choose the same limb.
+    if(Item>=0)
+    {
+        const int Priority=QuickCareSite();
+        if(CanUseCare(Item,Priority))return Priority;
+        int Match=INDEX_NONE,Highest=-1;
+        for(int I=0;I<FFogBodyState::Count;++I)
+        {
+            const int Rank=Condition.Danger(I);
+            if(Rank>Highest&&CanUseCare(Item,I)){Match=I;Highest=Rank;}
+        }
+        return Match;
+    }
     int Best=FFogBodyState::Thorax,Score=-1;
     for(int I=0;I<FFogBodyState::Count;++I)
     {
@@ -46,16 +59,7 @@ bool AFogRun::BeginCare(int32 Id,int32 Site,int32 Item,int32 Index,bool Pocket)
     if(!Ch||!Ch->Vitals||!W.IsActive())return false;
     if(W.Activity!=EFogActivity::None||Ch->Transit.IsBusy())
     {Notify(Id,TEXT("请先完成当前动作。"));return false;}
-    if(Site==INDEX_NONE)
-    {
-        Site=W.QuickCareSite();
-        if(Item>=0&&!W.CanUseCare(Item,Site))
-        {
-            int Score=-1;
-            for(int I=0;I<FFogBodyState::Count;++I)
-                if(W.CanUseCare(Item,I)&&W.Condition.Danger(I)>Score){Site=I;Score=W.Condition.Danger(I);}
-        }
-    }
+    if(Site==INDEX_NONE)Site=W.QuickCareSite(Item);
     if(Item==INDEX_NONE)Item=W.SuggestCare(Site);
     int Wound=INDEX_NONE;
     const int Use=W.Condition.Treatment(Item,Site,Wound);

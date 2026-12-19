@@ -48,7 +48,10 @@ bool ARidgeHUD::DrawFog(ARidgeController* PC,ARidgeCharacter* Ch)
     if(IndexItem>=0)DrawIndex(PC);
     else switch(PC->Page)
     {
-        case EFogPage::Field:FogField(PC,Run);break;
+        case EFogPage::Field:
+            if(PC->RemedyOpen()){FieldVitals(PC,Run);DrawRemedies(PC,Run);}
+            else FogField(PC,Run);
+            break;
         case EFogPage::Service:ServiceDesk(PC,Run);break;
         case EFogPage::Transfer:FogInventory(PC,Run);break;
         case EFogPage::Inventory:

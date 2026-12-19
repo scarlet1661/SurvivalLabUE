@@ -221,7 +221,7 @@ void ARidgeController::RegainFocus(){Bay->TrackFocus(true);MouseAccum=RemainingL
 void ARidgeController::SetCapture(bool On)
 {
     MouseAccum=RemainingLook=FVector2D::ZeroVector;CaptureTime=GetWorld()->GetTimeSeconds();
-    if(!On)bLiveTrigger=false;
+    if(!On){bLiveTrigger=false;EndRemedy(false);}
     bCaptured=On&&!bTesting&&!bMenu&&!bBag&&!bHelp&&Page==EFogPage::Field&&!bChangingWorld;
     if(!IsLocalController()||!GetWorld()->GetGameViewport())return;
     if(bTesting&&!(FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"))&&
@@ -281,6 +281,7 @@ void ARidgeController::ResetHeld()
     }
     if(auto* H=Cast<ARidgeHUD>(GetHUD()))H->CancelDrag();
     bFitDrag=false;
+    EndRemedy(false);
     bSprintLock=bTapSprint=bWDown=false;Forward=Side=0;LastW=-1;
     if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().Runners.IsEmpty())Run->Player().CountView.Stop();
     MouseAccum=RemainingLook=FVector2D::ZeroVector;Held.Reset();bMouseSpace=false;bLiveTrigger=false;
@@ -427,6 +428,7 @@ void ARidgeController::Key(FKey K)
 }
 void ARidgeController::KeyUp(FKey K)
 {
+    if(K==EKeys::Four&&RemedyDown>=0.){EndRemedy(true);return;}
     if((K==EKeys::J||K==EKeys::LeftMouseButton)&&!Held.Contains(K==EKeys::J?EKeys::LeftMouseButton:EKeys::J))bLiveTrigger=false;
     if(K==EKeys::V)if(auto* Run=Fog())Run->EndHaul();
     if(Quarters&&Quarters->Inside()&&Page==EFogPage::Field)
@@ -487,6 +489,7 @@ void ARidgeController::SyncFieldAim()
     if(!Ch)return;
     if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().Runners.IsEmpty()&&Run->Player().Activity==EFogActivity::Toss)
     {Ch->bSingleAim=Ch->bFreeLook=Ch->bClose=false;return;}
+    if(RemedyDown>=0.){Ch->bSingleAim=Ch->bFreeLook=Ch->bClose=false;return;}
     const bool Middle=Held.Contains(EKeys::MiddleMouseButton);
     const bool Focus=!Ch->HandlingKnife()&&!Ch->bRangeSafe&&Ch->GetCharacterMovement()->IsMovingOnGround()&&
         (Held.Contains(EKeys::RightMouseButton)||Held.Contains(EKeys::K));
@@ -518,7 +521,7 @@ void ARidgeController::ApplyAxes(float Dt)
         if(Held.Contains(EKeys::RightMouseButton)||Held.Contains(EKeys::K))SyncFieldAim();
         const int32 Horizontal=int32(Held.Contains(EKeys::Right))-int32(Held.Contains(EKeys::Left));
         const int32 Vertical=int32(Held.Contains(EKeys::Up))-int32(Held.Contains(EKeys::Down));
-        if(Horizontal||Vertical)
+        if(RemedyDown<0.&&(Horizontal||Vertical))
         {
             const float Rate=Ch->bClose?47.f:99.f;
             if(Ch->bFreeLook||Ch->bSingleAim)Ch->TurnHead(Horizontal*Rate*Dt,Vertical*Rate*.72f*Dt);
@@ -548,6 +551,12 @@ void ARidgeController::ApplyLook(float Dt)
 {
     auto* Ch=Runner();
     const FVector2D Counts=MouseAccum;
+    if(RemedyDown>=0.)
+    {
+        MouseAccum=RemainingLook=FVector2D::ZeroVector;
+        TrackRemedy(Counts);
+        return;
+    }
     MouseAccum=FVector2D::ZeroVector;
     if(!Ch||bBag||bHelp||bMenu||Page!=EFogPage::Field||bChangingWorld||!bCaptured||IsLookInputIgnored())
     {

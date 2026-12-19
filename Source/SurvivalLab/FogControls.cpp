@@ -308,6 +308,14 @@ bool ARidgeController::FogKey(FKey K)
     auto* V=Voyage();
     if(!V)return false;
     auto* Run=Fog();
+    if(RemedyDown>=0.)
+    {
+        if(K==EKeys::Escape||K==EKeys::RightMouseButton){EndRemedy(false);return true;}
+        if(K==EKeys::MouseScrollUp||K==EKeys::MouseScrollDown)
+            TrackRemedy(FVector2D::ZeroVector,K==EKeys::MouseScrollDown?1:-1);
+        if(K==EKeys::Tab||K==EKeys::B)EndRemedy(false);
+        else if(K!=EKeys::W&&K!=EKeys::A&&K!=EKeys::S&&K!=EKeys::D)return true;
+    }
     if(EditingKeys()&&K!=EKeys::LeftMouseButton)
     {
         if(K==EKeys::Escape||K==EKeys::K)KeyPanelAction(-1);
@@ -781,7 +789,17 @@ bool ARidgeController::FogKey(FKey K)
     }
     if(K==EKeys::Three){bLiveTrigger=false;Run->SelectPrimary(false);return true;}
     if(K==EKeys::H){Ch->ServerHand();return true;}
-    if(K==EKeys::Four){Run->Action(0,EFogActivity::Mend);return true;}
+    if(K==EKeys::Four)
+    {
+        if(Run->Player().Activity!=EFogActivity::None||Ch->Transit.IsBusy())
+        {Notice(TEXT("请先完成当前动作。"));return true;}
+        bLiveTrigger=false;
+        RemedyDown=GetWorld()->GetRealTimeSeconds();
+        RemedyItem=INDEX_NONE;
+        RemedyOffset=MouseAccum=RemainingLook=FVector2D::ZeroVector;
+        SyncFieldAim();
+        return true;
+    }
     if(K==EKeys::R){Run->Reload(Run->Player());return true;}
     if(K==EKeys::T){Run->BeginCare(0,INDEX_NONE,FogStore::Water);return true;}
     if(K==EKeys::X){Run->BreakAway(0);return true;}

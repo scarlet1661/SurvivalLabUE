@@ -155,6 +155,12 @@ public:
     int32 ReservePick=INDEX_NONE;
     int32 CareSite=1,CarePick=FogStore::Patch;
     void MarkCare(int32 Site);
+    double RemedyDown=-1.;
+    FVector2D RemedyOffset=FVector2D::ZeroVector;
+    int32 RemedyItem=INDEX_NONE;
+    bool RemedyOpen()const;
+    void TrackRemedy(FVector2D Counts,int32 Scroll=0);
+    void EndRemedy(bool Use);
     bool UseCare(int32 Site,int32 Item,int32 Index=INDEX_NONE,bool Pocket=false);
     bool OutfitKey(FKey K);
     int32 OutfitCount(int32 Kind)const;
@@ -546,6 +552,7 @@ public:
     void KitTabs(ARidgeController* PC,float X,float Y);
     void FieldKit(ARidgeController* PC,AFogRun* Run);
     void HealthView(ARidgeController* PC,AFogRun* Run,float X,float T);
+    void DrawRemedies(ARidgeController* PC,AFogRun* Run);
     void HealthSupply(ARidgeController* PC,AFogRun* Run,float R,float T);
     void RifleDesk(ARidgeController* PC);
     FFogTile LastRifle;

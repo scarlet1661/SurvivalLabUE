@@ -471,7 +471,7 @@ struct FFogRunner
     int32 AvailableCare(int32 K)const;
     bool CanUseCare(int32 K,int32 Site)const;
     int32 SuggestCare(int32 Site)const;
-    int32 QuickCareSite()const;
+    int32 QuickCareSite(int32 Item=INDEX_NONE)const;
     struct FCareChoice{int32 Site=INDEX_NONE,Item=INDEX_NONE;bool bUrgent=false;};
     FCareChoice ChooseCare(float Threshold,float Quiet,float Guard)const;
     int32 NeededAid()const;
