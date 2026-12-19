@@ -143,6 +143,7 @@ struct FRidgePose
     FVector Ankle[2]={FVector(0,-12.4,6.62),FVector(0,12.4,6.62)};
     float FootYaw[2]{};
     float FootPitch[2]{};
+    float BallPitch[2]{};
     UPROPERTY(BlueprintReadOnly) float Forward=1;
     UPROPERTY(BlueprintReadOnly) float Right=0;
     UPROPERTY(BlueprintReadOnly) float Crouch=0;
@@ -202,6 +203,7 @@ struct FRidgePose
     }
     static FVector MagazineHome(){return FVector(8.23,0,-1.75);}
     FVector MagazinePalm()const{return FVector(-6.4,-HandSide*3.7,-5.9);}
+    void GloveWeights(struct FRidgeGripWeights& Both)const;
     void PoseGloves(class USkeletalMeshComponent* Body)const;
     void PoseFace(class USkeletalMeshComponent* Body)const;
     // Driven by the timed game action, never by a second inventory or timer.

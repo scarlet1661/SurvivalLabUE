@@ -1,4 +1,4 @@
-"""UE 5.9: import the detachable wardrobe, leave the animation skeleton and maps intact."""
+"""UE 5.9: append the patrol joints to the shared hierarchy, leaving legacy meshes and maps intact."""
 from pathlib import Path
 import os,json
 import unreal as u
@@ -37,6 +37,8 @@ else:
 body_lods=[staging/f'SK_PatrolBase_LOD{i}.fbx' for i in (1,2)]
 if os.getenv('RIDGE_REIMPORT')=='1' or not lib.does_asset_exist(dest+'/SK_PatrolBase'):
     assert len(items[0].get('lods',[]))==2 and all(p.stat().st_size>45000 for p in body_lods), 'Rebuild PatrolBase with patrol06.py first'
+    angles=Path(__file__).resolve().parents[1]/'Source/SurvivalLab/RidgeDigitAngles.inl'
+    assert (staging/angles.name).read_text(encoding='utf-8')==angles.read_text(encoding='utf-8'), 'Copy the matching hand angles from this patrol06 export'
 for entry in items:
     name='SK_'+entry['name']
     source=staging/(name+'.fbx')
@@ -87,6 +89,7 @@ for entry in items:
         if importing:
             for level,path in enumerate(body_lods,1):
                 assert sk.import_lod(mesh,level,str(path.resolve()))==level,path
+            assert lib.save_loaded_asset(shared,True)
         assert sk.get_lod_count(mesh)==3
     elif sk.get_lod_count(mesh)<3 or importing:
         assert sk.regenerate_lod(mesh,3,False,False)

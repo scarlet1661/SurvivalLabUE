@@ -276,7 +276,7 @@ public:
         FVector World=FVector::ZeroVector;
         FVector Release=FVector::ZeroVector;
         FVector Offset=FVector::ZeroVector;
-        float Heading=0,FromYaw=0,Pitch=0,FromPitch=0;
+        float Heading=0,FromYaw=0,Pitch=0,FromPitch=0,Bend=0,FromBend=0;
         float Start=0,Duration=0,Progress=0,Duty=.6f,LastPhase=1;
         bool bPlanted=true,bWideStep=false;
     };

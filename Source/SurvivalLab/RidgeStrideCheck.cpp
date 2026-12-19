@@ -1,5 +1,7 @@
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
+#include "RidgeArticulation.h"
+#include "Rendering/SkeletalMeshRenderData.h"
 #include "RidgeSession.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -19,6 +21,10 @@ void ARidgeController::StrideBench()
     const auto Feet=Ch->FootPoint();
     const auto Vel=Ch->GetVelocity();
     const bool Draw=!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames"));
+    const bool Review=FParse::Param(FCommandLine::Get(),TEXT("RidgeGaitView"));
+    const bool Wide=Review&&FParse::Param(FCommandLine::Get(),TEXT("RidgeFullStride"));
+    const bool Cross=Review&&FParse::Param(FCommandLine::Get(),TEXT("RidgeCrossStride"));
+    const bool Boots=Cross&&FParse::Param(FCommandLine::Get(),TEXT("RidgeBootView"));
     auto* M=Ch->GetCharacterMovement();
     if(Stage==0)
     {
@@ -27,7 +33,7 @@ void ARidgeController::StrideBench()
         M->StopMovementImmediately();Ch->ResetCamera();SetControlRotation(FRotator::ZeroRotator);
         bAutoManageActiveCameraTarget=false;
         auto* Observe=GetWorld()->SpawnActor<ACameraActor>();
-        Observe->GetCameraComponent()->SetFieldOfView(66);
+        Observe->GetCameraComponent()->SetFieldOfView(Wide||Cross?89.f:Review?79.f:66.f);
         Observe->GetCameraComponent()->bConstrainAspectRatio=false;
         if(auto* Hud=GetHUD())Hud->bShowHUD=false;
         SetViewTarget(Observe);
@@ -38,14 +44,46 @@ void ARidgeController::StrideBench()
             if(Body->GetBoneIndex(Key)<0){Require(false,FString(TEXT("Expected bone "))+Key);EndBench();return;}
             for(auto Axis:{TEXT("_x"),TEXT("_y"),TEXT("_z")})StrideData+=FString(TEXT(","))+Key+Axis;
         }
+        if(Review)
+        {
+            const auto* Mesh=Body->GetSkeletalMeshAsset();
+            const auto& Ref=Mesh->GetRefSkeleton();
+            if(!RidgeArticulation::HasPatrolJoints(Ref)){Require(false,TEXT("missing patrol joints"));EndBench();return;}
+            const auto* Render=Mesh->GetResourceForRendering();
+            if(!Render||Render->LODRenderData.Num()!=3){Require(false,TEXT("missing patrol body detail levels"));EndBench();return;}
+            for(int L=0;L<3;++L)
+            {
+                const auto& LOD=Render->LODRenderData[L];
+                int Count=0;
+                for(int J=0;J<Ref.GetNum();++J)
+                {
+                    const auto Name=Ref.GetBoneName(J).ToString();
+                    if(!Name.StartsWith(TEXT("Ball_"))&&!Name.Contains(TEXT("Twist_"))&&
+                        !Name.StartsWith(TEXT("Thumb_"))&&!Name.StartsWith(TEXT("Index_"))&&
+                        !Name.StartsWith(TEXT("Middle_"))&&!Name.StartsWith(TEXT("Ring_"))&&!Name.StartsWith(TEXT("Little_")))continue;
+                    if(LOD.RenderSections.ContainsByPredicate([J](const auto& S){return S.BoneMap.Contains(J);}))++Count;
+                }
+                Require(Count==36,FString::Printf(TEXT("LOD %d maps %d of 36 articulated joints into the skin"),L,Count));
+            }
+            StrideData+=TEXT(",rollL,rollR,heelL,heelR,ballL,ballR,toeL,toeR,bendL,bendR,indexL,indexR,pinkyL,pinkyR,wristL,wristR,cuffL,cuffR,outerL,outerR,meshL,meshR");
+        }
         StrideData+=TEXT("\n");
         Advance();return;
     }
     FVector Look=Feet+FVector(0,0,94);
+    if(Cross)
+    {
+        Look.Z-=Ch->Pose.Crouch*20+Ch->Pose.Prone*29;
+        Look.X-=Ch->Pose.Prone*35.;
+        if(Boots)Look=Feet+FVector(-7.-95.*Ch->Pose.Prone,0.,19.);
+    }
     const auto Cam=GetViewTarget();
     if(Cam&&Cam!=Ch)
     {
-        const auto Here=Look+(Stage<3?FVector(276,187,18):Stage<5?FVector(-276,187,18):Stage<12?FVector(95,-356,26):FVector(-111,-320,39));
+        const auto Here=Look+(Boots?FVector(-76,-46,49):Cross?(Stage<4?FVector(215,13,1):Stage<6?FVector(30,-202,1):FVector(39,-216,43)):
+            Wide?(Stage<3?FVector(0,202,-2):Stage<4?FVector(180,101,1):FVector(-161,132,1)):
+            Review?(Stage<3?FVector(28,188,3):Stage<4?FVector(122,147,6):FVector(-79,172,6)):
+            Stage<3?FVector(276,187,18):Stage<5?FVector(-276,187,18):Stage<12?FVector(95,-356,26):FVector(-111,-320,39));
         Cam->SetActorLocationAndRotation(Here,(Look-Here).Rotation());
     }
     StrideData+=FString::Printf(TEXT("%.5f,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.6f,%d,%d,%d,%d"),
@@ -56,6 +94,70 @@ void ARidgeController::StrideBench()
         const FVector Point=Body->GetSocketLocation(FName(Key));
         StrideData+=FString::Printf(TEXT(",%.4f,%.4f,%.4f"),Point.X,Point.Y,Point.Z);
     }
+    if(Review)
+    {
+        double Contact[22]{};
+        Contact[20]=Contact[21]=100.;
+#if WITH_EDITOR
+        {
+            // Independent sole and collar check. Measure the actual deformed
+            // boot vertices, including the sides of the upper, on flat ground.
+            const auto& Data=Body->GetSkeletalMeshAsset()->GetResourceForRendering()->LODRenderData[0];
+            const auto* Weights=Body->GetSkinWeightBuffer(0);
+            const auto& Positions=Data.StaticVertexBuffers.PositionVertexBuffer;
+            if(Weights&&Weights->GetNeedsCPUAccess()&&Positions.GetAllowCPUAccess())
+            {
+                TArray<FMatrix44f> Matrices;
+                TArray<FVector3f> Skin;
+                Body->GetCurrentRefToLocalMatrices(Matrices,0);
+                USkinnedMeshComponent::ComputeSkinnedPositions(Body,Skin,Matrices,Data,*Weights);
+                const auto& Transform=Body->GetComponentTransform();
+                for(int J=0;J<Skin.Num();++J)
+                {
+                    const auto Bind=Positions.VertexPosition(J);
+                    if(Bind.Z>18.f)continue;
+                    auto& Height=Contact[Bind.Y>0.f?21:20];
+                    Height=FMath::Min(Height,Transform.TransformPosition(FVector(Skin[J])).Z-Feet.Z);
+                }
+            }
+        }
+#endif
+        for(int I=0;I<2;++I)
+        {
+            const FName Name(I?TEXT("Foot_R"):TEXT("Foot_L"));
+            const auto Actual=Body->GetSocketTransform(Name);
+            const auto Frame=Body->GetBoneTransform(Body->GetBoneIndex(Name),FTransform::Identity);
+            const auto& Ref=Body->GetSkeletalMeshAsset()->GetRefSkeleton();
+            auto Bind=Ref.GetRefBonePose()[Body->GetBoneIndex(Name)];
+            for(int J=Ref.GetParentIndex(Body->GetBoneIndex(Name));J>=0;J=Ref.GetParentIndex(J))Bind*=Ref.GetRefBonePose()[J];
+            const auto Axis=(Frame.GetRotation()*Bind.GetRotation().Inverse()).GetForwardVector();
+            Contact[I]=Axis.Rotation().Pitch;
+            const auto Shin=Body->GetSocketLocation(I?TEXT("Shin_R"):TEXT("Shin_L"));
+            const FQuat Shoe=Actual.GetRotation()*Bind.GetRotation().Inverse();
+            Contact[I+16]=FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(
+                (Shin-Actual.GetLocation()).GetSafeNormal()|Shoe.GetUpVector(),-1.,1.)));
+            Contact[I+18]=(I?1.:-1.)*Axis.Y;
+            const auto Skin=[&](double X){return Actual.TransformPosition(Bind.InverseTransformPosition(FVector(X,Bind.GetLocation().Y,0))).Z-Feet.Z;};
+            Contact[I+2]=Skin(-6.);Contact[I+4]=Skin(12.);
+            const FName Ball(I?TEXT("Ball_R"):TEXT("Ball_L"));
+            auto Angle=[&](FName Joint)
+            {
+                const int B=Body->GetBoneIndex(Joint);
+                const auto Relative=Body->GetBoneTransform(B,FTransform::Identity).GetRelativeTransform(
+                    Body->GetBoneTransform(Ref.GetParentIndex(B),FTransform::Identity));
+                return FMath::RadiansToDegrees(Relative.GetRotation().AngularDistance(Ref.GetRefBonePose()[B].GetRotation()));
+            };
+            Contact[I+8]=Angle(Ball);
+            Contact[I+10]=Angle(I?TEXT("Index_02_R"):TEXT("Index_02_L"));
+            Contact[I+12]=Angle(I?TEXT("Little_02_R"):TEXT("Little_02_L"));
+            Contact[I+14]=Angle(I?TEXT("LowerTwist_R"):TEXT("LowerTwist_L"));
+            {
+                auto Base=Ref.GetRefBonePose()[Body->GetBoneIndex(Ball)]*Bind;
+                Contact[I+6]=Body->GetSocketTransform(Ball).TransformPosition(Base.InverseTransformPosition(FVector(19.,Bind.GetLocation().Y,0))).Z-Feet.Z;
+            }
+        }
+        for(double V:Contact)StrideData+=FString::Printf(TEXT(",%.4f"),V);
+    }
     StrideData+=TEXT("\n");
     auto Shot=[&](int When,int Index,float At)
     {
@@ -63,14 +165,97 @@ void ARidgeController::StrideBench()
         Subtest=Index;
         if(Draw)TakeFrame(FString::Printf(TEXT("motion-%02d"),Index));
     };
-    Shot(1,1,.3f);Shot(2,2,.51f);Shot(2,3,1.32f);Shot(2,4,1.41f);
-    Shot(3,5,.8f);Shot(3,6,.88f);Shot(3,7,.96f);Shot(3,8,1.04f);
-    Shot(4,9,.34f);Shot(5,10,.34f);Shot(7,11,.4f);Shot(8,12,.4f);
-    Shot(10,13,.31f);Shot(10,14,.84f);Shot(12,15,.47f);
-    Shot(12,16,.81f);Shot(12,17,1.11f);Shot(12,18,1.40f);
+    if(!Review)
+    {
+        Shot(1,1,.3f);Shot(2,2,.51f);Shot(2,3,1.32f);Shot(2,4,1.41f);
+        Shot(3,5,.8f);Shot(3,6,.88f);Shot(3,7,.96f);Shot(3,8,1.04f);
+        Shot(4,9,.34f);Shot(5,10,.34f);Shot(7,11,.4f);Shot(8,12,.4f);
+        Shot(10,13,.31f);Shot(10,14,.84f);Shot(12,15,.47f);
+        Shot(12,16,.81f);Shot(12,17,1.11f);Shot(12,18,1.40f);
+    }
     auto Down=[&](FKey Key){Inject(Key,true);};
     auto Up=[&](FKey Key){Inject(Key,false);};
     auto Tap=[&](FKey Key){Down(Key);Up(Key);};
+    if(Cross&&Stage<50)
+    {
+        if(Draw)TakeFrame(FString::Printf(TEXT("cross-%04d"),Subtest++));
+        switch(Stage)
+        {
+        case 1:if(Elapsed>=.65f){Down(EKeys::LeftControl);Down(EKeys::A);Advance();}break;
+        case 2:if(Elapsed>=1.37f)
+        {
+            Require(Vel.Y<-85,TEXT("left stride at walking speed"));
+            Up(EKeys::A);Down(EKeys::D);Advance();
+        }break;
+        case 3:if(Elapsed>=1.52f)
+        {
+            Require(Vel.Y>85,TEXT("reversed lateral footing"));
+            Up(EKeys::D);Down(EKeys::S);Advance();
+        }break;
+        case 4:if(Elapsed>=1.19f)
+        {
+            Require(Vel.X<-85,TEXT("back pedal"));
+            Up(EKeys::S);Up(EKeys::LeftControl);Tap(EKeys::LeftShift);Down(EKeys::W);Advance();
+        }break;
+        case 5:if(Elapsed>=1.53f)
+        {
+            Require(Vel.X>85&&Ch->Stance==ERidgeStance::Low,TEXT("step forward in low stance"));
+            Up(EKeys::W);Tap(EKeys::Z);Advance();
+        }break;
+        case 6:if(Elapsed>=1.03f)
+        {
+            Require(Ch->Pose.Prone>.98f,TEXT("descend from crouch"));
+            Down(EKeys::W);Advance();
+        }break;
+        case 7:if(Elapsed>=1.42f)
+        {
+            Require(Vel.X>30&&Ch->Stance==ERidgeStance::Prone,TEXT("prone locomotion"));
+            Up(EKeys::W);Tap(EKeys::LeftShift);Advance();
+        }break;
+        case 8:if(Elapsed>=1.05f)
+        {
+            Require(Ch->Stance==ERidgeStance::Low,TEXT("rise to low stance"));
+            Tap(EKeys::LeftShift);Advance();
+        }break;
+        case 9:if(Elapsed>=.86f)
+        {
+            Require(Ch->Stance==ERidgeStance::Standing&&Vel.Size2D()<1,TEXT("return to planted standing"));
+            Advance(50);
+        }break;
+        default:break;
+        }
+        return;
+    }
+    if(Review&&Stage<50)
+    {
+        if(Draw)TakeFrame(FString::Printf(TEXT("gait-%04d"),Subtest++));
+        switch(Stage)
+        {
+        case 1:if(Elapsed>=.47f){Down(EKeys::LeftControl);Down(EKeys::W);Advance();}break;
+        case 2:if(Elapsed>=2.62f)
+        {
+            Require(Ch->bWalk&&FMath::Abs(Vel.X-150.)<4.,TEXT("walk review at control speed"));
+            Up(EKeys::LeftControl);Advance();
+        }break;
+        case 3:if(Elapsed>=1.75f)
+        {
+            Require(FMath::Abs(Vel.X-300.)<6.,TEXT("jog review at standard speed"));
+            Tap(EKeys::CapsLock);Advance();
+        }break;
+        case 4:if(Elapsed>=1.36f)
+        {
+            Require(Ch->Sprinting()&&Vel.X>535,TEXT("sprint review at full speed"));
+            Up(EKeys::W);Tap(EKeys::CapsLock);Advance();
+        }break;
+        case 5:if(Elapsed>=1.05f)
+        {
+            Require(Vel.Size2D()<1&&M->IsMovingOnGround(),TEXT("review reaches planted idle"));
+            Advance(50);
+        }break;
+        default:break;
+        }
+        return;
+    }
     if(Stage>=20&&Stage<50)
     {
         const int Trial=(Stage-20)/3;

@@ -1,0 +1,205 @@
+#include "RidgeGait.h"
+#include "RidgeTypes.h"
+
+namespace RidgeGait
+{
+    namespace
+    {
+        constexpr int Samples=24;
+        #include "RidgeGaitSamples.inl"
+        constexpr float Ankle=6.62f;
+        float Smooth(float V){V=FMath::Clamp(V,0.f,1.f);return V*V*(3-2*V);}
+
+        // Periodic cubic interpolation, performed on the motion descriptors
+        // only. Planted world-space anchors are never interpolated.
+        FMeasures Curve(const FMeasures (&Rows)[Samples],int I,float T)
+        {
+            const auto& A=Rows[(I+Samples-1)%Samples];
+            const auto& B=Rows[I];
+            const auto& C=Rows[(I+1)%Samples];
+            const auto& D=Rows[(I+2)%Samples];
+            auto At=[&](float FMeasures::* Member)
+            {
+                const float X=B.*Member,Y=C.*Member;
+                return FMath::CubicInterp(X,.5f*(Y-A.*Member),Y,.5f*(D.*Member-X),T);
+            };
+            return {At(&FMeasures::Sway),At(&FMeasures::Height),At(&FMeasures::PelvisYaw),At(&FMeasures::HipBank),
+                At(&FMeasures::ShoulderYaw),At(&FMeasures::ChestPitch),At(&FMeasures::Arm),At(&FMeasures::Forearm),
+                At(&FMeasures::ElbowWide),At(&FMeasures::WristWide),At(&FMeasures::Bend),At(&FMeasures::Recovery),At(&FMeasures::Swing)};
+        }
+        FMeasures Mix(const FMeasures& A,const FMeasures& B,float K)
+        {
+            auto At=[&](float FMeasures::* M){return FMath::Lerp(A.*M,B.*M,K);};
+            return {At(&FMeasures::Sway),At(&FMeasures::Height),At(&FMeasures::PelvisYaw),At(&FMeasures::HipBank),
+                At(&FMeasures::ShoulderYaw),At(&FMeasures::ChestPitch),At(&FMeasures::Arm),At(&FMeasures::Forearm),
+                At(&FMeasures::ElbowWide),At(&FMeasures::WristWide),At(&FMeasures::Bend),At(&FMeasures::Recovery),At(&FMeasures::Swing)};
+        }
+
+        float ContactPoint(const FRidgePose& P,float Duty)
+        {
+            return Duty*(.413f+.008f*P.Run+.011f*P.Pace);
+        }
+    }
+
+    FMeasures Sample(float Phase,float Run,float Pace)
+    {
+        const float Frame=(Phase-FMath::FloorToFloat(Phase))*Samples;
+        const int I=FMath::Min(Samples-1,FMath::FloorToInt(Frame));
+        const float T=Frame-I;
+        if(Run<=.001f)return Curve(Walk,I,T);
+        if(Pace>=.999f)return Curve(Dash,I,T);
+        auto Mid=Curve(Jog,I,T);
+        if(Run<.999f)Mid=Mix(Curve(Walk,I,T),Mid,Run);
+        if(Pace>.001f)Mid=Mix(Mid,Curve(Dash,I,T),Pace);
+        return Mid;
+    }
+
+    float StrideLength(const FRidgePose& P,float Speed,float Low)
+    {
+        // At the three control speeds: 122, 155 and 206 steps/min.
+        const float Length=FMath::Lerp(148.f,232.f,P.Run)+88.f*P.Pace;
+        const float Along=FMath::Lerp(Length,91.f,Low);
+        // The lateral cycle is a lead step followed by a closing step.
+        // At walking speed a full fore/aft stride would carry the hips
+        // beyond the supporting boot before it could get out of the way.
+        const float Shuffle=FMath::Lerp(86.f+39.f*P.Run+18.f*P.Pace,74.f,Low);
+        return FMath::Lerp(Along,Shuffle,Smooth(FMath::Abs(P.Right)))*
+            FMath::Clamp(.24f+.76f*Speed/150.f,.3f,1.f)*
+            (1.f-.16f*FMath::Max(-P.Forward,0.f));
+    }
+
+    float Stance(const FRidgePose& P,float Low)
+    {
+        const float Along=FMath::Lerp(.551f-.254f*P.Run-.073f*P.Pace,.624f,Low);
+        return FMath::Lerp(Along,.421f-.17f*P.Run-.056f*P.Pace+.022f*Low,Smooth(FMath::Abs(P.Right)));
+    }
+
+    FVector Path(const FRidgePose& P,float Side,float Length,float Low,float Phase,float Duty,float T)
+    {
+        const float Sine=FMath::Max(0.f,FMath::Sin(PI*T));
+        const float Swing=FMath::Pow(Sine,1.22f);
+        const float Forward=Smooth(P.Forward)*(1.f-.85f*Low);
+        float Progress=Smooth(T*1.085f);
+        float Height=Swing*(10.f+13.f*P.Run+12.f*P.Pace)*(1.f-.58f*Low)*(1.f+.35f*FMath::Cos(PI*T));
+        if(T>0.f&&Forward>.001f)
+        {
+            const auto M=Sample(Phase,P.Run,P.Pace);
+            // Preserve forward speed through contact. During recovery the
+            // heel folds towards the seat before the shin swings forward.
+            const float U=FMath::Clamp(Phase+.01f*M.Swing-ContactPoint(P,Duty),0.f,1.f);
+            const float Mid=Smooth(T/.21f)*Smooth((1.f-T)/.18f);
+            Progress=FMath::Lerp(Progress,U,Forward*Mid);
+            Height=FMath::Lerp(Height,FMath::Max(0.f,M.Recovery-.6f)*Smooth(T/.116f)*Smooth((1.f-T)/.19f),Forward);
+        }
+        const float Lead=FMath::Lerp(Duty,P.Support,Smooth((T-.16f)/.64f));
+        const float Along=Length*(ContactPoint(P,Lead)-Phase+Progress);
+        // Land the leading boot outside the travel of the pelvis during
+        // support. Close the trailing foot to the near edge, never across
+        // the planted one. During recovery, match ground speed at both ends.
+        const float SideStep=FMath::Abs(P.Right);
+        const float Across=Length*(Smooth(T)-Phase+Lead*.5f);
+        const float Width=12.4f+Low*1.1f-(4.8f+2.3f*P.Run+.9f*P.Pace)*Forward+Swing*1.18f;
+        const float Lane=FMath::Lerp(Width,11.8f+Low+.5f*Length*Lead*SideStep,Smooth(SideStep));
+        FVector Local(P.Forward*Along+Side*Low*4.,Side*Lane+P.Right*Across,Ankle+Height*(1.f-.39f*SideStep));
+        Local.Y=Side*FMath::Max(4.,Side*Local.Y);
+        return Local;
+    }
+
+    // Tread points in the 06 bind pose, relative to the ankle in cm.
+    static const FVector HeelPoint(-7.06,0.,-6.6),BallJoint(11.8,0.,2.35-6.6);
+    double Clearance(float Pitch,float Bend)
+    {
+        const auto Shoe=FRotator(Pitch,0,0).Quaternion();
+        const auto Forefoot=FRotator(Pitch+Bend,0,0).Quaternion();
+        const double H=Shoe.RotateVector(HeelPoint).Z;
+        const double Joint=Shoe.RotateVector(BallJoint).Z;
+        const double Tip=Joint+Forefoot.RotateVector(FVector(7.2,0,-2.35)).Z;
+        const double Pad=Joint+Forefoot.RotateVector(FVector(0,0,-2.35)).Z;
+        return .02-FMath::Min3(H,Pad,Tip);
+    }
+
+    // Profile of the 06 boot in ankle space. During a crawl the sole
+    // rests on an edge. Length-only clearance would miss its width.
+    double BootSupport(const FQuat& Shoe)
+    {
+        const FVector Vertical=Shoe.UnrotateVector(FVector::UpVector);
+        static constexpr double Section[][4]={
+            // Fore/aft, half-width, lower and upper surface in cm.
+            {-7.1,1.5,-4.9,-2.1}, {-5.7,4.4,-5.7, .7}, {-1.,5.2,-5.7, .9},
+            { 5.3,5.1,-5.7, .6}, {11.8,4.9,-5.4, .1}, {15.4,3.7,-4.9,-.5},
+            {17.2,2.1,-4.3,-1.5}, {19.,0.,-6.6,-6.6}
+        };
+        double Depth=0.;
+        for(const auto& Slice:Section)
+            Depth=FMath::Max(Depth,-Slice[0]*Vertical.X+Slice[1]*FMath::Abs(Vertical.Y)-
+                (Vertical.Z>0.?Slice[2]:Slice[3])*Vertical.Z);
+        return Depth+.32;
+    }
+
+    // Rotate about the planted rear tread, then the ball, not the ankle.
+    // The moving ankle is only a pose target. Ground anchors, movement,
+    // step audio and collision still use the unrolled world point.
+    void Roll(FRidgePose& P,int I,float Phase,float Duty,float Low,float Blend)
+    {
+        P.BallPitch[I]=0;
+        if(Blend<=.001f)return;
+        const float T=FMath::Max(0.f,(Phase-Duty)/(1.f-Duty));
+        const float Q=FMath::Clamp(Phase/FMath::Max(.01f,Duty),0.f,1.f);
+        const float Advance=Smooth(P.Forward);
+        const float Heel=(14.f-P.Run*7.f)*(1.f-Smooth(Q/.22f));
+        const float Push=(34.f-6.f*P.Run)*Smooth((Q-.58f)/.42f);
+        const float Fold=Smooth(T/.193f);
+        const float Touch=Smooth((T-.79f)/.21f);
+        const float Moving=FMath::Lerp(-34.f+6.f*P.Run,FMath::Clamp(Sample(Phase,P.Run,P.Pace).Bend*.77f,-63.f,18.f),Fold);
+        const float ForwardPitch=T>0.f?FMath::Lerp(Moving,14.f-P.Run*7.f,Touch):Heel-Push;
+        const float Other=-9.f*FMath::Sin(T*PI*2.f)*FMath::Sin(T*PI);
+        const float Flex=FMath::Lerp(Other,ForwardPitch,Advance)*Blend*(1-.65f*Low);
+        const float Ball=FMath::Clamp(-Flex,0.f,37.f)*(1.f-Fold+Touch);
+        const float Ground=(1.f-Fold)+Touch;
+        // The 06 shoe bends 2.35 cm above the tread, not at floor height.
+        // Both parts share the ball pivot, including during toe release.
+        const FVector Pivot=Flex>0.f?HeelPoint:BallJoint;
+        const auto Pitch=FRotator(Flex,0,0).Quaternion();
+        const FVector Change=Pivot-Pitch.RotateVector(Pivot);
+        auto& Point=P.Ankle[I];
+        Point+=FRotator(0.,P.FootYaw[I],0.).RotateVector(Change)*Ground;
+        if(T>0.f)Point.Z=FMath::Max(Point.Z,Clearance(Flex,Ball));
+        P.FootPitch[I]=Flex;
+        P.BallPitch[I]=Ball;
+    }
+
+    void FlexCrouch(FRidgePose& P,int I,float Low)
+    {
+        // A deep crouch lifts the heel while the forefoot stays on its
+        // contact. Apply this only to the pose, after the stride recorder,
+        // so rising or stopping cannot accumulate a second heel offset.
+        if(Low<.001f)return;
+        auto& At=P.Ankle[I];
+        const float Trail=Smooth((15.f-float(At.X))/40.f);
+        const float Before=P.FootPitch[I];
+        const float Pitch=FMath::Lerp(Before,FMath::Min(Before,-13.f-37.f*Trail),Low);
+        if(Pitch>=Before)return;
+        const float Bend=FMath::Clamp(P.BallPitch[I]+Before-Pitch,0.f,47.f);
+        const double Rise=Clearance(Pitch,Bend)-Clearance(Before,P.BallPitch[I]);
+        const auto Pivot=[&](float Angle){return FRotator(Angle,0,0).RotateVector(BallJoint);};
+        const auto Offset=FRotator(0.,P.FootYaw[I]+(I?8.5:-8.5),0.).RotateVector(Pivot(Before)-Pivot(Pitch));
+        At+=FVector(Offset.X,Offset.Y,Rise);
+        P.FootPitch[I]=Pitch;
+        P.BallPitch[I]=Bend;
+    }
+
+    void WalkDeck(FRidgePose& P,double Distance,float Length)
+    {
+        P.Stride=1.f;
+        P.Phase=FMath::Frac(float(Distance/Length));
+        P.Support=Stance(P,0.f);
+        for(int I=0;I<2;++I)
+        {
+            const float Phase=FMath::Frac(P.Phase+(I?0.f:.5f));
+            const float T=FMath::Max(0.f,(Phase-P.Support)/(1.f-P.Support));
+            P.Ankle[I]=Path(P,I?1.f:-1.f,Length,0.f,Phase,P.Support,T);
+            P.FootYaw[I]=0.f;P.FootPitch[I]=0.f;
+            Roll(P,I,Phase,P.Support,0.f,1.f);
+        }
+    }
+}

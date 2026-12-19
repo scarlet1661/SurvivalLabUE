@@ -9,7 +9,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent/'Trail'))
 from trail_fit import *
 import trail_head,trail_jacket,trail_legs,trail_harness,trail_pack,trail_surface
 
-import field_grip
+import field_grip, articulation
 import trail_layers as layers
 from trail_layers import batch
 layers_by_name={}
@@ -28,6 +28,7 @@ trail_head.make()
 head_parts=len(objects)
 trail_jacket.make(field_grip)
 trail_legs.make()
+articulation.finish()
 
 layers_by_name['PatrolBase']=list(objects)
 def make_vest(tier):
@@ -118,12 +119,13 @@ def export(key,pieces,level=0,head_count=0):
             for side in ('L','R'):
                 channel=pose+'_'+side
                 shape=keys[channel]
-                edits=[a.co for a,b in zip(keys['Basis'].data,shape.data) if (a.co-b.co).length>.05]
+                edits=articulation.index_arc_edits(out,side) if pose=='IndexArc' else [
+                    a.co for a,b in zip(keys['Basis'].data,shape.data) if (a.co-b.co).length>.05]
                 assert lo<len(edits)<hi and shape.value==0,(channel,len(edits),shape.value)
                 assert all((v.y>0)==(side=='L') for v in edits),channel
                 print('GLOVE',channel,len(edits),flush=True)
     rig.select_set(True)
-    assert len(rig.data.bones)==29 and all(abs(sum(i.weight for i in v.groups)-1)<.00025 for v in out.data.vertices)
+    assert len(rig.data.bones)==65 and all(abs(sum(i.weight for i in v.groups)-1)<.00025 for v in out.data.vertices)
     assert bpy.ops.export_scene.fbx(filepath=str(dest/(out.name+'.fbx')),object_types={'ARMATURE','MESH'},
         add_leaf_bones=False,primary_bone_axis='Y',secondary_bone_axis='X',**opts)=={'FINISHED'}
     record={'name':key,'vertices':len(out.data.vertices),'faces':len(out.data.polygons),

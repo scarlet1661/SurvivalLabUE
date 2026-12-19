@@ -35,7 +35,18 @@ def shirt():
         f=.87+.11*cos(t*6-.34*z)+.075*sin(3*t+.85*z)
         f-=.2*gauss((z-104)/2)-.09*gauss((z-96)/1.8)
         return lum(sage,f)
-    tube('Bloused jacket',trunk,coat,seq(94.88,145,59),54,sage,tint=tint)
+    # SL-SKIN-35: the shell turns in at the hem and a dark facing runs up inside, so no flat disc closes the hem: in a squat
+    # or lunge the old bottom cap sliced through the seat and showed as a flat plate. The facing repeats the drawn-in hem
+    # ring (with its wavy edge) 0.4 to 0.7 cm inside it and closes 9 cm up, above the trouser rise. Same outside, same rows
+    # from the hem up, same piece.
+    hem=[coat(94.88,tau*i/54) for i in range(54)]
+    centre=sum(hem,Vector())/54
+    rows=[];tones=[]
+    for dz,k in ((9.,.935),(7.4,.935),(5.8,.937),(4.3,.94),(3.,.945),(1.9,.952),(1.05,.962),(.45,.974),(.12,.987)):
+        rows.append([centre+(q-centre)*k+Vector((0,0,dz)) for q in hem]);tones+=[lum(shadow,.86+.06*cos(3*tau*i/54)) for i in range(54)]
+    for z in seq(94.88,145,59):
+        row=[coat(z,tau*i/54) for i in range(54)];rows.append(row);tones+=[tint(z,tau*i/54,v) for i,v in enumerate(row)]
+    skin('Bloused jacket',trunk,rows,tones)
     for s in (-1,1):
         seam('Raglan seam',trunk,coat,125,143,.92*s,.49*s,.06,'55513e',.126,18)
         seam('Raglan stitch',trunk,coat,125,143,.938*s,.52*s,.092,web,.057,18)
@@ -111,9 +122,11 @@ def sleeve(s,tag,poses=None):
         if p.z>132:
             # Sew the inside of the armhole to the coat. The outer cap still
             # rolls with the arm and clavicle when reaching for the fore-end.
-            w=smooth(131.5,144,p.z)*smooth(23,11,abs(p.y))*.86
+            # SL-SKIN-35: the cap is led by the arm further up (clavicle .7 from 133, chest .3 from 136):
+            # with both arms forward the cap stretches 1.8x instead of 2.2x and folds through itself half as often.
+            w=smooth(133.,145.,p.z)*smooth(23,11,abs(p.y))*.7
             weights=interp(upper,'Clavicle_'+tag,w)
-            join=.56*smooth(132,141,p.z)*smooth(19,10,abs(p.y))
+            join=.3*smooth(136.,144.,p.z)*smooth(19,10,abs(p.y))
             if join>.001:
                 weights={b:q*(1-join) for b,q in weights.items()}
                 weights['Chest']=join

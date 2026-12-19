@@ -2,6 +2,7 @@
 mesh, joint span, UVs and section assignments. Stitching follows the same arc."""
 from math import atan2, cos, exp, radians, sin
 from mathutils import Matrix, Vector
+import articulation
 
 # The rifle hold, fitted in the wrist's own frame to the game's held poses
 # (SL-PALM-23). Per digit, little to index: proximal, middle and distal
@@ -84,6 +85,8 @@ def finger(s, tag, index, point, tube, piping, creases):
     # Curve by arc length so the index and little finger follow their own
     # glove patterns. The softer shapes support the object from underneath.
     poses=(*THUMB, 'Fore')
+    curves={}
+    joints=(0.,.365,.715,1.)
     for action in (*poses, *INDEX) if index==3 else poses:
         lean = 0
         if action in INDEX:
@@ -146,11 +149,16 @@ def finger(s, tag, index, point, tube, piping, creases):
                 k = 1. - exp(-k/EASE)
                 return radial*k*(RIDGE*max(0., side)**2 - FOLD*max(0., -side)**2)
 
-        sculpt(tube,key,(0,.2,.28,.36,.49,.58,.71,.79,.9,.96,1.,1.05),11,curve,swell)
-        sculpt(piping,key,(0,.27,.38,.56,.72),4,curve,swell)
+        rings=(0,.2,.28,.36,.49,.58,.71,.79,.9,.96,1.,1.05)
+        edge=(0,.27,.38,.56,.72)
+        curves[action]=[m @ point(q)+v for q in joints for m,v in [curve(q)]]
+        sculpt(tube,key,rings,11,curve,swell)
+        sculpt(piping,key,edge,4,curve,swell)
         for crease, t in zip(creases,(.324,.577)):
             sculpt(crease,key,[t]*5,4,curve,swell)
 
+    articulation.chain(tag,articulation.digits[index],[point(q) for q in joints],curves,
+        [(tube,rings,11),(piping,edge,4),(creases[0],[.324]*5,4),(creases[1],[.577]*5,4)])
     if index == 3:
         for mesh in (tube, piping, *creases):
             corrective(mesh, tag, index=True)
@@ -158,6 +166,8 @@ def finger(s, tag, index, point, tube, piping, creases):
 
 def thumb(s, tag, rest, body, seam):
     # The thumb opposes the fingers instead of following the finger curl.
+    joints=(0,2,5,7)
+    curves={}
     for action in THUMB:
         bend, roll = THUMB[action]
 
@@ -185,6 +195,7 @@ def thumb(s, tag, rest, body, seam):
                 position += q @ (Vector(rest[j])-Vector(rest[j-1]))
             return turn, position-turn @ Vector(rest[i])
 
+        curves[action]=[m @ Vector(rest[i])+v for i in joints for m,v in [path(i)]]
         for mesh, n in [(body,12),(seam,5)]:
             sculpt(mesh,action+'_'+tag,range(8),n,path)
 
@@ -207,4 +218,8 @@ def thumb(s, tag, rest, body, seam):
         # Fore is a full target. Only Wield is relative to the rear grip.
         sculpt(mesh,'Fore_'+tag,range(8),n,seated)
         sculpt(mesh,'Wield_'+tag,range(8),n,seated)
+    curves['Fore']=curves['Wield']=[seat[i] for i in joints]
+    q=(0,.17,.365,.48,.6,.715,.88,1.)
+    articulation.chain(tag,'Thumb',[rest[i] for i in joints],curves,[(body,q,12),(seam,q,5)])
+    for mesh in (body,seam):
         corrective(mesh,tag)

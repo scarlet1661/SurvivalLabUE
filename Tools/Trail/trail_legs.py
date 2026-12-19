@@ -120,9 +120,11 @@ def half(s,tag):
         return p(86+8.72*v+.61*u,.62+.49*v+.147*u,.29+.27*sin(pi*u))
     patch('Slant pocket',binder,hip,3,12,'48483c',reverse=s<0)
     welt('Pocket edge',binder,hip,'6d644d',.082,10,edges=(1,3))
-    pad(s,binder,p)
+    # SL-SKIN-35: the moulded cup and its rivets ride rigidly on the shin. Blended between thigh and shin the hard
+    # shell was squashed and sheared through the trouser (volume x1.6-2, 38-54 crossings); rigid it keeps its form.
+    pad(s,binder,p,shin)
 
-def pad(s,b,p):
+def pad(s,b,p,cup_bone=None):
     # A wrapped foam foundation and an articulated dished cup. The perimeter
     # sits behind the curved centre so no square slab catches a wall in motion.
     def foundation(u,v):
@@ -144,12 +146,13 @@ def pad(s,b,p):
             row.append(point(a,k,off+ex))
             cols.append(lum(knee,f))
         rows.append(row)
-    skin('Moulded cup',b,rows,cols,shell)
+    rigid=cup_bone or b
+    skin('Moulded cup',rigid,rows,cols,shell)
     for t in (.64,pi-.64,pi+.66,-.66):
         anchor=point(t,.862,.025)
         axis=Vector((1,.64*s*cos(t),.25*sin(t)))
-        stud('Flush rivet',b,anchor,axis,.451,'37352e')
-        stud('Peened centre',b,anchor+axis*.083,axis,.193,metal,False)
+        stud('Flush rivet',rigid,anchor,axis,.451,'37352e')
+        stud('Peened centre',rigid,anchor+axis*.083,axis,.193,metal,False)
     for z in [46.46,59.32]:
         a=p(z,1.12,.48)
         case('Knee strap keeper',b,a,(1.13,1.18,3.69),'403a33',.27,shell,(0,3,26*s))
@@ -178,11 +181,13 @@ def boot(s,tag):
     tube('Outsole moulding',b,lambda z,t:upper(z,t,.2 if z<3.5 else .09),[1.39,1.72,2.47,3.46,3.95],38,'252422',shell,reverse=s<0)
     for z,d,c in [(2.56,.224,'443d33'),(3.34,.2,'524636'),(3.98,.144,'73614a'),(4.31,.021,'40372d')]:
         cord('Welt',b,[upper(z,t,d) for t in seq(0,tau,38)],.104,c,shell,5)
+    # Keep the lug tops at 2.46 cm and bring their contact face to the
+    # rig's z=0 plane. The toe rolls up from x=10 cm on the same last.
     for i,x in enumerate((-5.47,-2.9,-.17,3.38,6.07,8.72,11.43,14.14,16.03)):
         for sign in (-1,1):
             y=sign*(2.45-.72*gauss((x-16)/1.56))
-            case('Tread block',b,(x+.34*sign,(12.43+y)*s,1.72+.82*smooth(10.,17.,x)),
-                 (1.84 if i!=8 else 1.19,4.1-1.13*gauss((x-16)/1.56),1.48),'252422',.28,shell,(0,0,-sign*17*s),1)
+            case('Tread block',b,(x+.34*sign,(12.43+y)*s,1.23+.82*smooth(10.,17.,x)),
+                 (1.84 if i!=8 else 1.19,4.1-1.13*gauss((x-16)/1.56),2.46),'252422',.28,shell,(0,0,-sign*17*s),1)
     for sign in (-1,1):
         def side(u,v):
             z=4.5+8.94*v+.43*sin(pi*v)

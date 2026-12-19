@@ -4,26 +4,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 
-namespace
-{
-    // The flat deck is level. During support the boot travels backwards in
-    // local space exactly as fast as the worker moves along the passage.
-    void DeckStride(FRidgePose& P,double Distance,float Length)
-    {
-        P.Stride=1;
-        P.Phase=float(FMath::Frac(Distance/Length));
-        for(int I=0;I<2;++I)
-        {
-            const float Cycle=FMath::Frac(P.Phase+(I?0.f:.5f));
-            const float Swing=FMath::Clamp((Cycle-P.Support)/(1.f-P.Support),0.f,1.f);
-            const float Lift=FMath::Sin(PI*Swing);
-            const float Travel=P.Support*.5f-Cycle+FMath::SmoothStep(0.f,1.f,Swing);
-            P.Ankle[I]=FVector(Length*Travel,(I?1:-1)*(10.f+1.6f*Lift),6.62f+9.f*Lift*Lift);
-            P.FootYaw[I]=I?6.f:-6.f;
-            P.FootPitch[I]=-15.f*FMath::Sin(2*PI*Swing)*Lift;
-        }
-    }
-}
+#include "RidgeGait.h"
 
 bool AFogCabin::OpenCrossing()
 {
@@ -106,7 +87,7 @@ void AFogCabin::CrossingStep(float Dt)
             Worker->SetRelativeLocationAndRotation({Outbound?695.:765.,Outbound?LaneY:-LaneY,.15},FRotator(0,Outbound?90:-90,0));
             P.LookPitch=-6.f+3.f*FMath::Sin(P.IdleTime*1.15f);
             P.LookYaw=7.f*FMath::Sin(.8f*P.IdleTime);
-            DeckStride(P,Walk/Scale,Outbound?114.f:108.f);
+            RidgeGait::WalkDeck(P,Walk/Scale,Outbound?134.f:129.f);
         }
         P.PoseGloves(Worker);
     }
