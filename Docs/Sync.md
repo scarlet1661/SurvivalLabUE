@@ -2,6 +2,21 @@
 
 UE 共用私有仓库 [scarlet1661/SurvivalLabUE](https://github.com/scarlet1661/SurvivalLabUE)，默认分支 `main`。网页仓库和本地游戏存档各自保留。GitHub Desktop 通过提交、推送和拉取交换工程文件。
 
+## 本机桌面试玩版
+
+双击桌面「雾线撤离」即可启动 Win64 客户端。悬停可看版本号。若更新时有游戏正在运行，正常退出那局，下次启动就是新版本。用户文档下的 `Codex/SurvivalLabDesktop/Profile` 存放个人存档和设置，和各版客户端分开。
+
+发布者每次受托向私有 main 推送时（含「快速 push」），先确认仓库仍为私有，验收待交付版本，在该提交的干净工程根目录用 PowerShell 7 执行以下命令。
+
+```powershell
+$commit = git rev-parse HEAD
+./Tools/PublishMain.ps1 -Commit $commit -Push
+```
+
+看到 `RIDGE_REMOTE_READY` 即可通知协作者拉取。出现 `RIDGE_DESKTOP_READY` 才代表同一版的本机入口已就绪。工程会先在单独目录打包，通过临时快捷方式验证舰舱、读档出击和拔刀，检查程序与资源后切换正式入口。上一版程序保留，旧快捷方式备份在新版目录的 `previous-*.lnk`。
+
+若推送已成功、桌面更新中断，修复问题后执行 `./Tools/PublishMain.ps1 -Commit $commit` 补验该版本。已有有效版本会复用。可用 `-Checkout` 指定同一提交的干净副本。发现远端已变、文件损坏或入口被手动修改时保留现场，查明差异后再处理。普通拉取和其他人的推送不会改这台电脑的桌面。
+
 ## 第一次连接
 
 1. 受邀者用被邀请的 GitHub 账号[接受邀请](https://github.com/scarlet1661/SurvivalLabUE/invitations)。如遇 404，先检查右上角账号及 GitHub 通知。已能访问仓库则跳过。
