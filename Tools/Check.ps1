@@ -32,6 +32,7 @@ param(
     [switch]$HitView,
     [switch]$BerthView,
     [switch]$DelayedDrop,
+    [switch]$FieldFit,
     [ValidateSet('Drawer','Gun','Index')][string]$Bookmark,
     [switch]$ImpactView,
     [switch]$TypeAudit,
@@ -53,13 +54,14 @@ if($ShoulderView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $Mo
 if($RampView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $ActionClip -or $ShoulderView)){throw 'RampView requires an isolated Motion render'}
 if($AidView -and ($Case -ne 'Hands' -or $NoFrames -or !$ProofGroup)){throw 'AidView requires an isolated Hands render'}
 if($HitView -and ($Case -ne 'Fallen' -or $NoFrames -or !$ProofGroup)){throw 'HitView requires an isolated Fallen render'}
+if($FieldFit -and ($Case -notin 'Service','ServiceRead' -or !$Suffix -or !$ProofGroup -or $NoFrames)){throw 'FieldFit requires isolated Service or ServiceRead with an offscreen viewport'}
 if($Bookmark -and ($Case -notin 'Cabin','CabinRead' -or !$Suffix -or !$ProofGroup -or $Mix -or $BerthView)){throw 'Bookmark requires an isolated Cabin writer or reader'}
 if($DelayedDrop -and ($Case -ne 'Visitor' -or $Rank -ne 0 -or $FixedRate -ne 30)){throw 'DelayedDrop replays the rank zero Visitor scenario at 30 Hz'}
 if($BerthView -and ($Case -ne 'Cabin' -or $NoFrames -or !$ProofGroup -or $Mix)){throw 'BerthView requires an isolated Cabin render'}
 if($ImpactView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $CycleView -or $BladeView -or $MotionClip -or $ActionClip -or $PackingView)){throw 'ImpactView requires an isolated Ammo render'}
 if($ActionClip -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip)){throw 'ActionClip requires a rendered Ammo pass and its own named proof group'}
 if($MotionClip -and (($Case -notin 'Visor','Ammo' -and !$HitView -and !$BerthView -and !$RampView) -or $NoFrames -or !$ProofGroup)){throw 'MotionClip requires Visor, Ammo, RampView, BerthView or HitView with rendering in a named proof group'}
-if($KitBasin -and $Case -notin 'Kit','Fallen','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Service','Visor','VisorRead','CallSigns'){throw '-KitBasin requires Kit, Motion, Service, Visor or CallSigns'}
+if($KitBasin -and $Case -notin 'Kit','Fallen','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Service','ServiceRead','Visor','VisorRead','CallSigns'){throw '-KitBasin requires Kit, Motion, Service, Visor or CallSigns'}
 if($Circuit -and $Case -ne 'LineWalk'){throw '-Circuit requires the LineWalk route'}
 if($Mix -and $Case -notin 'Cabin','CabinRead','LineWalk','Call','Answer','CallWalk','CallEast'){throw '-Mix requires a relay or watch route'}
 if($Fit -and ($Game -or $Case -ne 'Movement')){throw '-Fit needs the editor Movement check'}
@@ -177,6 +179,10 @@ function Wait-RidgeProcess($Job) {
             }
         }
     }
+    if($FieldFit){
+        $must=if($Job.Name -eq 'ServiceRead'){'field attachments and damaged plates survive cold restart'}else{'field fitting complete with every physical instance accounted for'}
+        if(!($record -match ('RIDGE_CHECK PASS\s+'+[regex]::Escape($must)))){throw "Missing refit proof in $($Job.File)"}
+    }
     if($ShoulderView -and !($record -match 'RIDGE_CHECK PASS\s+both shoulders and sight alignment verified')){
         throw "Incomplete shoulder review. Inspect $($Job.File)"
     }
@@ -271,6 +277,7 @@ try {
         if($BerthView){$paramsList+='-RidgeBerthView'}
         if($DelayedDrop){$paramsList+='-RidgeDelayedDrop'}
         if($Bookmark){$paramsList+=@('-RidgeBookmark',"-RidgeBookmark$Bookmark")}
+        if($FieldFit){$paramsList+='-RidgeFieldFit'}
         if($ImpactView){$paramsList+='-RidgeImpactView'}
         if($Fit){$paramsList+=@('-RidgeFit')}
         if($Appearance){

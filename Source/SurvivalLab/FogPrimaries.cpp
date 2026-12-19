@@ -31,6 +31,38 @@ float FFogRunner::WornMass()const
     return Total;
 }
 
+// Stored rifles can carry a particular mag, be explicitly empty, or
+// request a ready magazine. A live runner owns the only copy of the load.
+bool FFogRunner::AdoptWell(int32 Slot)
+{
+    using namespace FogStore;
+    check(Slot==Primary||Slot==OtherPrimary);
+    auto& Gun=Worn.Details[Slot];
+    const int Shell=Gun.Seated;
+    if(Shell==FFogSpec::UnsetWell)return false;
+    check(MountedSupply(Slot)==INDEX_NONE);
+    if(Slot==Primary)
+    {
+        bLoanMagazine=false;
+        bMagazine=Shell>=0;
+        LoadedType=bMagazine?Family(Shell):0;
+        Charge=bMagazine?Rounds(Shell):0;
+        ActiveCapacity=ClipSize(Shell);
+        LoadedLayers=Gun.SeatedLayers;
+        NextSupply=INDEX_NONE;
+        CountView.Stop();
+    }
+    else
+    {
+        bOtherLoan=false;
+        OtherMagazine=Shell;
+        OtherLayers=Gun.SeatedLayers;
+        OtherCountView.Stop();
+    }
+    Gun.ClearWell();
+    return true;
+}
+
 void FFogRunner::LoadOther()
 {
     if(!Worn.Rank[FogStore::OtherPrimary]||OtherMagazine!=INDEX_NONE)return;

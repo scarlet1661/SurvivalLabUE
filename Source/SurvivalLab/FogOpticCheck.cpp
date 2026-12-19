@@ -1,5 +1,6 @@
 #include "RidgeController.h"
 #include "Components/PointLightComponent.h"
+#include "Algo/Count.h"
 #include "ProceduralMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "RidgeCharacter.h"
@@ -503,18 +504,23 @@ void ARidgeController::VisorBench()
     {
         const int Pick=Stage==10?1:2;
         if(!OK(Page==EFogPage::Service&&ServicePage==2&&bSightPage&&ServicePick==Pick&&ServiceTile>=0&&
-            W.Layout[ServiceTile].Kind==LensKind(Pick)&&!Click(EKeys::Enter),
-            TEXT("preview identifies the stored item but suppresses the field install button")))return;
-        Tap(EKeys::Enter);
+            W.Layout[ServiceTile].Kind==LensKind(Pick)&&Click(EKeys::Enter),
+            TEXT("install a searched optic via the live field control")))return;
         Advance();return;
     }
     if(Stage==11||Stage==16)
     {
         const bool Second=Stage==16;
-        if(!OK(W.Worn.ViewStyle()==(Second?1:0)&&IsView(Second?1:0)&&W.Spares.Contains(Window)&&
-            W.Spares.Contains(Far)&&L.Count(Window)==1&&L.Count(Far)==1&&ServiceNote.Contains(TEXT("枪匠")),
-            TEXT("field hotkey refuses to refit either item and preserves ownership")))return;
-        // Test the other two views using intact, already-equipped finds.
+        if(!OK(W.Worn.ViewStyle()==(Second?2:1)&&IsView(Second?2:1)&&
+            Algo::Count(W.Spares,Window)==(Second?2:0)&&Algo::Count(W.Spares,Far)==(Second?0:1)&&
+            W.Worn.Details[OtherPrimary]==SpareSpec&&L.Count(Window)==1&&L.Count(Far)==1,
+            TEXT("field sight and mounted mesh update immediately, original glass returns once")))return;
+        SelectService(2,Second?1:0);
+        if(!OK(ServiceKey(EKeys::Enter)&&W.Worn.ViewStyle()==(Second?1:0)&&IsView(Second?1:0)&&
+            Algo::Count(W.Spares,Window)==1&&Algo::Count(W.Spares,Far)==1&&
+            L.Count(Window)==1&&L.Count(Far)==1,
+            TEXT("field service restores exact optic ownership without touching the locker")))return;
+        // Also retain the whole-weapon exchange regression with both sights.
         const auto Prior=W.Worn.Details[Primary];
         FFogSpec Found;Found.Mod=1;Found.Sight=Second?2:1;
         const FFogTile Whole(Tool,INDEX_NONE,false,Found);
@@ -813,12 +819,16 @@ void ARidgeController::VisorBench()
         W.Layout=FilledGrid.Tiles;Run->ApplyCargo(W);
         const auto Spares=W.Spares;
         if(!OK(FilledGrid.Used()==FilledGrid.Capacity&&!FogService::InField(*Run,false,INDEX_NONE,Why,true)&&
-            Why.Contains(TEXT("枪匠"))&&W.Spares==Spares&&W.Layout==FilledGrid.Tiles&&W.Worn.ViewStyle()==2&&IsView(2),
+            Why.Contains(TEXT("背包"))&&W.Spares==Spares&&W.Layout==FilledGrid.Tiles&&W.Worn.ViewStyle()==2&&IsView(2),
             TEXT("a full bag blocks removal without losing the model or contents")))return;
-        if(!OK(!FogService::InField(*Run,false,StoredView,Why,true)&&W.Worn.ViewStyle()==2&&IsView(2)&&
-            !FogService::InField(*Run,false,StoredView,Why,true)&&Why.Contains(TEXT("枪匠"))&&
-            W.Spares==Spares&&W.Layout==FilledGrid.Tiles,
-            TEXT("repeated direct exchange attempts leave all occupied cells unchanged")))return;
+        const FFogTile Chosen=FilledGrid.Tiles[StoredView];
+        if(!OK(FogService::InField(*Run,false,StoredView,Why,true)&&W.Worn.ViewStyle()==1&&IsView(1)&&
+            W.Layout[StoredView].Kind==Far&&W.Layout[StoredView].Cell==Chosen.Cell&&
+            !FogService::Refit(*Run,Primary,FFogGunTarget::Glass,&Chosen,Why)&&W.Worn.ViewStyle()==1&&
+            FogService::InField(*Run,false,StoredView,Why,true)&&W.Worn.ViewStyle()==2&&IsView(2)&&
+            W.Spares.Num()==Spares.Num()&&Algo::Count(W.Spares,Window)==Algo::Count(Spares,Window)&&
+            Algo::Count(W.Spares,Far)==Algo::Count(Spares,Far)&&W.Layout==FilledGrid.Tiles,
+            TEXT("two full-bag swaps restore every cell, rejecting a stale repeat")))return;
         W=MoveTemp(Original);
         if(East)
         {

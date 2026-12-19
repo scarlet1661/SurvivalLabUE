@@ -406,6 +406,7 @@ struct FFogRunner
     bool bOtherLoan=false;
     void SwapPrimaries();
     void LoadOther();
+    bool AdoptWell(int32 Slot);
     float WornMass()const;
     int32 MountedSupply(int32 Slot)const
     {

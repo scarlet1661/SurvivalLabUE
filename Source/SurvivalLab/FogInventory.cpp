@@ -27,7 +27,8 @@ void ARidgeHUD::PrimaryCard(const FFogEquipment& Outfit,const FFogRunner* W,int3
     Panel(X+8,Y+8,24,18,Held?Warm:Rule);
     Type(Card?TEXT("02"):TEXT("01"),X+8,Y+17,24,14,Held?Carbon:Paper,Dial,.5f);
     Type(Small&&Tier?FogStore::Variant(FogStore::Primary,Tier):FString(TEXT("主武器")),X+39,Y+17,D-99,Small?15:16,Paper,Heavy);
-    const TCHAR* Label=Target?Tier?TEXT("更换"):TEXT("装备"):Slung?TEXT("挂载"):Held?TEXT("手持"):Tier?Hot?TEXT("切换"):W?TEXT("3 切换"):TEXT("挂载"):TEXT("空槽");
+    const bool Accessory=W&&Tier>0&&Dragging()&&(FogStore::IsLens(DragPart.Kind)||FogStore::IsFitting(DragPart.Kind));
+    const TCHAR* Label=Accessory?TEXT("改装"):Target?Tier?TEXT("更换"):TEXT("装备"):Slung?TEXT("挂载"):Held?TEXT("手持"):Tier?Hot?TEXT("切换"):W?TEXT("3 切换"):TEXT("挂载"):TEXT("空槽");
     Type(Label,X+D-58,Y+17,48,14,Tone,Body,1);
     if(Tier)
     {
@@ -148,8 +149,10 @@ void ARidgeHUD::FogInventory(ARidgeController* PC,AFogRun* Run)
     const FFogSpec SelectedState=FromBag?Grid.Tiles[PC->BagPick].State:
         FromBox?SearchItems[PC->SearchPick].State:FFogSpec{};
     Type(TEXT("穿戴"),B,T+19,80,21,Ivory,Heavy);
-    Type(Ready?TEXT("拖到对应位置换装"):W.Module<0?FString(TEXT("拖入穿戴    /    拖出卸下")):FString(Fog::Recipe(W.Module).Name),
-        B+98,T+20,286,15,Ready?Moss:Ash,Body,1);
+    const bool FittingNow=(FromBag||FromBox)&&FogStore::IsInsert(Chosen);
+    Type(FittingNow?(FogStore::IsPlate(Chosen)?TEXT("拖到防弹衣加装"):TEXT("拖到指定主武器改装")):
+        Ready?TEXT("拖到对应位置换装"):W.Module<0?FString(TEXT("拖入穿戴    /    拖出卸下")):FString(Fog::Recipe(W.Module).Name),
+        B+98,T+20,286,15,Ready||FittingNow?Moss:Ash,Body,1);
     for(int Card=0;Card<2;++Card)
     {
         const int Mount=Rig.PrimaryAt(Card);
@@ -178,8 +181,10 @@ void ARidgeHUD::FogInventory(ARidgeController* PC,AFogRun* Run)
         Type(FogStore::Variant(I,Rank),U+40,D+17,105,15,Rank?Ivory:Ash,Heavy);
         const int Id=Rank>0?FogStore::Kind(I,Rank):INDEX_NONE;
         const int End=FogStore::Endurance(Id);
-        const auto Tip=Target?Rank?TEXT("更换"):TEXT("穿戴"):!Rank?TEXT("空槽"):
-            Hot?I==FogStore::Safe?TEXT("锁定"):I==FogStore::Pack||Rank<0?TEXT("替换"):TEXT("卸下"):FogStore::Grade(Rank);
+        const auto Tip=FittingNow&&Dragging()&&FogStore::IsPlate(Chosen)&&I==FogStore::Vest&&Rank>0?
+            (Rig.Details[I].Front.Rank&&!Rig.Details[I].Back.Rank?TEXT("后板"):TEXT("前板")):
+            Target?Rank?TEXT("更换"):TEXT("穿戴"):!Rank?TEXT("空槽"):
+            Hot&&!Dragging()?I==FogStore::Safe?TEXT("锁定"):I==FogStore::Pack||Rank<0?TEXT("替换"):TEXT("卸下"):FogStore::Grade(Rank);
         Type(Tip,U+140,D+17,41,14,Hot?Warm:Rank>0?Moss:Rank<0?Warm:Ash,Body,1);
         if(End)Meter(U+40,D+31,139,2,float(End-Rig.Details[I].Wear)/End,Moss);
     }

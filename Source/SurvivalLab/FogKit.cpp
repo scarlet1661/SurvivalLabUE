@@ -363,8 +363,8 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
             if(Worn&&Slot==Primary&&Rig.Rank[OtherPrimary])Note=PC->WearPick==OtherPrimary?TEXT("单击切换    /    拖动移位"):TEXT("3    切换主武器");
             else if(Gear&&Slot==Vest)Note=FString::Printf(TEXT("前板 %d    后板 %d    L 整备"),Spec.Front.Left(),Spec.Back.Left());
             else if(IsBox(K))Note=FString::Printf(TEXT("每格 %d 发    /    拖动旋转"),LooseMax);
-            else if(IsLens(K))Note=TEXT("L    瞄具栏");
-            else if(IsPlate(K))Note=TEXT("L    选择前板或后板");
+            else if(IsLens(K)||IsFitting(K))Note=TEXT("拖到主武器    /    L 改装");
+            else if(IsPlate(K))Note=TEXT("拖到防弹衣    /    L 选前后板");
             else if(IsCast(K))Note=Quick?K==Wake?TEXT("侧键 1   /   5   准备手雷"):TEXT("侧键 2   /   6   准备闪光弹"):TEXT("移入胸挂或口袋后可用");
             else if(IsCare(K))Note=TEXT("B   查看适用部位");
             else if(Info&&Goods)Note=FogWorks::Uses(K);
@@ -378,6 +378,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
         }
         if(VaultSelected)Box(C,T+282,223,43,SafeRank?TEXT("Enter    放回背包"):TEXT("Enter    取消保护"),EKeys::Enter,true);
         else if(IsLens(K))Box(C,T+282,223,43,TEXT("Enter    查看瞄具"),EKeys::Enter,true);
+        else if(IsFitting(K))Box(C,T+282,223,43,TEXT("Enter    枪械改装"),EKeys::Enter,true);
         else if(IsPlate(K))Box(C,T+282,223,43,TEXT("Enter    选择插槽"),EKeys::Enter,true);
         else if(CanUse)
         {

@@ -8,8 +8,9 @@ namespace FogService
     uint8 BaseKit(int32 Id,int32 Contract);
     EManifest Manifest(int32 Id,int32 Contract);
     int32 GlassStock(int32 Id,int32 Contract,int32 Level);
+    int32 LooseFitting(const FFogRound& S,int32 Id);
     FString Listing(const FFogRound& S,int32 Id);
-    int32 Lead(const FFogRound& S,const FFogRunner& W,const FVector& Here,int Page,int Choice,bool Sights=false);
+    int32 Lead(const FFogRound& S,const FFogRunner& W,const FVector& Here,int Page,int Choice,bool Sights=false,int Mount=INDEX_NONE);
     enum class ETask : uint8 { SetFront, SetBack, FixShell, FixFront, FixBack, Finish, Make, SetSight, MakeLens, SetTail, SetPalm, SetFore, SetTrim };
     inline ETask FitTask(int32 Mount){return ETask(int32(ETask::SetTail)+Mount);}
     struct FBill
@@ -25,6 +26,10 @@ namespace FogService
     bool Match(int32 K,int32 Page,int32 Choice);
     // A change always targets the worn instance and the displayed physical tile.
     bool Submit(UFogVoyage& Voyage,ETask Task,int32 Slot,int32 Option,int32 Tile,int32 Revision);
+    int32 FieldSocket(int32 Kind,const FFogSpec& Target);
+    bool Refit(AFogRun& Run,int32 Slot,int32 Socket,const FFogTile* Incoming,FString& Result,
+        int32 CacheId=INDEX_NONE,bool Preview=false);
+    bool ReversePlates(AFogRun& Run,FString& Result);
     bool InField(AFogRun& Run,bool Back,int32 Tile,FString& Result,bool Lens=false);
     bool PickSupply(AFogRun& Run,int32 Type,FString& Result);
     int32 CurrentModel(int32 K,const FFogSpec& State);

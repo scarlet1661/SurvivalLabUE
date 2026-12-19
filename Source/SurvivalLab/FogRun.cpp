@@ -144,6 +144,8 @@ void AFogRun::MakeCache(int32 Id,const FVector& At)
         const auto List=FogService::Manifest(Id,Round.Line.CacheId);
         const int Glass=FogService::GlassStock(Id,Round.Line.CacheId,Round.Level);
         if(Glass!=INDEX_NONE)C.Extras.Add(Glass);
+        const int Loose=FogService::LooseFitting(Round,Id);
+        if(Loose!=INDEX_NONE)C.Extras.Add(Loose);
         if(List==FogService::EManifest::Carrier)
         {
             C.Extras.Add(FogStore::Plates);

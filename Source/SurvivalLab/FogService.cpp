@@ -1,5 +1,6 @@
 #include "FogService.h"
 #include "FogRun.h"
+#include "FogPoint.h"
 #include "RidgeSession.h"
 #include "RidgeCharacter.h"
 
@@ -30,8 +31,26 @@ namespace FogService
         if(Id==11||Id==24)return LensKind(1);
         return Id==27?LensKind(2):INDEX_NONE;
     }
+    int32 LooseFitting(const FFogRound& S,int32 Id)
+    {
+        // A finite shipment split across side caches. The marks are public
+        // dispatch data. Taking an item or moving the mail never re-rolls it.
+        static constexpr int Stops[]={7,14,17,20,21,25,29,32};
+        static_assert(UE_ARRAY_COUNT(Stops)==2*Mounts);
+        const int Offset=int((uint32(S.Seed)>>4)%UE_ARRAY_COUNT(Stops))+3*S.MapId;
+        for(int N=0;N<int(UE_ARRAY_COUNT(Stops));++N)
+            if(Id==Stops[N])return Fittings+(N+Offset)%int(UE_ARRAY_COUNT(Stops));
+        return INDEX_NONE;
+    }
     FString Listing(const FFogRound& S,int32 Id)
     {
+        const int Piece=LooseFitting(S,Id);
+        if(Piece>=0)
+        {
+            const uint8 Kit=BaseKit(Id,S.Line.CacheId);
+            const auto Prefix=(Kit&Fog::LinkUnit)?TEXT("主武器、备弹匣、"):(Kit&Fog::FieldPack)?TEXT("背包、"):TEXT("");
+            return FString(Prefix)+Label(Piece);
+        }
         const int Glass=GlassStock(Id,S.Line.CacheId,S.Level);
         if(Glass==LensKind(1))return TEXT("头盔、陶红弹盒、空匣、港灯点镜");
         if(Glass==LensKind(2))return S.Level?TEXT("巡行插板、霜蓝弹、望潮低倍镜"):TEXT("港勤插板、霜蓝弹、望潮低倍镜");
@@ -48,7 +67,7 @@ namespace FogService
         if(GearBits&Fog::FieldPack)return TEXT("背包");
         return {};
     }
-    int32 Lead(const FFogRound& S,const FFogRunner& W,const FVector& Here,int Page,int Choice,bool Sights)
+    int32 Lead(const FFogRound& S,const FFogRunner& W,const FVector& Here,int Page,int Choice,bool Sights,int Mount)
     {
         TArray<int32,TInlineAllocator<32>> Leads;
         for(const auto& Point:S.Caches)
@@ -65,7 +84,12 @@ namespace FogService
                 else Valid=(Choice==0&&Route==EManifest::Carrier)||(Route==EManifest::Express&&Choice==int(S.Level>0));
             }
             if(Page==1)Valid=Choice==0&&Route==EManifest::Postal;
-            if(Page==2)Valid=Sights&&Choice>0?GlassStock(Id,S.Line.CacheId,S.Level)==LensKind(Choice):(Set&Fog::LinkUnit)!=0;
+            if(Page==2)
+            {
+                if(Sights&&Choice>0)Valid=GlassStock(Id,S.Line.CacheId,S.Level)==LensKind(Choice);
+                else if(!Sights&&Fitting(Mount,Choice)>=0)Valid=LooseFitting(S,Id)==Fitting(Mount,Choice);
+                else Valid=(Set&Fog::LinkUnit)!=0;
+            }
             if(Page==3)Valid=Choice==0?(Set&Fog::LinkUnit)!=0:Choice==1?
                 Route==EManifest::Express||Point.bSupply:Route==EManifest::Postal;
             if(Valid)Leads.Add(Id);
@@ -259,56 +283,142 @@ namespace FogService
         return true;
     }
 
-    bool InField(AFogRun& Run,bool Back,int32 Tile,FString& Result,bool Lens)
+    // Both menu operations and direct drops operate on the exact physical
+    // piece. A null incoming piece explicitly unmounts a socket.
+    static bool FieldReady(AFogRun& Run,FString& Result)
     {
-        if(!Run.bReady||Run.R().bEnded||Run.R().bAway||Run.R().Runners.IsEmpty())return false;
+        if(!Run.HasAuthority()||!Run.bReady||Run.R().bEnded||Run.R().bAway||Run.R().Runners.IsEmpty())
+        {Result=TEXT("当前无法整备。");return false;}
+        const auto& W=Run.Player();
+        if(!W.IsActive()||!W.Body.IsValid()||W.Body->Transit.IsBusy()||
+            (W.Activity!=EFogActivity::None&&W.Activity!=EFogActivity::Search))
+        {Result=TEXT("请先结束当前动作。");return false;}
+        return true;
+    }
+
+    bool ReversePlates(AFogRun& Run,FString& Result)
+    {
+        if(!FieldReady(Run,Result))return false;
         auto& W=Run.Player();
-        auto Reject=[&](const TCHAR* Reason){Result=Reason;return false;};
-        if(!W.IsActive()||!W.Body.IsValid()||W.Activity!=EFogActivity::None||W.Body->Transit.IsBusy())
-            return Reject(TEXT("请先结束当前动作。"));
-        if(!W.bHasPack||!W.Body->Pack())return Reject(TEXT("需要背包接收物品。"));
-        if(Lens)return Reject(TEXT("请回舰由枪匠更换瞄具。"));
-        const int Slot=Vest;
-        if(W.Worn.Rank[Slot]<=0)return Reject(TEXT("请先穿上防弹衣。"));
-        if(Tile!=INDEX_NONE&&(!W.Layout.IsValidIndex(Tile)||!IsPlate(W.Layout[Tile].Kind)))return Reject(TEXT("物品已不在原位。"));
-        const auto* Bag=W.Body->Pack();
-        auto Next=W;
-        const FFogTile* Incoming=Tile<0?nullptr:&W.Layout[Tile];
-        auto& Spec=Next.Worn.Details[Slot];
-        const auto Previous=Exchange(Spec,Back,Incoming,false);
-        if(Spec==W.Worn.Details[Slot])return Reject(Incoming?TEXT("插板状态相同。"):TEXT("插槽为空。"));
-        if(Incoming)
+        auto& Coat=W.Worn.Details[Vest];
+        if(!W.Worn.Rank[Vest]||!Coat.Loaded()){Result=TEXT("没有可移动的插板。");return false;}
+        if(Coat.Front==Coat.Back){Result=TEXT("两面插板等级与耐久相同。");return false;}
+        Swap(Coat.Front,Coat.Back);
+        W.Body->ItemCue(PlateKind(Coat.Front.Rank?Coat.Front.Rank:Coat.Back.Rank),true);
+        Result=Coat.Front.Rank&&Coat.Back.Rank?TEXT("已对调前后插板。"):Coat.Front.Rank?
+            TEXT("已移至前胸。"):TEXT("已移至后背。");
+        return true;
+    }
+
+    int32 FieldSocket(int32 K,const FFogSpec& Target)
+    {
+        if(IsPlate(K))return Target.Front.Rank&&!Target.Back.Rank?1:0;
+        if(IsLens(K))return FFogGunTarget::Glass;
+        if(IsFitting(K))return (K-Fittings)/2;
+        return INDEX_NONE;
+    }
+
+    bool Refit(AFogRun& Run,int32 Slot,int32 Socket,const FFogTile* Incoming,FString& Result,int32 CacheId,bool Preview)
+    {
+        if(!FieldReady(Run,Result))return false;
+        auto Reject=[&](const TCHAR* Message){Result=Message;return false;};
+        auto& W=Run.Player();
+        const bool Armor=Slot==Vest,Lens=!Armor&&Socket==FFogGunTarget::Glass;
+        if(Armor)
         {
-            if(!Next.Spares.RemoveSingle(Incoming->Kind))return Reject(TEXT("未找到物品。"));
-            if(Previous.Kind==INDEX_NONE)Next.Layout.RemoveAt(Tile);
+            if(Socket<0||Socket>1||(Incoming&&!IsPlate(Incoming->Kind)))return Reject(TEXT("防弹衣只接受插板。"));
         }
-        if(Previous.Kind!=INDEX_NONE)
+        else if((Slot!=Primary&&Slot!=OtherPrimary)||Socket<0||Socket>FFogGunTarget::Glass||
+            (Incoming&&(Lens?!IsLens(Incoming->Kind):!IsFitting(Incoming->Kind)||(Incoming->Kind-Fittings)/2!=Socket)))
+            return Reject(TEXT("配件与武器槽不匹配。"));
+        if(W.Worn.Rank[Slot]<=0)return Reject(Armor?TEXT("请先穿上防弹衣。"):TEXT("这个位置还没有主武器。"));
+        if(Incoming&&!Incoming->State.Valid(Incoming->Kind))return Reject(TEXT("零件状态异常，已保留原位。"));
+        const bool Search=CacheId!=INDEX_NONE;
+        const auto* Bag=W.Body->Pack();
+        if(!Bag)return Reject(TEXT("无法读取当前背包。"));
+        FFogCache* Bin=Search?Run.R().Cache(CacheId):nullptr;
+        int32 At=INDEX_NONE;
+        if(Search)
         {
-            const auto Condition=Previous.State;
-            const int Old=Previous.Kind;
-            Next.Spares.Add(Old);
-            if(Incoming)
-            {
-                Next.Layout[Tile].Kind=Old;
-                Next.Layout[Tile].State=Condition;
-            }
-            else
+            if(!Incoming||Incoming->Cell<0||!Bin||!Bin->Readable(W)||Run.Near(W)!=CacheId||
+                Bin->Conceals(*Incoming)||!Bin->HasExtra(Incoming->Kind,Incoming->State)||
+                !Bin->Placement.Contains(*Incoming))
+                return Reject(TEXT("物品已移动或尚未搜出。"));
+        }
+        else if(Incoming)
+        {
+            At=W.Layout.IndexOfByKey(*Incoming);
+            if(!W.bHasPack||At<0)return Reject(TEXT("物品已不在原位。"));
+        }
+
+        // Stage the entire exchange before changing either owner. When swapping
+        // from the pack, preserve the vacated cell even in a completely full bag.
+        auto Next=W;
+        auto& Spec=Next.Worn.Details[Slot];
+        FFogTile Prior;
+        if(Armor||Lens)Prior=Exchange(Spec,Socket==1,Incoming,Lens);
+        else
+        {
+            Prior.Kind=Fitting(Socket,Spec.Part(Socket));
+            if(!Spec.SetPart(Socket,Incoming?1+(Incoming->Kind-Fittings)%2:0))return Reject(TEXT("无效部件。"));
+        }
+        if(Spec==W.Worn.Details[Slot])return Reject(!Incoming?TEXT("插槽为空。"):Armor?
+            TEXT("两件插板等级与耐久相同。"):TEXT("当前已装配同款。"));
+        if(!Spec.Valid(Kind(Slot,W.Worn.Rank[Slot])))return Reject(TEXT("装备与配件不匹配。"));
+        if(At>=0)
+        {
+            if(!Next.Spares.RemoveSingle(Incoming->Kind))return Reject(TEXT("物品已不在背包。"));
+            if(Prior.Kind==INDEX_NONE)Next.Layout.RemoveAt(At);
+            else Next.Layout[At]=FFogTile(Prior.Kind,Incoming->Cell,Incoming->bTurned,Prior.State);
+        }
+        if(Prior.Kind!=INDEX_NONE)
+        {
+            if(!W.bHasPack)return Reject(TEXT("需要背包收回旧件。"));
+            Next.Spares.Add(Prior.Kind);
+            if(At<0)
             {
                 FFogGrid Space(BagWidth,Bag->Capacity);
-                if(!Space.Restore(W.Layout)||!Space.Insert(Old))return Reject(TEXT("背包没有连续的 2×2 格。"));
-                Space.Tiles.Last().State=Condition;
+                if(!Space.Restore(W.Layout)||!Space.Insert(Prior.Kind))
+                    return Reject(Armor?TEXT("背包需留出 2×2 格收回插板。"):TEXT("背包没有空间收回配件。"));
+                Space.Tiles.Last().State=Prior.State;
                 Next.Layout=MoveTemp(Space.Tiles);
             }
         }
         FFogGrid Grid(BagWidth,Bag->Capacity);
         if(!Run.FitBag(Next,Grid)||Next.Layout!=Grid.Tiles)return Reject(TEXT("格位有变，已保留原配装。"));
-        if(Bag->Kg()-Bag->CargoKg+.1f*Next.KgTenths()>Bag->MaxKg+.0001f)return Reject(TEXT("卸下会超重，原配装已保留。"));
+        if(Bag->Kg()-Bag->CargoKg+.1f*Next.KgTenths()>Bag->MaxKg+.0001f)
+            return Reject(TEXT("背包超重，已保留原配装。"));
+
+        const auto Location=Armor?(Socket?TEXT("后背"):TEXT("前胸")):(Slot==W.Worn.PrimaryAt(0)?TEXT("主武器 01"):TEXT("主武器 02"));
+        const int Sound=Incoming?Incoming->Kind:Prior.Kind;
+        Result=FString::Printf(TEXT("%s    /    %s%s"),Location,Incoming?Prior.Kind>=0?TEXT("替换为 "):TEXT("装入 "):TEXT("取下 "),*Label(Sound));
+        if(Preview)return true;
+        if(Search)
+        {
+            const FFogTile Selected=*Incoming;
+            Bin->RemoveExtra(Selected.Kind,&Selected.State);
+            Bin->Placement.RemoveSingle(Selected);
+            Bin->Shelf(Run.MailAt(CacheId));
+            if(auto* Point=Run.Node(CacheId))Point->ShowStock(*Bin,CacheId>=Fog::FirstDrop&&!Bin->bSupply);
+        }
         W=MoveTemp(Next);
         Run.ApplyCargo(W);
-        const int Mounted=PlateKind((Back?W.Worn.Details[Vest].Back:W.Worn.Details[Vest].Front).Rank);
-        W.Body->ItemCue(Previous.Kind!=INDEX_NONE?Previous.Kind:Mounted,true);
-        Result=Tile<0?TEXT("插板已收进背包。"):Back?TEXT("后板已装好。"):TEXT("前板已装好。");
+        if(!Armor)
+        {
+            W.Body->DressOutfit(W.Worn,false,W.OtherMagazine);
+            W.Body->RefreshFieldProp();
+        }
+        W.Body->ItemCue(Sound,true);
+        if(Prior.Kind>=0&&(At>=0||Search))Result+=TEXT("    旧件已收回");
         return true;
+    }
+
+    bool InField(AFogRun& Run,bool Back,int32 Tile,FString& Result,bool Lens)
+    {
+        if(!FieldReady(Run,Result))return false;
+        const auto& List=Run.Player().Layout;
+        if(Tile!=INDEX_NONE&&!List.IsValidIndex(Tile)){Result=TEXT("物品已不在原位。");return false;}
+        return Refit(Run,Lens?Primary:Vest,Lens?FFogGunTarget::Glass:int(Back),Tile<0?nullptr:&List[Tile],Result);
     }
 
     bool PickSupply(AFogRun& Run,int32 Type,FString& Result)

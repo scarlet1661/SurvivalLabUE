@@ -428,7 +428,9 @@ void ARidgeHUD::FinishDisplays()
 void ARidgeHUD::DeskModel(int32 Id,const FFogSpec& Spec,int Load,float X,float Y,float W,float H)
 {
     using namespace Dispatch;
-    if(!Studio||!PendingDisplays.IsEmpty()||!Samples.IsValidIndex(Id)||!IsPrimary(Id)||W<=0||H<=0)return;
+    const bool Armor=Id==FogStore::OutfitModel(FogStore::Vest,1)||Id==FogStore::OutfitModel(FogStore::Vest,2)||
+        Id==FogStore::OutfitModel(FogStore::Vest,3);
+    if(!Studio||!PendingDisplays.IsEmpty()||!Samples.IsValidIndex(Id)||(!Armor&&!IsPrimary(Id))||W<=0||H<=0)return;
     const FVector Origin=RackCentre+FVector(0,0,-295);
     if(!BenchLens)
     {
@@ -443,13 +445,17 @@ void ARidgeHUD::DeskModel(int32 Id,const FFogSpec& Spec,int Load,float X,float Y
         BenchLens->SetWorldLocationAndRotation(Origin-RackView.Vector()*390,RackView);
     }
     if(!BenchLens||!BenchSurface||!BenchProp||!BenchMag)return;
-    const int Code=Spec.LayerCode();
+    const int Code=Armor?0:Spec.LayerCode();
     const auto* OperatorPC=Cast<ARidgeController>(PlayerOwner);
-    const bool Pinned=OperatorPC&&OperatorPC->GunOpen();
-    const int Turn=Pinned?FMath::RoundToInt(OperatorPC->GunYaw):
+    const bool Pinned=!Armor&&OperatorPC&&OperatorPC->GunOpen();
+    // patrol06 exports the carrier facing the display camera at yaw 0.
+    // Limit hover to the selected face.
+    const int Turn=Armor?((OperatorPC&&OperatorPC->bRearPlate?180:0)+
+        (Over(X,Y,W,H)?FMath::RoundToInt(((CursorPos.X-X)/W-.5f)*64.f):0)):
+        Pinned?FMath::RoundToInt(OperatorPC->GunYaw):
         Over(X,Y,W,H)?FMath::RoundToInt(((CursorPos.X-X)/W-.5f)*90.f)*4:0;
     const int PitchStep=Pinned?FMath::RoundToInt(OperatorPC->GunTilt):0;
-    const int Extra=FogStore::IsMag(Load)?FogStore::Model(Load):INDEX_NONE;
+    const int Extra=!Armor&&FogStore::IsMag(Load)?FogStore::Model(Load):INDEX_NONE;
     if(DeskId!=Id||DeskYaw!=Turn||DeskTilt!=PitchStep||bDeskPinned!=Pinned||DeskCode!=Code||DeskLoad!=Extra)
     {
         DeskId=Id;DeskYaw=Turn;DeskTilt=PitchStep;bDeskPinned=Pinned;DeskCode=Code;DeskLoad=Extra;
@@ -469,17 +475,18 @@ void ARidgeHUD::DeskModel(int32 Id,const FFogSpec& Spec,int Load,float X,float Y
             }
         const auto LensAxis=RackView.Quaternion();
         const FQuat Q=Pinned?LensAxis*FRotator(0.,90.+Turn,PitchStep).Quaternion():
-            FRotator(0.,90.+Turn,0.).Quaternion();
+            FRotator(0.,(Armor?0.:90.)+Turn,0.).Quaternion();
         auto Span=[&](FVector Axis){return 2.*FVector::DotProduct(Bounds.BoxExtent,Q.UnrotateVector(Axis).GetAbs());};
         // Reserve the two socket rows and the space for their short leaders.
         // Fit the actual visible attachments, including extended magazines.
-        const double Required=FMath::Max(Span(LensAxis.GetAxisY()),Span(LensAxis.GetAxisZ())*1120./(Pinned?386.:600.));
-        const float Zoom=94.f/FMath::Max(80.,Required);
+        const double Required=Armor?FMath::Max(Span(LensAxis.GetAxisY()),Span(LensAxis.GetAxisZ()))*1120./600.:
+            FMath::Max(Span(LensAxis.GetAxisY()),Span(LensAxis.GetAxisZ())*1120./(Pinned?386.:600.));
+        const float Zoom=94.f/FMath::Max(Armor?1.:80.,Required);
         BenchProp->SetWorldTransform(FTransform(Q,Origin-Q.RotateVector(Bounds.Origin)*Zoom,FVector(Zoom)));
         BenchLens->OrthoWidth=100.f;
         BenchLens->CaptureScene();
     }
-    DrawMaterial(BenchSurface,Left+X*Scale,Top+Y*Scale,W*Scale,H*Scale,0,0,1,1);
+    DrawMaterial(BenchSurface,Left+X*Scale,Top+Y*Scale,W*Scale,H*Scale,Armor?260.f/1120.f:0,0,Armor?600.f/1120.f:1,1);
 }
 
 void ARidgeHUD::TryView(int32 SampleId,int32 VariantId,float X,float Y,float W,float H)

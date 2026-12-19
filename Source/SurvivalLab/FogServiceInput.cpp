@@ -31,13 +31,17 @@ void ARidgeController::SelectService(int32 Group,int32 Option,int32 Preferred)
     }
     ServicePick=FMath::Clamp(Option,0,2);
     ServiceRevision=V->Ledger.Revision;
-    ServiceTile=INDEX_NONE;ServiceCount=0;ServiceIndex=0;
+    ServiceTile=INDEX_NONE;ServiceCount=0;ServiceIndex=0;ServicePiece={};
     if(ServicePage==2&&ServicePick)
     {
         const auto K=bSightPage?LensKind(ServicePick):Fitting(ServiceMount,ServicePick);
         ServiceTile=List.IsValidIndex(Preferred)&&List[Preferred].Kind==K?Preferred:FindPiece(List,K,{});
     }
-    if(ServicePage>1)return;
+    if(ServicePage>1)
+    {
+        if(List.IsValidIndex(ServiceTile))ServicePiece=List[ServiceTile];
+        return;
+    }
     bool Exact=false;
     for(int J=0;J<List.Num();++J)
     {
@@ -48,6 +52,7 @@ void ARidgeController::SelectService(int32 Group,int32 Option,int32 Preferred)
         }
         ++ServiceCount;
     }
+    if(List.IsValidIndex(ServiceTile))ServicePiece=List[ServiceTile];
 }
 void ARidgeController::OpenService(int32 Item,int32 Target)
 {
@@ -64,9 +69,10 @@ void ARidgeController::OpenService(int32 Item,int32 Target)
     bSightPage=IsLens(Item);
     ServiceMount=IsFitting(Item)?(Item-Fittings)/2:FrontEnd;
     bOtherService=Fit==OtherPrimary||(Fit==Primary&&Page==EFogPage::Loadout&&bEditOther);
-    const int Group=bSightPage||IsFitting(Item)?2:IsMag(Item)||IsBox(Item)?3:Fit==Helmet?1:FamilySlot(Fit)==Primary?2:0;
+    const int Group=IsPlate(Item)?0:bSightPage||IsFitting(Item)?2:IsMag(Item)||IsBox(Item)?3:Fit==Helmet?1:FamilySlot(Fit)==Primary?2:0;
     const int Option=IsFitting(Item)?1+(Item-Fittings)%2:bSightPage?Item-Lenses+1:Group==3?Family(Item):Group==1&&IsGear(Item)?GradeOf(Item)-1:IsPlate(Item)?Item-Plates:INDEX_NONE;
     ServiceReturn=Page;ServiceTier=UpgradeTo;
+    ServiceSearch=Page==EFogPage::Transfer?SearchId:INDEX_NONE;
     // A vacant second mount is still an explicit selection. Do not turn
     // it into the active weapon when the swivel view closes.
     ServiceRow=Page==EFogPage::Loadout&&Choice==Primary&&bEditOther?OtherPrimary:Choice;
@@ -109,7 +115,13 @@ bool ARidgeController::ServiceKey(FKey Op)
     if(GunOpen())return GunInput(Op);
     if(Op==EKeys::L||Op==EKeys::Escape||Op==EKeys::Tab||Op==EKeys::RightMouseButton)
     {
-        const auto Return=Op==EKeys::Tab?(Run?EFogPage::Inventory:EFogPage::Warehouse):ServiceReturn;
+        auto Return=Op==EKeys::Tab?(Run?EFogPage::Inventory:EFogPage::Warehouse):ServiceReturn;
+        if(Run&&Return==EFogPage::Transfer)
+        {
+            auto* Bin=Run->R().Cache(ServiceSearch);
+            if(!Bin||Run->R().Runners.IsEmpty()||!Bin->Readable(Run->Player())||Run->Near(Run->Player())!=ServiceSearch)
+                Return=EFogPage::Inventory;
+        }
         const float Yaw=FitYaw;
         const int PreviousSite=CareSite;
         ViewPage(Return);FitYaw=Yaw;
@@ -126,7 +138,7 @@ bool ARidgeController::ServiceKey(FKey Op)
     const int G=ServicePage,C=ServicePick;
     if(Op==EKeys::M&&Run&&Runner())
     {
-        const int Location=FogService::Lead(Run->R(),Run->Player(),Runner()->FootPoint(),G,C,bSightPage);
+        const int Location=FogService::Lead(Run->R(),Run->Player(),Runner()->FootPoint(),G,C,bSightPage,ServiceMount);
         if(Location<0){ServiceNote=TEXT("未找到可标记的常备货箱。");return true;}
         Run->Track(0,Location,true);
         if(Run->Objective()==Location)ViewPage(EFogPage::District);
@@ -178,12 +190,26 @@ bool ARidgeController::ServiceKey(FKey Op)
     if(Run)
     {
         auto& RunnerState=Run->Player();
-        if(G==2&&(Apply||Remove||Op==EKeys::B||Op==EKeys::C||Op==EKeys::T))
-            ServiceNote=TEXT("行动中仅可预览，请回舰找枪匠。");
-        else if(G==0&&(Apply||Remove))
+        if(G==0&&Op==EKeys::Y)
         {
-            if(Apply&&ServiceTile<0)ServiceNote=TEXT("背包内没有该款插板。");
-            else Changed=FogService::InField(*Run,bRearPlate,Remove?INDEX_NONE:ServiceTile,ServiceNote);
+            Changed=FogService::ReversePlates(*Run,ServiceNote);
+            if(Changed)
+            {
+                const auto& Coat=RunnerState.Worn.Details[Vest];
+                bRearPlate=Coat.Back.Rank&&(!Coat.Front.Rank||!bRearPlate);
+            }
+        }
+        else if((G==0||G==2)&&(Apply||Remove))
+        {
+            const bool Stow=Remove||(G==2&&C==0);
+            const int Socket=G==0?int(bRearPlate):bSightPage?FFogGunTarget::Glass:ServiceMount;
+            if(!Stow&&ServiceTile<0)ServiceNote=G==0?TEXT("背包内没有该款插板。"):TEXT("背包内没有这件配件。");
+            else if(!Stow&&(!List.IsValidIndex(ServiceTile)||List[ServiceTile]!=ServicePiece||ServicePiece.Kind!=Piece))
+            {
+                SelectService(G,C);
+                ServiceNote=TEXT("物品位置已变，请重新确认。");
+            }
+            else Changed=FogService::Refit(*Run,Slot,Socket,Stow?nullptr:&ServicePiece,ServiceNote);
         }
         else if(G==1&&Apply)
         {
@@ -198,7 +224,7 @@ bool ARidgeController::ServiceKey(FKey Op)
             ServiceNote=Changed?TEXT("正在逐发压弹。按 F 停止。"):TEXT("需要散弹与未满弹匣。");
         }
         else if(Apply||Op==EKeys::B||Op==EKeys::C||Op==EKeys::R||Op==EKeys::Y)
-            ServiceNote=TEXT("回到泊灯号后可采购、维护和改装。");
+            ServiceNote=TEXT("回到泊灯号后可采购、制造和维护。");
     }
     else
     {

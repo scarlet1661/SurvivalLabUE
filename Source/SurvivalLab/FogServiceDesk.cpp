@@ -17,6 +17,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
     const auto* W=Run?&Run->Player():nullptr;
     const auto& GearSet=W?W->Worn:V->Selected;
     const auto& Items=W?W->Layout:L.Shelves;
+    const bool SelectedPiece=Items.IsValidIndex(PC->ServiceTile)&&Items[PC->ServiceTile]==PC->ServicePiece;
     const int G=PC->ServicePage,C=PC->ServicePick;
     const int Mount=PC->ServiceMount;
     const int Slot=G==2&&PC->bOtherService?OtherPrimary:FogService::ItemForPage(G);
@@ -64,7 +65,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
     const float X=(Width-1298)*.5f,Y=(Height-706)*.5f,T=Y+94;
     const float A=X+20,M=X+263,R=X+839;
     const float MW=561,RW=439;
-    PaperWindow(X,Y,1298,706,W?TEXT("装备整备"):TEXT("舰上枪匠"),W?TEXT("行动暂停    /    随身物资"):TEXT("泊灯号    /    整备台"));
+    PaperWindow(X,Y,1298,706,W?TEXT("装备整备"):TEXT("舰上枪匠"),W?TEXT("行动中    /    随身物资"):TEXT("泊灯号    /    整备台"));
     if(!W)Type(Credit(L.Credits),X+738,Y+40,313,22,Paper,Dial,1);
     else Type(FString::Printf(TEXT("总穿戴    %.2f kg"),GearSet.Load()),X+738,Y+40,313,19,Paper,Body,1);
     Box(X+1080,Y+17,198,44,TEXT("Esc    返回"),EKeys::Escape);
@@ -94,7 +95,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
     Type(FString::Printf(TEXT("穿戴    %.2f kg"),GearSet.Load()),A+37,T+516,178,18,Ivory);
     if(W&&PC->Runner())
     {
-        const int Next=FogService::Lead(Run->R(),*W,PC->Runner()->FootPoint(),G,C,OpticTab);
+        const int Next=FogService::Lead(Run->R(),*W,PC->Runner()->FootPoint(),G,C,OpticTab,Mount);
         if(Next>=0)
             Box(A,T+540,227,43,Next>=Fog::FirstDrop?FString(TEXT("M   标记到站补给")):
                 FString::Printf(TEXT("M   标记 %02d 号货箱"),Next+1),EKeys::M);
@@ -117,21 +118,21 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
     {
         if(Rank>0)
         {
-            Display(Item,Spec,M+13,T+59,215);
-            Type(TEXT("衣身"),M+263,T+97,190,20,Paper,Heavy);
-            WearLine(Item,Spec.Wear,M+263,T+139,264);
-            Type(TEXT("前胸、后背与侧身"),M+263,T+198,258,16,Ash);
-            for(int I=0;I<2;++I)
-            {
-                const float U=M+17+I*270;
-                const bool Picked=I==int(Back);
-                const auto Tone=Picked?Brass:Rule;
-                const float Pin=M+(I?178:92),To=U+128,Mid=T+(I?271:282);
-                Ink(Pin,T+221,Pin,Mid,Tone,1.5f);
-                Ink(Pin,Mid,To,Mid,Tone,1.5f);
-                Ink(To,Mid,To,T+304,Tone,1.5f);
-                Panel(Pin-3,T+218,6,6,Tone);
-            }
+            DeskModel(FogService::CurrentModel(Item,Spec),Spec,INDEX_NONE,M+12,T+58,220,220);
+            Type(TEXT("衣身"),M+263,T+85,190,20,Paper,Heavy);
+            WearLine(Item,Spec.Wear,M+263,T+120,264);
+            Panel(M+263,T+163,264,1,Rule);
+            Type(Back?TEXT("后背    /    后板"):TEXT("前胸    /    前板"),M+263,T+192,260,19,Warm,Heavy);
+            if(Insert.Rank)WearLine(PlateKind(Insert.Rank),Insert.Wear,M+263,T+227,264);
+            else Type(TEXT("仅衣身防护"),M+263,T+227,260,17,Ash);
+            // One visible surface, one leader. The opposite plate stays selectable.
+            const float Pin=M+127,TurnAt=T+283,To=M+(Back?415:145);
+            Ink(Pin,T+198,Pin,TurnAt,Brass,1.5f);
+            Ink(Pin,TurnAt,To,TurnAt,Brass,1.5f);
+            Ink(To,TurnAt,To,T+304,Brass,1.5f);
+            Panel(Pin-5,T+193,10,10,Paper);
+            Panel(Pin-3,T+195,6,6,SteelPlate);
+            Panel(To-3,T+301,6,6,Warm);
         }
         else
         {
@@ -165,7 +166,11 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
         }
         if(W)
         {
-            Type(TEXT("换板用原格对换    /    单独卸下需要 2×2 空格"),M+14,T+519,533,16,Ash,Body,.5f);
+            const bool Both=Spec.Front.Rank&&Spec.Back.Rank;
+            const bool CanMove=Rank>0&&Spec.Loaded()&&Spec.Front!=Spec.Back;
+            Box(M+17,T+489,257,44,Both?TEXT("Y    对调前后板"):Spec.Front.Rank?
+                TEXT("Y    移至后背"):TEXT("Y    移至前胸"),EKeys::Y,CanMove);
+            Type(CanMove?TEXT("保留各自耐久，不占背包格"):TEXT("卸下需留出 2×2 空格"),M+287,T+511,257,16,Ash,Body,.5f);
         }
         else if(!Rank)
         {
@@ -266,7 +271,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
         {
             Type(FString(TEXT("现装   "))+ (OpticTab?SightName(Spec.Sight):PieceLabel(Mount,Spec.Part(Mount))),
                 M+196,T+515,358,18,Paper,Heavy,1);
-            Type(W?TEXT("行动中可预览，回舰后由枪匠更换"):Preview?TEXT("替换后，原有配件回到仓库"):TEXT("在模型上左右移动鼠标查看细节"),
+            Type(W?TEXT("替换时旧件回到原格，卸下需背包空间"):Preview?TEXT("替换后，原有配件回到仓库"):TEXT("在模型上左右移动鼠标查看细节"),
                 M+5,T+564,548,16,Ash);
         }
         else if(!W)
@@ -335,7 +340,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
         const bool Picked=C==J;
         const int K=G==0?PlateKind(J+1):G==1?Kind(Helmet,J+1):G==2?Kind(Primary,FMath::Max(Rank,1)):Supply(J,12,true);
         FFogSpec State;
-        if(G<=1)State=Picked&&Items.IsValidIndex(PC->ServiceTile)?Items[PC->ServiceTile].State:BestPiece(Items,K);
+        if(G<=1)State=Picked&&SelectedPiece&&PC->ServicePiece.Kind==K?Items[PC->ServiceTile].State:BestPiece(Items,K);
         else if(G==2){State.Mod=J;State.Sight=Spec.Sight;}
         const auto Tint=G==3?SupplyTint(J):Picked?Warm:Paper;
         const auto Card=Picked?SelectedInk:Over(R,H,RW,90)?TabFill:Shade;
@@ -390,9 +395,9 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
             if(ShopCost(K))Box(R+220,H+39,219,43,FString(TEXT("B   购买    "))+Credit(ShopCost(K)),EKeys::B);
             else Type(TEXT("仅制造或行动搜获"),R+220,H+60,219,16,Steel,Body,.5f);
         }
-        else Type(PC->ServiceTile>=0?TEXT("替换时旧板回到原格"):C==2?TEXT("高危区到站补给、战利品或舰上制造"):
+        else Type(SelectedPiece?TEXT("替换时旧板回到原格"):C==2?TEXT("高危区到站补给、战利品或舰上制造"):
             C?TEXT("较高难度货箱、战利品或舰上采购"):TEXT("常备防护货箱、战利品或舰上采购"),R,H+57,RW,16,Paper);
-        const bool Fits=Rank>0&&PC->ServiceTile>=0;
+        const bool Fits=Rank>0&&SelectedPiece;
         if(Fits)
         {
             const int New=Effective(K,Items[PC->ServiceTile].State.Wear);
@@ -410,15 +415,33 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
     else if(G==1)
     {
         const int K=Kind(Helmet,C+1);
-        if(W)Type(PC->ServiceTile>=0?TEXT("可换上背包中的头盔"):C?TEXT("高级头盔可从战利品或舰上升级获得"):TEXT("常备邮运箱、战利品或舰上采购"),R,H+28,RW,17,Ash);
+        if(W)Type(SelectedPiece?TEXT("可换上背包中的头盔"):C?TEXT("高级头盔可从战利品或舰上升级获得"):TEXT("常备邮运箱、战利品或舰上采购"),R,H+28,RW,17,Ash);
         else if(ShopCost(K))Box(R,H,439,44,FString(TEXT("B    购买    "))+Credit(ShopCost(K)),EKeys::B);
         else Type(TEXT("工坊升级或行动搜获"),R,H+22,RW,17,Steel);
-        if(PC->ServiceTile>=0)
+        if(SelectedPiece)
         {
             const int Old=Rank>0?Effective(Item,Spec.Wear):0;
             Type(FString::Printf(TEXT("头部    %d 级  →  %d 级"),Old,Effective(K,Items[PC->ServiceTile].State.Wear)),R,H+103,RW,19,Moss);
         }
-        Box(R,H+154,RW,48,TEXT("Enter    穿戴所选头盔"),EKeys::Enter,PC->ServiceTile>=0);
+        Box(R,H+154,RW,48,TEXT("Enter    穿戴所选头盔"),EKeys::Enter,SelectedPiece);
+    }
+    else if(G==2&&W)
+    {
+        const int Installed=OpticTab?Spec.Sight:Spec.Part(Mount);
+        const int K=OpticTab?LensKind(C):Fitting(Mount,C);
+        const bool Stocked=SelectedPiece&&PC->ServicePiece.Kind==K;
+        const bool Ready=Rank>0&&Preview&&(!C||Stocked);
+        const auto NameOf=[&](int Code)->FString
+        {
+            if(!Code)return OpticTab?TEXT("原装机瞄"):TEXT("原装部件");
+            return FogStore::Label(OpticTab?LensKind(Code):Fitting(Mount,Code));
+        };
+        Type(Slot==GearSet.PrimaryAt(0)?TEXT("主武器 01"):TEXT("主武器 02"),R,H+17,145,17,Ash);
+        Type(Rank>0?NameOf(Installed):FString(TEXT("空槽")),R+145,H+17,RW-145,18,Ivory,Heavy,1);
+        Type(Rank<=0?TEXT("先在此处装备武器"):!Preview?TEXT("当前已装配"):!C?TEXT("拆下的配件会收进背包"):
+            Stocked?TEXT("使用背包中的配件"):TEXT("背包中没有这件配件"),R,H+70,RW,17,Ready?Moss:Ash);
+        Box(R,H+154,265,48,C?TEXT("Enter    装上配件"):TEXT("Enter    恢复原装"),EKeys::Enter,Ready);
+        Box(R+275,H+154,164,48,TEXT("X    取下"),EKeys::X,Rank>0&&Installed>0);
     }
     else if(OpticTab)
     {
@@ -430,9 +453,8 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
         }
         else if(C)Type(C==1?TEXT("邮务货箱、行动掉落"):TEXT("快递货箱、到站补给及行动掉落"),R,H+26,RW,16,Ash);
         else Type(TEXT("原装机瞄随枪保留"),R,H+26,RW,17,Paper);
-        const bool Present=!C||PC->ServiceTile>=0;
-        if(W)Type(TEXT("行动中仅预览，回舰后由枪匠更换"),R,H+168,RW,17,Ash);
-        else if(Rank>0&&Spec.Sight!=C&&Present)
+        const bool Present=!C||SelectedPiece;
+        if(Rank>0&&Spec.Sight!=C&&Present)
         {
             if(Spec.Sight)Type(TEXT("原瞄具放回仓库"),R,H+119,RW,16,Ash);
             Box(R,H+154,RW,48,C?TEXT("Enter    装上瞄具"):TEXT("Enter    换回机瞄"),EKeys::Enter,true);
@@ -443,10 +465,8 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
     else if(G==2)
     {
         const int K=Fitting(Mount,C);
-        const bool Ready=!C||PC->ServiceTile>=0;
+        const bool Ready=!C||SelectedPiece;
         const bool Order=!Ready&&Mount==FrontEnd;
-        if(W)Type(TEXT("回到泊灯号后可找枪匠更换"),R,H+34,RW,17,Ash);
-        else
         {
             if(C)Box(R,H+4,RW,45,FString(TEXT("B    购入配件    "))+Credit(ShopCost(K)),EKeys::B);
             if(Order)Type(FString(TEXT("也可委托制作    "))+Bill(ETask::Finish),R,H+83,RW,16,Warm);

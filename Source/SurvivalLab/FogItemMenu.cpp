@@ -106,8 +106,9 @@ namespace
             }
             else if(Slot!=Safe||!W.Worn.Rank[Safe])Add(EOp::Equip,EIcon::Kit,W.Worn.Rank[Slot]?TEXT("替换穿戴"):TEXT("穿戴"));
         }
-        if(!Trade&&(Bag||Worn)&&(IsInsert(K)||(Worn&&(SlotOf(K)==Vest||SlotOf(K)==Helmet||SlotOf(K)==Primary))))
-            Add(EOp::Service,EIcon::Bench,IsPlate(K)?TEXT("选取插板位"):TEXT("查看装配"));
+        if((Bag&&IsInsert(K))||(Worn&&(SlotOf(K)==Vest||SlotOf(K)==Helmet||SlotOf(K)==Primary)))
+            Add(EOp::Service,EIcon::Bench,IsPlate(K)?TEXT("选取插板位"):Worn&&SlotOf(K)==Vest?TEXT("前后插板管理"):
+                Worn&&SlotOf(K)==Helmet?TEXT("查看防护"):TEXT("枪械改装"));
         if(Bag&&PocketItem(K))Add(EOp::MoveQuick,EIcon::Grid,W.Worn.Rank[Rig]?TEXT("移入胸挂"):TEXT("放入口袋"));
         if(Ready)Add(EOp::Stow,EIcon::Bag,TEXT("放回背包"));
         if(Bag&&K>=0&&K<Fog::Slots&&!Trade)
@@ -568,7 +569,9 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
         }
         case EOp::Protect:Done=Run->Protect(K,false,Bag);break;
         case EOp::Unprotect:Done=Run->Protect(K,true,INDEX_NONE,nullptr,Chosen.Index);break;
-        case EOp::Service:PC->OpenService(K,Bag);return;
+        case EOp::Service:
+            PC->WearPick=Equipped;
+            PC->OpenService(K,Bag);return;
         case EOp::Return:
         {
             auto* Bin=Run->R().Cache(Serial);

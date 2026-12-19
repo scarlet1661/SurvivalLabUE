@@ -11,6 +11,7 @@
 #include "Algo/Count.h"
 
 #if !UE_BUILD_SHIPPING
+namespace FogProbe { void FieldFit(ARidgeController& PC,ARidgeHUD& H,AFogRun& Run); }
 namespace
 {
     // These checks exercise game-only ratings on the same equipment objects
@@ -223,6 +224,22 @@ void ARidgeController::ServiceBench()
         return false;
     };
     auto Photo=[&](const TCHAR* Name){if(Render)TakeFrame(FString(TEXT("service-"))+Name);};
+    const bool FieldFit=FParse::Param(Cmd,TEXT("RidgeFieldFit"));
+    auto Fitted=[&]()
+    {
+        const auto& Outfit=V->Selected;
+        const auto& First=Outfit.Details[Primary];
+        const auto& Other=Outfit.Details[OtherPrimary];
+        const auto& VestState=Outfit.Details[Vest];
+        return L.SaveFormat()==13&&L.Placed()&&L.Returns==1&&L.Expeditions==1&&
+            Outfit.Rank[Primary]==1&&Outfit.Rank[OtherPrimary]==3&&First.Sight==2&&First.Mod==2&&
+            Outfit.ReserveShell==(Basin?Rifle(1,3):INDEX_NONE)&&Outfit.ReserveLayers==(Basin?1:0)&&
+            Other.Seated==FFogSpec::UnsetWell&&Outfit.MainShell==Red&&
+            First.Guard==2&&First.Grip==1&&Other.Sight==1&&!Other.HasFittings()&&
+            VestState.Front.Rank==3&&VestState.Front.Wear==7&&VestState.Back.Rank==2&&VestState.Back.Wear==11&&
+            VestState.Wear==8&&L.Count(Plates)==1&&L.PreferredPiece(Plates).Wear==11&&
+            !L.Count(LensKind(1))&&!L.Count(LensKind(2))&&!L.Count(Fitting(Fore,2))&&!L.Count(Fitting(Palm,1));
+    };
     auto Returned=[&]()
     {
         const auto Armor=L.PreferredPiece(Jacket);
@@ -241,6 +258,11 @@ void ARidgeController::ServiceBench()
         if(FParse::Param(Cmd,TEXT("RidgeServiceRead")))
         {
             const auto* File=V->Slot>=0?Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(V->Slot),0)):nullptr;
+            if(FieldFit)
+            {
+                if(!Done(Page==EFogPage::Depot&&File&&Fitted()&&V->FitReady(),TEXT("field attachments and damaged plates survive cold restart")))return;
+                EndBench();return;
+            }
             if(!Done(Page==EFogPage::Depot&&File&&Returned(),TEXT("cold process reads every separate worn part")))return;
             if(File->Format<9)
             {
@@ -480,6 +502,16 @@ void ARidgeController::ServiceBench()
             AmmoFound|=Bin.Extras.Contains(Supply(2,12,true))&&Bin.Extras.Contains(RifleMag);
             BlueFound|=Bin.Extras.Contains(Rifle(1,15));
         }
+        for(int Part=Tail;Part<=FrontEnd;++Part)for(int Option=1;Option<=2;++Option)
+        {
+            const int K=Fitting(Part,Option);
+            const int Where=FogService::Lead(S,W,Ch->FootPoint(),2,Option,false,Part);
+            int Copies=0;
+            for(const auto& EntryBox:S.Caches)Copies+=EntryBox.StockCount(K);
+            if(!Done(Copies==1&&Where>0&&Where!=S.Line.CacheId&&S.Cache(Where)&&S.Cache(Where)->HasExtra(K,{})&&
+                FogService::Listing(S,Where).Contains(FogStore::Label(K)),
+                TEXT("one real loose attachment matches its service marker and public manifest")))return;
+        }
         if(!Done(ArmorFound&&AmmoFound&&BlueFound&&S.Cache(0)&&S.Cache(0)->StockCount(RifleFull)==2,
             TEXT("distinct optional stocks and finite entry load available in this district")))return;
         const int Before=L.Revision;
@@ -586,8 +618,10 @@ void ARidgeController::ServiceBench()
         W=Prior;Run->ApplyCargo(W);
         const FFogSpec Wearing=Suit;
         if(!Done(Run->ChangeWear(Jacket,INDEX_NONE,true)&&!W.Worn.Rank[Vest]&&FindPiece(W.Layout,Jacket,Wearing)>=0&&
+            !FogService::Refit(*Run,Vest,0,&Old[At],Feedback)&&Feedback.Contains(TEXT("穿上防弹衣"))&&
+            !FogService::ReversePlates(*Run,Feedback)&&FindPiece(W.Layout,Jacket,Wearing)>=0&&
             Run->ChangeWear(Jacket,INDEX_NONE,false,FindPiece(W.Layout,Jacket,Wearing))&&Suit==Wearing,
-            TEXT("stow and re-equip a complete carrier including both damaged inserts without healing")))return;
+            TEXT("an unworn carrier refuses fitting and returns with both damaged inserts intact")))return;
         Tap(EKeys::Four);Advance();return;
     }
     if(Stage==10)
@@ -670,7 +704,13 @@ void ARidgeController::ServiceBench()
         if(!Done(Suit.Front.Left()==29&&Suit.Back.Left()==69&&Suit.Wear==8&&Head.Wear==14&&
             S.Cache(0)->StockCount(Jacket)==1&&S.Cache(0)->Rating.Details[Vest].Plain(),
             TEXT("both same-tier swaps conserve exact plate wear and quantity")))return;
+        if(FieldFit){Advance(50);return;}
         ViewPage(EFogPage::Field);Advance(45);return;
+    }
+    if(FieldFit&&Stage>=50)
+    {
+        if(!H){Done(false,TEXT("field fit needs rendered inventory"));return;}
+        FogProbe::FieldFit(*this,*H,*Run);return;
     }
     if(Stage==45)
     {
@@ -679,7 +719,7 @@ void ARidgeController::ServiceBench()
     if(Stage==14)
     {
         const auto Stamp=L.Key();
-        if(!Done(S.bEnded&&S.bSaved&&Returned()&&Run->Settle()&&Stamp==L.Key(),
+        if(!Done(S.bEnded&&S.bSaved&&(FieldFit?Fitted():Returned())&&Run->Settle()&&Stamp==L.Key(),
             TEXT("controlled evacuation posts one paid receipt with every instance accounted for")))return;
         EndBench();return;
     }

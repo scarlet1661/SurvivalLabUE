@@ -39,6 +39,7 @@ bool ARidgeHUD::OverDiscard(FVector2D Point)const
 bool ARidgeHUD::BeginDrag(ARidgeController* PC,FVector2D Point)
 {
     if(PC->Page!=BoardPage)return false;
+    DragPart={};PartSource=INDEX_NONE;
     GrabCell=FIntPoint::ZeroValue;
     if(PC->AtFittingDesk()&&StagedSide>0)
     {
@@ -68,6 +69,8 @@ bool ARidgeHUD::BeginDrag(ARidgeController* PC,FVector2D Point)
             const auto& T=SearchItems[Pick];
             PC->MessageEnd=0;PC->PickRow(T.Kind);PC->SearchPick=Pick;
             DragSearch=Pick;bTurnTile=T.bTurned;
+            if(FogStore::IsInsert(T.Kind)&&!Run->R().Runners.IsEmpty())
+            {DragPart=T;PartSource=SearchSerial;bPartOnSecond=Run->Player().Worn.bSecondActive;}
             if(Hit>=0)GrabCell=FIntPoint(Hit%SearchBoard.Width-T.Cell%SearchBoard.Width,Hit/SearchBoard.Width-T.Cell/SearchBoard.Width);
             if(PC->Runner())PC->Runner()->ItemCue(T.Kind);
             return true;
@@ -92,6 +95,7 @@ bool ARidgeHUD::BeginDrag(ARidgeController* PC,FVector2D Point)
         auto* Run=PC->Fog();
         if(!Run||!Run->bReady||Run->R().bEnded||Run->Player().Layout!=Board.Tiles)return false;
         PC->MessageEnd=0;PC->PickRow(T.Kind);PC->BagPick=Item;
+        if(FogStore::IsInsert(T.Kind)){DragPart=T;bPartOnSecond=Run->Player().Worn.bSecondActive;}
     }
     DragIndex=Item;bTurnTile=T.bTurned;
     if(PC->Runner())PC->Runner()->ItemCue(T.Kind);
@@ -112,6 +116,77 @@ int32 ARidgeHUD::WearSlotAt(FVector2D Point,int32 Kind)const
     }
     return INDEX_NONE;
 }
+// A drag survives one or more redraws, including the next search reveal.
+// Keep the pressed physical tile, never reinterpret its row as a new find.
+bool ARidgeHUD::RefitDrag(ARidgeController* PC,FVector2D Point,bool Preview)
+{
+    using namespace FogStore;
+    using namespace FogStyle;
+    if(!PC||BoardPage!=PC->Page||(BoardPage!=EFogPage::Inventory&&BoardPage!=EFogPage::Transfer)||
+        (DragSearch<0&&DragIndex<0)||!IsInsert(DragPart.Kind))return false;
+    const bool Search=DragSearch>=0;
+    auto* Run=PC->Fog();
+    if(!Run||!Run->bReady||Run->R().bEnded||Run->R().Runners.IsEmpty())return true;
+    const auto& W=Run->Player();
+    const auto& GearSet=W.Worn;
+    const bool Plate=IsPlate(DragPart.Kind);
+    const FHotspot* Hit=nullptr;
+    for(const auto& B:Buttons)
+    {
+        if((B.Key!=EKeys::BackSpace&&!B.bPin)||!FMath::IsWithin(B.Index,0,WearSlots))continue;
+        const auto D=Point-B.P;
+        const bool OverSlot=D.X>=0&&D.Y>=0&&D.X<B.Size.X&&D.Y<B.Size.Y;
+        if(OverSlot)Hit=&B;
+        if(Preview&&!OverSlot&&!B.bPin&&GearSet.Rank[B.Index]>0&&FamilySlot(B.Index)==(Plate?Vest:Primary))
+        {
+            Panel(B.P.X,B.P.Y,B.Size.X,2,Moss);
+            Panel(B.P.X,B.P.Y+B.Size.Y-2,B.Size.X,2,Opacity(Moss,.65f));
+        }
+    }
+    if(!Hit)return false;
+    const int Slot=Hit->Index;
+    bool Fits=false;
+    FString Hint;
+    if(PC->Choice!=DragPart.Kind||Board.Tiles!=W.Layout||
+        (Search?(SearchSerial!=PC->SearchId||SearchSerial!=PartSource||PC->SearchPick!=DragSearch||
+            !SearchItems.IsValidIndex(DragSearch)||SearchItems[DragSearch]!=DragPart):
+            (PC->BagPick!=DragIndex||!W.Layout.IsValidIndex(DragIndex)||W.Layout[DragIndex]!=DragPart))||
+        (!Plate&&bPartOnSecond!=GearSet.bSecondActive))
+        Hint=TEXT("物品已移动，请重新选择");
+    else if(FamilySlot(Slot)!=(Plate?Vest:Primary))
+        Hint=Plate?TEXT("请拖到防弹衣"):TEXT("请拖到主武器");
+    else
+    {
+        const int Socket=FogService::FieldSocket(DragPart.Kind,GearSet.Details[Slot]);
+        Fits=FogService::Refit(*Run,Slot,Socket,&DragPart,Hint,Search?SearchSerial:INDEX_NONE,Preview);
+    }
+    if(!Preview)
+    {
+        if(Fits)
+        {
+            PC->PickRow(Kind(Slot,GearSet.Rank[Slot]));
+            PC->WearPick=Slot;
+        }
+        PC->Notice(Hint);
+        return true;
+    }
+    const auto Hue=Fits?Moss:Alert;
+    const auto A=Hit->P,D=Hit->Size;
+    Panel(A.X,A.Y,D.X,D.Y,Opacity(Hue,.19f));
+    Panel(A.X,A.Y,D.X,2,Hue);
+    Panel(A.X,A.Y+D.Y-2,D.X,2,Hue);
+    Panel(A.X,A.Y,2,D.Y,Hue);
+    Panel(A.X+D.X-2,A.Y,2,D.Y,Hue);
+    const float TipW=278.f;
+    const float X=FMath::Clamp(float(A.X+.5*D.X)-TipW*.5f,8.f,FMath::Max(8.f,Width-TipW-8.f));
+    const float Y=A.Y>110?A.Y-46:A.Y+D.Y+5;
+    Panel(X,Y,TipW,41,Carbon);
+    Panel(X,Y,3,41,Hue);
+    Model(FogService::CurrentModel(DragPart.Kind,DragPart.State),X+7,Y+1,39);
+    Type(Hint,X+50,Y+21,TipW-59,16,Hue,Heavy);
+    return true;
+}
+
 // A loose packet can meet a real magazine in either of the player's two
 // containers. Use the raw hit cell (including the bottom half of a long slot).
 bool ARidgeHUD::PackDrag(ARidgeController* PC,FVector2D Point,bool Preview)
@@ -242,7 +317,7 @@ void ARidgeHUD::ReleaseDrag(ARidgeController* PC,FVector2D Point)
     // A rejected move is still a drag, never the first click on a rifle.
     if(DragIndex>=0&&PC&&PC->AtFittingDesk()&&
         ((Point-LastRiflePoint).SizeSquared()>16.||bTurnTile!=LastRifle.bTurned))LastRifleClick=-10.;
-    if(StageDrag(PC,Point,false)||PackDrag(PC,Point,false)){CancelDrag();return;}
+    if(StageDrag(PC,Point,false)||RefitDrag(PC,Point,false)||PackDrag(PC,Point,false)){CancelDrag();return;}
     if(PC&&PC->Page==EFogPage::Transfer&&ReleaseSearch(PC,Point)){CancelDrag();return;}
     const int Item=DragIndex,Quick=DragQuick,Wear=DragWear,SourceKind=DragKind;
     const FFogSpec SourceSpec=DragSpec;
@@ -543,7 +618,7 @@ void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float
     {
         if(DragIndex>=0&&PC->AtFittingDesk()&&CursorPos.X>=0&&(CursorPos-LastRiflePoint).SizeSquared()>16.)
             LastRifleClick=-10.;
-        if(StageDrag(PC,CursorPos,true)||OverQuick(CursorPos)||PackDrag(PC,CursorPos,true))return;
+        if(StageDrag(PC,CursorPos,true)||RefitDrag(PC,CursorPos,true)||OverQuick(CursorPos)||PackDrag(PC,CursorPos,true))return;
         FFogTile T(DragIndex==INDEX_NONE?DragKind:Grid.Tiles[DragIndex].Kind,DropAt(CursorPos),bTurnTile,
             DragIndex==INDEX_NONE?DragSpec:Grid.Tiles[DragIndex].State);
         const auto Dim=FogStore::Shape(T.Kind,T.bTurned);

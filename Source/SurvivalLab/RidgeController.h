@@ -100,6 +100,8 @@ public:
     EFogPage ServiceReturn{};
     int32 ServiceRow=0,ServiceTier=2,ServicePage=0,ServicePick=0,ServiceTile=INDEX_NONE;
     int32 ServiceRevision=INDEX_NONE,ServiceCount=0,ServiceIndex=0;
+    FFogTile ServicePiece;
+    int32 ServiceSearch=INDEX_NONE;
     bool bRearPlate=false,bSightPage=false,bTrySight=false;
     int32 ServiceMount=FogStore::FrontEnd;
     bool bOtherService=false;
@@ -480,6 +482,10 @@ public:
     void DrawSearchDrag(ARidgeController* PC);
     void SearchPanel(ARidgeController* PC,AFogRun* Run,float X,float Y);
     int32 DragIndex=INDEX_NONE;
+    FFogTile DragPart;
+    int32 PartSource=INDEX_NONE;
+    bool bPartOnSecond=false;
+    bool RefitDrag(ARidgeController* PC,FVector2D Point,bool Preview);
     int32 DragQuick=INDEX_NONE,DragWear=INDEX_NONE,DragKind=INDEX_NONE;
     FVector2D DiscardAt=FVector2D::ZeroVector;
     bool OverDiscard(FVector2D Point)const;
@@ -500,7 +506,7 @@ public:
     bool BeginDrag(ARidgeController* PC,FVector2D Point);
     bool PackDrag(ARidgeController* PC,FVector2D Point,bool Preview);
     void ReleaseDrag(ARidgeController* PC,FVector2D Point);
-    void CancelDrag(){bRoundGrab=false;DragPacked=DragSearch=DragIndex=DragQuick=DragWear=DragKind=INDEX_NONE;DragSpec={};}
+    void CancelDrag(){bRoundGrab=false;DragPart={};PartSource=INDEX_NONE;DragPacked=DragSearch=DragIndex=DragQuick=DragWear=DragKind=INDEX_NONE;DragSpec={};}
     int32 DropAt(FVector2D Point)const;
     int32 WearSlotAt(FVector2D Point,int32 Kind)const;
     bool AtWearSlot(FVector2D Point,int32 Kind)const{return WearSlotAt(Point,Kind)!=INDEX_NONE;}

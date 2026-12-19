@@ -274,14 +274,15 @@ bool AFogRun::EquipFound(int32 NodeId,uint8 Requested)
             C->Rating.Details[FogStore::Primary]={};C->Equipment&=~Fog::LinkUnit;
             Bag->bScanner=true;
             // The case contains real, finite magazines. Move only the ones we can carry.
-            LoadMag(Me);
+            const bool Explicit=Me.AdoptWell(FogStore::Primary);
+            if(!Explicit)LoadMag(Me);
             for(int I=0;C->FallenId<0&&I<C->Extras.Num();)
             {
                 const int K=C->Extras[I];
                 const auto State=C->PeekExtra(K);
                 if(!FogStore::IsMag(K)||!Me.Worn.PutPocket(K,INDEX_NONE,State.Layers)){++I;continue;}
                 C->RemoveExtra(K,&State);
-                if(!Me.bMagazine)LoadMag(Me);
+                if(!Explicit&&!Me.bMagazine)LoadMag(Me);
             }
         }
         else

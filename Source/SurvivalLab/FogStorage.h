@@ -116,7 +116,7 @@ namespace FogStore
     constexpr bool IsLens(int32 Id){return Id>=Lenses&&Id<Fittings;}
     constexpr int32 LensKind(int32 Sight){return Sight>0&&Sight<=2?Lenses+Sight-1:INDEX_NONE;}
     // The glass remains a separate part. Codes 1/2 in each family are physical
-    // pieces in stock until the ship desk installs them. Zero is the base body.
+    // pieces in stock until mounted. Zero is the base body.
     inline constexpr int32 Tail=0,Palm=1,Fore=2,FrontEnd=3,Mounts=4;
     constexpr bool IsFitting(int32 Id){return Id>=Fittings&&Id<WideMag;}
     constexpr bool IsSidearm(int32 Id){return Id>=Sidearms&&Id<FirstCare;}

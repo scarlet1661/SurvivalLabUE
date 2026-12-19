@@ -102,7 +102,7 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
     {
         Next.bEquipped=Tier!=0;
         Next.bSemi=false;
-        if(Stow||Next.bLoanMagazine)
+        if(Stow||Next.bLoanMagazine||Incoming.Seated!=FFogSpec::UnsetWell)
         {
             if(Next.bMagazine&&!Next.bLoanMagazine)
             {
@@ -121,12 +121,12 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
         }
         if(Stow&&Next.Worn.Rank[OtherPrimary])Next.SwapPrimaries();
         else if(Stow)Next.Worn.bSecondActive=false;
-        else if(!Next.bMagazine)LoadMag(Next);
+        else if(!Next.AdoptWell(Primary)&&!Next.bMagazine)LoadMag(Next);
     }
     else if(I==OtherPrimary)
     {
         Next.bOtherSemi=false;
-        if(Stow||Next.bOtherLoan)
+        if(Stow||Next.bOtherLoan||Incoming.Seated!=FFogSpec::UnsetWell)
         {
             if(Next.OtherMagazine>=0&&!Next.bOtherLoan)
             {
@@ -140,7 +140,7 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
             }
             Next.OtherMagazine=INDEX_NONE;Next.OtherLayers=0;Next.bOtherLoan=false;
         }
-        if(!Stow)Next.LoadOther();
+        if(!Stow&&!Next.AdoptWell(OtherPrimary))Next.LoadOther();
     }
 
     int32 Space=0;

@@ -855,7 +855,35 @@ void ARidgeController::FallenBench()
         {
             if(Elapsed<.56f)return;
             if(!Check(Page==EFogPage::Transfer&&SearchId==Subtest,TEXT("search body again after release")))return;
-            TakeFrame(TEXT("haul-04-search"));Tap(EKeys::G);Advance();return;
+            TakeFrame(TEXT("haul-04-search"));
+            if(!Check(W.Worn.Rank[Primary]>0&&C->FallenId>=0&&C->Readable(W),
+                TEXT("searched body and a real carried weapon ready for fitting")))return;
+            KitMin=W.Worn.Details[Primary].Sight==1?2:1;
+            C->AddExtra(LensKind(int(KitMin)),{});
+            Advance(850);return;
+        }
+        if(Stage==850)
+        {
+            const int K=LensKind(int(KitMin));
+            const int Pick=H->SearchBoard.Tiles.IndexOfByPredicate([K](const auto& T){return T.Kind==K;});
+            const auto* Card=H->Buttons.FindByPredicate([](const auto& B)
+                {return B.Key==EKeys::BackSpace&&B.Index==Primary&&!B.bPin;});
+            if(!Check(Card&&Pick>=0&&C->StockCount(K)==1&&!W.Spares.Contains(K)&&
+                MoveItem(Spot(Pick),Card->P+Card->Size*.5),TEXT("drag loose optic from ragdoll backpack onto worn gun")))return;
+            Advance();return;
+        }
+        if(Stage==851)
+        {
+            const int K=LensKind(int(KitMin));
+            if(!Check(W.Worn.Details[Primary].Sight==int(KitMin)&&!C->StockCount(K)&&!W.Spares.Contains(K)&&
+                !H->SearchBoard.Tiles.ContainsByPredicate([K](const auto& T){return T.Kind==K;})&&
+                C->Rating.Pouches.Num()==2&&P->Rest&&((Ch->WornCode>>26)&3)==int(KitMin),
+                TEXT("body fitting changed only the weapon, preserving rig, ragdoll and physical ownership")))return;
+            TakeFrame(TEXT("haul-05-equipped"));Advance();return;
+        }
+        if(Stage==852)
+        {
+            Tap(EKeys::G);Advance(781);return;
         }
     }
 }
