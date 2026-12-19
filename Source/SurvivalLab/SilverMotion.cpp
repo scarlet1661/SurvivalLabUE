@@ -135,6 +135,10 @@ namespace
             FVector Hip(-9*Crouch-11*P.Slide-33*Low-3.4*Step+P.Impulse*1.4+5*Settle,
                 Reach*38+P.Lean*14.1+Push*Step*(2.75f-.53f*Fast)+P.Right*Step+3.8*Settle+1.9*P.Turn,
                 99.2f-Dip-43*Crouch-79*Low-61*P.Slide-14*P.Landing-10*P.Airborne-(13.2f-11.f*Crouch)*FMath::Abs(Reach));
+            const float Flinch=(1.f-P.Faint)*(1.f-Up)*(1.f-.72f*Low)*(1.f-.9f*P.Slide);
+            const auto Reaction=P.ImpactTurn.Offset.GetClampedToMaxSize(14.)*Flinch;
+            const bool React=!Reaction.IsNearlyZero();
+            Hip.Z-=FMath::Clamp(P.ImpactLoad.Offset.X,0.,6.5)*Flinch*(1.f-Low);
             // Feet stay planted while the weight passes from one hip to the
             // other. Breathing, the eyes and the hands run on different beats.
             const float Busy=P.Occupied()+Up;
@@ -205,16 +209,25 @@ namespace
             const float Exchange=P.ReloadWeight();
             if(Mount>0.f)
                 World[Spine].SetRotation((Turn(.58f*Bend,Handed*LeadShoulder*.42f,-4.5f*Handed*Weld)*World[Spine].GetRotation()).GetNormalized());
+            if(React)
+                World[Spine].SetRotation((Turn(.54*Reaction.X,.54*Reaction.Y,.54*Reaction.Z)*World[Spine].GetRotation()).GetNormalized());
             Carry(Chest,Turn(-8*CrouchBend-2.8f*Exchange-.33f*Tilt+Breath*1.1f-.22f*BendUp,-Gait*.89f-Planted*(.89f-.47f*Loose)+.2f*P.Stand-.63f*Up*Wall.Twist+P.WorkYaw*.35f-1.66f*Shift+.22f*Survey+.4f*FaceWall+
                 P.GripSide()*(P.Single*13.f+P.Cast*16.f-6.f*Exchange)-P.Turn*5,14.2f*P.Lean+Reach*3+Roll*.33f+1.78f*Shift));
             if(Mount>0.f)
                 World[Chest].SetRotation((Turn(.42f*Bend,Handed*LeadShoulder*.58f,-2.f*Handed*Weld)*World[Chest].GetRotation()).GetNormalized());
+            if(React)
+                World[Chest].SetRotation((Turn(.46*Reaction.X,.46*Reaction.Y,.46*Reaction.Z)*World[Chest].GetRotation()).GetNormalized());
             Carry(Neck,Turn(-21*P.Faint+14*Crouch+.46f*Tilt+25*Low-13*P.Slide+BendUp*.51f-5.f*Weld,P.LookYaw*.23f+.32f*Survey-Handed*LeadShoulder,-6.f*P.Lean-.63f*Shift-Handed*9.f*Weld));
             const FVector HeadBase=Base(Head).GetLocation();
             World[Head]=FTransform(Turn(P.LookPitch*.7f-10*Low-7.5f*Exchange+Breath*.5f-.34f*BendUp-.14f*Tilt+1.3f*Drift-.17f*FMath::Abs(Survey),P.LookYaw*.86f+P.Pivot*(.16f-.21f*Loose)+.8f*P.Stand+Survey+1.21f*Drift,5*P.Lean+S*Step+.37f*Shift)*Rest[Head].GetRotation(),HeadBase);
             const float Flutter=FMath::Sin(Cycle*2-.73f)*Step;
             if(Weld>0.f)
                 World[Head].SetRotation((Turn(-6.f*Weld+FollowPitch*.19f,Handed*9.f*Weld,Handed*19.f*Weld)*World[Head].GetRotation()).GetNormalized());
+            if(React)
+            {
+                const float Nod=FMath::Clamp(P.ImpactLoad.Offset.Y,-2.,10.)*Flinch;
+                World[Head].SetRotation((Turn(.72*Reaction.X-Nod,.6*Reaction.Y,.6*Reaction.Z)*World[Head].GetRotation()).GetNormalized());
+            }
             Carry(Id(TEXT("Pack")),Turn(2.2f*Flutter,1.4f*S*Run));
             Carry(Id(TEXT("Crest")),Turn(-Step*K));
             Carry(Id(TEXT("Tail_01")),Turn(3*Breath+3.4f*Flutter-9*Run-8*Fast-10*P.Airborne-4*Low-.44f*BendUp,5*S*Step+4*P.Lean));
@@ -808,6 +821,8 @@ void ARidgeCharacter::UpdatePose(float Dt)
         return;
     }
     auto& P=Pose;
+    if(!P.ImpactTurn.Rate.IsZero()||!P.ImpactTurn.Offset.IsZero())P.ImpactTurn.Tick(Dt,10.,20.);
+    if(!P.ImpactLoad.Rate.IsZero()||!P.ImpactLoad.Offset.IsZero())P.ImpactLoad.Tick(Dt,12.,14.);
     P.Seat=Patient?FMath::FInterpConstantTo(P.Seat,float(Clinical->Exam.Seat),Dt,3.6f):0.f;
     P.Faint=Change(P.Faint,Patient&&Medical.bCollapsed?1:0,Dt,.45f);
     P.FatigueLean=Change(P.FatigueLean,Patient&&Medical.bLimp?1:0,Dt,.34f);
@@ -1017,6 +1032,11 @@ void ARidgeCharacter::UpdatePose(float Dt)
         -1.9f*P.BoltTravel()-Rest*(3.6f+17*Motion+1.4f*P.Stride)-15*P.Interact+(bFieldRunner?0.f:P.Emit*(2.4f+3.8f*P.Single))+HandBreath*.25f*Rest-15*P.Guard-18*P.Cast,
         WeaponYaw-P.GripSide()*((23*Motion+13*P.Interact)*Rest+.74f*P.Single+20*Exchange+2.45f*Lift),
         Pointing.Roll-P.GripSide()*((2.f+12*Motion)*Rest+8*P.Single+12*P.Crowded+5*Lift-27.f*Exchange-4.f*Transfer)-6*ReachAcross*P.GripSide()+P.Lean*(FRidgePose::LeanRoll+.8f*Rest));
+    if(!P.ImpactTurn.Offset.IsNearlyZero())
+    {
+        const auto Kick=P.ImpactTurn.Offset.GetClampedToMaxSize(14.)*.36;
+        P.LinkRotation+=FRotator(Kick.X,Kick.Y,Kick.Z);
+    }
     if(Armed)
     {
         const float Stress=Medical.bAnxious?1.52f*Exchange:0.f;
@@ -1056,7 +1076,7 @@ void ARidgeCharacter::UpdatePose(float Dt)
     }
     else P.UpAlpha=1;
     if(GetNetMode()!=NM_DedicatedServer&&(IrisSurface||(PatrolMesh&&BodyAsset==PatrolMesh)))
-        GetMesh()->SetMorphTarget(TEXT("Blink"),P.BlinkWeight());
+        GetMesh()->SetMorphTarget(TEXT("Blink"),FMath::Max(P.BlinkWeight(),FMath::Clamp(float(P.ImpactLoad.Offset.Z),0.f,1.f)));
     if(GetNetMode()!=NM_DedicatedServer&&PatrolMesh&&BodyAsset==PatrolMesh)
     {
         P.PoseGloves(GetMesh());

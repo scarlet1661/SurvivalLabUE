@@ -207,7 +207,8 @@ public:
     void ApplyCargo(FFogRunner& Who);
     bool CanTake(const FFogRunner& Who,int32 Item)const;
     void Plan(int32 Id);
-    void Tag(int32 Victim,int32 From,EFogZone Zone=EFogZone::Front,int32 Family=0,int32 Rating=0,int32 Style=INDEX_NONE,int32 Site=INDEX_NONE);
+    void Tag(int32 Victim,int32 From,EFogZone Zone=EFogZone::Front,int32 Family=0,int32 Rating=0,int32 Style=INDEX_NONE,int32 Site=INDEX_NONE,
+        FVector Incoming=FVector::ZeroVector);
     float TimeLeft()const{return R().Limit-R().Elapsed;}
 
 private:

@@ -403,7 +403,7 @@ void AFogRun::TickPulses(float Dt)
             {
                 // Tag can retire the struck pawn. Check the physical viewpoint first.
                 const bool Visible=Victim!=0&&ShotFX&&ShotFX->CanSeeStrike(Hit);
-                Tag(Victim,SourceIndex,Zone,Family,Rating,Style,Site);
+                Tag(Victim,SourceIndex,Zone,Family,Rating,Style,Site,TravelDirection);
                 if(Visible&&!S.bEnded&&S.Runners.IsValidIndex(Victim))
                 {
                     const auto& Target=S.Runners[Victim];
@@ -422,7 +422,31 @@ void AFogRun::TickPulses(float Dt)
     }
     if(ShotFX&&Local&&Local->Runner())ShotFX->Draw(S.Trails,Local->Runner()->FieldEye());
 }
-void AFogRun::Tag(int32 Victim,int32 From,EFogZone Zone,int32 Family,int32 Rating,int32 Style,int32 Site)
+// A living runner gives at the struck shoulder or knee. Only the pose reacts.
+// Keep the capsule, input, aim decision and actual damage independent of this.
+void ARidgeCharacter::ReactToImpact(FVector Incoming,int32 Site,float Harm,float Stopped)
+{
+    if((Harm<=0.f&&Stopped<=0.f)||!bFieldRunner||bMannequin)return;
+    using B=FFogBodyState;
+    const bool Leg=Site>=B::ThighL&&Site<B::Count;
+    const bool HeadHit=Site==B::Head;
+    const double LimbSide=Site==B::ArmL||Site==B::ThighL||Site==B::ShinL?-1.:
+        Site==B::ArmR||Site==B::ThighR||Site==B::ShinR?1.:0.;
+    auto D=GetActorQuat().UnrotateVector(Incoming).GetSafeNormal2D();
+    if(D.IsNearlyZero())D=FVector(-1,0,0);
+    const double Strength=.26+.77*FMath::Clamp(Harm/32.f,0.f,1.f)+.18*FMath::Clamp(Stopped/40.f,0.f,1.f);
+    const double Pitch=Leg?-5.5:Site==B::Abdomen?-8.:-D.X*(HeadHit?7.2:5.8);
+    const double Twist=-LimbSide*D.X*(Leg?4.4:10.6)+D.Y*2.9;
+    const double Roll=6.8*D.Y+LimbSide*(Leg?4.1:2.);
+    // Analytic damped springs. Consecutive impacts blend instead of resetting
+    // a clip or accumulating an unbounded rotation in a burst.
+    auto& Bend=Pose.ImpactTurn;
+    auto& Load=Pose.ImpactLoad;
+    Bend.Rate=(Bend.Rate+FVector(Pitch,Twist,Roll)*(38.*Strength)).GetClampedToMaxSize(545.);
+    Load.Rate=(Load.Rate+FVector(Leg?5.7:1.76,HeadHit?11.5:3.8,Leg?.4:1.4)*(34.*Strength)).GetClampedToMaxSize(411.);
+}
+
+void AFogRun::Tag(int32 Victim,int32 From,EFogZone Zone,int32 Family,int32 Rating,int32 Style,int32 Site,FVector Incoming)
 {
     auto& S=R();
     if(Victim==From||!S.Runners.IsValidIndex(Victim)||!S.Runners.IsValidIndex(From)||S.bEnded)return;
@@ -441,6 +465,12 @@ void AFogRun::Tag(int32 Victim,int32 From,EFogZone Zone,int32 Family,int32 Ratin
     if(Result.Damage>0)Target.Condition.LastSource=From;
     Target.Link=Target.Condition.Sim.S.bDead?0.f:float(Target.Condition.Sim.S.HP);
     Target.LastHit=S.Elapsed;
+    if(Victim&&Target.Link>0.f&&Target.Body.IsValid())
+    {
+        if(Incoming.IsNearlyZero())
+            Incoming=Target.Body->FootPoint()-(Author.Body.IsValid()?Author.Body->FootPoint():Author.LastSafe);
+        Target.Body->ReactToImpact(Incoming,Site,Result.Damage,Result.Stopped);
+    }
     if(Victim==0&&Target.Activity==EFogActivity::Search&&Local&&Local->Page==EFogPage::Transfer)
     {
         Local->ViewPage(EFogPage::Field);

@@ -366,14 +366,12 @@ void AFogRun::Burst(const FFogFlight& Shot)
         if(!Vest.Damage&&!Hurt&&!Vest.Stopped)continue;
         W.LastZone=int(Upper?Zone:EFogZone::Limb);W.LastFamily=-2;
         W.LastDamage=Vest.Damage+Hurt;W.LastStopped=Vest.Stopped;W.bLastThrough=Vest.bThrough;
+        const int LegSite=(Bearing|Ch->GetActorRightVector())>0?FFogBodyState::ThighL:FFogBodyState::ThighR;
         W.Condition.Sim.S.HP=W.Link;
         if(Upper)W.Condition.Hit(FFogBodyState::Thorax,Vest.Damage,Vest.bThrough||!Vest.Stopped);
-        if(Hurt>0)
-        {
-            const int Site=(Bearing|Ch->GetActorRightVector())>0?FFogBodyState::ThighL:FFogBodyState::ThighR;
-            W.Condition.Hit(Site,Hurt,true);
-        }
+        if(Hurt>0)W.Condition.Hit(LegSite,Hurt,true);
         W.Link=W.Condition.Sim.S.bDead?0.f:float(W.Condition.Sim.S.HP);
+        if(I&&W.Link>0.f)Ch->ReactToImpact(Bearing,Hurt>Vest.Damage?LegSite:FFogBodyState::Thorax,W.LastDamage,W.LastStopped);
         W.LastHit=S.Elapsed;
         if(W.LastDamage>0)W.Condition.LastSource=Shot.Author;
         if(!I)

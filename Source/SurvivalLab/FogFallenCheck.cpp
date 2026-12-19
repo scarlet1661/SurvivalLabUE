@@ -97,6 +97,83 @@ void ARidgeController::FallenBench()
         }
         Advance();return;
     }
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeHitView")))
+    {
+        auto& Target=S.Runners[1];
+        auto* Rival=Target.Body.Get();
+        if(!Rival||!Target.IsActive()){Check(false,TEXT("nonlethal hit leaves the runner live"));return;}
+        auto* TargetRig=Rival->GetMesh();
+        const bool Clip=FParse::Param(FCommandLine::Get(),TEXT("RidgeMotionClip"));
+        if(Clip&&Stage<=6)
+            TakeFrame(FString::Printf(TEXT("hit-frame-%04d"),Subtest++));
+        const auto& Anim=Rival->Pose;
+        const auto Upper=TargetRig->GetSocketTransform(TEXT("Chest"),RTS_Component);
+        const auto Waist=TargetRig->GetSocketTransform(TEXT("Pelvis"),RTS_Component);
+        const auto Incoming=Rival->FootPoint()-Ch->FootPoint();
+        using B=FFogBodyState;
+        if(Stage==1)
+        {
+            if(Elapsed<.38f)return;
+            if(!Check(TargetRig->DoesSocketExist(TEXT("Chest"))&&TargetRig->DoesSocketExist(TEXT("Pelvis"))&&
+                Anim.ImpactLoad.Offset.IsZero(),TEXT("uninjured runner has no reaction")))return;
+            KitHand=Upper;ProbeOrigin=Rival->FootPoint();
+            if(!Clip)TakeFrame(TEXT("hit-01-rest"));
+            Advance();return;
+        }
+        if(Stage==2)
+        {
+            if(Elapsed<.1f)return;
+            Rival->ReactToImpact(Incoming,B::ArmL,0,0);
+            if(!Check(Anim.ImpactTurn.Rate.IsZero(),TEXT("no invented reaction from a zero impact")))return;
+            Run->Tag(1,0,EFogZone::Limb,0,1,INDEX_NONE,B::ArmL,Incoming);
+            if(!Check(Target.LastDamage>0&&Anim.ImpactTurn.Rate.Y<0&&Ch->Pose.ImpactTurn.Rate.IsZero(),
+                TEXT("damage starts left shoulder turn only on the rival")))return;
+            Advance();return;
+        }
+        if(Stage==3)
+        {
+            if(Elapsed<.071f)return;
+            const double TurnDeg=FMath::RadiansToDegrees(KitHand.GetRotation().AngularDistance(Upper.GetRotation()));
+            if(!Check(TurnDeg>2.&&TurnDeg<18.&&FVector::Dist(Rival->FootPoint(),ProbeOrigin)<1.5&&
+                Anim.ImpactTurn.Offset.Y<0,FString::Printf(TEXT("shoulder turns on actual rig, no capsule shift, %.2f deg"),TurnDeg)))return;
+            if(!Clip)TakeFrame(TEXT("hit-02-shoulder"));
+            Advance();return;
+        }
+        if(Stage==4)
+        {
+            if(Elapsed<.58f)return;
+            if(!Check(Anim.ImpactTurn.Offset.Size()<.08&&Anim.ImpactLoad.Offset.Size()<.05,
+                TEXT("shoulder control recovers without a pose reset")))return;
+            KitHand=Waist;
+            Run->Tag(1,0,EFogZone::Limb,0,1,INDEX_NONE,B::ThighR,Incoming);
+            if(!Check(Anim.ImpactTurn.Rate.Y>0&&Target.LastDamage>0,TEXT("opposite leg responds on the other side")))return;
+            Advance();return;
+        }
+        if(Stage==5)
+        {
+            if(Elapsed<.071f)return;
+            const double Drop=KitHand.GetTranslation().Z-Waist.GetTranslation().Z;
+            if(!Check(Drop>1.6&&Drop<7.&&FVector::Dist(Rival->FootPoint(),ProbeOrigin)<1.5&&
+                Target.Activity==EFogActivity::None,FString::Printf(TEXT("leg yields %.2f cm without a stun"),Drop)))return;
+            if(!Clip)TakeFrame(TEXT("hit-03-knee"));
+            Advance();return;
+        }
+        if(Stage==6)
+        {
+            if(Elapsed<.4f)return;
+            for(int i=0;i<15;i++)Rival->ReactToImpact(Incoming,B::Head,36,15);
+            if(!Check(Anim.ImpactTurn.Rate.Size()<545.01&&Anim.ImpactLoad.Rate.Size()<411.01,
+                TEXT("simultaneous impulses stay bounded")))return;
+            Advance();return;
+        }
+        if(Stage==8){if(Elapsed>.12f)EndBench();return;}
+        if(Elapsed<.75f)return;
+        if(!Check(Anim.ImpactTurn.Offset.Size()<.05&&Anim.ImpactLoad.Offset.Size()<.05&&
+            Target.IsActive()&&Rival->GetCharacterMovement()->IsMovingOnGround(),
+            TEXT("burst leaves no lasting hit pose or movement lock")))return;
+        if(!Clip)TakeFrame(TEXT("hit-04-recovered"));
+        Advance();return;
+    }
     if(Stage==1)
     {
         if(Elapsed<.34f)return;

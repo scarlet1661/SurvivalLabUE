@@ -134,6 +134,7 @@ struct FRidgePose
     UPROPERTY(BlueprintReadOnly) float Stride=0;
     UPROPERTY(BlueprintReadOnly) float Pace=0;
     FSilverLedge Ledge;
+    FRidgeSpring ImpactTurn,ImpactLoad;
     float Run=0,Impulse=0,Support=.6f,Arc=0;
     FVector Ankle[2]={FVector(0,-12.4,6.62),FVector(0,12.4,6.62)};
     float FootYaw[2]{};
