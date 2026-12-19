@@ -51,6 +51,15 @@ $root=Split-Path -Parent $PSScriptRoot
 if(!$Game){& "$PSScriptRoot\CheckType.ps1"}
 . "$PSScriptRoot\Engine59.ps1"
 $logs=Join-Path $root 'Saved\RidgeTests'
+if($FileCache -and !$Game){
+    # UE 5.9 FileSystemCacheStore on Windows aborts at 119 characters.
+    # Keep the existing warm cache for short checkouts.
+    $cachePath=Join-Path $logs 'AssetCache'
+    if($cachePath.Length -ge 119){$cachePath=Join-Path $root 'Saved\DDC'}
+    if($cachePath.Length -ge 119){
+        throw "UE 5.9 needs a file cache path under 119 characters. Omit -FileCache for normal Zen or shorten the checkout path: $cachePath"
+    }
+}
 New-Item -ItemType Directory -Path $logs -Force|Out-Null
 if($Suffix -notmatch '^[a-zA-Z0-9_-]*$'){throw 'Invalid log suffix'}
 if($Game){
@@ -81,7 +90,7 @@ function Start-RidgeProcess([string]$Name,[string[]]$Extra,[bool]$Render=$false)
         # Opt-in for an isolated editor that cannot reach the per-user Zen
         # service. Reuse installed paks, keep local writes under Saved.
         $paramsList+=@('-DDC=(ProjectPak,InstalledProjectPak,EnginePak=InstalledEnginePak,Local)',
-            ('-LocalDataCachePath="'+(Join-Path $logs 'AssetCache')+'"'))
+            ('-LocalDataCachePath="'+$cachePath+'"'))
     }
     if($ProofGroup){$paramsList+="-RidgeProofGroup=$ProofGroup"}
     if($TypeAudit){$paramsList+='-RidgeTypeAudit'}
@@ -99,6 +108,7 @@ function Wait-RidgeProcess($Job) {
     if (!$Job.Process.WaitForExit($MaxSeconds*1000)){throw "Timeout $($Job.Name)"}
     if(!(Test-Path -LiteralPath $Job.File)){throw "No runtime log for $($Job.Name)"}
     $record=Get-Content -LiteralPath $Job.File
+    if(!($record -match 'FOGLINE_ENGINE ')){throw "Game stopped before reporting the engine version (exit $($Job.Process.ExitCode)). See $($Job.File)"}
     if(!($record -match 'FOGLINE_ENGINE 5\.9\.\d+\s')){throw "Game was not running under UE 5.9. See $($Job.File)"}
     $record | Select-String -Pattern 'FOGLINE_ENGINE|RIDGE_END|RIDGE_CHECK|RIDGE_FRAME|RIDGE_PERF|RIDGE_RIVAL|RIDGE_AUDIO|FOG_|Ridge mesh bones|Fatal error|Assertion failed|Ensure condition failed|LogWindows: Error: Error' | ForEach-Object {Write-Host $_.Line}
     if($Job.Name -eq 'Display' -and (!($record -match 'Slate\.EnableSyntheticCursorMoves = "false"') -or
@@ -204,7 +214,7 @@ try {
         $paramsList=@('-game',$which)
         if($Case -eq 'Steps'){$paramsList+='-RidgeSteps'}
         if($Case -in 'Apron','Display','Kit','Fallen','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion'){
-            if($NoFrames){throw 'Display, Kit and Apron require the renderer'}
+            if($NoFrames){throw "$Case requires the renderer. Omit -NoFrames to run it offscreen."}
             if($Case -in 'Display','Kit','Fallen','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion'){
                 if(!$Suffix){throw 'Use a new test suffix for the UI'}
                 # Offscreen probes call the scene viewport without applying its capture
