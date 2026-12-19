@@ -23,6 +23,7 @@ param(
     [switch]$CycleView,
     [switch]$BladeView,
     [switch]$ShoulderView,
+    [switch]$ImpactView,
     [switch]$FileCache,
     [switch]$PreviousClips,
     [switch]$ReopenClips,
@@ -38,6 +39,7 @@ if($PackingView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $Motio
 if($CycleView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip -or $PackingView)){throw 'CycleView requires an isolated Ammo render'}
 if($BladeView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $CycleView -or $MotionClip -or $ActionClip -or $PackingView)){throw 'BladeView requires an isolated Ammo render'}
 if($ShoulderView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip)){throw 'ShoulderView requires an isolated Motion render'}
+if($ImpactView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $CycleView -or $BladeView -or $MotionClip -or $ActionClip -or $PackingView)){throw 'ImpactView requires an isolated Ammo render'}
 if($ActionClip -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip)){throw 'ActionClip requires a rendered Ammo pass and its own named proof group'}
 if($MotionClip -and ($Case -notin 'Visor','Ammo' -or $NoFrames -or !$ProofGroup)){throw 'MotionClip requires Visor or Ammo with rendering in a named proof group'}
 if($KitBasin -and $Case -notin 'Kit','Fallen','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Service','Visor','VisorRead','CallSigns'){throw '-KitBasin requires Kit, Motion, Service, Visor or CallSigns'}
@@ -143,6 +145,9 @@ function Wait-RidgeProcess($Job) {
     if($ShoulderView -and !($record -match 'RIDGE_CHECK PASS\s+both shoulders and sight alignment verified')){
         throw "Incomplete shoulder review. Inspect $($Job.File)"
     }
+    if($ImpactView -and !($record -match 'RIDGE_CHECK PASS\s+surface strikes verified')){
+        throw "Incomplete impact review. Inspect $($Job.File)"
+    }
     if($BladeView -and !($record -match 'RIDGE_CHECK PASS\s+knife field controls verified')){
         throw "Knife controls not observed. Inspect $($Job.File)"
     }
@@ -219,6 +224,7 @@ try {
         if($CycleView){$paramsList+='-RidgeCycleView'}
         if($BladeView){$paramsList+='-RidgeBladeView'}
         if($ShoulderView){$paramsList+='-RidgeShoulderView'}
+        if($ImpactView){$paramsList+='-RidgeImpactView'}
         if($Fit){$paramsList+=@('-RidgeFit')}
         if($Appearance){
             if($Case -notin 'Fog','Recover' -or !$Suffix){throw 'Use -Appearance with Fog/Recover and a new matching suffix'}

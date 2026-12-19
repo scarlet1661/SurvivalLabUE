@@ -18,6 +18,7 @@ void ARidgeController::AmmoBench()
     auto* Run=Fog();
     if(!Ch||!Run||!Run->bReady)return;
     if(Stage>=660&&Stage<=679){BladeBench();return;}
+    if(Stage>=680&&Stage<=699){ShotBench();return;}
     if(!Ch->LinkProp)return;
     const bool Reel=FParse::Param(FCommandLine::Get(),TEXT("RidgeMotionClip"));
     if(Reel&&(Stage==101||Stage==1))
@@ -288,6 +289,12 @@ void ARidgeController::AmmoBench()
             Rival.NextPlan=1.e5f;
         }
         SetControlRotation(FRotator(0,0,0));MessageEnd=0;
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeImpactView")))
+        {
+            ViewDegrees=80;
+            bCaptured=true;CaptureTime=GetWorld()->GetTimeSeconds()-.7;
+            SetControlRotation(FRotator(-19,0,0));Advance(680);return;
+        }
         if(FParse::Param(FCommandLine::Get(),TEXT("RidgeBladeView")))
         {
             ViewDegrees=80;

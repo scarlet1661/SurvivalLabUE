@@ -271,6 +271,7 @@ public:
     TSharedPtr<FFogStepProbe> StepProbe;
     void AmmoBench();
     void BladeBench();
+    void ShotBench();
     bool CycleAudio(bool Start);
     void PilotAidBench();
     void TossBench();

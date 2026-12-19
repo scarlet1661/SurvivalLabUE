@@ -164,6 +164,7 @@ bool AFogRun::EnterSighting(ARidgeController* PC)
     PC->SetControlRotation(FRotator(-.3,0,0));
     Ch->ResetCamera();
     Run->LoadFieldSounds();
+    Run->PrepareShotFX();
     Run->bReady=true;
     PC->SetCapture(true);
     return true;

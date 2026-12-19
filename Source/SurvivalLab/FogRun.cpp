@@ -248,6 +248,7 @@ void AFogRun::Prepare()
     for(int32 Id=1;Id<Round.Runners.Num();++Id)
         if(Round.Runners[Id].IsActive())RestorePilot(Id,Restore);
     Round.bAway=false;
+    PrepareShotFX();
     bReady=true;
     if(Round.MapId==1)TickTide();
     TickTransport();

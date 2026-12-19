@@ -114,8 +114,15 @@ return float4(col,saturate(alpha));
     finish(mat)
 
 
-def flame():
-    mat = effect('M_MuzzleBloom', u.BlendMode.BLEND_ADDITIVE)
+def flame(glint=False):
+    mat = effect('M_FieldGlint' if glint else 'M_MuzzleBloom', u.BlendMode.BLEND_ADDITIVE)
+    if glint:
+        # Restrict the responsive mask to thin streaks. The larger muzzle
+        # plume and dust must still blend with the previous frame.
+        mat.set_editor_property('enable_responsive_aa', True)
+        mat.set_editor_property('translucency_pass', u.MaterialTranslucencyPass.MTP_BEFORE_DOF)
+        assert mat.get_editor_property('enable_responsive_aa')
+        assert not mat.get_editor_property('disable_depth_test')
     vertex = node(mat, 'VertexColor', -690, -135)
     level = node(mat, 'ScalarParameter', -690, 80, parameter_name='Gain', default_value=1.)
     intensity = node(mat, 'Multiply', -315, -120)
@@ -148,11 +155,14 @@ return Amount*weight*(.72+.19*sin(10.*p.x+6.*p.y)+.09*cos(17.*p.x-11.*p.y));""")
     finish(mat)
 
 
-if os.environ.get('RIDGE_GLASS_ONLY')=='1':
+if os.environ.get('RIDGE_GLINT_ONLY')=='1':
+    flame(glint=True)
+elif os.environ.get('RIDGE_GLASS_ONLY')=='1':
     glass()
 elif os.environ.get('RIDGE_MIST_ONLY')!='1':
     glass()
     flame()
+    flame(glint=True)
     mist()
 else:
     mist()

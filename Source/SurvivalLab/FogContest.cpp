@@ -1,4 +1,5 @@
 #include "FogRun.h"
+#include "FogShotFX.h"
 #include "FogCareer.h"
 #include "FogWorkshop.h"
 #include "FogPoint.h"
@@ -355,6 +356,7 @@ bool AFogRun::Pulse(int32 Id,bool bFollowing)
 void AFogRun::TickPulses(float Dt)
 {
     auto& S=R();
+    if(ShotFX)ShotFX->Advance(Dt);
     for(int32 I=S.Trails.Num()-1;I>=0;--I)
     {
         S.Trails[I].Fade-=Dt;
@@ -386,22 +388,39 @@ void AFogRun::TickPulses(float Dt)
                 Player().Condition.Sim.Incoming(false);
             }
         }
-        S.Trails.Add({P.At,Touch?Hit.ImpactPoint:To,.061f,P.Source,Victim>=0});
+        S.Trails.Add({P.At,Touch?Hit.ImpactPoint:To,UFogShotFX::TraceLife,P.Source,Victim>=0});
         if(Touch||P.Age+Dt>.255f)
         {
             const int32 SourceIndex=P.Source;
+            const FVector TravelDirection=P.Travel.GetSafeNormal();
             const int32 Family=P.Family,Rating=P.Rating,Style=P.Style;
             int32 Site=INDEX_NONE;
             const auto Zone=Victim>=0?FogStore::Region(S.Runners[Victim].Body.Get(),Hit.ImpactPoint,P.Travel,&Site):EFogZone::Side;
             if(Touch)S.AgeOnContact=P.Age+Dt*Hit.Time;
             if(Touch&&Sighting())StrikePlate(Hit);
             S.Pulses.RemoveAtSwap(I);
-            if(Victim>=0)Tag(Victim,SourceIndex,Zone,Family,Rating,Style,Site);
-            else if(Touch)++S.Blocks;
+            if(Victim>=0)
+            {
+                // Tag can retire the struck pawn. Check the physical viewpoint first.
+                const bool Visible=Victim!=0&&ShotFX&&ShotFX->CanSeeStrike(Hit);
+                Tag(Victim,SourceIndex,Zone,Family,Rating,Style,Site);
+                if(Visible&&!S.bEnded&&S.Runners.IsValidIndex(Victim))
+                {
+                    const auto& Target=S.Runners[Victim];
+                    ShotFX->Clothing(Hit.ImpactPoint,TravelDirection,
+                        Target.LastStopped>0,Target.bLastThrough);
+                }
+            }
+            else if(Touch)
+            {
+                ++S.Blocks;
+                if(ShotFX)ShotFX->Contact(Hit,TravelDirection);
+            }
             if(S.bEnded)return;
         }
         else{P.At=To;P.Age+=Dt;}
     }
+    if(ShotFX&&Local&&Local->Runner())ShotFX->Draw(S.Trails,Local->Runner()->FieldEye());
 }
 void AFogRun::Tag(int32 Victim,int32 From,EFogZone Zone,int32 Family,int32 Rating,int32 Style,int32 Site)
 {

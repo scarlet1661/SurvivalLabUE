@@ -27,6 +27,8 @@ public:
 
     UPROPERTY(Transient) TObjectPtr<UFogVoyage> Voyage;
     UPROPERTY(Transient) TObjectPtr<ARidgeController> Local;
+    UPROPERTY(Transient) TObjectPtr<class UFogShotFX> ShotFX;
+    void PrepareShotFX();
     UPROPERTY(Transient) TMap<int32,TObjectPtr<AFogPoint>> Points;
     UPROPERTY(Transient) TObjectPtr<AFogPoint> Parcel;
     // The receipt is final before the fall starts. Only the presentation clock

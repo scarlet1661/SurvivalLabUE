@@ -1,5 +1,6 @@
 #include "RidgeController.h"
 #include "FogRun.h"
+#include "FogShotFX.h"
 #include "FogCareer.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
@@ -651,6 +652,8 @@ void ARidgeController::MotionBench()
         TSet<FPrimitiveComponentId> Hidden;
         UpdateHiddenComponents(Eye,Hidden);
         const bool Drawn=!Hidden.Contains(Other->GetMesh()->GetPrimitiveSceneId());
+        const FHitResult Contact(Other,Other->GetCapsuleComponent(),Head,(Eye-Head).GetSafeNormal());
+        const bool VisibleImpact=Run->ShotFX&&Run->ShotFX->CanSeeStrike(Contact);
         if(!Check(Ch->ActionDistance>58.f&&P.Lean>.95f&&Relative.X>0,
             FString::Printf(TEXT("physical peek stage %d pull %.1f lean %.2f"),Stage,Ch->ActionDistance,P.Lean)))return;
         const double Frac=Relative.Y/Relative.X/KitOrigin.Y*.88;
@@ -658,6 +661,7 @@ void ARidgeController::MotionBench()
         {
             if(!Check(InPicture&&Frac>.74&&Frac<.98,TEXT("observer sees a real target just inside the first-person view")))return;
             Require(Allowed&&Drawn,FString::Printf(TEXT("clear physical edge %.3f of half width stays visible at %dx%d"),Frac,Wpx,Hpx));
+            Require(VisibleImpact,TEXT("clothing feedback visible at a physically visible point"));
             TakeFrame(TEXT("motion-clear-edge"));Advance();break;
         }
         if(Stage==57)
@@ -668,6 +672,7 @@ void ARidgeController::MotionBench()
         if(Stage==58)
         {
             Require(InPicture&&!Allowed&&!Drawn,TEXT("a narrow blocker on the physical ray hides the body during pullback"));
+            Require(!VisibleImpact,TEXT("no clothing feedback through the blocker"));
             TakeFrame(TEXT("motion-blocked-edge"));Advance();break;
         }
         if(Stage==59)
@@ -676,6 +681,7 @@ void ARidgeController::MotionBench()
             Advance();break;
         }
         Require(Frac>1.04&&!Allowed&&!Drawn,TEXT("open area outside the first-person view does not expose an opponent"));
+        Require(!VisibleImpact,TEXT("no clothing feedback beyond the physical view in pullback"));
         Inject(EKeys::E,false);Subtest=0;Advance();break;
     }
     case 61:

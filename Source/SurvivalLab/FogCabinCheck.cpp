@@ -3,6 +3,7 @@
 #include "FogCabinStores.h"
 #include "FogCabinLayout.h"
 #include "FogPointerCheck.h"
+#include "FogShotFX.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Camera/PlayerCameraManager.h"
 #include "RidgeController.h"
@@ -239,6 +240,13 @@ void ARidgeController::CabinBench()
         {
             if(Elapsed<.24f)return;
             if(!Check(Range->R().Sent==1&&Range->R().Hits==1&&W.Charge==29,TEXT("real projectile hit the swinging plate from the rifle")))return;
+            const auto* FX=Range->ShotFX.Get();
+            UStaticMeshComponent* Scar=FX&&FX->Scars.Num()==1?FX->Scars[0].Get():nullptr;
+            auto* Target=Scar?Cast<UStaticMeshComponent>(Scar->GetAttachParent()):nullptr;
+            if(!Check(Target&&Target->GetStaticMesh()&&Target->GetStaticMesh()->GetName()==TEXT("SM_SightingPlate06")&&
+                FMath::Abs(Target->GetRelativeRotation().Pitch)>.5&&Scar->GetStaticMesh()->GetName().StartsWith(TEXT("SM_HitMetal"))&&
+                Scar->GetCollisionEnabled()==ECollisionEnabled::NoCollision,TEXT("strike remains on the moving steel target")))return;
+            Shot(TEXT("cabin-steel-hit"));
             KeyUp(EKeys::RightMouseButton);Hotkey(EKeys::R);
             if(!Check(W.Activity==EFogActivity::Charge,TEXT("uses production reload state")))return;
             Hotkey(EKeys::Zero);
