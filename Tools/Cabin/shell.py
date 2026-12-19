@@ -364,15 +364,9 @@ def passage():
     for i, title in enumerate(('甲板', '靶场', '枪匠', '军营')):
         han(title, (382.6, -37.5 + 25 * i, 218), 18, 8.1, CREAM, Y)
         if i: box((382.6, -50 + 25 * i, 218), (.3, .5, 10), OCHRE)
-    # Closed watertight door at the end.
-    panel((b, w, 0), Y * -2 * w, Z * h, side, cell=10)
-    leaf = Paint('515d59', rust=.6, seed=99)
-    case((b - 3, 0, 101), (6, 104, 198), Paint('434e4b', rust=.5, seed=98), b=1.6, wear=.7, skip=('+x',)); case((b - 8, 0, 101), (6, 88, 180), leaf, b=2, wear=.7, skip=('+x',))
-    for z in (48, 101, 154): case((b - 12, 0, z), (3, 78, 5), leaf, b=.7, wear=.6)
-    handwheel((b - 21, 0, 101), -X, 16, 1.3, '8a8f86', 5, 3); rod((b - 10, 0, 101), (b - 20, 0, 101), 2, STEEL, n=12)
-    for y in (-46, 46):
-        for z in (30, 80, 122, 172): case((b - 13, y, z), (4, 11, 3.4), '7f857c', b=.5, wear=.5)
-    stencil('06 / 07', (b - 11.2, 0, 174), 34, 8, 'b9b49e', Y)
+    # Crew cross behind the gate. Preserve the cabin's existing playable limit.
+    from crew_lane import crossing
+    crossing(side, low, deck)
     for s, x, z, l in ((-1, 360, 150, 60), (1, 430, 180, 80), (-1, 505, 190, 90), (1, 590, 160, 60)): streak((x, s * w, z), -s * Y, 12, l, lambda p: side(p) if p[2] > 96 else low(p), .8)
     g = 'passage'
     solid('PassagePort', 318, 640, -94, -70, 0, 232, g); solid('PassageStarboard', 318, 640, 70, 94, 0, 232, g); solid('PassageEnd', 619, 652, -94, 94, 0, 232, g); solid('PassageTop', 318, 640, -94, 94, 206, 244, g)

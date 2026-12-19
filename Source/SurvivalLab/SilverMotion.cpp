@@ -276,6 +276,8 @@ namespace
             const float Bend=FollowPitch*.77f-7.5f*Weld*(1.f-Low-Crouch);
             Carry(Spine,Turn(1.85f*Relax*Breath-6*P.Seat-14*CrouchBend-10*P.LowerLook*(1-Low)*(1.f-P.Crowded)-.49f*Tilt-5*Low-18*ShoulderLead+8*P.Slide-.35f*BendUp,-Gait*.77f-Planted*(.77f-.43f*Loose)+.2f*P.Stand-.66f*Up*Wall.Twist+.34f*FaceWall,23.5f*P.Lean+3*Reach-Roll*.6f-3*Step*P.Right+3.4f*P.SideLoad));
             const float Exchange=P.ReloadWeight();
+            if(P.bAtCounter)
+                World[Spine].SetRotation((Turn(-17.f+.56f*Breath)*World[Spine].GetRotation()).GetNormalized());
             if(Mount>0.f)
                 World[Spine].SetRotation((Turn(.58f*Bend,Handed*LeadShoulder*.42f,-4.5f*Handed*Weld)*World[Spine].GetRotation()).GetNormalized());
             if(React)
@@ -673,6 +675,15 @@ namespace
                             -Side*(9.f-4.f*Breath),Side*(14.f+6.f*Swing*Step+9.f*P.Emit));
                         Wrist=FQuat::Slerp(Wrist,FQuat::Slerp(LooseWrist,Turn(76,-Side*12,Side*75),Low),Present*Ease(P.Single));
                     }
+                }
+                if(P.bAtCounter)
+                {
+                    // The resting hand supports the body. Its partner shifts
+                    // along the mat as the armourer looks up at the visitor.
+                    const float Wipe=FMath::Sin(P.IdleTime*1.27f);
+                    const float ForwardCm=L?37.f:38.f+1.8f*Wipe;
+                    Palm=FVector(ForwardCm,Side*(L?23:15+3*Wipe),L?99.6f:99.8f+.2f*Breath);
+                    Wrist=Turn(0,-Side*(L?14:22+4*Wipe),-Side*83.f)*Turn(86,Side*4);
                 }
                 if(P.Reaching()>0.f)
                 {

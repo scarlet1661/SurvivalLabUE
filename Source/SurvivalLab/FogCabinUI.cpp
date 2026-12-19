@@ -71,7 +71,8 @@ void ARidgeHUD::CabinUI(AFogCabin* Space)
         case ECabinPage::Berth:Caption=TEXT("下铺");Info=FString::Printf(TEXT("压力   %d / 100"),Save.Stress);break;
         default:Caption=Space->Title(Space->Site);Info=TEXT("个人保管");break;
     }
-    const float W=357,H=452,X=Width-W-48,Y=(Height-H)*.5f;
+    const float Arrival=Screen==ECabinPage::Passage?FMath::SmoothStep(.1f,.95f,Space->HallFocus):1.f;
+    const float W=357,H=452,X=Width-W-48+32*(1.f-Arrival),Y=(Height-H)*.5f;
     Plate(X,Y,W,H,Opacity(Shade,.968f),12);
     Panel(X,Y,W,2,Brass);
     Type(Info,X+23,Y+31,W-46,15,Paper);

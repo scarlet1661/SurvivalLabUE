@@ -99,6 +99,7 @@ bool AFogCabin::Open(ARidgeController* Controller)
         Light->RegisterComponent();
         if(Lamp.At.Y< -295.&&Lamp.Kind==Cabin06::ELight::Rect)PortLight=Light;
     }
+    if(!OpenCrossing())return false;
     bReady=true;
     if(auto* V=PC->Voyage())V->bCabinFlow=true;
     Board(true);
@@ -132,6 +133,8 @@ void AFogCabin::Board(bool On)
     PC->MessageEnd=0;
     CancelCarry();
     bAboard=On;
+    PassTime=HallFocus=CounterFocus=0;
+    CrossingStep(0);
     BoardSound(On);
     CloseLook=0;
     Panel=ECabinPage::Room;
@@ -222,6 +225,7 @@ void AFogCabin::Step(float Delta)
     if(Resting()){RestStep(Delta);return;}
     if(DeckShift>=0)DeckStep(Delta);
     else DoorStep(Delta);
+    CrossingStep(Delta);
     if(const auto* V=PC->Voyage();V&&ExhibitRevision!=V->Ledger.Revision)RefreshContents();
     if(GetWorld()->GetTimeSeconds()>MessageUntil)Hint.Reset();
 }
@@ -243,6 +247,7 @@ void AFogCabin::Coast(float Delta)
 void AFogCabin::Porthole(FMinimalViewInfo& Out)const
 {
     if(Resting()){BerthCamera(Out);return;}
+    if(bAboard&&DeckShift<0&&HallFocus>0){CrossingCamera(Out);return;}
     if(CloseLook<=0.f||!bAboard||DeckShift>=0)return;
     const double T=FMath::SmoothStep(0.f,1.f,CloseLook);
     const float Lift=.16f+.52f*Swell;

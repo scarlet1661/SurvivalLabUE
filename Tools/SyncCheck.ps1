@@ -128,6 +128,7 @@ foreach($dose in @('Lozenge','NavyFlask','Spirits','VialSet')){
 }
 $lineRequired+=@($models|ForEach-Object {"Field\SM_$_.uasset"})
 $lineRequired+=@('Field\SM_StockCarrier.uasset','Trail\SK_PatrolBase.uasset','Dispatch\M_Exhibit.uasset',
+    'Crew\SK_CrewSmith.uasset','Crew\SK_CrewDeck.uasset',
     'Dispatch\T_Signals.uasset','Dispatch\T_RidgePlan.uasset','Dispatch\T_BasinPlan.uasset')
 foreach($part in $wardrobe){foreach($level in 1..3){
     $id="$part$level"

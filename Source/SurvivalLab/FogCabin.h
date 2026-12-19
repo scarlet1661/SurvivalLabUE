@@ -51,6 +51,12 @@ public:
     float CloseLook=0.f,SeaTime=0.f,Swell=0.f;
     void Coast(float Delta);
     void Porthole(struct FMinimalViewInfo& Out)const;
+    UPROPERTY(Transient) TArray<TObjectPtr<class USkeletalMeshComponent>> Crew;
+    float HallFocus=0,CounterFocus=0,CrewRate=1;
+    double CrewTime=0;
+    bool OpenCrossing();
+    void CrossingStep(float Dt);
+    void CrossingCamera(FMinimalViewInfo& Out)const;
     float RestTime=-1.f;
     bool bAfterLoss=false;
     bool Resting()const{return RestTime>=0.f;}

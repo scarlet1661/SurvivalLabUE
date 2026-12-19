@@ -137,6 +137,7 @@ struct FRidgePose
     FRidgeSpring ImpactTurn,ImpactLoad;
     // Negative outside the cabin sequence. The same rig sleeps and then rises.
     float Recline=-1.f,ShutEyes=0.f;
+    bool bAtCounter=false;
     FTransform BunkSpace=FTransform::Identity;
     float Run=0,Impulse=0,Support=.6f,Arc=0;
     FVector Ankle[2]={FVector(0,-12.4,6.62),FVector(0,12.4,6.62)};

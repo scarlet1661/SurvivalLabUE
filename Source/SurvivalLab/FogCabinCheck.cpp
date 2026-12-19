@@ -22,6 +22,9 @@
 #include "GameFramework/CharacterMovementComponent.h"
 
 #if !UE_BUILD_SHIPPING
+#if WITH_EDITOR
+#include "SkeletalRenderPublic.h"
+#endif
 void ARidgeController::CabinBench()
 {
     auto* V=Voyage();auto* Ch=Runner();auto* Room=Quarters.Get();
@@ -585,18 +588,65 @@ void ARidgeController::CabinBench()
     {
         if(Elapsed<1.25f)return;
         if(!Check(Room->Panel==ECabinPage::Passage&&bMenu&&Room->Aperture>.999f,TEXT("one interaction opens the four destinations")))return;
+        if(!Check(Room->Crew.Num()==3&&Room->HallFocus>.75f&&Room->CrewRate<.42f&&Room->CrewRate>.29f,
+            TEXT("the open hatch slows the moving workers without pausing the menu")))return;
+        for(auto* Worker: {Room->Crew[0].Get(),Room->Crew[1].Get(),Room->Crew[2].Get()})
+            if(!Check(Worker->IsVisible()&&!Worker->IsCollisionEnabled()&&Worker->GetAttachChildren().Num()==1&&
+                Worker->GetAttachChildren()[0]->IsVisible()&&CastChecked<USkeletalMeshComponent>(Worker->GetAttachChildren()[0])->LeaderPoseComponent.Get()==Worker,
+                TEXT("working crew have live fitted clothes and no player collision")))return;
+        ProbeOrigin=Room->Crew[1]->GetRelativeLocation();
+        KitOrigin=Room->Crew[1]->GetSocketLocation(TEXT("Foot_L"))-Room->Crew[1]->GetComponentLocation();
         Shot(TEXT("cabin-passage"));Advance();return;
     }
     if(Stage==5)
+    {
+        if(Elapsed<.82f)return;
+        auto* Sailor=Room->Crew[1].Get();
+        const auto Distance=Sailor->GetRelativeLocation().Y-ProbeOrigin.Y;
+        if(!Check(Distance>27&&Distance<39&&FVector::Dist(KitOrigin,Sailor->GetSocketLocation(TEXT("Foot_L"))-Sailor->GetComponentLocation())>5,
+            TEXT("the deckhand crosses the hatch on foot at a fraction of walking speed")))return;
+        Shot(TEXT("cabin-crossing"));Advance(501);return;
+    }
+    if(Stage==501)
     {
         Hotkey(EKeys::One);
         if(!Check(Room->Panel==ECabinPage::Deck,TEXT("deck routes open")))return;
         Hotkey(EKeys::Escape);Hotkey(EKeys::Three);
         if(!Check(Room->Panel==ECabinPage::Smith,TEXT("gunsmith opens from the passage")))return;
+        Advance(502);return;
+    }
+    if(Stage==502)
+    {
+        if(Elapsed<.82f)return;
+        auto* Smith=Room->Crew[0].Get();
+        const auto Head=Smith->GetSocketLocation(TEXT("Head"))-Base;
+        const auto Wrist=Smith->GetSocketLocation(TEXT("Hand_R"))-Base;
+        const auto Second=Smith->GetSocketLocation(TEXT("Hand_L"))-Base;
+        UE_LOG(LogTemp,Display,TEXT("CREW_WORKSHOP head=%s left=%s right=%s"),*Head.ToString(),*Second.ToString(),*Wrist.ToString());
+        if(!Check(Room->CounterFocus>.99f&&Room->CrewRate>.99f&&Ch->LastCam.X-Base.X>770&&Head.X>890&&Head.Z>140&&
+            Wrist.Z>94&&Second.Z>94&&Wrist.X<893&&Second.X<893,TEXT("the crew desk frames a person with both hands at the counter")))return;
+        Shot(TEXT("cabin-armourer"));Advance(503);return;
+    }
+    if(Stage==503)
+    {
+#if WITH_EDITOR
+        auto* Smith=Room->Crew[0].Get();
+        TArray<FFinalSkinVertex> Skin;
+        Smith->GetCPUSkinnedVertices(Skin,0);
+        FVector2D Lowest(999.,999.);
+        for(const auto& Vert:Skin)
+        {
+            const FVector At=Smith->GetComponentTransform().TransformPosition(FVector(Vert.Position))-Base;
+            if(At.X<890.&&At.X>831.&&At.Z>75.&&FMath::Abs(At.Y)<45.)
+                Lowest[At.Y>0?1:0]=FMath::Min(Lowest[At.Y>0?1:0],At.Z);
+        }
+        UE_LOG(LogTemp,Display,TEXT("CREW_GLOVES mat=95 surface=%s"),*Lowest.ToString());
+        if(!Check(Lowest.X>93.5&&Lowest.X<96.8&&Lowest.Y>93.5&&Lowest.Y<96.8,TEXT("both gloves settle on the worktop")))return;
+#endif
         Hotkey(EKeys::Escape);Hotkey(EKeys::Four);
         if(!Check(Room->Panel==ECabinPage::Mess,TEXT("barracks opens from the passage")))return;
         Hotkey(EKeys::Escape);Hotkey(EKeys::Escape);
-        Advance();return;
+        Advance(6);return;
     }
     if(Stage==6)
     {
@@ -616,6 +666,8 @@ void ARidgeController::CabinBench()
     {
         if(Elapsed<2.f)return;
         if(!Check(Room->Aperture==0.f&&Room->Panel==ECabinPage::Room,TEXT("hatch shuts after clearing the doorway")))return;
+        if(!Check(Room->HallFocus==0.f&&Room->CrewRate==1.f&&!Room->Crew[1]->IsVisible()&&
+            !Room->Crew[1]->IsComponentTickEnabled(),TEXT("returning to the room releases the camera and suspends hidden models")))return;
         ProbeOrigin=Ch->GetActorLocation();
         KitOrigin=Ch->GetMesh()->GetRelativeLocation();
         ClockProbe=GetControlRotation().Yaw;
