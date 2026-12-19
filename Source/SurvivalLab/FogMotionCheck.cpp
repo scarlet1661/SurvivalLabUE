@@ -423,9 +423,17 @@ void ARidgeController::MotionBench()
         if(Elapsed<.65)return;
         if(!Check(KitPeak>.45f&&KitMin<.09f&&Mesh->GetMorphTarget(TEXT("IndexOut_R"))>.97f,
             FString::Printf(TEXT("hip shot bends and recovers the finger, peak arc %.3f extension %.3f"),KitPeak,KitMin)))return;
+        KitPeak=0;KitMin=1.f;
         Inject(EKeys::RightMouseButton,true);Advance();break;
     case 4:
+        if(Elapsed>.3f)
+        {
+            const float Fold=Mesh->GetMorphTarget(TEXT("Grip_L"));
+            KitPeak=FMath::Max(KitPeak,Fold);KitMin=FMath::Min(KitMin,Fold);
+        }
         if(Elapsed<.81)return;
+        if(!Check(Grip()>.97f&&Cup()<.05f&&KitMin>.23f&&KitPeak<.66f&&KitPeak-KitMin>.005f,
+            FString::Printf(TEXT("support fingers relax clear of barrel and move while shooting hand stays seated, %.3f..%.3f"),KitMin,KitPeak)))return;
         if(!Check(Ch->bSingleAim&&P.Single>.97&&FMath::Abs(Ch->WeaponHeading().Yaw-62)<1.2&&FMath::Abs(Yaw())<.05&&
             PlayerCameraManager->GetFOVAngle()>79.5&&FMath::Abs(P.LinkRotation.Yaw-62.f)<1.2f,
             FString::Printf(TEXT("one-hand transition follows gaze %.2f, sight yaw %.2f FOV %.1f"),
@@ -436,6 +444,8 @@ void ARidgeController::MotionBench()
         if(Elapsed<.85)return;
         if(!Check(Ch->FreeYaw<.04&&P.Single<.01&&FMath::Abs(Yaw())<.05&&FMath::Abs(Ch->WeaponHeading().Yaw)<.1&&
             !Ch->bClose&&Move->IsMovingOnGround(),TEXT("bounded free look releases back to original body direction")))return;
+        if(!Check(Grip()>.97f&&Cup()>.95f&&Mesh->GetMorphTarget(TEXT("Grip_L"))<.05f,
+            TEXT("released hand returns to fore-end after single-hand aim")))return;
         KitOrigin=Feet;KitMin=Grip();KitPeak=0;MaxZ=0;ClockProbe=0;
         Tap(EKeys::SpaceBar);Advance();break;
     case 6:

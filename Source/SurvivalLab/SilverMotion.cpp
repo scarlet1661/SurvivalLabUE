@@ -559,7 +559,11 @@ namespace
                         // Let go around the hip, not through it. Crouched, rest
                         // the hand outside the raised thigh.
                         const float Release=Ease(P.Single);
-                        const auto Free=Shoulder+FVector(1+Swing*Step*14,Side*(11+15*Crouch),-48+9*Run+16*Crouch);
+                        // The free arm counters the turn/shot and never follows the barrel.
+                        // Keep it outside the raised knee in a crouch and planted out front prone.
+                        const float Balance=FMath::Clamp(Side*float(P.LinkRotation.Yaw)/62.f,-1.f,1.f);
+                        const auto Free=Shoulder+FVector(5+Swing*Step*14+5*Balance+3*P.Emit+1.8f*Breath,
+                            Side*(13+14*Crouch+4*FMath::Abs(Balance)+4*P.Emit),-47+9*Run+16*Crouch+4*P.Emit-1.4f*Breath);
                         CarryAt=FMath::Lerp(CarryAt,FMath::Lerp(Free,Hip+FVector(74,Side*24,1),Low),Release)+
                             FVector(0,Side*18.f*(1-Low),0)*(4.f*Release*(1.f-Release));
                         CarryAt=FMath::Lerp(CarryAt,Shoulder+FVector(43,Side*27,13),P.Cast);
@@ -594,6 +598,12 @@ namespace
                     const auto GripRotation=FQuat::Slerp(FQuat::Slerp(Other,Hook,P.BoltReach()),Main,P.MainContact(Side));
                     Wrist=FQuat::Slerp(Wrist,P.LinkRotation.Quaternion()*GripRotation,
                         Present*(Device?1.f:1.f-Ease(FMath::Max(P.Single,P.Cast))));
+                    if(!Device&&P.Single>0.f)
+                    {
+                        const auto LooseWrist=Turn(17.f+7.f*Swing*Step+5.f*Breath+13.f*P.Emit+10.f*Crouch,
+                            -Side*(9.f-4.f*Breath),Side*(14.f+6.f*Swing*Step+9.f*P.Emit));
+                        Wrist=FQuat::Slerp(Wrist,FQuat::Slerp(LooseWrist,Turn(76,-Side*12,Side*75),Low),Present*Ease(P.Single));
+                    }
                 }
                 if(P.Reaching()>0.f)
                 {
@@ -771,7 +781,10 @@ void FRidgePose::PoseGloves(USkeletalMeshComponent* Body)const
         const float CurlHand=FMath::Lerp(FMath::Max3(FMath::Max(Web*.93f,Other*BoltClasp()*.94f),.74f*Strap,Seated+IdleCurl*(.27f+.12f*Main)),Curl*.88f,Fetch);
         const float Wrap=Rest*Other*(1.f-Work)*(1.f-.38f*Travel);
         Body->SetMorphTarget(Right?TEXT("Fore_R"):TEXT("Fore_L"),bFrontGrip?Normal*Wrap*(1.f-Fetch):0.f);
-        const float FieldCurl=FMath::Lerp(CurlHand,Other*(.28f+.08f*FMath::Sin(IdleTime*2.f)),BladeGrip);
+        const float Floating=Other*Holding*Ease(Single)*(1.f-Fetch)*(1.f-Work)*(1.f-Cast);
+        const float Gathered=Floating*(.39f+.065f*FMath::Sin(2.35f*IdleTime)+.035f*FMath::Sin(Phase*2*PI)*Stride+
+            .16f*FMath::Clamp(Emit,0.f,1.f)+.06f*Crouch)*(1.f-.7f*Prone);
+        const float FieldCurl=FMath::Lerp(FMath::Max(CurlHand,Gathered),Other*(.28f+.08f*FMath::Sin(IdleTime*2.f)),BladeGrip);
         Body->SetMorphTarget(Grip,FMath::Lerp(FieldCurl,AidHand?0.f:.32f*(1.f-Pin),Aid.Blend));
         Body->SetMorphTarget(Right?TEXT("Clasp_R"):TEXT("Clasp_L"),BladeGrip*Main);
         // The web, palm and index follow only the hand on the rifle.
