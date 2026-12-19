@@ -1630,7 +1630,7 @@ void ARidgeController::FieldKitBench()
         if(!Test(W.Activity==EFogActivity::Mend&&W.DressingItem==CareGauze&&W.DressingSite==FFogBodyState::ShinL&&
             W.AvailableCare(CareGauze)==2,TEXT("return to the field begins timed care without early consumption")))return;
         Run->Tag(0,1,EFogZone::Limb,0,1,0,FFogBodyState::ArmR);
-        if(!Test(W.Activity==EFogActivity::None&&W.DressingItem<0&&W.AvailableCare(CareGauze)==2&&
+        if(!Test(W.Activity==EFogActivity::None&&W.DressingItem<0&&W.AvailableCare(CareGauze)==2&&!Ch->Pose.Aid.bActive&&
             W.Condition.Injuries[FFogBodyState::ShinL].Small>0,TEXT("new contact cancels the active use and the supplies stay put")))return;
         Tap(EKeys::Tab);Advance();break;
     case 68:
@@ -1734,8 +1734,15 @@ void ARidgeController::FieldKitBench()
             W.AvailableCare(CareBrace)==int(KitPeak)&&RemedyDown<0.,TEXT("release uses the same site and reserves until the final frame")))return;
         Advance();break;
     case 894:
+        if(!bObserved&&W.Activity==EFogActivity::Mend&&W.ActivityLeft<W.ActivityTime*.45f)
+        {
+            if(!Test(Ch->Pose.Aid.bActive&&Ch->AidProp&&Ch->AidProp->IsVisible()&&
+                Ch->AidProp->GetAttachSocketName()==TEXT("Hand_L")&&Ch->Pose.Sling>.99f,
+                TEXT("held rifle slings and left hand carries the actual brace for a right arm")))return;
+            Shot(TEXT("field-aid-brace"));bObserved=true;
+        }
         if(W.Activity!=EFogActivity::None&&Elapsed<8.f)return;
-        if(!Test(W.Activity==EFogActivity::None&&W.AvailableCare(CareBrace)==int(KitPeak)-1&&
+        if(!Test(bObserved&&!Ch->Pose.Aid.bActive&&W.Activity==EFogActivity::None&&W.AvailableCare(CareBrace)==int(KitPeak)-1&&
             W.Condition.Injuries[FFogBodyState::ArmR].Breaks==0,TEXT("selected brace consumed exactly once on the injured arm")))return;
         Inject(EKeys::Four,true);Advance(896);break;
     case 896:

@@ -680,6 +680,11 @@ namespace
                         Wrist=FQuat::Slerp(Wrist,Turn(65.f,-Side*32.f,-Side*8.f),Pull);
                     }
                 }
+                if(P.Aid.Blend>0.f)
+                {
+                    const auto View=FRotator(FMath::Clamp(P.PackPitch,-49.f,50.f),P.WorkYaw,0).Quaternion();
+                    P.Aid.Solve(Side*P.Aid.Side>0,P.LocalEye(HeadBase),View,Breath,Palm,Wrist);
+                }
                 const auto Flat=Turn(0,0,-Side*81)*Turn(87,Side*4);
                 // Tuck the elbow on the exposed side as the operator slices a corner.
                 const float Tuck=Ease(FMath::Max(0.f,Side*P.Lean))*(1.f-Low)*Present;
@@ -746,12 +751,15 @@ void FRidgePose::PoseGloves(USkeletalMeshComponent* Body)const
         // Fingers close round the strap while the hand rests on the rig.
         const float Strap=Relaxed*FMath::SmoothStep(0.f,1.f,1.f-1.8f*(Occupied()+Handling()))*(1.f-Carry)*(1.f-Carry)*RigHold(!Right);
         const float BladeGrip=FMath::SmoothStep(0.f,.49f,Blade);
-        const float Normal=1.f-BladeGrip;
+        const float Normal=(1.f-BladeGrip)*(1.f-Aid.Blend);
+        const bool AidHand=Right==(Aid.Side>0);
+        const float Pin=Aid.Blend>0.f&&!AidHand?Aid.Pinch():0.f;
         const float Seated=Holding*Main*(1.f-Work)*(1.f-.22f*Travel);
         const float CurlHand=FMath::Lerp(FMath::Max3(FMath::Max(Web*.93f,Other*BoltClasp()*.94f),.74f*Strap,Seated+IdleCurl*(.27f+.12f*Main)),Curl*.88f,Fetch);
         const float Wrap=Rest*Other*(1.f-Work)*(1.f-.38f*Travel);
         Body->SetMorphTarget(Right?TEXT("Fore_R"):TEXT("Fore_L"),bFrontGrip?Normal*Wrap*(1.f-Fetch):0.f);
-        Body->SetMorphTarget(Grip,FMath::Lerp(CurlHand,Other*(.28f+.08f*FMath::Sin(IdleTime*2.f)),BladeGrip));
+        const float FieldCurl=FMath::Lerp(CurlHand,Other*(.28f+.08f*FMath::Sin(IdleTime*2.f)),BladeGrip);
+        Body->SetMorphTarget(Grip,FMath::Lerp(FieldCurl,AidHand?0.f:.32f*(1.f-Pin),Aid.Blend));
         Body->SetMorphTarget(Right?TEXT("Clasp_R"):TEXT("Clasp_L"),BladeGrip*Main);
         // The web, palm and index follow only the hand on the rifle.
         // The curved middle pose keeps the finger long as the pad folds in.
@@ -763,10 +771,11 @@ void FRidgePose::PoseGloves(USkeletalMeshComponent* Body)const
         Body->SetMorphTarget(Cup,Normal*FMath::Lerp((bFrontGrip?0.f:Wrap)+IdleCurl*(.18f+.19f*Other),.31f*Curl,Fetch));
         const float Push=(1.f-ReturnPocket)*ThumbDrive();
         Body->SetMorphTarget(Open,Normal*(Work*Main*(1.f-Push)+Travel*(.10f*Main+.18f*Other))*(1.f-Fetch));
-        Body->SetMorphTarget(Thumb,Normal*Work*Main*Push);
+        Body->SetMorphTarget(Thumb,Normal*Work*Main*Push+Aid.Blend*Pin*.56f);
         Body->SetMorphTarget(Cradle,Normal*Other*(FMath::Lerp(Taking,1.f,Work)+Brace*.16f)*(1.f-Fetch));
-        Body->SetMorphTarget(Right?TEXT("Enclose_R"):TEXT("Enclose_L"),Normal*Main*Fetch*(1.f-OpenPalm));
-        Body->SetMorphTarget(Right?TEXT("Hook_R"):TEXT("Hook_L"),Normal*Other*Fetch*Pinch);
+        Body->SetMorphTarget(Right?TEXT("Enclose_R"):TEXT("Enclose_L"),Normal*Main*Fetch*(1.f-OpenPalm)+
+            (AidHand&&Aid.Blend>0.f?Aid.Blend*Aid.Grip():0.f));
+        Body->SetMorphTarget(Right?TEXT("Hook_R"):TEXT("Hook_L"),Normal*Other*Fetch*Pinch+Aid.Blend*Pin);
     };
     Shape(LeftHand,false,TEXT("Grip_L"),TEXT("Cup_L"),TEXT("Gather_L"),TEXT("ThumbPress_L"),TEXT("Cradle_L"));
     Shape(RightHand,true,TEXT("Grip_R"),TEXT("Cup_R"),TEXT("Gather_R"),TEXT("ThumbPress_R"),TEXT("Cradle_R"));
@@ -901,11 +910,20 @@ void ARidgeCharacter::UpdatePose(float Dt)
         const bool Loose=P.ReloadPhase<0.f;
         P.PressHold=Change(P.PressHold,0.f,Dt,Loose?.12f:.26f);
         P.PressHand=Change(P.PressHand,0.f,Dt,Loose?.105f:.23f);
-        const bool Stow=bHauling||P.CastTop>0.f||bKnifeOut||P.Blade>0.f;
+        const bool Stow=bHauling||P.CastTop>0.f||bKnifeOut||P.Blade>0.f||P.Aid.bActive||P.Aid.Blend>0.f;
         P.Sling=Change(P.Sling,Stow&&P.Carry>.5f?1.f:0.f,Dt,.32f);
-        P.Blade=Change(P.Blade,bKnifeOut&&(!B||!B->bScanner||P.Sling>.9f)?1.f:0.f,Dt,.24f);
+        P.Blade=Change(P.Blade,bKnifeOut&&!P.Aid.bActive&&P.Aid.Blend<=0.f&&(!B||!B->bScanner||P.Sling>.9f)?1.f:0.f,Dt,.24f);
         if(KnifeProp)KnifeProp->SetVisibility(P.Blade>.29f);
         if(P.CastTop<=0.f)P.Fetch=Change(P.Fetch,0.f,Dt,.23f);
+    }
+    const bool TakeDose=P.Aid.bActive&&P.Aid.Phase<.85f&&P.Blade<=0.f&&
+        (P.Carry<.5f||P.Sling>=.999f)&&!Transit.IsClimb();
+    P.Aid.Blend=Change(P.Aid.Blend,TakeDose?1.f:0.f,Dt,TakeDose?.195f:.135f);
+    if(AidProp)
+    {
+        const bool Show=P.Aid.bActive&&P.Aid.Blend>.45f&&AidProp->GetStaticMesh()!=nullptr&&!IsHidden();
+        if(Show!=AidProp->IsVisible())AidProp->SetVisibility(Show);
+        if(!Show&&AidDetail&&AidDetail->IsVisible())AidDetail->SetVisibility(false);
     }
     const float Chosen=HandlingKnife()||P.ReloadPhase>=0.f||P.DrawPhase>=0.f||P.PackStyle>=0||P.Sling>0?P.HandSide:B&&B->bLeftHand?-1.f:1.f;
     if(P.HandSide!=Chosen&&P.Carry>.4f)P.SwitchHands=1.f-P.SwitchHands;

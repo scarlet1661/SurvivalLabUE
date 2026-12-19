@@ -110,6 +110,22 @@ struct FSilverLedge
     float Align=0,Weight=0,Bend=0,Twist=0,Span=0;
 };
 
+// Small value copy for the animation worker. Clinical state and inventory stay on the game thread.
+struct FRidgeAidPose
+{
+    int32 Item=INDEX_NONE;
+    float Phase=0.f,Side=1.f,Blend=0.f;
+    bool bActive=false;
+    int32 Site=INDEX_NONE;
+    FQuat Clasp()const{return FRotator(80.f,-Side,.2f*Side).Quaternion();}
+    FVector Offset()const{return FVector(-7.7,Side*4.16,-.4);}
+    FVector PartFromGrip=FVector::ZeroVector;
+    FVector FingerPad()const{return FVector(3.36,Side*4.65,-11.7);}
+    float Grip()const;
+    float Pinch()const;
+    void Solve(bool Holding,FVector Eye,FQuat View,float Breath,FVector& Palm,FQuat& Wrist)const;
+};
+
 USTRUCT(BlueprintType)
 struct FRidgePose
 {
@@ -218,6 +234,7 @@ struct FRidgePose
     }
     float Sling=0.f,PressHold=0.f,PressHand=0.f,PressBeat=-1.f;
     float Blade=0.f,BladeSwing=-1.f;
+    FRidgeAidPose Aid;
     // DockKnife has a grip-centred origin. Share the sculpted grip pose
     // between the socket placement and the animation solver.
     static FTransform KnifeGrip(float Side)
@@ -347,7 +364,7 @@ struct FRidgePose
     // A desk reach, or the hauling hand still letting go of the webbing.
     float Reaching()const{return FMath::Max(DeskReach,TowGrip);}
     // Hands that are packing, drawing, throwing or towing are not at rest either.
-    float Handling()const{return FMath::Max(PressHold,PressHand)+ReturnPocket+Fetch+TowGrip+Cast+Single+DrawWeight();}
+    float Handling()const{return FMath::Max(PressHold,PressHand)+ReturnPocket+Fetch+TowGrip+Cast+Single+DrawWeight()+Aid.Blend;}
     // The shoulder can carry the butt only while both hands are on the rifle.
     float ShoulderMount()const
     {

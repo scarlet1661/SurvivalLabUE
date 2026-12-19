@@ -86,6 +86,7 @@ bool AFogRun::BeginCare(int32 Id,int32 Site,int32 Item,int32 Index,bool Pocket)
     Job.Item=Use;Job.Region=Site;Job.WoundId=Wound;
     W.ActivityTime=W.ActivityLeft=Product(Item).Time*(Pocket?.83f:1.f);
     Job.Total=Job.Remaining=W.ActivityTime;
+    Ch->BeginFieldAid(Item,Site);
     Ch->Cue(TEXT("unzip"),.22f);
     if(!Id&&Local)Local->MessageEnd=0;
     return true;

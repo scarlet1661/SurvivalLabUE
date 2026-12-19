@@ -8,7 +8,16 @@ import json
 from math import cos, sin, pi
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from field_mesh import dst, box, chamfer, pipe, beam, face, dye, export, files
+from field_mesh import dst, box, chamfer, pipe, beam, face, dye, export, files, planes
+
+# Render the exact same issue piece in the bag and in the hands. Spare parts
+# stay separate from the 12 stock IDs. Only the pose driver uses these meshes.
+open_parts={}
+
+
+def save_open(name, first, end):
+    assert 0 <= first < end <= len(planes)
+    open_parts[name]=planes[:first]+planes[end:]
 
 # Shared, low-chroma supply issue. A shape code survives a monochrome capture.
 ivory, ink, soot, steel = 'e1dfd3', '292d2c', '191c1c', '929793'
@@ -112,6 +121,7 @@ for i in (-1,1):
     for j in range(4):
         y=i*1.52
         z=j*2.32-3.6
+        if i==-1 and j==2: pill_start=len(planes)
         for x,d,r,t,c in ((-.135,-.33,1.13,1.06,foil),(-.33,-.7,1.03,.91,steel),
                           (-.7,-.9,.91,.81,ivory)):
             pipe((x,y,z),(d,y,z),r,c,metal,20,t)
@@ -120,8 +130,10 @@ for i in (-1,1):
             box((-1.03,y,z+.61),(.15,1.26,.37),foil)
         else:
             box((-.932,y,z),(.076,1.44,.092),steel)
+        if i==-1 and j==2: pill_end=len(planes)
 for i in range(23):
     box((-.21,0,.42*(i-11)),(.065,.073,.233),ink)
+save_open('Lozenge',pill_start,pill_end)
 export('SM_Lozenge')
 
 # 05 Ship ration. Wide gusseted foil with double edge seals and folding utensil.
@@ -153,10 +165,13 @@ turn(0,[(-9,-8.57,2.97,3.39,'393531'),(-8.57,2.13,3.39,3.39,'4a4034'),
         (2.13,3.3,3.39,2.98,'4d4338'),(3.3,4.6,2.98,1.44,'554939'),
         (4.6,5.,1.44,1.12,'433c31'),(5.,8.8,1.12,1.12,'433c31'),
         (-5.6,.7,3.44,3.44,flax),(-4.16,-2.35,3.47,3.47,strap)])
+cap_start=len(planes)
 lid(0,8.18,1.29,1.61,ink)
+cap_end=len(planes)
 label(-3.5,0,-.61,3.62,1.86,ivory,1)
 for j in range(4):
     pipe((0,0,-7.8+j*.37),(0,0,-7.6+j*.37),3.46,soot,cloth,28)
+save_open('Spirits',cap_start,cap_end)
 export('SM_Spirits')
 
 # 08 Tamper-evident twin strip carton. The long capsules read differently to
@@ -167,9 +182,12 @@ label(-1.82,.71,1.23,5.24,3.16,ivory,2)
 box((-1.85,.23,-2.11),(.21,8.84,2.34),steel)
 for i in range(3):
     y=-2.48+i*2.7
+    if i==0: capsule_start=len(planes)
     for a,b,c in ((-1.07,-.87,ink),(-.87,0,ink),(0,.84,ivory),(.84,1.07,ivory)):
         pipe((-2.01,y+a,-2.09),(-2.01,y+b,-2.09),.28 if a<-1 else .54,c,metal,14,.28 if b>1 else .54)
+    if i==0: capsule_end=len(planes)
 box((-.096,4.88,.49),(2.29,.15,5.4),flax)
+save_open('VialSet',capsule_start,capsule_end)
 export('SM_VialSet')
 
 # 09 Auto-injector with retractable safety collar and recessed sight window.
@@ -191,13 +209,16 @@ export('SM_Ampoule')
 chamfer((0,0,-1.1),(6.53,10.8,17.6),steel,metal,2.3)
 chamfer((0,0,-2.5),(7.11,11.26,14.88),strap,cloth,1.73)
 turn(.53,[(7.4,8.53,2.,1.89,steel)])
+cap_start=len(planes)
 lid(.53,8.28,2.38,2.62,ink)
+cap_end=len(planes)
 for i in (-1,1):
     chamfer((-3.46,i*3.6,-2.55),(.6,1.4,14.77),ink,cloth,.2)
     stitch(-3.79,i*3.6,-2.7,13.6,flax,0)
 box((-3.69,0,-1.23),(.43,9.21,2.48),flax,cloth)
 box((-3.97,0,-1.25),(.18,2.19,2.94),ink)
 pipe((-4.06,0,-1.23),(-4.36,0,-1.23),.5,nickel,metal,16)
+save_open('NavyFlask',cap_start,cap_end)
 for a,b in (((0,-3.31,6.9),(0,-4.63,9.4)),((0,-4.63,9.4),(0,-4.21,11.24)),
             ((0,-4.21,11.24),(0,-1.72,10.24))):
     beam(a,b,.41,.64,ink,cloth)
@@ -240,3 +261,39 @@ export('SM_WashFlask')
 assert len(files)==len(set(files))==12
 (dst/'remedies.json').write_text(json.dumps({'meshes':files},indent=2)+'\n',encoding='utf8')
 print('REMEDY_MESH_OK',len(files))
+
+for key in ('NavyFlask','Spirits','Lozenge','VialSet'):
+    assert not planes
+    planes.extend(open_parts[key])
+    if key in ('NavyFlask','Spirits'):
+        water=key=='NavyFlask'
+        y,z,r=(.53,8.53,1.89) if water else (0,8.8,1.12)
+        # The cut edge, unlit recess and inner bevel read even at eye distance.
+        # Keep the annulus hollow. A capped cylinder here looks like a stopper.
+        for j in range(3):
+            low=z-.13+j*.29
+            pipe((0,y,low),(0,y,low+.15),r+.095,steel,metal,36,caps=False)
+        pipe((0,y,z),(0,y,z+.8),r,steel,metal,36,caps=False)
+        pipe((0,y,z+.80),(0,y,z+.91),r,nickel,metal,36,r-.084,False)
+        pipe((0,y,z+.91),(0,y,z+.94),r-.084,foil,metal,36,r-.25,False)
+        pipe((0,y,z+.94),(0,y,z+.77),r-.25,strap,metal,36,r-.3,False)
+        pipe((0,y,z+.77),(0,y,z+.05),r-.3,'252824',metal,36,r-.31,False)
+        pipe((0,y,z+.02),(0,y,z+.05),r-.31,'0f1211',metal,36)
+    elif key=='Lozenge':
+        pipe((-.16,-1.52,1.04),(-.44,-1.52,1.04),1.02,foil,metal,20,.92)
+        pipe((-.44,-1.52,1.04),(-.48,-1.52,1.04),.80,ink,metal,18)
+    else:
+        box((-1.98,-2.48,-2.09),(.1,1.93,.86),soot)
+    export('SM_'+key+'Open')
+    if key=='NavyFlask': lid(0,-1.31,2.38,2.62,ink)
+    elif key=='Spirits': lid(0,-.805,1.29,1.61,ink)
+    elif key=='Lozenge':
+        pipe((-.26,0,0),(.26,0,0),.80,ivory,metal,24)
+        box((-.27,0,0),(.041,1.4,.085),steel)
+    else:
+        for a,b,c in ((-1.07,-.87,ink),(-.87,0,ink),(0,.84,ivory),(.84,1.07,ivory)):
+            pipe((0,a,0),(0,b,0),.28 if a<-1 else .54,c,metal,14,.28 if b>1 else .54)
+    export('SM_'+key+'Part')
+assert len(set(files))==len(files)==20
+(dst/'aid_parts.json').write_text(json.dumps({'meshes':files[12:]},indent=2)+'\n',encoding='utf8')
+print('AID_MOTION_OK',len(files)-12)

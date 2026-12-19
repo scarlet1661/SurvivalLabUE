@@ -124,6 +124,7 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
         {
             if(!Clinical.S.Job.Active()){Abort(Who);return;}
             Who.ActivityLeft=Clinical.S.Job.Remaining;
+            Body->Pose.Aid.Phase=FMath::Clamp(1.f-Who.ActivityLeft/FMath::Max(.01f,Who.ActivityTime),0.f,1.f);
         }
         else Who.ActivityLeft-=Dt;
         if(Who.Activity==EFogActivity::SwitchPrimary)
@@ -149,7 +150,7 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
                 Body->Pose.ReloadPhase=-1.f;Body->Pose.BoltPhase=-1.f;
                 Body->IncomingMagazine=Body->WornMagazine;
             }
-            if(Who.Activity==EFogActivity::Mend)FinishCare(Who);
+            if(Who.Activity==EFogActivity::Mend){Body->Pose.Aid.bActive=false;FinishCare(Who);}
             Who.ClearAction();
         }
     }

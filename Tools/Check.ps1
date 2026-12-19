@@ -23,6 +23,7 @@ param(
     [switch]$CycleView,
     [switch]$BladeView,
     [switch]$ShoulderView,
+    [switch]$AidView,
     [switch]$ImpactView,
     [switch]$TypeAudit,
     [switch]$FileCache,
@@ -40,6 +41,7 @@ if($PackingView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $Motio
 if($CycleView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip -or $PackingView)){throw 'CycleView requires an isolated Ammo render'}
 if($BladeView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $CycleView -or $MotionClip -or $ActionClip -or $PackingView)){throw 'BladeView requires an isolated Ammo render'}
 if($ShoulderView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip)){throw 'ShoulderView requires an isolated Motion render'}
+if($AidView -and ($Case -ne 'Hands' -or $NoFrames -or !$ProofGroup)){throw 'AidView requires an isolated Hands render'}
 if($ImpactView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $CycleView -or $BladeView -or $MotionClip -or $ActionClip -or $PackingView)){throw 'ImpactView requires an isolated Ammo render'}
 if($ActionClip -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip)){throw 'ActionClip requires a rendered Ammo pass and its own named proof group'}
 if($MotionClip -and ($Case -notin 'Visor','Ammo' -or $NoFrames -or !$ProofGroup)){throw 'MotionClip requires Visor or Ammo with rendering in a named proof group'}
@@ -242,6 +244,7 @@ try {
         if($CycleView){$paramsList+='-RidgeCycleView'}
         if($BladeView){$paramsList+='-RidgeBladeView'}
         if($ShoulderView){$paramsList+='-RidgeShoulderView'}
+        if($AidView){$paramsList+='-RidgeAidView'}
         if($ImpactView){$paramsList+='-RidgeImpactView'}
         if($Fit){$paramsList+=@('-RidgeFit')}
         if($Appearance){

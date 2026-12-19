@@ -182,6 +182,12 @@ public:
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> LinkProp;
     bool bFieldRunner=false,bWearingPack=false,bRangeSafe=false,bHauling=false;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> KnifeProp;
+    UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> AidProp;
+    UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> AidDetail;
+    FTransform AidInFingers=FTransform::Identity;
+    FVector AidSeat=FVector::ZeroVector;
+    void RefreshAidDetail();
+    void BeginFieldAid(int32 Kind,int32 Site);
     bool bKnifeOut=false,bReturnFromKnife=false;
     bool HandlingKnife()const{return bKnifeOut||bReturnFromKnife;}
     bool AttachKnife();

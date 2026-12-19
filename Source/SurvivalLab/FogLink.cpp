@@ -393,6 +393,7 @@ void ARidgeCharacter::BindFieldProp()
 
 void ARidgeCharacter::RefreshFieldProp()
 {
+    if(AidDetail&&GetMesh()&&!IsActorBeingDestroyed())RefreshAidDetail();
     if(!LinkProp||!GetMesh()||IsActorBeingDestroyed())return;
     const auto* Bag=Pack();
     const bool Visible=(bPreviewPrimary||(!bFitting&&Clinical->Operational()&&Clinical->Drive.Slot>=0)||(bFieldRunner&&Bag&&Bag->bScanner&&Bag->Pieces(ERidgeItem::Scanner)>0))&&!Transit.IsClimb()&&!IsHidden();

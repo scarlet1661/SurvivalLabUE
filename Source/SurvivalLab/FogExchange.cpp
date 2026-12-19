@@ -203,6 +203,7 @@ void AFogRun::Abort(FFogRunner& Who)
 {
     if(auto* C=R().Cache(Who.ActivityNode);C&&C->ClaimedBy==Who.Id)C->ClaimedBy=-1;
     if(Who.Activity==EFogActivity::Toss)StopToss(Who);
+    if(Who.Activity==EFogActivity::Mend&&Who.Body.IsValid())Who.Body->Pose.Aid.bActive=false;
     if(Who.Activity==EFogActivity::Transcribe&&Who.Body.IsValid())Who.Body->Pose.DeskReach=0;
     if(Who.Activity==EFogActivity::SwitchPrimary&&Who.Body.IsValid())Who.Body->Pose.DrawPhase=-1.f;
     if(Who.Activity==EFogActivity::PackRounds||Who.Activity==EFogActivity::Charge)

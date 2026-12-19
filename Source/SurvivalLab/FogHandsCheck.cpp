@@ -3,6 +3,7 @@
 #include "FogCareer.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
+#include "Engine/StaticMesh.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -29,6 +30,82 @@ void ARidgeController::HandsBench()
         if(!Ok){UE_LOG(LogTemp,Error,TEXT("HANDS_FAIL stage=%d page=%d"),Stage,int(Page));EndBench();}
         return Ok;
     };
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeAidView")))
+    {
+        // Isolated pose sweep. KitBench independently tests actual injury,
+        // cancellation, time, inventory ownership and consumption.
+        using namespace FogStore;
+        using B=FFogBodyState;
+        if(Stage==0)
+        {
+            if(Elapsed<.74f)return;
+            if(!Check(Run->R().bPractice&&Page==EFogPage::Field&&W.bEquipped,TEXT("isolated aid view")))return;
+            SetControlRotation(FRotator::ZeroRotator);MessageEnd=0;Advance();return;
+        }
+        constexpr int Items[]={CareBrace,CareGauze,CareSeal,CareRelief,CareRation,CareTobacco,CareSpirit,
+            CareAntibiotic,CareTonic,FogStore::Water,Patch,CareFlush,CareBrace,CareGauze};
+        constexpr int Sites[]={B::ArmR,B::ArmL,B::ShinL,B::Head,B::Abdomen,B::Head,B::Head,
+            B::ArmL,B::ArmR,B::Head,B::ThighR,B::ArmL,B::ArmL,B::ArmR};
+        constexpr int Count=UE_ARRAY_COUNT(Items);
+        const int N=(Stage-1)/4,Step=(Stage-1)%4;
+        if(N>=Count){EndBench();return;}
+        const int Kind=Items[N],Region=Sites[N];
+        auto& Aid=Ch->Pose.Aid;
+        if(Step==0)
+        {
+            if(Elapsed<.47f)return;
+            if(!Check(!Aid.bActive&&Aid.Blend<.01f&&(!Ch->AidProp||!Ch->AidProp->IsVisible())&&P.Sling<.01f&&
+                (!Ch->AidDetail||!Ch->AidDetail->IsVisible()),
+                TEXT("return both hands to the original weapon before lifting another item")))return;
+            Ch->BeginFieldAid(Kind,Region);KitPeak=0.f;Advance();return;
+        }
+        if(Step==1||Step==2)
+        {
+            const float T=Step==1?.30f:.62f;
+            Aid.Phase=FMath::Lerp(Step==1?0.f:.30f,T,FMath::Min(1.f,Elapsed/(Step==1?.85f:.61f)));
+            if(Step==2&&Aid.Phase>=.46f&&KitPeak==0.f&&(N==3||N==6||N==7||N==9))
+            {
+                KitPeak=1.f;
+                if(!Check(Ch->AidDetail&&Ch->AidDetail->IsVisible()&&
+                    FVector::Distance(Ch->AidProp->GetComponentTransform().TransformPosition(Ch->AidSeat),
+                        Ch->AidDetail->GetComponentLocation())>5.,TEXT("lifted free before bringing to mouth")))return;
+                TakeFrame(FString::Printf(TEXT("aid-%02d-lift"),N));
+            }
+            if(Elapsed<(Step==1?.96f:.71f))return;
+            const bool LeftUse=Region==B::ArmR;
+            const auto UseBone=FName(LeftUse?TEXT("Hand_L"):TEXT("Hand_R"));
+            if(!Check(Ch->AidProp&&Ch->AidProp->IsVisible()&&Ch->AidProp->GetStaticMesh()&&
+                Ch->AidProp->GetAttachSocketName()==UseBone&&Aid.Blend>.99f&&P.Sling>.99f&&Aid.Item==Kind&&
+                P.Focus<.05f&&FVector::Distance(At(UseBone),Ch->AidProp->Bounds.Origin)<18.,
+                FString::Printf(TEXT("stowed rifle with visible held dose %d stage %d"),N,Step)))return;
+            const bool BottlePart=N==6||N==9,PillPart=N==3||N==7;
+            if(BottlePart||PillPart)
+            {
+                const auto* Detail=Ch->AidDetail.Get();
+                if(!Check(Detail&&Detail->IsVisible()&&Detail->GetAttachSocketName()!=UseBone&&Detail->GetStaticMesh(),
+                    TEXT("container and removable part on different hands")))return;
+                const FVector SeatAt=Ch->AidProp->GetComponentTransform().TransformPosition(Ch->AidSeat);
+                const double Gap=FVector::Distance(SeatAt,Detail->GetComponentLocation());
+                if(!Check(Step==1?Gap<1.:Gap>9.&&FVector::Distance(At(Detail->GetAttachSocketName()),Detail->GetComponentLocation())<15.,
+                    FString::Printf(TEXT("cap or tablet %d stage %d transfer distance %.2f"),N,Step,Gap)))return;
+            }
+            else if(!Check(!Ch->AidDetail||!Ch->AidDetail->IsVisible(),TEXT("no stray part on other actions")))return;
+            if(Step==1)ProbeOrigin=At(UseBone);
+            if(Step==2&&!Check(FVector::Distance(ProbeOrigin,At(UseBone))>1.f,TEXT("use differs from opening")))return;
+            TakeFrame(FString::Printf(TEXT("aid-%02d-%d"),N,Step));
+            Advance();return;
+        }
+        Aid.Phase=FMath::Lerp(.62f,1.f,FMath::Min(1.f,Elapsed/.65f));
+        if(Aid.Phase>.795f&&Aid.Phase<.844f)
+        {
+            if((N==3||N==7)&&!Check(!Ch->AidDetail->IsVisible(),TEXT("no tablet left after swallowing")))return;
+            if((N==6||N==9)&&!Check(Ch->AidDetail->IsVisible()&&FVector::Distance(Ch->AidProp->GetComponentTransform().TransformPosition(Ch->AidSeat),
+                Ch->AidDetail->GetComponentLocation())<2.5,TEXT("cap returned before stowing")))return;
+        }
+        if(Elapsed<.66f)return;
+        Aid.bActive=false;
+        Advance();return;
+    }
     auto Next=[&]()
     {
         Advance();KitMin=1000;KitPeak=0;KitHand=F;ProbeOrigin=Left;KitOrigin=RightHand;

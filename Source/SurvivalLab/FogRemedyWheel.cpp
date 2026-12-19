@@ -5,12 +5,12 @@
 
 namespace
 {
-    using namespace FogStore;
+    // Keep inventory names qualified across Unreal unity translation units.
     // Fixed directions: losing the last dose must not move another drug under the pointer.
-    constexpr int Remedies[]={Patch,CareSeal,CareGauze,CareBrace,CareFlush,CareRelief,
-        CareAntibiotic,CareTonic,CareTobacco,CareSpirit,CareRation,FogStore::Water};
+    constexpr int Remedies[]={FogStore::Patch,FogStore::CareSeal,FogStore::CareGauze,FogStore::CareBrace,FogStore::CareFlush,FogStore::CareRelief,
+        FogStore::CareAntibiotic,FogStore::CareTonic,FogStore::CareTobacco,FogStore::CareSpirit,FogStore::CareRation,FogStore::Water};
     constexpr int Slices=UE_ARRAY_COUNT(Remedies);
-    static_assert(Slices==EndCare-FirstCare);
+    static_assert(Slices==FogStore::EndCare-FogStore::FirstCare);
     constexpr double Sector=2.*UE_DOUBLE_PI/Slices;
     FVector2D Radial(double Theta){return {FMath::Sin(Theta),-FMath::Cos(Theta)};}
     bool HasTarget(const AFogRun* Run)
@@ -77,7 +77,7 @@ void ARidgeHUD::DrawRemedies(ARidgeController* PC,AFogRun* Run)
     const int K=PC->RemedyItem;
     const bool Hidden=State.Obscured(),Have=K>=0&&W.AvailableCare(K)>0;
     const int Site=Hidden||!Have?INDEX_NONE:W.QuickCareSite(K);
-    const bool Localised=Site>=0&&(K==Patch||K==CareSeal||K==CareGauze||K==CareBrace||K==CareFlush);
+    const bool Localised=Site>=0&&(K==FogStore::Patch||K==FogStore::CareSeal||K==FogStore::CareGauze||K==FogStore::CareBrace||K==FogStore::CareFlush);
     const float X=Width*.5f,Y=Height*.5f-9;
     const FVector2D Centre(X,Y);
     Panel(0,0,Width,Height,Opacity(Dark,.37f));
@@ -170,8 +170,8 @@ void ARidgeHUD::DrawRemedies(ARidgeController* PC,AFogRun* Run)
     else if(Hidden)Detail=PC->KeyName(EKeys::B)+TEXT("   检查伤势");
     else if(K<0)Detail=Hurt?State.Injuries[Focus].StateText():TEXT("移动鼠标选择");
     else if(Site<0)Detail=TEXT("当前不适用");
-    else Detail=FString::Printf(TEXT("%s    %.1f s"),Localised?B::Name(Site):Product(K).Action,
-        Product(K).Time*(W.Worn.Pouches.Contains(K)?.83f:1.f));
+    else Detail=FString::Printf(TEXT("%s    %.1f s"),Localised?B::Name(Site):FogStore::Product(K).Action,
+        FogStore::Product(K).Time*(W.Worn.Pouches.Contains(K)?.83f:1.f));
     Type(Headline,X-97,Y+84,194,21,K>=0?Ivory:Hurt?Warm:Paper,Heavy,.5f);
     Type(Detail,X-82,Y+109,164,16,Site>=0?Moss:Hurt?Warm:Ash,Body,.5f);
     Vignette(X,Y+302,307,32,Opacity(Dark,.88f));
