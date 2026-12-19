@@ -43,9 +43,9 @@ namespace
         FQuat Rest=FQuat::Identity;
         for(int I=Joint;I>=0;I=Ref.GetParentIndex(I))
             Rest=Ref.GetRefBonePose()[I].GetRotation()*Rest;
-        const auto Frame=Rest.Inverse()*FRotator(75.f,-Side,.2f*Side).Quaternion().Inverse();
+        const auto Frame=Rest.Inverse()*Ch.Pose.CastWrist().Inverse();
         if(!Job.Model->AttachToComponent(Body,FAttachmentTransformRules::KeepRelativeTransform,Wrist))return false;
-        Job.Model->SetRelativeTransform(FTransform(Frame,Frame.RotateVector(Ch.Pose.HandOffset())));
+        Job.Model->SetRelativeTransform(FTransform(Frame,Frame.RotateVector(-Ch.Pose.CastPalm())));
         return Job.Tab->AttachToComponent(Job.Model.Get(),FAttachmentTransformRules::KeepRelativeTransform);
     }
 }
@@ -200,8 +200,12 @@ void AFogRun::ProgressToss(FFogRunner& Who,float Dt)
     {
         if(Before<.345f&&T.Age>=.345f)T.Model->SetVisibility(true,true);
         P.TabDraw=FMath::SmoothStep(.175f,.30f,T.Pull);
-        T.Tab->SetRelativeLocation(P.TabLocation());
-        if(T.Pull>.30f)T.Tab->SetVisibility(false);
+        // The hand sockets have already been evaluated when the field clock
+        // advances in PostPhysics. Keep the moving ring on that same sample.
+        const auto* Motion=Cast<USilverMotion>(Ch->GetMesh()->GetAnimInstance());
+        const auto& Held=Motion?Motion->EvaluatedPose():P;
+        T.Tab->SetRelativeLocation(Held.TabLocation());
+        if(Held.TabDraw>=1.f)T.Tab->SetVisibility(false);
         if(T.Swing<LetGo)return;
         const FVector Eye=Ch->FieldEye(),Hand=T.Model->GetComponentLocation();
         FHitResult Obstacle;

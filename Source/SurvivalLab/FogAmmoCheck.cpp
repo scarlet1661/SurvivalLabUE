@@ -81,6 +81,20 @@ void ARidgeController::AmmoBench()
         KitOrigin.Z=FMath::Max(KitOrigin.Z,Slip);
         ++ProbeOrigin.Z;
     };
+    auto CheckWrist=[&]()
+    {
+        // Compare the live local joint with its reference pose. This catches
+        // a folded cuff even when the hand and handle positions still agree.
+        const auto* Mesh=Ch->GetMesh();
+        const FName Hand=Drawn.HandSide>0.f?TEXT("Hand_L"):TEXT("Hand_R");
+        const auto& Ref=Mesh->GetSkinnedAsset()->GetRefSkeleton();
+        const int Id=Ref.FindBoneIndex(Hand);
+        if(Id<0||Ref.GetParentIndex(Id)<0)return Check(false,TEXT("support wrist joint exists"));
+        const FName Parent=Ref.GetBoneName(Ref.GetParentIndex(Id));
+        const FQuat Local=Mesh->GetSocketQuaternion(Parent).Inverse()*Mesh->GetSocketQuaternion(Hand);
+        const double Angle=FMath::RadiansToDegrees(Local.AngularDistance(Ref.GetRefBonePose()[Id].GetRotation()));
+        return Check(Angle<95.,FString::Printf(TEXT("rack wrist %s %.1f degrees from bind"),*Hand.ToString(),Angle));
+    };
     const bool Packing=W.Activity==EFogActivity::PackRounds;
     if(Stage>=620&&Stage<=625)
     {
@@ -160,6 +174,15 @@ void ARidgeController::AmmoBench()
                     if(!Check(P.BoltTravel()>.83f&&Ch->SlideProp->IsVisible()&&W.Charge==0&&W.Chambering()&&
                         Readout&&Readout->OnscreenCount==INDEX_NONE&&!Readout->OnscreenTicks&&Readout->OnscreenFeed==TEXT("上膛中"),
                         TEXT("right hand empty reload physically cycles before activation")))return;
+                    if(!CheckWrist())return;
+                    const auto* Mesh=Ch->GetMesh();
+                    const FVector Mid=(Mesh->GetSocketLocation(TEXT("Forearm_L"))+Mesh->GetSocketLocation(TEXT("Hand_L")))*.5;
+                    FVector2D Pixel=FVector2D::ZeroVector;
+                    int32 Width=0,Height=0;
+                    GetViewportSize(Width,Height);
+                    const bool Projected=ProjectWorldLocationToScreen(Mid,Pixel);
+                    if(!Check(Width>0&&Height>0&&Projected&&Pixel.Y>Height*.75,
+                        FString::Printf(TEXT("reload sleeve stays below center line y=%.1f/%d"),Pixel.Y,Height)))return;
                     Photo(TEXT("right-rack"));
                     ++SamplePatches;
                 }
@@ -444,6 +467,7 @@ void ARidgeController::AmmoBench()
             const bool Pull=P.BoltPhase>.57f&&P.BoltPhase<.71f;
             if(Pull&&Subtest!=810+Stage)
             {
+                if(!CheckWrist())return;
                 const int Before=Run->R().Sent;
                 Run->Pulse(0);
                 const auto Wrist=Ch->GetMesh()->GetSocketLocation(P.HandSide>0.f?TEXT("Hand_L"):TEXT("Hand_R"));

@@ -468,9 +468,25 @@ void ARidgeController::MotionBench()
         if(Elapsed<.145)return;
         if(!Check(Move->IsFalling()&&Velocity.X>200&&Velocity.X<KitPeak*.93f&&Ch->Vitals->Status.Stamina<KitMin-4.f,
             FString::Printf(TEXT("sprint jump %.1f to %.1f cm/s, cost %.1f"),KitPeak,Velocity.X,KitMin-Ch->Vitals->Status.Stamina)))return;
-        Inject(EKeys::W,false);Advance();break;
+        // Keep W down through a quarter turn. Turning the camera in midair
+        // must not rotate the existing sprint velocity or grant another push.
+        KitPeak=Velocity.X;KitOrigin=Feet;bObserved=false;
+        bCaptured=true;CaptureTime=GetWorld()->GetTimeSeconds()-.6f;
+        InjectLook(820,0);Advance();break;
     case 23:
+        if(!bObserved&&Elapsed>=.235f)
+        {
+            bCaptured=false;Inject(EKeys::W,false);
+            if(!Check(Move->IsFalling()&&FMath::Abs(Yaw()-89.38)<.15&&RemainingLook.IsNearlyZero()&&
+                Feet.X-KitOrigin.X>KitPeak*.17&&Velocity.X>KitPeak*.8&&Velocity.Y>1.&&
+                Velocity.Y<KitPeak*.20&&Velocity.Size2D()<KitPeak*1.08,
+                FString::Printf(TEXT("air turn %.2f keeps takeoff momentum %.1f to %.1f/%.1f, forward %.1f cm"),
+                    Yaw(),KitPeak,Velocity.X,Velocity.Y,Feet.X-KitOrigin.X)))return;
+            bObserved=true;
+        }
         if(Elapsed<1.42)return;
+        if(!Check(bObserved&&Move->IsMovingOnGround()&&!Ch->Transit.IsBusy(),
+            TEXT("air turn settles on the landing without entering traversal")))return;
         Stand(Ground+FVector(-1260,-350,0));Advance();break;
     case 24:
         if(Elapsed<.5)return;
@@ -739,7 +755,8 @@ void ARidgeController::MotionBench()
         {
             const auto* Body=ViewMesh->GetSkeletalMeshAsset();
             for(const TCHAR* Key:{TEXT("Blink"),TEXT("Glance"),TEXT("Strain"),TEXT("Grip_L"),TEXT("Grip_R"),TEXT("Cup_L"),TEXT("Cup_R"),
-                TEXT("Gather_L"),TEXT("Gather_R"),TEXT("ThumbPress_L"),TEXT("ThumbPress_R"),TEXT("Cradle_L"),TEXT("Cradle_R")})
+                TEXT("Gather_L"),TEXT("Gather_R"),TEXT("ThumbPress_L"),TEXT("ThumbPress_R"),TEXT("Cradle_L"),TEXT("Cradle_R"),
+                TEXT("Enclose_L"),TEXT("Enclose_R"),TEXT("Hook_L"),TEXT("Hook_R")})
             {
                 const auto* Target=Body->FindMorphTarget(FName(Key));
                 if(!Check(Target&&Target->HasDataForLOD(Lod),

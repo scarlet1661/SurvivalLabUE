@@ -177,7 +177,9 @@ def sleeve(s,tag,poses=None):
 def glove(s,tag,poses=None):
     section('07 / Articulated glove '+tag)
     b='Hand_'+tag
-    def bind(pt):return interp(b,'Forearm_'+tag,smooth(88.15,93.45,pt.z))
+    # Blend over the full leather cuff, leaving the digits rigid in hand
+    # space. A narrow smoothstep inverted the stay on the closing stroke.
+    def bind(pt):return interp(b,'Forearm_'+tag,sat((pt.z-85.7)/8.7))
     def ripple(p,z,t):
         p.x+=cos(t)*.117*sin(3.77*z+.7*cos(3*t));p.y+=sin(t)*.079*cos(3.82*z+t)
         return p

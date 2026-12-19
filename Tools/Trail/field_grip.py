@@ -1,10 +1,33 @@
 """Local glove poses for the patrol body. Retain each digit's original rest
 mesh, joint span, UVs and section assignments. Stitching follows the same arc."""
-from math import atan2, cos, radians, sin
+from math import atan2, cos, exp, radians, sin
 from mathutils import Matrix, Vector
 
+# The rifle hold, fitted in the wrist's own frame to the game's held poses
+# (SL-PALM-23). Per digit, little to index: proximal, middle and distal
+# segment angles, then the lean of the whole digit about its knuckle toward
+# the index side. The support fingers lean to the muzzle and close up along
+# the fore-end's cheek, base and fingertip pads down, knuckles arched; the main
+# fingers wrap the grip and the trigger finger comes to the trigger as far as
+# the knife hold on the same key allows. Cradle, Gather and ThumbPress keep
+# their own shapes.
+HOLD = {
+    # Round handheld props. Close the index around the opposite side of the palm.
+    'Enclose': ([(30, 63, 120), (36, 84, 142), (40, 101, 146), (45, 94, 140)], [11, 0, -1, -1]),
+    # Only the index reaches for the ring. Fold the smaller digits in succession.
+    'Hook': ([(76, 139, 202), (70, 137, 202), (64, 137, 201), (25, 82, 158)], [5, 2, 0, -1]),
+    'Grip': ([(36, 87, 115), (24, 111, 130), (15, 113, 134), (19, 62, 147)], [10, 7, 0, -5]),
+    'Cup': ([(27, 61, 82), (20, 64, 108), (12, 63, 120), (1, 40, 119)], [17, 14, 12, 10]),
+}
+THUMB = {'Enclose': (56, 15), 'Hook': (10, -21), 'Grip': (42, 19), 'Cup': (41, -65), 'Cradle': (-31, 17), 'Gather': (7, -49), 'ThumbPress': (54, -18)}
+# A flexed joint draws the leather into a ridge over the knuckle and folds it
+# on the palm side. Fraction of the local radius, easing in with the bend
+# (radians); same joint spans the angles blend over. Held poses only.
+RIDGE, FOLD, EASE = .42, .15, .6
+JOINTS = ((.29, .48), (.63, .81))
 
-def sculpt(mesh, key, rings, sides, move):
+
+def sculpt(mesh, key, rings, sides, move, swell=None):
     if not mesh.data.shape_keys:
         mesh.shape_key_add(name='Basis')
     target = mesh.shape_key_add(name=key, from_mix=False)
@@ -13,7 +36,10 @@ def sculpt(mesh, key, rings, sides, move):
     for index, fraction in enumerate(rings):
         turn, offset = move(fraction)
         for j in range(index * sides, index * sides + sides):
-            target.data[j].co = turn @ mesh.data.vertices[j].co + offset
+            co = mesh.data.vertices[j].co
+            if swell:
+                co = co + swell(fraction, co)
+            target.data[j].co = turn @ co + offset
 
 
 def blend(t, a, b):
@@ -24,15 +50,10 @@ def blend(t, a, b):
 def finger(s, tag, index, point, tube, piping, creases):
     # Curve by arc length so the index and little finger follow their own
     # glove patterns. The softer shapes support the object from underneath.
-    for action in ('Grip', 'Cup', 'Cradle', 'Gather', 'ThumbPress'):
-        if action == 'Grip':
-            a, b, c = ((22, 68, 112) if index == 3 else
-                       (39 + 3*(2-index), 105 + 3*(2-index), 153 + 2*(2-index)))
-        elif action == 'Cup':
-            # Planted at the bottom left/right edge of the fore-end. Route
-            # each proximal phalanx under the web, then close around the
-            # opposite cheek. The index has farther to travel than the pinky.
-            a, b, c = [(30, 69, 94), (27, 75, 95), (23, 72, 96), (10, 56, 99)][index]
+    for action in THUMB:
+        lean = 0
+        if action in HOLD:
+            (a, b, c), lean = HOLD[action][0][index], HOLD[action][1][index]
         elif action == 'Cradle':
             # Independent supporting hand. The index wraps around the side
             # with the other digits, rather than remaining on the trigger.
@@ -64,31 +85,63 @@ def finger(s, tag, index, point, tube, piping, creases):
             tangent = point(t+.001) - point(t-.001)
             rest = atan2(-s*tangent.y, -tangent.z)
             turn = Matrix.Rotation(-s*(angle(t)-rest), 3, 'X')
+            if lean:
+                # Pivot the flexed digit about its knuckle, square to the
+                # proximal phalanx, so the flexion itself is unchanged.
+                tilt = Matrix.Rotation(radians(lean), 3, Vector((0., -cos(radians(a)), s*sin(radians(a)))))
+                new = point(0.) + tilt @ (new - point(0.))
+                turn = tilt @ turn
             return turn, new - turn @ point(t)
 
-        sculpt(tube,key,(0,.2,.28,.36,.49,.58,.71,.79,.9,.96,1.,1.05),11,curve)
-        sculpt(piping,key,(0,.27,.38,.56,.72),4,curve)
+        swell = None
+        if action in HOLD:
+            bends = (radians(b-a), radians(c-b))
+
+            def swell(t, co):
+                tangent = (point(t+.001) - point(t-.001)).normalized()
+                rest = atan2(-s*tangent.y, -tangent.z)
+                back = Vector((0., s*cos(rest), -sin(rest)))
+                radial = co - point(t)
+                radial -= tangent*radial.dot(tangent)
+                if radial.length < 1e-6:
+                    return Vector()
+                side = radial.normalized().dot(back)
+                k = sum(bend*exp(-((t-.5*(lo+hi))/(.5*(hi-lo)))**2) for bend, (lo, hi) in zip(bends, JOINTS))
+                k = 1. - exp(-k/EASE)
+                return radial*k*(RIDGE*max(0., side)**2 - FOLD*max(0., -side)**2)
+
+        sculpt(tube,key,(0,.2,.28,.36,.49,.58,.71,.79,.9,.96,1.,1.05),11,curve,swell)
+        sculpt(piping,key,(0,.27,.38,.56,.72),4,curve,swell)
         for crease, t in zip(creases,(.324,.577)):
-            sculpt(crease,key,[t]*5,4,curve)
+            sculpt(crease,key,[t]*5,4,curve,swell)
 
 
 def thumb(s, tag, rest, body, seam):
     # The thumb opposes the fingers instead of following the finger curl.
-    for action, bend, roll in [('Grip', 42, 19), ('Cup', 58, -42), ('Cradle', -31, 17),
-                               ('Gather', 7, -49), ('ThumbPress', 54, -18)]:
+    for action in THUMB:
+        bend, roll = THUMB[action]
+
         def sweep(t):
             # Keep the supporting thumb alongside the case at the proximal joint.
             if action == 'Cradle':
                 return .97*blend(t,0.,1.0)+.03*blend(t,0.,4.8)
             return blend(t,0.,6.9)
 
+        def rotation(t):
+            if action == 'Enclose':
+                # Oppose at the base, then curl the distal pad away from the other digits.
+                weight = .72 + .28*blend(t, 0., 1.1)
+                angle = bend*weight - 97.*blend(t, 2.4, 6.7)
+            else:
+                weight = sweep(t)
+                angle = bend*weight
+            return Matrix.Rotation(radians(-s*angle),3,'X') @ Matrix.Rotation(radians(roll*weight),3,'Y')
+
         def path(i):
-            weight = sweep(i)
-            turn = Matrix.Rotation(radians(-s*bend*weight),3,'X') @ Matrix.Rotation(radians(roll*weight),3,'Y')
+            turn = rotation(i)
             position = Vector(rest[0])
             for j in range(1,i+1):
-                w = sweep(j-.5)
-                q = Matrix.Rotation(radians(-s*bend*w),3,'X') @ Matrix.Rotation(radians(roll*w),3,'Y')
+                q = rotation(j-.5)
                 position += q @ (Vector(rest[j])-Vector(rest[j-1]))
             return turn, position-turn @ Vector(rest[i])
 

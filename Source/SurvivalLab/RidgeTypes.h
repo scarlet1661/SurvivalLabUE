@@ -174,7 +174,7 @@ struct FRidgePose
         const float Weight=MainContact(Side);
         const float PalmArc=4.f*Weight*(1.f-Weight);
         const FVector Main(-HandLead,Side*HandSideGap,HandRise);
-        const FVector BraceGrip(13.6,Side*7.26,1.41);
+        const FVector BraceGrip(14.6,Side*7.51,.66);
         return FMath::Lerp(BraceGrip,Main,Weight)+FVector(0,Side*PalmArc*5.1,-PalmArc*5.8);
     }
     static FVector MagazineHome(){return FVector(8.23,0,-1.75);}
@@ -207,6 +207,9 @@ struct FRidgePose
     // Sling, fetch, pull and follow-through use one timeline for the two hands.
     float Fetch=0,Pinch=0,Wind=0,PitchOut=0,OpenPalm=0,Underarm=0;
     float CastTop=0,TabDraw=0;
+    // Local glove frame for the Enclose pose. The held mesh uses its inverse.
+    FVector CastPalm()const{return FVector(-7.7,HandSide*4.16,-.4);}
+    FQuat CastWrist()const{return FRotator(80.f,-HandSide,.2f*HandSide).Quaternion();}
     FVector TabLocation()const
     {
         return FVector(-2.-.94*TabDraw,-HandSide*(1.8+8.*TabDraw),CastTop+1.4*TabDraw);

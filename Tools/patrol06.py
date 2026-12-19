@@ -108,7 +108,7 @@ def export(key,pieces,level=0,head_count=0):
             changed=sum(d>.01 for d in deltas)
             assert shape.value==0 and changed>10 and max(deltas)<1.5,(level,name,changed,max(deltas))
             print('FACE',name,level,changed,round(max(deltas),3),flush=True)
-        for channel in ('Grip_L','Grip_R','Cup_L','Cup_R','Gather_L','Gather_R','ThumbPress_L','ThumbPress_R','Cradle_L','Cradle_R'):
+        for channel in ('Grip_L','Grip_R','Cup_L','Cup_R','Gather_L','Gather_R','ThumbPress_L','ThumbPress_R','Cradle_L','Cradle_R','Enclose_L','Enclose_R','Hook_L','Hook_R'):
             shape=keys[channel]
             edits=[a.co for a,b in zip(keys['Basis'].data,shape.data) if (a.co-b.co).length>.05]
             assert 760<len(edits)<1100 and shape.value==0,(channel,len(edits),shape.value)

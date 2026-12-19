@@ -32,6 +32,29 @@ void ARidgeController::TossBench()
         return Ok;
     };
     auto Snapshot=[&](const TCHAR* Stem){TakeFrame(FString(TEXT("toss-"))+Stem);};
+    // Sample the rendered index pad against the separate moving ring.
+    // The request timeline can lead the evaluated skeleton by one frame.
+    const auto* Motion=Cast<USilverMotion>(Ch->GetMesh()->GetAnimInstance());
+    if(W.Activity==EFogActivity::Toss&&T.Tab.IsValid()&&T.Tab->IsVisible()&&Motion&&Motion->EvaluatedPose().Pinch>.99f)
+    {
+        const float PullSide=-Motion->EvaluatedPose().HandSide;
+        const FName Bone=PullSide>0?TEXT("Hand_R"):TEXT("Hand_L");
+        auto* Mesh=Ch->GetMesh();
+        const auto& Ref=Mesh->GetSkinnedAsset()->GetRefSkeleton();
+        const int32 Id=Ref.FindBoneIndex(Bone);
+        if(!Test(Id>=0,TEXT("hand bone for pulling the ring exists")))return;
+        FQuat Bind=FQuat::Identity;
+        for(int32 I=Id;I>=0;I=Ref.GetParentIndex(I))Bind=Ref.GetRefBonePose()[I].GetRotation()*Bind;
+        auto Hand=Mesh->GetSocketTransform(Bone);
+        Hand.SetRotation(Hand.GetRotation()*Bind.Inverse());
+        // Midpoint of the two contacting loops measured on the exported Hook hand.
+        const auto Pad=Hand.TransformPosition(FVector(3.355,-PullSide*4.695,-11.68));
+        const double Gap=FVector::Dist(Pad,T.Tab->GetComponentLocation());
+        if(PullSide>0)++ProbeOrigin.X;
+        else ++ProbeOrigin.Y;
+        UE_LOG(LogTemp,Display,TEXT("TOSS_HOOK hand=%.0f pull=%.4f gap=%.3f"),PullSide,T.Pull,Gap);
+        if(!Test(Gap<1.1,TEXT("index pad stays inside the visible ring during the pull")))return;
+    }
     auto ArmBurst=[&](int Id,FVector At)
     {
         auto& Cast=S.Flights.AddDefaulted_GetRef();
@@ -59,6 +82,7 @@ void ARidgeController::TossBench()
         case 0:
         {
             if(Elapsed<.86f)return;
+            ProbeOrigin=FVector::ZeroVector;
             if(!Test(Page==EFogPage::Field&&S.bPractice&&W.bEquipped&&W.Charge==30&&Grid.Rank[Rig]==2&&
                 Run->FieldSounds.Contains(TEXT("flashcast"))&&Run->FieldSounds.Contains(TEXT("wakecast")),
                 TEXT("practice kit and field sounds, no profile changes")))return;
@@ -98,6 +122,9 @@ void ARidgeController::TossBench()
             if(!Test(T.Model->GetAttachSocketName()==TEXT("Hand_R")&&
                 FVector::Dist(Ch->GetMesh()->GetSocketLocation(TEXT("Hand_R")),T.Model->GetComponentLocation())<11.,
                 TEXT("visible model follows the right glove")))return;
+            if(!Test(Ch->GetMesh()->GetMorphTarget(TEXT("Enclose_R"))>.96f&&Ch->GetMesh()->GetMorphTarget(TEXT("Enclose_L"))<.02f&&
+                Ch->GetMesh()->GetMorphTarget(TEXT("Grip_R"))<.035f&&Ch->GetMesh()->GetMorphTarget(TEXT("Cradle_R"))<.035f,
+                TEXT("right hand wraps the round item without stacking rifle or magazine grips")))return;
             if(!Test(Readout&&Readout->OnscreenCount==1&&Readout->OnscreenModel==Model(Wake)&&
                 Readout->OnscreenFeed==TEXT("高抛")&&!Readout->OnscreenTicks,
                 TEXT("ready HUD counts only the selected throwable once and hides the rifle")))return;
@@ -107,6 +134,8 @@ void ARidgeController::TossBench()
             if(T.Pull<.204f)return;
             if(!Test(P.Pinch>.84f&&T.Tab.IsValid()&&T.Tab->IsVisible()&&T.Swing==0.f&&S.Sent==0,
                 TEXT("pulling hand and tab move before release, no rifle fire")))return;
+            if(!Test(Ch->GetMesh()->GetMorphTarget(TEXT("Enclose_R"))>.96f&&Ch->GetMesh()->GetMorphTarget(TEXT("Hook_L"))>.85f,
+                TEXT("support fingers pull while the opposite thumb keeps contact")))return;
             Snapshot(TEXT("02-tab"));Advance();return;
         case 3:
             if(T.Pull>=.26f&&T.Pull-GetWorld()->GetDeltaSeconds()<.26f)Snapshot(TEXT("02b-lift"));
@@ -133,6 +162,9 @@ void ARidgeController::TossBench()
             if(!Test(S.Flights.Num()==1&&S.Flights[0].Bounces>0&&S.Flights[0].Model.IsValid()&&!S.Flights[0].Light.IsValid()&&
                 S.Flights[0].Age<S.Flights[0].Fuse&&W.Activity==EFogActivity::None&&P.Sling<.05f,
                 TEXT("ground contact bounces, with independent timer and recovered rifle")))return;
+            if(!Test(Ch->GetMesh()->GetMorphTarget(TEXT("Enclose_R"))<.01f&&Ch->GetMesh()->GetMorphTarget(TEXT("Enclose_L"))<.01f&&
+                Ch->GetMesh()->GetMorphTarget(TEXT("Hook_R"))<.01f&&Ch->GetMesh()->GetMorphTarget(TEXT("Hook_L"))<.01f,
+                TEXT("both hands release the round hold after throwing")))return;
             Hotkey(EKeys::Tab);
             Advance();return;
         case 6:
@@ -151,6 +183,8 @@ void ARidgeController::TossBench()
             if(Elapsed<.68f)return;
             if(!Test(T.Kind==Whitecap&&T.Model.IsValid()&&T.Model->GetAttachSocketName()==TEXT("Hand_L"),
                 TEXT("other side button selects a real left handed flash prop")))return;
+            if(!Test(Ch->GetMesh()->GetMorphTarget(TEXT("Enclose_L"))>.96f&&Ch->GetMesh()->GetMorphTarget(TEXT("Enclose_R"))<.02f&&
+                Ch->GetMesh()->GetMorphTarget(TEXT("Grip_L"))<.035f,TEXT("flash prop uses the mirrored wrap on the left hand")))return;
             if(!Test(Readout&&Readout->OnscreenCount==1&&Readout->OnscreenModel==Model(Whitecap)&&
                 Readout->OnscreenFeed==TEXT("低抛")&&!Readout->OnscreenTicks,
                 TEXT("left-handed flash prop and low arc update together")))return;
@@ -163,6 +197,7 @@ void ARidgeController::TossBench()
             if(!Test(S.Flights.Num()==1&&S.Flights[0].Kind==Whitecap&&S.Flights[0].Velocity.Z<0&&
                 S.Flights[0].Velocity.Size()<KitPeak*.67&&Grid.Pouches==TArray<int32>{RifleFull}&&W.Charge==30,
                 TEXT("quick click survives the pull animation and goes low without spending ammunition")))return;
+            if(!Test(ProbeOrigin.X>=1&&ProbeOrigin.Y>=1,TEXT("both hands sampled against the moving tab before release")))return;
             UE_LOG(LogTemp,Display,TEXT("TOSS_LOW speed=%.2f hand=%s pitch=%.2f"),S.Flights[0].Velocity.Size(),*S.Flights[0].At.ToString(),S.Flights[0].Velocity.Rotation().Pitch);
             KitMin=0.f;
             Advance();return;
@@ -343,6 +378,8 @@ void ARidgeController::TossBench()
             if(!Test(Other.Toss.Tab.IsValid()&&Other.Toss.Model.IsValid()&&Other.Toss.Model->IsVisible()&&
                 Other.Body->Pose.Fetch>.96f&&Other.Body->Pose.Pinch>.35f&&Other.Worn.Pouches.Num()==1&&
                 S.Flights.IsEmpty(),TEXT("other-view hands telegraph a real, interruptible pull before spend")))return;
+            if(!Test(Other.Body->GetMesh()->GetMorphTarget(Other.Body->Pose.HandSide>0?TEXT("Enclose_R"):TEXT("Enclose_L"))>.9f,
+                TEXT("observed throw uses the same enclosing glove as first person")))return;
             Snapshot(TEXT("07-other"));
             Advance();return;
         }

@@ -75,7 +75,7 @@ namespace
                 World[I]=FTransform((Delta*Rest[I].GetRotation()).GetNormalized(),From);
             };
             // Two rigid segments, a stable pole and a reachable goal. No bone stretching.
-            auto Pair=[&](int A,int B,int C,FVector To,FVector Pole,FQuat Rotation)
+            auto Pair=[&](int A,int B,int C,FVector To,FVector Pole,FQuat Rotation,float Roll=0.f)
             {
                 const FVector From=Base(A).GetLocation();
                 const double Upper=(Rest[B].GetLocation()-Rest[A].GetLocation()).Size();
@@ -90,6 +90,15 @@ namespace
                     FVector::CrossProduct(D,FVector::UpVector).GetSafeNormal();
                 const auto Elbow=From+D*Projection+Lateral*FMath::Sqrt(FMath::Max(0.,Upper*Upper-Projection*Projection));
                 Aim(A,B,From,Elbow);Aim(B,C,Elbow,To);
+                if(Roll>0.f)
+                {
+                    // Roll the sleeve about its own axis. The elbow and wrist
+                    // stay at their solved points and the hooked hand keeps its orientation.
+                    const auto Axis=(Rest[C].GetLocation()-Rest[B].GetLocation()).GetSafeNormal();
+                    const auto Align=FQuat::FindBetweenNormals(Rotation.RotateVector(Axis),(To-Elbow).GetSafeNormal());
+                    const auto Want=Align*Rotation*Rest[B].GetRotation();
+                    World[B].SetRotation(FQuat::Slerp(World[B].GetRotation(),Want,Roll).GetNormalized());
+                }
                 World[C]=FTransform((Rotation*Rest[C].GetRotation()).GetNormalized(),To);
             };
             const float Cycle=P.Phase*2*PI;
@@ -457,7 +466,10 @@ namespace
                         if(Exchange>0.f)
                         {
                             const auto View=FRotator(P.WorkPitch,P.WorkYaw,0).Quaternion();
-                            const auto Target=Eye+View.RotateVector(FVector(30.5+4.7*P.BoltReach(),P.HandSide*(6.8+1.6*P.BoltReach()),-5.6-9.25*P.BoltReach()))
+                            // Keep the support sleeve below the sightline. Prone
+                            // needs less drop for the same motion above the ground.
+                            const float Pull=P.BoltReach();
+                            const auto Target=Eye+View.RotateVector(FVector(30.5+8.3*Pull,P.HandSide*(6.8+1.6*Pull),-5.6-(14.3-3.5*Low)*Pull))
                                 -Axis.RotateVector(P.HandOffset());
                             Pivot=FMath::Lerp(Pivot,Target,Exchange*(1.f-P.Crowded)*(1.f-Ease(P.Slide)));
                         }
@@ -514,8 +526,8 @@ namespace
                     const FQuat Main=Turn(75,-Side,.2f*Side);
                     const FQuat Other=FQuat::Slerp(Turn(3,Side*20,Side*100),
                         P.MagazineMotion().GetRotation()*Turn(86,-Side*2,-Side*2),P.HandContact());
-                    const auto Hook=Turn(52.f+P.BoltClasp()*18.f,Side*4.f,Side*11.f);
-                const auto GripRotation=FQuat::Slerp(FQuat::Slerp(Other,Hook,P.BoltReach()),Main,P.MainContact(Side));
+                    const auto Hook=Turn(56.f+P.BoltClasp()*14.f,-Side*4.f,Side*11.f);
+                    const auto GripRotation=FQuat::Slerp(FQuat::Slerp(Other,Hook,P.BoltReach()),Main,P.MainContact(Side));
                     Wrist=FQuat::Slerp(Wrist,P.LinkRotation.Quaternion()*GripRotation,
                         Present*(Device?1.f:1.f-Ease(FMath::Max(P.Single,P.Cast))));
                 }
@@ -579,10 +591,12 @@ namespace
                     const auto Centre=P.LocalEye(HeadBase)+View.RotateVector(HandPath+FVector(3,4*H,9.-15.*P.Underarm)*ArcOut);
                     const auto Shell=View*FRotator(-9+P.Wind*19-36*P.PitchOut,H*(-39-28*P.Wind+41*P.PitchOut),
                         H*(-16+14*P.Pinch+23*P.Wind-13*P.PitchOut)).Quaternion();
-                    const auto Grasp=Shell*Turn(75.f,-Side,.2f*Side);
-                    const auto MainAt=Centre+Shell.RotateVector(P.GripTarget(Side));
+                    const auto Grasp=Shell*P.CastWrist();
+                    const auto MainAt=Centre+Shell.RotateVector(P.CastPalm());
                     const auto PinAt=Centre+Shell.RotateVector(P.TabLocation());
-                    const auto Hook=View*Turn(43+34*P.Pinch,-Side*(13.f+18.f*P.Pinch),Side*(35.f-17.f*P.Pinch));
+                    // Rotate from the approach into the pull about the hooked finger.
+                    const auto Hook=View*Turn(43+(38+11*P.TabDraw)*P.Pinch,
+                        -Side*(13.f+(7.f-6.f*P.TabDraw)*P.Pinch),Side*(35.f-24.f*P.Pinch));
                     // Place the hooked index pad, not the palm, on the moving ring.
                     const auto OtherAt=FMath::Lerp(P.LocalEye(HeadBase)+FVector(24.,Side*19.,-33.+6.*Low),
                         PinAt-Hook.RotateVector(FVector(3.36,-Side*4.65,-11.7)),P.Pinch);
@@ -622,7 +636,9 @@ namespace
                 const float Splay=P.bSightFrame?(.8f*FMath::Max(P.LowerLook*(1.f-Low),P.Crowded)+.4f*Exchange)*Present:0.f;
                 const auto ElbowPole=FMath::Lerp(FVector(-1,Side*(.22f+.7f*Low-.11f*Run+.48f*Present+Splay+.9f*Rigged-(Device?1.61f:.78f)*Tuck),-.74f-.39f*Present-.26f*Tuck),FVector(-1,Side*.94f,.23f),Up);
                 const float Uncurl=Grip+(bFieldKit?.59f*Arc:0.f);
-                Pair(Arm,Elbow,Hand,Palm,ElbowPole,FQuat::Slerp(Wrist,Flat,Uncurl));
+                const float Rack=Device?0.f:P.BoltReach()*Present;
+                const auto WorkingPole=FMath::Lerp(ElbowPole,FVector(-1.,Side*1.2f,-1.08f),Rack);
+                Pair(Arm,Elbow,Hand,Palm,WorkingPole,FQuat::Slerp(Wrist,Flat,Uncurl),Rack*.8f);
             }
             if(FMath::Abs(Wall.Align)>.001f)
             {
@@ -668,7 +684,9 @@ void FRidgePose::PoseGloves(USkeletalMeshComponent* Body)const
         const float Other=1.f-Main;
         const float Work=FMath::Lerp(PressHold,FMath::Max(PressHand,ReturnPocket),Main);
         const float Web=TowGrip*(Carry>.1f?Other:float(Right));
-        const float Curl=Main*(1.f-OpenPalm)+Other*(.19f+.25f*Pinch);
+        // A rounded object needs an opposing thumb and a wrapped index.
+        // Leave the off-hand free to hook the ring independently.
+        const float Curl=Other*.19f*(1.f-Pinch);
         // Fingers close round the strap while the hand rests on the rig.
         const float Strap=Relaxed*FMath::SmoothStep(0.f,1.f,1.f-1.8f*(Occupied()+Handling()))*(1.f-Carry)*(1.f-Carry)*RigHold(!Right);
         const float BladeGrip=FMath::SmoothStep(0.f,.49f,Blade);
@@ -677,9 +695,11 @@ void FRidgePose::PoseGloves(USkeletalMeshComponent* Body)const
         Body->SetMorphTarget(Grip,FMath::Lerp(CurlHand,.86f*Main+Other*(.28f+.08f*FMath::Sin(IdleTime*2.f)),BladeGrip));
         Body->SetMorphTarget(Cup,Normal*FMath::Lerp(Rest*Other*(1.f-Work)*(1.f-.38f*Travel)+IdleCurl*(.18f+.19f*Other),.31f*Curl,Fetch));
         const float Push=(1.f-ReturnPocket)*ThumbDrive();
-        Body->SetMorphTarget(Open,Normal*FMath::Lerp(Work*Main*(1.f-Push)+Travel*(.10f*Main+.18f*Other),Other*.46f*Pinch,Fetch));
+        Body->SetMorphTarget(Open,Normal*(Work*Main*(1.f-Push)+Travel*(.10f*Main+.18f*Other))*(1.f-Fetch));
         Body->SetMorphTarget(Thumb,Normal*Work*Main*Push);
-        Body->SetMorphTarget(Cradle,.14f*Main*BladeGrip+Normal*FMath::Lerp(Other*FMath::Lerp(Taking,1.f,Work)+Brace*.16f*Other,.31f*Main*(1.f-OpenPalm),Fetch));
+        Body->SetMorphTarget(Cradle,.14f*Main*BladeGrip+Normal*Other*(FMath::Lerp(Taking,1.f,Work)+Brace*.16f)*(1.f-Fetch));
+        Body->SetMorphTarget(Right?TEXT("Enclose_R"):TEXT("Enclose_L"),Normal*Main*Fetch*(1.f-OpenPalm));
+        Body->SetMorphTarget(Right?TEXT("Hook_R"):TEXT("Hook_L"),Normal*Other*Fetch*Pinch);
     };
     Shape(LeftHand,false,TEXT("Grip_L"),TEXT("Cup_L"),TEXT("Gather_L"),TEXT("ThumbPress_L"),TEXT("Cradle_L"));
     Shape(RightHand,true,TEXT("Grip_R"),TEXT("Cup_R"),TEXT("Gather_R"),TEXT("ThumbPress_R"),TEXT("Cradle_R"));
