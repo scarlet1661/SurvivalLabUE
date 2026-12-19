@@ -301,6 +301,7 @@ public:
     TWeakObjectPtr<class UStaticMeshComponent> KitWall;
     TWeakObjectPtr<class UStaticMeshComponent> KitBlock;
     float KitPeak=0,KitMin=0;
+    uint16 ThumbSamples=0;
     TArray<FTransform> KitReference;
     FTransform KitHand=FTransform::Identity;
     FVector KitOrigin=FVector::ZeroVector;

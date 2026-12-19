@@ -13,6 +13,53 @@
 
 #if !UE_BUILD_SHIPPING
 #if WITH_EDITOR
+#include "BoneWeights.h"
+#include "Engine/SkeletalMesh.h"
+#include "Animation/MorphTarget.h"
+#include "Rendering/SkinWeightVertexBuffer.h"
+
+// GetCPUSkinnedVertices refreshes the animation proxy. While packing
+// that can sample the next stroke with the prop still on the previous
+// one. Read the evaluated matrices and active leather shapes in place.
+bool RidgeArticulation::ReadSurface(USkeletalMeshComponent* Body,TArray<FVector3f>& Points)
+{
+    const auto* Model=Body?Body->GetSkeletalMeshAsset():nullptr;
+    const auto* Mesh=Model?Model->GetResourceForRendering():nullptr;
+    if(!Mesh||Mesh->LODRenderData.IsEmpty())return false;
+    const auto& Lod=Mesh->LODRenderData[0];
+    const auto* Weights=Body->GetSkinWeightBuffer(0);
+    if(!Weights||!Weights->GetNeedsCPUAccess()||!Lod.StaticVertexBuffers.PositionVertexBuffer.GetAllowCPUAccess())return false;
+    TArray<FMatrix44f> Transforms;
+    Body->GetCurrentRefToLocalMatrices(Transforms,0);
+    if(Transforms.IsEmpty())return false;
+    USkinnedMeshComponent::ComputeSkinnedPositions(Body,Points,Transforms,Lod,*Weights);
+    if(Points.Num()!=int(Lod.GetNumVertices()))return false;
+    for(const auto& Target:Body->ActiveMorphTargets)
+    {
+        if(!Target.Key||!Body->MorphTargetWeights.IsValidIndex(Target.Value)||!Target.Key->HasDataForLOD(0))return false;
+        const float Amount=Body->MorphTargetWeights[Target.Value];
+        if(FMath::Abs(Amount)<.0001f)continue;
+        for(const auto& D:Target.Key->GetMorphTargetDeltas(0))
+        {
+            const int J=int(D.SourceIdx);
+            if(!Points.IsValidIndex(J))return false;
+            int Section=INDEX_NONE,Offset=INDEX_NONE;
+            Lod.GetSectionFromVertexIndex(J,Section,Offset);
+            if(!Lod.RenderSections.IsValidIndex(Section))return false;
+            const auto& Map=Lod.RenderSections[Section].BoneMap;
+            for(uint32 I=0;I<Weights->GetMaxBoneInfluences();++I)
+            {
+                const float W=Weights->GetBoneWeight(J,I)*UE::AnimationCore::InvMaxRawBoneWeightFloat;
+                if(W==0.f)continue;
+                const int Bone=Weights->GetBoneIndex(J,I);
+                if(!Map.IsValidIndex(Bone)||!Transforms.IsValidIndex(Map[Bone]))return false;
+                Points[J]+=FVector3f(Transforms[Map[Bone]].TransformVector(D.PositionDelta))*(Amount*W);
+            }
+        }
+    }
+    return true;
+}
+
 // Independent of the contact solver. Include the actual tread, sides of the
 // last and boot shaft, also when a planted boot rolls away from the centreline.
 bool RidgeArticulation::BootHeights(USkeletalMeshComponent* Mesh,const FPlane& Floor,double& Left,double& Right,double* Knees)

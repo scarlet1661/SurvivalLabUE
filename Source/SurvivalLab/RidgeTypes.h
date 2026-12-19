@@ -318,7 +318,7 @@ struct FRidgePose
     {
         const float Lift=ReturnArc();
         return FVector(1.15+Lift*(.5+.28*InPalm),HandSide*(.07+Lift*(.93+.46*InPalm)),
-            7.44+Lift*(1.42+.27*InPalm)-.20*Pressure());
+            7.44+Lift*(1.42+.27*InPalm)-.20*Pressure()-.24*ThumbDrive());
     }
     FQuat PackingFacing()const
     {
@@ -386,6 +386,14 @@ struct FRidgePose
         if(!bSightFrame||!bField)return 0.f;
         return FMath::SmoothStep(.1f,.98f,Carry)*(1.f-FMath::SmoothStep(0.f,1.f,
             Handling()+ReloadWeight()+Sling+Slide+Ledge.Weight+Crowded+Interact+Run*Stride));
+    }
+    // Both the sight line and the socket must clear the upturned collar.
+    // The cheek rests further out as the folded torso shortens the reach.
+    float StockClearance(float Low,float Crouched)const
+    {
+        const float Down=FMath::SmoothStep(18.f,46.f,-PackPitch);
+        const float Lift=FMath::SmoothStep(12.f,40.f,PackPitch);
+        return .78f+.16f*Low+Crouched*(1.17f-1.48f*Down-1.17f*Lift);
     }
     float TorsoPitch(float Low,float Crouched)const
     {

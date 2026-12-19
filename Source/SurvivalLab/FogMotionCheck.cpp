@@ -20,8 +20,91 @@
 
 #if !UE_BUILD_SHIPPING
 #if WITH_EDITOR
-#include "SkeletalRenderPublic.h"
 #include "Rendering/SkeletalMeshRenderData.h"
+#include "StaticMeshResources.h"
+
+namespace
+{
+    // Project through all three pairs of faces. The shortest inset from
+    // the outer shell measures buried cloth instead of mere touching.
+    // The open web of a stock has no side faces across its cut-outs.
+    struct FStockShell
+    {
+        struct FFacet
+        {
+            FVector A,U,V;
+            FBox Box;
+        };
+        TArray<FFacet> Faces,Pad;
+        FBox Bounds{ForceInit};
+        explicit FStockShell(UStaticMeshComponent* Prop)
+        {
+            const UStaticMesh* Shape=Prop->GetStaticMesh();
+            const auto* Geometry=Shape?Shape->GetRenderData():nullptr;
+            if(!Geometry||Geometry->LODResources.IsEmpty())return;
+            const auto& Lod=Geometry->LODResources[0];
+            const int Stock=Prop->GetMaterialIndex(TEXT("FactoryStock"));
+            if(Stock==INDEX_NONE||!Lod.VertexBuffers.PositionVertexBuffer.GetAllowCPUAccess())return;
+            auto Vertex=[&](int Index)
+            {
+                return FVector(Lod.VertexBuffers.PositionVertexBuffer.VertexPosition(Lod.IndexBuffer.GetIndex(Index)));
+            };
+            for(const auto& Section:Lod.Sections)
+            {
+                if(Section.MaterialIndex!=Stock)continue;
+                for(uint32 I=0;I<Section.NumTriangles;++I)
+                {
+                    const int First=Section.FirstIndex+I*3;
+                    const FVector A=Vertex(First),B=Vertex(First+1),C=Vertex(First+2);
+                    const FBox Box=FBox(ForceInit)+A+B+C;
+                    Faces.Add(FFacet{A,B-A,C-A,Box});
+                    Bounds+=Box;
+                }
+            }
+            // The rubber heel and raised treads form the last centimetre
+            // of the stock. Measure against their actual surface.
+            for(const auto& F:Faces)
+                if(F.Box.Max.X<=Bounds.Min.X+1.&&FVector::CrossProduct(F.U,F.V).SizeSquared()>1.e-12)
+                    Pad.Add(F);
+        }
+        double PadDistance(const FVector& Point,double Best)const
+        {
+            for(const auto& F:Pad)
+            {
+                if(F.Box.ComputeSquaredDistanceToPoint(Point)>=Best*Best)continue;
+                const auto Near=FMath::ClosestPointOnTriangleToPoint(Point,F.A,F.A+F.U,F.A+F.V);
+                Best=FVector::Distance(Point,Near);
+            }
+            return Best;
+        }
+        double Inset(const FVector& V)const
+        {
+            if(!Bounds.IsInside(V))return 0.;
+            double D=100.;
+            for(int Axis:{1,0,2})
+            {
+                const int I=(Axis+1)%3,J=(Axis+2)%3;
+                double Lo=100.,Hi=-100.;
+                for(const auto& F:Faces)
+                {
+                    if(V[I]<F.Box.Min[I]||V[I]>F.Box.Max[I]||V[J]<F.Box.Min[J]||V[J]>F.Box.Max[J])continue;
+                    const double Det=F.U[I]*F.V[J]-F.U[J]*F.V[I];
+                    if(FMath::Abs(Det)<1.e-8)continue;
+                    const FVector R=V-F.A;
+                    const double S=(R[I]*F.V[J]-R[J]*F.V[I])/Det;
+                    const double T=(F.U[I]*R[J]-F.U[J]*R[I])/Det;
+                    if(S<0.||T<0.||S+T>1.)continue;
+                    const double At=S*F.U[Axis]+T*F.V[Axis]-R[Axis];
+                    Lo=FMath::Min(Lo,At);
+                    Hi=FMath::Max(Hi,At);
+                }
+                D=FMath::Min(D,FMath::Min(-Lo,Hi));
+                if(D<=0.)return 0.;
+            }
+            return D;
+        }
+    };
+}
 #endif
 // Foot contact is measured in the world, not relative to the capsule. A
 // stationary boot must not appear to slide when the camera reverses.
@@ -210,7 +293,21 @@ void ARidgeController::MotionBench()
     }
     const auto Grip=[&](){return Mesh->GetMorphTarget(TEXT("Grip_R"));};
     const auto Cup=[&](){return Mesh->GetMorphTarget(TEXT("Cup_L"));};
-    constexpr int ShoulderViewsPerSide=18;
+    // Include the intermediate angles as well as the hard stops. The neck
+    // reaches its limit well before the player's view reaches its limit.
+    using EPosture=ERidgeStance;
+    struct FMountView { EPosture Stance; float Pitch; };
+    constexpr auto OnFoot=EPosture::Standing,Squat=EPosture::Low,Lying=EPosture::Prone;
+    constexpr FMountView MountViews[]={
+        {OnFoot,0},{OnFoot,0},{OnFoot,0},{OnFoot,-35},{Squat,0},{Lying,0},{OnFoot,0},{OnFoot,0},
+        {Squat,-46},{Lying,27},{Squat,-72},{Squat,43},{Lying,-17},
+        {OnFoot,0},{OnFoot,0},{OnFoot,0},{OnFoot,0},{OnFoot,0}, // right and left grips
+        {Squat,-23},{Squat,20},{Lying,-8},{Lying,12},{OnFoot,-19},{OnFoot,28},
+        {OnFoot,-46},{OnFoot,-59},{OnFoot,-72},{OnFoot,43},{OnFoot,58},{OnFoot,72},
+        {Squat,-34},{Squat,-58},{Squat,-64},{Squat,32},{Squat,58},{Squat,72},
+        {Lying,43},{Lying,58},{Lying,72}
+    };
+    constexpr int ShoulderViewsPerSide=UE_ARRAY_COUNT(MountViews);
     const auto Yaw=[&](){return FRotator::NormalizeAxis(Ch->GetActorRotation().Yaw);};
     switch(Stage)
     {
@@ -274,10 +371,8 @@ void ARidgeController::MotionBench()
         const double GripSign=Left?-1.:1.;
         const int Front=Sample==14?1:(Sample==15||Sample==16?2:0);
         const bool Sight=Sample!=0&&Sample!=7;
-        const auto Stance=Sample==4||Sample==8||Sample==10||Sample==11?ERidgeStance::Low:
-            Sample==5||Sample==9||Sample==12?ERidgeStance::Prone:ERidgeStance::Standing;
-        const float Pitch=Sample==3?-35.f:Sample==8?-46.f:Sample==9?27.f:
-            Sample==10?-72.f:Sample==11?43.f:Sample==12?-17.f:0.f;
+        const bool Detail=Sample>=13&&Sample<18;
+        const auto [Stance,Pitch]=MountViews[Sample];
         if(Stage==80)
         {
             Run->Abort(Peer);Peer.Target=INDEX_NONE;
@@ -296,7 +391,7 @@ void ARidgeController::MotionBench()
             Peer.Worn.Rank[Headset]=Sample==6?2:0;
             Peer.Worn.Rank[Mask]=0;
             Peer.Worn.Details[Primary].Guard=Front;
-            if(Sample>=13)Peer.Worn.Details[Primary].Grip=Sample==13||Sample==17?2:0;
+            if(Detail)Peer.Worn.Details[Primary].Grip=Sample==13||Sample==17?2:0;
             Subject->DressOutfit(Peer.Worn,false,Peer.OtherMagazine);
             Subject->GetMesh()->SetForcedLOD(1);
             Advance();break;
@@ -308,9 +403,11 @@ void ARidgeController::MotionBench()
         {
             if(Elapsed<1.12f)return;
             const auto Model=Subject->LinkProp->GetComponentTransform();
-            const FVector Point=Sample>=13?Model.TransformPosition(FVector(20,0,4)):Head+FVector(9,GripSign*3,-6);
-            const FVector Orbit=Sample==16?Model.TransformVectorNoScale(FVector(30.,37.*GripSign,-14.)):
-                Sample>=13?Model.TransformVectorNoScale(FVector(18.,-46.*GripSign,7.)):
+            const bool Wide=Sample>=24;
+            const FVector Point=Wide?Subject->FootPoint()+FVector(0,0,Stance==ERidgeStance::Prone?48:Stance==ERidgeStance::Low?70:95):
+                Detail?Model.TransformPosition(FVector(20,0,4)):Head+FVector(9,GripSign*3,-6);
+            const FVector Orbit=Wide?FVector(16,467*GripSign,43):Sample==16?Model.TransformVectorNoScale(FVector(30.,37.*GripSign,-14.)):
+                Detail?Model.TransformVectorNoScale(FVector(18.,-46.*GripSign,7.)):
                 Sample==2||Sample==6?FVector(76,-69*GripSign,20):
                 Sample==7?FVector(-88,37*GripSign,16):FVector(5,99*GripSign,Stance==ERidgeStance::Prone?22:4);
             Lens->SetActorLocationAndRotation(Point+Orbit,(-Orbit).Rotation());
@@ -320,7 +417,7 @@ void ARidgeController::MotionBench()
         if(!Check(!Pose.bEyePose&&Subject->LinkProp&&Subject->LinkProp->IsVisible()&&
             (Pose.HandSide<0)==Left&&(Sight?Pose.Focus>.98f:Pose.Focus<.02f)&&
             Subject->Stance==Stance&&FMath::Abs(Pose.PackPitch-Pitch)<1.f&&
-            FMath::Abs(Pose.WorkPitch-(Sample==10?-46.f:Pitch))<1.f,
+            FMath::Abs(Pose.WorkPitch-FMath::Clamp(Pitch,-46.f,43.f))<1.f,
             FString::Printf(TEXT("shoulder sample %d hand %.1f focus %.2f stance %d tilt %.1f"),Subtest,
                 Pose.HandSide,Pose.Focus,int(Subject->Stance),Pose.WorkPitch)))return;
         const auto Frame=Subject->LinkProp->GetComponentTransform();
@@ -331,40 +428,56 @@ void ARidgeController::MotionBench()
         // A bone can be clear even when the cloth over the shoulder has
         // gone right through the prop. Measure the end pad and cheek edge
         // directly in the space shared by the inventory and held meshes.
-        TArray<FFinalSkinVertex> Skin;
-        Body->GetCPUSkinnedVertices(Skin,0);
+        TArray<FVector3f> Skin;
+        if(!Check(RidgeArticulation::ReadSurface(Body,Skin),TEXT("current pose surface without re-evaluating the skeleton")))return;
         const auto ToModel=Body->GetComponentTransform().GetRelativeTransform(Frame);
         const auto& Bind=Body->GetSkeletalMeshAsset()->GetResourceForRendering()->LODRenderData[0].StaticVertexBuffers.PositionVertexBuffer;
         if(!Check(Skin.Num()>0&&int32(Bind.GetNumVertices())==Skin.Num(),TEXT("high-detail shoulder geometry available")))return;
-        double EndGap=100.,ShoulderGap=100.,Intrusion=0.;
-        int Merged=0,FaceMerged=0;
+        const FStockShell Shell(Subject->LinkProp);
+        if(!Check(!Shell.Pad.IsEmpty()&&Shell.Bounds.Min.X< -30.,TEXT("rendered stock shell is available")))return;
+        double ShoulderGap=100.,Intrusion=0.,Cheek=0.;
+        FVector BindDeep=FVector::ZeroVector;
+        const FVector Iris(6.81,GripSign*3.23,159.87);
+        double Match=100.;
+        FVector Cornea=FVector::ZeroVector;
         for(int J=0;J<Skin.Num();++J)
         {
             const auto RestPoint=Bind.VertexPosition(J);
             if(RestPoint.Z<106.f)continue;
-            const FVector At=ToModel.TransformPosition(FVector(Skin[J].Position));
+            const FVector At=ToModel.TransformPosition(FVector(Skin[J]));
+            const double Offset=FVector::DistSquared(FVector(RestPoint),Iris);
+            if(Offset<Match){Match=Offset;Cornea=At;}
             if(At.X< -48.||At.X> -6.)continue;
             const double Across=FMath::Abs(At.Y);
             if(Across>12.)continue;
-            const double FaceX=FMath::Abs(At.X+30.6);
-            const double EdgeY=FMath::Max(0.,Across-2.17);
-            const double EdgeZ=FMath::Max(0.,FMath::Abs(At.Z-4.3)-5.76);
-            const double Distance=FVector(FaceX,EdgeY,EdgeZ).Size();
-            EndGap=FMath::Min(EndGap,Distance);
-            if(RestPoint.Z<145.f&&RestPoint.Y*GripSign>2.)ShoulderGap=FMath::Min(ShoulderGap,Distance);
-            const double Rail=FMath::Min(At.X+28.,FMath::Min(10.6-At.Z,At.Z-6.1));
-            const double Plate=FMath::Min(1.31-FMath::Abs(At.X+29.),5.81-FMath::Abs(At.Z-4.3));
-            const double Depth=FMath::Min(2.-Across,FMath::Max(Plate,Rail));
-            if(Depth>.32)
+            if(RestPoint.Z<145.f&&RestPoint.Y*GripSign>2.)
+                ShoulderGap=Shell.PadDistance(At,ShoulderGap);
+            const double Depth=Shell.Inset(At);
+            if(Depth>Intrusion)
             {
-                ++Merged;FaceMerged+=RestPoint.Z>145.f;
-                Intrusion=FMath::Max(Intrusion,Depth);
+                BindDeep=FVector(RestPoint);
+                Intrusion=Depth;
             }
+            if(RestPoint.Z>=148.)Cheek=FMath::Max(Cheek,Depth);
         }
-        UE_LOG(LogTemp,Display,TEXT("PAD sample=%d end=%.2f shoulder=%.2f merged=%d face=%d depth=%.2f"),
-            Subtest,EndGap,ShoulderGap,Merged,FaceMerged,Intrusion);
+        const auto Neck=Local(TEXT("Neck"));
+        const double Length=FVector::Distance(Neck,Face);
+        UE_LOG(LogTemp,Display,TEXT("PAD sample=%d shoulder=%.2f depth=%.2f cheek=%.2f rest=%s"),
+            Subtest,ShoulderGap,Intrusion,Cheek,*BindDeep.ToCompactString());
+        UE_LOG(LogTemp,Display,TEXT("IRIS sample=%d bind=%.2f neck=%.2f eye=%s root=%s"),
+            Subtest,FMath::Sqrt(Match),Length,*Cornea.ToCompactString(),*Neck.ToCompactString());
+        if(Sight)
+        {
+            // Allow for the thickness of the fabric. Neither the cheek nor
+            // the eye can be substituted for the padded shoulder.
+            if(!Check(ShoulderGap<1.&&Intrusion<.70&&Cheek<.08,
+                FString::Printf(TEXT("rendered pad %d gap %.2f jacket %.2f cheek %.2f"),Subtest,ShoulderGap,Intrusion,Cheek)))return;
+            if(!Check(Match<.04&&FMath::Abs(Length-12.03)<.08&&FMath::Abs(Cornea.Y)<.7&&
+                FMath::Abs(Cornea.Z-FRidgePose::DisplayHeight)<.5,
+                FString::Printf(TEXT("sighting eye %d offset %.2f %.2f neck %.2f"),Subtest,Cornea.Y,Cornea.Z-FRidgePose::DisplayHeight,Length)))return;
+        }
 #endif
-        if(Sample>=13)
+        if(Detail)
         {
             const bool Handle=Front==2;
             const float Closed=Body->GetMorphTarget(Left?TEXT("Fore_R"):TEXT("Fore_L"));
@@ -382,7 +495,7 @@ void ARidgeController::MotionBench()
                 for(const auto& D:Morph->GetMorphTargetDeltas(0))
                 {
                     if(D.PositionDelta.IsNearlyZero(.025f)||!Skin.IsValidIndex(D.SourceIdx))continue;
-                    const FVector K=ToModel.TransformPosition(FVector(Skin[D.SourceIdx].Position));
+                    const FVector K=ToModel.TransformPosition(FVector(Skin[D.SourceIdx]));
                     const double Y=K.Y*GripSign;
                     if(Handle)
                     {

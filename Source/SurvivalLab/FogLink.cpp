@@ -489,7 +489,9 @@ void ARidgeCharacter::ShowPacking(int32 Style,const FTransform& Feed)
     const auto Q=Feed.GetRotation();
     const double Side=Pose.HandSide;
     const float Along=Pose.FeedTravel();
-    const float Stroke=FMath::SmoothStep(.48f,.98f,Pose.PressBeat);
+    // Stay against the pad through the push. Blending immediately toward
+    // the end point let the prop sink out of the glove halfway through.
+    const float Stroke=FMath::SmoothStep(.80f,.99f,Pose.PressBeat);
     const FQuat Nest=Hand.GetRotation()*FRotator(-8,Side*172.f,0).Quaternion();
     // Move the same top piece out from the palm and under the thumb.
     // The other pieces shift one place in the glove without duplicating stock.
@@ -497,7 +499,7 @@ void ARidgeCharacter::ShowPacking(int32 Style,const FTransform& Feed)
     {
         return Hand.TransformPosition(FVector(-.2-.36*N,-Side*(3.13+.42*N),-6.88+N*1.28));
     };
-    const auto AtPad=Hand.TransformPosition(Pose.ThumbPad())-Q.RotateVector(FVector(1.15,0,1.46));
+    const auto AtPad=Hand.TransformPosition(Pose.ThumbPad())-Q.RotateVector(FVector(1.15,0,1.58-.4*Pose.ThumbDrive()));
     const auto Seated=Feed.TransformPosition(FVector(0,.06*Side,5.82));
     const auto Lead=FMath::Lerp(Cradle(0),AtPad,Along);
     const auto Twist=Q*FRotator(4.5*Pose.ReturnArc(),-Side*4*Pose.ReturnArc(),0.).Quaternion();

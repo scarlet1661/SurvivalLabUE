@@ -176,9 +176,13 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
         const float Side=I?1.f:-1.f;
         auto& C=Contact[I];
         const float Open=FMath::Max(0.f,Reach*Side);
-        // Keep the support boot underneath the knee through a stance change.
-        // The crouched rest offset alone must not trigger another shuffle.
-        Targets[I]=Base+Facing.RotateVector(FVector(Side*Low*4+7.5f*Open,Side*(12.4f+1.1f*Low+62*Open),AnkleHeight));
+        // Stagger the feet on a low stop. Pick one plant at a time,
+        // keep the hips between them and leave the base unchanged on H.
+        // A boot returning from a wide peek uses the same landing.
+        const bool Brace=Stance==ERidgeStance::Low&&!bMoving&&!Gliding;
+        const float Along=Brace?(I?-18.f:14.f):Side*Low*4.f;
+        const float Width=Brace?16.f:12.4f+1.1f*Low;
+        Targets[I]=Base+Facing.RotateVector(FVector(Along+7.5f*Open,Side*(Width+62*Open),AnkleHeight));
         if(Gliding){C.World=Targets[I];C.Heading=Yaw;}
         else if(Reset||!Regular)
         {
@@ -328,7 +332,10 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
             }
         }
         P.Ankle[I]=Local;
-        P.FootYaw[I]=FMath::Clamp(FMath::FindDeltaAngleDegrees(Yaw,C.Heading),-58.f,58.f)+Side*9.f*FMath::Max(0.f,P.Reach*Side);
+        // Open the toes gently with the knees, preserving the support pivot.
+        const float TurnOut=6.5f*Low*(1.f-P.Stride)*(1.f-P.Slide)*(1.f-P.Prone);
+        P.FootYaw[I]=FMath::Clamp(FMath::FindDeltaAngleDegrees(Yaw,C.Heading),-58.f,58.f)+
+            Side*(TurnOut+9.f*FMath::Max(0.f,P.Reach*Side));
         P.FootPitch[I]=C.Pitch;
         P.BallPitch[I]=C.Bend;
         if(Regular&&bMoving)

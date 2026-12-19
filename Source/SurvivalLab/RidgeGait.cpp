@@ -174,14 +174,17 @@ namespace RidgeGait
 
     void FlexCrouch(FRidgePose& P,int I,float Low)
     {
-        // A deep crouch lifts the heel while the forefoot stays on its
-        // contact. Apply this only to the pose, after the stride recorder,
-        // so rising or stopping cannot accumulate a second heel offset.
+        // In a stationary crouch the front boot is flat while the
+        // trailing heel is free. A moving foot rolls through its own
+        // contact. Never accumulate the pivot in the footprint record.
         if(Low<.001f)return;
         auto& At=P.Ankle[I];
-        const float Trail=Smooth((15.f-float(At.X))/40.f);
+        const float X=float(At.X);
+        const float Support=34.f*Smooth((8.f-X)/24.f);
+        const float Step=13.f+37.f*Smooth((15.f-X)/40.f);
         const float Before=P.FootPitch[I];
-        const float Pitch=FMath::Lerp(Before,FMath::Min(Before,-13.f-37.f*Trail),Low);
+        const float Drop=FMath::Lerp(Support,Step,Smooth(P.Stride));
+        const float Pitch=FMath::Lerp(Before,FMath::Min(Before,-Drop),Low);
         if(Pitch>=Before)return;
         const float Bend=FMath::Clamp(P.BallPitch[I]+Before-Pitch,0.f,47.f);
         const double Rise=Clearance(Pitch,Bend)-Clearance(Before,P.BallPitch[I]);

@@ -113,6 +113,15 @@ void ARidgeController::HandsBench()
     auto Report=[&]()
     {
         const auto Chest=At(TEXT("Chest")),Hip=At(TEXT("Pelvis")),Neck=At(TEXT("Neck"));
+        if(Ch->Stance==ERidgeStance::Low)
+        {
+            const auto Base=Ch->FootPoint();
+            UE_LOG(LogTemp,Display,TEXT("LOW_FIT %d knees=%s %s wrists=%s %s guard=%s feet=%s %s"),Stage,
+                *(At(TEXT("Shin_L"))-Base).ToCompactString(),*(At(TEXT("Shin_R"))-Base).ToCompactString(),
+                *(Left-Base).ToCompactString(),*(RightHand-Base).ToCompactString(),
+                *(F.TransformPosition(FVector(23,0,1))-Base).ToCompactString(),
+                *(At(TEXT("Foot_L"))-Base).ToCompactString(),*(At(TEXT("Foot_R"))-Base).ToCompactString());
+        }
         double Clearance=100,Thigh=100;
         for(const auto& Pt:{Left,RightHand,F.GetLocation(),F.TransformPosition(FVector(11,0,-3)),F.TransformPosition(FVector(23,0,1))})
         {

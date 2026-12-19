@@ -11,6 +11,48 @@
 #include "Engine/StaticMesh.h"
 
 #if !UE_BUILD_SHIPPING
+#if WITH_EDITOR
+#include "Engine/SkeletalMesh.h"
+#include "RidgeArticulation.h"
+#include "Rendering/SkeletalMeshRenderData.h"
+#include "Rendering/SkinWeightVertexBuffer.h"
+
+// Independent of the wrist targets. Sample only the glove vertices carried
+// by the working thumb. In the model the broad part of every round shares
+// the same taper, irrespective of the narrower tip (Tools/hand_props.py).
+static double ThumbSurface(USkeletalMeshComponent* Body,UStaticMeshComponent* Unit,bool Left)
+{
+    const int Tip=Body->GetBoneIndex(Left?TEXT("Thumb_03_L"):TEXT("Thumb_03_R"));
+    const auto* Render=Body->GetSkeletalMeshAsset()->GetResourceForRendering();
+    const auto* Weights=Body->GetSkinWeightBuffer(0);
+    if(Tip<0||!Render||!Render->LODRenderData.Num()||!Weights||!Weights->GetNeedsCPUAccess())return 100.;
+    const auto& Data=Render->LODRenderData[0];
+    TArray<FVector3f> Skin;
+    if(!RidgeArticulation::ReadSurface(Body,Skin))return 100.;
+    const auto Local=Body->GetComponentTransform().GetRelativeTransform(Unit->GetComponentTransform());
+    double Best=100.;
+    for(const auto& Section:Data.RenderSections)
+    {
+        const int Slot=Section.BoneMap.IndexOfByKey(Tip);
+        if(Slot<0)continue;
+        for(uint32 N=0;N<Section.NumVertices;++N)
+        {
+            const uint32 J=Section.BaseVertexIndex+N;
+            if(!Skin.IsValidIndex(J))return 100.;
+            const FVector K=Local.TransformPosition(FVector(Skin[J]));
+            if(K.X< -2.48||K.X>1.19||FMath::Abs(K.Y)>4.||FMath::Abs(K.Z)>4.)continue;
+            for(uint32 I=0;I<Weights->GetMaxBoneInfluences();++I)
+            {
+                if(int(Weights->GetBoneIndex(J,I))!=Slot||!Weights->GetBoneWeight(J,I))continue;
+                const double Wall=FMath::Lerp(.635,.593,FMath::Clamp((K.X+2.16)/3.01,0.,1.));
+                Best=FMath::Min(Best,FMath::Sqrt(K.Y*K.Y+K.Z*K.Z)-Wall);
+                break;
+            }
+        }
+    }
+    return Best;
+}
+#endif
 void ARidgeController::AmmoBench()
 {
     using namespace FogStore;
@@ -225,7 +267,7 @@ void ARidgeController::AmmoBench()
         {
             if(Elapsed<1.15f)return;
             if(!Check(Ch->Stance==Wanted&&(P.HandSide<0)==LeftHand&&P.SwitchHands<.01f,TEXT("stance and grip settled")))return;
-            Seed({Mag,Supply(0,6,true)},{0,3});SamplePatches=0;
+            Seed({Mag,Supply(0,6,true)},{0,3});SamplePatches=0;ThumbSamples=0;
             Tap(EKeys::R);
             if(!Check(Job.bAuto&&Job.Goal==6,TEXT("start packing at full downward angle")))return;
             Advance();return;
@@ -238,6 +280,23 @@ void ARidgeController::AmmoBench()
             const int Tilt=Angles[Index];
             ViewDegrees=Index==5?110:LeftHand?70:80;
             SetControlRotation(FRotator(Tilt,0,0));
+#if WITH_EDITOR
+            if(Drawn.PressHand>.995f&&Drawn.PressHold>.995f&&Drawn.ReturnPocket<.01f&&
+                Drawn.PressBeat>=.445f&&Drawn.PressBeat<.95f)
+            {
+                const int Touch=Index+(Drawn.PressBeat>=.73f?6:0);
+                if((ThumbSamples&(1<<Touch))==0)
+                {
+                    if(!Check(Ch->LooseUnit&&Ch->LooseUnit->IsVisible(),TEXT("the pressed round is visible")))return;
+                    const float At=Drawn.PressBeat;
+                    const double Contact=ThumbSurface(Ch->GetMesh(),Ch->LooseUnit,LeftHand);
+                    if(!Check(At==Drawn.PressBeat&&Contact>=-.22&&Contact<=.10,
+                        FString::Printf(TEXT("press surface pose=%d tilt=%d phase=%d beat=%.3f contact=%.3f"),
+                            Subtest,Tilt,Touch,At,Contact)))return;
+                    ThumbSamples|=1<<Touch;
+                }
+            }
+#endif
             if((SamplePatches&(1<<Index))||Drawn.PressHand<.995f||Drawn.PressHold<.995f||
                 Drawn.PressBeat<.32f||Drawn.PressBeat>.70f||Drawn.ReturnPocket>.01f||
                 FMath::Abs(float(Ch->AimHeading().Pitch)-Tilt)>1.f)return;
@@ -265,6 +324,9 @@ void ARidgeController::AmmoBench()
             SamplePatches|=1<<Index;
             return;
         }
+#if WITH_EDITOR
+        if(!Check(ThumbSamples==0xfff,TEXT("glove sampled on approach and seating of all six rounds")))return;
+#endif
         if(!Check(SamplePatches==63&&W.Charge==6&&W.Activity==EFogActivity::None&&ProbeOrigin.Z>12,
             FString::Printf(TEXT("all packing angles %s %s photographed mask=%d charge=%d"),Title,GripName,SamplePatches,W.Charge)))return;
         Require(KitOrigin.Z<=1.,FString::Printf(TEXT("%s %s packing worst thumb error %.3f cm"),Title,GripName,KitOrigin.Z));

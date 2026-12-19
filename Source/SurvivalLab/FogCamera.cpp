@@ -7,6 +7,8 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
+#include "Engine/SkinnedAsset.h"
+#include "RidgeSight.h"
 #include "Engine/LocalPlayer.h"
 #include "SceneView.h"
 
@@ -79,7 +81,7 @@ FVector FRidgePose::LocalEye(FVector Head)const
     const float Tucked=Low+(1.f-Low)*FMath::SmoothStep(0.f,1.f,Crouch);
     const float PitchDown=FMath::SmoothStep(0.f,34.f,-WorkPitch);
     const float Steep=FMath::SmoothStep(32.f,67.f,-PackPitch);
-    const double Relief=8.0+1.39*Tucked+.6*Low+PitchDown*(1.65+.23*Low)+2.14*Steep*(1.-Low);
+    const double Relief=8.0+StockClearance(Low,Tucked-Low)+1.39*Tucked+.6*Low+PitchDown*(1.65+.23*Low)+2.14*Steep*(1.-Low);
     const float Bend=TorsoPitch(Low,Tucked-Low);
     // Keep a steady cheek distance on the selected side of the comb.
     // When looking up the eye arcs with the head, even if the belly is
@@ -95,9 +97,44 @@ FVector ARidgeCharacter::FieldEye()const
 {
     const FVector Feet=FootPoint();
     const FQuat Facing=GetActorQuat();
-    const auto Head=Facing.UnrotateVector(GetMesh()->GetSocketLocation(TEXT("Head"))-Feet);
+    const auto* Body=GetMesh();
+    FVector Pivot=Body->GetSocketLocation(TEXT("Head")),Neck=Pivot;
+    const bool Mounted=Pose.Focus>0.f&&Pose.ShoulderMount()>0.f&&!bMannequin&&!IsSilver()&&Body->GetSkinnedAsset();
+    if(Mounted)
+    {
+        const auto& Rig=Body->GetSkinnedAsset()->GetRefSkeleton();
+        const int I=Rig.FindBoneIndex(TEXT("Head"));
+        if(I>=0&&Rig.GetParentIndex(I)>=0)
+        {
+            const auto Base=Body->GetSocketTransform(Rig.GetBoneName(Rig.GetParentIndex(I)));
+            Pivot=Base.TransformPosition(Rig.GetRefBonePose()[I].GetLocation());
+            Neck=Base.GetLocation();
+        }
+    }
+    auto At=[&](const FVector& WorldPoint){return Facing.UnrotateVector(WorldPoint-Feet);};
+    const auto Requested=[&]()
+    {
+        FPatrolElevation Lift;
+        if(Mounted&&Pose.PackPitch!=Pose.WorkPitch)
+        {
+            auto Fit=Pose;
+            if(Lift.Resolve(Fit))
+            {
+                // Undo the two component-space turns at their actual pivots
+                // to solve the same cheek contact as the animation worker.
+                const auto Base=At(Body->GetSocketLocation(TEXT("Spine")));
+                const auto Root=At(Body->GetSocketLocation(TEXT("Chest")));
+                const auto Unturned=Base+Lift.Spine.UnrotateVector(Root-Base);
+                const auto Turn=Lift.Spine*Lift.Chest;
+                const auto Recover=[&](const FVector& Point){return Unturned+Turn.UnrotateVector(At(Point)-Root);};
+                const FPatrolMount Frame(Fit,Recover(Neck),Recover(Pivot),true);
+                return Root+Turn.RotateVector(Frame.Eye-Unturned);
+            }
+        }
+        return FPatrolMount(Pose,At(Neck),At(Pivot),Mounted).Eye;
+    };
     const FVector Centre=Feet+FVector::UpVector*FMath::Min(Pose.EyeLevel,GetCapsuleComponent()->GetScaledCapsuleHalfHeight()*1.76f);
-    return ClipView(*this,Centre,Feet+Facing.RotateVector(Pose.LocalEye(Head)),4.2f);
+    return ClipView(*this,Centre,Feet+Facing.RotateVector(Requested()),4.2f);
 }
 
 FVector ARidgeCharacter::FieldFocus()const

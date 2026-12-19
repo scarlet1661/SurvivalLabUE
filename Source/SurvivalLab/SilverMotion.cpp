@@ -1,5 +1,6 @@
 #include "RidgeCharacter.h"
 #include "RidgeGait.h"
+#include "RidgeSight.h"
 #include "RidgeArticulation.h"
 #include "ClinicBody.h"
 #include "RidgeSession.h"
@@ -91,7 +92,7 @@ namespace
     // The proxy owns a snapshot. Worker evaluation never dereferences a live pawn.
     struct FSilverProxy : public FAnimInstanceProxy
     {
-        FRidgePose P;
+        FRidgePose Live;
         bool bFieldKit=false;
         float RigHeld[2]={0,0},RigClock=0;
         explicit FSilverProxy(UAnimInstance* A): FAnimInstanceProxy(A){}
@@ -100,18 +101,28 @@ namespace
             FAnimInstanceProxy::PreUpdate(Instance,Dt);
             if(auto* Owner=Cast<ARidgeCharacter>(Instance->TryGetPawnOwner()))
             {
-                P=Owner->Pose;
-                if(Instance->GetSkelMeshComponent()==Owner->ShadowBody)P.bFirst=false;
+                Live=Owner->Pose;
+                if(Instance->GetSkelMeshComponent()==Owner->ShadowBody)Live.bFirst=false;
                 bFieldKit=!Owner->bMannequin&&!Owner->IsSilver();
-                if(!Owner->bMannequin)Owner->ComputeLedgePose(P);
+                if(!Owner->bMannequin)Owner->ComputeLedgePose(Live);
             }
             else if(const auto* Display=Cast<USilverMotion>(Instance))
             {
-                P=Display->DisplayPose;
+                Live=Display->DisplayPose;
                 bFieldKit=Display->bDisplay06;
             }
         }
         virtual bool Evaluate(FPoseContext& Output) override
+        {
+            FPatrolElevation Lift;
+            if(bFieldKit&&Live.Focus>0.f&&Live.PackPitch!=Live.WorkPitch)
+            {
+                auto Fit=Live;
+                if(Lift.Resolve(Fit))return SolvePose(Output,Fit,&Lift);
+            }
+            return SolvePose(Output,Live,nullptr);
+        }
+        bool SolvePose(FPoseContext& Output,const FRidgePose& P,const FPatrolElevation* Elevation)
         {
             Output.ResetToRefPose();
             auto& Pose=Output.Pose;
@@ -340,6 +351,13 @@ namespace
             const float Flutter=FMath::Sin(Cycle*2-.73f)*Step;
             if(Weld>0.f)
                 World[Head].SetRotation((Turn(-6.f*Weld+FollowPitch*.19f,Handed*9.f*Weld,Handed*19.f*Weld)*World[Head].GetRotation()).GetNormalized());
+            const FPatrolMount MountFrame(P,World[Neck].GetLocation(),HeadBase,bFieldKit);
+            if(MountFrame.Blend>0.f)
+            {
+                World[Head].SetLocation(MountFrame.Head);
+                World[Head].SetRotation(FQuat::Slerp(World[Head].GetRotation(),
+                    MountFrame.Rotation*Rest[Head].GetRotation(),MountFrame.Blend));
+            }
             if(React)
             {
                 const float Nod=FMath::Clamp(P.ImpactLoad.Offset.Y,-2.,10.)*Flinch;
@@ -391,9 +409,9 @@ namespace
                         const float SeatDrop=FMath::SmoothStep(12.f,70.f,-P.PackPitch)*Crouch;
                         const float Inside=TuckIn*(2.65f-2.95f*FMath::SmoothStep(28.f,64.f,-P.PackPitch))+
                             Low*FMath::SmoothStep(-26.f,-11.f,P.PackPitch);
-                        Seat+=FVector(3.*SeatDrop+1.03*Low,-Side*Inside,1.22*SeatDrop);
+                        Seat+=FVector(3.*SeatDrop+1.03*Low+.56*Low*FMath::SmoothStep(2.f,17.f,-P.WorkPitch),Side*(P.StockClearance(Low,Crouch)-Inside),1.22*SeatDrop);
                     }
-                    Joint.SetLocation(Joint.GetLocation()+FVector((1-Main)*2.9,Side*2.2,1.2)*Mount+Seat*Main*Weld);
+                    Joint.SetLocation(Joint.GetLocation()+FVector((1-Main)*2.9,Side*2.2,1.2)*Mount+(Seat*Weld+MountFrame.Shoulder)*Main);
                     Joint.SetRotation((Turn(0,-Side*11.f*(1-Main)*Mount,-Side*23.f*Main*Weld)*Joint.GetRotation()).GetNormalized());
                 }
             }
@@ -450,7 +468,7 @@ namespace
             if(P.PressHand>0.f||P.PressHold>0.f)
             {
                 const auto Facing=P.PackingFacing();
-                const auto EyeAt=P.LocalEye(HeadBase);
+                const auto EyeAt=MountFrame.Eye;
                 const auto HeadFrame=P.PackingFrame();
                 // Keep the sightline open. The support arm yields a little to
                 // each stroke, then resets its grip when the other hand leaves.
@@ -517,8 +535,12 @@ namespace
                 auto Pole=FMath::Lerp(FVector(1,Side*FMath::Lerp(.16f+.075f*Crouch-.07f*Run+.2f*P.Airborne,Wall.Knee[I],Up),.1),FVector(.1,Side*1.2,-.65),Ease(Trail));
                 // Open the knee on the mounted side as the fore-end sweeps
                 // down past it. The foot stays planted, including during H.
-                const float OpenKnee=Crouch*Weld*P.MainContact(Side)*FMath::SmoothStep(37.f,65.f,-P.PackPitch);
-                Pole.Y+=Side*.44f*OpenKnee;
+                // The legs see the final gun angle, including the extra
+                // upper-body bend beyond the neck's independent travel.
+                const float OpenKnee=Crouch*Weld*P.MainContact(Side)*FMath::SmoothStep(24.f,56.f,-Live.PackPitch);
+                const float Stagger=Crouch*(1.f-P.Stride)*(1.f-Low);
+                const float Front=FMath::SmoothStep(-14.f,9.f,float(Ankle.X));
+                Pole.Y+=Side*(.10f*Stagger+(.48f+.42f*Front)*OpenKnee);
                 if(P.LeadBoot!=I)Pole=FMath::Lerp(Pole,FVector(.68,Side*.26,-1),P.Slide);
                 const float Toe=FMath::Lerp(P.FootPitch[I]-P.Airborne*(L?9:25),Wall.Pitch[I],Up);
                 Pole=FMath::Lerp(Pole,FVector(.24,Side*.42,1.),P.Seat);
@@ -636,7 +658,7 @@ namespace
                     if(P.bSightFrame)
                     {
                         const float ADS=Focused*(1-P.Single);
-                        const auto Eye=P.LocalEye(HeadBase);
+                        const auto Eye=MountFrame.Eye;
                         const float CycleBob=Step*(1-ADS)*(.68f+Travel);
                         const float RaiseArc=4*ADS*(1-ADS);
                         const float SideOffset=FMath::Lerp(FRidgePose::HandSideGap+(1-ADS)*(10.f+3.f*Travel+1.1f*S*Step-10.4f*Fold)-
@@ -652,7 +674,14 @@ namespace
                         // chest in each stance without moving the aim point.
                         const float TakeUp=1.52f*FMath::SmoothStep(7.f,33.f,P.WorkPitch)*(1.f-Low);
                         const float Folded=(5.53f*Crouch+13.07f*Low)*(1.f-.74f*ChinDown);
-                        ForwardReach+=Mount*ADS*(1.94f+.5f*ChinDown-Folded-TakeUp);
+                        // Let the pad settle against the shoulder along
+                        // the sight axis as the torso folds or rises.
+                        const float LowReach=FMath::SmoothStep(8.f,46.f,-P.PackPitch);
+                        const float UpReach=FMath::SmoothStep(4.f,20.f,P.PackPitch)*(1.f-FMath::SmoothStep(20.f,42.f,P.PackPitch));
+                        const float Sky=FMath::SmoothStep(25.f,43.f,P.WorkPitch);
+                        const float SeatReach=(1.f-Low-Crouch)*(.25f+1.15f*ChinDown-.34f*Sky)+
+                            Crouch*(2.25f*LowReach-.36f*UpReach-.2f)-Low*(.78f*ChinDown+.26f+.21f*Sky);
+                        ForwardReach+=Mount*ADS*(1.94f+.5f*ChinDown-Folded-TakeUp+SeatReach);
                         const FVector RayStart=Eye+Axis.RotateVector(FVector(
                             0,P.GripSide()*SideOffset,-Drop+Breath*.2f*(1-ADS)+K*CycleBob));
                         if(Exchange<1.f&&P.DrawWeight()<.01f)
@@ -860,7 +889,7 @@ namespace
                     const auto RestAt=FVector(35.7, H*(12.4-5.9*P.Pinch), -11.8+3.6*P.Pinch+.68*Breath-.82*P.Stride);
                     const auto End=FVector(51.,H*(8.-6.*P.OpenPalm),-3.-17.*P.Underarm);
                     const auto HandPath=FMath::Lerp(FMath::Lerp(RestAt,Draw,P.Wind),End,P.PitchOut);
-                    const auto Centre=P.LocalEye(HeadBase)+View.RotateVector(HandPath+FVector(3,4*H,9.-15.*P.Underarm)*ArcOut);
+                    const auto Centre=MountFrame.Eye+View.RotateVector(HandPath+FVector(3,4*H,9.-15.*P.Underarm)*ArcOut);
                     const auto Shell=View*FRotator(-9+P.Wind*19-36*P.PitchOut,H*(-39-28*P.Wind+41*P.PitchOut),
                         H*(-16+14*P.Pinch+23*P.Wind-13*P.PitchOut)).Quaternion();
                     const auto Grasp=Shell*P.CastWrist();
@@ -870,7 +899,7 @@ namespace
                     const auto Hook=View*Turn(43+(38+11*P.TabDraw)*P.Pinch,
                         -Side*(13.f+(7.f-6.f*P.TabDraw)*P.Pinch),Side*(35.f-24.f*P.Pinch));
                     // Place the hooked index pad, not the palm, on the moving ring.
-                    const auto OtherAt=FMath::Lerp(P.LocalEye(HeadBase)+FVector(24.,Side*19.,-33.+6.*Low),
+                    const auto OtherAt=FMath::Lerp(MountFrame.Eye+FVector(24.,Side*19.,-33.+6.*Low),
                         PinAt-Hook.RotateVector(FVector(3.36,-Side*4.65,-11.7)),P.Pinch);
                     Palm=FMath::Lerp(Palm,Device?MainAt:OtherAt,P.Fetch);
                     Wrist=FQuat::Slerp(Wrist,Device?Grasp:Hook,P.Fetch);
@@ -887,7 +916,7 @@ namespace
                         const auto Axis=View*Turn(33.f+7.f*Wind-39.f*Across,-Side*(40.f-29.f*Wind+26.f*Across),Side*(-109.f+42.f*Across));
                         const auto Sculpt=FRidgePose::KnifeGrip(Side);
                         const auto Rotate=Axis*Sculpt.GetRotation().Inverse();
-                        auto Centre=P.LocalEye(HeadBase)+View.RotateVector(FVector(
+                        auto Centre=MountFrame.Eye+View.RotateVector(FVector(
                             34.-5.*Wind+17.*BladeReach-4.*Run,Side*(18.+6.*Wind-21.*Across+3.*Run),
                             -11.+.62*Breath+1.3*Swing*Step+2.*Wind+8.*BladeReach-5.*Across-5.*Run));
                         Centre.Z=FMath::Max(Centre.Z,9.);
@@ -904,7 +933,7 @@ namespace
                 if(P.Aid.Blend>0.f)
                 {
                     const auto View=FRotator(FMath::Clamp(P.PackPitch,-49.f,50.f),P.WorkYaw,0).Quaternion();
-                    P.Aid.Solve(Side*P.Aid.Side>0,P.LocalEye(HeadBase),View,Breath,Palm,Wrist);
+                    P.Aid.Solve(Side*P.Aid.Side>0,MountFrame.Eye,View,Breath,Palm,Wrist);
                 }
                 const auto Flat=Turn(0,0,-Side*81)*Turn(87,Side*4);
                 // Tuck the elbow on the exposed side as the operator slices a corner.
@@ -939,6 +968,8 @@ namespace
             {
                 const int I=Bones.MakeMeshPoseIndex(Index).GetInt(),Parent=Ref.GetParentIndex(I);
                 FTransform Local=Parent<0?World[I]:World[I].GetRelativeTransform(World[Parent]);
+                if(Elevation&&(I==Spine||I==Chest))
+                    FPatrolElevation::Apply(Local,World[Parent].GetRotation(),I==Spine?Elevation->Spine:Elevation->Chest);
                 Local.NormalizeRotation();
                 if((I==Head&&P.bFirst)||(I==PackBone&&bFieldKit&&!P.bPack))Local.SetScale3D(FVector(.0001f));
                 Pose[Index]=Local;
@@ -947,7 +978,7 @@ namespace
         }
     };
 }
-const FRidgePose& USilverMotion::EvaluatedPose()const{return GetProxyOnGameThread<FSilverProxy>().P;}
+const FRidgePose& USilverMotion::EvaluatedPose()const{return GetProxyOnGameThread<FSilverProxy>().Live;}
 FAnimInstanceProxy* USilverMotion::CreateAnimInstanceProxy(){return new FSilverProxy(this);}
 void USilverMotion::DestroyAnimInstanceProxy(FAnimInstanceProxy* Proxy){delete static_cast<FSilverProxy*>(Proxy);}
 
