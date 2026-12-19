@@ -55,6 +55,11 @@ void ARidgeController::CabinBench()
         return Found==1;
     };
     if(Elapsed<.15f)return;
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeBookmark")))
+    {
+        if(Room)Room->BookmarkBench();else Check(false,TEXT("bookmark uses live cabin"));
+        return;
+    }
     if(V->Phase==200)
     {
         auto* Session=Fog();

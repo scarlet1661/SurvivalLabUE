@@ -6,6 +6,7 @@
 namespace CabinStock
 {
     inline constexpr int TravelBag=-2,Depot=-1,Case=2,RackA=5,RackB=6,Wardrobe=7,Locker=8;
+    inline constexpr int PageRows=15;
     inline bool Rack(int Area){return Area==RackA||Area==RackB;}
     inline bool IsShelf(int Area){return Area==Case||Rack(Area);}
     inline bool IsStore(int Area){return IsShelf(Area)||Area==Wardrobe||Area==Locker;}

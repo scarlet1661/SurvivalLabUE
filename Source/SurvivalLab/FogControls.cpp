@@ -160,6 +160,7 @@ void ARidgeController::Deploy()
     }
     if(!V->Start()){Notice(V->Report);return;}
     V->Volume=Volume;V->Sensitivity=Sensitivity;
+    if(Quarters)Quarters->ClearPage();
     ViewPage(EFogPage::Field);
     bChangingWorld=true;
     UGameplayStatics::OpenLevel(this,Fog::FieldLevel(V->Round.MapId));

@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/SaveGame.h"
 #include "InputCoreTypes.h"
 #include "FogStorage.h"
 #include "FogCabin.generated.h"
@@ -15,6 +16,43 @@ enum class ECabinPage : uint8
     Room, Passage, Deck, Smith, Mess, Berth, Drawer, Inspection, Maintenance, Window, Receipt
 };
 
+// A bookmark contains no inventory, pending commands, fees or rewards.
+// Page values are versioned separately from the two alternating depot saves.
+USTRUCT()
+struct FCabinBookmark
+{
+    GENERATED_BODY()
+    UPROPERTY(SaveGame) uint8 Page=0;
+    UPROPERTY(SaveGame) uint8 Panel=0;
+    UPROPERTY(SaveGame) int32 Site=INDEX_NONE;
+    UPROPERTY(SaveGame) int32 Row=0;
+    UPROPERTY(SaveGame) int32 Yaw=0;
+    UPROPERTY(SaveGame) int32 Index=INDEX_NONE;
+    UPROPERTY(SaveGame) int32 RifleMount=INDEX_NONE;
+    UPROPERTY(SaveGame) int32 Socket=INDEX_NONE;
+    UPROPERTY(SaveGame) int32 Spin=0;
+    UPROPERTY(SaveGame) int32 Tilt=0;
+    UPROPERTY(SaveGame) int32 Section=INDEX_NONE;
+    UPROPERTY(SaveGame) int32 Pick=0;
+    UPROPERTY(SaveGame) int32 Mount=0;
+    UPROPERTY(SaveGame) bool bSight=false;
+    UPROPERTY(SaveGame) bool bRear=false;
+    UPROPERTY(SaveGame) bool bOther=false;
+    UPROPERTY(SaveGame) int32 Area=0;
+    UPROPERTY(SaveGame) int32 Grade=0;
+    bool operator==(const FCabinBookmark&)const=default;
+};
+
+UCLASS()
+class UFogCabinBookmarkSave final : public USaveGame
+{
+    GENERATED_BODY()
+public:
+    UPROPERTY(SaveGame) int32 Format=0;
+    UPROPERTY(SaveGame) FString LedgerKey;
+    UPROPERTY(SaveGame) FCabinBookmark View;
+};
+
 // The solo embarkation room shares the loaded training world. Leaving it
 // restores the original start and camera. No multiplayer pawn is teleported.
 UCLASS()
@@ -25,6 +63,12 @@ public:
     AFogCabin();
     bool Open(ARidgeController* Controller);
     void Board(bool On);
+    void ResumePage();
+    void TrackPage(bool Flush=false);
+    void ClearPage();
+#if !UE_BUILD_SHIPPING
+    void BookmarkBench();
+#endif
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     void BoardSound(bool On);
     void PlayFitting(FName Key,float Gain,float Rate=1.f);
@@ -95,6 +139,13 @@ public:
     FTransform Home;
     FRotator Look;
 private:
+    bool CapturePage(FCabinBookmark& Out)const;
+    bool ApplyPage(const FCabinBookmark& Saved);
+    void WritePage();
+    FCabinBookmark LastPage,PendingPage;
+    int32 LastPageRevision=INDEX_NONE,PendingRevision=INDEX_NONE;
+    double PageChangedAt=0;
+    bool bTrackPage=false,bPagePending=false;
     void Use(int32 Index);
     void Go(FKey Shortcut);
     void Tell(const FString& Text);

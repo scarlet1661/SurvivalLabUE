@@ -60,6 +60,7 @@ void ARidgeController::BeginPlay()
 void ARidgeController::EndPlay(const EEndPlayReason::Type Why)
 {
     StopPlayback();
+    if(IsValid(Quarters)&&!bChangingWorld&&Why!=EEndPlayReason::LevelTransition)Quarters->TrackPage(true);
     if(FocusLost.IsValid())FCoreDelegates::ApplicationWillDeactivateDelegate.Remove(FocusLost);
     if(Reactivate.IsValid())FCoreDelegates::ApplicationHasReactivatedDelegate.Remove(Reactivate);
     Super::EndPlay(Why);
@@ -609,6 +610,7 @@ void ARidgeController::ApplyLook(float Dt)
 void ARidgeController::TickActor(float Dt,ELevelTick Kind,FActorTickFunction& Fn)
 {
     Super::TickActor(Dt,Kind,Fn);
+    if(Quarters&&IsLocalController()&&!bChangingWorld)Quarters->TrackPage();
     if(IsLocalController()&&!bChangingWorld&&AtFittingDesk())
     {
         if(auto* V=Voyage();V&&V->DeskPack.Goal)

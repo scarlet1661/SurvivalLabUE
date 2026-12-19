@@ -6,7 +6,7 @@
 
 namespace CabinStock
 {
-    constexpr int PageRows=15,Unit=34;
+    constexpr int Unit=34;
     struct FPlace
     {
         float X,Y,W,H;

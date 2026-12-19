@@ -574,7 +574,7 @@ struct FFogRound
     int32 Active()const;
 };
 
-// A voyage outlives world travel. Only the verified depot ledger crosses a process restart.
+// Only the verified depot ledger carries gameplay state across process restarts.
 UCLASS()
 class SURVIVALLAB_API UFogVoyage : public UGameInstanceSubsystem
 {
@@ -623,7 +623,7 @@ public:
     TWeakObjectPtr<AFogRun> ActiveRun;
     bool bLoaded=false,bWriteBlocked=false,bPractice=false,bBackToCamp=true;
     bool bTrackLine=false;
-    bool bCabinFlow=false;
+    bool bCabinFlow=false,bPageRead=false;
     bool bWakeInBerth=false;
     bool NeedsReport()const{return bCabinFlow&&!bPractice&&!Suspended()&&Ledger.Cabin.Issued!=Ledger.Expeditions;}
     int32 Level=0,Kit=0,MapId=0,Slot=-1;

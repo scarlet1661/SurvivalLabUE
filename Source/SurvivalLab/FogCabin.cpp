@@ -103,6 +103,7 @@ bool AFogCabin::Open(ARidgeController* Controller)
     bReady=true;
     if(auto* V=PC->Voyage())V->bCabinFlow=true;
     Board(true);
+    ResumePage();
     if(auto* V=PC->Voyage();V&&V->bWakeInBerth)
     {
         V->bWakeInBerth=false;
@@ -115,6 +116,7 @@ void AFogCabin::Board(bool On)
 {
     auto* Ch=PC?PC->Runner():nullptr;
     if(!Ch||!bReady||bAboard==On)return;
+    if(!On)ClearPage();
     if(Resting())LeaveBerth();
     PC->ResetHeld();
     PC->SetMenu(false);

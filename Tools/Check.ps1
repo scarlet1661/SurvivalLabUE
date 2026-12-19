@@ -32,6 +32,7 @@ param(
     [switch]$HitView,
     [switch]$BerthView,
     [switch]$DelayedDrop,
+    [ValidateSet('Drawer','Gun','Index')][string]$Bookmark,
     [switch]$ImpactView,
     [switch]$TypeAudit,
     [switch]$FileCache,
@@ -52,6 +53,7 @@ if($ShoulderView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $Mo
 if($RampView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $ActionClip -or $ShoulderView)){throw 'RampView requires an isolated Motion render'}
 if($AidView -and ($Case -ne 'Hands' -or $NoFrames -or !$ProofGroup)){throw 'AidView requires an isolated Hands render'}
 if($HitView -and ($Case -ne 'Fallen' -or $NoFrames -or !$ProofGroup)){throw 'HitView requires an isolated Fallen render'}
+if($Bookmark -and ($Case -notin 'Cabin','CabinRead' -or !$Suffix -or !$ProofGroup -or $Mix -or $BerthView)){throw 'Bookmark requires an isolated Cabin writer or reader'}
 if($DelayedDrop -and ($Case -ne 'Visitor' -or $Rank -ne 0 -or $FixedRate -ne 30)){throw 'DelayedDrop replays the rank zero Visitor scenario at 30 Hz'}
 if($BerthView -and ($Case -ne 'Cabin' -or $NoFrames -or !$ProofGroup -or $Mix)){throw 'BerthView requires an isolated Cabin render'}
 if($ImpactView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $CycleView -or $BladeView -or $MotionClip -or $ActionClip -or $PackingView)){throw 'ImpactView requires an isolated Ammo render'}
@@ -268,6 +270,7 @@ try {
         if($HitView){$paramsList+='-RidgeHitView'}
         if($BerthView){$paramsList+='-RidgeBerthView'}
         if($DelayedDrop){$paramsList+='-RidgeDelayedDrop'}
+        if($Bookmark){$paramsList+=@('-RidgeBookmark',"-RidgeBookmark$Bookmark")}
         if($ImpactView){$paramsList+='-RidgeImpactView'}
         if($Fit){$paramsList+=@('-RidgeFit')}
         if($Appearance){
