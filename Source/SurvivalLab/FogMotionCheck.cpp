@@ -18,6 +18,9 @@
 #include "Components/SkeletalMeshComponent.h"
 
 #if !UE_BUILD_SHIPPING
+#if WITH_EDITOR
+#include "SkeletalRenderPublic.h"
+#endif
 // Foot contact is measured in the world, not relative to the capsule. A
 // stationary boot must not appear to slide when the camera reverses.
 struct FFogStepProbe
@@ -185,7 +188,7 @@ void ARidgeController::MotionBench()
     const auto Velocity=Ch->GetVelocity();
     const auto Grip=[&](){return Mesh->GetMorphTarget(TEXT("Grip_R"));};
     const auto Cup=[&](){return Mesh->GetMorphTarget(TEXT("Cup_L"));};
-    constexpr int ShoulderViewsPerSide=13;
+    constexpr int ShoulderViewsPerSide=18;
     const auto Yaw=[&](){return FRotator::NormalizeAxis(Ch->GetActorRotation().Yaw);};
     switch(Stage)
     {
@@ -247,6 +250,7 @@ void ARidgeController::MotionBench()
         const int Sample=Subtest%ShoulderViewsPerSide;
         const bool Left=Subtest>=ShoulderViewsPerSide;
         const double GripSign=Left?-1.:1.;
+        const int Front=Sample==14?1:(Sample==15||Sample==16?2:0);
         const bool Sight=Sample!=0&&Sample!=7;
         const auto Stance=Sample==4||Sample==8||Sample==10||Sample==11?ERidgeStance::Low:
             Sample==5||Sample==9||Sample==12?ERidgeStance::Prone:ERidgeStance::Standing;
@@ -269,6 +273,8 @@ void ARidgeController::MotionBench()
             Peer.Worn.Rank[Helmet]=Sample==6?2:0;
             Peer.Worn.Rank[Headset]=Sample==6?2:0;
             Peer.Worn.Rank[Mask]=0;
+            Peer.Worn.Details[Primary].Guard=Front;
+            if(Sample>=13)Peer.Worn.Details[Primary].Grip=Sample==13||Sample==17?2:0;
             Subject->DressOutfit(Peer.Worn,false,Peer.OtherMagazine);
             Subject->GetMesh()->SetForcedLOD(1);
             Advance();break;
@@ -279,8 +285,11 @@ void ARidgeController::MotionBench()
         if(Stage==81)
         {
             if(Elapsed<1.12f)return;
-            const FVector Point=Head+FVector(9,GripSign*3,-6);
-            const FVector Orbit=Sample==2||Sample==6?FVector(76,-69*GripSign,20):
+            const auto Model=Subject->LinkProp->GetComponentTransform();
+            const FVector Point=Sample>=13?Model.TransformPosition(FVector(20,0,4)):Head+FVector(9,GripSign*3,-6);
+            const FVector Orbit=Sample==16?Model.TransformVectorNoScale(FVector(30.,37.*GripSign,-14.)):
+                Sample>=13?Model.TransformVectorNoScale(FVector(18.,-46.*GripSign,7.)):
+                Sample==2||Sample==6?FVector(76,-69*GripSign,20):
                 Sample==7?FVector(-88,37*GripSign,16):FVector(5,99*GripSign,Stance==ERidgeStance::Prone?22:4);
             Lens->SetActorLocationAndRotation(Point+Orbit,(-Orbit).Rotation());
             Advance();break;
@@ -296,6 +305,62 @@ void ARidgeController::MotionBench()
         const auto Local=[&](const TCHAR* Joint){return Frame.InverseTransformPosition(Body->GetSocketLocation(Joint));};
         const auto Face=Local(TEXT("Head")),Shoulder=Local(Left?TEXT("Arm_L"):TEXT("Arm_R"));
         const auto Eye=Frame.InverseTransformPosition(Subject->FieldEye());
+        if(Sample>=13)
+        {
+            const bool Handle=Front==2;
+            const float Closed=Body->GetMorphTarget(Left?TEXT("Fore_R"):TEXT("Fore_L"));
+            const float Wrapped=Body->GetMorphTarget(Left?TEXT("Cup_R"):TEXT("Cup_L"));
+            const auto Off=Local(Left?TEXT("Hand_R"):TEXT("Hand_L"));
+#if WITH_EDITOR
+            // The wrist target can be correct while fingers cut straight through
+            // the post. Only the offscreen shoulder review samples deformed skin.
+            if(Sample<=15)
+            {
+                const auto Target=Handle?(Left?TEXT("Fore_R"):TEXT("Fore_L")):(Left?TEXT("Cup_R"):TEXT("Cup_L"));
+                const auto* Morph=Body->GetSkeletalMeshAsset()->FindMorphTarget(Target);
+                if(!Check(Morph!=nullptr,TEXT("the active support pose is present on this mesh")))return;
+                TArray<FFinalSkinVertex> Skin;
+                Body->GetCPUSkinnedVertices(Skin,0);
+                const auto ToModel=Body->GetComponentTransform().GetRelativeTransform(Frame);
+                int32 Near=0,Far=0,Around=0,Inside=0;
+                for(const auto& D:Morph->GetMorphTargetDeltas(0))
+                {
+                    if(D.PositionDelta.IsNearlyZero(.025f)||!Skin.IsValidIndex(D.SourceIdx))continue;
+                    const FVector K=ToModel.TransformPosition(FVector(Skin[D.SourceIdx].Position));
+                    const double Y=K.Y*GripSign;
+                    if(Handle)
+                    {
+                        if(K.X>=18.&&K.X<23.5)
+                        {
+                            Near+=FMath::Abs(Y+2.)<.65;
+                            Far+=FMath::Abs(Y-2.)<.8;
+                        }
+                        Around+=FMath::Abs(Y)<1.9&&FMath::Abs(K.X-22.88-.11*K.Z)<.8;
+                        // Inset cores of the support and the top collar.
+                        Inside+=FMath::Abs(Y)<1.5&&K.X>19.&&K.X<22.4+.1*K.Z&&K.Z>-4.4&&K.Z<2.3;
+                        Inside+=FMath::Abs(Y)<2.&&K.X>18.1&&K.X<24.6&&K.Z>4.09;
+                    }
+                    else
+                    {
+                        Near+=Y< -2.2&&Y> -5.1&&K.Z>7.5;
+                        Far+=Y>2.1&&Y<5.4&&K.Z>6.;
+                        Around+=FMath::Abs(Y)<1.9&&K.Z>2.2&&K.Z<4.9;
+                        Inside+=FMath::Abs(Y)<1.91&&K.Z>5.25&&K.Z<10.&&K.X>15.;
+                    }
+                }
+                if(!Check(Near>5&&Far>5&&Around>5&&Inside==0,
+                    FString::Printf(TEXT("support guard %d near %d far %d wrap %d inside %d"),Front,Near,Far,Around,Inside)))return;
+            }
+#endif
+            const bool Found=Subject->HeldLayers.ContainsByPredicate([](const auto& Layer){
+                return Layer&&Layer->GetStaticMesh()&&Layer->GetStaticMesh()->GetName()==TEXT("SM_WheelGuard");
+            });
+            if(!Check(Found==Handle&&Pose.bFrontGrip==Handle&&
+                (Handle?Closed>.95f&&Wrapped<.03f&&FMath::Abs(Off.Y)<5.:
+                Wrapped>.95f&&Closed<.03f&&FMath::Abs(Off.Y)>6.),
+                FString::Printf(TEXT("guard %d contact on %s, closed %.3f wrap %.3f at %s"),Front,
+                    Left?TEXT("right"):TEXT("left"),Closed,Wrapped,*Off.ToCompactString())))return;
+        }
         const double PalmGap=FVector::Dist(Local(Left?TEXT("Hand_R"):TEXT("Hand_L")),Pose.GripTarget(Left?1:-1));
         UE_LOG(LogTemp,Display,TEXT("MOUNT sample=%d face=%s arm=%s eye=%s grip=%.2f"),Subtest,
             *Face.ToCompactString(),*Shoulder.ToCompactString(),*Eye.ToCompactString(),PalmGap);
@@ -828,12 +893,12 @@ void ARidgeController::MotionBench()
         const double Eye=Lateral(Ch->FieldEye());
         const double Face=Lateral(Mesh->GetSocketLocation(TEXT("Head")));
         const double Arm=Lateral(Mesh->GetSocketLocation(Right?TEXT("Forearm_R"):TEXT("Forearm_L")));
-        if(!Check(P.Lean*Direction>.97&&Eye>26&&Eye<39&&FMath::Abs(Face-Eye)<.8&&Arm<=Eye+5.5&&
+        if(!Check(P.Lean*Direction>.97&&Eye>33.5&&Eye<39&&FMath::Abs(Face-Eye)<.8&&Arm<=Eye+4.5&&
             (!Right||FMath::Abs(KitMin-Eye)<2.5),FString::Printf(TEXT("%s peek eye %.2f head %.2f elbow %.2f cm shoulder %.2f palm %.2f"),
                 Right?TEXT("right"):TEXT("left"),Eye,Face,Arm,Lateral(Mesh->GetSocketLocation(Right?TEXT("Arm_R"):TEXT("Arm_L"))),
                 Lateral(Mesh->GetSocketLocation(Right?TEXT("Hand_R"):TEXT("Hand_L"))))))return;
         const double Wrist=Lateral(Mesh->GetSocketLocation(Right?TEXT("Hand_R"):TEXT("Hand_L")));
-        if(!Check(Wrist<=Eye+5.5&&(Subtest?P.HandSide<0:P.HandSide>0),
+        if(!Check(Wrist<=Eye+4.5&&(Subtest?P.HandSide<0:P.HandSide>0),
             FString::Printf(TEXT("outside wrist remains tucked relative to the face, hand %d side %d difference %.2f cm"),
                 int(P.HandSide),int(Direction),Wrist-Eye)))return;
         if(!Subtest)TakeFrame(Right?TEXT("motion-peek-r"):TEXT("motion-peek-l"));

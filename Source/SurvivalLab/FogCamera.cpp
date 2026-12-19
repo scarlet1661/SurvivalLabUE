@@ -174,7 +174,7 @@ void ARidgeCharacter::FieldCamera(float Dt,FMinimalViewInfo& Out)
     const FRotator Heading=AimHeading();
     Out.Rotation=T>0?(Eye+Heading.Vector()*ReticlePlane-Out.Location).Rotation():Heading;
     const bool Crossing=Transit.Kind==ERidgeAction::Vault;
-    Out.Rotation.Roll=Heading.Roll+Pose.Lean*(4.2f-2.1f*T)+Pose.Reach*T*1.4f+Pose.SideLoad*.84f*(1.f-Pose.Focus);
+    Out.Rotation.Roll=Heading.Roll+Pose.Lean*FMath::Lerp(FRidgePose::LeanRoll,2.1f,T)+Pose.Reach*T*1.4f+Pose.SideLoad*.84f*(1.f-Pose.Focus);
     const float Zoom=AimZoom();
     // Zoom the actual world. No opaque scope mask and no second view through walls.
     const float Lens=ScopeBlend();
@@ -204,7 +204,7 @@ bool ARidgeController::ActionSight(const ARidgeCharacter* RivalBody,const FVecto
     const double Horiz=1./Frustum.ProjectionMatrix.M[0][0];
     const double Vert=1./Frustum.ProjectionMatrix.M[1][1];
     auto Facing=Self->AimHeading();
-    Facing.Roll+=Self->Pose.Lean*4.2f+Self->Pose.SideLoad*.84f*(1.f-Self->Pose.Focus);
+    Facing.Roll+=Self->Pose.Lean*FRidgePose::LeanRoll+Self->Pose.SideLoad*.84f*(1.f-Self->Pose.Focus);
     const FCollisionQueryParams Q(SCENE_QUERY_STAT(BodySight),false,Self);
     for(auto Bone:{TEXT("Head"),TEXT("Chest"),TEXT("Pelvis")})
     {

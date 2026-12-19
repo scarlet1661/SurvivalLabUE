@@ -197,11 +197,56 @@ def glove(s,tag,poses=None):
     for z in (89.31,91.46):
         wrap('Glove stay',bind,p,z,1.51,.137,'443c36',.23,shell,24,s,.214,True)
     case('Stay loop',bind,(.13,24.84*s,90.38),(1.6,.42,3.79),'312d29',.21,shell,(0,14,0))
-    def palm(u,v):return p(83.41+4.43*v+.39*sin(u*3.14),.7+1.77*u,.21+.24*sin(u*pi)*sin(v*pi))
-    patch('Glove back',b,palm,10,7,'443c36',shell,reverse=s<0)
-    welt('Glove topstitch',b,palm,'655645',.057,9,slot=shell)
-    for idx,(x,dz,r,reach,curl) in enumerate([(-2.9,.94,.895,6.,1.19),(-.98,.37,.979,7.27,1.13),
-                                                (1.,0,1.02,7.83,1.),(3.03,.33,.985,7.29,.87)]):
+    fingers=[(-2.9,.94,.895,6.,1.19),(-.98,.37,.979,7.27,1.13),(1.,0,1.02,7.83,1.),(3.03,.33,.985,7.29,.87)]
+    # A moulded knuckle guard sewn over the lower edge of the back panel: one
+    # plate laid flush on the leather down to the finger roots, a low segment
+    # over each joint. Rigid with the hand and clear of the curling digits;
+    # most of the leather's ripple is pressed out of it. The pieces take the
+    # places of the old panel, its four welts and the four knuckle pads, in
+    # that order, so every other piece keeps its index (trail_surface.dye
+    # offsets each piece's UVs by it).
+    def across(z,x):
+        lo,hi=.2,3.
+        for _ in range(22):
+            lo,hi=(.5*(lo+hi),hi) if p(z,.5*(lo+hi)).x>x else (lo,.5*(lo+hi))
+        return .5*(lo+hi)
+    knuckles=[(across(82.75+dz,x+.36),82.75+dz) for x,dz,*_ in fingers]
+    def apart(t,z,tk):
+        a,c=p(z,t),p(z,tk);return copysign(hypot(a.x-c.x,a.y-c.y),t-tk)
+    def ridge(t):
+        k=[exp(-((t-tk)/.4)**2) for tk,_ in knuckles];return sum(a*zk for a,(_,zk) in zip(k,knuckles))/sum(k)+1.02
+    def low(t):
+        u=[zl+.38*(apart(t,81.5,tk)/.95)**2 for (tk,_),zl in zip(knuckles,(81.45,80.8,80.7,82.))]
+        return -.2*math.log(sum(exp(-a/.2) for a in u))
+    G0,G1=knuckles[3][0]-.36,knuckles[0][0]+.45
+    def plate(z,t,pad):return p(z,t,pad)-.7*ripple(Vector(),z,t)*Vector((1,s,1))
+    def guard(u,v):
+        t=mix(G0,G1,u);z=mix(low(t),ridge(t),v)
+        return plate(z,t,.085+.085*smooth(0,.05,u)*smooth(1,.95,u)*smooth(low(t),low(t)+.35,z))
+    def lid(u,v):
+        t=.7+1.77*u;z=mix(ridge(t)-.2,87.84+.39*sin(u*pi),v)
+        return p(z,t,.1+.11*smooth(0,.25,v)+.24*sin(u*pi)*sin(v*pi))
+    def outline(f,edges):
+        # One welt along several edges of a panel in turn.
+        pts=[]
+        for i,n in edges:pts+=[f(*((q,0),(1,q),(1-q,1),(0,1-q))[i]) for q in seq(0,1,n)][1 if pts else 0:]
+        return pts
+    patch('Glove back',b,lid,12,7,'443c36',shell,reverse=s<0)
+    cord('Glove topstitch',b,outline(lid,((1,7),(2,9),(3,7))),.057,'655645',shell,5)
+    patch('Knuckle guard',b,guard,26,6,lum(rubber,.9),shell,reverse=s<0)
+    cord('Guard edge',b,outline(guard,((3,4),(0,28),(1,4))),.05,'655645',shell,5)
+    cord('Guard seam',b,[guard(u,1.)+Vector((0,s*.03,0)) for u in seq(.02,.98,24)],.042,'655645',shell,4)
+    def segment(tk,zk):
+        # Low rounded-square pad; its border dips under the plate.
+        w=.02/apart(tk+.02,zk,tk)
+        def f(t,z):
+            r=(abs(apart(t,z,tk)/1.04)**3+abs((z-zk)/.92)**3)**(1/3)
+            return smooth(1.,.55,r)*(1-.15*r*r)
+        def at(u,v):return tk+(2*u-1)*1.14*w,zk+(2*v-1)*1.01
+        def pad(u,v):
+            t,z=at(u,v);return plate(z,t,.125+.27*f(t,z))
+        return pad,lambda u,v,pt:lum(rubber,.96+.24*f(*at(u,v)))
+    for idx,(x,dz,r,reach,curl) in enumerate(fingers):
         # Relaxed palm, curled fingertips. The distal arc runs inwards,
         # independent of the wrist bend used for pull-ups.
         def point(q):
@@ -211,8 +256,8 @@ def glove(s,tag,poses=None):
             return Vector((u,v*s,z))
         path=[point(q) for q in (0,.2,.28,.36,.49,.58,.71,.79,.9,.96,1.,1.05)]
         digit=cord('Gloved digit',b,path,[r*k for k in (1.08,1.01,1.,.94,.978,.898,.92,.835,.83,.765,.61,.21)],'362e2b',shell,11)
-        center=point(.026)+Vector((0,s*1.64,.56))
-        oval('Articulated knuckle',b,center,(r*.89,.77,1.22),rubber,shell,11,7,.89)
+        pad,tone=segment(*knuckles[idx])
+        patch('Knuckle segment',b,pad,11,9,rubber,shell,reverse=s<0,tint=tone)
         piping=longline('Finger welt',b,[point(q)+Vector((r*.66,r*s*.61,0)) for q in [0,.27,.38,.56,.72]],.054,'6d5e4c',shell,4,1)
         creases=[]
         for q in (.324,.577):

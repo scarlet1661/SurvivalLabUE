@@ -16,6 +16,9 @@ HOLD = {
     # Only the index reaches for the ring. Fold the smaller digits in succession.
     'Hook': ([(76, 139, 202), (70, 137, 202), (64, 137, 201), (25, 82, 158)], [5, 2, 0, -1]),
     'Grip': ([(36, 87, 115), (24, 111, 130), (15, 113, 134), (19, 62, 147)], [10, 7, 0, -5]),
+    # The forward hand wraps all four fingers around the support. The
+    # little finger clears its flared foot, the index stays below the sleeve.
+    'Fore': ([(32, 78, 120), (42, 92, 161), (46, 102, 168), (44, 94, 146)], [8, 4, 0, -2]),
     'Clasp': ([(45, 95, 167), (39, 109, 185), (30, 109, 180), (24, 70, 165)], [14, 8, 3, 0]),
     'Cup': ([(27, 61, 82), (20, 64, 108), (12, 63, 120), (1, 40, 119)], [17, 14, 12, 10]),
 }
@@ -80,7 +83,8 @@ def blend(t, a, b):
 def finger(s, tag, index, point, tube, piping, creases):
     # Curve by arc length so the index and little finger follow their own
     # glove patterns. The softer shapes support the object from underneath.
-    for action in (*THUMB, *INDEX) if index==3 else THUMB:
+    poses=(*THUMB, 'Fore')
+    for action in (*poses, *INDEX) if index==3 else poses:
         lean = 0
         if action in INDEX:
             a,b,c,lean = INDEX[action]
@@ -199,5 +203,8 @@ def thumb(s, tag, rest, body, seam):
         return turn, seat[i]-turn @ Vector(rest[i])
 
     for mesh, n in [(body,12),(seam,5)]:
+        # Thumb behind the post rather than through the top of the handle.
+        # Fore is a full target. Only Wield is relative to the rear grip.
+        sculpt(mesh,'Fore_'+tag,range(8),n,seated)
         sculpt(mesh,'Wield_'+tag,range(8),n,seated)
         corrective(mesh,tag)

@@ -103,6 +103,22 @@ def made(solid,clipblock):
                     beam((16.12+1.91*j,3.23*s,6.3),(17.58+1.91*j,3.23*s,9.15),.26,.86,ink,'Rubber')
                 chamfer((27.05,3.23*s,5.83),(6.53,.34,.68),'959579',cut=.14)
         chamfer((23.65,0,5.24),(16.24,5.65,1.02),ink,'Rubber',.46)
+        if alt:
+            # A short, raked support belongs to the Wheel sleeve. Its palm
+            # centre is local X 21, so it stays clear of the magazine sweep.
+            chamfer((21.4,0,4.49),(7.84,4.86,1.41),coal,cut=.49)
+            solid([(17.64,4.24),(18.62,2.57),(18.25,-4.8),(18.73,-5.46),
+                   (22.26,-5.46),(23.1,2.29),(25.17,4.24)],3.61,ink,'Rubber')
+            for side in (-1,1):
+                solid([(18.97,2.21),(18.74,-4.48),(21.97,-4.48),(22.63,2.21)],
+                      .29,'4b4b3f','Rubber',side*1.76)
+                for index in range(6):
+                    z=1.6-index*1.02
+                    beam((19.17-.028*index,side*1.93,z),(22.24-.10*index,side*1.93,z-.54),
+                         .28,.19,coal,'Rubber')
+                for x in (18.85,23.95):
+                    pipe((x,side*2.38,4.49),(x,side*2.55,4.49),.34,flint,n=10)
+            chamfer((20.3,0,-5.09),(5.26,4.01,1.04),coal,'Rubber',.38)
         export('SM_'+('GullGuard','WheelGuard')[alt])
     for alt in (0,1):
         # Solid decorative cap. Radial painted facets are part of the mesh.

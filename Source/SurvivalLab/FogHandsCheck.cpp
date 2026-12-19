@@ -52,8 +52,9 @@ void ARidgeController::HandsBench()
         // Patrol 06 glove fit in the prop's local frame, measured independently
         // of GripTarget. Bound the total wrist error, including diagonal drift.
         const double MainError=FVector::Dist(A,FVector(-7.9,3.78*Side,-.96));
-        const double SupportError=FVector::Dist(B,FVector(14.6,-7.51*Side,.66));
-        if(!Check(MainError<=.8&&SupportError<=.8,
+        // Bare-handguard datum from the side wrap, distinct from the lower vertical-grip wrist.
+        const double SupportError=FVector::Dist(B,FVector(15.3,-7.41*Side,1.89));
+        if(!Check(!P.bFrontGrip&&MainError<=.8&&SupportError<=.8,
             TEXT("both wrists meet their mirrored grips in weapon space")))return false;
         if(!Check(Clearance>19.&&Thigh>14.,TEXT("hands and fore-end clear chest and bent thighs")))return false;
         TakeFrame(FString::Printf(TEXT("hands-%02d"),Stage));

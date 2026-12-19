@@ -11,7 +11,7 @@ namespace FogStore
     {
         static constexpr const TCHAR* List[][2]={
             {TEXT("折帆后托"),TEXT("石湾后托")},{TEXT("舷索握把"),TEXT("栈桥握把")},
-            {TEXT("海鸟护木"),TEXT("舵轮护木")},{TEXT("雾行消焰器"),TEXT("留声消焰器")}};
+            {TEXT("海鸟护木"),TEXT("舵轮前握护木")},{TEXT("雾行消焰器"),TEXT("留声消焰器")}};
         static_assert(UE_ARRAY_COUNT(List)==Mounts);
         return Fitting(Group,Option)>=0?List[Group][Option-1]:TEXT("原装");
     }

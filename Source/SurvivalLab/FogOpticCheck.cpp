@@ -741,7 +741,7 @@ void ARidgeController::VisorBench()
             {
                 int32 ViewX=0,ViewY=0;
                 GetViewportSize(ViewX,ViewY);
-                FVector2D Tip,Middle;
+                FVector2D Tip=FVector2D::ZeroVector,Middle=FVector2D::ZeroVector;
                 const bool Visible=ViewY>0&&ProjectWorldLocationToScreen(Model.TransformPosition(FVector(31.,0.,14.85)),Tip)&&
                     ProjectWorldLocationToScreen(Model.TransformPosition(FVector(3.,0.,14.85)),Middle);
                 if(T>=.445f&&T<.488f&&!bObserved&&

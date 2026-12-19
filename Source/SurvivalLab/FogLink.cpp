@@ -161,6 +161,9 @@ void ARidgeCharacter::DressOutfit(const FFogEquipment& Outfit,bool Preview,int32
     FieldMotionScale=Scores.Control?100.f/Scores.Control:1.f;
     FieldRaiseScale=Scores.RaiseTime();
     FieldSteadiness=FMath::Clamp(.01f*Scores.Stability,0.f,1.f);
+    // Only the Wheel guard carries a front handle. The rear palm pads
+    // and the second, slung primary must have no effect on this hand.
+    bFrontGrip=Outfit.Rank[0]>0&&Outfit.Details[0].Guard==2;
     if(Preview)
     {
         if(OtherSupply==FFogEquipment::AutoLoad)OtherSupply=Outfit.PlannedMagazine(FogStore::OtherPrimary);
@@ -243,7 +246,7 @@ void ARidgeCharacter::Dress(int32 Code,bool Preview)
     const bool Training=Code<0;
     if(Training)
     {
-        ClearSlung();LayerStamp=0;
+        ClearSlung();LayerStamp=0;bFrontGrip=false;
         Dispatch::StyleLayers(LinkProp,0,HeldLayers,false);
         FieldSteadiness=FieldMotionScale=FieldRaiseScale=1.f;FieldFatigue=0;Recoil={};
     }
@@ -328,6 +331,7 @@ void ARidgeCharacter::TickFitting()
     if(auto* V=GetGameInstance()->GetSubsystem<UFogVoyage>();V&&V->DeskPack.Goal)
         V->DeskPack.HandPose(Show,V->DeskElapsed,V->Selected.Rank[FogStore::Rig],bPreviewPrimary);
     Show.bRig=bWearingRig;
+    Show.bFrontGrip=bFrontGrip;
     // Low ready, unless the desk has the hands busy.
     Show.Ready=bPreviewPrimary?1.f-FMath::Max3(Show.Sling,Show.PressHold,Show.PressHand):0.f;
     Show.LinkRotation+=FRotator(-17,-4,5)*Show.Ready;

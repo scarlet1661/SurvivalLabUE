@@ -176,7 +176,7 @@ struct FRidgePose
         const float Weight=MainContact(Side);
         const float PalmArc=4.f*Weight*(1.f-Weight);
         const FVector Main(-HandLead,Side*HandSideGap,HandRise);
-        const FVector BraceGrip(14.6,Side*7.51,.66);
+        const FVector BraceGrip=bFrontGrip?FVector(13.24,Side*3.58,.02):FVector(15.3,Side*7.41,1.89);
         return FMath::Lerp(BraceGrip,Main,Weight)+FVector(0,Side*PalmArc*5.1,-PalmArc*5.8);
     }
     static FVector MagazineHome(){return FVector(8.23,0,-1.75);}
@@ -330,6 +330,8 @@ struct FRidgePose
     // rig or vest to rest empty hands on, and a stand that is turned by hand.
     float Ready=0,Stand=0;
     bool bRig=false;
+    bool bFrontGrip=false;
+    static constexpr float LeanRoll=6.35f;
     float RigHold(bool Left)const
     {
         const float At=FMath::Fmod(IdleTime,38.7f)-(Left?0.f:.35f);
