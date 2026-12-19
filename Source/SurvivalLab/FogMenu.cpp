@@ -8,6 +8,7 @@
 void ARidgeHUD::FogMenu(ARidgeController* PC,AFogRun* Run)
 {
     using namespace FogStyle;
+    if(PC->EditingKeys()){KeyPanel(PC);return;}
     if(PC->Page==EFogPage::Resolve){ReturnBook(PC,Run);return;}
     const auto& S=Run->R();
     const auto& W=Run->Player();
@@ -33,29 +34,35 @@ void ARidgeHUD::FogMenu(ARidgeController* PC,AFogRun* Run)
     {
         const float X=(Width-1152)*.5f,Y=(Height-652)*.5f;
         PaperWindow(X,Y,1152,652,TEXT("行动指南"),Location);
-        struct FLine { const TCHAR* Key;const TCHAR* Task; };
+        struct FLine { FString Key,Task; };
+        auto Keys=[PC](std::initializer_list<FKey> List)
+        {
+            FString Text;
+            for(const FKey K:List){if(!Text.IsEmpty())Text+=TEXT(" / ");Text+=PC->KeyName(K);}
+            return Text;
+        };
         const FLine Move[]={
-            {TEXT("WASD   /   Caps"),TEXT("移动、冲刺    双击 W 也可冲刺")},
-            {TEXT("Shift   /   Z"),TEXT("蹲伏或滑跪、卧倒")},
-            {TEXT("空格"),TEXT("点按跳跃，长按翻越或攀爬")},
-            {TEXT("Q   E   /   Alt + A  D"),TEXT("探身、跨步    卧倒探身时空格侧闪")},
-            {TEXT("中键   /   中键 + 右键"),TEXT("自由观察、单手指向")},
-            {TEXT("左键   /   右键"),TEXT("射击、瞄准    也可用 J 和 K")},
-            {TEXT("H / 1 / 3 / 0"),TEXT("换手、切射击模式、换主武器、拔刀或收刀")},
-            {TEXT("R"),TEXT("换匣    打空且无备用实弹匣时可逐发压弹")},
-            {TEXT("侧键   /   5   6"),TEXT("取出手雷或闪光弹    F 收回")},
-            {TEXT("按住左键"),TEXT("拔环，松开投出    同时按住右键低抛")}};
+            {Keys({EKeys::W,EKeys::A,EKeys::S,EKeys::D,EKeys::CapsLock}),TEXT("移动、冲刺    双击前进也可冲刺")},
+            {Keys({EKeys::LeftShift,EKeys::Z}),TEXT("蹲伏或滑跪、卧倒")},
+            {Keys({EKeys::SpaceBar}),TEXT("点按跳跃，长按翻越或攀爬")},
+            {Keys({EKeys::Q,EKeys::E}),TEXT("探身    Alt + 左右移动可跨步")},
+            {Keys({EKeys::MiddleMouseButton}),TEXT("自由观察    配合瞄准可单手指向")},
+            {Keys({EKeys::LeftMouseButton,EKeys::RightMouseButton}),TEXT("射击、瞄准    也可用 J 和 K")},
+            {Keys({EKeys::H,EKeys::One,EKeys::Three,EKeys::Zero}),TEXT("换手、切射击模式、换主武器、拔刀或收刀")},
+            {Keys({EKeys::R}),TEXT("换匣    打空且无备用实弹匣时可逐发压弹")},
+            {Keys({EKeys::Five,EKeys::Six}),TEXT("取出手雷或闪光弹    交互键收回")},
+            {TEXT("按住射击"),TEXT("拔环，松开投出    按住瞄准低抛")}};
         const FLine Field[]={
-            {TEXT("F   /   G"),TEXT("搜索、关闭    物品逐件显现后可拖动")},
-            {TEXT("按住 V"),TEXT("拖动箱子或倒地行动员    松开停下")},
-            {TEXT("Tab   /   B   /   U"),TEXT("背包、健康、任务    行动计时继续")},
+            {Keys({EKeys::F,EKeys::G}),TEXT("交互、检查容器    物品逐件显现后可拖动")},
+            {Keys({EKeys::V}),TEXT("按住拖动箱子或倒地行动员    松开停下")},
+            {Keys({EKeys::Tab,EKeys::B,EKeys::U}),TEXT("背包、健康、任务    行动计时继续")},
             {TEXT("包内 V   /   I   /   O"),TEXT("移入或移出快取、压弹、整理")},
             {TEXT("拖动时 R   /   Del"),TEXT("旋转物品、放下选中物")},
-            {TEXT("4   /   T"),TEXT("紧急处理一处伤、补水")},
-            {TEXT("Y   /   X"),TEXT("使用工具、急行")},
-            {TEXT("M   /   2   7   8"),TEXT("地图、追踪撤离口或委托或橙箱")},
-            {TEXT("8"),TEXT("背上背包，在已搜橙箱旁接单")},
-            {TEXT("P   /   F6"),TEXT("暂停、暂存本局并回训练场")}};
+            {Keys({EKeys::Four,EKeys::T}),TEXT("紧急处理一处伤、补水")},
+            {Keys({EKeys::Y,EKeys::X}),TEXT("使用工具、急行")},
+            {Keys({EKeys::M,EKeys::Two,EKeys::Seven,EKeys::Eight}),TEXT("地图、追踪撤离口或委托或橙箱")},
+            {Keys({EKeys::Eight}),TEXT("背上背包，在已搜橙箱旁接单")},
+            {Keys({EKeys::P})+TEXT(" / F6"),TEXT("暂停、暂存本局并回训练场")}};
         static_assert(UE_ARRAY_COUNT(Move)==UE_ARRAY_COUNT(Field));
         for(int Side=0;Side<2;++Side)
         {
@@ -83,8 +90,9 @@ void ARidgeHUD::FogMenu(ARidgeController* PC,AFogRun* Run)
     Type(Location,X+74,Y+119,329,19,Ivory,Heavy);
     Type(FString::Printf(TEXT("%d 件物资    /    %d 区"),W.Cargo.Num(),W.CountAreas()),X+422,Y+119,295,17,Paper,Body,1);
     ActionButton(X+37,Y+161,682,60,TEXT("Enter  继续行动"),EKeys::Enter);
-    Box(X+37,Y+233,392,48,TEXT("F6  暂存本局并回训练场"),EKeys::F6);
-    Box(X+441,Y+233,278,48,TEXT("F1  操作指南"),EKeys::F1);
+    Box(X+37,Y+233,290,48,TEXT("F6  暂存本局并回训练场"),EKeys::F6);
+    Box(X+338,Y+233,184,48,TEXT("F1  操作指南"),EKeys::F1);
+    Box(X+533,Y+233,186,48,TEXT("K  按键设置"),EKeys::K);
     Type(TEXT("暂存只在本次运行中有效。"),X+40,Y+308,407,16,Ash);
     Box(X+476,Y+291,242,37,PC->bCompass?TEXT("O  指南针    开"):TEXT("O  指南针    关"),EKeys::O,PC->bCompass);
     Panel(X+37,Y+338,682,1,Rule);

@@ -248,6 +248,8 @@ public:
     FVector FieldFocus()const;
     bool CanFrameAction(const FVector& Eye,FVector& Offset)const;
     void FieldCamera(float Dt,FMinimalViewInfo& Out);
+    float AimZoom()const;
+    float ScopeBlend()const;
     bool bSingleAim=false,bActionView=true;
     float ActionMix=0,ActionDistance=0,LastCast=-10;
     FVector ActionOffset=FVector::ZeroVector;

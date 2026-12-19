@@ -142,6 +142,15 @@ bool ARidgeCharacter::CanFrameAction(const FVector& Eye,FVector& Offset)const
     return true;
 }
 
+float ARidgeCharacter::AimZoom()const
+{
+    return FMath::SmoothStep(.12f,1.f,Pose.Focus)*(1.f-Pose.Crowded);
+}
+float ARidgeCharacter::ScopeBlend()const
+{
+    if(!LinkProp||!LinkProp->IsVisible()||WornCode<0||((WornCode>>26)&3)!=2)return 0.f;
+    return FMath::SmoothStep(.42f,1.f,AimZoom())*(1.f-Pose.Single);
+}
 void ARidgeCharacter::FieldCamera(float Dt,FMinimalViewInfo& Out)
 {
     const FVector Eye=FieldEye();
@@ -166,10 +175,9 @@ void ARidgeCharacter::FieldCamera(float Dt,FMinimalViewInfo& Out)
     Out.Rotation=T>0?(Eye+Heading.Vector()*ReticlePlane-Out.Location).Rotation():Heading;
     const bool Crossing=Transit.Kind==ERidgeAction::Vault;
     Out.Rotation.Roll=Heading.Roll+Pose.Lean*(4.2f-2.1f*T)+Pose.Reach*T*1.4f+Pose.SideLoad*.84f*(1.f-Pose.Focus);
-    const float Zoom=FMath::SmoothStep(.12f,1.f,Pose.Focus)*(1.f-Pose.Crowded);
+    const float Zoom=AimZoom();
     // Zoom the actual world. No opaque scope mask and no second view through walls.
-    const float Lens=LinkProp&&LinkProp->IsVisible()&&WornCode>=0&&((WornCode>>26)&3)==2?
-        FMath::SmoothStep(.42f,1.f,Zoom)*(1.f-Pose.Single):0.f;
+    const float Lens=ScopeBlend();
     const float Reference=80.f-Lens*30.f-Zoom*14.f*(1.f-Pose.Single)-T*(Crossing?2.f:12.f)+Pose.Pace*Pose.Stride*(1-Zoom)*2.4f;
     const auto* OwnerPC=Cast<ARidgeController>(Controller);
     Out.FOV=OwnerPC?OwnerPC->LensDegrees(Reference):Reference;

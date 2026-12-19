@@ -1,0 +1,242 @@
+#include "RidgeController.h"
+#include "FogRun.h"
+#include "Misc/ConfigCacheIni.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "HAL/FileManager.h"
+
+namespace
+{
+    struct FBinding { FKey Action; const TCHAR* Name; int32 Group; };
+    TConstArrayView<FBinding> FieldKeys()
+    {
+        // Construct after the platform registers the key names.
+        static const FBinding Keys[]={
+            {EKeys::Zero,TEXT("拔刀 / 收刀"),0},{EKeys::Three,TEXT("切换主武器"),0},
+            {EKeys::LeftMouseButton,TEXT("射击"),0},{EKeys::RightMouseButton,TEXT("瞄准"),0},
+            {EKeys::R,TEXT("换匣 / 压弹"),0},{EKeys::H,TEXT("换手"),0},
+            {EKeys::One,TEXT("切换射击模式"),0},{EKeys::MiddleMouseButton,TEXT("自由观察"),0},
+            {EKeys::Five,TEXT("破片手雷"),0},{EKeys::Six,TEXT("闪光弹"),0},
+            {EKeys::Four,TEXT("紧急处理"),0},{EKeys::T,TEXT("补水"),0},
+            {EKeys::F,TEXT("交互 / 搜索"),0},{EKeys::V,TEXT("按住拖拽"),0},
+            {EKeys::Y,TEXT("使用工具"),0},{EKeys::G,TEXT("检查容器"),0},
+            {EKeys::W,TEXT("前进"),1},{EKeys::S,TEXT("后退"),1},
+            {EKeys::A,TEXT("向左"),1},{EKeys::D,TEXT("向右"),1},
+            {EKeys::Z,TEXT("趴下 / 起身"),1},{EKeys::LeftShift,TEXT("蹲伏 / 滑跪"),1},
+            {EKeys::SpaceBar,TEXT("跳跃 / 翻越"),1},{EKeys::CapsLock,TEXT("冲刺"),1},
+            {EKeys::Q,TEXT("向左探身"),1},{EKeys::E,TEXT("向右探身"),1},
+            {EKeys::X,TEXT("急行"),1},{EKeys::C,TEXT("蹲伏备用键"),1},
+            {EKeys::Tab,TEXT("背包"),2},{EKeys::B,TEXT("健康"),2},
+            {EKeys::U,TEXT("任务"),2},{EKeys::M,TEXT("区域地图"),2},
+            {EKeys::O,TEXT("双击查看区域"),2},{EKeys::P,TEXT("暂停"),2},
+            {EKeys::N,TEXT("动作镜头"),2},{EKeys::Two,TEXT("追踪撤离点"),2},
+            {EKeys::Seven,TEXT("追踪委托"),2},{EKeys::Eight,TEXT("追踪中转箱"),2}
+        };
+        return MakeArrayView(Keys);
+    }
+    const FBinding* Definition(FKey Action)
+    {
+        return FieldKeys().FindByPredicate([&](const FBinding& B){return B.Action==Action;});
+    }
+    bool Bindable(FKey K)
+    {
+        return Definition(K)||K==EKeys::Nine||K==EKeys::Semicolon||K==EKeys::Comma||
+            K==EKeys::Period||K==EKeys::Slash||K==EKeys::Quote||K==EKeys::Backslash||
+            K==EKeys::NumPadZero||K==EKeys::NumPadOne||K==EKeys::NumPadTwo||K==EKeys::NumPadThree||
+            K==EKeys::NumPadFour||K==EKeys::NumPadFive||K==EKeys::NumPadSix||K==EKeys::NumPadSeven||
+            K==EKeys::NumPadEight||K==EKeys::NumPadNine;
+    }
+    FString Caption(FKey K)
+    {
+        if(K==EKeys::LeftMouseButton)return TEXT("左键");
+        if(K==EKeys::RightMouseButton)return TEXT("右键");
+        if(K==EKeys::MiddleMouseButton)return TEXT("中键");
+        if(K==EKeys::LeftShift)return TEXT("Shift");
+        if(K==EKeys::SpaceBar)return TEXT("空格");
+        if(K==EKeys::CapsLock)return TEXT("Caps");
+        return K.GetDisplayName(false).ToString();
+    }
+    FKey Assigned(const TMap<FKey,FKey>& Map,FKey A)
+    {
+        const auto* P=Map.Find(A);
+        return P?*P:A;
+    }
+    // Accept only an entire one-to-one mapping, never a partially read profile.
+    bool DecodeBindings(const FString& Path,TMap<FKey,FKey>& Out)
+    {
+        FConfigFile File;
+        File.Read(Path);
+        TMap<FKey,FKey> Map;
+        TSet<FKey> Used;
+        int32 Count=0;
+        if(!File.GetInt(TEXT("Field"),TEXT("Count"),Count))return false;
+        for(const auto& Entry:FieldKeys())
+        {
+            FString Value;
+            const bool Custom=File.GetString(TEXT("Field"),*Entry.Action.ToString(),Value);
+            const FKey Physical=Custom?FKey(FName(*Value)):Entry.Action;
+            if(!Bindable(Physical)||Used.Contains(Physical))return false;
+            Used.Add(Physical);
+            if(Physical!=Entry.Action)Map.Add(Entry.Action,Physical);
+        }
+        if(Map.Num()!=Count)return false;
+        Out=MoveTemp(Map);
+        return true;
+    }
+}
+
+bool ARidgeController::EditingKeys()const
+{
+    return KeyGroup!=INDEX_NONE&&(Page==EFogPage::Pause||Page==EFogPage::Settings);
+}
+FString ARidgeController::KeyName(FKey Action)const
+{
+    return Caption(Assigned(FieldBindings,Action));
+}
+void ARidgeController::LoadBindings()
+{
+    if(!IsLocalController())return;
+    const FString Base=AppearanceFile();
+    if(Base.IsEmpty())return;
+    const FString Path=FPaths::ChangeExtension(Base,TEXT("keys.ini"));
+    if(FPaths::FileExists(Path)&&!DecodeBindings(Path,FieldBindings))
+    {
+        KeyFeedback=TEXT("按键文件不完整或有冲突，沿用当前按键。");
+        UE_LOG(LogTemp,Warning,TEXT("Rejected invalid Fogline field key bindings"));
+    }
+}
+bool ARidgeController::SaveBindings(const TMap<FKey,FKey>& Proposed)
+{
+    const FString Base=AppearanceFile();
+    if(Base.IsEmpty())return false;
+    const FString Path=FPaths::ChangeExtension(Base,TEXT("keys.ini"));
+    const FString Temp=Path+TEXT(".tmp");
+    FConfigFile File;
+    File.SetInt64(TEXT("Field"),TEXT("Count"),Proposed.Num());
+    for(const auto& Entry:Proposed)File.SetString(TEXT("Field"),*Entry.Key.ToString(),*Entry.Value.ToString());
+    FString Data;
+    File.WriteToString(Data);
+    TMap<FKey,FKey> Read;
+    auto& Files=IFileManager::Get();
+    if(!Data.IsEmpty()&&FFileHelper::SaveStringToFile(Data,*Temp,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)&&
+        DecodeBindings(Temp,Read)&&Read.OrderIndependentCompareEqual(Proposed)&&Files.Move(*Path,*Temp,true))
+    {
+        FieldBindings=MoveTemp(Read);
+        return true;
+    }
+    Files.Delete(*Temp,false);
+    UE_LOG(LogTemp,Warning,TEXT("Could not save field key bindings"));
+    return false;
+}
+void ARidgeController::KeyPanelAction(int32 Command)
+{
+    if(Page!=EFogPage::Pause&&Page!=EFogPage::Settings)return;
+    KeyFeedback.Reset();
+    AwaitingKey=EKeys::Invalid;
+    if(Command==-2)
+    {
+        if(!bRestoreKeys){bRestoreKeys=true;KeyFeedback=TEXT("再次点恢复默认，重置全部操作。");return;}
+        KeyFeedback=SaveBindings({})?TEXT("已恢复默认按键。"):TEXT("保存失败，保留原按键。");
+    }
+    else if(Command==-1)KeyGroup=INDEX_NONE;
+    else if(Command<=-10&&Command>=-13)KeyGroup=-10-Command;
+    else if(FieldKeys().IsValidIndex(Command)&&FieldKeys()[Command].Group==KeyGroup)
+        AwaitingKey=FieldKeys()[Command].Action;
+    bRestoreKeys=false;
+}
+bool ARidgeController::BindingEvent(const FInputKeyEventArgs& Event,FKey& Out)
+{
+    const FKey K=Event.Key;
+    if(const auto* Down=PressedBindings.Find(K))
+    {
+        Out=*Down;
+        if(Event.Event==IE_Released)PressedBindings.Remove(K);
+        return !Out.IsValid();
+    }
+    if(EditingKeys()&&AwaitingKey.IsValid()&&(Event.Event==IE_Pressed||Event.Event==IE_DoubleClick))
+    {
+        // The assigning key (including a mouse button) must not trigger an action.
+        PressedBindings.Add(K,EKeys::Invalid);
+        if(K==EKeys::Escape){AwaitingKey=EKeys::Invalid;KeyFeedback.Reset();return true;}
+        const FKey NewKey=K==EKeys::BackSpace?AwaitingKey:K;
+        if(!Bindable(NewKey))
+        {
+            KeyFeedback=TEXT("该键用于菜单或系统操作，请换一个键。");
+            return true;
+        }
+        TMap<FKey,FKey> Next=FieldBindings;
+        const FKey Old=Assigned(Next,AwaitingKey);
+        const auto* Other=FieldKeys().FindByPredicate([&](const FBinding& B){return Assigned(Next,B.Action)==NewKey;});
+        auto Set=[&](FKey Action,FKey Physical)
+        {
+            if(Action==Physical)Next.Remove(Action);
+            else Next.Add(Action,Physical);
+        };
+        const bool SwapKeys=Other&&Other->Action!=AwaitingKey;
+        if(SwapKeys)Set(Other->Action,Old);
+        Set(AwaitingKey,NewKey);
+        if(Old!=NewKey&&!SaveBindings(Next))KeyFeedback=TEXT("保存失败，保留原按键。");
+        else
+        {
+            KeyFeedback=FString(Definition(AwaitingKey)->Name)+TEXT("   ")+Caption(NewKey);
+            if(SwapKeys)KeyFeedback+=TEXT("     /     ")+FString(Other->Name)+TEXT("   ")+Caption(Old);
+        }
+        AwaitingKey=EKeys::Invalid;
+        return true;
+    }
+    if(FieldBindings.IsEmpty()||!Fog()||Event.Event==IE_Released)return false;
+    const bool World=Page==EFogPage::Field&&!bBag&&!bHelp&&!bMenu;
+    const bool Tabs=LiveKit()||Page==EFogPage::FieldOrders||Page==EFogPage::District;
+    if(!World&&!Tabs)return false;
+    if(K.IsMouseButton()&&(!World||(!bCaptured&&K==EKeys::LeftMouseButton)))return false;
+    const FKey* Action=FieldBindings.FindKey(K);
+    auto IsTab=[](FKey A){return A==EKeys::Tab||A==EKeys::B||A==EKeys::U||A==EKeys::M;};
+    if(!World&&(!Action||!IsTab(*Action)))return false;
+    if(Action)Out=*Action;
+    else if(FieldBindings.Contains(K))Out=EKeys::Invalid;
+    if(Out!=K&&(Event.Event==IE_Pressed||Event.Event==IE_DoubleClick))PressedBindings.Add(K,Out);
+    return !Out.IsValid();
+}
+
+void ARidgeHUD::KeyPanel(ARidgeController* PC)
+{
+    using namespace FogStyle;
+    const float X=(Width-932)*.5f,Y=(Height-662)*.5f;
+    PaperWindow(X,Y,932,662,TEXT("按键设置"),TEXT("行动区   /   舰上靶场"));
+    const TCHAR* Groups[]={TEXT("战斗"),TEXT("移动"),TEXT("界面"),TEXT("聊天")};
+    for(int32 I=0;I<4;++I)
+    {
+        Box(X+32+I*219,Y+93,211,46,Groups[I],EKeys::F10,PC->KeyGroup==I);
+        Buttons.Last().Index=-10-I;
+    }
+    int32 Row=0;
+    const auto Keys=FieldKeys();
+    for(int32 I=0;I<Keys.Num();++I)
+    {
+        const FBinding& Entry=Keys[I];
+        if(Entry.Group!=PC->KeyGroup)continue;
+        const float A=X+32+(Row%2)*441,T=Y+155+49*(Row/2);
+        const bool Active=PC->AwaitingKey==Entry.Action;
+        const bool OverRow=Over(A,T,427,44);
+        Panel(A,T,427,44,Active?SelectedInk:OverRow?TabFill:Shade);
+        if(PC->FieldBindings.Contains(Entry.Action)||Active)Panel(A,T,3,44,Active?Brass:Moss);
+        Type(Entry.Name,A+15,T+22,249,18,Active?Warm:Ivory,Body);
+        KeyTag(A+282,T+22,128,Active?TEXT("按下新键"):PC->KeyName(Entry.Action),OverRow||Active);
+        Buttons.Add({{A,T},{427,44},EKeys::F10,I});
+        ++Row;
+    }
+    if(!Row)
+    {
+        Glyph(Icon::Radio,X+64,Y+236,45,Ash);
+        Type(TEXT("聊天未开放"),X+132,Y+246,600,23,Ivory,Heavy);
+        Type(TEXT("当前版本未接入聊天频道。"),X+132,Y+282,600,18,Paper);
+    }
+    Panel(X+32,Y+555,868,1,Rule);
+    const FString Help=PC->AwaitingKey.IsValid()?TEXT("Esc 取消    /    Backspace 恢复此项    /    已占用的按键会互换"):
+        TEXT("点选操作后按新键    /    已占用的按键会互换    /    Tab 切换分类");
+    Type(PC->KeyFeedback.IsEmpty()?Help:PC->KeyFeedback,X+34,Y+576,862,16,PC->KeyFeedback.IsEmpty()?Paper:Warm);
+    Box(X+32,Y+599,380,42,PC->bRestoreKeys?TEXT("确认恢复全部默认按键"):TEXT("恢复默认按键"),EKeys::F10,PC->bRestoreKeys);
+    Buttons.Last().Index=-2;
+    Box(X+429,Y+599,471,42,TEXT("Esc   返回设置"),EKeys::F10);
+    Buttons.Last().Index=-1;
+}

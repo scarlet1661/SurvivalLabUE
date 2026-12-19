@@ -2,6 +2,7 @@
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "FogRun.h"
+#include "Components/SceneCaptureComponent2D.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 
@@ -33,6 +34,19 @@ void ARidgeController::BladeBench()
             Part->GetAttachSocketName()==FName(Hand)&&Part->GetCollisionEnabled()==ECollisionEnabled::NoCollision&&
             FVector::Dist(Part->GetComponentLocation(),Ch->GetMesh()->GetSocketLocation(Hand))<18.;
     };
+    auto CheckPreview=[&](const TCHAR* Hand)
+    {
+        auto* H=Cast<ARidgeHUD>(GetHUD());
+        if(!Check(H&&H->Stand&&H->StandKnife&&H->FitLens&&H->StandKnife->IsVisible()&&
+            H->StandKnife->GetAttachParent()==H->Stand&&H->StandKnife->GetAttachSocketName()==FName(Hand)&&
+            H->StandKnife->GetStaticMesh()==Ch->KnifeProp->GetStaticMesh()&&
+            H->StandKnife->GetRelativeTransform().Equals(Ch->KnifeProp->GetRelativeTransform(),.001),
+            TEXT("inventory mirrors the held knife at its active wrist")))return false;
+        // The long axis of the actual dock tool is +X. A blade pointing
+        // straight into the portrait lens is lost against the thumb.
+        const auto Visible=FVector::VectorPlaneProject(H->StandKnife->GetForwardVector(),H->FitLens->GetForwardVector());
+        return Check(Visible.Size()>.90,FString::Printf(TEXT("default %s inventory retains %.1f percent of the knife length"),Hand,100.*Visible.Size()));
+    };
     if(Stage==660)
     {
         if(Elapsed<.75f)return;
@@ -42,6 +56,15 @@ void ARidgeController::BladeBench()
         if(!Check(Ch->GetMesh()->GetMorphTarget(TEXT("Clasp_R"))>.98f&&
             Ch->GetMesh()->GetMorphTarget(TEXT("Clasp_L"))<.01f&&Ch->GetMesh()->GetMorphTarget(TEXT("Wield_R"))<.01f&&
             Ch->GetMesh()->GetMorphTarget(TEXT("Grip_R"))<.01f,TEXT("right glove closes on the smaller tool handle alone")))return;
+        Tap(EKeys::Tab);Advance(679);return;
+    }
+    if(Stage==679)
+    {
+        if(Elapsed<.8f)return;
+        TakeFrame(TEXT("blade-inventory-right"));
+        if(!Check(Page==EFogPage::Inventory&&Ch->bKnifeOut&&Grip(TEXT("Hand_R")),TEXT("opening Tab preserves the right blade pose"))||
+            !CheckPreview(TEXT("Hand_R")))return;
+        Tap(EKeys::Tab);
         Tap(EKeys::R);
         Tap(EKeys::H);
         Tap(EKeys::Five);
@@ -51,6 +74,10 @@ void ARidgeController::BladeBench()
     if(Stage==672)
     {
         if(Elapsed<.1f)return;
+        if(!Check(Page==EFogPage::Field&&bWasActive,TEXT("closing the right preview requests the prior field controls")))return;
+        // SetCapture deliberately leaves the desktop alone in unattended
+        // runs. Restore just the controller flag used by this input replay.
+        if(bTesting)bCaptured=bWasActive;
         if(!Check(!Ch->bClose&&!Ch->bSingleAim&&W.Activity==EFogActivity::None&&
             !Run->Pulse(0)&&!bLiveTrigger&&W.Charge==30,TEXT("knife blocks reload, handoff, grenade, ADS and rifle fire")))return;
         Inject(EKeys::RightMouseButton,false);
@@ -153,13 +180,37 @@ void ARidgeController::BladeBench()
             Ch->GetMesh()->GetMorphTarget(TEXT("IndexOut_L"))<.01f,TEXT("left hand closes around the tool with no extended rifle index")))return;
         if(!Check(Grip(TEXT("Hand_L"))&&P.Blade==1.f,TEXT("left wrist socket receives the same tool")))return;
         Tap(EKeys::Tab);
+        Subtest=0;
         Advance();return;
     }
     if(Stage==668)
     {
-        if(Elapsed<.8f)return;
-        if(!Check(Page==EFogPage::Inventory&&Ch->bKnifeOut&&Grip(TEXT("Hand_L")),TEXT("opening Tab preserves the live blade pose")))return;
-        TakeFrame(TEXT("blade-inventory"));
+        if(Elapsed<(Subtest==0?.8f:.2f))return;
+        auto* H=Cast<ARidgeHUD>(GetHUD());
+        if(!Check(H&&Page==EFogPage::Inventory&&Ch->bKnifeOut&&Grip(TEXT("Hand_L")),TEXT("left blade remains equipped throughout inventory inspection")))return;
+        if(Subtest==0)
+        {
+            TakeFrame(TEXT("blade-inventory"));
+            if(!CheckPreview(TEXT("Hand_L")))return;
+            KitPeak=H->FitAzimuth;
+            ++Subtest;Advance(668);return;
+        }
+        if(Subtest==1)
+        {
+            BeginFitDrag({310,300});
+            MoveFitDrag({406,300},true);
+            ++Subtest;Advance(668);return;
+        }
+        if(Subtest==2)
+        {
+            if(!Check(!bFitDrag&&FMath::Abs(FRotator::NormalizeAxis(H->FitAzimuth-KitPeak)-60.f)<.5f,
+                TEXT("drag changes the left-hand view by the full requested angle")))return;
+            Tap(EKeys::Home);
+            ++Subtest;Advance(668);return;
+        }
+        if(!Check(FMath::Abs(FRotator::NormalizeAxis(H->FitAzimuth-KitPeak))<.5f&&FMath::Abs(FitYaw)<.01f,
+            TEXT("Home restores the active hand view"))||!CheckPreview(TEXT("Hand_L")))return;
+        Subtest=0;
         Tap(EKeys::Tab);
         Advance(677);return;
     }

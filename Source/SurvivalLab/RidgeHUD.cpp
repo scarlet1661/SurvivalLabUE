@@ -114,6 +114,11 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
                 }
                 return PC->GunInput(B.Key,B.Index);
             }
+            if(PC->EditingKeys())
+            {
+                if(B.Key==EKeys::F10)PC->KeyPanelAction(B.Index);
+                return true;
+            }
             if(B.bNav)
             {
                 const FKey To=B.Key;

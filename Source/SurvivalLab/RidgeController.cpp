@@ -7,6 +7,7 @@
 #include "Components/InputComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Misc/CoreDelegates.h"
@@ -42,6 +43,7 @@ void ARidgeController::BeginPlay()
     SetCapture(false);
     RestoreAppearance();
     CompassSetting(false);
+    LoadBindings();
     if(auto* V=Voyage())
     {
         Sensitivity=V->Sensitivity;Volume=V->Volume;
@@ -210,6 +212,8 @@ void ARidgeController::LostFocus()
 {
     if(bTesting)return;
     Bay->TrackFocus(false);
+    PressedBindings.Reset();
+    AwaitingKey=EKeys::Invalid;
     ResetHeld();SetCapture(false);
     if(auto* Run=Fog();Run&&Run->bReady&&Page==EFogPage::Field&&!bChangingWorld)ViewPage(EFogPage::Pause);
 }
@@ -309,6 +313,17 @@ void ARidgeController::ViewCycle()
 }
 bool ARidgeController::InputKey(const FInputKeyEventArgs& Params)
 {
+    if(Params.Event!=IE_Axis)
+    {
+        FKey Mapped=Params.Key;
+        if(BindingEvent(Params,Mapped))return true;
+        if(Mapped!=Params.Key)
+        {
+            auto Translated=Params;
+            Translated.Key=Mapped;
+            return Super::InputKey(Translated);
+        }
+    }
     // SceneViewport coalesces raw samples into one axis event. Only guard
     // isolated recenter jumps while acquiring focus, never a whole swipe.
     if(Params.Event==IE_Axis&&(Params.Key==EKeys::MouseX||Params.Key==EKeys::MouseY))
@@ -473,7 +488,8 @@ void ARidgeController::SyncFieldAim()
     if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().Runners.IsEmpty()&&Run->Player().Activity==EFogActivity::Toss)
     {Ch->bSingleAim=Ch->bFreeLook=Ch->bClose=false;return;}
     const bool Middle=Held.Contains(EKeys::MiddleMouseButton);
-    const bool Focus=!Ch->HandlingKnife()&&!Ch->bRangeSafe&&(Held.Contains(EKeys::RightMouseButton)||Held.Contains(EKeys::K));
+    const bool Focus=!Ch->HandlingKnife()&&!Ch->bRangeSafe&&Ch->GetCharacterMovement()->IsMovingOnGround()&&
+        (Held.Contains(EKeys::RightMouseButton)||Held.Contains(EKeys::K));
     Ch->bSingleAim=Middle&&Focus;
     Ch->bFreeLook=Middle&&!Focus;
     Ch->bClose=Focus;
@@ -498,6 +514,8 @@ void ARidgeController::ApplyAxes(float Dt)
     }
     if(auto* Run=Fog();Run&&Run->bReady)
     {
+        // Re-evaluate held aim across takeoff and landing even without a new key event.
+        if(Held.Contains(EKeys::RightMouseButton)||Held.Contains(EKeys::K))SyncFieldAim();
         const int32 Horizontal=int32(Held.Contains(EKeys::Right))-int32(Held.Contains(EKeys::Left));
         const int32 Vertical=int32(Held.Contains(EKeys::Up))-int32(Held.Contains(EKeys::Down));
         if(Horizontal||Vertical)
@@ -551,7 +569,10 @@ void ARidgeController::ApplyLook(float Dt)
         Pending=FMath::Clamp(Requested-Applied,-Reserve,Reserve);
         return Applied;
     };
-    const auto Degrees=Counts*(.109*Sensitivity);
+    // Match the lens transition on both axes. Looking around the weapon,
+    // using a 1x sight and changing the base FOV preserve unzoomed travel.
+    const double Power=Free||!Ch->bFieldRunner?1.:1.+Ch->ScopeBlend();
+    const auto Degrees=Counts*(.109*Sensitivity/Power);
     const double Pitch=GetControlRotation().GetNormalized().Pitch;
     if(Free)
     {

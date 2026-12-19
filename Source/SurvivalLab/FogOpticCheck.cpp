@@ -423,7 +423,29 @@ void ARidgeController::VisorBench()
     {
         if(Elapsed<.7f)return;
         if(!Look(0,TEXT("open")))return;
-        SetViewDegrees(110);Advance(49);return;
+        Advance(51);return;
+    }
+    if(Stage>=51&&Stage<=56)
+    {
+        // Send the very same coalesced diagonal motion through the actual input
+        // path once per fitted sight, after the screenshot has been consumed.
+        const int Glass=(Stage-51)/2;
+        if(Stage%2)
+        {
+            bCaptured=true;
+            KitMin=GetControlRotation().Yaw;KitPeak=GetControlRotation().Pitch;
+            InjectLook(80,40,8);Advance();return;
+        }
+        if(Elapsed<.16f)return;
+        const double X=FMath::FindDeltaAngleDegrees(double(KitMin),GetControlRotation().Yaw);
+        const double Y=FMath::FindDeltaAngleDegrees(double(KitPeak),GetControlRotation().Pitch);
+        const double Target=Sensitivity*(Glass==2?4.36:8.72);
+        if(!OK(FMath::Abs(X-Target)<.04&&FMath::Abs(Y-.5*Target)<.04&&RemainingLook.IsNearlyZero(),
+            FString::Printf(TEXT("lens %d diagonal mouse travel %.3f / %.3f degrees"),Glass,X,Y)))return;
+        bCaptured=false;
+        Move(KitOrigin);
+        if(!Glass)SetViewDegrees(110);
+        Advance(!Glass?49:Glass==1?14:19);return;
     }
     if(Stage==49)
     {
@@ -517,7 +539,7 @@ void ARidgeController::VisorBench()
     {
         if(Elapsed<.72f)return;
         if(!Look(Stage==13?1:2,Stage==13?TEXT("window"):TEXT("far")))return;
-        Advance();return;
+        Advance(Stage==13?53:55);return;
     }
     if(Stage==14)
     {

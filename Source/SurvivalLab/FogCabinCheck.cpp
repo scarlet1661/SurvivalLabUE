@@ -222,7 +222,23 @@ void ARidgeController::CabinBench()
                 IsValid(Range->AirSound),TEXT("range replaces the cabin and training loops")))return;
             if(!Check(HasLayer(Range,TEXT("SM_WatchRange06"),FVector::ZeroVector),
                 TEXT("range fittings share the shooting bay origin, clear of the projectile channel")))return;
-            Shot(TEXT("cabin-lanes"));Advance(208);return;
+            Shot(TEXT("cabin-lanes"));
+            if(!Check(FieldBindings.FindRef(EKeys::Zero)==EKeys::Z&&FieldBindings.FindRef(EKeys::Z)==EKeys::Zero,
+                TEXT("fresh process reads the exchanged knife and prone keys from the isolated profile")))return;
+            Inject(EKeys::Zero,true);Inject(EKeys::Zero,false);Advance(216);return;
+        }
+        if(Stage==216)
+        {
+            if(Elapsed<1.2f)return;
+            if(!Check(Ch->Stance==ERidgeStance::Prone&&Ch->Pose.Prone>.9f&&!Ch->HandlingKnife(),
+                TEXT("physical zero goes prone without drawing after remapping")))return;
+            Inject(EKeys::Zero,true);Inject(EKeys::Zero,false);Advance();return;
+        }
+        if(Stage==217)
+        {
+            if(Elapsed<1.1f)return;
+            if(!Check(Ch->Stance==ERidgeStance::Standing&&Move->IsMovingOnGround(),TEXT("remapped prone toggles standing")))return;
+            Advance(208);return;
         }
         if(Stage==208)
         {
@@ -251,7 +267,7 @@ void ARidgeController::CabinBench()
             if(!Check(Crew==2,TEXT("both crewmates have visible fully bound player meshes")))return;
             if(!Check(!Range->LaneClear()&&Ch->bRangeSafe&&!Ch->bClose&&Ch->Pose.Crowded>.9f&&
                 !Range->R().Sent&&W.Charge==30,TEXT("lowered carry and fire interlock looking at the other crew")))return;
-            Shot(TEXT("cabin-safety"));Hotkey(EKeys::Zero);Advance(210);return;
+            Shot(TEXT("cabin-safety"));Inject(EKeys::Z,true);Inject(EKeys::Z,false);Advance(210);return;
         }
         if(Stage==210)
         {
@@ -260,7 +276,7 @@ void ARidgeController::CabinBench()
             if(!Check(Ch->bKnifeOut&&Ch->Pose.Blade>.99f&&Ch->Pose.BladeSwing<0.f&&
                 !Range->LaneClear()&&!Range->R().Hits&&W.Charge==30,
                 TEXT("deck crew interlock also prevents a swing and leaves rifle loaded")))return;
-            Hotkey(EKeys::Zero);Advance(211);return;
+            Inject(EKeys::Z,true);Inject(EKeys::Z,false);Advance(211);return;
         }
         if(Stage==211)
         {
@@ -509,6 +525,52 @@ void ARidgeController::CabinBench()
         if(!Check(Page==EFogPage::Warehouse,TEXT("original depot accessible from room")))return;
         Hotkey(EKeys::Escape);
         if(!Check(Page==EFogPage::Depot,TEXT("the cabin can open the embarkation page")))return;
+        Hotkey(EKeys::P);Hotkey(EKeys::K);Advance(811);return;
+    }
+    if(Stage>=811&&Stage<=815)
+    {
+        using namespace FogProbe;
+        auto* H=Cast<ARidgeHUD>(GetHUD());
+        if(!Check(H&&EditingKeys()&&Page==EFogPage::Settings,TEXT("depot settings keep key edits in their own panel")))return;
+        if(Stage==811)
+        {
+            if(FieldBindings.Num()){KeyPanelAction(-2);KeyPanelAction(-2);}
+            if(!Check(FieldBindings.IsEmpty()&&KeyGroup==0,TEXT("defaults keep Z for prone and zero for the knife")))return;
+            Shot(TEXT("cabin-key-combat"));Advance();return;
+        }
+        if(Stage==812)
+        {
+            const auto* Hit=H->Buttons.FindByPredicate([](const auto& B){return B.Key==EKeys::F10&&B.Index==0;});
+            if(!Check(Hit!=nullptr,TEXT("a real clickable knife row exists in the first group")))return;
+            const auto P=FVector2D(H->Left,H->Top)+(Hit->P+Hit->Size*.5)*H->Scale;
+            if(!Check(ProbePointer(GetWorld(),P,EProbe::Down,P,EKeys::LeftMouseButton)&&
+                ProbePointer(GetWorld(),P,EProbe::Up,P,EKeys::LeftMouseButton),TEXT("click the knife row")))return;
+            Advance();return;
+        }
+        if(Stage==813)
+        {
+            if(!Check(AwaitingKey==EKeys::Zero,TEXT("listening for the knife binding")))return;
+            Inject(EKeys::Escape,true);Inject(EKeys::Escape,false);
+            if(!Check(!AwaitingKey.IsValid()&&EditingKeys()&&!FieldBindings.Num(),TEXT("escape cancels capture only")))return;
+            KeyPanelAction(0);Inject(EKeys::Z,true);Inject(EKeys::Z,false);
+            if(!Check(FieldBindings.Num()==2&&FieldBindings.FindRef(EKeys::Zero)==EKeys::Z&&FieldBindings.FindRef(EKeys::Z)==EKeys::Zero&&
+                !AwaitingKey.IsValid()&&!PressedBindings.Num(),TEXT("a conflict exchanges the exact pair and consumes the release")))return;
+            Advance();return;
+        }
+        if(Stage==814)
+        {
+            if(!Check(Ch->Stance==ERidgeStance::Standing&&!Ch->HandlingKnife(),TEXT("rebinding never triggers the action")))return;
+            Hotkey(EKeys::Tab);
+            if(!Check(KeyGroup==1,TEXT("move to the movement category")))return;
+            Advance();return;
+        }
+        Shot(TEXT("cabin-key-move"));
+        Advance(816);return;
+    }
+    if(Stage==816)
+    {
+        Hotkey(EKeys::Escape);Hotkey(EKeys::Escape);
+        if(!Check(!EditingKeys()&&Page==EFogPage::Depot,TEXT("back returns through settings without starting an action")))return;
         if(!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames"))){Advance(801);return;}
         Advance(803);return;
     }

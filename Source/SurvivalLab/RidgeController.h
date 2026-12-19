@@ -202,6 +202,19 @@ public:
     void ApplyAxes(float Dt);
     void ResetHeld();
     virtual bool InputKey(const FInputKeyEventArgs& Params) override;
+    // Game keys are mapped before UE accumulates movement axes. Buttons in
+    // menus and desk shortcuts still address the logical operation directly.
+    TMap<FKey,FKey> FieldBindings,PressedBindings;
+    FKey AwaitingKey;
+    int32 KeyGroup=INDEX_NONE;
+    FString KeyFeedback;
+    bool bRestoreKeys=false;
+    void LoadBindings();
+    bool SaveBindings(const TMap<FKey,FKey>& Proposed);
+    void KeyPanelAction(int32 Command);
+    bool BindingEvent(const FInputKeyEventArgs& Event,FKey& Out);
+    FString KeyName(FKey Action)const;
+    bool EditingKeys()const;
     FVector2D PointerDownAt{-1.,-1.},PointerUpAt{-1.,-1.};
     void OnClick();
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -392,6 +405,7 @@ public:
     void KeyTag(float X,float MidY,float W,const FString& Text,bool Bright=false);
     void Plate(float X,float Y,float W,float H,FLinearColor Tint,float Cut=10.f);
     void Controls(float X,float Y,float W,ARidgeController* PC);
+    void KeyPanel(ARidgeController* PC);
     void NavBar(ARidgeController* PC,float X,float Y,float W);
     void StatusBand(float X,float Y,float W,const FString& S,FLinearColor Color);
     void StockArt(int32 Kind,float X,float Y,float Size);

@@ -165,6 +165,7 @@ void ARidgeHUD::Depot(ARidgeController* PC)
     }
 
     const bool Settings=PC->Page==EFogPage::Settings;
+    if(PC->EditingKeys()){KeyPanel(PC);return;}
     const bool Sale=PC->Page==EFogPage::SellConfirm,Single=Sale&&PC->SaleItem>=0;
     const bool Protected=Single||(Sale&&L.Recipe>=0&&[&L](){
         for(int K=0;K<FogStore::Device;++K)if(L.Count(K)>0&&L.Needed(K)>0)return true;
@@ -178,7 +179,7 @@ void ARidgeHUD::Depot(ARidgeController* PC)
         Controls(A+34,U+103,668,PC);
         Panel(A+35,U+265,665,1,Rule);
         Box(A+35,U+282,248,44,PC->bCompass?TEXT("O  指南针    开"):TEXT("O  指南针    关"),EKeys::O,PC->bCompass);
-        Type(TEXT("双击 O 查看区域    /    U 任务"),A+307,U+304,390,17,Paper);
+        Box(A+294,U+282,406,44,TEXT("K   按键设置"),EKeys::K);
         Box(A+35,U+359,272,53,TEXT("Home  退出游戏"),EKeys::Home);
         ActionButton(A+320,U+359,380,53,TEXT("Enter  返回"),EKeys::Enter);
         return;

@@ -909,6 +909,7 @@ void ARidgeCharacter::UpdatePose(float Dt)
     P.Carry=Change(P.Carry,Armed||(B&&B->bScanner)?1:0,Dt,.26f);
     const bool SteadyAction=!Transit.IsBusy()||(Transit.Kind==ERidgeAction::Slide&&bSingleAim);
     const bool Focused=P.PackStyle<0&&P.Sling<=0.f&&P.DrawPhase<0.f&&bClose&&P.bField&&B&&B->bScanner&&SteadyAction&&
+        (!bFieldRunner||GetCharacterMovement()->IsMovingOnGround())&&
         (P.ReloadPhase<0.f||P.ReloadPhase>.91f);
     P.Single=Change(P.Single,bSingleAim&&Focused?1:0,Dt,.21f);
     const bool Magnified=WornCode>=0&&((WornCode>>26)&3)==2;

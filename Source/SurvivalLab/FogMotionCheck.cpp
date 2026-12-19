@@ -369,20 +369,26 @@ void ARidgeController::MotionBench()
         if(Elapsed<.85)return;
         if(!Check(Ch->FreeYaw<.04&&P.Single<.01&&FMath::Abs(Yaw())<.05&&FMath::Abs(Ch->WeaponHeading().Yaw)<.1&&
             !Ch->bClose&&Move->IsMovingOnGround(),TEXT("bounded free look releases back to original body direction")))return;
-        KitOrigin=Feet;KitMin=Grip();KitPeak=0;MaxZ=0;
+        KitOrigin=Feet;KitMin=Grip();KitPeak=0;MaxZ=0;ClockProbe=0;
         Tap(EKeys::SpaceBar);Advance();break;
     case 6:
     {
         if(P.Airborne>.5f&&!bObserved)
         {
-            const auto SentAtLift=S.Sent;
+                const auto SentAtLift=S.Sent;
                 const auto BrassAtLift=Ch->Ejections;
                 const auto Sequence=W.LoadedLayers;
+                Inject(EKeys::RightMouseButton,true);
                 Inject(EKeys::J,true);
                 if(!Check(Move->IsFalling()&&!bLiveTrigger&&!Run->Pulse(0,true)&&!Run->Pulse(0)&&
                     S.Sent==SentAtLift&&Ch->Ejections==BrassAtLift&&W.Charge==29&&W.LoadedLayers==Sequence,
                     TEXT("a jump rejects a new trigger and automatic follow-up without consuming a cartridge, sending or ejecting")))return;
                 bObserved=true;TakeFrame(TEXT("motion-jump"));
+        }
+        if(bObserved&&Move->IsFalling())
+        {
+            if(Held.Contains(EKeys::RightMouseButton))++ClockProbe;
+            if(Ch->bClose||P.Focus>.01f){Check(false,TEXT("aim was raised between takeoff and landing"));return;}
         }
         KitMin=FMath::Min(KitMin,Grip());
         KitPeak=FMath::Max(KitPeak,P.AirDrop);
@@ -390,6 +396,10 @@ void ARidgeController::MotionBench()
         if(!bObserved||!Move->IsMovingOnGround()||P.Landing<.32f){if(Elapsed>1.6)Check(false,TEXT("missing jump recovery"));return;}
         if(!Check(MaxZ>55&&MaxZ<65&&KitMin<.90f&&KitPeak>.63f&&Cup()<.91f,
             FString::Printf(TEXT("rise fall landing, apex %.1f grip %.2f fall %.2f cup %.2f"),MaxZ,KitMin,KitPeak,Cup())))return;
+        if(!Check(ClockProbe>=2&&Held.Contains(EKeys::RightMouseButton)&&Ch->bClose,
+            FString::Printf(TEXT("held aim down for %d falling frames then resumes on support, held %d close %d focus %.2f"),
+                int(ClockProbe),Held.Contains(EKeys::RightMouseButton),Ch->bClose,P.Focus)))return;
+        Inject(EKeys::RightMouseButton,false);
         TakeFrame(TEXT("motion-land"));Tap(EKeys::SpaceBar);Advance();break;
     }
     case 7:
@@ -418,6 +428,8 @@ void ARidgeController::MotionBench()
         if(Elapsed<1.16)return;
         if(!Check(Ch->Sprinting()&&Velocity.X>430&&Velocity.X<555,
             FString::Printf(TEXT("approach speed %.1f on lane %d"),Velocity.X,Subtest)))return;
+        if(!Check(!Run->Pulse(0)&&!Run->Pulse(0,true)&&W.Charge==28,
+            TEXT("sprinting blocks a fresh shot and automatic follow-up on every grade")))return;
         KitOrigin=Feet;KitPeak=0;KitMin=1;
         Tap(EKeys::LeftShift);Inject(EKeys::W,false);Advance();break;
     case 13:
@@ -1138,10 +1150,32 @@ void ARidgeController::MotionBench()
         case 71:
             if(Elapsed<.72f)return;
             if(!Check(!AI->HasContact()&&!Subject->bClose,TEXT("solid cover clears sight ")+Detail()))return;
-            EndBench();break;
+            AI->StopRace();
+            Stand(Ground+FVector(-1640,492,0));
+            if(W.ReadyMag()<0&&!Check(W.Worn.PutPocket(RifleFull),TEXT("test spare fits a real pocket")))return;
+            Advance(110);break;
         }
         break;
     }
+    case 110:
+        if(Elapsed<.5f)return;
+        Tap(EKeys::CapsLock);Inject(EKeys::W,true);Advance();break;
+    case 111:
+        if(Elapsed<1.f)return;
+        if(!Check(Ch->Sprinting()&&Velocity.X>400&&W.ReadyMag()>=0&&W.Charge==27,
+            TEXT("run with a spare and a partially fired magazine")))return;
+        ClockProbe=S.Sent;
+        Tap(EKeys::J);Tap(EKeys::R);Advance();break;
+    case 112:
+        if(Elapsed<.25f)return;
+        if(!Check(W.Activity==EFogActivity::Charge&&Ch->Sprinting()&&S.Sent==ClockProbe&&!bLiveTrigger,
+            TEXT("real sprint input rejects a shot but begins the reload without stopping")))return;
+        Inject(EKeys::W,false);Advance();break;
+    case 113:
+        if(Elapsed<3.9f)return;
+        if(!Check(W.Activity==EFogActivity::None&&W.Charge>0&&W.Worn.Assigned(Rifle(0,27))==1&&S.Sent==ClockProbe,
+            TEXT("the reload finishes with the old 27-round magazine returned exactly once")))return;
+        EndBench();break;
     }
 }
 #endif

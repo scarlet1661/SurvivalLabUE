@@ -890,7 +890,11 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
         return Body->GetSocketLocation(Name)+Front*X+Right*Y+Z*HeightBias;
     };
     const float LowView=Field?FMath::SmoothStep(.12f,.96f,Ch->Pose.Prone):0.f;
-    const float Facing=Live?FMath::Lerp(Vital?24.f:49.f,Vital?77.f:64.f,LowView):19.f;
+    // See the tool broadside from the hand holding it. Keep the orbit
+    // offset independent so dragging stays continuous and Home still works.
+    const bool BladeView=Live&&PC->Page==EFogPage::Inventory&&StandKnife;
+    const float Facing=BladeView?FMath::Lerp(62.f,64.f,LowView)*Ch->Pose.HandSide:
+        Live?FMath::Lerp(Vital?24.f:49.f,Vital?77.f:64.f,LowView):19.f;
     const float Azimuth=FRotator::NormalizeAxis(PC->FitYaw+Facing);
     const bool Rear=FMath::Abs(Azimuth)>90;
     // Blend anchors across each profile so a close-up never jumps from chest
@@ -907,7 +911,7 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
     static_assert(UE_ARRAY_COUNT(Points)==FogStore::Slots);
     const int Current=FMath::Clamp(PC->Choice,0,7);
     const bool Inspect=PC->bInspectFit&&PC->HasFitDetail();
-    const float Elevation=(Live?5.f:Inspect?4.5f:2.3f)+LowView*22.f;
+    const float Elevation=BladeView?FMath::Lerp(17.f,27.f,LowView):(Live?5.f:Inspect?4.5f:2.3f)+LowView*22.f;
     const auto Normal=Front.RotateAngleAxis(PC->Page==EFogPage::Depot?Facing:Azimuth,Z)*FMath::Cos(FMath::DegreesToRadians(Elevation))
         +Z*FMath::Sin(FMath::DegreesToRadians(Elevation));
     const FQuat CameraBasis=(-Normal).Rotation().Quaternion();

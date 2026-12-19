@@ -48,6 +48,7 @@ void ARidgeController::ViewPage(EFogPage NewPage)
     CancelReview();
     if(NewPage!=Page)
     {
+        AwaitingKey=EKeys::Invalid;KeyGroup=INDEX_NONE;bRestoreKeys=false;KeyFeedback.Reset();
         GunTarget={};GunStock.Reset();GunChoice=INDEX_NONE;bGunDrag=false;
     }
     if(auto* HUD=Cast<ARidgeHUD>(GetHUD()))
@@ -298,6 +299,16 @@ bool ARidgeController::FogKey(FKey K)
     auto* V=Voyage();
     if(!V)return false;
     auto* Run=Fog();
+    if(EditingKeys()&&K!=EKeys::LeftMouseButton)
+    {
+        if(K==EKeys::Escape||K==EKeys::K)KeyPanelAction(-1);
+        else if(K==EKeys::Tab)KeyPanelAction(-10-(KeyGroup+1)%4);
+        return true;
+    }
+    if(K==EKeys::K&&(Page==EFogPage::Settings||Page==EFogPage::Pause))
+    {
+        KeyPanelAction(-10);return true;
+    }
     if(V->DeskPack.Goal&&AtFittingDesk())
     {
         if(K==EKeys::F||K==EKeys::Escape||K==EKeys::Tab)
@@ -319,7 +330,7 @@ bool ARidgeController::FogKey(FKey K)
             if(K==EKeys::Three){if(Ch->bKnifeOut)Run->ToggleKnife();return true;}
             if(K==EKeys::One||K==EKeys::H||K==EKeys::R||K==EKeys::I||K==EKeys::V||
                 K==EKeys::Five||K==EKeys::Six||K==EKeys::ThumbMouseButton||K==EKeys::ThumbMouseButton2)
-            {Notice(TEXT("0   收刀"));return true;}
+            {Notice(KeyName(EKeys::Zero)+TEXT("   收刀"));return true;}
         }
     }
     if(Run&&Run->bReady&&Page==EFogPage::Field&&!Run->R().bEnded&&!Run->Sighting()&&
