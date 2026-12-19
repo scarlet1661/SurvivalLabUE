@@ -309,7 +309,7 @@ void AFogRun::EndRound(EFogOutcome Outcome)
             ++S.Pending.Returns;
             if(S.Watch.bCopied)S.Pending.Journal|=FogWatch::Site(S.MapId);
             for(int Item:Me.Cargo)++S.Pending.Stock[Item];
-            for(const auto& Part:Me.Unissued)ReturnPiece(FogStore::Plates,Part);
+            for(const auto& Part:Me.Unissued)ReturnPiece(Part.Kind,Part.State);
             for(const auto& T:Me.Worn.PocketGrid().Tiles)ReturnPiece(T.Kind,T.State);
             for(int K:{FogStore::Water,FogStore::Patch})
                 for(int I=Me.BagPieces(K);I>0;--I)ReturnPiece(K);

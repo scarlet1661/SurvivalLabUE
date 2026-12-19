@@ -23,6 +23,7 @@ void ARidgeController::StoresBench()
     auto* H=Cast<ARidgeHUD>(GetHUD());
     if(!V||!Ch||bChangingWorld||Stage==9999||Elapsed<.37f)return;
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeGunDesk"))){RifleBenchCheck();return;}
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeStaging"))){StagingBench();return;}
     auto& L=V->Ledger;auto& S=V->Round;
     auto& Q=V->Selected;
     const bool Render=!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames"));
@@ -157,7 +158,7 @@ void ARidgeController::StoresBench()
             for(int I:{0,1})
             {
                 const auto* File=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(I),0));
-                if(!Test(File&&File->Format==12&&File->Ledger.Placed()&&File->Stamp==File->Ledger.Key()&&
+                if(!Test(File&&File->Format==13&&File->Ledger.Placed()&&File->Stamp==File->Ledger.Key()&&
                     File->Ledger.Count(Kind(Safe,3))==1,TEXT("both rotated saves contain a valid grid and one vault")))return;
             }
             EndBench();return;

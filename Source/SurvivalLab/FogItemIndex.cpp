@@ -175,6 +175,12 @@ bool ARidgeHUD::OpenIndex(ARidgeController* PC,int32 Kind)
         Run->Player().Activity==EFogActivity::PackRounds))return false;
     int Chosen=Kind;
     if(Chosen<0&&ItemMenu.Open())Chosen=ItemMenu.Tile.Kind;
+    if(Chosen<0&&PC->AtFittingDesk())
+    {
+        const auto& Fit=PC->Voyage()->Selected;
+        if(Fit.Packed.IsValidIndex(PC->BagPick))Chosen=Fit.Packed[PC->BagPick].Kind;
+        else if(Fit.Pouches.IsValidIndex(PC->ReservePick))Chosen=Fit.Pouches[PC->ReservePick];
+    }
     if(Chosen<0&&Page==EFogPage::Warehouse)
     {
         const auto* V=PC->Voyage();

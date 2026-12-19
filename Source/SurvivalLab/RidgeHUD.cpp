@@ -107,6 +107,7 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
             return Hit;
         }
         if(ItemMenu.Open()&&ItemMenuClick(PC,Point))return true;
+        if(!ItemMenu.Open()&&ItemShortcut(PC,Point))return true;
     }
     if(Context)return true;
     if(auto* PC=Cast<ARidgeController>(PlayerOwner);PC&&BeginDrag(PC,Point))return true;
@@ -317,7 +318,7 @@ void ARidgeHUD::DrawHUD()
     if(PC->Page!=EFogPage::Loadout&&PC->Page!=EFogPage::Warehouse&&PC->Page!=EFogPage::Depot&&!PC->LiveKit()){FitCode=-3;LiveSpan=0;}
     if((IndexItem>=0?!FogStore::IsBox(IndexItem):PC->Page!=EFogPage::Inventory)||RoundSize.X<=0||!PC->bShowMouseCursor)bRoundGrab=false;
     RoundSize=FVector2D::ZeroVector;
-    Buttons.Reset();PocketSites.Reset();CellSide=QuickSide=QuickWidth=SafeSide=SearchSide=0;
+    Buttons.Reset();PocketSites.Reset();CellSide=QuickSide=QuickWidth=SafeSide=SearchSide=StagedSide=0;
     Scale=FMath::Max(.35f,FMath::Min(Canvas->SizeX/1366.f,Canvas->SizeY/768.f));
     Width=Canvas->SizeX/Scale;Height=Canvas->SizeY/Scale;
     float X,Y;

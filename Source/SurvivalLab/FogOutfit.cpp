@@ -156,9 +156,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
     Links.Draw(InkBatch);
     InkBatch.Render();
     // Left: real capacity. No reserve is implied by owning the chest rig.
-    Type(TEXT("行动配装"),X,Y+112,180,31,Ivory,Heavy);
-    Type(FString::Printf(TEXT("%d / 9"),int(FMath::CountBits64(uint64(S.Wardrobe())))+int(S.Rank[FogStore::OtherPrimary]!=0)),X+L-78,Y+114,78,19,Ash,Dial,1);
-    Panel(X,Y+140,L,1,Rule);
+    const bool Staging=!Run&&S.Rank[FogStore::Pack]>0&&!S.Borrowed();
     auto Stat=[&](int N,Icon Sign,const TCHAR* Name,const FString& Value)
     {
         const float B=Y+167+N*37;
@@ -172,15 +170,29 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
     const int Pockets=FogStore::RigCells(S.Rank[3]);
     const int Room=Run?(Player->bHasPack?Bag->Capacity:0):S.Rank[1]?FogStore::PackSize(S.Rank[1])+V->Ledger.Tier*3+
         V->Ledger.BonusSpace()+(V->Module==Fog::Carrier?5:0):0;
-    Stat(0,Icon::Weight,TEXT("穿戴重量"),FString::Printf(TEXT("%.1f kg"),Run?Player->WornMass():S.Load()));
-    Stat(1,Icon::Shield,TEXT("防弹衣耐久"),FString::Printf(TEXT("%d / %d"),S.Shell(FogStore::Vest),S.Rank[FogStore::Vest]*25));
-    Stat(2,Icon::Bag,TEXT("背包容量"),FString::Printf(TEXT("%d 格"),Room));
-    Stat(3,Icon::BoxLock,TEXT("保险空间"),FString::Printf(TEXT("%d 格"),FogStore::SafeCells(S.Rank[7])));
-    Stat(4,Icon::Bolt,TEXT("总弹量"),FString::Printf(TEXT("%d 发"),Rounds));
-    Panel(X,Y+345,L,1,Rule);
-    Type(S.Rank[3]?TEXT("胸挂快取"):TEXT("衣服口袋"),X,Y+371,163,18,Ivory,Heavy);
-    Type(FString::Printf(TEXT("%d / %d 格"),S.Used(),Pockets),X+L-90,Y+371,90,16,Ash,Body,1);
-    const float TopY=Y+393;
+    float Offset=0;
+    if(Staging)
+    {
+        StageGrid(PC,X,Y,L);
+        const int Cells=StagedBag.Capacity;
+        Offset=FMath::Max(0,(Cells+4)/5*36-165+(Cells<=30?25:0));
+    }
+    else
+    {
+        Type(TEXT("行动配装"),X,Y+112,180,31,Ivory,Heavy);
+        Type(FString::Printf(TEXT("%d / 9"),int(FMath::CountBits64(uint64(S.Wardrobe())))+int(S.Rank[FogStore::OtherPrimary]!=0)),X+L-78,Y+114,78,19,Ash,Dial,1);
+        Panel(X,Y+140,L,1,Rule);
+        Stat(0,Icon::Weight,TEXT("穿戴重量"),FString::Printf(TEXT("%.1f kg"),Run?Player->WornMass():S.Load()));
+        Stat(1,Icon::Shield,TEXT("防弹衣耐久"),FString::Printf(TEXT("%d / %d"),S.Shell(FogStore::Vest),S.Rank[FogStore::Vest]*25));
+        Stat(2,Icon::Bag,TEXT("背包容量"),FString::Printf(TEXT("%d 格"),Room));
+        Stat(3,Icon::BoxLock,TEXT("保险空间"),FString::Printf(TEXT("%d 格"),FogStore::SafeCells(S.Rank[7])));
+        if(!Run&&!S.Rank[1])Type(TEXT("穿上背包后可拖入物品"),X,Y+315,L,15,Warm);
+        else Stat(4,Icon::Bolt,TEXT("总弹量"),FString::Printf(TEXT("%d 发"),Rounds));
+    }
+    Panel(X,Y+345+Offset,L,1,Rule);
+    Type(S.Rank[3]?TEXT("胸挂快取"):TEXT("衣服口袋"),X,Y+371+Offset,134,18,Ivory,Heavy);
+    Type(FString::Printf(TEXT("%d / %d 格"),S.Used(),Pockets),X+L-90,Y+371+Offset,90,16,Ash,Body,1);
+    const float TopY=Y+393+Offset;
     if(!Run&&S.Borrowed())Type(TEXT("借用 6 发    /    撤离后归还"),X+7,TopY+27,241,15,Warm);
     else DrawPockets(PC,S,X,TopY,Run?L:240.f,Run?55.f:72.f);
     if(Run)
@@ -212,6 +224,23 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
             Type(FString::Printf(TEXT("%.1f / %.0f kg"),Bag->Kg(),Bag->MaxKg),X+95,Y+709,157,17,Paper,Body,1);
             Meter(X,Y+732,L,3,Bag->Kg()/FMath::Max(1.f,Bag->MaxKg),Mint);
         }
+    }
+    else if(Staging)
+    {
+        const float A=TopY+80;
+        const bool Pick=S.Packed.IsValidIndex(PC->BagPick);
+        Box(X,A,109,31,TEXT("G  弹匣"),EKeys::G);
+        Box(X+115,A,109,31,TEXT("T  弹药"),EKeys::T);
+        Box(X,A+36,109,31,Pick?TEXT("Del  卸回"):TEXT("Del  取下"),EKeys::Delete);
+        Box(X+115,A+36,109,31,TEXT("O  补满"),EKeys::O);
+        if(Offset<120)
+        {
+            const bool Warn=S.Rank[0]&&(!Magazine||!Rounds);
+            Type(Warn?TEXT("缺弹匣或弹药"):TEXT("穿戴与背包"),X,A+89,126,15,Warn?Warm:Ash);
+            Type(FString::Printf(TEXT("%.1f kg"),S.Load()),X+126,A+89,98,16,Paper,Body,1);
+        }
+        Box(X,Y+704,109,35,TEXT("X  一键配装"),EKeys::X);
+        Box(X+115,Y+704,109,35,TEXT("N  全卸"),EKeys::N);
     }
     else
     {

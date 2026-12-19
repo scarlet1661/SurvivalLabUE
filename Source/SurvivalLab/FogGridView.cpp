@@ -40,6 +40,23 @@ bool ARidgeHUD::BeginDrag(ARidgeController* PC,FVector2D Point)
 {
     if(PC->Page!=BoardPage)return false;
     GrabCell=FIntPoint::ZeroValue;
+    if(PC->AtFittingDesk()&&StagedSide>0)
+    {
+        const int Hit=StagedCell(Point);
+        const int Pick=StagedBag.At(Hit);
+        if(StagedBag.Tiles.IsValidIndex(Pick))
+        {
+            auto* V=PC->Voyage();
+            if(!V||V->Suspended()||V->DeskPack.Goal||StagedBag.Tiles!=V->Selected.Packed)return true;
+            const auto T=StagedBag.Tiles[Pick];
+            PC->FocusFitting(false);PC->PickRow(FogStore::Pack);PC->BagPick=Pick;
+            LastRifleClick=-10.;
+            DragPacked=Pick;DragKind=T.Kind;DragSpec=T.State;bTurnTile=T.bTurned;
+            GrabCell={Hit%StagedBag.Width-T.Cell%StagedBag.Width,Hit/StagedBag.Width-T.Cell/StagedBag.Width};
+            if(auto* Ch=PC->Runner())Ch->ItemCue(T.Kind);
+            return true;
+        }
+    }
     if(PC->Page==EFogPage::Transfer)
     {
         const int Hit=SearchCellAt(Point);
@@ -225,7 +242,7 @@ void ARidgeHUD::ReleaseDrag(ARidgeController* PC,FVector2D Point)
     // A rejected move is still a drag, never the first click on a rifle.
     if(DragIndex>=0&&PC&&PC->AtFittingDesk()&&
         ((Point-LastRiflePoint).SizeSquared()>16.||bTurnTile!=LastRifle.bTurned))LastRifleClick=-10.;
-    if(PackDrag(PC,Point,false)){CancelDrag();return;}
+    if(StageDrag(PC,Point,false)||PackDrag(PC,Point,false)){CancelDrag();return;}
     if(PC&&PC->Page==EFogPage::Transfer&&ReleaseSearch(PC,Point)){CancelDrag();return;}
     const int Item=DragIndex,Quick=DragQuick,Wear=DragWear,SourceKind=DragKind;
     const FFogSpec SourceSpec=DragSpec;
@@ -490,7 +507,8 @@ void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float
     }
     int Hot=-1;
     const bool Search=&Grid==&SearchBoard;
-    if(Interactive||Search||(SafeSide>0 && &Grid==&SafeBoard))
+    const bool Staged=&Grid==&StagedBag;
+    if(Interactive||Search||Staged||(SafeSide>0 && &Grid==&SafeBoard))
     {
         const auto Rel=(CursorPos-FVector2D(X,Y))/Side;
         if(Rel.X>=0&&Rel.X<Grid.Width&&Rel.Y>=0&&Rel.Y<Rows)
@@ -498,7 +516,7 @@ void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float
     }
     for(int I=0;I<Grid.Tiles.Num();++I)
     {
-        if((Interactive&&I==DragIndex)||(Search&&I==DragSearch))continue;
+        if((Interactive&&I==DragIndex)||(Search&&I==DragSearch)||(Staged&&I==DragPacked))continue;
         if(Interactive&&PC->AtFittingDesk()&&PC->Voyage()->DeskPack.Goal)
         {
             const auto Temp=PC->Voyage()->DeskTile(Grid.Tiles[I],true);
@@ -521,11 +539,11 @@ void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float
         }
     }
     if(PC->Page==EFogPage::Transfer)return;
-    if(Interactive&&(Grid.Tiles.IsValidIndex(DragIndex)||DragQuick!=INDEX_NONE||DragWear!=INDEX_NONE))
+    if(Interactive&&(Grid.Tiles.IsValidIndex(DragIndex)||DragQuick!=INDEX_NONE||DragWear!=INDEX_NONE||DragPacked!=INDEX_NONE))
     {
         if(DragIndex>=0&&PC->AtFittingDesk()&&CursorPos.X>=0&&(CursorPos-LastRiflePoint).SizeSquared()>16.)
             LastRifleClick=-10.;
-        if(OverQuick(CursorPos)||PackDrag(PC,CursorPos,true))return;
+        if(StageDrag(PC,CursorPos,true)||OverQuick(CursorPos)||PackDrag(PC,CursorPos,true))return;
         FFogTile T(DragIndex==INDEX_NONE?DragKind:Grid.Tiles[DragIndex].Kind,DropAt(CursorPos),bTurnTile,
             DragIndex==INDEX_NONE?DragSpec:Grid.Tiles[DragIndex].State);
         const auto Dim=FogStore::Shape(T.Kind,T.bTurned);

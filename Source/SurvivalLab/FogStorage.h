@@ -388,6 +388,10 @@ struct FFogEquipment
     int32 Shell(int32 I)const{return Rank[I]>0?FogStore::Endurance(FogStore::Kind(I,Rank[I]))-Details[I].Wear:0;}
     int32 ViewStyle()const{return Details[FogStore::Primary].Sight;}
     int32 RifleStyle()const{return Details[FogStore::Primary].Mod;}
+    // Only used between sorties. The live runner takes ownership on spawn.
+    TArray<FFogTile> Packed;
+    float PackedKg()const;
+    bool CanPack(const struct FFogLedger& Ledger)const;
     TArray<int32> Pouches;
     // Parallel anchors preserve gaps and distinguish two identical objects.
     // The bottom row exists only under a deep pocket. Never rotate across seams.
@@ -399,7 +403,7 @@ struct FFogEquipment
     bool PutPocket(int32 K,int32 Cell=INDEX_NONE,int64 Layers=0);
     void RemovePocket(int32 Index);
     int32 ShiftPocket(int32 From,int32 Cell);
-    bool Empty()const{for(int32 N:Rank)if(N)return false;return Pouches.IsEmpty();}
+    bool Empty()const{for(int32 N:Rank)if(N)return false;return Pouches.IsEmpty()&&Packed.IsEmpty();}
     int32 Used()const{int32 N=0;for(int32 K:Pouches)N+=FogStore::Area(K);return N;}
     int32 Wardrobe()const{int32 Bits=0;for(int I=0;I<FogStore::Slots;++I)if(Rank[I])Bits|=1<<I;return Bits;}
     int32 Appearance()const

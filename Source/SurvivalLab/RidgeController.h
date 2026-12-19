@@ -19,7 +19,7 @@ enum class EFogItemPlace : uint8 { None, Pack, Pocket, Outfit, Vault, Cache, Loc
 enum class EFogItemOp : uint8
 {
     Inspect, Strip, Reload, Equip, First, Second, Take, MoveQuick, Stow, Use, Ready, Protect, Unprotect,
-    Switch, Service, Return, Discard, DiscardPack, Back, Recipe, Split, Unseat
+    Switch, Service, Return, Discard, DiscardPack, Back, Recipe, Split, Unseat, ToPack
 };
 struct FFogItemLine
 {
@@ -168,6 +168,7 @@ public:
     bool QuickKey(FKey K);
     void SyncFitting();
     void StoresBench();
+    void StagingBench();
     void RifleBenchCheck();
     bool CheckSpoils();
     void InspectBench();
@@ -423,6 +424,7 @@ public:
     bool OpenItemMenu(ARidgeController* PC,FVector2D Point);
     bool OpenLockerMenu(ARidgeController* PC,FVector2D Point);
     void ChooseItemAction(ARidgeController* PC,int32 Row);
+    bool ItemShortcut(ARidgeController* PC,FVector2D Point);
     void PackingBar(const struct FFogPacking& Work,float Progress,float X,float Y,float W,float H);
     int32 AmmoTrack(int32 Shell,const FFogSpec& Spec,float X,float Y,float W,float H,bool Inspect=false);
     void MagazineCard(int K,const FFogSpec& Spec,const FString& Parent,float X,float Y,bool Turned);
@@ -436,6 +438,13 @@ public:
     FVector2D BoardAt=FVector2D::ZeroVector;
     float CellSide=0;
     FFogGrid Board{1,0};
+    FFogGrid StagedBag{1,0};
+    FVector2D StagedAt=FVector2D::ZeroVector;
+    float StagedSide=0;
+    int32 DragPacked=INDEX_NONE;
+    int32 StagedCell(FVector2D Point)const;
+    bool StageDrag(ARidgeController* PC,FVector2D Point,bool Preview);
+    void StageGrid(ARidgeController* PC,float X,float Y,float Span);
     EFogPage BoardPage{};
     FFogGrid SearchBoard{1,0};
     TArray<FFogTile> SearchItems;
@@ -477,13 +486,13 @@ public:
     FFogGrid SafeBoard{1,0};
     int32 SafeCellAt(FVector2D Point)const;
     FFogTile SafeDrop(int32 Kind,int32 Hovered)const;
-    bool Dragging()const{return DragSearch!=INDEX_NONE||DragIndex!=INDEX_NONE||DragQuick!=INDEX_NONE||DragWear!=INDEX_NONE;}
+    bool Dragging()const{return DragSearch!=INDEX_NONE||DragIndex!=INDEX_NONE||DragQuick!=INDEX_NONE||DragWear!=INDEX_NONE||DragPacked!=INDEX_NONE;}
     FIntPoint GrabCell=FIntPoint::ZeroValue;
     bool bTurnTile=false;
     bool BeginDrag(ARidgeController* PC,FVector2D Point);
     bool PackDrag(ARidgeController* PC,FVector2D Point,bool Preview);
     void ReleaseDrag(ARidgeController* PC,FVector2D Point);
-    void CancelDrag(){bRoundGrab=false;DragSearch=DragIndex=DragQuick=DragWear=DragKind=INDEX_NONE;DragSpec={};}
+    void CancelDrag(){bRoundGrab=false;DragPacked=DragSearch=DragIndex=DragQuick=DragWear=DragKind=INDEX_NONE;DragSpec={};}
     int32 DropAt(FVector2D Point)const;
     int32 WearSlotAt(FVector2D Point,int32 Kind)const;
     bool AtWearSlot(FVector2D Point,int32 Kind)const{return WearSlotAt(Point,Kind)!=INDEX_NONE;}

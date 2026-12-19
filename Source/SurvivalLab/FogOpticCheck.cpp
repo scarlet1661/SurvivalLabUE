@@ -70,7 +70,7 @@ void ARidgeController::VisorBench()
     auto Receipt=[&]()
     {
         const auto Spec=L.PreferredPiece(Tool);
-        return L.Placed()&&L.SaveFormat()==12&&L.Expeditions==1&&L.Returns==1&&L.Count(Tool)==1&&
+        return L.Placed()&&L.SaveFormat()==13&&L.Expeditions==1&&L.Returns==1&&L.Count(Tool)==1&&
             Spec.Mod==1&&Spec.Sight==2&&L.Count(Window)==2&&L.Count(Far)==1&&
             L.Count(SpareTool)==1&&L.HasPiece(SpareTool,SpareSpec)&&L.Count(RifleFull)==2&&L.Count(Rifle(0,29))==1;
     };
@@ -97,7 +97,7 @@ void ARidgeController::VisorBench()
                     V->Commit(Next)&&L.Revision==Before+1&&L.Count(RifleFull)==1&&L.Placed(),
                     TEXT("migration adds exactly one mixed 30 magazine without replacing old gear")))return;
             }
-            else if(!OK(File->Format==12&&File->Stamp==L.Key()&&L.Count(RifleFull)==1&&
+            else if(!OK(File->Format==13&&File->Stamp==L.Key()&&L.Count(RifleFull)==1&&
                 L.HasStored(RifleFull,FFogSpec::Magazine(PrimaryOrder))&&L.Wearing.Pockets==Fit.PocketGrid().Tiles,
                 TEXT("cold reopen finds old partials plus the new full order and valid digest")))return;
             EndBench();return;

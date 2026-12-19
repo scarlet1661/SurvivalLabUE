@@ -18,6 +18,7 @@ TArray<int32> FFogLedger::Contents()const
     TArray<int32> All=Stock;All.Append(Modules);All.Append(Equipment);All.Append(Parts);All.Append(Supplies);
     for(const auto& Item:Wearing.Gear)if(All.IsValidIndex(Item.Kind))--All[Item.Kind];
     for(const auto& Item:Wearing.Pockets)if(All.IsValidIndex(Item.Kind))--All[Item.Kind];
+    for(const auto& Item:Wearing.Packed)if(All.IsValidIndex(Item.Kind))--All[Item.Kind];
     for(const int K:{Wearing.Hand,Wearing.Back})if(All.IsValidIndex(K))--All[K];
     return All;
 }
@@ -180,6 +181,7 @@ bool UFogVoyage::ChooseSet()
     const int Limit=RigCells(Chosen.Rank[Rig]);
     TArray<FFogTile> Available=Ledger.Shelves;
     Available.Append(Ledger.Wearing.Pockets);
+    Available.Append(Ledger.Wearing.Packed);
     if(IsMag(Ledger.Wearing.Hand))Available.Emplace(Ledger.Wearing.Hand,INDEX_NONE,false,FFogSpec::Magazine(Ledger.Wearing.HandLayers));
     if(IsMag(Ledger.Wearing.Back))Available.Emplace(Ledger.Wearing.Back,INDEX_NONE,false,FFogSpec::Magazine(Ledger.Wearing.BackLayers));
     Available.Append(Ledger.WaitingDetails);
@@ -212,7 +214,8 @@ bool UFogVoyage::FitReady()const
     using namespace FogStore;
     if(Selected.Borrowed())
     {
-        if(!CanBorrow()||Selected.Rank[Primary]!=-1||Selected.Rank[Pack]!=-1||!Selected.Pouches.IsEmpty()||Kit||Module>=0)return false;
+        if(!CanBorrow()||Selected.Rank[Primary]!=-1||Selected.Rank[Pack]!=-1||!Selected.Pouches.IsEmpty()||
+            !Selected.Packed.IsEmpty()||Kit||Module>=0)return false;
         for(int I=2;I<WearSlots;++I)if(Selected.Rank[I])return false;
         return true;
     }

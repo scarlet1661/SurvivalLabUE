@@ -26,6 +26,7 @@ namespace
             const auto& Fit=V->Selected;
             if(M.Place==EPlace::Locker)return HasTile(V->Ledger.Shelves,M)&&V->LockerItems().Contains(M.Tile);
             if(M.Place==EPlace::Pocket)return HasTile(Fit.PocketGrid().Tiles,M);
+            if(M.Place==EPlace::Pack)return HasTile(Fit.Packed,M);
             return M.Place==EPlace::Outfit&&FMath::IsWithin(M.Index,0,FogStore::WearSlots)&&
                 Fit.Rank[M.Index]>0&&FogStore::Kind(M.Index,Fit.Rank[M.Index])==M.Tile.Kind&&Fit.Details[M.Index]==M.Tile.State;
         }
@@ -121,6 +122,35 @@ namespace
     }
 }
 
+bool ARidgeHUD::ItemShortcut(ARidgeController* PC,FVector2D Point)
+{
+    const bool GearKey=PC->IsInputKeyDown(EKeys::LeftAlt)||PC->IsInputKeyDown(EKeys::RightAlt);
+    const bool BagKey=PC->IsInputKeyDown(EKeys::LeftControl)||PC->IsInputKeyDown(EKeys::RightControl);
+    if(!GearKey&&!BagKey)return false;
+    if(GearKey&&BagKey)return true;
+    const bool Home=PC->AtFittingDesk();
+    if(Home)OpenLockerMenu(PC,Point);
+    else OpenItemMenu(PC,Point);
+    if(!ItemMenu.Open())return false;
+    const auto& Fit=Home?PC->Voyage()->Selected:PC->Fog()->Player().Worn;
+    const auto Preferred=Fit.Rank[Fit.PrimaryAt(0)]&&!Fit.Rank[Fit.PrimaryAt(1)]?EOp::Second:EOp::First;
+    const int Row=ItemMenu.Lines.IndexOfByPredicate([&](const auto& L)
+    {
+        if(!L.Enabled)return false;
+        if(GearKey)return L.Op==Preferred||L.Op==EOp::Equip;
+        if(Home)return L.Op==EOp::ToPack;
+        return L.Op==EOp::Take||L.Op==EOp::Stow||L.Op==EOp::Unprotect;
+    });
+    if(Row>=0)ChooseItemAction(PC,Row);
+    else
+    {
+        ItemMenu={};
+        const FString Message=GearKey?TEXT("该物品不能直接穿戴。"):TEXT("不能移入背包。");
+        if(Home)PC->Voyage()->Report=Message;else PC->Notice(Message);
+    }
+    return true;
+}
+
 bool ARidgeHUD::OpenLockerMenu(ARidgeController* PC,FVector2D Point)
 {
     using namespace FogStore;
@@ -138,6 +168,11 @@ bool ARidgeHUD::OpenLockerMenu(ARidgeController* PC,FVector2D Point)
         M.Tile=Board.Tiles[Pick];
         M.Index=V->Ledger.Shelves.IndexOfByKey(M.Tile);
         M.Place=EPlace::Locker;
+    }
+    const int InBag=StagedBag.At(StagedCell(Point));
+    if(!M.Open()&&BoardPage==PC->Page&&StagedBag.Tiles.IsValidIndex(InBag))
+    {
+        M.Index=InBag;M.Tile=StagedBag.Tiles[InBag];M.Place=EPlace::Pack;
     }
     if(!M.Open())for(const auto& Hit:Buttons)
     {
@@ -161,13 +196,16 @@ bool ARidgeHUD::OpenLockerMenu(ARidgeController* PC,FVector2D Point)
     if(!M.Open()||!ItemValid(*PC,M))return true;
     const int K=M.Tile.Kind;
     const bool Shelf=M.Place==EPlace::Locker,Ready=M.Place==EPlace::Pocket;
+    const bool Bag=M.Place==EPlace::Pack;
     PC->FocusFitting(Shelf);
+    PC->BagPick=Bag?M.Index:INDEX_NONE;
+    PC->ReservePick=Ready?M.Index:INDEX_NONE;
     auto Add=[&](EOp Op,EIcon Mark,const FString& Name,const FString& Tip=FString(),bool Valid=true)
     {M.Lines.Add({Op,Mark,Name,Tip,Valid});};
     Add(EOp::Inspect,EIcon::Eye,TEXT("查看详情"));
-    if(Shelf)
+    if(Shelf||Bag)
     {
-        PC->Choice=M.Index;
+        PC->Choice=Bag?Pack:M.Index;
         if(IsGear(K)&&SlotOf(K)==Primary)
         {
             for(int Card=0;Card<2;++Card)
@@ -181,23 +219,26 @@ bool ARidgeHUD::OpenLockerMenu(ARidgeController* PC,FVector2D Point)
         else if(IsGear(K))Add(EOp::Equip,EIcon::Kit,Fit.Rank[SlotOf(K)]?TEXT("替换穿戴"):TEXT("穿戴"));
         else if(K>=Device&&K<Gear)Add(EOp::Equip,EIcon::Kit,V->Module==K-Device?TEXT("卸下组件"):TEXT("装上组件"));
         if(PocketItem(K))Add(EOp::MoveQuick,EIcon::Grid,Fit.Rank[Rig]?TEXT("移入胸挂"):TEXT("放入口袋"));
-        if(K<Device||IsPart(K)||FogWorks::Recycle(K)>=0)Add(EOp::Recipe,EIcon::Bench,TEXT("制造与回收"));
+        if(Shelf&&K>=Gear)Add(EOp::ToPack,EIcon::Bag,TEXT("放入背包"),TEXT("Ctrl"));
+        if(Bag)Add(EOp::Stow,EIcon::Crate,TEXT("卸回储物柜"));
+        if(Shelf&&(K<Device||IsPart(K)||FogWorks::Recycle(K)>=0))Add(EOp::Recipe,EIcon::Bench,TEXT("制造与回收"));
     }
     else if(!Fit.Borrowed())
     {
         if(!Ready&&M.Index==OtherPrimary)Add(EOp::Switch,EIcon::Target,TEXT("切换至此武器"));
+        if(Ready)Add(EOp::ToPack,EIcon::Bag,TEXT("放入背包"),TEXT("Ctrl"));
         Add(EOp::Stow,EIcon::Crate,TEXT("卸回仓库"));
     }
     if(((Ready&&!Fit.Borrowed())||Shelf)&&IsMag(K))AddStrip(M);
     if(((Ready&&!Fit.Borrowed())||Shelf)&&IsBox(K))AddSplit(M);
-    if(IsGear(K)&&SlotOf(K)==Primary&&(Shelf||!Fit.Borrowed()))
+    if(!Bag&&IsGear(K)&&SlotOf(K)==Primary&&(Shelf||!Fit.Borrowed()))
     {
         Add(EOp::Service,EIcon::Bench,TEXT("枪械改装"));
         if((Shelf?M.Tile.State.Seated:Fit.Attached(M.Index))>=0)
             Add(EOp::Unseat,EIcon::Down,TEXT("卸下弹匣"),TEXT("放回仓库"));
     }
-    else if(IsPlate(K)||IsFitting(K)||IsLens(K)||(!Shelf&&IsGear(K)&&
-        (SlotOf(K)==Helmet||SlotOf(K)==Vest)&&!Fit.Borrowed()))
+    else if(!Bag&&(IsPlate(K)||IsFitting(K)||IsLens(K)||(!Shelf&&IsGear(K)&&
+        (SlotOf(K)==Helmet||SlotOf(K)==Vest)&&!Fit.Borrowed())))
         Add(EOp::Service,EIcon::Bench,IsPlate(K)?TEXT("选择插板位置"):TEXT("查看装配"));
     M.Expanded=FogStore::IsMag(M.Tile.Kind);
     M.At.X=FMath::Clamp(Point.X+12+M.Width>Width-10?Point.X-M.Width-12:Point.X+12,10.,double(Width-M.Width-10));
@@ -361,15 +402,19 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
             Changed=V->TransferRounds(&T,Pick.Place==EPlace::Pocket,false,INDEX_NONE,nullptr,false,0,true);break;
         case EOp::Strip:
             Changed=V->ChangeAmmo(T,Pick.Place==EPlace::Pocket,true);break;
+        case EOp::ToPack:
+            Changed=V->PackPiece(Index,INDEX_NONE,false,Pick.Place==EPlace::Pocket);
+            break;
         case EOp::MoveQuick:
             if(V->Selected.Borrowed())V->Report=TEXT("救济套装不可混入个人物品。");
+            else if(Pick.Place==EPlace::Pack)Changed=V->MovePacked(Index,INDEX_NONE,false,true);
             else Changed=V->AddSupply(K,Index);
             break;
         case EOp::Equip:case EOp::First:case EOp::Second:
             if(IsGear(K))
             {
                 const int Slot=Op==EOp::Equip?SlotOf(K):V->Selected.PrimaryAt(int(Op==EOp::Second));
-                Changed=V->Choose(Slot,GradeOf(K),Index);
+                Changed=Pick.Place==EPlace::Pack?V->WearPacked(Index,Slot):V->Choose(Slot,GradeOf(K),Index);
             }
             else if(K>=Device&&K<Gear)
             {
@@ -383,7 +428,12 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
             Next.FlipPrimaries();Changed=V->SetFit(Next);break;
         }
         case EOp::Stow:
-            if(Pick.Place==EPlace::Pocket)
+            if(Pick.Place==EPlace::Pack)
+            {
+                auto Next=V->Selected;Next.Packed.RemoveAt(Index);
+                Changed=V->SetFit(MoveTemp(Next));
+            }
+            else if(Pick.Place==EPlace::Pocket)
             {
                 auto Next=V->Selected;Next.RemovePocket(Index);
                 Changed=V->SetFit(Next);
@@ -418,7 +468,12 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
         }
         if(Changed)
         {
-            PC->ReservePick=INDEX_NONE;
+            PC->BagPick=PC->ReservePick=INDEX_NONE;
+            if(Op==EOp::ToPack)
+            {
+                PC->FocusFitting(false);PC->PickRow(Pack);
+                PC->BagPick=V->Selected.Packed.Num()-1;
+            }
             if(PC->Page==EFogPage::Warehouse)
             {
                 const auto* Match=V->Ledger.Shelves.FindByPredicate([&T](const auto& S){return S.Cell==T.Cell;});

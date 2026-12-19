@@ -379,6 +379,12 @@ void AFogRun::SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool Restore)
                 else Who.OtherMagazine=Reserve;
             }
         }
+        if(!Who.Id&&!Who.Worn.Packed.IsEmpty())
+        {
+            Who.Layout=MoveTemp(Who.Worn.Packed);
+            for(const auto& Item:Who.Layout)verify(Who.ChangeBagPiece(Item.Kind,1));
+            ApplyCargo(Who);
+        }
         if(Who.bHasPack)StockPack(Who);
         if(!Who.Id&&R().bExtraBox)
         {
@@ -433,10 +439,10 @@ void AFogRun::CarryLimit(const FFogRunner& Who,int32& Space,float& Kg)const
         Space=0;Kg=0;
         return;
     }
-    const int Tier=!Who.Id?Voyage->Ledger.Tier:Who.Id==R().Visitor?3:R().Level;
+    const int Tier=Who.Id==R().Visitor?3:R().Level;
     const int Rank=Who.Worn.Rank[FogStore::Pack];
-    Space=FogStore::PackSize(Rank)+Tier*3+(!Who.Id?Voyage->Ledger.BonusSpace():0)+(Who.Module==Fog::Carrier?5:0);
-    Kg=FogStore::LoadKg(Rank)+Tier*2+(Who.Module==Fog::Carrier?3:0);
+    Space=(Who.Id?FogStore::PackSize(Rank)+Tier*3:Voyage->Ledger.BagSpace(Rank))+(Who.Module==Fog::Carrier?5:0);
+    Kg=(Who.Id?FogStore::LoadKg(Rank)+Tier*2:Voyage->Ledger.BagKg(Rank))+(Who.Module==Fog::Carrier?3:0);
 }
 void AFogRun::UpdateCapacity(FFogRunner& Who)
 {
@@ -452,8 +458,34 @@ void AFogRun::StockPack(FFogRunner& Who)
     Who.bStockIssued=true;
     const int Kit=!Who.Id?R().Kit:Who.Id==R().Visitor?2:(Who.Id+R().Level)%3;
     auto* Carry=Who.Body->Pack();
-    Carry->Change(ERidgeItem::Canteen,1);
-    Carry->Change(ERidgeItem::Patch,(Kit==1?3:1)+(!Who.Id?Voyage->Ledger.SparePatch():0)+(Who.Module==Fog::Spare?1:0));
+    const int Patches=Who.Id?(Kit==1?3:1)+(Who.Module==Fog::Spare?1:0):Voyage->Ledger.IssuePatches(Kit,Who.Module);
+    // The player's chosen positions take priority. Issue only into cells
+    // that actually fit, keeping the remainder together at the entry.
+    TArray<int32> Excess;
+    auto Supply=[&](int K)
+    {
+        if((Who.Layout.IsEmpty()||FitsExtra(Who,K))&&Who.ChangeBagPiece(K,1))
+        {
+            if(!Who.Layout.IsEmpty())ApplyCargo(Who);
+        }
+        else if(!Who.Id)Excess.Add(K);
+    };
+    Supply(FogStore::Water);
+    for(int I=0;I<Patches;++I)Supply(FogStore::Patch);
+    if(Excess.Num())
+    {
+        auto& Drop=R().Caches.AddDefaulted_GetRef();
+        Drop.Position=Who.Body->FootPoint();Drop.Serial=R().NextSerial++;
+        Drop.bSearched=true;Drop.Opening=1;
+        for(int K:Excess)Drop.AddExtra(K,FFogSpec{});
+        if(PlaceDrop(Drop))Notify(0,TEXT("背包已满，额外补给在脚边。"));
+        else
+        {
+            R().Caches.Pop();
+            for(int K:Excess)Who.Unissued.Emplace(K,INDEX_NONE);
+            Notify(0,TEXT("无法放置额外补给，撤离时随物资回收。"));
+        }
+    }
     auto Issue=[&](int Wear)
     {
         auto& Jacket=Who.Worn.Details[FogStore::Vest];
@@ -492,7 +524,7 @@ void AFogRun::StockPack(FFogRunner& Who)
                 {
                     // No world placement and no nearby container at spawn.
                     // Keep the item in the field ledger for a successful return.
-                    Who.Unissued.Add(Condition);
+                    Who.Unissued.Emplace(K,INDEX_NONE,false,Condition);
                     Notify(0,TEXT("无法放置备用插板，撤离时随物资回收。"));
                 }
             }

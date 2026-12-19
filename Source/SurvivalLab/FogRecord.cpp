@@ -109,7 +109,7 @@ bool FFogLedger::Valid()const
     for(int32 N:Equipment)if(N<0||N>100000)return false;
     for(const int32 Qty:Stock)if(Qty<0||Qty>100000)return false;
     FFogEquipment SavedFit;
-    if(!Wearing.Restore(SavedFit))return false;
+    if(!Wearing.Restore(SavedFit,*this))return false;
     return !Contents().ContainsByPredicate([](int32 N){return N<0;});
 }
 FString FFogLedger::LegacyKey()const
@@ -177,10 +177,17 @@ FString UFogVoyage::SlotName(int32 Idx)const
 static UFogSave* ReadFogSlot(const FString& Path)
 {
     auto* Data=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(Path,0));
-    if(!Data||Data->Format<1||Data->Format>12)return nullptr;
+    if(!Data||Data->Format<1||Data->Format>13)return nullptr;
     auto& L=Data->Ledger;
     if(Data->Format<10&&!L.Listings.IsEmpty())return nullptr;
-    if(Data->Format==12)return Data->Stamp==L.Key()&&L.Placed()?Data:nullptr;
+    if(Data->Format==13)return Data->Stamp==L.Key()&&L.Placed()?Data:nullptr;
+    if(!L.Wearing.Packed.IsEmpty())return nullptr;
+    if(Data->Format==12)
+    {
+        if(Data->Stamp!=L.Key(12)||!L.Placed())return nullptr;
+        Data->Stamp=L.Key();
+        return Data;
+    }
     if(Data->Format==10||Data->Format==11)
     {
         using namespace FogStore;
@@ -453,6 +460,7 @@ bool UFogVoyage::Start()
             {Report=TEXT("选中的实物不在仓库中。");return false;}
         const auto Prepared=Selected.PocketGrid();
         for(const auto& T:Prepared.Tiles)if(!Next.Withdraw(T.Kind,T.State))return false;
+        for(const auto& T:Selected.Packed)if(!Next.Withdraw(T.Kind,T.State))return false;
         if(Selected.MainShell>=0&&!Next.Withdraw(Selected.MainShell,FFogSpec::Magazine(Selected.MainLayers)))return false;
         if(Selected.ReserveShell>=0&&!Next.Withdraw(Selected.ReserveShell,FFogSpec::Magazine(Selected.ReserveLayers)))return false;
         // The stamp is for one expedition. A cancelled plan cannot sell

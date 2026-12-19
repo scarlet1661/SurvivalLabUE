@@ -39,6 +39,7 @@ int32 FFogLoadout::Count(int32 K)const
     int32 N=int32(Hand==K)+int32(Back==K);
     for(const auto& T:Gear)N+=T.Kind==K;
     for(const auto& T:Pockets)N+=T.Kind==K;
+    for(const auto& T:Packed)N+=T.Kind==K;
     return N;
 }
 
@@ -58,10 +59,15 @@ FString FFogLoadout::Digest()const
     for(const auto& T:Gear)Add(T);
     Result+=TEXT("|quick");
     for(const auto& T:Pockets)Add(T);
+    if(!Packed.IsEmpty())
+    {
+        Result+=TEXT("|bag");
+        for(const auto& T:Packed)Add(T);
+    }
     return Result;
 }
 
-bool FFogLoadout::Restore(FFogEquipment& Out)const
+bool FFogLoadout::Restore(FFogEquipment& Out,const FFogLedger& Ledger)const
 {
     using namespace FogStore;
     if(Gear.Num()>WearSlots||Pockets.Num()>RigCells(3))return false;
@@ -94,6 +100,8 @@ bool FFogLoadout::Restore(FFogEquipment& Out)const
         Loaded.PocketCells.Add(T.Cell);
     }
     if(!Loaded.CanWearRig(Loaded.Rank[Rig])||Loaded.PocketGrid().Tiles!=Pockets)return false;
+    Loaded.Packed=Packed;
+    if(!Loaded.CanPack(Ledger))return false;
     Out=MoveTemp(Loaded);
     return true;
 }
@@ -102,6 +110,7 @@ int32 FFogEquipment::Assigned(int32 K)const
 {
     int32 Total=int32(MainShell==K)+int32(ReserveShell==K);
     for(const int Id:Pouches)Total+=Id==K;
+    for(const auto& T:Packed)Total+=T.Kind==K;
     return Total;
 }
 
@@ -112,6 +121,8 @@ void FFogLedger::Unwear()
     for(const auto& T:Wearing.Gear)if(!T.State.Plain())
         WaitingDetails.Emplace(T.Kind,INDEX_NONE,false,T.State);
     for(const auto& T:Wearing.Pockets)if(!T.State.Plain())
+        WaitingDetails.Emplace(T.Kind,INDEX_NONE,false,T.State);
+    for(const auto& T:Wearing.Packed)if(!T.State.Plain())
         WaitingDetails.Emplace(T.Kind,INDEX_NONE,false,T.State);
     if(Wearing.HandLayers)WaitingDetails.Emplace(Wearing.Hand,INDEX_NONE,false,FFogSpec::Magazine(Wearing.HandLayers));
     if(Wearing.BackLayers)WaitingDetails.Emplace(Wearing.Back,INDEX_NONE,false,FFogSpec::Magazine(Wearing.BackLayers));
@@ -135,8 +146,9 @@ bool FFogLedger::Dress(const FFogEquipment& Clothes)
     }
     if(!Clothes.CanWearRig(Clothes.Rank[Rig]))return false;
     NewWear.Pockets=Clothes.PocketGrid().Tiles;
+    NewWear.Packed=Clothes.Packed;
     FFogEquipment Check;
-    if(!NewWear.Restore(Check)||Check.Pouches!=Clothes.Pouches)return false;
+    if(!NewWear.Restore(Check,*this)||Check.Pouches!=Clothes.Pouches)return false;
 
     // Work on a copy so even an invalid duplicate or missing plate leaves the
     // entire previous set intact, including anchors and the two mounted mags.
@@ -144,10 +156,12 @@ bool FFogLedger::Dress(const FFogEquipment& Clothes)
     Trial.Unwear();
     for(const auto& T:NewWear.Gear)if(!Trial.Withdraw(T.Kind,T.State))return false;
     for(const auto& T:NewWear.Pockets)if(!Trial.Withdraw(T.Kind,T.State))return false;
+    for(const auto& T:NewWear.Packed)if(!Trial.Withdraw(T.Kind,T.State))return false;
     if(NewWear.Hand>=0&&!Trial.Withdraw(NewWear.Hand,FFogSpec::Magazine(NewWear.HandLayers)))return false;
     if(NewWear.Back>=0&&!Trial.Withdraw(NewWear.Back,FFogSpec::Magazine(NewWear.BackLayers)))return false;
     for(const auto& T:NewWear.Gear)++Trial.Units(T.Kind);
     for(int K:Clothes.Pouches)++Trial.Units(K);
+    for(const auto& T:NewWear.Packed)++Trial.Units(T.Kind);
     for(int K:{NewWear.Hand,NewWear.Back})if(K>=0)++Trial.Units(K);
     Trial.Wearing=MoveTemp(NewWear);
     *this=MoveTemp(Trial);
@@ -161,6 +175,13 @@ bool UFogVoyage::SetFit(FFogEquipment Next,int32 Preferred)
         !LockerItems().Contains(Ledger.Shelves[Preferred])))return false;
     // A new profile still has a reversible, unsaved first fitting. Once an
     // extraction has produced a carried outfit, manual changes persist too.
+    if(!Next.CanPack(Ledger))
+    {Report=TEXT("背包放不下当前物品，请先取出或整理。");return false;}
+    if(!Ledger.Returns&&!Next.Packed.IsEmpty())
+    {
+        auto Trial=Ledger;
+        if(!Trial.Dress(Next)){Report=TEXT("物品已在其他位置，请重新选择。");return false;}
+    }
     if(Ledger.Returns>0)
     {
         auto Candidate=Ledger;
@@ -197,7 +218,7 @@ bool UFogVoyage::SetFit(FFogEquipment Next,int32 Preferred)
 FFogEquipment FFogLedger::Outfit()const
 {
     FFogEquipment Fit;
-    verify(Wearing.Restore(Fit));
+    verify(Wearing.Restore(Fit,*this));
     return Fit;
 }
 
@@ -220,6 +241,7 @@ void UFogVoyage::RefreshClaims(int32 Preferred)
     for(int I=0;I<WearSlots;++I)
         if(Selected.Rank[I])Claim(Kind(I,Selected.Rank[I]),Selected.Details[I]);
     for(const auto& T:Selected.PocketGrid().Tiles)Claim(T.Kind,T.State);
+    for(const auto& T:Selected.Packed)Claim(T.Kind,T.State);
     Claim(Selected.MainShell,FFogSpec::Magazine(Selected.MainLayers));
     Claim(Selected.ReserveShell,FFogSpec::Magazine(Selected.ReserveLayers));
 }
@@ -232,16 +254,24 @@ TArray<FFogTile> UFogVoyage::LockerItems()const
     return Visible;
 }
 
-bool UFogVoyage::StowQuick(int32 Index,const FFogTile& Drop)
+bool UFogVoyage::StowQuick(int32 Index,const FFogTile& Drop,bool FromBag)
 {
     using namespace FogStore;
-    if(Suspended()||Selected.Borrowed()||!Selected.Pouches.IsValidIndex(Index)||
+    if(Suspended()||Selected.Borrowed())return false;
+    if(FromBag)
+    {
+        if(!Selected.Packed.IsValidIndex(Index)||Selected.Packed[Index].Kind!=Drop.Kind||
+            !(Selected.Packed[Index].State==Drop.State))return false;
+    }
+    else if(!Selected.Pouches.IsValidIndex(Index)||
         Selected.Pouches[Index]!=Drop.Kind||!(FFogSpec::Magazine(Selected.LayersAt(Index))==Drop.State))return false;
     const auto Visible=LockerItems();
     FFogGrid Screen(DepotWidth,Ledger.Capacity());
     if(!Screen.Restore(Visible)||!Screen.Place(Drop))
-    {Report=TEXT("放不下，物品仍在快取区。");return false;}
-    auto Fit=Selected;Fit.RemovePocket(Index);
+    {Report=TEXT("放不下，物品仍在原位。");return false;}
+    auto Fit=Selected;
+    if(FromBag)Fit.Packed.RemoveAt(Index);
+    else Fit.RemovePocket(Index);
     auto Next=Ledger;
     if(Ledger.Returns)
     {

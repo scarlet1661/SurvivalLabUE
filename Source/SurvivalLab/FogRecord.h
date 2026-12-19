@@ -107,15 +107,16 @@ struct FFogLoadout
     GENERATED_BODY()
     UPROPERTY(SaveGame) TArray<FFogTile> Gear;
     UPROPERTY(SaveGame) TArray<FFogTile> Pockets;
+    UPROPERTY(SaveGame) TArray<FFogTile> Packed;
     UPROPERTY(SaveGame) int32 Hand=-2;
     UPROPERTY(SaveGame) int32 Back=-2;
     UPROPERTY(SaveGame) int64 HandLayers=0;
     UPROPERTY(SaveGame) int64 BackLayers=0;
     UPROPERTY(SaveGame) bool bSecondActive=false;
     int32 Count(int32 K)const;
-    int32 Num()const{return Gear.Num()+Pockets.Num()+int32(Hand>=0)+int32(Back>=0);}
+    int32 Num()const{return Gear.Num()+Pockets.Num()+Packed.Num()+int32(Hand>=0)+int32(Back>=0);}
     FString Digest()const;
-    bool Restore(FFogEquipment& Out)const;
+    bool Restore(FFogEquipment& Out,const struct FFogLedger& Ledger)const;
     FFogTile* At(int32 Mount);
 };
 
@@ -161,7 +162,7 @@ struct FFogLedger
     bool LastPart(int32 K)const;
     FFogLedger(){Stock.Init(0,Fog::Slots);Completed.Init(0,Fog::Guilds);Modules.Init(0,Fog::Devices);Equipment.Init(0,FogStore::Parts-FogStore::Gear);Parts.Init(0,FogStore::Plates-FogStore::Parts);Supplies.Init(0,FogStore::Owned-FogStore::Plates);}
     int32 Standing()const;
-    int32 SaveFormat()const{return 12;}
+    int32 SaveFormat()const{return 13;}
     FString V5Key()const;
     bool HasPiece(int32 K,const FFogSpec& State)const;
     bool Withdraw(int32 K,const FFogSpec& State=FFogSpec{});
@@ -181,10 +182,13 @@ struct FFogLedger
     void Arrange(bool Sort=false);
     void GrantStock();
     int32 BonusSpace()const{return LineRuns>=1?2:0;}
+    int32 BagSpace(int32 Rank)const{return Rank?FogStore::PackSize(Rank)+Tier*3+BonusSpace():0;}
+    int32 BagKg(int32 Rank)const{return Rank?FogStore::LoadKg(Rank)+Tier*2:0;}
+    int32 IssuePatches(int32 Kit,int32 Module)const;
     int32 SparePatch()const{return LineRuns>=3?1:0;}
     FString OldKey()const;
     bool Valid()const;
-    FString Key(int32 Version=12)const;
+    FString Key(int32 Version=13)const;
     int32 Value()const;
     int32 Quantity()const;
 };
@@ -395,7 +399,7 @@ struct FFogRunner
     int32 BagPieces(int32 K)const;
     bool ChangeBagPiece(int32 K,int32 Amount);
     TArray<FFogTile> Layout,Vault;
-    TArray<FFogSpec> Unissued;
+    TArray<FFogTile> Unissued;
     bool bMagazine=false,bLoanMagazine=false;
     int32 OtherMagazine=INDEX_NONE;
     int64 LoadedLayers=0,OtherLayers=0;
@@ -603,7 +607,10 @@ public:
     bool AdvanceDeskPack(float Delta,bool Stop=false);
     FFogTile DeskTile(FFogTile Tile,bool Shelf)const;
     bool ShiftStock(const FFogTile& Before,const FFogTile& After);
-    bool StowQuick(int32 Index,const FFogTile& Drop);
+    bool StowQuick(int32 Index,const FFogTile& Drop,bool FromBag=false);
+    bool PackPiece(int32 Row,int32 Cell=INDEX_NONE,bool Turned=false,bool FromPocket=false);
+    bool MovePacked(int32 Index,int32 Cell,bool Turned,bool ToPocket=false);
+    bool WearPacked(int32 Index,int32 Mount);
     bool ChooseSet();
     bool Buy(int32 K);
     bool Forge(int32 Slot,int32 To);

@@ -1,0 +1,211 @@
+#include "RidgeController.h"
+#include "FogRun.h"
+#include "FogPointerCheck.h"
+#include "RidgeCharacter.h"
+#include "RidgeSession.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/SecureHash.h"
+
+#if !UE_BUILD_SHIPPING
+void ARidgeController::StagingBench()
+{
+    using namespace FogStore;
+    using namespace FogProbe;
+    auto* V=Voyage();
+    auto& L=V->Ledger;
+    auto& Q=V->Selected;
+    auto* H=Cast<ARidgeHUD>(GetHUD());
+    if(!H)return;
+    const bool Reopen=FParse::Param(FCommandLine::Get(),TEXT("RidgeStagingRead"));
+    auto Test=[&](bool OK,const TCHAR* What)
+    {
+        Require(OK,What);
+        if(!OK)
+        {
+            UE_LOG(LogTemp,Error,TEXT("STAGE_STOP phase=%d stage=%d page=%d row=%d bag=%d pocket=%d revision=%d report=%s"),
+                V->Phase,Stage,int(Page),Choice,Q.Packed.Num(),Q.Pouches.Num(),L.Revision,*V->Report);
+            EndBench();
+        }
+        return OK;
+    };
+    const int K=Supply(2,4),Daypack=Kind(Pack,1);
+    const FFogSpec A=FFogSpec::Magazine(6),B=FFogSpec::Magazine(3);
+    const FFogTile Mixed(K,7,false,A);
+    auto Kept=[&]()
+    {
+        return Q.Packed.Num()==2&&Q.Packed.Contains(Mixed)&&Q.Packed.Contains(FFogTile(CareBrace,0))&&
+            L.Wearing.Packed==Q.Packed&&L.Count(K)==2&&FindPiece(L.Shelves,K,A)<0&&FindPiece(L.Shelves,K,B)>=0&&
+            Q.Pouches.IsEmpty()&&Q.Rank[Pack]==1&&L.Placed()&&V->FitReady();
+    };
+    auto Physical=[&](FVector2D P){return P*H->Scale+FVector2D(H->Left,H->Top);};
+    auto At=[&](const FFogGrid& G,FVector2D TopLeft,double D,int Cell)
+    {
+        return Physical(TopLeft+FVector2D(Cell%G.Width+.5,Cell/G.Width+.5)*D);
+    };
+    auto Shelf=[&](int Id,const FFogSpec& State=FFogSpec{},int Add=0)
+    {
+        const int I=FindPiece(H->Board.Tiles,Id,State);
+        return I<0?FVector2D(-1,-1):At(H->Board,H->BoardAt,H->CellSide,H->Board.Tiles[I].Cell+Add);
+    };
+    auto Staged=[&](int Cell){return At(H->StagedBag,H->StagedAt,H->StagedSide,Cell);};
+    auto Click=[&](FVector2D P,FKey Button=EKeys::LeftMouseButton)
+    {
+        return Test(P.X>=0&&ProbePointer(GetWorld(),P,EProbe::Down,P,Button)&&
+            ProbePointer(GetWorld(),P,EProbe::Up,P,Button),TEXT("staging mouse click from rendered controls"));
+    };
+    auto Drag=[&](FVector2D From,FVector2D To)
+    {
+        return Test(From.X>=0&&To.X>=0&&ProbePointer(GetWorld(),From,EProbe::Down,From)&&
+            ProbePointer(GetWorld(),To,EProbe::Move,From)&&ProbePointer(GetWorld(),To,EProbe::Up,To),
+            TEXT("staging mouse drag and release from rendered controls"));
+    };
+    if(Stage==0&&!Test(V->SlotName(0).StartsWith(TEXT("Test_Fog_Staging_"))&&!V->bWriteBlocked,
+        TEXT("only isolated staging proof slots are accessible")))return;
+    if(InFog())
+    {
+        auto* Field=Fog();
+        if(!Field||!Field->bReady||Field->R().Runners.IsEmpty())return;
+        auto& W=Field->Player();
+        if(Stage==0)
+        {
+            if(!Test(Reopen&&V->Phase==1&&W.Worn.Packed.IsEmpty()&&W.Layout.Contains(Mixed)&&W.BagPieces(K)==1&&
+                W.BagPieces(CareBrace)==1&&W.Layout.Contains(FFogTile(CareBrace,0))&&L.Count(K)==1&&
+                FindPiece(L.Shelves,K,B)>=0&&!L.Count(CareBrace)&&L.Revision==V->Expected+1&&!V->Start(),
+                TEXT("one copied order, brace and positions survive real departure, no second charge")))return;
+            if(!Test(W.BagPieces(CareGauze)==16&&W.Layout.Num()==18&&W.Body->Pack()->Occupied()==20&&
+                !W.BagPieces(Water)&&!W.BagPieces(Patch),TEXT("no issued supplies overwrite the full staged grid")))return;
+            int N=0;
+            for(const auto& Cache:Field->R().Caches)
+                if(Cache.bSearched&&Cache.Serial>=Fog::FirstDrop&&Cache.Extras.Contains(Water)&&Cache.Extras.Contains(Patch))++N;
+            if(!Test(N==1,TEXT("one sealed supply bundle at entry when all bag cells are full")))return;
+            BenchTaps.Add(EKeys::Tab);Advance();return;
+        }
+        if(Stage==1)
+        {
+            if(!Test(Page==EFogPage::Inventory&&H->Board.Tiles==W.Layout,TEXT("live bag matches selected equipment")))return;
+            TakeFrame(TEXT("staging-deployed"));Advance();return;
+        }
+        if(Stage==2)
+        {
+            Inject(EKeys::LeftControl,true);Advance();return;
+        }
+        if(Stage==3)
+        {
+            if(Click(Shelf(K,A)))Advance();
+            return;
+        }
+        if(Stage==4)
+        {
+            Inject(EKeys::LeftControl,false);
+            if(!Test(W.Layout.Contains(Mixed)&&W.BagPieces(K)==1&&W.Worn.Pouches.IsEmpty(),
+                TEXT("Ctrl on already packed item cannot use or throw it")))return;
+            Require(true,TEXT("staged bag verified after process restart and deployment"));
+            EndBench();return;
+        }
+        return;
+    }
+    if(Reopen)
+    {
+        if(!Test(Stage==0&&V->Phase==0&&V->Slot>=0&&Kept(),TEXT("real writable ledger reopens packed bag unchanged")))return;
+        auto* File=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(V->Slot),0));
+        if(!Test(File&&File->Format==13&&File->Stamp==L.Key()&&File->Ledger.Wearing.Packed==Q.Packed,
+            TEXT("version 13 stamp covers packed instances")))return;
+        for(int I=0;I<16;++I)if(!Test(V->PackPiece(FindPiece(L.Shelves,CareGauze,{})),TEXT("fill the remaining cells")))return;
+        if(!Test(!V->PackPiece(FindPiece(L.Shelves,K,B))&&Q.Packed.Num()==18&&L.Placed(),
+            TEXT("packed grid has no virtual extra cells")))return;
+        V->Expected=L.Revision;V->Phase=1;BenchTaps.Add(EKeys::Enter);Advance();return;
+    }
+    switch(Stage)
+    {
+    case 0:
+    {
+        if(!Test(V->Slot<0&&L.Total()==10&&!V->bPractice&&L.Revision==0,TEXT("fresh reversible fitting")))return;
+        const auto Original=L.Key();
+        const int Rifle=FindPiece(L.Shelves,RifleFull,{});
+        if(!Test(!V->PackPiece(Rifle)&&V->Choose(Pack,1)&&V->PackPiece(Rifle,4)&&
+            !V->PackPiece(Rifle,1)&&!V->Choose(Pack,0)&&!V->MovePacked(0,19,false)&&
+            V->LockerItems().Num()==8&&V->FitReady()&&V->SetFit({})&&V->LockerItems()==L.Shelves&&
+            L.Key()==Original&&V->Slot<0,TEXT("first try-on, exact reservation, occupied and edge rejection, undo without writing")))return;
+        auto* Prev=NewObject<UFogSave>();
+        Prev->Format=12;Prev->Ledger=L;
+        auto& Old=Prev->Ledger;
+        Old.Expeditions=Old.Returns=1;Old.Revision=5;
+        if(!Test(Old.Deposit(K,A)&&Old.Deposit(K,B)&&Old.Deposit(CareBrace),TEXT("two mixed magazines of the same kind")))return;
+        for(int I=0;I<16;++I)if(!Old.Deposit(CareGauze)){Test(false,TEXT("supply fixture"));return;}
+        Old.Arrange();Prev->Stamp=Old.Key(12);
+        if(!Test(Old.Placed()&&!Old.Waiting()&&UGameplayStatics::SaveGameToSlot(Prev,V->SlotName(0),0),
+            TEXT("isolated previous-format ledger stored")))return;
+        V->bLoaded=false;V->Load();
+        if(!Test(V->Slot==0&&Q.Empty()&&L.Placed()&&L.Revision==5&&L.Key(12)==Prev->Stamp,TEXT("reopen version 12 before any transaction")))return;
+        BenchTaps.Add(EKeys::Tab);Advance();break;
+    }
+    case 1:
+        if(!Test(Page==EFogPage::Warehouse&&H->CellSide>0,TEXT("preparation desk visible")))return;
+        if(Click(Shelf(Daypack)))Advance();break;
+    case 2:
+        if(!Test(Q.Empty()&&L.Revision==5&&Choice==FindPiece(L.Shelves,Daypack,{}),
+            TEXT("plain left click selects without moving")))return;
+        Inject(EKeys::LeftAlt,true);Advance();break;
+    case 3:
+        if(Click(Shelf(Daypack)))Advance();break;
+    case 4:
+    {
+        Inject(EKeys::LeftAlt,false);
+        if(!Test(Q.Rank[Pack]==1&&L.Revision==6&&H->StagedSide==H->CellSide&&H->StagedBag.Capacity==20&&
+            !H->Dragging()&&!H->ItemMenu.Open(),TEXT("Alt equips daypack with full-size 1 by 1 cells")))return;
+        TArray<uint8> Prev,Copy;
+        if(!Test(UGameplayStatics::LoadDataFromSlot(Prev,V->SlotName(0),0),TEXT("old staging slot still present")))return;
+        FMD5 Hash;uint8 Digest[16];
+        Hash.Update(Prev.GetData(),Prev.Num());Hash.Final(Digest);
+        if(!Test(UGameplayStatics::LoadDataFromSlot(Copy,V->SlotName(0)+TEXT("_Before1740_")+BytesToHex(Digest,16),0)&&
+            Prev==Copy,TEXT("legacy backup remains byte-identical before rotating slots")))return;
+        if(Drag(Shelf(K,A,10),Staged(12)))Advance();break;
+    }
+    case 5:
+        if(!Test(Q.Packed.Num()==1&&Q.Packed[0]==Mixed&&L.Wearing.Packed==Q.Packed&&L.Count(K)==2&&
+            FindPiece(L.Shelves,K,A)<0&&FindPiece(L.Shelves,K,B)>=0,TEXT("grab second cell, retain precise mixed order in backpack")))return;
+        if(Drag(Shelf(K,B),Staged(7)))Advance();break;
+    case 6:
+        if(!Test(Q.Packed.Num()==1&&Q.Packed[0]==Mixed&&L.Revision==7&&FindPiece(L.Shelves,K,B)>=0,
+            TEXT("overlap rejected without consuming duplicate")))return;
+        if(!Test(!H->PocketSites.IsEmpty(),TEXT("pocket drop point present")))return;
+        if(Drag(Staged(7),Physical(H->PocketSites[0]+FVector2D(12,12))))Advance();break;
+    case 7:
+        if(!Test(Q.Packed.IsEmpty()&&Q.Pouches.Num()==1&&Q.LayersAt(0)==A.Layers&&L.Count(K)==2,
+            TEXT("backpack to ready pocket moves rather than copies the magazine")))return;
+        if(Drag(Physical(H->PocketSites[0]+FVector2D(12,12)),Staged(7)))Advance();break;
+    case 8:
+        if(!Test(Q.Packed.Num()==1&&Q.Packed[0]==Mixed&&Q.Pouches.IsEmpty()&&L.Count(K)==2,
+            TEXT("ready pocket to bag preserves mixed ammunition")))return;
+        if(Drag(Staged(7),At(H->Board,H->BoardAt,H->CellSide,69)))Advance();break;
+    case 9:
+        if(!Test(Q.Packed.IsEmpty()&&L.Shelves.Contains(FFogTile(K,69,false,A))&&FindPiece(L.Shelves,K,B)>=0,
+            TEXT("return to exact shelf position without moving the other magazine")))return;
+        if(Drag(Shelf(K,A),Staged(7)))Advance();break;
+    case 10:
+        Inject(EKeys::LeftControl,true);Advance();break;
+    case 11:
+        if(Click(Shelf(CareBrace)))Advance();break;
+    case 12:
+    {
+        Inject(EKeys::LeftControl,false);
+        if(!Test(Kept(),TEXT("Ctrl takes the brace into the first fitting pair of cells")))return;
+        auto Broken=L;
+        Broken.Wearing.Packed[0].Cell=0;
+        if(!Test(!Broken.Placed()&&Broken.Key()!=L.Key(),TEXT("reject invalid overlap and cover changed positions in stamp")))return;
+        Broken=L;Broken.Wearing.Packed[0].State=B;
+        if(!Test(Broken.Key()!=L.Key(),TEXT("mixed order covered in stamp")))return;
+        TakeFrame(TEXT("staging-bag"));Advance();break;
+    }
+    case 13:
+        if(Click(Staged(12),EKeys::RightMouseButton))Advance();break;
+    case 14:
+        if(!Test(H->ItemMenu.Open()&&H->ItemMenu.Place==EFogItemPlace::Pack&&H->ItemMenu.Tile==Mixed,
+            TEXT("right-click inspects the exact staged item")))return;
+        TakeFrame(TEXT("staging-menu"));
+        if(!Test(!V->Choose(Pack,0)&&Kept(),TEXT("cannot detach nonempty pack")))return;
+        Require(Kept(),TEXT("staged bag verified with reversible fitting, v12 restore and v13 commit"));EndBench();break;
+    default:Test(false,TEXT("unexpected staging stage"));break;
+    }
+}
+#endif

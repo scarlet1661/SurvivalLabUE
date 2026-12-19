@@ -20,7 +20,7 @@ void ARidgeController::FocusFitting(bool Stock)
     if(!AtFittingDesk()||Page==Target)return;
     Page=Target;
     bInspectFit=bEditOther=false;
-    ReservePick=INDEX_NONE;
+    BagPick=ReservePick=INDEX_NONE;
     Choice=0;CompareTier=0;
     if(auto* HUD=Cast<ARidgeHUD>(GetHUD()))HUD->BoardPage=Page;
 }
@@ -228,6 +228,27 @@ bool ARidgeController::OutfitKey(FKey K)
     const bool Home=Page==EFogPage::Depot;
     const bool Here=Store||Plan||Shop||Work;
     if(!Home&&!Here&&Page!=EFogPage::Workshop&&Page!=EFogPage::Presets)return false;
+    if(Plan&&V->Selected.Packed.IsValidIndex(BagPick)&&(K==EKeys::Delete||K==EKeys::Enter))
+    {
+        const auto Item=V->Selected.Packed[BagPick];
+        bool Done=false;
+        if(K==EKeys::Delete)
+        {
+            auto Fit=V->Selected;Fit.Packed.RemoveAt(BagPick);
+            Done=V->SetFit(MoveTemp(Fit));
+            if(Done)V->Report=TEXT("已卸回储物柜。");
+        }
+        else if(IsGear(Item.Kind))
+        {
+            int Mount=SlotOf(Item.Kind);
+            if(Mount==Primary&&V->Selected.Rank[Primary]&&!V->Selected.Rank[OtherPrimary])Mount=OtherPrimary;
+            Done=V->WearPacked(BagPick,Mount);
+        }
+        else if(PocketItem(Item.Kind))Done=V->MovePacked(BagPick,INDEX_NONE,false,true);
+        else V->Report=TEXT("该物品不能直接穿戴。");
+        if(Done){BagPick=INDEX_NONE;SyncFitting();if(auto* Ch=Runner())Ch->ItemCue(Item.Kind,true);}
+        return true;
+    }
     if((Plan&&Choice==Primary&&K==EKeys::K)||(Work&&K==EKeys::Y))
     {
         OpenService(Kind(Primary,1));
