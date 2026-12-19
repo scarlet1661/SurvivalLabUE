@@ -113,7 +113,9 @@ function Set-FogDesktopLink {
 function Test-FogClient([string]$Trial,[string]$Case,[string]$Flags,[string]$Expected) {
     $testLog=Join-Path $Trial "$Case.log"
     $testLink=Join-Path $Trial "$Case.lnk"
-    $testArgs=(New-FogDesktopArgs $Trial)+" -game -RidgeFog $Flags -RidgeSlot=Cabin_$id -RidgeGrade=0 -RidgeProofGroup=Link"
+    # CabinRead reopens Cabin. Blade requires a fresh, empty inventory.
+    $slot=if($Case -eq 'Blade'){"Blade_$id"}else{"Cabin_$id"}
+    $testArgs=(New-FogDesktopArgs $Trial)+" -game -RidgeFog $Flags -RidgeSlot=$slot -RidgeGrade=0 -RidgeProofGroup=Link"
     $testArgs+=' -UseFixedTimeStep -FPS=60 -unattended -NoSplash -NoSound -NoLiveCoding -NoLogWindow -NoScreenMessages -NoSteam -NoPause -NoVSync -NoMovies -Multiprocess -RenderOffscreen -windowed -ResX=1280 -ResY=720 -ForceRes -ExecCmds="Slate.EnableSyntheticCursorMoves 0" -abslog="'+$testLog+'"'
     New-FogShortcut $testLink $testArgs
     $bootstrap=Start-Process -FilePath $testLink -WindowStyle Hidden -WorkingDirectory $windows -PassThru
@@ -122,6 +124,9 @@ function Test-FogClient([string]$Trial,[string]$Case,[string]$Flags,[string]$Exp
         Start-Sleep -Milliseconds 600
         if((Test-Path -LiteralPath $testLog) -and (Select-String -LiteralPath $testLog -Quiet -Pattern 'Log file closed|Fatal error')){break}
     }while([datetime]::UtcNow -lt $until)
+    # Wait even when a check failed so the owned trial can be cleaned up safely.
+    if($bootstrap -and !$bootstrap.WaitForExit(15000)){throw "Test bootstrap still running. See $testLog"}
+    if(!(Test-Path -LiteralPath $testLog)){throw "No client log for packaged $Case. Check $testLink"}
     $log=Get-Content -LiteralPath $testLog -Raw
     if($log -match 'Fatal error|Ensure condition failed|RIDGE_CHECK FAIL|LogTemp: Error:' -or
        $log -notmatch 'FOGLINE_ENGINE 5\.9\.\d+ ' -or $log -notmatch 'Log file closed' -or
@@ -129,7 +134,6 @@ function Test-FogClient([string]$Trial,[string]$Case,[string]$Flags,[string]$Exp
         throw "Packaged $Case failed. See $testLog"
     }
     $checks=[int]$Matches[1]
-    if($bootstrap -and !$bootstrap.WaitForExit(15000)){throw "Test bootstrap still running. See $testLog"}
     Write-Host "DESKTOP_TEST $Case checks=$checks"
     $checks
 }
