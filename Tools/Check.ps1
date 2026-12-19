@@ -31,6 +31,7 @@ param(
     [switch]$AidView,
     [switch]$HitView,
     [switch]$BerthView,
+    [switch]$DelayedDrop,
     [switch]$ImpactView,
     [switch]$TypeAudit,
     [switch]$FileCache,
@@ -51,6 +52,7 @@ if($ShoulderView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $Mo
 if($RampView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $ActionClip -or $ShoulderView)){throw 'RampView requires an isolated Motion render'}
 if($AidView -and ($Case -ne 'Hands' -or $NoFrames -or !$ProofGroup)){throw 'AidView requires an isolated Hands render'}
 if($HitView -and ($Case -ne 'Fallen' -or $NoFrames -or !$ProofGroup)){throw 'HitView requires an isolated Fallen render'}
+if($DelayedDrop -and ($Case -ne 'Visitor' -or $Rank -ne 0 -or $FixedRate -ne 30)){throw 'DelayedDrop replays the rank zero Visitor scenario at 30 Hz'}
 if($BerthView -and ($Case -ne 'Cabin' -or $NoFrames -or !$ProofGroup -or $Mix)){throw 'BerthView requires an isolated Cabin render'}
 if($ImpactView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $CycleView -or $BladeView -or $MotionClip -or $ActionClip -or $PackingView)){throw 'ImpactView requires an isolated Ammo render'}
 if($ActionClip -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip)){throw 'ActionClip requires a rendered Ammo pass and its own named proof group'}
@@ -265,6 +267,7 @@ try {
         if($AidView){$paramsList+='-RidgeAidView'}
         if($HitView){$paramsList+='-RidgeHitView'}
         if($BerthView){$paramsList+='-RidgeBerthView'}
+        if($DelayedDrop){$paramsList+='-RidgeDelayedDrop'}
         if($ImpactView){$paramsList+='-RidgeImpactView'}
         if($Fit){$paramsList+=@('-RidgeFit')}
         if($Appearance){

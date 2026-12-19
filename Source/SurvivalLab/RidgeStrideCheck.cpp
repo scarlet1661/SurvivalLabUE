@@ -437,6 +437,13 @@ void ARidgeController::StrideBench()
             const auto File=Folder/TEXT("stride.csv");
             IFileManager::Get().MakeDirectory(*FPaths::GetPath(File),true);
             Require(FFileHelper::SaveStringToFile(StrideData,*File,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM),TEXT("saved post-evaluation bone metrics"));
+#if WITH_EDITOR
+            if(Review)
+            {
+                const auto* Anim=Cast<USilverMotion>(Body->GetAnimInstance());
+                Require(Anim&&Anim->ReportSolveCost(),TEXT("sampled the operator body solve after warmup"));
+            }
+#endif
             EndBench();break;
         }
         default:break;

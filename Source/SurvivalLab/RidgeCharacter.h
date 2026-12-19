@@ -54,6 +54,9 @@ public:
     bool bDisplay06=false;
     // Game thread only. Post-physics inventory updates can already be one frame ahead.
     const FRidgePose& EvaluatedPose()const;
+#if WITH_EDITOR && !UE_BUILD_SHIPPING
+    bool ReportSolveCost()const;
+#endif
     virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;
     virtual void DestroyAnimInstanceProxy(FAnimInstanceProxy* Proxy) override;
 };

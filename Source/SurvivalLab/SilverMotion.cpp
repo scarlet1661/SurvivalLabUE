@@ -13,6 +13,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/World.h"
+#include "Misc/ScopeExit.h"
 
 namespace
 {
@@ -23,9 +24,9 @@ namespace
     // Solve directly on the measured lower mattress in cabin coordinates.
     // The upper bunk starts at 138 cm. Roll onto the supporting elbow before
     // the head crosses the rail, swing the boots clear of the ladder in turn.
-    template<class TBones,class TFind,class TPair>
+    template<class TBones,class TPair>
     void SolveBerth(const FRidgePose& Pose,const FReferenceSkeleton& Ref,const TBones& Bind,TBones& Solved,
-        TFind Id,TPair Pair)
+        const RidgeArticulation::FJoints& Joints,TPair Pair)
     {
         const float T=Pose.Recline;
         const auto Step=[T](float A,float B){return FMath::SmoothStep(A,B,T);};
@@ -39,7 +40,7 @@ namespace
         const auto Pelvic=FQuat::Slerp(Turn(-7.f*Dip,90.f),Turn(87.f,0.f,0.f),Step(.38f,.94f));
         const FVector Hip(-93-6*Roll-3*Settle,-70-51*Sit-11*Roll-23*Settle,
             99-32*Sit+1.5*Roll-1.2*Settle);
-        const int Pelvis=Id(TEXT("Pelvis"));
+        const int Pelvis=Joints.Pelvis;
         Solved=Bind;
         Solved[Pelvis]=FTransform(Pelvic*Bind[Pelvis].GetRotation(),Hip);
         const auto PoseBone=[&](int Index,const FQuat& Frame)
@@ -49,17 +50,17 @@ namespace
             const auto Point=Ref.GetRefBonePose()[Index]*Solved[Parent];
             Solved[Index]=FTransform((Frame*Bind[Index].GetRotation()).GetNormalized(),Point.GetLocation());
         };
-        PoseBone(Id(TEXT("Spine")),Back);
-        PoseBone(Id(TEXT("Chest")),Back*Turn(1.2f*Breathe-5.f*Dip));
-        PoseBone(Id(TEXT("Neck")),Back*Turn(-9.f*Roll));
-        PoseBone(Id(TEXT("Head")),Back*Turn(-7.f*Sit-8.f*Roll+3.f*Settle,-13.f*Roll-8.f*Settle));
+        PoseBone(Joints.Spine,Back);
+        PoseBone(Joints.Chest,Back*Turn(1.2f*Breathe-5.f*Dip));
+        PoseBone(Joints.Neck,Back*Turn(-9.f*Roll));
+        PoseBone(Joints.Head,Back*Turn(-7.f*Sit-8.f*Roll+3.f*Settle,-13.f*Roll-8.f*Settle));
         for(int I=0;I<2;++I)
         {
             const bool L=I==0;
             const double Side=L?-1.:1.;
-            const int Shoulder=Id(L?TEXT("Clavicle_L"):TEXT("Clavicle_R"));
-            const int Arm=Id(L?TEXT("Arm_L"):TEXT("Arm_R")),Elbow=Id(L?TEXT("Forearm_L"):TEXT("Forearm_R")),Hand=Id(L?TEXT("Hand_L"):TEXT("Hand_R"));
-            const int Thigh=Id(L?TEXT("Thigh_L"):TEXT("Thigh_R")),Shin=Id(L?TEXT("Shin_L"):TEXT("Shin_R")),Shoe=Id(L?TEXT("Foot_L"):TEXT("Foot_R"));
+            const int Shoulder=Joints.Side[L?0:1].Clavicle;
+            const int Arm=Joints.Side[L?0:1].Arm,Elbow=Joints.Side[L?0:1].Forearm,Hand=Joints.Side[L?0:1].Hand;
+            const int Thigh=Joints.Side[L?0:1].Thigh,Shin=Joints.Side[L?0:1].Shin,Shoe=Joints.Side[L?0:1].Foot;
             if(Shoulder<0||Arm<0||Elbow<0||Hand<0||Thigh<0||Shin<0||Shoe<0)continue;
             PoseBone(Shoulder,Back*Turn(0,Side*2.2f));
             const float Lift=T-(L?0.f:.082f);
@@ -92,9 +93,18 @@ namespace
     // The proxy owns a snapshot. Worker evaluation never dereferences a live pawn.
     struct FSilverProxy : public FAnimInstanceProxy
     {
+        using FList=TArray<FTransform,TInlineAllocator<68>>;
+        FList Rest;
+        RidgeArticulation::FJoints Joints{};
+        const FReferenceSkeleton* BoundSkeleton=nullptr;
+        uint16 BoundSerial=0;
         FRidgePose Live;
         bool bFieldKit=false;
         float RigHeld[2]={0,0},RigClock=0;
+#if WITH_EDITOR && !UE_BUILD_SHIPPING
+        const bool bSampleCost=FParse::Param(FCommandLine::Get(),TEXT("RidgeStride"));
+        TArray<double> SolveUs;
+#endif
         explicit FSilverProxy(UAnimInstance* A): FAnimInstanceProxy(A){}
         virtual void PreUpdate(UAnimInstance* Instance,float Dt) override
         {
@@ -114,6 +124,13 @@ namespace
         }
         virtual bool Evaluate(FPoseContext& Output) override
         {
+#if WITH_EDITOR && !UE_BUILD_SHIPPING
+            const uint64 Start=bSampleCost?FPlatformTime::Cycles64():0;
+            ON_SCOPE_EXIT
+            {
+                if(bSampleCost)SolveUs.Add(FPlatformTime::ToSeconds64(FPlatformTime::Cycles64()-Start)*1.e6);
+            };
+#endif
             FPatrolElevation Lift;
             if(bFieldKit&&Live.Focus>0.f&&Live.PackPitch!=Live.WorkPitch)
             {
@@ -132,16 +149,23 @@ namespace
             // reduced LOD. Solve in the reference skeleton and write only the
             // compact indices supplied by the engine.
             if(Ref.GetNum()<5||!Pose.GetNumBones())return true;
-            using FList=TArray<FTransform,TInlineAllocator<68>>;
-            FList Rest,World;
-            for(int32 I=0;I<Ref.GetNum();++I)
+            // Rebind on a mesh or required-bones change. Keep this per proxy:
+            // the shadow body, displays and practice dummies can use different meshes.
+            if(BoundSkeleton!=&Ref||BoundSerial!=Bones.GetSerialNumber()||Rest.Num()!=Ref.GetNum())
             {
-                const auto& Local=Ref.GetRefBonePose()[I];const int32 Parent=Ref.GetParentIndex(I);
-                Rest.Add(Parent<0? Local:Local*Rest[Parent]);
+                Joints.Bind(Ref);
+                Rest.Reset(Ref.GetNum());
+                for(int32 I=0;I<Ref.GetNum();++I)
+                {
+                    const auto& Local=Ref.GetRefBonePose()[I];
+                    const int32 Parent=Ref.GetParentIndex(I);
+                    Rest.Add(Parent<0?Local:Local*Rest[Parent]);
+                }
+                BoundSkeleton=&Ref;
+                BoundSerial=Bones.GetSerialNumber();
             }
-            World=Rest;
-            auto Id=[&](const TCHAR* Name){return Ref.FindBoneIndex(FName(Name));};
-            const int Pelvis=Id(TEXT("Pelvis")),Spine=Id(TEXT("Spine")),Chest=Id(TEXT("Chest")),Neck=Id(TEXT("Neck")),Head=Id(TEXT("Head"));
+            FList World=Rest;
+            const int Pelvis=Joints.Pelvis,Spine=Joints.Spine,Chest=Joints.Chest,Neck=Joints.Neck,Head=Joints.Head;
             if(Pelvis<0||Spine<0||Chest<0||Neck<0||Head<0)return true;
             auto Base=[&](int I){return Ref.GetRefBonePose()[I]*World[Ref.GetParentIndex(I)];};
             auto Carry=[&](int I,const FQuat& Offset)
@@ -307,7 +331,7 @@ namespace
             {
                 for(int I=0;I<2;++I)
                 {
-                    const int A=Id(I?TEXT("Thigh_R"):TEXT("Thigh_L")),B=Id(I?TEXT("Shin_R"):TEXT("Shin_L")),C=Id(I?TEXT("Foot_R"):TEXT("Foot_L"));
+                    const int A=Joints.Side[I].Thigh,B=Joints.Side[I].Shin,C=Joints.Side[I].Foot;
                     if(A<0||B<0||C<0)return true;
                     const FVector Offset=Pelvic.RotateVector(Rest[A].GetLocation()-Rest[Pelvis].GetLocation());
                     const double Leg=FVector::Dist(Rest[A].GetLocation(),Rest[B].GetLocation())+
@@ -364,7 +388,7 @@ namespace
                 World[Head].SetRotation((Turn(.72*Reaction.X-Nod,.6*Reaction.Y,.6*Reaction.Z)*World[Head].GetRotation()).GetNormalized());
             }
             const FQuat Torso=World[Chest].GetRotation()*Rest[Chest].GetRotation().Inverse();
-            const int PackBone=Id(TEXT("Pack"));
+            const int PackBone=Joints.Pack;
             Carry(PackBone,Turn(2.2f*Flutter,1.4f*S*Run));
             if(bFieldKit&&P.bPack&&PackBone>=0)
             {
@@ -375,17 +399,17 @@ namespace
                 const double Drop=(P.PackTier==1?6.:8.6)*Low+4.6*Tip;
                 World[PackBone].AddToTranslation(Torso.RotateVector(FVector(-Low-1.4*Tip,0.,-Drop)));
             }
-            Carry(Id(TEXT("Crest")),Turn(-Step*K));
-            Carry(Id(TEXT("Tail_01")),Turn(3*Breath+3.4f*Flutter-9*Run-8*Fast-10*P.Airborne-4*Low-.44f*BendUp,5*S*Step+4*P.Lean));
-            Carry(Id(TEXT("Tail_02")),Turn(2*Breath+5.7f*Step*FMath::Sin(Cycle*2-1.54f)-10*Crouch-15*P.Airborne-38*Low,6*Step*FMath::Sin(Cycle-.85f)));
-            Carry(Id(TEXT("Tail_03")),Turn(3*Breath+7.8f*Step*FMath::Sin(Cycle*2-2.47f)-18*Low,6*Step*FMath::Sin(Cycle-1.42f)+4*P.Lean+P.Impulse*3));
+            Carry(Joints.Crest,Turn(-Step*K));
+            Carry(Joints.Tail_01,Turn(3*Breath+3.4f*Flutter-9*Run-8*Fast-10*P.Airborne-4*Low-.44f*BendUp,5*S*Step+4*P.Lean));
+            Carry(Joints.Tail_02,Turn(2*Breath+5.7f*Step*FMath::Sin(Cycle*2-1.54f)-10*Crouch-15*P.Airborne-38*Low,6*Step*FMath::Sin(Cycle-.85f)));
+            Carry(Joints.Tail_03,Turn(3*Breath+7.8f*Step*FMath::Sin(Cycle*2-2.47f)-18*Low,6*Step*FMath::Sin(Cycle-1.42f)+4*P.Lean+P.Impulse*3));
             // Evaluate both clavicles before either wrist chooses a target.
             // The field jacket needs room at the armpit. A planted forearm
             // (prone, sliding or climbing) already has its own constraints.
             const float ArmClearance=bFieldKit?(1.f-Up)*(1.f-P.Slide)*(1.f-Low):0.f;
             for(int Side:{-1,1})
             {
-                const int Clavicle=Id(Side<0?TEXT("Clavicle_L"):TEXT("Clavicle_R"));
+                const int Clavicle=Joints.Side[Side<0?0:1].Clavicle;
                 if(Clavicle<0)return true;
                 const float Swing=-Side*CounterBeat*Forward;
                 // The supporting shoulder follows the fore-end. Prone, or looking
@@ -433,7 +457,7 @@ namespace
             FVector WeaponPalms[2];
             for(int I=0;I<2;++I)
             {
-                const int A=Id(I?TEXT("Arm_R"):TEXT("Arm_L")),B=Id(I?TEXT("Forearm_R"):TEXT("Forearm_L")),C=Id(I?TEXT("Hand_R"):TEXT("Hand_L"));
+                const int A=Joints.Side[I].Arm,B=Joints.Side[I].Forearm,C=Joints.Side[I].Hand;
                 if(A<0||B<0||C<0)return true;
                 ArmRoot[I]=Base(A).GetLocation();
                 ArmSpan[I]=FVector::Dist(Rest[A].GetLocation(),Rest[B].GetLocation())+
@@ -514,13 +538,13 @@ namespace
                 // Solve the injured arm before positioning the applying hand.
                 const int Side=P.Aid.Blend>0.f&&P.Aid.Side<0.f?-Order:Order;
                 const bool L=Side<0;
-                const int Thigh=Id(L?TEXT("Thigh_L"):TEXT("Thigh_R")),Shin=Id(L?TEXT("Shin_L"):TEXT("Shin_R")),Foot=Id(L?TEXT("Foot_L"):TEXT("Foot_R"));
-                const int Clav=Id(L?TEXT("Clavicle_L"):TEXT("Clavicle_R")),Arm=Id(L?TEXT("Arm_L"):TEXT("Arm_R")),Elbow=Id(L?TEXT("Forearm_L"):TEXT("Forearm_R")),Hand=Id(L?TEXT("Hand_L"):TEXT("Hand_R"));
+                const int Thigh=Joints.Side[L?0:1].Thigh,Shin=Joints.Side[L?0:1].Shin,Foot=Joints.Side[L?0:1].Foot;
+                const int Clav=Joints.Side[L?0:1].Clavicle,Arm=Joints.Side[L?0:1].Arm,Elbow=Joints.Side[L?0:1].Forearm,Hand=Joints.Side[L?0:1].Hand;
                 if(Thigh<0||Shin<0||Foot<0||Clav<0||Arm<0||Elbow<0||Hand<0)return true;
-                Carry(Id(L?TEXT("Temple_L"):TEXT("Temple_R")),Turn(2*S*Step+8*Low,2*K*Step));
+                Carry(Joints.Side[L?0:1].Temple,Turn(2*S*Step+8*Low,2*K*Step));
                 // Carry the fitted sclera with the head. A rotating patch pierced
                 // the lids in diagonal gaze, particularly during the closing blink.
-                Carry(Id(L?TEXT("Eye_L"):TEXT("Eye_R")),FQuat::Identity);
+                Carry(Joints.Side[L?0:1].Eye,FQuat::Identity);
                 const int I=L?0:1;
                 const float Phase=FMath::Frac(P.Phase+(L?.5f:0.f));
                 // One hand pulls as the other recovers; the opposite knee
@@ -962,8 +986,8 @@ namespace
                     P.Aid.Solve(AppliesRemedy,MountFrame.Eye,View,Breath,Palm,Wrist);
                     if(AppliesRemedy)
                     {
-                        const int OtherElbow=Id(L?TEXT("Forearm_R"):TEXT("Forearm_L"));
-                        const int OtherHand=Id(L?TEXT("Hand_R"):TEXT("Hand_L"));
+                        const int OtherElbow=Joints.Side[L?1:0].Forearm;
+                        const int OtherHand=Joints.Side[L?1:0].Hand;
                         P.Aid.SeatSplint(View,World[OtherElbow].GetLocation(),World[OtherHand].GetLocation(),Palm,Wrist);
                     }
                 }
@@ -999,8 +1023,8 @@ namespace
                 const FTransform Facing(Turn(0,Wall.Align));
                 for(auto& Bone:World)Bone*=Facing;
             }
-            if(P.Recline>=0.f)SolveBerth(P,Ref,Rest,World,Id,Pair);
-            RidgeArticulation::Solve(P,Ref,Rest,World);
+            if(P.Recline>=0.f)SolveBerth(P,Ref,Rest,World,Joints,Pair);
+            RidgeArticulation::Solve(P,Ref,Joints,Rest,World);
             for(FCompactPoseBoneIndex Index:Pose.ForEachBoneIndex())
             {
                 const int I=Bones.MakeMeshPoseIndex(Index).GetInt(),Parent=Ref.GetParentIndex(I);
@@ -1016,6 +1040,20 @@ namespace
     };
 }
 const FRidgePose& USilverMotion::EvaluatedPose()const{return GetProxyOnGameThread<FSilverProxy>().Live;}
+#if WITH_EDITOR && !UE_BUILD_SHIPPING
+bool USilverMotion::ReportSolveCost()const
+{
+    auto Samples=GetProxyOnGameThread<FSilverProxy>().SolveUs;
+    constexpr int Warmup=30;
+    if(Samples.Num()<Warmup+60)return false;
+    Samples.RemoveAt(0,Warmup,EAllowShrinking::No);
+    Samples.Sort();
+    const int N=Samples.Num();
+    UE_LOG(LogTemp,Display,TEXT("RIDGE_POSE_CPU count=%d p50_us=%.3f p95_us=%.3f p99_us=%.3f"),
+        N,Samples[N/2],Samples[(N-1)*95/100],Samples[(N-1)*99/100]);
+    return Samples[0]>0&&FMath::IsFinite(Samples.Last());
+}
+#endif
 FAnimInstanceProxy* USilverMotion::CreateAnimInstanceProxy(){return new FSilverProxy(this);}
 void USilverMotion::DestroyAnimInstanceProxy(FAnimInstanceProxy* Proxy){delete static_cast<FSilverProxy*>(Proxy);}
 

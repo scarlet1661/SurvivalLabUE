@@ -41,6 +41,29 @@ namespace RidgeArticulation
         #include "RidgeDigitAngles.inl"
     };
 
+    void FJoints::Bind(const FReferenceSkeleton& Ref)
+    {
+        auto Bone=[&](FName Name){return Ref.FindBoneIndex(Name);};
+        Pelvis=Bone(TEXT("Pelvis"));Spine=Bone(TEXT("Spine"));Chest=Bone(TEXT("Chest"));
+        Neck=Bone(TEXT("Neck"));Head=Bone(TEXT("Head"));Pack=Bone(TEXT("Pack"));
+        Crest=Bone(TEXT("Crest"));Tail_01=Bone(TEXT("Tail_01"));
+        Tail_02=Bone(TEXT("Tail_02"));Tail_03=Bone(TEXT("Tail_03"));
+        for(int I=0;I<2;++I)
+        {
+            auto& S=Side[I];
+            S.Clavicle=Bone(I?TEXT("Clavicle_R"):TEXT("Clavicle_L"));
+            S.Arm=Bone(Arms[I][0]);S.Forearm=Bone(Arms[I][1]);S.Hand=Bone(Arms[I][2]);
+            S.Twist[0]=Bone(Arms[I][3]);S.Twist[1]=Bone(Arms[I][4]);S.Ball=Bone(Arms[I][5]);
+            S.Thigh=Bone(I?TEXT("Thigh_R"):TEXT("Thigh_L"));
+            S.Shin=Bone(I?TEXT("Shin_R"):TEXT("Shin_L"));
+            S.Foot=Bone(I?TEXT("Foot_R"):TEXT("Foot_L"));
+            S.Temple=Bone(I?TEXT("Temple_R"):TEXT("Temple_L"));
+            S.Eye=Bone(I?TEXT("Eye_R"):TEXT("Eye_L"));
+            S.Cap=Bone(I?TEXT("Patella_R"):TEXT("Patella_L"));
+            for(int D=0;D<5;++D)for(int J=0;J<3;++J)S.Finger[D][J]=Bone(Digits[I][D][J]);
+        }
+    }
+
     bool HasPatrolJoints(const FReferenceSkeleton& Ref)
     {
         for(int I=0;I<2;++I)
@@ -73,11 +96,11 @@ namespace RidgeArticulation
         return Resting*FMath::Max(P.BallPitch[I]*(1.f-Release),Plant*(I?26.f:33.f+9.f*Tall));
     }
 
-    void Solve(const FRidgePose& P,const FReferenceSkeleton& Ref,TArrayView<const FTransform> Rest,TArrayView<FTransform> World)
+    void Solve(const FRidgePose& P,const FReferenceSkeleton& Ref,const FJoints& Joints,TArrayView<const FTransform> Rest,TArrayView<FTransform> World)
     {
         // This is the mesh's own reference order. Older optional characters
         // share a USkeleton but deliberately do not carry these skin joints.
-        if(Ref.FindBoneIndex(Arms[0][5])==INDEX_NONE)return;
+        if(Joints.Side[0].Ball==INDEX_NONE)return;
         FRidgeGripWeights Glove;
         P.GloveWeights(Glove);
         auto Delta=[&](int I){return (World[I].GetRotation()*Rest[I].GetRotation().Inverse()).GetNormalized();};
@@ -91,12 +114,12 @@ namespace RidgeArticulation
             P.Carry+P.Blade+P.Handling()+P.Interact+P.Guard+P.Emit+P.DeskReach+P.Up+P.Prone+P.Faint);
         for(int I=0;I<2;++I)
         {
-            const auto& A=Arms[I];
-            const int Ball=Ref.FindBoneIndex(A[5]);
+            const auto& A=Joints.Side[I];
+            const int Ball=A.Ball;
             if(Ball>0)Articulate(Ball,FRotator(ToeHinge(P,I),0.,0.).Quaternion());
             // A rigid plate carried between upper and lower straps must not
             // shear like cloth or face the floor just because the shin does.
-            const int Cap=Ref.FindBoneIndex(I?TEXT("Patella_R"):TEXT("Patella_L"));
+            const int Cap=A.Cap;
             if(Cap>0&&Ball>0)
             {
                 const int Lower=Ref.GetParentIndex(Cap),Upper=Ref.GetParentIndex(Lower);
@@ -120,7 +143,7 @@ namespace RidgeArticulation
             // bend the sleeve a second time. Each twist pivots on its own shaft.
             for(int J=0;J<2;++J)
             {
-                const int Root=Ref.FindBoneIndex(A[J]),End=Ref.FindBoneIndex(A[J+1]),Roll=Ref.FindBoneIndex(A[J+3]);
+                const int Root=J?A.Forearm:A.Arm,End=J?A.Hand:A.Forearm,Roll=A.Twist[J];
                 if(Root<0 || End<0 || Roll<0)continue;
                 const FVector Axis=(Rest[End].GetLocation()-Rest[Root].GetLocation()).GetSafeNormal();
                 const FQuat Relative=Delta(Root).Inverse()*Delta(End);
@@ -176,7 +199,7 @@ namespace RidgeArticulation
                 }
                 for(int J=0;J<3;++J)
                 {
-                    const int Joint=Ref.FindBoneIndex(Digits[I][D][J]);
+                    const int Joint=A.Finger[D][J];
                     if(Joint==INDEX_NONE)continue;
                     Articulate(Joint,FQuat::MakeFromRotationVector(FVector(Bend[J]*Mirror)));
                 }

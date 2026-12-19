@@ -165,6 +165,14 @@ void ARidgeController::ContestBench()
     auto* Run=Fog();
     auto& S=Run->R();auto& Me=Run->Player();auto* Ch=Runner();
     const bool Rare=FParse::Param(FCommandLine::Get(),TEXT("RidgeVisitor"));
+    const bool Delayed=FParse::Param(FCommandLine::Get(),TEXT("RidgeDelayedDrop"));
+    auto CorridorDrop=[&](const FFogCache& C){return C.Serial>=Subtest&&C.FallenId==1;};
+    auto DropCount=[&]()
+    {
+        int N=0;
+        for(const auto& C:S.Caches)if(CorridorDrop(C))++N;
+        return N;
+    };
     const bool Signal=FParse::Param(FCommandLine::Get(),TEXT("RidgeSignal"));
     const bool Observe=FParse::Param(FCommandLine::Get(),TEXT("RidgeObserve"));
     const bool Frames=!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames"));
@@ -279,25 +287,36 @@ void ARidgeController::ContestBench()
         Me.Link=Me.Condition.Sim.S.HP;
         Me.LastHit=-100.f;
         Other.Cargo.Add(7);Run->ApplyCargo(Other);
+        // A previous encounter may already have produced a body with the same
+        // runner id and cargo. Only the new corridor drop counts.
+        Subtest=S.NextSerial;
         Counterpart->Pack()->Change(ERidgeItem::Scanner,1);Counterpart->Pack()->bScanner=true;
         Ch->SetActorLocation(FVector(-1250,0,92),false,nullptr,ETeleportType::TeleportPhysics);
         Ch->GetCharacterMovement()->StopMovementImmediately();
         Ch->View=ERidgeCamera::Eye;
         SetControlRotation(FRotator(-1.1f,0,0));
         S.Pulses.Reset();S.Trails.Reset();
+        // Use the actual sights for the timed burst. With hip spread a target
+        // can survive it and bleed out during the subsequent medical scenario.
+        if(!Delayed)Inject(EKeys::RightMouseButton,true);
         Advance(3);
     }
     else if(Stage==3&&Elapsed>.45f)
     {
+        if(!Delayed)Require(Ch->bClose&&Ch->Pose.Focus>.9f,TEXT("corridor sights settled before the first shot"));
         if(Frames)TakeFrame(TEXT("signal-sight"));
         Require(S.Runners[1].Condition.Sim.S.Ready()&&S.Runners[1].Body->Stance==ERidgeStance::Standing,
             TEXT("corridor target upright with nine active body regions"));
-        Inject(EKeys::J,true);Advance();
+        // A held trigger for .13 seconds can send two rounds. Measure a
+        // single press at every frame rate, except in the exact hip-fire replay.
+        Inject(EKeys::J,true);
+        if(!Delayed)Inject(EKeys::J,false);
+        Advance();
     }
     else if(Stage==4&&Elapsed>.13f)
     {
-        Inject(EKeys::J,false);
-        Require(S.Hits==1&&S.AgeOnContact>.025f&&S.AgeOnContact<.06f,
+        if(Delayed)Inject(EKeys::J,false);
+        Require((Delayed||S.Sent==1)&&S.Hits==1&&S.AgeOnContact>.025f&&S.AgeOnContact<.06f,
             FString::Printf(TEXT("25 m pulse elapsed %.5f s, hits=%d"),S.AgeOnContact,S.Hits));
         Advance();
     }
@@ -305,20 +324,43 @@ void ARidgeController::ContestBench()
     {
         Inject(EKeys::J,true);Advance();
     }
-    else if(Stage==6&&Elapsed>1.14f)
+    else if(Stage==6&&Elapsed<=1.14f&&!Delayed)
     {
-        Inject(EKeys::J,false);
-        Require(Me.Tags==1&&S.Runners[1].Outcome==EFogOutcome::Lost,TEXT("shared link reaches zero once"));
-        const auto* Drop=S.Cache(S.NextSerial-1);
-        Require(Drop&&Drop->Contents.Contains(7),TEXT("last competitor's carried item remains in the field"));
+        // Two short pauses give the sights time to settle. Use normal trigger
+        // edges, the same 1.14 s window and no change to weapon or patient.
+        const bool Press=Elapsed<.20f||(Elapsed>=.44f&&Elapsed<.65f)||Elapsed>=.89f;
+        if(Press!=Held.Contains(EKeys::J))Inject(EKeys::J,Press);
+    }
+    else if((Stage==6&&Elapsed>1.14f)||Stage==31)
+    {
+        const auto& Target=S.Runners[1];
+        if(Stage==6)
+        {
+            Inject(EKeys::J,false);
+            if(!Delayed)Inject(EKeys::RightMouseButton,false);
+            else
+            {
+                Require(Me.Tags==0&&Target.IsActive()&&Target.Link>0&&Target.Condition.Sim.S.Bleeding()&&
+                    Target.Condition.LastSource==Me.Id&&DropCount()==0,
+                    FString::Printf(TEXT("continuous hip fire: no early credit or drop, hp=%.2f hits=%d"),Target.Link,S.Hits));
+                Advance(31);return;
+            }
+        }
+        else if(Target.IsActive()&&Elapsed<8.f)return;
+        Require(Me.Tags==1&&Target.Outcome==EFogOutcome::Lost&&Target.Link<=0,
+            FString::Printf(TEXT("shared link reaches zero once: hp=%.2f tags=%d shots=%d hits=%d last=%.2f status=%d"),
+                Target.Link,Me.Tags,S.Sent,S.Hits,Target.LastHit,int(Target.Outcome)));
+        const auto* Drop=S.Caches.FindByPredicate(CorridorDrop);
+        Require(DropCount()==1&&Drop&&Drop->Contents.Contains(7),TEXT("only the fresh competitor's drop carries the test item"));
         Require(!Me.Condition.Sim.S.Bleeding()&&Ch->Pack()->Pieces(ERidgeItem::Patch)==1,
             TEXT("single-wound corridor starts clean with exactly one acquired patch"));
         Me.Condition.Sim.Wound(FFogBodyState::ArmL,false);Me.Condition.Project();
         Me.Link=35;
-        Hotkey(EKeys::Four);Advance();
+        Hotkey(EKeys::Four);Advance(7);
     }
     else if(Stage==7&&Elapsed>5.1f)
     {
+        Require(Me.Tags==1&&DropCount()==1,TEXT("no duplicate credit or drop after the next treatment"));
         Require(Me.Link>32.9f&&Me.Link<33.2f&&!Me.Condition.Sim.S.Bleeding()&&Ch->Pack()->Pieces(ERidgeItem::Patch)==0,FString::Printf(
             TEXT("stop one active bleed once and consume actual patch link=%.3f bleeding=%d patch=%d activity=%d"),
             Me.Link,int(Me.Condition.Sim.S.Bleeding()),Ch->Pack()->Pieces(ERidgeItem::Patch),int(Me.Activity)));
