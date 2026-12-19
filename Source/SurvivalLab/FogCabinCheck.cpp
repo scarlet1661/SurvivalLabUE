@@ -101,6 +101,46 @@ void ARidgeController::CabinBench()
     auto& L=V->Ledger;
     auto& LockerSave=L.Cabin;
     const bool Reading=FParse::Param(FCommandLine::Get(),TEXT("RidgeCabinRead"));
+    auto CheckTools=[&]()
+    {
+        if(!Check(Room->DisplayStands.Num()==4,TEXT("one support under each selected exhibit")))return false;
+        struct FTool { int Kind,Cell; const TCHAR* Name; const TCHAR* Support; };
+        for(const auto& Item:{FTool{FogStore::Kind(FogStore::Helmet,2),2,TEXT("SM_Helmet2"),TEXT("SM_ExhibitHead06")},
+            FTool{3,3,TEXT("SM_PrismCell"),TEXT("SM_ExhibitPrism06")},FTool{5,4,TEXT("SM_Porcelain"),TEXT("SM_ExhibitTray06")},
+            FTool{6,5,TEXT("SM_DawnQuartz"),TEXT("SM_ExhibitTray06")}})
+        {
+            int Matches=0;
+            for(const auto& Part:Room->Exhibits)
+            {
+                if(!Part||!Part->GetStaticMesh()||Part->GetStaticMesh()->GetName()!=Item.Name)continue;
+                ++Matches;
+                const FBox Box=Part->GetStaticMesh()->GetBoundingBox().TransformBy(Part->GetRelativeTransform());
+                const FVector Center=Box.GetCenter(),Size=Box.GetSize();
+                const FVector Site=Cabin06::Display[Item.Cell*2].At;
+                const bool Helmet=Item.Cell==2;
+                if(!Check(FMath::Abs(Center.X-Site.X-11.3)<.1&&FMath::Abs(Center.Y-Site.Y)<.1&&
+                    Size.X<42.1&&Size.Y<23.1&&Box.Max.Z<Site.Z+35.1&&Box.Min.Z>Site.Z+(Helmet?2.:10.)&&
+                    (Helmet||(Size.X>Size.Y&&Part->GetRelativeScale3D().Equals(FVector::OneVector,.001))),
+                    TEXT("stock clears the rail and shelf above, with tools at original scale and facing across shelf")))return false;
+                int Seats=0;
+                for(const auto& Base:Room->DisplayStands)
+                {
+                    if(!Base||!Base->GetStaticMesh()||Base->GetStaticMesh()->GetName()!=Item.Support)continue;
+                    const FBox Foot=Base->GetStaticMesh()->GetBoundingBox().TransformBy(Base->GetRelativeTransform());
+                    if(FVector::Dist2D(Center,Foot.GetCenter())>.1)continue;
+                    ++Seats;
+                    const double Contact=Helmet?Box.Max.Z-.32:Box.Min.Z+(Item.Kind==3?1.11:0.);
+                    if(!Check(FMath::Abs(Foot.Min.Z-Site.Z)<.1&&FMath::Abs(Foot.Max.Z-Contact)<.1&&
+                        Foot.GetSize().X<=42.&&Foot.GetSize().Y<=23.&&Base->GetCollisionEnabled()==ECollisionEnabled::NoCollision,
+                        TEXT("support on shelf matches helmet crown, instrument socket or padded feet")))return false;
+                }
+                if(!Check(Seats==1,TEXT("one physical mount at the same shelf location")))return false;
+            }
+            if(!Check(Matches==1&&LockerSave.Showcase.Contains(FFogTile{Item.Kind,Item.Cell}),
+                TEXT("one placed utility tool per inventory record")))return false;
+        }
+        return true;
+    };
     auto Recovered=[&]()
     {
         return Check(L.Valid()&&L.Placed()&&!V->bWriteBlocked&&V->Slot>=0&&L.Waiting()==0&&L.Wearing.Num()==0,
@@ -109,9 +149,10 @@ void ARidgeController::CabinBench()
                 LockerSave.ShortA==1&&LockerSave.ShortA2==1&&LockerSave.ShortB1==1,
                 TEXT("A and B hold distinct long weapons, variant parts and mixed drawers"))&&
             Check(LockerSave.Wardrobe.Contains(FFogTile{Jacket,1,false,Scuffed})&&L.HasPiece(Jacket,FFogSpec{})&&
-                !L.HasPiece(Jacket,Scuffed)&&LockerSave.Showcase.Num()==1&&LockerSave.Locker.Num()==1&&Contraband(LockerSave)==30,
+                !L.HasPiece(Jacket,Scuffed)&&LockerSave.Showcase.Num()==4&&LockerSave.Showcase.Contains(FFogTile{FogStore::Kind(FogStore::Helmet,2),2})&&
+                LockerSave.Locker.Num()==1&&Contraband(LockerSave)==30,
                 TEXT("plate damage, one plain duplicate, magazine and display survive exactly once"))&&
-            Check(Room->ExhibitRevision==L.Revision&&Room->Exhibits.Num()>=12,TEXT("cabin uses the actual occupied mounts on load"));
+            Check(Room->ExhibitRevision==L.Revision&&Room->Exhibits.Num()>=15,TEXT("cabin uses the actual occupied mounts on load"))&&CheckTools();
     };
     if(Reading&&Stage==72)
     {
@@ -552,6 +593,7 @@ void ARidgeController::CabinBench()
         auto Set=L;
         if(!Check(Set.Deposit(Jacket,Scuffed)&&Set.Deposit(Gun,Built)&&Set.Deposit(Small)&&Set.Deposit(Small)&&
             Set.Deposit(Small+1)&&Set.Deposit(FogStore::Kind(FogStore::Helmet,2)),TEXT("load exact variants in a clean fixture")))return;
+        if(!Check(Set.Deposit(3)&&Set.Deposit(5)&&Set.Deposit(6),TEXT("three modern stock tools fit the isolated ledger")))return;
         for(int I=1;I<5;++I)Set.Cabin.Racks.Emplace(Gun+(I%3),I);
         if(!Check(V->Commit(Set)&&L.Waiting()==0,TEXT("stock the five physical sockets without losing items")))return;
         if(!Check(MovePiece(Depot,RackB,Gun,0,Built)&&MovePiece(Depot,RackA,Gun,0)&&
@@ -565,7 +607,51 @@ void ARidgeController::CabinBench()
         if(!Check(MovePiece(Depot,Wardrobe,Jacket,1,Scuffed)&&MovePiece(Wardrobe,Depot,Jacket,-1,Scuffed)&&
             L.HasPiece(Jacket,Scuffed)&&L.HasPiece(Jacket,FFogSpec{})&&MovePiece(Depot,Wardrobe,Jacket,1,Scuffed)&&
             MovePiece(Depot,Case,FogStore::Kind(FogStore::Helmet,2),2),TEXT("remove just the damaged copy; restore the plate and the shelf model")))return;
-        Room->Site=RackA;Room->Show(ECabinPage::Drawer);Advance();return;
+        if(!Check(MovePiece(Depot,Case,3,3)&&MovePiece(Depot,Case,5,4)&&MovePiece(Depot,Case,6,5),
+            TEXT("transfer three goods from stock to the actual display case")))return;
+        const auto& Spot=Cabin06::Interact[Case];
+        Move->StopMovementImmediately();
+        Ch->SetActorLocation(Base+Spot.Stand+FVector(0,0,Ch->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+2.f),false,nullptr,ETeleportType::TeleportPhysics);
+        SetControlRotation((Spot.At-Spot.Stand-FVector(0,0,133)).Rotation());
+        Ch->ResetCamera();Advance(410);return;
+    }
+    if(Stage==410)
+    {
+        if(Elapsed<.65f)return;
+        if(!CheckTools())return;
+        Shot(TEXT("cabin-showcase"));Advance(411);return;
+    }
+    if(Stage==411)
+    {
+        const auto& Spot=Cabin06::Interact[Case];
+        Ch->SetActorLocation(Base+Spot.Stand+FVector(0,26,Ch->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+2.f),false,nullptr,ETeleportType::TeleportPhysics);
+        SetControlRotation(FRotator(5.5,-90.,0.));
+        Ch->ResetCamera();Advance(414);return;
+    }
+    if(Stage==414)
+    {
+        if(Elapsed<.5f)return;
+        if(!Check(Move->IsMovingOnGround(),TEXT("wider view from the deck is grounded")))return;
+        Shot(TEXT("cabin-showcase-wide"));Advance(415);return;
+    }
+    if(Stage==415)
+    {
+        if(!Check(MovePiece(Case,Depot,6,-1),TEXT("remove crystal from showcase by normal transfer")))return;
+        Advance(412);return;
+    }
+    if(Stage==412)
+    {
+        if(Elapsed<.18f)return;
+        if(!Check(Room->ExhibitRevision==L.Revision&&Room->DisplayStands.Num()==3&&LockerSave.Showcase.Num()==3&&
+            !Room->Exhibits.ContainsByPredicate([](const auto& Part){return Part&&Part->GetStaticMesh()&&Part->GetStaticMesh()->GetName()==TEXT("SM_DawnQuartz");}),
+            TEXT("taking an exhibit removes the right prop and its stand")))return;
+        if(!Check(MovePiece(Depot,Case,6,5),TEXT("return same crystal to its old slot")))return;
+        Advance(413);return;
+    }
+    if(Stage==413)
+    {
+        if(Elapsed<.18f||!CheckTools())return;
+        Room->Site=RackA;Room->Show(ECabinPage::Drawer);Advance(14);return;
     }
     if(Stage==14)
     {

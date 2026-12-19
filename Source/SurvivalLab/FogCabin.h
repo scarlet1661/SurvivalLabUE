@@ -64,6 +64,7 @@ public:
     void CancelCarry();
     void RefreshContents();
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Exhibits;
+    UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> DisplayStands;
     int32 ExhibitRevision=INDEX_NONE;
     UPROPERTY(Transient) TArray<TObjectPtr<UPrimitiveComponent>> DeckParts;
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Wheels;

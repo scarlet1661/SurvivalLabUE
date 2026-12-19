@@ -831,7 +831,7 @@ void ARidgeController::StoresBench()
             auto Stamp=L.Key();
             if(!Test(S.bSaved&&S.ExitUsed==Fog::West&&W.Outcome==EFogOutcome::Evacuated&&Run->Settle()&&
                      L.Key()==Stamp&&L.Revision==V->Expected+2,TEXT("real extraction and duplicate settlement are idempotent")))return;
-            if(!Test(CheckShelf(),TEXT("all 43 native preview cells rendered after resume and settlement")))return;
+            if(!Test(CheckShelf(),FString::Printf(TEXT("all %d native preview cells rendered after resume and settlement"),int(UE_ARRAY_COUNT(Dispatch::Names)))))return;
             Pic(TEXT("kit-11-onset"));Advance();return;
         }
         if(Stage==2){Pic(TEXT("kit-11-return"));Advance();return;}

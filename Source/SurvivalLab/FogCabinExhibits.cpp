@@ -14,28 +14,58 @@ void AFogCabin::RefreshContents()
     if(!V||!bReady)return;
     const auto& C=V->Ledger.Cabin;
     ExhibitRevision=V->Ledger.Revision;
-    for(int I=Exhibits.Num()-1;I>=0;--I)
-        if(IsValid(Exhibits[I]))Exhibits[I]->DestroyComponent();
-    Exhibits.Reset();
-    auto Place=[&](const FFogTile& T,const Cabin06::FSite& SiteData,FVector Limit=FVector::ZeroVector,double Base=-1.)
+    constexpr int32 Prism=3,Porcelain=5,DawnQuartz=6;
+    for(auto* Group:{&Exhibits,&DisplayStands})
     {
-        const int Style=FogService::CurrentModel(T.Kind,T.State);
-        if(Style<0||Style>=int(UE_ARRAY_COUNT(Dispatch::Names)))return;
-        const auto* Id=Dispatch::Names[Style];
+        for(int I=Group->Num()-1;I>=0;--I)
+            if(IsValid((*Group)[I]))(*Group)[I]->DestroyComponent();
+        Group->Reset();
+    }
+    auto Model=[this](const TCHAR* Id)->UStaticMeshComponent*
+    {
         auto* Asset=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Id,Id));
-        if(!Asset){UE_LOG(LogTemp,Error,TEXT("Missing shelf model %s"),Id);return;}
+        if(!Asset){UE_LOG(LogTemp,Error,TEXT("Missing shelf model %s"),Id);return nullptr;}
         auto* Piece=NewObject<UStaticMeshComponent>(this);
         Piece->SetupAttachment(GetRootComponent());
         Piece->SetStaticMesh(Asset);
         Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Piece->SetGenerateOverlapEvents(false);
         Piece->SetCanEverAffectNavigation(false);
+        return Piece;
+    };
+    auto Place=[&](const FFogTile& T,const Cabin06::FSite& SiteData,FVector Limit=FVector::ZeroVector,double Base=-1.,
+        const TCHAR* Stand=nullptr,double Inset=0.)
+    {
+        const int Style=FogService::CurrentModel(T.Kind,T.State);
+        if(Style<0||Style>=int(UE_ARRAY_COUNT(Dispatch::Names)))return;
+        auto* Piece=Model(Dispatch::Names[Style]);
+        if(!Piece)return;
         auto Pivot=SiteData.At;
         if(Limit.X>0.)
         {
-            const FBox Bounds=Asset->GetBoundingBox().TransformBy(FTransform(SiteData.Rotation));
+            const FBox Bounds=Piece->GetStaticMesh()->GetBoundingBox().TransformBy(FTransform(SiteData.Rotation));
             const FVector Size=Bounds.GetSize().ComponentMax(FVector(1.));
             const double Ratio=FMath::Min(1.,(Limit/Size).GetMin());
+            if(Stand)
+            {
+                auto* Support=Model(Stand);
+                if(!Support){Piece->DestroyComponent();return;}
+                const double Height=Support->GetStaticMesh()->GetBoundingBox().GetSize().Z;
+                if(FogStore::IsGear(T.Kind)&&FogStore::SlotOf(T.Kind)==FogStore::Helmet)
+                {
+                    // Leave the chinstrap loose over the base. The padded dome
+                    // sits just inside the crown on all three helmet shells.
+                    const double Clearance=3.4;
+                    Support->SetRelativeScale3D(FVector(1.,1.,(Size.Z*Ratio+Clearance-.32)/Height));
+                    Base+=Clearance;
+                }
+                else Base+=Height-Inset;
+                // The latches are on the tray's local -Y face.
+                if(T.Kind==Porcelain||T.Kind==DawnQuartz)Support->SetRelativeRotation(FRotator(0,180,0));
+                Support->SetRelativeLocation(SiteData.At);
+                Support->RegisterComponent();
+                DisplayStands.Add(Support);
+            }
             Piece->SetRelativeScale3D(FVector(Ratio));
             Pivot-=Bounds.GetCenter()*Ratio;
             if(Base>=0.)Pivot.Z=Base-Bounds.Min.Z*Ratio;
@@ -64,8 +94,17 @@ void AFogCabin::RefreshContents()
     {
         auto Point=Cabin06::Display[T.Cell*2];
         Point.At.X+=11.3;
-        if(FogStore::IsGear(T.Kind)&&FogStore::SlotOf(T.Kind)==FogStore::Primary)Point.Rotation=FRotator(0,0,0);
-        Place(T,Point,FVector(42.,23.,35.),Point.At.Z);
+        // The survey crystal's long axis, like a rifle's, is local X.
+        // Display its labelled face across the shelf rather than end-on.
+        const int32 Slot=FogStore::IsGear(T.Kind)?FogStore::SlotOf(T.Kind):INDEX_NONE;
+        if(T.Kind==DawnQuartz)Point.Rotation=FRotator(0,180,0);
+        else if(Slot==FogStore::Primary)Point.Rotation=FRotator::ZeroRotator;
+        const TCHAR* Stand=nullptr;
+        if(Slot==FogStore::Helmet)Stand=TEXT("ExhibitHead06");
+        else if(T.Kind==Prism)Stand=TEXT("ExhibitPrism06");
+        else if(T.Kind==Porcelain||T.Kind==DawnQuartz)Stand=TEXT("ExhibitTray06");
+        // The threaded stud seats inside the levelling shoe.
+        Place(T,Point,FVector(42.,23.,35.),Point.At.Z,Stand,T.Kind==Prism?1.11:0.);
     }
     int Ear=0,HelmetCount=0;
     bool Mask=false,Armour=false,Pack=false;

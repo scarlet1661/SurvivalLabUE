@@ -8,7 +8,10 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetRenderingLibrary.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "Engine/StaticMesh.h"
 #include "Sound/SoundWave.h"
 #include "FogPointerCheck.h"
 #include "Components/SceneCaptureComponent2D.h"
@@ -82,11 +85,38 @@ void ARidgeController::DisplayBench()
         case 0:
             if(!Check(Page==EFogPage::Depot&&V->Slot<0&&V->Ledger.Revision==0&&!bCaptured,TEXT("fresh isolated desktop-free display proof")))return;
             if(!Check(H->DispatchFont&&H->Symbols&&H->RidgePlan&&H->BasinPlan&&H->RackSurface&&H->CloseSurface&&H->Rack&&H->Samples.Num()==110&&UE_ARRAY_COUNT(Dispatch::Names)==110&&H->Views.Num()==4&&H->DetailLens,TEXT("all cooked display assets resolved")))return;
+            // Check the displayed mesh, not just an FBX on disk. A stale asset
+            // can still pass a non-empty thumbnail check after a stock update.
+            struct FToolSize { int Id; const TCHAR* Name; double Long,Short; };
+            for(const auto& Tool : {FToolSize{3,TEXT("SM_PrismCell"),11.62,7.},
+                                    FToolSize{5,TEXT("SM_Porcelain"),23.,9.3},
+                                    FToolSize{6,TEXT("SM_DawnQuartz"),22.3,4.94}})
+            {
+                const UStaticMesh* Mesh=H->Samples[Tool.Id]?H->Samples[Tool.Id]->GetStaticMesh():nullptr;
+                if(!Check(Mesh&&Mesh->GetName()==Tool.Name,TEXT("correct utility mesh in stock slot ")+FString(Tool.Name)))return;
+                const FVector Size=Mesh->GetBoundingBox().GetSize();
+                if(!Check(FMath::Abs(Size.GetMax()-Tool.Long)<.4&&FMath::Abs(Size.GetMin()-Tool.Short)<.4,
+                    FString::Printf(TEXT("stock tool %s measured cm %s"),Tool.Name,*Size.ToCompactString())))return;
+            }
             for(auto* Key:{TEXT("fasten"),TEXT("loosen"),TEXT("clasp"),TEXT("place")})
                 if(!Check(Ch->Sounds.FindRef(Key)!=nullptr,TEXT("live outfit foley ")+FString(Key)))return;
             for(int I=-1;I<H->Views.Num();++I)
             {
                 auto* Target=I<0?H->Rack.Get():H->Views[I].Get();
+                if(I<0)
+                {
+                    // ReadPixels on the floating-point atlas normalizes the entire
+                    // rack to its brightest glint. Inspect the actual inventory
+                    // material after its exposure, film curve and coverage instead.
+                    if(!Check(Target&&H->RackSurface&&H->RackSurface->K2_GetTextureParameterValue(TEXT("Capture"))==Target,
+                        TEXT("inventory material uses this live stock atlas")))return;
+                    auto* Display=NewObject<UTextureRenderTarget2D>(this);
+                    Display->ClearColor=FLinearColor::Black;
+                    Display->InitCustomFormat(Target->SizeX,Target->SizeY,PF_B8G8R8A8,false);
+                    Display->UpdateResourceImmediate(true);
+                    UKismetRenderingLibrary::DrawMaterialToRenderTarget(this,Display,H->RackSurface);
+                    Target=Display;
+                }
                 TArray<FColor> Pixels;
                 if(!Check(Target&&Target->GameThread_GetRenderTargetResource()->ReadPixels(Pixels)&&Pixels.Num()==Target->SizeX*Target->SizeY,TEXT("capture readable")))return;
                 const int N=I<0?Dispatch::Side:1;
@@ -258,7 +288,19 @@ void ARidgeController::DisplayBench()
             if(!Check(Choice==1&&H->DragIndex==INDEX_NONE&&V->Ledger.Revision==0,TEXT("select once without moving an item or saving")))return;
             if(Click(EKeys::R,-1,true))Advance(4);break;
         case 4: Frame(Page==EFogPage::Workshop,TEXT("ui-02-shop"));break;
-        case 5: if(Click(EKeys::Q,-1,true))Advance();break;
+        case 5:
+            if(!Check(Choice==Fog::Carrier&&V->Module<0,TEXT("browse devices from unequipped workshop")))return;
+            Press(EKeys::Down);Advance(973);break;
+        case 973:
+            Frame(Page==EFogPage::Workshop&&Choice==Fog::Scope&&Fog::Recipe(Choice).A==3,TEXT("ui-02-prism"));break;
+        case 974:Press(EKeys::Up);Advance();break;
+        case 975:Press(EKeys::Up);Advance();break;
+        case 976:
+            Frame(Page==EFogPage::Workshop&&Choice==Fog::Coupler&&Fog::Recipe(Choice).A==5,TEXT("ui-02-coils"));break;
+        case 977:Press(EKeys::Down);Advance();break;
+        case 978:
+            if(Check(Choice==Fog::Carrier&&V->Module<0&&V->Ledger.Revision==0,TEXT("browsing components did not equip, craft or save"))&&
+               Click(EKeys::Q,-1,true))Advance(6);break;
         case 6: Frame(Page==EFogPage::Contracts,TEXT("ui-03-jobs"));break;
         case 7: if(Click(EKeys::M,-1,true))Advance();break;
         case 8: Frame(Page==EFogPage::LinePlan,TEXT("ui-04-line"));break;
