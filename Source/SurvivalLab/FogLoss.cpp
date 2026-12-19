@@ -69,6 +69,7 @@ void AFogRun::TickLoss(float Dt)
     if(Before<1.44f&&LossAge>=1.44f)FieldCue(TEXT("loss"),.39f);
     if(!ShowingLoss())
     {
+        BookStart=GetWorld()->GetRealTimeSeconds();
         Local->SetCapture(false);
         UGameplayStatics::SetGamePaused(this,true);
     }

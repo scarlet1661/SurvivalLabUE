@@ -34,6 +34,10 @@ public:
     // The receipt is final before the fall starts. Only the presentation clock
     // runs until the debrief, including when the hit arrived inside a menu.
     float LossAge=-1.f,LossSide=1.f;
+    // UI time continues while the finished round is paused. Nothing in the
+    // reveal drives settlement, input gates or saved state.
+    double BookStart=-1.;
+    float ReportAge()const;
     FVector LossEye=FVector::ZeroVector,LossHead=FVector::ZeroVector,LossChest=FVector::ZeroVector;
     FRotator LossLook=FRotator::ZeroRotator;
     FFogCache LossPose;

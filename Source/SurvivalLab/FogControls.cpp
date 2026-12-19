@@ -135,8 +135,9 @@ void ARidgeController::ViewPage(EFogPage NewPage)
     Choice=NewPage==EFogPage::Transfer?INDEX_NONE:0;
     BagPick=ReservePick=WearPick=SearchPick=INDEX_NONE;VaultPick={};bItemInfo=false;UpgradeTo=2;
     MessageEnd=0;
-    const auto* Match=NewPage==EFogPage::Resolve?Fog():nullptr;
+    auto* Match=NewPage==EFogPage::Resolve?Fog():nullptr;
     const bool Falling=Match&&Match->ShowingLoss();
+    if(Match&&!Falling&&Match->BookStart<0.)Match->BookStart=GetWorld()->GetRealTimeSeconds();
     if(GetNetMode()==NM_Standalone)
         UGameplayStatics::SetGamePaused(this,!Falling&&!LiveExpedition());
     SetCapture(GoingBack&&Quarters&&Quarters->Inside());

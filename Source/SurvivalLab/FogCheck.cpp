@@ -338,9 +338,23 @@ void ARidgeController::FogBench()
             Run->EndRound(EFogOutcome::Lost);
             Require(Run->Settle()&&V->Ledger.Key()==Key,TEXT("duplicate resolution cannot pay twice"));
             Require(S.AILoot>0,TEXT("autonomous competitors took other cases while the player moved"));
+            Require(Run->ReportAge()<.2f,TEXT("report starts with the outcome after the ledger is final"));
+            Capture(TEXT("fog-08-open"));Advance();
+        }
+        else if(Stage==8&&Run->ReportAge()>=.62f)
+        {
+            if(!Guard(Run->ReportAge()<.81f&&UGameplayStatics::IsGamePaused(this),
+                TEXT("earning lines reveal in sequence while the finished round is paused")))return;
+            Capture(TEXT("fog-08-earnings"));Advance();
+        }
+        else if(Stage==9&&Run->ReportAge()>1.04f)
+        {
+            if(!Guard(V->Ledger.Revision==2&&V->Ledger.Returns==1&&Run->Settle()&&V->Ledger.Revision==2,
+                TEXT("revealing the report never repeats a credit or receipt")))return;
             Capture(TEXT("fog-08-return"));Advance();
         }
-        else if(Stage==8&&Elapsed>.33f){V->Phase=4;Press(EKeys::Enter);Advance();}
+        else if(Stage==10&&Elapsed>.16f){V->Phase=4;Press(EKeys::Enter);Advance();}
+        else if(Stage>=8&&Elapsed>3.f){Guard(false,TEXT("report clock stalled while paused"));return;}
     }
     if(Elapsed>10)
     {
