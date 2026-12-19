@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>雾线撤离 · 照潮  /  B17</title>
+<style>
+*{box-sizing:border-box}
+:root{color:#f0efe4;background:#131719;--warm:#e2c092;--edge:rgba(215,225,217,.19)}
+body{margin:0;font:14px/1.5 'Segoe UI','Microsoft YaHei',sans-serif;overflow:hidden;user-select:none}
+main{position:fixed;inset:0;background:radial-gradient(ellipse 81% 80% at 54% 46%,#475154 0%,#2e3739 38%,#1b2224 70%,#101416)}
+main:before{content:"";position:absolute;inset:0;background:radial-gradient(#bec5bc38 .8px,transparent .9px) 50% 50%/25px 25px;opacity:.48;mask-image:linear-gradient(0deg,transparent,#000 16%,#000 85%,transparent)}
+canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:grab;outline:none}
+canvas:active{cursor:grabbing}
+header,footer{position:fixed;left:4.5%;right:4.5%;display:flex;justify-content:space-between;pointer-events:none}
+header{top:5.5%;align-items:flex-start}
+h1{margin:.15em 0 0;font-size:clamp(26px,4.3vw,58px);letter-spacing:.11em;line-height:1.32;font-weight:600}
+h1 span{display:inline-block;vertical-align:middle;margin-left:.9em;color:#cbd2c9;font:500 .31em/1.4 'Segoe UI',sans-serif;letter-spacing:.20em}
+strong{letter-spacing:.14em;font-size:13px;color:var(--warm);font-weight:600}
+b{font-weight:500;letter-spacing:.17em;font-size:12px;color:#c8d3cf}
+i{display:inline-block;width:5px;height:12px;margin:0 18px 0 2px;vertical-align:-1px;background:var(--warm);transform:skew(-23deg);box-shadow:7px 0 var(--warm),14px 0 var(--warm)}
+footer{bottom:5%;align-items:center}
+nav{display:flex;gap:5px;pointer-events:auto}
+button{color:#d4dcd7;background:#11181ba0;border:1px solid var(--edge);border-radius:3px;padding:10px 22px;cursor:pointer;font:inherit;letter-spacing:.08em}
+button:hover{background:#404a4b}
+button[aria-pressed=true]{color:#272c2b;background:var(--warm);border-color:var(--warm);font-weight:600}
+button:focus-visible{outline:2px solid #f4dbba;outline-offset:3px}
+p{margin:0;font-size:13px;color:#c6cbc9;letter-spacing:.045em}
+#status{position:absolute;inset:47% 0 auto;text-align:center;pointer-events:none}
+@media(max-width:775px){
+ footer{flex-direction:column-reverse;gap:17px}
+ nav{width:100%;justify-content:center}
+ button{padding:9px 8px;min-width:21%}
+ b{font-size:11px}
+ p{font-size:12px}
+ h1 span{display:block;margin:.6em 0 0;font-size:12px}
+}
+@media(max-height:460px){
+ header{top:3.5%}footer{bottom:3.5%}
+ h1{font-size:22px}h1 span, p{display:none}
+ button{padding:6px 12px;font-size:13px;min-width:0}
+}
+</style>
+<main>
+<canvas id="stage" tabindex="0" aria-label="照潮三维外观，拖动旋转，滚轮缩放，双击或 Home 复位"></canvas>
+<header>
+<div><strong><i></i> 雾线撤离　/　原型档案</strong><h1>照潮<span>TIDEGLASS</span></h1></div>
+<b>B17　·　外观预览</b>
+</header>
+<p id="status" role="status">载入模型中</p>
+<footer>
+<nav aria-label="模型角度">
+<button data-view="hero" aria-pressed="true">全貌</button>
+<button data-view="port" aria-pressed="false">侧面</button>
+<button data-view="other" aria-pressed="false">另一侧</button>
+<button data-view="bridge" aria-pressed="false">镜窗</button>
+</nav>
+<p id="hint">拖动旋转　·　滚轮缩放　·　双击复位</p>
+</footer>
+</main>
+<script>/*VENDOR*/</script>
+<script>
+'use strict';
+const records=/*GEOMETRY*/[];
+const screen3=document.getElementById('stage'), statusBar=document.getElementById('status');
+const buttons=[...document.querySelectorAll('[data-view]')];
+async function launch(){
+    const T=window.THREE;
+    if(!records.length || !T)throw new Error("Incomplete page");
+    const scene=new T.Scene(), camera=new T.PerspectiveCamera(18.9,1,.05,110);
+    const renderer=new T.WebGLRenderer({canvas:screen3,alpha:true,antialias:true,powerPreference:'low-power'});
+    renderer.outputColorSpace=T.SRGBColorSpace;
+    renderer.toneMapping=T.ACESFilmicToneMapping;
+    renderer.toneMappingExposure=1.10;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+    camera.up.set(0,0,1);
+
+    // Small procedural softboxes keep a reflection on painted edges as the
+    // camera moves. The page makes no requests for lights or geometry.
+    const W=128,H=64,env=new Uint8Array(W*H*4);
+    for(let r=0;r<H;r++)for(let c=0;c<W;c++){
+        const level=r/H;
+        const rim=(level>.58 && level<.74 && c>22 && c<79)||(c>91 && c<101 && level>.34 && level<.66);
+        const lum=Math.round(rim?249:35+level*89);
+        env.set([lum,lum,Math.min(255,lum+5),255],(r*W+c)*4);
+    }
+    const studio=new T.DataTexture(env,W,H);
+    studio.mapping=T.EquirectangularReflectionMapping;
+    studio.needsUpdate=true;
+    scene.environment=studio;
+    const sky=new T.HemisphereLight(0xfff7ea,0x798584,.48);
+    sky.position.set(0,0,1);
+    scene.add(sky);
+    for(const [p,color,intensity] of [[[-4,-5,6],0xffedd8,1.97],[[1,4,3],0xcae1ff,1.6],[[3,-3,0],0xcdddf2,.53]]){
+        const l=new T.DirectionalLight(color,intensity);
+        l.position.set(...p);
+        scene.add(l);
+    }
+    const prop=new T.Group();
+    for(const [label,col,rough,metal,encoded] of records){
+        const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
+        const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
+        const values=new Int16Array(await new Response(stream).arrayBuffer());
+        if(!values.length || values.length%18)throw new Error(label);
+        const p=new Float32Array(values.length/2), n=new Float32Array(p.length);
+        for(let i=0;i<values.length;i+=6){
+            for(let j=0;j<3;j++){
+                p[i/2+j]=values[i+j]/6000;
+                n[i/2+j]=values[i+3+j]/32767;
+            }
+        }
+        const geom=new T.BufferGeometry();
+        geom.setAttribute('position',new T.BufferAttribute(p,3));
+        geom.setAttribute('normal',new T.BufferAttribute(n,3));
+        const lens=label==='Cobalt filter';
+        const mat=new T.MeshStandardMaterial({color:new T.Color(...col),roughness:rough,metalness:metal,
+            side:T.DoubleSide,envMapIntensity:lens ? .35 : .40});
+        if(lens){
+            geom.computeBoundingBox();
+            const uv=new Float32Array(p.length/3*2);
+            for(let i=0;i<p.length;i+=3){
+                const t=(p[i+2]-geom.boundingBox.min.z)/(geom.boundingBox.max.z-geom.boundingBox.min.z);
+                uv.set([.5,t],i/3*2);
+            }
+            geom.setAttribute('uv',new T.BufferAttribute(uv,2));
+            const strip=new Uint8Array(96*4);
+            for(let i=0;i<96;i++){
+                const t=i/95;
+                const band=Math.exp(-32*(t-.21)**2)+.61*Math.exp(-210*(t-.85)**2);
+                strip.set([1+band*2,4+band*26,10+band*52,255],i*4);
+            }
+            const tint=new T.DataTexture(strip,1,96);
+            tint.magFilter=T.LinearFilter;
+            tint.needsUpdate=true;
+            mat.emissiveMap=tint;mat.emissive.setRGB(.58,.58,.58);
+        }
+        const obj=new T.Mesh(geom,mat);
+        obj.name=label;
+        prop.add(obj);
+    }
+    scene.add(prop);
+    const viewpoints={
+        hero:[.49,.22,-.14,.5,0,-.03,16.65],
+        port:[0,.03,0,.10,0,-.2,17.0],
+        other:[Math.PI,.05,0,.10,0,-.20,17.0],
+        bridge:[-1.05,.22,0,-.25,0,1.035,6.6]
+    };
+    let pose=[...viewpoints.hero],target=[...pose],raf=0;
+    const heroPose=()=>{
+        const portrait=T.MathUtils.clamp((.88-camera.aspect)/.40,0,1);
+        const start=[...viewpoints.hero];
+        start[2]-=.87*portrait;
+        start[6]*=1-.215*portrait;
+        return start;
+    };
+    const low=matchMedia('(prefers-reduced-motion: reduce)');
+    function paint(){
+        raf=0;
+        let moving=false;
+        for(let i=0;i<pose.length;i++){
+            const delta=target[i]-pose[i];
+            if(!low.matches && Math.abs(delta)>.0002){
+                pose[i]+=delta*.218;
+                moving=true;
+            }else pose[i]=target[i];
+        }
+        const [az,alt,bank,x,y,z,length]=pose;
+        const r=length*Math.max(1,1.78/camera.aspect);
+        camera.position.set(x+r*Math.sin(az)*Math.cos(alt),y-r*Math.cos(az)*Math.cos(alt),z+r*Math.sin(alt));
+        camera.up.set(0,0,1);
+        camera.lookAt(x,y,z);
+        camera.rotateZ(bank);
+        renderer.render(scene,camera);
+        if(moving)invalidate();
+    }
+    function invalidate(){if(!raf)raf=requestAnimationFrame(paint)}
+    function size(){
+        const w=screen3.clientWidth,h=screen3.clientHeight;
+        camera.aspect=w/Math.max(1,h);
+        camera.updateProjectionMatrix();
+        renderer.setSize(w,h,false);
+        if(buttons[0].getAttribute('aria-pressed')==='true'){
+            target=heroPose();
+            if(!raf)pose=[...target];
+        }
+        invalidate();
+    }
+    function select(id){
+        buttons.forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===id?'true':'false'));
+        if(!id)return;
+        target=id==='hero'?heroPose():[...viewpoints[id]];
+        pose[0]-=Math.round((pose[0]-target[0])/(2*Math.PI))*2*Math.PI;
+        invalidate();
+    }
+    function orbit(dx,dy){
+        select(null);
+        target[0]-=dx*.009;
+        target[1]=T.MathUtils.clamp(target[1]+dy*.009,-1.52,1.52);
+        invalidate();
+    }
+    function zoom(factor){
+        select(null);
+        target[6]=T.MathUtils.clamp(target[6]*factor,4.9,34);
+        invalidate();
+    }
+    buttons.forEach(b=>b.addEventListener('click',()=>select(b.dataset.view)));
+    const cursors=new Map();
+    const span=()=>{
+        const [a,b]=[...cursors.values()];
+        return Math.hypot(a.x-b.x,a.y-b.y);
+    };
+    screen3.onpointerdown=e=>{
+        if(e.button!==0)return;
+        screen3.setPointerCapture(e.pointerId);
+        cursors.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    };
+    screen3.onpointermove=e=>{
+        const point=cursors.get(e.pointerId);
+        if(!point)return;
+        const d=cursors.size===2?span():0;
+        const dx=e.clientX-point.x,dy=e.clientY-point.y;
+        point.x=e.clientX; point.y=e.clientY;
+        if(d>1)zoom(d/Math.max(1,span()));
+        else if(dx||dy)orbit(dx,dy);
+    };
+    screen3.onlostpointercapture=screen3.onpointercancel=screen3.onpointerup=e=>cursors.delete(e.pointerId);
+    screen3.ondblclick=()=>select('hero');
+    screen3.addEventListener('wheel',e=>{
+        e.preventDefault();
+        zoom(Math.exp(T.MathUtils.clamp(.0014*e.deltaY,-.28,.28)));
+    },{passive:false});
+    window.addEventListener('keydown',e=>{
+        if(e.metaKey||e.ctrlKey||e.altKey)return;
+        if(e.key==='Home')select('hero');
+        else if(e.key==='ArrowRight'||e.key==='ArrowLeft')orbit(e.key==='ArrowRight'?20:-20,0);
+        else if(e.key==='ArrowUp'||e.key==='ArrowDown')orbit(0,e.key==='ArrowUp'?-14:14);
+        else if(['+','=','-'].includes(e.key))zoom(e.key==='-'?1.16:.86);
+        else return;
+        e.preventDefault();
+    });
+    if(matchMedia('(pointer: coarse)').matches)document.getElementById('hint').textContent='单指旋转　·　双指缩放　·　全貌复位';
+    window.addEventListener('resize',size);
+    size();
+    statusBar.hidden=true;
+}
+launch().catch(error=>{
+    statusBar.textContent='模型未能加载，请用开启 WebGL 的浏览器打开完整预览文件。';
+    console.error(error);
+});
+</script>
+</html>
