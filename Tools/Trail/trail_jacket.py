@@ -192,7 +192,8 @@ def glove(s,tag,poses=None):
        (82.87,.14,22.26,4.25,2.18),(85.46,.13,22.,4.22,2.47),
        (88.1,.19,21.67,3.51,2.73),(90.64,.16,21.62,3.48,2.78),
        (92.85,.08,21.77,3.54,3.31),(94,.1,21.81,3.34,3.38)],.79,s,ripple)
-    tube('Full-grain glove',bind,p,seq(80.54,94,16),22,'362e2b',shell,reverse=s<0)
+    leather=tube('Full-grain glove',bind,p,seq(80.54,94,16),22,'362e2b',shell,reverse=s<0)
+    if poses:poses.heel(s,tag,leather)
     for z in (89.31,91.46):
         wrap('Glove stay',bind,p,z,1.51,.137,'443c36',.23,shell,24,s,.214,True)
     case('Stay loop',bind,(.13,24.84*s,90.38),(1.6,.42,3.79),'312d29',.21,shell,(0,14,0))

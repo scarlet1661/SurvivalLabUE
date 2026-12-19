@@ -454,6 +454,9 @@ void ARidgeController::AmmoBench()
                     Ch->GetMesh()->GetMorphTarget(TEXT("Gather_R"))>.56f&&
                     Ch->GetMesh()->GetMorphTarget(TEXT("Cradle_L"))>.99f&&Ch->GetMesh()->GetMorphTarget(TEXT("Grip_R"))<.01f,
                     TEXT("R repeat and fire do not interrupt the sling, carried shell or visible single round")))return;
+                if(!Check(Ch->GetMesh()->GetMorphTarget(TEXT("Wield_R"))<.01f&&
+                    Ch->GetMesh()->GetMorphTarget(TEXT("IndexOut_R"))<.01f&&Ch->GetMesh()->GetMorphTarget(TEXT("Clasp_R"))<.01f,
+                    TEXT("the ammunition hand has no leftover rifle or blade corrections")))return;
                 if(!Check(FVector::Distance(Ch->LinkProp->GetComponentLocation(),Ch->HandMagazine->GetComponentLocation())>32&&
                     Ch->HandMagazine->GetComponentTransform().TransformPosition(P.SupportOffset()).Equals(
                     Ch->GetMesh()->GetSocketLocation(TEXT("Hand_L")),1.f),TEXT("receiver remains with the supporting glove away from the slung item")))return;

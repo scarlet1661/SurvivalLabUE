@@ -679,6 +679,8 @@ void ARidgeController::VisorBench()
             if(!Seated()){OK(false,TEXT("the ready model has its own item"));return;}
             if(!OK(Ch->GetMesh()->GetMorphTarget(TEXT("Grip_R"))>.97f&&Ch->GetMesh()->GetMorphTarget(TEXT("Cup_L"))>.96f,
                 TEXT("right-handed ready pose has a closed and a cupped glove")))return;
+            if(!OK(Ch->GetMesh()->GetMorphTarget(TEXT("Wield_R"))>.97f&&Ch->GetMesh()->GetMorphTarget(TEXT("IndexOut_R"))>.97f,
+                TEXT("right hand rests its index along the lowered receiver")))return;
             Photo(TEXT("ready"));Inject(EKeys::RightMouseButton,true);Advance();return;
         }
         if(Stage==42)
@@ -690,6 +692,8 @@ void ARidgeController::VisorBench()
             }
             if(Elapsed<.80f)return;
             if(!OK(bObserved&&Pose.Focus>.99f&&FMath::IsNearlyEqual(Fov,36.f,.75f),TEXT("settled before reload")))return;
+            if(!OK(Ch->GetMesh()->GetMorphTarget(TEXT("IndexOut_R"))<.02f&&Ch->GetMesh()->GetMorphTarget(TEXT("Wield_R"))>.97f,
+                TEXT("main index folds into the aimed pose without releasing the grip")))return;
             Inject(EKeys::R,true);Inject(EKeys::R,false);Advance();return;
         }
         if(Stage==43)
@@ -703,6 +707,8 @@ void ARidgeController::VisorBench()
                 if(!OK(Ch->GetMesh()->GetMorphTarget(TEXT("Cradle_L"))>.97f&&Ch->GetMesh()->GetMorphTarget(TEXT("Grip_L"))<.03f&&Ch->GetMesh()->GetMorphTarget(TEXT("Grip_R"))>.97f&&
                     Ch->GetMesh()->GetMorphTarget(TEXT("Cup_L"))<.03f,TEXT("hand contact changes glove shape on the moving copy")))return;
                 bObserved=true;Photo(TEXT("transfer"));
+                if(!OK(Ch->GetMesh()->GetMorphTarget(TEXT("IndexOut_R"))>.97f&&Ch->GetMesh()->GetMorphTarget(TEXT("Wield_L"))<.01f,
+                    TEXT("main index leaves the guard while the other hand retrieves the magazine")))return;
             }
             if(T>=.542f&&T<.577f)
             {

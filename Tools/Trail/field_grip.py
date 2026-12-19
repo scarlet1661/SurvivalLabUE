@@ -8,18 +8,22 @@ from mathutils import Matrix, Vector
 # segment angles, then the lean of the whole digit about its knuckle toward
 # the index side. The support fingers lean to the muzzle and close up along
 # the fore-end's cheek, base and fingertip pads down, knuckles arched; the main
-# fingers wrap the grip and the trigger finger comes to the trigger as far as
-# the knife hold on the same key allows. Cradle, Gather and ThumbPress keep
-# their own shapes.
+# fingers wrap the grip. The knife has a narrower handle. Its finger pads
+# close independently of the rifle, magazine, pocket and strap.
 HOLD = {
     # Round handheld props. Close the index around the opposite side of the palm.
     'Enclose': ([(30, 63, 120), (36, 84, 142), (40, 101, 146), (45, 94, 140)], [11, 0, -1, -1]),
     # Only the index reaches for the ring. Fold the smaller digits in succession.
     'Hook': ([(76, 139, 202), (70, 137, 202), (64, 137, 201), (25, 82, 158)], [5, 2, 0, -1]),
     'Grip': ([(36, 87, 115), (24, 111, 130), (15, 113, 134), (19, 62, 147)], [10, 7, 0, -5]),
+    'Clasp': ([(45, 95, 167), (39, 109, 185), (30, 109, 180), (24, 70, 165)], [14, 8, 3, 0]),
     'Cup': ([(27, 61, 82), (20, 64, 108), (12, 63, 120), (1, 40, 119)], [17, 14, 12, 10]),
 }
-THUMB = {'Enclose': (56, 15), 'Hook': (10, -21), 'Grip': (42, 19), 'Cup': (41, -65), 'Cradle': (-31, 17), 'Gather': (7, -49), 'ThumbPress': (54, -18)}
+THUMB = {'Enclose': (56, 15), 'Hook': (10, -21), 'Grip': (42, 19), 'Cup': (53, -42),
+         'Clasp': (27, 21), 'Cradle': (-31, 17), 'Gather': (7, -49), 'ThumbPress': (54, -18)}
+# The middle pose follows the fingertip's arc. A straight crossfade between
+# the ends folds the last fingertip ring almost flat at half travel.
+INDEX = {'Wield': (5, 76, 169, 0), 'IndexOut': (3, 10, 14, 16), 'IndexArc': (4, 41, 90, 8)}
 # A flexed joint draws the leather into a ridge over the knuckle and folds it
 # on the palm side. Fraction of the local radius, easing in with the bend
 # (radians); same joint spans the angles blend over. Held poses only.
@@ -42,6 +46,32 @@ def sculpt(mesh, key, rings, sides, move, swell=None):
             target.data[j].co = turn @ co + offset
 
 
+def corrective(mesh, tag, *, index=False):
+    # Blender exports all keys relative to Basis. Encode only the differences
+    # here so Grip can still drive climbing, straps and idle motion unchanged.
+    keys = mesh.data.shape_keys.key_blocks
+    grip = keys['Grip_'+tag].data
+    held = keys['Wield_'+tag].data
+    if index:
+        straight = keys['IndexOut_'+tag].data
+        arc = keys['IndexArc_'+tag].data
+    for j, base in enumerate(keys['Basis'].data):
+        if index:
+            arc[j].co += base.co - (straight[j].co + held[j].co)*.5
+            straight[j].co += base.co - held[j].co
+        held[j].co += base.co - grip[j].co
+
+
+def heel(s, tag, glove):
+    # Light compression where the leather rests against the grip.
+    glove.shape_key_add(name='Basis')
+    target = glove.shape_key_add(name='Wield_'+tag, from_mix=False)
+    target.value = 0.0
+    for vertex in target.data:
+        p = vertex.co
+        p.y += s*.49*blend(abs(p.y),21.,19.55)*blend(abs(p.z-86.35),2.54,.25)
+
+
 def blend(t, a, b):
     f = max(0., min(1., (t-a)/(b-a)))
     return f*f*(3.-2.*f)
@@ -50,9 +80,11 @@ def blend(t, a, b):
 def finger(s, tag, index, point, tube, piping, creases):
     # Curve by arc length so the index and little finger follow their own
     # glove patterns. The softer shapes support the object from underneath.
-    for action in THUMB:
+    for action in (*THUMB, *INDEX) if index==3 else THUMB:
         lean = 0
-        if action in HOLD:
+        if action in INDEX:
+            a,b,c,lean = INDEX[action]
+        elif action in HOLD:
             (a, b, c), lean = HOLD[action][0][index], HOLD[action][1][index]
         elif action == 'Cradle':
             # Independent supporting hand. The index wraps around the side
@@ -94,7 +126,7 @@ def finger(s, tag, index, point, tube, piping, creases):
             return turn, new - turn @ point(t)
 
         swell = None
-        if action in HOLD:
+        if action in HOLD or action in INDEX:
             bends = (radians(b-a), radians(c-b))
 
             def swell(t, co):
@@ -114,6 +146,10 @@ def finger(s, tag, index, point, tube, piping, creases):
         sculpt(piping,key,(0,.27,.38,.56,.72),4,curve,swell)
         for crease, t in zip(creases,(.324,.577)):
             sculpt(crease,key,[t]*5,4,curve,swell)
+
+    if index == 3:
+        for mesh in (tube, piping, *creases):
+            corrective(mesh, tag, index=True)
 
 
 def thumb(s, tag, rest, body, seam):
@@ -147,3 +183,21 @@ def thumb(s, tag, rest, body, seam):
 
         for mesh, n in [(body,12),(seam,5)]:
             sculpt(mesh,action+'_'+tag,range(8),n,path)
+
+    # Route the web of the hand around the back of the grip. Turn each
+    # cross section and the stitched seam together along the new curve.
+    seat = [Vector((x,s*y,z)) for x,y,z in (
+        (2.205,21.198,88.397), (1.702,19.997,89.303), (1.705,18.19,89.172),
+        (1.776,16.52,88.668), (1.902,15.372,88.077), (2.11,15.057,86.914),
+        (2.158,15.013,86.118), (2.084,15.016,85.467))]
+
+    def tangent(curve,i):
+        return Vector(curve[min(i+1,7)]) - Vector(curve[max(i-1,0)])
+
+    def seated(i):
+        turn = tangent(rest,i).rotation_difference(tangent(seat,i)).to_matrix()
+        return turn, seat[i]-turn @ Vector(rest[i])
+
+    for mesh, n in [(body,12),(seam,5)]:
+        sculpt(mesh,'Wield_'+tag,range(8),n,seated)
+        corrective(mesh,tag)

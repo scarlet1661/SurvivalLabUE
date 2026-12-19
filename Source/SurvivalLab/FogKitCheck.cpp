@@ -778,6 +778,9 @@ void ARidgeController::FieldKitBench()
         if(!Test(Mesh->GetMorphTarget(TEXT("Grip_L"))>.97f&&Mesh->GetMorphTarget(TEXT("Cup_R"))>.96f&&
             H->Stand->GetMorphTarget(TEXT("Grip_L"))>.97f&&H->Stand->GetMorphTarget(TEXT("Cup_R"))>.96f,
             TEXT("left-handed field and prone preview use both glove shapes")))return;
+        if(!Test(Mesh->GetMorphTarget(TEXT("Wield_L"))>.97f&&H->Stand->GetMorphTarget(TEXT("Wield_L"))>.97f&&
+            Mesh->GetMorphTarget(TEXT("IndexOut_L"))>.97f&&H->Stand->GetMorphTarget(TEXT("IndexOut_L"))>.97f&&
+            H->Stand->GetMorphTarget(TEXT("Wield_R"))<.01f,TEXT("prone kit copies the left thumb and relaxed index, keeping the support free")))return;
         RememberPose();
         Shot(TEXT("prone"));Advance();break;
     case 12:

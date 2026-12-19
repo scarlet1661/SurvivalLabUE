@@ -303,6 +303,10 @@ void ARidgeController::MotionBench()
             Shoulder.Z>-7.&&Shoulder.Z<20.&&Face.Y*GripSign<-6.&&Face.Z>4.;
         if(!Check(PalmGap<1.&&(!Sight||(Seated&&FMath::Abs(Eye.Y)<.5&&FMath::Abs(Eye.Z-FRidgePose::DisplayHeight)<.5)),
             TEXT("support palm, stock clearance and observer sightline")))return;
+        if(!Check(Body->GetMorphTarget(Left?TEXT("Wield_L"):TEXT("Wield_R"))>.97f&&
+            Body->GetMorphTarget(Left?TEXT("Wield_R"):TEXT("Wield_L"))<.01f&&
+            FMath::Abs(Body->GetMorphTarget(Left?TEXT("IndexOut_L"):TEXT("IndexOut_R"))-(Sight?0.f:1.f))<.03f,
+            TEXT("only the hand on the grip seats its thumb and changes the index with the sights")))return;
         TakeFrame(FString::Printf(TEXT("mount-%s-%d"),Left?TEXT("left"):TEXT("right"),Sample));
         if(++Subtest<ShoulderViewsPerSide*2){Advance(80);break;}
         Advance();break;
@@ -342,10 +346,16 @@ void ARidgeController::MotionBench()
         const auto& L=S.Pulses.Last();
         if(!Check(FVector::Dist(L.At,Tip)<.01&&L.Travel.GetSafeNormal().X>.998&&FMath::Abs(L.Travel.Size()-84500.)<1,
             FString::Printf(TEXT("actual muzzle and heading with head turned, %.2f m/s"),L.Travel.Size()*.01)))return;
+        if(!Check(Mesh->GetMorphTarget(TEXT("IndexOut_R"))>.97f,TEXT("looking aside leaves the ready finger straight")))return;
+        KitPeak=0.f;KitMin=1.f;
         TakeFrame(TEXT("motion-freelook"));Advance(3);break;
     }
     case 3:
+        KitPeak=FMath::Max(KitPeak,float(Mesh->GetMorphTarget(TEXT("IndexArc_R"))));
+        KitMin=FMath::Min(KitMin,float(Mesh->GetMorphTarget(TEXT("IndexOut_R"))));
         if(Elapsed<.65)return;
+        if(!Check(KitPeak>.45f&&KitMin<.09f&&Mesh->GetMorphTarget(TEXT("IndexOut_R"))>.97f,
+            FString::Printf(TEXT("hip shot bends and recovers the finger, peak arc %.3f extension %.3f"),KitPeak,KitMin)))return;
         Inject(EKeys::RightMouseButton,true);Advance();break;
     case 4:
         if(Elapsed<.81)return;
@@ -1042,7 +1052,8 @@ void ARidgeController::MotionBench()
             const auto* Body=ViewMesh->GetSkeletalMeshAsset();
             for(const TCHAR* Key:{TEXT("Blink"),TEXT("Glance"),TEXT("Strain"),TEXT("Grip_L"),TEXT("Grip_R"),TEXT("Cup_L"),TEXT("Cup_R"),
                 TEXT("Gather_L"),TEXT("Gather_R"),TEXT("ThumbPress_L"),TEXT("ThumbPress_R"),TEXT("Cradle_L"),TEXT("Cradle_R"),
-                TEXT("Enclose_L"),TEXT("Enclose_R"),TEXT("Hook_L"),TEXT("Hook_R")})
+                TEXT("Enclose_L"),TEXT("Enclose_R"),TEXT("Hook_L"),TEXT("Hook_R"),TEXT("Clasp_L"),TEXT("Clasp_R"),
+                TEXT("Wield_L"),TEXT("Wield_R"),TEXT("IndexOut_L"),TEXT("IndexOut_R"),TEXT("IndexArc_L"),TEXT("IndexArc_R")})
             {
                 const auto* Target=Body->FindMorphTarget(FName(Key));
                 if(!Check(Target&&Target->HasDataForLOD(Lod),

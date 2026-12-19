@@ -155,6 +155,7 @@ struct FRidgePose
     FVector DeskPalm=FVector::ZeroVector;
     float DeskReach=0,DeskTurn=0,TowGrip=0;
     float Focus=0,SwitchHands=0;
+    float IndexFlex=0; // Visible finger travel only. Never delays or authorizes a shot.
     float Single=0,Crowded=0,Cast=0,Turn=0,EyeLevel=159;
     float CoverYaw=0;
     float GripSide()const{return HandSide*(1.f-2.f*FMath::SmoothStep(0.f,1.f,SwitchHands));}

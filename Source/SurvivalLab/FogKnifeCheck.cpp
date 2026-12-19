@@ -39,6 +39,9 @@ void ARidgeController::BladeBench()
         if(!Check(Ch->bKnifeOut&&Grip(TEXT("Hand_R"))&&P.Sling>.98f&&P.Blade>.99f&&W.Charge==30,
             TEXT("0 draws a right-hand tool after slinging a loaded rifle")))return;
         TakeFrame(TEXT("blade-right"));
+        if(!Check(Ch->GetMesh()->GetMorphTarget(TEXT("Clasp_R"))>.98f&&
+            Ch->GetMesh()->GetMorphTarget(TEXT("Clasp_L"))<.01f&&Ch->GetMesh()->GetMorphTarget(TEXT("Wield_R"))<.01f&&
+            Ch->GetMesh()->GetMorphTarget(TEXT("Grip_R"))<.01f,TEXT("right glove closes on the smaller tool handle alone")))return;
         Tap(EKeys::R);
         Tap(EKeys::H);
         Tap(EKeys::Five);
@@ -145,6 +148,9 @@ void ARidgeController::BladeBench()
     {
         if(Elapsed<.74f)return;
         TakeFrame(TEXT("blade-left"));
+        if(!Check(Ch->GetMesh()->GetMorphTarget(TEXT("Clasp_L"))>.98f&&
+            Ch->GetMesh()->GetMorphTarget(TEXT("Clasp_R"))<.01f&&Ch->GetMesh()->GetMorphTarget(TEXT("Wield_L"))<.01f&&
+            Ch->GetMesh()->GetMorphTarget(TEXT("IndexOut_L"))<.01f,TEXT("left hand closes around the tool with no extended rifle index")))return;
         if(!Check(Grip(TEXT("Hand_L"))&&P.Blade==1.f,TEXT("left wrist socket receives the same tool")))return;
         Tap(EKeys::Tab);
         Advance();return;

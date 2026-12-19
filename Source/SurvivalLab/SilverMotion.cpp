@@ -745,13 +745,22 @@ void FRidgePose::PoseGloves(USkeletalMeshComponent* Body)const
         const float Strap=Relaxed*FMath::SmoothStep(0.f,1.f,1.f-1.8f*(Occupied()+Handling()))*(1.f-Carry)*(1.f-Carry)*RigHold(!Right);
         const float BladeGrip=FMath::SmoothStep(0.f,.49f,Blade);
         const float Normal=1.f-BladeGrip;
-        const float CurlHand=FMath::Lerp(FMath::Max3(FMath::Max(Web*.93f,Other*BoltClasp()*.94f),.74f*Strap,Holding*Main*(1.f-Work)*(1.f-.22f*Travel)+IdleCurl*(.27f+.12f*Main)),Curl*.88f,Fetch);
-        Body->SetMorphTarget(Grip,FMath::Lerp(CurlHand,.86f*Main+Other*(.28f+.08f*FMath::Sin(IdleTime*2.f)),BladeGrip));
+        const float Seated=Holding*Main*(1.f-Work)*(1.f-.22f*Travel);
+        const float CurlHand=FMath::Lerp(FMath::Max3(FMath::Max(Web*.93f,Other*BoltClasp()*.94f),.74f*Strap,Seated+IdleCurl*(.27f+.12f*Main)),Curl*.88f,Fetch);
+        Body->SetMorphTarget(Grip,FMath::Lerp(CurlHand,Other*(.28f+.08f*FMath::Sin(IdleTime*2.f)),BladeGrip));
+        Body->SetMorphTarget(Right?TEXT("Clasp_R"):TEXT("Clasp_L"),BladeGrip*Main);
+        // The web, palm and index follow only the hand on the rifle.
+        // The curved middle pose keeps the finger long as the pad folds in.
+        const float Wield=Normal*Seated*(1.f-Fetch);
+        const float Fold=Ease(IndexFlex);
+        Body->SetMorphTarget(Right?TEXT("Wield_R"):TEXT("Wield_L"),Wield);
+        Body->SetMorphTarget(Right?TEXT("IndexOut_R"):TEXT("IndexOut_L"),Wield*(1.f-Fold));
+        Body->SetMorphTarget(Right?TEXT("IndexArc_R"):TEXT("IndexArc_L"),Wield*4.f*Fold*(1.f-Fold));
         Body->SetMorphTarget(Cup,Normal*FMath::Lerp(Rest*Other*(1.f-Work)*(1.f-.38f*Travel)+IdleCurl*(.18f+.19f*Other),.31f*Curl,Fetch));
         const float Push=(1.f-ReturnPocket)*ThumbDrive();
         Body->SetMorphTarget(Open,Normal*(Work*Main*(1.f-Push)+Travel*(.10f*Main+.18f*Other))*(1.f-Fetch));
         Body->SetMorphTarget(Thumb,Normal*Work*Main*Push);
-        Body->SetMorphTarget(Cradle,.14f*Main*BladeGrip+Normal*Other*(FMath::Lerp(Taking,1.f,Work)+Brace*.16f)*(1.f-Fetch));
+        Body->SetMorphTarget(Cradle,Normal*Other*(FMath::Lerp(Taking,1.f,Work)+Brace*.16f)*(1.f-Fetch));
         Body->SetMorphTarget(Right?TEXT("Enclose_R"):TEXT("Enclose_L"),Normal*Main*Fetch*(1.f-OpenPalm));
         Body->SetMorphTarget(Right?TEXT("Hook_R"):TEXT("Hook_L"),Normal*Other*Fetch*Pinch);
     };
@@ -966,6 +975,11 @@ void ARidgeCharacter::UpdatePose(float Dt)
     const float Rest=1.f-Ease(P.Focus);
     const float Exchange=FMath::Max(P.ReloadWeight(),P.BoltReach()*.81f);
     const float Lift=4.f*Rest*(1.f-Rest)*(1.f-Exchange);
+    // Let a shot without sights curl the finger briefly. Stay clear of the
+    // guard when lowered, blocked by cover, changing hands or reloading.
+    const float Clear=(1.f-FMath::SmoothStep(.02f,.12f,P.Crowded))*(1.f-Exchange)*(1.f-Bell(P.SwitchHands));
+    const float IndexTarget=FMath::Max(FMath::SmoothStep(.27f,.92f,P.Focus),FMath::SmoothStep(.013f,.052f,P.Emit))*Clear;
+    P.IndexFlex=Change(P.IndexFlex,IndexTarget,Dt,IndexTarget>P.IndexFlex?.079f:.134f);
     const float Transfer=P.CarryWeight();
     const float Motion=P.Stride*P.Run*(1-P.Crouch)*(1-P.Prone)*(1-Exchange);
     const float ReachAcross=Bell(P.SwitchHands);
