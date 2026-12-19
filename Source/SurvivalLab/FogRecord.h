@@ -262,11 +262,11 @@ struct FFogBodyState
     static constexpr int32 Rate=80;
     struct FInjury
     {
-        int32 Harm=0,Small=0,Major=0,Breaks=0;
+        int32 Harm=0,LocalHarm=0,Small=0,Major=0,Breaks=0;
         bool bDisabled=false;
         float Bleed=0,Pain=0,Swelling=0,Exposure=0;
         bool Disabled()const{return bDisabled;}
-        bool Present()const{return bDisabled||Harm>0||Breaks>0||Bleed>0||Pain>10||Swelling>0||Exposure>0;}
+        bool Present()const{return bDisabled||LocalHarm>0||Breaks>0||Bleed>0||Pain>=10||Swelling>0||Exposure>0;}
         FString StateText()const;
     };
     FInjury Injuries[Count];

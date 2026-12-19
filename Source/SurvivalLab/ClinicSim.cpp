@@ -219,7 +219,12 @@ void FClinicSim::Step(double Dt,FClinicBag* Inventory)
     const double M=Dt/60.;
     const double Loss=S.Drain()*M;
     S.HP=Clinic::Limit(S.HP-Loss);
-    for(auto& P:S.Parts)if(!P.bLost)P.Lose(Loss*.0035*P.Maximum+.08*M*P.Rate());
+    for(auto& P:S.Parts)if(!P.bLost)
+    {
+        const double Shared=Loss*.0035*P.Maximum;
+        if(S.bRaid)P.SystemicLoss+=FMath::Min(P.Health,Shared);
+        P.Lose(Shared+.08*M*P.Rate());
+    }
     DeathCheck(Inventory);
     if(S.bDead)return;
     Metabolize(Dt);

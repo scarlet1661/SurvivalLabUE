@@ -2,6 +2,7 @@
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "FogRun.h"
+#include "FogInjuryView.h"
 #include "FogWatch.h"
 #include "FogCareer.h"
 #include "FogBasin.h"
@@ -30,7 +31,7 @@ bool ARidgeHUD::DrawFog(ARidgeController* PC,ARidgeCharacter* Ch)
         Panel(0,0,Width,Height,Carbon);
         Label(TEXT("FOGLINE     /     转场中"),Width*.5f,Height*.5f-15,24,Moss,true);return true;
     }
-    if(PC->Page==EFogPage::Service){ServiceDesk(PC,Run);return true;}
+    if(PC->Page==EFogPage::Service&&!Run){ServiceDesk(PC,nullptr);return true;}
     if(!Run&&!PC->InFog()&&PC->Page!=EFogPage::Field)
     {
         Depot(PC);
@@ -46,6 +47,7 @@ bool ARidgeHUD::DrawFog(ARidgeController* PC,ARidgeCharacter* Ch)
     switch(PC->Page)
     {
         case EFogPage::Field:FogField(PC,Run);break;
+        case EFogPage::Service:ServiceDesk(PC,Run);break;
         case EFogPage::Transfer:FogInventory(PC,Run);break;
         case EFogPage::Inventory:
         case EFogPage::Health:FieldKit(PC,Run);break;
@@ -57,6 +59,7 @@ bool ARidgeHUD::DrawFog(ARidgeController* PC,ARidgeCharacter* Ch)
     if(PC->Page==EFogPage::Inventory||PC->Page==EFogPage::Transfer)RenderItemMenu(PC);
     if(PC->LiveExpedition()&&!Run->R().Runners.IsEmpty()&&!Run->R().bEnded)
     {
+        FFogInjuryView::Local(Run).Draw(*this,*Canvas,PC->Page!=EFogPage::Field);
         const float Exposure=Run->Player().Condition.Sim.S.Dazzle;
         // One smooth wash that clears with the actual clinical timer. Do not strobe.
         if(Exposure>.001f)Panel(0,0,Width,Height,FLinearColor(.78f,.80f,.77f,FMath::SmoothStep(0.f,1.25f,Exposure)));
@@ -80,17 +83,6 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         Type(Safe?FString(TEXT("非射区    /    收枪")):FString::Printf(TEXT("试射     %02d 命中    /    %02d 发"),S.Hits,S.Sent),44,34,350,19,Safe?Warm:Ivory,Heavy);
         Type(TEXT("F  补训练匣    3  换枪    0  切刀    Esc  回舱"),44,64,373,15,Paper);
         return;
-    }
-    const float Rim=1.f-FMath::Clamp((S.Elapsed-Me.LastHit)*2.35f,0.f,1.f);
-    if(Rim>0)
-    {
-        for(int I=0;I<20;++I)
-        {
-            const float D=6*I;
-            const auto Tint=FLinearColor(1,.129f,.058f,Rim*(20-I)*.018f);
-            Panel(D,0,6,Height,Tint);Panel(Width-D-6,0,6,Height,Tint);
-            Panel(0,D,Width,6,Tint);Panel(0,Height-6-D,Width,6,Tint);
-        }
     }
     const auto View=Ch->FieldEye();
     const bool Shoulder=Ch->ActionDistance>1.f;

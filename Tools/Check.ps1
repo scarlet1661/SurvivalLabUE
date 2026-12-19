@@ -115,6 +115,9 @@ function Wait-RidgeProcess($Job) {
             'pack re-equip grants no additional supplies','action lens respects occlusion',
             "real map $map shelter",'runner brakes naturally while preview keeps pace','health screen shows actual stopped runner','field actor continues blinking',
             'plain jump stays in first person','vault camera releases before landing','exit on live map with no player writes',
+            'visible injury response precedes precise readings','a near miss conceals the reading',
+            'exactly two wound badges','post-treatment inspection confirms the remaining fracture',
+            'the live bag shows a bounded new injury response','the report owns its own transition',
             'an incoming strike while in Tab','timeout closes the live bag','inventory cannot fire')){
             if(!($record -match ('RIDGE_CHECK PASS\s+'+[regex]::Escape($proof)))){
                 throw "Missing Kit check '$proof'. Verify the module and inspect $($Job.File)"

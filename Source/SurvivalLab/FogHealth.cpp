@@ -258,7 +258,7 @@ void ARidgeHUD::HealthView(ARidgeController* PC,AFogRun* Run,float X,float T)
         if(Hurt||Active||Hot)Panel(M.Dot.X-1.5f,M.Dot.Y-1.5f,3,3,Accent);
         Type(B::Name(Site),LeftX+6,Y+12,M.Width-12,Active||Hot?20:18,Active||Hot?Ivory:Hurt?Paper:Dry,Heavy,M.OnRight?0.f:1.f);
         const float StartBar=M.OnRight?LeftX+M.Width-69:LeftX+6;
-        Meter(StartBar,Y+11,61,4,1.f-.01f*Injury.Harm,Hurt?Accent:Moss,5);
+        Meter(StartBar,Y+11,61,4,1.f-.01f*Injury.LocalHarm,Hurt?Accent:Moss,5);
         if(Hurt)Type(Injury.StateText(),LeftX+6,Y+39,M.Width-12,15,Serious?Alert:Warm,Heavy,M.OnRight?0.f:1.f);
         else if(Active)Type(TEXT("正常"),LeftX+6,Y+39,M.Width-12,14,Moss,Body,M.OnRight?0.f:1.f);
         if(!ShowGear)continue;
@@ -302,8 +302,8 @@ void ARidgeHUD::HealthSupply(ARidgeController* PC,AFogRun* Run,float R,float T)
     Type(B::Name(Site),R,T+18,114,28,Ivory,Heavy);
     Type(Injury.StateText(),R+115,T+18,281,17,Injury.Present()?Warm:Moss,Heavy,1);
     Type(FString::Printf(TEXT("受损  %d      骨损  %d      疼痛  %d      肿胀  %d      暴露  %d"),
-         Injury.Harm,Injury.Breaks,int(Injury.Pain),int(Injury.Swelling),int(Injury.Exposure)),R+2,T+52,395,15,Ash);
-    Meter(R+1,T+68,394,4,1.f-Injury.Harm*.01f,Injury.Disabled()?Alert:Injury.Present()?Warm:Moss);
+         Injury.LocalHarm,Injury.Breaks,int(Injury.Pain),int(Injury.Swelling),int(Injury.Exposure)),R+2,T+52,395,15,Ash);
+    Meter(R+1,T+68,394,4,1.f-Injury.LocalHarm*.01f,Injury.Disabled()?Alert:Injury.Present()?Warm:Moss);
     const float Values[]={W.Link,V.Stamina,V.Hydration,State.Food,State.PainLevel(),State.Stress};
     const TCHAR* Names[]={TEXT("健康"),TEXT("体力"),TEXT("水分"),TEXT("饱腹"),TEXT("疼痛"),TEXT("紧张")};
     for(int I=0;I<6;++I)

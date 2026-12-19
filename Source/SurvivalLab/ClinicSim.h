@@ -50,6 +50,9 @@ struct SURVIVALLAB_API FClinicPart
     UPROPERTY(BlueprintReadOnly,Category=Training) bool bLost=false;
     UPROPERTY(BlueprintReadOnly,Category=Training) bool bLocked=false;
     UPROPERTY(BlueprintReadOnly,Category=Training) TArray<FClinicWound> Wounds;
+    // Portion of the current deficit caused by whole-body drain. Used only
+    // to distinguish a local wound from a general loss of condition in raids.
+    double SystemicLoss=0.;
     double Ratio()const{return Maximum>0.?Health/Maximum:0.;}
     double Rate()const;
     int Swollen()const;

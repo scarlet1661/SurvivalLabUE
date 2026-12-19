@@ -43,6 +43,9 @@ void FFogBodyState::Project()
         auto& A=Injuries[I];
         A={};
         A.Harm=FMath::Clamp(int(FMath::RoundToInt(100.*(1.-P.Ratio()))),0,100);
+        // Handling and treatment priority still use the full physiological loss.
+        A.LocalHarm=P.Maximum>0.?FMath::Clamp(int(FMath::RoundToInt(
+            100.*(P.Maximum-P.Health-P.SystemicLoss)/P.Maximum)),0,A.Harm):0;
         A.Pain=S.Pain(I);A.Breaks=P.Fracture;
         A.bDisabled=P.bLost||P.Health<=0.||P.Fracture>=2;
         A.Swelling=P.Swollen();
@@ -98,7 +101,7 @@ FString FFogBodyState::FInjury::StateText()const
     if(Exposure>0&&Swelling==0)Add(TEXT("待清理"));
     if(Swelling>0)Add(TEXT("肿胀"));
     if(Pain>=10)Add(TEXT("疼痛"));
-    return Text.IsEmpty()?Harm?TEXT("受损"):TEXT("正常"):Text;
+    return Text.IsEmpty()?LocalHarm?TEXT("受损"):TEXT("正常"):Text;
 }
 
 int32 FFogBodyState::Danger(int32 Site)const

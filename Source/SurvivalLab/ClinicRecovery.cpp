@@ -57,6 +57,7 @@ void FClinicSim::Recover(double Dt)
         if(Part.bLost||Part.Swollen()||(!Assisted&&Part.bLocked))continue;
         const double Points=FMath::Min3(MaxLocal,Part.Maximum-Part.Health,Budget);
         Part.Health+=Points;
+        if(S.bRaid)Part.SystemicLoss=FMath::Max(0.,Part.SystemicLoss-Points);
         Budget-=Points;Total+=Points;
         if(Assisted&&Part.Ratio()>=.25)Part.bLocked=false;
         if(Rest&&Part.Ratio()>=.75)Part.Trauma=FMath::Max(0.,Part.Trauma-Dt*.45);

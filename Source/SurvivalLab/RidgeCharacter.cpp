@@ -4,6 +4,7 @@
 #include "FogCabin.h"
 #include "FogRecord.h"
 #include "FogRun.h"
+#include "FogInjuryView.h"
 #include "RidgeSession.h"
 #include "Net/UnrealNetwork.h"
 #include "EngineUtils.h"
@@ -600,11 +601,17 @@ void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)
     Grade.ColorContrast=FVector4(1.f,1.f,1.f,1.037f);
     Grade.bOverride_BloomIntensity=true;Grade.BloomIntensity=.13f;
     Grade.bOverride_VignetteIntensity=true;Grade.VignetteIntensity=.22f;
+    if(bFieldRunner&&!bFitting&&OwnerPC&&OwnerPC->LiveExpedition())
+    {
+        const auto ViewState=FFogInjuryView::Local(OwnerPC->Fog());
+        Grade.ColorSaturation.W-=.37f*ViewState.Strain+.085f*ViewState.Impact;
+        Grade.VignetteIntensity+=.29f*ViewState.Strain+.055f*ViewState.Impact;
+    }
     if(!bFitting&&Clinical->Drive.bReady&&OwnerPC&&OwnerPC->Page==EFogPage::Field&&!OwnerPC->bBag)
     {
         const auto& Effects=Clinical->Drive;
         const auto& Exam=Clinical->Exam;
-        if(!Exam.bUnknown&&Exam.Ready())
+        if(!bFieldRunner&&!Exam.bUnknown&&Exam.Ready())
             Grade.VignetteIntensity+=.55f*FMath::Clamp(float(1.-Exam.HP/100.),0.f,1.f);
         const float Blur=Effects.Blur+FMath::Min(Effects.Dazzle*3.f,4.f);
         if(Blur>.035f)

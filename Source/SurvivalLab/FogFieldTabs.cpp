@@ -22,7 +22,12 @@ void ARidgeHUD::KitTabs(ARidgeController* PC,float X,float Y)
     if(Kit)Box(X+500,Y+18,122,42,TEXT("E  配装"),EKeys::E);
     if(!Orders)Box(X+631,Y+18,139,42,TEXT("L  防具"),EKeys::L);
     Box(X+781,Y+18,148,42,TEXT("Tab  背包"),EKeys::Tab,Kit);
-    Box(X+939,Y+18,148,42,TEXT("B  健康"),EKeys::B,Body);
+    const auto* Run=PC->Fog();
+    const auto* Patient=Run&&Run->bReady&&!Run->R().Runners.IsEmpty()?&Run->Player().Condition:nullptr;
+    const bool Pending=Patient&&Patient->Obscured();
+    Box(X+939,Y+18,148,42,Pending&&!Body?TEXT("B  检查伤势"):TEXT("B  健康"),EKeys::B,Body);
+    if(Pending||(!Body&&Patient&&Patient->Sim.S.Bleeding()))
+        Panel(X+939,Y+58,148,2,Pending?FogStyle::Brass:FogStyle::Alert);
     Box(X+1097,Y+18,177,42,TEXT("U  任务"),EKeys::U,Orders);
 }
 
@@ -171,25 +176,38 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
     {
         const auto& Injury=State.Injuries[I];
         if(!Injury.Present())continue;
-        const bool Off=Injury.Disabled();
-        const auto Color=Off||Injury.Bleed>.2f?Alert:Orange;
-        const float X=A+253+(N%4)*49,Y=H+31-(N/4)*36;
+        const bool Off=Injury.Disabled(),Flow=Injury.Bleed>0.f;
+        const auto Color=Off||Injury.Major>0?Alert:Orange;
+        // Keep the site readable even when a fracture and bleeding coexist.
+        // Two columns end before the central action prompt at 1366 logical px.
+        const float X=A+254+(N%2)*80,Y=H+56-(N/2)*31;
         ++N;
-        Wash(X,Y,45,32,Opacity(Glass,.40f),Opacity(Glass,.56f),true);
-        Panel(X,Y+30,45,1,Opacity(Color,.55f));
-        const bool Arm=I>=B::ArmL&&I<=B::ArmR;
-        const bool Leg=I>=B::ThighL;
-        if(Arm||Leg)
+        Wash(X,Y,76,27,Opacity(Glass,.57f),Opacity(Glass,.77f),true);
+        Type(B::Name(I),X+23,Y+13,50,15,Pearl,Heavy,.5f);
+        if(Off)
         {
-            const float Bend=Arm?10.f:16.f;
-            Lines.Line(X+10,Y+7,X+Bend,Y+16,Color,3.2f);
-            Lines.Line(X+Bend,Y+15,X+(Arm?20.f:13.f),Y+(Arm?18.f:24.f),Color,2.9f);
-            if(Leg)Lines.Line(X+12,Y+24,X+19,Y+24,Color,2.5f);
-            Type((I-B::ArmL)%2?TEXT("R"):TEXT("L"),X+24,Y+15,17,15,Color,Heavy);
+            Lines.Line(X+7,Y+7,X+18,Y+19,Alert,2.3f);
+            Lines.Line(X+18,Y+7,X+7,Y+19,Alert,2.3f);
         }
-        else Type(B::Name(I),X+3,Y+15,39,14,Color,Heavy,.5f);
-        if(Off){Lines.Line(X+4,Y+3,X+41,Y+29,Alert,2.f);Lines.Line(X+41,Y+3,X+4,Y+29,Alert,2.f);}
-        if(Injury.Bleed>0)Panel(X,Y+30,45,2,Alert);
+        else if(Injury.Breaks)
+        {
+            Lines.Line(X+15,Y+5,X+8,Y+13,Color,2.3f);
+            Lines.Line(X+8,Y+13,X+16,Y+13,Color,2.f);
+            Lines.Line(X+16,Y+13,X+9,Y+21,Color,2.3f);
+        }
+        else if(Flow)
+        {
+            const FVector2D Drop[]={{12,5},{17,14},{16,18},{12,20},{8,18},{7,14},{12,5}};
+            for(int J=1;J<UE_ARRAY_COUNT(Drop);++J)
+                Lines.Line(X+Drop[J-1].X,Y+Drop[J-1].Y,X+Drop[J].X,Y+Drop[J].Y,Color,1.86f);
+        }
+        else
+        {
+            Lines.Line(X+7,Y+13,X+18,Y+13,Color,2.2f);
+            Lines.Line(X+12.5f,Y+7,X+12.5f,Y+19,Color,2.2f);
+        }
+        if(Flow)Panel(X,Y+25,76,2,Alert);
+        else Panel(X,Y+26,76,1,Opacity(Color,.48f));
     }
     OnscreenCount=OnscreenModel=INDEX_NONE;
     OnscreenTicks=0;

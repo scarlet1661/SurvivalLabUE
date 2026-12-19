@@ -6,6 +6,7 @@
 #include "RidgeSession.h"
 #include "FogCareer.h"
 #include "FogRun.h"
+#include "FogInjuryView.h"
 #include "FogPoint.h"
 #include "FogPointerCheck.h"
 #include "Components/StaticMeshComponent.h"
@@ -522,6 +523,9 @@ void ARidgeController::FieldKitBench()
             W.Condition.Beat>=70.f&&W.Condition.Beat<80.f&&W.Condition.Recorded>38&&W.Condition.Hold>99,
             TEXT("equipped identity, entry count, segment scale and healthy independent readouts")))return;
         if(!Test(ViewDegrees==80&&FMath::IsNearlyEqual(PlayerCameraManager->GetFOVAngle(),80.f,.05f),TEXT("untouched field camera uses 80 horizontal degrees")))return;
+        if(!Test(FFogInjuryView::Local(Run).Edge(false)==0.f&&
+            FMath::IsNearlyEqual(float(PlayerCameraManager->GetCameraCacheView().PostProcessSettings.ColorSaturation.W),.64f,.005f),
+            TEXT("healthy field view retains the normal colour grade")))return;
         Shot(TEXT("quiet"));Advance(490);break;
     case 490:Tap(EKeys::O);Advance();break;
     case 491:
@@ -1467,6 +1471,15 @@ void ARidgeController::FieldKitBench()
         Run->Tag(0,1,EFogZone::Limb,0,1,0,FFogBodyState::ShinL);
         Advance();break;
     case 62:
+        if(!bObserved)
+        {
+            const auto Effects=FFogInjuryView::Local(Run);
+            if(!Test(W.Condition.Obscured()&&Effects.Impact>.1f&&Effects.Flow>0.f&&Effects.Strain>0.f&&
+                Effects.Edge(false)>Effects.Edge(true)&&Effects.Edge(true)>0.f&&
+                PlayerCameraManager->GetCameraCacheView().PostProcessSettings.ColorSaturation.W<.63,
+                TEXT("visible injury response precedes precise readings with reduced overlay on menus")))return;
+            Shot(TEXT("impact"));bObserved=true;
+        }
         if(Elapsed<.72f)return;
         if(!Test(W.Condition.Injuries[FFogBodyState::ArmR].Harm>0&&W.Condition.Injuries[FFogBodyState::ShinL].Harm>0&&
             W.Condition.Injuries[FFogBodyState::ArmL].Harm==0&&W.Link<100,TEXT("two independent injuries survive separate contacts")))return;
@@ -1474,6 +1487,30 @@ void ARidgeController::FieldKitBench()
     case 63:
     {
         using B=FFogBodyState;
+        {
+            FFogRunner Probe;
+            auto& Body=Probe.Condition;
+            Body.Bind(*W.Condition.Sim.Rules,987,600,false,0.);
+            Body.Sim.Incoming(false);
+            if(!Test(Body.Obscured()&&FFogInjuryView::Read(Probe,0.f).Edge(false)==0.f,
+                TEXT("a near miss conceals the reading without inventing a wound or a hit flash")))return;
+            Body.Sim.S.Water=0.;
+            for(int I=0;I<4;++I)Body.Sim.Run(4.);
+            Body.Project();
+            Probe.Link=Body.Sim.S.HP;
+            const auto& Arm=Body.Injuries[B::ArmL];
+            if(!Test(Probe.Link<99.f&&Arm.Harm>0&&!Arm.Present()&&Arm.StateText()==TEXT("正常")&&
+                FFogInjuryView::Read(Probe,16.f).Flow==0.f,
+                TEXT("whole-body depletion affects the patient without a bleeding cue or phantom sites")))return;
+            Body.Hit(B::ArmR,1,false);
+            if(!Test(Body.Injuries[B::ArmR].Present()&&Body.Injuries[B::ArmR].LocalHarm>0&&!Arm.Present(),
+                TEXT("even a small local impact remains distinct from general depletion")))return;
+            Body.Sim.S.Water=100.;
+            for(int I=0;I<18;++I)Body.Sim.Run(4.);
+            Body.Project();
+            if(!Test(!Body.Injuries[B::ArmR].Present()&&Body.Sim.S.Parts[B::ArmR].SystemicLoss==0.,
+                TEXT("normal recovery clears both forms of depletion without a stale site")))return;
+        }
         B TestBody;
         TestBody.Bind(*W.Condition.Sim.Rules,456,600,false,0.);
         auto& Sim=TestBody.Sim;
@@ -1517,13 +1554,37 @@ void ARidgeController::FieldKitBench()
     case 64:
     {
         const auto Leg=Point(EKeys::F9,FFogBodyState::ShinL);
+        if(W.Condition.Obscured()&&!bObserved)
+        {
+            if(!Test(Leg.X<0&&FFogInjuryView::Local(Run).Edge(true)>0.f,
+                TEXT("inspection shows peripheral distress but no hidden site controls")))return;
+            Shot(TEXT("inspecting"));bObserved=true;
+        }
         // The controller publishes the result before DrawHUD builds the next
         // set of hit boxes. Require both the reading and a rendered target.
         if((W.Condition.Obscured()||Leg.X<0)&&Elapsed<3.5f)return;
         if(!Test(!W.Condition.Obscured()&&W.Condition.Sim.S.Inspection>=.999,
             TEXT("one continuous real-time second reveals the examined patient")))return;
+        Tap(EKeys::B);Advance(881);break;
+    }
+    case 881:
+    {
+        if(!Test(Page==EFogPage::Field&&!W.Condition.Obscured()&&W.Condition.Injuries[FFogBodyState::ArmR].Small>0&&
+            W.Condition.Injuries[FFogBodyState::ShinL].Small>0,TEXT("known right arm and left shin injuries stay distinct after B closes")))return;
+        int Sites=0;
+        for(const auto& Site:W.Condition.Injuries)Sites+=Site.Present();
+        if(!Test(Sites==2&&W.Condition.Injuries[FFogBodyState::ArmL].Harm>0,
+            TEXT("exactly two wound badges survive systemic blood loss after inspection")))return;
+        Shot(TEXT("known-wounds"));Advance();break;
+    }
+    case 882:
+        Tap(EKeys::B);Advance();break;
+    case 883:
+    {
+        const auto Leg=Point(EKeys::F9,FFogBodyState::ShinL);
+        if(Leg.X<0&&Elapsed<1.f)return;
         if(!Test(Page==EFogPage::Health&&Regional()&&Leg.X>0&&Drag(Leg,Leg),TEXT("one actual pointer press selects a body region")))return;
-        Advance();break;
+        Advance(65);break;
     }
     case 65:
     {
@@ -1594,9 +1655,20 @@ void ARidgeController::FieldKitBench()
         if(W.Activity!=EFogActivity::None&&Elapsed<5.5f)return;
         if(!Test(W.Condition.Injuries[FFogBodyState::ShinL].Bleed==0&&W.Condition.Injuries[FFogBodyState::ArmR].Breaks==1&&
             W.Activity==EFogActivity::None,TEXT("ordinary kit leaves an unrelated injury for separate care")))return;
+        if(!Test(FFogInjuryView::Local(Run).Flow==0.f&&FFogInjuryView::Local(Run).Strain>0.f,
+            TEXT("stopping active loss leaves the unresolved injury visible")))return;
         Tap(EKeys::B);Advance();break;
     case 78:
-        Shot(TEXT("recovery"));Advance();break;
+        if(W.Condition.Obscured()&&Elapsed<3.5f)return;
+        if(!Test(!W.Condition.Obscured()&&Page==EFogPage::Health&&W.Condition.Injuries[FFogBodyState::ArmR].Breaks==1,
+            TEXT("post-treatment inspection confirms the remaining fracture")))return;
+        Shot(TEXT("recovery"));Advance(884);break;
+    case 884:
+        Tap(EKeys::B);Advance();break;
+    case 885:
+        if(!Test(Page==EFogPage::Field&&!W.Condition.Obscured()&&!W.Condition.Sim.S.Bleeding(),
+            TEXT("return to the field with known injuries and no active bleed")))return;
+        Shot(TEXT("field-treated"));Advance(79);break;
     case 79:
         Tap(EKeys::Tab);Advance();break;
     case 80:
@@ -1614,7 +1686,15 @@ void ARidgeController::FieldKitBench()
         Advance();break;
     }
     case 81:
+        if(!bObserved&&!S.bEnded)
+        {
+            const auto Effects=FFogInjuryView::Local(Run);
+            if(!Test(Page==EFogPage::Inventory&&W.Condition.Obscured()&&Effects.Impact>.1f&&
+                Effects.Edge(true)>.09f&&Effects.Edge(true)<=.31f,TEXT("the live bag shows a bounded new injury response")))return;
+            Shot(TEXT("bag-impact"));bObserved=true;
+        }
         if(!S.bEnded&&Elapsed<1.2f)return;
+        if(!Test(FFogInjuryView::Local(Run).Edge(true)==0.f,TEXT("the report owns its own transition")))return;
         if(!Test(S.bEnded&&W.Outcome==EFogOutcome::Expired&&Page==EFogPage::Resolve&&
             S.Elapsed-V->CheckClock>=.649f&&S.Elapsed-V->CheckClock<.70f&&!H->Dragging()&&V->Ledger.Revision==0,
             TEXT("timeout closes the live bag and resolves the exercise once without a player write")))return;
