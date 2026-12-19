@@ -102,6 +102,11 @@ bool AFogCabin::Open(ARidgeController* Controller)
     bReady=true;
     if(auto* V=PC->Voyage())V->bCabinFlow=true;
     Board(true);
+    if(auto* V=PC->Voyage();V&&V->bWakeInBerth)
+    {
+        V->bWakeInBerth=false;
+        BeginRest(true);
+    }
     return true;
 }
 
@@ -109,6 +114,7 @@ void AFogCabin::Board(bool On)
 {
     auto* Ch=PC?PC->Runner():nullptr;
     if(!Ch||!bReady||bAboard==On)return;
+    if(Resting())LeaveBerth();
     PC->ResetHeld();
     PC->SetMenu(false);
     if(PC->Page!=EFogPage::Field)PC->ViewPage(EFogPage::Field);
@@ -213,6 +219,7 @@ void AFogCabin::Step(float Delta)
     if(!bAboard||!PC||!PC->Runner()||PC->Page!=EFogPage::Field)return;
     Coast(Delta);
     SoundStep(Delta);
+    if(Resting()){RestStep(Delta);return;}
     if(DeckShift>=0)DeckStep(Delta);
     else DoorStep(Delta);
     if(const auto* V=PC->Voyage();V&&ExhibitRevision!=V->Ledger.Revision)RefreshContents();
@@ -235,6 +242,7 @@ void AFogCabin::Coast(float Delta)
 
 void AFogCabin::Porthole(FMinimalViewInfo& Out)const
 {
+    if(Resting()){BerthCamera(Out);return;}
     if(CloseLook<=0.f||!bAboard||DeckShift>=0)return;
     const double T=FMath::SmoothStep(0.f,1.f,CloseLook);
     const float Lift=.16f+.52f*Swell;

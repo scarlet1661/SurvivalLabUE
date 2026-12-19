@@ -624,6 +624,7 @@ public:
     bool bLoaded=false,bWriteBlocked=false,bPractice=false,bBackToCamp=true;
     bool bTrackLine=false;
     bool bCabinFlow=false;
+    bool bWakeInBerth=false;
     bool NeedsReport()const{return bCabinFlow&&!bPractice&&!Suspended()&&Ledger.Cabin.Issued!=Ledger.Expeditions;}
     int32 Level=0,Kit=0,MapId=0,Slot=-1;
     int32 Contract=0,Module=-1;

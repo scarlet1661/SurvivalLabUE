@@ -17,6 +17,75 @@ namespace
     float Change(float A,float B,float Dt,float Duration){return FMath::FInterpConstantTo(A,B,Dt,1.f/FMath::Max(.01f,Duration));}
     float Bell(float A){return FMath::Square(FMath::Sin(PI*FMath::Clamp(A,0.f,1.f)));}
     FQuat Turn(float Pitch,float Yaw=0,float Roll=0){return FRotator(Pitch,Yaw,Roll).Quaternion();}
+    // Solve directly on the measured lower mattress in cabin coordinates.
+    // The upper bunk starts at 138 cm. Roll onto the supporting elbow before
+    // the head crosses the rail, swing the boots clear of the ladder in turn.
+    template<class TBones,class TFind,class TPair>
+    void SolveBerth(const FRidgePose& Pose,const FReferenceSkeleton& Ref,const TBones& Bind,TBones& Solved,
+        TFind Id,TPair Pair)
+    {
+        const float T=Pose.Recline;
+        const auto Step=[T](float A,float B){return FMath::SmoothStep(A,B,T);};
+        const float Sit=Step(.0f,.32f);
+        const float Dip=Bell(T/.36f);
+        const float Roll=Step(.285f,.622f);
+        const float Settle=Step(.59f,1.f);
+        const float Breathe=FMath::Sin(Pose.IdleTime*1.42f);
+        const auto Back=FQuat::Slerp(FQuat::Slerp(Turn(-16.f*Sit-22.f*Dip,90.f),Turn(-18,90,55),Roll),
+            Turn(85.f+.56f*Breathe,0.f,-1.5f),Settle).GetNormalized();
+        const auto Pelvic=FQuat::Slerp(Turn(-7.f*Dip,90.f),Turn(87.f,0.f,0.f),Step(.38f,.94f));
+        const FVector Hip(-93-6*Roll-3*Settle,-70-51*Sit-11*Roll-23*Settle,
+            99-32*Sit+1.5*Roll-1.2*Settle);
+        const int Pelvis=Id(TEXT("Pelvis"));
+        Solved=Bind;
+        Solved[Pelvis]=FTransform(Pelvic*Bind[Pelvis].GetRotation(),Hip);
+        const auto PoseBone=[&](int Index,const FQuat& Frame)
+        {
+            if(Index<0)return;
+            const auto Parent=Ref.GetParentIndex(Index);
+            const auto Point=Ref.GetRefBonePose()[Index]*Solved[Parent];
+            Solved[Index]=FTransform((Frame*Bind[Index].GetRotation()).GetNormalized(),Point.GetLocation());
+        };
+        PoseBone(Id(TEXT("Spine")),Back);
+        PoseBone(Id(TEXT("Chest")),Back*Turn(1.2f*Breathe-5.f*Dip));
+        PoseBone(Id(TEXT("Neck")),Back*Turn(-9.f*Roll));
+        PoseBone(Id(TEXT("Head")),Back*Turn(-7.f*Sit-8.f*Roll+3.f*Settle,-13.f*Roll-8.f*Settle));
+        for(int I=0;I<2;++I)
+        {
+            const bool L=I==0;
+            const double Side=L?-1.:1.;
+            const int Shoulder=Id(L?TEXT("Clavicle_L"):TEXT("Clavicle_R"));
+            const int Arm=Id(L?TEXT("Arm_L"):TEXT("Arm_R")),Elbow=Id(L?TEXT("Forearm_L"):TEXT("Forearm_R")),Hand=Id(L?TEXT("Hand_L"):TEXT("Hand_R"));
+            const int Thigh=Id(L?TEXT("Thigh_L"):TEXT("Thigh_R")),Shin=Id(L?TEXT("Shin_L"):TEXT("Shin_R")),Shoe=Id(L?TEXT("Foot_L"):TEXT("Foot_R"));
+            if(Shoulder<0||Arm<0||Elbow<0||Hand<0||Thigh<0||Shin<0||Shoe<0)continue;
+            PoseBone(Shoulder,Back*Turn(0,Side*2.2f));
+            const float Lift=T-(L?0.f:.082f);
+            const float Raise=FMath::SmoothStep(.345f,.592f,Lift);
+            const float Cross=FMath::SmoothStep(.565f,.776f,Lift);
+            const float Land=FMath::SmoothStep(.75f,.912f,Lift);
+            const auto Boot=FMath::Lerp(FMath::Lerp(FVector(-93-14*Side,-64+5*Sit,7),
+                FVector(-54-12*Side,-72,83),Raise),FVector(-34,-155+Side*12,86),Cross)+
+                FVector(25+Side*2,0,-9)*Land;
+            const auto Pole=FMath::Lerp(FVector(-Side*.12,1.,.2),FVector(.12,Side*.23,1.),Raise);
+            Pair(Thigh,Shin,Shoe,Boot,Pole,FQuat::Slerp(Turn(0,90+Side*6),Turn(67,Side*18,-Side*7),Raise));
+            const auto HandStand=FVector(-93-27*Side,-60,78);
+            const auto AtEdge=L?FVector(-59,-85,83):FVector(-137,-123,68);
+            const auto Down=L?FVector(-101,-163,82.5+.7*Breathe):FVector(-88,-121,66);
+            const auto Palm=FMath::Lerp(FMath::Lerp(HandStand,AtEdge,Sit),Down,Step(L?.33f:.63f,.96f));
+            const auto SidePole=FMath::Lerp(FVector(-Side*.58,-.94,-.33),FVector(-.33,Side*.54,-.46),Roll);
+            const auto Wrist=FQuat::Slerp(Turn(9,90),Turn(L?55:70,L?66:-3,L?-55:72),Sit);
+            Pair(Arm,Elbow,Hand,Palm,SidePole,FQuat::Slerp(Wrist,Turn(L?68:74,L?75:3,L?-74:63),Settle));
+        }
+        // Carry optional hair, kit and twist bones from the corrected parents.
+        for(int I=0;I<Ref.GetNum();++I)
+        {
+            const int Parent=Ref.GetParentIndex(I);
+            if(Parent>=0&&Solved[I].Equals(Bind[I],1.e-6))
+                Solved[I]=Ref.GetRefBonePose()[I]*Solved[Parent];
+        }
+        for(auto& Bone:Solved)Bone*=Pose.BunkSpace;
+    }
+
     // The proxy owns a snapshot. Worker evaluation never dereferences a live pawn.
     struct FSilverProxy : public FAnimInstanceProxy
     {
@@ -729,6 +798,7 @@ namespace
                 const FTransform Facing(Turn(0,Wall.Align));
                 for(auto& Bone:World)Bone*=Facing;
             }
+            if(P.Recline>=0.f)SolveBerth(P,Ref,Rest,World,Id,Pair);
             const int PackBone=Id(TEXT("Pack"));
             for(FCompactPoseBoneIndex Index:Pose.ForEachBoneIndex())
             {
@@ -909,7 +979,7 @@ void ARidgeCharacter::UpdatePose(float Dt)
     P.PackPitch=FMath::Clamp(float(GetBaseAimRotation().GetNormalized().Pitch),-72.f,72.f);
     P.WorkPitch=FMath::Clamp(P.PackPitch,-46.f,43.f);
     P.LookYaw=FMath::Clamp(FreeYaw+Lead,-HeadTurn,HeadTurn);
-    P.bFirst=IsLocallyControlled()&&View==ERidgeCamera::Eye&&(!P.bEyePose||ActionDistance<27.f);
+    P.bFirst=P.Recline<0.f&&IsLocallyControlled()&&View==ERidgeCamera::Eye&&(!P.bEyePose||ActionDistance<27.f);
     P.Interact=FMath::Max(P.Reaching(),Bell((Clock()-LastInteract)/.61f));
     P.Guard=FMath::SmoothStep(0.f,.18f,FMath::Min(RushRemaining,2.4f-RushRemaining));
     P.Emit=bFieldRunner?Recoil.Stock:Bell((Clock()-LastFieldSend)/.188f)*FieldMotionScale;
@@ -1089,7 +1159,7 @@ void ARidgeCharacter::UpdatePose(float Dt)
     }
     else P.UpAlpha=1;
     if(GetNetMode()!=NM_DedicatedServer&&(IrisSurface||(PatrolMesh&&BodyAsset==PatrolMesh)))
-        GetMesh()->SetMorphTarget(TEXT("Blink"),FMath::Max(P.BlinkWeight(),FMath::Clamp(float(P.ImpactLoad.Offset.Z),0.f,1.f)));
+        GetMesh()->SetMorphTarget(TEXT("Blink"),FMath::Max3(P.ShutEyes,P.BlinkWeight(),FMath::Clamp(float(P.ImpactLoad.Offset.Z),0.f,1.f)));
     if(GetNetMode()!=NM_DedicatedServer&&PatrolMesh&&BodyAsset==PatrolMesh)
     {
         P.PoseGloves(GetMesh());

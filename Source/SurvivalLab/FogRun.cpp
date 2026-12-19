@@ -628,6 +628,8 @@ void AFogRun::SendHome(bool Keep)
     }
     else if(!Round.bEnded&&bReady)return;
     Voyage->bBackToCamp=!Keep;
+    Voyage->bWakeInBerth=!Keep&&bReady&&Round.bEnded&&Round.bSaved&&!Round.bPractice&&
+        Player().Outcome==EFogOutcome::Lost;
     Voyage->Volume=Local->Volume;Voyage->Sensitivity=Local->Sensitivity;
     Local->ViewPage(EFogPage::Field);
     Local->bChangingWorld=true;

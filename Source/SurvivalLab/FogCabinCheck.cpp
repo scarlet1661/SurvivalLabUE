@@ -11,6 +11,7 @@
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "FogRecord.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/BoxComponent.h"
@@ -58,9 +59,43 @@ void ARidgeController::CabinBench()
         const auto& W=Session->Player();
         if(!Check(W.bEquipped&&W.Charge==30&&W.Worn.Assigned(FogStore::Box)==1&&W.Condition.Food>98&&
            W.Condition.Sim.S.Water>98&&!V->Round.bPractice,TEXT("same actor in live raid receives one ration and one ammo packet with chosen rifle")))return;
-        EndBench();return;
+        if(!Check(W.Worn.Rank[FogStore::OtherPrimary]!=0,TEXT("second primary actually entered the same raid")))return;
+        Session->EndRound(EFogOutcome::Lost);
+        if(!Check(V->Round.bSaved&&V->Round.bEnded&&Session->ShowingLoss(),TEXT("death settles before the fall")))return;
+        V->Expected=V->Ledger.Revision;V->SampleCount=V->Ledger.Credits;
+        V->Phase=201;Advance();return;
+    }
+    if(V->Phase==201)
+    {
+        auto* Session=Fog();
+        if(!Session||Page!=EFogPage::Resolve){Check(false,TEXT("death still on the report route"));return;}
+        if(Elapsed>7.f){Check(false,TEXT("death sequence hands off to the report"));return;}
+        if(Session->ShowingLoss()||Session->ReportAge()<1.06f)return;
+        Shot(TEXT("cabin-loss-two-guns"));
+        V->Phase=202;Advance();return;
+    }
+    if(V->Phase==202)
+    {
+        Hotkey(EKeys::Enter);
+        if(!Check(bChangingWorld&&V->bWakeInBerth,TEXT("return after death arms one wake on board")))return;
+        V->Phase=203;return;
     }
     if(!Room||!Room->bReady){Check(false,TEXT("cabin shell, living area, sea and door loaded"));return;}
+    if(V->Phase==203)
+    {
+        if(!bObserved&&Room->RestTime>.35f)
+        {
+            if(!Check(Room->Resting()&&Room->bAfterLoss&&!V->bWakeInBerth&&Ch->Pose.Recline>.97f,
+                TEXT("wake first opens with the actual actor lying down")))return;
+            Shot(TEXT("cabin-wake"));bObserved=true;
+        }
+        if(Room->Resting()&&Elapsed<4.f)return;
+        if(!Check(bObserved&&!Room->Resting()&&Room->Panel==ECabinPage::Room&&Ch->Pose.Recline<0.f&&
+            !bMenu&&!V->bWakeInBerth&&V->Ledger.Revision==V->Expected&&V->Ledger.Credits==V->SampleCount&&
+            V->Ledger.Cabin.Stress>0&&!V->Selected.Rank[FogStore::Primary]&&!V->Selected.Rank[FogStore::OtherPrimary],
+            TEXT("return restores control without undoing losses, paying twice or granting rest")))return;
+        EndBench();return;
+    }
     const bool Mixing=FParse::Param(FCommandLine::Get(),TEXT("RidgeLineMix"));
     auto Device=GetWorld()->GetAudioDevice();
     if(Mixing&&(!Device||!Device->IsNonRealtime())){Check(false,TEXT("the scene probe requires an isolated mixer"));return;}
@@ -102,6 +137,69 @@ void ARidgeController::CabinBench()
     auto& L=V->Ledger;
     auto& LockerSave=L.Cabin;
     const bool Reading=FParse::Param(FCommandLine::Get(),TEXT("RidgeCabinRead"));
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeBerthView")))
+    {
+        if(Stage==0)
+        {
+            if(Elapsed<.55f)return;
+            SetControlRotation((Base+Cabin06::Interact[1].At-Ch->FieldEye()).Rotation());
+            Advance();return;
+        }
+        if(Stage==1)
+        {
+            Hotkey(EKeys::F);
+            if(!Check(Room->Panel==ECabinPage::Berth,TEXT("F opens the lower bunk from the aisle")))return;
+            L.Cabin.Stress=27;V->Expected=L.Revision;
+            Hotkey(EKeys::Enter);
+            if(!Check(Room->Resting()&&L.Cabin.Stress==0&&L.Revision==V->Expected+1,
+                TEXT("rest clears pressure once and starts the body motion")))return;
+            V->SampleCount=0;Subtest=0;Advance();return;
+        }
+        if(Stage==2)
+        {
+            const float T=Room->RestTime;
+            const bool Film=FParse::Param(FCommandLine::Get(),TEXT("RidgeMotionClip"));
+            if(Film)TakeFrame(FString::Printf(TEXT("rest-frame-%04d"),V->SampleCount++));
+            if(T>=0.f)
+            {
+                const auto AtBone=[&](FName Joint){return Ch->GetMesh()->GetSocketLocation(Joint)-Base;};
+                const auto Cranium=AtBone(TEXT("Head")),Seat=AtBone(TEXT("Pelvis"));
+                if(Cranium.Y<-106.&&Cranium.Z>126.)
+                {
+                    UE_LOG(LogTemp,Display,TEXT("BERTH_RAIL t=%.3f skull=%s"),T,*Cranium.ToString());
+                    Check(false,TEXT("head clears the upper bed frame throughout"));return;
+                }
+                static constexpr float Samples[]={.21f,.43f,.69f,.94f,1.16f,1.38f,1.74f,2.5f,2.95f,3.51f,4.02f};
+                if(Subtest<UE_ARRAY_COUNT(Samples)&&T>=Samples[Subtest])
+                {
+                    UE_LOG(LogTemp,Display,TEXT("BERTH_SAMPLE t=%.3f skull=%s hip=%s toes=%s palm=%s"),
+                        T,*Cranium.ToString(),*Seat.ToString(),*AtBone(TEXT("Foot_L")).ToString(),*AtBone(TEXT("Hand_R")).ToString());
+                    if(!Film)TakeFrame(FString::Printf(TEXT("berth-%02d"),Subtest));
+                    ++Subtest;
+                }
+                if(!bObserved&&T>=1.75f)
+                {
+                    const auto OnBlanket=[](const FVector& Heel){return Heel.Z>=73.&&Heel.Z<=81.&&Heel.X>-21.&&Heel.X<1.;};
+                    if(!Check(OnBlanket(AtBone(TEXT("Foot_L")))&&OnBlanket(AtBone(TEXT("Foot_R"))),
+                        TEXT("both boots rest on the folded blanket")))return;
+                    if(!Check(FVector::Dist(Cranium,{-157,-157,79})<10.&&FMath::Abs(Seat.Z-69.)<5&&
+                        Ch->Pose.ShutEyes>.6f&&FVector::Dist2D(Feet,Cabin06::Interact[1].Stand)<2.,
+                        TEXT("pillow supports sleeping head and the collision stays safely on deck")))return;
+                    bObserved=true;
+                }
+                if(T>1.9f&&T<2.25f)Hotkey(EKeys::Tab);
+                return;
+            }
+            if(!Check(bObserved&&Subtest==11&&Page==EFogPage::Field&&Room->Panel==ECabinPage::Room&&
+                !bMenu&&Ch->Pose.Recline<0&&L.Revision==V->Expected+1,TEXT("wake returns controls after one rest payment")))return;
+            Room->Show(ECabinPage::Berth);Hotkey(EKeys::Enter);Advance();return;
+        }
+        if(Elapsed<.41f)return;
+        Hotkey(EKeys::Escape);
+        if(!Check(!Room->Resting()&&Room->Panel==ECabinPage::Room&&!bMenu&&L.Revision==V->Expected+1,
+            TEXT("rest when already recovered is skippable and never writes twice")))return;
+        EndBench();return;
+    }
     auto CheckTools=[&]()
     {
         if(!Check(Room->DisplayStands.Num()==4,TEXT("one support under each selected exhibit")))return false;

@@ -12,6 +12,14 @@ void ARidgeHUD::CabinUI(AFogCabin* Space)
     Left=Top=0;
     if(!DispatchFont)SetupArtwork();
     if(Space->DeckShift>=0){DeckUI(Space);return;}
+    if(Space->Resting())
+    {
+        const float Curtain=Space->BerthFade();
+        if(Curtain>0.f)Panel(0,0,Width,Height,Opacity(FLinearColor::Black,Curtain));
+        if(Space->RestTime>.3f&&Curtain<.75f)
+            Type(TEXT("Esc   跳过"),Width-176,Height-49,136,15,Opacity(Paper,.64f*(1.f-Curtain)),Body,1);
+        return;
+    }
     const auto Screen=Space->Panel;
     const auto& Save=V->Ledger.Cabin;
     if(Screen==ECabinPage::Window)

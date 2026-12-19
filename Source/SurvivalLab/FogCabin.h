@@ -51,6 +51,14 @@ public:
     float CloseLook=0.f,SeaTime=0.f,Swell=0.f;
     void Coast(float Delta);
     void Porthole(struct FMinimalViewInfo& Out)const;
+    float RestTime=-1.f;
+    bool bAfterLoss=false;
+    bool Resting()const{return RestTime>=0.f;}
+    void BeginRest(bool Wake);
+    void RestStep(float Dt);
+    void LeaveBerth();
+    void BerthCamera(struct FMinimalViewInfo& Out)const;
+    float BerthFade()const;
     FString Hint;
     float MessageUntil=0;
     UPROPERTY() TObjectPtr<ARidgeController> PC;

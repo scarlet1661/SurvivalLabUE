@@ -25,6 +25,7 @@ param(
     [switch]$ShoulderView,
     [switch]$AidView,
     [switch]$HitView,
+    [switch]$BerthView,
     [switch]$ImpactView,
     [switch]$TypeAudit,
     [switch]$FileCache,
@@ -44,9 +45,10 @@ if($BladeView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $CycleVi
 if($ShoulderView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip)){throw 'ShoulderView requires an isolated Motion render'}
 if($AidView -and ($Case -ne 'Hands' -or $NoFrames -or !$ProofGroup)){throw 'AidView requires an isolated Hands render'}
 if($HitView -and ($Case -ne 'Fallen' -or $NoFrames -or !$ProofGroup)){throw 'HitView requires an isolated Fallen render'}
+if($BerthView -and ($Case -ne 'Cabin' -or $NoFrames -or !$ProofGroup -or $Mix)){throw 'BerthView requires an isolated Cabin render'}
 if($ImpactView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $CycleView -or $BladeView -or $MotionClip -or $ActionClip -or $PackingView)){throw 'ImpactView requires an isolated Ammo render'}
 if($ActionClip -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip)){throw 'ActionClip requires a rendered Ammo pass and its own named proof group'}
-if($MotionClip -and (($Case -notin 'Visor','Ammo' -and !$HitView) -or $NoFrames -or !$ProofGroup)){throw 'MotionClip requires Visor, Ammo or HitView with rendering in a named proof group'}
+if($MotionClip -and (($Case -notin 'Visor','Ammo' -and !$HitView -and !$BerthView) -or $NoFrames -or !$ProofGroup)){throw 'MotionClip requires Visor, Ammo, BerthView or HitView with rendering in a named proof group'}
 if($KitBasin -and $Case -notin 'Kit','Fallen','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Service','Visor','VisorRead','CallSigns'){throw '-KitBasin requires Kit, Motion, Service, Visor or CallSigns'}
 if($Circuit -and $Case -ne 'LineWalk'){throw '-Circuit requires the LineWalk route'}
 if($Mix -and $Case -notin 'Cabin','CabinRead','LineWalk','Call','Answer','CallWalk','CallEast'){throw '-Mix requires a relay or watch route'}
@@ -248,6 +250,7 @@ try {
         if($ShoulderView){$paramsList+='-RidgeShoulderView'}
         if($AidView){$paramsList+='-RidgeAidView'}
         if($HitView){$paramsList+='-RidgeHitView'}
+        if($BerthView){$paramsList+='-RidgeBerthView'}
         if($ImpactView){$paramsList+='-RidgeImpactView'}
         if($Fit){$paramsList+=@('-RidgeFit')}
         if($Appearance){

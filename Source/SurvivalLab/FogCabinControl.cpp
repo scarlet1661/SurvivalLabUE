@@ -59,6 +59,11 @@ void AFogCabin::Use(int32 Index)
 bool AFogCabin::Route(FKey K)
 {
     if(!PC||!PC->Runner()||PC->bChangingWorld)return false;
+    if(Resting())
+    {
+        if((K==EKeys::Escape||K==EKeys::Enter)&&RestTime>.22f)LeaveBerth();
+        return true;
+    }
     if(!bAboard)
     {
         if(PC->Fog())return false;
@@ -179,11 +184,13 @@ bool AFogCabin::MenuKey(FKey K)
     else if(Panel==ECabinPage::Berth&&K==EKeys::Enter)
     {
         if(!V->CanEditWatch()){Tell(TEXT("行动暂存中"));return true;}
-        if(!V->Ledger.Cabin.Stress){Tell(TEXT("已充分休息"));return true;}
-        auto Next=V->Ledger;
-        Next.Cabin.Stress=0;
-        if(V->Commit(Next))Tell(TEXT("已休息"));
-        else Tell(V->Report);
+        if(V->Ledger.Cabin.Stress)
+        {
+            auto Next=V->Ledger;
+            Next.Cabin.Stress=0;
+            if(!V->Commit(Next)){Tell(V->Report);return true;}
+        }
+        BeginRest(false);
     }
     return true;
 }
