@@ -15,7 +15,7 @@
 namespace Haul
 {
     constexpr double Reach=173.;
-    const FVector Half(34,47,33);
+    const FVector Half=AFogPoint::CaseHalf();
 
     USkinnedMeshComponent* Body(AFogPoint* Site)
     {

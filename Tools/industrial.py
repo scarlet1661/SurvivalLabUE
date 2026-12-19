@@ -2,6 +2,36 @@
 from field_mesh import *
 from watershed import tufts
 wear=random.Random(31092)
+tread_zones=[]
+
+
+def export_treads(level):
+    """Only exceptions to the hard ground layer. No editor labels at runtime.
+    Fixed tops use their collision bounds and actual yaw. Movable cases are
+    classified at the actual point of contact by the game, never baked here.
+    """
+    marks=[]
+    for b in colliders:
+        name=b['name']
+        if name in ('Measured crate','Dry crossing','Platform bench','Pump spares','Dock tools'):
+            kind='Plank'
+        elif name in ('Cargo stack','Service cabinet','Pump motor','Cradle stock'):
+            kind='Plate'
+        else:
+            continue
+        x,y,z=b['at']
+        w,d,h=b['size']
+        marks.append((x,y,z+h*.5,w*.5,d*.5,b['yaw'],kind))
+    marks.extend(tread_zones)
+    marks.sort(key=lambda row:(-row[2],row[6],row[0],row[1]))
+    assert marks
+    out=['// Authored ground contact areas in cm. Regenerate with Tools/'+level+'.py.']
+    for x,y,z,rx,ry,yaw,kind in marks:
+        nums=[round(v) for v in (x,y,z,rx,ry,yaw)]
+        assert all(-32768<=v<=32767 for v in nums) and min(nums[3:5])>0
+        out.append('    {'+','.join(map(str,nums))+',ETread::'+kind+'},')
+    (dst/('Tread_'+level+'.inl')).write_text('\n'.join(out)+'\n',encoding='utf8')
+    print('TREADS_OK',level,len(marks))
 coal='232625';zinc='535654';tin='969584';night='191e1f';old='6b4735'
 stone='686859';sand='b89558';signal='d19242';paper='d8ceae';green='4a5542';ochre='854937'
 def track(p,q,width=21):
@@ -37,6 +67,7 @@ def residue(x,y,r,amount=8):
         p=Vector((xx,yy,wear.uniform(.38,1.)))
         face([p+f*w,p+v*w*.72+Z*wear.uniform(.4,1.8),p-f*w,p-v*w*.54],col,'Wood')
 def drain(x,y,steps=9):
+    tread_zones.append((x,y,0,steps*48.5,11.8,0,'Plate'))
     # Recessed runnels. Slats sit within the channel to keep the player's shoe supported.
     for k in range(steps):
         cx=x+(k-(steps-1)*.5)*97
@@ -47,10 +78,17 @@ def drain(x,y,steps=9):
         for j in range(12):
             box((cx-40.7+j*7.4,y,.37),(3.8,20,.49),dye('646158',wear.uniform(.76,1.08)))
 def gravel(x,y,r,steps=6):
+    chips=[]
     for _ in range(steps):
         v=wear.uniform(1.2,5.1)
         p=Vector((x+wear.uniform(-r,r),y+wear.uniform(-r,r),-.5))
+        chips.append(p)
         pipe(p,p+Vector((.8,-.4,v*.83)),v,wear.choice(['484844','68675c','343535','898477']),'Concrete',5,r2=v*.5,caps=True)
+    # Cover the bed of loose scree between the visible stones, not the entire
+    # random scatter radius. Count a sole overlapping the outermost stones.
+    l,h=min(p.x for p in chips),max(p.x for p in chips)
+    a,b=min(p.y for p in chips),max(p.y for p in chips)
+    tread_zones.append(((l+h)*.5,(a+b)*.5,0,(h-l)*.5+9,(b-a)*.5+9,0,'Gravel'))
 def apron(court):
     if court:
         for x,y in [(-1061,-319),(-931,883),(811,-846),(939,997),(-560,855),(1298,-720)]:

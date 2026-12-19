@@ -1,5 +1,7 @@
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
+#include "FogBasin.h"
+#include "FogPoint.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/World.h"
 
@@ -33,7 +35,66 @@ namespace
     }
 }
 
-void ARidgeCharacter::Footfall(bool bShuffle)
+namespace
+{
+    enum class ETread:uint8 {Hard,Gravel,Plank,Plate};
+    struct FStepArea
+    {
+        int16 X,Y,Z,HalfX,HalfY,Yaw;
+        ETread Kind;
+        bool Contains(FVector P)const
+        {
+            if(FMath::Abs(P.Z-Z)>3.)return false;
+            FVector D=P-FVector(X,Y,Z);
+            if(Yaw)D=FRotator(0,Yaw,0).UnrotateVector(D);
+            return FMath::Abs(D.X)<=HalfX&&FMath::Abs(D.Y)<=HalfY;
+        }
+    };
+    // Maps use simple invisible colliders. These contact areas are baked by
+    // the same authoring pass as the visible top panels, grates and scree.
+    constexpr FStepArea NorthSteps[]={
+#include "Tread_transfer.inl"
+    };
+    constexpr FStepArea BasinSteps[]={
+#include "Tread_basin.inl"
+    };
+    constexpr FStepArea YardSteps[]={
+#include "Tread_yard.inl"
+    };
+    ETread GroundTread(const FString& Level,FVector P)
+    {
+        TConstArrayView<FStepArea> Areas;
+        switch(Fog::FieldId(Level))
+        {
+        case 0: Areas=NorthSteps;break;
+        case 1: Areas=BasinSteps;break;
+        default:
+            if(!Level.EndsWith(TEXT("Ridge06")))return ETread::Hard;
+            Areas=YardSteps;
+        }
+        for(const auto& Area:Areas)if(Area.Contains(P))return Area.Kind;
+        return ETread::Hard;
+    }
+}
+
+FName ARidgeCharacter::StepSound(FVector Floor,int32 Index,const AActor* Support)const
+{
+    // Stock boxes are movable. Their blockers also exist before the first
+    // grab, so classify the unrotated shell, not the starting coordinates.
+    const auto* Obstacle=Cast<ARidgeBarrier>(Support);
+    const ETread Tread=Support&&(Support->ActorHasTag(TEXT("TreadPlate"))||
+        (Obstacle&&Obstacle->HalfSize.Equals(AFogPoint::CaseHalf(),.1)))?
+        ETread::Plate:GroundTread(GetWorld()->GetMapName(),Floor);
+    static const FName Clips[][4]={
+        {TEXT("sole0"),TEXT("sole1"),TEXT("sole2"),TEXT("sole3")},
+        {TEXT("gravel0"),TEXT("gravel1"),TEXT("gravel2"),TEXT("gravel3")},
+        {TEXT("plank0"),TEXT("plank1"),TEXT("plank2"),TEXT("plank3")},
+        {TEXT("plate0"),TEXT("plate1"),TEXT("plate2"),TEXT("plate3")}
+    };
+    return Clips[uint8(Tread)][Index&3];
+}
+
+void ARidgeCharacter::Footfall(bool bShuffle,FVector Floor,const AActor* Support)
 {
     const float Now=Clock();
     if(bMannequin||Now-LastStep<.125f||Now-LastLand<.117f)return;
@@ -43,8 +104,8 @@ void ARidgeCharacter::Footfall(bool bShuffle)
     if(!Crawl)
     {
         const float Force=bShuffle?.068f:.09f+.1f*Pose.Stride+.074f*Pose.Pace;
-        const float Water=FMath::Clamp(WadeDrag/.44f,0.f,1.f);
-        Cue(FName(*FString::Printf(TEXT("sole%d"),Sole%4)),Force*(1-.56f*Water),.944f+.024f*(Sole%5));
+        const float Water=Floor.Z>3.?0.f:FMath::Clamp(WadeDrag/.44f,0.f,1.f);
+        Cue(StepSound(Floor,Sole,Support),Force*(1-.56f*Water),.944f+.024f*(Sole%5));
         if(Water>.025f)
             Cue(FName(*FString::Printf(TEXT("wade%d"),Sole%4)),Force*.92f*Water,1.03f-.026f*(Sole%5));
     }
@@ -101,7 +162,7 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
     }
     const float Old=P.Phase;
     if(bMoving)P.Phase=FMath::Frac(P.Phase+Distance/(Crawl?54.f:Length));
-    if(bMoving&&Crawl&&((Old<.5f&&P.Phase>=.5f)||Old>P.Phase))Footfall(false);
+    if(bMoving&&Crawl&&((Old<.5f&&P.Phase>=.5f)||Old>P.Phase))Footfall(false,Base);
 
     const bool Reset=bInitialPose||Distance>65||FMath::Abs(Delta.Z)>43;
     bInitialPose=false;
@@ -135,6 +196,7 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
     {
         const float Side=I?1.f:-1.f;
         auto& C=Contact[I];
+        bool Strike=false,Shuffle=false;
         if(Regular&&bMoving)
         {
             const float Phase=FMath::Frac(P.Phase+(I?0.f:.5f));
@@ -159,7 +221,7 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
                     const bool SetDown=C.World.Z-Base.Z<AnkleHeight+1.1f&&FVector::DistSquared2D(C.World,Goal)<25*25;
                     C.World=SetDown?FVector(C.World.X,C.World.Y,Goal.Z):Goal;
                     C.Heading=Yaw;
-                    if(PrevSpeed>5)Footfall(false);
+                    Strike=PrevSpeed>5;
                     NextSupport=1-I;
                 }
                 C.Duration=0;C.Pitch=0;C.bPlanted=true;C.bWideStep=false;
@@ -218,7 +280,7 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
                 if(C.Progress>=1.f)
                 {
                     C.bPlanted=true;C.Duration=0;C.Pitch=0;
-                    NextSupport=1-I;Footfall(true);
+                    NextSupport=1-I;Strike=true;Shuffle=true;
                 }
             }
         }
@@ -234,14 +296,18 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
                 Local=Facing.UnrotateVector(Targets[I]-Base);
                 C.World=Targets[I];C.Heading=Yaw;
             }
-            if(FMath::Abs(Delta.Z)>.5f)
+            if(Strike||FMath::Abs(Delta.Z)>.5f)
             {
                 FHitResult Floor;
                 if(GetWorld()->LineTraceSingleByChannel(Floor,C.World+FVector(0,0,14),C.World-FVector(0,0,28),
                     ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(SilverStep),false,this))&&Floor.ImpactNormal.Z>.68f)
                 {
-                    C.World.Z=Floor.ImpactPoint.Z+AnkleHeight;
-                    Local.Z=C.World.Z-Base.Z;
+                    if(Strike)Footfall(Shuffle,Floor.ImpactPoint,Floor.GetActor());
+                    if(FMath::Abs(Delta.Z)>.5f)
+                    {
+                        C.World.Z=Floor.ImpactPoint.Z+AnkleHeight;
+                        Local.Z=C.World.Z-Base.Z;
+                    }
                 }
             }
         }

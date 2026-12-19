@@ -437,6 +437,10 @@ void ARidgeController::BasinBench()
             if(!Verify(GetWorld()->GetMapName().EndsWith(TEXT("TidalBasin"))&&S.bPractice&&S.MapId==1&&
                 !S.bIntroduction&&S.Caches.Num()==35&&Run->Points.Num()==45&&S.Active()==5,
                 TEXT("basin field, actors and rivals ready")))return;
+            Require(Ch->StepSound({1800,160,22},2)==TEXT("plank2")&&Ch->StepSound({1800,162,0},2)==TEXT("sole2")&&
+                Ch->StepSound({1800,0,0},1)==TEXT("sole1")&&Ch->StepSound({1800,-1630,22},1)==TEXT("plank1")&&
+                Ch->StepSound({-1800,-2780,0},2)==TEXT("plate2")&&Ch->StepSound({-5053,-1008,0},3)==TEXT("gravel3"),
+                TEXT("basin contact height, bridge edges, outer gangway, drain cover and scree"));
             int Missing=0;
             for(int I=0;I<=44;++I)if(I!=39&&Run->Path.To(Ch->FootPoint(),Run->Spot(I),I<40,false).IsEmpty())++Missing;
             Require(!Missing,FString::Printf(TEXT("basin routes to 44 objects, missing=%d"),Missing));

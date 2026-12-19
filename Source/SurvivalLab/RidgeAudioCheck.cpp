@@ -77,7 +77,9 @@ void ARidgeController::AudioBench()
             Require(AllClips,TEXT("all four basin water contacts are attached"));
             Begin();
             Runner()->WadeDrag=.44f;
-            Runner()->Footfall(false);
+            Require(Runner()->StepSound(FVector(-1210,689,0),1)==TEXT("gravel1")&&
+                Runner()->StepSound(FVector::ZeroVector,3)==TEXT("sole3"),TEXT("apron scree and hard lane are distinct"));
+            Runner()->Footfall(false,Runner()->FootPoint());
             Advance();
         }break;
     case 9:

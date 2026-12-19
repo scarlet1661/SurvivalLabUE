@@ -457,6 +457,8 @@ for i,p in enumerate(waters):place('SM_BasinSheet',p,0,i!=0)
 (dst/'basin.json').write_text(json.dumps(dict(meshes=files,colliders=colliders,nodes=nodes,waters=waters,
     starts=[[-4820,0,93]],stations=[]),indent=2),encoding='utf8')
 sc['source']='Tidal Basin | spillways and return pipes | UE cm'
+from industrial import export_treads
+export_treads('basin')
 bpy.context.preferences.filepaths.save_version=0
 bpy.ops.wm.save_as_mainfile(filepath=str(dst/'TidalBasin.blend'),compress=True)
 print('BASIN_EXPORT_OK',len(files),len(colliders),len(nodes))

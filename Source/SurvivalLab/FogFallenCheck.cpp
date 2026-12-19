@@ -595,6 +595,8 @@ void ARidgeController::FallenBench()
             if(Elapsed<.52f)return;
             if(!Check(Run->Hauling()&&Ch->bHauling&&Entry->ClaimedBy==0,FString::Printf(TEXT("V grabs one container claim=%d wall=%d flags=%d%d%d%d"),Entry->ClaimedBy,Case->CaseWall.IsValid(),Ch->bFreeLook,Ch->bClose,Ch->Sprinting(),W.Condition.Sim.S.Abilities().bReload)))return;
             if(!Check(Ch->Pose.DeskReach>.95f&&Case->CaseWall.IsValid(),TEXT("reaching arm and independently authored solid bound to the shell")))return;
+            if(!Check(Ch->StepSound(Entry->Position+FVector(0,0,66),0,Case->CaseWall.Get())==TEXT("plate0"),
+                TEXT("supply case has a metal lid even before its first move")))return;
             if(!Secured(false))return;
             TakeFrame(TEXT("haul-01-case"));
             Inject(EKeys::S,true);
@@ -608,6 +610,8 @@ void ARidgeController::FallenBench()
             if(!Check(Run->Hauling()&&At.X<ProbeOrigin.X-30&&FMath::Abs(At.Z-ProbeOrigin.Z)<8&&
                 Case->GetActorLocation().Equals(At,.2)&&Case->CaseWall->GetActorLocation().Equals(At+FVector(0,0,33),.3),
                 FString::Printf(TEXT("box follows actual backwards walking on floor shift=%s player=%s"),*(At-ProbeOrigin).ToString(),*(Ch->FootPoint()-ProbeOrigin).ToString())))return;
+            if(!Check(Ch->StepSound(At+FVector(0,0,66),3,Case->CaseWall.Get())==TEXT("plate3")&&
+                Ch->StepSound(ProbeOrigin+FVector(0,0,66),3)!=TEXT("plate3"),TEXT("metal contact moves with the shell")))return;
             Inject(EKeys::V,false);Advance(790);return;
         }
         if(Stage==790)
@@ -723,7 +727,14 @@ void ARidgeController::FallenBench()
         }
         if(Stage==775)
         {
+            // The crouched eye moves as the body follows the turn from the previous grab.
+            if(!P->Rest){Check(false,TEXT("resting pose still available to aim at"));return;}
+            const auto Eye=Ch->FieldEye(),Pelvis=P->Rest->GetSocketLocation(TEXT("Pelvis"));
+            SetControlRotation((Pelvis-Eye).Rotation());
             if(Elapsed<.31f)return;
+            const auto SightDir=Ch->AimHeading().Vector();
+            const double Miss=FVector::Distance(Pelvis,Eye+SightDir*((Pelvis-Eye)|SightDir));
+            if(!Check(Miss<3.,FString::Printf(TEXT("aim tracks settled pelvis after turn, miss=%.2f"),Miss)))return;
             if(!Press(Subtest,true))return;
             Advance();return;
         }

@@ -19,7 +19,7 @@ namespace
         double L=0,R=0,Seconds=0;
         float Peak=0;
         double Rms()const{return FMath::Sqrt((L*L+R*R)*.5);}
-        bool Collect(FAudioDevice* Device,const TCHAR* Label,bool Output=false)
+        bool Collect(FAudioDevice* Device,const TCHAR* Label,bool Output=false,double StepBed=0.)
         {
             float Channels=0,Rate=0;
             const auto& Buffer=Device->StopRecording(nullptr,Channels,Rate);
@@ -32,6 +32,26 @@ namespace
                 Peak=FMath::Max(Peak,FMath::Max(FMath::Abs(Left),FMath::Abs(Right)));
             }
             Seconds=Buffer.Num()/(double(Channels)*Rate);
+            if(StepBed>0.)
+            {
+                // Long gaps between the pairs are deliberately quiet. Measure
+                // every strike against both the field bed and its own lead-in.
+                auto Window=[&](double A,double B)
+                {
+                    const int First=2*FMath::RoundToInt(A*Rate),Last=2*FMath::RoundToInt(B*Rate);
+                    if(First<0||Last>Buffer.Num()||Last<=First)return -1.;
+                    double Energy=0.;
+                    for(int I=First;I<Last;++I)Energy+=double(Buffer[I])*Buffer[I];
+                    return FMath::Sqrt(Energy/(Last-First));
+                };
+                for(int I=0;I<8;++I)
+                {
+                    const double At=.13+1.31*(I/2)+.49*(I%2);
+                    const double Before=Window(At-.12,At),Strike=Window(At+.02,At+.12);
+                    UE_LOG(LogTemp,Display,TEXT("FOG_STEP sample=%d before=%.6f strike=%.6f bed=%.6f"),I,Before,Strike,StepBed);
+                    if(Before<0.||Strike<=Before*1.3||Strike<=StepBed)return false;
+                }
+            }
             L=FMath::Sqrt(L*2./Buffer.Num());R=FMath::Sqrt(R*2./Buffer.Num());
             UE_LOG(LogTemp,Display,TEXT("FOG_MIX %s stereo %d rate %.0f L %.6f R %.6f peak %.5f"),Label,Buffer.Num(),Rate,L,R,Peak);
             if(Output)
@@ -46,7 +66,8 @@ namespace
                     for(float S:Buffer)Pcm.Add(int16(FMath::RoundToInt(FMath::Clamp(S,-1.f,1.f)*32767)));
                     TArray<uint8> Wav;
                     SerializeWaveFile(Wav,reinterpret_cast<const uint8*>(Pcm.GetData()),Pcm.Num()*sizeof(int16),2,FMath::RoundToInt(Rate));
-                    const auto Out=FPaths::ProjectSavedDir()/TEXT("RidgeTests")/(Group+TEXT("-report.wav"));
+                    const auto Out=FPaths::ProjectSavedDir()/TEXT("RidgeTests")/(Group+
+                        (FCString::Strcmp(Label,TEXT("treads"))==0?TEXT("-treads.wav"):TEXT("-report.wav")));
                     if(!FFileHelper::SaveArrayToFile(Wav,*Out))return false;
                 }
             }
@@ -237,9 +258,43 @@ void ARidgeController::AcousticBench()
         if(Elapsed<.45f)return;
         Begin();Hotkey(EKeys::J);Advance(11);return;
     }
-    if(Elapsed<.75f)return;
-    if(!Check(Audio.Collect(Device.GetAudioDevice(),TEXT("muted"))&&Audio.Peak<.00002f&&S.Sent==7,
-        TEXT("slider zero mutes both field return and direct report")))return;
+    if(Stage==11)
+    {
+        if(Elapsed<.75f)return;
+        if(!Check(Audio.Collect(Device.GetAudioDevice(),TEXT("muted"))&&Audio.Peak<.00002f&&S.Sent==7,
+            TEXT("slider zero mutes both field return and direct report")))return;
+        SetMix(1.f);Subtest=0;Advance();return;
+    }
+    if(Stage==12)
+    {
+        if(Elapsed<.6f)return;
+        Device->StartRecording(nullptr,6.f);Advance();return;
+    }
+    // Probe the real supports, with the same boot selection and gain as a
+    // foot plant. Interleave a short pause between pairs of steps.
+    if(Subtest<8&&Elapsed>.13f+1.31f*(Subtest/2)+.49f*(Subtest%2))
+    {
+        const FVector Spots[]={{-4800,0,0},{-3413,1149,0},{2266,455,0},{3296,2046,50}};
+        const TCHAR* const Groups[]={TEXT("sole"),TEXT("gravel"),TEXT("plate"),TEXT("plank")};
+        const int MaterialIndex=Subtest/2;
+        const auto Spot=Spots[MaterialIndex];
+        FHitResult Floor;
+        if(!Check(GetWorld()->LineTraceSingleByChannel(Floor,Spot+FVector(0,0,14),Spot-FVector(0,0,10),
+            ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(TreadProbe),false,Ch)),TEXT("boot test has ground collision")))return;
+        for(int I=0;I<4;++I)
+        {
+            const auto Name=Ch->StepSound(Floor.ImpactPoint,I,Floor.GetActor());
+            const auto* Clip=Ch->Sounds.FindRef(Name).Get();
+            if(!Check(Name==FName(*FString::Printf(TEXT("%s%d"),Groups[MaterialIndex],I))&&IsValid(Clip)&&
+                !Clip->IsLooping()&&Clip->GetDuration()>.13f&&Clip->GetDuration()<.52f,
+                TEXT("four matching one-shots on the physical surface")))return;
+        }
+        Ch->Footfall(false,Floor.ImpactPoint,Floor.GetActor());
+        ++Subtest;
+    }
+    if(Elapsed<5.25f)return;
+    if(!Check(Subtest==8&&KitMin>0.&&Audio.Collect(Device.GetAudioDevice(),TEXT("treads"),true,KitMin),
+        TEXT("eight material-dependent contacts mixed above ambience")))return;
     SetMix(KitPeak);EndBench();
 }
 #endif

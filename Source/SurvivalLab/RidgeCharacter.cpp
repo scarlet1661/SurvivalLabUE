@@ -442,7 +442,12 @@ void ARidgeCharacter::Tick(float Dt)
 }
 void ARidgeCharacter::Landed(const FHitResult& Hit)
 {
-    if(GetVelocity().Z< -135){LastLand=Clock();Cue(TEXT("thud"),.17f,.88f);Cue(TEXT("sole2"),.20f,.92f);}
+    if(GetVelocity().Z< -135)
+    {
+        LastLand=Clock();
+        Cue(TEXT("thud"),.17f,.88f);
+        Cue(StepSound(Hit.ImpactPoint,++Sole,Hit.GetActor()),.20f,.92f);
+    }
     Super::Landed(Hit);
     Clinical->TouchDown(FootPoint().Z);
 }

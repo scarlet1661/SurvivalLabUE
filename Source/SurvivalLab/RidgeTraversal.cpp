@@ -585,7 +585,15 @@ void ARidgeCharacter::FinishTransit(bool Success)
     GetCharacterMovement()->SetMovementMode(Success&&(Old.IsClimb()||Old.Kind==ERidgeAction::Slide)?MOVE_Walking:MOVE_Falling);
     GetCharacterMovement()->bForceNextFloorCheck=true;
     if(Success&&Old.IsClimb()&&IsLocallyControlled())
-        Cue(TEXT("sole2"),Old.Kind==ERidgeAction::Vault?.29f:.18f,.94f);
+    {
+        // Walking's floor result still refers to takeoff on this frame.
+        const auto Feet=FootPoint();
+        FHitResult Floor;
+        GetWorld()->LineTraceSingleByChannel(Floor,Feet+FVector(0,0,8),Feet-FVector(0,0,14),
+            ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(ClimbLanding),false,this));
+        Cue(StepSound(Floor.bBlockingHit?Floor.ImpactPoint:Feet,++Sole,Floor.GetActor()),
+            Old.Kind==ERidgeAction::Vault?.29f:.18f,.94f);
+    }
     if(!HasAuthority())return;
     if(Success&&Old.IsClimb()&&Old.Lane>=0&&Old.Lane<4)
     {

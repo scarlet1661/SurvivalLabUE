@@ -378,6 +378,8 @@ assert len(case_centres)==35 and len(nodes)==44
 (dst/'transfer.json').write_text(json.dumps(dict(meshes=files,colliders=colliders,nodes=nodes,stations=[],
     starts=[[-4820,0,93]]),indent=2),encoding='utf8')
 sc['source']='North Ridge 09 | all dimensions in cm | central concourse, passenger platforms and freight siding'
+from industrial import export_treads
+export_treads('transfer')
 bpy.context.preferences.filepaths.save_version=0
 bpy.ops.wm.save_as_mainfile(filepath=str(dst/'NorthRidge.blend'),compress=True)
 print('NORTH_EXPORT_OK',len(files),len(colliders),len(nodes))

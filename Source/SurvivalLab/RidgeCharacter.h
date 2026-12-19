@@ -164,7 +164,8 @@ public:
     void UpdatePose(float Dt);
     void ComputeLedgePose(FRidgePose& P)const;
     void UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,bool bGround);
-    void Footfall(bool bShuffle);
+    FName StepSound(FVector Floor,int32 Index,const AActor* Support=nullptr)const;
+    void Footfall(bool bShuffle,FVector Floor,const AActor* Support=nullptr);
     void UpdateCapsule();
     bool bHoldingSpace=false;
     bool bConsumedSpace=false;

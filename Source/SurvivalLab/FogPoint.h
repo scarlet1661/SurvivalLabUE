@@ -14,6 +14,7 @@ class SURVIVALLAB_API AFogPoint : public AActor
     GENERATED_BODY()
 public:
     AFogPoint();
+    static FVector CaseHalf(){return FVector(34,47,33);}
     UPROPERTY(EditInstanceOnly,BlueprintReadOnly,Category=Fog) int32 NodeId=-1;
     UPROPERTY(EditInstanceOnly,BlueprintReadOnly,Category=Fog) FString Caption;
     UPROPERTY(VisibleAnywhere,BlueprintReadOnly,Category=Fog) TObjectPtr<UStaticMeshComponent> Frame;

@@ -299,6 +299,8 @@ skyvault()
 (dst/'layout.json').write_text(json.dumps({'meshes':files,'colliders':colliders,'stations':stations,
     'starts':[[-845,0,93],[-845,-405,93],[-845,422,93],[-844,-596,93]]},indent=2),encoding='utf8')
 sc['source']='Ridge 06 | all dimensions in cm | +X start to relay'
+from industrial import export_treads
+export_treads('yard')
 bpy.context.preferences.filepaths.save_version=0
 bpy.ops.wm.save_as_mainfile(filepath=str(dst/'Ridge06.blend'),compress=True)
 print('RIDGE_EXPORT_OK',len(files),len(colliders),len(stations))
