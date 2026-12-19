@@ -378,11 +378,19 @@ void ARidgeController::MotionBench()
             KitPeak=FMath::Max(KitPeak,Ch->KneeSpeed);
             if(!bObserved&&P.Kneel>.62f)
             {
+                const auto Started=Ch->Transit.StartTime;
+                const auto Speed=Ch->KneeSpeed;
+                Tap(EKeys::LeftShift);
+                Inject(EKeys::LeftShift,true);
+                if(!Check(Ch->Transit.Kind==ERidgeAction::Slide&&Ch->Transit.StartTime==Started&&
+                    Ch->KneeSpeed==Speed&&Ch->Stance==ERidgeStance::Low,
+                    FString::Printf(TEXT("repeating and holding Shift cannot restart knee motion on lane %d"),Subtest)))return;
                 bObserved=true;
                 if(!Subtest)TakeFrame(TEXT("motion-knee"));
             }
         }
         if(Elapsed<.96)return;
+        Inject(EKeys::LeftShift,false);
         const float Distance=Feet.X-KitOrigin.X;
         const float Fall=KitOrigin.Z-Feet.Z;
         const bool Flat=Distance>104&&Distance<111&&FMath::Abs(Fall)<2;
@@ -506,8 +514,68 @@ void ARidgeController::MotionBench()
     case 28:
         if(Elapsed<.59)return;
         if(!Check(Velocity.Size()<.1&&FMath::Abs(P.ForwardLoad)<.1&&Voyage()->Ledger.Revision==0,TEXT("rest without personal writes")))return;
+        if(!Check(Ch->Pack()&&W.bHasPack,TEXT("motion load uses a worn backpack")))return;
+        Subtest=0;MaxZ=Ch->Pack()->Kg();Advance(31);break;
+    case 31:
+    {
+        // Measure ordinary input on the same lane before loading, while
+        // carrying two spare vests, and after returning both to the fixture.
+        const int32 Extra=Kind(Vest,3);
+        if(Subtest==1)
+        {
+            for(int32 I=0;I<2;++I)
+            {
+                if(!Check(Run->FitsExtra(W,Extra),TEXT("heavy kit fits a real backpack slot")))return;
+                W.Spares.Add(Extra);Run->ApplyCargo(W);
+            }
+        }
+        if(Subtest==2)
+        {
+            if(!Check(W.Spares.Num()>=2&&W.Spares.Last()==Extra&&W.Spares.Last(1)==Extra,
+                TEXT("both spare vests remain in the pack")))return;
+            W.Spares.SetNum(W.Spares.Num()-2);Run->ApplyCargo(W);
+        }
+        if(!Check(FMath::IsNearlyEqual(Ch->Pack()->Kg(),MaxZ+(Subtest==1?13.2f:0.f),.06f),
+            FString::Printf(TEXT("motion pass %d pack %.2f kg"),Subtest,Ch->Pack()->Kg())))return;
+        Stand(Ground+FVector(-1470,-350,0));Advance();break;
+    }
+    case 32:
+        if(Elapsed<.50)return;
+        if(!Check(Move->IsMovingOnGround()&&Velocity.IsNearlyZero(),TEXT("start load comparison at rest")))return;
+        Inject(EKeys::W,true);Advance();break;
+    case 33:
+        if(!bObserved&&Elapsed>=.25f)
+        {
+            if(!Subtest)KitMin=Velocity.X;
+            if(!Check(Velocity.X>60&&(Subtest==1?Velocity.X<KitMin*.94:FMath::Abs(Velocity.X-KitMin)<2.),
+                FString::Printf(TEXT("start load pass %d velocity %.1f cm/s vs %.1f"),Subtest,Velocity.X,KitMin)))return;
+            bObserved=true;
+        }
+        if(Elapsed<.81)return;
+        if(!Check(bObserved&&Velocity.X>185&&Velocity.X<301,TEXT("running before load comparison brake")))return;
+        KitOrigin=FVector(Feet.X,Velocity.X,0);Inject(EKeys::W,false);Advance();break;
+    case 34:
+    {
+        // Both trials coast through 160 cm/s from different top speeds.
+        // Interpolate the crossing instead of seeding a velocity in the test.
+        if(!bObserved&&Velocity.X<=160.)
+        {
+            if(!Check(KitOrigin.Y>160.,TEXT("valid bracket for coasting speed")))return;
+            KitOrigin.Z=FMath::Lerp(KitOrigin.X,Feet.X,(KitOrigin.Y-160.)/(KitOrigin.Y-Velocity.X));
+            bObserved=true;
+        }
+        KitOrigin.X=Feet.X;KitOrigin.Y=Velocity.X;
+        if(Elapsed<.54)return;
+        const double Distance=Feet.X-KitOrigin.Z;
+        if(!Subtest)KitPeak=Distance;
+        if(!Check(bObserved&&Velocity.Size()<.1&&Distance>3.&&
+            (Subtest==1?Distance>KitPeak*1.08:FMath::Abs(Distance-KitPeak)<.1),
+            FString::Printf(TEXT("brake from 160 load pass %d distance %.2f cm vs %.2f cm"),Subtest,Distance,KitPeak)))return;
+        if(++Subtest<3){Advance(31);break;}
+        if(!Check(Voyage()->Ledger.Revision==0,TEXT("motion load comparison leaves player storage untouched")))return;
         Subtest=0;
         Inject(EKeys::Q,true);Advance(40);break;
+    }
     case 40:
     case 41:
     {
