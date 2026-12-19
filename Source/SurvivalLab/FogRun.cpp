@@ -183,11 +183,22 @@ void AFogRun::MakeCache(int32 Id,const FVector& At)
 }
 AFogPoint* AFogRun::PlaceDrop(FFogCache& C)
 {
+    // The deck is a temporary range inside the cabin level. It has no
+    // map-authored case 0. Loose items there render their own meshes.
+    const auto* Example=Node(0);
+    if(C.FallenId<0&&!Example&&(!Sighting()||C.bSupply))return nullptr;
+    if(Sighting()&&Local)
+    {
+        // Place the display mesh and its pickup point together, inside the firing bay.
+        const FVector Forward=FRotator(0,Local->GetControlRotation().Yaw,0).Vector();
+        const auto P=C.Position+Forward*76.-GetActorLocation();
+        C.Position=GetActorLocation()+FVector(FMath::Clamp(P.X,-430.,82.),FMath::Clamp(P.Y,-275.,275.),.5);
+    }
     auto* Actor=GetWorld()->SpawnActor<AFogPoint>(AFogPoint::StaticClass(),C.Position,FRotator::ZeroRotator);
     if(!Actor)return nullptr;
     Actor->NodeId=C.Serial;
     if(C.FallenId>=0)Actor->Caption=TEXT("行动员遗留装备");
-    else Actor->CopyCase(*Node(0));
+    else if(Example)Actor->CopyCase(*Example);
     if(C.bSupply&&!Actor->FindCaseWall(C))
         UE_LOG(LogTemp,Warning,TEXT("FOG_SUPPLY_MISSING_BLOCKER id=%d"),C.Serial);
     Actor->ShowStock(C,!C.bSupply);

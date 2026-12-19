@@ -181,6 +181,19 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
 void AFogRun::LeaveSearch(int32 Serial)
 {
     if(R().Runners.IsEmpty())return;
+    if(Sighting())
+    {
+        // No dispatch, credit or watch events on the deck. Empty piles
+        // stay available for returns until the transfer screen is closed.
+        const auto* Bin=R().Cache(Serial);
+        if(Bin&&Serial>=Fog::FirstDrop&&!Bin->Equipment&&Bin->Extras.IsEmpty()&&Bin->Contents.IsEmpty())
+        {
+            if(auto* Point=Node(Serial))Point->Destroy();
+            Points.Remove(Serial);
+            R().Caches.RemoveAll([Serial](const FFogCache& C){return C.Serial==Serial;});
+        }
+        return;
+    }
     auto& W=Player();
     if(W.Activity==EFogActivity::Search&&W.ActivityNode==Serial)
     {

@@ -78,8 +78,10 @@ void AFogPoint::ShowStock(const FFogCache& C,bool Loose,bool Reveal)
     for(int K:C.Extras)Gear.Add(K);
     if(Loose)
     {
+        // A training deck has no freight case or bundle template.
+        if(!BundleAsset)Gear.Append(C.Contents);
         // Keep the waybill mount over its low central pile. Salvage sits beside it.
-        for(int I=0;I<FMath::Min(C.Contents.Num(),3);++I)
+        for(int I=0;BundleAsset&&I<FMath::Min(C.Contents.Num(),3);++I)
         {
             auto* Part=Next();Part->SetStaticMesh(BundleAsset);
             Part->SetRelativeTransform(FTransform(FRotator(0,13*I-8,0),FVector(0,0,I*6.35)));
@@ -87,7 +89,9 @@ void AFogPoint::ShowStock(const FFogCache& C,bool Loose,bool Reveal)
         for(int I=0;I<Gear.Num()&&I<12;++I)
         {
             int K=Gear[I];bool Flat=FogStore::IsGear(K)&&(FogStore::SlotOf(K)==1||FogStore::SlotOf(K)==2);
-            Fit(K,(I%2?1:-1)*(38.+(I/6)*33),((I/2)%3-1)*34.,31,31,Flat?FRotator(-90,0,0):FRotator::ZeroRotator);
+            if(!BundleAsset&&Gear.Num()==1)
+                Fit(K,0.,0.,88.,62.,Flat?FRotator(-90,0,0):FRotator::ZeroRotator);
+            else Fit(K,(I%2?1:-1)*(38.+(I/6)*33),((I/2)%3-1)*34.,31,31,Flat?FRotator(-90,0,0):FRotator::ZeroRotator);
         }
     }
     else

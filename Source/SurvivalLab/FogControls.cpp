@@ -375,9 +375,14 @@ bool ARidgeController::FogKey(FKey K)
     if(Run&&Run->Sighting())
     {
         if(F6||(Page==EFogPage::Field&&Back)){Run->SendHome(false);return true;}
-        if(Page==EFogPage::Field&&K==EKeys::F){Run->SupplySighting();return true;}
-        if(K==EKeys::M||K==EKeys::U||K==EKeys::O||K==EKeys::G||K==EKeys::Two||K==EKeys::Seven||
-            K==EKeys::Eight||K==EKeys::Y||K==EKeys::Home||K==EKeys::F1||K==EKeys::P)return true;
+        if(Page==EFogPage::Field&&K==EKeys::F)
+        {
+            if(Run->Near(Run->Player())>=Fog::FirstDrop)Run->Use(0);
+            else Run->SupplySighting();
+            return true;
+        }
+        if(K==EKeys::M||K==EKeys::U||K==EKeys::O||K==EKeys::F1||K==EKeys::P)return true;
+        if(Page==EFogPage::Field&&(K==EKeys::Two||K==EKeys::Seven||K==EKeys::Eight||K==EKeys::Y||K==EKeys::Home))return true;
     }
     if(!F6&&ServiceKey(K))return true;
     if(!Run&&!InFog())

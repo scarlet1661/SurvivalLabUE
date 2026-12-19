@@ -81,7 +81,9 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         const bool Safe=Ch->bRangeSafe;
         Vignette(156,49,413,134,Opacity(Carbon,.76f));
         Type(Safe?FString(TEXT("非射区    /    收枪")):FString::Printf(TEXT("试射     %02d 命中    /    %02d 发"),S.Hits,S.Sent),44,34,350,19,Safe?Warm:Ivory,Heavy);
-        Type(TEXT("F  补训练匣    3  换枪    0  切刀    Esc  回舱"),44,64,373,15,Paper);
+        const bool Dropped=Run->Near(Me)>=Fog::FirstDrop;
+        Type(Dropped?TEXT("F  查看地面物品    3  换枪    0  切刀    Esc  回舱"):
+            TEXT("F  补训练匣    3  换枪    0  切刀    Esc  回舱"),44,64,373,15,Paper);
         return;
     }
     const auto View=Ch->FieldEye();

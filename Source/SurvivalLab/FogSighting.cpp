@@ -1,4 +1,5 @@
 #include "FogRun.h"
+#include "FogPoint.h"
 #include "FogCabin.h"
 #include "RidgeCharacter.h"
 #include "RidgeController.h"
@@ -196,6 +197,9 @@ void AFogRun::LeaveSighting()
     Ch->Pose=SightingEntry->Pose;
     for(auto& Mate:Gunners)if(Mate.IsValid())Mate->Destroy();
     Gunners.Reset();
+    // Spawned drops belong to this lesson only. The cabin world survives it.
+    for(const auto& Pair:Points)if(IsValid(Pair.Value.Get()))Pair.Value->Destroy();
+    Points.Reset();
     Local->Quarters->Board(true);
     Ch->RefreshFieldProp();
     Destroy();

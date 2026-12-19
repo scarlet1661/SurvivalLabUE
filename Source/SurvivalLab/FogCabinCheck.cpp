@@ -1,4 +1,5 @@
 #include "FogCabin.h"
+#include "FogPoint.h"
 #include "FogRun.h"
 #include "FogCabinStores.h"
 #include "FogCabinLayout.h"
@@ -157,6 +158,8 @@ void ARidgeController::CabinBench()
     if(Reading&&Stage==72)
     {
         if(Elapsed<.64f)return;
+        for(TActorIterator<AFogPoint> It(GetWorld());It;++It)
+            if(It->NodeId>=Fog::FirstDrop&&!Check(false,TEXT("no range drop left in the cabin world")))return;
         if(!Check(!bChangingWorld&&Room->Inside()&&Room==Quarters.Get()&&!Fog()&&!Ch->TrialKit&&
             Ch->Pack()==Ch->Record()->Pack.Get()&&!Ch->bRangeSafe&&!Ch->bFieldRunner&&
             !Ch->Pack()->bSeparateHands&&(!Ch->LinkProp||!Ch->LinkProp->IsVisible())&&
@@ -302,8 +305,55 @@ void ARidgeController::CabinBench()
                 TEXT("training magazine exchanged, partial returned to pocket")))return;
             Hotkey(EKeys::Tab);
             if(!Check(Page==EFogPage::Inventory,TEXT("field inventory also usable in trial")))return;
+            Advance(212);return;
+        }
+        if(Stage==212||Stage==213)
+        {
+            using namespace FogProbe;
+            auto* H=Cast<ARidgeHUD>(GetHUD());
+            if(!Check(H&&Page==EFogPage::Inventory,TEXT("range uses live inventory HUD")))return;
+            auto Click=[&](FVector2D P,FKey Mouse)
+            {
+                P=FVector2D(H->Left,H->Top)+P*H->Scale;
+                return ProbePointer(GetWorld(),P,EProbe::Down,P,Mouse)&&ProbePointer(GetWorld(),P,EProbe::Up,P,Mouse);
+            };
+            const int Partial=FogStore::Rifle(0,29);
+            const int Slot=W.Worn.Pouches.IndexOfByKey(Partial);
+            if(Stage==212)
+            {
+                const auto* Hit=H->Buttons.FindByPredicate([Slot](const auto& B){return B.Key==EKeys::F7&&B.Index==Slot;});
+                if(!Check(Hit&&Slot>=0&&!Range->Node(0)&&Click(Hit->P+Hit->Size*.5,EKeys::RightMouseButton),
+                    TEXT("right click a partial magazine on the deck without case zero")))return;
+                Advance(213);return;
+            }
+            const auto& M=H->ItemMenu;
+            const int Row=M.Lines.IndexOfByPredicate([](const auto& Entry){return Entry.Op==EFogItemOp::Discard;});
+            if(!Check(M.Open()&&M.Place==EFogItemPlace::Pocket&&M.Tile.Kind==Partial&&M.Index==Slot&&Row>=0&&
+                Click(M.At+FVector2D(62,M.Top()+(Row+.5)*M.Step),EKeys::LeftMouseButton),
+                TEXT("choose discard on the exact training magazine")))return;
+            Advance(214);return;
+        }
+        if(Stage==214)
+        {
+            const int Id=Range->Near(W);
+            auto* P=Range->Node(Id);
+            if(!Check(Id>=Fog::FirstDrop&&P&&P->Inserts.Num()==1&&P->Inserts[0]->IsVisible()&&P->Inserts[0]->GetStaticMesh()&&
+                !W.Worn.Assigned(FogStore::Rifle(0,29))&&Range->R().Caches.Num()==1&&W.Charge==30,
+                TEXT("the partial magazine exists only on the range floor")))return;
             Hotkey(EKeys::Tab);
-            Hotkey(EKeys::Three);Advance();return;
+            Hotkey(EKeys::F);
+            Advance(215);return;
+        }
+        if(Stage==215)
+        {
+            if(!Check(Page==EFogPage::Transfer&&SearchId>=Fog::FirstDrop,TEXT("F reopens a nearby training drop before issuing ammunition")))return;
+            Shot(TEXT("cabin-range-recover"));
+            Hotkey(EKeys::Right);Hotkey(EKeys::V);
+            if(!Check(W.Worn.Assigned(FogStore::Rifle(0,29))==1&&W.Charge==30,TEXT("recover the exact partial magazine without free rounds")))return;
+            Hotkey(EKeys::G);
+            if(!Check(Page==EFogPage::Field&&Range->Points.IsEmpty()&&Range->R().Caches.IsEmpty()&&L.Revision==V->Expected,
+                TEXT("closing the empty drop cleans it without touching the ledger")))return;
+            Hotkey(EKeys::Three);Advance(67);return;
         }
         if(Stage==67)
         {
@@ -333,6 +383,9 @@ void ARidgeController::CabinBench()
             if(!Check(Range->R().Sent==3&&Range->R().Hits==3&&W.Charge==28&&W.OtherMagazine==FogStore::RifleFull,
                 TEXT("50 m lane stays clear of the middle stand and the other rifle is unchanged")))return;
             KeyUp(EKeys::RightMouseButton);
+            const int Packet=W.Worn.Pouches.IndexOfByKey(FogStore::Box);
+            if(!Check(Packet>=0&&Range->ReleaseExtra(FogStore::Box,INDEX_NONE,Packet)&&Range->Points.Num()==1,
+                TEXT("leave a training packet behind when leaving the deck")))return;
             Hotkey(EKeys::Escape);
             if(!Check(!bChangingWorld&&!Fog()&&Ch==Runner()&&Room==Quarters.Get()&&Room->Inside(),
                 TEXT("real exit keeps the original operator, cabin and level")))return;
