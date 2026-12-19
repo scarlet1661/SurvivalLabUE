@@ -289,9 +289,13 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
                 {
                     const int At=SafeCellAt(Point);
                     const int Index=SafeBoard.At(At);
-                    if(At!=INDEX_NONE&&(Index==INDEX_NONE||SafeBoard.Tiles!=Run->Player().Vault))return true;
+                    const auto& W=Run->Player();
+                    if(At!=INDEX_NONE?(Index==INDEX_NONE||SafeBoard.Tiles!=W.Vault||SafeBoard.Tiles[Index].Kind!=B.Index):
+                        (W.Worn.Rank[FogStore::Safe]||W.Protected!=B.Index))return true;
                     PC->PickRow(B.Index);
-                    Run->Protect(B.Index,true,INDEX_NONE,nullptr,Index);
+                    PC->VaultPick=At==INDEX_NONE?FFogTile(B.Index,INDEX_NONE):SafeBoard.Tiles[Index];
+                    PC->MessageEnd=0;
+                    if(PC->Runner())PC->Runner()->ItemCue(B.Index);
                 }
                 return true;
             }

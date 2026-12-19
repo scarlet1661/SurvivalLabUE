@@ -133,7 +133,7 @@ void ARidgeController::ViewPage(EFogPage NewPage)
             if(!Run->Player().Condition.Obscured())MarkCare(Run->Player().QuickCareSite());
         }
     Choice=NewPage==EFogPage::Transfer?INDEX_NONE:0;
-    BagPick=ReservePick=WearPick=SearchPick=INDEX_NONE;bItemInfo=false;UpgradeTo=2;
+    BagPick=ReservePick=WearPick=SearchPick=INDEX_NONE;VaultPick={};bItemInfo=false;UpgradeTo=2;
     MessageEnd=0;
     const auto* Match=NewPage==EFogPage::Resolve?Fog():nullptr;
     const bool Falling=Match&&Match->ShowingLoss();
@@ -566,6 +566,19 @@ bool ARidgeController::FogKey(FKey K)
     }
     if(Page!=EFogPage::Field)
     {
+        if((Page==EFogPage::Inventory||Page==EFogPage::Transfer)&&VaultPick.Kind>=0&&
+            (Ok||K==EKeys::Delete||K==EKeys::V))
+        {
+            // Never apply the current selection to a second item of the same
+            // kind in the bag or the open container.
+            const auto& W=Run->Player();
+            const bool Legacy=VaultPick.Cell<0;
+            const int I=Legacy?INDEX_NONE:W.Vault.IndexOfByKey(VaultPick);
+            if(VaultPick.Kind!=Choice||(Legacy?(W.Worn.Rank[FogStore::Safe]||W.Protected!=Choice):I<0))
+            {PickRow(INDEX_NONE);Notice(TEXT("保险箱已变化，请重新选择。"));return true;}
+            if(Ok&&Run->Protect(Choice,true,INDEX_NONE,nullptr,I))PickRow(INDEX_NONE);
+            return true;
+        }
         if((Page==EFogPage::Inventory||Page==EFogPage::Transfer||Page==EFogPage::Loadout)&&QuickKey(K))return true;
         if(Page==EFogPage::Loadout)return FieldOutfitKey(K);
         if(Page==EFogPage::Inventory&&K==EKeys::E)

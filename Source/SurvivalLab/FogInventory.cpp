@@ -320,14 +320,14 @@ void ARidgeHUD::QuickPanel(ARidgeController* PC,AFogRun* Run,float B,float T,flo
         SafeBoard=FFogGrid(FogStore::SafeWidth(Rank),FogStore::SafeCells(Rank));
         SafeSide=45;SafeAt={B,T+491};
         auto& Secure=SafeBoard;
-        if(ensure(Secure.Restore(W.Vault)))DrawGrid(PC,Secure,B,T+491,45,-1,Moss,false);
+        if(ensure(Secure.Restore(W.Vault)))DrawGrid(PC,Secure,B,T+491,45,W.Vault.IndexOfByKey(PC->VaultPick),Moss,false);
         for(const auto& Obj:W.Vault)
         {
             const auto D=FogStore::Shape(Obj.Kind,Obj.bTurned);
             Buttons.Add({{B+Obj.Cell%Secure.Width*45,T+491+Obj.Cell/Secure.Width*45},{D.X*45.,D.Y*45.},EKeys::F11,Obj.Kind});
         }
         Type(TEXT("失败仍保留"),B+146,T+508,Length-146,16,Moss);
-        Type(TEXT("点击放回背包"),B+146,T+538,Length-146,15,Ash);
+        Type(PC->VaultPick.Kind>=0?TEXT("Enter  放回背包"):TEXT("Ctrl + 左键取回"),B+146,T+538,Length-146,15,Ash);
     }
     else
     {

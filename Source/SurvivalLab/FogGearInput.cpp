@@ -61,7 +61,7 @@ void ARidgeController::PickRow(int32 I)
         }
         I=FogStore::Primary;
     }
-    CompareTier=0;Choice=I;BagPick=ReservePick=WearPick=SearchPick=INDEX_NONE;bItemInfo=false;
+    CompareTier=0;Choice=I;BagPick=ReservePick=WearPick=SearchPick=INDEX_NONE;VaultPick={};bItemInfo=false;
     if(Page==EFogPage::Loadout)
     {
         if(InFog())MessageEnd=0;

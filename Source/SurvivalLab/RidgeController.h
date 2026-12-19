@@ -141,6 +141,7 @@ public:
     double ReplyUntil=0.;
     int32 UpgradeTo=2;
     int32 BagPick=INDEX_NONE,WearPick=INDEX_NONE;
+    FFogTile VaultPick;
     int32 SearchId=INDEX_NONE,SearchPick=INDEX_NONE;
     bool LiveExpedition()const;
     bool bItemInfo=false;

@@ -50,11 +50,13 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     const bool SoundLayout=Run->FitBag(W,Grid)&&W.Layout==Grid.Tiles;
     const int Pick=PC->BagPick;
     const bool InBag=SoundLayout&&Grid.Tiles.IsValidIndex(Pick)&&Grid.Tiles[Pick].Kind==PC->Choice;
+    const bool VaultSelected=PC->VaultPick.Kind>=0&&PC->VaultPick.Kind==PC->Choice&&
+        (PC->VaultPick.Cell>=0?W.Vault.Contains(PC->VaultPick):!Rig.Rank[FogStore::Safe]&&W.Protected==PC->Choice);
     const bool Quick=Rig.Pouches.IsValidIndex(PC->ReservePick);
     const bool Worn=FMath::IsWithin(PC->WearPick,0,FogStore::WearSlots);
     const int Tier=Worn?Rig.Rank[PC->WearPick]:0;
     const int K=Worn?(Tier>0?FogStore::Kind(PC->WearPick,Tier):INDEX_NONE):
-        Quick?Rig.Pouches[PC->ReservePick]:InBag?PC->Choice:INDEX_NONE;
+        Quick?Rig.Pouches[PC->ReservePick]:InBag||VaultSelected?PC->Choice:INDEX_NONE;
     const bool Gear=FogStore::IsGear(K);
     const int Slot=Worn?FogStore::FamilySlot(PC->WearPick):Gear?FogStore::SlotOf(K):INDEX_NONE;
     const int Rank=Worn?Tier:Gear?FogStore::GradeOf(K):0;
@@ -62,7 +64,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     const bool Goods=K>=0&&K<Fog::Slots;
     const bool ToPocket=FogStore::IsMag(K)||FogStore::IsBox(K)||FogStore::IsCast(K);
     const bool Drink=K==FogStore::Water,Heal=K==FogStore::Patch;
-    const bool CanDiscard=K>=0&&K!=FogStore::Echo&&!(Worn&&Locked);
+    const bool CanDiscard=!VaultSelected&&K>=0&&K!=FogStore::Echo&&!(Worn&&Locked);
     const bool CanUse=Worn?Tier>0&&!Locked&&Slot!=FogStore::Pack:
         Gear?!Locked&&((Slot==FogStore::Primary&&!Rig.Rank[FogStore::OtherPrimary])||Rig.Rank[Slot]!=Rank||(InBag&&Grid.Tiles[Pick].State!=Rig.Details[Slot])):FogStore::IsCare(K)?true:Quick?W.bHasPack:ToPocket||Goods||Drink||Heal;
     // The figure is the junction. Wearables sit on its left, containers on
@@ -87,7 +89,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     Mount[FogStore::Rig]={U,QT,M,129,Steel};
     Mount[FogStore::Safe]={U,ST,M,125,Brass};
     const int QK=Quick?FogStore::Rig:INDEX_NONE;
-    const int Source=Worn?PC->WearPick:InBag?FogStore::Pack:QK;
+    const int Source=Worn?PC->WearPick:VaultSelected?FogStore::Safe:InBag?FogStore::Pack:QK;
     if(!RigRank)Anchor[FogStore::Rig]=Anchor[FogStore::Safe]+FVector2D(3,13);
     TArray<int,TInlineAllocator<WearSlots>> Shown;
     if(FitSurface&&Anchor[Helmet]!=FVector2D::ZeroVector)for(int I=0;I<WearSlots;++I)
@@ -265,7 +267,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
         {
             SafeSide=46;
             SafeAt={VX,ST+(125-46*(VaultCap/SafeBoard.Width))*.5};
-            DrawGrid(PC,SafeBoard,SafeAt.X,SafeAt.Y,SafeSide,INDEX_NONE,SafeTint,false);
+            DrawGrid(PC,SafeBoard,SafeAt.X,SafeAt.Y,SafeSide,W.Vault.IndexOfByKey(PC->VaultPick),SafeTint,false);
             for(const auto& Obj:W.Vault)
             {
                 const auto D=Shape(Obj.Kind,Obj.bTurned);
@@ -277,7 +279,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
         const float SX=U+369;
         Type(FString::Printf(TEXT("%d / %d 格"),SafeBoard.Used(),VaultCap),SX,ST+32,136,19,SafeTint,Heavy);
         Type(TEXT("撤离失败仍保留"),SX,ST+64,136,15,Paper);
-        Type(W.SafeCount()?TEXT("点击放回背包"):TEXT("拖入物资保护"),SX,ST+91,138,14,Ash);
+        Type(W.SafeCount()?TEXT("Ctrl + 左键取回"):TEXT("拖入物资保护"),SX,ST+91,138,14,Ash);
     }
     else
     {
@@ -290,7 +292,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
         {
             Model(FogStore::Model(W.Protected),VX+9,ST+26,69);
             Type(FogStore::Label(W.Protected),VX+86,ST+44,179,18,Ivory,Heavy);
-            Type(TEXT("点击取消保护"),VX+86,ST+78,186,15,Ash);
+            Type(TEXT("Ctrl + 左键取消保护"),VX+86,ST+78,186,15,Ash);
             Buttons.Add({{VX,ST+21},{284,82},EKeys::F11,W.Protected});
         }
         else Type(Legacy?TEXT("选中物资后按 Enter 保护"):TEXT("穿戴保险箱或解锁基地保险仓"),
@@ -326,7 +328,8 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     }
     else if(HasItem)
     {
-        const auto ParentSlot=Worn?FString(TEXT("穿戴    /    "))+FogStore::Name(Slot):Quick?
+        const auto ParentSlot=VaultSelected?(SafeRank?Variant(FogStore::Safe,SafeRank):FString(TEXT("基地保险仓"))):
+            Worn?FString(TEXT("穿戴    /    "))+FogStore::Name(Slot):Quick?
             (RigRank?Variant(FogStore::Rig,RigRank):FString(TEXT("衣服口袋"))):Variant(FogStore::Pack,PackRank);
         const FFogSpec Spec=Worn?Rig.Details[PC->WearPick]:Quick?FFogSpec::Magazine(Rig.LayersAt(PC->ReservePick)):
             InBag?Grid.Tiles[Pick].State:FFogSpec{};
@@ -341,7 +344,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
             else if(K>=0||Tier)Model(Worn?OutfitModel(Slot,Tier,Spec.Mod,Spec.Sight):FogService::CurrentModel(K,Spec),Right+71,T+34,108);
             else Glyph(Icon::Layers,Right+94,T+55,60,Faint);
             Type(Worn?(Tier?Variant(Slot,Tier):FString(TEXT("空槽"))):FogStore::Label(K),C,T+160,223,20,Ivory,Heavy,.5f);
-            const auto Dim=Shape(K,InBag&&Grid.Tiles[Pick].bTurned);
+            const auto Dim=Shape(K,VaultSelected?PC->VaultPick.bTurned:InBag&&Grid.Tiles[Pick].bTurned);
             if(K>=0)
             {
                 const FString What=Gear?FString(FogStore::Name(Slot)):ToPocket?TEXT("快取"):Goods?TEXT("物资"):Drink||Heal||IsCare(K)?TEXT("补给"):TEXT("随身");
@@ -373,7 +376,8 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
             else if(Note.IsEmpty())Note=TEXT("右键打开菜单");
             Type(Note,C,T+250,223,14,Ash,Body,.5f);
         }
-        if(IsLens(K))Box(C,T+282,223,43,TEXT("Enter    查看瞄具"),EKeys::Enter,true);
+        if(VaultSelected)Box(C,T+282,223,43,SafeRank?TEXT("Enter    放回背包"):TEXT("Enter    取消保护"),EKeys::Enter,true);
+        else if(IsLens(K))Box(C,T+282,223,43,TEXT("Enter    查看瞄具"),EKeys::Enter,true);
         else if(IsPlate(K))Box(C,T+282,223,43,TEXT("Enter    选择插槽"),EKeys::Enter,true);
         else if(CanUse)
         {

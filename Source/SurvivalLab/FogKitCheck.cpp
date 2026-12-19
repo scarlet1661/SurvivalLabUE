@@ -883,9 +883,19 @@ void ARidgeController::FieldKitBench()
         if(Test(Drag(VaultPoint(2),VaultPoint(2)),TEXT("click the second stamp, not the first")))Advance();
         break;
     case 204:
+        if(!Test(W.Vault.Num()==2&&W.ProtectedCount(1)==2&&VaultPick==FFogTile(1,2)&&
+            BagPick<0&&FirstInBag(1).X<0,TEXT("plain click selects the precise safe cell without moving either copy")))return;
+        Hotkey(EKeys::Delete);
+        if(!Test(W.Count(1)==2&&W.ProtectedCount(1)==2,TEXT("Delete cannot discard a protected copy or its twin")))return;
+        Inject(EKeys::LeftControl,true);Advance(2901);break;
+    case 2901:
+        if(Test(Drag(VaultPoint(2),VaultPoint(2)),TEXT("Ctrl-click takes just the selected protected stamp")))Advance(2902);
+        break;
+    case 2902:
+        Inject(EKeys::LeftControl,false);
         if(!Test(W.Vault.Num()==1&&W.Vault[0]==FFogTile(1,3)&&H->SafeBoard.At(2)<0&&
             W.ProtectedCount(1)==1&&FirstInBag(1).X>0,TEXT("the other stamp remains where it was")))return;
-        if(Test(Drag(FirstInBag(2),VaultPoint(0)),TEXT("move the tall cell into the free column")))Advance();
+        if(Test(Drag(FirstInBag(2),VaultPoint(0)),TEXT("move the tall cell into the free column")))Advance(205);
         break;
     case 205:
         if(!Test(W.Vault.Num()==2&&W.Vault[1]==FFogTile(2,0)&&H->SafeBoard.At(0)==H->SafeBoard.At(2)&&
@@ -896,9 +906,21 @@ void ARidgeController::FieldKitBench()
         if(Test(Drag(VaultPoint(2),VaultPoint(2)),TEXT("click the lower half of a protected item")))Advance();
         break;
     case 207:
+        if(!Test(VaultPick==FFogTile(2,0)&&W.ProtectedCount(2)==1&&FirstInBag(2).X<0,
+            TEXT("selecting bottom half identifies the tall item without removing it")))return;
+        Shot(TEXT("vault-selected"));
+        BenchTaps.Add(EKeys::Enter);Advance(2903);break;
+    case 2903:
         if(!Test(W.ProtectedCount(2)==0&&FirstInBag(2).X>=0&&H->SafeBoard.Used()==1,
             TEXT("tall cell returned to the backpack once")))return;
-        if(Test(Drag(VaultPoint(3),VaultPoint(3)),TEXT("return remaining stamp")))Advance();
+        if(Test(Drag(VaultPoint(3),VaultPoint(3)),TEXT("select remaining stamp")))Advance(2904);
+        break;
+    case 2904:
+        if(!Test(VaultPick==FFogTile(1,3)&&W.ProtectedCount(1)==1&&FirstInBag(1).X>=0,
+            TEXT("bag and vault twins remain separately accessible")))return;
+        Hotkey(EKeys::Delete);
+        if(!Test(W.Count(1)==2&&W.ProtectedCount(1)==1,TEXT("Delete never spills over to a matching stamp in the backpack")))return;
+        BenchTaps.Add(EKeys::Enter);Advance(208);
         break;
     case 208:
         if(!Test(W.SafeCount()==0&&W.Count(1)==2&&W.Count(2)==1&&W.Layout==H->Board.Tiles,

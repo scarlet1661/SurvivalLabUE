@@ -307,6 +307,7 @@ bool ARidgeHUD::OpenItemMenu(ARidgeController* PC,FVector2D Point)
     if(M.Place==EPlace::Pocket)PC->ReservePick=M.Index;
     if(M.Place==EPlace::Outfit)PC->WearPick=M.Index;
     if(M.Place==EPlace::Cache)PC->SearchPick=M.Index;
+    if(M.Place==EPlace::Vault)PC->VaultPick=M.Tile;
     PC->bItemInfo=true;PC->MessageEnd=0;
     BuildLines(M,W);
     M.Expanded=FogStore::IsMag(M.Tile.Kind);
