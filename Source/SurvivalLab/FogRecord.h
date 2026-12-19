@@ -10,7 +10,7 @@
 class AFogRun;
 class ARidgeCharacter;
 class ARidgeRivalController;
-enum class EFogPage : uint8 { Field, Depot, Warehouse, District, Inventory, Pause, Resolve, Confirm, Instructions, Contracts, Workshop, Transfer, Settings, SellConfirm, ExitGame, LinePlan, Loadout, Market, Bench, Health, Watch, Fabricate, Service, FieldOrders };
+enum class EFogPage : uint8 { Field, Depot, Warehouse, District, Inventory, Pause, Resolve, Confirm, Instructions, Contracts, Workshop, Transfer, Settings, SellConfirm, ExitGame, LinePlan, Loadout, Market, Bench, Health, Watch, Fabricate, Service, FieldOrders, Presets };
 enum class EFogActivity : uint8 { None, Search, Mend, Charge, Transcribe, SwitchPrimary, PackRounds, Toss };
 enum class EFogOutcome : uint8 { Active, Evacuated, Lost, Expired, Abandoned };
 namespace Fog

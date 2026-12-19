@@ -135,6 +135,8 @@ namespace CabinStock
         if(V.Suspended()||V.bWriteBlocked||R.Revision!=V.Ledger.Revision)
         {V.Report=TEXT("物资状态已变化，请重新选择");return false;}
         if(R.From==R.To&&R.Item.Cell==R.Cell&&R.Item.bTurned==R.Turn)return false;
+        if(R.From==Depot&&!V.LockerItems().Contains(R.Item))
+        {V.Report=TEXT("物资状态已变化，请重新选择");return false;}
         if(!Accepts(R.To,R.Item.Kind))
         {
             V.Report=R.To==Wardrobe?TEXT("装备柜仅收穿戴件"):TEXT("此处仅放武器");

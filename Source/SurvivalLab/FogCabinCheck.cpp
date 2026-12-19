@@ -522,9 +522,25 @@ void ARidgeController::CabinBench()
         KitOrigin=Ch->GetMesh()->GetRelativeLocation();
         ClockProbe=GetControlRotation().Yaw;
         Hotkey(EKeys::Tab);
-        if(!Check(Page==EFogPage::Warehouse,TEXT("original depot accessible from room")))return;
+        if(!Check(Page==EFogPage::Field&&Room->Panel==ECabinPage::Drawer&&Room->Site==CabinStock::Locker&&
+            !bCaptured,TEXT("Tab opens the very same personal locker as the cabin door handle")))return;
+        Advance(8201);return;
+    }
+    if(Stage==8201)
+    {
+        Shot(TEXT("cabin-quick-locker"));Advance();return;
+    }
+    if(Stage==8202)
+    {
+        Hotkey(EKeys::One);
+        if(!Check(Page==EFogPage::Warehouse,TEXT("the locker still offers the complete ready shelf and gun desk")))return;
         Hotkey(EKeys::Escape);
         if(!Check(Page==EFogPage::Depot,TEXT("the cabin can open the embarkation page")))return;
+        Hotkey(EKeys::Tab);
+        if(!Check(Room->Panel==ECabinPage::Drawer&&Room->Site==CabinStock::Locker&&Page==EFogPage::Field,
+            TEXT("embarkation and cabin open one physical locker")))return;
+        Hotkey(EKeys::Tab);Hotkey(EKeys::Escape);
+        if(!Check(Page==EFogPage::Depot&&Room->Panel==ECabinPage::Room,TEXT("Tab closes the drawer without opening a second inventory")))return;
         Hotkey(EKeys::P);Hotkey(EKeys::K);Advance(811);return;
     }
     if(Stage>=811&&Stage<=815)

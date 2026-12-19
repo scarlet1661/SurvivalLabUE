@@ -444,7 +444,7 @@ bool UFogVoyage::Start()
     {
         if(Ledger.Waiting()){Report=TEXT("有物资待入库，请整理或出售后出击。");return false;}
         if(Ledger.Credits<Payment){Report=TEXT("余额不足，可切换为免费轻装。");return false;}
-        if(Module>=0&&Ledger.Modules[Module]<1){Report=TEXT("该组件已用完，前往工坊制作。");return false;}
+        if(Module>=0&&Ledger.Modules[Module]<1){Report=TEXT("该组件已用完，请在预设中卸下。");return false;}
         auto Next=Ledger;Next.Unwear();++Next.Expeditions;Next.Credits-=Payment;
         if(Module>=0)--Next.Modules[Module];
         for(int I=0;I<FogStore::WearSlots;++I)

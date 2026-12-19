@@ -286,7 +286,15 @@ void ARidgeController::DisplayBench()
         }
         case 138:
             if(!Check(Choice==1&&H->DragIndex==INDEX_NONE&&V->Ledger.Revision==0,TEXT("select once without moving an item or saving")))return;
-            if(Click(EKeys::R,-1,true))Advance(4);break;
+            if(Click(EKeys::R,-1,true))Advance(3130);break;
+        case 3130:
+            if(!Check(Page==EFogPage::Presets&&!H->Buttons.ContainsByPredicate([](const auto& B){return B.Key==EKeys::X||B.Key==EKeys::Z||B.Key==EKeys::N;}),
+                TEXT("navigation offers presets without a craft, pin or workshop action")))return;
+            Frame(true,TEXT("ui-02-presets"));break;
+        case 3131:
+            Press(EKeys::X);
+            if(!Check(V->Ledger.Revision==0&&V->Module<0&&Page==EFogPage::Presets,TEXT("old craft hotkey cannot spend in a preset")))return;
+            OpenOrder(FogStore::Device+Fog::Carrier);Advance(4);break;
         case 4: Frame(Page==EFogPage::Workshop,TEXT("ui-02-shop"));break;
         case 5:
             if(!Check(Choice==Fog::Carrier&&V->Module<0,TEXT("browse devices from unequipped workshop")))return;

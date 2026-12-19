@@ -227,7 +227,7 @@ bool ARidgeController::OutfitKey(FKey K)
     if(!V||V->Suspended())return false;
     const bool Home=Page==EFogPage::Depot;
     const bool Here=Store||Plan||Shop||Work;
-    if(!Home&&!Here&&Page!=EFogPage::Workshop)return false;
+    if(!Home&&!Here&&Page!=EFogPage::Workshop&&Page!=EFogPage::Presets)return false;
     if((Plan&&Choice==Primary&&K==EKeys::K)||(Work&&K==EKeys::Y))
     {
         OpenService(Kind(Primary,1));
@@ -255,8 +255,9 @@ bool ARidgeController::OutfitKey(FKey K)
     if(K==EKeys::Escape||K==EKeys::Tab||K==EKeys::R)
     {
         V->Report.Reset();
-        ViewPage(K==EKeys::Tab&&!Store?EFogPage::Warehouse:K==EKeys::R?EFogPage::Workshop:EFogPage::Depot);
-        if(Page==EFogPage::Workshop)Choice=FMath::Max(0,V->Module);
+        if(K==EKeys::Tab&&!Store){OpenLocker();return true;}
+        ViewPage(K==EKeys::R?EFogPage::Presets:EFogPage::Depot);
+        if(Page==EFogPage::Presets)Choice=FMath::Max(0,V->Module);
         return true;
     }
     if((Plan||Store)&&InspectOutfit(K))return true;

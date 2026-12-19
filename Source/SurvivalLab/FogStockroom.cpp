@@ -19,7 +19,7 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
     const bool Overflow=Stock&&Waiting&&PC->Choice==L.Shelves.Num();
     Panel(X-11,Y+90,1,651,Rule);
     Glyph(Icon::Crate,X,Y+93,22,Stock?Brass:Ash);
-    Type(TEXT("个人仓库"),X+32,Y+104,123,23,Ivory,Heavy);
+    Type(TEXT("整备快取区"),X+32,Y+104,112,21,Ivory,Heavy);
     if(Waiting)
     {
         Box(X+143,Y+87,110,35,FString::Printf(TEXT("待入库 %d"),L.Waiting()),EKeys::F9,true);

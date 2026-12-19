@@ -132,7 +132,7 @@ bool AFogCabin::DrawerPointer(bool Down,FVector2D At)
         }
         CancelCarry();
         Hint.Reset();
-        const auto Group=Items(V->Ledger,Area);
+        const auto Group=Area==CabinStock::Depot?V->LockerItems():Items(V->Ledger,Area);
         const int Index=Find(Group,Area,Cell);
         if(Index<0)return true;
         InHand=Group[Index];
@@ -172,12 +172,13 @@ void ARidgeHUD::DrawerUI(AFogCabin* Space)
     Type(Space->Title(Site),X+28,Y+33,300,27,Ivory,Heavy);
     Type(TEXT("泊灯号     /     06"),X+395,Y+32,232,15,Paper);
     Type(Format(L.Credits)+TEXT("  CR"),X+657,Y+33,187,17,Ivory,Heavy,1);
-    Box(X+885,Y+13,116,39,TEXT("1  仓库"),EKeys::One);
+    Box(X+885,Y+13,116,39,TEXT("1  快取区"),EKeys::One);
     Box(X+1008,Y+13,116,39,TEXT("2  穿戴"),EKeys::Two);
     Box(X+1131,Y+13,116,39,TEXT("Esc  返回"),EKeys::Escape);
     const auto Stores=Items(L,Site);
-    Type(TEXT("仓库"),X+28,Y+93,124,20,Ivory,Heavy);
-    Type(FString::Printf(TEXT("%d  ×  %d    /    %d 件"),FogStore::DepotWidth,Layout.RowsLeft,L.Shelves.Num()),X+153,Y+94,215,15,Paper,Heavy,1);
+    Type(TEXT("整备快取区"),X+28,Y+93,124,20,Ivory,Heavy);
+    const auto Available=Space->PC->Voyage()->LockerItems();
+    Type(FString::Printf(TEXT("%d  ×  %d    /    %d 件"),FogStore::DepotWidth,Layout.RowsLeft,Available.Num()),X+153,Y+94,215,15,Paper,Heavy,1);
     Type(Cabinet?TEXT("长枪架"):Site==Case?TEXT("陈列位"):Site==Locker?TEXT("个人收藏"):TEXT("穿戴装备"),X+677,Y+93,144,20,Ivory,Heavy);
     int Count=0;
     for(const auto& T:Stores)if(!Cabinet||T.Cell<5)++Count;
@@ -245,7 +246,7 @@ void ARidgeHUD::DrawerUI(AFogCabin* Space)
             }
         }
     };
-    Draw(CabinStock::Depot,L.Shelves);
+    Draw(CabinStock::Depot,Available);
     Draw(Site,Stores);
     if(!Shelf)
     {
@@ -282,7 +283,7 @@ void ARidgeHUD::DrawerUI(AFogCabin* Space)
         const int AmmoCount=Contraband(Save);
         Type(TEXT("出击时抽查    25%"),M+16,Y+484,223,16,Warm,Heavy);
         Type(FString::Printf(TEXT("弹药 %d 发    /    罚金 %d CR"),AmmoCount,Fine(AmmoCount)),M+16,Y+516,223,15,AmmoCount?Warm:Paper);
-        Type(TEXT("仓库存放免检"),M+16,Y+545,223,15,Paper);
+        Type(TEXT("快取区存放免检"),M+16,Y+545,223,15,Paper);
         if(Save.LastFine)Type(FString::Printf(TEXT("上次扣款  %d CR"),Save.LastFine),M+16,Y+582,223,16,Alert,Heavy);
     }
     else

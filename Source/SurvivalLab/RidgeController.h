@@ -172,6 +172,7 @@ public:
     bool CheckSpoils();
     void InspectBench();
     void ViewPage(EFogPage NewPage);
+    void OpenLocker();
     bool FogKey(FKey K);
     void Deploy();
     void RestoreAppearance();

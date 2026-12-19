@@ -18,7 +18,8 @@ void ARidgeHUD::Depot(ARidgeController* PC)
     if(PC->Page==EFogPage::Depot){Departure(PC);return;}
     if(PC->Page==EFogPage::LinePlan){LinePlan(PC);return;}
     const float X=Width*.5f-648,Y=(Height-768)*.5f;
-    const bool Workshop=PC->Page==EFogPage::Workshop;
+    const bool Preset=PC->Page==EFogPage::Presets;
+    const bool Workshop=Preset||PC->Page==EFogPage::Workshop;
     if(PC->AtFittingDesk()){Outfit(PC);return;}
     if(PC->Page==EFogPage::Market){Market(PC);return;}
     if(PC->Page==EFogPage::Bench){Armory(PC);return;}
@@ -28,10 +29,10 @@ void ARidgeHUD::Depot(ARidgeController* PC)
         Panel(0,0,Width,Height,Opacity(FogBlack,.90f));
         Wash(0,0,Width,Height,Opacity(SteelPlate,.23f),Ghost,true);
         NavBar(PC,X,0,1296);
-        Type(Workshop?TEXT("基地工坊"):TEXT("行动委托"),X,Y+118,181,35,Ivory,Heavy);
+        Type(Preset?TEXT("行动预设"):Workshop?TEXT("组件配方"):TEXT("行动委托"),X,Y+118,181,35,Ivory,Heavy);
         Type(FString::Printf(TEXT("行动声望   %d      /      %s"),L.Standing(),Workshop?TEXT("携行组件"):TEXT("成功撤离后结算")),
             X+197,Y+122,533,17,Paper);
-        if(Workshop)
+        if(Workshop&&!Preset)
         {
             const bool Pin=L.Recipe==FogStore::Device+PC->Choice;
             Box(X+530,Y+96,182,42,Pin?TEXT("Z   取消备料"):TEXT("Z   固定备料"),EKeys::Z,Pin);
@@ -64,7 +65,8 @@ void ARidgeHUD::Depot(ARidgeController* PC)
             if(Workshop)
             {
                 const int Need=Fog::Recipe(I).Level;
-                Type(FString::Printf(TEXT("库存  %d      /      所需声望  %d"),L.Modules[I],Need),X+149,A+80,263,16,L.Standing()>=Need?Ash:Warm);
+                Type(Preset?FString::Printf(TEXT("可用  %d  件"),L.Modules[I]):
+                    FString::Printf(TEXT("库存  %d      /      所需声望  %d"),L.Modules[I],Need),X+149,A+80,263,16,Preset||L.Standing()>=Need?Ash:Warm);
             }
             else Type(Id<0?FString(TEXT("自选目标")):FString::Printf(TEXT("已完成  %d     /     %s"),L.Completed[I],
                 L.Completed[I]<3?TEXT("系列委托"):TEXT("常驻委托")),X+149,A+80,265,16,C);
@@ -77,6 +79,23 @@ void ARidgeHUD::Depot(ARidgeController* PC)
             const bool Materials=L.Stock[Device.A]>=Device.Qty&&L.Stock[Device.B]>=1;
             const bool Qualified=L.Standing()>=Device.Level;
             const bool On=V->Module==Pick;
+            if(Preset)
+            {
+                const bool Trial=V->bPractice,Ready=On||Trial||L.Modules[Pick]>0;
+                Wash(B,T,832,365,SteelPlate,Ghost,true);
+                GearArt(Pick,B+443,T+15,350);
+                Type(Trial?TEXT("演练试用"):TEXT("携行组件"),B+38,T+56,263,17,Brass,Heavy);
+                Type(Device.Name,B+36,T+121,416,37,Ivory,Heavy);
+                Type(Device.Effect,B+38,T+179,470,19,Paper);
+                Type(On?TEXT("已装配"):Trial?TEXT("不消耗库存"):FString::Printf(TEXT("储物柜可用    %d 件"),L.Modules[Pick]),
+                    B+38,T+282,350,19,Ready?Moss:Warm,Heavy);
+                Panel(B+35,T+370,762,1,Rule);
+                Type(Trial?TEXT("本局可免费试用"):TEXT("正式出击消耗一件，可随时卸下。"),B+38,T+435,402,16,Paper);
+                if(Ready)ActionButton(B+485,T+404,310,60,On?TEXT("Enter  卸下"):Trial?TEXT("Enter  试用"):TEXT("Enter  装配"),EKeys::Enter);
+                else Type(TEXT("暂无库存"),B+485,T+435,310,18,Ash,Heavy,1);
+                if(!V->Report.IsEmpty())Type(V->Report,B,T+541,820,17,Warm);
+                return;
+            }
             const int Active=PC->WorkMaterial==Device.A||PC->WorkMaterial==Device.B?PC->WorkMaterial:
                 L.Stock[Device.A]>=Device.Qty&&!L.Stock[Device.B]?Device.B:Device.A;
             Wash(B,T,832,148,SteelPlate,Ghost);
@@ -121,7 +140,7 @@ void ARidgeHUD::Depot(ARidgeController* PC)
             if(Materials&&Qualified)ActionButton(B+30,T+425,323,54,TEXT("X    制作并装配"),EKeys::X);
             else Box(B+30,T+425,323,54,TEXT("X  制作并装配"),EKeys::X);
             Box(B+365,T+425,229,54,On?TEXT("Enter  卸下"):V->bPractice?TEXT("Enter  试用"):TEXT("Enter  装配"),EKeys::Enter,On||V->bPractice||L.Modules[Pick]>0);
-            Box(B+605,T+425,193,54,TEXT("Tab  仓库"),EKeys::Tab);
+            Box(B+605,T+425,193,54,TEXT("Tab  储物柜"),EKeys::Tab);
             Type(!V->Report.IsEmpty()?V->Report:V->bPractice?TEXT("演练可直接试用组件，制作仍会消耗原料。"):
                 TEXT("每次行动可装配一件组件。"),B,T+541,820,17,V->Report.IsEmpty()?Ash:Warm);
         }

@@ -149,7 +149,7 @@ void ARidgeHUD::Departure(ARidgeController* PC)
     }
     Type(Gear.Empty()?TEXT("未装备"):Gear.Borrowed()?TEXT("救济套装"):HaveLink&&HaveBag?TEXT("已整备"):TEXT("轻装"),
         B,G+12,156,26,Ivory,Heavy);
-    Type(Gear.Empty()?V->CanBorrow()?TEXT("配装可领免费套装"):TEXT("从仓库选择装备"):
+    Type(Gear.Empty()?V->CanBorrow()?TEXT("配装可领免费套装"):TEXT("从储物柜选择装备"):
         Short?TEXT("缺弹匣或弹药"):HaveLink?FString::Printf(TEXT("%d 发   /   %s"),Ammo,HaveBag?TEXT("有背包"):TEXT("无背包")):
         FString(TEXT("未带主武器")),B+147,G+15,W-147,16,Short?Warm:Paper,Body,1);
     Plate(B,G+48,W,134,Opacity(Shade,.941f),8);
@@ -169,7 +169,7 @@ void ARidgeHUD::Departure(ARidgeController* PC)
     {
         const bool Hover=Over(B,G+122,W,58);
         KeyTag(B+270,G+151,24,TEXT("R"),Hover);
-        Type(TEXT("工坊"),B+306,G+151,58,16,Hover?Brass:Ivory);
+        Type(TEXT("预设"),B+306,G+151,58,16,Hover?Brass:Ivory);
         Buttons.Add({{B,G+122},{W,58},EKeys::R});
     }
     if(!Saved)Box(B,G+209,156,44,Practice?TEXT("G  无损演练"):TEXT("G  正式行动"),EKeys::G,Practice);

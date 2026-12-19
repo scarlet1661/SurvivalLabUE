@@ -22,9 +22,9 @@ void ARidgeHUD::NavBar(ARidgeController* PC,float X,float Y,float W)
     const FEntry Links[]={
         {EFogPage::Depot,Icon::Compass,TEXT("整备"),TEXT(""),EKeys::Invalid},
         {EFogPage::Loadout,Icon::Kit,TEXT("配装"),TEXT("E"),EKeys::E},
-        {EFogPage::Warehouse,Icon::Crate,TEXT("仓库"),TEXT("Tab"),EKeys::Tab},
+        {EFogPage::Warehouse,Icon::Crate,TEXT("储物柜"),TEXT("Tab"),EKeys::Tab},
         {EFogPage::Market,Icon::Freight,TEXT("市场"),TEXT("B"),EKeys::B},
-        {EFogPage::Workshop,Icon::Bench,TEXT("工坊"),TEXT("R"),EKeys::R},
+        {EFogPage::Presets,Icon::Module,TEXT("预设"),TEXT("R"),EKeys::R},
         {EFogPage::Contracts,Icon::File,TEXT("委托"),TEXT("Q"),EKeys::Q},
         {EFogPage::LinePlan,Icon::Route,TEXT("复线"),TEXT("M"),EKeys::M},
         {EFogPage::Field,Icon::Training,TEXT("训练场"),TEXT("F6"),EKeys::F6}};
@@ -32,7 +32,7 @@ void ARidgeHUD::NavBar(ARidgeController* PC,float X,float Y,float W)
     for(int I=0;I<8;++I)
     {
         const auto& It=Links[I];
-        const bool Seen=PC->Page==It.Page||((PC->Page==EFogPage::Bench||PC->Page==EFogPage::Fabricate)&&I==4),Disabled=Locked&&I!=0&&I!=7;
+        const bool Seen=PC->Page==It.Page&&I!=2,Disabled=Locked&&I!=0&&I!=7;
         const float A=X+189+Step*I;
         const bool Hover=Over(A,Y,Step-2,69)&&!Disabled;
         const auto C=Disabled?Rule:Seen?Brass:Hover?Ivory:Paper;
@@ -41,10 +41,10 @@ void ARidgeHUD::NavBar(ARidgeController* PC,float X,float Y,float W)
             Wash(A,Y,Step-2,69,Ghost,Seen?SelectedInk:TabFill,true);
             Panel(A,Y+66,Step-2,4,Seen?Brass:Ash);
         }
-        const float Start=A+(Step-(I==7?101.f:I?92.f:65.f))*.5f;
-        Glyph(It.Sign,Start,Y+25,20,C);
-        Type(It.Name,Start+24,Y+35,I==7?48:36,16,C,Seen?Heavy:Body);
-        if(I&&!Disabled)KeyTag(Start+(I==7?73:62),Y+35,I==2?31:24,It.Shortcut,Hover);
+        const float Start=A+(Step-(I==2?85.f:I==7?101.f:I?92.f:65.f))*.5f;
+        if(I!=2)Glyph(It.Sign,Start,Y+25,20,C);
+        Type(It.Name,Start+(I==2?0:24),Y+35,I==2||I==7?48:36,16,C,Seen?Heavy:Body);
+        if(I&&!Disabled)KeyTag(Start+(I==2?54:I==7?73:62),Y+35,I==2?31:24,It.Shortcut,Hover);
         if(!Seen&&!Disabled)Buttons.Add({{A,Y+1},{Step-2,67},It.Key,-1,true});
     }
     const float R=X+W;

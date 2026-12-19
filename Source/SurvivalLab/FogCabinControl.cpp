@@ -1,5 +1,6 @@
 #include "FogCabin.h"
 #include "FogCabinLayout.h"
+#include "FogCabinStores.h"
 #include "FogRecord.h"
 #include "FogRun.h"
 #include "RidgeController.h"
@@ -23,6 +24,13 @@ void AFogCabin::Go(FKey Shortcut)
     Show(ECabinPage::Room);
     PC->ViewPage(EFogPage::Depot);
     if(Shortcut.IsValid())PC->Hotkey(Shortcut);
+}
+
+void AFogCabin::OpenLocker()
+{
+    if(!bAboard||DeckShift>=0||!PC)return;
+    if(PC->Page!=EFogPage::Field)PC->ViewPage(EFogPage::Field);
+    Use(CabinStock::Locker);
 }
 
 void AFogCabin::Use(int32 Index)
@@ -84,7 +92,8 @@ bool AFogCabin::Route(FKey K)
     else if(K==EKeys::L)PC->SetCapture(!PC->bCaptured);
     else if(K==EKeys::Escape||K==EKeys::Enter)Go({});
     else if(K==EKeys::F)Use(Target());
-    else if(K==EKeys::Tab||K==EKeys::E||K==EKeys::P||K==EKeys::F1)Go(K);
+    else if(K==EKeys::Tab)PC->OpenLocker();
+    else if(K==EKeys::E||K==EKeys::P||K==EKeys::F1)Go(K);
     return true;
 }
 
@@ -159,7 +168,12 @@ bool AFogCabin::MenuKey(FKey K)
     }
     else if(Panel==ECabinPage::Drawer)
     {
-        if(K==EKeys::One)Go(EKeys::Tab);
+        if(K==EKeys::Tab)Show(ECabinPage::Room);
+        if(K==EKeys::One&&!V->Suspended())
+        {
+            Show(ECabinPage::Room);
+            V->Report.Reset();PC->ViewPage(EFogPage::Warehouse);
+        }
         if(K==EKeys::Two)Go(EKeys::E);
     }
     else if(Panel==ECabinPage::Berth&&K==EKeys::Enter)

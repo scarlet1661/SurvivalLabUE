@@ -38,6 +38,7 @@ public:
     bool Route(FKey K);
     void Step(float Delta);
     void Show(ECabinPage Next);
+    void OpenLocker();
     int32 Target()const;
     const TCHAR* Title(int32 Index)const;
     bool Inside()const{return bAboard;}

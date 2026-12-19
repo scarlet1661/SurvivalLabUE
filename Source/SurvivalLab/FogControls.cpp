@@ -26,6 +26,14 @@ bool ARidgeController::InFog()const
 {
     return GetWorld()&&(Fog::FieldId(GetWorld()->GetMapName())!=INDEX_NONE||(Fog()&&Fog()->Sighting()));
 }
+void ARidgeController::OpenLocker()
+{
+    auto* V=Voyage();
+    if(!V||InFog()||V->Suspended())return;
+    V->Report.Reset();
+    if(Quarters&&Quarters->Inside())Quarters->OpenLocker();
+    else ViewPage(EFogPage::Warehouse);
+}
 bool ARidgeController::AtFittingDesk()const
 {
     return (Page==EFogPage::Warehouse||Page==EFogPage::Loadout)&&!InFog();
@@ -476,12 +484,12 @@ bool ARidgeController::FogKey(FKey K)
             }
             return true;
         }
-        if(Page==EFogPage::Workshop)
+        if(Page==EFogPage::Workshop||Page==EFogPage::Presets)
         {
             if(Back||K==EKeys::R){ViewPage(EFogPage::Depot);return true;}
-            if(K==EKeys::Tab){V->Report.Reset();ViewPage(EFogPage::Warehouse);return true;}
+            if(K==EKeys::Tab){OpenLocker();return true;}
             if(Prev||Up||Next||Down)PickRow((Choice+(Prev||Up?Fog::Devices-1:1))%Fog::Devices);
-            if(K==EKeys::X){if(V->Craft(Choice))Ch->Cue(TEXT("seal"),.3f);}
+            if(K==EKeys::X&&Page==EFogPage::Workshop){if(V->Craft(Choice))Ch->Cue(TEXT("seal"),.3f);}
             if(Ok)
             {
                 if(V->Selected.Borrowed()){V->Report=TEXT("救济装不能搭配个人组件。");return true;}
@@ -491,7 +499,7 @@ bool ARidgeController::FogKey(FKey K)
                     V->Module=Choice;
                     V->Report=V->bPractice?TEXT("已装配试用件，本局不消耗库存。"):TEXT("已装配，下次正式行动扣除一件。");
                 }
-                else V->Report=TEXT("库存不足，按 X 制作组件。");
+                else V->Report=Page==EFogPage::Presets?TEXT("没有可用组件，演练时可试用。"):TEXT("库存不足，按 X 制作组件。");
             }
             return true;
         }
@@ -517,9 +525,9 @@ bool ARidgeController::FogKey(FKey K)
             if(Fog::LineJob(V->Ledger.LineRuns%3).Field>=0)V->bTrackLine=false;
             V->Report.Reset();return true;
         }
-        if(K==EKeys::Tab){V->Report.Reset();ViewPage(EFogPage::Warehouse);return true;}
+        if(K==EKeys::Tab){OpenLocker();return true;}
         if(K==EKeys::Q){ViewPage(EFogPage::Contracts);Choice=V->Contract<0?Fog::Guilds:V->Contract;return true;}
-        if(K==EKeys::R){V->Report.Reset();ViewPage(EFogPage::Workshop);Choice=FMath::Max(0,V->Module);return true;}
+        if(K==EKeys::R){V->Report.Reset();ViewPage(EFogPage::Presets);Choice=FMath::Max(0,V->Module);return true;}
         if(Prev||Next)V->Level=(V->Level+(Prev?2:1))%3;
         if((Up||Down)&&!V->Selected.Borrowed())V->Kit=(V->Kit+(Up?2:1))%3;
         if(K==EKeys::G)

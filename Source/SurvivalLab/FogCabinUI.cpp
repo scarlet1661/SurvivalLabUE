@@ -38,7 +38,7 @@ void ARidgeHUD::CabinUI(AFogCabin* Space)
             Panel(42,Height-123,291,80,Opacity(Shade,.84f*Intro));
             Panel(42,Height-123,3,80,Opacity(Brass,Intro));
             Type(TEXT("泊灯号   /   06  个人舱"),61,Height-96,260,21,Opacity(Ivory,Intro),Heavy);
-            Type(TEXT("Esc   行动台     Tab   仓库"),61,Height-66,260,15,Opacity(Paper,Intro));
+            Type(TEXT("Esc   行动台     Tab   储物柜"),61,Height-66,260,15,Opacity(Paper,Intro));
         }
         Type(Space->Hint,Width*.5f-240,Height-83,480,17,Ivory,Heavy,.5f);
         int I=Space->Target();

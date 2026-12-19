@@ -187,7 +187,7 @@ void ARidgeController::CareerBench()
             }
             if(Stage==21)
             {
-                if(!Guard(V->bPractice&&V->Contract==0&&V->Module==1&&L.Revision==0&&Page==EFogPage::Workshop,
+                if(!Guard(V->bPractice&&V->Contract==0&&V->Module==1&&L.Revision==0&&Page==EFogPage::Presets,
                     TEXT("practice equips loan module and does not create inventory")))return;
                 Snapshot(TEXT("career-02-loan"));Advance(3);return;
             }
@@ -213,7 +213,13 @@ void ARidgeController::CareerBench()
                 if(!Guard(V->Commit(SampleLedger)&&L.Revision==1,TEXT("test inventory persisted with readback")))return;
                 Require(!V->Commit(SampleLedger)&&L.Revision==1,TEXT("stale revision cannot pay twice"));
                 Require(!V->Craft(1)&&L.Revision==1,TEXT("locked recipe does not spend materials"));
-                Press(EKeys::Tab);Press(EKeys::V);Press(EKeys::V);Press(EKeys::I);Press(EKeys::I);Advance(11);return;
+                Press(EKeys::B);Press(EKeys::P);Press(EKeys::P);Advance(210);return;
+            }
+            if(Stage==210)
+            {
+                if(!Guard(Page==EFogPage::Market&&L.Revision==2&&L.Stock[1]==1&&L.Delivery==0,
+                    TEXT("the market order key accepts the two stamps once")))return;
+                Press(EKeys::Tab);Press(EKeys::I);Press(EKeys::I);Advance(11);return;
             }
             if(Stage==11)
             {
@@ -223,7 +229,12 @@ void ARidgeController::CareerBench()
             }
             if(Stage==1)
             {
-                Press(EKeys::R);Press(EKeys::X);Advance(12);return;
+                Press(EKeys::R);Press(EKeys::X);Advance(211);return;
+            }
+            if(Stage==211)
+            {
+                if(!Guard(Page==EFogPage::Presets&&L.Revision==3&&L.Modules[0]==0,TEXT("opening a preset cannot consume the spool")))return;
+                OpenOrder(FogStore::Device+Fog::Carrier);Press(EKeys::X);Advance(12);return;
             }
             if(Stage==12)
             {
@@ -246,7 +257,7 @@ void ARidgeController::CareerBench()
             if(!Guard(L.Standing()==1&&L.Credits==7840&&L.Revision==6&&L.Streak==1&&L.HighStreak==1&&
                 L.Completed[0]==1&&L.Returns==1&&L.Expeditions==1&&V->Module==-1,TEXT("first completed contract stored exactly once")))return;
             V->SampleCount=L.Stock[3];V->Expected=L.Stock[2];
-            Press(EKeys::R);Press(EKeys::Down);Press(EKeys::X);Advance(1);return;
+            OpenOrder(FogStore::Device+Fog::Carrier);Press(EKeys::Down);Press(EKeys::X);Advance(1);return;
         }
         if(V->Phase==4&&Stage==1)
         {
