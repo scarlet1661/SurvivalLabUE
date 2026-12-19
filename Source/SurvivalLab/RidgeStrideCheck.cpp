@@ -12,6 +12,38 @@
 #include "HAL/FileManager.h"
 
 #if !UE_BUILD_SHIPPING
+#if WITH_EDITOR
+// Independent of the contact solver. Include the actual tread, sides of the
+// last and boot shaft, also when a planted boot rolls away from the centreline.
+bool RidgeArticulation::BootHeights(USkeletalMeshComponent* Mesh,const FPlane& Floor,double& Left,double& Right,double* Knees)
+{
+    const auto* Asset=Mesh?Mesh->GetSkeletalMeshAsset():nullptr;
+    const auto* Render=Asset?Asset->GetResourceForRendering():nullptr;
+    if(!Render||!Render->LODRenderData.Num())return false;
+    const auto& Data=Render->LODRenderData[0];
+    const auto* Weights=Mesh->GetSkinWeightBuffer(0);
+    const auto& Positions=Data.StaticVertexBuffers.PositionVertexBuffer;
+    if(!Weights||!Weights->GetNeedsCPUAccess()||!Positions.GetAllowCPUAccess())return false;
+    TArray<FMatrix44f> Matrices;
+    TArray<FVector3f> Skin;
+    Mesh->GetCurrentRefToLocalMatrices(Matrices,0);
+    if(Matrices.IsEmpty())return false;
+    USkinnedMeshComponent::ComputeSkinnedPositions(Mesh,Skin,Matrices,Data,*Weights);
+    const auto& Transform=Mesh->GetComponentTransform();
+    double Limits[2]={1.e6,1.e6};
+    if(Knees)Knees[0]=Knees[1]=1.e6;
+    for(int J=0;J<Skin.Num();++J)
+    {
+        const auto Bind=Positions.VertexPosition(J);
+        const bool Pad=Knees&&Bind.Z>46.f&&Bind.Z<61.f;
+        if(!Pad&&Bind.Z>18.f)continue;
+        auto& Height=(Pad?Knees:Limits)[Bind.Y>0.f?1:0];
+        Height=FMath::Min(Height,Floor.PlaneDot(Transform.TransformPosition(FVector(Skin[J]))));
+    }
+    if(Limits[0]>=1.e6||Limits[1]>=1.e6)return false;
+    Left=Limits[0];Right=Limits[1];return true;
+}
+#endif
 // A review camera observes the actual post-animation sockets. It never affects movement axes.
 void ARidgeController::StrideBench()
 {
@@ -99,27 +131,9 @@ void ARidgeController::StrideBench()
         double Contact[22]{};
         Contact[20]=Contact[21]=100.;
 #if WITH_EDITOR
+        if(!RidgeArticulation::BootHeights(Body,FPlane(Feet,FVector::UpVector),Contact[20],Contact[21]))
         {
-            // Independent sole and collar check. Measure the actual deformed
-            // boot vertices, including the sides of the upper, on flat ground.
-            const auto& Data=Body->GetSkeletalMeshAsset()->GetResourceForRendering()->LODRenderData[0];
-            const auto* Weights=Body->GetSkinWeightBuffer(0);
-            const auto& Positions=Data.StaticVertexBuffers.PositionVertexBuffer;
-            if(Weights&&Weights->GetNeedsCPUAccess()&&Positions.GetAllowCPUAccess())
-            {
-                TArray<FMatrix44f> Matrices;
-                TArray<FVector3f> Skin;
-                Body->GetCurrentRefToLocalMatrices(Matrices,0);
-                USkinnedMeshComponent::ComputeSkinnedPositions(Body,Skin,Matrices,Data,*Weights);
-                const auto& Transform=Body->GetComponentTransform();
-                for(int J=0;J<Skin.Num();++J)
-                {
-                    const auto Bind=Positions.VertexPosition(J);
-                    if(Bind.Z>18.f)continue;
-                    auto& Height=Contact[Bind.Y>0.f?21:20];
-                    Height=FMath::Min(Height,Transform.TransformPosition(FVector(Skin[J])).Z-Feet.Z);
-                }
-            }
+            Require(false,TEXT("editor LOD0 foot samples unavailable"));EndBench();return;
         }
 #endif
         for(int I=0;I<2;++I)

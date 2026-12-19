@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "RidgeArticulation.h"
 #include "FogRun.h"
 #include "FogShotFX.h"
 #include "FogCareer.h"
@@ -20,6 +21,7 @@
 #if !UE_BUILD_SHIPPING
 #if WITH_EDITOR
 #include "SkeletalRenderPublic.h"
+#include "Rendering/SkeletalMeshRenderData.h"
 #endif
 // Foot contact is measured in the world, not relative to the capsule. A
 // stationary boot must not appear to slide when the camera reverses.
@@ -186,6 +188,26 @@ void ARidgeController::MotionBench()
     };
     const auto Feet=Ch->FootPoint();
     const auto Velocity=Ch->GetVelocity();
+    const bool Ramps=FParse::Param(FCommandLine::Get(),TEXT("RidgeRampView"));
+    const bool SequenceShot=Ramps&&FParse::Param(FCommandLine::Get(),TEXT("RidgeMotionClip"));
+#if WITH_EDITOR
+    const auto Survey=[&]()
+    {
+        // The upper face of the surveyed slab is independent of the pawn's floor result.
+        const FVector Normal=FRotator(Subtest==1?-16.:Subtest==2?16.:0.,0,0).Quaternion().GetUpVector();
+        return FPlane(Ground+FVector(0,1300*Subtest,-20)+Normal*20.,Normal);
+    };
+#endif
+    if(Ramps&&((Stage>=11&&Stage<=14)||Stage>=120))
+    {
+        auto* Observer=Cast<ACameraActor>(GetViewTarget());
+        if(!Observer){Check(false,TEXT("lost external ramp lens"));return;}
+        const FVector View=Feet+(Stage>=120?FVector(-27.,0.,35.):FVector(0.,0.,80.));
+        const FVector Lens=View+FVector(24.,226.,-13.);
+        Observer->SetActorLocationAndRotation(Lens,(View-Lens).Rotation());
+        if(SequenceShot&&(Stage==11||Stage==12||Stage==13))
+            TakeFrame(FString::Printf(TEXT("load-%04d"),StepProbe->Count++));
+    }
     const auto Grip=[&](){return Mesh->GetMorphTarget(TEXT("Grip_R"));};
     const auto Cup=[&](){return Mesh->GetMorphTarget(TEXT("Cup_L"));};
     constexpr int ShoulderViewsPerSide=18;
@@ -305,6 +327,43 @@ void ARidgeController::MotionBench()
         const auto Local=[&](const TCHAR* Joint){return Frame.InverseTransformPosition(Body->GetSocketLocation(Joint));};
         const auto Face=Local(TEXT("Head")),Shoulder=Local(Left?TEXT("Arm_L"):TEXT("Arm_R"));
         const auto Eye=Frame.InverseTransformPosition(Subject->FieldEye());
+#if WITH_EDITOR
+        // A bone can be clear even when the cloth over the shoulder has
+        // gone right through the prop. Measure the end pad and cheek edge
+        // directly in the space shared by the inventory and held meshes.
+        TArray<FFinalSkinVertex> Skin;
+        Body->GetCPUSkinnedVertices(Skin,0);
+        const auto ToModel=Body->GetComponentTransform().GetRelativeTransform(Frame);
+        const auto& Bind=Body->GetSkeletalMeshAsset()->GetResourceForRendering()->LODRenderData[0].StaticVertexBuffers.PositionVertexBuffer;
+        if(!Check(Skin.Num()>0&&int32(Bind.GetNumVertices())==Skin.Num(),TEXT("high-detail shoulder geometry available")))return;
+        double EndGap=100.,ShoulderGap=100.,Intrusion=0.;
+        int Merged=0,FaceMerged=0;
+        for(int J=0;J<Skin.Num();++J)
+        {
+            const auto RestPoint=Bind.VertexPosition(J);
+            if(RestPoint.Z<106.f)continue;
+            const FVector At=ToModel.TransformPosition(FVector(Skin[J].Position));
+            if(At.X< -48.||At.X> -6.)continue;
+            const double Across=FMath::Abs(At.Y);
+            if(Across>12.)continue;
+            const double FaceX=FMath::Abs(At.X+30.6);
+            const double EdgeY=FMath::Max(0.,Across-2.17);
+            const double EdgeZ=FMath::Max(0.,FMath::Abs(At.Z-4.3)-5.76);
+            const double Distance=FVector(FaceX,EdgeY,EdgeZ).Size();
+            EndGap=FMath::Min(EndGap,Distance);
+            if(RestPoint.Z<145.f&&RestPoint.Y*GripSign>2.)ShoulderGap=FMath::Min(ShoulderGap,Distance);
+            const double Rail=FMath::Min(At.X+28.,FMath::Min(10.6-At.Z,At.Z-6.1));
+            const double Plate=FMath::Min(1.31-FMath::Abs(At.X+29.),5.81-FMath::Abs(At.Z-4.3));
+            const double Depth=FMath::Min(2.-Across,FMath::Max(Plate,Rail));
+            if(Depth>.32)
+            {
+                ++Merged;FaceMerged+=RestPoint.Z>145.f;
+                Intrusion=FMath::Max(Intrusion,Depth);
+            }
+        }
+        UE_LOG(LogTemp,Display,TEXT("PAD sample=%d end=%.2f shoulder=%.2f merged=%d face=%d depth=%.2f"),
+            Subtest,EndGap,ShoulderGap,Merged,FaceMerged,Intrusion);
+#endif
         if(Sample>=13)
         {
             const bool Handle=Front==2;
@@ -319,9 +378,6 @@ void ARidgeController::MotionBench()
                 const auto Target=Handle?(Left?TEXT("Fore_R"):TEXT("Fore_L")):(Left?TEXT("Cup_R"):TEXT("Cup_L"));
                 const auto* Morph=Body->GetSkeletalMeshAsset()->FindMorphTarget(Target);
                 if(!Check(Morph!=nullptr,TEXT("the active support pose is present on this mesh")))return;
-                TArray<FFinalSkinVertex> Skin;
-                Body->GetCPUSkinnedVertices(Skin,0);
-                const auto ToModel=Body->GetComponentTransform().GetRelativeTransform(Frame);
                 int32 Near=0,Far=0,Around=0,Inside=0;
                 for(const auto& D:Morph->GetMorphTargetDeltas(0))
                 {
@@ -493,21 +549,71 @@ void ARidgeController::MotionBench()
         Subtest=0;Advance(10);break;
     case 10:
     {
+        if(Ramps&&!Subtest)
+        {
+            auto* Lens=GetWorld()->SpawnActor<ACameraActor>();
+            if(!Check(Lens!=nullptr,TEXT("isolated ramp camera")))return;
+            if(SequenceShot)StepProbe=MakeShared<FFogStepProbe>();
+            Ch->View=ERidgeCamera::Follow;
+            Lens->GetCameraComponent()->bConstrainAspectRatio=false;
+            Lens->GetCameraComponent()->SetFieldOfView(81);
+            if(auto* Hud=GetHUD())Hud->bShowHUD=false;
+            SetViewTarget(Lens);
+        }
+        ClockProbe=0;
         const double X=-680;
         const double Height=Subtest==0?0.:X*FMath::Tan(FMath::DegreesToRadians(Subtest==1?-16.:16.));
         Stand(Ground+FVector(X,Subtest*1300,Height+1.6));Advance();break;
     }
     case 11:
         if(Elapsed<.55)return;
+        if(Ramps&&!SequenceShot)TakeFrame(FString::Printf(TEXT("rest-%d"),Subtest));
         if(!Check(Move->IsMovingOnGround()&&Ch->Stance==ERidgeStance::Standing,TEXT("grounded before sprint")))return;
+#if WITH_EDITOR
+        KitMin=999;KitPeak=-999;
+#endif
         Tap(EKeys::CapsLock);Inject(EKeys::W,true);KitOrigin=Feet;Advance();break;
     case 12:
-        if(Elapsed<1.16)return;
+        if(Ramps&&ClockProbe<4&&Elapsed>=.48+.16*ClockProbe)
+        {
+            if(!Ch->LinkProp){Check(false,TEXT("missing carried rifle on ramp"));return;}
+            const auto Gun=Ch->LinkProp->GetComponentTransform();
+            const auto At=[&](FName Joint){return Gun.InverseTransformPosition(Mesh->GetSocketLocation(Joint));};
+            const auto Face=At(TEXT("Head")),Arm=At(TEXT("Arm_R"));
+            const double Gap=FVector::Dist(At(TEXT("Hand_L")),P.GripTarget(-1));
+            if(!Check(Face.Z>15.&&Arm.Z>0.&&Arm.Z<18.&&Gap<1.,
+                FString::Printf(TEXT("running carry lane=%d t=%.2f face=%.2f arm=%.2f palm=%.2f"),Subtest,Elapsed,Face.Z,Arm.Z,Gap)))return;
+            if(!SequenceShot)TakeFrame(FString::Printf(TEXT("ramp-%d-%d"),Subtest,int(ClockProbe)));
+            ++ClockProbe;
+        }
+#if WITH_EDITOR
+        if(Subtest&&Elapsed<1.15)
+        {
+            const FPlane Floor=Survey();
+            double L=0.,R=0.;
+            if(!RidgeArticulation::BootHeights(Mesh,Floor,L,R))
+            {
+                Check(false,TEXT("slope samples unavailable"));return;
+            }
+            const float Lower=float(FMath::Min(L,R));
+            if(KitMin>900&&!Check(Lower>-.15f&&FMath::Max(L,R)<.55,
+                FString::Printf(TEXT("standing tread lane=%d L=%.3f R=%.3f"),Subtest,L,R)))return;
+            KitMin=FMath::Min(KitMin,Lower);
+            if(Elapsed>.4)KitPeak=FMath::Max(KitPeak,Lower);
+        }
+#endif
+        // One more half-cycle up the last ramp exercises the opposite
+        // leading leg at exactly the same speed.
+        if(Elapsed<(Ramps&&Subtest==2?1.45:1.16))return;
+#if WITH_EDITOR
+        if(Subtest&&!Check(KitMin>-.15f&&KitMin<.55f&&KitPeak>1.f,FString::Printf(
+            TEXT("sprint tread lane=%d worst=%.3f flight=%.3f"),Subtest,KitMin,KitPeak)))return;
+#endif
         if(!Check(Ch->Sprinting()&&Velocity.X>430&&Velocity.X<555,
             FString::Printf(TEXT("approach speed %.1f on lane %d"),Velocity.X,Subtest)))return;
         if(!Check(!Run->Pulse(0)&&!Run->Pulse(0,true)&&W.Charge==28,
             TEXT("sprinting blocks a fresh shot and automatic follow-up on every grade")))return;
-        KitOrigin=Feet;KitPeak=0;KitMin=1;
+        KitOrigin=Feet;KitPeak=0;KitMin=1;ClockProbe=0;
         Tap(EKeys::LeftShift);Inject(EKeys::W,false);Advance();break;
     case 13:
     {
@@ -529,10 +635,24 @@ void ARidgeController::MotionBench()
                     Ch->KneeSpeed==Speed&&Ch->Stance==ERidgeStance::Low,
                     FString::Printf(TEXT("repeating and holding Shift cannot restart knee motion on lane %d"),Subtest)))return;
                 bObserved=true;
-                if(!Subtest)TakeFrame(TEXT("motion-knee"));
+                if(!Subtest&&!SequenceShot)TakeFrame(TEXT("motion-knee"));
+            }
+            if(Ramps&&P.Slide>.999f&&Elapsed>.24&&Elapsed<.36)
+            {
+                if(ClockProbe++==0&&!SequenceShot)TakeFrame(FString::Printf(TEXT("knee-%d"),Subtest));
+#if WITH_EDITOR
+                double L=0.,R=0.,K[2]{};
+                if(!RidgeArticulation::BootHeights(Mesh,Survey(),L,R,K)){Check(false,TEXT("settled knee geometry unavailable"));return;}
+                if(!Check(P.LeadBoot==(Subtest==2?1:0),TEXT("the sprinting foot leads the knee drop")))return;
+                const double Sole=P.LeadBoot?R:L,Toe=P.LeadBoot?L:R,Pad=K[1-P.LeadBoot];
+                if(!Check(FMath::Min3(Sole,Toe,Pad)>-.15&&FMath::Max3(Sole,Toe,Pad)<.75,
+                    FString::Printf(TEXT("knee tread lane=%d t=%.3f lead=%d sole=%.3f toe=%.3f pad=%.3f"),
+                        Subtest,Elapsed,P.LeadBoot,Sole,Toe,Pad)))return;
+#endif
             }
         }
         if(Elapsed<.96)return;
+        if(Ramps&&!Check(ClockProbe>=2,TEXT("sustained paired knee and toe support")))return;
         Inject(EKeys::LeftShift,false);
         const float Distance=Feet.X-KitOrigin.X;
         const float Fall=KitOrigin.Z-Feet.Z;
@@ -559,7 +679,51 @@ void ARidgeController::MotionBench()
                 TEXT("a downhill glide brakes to crouch once the floor levels out")))return;
         }
         if(++Subtest<3){Advance(10);return;}
+        if(Ramps)
+        {
+            Subtest=0; Advance(120);return;
+        }
         Stand(Ground+FVector(180,0,0));Advance();break;
+    case 120:
+        Stand(Ground+FVector(0,Subtest*1300,1.6));
+        SetControlRotation(FRotator(Subtest==1?-16.:Subtest==2?16.:0.,0.,0.));
+        Advance();break;
+    case 121:
+        if(Elapsed<.5f)return;
+        if(!Check(Ch->SetPosture(ERidgeStance::Prone,false),TEXT("slope prone clearance")))return;
+        KitMin=KitPeak=100.f;
+        Advance();break;
+    case 122:
+#if WITH_EDITOR
+        {
+            double L=0.,R=0.,K[2]{};
+            if(!RidgeArticulation::BootHeights(Mesh,Survey(),L,R,K)){Check(false,TEXT("changing pose geometry unavailable"));return;}
+            KitMin=FMath::Min(KitMin,float(FMath::Min(L,R)));
+            KitPeak=FMath::Min(KitPeak,float(FMath::Min(K[0],K[1])));
+        }
+#endif
+        if(Elapsed<1.2f)return;
+        TakeFrame(FString::Printf(TEXT("low-%d"),Subtest));
+#if WITH_EDITOR
+        if(!Check(KitMin>-.15f&&KitPeak>-.15f,FString::Printf(
+            TEXT("descending to prone lane=%d sole=%.3f knee=%.3f"),Subtest,KitMin,KitPeak)))return;
+#endif
+#if WITH_EDITOR
+        {
+            double L=0,R=0,K[2]{};
+            if(!RidgeArticulation::BootHeights(Mesh,Survey(),L,R,K)){Check(false,TEXT("prone slope sample unavailable"));return;}
+            if(!Check(P.Prone>.99f&&FMath::Min(L,R)>-.15&&FMath::Max(L,R)<.55&&
+                FMath::Min(K[0],K[1])>-.15&&FMath::Max(K[0],K[1])<.55,
+                FString::Printf(TEXT("prone tread lane=%d L=%.3f R=%.3f LK=%.3f RK=%.3f"),Subtest,L,R,K[0],K[1])))return;
+        }
+#endif
+        Advance();break;
+    case 123:
+        if(Elapsed<.2f)return;
+        if(++Subtest<3){Advance(120);return;}
+        StepProbe.Reset();
+        Require(Subtest==3,TEXT("completed both ramp directions"));
+        EndBench();return;
     case 15:
     {
         if(Elapsed<.58)return;

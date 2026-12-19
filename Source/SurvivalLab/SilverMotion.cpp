@@ -145,8 +145,13 @@ namespace
                 const auto Delta=FQuat::FindBetweenNormals(Axis,(To-From).GetSafeNormal());
                 World[I]=FTransform((Delta*Rest[I].GetRotation()).GetNormalized(),From);
             };
+            const FVector FloorAxis=P.TreadTilt.GetUpVector();
+            const auto Height=[&](const FVector& Position)
+            {
+                return FVector::DotProduct(Position,FloorAxis)-P.TreadZero*FloorAxis.Z;
+            };
             // Two rigid segments, a stable pole and a reachable goal. No bone stretching.
-            auto Pair=[&](int A,int B,int C,FVector To,FVector Pole,FQuat Rotation,float Roll=0.f,float Grounded=0.f)
+            auto Pair=[&](int A,int B,int C,FVector To,FVector Pole,FQuat Rotation,float Roll=0.f,float Grounded=0.f,double Pad=7.8)
             {
                 const FVector From=Base(A).GetLocation();
                 const double Upper=(Rest[B].GetLocation()-Rest[A].GetLocation()).Size();
@@ -167,14 +172,14 @@ namespace
                     // points. Choose the outside of that circle at pad height.
                     // This avoids solving the joint below the floor, or
                     // lifting a planted hand to compensate for the elbow.
-                    const FVector Vertical=FVector::UpVector-D*D.Z;
+                    const FVector Vertical=FloorAxis-D*(FloorAxis|D);
                     const double Incline=Vertical.Size();
                     if(Incline>.02)
                     {
                         const FVector Tangent=Vertical/Incline;
                         FVector Outward=FVector::CrossProduct(D,Tangent);
                         if(Outward.Y*Pole.Y<0.)Outward=-Outward;
-                        const double Elevation=FMath::Clamp((7.8-Center.Z)/(Incline*Radius),-1.,1.);
+                        const double Elevation=FMath::Clamp((Pad-Height(Center))/(Incline*Radius),-1.,1.);
                         const FVector AtFloor=Tangent*Elevation+Outward*FMath::Sqrt(1.-Elevation*Elevation);
                         Lateral=FMath::Lerp(Lateral,AtFloor,double(Grounded)).GetSafeNormal();
                     }
@@ -239,9 +244,9 @@ namespace
                 SupportLoad-StepR.Height*(.84f-.28f*P.Focus),Upright)+Shuffle*4.4f;
             const float Roll=Step*FMath::Lerp(-Push*2.7f,.59f*StepR.HipBank,Upright)+P.Right*Step*2;
             const float Sway=Step*FMath::Lerp(2.75f*Push,StepR.Sway+.58f*Push,Upright);
-            FVector Hip(-9*Crouch-11*P.Slide-33*Low-(1.3f+2.1f*(1.f-Upright))*Step+P.Impulse*1.4+5*Settle,
+            FVector Hip(-9*Crouch-16*P.Slide-33*Low-(1.3f+2.1f*(1.f-Upright))*Step+P.Impulse*1.4+5*Settle,
                 Reach*38+P.Lean*14.1+Sway+P.Right*Step+3.8*Settle+1.9*P.Turn,
-                99.2f-Dip-43*Crouch-79*Low-61*P.Slide-14*P.Landing-10*P.Airborne-(13.2f-11.f*Crouch)*FMath::Abs(Reach));
+                99.2f-Dip-43*Crouch-79*Low-53*P.Slide-14*P.Landing-10*P.Airborne-(13.2f-11.f*Crouch)*FMath::Abs(Reach));
             const float Flinch=(1.f-P.Faint)*(1.f-Up)*(1.f-.72f*Low)*(1.f-.9f*P.Slide);
             const auto Reaction=P.ImpactTurn.Offset.GetClampedToMaxSize(14.)*Flinch;
             const bool React=!Reaction.IsNearlyZero();
@@ -303,7 +308,10 @@ namespace
                     if(Excess>-Soft)Hip.Z-=Excess>Soft?Excess:FMath::Square(Excess+Soft)/(4.*Soft);
                 }
             }
-            World[Pelvis]=FTransform(Pelvic*Rest[Pelvis].GetRotation(),Hip);
+            const float Reclined=FMath::Max(Low,Ease(P.Slide))*(1.f-Up)*(1.f-P.Seat);
+            Hip=FMath::Lerp(Hip,P.OnTread(Hip),Reclined);
+            const auto FloorTurn=FQuat::Slerp(FQuat::Identity,P.TreadTilt,Reclined);
+            World[Pelvis]=FTransform(FloorTurn*Pelvic*Rest[Pelvis].GetRotation(),Hip);
             const float Mount=P.ShoulderMount();
             const float Weld=Mount*Ease(P.Focus);
             const float Handed=P.GripSide();
@@ -499,11 +507,10 @@ namespace
                 // A hop, not a tuck jump: the legs trail and gather only a little.
                 const FVector AirStep(L?-5.f+5.f*Flight:-12.f,Side*11.7f,6.62f+(L?3:2)+Flight*(L?3:6));
                 Ankle=FMath::Lerp(Ankle,AirStep,P.Airborne);
-                Ankle=FMath::Lerp(Ankle,FVector(L?36:-40,Side*(L?14:17),L?7:14),P.Slide);
                 // Slide one knee out behind the pelvis while the other leg
                 // still supports the body. The hands reach the floor first.
                 const float Trail=Ease((P.Prone-(L?.09f:.22f))/(L?.79f:.74f));
-                Ankle=FMath::Lerp(Ankle,FVector(-121.+17.*GatherLeg,Side*(25.+6.*GatherLeg),18.+3.1*GatherLeg),Trail);
+                Ankle=FMath::Lerp(Ankle,P.OnTread(FVector(-121.+17.*GatherLeg,Side*(25.+6.*GatherLeg),18.+3.1*GatherLeg)),Trail);
                 Ankle.Z+=Settle*(L?7:12);
                 Ankle=FMath::Lerp(Ankle,Wall.Ankle[I],Up);
                 Ankle=FMath::Lerp(Ankle,FVector(L?56.:48.,Side*19.,7.),P.Seat);
@@ -512,12 +519,14 @@ namespace
                 // down past it. The foot stays planted, including during H.
                 const float OpenKnee=Crouch*Weld*P.MainContact(Side)*FMath::SmoothStep(37.f,65.f,-P.PackPitch);
                 Pole.Y+=Side*.44f*OpenKnee;
-                if(!L)Pole=FMath::Lerp(Pole,FVector(.68,Side*.26,-1),P.Slide);
-                const float Toe=FMath::Lerp(P.FootPitch[I]-P.Airborne*(L?9:25)+P.Slide*(L?3:-57),Wall.Pitch[I],Up);
+                if(P.LeadBoot!=I)Pole=FMath::Lerp(Pole,FVector(.68,Side*.26,-1),P.Slide);
+                const float Toe=FMath::Lerp(P.FootPitch[I]-P.Airborne*(L?9:25),Wall.Pitch[I],Up);
                 Pole=FMath::Lerp(Pole,FVector(.24,Side*.42,1.),P.Seat);
-                const auto Level=Turn(Toe+P.Seat*28,P.FootYaw[I]+Side*(4.5f+4*Crouch-3*Run)+Stood*(Side*3.f-2.f*Rested));
-                const float KneeFloor=Ease((Trail-.46f)/.54f)*(1.f-Up)*(1.f-P.Seat);
-                Pair(Thigh,Shin,Foot,Ankle,Pole,Level,0.f,KneeFloor);
+                const auto Level=P.TreadTilt*Turn(Toe+P.Seat*28,P.FootYaw[I]+Side*(4.5f+4*Crouch-3*Run)+Stood*(Side*3.f-2.f*Rested));
+                const float KneeFloor=FMath::Max(Ease((Trail-.46f)/.54f),P.LeadBoot==I?0.f:Ease(P.Slide))*(1.f-Up)*(1.f-P.Seat);
+                // More of the cupped knee shell faces the ground when
+                // upright on one knee than when both knees lie outwards.
+                Pair(Thigh,Shin,Foot,Ankle,Pole,Level,0.f,KneeFloor,7.8+1.38*P.Slide);
                 const float FoldFoot=Ease((P.Prone-(L?.035f:.14f))/.37f)*(1.f-Up)*(1.f-P.Seat);
                 if(FoldFoot>.001f)
                 {
@@ -527,15 +536,16 @@ namespace
                     const float RollOut=Ease((P.Prone-.15f)/.65f);
                     const FVector Facing=FMath::Lerp(FVector(1.,Side*.16,-.14),
                         FVector(-.33,Side*.97,-.28-.14*GatherLeg),RollOut);
-                    const double Gather=Ankle.Z;
+                    const double Gather=Height(Ankle);
                     for(int Pass=0;Pass<3;++Pass)
                     {
                         const FVector Axis=(World[Shin].GetLocation()-World[Foot].GetLocation()).GetSafeNormal();
-                        const auto Across=FRotationMatrix::MakeFromZX(Axis,Facing).ToQuat()*Turn(-9.f*RollOut);
+                        const auto Across=FRotationMatrix::MakeFromZX(Axis,P.TreadTilt.RotateVector(Facing)).ToQuat()*Turn(-9.f*RollOut);
                         const auto Boot=FQuat::Slerp(Level,Across,FoldFoot).GetNormalized();
-                        const double Support=RidgeGait::BootSupport(Boot);
-                        Ankle.Z=FMath::Lerp(FMath::Max(Gather,Support),Support+1.7*GatherLeg,
+                        const double Support=RidgeGait::BootSupport(P.TreadTilt.Inverse()*Boot);
+                        const double Target=FMath::Lerp(FMath::Max(Gather,Support),Support+1.7*GatherLeg,
                             double(Ease((P.Prone-.52f)/.35f)));
+                        Ankle+=FloorAxis*(Target-Height(Ankle));
                         Pair(Thigh,Shin,Foot,Ankle,Pole,Boot,0.f,KneeFloor);
                     }
                     const FQuat Sole=World[Foot].GetRotation()*Rest[Foot].GetRotation().Inverse();
@@ -595,8 +605,8 @@ namespace
                 if(Device)Palm=FMath::Lerp(Palm,Shoulder+FVector(46,Side*3,-6),P.Emit);
                 Palm=FMath::Lerp(Palm,Shoulder+(Device?FVector(22,-Side*9,2):FVector(23,-Side*11,-13)),P.Guard);
                 const FVector OnGround(34.+Forward*PalmDraw,Side*(22.+4.*Lift)+P.Right*PalmDraw,5.9+7.*Lift);
-                Palm=FMath::Lerp(Palm,OnGround,Low);
-                Palm=FMath::Lerp(Palm,FVector(49+Side*4,Side*23,8+3*Side),Settle);
+                Palm=FMath::Lerp(Palm,P.OnTread(OnGround),Low);
+                Palm=FMath::Lerp(Palm,P.OnTread(FVector(49+Side*4,Side*23,8+3*Side)),Settle);
                 Palm=FMath::Lerp(Palm,Hip+FVector(14,Side*32,-15),P.Slide);
                 // Both palms follow one moving frame. The support hand lifts
                 // for inspection, changes sides at the chest and yields to IK
@@ -702,6 +712,18 @@ namespace
                                     World[Chest].GetLocation().Z+9.+Breath*.4-10.*Handoff));
                             Pivot=FMath::Lerp(Pivot,Tuck,P.Crowded);
                         }
+                    }
+                    // Carry the stock beside the moving shoulder instead of
+                    // swinging it around the stabilised view. Release it
+                    // smoothly as either hand takes up another task.
+                    const float Cradle=FMath::Max(Ease(Travel)*(1.f-Ease(P.Slide)),P.KneeCarry)*(1.f-P.Crowded)*(1.f-Handoff)*
+                        (1.f-Ease(P.Handling()+P.Interact+P.Guard))*(1.f-Exchange);
+                    if(Cradle>0.f)
+                    {
+                        const FVector Socket=ArmRoot[P.HandSide>0?1:0]+
+                            FVector(6.+1.6*CounterBeat*P.GripSide(),P.GripSide()*4.,-5.+.9*Flutter);
+                        const FVector Pad(-30.,0.,8.);
+                        Pivot=FMath::Lerp(Pivot,Socket-Axis.RotateVector(Pad+P.HandOffset()),Cradle);
                     }
                     // The reach above stays on the line of sight. Whatever the two
                     // arms still lack is taken up here, until the other hand lets go
@@ -901,7 +923,7 @@ namespace
                 const auto NaturalPole=Humerus.GetSafeNormal()-Ulna.GetSafeNormal();
                 const float SupportPalm=Ease((P.Prone-.43f)/.43f)*(1.f-Present)*(1.f-Up)*
                     (1.f-Ease(P.Interact+P.TowGrip+P.Guard+P.Emit+P.Reaching()+P.Blade+P.Aid.Blend+P.DeskReach));
-                Wrist=FQuat::Slerp(Wrist,Turn(0,-Side*(9+7*Lift),-Side*82)*Turn(87-5*Lift,Side*4),SupportPalm);
+                Wrist=FQuat::Slerp(Wrist,P.TreadTilt*Turn(0,-Side*(9+7*Lift),-Side*82)*Turn(87-5*Lift,Side*4),SupportPalm);
                 const auto PoleHint=FMath::Lerp(FinalPole,NaturalPole*1.8+FVector(-.08,Side*.09,0.),ReachArm);
                 Pair(Arm,Elbow,Hand,Palm,PoleHint,FQuat::Slerp(Wrist,Flat,Uncurl),Rack*.8f,SupportPalm*(1.f-.57f*Lift));
             }
@@ -1049,6 +1071,7 @@ void ARidgeCharacter::UpdatePose(float Dt)
     StepReach=Change(StepReach,Reach,Dt,Reach?.415f:.337f);
     P.Reach=FMath::Sign(StepReach)*Ease(FMath::Abs(StepReach));
     P.Slide=Change(P.Slide,Transit.Kind==ERidgeAction::Slide?1:0,Dt,.19f);
+    P.KneeCarry=Transit.Kind==ERidgeAction::Slide?1.f-Ease(P.Slide):0.f;
     P.Dodge=FMath::FInterpTo(P.Dodge,Transit.Kind==ERidgeAction::DodgeLeft?-1.f:Transit.Kind==ERidgeAction::DodgeRight?1.f:0.f,Dt,13.f);
     P.Airborne=Change(P.Airborne,GetCharacterMovement()->IsFalling()?1:0,Dt,.16f);
     // Extend the legs before touching a low platform. The visual blend follows
@@ -1269,6 +1292,10 @@ void ARidgeCharacter::UpdatePose(float Dt)
         P.LinkRotation.Pitch=FMath::Lerp(P.LinkRotation.Pitch,Port,P.Crowded);
         P.LinkRotation.Yaw=FMath::Lerp(P.LinkRotation.Yaw,WeaponYaw+P.CoverYaw-80.*P.GripSide(),P.Crowded);
         P.LinkRotation.Roll-=74.*Across*P.Crowded*(1.f-FMath::SmoothStep(.28f,.88f,P.GripSide()));
+    }
+    if(P.KneeCarry>.001f)
+    {
+        P.LinkRotation=FMath::Lerp(P.LinkRotation,KneeEntry,P.KneeCarry*(1.f-P.Crowded));
     }
     ComputeLedgePose(P);
     const bool bTraversing=Transit.IsClimb();

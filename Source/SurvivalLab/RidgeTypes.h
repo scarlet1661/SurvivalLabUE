@@ -144,6 +144,12 @@ struct FRidgePose
     float FootYaw[2]{};
     float FootPitch[2]{};
     float BallPitch[2]{};
+    FQuat TreadTilt=FQuat::Identity;
+    double TreadZero=0.;
+    FVector OnTread(const FVector& Position)const
+    {
+        return TreadTilt.RotateVector(Position)+FVector(0.,0.,TreadZero);
+    }
     UPROPERTY(BlueprintReadOnly) float Forward=1;
     UPROPERTY(BlueprintReadOnly) float Right=0;
     UPROPERTY(BlueprintReadOnly) float Crouch=0;
@@ -153,6 +159,8 @@ struct FRidgePose
     UPROPERTY(BlueprintReadOnly) float Lean=0;
     UPROPERTY(BlueprintReadOnly) float Reach=0;
     UPROPERTY(BlueprintReadOnly) float Slide=0;
+    int32 LeadBoot=0;
+    float KneeCarry=0.f;
     UPROPERTY(BlueprintReadOnly) float Dodge=0;
     UPROPERTY(BlueprintReadOnly) float Pivot=0;
     UPROPERTY(BlueprintReadOnly) float LookYaw=0;

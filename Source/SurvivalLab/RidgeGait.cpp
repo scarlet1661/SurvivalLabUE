@@ -113,7 +113,11 @@ namespace RidgeGait
         const auto Forefoot=FRotator(Pitch+Bend,0,0).Quaternion();
         const double H=Shoe.RotateVector(HeelPoint).Z;
         const double Joint=Shoe.RotateVector(BallJoint).Z;
-        const double Tip=Joint+Forefoot.RotateVector(FVector(7.2,0,-2.35)).Z;
+        // The foremost tread rises onto the toe box. At the end of a
+        // knee drop it is the rounded seam, not the old square corner,
+        // that supports the boot. Keep the flat pivot for normal gait.
+        const float Toe=Smooth((-Pitch-Bend-22.f)/30.f);
+        const double Tip=Joint+Forefoot.RotateVector(FVector(7.2-1.16*Toe,0,-2.35+.94*Toe)).Z;
         const double Pad=Joint+Forefoot.RotateVector(FVector(0,0,-2.35)).Z;
         return .02-FMath::Min3(H,Pad,Tip);
     }

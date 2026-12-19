@@ -149,6 +149,25 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
     const bool Reset=bInitialPose||Distance>65||FMath::Abs(Delta.Z)>43;
     bInitialPose=false;
     const bool Regular=bGround&&!Transit.IsBusy()&&!Crawl&&P.Prone<.5f;
+    // The capsule contacts the slope off-centre. Use its actual support
+    // plane, not the capsule bottom, as the origin of both tread pivots.
+    const bool Gliding=Transit.Kind==ERidgeAction::Slide;
+    const auto* Movement=GetCharacterMovement();
+    FFindFloorResult ProxyFloor;
+    const bool Probe=Gliding&&GetLocalRole()==ROLE_SimulatedProxy;
+    if(Probe)Movement->FindFloor(GetActorLocation(),ProxyFloor,false);
+    const auto& FloorInfo=Probe?ProxyFloor:Movement->CurrentFloor;
+    const auto& Hit=FloorInfo.HitResult;
+    // A custom slide is outside walking mode. The authority has already
+    // swept this exact patch, while a simulated observer samples its own.
+    const FPlane Surface=Gliding&&!Probe?KneeSurface:
+        (bGround||Probe)&&FloorInfo.IsWalkableFloor()?FPlane(Hit.ImpactPoint,Hit.ImpactNormal):
+            FPlane(Base,FVector::UpVector);
+    const bool Graded=Surface.Z>.68&&Surface.Z<.99999;
+    const FVector Normal=Graded?Facing.UnrotateVector(Surface.GetNormal()).GetSafeNormal():FVector::UpVector;
+    const double Plane=Graded?-Surface.PlaneDot(Base):0.;
+    P.TreadTilt=Graded?FQuat::FindBetweenNormals(FVector::UpVector,Normal):FQuat::Identity;
+    P.TreadZero=FMath::Clamp(Plane/Normal.Z,-8.,8.);
     FVector Targets[2];
     float Needs[2]{};
     bool InStep=false;
@@ -160,7 +179,8 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
         // Keep the support boot underneath the knee through a stance change.
         // The crouched rest offset alone must not trigger another shuffle.
         Targets[I]=Base+Facing.RotateVector(FVector(Side*Low*4+7.5f*Open,Side*(12.4f+1.1f*Low+62*Open),AnkleHeight));
-        if(Reset||!Regular)
+        if(Gliding){C.World=Targets[I];C.Heading=Yaw;}
+        else if(Reset||!Regular)
         {
             C=FFootContact{};
             C.World=Targets[I];C.Heading=Yaw;
@@ -285,19 +305,26 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
                 Local=Facing.UnrotateVector(Targets[I]-Base);
                 C.World=Targets[I];C.Heading=Yaw;
             }
-            if(Strike||FMath::Abs(Delta.Z)>.5f)
+            if(Strike||(!Graded&&FMath::Abs(Delta.Z)>.5f))
             {
                 FHitResult Floor;
                 if(GetWorld()->LineTraceSingleByChannel(Floor,C.World+FVector(0,0,14),C.World-FVector(0,0,28),
                     ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(SilverStep),false,this))&&Floor.ImpactNormal.Z>.68f)
                 {
                     if(Strike)Footfall(Shuffle,Floor.ImpactPoint,Floor.GetActor());
-                    if(FMath::Abs(Delta.Z)>.5f)
+                    if(!Graded&&FMath::Abs(Delta.Z)>.5f)
                     {
                         C.World.Z=Floor.ImpactPoint.Z+AnkleHeight;
                         Local.Z=C.World.Z-Base.Z;
                     }
                 }
+            }
+            if(Graded)
+            {
+                // Swing and shuffle are authored in flat space. Never add
+                // the ramp height again when lifting a planted foot.
+                C.World.Z=Base.Z+AnkleHeight;
+                Local.Z=AnkleHeight;
             }
         }
         P.Ankle[I]=Local;
@@ -318,5 +345,33 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
         }
         if(bGround&&!Transit.IsBusy())
             RidgeGait::FlexCrouch(P,I,Low*(1.f-Soft(P.Prone/.32f))*(1.f-P.Slide)*(1.f-P.Seat));
+        if(Graded)
+        {
+            const FVector Pivot(Local.X,Local.Y,0.);
+            const double Rise=(Plane-FVector::DotProduct(Pivot,Normal))/Normal.Z;
+            P.Ankle[I]=Pivot+FVector(0.,0.,FMath::Clamp(Rise,-35.,35.))+
+                P.TreadTilt.RotateVector(P.Ankle[I]-Pivot);
+        }
+        if(P.Slide>0.f)
+        {
+            // Leading sole brakes flat. The other knee sinks onto its pad
+            // with the trailing toe bent, not driven through the slab.
+            if(Gliding)
+            {
+                P.Ankle[I]=C.Release;P.FootYaw[I]=C.FromYaw;
+                P.FootPitch[I]=C.FromPitch;P.BallPitch[I]=C.FromBend;
+            }
+            const bool Lead=P.LeadBoot==I;
+            const float Blend=Soft(P.Slide);
+            const float Toe=FMath::Lerp(P.FootPitch[I],Lead?0.f:-86.f,Blend);
+            const float Bend=FMath::Lerp(P.BallPitch[I],Lead?0.f:29.f,Blend);
+            const FVector Placed=P.OnTread(FVector(Lead?36.:-39.,Side*(Lead?14.:17.),RidgeGait::Clearance(Toe,Bend)));
+            P.FootYaw[I]*=1.f-Blend;
+            auto& A=P.Ankle[I];
+            A=FMath::Lerp(A,Placed,Blend);
+            const double Lift=RidgeGait::Clearance(Toe,Bend)-(FVector::DotProduct(A,Normal)-Plane);
+            if(Lift>0.)A+=Normal*Lift;
+            P.FootPitch[I]=Toe; P.BallPitch[I]=Bend;
+        }
     }
 }

@@ -176,6 +176,8 @@ public:
     float LastRequest=-1.f;
     float LastUse=-1.f;
     float LastBurst=-10.f,KneeSpeed=0.f;
+    FPlane KneeSurface=FPlane(FVector::ZeroVector,FVector::UpVector);
+    FRotator KneeEntry=FRotator::ZeroRotator;
     float LastLaneReset=-1.f;
     float LastLand=-1.f;
     float LastJump=-1.f;

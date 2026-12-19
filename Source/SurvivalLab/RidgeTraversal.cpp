@@ -496,6 +496,25 @@ void ARidgeCharacter::OnRep_Transit()
     if(Transit.IsBusy())
     {
         KneeSpeed=Transit.EntrySpeed;
+        if(Transit.Kind==ERidgeAction::Slide)
+        {
+            // Carry the last running pose into the kneel. Re-centring the
+            // two feet here used to collapse a full stride in one frame.
+            Pose.LeadBoot=Pose.Ankle[1].X>Pose.Ankle[0].X?1:0;
+            KneeEntry=Pose.LinkRotation;
+            for(int I=0;I<2;++I)
+            {
+                auto& Boot=Contact[I];
+                Boot=FFootContact{};
+                Boot.Release=Pose.Ankle[I];
+                Boot.FromYaw=Pose.FootYaw[I];
+                Boot.FromPitch=Pose.FootPitch[I];
+                Boot.FromBend=Pose.BallPitch[I];
+            }
+            const auto& Start=GetCharacterMovement()->CurrentFloor;
+            KneeSurface=Start.IsWalkableFloor()?FPlane(Start.HitResult.ImpactPoint,Start.HitResult.ImpactNormal):
+                FPlane(FootPoint(),FVector::UpVector);
+        }
         bConsumedSpace=true;bBraceSound=false;Reach=0;Lean=0;
         StopJumping();
         GetCharacterMovement()->StopMovementImmediately();
@@ -543,6 +562,7 @@ void ARidgeCharacter::AdvanceTransit(float Dt)
             // Only gravity along the direction of travel counts. Traversing
             // a hillside across the contour is still a short knee stop.
             const auto N=Floor.HitResult.ImpactNormal;
+            KneeSurface=FPlane(Floor.HitResult.ImpactPoint,N);
             const float Down=FMath::Clamp(float(N|Along),-.72f,.72f);
             const float Glide=FMath::SmoothStep(.105f,.225f,Down);
             const float Resist=FMath::Lerp(1040.f,82.f,Glide);
