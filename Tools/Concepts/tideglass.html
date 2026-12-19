@@ -19,7 +19,7 @@ h1 span{display:inline-block;vertical-align:middle;margin-left:.9em;color:#cbd2c
 strong{letter-spacing:.14em;font-size:13px;color:var(--warm);font-weight:600}
 b{font-weight:500;letter-spacing:.17em;font-size:12px;color:#c8d3cf}
 i{display:inline-block;width:5px;height:12px;margin:0 18px 0 2px;vertical-align:-1px;background:var(--warm);transform:skew(-23deg);box-shadow:7px 0 var(--warm),14px 0 var(--warm)}
-footer{bottom:5%;align-items:center}
+footer{bottom:5%;align-items:center;left:round(nearest,4.5%,1px);right:round(nearest,4.5%,1px)}
 nav{display:flex;gap:5px;pointer-events:auto}
 button{color:#d4dcd7;background:#11181ba0;border:1px solid var(--edge);border-radius:3px;padding:10px 22px;cursor:pointer;font:inherit;letter-spacing:.08em}
 button:hover{background:#404a4b}
@@ -27,10 +27,25 @@ button[aria-pressed=true]{color:#272c2b;background:var(--warm);border-color:var(
 button:focus-visible{outline:2px solid #f4dbba;outline-offset:3px}
 p{margin:0;font-size:13px;color:#c6cbc9;letter-spacing:.045em}
 #status{position:absolute;inset:47% 0 auto;text-align:center;pointer-events:none}
-@media(max-width:775px){
+#trial:not([hidden]){display:flex;align-items:center;gap:12px;pointer-events:auto}
+#trial button{font-size:13px;padding:10px 14px;border-color:#c7ad7f78;color:var(--warm)}
+#trial button[aria-pressed=true]{color:#171d1a}
+button[data-view=trial]{border-color:#c7ad7f78}
+@media(min-width:871px) and (min-height:461px){
+ nav button{box-sizing:border-box;width:76px;padding-inline:0;letter-spacing:1px}
+ nav button[data-view=other]{width:92px}
+}
+body.testing nav button:not([aria-pressed=true]):not(:hover){background:#151c1ee6}
+@media(max-width:609px){body.testing #trial p{color:#faf8f1;text-shadow:0 1px 2px #131813,0 0 5px #131813}}
+body.testing header b{color:#f1c58f}
+@media(min-height:461px){body.testing h1 span{display:block;margin:.5em 0 0;font-size:12px}}
+body.testing header,body.testing footer{text-shadow:0 1px 5px #000}
+body.testing button{text-shadow:none}
+@media(max-width:870px){
  footer{flex-direction:column-reverse;gap:17px}
  nav{width:100%;justify-content:center}
- button{padding:9px 8px;min-width:21%}
+ nav button{padding:9px 3px;min-width:18%;font-size:13px}
+ #trial button{padding:7px 10px}
  b{font-size:11px}
  p{font-size:12px}
  h1 span{display:block;margin:.6em 0 0;font-size:12px}
@@ -40,12 +55,22 @@ p{margin:0;font-size:13px;color:#c6cbc9;letter-spacing:.045em}
  h1{font-size:22px}h1 span, p{display:none}
  button{padding:6px 12px;font-size:13px;min-width:0}
 }
+@media(max-height:525px) and (min-width:610px){
+ footer{flex-direction:row;gap:5px}
+ nav{width:auto}
+ #trial p{display:none}
+ nav button{min-width:52px}
+}
+@media(max-width:360px){
+ header b{max-width:100px;text-align:right}
+ #trial p{font-size:11px}
+}
 </style>
 <main>
 <canvas id="stage" tabindex="0" aria-label="照潮三维外观，拖动旋转，滚轮缩放，双击或 Home 复位"></canvas>
 <header>
 <div><strong><i></i> 雾线撤离　/　原型档案</strong><h1>照潮<span>TIDEGLASS</span></h1></div>
-<b>B17　·　外观预览</b>
+<b id="caption">B17　·　外观预览</b>
 </header>
 <p id="status" role="status">载入模型中</p>
 <footer>
@@ -54,8 +79,13 @@ p{margin:0;font-size:13px;color:#c6cbc9;letter-spacing:.045em}
 <button data-view="port" aria-pressed="false">侧面</button>
 <button data-view="other" aria-pressed="false">另一侧</button>
 <button data-view="bridge" aria-pressed="false">镜窗</button>
+<button data-view="trial" aria-pressed="false" aria-label="试镜，拖动视野让浮标进入中心">试镜</button>
 </nav>
 <p id="hint">拖动旋转　·　滚轮缩放　·　双击复位</p>
+<div id="trial" hidden>
+<p id="reading" role="status">拖动浮标到镜窗中央</p>
+<button id="shutter" aria-pressed="false" title="V 键模拟遮挡">模拟遮挡</button>
+</div>
 </footer>
 </main>
 <script>/*VENDOR*/</script>
@@ -64,6 +94,7 @@ p{margin:0;font-size:13px;color:#c6cbc9;letter-spacing:.045em}
 const records=/*GEOMETRY*/[];
 const screen3=document.getElementById('stage'), statusBar=document.getElementById('status');
 const buttons=[...document.querySelectorAll('[data-view]')];
+/*TRIAL*/
 async function launch(){
     const T=window.THREE;
     if(!records.length || !T)throw new Error("Incomplete page");
@@ -139,6 +170,15 @@ async function launch(){
         prop.add(obj);
     }
     scene.add(prop);
+    const hint=document.getElementById('hint'), caption=document.getElementById('caption');
+    const panel=document.getElementById('trial'), shutter=document.getElementById('shutter');
+    let trial=null,testing=false;
+    const trialPose=()=>{
+        const a=Math.max(.1,camera.aspect);
+        const short=screen3.clientHeight<530;
+        const distance=Math.max(short?3.35:3.13,(short?2.92:2.65)/a);
+        return [-Math.PI/2,0,0,-.96,0,1.19,distance/Math.max(1,1.78/a)];
+    };
     const viewpoints={
         hero:[.49,.22,-.14,.5,0,-.03,16.65],
         port:[0,.03,0,.10,0,-.2,17.0],
@@ -170,6 +210,11 @@ async function launch(){
         camera.up.set(0,0,1);
         camera.lookAt(x,y,z);
         camera.rotateZ(bank);
+        if(testing&&trial){
+            const units=screen3.clientHeight/(2*r*Math.tan(T.MathUtils.degToRad(camera.fov*.5)));
+            trial.windowSize(.688*units,.57*units);
+            if(trial.draw(!moving))invalidate();
+        }
         renderer.render(scene,camera);
         if(moving)invalidate();
     }
@@ -179,7 +224,10 @@ async function launch(){
         camera.aspect=w/Math.max(1,h);
         camera.updateProjectionMatrix();
         renderer.setSize(w,h,false);
-        if(buttons[0].getAttribute('aria-pressed')==='true'){
+        if(testing){
+            target=trialPose();
+            pose=[...target];
+        }else if(buttons[0].getAttribute('aria-pressed')==='true'){
             target=heroPose();
             if(!raf)pose=[...target];
         }
@@ -187,23 +235,36 @@ async function launch(){
     }
     function select(id){
         buttons.forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===id?'true':'false'));
+        const enter=id==='trial';
+        if(enter!==testing||enter){
+            if(enter&&!trial)trial=makeTrial(T,renderer,prop,invalidate);
+            testing=enter;
+            document.body.classList.toggle('testing',testing);
+            hint.hidden=testing;panel.hidden=!testing;
+            caption.textContent=testing?'B17　·　浮标试镜':'B17　·　外观预览';
+            if(trial)trial.show(testing);
+        }
         if(!id)return;
-        target=id==='hero'?heroPose():[...viewpoints[id]];
+        target=testing?trialPose():id==='hero'?heroPose():[...viewpoints[id]];
         pose[0]-=Math.round((pose[0]-target[0])/(2*Math.PI))*2*Math.PI;
         invalidate();
     }
     function orbit(dx,dy){
+        if(testing){trial.move(dx,dy);return}
         select(null);
         target[0]-=dx*.009;
         target[1]=T.MathUtils.clamp(target[1]+dy*.009,-1.52,1.52);
         invalidate();
     }
     function zoom(factor){
+        if(testing)return;
         select(null);
         target[6]=T.MathUtils.clamp(target[6]*factor,4.9,34);
         invalidate();
     }
     buttons.forEach(b=>b.addEventListener('click',()=>select(b.dataset.view)));
+    shutter.onclick=()=>{if(testing)trial.occlude()};
+    document.addEventListener('visibilitychange',()=>{if(testing)trial.resetTime()});
     const cursors=new Map();
     const span=()=>{
         const [a,b]=[...cursors.values()];
@@ -231,7 +292,11 @@ async function launch(){
     },{passive:false});
     window.addEventListener('keydown',e=>{
         if(e.metaKey||e.ctrlKey||e.altKey)return;
-        if(e.key==='Home')select('hero');
+        if(testing&&e.code==='KeyV'){if(!e.repeat)trial.occlude()}
+        else if(e.key==='Home'||(testing&&e.key==='Escape'))select('hero');
+        else if(testing&&e.key.startsWith('Arrow')){
+            trial.nudge(e.key);
+        }
         else if(e.key==='ArrowRight'||e.key==='ArrowLeft')orbit(e.key==='ArrowRight'?20:-20,0);
         else if(e.key==='ArrowUp'||e.key==='ArrowDown')orbit(0,e.key==='ArrowUp'?-14:14);
         else if(['+','=','-'].includes(e.key))zoom(e.key==='-'?1.16:.86);

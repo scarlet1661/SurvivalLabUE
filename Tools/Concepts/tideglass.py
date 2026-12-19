@@ -396,6 +396,7 @@ elif view=='review':
                        base64.b64encode(zlib.compress(buf, 9)).decode('ascii')])
     vendor=ROOT/'Tools/Trail/vendor'
     doc=Path(__file__).with_name('tideglass.html').read_text(encoding='utf-8')
+    doc=doc.replace('/*TRIAL*/',Path(__file__).with_name('tideglass_trial.js').read_text(encoding='utf-8'))
     doc=doc.replace('/*VENDOR*/', '/*'+(vendor/'LICENSE').read_text(encoding='utf-8')+'*/\n'+
                     (vendor/'three.min.js').read_text(encoding='utf-8'))
     doc=doc.replace('/*GEOMETRY*/[]',json.dumps(groups,separators=(',',':')))
