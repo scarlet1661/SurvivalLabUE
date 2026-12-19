@@ -23,7 +23,9 @@ def category(ob):return int(ob.users_collection[0].name[:2])
 # Rebuild the fitted headset and its matching inventory meshes in one pass.
 base_only='--base-only' in args
 head_fit='--head-fit' in args
-if base_only and head_fit:raise ValueError("Choose --base-only or --head-fit")
+if sum(flag in args for flag in ('--base-only','--head-fit','--web-fit','--pack-fit'))>1:
+    raise ValueError('Select one wardrobe export')
+web_layers=('PatrolVest','Rig') if '--web-fit' in args else ('RoadPack',) if '--pack-fit' in args else ()
 trail_head.make()
 head_parts=len(objects)
 trail_jacket.make(field_grip)
@@ -39,6 +41,7 @@ for tier in range(1,1 if base_only else 4):
     for key,fn in [('RoadPack',layers.knapsack),('PatrolVest',make_vest),('Rig',layers.organizer),
                    ('Helmet',layers.helmets),('EarSet',layers.comms),('Mask',layers.filters),('Vault',layers.strongbox)]:
         if head_fit and key!='EarSet':continue
+        if web_layers and key not in web_layers:continue
         items=batch(fn,tier)
         layers_by_name[key+str(tier)]=items
         if key in ('RoadPack','PatrolVest','Rig','Helmet'):
@@ -164,9 +167,13 @@ assert near['vertices']>near['lods'][0]>near['lods'][1]>0
 if head_fit:
     assert [r['name'] for r in records]==['PatrolBase','EarSet1','EarSet2','EarSet3']
     assert len({r['vertices'] for r in records[1:]})==3
+elif web_layers:
+    assert [r['name'] for r in records]==['PatrolBase']+[k+str(t) for t in (1,2,3) for k in web_layers]
+    n=len(web_layers)
+    assert all(len({r['vertices'] for r in records[1+i::n]})==3 for i in range(n))
 else:
     assert len(records)==(1 if base_only else 22)
-for slot in range(0 if base_only or head_fit else 7):
+for slot in range(0 if base_only or head_fit or web_layers else 7):
     assert len({r['vertices'] for r in records[1+slot::7]})==3
 for group in list(sc.collection.children):group.hide_viewport=group.hide_render
 bpy.ops.outliner.orphans_purge(do_recursive=True)

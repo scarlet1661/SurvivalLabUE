@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import json
 from math import cos, sin, pi
+from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from field_mesh import dst, box, chamfer, pipe, beam, face, dye, export, files, planes
@@ -77,16 +78,75 @@ def pack(width,height,thick,shade):
             box((0,0,side*(height*.5+.12*n)),(.13,width-.21*n,.115),dye(shade,.85 if n%2 else 1.17),cloth)
 
 
+def ply_rows(path, across, width, thick):
+    """Corner rings of a thin fabric ply along the points of path; across gives the cloth's width direction there."""
+    C = [Vector(p) for p in path]; n = len(C); rows = []
+    for i, c in enumerate(C):
+        tng = (C[min(i + 1, n - 1)] - C[max(i - 1, 0)]).normalized()
+        w = Vector(across[i]); w = (w - tng * tng.dot(w)).normalized(); nrm = tng.cross(w)
+        rows.append([c - w * width * .5 + nrm * thick * .5, c + w * width * .5 + nrm * thick * .5,
+                     c + w * width * .5 - nrm * thick * .5, c - w * width * .5 - nrm * thick * .5])
+    return C, rows
+
+
+def ply(C, rows, colours):
+    """Emit the ply: four sides per segment and both ends, each face wound outward."""
+    for i in range(len(C) - 1):
+        a, b, mid = rows[i], rows[i + 1], (C[i] + C[i + 1]) * .5
+        for k in range(4):
+            q = (a[k], b[k], b[(k + 1) % 4], a[(k + 1) % 4])
+            _quad(q, (q[0] + q[1] + q[2] + q[3]) * .25 - mid, colours[i], cloth)
+    _quad(rows[0], C[0] - C[1], colours[0], cloth)
+    _quad(rows[-1], C[-1] - C[-2], colours[-1], cloth)
+
+
+def _quad(p, out, col, mat):
+    p = list(p)
+    if (p[1] - p[0]).cross(p[2] - p[0]).dot(out) < 0: p.reverse()
+    face(p, col, mat)
+
+
+def arc_slab(r0, r1, y0, y1, z0, z1, c, mat, r=3.42, seg=.3):
+    """A curved slab round the Z axis, centred on -X: radii r0..r1, the label's own y0..y1 measured along radius r."""
+    n = max(1, int(round((y1 - y0) / seg))); A = [pi - (y0 + (y1 - y0) * i / n) / r for i in range(n + 1)]
+    P = lambda rr, a, z: Vector((rr * cos(a), rr * sin(a), z))
+    for i in range(n):
+        a, b, m = A[i], A[i + 1], (A[i] + A[i + 1]) * .5; rad = Vector((cos(m), sin(m), 0))
+        _quad([P(r1, a, z0), P(r1, b, z0), P(r1, b, z1), P(r1, a, z1)], rad, c, mat)
+        _quad([P(r0, a, z0), P(r0, b, z0), P(r0, b, z1), P(r0, a, z1)], -rad, dye(c, .7), mat)
+        for z, s in ((z0, -1), (z1, 1)):
+            _quad([P(r0, a, z), P(r1, a, z), P(r1, b, z), P(r0, b, z)], Vector((0, 0, s)), dye(c, .86), mat)
+    for a, s in ((A[0], 1), (A[-1], -1)):
+        _quad([P(r0, a, z0), P(r1, a, z0), P(r1, a, z1), P(r0, a, z1)], Vector((-sin(a), cos(a), 0)) * s, dye(c, .8), mat)
+
+
+def label_wrap(r, z, w, h, base, code=0):
+    """label() bent round a roll on the Z axis, centred on -X: the same tag, bars and code, lying on the cloth."""
+    shade = ink if base in (ivory, flax, foil, nickel) else ivory
+    def part(dx, y, zz, t, wide, tall, c, m='Enamel'):
+        arc_slab(r + dx - t * .5, r + dx + t * .5, y - wide * .5, y + wide * .5, zz - tall * .5, zz + tall * .5, c, m, r)
+    part(0, 0, z, .11, w, h, base, cloth)
+    for i in range(2):
+        part(.072, w * .127, z + h * (.23 - .20 * i), .044, w * (.48 - .13 * i), h * .087, shade)
+    for i in range(6):
+        part(.073, (.04 + .062 * i) * w, z - h * .265, .044, w * (.036 if (5 * i + code) % 3 else .015), h * .18, shade)
+    for i in range(code + 1):
+        part(.077, -w * .274, z + (.24 - .16 * i) * h, .04, w * .2, .092 * h, shade)
+
 # 01 Folded splint. Ribbed composite strips, padded sides, two retention straps.
 for y in (-3.21,-2.14,-1.07,0,1.07,2.14,3.21):
     chamfer((y*y*.047,y,0),(3.36,1.05,18.2-.17*y*y),strap,cloth,.36)
     chamfer((y*y*.047-1.67,y,.02),(.21,.6,17.46-.17*y*y),steel,metal,.095)
 for z in (-5.8,5.8):
-    chamfer((.20,0,z),(4.49,8.42,2.06),ink,cloth,.71)
-    stitch(-2.06,0,z+.64,7.1,flax)
+    # A webbing band over a darker foam pad, so both edges of each strap show two layers; outer width,
+    # depth and height unchanged. The stitch rows lay on the bevel 0.1 to 0.14 cm in the air; now two rows on the flat.
+    chamfer((.20,0,z),(4.49,8.42,1.62),ink,cloth,.42)
+    chamfer((.20,0,z),(4.17,8.1,2.06),soot,cloth,.71)
+    for e in (-1,1):
+        stitch(-2.06,0,z+e*.3,7.1,flax)
     chamfer((-2.27,1.55,z),(.68,2.48,2.21),nickel,metal,.21)
     box((-2.59,1.55,z),(.18,1.23,1.57),soot)
-    box((-2.68,1.68,z),(.21,.32,1.87),flax)
+    box((-2.68,1.68,z),(.21,.32,1.87),flax,cloth)
 label(-1.89,.0,.12,4.9,3.65,ivory,1)
 export('SM_SplintRoll')
 
@@ -97,18 +157,39 @@ for j in range(21):
 for j in range(6):
     pipe((0,0,3.702+j*.028),(0,0,3.735+j*.028),3.3-.52*j,flax if j%2 else ivory,cloth,30)
 pipe((0,0,3.86),(0,0,3.91),.59,ink,cloth,24)
-pipe((0,0,-1.82),(0,0,1.84),3.43,strap,cloth,32)
-label(-3.42,0,.03,3.61,2.49,flax)
-beam((-2.31,-2.48,.1),(-2.48,-5.05,-1.28),1.83,.26,ivory,cloth)
-beam((-2.48,-5.05,-1.28),(-1.59,-5.89,-2.23),1.82,.24,flax,cloth)
+# The wrapper band gets bound edges at the old radius, the tag lies on the band instead of standing off
+# it by up to 0.5 cm at its sides, and the loose end is one thin ply peeling off the roll. Its tip keeps the old corner,
+# so the bounds (and with them the hand position and the capture framing) stay the same.
+pipe((0,0,-1.80),(0,0,1.82),3.415,strap,cloth,32)
+for a,b in ((-1.82,-1.68),(1.70,1.84)):
+    pipe((0,0,a),(0,0,b),3.43,dye(strap,1.16),cloth,32)
+label_wrap(3.42,.03,3.61,2.49,flax)
+def _tail():
+    P0,P1,P2=Vector((-2.31,-2.48,.1)),Vector((-2.48,-5.05,-1.28)),Vector((-1.59,-5.89,-2.23))
+    def frame(a,b):
+        h=b-a;v=Vector((0,0,1)).cross(h).normalized();return v.cross(h).normalized(),v
+    f1,_=frame(P0,P1);f2,v2=frame(P1,P2)
+    corner=P2-f2*.91-v2*.12                           # the old loose end's outermost corner (lowest y)
+    B=[P0,P0+Vector((.732,-.682,0))*1.2+Vector((0,0,-.4)),Vector((-2.2,-5.2,-1.4)),P2-v2*.07]
+    n=13;path=[];across=[]
+    for i in range(n):
+        t=i/(n-1);u=1-t
+        path.append(B[0]*u*u*u+B[1]*3*u*u*t+B[2]*3*u*t*t+B[3]*t*t*t);across.append((f1*u+f2*t).normalized())
+    C,rows=ply_rows(path,across,1.82,.1)
+    for k in range(6):                                # move only the tip region until the lowest corner is the old one
+        shift=corner.y-min(p.y for r in rows for p in r)
+        path=[p+Vector((0,shift*(i/(n-1))**3,0)) for i,p in enumerate(path)]
+        C,rows=ply_rows(path,across,1.82,.1)
+    ply(C,rows,[ivory if i<6 else flax for i in range(n-1)])
+_tail()
 export('SM_Gauze')
 
 # 03 Compression wrap in a square tear-open sleeve. Woven pull loop.
 pack(11.4,10.7,3.9,'4d524c')
 chamfer((-2.03,0,0),(.4,8.7,6.4),ink,cloth,.12)
 for i in (-1,1):
-    beam((-2.34,i*3.6,2.41),(-2.34,i*2.04,1.32),.64,.15,ivory)
-    beam((-2.34,i*3.6,.23),(-2.34,i*2.04,1.32),.64,.15,ivory)
+    beam((-2.34,i*3.6,2.41),(-2.34,i*2.04,1.32),.64,.15,ivory,cloth)
+    beam((-2.34,i*3.6,.23),(-2.34,i*2.04,1.32),.64,.15,ivory,cloth)
 label(-2.29,0,-1.37,6.92,1.8,flax,2)
 for j in (-.89,.89):
     beam((0,j,5.41),(-.4,j,7.12),.65,.54,flax,cloth)

@@ -261,6 +261,7 @@ void ARidgeCharacter::Dress(int32 Code,bool Preview)
     bFitting=Preview&&!Training;
     bPreviewPrimary=bFitting&&Tier(FogStore::Primary)!=0;
     bWearingPack=Tier(FogStore::Pack)!=0;
+    Pose.PackTier=FMath::Abs(Tier(FogStore::Pack));
     bWearingRig=Tier(FogStore::Vest)>0||Tier(FogStore::Rig)>0;
     StandTwist=0;StandYaw=GetActorRotation().Yaw;
     if(!Training)BindFieldProp();
@@ -331,6 +332,7 @@ void ARidgeCharacter::TickFitting()
     if(auto* V=GetGameInstance()->GetSubsystem<UFogVoyage>();V&&V->DeskPack.Goal)
         V->DeskPack.HandPose(Show,V->DeskElapsed,V->Selected.Rank[FogStore::Rig],bPreviewPrimary);
     Show.bRig=bWearingRig;
+    Show.PackTier=Pose.PackTier;
     Show.bFrontGrip=bFrontGrip;
     // Low ready, unless the desk has the hands busy.
     Show.Ready=bPreviewPrimary?1.f-FMath::Max3(Show.Sling,Show.PressHold,Show.PressHand):0.f;

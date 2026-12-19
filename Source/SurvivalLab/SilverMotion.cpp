@@ -363,13 +363,23 @@ namespace
                 const float Nod=FMath::Clamp(P.ImpactLoad.Offset.Y,-2.,10.)*Flinch;
                 World[Head].SetRotation((Turn(.72*Reaction.X-Nod,.6*Reaction.Y,.6*Reaction.Z)*World[Head].GetRotation()).GetNormalized());
             }
-            Carry(Id(TEXT("Pack")),Turn(2.2f*Flutter,1.4f*S*Run));
+            const FQuat Torso=World[Chest].GetRotation()*Rest[Chest].GetRotation().Inverse();
+            const int PackBone=Id(TEXT("Pack"));
+            Carry(PackBone,Turn(2.2f*Flutter,1.4f*S*Run));
+            if(bFieldKit&&P.bPack&&PackBone>=0)
+            {
+                // Gravity settles the load toward the waist when prone.
+                // In a high crouched sight picture the helmet skirt also
+                // needs clearance at the nape as the shoulders roll forward.
+                const double Tip=Crouch*FMath::SmoothStep(4.f,37.f,P.WorkPitch);
+                const double Drop=(P.PackTier==1?6.:8.6)*Low+4.6*Tip;
+                World[PackBone].AddToTranslation(Torso.RotateVector(FVector(-Low-1.4*Tip,0.,-Drop)));
+            }
             Carry(Id(TEXT("Crest")),Turn(-Step*K));
             Carry(Id(TEXT("Tail_01")),Turn(3*Breath+3.4f*Flutter-9*Run-8*Fast-10*P.Airborne-4*Low-.44f*BendUp,5*S*Step+4*P.Lean));
             Carry(Id(TEXT("Tail_02")),Turn(2*Breath+5.7f*Step*FMath::Sin(Cycle*2-1.54f)-10*Crouch-15*P.Airborne-38*Low,6*Step*FMath::Sin(Cycle-.85f)));
             Carry(Id(TEXT("Tail_03")),Turn(3*Breath+7.8f*Step*FMath::Sin(Cycle*2-2.47f)-18*Low,6*Step*FMath::Sin(Cycle-1.42f)+4*P.Lean+P.Impulse*3));
             // Evaluate both clavicles before either wrist chooses a target.
-            const FQuat Torso=World[Chest].GetRotation()*Rest[Chest].GetRotation().Inverse();
             // The field jacket needs room at the armpit. A planted forearm
             // (prone, sliding or climbing) already has its own constraints.
             const float ArmClearance=bFieldKit?(1.f-Up)*(1.f-P.Slide)*(1.f-Low):0.f;
@@ -499,8 +509,10 @@ namespace
                 if(Ahead.Z<-.01)Near=FMath::Min(Near,(Origin.Z-8.)/-Ahead.Z);
                 PressBase=WithinArms(Origin+Ahead*FMath::Max(.42,Near),Wrists[0],Wrists[1]);
             }
-            for(int Side:{-1,1})
+            for(int Order:{-1,1})
             {
+                // Solve the injured arm before positioning the applying hand.
+                const int Side=P.Aid.Blend>0.f&&P.Aid.Side<0.f?-Order:Order;
                 const bool L=Side<0;
                 const int Thigh=Id(L?TEXT("Thigh_L"):TEXT("Thigh_R")),Shin=Id(L?TEXT("Shin_L"):TEXT("Shin_R")),Foot=Id(L?TEXT("Foot_L"):TEXT("Foot_R"));
                 const int Clav=Id(L?TEXT("Clavicle_L"):TEXT("Clavicle_R")),Arm=Id(L?TEXT("Arm_L"):TEXT("Arm_R")),Elbow=Id(L?TEXT("Forearm_L"):TEXT("Forearm_R")),Hand=Id(L?TEXT("Hand_L"):TEXT("Hand_R"));
@@ -946,7 +958,14 @@ namespace
                 if(P.Aid.Blend>0.f)
                 {
                     const auto View=FRotator(FMath::Clamp(P.PackPitch,-49.f,50.f),P.WorkYaw,0).Quaternion();
-                    P.Aid.Solve(Side*P.Aid.Side>0,MountFrame.Eye,View,Breath,Palm,Wrist);
+                    const bool AppliesRemedy=Side*P.Aid.Side>0;
+                    P.Aid.Solve(AppliesRemedy,MountFrame.Eye,View,Breath,Palm,Wrist);
+                    if(AppliesRemedy)
+                    {
+                        const int OtherElbow=Id(L?TEXT("Forearm_R"):TEXT("Forearm_L"));
+                        const int OtherHand=Id(L?TEXT("Hand_R"):TEXT("Hand_L"));
+                        P.Aid.SeatSplint(View,World[OtherElbow].GetLocation(),World[OtherHand].GetLocation(),Palm,Wrist);
+                    }
                 }
                 const auto Flat=Turn(0,0,-Side*81)*Turn(87,Side*4);
                 // Tuck the elbow on the exposed side as the operator slices a corner.
@@ -966,7 +985,13 @@ namespace
                 const float SupportPalm=Ease((P.Prone-.43f)/.43f)*(1.f-Present)*(1.f-Up)*
                     (1.f-Ease(P.Interact+P.TowGrip+P.Guard+P.Emit+P.Reaching()+P.Blade+P.Aid.Blend+P.DeskReach));
                 Wrist=FQuat::Slerp(Wrist,P.TreadTilt*Turn(0,-Side*(9+7*Lift),-Side*82)*Turn(87-5*Lift,Side*4),SupportPalm);
-                const auto PoleHint=FMath::Lerp(FinalPole,NaturalPole*1.8+FVector(-.08,Side*.09,0.),ReachArm);
+                auto PoleHint=FMath::Lerp(FinalPole,NaturalPole*1.8+FVector(-.08,Side*.09,0.),ReachArm);
+                const float ArmOffer=Side*P.Aid.Side<0.f?P.Aid.PresentArm():0.f;
+                if(ArmOffer>0.f)
+                {
+                    const FRotator View(FMath::Clamp(P.PackPitch,-49.f,50.f),P.WorkYaw,0);
+                    PoleHint=FMath::Lerp(PoleHint,View.RotateVector(FVector(.8,Side*1.08,-.52)),ArmOffer);
+                }
                 Pair(Arm,Elbow,Hand,Palm,PoleHint,FQuat::Slerp(Wrist,Flat,Uncurl),Rack*.8f,SupportPalm*(1.f-.57f*Lift));
             }
             if(FMath::Abs(Wall.Align)>.001f)
@@ -976,7 +1001,6 @@ namespace
             }
             if(P.Recline>=0.f)SolveBerth(P,Ref,Rest,World,Id,Pair);
             RidgeArticulation::Solve(P,Ref,Rest,World);
-            const int PackBone=Id(TEXT("Pack"));
             for(FCompactPoseBoneIndex Index:Pose.ForEachBoneIndex())
             {
                 const int I=Bones.MakeMeshPoseIndex(Index).GetInt(),Parent=Ref.GetParentIndex(I);

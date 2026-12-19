@@ -161,6 +161,33 @@ float FRidgeAidPose::Pinch()const
     return Open;
 }
 
+float FRidgeAidPose::PresentArm()const
+{
+    if(Item!=FogStore::CareBrace||!OnArm(Item,Site))return 0.f;
+    return Blend*(Curve(.29f,.52f,Phase)-Curve(.72f,.88f,Phase));
+}
+
+void FRidgeAidPose::SeatSplint(FQuat View,FVector Elbow,FVector Hand,FVector& Palm,FQuat& Wrist)const
+{
+    if(Item!=FogStore::CareBrace||!OnArm(Item,Site))return;
+    const float Press=(Curve(.365f,.555f,Phase)-Curve(.69f,.86f,Phase))*Blend;
+    if(Press<=0.f)return;
+    const FVector Axis=(Hand-Elbow).GetSafeNormal();
+    const FVector Normal=FVector::VectorPlaneProject(View.RotateVector(FVector(-.15,.08*Side,1.)),Axis).GetSafeNormal();
+    if(Normal.IsNearlyZero()||Axis.IsNearlyZero())return;
+    // Set both straps lengthwise on the presented sleeve, leaving the
+    // buckles on the outside. Preserve the grip through the entire turn.
+    // The sleeve narrows near the cuff. Flexing the elbow presents
+    // the raised gathers; extending it brings the flatter side up.
+    const double Reach=View.GetForwardVector().Z;
+    const FQuat Frame=FRotationMatrix::MakeFromZX(Axis-Normal*(.104-.03*Reach),-Normal).ToQuat();
+    FVector Pivot=GripForRemedy(Item).Pivot;
+    Pivot.Y*=Side;
+    const FVector Centre=Elbow+(Hand-Elbow)*.52+Normal*(8.26-.42*Reach);
+    Palm=FMath::Lerp(Palm,Centre+Frame.RotateVector(Pivot+GripToPalm),Press);
+    Wrist=FQuat::Slerp(Wrist,Frame*WristFrame,Press);
+}
+
 void FRidgeAidPose::Solve(bool Holding,FVector Eye,FQuat View,float Breath,FVector& PalmTarget,FQuat& Wrist)const
 {
     const float T=FMath::Max(Phase,0.f),S=Side;
@@ -208,6 +235,7 @@ void FRidgeAidPose::Solve(bool Holding,FVector Eye,FQuat View,float Breath,FVect
         const float Below=Arm?0.f:Site>=B::ThighL?13.f:Site==B::Head?-4.f:7.f;
         const float Tug=Brace?3.f*Press:Wash?1.4f*Roll:Stick?0.f:Roll*5.f*Tight;
         Free=FMath::Lerp(Free,FVector(40.,Arm?S*2.:Toward*9.-S*9.,-17.-Below+.68*Roll),Use);
+        if(Arm&&Brace)Free=FMath::Lerp(Free,FVector(35.,S*8.,-13.5+.68*Roll),Use);
         Other=FRotator(69.f-10.f*Pin,S*(33.f+32.f*Use),S*(51.f+24.f*Use+13.f*Roll));
         const FVector Work(Arm?31.+Tug:31.-4.*Press,Toward*9.+S*(Wash?6.:1.7),
             -10.-Below+(Wash?4.:Brace?-.6:Stick?-1.4:3.2*Pull)-1.5*Press);

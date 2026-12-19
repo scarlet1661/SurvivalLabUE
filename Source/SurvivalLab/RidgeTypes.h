@@ -124,6 +124,8 @@ struct FRidgeAidPose
     FVector FingerPad()const{return FVector(3.36,Side*4.65,-11.7);}
     float Pinch()const;
     void Solve(bool Holding,FVector Eye,FQuat View,float Breath,FVector& Palm,FQuat& Wrist)const;
+    float PresentArm()const;
+    void SeatSplint(FQuat View,FVector Elbow,FVector Hand,FVector& Palm,FQuat& Wrist)const;
 };
 
 USTRUCT(BlueprintType)
@@ -180,6 +182,7 @@ struct FRidgePose
     UPROPERTY(BlueprintReadOnly) float Emit=0;
     UPROPERTY(BlueprintReadOnly) bool bFirst=false;
     UPROPERTY(BlueprintReadOnly) bool bPack=false;
+    uint8 PackTier=0;
     bool bField=false;
     // Local, unreplicated hand target for a single-player station. No camera or root motion.
     FVector DeskPalm=FVector::ZeroVector;

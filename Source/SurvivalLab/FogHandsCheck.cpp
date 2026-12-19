@@ -19,6 +19,36 @@
 
 namespace
 {
+    bool SleeveContact(USkeletalMeshComponent* Body,UStaticMeshComponent* Prop,bool Right,FString& Report)
+    {
+        TArray<FVector3f> Skin;
+        if(!RidgeArticulation::ReadSurface(Body,Skin))return false;
+        const auto& Rest=Body->GetSkeletalMeshAsset()->GetResourceForRendering()->LODRenderData[0].StaticVertexBuffers.PositionVertexBuffer;
+        const auto Local=Body->GetComponentTransform().GetRelativeTransform(Prop->GetComponentTransform());
+        const RidgeTest::FPropShell Shell(Prop);
+        if(Shell.Faces.IsEmpty()||int(Rest.GetNumVertices())!=Skin.Num())return false;
+        const auto& Frame=Prop->GetComponentTransform();
+        const FVector A=Frame.InverseTransformPosition(Body->GetSocketLocation(Right?TEXT("Forearm_R"):TEXT("Forearm_L")));
+        const FVector B=Frame.InverseTransformPosition(Body->GetSocketLocation(Right?TEXT("Hand_R"):TEXT("Hand_L")));
+        double Gap[]={50.,50.},Depth=0.;
+        for(int J=0;J<Skin.Num();++J)
+        {
+            const auto& V=Rest.VertexPosition(J);
+            if(V.Z<94.7f||V.Z>111.5f||(Right?V.Y:-V.Y)<16.f)continue;
+            const FVector X=Local.TransformPosition(FVector(Skin[J]));
+            Depth=FMath::Max(Depth,Shell.Inset(X));
+            if(FMath::Abs(X.Z)<2.)continue;
+            double& D=Gap[X.Z>0.];
+            if(Shell.Bounds.ComputeSquaredDistanceToPoint(X)<D*D)D=Shell.Nearest(Shell.Faces,X,D);
+        }
+        const double Axis=FMath::Abs((A-B).GetSafeNormal().Z);
+        Report=FString::Printf(TEXT("elbow=%s wrist=%s ends=%.3f,%.3f depth=%.3f axis=%.3f"),
+            *A.ToCompactString(),*B.ToCompactString(),Gap[0],Gap[1],Depth,Axis);
+        // Both ends must be seated. The splint remains parallel to the
+        // forearm, allowing the small compression of a gathered sleeve.
+        return Gap[0]<.24&&Gap[1]<.24&&Depth<.45&&Axis>.985&&A.Z< -9.&&B.Z>9.;
+    }
+
     bool AidContactPoints(USkeletalMeshComponent* Body,UStaticMeshComponent* Prop,bool Left,FString& Report)
     {
         TArray<FVector3f> Skin;
@@ -117,15 +147,19 @@ void ARidgeController::HandsBench()
         constexpr int Count=UE_ARRAY_COUNT(Items);
         static_assert(Count==EndCare-FirstCare+2&&Count==UE_ARRAY_COUNT(Sites));
         const int Trial=(Stage-1)/4,Step=(Stage-1)%4;
-        if(Trial>=Count*2-4){EndBench();return;}
+        constexpr int Standard=Count*2-4;
+        if(Trial>=Standard+4){EndBench();return;}
         // Brace and gauze already exercise both arms. Switch shoulders and
         // treat the opposite arm for the injector and the wash bottle.
-        const bool Mirror=Trial>=Count;
-        const int N=Mirror?Trial-Count+2:Trial;
+        const bool Extra=Trial>=Standard;
+        const bool Mirror=Trial>=Count&&!Extra;
+        const int N=Extra?(Trial%2?12:0):Mirror?Trial-Count+2:Trial;
+        const int Pitch=Extra?(Trial<Standard+2?-38:38):0;
         const int Kind=Items[N],Region=Mirror&&N==8?B::ArmL:Mirror&&N==11?B::ArmR:Sites[N];
         auto& Aid=Ch->Pose.Aid;
         if(Step==0)
         {
+            if(Extra)SetControlRotation(FRotator(Pitch,0,0));
             if(Trial==Count)
             {
                 Ch->Pack()->bLeftHand=true;
@@ -166,6 +200,13 @@ void ARidgeController::HandsBench()
                 FString Fit;
                 const bool OK=AidContactPoints(Body,Ch->AidProp,LeftUse,Fit);
                 if(!Check(OK,FString::Printf(TEXT("aid contact trial=%d %s"),Trial,*Fit)))return;
+            }
+            if(Step==2&&Kind==CareBrace)
+            {
+                FString Sleeve;
+                const bool Measured=SleeveContact(Body,Ch->AidProp,LeftUse,Sleeve);
+                if(!Check(FMath::Abs(P.PackPitch-Pitch)<1.,TEXT("presenting the arm in the requested view")))return;
+                if(!Check(Measured,FString::Printf(TEXT("splint seat %d %s"),Trial,*Sleeve)))return;
             }
 #endif
             const bool BottlePart=N==6||N==9,PillPart=N==3||N==7;

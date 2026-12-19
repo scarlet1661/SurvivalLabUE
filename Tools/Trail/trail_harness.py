@@ -115,7 +115,9 @@ def make(separate=False):
     for k in (0,1):
         def sides(u,v):
             p=carrier(k,v,.01)
-            return p+Vector((-3.58*u,(2*k-1)*u*.71,0))
+            # Turn away from the sleeve as the yoke approaches the armpit.
+            taper=smooth(.4,.95,v)
+            return p+Vector((-3.58*u*(1-.35*taper),(2*k-1)*u*(.71+1.1*taper),0))
         patch('Yoke gusset',torso,sides,3,20,'504e3b',reverse=k==0)
         def lips(u,v):
             return carrier(u,k)+Vector((-3.46*v,0,(1-2*k)*.17*v))

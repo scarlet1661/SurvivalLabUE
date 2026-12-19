@@ -6,8 +6,9 @@ import unreal as u
 assert u.SystemLibrary.get_engine_version().startswith('5.9.')
 base=os.getenv('RIDGE_BASE_ONLY')
 head_fit=os.getenv('RIDGE_HEAD_FIT')
-if base and head_fit:raise ValueError('Select one staged wardrobe export')
-staging=Path(base or head_fit) if base or head_fit else Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))/'Import'
+web_fit=os.getenv('RIDGE_WEB_FIT')
+if sum(map(bool,(base,head_fit,web_fit)))>1:raise ValueError('Select one staged wardrobe export')
+staging=Path(base or head_fit or web_fit or (Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))/'Import'))
 root='/Game/Ridge'
 lib=u.EditorAssetLibrary
 tools=u.AssetToolsHelpers.get_asset_tools()
@@ -27,8 +28,13 @@ manifest=staging/'garments.json'
 wardrobe=json.loads(manifest.read_text(encoding='utf-8'))
 items=wardrobe['layers']
 if head_fit:
-    assert [entry['name'] for entry in items]==['PatrolBase','EarSet1','EarSet2','EarSet3']
-    assert wardrobe['meshes']==['SM_EarSet1','SM_EarSet2','SM_EarSet3']
+    names=['EarSet'+str(t) for t in (1,2,3)]
+elif web_fit:
+    layers=('RoadPack',) if len(items)==4 else ('PatrolVest','Rig')
+    names=[k+str(t) for t in (1,2,3) for k in layers]
+if head_fit or web_fit:
+    assert [entry['name'] for entry in items]==['PatrolBase',*names]
+    assert wardrobe['meshes']==['SM_'+n for n in names]
     assert not os.getenv('RIDGE_FIELD_MESH') and not os.getenv('RIDGE_AUDIO_ONLY')
     for key in wardrobe['meshes']+['SK_'+row['name'] for row in items]:
         assert (staging/(key+'.fbx')).stat().st_size>45000,key
@@ -39,7 +45,7 @@ if os.getenv('RIDGE_REIMPORT')=='1' or not lib.does_asset_exist(dest+'/SK_Patrol
     assert len(items[0].get('lods',[]))==2 and all(p.stat().st_size>45000 for p in body_lods), 'Rebuild PatrolBase with patrol06.py first'
     angles=Path(__file__).resolve().parents[1]/'Source/SurvivalLab/RidgeDigitAngles.inl'
     assert (staging/angles.name).read_text(encoding='utf-8')==angles.read_text(encoding='utf-8'), 'Copy the matching hand angles from this patrol06 export'
-for entry in items:
+for entry in items[1:] if web_fit else items:
     name='SK_'+entry['name']
     source=staging/(name+'.fbx')
     assert source.is_file() and source.stat().st_size>45000
@@ -104,9 +110,9 @@ for entry in items:
     u.log('[Ridge] PATROL_LOD '+name+' '+str(sizes)+' sections '+str([sk.get_num_sections(mesh,i) for i in range(3)]))
     assert lib.save_loaded_asset(mesh,False)
 assert u.get_default_object(load('Blueprints/BP_PlayerCharacter').generated_class()).get_editor_property('body_asset')==load('Trail/SK_Trail06')
-if head_fit:
+if head_fit or web_fit:
     # Use the same static mesh import and material binding as the full wardrobe.
     import runpy
     os.environ['RIDGE_SCENE']=str(manifest.resolve())
     runpy.run_path(str(Path(__file__).with_name('import_field.py')))
-u.log('[Ridge] PATROL_IMPORTED base and '+str(len(items)-1)+' wearable meshes')
+u.log('[Ridge] PATROL_IMPORTED '+('' if web_fit else 'base and ')+str(len(items)-1)+' wearable meshes')

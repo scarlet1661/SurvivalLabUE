@@ -78,6 +78,14 @@ def eyes():
             (4.82,side*5.91,161.67),(4.72,side*5.97,163.14)],1.66,'413b33',(-.7,side*.7,0),thick=.38)
 
 def daypack_support(tier):
+    # The rear ends stitch into the moving bag, with the webbing crossing
+    # the shoulder and flank still pressed against the jacket.
+    def yoke(p):
+        return interp('Chest',pack.b,smooth(6.7,15.85,-p.x))
+    def lower(p):
+        share=smooth(8.,15.55,-p.x)
+        if share<.001:return strap(p)
+        return {pack.b:share,**{bone:w*(1.-share) for bone,w in strap(p).items()}}
     section('09 / Backpack harness')
     for s in (-1,1):
         # This support belongs to the pack even when no armour is present.
@@ -85,8 +93,8 @@ def daypack_support(tier):
               (-2.11,s*12.95,145.3),(3.4,s*12.58,144.06),(9.12,s*12.84,139.56),
               (10.55,s*13.31,132.19),(10.57,s*14.,126.1),(8.5,s*15.96,119.6),
               (1.72,s*17.04,115.64),(-8.1,s*16.04,110.87),(-15.55,s*13.16,108.76)]
-        bound_tape('Shoulder pad','Chest',pathfn(path[:7],3),4.33,'535141',(0,1,0),thick=1.37,stitch=-1)
-        bound_tape('Pack return',strap,pathfn(path[5:],3),2.37,'4f4f43',(0,1,.77),thick=.49)
+        bound_tape('Shoulder pad',yoke,pathfn(path[:7],3),4.33,'535141',(0,1,0),thick=1.37,stitch=-1)
+        bound_tape('Pack return',lower,pathfn(path[5:],3),2.37,'4f4f43',(0,1,.77),thick=.49)
         case('Length adjuster','Chest',(10.95,s*13.97,130.35),(1.34,3.2,3.6),coal,.34,shell,(0,-8,13*s))
         case('Buckle bridge','Chest',(11.68,s*14.11,130.35),(.29,2.67,1.7),'7a775f',.11,cloth,(0,-8,13*s))
     if tier==1:
@@ -104,23 +112,25 @@ def daypack_support(tier):
             case('Flank zipper',pack.b,(-27.03,y,124.74),(.87,.89,20.43),'393833',.35,shell)
             case('Puller',pack.b,(-27.63,y,133.81),(1.11,.94,3.76),tin,.37,hardware,(0,12,0))
     else:
-        # High volume: rolled rain fly held by two continuous binding loops.
+        # Lash the bivouac roll across the outside of the storm flap, below
+        # the lid. A crown-mounted roll obstructs the neck in prone sighting.
         b=pack.b
+        cx,cz=-35.46,136.78
         def roll(z,t,pad=0):
             q=5.81+pad+.2*cos(z*1.46+t)+.31*sin(t*7.+z*.27)-.65*gauss((abs(z)-9)/1.47)
-            return Vector((-22.42+q*cos(t),z,145.93-q*sin(t)))
+            return Vector((cx+q*cos(t),z,cz-q*sin(t)))
         tube('Rolled shelter',b,roll,seq(-18.67,18.67,53),40,'7b725a')
         for s in (-1,1):
             p=[roll(18.61*s,t) for t in seq(0,tau,35)]
             cord('Selvedge',b,p,.23,'59523e')
             for r in (1.95,3.67,4.51):
-                cord('Folded end',b,[(-22.42+r*cos(a),18.76*s,145.91+r*sin(a)) for a in seq(0,tau,30)],.135,'534e41')
-            path=[(-28.71,9*s,132.57),(-28.25,9*s,143.67)]
-            path.extend(roll(s*9,t,.45) for t in seq(pi,tau,26))
-            path.append((-14.82,9*s,135.08))
+                cord('Folded end',b,[(cx+r*cos(a),18.76*s,cz+r*sin(a)) for a in seq(0,tau,30)],.135,'534e41')
+            path=[(-22.7,9*s,141.2),(-28.74,9*s,142.2)]
+            path.extend(roll(s*9,t,.45) for t in seq(1.5*pi,.5*pi,26))
+            path.extend([(-30.1,9*s,130.7),(-27.81,9*s,129.)])
             bound_tape('Overload strap',b,path,2.63,'373931',(0,1,0),thick=.39)
-            case('Tie retainer',b,(-28.99,9*s,140.34),(1.31,3.52,4.05),'292c2b',.31,shell)
-            case('Tie web',b,(-29.56,9*s,140.17),(.54,2.49,2.11),'7b7059',.21)
+            case('Tie retainer',b,(cx-5.83,9*s,cz),(1.31,3.52,4.05),'292c2b',.31,shell)
+            case('Tie web',b,(cx-6.4,9*s,cz),(.54,2.49,2.11),'7b7059',.21)
             case('Outer wing',b,(-21.78,s*16.6,113.8),(13.4,6.5,25.87),'646251',2.68,cloth,(-5*s,0,s*4),4)
             case('Fold over flap',b,(-22.65,s*17.24,123.14),(13.09,7.25,7.85),'716a55',1.83,cloth,(-5*s,0,s*4),4)
             for z in (108.,118.):
@@ -139,7 +149,7 @@ def knapsack(tier):
             p.x=-11+(p.x+11)*.82
             p.z=127.+(p.z-127.)*.816
             return p
-        transform(items+[o for o in more if o.vertex_groups.get(pack.b)],pinch)
+        transform(items+[o for o in more if len(o.vertex_groups)==1 and o.vertex_groups.get(pack.b)],pinch)
     return items+more
 
 def armor(tier):
@@ -147,7 +157,8 @@ def armor(tier):
     def rear(u,v):
         y=2*u-1
         a=v*2-1
-        return Vector((-13.64+2.21*y*y+1.12*a*a,y*(14.03-4.11*max(0,a)**2),109.+28.3*v))
+        # Let the shell rise over the shoulder blades. Keep the waist fixed.
+        return Vector((-13.64+2.21*y*y+1.12*a*a-1.5*smooth(.25,.75,a),y*(14.03-4.11*max(0,a)**2),109.+28.3*v))
     patch('Backplate',torso,rear,22,20,'595d50',reverse=True)
     welt('Back piping',torso,rear,web,.221,16)
     for v in (.11,.28,.45,.62,.79):
@@ -199,9 +210,10 @@ def organizer(tier):
     patch('Panel',torso,strip,19,16,'544d3c')
     welt('Panel edge',torso,strip,'423d35',.27,14)
     for s in (-1,1):
-        p=[(13.61,6.8*s,123.55),(13.41,7.88*s,129.58),(12.23,8.77*s,135.64),
-           (9.19,9.68*s,140.97),(4.4,9.38*s,144.48),(-2.54,9.62*s,146.04),(-8.91,9.44*s,143.71),
-           (-12.8,7.15*s,139.13),(-13.88,2.34*s,130.56),(-14.25,-7.73*s,120.87),(-11.85,-13.11*s,114.29)]
+        # Carry the crossing webbing over the shoulder tape and the rear plate.
+        p=[(13.61,6.8*s,123.55),(13.41,7.88*s,129.58),(12.58,9.06*s,135.78),
+           (9.19,9.9*s,141.12),(4.46,9.46*s,144.61),(-2.54,9.62*s,146.64),(-9.,9.51*s,143.84),
+           (-13.06,7.22*s,139.18),(-15.16,2.37*s,130.46),(-14.25,-7.73*s,120.87),(-11.85,-13.11*s,114.29)]
         bound_tape('Cross harness',strap,pathfn(p,2),3.25,'635842',(0,1,0),thick=.55)
         case('Rig keeper','Chest',(13.53,s*7.71,130.4),(1.5,3.4,3.84),black,.44,shell,(0,-9,s*12))
         case('Keeper strap','Chest',(14.16,s*7.85,130.71),(.71,2.39,2.47),'776c56',.22)

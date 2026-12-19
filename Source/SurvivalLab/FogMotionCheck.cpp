@@ -22,9 +22,66 @@
 #if WITH_EDITOR
 #include "Rendering/SkeletalMeshRenderData.h"
 #include "RidgePropShell.h"
+#include "Rendering/SkinWeightVertexBuffer.h"
 
 namespace
 {
+    // The coat-mounted straps should touch the shoulder. Only the rigid
+    // upper pack, including its lifting loop, must clear the helmet.
+    bool Headroom(USkeletalMeshComponent* Hat,USkeletalMeshComponent* PackLayer,FString& Result)
+    {
+        TArray<FVector3f> Lid,Bag;
+        if(!RidgeArticulation::ReadSurface(Hat,Lid)||!RidgeArticulation::ReadSurface(PackLayer,Bag))return false;
+        if(!PackLayer->LeaderPoseComponent.IsValid()||Hat->LeaderPoseComponent!=PackLayer->LeaderPoseComponent)return false;
+        const auto& Data=PackLayer->GetSkeletalMeshAsset()->GetResourceForRendering()->LODRenderData[0];
+        const auto* Weights=PackLayer->GetSkinWeightBuffer(0);
+        if(!Weights)return false;
+        TArray<FVector3f> Upper;
+        const auto& Ref=PackLayer->GetSkeletalMeshAsset()->GetRefSkeleton();
+        const int PackId=Ref.FindBoneIndex(TEXT("Pack"));
+        const auto& Rest=Data.StaticVertexBuffers.PositionVertexBuffer;
+        for(const auto& Section:Data.RenderSections)
+        {
+            const int Key=Section.BoneMap.IndexOfByKey(PackId);
+            if(Key==INDEX_NONE)continue;
+            for(uint32 K=Section.BaseVertexIndex;K<Section.BaseVertexIndex+Section.NumVertices;++K)
+            {
+                const FVector3f R=Rest.VertexPosition(K);
+                if(R.Z<119.f||R.X> -9.f)continue;
+                if(Weights->GetBoneIndex(K,0)!=Key||Weights->GetBoneWeight(K,0)==0)continue;
+                Upper.Add(Bag[K]);
+            }
+        }
+        if(Upper.Num()<80||Lid.Num()<80)return false;
+        // Use the deformed vertices on the same component-space axes.
+        // A narrow gap can disappear in a side projection when leaning.
+        float Gap=-1.e6f;
+        FVector3f N=FVector3f::UpVector;
+        auto Try=[&](FVector3f Axis)
+        {
+            Axis.Normalize();
+            float Lo=1.e6f,Hi=-1.e6f;
+            for(const auto& H:Lid)Lo=FMath::Min(Lo,H|Axis);
+            for(const auto& P:Upper)Hi=FMath::Max(Hi,P|Axis);
+            if(Lo-Hi>Gap){Gap=Lo-Hi;N=Axis;}
+        };
+        for(int D=0;D<=105;D+=15)
+        {
+            const float Angle=D*(UE_PI/180.f);
+            for(int J=-1;J<=1;++J)Try({FMath::Cos(Angle),J*.35f,FMath::Sin(Angle)});
+        }
+        for(float Step=.18f;Step>.004f;Step*=.5f)
+        {
+            const auto Start=N;
+            const auto Across=FVector3f::CrossProduct(Start,FVector3f::RightVector).GetSafeNormal();
+            const auto Side=FVector3f::CrossProduct(Across,Start);
+            for(int I=-1;I<=1;++I)for(int J=-1;J<=1;++J)
+                if(I||J)Try(Start+Step*(Across*float(I)+Side*float(J)));
+        }
+        Result=FString::Printf(TEXT("separation=%.3f"),Gap);
+        return Gap>.15f;
+    }
+
     struct FStockShell : RidgeTest::FPropShell
     {
         TArray<FFacet> Pad;
@@ -244,7 +301,14 @@ void ARidgeController::MotionBench()
         {Squat,-34},{Squat,-58},{Squat,-64},{Squat,32},{Squat,58},{Squat,72},
         {Lying,43},{Lying,58},{Lying,72}
     };
-    constexpr int ShoulderViewsPerSide=UE_ARRAY_COUNT(MountViews);
+    constexpr FMountView MatchedViews[]={
+        {Lying,0},{Lying,27},{OnFoot,0},{Lying,72},{Squat,58},{OnFoot,58}
+    };
+    constexpr FMountView MixedViews[]={{Lying,0},{Lying,27},{Lying,72},{Squat,58}};
+    constexpr int PackTiers=3;
+    constexpr int FirstPack=UE_ARRAY_COUNT(MountViews);
+    constexpr int FirstMixed=FirstPack+PackTiers*UE_ARRAY_COUNT(MatchedViews);
+    constexpr int ShoulderViewsPerSide=FirstMixed+PackTiers*UE_ARRAY_COUNT(MixedViews);
     const auto Yaw=[&](){return FRotator::NormalizeAxis(Ch->GetActorRotation().Yaw);};
     switch(Stage)
     {
@@ -309,7 +373,12 @@ void ARidgeController::MotionBench()
         const int Front=Sample==14?1:(Sample==15||Sample==16?2:0);
         const bool Sight=Sample!=0&&Sample!=7;
         const bool Detail=Sample>=13&&Sample<18;
-        const auto [Stance,Pitch]=MountViews[Sample];
+        const auto [Stance,Pitch]=Sample<FirstPack?MountViews[Sample]:
+            Sample<FirstMixed?MatchedViews[(Sample-FirstPack)/PackTiers]:
+            MixedViews[(Sample-FirstMixed)/PackTiers];
+        // Matched kit, then the deepest helmet with lighter packs and vice versa.
+        const int WebTier=Sample>=FirstPack?1+(Sample-FirstPack)%PackTiers:0;
+        const int ShellTier=Sample<FirstMixed?WebTier:(WebTier==PackTiers?1:PackTiers);
         if(Stage==80)
         {
             Run->Abort(Peer);Peer.Target=INDEX_NONE;
@@ -324,7 +393,11 @@ void ARidgeController::MotionBench()
             Pilot->SetControlRotation(FRotator(Pitch,0,0));
             Subject->Pack()->bLeftHand=Left;
             Subject->bClose=Sight;Subject->Modifiers(false,false,0,0,false);
-            Peer.Worn.Rank[Helmet]=Sample==6?2:0;
+            Peer.Worn.Rank[Helmet]=Sample==6?2:ShellTier;
+            if(WebTier)
+            {
+                Peer.Worn.Rank[FogStore::Pack]=Peer.Worn.Rank[FogStore::Rig]=Peer.Worn.Rank[FogStore::Vest]=WebTier;
+            }
             Peer.Worn.Rank[Headset]=Sample==6?2:0;
             Peer.Worn.Rank[Mask]=0;
             Peer.Worn.Details[Primary].Guard=Front;
@@ -341,9 +414,11 @@ void ARidgeController::MotionBench()
             if(Elapsed<1.12f)return;
             const auto Model=Subject->LinkProp->GetComponentTransform();
             const bool Wide=Sample>=24;
-            const FVector Point=Wide?Subject->FootPoint()+FVector(0,0,Stance==ERidgeStance::Prone?48:Stance==ERidgeStance::Low?70:95):
+            const FVector Point=WebTier?Head-(Stance==Lying?FVector(24,0,-3):FVector(6,0,20)):
+                Wide?Subject->FootPoint()+FVector(0,0,Stance==ERidgeStance::Prone?48:Stance==ERidgeStance::Low?70:95):
                 Detail?Model.TransformPosition(FVector(20,0,4)):Head+FVector(9,GripSign*3,-6);
-            const FVector Orbit=Wide?FVector(16,467*GripSign,43):Sample==16?Model.TransformVectorNoScale(FVector(30.,37.*GripSign,-14.)):
+            const FVector Orbit=WebTier?(Stance==Lying?FVector(-5,124*GripSign,9):FVector(-69,76*GripSign,23)):
+                Wide?FVector(16,467*GripSign,43):Sample==16?Model.TransformVectorNoScale(FVector(30.,37.*GripSign,-14.)):
                 Detail?Model.TransformVectorNoScale(FVector(18.,-46.*GripSign,7.)):
                 Sample==2||Sample==6?FVector(76,-69*GripSign,20):
                 Sample==7?FVector(-88,37*GripSign,16):FVector(5,99*GripSign,Stance==ERidgeStance::Prone?22:4);
@@ -370,6 +445,12 @@ void ARidgeController::MotionBench()
         const auto ToModel=Body->GetComponentTransform().GetRelativeTransform(Frame);
         const auto& Bind=Body->GetSkeletalMeshAsset()->GetResourceForRendering()->LODRenderData[0].StaticVertexBuffers.PositionVertexBuffer;
         if(!Check(Skin.Num()>0&&int32(Bind.GetNumVertices())==Skin.Num(),TEXT("high-detail shoulder geometry available")))return;
+        if(WebTier)
+        {
+            FString Report;
+            const bool Valid=Headroom(Subject->Wearables[Helmet],Subject->Wearables[FogStore::Pack],Report);
+            if(!Check(Valid,FString::Printf(TEXT("pack fit %d tier %d hat %d %s"),Subtest,WebTier,ShellTier,*Report)))return;
+        }
         const FStockShell Shell(Subject->LinkProp);
         if(!Check(!Shell.Pad.IsEmpty()&&Shell.Bounds.Min.X< -30.,TEXT("rendered stock shell is available")))return;
         double ShoulderGap=100.,Intrusion=0.,Cheek=0.;
