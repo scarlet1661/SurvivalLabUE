@@ -183,6 +183,7 @@ void ARidgeController::MotionBench()
     const auto Velocity=Ch->GetVelocity();
     const auto Grip=[&](){return Mesh->GetMorphTarget(TEXT("Grip_R"));};
     const auto Cup=[&](){return Mesh->GetMorphTarget(TEXT("Cup_L"));};
+    constexpr int ShoulderViewsPerSide=13;
     const auto Yaw=[&](){return FRotator::NormalizeAxis(Ch->GetActorRotation().Yaw);};
     switch(Stage)
     {
@@ -241,14 +242,14 @@ void ARidgeController::MotionBench()
         auto* Pilot=Peer.Pilot.Get();
         auto* Lens=Cast<ACameraActor>(GetViewTarget());
         if(!Lens||!Subject||!Pilot||!Subject->Pack()){Check(false,TEXT("shoulder review subject and lens"));return;}
-        constexpr int PerSide=10;
-        const int Sample=Subtest%PerSide;
-        const bool Left=Subtest>=PerSide;
+        const int Sample=Subtest%ShoulderViewsPerSide;
+        const bool Left=Subtest>=ShoulderViewsPerSide;
         const double GripSign=Left?-1.:1.;
         const bool Sight=Sample!=0&&Sample!=7;
-        const auto Stance=Sample==4||Sample==8?ERidgeStance::Low:
-            Sample==5||Sample==9?ERidgeStance::Prone:ERidgeStance::Standing;
-        const float Pitch=Sample==3?-35.f:Sample==8?-46.f:Sample==9?27.f:0.f;
+        const auto Stance=Sample==4||Sample==8||Sample==10||Sample==11?ERidgeStance::Low:
+            Sample==5||Sample==9||Sample==12?ERidgeStance::Prone:ERidgeStance::Standing;
+        const float Pitch=Sample==3?-35.f:Sample==8?-46.f:Sample==9?27.f:
+            Sample==10?-72.f:Sample==11?43.f:Sample==12?-17.f:0.f;
         if(Stage==80)
         {
             Run->Abort(Peer);Peer.Target=INDEX_NONE;
@@ -285,7 +286,8 @@ void ARidgeController::MotionBench()
         if(Elapsed<.16f)return;
         if(!Check(!Pose.bEyePose&&Subject->LinkProp&&Subject->LinkProp->IsVisible()&&
             (Pose.HandSide<0)==Left&&(Sight?Pose.Focus>.98f:Pose.Focus<.02f)&&
-            Subject->Stance==Stance&&FMath::Abs(Pose.WorkPitch-Pitch)<1.f,
+            Subject->Stance==Stance&&FMath::Abs(Pose.PackPitch-Pitch)<1.f&&
+            FMath::Abs(Pose.WorkPitch-(Sample==10?-46.f:Pitch))<1.f,
             FString::Printf(TEXT("shoulder sample %d hand %.1f focus %.2f stance %d tilt %.1f"),Subtest,
                 Pose.HandSide,Pose.Focus,int(Subject->Stance),Pose.WorkPitch)))return;
         const auto Frame=Subject->LinkProp->GetComponentTransform();
@@ -302,12 +304,12 @@ void ARidgeController::MotionBench()
         if(!Check(PalmGap<1.&&(!Sight||(Seated&&FMath::Abs(Eye.Y)<.5&&FMath::Abs(Eye.Z-FRidgePose::DisplayHeight)<.5)),
             TEXT("support palm, stock clearance and observer sightline")))return;
         TakeFrame(FString::Printf(TEXT("mount-%s-%d"),Left?TEXT("left"):TEXT("right"),Sample));
-        if(++Subtest<PerSide*2){Advance(80);break;}
+        if(++Subtest<ShoulderViewsPerSide*2){Advance(80);break;}
         Advance();break;
     }
     case 83:
         if(Elapsed<.2f)return;
-        Require(Subtest==20,TEXT("both shoulders and sight alignment verified"));
+        Require(Subtest==ShoulderViewsPerSide*2,TEXT("both shoulders and sight alignment verified"));
         EndBench();return;
     case 1:
         if(Elapsed<.48)return;

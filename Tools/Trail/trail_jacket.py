@@ -109,10 +109,15 @@ def sleeve(s,tag,poses=None):
     upper,lower='Arm_'+tag,'Forearm_'+tag
     def binding(p):
         if p.z>132:
-            # Pin the inner gusset to the clavicle, leaving the upper arm
-            # free to swing. Reduce the influence towards the outside seam.
+            # Sew the inside of the armhole to the coat. The outer cap still
+            # rolls with the arm and clavicle when reaching for the fore-end.
             w=smooth(131.5,144,p.z)*smooth(23,11,abs(p.y))*.86
-            return interp(upper,'Clavicle_'+tag,w)
+            weights=interp(upper,'Clavicle_'+tag,w)
+            join=.56*smooth(132,141,p.z)*smooth(19,10,abs(p.y))
+            if join>.001:
+                weights={b:q*(1-join) for b,q in weights.items()}
+                weights['Chest']=join
+            return weights
         return interp(lower,upper,smooth(108.54,119,p.z))
     def drape(p,z,t):
         u=z+(.6*sin(4.87*t+.31*z)+.36*cos(1.06*z))*s

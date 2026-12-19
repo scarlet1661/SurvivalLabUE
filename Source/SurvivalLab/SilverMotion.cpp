@@ -221,6 +221,10 @@ namespace
             Carry(Id(TEXT("Tail_02")),Turn(2*Breath+5.7f*Step*FMath::Sin(Cycle*2-1.54f)-10*Crouch-15*P.Airborne-38*Low,6*Step*FMath::Sin(Cycle-.85f)));
             Carry(Id(TEXT("Tail_03")),Turn(3*Breath+7.8f*Step*FMath::Sin(Cycle*2-2.47f)-18*Low,6*Step*FMath::Sin(Cycle-1.42f)+4*P.Lean+P.Impulse*3));
             // Evaluate both clavicles before either wrist chooses a target.
+            const FQuat Torso=World[Chest].GetRotation()*Rest[Chest].GetRotation().Inverse();
+            // The field jacket needs room at the armpit. A planted forearm
+            // (prone, sliding or climbing) already has its own constraints.
+            const float ArmClearance=bFieldKit?(1.f-Up)*(1.f-P.Slide)*(1.f-Low):0.f;
             for(int Side:{-1,1})
             {
                 const int Clavicle=Id(Side<0?TEXT("Clavicle_L"):TEXT("Clavicle_R"));
@@ -232,12 +236,33 @@ namespace
                     (1.f-Ease(FMath::Max(P.Single,P.Cast)))*FMath::Max(Low*FMath::SmoothStep(-25.f,10.f,P.WorkPitch),
                         FMath::SmoothStep(8.f,44.f,P.WorkPitch)):0.f;
                 Carry(Clavicle,Turn(3.5f*Step*Swing+Relax*Breath*1.35f,Side*1.5f*P.Carry*(1-Run)-2.7f*Run*CounterBeat+.54f*Shift-Side*24.f*Stretch));
+                auto& Joint=World[Clavicle];
+                const float Main=P.MainContact(Side);
+                if(ArmClearance>0.f)
+                {
+                    // Reach around the lapel. On a peek move the leading
+                    // shoulder forward instead of exposing more of the arm.
+                    const float LapelReach=(1.f-Main)*P.Carry*float(!P.bSightFrame);
+                    const float Tucked=FMath::Max(0.f,Side*P.Lean);
+                    const double Spread=3.*(1.f-Mount)+Mount*(Main*.65+(1.f-Main)*(.30+P.LowerLook*1.12)+Bell(P.SwitchHands)*.8);
+                    const FVector ShiftArm(6.*LapelReach+4.*Tucked*Main,Side*((1.f-Tucked)*Spread-1.2*Tucked*Main),-LapelReach);
+                    Joint.SetLocation(Joint.GetLocation()+Torso.RotateVector(ShiftArm)*ArmClearance);
+                }
                 if(Mount>0.f)
                 {
-                    auto& Joint=World[Clavicle];
-                    const float Main=P.MainContact(Side);
                     const float LookUp=FMath::SmoothStep(3.f,33.f,P.WorkPitch);
-                    const FVector Seat(2.8+1.36*LookUp*(1.f-Low),0,1.6-2.4*LookUp*Low);
+                    FVector Seat(2.8+1.36*LookUp*(1.f-Low),0,1.6-2.4*LookUp*Low);
+                    if(bFieldKit)
+                    {
+                        // The neck has already reached its limit at -46 degrees.
+                        // Follow the actual pitch to roll the shoulder forward
+                        // without crossing the stock as the view dips further.
+                        const float TuckIn=Crouch*FMath::SmoothStep(13.f,39.f,FMath::Abs(P.PackPitch))*(1.f-Bell(P.SwitchHands));
+                        const float SeatDrop=FMath::SmoothStep(12.f,70.f,-P.PackPitch)*Crouch;
+                        const float Inside=TuckIn*(2.65f-2.95f*FMath::SmoothStep(28.f,64.f,-P.PackPitch))+
+                            Low*FMath::SmoothStep(-26.f,-11.f,P.PackPitch);
+                        Seat+=FVector(3.*SeatDrop+1.03*Low,-Side*Inside,1.22*SeatDrop);
+                    }
                     Joint.SetLocation(Joint.GetLocation()+FVector((1-Main)*2.9,Side*2.2,1.2)*Mount+Seat*Main*Weld);
                     Joint.SetRotation((Turn(0,-Side*11.f*(1-Main)*Mount,-Side*23.f*Main*Weld)*Joint.GetRotation()).GetNormalized());
                 }
@@ -384,7 +409,6 @@ namespace
                 Palm=FMath::Lerp(Palm,Shoulder+FMath::Lerp(FVector(L?9:5,Side*(L?16:18),L?-34:-35),
                     FVector(L?4:8,Side*(L?20:18),L?-32:-30),Fall),Ease(P.Airborne));
                 const float Rigged=Ease(RigHeld[I]);
-                const FQuat Torso=World[Chest].GetRotation()*Rest[Chest].GetRotation().Inverse();
                 Palm=FMath::Lerp(Palm,World[Chest].GetLocation()+Torso.RotateVector(FVector(17.,Side*(L?10.2:9.4),L?-11.:-9.5))+
                     FVector(3.,Side*15.,0.)*double(4.f*Rigged*(1.f-Rigged)),Rigged);
                 Palm=FMath::Lerp(Palm,Shoulder+FVector(21+Swing*Step*15,Side*6,-26+Breath),Holding);
@@ -663,7 +687,12 @@ namespace
                 const float Uncurl=Grip+(bFieldKit?.59f*Arc:0.f);
                 const float Rack=Device?0.f:P.BoltReach()*Present;
                 const auto WorkingPole=FMath::Lerp(ElbowPole,FVector(-1.,Side*1.2f,-1.08f),Rack);
-                Pair(Arm,Elbow,Hand,Palm,WorkingPole,FQuat::Slerp(Wrist,Flat,Uncurl),Rack*.8f);
+                // Steer the elbow in chest space. Keep the same wrist target
+                // and bring the elbows back in as the running swing takes over.
+                const float SplayBias=.27f+.9f*(1.f-Mount)*(1.f-Present*float(Device))+
+                    .85f*FMath::Abs(P.Lean)*float(Device)+.83f*float(!P.bSightFrame&&!Device)*P.Carry;
+                const FVector FinalPole=WorkingPole+Torso.RotateVector(FVector(0,Side,0))*(ArmClearance*SplayBias*(1.f-.87f*Run));
+                Pair(Arm,Elbow,Hand,Palm,FinalPole,FQuat::Slerp(Wrist,Flat,Uncurl),Rack*.8f);
             }
             if(FMath::Abs(Wall.Align)>.001f)
             {
