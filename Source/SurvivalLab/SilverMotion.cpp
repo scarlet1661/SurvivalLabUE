@@ -613,7 +613,7 @@ namespace
                         const auto Aligned=FQuat::FindBetweenNormals(Level.GetUpVector(),Axis)*Level;
                         const auto Unfurl=FQuat::Slerp(Aligned,Across,double(RollOut));
                         const auto Boot=FQuat::Slerp(Level,Unfurl,double(FoldFoot)).GetNormalized();
-                        const double Support=RidgeGait::BootSupport(P.TreadTilt.Inverse()*Boot,ToeBend)+.09*HighDrop*(1.-Ease((P.Prone-.87f)/.13f));
+                        const double Support=RidgeGait::BootSupport(P.TreadTilt.Inverse()*Boot,ToeBend,L)+.09*HighDrop*(1.-Ease((P.Prone-.87f)/.13f));
                         const double Raise=(L?4.:7.)*KneeDown*Bell(Trail)+1.7*GatherLeg*Ease((P.Prone-.62f)/.32f);
                         const double Target=FMath::Lerp(FMath::Max(Gather,Support),Support+Raise,
                             double(Ease(P.Prone/.17f)));

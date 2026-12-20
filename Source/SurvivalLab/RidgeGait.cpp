@@ -7,6 +7,7 @@ namespace RidgeGait
     {
         constexpr int Samples=24;
         #include "RidgeGaitSamples.inl"
+        #include "RidgeBootContact.inl"
         constexpr float Ankle=6.62f;
         float Smooth(float V){V=FMath::Clamp(V,0.f,1.f);return V*V*(3-2*V);}
 
@@ -122,32 +123,27 @@ namespace RidgeGait
         return .02-FMath::Min3(H,Pad,Tip);
     }
 
-    // Profile of the 06 boot in ankle space. During a crawl the sole
-    // rests on an edge. Length-only clearance would miss its width.
-    double BootSupport(const FQuat& Shoe,float Bend)
+    // Crawl and kneel can load the outside edge and the top of the boot.
+    // Project the actual articulated sole along the floor normal. Each point
+    // stores its neutral position and the two toe-weighted offsets about the
+    // ball joint, so a partly bent boot touches without a height correction.
+    double BootSupport(const FQuat& Shoe,float Bend,bool Left)
     {
-        const FVector Vertical=Shoe.UnrotateVector(FVector::UpVector);
-        static constexpr double Section[][4]={
-            // Fore/aft, half-width, lower and upper surface in cm.
-            {-7.1,1.5,-4.9,-2.1}, {-5.7,4.4,-5.7, .7}, {-1.,5.2,-5.7, .9},
-            { 5.3,5.1,-5.7, .6}, {11.8,4.9,-5.4, .1}, {15.4,3.7,-4.9,-.5},
-            {17.2,2.1,-4.3,-1.5}, {19.,0.,-6.6,-6.6}
-        };
-        // On the way down the ball of the foot is still bent. A straight
-        // toe estimate lifts a bent boot off the floor before the knee lands.
-        const auto Tip=FRotator(Bend,0,0).Quaternion();
-        const auto ToeVertical=Tip.UnrotateVector(Vertical);
-        const double Pivot=(Vertical-ToeVertical)|BallJoint;
-        double Depth=FMath::Max(-(HeelPoint|Vertical),-(FVector(12.,0.,-6.6)|Vertical));
-        for(const auto& Slice:Section)
+        const FVector N=Shoe.UnrotateVector(FVector::UpVector);
+        const FVector Delta=FRotator(Bend,0,0).Quaternion().UnrotateVector(N)-N;
+        const double Y=Left?N.Y:-N.Y;
+        double Bottom=TNumericLimits<double>::Max();
+        for(const auto& P:TreadSamples)
+            Bottom=FMath::Min(Bottom,P[0]*N.X+P[1]*Y+P[2]*N.Z+P[3]*Delta.X+P[4]*Delta.Z);
+        // The two trouser hems have different folds. Keep the original
+        // contour on each side when a leg rolls completely onto its edge.
+        auto Hem=[&](const auto& SamplesForLeg)
         {
-            const bool Forward=Slice[0]>BallJoint.X;
-            const FVector& N=Forward?ToeVertical:Vertical;
-            Depth=FMath::Max(Depth,-Slice[0]*N.X+Slice[1]*FMath::Abs(N.Y)-
-                (N.Z>0.?Slice[2]:Slice[3])*N.Z-(Forward?Pivot:0.));
-        }
-        return Depth+FMath::Lerp(.035,.32,Smooth(FMath::Abs(float(Vertical.Y))*3.f))+
-            .26*Smooth(Bend/28.f);
+            for(const auto& P:SamplesForLeg)
+                Bottom=FMath::Min(Bottom,P[0]*N.X+P[1]*Y+P[2]*N.Z);
+        };
+        if(Left)Hem(HemSamplesL);else Hem(HemSamplesR);
+        return .065-Bottom;
     }
 
     // Rotate about the planted rear tread, then the ball, not the ankle.

@@ -62,7 +62,7 @@ bool RidgeArticulation::ReadSurface(USkeletalMeshComponent* Body,TArray<FVector3
 
 // Independent of the contact solver. Include the actual tread, sides of the
 // last and boot shaft, also when a planted boot rolls away from the centreline.
-bool RidgeArticulation::BootHeights(USkeletalMeshComponent* Mesh,const FPlane& Floor,double& Left,double& Right,double* Knees)
+bool RidgeArticulation::BootHeights(USkeletalMeshComponent* Mesh,const FPlane& Floor,double& Left,double& Right,double* Knees,double* ToeTread)
 {
     const auto* Asset=Mesh?Mesh->GetSkeletalMeshAsset():nullptr;
     const auto* Render=Asset?Asset->GetResourceForRendering():nullptr;
@@ -79,14 +79,23 @@ bool RidgeArticulation::BootHeights(USkeletalMeshComponent* Mesh,const FPlane& F
     const auto& Transform=Mesh->GetComponentTransform();
     double Limits[2]={1.e6,1.e6};
     if(Knees)Knees[0]=Knees[1]=1.e6;
+    if(ToeTread)ToeTread[0]=ToeTread[1]=1.e6;
     for(int J=0;J<Skin.Num();++J)
     {
         const auto Bind=Positions.VertexPosition(J);
         const bool Pad=Knees&&Bind.Z>46.f&&Bind.Z<61.f;
         if(!Pad&&Bind.Z>18.f)continue;
-        auto& Height=(Pad?Knees:Limits)[Bind.Y>0.f?1:0];
-        Height=FMath::Min(Height,Floor.PlaneDot(Transform.TransformPosition(FVector(Skin[J]))));
+        const int Side=Bind.Y>0.f?1:0;
+        const double Distance=Floor.PlaneDot(Transform.TransformPosition(FVector(Skin[J])));
+        auto& Height=(Pad?Knees:Limits)[Side];
+        Height=FMath::Min(Height,Distance);
+        // Probe the entire real toe tread beyond the ball, including both
+        // corners and their partial bend weights. A rectangular projection
+        // at x=19 sits outside the rounded 06 toe when the ankle turns over.
+        if(ToeTread&&Bind.X>=13.f&&Bind.Z<4.f)
+            ToeTread[Side]=FMath::Min(ToeTread[Side],Distance);
     }
+    if(ToeTread&&(ToeTread[0]>=1.e6||ToeTread[1]>=1.e6))return false;
     if(Limits[0]>=1.e6||Limits[1]>=1.e6)return false;
     Left=Limits[0];Right=Limits[1];return true;
 }
@@ -145,7 +154,7 @@ void ARidgeController::StrideBench()
                 }
                 Require(Count==38,FString::Printf(TEXT("LOD %d maps %d of 38 articulated joints into the skin"),L,Count));
             }
-            StrideData+=TEXT(",rollL,rollR,heelL,heelR,ballL,ballR,toeL,toeR,bendL,bendR,indexL,indexR,pinkyL,pinkyR,wristL,wristR,cuffL,cuffR,outerL,outerR,meshL,meshR,kneeL,kneeR");
+            StrideData+=TEXT(",rollL,rollR,heelL,heelR,ballL,ballR,toeL,toeR,bendL,bendR,indexL,indexR,pinkyL,pinkyR,wristL,wristR,cuffL,cuffR,outerL,outerR,meshL,meshR,kneeL,kneeR,virtualTipL,virtualTipR");
         }
         StrideData+=TEXT("\n");
         Advance();return;
@@ -176,10 +185,10 @@ void ARidgeController::StrideBench()
     }
     if(Review)
     {
-        double Contact[24]{};
+        double Contact[26]{};
         Contact[20]=Contact[21]=Contact[22]=Contact[23]=100.;
 #if WITH_EDITOR
-        if(!RidgeArticulation::BootHeights(Body,FPlane(Feet,FVector::UpVector),Contact[20],Contact[21],Contact+22))
+        if(!RidgeArticulation::BootHeights(Body,FPlane(Feet,FVector::UpVector),Contact[20],Contact[21],Contact+22,Contact+6))
         {
             Require(false,TEXT("editor LOD0 foot samples unavailable"));EndBench();return;
         }
@@ -215,7 +224,10 @@ void ARidgeController::StrideBench()
             Contact[I+14]=Angle(I?TEXT("LowerTwist_R"):TEXT("LowerTwist_L"));
             {
                 auto Base=Ref.GetRefBonePose()[Body->GetBoneIndex(Ball)]*Bind;
-                Contact[I+6]=Body->GetSocketTransform(Ball).TransformPosition(Base.InverseTransformPosition(FVector(19.,Bind.GetLocation().Y,0))).Z-Feet.Z;
+                Contact[I+24]=Body->GetSocketTransform(Ball).TransformPosition(Base.InverseTransformPosition(FVector(19.,Bind.GetLocation().Y,0))).Z-Feet.Z;
+#if !WITH_EDITOR
+                Contact[I+6]=Contact[I+24];
+#endif
             }
         }
         for(double V:Contact)StrideData+=FString::Printf(TEXT(",%.4f"),V);

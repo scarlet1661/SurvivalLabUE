@@ -21,7 +21,7 @@ namespace RidgeArticulation
     float ToeHinge(const FRidgePose& P,int I);
 #if WITH_EDITOR && !UE_BUILD_SHIPPING
     bool ReadSurface(USkeletalMeshComponent* Body,TArray<FVector3f>& Points);
-    bool BootHeights(USkeletalMeshComponent* Mesh,const FPlane& Floor,double& Left,double& Right,double* Knees=nullptr);
+    bool BootHeights(USkeletalMeshComponent* Mesh,const FPlane& Floor,double& Left,double& Right,double* Knees=nullptr,double* ToeTread=nullptr);
 #endif
         // Mesh-pose indices. A mesh with a shared USkeleton can omit the newer
     // glove, boot or kneecap joints. Never borrow the layout of another mesh.
