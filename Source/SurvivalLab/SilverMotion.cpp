@@ -997,11 +997,16 @@ namespace
                         const auto RigAt=World[Chest].GetLocation()+Rib.RotateVector(
                             FMath::Lerp(P.KeepPoint,P.TakePoint,Empty?1.f:StowToPick)+FVector(3.,0.,3.));
                         const auto RigAxis=Rib*Turn(7.f,-Side*43.f,Side*9.f);
-                        const auto Outer=Held+AimAxis.RotateVector(FVector(2.15,Side*2.07,-.94));
+                        const auto Outer=Held+AimAxis.RotateVector(FVector(-.92,Side*1.45,-2.39));
                         const auto Down=Held+AimAxis.RotateVector(FVector(-2.1*Out,0.,-1.75-9.4*Out));
-                        const auto Centre=FMath::Lerp(FMath::Lerp(Outer,Down,Open),RigAt,CarryToRig);
-                        const auto Grasp=FQuat::Slerp(AimAxis*Turn(1.f,Side*7.f,Side*3.f),AimAxis,Open);
-                        const auto Axis=FQuat::Slerp(Grasp,RigAxis,CarryToRig);
+                        const auto HoldAt=FMath::Lerp(FMath::Lerp(Outer,Down,Open),RigAt,CarryToRig);
+                        const auto Grasp=FQuat::Slerp(AimAxis*Turn(1.13f,-Side*7.57f,Side*3.12f),AimAxis,Open);
+                        const auto HoldAxis=FQuat::Slerp(Grasp,RigAxis,CarryToRig);
+                        // While the magazine is in this hand (Open 1) the hand takes MagazineShift, so the magazine still meets
+                        // the well and the pouch where it did before the new MagazineGrip (SL-SIDEHOLD-42).
+                        const auto MagShift=RidgeShortHold::MagazineShift(Side);
+                        const auto Centre=HoldAt+Open*HoldAxis.RotateVector(MagShift.GetLocation());
+                        const auto Axis=FQuat::Slerp(HoldAxis,HoldAxis*MagShift.GetRotation(),Open);
                         const auto Sculpt=FRidgePose::SideGrip(Side);
                         const auto Rotate=Axis*Sculpt.GetRotation().Inverse();
                         const float LooseArm=Ease(P.Single)*(1.f-SwapMag);
@@ -1205,6 +1210,16 @@ void FRidgePose::GloveWeights(FRidgeGripWeights& Both)const
                 Target[FRidgeGripWeights::Cup]=.1f+.07f*Transfer;
                 Target[FRidgeGripWeights::IndexOut]=.38f+.41f*Relax;
                 Target[FRidgeGripWeights::IndexArc]=.87f-.35f*Relax;
+                // The support glove beside the main hand and around the short magazine (SL-SIDEHOLD-42). The change fades
+                // with Relax, so the loose hand (Single, Release) keeps the shape it has today.
+                const float HoldFade=1.f-Relax;
+                Target[FRidgeGripWeights::Grip]+=(-.37f+.1f*Transfer)*HoldFade;
+                Target[FRidgeGripWeights::Cup]+=(-.15f*Transfer)*HoldFade;
+                Target[FRidgeGripWeights::Cradle]+=(.05f*Transfer)*HoldFade;
+                Target[FRidgeGripWeights::Clasp]+=(.05f*Transfer)*HoldFade;
+                Target[FRidgeGripWeights::Fore]+=(.2f)*HoldFade;
+                Target[FRidgeGripWeights::Wield]+=(.1f-.1f*Transfer)*HoldFade;
+                Target[FRidgeGripWeights::IndexOut]+=(-.15f)*HoldFade;
             }
             const float Grasp=FMath::SmoothStep(0.f,Main>.5f?.18f:.76f,SideDraw);
             for(int I=0;I<FRidgeGripWeights::Count;++I)Weights[I]=FMath::Lerp(Weights[I],Target[I],Grasp);

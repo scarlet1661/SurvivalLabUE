@@ -20,7 +20,7 @@ namespace RidgeTest
         };
         TArray<FFacet> Faces;
         FBox Bounds{ForceInit};
-        explicit FPropShell(UStaticMeshComponent* Prop,FName Filter=NAME_None)
+        explicit FPropShell(UStaticMeshComponent* Prop,FName Filter=NAME_None,FVector Scale=FVector::OneVector)
         {
             const UStaticMesh* Shape=Prop->GetStaticMesh();
             const auto* Geometry=Shape?Shape->GetRenderData():nullptr;
@@ -30,7 +30,7 @@ namespace RidgeTest
             if((!Filter.IsNone()&&Slot==INDEX_NONE)||!Lod.VertexBuffers.PositionVertexBuffer.GetAllowCPUAccess())return;
             auto Vertex=[&](int Index)
             {
-                return FVector(Lod.VertexBuffers.PositionVertexBuffer.VertexPosition(Lod.IndexBuffer.GetIndex(Index)));
+                return Scale*FVector(Lod.VertexBuffers.PositionVertexBuffer.VertexPosition(Lod.IndexBuffer.GetIndex(Index)));
             };
             for(const auto& Section:Lod.Sections)
             {

@@ -9,12 +9,73 @@
 #include "RidgeSession.h"
 #include "Kismet/GameplayStatics.h"
 #include "Algo/Count.h"
+#include "RidgeGloveCheck.h"
+#include "RidgePropShell.h"
 
 #if !UE_BUILD_SHIPPING
 // Continue the paid Service scenario beside its real searched entry case.
 // Pointer events are delivered only to the isolated viewport.
 namespace FogProbe
 {
+#if WITH_EDITOR
+// Test the posed support glove against the actual pistol / carried magazine
+// in centimetres. A socket-only test also passes with fingers inside the grip.
+static bool SupportFit(ARidgeCharacter* Ch,bool Transfer,const TCHAR* Stage,FString& Report)
+{
+    auto* Body=Ch->GetMesh();
+    auto* Prop=Transfer?Ch->HandMagazine.Get():Ch->SideFrame.Get();
+    TArray<FVector3f> Skin;
+    TArray<int8> Parts;
+    const bool Left=Ch->Pose.HandSide>0.f;
+    if(!Prop||!Prop->IsVisible()||!RidgeTest::GloveSurface(Body,Left,Skin,Parts))return false;
+    auto Frame=Prop->GetComponentTransform();
+    const RidgeTest::FPropShell Shell(Prop,NAME_None,Frame.GetScale3D());
+    if(Shell.Faces.IsEmpty())return false;
+    Frame.SetScale3D(FVector::OneVector);
+    const auto Local=Body->GetComponentTransform().GetRelativeTransform(Frame);
+    TArray<FVector> Vertices;
+    Vertices.SetNumUninitialized(Skin.Num());
+    for(int J=0;J<Skin.Num();++J)if(Parts[J]>=0)Vertices[J]=Local.TransformPosition(FVector(Skin[J]));
+    TArray<RidgeTest::FPropShell::FFacet> Other;
+    if(!Transfer)
+    {
+        const auto& Data=Body->GetSkeletalMeshAsset()->GetResourceForRendering()->LODRenderData[0];
+        TArray<uint32> Indices;
+        Data.MultiSizeIndexContainer.GetIndexBuffer(Indices);
+        for(int I=2;I<Indices.Num();I+=3)
+        {
+            const auto A=Indices[I-2],B=Indices[I-1],C=Indices[I];
+            if(!Parts.IsValidIndex(A)||!Parts.IsValidIndex(B)||!Parts.IsValidIndex(C))return false;
+            if(Parts[A]<6||Parts[B]<6||Parts[C]<6)continue;
+            const auto U=Vertices[B]-Vertices[A],V=Vertices[C]-Vertices[A];
+            if(FVector::CrossProduct(U,V).SizeSquared()>1.e-12)
+                Other.Add({Vertices[A],U,V,FBox(ForceInit)+Vertices[A]+Vertices[B]+Vertices[C]});
+        }
+        if(Other.IsEmpty())return false;
+    }
+    double Gap[]={2.,2.,2.,2.,2.,2.};
+    double Depth=0.;
+    int Seen=0,Deep=-1;
+    for(int J=0;J<Parts.Num();++J)
+    {
+        const int D=Parts[J];
+        if(D<0||D>=6)continue;
+        Seen|=1<<D;
+        const auto& X=Vertices[J];
+        const double Inside=Shell.Inset(X);
+        if(Inside>Depth){Depth=Inside;Deep=D;}
+        if(Shell.Bounds.ComputeSquaredDistanceToPoint(X)<Gap[D]*Gap[D])
+            Gap[D]=Shell.Nearest(Shell.Faces,X,Gap[D]);
+        if(!Transfer)Gap[D]=Shell.Nearest(Other,X,Gap[D]);
+    }
+    int Fingers=0;
+    for(int D=2;D<6;++D)Fingers+=Gap[D]<.30;
+    Report=FString::Printf(TEXT("support %s %s palm=%.3f thumb=%.3f wrap=%d inset=%.3f part=%d digits=%.3f,%.3f,%.3f,%.3f"),
+        Stage,Left?TEXT("L"):TEXT("R"),Gap[0],Gap[1],Fingers,Depth,Deep,Gap[2],Gap[3],Gap[4],Gap[5]);
+    return Seen==63&&Gap[0]<.30&&Gap[1]<.30&&Fingers>=2&&Depth<.35;
+}
+#endif
+
 // Use only viewport pointer events for the post-evacuation locker round trip.
 void SidearmLocker(ARidgeController& PC,ARidgeHUD& H)
 {
@@ -95,6 +156,18 @@ void FieldFit(ARidgeController& PC,ARidgeHUD& H,AFogRun& Run)
 {
     using namespace FogStore;
     if(PC.Elapsed<.20f)return;
+    auto ProbeGrip=[&](bool Magazine,const TCHAR* Stage)
+    {
+#if WITH_EDITOR
+        FString Report=FString::Printf(TEXT("support %s missing glove or surface"),Stage);
+        const bool OK=SupportFit(Run.Player().Body.Get(),Magazine,Stage,Report);
+        PC.Require(OK,*Report);
+        if(!OK)PC.EndBench();
+        return OK;
+#else
+        return true;
+#endif
+    };
     auto& S=Run.R();
     auto& W=Run.Player();
     auto& Outfit=W.Worn;
@@ -436,6 +509,7 @@ void FieldFit(ARidgeController& PC,ARidgeHUD& H,AFogRun& Run)
         if(!Check(W.Body->bSideOut,TEXT("mapped sidearm key takes the pistol without changing primary cards")))return;
         if(!Check(W.Body->Pose.SideDraw>.99f&&W.Body->SideFrame->GetAttachSocketName()==TEXT("Hand_R")&&
             !W.Body->SideBase->IsVisible()&&!Run.Pulse(0),TEXT("empty pistol moved to the actual hand and cannot fire")))return;
+        if(!ProbeGrip(false,TEXT("11-drawn-empty")))return;
         Shot(TEXT("11-drawn-empty"));Tap(EKeys::R);Advance();return;
     case 96:
         if(!Check(W.Body->Pose.PistolReload>=0.f,TEXT("short magazine reload starts from quick storage")))return;
@@ -465,15 +539,18 @@ void FieldFit(ARidgeController& PC,ARidgeHUD& H,AFogRun& Run)
         if(!Check(W.Body->HandMagazine&&W.Body->HandMagazine->IsVisible()&&!W.Body->SideBase->IsVisible()&&
             Outfit.Details[SideSlot].Plain()&&Outfit.Pouches.Num()==1,
             TEXT("short magazine follows the support hand before ownership changes")))return;
+        if(!ProbeGrip(true,TEXT("12-reload")))return;
         Shot(TEXT("12-reload"));Advance();return;
     case 101:
         if(PC.Elapsed<1.18f)return;
         if(!Check(Outfit.Pouches.IsEmpty()&&Outfit.Details[SideSlot].Seated==Supply(1,3)&&
             Outfit.Details[SideSlot].SeatedLayers==1&&W.Body->SideBase->IsVisible(),TEXT("only the chosen short magazine is physically seated")))return;
+        if(!ProbeGrip(false,TEXT("13-hip")))return;
         Shot(TEXT("13-hip"));PC.Inject(EKeys::RightMouseButton,true);Advance();return;
     case 102:
     {
         if(PC.Elapsed<.86f)return;
+        if(!ProbeGrip(false,TEXT("14-aim")))return;
         Shot(TEXT("14-aim"));PC.Advance(112);return;
     }
     case 112:
@@ -517,12 +594,14 @@ void FieldFit(ARidgeController& PC,ARidgeHUD& H,AFogRun& Run)
         if(PC.Elapsed<.24f)return;
         if(!Check(W.Body->HandMagazine&&W.Body->HandMagazine->IsVisible()&&!W.Body->SideBase->IsVisible()&&
             Outfit.Details[SideSlot].Seated==Supply(2,2),TEXT("outgoing short magazine is in the hand and cannot be double spent")))return;
+        if(!ProbeGrip(true,TEXT("12a-outgoing")))return;
         Shot(TEXT("12a-outgoing"));Advance();return;
     case 114:
         if(PC.Elapsed<.24f)return;
         Shot(TEXT("12b-at-rig"));Advance();return;
     case 115:
         if(PC.Elapsed<.27f)return;
+        if(!ProbeGrip(true,TEXT("12c-incoming")))return;
         Shot(TEXT("12c-incoming"));Advance();return;
     case 116:
         if(PC.Elapsed<.67f)return;

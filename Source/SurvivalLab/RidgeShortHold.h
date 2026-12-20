@@ -22,6 +22,13 @@ namespace RidgeShortHold
     inline FTransform MagazineGrip(float Side)
     {
         const auto Palm=FRidgePose::SideGrip(Side);
-        return FTransform(FQuat::Identity,FVector(-5.55,0,1.75),FVector(.68,.68,.49))*Palm;
+        return FTransform(FRotator(-16.69,-Side*15.35,Side*29.06),FVector(-4.17,Side*1.79,2.62),FVector(.68,.68,.49))*Palm;
+    }
+
+    // The support hand's own correction while the magazine is in it, in its SideGrip frame: NewOffset.Inverse()*OldOffset
+    // in FTransform order, so the magazine meets the well and the pouch where it did (SL-SIDEHOLD-42).
+    inline FTransform MagazineShift(float Side)
+    {
+        return FTransform(FRotator(21.756,Side*5.987,-Side*25.644),FVector(-.492,Side*.048,.382));
     }
 }

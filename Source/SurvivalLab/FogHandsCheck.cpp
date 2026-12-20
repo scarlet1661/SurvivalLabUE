@@ -14,7 +14,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "RidgeArticulation.h"
 #include "Rendering/SkeletalMeshRenderData.h"
-#include "Rendering/SkinWeightVertexBuffer.h"
+#include "RidgeGloveCheck.h"
 #include "RidgePropShell.h"
 
 namespace
@@ -111,12 +111,10 @@ namespace
         const FVector* Eye=nullptr)
     {
         TArray<FVector3f> Skin;
-        if(!RidgeArticulation::ReadSurface(Body,Skin))return false;
+        TArray<int8> Parts;
+        if(!RidgeTest::GloveSurface(Body,Left,Skin,Parts))return false;
         const auto& Data=Body->GetSkeletalMeshAsset()->GetResourceForRendering()->LODRenderData[0];
-        const auto* Weights=Body->GetSkinWeightBuffer(0);
         const auto Local=Body->GetComponentTransform().GetRelativeTransform(Prop->GetComponentTransform());
-        const TCHAR* Prefixes[]={TEXT("Hand_"),TEXT("Thumb_"),TEXT("Index_"),TEXT("Middle_"),TEXT("Ring_"),TEXT("Little_")};
-        if(!Weights||!Weights->GetNeedsCPUAccess())return false;
         const RidgeTest::FPropShell Shell(Prop);
         if(Shell.Faces.IsEmpty())return false;
         TBitArray<> Hand;
@@ -126,38 +124,17 @@ namespace
         FVector Deepest=FVector::ZeroVector;
         int Part=INDEX_NONE;
         int Seen=0;
-        for(const auto& Section:Data.RenderSections)
+        for(int J=0;J<Skin.Num();++J)
         {
-            TArray<int> Digits;
-            for(const auto Bone:Section.BoneMap)
-            {
-                const auto Name=Body->GetBoneName(Bone).ToString();
-                int Digit=INDEX_NONE;
-                if(Name.EndsWith(Left?TEXT("_L"):TEXT("_R")))for(int D=0;D<6;++D)
-                    if(Name.StartsWith(Prefixes[D])){Digit=D;break;}
-                Digits.Add(Digit);
-            }
-            for(uint32 N=0;N<Section.NumVertices;++N)
-            {
-                const uint32 J=Section.BaseVertexIndex+N;
-                if(!Skin.IsValidIndex(J))return false;
-                int Largest=0,Digit=INDEX_NONE;
-                for(uint32 K=0;K<Weights->GetMaxBoneInfluences();++K)
-                {
-                    const int Amount=Weights->GetBoneWeight(J,K);
-                    if(Amount<=Largest)continue;
-                    Largest=Amount;
-                    Digit=Digits[Weights->GetBoneIndex(J,K)];
-                }
-                if(Digit==INDEX_NONE)continue;
-                if(Eye)Hand[J]=true;
-                const FVector X=Local.TransformPosition(FVector(Skin[J]));
-                Seen|=1<<Digit;
-                if(Shell.Bounds.ComputeSquaredDistanceToPoint(X)<Gap[Digit]*Gap[Digit])
-                    Gap[Digit]=Shell.Nearest(Shell.Faces,X,Gap[Digit]);
-                const double D=Shell.Inset(X);
-                if(D>Depth){Depth=D;Part=Digit;Deepest=X;}
-            }
+            const int Digit=Parts[J];
+            if(Digit<0||Digit>=6)continue;
+            if(Eye)Hand[J]=true;
+            const FVector X=Local.TransformPosition(FVector(Skin[J]));
+            Seen|=1<<Digit;
+            if(Shell.Bounds.ComputeSquaredDistanceToPoint(X)<Gap[Digit]*Gap[Digit])
+                Gap[Digit]=Shell.Nearest(Shell.Faces,X,Gap[Digit]);
+            const double D=Shell.Inset(X);
+            if(D>Depth){Depth=D;Part=Digit;Deepest=X;}
         }
         int Fingers=0;
         for(int D=2;D<6;++D)Fingers+=Gap[D]<.30;

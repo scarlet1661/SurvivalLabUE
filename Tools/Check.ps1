@@ -200,6 +200,13 @@ function Wait-RidgeProcess($Job) {
     if($PistolFit){
         $proofName=if($Job.Name -eq 'ServiceRead'){'wearable pistol and both rifles survive restart'}else{'pistol uses its own magazine without consuming rifle feed'}
         if(!$FieldFit -or !($record -match ('RIDGE_CHECK PASS\s+'+[regex]::Escape($proofName)))){throw "Missing sidearm proof in $($Job.File)"}
+        if(!$Game -and $Job.Name -eq 'Service'){
+            foreach($phase in '11-drawn-empty','12-reload','13-hip','14-aim','12a-outgoing','12c-incoming'){
+                if(!($record -match ("RIDGE_CHECK PASS\s+support "+$phase+' L palm='))){
+                    throw "Missing short pistol contact at $phase in $($Job.File)"
+                }
+            }
+        }
         if($Job.Name -eq 'ServiceRead' -and !($record -match 'RIDGE_CHECK PASS\s+reopening the solo ledger keeps the belt')){
             throw "Missing solo sidearm round trip in $($Job.File)"
         }
