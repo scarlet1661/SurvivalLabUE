@@ -430,6 +430,18 @@ bool ARidgeController::FogKey(FKey K)
     if(Run&&Run->Sighting())
     {
         if(F6||(Page==EFogPage::Field&&Back)){Run->SendHome(false);return true;}
+        if(Page==EFogPage::Field&&(K==EKeys::PageUp||K==EKeys::PageDown))
+        {
+            // Fixed training graduations plus the normal field setting. Never
+            // infer a range from a camera trace or from the nearest target.
+            constexpr int Stops[]={10,25,32,50};
+            for(int I=0;I<4;++I)if(Stops[I]==Run->LaneZero)
+            {
+                Run->LaneZero=Stops[FMath::Clamp(I+(K==EKeys::PageUp?1:-1),0,3)];
+                break;
+            }
+            return true;
+        }
         if(Page==EFogPage::Field&&K==EKeys::F)
         {
             if(Run->Near(Run->Player())>=Fog::FirstDrop)Run->Use(0);

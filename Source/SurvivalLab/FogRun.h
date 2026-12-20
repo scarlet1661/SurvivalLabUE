@@ -90,6 +90,8 @@ public:
     bool bReady=false;
     bool bMapFault=false;
     static bool EnterSighting(ARidgeController* PC);
+    // Per visit, never carried over to a live raid.
+    int32 LaneZero=25;
     bool Sighting()const{return SightingRound.IsValid();}
     bool LaneClear()const;
     void SupplySighting();

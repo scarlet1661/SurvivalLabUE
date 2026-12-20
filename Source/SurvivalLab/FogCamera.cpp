@@ -15,7 +15,13 @@
 namespace
 {
     // A fixed point in game space, independent of scene hits and camera cuts.
-    constexpr float ReticlePlane=3200.f;
+    double ReticlePlane(const ARidgeCharacter& Pawn)
+    {
+        if(Pawn.bFieldRunner)
+            if(const auto* PC=Cast<ARidgeController>(Pawn.GetController()))
+                if(const auto* Lane=PC->Fog();Lane&&Lane->Sighting())return 100.*Lane->LaneZero;
+        return 3200.;
+    }
     FVector ClipView(const ARidgeCharacter& Pawn,const FVector& From,const FVector& To,float Radius)
     {
         FHitResult Hit;
@@ -139,7 +145,7 @@ FVector ARidgeCharacter::FieldEye()const
 
 FVector ARidgeCharacter::FieldFocus()const
 {
-    return FieldEye()+WeaponHeading().Vector()*ReticlePlane;
+    return FieldEye()+WeaponHeading().Vector()*ReticlePlane(*this);
 }
 
 bool ARidgeCharacter::CanFrameAction(const FVector& Eye,FVector& Offset)const
@@ -209,7 +215,7 @@ void ARidgeCharacter::FieldCamera(float Dt,FMinimalViewInfo& Out)
     Out.Location=T>0?ClipView(*this,Eye,Eye+ActionOffset*T,6.f):Eye;
     ActionDistance=FVector::Dist(Out.Location,Eye);
     const FRotator Heading=AimHeading();
-    Out.Rotation=T>0?(Eye+Heading.Vector()*ReticlePlane-Out.Location).Rotation():Heading;
+    Out.Rotation=T>0?(Eye+Heading.Vector()*ReticlePlane(*this)-Out.Location).Rotation():Heading;
     const bool Crossing=Transit.Kind==ERidgeAction::Vault;
     Out.Rotation.Roll=Heading.Roll+Pose.Lean*FMath::Lerp(FRidgePose::LeanRoll,2.1f,T)+Pose.Reach*T*1.4f+Pose.SideLoad*.84f*(1.f-Pose.Focus);
     const float Zoom=AimZoom();

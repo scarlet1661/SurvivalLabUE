@@ -35,6 +35,7 @@ param(
     [switch]$FieldFit,
     [switch]$PistolFit,
     [switch]$PistolClip,
+    [switch]$LaneCheck,
     [ValidateSet('Drawer','Gun','Index')][string]$Bookmark,
     [switch]$ImpactView,
     [switch]$TypeAudit,
@@ -57,6 +58,7 @@ if($RampView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $Action
 if($AidView -and ($Case -ne 'Hands' -or $NoFrames -or !$ProofGroup)){throw 'AidView requires an isolated Hands render'}
 if($HitView -and ($Case -ne 'Fallen' -or $NoFrames -or !$ProofGroup)){throw 'HitView requires an isolated Fallen render'}
 if($PistolClip -and (!$PistolFit -or $Case -ne 'Service' -or !$Suffix -or !$ProofGroup -or $NoFrames)){throw 'PistolClip requires an isolated rendered Service PistolFit test'}
+if($LaneCheck -and ($Case -ne 'Cabin' -or $Bookmark -or $BerthView -or $Mix -or !$Suffix -or !$ProofGroup -or $NoFrames)){throw 'LaneCheck requires an isolated rendered Cabin test'}
 if($PistolFit -and !$FieldFit){throw 'PistolFit requires FieldFit'}
 if($FieldFit -and ($Case -notin 'Service','ServiceRead' -or !$Suffix -or !$ProofGroup -or $NoFrames)){throw 'FieldFit requires isolated Service or ServiceRead with an offscreen viewport'}
 if($Bookmark -and ($Case -notin 'Cabin','CabinRead' -or !$Suffix -or !$ProofGroup -or $Mix -or $BerthView)){throw 'Bookmark requires an isolated Cabin writer or reader'}
@@ -195,6 +197,11 @@ function Wait-RidgeProcess($Job) {
             }
         }
     }
+    if($LaneCheck){
+        foreach($phase in 'all 360 launched projectiles measured','trigger frame sight error','same frame sight error','preserve real muzzle offset'){
+            if(!($record -match ("RIDGE_CHECK PASS\s+"+$phase))){throw "Missing range check $phase in $($Job.File)"}
+        }
+    }
     if($FieldFit){
         $must=if($Job.Name -eq 'ServiceRead'){'field attachments and damaged plates survive cold restart'}else{'field fitting complete with every physical instance accounted for'}
         if(!($record -match ('RIDGE_CHECK PASS\s+'+[regex]::Escape($must)))){throw "Missing refit proof in $($Job.File)"}
@@ -329,6 +336,7 @@ try {
         if($FieldFit){$paramsList+='-RidgeFieldFit'}
         if($PistolFit){$paramsList+='-RidgePistolFit'}
         if($PistolClip){$paramsList+='-RidgePistolClip'}
+        if($LaneCheck){$paramsList+='-RidgeLaneCheck'}
         if($ImpactView){$paramsList+='-RidgeImpactView'}
         if($Fit){$paramsList+=@('-RidgeFit')}
         if($Appearance){

@@ -54,6 +54,7 @@ void ARidgeController::CabinBench()
         }
         return Found==1;
     };
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeLaneCheck"))){LaneBench();return;}
     if(Elapsed<.15f)return;
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeBookmark")))
     {

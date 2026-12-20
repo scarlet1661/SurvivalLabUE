@@ -1,0 +1,144 @@
+#include "FogRun.h"
+#include "RidgeController.h"
+#include "RidgeCharacter.h"
+#include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+
+#if !UE_BUILD_SHIPPING
+// Compare the last rendered mark (not an assumed screen centre) and the
+// instantaneous bore at a fixed target plane, before applying the new impulse.
+static FVector SightMark(const ARidgeCharacter* Ch,int Glass)
+{
+    const auto& Frame=Ch->LinkProp->GetComponentTransform();
+    FVector Mark=Frame.TransformPosition(FVector(31.,0.,14.85));
+    if(Glass&&Ch->SightMaterial)
+    {
+        const auto UV=Ch->SightMaterial->K2_GetVectorParameterValue(TEXT("Aim"));
+        const bool Far=Glass==2;
+        Mark=Frame.TransformPosition(FVector(Far?-2.93:-1.49,UV.R*(Far?2.38:2.145),14.85-UV.G*(Far?2.38:1.865)));
+    }
+    return Mark;
+}
+
+void ARidgeController::LaneSample(const FVector& Start,const FVector& Axis,const FVector& Shot)
+{
+    const auto* Ch=Runner();
+    const auto Eye=Ch->LastCam;
+    const int Glass=Fog()->Player().Worn.ViewStyle();
+    const auto Mark=SightMark(Ch,Glass);
+    const double X=ProbeOrigin.X;
+    const auto At=[&](FVector P,FVector D){return P+D*((X-P.X)/D.X);};
+    const auto Look=At(Eye,Mark-Eye);
+    const auto Aim=At(Start,Axis);
+    const auto Actual=At(Start,Shot);
+    const auto Camera=At(Eye,Ch->LastHeading.Vector());
+    const auto Diff=Aim-Look;
+    const auto Gap=Actual-Look;
+    const auto Screen=Aim-Camera;
+    UE_LOG(LogTemp,Display,TEXT("LANE shot=%d visit=%d optic=%d range=%.0f dy=%.3f dz=%.3f actual=%.3f screen=%.3f pitch=%.3f glass=%.3f"),
+        Fog()->R().Sent+1,Subtest,Glass,(X-Fog()->GetActorLocation().X)*.01,
+        Diff.Y,Diff.Z,Gap.Z,Screen.Z,Axis.Rotation().Pitch,(Mark-Eye).Rotation().Pitch);
+    if(Subtest<9)
+        MaxZ=FMath::Max(MaxZ,float(1000.*Diff.Size()/(X-Eye.X)));
+    else if(Fog()->R().Sent==0)
+    {
+        // The 32 m field setting still intersects below the mark up close
+        // and above it at distance. A ray from the camera cannot pass this.
+        const double Offset[]={-4.8,-1.57,3.92};
+        Require(FMath::Abs(Diff.Z-Offset[Subtest%3])<.35,TEXT("preserve real muzzle offset at the field zero"));
+    }
+    KitOrigin=Aim;
+    ++SamplePatches;
+}
+
+void ARidgeController::LaneBench()
+{
+    auto* V=Voyage();auto* Ch=Runner();
+    auto Test=[&](bool OK,const TCHAR* Label){Require(OK,Label);if(!OK)EndBench();return OK;};
+    if(Stage==0)
+    {
+        if(Elapsed<.9f)return;
+        if(!Test(V->SlotName(0).StartsWith(TEXT("Test_Fog_Cabin_"))&&V->Choose(FogStore::Primary,1),TEXT("range test uses a disposable operator")))return;
+        Subtest=SamplePatches=0;KitMin=KitPeak=MaxZ=0;
+        Advance();return;
+    }
+    if(Stage==1)
+    {
+        if(Elapsed<.4f)return;
+        V->Selected.Details[FogStore::Primary].Sight=(Subtest/3)%3;
+        if(!Test(AFogRun::EnterSighting(this),TEXT("re-enter the live deck from the same cabin")))return;
+        const FVector Goals[]={{1000,-210,150},{2500,0,150},{5000,210,150}};
+        ProbeOrigin=Fog()->GetActorLocation()+Goals[Subtest%3];ClockProbe=0;
+        Advance();return;
+    }
+    if(!Fog()||!Fog()->Sighting()){Test(false,TEXT("real range required"));return;}
+    auto& S=Fog()->R();
+    if(ClockProbe<S.Sent)
+    {
+        const auto Eye=Ch->LastCam;
+        const auto D=SightMark(Ch,Fog()->Player().Worn.ViewStyle())-Eye;
+        const auto Screen=Eye+D*((ProbeOrigin.X-Eye.X)/D.X);
+        UE_LOG(LogTemp,Display,TEXT("LANE_FRAME shot=%d visit=%d dz=%.3f dt=%.4f"),S.Sent,Subtest,KitOrigin.Z-Screen.Z,Ch->Clock()-Ch->LastFieldSend);
+        if(Subtest<9)
+        {
+            const double Error=FMath::Abs(KitOrigin.Z-Screen.Z);
+            KitPeak=FMath::Max(KitPeak,float(Error));
+            KitMin=FMath::Max(KitMin,float(1000.*Error/(ProbeOrigin.X-Eye.X)));
+        }
+        ClockProbe=S.Sent;
+    }
+    if(Stage==2)
+    {
+        if(Elapsed<.72f)return;
+        if(!Test(Fog()->LaneZero==25,TEXT("the deck opens at the centre lane graduation")))return;
+        const int Steps=Subtest>=9?2:Subtest%3==2?3:Subtest%3;
+        for(int I=0;I<2;++I){Inject(EKeys::PageDown,true);Inject(EKeys::PageDown,false);}
+        for(int I=0;I<Steps;++I){Inject(EKeys::PageUp,true);Inject(EKeys::PageUp,false);}
+        SetControlRotation((ProbeOrigin-Ch->FieldEye()).Rotation());
+        Key(EKeys::RightMouseButton);Advance();return;
+    }
+    if(Stage==3)
+    {
+        if(Elapsed<.9f)return;
+        if(!Test(Ch->Pose.Focus>.99f&&Fog()->LaneClear()&&Fog()->Player().Worn.ViewStyle()==(Subtest/3)%3&&S.Sent==0&&
+            Fog()->LaneZero==(Subtest>=9?32:Subtest%3==0?10:Subtest%3==1?25:50),
+            TEXT("fully seated, live sight on the intended lane")))return;
+        SetControlRotation((ProbeOrigin-Ch->FieldEye()).Rotation());Advance();return;
+    }
+    if(Stage==4)
+    {
+        if(Elapsed<.26f)return;
+        if(!bObserved){TakeFrame(*FString::Printf(TEXT("lane-%d-rest"),Subtest));bObserved=true;return;}
+        if(Elapsed<.36f)return;
+        Hotkey(EKeys::J);Advance();return;
+    }
+    if(Stage==5)
+    {
+        if(Elapsed<1.35f)return;
+        if(!Test(S.Sent==1&&S.Hits==1,TEXT("the cold shot strikes the intended gong")))return;
+        Key(EKeys::J);Advance();return;
+    }
+    if(Stage==6)
+    {
+        if(S.Sent<29&&Elapsed<4.55f)return;
+        KeyUp(EKeys::J);
+        if(!Test(S.Sent==29,TEXT("one tap then 28 live automatic shots")))return;
+        TakeFrame(*FString::Printf(TEXT("lane-%d-rise"),Subtest));
+        Advance();return;
+    }
+    if(Stage==7)
+    {
+        if(Elapsed<1.95f)return;
+        Hotkey(EKeys::J);Advance();return;
+    }
+    if(Elapsed<.3f)return;
+    if(!Test(S.Sent==30&&S.Pulses.IsEmpty()&&!Fog()->Player().Charge&&ClockProbe==30,TEXT("settled shot after release and recovery")))return;
+    KeyUp(EKeys::RightMouseButton);Hotkey(EKeys::Escape);
+    if(!Test(!Fog()&&Ch==Runner()&&!Ch->TrialKit,TEXT("no pawn replacement or borrowed gear on return")))return;
+    if(++Subtest<12){Advance(1);return;}
+    Require(SamplePatches==360,TEXT("all 360 launched projectiles measured"));
+    Require(MaxZ<.5f,FString::Printf(TEXT("trigger frame sight error %.4f mrad"),MaxZ));
+    Require(KitMin<.5f,FString::Printf(TEXT("same frame sight error %.4f mrad peak %.4f cm"),KitMin,KitPeak));
+    EndBench();
+}
+#endif

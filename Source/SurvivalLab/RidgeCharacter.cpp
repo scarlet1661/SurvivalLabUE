@@ -391,7 +391,7 @@ void ARidgeCharacter::RefreshShadowPose()
 void ARidgeCharacter::Tick(float Dt)
 {
     Super::Tick(Dt);
-    Recoil.Tick(Dt);
+    if(ShotFrame!=GFrameCounter)Recoil.Tick(Dt);
     UpdateFlame();
     AdvanceAction(Dt);
     Clinical->Update(*this,Dt);
@@ -478,10 +478,22 @@ FVector ARidgeCharacter::SightDrift()const
         .57f*FMath::Cos(T*1.34f)+.19f*FMath::Sin(T*3.23f),.22f*FMath::Sin(T*1.15f))*Arc;
 }
 
+void ARidgeCharacter::SeatShot()
+{
+    // Fire from the sight the player saw. Settle the previous springs once
+    // before adding the new impulse, but show their sampled offsets through
+    // the flash. Mouse motion and the stock animation are never frozen.
+    if(ShotFrame==GFrameCounter)return;
+    ShotFrame=GFrameCounter;
+    ShotKick=Recoil.Sights();
+    ShotView=Recoil.View(Pose.Focus*(1.f-Pose.Single));
+    Recoil.Tick(GetWorld()->GetDeltaSeconds());
+}
+
 FRotator ARidgeCharacter::WeaponHeading()const
 {
     FRotator H=GetControlRotation().GetNormalized();
-    const FVector Kick=Recoil.Sights()+SightDrift();
+    const FVector Kick=(ShotFrame==GFrameCounter?ShotKick:Recoil.Sights())+SightDrift();
     const float Tracking=bFieldRunner?FMath::SmoothStep(.02f,.98f,Pose.Single):0.f;
     H.Yaw+=FreeYaw*Tracking+Kick.Y;
     H.Pitch=FMath::Clamp(H.Pitch+FreePitch*Tracking+Kick.X,-76.,79.);
@@ -492,7 +504,8 @@ FRotator ARidgeCharacter::AimHeading()const
 {
     FRotator H=GetControlRotation().GetNormalized();
     const float Follow=bFreeLook?0.f:1.f;
-    const FVector Kick=(Recoil.View(Pose.Focus*(1.f-Pose.Single))+SightDrift())*Follow;
+    const auto ViewKick=ShotFrame==GFrameCounter?ShotView:Recoil.View(Pose.Focus*(1.f-Pose.Single));
+    const FVector Kick=(ViewKick+SightDrift())*Follow;
     H.Yaw+=FreeYaw+Kick.Y;
     H.Pitch=FMath::Clamp(H.Pitch+FreePitch+Kick.X,-76.,79.);
     H.Roll=Kick.Z;

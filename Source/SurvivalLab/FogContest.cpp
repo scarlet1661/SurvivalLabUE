@@ -347,10 +347,15 @@ bool AFogRun::Pulse(int32 Id,bool bFollowing)
     const int Fired=FogStore::Unseat(Shell,RoundOrder);
     if(Fired==INDEX_NONE)return false;
     const FVector Forward=S.Random.VRandCone(Direction,FMath::DegreesToRadians(Radius)+Health.Spread());
+#if !UE_BUILD_SHIPPING
+    if(!Id&&Sighting()&&Local->bTesting&&FParse::Param(FCommandLine::Get(),TEXT("RidgeLaneCheck")))
+        Local->LaneSample(From,Direction,Forward);
+#endif
     FFogPulse P;P.Source=Id;P.Travel=Forward*(100.f*Balance.Velocity);P.At=From;
     P.Family=Fired;P.Rating=Pistol?1:Who.Worn.Rank[FogStore::Primary];P.Style=Pistol?0:Who.Worn.RifleStyle();
     S.Pulses.Add(P);
     const float Support=Brace*Instability*(1.f-.13f*Aim)*(1.f+1.58f*One);
+    if(!Id)Body->SeatShot();
     Body->Recoil.Fire(Balance.Vertical,Balance.Horizontal,Balance.Stability,Support,Pose.HandSide,
         Body->Clock()-Body->LastFieldSend,Id*11+P.Rating*7);
     if(Pistol){Side.Seated=Shell;Side.SeatedLayers=RoundOrder;}

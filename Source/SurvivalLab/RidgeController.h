@@ -96,6 +96,8 @@ public:
     bool bStartDepot=false;
     UPROPERTY(Transient) TObjectPtr<AFogCabin> Quarters;
     void CabinBench();
+    void LaneBench();
+    void LaneSample(const FVector& Start,const FVector& Axis,const FVector& Shot);
     int32 Choice=0;
     EFogPage ServiceReturn{};
     int32 ServiceRow=0,ServiceTier=2,ServicePage=0,ServicePick=0,ServiceTile=INDEX_NONE;

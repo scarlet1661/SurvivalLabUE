@@ -84,11 +84,14 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     {
         FieldVitals(PC,Run);
         const bool Safe=Ch->bRangeSafe;
-        Vignette(156,49,413,134,Opacity(Carbon,.76f));
-        Type(Safe?FString(TEXT("非射区    /    收枪")):FString::Printf(TEXT("试射     %02d 命中    /    %02d 发"),S.Hits,S.Sent),44,34,350,19,Safe?Warm:Ivory,Heavy);
+        Vignette(190,51,488,157,Opacity(Carbon,.84f));
+        Type(Safe?FString(TEXT("非射区    /    收枪")):FString::Printf(TEXT("试射   %02d 命中   /   %02d 发"),S.Hits,S.Sent),44,34,220,19,Safe?Warm:Ivory,Heavy);
         const bool Dropped=Run->Near(Me)>=Fog::FirstDrop;
+        Panel(321,21,1,56,Opacity(Paper,.38f));
+        Type(FString::Printf(TEXT("归零   %d m"),Run->LaneZero),342,34,112,18,Brass,Heavy);
+        Type(TEXT("PgUp  /  PgDn"),342,64,112,15,Paper);
         Type(PC->KeyName(EKeys::F)+(Dropped?TEXT("  查看地面物品    "):TEXT("  补训练匣    "))+PC->KeyName(EKeys::Three)+
-            TEXT("  换枪    ")+PC->KeyName(EKeys::Zero)+TEXT("  切刀    Esc  回舱"),44,64,396,15,Paper);
+            TEXT("  换枪    ")+PC->KeyName(EKeys::Zero)+TEXT("  切刀    Esc  回舱"),44,64,269,15,Paper);
         return;
     }
     const auto View=Ch->FieldEye();

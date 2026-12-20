@@ -264,6 +264,9 @@ public:
     float FlameStrength=0.f;
     uint64 FlameFrame=0;
     FRidgeRecoil Recoil;
+    void SeatShot();
+    uint64 ShotFrame=MAX_uint64;
+    FVector ShotKick=FVector::ZeroVector,ShotView=FVector::ZeroVector;
     FRotator WeaponHeading()const;
     FVector SightDrift()const;
     float BodyTurnSpeed()const;
