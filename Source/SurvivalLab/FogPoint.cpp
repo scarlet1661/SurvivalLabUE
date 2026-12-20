@@ -1,4 +1,5 @@
 #include "FogPoint.h"
+#include "FogRoom.h"
 #include "FogService.h"
 #include "FogRecord.h"
 #include "FogStockModels.h"
@@ -76,7 +77,19 @@ void AFogPoint::ShowStock(const FFogCache& C,bool Loose,bool Reveal)
     TArray<int32,TInlineAllocator<20>> Gear;
     for(int I:{1,0,2,3,4,5,6,7})if(C.Rank(I))Gear.Add(FogStore::Kind(I,C.Rank(I)));
     for(int K:C.Extras)Gear.Add(K);
-    if(Loose)
+    if(C.RoomSlot>=0)
+    {
+        Gear.Append(C.Contents);
+        if(ensure(Gear.Num()<=1)&&Gear.Num()==1)
+        {
+            const int K=Gear[0];
+            const auto Spec=FogStore::IsGear(K)&&C.Rank(FogStore::SlotOf(K))?
+                C.Rating.Details[FogStore::SlotOf(K)]:C.PeekExtra(K);
+            auto* Part=Next();
+            if(!ensure(FogRoom::Fit(C.RoomSlot,K,Spec,Part)))Part->SetVisibility(false);
+        }
+    }
+    else if(Loose)
     {
         // A training deck has no freight case or bundle template.
         if(!BundleAsset)Gear.Append(C.Contents);

@@ -1,4 +1,5 @@
 #include "FogRun.h"
+#include "FogRoom.h"
 #include "FogWatch.h"
 #include "FogBasin.h"
 #include "Engine/StaticMeshActor.h"
@@ -128,6 +129,7 @@ bool AFogRun::SwapItem(FFogRunner& Who,FFogCache& Bin,int32 Index)
     {
         const int32 Id=Who.Cargo[I];
         if(Who.Count(Id)<=Who.ProtectedCount(Id)||Id==7)continue;
+        if(Bin.RoomSlot>=0&&!FogRoom::Fit(Bin.RoomSlot,Id,{}))continue;
         const auto& Old=Fog::Goods(Id);
         if(Old.Value>=Limit||Pack->Occupied()-Old.Cells+New.Cells>Pack->Capacity||
             Pack->Kg()-Old.Kg+New.Kg>Pack->MaxKg+.001f)continue;

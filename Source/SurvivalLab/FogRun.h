@@ -54,6 +54,8 @@ public:
     void TickTide();
     void TickSupply();
     void BuildWatch(int Map);
+    void BuildRepairRoom(int Map);
+    void StockRepairRoom();
     void TickWatch();
     bool CanReachWatch()const;
     FString WatchPrompt()const;

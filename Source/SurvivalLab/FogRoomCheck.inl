@@ -1,0 +1,230 @@
+// FieldKitBench supplies the same input path and live slate positions as Kit.
+// The shop has no author-placed loot boxes. Check both directions of transfer.
+if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
+{
+    if(Elapsed<.23f)return;
+    const auto Frame=FogRoom::MapFrame(S.MapId);
+    auto At=[&](FVector X){return Frame.TransformPosition(X);};
+    auto Place=[&](FVector Feet,FVector Aim)
+    {
+        Move->StopMovementImmediately();
+        Ch->SetActorLocation(Feet+FVector(0,0,Ch->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+2),
+            false,nullptr,ETeleportType::TeleportPhysics);
+        Move->SetMovementMode(MOVE_Walking);
+        const auto Look=(Aim-Feet-FVector(0,0,157)).Rotation();
+        SetControlRotation(Look);
+        Ch->SetActorRotation(FRotator(0,Look.Yaw,0));
+    };
+    auto Visible=[](const AFogPoint* Spot)
+    {return Spot&&Spot->Inserts.Num()==1&&Spot->Inserts[0]->IsVisible();};
+    const int First=Fog::FirstDrop;
+    if(V->Phase==782)
+    {
+        if(Elapsed<.55f)return;
+        if(!Test(!S.bAway&&W.Layout.Num()==V->SampleCount+1&&W.Layout.ContainsByPredicate(
+            [&](const FFogTile& T){return T.Kind==V->Expected;}),TEXT("F6 restores the picked item exactly once")))return;
+        TSet<int> Sites;
+        for(int I=0;I<FogRoom::Stocked;++I)
+        {
+            auto* Bin=S.Cache(First+I);
+            const auto* Stand=Run->Node(First+I);
+            if(!Test(Bin&&Stand&&Bin->RoomSlot>=0&&!Sites.Contains(Bin->RoomSlot)&&
+                Stand->GetActorLocation().Equals(Bin->Position,.1)&&Bin->Shelf(false).Tiles.Num()==(I?1:0)&&
+                Visible(Stand)==(I!=0),TEXT("F6 shelf position and content agree after leaving")))return;
+            Sites.Add(Bin->RoomSlot);
+        }
+        if(!Test(S.Cache(First)->Position.Equals(V->Sample,.1)&&S.NextSerial==First+FogRoom::Stocked,
+            TEXT("repair room re-entry does not respawn or duplicate supplies")))return;
+        V->Phase=783;Advance(200);return;
+    }
+    if(V->Phase==783)
+    {
+        auto& Peer=S.Runners[2];
+        auto* Driver=Peer.Pilot.Get();
+        auto* PeerBody=Peer.Body.Get();
+        const int AimId=First+4; // the seat has a clear approach, the parcel underneath is separate
+        auto* Site=S.Cache(AimId);
+        if(Stage==200)
+        {
+            if(!Test(Driver&&PeerBody&&Peer.IsActive()&&Peer.bHasPack&&Site&&Site->Shelf(false).Tiles.Num()==1,
+                TEXT("live rival has space to search the room")))return;
+            for(auto& Other:S.Runners)if(Other.Pilot.IsValid()&&Other.Id!=2)
+            {
+                Other.Pilot->StopRace();Other.Pilot->SetActorTickEnabled(false);Other.NextPlan=1.e5f;
+            }
+            // Only the goal and starting point are supplied. The live pilot,
+            // capsule, route planner, reach check and inventory remain active.
+            const FVector Start=At(S.MapId?FVector(528,135,0):FVector(-205,-442,0));
+            const auto Route=FogRoom::Route(*Run,Start,AimId,false);
+            if(!Test(!Route.IsEmpty(),TEXT("seat has a walkable route from outdoors")))return;
+            Driver->StopRace();
+            PeerBody->SetActorLocation(Start+FVector(0,0,95),false,nullptr,ETeleportType::TeleportPhysics);
+            PeerBody->GetCharacterMovement()->StopMovementImmediately();
+            PeerBody->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+            Driver->SightRadius=0.f;
+            Driver->SetControlRotation((Route[0]-Start).Rotation());
+            Peer.Target=AimId;Peer.Visited.Remove(AimId);
+            Peer.NextPlan=S.Elapsed+12.f;Peer.GoalStart=Peer.LastMoved=S.Elapsed;
+            V->Expected=Site->Shelf(false).Tiles[0].Kind;
+            V->SampleCount=Peer.Layout.Num();
+            if(!Test(Run->Near(Peer)!=AimId,TEXT("rival cannot take from outside the workshop")))return;
+            Place(At({-225,6,0}),At({120,-212,70}));
+            Driver->SetRoute(Route,false,S.Seed+2);
+            Driver->SetInteractionStops({Route.Num()-1});
+            Advance(201);return;
+        }
+        if(Elapsed<11.f&&!Peer.Visited.Contains(AimId))return;
+        const auto Feet=Frame.InverseTransformPosition(PeerBody->FootPoint());
+        const double Reach=FVector::Dist2D(PeerBody->FootPoint(),Site->Position);
+        if(!Test(Feet.Y>-298.&&Feet.Y<-90.&&Feet.X>0.&&Feet.X<315.&&Reach<124.&&
+            Peer.Visited.Contains(AimId)&&Peer.Layout.Num()==V->SampleCount+1&&
+            Peer.Layout.ContainsByPredicate([&](const FFogTile& T){return T.Kind==V->Expected;})&&
+            Site->Shelf(false).Tiles.IsEmpty()&&!Visible(Run->Node(AimId))&&Visible(Run->Node(First+5)),
+            FString::Printf(TEXT("rival walks inside and loots only one item feet=%s reach=%.1f near=%d visited=%d bag=%d expected=%d route=%d"),
+            *Feet.ToString(),Reach,Run->Near(Peer),int(Peer.Visited.Contains(AimId)),Peer.Layout.Num(),V->SampleCount+1,Driver->GetRouteIndex())))return;
+        MessageEnd=0;TakeFrame(TEXT("room-rival"));V->Phase=784;Advance(202);return;
+    }
+    if(V->Phase==784){EndBench();return;}
+    if(Stage==0)
+    {
+        if(Elapsed<.75f)return;
+        if(!Test(S.bPractice&&Page==EFogPage::Field&&FogRoom::CheckMap(*Run)&&S.Runners.Num()>=4,
+            FString::Printf(TEXT("repair room on live map %d with six separate models"),S.MapId)))return;
+        for(auto& Peer:S.Runners)if(Peer.Id&&Peer.Pilot.IsValid()&&Peer.Body.IsValid())
+        {
+            Peer.Pilot->StopRace();Peer.Pilot->SetActorTickEnabled(false);
+            Peer.NextPlan=1.e5f;
+            Peer.Body->GetCharacterMovement()->DisableMovement();
+            Peer.Body->AddActorWorldOffset({0,0,20000},false,nullptr,ETeleportType::TeleportPhysics);
+        }
+        const auto* Cap=Ch->GetCapsuleComponent();
+        const double Half=Cap->GetScaledCapsuleHalfHeight();
+        const auto Sweep=FCollisionShape::MakeCapsule(Cap->GetScaledCapsuleRadius(),Half);
+        FCollisionQueryParams Query(SCENE_QUERY_STAT(RepairSweep),false,Ch);
+        auto Clear=[&](FVector A,FVector B)
+        {
+            const FVector Centre(0,0,Half+2);
+            return !GetWorld()->SweepTestByChannel(At(A)+Centre,At(B)+Centre,FQuat::Identity,ECC_Pawn,Sweep,Query);
+        };
+        if(!Test(Clear({-205,-401,0},{-205,-153,0})&&Clear({245,135,0},{485,135,0})&&
+            !Clear({-465,165,0},{-335,165,0})&&!Clear({-217,140,0},{-217,321,0}),
+            TEXT("both doorways clear, barred window and worktop block the player")))return;
+        const auto Way=Run->Path.To(At({-205,-406,0}),At({490,135,0}),false,false);
+        if(!Test(!Way.IsEmpty()&&FVector::Dist2D(Way.Last(),At({490,135,0}))<=106.,
+            TEXT("rival navigation connects both approaches")))return;
+        const auto* Mount=S.Cache(First+2);
+        if(!Test(Mount&&FogRoom::Width(Mount->RoomSlot)==4,TEXT("one long mount inside rack")))return;
+        int Compatible=0;
+        for(int Grade=1;Grade<=3;++Grade)for(int Sight=0;Sight<=2;++Sight)for(int Mod=0;Mod<=2;++Mod)
+        {
+            FFogSpec Equipped;Equipped.Sight=Sight;Equipped.Mod=Mod;
+            Compatible+=int(FogRoom::Fit(Mount->RoomSlot,Kind(Primary,Grade),Equipped));
+        }
+        if(!Test(Compatible==27&&!FogRoom::Fit(Mount->RoomSlot,Kind(Pack,1),{})&&
+            !FogRoom::Fit(S.Cache(First)->RoomSlot,Kind(Primary,1),{}),
+            FString::Printf(TEXT("rack fits all %d of 27 rifle variants and rejects bags"),Compatible)))return;
+        Place(At({-248,-522,0}),At({-148,-125,139}));Advance();return;
+    }
+    if(Stage<5&&!bObserved)
+    {
+        static const TCHAR* Views[]={TEXT("room-door"),TEXT("room-work"),TEXT("room-rack"),TEXT("room-seat")};
+        MessageEnd=0;TakeFrame(Views[Stage-1]);bObserved=true;return;
+    }
+    if(Stage==1)
+    {
+        Place(At({-291,76,0}),At({-217,216,89}));Advance();return;
+    }
+    if(Stage==2)
+    {
+        Place(At({175,61,0}),At({-20,151,88}));Advance();return;
+    }
+    if(Stage==3)
+    {
+        Place(At({-27,-75,0}),At({129,-222,56}));Advance();return;
+    }
+    if(Stage==4)
+    {
+        Place(At({-220,372,0}),S.Cache(First)->Position);Advance();return;
+    }
+    if(Stage==5)
+    {
+        if(!Test(Run->Near(W)!=First,TEXT("cannot reach the worktop through the outside wall")))return;
+        Advance(10);return;
+    }
+    const int I=Stage/10-1,Step=Stage%10;
+    if(I>=FogRoom::Stocked)
+    {
+        if(Stage==70)
+        {
+            V->Phase=781;
+            V->Expected=Subtest;V->Sample=S.Cache(First)->Position;
+            Tap(EKeys::F6);Advance();return;
+        }
+        if(Elapsed>3.f)Test(false,TEXT("F6 failed to leave the room"));
+        return;
+    }
+    const int Id=First+(I+1)%FogRoom::Stocked; // leave the counter item in the bag
+    auto* Bin=S.Cache(Id);
+    auto* Stand=Run->Node(Id);
+    if(!Test(Bin&&Stand&&Bin->RoomSlot>=0,TEXT("fixture remains addressable")))return;
+    if(Step==0)
+    {
+        if(!Test(Visible(Stand),TEXT("stock visible at its actual location")))return;
+        Place(At(FogRoom::ReachAt(Bin->RoomSlot)),Stand->Inserts[0]->Bounds.Origin);Advance();return;
+    }
+    if(Step==1)
+    {
+        SetControlRotation((Stand->Inserts[0]->Bounds.Origin-Ch->FieldEye()).Rotation());Advance();return;
+    }
+    if(Step==2)
+    {
+        if(!Test(Move->IsMovingOnGround()&&Run->Near(W)==Id,
+            FString::Printf(TEXT("aim at one exposed item slot=%d id=%d near=%d feet=%s at=%s view=%s"),
+            Bin->RoomSlot,Id,Run->Near(W),*Ch->FootPoint().ToString(),*Stand->Inserts[0]->Bounds.Origin.ToString(),
+            *Ch->AimHeading().ToString())))return;
+        MessageEnd=0;TakeFrame(FString::Printf(TEXT("room-view-%d"),I));Advance();return;
+    }
+    if(Step==3)
+    {
+        Tap(EKeys::F);Advance();return;
+    }
+    if(Step==4)
+    {
+        if(!Test(Page==EFogPage::Transfer&&SearchId==Id&&H->SearchBoard.Tiles.Num()==1&&
+            H->SearchBoard.Width==FogRoom::Width(Bin->RoomSlot)&&
+            H->SearchBoard.Capacity==2*H->SearchBoard.Width&&Visible(Stand),
+            TEXT("F opens only the visible object and does not take it")))return;
+        Subtest=H->SearchBoard.Tiles[0].Kind;V->SampleCount=W.Layout.Num();
+        if(I<2)TakeFrame(FString::Printf(TEXT("room-grid-%d"),I));
+        Advance();return;
+    }
+    if(Step==5)
+    {
+        // Manual drag retains the initial orientation. Automatic grid insert
+        // can choose a vertical 2x4 before a horizontal 4x2 further down.
+        const auto& Grid=H->Board;
+        auto Candidate=H->SearchBoard.Tiles[0];
+        for(Candidate.Cell=0;Candidate.Cell<Grid.Capacity&&!Grid.Fits(Candidate);++Candidate.Cell){}
+        if(!Test(Candidate.Cell<Grid.Capacity,FString::Printf(TEXT("room article fits in available bag space kind=%d used=%d/%d"),
+            Subtest,Grid.Used(),Grid.Capacity)))return;
+        V->Expected=Candidate.Cell;
+        if(!Test(Drag(ShelfCell(H->SearchBoard.Tiles[0].Cell),Cell(V->Expected)),TEXT("drag actual article into pack")))return;
+        Advance();return;
+    }
+    if(Step==6)
+    {
+        const int Item=H->Board.At(V->Expected);
+        if(!Test(Page==EFogPage::Transfer&&SearchId==Id&&H->SearchBoard.Tiles.IsEmpty()&&
+            !Visible(Stand)&&W.Layout.Num()==V->SampleCount+1&&H->Board.Tiles.IsValidIndex(Item)&&
+            H->Board.Tiles[Item].Kind==Subtest,TEXT("taking article clears the 3D shelf and adds one piece")))return;
+        if(Id==First){Tap(EKeys::G);Advance(70);return;}
+        if(!Test(Drag(Cell(V->Expected),ShelfCell(0)),TEXT("drag article from pack back to support")))return;
+        Advance();return;
+    }
+    if(!Test(H->SearchBoard.Tiles.Num()==1&&H->SearchBoard.Tiles[0].Kind==Subtest&&
+        H->Board.At(V->Expected)==INDEX_NONE&&Visible(Stand)&&W.Layout.Num()==V->SampleCount,
+        FString::Printf(TEXT("deposit restores one model and returns the original pack count: shelf=%d world=%d visible=%d bag=%d prior=%d near=%d picked=%d k=%d dest=%d msg=%s"),
+        H->SearchBoard.Tiles.Num(),Bin->Contents.Num()+Bin->Extras.Num(),int(Visible(Stand)),W.Layout.Num(),
+        V->SampleCount,Run->Near(W),BagPick,Subtest,V->Expected,*Message)))return;
+    Tap(EKeys::G);Advance((I+2)*10);return;
+}

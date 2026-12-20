@@ -208,6 +208,8 @@ public:
 struct FFogCache
 {
     int32 Serial=-1;
+    // Fixed display index for this round, distinct from a movable supply case.
+    int32 RoomSlot=INDEX_NONE;
     FVector Position=FVector::ZeroVector;
     TArray<int32> Contents;
     // Returned items are transferable, but cannot award a second discovery.

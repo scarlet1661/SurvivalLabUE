@@ -86,6 +86,7 @@ void AFogRun::BeginPlay()
         if(!Water[0].IsValid()||!Water[1].IsValid()||Water[0]==Water[1])bMapFault=true;
     }
     if(!bMapFault)BuildWatch(Field);
+    if(!bMapFault)BuildRepairRoom(Field);
     if(bMapFault){UE_LOG(LogTemp,Error,TEXT("Invalid field, stations or meshes for %s."),*GetWorld()->GetMapName());return;}
     Path.Gather(GetWorld(),Field==1);
 }
@@ -203,6 +204,7 @@ AFogPoint* AFogRun::PlaceDrop(FFogCache& C)
     if(!Actor)return nullptr;
     Actor->NodeId=C.Serial;
     if(C.FallenId>=0)Actor->Caption=TEXT("行动员遗留装备");
+    else if(C.RoomSlot>=0)Actor->SetActorRotation(C.CaseRotation);
     else if(Example)Actor->CopyCase(*Example);
     if(C.bSupply&&!Actor->FindCaseWall(C))
         UE_LOG(LogTemp,Warning,TEXT("FOG_SUPPLY_MISSING_BLOCKER id=%d"),C.Serial);
@@ -238,6 +240,8 @@ void AFogRun::Prepare()
         Round.Line.NextBid=(Round.bIntroduction?23.f:15.f)-Round.Level*3.f;
         Round.SupplySite=(Round.Seed&0x7fffffff)%3;
         for(int32 I=0;I<35;++I)MakeCache(I,Spot(I));
+        StockRepairRoom();
+        if(bMapFault)return;
         Round.Previous=Local->Runner()->FootPoint();
         Round.Trail.Add(Round.Previous);
         Round.Runners.SetNum(1+Fog::Skill(Round.Level).Count);
@@ -589,6 +593,7 @@ void AFogRun::Tick(float Dt)
             return;
         }
         Prepare();
+        if(!bReady)return;
     }
     if(!Local||Local->bChangingWorld||R().bAway||Dt<=0)return;
     if(R().bEnded){TickLoss(Dt);return;}

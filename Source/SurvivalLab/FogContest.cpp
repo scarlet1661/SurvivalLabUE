@@ -1,4 +1,5 @@
 #include "FogRun.h"
+#include "FogRoom.h"
 #include "FogShotFX.h"
 #include "FogCareer.h"
 #include "FogWorkshop.h"
@@ -101,9 +102,8 @@ void AFogRun::Plan(int32 Id)
             }
         }
     }
-    const bool IsExit=Goal>=Fog::West&&Goal<=Fog::Air;
     const bool Shortcut=(Expert&&Who.Switches==0)||(Who.Decision+Id)%4<=S.Level+1;
-    const auto Route=Path.To(Here,Spot(Goal),!IsExit,Shortcut);
+    const auto Route=FogRoom::Route(*this,Here,Goal,Shortcut);
     if(Route.Num()==0)
     {
         Who.Visited.Add(Goal);Who.NextPlan=S.Elapsed+.48f;
@@ -216,7 +216,7 @@ void AFogRun::TickPilot(FFogRunner& Who)
         ++Who.Switches;
         if(Who.Target>=0&&Who.Target<Fog::West)Who.Visited.Add(Who.Target);
         // Reroute around a changed situation. Never move a pawn to its goal to clear a blockage.
-        auto Route=Path.To(Here,Spot(Who.Target),Who.Target<Fog::West||Who.Target>=Fog::FirstDrop,false);
+        auto Route=FogRoom::Route(*this,Here,Who.Target,false);
         if(!Route.IsEmpty()&&Who.Switches%2==1)
         {
             AI->SetRoute(Route,false,S.Seed+Who.Switches*13+Who.Id);

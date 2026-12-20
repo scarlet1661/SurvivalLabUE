@@ -1,3 +1,4 @@
+#include "FogRoom.h"
 #include "FogRun.h"
 #include "FogCareer.h"
 #include "FogPoint.h"
@@ -33,6 +34,16 @@ int32 AFogRun::Near(const FFogRunner& Who,bool bIncludeExits)const
             if(!Bin||(Bin->FallenId<0&&Bin->Contents.IsEmpty()&&!Bin->Equipment&&Bin->Extras.IsEmpty()&&!MailAt(I)))continue;
         }
         const auto* Remains=I>=Fog::FirstDrop?R().Cache(I):nullptr;
+        if(Remains&&Remains->RoomSlot>=0)
+        {
+            double RoomScore=0.;
+            if(FogRoom::Target(Who,*Pair.Value,*Remains,Feet,View,Looking,RoomScore))
+            {
+                if(Who.Id>0&&Who.Target==I)return I;
+                if(RoomScore<Best){Best=RoomScore;Result=I;}
+            }
+            continue;
+        }
         const bool Body=Remains&&Remains->FallenId>=0;
         if(Body&&Pair.Value->Falling&&Pair.Value->FallAge<.65f)continue;
         FVector At=Pair.Value->GetActorLocation();
@@ -176,8 +187,14 @@ FString AFogRun::Prompt()const
     if(auto* Case=R().Cache(Id))
     {
         if(Case->ClaimedBy>0)return TEXT("其他行动员正在搜索");
+        if(Case->RoomSlot>=0&&(!Case->Contents.IsEmpty()||!Case->Extras.IsEmpty()))
+        {
+            const int K=Case->Contents.Num()?Case->Contents[0]:Case->Extras[0];
+            return FString::Printf(TEXT("F    查看    /    %s    %s"),FogRoom::Source(Case->RoomSlot),*FogStore::Label(K));
+        }
         const bool ParcelHere=MailAt(Id);
         const auto Place=Case->FallenId>=0?FString(TEXT("行动员遗留装备")):ParcelHere?FString(TEXT("中转箱")):
+            Case->RoomSlot>=0?FString(FogRoom::Source(Case->RoomSlot)):
             Case->bSupply?FString(TEXT("到站补给")):Id>=Fog::FirstDrop?FString(TEXT("地面物资")):Fog::Site(Id);
         return (Case->bSearched?TEXT("F    查看    /    "):TEXT("F    搜索    /    "))+Place;
     }
@@ -343,6 +360,10 @@ void AFogRun::GatherAtCase(FFogRunner& Who,int32 Index)
         const bool Supplied=TookAid||(Low&&(TakeOne([](int K){return IsMag(K)&&Rounds(K);})||
             (Shell&&TakeOne(IsBox))));
         if(!Supplied&&!Pockets.ContainsByPredicate(IsCast))TakeOne(IsCast);
+        // An exposed object can also be ordinary salvage. The same fit,
+        // ownership and capacity checks still apply. TakeOne requires a plain item.
+        if(C->RoomSlot>=0&&!C->Extras.IsEmpty()&&TakeOne([](int K){return K>=Gear&&K<Owned;},true))
+            ++Who.Collected;
     }
     if(C->Contents.Num()>0)FinishSearch(Who);
     else Who.Visited.Add(Index);

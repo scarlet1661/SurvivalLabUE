@@ -1,3 +1,4 @@
+#include "FogRoom.h"
 #include "FogRun.h"
 #include "FogPoint.h"
 #include "RidgeCharacter.h"
@@ -128,7 +129,7 @@ float FFogCache::SearchSeconds(bool WithMail,bool Fast)const
 FFogGrid FFogCache::Shelf(bool WithMail)
 {
     using namespace FogStore;
-    const int32 Width=FallenId>=0?FogStore::BagWidth:7;
+    const int32 Width=RoomSlot>=0?FogRoom::Width(RoomSlot):FallenId>=0?FogStore::BagWidth:7;
     TArray<FFogTile> Loose;
     for(int K:Contents)Loose.Emplace(K,INDEX_NONE);
     if(FallenId<0)for(int I=0;I<FogStore::Slots;++I)
@@ -140,6 +141,7 @@ FFogGrid FFogCache::Shelf(bool WithMail)
     if(WithMail)Loose.Emplace(Mail,INDEX_NONE);
     // A drop may contain an entire outfit. Allocate enough rows when it spawns.
     // Player deposits always have to fit the existing cells, including rotation.
+    if(RoomSlot>=0)ShelfLimit=Width*2;
     if(!ShelfLimit)ShelfLimit=FallenId>=0?FMath::Max(Width*2,PackSize(Rank(Pack))):
         Width*(bSupply||Serial>=Fog::FirstDrop?6:5);
     FFogGrid Grid(Width,ShelfLimit);
@@ -172,6 +174,7 @@ FFogGrid FFogCache::Shelf(bool WithMail)
 bool FFogCache::CanReceive(const FFogTile& Unit,bool WithMail,FFogGrid& Trial)
 {
     Trial=Shelf(WithMail);
+    if(RoomSlot>=0&&(!Trial.Tiles.IsEmpty()||!FogRoom::Fit(RoomSlot,Unit.Kind,Unit.State)))return false;
     if(Unit.Cell!=INDEX_NONE)return Trial.Place(Unit);
     if(!Trial.Insert(Unit.Kind))return false;
     Trial.Tiles.Last().State=Unit.State;

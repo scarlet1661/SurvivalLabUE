@@ -1,0 +1,261 @@
+#include "FogRoom.h"
+#include "FogPoint.h"
+#include "FogRun.h"
+#include "FogService.h"
+#include "FogStockModels.h"
+#include "RidgeCharacter.h"
+#include "RidgeSession.h"
+#include "Components/BoxComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+
+namespace FogRoom
+{
+    enum class EPlace : uint8 {Counter,Lower,Rail,Long,Base,Upper,Seat,Under};
+    struct FRoomMap
+    {
+        FVector Origin;
+        int Yaw;
+        FTransform Frame()const{return FTransform(FRotator(0,Yaw,0),Origin);}
+    };
+    struct FRoomMesh {const TCHAR* Name;FVector At;int Yaw;};
+    struct FRoomBox {FVector At,Half;int Fixture;};
+    struct FRoomSlot
+    {
+        EPlace Area;
+        int Fixture;
+        FVector At,Angles,Min,Max,Stand;
+    };
+    #include "FogRoomLayout.inl"
+
+    // The rack has a single 4x2 footprint. Each small display surface takes
+    // one article, not a hidden forty-two-cell container below the model.
+    int Width(int Slot){return Slots[Slot].Area==EPlace::Long?4:2;}
+    const TCHAR* Source(int Slot)
+    {
+        switch(Slots[Slot].Area)
+        {
+        case EPlace::Long:case EPlace::Base:case EPlace::Upper:return TEXT("武器架");
+        case EPlace::Seat:case EPlace::Under:return TEXT("休息区");
+        default:return TEXT("工作台");
+        }
+    }
+
+    bool Fit(int Slot,int Kind,const FFogSpec& State,UStaticMeshComponent* Part)
+    {
+        if(Slot<0||Slot>=int(UE_ARRAY_COUNT(Slots))||Kind<0||Kind>=FogStore::Owned)return false;
+        const auto& Site=Slots[Slot];
+        const bool Long=Site.Area==EPlace::Long;
+        if(Long!=(FogStore::IsGear(Kind)&&FogStore::SlotOf(Kind)==FogStore::Primary))return false;
+        const auto Tile=FogStore::Shape(Kind);
+        if(!Long&&(Tile.X>2||Tile.Y>2))return false;
+        const int Id=FogService::CurrentModel(Kind,State);
+        if(Id<0||Id>=int(UE_ARRAY_COUNT(Dispatch::Names)))return false;
+        const auto* Name=Dispatch::Names[Id];
+        auto* Mesh=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Name,Name));
+        if(!Mesh)return false;
+        FRotator Facing(Site.Angles.X,Site.Angles.Y,Site.Angles.Z);
+        // Use the actual mesh origin and dimensions. Do not shrink supplies
+        // to fit inside a support; turn them on the shelf or reject them.
+        for(int Turn=0;Turn<(Long?1:2);++Turn,Facing.Yaw+=90.)
+        {
+            const auto Box=Mesh->GetBoundingBox().TransformBy(FTransform(Facing));
+            FVector Offset=FVector::ZeroVector;
+            if(Long)
+            {
+                // The cup supports the butt below the lip; its front is open.
+                Offset.Z=Site.Min.Z-Box.Min.Z-Site.At.Z;
+                if(Box.GetSize().Y>Site.Max.Y-Site.Min.Y||Box.GetSize().Z>Site.Max.Z-Site.Min.Z||
+                   Box.Min.X+Site.At.X<Site.Min.X||Box.Max.X+Site.At.X>Site.Max.X)continue;
+            }
+            else
+            {
+                const FVector Size=Box.GetSize(),Space=Site.Max-Site.Min;
+                if(Size.X>Space.X||Size.Y>Space.Y||Size.Z>Space.Z)continue;
+                Offset=(Site.Max+Site.Min)*.5-Box.GetCenter()-Site.At;
+                Offset.Z=Site.Min.Z-Site.At.Z-Box.Min.Z;
+            }
+            if(Part)
+            {
+                Part->SetStaticMesh(Mesh);
+                Part->SetRelativeTransform(FTransform(Facing,Offset));
+            }
+            return true;
+        }
+        return false;
+    }
+
+    FName SupportTag(int Index){return FName(TEXT("RepairStand"),Index);}
+
+    bool Target(const FFogRunner& Who,const AFogPoint& Point,const FFogCache& Cache,
+                const FVector& Feet,const FRotator& View,bool Looking,double& Score)
+    {
+        const auto& Slot=Slots[Cache.RoomSlot];
+        const auto Frame=Point.GetActorTransform();
+        if(FVector::Dist2D(Feet,Cache.Position)>123.||FMath::Abs(Feet.Z-Cache.Position.Z)>156.)return false;
+        // A rival's route can brush past a seat before reaching its stop.
+        // Wait for the slowdown rather than looting it in mid-stride.
+        if(Who.Id>0&&Who.Body->GetVelocity().SizeSquared2D()>FMath::Square(70.))return false;
+        const auto LocalFeet=Frame.InverseTransformPosition(Feet);
+        // The back of the rack and the outside of the workshop are not handles.
+        const FVector Front=(Slot.Stand-Slot.At).GetSafeNormal2D();
+        if(LocalFeet.Dot(Front)<18.)return false;
+        const auto* Mesh=Point.Inserts.Num()?Point.Inserts[0].Get():nullptr;
+        // Preserve the selected support point while the last item is in the
+        // player's pack. The base pivot of a shelf can be below its raised lip.
+        const FVector Centre=Mesh&&Mesh->GetStaticMesh()?Mesh->Bounds.Origin:Cache.Position+FVector(0,0,9.);
+        const FVector Eye=Who.Body->FieldEye(),Ray=Centre-Eye;
+        const double Align=Looking?View.Vector().Dot(Ray.GetSafeNormal()):1.;
+        if(Align<.67)return false;
+
+        // Sight to an item's exposed edge, with a separate low reach for
+        // shelves. Only this item's own support can qualify for reaching under.
+        FCollisionQueryParams Query(SCENE_QUERY_STAT(RepairPickup),false,Who.Body.Get());
+        const auto* World=Point.GetWorld();
+        FHitResult Hit;
+        if(World->LineTraceSingleByChannel(Hit,Eye,Centre,ECC_Visibility,Query))
+        {
+            const FName Support=SupportTag(Slot.Fixture);
+            if(!Hit.GetActor()||!Hit.GetActor()->ActorHasTag(Support))return false;
+            const double Lift=Slot.Area==EPlace::Lower?FMath::Max(Centre.Z,Cache.Position.Z+9.):Centre.Z;
+            const FVector Hand(Feet.X,Feet.Y,FMath::Clamp(Lift,Feet.Z+26.,Feet.Z+135.));
+            if(World->LineTraceTestByChannel(Hand,FVector(Centre.X,Centre.Y,Lift),ECC_Visibility,Query))return false;
+        }
+        Score=FVector::Dist2D(Centre,Feet)*.38+490.*(1.-Align);
+        return true;
+    }
+}
+
+void AFogRun::BuildRepairRoom(int Map)
+{
+    const auto Base=FogRoom::Places[Map].Frame();
+    for(const auto& Part:FogRoom::Models)
+    {
+        auto* Shape=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/RepairRoom/%s.%s"),Part.Name,Part.Name));
+        if(!Shape){bMapFault=true;return;}
+        auto* Mesh=NewObject<UStaticMeshComponent>(this,NAME_None,RF_Transient);
+        Mesh->SetStaticMesh(Shape);
+        Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Mesh->SetGenerateOverlapEvents(false);
+        Mesh->SetCanEverAffectNavigation(false);
+        Mesh->SetMobility(EComponentMobility::Static);
+        Mesh->SetWorldTransform(FTransform(FRotator(0,Part.Yaw,0),Part.At)*Base);
+        Mesh->RegisterComponent();
+    }
+    for(const auto& Box:FogRoom::Solids)
+    {
+        const FTransform Place(Base.TransformPosition(Box.At));
+        auto* Block=GetWorld()->SpawnActorDeferred<ARidgeBarrier>(ARidgeBarrier::StaticClass(),
+            Place,nullptr,nullptr,ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+        if(!Block){bMapFault=true;return;}
+        Block->HalfSize=Box.Half;
+        Block->Lane=INDEX_NONE;
+        Block->Tags.Add(FogRoom::SupportTag(Box.Fixture));
+        Block->FinishSpawning(Place);
+    }
+}
+
+void AFogRun::StockRepairRoom()
+{
+    using namespace FogStore;
+    using FogRoom::EPlace;
+    auto& Round=R();
+    FRandomStream Rng(int32(uint32(Round.Seed)^0x4e7230e1u^(uint32(Round.MapId)<<25)));
+    const auto Base=FogRoom::Places[Round.MapId].Frame();
+    // A separate random stream keeps the contract stop, rival loadouts and
+    // ordinary cache contents identical for an existing raid seed.
+    auto Stock=[&](EPlace Site,std::initializer_list<int> Options)
+    {
+        TArray<int,TInlineAllocator<6>> Available;
+        for(int I=0;I<int(UE_ARRAY_COUNT(FogRoom::Slots));++I)
+            if(FogRoom::Slots[I].Area==Site)Available.Add(I);
+        if(Available.IsEmpty())return false;
+        const int Index=Available[Rng.RandRange(0,Available.Num()-1)];
+        const int Start=Rng.RandRange(0,int(Options.size())-1);
+        for(int N=0;N<int(Options.size());++N)
+        {
+            const int K=Options.begin()[(Start+N)%Options.size()];
+            if(!FogRoom::Fit(Index,K,{}))continue;
+            auto& Cache=Round.Caches.AddDefaulted_GetRef();
+            Cache.Serial=Round.NextSerial;
+            Cache.RoomSlot=Index;
+            Cache.CaseRotation=Base.GetRotation();
+            Cache.Position=Base.TransformPosition(FogRoom::Slots[Index].At);
+            Cache.bSearched=true;Cache.Opening=1.f;
+            if(K<Fog::Slots)Cache.Contents.Add(K);
+            else Cache.AddExtra(K,{});
+            if(!PlaceDrop(Cache))
+            {
+                UE_LOG(LogTemp,Error,TEXT("Failed spawning display actor slot=%d kind=%d"),Index,K);
+                Round.Caches.Pop();return false;
+            }
+            ++Round.NextSerial;
+            return true;
+        }
+        UE_LOG(LogTemp,Error,TEXT("No matching stock for slot=%d area=%d"),Index,int(Site));
+        return false;
+    };
+    const int Grade=Rng.RandRange(0,5)<Round.Level+1?2:1;
+    const bool Ready=Stock(EPlace::Counter,{Clasps,Regulator,Optics,Cloth})&&
+        Stock(EPlace::Lower,{0,2,3,CareGauze,Cloth})&&
+        Stock(EPlace::Long,{Kind(Primary,Grade),Kind(Primary,1),Kind(Primary,2)})&&
+        Stock(Rng.RandRange(0,1)?EPlace::Base:EPlace::Upper,{RifleFull,Box,Lenses,PlateKind(1)})&&
+        Stock(EPlace::Seat,{4,6,7,Optics})&&
+        Stock(EPlace::Under,{CareRelief,CareGauze,CareSeal,Patch});
+    if(!Ready)
+    {
+        bMapFault=true;
+        UE_LOG(LogTemp,Error,TEXT("Unable to place repair room stock (%d)."),Round.MapId);
+    }
+}
+
+TArray<FVector> FogRoom::Route(const AFogRun& Run,const FVector& Start,int Id,bool CanClimb)
+{
+    if(const auto* Bin=Id>=Fog::FirstDrop?Run.R().Cache(Id):nullptr;Bin&&Bin->RoomSlot>=0)
+    {
+        // A nearest point in a circle could be on the opposite side of
+        // a partition. Approach the aisle in front of the actual support.
+        const auto& Site=Slots[Bin->RoomSlot];
+        const auto Frame=Places[Run.R().MapId].Frame();
+        const auto Front=(Site.Stand-Site.At).GetSafeNormal2D();
+        const auto Goal=Frame.TransformPosition(Site.Stand+Front*29.);
+        return Run.Path.To(Start,Goal,false,CanClimb);
+    }
+    return Run.Path.To(Start,Run.Spot(Id),Id<Fog::West||Id>=Fog::FirstDrop,CanClimb);
+}
+
+// Verify the authored caches separately from the floor displays. This also
+// catches a missing mesh or a second item pushed into the same slot.
+#if !UE_BUILD_SHIPPING
+FTransform FogRoom::MapFrame(int Map){return Places[Map].Frame();}
+FVector FogRoom::ReachAt(int Slot){return Slots[Slot].Stand;}
+bool FogRoom::CheckMap(AFogRun& Run)
+{
+    const auto& S=Run.R();
+    if(S.Caches.Num()!=35+Stocked||Run.Points.Num()!=45+Stocked)return false;
+    TSet<int> Used;
+    int Cases=0;
+    for(const auto& C:S.Caches)
+    {
+        const auto* P=Run.Node(C.Serial);
+        if(!P)return false;
+        if(C.RoomSlot<0)
+        {
+            if(C.Serial<0||C.Serial>=35)return false;
+            ++Cases;
+            continue;
+        }
+        if(C.RoomSlot>=int(UE_ARRAY_COUNT(Slots))||Used.Contains(C.RoomSlot)||
+            C.Serial<Fog::FirstDrop||C.Contents.Num()+C.Extras.Num()!=1||C.Equipment||
+            P->Inserts.Num()!=1||!P->Inserts[0]->IsVisible()||!P->Inserts[0]->GetStaticMesh()||
+            P->Frame->IsVisible()||P->Lid->IsVisible())return false;
+        Used.Add(C.RoomSlot);
+        const auto& Slot=Slots[C.RoomSlot];
+        const auto Pos=Places[S.MapId].Frame().InverseTransformPosition(P->GetActorLocation());
+        const auto Box=P->Inserts[0]->Bounds.GetBox();
+        const double Floor=Slot.Min.Z;
+        if(!Pos.Equals(Slot.At,.05)||FMath::Abs(Box.Min.Z-Floor)>.12)return false;
+    }
+    return Cases==35&&Used.Num()==Stocked;
+}
+#endif

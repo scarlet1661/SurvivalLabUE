@@ -1,3 +1,4 @@
+#include "FogRoom.h"
 #include "FogRun.h"
 #include "FogPoint.h"
 #include "RidgeCharacter.h"
@@ -51,6 +52,8 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
         Cache->Rank(Category)==Tier&&(!Selected||Selected->State==Cache->Rating.Details[Category]);
     if(Selected&&!Mounted&&!Cache->HasExtra(K,Selected->State))return Fail(TEXT("物品已移动，请重新选择。"));
     const auto Prior=W.Worn.Details[I];
+    if(Cache&&Cache->RoomSlot>=0&&!Stow&&Old&&!FogRoom::Fit(Cache->RoomSlot,Kind(I,Old),Prior))
+        return Fail(TEXT("容器这里放不下。"));
     const auto Incoming=Stow?FFogSpec{}:Selected?Selected->State:Mounted?Cache->Rating.Details[Category]:Cache?Cache->PeekExtra(K):
         W.Layout.IsValidIndex(BagTile)?W.Layout[BagTile].State:FFogSpec{};
     if(Tier==Old&&Incoming==Prior)return Fail(TEXT("已穿戴相同状态的同款装备。"));
@@ -181,6 +184,7 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
             !Cache->CanReceive(*Target,MailAt(Container),Room))return Fail(TEXT("容器这里放不下。"));
         Placed.Equipment=0; // The selected piece already occupies Target.
         const auto Bundle=Placed.Shelf(false);
+        if(Cache->RoomSlot>=0&&!Bundle.Tiles.IsEmpty())return Fail(TEXT("容器装不下全部物品，原装备和内容都已保留。"));
         for(const auto& T:Bundle.Tiles)
         {
             if(!Room.Insert(T.Kind))return Fail(TEXT("容器装不下全部物品，原装备和内容都已保留。"));

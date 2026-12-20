@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Movement','Clinic','ClinicUI','Steps','Apron','Display','Kit','Fallen','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Stores','StoresRead','Staging','StagingRead','GunDesk','GunDeskRead','Climb','Terrain','BasinClimb','Stride','Reel','Portrait','Pair','Route','Profile','Input','Audio','Rival','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Migrate','MigrateRead','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Line','LineRead','LineWalk','LineContest','Call','CallRead','Answer','AnswerRead','CallOld','CallOldRead','CallFault','CallWalk','CallEast','CallPractice','CallMix','Fabrication','FabricationRead','FabricationBatch','FabricationBatchRead','Service','ServiceRead','ServiceOld','ServiceOldRead','Visor','VisorRead','VisorOld','VisorOldRead','CallSigns','Cabin','CabinRead')][string]$Case='Movement',
+    [ValidateSet('Movement','Clinic','ClinicUI','Steps','Apron','Display','Kit','Fallen','Repair','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Stores','StoresRead','Staging','StagingRead','GunDesk','GunDeskRead','Climb','Terrain','BasinClimb','Stride','Reel','Portrait','Pair','Route','Profile','Input','Audio','Rival','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Migrate','MigrateRead','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Line','LineRead','LineWalk','LineContest','Call','CallRead','Answer','AnswerRead','CallOld','CallOldRead','CallFault','CallWalk','CallEast','CallPractice','CallMix','Fabrication','FabricationRead','FabricationBatch','FabricationBatchRead','Service','ServiceRead','ServiceOld','ServiceOldRead','Visor','VisorRead','VisorOld','VisorOldRead','CallSigns','Cabin','CabinRead')][string]$Case='Movement',
     [string]$Engine='',
     [string]$Game='',
     [int]$Width=1440,[int]$Height=810,
@@ -63,7 +63,7 @@ if($BerthView -and ($Case -ne 'Cabin' -or $NoFrames -or !$ProofGroup -or $Mix)){
 if($ImpactView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $CycleView -or $BladeView -or $MotionClip -or $ActionClip -or $PackingView)){throw 'ImpactView requires an isolated Ammo render'}
 if($ActionClip -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip)){throw 'ActionClip requires a rendered Ammo pass and its own named proof group'}
 if($MotionClip -and (($Case -notin 'Visor','Ammo' -and !$HitView -and !$BerthView -and !$RampView) -or $NoFrames -or !$ProofGroup)){throw 'MotionClip requires Visor, Ammo, RampView, BerthView or HitView with rendering in a named proof group'}
-if($KitBasin -and $Case -notin 'Kit','Fallen','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Service','ServiceRead','Visor','VisorRead','CallSigns'){throw '-KitBasin requires Kit, Motion, Service, Visor or CallSigns'}
+if($KitBasin -and $Case -notin 'Kit','Fallen','Repair','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Service','ServiceRead','Visor','VisorRead','CallSigns'){throw '-KitBasin requires Kit, Motion, Service, Visor or CallSigns'}
 if($Circuit -and $Case -ne 'LineWalk'){throw '-Circuit requires the LineWalk route'}
 if($Mix -and $Case -notin 'Cabin','CabinRead','LineWalk','Call','Answer','CallWalk','CallEast'){throw '-Mix requires a relay or watch route'}
 if($Fit -and ($Game -or $Case -ne 'Movement')){throw '-Fit needs the editor Movement check'}
@@ -139,6 +139,18 @@ function Wait-RidgeProcess($Job) {
         !($record -match 'RIDGE_CHECK PASS\s+one physical item after a drag round trip') -or
         !($record -match 'RIDGE_CHECK PASS\s+ui-23-report') -or !($record -match 'RIDGE_CHECK PASS\s+short flick keeps its original starting point'))){
         throw "Incomplete offscreen input test: $($Job.File)"
+    }
+    if($Job.Name -eq 'Repair'){
+        $map=if($KitBasin){1}else{0}
+        foreach($proof in @("repair room on live map $map",'both doorways clear','rival navigation connects',
+            'cannot reach the worktop','rival walks inside and loots only one item','F6 restores the picked item','repair room re-entry does not respawn')){
+            if(!($record -match ('RIDGE_CHECK PASS\s+'+[regex]::Escape($proof)))){throw "Missing Repair check '$proof'. Inspect $($Job.File)"}
+        }
+        foreach($proof in @('F opens only the visible object','taking article clears the 3D shelf','F6 shelf position')){
+            if([regex]::Matches(($record -join "`n"),('RIDGE_CHECK PASS\s+'+[regex]::Escape($proof))).Count -ne 6){
+                throw "Missing repair room item checks '$proof'. Inspect $($Job.File)"
+            }
+        }
     }
     if($Job.Name -eq 'Kit'){
         $map=if($KitBasin){1}else{0}
@@ -260,12 +272,12 @@ try {
         $watchCase=$Case -in 'Call','CallRead','Answer','AnswerRead','CallOld','CallOldRead','CallFault','CallWalk','CallEast','CallPractice','CallMix','Fabrication','FabricationRead','FabricationBatch','FabricationBatchRead','Service','ServiceRead','ServiceOld','ServiceOldRead','Visor','VisorRead','VisorOld','VisorOldRead','CallSigns','Cabin','CabinRead'
         if($lineCase -or $watchCase){$which='-RidgeFog'}
         if($Case -in 'Apron','Steps'){$which='-RidgeClimb'}
-        if($Case -in 'Display','Kit','Fallen','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Stores','StoresRead','Staging','StagingRead','GunDesk','GunDeskRead'){$which='-RidgeFog'}
+        if($Case -in 'Display','Kit','Fallen','Repair','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Stores','StoresRead','Staging','StagingRead','GunDesk','GunDeskRead'){$which='-RidgeFog'}
         $paramsList=@('-game',$which)
         if($Case -eq 'Steps'){$paramsList+='-RidgeSteps'}
-        if($Case -in 'Apron','Display','Kit','Fallen','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion'){
+        if($Case -in 'Apron','Display','Kit','Fallen','Repair','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion'){
             if($NoFrames){throw "$Case requires the renderer. Omit -NoFrames to run it offscreen."}
-            if($Case -in 'Display','Kit','Fallen','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion'){
+            if($Case -in 'Display','Kit','Fallen','Repair','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion'){
                 if(!$Suffix){throw 'Use a new test suffix for the UI'}
                 # Offscreen probes call the scene viewport without applying its capture
                 # reply to the desktop. Exclude Slate's extra hover at the OS cursor.
@@ -273,7 +285,7 @@ try {
             }
             $paramsList+="-Ridge$Case"
         }
-        if($Case -in 'Fallen','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion'){$paramsList+='-RidgeKit'}
+        if($Case -in 'Fallen','Repair','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion'){$paramsList+='-RidgeKit'}
         if($KitBasin){$paramsList+='-RidgeKitBasin'}
         if($MedStock){
             if($Case -notin 'Fabrication','FabricationRead' -or !$Suffix){throw 'Use -MedStock with Fabrication or FabricationRead and an isolated suffix'}
@@ -312,7 +324,7 @@ try {
             if(!$Suffix){throw 'Use a unique isolated suffix for a watch test'}
             $paramsList+=@('-RidgeWatch',"-Ridge$Case",'-ExecCmds="Slate.EnableSyntheticCursorMoves 0"')
         }
-        if($lineCase -or $watchCase -or $Case -in 'Display','Kit','Fallen','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Stores','StoresRead','Staging','StagingRead','GunDesk','GunDeskRead','LineContest','LineWalk','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Migrate','MigrateRead','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Terrain','BasinClimb'){
+        if($lineCase -or $watchCase -or $Case -in 'Display','Kit','Fallen','Repair','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Stores','StoresRead','Staging','StagingRead','GunDesk','GunDeskRead','LineContest','LineWalk','Fog','Recover','Basin','Career','CareerRead','LedgerGuard','Migrate','MigrateRead','Gates','Contest','Visitor','VisitorPlay','Signal','RouteRace','Terrain','BasinClimb'){
             if($Case -eq 'LineWalk'){
                 if(!$Suffix){throw 'Use a fresh test suffix'}
                 $paramsList+=@('-RidgeLineWalk')
@@ -379,7 +391,7 @@ try {
         if($CrossStride){$paramsList+='-RidgeCrossStride'}
         if($BootView){$paramsList+='-RidgeBootView'}
         if($Case -ne 'Profile'){$paramsList+=@('-UseFixedTimeStep',"-FPS=$FixedRate")}
-        $single=Start-RidgeProcess $Case $paramsList (!$NoFrames -and ($watchCase -or $Case -in 'ClinicUI','Apron','Steps','Display','Kit','Fallen','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Stores','Staging','StagingRead','GunDesk','Reel','Portrait','Profile','Route','Rival','Climb','Terrain','BasinClimb','Stride','Fog','Basin','Career','Gates','Contest','Signal','Visitor','VisitorPlay','Line','LineRead','LineWalk','LineContest'))
+        $single=Start-RidgeProcess $Case $paramsList (!$NoFrames -and ($watchCase -or $Case -in 'ClinicUI','Apron','Steps','Display','Kit','Fallen','Repair','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Stores','Staging','StagingRead','GunDesk','Reel','Portrait','Profile','Route','Rival','Climb','Terrain','BasinClimb','Stride','Fog','Basin','Career','Gates','Contest','Signal','Visitor','VisitorPlay','Line','LineRead','LineWalk','LineContest'))
         Wait-RidgeProcess $single
     }
 } finally {

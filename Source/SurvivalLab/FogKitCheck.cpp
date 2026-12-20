@@ -1,5 +1,6 @@
 #include "RidgeController.h"
 #include "FogWorkshop.h"
+#include "FogRoom.h"
 #include "FogService.h"
 #include "RidgeCharacter.h"
 #include "RidgeRival.h"
@@ -172,7 +173,7 @@ void ARidgeController::FieldKitBench()
     if(!InFog())
     {
         if(bStartDepot||Elapsed<.69f||Stage)return;
-        if(V->Phase==781&&FParse::Param(FCommandLine::Get(),TEXT("RidgeFallen")))
+        if(V->Phase==781&&(FParse::Param(FCommandLine::Get(),TEXT("RidgeFallen"))||FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair"))))
         {
             if(!Test(V->Suspended(),TEXT("away state survives haul recovery")))return;
             V->Phase=782;Deploy();return;
@@ -323,7 +324,12 @@ void ARidgeController::FieldKitBench()
         return FVector2D(-100,-100);
     };
     auto Cell=[&](int I){return H->BoardAt+FVector2D(I%5+.5,I/5+.5)*H->CellSide;};
-    auto ShelfCell=[&](int I){return H->SearchAt+FVector2D(I%7+.5,I/7+.5)*H->SearchSide;};
+    auto ShelfCell=[&](int I)
+    {
+        const int Width=H->SearchBoard.Width;
+        return H->SearchAt+FVector2D(I%Width+.5,I/Width+.5)*H->SearchSide;
+    };
+    #include "FogRoomCheck.inl"
     auto InCache=[&](int K,int Sight=0)
     {
         for(const auto& T:H->SearchBoard.Tiles)if(T.Kind==K&&T.State.Sight==Sight)return ShelfCell(T.Cell);

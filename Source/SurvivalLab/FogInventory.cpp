@@ -1,3 +1,4 @@
+#include "FogRoom.h"
 #include "FogService.h"
 #include "RidgeController.h"
 #include "FogWorkshop.h"
@@ -95,6 +96,7 @@ void ARidgeHUD::FogInventory(ARidgeController* PC,AFogRun* Run)
         PC->SearchPick=SearchItems.IndexOfByPredicate([&](const auto& Item){return Item.Kind==Chosen;});
     PaperWindow(X,Y,1298,706,TEXT("搜取物资"),
         !Bin?FString(TEXT("超出范围")):Bin->FallenId>=0?FString(TEXT("行动员遗留装备")):
+        Bin->RoomSlot>=0?FString(FogRoom::Source(Bin->RoomSlot)):
         Bin->bSupply?FString(TEXT("到站补给")):Bin->Serial>=Fog::FirstDrop?FString(TEXT("地面物资")):Fog::Site(Bin->Serial));
     Box(C-148,Y+18,121,42,TEXT("F2  图鉴"),EKeys::F2);
     Glyph(Icon::Wallet,C+10,Y+29,23,Ash);
@@ -230,13 +232,14 @@ void ARidgeHUD::SearchPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
     const bool Relay=SearchItems.ContainsByPredicate([](const FFogTile& T){return T.Kind==FogStore::Mail;});
     const int Rows=FMath::DivideAndRoundUp(SearchBoard.Capacity,SearchBoard.Width);
     SearchSide=FMath::FloorToFloat(FMath::Min(451.f/SearchBoard.Width,324.f/Rows));
+    if(Bin->RoomSlot>=0)SearchSide=FMath::Min(SearchSide,87.f);
     SearchAt={X+(453-SearchSide*SearchBoard.Width)*.5f,Y+47+(324-Rows*SearchSide)*.5f};
     const bool Out=PC->BagPick>=0||PC->ReservePick>=0||PC->WearPick>=0;
     const int Pick=Out?INDEX_NONE:PC->SearchPick;
     const int Hot=SearchBoard.At(SearchCellAt(CursorPos));
     const int Inspect=Hot>=0&&!Dragging()?Hot:Pick;
     const bool Dropped=Bin->Serial>=Fog::FirstDrop&&!Bin->bSupply;
-    Type(Bin->FallenId>=0?TEXT("遗留物品"):Dropped?TEXT("掉落物"):Bin->bSupply?TEXT("到站补给"):TEXT("容器"),X,Y+19,124,21,Ivory,Heavy);
+    Type(Bin->RoomSlot>=0?FogRoom::Source(Bin->RoomSlot):Bin->FallenId>=0?TEXT("遗留物品"):Dropped?TEXT("掉落物"):Bin->bSupply?TEXT("到站补给"):TEXT("容器"),X,Y+19,124,21,Ivory,Heavy);
     Type(Relay?TEXT("8    中转箱"):FString::Printf(TEXT("%d 件"),SearchBoard.Tiles.Num()),X+120,Y+19,151,16,Relay?Warm:Ash);
     if(Relay)Buttons.Add({{X+116,Y+2},{152,35},EKeys::Eight});
     Type(Reading?FString::Printf(TEXT("搜索中    %.1f s"),FMath::Max(.1f,W.ActivityLeft)):
