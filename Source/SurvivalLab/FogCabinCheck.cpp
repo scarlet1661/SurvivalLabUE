@@ -258,7 +258,7 @@ void ARidgeController::CabinBench()
                 TEXT("A and B hold distinct long weapons, variant parts and mixed drawers"))&&
             Check(LockerSave.Wardrobe.Contains(FFogTile{Jacket,1,false,Scuffed})&&L.HasPiece(Jacket,FFogSpec{})&&
                 !L.HasPiece(Jacket,Scuffed)&&LockerSave.Showcase.Num()==4&&LockerSave.Showcase.Contains(FFogTile{FogStore::Kind(FogStore::Helmet,2),2})&&
-                LockerSave.Locker.Num()==1&&Contraband(LockerSave)==30,
+                LockerSave.Locker.IsEmpty()&&L.Shelves.Contains(FFogTile{FogStore::RifleFull,1263,false})&&Contraband(L,L.Shelves)==30,
                 TEXT("plate damage, one plain duplicate, magazine and display survive exactly once"))&&
             Check(Room->ExhibitRevision==L.Revision&&Room->Exhibits.Num()>=15,TEXT("cabin uses the actual occupied mounts on load"))&&CheckTools();
     };
@@ -301,14 +301,14 @@ void ARidgeController::CabinBench()
     {
         if(Elapsed<.72f)return;
         if(!Check(!InFog()&&!Fog()&&Room->Inside()&&V->Selected.Rank[FogStore::Primary]==1&&
-            V->Selected.Assigned(FogStore::RifleFull)==1&&L.Count(FogStore::RifleFull)==2&&
+            V->Selected.Assigned(FogStore::RifleFull)==1&&L.Count(FogStore::RifleFull)==3&&
             V->Selected.Details[FogStore::OtherPrimary]==Built&&V->Selected.PlannedMagazine(FogStore::OtherPrimary)==INDEX_NONE&&
             L.Revision==V->Expected&&L.Expeditions==0&&L.Credits==1990&&LockerSave.Fed==1&&
             LockerSave.Issued==0&&!V->Round.bStarted,TEXT("gunnery deck exit returns to same chamber, no borrowed ammo retained or personal ammo used")))return;
         Hotkey(EKeys::Escape);
         V->Phase=200;
         Hotkey(EKeys::Enter);
-        if(!Check(bChangingWorld&&L.Expeditions==1&&!LockerSave.Fed&&L.Count(FogStore::RifleFull)==1&&L.Count(FogStore::Box)==2&&
+        if(!Check(bChangingWorld&&L.Expeditions==1&&!LockerSave.Fed&&L.Count(FogStore::RifleFull)==2&&L.Count(FogStore::Box)==2&&
             V->Round.bMessMeal&&V->Round.Fitted.Assigned(FogStore::Box)==1,TEXT("one standard pack on departure, no warehouse subtraction or meal replay")))return;
         return;
     }
@@ -687,7 +687,7 @@ void ARidgeController::CabinBench()
     {
         Shot(TEXT("cabin-quick-locker"));Advance();return;
     }
-    if(Stage>=8210&&Stage<=8214)
+    if((Stage>=8210&&Stage<=8214)||Stage==8216)
     {
         auto* H=Cast<ARidgeHUD>(GetHUD());
         if(!Check(H&&H->Scale>0,TEXT("cabin panel has viewport coordinates")))return;
@@ -697,8 +697,8 @@ void ARidgeController::CabinBench()
             PointerDownAt=(Start+A)*H->Scale;Key(EKeys::LeftMouseButton);
             PointerUpAt=(Start+B)*H->Scale;KeyUp(EKeys::LeftMouseButton);
         };
-        auto Ready=[](int Cell){return FVector2D(45+Cell%10*34,135+Cell/10*34);};
-        const FVector2D Bag(454+3*34,151+2*34),Store(694+4*34,135+1*34);
+        auto Ready=[](int Cell){return FVector2D(694+Cell%16*34,135+Cell/16*34);};
+        const FVector2D Bag(454+3*34,151+2*34),Store(694+4*34,135+7*34);
         const int PackId=FogStore::Kind(FogStore::Pack,1);
         const int Mag=FogStore::RifleFull;
         if(Stage==8210)
@@ -716,9 +716,9 @@ void ARidgeController::CabinBench()
             const int I=FogStore::FindPiece(L.Shelves,Mag,{});
             if(!Check(I>=0&&!L.Shelves[I].bTurned,TEXT("two-cell magazine in ready storage")))return;
             const int Cell=L.Shelves[I].Cell;
-            Drag(Ready(Cell+10),Ready(Cell+10));
+            Drag(Ready(Cell+16),Ready(Cell+16));
             if(!Check(Room->InHand.Kind==Mag&&V->Selected.Packed.IsEmpty(),TEXT("simple click in drawer only selects")))return;
-            Drag(Ready(Cell+10),Bag);
+            Drag(Ready(Cell+16),Bag);
             if(!Check(V->Selected.Packed.Contains(FFogTile{Mag,8,false})&&V->LockerItems().Num()==8&&
                 V->FitReady(),TEXT("lower half of a magazine lands at the exact cell in the travel bag")))return;
             Advance();return;
@@ -731,15 +731,32 @@ void ARidgeController::CabinBench()
         {
             const int Revision=L.Revision;
             Drag(Bag,Store);
-            if(!Check(V->Selected.Packed.IsEmpty()&&LockerSave.Locker.Contains(FFogTile{Mag,4,false})&&
-                L.Revision==Revision+1&&L.Count(Mag)==2&&V->FitReady(),TEXT("pre-return reservation moves into physical locker once")))return;
+            if(!Check(V->Selected.Packed.IsEmpty()&&LockerSave.Locker.IsEmpty()&&L.Shelves.Contains(FFogTile{Mag,100,false})&&
+                V->LockerItems().Contains(FFogTile{Mag,100,false})&&
+                L.Revision==Revision+1&&L.Count(Mag)==3&&V->FitReady(),TEXT("pre-return reservation moves into physical locker once")))return;
             Inject(EKeys::LeftControl,true);Advance();return;
         }
-        Drag(Store,Store);Inject(EKeys::LeftControl,false);
-        if(!Check(V->Selected.Packed.Num()==1&&V->Selected.Packed[0].Kind==Mag&&LockerSave.Locker.IsEmpty()&&
-            V->LockerItems().Num()==8&&L.Count(Mag)==3&&V->FitReady(),TEXT("Ctrl-click from locker into the worn pack, no duplicate")))return;
-        if(!Check(V->SetFit({})&&V->LockerItems().Num()==10&&L.Placed()&&Room->InHand.Kind<0,
-            TEXT("first fitting can be undone after either direction of drawer transfer")))return;
+        if(Stage==8214)
+        {
+            Drag(Store,Store);Inject(EKeys::LeftControl,false);
+            if(!Check(V->Selected.Packed.Num()==1&&V->Selected.Packed[0].Kind==Mag&&LockerSave.Locker.IsEmpty()&&
+                V->LockerItems().Num()==8&&L.Count(Mag)==3&&V->FitReady(),TEXT("Ctrl-click from locker into the worn pack, no duplicate")))return;
+            if(!Check(V->SetFit({})&&V->LockerItems().Num()==10&&L.Placed()&&Room->InHand.Kind<0,
+                TEXT("first fitting can be undone after either direction of drawer transfer")))return;
+            Advance(8216);return;
+        }
+        const int Rifle=FogStore::Kind(FogStore::Primary,1);
+        const int I=FogStore::FindPiece(L.Shelves,Rifle,{});
+        if(!Check(I>=0,TEXT("fresh rifle available for a direct slot drop")))return;
+        const FVector2D Grip=Ready(L.Shelves[I].Cell);
+        Drag(Grip,FVector2D(110,118+3*51+24));
+        if(!Check(V->Selected.Empty()&&V->LockerItems().Num()==10&&Room->InHand.Kind<0&&V->Report==TEXT("该位置无法穿戴"),
+            TEXT("dropping a rifle on the helmet card keeps it in the same locker")))return;
+        Drag(Grip,FVector2D(110,118+51+24));
+        if(!Check(V->Selected.bSecondActive&&V->Selected.Rank[V->Selected.PrimaryAt(1)]==1&&
+            !V->Selected.Rank[V->Selected.PrimaryAt(0)]&&V->FitReady()&&!V->LockerItems().Contains(L.Shelves[I]),
+            TEXT("direct drop onto the second weapon card reserves only that rifle in slot two")))return;
+        if(!Check(V->SetFit({})&&V->LockerItems().Num()==10,TEXT("cancel returns the reserved second rifle")))return;
         Hotkey(EKeys::Tab);Advance(8215);return;
     }
     if(Stage==8202)
@@ -1040,17 +1057,20 @@ void ARidgeController::CabinBench()
             }
             else Room->DrawerPointer(Press,At);
         };
-        const FVector2D From=Origin+FVector2D(45+Saved.Cell%10*34,135+(Saved.Cell/10+1)*34);
+        const FVector2D From=Origin+FVector2D(694+Saved.Cell%16*34,135+(Saved.Cell/16+1)*34);
         const FVector2D AtEnd=Origin+FVector2D(694+15*34,135+14*34);
         const int Before=L.Revision;
-        Pointer(true,From);
+        Hotkey(EKeys::Home);Pointer(true,From);
         if(!Check(Room->InHand==Saved&&Room->Offset.Y==1,TEXT("pick by the lower cell at real HUD scale")))return;
         Hotkey(EKeys::R);
+        for(int I=0;I<7;++I)Hotkey(EKeys::PageDown);
         Pointer(false,AtEnd);
-        if(!Check(LockerSave.Locker.Num()==0&&L.Revision==Before,TEXT("rotated magazine crossing the last column is refused")))return;
-        Pointer(true,From);Pointer(false,AtEnd);
-        if(!Check(LockerSave.Locker.Contains(FFogTile{FogStore::RifleFull,1263,false})&&L.Revision==Before+1&&
-            L.Count(FogStore::RifleFull)==2,TEXT("drag to last two cells; both cells belong to one item")))return;
+        if(!Check(LockerSave.Locker.IsEmpty()&&L.Shelves.Contains(Saved)&&L.Revision==Before,TEXT("rotated magazine crossing the last column is refused")))return;
+        Hotkey(EKeys::Home);Pointer(true,From);
+        for(int I=0;I<7;++I)Hotkey(EKeys::PageDown);
+        Pointer(false,AtEnd);
+        if(!Check(LockerSave.Locker.IsEmpty()&&L.Shelves.Contains(FFogTile{FogStore::RifleFull,1263,false})&&!L.Shelves.Contains(Saved)&&L.Revision==Before+1&&
+            L.Count(FogStore::RifleFull)==3,TEXT("drag to last two cells; both cells belong to one item")))return;
         if(!Check(!Transfer(*V,{Before,Depot,Locker,Saved,0,false})&&L.Revision==Before+1,TEXT("duplicate release rejected on the prior revision")))return;
         const auto Copy=L;
         auto Draw=Copy;
@@ -1084,6 +1104,28 @@ void ARidgeController::CabinBench()
     {
         Hotkey(EKeys::RightMouseButton);
         if(!Check(Room->InHand.Kind<0&&Room->Panel==ECabinPage::Drawer,TEXT("right-click cancels item without closing the locker")))return;
+        Hotkey(EKeys::One);Advance(1901);return;
+    }
+    if(Stage==1901)
+    {
+        auto* H=Cast<ARidgeHUD>(GetHUD());
+        const FFogTile Last(FogStore::RifleFull,1263,false);
+        const FFogTile Near(FogStore::RifleFull,1262,false);
+        if(!Check(H&&Page==EFogPage::Warehouse&&H->BoardPage==Page&&ShelfTop==61&&
+            H->Board.Tiles.Contains(Last)&&H->Board.Tiles==V->LockerItems()&&H->Board.At(1279)==H->Board.At(1263),
+            TEXT("fitting desk opens at the shared bottom row and shows both cells of the same magazine")))return;
+        const auto Point=H->BoardAt+FVector2D(15.5,79.5)*H->CellSide;
+        const int Revision=L.Revision;
+        if(!Check(H->DropAt(Point)==1279&&H->DropAt(Point+FVector2D(0,H->CellSide))<0&&H->BeginDrag(this,Point),
+            TEXT("last visible cell hit-tests and the row beyond it does not")))return;
+        H->ReleaseDrag(this,Point-FVector2D(H->CellSide,0));
+        if(!Check(L.Revision==Revision+1&&V->LockerItems().Contains(Near)&&!L.Shelves.Contains(Last)&&L.Placed(),
+            TEXT("dragging by the lower cell on the fitting desk moves the same physical magazine")))return;
+        Hotkey(EKeys::Escape);Hotkey(EKeys::Tab);
+        if(!Check(Page==EFogPage::Field&&Room->Panel==ECabinPage::Drawer&&Room->Site==Locker&&
+            Transfer(*V,{L.Revision,Locker,Locker,Near,1263,false})&&V->LockerItems().Contains(Last)&&
+            !L.Shelves.Contains(Near)&&L.Count(FogStore::RifleFull)==3&&L.Placed(),
+            TEXT("return to the cabin drawer and restore that item without a second stock count")))return;
         Hotkey(EKeys::Escape);
         const int Prev=L.Revision;
         if(!Check(V->NeedsReport()&&!V->Start()&&L.Revision==Prev&&L.Expeditions==0,
@@ -1096,7 +1138,7 @@ void ARidgeController::CabinBench()
         if(!Check(LockerSave.Fed==1&&L.Revision==Prev+1&&L.Credits==1800,TEXT("free crew meal once until launch")))return;
         Hotkey(EKeys::Escape);Hotkey(EKeys::One);Hotkey(EKeys::Three);
         if(!Check(Room->DeckShift==0&&Room->Wheels.Num()==3&&Room->Panel==ECabinPage::Room,TEXT("maintenance uses real deck assets, independent of live inventory")))return;
-        Subtest=0;Advance();return;
+        Subtest=0;Advance(20);return;
     }
     const FVector DeckBase=Base+FVector(0,-1000,525);
     auto AimStation=[&](int I)
@@ -1184,7 +1226,7 @@ void ARidgeController::CabinBench()
         if(!Check(Room->ValveTarget()==3,TEXT("return at numbered hatch")))return;
         Hotkey(EKeys::F);
         if(!Check(Room->DeckShift<0&&LockerSave.Shifts==1&&L.Credits==1990&&!LockerSave.Cards&&!Room->SettleShift()&&
-            L.Expeditions==0&&L.Credits==1990&&L.Count(FogStore::RifleFull)==2,TEXT("one receipt, no rare rewards, no double payout or expedition loss")))return;
+            L.Expeditions==0&&L.Credits==1990&&L.Count(FogStore::RifleFull)==3,TEXT("one receipt, no rare rewards, no double payout or expedition loss")))return;
         Hotkey(EKeys::Escape);Hotkey(EKeys::Enter);
         if(!Check(!bChangingWorld&&Room->Panel==ECabinPage::Smith,TEXT("action desk routes unregistered deployment to the gun desk")))return;
         Shot(TEXT("cabin-issue"));Advance();return;

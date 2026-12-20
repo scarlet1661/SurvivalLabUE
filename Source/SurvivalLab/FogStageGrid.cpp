@@ -26,7 +26,7 @@ void ARidgeHUD::StageGrid(ARidgeController* PC,float X,float Y,float Span)
         StagedBag=FFogGrid(BagWidth,Capacity);
         if(!ensure(StagedBag.Restore(Fit.Packed)))return;
     }
-    StagedSide=36;
+    StagedSide=ShelfCell;
     StagedAt={X+(Span-BagWidth*StagedSide)*.5f,Y+137};
     Glyph(Icon::Bag,X,Y+95,21,Moss);
     Type(FogStore::Label(Kind(Pack,Level)),X+30,Y+106,111,18,Ivory,Heavy);

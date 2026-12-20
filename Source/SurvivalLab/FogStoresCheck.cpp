@@ -158,7 +158,7 @@ void ARidgeController::StoresBench()
             for(int I:{0,1})
             {
                 const auto* File=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(I),0));
-                if(!Test(File&&File->Format==13&&File->Ledger.Placed()&&File->Stamp==File->Ledger.Key()&&
+                if(!Test(File&&File->Format==14&&File->Ledger.Placed()&&File->Stamp==File->Ledger.Key()&&
                     File->Ledger.Count(Kind(Safe,3))==1,TEXT("both rotated saves contain a valid grid and one vault")))return;
             }
             EndBench();return;
@@ -167,10 +167,10 @@ void ARidgeController::StoresBench()
         {
             if(Stage==0)
             {
-                FFogGrid Start(10,80);
+                FFogGrid Start(16,1280);
                 if(!Test(V->Slot<0&&L.Revision==0&&L.Credits==1800&&L.Count(RifleFull)==3&&L.Count(Box)==2&&
-                    Q.Empty()&&!V->CanBorrow()&&Start.Restore(L.Shelves)&&Start.Used()==36&&L.Total()==10,
-                    TEXT("bare new runner, finite starter supplies and 36/80 real cells")))return;
+                    Q.Empty()&&!V->CanBorrow()&&L.Capacity()==1280&&Start.Restore(L.Shelves)&&Start.Used()==36&&L.Total()==10,
+                    TEXT("bare new runner, finite starter supplies and 36/1280 real cells")))return;
                 FFogGrid Space(5,14);
                 if(!Test(Space.Place({Kind(Primary,1),0})&&Space.Place({Box,4})&&!Space.Insert(Kind(Pack,1))&&
                     !Space.Move(1,3,false)&&!Space.Move(0,1,true)&&Space.Tiles[1].Cell==4&&Space.Used()==9,
@@ -188,7 +188,7 @@ void ARidgeController::StoresBench()
                 if(Render)
                 {
                     if(!Test(H&&H->BoardPage==Page&&H->CellSide>0&&H->Board.Tiles==L.Shelves,TEXT("rendered board and save grid agree")))return;
-                    auto Mouse=[&](int Cell){return H->BoardAt+FVector2D((Cell%10+.5)*H->CellSide,(Cell/10+.5)*H->CellSide);};
+                    auto Mouse=[&](int Cell){return H->BoardAt+FVector2D((Cell%DepotWidth+.5)*H->CellSide,(Cell/DepotWidth+.5)*H->CellSide);};
                     auto Grab=[&](){return H->BeginDrag(this,Mouse(L.Shelves[Index].Cell));};
                     if(!Test(Grab(),TEXT("begin real inventory drag")))return;
                     H->ReleaseDrag(this,Mouse(79));
@@ -198,7 +198,7 @@ void ARidgeController::StoresBench()
                 }
                 else
                 {
-                    FFogGrid Grid(10,80);auto Next=L;
+                    FFogGrid Grid(16,1280);auto Next=L;
                     if(!Test(Grid.Restore(L.Shelves)&&Grid.Move(Index,46,true),TEXT("rotate and move in the inventory")))return;
                     Next.Shelves=Grid.Tiles;V->Commit(Next);
                 }
@@ -213,9 +213,9 @@ void ARidgeController::StoresBench()
                 {
                     const auto* VestTile=H->Board.Tiles.FindByPredicate([](const auto& T){return T.Kind==Kind(Vest,1);});
                     const auto* VestSlot=H->Buttons.FindByPredicate([](const auto& B){return B.Key==EKeys::F9&&B.Index==Vest&&!B.bPin;});
-                    if(!Test(VestTile&&VestSlot&&H->CellSide==36.f&&H->QuickSide==36.f&&H->FitSurface,
-                        TEXT("fitting body, quick pockets and locker use one screen and a 36-unit grid")))return;
-                    const auto Start=H->BoardAt+FVector2D(VestTile->Cell%10+.5,VestTile->Cell/10+.5)*H->CellSide;
+                    if(!Test(VestTile&&VestSlot&&H->CellSide==22.5f&&H->QuickSide==22.5f&&H->FitSurface,
+                        TEXT("fitting body, quick pockets and locker use one screen and one 16-column cell scale")))return;
+                    const auto Start=H->BoardAt+FVector2D(VestTile->Cell%DepotWidth+.5,VestTile->Cell/DepotWidth+.5)*H->CellSide;
                     if(!Test(H->BeginDrag(this,Start),TEXT("grab real armor from locker")))return;
                     H->ReleaseDrag(this,VestSlot->P+VestSlot->Size*.5);
                     if(!Test(Q.Rank[Vest]==1&&L.Count(Kind(Vest,1))==1&&!V->LockerItems().Contains(*VestTile)&&
@@ -511,7 +511,7 @@ void ARidgeController::StoresBench()
                 const auto Stock=H->Board.Tiles.FindByPredicate([&](const auto& T){return T.Kind==RifleFull&&T.Cell!=First;});
                 if(!Test(Stock&&H->PocketSites.Num()>=3&&FMath::IsNearlyEqual(H->CellSide,H->QuickSide),
                     TEXT("both grids agree after a raid and still accept real pointer input")))return;
-                const auto Start=H->BoardAt+FVector2D(Stock->Cell%10+.5,Stock->Cell/10+.5)*H->CellSide;
+                const auto Start=H->BoardAt+FVector2D(Stock->Cell%DepotWidth+.5,Stock->Cell/DepotWidth+.5)*H->CellSide;
                 if(!Test(H->BeginDrag(this,Start),TEXT("grab second full shell from merged locker")))return;
                 H->ReleaseDrag(this,H->PocketSites[1]+FVector2D(10,10));
                 if(!Test(L.Revision==V->Expected&&Q.Pouches.IsEmpty()&&L.Count(RifleFull)==2&&H->BeginDrag(this,Start),
@@ -524,20 +524,20 @@ void ARidgeController::StoresBench()
             {
                 const auto* Slot=H->Buttons.FindByPredicate([](const auto& B){return B.Key==EKeys::F7&&B.Index==0;});
                 if(!Test(Slot&&Hit(EKeys::F7,0)&&H->DragQuick==0,TEXT("exact quick tile takes the pointer")))return;
-                const FVector2D Land=H->BoardAt+FVector2D(9.5,6.5)*H->CellSide;
+                const FVector2D Land=H->BoardAt+FVector2D(15.5,16.5)*H->CellSide;
                 H->ReleaseDrag(this,Land);
-                if(!Test(L.Revision==V->Expected+2&&Q.Pouches.IsEmpty()&&At(69,RifleFull)&&At(First,RifleFull)&&
+                if(!Test(L.Revision==V->Expected+2&&Q.Pouches.IsEmpty()&&At(271,RifleFull)&&At(First,RifleFull)&&
                     L.Count(RifleFull)==2&&L.Wearing.Pockets.IsEmpty()&&L.Placed(),
                     TEXT("drag quick shell back to lower right without a duplicate or a second save")))return;
                 KeyPress(EKeys::B);
             }
             if(Stage==861)
             {
-                const int At69=L.Shelves.IndexOfByPredicate([](const auto& T){return T.Cell==69&&T.Kind==RifleFull;});
+                const int At271=L.Shelves.IndexOfByPredicate([](const auto& T){return T.Cell==271&&T.Kind==RifleFull;});
                 const auto* Unit=H->Buttons.FindByPredicate([](const auto& B){return B.Key==EKeys::F10&&B.Index==2;});
                 if(!Test(Page==EFogPage::Market&&Unit&&!H->BeginDrag(this,Unit->P+Unit->Size*.5)&&
                     Hit(EKeys::F10,2)&&Choice==Primary&&CompareTier==2&&!bSelling&&L.Revision==V->Expected+2&&
-                    At69>=0&&Hit(EKeys::F8,At69)&&bSelling&&OfferRow==At69,
+                    At271>=0&&Hit(EKeys::F8,At271)&&bSelling&&OfferRow==At271,
                     TEXT("read-only merchant catalog and separate exact sell-side pointer selection")))return;
             }
             if(Stage==862)
@@ -548,7 +548,7 @@ void ARidgeController::StoresBench()
             }
             if(Stage==863)
             {
-                if(!Test(L.Listings.Num()==1&&L.Listings[0].Kind==RifleFull&&At(First,RifleFull)&&!At(69,RifleFull)&&L.Count(RifleFull)==1&&
+                if(!Test(L.Listings.Num()==1&&L.Listings[0].Kind==RifleFull&&At(First,RifleFull)&&!At(271,RifleFull)&&L.Count(RifleFull)==1&&
                     L.Credits==V->Expected,TEXT("listing takes one exact object, never pays before settlement")))return;
                 Pic(TEXT("kit-market-listed"));
                 const int Before=L.Revision;

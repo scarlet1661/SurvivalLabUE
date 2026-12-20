@@ -84,7 +84,8 @@ void ARidgeHUD::Market(ARidgeController* PC)
     const bool Selling=PC->bSelling;
     const bool Medicine=IsCare(CounterProduct(PC->Choice));
     const float X=Width*.5f-648,Y=(Height-768)*.5f;
-    constexpr float Cell=36,Span=DepotWidth*Cell;
+    constexpr int DisplayColumns=10;
+    constexpr float Span=ShelfSpan;
     const float Mid=X+391,Right=X+936;
     constexpr float Center=514;
     MarketStamp=L.Revision;
@@ -98,7 +99,7 @@ void ARidgeHUD::Market(ARidgeController* PC)
     Box(X+221,Y+91,139,35,Medicine?TEXT("J    装备"):TEXT("J    医疗补给"),EKeys::J,Medicine);
 
     // The merchant and the player's stock are separate hit lists. Neither is a drag board.
-    FFogGrid GoodsGrid(DepotWidth,DepotWidth*(Medicine?6:9));
+    FFogGrid GoodsGrid(DisplayColumns,DisplayColumns*(Medicine?6:9));
     if(Medicine)
     {
         for(int I=0;I<int(UE_ARRAY_COUNT(CounterGoods));++I)
@@ -128,14 +129,19 @@ void ARidgeHUD::Market(ARidgeController* PC)
     auto Show=[&](const FFogGrid& G,float A,bool Personal,int Focus)
     {
         const float OriginY=Y+140;
-        DrawGrid(PC,G,A,OriginY,Cell,Focus,Personal?Steel:Brass,false);
+        const float Cell=Span/G.Width;
+        if(Personal)DrawShelf(PC,G,A,OriginY,Focus,false);
+        else DrawGrid(PC,G,A,OriginY,Cell,Focus,Brass,false);
+        const float Base=OriginY-(Personal?PC->ShelfTop*Cell:0.f);
+        const float Bottom=OriginY+(Personal?ShelfPage:G.Capacity/G.Width)*Cell;
         for(int I=0;I<G.Tiles.Num();++I)
         {
             const auto& T=G.Tiles[I];
             const auto D=Shape(T.Kind,T.bTurned);
-            const float U=A+Cell*(T.Cell%DepotWidth),B=OriginY+Cell*(T.Cell/DepotWidth);
-            const float W=Cell*D.X,H=Cell*D.Y;
-            if(Over(U,B,W,H))DrawTile(T,DepotWidth,A,OriginY,Cell,I==Focus,true,false);
+            const float U=A+Cell*(T.Cell%G.Width),Y0=Base+Cell*(T.Cell/G.Width);
+            const float B=FMath::Max(Y0,OriginY),W=Cell*D.X,H=FMath::Min(Y0+Cell*D.Y,Bottom)-B;
+            if(H<=0)continue;
+            if(Over(U,B,W,H))DrawTile(T,G.Width,A,Base,Cell,I==Focus,true,false,OriginY,Bottom);
             const bool Gun=IsGear(T.Kind)&&SlotOf(T.Kind)==Primary;
             const FKey Button=Personal?EKeys::F8:Gun?EKeys::F10:EKeys::F9;
             const int Pick=Personal?L.Shelves.IndexOfByKey(T):Gun?GradeOf(T.Kind):Medicine?CounterRow(T.Kind):
@@ -145,7 +151,7 @@ void ARidgeHUD::Market(ARidgeController* PC)
     };
     Show(GoodsGrid,X,false,Catalog);
     Glyph(Icon::Crate,Right,Y+96,24,Steel);
-    Type(TEXT("我的仓库"),Right+34,Y+108,125,23,Ivory,Heavy);
+    Type(TEXT("储物柜"),Right+34,Y+108,125,23,Ivory,Heavy);
     if(L.Waiting())
     {
         Box(Right+143,Y+91,111,35,FString::Printf(TEXT("待入库 %d"),L.Waiting()),EKeys::F8,Overflow);

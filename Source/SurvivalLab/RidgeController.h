@@ -98,7 +98,7 @@ public:
     void CabinBench();
     void LaneBench();
     void LaneSample(const FVector& Start,const FVector& Axis,const FVector& Shot);
-    int32 Choice=0;
+    int32 Choice=0,ShelfTop=0;
     EFogPage ServiceReturn{};
     int32 ServiceRow=0,ServiceTier=2,ServicePage=0,ServicePick=0,ServiceTile=INDEX_NONE;
     int32 ServiceRevision=INDEX_NONE,ServiceCount=0,ServiceIndex=0;
@@ -452,7 +452,13 @@ public:
     bool ItemMenuClick(ARidgeController* PC,FVector2D Point);
     bool DispatchClick(float X,float Y,bool Context=false);
     FVector2D BoardAt=FVector2D::ZeroVector;
-    float CellSide=0;
+    float CellSide=0,BoardMinY=0,BoardMaxY=0;
+    FVector2D ShelfAt=FVector2D(-1,-1);
+    static constexpr int ShelfPage=19;
+    static constexpr float ShelfSpan=360.f;
+    static constexpr float ShelfCell=ShelfSpan/FogStore::DepotWidth;
+    bool ScrollShelf(ARidgeController* PC,FKey K);
+    void DrawShelf(ARidgeController* PC,const FFogGrid& Grid,float X,float Y,int Row,bool Interactive);
     FFogGrid Board{1,0};
     FFogGrid StagedBag{1,0};
     FVector2D StagedAt=FVector2D::ZeroVector;
@@ -517,8 +523,9 @@ public:
     int32 WearSlotAt(FVector2D Point,int32 Kind)const;
     bool AtWearSlot(FVector2D Point,int32 Kind)const{return WearSlotAt(Point,Kind)!=INDEX_NONE;}
     void DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float Y,float Side,int Selected,
-        FLinearColor Tint,bool Interactive=true,int32 BaseCells=INDEX_NONE);
-    void DrawTile(const FFogTile& Tile,int WidthInCells,float X,float Y,float Side,bool Selected,bool Hover,bool Drifting);
+        FLinearColor Tint,bool Interactive=true,int32 BaseCells=INDEX_NONE,int32 First=0,int32 Visible=0);
+    void DrawTile(const FFogTile& Tile,int WidthInCells,float X,float Y,float Side,bool Selected,bool Hover,bool Drifting,
+        float ClipTop=0,float ClipBottom=0);
     void Stockroom(ARidgeController* PC);
     void Outfit(ARidgeController* PC);
     void Armory(ARidgeController* PC);

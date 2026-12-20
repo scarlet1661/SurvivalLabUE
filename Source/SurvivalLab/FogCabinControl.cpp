@@ -10,7 +10,7 @@
 void AFogCabin::Show(ECabinPage Next)
 {
     CancelCarry();
-    DrawerTop=0;
+    DrawerTop=DepotTop=0;
     Panel=Next;
     bEntering=false;
     Hint.Reset();
@@ -176,6 +176,7 @@ bool AFogCabin::MenuKey(FKey K)
         if(K==EKeys::Tab)Show(ECabinPage::Room);
         if(K==EKeys::One&&!V->Suspended())
         {
+            PC->ShelfTop=Site==CabinStock::Locker?DrawerTop:DepotTop;
             Show(ECabinPage::Room);
             V->Report.Reset();PC->ViewPage(EFogPage::Warehouse);
         }

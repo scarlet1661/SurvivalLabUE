@@ -159,7 +159,7 @@ namespace FogStore
         for(int I=0;I<int(UE_ARRAY_COUNT(CounterGoods));++I)if(CounterGoods[I]==K)return CounterStart+I;
         return INDEX_NONE;
     }
-    inline constexpr int32 DepotWidth=10,BagWidth=5;
+    inline constexpr int32 DepotWidth=16,DepotRows=80,LegacyDepotWidth=10,BagWidth=5;
     // A second mount shares the primary item family. Keep the eight serialized
     // categories and the cache bit mask unchanged.
     inline constexpr int32 OtherPrimary=Slots, SideSlot=Slots+1, WearSlots=Slots+2;

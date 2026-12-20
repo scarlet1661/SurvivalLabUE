@@ -244,7 +244,7 @@ void ARidgeController::ServiceBench()
             L.Count(Plates),L.PreferredPiece(Plates).Wear,L.Count(LensKind(1)),L.Count(LensKind(2)),L.Count(Fitting(Fore,2)),L.Count(Fitting(Palm,1)));
         if(PistolFit&&(!(Outfit.Rank[SideSlot]==(Basin?2:1)&&Short.Seated==Supply(2,2)&&!Short.SeatedLayers)||
             L.Wearing.Count(Sidearms+int(Basin))!=1||L.Count(Sidearms+int(Basin))!=1))return false;
-        return L.SaveFormat()==13&&L.Placed()&&L.Returns==1&&L.Expeditions==1&&
+        return L.SaveFormat()==14&&L.Placed()&&L.Returns==1&&L.Expeditions==1&&
             Outfit.Rank[Primary]==1&&Outfit.Rank[OtherPrimary]==3&&First.Sight==2&&First.Mod==2&&
             Outfit.ReserveShell==(Basin?Rifle(1,3):INDEX_NONE)&&Outfit.ReserveLayers==(Basin?1:0)&&
             Other.Seated==FFogSpec::UnsetWell&&Outfit.MainShell==Red&&
@@ -256,7 +256,7 @@ void ARidgeController::ServiceBench()
     auto Returned=[&]()
     {
         const auto Armor=L.PreferredPiece(Jacket);
-        return L.SaveFormat()==13&&L.Placed()&&!L.Waiting()&&L.Returns==1&&L.Expeditions==1&&
+        return L.SaveFormat()==14&&L.Placed()&&!L.Waiting()&&L.Returns==1&&L.Expeditions==1&&
             L.Count(Jacket)==1&&Armor.Wear>0&&Armor.Front.Rank==1&&Armor.Front.Wear==11&&
             Armor.Back.Rank==2&&Armor.Back.Wear==11&&L.Count(Plates)==0&&L.Count(Plates+1)==0&&
             L.Count(Cap)==1&&L.PreferredPiece(Cap).Wear==14&&L.Count(Unit)==1&&L.PreferredPiece(Unit).Mod==2&&

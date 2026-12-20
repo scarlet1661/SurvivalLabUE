@@ -16,8 +16,7 @@ namespace CabinStock
     TArray<FFogTile> Items(const FFogLedger& L,int Area)
     {
         const auto& Cabin=L.Cabin;
-        if(Area==Depot)return L.Shelves;
-        if(Area==Locker)return Cabin.Locker;
+        if(Shared(Area))return L.Shelves;
         if(Area==Wardrobe)return Cabin.Wardrobe;
         if(Area==Case)return Cabin.Showcase;
         TArray<FFogTile> Out;
@@ -71,7 +70,6 @@ namespace CabinStock
             return true;
         }
         if(Area==Wardrobe)return C.Wardrobe.RemoveSingle(T)==1;
-        if(Area==Locker)return C.Locker.RemoveSingle(T)==1;
         if(Area==Case)return C.Showcase.RemoveSingle(T)==1;
         if(T.Cell==5+T.Kind-FogStore::Sidearms&&FogStore::IsSidearm(T.Kind)&&T.State.Plain()&&!T.bTurned)
         {
@@ -111,7 +109,7 @@ namespace CabinStock
             }
             return false;
         }
-        auto& Dest=Area==Depot?L.Shelves:Area==Locker?C.Locker:C.Wardrobe;
+        auto& Dest=Area==Depot?L.Shelves:C.Wardrobe;
         const int Width=Cols(Area);
         FFogGrid Grid(Width,Width*Rows(Area,L));
         if(!Grid.Restore(Dest))return false;
@@ -141,7 +139,13 @@ namespace CabinStock
         {
             if(!IsWearable(To.Kind)){V.Report=TEXT("该物品不能直接穿戴。");return false;}
             Mount=SlotOf(To.Kind);
-            if(Mount==Primary)
+            if(R.Mount!=INDEX_NONE)
+            {
+                if(R.Mount<0||R.Mount>=WearSlots||FamilySlot(R.Mount)!=Mount)
+                {V.Report=TEXT("该位置无法穿戴");return false;}
+                Mount=R.Mount;
+            }
+            else if(Mount==Primary)
             {
                 const auto& Fit=V.Selected;
                 Mount=Fit.PrimaryAt(Fit.Rank[Fit.PrimaryAt(0)]&&!Fit.Rank[Fit.PrimaryAt(1)]?1:0);
@@ -199,7 +203,7 @@ namespace CabinStock
                 // Until first extraction each chosen object still has a
                 // reversible physical home, even if the user closes the game.
                 if(!Insert(Next,Depot,{To.Kind,INDEX_NONE,false,To.State}))
-                {V.Report=TEXT("请先腾出整备快取区。");return false;}
+                {V.Report=TEXT("请先腾出储物柜空间。");return false;}
                 Preferred=Next.Shelves.Num()-1;
             }
         }
@@ -210,7 +214,7 @@ namespace CabinStock
         }
         Next.Arrange();
         if(Next.Waiting()>V.Ledger.Waiting())Next.Arrange(true);
-        if(Next.Waiting()>V.Ledger.Waiting()){V.Report=TEXT("请先腾出整备快取区。");return false;}
+        if(Next.Waiting()>V.Ledger.Waiting()){V.Report=TEXT("请先腾出储物柜空间。");return false;}
         if(!V.Commit(MoveTemp(Next)))return false;
         V.Selected=V.Ledger.Returns?V.Ledger.Outfit():MoveTemp(Fit);
         V.RefreshClaims(Preferred);
@@ -220,9 +224,13 @@ namespace CabinStock
 
     bool Transfer(UFogVoyage& V,const FMove& Request)
     {
-        const auto& R=Request;
+        // The cabin and the fitting desk expose the same physical shelves.
+        auto R=Request;
+        if(R.From==Locker)R.From=Depot;
+        if(R.To==Locker)R.To=Depot;
         if(V.Suspended()||V.bWriteBlocked||V.DeskPack.Goal||R.Revision!=V.Ledger.Revision||R.Cell<INDEX_NONE)
         {V.Report=TEXT("物资状态已变化，请重新选择");return false;}
+        if(!R.Wear&&R.Mount!=INDEX_NONE)return false;
         if(!R.Wear&&R.From==R.To&&R.Item.Cell==R.Cell&&R.Item.bTurned==R.Turn)return false;
         if(R.From==Depot&&!V.LockerItems().Contains(R.Item))
         {V.Report=TEXT("物资状态已变化，请重新选择");return false;}
@@ -235,6 +243,12 @@ namespace CabinStock
         if(!R.Wear&&Rack(R.To)&&FogStore::IsSidearm(R.Item.Kind)&&!R.Item.State.Plain())
         {V.Report=TEXT("请先卸下手枪弹匣");return false;}
         if(R.Wear||R.From==TravelBag||R.To==TravelBag)return OutfitMove(V,R);
+        if(R.From==Depot&&R.To==Depot)
+        {
+            if(R.Cell<0)return false;
+            if(V.ShiftStock(R.Item,{R.Item.Kind,R.Cell,R.Turn,R.Item.State}))return true;
+            V.Report=TEXT("位置已占用或超出柜格");return false;
+        }
         // All checks run against a copy. From either direction a bad drop
         // must leave the exact variant, its original cell and the save intact.
         auto Next=V.Ledger;
@@ -251,11 +265,13 @@ namespace CabinStock
         return true;
     }
 
-    int Contraband(const FFogCabinSave& Cabin)
+    int Contraband(const FFogLedger& L,const TArray<FFogTile>& Items)
     {
         int N=0;
-        for(const auto& T:Cabin.Locker)
+        // The old ready area is a marked set of rows in the same grid.
+        for(const auto& T:Items)
         {
+            if(T.Cell/FogStore::DepotWidth+FogStore::Shape(T.Kind,T.bTurned).Y<=L.ReadyRows())continue;
             if(FogStore::IsBox(T.Kind)||FogStore::IsMag(T.Kind))N+=FogStore::Rounds(T.Kind);
             N+=FogStore::Rounds(T.State.Seated);
         }
@@ -269,7 +285,7 @@ namespace CabinStock
         // visit or a resumed raid. Cash cannot go negative.
         if(PreviousTrips<0||Next.Expeditions!=PreviousTrips+1||
             Next.Cabin.LastInspection>=Next.Expeditions||Roll<0||Roll>3)return false;
-        const int Charge=Fine(Contraband(Next.Cabin));
+        const int Charge=Fine(Contraband(Next,Next.Shelves));
         Next.Cabin.LastInspection=Next.Expeditions;
         Next.Cabin.LastFine=Charge&&Roll==0?FMath::Min(Charge,Next.Credits):0;
         Next.Credits-=Next.Cabin.LastFine;

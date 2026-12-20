@@ -109,7 +109,7 @@ void ARidgeController::StagingBench()
     {
         if(!Test(Stage==0&&V->Phase==0&&V->Slot>=0&&Kept(),TEXT("real writable ledger reopens packed bag unchanged")))return;
         auto* File=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(V->Slot),0));
-        if(!Test(File&&File->Format==13&&File->Stamp==L.Key()&&File->Ledger.Wearing.Packed==Q.Packed,
+        if(!Test(File&&File->Format==14&&File->Stamp==L.Key()&&File->Ledger.Wearing.Packed==Q.Packed,
             TEXT("version 13 stamp covers packed instances")))return;
         for(int I=0;I<16;++I)if(!Test(V->PackPiece(FindPiece(L.Shelves,CareGauze,{})),TEXT("fill the remaining cells")))return;
         if(!Test(!V->PackPiece(FindPiece(L.Shelves,K,B))&&Q.Packed.Num()==18&&L.Placed(),
@@ -133,11 +133,13 @@ void ARidgeController::StagingBench()
         Old.Expeditions=Old.Returns=1;Old.Revision=5;
         if(!Test(Old.Deposit(K,A)&&Old.Deposit(K,B)&&Old.Deposit(CareBrace),TEXT("two mixed magazines of the same kind")))return;
         for(int I=0;I<16;++I)if(!Old.Deposit(CareGauze)){Test(false,TEXT("supply fixture"));return;}
-        Old.Arrange();Prev->Stamp=Old.Key(12);
-        if(!Test(Old.Placed()&&!Old.Waiting()&&UGameplayStatics::SaveGameToSlot(Prev,V->SlotName(0),0),
+        Old.Shelves.Reset();Old.Arrange(false,true);Prev->Stamp=Old.Key(12);
+        if(!Test(Old.Placed(true)&&!Old.Waiting()&&UGameplayStatics::SaveGameToSlot(Prev,V->SlotName(0),0),
             TEXT("isolated previous-format ledger stored")))return;
         V->bLoaded=false;V->Load();
-        if(!Test(V->Slot==0&&Q.Empty()&&L.Placed()&&L.Revision==5&&L.Key(12)==Prev->Stamp,TEXT("reopen version 12 before any transaction")))return;
+        auto Converted=Old;
+        for(auto& T:Converted.Shelves)T.Cell=T.Cell/10*16+T.Cell%10;
+        if(!Test(V->Slot==0&&Q.Empty()&&L.Placed()&&L.Revision==5&&L.Key()==Converted.Key(),TEXT("reopen version 12 before any transaction")))return;
         BenchTaps.Add(EKeys::Tab);Advance();break;
     }
     case 1:
@@ -160,7 +162,7 @@ void ARidgeController::StagingBench()
         Hash.Update(Prev.GetData(),Prev.Num());Hash.Final(Digest);
         if(!Test(UGameplayStatics::LoadDataFromSlot(Copy,V->SlotName(0)+TEXT("_Before1740_")+BytesToHex(Digest,16),0)&&
             Prev==Copy,TEXT("legacy backup remains byte-identical before rotating slots")))return;
-        if(Drag(Shelf(K,A,10),Staged(12)))Advance();break;
+        if(Drag(Shelf(K,A,DepotWidth),Staged(12)))Advance();break;
     }
     case 5:
         if(!Test(Q.Packed.Num()==1&&Q.Packed[0]==Mixed&&L.Wearing.Packed==Q.Packed&&L.Count(K)==2&&
@@ -178,9 +180,9 @@ void ARidgeController::StagingBench()
     case 8:
         if(!Test(Q.Packed.Num()==1&&Q.Packed[0]==Mixed&&Q.Pouches.IsEmpty()&&L.Count(K)==2,
             TEXT("ready pocket to bag preserves mixed ammunition")))return;
-        if(Drag(Staged(7),At(H->Board,H->BoardAt,H->CellSide,69)))Advance();break;
+        if(Drag(Staged(7),At(H->Board,H->BoardAt,H->CellSide,204)))Advance();break;
     case 9:
-        if(!Test(Q.Packed.IsEmpty()&&L.Shelves.Contains(FFogTile(K,69,false,A))&&FindPiece(L.Shelves,K,B)>=0,
+        if(!Test(Q.Packed.IsEmpty()&&L.Shelves.Contains(FFogTile(K,204,false,A))&&FindPiece(L.Shelves,K,B)>=0,
             TEXT("return to exact shelf position without moving the other magazine")))return;
         if(Drag(Shelf(K,A),Staged(7)))Advance();break;
     case 10:
@@ -209,18 +211,18 @@ void ARidgeController::StagingBench()
             using namespace CabinStock;
             const int Rev=L.Revision;
             const auto Twin=L.Shelves[FindPiece(L.Shelves,K,B)];
-            const FFogTile Stored(K,15,false,A);
-            if(!Test(Transfer(*V,{Rev,TravelBag,Locker,Mixed,15,false})&&L.Revision==Rev+1&&
-                L.Cabin.Locker.Contains(Stored)&&Q.Packed.Num()==1&&L.Count(K)==1&&L.Shelves.Contains(Twin),
+            const FFogTile Stored(K,223,false,A);
+            if(!Test(Transfer(*V,{Rev,TravelBag,Locker,Mixed,223,false})&&L.Revision==Rev+1&&
+                L.Cabin.Locker.IsEmpty()&&L.Shelves.Contains(Stored)&&Q.Packed.Num()==1&&L.Count(K)==2&&L.Shelves.Contains(Twin),
                 TEXT("carried to locker in a single write without touching the twin")))return;
             const auto Key=L.Key();
             if(!Test(!Transfer(*V,{Rev,Locker,TravelBag,Stored,7,false})&&
                 !Transfer(*V,{Rev+1,Locker,TravelBag,Stored,0,false})&&L.Key()==Key&&Q.Packed.Num()==1&&
-                L.Cabin.Locker.Contains(Stored),TEXT("stale or overlapping locker drop preserves the original state")))return;
-            if(!Test(Transfer(*V,{Rev+1,Locker,TravelBag,Stored,7,false})&&L.Revision==Rev+2&&L.Cabin.Locker.IsEmpty()&&
+                L.Cabin.Locker.IsEmpty()&&L.Shelves.Contains(Stored),TEXT("stale or overlapping locker drop preserves the original state")))return;
+            if(!Test(Transfer(*V,{Rev+1,Locker,TravelBag,Stored,7,false})&&L.Revision==Rev+2&&L.Cabin.Locker.IsEmpty()&&!L.Shelves.Contains(Stored)&&
                 L.Shelves.Contains(Twin)&&Kept(),TEXT("restore from personal locker without exposing a duplicate on the ready shelf")))return;
         }
-        Require(Kept(),TEXT("staged bag verified with reversible fitting, v12 restore and v13 commit"));EndBench();break;
+        Require(Kept(),TEXT("staged bag verified with reversible fitting, v12 restore and v14 commit"));EndBench();break;
     default:Test(false,TEXT("unexpected staging stage"));break;
     }
 }

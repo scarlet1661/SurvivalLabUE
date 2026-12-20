@@ -174,18 +174,18 @@ FString UFogVoyage::SlotName(int32 Idx)const
 #endif
     return Base+(Idx==0?TEXT("A"):TEXT("B"));
 }
-static UFogSave* ReadFogSlot(const FString& Path)
+static UFogSave* ReadLedger(const FString& Path)
 {
     auto* Data=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(Path,0));
-    if(!Data||Data->Format<1||Data->Format>13)return nullptr;
+    if(!Data||Data->Format<1||Data->Format>14)return nullptr;
     auto& L=Data->Ledger;
     if(Data->Format<10&&!L.Listings.IsEmpty())return nullptr;
-    if(Data->Format==13)return Data->Stamp==L.Key()&&L.Placed()?Data:nullptr;
+    if(Data->Format==14)return Data->Stamp==L.Key()&&L.Placed()?Data:nullptr;
+    if(Data->Format==13)return Data->Stamp==L.Key(13)&&L.Placed(true)?Data:nullptr;
     if(!L.Wearing.Packed.IsEmpty())return nullptr;
     if(Data->Format==12)
     {
-        if(Data->Stamp!=L.Key(12)||!L.Placed())return nullptr;
-        Data->Stamp=L.Key();
+        if(Data->Stamp!=L.Key(12)||!L.Placed(true))return nullptr;
         return Data;
     }
     if(Data->Format==10||Data->Format==11)
@@ -203,9 +203,8 @@ static UFogSave* ReadFogSlot(const FString& Path)
             for(const auto& T:*Group)if(T.Kind<0||T.Kind>=OldEnd||T.State.Seated!=FFogSpec::UnsetWell)return nullptr;
         if(L.Wearing.Hand>=OldEnd||L.Wearing.Back>=OldEnd)return nullptr;
         L.Supplies.SetNumZeroed(Owned-Plates);
-        if(!L.Placed())return nullptr;
-        Data->Stamp=L.Key();
-        return Data;
+
+        return L.Placed(true)?Data:nullptr;
     }
     if(Data->Format<9)L.Wearing=FFogLoadout{};
     if(Data->Format>=8)
@@ -230,16 +229,12 @@ static UFogSave* ReadFogSlot(const FString& Path)
                 &L.Cabin.Racks,&L.Cabin.Showcase,&L.Wearing.Gear,&L.Wearing.Pockets})
             for(const auto& Piece:*Group)if(Piece.Kind<0||Piece.Kind>=Limit)return nullptr;
         L.Supplies.SetNumZeroed(Current);
-        if(Limit==EndCare)
-        {
-            if(!L.Placed())return nullptr;
-            Data->Stamp=L.Key();
-            return Data;
-        }
+
+        if(Limit==EndCare)return L.Placed(true)?Data:nullptr;
         if(!L.Valid())return nullptr;
         // The first nine consumables formerly occupied exactly one square.
         // Validate the old grid before relocating any enlarged packages.
-        FFogGrid Prior(DepotWidth,L.Capacity());
+        FFogGrid Prior(LegacyDepotWidth,L.LegacyCapacity());
         auto Left=L.Contents();
         for(const auto& Item:L.Shelves)
         {
@@ -250,10 +245,9 @@ static UFogSave* ReadFogSlot(const FString& Path)
         for(int K=0;K<Limit;++K)if(Left[K]&&Prior.Insert(K>=FirstCare?0:K))return nullptr;
         for(const auto& Item:L.WaitingDetails)
             if(Item.Kind<0||Item.Kind>=Limit||--Left[Item.Kind]<0)return nullptr;
-        if(!L.Placed())L.Arrange();
-        if(!L.Placed())return nullptr;
-        Data->Stamp=L.Key();
-        return Data;
+        if(!L.Placed(true))L.Arrange(false,true);
+
+        return L.Placed(true)?Data:nullptr;
     }
     L.Cabin=FFogCabinSave{};
     auto ClearOldTarget=[&L]()
@@ -280,8 +274,8 @@ static UFogSave* ReadFogSlot(const FString& Path)
         if(Data->Stamp!=L.Key(Data->Format))return nullptr;
         L.Supplies.AddZeroed(FogStore::Owned-Limit);
         ClearOldTarget();
-        if(!L.Placed())return nullptr;
-        Data->Stamp=L.Key();return Data;
+
+        return L.Placed(true)?Data:nullptr;
     }
     L.Supplies.Init(0,FogStore::Owned-FogStore::Plates);
     L.WaitingDetails.Reset();
@@ -290,17 +284,15 @@ static UFogSave* ReadFogSlot(const FString& Path)
     {
         if(Data->Stamp!=L.V5Key())return nullptr;
         ClearOldTarget();
-        if(!L.Placed())return nullptr;
-        Data->Stamp=L.Key();
-        return Data;
+
+        return L.Placed(true)?Data:nullptr;
     }
     // Never import fields outside the original digest, even if present in the container.
     L.Journal=0;L.Recipe=INDEX_NONE;L.Workshop=0;L.Parts.Init(0,FogStore::Plates-FogStore::Parts);
     if(!L.Valid())return nullptr;
     if(Data->Format==4)
     {
-        if(!L.Placed()||Data->Stamp!=L.V4Key())return nullptr;
-        Data->Stamp=L.Key(); // normalized for the in-memory compare-and-swap
+        if(!L.Placed(true)||Data->Stamp!=L.V4Key())return nullptr;
         return Data;
     }
     // Earlier hashes never covered gear or coordinates.
@@ -311,9 +303,45 @@ static UFogSave* ReadFogSlot(const FString& Path)
         L.Streak=L.HighStreak=0;L.Delivery=-1;
     }
     else if(Data->Format!=(L.LineRuns>0?3:2)||Data->Stamp!=L.LegacyKey())return nullptr;
-    L.Equipment.Init(0,FogStore::Parts-FogStore::Gear);L.Shelves.Reset();L.Arrange();
+    L.Equipment.Init(0,FogStore::Parts-FogStore::Gear);L.Shelves.Reset();L.Arrange(false,true);
+    return L.Placed(true)?Data:nullptr;
+}
+
+// v13 and earlier signed two independent grids. Verify those exact grids
+// before changing width. Never publish a half-converted ledger or overwrite
+// its source file just because the player opened the cabin.
+static UFogSave* ReadFogSlot(const FString& Path)
+{
+    using namespace FogStore;
+    auto* Data=ReadLedger(Path);
+    if(!Data||Data->Format==14)return Data;
+    auto& L=Data->Ledger;
+    FFogGrid Shared(DepotWidth,L.Capacity());
+    for(auto T:L.Shelves)
+    {
+        T.Cell=T.Cell/LegacyDepotWidth*DepotWidth+T.Cell%LegacyDepotWidth;
+        if(!Shared.Place(T))return nullptr;
+    }
+    // Preserve every unoccupied locker coordinate before relocating clashes.
+    // Even identical customised items in the two old stores are two copies.
+    TArray<FFogTile> Relocate;
+    for(const auto& T:L.Cabin.Locker)
+    {
+        if(L.Count(T.Kind)>=100000)return nullptr;
+        ++L.Units(T.Kind);
+        if(!Shared.Place(T))Relocate.Add(T);
+    }
+    for(const auto& T:Relocate)
+    {
+        if(Shared.Insert(T.Kind))Shared.Tiles.Last().State=T.State;
+        else if(!T.State.Plain())L.WaitingDetails.Emplace(T.Kind,INDEX_NONE,false,T.State);
+    }
+    L.Cabin.Locker.Reset();
+    L.Shelves=MoveTemp(Shared.Tiles);
+    if(L.Waiting())L.Arrange();
+    if(!L.Placed())return nullptr;
     Data->Stamp=L.Key();
-    return L.Placed()?Data:nullptr;
+    return Data;
 }
 // Keep the original bytes of the legacy slots before touching either. The suffix
 // is deterministic across retries. A different archive is never overwritten.
@@ -426,7 +454,7 @@ bool UFogVoyage::Upgrade(bool bSafe)
     Next.Credits-=Cost;
     if(bSafe)++Next.Locker;else ++Next.Tier;
     if(!Commit(Next))return false;
-    Report=bSafe?TEXT("保险仓已经启用。"):TEXT("仓库增加 20 格，背包增加 3 格和 2 kg 负重。");return true;
+    Report=bSafe?TEXT("保险仓已经启用。"):TEXT("储物柜增加 32 格，背包增加 3 格和 2 kg 负重。");return true;
 }
 int32 UFogVoyage::Fee()const{return bPractice||Kit==0?0:Kit==1?240:490;}
 bool UFogVoyage::Start()
@@ -454,15 +482,27 @@ bool UFogVoyage::Start()
         if(Module>=0&&Ledger.Modules[Module]<1){Report=TEXT("该组件已用完，请在预设中卸下。");return false;}
         auto Next=Ledger;Next.Unwear();++Next.Expeditions;Next.Credits-=Payment;
         if(Module>=0)--Next.Modules[Module];
+        // Before the first return, fitting only hides reserved tiles. Debit
+        // their exact cells so a twin elsewhere stays where the player left it.
+        auto Reserved=FitClaims;
+        auto Take=[&](int K,const FFogSpec& State)
+        {
+            const int I=FogStore::FindPiece(Reserved,K,State);
+            if(I<0)return Next.Withdraw(K,State);
+            if(Next.Count(K)<=0||!Next.Shelves.RemoveSingle(Reserved[I]))return false;
+            Reserved.RemoveAt(I);
+            --Next.Units(K);
+            return true;
+        };
         for(int I=0;I<FogStore::WearSlots;++I)
             if(I!=FogStore::Safe&&Selected.Rank[I]>0&&
-                !Next.Withdraw(FogStore::Kind(I,Selected.Rank[I]),Selected.Details[I]))
+                !Take(FogStore::Kind(I,Selected.Rank[I]),Selected.Details[I]))
             {Report=TEXT("选中的实物不在仓库中。");return false;}
         const auto Prepared=Selected.PocketGrid();
-        for(const auto& T:Prepared.Tiles)if(!Next.Withdraw(T.Kind,T.State))return false;
-        for(const auto& T:Selected.Packed)if(!Next.Withdraw(T.Kind,T.State))return false;
-        if(Selected.MainShell>=0&&!Next.Withdraw(Selected.MainShell,FFogSpec::Magazine(Selected.MainLayers)))return false;
-        if(Selected.ReserveShell>=0&&!Next.Withdraw(Selected.ReserveShell,FFogSpec::Magazine(Selected.ReserveLayers)))return false;
+        for(const auto& T:Prepared.Tiles)if(!Take(T.Kind,T.State))return false;
+        for(const auto& T:Selected.Packed)if(!Take(T.Kind,T.State))return false;
+        if(Selected.MainShell>=0&&!Take(Selected.MainShell,FFogSpec::Magazine(Selected.MainLayers)))return false;
+        if(Selected.ReserveShell>=0&&!Take(Selected.ReserveShell,FFogSpec::Magazine(Selected.ReserveLayers)))return false;
         // The stamp is for one expedition. A cancelled plan cannot sell
         // the allowance, and restarting a stored run never grants it twice.
         Next.Cabin.Fed=0;
@@ -479,7 +519,7 @@ bool UFogVoyage::Start()
     Departure.PrepareMagazines();
     Round.Fitted=MoveTemp(Departure);
     Round.bMessMeal=Meal;Round.CarryStress=PreviousStress;Round.bExtraBox=ExtraBox;
-    if(!bPractice)Selected=FFogEquipment{};
+    if(!bPractice){Selected=FFogEquipment{};FitClaims.Reset();}
     Round.Line.Leg=Fog::LineLeg(Ledger,MapId);
     Round.Line.bScheduled=Round.Line.Leg==Ledger.LineRuns%3;
     if(bTrackLine&&Round.Line.bScheduled){Round.Focus=7;Round.bManualTrack=true;}

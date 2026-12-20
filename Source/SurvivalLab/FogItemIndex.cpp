@@ -102,7 +102,7 @@ namespace FogIndex
         if(IsCast(K))return TEXT("放入胸挂或口袋，取出后投掷。");
         if(IsCare(K))return FString::Printf(TEXT("%s    /    基础用时 %.1f 秒"),Product(K).Action,Product(K).Time);
         if(IsPlate(K))return TEXT("打开防具页，选择防护背心的前板或后板。");
-        if(IsLens(K)||IsFitting(K))return TEXT("在整备快取区双击步枪，选择对应安装位。");
+        if(IsLens(K)||IsFitting(K))return TEXT("在储物柜整备页双击步枪，选择对应安装位。");
         if(IsSidearm(K))return TEXT("穿戴至手枪位，使用 12 发弹匣。卸匣后可存入枪柜抽屉。");
         if(IsGear(K))
         {

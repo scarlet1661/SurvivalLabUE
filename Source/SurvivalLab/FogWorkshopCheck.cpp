@@ -133,7 +133,7 @@ void ARidgeController::FabricationBench()
         if(FParse::Param(Cmd,TEXT("RidgeFabricationRead")))
         {
             const auto* Written=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(V->Slot),0));
-            if(!Check(Written&&Written->Format==13&&Written->Stamp==L.Key()&&L.Shelves==Written->Ledger.Shelves&&
+            if(!Check(Written&&Written->Format==14&&Written->Stamp==L.Key()&&L.Shelves==Written->Ledger.Shelves&&
                 L.Placed()&&!L.Waiting()&&L.Revision==4&&L.Credits==105&&L.Count(Cloth)==0&&
                 L.Count(CareBrace)==1&&L.Count(CareRation)==1&&L.Count(CareGauze)==1&&L.Count(CareSeal)==2&&
                 V->Selected.Empty(),TEXT("physical clinic goods and reflowed old packages retained after restart")))return;
@@ -215,12 +215,12 @@ void ARidgeController::FabricationBench()
     }
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFabricationRead")))
     {
-        if(!Check(L.Placed()&&L.Credits==300&&L.Capacity()==90&&L.Workshop==3&&L.Recipe==Bag2&&
+        if(!Check(L.Placed()&&L.Credits==300&&L.Capacity()==1296&&L.Workshop==3&&L.Recipe==Bag2&&
             L.Quantity()==0&&L.Count(Cloth)==1&&!L.Count(Regulator)&&!L.Count(Optics)&&!L.Count(Clasps)&&
             !L.Count(Bag1)&&!L.Count(Bag2)&&L.Count(Kind(Vest,1))==1,
             TEXT("fresh process restores exact costs, parts, facilities and pin")))return;
         const auto* Data=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(V->Slot),0));
-        if(!Check(Data&&Data->Format==13&&Data->Stamp==L.Key()&&Data->Ledger.Shelves==L.Shelves&&
+        if(!Check(Data&&Data->Format==14&&Data->Stamp==L.Key()&&Data->Ledger.Shelves==L.Shelves&&
             Plan(L,100).Inputs[0].Count==1&&L.Needed(0)==2&&L.Needed(1)==1,
             TEXT("loom improves cloth only; old upgrade amounts and all coordinates intact")))return;
         EndBench();return;
@@ -230,7 +230,7 @@ void ARidgeController::FabricationBench()
         case 0:
         {
             if(!Check(Page==EFogPage::Depot&&L.Revision==0&&V->Slot<0&&L.Parts==TArray<int32>{0,0,0,0}&&
-                L.Workshop==0&&L.Capacity()==80&&L.Credits==1800,TEXT("new file starts with no free ship upgrades")))return;
+                L.Workshop==0&&L.Capacity()==1280&&L.Credits==1800,TEXT("new file starts with no free ship upgrades")))return;
             if(!Check(!V->Fabricate(100,0)&&!V->Fabricate(104,0)&&!V->Fabricate(199,0)&&
                 !V->Fabricate(Salvage+Kind(Primary,1),0)&&!V->PinRecipe(111)&&!V->PinRecipe(200+Bag1)&&
                 !L.Revision,TEXT("empty, invalid and untracked jobs do not create goods")))return;
@@ -290,13 +290,13 @@ void ARidgeController::FabricationBench()
                 }
             }
             Store=FFogLedger();
-            Store.Stock[0]=77;Store.Parts[0]=Store.Parts[1]=1;Store.Arrange();
+            Store.Stock[0]=Store.Capacity()-3;Store.Parts[0]=Store.Parts[1]=1;Store.Arrange();
             const auto Old=Store.Key();
             FFogLedger WouldBe;
             FString Reason;
             if(!Check(Store.Placed()&&!Store.Waiting()&&!Preview(*Scratch,Plan(Store,104),WouldBe,Reason)&&
                 Reason.Contains(TEXT("放不下"))&&Store.Key()==Old,TEXT("full warehouse rejects six-cell output that frees only three cells")))return;
-            Store.Stock[0]=74;Store.Arrange();
+            Store.Stock[0]=Store.Capacity()-6;Store.Arrange();
             if(!Check(Preview(*Scratch,Plan(Store,104),WouldBe,Reason)&&WouldBe.Count(Bag2)==1&&WouldBe.Waiting()==0&&
                 WouldBe.Placed()&&!Store.Count(Bag2),TEXT("just enough room after packing creates a preview, no debit")))return;
             Store.Stock[0]=2;Store.Credits=0;Store.Arrange();
@@ -501,10 +501,10 @@ void ARidgeController::FabricationBench()
                 TEXT("recovered cloth plus new optics and regulator, all six ingredients conserved")))return;
             Tap(EKeys::Three);Tap(EKeys::Z);Tap(EKeys::X);Advance();return;
         case 19:
-            if(!Check(L.Recipe==109&&WorkPending==109&&L.Capacity()==80,TEXT("ship installation still optional")))return;
+            if(!Check(L.Recipe==109&&WorkPending==109&&L.Capacity()==1280,TEXT("ship installation still optional")))return;
             Pic(TEXT("rack-review"));Tap(EKeys::Enter);Tap(EKeys::Enter);Advance();return;
         case 20:
-            if(!Check(L.Capacity()==90&&L.Tier==0&&L.Workshop==1&&!L.Count(Cloth)&&!L.Count(Optics)&&!L.Count(6)&&
+            if(!Check(L.Capacity()==1296&&L.Tier==0&&L.Workshop==1&&!L.Count(Cloth)&&!L.Count(Optics)&&!L.Count(6)&&
                 !V->Fabricate(109,L.Revision)&&!V->PinRecipe(109)&&L.Credits==1170&&L.Recipe==-1&&
                 V->Fabricate(Recycle(Bag1),L.Revision)&&V->Fabricate(101,L.Revision)&&L.Credits==1095,
                 TEXT("rack fitted once; unused standard pack yields one spool")))return;

@@ -3,6 +3,38 @@
 #include "FogCareer.h"
 #include "FogWorkshop.h"
 
+bool ARidgeHUD::ScrollShelf(ARidgeController* PC,FKey K)
+{
+    const bool Leaf=K==EKeys::PageUp||K==EKeys::PageDown;
+    if(!Leaf&&K!=EKeys::MouseScrollUp&&K!=EKeys::MouseScrollDown)return false;
+    if(!Leaf&&!Over(ShelfAt.X,ShelfAt.Y,ShelfSpan,ShelfPage*ShelfCell))return false;
+    const int Sign=K==EKeys::PageUp||K==EKeys::MouseScrollUp?-1:1;
+    const int Lines=PC->Voyage()->Ledger.Capacity()/FogStore::DepotWidth;
+    PC->ShelfTop=FMath::Clamp(PC->ShelfTop+Sign*(Leaf?ShelfPage:3),0,Lines-ShelfPage);
+    LastRifleClick=-10.;
+    return true;
+}
+
+// The viewport moves over the real grid. Keep all cells for collision,
+// drag offsets, exact mixed magazines and multi-row pieces across an edge.
+void ARidgeHUD::DrawShelf(ARidgeController* PC,const FFogGrid& Grid,float X,float Y,int Row,bool Interactive)
+{
+    using namespace FogStyle;
+    const auto& L=PC->Voyage()->Ledger;
+    const int Lines=Grid.Capacity/Grid.Width;
+    const int First=PC->ShelfTop=FMath::Clamp(PC->ShelfTop,0,Lines-ShelfPage);
+    ShelfAt=FVector2D(X,Y);
+    const float Tall=ShelfPage*ShelfCell;
+    DrawGrid(PC,Grid,X,Y,ShelfCell,Row,Steel,Interactive,INDEX_NONE,First,ShelfPage);
+    Panel(X+ShelfSpan+4,Y,3,Tall,Rule);
+    Panel(X+ShelfSpan+4,Y+Tall*First/Lines,3,Tall*ShelfPage/Lines,Brass);
+    const int Safe=L.ReadyRows()-First;
+    if(Safe>0&&Safe<=ShelfPage)Panel(X,Y+Safe*ShelfCell-1,ShelfSpan,1.5f,Moss);
+    Type(FString::Printf(TEXT("%02d – %02d / %d 行"),First+1,First+ShelfPage,Lines),X,Y+Tall+15,120,14,Paper,Heavy);
+    Type(FString::Printf(TEXT("前 %d 行免检"),L.ReadyRows()),X+121,Y+Tall+15,104,14,Moss,Body,.5f);
+    Type(TEXT("滚轮  /  PgUp  PgDn"),X+225,Y+Tall+15,135,14,Ash,Body,1);
+}
+
 void ARidgeHUD::Stockroom(ARidgeController* PC)
 {
     using namespace FogStyle;
@@ -10,16 +42,16 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
     const auto& L=V->Ledger;
     const bool Stock=PC->Page==EFogPage::Warehouse;
     const float X=Width*.5f-648+936,Y=(Height-768)*.5f;
-    constexpr float Side=36,Span=Side*FogStore::DepotWidth;
+    constexpr float Span=ShelfSpan;
     FFogGrid Grid(FogStore::DepotWidth,L.Capacity());
     if(!ensure(Grid.Restore(V->LockerItems())))return;
-    const int Rows=Grid.Capacity/Grid.Width,Used=Grid.Used();
+    const int Used=Grid.Used();
     const int Row=Stock&&L.Shelves.IsValidIndex(PC->Choice)?Grid.Tiles.IndexOfByKey(L.Shelves[PC->Choice]):INDEX_NONE;
     const bool Waiting=L.Waiting()>0;
     const bool Overflow=Stock&&Waiting&&PC->Choice==L.Shelves.Num();
     Panel(X-11,Y+90,1,651,Rule);
     Glyph(Icon::Crate,X,Y+93,22,Stock?Brass:Ash);
-    Type(TEXT("整备快取区"),X+32,Y+104,112,21,Ivory,Heavy);
+    Type(TEXT("储物柜"),X+32,Y+104,112,21,Ivory,Heavy);
     if(Waiting)
     {
         Box(X+143,Y+87,110,35,FString::Printf(TEXT("待入库 %d"),L.Waiting()),EKeys::F9,true);
@@ -28,14 +60,14 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
     else Type(FString::Printf(TEXT("等级 %d"),L.Tier+1),X+147,Y+105,91,15,Ash);
     Type(FString::Printf(TEXT("%d / %d 格"),Used,Grid.Capacity),X+249,Y+105,Span-249,18,Used==Grid.Capacity?Warm:Ivory,Heavy,1);
     Meter(X,Y+126,Span,2,float(Used)/Grid.Capacity,Used==Grid.Capacity?Brass:Moss);
-    DrawGrid(PC,Grid,X,Y+136,Side,Row,Steel);
+    DrawShelf(PC,Grid,X,Y+136,Row,true);
 
     const auto* Tile=Grid.Tiles.IsValidIndex(Row)?&Grid.Tiles[Row]:nullptr;
     const int Slot=PC->Choice==FogStore::SideSlot?FogStore::SideSlot:FMath::Clamp(PC->Choice,0,FogStore::Slots-1);
     const int Mount=PC->bEditOther&&Slot==0?FogStore::OtherPrimary:Slot;
     const int Tier=V->Selected.Rank[Mount];
     const int Id=Tile?Tile->Kind:Overflow?L.OverflowKind():!Stock&&Tier>0?FogStore::Kind(Mount,Tier):INDEX_NONE;
-    const float Start=Y+143+Rows*Side;
+    const float Start=Y+167+ShelfPage*ShelfCell;
     const float End=Y+697;
     const float Room=End-Start;
     if(V->DeskPack.Goal)

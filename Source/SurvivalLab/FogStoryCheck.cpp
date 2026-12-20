@@ -127,7 +127,7 @@ void ARidgeController::WatchBench()
             for(int I=0;I<2;++I)
             {
                 auto* File=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(I),0));
-                if(!Check(File&&File->Format==13&&File->Ledger.Placed()&&File->Stamp==File->Ledger.Key(),TEXT("both slot digests cover watch progress")))return;
+                if(!Check(File&&File->Format==14&&File->Ledger.Placed()&&File->Stamp==File->Ledger.Key(),TEXT("both slot digests cover watch progress")))return;
             }
             EndBench();return;
         }

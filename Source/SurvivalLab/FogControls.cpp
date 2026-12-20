@@ -399,6 +399,8 @@ bool ARidgeController::FogKey(FKey K)
     const bool F6=K==EKeys::F6;
     if(auto* H=Cast<ARidgeHUD>(GetHUD());H&&(H->IndexItem>=0||K==EKeys::F2)&&H->IndexKey(this,K))return true;
     if(auto* H=Cast<ARidgeHUD>(GetHUD());H&&H->ItemMenu.Open()&&H->ItemMenuKey(this,K))return true;
+    if(AtFittingDesk()||Page==EFogPage::Market)
+        if(auto* H=Cast<ARidgeHUD>(GetHUD());H&&H->ScrollShelf(this,K))return true;
     if(bFitDrag&&K==EKeys::RightMouseButton){FitYaw=FitGrabYaw;bFitDrag=false;return true;}
     if(auto* HUD=Cast<ARidgeHUD>(GetHUD());HUD&&HUD->Dragging()&&K!=EKeys::LeftMouseButton)
     {

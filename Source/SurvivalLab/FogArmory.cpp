@@ -33,10 +33,10 @@ FFogSpec FFogLedger::OverflowPiece(int32 K)const
     const auto* Item=WaitingDetails.FindByPredicate([K](const auto& T){return T.Kind==K;});
     return Item?Item->State:FFogSpec{};
 }
-bool FFogLedger::Placed()const
+bool FFogLedger::Placed(bool Legacy)const
 {
-    if(!Valid())return false;
-    FFogGrid Grid(FogStore::DepotWidth,Capacity());
+    if(!Valid()||(!Legacy&&!Cabin.Locker.IsEmpty()))return false;
+    FFogGrid Grid(Legacy?FogStore::LegacyDepotWidth:FogStore::DepotWidth,Legacy?LegacyCapacity():Capacity());
     if(!Grid.Restore(Shelves))return false;
     auto Left=Contents();
     for(const auto& T:Shelves)if(!Left.IsValidIndex(T.Kind)||--Left[T.Kind]<0)return false;
@@ -46,14 +46,14 @@ bool FFogLedger::Placed()const
     for(int K=0;K<Left.Num();++K)if(Left[K]&&Grid.Insert(K))return false;
     return true;
 }
-void FFogLedger::Arrange(bool Sort)
+void FFogLedger::Arrange(bool Sort,bool Legacy)
 {
-    FFogGrid Grid(FogStore::DepotWidth,Capacity());
+    FFogGrid Grid(Legacy?FogStore::LegacyDepotWidth:FogStore::DepotWidth,Legacy?LegacyCapacity():Capacity());
     const auto Counts=Contents();
     const auto WaitingNow=Grid.Arrange(Counts,Shelves);
     if(Sort)
     {
-        FFogGrid Sorted(FogStore::DepotWidth,Capacity());
+        FFogGrid Sorted(Legacy?FogStore::LegacyDepotWidth:FogStore::DepotWidth,Legacy?LegacyCapacity():Capacity());
         if(Sorted.Arrange(Counts,{})<=WaitingNow)Grid=MoveTemp(Sorted);
     }
     TArray<FFogTile> Previous=MoveTemp(Shelves);

@@ -74,8 +74,8 @@ namespace FogWatch
     }
 }
 
-// Cabin cabinets are separate from the expedition preparation grid. A transfer
-// debits one side before crediting the other in the same revision.
+// Locker only decodes the second grid used by saves through format 13.
+// Live personal storage is FFogLedger::Shelves. Specialised displays stay separate.
 USTRUCT()
 struct FFogCabinSave
 {
@@ -162,7 +162,7 @@ struct FFogLedger
     bool LastPart(int32 K)const;
     FFogLedger(){Stock.Init(0,Fog::Slots);Completed.Init(0,Fog::Guilds);Modules.Init(0,Fog::Devices);Equipment.Init(0,FogStore::Parts-FogStore::Gear);Parts.Init(0,FogStore::Plates-FogStore::Parts);Supplies.Init(0,FogStore::Owned-FogStore::Plates);}
     int32 Standing()const;
-    int32 SaveFormat()const{return 13;}
+    int32 SaveFormat()const{return 14;}
     FString V5Key()const;
     bool HasPiece(int32 K,const FFogSpec& State)const;
     bool Withdraw(int32 K,const FFogSpec& State=FFogSpec{});
@@ -171,15 +171,18 @@ struct FFogLedger
     int32& Units(int32 K);
     FString V4Key()const;
     FString LegacyKey()const;
-    int32 Capacity()const{return FogStore::DepotWidth*(8+Tier*2+int32((Workshop&1)!=0));}
+    int32 ExtraRows()const{return Tier*2+int32((Workshop&1)!=0);}
+    int32 ReadyRows()const{return 8+ExtraRows();}
+    int32 LegacyCapacity()const{return FogStore::LegacyDepotWidth*ReadyRows();}
+    int32 Capacity()const{return FogStore::DepotWidth*(FogStore::DepotRows+ExtraRows());}
     int32 Count(int32 K)const;
     int32 Total()const;
     TArray<int32> Contents()const;
     int32 Waiting()const{return Total()-Shelves.Num()-Wearing.Num();}
     int32 OverflowKind()const;
     FFogSpec OverflowPiece(int32 K)const;
-    bool Placed()const;
-    void Arrange(bool Sort=false);
+    bool Placed(bool Legacy=false)const;
+    void Arrange(bool Sort=false,bool Legacy=false);
     void GrantStock();
     int32 BonusSpace()const{return LineRuns>=1?2:0;}
     int32 BagSpace(int32 Rank)const{return Rank?FogStore::PackSize(Rank)+Tier*3+BonusSpace():0;}
@@ -188,7 +191,7 @@ struct FFogLedger
     int32 SparePatch()const{return LineRuns>=3?1:0;}
     FString OldKey()const;
     bool Valid()const;
-    FString Key(int32 Version=13)const;
+    FString Key(int32 Version=14)const;
     int32 Value()const;
     int32 Quantity()const;
 };

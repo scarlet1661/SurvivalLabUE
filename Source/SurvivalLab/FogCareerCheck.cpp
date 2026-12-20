@@ -111,14 +111,14 @@ void ARidgeController::CareerBench()
                       TEXT("ledger guard may only create its own two empty test slots")))return;
             auto* Fixture=CastChecked<UFogSave>(UGameplayStatics::CreateSaveGameObject(UFogSave::StaticClass()));
             Fixture->Format=1;Fixture->Ledger.Revision=1;Fixture->Ledger.Credits=1050;
-            Fixture->Ledger.Stock[0]=100;
+            Fixture->Ledger.Stock[0]=1300;
             // Simulate untrusted new fields in a v1 container. They were never signed.
             Fixture->Ledger.Equipment[0]=17;
             Fixture->Stamp=Fixture->Ledger.OldKey();
             if(!Guard(UGameplayStatics::SaveGameToSlot(Fixture,V->SlotName(0),0),TEXT("old slot fixture written")))return;
             auto* Migrated=NewObject<UFogVoyage>(V->GetOuter());Migrated->Load();
             const auto& Old=Migrated->Ledger;
-            if(!Guard(Migrated->Slot==0&&Old.Total()==100&&Old.Stock[0]==100&&Old.Waiting()>0&&Old.Placed()&&
+            if(!Guard(Migrated->Slot==0&&Old.Total()==1300&&Old.Stock[0]==1300&&Old.Waiting()>0&&Old.Placed()&&
                 Old.Credits==1050&&!Migrated->Start()&&Old.Revision==1,TEXT("v1 overflow retained, unsigned gear ignored, no silent loss on launch")))return;
             Fixture->Ledger=FFogLedger{};
 
@@ -157,8 +157,8 @@ void ARidgeController::CareerBench()
             for(int I=0;I<2;++I)
             {
                 auto* Save=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(I),0));
-                Require(Save&&Save->Format==13&&Save->Ledger.Placed()&&Save->Ledger.Revision==9-I&&Save->Stamp==Save->Ledger.Key(),
-                    FString::Printf(TEXT("reopen v5 ledger slot %d with valid content and checksum"),I));
+                Require(Save&&Save->Format==14&&Save->Ledger.Placed()&&Save->Ledger.Revision==9-I&&Save->Stamp==Save->Ledger.Key(),
+                    FString::Printf(TEXT("reopen ledger slot %d with valid content and checksum"),I));
             }
             EndBench();return;
         }
@@ -456,10 +456,11 @@ void ARidgeController::CareerBench()
         {
             Hotkey(EKeys::Tab);
             if(!Guard(Page==EFogPage::Field,TEXT("close pack before approaching the next container")))return;
-            // Approach the far side of the crate, away from the southwest entrance.
+            // Go prone behind the centre of the case. Runner 2 approaches from
+            // (164,-1408) relative to it and can shoot past the corner.
             Ch->GetCharacterMovement()->StopMovementImmediately();
-            Ch->SetActorLocation(Run->Spot(1)+FVector(46,114,92),false,nullptr,ETeleportType::TeleportPhysics);
-            SetControlRotation(FRotator(-22,-112,0));
+            Ch->SetActorLocation(Run->Spot(1)+FVector(-10,92,92),false,nullptr,ETeleportType::TeleportPhysics);
+            SetControlRotation(FRotator(-22,-84,0));
             Ch->PressProne();Advance();return;
         }
         if(Stage==5)
@@ -474,8 +475,8 @@ void ARidgeController::CareerBench()
         if(Stage==6&&Elapsed>.95f&&W.Activity!=EFogActivity::Search)
         {
             if(Page!=EFogPage::Transfer)
-                UE_LOG(LogTemp,Display,TEXT("CAREER_STOP page=%d time=%.2f hits=%d near=%d loc=%s msg=%s"),int(Page),S.Elapsed,
-                    S.AIHits,Run->Near(W),*Ch->FootPoint().ToString(),*Message);
+                UE_LOG(LogTemp,Display,TEXT("CAREER_STOP page=%d time=%.2f hits=%d near=%d loc=%s attacker=%d from=%s crouch=%d msg=%s"),int(Page),S.Elapsed,
+                    S.AIHits,Run->Near(W),*Ch->FootPoint().ToString(),S.LastOpponent,*S.LossAt.ToString(),int(Ch->bIsCrouched),*Message);
             if(!Guard(PackCaseForBench(),TEXT("each second case item taken separately")))return;
             Ch->SetPosture(ERidgeStance::Standing,false);
             Advance(60);return;

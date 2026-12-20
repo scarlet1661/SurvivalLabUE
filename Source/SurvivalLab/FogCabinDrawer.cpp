@@ -6,7 +6,7 @@
 
 namespace CabinStock
 {
-    constexpr int Unit=34;
+    constexpr int Unit=34,LeftUnit=21,LeftPage=24;
     struct FPlace
     {
         float X,Y,W,H;
@@ -15,15 +15,18 @@ namespace CabinStock
     // Logical coordinates shared by drawing, press, drag preview and drop.
     struct FLayout
     {
-        int Site,Top,RowsLeft,BagCells=0;
+        int Site,Top,LeftTop,RowsLeft,BagCells=0;
         float X,Y;
         FLayout(const AFogCabin& C,const ARidgeHUD& H,const FFogLedger& L)
-        :Site(C.Site),Top(C.DrawerTop),RowsLeft(Rows(CabinStock::Depot,L)),X((H.Width-1272)*.5f),Y((H.Height-714)*.5f)
+        :Site(C.Site),Top(C.DrawerTop),LeftTop(C.DepotTop),RowsLeft(Rows(CabinStock::Depot,L)),X((H.Width-1272)*.5f),Y((H.Height-714)*.5f)
         {
             const auto& Fit=C.PC->Voyage()->Selected;
             if(!Fit.Borrowed())BagCells=L.BagSpace(Fit.Rank[FogStore::Pack]);
         }
         int BagRows()const{return FMath::DivideAndRoundUp(BagCells,Cols(TravelBag));}
+        int Scroll(int Area)const{return Area==TravelBag||IsShelf(Area)?0:Area==Depot?LeftTop:Top;}
+        int CountRows(int Area)const{return Area==TravelBag?BagRows():Area==Depot?LeftPage:PageRows;}
+        static int CellSize(int Area){return Area==Depot?LeftUnit:Unit;}
         FPlace Rect(int Area,int I,FIntPoint D=FIntPoint(1,1))const
         {
             if(Area==TravelBag)
@@ -36,7 +39,22 @@ namespace CabinStock
             }
             if(Area==Case)return {A+(1-I%2)*276,B+(2-I/2)*171,268,163};
             const int Col=Cols(Area);
-            return {A+(I%Col)*Unit,B+(I/Col-(Area==CabinStock::Depot?0:Top))*Unit,float(D.X*Unit),float(D.Y*Unit)};
+            const int Step=CellSize(Area);
+            return {A+(I%Col)*Step,B+(I/Col-Scroll(Area))*Step,float(D.X*Step),float(D.Y*Step)};
+        }
+        static int Mount(const FFogEquipment& Fit,int Index)
+        {
+            using namespace FogStore;
+            const int Order[]={Fit.PrimaryAt(0),Fit.PrimaryAt(1),SideSlot,Helmet,Headset,Mask,Vest,Rig,Pack,Safe};
+            static_assert(UE_ARRAY_COUNT(Order)==WearSlots);
+            return Order[Index];
+        }
+        FPlace SlotBox(int Index)const{return {X+28,Y+118+Index*51,337,47};}
+        int MountAt(FVector2D P,const FFogEquipment& Fit)const
+        {
+            if(Site==Locker)for(int I=0;I<FogStore::WearSlots;++I)
+                if(SlotBox(I).Has(P))return Mount(Fit,I);
+            return INDEX_NONE;
         }
         int Locate(FVector2D P,int& Area)const
         {
@@ -49,16 +67,17 @@ namespace CabinStock
             }
             for(int A:{CabinStock::Depot,Site})
             {
+                if(Site==Locker&&A==Depot)continue;
                 if(IsShelf(A))
                 {
                     for(int I=0;I<(Rack(A)?7:6);++I)if(Rect(A,I).Has(P)){Area=A;return I;}
                     continue;
                 }
-                const auto Map=Rect(A,A==CabinStock::Depot?0:16*Top,FIntPoint(Cols(A),A==CabinStock::Depot?RowsLeft:PageRows));
+                const auto Map=Rect(A,Cols(A)*Scroll(A),FIntPoint(Cols(A),CountRows(A)));
                 if(Map.Has(P))
                 {
                     Area=A;
-                    return (int(P.Y-Map.Y)/Unit+(A==CabinStock::Depot?0:Top))*Cols(A)+int(P.X-Map.X)/Unit;
+                    return (int(P.Y-Map.Y)/CellSize(A)+Scroll(A))*Cols(A)+int(P.X-Map.X)/CellSize(A);
                 }
             }
             return INDEX_NONE;
@@ -72,11 +91,11 @@ namespace CabinStock
         if(Cell%W<C.Offset.X||Cell/W<C.Offset.Y)return INDEX_NONE;
         return Cell-C.Offset.X-C.Offset.Y*W;
     }
-    static bool MoveOne(AFogCabin& C,int Area,int Cell,bool Wear=false)
+    static bool MoveOne(AFogCabin& C,int Area,int Cell,bool Wear=false,int Mount=INDEX_NONE)
     {
         auto& V=*C.PC->Voyage();
         const int K=C.InHand.Kind;
-        const bool Done=Transfer(V,{C.CapturedRev,C.CarryFrom,Area,C.InHand,Cell,C.bTurning,Wear});
+        const bool Done=Transfer(V,{C.CapturedRev,C.CarryFrom,Area,C.InHand,Cell,C.bTurning,Wear,Mount});
         if(Done)C.PC->Runner()->ItemCue(K,Wear);
         C.CancelCarry();
         return Done;
@@ -94,11 +113,17 @@ void AFogCabin::CancelCarry()
 bool AFogCabin::DrawerKey(FKey K)
 {
     using namespace CabinStock;
-    if(K==EKeys::MouseScrollUp||K==EKeys::MouseScrollDown||K==EKeys::Up||K==EKeys::Down||K==EKeys::Home)
+    const bool Wheel=K==EKeys::MouseScrollUp||K==EKeys::MouseScrollDown;
+    const bool PageKey=K==EKeys::PageUp||K==EKeys::PageDown;
+    if(Wheel||PageKey||K==EKeys::Up||K==EKeys::Down||K==EKeys::Home)
     {
-        if(IsShelf(Site))return true;
-        const int N=K==EKeys::Up?-PageRows:K==EKeys::Down?PageRows:K==EKeys::MouseScrollUp?-3:3;
-        DrawerTop=K==EKeys::Home?0:FMath::Clamp(DrawerTop+N,0,Rows(Site,PC->Voyage()->Ledger)-PageRows);
+        auto* H=Cast<ARidgeHUD>(PC->GetHUD());
+        const bool Left=Site!=Locker&&(IsShelf(Site)||((Wheel||PageKey)&&H&&
+            H->Over((H->Width-1272)*.5f+28,(H->Height-714)*.5f+118,LeftUnit*Cols(Depot),LeftUnit*LeftPage)));
+        const int PageSize=Left?LeftPage:PageRows;
+        const int N=(K==EKeys::Up||K==EKeys::PageUp||K==EKeys::MouseScrollUp?-1:1)*(Wheel?3:PageSize);
+        auto& Current=Left?DepotTop:DrawerTop;
+        Current=K==EKeys::Home?0:FMath::Clamp(Current+N,0,Rows(Left?Depot:Site,PC->Voyage()->Ledger)-PageSize);
         return true;
     }
     if(InHand.Kind<0)return false;
@@ -113,7 +138,9 @@ bool AFogCabin::DrawerKey(FKey K)
     }
     if(K==EKeys::Enter)
     {
-        if(!MoveOne(*this,CarryFrom==CabinStock::Depot?Site:CabinStock::Depot,INDEX_NONE))Tell(PC->Voyage()->Report);
+        const bool FromLocker=Site==Locker&&CarryFrom==Locker;
+        const bool Wear=FromLocker&&FogStore::IsWearable(InHand.Kind);
+        if(!MoveOne(*this,FromLocker?TravelBag:CarryFrom==CabinStock::Depot?Site:CabinStock::Depot,INDEX_NONE,Wear))Tell(PC->Voyage()->Report);
         return true;
     }
     return false;
@@ -126,13 +153,23 @@ bool AFogCabin::DrawerPointer(bool Down,FVector2D At)
     auto* V=PC->Voyage();
     if(!HUD||!V||!IsStore(Site)||Panel!=ECabinPage::Drawer)return false;
     int Area=CabinStock::Depot;
-    const int Cell=FLayout(*this,*HUD,V->Ledger).Locate(At,Area);
+    const FLayout Layout(*this,*HUD,V->Ledger);
+    const int Cell=Layout.Locate(At,Area);
+    if(InHand.Kind>=0&&Down!=bPressed)
+    {
+        const int Target=Layout.MountAt(At,V->Selected);
+        if(Target!=INDEX_NONE)
+        {
+            if(!MoveOne(*this,TravelBag,INDEX_NONE,true,Target))Tell(V->Report);
+            return true;
+        }
+    }
     if(Down)
     {
         if(Cell<0)return false;
         const bool Wear=PC->IsInputKeyDown(EKeys::LeftAlt)||PC->IsInputKeyDown(EKeys::RightAlt);
         const bool Pack=PC->IsInputKeyDown(EKeys::LeftControl)||PC->IsInputKeyDown(EKeys::RightControl);
-        const auto Group=Area==CabinStock::Depot?V->LockerItems():Area==TravelBag?V->Selected.Packed:Items(V->Ledger,Area);
+        const auto Group=Shared(Area)?V->LockerItems():Area==TravelBag?V->Selected.Packed:Items(V->Ledger,Area);
         const int Index=Find(Group,Area,Cell);
         if(!Wear&&!Pack&&InHand.Kind>=0&&!bPressed&&CapturedRev==V->Ledger.Revision&&
             (Area!=CarryFrom||Find({InHand},Area,Cell)<0))
@@ -195,19 +232,21 @@ void ARidgeHUD::DrawerUI(AFogCabin* Space)
     Type(Space->Title(Site),X+28,Y+33,300,27,Ivory,Heavy);
     Type(TEXT("泊灯号     /     06"),X+395,Y+32,232,15,Paper);
     Type(Format(L.Credits)+TEXT("  CR"),X+657,Y+33,187,17,Ivory,Heavy,1);
-    Box(X+885,Y+13,116,39,TEXT("1  快取区"),EKeys::One);
+    Box(X+885,Y+13,116,39,TEXT("1  整备"),EKeys::One);
     Box(X+1008,Y+13,116,39,TEXT("2  穿戴"),EKeys::Two);
     Box(X+1131,Y+13,116,39,TEXT("Esc  返回"),EKeys::Escape);
-    const auto Stores=Items(L,Site);
-    Type(TEXT("整备快取区"),X+28,Y+93,124,20,Ivory,Heavy);
     const auto Available=Space->PC->Voyage()->LockerItems();
-    Type(FString::Printf(TEXT("%d  ×  %d    /    %d 件"),FogStore::DepotWidth,Layout.RowsLeft,Available.Num()),X+153,Y+94,215,15,Paper,Heavy,1);
-    Type(Cabinet?TEXT("长枪架"):Site==Case?TEXT("陈列位"):Site==Locker?TEXT("个人收藏"):TEXT("穿戴装备"),X+677,Y+93,144,20,Ivory,Heavy);
+    const auto Stores=Site==Locker?Available:Items(L,Site);
+    Type(Site==Locker?TEXT("出击配装"):TEXT("储物柜"),X+28,Y+93,124,20,Ivory,Heavy);
+    const auto Summary=Site==Locker?FString(TEXT("拖入穿戴")):
+        FString::Printf(TEXT("%02d – %02d  /  %d 行"),Layout.LeftTop+1,Layout.LeftTop+LeftPage,Layout.RowsLeft);
+    Type(Summary,X+153,Y+94,212,15,Paper,Heavy,1);
+    Type(Cabinet?TEXT("长枪架"):Site==Case?TEXT("陈列位"):Site==Locker?TEXT("储物柜"):TEXT("穿戴装备"),X+677,Y+93,135,20,Ivory,Heavy);
     int Count=0;
     for(const auto& T:Stores)if(!Cabinet||T.Cell<5)++Count;
     const int TotalRows=Rows(Site,L);
     Type(Shelf?FString::Printf(TEXT("%d   /   %d"),Count,Cabinet?5:6):
-        FString::Printf(TEXT("%d × 16     /     第 %02d – %02d 行"),TotalRows,Layout.Top+1,Layout.Top+PageRows),
+        FString::Printf(TEXT("%d 件     /     %d × 16     /     第 %02d – %02d 行"),Count,TotalRows,Layout.Top+1,Layout.Top+PageRows),
         X+859,Y+93,361,16,Paper,Heavy,1);
     int OverArea=CabinStock::Depot;
     const int OverCell=Layout.Locate(CursorPos,OverArea);
@@ -217,18 +256,20 @@ void ARidgeHUD::DrawerUI(AFogCabin* Space)
     {
         const bool Mounted=IsShelf(Area);
         const int Col=Cols(Area);
-        const int Start=Area==Site&&!Mounted?Layout.Top*Col:0;
-        const int End=Mounted?(Cabinet?7:6):Area==TravelBag?Layout.BagRows()*Col:
-            Start+(Area==CabinStock::Depot?L.Capacity():PageRows*Col);
+        const int Start=Layout.Scroll(Area)*Col;
+        const int End=Mounted?(Cabinet?7:6):Start+Layout.CountRows(Area)*Col;
+        const int Step=FLayout::CellSize(Area);
         if(Mounted&&Cabinet)
             Type(TEXT("短枪抽屉"),X+677,Y+441,230,19,Ivory,Heavy);
         if(!Mounted)
         {
             const auto B=Layout.Rect(Area,Start);
-            const float H=float((End-Start)/Col)*Unit;
-            Panel(B.X,B.Y,Unit*Col,H,Shade);
-            for(int J=0;J<=Col;++J)Panel(B.X+Unit*J,B.Y,1,H,Rule);
-            for(int J=0;J<=(End-Start)/Col;++J)Panel(B.X,B.Y+Unit*J,Unit*Col,1,Rule);
+            const float H=float((End-Start)/Col)*Step;
+            Panel(B.X,B.Y,Step*Col,H,Shade);
+            for(int J=0;J<=Col;++J)Panel(B.X+Step*J,B.Y,1,H,Rule);
+            for(int J=0;J<=(End-Start)/Col;++J)Panel(B.X,B.Y+Step*J,Step*Col,1,Rule);
+            const int Safe=L.ReadyRows()-Layout.Scroll(Area);
+            if(Shared(Area)&&Safe>0&&Safe<=Layout.CountRows(Area))Panel(B.X,B.Y+Safe*Step-1,Step*Col,2,Moss);
             if(Area==TravelBag)for(int J=Layout.BagCells;J<End;++J)
             {
                 const auto Locked=Layout.Rect(Area,J);
@@ -255,7 +296,7 @@ void ARidgeHUD::DrawerUI(AFogCabin* Space)
             const bool Lit=Picked?(Space->CarryFrom==Area&&Space->InHand==T):Hovered==I;
             if(!Picked&&Lit)Detail=&T;
             auto B=Layout.Rect(Area,T.Cell,D);
-            const float Bottom=FMath::Min(B.Y+B.H,Y+628);
+            const float Bottom=FMath::Min(B.Y+B.H,Y+(Area==CabinStock::Depot?622:628));
             B.Y=FMath::Max(B.Y,Y+118);B.H=Bottom-B.Y;
             const bool Short=Mounted&&Cabinet&&T.Cell>=5;
             Panel(B.X+1,B.Y+1,B.W-1,B.H-1,Lit?SelectedInk:TabFill);
@@ -271,12 +312,41 @@ void ARidgeHUD::DrawerUI(AFogCabin* Space)
             }
             if(FogStore::IsMag(T.Kind)||FogStore::IsBox(T.Kind))
             {
-                Panel(B.X+B.W-23,B.Y+B.H-18,22,17,Carbon);
-                Type(LexToString(FogStore::Rounds(T.Kind)),B.X+B.W-23,B.Y+B.H-10,20,14,Ivory,Heavy,1);
+                const float Tag=FMath::Min(B.W-1,22.f);
+                Panel(B.X+B.W-Tag,B.Y+B.H-17,Tag,16,Carbon);
+                Type(LexToString(FogStore::Rounds(T.Kind)),B.X+B.W-Tag,B.Y+B.H-9,Tag-1,14,Ivory,Heavy,.5f);
             }
         }
     };
-    Draw(CabinStock::Depot,Available);
+    if(Site==Locker)
+    {
+        using namespace FogStore;
+        for(int J=0;J<WearSlots;++J)
+        {
+            const int Mount=Layout.Mount(Fit,J),Rank=Fit.Rank[Mount];
+            const auto SlotRect=Layout.SlotBox(J);
+            const float A=SlotRect.X,B=SlotRect.Y;
+            const int KindId=Rank?Kind(Mount,FMath::Max(1,Rank)):INDEX_NONE;
+            const bool Match=Picked&&IsWearable(Space->InHand.Kind)&&SlotOf(Space->InHand.Kind)==FamilySlot(Mount);
+            const bool Hover=Over(A,B,337,47);
+            Panel(A,B,337,47,Match&&Hover?SelectedInk:Rank||Hover?SteelPlate:Shade);
+            Panel(A,B,2,47,Match?Brass:Rank?Moss:Rule);
+            if(Rank)TileModel(FogService::CurrentModel(KindId,Fit.Details[Mount]),A+9,B+3,91,41,false);
+            else {Panel(A+48,B+23,13,1,Rule);Panel(A+54,B+17,1,13,Rule);}
+            const auto Caption=FamilySlot(Mount)==Primary?FString::Printf(TEXT("主武器 0%d"),J+1):FString(Name(Mount));
+            Type(Caption,A+110,B+23,95,15,Rank?Paper:Ash,Body);
+            Type(Rank<0?FString(TEXT("借用")):Rank?FogStore::Label(KindId):FString(TEXT("空位")),
+                A+203,B+23,123,16,Rank?Ivory:Ash,Heavy,1);
+            Buttons.Add({{A,B},{337,47},EKeys::Two,INDEX_NONE});
+        }
+    }
+    else
+    {
+        Draw(CabinStock::Depot,Available);
+        const float Lines=LeftPage*LeftUnit;
+        Panel(X+374,Y+118,3,Lines,Rule);
+        Panel(X+374,Y+118+Lines*Layout.LeftTop/Layout.RowsLeft,3,Lines*LeftPage/Layout.RowsLeft,Brass);
+    }
     Draw(Site,Stores);
     if(!Shelf)
     {
@@ -315,7 +385,8 @@ void ARidgeHUD::DrawerUI(AFogCabin* Space)
         if(FogStore::IsMag(K)||FogStore::IsBox(K))Stats+=FString::Printf(TEXT("      %d 发"),FogStore::Rounds(K));
         Type(Stats,M+17,NameY+26,221,16,Paper,Heavy,.5f);
         if(Picked)Box(M+14,NameY+43,227,37,Space->CarryFrom==CabinStock::Depot?TEXT("Enter   存入"):
-            Space->CarryFrom==TravelBag?TEXT("Enter   放回快取区"):TEXT("Enter   取回"),EKeys::Enter,true);
+            Space->CarryFrom==TravelBag?TEXT("Enter   放回储物柜"):Site==Locker?
+            (FogStore::IsWearable(K)?TEXT("Enter   穿戴"):TEXT("Enter   放入背包")):TEXT("Enter   取回"),EKeys::Enter,true);
     }
     else if(Packed)
     {
@@ -334,17 +405,17 @@ void ARidgeHUD::DrawerUI(AFogCabin* Space)
     Panel(M+15,Foot,225,1,Rule);
     if(Site==Locker&&Packed)
     {
-        const int AmmoCount=Contraband(Save);
+        const int AmmoCount=Contraband(L,Available);
         Type(FString::Printf(TEXT("抽查 25%%    /    弹药 %d 发"),AmmoCount),M+14,Foot+15,227,15,AmmoCount?Warm:Paper,Heavy);
         Type(AmmoCount?FString::Printf(TEXT("罚金  %d CR"),Fine(AmmoCount)):Save.LastFine?
-            FString::Printf(TEXT("上次扣款  %d CR"),Save.LastFine):TEXT("快取区存放免检"),M+14,Foot+39,227,14,Paper);
+            FString::Printf(TEXT("上次扣款  %d CR"),Save.LastFine):FString::Printf(TEXT("前 %d 行免检"),L.ReadyRows()),M+14,Foot+39,227,14,Paper);
     }
     else if(Site==Locker)
     {
-        const int AmmoCount=Contraband(Save);
+        const int AmmoCount=Contraband(L,Available);
         Type(TEXT("出击时抽查    25%"),M+16,Y+484,223,16,Warm,Heavy);
         Type(FString::Printf(TEXT("弹药 %d 发    /    罚金 %d CR"),AmmoCount,Fine(AmmoCount)),M+16,Y+516,223,15,AmmoCount?Warm:Paper);
-        Type(TEXT("快取区存放免检"),M+16,Y+545,223,15,Paper);
+        Type(FString::Printf(TEXT("前 %d 行免检"),L.ReadyRows()),M+16,Y+545,223,15,Paper);
         if(Save.LastFine)Type(FString::Printf(TEXT("上次扣款  %d CR"),Save.LastFine),M+16,Y+582,223,16,Alert,Heavy);
     }
     else
@@ -380,7 +451,7 @@ void ARidgeHUD::DrawerUI(AFogCabin* Space)
             Good=Cabinet&&FogStore::IsSidearm(K)?A==5+K-FogStore::Sidearms:
                 (A<(Cabinet?5:6)&&(Find(Stores,Site,A)<0||(Space->CarryFrom==Site&&A==Space->InHand.Cell)));
         const auto Tone=Good?Moss:Alert;
-        const float W=FMath::Min(B.W,Layout.X+(OverArea==CabinStock::Depot?368:OverArea==TravelBag?437+Unit*Cols(TravelBag):1221)-B.X);
+        const float W=FMath::Min(B.W,Layout.X+(OverArea==CabinStock::Depot?364:OverArea==TravelBag?437+Unit*Cols(TravelBag):1221)-B.X);
         const float T=FMath::Max(B.Y,Y+118),H=FMath::Min(B.Y+B.H,OverArea==TravelBag?GridEnd:Y+628)-T;
         if(H>0){Panel(B.X,T,W,H,Opacity(Tone,.31f));Panel(B.X,T,W,2,Tone);}
     }

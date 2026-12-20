@@ -179,7 +179,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
     {
         StageGrid(PC,X,Y,L);
         const int Cells=StagedBag.Capacity;
-        Offset=FMath::Max(0,(Cells+4)/5*36-165+(Cells<=30?25:0));
+        Offset=FMath::Max(0.f,((Cells+4)/5)*StagedSide-165.f+(Cells<=30?25.f:0.f));
     }
     else
     {
@@ -198,7 +198,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
     Type(FString::Printf(TEXT("%d / %d 格"),S.Used(),Pockets),X+L-90,Y+371+Offset,90,16,Ash,Body,1);
     const float TopY=Y+393+Offset;
     if(!Run&&S.Borrowed())Type(TEXT("借用 6 发    /    撤离后归还"),X+7,TopY+27,241,15,Warm);
-    else DrawPockets(PC,S,X,TopY,Run?L:240.f,Run?55.f:72.f);
+    else DrawPockets(PC,S,X,TopY,Run?L:240.f,Run?55.f:2*ShelfCell);
     if(Run)
     {
         if(S.Pouches.IsValidIndex(PC->ReservePick))

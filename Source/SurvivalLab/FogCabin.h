@@ -116,7 +116,7 @@ public:
     UPROPERTY() TObjectPtr<UBoxComponent> Latch;
     bool DrawerKey(FKey K);
     bool DrawerPointer(bool Down,FVector2D At);
-    int32 DrawerTop=0,CarryFrom=-1,GrabCell=-1,CapturedRev=-1;
+    int32 DrawerTop=0,DepotTop=0,CarryFrom=-1,GrabCell=-1,CapturedRev=-1;
     FFogTile InHand;
     FIntPoint Offset=FIntPoint::ZeroValue;
     bool bTurning=false,bPressed=false;

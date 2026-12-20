@@ -44,7 +44,7 @@ void ARidgeController::LineCircuitBench()
                 Leg,L.BonusSpace(),L.SparePatch(),L.SaveFormat(),L.Placed(),L.Credits,L.Quantity());
             if(Leg==3)
             {
-                if(!Check(L.BonusSpace()==2&&L.SparePatch()==1&&L.SaveFormat()==13&&L.Placed()&&L.Credits>8000&&L.Quantity()>=4,
+                if(!Check(L.BonusSpace()==2&&L.SparePatch()==1&&L.SaveFormat()==14&&L.Placed()&&L.Credits>8000&&L.Quantity()>=4,
                     TEXT("a full playable circuit retains loot and unlocks all three bonuses")))return;
                 EndBench();return;
             }

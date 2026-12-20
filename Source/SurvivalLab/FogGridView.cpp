@@ -7,7 +7,7 @@
 
 int32 ARidgeHUD::DropAt(FVector2D Point)const
 {
-    if(CellSide<1)return INDEX_NONE;
+    if(CellSide<1||(BoardMaxY>BoardMinY&&(Point.Y<BoardMinY||Point.Y>=BoardMaxY)))return INDEX_NONE;
     const auto GridPoint=(Point-BoardAt)/CellSide;
     const int Col=FMath::FloorToInt(GridPoint.X)-GrabCell.X;
     const int Row=FMath::FloorToInt(GridPoint.Y)-GrabCell.Y;
@@ -513,12 +513,16 @@ void ARidgeHUD::ReleaseDrag(ARidgeController* PC,FVector2D Point)
     if(PC->Runner())PC->Runner()->ItemCue(What,true);
 }
 
-void ARidgeHUD::DrawTile(const FFogTile& T,int Cols,float X,float Y,float Side,bool Marked,bool Hover,bool Moving)
+void ARidgeHUD::DrawTile(const FFogTile& T,int Cols,float X,float Y,float Side,bool Marked,bool Hover,bool Moving,
+                         float ClipTop,float ClipBottom)
 {
     using namespace FogStyle;
     const auto Size=FogStore::Shape(T.Kind,T.bTurned);
-    const float A=X+(T.Cell%Cols)*Side+1.5f,B=Y+(T.Cell/Cols)*Side+1.5f;
-    const float W=Side*Size.X-3,H=Side*Size.Y-3;
+    const float A=X+(T.Cell%Cols)*Side+1.5f,Start=Y+(T.Cell/Cols)*Side+1.5f;
+    const bool Clip=ClipBottom>ClipTop;
+    const float B=Clip?FMath::Max(Start,ClipTop+1.5f):Start;
+    const float W=Side*Size.X-3,H=(Clip?FMath::Min(Start+Side*Size.Y-3,ClipBottom-1.5f):Start+Side*Size.Y-3)-B;
+    if(H<4||W<4)return;
     const bool Gear=FogStore::IsWearable(T.Kind);
     const bool Stock=FogStore::IsMag(T.Kind)||FogStore::IsBox(T.Kind);
     const auto Hue=Marked?Warm:Gear?FogStore::GradeOf(T.Kind)>1?Steel:Ash:
@@ -562,17 +566,21 @@ void ARidgeHUD::DrawTile(const FFogTile& T,int Cols,float X,float Y,float Side,b
     }
 }
 void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float Y,float Side,int Chosen,
-                         FLinearColor Tint,bool Interactive,int32 BaseCells)
+                         FLinearColor Tint,bool Interactive,int32 BaseCells,int32 First,int32 Visible)
 {
     using namespace FogStyle;
+    const int Rows=(Grid.Capacity+Grid.Width-1)/Grid.Width;
+    const int End=Visible?FMath::Min(Rows,First+Visible):Rows;
+    const float TopY=Y,BottomY=Y+Side*(End-First);
+    Y-=First*Side;
     if(Interactive)
     {
         if(BoardPage!=PC->Page||Board.Tiles!=Grid.Tiles||Board.Capacity!=Grid.Capacity)CancelDrag();
         Board=Grid;BoardAt=FVector2D(X,Y);CellSide=Side;BoardPage=PC->Page;
+        BoardMinY=TopY;BoardMaxY=Visible?BottomY:TopY;
     }
-    const int Rows=(Grid.Capacity+Grid.Width-1)/Grid.Width;
-    if(Rows>0)Panel(X-1,Y-1,Side*Grid.Width+2,Side*Rows+2,Opacity(Tint,BaseCells>=0?.46f:.25f));
-    for(int I=0;I<Rows*Grid.Width;++I)
+    if(End>First)Panel(X-1,TopY-1,Side*Grid.Width+2,BottomY-TopY+2,Opacity(Tint,BaseCells>=0?.46f:.25f));
+    for(int I=First*Grid.Width;I<End*Grid.Width;++I)
     {
         float U=X+I%Grid.Width*Side,V=Y+I/Grid.Width*Side;
         bool Locked=I>=Grid.Capacity;
@@ -587,19 +595,22 @@ void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float
     if(Interactive||Search||Staged||(SafeSide>0 && &Grid==&SafeBoard))
     {
         const auto Rel=(CursorPos-FVector2D(X,Y))/Side;
-        if(Rel.X>=0&&Rel.X<Grid.Width&&Rel.Y>=0&&Rel.Y<Rows)
+        if(Rel.X>=0&&Rel.X<Grid.Width&&Rel.Y>=First&&Rel.Y<End)
             Hot=Grid.At(int(Rel.X)+Grid.Width*int(Rel.Y));
     }
     for(int I=0;I<Grid.Tiles.Num();++I)
     {
         if((Interactive&&I==DragIndex)||(Search&&I==DragSearch)||(Staged&&I==DragPacked))continue;
+        const auto& Piece=Grid.Tiles[I];
+        const int Row=Piece.Cell/Grid.Width;
+        if(Visible&&(Row>=End||Row+FogStore::Shape(Piece.Kind,Piece.bTurned).Y<=First))continue;
         if(Interactive&&PC->AtFittingDesk()&&PC->Voyage()->DeskPack.Goal)
         {
             const auto Temp=PC->Voyage()->DeskTile(Grid.Tiles[I],true);
-            if(Temp.Kind>=0)DrawTile(Temp,Grid.Width,X,Y,Side,I==Chosen,I==Hot,false);
+            if(Temp.Kind>=0)DrawTile(Temp,Grid.Width,X,Y,Side,I==Chosen,I==Hot,false,TopY,BottomY);
             continue;
         }
-        DrawTile(Grid.Tiles[I],Grid.Width,X,Y,Side,I==Chosen,I==Hot,false);
+        DrawTile(Grid.Tiles[I],Grid.Width,X,Y,Side,I==Chosen,I==Hot,false,TopY,BottomY);
         if(Search&&PC->Fog())
         {
             const auto* Bin=PC->Fog()->R().Cache(SearchSerial);
