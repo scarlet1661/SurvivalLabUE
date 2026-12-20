@@ -506,8 +506,9 @@ void ARidgeController::CabinBench()
             if(!Check(Range->R().Sent==3&&Range->R().Hits==3&&W.Charge==28&&W.OtherMagazine==FogStore::RifleFull,
                 TEXT("50 m lane stays clear of the middle stand and the other rifle is unchanged")))return;
             KeyUp(EKeys::RightMouseButton);
-            const int Packet=W.Worn.Pouches.IndexOfByKey(FogStore::Box);
-            if(!Check(Packet>=0&&Range->ReleaseExtra(FogStore::Box,INDEX_NONE,Packet)&&Range->Points.Num()==1,
+            const int PracticePacket=FogStore::Supply(0,30,true);
+            const int Packet=W.Worn.Pouches.IndexOfByKey(PracticePacket);
+            if(!Check(Packet>=0&&Range->ReleaseExtra(PracticePacket,INDEX_NONE,Packet)&&Range->Points.Num()==1,
                 TEXT("leave a training packet behind when leaving the deck")))return;
             Hotkey(EKeys::Escape);
             if(!Check(!bChangingWorld&&!Fog()&&Ch==Runner()&&Room==Quarters.Get()&&Room->Inside(),

@@ -147,20 +147,19 @@ bool AFogRun::EnterSighting(ARidgeController* PC)
     Trial.Runners[0].Id=0;
     Trial.Fitted=V->Selected;
     Trial.Fitted.PrepareMagazines();
-    // Keep inserted calibres and large magazines, issue training rounds
-    // even with an empty magazine well or no consumables in the real fit.
+    // The deck lends full-size rifle magazines. Only borrow the first round's
+    // family from the real plan, never the player's shell or round order.
     for(int Mount:{FogStore::Primary,FogStore::OtherPrimary})
     {
         if(!Trial.Fitted.Rank[Mount])continue;
         int& Cartridge=Mount==FogStore::Primary?Trial.Fitted.MainShell:Trial.Fitted.ReserveShell;
         const int Plan=V->Selected.PlannedMagazine(Mount);
-        const int Capacity=FogStore::IsMag(Plan)?FogStore::ClipSize(Plan):FogStore::RifleSize;
-        Cartridge=FogStore::Supply(FogStore::Family(Plan),Capacity,false,Capacity);
+        Cartridge=FogStore::Rifle(FogStore::Family(Plan));
         (Mount==FogStore::Primary?Trial.Fitted.MainLayers:Trial.Fitted.ReserveLayers)=0;
     }
     Trial.Fitted.Pouches.Reset();Trial.Fitted.PocketCells.Reset();Trial.Fitted.PocketLayers.Reset();
-    Trial.Fitted.PutPocket(Trial.Fitted.MainShell);
-    Trial.Fitted.PutPocket(FogStore::Box);
+    verify(Trial.Fitted.PutPocket(Trial.Fitted.MainShell));
+    verify(Trial.Fitted.PutPocket(FogStore::Supply(FogStore::Family(Trial.Fitted.MainShell),FogStore::RifleSize,true)));
     Run->SetUp(Run->Player(),Ch,false);
     PC->SetControlRotation(FRotator(-.3,0,0));
     Ch->ResetCamera();
@@ -267,15 +266,20 @@ void AFogRun::SupplySighting()
 {
     auto& W=Player();
     if(W.Activity!=EFogActivity::None||!W.bEquipped)return;
-    const auto Shell=FogStore::Supply(W.LoadedType,W.ActiveCapacity,false,W.ActiveCapacity);
+    const bool Pistol=W.Body.IsValid()&&W.Body->bSideOut;
+    const auto Shell=Pistol?FogStore::Supply(FogStore::Family(W.Worn.Details[FogStore::SideSlot].Seated),12):
+        FogStore::Rifle(W.LoadedType);
     if(!W.Worn.PutPocket(Shell))
     {
-        const int Empty=W.Worn.Pouches.IndexOfByPredicate([](int K){return FogStore::IsMag(K)&&FogStore::Rounds(K)==0;});
+        const int Empty=W.Worn.Pouches.IndexOfByPredicate([Pistol](int K)
+        {
+            return FogStore::IsMag(K)&&FogStore::Rounds(K)==0&&FogStore::LongShell(K)!=Pistol;
+        });
         if(Empty<0){Notify(0,TEXT("快取已满"));return;}
         W.Worn.Pouches[Empty]=Shell;W.Worn.SetLayers(Empty,0);
     }
     UpdateCapacity(W);
     ApplyCargo(W);
     FieldCue(TEXT("accept"),.25f);
-    Notify(0,TEXT("训练匣已放入快取"));
+    Notify(0,FString::Printf(TEXT("训练匣  %d 发    /    已放入快取"),FogStore::Rounds(Shell)));
 }

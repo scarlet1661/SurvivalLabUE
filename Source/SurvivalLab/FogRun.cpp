@@ -363,7 +363,7 @@ void AFogRun::SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool Restore)
         if(Who.bEquipped)
         {
             Carry->bScanner=Carry->Change(ERidgeItem::Scanner,1);
-            if(Who.Worn.Borrowed()){Who.bMagazine=Who.bLoanMagazine=true;Who.Charge=6;}
+            if(Who.Worn.Borrowed()&&!Sighting()){Who.bMagazine=Who.bLoanMagazine=true;Who.Charge=6;}
             else
             {
                 const int Main=Who.Worn.MainShell,Reserve=Who.Worn.ReserveShell;

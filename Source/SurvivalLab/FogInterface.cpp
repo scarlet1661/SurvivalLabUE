@@ -90,7 +90,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         Panel(321,21,1,56,Opacity(Paper,.38f));
         Type(FString::Printf(TEXT("归零   %d m"),Run->LaneZero),342,34,112,18,Brass,Heavy);
         Type(TEXT("PgUp  /  PgDn"),342,64,112,15,Paper);
-        Type(PC->KeyName(EKeys::F)+(Dropped?TEXT("  查看地面物品    "):TEXT("  补训练匣    "))+PC->KeyName(EKeys::Three)+
+        Type(PC->KeyName(EKeys::F)+(Dropped?TEXT("  查看地面物品    "):(Ch->bSideOut?TEXT("  补短匣    "):TEXT("  补 30 发    ")))+PC->KeyName(EKeys::Three)+
             TEXT("  换枪    ")+PC->KeyName(EKeys::Zero)+TEXT("  切刀    Esc  回舱"),44,64,269,15,Paper);
         return;
     }

@@ -54,6 +54,12 @@ void ARidgeController::LaneSample(const FVector& Start,const FVector& Axis,const
 void ARidgeController::LaneBench()
 {
     auto* V=Voyage();auto* Ch=Runner();
+    using namespace FogStore;
+    // Borrow the same operator, including old profiles with a short shell,
+    // a partly filled extended shell, a bare magazine well, or a relief rifle.
+    const int Original=Subtest==1?Full:Subtest==2?Supply(1,9,false,WideSize):
+        Subtest==3?Mag:Subtest==4?Rifle(2,7):Subtest==5?INDEX_NONE:FFogEquipment::AutoLoad;
+    const int Expected=Rifle(Family(Original));
     auto Test=[&](bool OK,const TCHAR* Label){Require(OK,Label);if(!OK)EndBench();return OK;};
     if(Stage==0)
     {
@@ -65,7 +71,11 @@ void ARidgeController::LaneBench()
     if(Stage==1)
     {
         if(Elapsed<.4f)return;
-        V->Selected.Details[FogStore::Primary].Sight=(Subtest/3)%3;
+        V->Selected.Details[Primary].Sight=(Subtest/3)%3;
+        V->Selected.Details[Primary].Seated=Original;
+        V->Selected.Details[Primary].SeatedLayers=Subtest==1?1:0;
+        if(Subtest==9)V->Selected.Rank[Primary]=V->Selected.Rank[Pack]=-1;
+        if(Subtest==10)V->Selected.Rank[Primary]=V->Selected.Rank[Pack]=1;
         if(!Test(AFogRun::EnterSighting(this),TEXT("re-enter the live deck from the same cabin")))return;
         const FVector Goals[]={{1000,-210,150},{2500,0,150},{5000,210,150}};
         ProbeOrigin=Fog()->GetActorLocation()+Goals[Subtest%3];ClockProbe=0;
@@ -90,6 +100,11 @@ void ARidgeController::LaneBench()
     if(Stage==2)
     {
         if(Elapsed<.72f)return;
+        const auto& Shooter=Fog()->Player();
+        if(!Test(Shooter.Charge==30&&Shooter.ActiveCapacity==30&&Shooter.MountedSupply(Primary)==Expected&&
+            !Shooter.bLoanMagazine,TEXT("deck lends one full 30 round rifle magazine")))return;
+        if(!Test(Shooter.Worn.Assigned(Expected)==1&&Shooter.Worn.Assigned(Supply(Family(Expected),30,true))==1,
+            TEXT("30 in reserve and a matching practice packet")))return;
         if(!Test(Fog()->LaneZero==25,TEXT("the deck opens at the centre lane graduation")))return;
         const int Steps=Subtest>=9?2:Subtest%3==2?3:Subtest%3;
         for(int I=0;I<2;++I){Inject(EKeys::PageDown,true);Inject(EKeys::PageDown,false);}
@@ -131,9 +146,25 @@ void ARidgeController::LaneBench()
         if(Elapsed<1.95f)return;
         Hotkey(EKeys::J);Advance();return;
     }
-    if(Elapsed<.3f)return;
-    if(!Test(S.Sent==30&&S.Pulses.IsEmpty()&&!Fog()->Player().Charge&&ClockProbe==30,TEXT("settled shot after release and recovery")))return;
-    KeyUp(EKeys::RightMouseButton);Hotkey(EKeys::Escape);
+    if(Stage==8)
+    {
+        if(Elapsed<.3f)return;
+        if(!Test(S.Sent==30&&S.Pulses.IsEmpty()&&!Fog()->Player().Charge&&ClockProbe==30,TEXT("settled shot after release and recovery")))return;
+        KeyUp(EKeys::RightMouseButton);
+        Hotkey(EKeys::R);
+        if(!Test(Fog()->Player().Activity==EFogActivity::Charge,TEXT("R exchanges the empty training mag")))return;
+        Advance();return;
+    }
+    if(Elapsed<3.8f)return;
+    auto& Shooter=Fog()->Player();
+    if(!Test(Shooter.Activity==EFogActivity::None&&Shooter.Charge==30&&Shooter.ActiveCapacity==30&&
+        Shooter.Worn.Assigned(RifleMag)==1,TEXT("30 live after reload, one spent shell parked")))return;
+    Hotkey(EKeys::F);
+    if(!Test(Shooter.Worn.Assigned(Expected)==1&&!Shooter.Worn.Assigned(RifleMag)&&Shooter.Charge==30&&
+        Shooter.Worn.Pouches.Num()==2,TEXT("F exchanges only the empty shell for one 30-round magazine")))return;
+    Hotkey(EKeys::Escape);
+    if(!Test(V->Selected.Details[Primary].Seated==Original&&V->Selected.Details[Primary].SeatedLayers==(Subtest==1?1:0)&&
+        V->Selected.Borrowed()==(Subtest==9),TEXT("personal shell, round order and loan unchanged on return")))return;
     if(!Test(!Fog()&&Ch==Runner()&&!Ch->TrialKit,TEXT("no pawn replacement or borrowed gear on return")))return;
     if(++Subtest<12){Advance(1);return;}
     Require(SamplePatches==360,TEXT("all 360 launched projectiles measured"));
