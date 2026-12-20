@@ -49,7 +49,66 @@ namespace
         return Gap[0]<.24&&Gap[1]<.24&&Depth<.45&&Axis>.985&&A.Z< -9.&&B.Z>9.;
     }
 
-    bool AidContactPoints(USkeletalMeshComponent* Body,UStaticMeshComponent* Prop,bool Left,FString& Report,bool Pinch=false)
+    // Rasterize just the detached part and its gripping glove into the same
+    // eye-space crop. A buried tablet can pass a contact test yet be invisible.
+    struct FPartView
+    {
+        static constexpr int Width=40;
+        FVector Eye,Forward,U,V;
+        float Part[Width*Width]{},Glove[Width*Width]{};
+        explicit FPartView(const FBox& Bounds,FVector AtEye):Eye(AtEye)
+        {
+            Forward=Bounds.GetCenter()-Eye;
+            const double K=.46*Width*Forward.Size()/FMath::Max(.01,Bounds.GetExtent().Size());
+            Forward.Normalize();
+            Forward.FindBestAxisVectors(U,V);
+            U*=K;V*=K;
+        }
+
+        FVector Project(FVector X)const
+        {
+            X-=Eye;
+            const double Z=X.Dot(Forward);
+            if(Z<=.1)return FVector::ZeroVector;
+            return FVector(.5*Width+X.Dot(U)/Z,.5*Width+X.Dot(V)/Z,1./Z);
+        }
+
+        void Cover(float* Buffer,FVector A,FVector B,FVector C)const
+        {
+            A=Project(A);B=Project(B);C=Project(C);
+            if(A.Z<=0||B.Z<=0||C.Z<=0)return;
+            const int LX=FMath::Max(0,FMath::FloorToInt(FMath::Min3(A.X,B.X,C.X)));
+            const int HX=FMath::Min(Width-1,FMath::FloorToInt(FMath::Max3(A.X,B.X,C.X)));
+            const int LY=FMath::Max(0,FMath::FloorToInt(FMath::Min3(A.Y,B.Y,C.Y)));
+            const int HY=FMath::Min(Width-1,FMath::FloorToInt(FMath::Max3(A.Y,B.Y,C.Y)));
+            if(LX>HX||LY>HY)return;
+            B-=A;C-=A;
+            const double Det=B.X*C.Y-C.X*B.Y;
+            if(FMath::Abs(Det)<1.e-8)return;
+            for(int Y=LY;Y<=HY;++Y)for(int X=LX;X<=HX;++X)
+            {
+                const double S=((X+.5-A.X)*C.Y-(Y+.5-A.Y)*C.X)/Det;
+                const double T=((Y+.5-A.Y)*B.X-(X+.5-A.X)*B.Y)/Det;
+                if(S<0.||T<0.||S+T>1.)continue;
+                float& Z=Buffer[Y*Width+X];
+                Z=FMath::Max(Z,float(A.Z+B.Z*S+C.Z*T));
+            }
+        }
+
+        float Visible()const
+        {
+            int Samples=0,Front=0;
+            for(int I=0;I<Width*Width;++I)if(Part[I]>0.f)
+            {
+                ++Samples;
+                if(Part[I]>=Glove[I])++Front;
+            }
+            return Samples<10?-1.f:float(Front)/Samples;
+        }
+    };
+
+    bool AidContactPoints(USkeletalMeshComponent* Body,UStaticMeshComponent* Prop,bool Left,FString& Report,bool Pinch=false,
+        const FVector* Eye=nullptr)
     {
         TArray<FVector3f> Skin;
         if(!RidgeArticulation::ReadSurface(Body,Skin))return false;
@@ -60,6 +119,8 @@ namespace
         if(!Weights||!Weights->GetNeedsCPUAccess())return false;
         const RidgeTest::FPropShell Shell(Prop);
         if(Shell.Faces.IsEmpty())return false;
+        TBitArray<> Hand;
+        if(Eye)Hand.Init(false,Skin.Num());
         double Gap[]={20.,20.,20.,20.,20.,20.};
         double Depth=0.;
         FVector Deepest=FVector::ZeroVector;
@@ -89,6 +150,7 @@ namespace
                     Digit=Digits[Weights->GetBoneIndex(J,K)];
                 }
                 if(Digit==INDEX_NONE)continue;
+                if(Eye)Hand[J]=true;
                 const FVector X=Local.TransformPosition(FVector(Skin[J]));
                 Seen|=1<<Digit;
                 if(Shell.Bounds.ComputeSquaredDistanceToPoint(X)<Gap[Digit]*Gap[Digit])
@@ -102,6 +164,45 @@ namespace
         Report=FString::Printf(TEXT("palm=%.3f thumb=%.3f opposing=%d inset=%.3f finger=%.2f,%.2f,%.2f,%.2f"),
             Gap[0],Gap[1],Fingers,Depth,Gap[2],Gap[3],Gap[4],Gap[5]);
         if(Depth>.4)Report+=FString::Printf(TEXT(" buried=%d at %.2f,%.2f,%.2f"),Part,Deepest.X,Deepest.Y,Deepest.Z);
+        if(Eye)
+        {
+            FPartView View(Shell.Bounds,Prop->GetComponentTransform().InverseTransformPosition(*Eye));
+            for(const auto& F:Shell.Faces)View.Cover(View.Part,F.A,F.A+F.U,F.A+F.V);
+            TArray<uint32> Indices;
+            Data.MultiSizeIndexContainer.GetIndexBuffer(Indices);
+            if(Indices.Num()<3)return false;
+            for(int I=2;I<Indices.Num();I+=3)
+            {
+                const auto A=Indices[I-2],B=Indices[I-1],C=Indices[I];
+                if(!Skin.IsValidIndex(A)||!Skin.IsValidIndex(B)||!Skin.IsValidIndex(C))return false;
+                if(!Hand[A]&&!Hand[B]&&!Hand[C])continue;
+                View.Cover(View.Glove,Local.TransformPosition(FVector(Skin[A])),
+                    Local.TransformPosition(FVector(Skin[B])),Local.TransformPosition(FVector(Skin[C])));
+            }
+            const float Visible=View.Visible();
+            Report+=FString::Printf(TEXT(" visible=%.3f"),Visible);
+            if(Visible<.5f)
+            {
+                FString Pick;
+                const auto Tf=Prop->GetComponentTransform();
+                for(int Pitch : {-30,-15,0,15,30})for(int Yaw : {-40,-20,0,20,40})
+                {
+                    const auto Qt=FRotator(Pitch,(Left?-1.:1.)*Yaw,0.).Quaternion();
+                    FPartView Temp(Shell.Bounds,Tf.InverseTransformVectorNoScale(Qt.UnrotateVector(*Eye-Tf.GetLocation())));
+                    for(const auto& F:Shell.Faces)Temp.Cover(Temp.Part,F.A,F.A+F.U,F.A+F.V);
+                    for(int I=2;I<Indices.Num();I+=3)
+                    {
+                        const auto A=Indices[I-2],B=Indices[I-1],C=Indices[I];
+                        if(!Hand[A]&&!Hand[B]&&!Hand[C])continue;
+                        Temp.Cover(Temp.Glove,Local.TransformPosition(FVector(Skin[A])),
+                            Local.TransformPosition(FVector(Skin[B])),Local.TransformPosition(FVector(Skin[C])));
+                    }
+                    Pick+=FString::Printf(TEXT(" %d"),FMath::RoundToInt(Temp.Visible()*100));
+                }
+                UE_LOG(LogTemp,Display,TEXT("AID_PICK%s"),*Pick);
+            }
+            if(Visible<.5f)return false;
+        }
         // A detached cap or tablet has to be supported between two fingertips.
         if(Pinch)return Seen==63&&Gap[1]<.20&&Gap[2]<.30&&Depth<.45;
         // Require opposing fingers, thumb and palm against the actual exterior.
@@ -199,7 +300,8 @@ void ARidgeController::HandsBench()
                         Ch->AidDetail->GetComponentLocation())>5.,TEXT("lifted free before bringing to mouth")))return;
 #if WITH_EDITOR
                 FString LiftFit;
-                const bool LiftHeld=AidContactPoints(Body,Ch->AidDetail,!LeftUse,LiftFit,true);
+                const FVector LiftEye=PlayerCameraManager->GetCameraLocation();
+                const bool LiftHeld=AidContactPoints(Body,Ch->AidDetail,!LeftUse,LiftFit,true,&LiftEye);
                 if(!Check(LiftHeld,FString::Printf(TEXT("lifted pinch %d %s"),Trial,*LiftFit)))return;
 #endif
                 TakeFrame(FString::Printf(TEXT("aid-%02d-lift"),Trial));

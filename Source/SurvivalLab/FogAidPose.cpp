@@ -268,7 +268,14 @@ void FRidgeAidPose::Solve(bool Holding,FVector Eye,FQuat View,float Breath,FVect
         const float Lift=Curve(.33f,.435f,T)-(Lid?Curve(.68f,.79f,T):0.f);
         const float Sip=Lid?0.f:Curve(.46f,.65f,T);
         const float Turn=Lid?Curve(.26f,.346f,T)-Curve(.76f,.83f,T):0.f;
-        const auto Hook=FRotator(81.-26.*Sip,S*(20.+34.*Turn+13.*Sip),-S*(11.+8.*Lift)).Quaternion();
+        auto Hook=FRotator(81.-26.*Sip,S*(20.+34.*Turn+13.*Sip),-S*(11.+8.*Lift)).Quaternion();
+        // Roll the pinch into view as the tablet clears the blister. The
+        // finger pad remains the pivot and turns back towards the lips.
+        if(!Lid)
+        {
+            const FQuat Present=FRotator(-15.,S*34.,0.).Quaternion();
+            Hook=FQuat::Slerp(FQuat::Identity,Present,Lift*(1.f-Sip))*Hook;
+        }
         const FVector On=Prop+Angle.RotateVector(PartFromGrip+FVector(0.,0.,.69*Turn));
         FVector To=Lid?FVector(32.,-S*9.,-15.+Roll):FVector(29.,-S*1.8,-9.);
         To=FMath::Lerp(To,FVector(9.,0.,-10.3),Sip);
