@@ -49,7 +49,7 @@ namespace
         return Gap[0]<.24&&Gap[1]<.24&&Depth<.45&&Axis>.985&&A.Z< -9.&&B.Z>9.;
     }
 
-    bool AidContactPoints(USkeletalMeshComponent* Body,UStaticMeshComponent* Prop,bool Left,FString& Report)
+    bool AidContactPoints(USkeletalMeshComponent* Body,UStaticMeshComponent* Prop,bool Left,FString& Report,bool Pinch=false)
     {
         TArray<FVector3f> Skin;
         if(!RidgeArticulation::ReadSurface(Body,Skin))return false;
@@ -102,6 +102,8 @@ namespace
         Report=FString::Printf(TEXT("palm=%.3f thumb=%.3f opposing=%d inset=%.3f finger=%.2f,%.2f,%.2f,%.2f"),
             Gap[0],Gap[1],Fingers,Depth,Gap[2],Gap[3],Gap[4],Gap[5]);
         if(Depth>.4)Report+=FString::Printf(TEXT(" buried=%d at %.2f,%.2f,%.2f"),Part,Deepest.X,Deepest.Y,Deepest.Z);
+        // A detached cap or tablet has to be supported between two fingertips.
+        if(Pinch)return Seen==63&&Gap[1]<.20&&Gap[2]<.30&&Depth<.45;
         // Require opposing fingers, thumb and palm against the actual exterior.
         // Allow a few millimetres of padded glove compression, never a buried digit.
         return Seen==63&&Gap[0]<.30&&Gap[1]<.20&&Fingers>=2&&Depth<.45;
@@ -177,6 +179,16 @@ void ARidgeController::HandsBench()
         }
         if(Step==1||Step==2)
         {
+            const bool LeftUse=Mirror?N!=8:Region==B::ArmR;
+#if WITH_EDITOR
+            if(Step==1&&!bObserved&&Ch->AidProp&&Ch->AidProp->IsVisible())
+            {
+                FString Fit;
+                const bool OK=AidContactPoints(Body,Ch->AidProp,LeftUse,Fit);
+                if(!Check(OK,FString::Printf(TEXT("first visible aid grip %d blend=%.2f %s"),Trial,Aid.Blend,*Fit)))return;
+                bObserved=true;
+            }
+#endif
             const float T=Step==1?.30f:.62f;
             Aid.Phase=FMath::Lerp(Step==1?0.f:.30f,T,FMath::Min(1.f,Elapsed/(Step==1?.85f:.61f)));
             if(Step==2&&Aid.Phase>=.46f&&KitPeak==0.f&&(N==3||N==6||N==7||N==9))
@@ -185,10 +197,14 @@ void ARidgeController::HandsBench()
                 if(!Check(Ch->AidDetail&&Ch->AidDetail->IsVisible()&&
                     FVector::Distance(Ch->AidProp->GetComponentTransform().TransformPosition(Ch->AidSeat),
                         Ch->AidDetail->GetComponentLocation())>5.,TEXT("lifted free before bringing to mouth")))return;
+#if WITH_EDITOR
+                FString LiftFit;
+                const bool LiftHeld=AidContactPoints(Body,Ch->AidDetail,!LeftUse,LiftFit,true);
+                if(!Check(LiftHeld,FString::Printf(TEXT("lifted pinch %d %s"),Trial,*LiftFit)))return;
+#endif
                 TakeFrame(FString::Printf(TEXT("aid-%02d-lift"),Trial));
             }
             if(Elapsed<(Step==1?.96f:.71f))return;
-            const bool LeftUse=Mirror?N!=8:Region==B::ArmR;
             const auto UseBone=FName(LeftUse?TEXT("Hand_L"):TEXT("Hand_R"));
             if(!Check(Ch->AidProp&&Ch->AidProp->IsVisible()&&Ch->AidProp->GetStaticMesh()&&
                 Ch->AidProp->GetAttachSocketName()==UseBone&&Aid.Blend>.99f&&P.Sling>.99f&&Aid.Item==Kind&&
@@ -212,9 +228,17 @@ void ARidgeController::HandsBench()
             const bool BottlePart=N==6||N==9,PillPart=N==3||N==7;
             if(BottlePart||PillPart)
             {
-                const auto* Detail=Ch->AidDetail.Get();
+                auto* Detail=Ch->AidDetail.Get();
                 if(!Check(Detail&&Detail->IsVisible()&&Detail->GetAttachSocketName()!=UseBone&&Detail->GetStaticMesh(),
                     TEXT("container and removable part on different hands")))return;
+#if WITH_EDITOR
+                if(Step==2)
+                {
+                    FString Fit;
+                    const bool OK=AidContactPoints(Body,Detail,!LeftUse,Fit,true);
+                    if(!Check(OK,FString::Printf(TEXT("pinched part %d %s"),Trial,*Fit)))return;
+                }
+#endif
                 const FVector SeatAt=Ch->AidProp->GetComponentTransform().TransformPosition(Ch->AidSeat);
                 const double Gap=FVector::Distance(SeatAt,Detail->GetComponentLocation());
                 if(!Check(Step==1?Gap<1.:Gap>9.&&FVector::Distance(At(Detail->GetAttachSocketName()),Detail->GetComponentLocation())<15.,

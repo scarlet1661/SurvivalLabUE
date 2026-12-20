@@ -75,9 +75,18 @@ bool AFogRun::BeginCare(int32 Id,int32 Site,int32 Item,int32 Index,bool Pocket)
         Pocket=Index>=0;
         if(!Pocket)Index=W.Layout.IndexOfByPredicate([Item](const auto& T){return T.Kind==Item;});
     }
-    const auto& Kit=W.Worn;
-    if(Pocket?(!Kit.Pouches.IsValidIndex(Index)||Kit.Pouches[Index]!=Item||!Kit.PocketCells.IsValidIndex(Index)):
-        (!W.Layout.IsValidIndex(Index)||W.Layout[Index].Kind!=Item||!W.BagPieces(Item)))
+    auto& Kit=W.Worn;
+    if(Pocket)
+    {
+        // Changing carriers invalidates stored positions. Resolve the same
+        // grid the player clicked, then pin this cell until treatment ends.
+        const auto Grid=Kit.PocketGrid();
+        if(Grid.Tiles.Num()!=Kit.Pouches.Num()||!Grid.Tiles.IsValidIndex(Index)||Grid.Tiles[Index].Kind!=Item)
+        {Notify(Id,TEXT("补给已移动，请重新选择。"));return false;}
+        Kit.PocketCells.Reset(Grid.Tiles.Num());
+        for(const auto& Tile:Grid.Tiles)Kit.PocketCells.Add(Tile.Cell);
+    }
+    else if(!W.Layout.IsValidIndex(Index)||W.Layout[Index].Kind!=Item||!W.BagPieces(Item))
     {Notify(Id,TEXT("补给已移动，请重新选择。"));return false;}
     W.DressingCell=Pocket?Kit.PocketCells[Index]:W.Layout[Index].Cell;
     W.DressingIndex=Index;W.DressingSite=Site;W.DressingItem=Item;W.bFromPocket=Pocket;

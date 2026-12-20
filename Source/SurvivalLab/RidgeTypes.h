@@ -121,7 +121,7 @@ struct FRidgeAidPose
     FVector GripToPalm=FVector::ZeroVector;
     float Closure=0.f;
     FVector PartFromGrip=FVector::ZeroVector;
-    FVector FingerPad()const{return FVector(3.36,Side*4.65,-11.7);}
+    FVector FingerPad()const;
     float Pinch()const;
     void Solve(bool Holding,FVector Eye,FQuat View,float Breath,FVector& Palm,FQuat& Wrist)const;
     float PresentArm()const;

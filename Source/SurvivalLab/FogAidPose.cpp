@@ -149,6 +149,18 @@ void ARidgeCharacter::RefreshAidDetail()
     if(!AidDetail->IsVisible())AidDetail->SetVisibility(true);
 }
 
+FVector FRidgeAidPose::FingerPad()const
+{
+    // Both the reach and the loose part use the same pinch point on the glove.
+    FVector Pad(3.36,4.65,-11.7);
+    if(Item==FogStore::Water)Pad+=FVector(1.25,1.,.25);
+    else if(Item==FogStore::CareSpirit)Pad+=FVector(2.,0.,1.75);
+    else if(Item==FogStore::CareRelief)Pad+=FVector(.75,0.,3.);
+    else if(Item==FogStore::CareAntibiotic)Pad+=FVector(1.,0.,3.);
+    Pad.Y*=Side;
+    return Pad;
+}
+
 float FRidgeAidPose::Pinch()const
 {
     const float T=FMath::Max(0.f,Phase);

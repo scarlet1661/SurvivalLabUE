@@ -1667,9 +1667,14 @@ void ARidgeController::FieldKitBench()
     }
     case 73:
         if(!Test(W.Worn.Pouches.IsValidIndex(ReservePick)&&W.Worn.Pouches[ReservePick]==CareGauze,TEXT("quick selection retains its origin")))return;
+        // A carrier change clears cached cell indices. The item under the
+        // pointer still has the same resolved cell in the displayed grid.
+        if(S.MapId==1)W.Worn.PocketCells.Reset();
+        if(!Test(W.Worn.PocketGrid().Tiles.IsValidIndex(ReservePick),TEXT("quick supply survives carrier repack")))return;
+        KitMin=W.Worn.PocketGrid().Tiles[ReservePick].Cell;
         Tap(EKeys::Enter);Advance();break;
     case 74:
-        if(!Test(W.bFromPocket&&W.Activity==EFogActivity::Mend&&W.ActivityTime<Product(CareGauze).Time,
+        if(!Test(W.bFromPocket&&W.DressingCell==int(KitMin)&&W.Activity==EFogActivity::Mend&&W.ActivityTime<Product(CareGauze).Time,
             TEXT("using quick supplies saves time")))return;
         Advance();break;
     case 75:

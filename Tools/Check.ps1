@@ -192,6 +192,15 @@ function Wait-RidgeProcess($Job) {
             throw "Missing solo sidearm round trip in $($Job.File)"
         }
     }
+    if($AidView -and !$Game){
+        foreach($sample in @('first visible aid grip','aid contact trial=','lifted pinch','pinched part')){
+            $count=if($sample.StartsWith('first') -or $sample.StartsWith('aid')){28}else{8}
+            $trials=@($record | ForEach-Object {
+                if($_ -match ("RIDGE_CHECK PASS\s+"+[regex]::Escape($sample)+"\s*(\d+)\s")){[int]$Matches[1]}
+            } | Sort-Object -Unique)
+            if($trials.Count -ne $count){throw "$sample has $($trials.Count) of $count trials. Inspect $($Job.File)"}
+        }
+    }
     if($ShoulderView -and !($record -match 'RIDGE_CHECK PASS\s+both shoulders and sight alignment verified')){
         throw "Incomplete shoulder review. Inspect $($Job.File)"
     }

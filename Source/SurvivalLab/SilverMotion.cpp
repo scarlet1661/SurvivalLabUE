@@ -1150,9 +1150,12 @@ void FRidgePose::GloveWeights(FRidgeGripWeights& Both)const
         // Fingers close round the strap while the hand rests on the rig.
         const float Strap=Relaxed*FMath::SmoothStep(0.f,1.f,1.f-1.8f*(Occupied()+Handling()))*(1.f-Carry)*(1.f-Carry)*RigHold(!Right);
         const float BladeGrip=FMath::SmoothStep(0.f,.49f,Blade);
-        const float Normal=(1.f-BladeGrip)*(1.f-Aid.Blend);
         const bool AidHand=Right==(Aid.Side>0);
         const float Pin=Aid.Blend>0.f&&!AidHand?Aid.Pinch():0.f;
+        // Close around the prop before it becomes visible, then keep the
+        // hold through stow. The other hand is still free to reach the cap.
+        const float HoldBlend=AidHand?FMath::SmoothStep(0.f,.45f,Aid.Blend):Aid.Blend;
+        const float Normal=(1.f-BladeGrip)*(1.f-HoldBlend);
         const float Seated=Holding*Main*(1.f-Work)*(1.f-.22f*Travel);
         const float CurlHand=FMath::Lerp(FMath::Max3(FMath::Max(Web*.93f,Other*BoltClasp()*.94f),.74f*Strap,Seated+IdleCurl*(.27f+.12f*Main)),Curl*.88f,Fetch);
         const float Wrap=Rest*Other*(1.f-Work)*(1.f-.38f*Travel);
@@ -1161,7 +1164,7 @@ void FRidgePose::GloveWeights(FRidgeGripWeights& Both)const
         const float Gathered=Floating*(.39f+.065f*FMath::Sin(2.35f*IdleTime)+.035f*FMath::Sin(Phase*2*PI)*Stride+
             .16f*FMath::Clamp(Emit,0.f,1.f)+.06f*Crouch)*(1.f-.7f*Prone);
         const float FieldCurl=FMath::Lerp(FMath::Max(CurlHand,Gathered),Other*(.28f+.08f*FMath::Sin(IdleTime*2.f)),BladeGrip);
-        Weights[FRidgeGripWeights::Grip]=FMath::Lerp(FieldCurl,AidHand?0.f:.32f*(1.f-Pin),Aid.Blend);
+        Weights[FRidgeGripWeights::Grip]=FMath::Lerp(FieldCurl,AidHand?0.f:.32f*(1.f-Pin),HoldBlend);
         Weights[FRidgeGripWeights::Clasp]=BladeGrip*Main;
         // The web, palm and index follow only the hand on the rifle.
         // The curved middle pose keeps the finger long as the pad folds in.
@@ -1176,7 +1179,7 @@ void FRidgePose::GloveWeights(FRidgeGripWeights& Both)const
         Weights[FRidgeGripWeights::ThumbPress]=Normal*Work*Main*Push+Aid.Blend*Pin*.56f;
         Weights[FRidgeGripWeights::Cradle]=Normal*Other*(FMath::Lerp(Taking,1.f,Work)+Brace*.16f)*(1.f-Fetch);
         Weights[FRidgeGripWeights::Enclose]=Normal*Main*Fetch*(1.f-OpenPalm)+
-            (AidHand&&Aid.Blend>0.f?Aid.Blend*Aid.Closure:0.f);
+            (AidHand&&Aid.Blend>0.f?HoldBlend*Aid.Closure:0.f);
         Weights[FRidgeGripWeights::Hook]=Normal*Other*Fetch*Pinch+Aid.Blend*Pin;
         if(SideDraw>0.f)
         {
