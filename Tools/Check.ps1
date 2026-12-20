@@ -34,6 +34,7 @@ param(
     [switch]$DelayedDrop,
     [switch]$FieldFit,
     [switch]$PistolFit,
+    [switch]$PistolClip,
     [ValidateSet('Drawer','Gun','Index')][string]$Bookmark,
     [switch]$ImpactView,
     [switch]$TypeAudit,
@@ -55,6 +56,7 @@ if($ShoulderView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $Mo
 if($RampView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $ActionClip -or $ShoulderView)){throw 'RampView requires an isolated Motion render'}
 if($AidView -and ($Case -ne 'Hands' -or $NoFrames -or !$ProofGroup)){throw 'AidView requires an isolated Hands render'}
 if($HitView -and ($Case -ne 'Fallen' -or $NoFrames -or !$ProofGroup)){throw 'HitView requires an isolated Fallen render'}
+if($PistolClip -and (!$PistolFit -or $Case -ne 'Service' -or !$Suffix -or !$ProofGroup -or $NoFrames)){throw 'PistolClip requires an isolated rendered Service PistolFit test'}
 if($PistolFit -and !$FieldFit){throw 'PistolFit requires FieldFit'}
 if($FieldFit -and ($Case -notin 'Service','ServiceRead' -or !$Suffix -or !$ProofGroup -or $NoFrames)){throw 'FieldFit requires isolated Service or ServiceRead with an offscreen viewport'}
 if($Bookmark -and ($Case -notin 'Cabin','CabinRead' -or !$Suffix -or !$ProofGroup -or $Mix -or $BerthView)){throw 'Bookmark requires an isolated Cabin writer or reader'}
@@ -207,6 +209,16 @@ function Wait-RidgeProcess($Job) {
                 }
             }
         }
+        if($Job.Name -eq 'Service'){
+            foreach($phase in 'H transfers the pistol','left hand fires from its own muzzle','H waits while the right glove','delayed hand change completes','reversing a handoff'){
+                if(!($record -match ("RIDGE_CHECK PASS\s+"+$phase))){throw "Missing pistol hand change at $phase in $($Job.File)"}
+            }
+            if(!$Game){
+                foreach($phase in '17-left-ready','18-left-aim','19-left-out','20-left-in'){
+                    if(!($record -match ("RIDGE_CHECK PASS\s+support "+$phase+' R palm='))){throw "Missing left pistol contact at $phase"}
+                }
+            }
+        }
         if($Job.Name -eq 'ServiceRead' -and !($record -match 'RIDGE_CHECK PASS\s+reopening the solo ledger keeps the belt')){
             throw "Missing solo sidearm round trip in $($Job.File)"
         }
@@ -316,6 +328,7 @@ try {
         if($Bookmark){$paramsList+=@('-RidgeBookmark',"-RidgeBookmark$Bookmark")}
         if($FieldFit){$paramsList+='-RidgeFieldFit'}
         if($PistolFit){$paramsList+='-RidgePistolFit'}
+        if($PistolClip){$paramsList+='-RidgePistolClip'}
         if($ImpactView){$paramsList+='-RidgeImpactView'}
         if($Fit){$paramsList+=@('-RidgeFit')}
         if($Appearance){

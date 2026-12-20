@@ -56,7 +56,7 @@ bool AFogRun::ExchangeSideMag(int32 Pocket,bool Remove)
         Ch->ItemCue(Mag,true);
         return true;
     }
-    if(!Ch->bSideOut||Ch->Pose.SideDraw<.99f||!KnifeReady())return false;
+    if(!Ch->bSideOut||Ch->Pose.SideDraw<.99f||Ch->Pose.PassingPistol()||!KnifeReady())return false;
     const auto Grid=Suit.PocketGrid();
     if(Pocket==INDEX_NONE)
     {

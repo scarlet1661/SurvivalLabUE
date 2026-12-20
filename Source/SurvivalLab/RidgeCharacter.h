@@ -203,7 +203,7 @@ public:
     bool bSideOut=false,bSideMag=false;
     bool UsingSidearm()const{return bSideOut||Pose.SideDraw>0.f;}
     void FitSidearm(int32 Tier,bool HasMagazine);
-    void PlaceSidearm();
+    void PlaceSidearm(bool Moved=false);
     void HolsterSidearm();
     bool bKnifeOut=false,bReturnFromKnife=false;
     bool HandlingKnife()const{return bKnifeOut||bReturnFromKnife;}

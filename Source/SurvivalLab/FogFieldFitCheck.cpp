@@ -155,6 +155,24 @@ void SidearmLocker(ARidgeController& PC,ARidgeHUD& H)
 void FieldFit(ARidgeController& PC,ARidgeHUD& H,AFogRun& Run)
 {
     using namespace FogStore;
+    const bool Filming=(PC.Stage==117||(PC.Stage>=120&&PC.Stage<=124))&&FParse::Param(FCommandLine::Get(),TEXT("RidgePistolClip"));
+    if(Filming)PC.TakeFrame(FString::Printf(TEXT("short-pass-%03d"),PC.Subtest++));
+    if(PC.Stage==120&&Run.Player().Body.IsValid())
+    {
+        auto* Ch=Run.Player().Body.Get();
+        const FVector Local=Ch->GetActorTransform().InverseTransformPosition(Ch->SignalPoint());
+        PC.MaxZ=FMath::Max(PC.MaxZ,float(FVector::Dist(Local,PC.ProbeOrigin)));
+        PC.ProbeOrigin=Local;
+        ++PC.SamplePatches;
+        if(!PC.bObserved&&PC.Elapsed>=.24f)
+        {
+            PC.bObserved=true;
+            const int Sent=Run.R().Sent;
+            PC.Require(Ch->Pose.PassingPistol()&&!Run.Pulse(0)&&!Run.Pulse(0,true)&&Run.R().Sent==Sent&&!Run.ExchangeSideMag(),
+                TEXT("pistol handoff blocks fire and a second operation on the well"));
+            if(!Filming)PC.TakeFrame(TEXT("refit-16-between"));
+        }
+    }
     if(PC.Elapsed<.20f)return;
     auto ProbeGrip=[&](bool Magazine,const TCHAR* Stage)
     {
@@ -189,7 +207,7 @@ void FieldFit(ARidgeController& PC,ARidgeHUD& H,AFogRun& Run)
         return OK;
     };
     if(!Bin||!W.Body.IsValid()||!W.IsActive()){Check(false,TEXT("live refit context"));return;}
-    auto Shot=[&](const TCHAR* Name){PC.TakeFrame(FString(TEXT("refit-"))+Name);};
+    auto Shot=[&](const TCHAR* Name){if(!Filming)PC.TakeFrame(FString(TEXT("refit-"))+Name);};
     auto Pixel=[&](FVector2D P){return FVector2D(H.Left,H.Top)+P*H.Scale;};
     auto Press=[&](FVector2D P,FKey Key=EKeys::LeftMouseButton)
     {
@@ -608,13 +626,60 @@ void FieldFit(ARidgeController& PC,ARidgeHUD& H,AFogRun& Run)
         if(!Check(Outfit.Details[SideSlot].Seated==Supply(0,5)&&Outfit.Pouches.Num()==1&&
             Outfit.Pouches[0]==Supply(2,2)&&W.Body->SideBase->IsVisible()&&!W.Body->HandMagazine->IsVisible(),
             TEXT("different magazine seated and original returned to the rig")))return;
-        Tap(EKeys::R);Advance();return;
+        PC.ProbeOrigin=W.Body->GetActorTransform().InverseTransformPosition(W.Body->SignalPoint());
+        PC.MaxZ=0.f;PC.SamplePatches=0;PC.Subtest=0;
+        Tap(EKeys::H);PC.Advance(120);return;
+    case 120:
+        if(PC.Elapsed<.73f)return;
+        if(!Check(PC.bObserved&&PC.SamplePatches>=20&&PC.MaxZ<5.f&&W.Body->Pose.PistolLeft==1.f&&
+            W.Body->SideFrame->GetAttachSocketName()==TEXT("Hand_L"),
+            *FString::Printf(TEXT("H transfers the pistol to the left hand without jumping frames=%d maxcm=%.3f"),PC.SamplePatches,PC.MaxZ)))return;
+        if(!ProbeGrip(false,TEXT("17-left-ready")))return;
+        Shot(TEXT("17-left-ready"));PC.Inject(EKeys::RightMouseButton,true);Advance();return;
+    case 121:
+        if(PC.Elapsed<.62f)return;
+        if(!Check(W.Body->Pose.Focus>.93f,TEXT("left hand acquires pistol sights")))return;
+        if(!ProbeGrip(false,TEXT("18-left-aim")))return;
+        Shot(TEXT("18-left-aim"));
+        {
+            const int Sent=S.Sent;
+            const FVector Muzzle=W.Body->SignalPoint();
+            if(!Check(!Run.Pulse(0)&&S.Sent==Sent+1&&!S.Pulses.IsEmpty()&&S.Pulses.Last().At.Equals(Muzzle,.05)&&
+                Outfit.Details[SideSlot].Seated==Supply(0,4),TEXT("left hand fires from its own muzzle and consumes exactly one round")))return;
+        }
+        PC.Advance(124);return;
+    case 124:
+        if(PC.Elapsed<.34f)return;
+        PC.Inject(EKeys::RightMouseButton,false);
+        Tap(EKeys::R);PC.Advance(122);return;
+    case 122:
+        if(PC.Elapsed<.24f)return;
+        if(!ProbeGrip(true,TEXT("19-left-out")))return;
+        Tap(EKeys::H);Advance();return;
+    case 123:
+        if(PC.Elapsed<.51f)return;
+        if(!Check(W.Body->Pose.PistolLeft==1.f&&W.Body->SideFrame->GetAttachSocketName()==TEXT("Hand_L")&&
+            W.Body->Pose.PistolReload>0.f&&Outfit.Details[SideSlot].Seated==Supply(0,4),TEXT("H waits while the right glove owns the spare")))return;
+        if(!ProbeGrip(true,TEXT("20-left-in")))return;
+        Shot(TEXT("20-left-in"));PC.Advance(117);return;
     case 117:
         if(PC.Elapsed<1.48f)return;
         if(!Check(Outfit.Details[SideSlot].Seated==Supply(2,2)&&Outfit.Pouches.Num()==1&&
-            Outfit.Pouches[0]==Supply(0,5),TEXT("reverse swap preserves both physical loads")))return;
+            Outfit.Pouches[0]==Supply(0,4),TEXT("reverse swap preserves both physical loads")))return;
+        if(!Check(W.Body->Pose.PistolLeft==0.f&&W.Body->SideFrame->GetAttachSocketName()==TEXT("Hand_R"),
+            TEXT("delayed hand change completes after the exchange")))return;
+        if(!ProbeGrip(false,TEXT("21-right-restored")))return;
         Outfit.RemovePocket(0);
-        Tap(EKeys::Zero);Advance();return;
+        Tap(EKeys::H);PC.Advance(127);return;
+    case 127:
+        if(PC.Elapsed<.33f)return;
+        if(!Check(W.Body->Pose.PassingPistol(),TEXT("second handoff reaches transfer phase")))return;
+        Tap(EKeys::H);Advance();return;
+    case 128:
+        if(PC.Elapsed<.62f)return;
+        if(!Check(W.Body->Pose.PistolLeft==0.f&&W.Body->SideFrame->GetAttachSocketName()==TEXT("Hand_R")&&
+            Outfit.Details[SideSlot].Seated==Supply(2,2),TEXT("reversing a handoff restores the same loaded sidearm")))return;
+        Tap(EKeys::Zero);PC.Advance(118);return;
     case 118:
         if(PC.Elapsed<.95f)return;
         if(!Check(W.Body->bKnifeOut&&W.Body->Pose.Blade>.98f&&!W.Body->UsingSidearm()&&

@@ -17,6 +17,28 @@ namespace RidgeShortHold
         return FMath::SmoothStep(.0f,Release,T)*(1.f-FMath::SmoothStep(Seat,.88f,T));
     }
 
+    inline FTransform Support(float Side)
+    {
+        return FTransform(FRotator(1.13,-Side*7.57,Side*3.12),FVector(-.92,Side*1.45,-2.39));
+    }
+
+    // The left hand slides under the grip. The right opens out over it.
+    // Both the skeletal solve and the carried object use this same frame.
+    inline float Wrap(float Side,float Left)
+    {
+        return Side<0.f?FMath::SmoothStep(.28f,.73f,Left):1.f-FMath::SmoothStep(.34f,.79f,Left);
+    }
+
+    inline FTransform WristOffset(float Side,float Left)
+    {
+        const float Grip=Wrap(Side,Left);
+        const float Reach=4.f*Grip*(1.f-Grip);
+        FTransform Offset;
+        Offset.Blend(Support(Side),FTransform::Identity,Grip);
+        Offset.AddToTranslation((Side<0.f?FVector(-.1,-.3,-1.75):FVector(-.8,1.9,1.5))*Reach);
+        return Offset;
+    }
+
     // Attachment pivot for the existing inventory mesh in the same 06 glove
     // bind frame as the weapon. No re-scaling of the wrist or finger chains.
     inline FTransform MagazineGrip(float Side)

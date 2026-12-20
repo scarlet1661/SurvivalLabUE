@@ -36,7 +36,7 @@ namespace
 void ARidgeCharacter::HolsterSidearm()
 {
     bSideOut=false;
-    Pose.SideDraw=0.f;Pose.PistolReload=-1.f;
+    Pose.SideDraw=0.f;Pose.PistolReload=-1.f;Pose.PistolLeft=0.f;
     PlaceSidearm();
 }
 
@@ -94,16 +94,22 @@ void ARidgeCharacter::FitSidearm(int32 Tier,bool HasMagazine)
     HolsterSidearm();
 }
 
-void ARidgeCharacter::PlaceSidearm()
+void ARidgeCharacter::PlaceSidearm(bool Moved)
 {
     if(!Pose.Pistol||!SideFrame)return;
     auto* Body=GetMesh();
     const bool Hand=Pose.SideDraw>.18f;
     const FName Joint=Hand?(Pose.HandSide>0?TEXT("Hand_R"):TEXT("Hand_L")):TEXT("Pelvis");
-    if(SideFrame->GetAttachParent()!=Body||SideFrame->GetAttachSocketName()!=Joint)
+    const bool Changed=SideFrame->GetAttachParent()!=Body||SideFrame->GetAttachSocketName()!=Joint;
+    if(Changed)
     {
-        const auto Desired=Hand?FRidgePose::SideGrip(Pose.HandSide):FRidgePose::HipSeat();
         SideFrame->AttachToComponent(Body,FAttachmentTransformRules::KeepRelativeTransform,Joint);
+        if(!Hand)SideFrame->SetRelativeTransform(FRidgePose::HipSeat().GetRelativeTransform(RefJoint(*Body,Joint)));
+    }
+    if(Hand&&(Changed||Moved))
+    {
+        const auto Offset=RidgeShortHold::WristOffset(Pose.HandSide,Pose.PistolLeft);
+        const auto Desired=Offset.Inverse()*FRidgePose::SideGrip(Pose.HandSide);
         SideFrame->SetRelativeTransform(Desired.GetRelativeTransform(RefJoint(*Body,Joint)));
     }
     const float Fire=FMath::Clamp(float(Clock()-LastFieldSend)/.107f,0.f,1.f);

@@ -32,7 +32,9 @@ void ARidgeController::WatchBench()
     {WatchRouteBench();return;}
     const bool Visor=FParse::Param(Cmd,TEXT("RidgeVisor"))||FParse::Param(Cmd,TEXT("RidgeVisorRead"));
     // Menu delays must not skip the first frames of an in-game transition.
-    if(Elapsed<.22f&&!(Visor&&(Stage==39||(Stage>=41&&Stage<=44))&&InFog()))return;
+    const bool HandPass=InFog()&&FParse::Param(Cmd,TEXT("RidgePistolFit"))&&
+        (Stage==120||(FParse::Param(Cmd,TEXT("RidgePistolClip"))&&(Stage==117||(Stage>=121&&Stage<=124))));
+    if(Elapsed<.22f&&!HandPass&&!(Visor&&(Stage==39||(Stage>=41&&Stage<=44))&&InFog()))return;
     if(Visor)
     {VisorBench();return;}
     if(FParse::Param(Cmd,TEXT("RidgeService"))||FParse::Param(Cmd,TEXT("RidgeServiceRead")))

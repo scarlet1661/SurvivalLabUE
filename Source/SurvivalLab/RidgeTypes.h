@@ -253,6 +253,9 @@ struct FRidgePose
     float Sling=0.f,PressHold=0.f,PressHand=0.f,PressBeat=-1.f;
     float Blade=0.f,BladeSwing=-1.f;
     float SideDraw=0.f,PistolReload=-1.f;
+    // Continuous, reversible travel between the right (belt side) and left hand.
+    float PistolLeft=0.f;
+    bool PassingPistol()const{return PistolLeft>0.f&&PistolLeft<1.f;}
     int32 Pistol=0;
     static FTransform SideGrip(float Side)
     {

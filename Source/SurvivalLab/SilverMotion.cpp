@@ -965,20 +965,22 @@ namespace
                     const float BraceAim=Ease(P.Focus)*(1.f-SwapMag);
                     const float Resting=1.f-BraceAim;
                     const auto View=FRotator(P.PackPitch,P.WorkYaw,0).Quaternion();
-                    const float H=P.HandSide;
-                    const auto AimAxis=View*Turn(-12.f*Resting-18.f*Run+6.f*P.Emit+21.f*SwapMag,
+                    const float H=1.f-2.f*Ease(P.PistolLeft);
+                    const float Passing=Bell(P.PistolLeft);
+                    const auto GripOffset=RidgeShortHold::WristOffset(Side,P.PistolLeft);
+                    const auto AimAxis=View*Turn(-12.f*Resting-18.f*Run+6.f*P.Emit+21.f*SwapMag-6.f*Passing,
                         -H*(4.f*Resting+19.f*SwapMag),H*(5.f*Resting+29.f*SwapMag));
                     const auto Held=MountFrame.Eye+View.RotateVector(FVector(
-                        (P.Pistol==1?43.48:44.4)-2.5*Resting-6.*Run-3.8*SwapMag-2.2*P.Emit,
+                        (P.Pistol==1?43.48:44.4)-2.5*Resting-6.*Run-3.8*SwapMag-2.2*P.Emit-4.2*Passing,
                         H*(12.*Resting-6.*SwapMag+Swing*Step),
-                        -6.95-8.3*Resting-7.*Run+10.6*SwapMag+.62*Breath*Resting+1.3*Swing*Step));
+                        -6.95-8.3*Resting-7.*Run+10.6*SwapMag+.62*Breath*Resting+1.3*Swing*Step-3.2*Passing));
                     if(Device)
                     {
                         const FTransform Seat=FRidgePose::HipSeat().GetRelativeTransform(Rest[Pelvis])*World[Pelvis];
                         const auto Sculpt=FRidgePose::SideGrip(Side);
-                        const auto Axis=FQuat::Slerp(Seat.GetRotation(),AimAxis,LiftGun);
+                        const auto Axis=FQuat::Slerp(Seat.GetRotation(),AimAxis*GripOffset.GetRotation(),LiftGun);
                         const auto Rotate=Axis*Sculpt.GetRotation().Inverse();
-                        const auto Centre=FMath::Lerp(Seat.GetLocation(),Held,LiftGun)+FVector(4.,Side*6.,10.)*DrawArc;
+                        const auto Centre=FMath::Lerp(Seat.GetLocation(),Held+AimAxis.RotateVector(GripOffset.GetLocation()),LiftGun)+FVector(4.,Side*6.,10.)*DrawArc;
                         Palm=FMath::Lerp(Palm,Centre-Rotate.RotateVector(Sculpt.GetLocation()-Rest[Hand].GetLocation()),GripReach);
                         Wrist=FQuat::Slerp(Wrist,Rotate,GripReach);
                     }
@@ -997,10 +999,10 @@ namespace
                         const auto RigAt=World[Chest].GetLocation()+Rib.RotateVector(
                             FMath::Lerp(P.KeepPoint,P.TakePoint,Empty?1.f:StowToPick)+FVector(3.,0.,3.));
                         const auto RigAxis=Rib*Turn(7.f,-Side*43.f,Side*9.f);
-                        const auto Outer=Held+AimAxis.RotateVector(FVector(-.92,Side*1.45,-2.39));
+                        const auto Outer=Held+AimAxis.RotateVector(GripOffset.GetLocation());
                         const auto Down=Held+AimAxis.RotateVector(FVector(-2.1*Out,0.,-1.75-9.4*Out));
                         const auto HoldAt=FMath::Lerp(FMath::Lerp(Outer,Down,Open),RigAt,CarryToRig);
-                        const auto Grasp=FQuat::Slerp(AimAxis*Turn(1.13f,-Side*7.57f,Side*3.12f),AimAxis,Open);
+                        const auto Grasp=FQuat::Slerp(AimAxis*GripOffset.GetRotation(),AimAxis,Open);
                         const auto HoldAxis=FQuat::Slerp(Grasp,RigAxis,CarryToRig);
                         // While the magazine is in this hand (Open 1) the hand takes MagazineShift, so the magazine still meets
                         // the well and the pouch where it did before the new MagazineGrip (SL-SIDEHOLD-42).
@@ -1189,9 +1191,11 @@ void FRidgePose::GloveWeights(FRidgeGripWeights& Both)const
         if(SideDraw>0.f)
         {
             // Blend the same profile through both the finger skeleton and glove morphs.
-            float Target[FRidgeGripWeights::Count]{};
-            if(Main>.5f)
+            float Wielding[FRidgeGripWeights::Count]{},Bracing[FRidgeGripWeights::Count]{};
+            const float SideWrap=RidgeShortHold::Wrap(Right?1.f:-1.f,PistolLeft);
+            if(SideWrap>0.f)
             {
+                float* Target=Wielding;
                 const float SideFold=.35f+.25f*FMath::Clamp(Emit+Focus*.58f,0.f,1.f);
                 Target[FRidgeGripWeights::Grip]=.91f;
                 Target[FRidgeGripWeights::Wield]=1.f;
@@ -1200,8 +1204,9 @@ void FRidgePose::GloveWeights(FRidgeGripWeights& Both)const
                 Target[FRidgeGripWeights::IndexArc]=4.f*SideFold*(1.f-SideFold);
                 Target[FRidgeGripWeights::Clasp]=.02f*FMath::Clamp(Emit,0.f,1.f);
             }
-            else
+            if(SideWrap<1.f)
             {
+                float* Target=Bracing;
                 const float Transfer=RidgeShortHold::Close(PistolReload);
                 const float Release=FMath::SmoothStep(.305f,.37f,PistolReload)*(1.f-FMath::SmoothStep(.403f,.457f,PistolReload));
                 const float Relax=FMath::Max(Single,Release);
@@ -1221,8 +1226,15 @@ void FRidgePose::GloveWeights(FRidgeGripWeights& Both)const
                 Target[FRidgeGripWeights::Wield]+=(.1f-.1f*Transfer)*HoldFade;
                 Target[FRidgeGripWeights::IndexOut]+=(-.15f)*HoldFade;
             }
-            const float Grasp=FMath::SmoothStep(0.f,Main>.5f?.18f:.76f,SideDraw);
-            for(int I=0;I<FRidgeGripWeights::Count;++I)Weights[I]=FMath::Lerp(Weights[I],Target[I],Grasp);
+            const float Grasp=FMath::SmoothStep(0.f,FMath::Lerp(.76f,.18f,SideWrap),SideDraw);
+            const float Uncurl=4.f*SideWrap*(1.f-SideWrap);
+            for(int I=0;I<FRidgeGripWeights::Count;++I)
+            {
+                float Target=FMath::Lerp(Bracing[I],Wielding[I],SideWrap);
+                if(I==FRidgeGripWeights::Grip)Target*=1.f-.23f*Uncurl;
+                if(I==FRidgeGripWeights::IndexOut)Target=FMath::Lerp(Target,.97f,Uncurl);
+                Weights[I]=FMath::Lerp(Weights[I],Target,Grasp);
+            }
         }
     };
     Shape(LeftHand,false);
@@ -1367,9 +1379,16 @@ void ARidgeCharacter::UpdatePose(float Dt)
         if(KnifeProp)KnifeProp->SetVisibility(P.Blade>.29f);
         if(P.Pistol)
         {
+            // The holster is always on the right. Reach it with that hand
+            // before lowering the pistol, even if the player last held it left.
+            const float OldLeft=P.PistolLeft;
             const bool Drawn=bSideOut&&(!B||!B->bScanner||P.Sling>.88f);
-            P.SideDraw=Change(P.SideDraw,Drawn?1.f:0.f,Dt,Drawn?.4f:.31f);
-            PlaceSidearm();
+            const bool WantLeft=Drawn&&P.SideDraw>=1.f&&B&&B->bLeftHand;
+            if(P.PistolReload<0.f)
+                P.PistolLeft=Change(P.PistolLeft,WantLeft?1.f:0.f,Dt,Drawn?.51f:.38f);
+            if(P.PistolLeft==0.f)P.SideDraw=Change(P.SideDraw,Drawn?1.f:0.f,Dt,Drawn?.4f:.31f);
+            if(P.SideDraw>0.f)P.HandSide=P.PistolLeft>.5f?-1.f:1.f;
+            PlaceSidearm(P.PistolLeft!=OldLeft);
         }
         if(P.CastTop<=0.f)P.Fetch=Change(P.Fetch,0.f,Dt,.23f);
     }
@@ -1388,7 +1407,7 @@ void ARidgeCharacter::UpdatePose(float Dt)
     P.SwitchHands=Change(P.SwitchHands,0,Dt,.39f);
     P.Carry=Change(P.Carry,Armed||(B&&B->bScanner)?1:0,Dt,.26f);
     const bool SteadyAction=!Transit.IsBusy()||(Transit.Kind==ERidgeAction::Slide&&bSingleAim);
-    const bool WeaponReady=bSideOut?P.SideDraw>.92f&&P.PistolReload<0.f:P.Sling<=0.f&&B&&B->bScanner;
+    const bool WeaponReady=bSideOut?P.SideDraw>.92f&&!P.PassingPistol()&&P.PistolReload<0.f:P.Sling<=0.f&&B&&B->bScanner;
     const bool Focused=P.PackStyle<0&&WeaponReady&&P.DrawPhase<0.f&&bClose&&P.bField&&SteadyAction&&
         (!bFieldRunner||GetCharacterMovement()->IsMovingOnGround())&&
         (P.ReloadPhase<0.f||P.ReloadPhase>.91f);

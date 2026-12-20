@@ -266,7 +266,7 @@ bool AFogRun::Pulse(int32 Id,bool bFollowing)
     auto& Who=S.Runners[Id];
     auto* Body=Who.Body.Get();
     const bool Pistol=Body&&Body->bSideOut;
-    if(Pistol&&(!Who.Worn.Rank[FogStore::SideSlot]||Body->Pose.SideDraw<.99f||Body->Pose.PistolReload>=0.f))return false;
+    if(Pistol&&(!Who.Worn.Rank[FogStore::SideSlot]||Body->Pose.SideDraw<.99f||Body->Pose.PassingPistol()||Body->Pose.PistolReload>=0.f))return false;
     if(!Who.IsActive()||!Body||Who.Activity!=EFogActivity::None||Who.RushUntil>S.Elapsed||
         Body->HandlingKnife()||Body->Transit.IsClimb()||!Body->Pack()||(!Pistol&&!Body->Pack()->bScanner))return false;
     // Check support before the automatic cadence gate, even between shots.

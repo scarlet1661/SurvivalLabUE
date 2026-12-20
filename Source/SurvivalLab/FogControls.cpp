@@ -354,7 +354,13 @@ bool ARidgeController::FogKey(FKey K)
                 return true;
             }
             if(K==EKeys::One){Notice(TEXT("手枪    /    单发"));return true;}
-            if(K==EKeys::H){Notice(KeyName(EKeys::Nine)+TEXT("   收起手枪"));return true;}
+            if(K==EKeys::H)
+            {
+                // Keep the requested hand in the same pack as a rifle swap.
+                // A short magazine already in transit must finish its trip.
+                if(Ch->bSideOut){bLiveTrigger=false;Ch->ServerHand();}
+                return true;
+            }
         }
         if(K==EKeys::Zero)
         {
