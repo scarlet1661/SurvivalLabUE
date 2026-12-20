@@ -383,7 +383,11 @@ public:
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> StandSlung;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> StandSlungMagazine;
     int32 StandOther=-3,StandOtherLoad=-3,FitOther=-3,FitOtherLoad=-3;
-    FVector2D OtherPin=FVector2D::ZeroVector;
+    FVector2D OtherPin=FVector2D::ZeroVector,SidePin=FVector2D::ZeroVector;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> StandSide;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> StandSlide;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> StandBase;
+    int32 StandShort=-1,FitShort=-1;
     TArray<FVector2D> LivePins,RegionPins,RegionJoints;
     float LiveSpan=0;
     bool bRegionsHorizontal=false;

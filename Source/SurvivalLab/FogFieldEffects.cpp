@@ -65,7 +65,7 @@ namespace
 
 void ARidgeCharacter::PrepareFlame()
 {
-    if(FlameMesh||!bFieldRunner||!LinkProp||GetNetMode()==NM_DedicatedServer)return;
+    if(FlameMesh||!bFieldRunner||(!LinkProp&&!SideFrame)||GetNetMode()==NM_DedicatedServer)return;
     auto* Surface=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Ridge/Materials/M_MuzzleBloom.M_MuzzleBloom"));
     if(!ensure(Surface))return;
     // Begin compiling the local optic while equipping, before it enters view.
@@ -97,17 +97,19 @@ void ARidgeCharacter::PrepareFlame()
 
 void ARidgeCharacter::FlashShot(int32 Tip,int32 Family,float Interval)
 {
+    auto* Active=bSideOut?SideFrame.Get():LinkProp.Get();
+    if(!Active)return;
     if(!FlameMesh)PrepareFlame();
     if(!FlameMesh)return;
     const float Phase=Recoil.Cycle*2.39996f+Recoil.Burst*.73f;
     const float Locale=Tip==1?.43f:Tip==2?.64f:1.f;
-    FlameStrength=Locale*(.91f+.18f*FMath::Cos(Phase*1.37f));
+    FlameStrength=(bSideOut?.65f:1.f)*Locale*(.91f+.18f*FMath::Cos(Phase*1.37f));
     FlameFrame=GFrameCounter;
     CycleAction(Family,Interval,Phase);
     const float Width=FMath::Sqrt(FlameStrength);
-    FlameMesh->SetWorldTransform(FTransform(LinkProp->GetComponentQuat()*FQuat(FVector::ForwardVector,Phase),
+    FlameMesh->SetWorldTransform(FTransform(Active->GetComponentQuat()*FQuat(FVector::ForwardVector,Phase),
         SignalPoint(),FVector(FlameStrength,Width,Width)));
-    FlameLight->SetWorldLocation(SignalPoint()+LinkProp->GetForwardVector()*4.);
+    FlameLight->SetWorldLocation(SignalPoint()+Active->GetForwardVector()*4.);
     FlameMesh->SetVisibility(true);
     FlameLight->SetVisibility(true);
     UpdateFlame();
@@ -117,7 +119,8 @@ void ARidgeCharacter::UpdateFlame()
 {
     if(!FlameMesh||!FlameMesh->IsVisible())return;
     const float Age=GFrameCounter==FlameFrame?0.f:FMath::Max(0.f,Clock()-LastFieldSend);
-    if(Age>=.042f||!bFieldRunner||!LinkProp||!LinkProp->IsVisible()||IsHidden())
+    auto* Active=bSideOut?SideFrame.Get():LinkProp.Get();
+    if(Age>=.042f||!bFieldRunner||!Active||!Active->IsVisible()||IsHidden())
     {
         FlameMesh->SetVisibility(false);
         FlameLight->SetVisibility(false);
@@ -131,7 +134,7 @@ void ARidgeCharacter::UpdateFlame()
 void ARidgeCharacter::UpdateGlass(const FVector& Eye)
 {
     const int Lens=WornCode>=0?((WornCode>>26)&3):0;
-    if((Lens!=1&&Lens!=2)||!bFieldRunner||!IsLocallyControlled()||!LinkProp||
+    if(UsingSidearm()||(Lens!=1&&Lens!=2)||!bFieldRunner||!IsLocallyControlled()||!LinkProp||
        !LinkProp->IsVisible()||bFitting||IsHidden()||ActionDistance>.01f)
     {
         if(SightGlass)SightGlass->SetVisibility(false);

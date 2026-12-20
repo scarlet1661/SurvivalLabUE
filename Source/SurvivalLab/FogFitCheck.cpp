@@ -42,7 +42,15 @@ void ARidgeController::InspectBench()
            H->Stand->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||
            H->Stand->GetSocketTransform(TEXT("Head")).GetScale3D().GetMin()<.001||
            !Ch->LinkProp||Ch->LinkProp->GetStaticMesh()!=H->StandItem->GetStaticMesh()||
-           H->StandLayers.Num()!=Slots)return false;
+           H->StandLayers.Num()!=Slots+2||Ch->Wearables.Num()!=Slots)return false;
+        for(int J=Slots;J<Slots+2;++J)
+        {
+            const auto* Layer=H->StandLayers[J].Get();
+            const auto* Source=J==Slots?Ch->HipBelt.Get():Ch->HipShell.Get();
+            if((Layer!=nullptr)!=(Me.Worn.Rank[SideSlot]!=0))return false;
+            if(Layer&&(!Source||Layer->GetSkeletalMeshAsset()!=Source->GetSkeletalMeshAsset()||
+                Layer->GetCollisionEnabled()!=ECollisionEnabled::NoCollision))return false;
+        }
         for(int J=1;J<Slots;++J)
         {
             const auto* Layer=H->StandLayers[J].Get();

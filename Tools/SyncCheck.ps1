@@ -123,6 +123,12 @@ $models=@([regex]::Matches($catalogue,'TEXT\("([A-Za-z0-9]+)"\)') | ForEach-Obje
 if($models.Count -ne 110 -or @($models|Sort-Object -Unique).Count -ne 110){throw 'Expected 110 unique live display meshes'}
 $lineRequired+=@('HandSupply','RoundFrost','RoundClay','SectionClip','SectionLong','DockKnife'|ForEach-Object {"Field\SM_$_.uasset"})
 $lineRequired+='Field\SM_PullTab06.uasset'
+$lineRequired+=@('Belt38\SK_BeltHanger38.uasset','Holster32\SK_BeltHolster.uasset')
+foreach($short in 'BellShort32','PierShort32'){
+    foreach($piece in '','_Frame','_Slide','_Base'){
+        $lineRequired+="Holster32\SM_${short}${piece}.uasset"
+    }
+}
 foreach($dose in @('Lozenge','NavyFlask','Spirits','VialSet')){
     $lineRequired+=@("Field\SM_${dose}Open.uasset","Field\SM_${dose}Part.uasset")
 }

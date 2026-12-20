@@ -84,19 +84,25 @@ namespace
             Add(EOp::Take,EIcon::Bag,K==Mail?TEXT("接收中转箱"):TEXT("放入背包"));
             if(PocketItem(K))Add(EOp::MoveQuick,EIcon::Grid,W.Worn.Rank[Rig]?TEXT("移入胸挂"):TEXT("放入口袋"));
         }
-        if(Ready&&IsMag(K)&&W.bEquipped&&Rounds(K)&&!W.bLoanMagazine)
+        const bool Side=W.Body.IsValid()&&W.Body->bSideOut;
+        if(Ready&&IsMag(K)&&Rounds(K)&&(Side?!LongShell(K):W.bEquipped&&!W.bLoanMagazine))
             Add(EOp::Reload,EIcon::Target,TEXT("装入当前武器"));
         if((Bag||Ready)&&IsMag(K))AddStrip(M);
         if((Bag||Ready)&&IsBox(K))AddSplit(M);
         if((Bag||Ready)&&(IsCare(K)||K==Patch||K==Water))
             Add(EOp::Use,K==Water?EIcon::Water:EIcon::Patch,K==Water?TEXT("饮用"):IsCare(K)?Product(K).Action:TEXT("使用急救包"));
         if(Ready&&IsCast(K)&&!Trade)Add(EOp::Ready,EIcon::Target,TEXT("拿到手中"));
-        if(IsGear(K))
+        if(IsWearable(K))
         {
             const int Slot=SlotOf(K);
             if(Worn)
             {
                 if(M.Index==OtherPrimary)Add(EOp::Switch,EIcon::Target,TEXT("切换至此武器"));
+                if(M.Index==SideSlot)
+                {
+                    Add(EOp::Switch,EIcon::Target,Side?TEXT("收起手枪"):TEXT("取出手枪"));
+                    if(M.Tile.State.Seated>=0)Add(EOp::Unseat,EIcon::Down,TEXT("卸下弹匣"),TEXT("放入快取"));
+                }
                 if(Slot!=Safe&&Slot!=Pack)Add(EOp::Stow,EIcon::Bag,TEXT("卸入背包"));
             }
             else if(Slot==Primary)
@@ -217,7 +223,7 @@ bool ARidgeHUD::OpenLockerMenu(ARidgeController* PC,FVector2D Point)
                     Fit.Rank[Slot]?TEXT("替换"):TEXT("空槽"));
             }
         }
-        else if(IsGear(K))Add(EOp::Equip,EIcon::Kit,Fit.Rank[SlotOf(K)]?TEXT("替换穿戴"):TEXT("穿戴"));
+        else if(IsWearable(K))Add(EOp::Equip,EIcon::Kit,Fit.Rank[SlotOf(K)]?TEXT("替换穿戴"):TEXT("穿戴"));
         else if(K>=Device&&K<Gear)Add(EOp::Equip,EIcon::Kit,V->Module==K-Device?TEXT("卸下组件"):TEXT("装上组件"));
         if(PocketItem(K))Add(EOp::MoveQuick,EIcon::Grid,Fit.Rank[Rig]?TEXT("移入胸挂"):TEXT("放入口袋"));
         if(Shelf&&K>=Gear)Add(EOp::ToPack,EIcon::Bag,TEXT("放入背包"),TEXT("Ctrl"));
@@ -232,9 +238,9 @@ bool ARidgeHUD::OpenLockerMenu(ARidgeController* PC,FVector2D Point)
     }
     if(((Ready&&!Fit.Borrowed())||Shelf)&&IsMag(K))AddStrip(M);
     if(((Ready&&!Fit.Borrowed())||Shelf)&&IsBox(K))AddSplit(M);
-    if(!Bag&&IsGear(K)&&SlotOf(K)==Primary&&(Shelf||!Fit.Borrowed()))
+    if(!Bag&&(IsSidearm(K)||(IsGear(K)&&SlotOf(K)==Primary))&&(Shelf||!Fit.Borrowed()))
     {
-        Add(EOp::Service,EIcon::Bench,TEXT("枪械改装"));
+        if(!IsSidearm(K))Add(EOp::Service,EIcon::Bench,TEXT("枪械改装"));
         if((Shelf?M.Tile.State.Seated:Fit.Attached(M.Index))>=0)
             Add(EOp::Unseat,EIcon::Down,TEXT("卸下弹匣"),TEXT("放回仓库"));
     }
@@ -413,7 +419,7 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
             else Changed=V->AddSupply(K,Index);
             break;
         case EOp::Equip:case EOp::First:case EOp::Second:
-            if(IsGear(K))
+            if(IsWearable(K))
             {
                 const int Slot=Op==EOp::Equip?SlotOf(K):V->Selected.PrimaryAt(int(Op==EOp::Second));
                 Changed=Pick.Place==EPlace::Pack?V->WearPacked(Index,Slot):V->Choose(Slot,GradeOf(K),Index);
@@ -484,7 +490,7 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
             PC->SyncFitting();
             if(auto* Ch=PC->Runner())
             {
-                if(IsGear(K))Ch->GearCue(Previous);
+                if(IsWearable(K))Ch->GearCue(Previous);
                 else Ch->ItemCue(K,true);
             }
         }
@@ -530,6 +536,12 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
     else switch(Op)
     {
         case EOp::Reload:
+            if(W.Body.IsValid()&&W.Body->bSideOut)
+            {
+                Done=Run->ExchangeSideMag(Ready);
+                if(Done)PC->ViewPage(EFogPage::Field);
+                break;
+            }
             Run->Action(W.Id,EFogActivity::Charge,Ready);
             if(W.Activity==EFogActivity::Charge)
             {
@@ -549,7 +561,17 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
         case EOp::Stow:
             Done=Ready>=0?Run->MoveReserve(K,Ready):
                 Run->ChangeWear(K,INDEX_NONE,true,INDEX_NONE,nullptr,false,nullptr,Equipped);break;
-        case EOp::Switch:Done=Run->SelectPrimary(true);break;
+        case EOp::Unseat:Done=Equipped==SideSlot&&Run->ExchangeSideMag(INDEX_NONE,true);break;
+        case EOp::Switch:
+            if(Equipped==SideSlot&&W.Body.IsValid())
+            {
+                const bool Was=W.Body->bSideOut;
+                Run->ToggleSidearm();
+                Done=Was!=W.Body->bSideOut;
+                if(Done)PC->ViewPage(EFogPage::Field);
+            }
+            else Done=Run->SelectPrimary(true);
+            break;
         case EOp::Use:Done=PC->UseCare(INDEX_NONE,K,Chosen.Index,Ready>=0);break;
         case EOp::Ready:
         {

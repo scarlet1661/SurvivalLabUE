@@ -252,6 +252,16 @@ struct FRidgePose
     }
     float Sling=0.f,PressHold=0.f,PressHand=0.f,PressBeat=-1.f;
     float Blade=0.f,BladeSwing=-1.f;
+    float SideDraw=0.f,PistolReload=-1.f;
+    int32 Pistol=0;
+    static FTransform SideGrip(float Side)
+    {
+        return FTransform(FRotator(-81.672f,-17.200f*Side,27.967f*Side),FVector(4.386f,18.004f*Side,78.812f));
+    }
+    static FTransform HipSeat()
+    {
+        return FTransform(FRotator(-45.843f,-132.284f,175.474f),FVector(-21.942f,18.416f,86.771f));
+    }
     FRidgeAidPose Aid;
     // DockKnife has a grip-centred origin. Share the sculpted grip pose
     // between the socket placement and the animation solver.

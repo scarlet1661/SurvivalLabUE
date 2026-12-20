@@ -91,7 +91,7 @@ int32 ARidgeController::OutfitCount(int32 K)const
 }
 int32 ARidgeController::BestOutfit(int32 I)const
 {
-    for(int T=3;T>0;--T)if(OutfitCount(FogStore::Kind(I,T))>0)return T;
+    for(int T=FogStore::Levels(I);T>0;--T)if(OutfitCount(FogStore::Kind(I,T))>0)return T;
     return 0;
 }
 
@@ -190,15 +190,16 @@ bool ARidgeController::FieldOutfitKey(FKey K)
     const bool Up=K==EKeys::Left||K==EKeys::Up||K==EKeys::MouseScrollUp;
     if(Up||K==EKeys::Right||K==EKeys::Down||K==EKeys::MouseScrollDown)
     {
-        PickRow((Choice+Slots+(Up?-1:1))%Slots);return true;
+        const int Next=((Choice==SideSlot?Slots:Choice)+Slots+1+(Up?-1:1))%(Slots+1);
+        PickRow(Next==Slots?SideSlot:Next);return true;
     }
     auto* Run=Fog();
-    if(!Run||!Run->bReady||!FMath::IsWithin(Choice,0,Slots))return true;
+    if(!Run||!Run->bReady||(Choice!=SideSlot&&!FMath::IsWithin(Choice,0,Slots)))return true;
     const int Mount=bEditOther&&Choice==Primary?OtherPrimary:Choice;
     const int Current=Run->Player().Worn.Rank[Mount];
     const bool Confirm=K==EKeys::Enter;
     const int Tier=K==EKeys::One?1:K==EKeys::Two?2:K==EKeys::Three?3:0;
-    if(!Tier&&!Confirm)return true;
+    if(Tier>Levels(Choice)||(!Tier&&!Confirm))return true;
     if(Confirm&&CompareTier){CompareTier=0;MessageEnd=0;return true;}
     if(Confirm&&Current)
     {
@@ -238,7 +239,7 @@ bool ARidgeController::OutfitKey(FKey K)
             Done=V->SetFit(MoveTemp(Fit));
             if(Done)V->Report=TEXT("已卸回储物柜。");
         }
-        else if(IsGear(Item.Kind))
+        else if(IsWearable(Item.Kind))
         {
             int Mount=SlotOf(Item.Kind);
             if(Mount==Primary&&V->Selected.Rank[Primary]&&!V->Selected.Rank[OtherPrimary])Mount=OtherPrimary;
@@ -261,7 +262,7 @@ bool ARidgeController::OutfitKey(FKey K)
         if(Store&&V->Ledger.Shelves.IsValidIndex(Choice))
         {
             int Id=V->Ledger.Shelves[Choice].Kind;
-            if(IsGear(Id))Row=SlotOf(Id);
+            if(IsGear(Id)||(IsSidearm(Id)&&Target==EFogPage::Loadout))Row=SlotOf(Id);
             if(Target==EFogPage::Market&&IsCare(Id))Row=CounterRow(Id);
             if(Target==EFogPage::Market&&(IsMag(Id)||IsBox(Id)))Row=IsMag(Id)?Slots:Slots+1;
         }
@@ -318,6 +319,11 @@ bool ARidgeController::OutfitKey(FKey K)
             constexpr int32 Wearables=Slots-Pack;
             PickRow(Pack+(Choice-Pack+Wearables+(Up?-1:1))%Wearables);
         }
+        else if(Plan)
+        {
+            const int Next=((Choice==SideSlot?Slots:Choice)+Slots+1+((Up||Left)?-1:1))%(Slots+1);
+            PickRow(Next==Slots?SideSlot:Next);
+        }
         else if(Store&&N>0)
         {
             const auto List=V->LockerItems();
@@ -345,7 +351,7 @@ bool ARidgeController::OutfitKey(FKey K)
         if(K==EKeys::I)Changed=V->Upgrade(true);
         if(K==EKeys::F||Confirm)
         {
-            if(IsGear(Id))
+            if(IsWearable(Id))
             {
                 const int Pick=Shelf.IsValidIndex(Choice)?Choice:INDEX_NONE;
                 const int Slot=SlotOf(Id);
@@ -360,7 +366,7 @@ bool ARidgeController::OutfitKey(FKey K)
     }
     else if(Plan)
     {
-        if(!FMath::IsWithin(Choice,0,Slots))return true;
+        if((Choice!=SideSlot&&!FMath::IsWithin(Choice,0,Slots)))return true;
         if(K==EKeys::X||K==EKeys::N||K==EKeys::F){CompareTier=0;bEditOther=false;}
         if(K==EKeys::X)Changed=V->ChooseSet();
         if(K==EKeys::F)Changed=V->Borrow();
@@ -369,11 +375,12 @@ bool ARidgeController::OutfitKey(FKey K)
         {
             int Tier=K==EKeys::One?1:K==EKeys::Two?2:K==EKeys::Three?3:0;
             if(Confirm&&CompareTier){CompareTier=0;V->Report.Reset();return true;}
+            if(Tier>Levels(Choice))return true;
             if(Tier&&!V->Ledger.Count(Kind(Choice,Tier)))
             {
                 // Keep browsing missing stock separate from actual selection and billing.
                 CompareTier=Tier;
-                V->Report=Tier==1||Choice==Primary?TEXT("仓库暂无此款，可按 B 前往商店。"):TEXT("仓库暂无此款，可按 K 查看升级材料。");
+                V->Report=Choice==SideSlot?TEXT("可在行动区寻找手枪。"):Tier==1||Choice==Primary?TEXT("仓库暂无此款，可按 B 前往商店。"):TEXT("仓库暂无此款，可按 K 查看升级材料。");
                 return true;
             }
             CompareTier=0;

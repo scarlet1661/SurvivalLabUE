@@ -30,7 +30,8 @@ namespace
             {EKeys::U,TEXT("任务"),2},{EKeys::M,TEXT("区域地图"),2},
             {EKeys::O,TEXT("双击查看区域"),2},{EKeys::P,TEXT("暂停"),2},
             {EKeys::N,TEXT("动作镜头"),2},{EKeys::Two,TEXT("追踪撤离点"),2},
-            {EKeys::Seven,TEXT("追踪委托"),2},{EKeys::Eight,TEXT("追踪中转箱"),2}
+            {EKeys::Seven,TEXT("追踪委托"),2},{EKeys::Eight,TEXT("追踪中转箱"),2},
+            {EKeys::Nine,TEXT("取出 / 收起手枪"),0}
         };
         return MakeArrayView(Keys);
     }
@@ -40,7 +41,7 @@ namespace
     }
     bool Bindable(FKey K)
     {
-        return Definition(K)||K==EKeys::Nine||K==EKeys::Semicolon||K==EKeys::Comma||
+        return Definition(K)||K==EKeys::Semicolon||K==EKeys::Comma||
             K==EKeys::Period||K==EKeys::Slash||K==EKeys::Quote||K==EKeys::Backslash||
             K==EKeys::NumPadZero||K==EKeys::NumPadOne||K==EKeys::NumPadTwo||K==EKeys::NumPadThree||
             K==EKeys::NumPadFour||K==EKeys::NumPadFive||K==EKeys::NumPadSix||K==EKeys::NumPadSeven||
@@ -69,17 +70,32 @@ namespace
         TMap<FKey,FKey> Map;
         TSet<FKey> Used;
         int32 Count=0;
+        FKey Fallback;
         if(!File.GetInt(TEXT("Field"),TEXT("Count"),Count))return false;
         for(const auto& Entry:FieldKeys())
         {
             FString Value;
             const bool Custom=File.GetString(TEXT("Field"),*Entry.Action.ToString(),Value);
             const FKey Physical=Custom?FKey(FName(*Value)):Entry.Action;
+            // Older saves allowed 9 as an otherwise free physical key. Keep
+            // the complete original mapping, assigning only the new action.
+            if(!Custom&&Entry.Action==EKeys::Nine&&Used.Contains(Physical))
+            {
+                for(auto Spare:{EKeys::Semicolon,EKeys::Comma,EKeys::Period,EKeys::Slash,EKeys::Quote,EKeys::Backslash,
+                    EKeys::NumPadZero,EKeys::NumPadOne,EKeys::NumPadTwo,EKeys::NumPadThree,EKeys::NumPadFour,
+                    EKeys::NumPadFive,EKeys::NumPadSix,EKeys::NumPadSeven,EKeys::NumPadEight,EKeys::NumPadNine})
+                    if(!Used.Contains(Spare)){Fallback=Spare;break;}
+                if(!Fallback.IsValid())for(const auto& Old:FieldKeys())
+                    if(!Used.Contains(Old.Action)){Fallback=Old.Action;break;}
+                if(!Fallback.IsValid())return false;
+                continue;
+            }
             if(!Bindable(Physical)||Used.Contains(Physical))return false;
             Used.Add(Physical);
             if(Physical!=Entry.Action)Map.Add(Entry.Action,Physical);
         }
         if(Map.Num()!=Count)return false;
+        if(Fallback.IsValid())Map.Add(EKeys::Nine,Fallback);
         Out=MoveTemp(Map);
         return true;
     }
@@ -215,7 +231,7 @@ void ARidgeHUD::KeyPanel(ARidgeController* PC)
     {
         const FBinding& Entry=Keys[I];
         if(Entry.Group!=PC->KeyGroup)continue;
-        const float A=X+32+(Row%2)*441,T=Y+155+49*(Row/2);
+        const float A=X+32+(Row%2)*441,T=Y+155+(PC->KeyGroup==0?44:49)*(Row/2);
         const bool Active=PC->AwaitingKey==Entry.Action;
         const bool OverRow=Over(A,T,427,44);
         Panel(A,T,427,44,Active?SelectedInk:OverRow?TabFill:Shade);

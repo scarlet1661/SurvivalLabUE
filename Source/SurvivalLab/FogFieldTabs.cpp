@@ -247,22 +247,28 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
         }
         Panel(X-206,Row+31,206,2,Opacity(Stone,.35f));
     }
-    else if(Me.bEquipped)
+    else if(Me.bEquipped||Me.Body->bSideOut)
     {
-        OnscreenModel=FogStore::OutfitModel(FogStore::Primary,Me.Worn.Rank[0],Me.Worn.RifleStyle(),Me.Worn.ViewStyle());
+        const bool Short=Me.Body->bSideOut;
+        const int Well=Me.Worn.Details[FogStore::SideSlot].Seated;
+        const int RoundsLeft=Short?FogStore::Rounds(Well):Me.Charge;
+        const int AmmoType=Short?FogStore::Family(Well):Me.LoadedType;
+        const bool Seated=Short?Well>=0:Me.bMagazine;
+        const bool Semi=Short||Me.bSemi;
+        OnscreenModel=Short?FogStore::OutfitModel(FogStore::SideSlot,Me.Worn.Rank[FogStore::SideSlot]):FogStore::OutfitModel(FogStore::Primary,Me.Worn.Rank[0],Me.Worn.RifleStyle(),Me.Worn.ViewStyle());
         // A fresh magazine is seated visually before the swap can be committed.
         // Draw the pending stroke without advertising rounds as ready to fire.
-        const bool Stroke=Me.Chambering();
-        const bool Uncertain=!Stroke&&Me.CountView.Unknown(Run->R().Elapsed,Me.Charge);
-        OnscreenCount=Stroke?INDEX_NONE:Uncertain?-2:Me.Charge;
+        const bool Stroke=Short?Me.Body->Pose.PistolReload>=0.f:Me.Chambering();
+        const bool Uncertain=!Short&&!Stroke&&Me.CountView.Unknown(Run->R().Elapsed,RoundsLeft);
+        OnscreenCount=Stroke?INDEX_NONE:Uncertain?-2:RoundsLeft;
         const auto Font=EFogFace::Watch;
-        const auto Active=Uncertain?Orange:Me.Charge==0?Alert:Pearl;
-        const FString Current=Uncertain?FString(TEXT("?")):FString::Printf(TEXT("%02d"),Me.Charge);
-        const FString Title=Me.Worn.Rank[0]<0?FString(TEXT("借用步枪")):FogStore::Variant(FogStore::Primary,Me.Worn.Rank[0]);
-        if(Stroke)OnscreenFeed=TEXT("上膛中");
-        else if(!Me.bMagazine)OnscreenFeed=TEXT("未装匣");
-        else if(!Me.Charge)OnscreenFeed=TEXT("空膛");
-        else {OnscreenFeed=FogStore::Series(Me.LoadedType).Name;OnscreenFeed+=TEXT("弹");}
+        const auto Active=Uncertain?Orange:RoundsLeft==0?Alert:Pearl;
+        const FString Current=Uncertain?FString(TEXT("?")):FString::Printf(TEXT("%02d"),RoundsLeft);
+        const FString Title=Short?FogStore::Variant(FogStore::SideSlot,Me.Worn.Rank[FogStore::SideSlot]):Me.Worn.Rank[0]<0?FString(TEXT("借用步枪")):FogStore::Variant(FogStore::Primary,Me.Worn.Rank[0]);
+        if(Stroke)OnscreenFeed=Short?TEXT("换匣中"):TEXT("上膛中");
+        else if(!Seated)OnscreenFeed=TEXT("未装匣");
+        else if(!RoundsLeft)OnscreenFeed=TEXT("空膛");
+        else {OnscreenFeed=FogStore::Series(AmmoType).Name;OnscreenFeed+=TEXT("弹");}
         const float X=Width-44;
         Vignette(X-41,H+91,323,154,Opacity(Carbon,.64f));
 
@@ -270,7 +276,7 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
         if(PC->ViewDegrees<85)Vignette(X-175,H+49,104,75,Opacity(Carbon,(85-PC->ViewDegrees)*.032f));
         const float Row=H+52;
         const float Y=Row+33;
-        const int CapacityTicks=Me.bMagazine&&!Stroke?Me.ActiveCapacity:0;
+        const int CapacityTicks=Seated&&!Stroke?(Short?12:Me.ActiveCapacity):0;
         OnscreenTicks=Uncertain?0:CapacityTicks;
         const float SpanX=206.f;
         const float BeginX=X-SpanX;
@@ -281,9 +287,9 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
         }
         else Type(Current,BeginX-4,Row-4,73,69,Active,Font);
         Type(Title,X-132,Row-14,133,20,Pearl,Heavy,1);
-        Type(OnscreenFeed,X-79,Row+11,82,15,Stroke?Orange:Me.Charge?Stone:Alert,Body,1);
-        Type(Me.bSemi?TEXT("单发"):TEXT("全自动"),X-106,Row+11,54,14,Orange,Body);
-        for(int I=0;I<(Me.bSemi?1:3);++I)
+        Type(OnscreenFeed,X-79,Row+11,82,15,Stroke?Orange:RoundsLeft?Stone:Alert,Body,1);
+        Type(Semi?TEXT("单发"):TEXT("全自动"),X-106,Row+11,54,14,Orange,Body);
+        for(int I=0;I<(Semi?1:3);++I)
         {
             const float Px=X-126+I*5;
             Lines.Line(Px,Row+16,Px+3.4f,Row+6,Orange,2.9f);
@@ -292,7 +298,7 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
         if(Stroke)
         {
             Panel(BeginX,Y,SpanX,2,Opacity(Orange,.28f));
-            Panel(BeginX,Y,SpanX*FMath::Clamp(1.f-Me.ActivityLeft/Me.MagPass.RackTime(),0.f,1.f),2,Orange);
+            Panel(BeginX,Y,SpanX*FMath::Clamp(Short?Me.Body->Pose.PistolReload:1.f-Me.ActivityLeft/Me.MagPass.RackTime(),0.f,1.f),2,Orange);
         }
         else if(Uncertain||!CapacityTicks)
         {
@@ -301,7 +307,7 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
         else for(int I=0;I<CapacityTicks;++I)
         {
             const float X0=BeginX+Delta*I;
-            Panel(X0,Y-3,Delta-2.5f,5,I<Me.Charge?I<3?Orange:Stone:Opacity(Pearl,.22f));
+            Panel(X0,Y-3,Delta-2.5f,5,I<RoundsLeft?I<3?Orange:Stone:Opacity(Pearl,.22f));
         }
     }
     Lines.Render();

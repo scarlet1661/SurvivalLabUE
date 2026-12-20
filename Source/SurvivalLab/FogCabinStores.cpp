@@ -87,7 +87,7 @@ namespace CabinStock
 
     static bool Insert(FFogLedger& L,int Area,FFogTile T)
     {
-        if(!Accepts(Area,T.Kind)||T.Cell<INDEX_NONE)return false;
+        if(!Accepts(Area,T.Kind)||T.Cell<INDEX_NONE||!T.State.Valid(T.Kind))return false;
         auto& C=L.Cabin;
         if(IsShelf(Area))
         {
@@ -139,7 +139,7 @@ namespace CabinStock
         int Mount=INDEX_NONE;
         if(R.Wear)
         {
-            if(!IsGear(To.Kind)){V.Report=TEXT("该物品不能直接穿戴。");return false;}
+            if(!IsWearable(To.Kind)){V.Report=TEXT("该物品不能直接穿戴。");return false;}
             Mount=SlotOf(To.Kind);
             if(Mount==Primary)
             {
@@ -232,6 +232,8 @@ namespace CabinStock
                 R.To==Wardrobe?TEXT("装备柜仅收穿戴件"):TEXT("此处仅放武器");
             return false;
         }
+        if(!R.Wear&&Rack(R.To)&&FogStore::IsSidearm(R.Item.Kind)&&!R.Item.State.Plain())
+        {V.Report=TEXT("请先卸下手枪弹匣");return false;}
         if(R.Wear||R.From==TravelBag||R.To==TravelBag)return OutfitMove(V,R);
         // All checks run against a copy. From either direction a bad drop
         // must leave the exact variant, its original cell and the save intact.

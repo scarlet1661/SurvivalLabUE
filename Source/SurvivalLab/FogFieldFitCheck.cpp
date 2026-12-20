@@ -1,5 +1,8 @@
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
+#include "RidgeRival.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "FogPointerCheck.h"
 #include "FogService.h"
 #include "FogRun.h"
@@ -12,6 +15,82 @@
 // Pointer events are delivered only to the isolated viewport.
 namespace FogProbe
 {
+// Use only viewport pointer events for the post-evacuation locker round trip.
+void SidearmLocker(ARidgeController& PC,ARidgeHUD& H)
+{
+    using namespace FogStore;
+    if(PC.Elapsed<.29f)return;
+    auto* V=PC.Voyage();
+    const auto& Fit=V->Selected;
+    auto Check=[&](bool Result,const TCHAR* Name)
+    {
+        PC.Require(Result,Name);
+        if(!Result){UE_LOG(LogTemp,Error,TEXT("SIDE_LOCKER_FAIL step=%d panel=%d row=%d report=%s"),PC.Stage,
+            int(PC.Page),PC.Choice,*V->Report);PC.EndBench();}
+        return Result;
+    };
+    const auto& M=H.ItemMenu;
+    auto Pixel=[&](FVector2D P){return FVector2D(H.Left,H.Top)+P*H.Scale;};
+    auto Press=[&](FVector2D P,FKey Key=EKeys::LeftMouseButton)
+    {
+        const auto At=Pixel(P);
+        return P.X>=0&&ProbePointer(PC.GetWorld(),At,EProbe::Down,At,Key)&&ProbePointer(PC.GetWorld(),At,EProbe::Up,At,Key);
+    };
+    FVector2D Card(-1.,-1.);
+    double RigBottom=-1.,PistolTop=-1.;
+    for(const auto& B:H.Buttons)if(B.Key==EKeys::F9&&!B.bNav&&!B.bPin&&B.P.X<H.BoardAt.X)
+    {
+        if(B.Index==SideSlot){Card=B.P+B.Size*.5;PistolTop=B.P.Y;}
+        if(B.Index==Rig)RigBottom=B.P.Y+B.Size.Y;
+    }
+    if(PC.Stage==120)
+    {
+        if(PC.Elapsed<.68f)return;
+        if(!Check(RigBottom>0&&PistolTop>RigBottom,TEXT("belt card has a distinct hit area below the rig")))return;
+        if(!Check(PC.Page==EFogPage::Loadout&&Fit.Rank[SideSlot]>0&&Card.X>0&&H.SidePin.X>0&&
+            Press(Card),TEXT("left click the physical sidearm card beside the locker")))return;
+        PC.Advance();return;
+    }
+    if(PC.Stage==121)
+    {
+        if(!Check(PC.Choice==SideSlot&&Fit.Attached(SideSlot)==Supply(2,2),TEXT("belt selection opens the short weapon, not the safe")))return;
+        PC.TakeFrame(TEXT("refit-16-locker"));PC.Advance();return;
+    }
+    if(PC.Stage==122)
+    {
+        if(Check(Press(Card,EKeys::RightMouseButton),TEXT("worn pistol in the locker responds to right click")))PC.Advance();
+        return;
+    }
+    if(PC.Stage==123)
+    {
+        const int I=M.Lines.IndexOfByPredicate([](const auto& L){return L.Op==EFogItemOp::Unseat&&L.Enabled;});
+        if(Check(M.Open()&&I>=0&&Press(M.At+FVector2D(M.Width*.55,M.Top()+(I+.5)*M.Step)),
+            TEXT("unseat pistol from its base context menu")))PC.Advance();
+        return;
+    }
+    if(PC.Stage==124)
+    {
+        const auto* Loose=H.Board.Tiles.FindByPredicate([](const auto& T){return T.Kind==Supply(2,2);});
+        if(!Check(Loose&&Fit.Details[SideSlot].Plain()&&Card.X>0,TEXT("the unseated pistol mag occupies one visible locker cell")))return;
+        const auto A=Pixel(H.BoardAt+FVector2D(Loose->Cell%H.Board.Width+.44,Loose->Cell/H.Board.Width+.48)*H.CellSide);
+        const auto B=Pixel(Card);
+        if(Check(ProbePointer(PC.GetWorld(),A,EProbe::Down,A)&&ProbePointer(PC.GetWorld(),B,EProbe::Move,A)&&
+            ProbePointer(PC.GetWorld(),B,EProbe::Up,A),TEXT("drag short magazine to actual holster card")))PC.Advance();
+        return;
+    }
+    if(!Check(PC.Stage==125&&Fit.Attached(SideSlot)==Supply(2,2)&&
+        !H.Board.Tiles.ContainsByPredicate([](const auto& T){return T.Kind==Supply(2,2);})&&V->FitReady(),
+        TEXT("the dragged magazine is installed once in the worn pistol")))return;
+    V->bLoaded=false;V->Load();
+    if(!Check(!V->bWriteBlocked&&Fit.Attached(SideSlot)==Supply(2,2)&&V->FitReady(),TEXT("base drag survives readback")))return;
+    const bool Basin=FParse::Param(FCommandLine::Get(),TEXT("RidgeKitBasin"));
+    if(!Check(V->Choose(OtherPrimary,0)&&V->Choose(Primary,0)&&!Fit.Rank[Primary]&&!Fit.Rank[OtherPrimary]&&
+        Fit.Attached(SideSlot)==Supply(2,2)&&V->FitReady(),TEXT("both rifles can be left in the locker for a sidearm-only deployment")))return;
+    V->Contract=-1;V->bPractice=false;V->MapId=int(Basin);V->Kit=0;V->Level=0;V->Module=-1;
+    PC.SyncFitting();
+    PC.BenchTaps.Add(EKeys::E);PC.BenchTaps.Add(EKeys::Enter);PC.Advance(130);
+}
+
 void FieldFit(ARidgeController& PC,ARidgeHUD& H,AFogRun& Run)
 {
     using namespace FogStore;
@@ -76,6 +155,7 @@ void FieldFit(ARidgeController& PC,ARidgeHUD& H,AFogRun& Run)
         return Menu.Open()&&Row>=0&&Press(Menu.At+FVector2D(Menu.Width*.5,Menu.Top()+(Row+.5)*Menu.Step));
     };
     auto Advance=[&](){PC.Advance();};
+    auto Tap=[&](FKey Key){PC.Inject(Key,true);PC.Inject(Key,false);};
     FFogSpec WornPlate;WornPlate.Wear=7;
     FFogSpec SecondPlate;SecondPlate.Wear=39;
     switch(PC.Stage)
@@ -291,7 +371,188 @@ void FieldFit(ARidgeController& PC,ARidgeHUD& H,AFogRun& Run)
         if(Check(Coat.Front.Left()==113&&Coat.Back.Left()==69&&Active.Sight==2&&Spare.Sight==1&&
             W.Layout.ContainsByPredicate([](const auto& T){return T.Kind==Plates&&T.State.Wear==11;})&&
             Bin->HasExtra(Hard,SecondPlate),TEXT("field fitting complete with every physical instance accounted for")))
-            PC.Advance(45);
+            PC.Advance(FParse::Param(FCommandLine::Get(),TEXT("RidgePistolFit"))?90:45);
+        return;
+    case 90:
+    {
+        // The tested impacts already happened. Keep nearby pilots from adding
+        // unplanned plate wear during the longer magazine / persistence test.
+        for(auto& Other:S.Runners)if(Other.Id)
+        {
+            if(auto* Pilot=Other.Pilot.Get()){Pilot->StopRace();Pilot->SetActorTickEnabled(false);}
+            Other.NextPlan=Other.NextSignal=1.e5f;
+        }
+        const int PistolId=Sidearms+int(S.MapId!=0);
+        FFogSpec Bad;Bad.Seated=RifleFull;
+        if(!Check(!Bad.Valid(PistolId)&&!Outfit.Rank[SideSlot]&&!W.Body->bSideOut,
+            TEXT("legacy empty holster never accepts a rifle magazine")))return;
+        Bin->AddExtra(PistolId,{});
+        Bin->Shelf(Run.MailAt(0));
+        PC.ViewPage(EFogPage::Transfer);
+        Advance();return;
+    }
+    case 91:
+        if(Check(Drag(Item(Sidearms+int(S.MapId!=0),true),Card(SideSlot)),TEXT("drag individual sidearm from case to holster")))Advance();
+        return;
+    case 92:
+    {
+        auto* Ch=W.Body.Get();
+        if(!Check(Outfit.Rank[SideSlot]==1+int(S.MapId!=0)&&Ch->Pose.Pistol==Outfit.Rank[SideSlot]&&
+            Ch->HipBelt&&Ch->HipShell&&Ch->SideFrame&&Ch->SideFrame->IsVisible()&&
+            Ch->SideFrame->GetAttachSocketName()==TEXT("Pelvis")&&Ch->HipShell->IsVisible()&&
+            !Bin->StockCount(Sidearms+int(S.MapId!=0))&&Outfit.Rank[Primary]==1&&Outfit.Rank[OtherPrimary]==3,
+            TEXT("worn sidearm occupies only the pelvis socket beside two intact rifles")))return;
+        Shot(TEXT("09-holster-transfer"));
+        PC.Advance(110);return;
+    }
+    case 110:
+    {
+        // Build a short mixed stack, moving any prior spare mags into this case.
+        for(int I=Outfit.Pouches.Num()-1;I>=0;--I)
+        {
+            Bin->AddExtra(Outfit.Pouches[I],FFogSpec::Magazine(Outfit.LayersAt(I)));
+            Outfit.RemovePocket(I);
+        }
+        int Shell=Supply(2,2),Packet=Supply(1,1,true);
+        int64 Layers=0;
+        if(!Check(Feed(Shell,Layers,Packet)==1&&Outfit.PutPocket(Shell,INDEX_NONE,Layers)&&
+            Outfit.PocketGrid().Tiles.Num()==1,TEXT("a three-round mixed spare fits the real quick slot")))return;
+        Run.ApplyCargo(W);
+        PC.ViewPage(EFogPage::Inventory);PC.Advance(93);return;
+    }
+    case 93:
+        if(PC.Elapsed<.54f)return;
+        if(!Check(W.Body->HipBelt&&W.Body->HipShell&&H.StandLayers.Num()==Slots+2&&H.StandLayers[Slots]&&H.StandLayers[Slots+1]&&
+            H.StandLayers[Slots]->GetSkeletalMeshAsset()==W.Body->HipBelt->GetSkeletalMeshAsset()&&
+            H.StandLayers[Slots+1]->GetSkeletalMeshAsset()==W.Body->HipShell->GetSkeletalMeshAsset()&&
+            H.SidePin.X>0&&H.SidePin.Y>0,TEXT("inventory projects the real belt and hip shell as separate skinned layers")))return;
+        Shot(TEXT("10-holster-kit"));PC.Advance(111);return;
+    case 111:
+        PC.ViewPage(EFogPage::Field);PC.Advance(94);return;
+    case 94:
+        Tap(EKeys::Nine);Advance();return;
+    case 95:
+        if(PC.Elapsed<.94f)return;
+        if(!Check(W.Body->bSideOut,TEXT("mapped sidearm key takes the pistol without changing primary cards")))return;
+        if(!Check(W.Body->Pose.SideDraw>.99f&&W.Body->SideFrame->GetAttachSocketName()==TEXT("Hand_R")&&
+            !W.Body->SideBase->IsVisible()&&!Run.Pulse(0),TEXT("empty pistol moved to the actual hand and cannot fire")))return;
+        Shot(TEXT("11-drawn-empty"));Tap(EKeys::R);Advance();return;
+    case 96:
+        if(!Check(W.Body->Pose.PistolReload>=0.f,TEXT("short magazine reload starts from quick storage")))return;
+        Tap(EKeys::Nine);Advance();return;
+    case 97:
+        if(PC.Elapsed<.85f)return;
+        if(!Check(!W.Body->UsingSidearm()&&Outfit.Details[SideSlot].Plain()&&Outfit.Pouches.Num()==1&&
+            W.Body->SideFrame->GetAttachSocketName()==TEXT("Pelvis"),TEXT("holstering before seat returns the exact mixed spare untouched")))return;
+        Tap(EKeys::Nine);Advance();return;
+    case 98:
+        if(PC.Elapsed<.98f)return;
+        Tap(EKeys::R);PC.Advance(109);return;
+    case 109:
+        if(!Check(W.Body->Pose.PistolReload>=0.f,TEXT("second draw and reload started")))return;
+        {const int K=Outfit.Pouches[0];Outfit.Pouches[0]=Supply(0,3);Outfit.SetLayers(0,0);
+        Bin->AddExtra(K,FFogSpec::Magazine(1));}
+        PC.Advance(99);return;
+    case 99:
+        if(PC.Elapsed<1.33f)return;
+        if(!Check(W.Body->Pose.PistolReload<0.f&&Outfit.Pouches[0]==Supply(0,3)&&Outfit.Details[SideSlot].Plain(),
+            TEXT("swapped spare cannot be silently substituted during a reload")))return;
+        Outfit.Pouches[0]=Supply(1,3);Outfit.SetLayers(0,1);
+        {auto Mixed=FFogSpec::Magazine(1);Bin->RemoveExtra(Supply(1,3),&Mixed);}
+        Tap(EKeys::R);Advance();return;
+    case 100:
+        if(PC.Elapsed<.77f)return;
+        if(!Check(W.Body->HandMagazine&&W.Body->HandMagazine->IsVisible()&&!W.Body->SideBase->IsVisible()&&
+            Outfit.Details[SideSlot].Plain()&&Outfit.Pouches.Num()==1,
+            TEXT("short magazine follows the support hand before ownership changes")))return;
+        Shot(TEXT("12-reload"));Advance();return;
+    case 101:
+        if(PC.Elapsed<1.18f)return;
+        if(!Check(Outfit.Pouches.IsEmpty()&&Outfit.Details[SideSlot].Seated==Supply(1,3)&&
+            Outfit.Details[SideSlot].SeatedLayers==1&&W.Body->SideBase->IsVisible(),TEXT("only the chosen short magazine is physically seated")))return;
+        Shot(TEXT("13-hip"));PC.Inject(EKeys::RightMouseButton,true);Advance();return;
+    case 102:
+    {
+        if(PC.Elapsed<.86f)return;
+        Shot(TEXT("14-aim"));PC.Advance(112);return;
+    }
+    case 112:
+    {
+        auto* Ch=W.Body.Get();
+        const FVector From=Ch->SignalPoint();
+        const int Prev=S.Sent,Before=W.Charge;
+        const int64 Prior=W.LoadedLayers;
+        const int LongGun=W.OtherMagazine;
+        if(!Check(Ch->Pose.Focus>.93f&&FVector::Dist(From,Ch->SideFrame->GetComponentLocation())<12.&&
+            !Run.Pulse(0)&&!Run.Pulse(0,true)&&S.Sent==Prev+1&&!S.Pulses.IsEmpty()&&S.Pulses.Last().Family==1&&
+            S.Pulses.Last().At.Equals(From,.05)&&Outfit.Details[SideSlot].Seated==Supply(2,2)&&
+            !Outfit.Details[SideSlot].SeatedLayers&&W.Charge==Before&&W.LoadedLayers==Prior&&W.OtherMagazine==LongGun,
+            TEXT("pistol uses its own magazine without consuming rifle feed")))return;
+        PC.Inject(EKeys::RightMouseButton,false);PC.Advance(103);return;
+    }
+    case 103:
+        PC.ViewPage(EFogPage::Inventory);Advance();return;
+    case 104:
+        if(PC.Elapsed<.65f)return;
+        Shot(TEXT("15-kit-held"));
+        if(!Check(Press(Card(SideSlot),EKeys::RightMouseButton),TEXT("open sidearm context menu")))return;
+        Advance();return;
+    case 105:
+    {
+        const auto& M=H.ItemMenu;
+        const int I=M.Lines.IndexOfByPredicate([](const auto& L){return L.Op==EFogItemOp::Unseat&&L.Enabled;});
+        if(Check(M.Open()&&I>=0&&Press(M.At+FVector2D(M.Width*.5,M.Top()+(I+.5)*M.Step)),TEXT("choose physical side magazine removal")))Advance();
+        return;
+    }
+    case 106:
+        if(!Check(Outfit.Pouches.Num()==1&&Outfit.Pouches[0]==Supply(2,2)&&Outfit.Details[SideSlot].Plain(),
+            TEXT("two remaining rounds and magazine reach one quick slot")))return;
+        PC.ViewPage(EFogPage::Field);Tap(EKeys::R);Advance();return;
+    case 107:
+        if(PC.Elapsed<1.57f)return;
+        if(!Check(Outfit.Details[SideSlot].Seated==Supply(2,2)&&Outfit.Pouches.IsEmpty(),TEXT("reinserted exact partial magazine once")))return;
+        if(!Check(Outfit.PutPocket(Supply(0,5)),TEXT("prepare a distinct replacement for the partial magazine")))return;
+        Tap(EKeys::R);PC.Advance(113);return;
+    case 113:
+        if(PC.Elapsed<.24f)return;
+        if(!Check(W.Body->HandMagazine&&W.Body->HandMagazine->IsVisible()&&!W.Body->SideBase->IsVisible()&&
+            Outfit.Details[SideSlot].Seated==Supply(2,2),TEXT("outgoing short magazine is in the hand and cannot be double spent")))return;
+        Shot(TEXT("12a-outgoing"));Advance();return;
+    case 114:
+        if(PC.Elapsed<.24f)return;
+        Shot(TEXT("12b-at-rig"));Advance();return;
+    case 115:
+        if(PC.Elapsed<.27f)return;
+        Shot(TEXT("12c-incoming"));Advance();return;
+    case 116:
+        if(PC.Elapsed<.67f)return;
+        if(!Check(Outfit.Details[SideSlot].Seated==Supply(0,5)&&Outfit.Pouches.Num()==1&&
+            Outfit.Pouches[0]==Supply(2,2)&&W.Body->SideBase->IsVisible()&&!W.Body->HandMagazine->IsVisible(),
+            TEXT("different magazine seated and original returned to the rig")))return;
+        Tap(EKeys::R);Advance();return;
+    case 117:
+        if(PC.Elapsed<1.48f)return;
+        if(!Check(Outfit.Details[SideSlot].Seated==Supply(2,2)&&Outfit.Pouches.Num()==1&&
+            Outfit.Pouches[0]==Supply(0,5),TEXT("reverse swap preserves both physical loads")))return;
+        Outfit.RemovePocket(0);
+        Tap(EKeys::Zero);Advance();return;
+    case 118:
+        if(PC.Elapsed<.95f)return;
+        if(!Check(W.Body->bKnifeOut&&W.Body->Pose.Blade>.98f&&!W.Body->UsingSidearm()&&
+            W.Body->SideFrame->GetAttachSocketName()==TEXT("Pelvis"),TEXT("knife draw stows the sidearm first")))return;
+        Tap(EKeys::Three);Advance();return;
+    case 119:
+        if(PC.Elapsed<.94f)return;
+        if(!Check(!W.Body->HandlingKnife(),TEXT("knife returns to rifle")))return;
+        Tap(EKeys::Nine);PC.Advance(126);return;
+    case 126:
+        if(PC.Elapsed<.98f)return;
+        if(!Check(W.Body->Pose.SideDraw>.99f,TEXT("draw once more after the knife")))return;
+        Tap(EKeys::Three);PC.Advance(108);return;
+    case 108:
+        if(PC.Elapsed<.9f)return;
+        if(Check(!W.Body->UsingSidearm()&&W.Body->SideFrame->GetAttachSocketName()==TEXT("Pelvis")&&
+            W.Body->LinkProp&&W.Body->LinkProp->IsVisible(),TEXT("return to the previous rifle leaves the pistol holstered")))PC.Advance(45);
         return;
     default:Check(false,TEXT("unexpected phase in fitted gear test"));return;
     }

@@ -3,13 +3,14 @@
 bool FFogGunTarget::Preview(int32 Socket,const FFogTile* Incoming,FFogGunTarget& Result)const
 {
     using namespace FogStore;
-    if(Socket<0||Socket>=Count||!IsGear(Piece.Kind)||SlotOf(Piece.Kind)!=Primary||
+    const bool Short=IsSidearm(Piece.Kind);
+    if(Socket<0||Socket>=Count||(Short?Socket!=Well:!IsGear(Piece.Kind)||SlotOf(Piece.Kind)!=Primary)||
         (Incoming?(!Matches(Socket,Incoming->Kind)||!Incoming->State.Valid(Incoming->Kind)):Installed(Socket)<0))return false;
     Result=*this;
     auto& Detail=Result.Piece.State;
     if(Socket==Well)
     {
-        Result.Shell=Detail.Seated=Incoming?Incoming->Kind:INDEX_NONE;
+        Result.Shell=Detail.Seated=Incoming?Incoming->Kind:Short?FFogSpec::UnsetWell:INDEX_NONE;
         Result.Order=Detail.SeatedLayers=Incoming?Incoming->State.Layers:0;
     }
     else if(Socket==Glass)Detail.Sight=Incoming?Incoming->Kind-Lenses+1:0;
@@ -26,14 +27,14 @@ bool UFogVoyage::InspectRifle(int32 Row,int32 Mount,FFogGunTarget& Out)const
     {
         if(!Ledger.Shelves.IsValidIndex(Row))return false;
         const auto& Tile=Ledger.Shelves[Row];
-        if(!IsGear(Tile.Kind)||SlotOf(Tile.Kind)!=Primary||!LockerItems().Contains(Tile))return false;
+        if((!IsSidearm(Tile.Kind)&&(!IsGear(Tile.Kind)||SlotOf(Tile.Kind)!=Primary))||!LockerItems().Contains(Tile))return false;
         Source.Piece=Tile;
         Source.Shell=Tile.State.Seated;Source.Order=Tile.State.SeatedLayers;
     }
     else
     {
-        if((Mount!=Primary&&Mount!=OtherPrimary)||Selected.Borrowed()||Selected.Rank[Mount]<=0)return false;
-        Source.Piece=FFogTile(Kind(Primary,Selected.Rank[Mount]),Mount,false,Selected.Details[Mount]);
+        if((Mount!=Primary&&Mount!=OtherPrimary&&Mount!=SideSlot)||Selected.Borrowed()||Selected.Rank[Mount]<=0)return false;
+        Source.Piece=FFogTile(Kind(Mount,Selected.Rank[Mount]),Mount,false,Selected.Details[Mount]);
         if(Ledger.Returns)
         {
             if(!Ledger.Wearing.Gear.Contains(Source.Piece))return false;
@@ -84,7 +85,7 @@ bool UFogVoyage::RefitRifle(FFogGunTarget& Target,int32 Socket,const FFogTile* I
     Gun->State=After.Piece.State;
     // Returned weapons may still own the separate v9+ hand/back magazine.
     // Move it out exactly once when changing to a self-contained weapon.
-    if(Carried&&Socket==FFogGunTarget::Well)
+    if(Carried&&Target.Mount!=SideSlot&&Socket==FFogGunTarget::Well)
     {
         const bool Main=Target.Mount==Primary;
         const int Before=Main?Selected.MainShell:Selected.ReserveShell;
@@ -124,7 +125,7 @@ bool UFogVoyage::RefitRifle(FFogGunTarget& Target,int32 Socket,const FFogTile* I
         else
         {
             Selected.Details[Target.Mount]=After.Piece.State;
-            if(Socket==FFogGunTarget::Well)
+            if(Target.Mount!=SideSlot&&Socket==FFogGunTarget::Well)
             {
                 (Target.Mount==Primary?Selected.MainShell:Selected.ReserveShell)=FFogEquipment::AutoLoad;
                 (Target.Mount==Primary?Selected.MainLayers:Selected.ReserveLayers)=0;

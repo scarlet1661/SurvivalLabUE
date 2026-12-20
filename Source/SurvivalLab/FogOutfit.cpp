@@ -14,7 +14,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
     const auto& S=Run?Player->Worn:V->Selected;
     const bool Stock=PC->Page==EFogPage::Warehouse;
     const int ShelfId=Stock&&V->Ledger.Shelves.IsValidIndex(PC->Choice)?V->Ledger.Shelves[PC->Choice].Kind:INDEX_NONE;
-    const int I=Stock?(FogStore::IsGear(ShelfId)?FogStore::SlotOf(ShelfId):0):FMath::Clamp(PC->Choice,0,FogStore::Slots-1);
+    const int I=Stock?(FogStore::IsWearable(ShelfId)?FogStore::SlotOf(ShelfId):0):PC->Choice==FogStore::SideSlot?FogStore::SideSlot:FMath::Clamp(PC->Choice,0,FogStore::Slots-1);
     const int Edit=I==FogStore::Primary&&PC->bEditOther?FogStore::OtherPrimary:I;
     const int Rank=S.Rank[Edit];
     if(PC->bInspectFit&&!PC->HasFitDetail())PC->bInspectFit=false;
@@ -43,7 +43,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
 
     // The body is rendered directly from the worn skeletal meshes.
     const float D=630,CY=Y+375;
-    FVector2D Pin[8]{};
+    FVector2D Pin[FogStore::WearSlots]{};
     if(!PC->bInspectFit)
     {
         for(int J=0;J<21;++J)
@@ -55,6 +55,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         }
     }
     OutfitSubject(PC,CX,CY,D,Pin);
+    Pin[FogStore::SideSlot]=S.Rank[FogStore::SideSlot]?SidePin:FVector2D::ZeroVector;
     const bool Rear=FMath::Abs(FRotator::NormalizeAxis(PC->FitYaw+19.f))>90;
     if(PC->bInspectFit)
     {
@@ -67,16 +68,17 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
     struct Site{int Slot;float X,Y;Icon Mark;};
     Site Slots[]={
         {4,-184,151,Icon::Shield},{5,187,160,Icon::Radio},
-        {6,-284,279,Icon::Person},{1,303,280,Icon::Bag},
-        {2,-293,416,Icon::Layers},{0,293,435,Icon::Target},
-        {3,-216,553,Icon::Grid},{7,246,609,Icon::BoxLock}
+        {6,-284,273,Icon::Person},{1,303,280,Icon::Bag},
+        {2,-293,395,Icon::Layers},{0,293,435,Icon::Target},
+        {3,-268,517,Icon::Grid},{7,246,609,Icon::BoxLock},
+        {FogStore::SideSlot,-209,642,Icon::Target}
     };
     if(!Run)for(auto& Site:Slots)
         if(Site.X<0)Site.X=FMath::Max(-237.f,Site.X);
-    TArray<int,TInlineAllocator<8>> Shown;
+    TArray<int,TInlineAllocator<UE_ARRAY_COUNT(Slots)>> Shown;
     if(!PC->bInspectFit)
     {
-        for(const auto& At:Slots)Shown.Add(At.Slot);
+        for(const auto& At:Slots)if(At.Slot!=FogStore::SideSlot||Pin[At.Slot]!=FVector2D::ZeroVector)Shown.Add(At.Slot);
         FogMarks::Separate(Pin,Shown,{CX-150,Y+98},{CX+161,Y+651});
     }
     int Hovered=INDEX_NONE;
@@ -85,14 +87,15 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         for(const auto& At:Slots)
         {
             if(At.Slot==FogStore::Primary)continue;
-            if(Over(CX+At.X-53,Y+At.Y-69,106,123)||
-                ((!PC->bInspectFit||At.Slot==I)&&Over(Pin[At.Slot].X-11,Pin[At.Slot].Y-11,22,22)))Hovered=At.Slot;
+            if(Over(CX+At.X-57,Y+At.Y-70,114,122)||
+                ((!PC->bInspectFit||At.Slot==I)&&Pin[At.Slot]!=FVector2D::ZeroVector&&
+                 Over(Pin[At.Slot].X-11,Pin[At.Slot].Y-11,22,22)))Hovered=At.Slot;
         }
         for(int Card=0;Card<2;++Card)
             if(Over(CX+188,Y+349+Card*96,186,90))Hovered=S.PrimaryAt(Card);
         if(!PC->bInspectFit&&Over(Pin[0].X-11,Pin[0].Y-11,22,22))Hovered=FogStore::Primary;
     }
-    const int Strong=Stock&&!FogStore::IsGear(ShelfId)?INDEX_NONE:Edit;
+    const int Strong=Stock&&!FogStore::IsWearable(ShelfId)?INDEX_NONE:Edit;
     FogMarks::FLeaders Links;
     // Node centres and the individual equipment cards are both interactive.
     for(const auto& At:Slots)
@@ -165,6 +168,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         Type(Value,X+L-91,B,91,16,Ivory,Heavy,1);
     };
     int Rounds=Run?Player->Charge+FogStore::Rounds(Player->OtherMagazine):S.Borrowed()?6:S.LoadedRounds();
+    Rounds+=FogStore::Rounds(S.Details[FogStore::SideSlot].Seated);
     bool Magazine=Run?(Player->bMagazine||Player->OtherMagazine>=0):S.Borrowed()||S.HasMountedMagazine();
     for(int K:S.Pouches){Magazine|=FogStore::IsMag(K);Rounds+=FogStore::Rounds(K);}
     const int Pockets=FogStore::RigCells(S.Rank[3]);
@@ -180,7 +184,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
     else
     {
         Type(TEXT("行动配装"),X,Y+112,180,31,Ivory,Heavy);
-        Type(FString::Printf(TEXT("%d / 9"),int(FMath::CountBits64(uint64(S.Wardrobe())))+int(S.Rank[FogStore::OtherPrimary]!=0)),X+L-78,Y+114,78,19,Ash,Dial,1);
+        Type(FString::Printf(TEXT("%d / %d"),int(FMath::CountBits64(uint64(S.Wardrobe())))+int(S.Rank[FogStore::OtherPrimary]!=0)+int(S.Rank[FogStore::SideSlot]!=0),FogStore::WearSlots),X+L-78,Y+114,78,19,Ash,Dial,1);
         Panel(X,Y+140,L,1,Rule);
         Stat(0,Icon::Weight,TEXT("穿戴重量"),FString::Printf(TEXT("%.1f kg"),Run?Player->WornMass():S.Load()));
         Stat(1,Icon::Shield,TEXT("防弹衣耐久"),FString::Printf(TEXT("%d / %d"),S.Shell(FogStore::Vest),S.Rank[FogStore::Vest]*25));
@@ -205,17 +209,18 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         else Panel(X,Y+475,L,1,Rule);
         Type(TEXT("背包内的装备"),X,Y+501,L,18,Paper,Heavy);
         int Index=0;
-        for(int Slot=0;Slot<FogStore::Slots;++Slot)
+        for(int Slot=0;Slot<FogStore::WearSlots;++Slot)
         {
+            if(Slot==FogStore::OtherPrimary)continue;
             const int T=PC->BestOutfit(Slot);
             if(!T)continue;
-            const float A=X+(Index%4)*64,B=Y+523+(Index/4)*80;
+            const float A=X+(Index%4)*64,B=Y+516+(Index/4)*61;
             const bool Focus=Slot==I;
-            Panel(A,B,60,76,Focus?SelectedInk:Over(A,B,60,76)?TabFill:Slate);
+            Panel(A,B,60,59,Focus?SelectedInk:Over(A,B,60,76)?TabFill:Slate);
             Panel(A,B,60,2,Focus?Honey:Mint);
-            Model(FogStore::OutfitModel(Slot,T),A+4,B+2,52);
-            Type(FogStore::Name(Slot),A+2,B+62,56,14,Focus?Warm:Paper,Body,.5f);
-            Buttons.Add({{A,B},{60,76},EKeys::F9,Slot});++Index;
+            Model(FogStore::OutfitModel(Slot,T),A+9,B+1,42);
+            Type(FogStore::Name(Slot),A+2,B+49,56,14,Focus?Warm:Paper,Body,.5f);
+            Buttons.Add({{A,B},{60,59},EKeys::F9,Slot});++Index;
         }
         if(!Index)Type(Player->bHasPack?TEXT("未携带备用装备"):TEXT("未装备背包"),X,Y+546,L,16,Ash);
         if(Player->bHasPack)
@@ -261,7 +266,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         Box(R+162,Y+94,90,36,TEXT("Esc  返回"),EKeys::Escape);
         Panel(R,Y+140,L,1,Rule);
         int Preview=PC->CompareTier?PC->CompareTier:Rank?Rank:FMath::Max(1,PC->BestOutfit(I));
-        for(int J=1;J<=3;++J)
+        for(int J=1;J<=FogStore::Levels(I);++J)
             if(!PC->bFitDrag&&Over(R,Y+359+(J-1)*63,L,58))Preview=J;
         const bool Worn=Preview==Rank;
         const bool Owned=Preview>0&&PC->OutfitCount(FogStore::Kind(I,Preview))>0;
@@ -300,7 +305,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         else Type(Worn?TEXT("移到其他档位可比较"):Owned?TEXT("点档位穿戴"):Run?TEXT("可在行动区寻找"):Preview==1||PC->Choice==FogStore::Primary?TEXT("商店可购入"):TEXT("升级可获得"),
             R,Y+339,L,14,Ash);
         const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three};
-        for(int J=1;J<=3;++J)
+        for(int J=1;J<=FogStore::Levels(I);++J)
         {
             const int K=FogStore::Kind(I,J),N=PC->OutfitCount(K);
             const float B=Y+359+(J-1)*63;
@@ -340,7 +345,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         Panel(Here-1,Mid-6,2,12,Honey);
     }
     else if(!Report.IsEmpty()&&(!Run||PC->MessageEnd>GetWorld()->GetRealTimeSeconds()))
-        Type(Report,CX-339,Y+681,678,15,Warm,Body,.5f);
+        Type(Report,CX-150,Y+681,300,15,Warm,Body,.5f);
     else Type(TEXT("滚轮缩放    /    虚线指向另一面"),CX-220,Y+681,440,14,Ash,Body,.5f);
 
     // Left-button glyph stays visible even while a report occupies the line above it.

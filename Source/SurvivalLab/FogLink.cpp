@@ -1,3 +1,4 @@
+#include "RidgeShortHold.h"
 #include "RidgeCharacter.h"
 #include "ClinicBody.h"
 #include "RidgeSession.h"
@@ -171,6 +172,7 @@ void ARidgeCharacter::DressOutfit(const FFogEquipment& Outfit,bool Preview,int32
         WornMagazine=FogStore::MagazineStyle(HeldSupply);
     }
     Dress(Outfit.Appearance(),Preview);
+    FitSidearm(Outfit.Rank[FogStore::SideSlot],Outfit.Details[FogStore::SideSlot].Seated>=0);
     if(Preview)RefreshFieldProp();
     using namespace FogStore;
     LayerStamp=(Outfit.Rank[0]>0?Outfit.Details[0].LayerCode():0)|
@@ -246,7 +248,7 @@ void ARidgeCharacter::Dress(int32 Code,bool Preview)
     const bool Training=Code<0;
     if(Training)
     {
-        ClearSlung();LayerStamp=0;bFrontGrip=false;
+        ClearSlung();FitSidearm(0,false);LayerStamp=0;bFrontGrip=false;
         Dispatch::StyleLayers(LinkProp,0,HeldLayers,false);
         FieldSteadiness=FieldMotionScale=FieldRaiseScale=1.f;FieldFatigue=0;Recoil={};
     }
@@ -414,7 +416,17 @@ void ARidgeCharacter::RefreshFieldProp()
         const auto Wrist=GetMesh()->GetSocketLocation(Pose.HandSide>0?TEXT("Hand_L"):TEXT("Hand_R"));
         ShowPacking(Pose.PackStyle,FTransform(Q,Wrist-Q.RotateVector(Pose.SupportOffset())));
     }
-    if(!Visible){if(!Packing)ShowPacking(INDEX_NONE,FTransform::Identity);return;}
+    const bool ShortTransfer=!Packing&&!IsHidden()&&Pose.Pistol&&Pose.SideDraw>.9f&&RidgeShortHold::InHand(Pose);
+    if(ShortTransfer)
+    {
+        const FName Hand=Pose.HandSide>0?TEXT("Hand_L"):TEXT("Hand_R");
+        const auto& Bones=GetMesh()->GetSkinnedAsset()->GetRefSkeleton();
+        FTransform Bind;
+        for(int I=Bones.FindBoneIndex(Hand);I>=0;I=Bones.GetParentIndex(I))Bind*=Bones.GetRefBonePose()[I];
+        const auto Offset=RidgeShortHold::MagazineGrip(-Pose.HandSide).GetRelativeTransform(Bind);
+        ShowPacking(0,Offset*GetMesh()->GetSocketTransform(Hand));
+    }
+    if(!Visible){if(!Packing&&!ShortTransfer)ShowPacking(INDEX_NONE,FTransform::Identity);return;}
     const FTransform Frame=Pose.AccessoryTransform(GetMesh(),DepotMeshHome?GetMesh()->GetComponentQuat():GetActorQuat());
     LinkProp->SetWorldTransform(Frame);
     if(Show&&MagazineProp)
@@ -427,7 +439,7 @@ void ARidgeCharacter::RefreshFieldProp()
     // one is its own mesh, visible in the actual pocket before the hand arrives.
     const bool Take=Passing&&Phase>=.47f&&(!Pose.KeepPoint.Equals(Pose.TakePoint,.1)||Phase>=.62f);
     const auto Feed=Take?(Phase<.62f?Pose.SlotFrame(GetMesh(),.61f):Pose.MagazineTransform(GetMesh(),Frame)):FTransform::Identity;
-    if(!Packing)ShowPacking(Take?Pose.ExchangeNew:INDEX_NONE,Feed);
+    if(!Packing&&!ShortTransfer)ShowPacking(Take?Pose.ExchangeNew:INDEX_NONE,Feed);
 }
 
 void ARidgeCharacter::ShowPacking(int32 Style,const FTransform& Feed)
@@ -586,6 +598,8 @@ FTransform FRidgePose::AccessoryTransform(const USkeletalMeshComponent* Body,con
 }
 FVector ARidgeCharacter::SignalPoint()const
 {
+    if(bSideOut&&SideFrame&&SideFrame->IsVisible())
+        return SideFrame->GetComponentTransform().TransformPosition(FVector(Pose.Pistol==2?9.95:8.98,0,4.6));
     check(LinkProp);
     // Same local space as the end marker in the authored prop.
     return LinkProp->GetComponentTransform().TransformPosition(FVector(46,0,8));

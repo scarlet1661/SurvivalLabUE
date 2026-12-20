@@ -532,6 +532,13 @@ void AFogRun::Drop(FFogRunner& Who)
     for(const auto& T:Who.Layout)if(!T.State.Plain())C.ExtraDetails.Emplace(T.Kind,INDEX_NONE,false,T.State);
     Who.Layout.Reset();
     if(Who.bMagazine&&!Who.bLoanMagazine)C.AddExtra(Who.MountedSupply(FogStore::Primary),FFogSpec::Magazine(Who.LoadedLayers));
+    if(Who.Worn.Rank[FogStore::SideSlot]>0)
+    {
+        C.AddExtra(FogStore::Kind(FogStore::SideSlot,Who.Worn.Rank[FogStore::SideSlot]),Who.Worn.Details[FogStore::SideSlot]);
+        Who.Worn.Rank[FogStore::SideSlot]=0;
+        Who.Worn.Details[FogStore::SideSlot]={};
+        if(Who.Body.IsValid())Who.Body->FitSidearm(0,false);
+    }
     if(Who.Worn.Rank[FogStore::OtherPrimary]>0)
         C.AddExtra(FogStore::Kind(FogStore::Primary,Who.Worn.Rank[FogStore::OtherPrimary]),Who.Worn.Details[FogStore::OtherPrimary]);
     if(Who.OtherMagazine>=0&&!Who.bOtherLoan)C.AddExtra(Who.OtherMagazine,FFogSpec::Magazine(Who.OtherLayers));

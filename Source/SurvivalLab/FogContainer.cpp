@@ -234,7 +234,7 @@ bool AFogRun::TakeTile(int32 Id,const FFogTile& From,const FFogTile* Destination
         if(W.Body->Pack()->Kg()+Mass(K)+From.State.MassDelta()>W.Body->Pack()->MaxKg+.0001f)
         {Notify(0,TEXT("超过背包负重，物品仍在原位。"));return false;}
     }
-    else if(Wear&&!IsGear(K)){Notify(0,TEXT("不匹配的穿戴栏位。"));return false;}
+    else if(Wear&&!IsWearable(K)){Notify(0,TEXT("不匹配的穿戴栏位。"));return false;}
     else if(Quick&&(!PocketItem(K)||(Pocket>=0?!W.Worn.PocketFits(K,Pocket):!FFogEquipment(W.Worn).PutPocket(K))))
     {Notify(0,TEXT("快取区放不下，物品仍在原位。"));return false;}
     bool Taken=false;
@@ -265,7 +265,7 @@ bool AFogRun::ReturnTile(int32 Id,const FFogTile& Destination,int32 BagTile,int3
     const int K=Destination.Kind;
     if(WearSlot>=0)
     {
-        if(!IsGear(K)||WearSlot>=WearSlots||SlotOf(K)!=FamilySlot(WearSlot)||W.Worn.Rank[WearSlot]!=GradeOf(K)||
+        if(!IsWearable(K)||WearSlot>=WearSlots||SlotOf(K)!=FamilySlot(WearSlot)||W.Worn.Rank[WearSlot]!=GradeOf(K)||
             W.Worn.Details[WearSlot]!=Destination.State)return false;
         return ChangeWear(K,Id,true,INDEX_NONE,&Destination,false,nullptr,WearSlot);
     }

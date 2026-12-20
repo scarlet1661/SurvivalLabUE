@@ -14,7 +14,7 @@ void ARidgeHUD::PrimaryCard(const FFogEquipment& Outfit,const FFogRunner* W,int3
     using namespace FogStyle;
     const int Mount=Outfit.PrimaryAt(Card),Tier=Outfit.Rank[Mount];
     const auto& Spec=Outfit.Details[Mount];
-    const bool Slung=W&&W->Body.IsValid()&&W->Body->HandlingKnife()&&Mount==FogStore::Primary&&Tier;
+    const bool Slung=W&&W->Body.IsValid()&&(W->Body->HandlingKnife()||W->Body->UsingSidearm())&&Mount==FogStore::Primary&&Tier;
     const bool Held=Tier&&Mount==FogStore::Primary&&!Slung;
     const bool Small=H<110.f;
     const bool ShowLoad=W||(Plan&&Tier>0);
@@ -145,7 +145,7 @@ void ARidgeHUD::FogInventory(ARidgeController* PC,AFogRun* Run)
         PackingBar(W.Pressing,1.f-W.ActivityLeft/W.ActivityTime,A,T+474,335,97);
     const bool FromBag=Grid.Tiles.IsValidIndex(PC->BagPick)&&Grid.Tiles[PC->BagPick].Kind==Chosen;
     const bool FromBox=SearchItems.IsValidIndex(PC->SearchPick)&&SearchItems[PC->SearchPick].Kind==Chosen;
-    const bool Ready=(FromBag||FromBox)&&FogStore::IsGear(Chosen);
+    const bool Ready=(FromBag||FromBox)&&FogStore::IsWearable(Chosen);
     const FFogSpec SelectedState=FromBag?Grid.Tiles[PC->BagPick].State:
         FromBox?SearchItems[PC->SearchPick].State:FFogSpec{};
     Type(TEXT("穿戴"),B,T+19,80,21,Ivory,Heavy);
@@ -161,7 +161,7 @@ void ARidgeHUD::FogInventory(ARidgeController* PC,AFogRun* Run)
         PrimaryCard(Rig,&W,Card,B+Card*196,T+43,189,88,PC->WearPick==Mount,Target);
     }
     constexpr int Sites[]={FogStore::Pack,FogStore::Rig,FogStore::Vest,FogStore::Helmet,
-        FogStore::Mask,FogStore::Headset,FogStore::Safe};
+        FogStore::Mask,FogStore::Headset,FogStore::Safe,FogStore::SideSlot};
     for(int J=0;J<UE_ARRAY_COUNT(Sites);++J)
     {
         const int I=Sites[J],Rank=Rig.Rank[I];
@@ -184,11 +184,10 @@ void ARidgeHUD::FogInventory(ARidgeController* PC,AFogRun* Run)
         const auto Tip=FittingNow&&Dragging()&&FogStore::IsPlate(Chosen)&&I==FogStore::Vest&&Rank>0?
             (Rig.Details[I].Front.Rank&&!Rig.Details[I].Back.Rank?TEXT("后板"):TEXT("前板")):
             Target?Rank?TEXT("更换"):TEXT("穿戴"):!Rank?TEXT("空槽"):
-            Hot&&!Dragging()?I==FogStore::Safe?TEXT("锁定"):I==FogStore::Pack||Rank<0?TEXT("替换"):TEXT("卸下"):FogStore::Grade(Rank);
+            I==FogStore::SideSlot?(W.Body.IsValid()&&W.Body->bSideOut?TEXT("手持"):TEXT("手枪")):Hot&&!Dragging()?I==FogStore::Safe?TEXT("锁定"):I==FogStore::Pack||Rank<0?TEXT("替换"):TEXT("卸下"):FogStore::Grade(Rank);
         Type(Tip,U+140,D+17,41,14,Hot?Warm:Rank>0?Moss:Rank<0?Warm:Ash,Body,1);
         if(End)Meter(U+40,D+31,139,2,float(End-Rig.Details[I].Wear)/End,Moss);
     }
-    if(Rig.Rank[FogStore::OtherPrimary])Type(TEXT("单击切换    /    拖动换位"),B+196,T+271,187,14,Ash,Body,.5f);
     QuickPanel(PC,Run,B,T,385.f);
     SearchPanel(PC,Run,C,T);
     if(W.bHasPack)DrawGrid(PC,Grid,Origin,T+58,Cell,Pick,Steel);
@@ -252,7 +251,7 @@ void ARidgeHUD::SearchPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
         const auto& Tile=SearchBoard.Tiles[Inspect];
         const int K=Tile.Kind;
         const auto Size=FogStore::Shape(K,Tile.bTurned);
-        const bool Gear=FogStore::IsGear(K);
+        const bool Gear=FogStore::IsWearable(K);
         const int Slot=Gear?FogStore::SlotOf(K):INDEX_NONE;
         const auto& L=PC->Voyage()->Ledger;
         const auto Need=FogWorks::Need(L,K,&W);
@@ -291,7 +290,7 @@ void ARidgeHUD::SearchPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
     {
         const int K=SearchBoard.Tiles[Pick].Kind;
         const bool CanQuick=FogStore::PocketItem(K);
-        Box(X,Y+518,298,49,FogStore::IsGear(K)?TEXT("Enter    穿戴或收纳"):K==FogStore::Mail?
+        Box(X,Y+518,298,49,FogStore::IsWearable(K)?TEXT("Enter    穿戴或收纳"):K==FogStore::Mail?
             TEXT("Enter    接单"):TEXT("Enter    取出所选"),EKeys::Enter,true);
         Box(X+306,Y+518,147,49,TEXT("V    快取"),EKeys::V,CanQuick);
     }

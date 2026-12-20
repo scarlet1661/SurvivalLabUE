@@ -11,6 +11,7 @@ bool ARidgeHUD::RifleTap(ARidgeController* PC,FVector2D Point,int32 Row,int32 Mo
     using namespace FogStore;
     auto* V=PC->Voyage();
     if(!V||!PC->AtFittingDesk())return false;
+    if(Mount==SideSlot)return false;
     if(Mount<0&&(!V->Ledger.Shelves.IsValidIndex(Row)||!IsGear(V->Ledger.Shelves[Row].Kind)||
         SlotOf(V->Ledger.Shelves[Row].Kind)!=Primary)){LastRifleClick=-10.;return false;}
     FFogGunTarget Seen;
@@ -32,7 +33,7 @@ bool ARidgeController::OpenRifle(int32 Row,int32 Mount)
 {
     auto* V=Voyage();
     FFogGunTarget Target;
-    if(!V||!AtFittingDesk()||!V->InspectRifle(Row,Mount,Target))return false;
+    if(!V||!AtFittingDesk()||!V->InspectRifle(Row,Mount,Target)||FogStore::IsSidearm(Target.Piece.Kind))return false;
     ServiceReturn=Page;ServiceTier=UpgradeTo;
     ServiceRow=Mount>=0?Mount:Row;
     const float KeepYaw=FitYaw;

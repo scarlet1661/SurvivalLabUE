@@ -71,8 +71,8 @@ namespace FogStore
         if(K==Whitecap)return TEXT("强光致盲   ·   转身或找掩体");
         if(IsCare(K))return Product(K).Effect;
         if(IsFitting(K))return PieceEffect((K-Fittings)/2,(K-Fittings)%2+1);
-        if(IsSidearm(K))return K==Sidearms?TEXT("北岭藏品    /    退役手枪，存入枪柜抽屉"):
-            TEXT("沉泵湾藏品    /    退役手枪，存入枪柜抽屉");
+        if(IsSidearm(K))return Spec.Seated>=0?FString::Printf(TEXT("单发   /   弹匣 %d / 12"),Rounds(Spec.Seated)):
+            FString(TEXT("单发   /   需要 12 发弹匣"));
         if(IsLens(K))return SightDetail(K-Lenses+1);
         if(IsGear(K)&&SlotOf(K)==Primary)return FString::Printf(TEXT("%s   /   %s    ·    改件 %d"),*GearLabel(Primary,GradeOf(K)),SightName(Spec.Sight),int(!!Spec.Mod)+int(!!Spec.Grip)+int(!!Spec.Guard)+int(!!Spec.Butt));
         if(IsBox(K)&&Rounds(K))
@@ -136,7 +136,13 @@ bool FFogSpec::Valid(int32 K)const
     using namespace FogStore;
     if(!ValidLayers(K,Layers)||K<0||K>=Kinds||Wear<0||Wear>Endurance(K)||Mod<0||Mod>2||Sight<0||Sight>2||!Front.Valid()||!Back.Valid())return false;
     if(Butt<0||Butt>2||Grip<0||Grip>2||Guard<0||Guard>2)return false;
-    if(Seated!=UnsetWell&&(!IsGear(K)||SlotOf(K)!=Primary||(Seated!=INDEX_NONE&&!IsMag(Seated))))return false;
+    if(IsSidearm(K))
+    {
+        // The side magazine is embedded in the exact item. An empty well is
+        // plain so an unloaded sidearm still fits the original drawer stack.
+        if(Seated!=UnsetWell&&(!IsMag(Seated)||LongShell(Seated)))return false;
+    }
+    else if(Seated!=UnsetWell&&(!IsGear(K)||SlotOf(K)!=Primary||(Seated!=INDEX_NONE&&!IsMag(Seated))))return false;
     if(!ValidLayers(Seated,SeatedLayers))return false;
     if((HasFittings()||Sight)&&(!IsGear(K)||SlotOf(K)!=Primary))return false;
     return !Loaded()||(IsGear(K)&&SlotOf(K)==Vest);

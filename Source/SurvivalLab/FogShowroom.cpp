@@ -642,7 +642,8 @@ bool ARidgeHUD::PrepareStand(ARidgeCharacter* Ch)
 {
     if(!Studio||Ch->WornCode<0||Ch->WornMask<0)return false;
     const auto Magazine=Ch->Pose.ReloadPhase>=.5f?Ch->IncomingMagazine:Ch->WornMagazine;
-    if(Stand&&StandStamp==Ch->LayerStamp&&StandFrame==Ch->PoseFrame&&StandOther==Ch->SlungModel&&StandOtherLoad==Ch->SlungLoad&&
+    const int SideMark=Ch->Pose.Pistol*2+int(Ch->bSideMag);
+    if(Stand&&StandShort==SideMark&&StandStamp==Ch->LayerStamp&&StandFrame==Ch->PoseFrame&&StandOther==Ch->SlungModel&&StandOtherLoad==Ch->SlungLoad&&
         StandCode==Ch->WornCode&&StandMagazineCode==Magazine&&Stand->GetSkeletalMeshAsset()==Ch->BodyAsset)return true;
     auto Prepare=[](UPrimitiveComponent* Part)
     {
@@ -694,11 +695,13 @@ bool ARidgeHUD::PrepareStand(ARidgeCharacter* Ch)
             Stand->SetMorphTarget(Key,Ch->GetMesh()->GetMorphTarget(Key));
     }
     Stand->TickAnimation(0.f,false);Stand->RefreshBoneTransforms();
-    StandLayers.SetNum(Ch->Wearables.Num());
+    StandLayers.SetNum(Ch->Wearables.Num()+2);
     for(int I=0;I<StandLayers.Num();++I)
     {
         auto& Layer=StandLayers[I];
-        const auto* Source=Ch->Wearables[I].Get();
+        const bool Shell=I==Ch->Wearables.Num()+1;
+        const auto* Source=Ch->Wearables.IsValidIndex(I)?Ch->Wearables[I].Get():
+            !Ch->Pose.Pistol?nullptr:Shell?Ch->HipShell.Get():Ch->HipBelt.Get();
         if(!Source)
         {
             if(Layer){Layer->DestroyComponent();Layer=nullptr;}
@@ -707,13 +710,14 @@ bool ARidgeHUD::PrepareStand(ARidgeCharacter* Ch)
         if(!Layer)
         {
             Layer=NewObject<USkeletalMeshComponent>(Studio);
-            Layer->SetupAttachment(Stand);
+            Layer->SetupAttachment(Stand,Shell?FName(TEXT("Pelvis")):NAME_None);
             // A small follower's bind box remains at standing height in prone.
             // Cull it with the posed parent, as in the field.
             Layer->bUseAttachParentBound=true;
             Prepare(Layer);
             Layer->SetSkeletalMesh(Source->GetSkeletalMeshAsset());
-            Layer->SetLeaderPoseComponent(Stand);
+            if(Shell)Layer->SetRelativeTransform(Source->GetRelativeTransform());
+            else Layer->SetLeaderPoseComponent(Stand);
             Layer->RegisterComponent();
             Layer->SetComponentTickEnabled(false);
         }
@@ -722,7 +726,7 @@ bool ARidgeHUD::PrepareStand(ARidgeCharacter* Ch)
             if(Layer->GetSkeletalMeshAsset()!=Source->GetSkeletalMeshAsset())
             {
                 Layer->SetSkeletalMesh(Source->GetSkeletalMeshAsset());
-                Layer->SetLeaderPoseComponent(Stand,true);
+                if(!Shell)Layer->SetLeaderPoseComponent(Stand,true);
             }
         }
     }
@@ -780,6 +784,11 @@ bool ARidgeHUD::PrepareStand(ARidgeCharacter* Ch)
     Mirror(StandSlung,Ch->Slung,Stand,TEXT("Chest"));
     auto* Blade=Ch->KnifeProp&&Ch->KnifeProp->IsVisible()?Ch->KnifeProp.Get():nullptr;
     Mirror(StandKnife,Blade,Stand,Blade?Blade->GetAttachSocketName():NAME_None);
+    auto* Short=Ch->Pose.Pistol?Ch->SideFrame.Get():nullptr;
+    Mirror(StandSide,Short,Stand,Short?Short->GetAttachSocketName():NAME_None);
+    Mirror(StandSlide,Short?Ch->SideSlide.Get():nullptr,StandSide,NAME_None);
+    Mirror(StandBase,Short&&Ch->SideBase&&Ch->SideBase->IsVisible()?Ch->SideBase.Get():nullptr,StandSide,NAME_None);
+    StandShort=SideMark;
     Mirror(StandSlungMagazine,Ch->SlungMagazine,StandSlung,NAME_None);
     // Preserve hand-local contact when converting the first person pose for the inventory camera.
     if(Ch->HandMagazine||StandPacking.Num())
@@ -847,7 +856,14 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
     auto* Extra=Field?StandMagazine.Get():Ch->MagazineProp.Get();
     auto* Other=Field?StandSlung.Get():Ch->Slung.Get();
     auto* OtherLoad=Field?StandSlungMagazine.Get():Ch->SlungMagazine.Get();
+    auto* Short=Field?StandSide.Get():Ch->SideFrame.Get();
     TArray<UStaticMeshComponent*,TInlineAllocator<12>> ExhibitParts={Prop,Extra,Other,OtherLoad};
+    if(Short&&Short->IsVisible())
+    {
+        ExhibitParts.Add(Short);
+        ExhibitParts.Add(Field?StandSlide.Get():Ch->SideSlide.Get());
+        ExhibitParts.Add(Field?StandBase.Get():Ch->SideBase.Get());
+    }
     if(Field)
     {
         if(StandKnife)ExhibitParts.Add(StandKnife);
@@ -973,6 +989,12 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
         OtherPin=FVector2D(CX+Point.Y*D/Span,CY-Point.Z*D/Span);
     }
     else OtherPin=Anchor[FogStore::Pack];
+    SidePin=FVector2D::ZeroVector;
+    if(Short&&Short->IsVisible())
+    {
+        const FVector LocalPoint=CameraBasis.UnrotateVector(Short->GetComponentLocation()-Centre);
+        SidePin=FVector2D(CX+LocalPoint.Y*D/Span,CY-LocalPoint.Z*D/Span);
+    }
     if(Live)
     {
         // Derive hit and label points from exactly the pose shown in the capture.
@@ -1027,12 +1049,16 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
         }
     }
     if(!FitSurface)return;
-    if(PoseChanged||Refresh||FitStamp!=Ch->LayerStamp||FitOther!=Ch->SlungModel||FitOtherLoad!=Ch->SlungLoad||FitMagazineCode!=Ch->WornMagazine||FitCode!=Ch->WornCode||FitAzimuth!=Azimuth||FitDetail!=(Inspect?Current:-1)||FitBody.Get()!=Ch->BodyAsset||
+    const int SideMark=Ch->Pose.Pistol*2+int(Ch->bSideMag);
+    if(PoseChanged||Refresh||FitShort!=SideMark||FitStamp!=Ch->LayerStamp||FitOther!=Ch->SlungModel||FitOtherLoad!=Ch->SlungLoad||FitMagazineCode!=Ch->WornMagazine||FitCode!=Ch->WornCode||FitAzimuth!=Azimuth||FitDetail!=(Inspect?Current:-1)||FitBody.Get()!=Ch->BodyAsset||
        FitOrigin!=Centre||!FMath::IsNearlyEqual(FitLens->OrthoWidth,Span*.72f))
     {
         FitLens->ClearShowOnlyComponents();
         FitLens->ShowOnlyComponent(Body);
         const auto& Clothing=Field?StandLayers:Ch->Wearables;
+        if(!Field&&Ch->Pose.Pistol)
+            for(auto* Part:{Ch->HipShell.Get(),Ch->HipBelt.Get()})if(Part)FitLens->ShowOnlyComponent(Part);
+        FitShort=SideMark;
         for(const auto& Layer:Clothing)
         {
             if(!Layer)continue;

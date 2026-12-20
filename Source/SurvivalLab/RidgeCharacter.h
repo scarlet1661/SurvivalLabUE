@@ -195,6 +195,16 @@ public:
     FVector AidSeat=FVector::ZeroVector;
     void RefreshAidDetail();
     void BeginFieldAid(int32 Kind,int32 Site);
+    UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> HipShell;
+    UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> HipBelt;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> SideFrame;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> SideSlide;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> SideBase;
+    bool bSideOut=false,bSideMag=false;
+    bool UsingSidearm()const{return bSideOut||Pose.SideDraw>0.f;}
+    void FitSidearm(int32 Tier,bool HasMagazine);
+    void PlaceSidearm();
+    void HolsterSidearm();
     bool bKnifeOut=false,bReturnFromKnife=false;
     bool HandlingKnife()const{return bKnifeOut||bReturnFromKnife;}
     bool AttachKnife();

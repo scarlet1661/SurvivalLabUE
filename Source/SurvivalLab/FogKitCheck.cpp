@@ -208,8 +208,8 @@ void ARidgeController::FieldKitBench()
                 if(FogStore::IsSidearm(Kind))
                 {
                     if(!Test(Kind==FogStore::Sidearms+int(Basin)&&Crate.Serial>=14&&
-                        Crate.Serial<Fog::Relay&&Crate.Serial!=Run->R().Line.CacheId,
-                        TEXT("only the local cabinet collectible, off the entry and contract route")))return;
+                        Crate.Serial<Fog::Relay&&Crate.Serial!=Run->R().Line.CacheId&&Crate.StockCount(FogStore::Supply(0,6))>=1,
+                        TEXT("local sidearm and a compatible magazine share a cache off the entry and contract route")))return;
                     ++Finds;
                 }
             if(!Test(Finds==1,TEXT("one shelf collectible on this route")))return;
@@ -769,7 +769,8 @@ void ARidgeController::FieldKitBench()
         Tap(EKeys::Tab);Advance();break;
     case 11:
         if(!Test(bObserved&&Page==EFogPage::Inventory&&!UGameplayStatics::IsGamePaused(this)&&PreviewInside()&&H->StandItem&&
-            H->StandLayers.Num()==Slots&&H->StandLayers[Helmet]&&H->StandLayers[Mask]&&
+            H->StandLayers.Num()==Slots+2&&!H->StandLayers[Slots]&&!H->StandLayers[Slots+1]&&
+            H->StandLayers[Helmet]&&H->StandLayers[Mask]&&
             H->StandLayers[Helmet]->bUseAttachParentBound&&H->StandLayers[Mask]->bUseAttachParentBound&&
             H->Stand->GetSocketTransform(TEXT("Head")).GetScale3D().GetMin()>.5,
             TEXT("complete kit, all pins project inside and head visible only in preview")))return;

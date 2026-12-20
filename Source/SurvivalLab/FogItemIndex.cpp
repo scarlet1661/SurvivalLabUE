@@ -103,7 +103,7 @@ namespace FogIndex
         if(IsCare(K))return FString::Printf(TEXT("%s    /    基础用时 %.1f 秒"),Product(K).Action,Product(K).Time);
         if(IsPlate(K))return TEXT("打开防具页，选择防护背心的前板或后板。");
         if(IsLens(K)||IsFitting(K))return TEXT("在整备快取区双击步枪，选择对应安装位。");
-        if(IsSidearm(K))return TEXT("可收藏在武器柜的短枪抽屉。");
+        if(IsSidearm(K))return TEXT("穿戴至手枪位，使用 12 发弹匣。卸匣后可存入枪柜抽屉。");
         if(IsGear(K))
         {
             static const TCHAR* Tips[]={
@@ -140,7 +140,7 @@ namespace FogIndex
         if(K==Mail)return {TEXT("复线运送"),TEXT("任务指定的中转点")};
         if(K==Echo)return {TEXT("行动区"),TEXT("回声记录点")};
         if(K==Belt)return {TEXT("仅在行动中使用"),FString()};
-        if(IsSidearm(K))return {K==Sidearms?TEXT("北岭转运站"):TEXT("沉泵湾"),TEXT("退役藏品")};
+        if(IsSidearm(K))return {K==Sidearms?TEXT("北岭转运站"):TEXT("沉泵湾"),TEXT("手枪")};
         if(IsCast(K))return {TEXT("行动区搜取"),FString()};
         if(IsBox(K))return {Family(K)==0?TEXT("舰上补给或搜取"):TEXT("行动区搜取"),TEXT("也可以从已装弹的弹匣卸出")};
         const int Cost=ShopCost(K);

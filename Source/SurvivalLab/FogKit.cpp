@@ -38,6 +38,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     FVector2D Anchor[FogStore::WearSlots]{};
     OutfitSubject(PC,Centre,T+224,465,Anchor);
     Anchor[FogStore::OtherPrimary]=OtherPin;
+    Anchor[FogStore::SideSlot]=SidePin;
     const float TurnY=T+410.f;
     auto OrbitTip=[&]()
     {
@@ -57,7 +58,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     const int Tier=Worn?Rig.Rank[PC->WearPick]:0;
     const int K=Worn?(Tier>0?FogStore::Kind(PC->WearPick,Tier):INDEX_NONE):
         Quick?Rig.Pouches[PC->ReservePick]:InBag||VaultSelected?PC->Choice:INDEX_NONE;
-    const bool Gear=FogStore::IsGear(K);
+    const bool Gear=FogStore::IsWearable(K);
     const int Slot=Worn?FogStore::FamilySlot(PC->WearPick):Gear?FogStore::SlotOf(K):INDEX_NONE;
     const int Rank=Worn?Tier:Gear?FogStore::GradeOf(K):0;
     const bool Locked=Slot==FogStore::Safe&&Rig.Rank[FogStore::Safe];
@@ -80,10 +81,10 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     const float U=X+500,M=517,Right=X+1030,Wide=249;
     const float GX=U+360-Cell*Grid.Width*.5f,GY=T+153-Cell*Rows*.5f;
     const float QT=T+316,ST=T+455;
-    const int BodySlots[]={Helmet,Headset,Mask,Vest};
+    const int BodySlots[]={Helmet,Headset,Mask,Vest,SideSlot};
     struct FMount {float X,Y,W,H; FLinearColor Color;};
     FMount Mount[WearSlots];
-    for(int J=0;J<4;++J)Mount[BodySlots[J]]={A,T+J*112.f,117.f,104.f,Steel};
+    for(int J=0;J<UE_ARRAY_COUNT(BodySlots);++J)Mount[BodySlots[J]]={A,T+J*90.f,117.f,84.f,J==4?Brass:Steel};
     for(int Card=0;Card<2;++Card)Mount[Rig.PrimaryAt(Card)]={A+Card*240.f,T+448,230,132,Brass};
     Mount[FogStore::Pack]={U,T,M,306,Moss};
     Mount[FogStore::Rig]={U,QT,M,129,Steel};
@@ -168,17 +169,18 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
                 const int Id=Kind(I,Level),N=Endurance(Id),Wear=Rig.Details[I].Wear;
                 const int Class=Effective(Id,Wear);
                 Type(FString::Printf(TEXT("%d 级"),Class),A+75,H+14,34,14,Class?Moss:Alert,Heavy,1);
-                Meter(A+9,H+82,99,2,float(N-Wear)/N,Wear*2>N?Warm:Moss);
+                Meter(A+9,H+63,99,2,float(N-Wear)/N,Wear*2>N?Warm:Moss);
             }
+            else if(I==SideSlot)Type(Rig.Details[I].Seated<0?FString(TEXT("无匣")):FString::Printf(TEXT("%d/12"),Rounds(Rig.Details[I].Seated)),A+72,H+14,37,14,Moss,Heavy,1);
             else Ticks(A+88,H+10,Level,Tint);
-            Model(OutfitModel(I,Level,Rig.RifleStyle(),Rig.ViewStyle()),A+25,H+21,67);
-            Type(Variant(I,Level),A+3,H+93,110,15,Paper,Heavy,.5f);
+            Model(OutfitModel(I,Level,Rig.RifleStyle(),Rig.ViewStyle()),A+31,H+14,55);
+            Type(Variant(I,Level),A+3,H+74,110,15,Paper,Heavy,.5f);
 
         }
         else
         {
-            Panel(A+49,H+55,18,1,Rule);Panel(A+58,H+46,1,18,Rule);
-            Type(TEXT("空槽"),A+3,H+92,110,14,Ash,Body,.5f);
+            Panel(A+49,H+41,18,1,Rule);Panel(A+58,H+32,1,18,Rule);
+            Type(I==SideSlot?PC->KeyName(EKeys::Nine):FString(TEXT("空槽")),A+3,H+72,110,14,Ash,Body,.5f);
         }
         Buttons.Add({{A,H},{Rec.W,Rec.H},EKeys::BackSpace,I});
     }
@@ -352,7 +354,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
             }
             const FString Effect=Locked&&Worn?TEXT("行动中锁定    ·    失败保留"):
                 Worn&&Slot==FogStore::Pack&&Tier>0?TEXT("放下时包含包内所有物资"):
-                K>=0&&(Endurance(K)||(Slot==Primary&&Gear))?FogStore::Status(K,Spec):
+                K>=0&&(Endurance(K)||((Slot==Primary||Slot==SideSlot)&&Gear))?FogStore::Status(K,Spec):
                 Worn||Gear?FogStore::Effect(Slot,Rank):
                 Goods?FString::Printf(TEXT("估值 %s    ·    持有 %d 件"),*Credit(Fog::Goods(K).Value),W.Count(K)):
                 ToPocket?FogStore::Status(K,Spec):IsInsert(K)&&InBag?FogStore::Status(K,Grid.Tiles[Pick].State):

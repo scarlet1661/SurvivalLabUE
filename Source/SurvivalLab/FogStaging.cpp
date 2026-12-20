@@ -121,7 +121,7 @@ bool UFogVoyage::WearPacked(int32 Index,int32 Mount)
 bool FFogEquipment::WearTile(const FFogTile& Item,int Mount,FString& Report)
 {
     using namespace FogStore;
-    if(!FMath::IsWithin(Mount,0,WearSlots)||!IsGear(Item.Kind)||SlotOf(Item.Kind)!=FamilySlot(Mount))return false;
+    if(!FMath::IsWithin(Mount,0,WearSlots)||!IsWearable(Item.Kind)||SlotOf(Item.Kind)!=FamilySlot(Mount))return false;
     const int NewRank=GradeOf(Item.Kind);
     if(Mount==Rig&&!CanWearRig(NewRank))
     {Report=TEXT("快取空间不足，请先取下备用弹匣或弹药。");return false;}

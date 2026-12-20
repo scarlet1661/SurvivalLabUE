@@ -131,7 +131,10 @@ void AFogRun::MakeCache(int32 Id,const FVector& At)
         // one per route, away from the gate, quest caches and free supplies.
         // Pick a site without consuming the expedition RNG or rerolling on F6.
         if(Id==14+int32(uint32(Round.Seed)%21u))
+        {
             C.Extras.Add(FogStore::Sidearms+(Round.MapId==1?1:0));
+            C.Extras.Add(FogStore::Supply(0,6));
+        }
         // A pair on separate approach lanes and a pair further inland.
         // No auto-credit, story cache or additional roll on a resumed trip.
         const uint32 SupplyRoute=uint32(Round.Seed)>>6;
@@ -591,6 +594,7 @@ void AFogRun::Tick(float Dt)
     if(R().bEnded){TickLoss(Dt);return;}
     if(!Local->LiveExpedition())return;
     TickKnife(Dt);
+    TickSidearm(Dt);
     if(Sighting()){TickSighting(Dt);return;}
     TickHaul(Dt);
     for(auto& C:R().Caches)

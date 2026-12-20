@@ -119,11 +119,12 @@ void ARidgeHUD::ReturnBook(ARidgeController* PC,AFogRun* Run)
     if(ShowKit)
     {
         Type(!Paid?TEXT("行动配装"):Won?TEXT("带回装备"):TEXT("装备去向"),B,Y+632,99,17,Paper,Heavy);
-        const int VisibleSlots=HasReserveGun?FogStore::WearSlots:FogStore::Slots;
+        const int CoreSlots=FogStore::Slots+int(HasReserveGun);
+        const int VisibleSlots=CoreSlots+int(W.Worn.Rank[FogStore::SideSlot]>0);
         const float Cell=480.f/VisibleSlots;
         for(int J=0;J<VisibleSlots;++J)
         {
-            const int I=HasReserveGun&&J>0?(J==1?FogStore::OtherPrimary:J-1):J;
+            const int I=J==CoreSlots?FogStore::SideSlot:HasReserveGun&&J>0?(J==1?FogStore::OtherPrimary:J-1):J;
             const int Kind=I==FogStore::OtherPrimary?FogStore::Primary:I;
             const int Q=W.Worn.Rank[I];
             const float At=B+112+Cell*J;

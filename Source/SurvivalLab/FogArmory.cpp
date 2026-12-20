@@ -84,8 +84,8 @@ FString FFogLedger::V4Key()const
 
 int32 UFogVoyage::BestRank(int32 I)const
 {
-    if(I>=0&&I<FogStore::Slots)
-        for(int R=3;R>0;--R)if(Ledger.Count(FogStore::Kind(I,R)))return R;
+    if((I>=0&&I<FogStore::Slots)||I==FogStore::SideSlot)
+        for(int R=FogStore::Levels(I);R>0;--R)if(Ledger.Count(FogStore::Kind(I,R)))return R;
     return 0;
 }
 bool UFogVoyage::CanBorrow()const
@@ -112,7 +112,7 @@ bool UFogVoyage::Choose(int32 I,int32 Rank,int32 Tile)
 {
     Load();
     using namespace FogStore;
-    if(Suspended()||I<0||I>=WearSlots||Rank<0||Rank>3)return false;
+    if(Suspended()||I<0||I>=WearSlots||Rank<0||Rank>Levels(I))return false;
     if(Rank&&!Ledger.Count(Kind(I,Rank))){Report=TEXT("仓库没有这一档装备。");return false;}
     if(Rank&&Tile!=INDEX_NONE&&(!Ledger.Shelves.IsValidIndex(Tile)||Ledger.Shelves[Tile].Kind!=Kind(I,Rank)))return false;
     auto Next=Selected.Borrowed()?FFogEquipment{}:Selected;
@@ -224,7 +224,7 @@ bool UFogVoyage::FitReady()const
     for(int I=0;I<WearSlots;++I)
     {
         const int N=Selected.Rank[I];
-        if(N<0||N>3||(N?!Ledger.HasPiece(Kind(I,N),Selected.Details[I]):!Selected.Details[I].Plain()))return false;
+        if(N<0||N>Levels(I)||(N?!Ledger.HasPiece(Kind(I,N),Selected.Details[I]):!Selected.Details[I].Plain()))return false;
     }
     if(!Selected.CanWearRig(Selected.Rank[Rig]))return false;
     for(int K:Selected.Pouches)if(!PocketItem(K)||Selected.Assigned(K)>Ledger.Count(K))return false;

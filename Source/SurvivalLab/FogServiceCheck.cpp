@@ -11,7 +11,11 @@
 #include "Algo/Count.h"
 
 #if !UE_BUILD_SHIPPING
-namespace FogProbe { void FieldFit(ARidgeController& PC,ARidgeHUD& H,AFogRun& Run); }
+namespace FogProbe
+{
+    void FieldFit(ARidgeController& PC,ARidgeHUD& H,AFogRun& Run);
+    void SidearmLocker(ARidgeController& PC,ARidgeHUD& H);
+}
 namespace
 {
     // These checks exercise game-only ratings on the same equipment objects
@@ -225,12 +229,21 @@ void ARidgeController::ServiceBench()
     };
     auto Photo=[&](const TCHAR* Name){if(Render)TakeFrame(FString(TEXT("service-"))+Name);};
     const bool FieldFit=FParse::Param(Cmd,TEXT("RidgeFieldFit"));
+    const bool PistolFit=FParse::Param(Cmd,TEXT("RidgePistolFit"));
     auto Fitted=[&]()
     {
         const auto& Outfit=V->Selected;
         const auto& First=Outfit.Details[Primary];
         const auto& Other=Outfit.Details[OtherPrimary];
         const auto& VestState=Outfit.Details[Vest];
+        const auto& Short=Outfit.Details[SideSlot];
+        if(PistolFit)UE_LOG(LogTemp,Display,TEXT("SIDE_FIT_RESULT equipped=%d shell=%d/%d layers=%lld count=%d/%d saved=%d,%d,%d,%d rifle=%d,%d,%d,%d mags=%d/%d reserve=%d layers=%lld guard=%d,%d,%d vest=%d,%d,%d loose=%d,%d,%d,%d,%d,%d"),
+            Outfit.Rank[SideSlot],Short.Seated,Supply(2,2),Short.SeatedLayers,L.Wearing.Count(Sidearms+int(Basin)),L.Count(Sidearms+int(Basin)),
+            L.SaveFormat(),int(L.Placed()),L.Returns,L.Expeditions,Outfit.Rank[Primary],Outfit.Rank[OtherPrimary],First.Sight,First.Mod,
+            Outfit.MainShell,Red,Outfit.ReserveShell,Outfit.ReserveLayers,First.Guard,First.Grip,Other.Sight,VestState.Front.Wear,VestState.Back.Wear,VestState.Wear,
+            L.Count(Plates),L.PreferredPiece(Plates).Wear,L.Count(LensKind(1)),L.Count(LensKind(2)),L.Count(Fitting(Fore,2)),L.Count(Fitting(Palm,1)));
+        if(PistolFit&&(!(Outfit.Rank[SideSlot]==(Basin?2:1)&&Short.Seated==Supply(2,2)&&!Short.SeatedLayers)||
+            L.Wearing.Count(Sidearms+int(Basin))!=1||L.Count(Sidearms+int(Basin))!=1))return false;
         return L.SaveFormat()==13&&L.Placed()&&L.Returns==1&&L.Expeditions==1&&
             Outfit.Rank[Primary]==1&&Outfit.Rank[OtherPrimary]==3&&First.Sight==2&&First.Mod==2&&
             Outfit.ReserveShell==(Basin?Rifle(1,3):INDEX_NONE)&&Outfit.ReserveLayers==(Basin?1:0)&&
@@ -257,10 +270,46 @@ void ARidgeController::ServiceBench()
         const auto& Coat=Fit.Details[Vest];
         if(FParse::Param(Cmd,TEXT("RidgeServiceRead")))
         {
+            if(PistolFit&&Stage>=130)return;
+            if(PistolFit&&Stage>=120)
+            {
+                if(!H){Done(false,TEXT("offscreen locker viewport required"));return;}
+                FogProbe::SidearmLocker(*this,*H);return;
+            }
             const auto* File=V->Slot>=0?Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(V->SlotName(V->Slot),0)):nullptr;
             if(FieldFit)
             {
                 if(!Done(Page==EFogPage::Depot&&File&&Fitted()&&V->FitReady(),TEXT("field attachments and damaged plates survive cold restart")))return;
+                if(PistolFit)
+                {
+                    if(!Done(Fitted(),TEXT("wearable pistol and both rifles survive restart")))return;
+                    const int ShortKind=Sidearms+int(Basin),Spare=Supply(2,2);
+                    const int Starting=L.Count(Spare);
+                    const auto Stamp=L.Key();
+                    FFogGunTarget Port,Trial;
+                    FFogTile Long(Rifle(1,3),0),Glass(LensKind(1),0);
+                    if(!Done(V->InspectRifle(INDEX_NONE,SideSlot,Port)&&Port.Shell==Spare&&
+                        !Port.Preview(FFogGunTarget::Well,&Long,Trial)&&!Port.Preview(FFogGunTarget::Glass,&Glass,Trial)&&
+                        !Port.Preview(FFogGunTarget::Well,&Glass,Trial)&&Stamp==L.Key(),TEXT("pistol accepts only short magazines")))return;
+                    const auto Old=Port;
+                    if(!Done(V->RefitRifle(Port,FFogGunTarget::Well,nullptr)&&Fit.Details[SideSlot].Plain()&&
+                        L.Count(Spare)==Starting+1&&L.Count(ShortKind)==1&&Fit.MainShell==Red&&
+                        Fit.ReserveShell==(Basin?Rifle(1,3):INDEX_NONE)&&Fit.ReserveLayers==(Basin?1:0),
+                        TEXT("unseating the worn pistol leaves both primary feeds intact")))return;
+                    auto Stale=Old;
+                    if(!Done(!V->RefitRifle(Stale,FFogGunTarget::Well,nullptr)&&L.Count(Spare)==Starting+1&&
+                        V->Choose(SideSlot,0)&&!Fit.Rank[SideSlot]&&!L.Wearing.Count(ShortKind),TEXT("old handle cannot duplicate the spare, the pistol stows once")))return;
+                    const int Row=L.Shelves.IndexOfByPredicate([&](const auto& T){return T.Kind==ShortKind;});
+                    const auto* Stock=L.Shelves.FindByPredicate([&](const auto& T){return T.Kind==Spare&&T.State.Plain();});
+                    if(!Done(Stock&&V->InspectRifle(Row,INDEX_NONE,Port),TEXT("pistol and loose spare both available in locker")))return;
+                    const auto Item=*Stock;
+                    if(!Done(V->RefitRifle(Port,FFogGunTarget::Well,&Item)&&L.Count(Spare)==Starting&&
+                        Port.Piece.State.Seated==Spare&&V->Choose(SideSlot,1+int(Basin),L.Shelves.IndexOfByKey(Port.Piece)),
+                        TEXT("refit the shelf pistol and return it to the belt")))return;
+                    V->bLoaded=false;V->Load();
+                    if(!Done(!V->bWriteBlocked&&Fitted()&&V->FitReady(),TEXT("all three magazines persist after the locker round trip")))return;
+                    ViewPage(EFogPage::Loadout);SyncFitting();Advance(120);return;
+                }
                 EndBench();return;
             }
             if(!Done(Page==EFogPage::Depot&&File&&Returned(),TEXT("cold process reads every separate worn part")))return;
@@ -485,6 +534,63 @@ void ARidgeController::ServiceBench()
     }
     auto* Run=Fog();if(!Run||!Run->bReady)return;
     auto& S=Run->R();auto& W=Run->Player();
+    if(PistolFit&&FParse::Param(Cmd,TEXT("RidgeServiceRead")))
+    {
+        if(!Ch)return;
+        const auto& HeldPistol=W.Worn.Details[SideSlot];
+        if(Stage==0)
+        {
+            if(Elapsed<.64f)return;
+            if(!Done(!S.bPractice&&S.MapId==int(Basin)&&!W.bEquipped&&
+                !W.Worn.Rank[Primary]&&!W.Worn.Rank[OtherPrimary]&&W.Worn.Rank[SideSlot]==1+int(Basin)&&
+                HeldPistol.Seated==Supply(2,2)&&Ch->SideFrame&&Ch->Pose.Pistol&&!Ch->bSideOut,
+                TEXT("solo return starts without either primary and retains the sidearm on the belt")))return;
+            const int ShortId=Sidearms+int(Basin);
+            int Found=0,Spare=0;
+            for(const auto& C:S.Caches)
+            {
+                const int Count=C.StockCount(ShortId);
+                Found+=Count;
+                if(Count)Spare+=C.StockCount(Supply(0,6));
+            }
+            if(!Done(Found==1&&Spare>=1,TEXT("route offers one sidearm and a compatible spare magazine")))return;
+            Tap(EKeys::Nine);Advance();return;
+        }
+        if(Stage==1)
+        {
+            if(Elapsed<.75f)return;
+            if(!Done(Ch->UsingSidearm()&&Ch->Pose.SideDraw>.99f&&Ch->bSideMag,TEXT("solo sidearm can be drawn")))return;
+            Inject(EKeys::RightMouseButton,true);Advance();return;
+        }
+        if(Stage==2)
+        {
+            if(Elapsed<.9f)return;
+            const int Before=S.Sent;
+            if(!Done(Ch->Pose.Focus>.93f&&!Run->Pulse(0)&&S.Sent==Before+1&&HeldPistol.Seated==Supply(2,1),
+                TEXT("solo sights and single fire work without rifle state")))return;
+            Photo(TEXT("solo"));Advance();return;
+        }
+        if(Stage==3)
+        {
+            if(Elapsed<.42f)return;
+            Run->EndRound(EFogOutcome::Evacuated);Advance();return;
+        }
+        if(Stage==4)
+        {
+            if(!Done(S.bEnded&&S.bSaved&&!Ch->bSideOut&&!Ch->bFreeLook&&!Ch->bSingleAim&&!Ch->bClose&&
+                L.Returns==2&&V->Selected.Attached(SideSlot)==Supply(2,1)&&!V->Selected.Rank[Primary]&&
+                !V->Selected.Rank[OtherPrimary],TEXT("solo evacuation returns a one-round pistol without a stuck aim")))return;
+            V->bLoaded=false;V->Load();
+            const auto* First=L.Shelves.FindByPredicate([&](const FFogTile& T)
+                {return T.Kind==Unit&&T.State.Sight==2&&T.State.Guard==2&&T.State.Grip==1;});
+            const auto* SpareGun=L.Shelves.FindByPredicate([](const FFogTile& T)
+                {return T.Kind==Kind(Primary,3)&&T.State.Sight==1&&!T.State.HasFittings();});
+            if(!Done(First&&SpareGun&&!V->bWriteBlocked&&V->FitReady()&&V->Selected.Attached(SideSlot)==Supply(2,1)&&L.Returns==2,
+                TEXT("reopening the solo ledger keeps the belt and both returned rifles")))return;
+            EndBench();
+        }
+        return;
+    }
     const auto& Suit=W.Worn.Details[Vest];
     const auto& Head=W.Worn.Details[Helmet];
     if(Stage==0)

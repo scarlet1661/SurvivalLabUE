@@ -106,7 +106,7 @@ int32 ARidgeHUD::WearSlotAt(FVector2D Point,int32 Kind)const
 {
     using namespace FogStore;
     const bool Fitting=BoardPage==EFogPage::Warehouse||BoardPage==EFogPage::Loadout;
-    if((!Fitting&&BoardPage!=EFogPage::Inventory&&BoardPage!=EFogPage::Transfer)||!IsGear(Kind))return INDEX_NONE;
+    if((!Fitting&&BoardPage!=EFogPage::Inventory&&BoardPage!=EFogPage::Transfer)||!IsWearable(Kind))return INDEX_NONE;
     for(const auto& B:Buttons)
     {
         if(B.Key!=(Fitting?EKeys::F9:EKeys::BackSpace)||(Fitting&&B.P.X>=BoardAt.X)||
@@ -213,18 +213,19 @@ bool ARidgeHUD::PackDrag(ARidgeController* PC,FVector2D Point,bool Preview)
     {
         const auto& Part=Sources[Source];
         if(PC->Choice!=V->Ledger.Shelves.IndexOfByKey(Part))return false;
-        const int Slot=WearSlotAt(Point,Kind(Primary,1));
+        int Slot=WearSlotAt(Point,Kind(Primary,1));
+        if(Slot<0)Slot=WearSlotAt(Point,Sidearms);
         // Find the object under the cursor, even if the lower half of a mag
         // was grabbed. Empty cells still use the normal grid move offset.
         const int Hover=Board.At(DropAt(Point+FVector2D(GrabCell)*CellSide));
         const bool Shelf=Slot<0&&Board.Tiles.IsValidIndex(Hover)&&
-            IsGear(Board.Tiles[Hover].Kind)&&SlotOf(Board.Tiles[Hover].Kind)==Primary;
+            (IsSidearm(Board.Tiles[Hover].Kind)||(IsGear(Board.Tiles[Hover].Kind)&&SlotOf(Board.Tiles[Hover].Kind)==Primary));
         if(Slot<0&&!Shelf)return false;
         if(!Shelf&&!V->Selected.Rank[Slot])return false;
         const int Row=Shelf?V->Ledger.Shelves.IndexOfByKey(Board.Tiles[Hover]):INDEX_NONE;
         const int Socket=IsMag(Part.Kind)?FFogGunTarget::Well:IsLens(Part.Kind)?FFogGunTarget::Glass:(Part.Kind-Fittings)/2;
         FFogGunTarget Gun;
-        const bool Valid=V->InspectRifle(Row,Slot,Gun);
+        const bool Valid=V->InspectRifle(Row,Slot,Gun)&&Gun.Matches(Socket,Part.Kind);
         if(Preview)
         {
             const auto Hint=!Valid?TEXT("不可装配"):Gun.Installed(Socket)>=0?TEXT("替换"):TEXT("装入");
@@ -236,7 +237,7 @@ bool ARidgeHUD::PackDrag(ARidgeController* PC,FVector2D Point,bool Preview)
         {
             LastRifleClick=-10.;
             PC->FocusFitting(Shelf);
-            PC->Choice=Shelf?V->Ledger.Shelves.IndexOfByKey(Gun.Piece):Primary;
+            PC->Choice=Shelf?V->Ledger.Shelves.IndexOfByKey(Gun.Piece):FamilySlot(Slot);
             PC->bEditOther=Slot==OtherPrimary;PC->SyncFitting();
             if(auto* Ch=PC->Runner())Ch->ItemCue(Part.Kind,true);
         }
@@ -393,7 +394,7 @@ void ARidgeHUD::ReleaseDrag(ARidgeController* PC,FVector2D Point)
         if(W.Layout!=Board.Tiles)return;
         if(Wear!=INDEX_NONE)
         {
-            if(PC->WearPick!=Wear||!FogStore::IsGear(SourceKind)||!FMath::IsWithin(Wear,0,FogStore::WearSlots)||
+            if(PC->WearPick!=Wear||!FogStore::IsWearable(SourceKind)||!FMath::IsWithin(Wear,0,FogStore::WearSlots)||
                FogStore::SlotOf(SourceKind)!=FogStore::FamilySlot(Wear)||W.Worn.Details[Wear]!=SourceSpec||
                W.Worn.Rank[Wear]!=FogStore::GradeOf(SourceKind))return;
             if(OverDiscard(Point)){PC->FogKey(EKeys::Delete);return;}
@@ -518,7 +519,7 @@ void ARidgeHUD::DrawTile(const FFogTile& T,int Cols,float X,float Y,float Side,b
     const auto Size=FogStore::Shape(T.Kind,T.bTurned);
     const float A=X+(T.Cell%Cols)*Side+1.5f,B=Y+(T.Cell/Cols)*Side+1.5f;
     const float W=Side*Size.X-3,H=Side*Size.Y-3;
-    const bool Gear=FogStore::IsGear(T.Kind);
+    const bool Gear=FogStore::IsWearable(T.Kind);
     const bool Stock=FogStore::IsMag(T.Kind)||FogStore::IsBox(T.Kind);
     const auto Hue=Marked?Warm:Gear?FogStore::GradeOf(T.Kind)>1?Steel:Ash:
         Stock?Brass:T.Kind>=FogStore::Owned?Moss:T.Kind>=6?Brass:Ash;
@@ -531,11 +532,11 @@ void ARidgeHUD::DrawTile(const FFogTile& T,int Cols,float X,float Y,float Side,b
     }
     float D=FMath::Min(W,H)-2;
     const float Shift=H>W*1.25f?6.f:0.f;
-    if(T.bTurned||(Gear&&FogStore::SlotOf(T.Kind)==FogStore::Primary))
+    if(T.bTurned||(Gear&&(FogStore::IsSidearm(T.Kind)||FogStore::SlotOf(T.Kind)==FogStore::Primary)))
         TileModel(FogService::CurrentModel(T.Kind,T.State),A+2,B+2,W-4,H-4,T.bTurned);
     else Model(FogService::CurrentModel(T.Kind,T.State),A+(W-D)*.5f,B+(H-D)*.5f-Shift,D);
     constexpr int SizePx=14;
-    if(Gear&&FogStore::SlotOf(T.Kind)==FogStore::Primary&&T.State.Seated>=0&&W>=54&&H>=42)
+    if(Gear&&(FogStore::IsSidearm(T.Kind)||FogStore::SlotOf(T.Kind)==FogStore::Primary)&&T.State.Seated>=0&&W>=54&&H>=42)
     {
         const int N=FogStore::Rounds(T.State.Seated);
         const auto Ammo=FString::Printf(TEXT("%d/%d"),N,FogStore::ClipSize(T.State.Seated));

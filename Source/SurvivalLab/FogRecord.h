@@ -385,6 +385,8 @@ struct FFogRunner
     FFogMagPass MagPass;
     FFogCountView CountView,OtherCountView;
     bool bSemi=false,bOtherSemi=false;
+    int32 SidePocket=INDEX_NONE,SideSupply=INDEX_NONE,SideCell=INDEX_NONE;
+    int64 SideOrder=0;
     TWeakObjectPtr<ARidgeCharacter> Body;
     TWeakObjectPtr<ARidgeRivalController> Pilot;
     FVector LastSafe=FVector::ZeroVector;

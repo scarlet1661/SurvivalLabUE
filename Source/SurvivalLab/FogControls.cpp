@@ -278,7 +278,7 @@ bool ARidgeController::FieldBagKey(FKey K)
         {Notice(TEXT("暂时无法放下，已保留原物品。"));return true;}
         PickRow(0);return true;
     }
-    if(Ok&&FogStore::IsGear(Choice))
+    if(Ok&&FogStore::IsWearable(Choice))
     {
         if(Run->ChangeWear(Choice,INDEX_NONE,false,BagPick))PickRow(0);
     }
@@ -338,6 +338,24 @@ bool ARidgeController::FogKey(FKey K)
     }
     if(Run&&Run->bReady&&Page==EFogPage::Field&&!Run->R().bEnded&&!Run->R().Runners.IsEmpty())
     {
+        if(K==EKeys::Nine)
+        {
+            bLiveTrigger=false;
+            Run->ToggleSidearm();
+            return true;
+        }
+        if(Ch->UsingSidearm())
+        {
+            if(K==EKeys::R){bLiveTrigger=false;Run->ExchangeSideMag();return true;}
+            if(K==EKeys::Three)
+            {
+                bLiveTrigger=false;
+                if(Ch->bSideOut)Run->ToggleSidearm();
+                return true;
+            }
+            if(K==EKeys::One){Notice(TEXT("手枪    /    单发"));return true;}
+            if(K==EKeys::H){Notice(KeyName(EKeys::Nine)+TEXT("   收起手枪"));return true;}
+        }
         if(K==EKeys::Zero)
         {
             bLiveTrigger=false;
@@ -677,7 +695,7 @@ bool ARidgeController::FogKey(FKey K)
             if(FromBag)
             {
                 bool Moved=false;
-                if(Ok&&FogStore::IsGear(Choice))Moved=Run->ChangeWear(Choice,INDEX_NONE,false,BagPick);
+                if(Ok&&FogStore::IsWearable(Choice))Moved=Run->ChangeWear(Choice,INDEX_NONE,false,BagPick);
                 else if(K==EKeys::V||(Ok&&Quick))Moved=Run->MoveReserve(Choice,INDEX_NONE,BagPick);
                 else if(K==EKeys::Delete)
                 {
@@ -694,7 +712,7 @@ bool ARidgeController::FogKey(FKey K)
             if(!List.IsValidIndex(Index)||List[Index].Kind!=Choice)return true;
             const auto& Piece=List[Index];
             if(Ok&&Piece.Kind==FogStore::Mail){if(Run->TakeMail(W,SearchId))PickRow(INDEX_NONE);return true;}
-            const int Slot=FogStore::IsGear(Choice)?FogStore::SlotOf(Choice):INDEX_NONE;
+            const int Slot=FogStore::IsWearable(Choice)?FogStore::SlotOf(Choice):INDEX_NONE;
             const bool Wear=Ok&&Slot>=0&&!(Slot==FogStore::Safe&&W.Worn.Rank[Slot])&&
                 ((Slot==FogStore::Primary&&!W.Worn.Rank[FogStore::OtherPrimary])||W.Worn.Rank[Slot]!=FogStore::GradeOf(Choice)||W.Worn.Details[Slot]!=Piece.State);
             if(FogStore::IsBox(Choice))

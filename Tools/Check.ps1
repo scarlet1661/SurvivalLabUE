@@ -33,6 +33,7 @@ param(
     [switch]$BerthView,
     [switch]$DelayedDrop,
     [switch]$FieldFit,
+    [switch]$PistolFit,
     [ValidateSet('Drawer','Gun','Index')][string]$Bookmark,
     [switch]$ImpactView,
     [switch]$TypeAudit,
@@ -54,6 +55,7 @@ if($ShoulderView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $Mo
 if($RampView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $ActionClip -or $ShoulderView)){throw 'RampView requires an isolated Motion render'}
 if($AidView -and ($Case -ne 'Hands' -or $NoFrames -or !$ProofGroup)){throw 'AidView requires an isolated Hands render'}
 if($HitView -and ($Case -ne 'Fallen' -or $NoFrames -or !$ProofGroup)){throw 'HitView requires an isolated Fallen render'}
+if($PistolFit -and !$FieldFit){throw 'PistolFit requires FieldFit'}
 if($FieldFit -and ($Case -notin 'Service','ServiceRead' -or !$Suffix -or !$ProofGroup -or $NoFrames)){throw 'FieldFit requires isolated Service or ServiceRead with an offscreen viewport'}
 if($Bookmark -and ($Case -notin 'Cabin','CabinRead' -or !$Suffix -or !$ProofGroup -or $Mix -or $BerthView)){throw 'Bookmark requires an isolated Cabin writer or reader'}
 if($DelayedDrop -and ($Case -ne 'Visitor' -or $Rank -ne 0 -or $FixedRate -ne 30)){throw 'DelayedDrop replays the rank zero Visitor scenario at 30 Hz'}
@@ -183,6 +185,13 @@ function Wait-RidgeProcess($Job) {
         $must=if($Job.Name -eq 'ServiceRead'){'field attachments and damaged plates survive cold restart'}else{'field fitting complete with every physical instance accounted for'}
         if(!($record -match ('RIDGE_CHECK PASS\s+'+[regex]::Escape($must)))){throw "Missing refit proof in $($Job.File)"}
     }
+    if($PistolFit){
+        $proofName=if($Job.Name -eq 'ServiceRead'){'wearable pistol and both rifles survive restart'}else{'pistol uses its own magazine without consuming rifle feed'}
+        if(!$FieldFit -or !($record -match ('RIDGE_CHECK PASS\s+'+[regex]::Escape($proofName)))){throw "Missing sidearm proof in $($Job.File)"}
+        if($Job.Name -eq 'ServiceRead' -and !($record -match 'RIDGE_CHECK PASS\s+reopening the solo ledger keeps the belt')){
+            throw "Missing solo sidearm round trip in $($Job.File)"
+        }
+    }
     if($ShoulderView -and !($record -match 'RIDGE_CHECK PASS\s+both shoulders and sight alignment verified')){
         throw "Incomplete shoulder review. Inspect $($Job.File)"
     }
@@ -278,6 +287,7 @@ try {
         if($DelayedDrop){$paramsList+='-RidgeDelayedDrop'}
         if($Bookmark){$paramsList+=@('-RidgeBookmark',"-RidgeBookmark$Bookmark")}
         if($FieldFit){$paramsList+='-RidgeFieldFit'}
+        if($PistolFit){$paramsList+='-RidgePistolFit'}
         if($ImpactView){$paramsList+='-RidgeImpactView'}
         if($Fit){$paramsList+=@('-RidgeFit')}
         if($Appearance){

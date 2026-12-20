@@ -199,6 +199,9 @@ public:
     // False cuts a held trigger until the next press, including on the last round.
     bool Pulse(int32 Id,bool bFollowing=false);
     void ToggleKnife();
+    void ToggleSidearm();
+    bool ExchangeSideMag(int32 Pocket=INDEX_NONE,bool Remove=false);
+    void TickSidearm(float Dt);
     void SwingKnife();
     void Tool(int32 Id);
     bool ReadyToss(FFogRunner& Who,int Kind,int32 Exact=INDEX_NONE);

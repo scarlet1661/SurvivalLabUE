@@ -46,11 +46,12 @@ void ARidgeCharacter::PrepareActionParts()
 
 void ARidgeCharacter::CycleAction(int32 Family,float Interval,float Seed)
 {
-    if(!SlideProp||!SpentModels.IsValidIndex(Family))return;
-    const auto& Mount=LinkProp->GetComponentTransform();
+    auto* Active=bSideOut?SideFrame.Get():LinkProp.Get();
+    if(!Active||(!bSideOut&&!SlideProp)||!SpentModels.IsValidIndex(Family))return;
+    const auto& Mount=Active->GetComponentTransform();
     SlideSeconds=FMath::Clamp(Interval*.88f,.052f,.089f);
     // Keep the ejection window on the same side of the model after a shoulder switch.
-    const FVector Port=Mount.TransformPosition(FRidgePose::CasePort());
+    const FVector Port=Mount.TransformPosition(bSideOut?FVector(-2,1.6,4.8):FRidgePose::CasePort());
     const int Slots=IsLocallyControlled()?20:7;
     LastEjected=(LastEjected+1)%Slots;
     if(LastEjected==SpentCases.Num())

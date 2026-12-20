@@ -162,12 +162,15 @@ namespace FogStore
     inline constexpr int32 DepotWidth=10,BagWidth=5;
     // A second mount shares the primary item family. Keep the eight serialized
     // categories and the cache bit mask unchanged.
-    inline constexpr int32 OtherPrimary=Slots, WearSlots=Slots+1;
+    inline constexpr int32 OtherPrimary=Slots, SideSlot=Slots+1, WearSlots=Slots+2;
     constexpr int32 FamilySlot(int32 Mount){return Mount==OtherPrimary?Primary:Mount;}
-    constexpr int32 Kind(int32 Slot,int32 Grade){return Gear+FamilySlot(Slot)*3+Grade-1;}
-    constexpr int32 SlotOf(int32 Id){return (Id-Gear)/3;}
-    constexpr int32 GradeOf(int32 Id){return (Id-Gear)%3+1;}
+    constexpr int32 Kind(int32 Slot,int32 Grade){return Slot==SideSlot?Sidearms+Grade-1:Gear+FamilySlot(Slot)*3+Grade-1;}
+    constexpr int32 SlotOf(int32 Id){return IsSidearm(Id)?SideSlot:(Id-Gear)/3;}
+    constexpr int32 GradeOf(int32 Id){return IsSidearm(Id)?Id-Sidearms+1:(Id-Gear)%3+1;}
     constexpr bool IsGear(int32 Id){return Id>=Gear&&Id<Mag;}
+    // Sidearms travel as individual items, outside the eight cache mask bits.
+    constexpr bool IsWearable(int32 Id){return IsGear(Id)||IsSidearm(Id);}
+    constexpr int32 Levels(int32 Mount){return Mount==SideSlot?2:3;}
     constexpr bool IsWide(int32 Id){return Id>=WideMag&&Id<Sidearms;}
     constexpr bool IsRifleMag(int32 Id){return Id>=RifleMag&&Id<LargePacket;}
     constexpr bool IsLargePacket(int32 Id){return Id>=LargePacket&&Id<Owned;}
@@ -326,6 +329,7 @@ struct FFogGunTarget
     bool Matches(int32 Socket,int32 K)const
     {
         using namespace FogStore;
+        if(IsSidearm(Piece.Kind))return Socket==Well&&IsMag(K)&&!LongShell(K);
         if(Socket==Well)return IsMag(K);
         if(Socket==Glass)return IsLens(K);
         return IsFitting(K)&&Socket==(K-Fittings)/2;
@@ -363,12 +367,13 @@ struct FFogEquipment
     int32 PlannedMagazine(int32 Mount)const;
     int32 Attached(int32 Mount)const
     {
+        if(Mount==FogStore::SideSlot)return Details[Mount].Seated;
         const int32 Separate=Mount==FogStore::Primary?MainShell:ReserveShell;
         return Separate==AutoLoad?Details[Mount].Seated:Separate;
     }
     int64 AttachedOrder(int32 Mount)const
     {
-        if(Details[Mount].Seated!=AutoLoad)return Details[Mount].SeatedLayers;
+        if(Mount==FogStore::SideSlot||Details[Mount].Seated!=AutoLoad)return Details[Mount].SeatedLayers;
         return Mount==FogStore::Primary?MainLayers:ReserveLayers;
     }
     int32 LoadedRounds()const{return FogStore::Rounds(Attached(FogStore::Primary))+FogStore::Rounds(Attached(FogStore::OtherPrimary));}

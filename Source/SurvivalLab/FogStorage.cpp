@@ -53,6 +53,7 @@ namespace FogStore
     }
     int32 OutfitModel(int32 Slot,int32 Tier,int32 Mod,int32 Sight)
     {
+        if(Slot==SideSlot)return Tier>=1&&Tier<=2?94+Tier-1:INDEX_NONE;
         static constexpr int32 Models[]={13,12,16,17,18,19,20,21};
         if(Slot<0||Slot>=Slots)return INDEX_NONE;
         if(Tier<0&&Slot==Primary)return 42;
@@ -62,6 +63,7 @@ namespace FogStore
     }
     FString Variant(int32 Slot,int32 Tier)
     {
+        if(Slot==SideSlot)return Tier>=1&&Tier<=2?Label(Kind(Slot,Tier)):FString(Name(Slot));
         static const TCHAR* Items[Slots][3]={
             {TEXT("灰桥步枪"),TEXT("山影步枪"),TEXT("潮石步枪")},
             {TEXT("轻便日行包"),TEXT("巡行背包"),TEXT("长途背囊")},
@@ -96,7 +98,7 @@ namespace FogStore
     {
         static const TCHAR* Names[]={TEXT("主武器"),TEXT("背包"),TEXT("防护背心"),TEXT("战术胸挂"),
             TEXT("头盔"),TEXT("耳机"),TEXT("面罩"),TEXT("保险箱")};
-        return Slot==OtherPrimary?TEXT("另一把主武器"):Slot>=0&&Slot<Slots?Names[Slot]:TEXT("");
+        return Slot==SideSlot?TEXT("手枪"):Slot==OtherPrimary?TEXT("另一把主武器"):Slot>=0&&Slot<Slots?Names[Slot]:TEXT("");
     }
     const TCHAR* Grade(int32 Rank)
     {
@@ -135,6 +137,7 @@ namespace FogStore
         switch(Slot)
         {
         case Primary:return Readout(Rank,{});
+        case SideSlot:return TEXT("单发    /    12 发弹匣");
         case Pack:return FString::Printf(TEXT("%d 格    %d kg"),PackSize(Rank),LoadKg(Rank));
         case Vest:return FString::Printf(TEXT("本体 %d 级   耐久 %d    双插槽"),GuardClass(Kind(Vest,Rank)),Endurance(Kind(Vest,Rank)));
         case Rig:return FString::Printf(TEXT("快取空间  %d 格"),RigCells(Rank));

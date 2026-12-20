@@ -31,7 +31,7 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
     DrawGrid(PC,Grid,X,Y+136,Side,Row,Steel);
 
     const auto* Tile=Grid.Tiles.IsValidIndex(Row)?&Grid.Tiles[Row]:nullptr;
-    const int Slot=FMath::Clamp(PC->Choice,0,FogStore::Slots-1);
+    const int Slot=PC->Choice==FogStore::SideSlot?FogStore::SideSlot:FMath::Clamp(PC->Choice,0,FogStore::Slots-1);
     const int Mount=PC->bEditOther&&Slot==0?FogStore::OtherPrimary:Slot;
     const int Tier=V->Selected.Rank[Mount];
     const int Id=Tile?Tile->Kind:Overflow?L.OverflowKind():!Stock&&Tier>0?FogStore::Kind(Mount,Tier):INDEX_NONE;
@@ -50,7 +50,8 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
     {
         const auto State=Tile?Tile->State:Overflow?L.OverflowPiece(Id):V->Selected.Details[Mount];
         const bool Rifle=FogStore::IsGear(Id)&&FogStore::SlotOf(Id)==FogStore::Primary&&!Overflow;
-        const int Fitted=Rifle?(Tile?State.Seated:V->Selected.Attached(Mount)):INDEX_NONE;
+        const bool Short=FogStore::IsSidearm(Id)&&!Overflow;
+        const int Fitted=Rifle||Short?(Tile?State.Seated:V->Selected.Attached(Mount)):INDEX_NONE;
         const auto Dim=FogStore::Shape(Id,Tile&&Tile->bTurned);
         const bool InMenu=Tile&&ItemMenu.Place==EFogItemPlace::Locker&&ItemMenu.Expanded&&*Tile==ItemMenu.Tile;
         const bool Section=FogStore::IsMag(Id)&&Room>48&&!InMenu;
@@ -62,10 +63,10 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
         Type(FString::Printf(TEXT("%d×%d   %.2f kg"),Dim.X,Dim.Y,FogStore::Mass(Id)+State.MassDelta()+(Fitted>=0&&State.Seated<0?FogStore::Mass(Fitted):0.f)),
             X+Span-122,CaptionY,122,15,Paper,Body,1);
         FString Effect=FogStore::Status(Id,State);
-        if(Rifle)
+        if(Rifle||Short)
         {
             const FString Load=Fitted>=0?FString::Printf(TEXT("弹匣  %d / %d"),FogStore::Rounds(Fitted),FogStore::ClipSize(Fitted)):FString(TEXT("未装弹匣"));
-            Effect=Load+TEXT("    /    ")+FogStore::SightName(State.Sight);
+            Effect=Short?Load+TEXT("    /    单发"):Load+TEXT("    /    ")+FogStore::SightName(State.Sight);
         }
         if(Effect.IsEmpty()&&FogStore::IsGear(Id))Effect=FogStore::Effect(FogStore::SlotOf(Id),FogStore::GradeOf(Id));
         if(Effect.IsEmpty())Effect=FogWorks::Uses(Id);
@@ -77,7 +78,7 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
         else if(Room>48)Type(Effect,X+Pad,CaptionY+25,Span-Pad,15,Ash);
         if(Large)
         {
-            const auto Note=Rifle?FString(TEXT("双击改装    /    拖入弹匣或配件")):State.Loaded()?FogStore::Inserts(State):FogWorks::ShortGoal(L,nullptr,Id);
+            const auto Note=Rifle?FString(TEXT("双击改装    /    拖入弹匣或配件")):Short?FString(TEXT("右键卸匣    /    拖入短弹匣")):State.Loaded()?FogStore::Inserts(State):FogWorks::ShortGoal(L,nullptr,Id);
             Type(Note.IsEmpty()?Stock?TEXT("右键操作    /    拖动时 R 旋转"):TEXT("已穿戴    /    右键卸回仓库"):Note,X+Pad,CaptionY+51,Span-Pad,14,Moss);
         }
     }

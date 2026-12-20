@@ -51,7 +51,7 @@ void ARidgeController::WatchSaveBench()
         {
             const auto* D=Read(I);
             const bool Fresh=Cold&&V->Slot==I;
-            if(!Guard(D&&D->Format==(Fresh?12:6)&&D->Ledger.Revision==L.Revision-int(I!=V->Slot)&&
+            if(!Guard(D&&D->Format==(Fresh?D->Ledger.SaveFormat():6)&&D->Ledger.Revision==L.Revision-int(I!=V->Slot)&&
                 (Fresh?D->Stamp==D->Ledger.Key():D->Stamp==D->Ledger.Key(6)),TEXT("mixed full warehouse slot digests")))return;
         }
         const auto Compare=Read(Cold?1-V->Slot:V->Slot)->Ledger;
@@ -85,7 +85,7 @@ void ARidgeController::WatchSaveBench()
         {
             const auto* D=Read(I);
             const bool Fresh=Cold&&I==V->Slot;
-            if(!Guard(D&&D->Format==(Fresh?12:5)&&D->Stamp==(Fresh?D->Ledger.Key():D->Ledger.V5Key())&&
+            if(!Guard(D&&D->Format==(Fresh?D->Ledger.SaveFormat():5)&&D->Stamp==(Fresh?D->Ledger.Key():D->Ledger.V5Key())&&
                 D->Ledger.Revision==L.Revision-int(I!=V->Slot)&&D->Ledger.Placed(),
                 TEXT("verify both original v5 slots and new format on disk")))return;
         }
@@ -119,7 +119,7 @@ void ARidgeController::WatchSaveBench()
         {
             const auto* D=Read(I);
             const bool Fresh=Cold&&I==V->Slot;
-            if(!Guard(D&&D->Format==(Fresh?12:4)&&D->Stamp==(Fresh?D->Ledger.Key():D->Ledger.V4Key())&&
+            if(!Guard(D&&D->Format==(Fresh?D->Ledger.SaveFormat():4)&&D->Stamp==(Fresh?D->Ledger.Key():D->Ledger.V4Key())&&
                 D->Ledger.Revision==L.Revision-int(I!=V->Slot)&&D->Ledger.Placed(),
                 TEXT("independently verify real on-disk version, layout and revision")))return;
         }

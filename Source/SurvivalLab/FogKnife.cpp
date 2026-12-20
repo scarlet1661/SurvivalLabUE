@@ -69,12 +69,13 @@ void AFogRun::ToggleKnife()
         Ch->Cue(TEXT("button"),.11f,.83f);
         return;
     }
-    if(!KnifeReady()||Ch->HandlingKnife()||Ch->Pose.Sling>0.f)return;
+    if(!KnifeReady()||Ch->HandlingKnife()||(Ch->Pose.Sling>0.f&&!Ch->UsingSidearm()))return;
     if(!Ch->AttachKnife())
     {
         Local->Notice(TEXT("工具刀模型未就绪"));
         return;
     }
+    if(Ch->bSideOut)ToggleSidearm();
     Ch->bKnifeOut=true;
     W.CountView.Stop();
     Local->SyncFieldAim();

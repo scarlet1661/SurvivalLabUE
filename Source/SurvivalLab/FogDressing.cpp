@@ -9,7 +9,7 @@
 bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const FFogTile* Target,bool Ground,const FFogTile* Selected,int32 Mount)
 {
     using namespace FogStore;
-    if(!HasAuthority()||!bReady||R().bEnded||R().bAway||R().Runners.IsEmpty()||!IsGear(K))return false;
+    if(!HasAuthority()||!bReady||R().bEnded||R().bAway||R().Runners.IsEmpty()||!IsWearable(K))return false;
     auto& W=Player();
     auto* Ch=W.Body.Get();
     auto Fail=[&](const TCHAR* Why){Notify(0,Why);return false;};
@@ -47,7 +47,7 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
         return Fail(Old?TEXT("保险箱出发后锁定，请在基地更换。"):TEXT("先取消基地保险仓标记。"));
     if(!Cache&&!Stow&&BagTile==INDEX_NONE)
         BagTile=W.Layout.IndexOfByPredicate([K](const auto& T){return T.Kind==K;});
-    const bool Mounted=Cache&&!Stow&&(!Selected||Cache->FallenId<0||Selected->Cell==INDEX_NONE)&&
+    const bool Mounted=Category<Slots&&Cache&&!Stow&&(!Selected||Cache->FallenId<0||Selected->Cell==INDEX_NONE)&&
         Cache->Rank(Category)==Tier&&(!Selected||Selected->State==Cache->Rating.Details[Category]);
     if(Selected&&!Mounted&&!Cache->HasExtra(K,Selected->State))return Fail(TEXT("物品已移动，请重新选择。"));
     const auto Prior=W.Worn.Details[I];
@@ -66,7 +66,8 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
     if(Leaving)
     {
         Placed.Position=Ch->FootPoint();Placed.bSearched=true;Placed.Opening=1;
-        Placed.Equipment=1<<Category;Placed.Rating.Rank[Category]=Old;Placed.Rating.Details[Category]=Prior;
+        if(I==SideSlot){if(Ground)Placed.AddExtra(K,Prior);}
+        else {Placed.Equipment=1<<Category;Placed.Rating.Rank[Category]=Old;Placed.Rating.Details[Category]=Prior;}
     }
     FFogRunner Next=W;
     FFogTile LooseShell;
@@ -186,7 +187,7 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
             Room.Tiles.Last().State=T.State;
         }
         Cache->Placement=MoveTemp(Room.Tiles);
-        if(Cache->Rank(Category)||Cache->FallenId>=0)Cache->AddExtra(K,Prior);
+        if(I==SideSlot||Cache->Rank(Category)||Cache->FallenId>=0)Cache->AddExtra(K,Prior);
         else
         {
             Cache->Equipment|=1<<Category;
@@ -203,7 +204,7 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
         else Cache->RemoveExtra(K,&Incoming);
         if(Old>0)
         {
-            if(Cache->Rank(Category)||(!Mounted&&Cache->FallenId>=0))Cache->AddExtra(Kind(I,Old),Prior);
+            if(I==SideSlot||Cache->Rank(Category)||(!Mounted&&Cache->FallenId>=0))Cache->AddExtra(Kind(I,Old),Prior);
             else {Cache->Equipment|=1<<Category;Cache->Rating.Rank[Category]=Old;Cache->Rating.Details[Category]=Prior;}
         }
     }

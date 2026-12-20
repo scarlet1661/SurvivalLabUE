@@ -75,7 +75,7 @@ bool FFogLoadout::Restore(FFogEquipment& Out,const FFogLedger& Ledger)const
     for(const auto& T:Gear)
     {
         const int I=T.Cell;
-        if(I<0||I>=WearSlots||Loaded.Rank[I]||T.bTurned||!IsGear(T.Kind)||
+        if(I<0||I>=WearSlots||Loaded.Rank[I]||T.bTurned||!IsWearable(T.Kind)||
            SlotOf(T.Kind)!=FamilySlot(I)||!T.State.Valid(T.Kind))return false;
         Loaded.Rank[I]=GradeOf(T.Kind);
         Loaded.Details[I]=T.State;
@@ -140,7 +140,7 @@ bool FFogLedger::Dress(const FFogEquipment& Clothes)
     NewWear.bSecondActive=Clothes.bSecondActive;
     for(int I=0;I<WearSlots;++I)
     {
-        if(Clothes.Rank[I]<0||Clothes.Rank[I]>3)return false;
+        if(Clothes.Rank[I]<0||Clothes.Rank[I]>Levels(I))return false;
         if(Clothes.Rank[I])NewWear.Gear.Emplace(Kind(I,Clothes.Rank[I]),I,false,Clothes.Details[I]);
         else if(!Clothes.Details[I].Plain())return false;
     }

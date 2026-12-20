@@ -185,7 +185,7 @@ float ARidgeCharacter::AimZoom()const
 }
 float ARidgeCharacter::ScopeBlend()const
 {
-    if(!LinkProp||!LinkProp->IsVisible()||WornCode<0||((WornCode>>26)&3)!=2)return 0.f;
+    if(UsingSidearm()||!LinkProp||!LinkProp->IsVisible()||WornCode<0||((WornCode>>26)&3)!=2)return 0.f;
     return FMath::SmoothStep(.42f,1.f,AimZoom())*(1.f-Pose.Single);
 }
 void ARidgeCharacter::FieldCamera(float Dt,FMinimalViewInfo& Out)

@@ -72,6 +72,7 @@ namespace FogStore
     }
     FString GearLabel(int32 Slot,int32 Rank)
     {
+        if(Slot==SideSlot&&Rank>0)return TEXT("单发");
         if(FamilySlot(Slot)!=Primary||Rank<=0)return Grade(Rank);
         return Rank==1?TEXT("轻捷型"):Rank==2?TEXT("全能型"):TEXT("重型");
     }
