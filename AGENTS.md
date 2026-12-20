@@ -16,7 +16,7 @@
 
 12 月 20 日 00:08 UTC，玩家将 Gemini 加入持续分工。只在《雾线撤离》独立工作区，Gemini 看相关源码并交整批工程检查、复现、测试与修正候选，写 Saved/Partner/Gemini/各单编号；入口 Saved/Partner/SL-GEMINI-WORK.md。Claude 负责场景、动作与美术源件的独立交付，沿用 Saved/Partner/SL-NEXT.md 及相应编号目录。Codex 负责正式 Source、Content、Tools、配置、清单、引擎和 Git 交付。优先批量分配上一单可衔接的不同工作，核回执及实物后再接入，避免重做与空耗。只用现有订阅，不开额外消费、不借其他游戏会话、不抢键鼠，未验活跃的桌面会话不可报告自动唤醒。目录分工不等同系统权限隔离。
 
-**派工接手先复用现有入口。** 先读本机 Saved/Partner/SL-GEMINI-WORK.md 的未交项和对应目录，再用 Python 3.13 完整路径在项目根执行 `-I -S -B -X utf8 Saved/Partner/GeminiDirect.py status`。按回执和实物核对，报告、带文件和本机验收分开。用 `probe` 验证应用提供的连接，只有它确认本项目、工作区和目标会话，并且队首未接、会话空闲时才用 `send SG编号` 发一单。若无法连接，保留队列，注明未送达。连接信息只在本机。参考实现为《逐光》Tools/Workflow/relay/worker.py 的 idle、probe、send-message 和 orders.py 的队首校验。已有桌面收件程序专属于其原项目，不借用，不改它的暂停状态。先查本项目的实际变化，不重复找工具或重装客户端。Claude 另走本项目 Saved/Partner/Direct.py 及 SL-NEXT.md，先核对其独立回执。
+**派工接手先复用现有入口。** 玩家已发过一次启动语。12 月 20 日 03:11 UTC 再次明确，Gemini 续单须在原桌面会话「雾线撤离工程验证任务」可见，Codex 全程后台操作。不得切换、激活或操纵窗口，不借用其他项目，不再另开 CLI 会话，不要求玩家重发。先查 Saved/Partner/SL-GEMINI-WORK.md 与 Gemini/单号实物，用 Python 3.13 的 -I -S -B -X utf8 运行 Saved/Partner/GeminiDirect.py status。只有原生项目连接 probe 通过且目标空闲，才能按授权发至该会话。未接通时只记待领，继续独立工作。分别核发送、接单、产物和验收。SG33–38 的独立 CLI 回件只作历史候选留查。Claude 另走本项目 Saved/Partner/Direct.py 与 SL-NEXT.md。无常驻程序、无定时任务、无额外消费。
 
 12 月 17 日 14:20，玩家要求提高个人 Claude 实际参与度，交完一单立即开下一单。Codex 在验收和接入上一单时，提前给出与正在编辑的文件互不重叠的后续整单，保证主要精力用于能采用的实做与自测。玩家 14:35 最新更正，只参考《逐光》的直发方法。本工程独立收件，只向个人 Claude Desktop Code 本游戏会话直接投递，停用跨项目转发。不得抢桌面、替换账号、占用其他项目的文件、绕过审批或增加订阅外费用。分列已写工单、已送达、开工、交付、自测、主工程验收。工单或写入消息不等于已接单。
 
