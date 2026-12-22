@@ -1,6 +1,9 @@
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
 #include "ClinicCanvas.h"
+#include "ClinicRig.h"
+#include "ClinicShell.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "ClinicControl.h"
@@ -67,6 +70,26 @@ void ARidgeController::ClinicUIBench()
             FString::Printf(TEXT("UMG target %d (got %d) at %d"),int(To),int(Bay->Page),Stage));
     };
     auto TabTo=[&](Panel To){Click(Op::Page,int(To));};
+    auto* DummyMesh=Runner()->Partner()->GetMesh();
+    const auto* GearRig=Patient->Rig.Get();
+    auto TapAt=[&](FVector2D At)
+    {
+        const auto P=Ui->Absolute(At);
+        FogProbe::ProbePointer(GetWorld(),P,EProbe::Down,P);
+        FogProbe::ProbePointer(GetWorld(),P,EProbe::Up,P);
+    };
+    auto PickLeg=[&]()
+    {
+        FClinicContact Site;
+        const auto* Rules=GetWorld()->GetSubsystem<UClinicRules>();
+        if(!Rules||!Rules->Shell||!Rules->Shell->At(*DummyMesh,Sim,Clinic::LeftThigh,Clinic::Leg,Site))
+        {
+            Require(false,TEXT("leg surface available for orbit pick"));return;
+        }
+        const auto Relative=Site.World-Ui->LookFrom;
+        const auto Axes=Ui->CameraAxis.Quaternion();
+        TapAt({616.+(Relative|Axes.GetAxisY())*392./Ui->ScreenSpan,394.-(Relative|Axes.GetAxisZ())*392./Ui->ScreenSpan});
+    };
     auto LogTab=[&](int Tab)
     {
         for(const auto& Hit:Ui->Controls)if(Hit.Tap==EClinicTap::Log&&Hit.A==Tab)
@@ -244,7 +267,81 @@ void ARidgeController::ClinicUIBench()
         TakeFrame(TEXT("care-18-fall"));Click(Op::Revive);break;
     case 38:
         Require(!Sim.bDead&&!Patient->bFallen&&Sim.Revives==1&&Sim.Stance==2,TEXT("revive on same rig prone"));
-        TakeFrame(TEXT("care-19-revive"));EndBench();return;
+        TakeFrame(TEXT("care-19-revive"));TabTo(Panel::Range);break;
+    case 39:Click(Op::Pose,0);break;
+    case 40:TapAt({580,645});break;
+    case 41:
+    case 42:
+    {
+        const auto Across=DummyMesh->GetSocketLocation(TEXT("Arm_R"))-DummyMesh->GetSocketLocation(TEXT("Arm_L"));
+        Require((Ui->CameraAxis.Vector()|Across)*(Stage==41?1.:-1.)>10.,
+            Stage==41?TEXT("left preset faces the patient's left arm"):TEXT("right preset faces the patient's right arm"));
+        if(Stage==41){TapAt({645,645});break;}
+        TapAt({515,645});break;
+    }
+    case 43:
+    {
+        Require(FMath::Abs(Ui->Orbit)==180.f,TEXT("back preset"));
+        const auto From=Ui->Absolute({600.,350.}),To=Ui->Absolute({671.,378.});
+        FogProbe::ProbePointer(GetWorld(),From,EProbe::Down,From);
+        FogProbe::ProbePointer(GetWorld(),To,EProbe::Move,From);
+        FogProbe::ProbePointer(GetWorld(),To,EProbe::Up,To);
+        BenchTaps.Add(EKeys::MouseScrollUp);break;
+    }
+    case 44:
+        Require(FMath::Abs(Ui->Orbit-135.27f)<2.f&&FMath::Abs(Ui->Pitch-15.68f)<2.f&&Sim.Marks.IsEmpty(),
+            TEXT("drag orbits without firing a shot"));
+        Require(Ui->Zoom>1.1f,TEXT("wheel over capture zooms in"));
+        TapAt({450,645});break;
+    case 45:
+        Require(Ui->Orbit==0.f&&Ui->Pitch==0.f&&Ui->Zoom==1.f,TEXT("front preset resets zoom and pitch"));
+        PickLeg();break;
+    case 46:
+        Require(!Ui->bDirect&&Sim.Selection==Clinic::LeftThigh&&Sim.Marks.IsEmpty(),TEXT("clicking rendered thigh selects only"));
+        TapAt({955,289});break;
+    case 47:
+        Require(Ui->bDirect,TEXT("direct impact enabled"));
+        PickLeg();break;
+    case 48:
+        Require(Sim.Marks.Num()==1&&Sim.Marks[0].Region==Clinic::LeftThigh&&GearRig&&GearRig->Rim&&
+            GearRig->Rim->GetInstanceCount()==1&&!Sim.LastImpact.IsEmpty(),TEXT("same pick adds a visible contact and report"));
+        TakeFrame(TEXT("clinic-mark-stand"));Click(Op::Pose,1);break;
+    case 49:
+    {
+        if(Elapsed<.95)return;
+        FTransform Dot;
+        if(Sim.Marks.Num()==1&&GearRig&&GearRig->Rim&&GearRig->Rim->GetInstanceTransform(0,Dot,true))
+        {
+            const auto& Mark=Sim.Marks[0];
+            const auto Current=DummyMesh->GetSocketTransform(Mark.Bone).TransformPosition(Mark.Local);
+            Require(FVector::Dist(Current,Mark.World)>5.&&FVector::Dist(Current,Dot.GetLocation())<1.,
+                TEXT("dot moves with actual skin throughout crouch"));
+        }
+        else Require(false,TEXT("surviving contact available on crouch"));
+        TakeFrame(TEXT("clinic-mark-crouch"));TabTo(Panel::Lab);break;
+    }
+    case 50:Click(Op::Wound);break;
+    case 51:
+        Require(GearRig&&!GearRig->NextDrop.IsEmpty()&&Sim.Bleeding(),TEXT("open wound creates emitter on rig"));
+        Click(Op::Particles);break;
+    case 52:
+        Require(!Sim.bMarks&&GearRig&&GearRig->NextDrop.IsEmpty()&&GearRig->Flecks.IsEmpty()&&Sim.Marks.Num()==1,
+            TEXT("particle toggle stops ongoing effects without clearing mark"));
+        Click(Op::Particles);break;
+    case 53:
+        Require(Sim.bMarks&&GearRig&&!GearRig->NextDrop.IsEmpty(),TEXT("particles resume only for open wounds"));
+        Click(Op::Clear);break;
+    case 54:
+        Require(Sim.Marks.IsEmpty()&&GearRig&&GearRig->Rim&&GearRig->Rim->GetInstanceCount()==0&&
+            !GearRig->NextDrop.IsEmpty(),TEXT("clear removes only impact pins"));
+        Click(Op::Hide);break;
+    case 55:
+        Require(Sim.bHidden&&GearRig&&GearRig->Flecks.IsEmpty()&&GearRig->NextDrop.IsEmpty(),
+            TEXT("hidden patient leaves no frozen particles"));
+        Click(Op::Hide);break;
+    case 56:
+        Require(!Sim.bHidden&&GearRig&&!GearRig->NextDrop.IsEmpty(),TEXT("visible patient resumes current wounds"));
+        EndBench();return;
     default:EndBench();return;
     }
     Advance();

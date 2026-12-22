@@ -123,6 +123,25 @@ bool FClinicShell::Load()
         for(uint32 V:Sec.Tri)if(V>=uint32(Sec.Points.Num()))return false;
     }
     if(!Reader.AtEnd())return false;
+    // Project the six seams onto indexed skin once, never search triangles per particle.
+    for(int I=Clinic::LeftArm;I<Clinic::RegionCount;++I)
+    {
+        const double Side=I%2?-1.:1.;
+        auto& Spot=Remaining[I];
+        Spot.Bone=I<=Clinic::RightArm?TEXT("Chest"):I<=Clinic::RightThigh?TEXT("Pelvis"):
+            I==Clinic::LeftCalf?TEXT("Thigh_L"):TEXT("Thigh_R");
+        const FVector Seam=I<=Clinic::RightArm?FVector(6.,Side*15.,136.):
+            I<=Clinic::RightThigh?FVector(5.,Side*10.,91.):FVector(4.,Side*11.,55.);
+        double Best=DBL_MAX;
+        for(const auto& Sec:Cache)if(Sec.Bone==Spot.Bone)
+            for(uint32 Index:Sec.Tri)
+            {
+                const FVector V(Sec.Points[Index]);
+                const double Distance=FVector::DistSquared(V,Seam);
+                if(Distance<Best){Best=Distance;Spot.Rest=V;}
+            }
+        if(Best==DBL_MAX)return false;
+    }
     Sections=MoveTemp(Cache);return true;
 }
 
@@ -151,7 +170,11 @@ bool FClinicShell::Touch(const USkeletalMeshComponent& Body,const FVector& Start
             Found=true;Best=Along;
             Contact.Region=Sec.Region;Contact.Bone=Sec.Bone;Contact.Incoming=Unit;
             Contact.Surface=Surface(Sec.Region,Sec.Bone,Rest,B-A);
-            Contact.Local=Body.GetSocketTransform(Sec.Bone).InverseTransformPosition(World);
+            const FTransform Socket=Body.GetSocketTransform(Sec.Bone);
+            Contact.Local=Socket.InverseTransformPosition(World);
+            FVector Outward=Frame.TransformVectorNoScale(Normal).GetSafeNormal();
+            if((Outward|Unit)>0.)Outward=-Outward;
+            Contact.LocalNormal=Socket.InverseTransformVectorNoScale(Outward);
             Contact.World=World;
             if(const auto* Owner=Body.GetOwner())Contact.Velocity=Owner->GetVelocity();
         }

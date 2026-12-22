@@ -19,6 +19,8 @@ struct FClinicShell
         TArray<uint32> Tri;
     };
     TArray<FSection> Sections;
+    struct FAttachment { FName Bone; FVector Rest=FVector::ZeroVector; };
+    FAttachment Remaining[Clinic::RegionCount];
     static int Part(FName Bone);
     static int Surface(int Region,FName Bone,const FVector& Rest,const FVector& Travel);
     static FTransform Reference(const USkeletalMesh* Mesh,FName Bone);

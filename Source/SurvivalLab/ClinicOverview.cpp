@@ -200,7 +200,7 @@ void FClinicCanvas::Live()const
             Text(S.LastImpact,432,596,368,15,.93f,.5f);
         }
     }
-    const int Turn[]={0,180,90,-90};
+    const int Turn[]={0,180,-90,90};
     const TCHAR* Heads[]={TEXT("正面"),TEXT("背面"),TEXT("左侧"),TEXT("右侧")};
     for(int I=0;I<4;I++)Button(420+I*65,629,60,32,Heads[I],Act::None,Turn[I],0,false,{},true,Tap::View);
     Button(681,629,131,32,S.bHidden?TEXT("显示人偶"):TEXT("隐藏人偶"),Act::Hide,0,0,false,{},S.Alive()&&!S.bCarried);

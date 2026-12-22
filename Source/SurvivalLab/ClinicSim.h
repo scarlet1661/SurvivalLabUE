@@ -14,6 +14,7 @@ struct SURVIVALLAB_API FClinicContact
     UPROPERTY(BlueprintReadOnly,Category=Training) FVector Local=FVector::ZeroVector;
     UPROPERTY(BlueprintReadOnly,Category=Training) FVector World=FVector::ZeroVector;
     UPROPERTY(BlueprintReadOnly,Category=Training) FVector Incoming=FVector::ForwardVector;
+    UPROPERTY(BlueprintReadOnly,Category=Training) FVector LocalNormal=FVector::ZeroVector;
     UPROPERTY(BlueprintReadOnly,Category=Training) FVector Velocity=FVector::ZeroVector;
     UPROPERTY(BlueprintReadOnly,Category=Training) int32 Region=-1;
     UPROPERTY(BlueprintReadOnly,Category=Training) int32 Surface=13;

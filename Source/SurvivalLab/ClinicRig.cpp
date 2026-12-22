@@ -9,6 +9,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "PhysicsEngine/PhysicsAsset.h"
 #include "ProceduralMeshComponent.h"
@@ -117,9 +118,18 @@ FVector UClinicRig::Location(const USkeletalMeshComponent& Skin,const FClinicRec
         TEXT("Thigh_L"),TEXT("Thigh_R"),TEXT("Shin_L"),TEXT("Shin_R")};
     if(!Report.Parts.IsValidIndex(Hit.Region))return Skin.GetSocketLocation(TEXT("Chest"));
     if(Report.Valid(Hit.Region))return Skin.GetSocketLocation(Near[Hit.Region]);
-    const FName Root=Hit.Region<5?TEXT("Chest"):Hit.Region==7&&Report.Valid(5)?TEXT("Thigh_L"):
-        Hit.Region==8&&Report.Valid(6)?TEXT("Thigh_R"):TEXT("Pelvis");
-    return Skin.GetSocketLocation(Root);
+    if(Hit.Region>=Clinic::LeftArm&&Hit.Region<Clinic::RegionCount&&Skin.GetWorld())
+    {
+        const auto* Rules=Skin.GetWorld()->GetSubsystem<UClinicRules>();
+        if(Rules&&Rules->Shell)
+        {
+            int Part=Hit.Region;
+            if(Part>=Clinic::LeftCalf&&!Report.Valid(Part-2))Part-=2;
+            const auto& Spot=Rules->Shell->Remaining[Part];
+            return FClinicShell::Anchor(Skin,Spot.Bone).TransformPosition(Spot.Rest);
+        }
+    }
+    return Skin.GetSocketLocation(TEXT("Chest"));
 }
 void UClinicRig::Injury(ARidgeCharacter& Body,const FClinicRecord& Report,float Dt)
 {
@@ -154,8 +164,8 @@ void UClinicRig::Injury(ARidgeCharacter& Body,const FClinicRecord& Report,float 
                 if(Report.Pads[I].Protects())Distance+=FClinicForm::Depth(Report.Pads[I].Maximum)+.6;
         }
         else if(Report.Pads.IsValidIndex(Hit.Surface)&&Report.Pads[Hit.Surface].Protects())Distance+=2.;
-        const auto Local=FClinicShell::Reference(Skin->GetSkeletalMeshAsset(),Hit.Bone).TransformPosition(Hit.Local);
-        const auto Normal=FClinicShell::Anchor(*Skin,Hit.Bone).TransformVectorNoScale({Local.X>=0?1.:-1.,0,0});
+        const auto Normal=Hit.LocalNormal.IsNearlyZero()?-Hit.Incoming:
+            Skin->GetSocketTransform(Hit.Bone).TransformVectorNoScale(Hit.LocalNormal);
         At+=Normal*Distance;
         Rings.Emplace(FQuat::Identity,At,FVector(.029));
         Pins.Emplace(FQuat::Identity,At+Normal*.59,FVector(.020));
@@ -169,7 +179,9 @@ void UClinicRig::Injury(ARidgeCharacter& Body,const FClinicRecord& Report,float 
             Active.Add(W.Id);
             auto& When=NextDrop.FindOrAdd(W.Id);
             if(Age<When)continue;
-            When=Age+(W.bHeavy?.10:.27);
+            const double Step=W.bHeavy?.10:.27;
+            When=When>0.?When+Step:Age+Step;
+            if(When<=Age)When=Age+Step; // Never burst a backlog after a long frame.
             auto Site=W.Contact;Site.Region=I;
             const auto V=Wind.VRand()*10.+FVector(0,0,-9.);
             Flecks.Add({Location(*Skin,Report,Site),V,.42f,false});Count++;
@@ -261,6 +273,13 @@ void UClinicRig::Update(ARidgeCharacter& Body,UClinicBody& State,float Dt)
     }
     Wear(Body,S);
     if(!S.bHidden)Injury(Body,S,Dt);
+    else
+    {
+        Flecks.Reset();NextDrop.Reset();
+        if(!S.Marks.IsEmpty())Ticket=S.Marks.Last().Ticket;
+        for(auto* Layer:{Rim.Get(),Fill.Get(),Dust.Get(),Sparks.Get()})
+            if(Layer&&Layer->GetInstanceCount())Layer->ClearInstances();
+    }
     if(S.bDead&&!bFallen)Fall(Body,State.DeathHit);
 }
 
