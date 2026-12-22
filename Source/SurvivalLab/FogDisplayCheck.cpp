@@ -12,6 +12,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/StaticMesh.h"
+#include "StaticMeshResources.h"
 #include "Sound/SoundWave.h"
 #include "FogPointerCheck.h"
 #include "Components/SceneCaptureComponent2D.h"
@@ -94,6 +95,16 @@ void ARidgeController::DisplayBench()
             {
                 const UStaticMesh* Mesh=H->Samples[Tool.Id]?H->Samples[Tool.Id]->GetStaticMesh():nullptr;
                 if(!Check(Mesh&&Mesh->GetName()==Tool.Name,TEXT("correct utility mesh in stock slot ")+FString(Tool.Name)))return;
+                if(Tool.Id==6)
+                {
+                    // Reimport keeps previous material slots. Check the one rendered section.
+                    const auto* Data=Mesh->GetRenderData();
+                    if(!Check(Data&&Data->LODResources.Num()&&Data->LODResources[0].Sections.Num()==1,
+                        TEXT("the IC model has one physical section")))return;
+                    const auto* Skin=Mesh->GetMaterial(Data->LODResources[0].Sections[0].MaterialIndex);
+                    if(!Check(Skin&&Skin->GetName()==TEXT("M_HarbourSilica"),
+                        TEXT("IC atlas uses the textured thermal pack and keeps slot six")))return;
+                }
                 const FVector Size=Mesh->GetBoundingBox().GetSize();
                 if(!Check(FMath::Abs(Size.GetMax()-Tool.Long)<.4&&FMath::Abs(Size.GetMin()-Tool.Short)<.4,
                     FString::Printf(TEXT("stock tool %s measured cm %s"),Tool.Name,*Size.ToCompactString())))return;
@@ -123,6 +134,18 @@ void ARidgeController::DisplayBench()
                 for(int A=0;A<(I<0?H->Samples.Num():1);++A)
                 {
                     const int W=Target->SizeX/N,D=Target->SizeY/N;
+                    if(I<0&&A==6)
+                    {
+                        // The wrapped IC pack's red lot stripe faces the inventory camera.
+                        int Mark=0;
+                        for(int Y=D/4;Y<3*D/4;++Y)
+                            for(int X=W/4;X<3*W/4;++X)
+                            {
+                                const FColor C=Pixels[((A/N)*D+Y)*Target->SizeX+W*(A%N)+X];
+                                Mark+=C.R>C.G+32&&C.R>C.B+32;
+                            }
+                        if(!Check(Mark>6,FString::Printf(TEXT("IC label faces the atlas (%d red samples)"),Mark)))return;
+                    }
                     int Min=255,Max=0,Edges=0;
                     for(int Y=D/8;Y<7*D/8;Y+=2)
                         for(int X=W/8;X<7*W/8;X+=2)

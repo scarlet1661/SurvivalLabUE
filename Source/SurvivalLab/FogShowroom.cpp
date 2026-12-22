@@ -157,7 +157,7 @@ namespace Dispatch
             if(Item&&Item->GetStaticMesh())
                 Bounds=Bounds+Item->GetStaticMesh()->GetBounds().TransformBy(Child->GetRelativeTransform());
         }
-        const FQuat Q=FRotator(0,(IsPrimary(I)||(I>=83&&I<=90)||I>=94?90.:0.)+Degrees,0).Quaternion();
+        const FQuat Q=FRotator(0,(I==6||IsPrimary(I)||(I>=83&&I<=90)||I>=94?90.:0.)+Degrees,0).Quaternion();
         const auto Cam=RackView.Quaternion();
         auto Project=[&](FVector Axis)
         {

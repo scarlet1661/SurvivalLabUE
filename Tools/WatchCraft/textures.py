@@ -18,6 +18,8 @@ out.mkdir(parents=True, exist_ok=True)
 sizes = dict(Row=4096, Clock=4096) if street else dict(Recorder=2048, Radio=2048, Pump=2048, Board=1024, Flip=1024, Clip=1024)
 if sys.argv[3:] == ['--freight']:
     prefix, label, sizes = 'O08-', 'Freight', dict(Yard=4096)
+if sys.argv[3:] == ['--harbour']:
+    prefix, label, sizes = 'O11-', 'Harbour', dict(Silica=1024, Tug=2048)
 for name, size in sizes.items():
     stem = prefix + name
     data = (root / stem / (stem + '.glb')).read_bytes()

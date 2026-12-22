@@ -132,7 +132,30 @@ void ARidgeController::GateBench()
         Require(Run->AirTaxi&&Run->AirTaxi->IsVisible()&&Run->TaxiFans.Num()==4&&
             FVector::Dist2D(Run->AirTaxi->GetComponentLocation(),Run->Spot(44))<1,
             TEXT("the independent pickup is physically at the boarding point"));
-        At(44);Advance();
+        Require(Run->Lift&&Run->AirTaxi&&Run->AirTaxi->GetStaticMesh()==Run->Lift->GetStaticMesh()&&
+            Run->Lift->GetMaterialIndex(TEXT("HarbourTug"))!=INDEX_NONE&&Run->Fans.Num()==4&&
+            Run->Sling&&Run->Hook&&Run->Hook->GetCollisionEnabled()==ECollisionEnabled::NoCollision,
+            TEXT("one rated hauler shell on both routes, separate non-blocking rig"));
+        for(int I=0;I<Run->TaxiFans.Num();++I)
+        {
+            const auto* Fan=Run->TaxiFans[I].Get();
+            const FVector Hub(I<2?-98.:98.,(I%2)?155.:-155.,3.);
+            Require(Fan&&Fan->GetAttachParent()==Run->AirTaxi&&Fan->IsVisible()&&
+                Fan->GetRelativeLocation().Equals(Hub,.02)&&Run->Fans.IsValidIndex(I)&&
+                Run->Fans[I]->GetRelativeLocation().Equals(Hub,.02)&&Fan->GetStaticMesh()==Run->Fans[I]->GetStaticMesh(),
+                TEXT("shuttle and supply impellers share matching independent hubs"));
+        }
+        Move(Run->Spot(44)+FVector(-436,287,0));
+        SetControlRotation(FRotator(48,-33,0));Advance(61);
+    }
+    else if(Stage==61&&Elapsed>.42f)
+    {
+        if(!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames")))TakeFrame(TEXT("harbour-pickup"));
+        Advance(62);
+    }
+    else if(Stage==62&&Elapsed>.15f)
+    {
+        At(44);Advance(7);
     }
     else if(Stage==7&&Elapsed>1.1f)
     {
@@ -143,7 +166,26 @@ void ARidgeController::GateBench()
     else if(Stage==8&&S.Elapsed>S.AirAt+38.25f)
     {
         Require(!Run->Open(44,Me)&&Run->Open(43,Me)&&Me.Waiting==0,TEXT("expired air window cannot carry partial progress"));
-        Advance();
+        Move(Run->SupplyLocation()+FVector(-246,-151,0));
+        SetControlRotation(FRotator(-8,32,0));Advance(81);
+    }
+    else if(Stage==81&&S.Elapsed>79.72f)
+    {
+        const auto* Rig=Run->Hook.Get();
+        const auto* Rope=Run->Sling.Get();
+        const bool Assembled=Run->Parcel&&Rig&&Rope&&Rig->IsVisible()&&Rope->IsVisible()&&Run->Lift->IsVisible();
+        Require(Assembled,TEXT("supply aircraft, line, spreader and actual case descend together"));
+        if(Assembled)
+        {
+            const FVector Foot=Rig->GetComponentLocation()-FVector(0,0,32.5);
+            Require((Foot-Run->Parcel->GetActorLocation()).Equals(FVector(0,0,71.6),.08),
+                TEXT("lifting shoes rest on lid without sinking"));
+            Require((Run->Lift->GetComponentLocation()-Rope->GetComponentLocation()).Equals(FVector(0,0,70.9),.08)&&
+                Rope->GetComponentTransform().TransformPosition(FVector(0,0,-100)).Equals(Rig->GetComponentLocation()+FVector(0,0,24),.08),
+                TEXT("unscaled rope terminals meet fairlead and socket"));
+        }
+        if(!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames")))TakeFrame(TEXT("harbour-spreader"));
+        Advance(9);
     }
     else if(Stage==9&&S.Elapsed>S.TrainAt+69.2f)
     {

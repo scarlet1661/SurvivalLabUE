@@ -33,7 +33,7 @@ namespace Fog
             {TEXT("纤维线轴"),TEXT("FX"),220,1,.4f}, {TEXT("车站邮戳"),TEXT("PS"),360,1,.2f},
             {TEXT("旧式电芯"),TEXT("DC"),470,2,1.1f},{TEXT("棱镜镜片"),TEXT("LS"),620,1,.3f},
             {TEXT("气象模块"),TEXT("WX"),860,2,1.6f},{TEXT("陶瓷线圈"),TEXT("RC"),1080,3,2.4f},
-            {TEXT("晨霜晶块"),TEXT("IC"),1440,2,1.2f},{TEXT("北岭黑匣"),TEXT("NR"),1960,4,2.9f}};
+            {TEXT("晨霜保温片"),TEXT("IC"),1440,2,1.2f},{TEXT("北岭黑匣"),TEXT("NR"),1960,4,2.9f}};
         static_assert(UE_ARRAY_COUNT(Table)==Slots);
         check(Id>=0&&Id<Slots);
         return Table[Id];

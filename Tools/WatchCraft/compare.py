@@ -9,12 +9,21 @@ import numpy as np
 from mathutils import Vector, Matrix
 
 project = Path(__file__).resolve().parents[2]
-source = project/'Saved'/'WatchCraft'
-out = project/'Saved'/'RidgeProof'/'P08Model'
+chosen = sys.argv[sys.argv.index('--')+1:]
+harbour = {'Hauler', 'Spreader', 'DawnQuartz', 'Porcelain', 'PrismCell'}
+port = bool(harbour.intersection(chosen))
+assert not port or set(chosen) <= harbour
+source = project/'Saved'/('Harbour' if port else 'WatchCraft')
+out = project/'Saved'/'RidgeProof'/('O11Model' if port else 'P08Model')
 out.mkdir(exist_ok=True, parents=True)
 # Native Blender coordinates (mirrored Y for UE). Crop only background walls,
 # outside pipe runs, legs and nameboards that cover the parts from behind.
 views = {
+    'Hauler': ((0,0,12), (390,505,228), 544, (0,0,0)),
+    'Spreader': ((0,0,-4), (74,104,70), 89, (0,0,0)),
+    'DawnQuartz': ((0,0,3), (29,15,13), 23, (0,0,0)),
+    'Porcelain': ((0,0,6), (30,27,32), 25, (0,0,0)),
+    'PrismCell': ((0,0,2), (28,25,25), 16, (0,0,0)),
     'Cabin': ((0,-9,17), (98,114,49), 120, (0, 0, 0)),
     'Recorder': ((-26,-6,135), (38,129,61), 135, (-36,0,120)),
     'Counter': ((-29,1,137), (30,73,68), 89, (-36,0,126)),
@@ -27,7 +36,7 @@ def look(material):
     nodes = material.node_tree.nodes
     link = material.node_tree.links.new
     shader = next(n for n in nodes if n.type=='BSDF_PRINCIPLED')
-    if not material.name.startswith('Watch'):
+    if not material.name.startswith(('Watch', 'Harbour')):
         color = nodes.new('ShaderNodeVertexColor')
         color.layer_name = 'Albedo'
         link(color.outputs[0],shader.inputs['Base Color'])
@@ -58,6 +67,11 @@ def parts(key,old):
     center, bounds, width, pivot = views[key]
     directory = source/'Before' if old else source
     things = [('Watch'+key, (0,0,0))]
+    if key in harbour:
+        directory = project/'Import' if old or key=='PrismCell' else source
+        things = [(key,(0,0,0))]
+        if key=='Hauler':
+            things.extend(('Impeller',(a*98,b*155,3)) for a in (-1,1) for b in (-1,1))
     if key=='Pumps':
         directory = project/'Import' if old else source
         things = [('BasinPumps',(0,0,0))]
@@ -149,7 +163,7 @@ def view(key):
                         s.link='OBJECT'
                         s.material=grey
                 origin = Vector(((c-1)*w,0,(1.5-r)*w*.75))
-                angle = math.radians(yaw if key=='Pumps' else yaw+90)
+                angle = math.radians(yaw if port or key=='Pumps' else yaw+90)
                 duplicate.matrix_world = Matrix.Translation(origin) @ Matrix.Rotation(math.radians(12),4,'X') @ Matrix.Rotation(angle,4,'Z')
     for ob in originals+working:
         bpy.data.objects.remove(ob,do_unlink=True)

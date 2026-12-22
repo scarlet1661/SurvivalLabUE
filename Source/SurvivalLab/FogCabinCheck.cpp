@@ -484,6 +484,8 @@ void ARidgeController::CabinBench()
                 const FVector Center=Box.GetCenter(),Size=Box.GetSize();
                 const FVector Site=Cabin06::Display[Item.Cell*2].At;
                 const bool Helmet=Item.Cell==2;
+                if(Item.Kind==6&&!Check(Part->GetRelativeTransform().TransformVectorNoScale(FVector::RightVector).Y>.99,
+                    TEXT("thermal pack label faces the aisle")))return false;
                 if(!Check(FMath::Abs(Center.X-Site.X-11.3)<.1&&FMath::Abs(Center.Y-Site.Y)<.1&&
                     Size.X<42.1&&Size.Y<23.1&&Box.Max.Z<Site.Z+35.1&&Box.Min.Z>Site.Z+(Helmet?2.:10.)&&
                     (Helmet||(Size.X>Size.Y&&Part->GetRelativeScale3D().Equals(FVector::OneVector,.001))),
@@ -1343,7 +1345,7 @@ void ARidgeController::CabinBench()
     }
     if(Stage==415)
     {
-        if(!Check(MovePiece(Case,Depot,6,-1),TEXT("remove crystal from showcase by normal transfer")))return;
+        if(!Check(MovePiece(Case,Depot,6,-1),TEXT("remove thermal pack from showcase by normal transfer")))return;
         Advance(412);return;
     }
     if(Stage==412)
@@ -1352,7 +1354,7 @@ void ARidgeController::CabinBench()
         if(!Check(Room->ExhibitRevision==L.Revision&&Room->DisplayStands.Num()==3&&LockerSave.Showcase.Num()==3&&
             !Room->Exhibits.ContainsByPredicate([](const auto& Part){return Part&&Part->GetStaticMesh()&&Part->GetStaticMesh()->GetName()==TEXT("SM_DawnQuartz");}),
             TEXT("taking an exhibit removes the right prop and its stand")))return;
-        if(!Check(MovePiece(Depot,Case,6,5),TEXT("return same crystal to its old slot")))return;
+        if(!Check(MovePiece(Depot,Case,6,5),TEXT("return same thermal pack to its old slot")))return;
         Advance(413);return;
     }
     if(Stage==413)

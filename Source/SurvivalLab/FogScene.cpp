@@ -226,10 +226,13 @@ void AFogRun::SkyTravel(float Dt)
         const FVector Load=Approach&&Parcel?Parcel->GetActorLocation():Former?Former->Position:SupplyLocation();
         P=Approach?SupplyLocation()+FVector(-7300*Final,0,1380+740*Final):
             Load+FVector(9280*Accelerate,0,1380+735*Accelerate);
-        const FVector A=P-FVector(0,0,65);
-        const FVector B=Approach?Load+FVector(0,0,102):FMath::Lerp(Load+FVector(0,0,102),A-FVector(0,0,61),double(Raise));
+        // Exit between the fairlead rollers. The four shoes sit 32.5 cm
+        // below the spreader pivot and the case rim is 71.6 cm above ground.
+        const FVector A=P-FVector(0,0,70.9);
+        const FVector Seated=Load+FVector(0,0,71.6+32.5);
+        const FVector B=Approach?Seated:FMath::Lerp(Seated,A-FVector(0,0,61),double(Raise));
         Hook->SetWorldLocation(B);
-        const auto Axis=A-B;
+        const auto Axis=A-(B+FVector(0,0,24)); // rope socket, below its top lip
         Sling->SetWorldLocationAndRotation(A,FRotationMatrix::MakeFromZ(Axis.GetSafeNormal()).ToQuat());
         Sling->SetWorldScale3D(FVector(1,1,FMath::Max(.005,Axis.Size()/100.)));
     }

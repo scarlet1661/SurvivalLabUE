@@ -28,20 +28,23 @@ box((-5.61,0,6.34),(.6,10.7,1.06),hot,'Glow')
 box((-.5,0,9.72),(1.8,6.4,.61),hot,'Glow')
 export('SM_PostPack')
 
-def tube(c,x1,x2,r1,r2,color,segments=32,flip=False):
-    # A section of a flared impeller shroud.
+def tube(c,x1,x2,r1,r2,color,segments=32,flip=False,chips=0.):
+    # A section of a flared impeller shroud. chips: share of segments worn to bare metal (handled lips).
     for i in range(segments):
         u=2*pi*i/segments;v=u+2*pi/segments
         a=Vector((cos(u),sin(u),0));b=Vector((cos(v),sin(v),0))
         p=[c+a*r1+Z*x1,c+b*r1+Z*x1,c+b*r2+Z*x2,c+a*r2+Z*x2]
-        face(p[::-1] if flip else p,dye(color,.93+.07*cos(u*5)),'Enamel')
+        col=dye(color,.93+.07*cos(u*5))
+        if chips and (sin(i*12.9898+c.x*.071+c.y*.113)*43758.5453)%1<chips:
+            col=tuple(.45*q+.55*m for q,m in zip(col,linear(metal)))
+        face(p[::-1] if flip else p,col,'Enamel')
 
 def nacelle(centre,s):
     layers=[(-22,72,rubber),(-19,79,metal),(-14,81,clay),(3,82,marigold),
             (6,82,ivory),(12,81,clay),(15,78,marigold),(15,72,pale),(12,68,rubber),
             (5,66,char),(-14,67,metal),(-22,69,char),(-22,72,rubber)]
     for (z0,r0,_),(z1,r1,col) in zip(layers,layers[1:]):
-        tube(centre,z0,z1,r0,r1,col,40)
+        tube(centre,z0,z1,r0,r1,col,40,chips=.2 if z0==z1==15 else 0.)
     for i in range(4):
         d=X*cos(i*pi/2)+Y*sin(i*pi/2)
         beam(centre-Z*15+d*66,centre-Z*10+d*11,6,5,char)
@@ -57,26 +60,9 @@ def nacelle(centre,s):
     box(centre+Y*(82*s)+Z*5,(24,5,6),rubber)
     box(centre+Y*(85*s)+Z*5,(17,3,4),jade if s>0 else hot,'Glow')
 
-# Hauler fuselage. Loft with chamfered sections and a raised battery spine.
-hull=[(-168,23,31,-12),(-135,49,43,-26),(-83,58,49,-38),
-      (-54,62,49,-42),(48,62,51,-42),(92,60,47,-40),(129,52,35,-37),
-      (152,36,10,-29),(162,23,0,-20)]
-previous=None
-for i,(x,w,h,lo) in enumerate(hull):
-    ring=[Vector((x,y,z)) for y,z in [(-.74*w,lo),(.74*w,lo),(w,lo+14),(w,h-15),
-              (.72*w,h),(-.72*w,h),(-w,h-15),(-w,lo+14)]]
-    if previous is not None:
-        for k in range(8):
-            c=metal if k in (1,7) else char if k==0 else marigold if k in (3,5) else pale
-            if i>=7:c=clay if k in (2,3,4,5,6) else char
-            if i<=2:c=char if k in (2,4,6) else metal
-            face([previous[k],previous[(k+1)%8],ring[(k+1)%8],ring[k]],c,'Enamel')
-    else:face(ring[::-1],metal,'Enamel')
-    previous=ring
-face(previous,char,'Enamel')
-chamfer((0,0,52),(133,69,23),char,cut=7)
-for i in range(9):box((-53+i*13.3,0,64),(7,58,4),metal)
-chamfer((75,0,53),(36,44,18),clay,cut=5)
+# The removable housing, hatch and lifting points share one measured PBR shell.
+# The four rotating fans, line and lifting block keep their separate pivots.
+from Harbour.fit import fitting
 for s in [-1,1]:
     for a in [-1,1]:
         hub=Vector((a*98,s*155,3))
@@ -88,37 +74,37 @@ for s in [-1,1]:
         pipe((a*40,s*52,-28),(a*56,s*57,-57),4.9,metal,n=10)
         beam((a*59,57*s,-69),(a*93,57*s,-63),5,6,metal)
         box((a*54,57*s,-71),(29,12,7),rubber,'Rubber')
-    beam((-65,s*57,-69),(65,s*57,-69),6,7,char)
+    pipe((-66,s*57,-69),(66,s*57,-69),3.4,metal,n=10)   # skid tube
     chamfer((0,s*61,4),(117,11,59),clay,cut=4)
     chamfer((0,s*67,5),(115,6,43),marigold,cut=3)
-    sign('R  /  07',(0,s*70.5,7),81,21,char,X*(-s),Z)
-    for i in range(6):
-        beam((-125+6.6*i,s*54,18),(-120+6.6*i,s*55,-10),3.4,7,rubber)
-    for h in range(4):box((83,s*60.6,h*6-16),(28,4,3),char)
-    box((113,s*51,-15),(19,13,16),char)
-    box((124,s*51,-15),(5,9,8),'ffebba','Glow')
+    # Reads left to right from outside, glyphs facing out.
+    sign('R  /  07',(0,s*70.5,7),81,21,char,X*s,Z)
     box((13,s*34,-42),(152,13,7),metal)
     for x in [-65,65]:
         box((x,s*34,-46),(21,17,7),char)
         pipe((x,s*34,-50),(x,s*34,-51),5.3,'ffcf84','Glow')
-    beam((-115,s*29,24),(-173,s*31,99),18,7,clay)
-    beam((-170,s*31,96),(-180,s*31,108),16,7,ivory)
-    beam((-167,s*31,94),(-113,s*31,44),13,9,marigold)
+    # Antenna mast: clay tube on a deck foot with a stay, GNSS puck, anti-collision beacon on top.
+    chamfer((-138,s*28,51),(18,12,8),clay,cut=1.5)
+    pipe((-138,s*28,53),(-174,s*31,98),2.7,clay,n=10)
+    pipe((-167,s*31,92),(-133,s*28,52),1.3,marigold,n=8)
+    pipe((-176,s*31,98),(-176,s*31,104.6),6.4,ivory,n=14)
     box((-176,s*31,108),(7,6,6),hot,'Glow')
 chamfer((0,0,-45),(65,48,17),rubber,cut=4)
 pipe((0,-24,-51),(0,24,-51),12,metal,n=12)
 for i in range(-6,7):pipe((0,i*3,-51),(0,i*3+2,-51),12.7,char,n=12)
 box((0,0,-64),(28,27,6),char)
 box((0,0,-67),(14,19,2),marigold)
-# Recessed observation blister, avionics radiator and locking trunnions.
-chamfer((150,0,-12),(28,75,31),char,cut=7)
-chamfer((160,0,-11),(15,57,24),rubber,cut=5)
-pipe((164,0,-10),(175,0,-10),11,metal,n=18,r2=10)
-pipe((175,0,-10),(176,0,-10),8.5,'0a3137','Glass',n=18)
-pipe((176,0,-10),(178,0,-10),4.1,'233530','Glass',n=18)
+# Hook bay read from below: roller fairlead round the line, load plate ahead of the drum, hazard stripes behind.
+for e in [-1,1]:
+    pipe((-5,e*3.6,-69.2),(5,e*3.6,-69.2),1.6,metal,n=8)
+    pipe((e*3.6,-5,-70.9),(e*3.6,5,-70.9),1.6,metal,n=8)
+box((22,0,-54.1),(15,40,1.2),ivory)
+sign('SWL  150 KG',(22,0,-54.75),34,6.4,char,-Y,X)
+for k in range(6):box((-22,-17.5+7*k,-54.1),(15,7,1.2),marigold if k%2==0 else char)
+# Physical light housings are part of the pod, with emissive centres for night.
 for s in [-1,1]:
-    pipe((166,s*20,-12),(170,s*20,-12),4.8,metal,n=12)
-    pipe((170,s*20,-12),(171,s*20,-12),3.6,'fff1b5','Glow',n=12)
+    for module in [-1,1]:
+        box((159,s*21+module*5.2,10),(2.8,7,4.3),'fff1b5','Glow')
     chamfer((s*93,0,-38),(47,60,13),metal,cut=3)
     chamfer((s*93,0,-44),(39,52,5),rubber,cut=2)
     for k in range(7):beam((s*(78+k*4.8),-22,-46),(s*(78+k*4.8),22,-46),2,3,pale)
@@ -134,13 +120,7 @@ for s in [-1,1]:
             pipe(centre+76*d-Z*18,centre+76*d-Z*22,1.6,metal,n=6)
             if k%5 in [2,3]:
                 beam(centre+65*d-Z*14,centre+22*d-Z*17,3,4,metal)
-    beam((-69,s*56,36),(79,s*56,36),6,9,rubber)
-    for k in range(8):
-        box((-46+k*13,s*57,39),(5,7,7),metal)
-    chamfer((-105,s*19,47),(39,30,9),metal,cut=3)
-    for k in range(5):box((-117+k*6,s*19,52),(4,26,3),rubber)
-    pipe((-150,s*35,3),(-168,s*39,55),3.3,metal,n=8)
-export('SM_Hauler')
+export('SM_Hauler',[fitting(dst, 'Tug')])
 # One shared fan at the origin. Airfoils have a swept, tapered leading edge.
 for i in range(6):
     a=pi*i/3
@@ -165,8 +145,19 @@ for k in [-1,1]:
         box((k*25,s*38,-29),(12,11,7),metal)
     box((0,9.5*k,1),(10,1,11),char)
 chamfer((0,0,11),(11,12,6),char,cut=1)
+# Hook block fittings: swivel, fork and pinned rope socket for the line, black bands, a rated-load plate each
+# side and an outboard latch lever on every foot. Feet, pivot and line entry are unchanged.
+for z in (-7,7.8):box((0,0,z),(18.4,19.4,2.4),char)
+pipe((0,0,13.8),(0,0,17.8),3.4,metal,n=12)
+for x in (-3.1,3.1):beam((x,0,17.4),(x,0,22.4),4.6,1.2,metal)
+pipe((-4.2,0,20.4),(4.2,0,20.4),.9,metal,n=8)
+pipe((0,0,18.4),(0,0,26),2.3,metal,n=10,r2=1.75)
+for k in [-1,1]:
+    box((0,10.15*k,1.6),(8.6,.3,4.4),ivory)
+    sign('SWL 150 KG',(0,10.35*k,1.6),7.6,1.9,char,X*k,Z)
+    for s in [-1,1]:box((k*31.6,s*38,-28.2),(1.2,4,2.6),marigold)
 export('SM_Spreader')
-(dst/'line.json').write_text(json.dumps(dict(meshes=files)),encoding='utf8')
+(dst/'line.json').write_text(json.dumps(dict(meshes=files,source_tangents=['SM_Hauler'])),encoding='utf8')
 bpy.context.preferences.filepaths.save_version=0
 for a in (-1,1):
     for s in (-1,1):

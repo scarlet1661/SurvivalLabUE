@@ -95,11 +95,10 @@ void AFogCabin::RefreshContents()
     {
         auto Point=Cabin06::Display[T.Cell*2];
         Point.At.X+=11.3;
-        // The survey crystal's long axis, like a rifle's, is local X.
+        // The IC pack retains its original local X axis and save key.
         // Display its labelled face across the shelf rather than end-on.
         const int32 Slot=FogStore::IsGear(T.Kind)?FogStore::SlotOf(T.Kind):INDEX_NONE;
-        if(T.Kind==DawnQuartz)Point.Rotation=FRotator(0,180,0);
-        else if(Slot==FogStore::Primary)Point.Rotation=FRotator::ZeroRotator;
+        if(T.Kind==DawnQuartz||Slot==FogStore::Primary)Point.Rotation=FRotator::ZeroRotator;
         const TCHAR* Stand=nullptr;
         if(Slot==FogStore::Helmet)Stand=TEXT("ExhibitHead06");
         else if(T.Kind==Prism)Stand=TEXT("ExhibitPrism06");

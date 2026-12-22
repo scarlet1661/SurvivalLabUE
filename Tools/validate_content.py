@@ -151,7 +151,7 @@ for name in ["PatrolBase"]+pieces:
 catalogue=(content.parents[1]/"Source"/"SurvivalLab"/"FogStockModels.h").read_text(encoding="utf-8")
 goods=re.findall(r'TEXT\("([A-Za-z0-9]+)"\)',catalogue)
 assert len(goods)==len(set(goods))==110 and set(pieces)<=set(goods)
-for spec in ["Watch"+k for k in sorted(set().union(*watch_sections.values()))]+["FreightYard"]:
+for spec in ["Watch"+k for k in sorted(set().union(*watch_sections.values()))]+["FreightYard","HarbourTug","HarbourSilica"]:
     for suffix, fmt in (("Base", u.TextureCompressionSettings.TC_DEFAULT),
                         ("Normal", u.TextureCompressionSettings.TC_NORMALMAP),
                         ("ORM", u.TextureCompressionSettings.TC_MASKS)):
@@ -168,6 +168,13 @@ for name in goods+["StockCarrier","Cabin06","LivedIn06","ExhibitTray06","Exhibit
 # Resolve those jobs before reading the actual imported UI dimensions.
 editor_world=u.get_editor_subsystem(u.UnrealEditorSubsystem).get_editor_world()
 u.SystemLibrary.execute_console_command(editor_world,"Editor.AsyncTextureCompilationFinishAll")
+for part,skin,side in (("Hauler","Tug",2048),("DawnQuartz","Silica",1024)):
+    obj=assets["Field/SM_"+part]
+    mats={obj.get_material(i) for i in range(len(obj.get_editor_property("static_materials")))}
+    assert assets["Materials/M_Harbour"+skin] in mats, (part,mats)
+    for suffix in ("Base","Normal","ORM"):
+        tex=assets["Field/T_Harbour"+skin+"_"+suffix]
+        assert tex.blueprint_get_size_x()==side and tex.blueprint_get_size_y()==side, (skin,suffix)
 for part,depth,width in (("Shell",611,250),("Left",11,126),("Right",11,127)):
     obj=assets["Field/SM_Freight"+part]
     assert obj.get_num_sections(0)==1 and obj.get_material(0)==assets["Materials/M_FreightYard"],part
