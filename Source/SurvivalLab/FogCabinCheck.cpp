@@ -24,6 +24,7 @@
 #if !UE_BUILD_SHIPPING
 #if WITH_EDITOR
 #include "SkeletalRenderPublic.h"
+#include "FogBerthCheck.h"
 #endif
 void ARidgeController::CabinBench()
 {
@@ -388,9 +389,15 @@ void ARidgeController::CabinBench()
     }
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeBerthView")))
     {
+#if WITH_EDITOR
+        static RidgeTest::FBerthProbe Bed;
+#endif
         if(Stage==0)
         {
             if(Elapsed<.55f)return;
+#if WITH_EDITOR
+            if(!Check(Bed.Init(Room),TEXT("upper berth carries only webbing and lower berth has actual pillow and cover")))return;
+#endif
             SetControlRotation((Base+Cabin06::Interact[1].At-Ch->FieldEye()).Rotation());
             Advance();return;
         }
@@ -413,6 +420,10 @@ void ARidgeController::CabinBench()
             {
                 const auto AtBone=[&](FName Joint){return Ch->GetMesh()->GetSocketLocation(Joint)-Base;};
                 const auto Cranium=AtBone(TEXT("Head")),Seat=AtBone(TEXT("Pelvis"));
+#if WITH_EDITOR
+                if(T>.17f&&T<4.16f&&!Bed.Inspect(Ch->GetMesh(),Base,T,Ch->Pose.Recline))
+                {Check(false,TEXT("sample the deformed body and both gloves over the lower berth"));return;}
+#endif
                 if(Cranium.Y<-106.&&Cranium.Z>126.)
                 {
                     UE_LOG(LogTemp,Display,TEXT("BERTH_RAIL t=%.3f skull=%s"),T,*Cranium.ToString());
@@ -439,6 +450,9 @@ void ARidgeController::CabinBench()
                 if(T>1.9f&&T<2.25f)Hotkey(EKeys::Tab);
                 return;
             }
+#if WITH_EDITOR
+            if(!Check(Bed.Pass(),TEXT("palms brace on descent and ascent, pillow and blanket support the sleeper")))return;
+#endif
             if(!Check(bObserved&&Subtest==11&&Page==EFogPage::Field&&Room->Panel==ECabinPage::Room&&
                 !bMenu&&Ch->Pose.Recline<0&&L.Revision==V->Expected+1,TEXT("wake returns controls after one rest payment")))return;
             Room->Show(ECabinPage::Berth);Hotkey(EKeys::Enter);Advance();return;

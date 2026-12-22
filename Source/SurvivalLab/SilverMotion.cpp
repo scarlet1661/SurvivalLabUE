@@ -64,10 +64,13 @@ namespace
         const float Settle=Step(.59f,1.f);
         const float Breathe=FMath::Sin(Pose.IdleTime*1.42f);
         const auto Back=FQuat::Slerp(FQuat::Slerp(Turn(-16.f*Sit-22.f*Dip,90.f),Turn(-18,90,55),Roll),
-            Turn(85.f+.56f*Breathe,0.f,-1.5f),Settle).GetNormalized();
+            Turn(83.f+.42f*Breathe,0.f,-1.5f),Settle).GetNormalized();
         const auto Pelvic=FQuat::Slerp(Turn(-7.f*Dip,90.f),Turn(87.f,0.f,0.f),Step(.38f,.94f));
-        const FVector Hip(-93-6*Roll-3*Settle,-70-51*Sit-11*Roll-23*Settle,
-            99-32*Sit+1.5*Roll-1.2*Settle);
+        // Cross the raised bedding at the edge, then settle into the gap
+        // between the rolled sheet and the folded watch sweater.
+        const float Transfer=Bell((T-.56f)/.29f);
+        const FVector Hip(-93-6*Roll-1.5*Settle,-70-51*Sit-11*Roll-21*Settle,
+            99-32*Sit+3.5*Roll+3.3*Settle+10*Settle*(1.-Settle)+1.1*Transfer);
         const int Pelvis=Joints.Pelvis;
         Solved=Bind;
         Solved[Pelvis]=FTransform(Pelvic*Bind[Pelvis].GetRotation(),Hip);
@@ -80,7 +83,7 @@ namespace
         };
         PoseBone(Joints.Spine,Back);
         PoseBone(Joints.Chest,Back*Turn(1.2f*Breathe-5.f*Dip));
-        PoseBone(Joints.Neck,Back*Turn(-9.f*Roll));
+        PoseBone(Joints.Neck,Back*Turn(-9.f*Roll+28.f*Settle));
         PoseBone(Joints.Head,Back*Turn(-7.f*Sit-8.f*Roll+3.f*Settle,-13.f*Roll-8.f*Settle));
         for(int I=0;I<2;++I)
         {
@@ -97,16 +100,22 @@ namespace
             const float Land=FMath::SmoothStep(.75f,.912f,Lift);
             const auto Boot=FMath::Lerp(FMath::Lerp(FVector(-93-14*Side,-64+5*Sit,7),
                 FVector(-54-12*Side,-72,83),Raise),FVector(-34,-155+Side*12,86),Cross)+
-                FVector(25+Side*2,0,-9)*Land;
+                FVector(25+Side*2,0,-5.5)*Land;
             const auto Pole=FMath::Lerp(FVector(-Side*.12,1.,.2),FVector(.12,Side*.23,1.),Raise);
             Pair(Thigh,Shin,Shoe,Boot,Pole,FQuat::Slerp(Turn(0,90+Side*6),Turn(67,Side*18,-Side*7),Raise));
             const auto HandStand=FVector(-93-27*Side,-60,78);
-            const auto AtEdge=L?FVector(-59,-85,83):FVector(-137,-123,68);
-            const auto Down=L?FVector(-101,-163,82.5+.7*Breathe):FVector(-88,-121,66);
-            const auto Palm=FMath::Lerp(FMath::Lerp(HandStand,AtEdge,Sit),Down,Step(L?.33f:.63f,.96f));
-            const auto SidePole=FMath::Lerp(FVector(-Side*.58,-.94,-.33),FVector(-.33,Side*.54,-.46),Roll);
-            const auto Wrist=FQuat::Slerp(Turn(9,90),Turn(L?55:70,L?66:-3,L?-55:72),Sit);
-            Pair(Arm,Elbow,Hand,Palm,SidePole,FQuat::Slerp(Wrist,Turn(L?68:74,L?75:3,L?-74:63),Settle));
+            // Brace the right palm on the turned-back sheet before rolling,
+            // then lift it off the fabric to transfer weight to the elbow.
+            const auto AtEdge=L?FVector(-59,-85,83):FVector(-130,-129,63.1);
+            const auto Down=L?FVector(-101,-163,88.6+.7*Breathe):FVector(-100,-123.4,62.1);
+            const float Reach=Step(L?.33f:.63f,.96f);
+            const auto Palm=FMath::Lerp(FMath::Lerp(HandStand,AtEdge,Sit),Down,Reach)+
+                FVector(0,0,(L?12.:6.)*4*Reach*(1-Reach));
+            const auto SidePole=L?FMath::Lerp(FVector(.58,-.94,-.33),FVector(-.33,-.54,-.46),Roll):
+                FMath::Lerp(FVector(-.65,.6,-.25),FVector(-.12,1.,-.28),Step(.27f,.65f));
+            const auto Brace=Turn(6,5,-83)*Turn(86,4);
+            const auto Wrist=FQuat::Slerp(Turn(9,90),L?Turn(55,66,-55):Brace,Sit);
+            Pair(Arm,Elbow,Hand,Palm,SidePole,FQuat::Slerp(Wrist,L?Turn(68,75,-74):Turn(2,16,-82)*Turn(86,4),Settle));
         }
         // Carry optional hair, kit and twist bones from the corrected parents.
         for(int I=0;I<Ref.GetNum();++I)
@@ -1367,6 +1376,14 @@ void FRidgePose::GloveWeights(FRidgeGripWeights& Both)const
     };
     Shape(LeftHand,false);
     Shape(RightHand,true);
+    if(Recline>=0.f)
+    {
+        // Separate the planted palm from the ordinary idle finger curl. The
+        // other hand remains loose against the abdomen while the body rolls.
+        const float Open=FMath::SmoothStep(.07f,.29f,Recline);
+        for(float& W:Both.Hand[1])W*=1.f-Open;
+        Both.Hand[1][FRidgeGripWeights::Grip]+=.032f*Open;
+    }
 }
 
 void FRidgePose::PoseFace(USkeletalMeshComponent* Body)const
