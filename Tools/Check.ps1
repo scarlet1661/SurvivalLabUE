@@ -39,6 +39,7 @@ param(
     [switch]$StepView,
     [switch]$TurnView,
     [switch]$HandMotion,
+    [switch]$StationView,
     [switch]$KneeFire,
     [switch]$LedgePoint,
     [switch]$SingleArm,
@@ -100,6 +101,7 @@ if($ImpactView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $CycleV
 if($ActionClip -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip)){throw 'ActionClip requires a rendered Ammo pass and its own named proof group'}
 if($MotionClip -and (($Case -notin 'Visor','Ammo' -and !$HitView -and !$BerthView -and !$RampView) -or $NoFrames -or !$ProofGroup)){throw 'MotionClip requires Visor, Ammo, RampView, BerthView or HitView with rendering in a named proof group'}
 if($KitBasin -and $Case -notin 'Kit','Fallen','Repair','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Service','ServiceRead','Visor','VisorRead','CallSigns'){throw '-KitBasin requires Kit, Motion, Service, Visor or CallSigns'}
+if($StationView -and ($Case -ne 'LineContest' -or !$Suffix -or !$ProofGroup -or $NoFrames -or $FixedRate -ne 30)){throw 'StationView needs a rendered LineContest with a suffix, group and 30 Hz reference clock'}
 if($Circuit -and $Case -ne 'LineWalk'){throw '-Circuit requires the LineWalk route'}
 if($Mix -and $Case -notin 'Cabin','CabinRead','LineWalk','Call','Answer','CallWalk','CallEast'){throw '-Mix requires a relay or watch route'}
 if($Fit -and ($Game -or $Case -ne 'Movement')){throw '-Fit needs the editor Movement check'}
@@ -453,6 +455,7 @@ try {
             if($Case -eq 'LineContest'){
                 if(!$Suffix){throw 'Use a fresh test suffix'}
                 $paramsList+=@('-RidgeLineContest')
+                if($StationView){$paramsList+='-RidgeStationView'}
             }
             if($lineCase){
                 if(!$Suffix){throw 'Supply a fresh relay test suffix for isolation'}

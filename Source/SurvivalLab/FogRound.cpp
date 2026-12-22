@@ -9,6 +9,29 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/StaticMeshComponent.h"
 
+void FFogRound::StationNews(const FString& Text,bool Mail)
+{
+    News(Text);
+    bRadioMail=Mail;
+    RadioLog=Events[0];
+    // Only the latest receipt survives a blackout. Keep the actual event
+    // time in the text and start the short HUD notice on reception.
+    RadioAt=Elapsed+(Fog::Quiet(*this)?Fog::WeatherChange(*this):0.f);
+}
+
+bool FFogRound::HeardStation()const
+{
+    return !RadioLog.IsEmpty()&&Elapsed>=RadioAt&&!Fog::Quiet(*this);
+}
+
+void FFogRound::CarrierLeft(int32 Id)
+{
+    Line.bGone=true;
+    Line.bCheckIn=false;
+    Line.Charge=0;
+    StationNews(NameOf(Id)+(Line.bVerified?TEXT("   中转箱已交付"):TEXT("   带箱撤离，未核验")));
+}
+
 void AFogRun::TickRound(float Dt)
 {
     auto& S=R();
@@ -260,11 +283,19 @@ void AFogRun::Resolve(FFogRunner& Who,EFogOutcome Status)
     {
         if(Who.bMail)
         {
-            Who.bMail=false;S.Line.bGone=true;S.Line.bCheckIn=false;S.Line.Charge=0;
-            S.News(TEXT("对手带走了中转箱")); Notify(0,TEXT("对手先一步送达    /    仍可带货撤离"));
+            Who.bMail=false;
+            S.CarrierLeft(Who.Id);
             if(S.Focus==7)Track(S.Contract>=0?6:HasLoad(Player())?1:0);
         }
-        ++S.Escaped;S.News(S.NameOf(Who.Id)+TEXT(" 已撤离。"));}
+        else
+        {
+            const int Wanted=RestockKind(Who);
+            if(Wanted>=0&&Who.Count(Wanted)>0)
+                S.StationNews(S.NameOf(Who.Id)+(TimeLeft()>55.f?TEXT("   补齐物资，提前撤离"):TEXT("   补齐物资，已撤离")));
+            else S.News(S.NameOf(Who.Id)+TEXT(" 已撤离。"));
+        }
+        ++S.Escaped;
+    }
     else
     {
         if(Local&&Local->DebugField())S.News(S.NameOf(Who.Id)+TEXT(" 已倒下。"));

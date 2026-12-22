@@ -50,7 +50,8 @@ namespace Fog
     FString LineHint(const FFogRound& S,const FFogRunner& W)
     {
         const auto& L=S.Line;
-        if(L.bGone)return TEXT("对手已带走中转箱");
+        if(!W.bMail&&Quiet(S))return TEXT("浓雾静默");
+        if(L.bGone)return L.bVerified?TEXT("对手已交付中转箱"):TEXT("对手带箱撤离，未核验");
         if(W.bMail)
         {
             if(L.bVerified)return TEXT("已核验，带箱撤离");
@@ -66,6 +67,7 @@ namespace Fog
     FString LineDetail(const FFogRound& S,const FFogRunner& W)
     {
         const auto& L=S.Line;
+        if(!W.bMail&&Quiet(S))return TEXT("广播恢复后查看中转记录");
         if(L.bGone)return TEXT("改走委托或带货撤离");
         if(W.bMail)
         {
@@ -136,16 +138,16 @@ bool AFogRun::TakeMail(FFogRunner& W,int32 Id)
     W.NextPlan=0;
     L.ReviewAt=S.Elapsed;L.OperatorId=-1;
     UE_LOG(LogTemp,Display,TEXT("FOG_PARCEL owner=%d at=%.2f node=%d deadline=%.1f"),W.Id,S.Elapsed,Id,L.Deadline);
-    S.News(S.NameOf(W.Id)+TEXT(" 接走了中转箱"));
     if(W.Id==0)
     {
+        S.News(S.NameOf(W.Id)+TEXT(" 接走了中转箱"));
         Track(7);
         FieldCue(TEXT("accept"),.44f);
         Notify(0,TEXT("中转箱已装好，每 12 秒公开一次位置。"));
     }
     else
     {
-        Notify(0,S.NameOf(W.Id)+TEXT(" 拿到中转箱    /    8  追踪广播"));
+        S.StationNews(S.NameOf(W.Id)+TEXT("   接走中转箱"),true);
         NextHint=0;
     }
     return true;
@@ -227,7 +229,8 @@ void AFogRun::TickLine(float Dt)
             if(L.Charge>=4.f)
             {
                 L.bVerified=true;L.bCheckIn=false;L.Charge=4.f;
-                S.News(S.NameOf(Id)+TEXT(" 完成核验"));
+                if(Id)S.StationNews(S.NameOf(Id)+TEXT("   中转箱核验通过"));
+                else S.News(S.NameOf(Id)+TEXT(" 完成核验"));
                 W.NextPlan=0; NextHint=0;
                 if(!Id)
                 {

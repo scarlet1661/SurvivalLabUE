@@ -582,6 +582,13 @@ struct FFogRound
     FFogLedger Pending;
     FRandomStream Random;
     void News(const FString& Text);
+    // A time-stamped station receipt, never a reference to a live runner.
+    FString RadioLog;
+    float RadioAt=-100.f;
+    bool bRadioMail=false;
+    void StationNews(const FString& Text,bool Mail=false);
+    bool HeardStation()const;
+    void CarrierLeft(int32 Id);
     FFogCache* Cache(int32 Id);
     const FFogCache* Cache(int32 Id)const;
     int32 Active()const;

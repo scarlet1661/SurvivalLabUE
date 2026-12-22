@@ -184,8 +184,10 @@ FString AFogRun::Prompt()const
     const int Tow=FindGrip(GripAt,GripBone);
     if(Tow>=0)
     {
-        if(Tow==Id)return GripBone.IsNone()?TEXT("F   搜索    /    按住 V 拖动箱子"):TEXT("F   搜身    /    按住 V 拖动行动员");
-        return TEXT("按住 V 拖动");
+        if(Tow!=Id)return TEXT("按住 V 拖动");
+        if(!GripBone.IsNone())return TEXT("F   搜身    /    按住 V 拖动行动员");
+        const auto* Bin=R().Cache(Id);
+        if(!Bin||!Bin->bSearched||Bin->ClaimedBy>=0)return TEXT("F   搜索    /    按住 V 拖动箱子");
     }
     if(Id<0)return WatchPrompt();
     if(auto* Case=R().Cache(Id))
@@ -200,6 +202,15 @@ FString AFogRun::Prompt()const
         const auto Place=Case->FallenId>=0?FString(TEXT("行动员遗留装备")):ParcelHere?FString(TEXT("中转箱")):
             Case->RoomSlot>=0?FString(FogRoom::Source(Case->RoomSlot)):
             Case->bSupply?FString(TEXT("到站补给")):Id>=Fog::FirstDrop?FString(TEXT("地面物资")):Fog::Site(Id);
+        // Near already enforces reach and line of sight. Never infer a
+        // sealed case's contents or identify the person who searched it.
+        if(Case->bSearched&&Case->FallenId<0&&Case->RoomSlot<0&&(Id<Fog::FirstDrop||Case->bSupply))
+        {
+            const int Types=Case->Picks().Num()+int(ParcelHere);
+            const FString Status=Types?FString::Printf(TEXT("剩 %d 种"),Types):TEXT("已取空");
+            if(Tow==Id)return TEXT("F   查看   /   ")+Status+TEXT("      按住 V 拖动箱子");
+            return TEXT("F   查看   /   ")+Place+TEXT("   ·   ")+Status;
+        }
         return (Case->bSearched?TEXT("F    查看    /    "):TEXT("F    搜索    /    "))+Place;
     }
     if(Ch.bMail&&!R().Line.bVerified&&Id==Fog::NextDesk(R(),Ch))

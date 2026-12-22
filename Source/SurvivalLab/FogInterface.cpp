@@ -388,6 +388,17 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         Glyph(Icon::Radio,Start+18,135,21,Brass);
         Type(FString(TEXT("个人机   /   "))+FogWatch::Forecast(S),Start+51,146,290,18,Ivory,Heavy);
     }
+    else if(!Debug&&!FocusedView&&Me.Exit<0&&S.HeardStation()&&S.Elapsed-S.RadioAt<5.f)
+    {
+        const float Age=S.Elapsed-S.RadioAt;
+        const float Alpha=FMath::SmoothStep(0.f,.16f,Age)*(1.f-FMath::SmoothStep(4.5f,5.f,Age));
+        const bool Trackable=S.bRadioMail&&!Me.bMail&&S.Line.LastPing>=0.f&&S.Elapsed-S.Line.LastPing<12.f;
+        const float Span=Trackable?411.f:335.f;
+        Wash(Edge,92,Span,37,Opacity(Carbon,.88f*Alpha),Opacity(Carbon,.63f*Alpha));
+        Glyph(Icon::Radio,Edge+10,101,19,Opacity(Brass,Alpha));
+        Type(S.RadioLog,Edge+38,110,287,16,Opacity(Ivory,Alpha));
+        if(Trackable)Type(TEXT("8  追踪"),Edge+332,110,68,15,Opacity(Warm,Alpha),Heavy,1);
+    }
     const float B=CentreBottom;
     const FString Prompt=Run->Prompt();
     if(Me.Exit>=0)

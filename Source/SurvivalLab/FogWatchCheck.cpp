@@ -37,6 +37,7 @@ void ARidgeController::LineContestBench()
     auto* Run=Fog();
     if(!Run||!Run->bReady)return;
     auto& S=Run->R();auto& L=S.Line;auto& W=Run->Player();
+    const bool Observe=FParse::Param(FCommandLine::Get(),TEXT("RidgeStationView"));
     auto Toward=[&](FVector EyeTarget,float Add=0.f)
     {
         auto Look=(EyeTarget-Ch->GetActorLocation()).Rotation();
@@ -51,6 +52,17 @@ void ARidgeController::LineContestBench()
             Run->Waybill&&Run->Waybill->GetAttachParent()==Run->Node(1)->Frame,
             TEXT("initial gate state and courier saddle match the contract")))return;
         SamplePatches=S.Visitor;
+        if(Observe)
+        {
+            const auto* Bin=S.Cache(10);
+            if(!Check(!DebugField()&&S.Seed==44131&&Bin&&!Bin->bSearched&&Bin->Contents.Contains(0)&&
+                Run->RestockKind(S.Runners[1])==0&&!S.HeardStation(),TEXT("public HUD and sealed restock case before arrival")))return;
+            KitMin=Bin->Contents.Num();Subtest=0;
+            FFogRound Early;
+            Early.Elapsed=18;Early.Line.bVerified=false;Early.CarrierLeft(3);
+            if(!Check(Early.HeardStation()&&Early.RadioLog.Contains(TEXT("未核验"))&&!Early.RadioLog.Contains(TEXT("已交付"))&&
+                Fog::LineHint(Early,W).Contains(TEXT("未核验")),TEXT("unverified parcel departure never advertised as a delivery")))return;
+        }
         // Observe from the entry after equipping the scanner. Competitors still
         // use their normal spawn, route, inventory, contact and escape rules.
         Ch->SetActorEnableCollision(false);Ch->SetActorHiddenInGame(true);
@@ -66,6 +78,67 @@ void ARidgeController::LineContestBench()
         }
         if(S.Elapsed>2.36f&&V->Phase==1){V->Phase=2;Shot(TEXT("zone-00-flyover"));Toward(Run->Spot(1));}
         const int Id=S.MailCarrier();
+        if(Observe)
+        {
+            // Observe the unmodified reference roster, from outside their perception.
+            const auto& Buyer=S.Runners[1];
+            if(Subtest==0&&Buyer.Count(0)&&Buyer.Target>=Fog::West&&Buyer.Target<=Fog::Air)
+            {
+                const auto* C=S.Cache(10);
+                auto* P=Run->Node(10);
+                if(!Check(Buyer.IsActive()&&Buyer.Visited.Contains(10)&&C&&C->bSearched&&C->Contents.Num()==KitMin-1&&
+                    !C->Contents.IsEmpty()&&P&&P->LidOpen>.98f&&P->Lid->IsVisible()&&P->Tray&&
+                    P->Inserts.ContainsByPredicate([](const auto& Item){return Item&&Item->IsVisible();})&&
+                    !S.HeardStation()&&!Run->Prompt().Contains(TEXT("剩 ")),TEXT("physical lid, one pickup and leftovers, no remote stock or advance call")))return;
+                UE_LOG(LogTemp,Display,TEXT("CASE_TRACE case=10 before=%d remain=%d gate=%d at=%.2f"),
+                    int(KitMin),C->Contents.Num(),Buyer.Target,S.Elapsed);
+                Subtest=1;
+            }
+            if(Subtest==1&&Buyer.Outcome==EFogOutcome::Evacuated&&S.Elapsed>S.RadioAt+.35f)
+            {
+                if(!Check(S.HeardStation()&&S.RadioLog.Contains(S.NameOf(1))&&S.RadioLog.Contains(TEXT("补齐物资，提前撤离"))&&
+                    !S.RadioLog.Contains(Fog::Site(10))&&!S.RadioLog.Contains(TEXT("纤维")),TEXT("station announces restock only on extraction, no private list or coordinates")))return;
+                UE_LOG(LogTemp,Display,TEXT("RADIO_TRACE %s"),*S.RadioLog);
+                Shot(TEXT("station-1-stock"));Subtest=2;
+            }
+            if(Subtest==2&&Id>0&&S.Elapsed>S.RadioAt+.36f&&S.Runners[Id].Target==Fog::NextDesk(S,S.Runners[Id]))
+            {
+                if(!Check(S.HeardStation()&&S.RadioLog.Contains(S.NameOf(Id))&&S.bRadioMail&&
+                    !L.bVerified&&Run->LineTarget(W)==Fog::Broadcast,TEXT("courier heads to desk, observer has last broadcast only")))return;
+                UE_LOG(LogTemp,Display,TEXT("CARRIER_TRACE desk=%d at=%.2f %s"),S.Runners[Id].Target,S.Elapsed,*S.RadioLog);
+                KitOrigin=L.Echo;ClockProbe=L.LastPing;Shot(TEXT("station-2-parcel"));Subtest=3;
+            }
+            if(Subtest==3&&Id>0&&S.Elapsed-ClockProbe>1.4f)
+            {
+                if(!Check(L.LastPing==ClockProbe&&L.Echo.Equals(KitOrigin)&&Run->Spot(Fog::Broadcast).Equals(KitOrigin)&&
+                    FVector::Dist2D(KitOrigin,S.Runners[Id].Body->FootPoint())>90.,TEXT("sample stays fixed as carrier moves")))return;
+                Subtest=4;
+            }
+            if(Subtest==4&&L.bVerified&&S.Elapsed>S.RadioAt+.3f&&!L.bGone&&S.HeardStation())
+            {
+                if(!Check(S.RadioLog.Contains(TEXT("核验通过")),TEXT("verification precedes delivery")))return;
+                Shot(TEXT("station-3-seal"));Subtest=5;
+            }
+            if((Subtest==4||Subtest==5)&&L.bGone&&Fog::Quiet(S))
+            {
+                if(!Check(L.bVerified&&!S.HeardStation()&&S.RadioAt>S.Elapsed&&
+                    Fog::LineHint(S,W)==TEXT("浓雾静默")&&!Fog::LineDetail(S,W).Contains(TEXT("撤离")),
+                    TEXT("radio and district notes stay quiet until weather clears")))return;
+                UE_LOG(LogTemp,Display,TEXT("RADIO_TRACE silent=%.2f receive=%.2f"),S.Elapsed,S.RadioAt);
+                Subtest=6;
+            }
+            if(Subtest==6&&S.Elapsed>S.RadioAt+.45f)
+            {
+                if(!Check(S.HeardStation()&&S.RadioLog.Contains(TEXT("已交付"))&&!S.bRadioMail,
+                    TEXT("latest verified delivery reappears after blackout, no live tracking")))return;
+                UE_LOG(LogTemp,Display,TEXT("RADIO_TRACE %s"),*S.RadioLog);
+                Shot(TEXT("station-4-received"));Subtest=7;
+            }
+            if(S.Elapsed>=67.5f&&Subtest!=7)
+            {
+                Require(false,FString::Printf(TEXT("missing observed stage=%d notice=%s"),Subtest,*S.RadioLog));EndBench();return;
+            }
+        }
         if(!bObserved&&(Id>0||L.bGone||L.CacheId>=Fog::FirstDrop))
         {
             bObserved=true;
@@ -167,7 +240,61 @@ void ARidgeController::LineContestBench()
         UE_LOG(LogTemp,Display,TEXT("FOG_DELIVERY wave=%d entrants=%d,%d,%d active=%d returned=%d"),
             Wave,Flights[1],Flights[2],Flights[3],S.Active(),S.Escaped);
         V->Phase=5;
-        if(Wave==3)EndBench();
+        if(Wave==3)
+        {
+            if(!Observe){EndBench();return;}
+            SetViewTarget(Ch);
+            BenchTaps.Add(EKeys::M);Advance();return;
+        }
+    }
+    if(Stage==7&&Elapsed>.32f)
+    {
+        if(!Check(Page==EFogPage::District&&S.HeardStation()&&S.Elapsed-S.RadioAt>5.f,TEXT("last public receipt available on standard district map")))return;
+        Shot(TEXT("station-5-map"));BenchTaps.Add(EKeys::M);Advance();return;
+    }
+    if(Stage==8&&Elapsed>.24f)
+    {
+        if(!Check(Page==EFogPage::Field,TEXT("map returns to observer")))return;
+        const auto Here=Run->Spot(10);
+        const auto Face=Run->Node(10)->GetActorForwardVector();
+        Ch->SetActorLocation(Here-Face*140.+FVector(0,0,92),false,nullptr,ETeleportType::TeleportPhysics);
+        SetControlRotation(FRotator(-35,Face.Rotation().Yaw,0));
+        Advance();return;
+    }
+    if(Stage==9&&Elapsed>.55f)
+    {
+        const auto* C=S.Cache(10);
+        UE_LOG(LogTemp,Display,TEXT("CASE_TRACE near=%d prompt=%s"),Run->Near(W),*Run->Prompt());
+        if(!Check(Run->Near(W)==10&&C&&C->bSearched&&C->Picks().Num()&&
+            Run->Prompt().Contains(FString::Printf(TEXT("剩 %d 种"),C->Picks().Num())),
+            TEXT("walking up to opened case reveals only current distinct types")))return;
+        Shot(TEXT("station-6-open"));BenchTaps.Add(EKeys::F);Advance();return;
+    }
+    if(Stage==10&&Elapsed>.4f)
+    {
+        if(!Check(Page==EFogPage::Transfer&&SearchId==10&&W.Activity==EFogActivity::None&&
+            S.Cache(10)->StockCount(0)==0,TEXT("F reopens this same shared inventory with the collected part missing")))return;
+        Shot(TEXT("station-7-shelf"));BenchTaps.Add(EKeys::G);Advance();return;
+    }
+    if(Stage==11&&Elapsed>.35f)
+    {
+        if(!Check(Page==EFogPage::Field,TEXT("close local observation")))return;
+        // Counterfactual after the real round. Substitute a visited empty
+        // shelf for this scope only. No actor, cargo or ledger is replaced.
+        auto* C=S.Cache(10);
+        FFogCache Empty;
+        Empty.Position=C->Position;Empty.Serial=10;Empty.bSearched=true;Empty.Opening=1;
+        TGuardValue<FFogCache> Back(*C,Empty);
+        FFogRunner Shopper=W;Shopper.Id=1;Shopper.Visited.Reset();Shopper.Decision=1;
+        if(!Check(Run->Near(Shopper)==10&&Run->Prompt().Contains(TEXT("已取空"))&&Shopper.Count(0)==0,
+            TEXT("empty shelf obvious nearby without a remote manifest")))return;
+        const int Before=Run->RestockBid(Shopper,90);
+        Run->GatherAtCase(Shopper,10);
+        const int After=Run->RestockBid(Shopper,90);
+        UE_LOG(LogTemp,Display,TEXT("CASE_TRACE before=%d next=%d visited=%d count=%d"),Before,After,Shopper.Visited.Contains(10),Shopper.Count(0));
+        if(!Check(Before==10&&After>=0&&After!=10&&After<Fog::Relay&&Shopper.Visited.Contains(10)&&Shopper.Count(0)==0,
+            TEXT("prior stock unknown, visit reveals empty tray and redirects buyer with no forged cargo")))return;
+        EndBench();return;
     }
 }
 #endif

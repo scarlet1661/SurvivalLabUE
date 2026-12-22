@@ -83,19 +83,24 @@ void ARidgeHUD::DistrictMap(ARidgeController* PC,AFogRun* Run)
     if(Mark)Buttons.Add({{A,Y+342},{421,51},EKeys::F8,D.Node});
     Type(TEXT("撤离口"),A,Y+410,145,20,Ivory,Heavy);
     Type(TEXT("选择一行可直接标记"),A+154,Y+411,267,14,Ash,Body,1);
+    const float GateHeight=32.f;
     for(int I=0;I<5;++I)
     {
         const int Gate=I+Fog::West;
-        const float T=Y+432+I*37;
-        const bool Open=Run->Open(Gate,W),Hover=Over(A,T,421,36);
+        const float T=Y+432+I*GateHeight;
+        const bool Open=Run->Open(Gate,W),Hover=Over(A,T,421,GateHeight-1);
         const auto Color=Open?Moss:Ash;
-        Panel(A,T,421,36,Hover?TabFill:Target==Gate?SelectedInk:Shade);
+        Panel(A,T,421,GateHeight-1,Hover?TabFill:Target==Gate?SelectedInk:Shade);
         Type(FString::Printf(TEXT("0%d"),I+1),A+9,T+18,23,18,Target==Gate?Brass:Color,Dial);
         Glyph(Open?Icon::Gate:Icon::BoxLock,A+38,T+8,20,Color);
         Type(Fog::Site(Gate),A+66,T+18,144,16,Target==Gate?Warm:Ivory,Heavy);
         Type(Run->GateNote(Gate,W),A+211,T+18,197,15,Color,Body,1);
-        Buttons.Add({{A,T},{421,36},EKeys::F8,Gate});
+        Buttons.Add({{A,T},{421,GateHeight-1},EKeys::F8,Gate});
     }
+    Glyph(Icon::Radio,A+7,Y+603,19,Steel);
+    Type(TEXT("广播"),A+34,Y+613,46,15,Steel,Heavy);
+    Type(S.HeardStation()?S.RadioLog:Fog::Quiet(S)?TEXT("浓雾静默"):TEXT("暂无消息"),
+        A+82,Y+613,329,16,S.HeardStation()?Paper:Ash,Body,1);
     Plate(A,Y+635,421,69,SelectedInk);
     Glyph(Icon::Route,A+10,Y+646,21,Brass);
     Type(FString(Fog::LineJob(S.Line.Leg).Title)+TEXT("   /   ")+Fog::LineHint(S,W),A+39,Y+657,370,16,Warm,Heavy);
