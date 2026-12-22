@@ -10,6 +10,7 @@
 #include "PhysicsEngine/PhysicsAsset.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/SceneCaptureComponent2D.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/PoseableMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -56,6 +57,11 @@ void ARidgeController::FallenBench()
         auto* Crate=Run->Node(0);
         auto* Wear=S.Cache(Trip->Expected);
         auto* Fallen=Run->Node(Trip->Expected);
+        if(!S.MapId&&Fallen&&Fallen->Rest&&Elapsed<.98f)
+        {
+            SetControlRotation((Fallen->Rest->GetSocketLocation(TEXT("Pelvis"))-Ch->FieldEye()).Rotation());
+            return;
+        }
         if(!Check(!S.bAway&&Supply&&Crate&&Supply->bRelocated&&Crate->CaseWall.IsValid()&&
             Supply->Position.Equals(Trip->Sample,.2)&&Crate->GetActorLocation().Equals(Supply->Position,.3)&&
             Crate->CaseWall->GetActorLocation().Equals(Trip->Sample+FVector(0,0,33),.4)&&
@@ -65,6 +71,13 @@ void ARidgeController::FallenBench()
             FVector::Dist2D(Fallen->Rest->GetSocketLocation(TEXT("Pelvis")),Wear->Position)<3.&&
             Wear->Rating.Pouches.Num()==2&&Wear->ClaimedBy<0&&Run->Near(W)==Trip->Expected,
             TEXT("F6 returns to the same moved body, not the old death spot")))return;
+        if(!S.MapId)
+        {
+            const auto Hip=Fallen->Rest->GetSocketLocation(TEXT("Pelvis"));
+            FVector Grab;FName GrabBone;
+            if(!Check(Hip.Y>525&&Run->FindGrip(Grab,GrabBone)==Trip->Expected&&Grab.Equals(Hip,.5)&&GrabBone==TEXT("Pelvis"),
+                FString::Printf(TEXT("reloaded grip follows paving pose at %s"),*Hip.ToString())))return;
+        }
         if(!Check(Run->Weathering&&Run->Weathering->IsVisible()&&!Run->Weathering->IsCollisionEnabled()&&
             Run->Weathering->GetStaticMesh()->GetFName()==(S.MapId?TEXT("SM_WearBasin"):TEXT("SM_WearNorth")),
             TEXT("correct non-blocking site details in the restored world")))return;
@@ -915,6 +928,118 @@ void ARidgeController::FallenBench()
         }
         if(Stage==852)
         {
+            if(!Check(H->GroundLens&&H->FallenLens&&H->CapturedBody.Get()==P->Rest.Get(),
+                TEXT("before second haul the search views show the current body")))return;
+            if(!Check(H->GroundLens->ShowOnlyComponents.ContainsByPredicate([&](const auto& Ref){return Ref.Get()==Run->Weathering.Get();}),
+                TEXT("initial search includes the correct area's nonblocking ground detail")))return;
+            KitOrigin=H->GroundLens->GetComponentLocation();
+            ProbeOrigin=C->Position;
+            TakeFrame(TEXT("haul-road-before"));
+            Advance(860);return;
+        }
+        if(Stage==860)
+        {
+            Tap(EKeys::G);
+            if(S.MapId){Advance(781);return;}
+            // North apron in transfer.py. The asphalt reaches |Y|=400, then
+            // lighter paving. Start at the same remains and pull past the line.
+            if(!Check(FMath::Abs(C->Position.Y)<250&&P->Rest,TEXT("start the crossing on the actual road")))return;
+            const FVector StandAt(115,34,0);
+            Move(Ch,C->Position+StandAt);
+            // The viewport test sets the view directly. Orient the capsule
+            // as well, as the movement axes follow the player, not the eyes.
+            Ch->SetActorRotation((-StandAt).Rotation(),ETeleportType::TeleportPhysics);
+            SetControlRotation((-StandAt).Rotation());
+            Advance();return;
+        }
+        if(Stage==861||Stage==864)
+        {
+            if(!P->Rest){Check(false,TEXT("settled joint available before targeting"));return;}
+            const auto Hip=P->Rest->GetSocketLocation(TEXT("Pelvis"));
+            SetControlRotation((Hip-Ch->FieldEye()).Rotation());
+            if(Elapsed<.74)return;
+            if(!Check(Run->FindGrip(Grip,Joint)==Subtest&&Joint==TEXT("Pelvis")&&Grip.Equals(Hip,.5)&&
+                FVector::Dist2D(Grip,C->Position)<3.,FString::Printf(TEXT("grip on settled pelvis at %s from %s"),
+                *Hip.ToString(),*Ch->FootPoint().ToString())))return;
+            if(Stage==861){Inject(EKeys::V,true);Advance();return;}
+            if(!Check(Run->Near(W)==Subtest&&FVector::Dist2D(Ch->FootPoint(),ProbeOrigin)>400.,
+                TEXT("old site out of reach, new location owns the search and grab")))return;
+            Tap(EKeys::F);Advance();return;
+        }
+        if(Stage==862)
+        {
+            if(Elapsed<.43)return;
+            if(!Check(P->Falling&&P->bTowed&&Run->Hauling(),TEXT("second grab restarts the settled ragdoll")))return;
+            if(!Check(Ch->GetActorForwardVector().X<-.84,FString::Printf(TEXT("backpedal across the shoulder, body %.1f view %.1f"),
+                Ch->GetActorRotation().Yaw,Ch->AimHeading().Yaw)))return;
+            Inject(EKeys::S,true);
+            Advance();return;
+        }
+        if(Stage==863)
+        {
+            // Back out of the west gate before turning past its real side
+            // wall (x=-4482 at y=230). Do not relocate either end of the strap.
+            const double Turn=FMath::SmoothStep(-4440.,-4340.,Ch->FootPoint().X);
+            SetControlRotation(FRotator(-42.,FMath::Lerp(-163.5,-91.,Turn),0));
+            if(Elapsed<20&&Run->Hauling()&&C->Position.Y<553)return;
+            if(!Check(C->Position.Y>=553&&P->Falling&&P->bTowed&&Run->Hauling()&&C->ClaimedBy==0,
+                FString::Printf(TEXT("pulled from asphalt onto paving %s to %s, player %s in %.2f s"),
+                *ProbeOrigin.ToString(),*C->Position.ToString(),*Ch->FootPoint().ToString(),Elapsed)))return;
+            Inject(EKeys::S,false);Inject(EKeys::V,false);
+            TakeFrame(TEXT("haul-paving-release"));Advance(869);return;
+        }
+        if(Stage==869)
+        {
+            if(!Check(!P->bTowed&&!Run->Hauling()&&C->ClaimedBy<0,
+                FString::Printf(TEXT("release after crossing clears grip and claim (tow=%d run=%d owner=%d)"),
+                    int(P->bTowed),int(Run->Hauling()),C->ClaimedBy)))return;
+            Advance(868);return;
+        }
+        if(Stage==868)
+        {
+            if(Elapsed<1.6f||(!P->Rest&&Elapsed<7.f))return;
+            if(!Check(P->Rest&&!P->Falling&&C->Position.Y>525&&C->Position.Y<3000&&C->Rating.Pouches.Num()==2&&
+                P->GetActorLocation().Equals(C->Position,.3)&&P->WornLayers[Pack]->LeaderPoseComponent.Get()==P->Rest.Get(),
+                TEXT("resting pose, clothes and contents on the paved side")))return;
+            Advance(864);return;
+        }
+        if(Stage==865)
+        {
+            if(Elapsed<.6f)return;
+            const auto* Floor=H->GroundLens.Get();
+            const auto* Subject=H->FallenLens.Get();
+            if(!Check(Page==EFogPage::Transfer&&SearchId==Subtest&&P->Rest&&Floor&&Subject&&
+                H->CapturedBody.Get()==P->Rest.Get()&&Floor->GetComponentTransform().Equals(Subject->GetComponentTransform(),.01)&&
+                FMath::IsNearlyEqual(Floor->OrthoWidth,Subject->OrthoWidth,.01f)&&
+                FVector::Dist2D(KitOrigin,Floor->GetComponentLocation())>395.&&
+                (Floor->GetComponentLocation()+Floor->GetForwardVector()*380.-C->Position).Size2D()<90.,
+                TEXT("new body, floor and shadow use the same moved framing")))return;
+            const auto* Hit=H->BodyHits.FindByPredicate([&](const auto& Region)
+            {
+                return Region.Size.X==26&&H->SearchItems.IsValidIndex(Region.Pick)&&
+                    SlotOf(H->SearchItems[Region.Pick].Kind)==Pack;
+            });
+            if(!Check(Hit&&ContextInput(Hit->Pos+Hit->Size*.5,EKeys::LeftMouseButton),
+                TEXT("click moved backpack at the projected body pin")))return;
+            Advance();return;
+        }
+        if(Stage==866)
+        {
+            TakeFrame(TEXT("haul-paving-search"));
+            Advance();return;
+        }
+        if(Stage==867)
+        {
+            const auto* Floor=H->GroundLens.Get();
+            const auto Contains=[Floor](const UPrimitiveComponent* Part)
+            {
+                return Part&&Floor->ShowOnlyComponents.ContainsByPredicate([Part](const auto& Ref){return Ref.Get()==Part;});
+            };
+            if(!Check(Floor&&H->LitEquipmentSlot==Pack&&Contains(P->Rest.Get())&&Contains(P->WornLayers[Pack].Get()),
+                TEXT("moved pack and its owner registered in the floor capture")))return;
+            if(!Check(Contains(Run->Weathering.Get())&&P->Rest->CastShadow,
+                FString::Printf(TEXT("map wear layer %d and body shadow %d under the moved selection"),
+                    int(Contains(Run->Weathering.Get())),int(P->Rest->CastShadow))))return;
             Tap(EKeys::G);Advance(781);return;
         }
     }

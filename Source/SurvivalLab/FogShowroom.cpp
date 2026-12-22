@@ -1,6 +1,7 @@
 #include "RidgeController.h"
 #include "FogWatch.h"
 #include "FogPoint.h"
+#include "FogRun.h"
 #include "Components/PoseableMeshComponent.h"
 #include "FogBasin.h"
 #include "RidgeCharacter.h"
@@ -1190,7 +1191,15 @@ bool ARidgeHUD::FallenSubject(AFogPoint* Point,float X,float Y,float FrameW,floa
     Pins[FogStore::Rig]=Pin(Offset(TEXT("Chest"),{13,8,-12}));
     Pins[FogStore::Pack]=Pin(Offset(TEXT("Pack"),{-10,0,-7}));
     Pins[FogStore::Primary]=Pin(Item?Item->Bounds.Origin:Joint(TEXT("Hand_R")));
+    // Chips, stains and scuffs live on the run, outside the static level
+    // actor list. Only show the surface layer belonging to this match.
+    const auto* PC=Cast<ARidgeController>(PlayerOwner);
+    auto* Run=PC?PC->Fog():nullptr;
+    auto* Wear=Run?Run->Weathering.Get():nullptr;
+    if(Wear&&(!Wear->IsVisible()||!Wear->GetStaticMesh()))Wear=nullptr;
     uint32 Outfit=PointerHash(Item?Item->GetStaticMesh():nullptr);
+    Outfit=HashCombine(Outfit,PointerHash(Wear));
+    Outfit=HashCombine(Outfit,GetTypeHash(Span));
     for(auto& Layer:Point->WornLayers)Outfit=HashCombine(Outfit,PointerHash(Layer?Layer->GetSkeletalMeshAsset():nullptr));
     Outfit=HashCombine(Outfit,GetTypeHash(Center));
     Outfit=HashCombine(Outfit,GetTypeHash(Right));
@@ -1221,10 +1230,13 @@ bool ARidgeHUD::FallenSubject(AFogPoint* Point,float X,float Y,float FrameW,floa
             if(Name.StartsWith(TEXT("SM_"))&&Name!=TEXT("SM_AlpineSky")&&Name!=TEXT("SM_Forest"))
                 GroundLens->ShowOnlyComponent(Component);
         }
-        // Include the actual contacted surface on props and raised platforms.
+        if(Wear&&Wear->Bounds.GetBox().Intersect(Area))GroundLens->ShowOnlyComponent(Wear);
+        // Match the fall solver's object query. A passing pawn or the live
+        // player's capsule must not replace the support under the pelvis.
         FHitResult Hit;
         FCollisionQueryParams Query(SCENE_QUERY_STAT(FallenFloor),false,Point);
-        if(GetWorld()->LineTraceSingleByChannel(Hit,Origin+FVector(0,0,12),Origin-FVector(0,0,110),ECC_WorldStatic,Query))
+        if(GetWorld()->LineTraceSingleByObjectType(Hit,Origin+FVector(0,0,7),Origin-FVector(0,0,253),
+            FCollisionObjectQueryParams(ECC_WorldStatic),Query))
             if(auto* Surface=Cast<UStaticMeshComponent>(Hit.GetComponent()))
                 GroundLens->ShowOnlyComponent(Surface);
         constexpr double Distance=380.,Front=78.,Back=120.;
