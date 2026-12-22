@@ -54,13 +54,26 @@ void ARidgeHUD::SetupArtwork()
         Family.Fonts.Num(),Symbols!=nullptr,int(RidgePlan!=nullptr)+int(BasinPlan!=nullptr));
 }
 
+static FSlateFontInfo DispatchFace(UFont* Font,float Scale,float Size,EFogFace Face)
+{
+    static const FName Styles[]={TEXT("Text"),TEXT("Heavy"),TEXT("Numeric"),TEXT("Watch")};
+    const float Points=FMath::Max(6.f,Scale*Size*(Face==EFogFace::Number?.808f:Face==EFogFace::Watch?.826f:.692f));
+    return FSlateFontInfo(Font?Font:GEngine->GetLargeFont(),Points,
+        Font?Styles[static_cast<int>(Face)]:FName(TEXT("Regular")));
+}
+
+double ARidgeHUD::TypeWidth(const FString& Text,float Size,EFogFace Face)const
+{
+    if(Text.IsEmpty())return 0.;
+    const auto Info=DispatchFace(DispatchFont.Get(),Scale,Size,Face);
+    FDispatchLine Line(FVector2D::ZeroVector,FStringView(Text),Info,FLinearColor::White);
+    return Line.GetTextSize(1.f).X/Scale;
+}
+
 void ARidgeHUD::Type(const FString& Text,float X,float MidY,float W,float Size,FLinearColor Tint,EFogFace Face,float Align)
 {
     if(Text.IsEmpty()||!Canvas||W<=0.f)return;
-    static const FName Styles[]={TEXT("Text"),TEXT("Heavy"),TEXT("Numeric"),TEXT("Watch")};
-    const float Points=FMath::Max(6.f,Scale*Size*(Face==EFogFace::Number?.808f:Face==EFogFace::Watch?.826f:.692f));
-    const FSlateFontInfo Info(DispatchFont?DispatchFont.Get():GEngine->GetLargeFont(),Points,
-        DispatchFont?Styles[static_cast<int>(Face)]:FName(TEXT("Regular")));
+    const auto Info=DispatchFace(DispatchFont.Get(),Scale,Size,Face);
     FDispatchLine Line(FVector2D::ZeroVector,FStringView(Text),Info,Tint);
     const FVector2D Extent=Line.GetTextSize(1.f);
     const double MaxPx=W*Scale;
@@ -263,7 +276,8 @@ void ARidgeHUD::ActionButton(float X,float Y,float W,float H,const FString& Text
     const bool Show=Hot[0]&&LabelText.RemoveFromStart(Hot);
     LabelText.TrimStartAndEndInline();
     Plate(X,Y,W,H,Hover?FLinearColor(1.f,.776f,.292f):Brass,11);
-    float A=X+18;
+    const bool Compact=W<=190.f&&H<=44.f;
+    float A=X+(Compact?12:18);
     const float C=Y+H*.5f;
     if(Show)
     {
@@ -272,8 +286,10 @@ void ARidgeHUD::ActionButton(float X,float Y,float W,float H,const FString& Text
         Type(Hot,A,C,Pad,15,Ivory,Heavy,.5f);
         A+=Pad+16;
     }
-    Type(LabelText,A,C,X+W-A-51,H>=59?25:20,Dark,Heavy);
-    Glyph(Icon::Choice,X+W-(Hover?39:45),C-13,26,Dark);
+    const float Arrow=Compact?20:26;
+    const float Edge=Compact?34:45;
+    Type(LabelText,A,C,X+W-A-Edge-6,H>=59?25:Compact?18:20,Dark,Heavy);
+    Glyph(Icon::Choice,X+W-Edge+(Hover?5:0),C-Arrow*.5f,Arrow,Dark);
     Buttons.Add({{X,Y},{W,H},Key});
 }
 

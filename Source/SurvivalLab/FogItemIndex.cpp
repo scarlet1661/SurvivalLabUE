@@ -3,6 +3,7 @@
 #include "FogRun.h"
 #include "FogCareer.h"
 #include "FogStyle.h"
+#include "FogText.h"
 #include "FogWorkshop.h"
 
 // The index describes item designs. Positions, wear and the order of actual
@@ -300,13 +301,13 @@ void ARidgeHUD::DrawIndex(ARidgeController* PC)
     Type(FString::Printf(TEXT("%d × %d"),Size.X,Size.Y),C+355,T+24,84,17,Paper,Heavy,1);
     Type(Title(K),C+3,T+301,316,28,Ivory,Heavy);
     Type(FogStore::IsBox(K)?FString::Printf(TEXT("%.3f kg / 发"),FogStore::Mass(K)):FString::Printf(TEXT("%.2f kg"),FogStore::Mass(K)),C+321,T+304,131,18,Paper,Heavy,1);
-    Type(Benefit(K),C+3,T+345,454,17,Warm,Heavy);
-    Type(How(K),C+3,T+379,454,16,Paper);
+    FogText::Note(*this,Benefit(K),C+3,T+342,454,17,Warm,Heavy);
+    FogText::Note(*this,How(K),C+3,T+383,454,16,Paper,Body);
     Panel(C,T+408,458,1,Rule);
     const auto Source=Sources(Book,K);
     Type(TEXT("获得途径"),C+3,T+437,190,16,Moss,Heavy);
     Type(Source.Key,C+3,T+474,454,17,Ivory,Heavy);
-    Type(Source.Value,C+3,T+510,454,16,Paper);
+    FogText::Note(*this,Source.Value,C+3,T+516,454,16,Paper,Body);
     Panel(A,Y+658,1253,1,Rule);
     Type(FogStore::IsBox(K)?TEXT("方向键切换分类与物品    /    滚轮浏览    /    拖动弹药旋转"):
         TEXT("方向键切换分类与物品    /    滚轮浏览    /    指向模型旋转"),A,Y+681,720,15,Ash);
@@ -322,6 +323,28 @@ bool ARidgeHUD::AuditIndex(const ARidgeController* PC)const
     using namespace FogStore;
     const auto& Ledger=PC->Voyage()->Ledger;
     TSet<int> Seen;
+    int Fields=0,TooTight=0;
+    auto Fit=[&](int K,const FString& Text,float Width,float Size,EFogFace Face)
+    {
+        if(Text.IsEmpty())return;
+        const double Natural=TypeWidth(Text,Size,Face);
+        ++Fields;
+        if(Natural>Width+.5)
+        {
+            UE_LOG(LogTemp,Display,TEXT("INDEX_TIGHT %d %.1f/%.0f %s"),K,Natural,Width,*Text);
+            ++TooTight;
+        }
+    };
+    auto FitNote=[&](int K,const FString& Text,float Width,float Size,EFogFace Face)
+    {
+        const auto Lines=FogText::Rows(*this,Text,Width,Size,Face);
+        Fit(K,Lines.Key,Width,Size,Face);Fit(K,Lines.Value,Width,Size,Face);
+        if(!Lines.Value.IsEmpty())
+        {
+            // A wrap may consume separating spaces, never a character.
+            if((Lines.Key+Lines.Value).Replace(TEXT(" "),TEXT(""))!=Text.Replace(TEXT(" "),TEXT("")))++TooTight;
+        }
+    };
     for(int I=0;I<SectionCount;++I)
     {
         if(Chapter(I)<0||List(I).IsEmpty()||List(I).Num()>10)return false;
@@ -329,12 +352,30 @@ bool ARidgeHUD::AuditIndex(const ARidgeController* PC)const
         {
             if(Section(K)!=I||Seen.Contains(K)||Title(K).IsEmpty()||Benefit(K).IsEmpty()||How(K).IsEmpty()||
                 Sources(Ledger,K).Key.IsEmpty()||!Samples.IsValidIndex(FogStore::Model(K)))return false;
+            const auto Source=Sources(Ledger,K);
+            const bool Single=List(I).Num()<=5;
+            const auto Dim=Shape(K);
+            Fit(K,Title(K),Single?428:148,19,FogStyle::Heavy);
+            Fit(K,Single?Benefit(K):FString::Printf(TEXT("%d × %d     %.2f kg"),Dim.X,Dim.Y,Mass(K)),Single?425:145,15,FogStyle::Body);
+            Fit(K,Title(K),316,28,FogStyle::Heavy);
+            Fit(K,IsBox(K)?FString::Printf(TEXT("%.3f kg / 发"),Mass(K)):FString::Printf(TEXT("%.2f kg"),Mass(K)),131,18,FogStyle::Heavy);
+            FitNote(K,Benefit(K),454,17,FogStyle::Heavy);
+            FitNote(K,How(K),454,16,FogStyle::Body);
+            Fit(K,Source.Key,454,17,FogStyle::Heavy);
+            FitNote(K,Source.Value,454,16,FogStyle::Body);
+            if(IsCare(K))
+            {
+                Fit(K,FogText::CareLabel(K),62,14,FogStyle::Heavy);
+                Fit(K,FogStore::Label(K),135,16,FogStyle::Heavy);
+                FitNote(K,Product(K).Effect,394,16,FogStyle::Heavy);
+            }
             Seen.Add(K);
         }
     }
     for(int K=0;K<Kinds;++K)
         if(!Seen.Contains(Design(K))||Section(Design(K))!=Section(K))return false;
-    return Seen.Num()==78&&List(Magazines).Num()==3&&List(Ball).Num()==Families&&
+    UE_LOG(LogTemp,Display,TEXT("INDEX_WIDTH designs=%d fields=%d tight=%d scale=%.3f"),Seen.Num(),Fields,TooTight,Scale);
+    return TooTight==0&&Seen.Num()==78&&List(Magazines).Num()==3&&List(Ball).Num()==Families&&
         Design(Supply(2,LooseMax,true))==Supply(2,1,true)&&Design(Rifle(1,7))==RifleMag&&
         Design(INDEX_NONE)==INDEX_NONE&&Design(Kinds)==INDEX_NONE;
 }

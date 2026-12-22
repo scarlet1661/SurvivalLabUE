@@ -47,7 +47,7 @@ void ARidgeHUD::Box(float X,float Y,float W,float H,const FString& Text,FKey Key
         if(Text.Split(TEXT("  "),&Hot,&Task)&&Hot.Len()<=6&&Hot.Len()>0&&Hot[0]<128&&H>=31&&W>74)
         {
             Task.TrimStartAndEndInline();
-            const float Tag=FMath::Clamp(Hot.Len()*8.f+12,23.f,W*.4f);
+            const float Tag=FMath::Clamp(float(TypeWidth(Hot,14,Heavy))+7.f,23.f,W*.4f);
             const float Pad=W<108.f?6.f:11.f;
             KeyTag(X+Pad,Y+H*.5f,Tag,Hot,Lit||Hover);
             Type(Task,X+Tag+Pad+10,Y+H*.5f,W-Tag-2*Pad-10,H<40?15:17,Hover?Ivory:Lit?Warm:Ivory,Lit?Heavy:Body,W<155?.5f:0.f);

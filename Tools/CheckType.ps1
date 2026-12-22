@@ -17,4 +17,12 @@ foreach($weight in 'Medium','Heavy'){
     $missing=@(foreach($c in $needed){if(!$map.ContainsKey([int]$c) -or !$map[[int]$c]){'U+{0:X4} ({1})' -f [int]$c,$c}})
     if($missing){throw "$name missing $($missing -join ', '). Rebuild with Tools/dispatch_type.py --source <NotoSansSC-VF.ttf>"}
 }
-"RIDGE_TEXT_OK $($needed.Count) characters x 2 weights"
+# The live ammo, vitals and currency fields use their own two dial faces.
+$numeric='0123456789:,.+-/% °CRkgBPM×−'
+foreach($name in 'BarlowCondensed-Bold.ttf','Rajdhani-SemiBold.ttf'){
+    $face=[Windows.Media.GlyphTypeface]::new([Uri](Join-Path $base "Content\FogFonts\$name"))
+    $map=$face.CharacterToGlyphMap
+    $missing=@(foreach($c in $numeric.ToCharArray()){if(!$map.ContainsKey([int]$c) -or !$map[[int]$c]){'U+{0:X4} ({1})' -f [int]$c,$c}})
+    if($missing){throw "$name missing $($missing -join ', ')"}
+}
+"RIDGE_TEXT_OK $($needed.Count) characters x 2 weights, $($numeric.Length) display characters x 2 numeric faces"

@@ -47,10 +47,10 @@ void ARidgeHUD::NavBar(ARidgeController* PC,float X,float Y,float W)
             Wash(A,Y,Step-2,69,Ghost,Seen?SelectedInk:TabFill,true);
             Panel(A,Y+66,Step-2,4,Seen?Brass:Ash);
         }
-        const float Start=A+(Step-(I==2?85.f:I==7?101.f:I?92.f:65.f))*.5f;
+        const float Start=A+(Step-(I==2?90.f:I==7?101.f:I?92.f:65.f))*.5f;
         if(I!=2)Glyph(It.Sign,Start,Y+25,20,C);
         Type(It.Name,Start+(I==2?0:24),Y+35,I==2||I==7?48:36,16,C,Seen?Heavy:Body);
-        if(I&&!Disabled)KeyTag(Start+(I==2?54:I==7?73:62),Y+35,I==2?31:24,It.Shortcut,Hover);
+        if(I&&!Disabled)KeyTag(Start+(I==2?54:I==7?73:62),Y+35,I==2?36:24,It.Shortcut,Hover);
         if(!Seen&&!Disabled)Buttons.Add({{A,Y+1},{Step-2,67},It.Key,-1,true});
     }
     const float R=X+W;

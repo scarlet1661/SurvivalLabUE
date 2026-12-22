@@ -416,6 +416,7 @@ public:
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> BasinPlan;
     UPROPERTY(Transient) TObjectPtr<class UFont> DispatchFont;
     void SetupArtwork();
+    double TypeWidth(const FString& Text,float Size,EFogFace Face)const;
     void Type(const FString& Text,float X,float MidY,float W,float Size,FLinearColor Color,
               EFogFace Face=EFogFace::Text,float Align=0.f);
     void Glyph(EFogGlyph Icon,float X,float Y,float D,FLinearColor Tint);

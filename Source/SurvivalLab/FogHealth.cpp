@@ -3,6 +3,7 @@
 #include "RidgeSession.h"
 #include "FogRun.h"
 #include "FogStyle.h"
+#include "FogText.h"
 #include "FogMarkers.h"
 
 namespace
@@ -328,6 +329,7 @@ void ARidgeHUD::HealthSupply(ARidgeController* PC,AFogRun* Run,float R,float T)
     Box(R+239,T+191,157,35,TEXT("X    制急救包"),EKeys::X,Ready);
     constexpr int Items[]={Patch,FogStore::Water,CareGauze,CareSeal,CareBrace,CareRelief,CareAntibiotic,CareTonic,CareRation,CareSpirit,CareTobacco,CareFlush};
     const int Selected=PC->CarePick;
+    if(IsCare(Selected))Type(FogStore::Label(Selected),R+92,T+209,135,16,Moss,Heavy);
     int Shown=0;
     for(int K:Items)
     {
@@ -340,8 +342,11 @@ void ARidgeHUD::HealthSupply(ARidgeController* PC,AFogRun* Run,float R,float T)
         if(Hot||On)Wash(X,Y,62,73,Opacity(Brass,.04f),Opacity(Brass,Hot?.29f:.20f),true);
         if(On||Usable)Panel(X+1,Y+71,60,On?2:1,On?Amber:Moss);
         Model(FogStore::Model(K),X+5,Y+1,48);
-        Type(FogStore::Label(K),X-1,Y+59,64,14,On?Ivory:Usable?Paper:Ash,On?Heavy:Body,.5f);
-        Type(LexToString(Count),X+43,Y+37,16,16,Count?Ivory:Warm,Dial,1);
+        Type(FogText::CareLabel(K),X,Y+59,62,14,On?Ivory:Usable?Paper:Ash,On?Heavy:Body,.5f);
+        const FString Digits=LexToString(Count);
+        const float NumberW=FMath::Max(17.f,float(TypeWidth(Digits,16,Dial))+6.f);
+        Panel(X+61-NumberW,Y+28,NumberW,18,Shade);
+        Type(Digits,X+64-NumberW,Y+37,NumberW-6,16,Count?Ivory:Warm,Dial,1);
         Buttons.Add({{X,Y},{62,73},EKeys::F10,K});
     }
     if(Shown<7)
@@ -359,11 +364,11 @@ void ARidgeHUD::HealthSupply(ARidgeController* PC,AFogRun* Run,float R,float T)
     const bool Has=W.AvailableCare(Selected)>0;
     const bool Can=W.CanUseCare(Selected,Site);
     const auto& Dose=Product(IsCare(Selected)?Selected:Patch);
-    Type(Dose.Effect,R+3,T+413,394,16,Paper,Heavy);
+    FogText::Note(*this,Dose.Effect,R+3,T+411,394,16,Paper,Heavy);
     const float Took=Dose.Time*(Uniform.Pouches.Contains(Selected)?.83f:1.f);
     const FString Info=!Has?TEXT("未携带"):!Can?TEXT("当前状态不适用"):
         FString::Printf(TEXT("%s    %.1f s    受击中断"),Uniform.Pouches.Contains(Selected)?TEXT("快取"):TEXT("背包"),Took);
-    Type(Info,R+3,T+440,394,15,Can?Moss:Ash);
+    Type(Info,R+3,T+444,394,15,Can?Moss:Ash);
     const bool Clean=W.CanUseCare(CareFlush,Site)&&Selected!=CareFlush;
     Box(R,T+463,Clean?240:396,45,FString(TEXT("Enter   "))+Dose.Action,EKeys::Enter,Can);
     if(Clean)Box(R+248,T+463,148,45,TEXT("Y   清理"),EKeys::Y,true);
