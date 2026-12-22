@@ -4,6 +4,9 @@
 #include "FogPoint.h"
 #include "RidgeCharacter.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
 #include "ProceduralMeshComponent.h"
 
 #if !UE_BUILD_SHIPPING
@@ -194,6 +197,62 @@ void ARidgeController::ShotBench()
             !FX->Smoke->IsVisible()&&!FX->Glints->IsVisible();
         for(auto& Piece:FX->Pieces)Clean&=!Piece->IsVisible()&&Piece->GetCollisionEnabled()==ECollisionEnabled::NoCollision;
         if(!Check(Clean,TEXT("all transient pieces hidden after reuse")))return;
+        Subtest=0;Advance();return;
+    }
+    // Use the map's own floor under a roof and then in a dimmed open lane.
+    // No proxy receivers. Check the settled mark only after the cloud clears.
+    const bool Dark=Subtest==1;
+    if(Dark)
+    {
+        if(!Run->Sun.IsValid()||!Run->Fill.IsValid()||!Run->Horizon.IsValid()||!Run->Valley.IsValid())
+        {Check(false,TEXT("impact low-light fixture"));return;}
+        Run->Sun->SetIntensity(.055f);Run->Fill->SetIntensity(.012f);Run->Horizon->SetIntensity(.021f);
+        Run->Valley->SetFogInscatteringColor(FLinearColor(.008f,.014f,.026f));
+        Run->Valley->SetDirectionalInscatteringColor(FLinearColor(.002f,.004f,.008f));
+    }
+    const FString Prefix=Dark?TEXT("impact-dark-"):TEXT("impact-hall-");
+    if(Stage==698)
+    {
+        const FVector Stand=Dark?FVector(-4808,-160,99):S.MapId?FVector(-4700,1390,99):FVector(-740,-300,99);
+        Ch->SetActorLocationAndRotation(Stand,FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
+        SetControlRotation(FRotator(-19,0,0));
+        SamplePatches=FX->NextScar;
+        ProbeOrigin=FVector(S.Blocks,S.Sent,Me.Charge);
+        Advance();return;
+    }
+    if(Stage==699)
+    {
+        if(Elapsed<.82f)return;
+        if(S.Sent==int(ProbeOrigin.Y))
+        {
+            if(Elapsed>1.3f){Check(false,TEXT("lighting pass trigger"));return;}
+            if(!bObserved){TakeFrame(Prefix+TEXT("before"));Inject(EKeys::LeftMouseButton,true);bObserved=true;}
+            return;
+        }
+        if(bObserved)
+        {
+            Inject(EKeys::LeftMouseButton,false);
+            if(S.Blocks==int(ProbeOrigin.X)&&Elapsed<1.42f)return;
+            if(!Check(S.Blocks==int(ProbeOrigin.X)+1&&S.Sent==int(ProbeOrigin.Y)+1&&Me.Charge==int(ProbeOrigin.Z)-1,
+                Prefix+TEXT("one shot stopped on the map")))return;
+            if(!Check(FX->Glints->IsVisible()&&FX->Smoke->IsVisible(),Prefix+TEXT("active trail and dust")))return;
+            if(!Check(FX->NextScar==(SamplePatches+1)%FX->MaxScars,
+                FString::Printf(TEXT("%smark %d after %d at %s"),*Prefix,FX->NextScar,SamplePatches,
+                    S.Trails.IsEmpty()?TEXT("none"):*S.Trails.Last().To.ToString())))return;
+            auto* Mark=FX->Scars[SamplePatches].Get();
+            FVector2D Pixel;
+            if(!Check(Mark->GetAttachParent()&&Mark->IsVisible()&&ProjectWorldLocationToScreen(Mark->GetComponentLocation(),Pixel),
+                Prefix+TEXT("mark mounted and projected")))return;
+            UE_LOG(LogTemp,Display,TEXT("SHOT_LIGHT %s map=%d eye=%s at=%s pixel=%s"),
+                *Prefix,S.MapId,*Ch->FieldEye().ToString(),*Mark->GetComponentLocation().ToString(),*Pixel.ToString());
+            TakeFrame(Prefix+TEXT("strike"));bObserved=false;
+            return;
+        }
+        if(Elapsed<1.78f)return;
+        if(!Check(!FX->Smoke->IsVisible()&&!FX->Glints->IsVisible()&&FX->Scars[SamplePatches]->IsVisible(),
+            Prefix+TEXT("mark remains after clearing")))return;
+        TakeFrame(Prefix+TEXT("settled"));
+        if(!Dark){++Subtest;Advance(698);return;}
         Check(true,TEXT("surface strikes verified"));EndBench();return;
     }
 }

@@ -209,6 +209,15 @@ void UFogShotFX::Contact(const FHitResult& Hit,FVector Direction)
             if(At.Z<Z){At.Z=Z;Type=Water;Normal=FVector::UpVector;}
         }
     }
+    // Both aprons carry very thin dirt stains over the pavement. Leave the
+    // scar on top of the stain only when the same receiver backs it with stone.
+    if(Type==Soil&&Surface.Slot==TEXT("Dirt")&&Normal.Z>.97)
+    {
+        FFace Backing;
+        if(FaceAt(Surface.Part,At-Normal*.26,-Normal,.24,Backing)&&
+           (Backing.Normal|Normal)>.98&&(Backing.Slot==TEXT("Asphalt")||Backing.Slot==TEXT("Concrete")))
+            Type=Stone;
+    }
     const bool Hard=Type<=Timber;
     const double Incidence=FMath::Abs(Normal|Direction);
     const bool Shallow=Incidence<.42;
@@ -221,18 +230,40 @@ void UFogShotFX::Contact(const FHitResult& Hit,FVector Direction)
         if(Type==Timber&&!Shallow)Rot=FQuat(Normal,Grain.FRandRange(-.11f,.11f))*Rot;
         const auto Box=Shapes[Index]->GetBoundingBox();
         const auto Size=Box.GetExtent()+Box.GetCenter().GetAbs();
-        double Scale=Grain.FRandRange(.88f,1.12f);
-        for(int Pass=0;Pass<2;++Pass,Scale*=.57)
+        const double Scale=Grain.FRandRange(.88f,1.12f);
+        auto FitMark=[&](const FQuat& Facing,FVector Stretch)
         {
-            if(!Supported(Surface,Rot,Size.X*Scale,Size.Y*Scale))continue;
+            if(!Supported(Surface,Facing,Size.X*Stretch.X,Size.Y*Stretch.Y))return false;
             UStaticMeshComponent* Mark=Part(Scars,NextScar);
             NextScar=(NextScar+1)%MaxScars;
             Mark->SetVisibility(false);
             Mark->SetStaticMesh(Shapes[Index]);
             Mark->AttachToComponent(Surface.Part,FAttachmentTransformRules::KeepWorldTransform);
-            Mark->SetWorldTransform(FTransform(Rot,At+Normal*.025,FVector(Scale)));
+            Mark->SetWorldTransform(FTransform(Facing,At+Normal*.025,Stretch));
             Mark->SetVisibility(true);
-            break;
+            return true;
+        };
+        const bool Fitted=(Type==Stone&&FitMark(Rot,FVector(1.22*Scale,1.32*Scale,Scale)))||
+            FitMark(Rot,FVector(Scale))||FitMark(Rot,FVector(.57*Scale));
+        if(!Fitted&&Type==Stone)
+        {
+            // A raised road stripe or a joint can clip just the outer flake.
+            // Retain the graze's direction without crossing the step.
+            if(!FitMark(Rot,FVector(.8*Scale,.36*Scale,.55*Scale)))
+                FitMark(Rot,FVector(.29*Scale));
+        }
+        if(!Fitted&&Type==Steel)
+        {
+            // Raised seams on a case are much narrower than a full splash
+            // of chipped paint. Fit a short nick along the actual rib first.
+            const auto Up=Surface.Part->GetUpVector();
+            const auto Seam=FMath::Abs(Up|Normal)<.95?Up:Surface.Part->GetForwardVector();
+            for(const auto& Axis:{Seam,Normal^Seam})
+            {
+                const auto AlongEdge=FRotationMatrix::MakeFromZX(Normal,Axis).ToQuat();
+                if(FitMark(AlongEdge,FVector(1.45/Size.X,.48/Size.Y,.38))||
+                   FitMark(AlongEdge,FVector(.94/Size.X,.32/Size.Y,.25)))break;
+            }
         }
     }
     // Only near impacts get individual pieces. Airborne matter is short-lived
@@ -417,8 +448,10 @@ void UFogShotFX::Draw(const TArray<FFogTrace>& Trails,FVector Eye)
         const FVector Tail=Tip-Direction*(Length*(.48+.52*Weight));
         const double Range=FVector::Distance(Tip,Eye);
         if(Range<75.||Range>9600.)continue;
-        const double Width=FMath::Clamp(.0018*Range,.32,2.5);
-        Ribbon(Tail,Tip,Width,FColor(248,143,57,uint8(187.f*Weight*(.55f+.45f*Weight))));
+        const double Width=FMath::Clamp(.00235*Range,.36,2.5);
+        const float Flash=Weight*(.55f+.45f*Weight);
+        Ribbon(Tail,Tip,Width,FColor(248,133,47,uint8(208.f*Flash)));
+        Ribbon(FMath::Lerp(Tail,Tip,.35),Tip,Width*.48,FColor(255,223,162,uint8(190.f*Flash)));
     }
     Submit(Glints);
 }
