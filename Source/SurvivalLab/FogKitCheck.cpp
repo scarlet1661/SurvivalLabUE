@@ -182,6 +182,13 @@ void ARidgeController::FieldKitBench()
             FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")),TEXT("isolated new offscreen kit fixture")))return;
         if(!Test(ExportFieldCatalogue(*V),TEXT("export every physical kind before the equipment fixture")))return;
         V->bPractice=true;V->Contract=-1;V->Module=-1;V->Kit=0;
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeCrowdProfile")))
+        {
+            int32 Grade=-1;
+            if(!Test(FParse::Value(FCommandLine::Get(),TEXT("RidgeGrade="),Grade)&&Grade==2,
+                TEXT("crowd test uses the full roster")))return;
+            V->Level=Grade;
+        }
         V->MapId=FParse::Param(FCommandLine::Get(),TEXT("RidgeKitBasin"))?1:0;
         for(int I=0;I<Slots;++I)
         {

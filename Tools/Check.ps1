@@ -28,6 +28,7 @@ param(
     [switch]$BladeView,
     [switch]$ShoulderView,
     [switch]$CollarView,
+    [switch]$CrowdProfile,
     [switch]$RigView,
     [switch]$RampView,
     [switch]$AidView,
@@ -56,6 +57,7 @@ if(($Case -eq 'Acoustics' -or $CycleView) -and !$PSBoundParameters.ContainsKey('
 if($PackingView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip)){throw 'PackingView requires an isolated Ammo render'}
 if($CycleView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip -or $PackingView)){throw 'CycleView requires an isolated Ammo render'}
 if($BladeView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $CycleView -or $MotionClip -or $ActionClip -or $PackingView)){throw 'BladeView requires an isolated Ammo render'}
+if($CrowdProfile -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or !$Suffix -or $Rank -ne 2 -or $MotionClip -or $ActionClip -or $RigView -or $ShoulderView -or $RampView -or $CollarView)){throw 'CrowdProfile requires a separate Motion render with Rank 2, Suffix and ProofGroup'}
 if($CollarView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip -or $RigView -or $ShoulderView -or $RampView)){throw 'CollarView requires its own Motion render'}
 if($RigView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip -or $ShoulderView -or $RampView)){throw 'RigView requires its own Motion render'}
 if($ShoulderView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip)){throw 'ShoulderView requires an isolated Motion render'}
@@ -248,6 +250,10 @@ function Wait-RidgeProcess($Job) {
     if($ReadyView -and !($record -match 'RIDGE_CHECK PASS\s+completed fitting low ready review')){
         throw "Incomplete fitting review. Inspect $($Job.File)"
     }
+    if($CrowdProfile -and (!($record -match 'RIDGE_CHECK PASS\s+completed live crowd frame profile') -or
+        [regex]::Matches($record,'CROWD_FRAME map=[01] block=[0-3] visible=[48] frames=500 ').Count -ne 4)){
+        throw "Incomplete crowd rendering profile, see $($Job.Name)"
+    }
     if($CollarView -and !($record -match 'RIDGE_CHECK PASS\s+completed collar and shoulder transfer review')){
         throw "Incomplete collar review. Inspect $($Job.File)"
     }
@@ -342,6 +348,7 @@ try {
         if($CycleView){$paramsList+='-RidgeCycleView'}
         if($BladeView){$paramsList+='-RidgeBladeView'}
         if($CollarView){$paramsList+='-RidgeCollarView'}
+        if($CrowdProfile){$paramsList+='-RidgeCrowdProfile'}
         if($RigView){$paramsList+='-RidgeRigView'}
         if($ShoulderView){$paramsList+='-RidgeShoulderView'}
         if($RampView){$paramsList+='-RidgeRampView'}
@@ -436,7 +443,7 @@ try {
         if($FullStride){$paramsList+='-RidgeFullStride'}
         if($CrossStride){$paramsList+='-RidgeCrossStride'}
         if($BootView){$paramsList+='-RidgeBootView'}
-        if($Case -ne 'Profile'){$paramsList+=@('-UseFixedTimeStep',"-FPS=$FixedRate")}
+        if($Case -ne 'Profile' -and !$CrowdProfile){$paramsList+=@('-UseFixedTimeStep',"-FPS=$FixedRate")}
         $single=Start-RidgeProcess $Case $paramsList (!$NoFrames -and ($watchCase -or $Case -in 'ClinicUI','Apron','Steps','Display','Kit','Fallen','Repair','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Stores','Staging','StagingRead','GunDesk','Reel','Portrait','Profile','Route','Rival','Climb','Terrain','BasinClimb','Stride','Fog','Basin','Career','Gates','Contest','Signal','Visitor','VisitorPlay','Line','LineRead','LineWalk','LineContest'))
         Wait-RidgeProcess $single
     }

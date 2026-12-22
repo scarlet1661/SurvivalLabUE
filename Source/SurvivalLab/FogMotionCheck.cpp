@@ -12,6 +12,7 @@
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/HUD.h"
+#include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -412,6 +413,13 @@ void ARidgeController::MotionBench()
             if(auto* AI=Other.Pilot.Get()){AI->StopRace();AI->SetActorTickEnabled(false);}
             Other.NextPlan=Other.NextSignal=1.e5f;
         }
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeCrowdProfile")))
+        {
+            if(!Check(!FApp::UseFixedTimeStep()&&S.Runners.Num()==9&&GetViewTarget()==Ch,
+                TEXT("live frame clock, local view and eight opponents")))return;
+            Stand(FVector(-4820,0,0)); // Both maps use the west entrance.
+            Subtest=0;Advance(200);break;
+        }
         Slab(Ground-FVector(0,0,20),{4200,1500,40},0);
         for(int N=1;N<=2;++N)Slab(Ground+FVector(0,1300*N,-20),{3600,780,40},N==1?-16:16);
         Stand(Ground-FVector(1300,0,0));
@@ -428,6 +436,86 @@ void ARidgeController::MotionBench()
             Subtest=0;Advance(ReviewRig?180:ReviewCollar?190:80);break;
         }
         Advance();break;
+    }
+    case 200: case 201: case 202: case 203:
+    {
+        // Keep the same map, HUD, local first-person rig and eight ticking
+        // characters. Only move the four outer runners out of view.
+        // Reverse order for the second comparison to expose warm-up bias.
+        constexpr int Counts[]={4,8,8,4};
+        constexpr int Samples=500;
+        const int Visible=Counts[Subtest];
+        if(Stage==200)
+        {
+            for(int I=1;I<=8;++I)
+            {
+                auto& Peer=S.Runners[I];
+                auto* Actor=Peer.Body.Get();
+                auto* Pilot=Peer.Pilot.Get();
+                if(!Check(Peer.IsActive()&&Actor&&Pilot,TEXT("crowd opponent joined")))return;
+                Run->Abort(Peer);Peer.Target=INDEX_NONE;
+                Peer.NextPlan=Peer.NextSignal=1.e5f;
+                Peer.Worn.Rank[Primary]=2;
+                for(int Slot:{FogStore::Pack,Vest,Rig,Helmet,Headset})Peer.Worn.Rank[Slot]=2;
+                Actor->DressOutfit(Peer.Worn,false,Peer.OtherMagazine);
+                const double Lateral=(I%2?1:-1)*(65+130*((I-1)/2));
+                const FVector Here=I<=Visible?FVector(-3925.,Lateral,95.):FVector(-4720.,Lateral*2.,95.);
+                const FRotator Facing(0.,180.+(I%2?15.:-15.),0.);
+                auto* Travel=Actor->GetCharacterMovement();
+                Travel->StopMovementImmediately();
+                Actor->SetActorLocationAndRotation(Here,Facing,false,nullptr,ETeleportType::TeleportPhysics);
+                Travel->SetMovementMode(MOVE_Walking);Travel->bForceNextFloorCheck=true;
+                Pilot->SetControlRotation(Facing);
+                Actor->bClose=I%2==0;
+            }
+            Advance();break;
+        }
+        if(Stage==201)
+        {
+            if(Elapsed<1.f)return;
+            TakeFrame(FString::Printf(TEXT("crowd-%d-%d"),Subtest,Visible));
+            Advance();break;
+        }
+        if(Stage==202)
+        {
+            if(Elapsed<1.5f)return;
+            FrameTimes.Reset(Samples);SamplePatches=0;
+            ClockProbe=FPlatformTime::Seconds();
+            Advance();break;
+        }
+        const double Now=FPlatformTime::Seconds();
+        FrameTimes.Add(float(1000.*(Now-ClockProbe)));ClockProbe=Now;
+        // Check actual onscreen rendering, not shadow visibility. No log
+        // writes, disk captures or synchronous GPU readbacks while timing.
+        int Rendered=0;
+        const double Cutoff=GetWorld()->GetTimeSeconds()-.25;
+        for(int I=1;I<=8;++I)
+        {
+            auto* Actor=S.Runners[I].Body.Get();
+            if(!Actor||!S.Runners[I].IsActive()){Check(false,TEXT("lost a crowd actor"));return;}
+            if(Actor->GetMesh()->GetLastRenderTimeOnScreen()<Cutoff)continue;
+            bool Equipped=I<=Visible&&Actor->LinkProp&&Actor->LinkProp->IsVisible();
+            for(int Slot:{FogStore::Pack,Vest,Rig,Helmet,Headset})
+            {
+                const auto* Layer=Actor->Wearables.IsValidIndex(Slot)?Actor->Wearables[Slot].Get():nullptr;
+                Equipped&=Layer&&Layer->IsVisible()&&Layer->LeaderPoseComponent.Get()==Actor->GetMesh();
+            }
+            if(Equipped)++Rendered;
+            else {Check(false,FString::Printf(TEXT("unexpected or unequipped crowd actor %d"),I));return;}
+        }
+        if(Rendered==Visible)++SamplePatches;
+        if(FrameTimes.Num()<Samples)break;
+        FrameTimes.Sort();
+        double Total=0.;int Long=0;
+        for(float Ms:FrameTimes){Total+=Ms;Long+=Ms>1000./30.;}
+        UE_LOG(LogTemp,Display,TEXT("CROWD_FRAME map=%d block=%d visible=%d frames=%d confirmed=%d mean=%.3f median=%.3f p95=%.3f p99=%.3f max=%.3f over33=%d fps=%.1f"),
+            S.MapId,Subtest,Visible,Samples,SamplePatches,Total/Samples,FrameTimes[Samples/2],
+            FrameTimes[Samples*95/100-1],FrameTimes[Samples*99/100-1],FrameTimes.Last(),Long,1000.*Samples/Total);
+        if(!Check(SamplePatches==Samples&&FrameTimes[0]>0.f&&GetViewTarget()==Ch,
+            TEXT("all measured frames have the requested visible equipped opponents")))return;
+        if(++Subtest<UE_ARRAY_COUNT(Counts)){Advance(200);break;}
+        Require(Subtest==UE_ARRAY_COUNT(Counts),TEXT("completed live crowd frame profile"));
+        EndBench();return;
     }
     case 180: case 181: case 182: case 183: case 184:
     case 186: case 187: case 188:
