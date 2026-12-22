@@ -120,11 +120,17 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     };
     FogMarks::FLeaders Links;
     const int Main=Shown.Contains(Source)?Source:Hot;
+#if !UE_BUILD_SHIPPING
+    LitEquipmentSlot=INDEX_NONE;
+#endif
     for(int I:Shown)
     {
         const auto& Rec=Mount[I];
         const auto P=Anchor[I];
         const bool Focus=Main==I;
+#if !UE_BUILD_SHIPPING
+        if(Focus)LitEquipmentSlot=I;
+#endif
         const auto Tone=Focus?Warm:Rec.Color;
         if(FamilySlot(I)==Primary)
         {

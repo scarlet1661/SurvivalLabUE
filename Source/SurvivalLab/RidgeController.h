@@ -439,6 +439,7 @@ public:
     void DrawIndex(ARidgeController* PC);
 #if !UE_BUILD_SHIPPING
     bool AuditIndex(const ARidgeController* PC)const;
+    int32 LitEquipmentSlot=INDEX_NONE;
 #endif
     bool OpenItemMenu(ARidgeController* PC,FVector2D Point);
     bool OpenLockerMenu(ARidgeController* PC,FVector2D Point);

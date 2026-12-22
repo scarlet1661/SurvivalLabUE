@@ -66,7 +66,7 @@ namespace FogMarks
                 const auto& Points=Route.Points;
                 const bool Bright=Route.Focus;
                 if(Points.Num()<2||Layer!=int(Bright))continue;
-                const float Fade=Bright?.98f:bHasFocus?.13f:Route.Behind?.26f:.43f;
+                const float Fade=Bright?.98f:bHasFocus?.13f:Route.Behind?.26f:.52f;
                 const FLinearColor Hue=Opacity(Route.Color,Fade);
                 for(int S=1;S<Points.Num();++S)
                 {
@@ -102,7 +102,10 @@ namespace FogMarks
                         for(double D=From;D<To;D+=Dash?10.:Len+1.)
                         {
                             const auto L=A+Dir*D,R=A+Dir*(Dash?FMath::Min(D+6.,To):To);
+                            // A fine dark edge keeps idle links visible on light concrete
+                            // and fabric without adding weight to inactive selections.
                             if(Bright)Ink.Line(L.X,L.Y,R.X,R.Y,Opacity(Carbon,.76f),3.7f);
+                            else if(!bHasFocus&&!Route.Behind)Ink.Line(L.X,L.Y,R.X,R.Y,Opacity(Carbon,.51f),2.55f);
                             Ink.Line(L.X,L.Y,R.X,R.Y,Hue,Bright?2.15f:1.08f);
                         }
                     };

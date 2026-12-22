@@ -330,6 +330,20 @@ void ARidgeController::FieldKitBench()
         for(const auto& Button:H->Buttons)if(Button.Key==Key&&Button.Index==Index)return Button.P+Button.Size*.5;
         return FVector2D(-100,-100);
     };
+    auto DistinctLeaders=[&]()
+    {
+        // Test the clickable pins after collision resolution, including both
+        // long-gun mounts when the second is present.
+        int Count=0;
+        for(int I=0;I<WearSlots;++I)if(W.Worn.Rank[I]||I==Rig)
+        {
+            const auto At=Point(EKeys::F9,I);
+            if(At.X<0||At.Y<0||At.ContainsNaN())return false;
+            for(int J=0;J<I;++J)if((W.Worn.Rank[J]||J==Rig)&&(Point(EKeys::F9,J)-At).Size()<26.)return false;
+            ++Count;
+        }
+        return Count>=7;
+    };
     auto Cell=[&](int I){return H->BoardAt+FVector2D(I%5+.5,I/5+.5)*H->CellSide;};
     auto ShelfCell=[&](int I)
     {
@@ -1006,7 +1020,7 @@ void ARidgeController::FieldKitBench()
         if(Test(Drag(Point(EKeys::F7,0),Point(EKeys::F7,0)),TEXT("select actual chest contents with one press")))Advance();
         break;
     case 213:
-        if(!Test(ReservePick==0&&WearPick<0&&BagPick<0,TEXT("only fast-access item is selected")))return;
+        if(!Test(ReservePick==0&&WearPick<0&&BagPick<0&&H->LitEquipmentSlot==Rig,TEXT("only fast-access item is selected and rig line is active")))return;
         Shot(TEXT("chest"));Advance(780);break;
     case 780:
         if(!Test(W.Worn.PocketGrid().At(0)==0&&W.Worn.PocketGrid().At(5)==0&&
@@ -1207,6 +1221,7 @@ void ARidgeController::FieldKitBench()
             H->StandSlung->GetRelativeTransform().Equals(Ch->Slung->GetRelativeTransform(),.01)&&
             H->StandItem&&P.Prone>.99f&&H->Board.Capacity==25&&FitYaw==0,
             TEXT("full pack and both mounts fit the prone preview")))return;
+        if(!Test(DistinctLeaders(),TEXT("prone head, chest and both weapons have separate pins")))return;
         Shot(TEXT("pair-low"));Advance();break;
     case 741:
     {
@@ -1216,6 +1231,7 @@ void ARidgeController::FieldKitBench()
     }
     case 742:
         if(!Test(MatchesField()&&P.Prone>.99f&&FitYaw>105.f,TEXT("full kit orbit retains the floor pose")))return;
+        if(!Test(DistinctLeaders(),TEXT("rear prone rotation keeps equipment hit regions separate")))return;
         Shot(TEXT("pair-low-back"));Advance();break;
     case 743:
         Tap(EKeys::Tab);Advance(23);break;
@@ -1241,6 +1257,7 @@ void ARidgeController::FieldKitBench()
     case 4711:
         if(!Test(!bFitDrag&&WearPick==Helmet&&Choice==Kind(Helmet,W.Worn.Rank[Helmet])&&MatchesField(),
             TEXT("the clicked helmet remains selected away from its pin and has not been removed")))return;
+        if(!Test(H->LitEquipmentSlot==Helmet&&DistinctLeaders(),TEXT("helmet stays highlighted with distinct pinned-helmet links")))return;
         Shot(TEXT("pinned-helmet"));Advance(751);break;
     case 751:
     {
@@ -1250,6 +1267,7 @@ void ARidgeController::FieldKitBench()
     }
     case 752:
         if(!Test(MatchesField()&&FMath::Abs(FitYaw-41.25f)<1.4f,TEXT("side view keeps the standing field pose")))return;
+        if(!Test(H->LitEquipmentSlot==Helmet&&DistinctLeaders(),TEXT("helmet stays highlighted with distinct pair-side links")))return;
         Shot(TEXT("pair-side"));Advance();break;
     case 753:
     {
@@ -1259,6 +1277,7 @@ void ARidgeController::FieldKitBench()
     }
     case 754:
         if(!Test(MatchesField()&&FMath::Abs(FitYaw-131.875f)<1.4f,TEXT("rear view keeps the standing field pose")))return;
+        if(!Test(H->LitEquipmentSlot==Helmet&&DistinctLeaders(),TEXT("helmet stays highlighted with distinct pair-back links")))return;
         Shot(TEXT("pair-back"));Advance();break;
     case 755:
         if(Test(Drag(Point(EKeys::BackSpace,Primary),Cell(15)),TEXT("drag the held copy into the bag")))Advance();

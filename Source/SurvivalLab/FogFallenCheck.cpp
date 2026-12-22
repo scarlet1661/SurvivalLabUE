@@ -296,7 +296,39 @@ void ARidgeController::FallenBench()
                 !Check((Hit.Pos-H->BodyHits[J].Pos).Size()>26.,TEXT("separate equipment markers")))return;
         }
         if(!Check(Pins>=4&&(S.MapId!=1||Pins==7),TEXT("each worn piece has an independent anatomical hit")))return;
-        TakeFrame(TEXT("fallen-06-inventory"));Tap(EKeys::F);Advance(40);return;
+        TakeFrame(TEXT("fallen-06-inventory"));Tap(EKeys::F);Advance(91);return;
+    }
+    if(Stage>=91&&Stage<=95)
+    {
+        if(Elapsed<.17)return;
+        const int Pouch=H->SearchItems.IndexOfByPredicate([](const FFogTile& T){return T.Cell==FFogCache::FirstPocket;});
+        if(!Check(Pouch>=0&&!H->SearchBoard.Tiles.IsEmpty(),TEXT("both containers have visible contents for leader checks")))return;
+        const int BagCell=H->SearchBoard.Tiles[0].Cell;
+        const auto* PocketHit=H->BodyHits.FindByPredicate([&](const auto& Hit){return Hit.Pick==Pouch;});
+        if(!Check(PocketHit!=nullptr,TEXT("pocket tile has its own hit region")))return;
+        auto Pixel=[&](FVector2D Pos){return FVector2D(H->Left,H->Top)+Pos*H->Scale;};
+        const auto BagAt=Pixel(H->SearchAt+FVector2D(BagCell%H->SearchBoard.Width+.5,BagCell/H->SearchBoard.Width+.5)*H->SearchSide);
+        const auto PouchAt=Pixel(PocketHit->Pos+PocketHit->Size*.5);
+        auto Click=[&](FVector2D At){return ProbePointer(GetWorld(),At,EProbe::Down,At)&&ProbePointer(GetWorld(),At,EProbe::Up,At);};
+        if(Stage==91)
+        {
+            if(!Check(SearchPick<0&&ProbePointer(GetWorld(),BagAt,EProbe::Hover,PouchAt),TEXT("hover a loose bag item before selecting anything")))return;
+        }
+        else
+        {
+            const int Expected=(Stage==92||Stage==94)?Pack:Rig;
+            const int Pick=Stage<=93?INDEX_NONE:Stage==94?0:Pouch;
+            // Capture this hover before moving the viewport pointer again.
+            if(!bObserved){TakeFrame(FString::Printf(TEXT("fallen-links-%d"),Stage));bObserved=true;return;}
+            if(!Check(H->LitEquipmentSlot==Expected&&SearchPick==Pick&&!H->Dragging(),
+                FString::Printf(TEXT("container leader %d shows slot %d (actual %d), selection %d (actual %d)"),
+                    Stage,Expected,H->LitEquipmentSlot,Pick,SearchPick)))return;
+            if(Stage==92&&!Check(ProbePointer(GetWorld(),PouchAt,EProbe::Hover,BagAt),TEXT("hover a rig item without pressing")))return;
+            if(Stage==93&&!Check(Click(BagAt)&&ProbePointer(GetWorld(),PouchAt,EProbe::Hover,BagAt),TEXT("select a bag tile and move to rig")))return;
+            if(Stage==94&&!Check(Click(PouchAt)&&ProbePointer(GetWorld(),BagAt,EProbe::Hover,PouchAt),TEXT("select a rig tile and move to bag")))return;
+        }
+        if(Stage==95)Advance(40);else Advance();
+        return;
     }
     if(Stage==40)
     {
@@ -315,7 +347,7 @@ void ARidgeController::FallenBench()
     {
         if(Elapsed<.17)return;
         if(!Check(C->Rank(Rig)>0&&H->SearchItems.IsValidIndex(SearchPick)&&H->SearchItems[SearchPick].Cell==INDEX_NONE&&
-            Choice==Kind(Rig,C->Rank(Rig))&&!H->Dragging(),TEXT("the chosen rig survives pointer leave with no transfer")))return;
+            Choice==Kind(Rig,C->Rank(Rig))&&!H->Dragging()&&H->LitEquipmentSlot==Rig,TEXT("the chosen rig survives pointer leave with no transfer")))return;
         TakeFrame(TEXT("fallen-06-rig"));Advance(10);return;
     }
     if(Stage==10)

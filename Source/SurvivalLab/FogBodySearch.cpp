@@ -34,6 +34,9 @@ void ARidgeHUD::FallenPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
     const bool Reading=!Cache->bSearched;
     const float Progress=FMath::Clamp(Cache->Opening,0.f,1.f);
     const int Selected=PC->SearchPick;
+#if !UE_BUILD_SHIPPING
+    LitEquipmentSlot=INDEX_NONE;
+#endif
     const float Span=453;
     Type(TEXT("搜身"),X,Y+19,93,21,Ivory,Heavy);
     Type(Reading?TEXT("正在检查"):TEXT("穿戴装备"),X+60,Y+20,188,16,Ash);
@@ -103,50 +106,11 @@ void ARidgeHUD::FallenPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
         BodyHits.Add({{U,V},{D,49},Pick});
         if(Visible)BodyHits.Add({Mark-FVector2D(13,13),{26,26},Pick});
     }
-    const int Hot=FallenPickAt(CursorPos);
-    const int Read=SearchItems.IsValidIndex(Selected)?Selected:Hot;
-    const bool InPouch=SearchItems.IsValidIndex(Read)&&SearchItems[Read].Cell<=FFogCache::FirstPocket;
-    const bool InBag=SearchBoard.Tiles.IsValidIndex(Read);
-    const int OwnerSlot=InPouch?FogStore::Rig:InBag?FogStore::Pack:INDEX_NONE;
-    int Lit=Read;
-    if(OwnerSlot>=0)for(int Pick:PartsShown)if(SlotFor(Pick)==OwnerSlot){Lit=Pick;break;}
-    FogMarks::FLeaders Links;
-    for(const auto& Hit:BodyHits)
-    {
-        if(Hit.Size.X<30)continue;
-        const int Pick=Hit.Pick;
-        const auto& Item=SearchItems[Pick];
-        const int K=Item.Kind,Slot=SlotFor(Pick);
-        const FVector2D Mark=Marks[Slot];
-        const float U=Hit.Pos.X,V=Hit.Pos.Y,D=Hit.Size.X;
-        const bool Row=V>Y+160;
-        const bool Focus=Lit==Pick;
-        const bool Long=Slot==FogStore::Primary;
-        if(Visible)
-        {
-            const float A=FMath::Clamp(float(Mark.X),U+17,U+D-17),B=Row?V:V+49;
-            const float L=FMath::Min(13.f,float(FMath::Abs(Mark.Y-B)*.25));
-            Links.Add({Mark,{A,B+(Row?-L:L)},{A,B}},Focus?Warm:Long?Brass:Steel,Focus);
-        }
-        const bool Fresh=Item==Cache->LastFind&&GetWorld()->GetRealTimeSeconds()<Cache->FindUntil;
-        Panel(U,V,D,49,Focus||Fresh?SelectedInk:SteelPlate);
-        Panel(U,V+(Row?0:47),D,Focus?2:1,Focus?Warm:Rule);
-        const float Art=Long?D*.46f:D>140?48.f:36.f;
-        if(DragSearch!=Pick)TileModel(FogService::CurrentModel(K,Item.State),U+2,V+3,Art,43,false);
-        Type(FogStore::Label(K),U+Art+5,V+15,D-Art-9,15,Focus?Warm:Ivory,Heavy);
-        const int End=FogStore::Endurance(K);
-        Type(End?FString::Printf(TEXT("%d/%d"),FMath::Max(0,End-Item.State.Wear),End):
-            FogStore::Name(Slot),U+Art+5,V+34,D-Art-9,13,Focus?Paper:Ash);
-    }
-    FogInk::FFieldInk Stroke(*this,*Canvas);
-    Links.Draw(Stroke);
-    Stroke.Render();
+    // Resolve the same visible tile for the detail panel and its leader.
+    // Register pocket hits first, but never treat those as equipment cards.
+    const int GearHits=BodyHits.Num();
     const auto Pockets=Cache->FallenCarrier();
     const auto Carrier=Pockets.PocketGrid();
-    Type(Cache->Rank(FogStore::Rig)?TEXT("胸挂"):Cache->FallenRig>0?TEXT("原胸挂"):TEXT("口袋"),
-        X,Y+372,79,16,InPouch?Warm:Ivory,Heavy);
-    Type(Cache->Rank(FogStore::Pack)?TEXT("背包"):TEXT("散落物品"),X+174,Y+372,80,16,InBag?Warm:Ivory,Heavy);
-    Type(FString::Printf(TEXT("%d / %d 格"),SearchBoard.Used(),SearchBoard.Capacity),X+241,Y+372,80,15,Ash,Body,1);
     const float SlotSide=FMath::Min(52,166/Carrier.Width);
     const float Base=Y+389;
     FallenPocketOrigin={X,Base};FallenPocketSide=SlotSide;
@@ -169,6 +133,55 @@ void ARidgeHUD::FallenPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
         BodyHits.Add({{A,B},{SlotSide*Dim.X,SlotSide*Dim.Y},Pick});
         if(Pick!=DragSearch)DrawTile(Tile,Carrier.Width,X,Base,SlotSide,Selected==Pick,Over(A,B,SlotSide*Dim.X,SlotSide*Dim.Y),false);
     }
+    const int Rows=FMath::DivideAndRoundUp(SearchBoard.Capacity,SearchBoard.Width);
+    SearchSide=FMath::FloorToFloat(FMath::Min(146.f/SearchBoard.Width,120.f/Rows));
+    SearchAt={X+174,Base};
+    const int Cell=SearchCellAt(CursorPos);
+    const int Hover=Cell>=0?SearchBoard.At(Cell):FallenPickAt(CursorPos);
+    const int Read=SearchItems.IsValidIndex(Selected)?Selected:Hover;
+    const bool InPouch=SearchItems.IsValidIndex(Read)&&SearchItems[Read].Cell<=FFogCache::FirstPocket;
+    const bool InBag=SearchBoard.Tiles.IsValidIndex(Read);
+    const int OwnerSlot=InPouch?FogStore::Rig:InBag?FogStore::Pack:INDEX_NONE;
+    int Lit=Read;
+    if(OwnerSlot>=0)for(int Pick:PartsShown)if(SlotFor(Pick)==OwnerSlot){Lit=Pick;break;}
+    FogMarks::FLeaders Links;
+    for(const auto& Hit:MakeArrayView(BodyHits).Left(GearHits))
+    {
+        if(Hit.Size.X<30)continue;
+        const int Pick=Hit.Pick;
+        const auto& Item=SearchItems[Pick];
+        const int K=Item.Kind,Slot=SlotFor(Pick);
+        const FVector2D Mark=Marks[Slot];
+        const float U=Hit.Pos.X,V=Hit.Pos.Y,D=Hit.Size.X;
+        const bool Row=V>Y+160;
+        const bool Focus=Lit==Pick;
+        const bool Long=Slot==FogStore::Primary;
+        if(Visible)
+        {
+            const float A=FMath::Clamp(float(Mark.X),U+17,U+D-17),B=Row?V:V+49;
+            const float L=FMath::Min(13.f,float(FMath::Abs(Mark.Y-B)*.25));
+            Links.Add({Mark,{A,B+(Row?-L:L)},{A,B}},Focus?Warm:Long?Brass:Steel,Focus);
+#if !UE_BUILD_SHIPPING
+            if(Focus)LitEquipmentSlot=Slot;
+#endif
+        }
+        const bool Fresh=Item==Cache->LastFind&&GetWorld()->GetRealTimeSeconds()<Cache->FindUntil;
+        Panel(U,V,D,49,Focus||Fresh?SelectedInk:SteelPlate);
+        Panel(U,V+(Row?0:47),D,Focus?2:1,Focus?Warm:Rule);
+        const float Art=Long?D*.46f:D>140?48.f:36.f;
+        if(DragSearch!=Pick)TileModel(FogService::CurrentModel(K,Item.State),U+2,V+3,Art,43,false);
+        Type(FogStore::Label(K),U+Art+5,V+15,D-Art-9,15,Focus?Warm:Ivory,Heavy);
+        const int End=FogStore::Endurance(K);
+        Type(End?FString::Printf(TEXT("%d/%d"),FMath::Max(0,End-Item.State.Wear),End):
+            FogStore::Name(Slot),U+Art+5,V+34,D-Art-9,13,Focus?Paper:Ash);
+    }
+    FogInk::FFieldInk Stroke(*this,*Canvas);
+    Links.Draw(Stroke);
+    Stroke.Render();
+    Type(Cache->Rank(FogStore::Rig)?TEXT("胸挂"):Cache->FallenRig>0?TEXT("原胸挂"):TEXT("口袋"),
+        X,Y+372,79,16,InPouch?Warm:Ivory,Heavy);
+    Type(Cache->Rank(FogStore::Pack)?TEXT("背包"):TEXT("散落物品"),X+174,Y+372,80,16,InBag?Warm:Ivory,Heavy);
+    Type(FString::Printf(TEXT("%d / %d 格"),SearchBoard.Used(),SearchBoard.Capacity),X+241,Y+372,80,15,Ash,Body,1);
     Type(FString::Printf(TEXT("%d / %d"),VisibleCells,Carrier.Capacity),X+75,Y+372,91,15,Ash,Body,1);
     const int Landing=FallenPocketAt(CursorPos);
     if(!Reading&&Dragging()&&Landing>=0)
@@ -180,19 +193,12 @@ void ARidgeHUD::FallenPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
         const float W=FogStore::PocketItem(PC->Choice)?FogStore::Area(PC->Choice):1;
         Panel(X+Target%Carrier.Width*SlotSide,Base+Target/Carrier.Width*SlotSide,SlotSide,SlotSide*W,Opacity(Fits?Moss:Alert,.31f));
     }
-    const int Rows=FMath::DivideAndRoundUp(SearchBoard.Capacity,SearchBoard.Width);
-    SearchSide=FMath::FloorToFloat(FMath::Min(146.f/SearchBoard.Width,120.f/Rows));
-    SearchAt={X+174,Base};
     DrawGrid(PC,SearchBoard,SearchAt.X,SearchAt.Y,SearchSide,Selected,Brass,false);
-    const int Cell=SearchCellAt(CursorPos);
-    const int Hover=Cell>=0?SearchBoard.At(Cell):FallenPickAt(CursorPos);
-    const int Inspect=Selected>=0?Selected:Hover;
-    const int Details=SearchItems.IsValidIndex(Inspect)?Inspect:Lit;
     const float Close=X+332;
     Panel(Close,Base,121,116,Shade);
-    if(SearchItems.IsValidIndex(Details))
+    if(SearchItems.IsValidIndex(Read))
     {
-        const auto& Item=SearchItems[Details];
+        const auto& Item=SearchItems[Read];
         TileModel(FogService::CurrentModel(Item.Kind,Item.State),Close+7,Base+6,107,78,false);
         Type(FogStore::Label(Item.Kind),Close+4,Base+99,113,15,Paper,Heavy,.5f);
     }
@@ -202,9 +208,9 @@ void ARidgeHUD::FallenPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
         Type(TEXT("拖动取放"),Close,Base+83,121,15,Ash,Heavy,.5f);
     }
     Panel(X,Y+514,Span,1,Rule);
-    if(SearchItems.IsValidIndex(Inspect))
+    if(SearchItems.IsValidIndex(Read))
     {
-        const auto& Item=SearchItems[Inspect];
+        const auto& Item=SearchItems[Read];
         const auto Size=FogStore::Shape(Item.Kind,Item.bTurned);
         Type(FogStore::Label(Item.Kind),X,Y+535,186,17,Ivory,Heavy);
         Type(FString::Printf(TEXT("%d×%d   %.2f kg"),Size.X,Size.Y,FogStore::Mass(Item.Kind)+Item.State.MassDelta()),
