@@ -21,6 +21,7 @@ namespace RidgeGait
     double Clearance(float Pitch, float Bend);
     double BootSupport(const FQuat& Shoe, float Bend, bool Left);
     void Roll(FRidgePose& P, int I, float Phase, float Duty, float Low, float Blend);
+    void Settle(FRidgePose& P, int I, float Pitch);
     void FlexCrouch(FRidgePose& P, int I, float Low);
     void WalkDeck(FRidgePose& P, double Distance, float Length);
 }

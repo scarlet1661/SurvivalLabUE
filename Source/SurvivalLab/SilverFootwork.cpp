@@ -184,8 +184,12 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
         // keep the hips between them and leave the base unchanged on H.
         // A boot returning from a wide peek uses the same landing.
         const bool Brace=Stance==ERidgeStance::Low&&!bMoving&&!Gliding;
-        const float Along=Brace?(I?-18.f:14.f):Side*Low*4.f;
-        const float Width=Brace?16.f:12.4f+1.1f*Low;
+        // A crouch can start in the middle of a lateral reach. Move that
+        // foot's landing with the knees instead of redirecting it on keydown.
+        const float Stagger=(Open>0.f||C.bWideStep)&&!bMoving&&!Gliding?
+            FMath::SmoothStep(0.f,.65f,P.Crouch):float(Brace);
+        const float Along=FMath::Lerp(Side*Low*4.f,I?-18.f:14.f,Stagger);
+        const float Width=FMath::Lerp(12.4f+1.1f*Low,16.f,Stagger);
         Targets[I]=Base+Facing.RotateVector(FVector(Along+7.5f*Open,Side*(Width+62*Open),AnkleHeight));
         if(Gliding){C.World=Targets[I];C.Heading=Yaw;}
         else if(Reset||(!Regular&&!Descending))
@@ -207,6 +211,8 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
         const float Side=I?1.f:-1.f;
         auto& C=Contact[I];
         bool Strike=false,Shuffle=false;
+        const float StartPitch=C.Pitch;
+        const bool WasPlanted=C.bPlanted;
         if(Regular&&bMoving)
         {
             const float Phase=FMath::Frac(P.Phase+(I?0.f:.5f));
@@ -277,7 +283,9 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
                 C.bWideStep=Wide;
                 C.FromPitch=C.Pitch;C.FromBend=C.Bend;C.FromYaw=C.Heading;
                 C.Release=C.World;
-                C.Duration=!C.bPlanted&&!Reversed?.132f:Gap>48.f?.39f:Gap>30.f?.32f:.154f;
+                // Shifting onto the other leg takes longer in a wide stance.
+                const float Adjust=Reach?.20f:.154f;
+                C.Duration=!C.bPlanted&&!Reversed?.132f:Gap>48.f?.39f:Gap>30.f?.32f:Adjust;
                 C.bPlanted=false;C.Progress=0;
             }
             if(!C.bPlanted)
@@ -345,10 +353,19 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
         if(Regular&&bMoving)
         {
             RidgeGait::Roll(P,I,C.LastPhase,C.Duty,Low,P.Stride*(1.f-P.Prone)*(1.f-P.Slide));
+            // A reversal can skip the zero-speed frame. Preserve the previous
+            // heel or toe support while this boot still carries the weight.
+            if(WasPlanted&&C.bPlanted&&Speed<110.f&&FMath::Abs(StartPitch)>FMath::Abs(P.FootPitch[I])+210.f*Dt)
+            {
+                P.Ankle[I]=Local;
+                RidgeGait::Settle(P,I,FMath::FInterpConstantTo(StartPitch,P.FootPitch[I],Dt,210.f));
+            }
             // On braking, the return starts at the pose that was actually
             // displayed, including the lifted heel and independent toes.
             C.Pitch=P.FootPitch[I];C.Bend=P.BallPitch[I];
         }
+        else if(Regular&&C.bPlanted&&C.Pitch!=0.f)
+            RidgeGait::Settle(P,I,C.Pitch);
         else if((Regular||Descending)&&(C.Pitch!=0.f||C.Bend!=0.f))
         {
             const auto Rise=RidgeGait::Clearance(C.Pitch,C.Bend)-AnkleHeight;

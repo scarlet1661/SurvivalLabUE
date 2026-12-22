@@ -149,6 +149,20 @@ namespace RidgeGait
     // Rotate about the planted rear tread, then the ball, not the ankle.
     // The moving ankle is only a pose target. Ground anchors, movement,
     // step audio and collision still use the unrolled world point.
+    static FVector RollOffset(float Flex,float Yaw)
+    {
+        const FVector Pivot=Flex>0.f?HeelPoint:BallJoint;
+        const auto Pitch=FRotator(Flex,0,0).Quaternion();
+        return FRotator(0.,Yaw,0.).RotateVector(Pivot-Pitch.RotateVector(Pivot));
+    }
+
+    void Settle(FRidgePose& P,int I,float Pitch)
+    {
+        P.Ankle[I]+=RollOffset(Pitch,P.FootYaw[I]);
+        P.FootPitch[I]=Pitch;
+        P.BallPitch[I]=FMath::Clamp(-Pitch,0.f,37.f);
+    }
+
     void Roll(FRidgePose& P,int I,float Phase,float Duty,float Low,float Blend)
     {
         P.BallPitch[I]=0;
@@ -168,11 +182,8 @@ namespace RidgeGait
         const float Ground=(1.f-Fold)+Touch;
         // The 06 shoe bends 2.35 cm above the tread, not at floor height.
         // Both parts share the ball pivot, including during toe release.
-        const FVector Pivot=Flex>0.f?HeelPoint:BallJoint;
-        const auto Pitch=FRotator(Flex,0,0).Quaternion();
-        const FVector Change=Pivot-Pitch.RotateVector(Pivot);
         auto& Point=P.Ankle[I];
-        Point+=FRotator(0.,P.FootYaw[I],0.).RotateVector(Change)*Ground;
+        Point+=RollOffset(Flex,P.FootYaw[I])*Ground;
         if(T>0.f)Point.Z=FMath::Max(Point.Z,Clearance(Flex,Ball));
         P.FootPitch[I]=Flex;
         P.BallPitch[I]=Ball;

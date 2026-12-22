@@ -34,6 +34,7 @@ param(
     [switch]$RigView,
     [switch]$RampView,
     [switch]$RunView,
+    [switch]$StepView,
     [switch]$AidView,
     [switch]$HitView,
     [switch]$BerthView,
@@ -67,6 +68,7 @@ if($RigView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $MotionC
 if($ShoulderView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip)){throw 'ShoulderView requires an isolated Motion render'}
 if($RampView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $ActionClip -or $ShoulderView)){throw 'RampView requires an isolated Motion render'}
 if($RunView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or !$Suffix -or $MotionClip -or $ActionClip -or $RampView -or $ShoulderView -or $RigView -or $CollarView -or $CrowdProfile)){throw 'RunView needs a separate Motion render'}
+if($StepView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or !$Suffix -or $MotionClip -or $ActionClip -or $RampView -or $RunView -or $ShoulderView -or $RigView -or $CollarView -or $CrowdProfile)){throw 'StepView needs a separate Motion render'}
 if($AidView -and ($Case -ne 'Hands' -or $NoFrames -or !$ProofGroup)){throw 'AidView requires an isolated Hands render'}
 if($HitView -and ($Case -ne 'Fallen' -or $NoFrames -or !$ProofGroup)){throw 'HitView requires an isolated Fallen render'}
 if($PistolClip -and (!$PistolFit -or $Case -ne 'Service' -or !$Suffix -or !$ProofGroup -or $NoFrames)){throw 'PistolClip requires an isolated rendered Service PistolFit test'}
@@ -278,6 +280,9 @@ function Wait-RidgeProcess($Job) {
     if($RunView -and !($record -match 'RIDGE_CHECK PASS\s+completed running load comparison')){
         throw "Incomplete running review. Inspect $($Job.File)"
     }
+    if($StepView -and !($record -match 'RIDGE_CHECK PASS\s+completed moving reload and step reversals')){
+        throw "Incomplete stride review. Inspect $($Job.File)"
+    }
     if($ImpactView -and !($record -match 'RIDGE_CHECK PASS\s+surface strikes verified')){
         throw "Incomplete impact review. Inspect $($Job.File)"
     }
@@ -366,6 +371,7 @@ try {
         if($ShoulderView){$paramsList+='-RidgeShoulderView'}
         if($RampView){$paramsList+='-RidgeRampView'}
         if($RunView){$paramsList+='-RidgeRunView'}
+        if($StepView){$paramsList+='-RidgeStepView'}
         if($AidView){$paramsList+='-RidgeAidView'}
         if($HitView){$paramsList+='-RidgeHitView'}
         if($BerthView){$paramsList+='-RidgeBerthView'}

@@ -181,6 +181,9 @@ struct FFogStepProbe
     FVector PreviousHand{};
     double PeakHandSpeed=0.,LeadSum=0.,Back=999.,Front=-999.,LowPad=999.,HighPad=-999.;
     int Cruise=0;
+    FVector FootBone[2]{};
+    double FlatSlip=0.,RollSpeed=0.,StepSpeed=0.,Redirect=0.,HipSpeed=0.;
+    int FlatSamples[2]{},WeightedTurn=0,MovingCharge=0;
     void Sample(const ARidgeCharacter& Walker)
     {
         const auto* Mesh=Walker.GetMesh();
@@ -426,7 +429,8 @@ void ARidgeController::MotionBench()
         Slab(Ground-FVector(0,0,20),{4200,1500,40},0);
         for(int N=1;N<=2;++N)Slab(Ground+FVector(0,1300*N,-20),{3600,780,40},N==1?-16:16);
         Stand(Ground-FVector(1300,0,0));
-        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRunView")))
+        const bool ReviewSteps=FParse::Param(FCommandLine::Get(),TEXT("RidgeStepView"));
+        if(ReviewSteps||FParse::Param(FCommandLine::Get(),TEXT("RidgeRunView")))
         {
             auto* Lens=GetWorld()->SpawnActor<ACameraActor>();
             if(!Check(Lens&&Ch->Pack(),TEXT("observer for running load comparison")))return;
@@ -435,7 +439,7 @@ void ARidgeController::MotionBench()
             Lens->GetCameraComponent()->SetFieldOfView(72);
             if(auto* Hud=GetHUD())Hud->bShowHUD=false;
             SetViewTarget(Lens);
-            ClockProbe=0;Subtest=0;Advance(210);break;
+            ClockProbe=0;Subtest=0;Advance(ReviewSteps?220:210);break;
         }
         const bool ReviewRig=FParse::Param(FCommandLine::Get(),TEXT("RidgeRigView"));
         const bool ReviewCollar=FParse::Param(FCommandLine::Get(),TEXT("RidgeCollarView"));
@@ -450,6 +454,131 @@ void ARidgeController::MotionBench()
             Subtest=0;Advance(ReviewRig?180:ReviewCollar?190:80);break;
         }
         Advance();break;
+    }
+    case 220: case 221: case 222: case 223: case 224: case 225: case 226:
+    case 227: case 228: case 229: case 230: case 231: case 232: case 233: case 234:
+    {
+        // One continuous take. Reverse during a real reload, brake, reverse
+        // sideways, then crouch during both a settled and a moving wide step.
+        auto* Lens=Cast<ACameraActor>(GetViewTarget());
+        if(!Lens){Check(false,TEXT("missing stride observer"));return;}
+        const FVector Look=Feet+FVector(0,0,89);
+        const FVector Eye=Look+FVector(332.,-194.,16.);
+        Lens->SetActorLocationAndRotation(Eye,(Look-Eye).Rotation());
+        const int Sample=FMath::FloorToInt(Elapsed*12);
+        if(ClockProbe<Sample)
+        {
+            ClockProbe=Sample;
+            TakeFrame(FString::Printf(TEXT("step-%d-%02d"),Stage-220,Sample));
+        }
+        if(Stage==220)
+        {
+            if(Elapsed<.65f)return;
+            if(!Check(Move->IsMovingOnGround()&&W.Charge==30&&W.ReadyMag()>=0&&Run->Pulse(0)&&W.Charge==29,
+                TEXT("partially used magazine before moving reload")))return;
+            StepProbe=MakeShared<FFogStepProbe>();
+            Inject(EKeys::W,true);ClockProbe=0;Advance();return;
+        }
+        auto& Probe=*StepProbe;
+        const FVector Hip=Mesh->GetSocketLocation(TEXT("Pelvis"))-Feet;
+        const auto L=Mesh->GetSocketLocation(TEXT("Foot_L")),R=Mesh->GetSocketLocation(TEXT("Foot_R"));
+        const auto& A=Ch->Contact[0];const auto& B=Ch->Contact[1];
+        const double Hz=1./GetWorld()->GetDeltaSeconds();
+        if(W.Activity==EFogActivity::Charge&&Velocity.X< -40.)++Probe.MovingCharge;
+        for(int I=0;I<2;++I)
+        {
+            auto& Before=Probe.FootBone[I];
+            const auto Foot=I?R:L;
+            if(Probe.Count&&Probe.Grounded[I]&&Ch->Contact[I].bPlanted)
+            {
+                const double Distance=FVector::Dist2D(Foot,Before);
+                // A rolling ankle moves around the ball or heel. Check the
+                // unwrapped shoe separately over the level running surface.
+                if(Stage<=227&&FMath::Max(Before.Z,Foot.Z)-Feet.Z<6.72)
+                {
+                    ++Probe.FlatSamples[I];
+                    Probe.FlatSlip=FMath::Max(Probe.FlatSlip,Distance);
+                }
+                if(Stage==223&&FMath::Abs(Velocity.X)<80.)
+                {
+                    ++Probe.WeightedTurn;
+                    Probe.RollSpeed=FMath::Max(Probe.RollSpeed,Distance*Hz);
+                }
+            }
+            if(Stage==229||Stage==233)
+                Probe.Redirect=FMath::Max(Probe.Redirect,FMath::Abs(Foot.X-Before.X)*Hz);
+            if(Stage>=228)Probe.StepSpeed=FMath::Max(Probe.StepSpeed,FVector::Dist(Foot,Before)*Hz);
+            Before=Foot;
+        }
+        if(Probe.Count&&Stage<228)Probe.HipSpeed=FMath::Max(Probe.HipSpeed,FVector::Dist(Probe.PreviousHip,Hip)*Hz);
+        Probe.Sample(*Ch);
+        UE_LOG(LogTemp,Verbose,TEXT("STEP_PATH %d %.4f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %d %.3f %.3f %.3f %d %.3f %.3f %.3f %.3f %.3f %.3f %.3f"),
+            Stage,Elapsed,Feet.X,Feet.Y,Hip.X,Hip.Y,Hip.Z,Velocity.X,Velocity.Y,
+            int(A.bPlanted),L.X,L.Y,L.Z-Feet.Z,int(B.bPlanted),R.X,R.Y,R.Z-Feet.Z,P.ReloadPhase,P.Reach,P.Crouch,P.Focus);
+        switch(Stage)
+        {
+        case 221:
+            if(Elapsed<.85f)return;
+            if(!Check(Velocity.X>100.,TEXT("on the move before R")))return;
+            Tap(EKeys::R);break;
+        case 222:
+            if(Elapsed<.72f)return;
+            if(!Check(Velocity.X>50.&&W.Activity==EFogActivity::Charge&&P.ReloadPhase>0.f,TEXT("walking through magazine removal")))return;
+            Inject(EKeys::W,false);Inject(EKeys::S,true);break;
+        case 223:
+            if(Elapsed<3.4f)return;
+            if(!Check(Velocity.X< -60.&&W.Activity==EFogActivity::None&&W.Charge==30&&W.Worn.Assigned(Rifle(0,29))==1,
+                TEXT("moving backward with new magazine and old one stored once")))return;
+            Inject(EKeys::S,false);break;
+        case 224: case 227:
+            if(Elapsed<.82f)return;
+            if(!Check(Velocity.Size2D()<1.&&A.bPlanted&&B.bPlanted,TEXT("two settled feet at stop")))return;
+            if(Stage==224)Inject(EKeys::A,true);
+            else {Inject(EKeys::RightMouseButton,true);Inject(EKeys::LeftAlt,true);Inject(EKeys::D,true);}
+            break;
+        case 225:
+            if(Elapsed<.88f)return;
+            if(!Check(Velocity.Y< -85.,TEXT("left strafe before reversing")))return;
+            Inject(EKeys::A,false);Inject(EKeys::D,true);break;
+        case 226:
+            if(Elapsed<1.08f)return;
+            if(!Check(Velocity.Y>85.,TEXT("right strafe after reversing")))return;
+            Inject(EKeys::D,false);break;
+        case 228: case 232:
+            if(Elapsed<(Stage==228?.68f:.17f))return;
+            if(!Check(Stage==228?P.Reach>.98f&&P.Focus>.9f:P.Reach<-.05f,TEXT("step active before Shift")))return;
+            Tap(EKeys::LeftShift);break;
+        case 229: case 233:
+            if(Elapsed<.65f)return;
+            if(!Check(P.Crouch>.99f&&P.Focus>.9f&&(Stage==229?P.Reach>.98f:P.Reach<-.98f),
+                TEXT("held step and sight survive Shift")))return;
+            Inject(Stage==229?EKeys::D:EKeys::A,false);Inject(EKeys::LeftAlt,false);
+            Inject(EKeys::RightMouseButton,false);break;
+        case 230: case 234:
+            if(Elapsed<.78f)return;
+            if(!Check(FMath::Abs(P.Reach)<.01f&&A.bPlanted&&B.bPlanted,TEXT("feet return under hips after release")))return;
+            if(Stage==234)
+            {
+                Require(Probe.MovingCharge>3&&Probe.FlatSamples[0]>12&&Probe.FlatSamples[1]>12&&Probe.FlatSlip<.12,
+                    FString::Printf(TEXT("reverse reload for %d frames, flat plant %d/%d worst shift %.3f cm"),
+                        Probe.MovingCharge,Probe.FlatSamples[0],Probe.FlatSamples[1],Probe.FlatSlip));
+                Require(Probe.WeightedTurn&&Probe.RollSpeed<50.&&Probe.HipSpeed<180.,
+                    FString::Printf(TEXT("braking ankle %.2f cm/s across %d frames, pelvis %.2f cm/s"),
+                        Probe.RollSpeed,Probe.WeightedTurn,Probe.HipSpeed));
+                Require(Probe.Redirect<160.&&Probe.StepSpeed<350.,
+                    FString::Printf(TEXT("wide crouch redirects %.2f cm/s, peak step %.2f cm/s"),
+                        Probe.Redirect,Probe.StepSpeed));
+                Require(Probe.Landings>=6&&Probe.Slip<.05&&Fails==0,FString::Printf(
+                    TEXT("completed moving reload and step reversals, %d contacts, slide %.3f cm, height step %.3f cm"),
+                    Probe.Landings,Probe.Slip,Probe.HipStep));
+                EndBench();return;
+            }
+            Tap(EKeys::LeftShift);break;
+        case 231:
+            if(Elapsed<.6f)return;
+            Inject(EKeys::RightMouseButton,true);Inject(EKeys::LeftAlt,true);Inject(EKeys::A,true);break;
+        }
+        ClockProbe=0;Advance();return;
     }
     case 210: case 211: case 212: case 213:
     {
