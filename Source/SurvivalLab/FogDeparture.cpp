@@ -191,7 +191,20 @@ void ARidgeHUD::Departure(ARidgeController* PC)
         Type(Note,B,G+(StoredRounds?265:275),W,15,Paper,Body,1);
     }
     ActionButton(B,Y+655,W,62,Saved?TEXT("Enter  继续行动"):Practice?TEXT("Enter  开始演练"):V->NeedsReport()?TEXT("Enter  枪匠报到"):TEXT("Enter  出击"),EKeys::Enter);
-    if(!V->Report.IsEmpty())StatusBand(Mid-226,Y+87,452,V->Report,Warm);
+    const bool Refused=!PC->DepartureReason.IsEmpty();
+    if(Refused)
+    {
+        // Keep the preview away from both click targets so a stationary pointer
+        // cannot undo the player's choice to collapse repeat explanations.
+        if(PC->bDepartureHints||Over(Mid-226,Y+87,150,40))
+            StatusBand(Mid-226,Y+87,452,PC->DepartureReason,Warm);
+        else
+        {
+            Glyph(Icon::Mouse,Mid-222,Y+98,18,Ash);
+            Type(TEXT("查看出击条件"),Mid-196,Y+107,110,15,Paper);
+        }
+    }
+    else if(!V->Report.IsEmpty())StatusBand(Mid-226,Y+87,452,V->Report,Warm);
     Buttons.Add({{Mid-223.,Y+92.},{446.,576.},EKeys::F12});
     const float Card=Y+675;
     if(PC->bFitDrag||Over(Mid-223,Y+92,446,576))
@@ -199,6 +212,8 @@ void ARidgeHUD::Departure(ARidgeController* PC)
         Glyph(Icon::Mouse,Mid+110,Card+11,19,PC->bFitDrag?Warm:Paper);
         Type(TEXT("拖动旋转"),Mid+137,Card+22,94,15,Paper);
     }
+    if(!Saved)Box(Mid-240,Card,132,42,PC->bDepartureHints?
+        (Refused?TEXT("H  不再提示"):TEXT("H  出击提示开")):TEXT("H  恢复提示"),EKeys::H);
     Box(Mid-98,Card,196,42,Silver?TEXT("V  Silver H"):TEXT("V  06  行动员"),EKeys::V);
     Glyph(Icon::Next,Mid+67,Card+12,18,Ash);
 }

@@ -457,16 +457,24 @@ bool UFogVoyage::Upgrade(bool bSafe)
     Report=bSafe?TEXT("保险仓已经启用。"):TEXT("储物柜增加 32 格，背包增加 3 格和 2 kg 负重。");return true;
 }
 int32 UFogVoyage::Fee()const{return bPractice||Kit==0?0:Kit==1?240:490;}
-bool UFogVoyage::Start()
+bool UFogVoyage::Start(FString* Refusal)
 {
     Load();
+    if(Refusal)Refusal->Reset();
+    // Only routine eligibility feedback may be collapsed. Never mute save errors.
+    auto Block=[&](const FString& Reason)
+    {
+        Report=Reason;
+        if(Refusal)*Refusal=Reason;
+        return false;
+    };
     if(Suspended())return true;
-    if(Round.bStarted&&!Round.bEnded){Report=TEXT("行动已出发。");return false;}
+    if(Round.bStarted&&!Round.bEnded)return Block(TEXT("行动已出发。"));
     if(Contract< -1||Contract>=Fog::Guilds||Module< -1||Module>=Fog::Devices||Kit<0||Kit>2||
-       Level<0||Level>2||MapId<0||MapId>1){Report=TEXT("请重新选择行动方案。");return false;}
-    if(Contract==1&&Ledger.Completed[1]>=3&&Level<1){Report=TEXT("高空测绘需警戒或风暴，按 Q 可改为自由行动。");return false;}
-    if(Contract==2&&Ledger.Completed[2]>=3&&Level<2){Report=TEXT("穿越风暴需风暴难度，按 Q 可改为自由行动。");return false;}
-    if(NeedsReport()){Report=TEXT("请先到枪匠处报到");return false;}
+       Level<0||Level>2||MapId<0||MapId>1)return Block(TEXT("请重新选择行动方案。"));
+    if(Contract==1&&Ledger.Completed[1]>=3&&Level<1)return Block(TEXT("高空测绘需警戒或风暴，按 Q 可改为自由行动。"));
+    if(Contract==2&&Ledger.Completed[2]>=3&&Level<2)return Block(TEXT("穿越风暴需风暴难度，按 Q 可改为自由行动。"));
+    if(NeedsReport())return Block(TEXT("请先到枪匠处报到"));
     auto Departure=Selected;
     const bool Meal=!bPractice&&Ledger.Cabin.Fed;
     const int PreviousStress=bPractice?0:Ledger.Cabin.Stress;
@@ -474,12 +482,12 @@ bool UFogVoyage::Start()
     const int32 Payment=Fee();
     const bool First=Fog::Intro(Ledger,MapId);
     const int32 Schedule=Ledger.Returns%3;
-    if(!FitReady()){Report=TEXT("配装已变化，请重新选择。");return false;}
+    if(!FitReady())return Block(TEXT("配装已变化，请重新选择。"));
     if(!bPractice)
     {
-        if(Ledger.Waiting()){Report=TEXT("有物资待入库，请整理或出售后出击。");return false;}
-        if(Ledger.Credits<Payment){Report=TEXT("余额不足，可切换为免费轻装。");return false;}
-        if(Module>=0&&Ledger.Modules[Module]<1){Report=TEXT("该组件已用完，请在预设中卸下。");return false;}
+        if(Ledger.Waiting())return Block(TEXT("有物资待入库，请整理或出售后出击。"));
+        if(Ledger.Credits<Payment)return Block(FString::Printf(TEXT("还差 %d CR，可切换为免费轻装。"),Payment-Ledger.Credits));
+        if(Module>=0&&Ledger.Modules[Module]<1)return Block(TEXT("该组件已用完，请在预设中卸下。"));
         auto Next=Ledger;Next.Unwear();++Next.Expeditions;Next.Credits-=Payment;
         if(Module>=0)--Next.Modules[Module];
         // Before the first return, fitting only hides reserved tiles. Debit
@@ -497,12 +505,12 @@ bool UFogVoyage::Start()
         for(int I=0;I<FogStore::WearSlots;++I)
             if(I!=FogStore::Safe&&Selected.Rank[I]>0&&
                 !Take(FogStore::Kind(I,Selected.Rank[I]),Selected.Details[I]))
-            {Report=TEXT("选中的实物不在仓库中。");return false;}
+            return Block(TEXT("选中的实物不在仓库中。"));
         const auto Prepared=Selected.PocketGrid();
-        for(const auto& T:Prepared.Tiles)if(!Take(T.Kind,T.State))return false;
-        for(const auto& T:Selected.Packed)if(!Take(T.Kind,T.State))return false;
-        if(Selected.MainShell>=0&&!Take(Selected.MainShell,FFogSpec::Magazine(Selected.MainLayers)))return false;
-        if(Selected.ReserveShell>=0&&!Take(Selected.ReserveShell,FFogSpec::Magazine(Selected.ReserveLayers)))return false;
+        for(const auto& T:Prepared.Tiles)if(!Take(T.Kind,T.State))return Block(TEXT("随身物资已变化，请重新整备。"));
+        for(const auto& T:Selected.Packed)if(!Take(T.Kind,T.State))return Block(TEXT("背包物资已变化，请重新整备。"));
+        if(Selected.MainShell>=0&&!Take(Selected.MainShell,FFogSpec::Magazine(Selected.MainLayers)))return Block(TEXT("主武器弹匣已变化，请重新整备。"));
+        if(Selected.ReserveShell>=0&&!Take(Selected.ReserveShell,FFogSpec::Magazine(Selected.ReserveLayers)))return Block(TEXT("备用弹匣已变化，请重新整备。"));
         // The stamp is for one expedition. A cancelled plan cannot sell
         // the allowance, and restarting a stored run never grants it twice.
         Next.Cabin.Fed=0;
@@ -510,7 +518,9 @@ bool UFogVoyage::Start()
         {
             if(!Departure.PutPocket(FogStore::Box))ExtraBox=true;
         }
-        if(!CabinStock::Inspect(Next,Ledger.Expeditions,FMath::RandRange(0,3))||!Commit(Next))return false;
+        if(!CabinStock::Inspect(Next,Ledger.Expeditions,FMath::RandRange(0,3)))
+        {Report=TEXT("储物柜检查失败，未出击。");return false;}
+        if(!Commit(Next))return false;
     }
     Round=FFogRound{};
     Round.bPractice=bPractice;Round.Level=Level;Round.Kit=Kit;Round.MapId=MapId;Round.Paid=Payment;

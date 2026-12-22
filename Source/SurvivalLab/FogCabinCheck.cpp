@@ -789,6 +789,9 @@ void ARidgeController::CabinBench()
             !Room->SettleShift()&&L.Credits==1990,TEXT("cold read retains meal, one payment and unclaimed registration")))return;
         Hotkey(EKeys::Escape);
         if(!Check(Page==EFogPage::Depot,TEXT("cold read retains the normal embarkation controls")))return;
+        if(!Check(!bDepartureHints&&bCompass&&ViewDegrees==80,TEXT("cold read restores hidden deployment hints separately from compass and FOV")))return;
+        Hotkey(EKeys::H);
+        if(!Check(bDepartureHints,TEXT("deployment explanations can be restored from the ordinary departure page")))return;
         auto Stock=Items(L,RackA);
         const auto* Rifle=Stock.FindByPredicate([&](const auto& T){return T.Kind==Gun&&T.Cell==0;});
         if(!Check(Rifle&&Transfer(*V,{L.Revision,RackA,Depot,*Rifle,-1,false})&&
@@ -1639,7 +1642,8 @@ void ARidgeController::CabinBench()
         if(!Check(Room->DeckShift<0&&LockerSave.Shifts==1&&L.Credits==1990&&!LockerSave.Cards&&!Room->SettleShift()&&
             L.Expeditions==0&&L.Credits==1990&&L.Count(FogStore::RifleFull)==3,TEXT("one receipt, no rare rewards, no double payout or expedition loss")))return;
         Hotkey(EKeys::Escape);Hotkey(EKeys::Enter);
-        if(!Check(!bChangingWorld&&Room->Panel==ECabinPage::Smith,TEXT("action desk routes unregistered deployment to the gun desk")))return;
+        if(!Check(!bChangingWorld&&Room->Panel==ECabinPage::Smith&&bDepartureHints&&Room->Hint.Contains(TEXT("4")),
+            TEXT("action desk routes unregistered deployment to the gun desk")))return;
         Shot(TEXT("cabin-issue"));Advance();return;
     }
     if(Stage==26)
@@ -1659,6 +1663,54 @@ void ARidgeController::CabinBench()
     }
     if(Stage==1904)
     {
+        // A plan can become unaffordable after fitting. Keep the real ledger intact.
+        const int Rev=L.Revision;
+        L.Credits=230;V->Kit=1;
+        Hotkey(EKeys::Enter);
+        if(!Check(!bChangingWorld&&L.Revision==Rev&&!L.Expeditions&&L.Credits==230&&
+            DepartureReason.Contains(TEXT("10 CR"))&&V->Report.IsEmpty()&&bDepartureHints,
+            TEXT("deployment explains the exact shortage before charging the player")))return;
+        Advance(1905);return;
+    }
+    if(Stage==1905)
+    {
+        if(Elapsed<.3f)return;
+        Shot(TEXT("cabin-refusal"));
+        Advance(1906);return;
+    }
+    if(Stage==1906)
+    {
+        using namespace FogProbe;
+        auto* H=Cast<ARidgeHUD>(GetHUD());
+        if(!Check(H!=nullptr,TEXT("departure page HUD active")))return;
+        const auto* Toggle=H->Buttons.FindByPredicate([](const auto& B){return B.Key==EKeys::H;});
+        if(!Check(Toggle!=nullptr,TEXT("collapse departure explanation control is present")))return;
+        const auto P=FVector2D(H->Left,H->Top)+(Toggle->P+Toggle->Size*.5)*H->Scale;
+        if(!Check(ProbePointer(GetWorld(),P,EProbe::Down,P)&&ProbePointer(GetWorld(),P,EProbe::Up,P),
+            TEXT("real mouse click on hide deployment explanations")))return;
+        Advance(1909);return;
+    }
+    if(Stage==1909)
+    {
+        if(Elapsed<.15f)return;
+        if(!Check(!bDepartureHints&&Page==EFogPage::Depot,TEXT("mouse toggle applied before retry")))return;
+        const int Rev=L.Revision;
+        Hotkey(EKeys::Enter);
+        if(!Check(!bDepartureHints&&!bChangingWorld&&L.Revision==Rev&&!L.Expeditions&&L.Credits==230&&
+            DepartureReason.Contains(TEXT("10 CR"))&&V->Report.IsEmpty(),
+            TEXT("hidden deployment explanations never bypass the fare or mutate supplies")))return;
+        Advance(1907);return;
+    }
+    if(Stage==1907)
+    {
+        if(Elapsed<.25f)return;
+        Shot(TEXT("cabin-refusal-muted"));Advance(1908);return;
+    }
+    if(Stage==1908)
+    {
+        Hotkey(EKeys::Up);
+        if(!Check(DepartureReason.IsEmpty(),TEXT("changing departure plan clears the old reason")))return;
+        V->Kit=0;L.Credits=1990;
         EndBench();
     }
 }

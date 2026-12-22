@@ -118,6 +118,7 @@ void ARidgeController::CompassSetting(bool Toggle)
     FConfigFile File;
     File.Read(Path);
     File.GetBool(TEXT("Display"),TEXT("Compass"),bCompass);
+    File.GetBool(TEXT("Display"),TEXT("DepartureHints"),bDepartureHints);
     int32 Loaded=0;
     if(File.GetInt(TEXT("Display"),TEXT("HorizontalFOV"),Loaded)&&Loaded>=70&&Loaded<=110&&Loaded%5==0)
         ViewDegrees=Loaded;
@@ -131,14 +132,16 @@ void ARidgeController::SaveDisplay()
     FConfigFile File,ReadBack;
     if(FPaths::FileExists(Path))File.Read(Path);
     File.SetBool(TEXT("Display"),TEXT("Compass"),bCompass);
+    File.SetBool(TEXT("Display"),TEXT("DepartureHints"),bDepartureHints);
     File.SetInt64(TEXT("Display"),TEXT("HorizontalFOV"),ViewDegrees);
     FString Contents;
     File.WriteToString(Contents);
-    bool Check=!bCompass;
+    bool Check=!bCompass,Show=!bDepartureHints;
     int32 Lens=0;
     const bool Saved=!Contents.IsEmpty()&&FFileHelper::SaveStringToFile(Contents,*Path,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
     if(Saved)ReadBack.Read(Path);
     if(!Saved||!ReadBack.GetBool(TEXT("Display"),TEXT("Compass"),Check)||Check!=bCompass||
+       !ReadBack.GetBool(TEXT("Display"),TEXT("DepartureHints"),Show)||Show!=bDepartureHints||
        !ReadBack.GetInt(TEXT("Display"),TEXT("HorizontalFOV"),Lens)||Lens!=ViewDegrees)
     {
         Notice(TEXT("本次显示设置生效，但未能保存。"));

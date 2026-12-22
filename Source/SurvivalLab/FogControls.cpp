@@ -57,6 +57,7 @@ void ARidgeController::ViewPage(EFogPage NewPage)
     CancelReview();
     if(NewPage!=Page)
     {
+        DepartureReason.Reset();
         AwaitingKey=EKeys::Invalid;KeyGroup=INDEX_NONE;bRestoreKeys=false;KeyFeedback.Reset();
         GunTarget={};GunStock.Reset();GunChoice=INDEX_NONE;bGunDrag=false;
     }
@@ -155,11 +156,16 @@ void ARidgeController::Deploy()
         if(!Quarters->Inside())Quarters->Board(true);
         ViewPage(EFogPage::Field);
         Quarters->Show(ECabinPage::Smith);
-        Quarters->Hint=TEXT("正式出击前，请先领取本次配给");
+        if(bDepartureHints)Quarters->Hint=TEXT("按 4 报到，领取本次出击配给");
         Quarters->MessageUntil=GetWorld()->GetTimeSeconds()+5.f;
         return;
     }
-    if(!V->Start()){Notice(V->Report);return;}
+    if(!V->Start(&DepartureReason))
+    {
+        if(DepartureReason.IsEmpty())Notice(V->Report);
+        else V->Report.Reset();
+        return;
+    }
     V->Volume=Volume;V->Sensitivity=Sensitivity;
     if(Quarters)Quarters->ClearPage();
     ViewPage(EFogPage::Field);
@@ -556,6 +562,12 @@ bool ARidgeController::FogKey(FKey K)
         }
         if(Back){ViewPage(EFogPage::Field);return true;}
         if(Ok){Deploy();return true;}
+        if(Page==EFogPage::Depot&&K==EKeys::H)
+        {
+            bDepartureHints=!bDepartureHints;
+            SaveDisplay();
+            return true;
+        }
         if(K==EKeys::P){ViewPage(EFogPage::Settings);return true;}
         if(K==EKeys::V)
         {
@@ -569,6 +581,7 @@ bool ARidgeController::FogKey(FKey K)
             return true;
         }
         if(V->Suspended())return true;
+        if(Prev||Next||Up||Down||K==EKeys::G||K==EKeys::D)DepartureReason.Reset();
         if(K==EKeys::M){ViewPage(EFogPage::LinePlan);return true;}
         if(K==EKeys::D)
         {

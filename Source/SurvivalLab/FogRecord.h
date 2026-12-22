@@ -663,7 +663,7 @@ public:
     bool Upgrade(bool bSafe);
     bool Craft(int32 Id);
     bool Deliver();
-    bool Start();
+    bool Start(FString* Refusal=nullptr);
     int32 Fee()const;
     bool Suspended()const{return Round.bStarted&&Round.bAway&&!Round.bEnded;}
     // Bench state survives the same non-seamless travel boundaries as a normal session.

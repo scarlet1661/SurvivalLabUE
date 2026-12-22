@@ -198,6 +198,8 @@ public:
     FString AppearanceFile()const;
     bool DebugField()const;
     bool bCompass=true;
+    bool bDepartureHints=true;
+    FString DepartureReason;
     void CompassSetting(bool Toggle);
     UPROPERTY(BlueprintReadOnly,Category=Ridge) int32 ViewDegrees=80;
     UFUNCTION(BlueprintCallable,Category=Ridge) void SetViewDegrees(int32 Angle);
