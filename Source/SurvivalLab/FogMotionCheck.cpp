@@ -172,8 +172,56 @@ namespace
 #endif
 // Foot contact is measured in the world, not relative to the capsule. A
 // stationary boot must not appear to slide when the camera reverses.
+// Read each joint relative to its own parent. Moving the whole rifle, or
+// changing the camera, cannot produce a passing finger measurement.
+struct FFogGloveArc
+{
+    int Samples=0;
+    FQuat Start[4],Last[4];
+    double Range[4]{},Peak[4]{},GripGap=0.;
+    FVector SupportGrip{};
+    bool Sample(const ARidgeCharacter& Walker)
+    {
+        const auto* Mesh=Walker.GetMesh();
+        const auto* Motion=Cast<USilverMotion>(Mesh->GetAnimInstance());
+        const bool Short=Walker.UsingSidearm();
+        if(!Motion||!Mesh->GetSkeletalMeshAsset())return false;
+        if(Short)
+        {
+            if(!Walker.SideFrame||!Walker.SideFrame->IsVisible()||Walker.SideFrame->GetAttachSocketName()!=TEXT("Hand_R"))return false;
+            const auto Hand=Walker.SideFrame->GetComponentTransform().InverseTransformPosition(Mesh->GetSocketLocation(TEXT("Hand_L")));
+            if(!Samples)SupportGrip=Hand;
+            GripGap=FMath::Max(GripGap,FVector::Dist(SupportGrip,Hand));
+        }
+        else if(!Walker.LinkProp||!Walker.LinkProp->IsVisible())return false;
+        const auto& Ref=Mesh->GetSkeletalMeshAsset()->GetRefSkeleton();
+        const auto& Pose=Motion->EvaluatedPose();
+        static const FName Joints[]={TEXT("Middle_02_L"),TEXT("Middle_02_R"),TEXT("Hand_L"),TEXT("Hand_R")};
+        for(int I=0;I<4;++I)
+        {
+            const int Bone=Mesh->GetBoneIndex(Joints[I]);
+            if(Bone<=0)return false;
+            const FQuat Local=Mesh->GetBoneTransform(Ref.GetParentIndex(Bone),FTransform::Identity).GetRotation().Inverse()*
+                Mesh->GetBoneTransform(Bone,FTransform::Identity).GetRotation();
+            if(!Samples)Start[I]=Last[I]=Local;
+            Range[I]=FMath::Max(Range[I],FMath::RadiansToDegrees(Start[I].AngularDistance(Local)));
+            Peak[I]=FMath::Max(Peak[I],FMath::RadiansToDegrees(Last[I].AngularDistance(Local)));
+            Last[I]=Local;
+            if(I>=2&&!Short)
+            {
+                const auto Grip=Walker.LinkProp->GetComponentTransform().TransformPosition(Pose.GripTarget(I==2?-1:1));
+                GripGap=FMath::Max(GripGap,FVector::Dist(Grip,Mesh->GetSocketLocation(Joints[I])));
+            }
+        }
+        ++Samples;
+        return true;
+    }
+};
+
 struct FFogStepProbe
 {
+    FFogGloveArc Glove[6];
+    int GloveFrame=0;
     FVector Last[2]{},PreviousHip{};
     bool Grounded[2]{};
     int Count=0,Landings=0;
@@ -342,6 +390,7 @@ void ARidgeController::MotionBench()
     const auto Feet=Ch->FootPoint();
     const auto Velocity=Ch->GetVelocity();
     const bool Ramps=FParse::Param(FCommandLine::Get(),TEXT("RidgeRampView"));
+    const bool HandMotion=FParse::Param(FCommandLine::Get(),TEXT("RidgeHandMotion"));
     const bool SequenceShot=Ramps&&FParse::Param(FCommandLine::Get(),TEXT("RidgeMotionClip"));
 #if WITH_EDITOR
     const auto Survey=[&]()
@@ -363,6 +412,27 @@ void ARidgeController::MotionBench()
     }
     const auto Grip=[&](){return Mesh->GetMorphTarget(TEXT("Grip_R"));};
     const auto Cup=[&](){return Mesh->GetMorphTarget(TEXT("Cup_L"));};
+    if(HandMotion&&StepProbe&&(Stage==6||Stage==7||Stage==13||Stage==252||Stage==254))
+    {
+        const int Row=Stage==252?4:Stage==254?5:Stage==13?(Subtest==0?2:Subtest==1&&Elapsed>.46?3:-1):Stage==6?0:1;
+        if(Row>=0&&!StepProbe->Glove[Row].Sample(*Ch))
+        {Check(false,TEXT("visible weapon and animated wrist and finger chains"));return;}
+        if(Ramps)
+        {
+            auto* Lens=Cast<ACameraActor>(GetViewTarget());
+            if(!Lens){Check(false,TEXT("hand motion observer"));return;}
+            const FVector Aim=(Mesh->GetSocketLocation(TEXT("Hand_L"))+Mesh->GetSocketLocation(TEXT("Hand_R")))*.5;
+            const auto Eye=Aim+FVector(65.,Subtest==1?-100.:100.,14.);
+            Lens->SetActorLocationAndRotation(Eye,(Aim-Eye).Rotation());
+        }
+        const int Frame=FMath::FloorToInt(Elapsed*12.);
+        const int Mark=Stage*1000+Subtest*100+Frame;
+        if(Mark!=StepProbe->GloveFrame)
+        {
+            StepProbe->GloveFrame=Mark;
+            TakeFrame(FString::Printf(TEXT("glove-%d-%d-%02d"),Stage,Subtest,Frame));
+        }
+    }
     // Include the intermediate angles as well as the hard stops. The neck
     // reaches its limit well before the player's view reaches its limit.
     using EPosture=ERidgeStance;
@@ -1255,6 +1325,19 @@ void ARidgeController::MotionBench()
             !Ch->bClose&&Move->IsMovingOnGround(),TEXT("bounded free look releases back to original body direction")))return;
         if(!Check(Grip()>.97f&&Cup()>.95f&&Mesh->GetMorphTarget(TEXT("Grip_L"))<.05f,
             TEXT("released hand returns to fore-end after single-hand aim")))return;
+        if(HandMotion)
+        {
+            StepProbe=MakeShared<FFogStepProbe>();
+            if(Ramps)
+            {
+                auto* Lens=GetWorld()->SpawnActor<ACameraActor>();
+                if(!Check(Lens!=nullptr,TEXT("external jump and knee camera")))return;
+                Ch->View=ERidgeCamera::Follow;Lens->GetCameraComponent()->SetFieldOfView(44);
+                Lens->GetCameraComponent()->bConstrainAspectRatio=false;
+                if(auto* Hud=GetHUD())Hud->bShowHUD=false;
+                SetViewTarget(Lens);
+            }
+        }
         KitOrigin=Feet;KitMin=Grip();KitPeak=0;MaxZ=0;ClockProbe=0;
         Tap(EKeys::SpaceBar);Advance();break;
     case 6:
@@ -1302,7 +1385,7 @@ void ARidgeController::MotionBench()
         Subtest=0;Advance(10);break;
     case 10:
     {
-        if(Ramps&&!Subtest)
+        if(Ramps&&!Subtest&&!HandMotion)
         {
             auto* Lens=GetWorld()->SpawnActor<ACameraActor>();
             if(!Check(Lens!=nullptr,TEXT("isolated ramp camera")))return;
@@ -1323,6 +1406,16 @@ void ARidgeController::MotionBench()
         if(Ramps&&!SequenceShot)TakeFrame(FString::Printf(TEXT("rest-%d"),Subtest));
         if(!Check(Move->IsMovingOnGround()&&Ch->Stance==ERidgeStance::Standing,TEXT("grounded before sprint")))return;
 #if WITH_EDITOR
+        // A pose read at the start of the tick already sees the first
+        // stride next time around. Check both planted boots before sending W.
+        if(Subtest)
+        {
+            double L=0.,R=0.;
+            if(!RidgeArticulation::BootHeights(Mesh,Survey(),L,R))
+            {Check(false,TEXT("standing slope samples unavailable"));return;}
+            if(!Check(FMath::Min(L,R)>-.15&&FMath::Max(L,R)<.55&&Velocity.Size2D()<1.f,
+                FString::Printf(TEXT("standing tread lane=%d L=%.3f R=%.3f speed=%.3f"),Subtest,L,R,Velocity.Size2D())))return;
+        }
         KitMin=999;KitPeak=-999;
 #endif
         Tap(EKeys::CapsLock);Inject(EKeys::W,true);KitOrigin=Feet;Advance();break;
@@ -1349,8 +1442,6 @@ void ARidgeController::MotionBench()
                 Check(false,TEXT("slope samples unavailable"));return;
             }
             const float Lower=float(FMath::Min(L,R));
-            if(KitMin>900&&!Check(Lower>-.15f&&FMath::Max(L,R)<.55,
-                FString::Printf(TEXT("standing tread lane=%d L=%.3f R=%.3f"),Subtest,L,R)))return;
             KitMin=FMath::Min(KitMin,Lower);
             if(Elapsed>.4)KitPeak=FMath::Max(KitPeak,Lower);
         }
@@ -1445,11 +1536,59 @@ void ARidgeController::MotionBench()
                 TEXT("a downhill glide brakes to crouch once the floor levels out")))return;
         }
         if(++Subtest<3){Advance(10);return;}
-        if(Ramps)
+        if(HandMotion&&!Ramps)
         {
+            // A real draw on the same isolated field kit. Sample the second
+            // grip profile as well as the long gun before leaving the case.
+            Stand(Ground-FVector(1040,0,0));
+            W.Worn.Rank[SideSlot]=1;
+            Ch->DressOutfit(W.Worn,false,W.OtherMagazine);
+            Run->ApplyCargo(W);
+            Subtest=0;Advance(250);return;
+        }
+        if(HandMotion)
+        {
+            Advance(255);return;
+        }
+        if(Ramps){Subtest=0;Advance(120);return;}
+        Stand(Ground+FVector(180,0,0));Advance();break;
+    case 250:
+        if(Elapsed<.62f)return;
+        Tap(EKeys::Nine);Advance();return;
+    case 251:
+        // With a rifle in hand the sling must take the weight before the
+        // short draw begins. Wait for the actual draw, with a bounded timeout.
+        if(P.SideDraw<1.f&&Elapsed<1.f)return;
+        if(!Check(P.SideDraw>.99f&&Ch->bSideOut&&Move->IsMovingOnGround(),TEXT("pistol held on the practice lane")))return;
+        Tap(EKeys::SpaceBar);Advance();return;
+    case 252:
+        if(P.Airborne>.5f)bObserved=true;
+        if(Elapsed<1.12f)return;
+        if(!Check(bObserved&&Move->IsMovingOnGround(),TEXT("jump and recover with a sidearm")))return;
+        Tap(EKeys::CapsLock);Inject(EKeys::W,true);Advance();return;
+    case 253:
+        if(Elapsed<1.15f)return;
+        if(!Check(Ch->Sprinting(),TEXT("sprint with pistol before knee drop")))return;
+        Tap(EKeys::LeftShift);Inject(EKeys::W,false);Advance();return;
+    case 254:
+        if(P.Slide>.8f)bObserved=true;
+        if(Elapsed<.95f)return;
+        if(!Check(bObserved&&P.Slide<.01f&&Ch->Stance==ERidgeStance::Low,TEXT("pistol recovers to crouch")))return;
+        Advance();return;
+    case 255:
+        {
+            for(int I=0;I<(Ramps?4:6);++I)
+            {
+                const auto& G=StepProbe->Glove[I];
+                Require(G.Samples>5&&G.Range[0]>.4&&G.Range[1]>.4&&G.Range[2]>.7&&G.Range[3]>.7&&G.GripGap<3.,
+                    FString::Printf(TEXT("glove arc phase=%d n=%d fingers=%.2f/%.2f wrists=%.2f/%.2f peak=%.2f/%.2f/%.2f/%.2f contact=%.3f"),
+                        I,G.Samples,G.Range[0],G.Range[1],G.Range[2],G.Range[3],G.Peak[0],G.Peak[1],G.Peak[2],G.Peak[3],G.GripGap));
+            }
+            Require(Fails==0,TEXT("completed moving glove review"));
+            if(!Ramps){EndBench();return;}
+            if(auto* Lens=Cast<ACameraActor>(GetViewTarget()))Lens->GetCameraComponent()->SetFieldOfView(81);
             Subtest=0; Advance(120);return;
         }
-        Stand(Ground+FVector(180,0,0));Advance();break;
     case 120:
         Stand(Ground+FVector(0,Subtest*1300,1.6));
         SetControlRotation(FRotator(Subtest==1?-16.:Subtest==2?16.:0.,0.,0.));

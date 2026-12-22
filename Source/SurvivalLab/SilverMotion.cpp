@@ -473,6 +473,9 @@ namespace
                 ArmRoot[I]=Base(A).GetLocation();
                 ArmSpan[I]=FVector::Dist(Rest[A].GetLocation(),Rest[B].GetLocation())+
                     FVector::Dist(Rest[B].GetLocation(),Rest[C].GetLocation())-.5;
+                // Keep a small bend for absorbing contact on the downhill knee.
+                // Both palms move with the same rifle, even on the long runout.
+                ArmSpan[I]-=Ease(P.Slide)*(1.4+2.8*P.Kneel);
                 const int GripSide=I?1:-1;
                 WeaponPalms[I]=P.GripTarget(GripSide);
                 if(GripSide*P.HandSide<0&&P.HandContact()>0.f)
@@ -830,8 +833,7 @@ namespace
                     {
                         const auto LeftReach=Axis.RotateVector(P.HandOffset()+WeaponPalms[0]);
                         const auto RightReach=Axis.RotateVector(P.HandOffset()+WeaponPalms[1]);
-                        Pivot=FMath::Lerp(Pivot,WithinArms(Pivot,LeftReach,RightReach),
-                            GripWeight*(1.f-Ease(P.Slide)));
+                        Pivot=FMath::Lerp(Pivot,WithinArms(Pivot,LeftReach,RightReach),GripWeight);
                     }
                     const auto Handle=Pivot+Axis.RotateVector(P.HandOffset());
                     const auto Passing=Handle+Axis.RotateVector(WeaponPalms[I]);
@@ -986,16 +988,40 @@ namespace
                     const auto GripOffset=RidgeShortHold::WristOffset(Side,P.PistolLeft);
                     auto AimAxis=View*Turn(-12.f*Resting-18.f*Run+6.f*P.Emit+21.f*SwapMag-6.f*Passing,
                         -H*(4.f*Resting+19.f*SwapMag),H*(5.f*Resting+29.f*SwapMag));
+                    // Both wrists and the pistol turn together. Leave aiming,
+                    // magazine contact and the handoff on their authored axes.
+                    const float Absorb=Resting*(1.f-SwapMag)*(1.f-Passing)*LiftGun;
+                    AimAxis=AimAxis*Turn(Absorb*(-4.f*P.AirRise+2.4f*P.AirDrop-5.f*P.Landing-4.f*P.Kneel),
+                        0.f,H*Absorb*(2.8f*P.AirRise-2.f*P.Landing+4.3f*P.Kneel));
+                    // Free arms swing in opposition. Once both gloves wrap the
+                    // pistol they follow the firing hand's single stride beat.
+                    const float GripBeat=-H*CounterBeat*Forward*Step;
                     auto Held=MountFrame.Eye+View.RotateVector(FVector(
                         (P.Pistol==1?43.48:44.4)-2.5*Resting-6.*Run-3.8*SwapMag-2.2*P.Emit-4.2*Passing,
-                        H*(12.*Resting-6.*SwapMag+Swing*Step),
-                        -6.95-8.3*Resting-7.*Run+10.6*SwapMag+.62*Breath*Resting+1.3*Swing*Step-3.2*Passing));
+                        H*(12.*Resting-6.*SwapMag+GripBeat),
+                        -6.95-8.3*Resting-7.*Run+10.6*SwapMag+.62*Breath*Resting+1.3*GripBeat-3.2*Passing));
                     if(ShortReady>0.f)
                     {
                         // Bring both wrists down as a pair. The hands keep
                         // the fitted grip while the belt and shoulders sway.
                         Held=World[Pelvis].GetLocation()+Torso.RotateVector(FVector(39.,2.6*H,-3.+.45*Breath));
                         AimAxis=Torso*Turn(-48.f+.95f*Breath,-3.f*H,2.5f*H);
+                    }
+                    else if(P.Slide>0.f)
+                    {
+                        // Lower the two-handed grip together as the shoulders
+                        // fall behind the knee. Avoid stretching either elbow.
+                        const auto PalmAt=[&](int Index)
+                        {
+                            const int Sign=Index?1:-1;
+                            const auto Rel=RidgeShortHold::WristOffset(Sign,P.PistolLeft);
+                            const auto Bind=FRidgePose::SideGrip(Sign);
+                            const auto Rotation=AimAxis*Rel.GetRotation()*Bind.GetRotation().Inverse();
+                            return AimAxis.RotateVector(Rel.GetLocation())-
+                                Rotation.RotateVector(Bind.GetLocation()-Rest[Joints.Side[Index].Hand].GetLocation());
+                        };
+                        const float Joined=Absorb*(1.f-Ease(P.Single))*Ease(P.Slide);
+                        Held=FMath::Lerp(Held,WithinArms(Held,PalmAt(0),PalmAt(1)),Joined);
                     }
                     if(Device)
                     {
@@ -1251,10 +1277,13 @@ void FRidgePose::GloveWeights(FRidgeGripWeights& Both)const
             }
             const float Grasp=FMath::SmoothStep(0.f,FMath::Lerp(.76f,.18f,SideWrap),SideDraw);
             const float Uncurl=4.f*SideWrap*(1.f-SideWrap);
+            const float Regrip=PistolReload>=0.f?0.f:Travel*(1.f-Uncurl)*(1.f-Focus)*(1.f-Single);
             for(int I=0;I<FRidgeGripWeights::Count;++I)
             {
                 float Target=FMath::Lerp(Bracing[I],Wielding[I],SideWrap);
                 if(I==FRidgeGripWeights::Grip)Target*=1.f-.23f*Uncurl;
+                if(I==FRidgeGripWeights::Grip)Target-=Regrip*(.14f-.05f*SideWrap);
+                if(I==FRidgeGripWeights::Gather)Target+=Regrip*.05f;
                 if(I==FRidgeGripWeights::IndexOut)Target=FMath::Lerp(Target,.97f,Uncurl);
                 Weights[I]=FMath::Lerp(Weights[I],Target,Grasp);
             }
@@ -1338,8 +1367,17 @@ void ARidgeCharacter::UpdatePose(float Dt)
     P.Landing=Bell((Clock()-LastLand)/.28f);
     P.AirRise=P.Airborne*FMath::SmoothStep(-122.f,235.f,float(GetVelocity().Z));
     P.AirDrop=P.Airborne-P.AirRise;
-    P.Kneel=Transit.Kind==ERidgeAction::Slide?
-        P.Slide*(.31f+.64f*Bell(FMath::Clamp((Clock()-Transit.StartTime)/.36f,0.f,1.f))):P.Slide*.31f;
+    // The first compression reaches the shoulders on impact. Only a sustained
+    // glide needs a second grip adjustment as the weight comes back over the
+    // supporting knee. Release gradually when the ramp runs out.
+    if(Transit.Kind==ERidgeAction::Slide)
+    {
+        const float Since=Clock()-Transit.StartTime;
+        const float Glide=FMath::SmoothStep(140.f,420.f,Speed);
+        const float Catch=Bell((Since-.29f)/.84f)*Glide;
+        P.Kneel=P.Slide*(.31f+.64f*Bell(Since/.36f)+.34f*Catch);
+    }
+    else P.Kneel=FMath::Min(P.Slide,FMath::FInterpTo(P.Kneel,.31f*P.Slide,Dt,15.f));
     const float Yaw=GetActorRotation().Yaw;
     const float TurnDistance=FMath::FindDeltaAngleDegrees(PrevYaw,Yaw); PrevYaw=Yaw;
     TurnOffset=FMath::Clamp(TurnOffset-TurnDistance,-48.f,48.f);

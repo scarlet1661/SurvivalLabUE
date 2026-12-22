@@ -666,7 +666,8 @@ void ARidgeController::PlayerTick(float Dt)
     // for this frame. The new bones will not be solved until after this tick.
     const bool ReadPose=bTesting&&IsLocalController()&&
         ((FParse::Param(FCommandLine::Get(),TEXT("RidgeWalkView"))&&FParse::Param(FCommandLine::Get(),TEXT("RidgeStride")))||
-         (FParse::Param(FCommandLine::Get(),TEXT("RidgeTurnView"))&&FParse::Param(FCommandLine::Get(),TEXT("RidgeMotion"))));
+         ((FParse::Param(FCommandLine::Get(),TEXT("RidgeTurnView"))||FParse::Param(FCommandLine::Get(),TEXT("RidgeHandMotion")))&&
+          FParse::Param(FCommandLine::Get(),TEXT("RidgeMotion"))));
     if(ReadPose)Bench(Dt);
 #endif
     Super::PlayerTick(Dt);
