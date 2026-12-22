@@ -415,7 +415,18 @@ void ARidgeController::Key(FKey K)
     if(K==EKeys::MiddleMouseButton)Ch->bFreeLook=true;
     if((K==EKeys::LeftShift||K==EKeys::RightShift)&&!Ch->Transit.IsBusy()){Ch->PressShift();bSprintLock=bTapSprint=false;}
     if(K==EKeys::Z){Ch->PressProne();bSprintLock=bTapSprint=false;}
-    if(K==EKeys::SpaceBar)Ch->Space(true);
+    if(K==EKeys::SpaceBar)
+    {
+        // Presses can arrive together before the next movement tick. Use this
+        // chord's direction, not last frame's lean (including after a reversal).
+        if(Ch->Stance==ERidgeStance::Prone&&!Ch->Transit.IsBusy())
+        {
+            const bool Left=Held.Contains(EKeys::Q),Right=Held.Contains(EKeys::E);
+            if(Left&&Right)return;
+            Ch->Modifiers(false,Ch->bWalk,int(Right)-int(Left),Ch->Reach,Ch->bSlow);
+        }
+        Ch->Space(true);
+    }
     if(K==EKeys::F)Ch->UseLocal();
     if(K==EKeys::H)Ch->ServerHand();
     if(K==EKeys::M)Ch->ServerMirror();

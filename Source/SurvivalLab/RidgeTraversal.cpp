@@ -183,7 +183,7 @@ void ARidgeCharacter::MoveAxes(float X,float Y)
 void ARidgeCharacter::Modifiers(bool Run,bool SlowWalk,int32 Tilt,int32 Side,bool Slow)
 {
     Tilt=FMath::Clamp(Tilt,-1,1); Side=FMath::Clamp(Side,-1,1);
-    if(Transit.IsClimb()){Tilt=Side=0;}
+    if(Transit.IsBusy()&&Transit.Kind!=ERidgeAction::Slide){Tilt=Side=0;}
     if(Side&&(Transit.IsBusy()||GetCharacterMovement()->IsFalling()))Side=0;
     if(Side)
     {
@@ -326,25 +326,86 @@ void ARidgeCharacter::Space(bool Down)
     }
 }
 void ARidgeCharacter::ServerBurst_Implementation(ERidgeAction Kind){PlayBurst(Kind);}
+namespace
+{
+    // A prone runner extends well beyond the upright movement capsule. Check
+    // both ends as well as the pelvis, using the same collision filters as movement.
+    bool ClearDodge(const ARidgeCharacter& Ch,const FVector& Start,const FVector& End)
+    {
+        const auto* C=Ch.GetCapsuleComponent();
+        const auto Channel=C->GetCollisionObjectType();
+        const FCollisionQueryParams Query(SCENE_QUERY_STAT(DodgeRoom),false,&Ch);
+        const FCollisionResponseParams Response(C->GetCollisionResponseToChannels());
+        if(Ch.GetWorld()->SweepTestByChannel(Start,End,FQuat::Identity,Channel,
+            C->GetCollisionShape(-.15f),Query,Response))return false;
+        // The boots reach about 120 cm behind the root, the head about 60
+        // in front. Keep the long test parallel to the current walking surface.
+        const auto& Floor=Ch.GetCharacterMovement()->CurrentFloor;
+        const FVector Normal=Floor.IsWalkableFloor()?Floor.HitResult.ImpactNormal:FVector::UpVector;
+        const FVector Along=FVector::VectorPlaneProject(Ch.GetActorForwardVector(),Normal).GetSafeNormal();
+        const FVector Offset=-Along*29.-FVector(0,0,11);
+        return !Ch.GetWorld()->SweepTestByChannel(Start+Offset,End+Offset,
+            FQuat::FindBetweenNormals(FVector::UpVector,Along),Channel,
+            FCollisionShape::MakeCapsule(18.f,107.f),Query,Response);
+    }
+
+    bool DodgePath(const ARidgeCharacter& Ch,const FVector& Direction,FVector& Destination)
+    {
+        const auto* C=Ch.GetCapsuleComponent();
+        const auto* M=Ch.GetCharacterMovement();
+        const FVector Feet=Ch.FootPoint();
+        const FCollisionQueryParams Query(SCENE_QUERY_STAT(DodgeFloor),false,&Ch);
+        const FCollisionResponseParams Response(C->GetCollisionResponseToChannels());
+        auto Ground=[&](FVector At,double& Z)
+        {
+            FHitResult Hit;
+            if(!Ch.GetWorld()->LineTraceSingleByChannel(Hit,At+FVector(0,0,21),At-FVector(0,0,23),
+                C->GetCollisionObjectType(),Query,Response)||Hit.bStartPenetrating||!M->IsWalkable(Hit))return false;
+            Z=Hit.ImpactPoint.Z;
+            return true;
+        };
+        constexpr double Span=118.;
+        double Begin,End;
+        if(!Ground(Feet,Begin)||!Ground(Feet+Direction*Span,End)||End-Begin>18.||Begin-End>22.)return false;
+        const FVector Start=Ch.GetActorLocation();
+        Destination=Start+Direction*Span+FVector(0,0,End-Begin);
+        if(!ClearDodge(Ch,Start,Destination))return false;
+        // A straight motion may follow a continuous grade, but never bridge a gap.
+        // The leading shoulder must still have support beyond the landing centre.
+        for(int I=1;I<=12;++I)
+        {
+            const double Alpha=I*.1;
+            double Z;
+            const FVector At=Feet+Direction*(Span*Alpha)+FVector(0,0,(End-Begin)*Alpha);
+            if(!Ground(At,Z)||FMath::Abs(Z-FMath::Lerp(Begin,End,Alpha))>4.)return false;
+        }
+        return true;
+    }
+}
 bool ARidgeCharacter::PlayBurst(ERidgeAction Kind)
 {
     if(!HasAuthority()||bMannequin||Transit.IsBusy()||!GetCharacterMovement()->IsMovingOnGround()||Clock()-LastBurst<.66f)return false;
     const bool Slide=Kind==ERidgeAction::Slide;
     const FVector D=Slide?GetVelocity().GetSafeNormal2D():GetActorRightVector()*(Kind==ERidgeAction::DodgeLeft?-1.f:1.f);
     const float Speed=GetVelocity().Size2D();
+    FVector Destination;
     if(Slide)
     {
         if(Speed<310||!Sprinting()||Clock()-LastBurst<1.25f||!SetPosture(ERidgeStance::Low,false))return false;
+        Destination=GetActorLocation()+D;
         Vitals->Exercise(1.1f,.21f);
     }
     else
     {
         if((Kind!=ERidgeAction::DodgeLeft&&Kind!=ERidgeAction::DodgeRight)||Stance!=ERidgeStance::Prone)return false;
-        FHitResult Ground;
-        const FVector End=FootPoint()+D*118.f;
-        if(!GetWorld()->LineTraceSingleByChannel(Ground,End+FVector(0,0,18),End-FVector(0,0,22),ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(DodgeFloor),false,this)))return false;
+        if(Lean!=(Kind==ERidgeAction::DodgeLeft?-1:1)||(Clinical->Drive.bReady&&!Clinical->Drive.bJump))return false;
+        if(!DodgePath(*this,D,Destination))
+        {
+            if(IsLocallyControlled())Say(TEXT("通道被挡住了"));
+            return false;
+        }
     }
-    Transit.Kind=Kind;Transit.Start=GetActorLocation();Transit.Destination=Transit.Start+D*(Slide?1.f:118.f);
+    Transit.Kind=Kind;Transit.Start=GetActorLocation();Transit.Destination=Destination;
     Transit.EntrySpeed=Slide?FMath::Min(Spec.Sprint,Speed)*.86f:0.f;
     Transit.StartTime=LastBurst=Clock();Transit.Duration=Slide?Transit.EntrySpeed/1040.f:.47f;
     OnRep_Transit();ForceNetUpdate();return true;
@@ -554,7 +615,8 @@ FVector ARidgeCharacter::TransitPoint(float T)const
 {
     if(!Transit.IsClimb())
     {
-        return FMath::Lerp(Transit.Start,Transit.Destination,1.f-FMath::Square(1-T));
+        const float Blend=Transit.Kind==ERidgeAction::Slide?1.f-FMath::Square(1-T):Smooth(T);
+        return FMath::Lerp(Transit.Start,Transit.Destination,Blend);
     }
     return LedgeRoute(Transit,T,GetCapsuleComponent()->GetScaledCapsuleRadius(),GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
 }
@@ -617,6 +679,10 @@ void ARidgeCharacter::AdvanceTransit(float Dt)
         bBraceSound=true;
     }
     const FVector Target=TransitPoint(T);
+    if(!Transit.IsClimb()&&!ClearDodge(*this,GetActorLocation(),Target))
+    {
+        FinishTransit(false);return;
+    }
     FHitResult Hit;
     M->SafeMoveUpdatedComponent(Target-GetActorLocation(),GetActorQuat(),true,Hit);
     if(Hit.IsValidBlockingHit()&&(Target-GetActorLocation()).Size()>1.5)
@@ -628,7 +694,7 @@ void ARidgeCharacter::AdvanceTransit(float Dt)
 void ARidgeCharacter::FinishTransit(bool Success)
 {
     const auto Old=Transit;Transit=FRidgeTransit();
-    GetCharacterMovement()->SetMovementMode(Success&&(Old.IsClimb()||Old.Kind==ERidgeAction::Slide)?MOVE_Walking:MOVE_Falling);
+    GetCharacterMovement()->SetMovementMode(Success?MOVE_Walking:MOVE_Falling);
     GetCharacterMovement()->bForceNextFloorCheck=true;
     if(Success&&Old.IsClimb()&&IsLocallyControlled())
     {

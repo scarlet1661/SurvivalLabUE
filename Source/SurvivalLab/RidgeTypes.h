@@ -392,7 +392,7 @@ struct FRidgePose
     // Anything that takes the body out of standing at ease, each from 0 to 1.
     float Occupied()const
     {
-        return Stride+Crouch+Prone+Slide+Airborne+Landing+Dodge+Interact+Guard+Emit+Up+DeskReach+
+        return Stride+Crouch+Prone+Slide+Airborne+Landing+FMath::Abs(Dodge)+Interact+Guard+Emit+Up+DeskReach+
             ReloadWeight()+Sling+Focus+Seat+Faint+FMath::Abs(Lean)+FMath::Abs(Reach);
     }
     // A desk reach, or the hauling hand still letting go of the webbing.

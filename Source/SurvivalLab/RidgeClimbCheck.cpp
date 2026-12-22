@@ -164,6 +164,119 @@ void ARidgeController::ClimbBench()
                 if(auto* Ch2=W.Body.Get()){Ch2->SetActorEnableCollision(false);Ch2->GetCharacterMovement()->DisableMovement();}
             }
         }
+    }
+    if(Field&&FParse::Param(FCommandLine::Get(),TEXT("RidgeDodge")))
+    {
+        // Leave the real west entrance and lane 5 untouched. Isolated pads above
+        // each map allow identical measurements for apertures and unsupported lips.
+        if(Stage==0){ResetHeld();Tap(EKeys::Z);Subtest=0;Advance();return;}
+        const int Fixture=Subtest/2,Sign=Subtest%2?1:-1;
+        const FKey Look=Sign<0?EKeys::Q:EKeys::E;
+        const FString Name=FString::Printf(TEXT("dodge %s %d %+d"),Basin?TEXT("basin"):TEXT("ridge"),Fixture,Sign);
+        const bool Blocked=Fixture<5||Fixture==9||Fixture==11;
+        const FKey Opposite=Sign>0?EKeys::Q:EKeys::E;
+        const bool Late=Fixture==6;
+        const FVector Pad(-2400+Fixture*500,Sign*660,860);
+        const FRotator Tilt(0,0,Fixture==3||Fixture==5?-6*Sign:Fixture==12?6*Sign:0);
+        auto Box=[&](double X,double Y,double Z,double W,double D,double H)
+        {
+            auto* Fence=GetWorld()->SpawnActor<ARidgeBarrier>(Pad+Tilt.RotateVector({X,Y*Sign,Z}),Tilt);
+            Fence->Shape->SetBoxExtent(FVector(W,D,H),true);
+        };
+        if(Stage==1)
+        {
+            if(Elapsed<(Subtest?.18f:1.f)||Ch->Transit.IsBusy())return;
+            if(Ch->Stance!=ERidgeStance::Prone){Ch->PressProne();return;}
+            FVector At=Pad;FRotator Rot=FRotator::ZeroRotator;
+            if(!Fixture)
+            {
+                const auto* Wall=Walls[5];
+                const FRotator Into(0,Wall->GetActorRotation().Yaw,0);
+                At=Wall->GetActorLocation()-Into.Vector()*(Wall->HalfSize.X+89);
+                At.Z=0;
+                Rot.Yaw=Into.Yaw-90*Sign;
+            }
+            else if(Fixture==7||Fixture==8||Fixture==10||Fixture==11)At=FVector(-4820,0,0);
+            else
+            {
+                if(Fixture==2){Box(0,-70,-12,170,110,12);Box(0,154,-12,170,70,12);}
+                else if(Fixture==3)Box(0,-27,-12,170,150,12);
+                else Box(0,0,-12,170,240,12);
+                if(Fixture==1){Box(-64,62,34,36,7,34);Box(64,62,34,36,7,34);}
+                if(Fixture==4)Box(65,60,29,8,9,29);
+                if(Fixture==9)Box(-115,60,17,8,8,17);
+            }
+            Movement->StopMovementImmediately();
+            Ch->SetActorLocationAndRotation(At+FVector(0,0,37),Rot,false,nullptr,ETeleportType::TeleportPhysics);
+            SetControlRotation(Rot);Movement->SetMovementMode(MOVE_Walking);
+            Movement->bForceNextFloorCheck=true;
+            Ch->ResetCamera();
+            if(Fixture!=7)Inject(Fixture==10?Opposite:Look,true);
+            if(Render&&Fixture==8&&Sign>0)
+            {
+                bAutoManageActiveCameraTarget=false;
+                auto* Lens=GetWorld()->SpawnActor<ACameraActor>();
+                Lens->GetCameraComponent()->SetFieldOfView(85);
+                Lens->GetCameraComponent()->bConstrainAspectRatio=false;
+                const FVector Eye=At+FVector(15,100,257);
+                Lens->SetActorLocationAndRotation(Eye,(At+FVector(-22,60,27)-Eye).Rotation());
+                if(auto* Hud=GetHUD())Hud->bShowHUD=false;
+                SetViewTarget(Lens);
+            }
+            Advance();return;
+        }
+        if(Stage==2)
+        {
+            // ResetCamera also resets the animation pose. Let the prone pose
+            // and contact points settle fully before measuring the chord.
+            if(Elapsed<1.02f)return;
+            Require(Movement->IsMovingOnGround()&&Ch->Stance==ERidgeStance::Prone&&Ch->Pose.Prone>.99f&&
+                Ch->Lean==(Fixture==7?0:Fixture==10?-Sign:Sign),Name+TEXT(" starts prone with expected peek"));
+            ProbeOrigin=Ch->GetActorLocation();ClockProbe=Ch->LastBurst;
+            if(Fixture==10)Inject(Opposite,false);
+            if(Fixture==11)Inject(Opposite,true);
+            if(Fixture==7||Fixture==10)Inject(Look,true);
+            if(Render&&Fixture==8&&Sign>0)TakeFrame(TEXT("dodge-peek"));
+            Tap(EKeys::SpaceBar);Advance();return;
+        }
+        const FVector Delta=Ch->GetActorLocation()-ProbeOrigin;
+        const float Across=Sign*(Delta|Ch->GetActorRightVector());
+        if(Stage==3)
+        {
+            if(Elapsed<.07f)return;
+            const auto Kind=Sign>0?ERidgeAction::DodgeRight:ERidgeAction::DodgeLeft;
+            Require(Blocked?!Ch->Transit.IsBusy()&&Ch->LastBurst==ClockProbe&&Delta.Size2D()<.2:
+                Ch->Transit.Kind==Kind&&Ch->LastBurst>ClockProbe,Name+TEXT(" admission before movement and cooldown"));
+            if(Late)Box(0,107,50,105,5,50);
+            ClockProbe=Ch->LastBurst;MaxZ=Across;
+            Tap(EKeys::SpaceBar);Advance();return;
+        }
+        MaxZ=FMath::Max(MaxZ,Across);
+        if(Stage==4&&Elapsed>.135f&&!bObserved&&!Blocked&&!Late)
+        {
+            bObserved=true;
+            Require(Ch->Pose.Dodge*Sign>.65f&&Ch->Pose.Occupied()>=1.f&&Across>18&&Across<103,
+                Name+TEXT(" mid-stride body follows direction"));
+            if(Render&&Fixture==8&&Sign>0)TakeFrame(TEXT("dodge-shift"));
+        }
+        if(Elapsed<(Stage==4?.45f:.26f))return;
+        if(Stage==4){Tap(EKeys::SpaceBar);Advance();return;}
+        if(Stage==5)
+        {
+            Require(!Ch->Transit.IsBusy()&&Ch->LastBurst==ClockProbe&&Ch->Stance==ERidgeStance::Prone&&
+                Movement->IsMovingOnGround(),Name+TEXT(" no queued jump or repeated action"));
+            const bool Range=Blocked?MaxZ<.2f&&Delta.Size2D()<.2:Late?Across>1&&MaxZ<70:
+                FMath::Abs(Across-118)<1.f&&FMath::Abs(Delta.Z-(Fixture==5?12.4:Fixture==12?-12.4:0))<1.5f;
+            Require(Range,Name+FString::Printf(TEXT(" travel %.2f max %.2f height %.2f"),Across,MaxZ,Delta.Z));
+            if(Render&&Fixture==8&&Sign>0)TakeFrame(TEXT("dodge-settle"));
+            Inject(Look,false);
+            if(Fixture==11)Inject(Opposite,false);
+            if(++Subtest==26){EndBench();return;}
+            Advance(1);return;
+        }
+    }
+    if(Stage==0)
+    {
         int Clear=0,Rear=0,Far=0,Tests=0,Blocked=0;
         const int32 Courses=Field?EndWall-FirstWall:4;
         for(int32 Lane=FirstWall;Lane<FirstWall+Courses;++Lane)for(int I=0;I<4;++I)

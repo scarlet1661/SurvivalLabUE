@@ -406,7 +406,11 @@ namespace
             const float Reclined=FMath::Max(Low,Ease(P.Slide))*(1.f-Up)*(1.f-P.Seat);
             Hip=FMath::Lerp(Hip,P.OnTread(Hip),Reclined);
             const auto FloorTurn=FQuat::Slerp(FQuat::Identity,P.TreadTilt,Reclined);
-            World[Pelvis]=FTransform(FloorTurn*Pelvic*Rest[Pelvis].GetRotation(),Hip);
+            // Push off the trailing boot, then settle on the leading hip.
+            // Use the actual motion phase so the pose is neutral on both ends.
+            const float Bank=P.Dodge*Reclined;
+            Hip+=FloorTurn.RotateVector(FVector(0,3.8*Bank,3.2*FMath::Abs(Bank)));
+            World[Pelvis]=FTransform(FloorTurn*Turn(0,0,12.f*Bank)*Pelvic*Rest[Pelvis].GetRotation(),Hip);
             const float Mount=P.ShoulderMount();
             const float Weld=Mount*Ease(P.Focus);
             const float Handed=P.GripSide();
@@ -633,7 +637,8 @@ namespace
                 const float PalmDraw=54.f*(.184f-Phase+Ease(Return))*Crawl;
                 const float Lift=Bell(Return)*Crawl;
                 const float KneeDrive=FMath::Frac(Phase+.54f);
-                const float GatherLeg=Ease(.5f+.5f*FMath::Cos(2*PI*KneeDrive))*Crawl;
+                const float PushLeg=FMath::Max(0.f,float(-Side*Bank));
+                const float GatherLeg=FMath::Max(PushLeg,Ease(.5f+.5f*FMath::Cos(2*PI*KneeDrive))*Crawl);
                 FVector Ankle=P.Ankle[I];
                 const float Flight=FMath::Clamp((P.Arc+1)*.5f,0.f,1.f);
                 // A hop, not a tuck jump: the legs trail and gather only a little.
@@ -645,7 +650,7 @@ namespace
                 const float HighDrop=1.f-Ease(P.Crouch);
                 const float PlantUntil=(L?.19f:.12f)+HighDrop*(L?.12f:.04f);
                 const float Trail=Ease((P.Prone-PlantUntil)/((L?.96f:.86f+.09f*HighDrop)-PlantUntil));
-                Ankle=FMath::Lerp(Ankle,P.OnTread(FVector(-121.+17.*GatherLeg,Side*(25.+6.*GatherLeg),18.+3.1*GatherLeg)),Trail);
+                Ankle=FMath::Lerp(Ankle,P.OnTread(FVector(-121.+17.*GatherLeg,Side*(25.+6.*GatherLeg)-6.*Bank,18.+3.1*GatherLeg)),Trail);
                 Ankle=FMath::Lerp(Ankle,Wall.Ankle[I],Up);
                 Ankle=FMath::Lerp(Ankle,FVector(L?56.:48.,Side*19.,7.),P.Seat);
                 auto Pole=FMath::Lerp(FVector(1,Side*FMath::Lerp(.16f+.075f*Crouch-.07f*Run+.2f*P.Airborne,Wall.Knee[I],Up),.1),FVector(.1,Side*1.2,-.65),Ease(Trail));
@@ -1484,7 +1489,8 @@ void ARidgeCharacter::UpdatePose(float Dt)
     P.Reach=FMath::Sign(StepReach)*Ease(FMath::Abs(StepReach));
     P.Slide=Change(P.Slide,Transit.Kind==ERidgeAction::Slide?1:0,Dt,.19f);
     P.KneeCarry=Transit.Kind==ERidgeAction::Slide?1.f-Ease(P.Slide):0.f;
-    P.Dodge=FMath::FInterpTo(P.Dodge,Transit.Kind==ERidgeAction::DodgeLeft?-1.f:Transit.Kind==ERidgeAction::DodgeRight?1.f:0.f,Dt,13.f);
+    const float ShiftSide=Transit.Kind==ERidgeAction::DodgeLeft?-1.f:Transit.Kind==ERidgeAction::DodgeRight?1.f:0.f;
+    P.Dodge=ShiftSide?ShiftSide*Bell(TransitAlpha()):0.f;
     P.Airborne=Change(P.Airborne,GetCharacterMovement()->IsFalling()?1:0,Dt,.16f);
     // Extend the legs before touching a low platform. The visual blend follows
     // the walkable surface under the next footfall, not a global jump timer.

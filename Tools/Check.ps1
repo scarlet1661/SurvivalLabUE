@@ -8,6 +8,7 @@ param(
     [ValidateRange(0,2)][int]$Rank=0,
     [ValidateSet(30,60,90,120)][int]$FixedRate=60,
     [switch]$NoFrames,
+    [switch]$Dodge,
     [ValidateSet('Bleed','BleedLow','BleedProne','Low','Prone','Expired','Exit')][string]$EndView,
     [switch]$Mix,
     [switch]$Circuit,
@@ -106,6 +107,7 @@ if($Circuit -and $Case -ne 'LineWalk'){throw '-Circuit requires the LineWalk rou
 if($Mix -and $Case -notin 'Cabin','CabinRead','LineWalk','Call','Answer','CallWalk','CallEast'){throw '-Mix requires a relay or watch route'}
 if($Fit -and ($Game -or $Case -ne 'Movement')){throw '-Fit needs the editor Movement check'}
 $root=Split-Path -Parent $PSScriptRoot
+if($Dodge -and ($Case -notin 'Terrain','BasinClimb' -or !$Suffix)){throw 'Dodge requires an isolated terrain fixture'}
 if(!$Game){& "$PSScriptRoot\CheckType.ps1"}
 . "$PSScriptRoot\Engine59.ps1"
 $logs=Join-Path $root 'Saved\RidgeTests'
@@ -174,6 +176,14 @@ function Wait-RidgeProcess($Job) {
     if(!($record -match 'FOGLINE_ENGINE ')){throw "Game stopped before reporting the engine version (exit $($Job.Process.ExitCode)). See $($Job.File)"}
     if(!($record -match 'FOGLINE_ENGINE 5\.9\.\d+\s')){throw "Game was not running under UE 5.9. See $($Job.File)"}
     $record | Select-String -Pattern 'FOGLINE_ENGINE|RIDGE_END|RIDGE_CHECK|RIDGE_FRAME|RIDGE_PERF|RIDGE_RIVAL|RIDGE_AUDIO|FOG_|Ridge mesh bones|Fatal error|Assertion failed|Ensure condition failed|LogWindows: Error: Error' | ForEach-Object {Write-Host $_.Line}
+    if($Dodge){
+        $map=if($Job.Name -eq 'Terrain'){'ridge'}else{'basin'}
+        $proof=@($record -match "RIDGE_CHECK PASS\s+dodge $map \d+ [+-]1 travel ")
+        if($proof.Count -ne 26 -or !($record -match "RIDGE_CHECK PASS\s+dodge $map 12 \+1 travel ") -or
+            @($record -match 'mid-stride body follows direction').Count -ne 10){
+            throw "Incomplete prone dodge checks. See $($Job.File)"
+        }
+    }
     if($Job.Name -eq 'Display' -and (!($record -match 'Slate\.EnableSyntheticCursorMoves = "false"') -or
         !($record -match 'RIDGE_CHECK PASS\s+one physical item after a drag round trip') -or
         !($record -match 'RIDGE_CHECK PASS\s+ui-23-report') -or !($record -match 'RIDGE_CHECK PASS\s+short flick keeps its original starting point'))){
@@ -490,6 +500,7 @@ try {
             if($Case -eq 'Basin'){$paramsList+=@('-RidgeBasin')}
             if($Case -eq 'BasinClimb'){$paramsList=@('/Game/Ridge/Maps/TidalBasin','-RidgeTerrain')+$paramsList}
             if($Case -eq 'Terrain'){$paramsList=@('/Game/Ridge/Maps/NorthRidge','-RidgeTerrain')+$paramsList}
+            if($Dodge){$paramsList+='-RidgeDodge'}
             if($Case -eq 'Signal'){$paramsList+=@('-RidgeSignal')}
             if($Case -eq 'RouteRace'){$paramsList+=@('-RidgeObserve')}
             if($ReopenClips -and !$PreviousClips){throw 'ReopenClips requires PreviousClips.'}
