@@ -118,7 +118,8 @@ bool AFogCabin::MenuKey(FKey K)
         if(K==EKeys::Two)
         {
             if(V->Suspended())Tell(TEXT("请先结束暂存的行动，F6 可独立训练"));
-            else if(!V->Selected.Rank[FogStore::Primary])Tell(TEXT("先在枪匠处装备一把主武器，或按 F6 独立训练"));
+            else if(!V->Selected.Rank[FogStore::Primary]&&!V->Selected.Rank[FogStore::SideSlot])
+                Tell(TEXT("请先装备主武器或手枪，或按 F6 独立训练"));
             else if(!AFogRun::EnterSighting(PC))Tell(TEXT("靶场加载失败，请检查资源"));
         }
         if(K==EKeys::Three)Show(ECabinPage::Smith);

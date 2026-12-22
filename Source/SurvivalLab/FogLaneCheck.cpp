@@ -1,6 +1,8 @@
 #include "FogRun.h"
+#include "FogCabin.h"
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
+#include "RidgeSession.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
@@ -23,6 +25,7 @@ static FVector SightMark(const ARidgeCharacter* Ch,int Glass)
 void ARidgeController::LaneSample(const FVector& Start,const FVector& Axis,const FVector& Shot)
 {
     const auto* Ch=Runner();
+    if(Ch->bSideOut)return; // The optical axis below is specific to the rifle.
     const auto Eye=Ch->LastCam;
     const int Glass=Fog()->Player().Worn.ViewStyle();
     const auto Mark=SightMark(Ch,Glass);
@@ -61,6 +64,96 @@ void ARidgeController::LaneBench()
         Subtest==3?Mag:Subtest==4?Rifle(2,7):Subtest==5?INDEX_NONE:FFogEquipment::AutoLoad;
     const int Expected=Rifle(Family(Original));
     auto Test=[&](bool OK,const TCHAR* Label){Require(OK,Label);if(!OK)EndBench();return OK;};
+    // Exercise the same cabin menu and F/R inputs with no personal rig.
+    // The first twelve visits below are still exclusively rifle sight tests.
+    if(Stage>=30)
+    {
+        const bool Pair=Subtest==13;
+        const int ShortKind=Pair?2:1;
+        const int Personal=Supply(ShortKind,5),Fresh=Supply(ShortKind,12);
+        if(Stage==30)
+        {
+            if(Elapsed<.45f)return;
+            V->Selected=FFogEquipment{};
+            auto& Plan=V->Selected;
+            Plan.Rank[SideSlot]=Pair?2:1;
+            Plan.Details[SideSlot].Seated=Personal;
+            Plan.Details[SideSlot].SeatedLayers=1;
+            if(Pair)
+            {
+                Plan.Rank[Primary]=1;Plan.Rank[OtherPrimary]=2;
+                Plan.Details[Primary].Seated=Full;
+                Plan.Details[OtherPrimary].Seated=Rifle(1,3);
+            }
+            Quarters->Show(ECabinPage::Passage);
+            Hotkey(EKeys::Two);
+            if(!Test(Fog()&&Fog()->Sighting(),Pair?TEXT("pair and sidearm enter via passage"):TEXT("sidearm alone enters via passage")))return;
+            Advance();return;
+        }
+        if(!Fog()||!Fog()->Sighting()){Test(false,TEXT("pistol lesson remains on deck"));return;}
+        auto& W=Fog()->Player();
+        auto& Kit=W.Worn;
+        const auto& Well=Kit.Details[SideSlot];
+        if(Stage==31)
+        {
+            if(Elapsed<.86f)return;
+            if(!Test(Well.Seated==Fresh&&!Well.SeatedLayers&&Kit.Assigned(Fresh)==1&&
+                W.bEquipped==Pair&&Ch->bSideOut!=Pair&&W.Charge==(Pair?30:0)&&
+                (!Pair||(W.OtherMagazine==Rifle(1)&&Kit.Assigned(RifleFull)==1)),
+                TEXT("borrow one full short plus spare without changing either primary")))return;
+            if(Pair)Hotkey(EKeys::Nine);
+            Advance();return;
+        }
+        if(Stage==32)
+        {
+            if(Elapsed<1.21f)return;
+            UE_LOG(LogTemp,Display,TEXT("LANE_SIDE pair=%d out=%d kind=%d draw=%.3f frame=%d packing=%d carry=%.2f sling=%.2f aim=%d fit=%d"),
+                int(Pair),int(Ch->bSideOut),int(Ch->Pose.Pistol),Ch->Pose.SideDraw,int(Ch->SideFrame!=nullptr),
+                int(Ch->Pose.PackStyle),Ch->Pose.Carry,Ch->Pose.Sling,int(Ch->Pack()->bScanner),int(Ch->bFitting));
+            if(!Test(Ch->bSideOut&&Ch->Pose.SideDraw>.99f&&Ch->Pose.Pistol==Kit.Rank[SideSlot]&&
+                Ch->SideFrame&&Ch->SideFrame->IsVisible(),TEXT("short weapon ready on firing line")))return;
+            Advance();return;
+        }
+        if(Stage==33)
+        {
+            const int Shots=Fog()->R().Sent;
+            if(Shots<12)
+            {
+                if(Elapsed<.36f*(Shots+1))return;
+                Hotkey(EKeys::J);
+                if(!Test(Fog()->R().Sent==Shots+1&&Rounds(Well.Seated)==11-Shots,TEXT("one training pistol round fired")))return;
+                return;
+            }
+            if(Elapsed<4.83f)return;
+            Hotkey(EKeys::R);
+            if(!Test(Ch->Pose.PistolReload>=0.f&&W.SideSupply==Fresh,TEXT("R reserves a matching short shell")))return;
+            const auto Pending=Kit.Pouches;
+            Hotkey(EKeys::F);
+            if(!Test(Pending==Kit.Pouches&&Ch->Pose.PistolReload>=0.f&&W.SideSupply==Fresh,
+                TEXT("F cannot disturb a magazine in transit")))return;
+            Advance();return;
+        }
+        if(Elapsed<1.55f)return;
+        const int Empty=Kit.Pouches.IndexOfByKey(Mag);
+        const auto Cells=Kit.PocketCells;
+        if(!Test(Ch->Pose.PistolReload<0.f&&Well.Seated==Fresh&&Empty>=0,TEXT("spent short returned to the rig")))return;
+        Hotkey(EKeys::F);
+        if(!Test(Kit.Pouches.IsValidIndex(Empty)&&Kit.Pouches[Empty]==Fresh&&Kit.PocketCells==Cells&&
+            !Kit.LayersAt(Empty)&&Kit.Assigned(Fresh)==1&&Well.Seated==Fresh&&
+            (Pair?(W.Charge==30&&W.OtherMagazine==Rifle(1)&&Kit.Assigned(RifleFull)==1):!W.bEquipped),
+            Pair?TEXT("F replaces only the short with both rifles carried"):TEXT("F supplies a short without any rifle")))return;
+        const auto Supplies=Kit.Pouches;
+        Hotkey(EKeys::F);
+        if(!Test(Kit.Pouches==Supplies,TEXT("repeated F cannot evict a loaded magazine")))return;
+        Hotkey(EKeys::Escape);
+        if(!Test(!Fog()&&Quarters->Inside()&&Ch==Runner()&&!Ch->bSideOut&&!Ch->TrialKit&&
+            !Ch->SideFrame->IsVisible()&&!Ch->Pose.Pistol&&
+            !V->Selected.Rank[Rig]&&V->Selected.Pouches.IsEmpty()&&V->Selected.Details[SideSlot].Seated==Personal&&
+            V->Selected.Details[SideSlot].SeatedLayers==1&&(!Pair||(V->Selected.Details[Primary].Seated==Full&&
+            V->Selected.Details[OtherPrimary].Seated==Rifle(1,3))),TEXT("pistol lesson restores original mags, order and clothing")))return;
+        if(++Subtest==13){Advance(30);return;}
+        EndBench();return;
+    }
     if(Stage==0)
     {
         if(Elapsed<.9f)return;
@@ -170,6 +263,6 @@ void ARidgeController::LaneBench()
     Require(SamplePatches==360,TEXT("all 360 launched projectiles measured"));
     Require(MaxZ<.5f,FString::Printf(TEXT("trigger frame sight error %.4f mrad"),MaxZ));
     Require(KitMin<.5f,FString::Printf(TEXT("same frame sight error %.4f mrad peak %.4f cm"),KitMin,KitPeak));
-    EndBench();
+    Advance(30);
 }
 #endif

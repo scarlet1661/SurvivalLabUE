@@ -28,7 +28,10 @@ bool AFogRun::EnterSighting(ARidgeController* PC)
     if(!PC||!PC->Quarters||!PC->Quarters->Inside()||!PC->Runner()||PC->Fog()||
         PC->GetNetMode()!=NM_Standalone||PC->bChangingWorld)return false;
     auto* V=PC->Voyage();
-    if(!V||V->Suspended()||!V->Selected.Rank[FogStore::Primary])return false;
+    if(!V||V->Suspended())return false;
+    const bool HasRifle=V->Selected.Rank[FogStore::Primary]!=0;
+    const bool HasSidearm=V->Selected.Rank[FogStore::SideSlot]!=0;
+    if(!HasRifle&&!HasSidearm)return false;
     auto* Deck=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/SM_SightingDeck06.SM_SightingDeck06"));
     auto* Steel=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/SM_SightingPlate06.SM_SightingPlate06"));
     auto* Dress=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/SM_WatchRange06.SM_WatchRange06"));
@@ -158,11 +161,29 @@ bool AFogRun::EnterSighting(ARidgeController* PC)
         (Mount==FogStore::Primary?Trial.Fitted.MainLayers:Trial.Fitted.ReserveLayers)=0;
     }
     Trial.Fitted.Pouches.Reset();Trial.Fitted.PocketCells.Reset();Trial.Fitted.PocketLayers.Reset();
-    verify(Trial.Fitted.PutPocket(Trial.Fitted.MainShell));
-    verify(Trial.Fitted.PutPocket(FogStore::Supply(FogStore::Family(Trial.Fitted.MainShell),FogStore::RifleSize,true)));
-    Run->SetUp(Run->Player(),Ch,false);
+    // Without a rig the belt takes a single magazine. Lend the smallest rig
+    // only for mixed practice, so an F refill never has to evict a rifle mag.
+    if(HasRifle&&HasSidearm&&!Trial.Fitted.Rank[FogStore::Rig])Trial.Fitted.Rank[FogStore::Rig]=1;
+    if(HasRifle)
+    {
+        verify(Trial.Fitted.PutPocket(Trial.Fitted.MainShell));
+        verify(Trial.Fitted.PutPocket(FogStore::Supply(FogStore::Family(Trial.Fitted.MainShell),FogStore::RifleSize,true)));
+    }
+    if(HasSidearm)
+    {
+        auto& Side=Trial.Fitted.Details[FogStore::SideSlot];
+        const int Type=FogStore::Family(Side.Seated);
+        Side.Seated=FogStore::Supply(Type,12);
+        Side.SeatedLayers=0;
+        verify(Trial.Fitted.PutPocket(Side.Seated));
+        if(!HasRifle)verify(Trial.Fitted.PutPocket(FogStore::Supply(Type,12,true)));
+    }
+    // ResetCamera clears the pose, including the pistol tier. Do it before
+    // fitting the loan kit so the visible frame and the draw agree.
     PC->SetControlRotation(FRotator(-.3,0,0));
     Ch->ResetCamera();
+    Run->SetUp(Run->Player(),Ch,false);
+    Ch->bSideOut=!HasRifle&&HasSidearm;
     Run->LoadFieldSounds();
     Run->PrepareShotFX();
     Run->bReady=true;
@@ -184,6 +205,7 @@ void AFogRun::LeaveSighting()
     if(Ch->Transit.IsBusy())Ch->FinishTransit(false);
     Ch->TrialKit=nullptr;
     Ch->StowKnife();
+    Ch->HolsterSidearm();
     Ch->bRangeSafe=Ch->bFieldRunner=Ch->bReturningMagazine=false;
     Ch->WornMagazine=Ch->IncomingMagazine=INDEX_NONE;
     Ch->ExertionScale=1.f;
@@ -193,13 +215,14 @@ void AFogRun::LeaveSighting()
     Ch->Vitals->Status=SightingEntry->Fitness;
     Ch->Vitals->bExhausted=SightingEntry->bExhausted;
     Ch->Clinical->Drive=SightingEntry->Clinic;
-    Ch->Pose=SightingEntry->Pose;
     for(auto& Mate:Gunners)if(Mate.IsValid())Mate->Destroy();
     Gunners.Reset();
     // Spawned drops belong to this lesson only. The cabin world survives it.
     for(const auto& Pair:Points)if(IsValid(Pair.Value.Get()))Pair.Value->Destroy();
     Points.Reset();
+    // Board must see the outgoing pistol to detach the practice belt.
     Local->Quarters->Board(true);
+    Ch->Pose=SightingEntry->Pose;
     Ch->RefreshFieldProp();
     Destroy();
 }
@@ -265,8 +288,9 @@ void AFogRun::TickSighting(float Dt)
 void AFogRun::SupplySighting()
 {
     auto& W=Player();
-    if(W.Activity!=EFogActivity::None||!W.bEquipped)return;
-    const bool Pistol=W.Body.IsValid()&&W.Body->bSideOut;
+    if(W.Activity!=EFogActivity::None||!W.Body.IsValid()||W.Body->Pose.PistolReload>=0.f)return;
+    const bool Pistol=W.Body->bSideOut;
+    if(Pistol?!W.Worn.Rank[FogStore::SideSlot]:!W.bEquipped)return;
     const auto Shell=Pistol?FogStore::Supply(FogStore::Family(W.Worn.Details[FogStore::SideSlot].Seated),12):
         FogStore::Rifle(W.LoadedType);
     if(!W.Worn.PutPocket(Shell))
