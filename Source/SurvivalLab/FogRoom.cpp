@@ -20,7 +20,7 @@ namespace FogRoom
         int Yaw;
         FTransform Frame()const{return FTransform(FRotator(0,Yaw,0),Origin);}
     };
-    struct FRoomMesh {const TCHAR* Name;FVector At;int Yaw;};
+    struct FRoomMesh {const TCHAR* Name;FVector At;int Yaw;bool bField=false;};
     struct FRoomBox {FVector At,Half;int Fixture;};
     struct FRoomSlot
     {
@@ -37,16 +37,20 @@ namespace FogRoom
     }
     #include "FogRoomLayout.inl"
     #include "FogYardLayout.inl"
+    #include "FogFreight.inl"
     constexpr int FirstNorth=UE_ARRAY_COUNT(Slots);
     constexpr int FirstBasin=FirstNorth+UE_ARRAY_COUNT(YardNorthSlots);
-    constexpr int EndSlots=FirstBasin+UE_ARRAY_COUNT(YardBasinSlots);
+    constexpr int FirstFreight=FirstBasin+UE_ARRAY_COUNT(YardBasinSlots);
+    constexpr int EndSlots=FirstFreight+UE_ARRAY_COUNT(FreightSlots);
     const FRoomSlot& SlotAt(int Index)
     {
+        if(Index>=FirstFreight)return FreightSlots[Index-FirstFreight];
         if(Index<FirstNorth)return Slots[Index];
         return Index<FirstBasin?YardNorthSlots[Index-FirstNorth]:YardBasinSlots[Index-FirstBasin];
     }
     FTransform SlotFrame(int Map,int Slot)
     {
+        if(Slot>=FirstFreight)return FreightFrame(Map);
         return Slot<FirstNorth?Places[Map].Frame():FTransform::Identity;
     }
 
@@ -55,6 +59,7 @@ namespace FogRoom
     int Width(int Slot){return SlotAt(Slot).Area==EPlace::Long?4:2;}
     const TCHAR* Source(int Slot)
     {
+        if(Slot>=FirstFreight)return TEXT("货箱工作台");
         if(Slot>=FirstNorth)return SlotAt(Slot).Area==EPlace::Seat?TEXT("候车区"):TEXT("库区工作台");
         switch(SlotAt(Slot).Area)
         {
@@ -170,7 +175,8 @@ void AFogRun::BuildRepairRoom(int Map)
     {
         for(const auto& Part:Meshes)
         {
-            auto* Shape=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/RepairRoom/%s.%s"),Part.Name,Part.Name));
+            auto* Shape=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/%s/%s.%s"),
+                Part.bField?TEXT("Field"):TEXT("RepairRoom"),Part.Name,Part.Name));
             if(!Shape){bMapFault=true;return;}
             auto* Mesh=NewObject<UStaticMeshComponent>(this,NAME_None,RF_Transient);
             Mesh->SetStaticMesh(Shape);
@@ -190,7 +196,7 @@ void AFogRun::BuildRepairRoom(int Map)
             Block->HalfSize=Box.Half;
             Block->Lane=INDEX_NONE;
             Block->Tags.Add(FogRoom::SupportTag(Box.Fixture));
-            if(Box.Fixture==100)Block->Tags.Add(TEXT("TreadPlate"));
+            if(Box.Fixture==100||Box.Fixture==110||Box.Fixture==111)Block->Tags.Add(TEXT("TreadPlate"));
             if(Box.Fixture==101||Box.Fixture==102)Block->Tags.Add(TEXT("TreadPlank"));
             Block->FinishSpawning(Place);
         }
@@ -199,6 +205,7 @@ void AFogRun::BuildRepairRoom(int Map)
     if(bMapFault)return;
     if(Map==0)Build(FTransform::Identity,FogRoom::YardNorthModels,FogRoom::YardNorthSolids);
     else Build(FTransform::Identity,FogRoom::YardBasinModels,FogRoom::YardBasinSolids);
+    if(!bMapFault)Build(FogRoom::FreightFrame(Map),FogRoom::FreightModels,FogRoom::FreightSolids());
 }
 
 bool FogRoom::ArrangeCases(AFogRun& Run,bool Restore)
@@ -307,7 +314,9 @@ void AFogRun::StockRepairRoom()
         Stock(EPlace::Under,{CareRelief,CareGauze,CareSeal,Patch})&&
         (Round.MapId!=0||(Stock(EPlace::Passage,{Cloth,2,3})&&
             Stock(EPlace::Market,{CareGauze,CareRelief,CareSeal})&&
-            Stock(EPlace::Office,{Clasps,Regulator,Lenses})))&&Yard();
+            Stock(EPlace::Office,{Clasps,Regulator,Lenses})))&&Yard()&&
+        Put(FogRoom::FirstFreight+Outside.RandRange(0,int(UE_ARRAY_COUNT(FogRoom::FreightSlots))-1),
+            {0,1,2,Cloth,Clasps,Regulator},Outside);
     if(!Ready)
     {
         bMapFault=true;
@@ -393,7 +402,7 @@ bool FogRoom::CheckMap(AFogRun& Run)
             ++Cases;
             continue;
         }
-        if(C.RoomSlot>=EndSlots||(C.RoomSlot>=FirstNorth&&int(C.RoomSlot>=FirstBasin)!=S.MapId)||
+        if(C.RoomSlot>=EndSlots||(C.RoomSlot>=FirstNorth&&C.RoomSlot<FirstFreight&&int(C.RoomSlot>=FirstBasin)!=S.MapId)||
             Used.Contains(C.RoomSlot)||
             C.Serial<Fog::FirstDrop||C.Contents.Num()+C.Extras.Num()!=1||C.Equipment||
             P->Inserts.Num()!=1||!P->Inserts[0]->IsVisible()||!P->Inserts[0]->GetStaticMesh()||

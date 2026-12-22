@@ -901,10 +901,13 @@ namespace
                             // During a partial fold, keep the butt outside the
                             // vest while the other hand reaches the handguard.
                             const float Room=Handoff*(1.f-P.Crowded)*(1.f+.65f*(1.f-P.Crowded));
-                            // When inspecting a nearby seat the resting forearms can
-                            // sink below the line of sight without moving the camera.
-                            const float ShelfClearance=6.5f*Crouch*ChinDown*(1.f-Handoff)*
-                                FMath::SmoothStep(.46f,.98f,P.Crowded)*(1.f-Ease(P.Focus));
+                            // A taller item on a seat brings the sight line across the
+                            // rail mid-fold. Dip the resting forearms before it crosses,
+                            // then relax the extra bend once the stock is fully tucked.
+                            const float CrossView=FMath::SmoothStep(.34f,.63f,P.Crowded)*
+                                (1.f-FMath::SmoothStep(.76f,1.f,P.Crowded));
+                            const float ShelfClearance=(6.5f*FMath::SmoothStep(.46f,.98f,P.Crowded)+
+                                8.f*CrossView)*Crouch*ChinDown*(1.f-Handoff)*(1.f-Ease(P.Focus));
                             const FVector Tuck=FRotator(0,P.CoverYaw,0).RotateVector(
                                 FVector(19.+8.*Low+7.8*PushOut-14.*PullIn+31.*Room,16.*SideGrip+10.*P.Lean+(21.+RibRoom)*Around,
                                     World[Chest].GetLocation().Z+9.+Breath*.4-10.*Handoff-ShelfClearance));

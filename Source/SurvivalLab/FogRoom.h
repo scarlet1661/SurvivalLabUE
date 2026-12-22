@@ -11,8 +11,8 @@ struct FFogSpec;
 
 namespace FogRoom
 {
-    inline constexpr int32 YardCount=4, VacantCases=7;
-    inline constexpr int32 Stocked(int Map){return (Map==0?9:6)+YardCount;}
+    inline constexpr int32 YardCount=4, FreightCount=1, VacantCases=7;
+    inline constexpr int32 Stocked(int Map){return (Map==0?9:6)+YardCount+FreightCount;}
     bool ArrangeCases(AFogRun& Run,bool Restore);
     int Width(int Slot);
     const TCHAR* Source(int Slot);
@@ -20,6 +20,7 @@ namespace FogRoom
     bool Target(const FFogRunner& Who,const AFogPoint& Point,const FFogCache& Cache,
                 const FVector& Feet,const FRotator& View,bool Looking,double& Score);
     TArray<FVector> Route(const AFogRun& Run,const FVector& Start,int Id,bool CanClimb);
+    FTransform FreightFrame(int Map);
     FTransform MapFrame(int Map);
     FVector StandAt(int Map,int Slot);
     bool CheckMap(AFogRun& Run);

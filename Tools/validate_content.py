@@ -151,14 +151,14 @@ for name in ["PatrolBase"]+pieces:
 catalogue=(content.parents[1]/"Source"/"SurvivalLab"/"FogStockModels.h").read_text(encoding="utf-8")
 goods=re.findall(r'TEXT\("([A-Za-z0-9]+)"\)',catalogue)
 assert len(goods)==len(set(goods))==110 and set(pieces)<=set(goods)
-for spec in set().union(*watch_sections.values()):
+for spec in ["Watch"+k for k in sorted(set().union(*watch_sections.values()))]+["FreightYard"]:
     for suffix, fmt in (("Base", u.TextureCompressionSettings.TC_DEFAULT),
                         ("Normal", u.TextureCompressionSettings.TC_NORMALMAP),
                         ("ORM", u.TextureCompressionSettings.TC_MASKS)):
-        image=assets["Field/T_Watch"+spec+"_"+suffix]
+        image=assets["Field/T_"+spec+"_"+suffix]
         assert isinstance(image,u.Texture2D) and image.get_editor_property("compression_settings")==fmt,(spec,suffix)
         assert image.get_editor_property("srgb")== (suffix=="Base"), (spec,suffix)
-        assert image in u.MaterialEditingLibrary.get_used_textures(assets["Materials/M_Watch"+spec]),(spec,suffix)
+        assert image in u.MaterialEditingLibrary.get_used_textures(assets["Materials/M_"+spec]),(spec,suffix)
 for name in "N1 N2 N3 E1 E2 E3 call answer reply0 reply1 reply2 rub tune repair sluice".split():
     sample=assets["Watch/S_"+name]
     assert isinstance(sample,u.SoundWave) and not sample.get_editor_property('looping'),name
@@ -168,6 +168,15 @@ for name in goods+["StockCarrier","Cabin06","LivedIn06","ExhibitTray06","Exhibit
 # Resolve those jobs before reading the actual imported UI dimensions.
 editor_world=u.get_editor_subsystem(u.UnrealEditorSubsystem).get_editor_world()
 u.SystemLibrary.execute_console_command(editor_world,"Editor.AsyncTextureCompilationFinishAll")
+for part,depth,width in (("Shell",611,250),("Left",11,126),("Right",11,127)):
+    obj=assets["Field/SM_Freight"+part]
+    assert obj.get_num_sections(0)==1 and obj.get_material(0)==assets["Materials/M_FreightYard"],part
+    extent=obj.get_bounds().box_extent
+    assert abs(2*extent.x-depth)<3 and abs(2*extent.y-width)<3 and 243<2*extent.z<261,(part,extent)
+for suffix in ("Base","Normal","ORM"):
+    tex=assets["Field/T_FreightYard_"+suffix]
+    assert (tex.blueprint_get_size_x(),tex.blueprint_get_size_y())==(4096,4096),suffix
+u.log("[Ridge] FREIGHT_READ separated doors and shell, three 4K channels")
 for name in ("T_Signals","T_RidgePlan","T_BasinPlan"):
     tex=assets["Dispatch/"+name]
     assert isinstance(tex,u.Texture2D) and tex.get_editor_property("never_stream")

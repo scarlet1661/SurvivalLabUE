@@ -54,6 +54,12 @@ def prop(folder, name, size, at, *, spindle=False):
     used, inv = np.unique(faces, return_inverse=True)
     coords = p[used] @ rot + np.array([at[0], -at[1], at[2]])
     n = n[used] @ rot
+    label = ('Street' if name in ('Row', 'Clock') else 'Watch') + name
+    return piece(name, label, coords, n, uv[used], inv, .08 if size[2] > 500 else .01, spindle)
+
+
+def piece(name, label, coords, n, uv, inv, altitude, spindle=False):
+    """Shared tangent-safe export for a measured part; coords are Blender cm."""
     n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1.e-8)
     ix = inv.reshape(-1, 3)
     tris = coords[ix]
@@ -70,7 +76,7 @@ def prop(folder, name, size, at, *, spindle=False):
         edges = np.roll(tris,-1,axis=1)-tris
         lengths = np.linalg.norm(edges,axis=2)
         longest = lengths.max(axis=1)
-        minimum = np.minimum(.08 if size[2] > 500 else .01, .012 * longest)
+        minimum = np.minimum(altitude, .012 * longest)
         area = np.linalg.norm(np.cross(edges[:,0],edges[:,1]),axis=1)
         slivers = np.flatnonzero(area < minimum*longest*.8)
         if not len(slivers):break
@@ -88,7 +94,7 @@ def prop(folder, name, size, at, *, spindle=False):
     mesh.update()
     # Quantized glTF can leave a few corner triples on a single texel or line.
     # Give just those loops a sub-texel basis, preserving neighbours and seams.
-    tex = uv[used][ix].copy()
+    tex = uv[ix].copy()
     du, dv = tex[:, 1]-tex[:, 0], tex[:, 2]-tex[:, 0]
     flat = np.abs(du[:, 0]*dv[:, 1]-du[:, 1]*dv[:, 0]) < 1.e-10
     center = tex[flat].mean(axis=1, keepdims=True)
@@ -122,7 +128,6 @@ def prop(folder, name, size, at, *, spindle=False):
         mesh.uv_layers.active.data.foreach_set('uv', tex.astype('f4').ravel())
         mesh.normals_split_custom_set(corner.reshape(-1, 3).tolist())
         print('ART_BASIS',name,int(reject.sum()))
-    label = ('Street' if name in ('Row', 'Clock') else 'Watch') + name
     mesh.materials.append(bpy.data.materials.get(label) or bpy.data.materials.new(label))
     ob = bpy.data.objects.new(label, mesh)
     bpy.context.scene.collection.objects.link(ob)
