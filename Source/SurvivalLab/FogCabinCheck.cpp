@@ -1226,6 +1226,13 @@ void ARidgeController::CabinBench()
         UE_LOG(LogTemp,Display,TEXT("CABIN_SITE want=%d hit=%d loc=%s"),Subtest,Room->Target(),*Feet.ToString());
         if(!Check(Room->Target()==Subtest&&Move->IsMovingOnGround(),TEXT("measured interaction position stands on deck and points at the intended site")))return;
         if(Subtest==1)Shot(TEXT("cabin-berth"));
+        if(Subtest==4)
+        {
+            if(!Check(Room->RadioScale&&!Room->RadioScale->IsVisible()&&
+                Room->RadioScale->GetRelativeTransform().TransformPosition(FVector(0,-11,0)).Equals(FVector(188,-183,89),.1),
+                TEXT("the unpowered physical dial shares its transform with the cabin workbench")))return;
+            Shot(TEXT("cabin-duty-station"));Advance(8129);return;
+        }
         if(Subtest==5)Shot(TEXT("cabin-racks"));
         if(Subtest==9)
         {
@@ -1233,6 +1240,24 @@ void ARidgeController::CabinBench()
         }
         if(++Subtest<11){Advance(11);return;}
         Advance();return;
+    }
+    if(Stage==8129){Hotkey(EKeys::F);Advance(8130);return;}
+    if(Stage==8130)
+    {
+        if(Elapsed<.6f)return;
+        if(!Check(Page==EFogPage::Watch&&Room->Panel==ECabinPage::Room&&!L.Journal&&L.Revision==0,
+            TEXT("using the radio in the new cabin opens the untouched physical watch without a save")))return;
+        Shot(TEXT("cabin-duty-empty"));Advance(8132);return;
+    }
+    if(Stage==8132)
+    {
+        Hotkey(EKeys::Escape);Hotkey(EKeys::Escape);Advance(8131);return;
+    }
+    if(Stage==8131)
+    {
+        if(!Check(Page==EFogPage::Field&&Room->Inside()&&Room->Target()==4&&L.Revision==0,
+            TEXT("leaving the watch returns to the same physical radio in the cabin")))return;
+        ++Subtest;Advance(11);return;
     }
     auto MovePiece=[&](int A,int B,int K,int Where,const FFogSpec& Spec=FFogSpec{})
     {

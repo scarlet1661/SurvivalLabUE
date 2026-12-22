@@ -105,12 +105,16 @@ def card(p,d,up,bottom,top,mat='Rush'):
     p=Vector(p)
     face((p-d*.5,p+d*.5,p+d*.5+up,p-d*.5+up),[dye(bottom,.78),bottom,top,dye(top,.91)],mat,
          [(0.,0.),(1.,0.),(1.,1.),(0.,1.)])
-def export(name):
+def export(name, details=()):
+    pieces=list(details)
     used=[i for i in MATS if any(p[2]==i for p in planes)]
     verts=[];polys=[];tints=[];mapuv=[];slots=[]
     for pts,cols,mat,scale in planes:
         n=len(pts);start=len(verts);p=pts[0];ax=pts[1]-p;bx=pts[-1]-p
         if ax.cross(bx).length<.00001:continue
+        # Subpixel slivers from the flattened type outline have no stable
+        # Mikk frame. Omit only those faces on the legacy raised lettering.
+        if pieces and n==3 and ax.cross(bx).length<.0005*max(ax.length_squared,bx.length_squared,(ax-bx).length_squared):continue
         ax.normalize();bx=(bx-ax*ax.dot(bx)).normalized()
         # Textured concrete is continuous in world space across the expansion joints.
         # Lines and drains keep their own UVs. Explicit card and sky coordinates are preserved.
@@ -142,10 +146,35 @@ def export(name):
     ob=bpy.data.objects.new(name,mesh);sc.collection.objects.link(ob)
     for i in sc.objects:i.select_set(False)
     ob.select_set(True);bpy.context.view_layer.objects.active=ob
+    if pieces:
+        # Bake tangents in the same coordinates as the source normal maps.
+        # FBX tangent space requires the legacy fittings to be triangles/quads.
+        import bmesh
+        if any(len(f.vertices)>4 for f in mesh.polygons):
+            bm=bmesh.new()
+            bm.from_mesh(mesh)
+            bmesh.ops.triangulate(bm,faces=[f for f in bm.faces if len(f.verts)>4])
+            bm.to_mesh(mesh)
+            bm.free()
+        for part in pieces:part.select_set(True)
+        assert 'FINISHED' in bpy.ops.object.join()
+        assert ob.data.uv_layers.active.name=='Surface' and len(ob.data.uv_layers)==1
+        merged=ob.data
+        merged.calc_tangents(uvmap='Surface')
+        tangent=np.empty(len(merged.loops)*3,'f4')
+        merged.loops.foreach_get('tangent',tangent)
+        lengths=np.linalg.norm(tangent.reshape(-1,3),axis=1)
+        if lengths.min()<.98:
+            for f in merged.polygons:
+                if lengths[f.loop_start:f.loop_start+f.loop_total].min()<.98:
+                    print('ART_FAULT',merged.materials[f.material_index].name,f.area,[tuple(merged.vertices[v].co) for v in f.vertices],
+                          [tuple(merged.uv_layers.active.data[i].uv) for i in f.loop_indices])
+        assert np.isfinite(lengths).all() and lengths.min()>.98,(name,lengths.min(),(lengths<.98).sum())
+        merged.free_tangents()
     res=bpy.ops.export_scene.fbx(filepath=str(dst/(name+'.fbx')),check_existing=False,
         use_selection=True,object_types={'MESH'},use_mesh_modifiers=False,
         bake_anim=False,apply_unit_scale=True,apply_scale_options='FBX_SCALE_UNITS',
-        mesh_smooth_type='FACE',use_tspace=False,colors_type='SRGB',axis_forward='-Y',axis_up='Z')
+        mesh_smooth_type='FACE',use_tspace=bool(pieces),colors_type='SRGB',axis_forward='-Y',axis_up='Z')
     assert 'FINISHED' in res
     print('RIDGE EXPORT',name,len(verts),len(polys),used)
     files.append(name); planes.clear()

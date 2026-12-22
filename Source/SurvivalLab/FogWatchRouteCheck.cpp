@@ -4,6 +4,8 @@
 #include "FogRun.h"
 #include "FogWatch.h"
 #include "FogWorkshop.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Misc/CommandLine.h"
 
 #if !UE_BUILD_SHIPPING
@@ -217,12 +219,31 @@ void ARidgeController::WatchRouteBench()
         if(!bObserved&&Elapsed>.6f)
         {
             if(!Check(W.Activity==EFogActivity::Transcribe&&Ch->Pose.DeskReach>.4f,TEXT("natural approach activates hand contact")))return;
+            const auto Aim=Run->WatchDial->GetComponentTransform();
+            const FBox Controls=Run->WatchDial->CalcBounds(FTransform::Identity).GetBox();
+            float Gap=1.e4f;
+            for(const TCHAR* Bone:{TEXT("Middle_02_L"),TEXT("Middle_02_R"),TEXT("Index_03_L"),TEXT("Index_03_R"),
+                TEXT("Thumb_03_L"),TEXT("Thumb_03_R")})
+            {
+                auto* Rig=Ch->GetMesh();
+                if(Rig->GetBoneIndex(Bone)==INDEX_NONE)continue;
+                const FVector Hand=Rig->GetSocketLocation(Bone);
+                UE_LOG(LogTemp,Display,TEXT("WATCH_PAD %s delta=%s local_goal=%s actor=%s"),Bone,
+                    *(Hand-Run->WatchDial->GetComponentLocation()).ToString(),*Ch->Pose.DeskPalm.ToString(),*Here.ToString());
+                const auto Finger=Aim.InverseTransformPosition(Hand);
+                const double Outside=East?0.:FMath::Max(0.,FMath::Sqrt(Finger.Y*Finger.Y+Finger.Z*Finger.Z)-4.94);
+                Gap=FMath::Min(Gap,float(FMath::Max(Outside,FVector::Dist(Finger,Controls.GetClosestPointTo(Finger)))));
+            }
+            UE_LOG(LogTemp,Display,TEXT("WATCH_REACH east=%d nearest_cm=%.3f pivot=%s forearm=%s ink=%d travel=%.3f"),
+                int(East),Gap,*Run->WatchDial->GetComponentLocation().ToString(),
+                *Ch->GetMesh()->GetSocketLocation(TEXT("Hand_R")).ToString(),int(Run->WatchMark->IsVisible()),Run->WatchMotion);
+            if(!Check(Gap<=3.5f,TEXT("actual finger joints reach the paper or the shuttle in the ordinary walk-in")))return;
             bObserved=true;Frame(TEXT("route-contact"));
         }
         if(Elapsed<1.65f)return;
         if(!Check(S.Watch.bCopied&&S.Focus==1&&Goal>=Fog::West&&Goal<=Fog::Air&&Run->Open(Goal,W)&&L.Journal==0,
             TEXT("recorded only in this sortie; marker returns to an open exit")))return;
-        Go(15);return;
+        Frame(TEXT("route-written"));Go(15);return;
     }
     if(Stage==16)
     {

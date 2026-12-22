@@ -7,6 +7,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from field_mesh import *
 from industrial import measured,track,splash,drain,residue,gravel,wicket
 from station_hardware import gate,terminal
+from WatchCraft.assembly import prop
 iron='49504c';ink='242927';rust='854934';mud='565047';cream='d2c7a6'
 marine='325350';moss='5f674b';straw='b68a4b';mint='9db19b';galv='80867e';clay='ad633c'
 nodes=[]
@@ -184,6 +185,7 @@ for i,y in enumerate((-2560,1530)):
     for t in (-1,1):cable(tip+Y*(t*48-138),tip+Y*(t*42-138)-Z*657,0,2,ink)
     box(tip-Y*138-Z*682,(88,135,55),iron)
 # The transparent pump gallery has a north-light roof, cast concrete plinth, access on both axes.
+pumps=[]
 def gallery(x,y,h,side):
     w,d=1290,1100
     left=x-w*.5;right=x+w*.5
@@ -220,13 +222,23 @@ def gallery(x,y,h,side):
         cx=x+j*389;cy=y-j*208
         mass(cx,cy,279,185,102,'Pump B'+str(side),'5a594d')
         box((cx,cy,108),(273,173,12),iron)
-        pipe((cx-102,cy,179),(cx+91,cy,179),61,marine,n=24)
-        for i in range(9):
-            a=cx-82+17*i
-            pipe((a-2,cy,179),(a+2,cy,179),66,galv,n=14)
-        pipe((cx+91,cy,179),(cx+129,cy,179),67,rust,n=24)
-        conduit((cx-95,cy,196),(cx-95,cy,482),37,galv)
+        # Match the scanned flange below the existing riser. Leave the same
+        # floor perimeter, plinth, vertical column and walking clearances.
+        pumps.append(prop(dst,'Pump',(245,111,130),(cx+4,cy+58.5,113.9)))
+        conduit((cx-95,cy,281),(cx-95,cy,482),37,galv)
         conduit((cx-95,cy,482),(cx-95,y-j*548,482),37,marine)
+        pipe((cx-69,cy-3,237),(cx-69,cy-3,253),19,marine,n=28)
+        pipe((cx-69,cy-3,250),(cx-95,cy,281),20,galv,n=28,r2=36)
+        pipe((cx-117,cy-4,169),(cx-124,cy-4,169),16,marine,n=24)
+        pipe((cx-123,cy-4,113),(cx-123,cy-4,170),15,galv,n=24)
+        # Local water stains and level marks on both visible faces of the plinth.
+        for t in (-1,1):
+            box((cx,cy+t*92.65,51),(277,.36,17),'534f43')
+            box((cx,cy+t*92.89,59),(277,.19,2.1),'8f8669')
+            box((cx+70,cy+t*93,65),(64,1.7,51),ink)
+            sign('B-02' if j==1 else 'B-01',(cx+70,cy+t*94,65),48,22,cream,X*t,Z)
+            for i in range(9):
+                box((cx-91,cy+t*93.4,18+i*9.2),(27 if i%4==0 else 12,1.4,2.7),straw if i>=6 else cream)
         collision((cx,cy,179),(274,138,138),'Pump motor')
         collision((cx-95,cy,343),(84,84,280),'Vertical conduit')
     for k in (-1,1):
@@ -234,7 +246,10 @@ def gallery(x,y,h,side):
         box((x+k*194,y,496),(36,410,5),cream,'Glow')
 gallery(3480,-1330,571,1)
 gallery(3480,1340,571,2)
-export('SM_BasinPumps')
+export('SM_BasinPumps',pumps)
+if '--pumps-only' in sys.argv:
+    print('ART_GALLERY',len(pumps))
+    raise SystemExit(0)
 # Spillway control frames, working bridges and pipe runs. All high members clear a standing player.
 for ya in (-1,1):
     for cx in (-1800,1800):

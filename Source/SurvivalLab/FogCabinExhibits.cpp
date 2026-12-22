@@ -14,6 +14,7 @@ void AFogCabin::RefreshContents()
     if(!V||!bReady)return;
     const auto& C=V->Ledger.Cabin;
     ExhibitRevision=V->Ledger.Revision;
+    if(RadioScale)RadioScale->SetVisibility(V->Ledger.HasNote(FogWatch::Radio));
     constexpr int32 Prism=3,Porcelain=5,DawnQuartz=6;
     for(auto* Group:{&Exhibits,&DisplayStands})
     {

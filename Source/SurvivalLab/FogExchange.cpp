@@ -236,7 +236,11 @@ void AFogRun::Abort(FFogRunner& Who)
     if(auto* C=R().Cache(Who.ActivityNode);C&&C->ClaimedBy==Who.Id)C->ClaimedBy=-1;
     if(Who.Activity==EFogActivity::Toss)StopToss(Who);
     if(Who.Activity==EFogActivity::Mend&&Who.Body.IsValid())Who.Body->Pose.Aid.bActive=false;
-    if(Who.Activity==EFogActivity::Transcribe&&Who.Body.IsValid())Who.Body->Pose.DeskReach=0;
+    if(Who.Activity==EFogActivity::Transcribe)
+    {
+        if(Who.Body.IsValid()){Who.Body->Pose.DeskReach=0;Who.Body->Pose.bWatchReach=false;}
+        if(Who.Id==0)CancelWatch();
+    }
     if(Who.Activity==EFogActivity::PickShelf&&Who.Body.IsValid())
     {
         Who.Body->Pose.DeskReach=0;

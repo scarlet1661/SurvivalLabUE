@@ -54,7 +54,8 @@ for name in names:
     put(d,combine_meshes=True,auto_generate_collision=False,generate_lightmap_u_vs=False,
         import_uniform_scale=1.,convert_scene=True,convert_scene_unit=False,
         vertex_color_import_option=u.VertexColorImportOption.REPLACE,
-        normal_import_method=u.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS)
+        normal_import_method=(u.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS_AND_TANGENTS
+                              if name in data.get('source_tangents',()) else u.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS))
     put(task,options=ui,factory=u.FbxFactory())
     jobs.append(task)
     changed.add(name)

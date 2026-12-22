@@ -113,10 +113,14 @@ $lineRequired+=@($lineCues | ForEach-Object {"Line\S_$_.uasset"})
 foreach($step in @('plank','gravel','plate','wade','sole')){
     $lineRequired+=@(0..3 | ForEach-Object {"Audio\S_${step}$_.uasset"})
 }
-$watchObjects='N1 N2 N3 E1 E2 E3 Recorder Tuner Counter Slip Float Cabin Memo Ticket Illum'.Split(' ')
+$watchObjects='N1 N2 N3 E1 E2 E3 Recorder Tuner Turn Counter Slip Seal Float Cabin Set Memo Ticket Illum'.Split(' ')
 $watchSounds='N1 N2 N3 E1 E2 E3 call answer reply0 reply1 reply2 rub tune repair sluice'.Split(' ')
 $lineRequired+=@($watchObjects|ForEach-Object {"Field\SM_Watch$_.uasset"})
 $lineRequired+=@($watchSounds|ForEach-Object {"Watch\S_$_.uasset"})
+foreach($object in 'Radio','Recorder','Clip','Board','Flip','Pump'){
+    $lineRequired+="Materials\M_Watch$object.uasset"
+    $lineRequired+=@('Base','ORM','Normal'|ForEach-Object {"Field\T_Watch${object}_$_.uasset"})
+}
 $wardrobe=@("RoadPack","PatrolVest","Rig","Helmet","EarSet","Mask","Vault")
 $catalogue=Get-Content -LiteralPath "$root\Source\SurvivalLab\FogStockModels.h" -Raw
 $models=@([regex]::Matches($catalogue,'TEXT\("([A-Za-z0-9]+)"\)') | ForEach-Object {$_.Groups[1].Value})

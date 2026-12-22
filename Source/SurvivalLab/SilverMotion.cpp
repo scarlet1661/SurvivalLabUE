@@ -375,12 +375,16 @@ namespace
             // The hips stay low and the planted feet keep their targets.
             // Reach down from the hips while keeping the feet planted.
             // The seated shelf and floor require different amounts of flexion.
+            // The operator shifts weight over the feet, then bends from the
+            // hips for the outer part of the desk. Never stretch the arm bones.
+            const float OverDesk=P.bWatchReach?P.DeskReach*FMath::SmoothStep(41.f,69.f,float(P.DeskPalm.Size2D())):0.f;
+            Hip+=P.DeskPalm.GetSafeNormal2D()*(8.f*OverDesk);
             const float DipToShelf=P.bShelfReach?Crouch*P.DeskReach*(1.f-FMath::SmoothStep(69.f,83.f,float(P.DeskPalm.Z))):0.f;
             const float Deep=DipToShelf*(1.f-FMath::SmoothStep(12.f,51.f,float(P.DeskPalm.Z)));
             Hip+=FVector(3.5f*DipToShelf,0.,-4.f*DipToShelf-8.5f*Deep);
             const float CrouchBend=FMath::Lerp(Crouch*(1.f-.65f*P.Crowded),1.52f,DipToShelf)+.6f*Deep;
             const float FaceWall=P.CoverYaw*P.Crowded*(1.f-Low);
-            const FQuat Pelvic=Turn(8*P.Seat-13*CrouchBend-75*Low-33*ShoulderLead-4*P.Slide-.43f*BendUp-Tilt*.18f-Moving*2.1f*(1.f-P.Carry)*Driving,Twist+Up*Wall.Twist+Shift*1.42f,Roll-Shift*.72f+Settle*5+P.Turn*2);
+            const FQuat Pelvic=Turn(8*P.Seat-13*OverDesk-13*CrouchBend-75*Low-33*ShoulderLead-4*P.Slide-.43f*BendUp-Tilt*.18f-Moving*2.1f*(1.f-P.Carry)*Driving,Twist+Up*Wall.Twist+Shift*1.42f,Roll-Shift*.72f+Settle*5+P.Turn*2);
             // Lower the hips if a rigid two-segment leg would otherwise shorten its step.
             // Use this rig's actual bind lengths so the boot remains on the ground.
             if(Low<.1f&&P.Airborne<.12f&&P.Slide<.1f&&Up<.12f)
@@ -411,7 +415,7 @@ namespace
             const float LeadShoulder=(13.f*Mount+8.f*Weld)*(1.f-.52f*Low);
             const float FollowPitch=P.TorsoPitch(Low,Crouch)*Weld;
             const float Bend=FollowPitch*.77f-7.5f*Weld*(1.f-Low-Crouch);
-            Carry(Spine,Turn(1.85f*Relax*Breath-6*P.Seat-14*CrouchBend-10*P.LowerLook*(1-Low)*(1.f-P.Crowded)-.49f*Tilt-5*Low-18*ShoulderLead+8*P.Slide-.35f*BendUp,.46f*Cross-Planted*(.77f-.43f*Loose)+.2f*P.Stand-.66f*Up*Wall.Twist+.34f*FaceWall,23.5f*P.Lean+3*Reach-Roll*.6f-3*Step*P.Right+3.4f*P.SideLoad));
+            Carry(Spine,Turn(1.85f*Relax*Breath-8*OverDesk-6*P.Seat-14*CrouchBend-10*P.LowerLook*(1-Low)*(1.f-P.Crowded)-.49f*Tilt-5*Low-18*ShoulderLead+8*P.Slide-.35f*BendUp,.46f*Cross-Planted*(.77f-.43f*Loose)+.2f*P.Stand-.66f*Up*Wall.Twist+.34f*FaceWall,23.5f*P.Lean+3*Reach-Roll*.6f-3*Step*P.Right+3.4f*P.SideLoad));
             if(AtEase>0.f)
                 World[Spine].SetRotation((Turn(-2.9f*AtEase)*World[Spine].GetRotation()).GetNormalized());
             const float Exchange=P.ReloadWeight();

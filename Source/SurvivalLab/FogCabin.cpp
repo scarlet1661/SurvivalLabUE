@@ -51,6 +51,14 @@ bool AFogCabin::Open(ARidgeController* Controller)
     Door=Mesh(TEXT("SM_CabinDoor06"));
     auto* WaterView=Mesh(TEXT("SM_CabinSea06"));
     if(!Door||!WaterView||!Mesh(TEXT("SM_Cabin06"))||!Mesh(TEXT("SM_LivedIn06")))return false;
+    // The close-up and the set players approach are the same two meshes.
+    auto* Receiver=Mesh(TEXT("SM_WatchSet"));
+    RadioScale=Mesh(TEXT("SM_WatchIllum"));
+    if(!Receiver||!RadioScale)return false;
+    for(auto* Part:{Receiver,RadioScale.Get()})
+        Part->SetRelativeLocationAndRotation(FVector(199,-183,89),FRotator(0,-90,0));
+    RadioScale->SetCastShadow(false);
+    RadioScale->SetVisibility(PC->Voyage()&&PC->Voyage()->Ledger.HasNote(FogWatch::Radio));
     const int WaterSlot=WaterView->GetMaterialIndex(TEXT("Water"));
     if(WaterSlot==INDEX_NONE)return false;
     SeaSurface=WaterView->CreateDynamicMaterialInstance(WaterSlot);

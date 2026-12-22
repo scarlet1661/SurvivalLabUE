@@ -93,6 +93,8 @@ void AFogRun::BeginPlay()
 void AFogRun::EndPlay(const EEndPlayReason::Type Why)
 {
     if(IsValid(WatchVoice))WatchVoice->Stop();
+    if(IsValid(WatchWork))WatchWork->Stop();
+    if(IsValid(PumpSound))PumpSound->Stop();
     if(IsValid(RotorSound))RotorSound->Stop();
     if(IsValid(AirSound))AirSound->Stop();
     if(Voyage&&Voyage->ActiveRun.Get()==this)Voyage->ActiveRun.Reset();

@@ -7,6 +7,7 @@ from pathlib import Path
 root=Path(__file__).resolve().parent.parent
 sys.path.insert(0,str(root/'Tools'))
 from field_mesh import *
+from WatchCraft.assembly import station
 
 src=(root/'Source/SurvivalLab/FogWatch.h').read_text('utf8')
 stops=re.findall(r'TEXT\("([^"]+)"\),TEXT\("([NE]\d)"\)',src)
@@ -41,7 +42,7 @@ def letters(label,at,w,h,col,right=Y,up=Z,m='Enamel'):
     sign(label,at,w,h,col,right,up,m)
 
 def finish(key):
-    export('SM_Watch'+key)
+    export('SM_Watch'+key,station(dst,key))
 
 def rim(at,r,d,col,across=Y,up=Z,segments=40,mat='Enamel'):
     o=Vector(at)
@@ -76,53 +77,6 @@ def bars(x,y,z,w,h,n,color=deep,vert=True):
     for i in range(n):
         u=(i+.5)/n-.5
         box((x,y+u*w if vert else y,z if vert else z+u*h),(.17,w/n*.44 if vert else w,h if vert else h/n*.38),color,'Rubber')
-
-def radio(x,y,z,deck=False):
-    def block(p,d,c,cut=.38,mat='Enamel'):chamfer((x+p[0],y+p[1],z+p[2]),d,c,mat,cut)
-    for side in (-1,1):
-        for p in (-1,1):
-            block((p*6.6,side*20,.62),(3.6,5.4,1.26),coal,.31,'Rubber')
-    block((0,0,13),(19.4,53,24.8),deep,1.22)
-    block((-.72,0,13.5),(18.9,51.9,24.1),sage if deck else navy,.87)
-    block((-10,0,13),(1.85,49,22.2),trim,.44)
-    block((-10.75,0,13),(.89,47.9,20.6),iron,.21)
-    for s in (-1,1):
-        for a in (-1,1):
-            screw(x-11.2,y+s*22.88,z+13+a*9.41)
-        block((0,s*25.46,13.4),(18.66,2.2,24.8),oak,.57,'Wood')
-        for a in (3.5,21.7):
-            disc(x-9.4,y+s*25.46,z+a,.45,bronze,.22,10)
-        beam((x,y+s*14.8,z+25.3),(x,y+s*14.8,z+29),1.7,1.3,trim)
-    block((0,0,29.44),(3.2,31,1.8),ink,.57,'Rubber')
-    # Moving pointer, backlit scale, speaker ribs and tuning switches.
-    block((-11.28,-13.48,12.3),(.51,16,15.6),deep)
-    disc(x-11.61,y-13.48,z+12.3,6.9,coal,.29,32)
-    for i in range(12):
-        block((-12.19,-20.32+i*1.24,12.35),(.54,.48,15.1),iron,.09)
-    block((-11.36,8.11,19.1),(.69,26.6,6.39),ink)
-    block((-11.84,8.11,19.1),(.37,25.4,5.3),'a17c4c' if deck else 'cab069',.09)
-    for i in range(39):
-        h=2.36 if i%5==0 else 1.14 if i%2 else .63
-        box((x-12.1,y-3.8+i*.617,z+21.13-.5*h),(.094,.094,h),deep)
-    box((x-12.23,y+.06,z+19.13),(.13,.23,5.1),rust)
-    sign('68     78     88     98    108',(x-12.18,y+8.43,z+17.54),21.2,.93,deep)
-    sign('BAY  /  17',(x-11.37,y-14.21,z+21.37),10,.94,steel)
-    dial((x-11.34,y-1.72,z+11.73),2.59,.68)
-    disc(x-11.38,y+4.11,z+11.71,1.09,deep,.44)
-    disc(x-11.87,y+4.11,z+11.71,.71,gold if deck else lamp,.25,16,'Enamel' if deck else 'Glow')
-    for i in range(5):
-        block((-12.3,-3.27+i*2.16,6.31),(2.14,1.8,2.82),red if i==0 else ivory,.26)
-    for cy,r in ((9.53,2.3),(16.9,3.8)):
-        if not deck and cy>15:continue
-        disc(x-11.27,y+cy,z+9.36,r+1.13,deep,.82,32)
-        disc(x-12.13,y+cy,z+9.36,r,coal,2.9,26,'Rubber')
-        disc(x-15.04,y+cy,z+9.36,r*.88,trim,.31,26)
-        disc(x-15.36,y+cy,z+9.36,r*.76,ink,.21,26)
-        box((x-15.63,y+cy-.54,z+9.36+r*.64),(.14,.22,r*.53),ivory)
-    # Telescoping aerial and a rubber-coated signal lead.
-    p=Vector((x+6,y+19,z+25));v=Vector((.13,.18,.97))
-    for i in range(4):pipe(p+v*i*9,p+v*(i+1)*9,.53-i*.088,trim,n=10)
-    cable((x+6,y-23,z+9),(x+18,y-44,z+16),8.1,.55,coal)
 
 for name,key in stops:
     # Pivot against an existing column. Board suspended well above player head.
@@ -170,18 +124,15 @@ for east in (False,True):
     for a in (-1,1):
         beam((-8.21,32,146+a*17),(-8.21,71,146-a*18),.67,4.2,'a79879')
     if not east:
-        radio(-21.1,-16.9,110)
-        # Additional short-wave tuning wheel on its own UE pivot.
-        box((-33.8,0,120),(2,12.6,12.7),navy)
-        disc(-34.9,0,120,6.51,coal,.94,38)
-        # Flip chart and hinged brass timetable.
-        box((-23,49,136),(6.8,37,52),deep)
-        box((-26.76,49,136),(.88,35,49),paper)
-        sign('17:40',(-27.38,49,151),27,7.3,ink)
-        for n in range(5):
-            box((-27.36,49,144-6.2*n),(.08,31,.26),ink)
-            for s in (-1,1):box((-27.47,49+8*s,141-6.2*n),(.11,11 if s==1 else 8,.57),red if n==3 else iron)
-        for k in range(5):pipe((-22,36+k*6.5,161),(-29,36+k*6.5,161),.67,bronze,n=8)
+        # Bearing behind the scanned shuttle. The control itself is exported on its own.
+        disc(-35.7,0,120,4.86,coal,1.43,48)
+        # Actual printed rows stay visible as the header flips from time to band.
+        for j in range(5):
+            sign(['16:10','16:50','17:40','18:20','19:00'][j],(-29.08,37,139.53-j*4.56),
+                 13,2.38,rust if j==2 else ink)
+            sign(['14','16','17','18','20'][j],(-29.08,53,139.53-j*4.56),4.6,2.38,ink)
+        # Journal hinge runs through the two existing end bearings.
+        pipe((-29.84,26.7,150.9),(-29.84,59.3,150.9),.35,bronze,n=12)
         # Perforated public address panel.
         box((-14,-57,137),(14,26,53),trim)
         bars(-21.3,-57,139,23,41,14,black,False)
@@ -196,32 +147,34 @@ for east in (False,True):
         for h in (117,168):pipe((-27,-52,h-1.43),(-27,-52,h+1.43),4.5,bronze,n=16)
         box((-30.5,-52,142),(.36,2,47),pale)
         box((-16,0,140),(13,65,63),navy)
-        box((-23,0,140),(2,61,59),steel)
-        for j in range(4):screw(-24.3,26*(-1 if j%2 else 1),115+(j//2)*47,.83)
-        chamfer((-28.1,0,132),(10,43,43),oak,'Wood',1.29)
-        box((-33.49,0,131),(.9,38,38),cream)
-        for z in range(116,150,4):box((-34,0,z),(.13,31,.16),iron)
-        for y in (-6,9):box((-34,y,131),(.13,.19,32),iron)
-        sign('17:40',(-34.16,-11.73,142),8.68,2.3,ink)
-        box((-34,0,150),(3.74,19,5),trim)
-        disc(-36.1,0,150,1.67,deep,.8)
+        box((-22.72,0,140),(2,61,59),steel)
+        for j in range(4):screw(-23.78,26*(-1 if j%2 else 1),115+(j//2)*47,.83)
+        # A replaceable, faded index strip above the moving sheet. Keep the
+        # time and gate legible at arm's length, even on the dark wood grain.
+        box((-34.98,0,140.3),(.46,31,6.2),'d9c697')
+        box((-35.23,0,140.3),(.045,.09,5.4),bronze)
+        sign('17:40',(-35.26,-7.73,140.3),12.4,3.4,ink)
+        sign('B / 02',(-35.26,7.73,140.3),11.2,3.1,'762d19')
         dial((-13,52,141),15.8,.21)
         pipe((-12,52,110),(-12,52,125),2.34,bronze,n=12)
         box((-14,51,168),(8,33,8),coal)
         sign('B-02',(-18.34,51,168),22,4.65,ivory)
     finish('Counter' if east else 'Recorder')
-disc(0,0,0,5.83,bronze,1.6,32)
-disc(-1.63,0,0,5.52,coal,2.16,32)
-disc(-3.82,0,0,4.84,trim,.19,32)
-disc(-4.04,0,0,4.39,ink,.26,32)
-box((-4.38,0,3.6),(.21,.66,3.41),lamp,'Glow')
+# Local zero is FogWatch::FDesk::Dial(). Cover the lower cut on both pieces.
+disc(-.82,0,0,4.905,coal,.34,52)
 finish('Tuner')
+box((0,0,0),(.39,29.2,7.1),ink)
+sign('17:40',(-.235,0,0),22.7,5.4,ivory)
+box((.205,0,0),(.046,29.,6.95),navy)
+sign('68 / 78',(.263,0,0),23.8,4.74,gold,Y,-Z)
+finish('Turn')
 box((0,0,0),(.65,27,16),paper)
 for j in range(3):box((-.39,-6,4.62-3.21*j),(.094,10,.28),iron)
-rim((-.48,6,0),5.4,.41,red)
-rim((-.48,6,0),4.67,.14,red)
-sign('17',(-.52,6,0),4.77,3.4,rust)
 finish('Slip')
+rim((0,0,0),5.4,.41,red)
+rim((0,0,0),4.67,.14,red)
+sign('17',(-.012,0,0),4.77,3.4,rust)
+finish('Seal')
 
 # Six close-up inspection models. Same assets supply the 3D workshop and grid.
 for k in range(2):
@@ -362,9 +315,8 @@ for i,color in enumerate(('78563f','855e46','7b5541','8d634d','84614a','886045',
         box((x-4+j*1.67,u,.045),(.049,4+abs(u)*.48,.06),dye(color,1.19 if j%2 else .73))
 box((-66,0,-3.5),(2,211,7),bronze)
 box((28,0,4),(5,189,8),iron)
-# Radio on a rubber mat, condenser, lead and cable anchors.
-chamfer((1,-11,.48),(26,60,1),black,'Rubber',1.45)
-radio(1,-11,1.05,True)
+# Condenser, lead and cable anchors.
+cable((6,-34,10),(19,-55,17),8.1,.55,coal)
 for j in range(2):
     p=Vector((6,-35,7-j*1.2))
     for i in range(19):
@@ -398,9 +350,7 @@ for i in (-1,1):
     for j in (-1,1):
         beam((11,y+8*j,29),(23,y+8*j,.4),1.1,1.2,iron)
     box((8.78,y,16),(.65,20.4,24.4),felt)
-    box((7.55,y,27.4),(3.6,10,2.93),bronze)
-    pipe((5.8,y-5.4,28.77),(5.8,y+5.4,28.77),.62,iron,n=10)
-    for j in (-1,1):screw(5.71,y+3.5*j,27.2,.51)
+    for j in (-1,1):screw(7.63,y+3.96*j,28.74,.45)
 # Personal field book, ticket punch, survey ruler and wax pencil.
 box((-28,1,.98),(25,33,1.96),felt,'Rubber',-4)
 box((-28,1,1.99),(23.33,31.1,.31),paper,'Enamel',-4)
@@ -425,6 +375,9 @@ pipe((6,57,51),(6,57,46),9.54,deep,n=24)
 pipe((6,57,46),(6,57,45),10.19,sage,n=32)
 pipe((6,57,45),(6,57,44.67),9.26,lamp,'Glow',32)
 finish('Cabin')
+# Shared between first-person cabin and the station close-up.
+chamfer((0,-11,.48),(26,55,1),black,'Rubber',1.45)
+finish('Set')
 # Attachments use their own local pivot for a small tilt when listening.
 for east in (False,True):
     box((0,0,0),(.72,19,23.8),'d2bb90' if east else paper)
@@ -440,10 +393,14 @@ for east in (False,True):
         sign('68   /   78',(-.61,0,-4.8),11.4,2.27,ink)
     finish('Ticket' if east else 'Memo')
 # Lit tuner ticks sit on the dial rather than a post-process sprite.
-# The face ends at -11.025 and ticks start at -11.053.
-box((-11.040,-2.89,20.15),(.018,25.2,5.1),'c38a48','Glow')
-disc(-11.15,-6.89,12.76,.78,lamp,.12,20,'Glow')
-disc(-11.45,6.18,13.24,1.31,green,.16,18,'Glow')
+# Light only the scale inside the smoked recess. Keep grille and trim visible.
+for j in range(3):
+    z=17.45+j*2.21
+    box((-9.59,-2.3,z),(.04,23.36,.064),gold,'Glow')
+    for k in range(33):
+        h=.65 if k%4==0 else .27
+        box((-9.59,-13.7+k*.707,z+h*.5),(.04,.05,h),lamp,'Glow')
+box((-9.61,1.84,19.7),(.05,.16,7.03),'ee9147','Glow')
 finish('Illum')
 # Vertical reed on the east pump. The pivot is the index mark.
 pipe((0,0,-1.35),(0,0,1.35),4.17,red,n=18)

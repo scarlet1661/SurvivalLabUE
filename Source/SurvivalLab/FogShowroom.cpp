@@ -538,13 +538,17 @@ void ARidgeHUD::NightScene(int32 Bits,float X,float Y,float W,float H)
         BerthLens->FOVAngle=62.f;
         const FVector Eye(-114,-25,50),Look(0,0,21);
         BerthLens->SetWorldLocationAndRotation(Origin+Eye,(Look-Eye).Rotation());
-        for(const TCHAR* Name:{TEXT("WatchCabin"),TEXT("WatchMemo"),TEXT("WatchTicket"),TEXT("WatchIllum")})
+        for(const TCHAR* Name:{TEXT("WatchCabin"),TEXT("WatchMemo"),TEXT("WatchTicket"),TEXT("WatchIllum"),TEXT("WatchSet")})
         {
             auto* Mesh=Piece(Studio,BerthLens,Name,Origin,FRotator::ZeroRotator,true);
             if(!Mesh)return;
             BerthObjects.Add(Mesh);
         }
-        TunerLight=Lamp(Studio,Offset+FVector(-14,-3,20),2.35f,FLinearColor(1.f,.49f,.12f));
+        // Illuminate the inset dial. Limit the fill to the radio, away
+        // from the pale pages and the reflective background.
+        auto* Fill=Lamp(Studio,Offset+FVector(-52,-15,38),17.f,FLinearColor(1.f,.89f,.74f));
+        Fill->SetAttenuationRadius(82.f);
+        TunerLight=Lamp(Studio,Offset+FVector(-14,-3,20),5.8f,FLinearColor(1.f,.49f,.12f));
         TunerLight->SetAttenuationRadius(28.f);
         TunerLight->SetVisibility(false);
         Lamp(Studio,Offset+FVector(-38,53,54),4.6f,FLinearColor(1,.68f,.39f));
@@ -552,7 +556,7 @@ void ARidgeHUD::NightScene(int32 Bits,float X,float Y,float W,float H)
         Lamp(Studio,Offset+FVector(55,12,103),4.4f,FLinearColor(.54f,.77f,1.f));
         return;
     }
-    if(!BerthSurface||BerthObjects.Num()!=4)return;
+    if(!BerthSurface||BerthObjects.Num()!=5)return;
     for(auto& Part:BerthObjects)if(!Part->GetSceneProxy())return;
     if(BerthState!=Bits)
     {
@@ -560,6 +564,7 @@ void ARidgeHUD::NightScene(int32 Bits,float X,float Y,float W,float H)
         TunerLight->SetVisibility((Bits&FogWatch::Radio)!=0);
         BerthLens->ClearShowOnlyComponents();
         BerthLens->ShowOnlyComponent(BerthObjects[0]);
+        BerthLens->ShowOnlyComponent(BerthObjects[4]);
         for(int I=1;I<=3;++I)
         {
             if(!(Bits&(1<<(I-1))))continue;

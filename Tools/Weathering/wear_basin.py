@@ -115,6 +115,10 @@ def build():
             if mat=='Enamel' and big>90 and z<330:return steel,21 if west else 34,90
             return
         if mesh=='SM_BasinPumps':
+            # TidalBasin.blend predates the exposed pump. Keep the fixed plinth
+            # and overhead pipes but never wrap the new PBR motor in its old shell.
+            if 110<z<280 and any(abs(x-3480-j*389)<146 and abs(y-cy+j*208)<95
+                                 for cy in (-1330,1340) for j in (-1,1)):return
             if abs(x)>5450:return (hull,44,150) if mat in ('Enamel','Concrete') and big>170 and slim>14 else None
             if z>590:return (hull,30,110) if mat=='Enamel' and big>180 and slim>14 and not flat else None
             if mat=='Concrete' and not flat:return cast,9,60
@@ -251,13 +255,10 @@ def build():
         low=c-Z*(r+2)
         for _ in range(4):
             p=low+ax*rng.uniform(-.45,.45)*L;k=rng.uniform(4,13);tube([p+Z*1.5,p-Z*k*.4,p-Z*k],lambda q:1.5*(1-q)+.12,mix(CRUST,RUST,rng.uniform(.1,.6)),'Concrete',6)
-    with count('motor corrosion'):
-        for t,cy in ((1,-1330),(2,1340)):
-            for j in (-1,1):
-                cx=3480+j*389;y=cy-j*208
-                for e,x in ((-1,cx-102.1),(1,cx+129.1)):
-                    for i,(c,k) in enumerate((('6b4632',34),('9b988b',22),('4b372c',26),('7d7765',30))):
-                        a,q=rng.uniform(0,6.28),rng.uniform(8,28);mask.stain((x,y+cos(a)*q,179+sin(a)*q-6),Y*k*e,Z*k*.9,c,.1+.04*i,None,False)
+    # Preserve the seeded hose and pipe repairs downstream of the retired
+    # end-cap decals (four motors, two faces, four mask stamps per face).
+    for _ in range(4*2*4):
+        rng.random();rng.random();rng.choice(mask.all)
     with count('pipe repairs'):
         for i,(x,ey,off,kind,L) in enumerate(((-4250,-1,-1,0,84),(-3560,-1,1,1,60),(-3120,1,-1,1,72),(-2700,-1,-1,2,58),(-2920,1,1,0,66),(-3900,1,-1,2,64),(-2000,1,-1,0,70),(-1650,-1,1,1,62),(2150,-1,1,0,66),(3020,-1,-1,1,74),(4200,1,-1,2,60),(3300,1,1,0,60))):
             z=605 if x>0 else 629;sleeve((x,ey*538+off*60,z),X,42,L,i,kind)

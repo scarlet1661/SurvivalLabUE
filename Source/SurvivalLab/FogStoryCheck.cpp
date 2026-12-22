@@ -297,7 +297,7 @@ void ARidgeController::WatchBench()
     };
     if(Stage==0)
     {
-        if(!Check(Run->WatchFixture&&Run->WatchDial&&Run->StopPlates[0]&&Run->StopPlates[1]&&Run->StopPlates[2]&&
+        if(!Check(Run->WatchFixture&&Run->WatchDial&&Run->WatchMark&&Run->StopPlates[0]&&Run->StopPlates[1]&&Run->StopPlates[2]&&
             Run->WatchAudio.Num()==(S.MapId?6:5)&&Run->WatchAudio.FindRef(S.MapId?TEXT("answer"):TEXT("call"))->Duration<=CallSeconds&&
             !Run->Path.To(Ch->FootPoint(),D.Point(),true,false).IsEmpty(),TEXT("native props, audio, and a walkable path to the independent desk")))return;
         if(Phase==3)
@@ -351,6 +351,34 @@ void ARidgeController::WatchBench()
         if(Elapsed<1.f)return;
         if(!Check(Log.bCalled&&!Log.bCopied&&S.MarkNode==Fog::East&&Run->Objective()==Fog::East&&
             Page==EFogPage::Field,TEXT("recorded call without taking over the active exit route")))return;
+        // Sample the actual tide transition without advancing rivals or this save.
+        if(S.MapId)
+        {
+            if(!Check(IsValid(Run->WatchFloat),TEXT("east gauge available at pump gallery")))return;
+            TGuardValue<float> Clock(S.Elapsed,27.9f);
+            TGuardValue<float> CallAt(Log.CalledAt,27.f);
+            TGuardValue<int32> Last(Log.LastPump,0);
+            auto* Voice=Run->WatchVoice.Get();
+            Run->TickWatch();
+            const double Low=Run->WatchFloat->GetComponentLocation().Z;
+            S.Elapsed=28.1f;Run->TickWatch();
+            auto* Pump=Run->PumpSound.Get();
+            if(FParse::Param(Cmd,TEXT("DeterministicAudio")))
+            {
+                if(!Check(IsValid(Pump)&&Pump->IsPlaying()&&Pump->GetSound()==Run->WatchAudio.FindRef(TEXT("sluice")),
+                    TEXT("pump at change of flow plays on live mixer")))return;
+                if(!Check(Pump->VolumeMultiplier>.0f&&Pump->VolumeMultiplier<=.0651f&&
+                    IsValid(Voice)&&Voice->IsPlaying()&&Run->WatchVoice==Voice,
+                    TEXT("pump is ducked under uninterrupted dispatch")))return;
+            }
+            S.Elapsed=35.f;Run->TickWatch();
+            const double Half=Run->WatchFloat->GetComponentLocation().Z;
+            S.Elapsed=42.f;Run->TickWatch();
+            if(!Check(FMath::IsNearlyEqual(Half-Low,23.,.05)&&
+                FMath::IsNearlyEqual(Run->WatchFloat->GetComponentLocation().Z-Low,46.,.05)&&Run->PumpSound==Pump,
+                TEXT("east float follows low, half, high tide without restarting pump")))return;
+        }
+        if(S.MapId)Run->TickWatch();
         Shot(District+TEXT("radio"));Advance();return;
     }
     if(Stage==7){Tap(EKeys::M);Advance();return;}
@@ -370,7 +398,22 @@ void ARidgeController::WatchBench()
     if(Stage==10)
     {
         if(!Check(!Run->CanReachWatch(),TEXT("no recording from behind glazing")))return;
+        if(S.MapId)
+        {
+            const FVector Walkway(3869,-1200,0);
+            Place(Walkway,(FVector(3869,-1538,155)-Walkway-FVector(0,0,157)).Rotation());
+            Advance(609);return;
+        }
         ToDesk();Advance();return;
+    }
+    if(Stage==609)
+    {
+        if(Elapsed<.6f)return;
+        Shot(TEXT("gallery-levels"));Advance(610);return;
+    }
+    if(Stage==610)
+    {
+        ToDesk();Advance(11);return;
     }
     if(Stage==11)
     {
@@ -380,12 +423,17 @@ void ARidgeController::WatchBench()
     }
     if(Stage==12)
     {
-        if(!Check(Me.Activity==EFogActivity::Transcribe&&!Log.bCopied,TEXT("physical transcription takes time")))return;
+        if(Elapsed<.56f)return;
+        if(!Check(Me.Activity==EFogActivity::Transcribe&&!Log.bCopied&&Run->WatchMotion>.15f&&
+            (!S.MapId||Run->WatchMark->IsVisible()),TEXT("physical transcription takes time and makes progress before interruption")))return;
         ToDesk(208.);Advance();return;
     }
     if(Stage==13)
     {
-        if(!Check(Me.Activity==EFogActivity::None&&!Log.bCopied,TEXT("walking away cancels with nothing deposited")))return;
+        if(!Check(Me.Activity==EFogActivity::None&&!Log.bCopied&&Run->WatchMotion==0&&!Run->WatchWork&&
+            Run->WatchDial->GetComponentLocation().Equals(D.Dial(),.01)&&Ch->Pose.DeskReach==0&&
+            (S.MapId?!Run->WatchMark->IsVisible():Run->WatchMark->GetForwardVector().Equals(-D.Front(),.01)),
+            TEXT("walking away restores sheet, flap and arm, cancels foley with nothing deposited")))return;
         ToDesk(102.);Advance();return;
     }
     if(Stage==14){Tap(EKeys::F);Advance(16);return;}
@@ -393,6 +441,9 @@ void ARidgeController::WatchBench()
     {
         if(Elapsed<.48f)return;
         if(!Check(Me.Activity==EFogActivity::Transcribe&&Run->WatchMotion>0,TEXT("mechanism moves while writing")))return;
+        if(FParse::Param(Cmd,TEXT("DeterministicAudio"))&&!Check(IsValid(Run->WatchWork)&&Run->WatchWork->IsPlaying()&&
+            Run->WatchWork->GetSound()==Run->WatchAudio.FindRef(S.MapId?TEXT("rub"):TEXT("tune")),
+            TEXT("hand contact plays the matching physical sound on the live mixer")))return;
         Shot(District+TEXT("touch"));Advance();return;
     }
     if(Stage==17)
@@ -400,9 +451,17 @@ void ARidgeController::WatchBench()
         if(Elapsed<1.24f)return;
         const int Rev=L.Revision;const auto Stamp=L.Key();const auto Called=Log.CalledAt;
         Run->Use(0);Run->HearStation();
+        if(!Check(Run->WatchMotion==1&&Run->WatchMark->IsVisible()&&!Run->WatchWork&&
+            (S.MapId?Run->WatchDial->GetComponentLocation().Equals(D.Dial()+FVector(3,0,-7),.01):
+                Run->WatchMark->GetForwardVector().Equals(D.Front(),.01)),
+            TEXT("physical impression or fully reversed header persists after completing")))return;
         if(!Check(Log.bCopied&&Called==Log.CalledAt&&Rev==L.Revision&&L.Key()==Stamp&&Run->HasLoad(Me)&&
             Me.Cargo.IsEmpty()&&Me.Vault.IsEmpty()&&Me.Layout.IsEmpty()&&Me.Activity==EFogActivity::None&&
             !CanMark(S,L)&&!L.HasNote(Site(S.MapId)),TEXT("one digital note, no grid or cash, re-entry is idempotent")))return;
+        Shot(District+TEXT("recorded"));Advance(611);return;
+    }
+    if(Stage==611)
+    {
         if(Phase==1)
         {
             V->CheckClock=S.Elapsed;V->Expected=S.Visitor;
@@ -410,10 +469,13 @@ void ARidgeController::WatchBench()
         }
         // Use the portal side wall for cover. A stationary unarmoured operator
         // in the middle of the through-lane is an easy target for arriving rivals.
-        const bool SouthCover=S.MapId||Reverse;
-        Place(Run->Spot(Fog::East)+(SouthCover?FVector(74,-103,0):FVector(-40,151,0)),FRotator(0,180,0));
-        if(SouthCover)Ch->PressProne();
-        else Ch->SetPosture(ERidgeStance::Low,false);
+        // The introductory north trip opens the west home gate. Keep the
+        // seven-second live hold and use the other end on subsequent trips.
+        const bool HomeGate=Run->Open(Fog::West,Me);
+        const int32 Gate=HomeGate?Fog::West:Fog::East;
+        if(!Check(Run->Open(Gate,Me)&&Run->GateTime(Gate)==7.f,TEXT("a live freight gate is available for the full hold")))return;
+        Place(Run->Spot(Gate)+(HomeGate?FVector(-74,-103,0):FVector(74,-103,0)),FRotator(0,HomeGate?0:180,0));
+        Ch->PressProne();
         Advance(15);return;
     }
     if(Stage==18)

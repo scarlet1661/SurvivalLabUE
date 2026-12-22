@@ -84,6 +84,10 @@ for cur,(blend,layout,names) in SETS.items():
     test('supply cases free of attached detail',worst<=2.5,round(worst,2));test('exit circles flat',ring<=2.5,round(ring,2))
     m=(np.abs(P[:,1]-4330)<172)&(P[:,2]<420);test('shuttle track clear',not m.any(),int(m.sum()))
     if cur=='SM_WearBasin':
+        for cy in (-1330,1340):
+            for j in (-1,1):
+                shell=(np.abs(P[:,0]-3480-j*389)<140)&(np.abs(P[:,1]-cy+j*208)<86)&(P[:,2]>116)&(P[:,2]<273)
+                test(f'no old motor film {cy}/{j}',not shell.any(),int(shell.sum()))
         ax,ay=np.abs(P[:,0]),np.abs(P[:,1]);wet=(np.abs(ax-1800)<259)&(ay<2735)&(P[:,2]<60)&~((ay<=162)|(np.abs(ay-1630)<=113))
         for b in B:      # colour film on the fixed tide gauges, which already stand in the water
             if b[6]=='Gauge':wet&=~((P[:,0]>b[0]-.2)&(P[:,0]<b[1]+.2)&(P[:,1]>b[2]-.2)&(P[:,1]<b[3]+.2))

@@ -113,6 +113,7 @@ public:
     float MessageUntil=0;
     UPROPERTY() TObjectPtr<ARidgeController> PC;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Door;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> RadioScale;
     UPROPERTY() TObjectPtr<UBoxComponent> Latch;
     bool DrawerKey(FKey K);
     bool DrawerPointer(bool Down,FVector2D At);

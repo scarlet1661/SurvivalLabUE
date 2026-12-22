@@ -43,6 +43,11 @@ void AFogRun::BuildWatch(int Map)
     if(Map)WatchFloat=Model(TEXT("Float"),Desk.Mount+FRotator(0,Desk.Yaw,0).RotateVector(FVector(-27,-52,119)),Desk.Yaw);
     WatchFixture=Model(Map?TEXT("Counter"):TEXT("Recorder"),Desk.Mount,Desk.Yaw);
     WatchDial=Model(Map?TEXT("Slip"):TEXT("Tuner"),Desk.Dial(),Desk.Yaw);
+    // On the counter, a rubbing develops on the travelling sheet. At dispatch
+    // the double-sided header flips in its own bearings, not around the dial.
+    const FVector Axis=Desk.Mount+FRotator(0,Desk.Yaw,0).RotateVector(FVector(-29.84,43,150.9));
+    WatchMark=Model(Map?TEXT("Seal"):TEXT("Turn"),Map?Desk.Dial():Axis,Desk.Yaw);
+    if(Map&&WatchMark)WatchMark->SetVisibility(false);
     for(int I=0;I<3;++I)
     {
         const auto& Stop=FogWatch::Stop(Map,I);
@@ -83,7 +88,13 @@ void AFogRun::PlayStation(FName Id,float Gain,bool Voice)
 {
     if(auto* Sound=WatchAudio.FindRef(Id).Get())
     {
-        if(!Voice){UGameplayStatics::PlaySound2D(this,Sound,Gain);return;}
+        if(!Voice)
+        {
+            if(IsValid(PumpSound))PumpSound->Stop();
+            PumpSound=UGameplayStatics::SpawnSound2D(this,Sound,Gain);
+            return;
+        }
+        if(IsValid(PumpSound))PumpSound->AdjustVolume(.08f,.26f);
         if(IsValid(WatchVoice))WatchVoice->Stop();
         WatchVoice=UGameplayStatics::SpawnSound2D(this,Sound,Gain);
         if(WatchVoice)WatchVoice->bIsUISound=false;
@@ -121,8 +132,37 @@ bool AFogRun::Transcribe()
     Me.Activity=EFogActivity::Transcribe;Me.ActivityNode=D.Node;
     Me.ActivityLeft=Me.ActivityTime=S.MapId?1.32f:1.16f;
     Body->MulticastCollect();
-    PlayStation(S.MapId?TEXT("rub"):TEXT("tune"),.34f,false);
     return true;
+}
+void AFogRun::CancelWatch()
+{
+    if(IsValid(WatchWork))WatchWork->Stop();
+    WatchWork=nullptr;
+    MoveWatch(0);
+}
+void AFogRun::MoveWatch(float Amount)
+{
+    if(!WatchDial||!WatchMark||WatchMotion==Amount)return;
+    WatchMotion=Amount;
+    const auto& D=FogWatch::Desk(R().MapId);
+    if(R().MapId)
+    {
+        const FVector At=D.Dial()+FVector(3*Amount,0,-7*Amount);
+        WatchDial->SetWorldLocation(At);
+        // Tilt the ink slightly through the paper surface from top to bottom.
+        // At rest the stamp lies flat, just above the paper, and follows it.
+        const float Reveal=FMath::SmoothStep(.12f,.92f,Amount);
+        WatchMark->SetVisibility(Reveal>0);
+        const double Tilt=1.7*(1.-FMath::SmoothStep(.9f,1.f,Reveal));
+        const FVector Ink(-.325+.19-.38*Reveal,6,0);
+        WatchMark->SetWorldLocationAndRotation(At+FRotator(0,D.Yaw,0).RotateVector(Ink),FRotator(Tilt,D.Yaw,0));
+    }
+    else
+    {
+        WatchDial->SetWorldRotation(FRotator(0,D.Yaw,-113.*Amount));
+        const float Flip=FMath::SmoothStep(.39f,.97f,Amount);
+        WatchMark->SetWorldRotation(FRotator(-180.*Flip+4.*FMath::Sin(Flip*2*PI),D.Yaw,0));
+    }
 }
 void AFogRun::WriteNote(bool Grounded)
 {
@@ -135,16 +175,32 @@ void AFogRun::WriteNote(bool Grounded)
         Abort(Me);Notify(0,TEXT("记录中断    /    返回窗台可重试"));return;
     }
     const float T=1.f-FMath::Max(0.f,Me.ActivityLeft/Me.ActivityTime);
-    const float Motion=FMath::SmoothStep(.24f,.83f,T);
-    const float Stroke=S.MapId?FMath::Sin(T*PI*12.f):0.f;
+    const float Motion=FMath::SmoothStep(.21f,.83f,T);
+    if(WatchMotion<=0.f&&Motion>0.f)
+    {
+        // Begin only at contact. Relieve the voice channel if the player
+        // reaches the window with the first radio message still playing.
+        if(auto* Sound=WatchAudio.FindRef(S.MapId?TEXT("rub"):TEXT("tune")).Get())
+        {
+            const bool Speaking=S.Elapsed-S.Watch.CalledAt<FogWatch::CallSeconds;
+            WatchWork=UGameplayStatics::SpawnSound2D(this,Sound,Speaking?.14f:.34f,1.24f);
+        }
+    }
+    MoveWatch(Motion);
+    const float Stroke=S.MapId?FMath::Sin((T-.21f)*PI*10.f)*FMath::Sin(PI*Motion):0.f;
     auto& Pose=Body->Pose;
+    Pose.bWatchReach=true;
     Pose.DeskReach=FMath::SmoothStep(.01f,.28f,T)*(1-FMath::SmoothStep(.81f,.99f,T));
     Pose.DeskTurn=S.MapId?Stroke*7:48.f*Motion;
-    const auto Target=D.Dial()+D.Front()*(S.MapId?10.:14.)+
-        FVector(Stroke*5.,0,S.MapId?-6.*Motion:-2.);
+    const auto Target=D.Dial()+D.Front()*(S.MapId?7.85:17.35)+
+        (S.MapId?FVector(3.*Motion-6.+Stroke*4.5,0,-1.-8.*Motion):FVector(0,0,-1.));
     Pose.DeskPalm=Body->GetActorQuat().UnrotateVector(Target-Body->FootPoint());
     if(Me.ActivityLeft>0)return;
     Me.ClearAction();S.Watch.bCopied=true;S.Watch.CopiedAt=S.Elapsed;
+    Pose.DeskReach=0;Pose.bWatchReach=false;
+    MoveWatch(1.f);
+    if(IsValid(WatchWork))WatchWork->FadeOut(.045f,0.f);
+    WatchWork=nullptr;
     Body->Cue(TEXT("seal"),.21f);
     S.News(FString(FogWatch::Note(S.MapId))+(S.bPractice?TEXT("    演练笔记"):TEXT("    撤离后归档")));
     if(S.MarkNode==D.Node)Track(1);
@@ -171,7 +227,11 @@ void AFogRun::TickWatch()
         if(Cycle!=W.LastPump)
         {
             const float Blend=FMath::Clamp(1.f-float(FVector::Dist2D(D.Mount,Feet))/1150.f,0.f,1.f);
-            if(W.LastPump>=0&&Blend>0.f)PlayStation(TEXT("sluice"),Blend*(S.Elapsed-W.CalledAt<5.5f?.065f:.24f),false);
+            if(W.LastPump>=0&&Blend>0.f)
+            {
+                const bool Speaking=S.Elapsed-W.CalledAt<FogWatch::CallSeconds||S.Elapsed-W.PreviewAt<FogWatch::PreviewSeconds;
+                PlayStation(TEXT("sluice"),Blend*(Speaking?.065f:.24f),false);
+            }
             W.LastPump=Cycle;
         }
     }
@@ -183,13 +243,6 @@ void AFogRun::TickWatch()
         // queued until its listener is back in the field, even on a long search.
         if(Inside&&(!Local||Local->Page==EFogPage::Field)&&S.Elapsed-W.PreviewAt>FogWatch::PreviewSeconds)HearStation();
     }
-    const bool Active=Player().Activity==EFogActivity::Transcribe;
-    const float Progress=Active?1.f-Player().ActivityLeft/Player().ActivityTime:0.f;
-    const float Amount=W.bCopied||Voyage->Ledger.HasNote(FogWatch::Site(S.MapId))?1.f:FMath::SmoothStep(.15f,.89f,Progress);
-    if(WatchDial&&WatchMotion!=Amount)
-    {
-        if(S.MapId)WatchDial->SetWorldLocation(D.Dial()+FVector(3*Amount,0,-7*Amount));
-        else WatchDial->SetWorldRotation(FRotator(0,D.Yaw,-113.*Amount));
-        WatchMotion=Amount;
-    }
+    if(Player().Activity!=EFogActivity::Transcribe)
+        MoveWatch(W.bCopied||Voyage->Ledger.HasNote(FogWatch::Site(S.MapId))?1.f:0.f);
 }

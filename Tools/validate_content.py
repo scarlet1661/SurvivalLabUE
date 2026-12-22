@@ -19,10 +19,18 @@ if migrate:
             if refs:raise RuntimeError(key+" still referenced by "+str(refs))
             if not lib.delete_asset(key):raise RuntimeError("Cannot retire "+key)
             u.log("[Ridge] Retired "+key)
+# Check actual used sections. Legacy FBX reimports can retain unused slots.
+watch_sections = {
+    "SM_WatchSet":{"Radio"}, "SM_WatchCabin":{"Clip"}, "SM_WatchCounter":{"Board","Clip"},
+    "SM_WatchRecorder":{"Flip","Recorder"}, "SM_WatchTuner":{"Recorder"}, "SM_BasinPumps":{"Pump"},
+}
 # World wearables and showroom pieces must resolve to the same material family.
 pieces=[s + str(rank) for rank in (1,2,3)
         for s in ("RoadPack","PatrolVest","Rig","Helmet","EarSet","Mask","Vault")]
 wearable={"Field/SM_"+x for x in pieces}
+# Mirror import_field.py. FactoryStock names a swappable section, not a material.
+stock_bodies={"SM_FieldLoan"} | {"SM_"+k+s+t for k in ("HillShade","LineLink","TideStone")
+                                  for s in ("","Window","Far") for t in ("","Echo","Fog")}
 assets={}
 meshes=u.get_editor_subsystem(u.StaticMeshEditorSubsystem)
 for source in sorted(content.rglob("*.uasset")):
@@ -35,13 +43,19 @@ for source in sorted(content.rglob("*.uasset")):
         names=[str(slot.get_editor_property("material_slot_name")) for slot in slots]
         vertices=meshes.get_number_verts(obj,0)
         assert names and vertices>0,short
+        primary=short.startswith("Field/") and source.stem in stock_bodies
+        assert names.count("FactoryStock")==int(primary),(short,names)
         for index,name in enumerate(names):
             mat=obj.get_material(index)
+            if name=="FactoryStock":name="Rubber"
             prefix="Trail/M_Trail_" if short in wearable else "Materials/M_"
             assert mat and mat.get_path_name().split(".")[0]==base+prefix+name,(short,name,mat)
         used=[meshes.get_lod_material_slot(obj,0,i) for i in range(obj.get_num_sections(0))]
         assert used and all(0<=i<len(names) for i in used),short
         sections={names[i] for i in used}
+        if primary:assert "FactoryStock" in sections,short
+        if source.stem in watch_sections:
+            assert {s[5:] for s in sections if s.startswith("Watch")}==watch_sections[source.stem],(short,sections)
         if source.stem=="SM_BasinSheet":
             assert sections=={"Water"},sections
         if source.stem=="SM_Forest":
@@ -67,6 +81,8 @@ for source in sorted(content.rglob("*.uasset")):
 
 for key in ("Field/SM_FieldReader","Field/T_Grain"):
     assert key not in assets,key
+assert {"Field/"+key for key in stock_bodies}<=assets.keys()
+assert assets["Materials/M_StockHidden"].get_editor_property("blend_mode")==u.BlendMode.BLEND_MASKED
 player=assets["Silver/SK_SilverH"]
 slots=player.get_editor_property("materials")
 assert len(slots)==6
@@ -135,10 +151,18 @@ for name in ["PatrolBase"]+pieces:
 catalogue=(content.parents[1]/"Source"/"SurvivalLab"/"FogStockModels.h").read_text(encoding="utf-8")
 goods=re.findall(r'TEXT\("([A-Za-z0-9]+)"\)',catalogue)
 assert len(goods)==len(set(goods))==110 and set(pieces)<=set(goods)
+for spec in set().union(*watch_sections.values()):
+    for suffix, fmt in (("Base", u.TextureCompressionSettings.TC_DEFAULT),
+                        ("Normal", u.TextureCompressionSettings.TC_NORMALMAP),
+                        ("ORM", u.TextureCompressionSettings.TC_MASKS)):
+        image=assets["Field/T_Watch"+spec+"_"+suffix]
+        assert isinstance(image,u.Texture2D) and image.get_editor_property("compression_settings")==fmt,(spec,suffix)
+        assert image.get_editor_property("srgb")== (suffix=="Base"), (spec,suffix)
+        assert image in u.MaterialEditingLibrary.get_used_textures(assets["Materials/M_Watch"+spec]),(spec,suffix)
 for name in "N1 N2 N3 E1 E2 E3 call answer reply0 reply1 reply2 rub tune repair sluice".split():
     sample=assets["Watch/S_"+name]
     assert isinstance(sample,u.SoundWave) and not sample.get_editor_property('looping'),name
-for name in goods+["StockCarrier","Cabin06","LivedIn06","ExhibitTray06","ExhibitPrism06","ExhibitHead06","CabinDoor06","CabinSea06","ServiceDeck06","WatchDeck06","ServiceValve06","SightingDeck06","WatchRange06","SightingPlate06","HaulWeb","HaulHook","PullTab06","WearNorth","WearBasin"]+["Watch"+suffix for suffix in "N1 N2 N3 E1 E2 E3 Recorder Tuner Counter Slip Float Cabin Memo Ticket Illum".split()]:
+for name in goods+["StockCarrier","Cabin06","LivedIn06","ExhibitTray06","ExhibitPrism06","ExhibitHead06","CabinDoor06","CabinSea06","ServiceDeck06","WatchDeck06","ServiceValve06","SightingDeck06","WatchRange06","SightingPlate06","HaulWeb","HaulHook","PullTab06","WearNorth","WearBasin"]+["Watch"+suffix for suffix in "N1 N2 N3 E1 E2 E3 Recorder Tuner Turn Counter Slip Seal Float Cabin Set Memo Ticket Illum".split()]:
     assert isinstance(assets["Field/SM_"+name],u.StaticMesh),name
 # The editor exposes a temporary 32 x 32 placeholder while rebuilding a cold DDC.
 # Resolve those jobs before reading the actual imported UI dimensions.

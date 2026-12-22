@@ -68,10 +68,15 @@ public:
     void GatherAtCase(FFogRunner& Who,int32 Index);
     void LeaveSearch(int32 Serial);
     void PlayStation(FName Id,float Gain,bool Voice=true);
+    void MoveWatch(float Amount);
+    void CancelWatch();
     float WatchMotion=-1;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Weathering;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> WatchFloat;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> WatchDial;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> WatchMark;
+    UPROPERTY(Transient) TObjectPtr<class UAudioComponent> WatchWork;
+    UPROPERTY(Transient) TObjectPtr<class UAudioComponent> PumpSound;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> WatchFixture;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> StopPlates[3];
     UPROPERTY(Transient) TMap<FName,TObjectPtr<class USoundWave>> WatchAudio;

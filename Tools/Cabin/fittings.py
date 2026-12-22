@@ -304,23 +304,8 @@ def bunk():
     anchor('bed_upper', 'inspect', (mx, my, 148), (0, 1, 0), note='上铺空置，无床垫。将来组队时在这里放床垫，净面 190 x 76。')
 
 
-def radio(x, y, z):
-    """Original base set. Front faces +Y; reader's right is +X on this wall."""
-    b = Paint('3f5053', low=0, rust=.12, seed=400)
-    for s in (-1, 1): box((x + s * 18, y, z + .8), (4, 20, 1.6), RUB, 'Rubber')
-    case((x, y, z + 14.6), (48, 24, 26), b, b=1.4, wear=.7, cell=7); case((x, y + 12.4, z + 14.6), (45, 1.6, 23), '788078', b=.5, wear=.5); f = y + 13.2
-    box((x + 8, f, z + 20.6), (25, .6, 7.6), '141b1c'); box((x + 8, f + .4, z + 20.6), (23.4, .2, 6), 'b1905a', 'Glow')
-    for i in range(27): box((x - 3 + i * .84, f + .55, z + 22.6 - (.5 if i % 5 else 0)), (.12, .1, 2.4 if i % 5 == 0 else 1.2), INK)
-    box((x + 5, f + .62, z + 20.4), (.35, .1, 5.6), FIRE); stencil('68    78    88    98    108', (x + 8, f + .6, z + 18.6), 20, 1.05, INK, X)
-    for i in range(8): box((x - 14, f + .1, z + 7.4 + i * 2), (15, .7, .95), '151c1d', 'Rubber')
-    lathe((x + 15, f, z + 9), Y, [(5.4, 0), (5.4, .6), (4.6, .8), (4.4, 3.6), (3.7, 4.2), (0, 4.2)], lambda p: linear('20282a'), 30, 'Rubber'); box((x + 15, f + 4.3, z + 11.8), (.4, .15, 1.9), CREAM)
-    for i in range(2): knob((x + 1.2 + i * 6.2, f, z + 7), Y, 1.7, 2.5)
-    lathe((x + 4.4, f, z + 13.2), Y, [(1.1, 0), (1.1, .5), (.8, .8), (0, .8)], '9fb58f', 12, 'Glow')
-    for s in (-1, 1):
-        for zz in (5, 24): hexbolt((x + s * 21, f - .1, z + zz), Y, .6)
-        tube(bend([(x + s * 24.2, y - 7, z + 17), (x + s * 26.6, y - 7, z + 17), (x + s * 26.6, y + 7, z + 17), (x + s * 24.2, y + 7, z + 17)], 2), .6, STEEL, n=8)
-    # Tie-down straps and the handset.
-    for s in (-1, 1): tube(bend([(x + s * 11, y - 12.6, z), (x + s * 11, y - 12.6, z + 28), (x + s * 11, y + 12.9, z + 28), (x + s * 11, y + 12.9, z + 25.6)], 1.4), .5, '5a4a37', 'Rubber', 6)
+def handset(x, y, z):
+    """Desk receiver. The removable set and its working scale use the shared night desk meshes."""
     h = Vector((x - 33, y + 3, z)); case(h + Z * 1.4, (10, 18, 2.8), '2a3335', b=.7, wear=.3)
     tube(bend([h + Vector((0, -8, 4)), h + Vector((0, -5, 6)), h + Vector((0, 5, 6)), h + Vector((0, 8, 4))], 3), 1.5, '1b2223', 'Rubber', 10)
     for s in (-1, 1): lathe(h + Vector((0, s * 8, 6.4)), -Z, [(0, 0), (2.4, 0), (3.1, 2.6), (0, 2.6)], '1b2223', 18, 'Rubber')
@@ -369,7 +354,7 @@ def bench():
         if kind == 'p':
             for s in (-1, 1): tube(bend([p + X * s * .5, p + X * s * 2.4 - Z * 5, p + X * s * 1.8 - Z * 15], 3), .85, '74382c', 'Rubber', 8)
             case(p + Z * 2, (3, 1.2, 5), '7d837b', b=.3, wear=.5)
-    radio(188, -183, top)
+    handset(188, -183, top)
     # Desk lamp, mug, log and pencil.
     l = Vector((277, -184, top)); lathe(l, Z, [(8, 0), (8, 1.4), (6.8, 2.4), (1.5, 2.8), (1.5, 5)], lambda p: wear_tone(p, linear('3c4a47'), .4), 28)
     a, b, c = l + Z * 5, l + Vector((4, -6, 34)), l + Vector((-17, 12, 47)); rod(a, b, .8, STEEL, n=8); rod(b, c, .8, STEEL, n=8)
@@ -383,5 +368,5 @@ def bench():
     for i, x in enumerate((160, 190, 218)):                             # crates on the lower shelf
         case((x, my - 2, 27), (26, 40, 17), ('4b5547', '5d513f', '3c4c52')[i], b=1, wear=.8, cell=10); box((x, y1 - 12.8, 31), (9, .5, 3), INK); box((x, y1 - 12.6, 24), (12, .4, 4), 'b0aa94')
     solid('Workbench', x0, x1, y0, y1 + 2, 0, 90); solid('BenchTop', 141, 287, y0, -159, 90, 137); solid('BenchVice', 139, 156, -157, -126, 60, 106)
-    anchor('workbench', 'interact', (mx, y1, top), (0, 1, 0), note='工作台。制造、拆解入口。', stand=[mx, -92, 0]); anchor('radio', 'interact', (188, -169.8, top + 14), (0, 1, 0), note='电台面板中心，声源同点。刻度 Glow 已做在模型内。', stand=[188, -92, 0])
+    anchor('workbench', 'interact', (mx, y1, top), (0, 1, 0), note='工作台。制造、拆解入口。', stand=[mx, -92, 0]); anchor('radio', 'interact', (188, -169.8, top + 14), (0, 1, 0), note='电台面板中心，声源同点。共用值班角收音机和独立刻度。', stand=[188, -92, 0])
     anchor('bench_item', 'prop', (222, -160, top + .6), (0, 1, 0), note='切割垫上的待加工物件底面中心，净面 42 x 30，本子可后续替换。')
