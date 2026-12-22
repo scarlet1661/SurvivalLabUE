@@ -212,7 +212,7 @@ public:
     bool HandlingKnife()const{return bKnifeOut||bReturnFromKnife;}
     bool AttachKnife();
     void StowKnife();
-    bool bFitting=false,bPreviewPrimary=false,bWearingRig=false,bFrontGrip=false;
+    bool bFitting=false,bPreviewPrimary=false,bWearingRig=false,bFrontGrip=false,bWideGuard=false;
     float StandYaw=0,StandTwist=0;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> MagazineProp;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> HandMagazine;

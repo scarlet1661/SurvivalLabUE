@@ -165,6 +165,7 @@ void ARidgeCharacter::DressOutfit(const FFogEquipment& Outfit,bool Preview,int32
     // Only the Wheel guard carries a front handle. The rear palm pads
     // and the second, slung primary must have no effect on this hand.
     bFrontGrip=Outfit.Rank[0]>0&&Outfit.Details[0].Guard==2;
+    bWideGuard=Outfit.Rank[0]>0&&Outfit.Details[0].Guard==1;
     if(Preview)
     {
         if(OtherSupply==FFogEquipment::AutoLoad)OtherSupply=Outfit.PlannedMagazine(FogStore::OtherPrimary);
@@ -248,7 +249,7 @@ void ARidgeCharacter::Dress(int32 Code,bool Preview)
     const bool Training=Code<0;
     if(Training)
     {
-        ClearSlung();FitSidearm(0,false);LayerStamp=0;bFrontGrip=false;
+        ClearSlung();FitSidearm(0,false);LayerStamp=0;bFrontGrip=bWideGuard=false;
         Dispatch::StyleLayers(LinkProp,0,HeldLayers,false);
         FieldSteadiness=FieldMotionScale=FieldRaiseScale=1.f;FieldFatigue=0;Recoil={};
     }
@@ -338,6 +339,7 @@ void ARidgeCharacter::TickFitting()
     Show.bRig=bWearingRig;
     Show.PackTier=Pose.PackTier;
     Show.bFrontGrip=bFrontGrip;
+    Show.bWideGuard=bWideGuard;
     // The fitted pistol is the same physical piece on the belt or in the
     // hands. Keep its identity across preview ticks, even when holstered.
     Show.Pistol=Pose.Pistol;
@@ -556,6 +558,28 @@ FTransform FRidgePose::MagazineTransform(const USkeletalMeshComponent* Body,cons
         Item.SetLocation(FMath::Lerp(Item.GetLocation(),Held,Weight));
     }
     return Item;
+}
+
+FVector FRidgePose::GripTarget(int32 Side)const
+{
+    const float Weight=MainContact(Side);
+    const float PalmArc=4.f*Weight*(1.f-Weight);
+    const FVector Main(-HandLead,Side*HandSideGap,HandRise);
+    const FVector BraceGrip=bFrontGrip?FVector(13.24,Side*3.58,.02):FVector(15.3,Side*7.41,1.89);
+    const FVector Path=FMath::Lerp(BraceGrip,Main,Weight)+FVector(0,Side*PalmArc*5.1,-PalmArc*5.8);
+    if(Weight<=0.f||Weight>=.55f)return Path;
+    // Keep the web at the contact until the fingers clear the near edge.
+    // The other hand follows the same path in reverse as it takes hold.
+    const auto Ease=[Weight](float Start,float Finish){return FMath::SmoothStep(Start,Finish,Weight);};
+    const float Release=1.f-Ease(.18f,.55f);
+    if(bFrontGrip)
+    {
+        const float Roll=1.04f*Ease(0.f,.038f)*(1.f-Ease(.045f,.13f));
+        const float Open=Ease(.002f,.156f)*(1.f-Ease(.098f,.157f));
+        return Path+FVector(Roll-1.5f*Ease(.094f,.158f),-Side*3.1f*Open,-2.55f*Ease(.025f,.13f))*Release;
+    }
+    const float Web=(bWideGuard?.39f:.16f)*Ease(0.f,.032f)*(1.f-Ease(.05f,.082f));
+    return Path+FVector(0,-Side*Web,-2.6f*Ease(0.f,.16f))*Release;
 }
 
 FTransform FRidgePose::MagazineMotion()const

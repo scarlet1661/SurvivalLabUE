@@ -202,6 +202,26 @@ namespace RidgeArticulation
                     const int Joint=A.Finger[D][J];
                     if(Joint==INDEX_NONE)continue;
                     Articulate(Joint,FQuat::MakeFromRotationVector(FVector(Bend[J]*Mirror)));
+                    // Open the web in the plane of the receiver before the
+                    // hand passes the flared foot of the vertical grip.
+                    if(J==0&&P.bFrontGrip&&P.SwitchHands>0.f&&(D==3||D==4))
+                    {
+                        const float Main=P.MainContact(I?1:-1);
+                        const float SpreadAlpha=FMath::SmoothStep(.045f,.14f,Main)*(1.f-FMath::SmoothStep(.16f,.34f,Main));
+                        const float Angle=FMath::DegreesToRadians((D==4?-6.f:5.f)*SpreadAlpha*(I?1.f:-1.f));
+                        const auto Up=P.LinkRotation.RotateVector(FVector::UpVector);
+                        World[Joint].SetRotation((FQuat(Up,Angle)*World[Joint].GetRotation()).GetNormalized());
+                    }
+                    // The sleeve's ribs widen both sides of the handguard.
+                    // Open at the knuckles, preserving all fingertip curls.
+                    if(J==0&&P.bWideGuard&&P.Carry>0.f)
+                    {
+                        constexpr float Spread[]={-10.f,-9.f,-9.f,-12.f,13.f}; // little to thumb
+                        const float Wrap=Glove.Hand[I][FRidgeGripWeights::Cup]*(1.f-P.SideDraw)*P.Carry*
+                            (1.f-P.MainContact(I?1:-1))*(1.f-P.HandContact());
+                        const float Angle=FMath::DegreesToRadians(Spread[D]*Wrap*(I?-1.f:1.f));
+                        World[Joint].SetRotation((FQuat(P.LinkRotation.Vector(),Angle)*World[Joint].GetRotation()).GetNormalized());
+                    }
                 }
             }
         }

@@ -840,7 +840,7 @@ namespace
                             // directions. The tilted magazine occupies the
                             // deepest part of the arc just beyond the middle.
                             const float SideGrip=P.GripSide();
-                            const float Outside=1.f-FMath::SmoothStep(.72f,1.f,SideGrip);
+                            const float Outside=1.f-FMath::SmoothStep(.69f,.99f,SideGrip);
                             const float Around=FMath::SmoothStep(-.66f,.19f,SideGrip)*(1.f-FMath::SmoothStep(.79f,1.f,SideGrip));
                             const float PullIn=FMath::SmoothStep(-.09f,.57f,SideGrip)*Outside;
                             const float PushOut=FMath::SmoothStep(-.75f,-.35f,SideGrip)*(1.f-FMath::SmoothStep(-.3f,.30f,SideGrip));
@@ -1285,7 +1285,8 @@ void FRidgePose::GloveWeights(FRidgeGripWeights& Both)const
         const float Seated=FMath::Max(Holding,Ledge.Point)*Main*(1.f-Work)*(1.f-Give*Travel);
         const float EaseGrip=FMath::Lerp(IdleCurl*(.27f+.12f*Main),.39f+.045f*FMath::Sin(2.4f*IdleTime),RestHand(*this,!Right));
         const float CurlHand=FMath::Lerp(FMath::Max3(FMath::Max(Web*.93f,Other*BoltClasp()*.94f),.65f*Strap,Seated+EaseGrip),Curl*.88f,Fetch);
-        const float Wrap=Rest*Other*(1.f-Work)*(1.f-.38f*Travel);
+        const float Open=FMath::SmoothStep(0.f,.21f,Main);
+        const float Wrap=Rest*Other*(1.f-Work)*(1.f-.38f*Travel)*(1.f-Open);
         Weights[FRidgeGripWeights::Fore]=bFrontGrip?Normal*Wrap*(1.f-Fetch):0.f;
         const float Floating=Other*Holding*Ease(Single)*(1.f-Fetch)*(1.f-Work)*(1.f-Cast);
         const float Gathered=Floating*(.39f+.065f*FMath::Sin(2.35f*IdleTime)+.035f*FMath::Sin(Phase*2*PI)*Stride+
@@ -1476,6 +1477,7 @@ void ARidgeCharacter::UpdatePose(float Dt)
     P.bSightFrame=P.bEyePose||bFieldRunner;
     P.bRig=bWearingRig;
     P.bFrontGrip=bFrontGrip;
+    P.bWideGuard=bWideGuard;
     const float Lead=P.bEyePose?FMath::Clamp(float(FMath::FindDeltaAngleDegrees(double(Yaw),GetControlRotation().Yaw)),-52.f,52.f):0.f;
     P.WorkYaw=Lead;
     P.PackPitch=FMath::Clamp(float(GetBaseAimRotation().GetNormalized().Pitch),-72.f,72.f);

@@ -205,14 +205,7 @@ struct FRidgePose
         return Side*HandSide>0?FMath::SmoothStep(.02f,.57f,Travel):
             1.f-FMath::SmoothStep(.43f,.98f,Travel);
     }
-    FVector GripTarget(int32 Side)const
-    {
-        const float Weight=MainContact(Side);
-        const float PalmArc=4.f*Weight*(1.f-Weight);
-        const FVector Main(-HandLead,Side*HandSideGap,HandRise);
-        const FVector BraceGrip=bFrontGrip?FVector(13.24,Side*3.58,.02):FVector(15.3,Side*7.41,1.89);
-        return FMath::Lerp(BraceGrip,Main,Weight)+FVector(0,Side*PalmArc*5.1,-PalmArc*5.8);
-    }
+    FVector GripTarget(int32 Side)const;
     static FVector MagazineHome(){return FVector(8.23,0,-1.75);}
     FVector MagazinePalm()const{return FVector(-6.4,-HandSide*3.7,-5.9);}
     void GloveWeights(struct FRidgeGripWeights& Both)const;
@@ -379,7 +372,7 @@ struct FRidgePose
     // rig or vest to rest empty hands on, and a stand that is turned by hand.
     float Ready=0,Stand=0;
     bool bRig=false;
-    bool bFrontGrip=false;
+    bool bFrontGrip=false,bWideGuard=false;
     static constexpr float LeanRoll=6.35f;
     float RigHold(bool Left)const
     {

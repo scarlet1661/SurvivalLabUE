@@ -186,6 +186,54 @@ namespace
         // Allow a few millimetres of padded glove compression, never a buried digit.
         return Seen==63&&Gap[0]<.30&&Gap[1]<.20&&Fingers>=2&&Depth<.45;
     }
+
+    // Probe the actual support glove, including thumb and finger seams,
+    // against the installed front sleeve (or the bare handguard).
+    bool SupportContact(ARidgeCharacter* Ch,int Guard,bool Left,FString& Detail,bool Changing=false)
+    {
+        auto* Body=Ch->GetMesh();
+        TArray<FVector3f> Skin;
+        TArray<int8> Parts;
+        if(!RidgeTest::GloveSurface(Body,Left,Skin,Parts))return false;
+        auto* Prop=Ch->LinkProp.Get();
+        if(Guard)
+        {
+            const auto Name=Guard==2?TEXT("SM_WheelGuard"):TEXT("SM_GullGuard");
+            const auto* Found=Ch->HeldLayers.FindByPredicate([&](const auto& Layer){
+                return Layer&&Layer->IsVisible()&&Layer->GetStaticMesh()&&Layer->GetStaticMesh()->GetName()==Name;
+            });
+            if(!Found)return false;
+            Prop=Found->Get();
+        }
+        if(!Prop||!Prop->IsVisible())return false;
+        auto Frame=Prop->GetComponentTransform();
+        RidgeTest::FPropShell Shell(Prop,NAME_None,Frame.GetScale3D());
+        if(Shell.Faces.IsEmpty())return false;
+        Frame.SetScale3D(FVector::OneVector);
+        const auto Local=Body->GetComponentTransform().GetRelativeTransform(Frame);
+        const FBox Region(FVector(10,-10,-9),FVector(33,10,15));
+        Shell.Faces.RemoveAll([&](const auto& Face){return !Face.Box.Intersect(Region);});
+        if(Shell.Faces.IsEmpty())return false;
+        int Seen=0;
+        double Gap[]={4.,4.,4.,4.,4.,4.};
+        double Inset=0.;
+        FVector Deep{};
+        for(int I=0;I<Parts.Num();++I)
+        {
+            const int Part=Parts[I];
+            if(Part<0||Part>5)continue;
+            Seen|=1<<Part;
+            const FVector Point=Local.TransformPosition(FVector(Skin[I]));
+            Gap[Part]=Shell.Nearest(Shell.Faces,Point,Gap[Part]);
+            const double Depth=Shell.Inset(Point);
+            if(Depth>Inset){Deep=Point;Inset=Depth;}
+        }
+        Detail=FString::Printf(TEXT("guard %d %s palm %.2f thumb %.2f fingers %.2f %.2f %.2f %.2f depth %.2f deepest %s"),
+            Guard,Left?TEXT("L"):TEXT("R"),Gap[0],Gap[1],Gap[2],Gap[3],Gap[4],Gap[5],Inset,*Deep.ToCompactString());
+        int Touch=0;
+        for(int I=2;I<=5;++I)Touch+=Gap[I]<.3;
+        return Seen==63&&Inset<.4&&(Changing||(Gap[0]<.3&&Gap[1]<.3&&Touch>=2));
+    }
 }
 #endif
 void ARidgeController::HandsBench()
@@ -481,6 +529,50 @@ void ARidgeController::HandsBench()
         if(!Check(W.Charge==23&&Run->R().Sent==7,TEXT("motion does not create extra pulses")))return;
 #if WITH_EDITOR
         if(!Check(SamplePatches>50,FString::Printf(TEXT("moving glove surfaces clear torso and legs over %d samples"),SamplePatches)))return;
+        SamplePatches=0;
+        Inject(EKeys::RightMouseButton,false);
+        Subtest=0;Advance();break;
+    case 16:
+        W.Worn.Details[0].Guard=Subtest/2;
+        Ch->DressOutfit(W.Worn,false,W.OtherMagazine);
+        Inject(EKeys::W,true);
+        if(Subtest%2)Inject(EKeys::RightMouseButton,true);
+        Advance();break;
+    case 17:
+    {
+        if(Elapsed<.58f)return;
+        const int Guard=Subtest/2;
+        if(!Check(Ch->GetVelocity().Size2D()>15.&&P.Crowded<.02f&&IsLeft==(Subtest%2==0)&&
+           (P.Focus>.95f)==bool(Subtest%2)&&P.bFrontGrip==(Guard==2),TEXT("walking with matching support and shoulder")))return;
+        FString Probe=TEXT("missing guard surface");
+        const bool Fit=SupportContact(Ch,Guard,!IsLeft,Probe);
+        Require(Fit,Probe);
+        TakeFrame(FString::Printf(TEXT("support-%d"),Subtest));
+        Inject(EKeys::RightMouseButton,false);
+        Tap(EKeys::H);Advance();break;
+    }
+    case 18:
+        if(P.SwitchHands>0.f)
+        {
+            // Follow the outgoing support until it releases, then the
+            // incoming hand. Loss of contact is expected in mid-air.
+            const bool TrackLeft=P.SwitchHands>.5f?IsLeft:!IsLeft;
+            FString Path;
+            const bool Clear=SupportContact(Ch,Subtest/2,TrackLeft,Path,true);
+            if(!Clear)Require(false,FString::Printf(TEXT("switch %.3f %s"),P.SwitchHands,*Path));
+            ++SamplePatches;
+            if(!bObserved&&P.SwitchHands<.5f)
+            {
+                TakeFrame(FString::Printf(TEXT("support-swap-%d"),Subtest));
+                bObserved=true;
+            }
+            return;
+        }
+        if(Elapsed<.65f)return;
+        Inject(EKeys::W,false);
+        if(!Check(bObserved&&IsLeft==bool(Subtest%2),TEXT("moving transfer to opposite shoulder completes")))return;
+        if(++Subtest<6){Advance(16);break;}
+        Require(Fails==0&&SamplePatches>=24,FString::Printf(TEXT("both moving shoulders verified with three front profiles over %d frames"),SamplePatches));
 #endif
         EndBench();break;
     }
