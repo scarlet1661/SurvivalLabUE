@@ -146,6 +146,63 @@ void ARidgeController::CabinBench()
     auto& L=V->Ledger;
     auto& LockerSave=L.Cabin;
     const bool Reading=FParse::Param(FCommandLine::Get(),TEXT("RidgeCabinRead"));
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeEscapeView")))
+    {
+        auto* Client=GetWorld()->GetGameViewport();
+        auto* View=Client?Client->GetGameViewport():nullptr;
+        if(Stage==0)
+        {
+            if(Elapsed<.6f)return;
+            if(!Check(View&&V->SlotName(0).StartsWith(TEXT("Test_Fog_Cabin_"))&&Room->Inside()&&
+                Page==EFogPage::Field&&FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")),
+                TEXT("dedicated offscreen cabin viewport with an isolated profile")))return;
+            UE_LOG(LogTemp,Display,TEXT("RIDGE_ESC PIE=%d client=%s"),int(GetWorld()->WorldType==EWorldType::PIE),
+                *Client->GetClass()->GetName());
+            V->Expected=L.Revision;
+        }
+        // Go through the actual scene viewport. A controller Hotkey call
+        // bypasses the editor's Stop Play Session binding entirely.
+        if(!View){Check(false,TEXT("game viewport stays alive"));return;}
+        const auto Bounds=FGeometry::MakeRoot(FVector2f(View->GetSizeXY()),FSlateLayoutTransform());
+        const auto Esc=[&](bool Press,bool Repeat=false)
+        {
+            const FKeyEvent Event(EKeys::Escape,FModifierKeysState(),0u,Repeat,0,27);
+            if(Press)View->OnKeyDown(Bounds,Event);
+            else View->OnKeyUp(Bounds,Event);
+        };
+        if(Stage==0){Esc(true);Advance();return;}
+        if(Stage==1)
+        {
+            if(!Check(Page==EFogPage::Depot&&!bCaptured,TEXT("viewport Escape releases input and opens action desk")))return;
+            Esc(true,true);Advance();return;
+        }
+        if(Stage==2)
+        {
+            if(!Check(Page==EFogPage::Depot,TEXT("holding Escape does not bounce between pages")))return;
+            Esc(false);Hotkey(EKeys::P);Hotkey(EKeys::Home);
+            if(!Check(Page==EFogPage::ExitGame,TEXT("explicit Exit command opens the confirmation")))return;
+            Advance();return;
+        }
+        if(Stage==3){Shot(TEXT("escape-confirm"));Esc(true);Advance();return;}
+        if(Stage==4)
+        {
+            if(!Check(Page==EFogPage::Settings,TEXT("Escape cancels exit and leaves settings open")))return;
+            Esc(false);Advance();return;
+        }
+        if(Stage==5||Stage==7||Stage==9){Esc(true);Advance();return;}
+        if(Stage==6||Stage==8)
+        {
+            if(!Check(Stage==6?Page==EFogPage::Depot:Page==EFogPage::Field&&Room->Inside(),
+                TEXT("one press returns exactly one page")))return;
+            Esc(false);
+            if(Stage==8)Hotkey(EKeys::Tab);
+            Advance();return;
+        }
+        Esc(false);
+        Check(Room->Panel==ECabinPage::Room&&Page==EFogPage::Field&&L.Revision==V->Expected&&!bChangingWorld,
+            TEXT("last Escape closes the locker without quitting or changing the save"));
+        EndBench();return;
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeTurnView")))
     {
         if(Stage==0)
