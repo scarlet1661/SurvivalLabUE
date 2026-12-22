@@ -1602,6 +1602,46 @@ void ARidgeController::FieldKitBench()
             FFogRunner Probe;
             auto& Body=Probe.Condition;
             Body.Bind(*W.Condition.Sim.Rules,987,600,false,0.);
+            {
+                const auto Normal=FFogInjuryView::Read(Probe,0.f);
+                auto& State=Body.Sim.S;
+                State.HP=Probe.Link=65;
+                const auto Mild=FFogInjuryView::Read(Probe,0.f);
+                auto& Chest=State.Parts[B::Thorax];
+                Chest.Health=Chest.Maximum*.25;
+                const auto Poor=FFogInjuryView::Read(Probe,0.f);
+                if(!Test(Normal.Edge(false)==0.f&&Mild.Edge(false)>0.f&&Poor.Edge(false)>Mild.Edge(false)+.012f&&
+                    Poor.Flow==0.f&&Poor.Impact==0.f&&Poor.Edge(true)<Poor.Edge(false),
+                    FString::Printf(TEXT("supply contrast hp=65 oxygen=%.2f normal=%.4f mild=%.4f poor=%.4f menu=%.4f"),
+                        State.Oxygen(),Normal.Edge(false),Mild.Edge(false),Poor.Edge(false),Poor.Edge(true))))return;
+                FFogInjuryView PulseTest;
+                PulseTest.Flow=1.f;
+                const float Steady=PulseTest.Edge(true),Rest=PulseTest.Edge(false);
+                PulseTest.Pulse=1.f;
+                if(!Test(PulseTest.Edge(true)==Steady&&PulseTest.Edge(false)>Rest,
+                    TEXT("no pulse flicker over reading controls, peripheral field still beats")))return;
+                PulseTest.Strain=1.f;PulseTest.Impact=1.f;
+                if(!Test(PulseTest.Edge(true)<=.23f&&PulseTest.Edge(false)>.5f,
+                    TEXT("severe injury stays visible with a separate reading cap")))return;
+                State.Assisted=150.;
+                for(int I=0;I<42;++I)Body.Sim.Run(4.);
+                Probe.Link=State.HP;
+                const auto Clear=FFogInjuryView::Read(Probe,float(State.Clock));
+                if(!Test(State.HP>99.9&&State.Oxygen()>99.9&&Clear.Edge(true)==0.f&&Clear.Edge(false)==0.f,
+                    FString::Printf(TEXT("recovery clears both views hp=%.2f oxygen=%.2f edge=%.4f"),
+                        State.HP,State.Oxygen(),Clear.Edge(false))))return;
+                {
+                    TGuardValue<FClinicRecord> Recovered(W.Condition.Sim.S,State);
+                    TGuardValue<float> RestoredLink(W.Link,Probe.Link),NoRecentHit(W.LastHit,-10.f);
+                    FMinimalViewInfo CameraAfter;
+                    Ch->CalcCamera(0.f,CameraAfter);
+                    const auto& SettingsAfter=CameraAfter.PostProcessSettings;
+                    if(!Test(FMath::Abs(SettingsAfter.ColorSaturation.W-.64)<.001&&
+                        FMath::Abs(SettingsAfter.VignetteIntensity-.22f)<.001f,
+                        TEXT("recovered runner restores camera saturation and vignette without reopening the menu")))return;
+                }
+                Body.Bind(*W.Condition.Sim.Rules,987,600,false,0.);
+            }
             Body.Sim.Incoming(false);
             if(!Test(Body.Obscured()&&FFogInjuryView::Read(Probe,0.f).Edge(false)==0.f,
                 TEXT("a near miss conceals the reading without inventing a wound or a hit flash")))return;

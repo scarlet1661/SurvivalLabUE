@@ -19,7 +19,10 @@ FFogInjuryView FFogInjuryView::Read(const FFogRunner& Who,float Time)
     const float Faint=1.f-FMath::SmoothStep(15.f,85.f,float(State.Awareness));
     const float Stun=FMath::SmoothStep(3.f,65.f,float(State.Shock));
     const float Dizzy=FMath::SmoothStep(2.f,66.f,float(State.Dizziness));
-    View.Strain=FMath::Min(1.f,.75f*Weak+.55f*Faint+.26f*Stun+.20f*Dizzy);
+    // Use the simulated oxygen supply (blood loss and chest condition).
+    // An unknown reading has a zero sentinel, not a hypoxic patient.
+    const float LowSupply=State.bUnknown?0.f:1.f-FMath::SmoothStep(28.f,74.f,float(State.Oxygen()));
+    View.Strain=FMath::Min(1.f,.75f*Weak+.55f*Faint+.26f*Stun+.20f*Dizzy+.22f*LowSupply);
     double Bleeding=0.;
     for(const auto& Site:State.Parts)Bleeding+=Site.Rate();
     View.Flow=FMath::Sqrt(FMath::Clamp(float(Bleeding/140.),0.f,1.f));
@@ -40,8 +43,10 @@ FFogInjuryView FFogInjuryView::Local(const AFogRun* Match)
 float FFogInjuryView::Edge(bool InMenu)const
 {
     const float Hit=Impact*.41f;
+    // Keep corners steady while reading, including the quick-care wheel.
+    if(InMenu)return FMath::Min(.23f,Hit*.48f+Strain*.13f+Flow*.062f);
     const float Ongoing=Strain*.21f+Flow*(.095f+.038f*Pulse);
-    return InMenu?FMath::Min(.31f,Hit*.66f+Ongoing*.68f):FMath::Min(.54f,Hit+Ongoing);
+    return FMath::Min(.54f,Hit+Ongoing);
 }
 
 void FFogInjuryView::Draw(ARidgeHUD& HUD,UCanvas& Screen,bool InMenu)const
@@ -53,7 +58,7 @@ void FFogInjuryView::Draw(ARidgeHUD& HUD,UCanvas& Screen,bool InMenu)const
     const float Warmth=FMath::Min(1.f,Impact+.58f*Flow);
     const FLinearColor Base=FMath::Lerp(FLinearColor(.011f,.014f,.016f),FLinearColor(.305f,.037f,.016f),Warmth);
     const FVector2D Middle(Screen.SizeX*.5,Screen.SizeY*.5);
-    const double Open=InMenu?.79:.63-.13*Strain;
+    const double Open=InMenu?.87:.63-.13*Strain;
     FogInk::FFieldInk Ink(HUD,Screen);
     constexpr int Segments=56;
     FVector2D Previous[5];

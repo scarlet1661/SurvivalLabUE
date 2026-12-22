@@ -64,7 +64,8 @@ bool ARidgeHUD::DrawFog(ARidgeController* PC,ARidgeCharacter* Ch)
     if(PC->Page==EFogPage::Inventory||PC->Page==EFogPage::Transfer)RenderItemMenu(PC);
     if(PC->LiveExpedition()&&!Run->R().Runners.IsEmpty()&&!Run->R().bEnded)
     {
-        FFogInjuryView::Local(Run).Draw(*this,*Canvas,PC->Page!=EFogPage::Field);
+        const bool Reading=PC->Page!=EFogPage::Field||PC->RemedyOpen()||IndexItem>=0;
+        FFogInjuryView::Local(Run).Draw(*this,*Canvas,Reading);
         const float Exposure=Run->Player().Condition.Sim.S.Dazzle;
         // One smooth wash that clears with the actual clinical timer. Do not strobe.
         if(Exposure>.001f)Panel(0,0,Width,Height,FLinearColor(.78f,.80f,.77f,FMath::SmoothStep(0.f,1.25f,Exposure)));
