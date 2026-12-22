@@ -777,7 +777,10 @@ namespace
                             ForwardReach=FMath::Lerp(ForwardReach,FMath::Max(4.f,float(MaxReach)),1.f-Exchange);
                         }
                         const auto ViewPose=RayStart+Axis.GetAxisX()*ForwardReach;
-                        Pivot=FMath::Lerp(Pivot,ViewPose,1.f-Ease(P.Slide));
+                        // The chest tilts back on the planted knee. A hand
+                        // pointing with the gaze must still clear the eye,
+                        // even with the stock no longer on the shoulder.
+                        Pivot=FMath::Lerp(Pivot,ViewPose,1.f-Ease(P.Slide)*(1.f-Ease(P.Single)));
                         if(Exchange>0.f)
                         {
                             const auto View=FRotator(P.WorkPitch,P.WorkYaw,0).Quaternion();
@@ -1212,7 +1215,10 @@ void FRidgePose::GloveWeights(FRidgeGripWeights& Both)const
         // hold through stow. The other hand is still free to reach the cap.
         const float HoldBlend=AidHand?FMath::SmoothStep(0.f,.45f,Aid.Blend):Aid.Blend;
         const float Normal=(1.f-BladeGrip)*(1.f-HoldBlend);
-        const float Seated=Holding*Main*(1.f-Work)*(1.f-.22f*Travel);
+        // Once the support hand leaves, the firing hand bears the weight.
+        // Keep a small squeeze response instead of opening both grips.
+        const float Give=FMath::Lerp(.22f,.074f,Ease(Single));
+        const float Seated=Holding*Main*(1.f-Work)*(1.f-Give*Travel);
         const float CurlHand=FMath::Lerp(FMath::Max3(FMath::Max(Web*.93f,Other*BoltClasp()*.94f),.65f*Strap,Seated+IdleCurl*(.27f+.12f*Main)),Curl*.88f,Fetch);
         const float Wrap=Rest*Other*(1.f-Work)*(1.f-.38f*Travel);
         Weights[FRidgeGripWeights::Fore]=bFrontGrip?Normal*Wrap*(1.f-Fetch):0.f;
@@ -1474,10 +1480,10 @@ void ARidgeCharacter::UpdatePose(float Dt)
     P.HandSide=Chosen;
     P.SwitchHands=Change(P.SwitchHands,0,Dt,.39f);
     P.Carry=Change(P.Carry,Armed||(B&&B->bScanner)?1:0,Dt,.26f);
-    const bool SteadyAction=!Transit.IsBusy()||(Transit.Kind==ERidgeAction::Slide&&bSingleAim);
+    const bool SteadyAction=bFieldRunner?HasWeaponSupport(bSingleAim):
+        !Transit.IsBusy()||(Transit.Kind==ERidgeAction::Slide&&bSingleAim);
     const bool WeaponReady=bSideOut?P.SideDraw>.92f&&!P.PassingPistol()&&P.PistolReload<0.f:P.Sling<=0.f&&B&&B->bScanner;
     const bool Focused=P.PackStyle<0&&WeaponReady&&P.DrawPhase<0.f&&bClose&&P.bField&&SteadyAction&&
-        (!bFieldRunner||GetCharacterMovement()->IsMovingOnGround())&&
         (P.ReloadPhase<0.f||P.ReloadPhase>.91f);
     P.Single=Change(P.Single,bSingleAim&&Focused?1:0,Dt,.21f);
     const bool Magnified=!UsingSidearm()&&WornCode>=0&&((WornCode>>26)&3)==2;

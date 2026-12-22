@@ -492,7 +492,7 @@ void ARidgeController::SyncFieldAim()
     {Ch->bSingleAim=Ch->bFreeLook=Ch->bClose=false;return;}
     if(RemedyDown>=0.){Ch->bSingleAim=Ch->bFreeLook=Ch->bClose=false;return;}
     const bool Middle=Held.Contains(EKeys::MiddleMouseButton);
-    const bool Focus=!Ch->HandlingKnife()&&!Ch->bRangeSafe&&Ch->GetCharacterMovement()->IsMovingOnGround()&&
+    const bool Focus=!Ch->HandlingKnife()&&!Ch->bRangeSafe&&Ch->HasWeaponSupport(Middle)&&
         (Held.Contains(EKeys::RightMouseButton)||Held.Contains(EKeys::K));
     Ch->bSingleAim=Middle&&Focus;
     Ch->bFreeLook=Middle&&!Focus;
@@ -666,7 +666,8 @@ void ARidgeController::PlayerTick(float Dt)
     // for this frame. The new bones will not be solved until after this tick.
     const bool ReadPose=bTesting&&IsLocalController()&&
         ((FParse::Param(FCommandLine::Get(),TEXT("RidgeWalkView"))&&FParse::Param(FCommandLine::Get(),TEXT("RidgeStride")))||
-         ((FParse::Param(FCommandLine::Get(),TEXT("RidgeTurnView"))||FParse::Param(FCommandLine::Get(),TEXT("RidgeHandMotion")))&&
+         ((FParse::Param(FCommandLine::Get(),TEXT("RidgeTurnView"))||FParse::Param(FCommandLine::Get(),TEXT("RidgeHandMotion"))||
+           FParse::Param(FCommandLine::Get(),TEXT("RidgeKneeFire")))&&
           FParse::Param(FCommandLine::Get(),TEXT("RidgeMotion"))));
     if(ReadPose)Bench(Dt);
 #endif

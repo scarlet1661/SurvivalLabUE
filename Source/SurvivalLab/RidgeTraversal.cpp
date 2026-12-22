@@ -146,6 +146,15 @@ FVector ARidgeCharacter::FootPoint()const
 {
     return GetActorLocation()-FVector(0,0,GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+FloorGap);
 }
+bool ARidgeCharacter::HasWeaponSupport(bool OneHand)const
+{
+    const auto* Move=GetCharacterMovement();
+    // A knee slide follows its floor in custom movement. Losing the floor
+    // clears the transit and switches to falling before the next shot.
+    if(Transit.Kind==ERidgeAction::Slide)
+        return OneHand&&Move->MovementMode==MOVE_Custom&&Stance==ERidgeStance::Low&&KneeSpeed>0.f;
+    return !Transit.IsBusy()&&Move->IsMovingOnGround();
+}
 bool ARidgeCharacter::Sprinting()const
 {
     if(Clinical&&Clinical->Drive.bReady&&(!Clinical->Drive.bRun||Clinical->Drive.bAim||Clinical->Drive.Focus>0||Clinical->Drive.Brake>0))return false;

@@ -222,6 +222,8 @@ struct FFogStepProbe
 {
     FFogGloveArc Glove[6];
     int GloveFrame=0;
+    int32 KneeStart=0,KneeSpent=0;
+    uint32 KneeBrass=0;
     FVector Last[2]{},PreviousHip{};
     bool Grounded[2]{};
     int Count=0,Landings=0;
@@ -1382,7 +1384,125 @@ void ARidgeController::MotionBench()
         Tap(EKeys::J);Advance();break;
     case 9:
         if(!Check(W.Charge==28,TEXT("a fresh press works after the landing")))return;
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeKneeFire")))
+        {
+            StepProbe=MakeShared<FFogStepProbe>();
+            Slab(Ground+FVector(2110,1300,-680),{1360,700,40},0);
+            Subtest=0;Advance(260);return;
+        }
         Subtest=0;Advance(10);break;
+    case 260:
+    {
+        const double X=Subtest==2?885.:-1050.;
+        Stand(Ground+FVector(X,Subtest?1300.:0.,1.6+(Subtest?X*FMath::Tan(FMath::DegreesToRadians(-16.)):0.)));
+        Advance();return;
+    }
+    case 261:
+        if(Elapsed<.7f)return;
+        if(!Check(Move->IsMovingOnGround()&&!Ch->Transit.IsBusy()&&!W.bSemi,TEXT("grounded automatic rifle before knee fire")))return;
+        // Controller-level mouse events in the isolated viewport, without
+        // capturing or moving the desktop pointer.
+        bCaptured=true;CaptureTime=GetWorld()->GetTimeSeconds()-.7;
+        StepProbe->KneeStart=W.Charge;
+        Tap(EKeys::CapsLock);Inject(EKeys::W,true);Advance();return;
+    case 262:
+        if(Elapsed<1.08f)return;
+        if(!Check(Ch->Sprinting()&&Velocity.X>420,TEXT("sprint into the knee with a rifle")))return;
+        Tap(EKeys::LeftMouseButton);
+        Advance(270);return;
+    case 270:
+        if(!Check(W.Charge==StepProbe->KneeStart&&!bLiveTrigger,TEXT("no firing while sprinting")))return;
+        Tap(EKeys::LeftShift);Inject(EKeys::W,false);Advance(263);return;
+    case 263:
+        if(Elapsed<.02f)return;
+        if(!Check(Ch->Transit.Kind==ERidgeAction::Slide,TEXT("entered knee before aiming")))return;
+        Inject(EKeys::MiddleMouseButton,true);
+        Tap(EKeys::LeftMouseButton);
+        Advance(271);return;
+    case 271:
+        if(!Check(Ch->bFreeLook&&!Ch->bClose&&W.Charge==StepProbe->KneeStart&&!bLiveTrigger,
+            TEXT("look alone cannot fire from a knee glide")))return;
+        Inject(EKeys::RightMouseButton,true);
+        Inject(EKeys::Right,true);Advance(272);return;
+    case 272:
+        if(!Check(Ch->bSingleAim&&!Ch->bFreeLook&&Ch->bClose,
+            FString::Printf(TEXT("single-hand knee input lane=%d mode=%d single=%d"),Subtest,int(Move->MovementMode),Ch->bSingleAim)))return;
+        Advance(264);return;
+    case 264:
+        if(Elapsed<.099f)return;
+        Inject(EKeys::Right,false);
+        if(!Check(Ch->Transit.Kind==ERidgeAction::Slide&&P.Single>.28f&&Ch->FreeYaw>2.f,
+            FString::Printf(TEXT("knee gaze and hand respond during travel single=%.3f head=%.2f"),P.Single,Ch->FreeYaw)))return;
+        Inject(EKeys::LeftMouseButton,true);
+        Advance(273);return;
+    case 273:
+        if(!Check(Held.Contains(EKeys::LeftMouseButton)&&bLiveTrigger&&W.Charge==StepProbe->KneeStart-1,
+            TEXT("fresh mouse press fires from a single-handed glide")))return;
+        Advance(265);return;
+    case 265:
+    {
+        if(Elapsed<(Subtest?.39f:.13f))return;
+        StepProbe->KneeSpent=StepProbe->KneeStart-W.Charge;
+        const auto Wrist=Ch->LinkProp->GetComponentTransform().InverseTransformPosition(Mesh->GetSocketLocation(TEXT("Hand_R")));
+        const double Contact=FVector::Dist(Wrist,P.GripTarget(1));
+        const auto Barrel=Ch->LinkProp->GetComponentTransform();
+        const auto Eye=Barrel.InverseTransformPosition(Ch->FieldEye());
+        const auto Sight=Barrel.InverseTransformVectorNoScale(Ch->AimHeading().Vector());
+        const auto NearSight=Eye+Sight*((-8.-Eye.X)/FMath::Max(.01,Sight.X));
+        TakeFrame(FString::Printf(TEXT("knee-burst-%d"),Subtest));
+        if(!Check(NearSight.Z>16.||FMath::Abs(NearSight.Y)>7.,
+            FString::Printf(TEXT("clear above or beside receiver lane=%d eye=%s ray=%s"),Subtest,
+                *Eye.ToCompactString(),*NearSight.ToCompactString())))return;
+        if(!Check(Ch->Transit.Kind==ERidgeAction::Slide&&Ch->bSingleAim&&P.Single>.94f&&
+            StepProbe->KneeSpent>=(Subtest?4:2)&&bLiveTrigger&&S.Sent==30-W.Charge&&
+            FMath::Abs(Yaw())<1.f&&Cup()<.1f&&Grip()>.9f&&Contact<1.&&
+            FMath::Abs(FMath::FindDeltaAngleDegrees(Ch->WeaponHeading().Yaw,double(P.LinkRotation.Yaw)))<3.,
+            FString::Printf(TEXT("knee burst lane=%d shots=%d single=%.2f yaw=%.2f cup=%.2f grip=%.2f wrist=%.2f aim=%.2f barrel=%.2f"),
+                Subtest,StepProbe->KneeSpent,P.Single,Yaw(),Cup(),Grip(),Contact,Ch->WeaponHeading().Yaw,P.LinkRotation.Yaw)))return;
+        if(Subtest==2){Advance(267);return;}
+        if(Subtest==1)Inject(EKeys::RightMouseButton,false);
+        else Inject(EKeys::LeftMouseButton,false);
+        Advance();return;
+    }
+    case 266:
+        if(Elapsed<.23f)return;
+        if(!Check(!bLiveTrigger&&W.Charge==StepProbe->KneeStart-StepProbe->KneeSpent&&
+            (Subtest?Ch->bFreeLook&&!Ch->bSingleAim&&Ch->Transit.Kind==ERidgeAction::Slide:Move->IsMovingOnGround()),
+            TEXT("release of trigger or pointing stops the burst")))return;
+        Inject(EKeys::RightMouseButton,false);Inject(EKeys::MiddleMouseButton,false);Inject(EKeys::LeftMouseButton,false);
+        if(Subtest==1)
+        {
+            const FVector Top=Feet+FVector(100,0,-29);
+            Slab(Top+FVector(350,0,-20),{700,710,40},0);
+        }
+        Advance(269);return;
+    case 267:
+        if(!Move->IsFalling()){if(Elapsed>2.)Check(false,TEXT("no ungrounded knee exit"));return;}
+        StepProbe->KneeSpent=StepProbe->KneeStart-W.Charge;
+        StepProbe->KneeBrass=Ch->Ejections;
+        if(!Check(!Ch->Transit.IsBusy()&&!Run->Pulse(0,true)&&!Run->Pulse(0),
+            TEXT("leaving a ramp cuts off both fire paths")))return;
+        Advance();return;
+    case 268:
+        if(Move->IsFalling())
+        {
+            if(bLiveTrigger||Ch->bSingleAim||Ch->bClose){Check(false,TEXT("trigger and aim must drop after leaving the lip"));return;}
+            bObserved=true;
+        }
+        if(Elapsed<.78f)return;
+        if(!Check(bObserved&&Move->IsMovingOnGround()&&Held.Contains(EKeys::LeftMouseButton)&&!bLiveTrigger&&
+            W.Charge==StepProbe->KneeStart-StepProbe->KneeSpent&&S.Sent==30-W.Charge&&Ch->Ejections==StepProbe->KneeBrass,
+            TEXT("no air shots, extra ejections or queued fire on touching down")))return;
+        Inject(EKeys::LeftMouseButton,false);Advance(274);return;
+    case 274:
+        Tap(EKeys::LeftMouseButton);Advance();return;
+    case 275:
+        Require(W.Charge==StepProbe->KneeStart-StepProbe->KneeSpent-1,TEXT("knee fire ends with a fresh supported shot"));
+        EndBench();return;
+    case 269:
+        if(!Move->IsMovingOnGround()||Ch->Transit.IsBusy())
+        {if(Elapsed>1.65f)Check(false,TEXT("failed to brake between knee fire lanes"));return;}
+        ++Subtest;Advance(260);return;
     case 10:
     {
         if(Ramps&&!Subtest&&!HandMotion)

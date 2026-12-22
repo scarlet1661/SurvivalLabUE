@@ -271,7 +271,7 @@ bool AFogRun::Pulse(int32 Id,bool bFollowing)
         Body->HandlingKnife()||Body->Transit.IsClimb()||!Body->Pack()||(!Pistol&&!Body->Pack()->bScanner))return false;
     // Check support before the automatic cadence gate, even between shots.
     // A held trigger cannot resume on landing without a fresh press.
-    if(!Body->GetCharacterMovement()->IsMovingOnGround()||Body->Sprinting())return false;
+    if(!Body->HasWeaponSupport(Body->bSingleAim)||Body->Sprinting())return false;
     const auto Health=Who.Condition.Sim.S.Abilities();
     if(!Health.bWeapon||(Sighting()&&!LaneClear())||(Id&&Who.Condition.Sim.S.Dazzle>.28))return false;
     const bool Semi=Pistol||Who.bSemi;
