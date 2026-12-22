@@ -669,7 +669,9 @@ namespace
                 Palm=FMath::Lerp(Palm,Shoulder+FMath::Lerp(FVector(L?9:5,Side*(L?16:18),L?-34:-35),
                     FVector(L?4:8,Side*(L?20:18),L?-32:-30),Fall),Ease(P.Airborne));
                 const float Rigged=Ease(RigHeld[I]);
-                Palm=FMath::Lerp(Palm,World[Chest].GetLocation()+Torso.RotateVector(FVector(17.,Side*(L?10.2:9.4),L?-11.:-9.5))+
+                // Seat the curled fingers on the exposed webbing above the pouch lids.
+                // The same upper strap runs over all three vest and carrier sizes.
+                Palm=FMath::Lerp(Palm,World[Chest].GetLocation()+Torso.RotateVector(FVector(26.05,Side*11.65,3.0))+
                     FVector(3.,Side*15.,0.)*double(4.f*Rigged*(1.f-Rigged)),Rigged);
                 Palm=FMath::Lerp(Palm,Shoulder+FVector(21+Swing*Step*15,Side*6,-26+Breath),Holding);
                 Palm=FMath::Lerp(Palm,Shoulder+FVector(34,Side*5,-13),P.Interact*(L?.35f:1.f));
@@ -855,7 +857,7 @@ namespace
                 auto Wrist=Turn(9+Drift*3+Holding*39+Low*64+Run*(42+21*Beat),Side*(5-Run*(14+Beat*8)),Side*(5+Run*6));
                 Wrist=FQuat::Slerp(Wrist,Turn(.79f*ForwardArm-2.f+Drift,Side*(3.f-14.f*P.Run),Side*(4.f+9.f*P.Run)),ReachArm);
                 // The hand clears the thigh before it turns over.
-                Wrist=FQuat::Slerp(Wrist,Torso*Turn(22,Side*80,Side*159),Ease((Rigged-.3f)/.7f));
+                Wrist=FQuat::Slerp(Wrist,Torso*Turn(33,Side*97,Side*212),Ease((Rigged-.3f)/.7f));
                 if(Present>0)
                 {
                     const FQuat Main=Turn(75,-Side,.2f*Side);
@@ -1060,7 +1062,7 @@ namespace
                 const float Tuck=Ease(FMath::Max(0.f,Side*P.Lean))*(1.f-Low)*Present;
                 // Looking down, or pulled back from a wall, the elbows clear the ribs.
                 const float Splay=P.bSightFrame?(.8f*FMath::Max(P.LowerLook*(1.f-Low),P.Crowded)+.4f*Exchange)*Present:0.f;
-                const auto ElbowPole=FMath::Lerp(FVector(-1,Side*(.22f+.7f*Low-.11f*Run+.48f*Present+Splay+.9f*Rigged-(Device?1.75f:.92f)*Tuck),-.74f-.39f*Present-.26f*Tuck),FVector(-1,Side*.94f,.23f),Up);
+                const auto ElbowPole=FMath::Lerp(FVector(-1,Side*(.22f+.7f*Low-.11f*Run+.48f*Present+Splay-.7f*Rigged-(Device?1.75f:.92f)*Tuck),-.74f-.39f*Present-.26f*Tuck),FVector(-1,Side*.94f,.23f),Up);
                 const float Uncurl=Grip+(bFieldKit?.59f*Arc:0.f);
                 const float Rack=Device?0.f:P.BoltReach()*Present;
                 const auto WorkingPole=FMath::Lerp(ElbowPole,FVector(-1.,Side*1.2f,-1.08f),Rack);
@@ -1164,7 +1166,7 @@ void FRidgePose::GloveWeights(FRidgeGripWeights& Both)const
         const float HoldBlend=AidHand?FMath::SmoothStep(0.f,.45f,Aid.Blend):Aid.Blend;
         const float Normal=(1.f-BladeGrip)*(1.f-HoldBlend);
         const float Seated=Holding*Main*(1.f-Work)*(1.f-.22f*Travel);
-        const float CurlHand=FMath::Lerp(FMath::Max3(FMath::Max(Web*.93f,Other*BoltClasp()*.94f),.74f*Strap,Seated+IdleCurl*(.27f+.12f*Main)),Curl*.88f,Fetch);
+        const float CurlHand=FMath::Lerp(FMath::Max3(FMath::Max(Web*.93f,Other*BoltClasp()*.94f),.65f*Strap,Seated+IdleCurl*(.27f+.12f*Main)),Curl*.88f,Fetch);
         const float Wrap=Rest*Other*(1.f-Work)*(1.f-.38f*Travel);
         Weights[FRidgeGripWeights::Fore]=bFrontGrip?Normal*Wrap*(1.f-Fetch):0.f;
         const float Floating=Other*Holding*Ease(Single)*(1.f-Fetch)*(1.f-Work)*(1.f-Cast);

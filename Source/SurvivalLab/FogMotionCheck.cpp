@@ -22,10 +22,79 @@
 #if WITH_EDITOR
 #include "Rendering/SkeletalMeshRenderData.h"
 #include "RidgePropShell.h"
+#include "RidgeGloveCheck.h"
 #include "Rendering/SkinWeightVertexBuffer.h"
 
 namespace
 {
+    // Look for contacts on the actual moving webbing, not a chest bone or
+    // a box around the vest. Check the whole worn mesh for glove clipping.
+    bool CheckWebbing(ARidgeCharacter* Subject,int Layer,FString& Detail,bool* UnderLayerClear=nullptr)
+    {
+        using Shell=RidgeTest::FPropShell;
+        auto* Body=Subject->GetMesh();
+        auto* Fabric=Subject->Wearables.IsValidIndex(Layer)?Subject->Wearables[Layer].Get():nullptr;
+        TArray<FVector3f> Glove,Kit;
+        TArray<int8> Parts;
+        if(!Fabric||Fabric->LeaderPoseComponent.Get()!=Body||!Fabric->IsVisible()||
+            !RidgeTest::GloveSurface(Body,true,Glove,Parts)||!RidgeArticulation::ReadSurface(Fabric,Kit))return false;
+        FBox Hands(ForceInit);
+        for(int I=0;I<Parts.Num();++I)if(Parts[I]>=0)Hands+=FVector(Glove[I]);
+        if(!Hands.IsValid)return false;
+        Hands=Hands.ExpandBy(3.);
+        const auto& Lod=Fabric->GetSkeletalMeshAsset()->GetResourceForRendering()->LODRenderData[0];
+        TArray<uint32> Indices;
+        Lod.MultiSizeIndexContainer.GetIndexBuffer(Indices);
+        const auto Local=Fabric->GetComponentTransform().GetRelativeTransform(Body->GetComponentTransform());
+        TArray<Shell::FFacet> Straps,Faces;
+        for(int I=2;I<Indices.Num();I+=3)
+        {
+            const int IA=Indices[I-2],IB=Indices[I-1],IC=Indices[I];
+            if(!Kit.IsValidIndex(IA)||!Kit.IsValidIndex(IB)||!Kit.IsValidIndex(IC))return false;
+            const auto A=Local.TransformPosition(FVector(Kit[IA]));
+            const auto B=Local.TransformPosition(FVector(Kit[IB]));
+            const auto C=Local.TransformPosition(FVector(Kit[IC]));
+            const FBox Box=FBox(ForceInit)+A+B+C;
+            if(!Box.Intersect(Hands)||((B-A)^(C-A)).SizeSquared()<1.e-10)continue;
+            Faces.Add({A,B-A,C-A,Box});
+            const auto& Positions=Lod.StaticVertexBuffers.PositionVertexBuffer;
+            const auto Ref=(Positions.VertexPosition(IA)+Positions.VertexPosition(IB)+Positions.VertexPosition(IC))/3.f;
+            if(Ref.Z>127.f&&Ref.Z<148.f&&FMath::Abs(Ref.Y)<15.f&&Ref.X>0.f)Straps.Add(Faces.Last());
+        }
+        double Gap[12];for(double& D:Gap)D=3.;
+        for(int J=0;J<Parts.Num();++J)
+        {
+            const int Digit=Parts[J];
+            if(Digit>=0)Gap[Digit]=Shell::Nearest(Straps,FVector(Glove[J]),Gap[Digit]);
+        }
+        int Contacts[2]={},Cuts[2]={};
+        for(int D=0;D<12;++D)if(D%6&&Gap[D]<.8)++Contacts[D/6];
+        Body->GetSkeletalMeshAsset()->GetResourceForRendering()->LODRenderData[0].MultiSizeIndexContainer.GetIndexBuffer(Indices);
+        for(int I=2;I<Indices.Num();I+=3)
+        {
+            const int A=Indices[I-2],B=Indices[I-1],C=Indices[I];
+            if(Parts[A]<0||Parts[B]<0||Parts[C]<0)continue;
+            const FVector V[]={FVector(Glove[A]),FVector(Glove[B]),FVector(Glove[C])};
+            const FBox Bounds=FBox(ForceInit)+V[0]+V[1]+V[2];
+            for(const auto& Face:Faces)
+            {
+                if(!Bounds.Intersect(Face.Box))continue;
+                FVector Point,Normal;
+                const auto Intersects=[&](int J)
+                {
+                    return FMath::SegmentTriangleIntersection(V[J],V[(J+1)%3],Face.A,Face.A+Face.U,Face.A+Face.V,Point,Normal);
+                };
+                if(Intersects(0)||Intersects(1)||Intersects(2)){++Cuts[Parts[A]/6];break;}
+            }
+        }
+        Detail=FString::Printf(TEXT("faces %d contacts %d/%d cuts %d/%d gap %.2f %.2f %.2f %.2f %.2f | %.2f %.2f %.2f %.2f %.2f"),
+            Straps.Num(),Contacts[0],Contacts[1],Cuts[0],Cuts[1],Gap[1],Gap[2],Gap[3],Gap[4],Gap[5],Gap[7],Gap[8],Gap[9],Gap[10],Gap[11]);
+        // The vest under a carrier must be clear too, but does not need to
+        // touch the fingertips that rest on the outer carrier straps.
+        if(UnderLayerClear)*UnderLayerClear=!Faces.IsEmpty()&&FMath::Max(Cuts[0],Cuts[1])<12;
+        return !Straps.IsEmpty()&&FMath::Min(Contacts[0],Contacts[1])>=2&&FMath::Max(Cuts[0],Cuts[1])<12;
+    }
+
     // The coat-mounted straps should touch the shoulder. Only the rigid
     // upper pack, including its lifting loop, must clear the helmet.
     bool Headroom(USkeletalMeshComponent* Hat,USkeletalMeshComponent* PackLayer,FString& Result)
@@ -346,7 +415,8 @@ void ARidgeController::MotionBench()
         Slab(Ground-FVector(0,0,20),{4200,1500,40},0);
         for(int N=1;N<=2;++N)Slab(Ground+FVector(0,1300*N,-20),{3600,780,40},N==1?-16:16);
         Stand(Ground-FVector(1300,0,0));
-        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeShoulderView")))
+        const bool ReviewRig=FParse::Param(FCommandLine::Get(),TEXT("RidgeRigView"));
+        if(ReviewRig||FParse::Param(FCommandLine::Get(),TEXT("RidgeShoulderView")))
         {
             auto* Lens=GetWorld()->SpawnActor<ACameraActor>();
             if(!Check(Lens&&S.Runners.IsValidIndex(1)&&S.Runners[1].IsActive(),TEXT("shoulder review uses a live opponent")))return;
@@ -354,10 +424,131 @@ void ARidgeController::MotionBench()
             Lens->GetCameraComponent()->SetFieldOfView(44);
             if(auto* Hud=GetHUD())Hud->bShowHUD=false;
             SetViewTarget(Lens);
-            Subtest=0;Advance(80);break;
+            Subtest=0;Advance(ReviewRig?180:80);break;
         }
         Advance();break;
     }
+    case 180: case 181: case 182: case 183: case 184:
+    case 186: case 187: case 188:
+    {
+        auto& Peer=S.Runners[1];
+        auto* Actor=Peer.Body.Get();
+        auto* Pilot=Peer.Pilot.Get();
+        auto* Lens=Cast<ACameraActor>(GetViewTarget());
+        if(!Actor||!Pilot||!Lens||!Actor->Pack()){Check(false,TEXT("webbing test requires an active opponent"));return;}
+        const int RigTier=Subtest==7?3:Subtest<=3?Subtest:0;
+        const int VestTier=Subtest>3?FMath::Min(3,int(Subtest)-3):0;
+        const bool Equipped=RigTier||VestTier;
+        if(Stage==180)
+        {
+            Run->Abort(Peer);Peer.Target=INDEX_NONE;Peer.NextPlan=Peer.NextSignal=1.e5f;
+            auto* Travel=Actor->GetCharacterMovement();
+            Travel->StopMovementImmediately();
+            Actor->SetActorLocationAndRotation(Ground+FVector(0,0,98),FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
+            Travel->SetMovementMode(MOVE_Walking);
+            Travel->bForceNextFloorCheck=true;
+            Pilot->SetControlRotation(FRotator::ZeroRotator);
+            if(!Check(Actor->SetPosture(ERidgeStance::Standing,false),TEXT("standing idle review")))return;
+            Peer.Worn=FFogEquipment{};
+            Peer.Worn.Rank[FogStore::Rig]=RigTier;
+            Peer.Worn.Rank[FogStore::Vest]=VestTier;
+            Peer.bEquipped=Peer.bHasPack=false;
+            Actor->Pack()->bScanner=false;
+            Actor->bClose=false;
+            Actor->Modifiers(false,false,0,0,false);
+            Actor->DressOutfit(Peer.Worn);
+            Actor->GetMesh()->SetForcedLOD(1);
+            Actor->IdleOffset=5.1f-GetWorld()->GetTimeSeconds();
+            const FVector Orbit(170,0,7);
+            Lens->SetActorLocationAndRotation(Ground+FVector(0,0,122)+Orbit,(-Orbit).Rotation());
+            Advance();break;
+        }
+        auto* Body=Actor->GetMesh();
+        const auto& Pose=Actor->Pose;
+        const auto Chest=Body->GetSocketLocation(TEXT("Chest"));
+        const auto L=Body->GetSocketLocation(TEXT("Hand_L"))-Chest;
+        const auto R=Body->GetSocketLocation(TEXT("Hand_R"))-Chest;
+        if(Stage==181)
+        {
+            if(Pose.IdleTime<6.f)return;
+            if(!Check(!Pose.bEyePose&&Pose.bRig==Equipped&&Pose.Carry<.03f&&FMath::Max(L.Z,R.Z)<-17.,
+                FString::Printf(TEXT("webbing rest %d carry %.2f rig %d z %.2f/%.2f"),Subtest,Pose.Carry,int(Pose.bRig),L.Z,R.Z)))return;
+            if(Subtest==3)TakeFrame(TEXT("rest-free"));
+            Advance();break;
+        }
+        if(Stage==182)
+        {
+            if(Pose.IdleTime<8.8f)return;
+            TakeFrame(FString::Printf(TEXT("strap-front-%d"),Subtest));
+            if(Equipped)
+            {
+                FString Info;
+#if WITH_EDITOR
+                const bool Seated=CheckWebbing(Actor,RigTier?FogStore::Rig:FogStore::Vest,Info);
+                Require(Seated,FString::Printf(TEXT("webbing fit %d %s"),Subtest,*Info));
+                if(RigTier&&VestTier)
+                {
+                    bool Clear=false;
+                    CheckWebbing(Actor,FogStore::Vest,Info,&Clear);
+                    Require(Clear,FString::Printf(TEXT("webbing vest below carrier %s"),*Info));
+                }
+#endif
+                Require(FMath::Min(L.Z,R.Z)>-3.&&FMath::Max(L.Z,R.Z)<11.&&L.Y<-7.&&R.Y>7.,
+                    FString::Printf(TEXT("webbing level %d L=%s R=%s"),Subtest,*L.ToCompactString(),*R.ToCompactString()));
+            }
+            else Require(FMath::Max(L.Z,R.Z)<-17.,TEXT("bare hands do not grip absent webbing"));
+            Advance();break;
+        }
+        if(Stage==183)
+        {
+            const FVector Orbit(93,-85,12);
+            Lens->SetActorLocationAndRotation(Chest+FVector(5,0,0)+Orbit,(-Orbit).Rotation());
+            Advance();break;
+        }
+        if(Stage==184)
+        {
+            if(Elapsed<.23f)return;
+            TakeFrame(FString::Printf(TEXT("strap-side-%d"),Subtest));
+            if(Equipped)
+            {
+                // Skip only the stationary part of the hold. Play the whole
+                // staggered release through the regular pose and glove paths.
+                Actor->IdleOffset=18.25f-GetWorld()->GetTimeSeconds();
+                Advance(186);break;
+            }
+        }
+        if(Stage==186)
+        {
+            if(Pose.IdleTime<18.62f)return;
+#if WITH_EDITOR
+            FString Info;
+            const bool Seated=CheckWebbing(Actor,RigTier?FogStore::Rig:FogStore::Vest,Info);
+            Require(Seated,FString::Printf(TEXT("webbing sustained %d %s"),Subtest,*Info));
+#endif
+            Advance();break;
+        }
+        if(Stage==187)
+        {
+            if(Pose.IdleTime<19.46f)return;
+            Require(L.Z<R.Z-4.&&L.Z>-38.&&R.Z>-12.,
+                FString::Printf(TEXT("webbing staggered release %d z %.2f/%.2f"),Subtest,L.Z,R.Z));
+            if(Subtest==7)TakeFrame(TEXT("strap-open"));
+            Advance();break;
+        }
+        if(Stage==188)
+        {
+            if(Pose.IdleTime<20.68f)return;
+            Require(FMath::Max(L.Z,R.Z)<-17.&&Pose.RigHold(true)==0.f&&Pose.RigHold(false)==0.f,
+                FString::Printf(TEXT("webbing released %d z %.2f/%.2f"),Subtest,L.Z,R.Z));
+            if(Subtest==7)TakeFrame(TEXT("strap-clear"));
+        }
+        if(++Subtest<8){Advance(180);break;}
+        Advance(185);break;
+    }
+    case 185:
+        if(Elapsed<.18f)return;
+        Require(Subtest==8,TEXT("completed empty and equipped webbing review"));
+        EndBench();return;
     case 80: case 81: case 82:
     {
         // A side, front or rear observer sees the real opponent, including the

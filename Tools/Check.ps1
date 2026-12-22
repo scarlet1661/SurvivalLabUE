@@ -27,6 +27,7 @@ param(
     [switch]$CycleView,
     [switch]$BladeView,
     [switch]$ShoulderView,
+    [switch]$RigView,
     [switch]$RampView,
     [switch]$AidView,
     [switch]$HitView,
@@ -53,6 +54,7 @@ if(($Case -eq 'Acoustics' -or $CycleView) -and !$PSBoundParameters.ContainsKey('
 if($PackingView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip)){throw 'PackingView requires an isolated Ammo render'}
 if($CycleView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip -or $PackingView)){throw 'CycleView requires an isolated Ammo render'}
 if($BladeView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $CycleView -or $MotionClip -or $ActionClip -or $PackingView)){throw 'BladeView requires an isolated Ammo render'}
+if($RigView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip -or $ShoulderView -or $RampView)){throw 'RigView requires its own Motion render'}
 if($ShoulderView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip)){throw 'ShoulderView requires an isolated Motion render'}
 if($RampView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $ActionClip -or $ShoulderView)){throw 'RampView requires an isolated Motion render'}
 if($AidView -and ($Case -ne 'Hands' -or $NoFrames -or !$ProofGroup)){throw 'AidView requires an isolated Hands render'}
@@ -239,6 +241,9 @@ function Wait-RidgeProcess($Job) {
             if($trials.Count -ne $count){throw "$sample has $($trials.Count) of $count trials. Inspect $($Job.File)"}
         }
     }
+    if($RigView -and !($record -match 'RIDGE_CHECK PASS\s+completed empty and equipped webbing review')){
+        throw "Incomplete idle webbing review. Inspect $($Job.File)"
+    }
     if($ShoulderView -and !($record -match 'RIDGE_CHECK PASS\s+both shoulders and sight alignment verified')){
         throw "Incomplete shoulder review. Inspect $($Job.File)"
     }
@@ -326,6 +331,7 @@ try {
         if($PackingView){$paramsList+='-RidgePackingView'}
         if($CycleView){$paramsList+='-RidgeCycleView'}
         if($BladeView){$paramsList+='-RidgeBladeView'}
+        if($RigView){$paramsList+='-RidgeRigView'}
         if($ShoulderView){$paramsList+='-RidgeShoulderView'}
         if($RampView){$paramsList+='-RidgeRampView'}
         if($AidView){$paramsList+='-RidgeAidView'}
