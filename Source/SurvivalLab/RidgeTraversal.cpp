@@ -220,6 +220,9 @@ void ARidgeCharacter::UpdateCapsule()
     if(bAdjust)EyeHeightOffset-=Change;
     GetMesh()->SetRelativeLocation(FVector(0,0,-Height-FloorGap));
     CacheInitialMeshOffset(GetMesh()->GetRelativeLocation(),GetMesh()->GetRelativeRotation());
+    // The weapon and magazines are children of the capsule. Its centre
+    // just moved, whereas the feet and the evaluated wrists stayed put.
+    if(LinkProp)RefreshFieldProp();
     GetCharacterMovement()->bForceNextFloorCheck=true;
 }
 bool ARidgeCharacter::SetPosture(ERidgeStance Desired,bool Quick)
@@ -268,6 +271,13 @@ void ARidgeCharacter::OnMovementModeChanged(EMovementMode Previous,uint8 Previou
 {
     Super::OnMovementModeChanged(Previous,PreviousCustom);
     const auto* M=GetCharacterMovement();
+    if(bFieldRunner&&M->IsFalling())
+    {
+        // Movement can leave the floor after this frame's input pass. Keep
+        // the middle-button gaze, but drop aim before the pose is evaluated.
+        bFreeLook=bFreeLook||bSingleAim;
+        bSingleAim=bClose=false;
+    }
     if(M->IsFalling()&&(Previous==MOVE_Walking||Previous==MOVE_NavWalking))LaunchFloor=FootPoint().Z;
     else if(!M->IsFalling())
     {

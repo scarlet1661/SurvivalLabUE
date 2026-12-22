@@ -221,6 +221,8 @@ struct FFogGloveArc
 struct FFogStepProbe
 {
     FFogGloveArc Glove[6];
+    FVector LooseAt[2]{},LastJoint[2]{};
+    double MaxJointStep=0.;
     int GloveFrame=0;
     int32 KneeStart=0,KneeSpent=0;
     uint32 KneeBrass=0;
@@ -522,6 +524,17 @@ void ARidgeController::MotionBench()
         Slab(Ground-FVector(0,0,20),{4200,1500,40},0);
         for(int N=1;N<=2;++N)Slab(Ground+FVector(0,1300*N,-20),{3600,780,40},N==1?-16:16);
         Stand(Ground-FVector(1300,0,0));
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeSingleArm")))
+        {
+            auto* Lens=GetWorld()->SpawnActor<ACameraActor>();
+            if(!Check(Lens!=nullptr,TEXT("one-arm observer")))return;
+            Ch->View=ERidgeCamera::Follow;
+            Lens->GetCameraComponent()->bConstrainAspectRatio=false;
+            Lens->GetCameraComponent()->SetFieldOfView(49);
+            if(auto* Hud=GetHUD())Hud->bShowHUD=false;
+            SetViewTarget(Lens);
+            Subtest=0;Advance(290);return;
+        }
         if(FParse::Param(FCommandLine::Get(),TEXT("RidgeLedgePoint")))
         {
             Subtest=0;ClockProbe=S.Sent;Advance(280);return;
@@ -558,6 +571,92 @@ void ARidgeController::MotionBench()
             Subtest=0;Advance(ReviewRig?180:ReviewCollar?190:80);break;
         }
         Advance();break;
+    }
+    case 290:
+        if(Elapsed<.95)return;
+        if(!Check(P.SwitchHands==0&&(P.HandSide<0)==(Subtest!=0)&&Ch->LinkProp->IsVisible(),TEXT("shoulder ready before release")))return;
+        StepProbe=MakeShared<FFogStepProbe>();
+        ClockProbe=-1;bObserved=false;
+        Inject(EKeys::MiddleMouseButton,true);Inject(EKeys::RightMouseButton,true);
+        Advance();return;
+    case 291: case 292: case 293: case 294: case 295: case 296:
+    {
+        auto& Sample=*StepProbe;
+        const int FreeSide=Subtest?1:-1;
+        auto* Lens=Cast<ACameraActor>(GetViewTarget());
+        const auto* Anim=Cast<USilverMotion>(Mesh->GetAnimInstance());
+        if(!Lens||!Anim||!Ch->LinkProp->IsVisible()){Check(false,TEXT("missing active arm rig"));return;}
+        const FVector Chest=Mesh->GetSocketLocation(TEXT("Chest"));
+        const FVector Look=Chest+FVector(7,0,-9);
+        const FVector At=Look+FVector(175.,FreeSide*158.,10.);
+        Lens->SetActorLocationAndRotation(At,(Look-At).Rotation());
+        const FVector Joint[]={Mesh->GetSocketLocation(Subtest?TEXT("Forearm_R"):TEXT("Forearm_L"))-Chest,
+                               Mesh->GetSocketLocation(Subtest?TEXT("Hand_R"):TEXT("Hand_L"))-Chest};
+        const auto Hand=Mesh->GetSocketLocation(Subtest?TEXT("Hand_L"):TEXT("Hand_R"));
+        const auto Expected=Ch->LinkProp->GetComponentTransform().TransformPosition(Anim->EvaluatedPose().GripTarget(-FreeSide));
+        Sample.WristError=FMath::Max(Sample.WristError,FVector::Dist(Hand,Expected));
+        for(int I=0;I<2;++I)
+        {
+            if(Sample.Count)Sample.MaxJointStep=FMath::Max(Sample.MaxJointStep,FVector::Dist(Sample.LastJoint[I],Joint[I]));
+            Sample.LastJoint[I]=Joint[I];
+        }
+        ++Sample.Count;
+        const int Picture=FMath::FloorToInt(Elapsed*8.);
+        if(Picture!=ClockProbe)
+        {
+            ClockProbe=Picture;
+            TakeFrame(FString::Printf(TEXT("arm-%d-%d-%02d"),Subtest,Stage-290,Picture));
+        }
+        const double D0=FVector::Dist(Sample.LooseAt[0],Joint[0]),D1=FVector::Dist(Sample.LooseAt[1],Joint[1]);
+        if(Stage==291)
+        {
+            if(Elapsed<.65)return;
+            if(!Check(P.Single>.98&&FreeSide*Joint[1].Y>16.&&Joint[1].Z< -18.,TEXT("empty hand hangs clear of rifle")))return;
+            Sample.LooseAt[0]=Joint[0];Sample.LooseAt[1]=Joint[1];
+            Inject(EKeys::Down,true);Advance();return;
+        }
+        if(Stage==292)
+        {
+            if(Elapsed<1.12)return;
+            Inject(EKeys::Down,false);
+            if(!Check(P.Single>.98&&P.LookPitch< -31.&&D0>1.5&&D1>3.,
+                FString::Printf(TEXT("look down with free elbow %.2f wrist %.2f cm, pitch %.2f"),D0,D1,P.LookPitch)))return;
+            Tap(EKeys::LeftShift);Advance();return;
+        }
+        if(Stage==293)
+        {
+            if(Elapsed<.68)return;
+            if(!Check(P.Single>.98&&P.Crouch>.94&&D0>4.&&D1>9.&&Joint[1].Y*FreeSide>24.,
+                FString::Printf(TEXT("low elbow %.2f wrist %.2f cm, outside %.2f"),D0,D1,Joint[1].Y*FreeSide)))return;
+            Tap(EKeys::LeftShift);Inject(EKeys::Up,true);Advance();return;
+        }
+        if(Stage==294)
+        {
+            if(Elapsed<1.38)return;
+            Inject(EKeys::Up,false);
+            if(!Check(P.Crouch<.03&&P.LookPitch>6.&&Ch->bSingleAim,TEXT("rise and point up")))return;
+            Tap(EKeys::SpaceBar);Advance();return;
+        }
+        if(Stage==295)
+        {
+            if(Move->IsFalling())
+            {
+                if(Ch->bSingleAim||Ch->bClose){Check(false,TEXT("pointing active in air"));return;}
+                if(P.Single<.02&&D1>15.)bObserved=true;
+            }
+            if(Elapsed<1.5)return;
+            if(!Check(bObserved&&P.Single>.98&&Move->IsMovingOnGround(),TEXT("jump guards the rifle then frees support arm on landing")))return;
+            Inject(EKeys::RightMouseButton,false);Inject(EKeys::MiddleMouseButton,false);Advance();return;
+        }
+        if(Elapsed<.75)return;
+        const auto GripAt=Ch->LinkProp->GetComponentTransform().TransformPosition(Anim->EvaluatedPose().GripTarget(FreeSide));
+        const double ReturnGap=FVector::Dist(GripAt,Joint[1]+Chest);
+        if(!Check(P.Single<.01&&ReturnGap<1.&&Sample.WristError<1.&&Sample.MaxJointStep<19.,
+            FString::Printf(TEXT("side %d over %d frames, main gap %.3f, support return %.3f, max elbow/wrist step %.2f cm"),
+                FreeSide,Sample.Count,Sample.WristError,ReturnGap,Sample.MaxJointStep)))return;
+        if(!Subtest){Tap(EKeys::H);++Subtest;Advance(290);return;}
+        Require(Voyage()->Ledger.Revision==0&&W.Charge==30,TEXT("completed bilateral one-arm transitions"));
+        EndBench();return;
     }
     case 280:
     {

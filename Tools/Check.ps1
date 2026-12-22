@@ -39,6 +39,7 @@ param(
     [switch]$HandMotion,
     [switch]$KneeFire,
     [switch]$LedgePoint,
+    [switch]$SingleArm,
     [switch]$AidView,
     [switch]$HitView,
     [switch]$BerthView,
@@ -75,6 +76,7 @@ if($RunView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or !$Suffix
 if($StepView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or !$Suffix -or $MotionClip -or $ActionClip -or $RampView -or $RunView -or $ShoulderView -or $RigView -or $CollarView -or $CrowdProfile)){throw 'StepView needs a separate Motion render'}
 if($HandMotion -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or !$Suffix -or $MotionClip -or $ActionClip -or $StepView -or $TurnView -or $RunView -or $ShoulderView -or $RigView -or $CollarView -or $CrowdProfile)){throw 'HandMotion needs a separate Motion render, optionally with RampView'}
 if(($KneeFire -or $LedgePoint) -and (($KneeFire -and $LedgePoint) -or $Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or !$Suffix -or $HandMotion -or $RampView -or $MotionClip -or $ActionClip -or $StepView -or $TurnView -or $RunView -or $ShoulderView -or $RigView -or $CollarView -or $CrowdProfile)){throw 'KneeFire and LedgePoint need separate isolated Motion renders'}
+if($SingleArm -and ($Case -ne 'Motion' -or $KneeFire -or $LedgePoint -or $NoFrames -or !$ProofGroup -or !$Suffix -or $HandMotion -or $RampView -or $MotionClip -or $ActionClip -or $StepView -or $TurnView -or $RunView -or $ShoulderView -or $RigView -or $CollarView -or $CrowdProfile)){throw 'SingleArm needs a separate isolated Motion render'}
 if($TurnView -and ($Case -notin 'Motion','Cabin' -or $NoFrames -or !$ProofGroup -or !$Suffix -or $MotionClip -or $ActionClip -or $RampView -or $RunView -or $ShoulderView -or $RigView -or $CollarView -or $CrowdProfile -or $StepView -or $Mix -or $LaneCheck -or $Bookmark -or $BerthView -or $ReadyView)){throw 'TurnView needs its own Motion or Cabin render'}
 if($AidView -and ($Case -ne 'Hands' -or $NoFrames -or !$ProofGroup)){throw 'AidView requires an isolated Hands render'}
 if($HitView -and ($Case -ne 'Fallen' -or $NoFrames -or !$ProofGroup)){throw 'HitView requires an isolated Fallen render'}
@@ -293,6 +295,9 @@ function Wait-RidgeProcess($Job) {
     if($LedgePoint -and !($record -match 'RIDGE_CHECK PASS\s+completed ledge pointing on both sides and a low vault')){
         throw "Incomplete ledge pointing. Inspect $($Job.File)"
     }
+    if($SingleArm -and !($record -match 'RIDGE_CHECK PASS\s+completed bilateral one-arm transitions')){
+        throw "Incomplete shoulder transitions. Inspect $($Job.File)"
+    }
     if($RunView -and !($record -match 'RIDGE_CHECK PASS\s+completed running load comparison')){
         throw "Incomplete running review. Inspect $($Job.File)"
     }
@@ -392,6 +397,7 @@ try {
         if($HandMotion){$paramsList+='-RidgeHandMotion'}
         if($KneeFire){$paramsList+='-RidgeKneeFire'}
         if($LedgePoint){$paramsList+='-RidgeLedgePoint'}
+        if($SingleArm){$paramsList+='-RidgeSingleArm'}
         if($RunView){$paramsList+='-RidgeRunView'}
         if($StepView){$paramsList+='-RidgeStepView'}
         if($TurnView){$paramsList+='-RidgeTurnView'}

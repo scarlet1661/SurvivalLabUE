@@ -668,6 +668,9 @@ namespace
                 }
                 const float Swing=-Side*CounterBeat*Forward;
                 const FVector Shoulder=Base(Arm).GetLocation();
+                // A free forearm balances the forward lean. Keep its travel
+                // relative to the shoulder, independent of the sight socket.
+                const float CounterReach=FMath::Clamp(-P.LookPitch/40.f,-.65f,1.f);
                 const float Holding=(P.bField?0.f:P.Carry)*(Side*P.HandSide>0?1.f:0.f)*(1-Up)*(1-Run)*(1-P.Airborne);
                 const float Beat=-Side*FMath::Cos(Cycle+.18f)*Forward;
                 FVector Offset(5+Step*Swing*17,
@@ -886,8 +889,10 @@ namespace
                         // The free arm counters the turn/shot and never follows the barrel.
                         // Keep it outside the raised knee in a crouch and planted out front prone.
                         const float Balance=FMath::Clamp(Side*float(P.LinkRotation.Yaw)/62.f,-1.f,1.f);
-                        const auto Free=Shoulder+FVector(5+Swing*Step*14+5*Balance+3*P.Emit+1.8f*Breath,
-                            Side*(13+14*Crouch+4*FMath::Abs(Balance)+4*P.Emit),-47+9*Run+16*Crouch+4*P.Emit-1.4f*Breath);
+                        const float Gather=P.AirRise+.65f*P.Landing;
+                        const auto Free=Shoulder+FVector(5+Swing*Step*14+5*Balance+3*P.Emit+1.8f*Breath+7*CounterReach+6*Gather,
+                            Side*(13+14*Crouch+4*FMath::Abs(Balance)+4*P.Emit+2*CounterReach+3*Gather),
+                            -47+9*Run+16*Crouch+4*P.Emit-1.4f*Breath+4*CounterReach+9*Gather);
                         CarryAt=FMath::Lerp(CarryAt,FMath::Lerp(Free,Hip+FVector(74,Side*24,1),Low),Release)+
                             FVector(0,Side*18.f*(1-Low),0)*(4.f*Release*(1.f-Release));
                         CarryAt=FMath::Lerp(CarryAt,Shoulder+FVector(43,Side*27,13),P.Cast);
@@ -927,8 +932,8 @@ namespace
                         Present*(Device?1.f:1.f-Ease(FMath::Max(P.Single,P.Cast))));
                     if(!Device&&P.Single>0.f)
                     {
-                        const auto LooseWrist=Turn(17.f+7.f*Swing*Step+5.f*Breath+13.f*P.Emit+10.f*Crouch,
-                            -Side*(9.f-4.f*Breath),Side*(14.f+6.f*Swing*Step+9.f*P.Emit));
+                        const auto LooseWrist=Turn(17.f+7.f*Swing*Step+5.f*Breath+13.f*P.Emit+10.f*Crouch+8.f*CounterReach,
+                            -Side*(9.f-4.f*Breath-4.f*CounterReach),Side*(14.f+6.f*Swing*Step+9.f*P.Emit+7.f*P.AirRise));
                         Wrist=FQuat::Slerp(Wrist,FQuat::Slerp(LooseWrist,Turn(76,-Side*12,Side*75),Low),Present*Ease(P.Single));
                     }
                 }
