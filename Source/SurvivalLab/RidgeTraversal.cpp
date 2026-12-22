@@ -146,6 +146,16 @@ FVector ARidgeCharacter::FootPoint()const
 {
     return GetActorLocation()-FVector(0,0,GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+FloorGap);
 }
+bool ARidgeCharacter::CanPointOnLedge()const
+{
+    // Pointing over the lip is a pose only. It never supplies shooting support.
+    if(Transit.Kind!=ERidgeAction::Climb||!bFieldRunner||bRangeSafe||UsingSidearm()||HandlingKnife()||
+       Pose.SwitchHands>0.f||Pose.Sling>0.f||Pose.ReloadPhase>=0.f||Pose.DrawPhase>=0.f||
+       Pose.PackStyle>=0||Pose.Aid.Blend>0.f||bHauling)return false;
+    const auto* Bag=Pack();
+    const auto Rise=Transit.Lip.Z-Transit.Start.Z+GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+FloorGap;
+    return (Transit.bAirCatch||Rise>63.)&&Bag&&Bag->bScanner&&Bag->Pieces(ERidgeItem::Scanner)>0;
+}
 bool ARidgeCharacter::HasWeaponSupport(bool OneHand)const
 {
     const auto* Move=GetCharacterMovement();

@@ -129,6 +129,7 @@ public:
     UFUNCTION(BlueprintPure,Category=Ridge) float Clock()const;
     UFUNCTION(BlueprintPure,Category=Motion) bool Sprinting()const;
     bool HasWeaponSupport(bool OneHand)const;
+    bool CanPointOnLedge()const;
     UFUNCTION(BlueprintPure,Category=Motion) bool CanTraverse(FRidgeTransit& Plan)const;
     ERidgeApproach ProbeLedge(FRidgeTransit& Plan)const;
     virtual void OnMovementModeChanged(EMovementMode Previous,uint8 PreviousCustom=0)override;

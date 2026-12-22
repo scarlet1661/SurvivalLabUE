@@ -187,7 +187,7 @@ bool ARidgeCharacter::CanFrameAction(const FVector& Eye,FVector& Offset)const
 
 float ARidgeCharacter::AimZoom()const
 {
-    return FMath::SmoothStep(.12f,1.f,Pose.Focus)*(1.f-Pose.Crowded);
+    return Transit.IsClimb()?0.f:FMath::SmoothStep(.12f,1.f,Pose.Focus)*(1.f-Pose.Crowded);
 }
 float ARidgeCharacter::ScopeBlend()const
 {

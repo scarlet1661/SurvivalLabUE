@@ -399,7 +399,8 @@ void ARidgeCharacter::RefreshFieldProp()
     if(AidDetail&&GetMesh()&&!IsActorBeingDestroyed())RefreshAidDetail();
     if(!LinkProp||!GetMesh()||IsActorBeingDestroyed())return;
     const auto* Bag=Pack();
-    const bool Visible=(bPreviewPrimary||(!bFitting&&Clinical->Operational()&&Clinical->Drive.Slot>=0)||(bFieldRunner&&Bag&&Bag->bScanner&&Bag->Pieces(ERidgeItem::Scanner)>0))&&!Transit.IsClimb()&&!IsHidden();
+    const bool ShowPrimary=!Transit.IsClimb()||Pose.Ledge.Point>.35f;
+    const bool Visible=(bPreviewPrimary||(!bFitting&&Clinical->Operational()&&Clinical->Drive.Slot>=0)||(bFieldRunner&&Bag&&Bag->bScanner&&Bag->Pieces(ERidgeItem::Scanner)>0))&&ShowPrimary&&!IsHidden();
     if(Visible!=LinkProp->IsVisible())LinkProp->SetVisibility(Visible,true);
     const float Phase=Pose.ReloadPhase;
     const bool Passing=Phase>=0&&Phase<.90f;

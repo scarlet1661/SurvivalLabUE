@@ -494,8 +494,8 @@ void ARidgeController::SyncFieldAim()
     const bool Middle=Held.Contains(EKeys::MiddleMouseButton);
     const bool Focus=!Ch->HandlingKnife()&&!Ch->bRangeSafe&&Ch->HasWeaponSupport(Middle)&&
         (Held.Contains(EKeys::RightMouseButton)||Held.Contains(EKeys::K));
-    Ch->bSingleAim=Middle&&Focus;
-    Ch->bFreeLook=Middle&&!Focus;
+    Ch->bSingleAim=Middle&&(Focus||Ch->CanPointOnLedge());
+    Ch->bFreeLook=Middle&&!Ch->bSingleAim;
     Ch->bClose=Focus;
     if(Focus)bSprintLock=bTapSprint=false;
 }
@@ -519,7 +519,7 @@ void ARidgeController::ApplyAxes(float Dt)
     if(auto* Run=Fog();Run&&Run->bReady)
     {
         // Re-evaluate held aim across takeoff and landing even without a new key event.
-        if(Held.Contains(EKeys::RightMouseButton)||Held.Contains(EKeys::K))SyncFieldAim();
+        if(Held.Contains(EKeys::RightMouseButton)||Held.Contains(EKeys::K)||Held.Contains(EKeys::MiddleMouseButton))SyncFieldAim();
         const int32 Horizontal=int32(Held.Contains(EKeys::Right))-int32(Held.Contains(EKeys::Left));
         const int32 Vertical=int32(Held.Contains(EKeys::Up))-int32(Held.Contains(EKeys::Down));
         if(RemedyDown<0.&&(Horizontal||Vertical))

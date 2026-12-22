@@ -894,7 +894,8 @@ namespace
                     }
                     Palm=FMath::Lerp(Palm,CarryAt,Present*(1-.74f*Settle*float(!Device)));
                 }
-                const float Grip=Wall.Grip[I]*Up;
+                const float Point=Device?Wall.Point:0.f;
+                const float Grip=Wall.Grip[I]*Up*(1.f-Point);
                 const float Brace=P.bVault&&L?1.f:0.f;
                 const float PushOff=Ease((P.UpAlpha-.37f)/.15f)*(1-Ease((P.UpAlpha-.68f)/.23f));
                 const float SwingFree=(P.bVault&&L)?0.f:PushOff;
@@ -1169,7 +1170,24 @@ namespace
                     const FRotator View(FMath::Clamp(P.PackPitch,-49.f,50.f),P.WorkYaw,0);
                     PoleHint=FMath::Lerp(PoleHint,View.RotateVector(FVector(.8,Side*1.08,-.52)),ArmOffer);
                 }
-                Pair(Arm,Elbow,Hand,Palm,PoleHint,FQuat::Slerp(Wrist,Flat,Uncurl),Rack*.8f,SupportPalm*(1.f-.57f*Lift));
+                auto PalmPose=FQuat::Slerp(Wrist,Flat,Uncurl);
+                if(Point>0.f)
+                {
+                    // The arm solver runs in ledge space. The held mesh uses the
+                    // character frame, so remove the alignment before solving.
+                    const auto Axis=Turn(0,-Wall.Align)*P.LinkRotation.Quaternion();
+                    const auto ReachTo=Axis.RotateVector(FVector(47.,Side*6.,1.));
+                    // Raise the grip before reaching out. Reserve the depth of
+                    // the seated magazine and spend the remaining reach in XY.
+                    const double OverLip=Wall.Lip.Z+26.-Shoulder.Z;
+                    auto LedgeReach=FMath::Lerp(Palm-Shoulder,ReachTo,Point)+FVector(0.,Side*8.,7.)*(4*Point*(1-Point));
+                    LedgeReach.Z=FMath::Lerp(LedgeReach.Z,FMath::Max(LedgeReach.Z,OverLip),Ease(Point/.35f));
+                    const double Radius=FMath::Sqrt(FMath::Max(0.,FMath::Square(ArmSpan[I])-FMath::Square(LedgeReach.Z)));
+                    Palm=Shoulder+LedgeReach.GetClampedToMaxSize2D(Radius);
+                    PalmPose=FQuat::Slerp(PalmPose,Axis*Turn(75,-Side,.2f*Side),Point);
+                    PoleHint=FMath::Lerp(PoleHint,FVector(-.55,Side*.74,-1.),Point);
+                }
+                Pair(Arm,Elbow,Hand,Palm,PoleHint,PalmPose,Rack*.8f,SupportPalm*(1.f-.57f*Lift));
             }
             if(FMath::Abs(Wall.Align)>.001f)
             {
@@ -1255,7 +1273,7 @@ void FRidgePose::GloveWeights(FRidgeGripWeights& Both)const
         // Once the support hand leaves, the firing hand bears the weight.
         // Keep a small squeeze response instead of opening both grips.
         const float Give=FMath::Lerp(.22f,.074f,Ease(Single));
-        const float Seated=Holding*Main*(1.f-Work)*(1.f-Give*Travel);
+        const float Seated=FMath::Max(Holding,Ledge.Point)*Main*(1.f-Work)*(1.f-Give*Travel);
         const float EaseGrip=FMath::Lerp(IdleCurl*(.27f+.12f*Main),.39f+.045f*FMath::Sin(2.4f*IdleTime),RestHand(*this,!Right));
         const float CurlHand=FMath::Lerp(FMath::Max3(FMath::Max(Web*.93f,Other*BoltClasp()*.94f),.65f*Strap,Seated+EaseGrip),Curl*.88f,Fetch);
         const float Wrap=Rest*Other*(1.f-Work)*(1.f-.38f*Travel);
@@ -1521,7 +1539,8 @@ void ARidgeCharacter::UpdatePose(float Dt)
     const bool WeaponReady=bSideOut?P.SideDraw>.92f&&!P.PassingPistol()&&P.PistolReload<0.f:P.Sling<=0.f&&B&&B->bScanner;
     const bool Focused=P.PackStyle<0&&WeaponReady&&P.DrawPhase<0.f&&bClose&&P.bField&&SteadyAction&&
         (P.ReloadPhase<0.f||P.ReloadPhase>.91f);
-    P.Single=Change(P.Single,bSingleAim&&Focused?1:0,Dt,.21f);
+    const bool LedgePoint=CanPointOnLedge();
+    P.Single=Change(P.Single,bSingleAim&&(Focused||LedgePoint)?1:0,Dt,.21f);
     const bool Magnified=!UsingSidearm()&&WornCode>=0&&((WornCode>>26)&3)==2;
     const float LiftTime=Speed>300.f?.54f:Magnified?.335f:.275f;
     P.Focus=Armed?Medical.Focus:Change(P.Focus,Focused?1:0,Dt,Focused?LiftTime*FieldRaiseScale*(1.f+.56f*FieldFatigue):P.ReloadPhase>=0?.172f:.215f);
@@ -1643,6 +1662,15 @@ void ARidgeCharacter::UpdatePose(float Dt)
         P.LinkRotation=FMath::Lerp(P.LinkRotation,KneeEntry,P.KneeCarry*(1.f-P.Crowded));
     }
     ComputeLedgePose(P);
+    if(P.Ledge.Point>0.f)
+    {
+        const auto& Edge=P.Ledge;
+        // Keep the front end above the edge even when looking down on takeoff.
+        const float Room=FMath::Max(0.f,float(Edge.Hip.Z-Edge.Lip.Z)+12.f);
+        const float Down=FMath::RadiansToDegrees(FMath::Atan2(Room,95.f));
+        const FRotator Raised(FMath::Clamp(ViewTilt,-Down,58.f),WeaponYaw,-9.f*P.HandSide);
+        P.LinkRotation=FMath::Lerp(P.LinkRotation,Raised,Edge.Point);
+    }
     const bool bTraversing=Transit.IsClimb();
     P.Up=Change(P.Up,bTraversing?1:0,Dt,.14f);
     if(bTraversing)

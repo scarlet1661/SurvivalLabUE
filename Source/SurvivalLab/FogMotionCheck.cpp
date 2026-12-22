@@ -389,7 +389,28 @@ void ARidgeController::MotionBench()
         Move->SetMovementMode(MOVE_Walking);
         Move->bForceNextFloorCheck=true;
     };
+    auto Obstacle=[&](FVector Base,double Height,double Depth)
+    {
+        auto* Wall=GetWorld()->SpawnActor<ARidgeBarrier>(Base+FVector(68+Depth,0,Height*.5),FRotator::ZeroRotator);
+        if(!Check(Wall!=nullptr,TEXT("isolated climb face")))return false;
+        Wall->Shape->SetBoxExtent({Depth,140,Height*.5},true);
+        Wall->Lane=7;Wall->Tags.AddUnique(TEXT("Obstacle"));
+        auto* Skin=Slab(Wall->GetActorLocation(),FVector(2*Depth,280,Height),0);
+        Skin->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        return true;
+    };
     const auto Feet=Ch->FootPoint();
+    if(Stage>=282&&Stage<=285&&Ch->Transit.IsClimb()&&Ch->LinkProp->IsVisible()&&P.Ledge.Point>0.f)
+    {
+        const auto* LiveMagazine=Ch->MagazineProp.Get();
+        if(!LiveMagazine||!LiveMagazine->GetStaticMesh()||!LiveMagazine->IsVisible()){Check(false,TEXT("climb magazine missing"));return;}
+        const auto Bounds=LiveMagazine->GetStaticMesh()->GetBoundingBox().TransformBy(LiveMagazine->GetComponentTransform());
+        const auto& Edge=Ch->Transit.Lip;
+        const float Gap=FMath::Max(Edge.X-Bounds.Max.X,Bounds.Min.Z-Edge.Z);
+        KitMin=FMath::Min(KitMin,Gap);
+        if(Gap<1.5f)UE_LOG(LogTemp,Display,TEXT("LEDGE_MAG lane=%d t=%.3f point=%.2f gap=%.2f x=%.2f z=%.2f"),
+            Subtest,Ch->TransitAlpha(),P.Ledge.Point,Gap,Edge.X-Bounds.Max.X,Bounds.Min.Z-Edge.Z);
+    }
     const auto Velocity=Ch->GetVelocity();
     const bool Ramps=FParse::Param(FCommandLine::Get(),TEXT("RidgeRampView"));
     const bool HandMotion=FParse::Param(FCommandLine::Get(),TEXT("RidgeHandMotion"));
@@ -501,6 +522,10 @@ void ARidgeController::MotionBench()
         Slab(Ground-FVector(0,0,20),{4200,1500,40},0);
         for(int N=1;N<=2;++N)Slab(Ground+FVector(0,1300*N,-20),{3600,780,40},N==1?-16:16);
         Stand(Ground-FVector(1300,0,0));
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeLedgePoint")))
+        {
+            Subtest=0;ClockProbe=S.Sent;Advance(280);return;
+        }
         const bool ReviewSteps=FParse::Param(FCommandLine::Get(),TEXT("RidgeStepView"));
         const bool ReviewTurn=FParse::Param(FCommandLine::Get(),TEXT("RidgeTurnView"));
         if(ReviewTurn||ReviewSteps||FParse::Param(FCommandLine::Get(),TEXT("RidgeRunView")))
@@ -534,6 +559,91 @@ void ARidgeController::MotionBench()
         }
         Advance();break;
     }
+    case 280:
+    {
+        const bool Low=Subtest==2;
+        KitOrigin=Ground+FVector(-1300+Subtest*700,0,0);
+        Stand(KitOrigin);
+        if(!Obstacle(KitOrigin,Low?55.:Subtest?160.:108.,Low?22.:101.))return;
+        if((Subtest==1)!=Ch->Pack()->bLeftHand)Tap(EKeys::H);
+        bCaptured=true;CaptureTime=GetWorld()->GetTimeSeconds()-.6f;
+        KitMin=100.f;bObserved=false;Advance();return;
+    }
+    case 281:
+    {
+        if(Elapsed<.7f)return;
+        FRidgeTransit Plan;
+        const auto Wanted=Subtest==2?ERidgeAction::Vault:ERidgeAction::Climb;
+        if(!Check(Ch->ProbeLedge(Plan)==ERidgeApproach::Grip&&Plan.Kind==Wanted&&
+            Ch->LinkProp->IsVisible()&&P.SwitchHands==0&&P.HandSide==(Subtest==1?-1.f:1.f),
+            FString::Printf(TEXT("armed at obstacle %d, type %d hand %.1f"),Subtest,int(Plan.Kind),P.HandSide)))return;
+        if(!Subtest)Inject(EKeys::MiddleMouseButton,true);
+        Inject(EKeys::SpaceBar,true);Advance();return;
+    }
+    case 282:
+        if(!Ch->Transit.IsClimb()&&Elapsed<.52f)return;
+        if(!Check(Ch->Transit.IsClimb(),TEXT("point trial entered transit")))return;
+        if(Subtest)
+        {
+            Inject(EKeys::RightMouseButton,true);
+            Inject(EKeys::MiddleMouseButton,true);
+        }
+        Inject(Subtest==1?EKeys::Left:EKeys::Right,true);
+        Advance();return;
+    case 283:
+    {
+        const bool Low=Subtest==2,Left=Subtest==1;
+        const float A=Ch->TransitAlpha();
+        if(A<.31f&&Ch->Transit.IsClimb())return;
+        Inject(Left?EKeys::Left:EKeys::Right,false);
+        Inject(EKeys::LeftMouseButton,true);
+        TakeFrame(FString::Printf(TEXT("ledge-%d-point"),Subtest));
+        if(!Check(Ch->Transit.IsClimb()&&!Ch->bClose&&Ch->AimZoom()<.01f&&Ch->ScopeBlend()<.01f&&
+            (Low?!Ch->bSingleAim&&Ch->bFreeLook:Ch->bSingleAim&&P.Single>.95f&&Ch->LinkProp->IsVisible()),
+            FString::Printf(TEXT("independent ledge point %d weight=%.2f shown=%d zoom=%.2f"),Subtest,P.Single,
+                Ch->LinkProp->IsVisible(),Ch->AimZoom())))return;
+        if(!Low)
+        {
+            const auto Fixed=Mesh->GetSocketLocation(Left?TEXT("Hand_R"):TEXT("Hand_L"));
+            const auto Free=Mesh->GetSocketLocation(Left?TEXT("Hand_L"):TEXT("Hand_R"));
+            const FVector Pad=Ch->Transit.Lip+FVector(-1,Left?P.Ledge.Span:-P.Ledge.Span,4);
+            const auto Frame=Ch->LinkProp->GetComponentTransform();
+            const double Slip=FVector::Distance(Pad,Fixed);
+            const double Gap=FVector::Distance(Frame.TransformPosition(P.GripTarget(Left?-1:1)),Free);
+            const double AimError=FMath::Abs(FMath::FindDeltaAngleDegrees(Frame.Rotator().Yaw,Ch->AimHeading().Yaw));
+            const FVector View=Ch->AimHeading().UnrotateVector(Frame.GetLocation()-Ch->FieldEye());
+            UE_LOG(LogTemp,Display,TEXT("LEDGE_POSE %d view=%s hand=%s axis=%s"),Subtest,*View.ToCompactString(),
+                *(Free-Ch->Transit.Lip).ToCompactString(),*Frame.Rotator().ToCompactString());
+            if(!Check(Slip<4.&&Gap<.5&&Free.Z>Pad.Z+10.&&View.X>24.&&FVector::Distance(Free,Pad)>34.&&AimError<2.&&
+                FMath::Abs(Ch->GetActorRotation().Yaw)<.5&&Ch->FreeYaw*(Left?-1:1)>6.&&Ch->SignalPoint().Z>Pad.Z,
+                FString::Printf(TEXT("ledge support %d slip=%.2f grip=%.2f yaw=%.2f eye=%.2f muzzle=%.2f"),
+                    Subtest,Slip,Gap,AimError,Ch->FreeYaw,Ch->SignalPoint().Z-Pad.Z)))return;
+            ProbeOrigin=Fixed;
+        }
+        Tap(EKeys::H);
+        Advance();return;
+    }
+    case 284:
+        if(Elapsed<.068f)return;
+        if(!Check(Ch->Transit.IsClimb()&&W.Charge==30&&S.Sent==ClockProbe&&!bLiveTrigger&&
+            !Ch->HasWeaponSupport(true)&&!Ch->bClose&&Ch->AimZoom()<.01f&&Ch->Pack()->bLeftHand==(Subtest==1)&&
+            (Subtest==2||FVector::Distance(ProbeOrigin,Mesh->GetSocketLocation(Subtest?TEXT("Hand_R"):TEXT("Hand_L")))<2.),
+            TEXT("no fire or zoom and planted palm stays put")))return;
+        Inject(EKeys::MiddleMouseButton,false);Inject(EKeys::RightMouseButton,false);
+        Inject(EKeys::SpaceBar,false);Advance();return;
+    case 285:
+        if(Ch->Transit.IsClimb()&&Elapsed<2.f)return;
+        if(Elapsed<.51f)return;
+        if(!Check(!Ch->Transit.IsBusy()&&Move->IsMovingOnGround()&&!bLiveTrigger&&!Ch->bSingleAim&&
+            P.Single<.01f&&Ch->LinkProp->IsVisible()&&W.Charge==30&&S.Sent==ClockProbe&&
+            FMath::Abs(Feet.Z-Ground.Z-(Subtest==2?0.:Subtest?160.:108.))<3.,
+            TEXT("settled without delayed trigger or stale pointing")))return;
+        if(Subtest!=2)Require(KitMin>1.5f&&KitMin<100.f,
+            FString::Printf(TEXT("ledge magazine clearance lane %d minimum %.2f cm"),Subtest,KitMin));
+        Inject(EKeys::LeftMouseButton,false);
+        if(++Subtest<3){Advance(280);return;}
+        Require(Voyage()->Ledger.Revision==0,TEXT("completed ledge pointing on both sides and a low vault"));
+        EndBench();return;
     case 240: TurnBench(false);return;
     case 220: case 221: case 222: case 223: case 224: case 225: case 226:
     case 227: case 228: case 229: case 230: case 231: case 232: case 233: case 234:
@@ -1757,12 +1867,7 @@ void ARidgeController::MotionBench()
     {
         if(Elapsed<.58)return;
         KitOrigin=Feet;
-        auto* Wall=GetWorld()->SpawnActor<ARidgeBarrier>(KitOrigin+FVector(169,0,80),FRotator::ZeroRotator);
-        if(!Check(Wall!=nullptr,TEXT("isolated climb face")))return;
-        Wall->Shape->SetBoxExtent({101,140,80},true);
-        Wall->Lane=7;Wall->Tags.AddUnique(TEXT("Obstacle"));
-        auto* Skin=Slab(Wall->GetActorLocation(),FVector(202,280,160),0);
-        Skin->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        if(!Obstacle(KitOrigin,160.,101.))return;
         // In this offscreen replay only the captured field routes LMB to
         // PressTrigger. No desktop cursor capture is requested.
         bCaptured=true;CaptureTime=GetWorld()->GetTimeSeconds()-.6f;

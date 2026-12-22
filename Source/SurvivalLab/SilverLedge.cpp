@@ -49,6 +49,9 @@ void ARidgeCharacter::ComputeLedgePose(FRidgePose& P)const
     const float T=FMath::Clamp((A-Plant)/(1-Plant),0.f,1.f);
     const bool Quick=C.Kind==ERidgeAction::Vault;
     F.Weight=EaseLedge(0,Plant+.105f,A)*(1-EaseLedge(.885f,1,T));
+    // The animation proxy refreshes this sample after movement. Compute the
+    // released hand here as well as for the mesh and camera on the game thread.
+    if(P.Single>0.f&&CanPointOnLedge())F.Point=EaseLedge(0.f,1.f,P.Single)*F.Weight;
     F.Align=FMath::FindDeltaAngleDegrees(float(GetActorRotation().Yaw),float(In.Rotation().Yaw))*
         EaseLedge(0,Plant+.12f,A)*(1-EaseLedge(.77f,1,T));
     const FRotator Axis(0,GetActorRotation().Yaw+F.Align,0);

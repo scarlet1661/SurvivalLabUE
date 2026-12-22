@@ -107,7 +107,7 @@ struct FSilverLedge
     FVector Hip=FVector::ZeroVector, Lip=FVector::ZeroVector;
     FVector Ankle[2]{};
     float Pitch[2]{},Knee[2]{},Grip[2]{};
-    float Align=0,Weight=0,Bend=0,Twist=0,Span=0;
+    float Align=0,Weight=0,Bend=0,Twist=0,Span=0,Point=0;
 };
 
 // Small value copy for the animation worker. Clinical state and inventory stay on the game thread.

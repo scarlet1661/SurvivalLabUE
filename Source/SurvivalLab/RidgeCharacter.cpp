@@ -267,7 +267,7 @@ void ARidgeCharacter::ServerCameraRig_Implementation(bool Equip)
 }
 void ARidgeCharacter::ServerHand_Implementation()
 {
-    if(!Pack())return;
+    if(!Pack()||Transit.IsClimb())return;
     Pack()->bLeftHand=!Pack()->bLeftHand;
     if(bFieldRunner)Cue(TEXT("fold1"),.18f);
     Say(Pack()->bLeftHand?TEXT("左手"):TEXT("右手"));
