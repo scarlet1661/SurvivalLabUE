@@ -53,7 +53,7 @@ void ARidgeController::DisplayBench()
         return ProbePointer(GetWorld(),A,EProbe::Down,A)&&ProbePointer(GetWorld(),B,EProbe::Move,A)&&
                ProbePointer(GetWorld(),B,EProbe::Up,B);
     };
-    auto Frame=[&](bool OK,const TCHAR* Name)
+    auto Frame=[&](bool OK,const TCHAR* Name,int32 NextStage=INDEX_NONE)
     {
         if(!Check(OK,Name))return;
         for(const auto& B:H->Buttons)
@@ -65,7 +65,7 @@ void ARidgeController::DisplayBench()
             }
         }
         if(!Check(GetWorld()->GetGameViewport()&&!GetWorld()->GetGameViewport()->EngineShowFlags.Wireframe,TEXT("ordinary shaded view")))return;
-        TakeFrame(Name);Advance();
+        TakeFrame(Name);Advance(NextStage);
     };
     if(!InFog())
     {
@@ -727,15 +727,29 @@ void ARidgeController::DisplayBench()
     case 454:if(Click(EKeys::Tab))Advance();break;
     case 455:
         if(!Check(Page==EFogPage::Inventory&&!bItemInfo&&H->QuickWidth>0,TEXT("return from health to the bag")))return;
-        if(!Check(H->AuditIndex(this),TEXT("all physical ids resolve once, grouped into 78 useful records with sources, use and model")))return;
+        if(!Check(H->AuditIndex(this),TEXT("each live id resolves to exactly one distinct design with sources, use and model")))return;
         V->Sample.X=S.Elapsed;
         if(Click(EKeys::F2))Advance(4551);break;
     case 4551:
         Frame(H->IndexItem==FogStore::Gear&&Page==EFogPage::Inventory&&H->CellSide==0&&LiveExpedition(),TEXT("ui-19-index-guns"));break;
     case 4552:
-        if(Click(EKeys::F2,FogStore::Lenses))Advance();break;
+        if(Click(EKeys::F2,FogStore::Sidearms+1))Advance(45521);break;
+    case 45521:
+        Frame(H->IndexItem==FogStore::Sidearms+1,TEXT("ui-19-index-sidearm"));break;
+    case 45522:
+        if(Click(EKeys::F2,FogStore::Lenses))Advance(4553);break;
     case 4553:
-        Frame(H->IndexItem==FogStore::Lenses,TEXT("ui-19-index-parts"));break;
+        Frame(H->IndexItem==FogStore::Lenses,TEXT("ui-19-index-parts"),45531);break;
+    case 45531:
+        if(Click(EKeys::F2,FogStore::WideMag-1))Advance();break;
+    case 45532:
+        Frame(H->IndexItem==FogStore::WideMag-1,TEXT("ui-19-index-fitting"));break;
+    case 45533:
+        if(Click(EKeys::F2,FogStore::Plates))Advance();break;
+    case 45534:
+        if(Click(EKeys::F2,FogStore::PlateKind(3)))Advance();break;
+    case 45535:
+        Frame(H->IndexItem==FogStore::PlateKind(3),TEXT("ui-19-index-plate"),4554);break;
     case 4554:
         Press(EKeys::Five);Press(EKeys::Down);Advance();break;
     case 4555:

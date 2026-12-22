@@ -133,7 +133,7 @@ void AFogRun::MakeCache(int32 Id,const FVector& At)
         // Pick a site without consuming the expedition RNG or rerolling on F6.
         if(Id==14+int32(uint32(Round.Seed)%21u))
         {
-            C.Extras.Add(FogStore::Sidearms+(Round.MapId==1?1:0));
+            C.Extras.Add(FogStore::ShoreSidearm(Round.MapId));
             C.Extras.Add(FogStore::Supply(0,6));
         }
         // A pair on separate approach lanes and a pair further inland.

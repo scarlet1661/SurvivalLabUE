@@ -5,6 +5,7 @@
 #include "FogStyle.h"
 #include "FogText.h"
 #include "FogWorkshop.h"
+#include "FogService.h"
 
 // The index describes item designs. Positions, wear and the order of actual
 // rounds belong to the inspected instance and must never be changed here.
@@ -23,7 +24,7 @@ namespace FogIndex
     static constexpr const TCHAR* Sections[]={
         TEXT("枪械"),TEXT("枪械配件"),TEXT("弹匣"),TEXT("防护衣身"),TEXT("防弹插板"),TEXT("战术胸挂"),
         TEXT("头盔"),TEXT("耳机"),TEXT("面罩"),TEXT("背包"),TEXT("保险箱"),TEXT("投掷物"),
-        TEXT("原料与杂物"),TEXT("加工材料"),TEXT("携行组件"),TEXT("行动任务"),TEXT("医疗用品"),TEXT("食物与饮水"),TEXT("步枪弹")};
+        TEXT("原料与杂物"),TEXT("加工材料"),TEXT("携行组件"),TEXT("行动任务"),TEXT("医疗用品"),TEXT("食物与饮水"),TEXT("通用弹药")};
     static_assert(UE_ARRAY_COUNT(Sections)==SectionCount);
 
     int Design(int K)
@@ -99,11 +100,14 @@ namespace FogIndex
     FString How(int K)
     {
         if(IsBox(K))return TEXT("拖到弹匣上逐发压入，最后压入的先发射。");
-        if(IsMag(K))return TEXT("放入胸挂或口袋可换弹，右键可卸出子弹。");
+        if(IsMag(K))return LongShell(K)?TEXT("步枪用，放入胸挂长格可换弹。右键可卸弹。"):
+            TEXT("步枪与手枪通用。放入快取区可换弹，右键可卸弹。");
         if(IsCast(K))return TEXT("放入胸挂或口袋，取出后投掷。");
         if(IsCare(K))return FString::Printf(TEXT("%s    /    基础用时 %.1f 秒"),Product(K).Action,Product(K).Time);
-        if(IsPlate(K))return TEXT("打开防具页，选择防护背心的前板或后板。");
-        if(IsLens(K)||IsFitting(K))return TEXT("在储物柜整备页双击步枪，选择对应安装位。");
+        if(IsPlate(K))return TEXT("拖到防护背心安装，防具页可选择前板或后板。");
+        if(IsLens(K)||IsFitting(K))
+            return FString::Printf(TEXT("拖到步枪安装。整备时双击步枪，选择%s。"),
+                IsLens(K)?TEXT("瞄具"):SocketLabel((K-Fittings)/2));
         if(IsSidearm(K))return TEXT("穿戴至手枪位，使用 12 发弹匣。卸匣后可存入枪柜抽屉。");
         if(IsGear(K))
         {
@@ -141,11 +145,31 @@ namespace FogIndex
         if(K==Mail)return {TEXT("复线运送"),TEXT("任务指定的中转点")};
         if(K==Echo)return {TEXT("行动区"),TEXT("回声记录点")};
         if(K==Belt)return {TEXT("仅在行动中使用"),FString()};
-        if(IsSidearm(K))return {K==Sidearms?TEXT("北岭转运站"):TEXT("沉泵湾"),TEXT("手枪")};
+        if(IsSidearm(K))return {K==ShoreSidearm(0)?TEXT("北岭转运站    /    货箱搜取"):TEXT("沉泵湾    /    货箱搜取"),
+            TEXT("同箱有备用短弹匣，行动中注意检查余弹。")};
+        if(IsMag(K)&&!LongShell(K))return {TEXT("手枪货箱搜取"),TEXT("两处行动区都有机会获得。")};
+        if(IsWide(K))return {TEXT("原有库存    /    无固定售卖"),TEXT("可从已安装的步枪上卸下。")};
+        if(K==CareTonic)return {TEXT("公共空投    /    无固定售卖"),FString()};
         if(IsCast(K))return {TEXT("行动区搜取"),FString()};
-        if(IsBox(K))return {Family(K)==0?TEXT("舰上补给或搜取"):TEXT("行动区搜取"),TEXT("也可以从已装弹的弹匣卸出")};
+        if(IsBox(K))
+        {
+            const TCHAR* Location=Family(K)==0?TEXT("舰上补给或搜取"):Family(K)==1?
+                TEXT("快递货箱或到站补给    /    已装弹匣"):TEXT("邮运箱搜取");
+            return {Location,TEXT("也可右键弹匣卸出子弹。")};
+        }
         const int Cost=ShopCost(K);
-        FString Origin=Cost>0?FString::Printf(TEXT("舰上购买    %s"),*FogStyle::Credit(Cost)):FString(TEXT("行动区搜取"));
+        const FString Shop=Cost>0?FString::Printf(TEXT("舰上购买 %s"),*FogStyle::Credit(Cost)):FString();
+        const FString Origin=Cost>0?Shop:FString(TEXT("行动区搜取"));
+        if(IsFitting(K))return {Shop+TEXT("    /    货箱搜取"),TEXT("行动中可在改装页按 M 标记可能的货箱。")};
+        if(IsPlate(K)||IsLens(K))
+        {
+            const auto Bill=IsPlate(K)?FogService::Price(FogService::ETask::Make,K,{},K-Plates):
+                FogService::Price(FogService::ETask::MakeLens,K,{},K-Lenses+1);
+            const auto Find=Cost>0?Shop+TEXT("    /    货箱搜取"):FString(TEXT("高危区到站补给"));
+            return {Find+TEXT("    /    制造"),Bill.Label()};
+        }
+        if(IsMag(K))return {TEXT("行动区搜取    /    空匣 ")+FogStyle::Credit(Cost),
+            TEXT("满匣 ")+FogStyle::Credit(ShopCost(RifleFull))+TEXT("    /    舰上枪匠")};
         if(IsPart(K)||IsCare(K))
         {
             const auto Job=FogWorks::Plan(L,IsPart(K)?FogWorks::ComponentJob(K):FogWorks::MedicalJob(K));
@@ -153,14 +177,19 @@ namespace FogIndex
             {
                 TArray<FString> Lines;
                 for(const auto& I:Job.Inputs)Lines.Add(FString::Printf(TEXT("%s × %d"),*Label(I.Kind),I.Count));
-                return {IsPart(K)?FString(TEXT("舰上加工或回收")):Origin,FString::Join(Lines,TEXT("    "))};
+                Lines.Add(FogStyle::Credit(Job.Cost));
+                const FString Source=IsPart(K)?FString(TEXT("舰上加工或回收")):
+                    Origin+FString::Printf(TEXT("    /    制作 ×%d"),Job.Amount);
+                return {Source,FString::Join(Lines,TEXT("    "))};
             }
         }
         if(IsGear(K)&&SlotOf(K)!=Primary&&GradeOf(K)>1)
         {
             const int Slot=SlotOf(K),Rank=GradeOf(K);
             const auto P=Pattern(Slot,Rank);
-            return {FString::Printf(TEXT("%s    /    由%s升级"),*Origin,*Variant(Slot,Rank-1)),Inputs(P.A,P.Need,P.B)};
+            const FString Upgrade=FString::Printf(TEXT("由%s升级"),*Variant(Slot,Rank-1));
+            return {Slot==Safe?Upgrade:Origin+TEXT("    /    ")+Upgrade,
+                Inputs(P.A,P.Need,P.B)+TEXT("    ")+FogStyle::Credit(P.Cost)};
         }
         return {Origin,FString()};
     }
@@ -323,6 +352,8 @@ bool ARidgeHUD::AuditIndex(const ARidgeController* PC)const
     using namespace FogStore;
     const auto& Ledger=PC->Voyage()->Ledger;
     TSet<int> Seen;
+    TSet<FString> Names;
+    const bool Trace=FParse::Param(FCommandLine::Get(),TEXT("RidgeTypeAudit"));
     int Fields=0,TooTight=0;
     auto Fit=[&](int K,const FString& Text,float Width,float Size,EFogFace Face)
     {
@@ -369,13 +400,31 @@ bool ARidgeHUD::AuditIndex(const ARidgeController* PC)const
                 Fit(K,FogStore::Label(K),135,16,FogStyle::Heavy);
                 FitNote(K,Product(K).Effect,394,16,FogStyle::Heavy);
             }
+            const auto Key=Title(K).Replace(TEXT(" "),TEXT(""));
+            if(Key.IsEmpty()||Names.Contains(Key))return false;
+            Names.Add(Key);
+            if(Trace)
+                UE_LOG(LogTemp,Display,TEXT("INDEX_CARD %d|%s|%s|%s|%s|%s|%s|%s"),K,Chapters[Chapter(I)].Name,
+                    Sections[I],*Title(K),*Benefit(K),*How(K),*Source.Key,*Source.Value);
             Seen.Add(K);
         }
     }
     for(int K=0;K<Kinds;++K)
-        if(!Seen.Contains(Design(K))||Section(Design(K))!=Section(K))return false;
+    {
+        if(!Seen.Contains(Design(K))||Section(Design(K))!=Section(K)||Design(Design(K))!=Design(K))return false;
+        if(Trace)UE_LOG(LogTemp,Display,TEXT("INDEX_ROUTE %d %d"),K,Design(K));
+    }
+    // A shell absorbs its loaded states. A loose family keeps one count.
+    const int Expected=Kinds-Families*(ClipSize(Mag)+WideSize+RifleSize+LooseMax-1);
+    if(Trace)
+    {
+        FFogLedger Upgraded;
+        Upgraded.Workshop|=FogWorks::Loom;
+        UE_LOG(LogTemp,Display,TEXT("INDEX_LOOM %s"),*Sources(Upgraded,Cloth).Value);
+    }
     UE_LOG(LogTemp,Display,TEXT("INDEX_WIDTH designs=%d fields=%d tight=%d scale=%.3f"),Seen.Num(),Fields,TooTight,Scale);
-    return TooTight==0&&Seen.Num()==78&&List(Magazines).Num()==3&&List(Ball).Num()==Families&&
+    return TooTight==0&&Seen.Num()==Expected&&List(Magazines).Num()==3&&List(Ball).Num()==Families&&
+        List(Guns).Num()==Levels(Primary)+Levels(SideSlot)&&List(Attachments).Num()==WideMag-Lenses&&
         Design(Supply(2,LooseMax,true))==Supply(2,1,true)&&Design(Rifle(1,7))==RifleMag&&
         Design(INDEX_NONE)==INDEX_NONE&&Design(Kinds)==INDEX_NONE;
 }

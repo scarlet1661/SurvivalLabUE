@@ -120,6 +120,7 @@ namespace FogStore
     inline constexpr int32 Tail=0,Palm=1,Fore=2,FrontEnd=3,Mounts=4;
     constexpr bool IsFitting(int32 Id){return Id>=Fittings&&Id<WideMag;}
     constexpr bool IsSidearm(int32 Id){return Id>=Sidearms&&Id<FirstCare;}
+    constexpr int32 ShoreSidearm(int32 MapId){return Sidearms+(MapId==1?1:0);}
     constexpr int32 Fitting(int32 Group,int32 Option)
     {
         return Group>=0&&Group<Mounts&&Option>=1&&Option<=2?Fittings+Group*2+Option-1:INDEX_NONE;
