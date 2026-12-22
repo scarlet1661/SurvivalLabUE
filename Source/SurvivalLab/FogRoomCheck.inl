@@ -24,7 +24,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
         if(!Test(!S.bAway&&W.Layout.Num()==V->SampleCount+1&&W.Layout.ContainsByPredicate(
             [&](const FFogTile& T){return T.Kind==V->Expected;}),TEXT("F6 restores the picked item exactly once")))return;
         TSet<int> Sites;
-        for(int I=0;I<FogRoom::Stocked;++I)
+        for(int I=0;I<FogRoom::Stocked(S.MapId);++I)
         {
             auto* Bin=S.Cache(First+I);
             const auto* Stand=Run->Node(First+I);
@@ -33,7 +33,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
                 Visible(Stand)==(I!=0),TEXT("F6 shelf position and content agree after leaving")))return;
             Sites.Add(Bin->RoomSlot);
         }
-        if(!Test(S.Cache(First)->Position.Equals(V->Sample,.1)&&S.NextSerial==First+FogRoom::Stocked,
+        if(!Test(S.Cache(First)->Position.Equals(V->Sample,.1)&&S.NextSerial==First+FogRoom::Stocked(S.MapId),
             TEXT("repair room re-entry does not respawn or duplicate supplies")))return;
         V->Phase=783;Advance(200);return;
     }
@@ -129,7 +129,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
     {
         if(Elapsed<.75f)return;
         if(!Test(S.bPractice&&Page==EFogPage::Field&&FogRoom::CheckMap(*Run)&&S.Runners.Num()>=4,
-            FString::Printf(TEXT("repair room on live map %d with six separate models"),S.MapId)))return;
+            FString::Printf(TEXT("repair room on live map %d with %d separate models"),S.MapId,FogRoom::Stocked(S.MapId))))return;
         for(auto& Peer:S.Runners)if(Peer.Id&&Peer.Pilot.IsValid()&&Peer.Body.IsValid())
         {
             Peer.Pilot->StopRace();Peer.Pilot->SetActorTickEnabled(false);
@@ -182,6 +182,10 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
     {
         Place(At({-27,-75,0}),At({129,-222,56}));Advance();return;
     }
+    if(!S.MapId)
+    {
+        #include "FogStreetCheck.inl"
+    }
     if(Stage==4)
     {
         Place(At({-220,372,0}),S.Cache(First)->Position);Advance();return;
@@ -202,9 +206,9 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
         Advance(10);return;
     }
     const int I=Stage/10-1,Step=Stage%10;
-    if(I>=FogRoom::Stocked)
+    if(I>=FogRoom::Stocked(S.MapId))
     {
-        if(Stage==70)
+        if(Stage==(FogRoom::Stocked(S.MapId)+1)*10)
         {
             V->Phase=781;
             V->Expected=Subtest;V->Sample=S.Cache(First)->Position;
@@ -213,7 +217,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
         if(Elapsed>3.f)Test(false,TEXT("F6 failed to leave the room"));
         return;
     }
-    const int Id=First+(I+1)%FogRoom::Stocked; // leave the counter item in the bag
+    const int Id=First+(I+1)%FogRoom::Stocked(S.MapId); // leave the counter item in the bag
     auto* Bin=S.Cache(Id);
     auto* Stand=Run->Node(Id);
     if(!Test(Bin&&Stand&&Bin->RoomSlot>=0,TEXT("fixture remains addressable")))return;
@@ -286,7 +290,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
         if(!Test(Page==EFogPage::Transfer&&SearchId==Id&&H->SearchBoard.Tiles.IsEmpty()&&
             !Visible(Stand)&&W.Layout.Num()==V->SampleCount+1&&H->Board.Tiles.IsValidIndex(Item)&&
             H->Board.Tiles[Item].Kind==Subtest,TEXT("taking article clears the 3D shelf and adds one piece")))return;
-        if(Id==First){Tap(EKeys::G);Advance(70);return;}
+        if(Id==First){Tap(EKeys::G);Advance((FogRoom::Stocked(S.MapId)+1)*10);return;}
         if(!Test(Drag(Cell(V->Expected),ShelfCell(0)),TEXT("drag article from pack back to support")))return;
         Advance();return;
     }

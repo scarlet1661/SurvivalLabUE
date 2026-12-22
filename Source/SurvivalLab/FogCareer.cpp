@@ -34,6 +34,17 @@ namespace Fog
         static const TCHAR* Basin[]={TEXT("西船坞"),TEXT("东泵房"),TEXT("北水塔"),TEXT("南堤岸"),TEXT("闸心")};
         return (Map==1?Basin:Ridge)[FMath::Clamp(Id,0,Areas-1)];
     }
+    const TCHAR* DistrictAt(const FVector& Here,int32 Map)
+    {
+        // Keep the five original AreaMask bits and their contract history.
+        if(Map==0&&Here.X>5450)
+        {
+            if(Here.X>=8278&&Here.X<=10922&&FMath::Abs(Here.Y-260)<126&&Here.Z>45)
+                return TEXT("东桥");
+            return Here.Y<0?TEXT("E1  市场"):TEXT("E2  货场");
+        }
+        return District(Area(Here),Map);
+    }
     const TCHAR* Sponsor(int32 Id)
     {
         static const TCHAR* Labels[]={TEXT("邮路联合社"),TEXT("观测局"),TEXT("回收队")};

@@ -140,4 +140,5 @@ const FRoomSlot Slots[]={
     {EPlace::Seat, 3, FVector(81,-246.3,45), FVector(0,90,0), FVector(61,-261.3,45), FVector(101,-228.3,75), FVector(81,-189.3,0)},
     {EPlace::Under, 3, FVector(184,-247.3,0), FVector(0,90,0), FVector(162,-264.3,0), FVector(206,-230.3,30), FVector(184,-189.3,0)},
     {EPlace::Under, 3, FVector(96,-247.3,0), FVector(0,90,0), FVector(74,-264.3,0), FVector(118,-230.3,30), FVector(96,-189.3,0)},
+    #include "FogStreetTables.inl"
 };

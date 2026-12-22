@@ -83,17 +83,28 @@ for s in (-1,1):
             pipe((i*430+j*121,s*3896,95),(i*430+j*121,s*3896,256),3.2,iron,n=6)
     for z in [133,183,250]:pipe((-5360,s*3896,z),(5360,s*3896,z),3.1,iron,n=7)
     collision((0,s*3925,175),(10950,15,350),'Platform rail')
-    collision((s*5370,0,207),(18,7900,414),'Security rail')
+    # The eastern perimeter has two service passages. Keep the same cuts
+    # through all three rails, their concrete feet and the movement shell.
+    opened=s>0 and '--east-street' in sys.argv
+    sections=[(-3950,3950)] if not opened else [(-3950,-1150),(-690,690),(1150,3950)]
+    for a,b in sections:
+        collision((5390 if opened else s*5370,(a+b)/2,207),(82 if opened else 18,b-a,414),'Security rail')
     for j in range(-8,9):
+        if opened and abs(j)==2:continue
         y=j*460
         box((s*5390,y,70),(82,448,141),stone,'Concrete')
         for i in (-1,1):box((s*5365,y+119*i,171),(10,11,337),iron)
-    for z in [180,232,328]:pipe((s*5366,-3880,z),(s*5366,3880,z),4,iron,n=8)
+    for a,b in sections:
+        for z in [180,232,328]:pipe((s*5366,max(-3880,a),z),(s*5366,min(3880,b),z),4,iron,n=8)
     for x in [-5060,-2750,-590,2750,5060]:lamp((x,3480*s,0),-s)  # clear both entry circles
 for x in [-4510,-1860,960,3800]:
     for s in [-1,1]:sign('NORTH  RIDGE',(x,246*s,.62),285,37,dye(pale,.84),X*s,-Y*s)
 apron(False)
 export('SM_TransferGround')
+if '--east-street' in sys.argv:
+    from EastStreet.street import street
+    street(freight,guard,lamp)
+    sys.exit(0)
 
 # Passenger platform and open transverse halls. Wide doors on both sides of each shelter.
 def platform(cx,cy,col,code):

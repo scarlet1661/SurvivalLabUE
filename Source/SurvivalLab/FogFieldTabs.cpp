@@ -102,7 +102,7 @@ void ARidgeHUD::FieldOverview(ARidgeController* PC,AFogRun* Run)
     Glyph(Icon::Clock,A+17,T+17,21,Paper);
     Type(S.MapId?TEXT("沉泵湾"):TEXT("北岭转运站"),A+49,T+28,164,22,Ivory,Heavy);
     Type(Fog::Time(Remaining),A+225,T+28,Span-242,26,Remaining<60?Alert:Ivory,Dial,1);
-    Type(Fog::District(Fog::Area(W.Body->FootPoint()),S.MapId),A+17,T+60,155,16,Paper);
+    Type(Fog::DistrictAt(W.Body->FootPoint(),S.MapId),A+17,T+60,155,16,Paper);
     Type(S.bPractice?FString(TEXT("无损演练")):Fog::Grade(S.Level),A+171,T+60,Span-189,15,Ash,Body,1);
     Panel(A+17,T+79,Span-34,1,Rule);
     for(int I=0;I<5;++I)

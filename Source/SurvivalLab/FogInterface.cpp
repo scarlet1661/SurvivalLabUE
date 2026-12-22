@@ -216,7 +216,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         const bool Quiet=Fog::Quiet(S);
         // Upper-left: the time limit and the room the player is actually in.
         Panel(Edge,25,3,53,Remaining<60?Alert:Paper);
-        Type(Fog::District(Fog::Area(Here),S.MapId),Edge+15,38,156,23,Ivory,Heavy);
+        Type(Fog::DistrictAt(Here,S.MapId),Edge+15,38,156,23,Ivory,Heavy);
         Glyph(Icon::Clock,Edge+185,25,21,Ash);
         Type(Fog::Time(Remaining),Edge+214,36,82,26,Remaining<60?Alert:Ivory,Dial,1);
         Type((S.bPractice?FString(TEXT("演练")):Fog::Grade(S.Level))+

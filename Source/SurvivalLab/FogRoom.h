@@ -11,7 +11,7 @@ struct FFogSpec;
 
 namespace FogRoom
 {
-    inline constexpr int32 Stocked=6;
+    inline constexpr int32 Stocked(int Map){return Map==0?9:6;}
     int Width(int Slot);
     const TCHAR* Source(int Slot);
     bool Fit(int Slot,int Kind,const FFogSpec& State,UStaticMeshComponent* Part=nullptr);

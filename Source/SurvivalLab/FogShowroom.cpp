@@ -1235,7 +1235,7 @@ bool ARidgeHUD::FallenSubject(AFogPoint* Point,float X,float Y,float FrameW,floa
             if(!Component||!Component->GetStaticMesh()||!Component->IsVisible()||
                 !Component->Bounds.GetBox().Intersect(Area))continue;
             const auto& Name=Component->GetStaticMesh()->GetName();
-            if(Name.StartsWith(TEXT("SM_"))&&Name!=TEXT("SM_AlpineSky")&&Name!=TEXT("SM_Forest"))
+            if(Name.StartsWith(TEXT("SM_"))&&Name!=TEXT("SM_AlpineSky")&&Name!=TEXT("SM_Forest")&&Name!=TEXT("SM_EastForest"))
                 GroundLens->ShowOnlyComponent(Component);
         }
         if(Wear&&Wear->Bounds.GetBox().Intersect(Area))GroundLens->ShowOnlyComponent(Wear);

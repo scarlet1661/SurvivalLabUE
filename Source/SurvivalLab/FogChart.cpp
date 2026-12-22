@@ -19,9 +19,11 @@ void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W
     const auto& S=Run->R();
     const auto& Me=Run->Player();
     const FVector Here=Me.Body->FootPoint();
-    const FVector2D C(X+W*.5,Y+H*.5);
-    const float K=FMath::Min(W/11420.f,H/8340.f);
-    const float L=C.X-K*5710.f,T=C.Y-K*4170.f,U=K*11420.f,V=K*8340.f;
+    const bool Street=S.MapId==0;
+    const float WorldSpan=Street?18260.f:11420.f;
+    const float K=FMath::Min(W/WorldSpan,H/8340.f);
+    const float U=K*WorldSpan,V=K*8340.f,L=X+(W-U)*.5f,T=Y+(H-V)*.5f;
+    const FVector2D C(L+K*5710.f,T+K*4170.f);
     const bool Live=Full&&!S.bEnded&&PC->Page==EFogPage::District;
     const int32 Target=S.bEnded?S.ExitUsed:Run->Objective();
     auto At=[&](const FVector& P){return C+FVector2D(P)*K;};
@@ -48,6 +50,16 @@ void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W
         DrawTexture(Survey,Left+L*Scale,Top+T*Scale,U*Scale,V*Scale,0,0,1,1,
             Full?FLinearColor(.57f,.68f,.75f):FLinearColor(.35f,.45f,.52f));
         Panel(L,T,U,V,Opacity(SteelPlate,Full?.14f:.26f));
+    }
+    if(Street)
+    {
+        // Distinguish E1 from E2 on the same orthophoto as the station.
+        for(int Sign:{-1,1})
+        {
+            const auto Tint=Sign<0?Moss:Brass;
+            Panel(C.X+7910*K,C.Y+(Sign<0?-2890:260)*K,4290*K,(Sign<0?3150:2630)*K,Opacity(Tint,.14f));
+            Panel(C.X+4950*K,C.Y+(Sign*920-122)*K,3640*K,244*K,Opacity(Tint,.46f));
+        }
     }
     if(S.MapId==1)
     {
@@ -82,8 +94,18 @@ void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W
     if(Full)
     {
         const auto Grid=Opacity(Paper,.112f);
-        for(int I=-5;I<=5;++I)Panel(C.X+I*1000*K,T,.8f,V,Grid);
+        for(int I=-5;I<=(Street?12:5);++I)Panel(C.X+I*1000*K,T,.8f,V,Grid);
         for(int I=-3;I<=3;++I)Panel(L,C.Y+I*1000*K,U,.8f,Grid);
+        if(Street)
+        {
+            Panel(C.X+8280*K,C.Y+148*K,2640*K,224*K,Opacity(Paper,.5f));
+            for(int Sign:{-1,1})
+            {
+                const float AX=C.X+9530*K,AY=C.Y+Sign*2540*K;
+                Panel(AX-38,AY-11,76,22,Carbon);
+                Type(Sign<0?TEXT("E1 市场"):TEXT("E2 货场"),AX-38,AY,76,15,Sign<0?Moss:Brass,Heavy,.5f);
+            }
+        }
         Route(S.Trail,Warm,false);
         if(Live)
         {

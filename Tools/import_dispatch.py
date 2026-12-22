@@ -15,7 +15,7 @@ names = ["T_Signals", "T_RidgePlan", "T_BasinPlan"]
 for name in names:
     if editor.does_asset_exist(folder + "/" + name) and os.getenv("FOGLINE_REIMPORT") != name:
         continue
-    source = root / "Import" / (name + ".png")
+    source = root / (os.getenv("FOGLINE_SURVEY", "Import") if name=="T_RidgePlan" else "Import") / (name + ".png")
     assert source.is_file(), source
     task = u.AssetImportTask()
     for prop, value in dict(automated=True, save=False, replace_existing=True, filename=str(source),
@@ -35,10 +35,13 @@ for name in names:
                                 address_x=u.TextureAddress.TA_CLAMP, address_y=u.TextureAddress.TA_CLAMP).items():
             obj.set_editor_property(prop, value)
         assert editor.save_loaded_asset(obj, False)
+    # A cold DDC can return the 32px placeholder until the UI texture is built.
+    world = u.get_editor_subsystem(u.UnrealEditorSubsystem).get_editor_world()
+    u.SystemLibrary.execute_console_command(world,"Editor.AsyncTextureCompilationFinishAll")
     w, h = obj.blueprint_get_size_x(), obj.blueprint_get_size_y()
-    assert min(w, h) >= 800
+    assert min(w, h) >= 800, (name,w,h)
     if name.endswith("Plan"):
-        assert (w,h)==(1713,1251)
+        assert (w,h)==((2739,1251) if name=="T_RidgePlan" else (1713,1251))
     else:
         assert abs(w/h - 1) < .02
     u.log(f"[Ridge] DISPATCH {name} {w}x{h}")

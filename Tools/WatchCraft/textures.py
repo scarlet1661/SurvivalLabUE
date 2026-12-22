@@ -11,10 +11,13 @@ import sys
 import numpy as np
 from PIL import Image
 
-root, out = map(Path, sys.argv[1:])
+root, out = map(Path, sys.argv[1:3])
+street = sys.argv[3:] == ['--street']
+prefix, label = ('O03-', 'Street') if street else ('P08-', 'Watch')
 out.mkdir(parents=True, exist_ok=True)
-for name, size in dict(Recorder=2048, Radio=2048, Pump=2048, Board=1024, Flip=1024, Clip=1024).items():
-    stem = 'P08-' + name
+sizes = dict(Row=4096, Clock=4096) if street else dict(Recorder=2048, Radio=2048, Pump=2048, Board=1024, Flip=1024, Clip=1024)
+for name, size in sizes.items():
+    stem = prefix + name
     data = (root / stem / (stem + '.glb')).read_bytes()
     book = json.loads((root / stem / 'receipt.json').read_text('utf8'))
     assert book['glb_hash'] == sha256(data).hexdigest()
@@ -37,5 +40,5 @@ for name, size in dict(Recorder=2048, Radio=2048, Pump=2048, Board=1024, Flip=10
             v[:, :, 1] *= -1.
             v *= 127.5 / np.maximum(1., np.linalg.norm(v, axis=2, keepdims=True))
             img = Image.fromarray(np.clip(v + 128, 0, 255).astype('u1'))
-        img.save(out / f'T_Watch{name}_{suffix}.png', compress_level=2)
+        img.save(out / f'T_{label}{name}_{suffix}.png', compress_level=2)
     print('ART_TEXTURE', name, size, 'RGB ORM normal', flush=True)

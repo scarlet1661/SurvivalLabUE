@@ -149,7 +149,7 @@ void UFogShotFX::Prepare(AFogRun& Host)
             auto* Part=It->GetStaticMeshComponent();
             if(!Part||!Part->GetStaticMesh())continue;
             const auto Name=Part->GetStaticMesh()->GetName();
-            if(Name==TEXT("SM_TransferGround")||Name==TEXT("SM_ExchangeHalls")||
+            if(It->ActorHasTag(TEXT("EastStreet"))||Name==TEXT("SM_TransferGround")||Name==TEXT("SM_ExchangeHalls")||
                Name.StartsWith(TEXT("SM_North"))||(Name.StartsWith(TEXT("SM_Basin"))&&
                Name!=TEXT("SM_BasinSheet")))RegisterSurface(Part);
         }

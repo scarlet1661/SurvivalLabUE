@@ -6,7 +6,16 @@
 
 void FFogPath::Gather(UWorld* World,bool bBasin)
 {
+    Width=bBasin?219:OriginX+1+12192/Pitch;
     Cells.Init(0,Width*Height);Blocks.Reset();
+    if(!bBasin)
+    {
+        // Skip the unwalkable rail siding behind the two loading gates.
+        for(int32 X=OriginX+112;X<Width;++X)
+            for(int32 Y=0;Y<Height;++Y)
+                if(FMath::Abs((Y-Height/2)*Pitch)>((X-OriginX)*Pitch<7950?1316:2888))
+                    Cells[Key(X,Y)]=2;
+    }
     Channels.Reset();
     if(bBasin)
     {
@@ -20,7 +29,7 @@ void FFogPath::Gather(UWorld* World,bool bBasin)
         const bool CanClimb=It->ActorHasTag(TEXT("Obstacle"))&&B.Origin.Z+B.BoxExtent.Z<164;
         const FVector2D Centre(B.Origin),Half(B.BoxExtent);
         Blocks.Add({Centre,Half,CanClimb});
-        const int32 CX=Width/2+FMath::RoundToInt(Centre.X/Pitch),CY=Height/2+FMath::RoundToInt(Centre.Y/Pitch);
+        const int32 CX=OriginX+FMath::RoundToInt(Centre.X/Pitch),CY=Height/2+FMath::RoundToInt(Centre.Y/Pitch);
         const int32 DX=FMath::CeilToInt((Half.X+60)/Pitch)+1,DY=FMath::CeilToInt((Half.Y+60)/Pitch)+1;
         for(int32 X=FMath::Max(0,CX-DX);X<=FMath::Min(Width-1,CX+DX);++X)
             for(int32 Y=FMath::Max(0,CY-DY);Y<=FMath::Min(Height-1,CY+DY);++Y)
@@ -34,7 +43,7 @@ void FFogPath::Gather(UWorld* World,bool bBasin)
 }
 int32 FFogPath::Nearby(const FVector& P,float Min,float Max,const FVector& From)const
 {
-    const int32 CX=Width/2+FMath::RoundToInt(P.X/Pitch),CY=Height/2+FMath::RoundToInt(P.Y/Pitch);
+    const int32 CX=OriginX+FMath::RoundToInt(P.X/Pitch),CY=Height/2+FMath::RoundToInt(P.Y/Pitch);
     const int32 Range=FMath::CeilToInt(Max/Pitch)+1;
     double Seen=DBL_MAX;int32 Best=-1;
     for(int32 X=CX-Range;X<=CX+Range;++X)for(int32 Y=CY-Range;Y<=CY+Range;++Y)
@@ -58,7 +67,7 @@ bool FFogPath::Direct(int32 A,int32 B,bool bClimb,float Budget)const
     for(int32 I=1;I<=Steps;++I)
     {
         FVector V=FMath::Lerp(P,Q,double(I)/Steps);
-        const int32 X=Width/2+FMath::RoundToInt(V.X/Pitch),Y=Height/2+FMath::RoundToInt(V.Y/Pitch);
+        const int32 X=OriginX+FMath::RoundToInt(V.X/Pitch),Y=Height/2+FMath::RoundToInt(V.Y/Pitch);
         if(!Valid(X,Y)||Cells[Key(X,Y)]>(bClimb?1:0))return false;
         Extra+=Travel(Key(X,Y))-1.f;
     }

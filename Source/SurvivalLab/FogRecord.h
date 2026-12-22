@@ -20,8 +20,9 @@ namespace Fog
     inline constexpr int32 Relay=35, Dispatch=36, Receipt=37, Echo=38, Forecast=39, West=40, East=41, North=42, Train=43, Air=44, Shuttle=50, Broadcast=51, FirstDrop=60;
     // Each bit has exactly one matching piece. Spare copies use Extras.
     inline constexpr uint8 LinkUnit=1, FieldPack=2, FieldSet=LinkUnit|FieldPack,AllGear=255;
-    // Surveyed route from entry through four supply clusters to the east
-    // exit, in metres. Budget 1.5 m/s with cover, one minute per district,
+    // North: 222 m to the original clusters plus 175 m through the two
+    // new districts and back via the opposite yard to the east exit.
+    // Allow 1.5 m/s with cover, one minute per district,
     // 90 s for treatment and reloading, 60 s for the last approach.
     constexpr int32 BudgetSeconds(int32 WalkMetres,int32 Districts)
     {
@@ -29,7 +30,7 @@ namespace Fog
     }
     constexpr int32 RaidLimit(int32 MapId)
     {
-        return MapId==1?BudgetSeconds(258,5):BudgetSeconds(222,5);
+        return MapId==1?BudgetSeconds(258,5):BudgetSeconds(222+175,5+2);
     }
     struct FGoods { const TCHAR* Title; const TCHAR* Short; int32 Value,Cells; float Kg; };
     const FGoods& Goods(int32 Id);

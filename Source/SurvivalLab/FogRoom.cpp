@@ -12,7 +12,7 @@
 
 namespace FogRoom
 {
-    enum class EPlace : uint8 {Counter,Lower,Rail,Long,Base,Upper,Seat,Under};
+    enum class EPlace : uint8 {Counter,Lower,Rail,Long,Base,Upper,Seat,Under,Passage,Market,Office};
     struct FRoomMap
     {
         FVector Origin;
@@ -27,6 +27,13 @@ namespace FogRoom
         int Fixture;
         FVector At,Angles,Min,Max,Stand;
     };
+    extern const FRoomMap Places[];
+    FRoomSlot StreetTable(EPlace Site,int X,int Y,int Front)
+    {
+        const FVector P=Places[0].Frame().InverseTransformPosition(FVector(X,Y,91));
+        return {Site,10+int(Site),P,FVector(0,Front*90,0),
+            P-FVector(37,27,0),P+FVector(37,27,58),P+FVector(0,Front*79,-91)};
+    }
     #include "FogRoomLayout.inl"
 
     // The rack has a single 4x2 footprint. Each small display surface takes
@@ -38,6 +45,9 @@ namespace FogRoom
         {
         case EPlace::Long:case EPlace::Base:case EPlace::Upper:return TEXT("武器架");
         case EPlace::Seat:case EPlace::Under:return TEXT("休息区");
+        case EPlace::Passage:return TEXT("东门");
+        case EPlace::Market:return TEXT("市场");
+        case EPlace::Office:return TEXT("货场");
         default:return TEXT("工作台");
         }
     }
@@ -212,7 +222,10 @@ void AFogRun::StockRepairRoom()
         Stock(EPlace::Long,{Kind(Primary,Grade),Kind(Primary,1),Kind(Primary,2)})&&
         Stock(Rng.RandRange(0,1)?EPlace::Base:EPlace::Upper,{RifleFull,Box,Lenses,PlateKind(1)})&&
         Stock(EPlace::Seat,{4,6,7,Optics})&&
-        Stock(EPlace::Under,{CareRelief,CareGauze,CareSeal,Patch});
+        Stock(EPlace::Under,{CareRelief,CareGauze,CareSeal,Patch})&&
+        (Round.MapId!=0||(Stock(EPlace::Passage,{Cloth,2,3})&&
+            Stock(EPlace::Market,{CareGauze,CareRelief,CareSeal})&&
+            Stock(EPlace::Office,{Clasps,Regulator,Lenses})));
     if(!Ready)
     {
         bMapFault=true;
@@ -284,7 +297,8 @@ FVector FogRoom::ReachAt(int Slot){return Slots[Slot].Stand;}
 bool FogRoom::CheckMap(AFogRun& Run)
 {
     const auto& S=Run.R();
-    if(S.Caches.Num()!=35+Stocked||Run.Points.Num()!=45+Stocked)return false;
+    const int Expected=Stocked(S.MapId);
+    if(S.Caches.Num()!=35+Expected||Run.Points.Num()!=45+Expected)return false;
     TSet<int> Used;
     int Cases=0;
     for(const auto& C:S.Caches)
@@ -308,6 +322,6 @@ bool FogRoom::CheckMap(AFogRun& Run)
         const double Floor=Slot.Min.Z;
         if(!Pos.Equals(Slot.At,.05)||FMath::Abs(Box.Min.Z-Floor)>.12)return false;
     }
-    return Cases==35&&Used.Num()==Stocked;
+    return Cases==35&&Used.Num()==Expected;
 }
 #endif

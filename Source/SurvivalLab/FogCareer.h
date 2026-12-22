@@ -38,6 +38,7 @@ namespace Fog
     void PayLine(FFogRound& S,const FFogRunner& W);
     int32 Area(const FVector& At);
     const TCHAR* District(int32 AreaId,int32 Map=0);
+    const TCHAR* DistrictAt(const FVector& Here,int32 Map);
     const TCHAR* Sponsor(int32 Id);
     const FContract& ContractInfo(int32 Line,int32 Chapter);
     const FRecipe& Recipe(int32 Device);

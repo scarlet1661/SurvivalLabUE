@@ -58,7 +58,7 @@ for source in sorted(content.rglob("*.uasset")):
             assert {s[5:] for s in sections if s.startswith("Watch")}==watch_sections[source.stem],(short,sections)
         if source.stem=="SM_BasinSheet":
             assert sections=={"Water"},sections
-        if source.stem=="SM_Forest":
+        if source.stem in ("SM_Forest","SM_EastForest"):
             assert sections=={"Fir","Needles","Peak","Rush","Wood"},sections
         if source.stem in ("SM_NorthCase","SM_NorthLid"):
             lid=source.stem=="SM_NorthLid"
@@ -173,7 +173,7 @@ for name in ("T_Signals","T_RidgePlan","T_BasinPlan"):
     assert isinstance(tex,u.Texture2D) and tex.get_editor_property("never_stream")
     assert tex.get_editor_property("lod_group")==u.TextureGroup.TEXTUREGROUP_UI
     w,h=tex.blueprint_get_size_x(),tex.blueprint_get_size_y()
-    assert min(w,h)>=800 and ((w,h)==(1713,1251) if name!="T_Signals" else w==h),(w,h)
+    assert min(w,h)>=800 and ((w,h)==((2739,1251) if name=="T_RidgePlan" else (1713,1251)) if name!="T_Signals" else w==h),(w,h)
 assert isinstance(assets["Dispatch/M_Exhibit"],u.Material)
 for prop in ('HandSupply','RoundFrost','RoundClay','SectionClip','SectionLong','DockKnife'):
     assert isinstance(assets["Field/SM_"+prop],u.StaticMesh),prop
@@ -226,7 +226,26 @@ for name in levels:
         scale=sky[0].get_world_scale()
         assert at.length()<.01 and (scale-u.Vector(1,1,1)).length()<.001,(at,scale)
         assert max(abs(rot.yaw),abs(rot.pitch),abs(rot.roll))<.01,rot
+    east=[a for a in actors if a.actor_has_tag('EastStreet')]
+    edge=[p for a in actors for p in a.get_components_by_class(u.StaticMeshComponent)
+          if p.get_editor_property('static_mesh')==assets["Field/SM_EastForest"]]
+    assert len(edge)==int(name=="NorthRidge"),name
+    if name!="NorthRidge":assert not east,name
     if name=="NorthRidge":
+        # The map retains the old 45 points. The three counter objects
+        # appear at run time just like the six displays in the repair room.
+        for key,expected in [('Field/SM_StreetRow',6),('Field/SM_StreetClock',1),
+                             ('Field/SM_EastStreet',1),('RepairRoom/SM_RepairShed',1)]:
+            parts=[part for a in east for part in a.get_components_by_class(u.StaticMeshComponent)
+                   if part.get_editor_property('static_mesh')==assets[key]]
+            assert len(parts)==expected and all(part.get_editor_property('visible') for part in parts),key
+        rail=[a for a in actors if a.get_actor_label().startswith('East Security rail ')]
+        assert len(rail)==3
+        for a in rail:
+            p=a.get_actor_location()
+            h=a.get_editor_property('half_size')
+            assert abs(p.x-5390)<.2 and min(abs(p.y-i) for i in (-920,920))>h.y+200,p
+        u.log('[Ridge] STREET_READ structures=9 passages=2')
         lights=[a.get_actor_location() for a in actors if a.get_actor_label().startswith('Apron light ')]
         for y in (-3480.,3480.):
             assert sum((at-u.Vector(-590.,y,244.)).length()<.1 for at in lights)==1,y

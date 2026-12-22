@@ -1,6 +1,7 @@
 #include "RidgeController.h"
 #include "FogWorkshop.h"
 #include "FogRoom.h"
+#include "FogShotFX.h"
 #include "FogService.h"
 #include "RidgeCharacter.h"
 #include "RidgeRival.h"

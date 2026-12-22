@@ -72,7 +72,7 @@ for box, index in walls:
 lines+=['};','const FRoomSlot Slots[]={']
 for index,group,p,low,high in sites:
     row('EPlace::'+group,index,vec(p['at']),vec(p['rotator']),vec(low),vec(high),vec(p['stand']))
-lines+=['};','']
+lines+=['    #include "FogStreetTables.inl"','};','']
 code='\n'.join(lines)
 if '--check' in sys.argv:
     if out.read_text(encoding='utf-8')!=code:

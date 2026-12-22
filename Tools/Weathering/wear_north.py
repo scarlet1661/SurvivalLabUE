@@ -158,6 +158,8 @@ def build():
     def pick(f):
         pts,cols,uvs,mat,mesh,n,mid=f;x,y,z=mid;flat=abs(n.z)>.6
         if mesh=='SM_TransferGround':
+            # No film on the concrete blocks removed at E1 and E2.
+            if x>5330 and z>1 and abs(abs(y)-920)<230:return
             if n.z>.9:
                 if abs(z)<.01 and mat in ('Concrete','Asphalt') and abs(x)<5500 and abs(y)<3860:return floor,7.5 if abs(y)<1500 and x<200 else 13,50
                 if mat=='RoadPaint' and abs(y)<420:return paint,20,70

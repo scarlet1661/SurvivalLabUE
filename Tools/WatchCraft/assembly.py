@@ -16,7 +16,7 @@ def geometry(folder, key):
     with np.load(path) as raw:
         points, uv, normals, faces = (raw[k] for k in ('p', 'uv', 'n', 'f'))
     # Recorded orientations of the actual Tripo exports, never the source render.
-    yaw = np.deg2rad(dict(Recorder=-93.5, Radio=-90, Flip=-90, Clip=-90, Pump=-90, Board=-92)[key])
+    yaw = np.deg2rad(dict(Recorder=-93.5, Radio=-90, Flip=-90, Clip=-90, Pump=-90, Board=-92, Row=-90, Clock=-90)[key])
     rot = np.array([[np.cos(yaw), np.sin(yaw), 0], [-np.sin(yaw), np.cos(yaw), 0], [0, 0, 1]])
     p = points @ rot
     scale = np.ptp(p, axis=0)
@@ -61,7 +61,8 @@ def prop(folder, name, size, at, *, spindle=False):
     ix = ix[areas > .00001]
     # Quantized, very thin slivers also lose their corner angle in single
     # precision. Give their shortest altitude 0.012 of the long edge (capped
-    # at 0.1 mm). Move every coincident seam vertex together to stay closed.
+    # at 0.1 mm for props and 0.8 mm for architecture). Move every coincident
+    # seam vertex together to stay closed.
     _, ref, groups = np.unique(coords, axis=0, return_inverse=True, return_index=True)
     groups = groups.reshape(-1)
     for _ in range(3):
@@ -69,7 +70,7 @@ def prop(folder, name, size, at, *, spindle=False):
         edges = np.roll(tris,-1,axis=1)-tris
         lengths = np.linalg.norm(edges,axis=2)
         longest = lengths.max(axis=1)
-        minimum = np.minimum(.01, .012 * longest)
+        minimum = np.minimum(.08 if size[2] > 500 else .01, .012 * longest)
         area = np.linalg.norm(np.cross(edges[:,0],edges[:,1]),axis=1)
         slivers = np.flatnonzero(area < minimum*longest*.8)
         if not len(slivers):break
@@ -121,7 +122,7 @@ def prop(folder, name, size, at, *, spindle=False):
         mesh.uv_layers.active.data.foreach_set('uv', tex.astype('f4').ravel())
         mesh.normals_split_custom_set(corner.reshape(-1, 3).tolist())
         print('ART_BASIS',name,int(reject.sum()))
-    label = 'Watch' + name
+    label = ('Street' if name in ('Row', 'Clock') else 'Watch') + name
     mesh.materials.append(bpy.data.materials.get(label) or bpy.data.materials.new(label))
     ob = bpy.data.objects.new(label, mesh)
     bpy.context.scene.collection.objects.link(ob)

@@ -51,7 +51,14 @@ def evergreen(origin,H,ratio,old=False,far=False):
             a=2.41*j
             root=p.lerp(trunk,.11+j*.041)
             pipe(root,root+(X*cos(a)+Y*sin(a))*R*.71-Z*H*.061,H*.0055,tint,'Wood',5,r2=.25)
-def basin():
+def basin(east=False):
+    def horizon(p):
+        # Shift each whole tree at its root. Only the eastern foothill grid
+        # changes slope. The basin and training map keep the original ring.
+        if east and p.x>0:
+            v=min(1.,p.x/1870.)*min(1.,max(0.,(3380.-abs(p.y))/1420.))
+            p.x+=2770.*v
+        return p
     r=forest
     # Split ridges across a snow line. The side bearing the valley pass stays low.
     for j,(distance,high,c,lit) in enumerate([(5420,940,'394237','606451'),(9400,2380,'4e595c','878979'),
@@ -66,6 +73,9 @@ def basin():
             v=X*cos(a)+Y*sin(a);side=v.cross(Z)
             arr.append([v*(distance*(.53+.44*f+.046*cos(a*15+f)))+side*(distance*.006*sin(a*49+f*2))+
                 Z*(h*f-165+r.uniform(-14,26)+rough*high*(.22+f)*sin(a*15-f*6)) for f in (0,.16,.29,.41,.55,.67,.76,.89,1)])
+        if east:
+            for row in arr:
+                for vertex in row:horizon(vertex)
         # Smooth thermal erosion and weathering over shared vertices. Distant
         # terrain is shaded for a single sun, not a collection of random triangles.
         colors=[]
@@ -94,14 +104,15 @@ def basin():
         if abs(p.y)<1685 and abs(p.x)<3300:continue
         p.z=r.uniform(-78,-2)+max(0,distance-2920)*.108
         h=r.uniform(413,944)*(1+.15*sin(a*13))
-        evergreen(p,h,r.uniform(.122,.222),r.random()<.22,distance>3500)
+        evergreen(horizon(p),h,r.uniform(.122,.222),r.random()<.22,distance>3500)
     for j in range(115):
         t=j/115*2*pi
         v=X*cos(t)+Y*sin(t)
         p=v*max(2020.,1680./max(abs(v.x),abs(v.y)))+Z*(-20)
         if not(abs(p.y)<1300 and abs(p.x)<2300):
+            horizon(p)
             tufts(p.x,p.y,p.z,56,j%3==0,3)
-    export('SM_Forest')
+    export('SM_EastForest' if east else 'SM_Forest')
 
 def skyvault():
     n=144
