@@ -77,7 +77,7 @@ def breadth(p):
     k=-.055*gauss((z-162.2)/2.1)*smooth(1.5,5.5,x)
     k+=.042*gauss((z-157.8)/1.15)*gauss((x-3.1)/2.6)
     k-=.058*gauss((z-154.9)/1.6)*gauss((x-3.2)/2.5)
-    k+=.022*gauss((z-152.6)/1.3)*gauss((x-.8)/2.2)
+    k+=.044*gauss((z-152.6)/1.36)*gauss((x-.8)/2.5)
     return Vector((x,y*(1+k*side),z))
 def face(z,t):
     c,f,b,w,e=skull(z)
@@ -111,7 +111,6 @@ def hue(p):
     beard=1-smooth(152.1+2.6*gauss((a-6.2)/1.5),155.3+.5*gauss(a/2.6)+1.2*gauss((a-6.2)/1.3),z+ragged)
     beard*=smooth(148.4,150.4,z)*(1-.55*gauss((z-153.9)/.55)*gauss(a/2.1))
     col=grad(col,'75604f',beard*(.70+.12*noise(y*2.3,z*2.1,x))*smooth(-1.5,2,x))
-    col=grad(col,'8a6b55',.34*smooth(164.6-.10*a*a*smooth(0,3,x),168.4,z+ragged)*smooth(-9,5,x))
     # Socket shade and lids, then lips on the same skin.
     col=grad(col,'7c4c3c',.42*gauss((a-3.1)/1.7)*gauss((z-160.05)/.85)*smooth(2,5,x))
     # Vermilion with a defined border. The upper lip faces down and reads darker.
@@ -125,6 +124,27 @@ def hue(p):
     gain=1-.05*crease*ahead-.07*lines*gauss(y/3.6)*smooth(3,6,x)
     # Variation is authored in bind space so it stays attached in motion.
     return lum(col,gain*(1+.020*noise(x,y,z)+.018*sin(19*x+12*y)*sin(17*z-31*y)))
+
+# The close crop is pigment on the same skin at all three LODs. Trace the
+# hairline from centre forehead over the temples, around each ear and down
+# the nape. The second height controls the blend into the shorter sides.
+hairline=Profile([(0.,165.11,166.15),(.28,165.38,166.32),(.58,165.25,166.26),
+    (.87,165.96,166.85),(1.03,164.68,166.4),(1.17,159.45,165.65),
+    (1.28,159.15,165.3),(1.38,161.05,165.15),(1.58,161.52,165.12),
+    (1.78,160.82,164.78),(1.96,157.18,164.1),(2.2,154.15,163.55),
+    (2.6,152.85,163.15),(pi,152.74,162.86)])
+def crop_colour(p,skin):
+    x,y,z=p
+    if z<152:return skin
+    # A symmetric cut with irregular strands, independent of camera or time.
+    edge,top=hairline(atan2(abs(y),x+1.16))
+    grain=noise(x*1.32,y*1.76,z*1.87)
+    height=z+.13*grain+.064*sin(4.2*x-5.4*y)
+    fade=smooth(edge-.49,edge+.6,height)
+    crown=smooth(edge,top,height)
+    cut=grad('514239','261f1c',crown)
+    return grad(skin,lum(cut,1+.21*grain+.048*sin(y*5+z*7)),fade*(.56+.422*crown+.026*grain))
+
 def skin_patch(*a,**k):
     return patch(*a,finish=0,**k)
 
@@ -157,12 +177,12 @@ def eye(s,detail=0):
     def iris(u,v,p):
         dy=abs(p.y)-cy+.02;dz=p.z-cz-.03
         d=hypot(dy,dz)
-        white=lum(grad('b9aea2','a8705f',.75*abs(2*u-1)**5),.95-.10*(1-v)**4)
+        white=lum(grad('a99c90','945f51',.75*abs(2*u-1)**5),.89-.16*(1-v)**4)
         ring=grad('5f4a33','2a211b',smooth(.40,.57,d))
         ring=lum(ring,1.05-.45*smooth(-.1,.5,dz)+.14*sin(17*atan2(dz,dy)))
         ring=grad(ring,'0f0e0e',1-smooth(.205,.255,d))
         # The upper lid and lashes shade the top of the eye.
-        return lum(grad(ring,white,smooth(.555,.625,d)),1-.32*smooth(.45,1,v)**1.6-.10*smooth(.85,1,v))
+        return lum(grad(ring,white,smooth(.555,.625,d)),1-.44*smooth(.32,1,v)**1.6-.12*smooth(.85,1,v))
     # The cornea stands a little proud of the white, over the iris.
     def cornea(p):
         return .045*(1-smooth(.25,.70,hypot(abs(p.y)-cy+.02,p.z-cz-.03)))
@@ -271,12 +291,11 @@ def make(detail=0):
     # The first-person action camera sees the back of the head close up.
     # Loft the neck directly into the cranium. The rear profile meets the
     # occiput higher than the jaw; weights continue over the same rings.
-    # A working neck: 12.7 cm across at the collar line, flaring into the
-    # trapezius below it. Front to back, and just under the jaw where the headset
-    # chin strap runs, it keeps its old size. The rows from the jaw up are unchanged.
+    # Retain the collar opening. Taper towards the underside of the jaw
+    # so the throat and nape remain distinct from the skull in profile.
     throat=pattern([(138,-1.35,0,7.4,7.9),(144,-1.22,0,5.82,6.35),
-                    (147.3,-1.10,0,5.46,5.65),(149.6,-1.0,0,5.56,5.56),
-                    (153.2,-.95,0,6.48,5.90),(157,-1.2,0,7.5,6.5)],.97)
+                    (147.3,-1.15,0,5.17,5.39),(149.6,-1.08,0,5.19,5.23),
+                    (153.2,-.95,0,6.38,5.85),(157,-1.2,0,7.5,6.5)],.97)
     def joined(z,t):
         if z>=157.2:return face(z,t)
         a=t-.49*sin(t)
@@ -285,6 +304,9 @@ def make(detail=0):
             .42*gauss((abs(p.y)-2.44-.29*(z-145))/.97))
         p.x-=smooth(0,5,-p.x)*(.28*gauss((abs(p.y)-2.15)/1.31)-
             .15*gauss(p.y/1.1))*gauss((z-148)/4.4)
+        # The paired sternocleidomastoids rise diagonally from the collar.
+        band=gauss((p.x-3.8+.53*(z-144))/1.24)*gauss((z-148.3)/4.3)
+        p.y+=.24*band*smooth(2,4,abs(p.y))*copysign(1,p.y)
         if z<148.4:return p
         # The jaw starts at the chin, and joins the sides behind the ears.
         f=cos(a)
@@ -295,8 +317,8 @@ def make(detail=0):
         if p.z<145:return interp('Chest','Neck',smooth(139,145,p.z))
         return interp('Neck',h,smooth(145,154.4-4.7*smooth(.9,6.1,p.x),p.z))
     def tint(z,t,p):
-        if z>159:return hue(p)
-        return grad('986953',hue(p),smooth(146,157-6*smooth(.1,5.9,p.x),z))
+        skin=grad('986953',hue(p),smooth(146,157-6*smooth(.1,5.9,p.x),z))
+        return crop_colour(p,skin)
     levels=seq(138,148.4,17)[:-1]+seq(148.4,151.8,26)[:-1]+seq(151.8,162.4,84)[:-1]+seq(162.4,167.,18)[:-1]+seq(167.,170.4,14)[:-1]+seq(170.4,171.44,9)
     if detail:
         # Preserve the same cap and neck seam at every distance. The lips keep

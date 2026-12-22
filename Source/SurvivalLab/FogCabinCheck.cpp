@@ -180,6 +180,66 @@ void ARidgeController::CabinBench()
                 TEXT("completed fitting low ready review"));
             EndBench();return;
         }
+        if(Stage>=6&&Stage<=9)
+        {
+            // Keep the normal cabin lens and the same breathing phase. Let
+            // the planted feet finish each turn before sampling the new view.
+            auto* Figure=Ch->GetMesh();
+            const FVector CameraAt=PlayerCameraManager->GetCameraLocation();
+            const float Lens=PlayerCameraManager->GetFOVAngle();
+            const float Azimuth=(CameraAt-Figure->GetComponentLocation()).Rotation().Yaw;
+            if(Stage==6)
+            {
+                ProbeOrigin=CameraAt;ClockProbe=Lens;FitYaw=-Azimuth;
+                Advance();return;
+            }
+            if(Elapsed<1.25f)return;
+            Ch->IdleOffset=1.5f-GetWorld()->GetRealTimeSeconds();
+            Ch->TickFitting();
+            const auto InFigure=Figure->GetComponentTransform().Inverse();
+            const auto AtJoint=[&](FName Key){return InFigure.TransformPosition(Figure->GetSocketLocation(Key));};
+            const auto Hips=AtJoint(TEXT("Pelvis")),Skull=AtJoint(TEXT("Head"));
+            const auto UpperL=AtJoint(TEXT("Arm_L")),UpperR=AtJoint(TEXT("Arm_R"));
+            const auto WristL=AtJoint(TEXT("Hand_L")),WristR=AtJoint(TEXT("Hand_R"));
+            const double Span=FVector::Distance(UpperL,UpperR);
+            const double ViewYaw=FRotator::NormalizeAxis(Azimuth-Figure->GetComponentRotation().Yaw);
+            Require(CameraAt.Equals(ProbeOrigin,.01)&&FMath::Abs(Lens-ClockProbe)<.01&&
+                FMath::Abs(FMath::FindDeltaAngleDegrees(ViewYaw,90.*(Stage-7)))<.1&&
+                FMath::Abs(Ch->Pose.IdleTime-1.5f)<.01f,TEXT("same cabin lens, mark and breath at each quarter turn"));
+            if(Stage==7)
+            {
+                const auto& Ref=Figure->GetSkinnedAsset()->GetRefSkeleton();
+                auto Bind=Ref.GetRefBonePose();
+                for(int32 J=1;J<Bind.Num();++J)Bind[J]*=Bind[Ref.GetParentIndex(J)];
+                double MirrorError=0;
+                for(const TCHAR* Pair:{TEXT("Clavicle"),TEXT("Arm"),TEXT("Forearm"),TEXT("Hand"),
+                    TEXT("Thigh"),TEXT("Shin"),TEXT("Foot"),TEXT("Ball")})
+                {
+                    const int32 A=Ref.FindBoneIndex(FName(*(FString(Pair)+TEXT("_L"))));
+                    const int32 B=Ref.FindBoneIndex(FName(*(FString(Pair)+TEXT("_R"))));
+                    if(!Check(Bind.IsValidIndex(A)&&Bind.IsValidIndex(B),TEXT("both sides of the rest chain exist")))return;
+                    const FVector Mirrored=Bind[A].GetLocation()*FVector(1,-1,1);
+                    MirrorError=FMath::Max(MirrorError,FVector::Distance(Mirrored,Bind[B].GetLocation()));
+                }
+                UE_LOG(LogTemp,Display,TEXT("PATROL_FORM reference_max_mirror_cm=%.4f"),MirrorError);
+                Require(MirrorError<.1,TEXT("paired arm and leg pivots match in the reference skeleton"));
+            }
+            const auto Flex=[](FVector Upper,FVector Hinge,FVector End)
+            {
+                return FMath::RadiansToDegrees(FMath::Acos((Hinge-Upper).GetSafeNormal()|(End-Hinge).GetSafeNormal()));
+            };
+            const double BendL=Flex(UpperL,AtJoint(TEXT("Forearm_L")),WristL);
+            const double BendR=Flex(UpperR,AtJoint(TEXT("Forearm_R")),WristR);
+            UE_LOG(LogTemp,Display,TEXT("PATROL_FORM yaw=%.2f fov=%.3f span=%.2f flex=%.2f/%.2f head_hip=%s L=%s R=%s"),
+                ViewYaw,Lens,Span,BendL,BendR,*(Skull-Hips).ToCompactString(),*(WristL-Hips).ToCompactString(),*(WristR-Hips).ToCompactString());
+            Require(FMath::Min(BendL,BendR)>5&&FMath::Max(BendL,BendR)<41&&Skull.X>Hips.X&&Skull.X<Hips.X+6,
+                TEXT("neither elbow locked, head over the body and just ahead of the belt"));
+            Require(Span>29&&Span<48&&WristL.Y<Hips.Y-14&&WristR.Y>Hips.Y+14&&
+                FMath::Max(WristL.Z,WristR.Z)<Hips.Z+4&&FMath::Abs(UpperL.Z-UpperR.Z)<5,
+                TEXT("relaxed shoulders with both hands clear of the hips"));
+            Shot(Stage==7?TEXT("form-front"):Stage==8?TEXT("form-side"):TEXT("form-back"));
+            FitYaw+=90;Advance(Stage==9?4:Stage+1);return;
+        }
         const auto [LongGun,ShortGun,Armor]=Kits[Subtest];
         if(Stage==1)
         {
@@ -249,7 +309,7 @@ void ARidgeController::CabinBench()
                 Ch->SideFrame->GetAttachSocketName()==TEXT("Hand_R")&&V->Selected.Pouches[1]==FogStore::Supply(0,4,true),
                 TEXT("interrupt before the first round and resume the low hold without inventory changes"));
         }
-        Advance(++Subtest<UE_ARRAY_COUNT(Kits)?1:4);return;
+        Advance(++Subtest<UE_ARRAY_COUNT(Kits)?1:6);return;
     }
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeBerthView")))
     {

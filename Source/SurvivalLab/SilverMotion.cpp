@@ -305,6 +305,9 @@ namespace
             const float ShortReady=P.Ready*P.SideDraw;
             const float Calm=bFieldKit?Ease(1.f-1.8f*(Busy+P.Handling()-ShortReady)):0.f;
             const float Stood=Calm*FMath::Max(Loose,P.Ready),Hang=Calm*Loose*Loose*(1.f-ShortReady);
+            // At rest the ribcage settles a little ahead of the belt, with
+            // the chin tucked. Keep the carrier and work poses on their marks.
+            const float AtEase=P.bRig||P.bAtCounter?0.f:Hang*(1.f-Ease(P.SideDraw+P.Blade));
             // With a chest rig on, empty hands come up to its straps for a while. Whatever
             // interrupts that, they let go over a third of a second, not in one frame.
             const float Passed=FMath::Clamp(P.IdleTime-RigClock,0.f,.1f);RigClock=P.IdleTime;
@@ -321,7 +324,7 @@ namespace
                 return Ease((At-T)/.72f)-Ease((At-T-1.18f)/.93f);
             };
             const float Survey=Relax*(9.4f*Watch(2.55f)-12.4f*Watch(8.54f)+6.2f*Watch(15.24f));
-            Hip+=FVector(-.41f*RestBlend+.38f*Drift,Shift,1.12f*Quiet+.14f*Breath*Relax-.1f*FMath::Abs(Shift));
+            Hip+=FVector(-.41f*RestBlend+.38f*Drift-.65f*AtEase,Shift,1.12f*Quiet+.14f*Breath*Relax-.1f*FMath::Abs(Shift));
             Hip=FMath::Lerp(Hip,Wall.Hip,Up);
             Hip=FMath::Lerp(Hip,FVector(-14.,0.,18.6),P.Seat);
             Hip.Y+=P.FatigueLean*(3.+1.9*Push);
@@ -362,6 +365,8 @@ namespace
             const float FollowPitch=P.TorsoPitch(Low,Crouch)*Weld;
             const float Bend=FollowPitch*.77f-7.5f*Weld*(1.f-Low-Crouch);
             Carry(Spine,Turn(1.85f*Relax*Breath-6*P.Seat-14*CrouchBend-10*P.LowerLook*(1-Low)*(1.f-P.Crowded)-.49f*Tilt-5*Low-18*ShoulderLead+8*P.Slide-.35f*BendUp,.46f*Cross-Planted*(.77f-.43f*Loose)+.2f*P.Stand-.66f*Up*Wall.Twist+.34f*FaceWall,23.5f*P.Lean+3*Reach-Roll*.6f-3*Step*P.Right+3.4f*P.SideLoad));
+            if(AtEase>0.f)
+                World[Spine].SetRotation((Turn(-2.9f*AtEase)*World[Spine].GetRotation()).GetNormalized());
             const float Exchange=P.ReloadWeight();
             if(P.bAtCounter)
                 World[Spine].SetRotation((Turn(-17.f+.56f*Breath)*World[Spine].GetRotation()).GetNormalized());
@@ -377,7 +382,7 @@ namespace
                 World[Chest].SetRotation((Turn(.46*Reaction.X,.46*Reaction.Y,.46*Reaction.Z)*World[Chest].GetRotation()).GetNormalized());
             Carry(Neck,Turn(-21*P.Faint+14*Crouch+.51f*Tilt+25*Low-13*P.Slide+BendUp*.51f-5.f*Weld,P.LookYaw*.23f+.32f*Survey-Handed*LeadShoulder,-6.f*P.Lean-.63f*Shift-Handed*9.f*Weld));
             const FVector HeadBase=Base(Head).GetLocation();
-            World[Head]=FTransform(Turn(P.LookPitch*.7f-10*Low-7.5f*Exchange+Breath*.5f-.34f*BendUp-.14f*Tilt+1.3f*Drift-.17f*FMath::Abs(Survey),P.LookYaw*.86f+P.Pivot*(.16f-.21f*Loose)+.8f*P.Stand+Survey+1.21f*Drift,5*P.Lean+S*Step+.37f*Shift)*Rest[Head].GetRotation(),HeadBase);
+            World[Head]=FTransform(Turn(P.LookPitch*.7f-10*Low-7.5f*Exchange+Breath*.5f-.34f*BendUp-.14f*Tilt+1.3f*Drift-.17f*FMath::Abs(Survey)-3.f*AtEase,P.LookYaw*.86f+P.Pivot*(.16f-.21f*Loose)+.8f*P.Stand+Survey+1.21f*Drift,5*P.Lean+S*Step+.37f*Shift)*Rest[Head].GetRotation(),HeadBase);
             const float Flutter=FMath::Sin(Cycle*2-.73f)*Step;
             if(Weld>0.f)
                 World[Head].SetRotation((Turn(-6.f*Weld+FollowPitch*.19f,Handed*9.f*Weld,Handed*19.f*Weld)*World[Head].GetRotation()).GetNormalized());
@@ -423,7 +428,7 @@ namespace
                 const float Stretch=P.bSightFrame?P.Carry*(1.f-P.MainContact(Side))*(1.f-Exchange)*
                     (1.f-Ease(FMath::Max(P.Single,P.Cast)))*FMath::Max(Low*FMath::SmoothStep(-25.f,10.f,P.WorkPitch),
                         FMath::SmoothStep(8.f,44.f,P.WorkPitch)):0.f;
-                Carry(Clavicle,Turn(3.5f*Step*Swing+Relax*Breath*1.35f,Side*1.5f*P.Carry*(1-Run)-2.7f*Run*CounterBeat+.54f*Shift-Side*24.f*Stretch));
+                Carry(Clavicle,Turn(3.5f*Step*Swing+Relax*Breath*1.35f,Side*1.5f*P.Carry*(1-Run)-2.7f*Run*CounterBeat+.54f*Shift-Side*24.f*Stretch,Side*3.6f*AtEase));
                 auto& Joint=World[Clavicle];
                 const float Main=P.MainContact(Side);
                 if(ArmClearance>0.f)
@@ -649,6 +654,9 @@ namespace
                 Offset+=RestBlend*FVector(2.3+.85*Breath+Side*1.1*Drift,Side*(1.3+.48*Drift),1.4+.56*Breath);
                 // An idle arm hangs nearly straight beside the thigh, each on its own beat.
                 Offset+=Hang*FVector(-3.1,Side*2.1,-3.7+Side*.5*Drift);
+                // Let the forearm fall slightly forward, fingers alongside
+                // the front of the thigh, without the raised-weapon flare.
+                Offset+=AtEase*FVector(4.5-.28*Side*Shift,-Side*2.9,1.05);
                 Offset.X+=.71*Shift*Side;
                 const float Ahead=.5f+.5f*Swing;
                 const float Curl=Ahead*Ahead;
@@ -1120,7 +1128,7 @@ namespace
                 // and bring the elbows back in as the running swing takes over.
                 const float SplayBias=.27f+.9f*(1.f-Mount)*(1.f-Present*float(Device))+
                     .85f*FMath::Abs(P.Lean)*float(Device)+.83f*float(!P.bSightFrame&&!Device)*P.Carry;
-                const FVector FinalPole=WorkingPole+Torso.RotateVector(FVector(0,Side,0))*(ArmClearance*SplayBias*(1.f-.87f*Run));
+                const FVector FinalPole=WorkingPole+Torso.RotateVector(FVector(0,Side,0))*(ArmClearance*SplayBias*(1.f-.87f*Run)*(1.f-.76f*AtEase));
                 const auto NaturalPole=Humerus.GetSafeNormal()-Ulna.GetSafeNormal();
                 const float SupportPalm=Ease((P.Prone-.43f)/.43f)*(1.f-Present)*(1.f-Up)*
                     (1.f-Ease(P.Interact+P.TowGrip+P.Guard+P.Emit+P.Reaching()+P.Blade+P.SideDraw+P.Aid.Blend+P.DeskReach));
