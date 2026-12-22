@@ -170,6 +170,7 @@ void ARidgeHUD::Depot(ARidgeController* PC)
                 Type(Required>V->Level?FString(TEXT("仅限 "))+Fog::Grade(Required)+TEXT(" 及以上难度，请在整备页调整。"):
                     FString(TEXT("行动中按 7 追踪委托。重复取同一区的货物只计一次。")),B+33,T+355,767,16,Required>V->Level?Warm:Paper);
                 Type(TEXT("委托报酬"),B+30,T+424,177,16,Ash);
+                if(!V->bPractice&&Job.Ammo!=INDEX_NONE)Type(TEXT("+ ")+FogStore::Label(Job.Ammo),B+247,T+461,164,18,Moss);
                 Type(TEXT("+ ")+Credit(Job.Reward+240*V->Level),B+30,T+461,248,29,Moss,Dial);
             }
             else

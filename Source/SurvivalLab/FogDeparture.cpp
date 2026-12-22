@@ -107,6 +107,8 @@ void ARidgeHUD::Departure(ARidgeController* PC)
         Plate(X,Y0,W,68,Hover?TabFill:Opacity(Shade,.87f),6);
         Glyph(I?Icon::Route:Icon::File,X+15,Y0+20,26,I&&V->bTrackLine?Warm:Ash);
         Type(I?TEXT("复线"):TEXT("委托"),X+55,Y0+17,99,14,Ash);
+        if(!I&&Job.Ammo!=INDEX_NONE&&!Practice)
+            Type(TEXT("+ ")+FogStore::Label(Job.Ammo),X+121,Y0+17,186,14,Moss,Body,1);
         Type(I?Task.Title:Job.Name,X+55,Y0+43,154,19,Ivory,Heavy);
         if(I||Guild>=0)Type(TEXT("+ ")+Credit(I?Task.Price+Rank*320:Job.Reward+Rank*240),X+209,Y0+38,100,18,Paper,Dial,1);
         if(!Saved)

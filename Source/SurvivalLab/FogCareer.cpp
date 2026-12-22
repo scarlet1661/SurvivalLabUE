@@ -44,7 +44,7 @@ namespace Fog
         static const FContract Open={TEXT("自由行动"),TEXT("自选路线，带回物资。"),0};
         static const FContract Jobs[][4]={
             {
-                {TEXT("两地邮戳"),TEXT("在两个区域取货，带一枚车站邮戳撤离。"),800},
+                {TEXT("两地邮戳"),TEXT("在两个区域取货，带一枚车站邮戳撤离。"),800,FogStore::Supply(2,6,true)},
                 {TEXT("最后一班"),TEXT("登记货单 A 和回执 B，搭乘南线列车。"),1560},
                 {TEXT("五区巡回"),TEXT("在五个区域取货，带回价值 3600 的物资。"),2300},
                 {TEXT("特急专列"),TEXT("在三个区域取货，列车带回至少四种物资。"),2650}
@@ -55,7 +55,7 @@ namespace Fog
                 {TEXT("高空测绘"),TEXT("警戒以上，携气象模块及回声匣空运撤离。"),3040}
             },{
                 {TEXT("分类回收"),TEXT("携三种不同物资撤离，其中包括棱镜镜片。"),890},
-                {TEXT("到站通知"),TEXT("从到站补给中收取物资，带北岭黑匣撤离。"),1980},
+                {TEXT("到站通知"),TEXT("从到站补给中收取物资，带北岭黑匣撤离。"),1980,FogStore::Supply(1,6,true)},
                 {TEXT("自给自足"),TEXT("现场合成一次，携至少四种物资撤离。"),2240},
                 {TEXT("穿越风暴"),TEXT("风暴难度，在三区取货并带回北岭黑匣。"),3350}
             }
@@ -128,6 +128,17 @@ namespace Fog
     {
         if(S.bIntroduction)return TEXT("首程    西门开放");
         return S.Freight==0?TEXT("西门验两区    东门常开"):S.Freight==1?TEXT("西门查回执    东门常开"):TEXT("西门限轻装    东门常开");
+    }
+    int32 EarnedAmmo(const FFogRound& S)
+    {
+        if(S.bPractice||S.TaskReward<=0)return INDEX_NONE;
+        return ContractInfo(S.Contract,S.Chapter).Ammo;
+    }
+    FString AmmoSource(int32 Family)
+    {
+        if(!Family)return TEXT("枪匠补给或行动搜取");
+        const auto& Job=Family==1?ContractInfo(2,1):ContractInfo(0,0);
+        return FString(Family==1?TEXT("快递货箱、到站补给"):TEXT("邮运箱"))+TEXT("    /    委托  ")+Job.Name;
     }
     void Award(FFogRound& S,const FFogRunner& Who)
     {

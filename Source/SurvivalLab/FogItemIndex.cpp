@@ -153,9 +153,7 @@ namespace FogIndex
         if(IsCast(K))return {TEXT("行动区搜取"),FString()};
         if(IsBox(K))
         {
-            const TCHAR* Location=Family(K)==0?TEXT("舰上补给或搜取"):Family(K)==1?
-                TEXT("快递货箱或到站补给    /    已装弹匣"):TEXT("邮运箱搜取");
-            return {Location,TEXT("也可右键弹匣卸出子弹。")};
+            return {Fog::AmmoSource(Family(K)),Family(K)==1?TEXT("搜取的霜蓝弹在弹匣中，右键可卸出。"):TEXT("也可右键弹匣卸出子弹。")};
         }
         const int Cost=ShopCost(K);
         const FString Shop=Cost>0?FString::Printf(TEXT("舰上购买 %s"),*FogStyle::Credit(Cost)):FString();

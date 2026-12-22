@@ -8,6 +8,7 @@ namespace Fog
         const TCHAR* Name;
         const TCHAR* Text;
         int32 Reward;
+        int32 Ammo=INDEX_NONE;
     };
     struct FRecipe
     {
@@ -46,5 +47,7 @@ namespace Fog
     FString Status(const FFogRound& S,const FFogRunner& Who);
     FString Condition(const FFogRound& S);
     void Award(FFogRound& S,const FFogRunner& Who);
+    int32 EarnedAmmo(const FFogRound& S);
+    FString AmmoSource(int32 Family);
     bool Intro(const FFogLedger& Ledger,int32 Map);
 }

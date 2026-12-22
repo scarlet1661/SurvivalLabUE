@@ -337,6 +337,10 @@ void AFogRun::EndRound(EFogOutcome Outcome)
                 if(S.ExitUsed==Fog::Air)S.Bonus+=900;
             }
             Fog::Award(S,Me);
+            // Post with the same receipt as the cash reward. A failed save retries
+            // this snapshot without rolling or depositing the packet a second time.
+            const int Gift=Fog::EarnedAmmo(S);
+            if(Gift!=INDEX_NONE)ReturnPiece(Gift);
             Fog::PayLine(S,Me);
             // Preserve the exact items, not a recipe that could consume a
             // spare of the same type. Borrowed parts leave with their lender.

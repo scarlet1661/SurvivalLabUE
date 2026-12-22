@@ -2,6 +2,7 @@
 #include "RidgeCharacter.h"
 #include "FogRun.h"
 #include "FogService.h"
+#include "FogCareer.h"
 #include "Algo/Count.h"
 
 // Selection is always a physical warehouse or bag tile. A sort, purchase or
@@ -245,8 +246,8 @@ bool ARidgeController::ServiceKey(FKey Op)
                 Changed=Submit(ETask::Finish);
             else Changed=Submit(FogService::FitTask(ServiceMount),C?ServiceTile:INDEX_NONE);
         }
-        else if(G==3&&C>0&&(Op==EKeys::B||Op==EKeys::T))ServiceNote=TEXT("特殊弹药来自委托和行动搜获。");
-            else if(G!=2&&Op==EKeys::B&&ShopCost(Piece)>0)Changed=V->Buy(Piece);
+        else if(G==3&&C>0&&(Op==EKeys::B||Op==EKeys::T))ServiceNote=Fog::AmmoSource(C);
+        else if(G!=2&&Op==EKeys::B&&ShopCost(Piece)>0)Changed=V->Buy(Piece);
         else if(Op==EKeys::V&&(G==0||G==2)&&V->Selected.Rank[Slot]<=0)
         {
             const int Rank=V->BestRank(FamilySlot(Slot));

@@ -1,6 +1,7 @@
 #include "RidgeCharacter.h"
 #include "RidgeController.h"
 #include "FogService.h"
+#include "FogCareer.h"
 #include "FogRun.h"
 #include "FogStyle.h"
 #include "Algo/Count.h"
@@ -480,7 +481,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
     {
         if(!W)
         {
-            if(C)Type(TEXT("特殊弹药来自委托和行动搜获"),R,H+21,RW,17,Ash);
+            if(C)Type(Fog::AmmoSource(C),R,H+21,RW,17,Ash);
             else
             {
                 Box(R,H,215,42,FString(TEXT("B   满匣    "))+Credit(ShopCost(RifleFull)),EKeys::B);

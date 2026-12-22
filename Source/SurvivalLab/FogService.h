@@ -8,6 +8,7 @@ namespace FogService
     uint8 BaseKit(int32 Id,int32 Contract);
     EManifest Manifest(int32 Id,int32 Contract);
     int32 GlassStock(int32 Id,int32 Contract,int32 Level);
+    int32 ExpressPlate(int32 Id,int32 Level);
     int32 LooseFitting(const FFogRound& S,int32 Id);
     FString Listing(const FFogRound& S,int32 Id);
     int32 Lead(const FFogRound& S,const FFogRunner& W,const FVector& Here,int Page,int Choice,bool Sights=false,int Mount=INDEX_NONE);

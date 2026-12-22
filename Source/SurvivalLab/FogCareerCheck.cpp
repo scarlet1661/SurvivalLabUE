@@ -42,12 +42,20 @@ namespace
             W.bRelayRead=W.bEcho=W.bSpecial=W.bRecycled=true;
             W.Cargo={0,1,2,3,4,5,6,7};
             FFogRound S;S.Contract=Id/4;S.Chapter=Id%4;
-            S.Level=Example.Grade;S.ExitUsed=Example.Exit;
+            S.Level=Example.Grade;S.ExitUsed=Example.Exit;S.bPractice=false;
             Fog::Award(S,W);
             PC.Require(S.TaskReward==Example.Reward+240*Example.Grade&&S.TravelReward==1530&&
                 S.Pending.Completed[S.Contract]==1&&S.Pending.Standing()==1&&S.Pending.Streak==1,
                 FString::Printf(TEXT("contract %02d award and independent area bonus"),Id));
+            const int Expected=Id==0?FogStore::Supply(2,6,true):Id==9?FogStore::Supply(1,6,true):INDEX_NONE;
+            PC.Require(Fog::EarnedAmmo(S)==Expected,FString::Printf(TEXT("contract %02d exact ammunition supplement"),Id));
+            S.bPractice=true;
+            PC.Require(Fog::EarnedAmmo(S)==INDEX_NONE,TEXT("training cannot pay the packet"));
             Example.Remove(W,S.Level,S.ExitUsed);
+            FFogRound Miss;Miss.bPractice=false;Miss.Contract=S.Contract;Miss.Chapter=S.Chapter;
+            Miss.Level=S.Level;Miss.ExitUsed=S.ExitUsed;
+            Fog::Award(Miss,W);
+            PC.Require(!Miss.TaskReward&&Fog::EarnedAmmo(Miss)==INDEX_NONE,TEXT("incomplete contract cannot pay the packet"));
             PC.Require(!Fog::Fulfilled(S.Contract,S.Chapter,W,S.Level,S.ExitUsed),FString::Printf(TEXT("contract %02d rejects incomplete proof"),Id));
             ++Id;
         }
@@ -151,6 +159,8 @@ void ARidgeController::CareerBench()
         }
         if(Review)
         {
+            Require(L.Count(FogStore::Supply(2,6,true))==1&&!L.Count(FogStore::Supply(1,6,true)),
+                TEXT("failed subsequent run and cold reload preserve just the paid red packet"));
             Require(L.Revision==9&&L.Expeditions==2&&L.Returns==1&&L.Credits==7840&&L.Standing()==1&&
                 L.Completed[0]==1&&L.Streak==0&&L.HighStreak==1&&L.Delivery==0&&L.Locker==1&&L.Stock[7]>=2&&
                 !L.Modules[0]&&!L.Modules[1]&&V->Slot==0,TEXT("independent launch restores exact paid, insured and failed expedition records"));
@@ -182,7 +192,17 @@ void ARidgeController::CareerBench()
             if(Stage==20)
             {
                 Require(V->Contract==1&&Page==EFogPage::Depot,TEXT("commit selected contract"));
-                Press(EKeys::Q);Press(EKeys::Up);Press(EKeys::Enter);
+                Press(EKeys::Q);Press(EKeys::Up);Advance(201);return;
+            }
+            if(Stage==201)
+            {
+                if(!Guard(Page==EFogPage::Contracts&&Choice==0&&Fog::ContractInfo(0,L.Completed[0]).Ammo==FogStore::Supply(2,6,true),
+                    TEXT("first postmark advertises the same six-round red packet before signing")))return;
+                Snapshot(TEXT("career-01-postmark"));Advance(202);return;
+            }
+            if(Stage==202)
+            {
+                Press(EKeys::Enter);
                 Press(EKeys::G);Press(EKeys::R);Press(EKeys::Down);Press(EKeys::Enter);Advance(21);return;
             }
             if(Stage==21)
@@ -254,6 +274,7 @@ void ARidgeController::CareerBench()
         }
         if(V->Phase==4&&Stage==0)
         {
+            Require(L.Count(FogStore::Supply(2,6,true))==1,TEXT("postmark packet remains in locker after coming home"));
             if(!Guard(L.Standing()==1&&L.Credits==7840&&L.Revision==6&&L.Streak==1&&L.HighStreak==1&&
                 L.Completed[0]==1&&L.Returns==1&&L.Expeditions==1&&V->Module==-1,TEXT("first completed contract stored exactly once")))return;
             V->SampleCount=L.Stock[3];V->Expected=L.Stock[2];
@@ -493,9 +514,15 @@ void ARidgeController::CareerBench()
             if(!Guard(S.bEnded&&S.bSaved&&S.ExitUsed==Fog::West&&S.TaskReward==800&&S.Bonus==980&&
                 L.Quantity()==V->SampleCount&&L.Returns==1&&L.Revision==6&&L.Credits==7840,
                 TEXT("real timed west gate pays one 800 CR commission plus 180 CR extraction")))return;
+            Require(L.Count(FogStore::Supply(2,6,true))==1,TEXT("first postmark commission deposits one six-round red packet"));
             Run->EndRound(EFogOutcome::Evacuated);
-            Require(Run->Settle()&&L.Revision==6&&L.Credits==7840,TEXT("closing and retrying settlement are idempotent"));
-            Snapshot(TEXT("career-08-return"));Advance();return;
+            Require(Run->Settle()&&L.Revision==6&&L.Credits==7840&&L.Count(FogStore::Supply(2,6,true))==1,TEXT("closing and retrying settlement are idempotent"));
+            Advance(70);return;
+        }
+        if(Stage==70)
+        {
+            if(!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames"))&&Run->ReportAge()<1.1f&&Elapsed<2.f)return;
+            Snapshot(TEXT("career-08-return"));Advance(8);return;
         }
         if(Stage==8){V->Phase=4;Press(EKeys::Enter);Advance();return;}
     }

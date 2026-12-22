@@ -163,7 +163,7 @@ void AFogRun::MakeCache(int32 Id,const FVector& At)
         if(Id>=Fog::FirstDrop||List==FogService::EManifest::Express)
         {
             C.Extras.Add(FogStore::Rifle(1,Round.Level?FogStore::RifleSize:15));
-            C.Extras.Add(FogStore::PlateKind(Id>=Fog::FirstDrop&&Round.Level==2?3:Round.Level?2:1));
+            C.Extras.Add(FogService::ExpressPlate(Id,Round.Level));
         }
     }
     auto& Random=Round.Random;

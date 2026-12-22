@@ -517,7 +517,39 @@ void ARidgeController::ServiceBench()
                 TEXT("boxed alternative family, empty magazine, refill and issue all balance")))return;
             Photo(TEXT("ammo"));Advance();return;
         }
-        if(Stage==19){Tap(EKeys::Escape);Advance();return;}
+        if(Stage==19)
+        {
+            const int Before=L.Revision;
+            for(int F:{1,2})
+            {
+                bool ForSale=false;
+                for(int Count=1;Count<=60;++Count)
+                    ForSale|=ShopCost(Supply(F,Count,true))>0||(Count<=30&&ShopCost(Rifle(F,Count))>0)||
+                        (Count<=12&&ShopCost(Supply(F,Count))>0);
+                if(!Done(!ForSale,FString::Printf(TEXT("family %d has no retail packet, short or long loaded magazine"),F)))return;
+                if(!Done(!V->Buy(Rifle(F))&&!V->Buy(Supply(F,6,true))&&Before==L.Revision&&L.Credits==6530,
+                    TEXT("no bypass for blue or red contract and expedition rewards")))return;
+            }
+            SelectService(3,0);Tap(EKeys::T);Advance(190);return;
+        }
+        if(Stage==190)
+        {
+            if(!Done(L.Count(FogStore::Box)==1&&L.Credits==6440&&ShopCost(RifleFull)==330,
+                TEXT("buy one standard 12-round packet for 90, full standard magazine costs 330")))return;
+            SelectService(2,1);Tap(EKeys::B);Advance(191);return;
+        }
+        if(Stage==191)
+        {
+            if(!Done(L.Count(Fitting(FrontEnd,1))==1&&L.Credits==5980&&Fit.RifleStyle()==2,
+                TEXT("purchase a separate 460 CR fitting without changing the equipped weapon")))return;
+            SelectService(0,0);Tap(EKeys::Five);Tap(EKeys::Six);Advance(192);return;
+        }
+        if(Stage==192)
+        {
+            if(!Done(L.Count(Kind(Vest,2))==1&&L.Count(Kind(Vest,3))==1&&L.Credits==2580&&Fit.Rank[Vest]==1&&V->FitReady(),
+                TEXT("1250 and 2150 CR carriers enter the locker without displacing the fitted jacket")))return;
+            Tap(EKeys::Escape);Advance(20);return;
+        }
         if(Stage==20)
         {
             if(!Done(Page==EFogPage::Loadout&&V->FitReady(),TEXT("return to the original menu with a deployable outfit")))return;
@@ -601,6 +633,15 @@ void ARidgeController::ServiceBench()
             !L.Count(Red)&&!L.Count(Blue)&&!L.Count(Jacket)&&!L.Count(Cap)&&
             Suit.Front.Left()==40&&Suit.Back.Left()==80&&Head.Wear==0&&Ch->WornCode==W.Worn.Appearance(),
             TEXT("paid action starts with materialized outfit, chosen family and two independent slots")))return;
+        for(int Rank=0;Rank<=2;++Rank)
+        {
+            FFogRound Route;Route.Level=Rank;Route.Line.CacheId=0;
+            const auto SupplyList=FogService::Listing(Route,Fog::FirstDrop);
+            const auto ExpressList=FogService::Listing(Route,19);
+            if(!Done(SupplyList.Contains(Label(PlateKind(Rank+1)))&&SupplyList.Contains(TEXT("霜蓝"))&&
+                ExpressList.Contains(Label(PlateKind(Rank?2:1)))&&ExpressList.Contains(TEXT("霜蓝")),
+                TEXT("blue ammunition and the correct plate tier appear on express and aerial manifests")))return;
+        }
         bool ArmorFound=false,AmmoFound=false,BlueFound=false;
         for(const auto& Bin:S.Caches)
         {

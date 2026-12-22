@@ -24,6 +24,10 @@ namespace FogService
         if(Id==19||Id==27)return EManifest::Express;
         return EManifest::None;
     }
+    int32 ExpressPlate(int32 Id,int32 Level)
+    {
+        return PlateKind(Id>=Fog::FirstDrop&&Level==2?3:Level?2:1);
+    }
     int32 GlassStock(int32 Id,int32 Contract,int32 Level)
     {
         if(Id>=Fog::FirstDrop)return Level>0?LensKind(2):INDEX_NONE;
@@ -53,12 +57,12 @@ namespace FogService
         }
         const int Glass=GlassStock(Id,S.Line.CacheId,S.Level);
         if(Glass==LensKind(1))return TEXT("头盔、陶红弹盒、空匣、港灯点镜");
-        if(Glass==LensKind(2))return S.Level?TEXT("巡行插板、霜蓝弹、望潮低倍镜"):TEXT("港勤插板、霜蓝弹、望潮低倍镜");
+        if(Id>=Fog::FirstDrop||Manifest(Id,S.Line.CacheId)==EManifest::Express)
+            return Label(ExpressPlate(Id,S.Level))+(Glass==LensKind(2)?TEXT("、霜蓝弹、望潮低倍镜"):TEXT("、霜蓝弹"));
         switch(Manifest(Id,S.Line.CacheId))
         {
             case EManifest::Carrier:return TEXT("背心、港勤插板");
             case EManifest::Postal:return TEXT("头盔、陶红弹盒与空匣");
-            case EManifest::Express:return S.Level?TEXT("巡行插板、霜蓝弹"):TEXT("港勤插板、霜蓝弹");
             default:break;
         }
         const uint8 GearBits=BaseKit(Id,S.Line.CacheId);
