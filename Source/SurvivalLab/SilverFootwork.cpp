@@ -66,7 +66,7 @@ FName ARidgeCharacter::StepSound(FVector Floor,int32 Index,const AActor* Support
     const auto* Obstacle=Cast<ARidgeBarrier>(Support);
     const ETread Tread=Support&&(Support->ActorHasTag(TEXT("TreadPlate"))||
         (Obstacle&&Obstacle->HalfSize.Equals(AFogPoint::CaseHalf(),.1)))?
-        ETread::Plate:GroundTread(GetWorld()->GetMapName(),Floor);
+        ETread::Plate:Support&&Support->ActorHasTag(TEXT("TreadPlank"))?ETread::Plank:GroundTread(GetWorld()->GetMapName(),Floor);
     static const FName Clips[][4]={
         {TEXT("sole0"),TEXT("sole1"),TEXT("sole2"),TEXT("sole3")},
         {TEXT("gravel0"),TEXT("gravel1"),TEXT("gravel2"),TEXT("gravel3")},

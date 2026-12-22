@@ -156,6 +156,7 @@ void UFogShotFX::Prepare(AFogRun& Host)
         for(const auto& Item:Host.Points)
         {
             if(!Item.Value)continue;
+            if(Item.Value->IsHidden())continue;
             RegisterSurface(Item.Value->Frame);
             RegisterSurface(Item.Value->Lid);
         }

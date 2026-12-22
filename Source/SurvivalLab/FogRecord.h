@@ -670,6 +670,7 @@ public:
     // Bench state survives the same non-seamless travel boundaries as a normal session.
 #if !UE_BUILD_SHIPPING
     int32 Phase=0,CheckTotal=0,Rejected=0,Expected=0,SampleCount=0;
+    FString YardWitness;
     float CheckClock=0;
     FVector Sample=FVector::ZeroVector;
 #endif

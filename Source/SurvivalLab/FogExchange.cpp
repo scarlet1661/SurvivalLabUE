@@ -25,7 +25,7 @@ int32 AFogRun::Near(const FFogRunner& Who,bool bIncludeExits)const
     for(const auto& Pair:Points)
     {
         const int32 I=Pair.Key;
-        if(Pinned>=0&&I!=Pinned)continue;
+        if(Pair.Value->IsHidden()||(Pinned>=0&&I!=Pinned))continue;
         const bool Exit=I>=Fog::West&&I<=Fog::Air;
         if(I==Fog::Shuttle||(Exit&&!bIncludeExits))continue;
         if(I>=Fog::FirstDrop&&I!=Pinned)

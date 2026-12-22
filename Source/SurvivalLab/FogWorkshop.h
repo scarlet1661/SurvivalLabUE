@@ -53,6 +53,14 @@ namespace FogWorks
     int NextLead(const FFogLedger& L,const FFogRound& S,const FFogRunner& W,const FVector& Here);
     FString Supply(int K,int Map);
     FString Uses(int K);
+    // Optional overflow stacks never carry the guaranteed clinical, fitting,
+    // dispatch or express manifests. Two maps share the same shipping IDs.
+    inline constexpr int Overflow[]={13,15,18,22,23,26,30,31,33,34};
+    inline bool Rotating(int Id)
+    {
+        for(int Stop:Overflow)if(Stop==Id)return true;
+        return false;
+    }
     int Specialty(int CacheId);
     // Preview works on a copy; the same transaction is recalculated after confirmation.
     bool Preview(const UFogVoyage& V,const FJob& Job,FFogLedger& Next,FString& Reason);

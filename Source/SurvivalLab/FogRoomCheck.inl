@@ -18,19 +18,55 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
     auto Visible=[](const AFogPoint* Spot)
     {return Spot&&Spot->Inserts.Num()==1&&Spot->Inserts[0]->IsVisible();};
     const int First=Fog::FirstDrop;
+    const int YardStart=First+FogRoom::Stocked(S.MapId)-FogRoom::YardCount;
+    auto CheckYard=[&](bool Restored)
+    {
+        FString Key;
+        int Empty=0;
+        for(int NodeId=0;NodeId<Fog::Relay;++NodeId)
+        {
+            const auto* Point=Run->Node(NodeId);
+            if(!Point)return false;
+            if(S.Cache(NodeId))
+            {
+                if(Point->IsHidden())return false;
+                continue;
+            }
+            if(!Point->IsHidden()||Point->GetActorEnableCollision()||
+               !Point->CaseWall.IsValid()||Point->CaseWall->GetActorEnableCollision())return false;
+            Key+=FString::Printf(TEXT(" %d"),NodeId);
+            ++Empty;
+        }
+        if(Empty!=7||!S.Cache(0)||!S.Cache(3)||!S.Cache(6)||!S.Cache(9)||
+            !S.Cache(S.Line.CacheId)||!S.Cache(11)||!S.Cache(27))return false;
+        for(int N=0;N<FogRoom::YardCount;++N)
+        {
+            const auto* Y=S.Cache(YardStart+N);
+            if(!Y||Y->RoomSlot<0)return false;
+            const auto Stand=FogRoom::StandAt(S.MapId,Y->RoomSlot);
+            const auto Path=FogRoom::Route(*Run,Ch->FootPoint(),Y->Serial,false);
+            if(Path.IsEmpty()||FVector::Dist2D(Stand,Path.Last())>30.)return false;
+            Key+=FString::Printf(TEXT(" / %d %.0f %.0f %.1f"),Y->RoomSlot,Y->Position.X,Y->Position.Y,Y->Position.Z);
+        }
+        UE_LOG(LogTemp,Display,TEXT("YARD seed=%d map=%d restore=%d empty=%s"),S.Seed,S.MapId,int(Restored),*Key);
+        if(!Restored)V->YardWitness=Key;
+        return Key==V->YardWitness;
+    };
     if(V->Phase==782)
     {
         if(Elapsed<.55f)return;
         if(!Test(!S.bAway&&W.Layout.Num()==V->SampleCount+1&&W.Layout.ContainsByPredicate(
             [&](const FFogTile& T){return T.Kind==V->Expected;}),TEXT("F6 restores the picked item exactly once")))return;
+        if(!Test(CheckYard(true),TEXT("F6 restores outdoor positions and the same seven permeable gaps")))return;
         TSet<int> Sites;
         for(int I=0;I<FogRoom::Stocked(S.MapId);++I)
         {
             auto* Bin=S.Cache(First+I);
             const auto* Stand=Run->Node(First+I);
+            const bool Occupied=I!=0&&First+I!=YardStart;
             if(!Test(Bin&&Stand&&Bin->RoomSlot>=0&&!Sites.Contains(Bin->RoomSlot)&&
-                Stand->GetActorLocation().Equals(Bin->Position,.1)&&Bin->Shelf(false).Tiles.Num()==(I?1:0)&&
-                Visible(Stand)==(I!=0),TEXT("F6 shelf position and content agree after leaving")))return;
+                Stand->GetActorLocation().Equals(Bin->Position,.1)&&Bin->Shelf(false).Tiles.Num()==int(Occupied)&&
+                Visible(Stand)==Occupied,TEXT("F6 shelf position and content agree after leaving")))return;
             Sites.Add(Bin->RoomSlot);
         }
         if(!Test(S.Cache(First)->Position.Equals(V->Sample,.1)&&S.NextSerial==First+FogRoom::Stocked(S.MapId),
@@ -152,6 +188,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
         const auto Way=Run->Path.To(At({-205,-406,0}),At({490,135,0}),false,false);
         if(!Test(!Way.IsEmpty()&&FVector::Dist2D(Way.Last(),At({490,135,0}))<=106.,
             TEXT("rival navigation connects both approaches")))return;
+        if(!Test(CheckYard(false),TEXT("YARD seven absent cases clear from map and collision, four reachable outdoor goods")))return;
         const auto* Mount=S.Cache(First+2);
         if(!Test(Mount&&FogRoom::Width(Mount->RoomSlot)==4,TEXT("one long mount inside rack")))return;
         int Compatible=0;
@@ -194,7 +231,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
     {
         if(!Test(Run->Near(W)!=First,TEXT("cannot reach the worktop through the outside wall")))return;
         const auto* LowerSite=S.Cache(First+1);
-        Place(At(FogRoom::ReachAt(LowerSite->RoomSlot)),Run->Node(First+1)->Inserts[0]->Bounds.Origin);
+        Place(FogRoom::StandAt(S.MapId,LowerSite->RoomSlot),Run->Node(First+1)->Inserts[0]->Bounds.Origin);
         Advance();return;
     }
     if(Stage==6)
@@ -224,7 +261,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
     if(Step==0)
     {
         if(!Test(Visible(Stand),TEXT("stock visible at its actual location")))return;
-        const FVector Face=At(FogRoom::ReachAt(Bin->RoomSlot));
+        const FVector Face=FogRoom::StandAt(S.MapId,Bin->RoomSlot);
         const FVector Direction=(Face-Bin->Position).GetSafeNormal2D();
         const double Height=Bin->Position.Z-Face.Z;
         const auto Level=Height<32.?ERidgeStance::Prone:Height<89.?ERidgeStance::Low:ERidgeStance::Standing;
@@ -252,6 +289,11 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
         const double Clearance=FMath::Min(Ch->LinkProp->Bounds.GetBox().Min.Z,Ch->MagazineProp->Bounds.GetBox().Min.Z)-Ch->FootPoint().Z;
         const bool Obstructed=GetWorld()->SweepTestByChannel(WeaponAt.GetLocation(),Ch->SignalPoint(),FQuat::Identity,
             ECC_Visibility,FCollisionShape::MakeSphere(2.f),FCollisionQueryParams(SCENE_QUERY_STAT(RepairCarry),false,Ch));
+        if(Covered||Obstructed||Clearance<=0.)
+        {
+            UE_LOG(LogTemp,Display,TEXT("YARD VIEW local eye %s ray %s box %s"),*LocalEye.ToString(),*LocalRef.ToString(),*RifleBox.ToString());
+            TakeFrame(TEXT("shelf-obstruction"));
+        }
         if(!Test(!Covered&&!Obstructed&&Clearance>0.,
             FString::Printf(TEXT("ROOM_VIEW %d rifle clears pickup, furniture and floor close=%.3f Z=%.1f covered=%d hit=%d"),
                 I,P.Crowded,Clearance,int(Covered),int(Obstructed))))return;
@@ -291,6 +333,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
             !Visible(Stand)&&W.Layout.Num()==V->SampleCount+1&&H->Board.Tiles.IsValidIndex(Item)&&
             H->Board.Tiles[Item].Kind==Subtest,TEXT("taking article clears the 3D shelf and adds one piece")))return;
         if(Id==First){Tap(EKeys::G);Advance((FogRoom::Stocked(S.MapId)+1)*10);return;}
+        if(Id==YardStart){Tap(EKeys::G);Advance((I+2)*10);return;}
         if(!Test(Drag(Cell(V->Expected),ShelfCell(0)),TEXT("drag article from pack back to support")))return;
         Advance();return;
     }

@@ -317,7 +317,7 @@ void ARidgeController::FogBench()
         if(Grade&&Stage==5)SetControlRotation(FRotator(-2,180*FMath::SmoothStep(.02f,.68f,Elapsed),0));
         if(Stage==0&&Elapsed>(Grade?.12f:.65f))
         {
-            if(!Guard(FogRoom::CheckMap(*Run)&&S.Runners.Num()==5+Grade*2,TEXT("playable map, 35 cases, five exits, grade population")))return;
+            if(!Guard(FogRoom::CheckMap(*Run)&&S.Runners.Num()==5+Grade*2,TEXT("playable map, 28 active cases and four outdoor items, five exits, grade population")))return;
             Require(S.Active()==S.Runners.Num()&&S.Runners[1].Body->GetClass()==Ch->GetClass()&&S.Runners[1].Body->Pack()->bScanner,TEXT("active rivals use the shared rig and equipment"));
             Require(!Ch->Pack()->bScanner&&!Me.bEquipped&&!Me.bHasPack&&!Ch->Pack()->Occupied()&&!Ch->Pack()->Capacity&&
                 !Me.Charge&&!Me.CarrierLeft()&&Me.Module<0&&S.Caches[0].Equipment==Fog::FieldSet,TEXT("unarmed new arrival, equipment in field only"));

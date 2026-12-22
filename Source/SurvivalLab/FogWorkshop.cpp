@@ -30,7 +30,7 @@ namespace FogWorks
         if(K==6)return TEXT("中心货区或公开补给    /    随机");
         FString Numbers;
         for(int Index=0;Index<Fog::Relay;++Index)
-            if(Specialty(Index)==K)Numbers+=FString::Printf(TEXT("  %02d"),Index+1);
+            if(!Rotating(Index)&&Specialty(Index)==K)Numbers+=FString::Printf(TEXT("  %02d"),Index+1);
         return (Map==1?FString(TEXT("沉泵湾   B")):FString(TEXT("北岭   C")))+Numbers;
     }
     FString Uses(int K)

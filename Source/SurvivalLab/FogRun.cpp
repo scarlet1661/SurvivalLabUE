@@ -1,4 +1,5 @@
 #include "FogRun.h"
+#include "FogRoom.h"
 #include "ClinicBody.h"
 #include "FogService.h"
 #include "FogWatch.h"
@@ -225,6 +226,8 @@ void AFogRun::Prepare()
         if(Local->bTesting)
         {
             int32 Seed=44131;
+            if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
+                FParse::Value(FCommandLine::Get(),TEXT("RidgeYardSeed="),Seed);
             if(FParse::Param(FCommandLine::Get(),TEXT("RidgeVisitor")))
             {
                 for(int32 Candidate=1;Candidate<20000;++Candidate)
@@ -241,7 +244,17 @@ void AFogRun::Prepare()
         Round.Line.OperatorId=1;
         Round.Line.NextBid=(Round.bIntroduction?23.f:15.f)-Round.Level*3.f;
         Round.SupplySite=(Round.Seed&0x7fffffff)%3;
-        for(int32 I=0;I<35;++I)MakeCache(I,Spot(I));
+        for(int32 I=0;I<Fog::Relay;++I)MakeCache(I,Spot(I));
+    }
+    if(!FogRoom::ArrangeCases(*this,Restore))
+    {
+        bMapFault=true;
+        UE_LOG(LogTemp,Error,TEXT("Cannot match the outdoor case schedule and physical blockers."));
+        return;
+    }
+    if(!Restore)
+    {
+        Path.Gather(GetWorld(),Round.MapId==1);
         StockRepairRoom();
         if(bMapFault)return;
         Round.Previous=Local->Runner()->FootPoint();

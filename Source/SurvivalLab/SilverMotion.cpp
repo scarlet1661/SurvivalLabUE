@@ -901,9 +901,13 @@ namespace
                             // During a partial fold, keep the butt outside the
                             // vest while the other hand reaches the handguard.
                             const float Room=Handoff*(1.f-P.Crowded)*(1.f+.65f*(1.f-P.Crowded));
+                            // When inspecting a nearby seat the resting forearms can
+                            // sink below the line of sight without moving the camera.
+                            const float ShelfClearance=6.5f*Crouch*ChinDown*(1.f-Handoff)*
+                                FMath::SmoothStep(.46f,.98f,P.Crowded)*(1.f-Ease(P.Focus));
                             const FVector Tuck=FRotator(0,P.CoverYaw,0).RotateVector(
                                 FVector(19.+8.*Low+7.8*PushOut-14.*PullIn+31.*Room,16.*SideGrip+10.*P.Lean+(21.+RibRoom)*Around,
-                                    World[Chest].GetLocation().Z+9.+Breath*.4-10.*Handoff));
+                                    World[Chest].GetLocation().Z+9.+Breath*.4-10.*Handoff-ShelfClearance));
                             Pivot=FMath::Lerp(Pivot,Tuck,P.Crowded);
                         }
                         const float Inspect=LowInspection(P);

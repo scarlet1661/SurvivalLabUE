@@ -22,6 +22,7 @@ param(
     [switch]$Fit,
     [switch]$Appearance,
     [switch]$KitBasin,
+    [int]$YardSeed=0,
     [switch]$MedStock,
     [switch]$BakeDummy,
     [switch]$MotionClip,
@@ -195,7 +196,7 @@ function Wait-RidgeProcess($Job) {
             'cannot reach the worktop','rival walks inside and loots only one item','F6 restores the picked item','repair room re-entry does not respawn')){
             if(!($record -match ('RIDGE_CHECK PASS\s+'+[regex]::Escape($proof)))){throw "Missing Repair check '$proof'. Inspect $($Job.File)"}
         }
-        $fixtures=if($KitBasin){6}else{9}
+        $fixtures=if($KitBasin){10}else{13}
         foreach($proof in @('F opens only the visible object','taking article clears the 3D shelf','F6 shelf position')){
             if([regex]::Matches(($record -join "`n"),('RIDGE_CHECK PASS\s+'+[regex]::Escape($proof))).Count -ne $fixtures){
                 throw "Missing repair room item checks '$proof'. Inspect $($Job.File)"
@@ -402,6 +403,7 @@ try {
         }
         if($Case -in 'Fallen','Repair','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion'){$paramsList+='-RidgeKit'}
         if($KitBasin){$paramsList+='-RidgeKitBasin'}
+        if($YardSeed -and $Case -eq 'Repair'){$paramsList+="-RidgeYardSeed=$YardSeed"}
         if($PackingFov){$paramsList+="-RidgePackingFov=$PackingFov"}
         if($MedStock){
             if($Case -notin 'Fabrication','FabricationRead' -or !$Suffix){throw 'Use -MedStock with Fabrication or FabricationRead and an isolated suffix'}

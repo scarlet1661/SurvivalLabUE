@@ -24,6 +24,7 @@ void FFogPath::Gather(UWorld* World,bool bBasin)
     }
     for(TActorIterator<ARidgeBarrier> It(World);It;++It)
     {
+        if(!It->GetActorEnableCollision())continue;
         const auto& B=It->Shape->Bounds;
         if(B.Origin.Z+B.BoxExtent.Z<25||B.Origin.Z-B.BoxExtent.Z>176)continue;
         const bool CanClimb=It->ActorHasTag(TEXT("Obstacle"))&&B.Origin.Z+B.BoxExtent.Z<164;

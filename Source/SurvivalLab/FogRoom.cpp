@@ -1,4 +1,5 @@
 #include "FogRoom.h"
+#include "FogWorkshop.h"
 #include "FogPoint.h"
 #include "FogRun.h"
 #include "FogService.h"
@@ -35,13 +36,27 @@ namespace FogRoom
             P-FVector(37,27,0),P+FVector(37,27,58),P+FVector(0,Front*79,-91)};
     }
     #include "FogRoomLayout.inl"
+    #include "FogYardLayout.inl"
+    constexpr int FirstNorth=UE_ARRAY_COUNT(Slots);
+    constexpr int FirstBasin=FirstNorth+UE_ARRAY_COUNT(YardNorthSlots);
+    constexpr int EndSlots=FirstBasin+UE_ARRAY_COUNT(YardBasinSlots);
+    const FRoomSlot& SlotAt(int Index)
+    {
+        if(Index<FirstNorth)return Slots[Index];
+        return Index<FirstBasin?YardNorthSlots[Index-FirstNorth]:YardBasinSlots[Index-FirstBasin];
+    }
+    FTransform SlotFrame(int Map,int Slot)
+    {
+        return Slot<FirstNorth?Places[Map].Frame():FTransform::Identity;
+    }
 
     // The rack has a single 4x2 footprint. Each small display surface takes
     // one article, not a hidden forty-two-cell container below the model.
-    int Width(int Slot){return Slots[Slot].Area==EPlace::Long?4:2;}
+    int Width(int Slot){return SlotAt(Slot).Area==EPlace::Long?4:2;}
     const TCHAR* Source(int Slot)
     {
-        switch(Slots[Slot].Area)
+        if(Slot>=FirstNorth)return SlotAt(Slot).Area==EPlace::Seat?TEXT("候车区"):TEXT("库区工作台");
+        switch(SlotAt(Slot).Area)
         {
         case EPlace::Long:case EPlace::Base:case EPlace::Upper:return TEXT("武器架");
         case EPlace::Seat:case EPlace::Under:return TEXT("休息区");
@@ -54,8 +69,8 @@ namespace FogRoom
 
     bool Fit(int Slot,int Kind,const FFogSpec& State,UStaticMeshComponent* Part)
     {
-        if(Slot<0||Slot>=int(UE_ARRAY_COUNT(Slots))||Kind<0||Kind>=FogStore::Owned)return false;
-        const auto& Site=Slots[Slot];
+        if(Slot<0||Slot>=EndSlots||Kind<0||Kind>=FogStore::Owned)return false;
+        const auto& Site=SlotAt(Slot);
         const bool Long=Site.Area==EPlace::Long;
         if(Long!=(FogStore::IsGear(Kind)&&FogStore::SlotOf(Kind)==FogStore::Primary))return false;
         const auto Tile=FogStore::Shape(Kind);
@@ -101,7 +116,7 @@ namespace FogRoom
     bool Target(const FFogRunner& Who,const AFogPoint& Point,const FFogCache& Cache,
                 const FVector& Feet,const FRotator& View,bool Looking,double& Score)
     {
-        const auto& Slot=Slots[Cache.RoomSlot];
+        const auto& Slot=SlotAt(Cache.RoomSlot);
         const auto Frame=Point.GetActorTransform();
         if(FVector::Dist2D(Feet,Cache.Position)>123.||FMath::Abs(Feet.Z-Cache.Position.Z)>156.)return false;
         // A rival's route can brush past a seat before reaching its stop.
@@ -127,6 +142,7 @@ namespace FogRoom
         FHitResult Hit;
         if(World->LineTraceSingleByChannel(Hit,Eye,Centre,ECC_Visibility,Query))
         {
+            if(Slot.Fixture<0)return false;
             const FName Support=SupportTag(Slot.Fixture);
             if(!Hit.GetActor()||!Hit.GetActor()->ActorHasTag(Support))return false;
             if(Looking)
@@ -150,30 +166,77 @@ namespace FogRoom
 void AFogRun::BuildRepairRoom(int Map)
 {
     const auto Base=FogRoom::Places[Map].Frame();
-    for(const auto& Part:FogRoom::Models)
+    auto Build=[&](const FTransform& Frame,const auto& Meshes,const auto& Boxes)
     {
-        auto* Shape=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/RepairRoom/%s.%s"),Part.Name,Part.Name));
-        if(!Shape){bMapFault=true;return;}
-        auto* Mesh=NewObject<UStaticMeshComponent>(this,NAME_None,RF_Transient);
-        Mesh->SetStaticMesh(Shape);
-        Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        Mesh->SetGenerateOverlapEvents(false);
-        Mesh->SetCanEverAffectNavigation(false);
-        Mesh->SetMobility(EComponentMobility::Static);
-        Mesh->SetWorldTransform(FTransform(FRotator(0,Part.Yaw,0),Part.At)*Base);
-        Mesh->RegisterComponent();
-    }
-    for(const auto& Box:FogRoom::Solids)
+        for(const auto& Part:Meshes)
+        {
+            auto* Shape=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/RepairRoom/%s.%s"),Part.Name,Part.Name));
+            if(!Shape){bMapFault=true;return;}
+            auto* Mesh=NewObject<UStaticMeshComponent>(this,NAME_None,RF_Transient);
+            Mesh->SetStaticMesh(Shape);
+            Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Mesh->SetGenerateOverlapEvents(false);
+            Mesh->SetCanEverAffectNavigation(false);
+            Mesh->SetMobility(EComponentMobility::Static);
+            Mesh->SetWorldTransform(FTransform(FRotator(0,Part.Yaw,0),Part.At)*Frame);
+            Mesh->RegisterComponent();
+        }
+        for(const auto& Box:Boxes)
+        {
+            const FTransform Place(Frame.TransformPosition(Box.At));
+            auto* Block=GetWorld()->SpawnActorDeferred<ARidgeBarrier>(ARidgeBarrier::StaticClass(),
+                Place,nullptr,nullptr,ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+            if(!Block){bMapFault=true;return;}
+            Block->HalfSize=Box.Half;
+            Block->Lane=INDEX_NONE;
+            Block->Tags.Add(FogRoom::SupportTag(Box.Fixture));
+            if(Box.Fixture==100)Block->Tags.Add(TEXT("TreadPlate"));
+            if(Box.Fixture==101||Box.Fixture==102)Block->Tags.Add(TEXT("TreadPlank"));
+            Block->FinishSpawning(Place);
+        }
+    };
+    Build(Base,FogRoom::Models,FogRoom::Solids);
+    if(bMapFault)return;
+    if(Map==0)Build(FTransform::Identity,FogRoom::YardNorthModels,FogRoom::YardNorthSolids);
+    else Build(FTransform::Identity,FogRoom::YardBasinModels,FogRoom::YardBasinSolids);
+}
+
+bool FogRoom::ArrangeCases(AFogRun& Run,bool Restore)
+{
+    auto& S=Run.R();
+    if(!Restore)
     {
-        const FTransform Place(Base.TransformPosition(Box.At));
-        auto* Block=GetWorld()->SpawnActorDeferred<ARidgeBarrier>(ARidgeBarrier::StaticClass(),
-            Place,nullptr,nullptr,ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-        if(!Block){bMapFault=true;return;}
-        Block->HalfSize=Box.Half;
-        Block->Lane=INDEX_NONE;
-        Block->Tags.Add(FogRoom::SupportTag(Box.Fixture));
-        Block->FinishSpawning(Place);
+        // Roll the original manifests first so a fixed raid seed keeps all
+        // other cargo and pilot rolls. Preserve the three random special stops.
+        TArray<int,TInlineAllocator<UE_ARRAY_COUNT(FogWorks::Overflow)>> Choices;
+        for(int Id:FogWorks::Overflow)
+        {
+            const auto* C=S.Cache(Id);
+            if(!C||Id==S.Line.CacheId||FogService::Manifest(Id,S.Line.CacheId)!=FogService::EManifest::None||
+                FogService::LooseFitting(S,Id)!=INDEX_NONE)return false;
+            if(!C->Extras.ContainsByPredicate([](int K){return FogStore::IsSidearm(K)||FogStore::IsCast(K);}))
+                Choices.Add(Id);
+        }
+        if(Choices.Num()<VacantCases)return false;
+        FRandomStream Draw(int32(uint32(S.Seed)^0x74317ca1u^(uint32(S.MapId)<<20)));
+        for(int I=0;I<VacantCases;++I)Choices.Swap(I,Draw.RandRange(I,Choices.Num()-1));
+        Choices.SetNum(VacantCases);
+        if(S.Caches.RemoveAll([&](const FFogCache& C){return Choices.Contains(C.Serial);})!=VacantCases)return false;
     }
+    // The round itself is the authority after F6. A looted or hauled case
+    // still has its record even when empty. Never re-roll from the new inventory.
+    for(int Id:FogWorks::Overflow)
+    {
+        if(S.Cache(Id))continue;
+        auto* P=Run.Node(Id);
+        FFogCache At;
+        At.Serial=Id;
+        if(!P||!P->FindCaseWall(At)||!P->CaseWall.IsValid())return false;
+        P->SetActorHiddenInGame(true);
+        P->SetActorEnableCollision(false);
+        P->CaseWall->SetActorEnableCollision(false);
+    }
+    return true;
 }
 
 void AFogRun::StockRepairRoom()
@@ -182,17 +245,14 @@ void AFogRun::StockRepairRoom()
     using FogRoom::EPlace;
     auto& Round=R();
     FRandomStream Rng(int32(uint32(Round.Seed)^0x4e7230e1u^(uint32(Round.MapId)<<25)));
-    const auto Base=FogRoom::Places[Round.MapId].Frame();
+    FRandomStream Outside(int32(uint32(Round.Seed)^0x2078ab3du^(uint32(Round.MapId)<<24)));
+    using FPool=std::initializer_list<int>;
     // A separate random stream keeps the contract stop, rival loadouts and
     // ordinary cache contents identical for an existing raid seed.
-    auto Stock=[&](EPlace Site,std::initializer_list<int> Options)
+    auto Put=[&](int Index,FPool Options,FRandomStream& Stream)
     {
-        TArray<int,TInlineAllocator<6>> Available;
-        for(int I=0;I<int(UE_ARRAY_COUNT(FogRoom::Slots));++I)
-            if(FogRoom::Slots[I].Area==Site)Available.Add(I);
-        if(Available.IsEmpty())return false;
-        const int Index=Available[Rng.RandRange(0,Available.Num()-1)];
-        const int Start=Rng.RandRange(0,int(Options.size())-1);
+        const auto Base=FogRoom::SlotFrame(Round.MapId,Index);
+        const int Start=Stream.RandRange(0,int(Options.size())-1);
         for(int N=0;N<int(Options.size());++N)
         {
             const int K=Options.begin()[(Start+N)%Options.size()];
@@ -201,7 +261,7 @@ void AFogRun::StockRepairRoom()
             Cache.Serial=Round.NextSerial;
             Cache.RoomSlot=Index;
             Cache.CaseRotation=Base.GetRotation();
-            Cache.Position=Base.TransformPosition(FogRoom::Slots[Index].At);
+            Cache.Position=Base.TransformPosition(FogRoom::SlotAt(Index).At);
             Cache.bSearched=true;Cache.Opening=1.f;
             if(K<Fog::Slots)Cache.Contents.Add(K);
             else Cache.AddExtra(K,{});
@@ -213,8 +273,30 @@ void AFogRun::StockRepairRoom()
             ++Round.NextSerial;
             return true;
         }
-        UE_LOG(LogTemp,Error,TEXT("No matching stock for slot=%d area=%d"),Index,int(Site));
+        UE_LOG(LogTemp,Error,TEXT("No matching stock for slot=%d area=%d"),Index,int(FogRoom::SlotAt(Index).Area));
         return false;
+    };
+    auto Stock=[&](EPlace Site,FPool Options)
+    {
+        TArray<int,TInlineAllocator<6>> Available;
+        for(int I=0;I<FogRoom::FirstNorth;++I)
+            if(FogRoom::Slots[I].Area==Site)Available.Add(I);
+        return !Available.IsEmpty()&&Put(Available[Rng.RandRange(0,Available.Num()-1)],Options,Rng);
+    };
+    auto Yard=[&]()
+    {
+        const int First=Round.MapId?FogRoom::FirstBasin:FogRoom::FirstNorth;
+        auto Pick=[&](int Index,int Count,FPool Options)
+        {
+            return Put(First+Index+Outside.RandRange(0,Count-1),Options,Outside);
+        };
+        // Top and lower shelf face the walkable side. Reserve separate benches
+        // so a single station stop never concentrates both valuable articles.
+        if(!Pick(0,3,{0,1,2,Cloth,Regulator,FogStore::Water,CareSpirit})||
+           !Pick(3,2,{CareRation,CareTobacco,Clasps,1,Cloth}))return false;
+        if(Round.MapId==0)
+            return Pick(7,4,{4,5,Optics,6})&&Pick(11,4,{1,2,4,5,7});
+        return Pick(7,3,{4,5,Optics,6})&&Pick(12,3,{1,2,4,5,7});
     };
     const int Grade=Rng.RandRange(0,5)<Round.Level+1?2:1;
     const bool Ready=Stock(EPlace::Counter,{Clasps,Regulator,Optics,Cloth})&&
@@ -225,7 +307,7 @@ void AFogRun::StockRepairRoom()
         Stock(EPlace::Under,{CareRelief,CareGauze,CareSeal,Patch})&&
         (Round.MapId!=0||(Stock(EPlace::Passage,{Cloth,2,3})&&
             Stock(EPlace::Market,{CareGauze,CareRelief,CareSeal})&&
-            Stock(EPlace::Office,{Clasps,Regulator,Lenses})));
+            Stock(EPlace::Office,{Clasps,Regulator,Lenses})))&&Yard();
     if(!Ready)
     {
         bMapFault=true;
@@ -276,8 +358,8 @@ TArray<FVector> FogRoom::Route(const AFogRun& Run,const FVector& Start,int Id,bo
     {
         // A nearest point in a circle could be on the opposite side of
         // a partition. Approach the aisle in front of the actual support.
-        const auto& Site=Slots[Bin->RoomSlot];
-        const auto Frame=Places[Run.R().MapId].Frame();
+        const auto& Site=SlotAt(Bin->RoomSlot);
+        const auto Frame=SlotFrame(Run.R().MapId,Bin->RoomSlot);
         const auto Front=(Site.Stand-Site.At).GetSafeNormal2D();
         const auto Goal=Frame.TransformPosition(Site.Stand+Front*29.);
         // Finish perpendicular to the furniture, not at the nearest path-grid
@@ -293,12 +375,12 @@ TArray<FVector> FogRoom::Route(const AFogRun& Run,const FVector& Start,int Id,bo
 // catches a missing mesh or a second item pushed into the same slot.
 #if !UE_BUILD_SHIPPING
 FTransform FogRoom::MapFrame(int Map){return Places[Map].Frame();}
-FVector FogRoom::ReachAt(int Slot){return Slots[Slot].Stand;}
+FVector FogRoom::StandAt(int Map,int Slot){return SlotFrame(Map,Slot).TransformPosition(SlotAt(Slot).Stand);}
 bool FogRoom::CheckMap(AFogRun& Run)
 {
     const auto& S=Run.R();
     const int Expected=Stocked(S.MapId);
-    if(S.Caches.Num()!=35+Expected||Run.Points.Num()!=45+Expected)return false;
+    if(S.Caches.Num()!=Fog::Relay-VacantCases+Expected||Run.Points.Num()!=45+Expected)return false;
     TSet<int> Used;
     int Cases=0;
     for(const auto& C:S.Caches)
@@ -311,17 +393,18 @@ bool FogRoom::CheckMap(AFogRun& Run)
             ++Cases;
             continue;
         }
-        if(C.RoomSlot>=int(UE_ARRAY_COUNT(Slots))||Used.Contains(C.RoomSlot)||
+        if(C.RoomSlot>=EndSlots||(C.RoomSlot>=FirstNorth&&int(C.RoomSlot>=FirstBasin)!=S.MapId)||
+            Used.Contains(C.RoomSlot)||
             C.Serial<Fog::FirstDrop||C.Contents.Num()+C.Extras.Num()!=1||C.Equipment||
             P->Inserts.Num()!=1||!P->Inserts[0]->IsVisible()||!P->Inserts[0]->GetStaticMesh()||
             P->Frame->IsVisible()||P->Lid->IsVisible())return false;
         Used.Add(C.RoomSlot);
-        const auto& Slot=Slots[C.RoomSlot];
-        const auto Pos=Places[S.MapId].Frame().InverseTransformPosition(P->GetActorLocation());
+        const auto& Slot=SlotAt(C.RoomSlot);
+        const auto Pos=SlotFrame(S.MapId,C.RoomSlot).InverseTransformPosition(P->GetActorLocation());
         const auto Box=P->Inserts[0]->Bounds.GetBox();
         const double Floor=Slot.Min.Z;
         if(!Pos.Equals(Slot.At,.05)||FMath::Abs(Box.Min.Z-Floor)>.12)return false;
     }
-    return Cases==35&&Used.Num()==Expected;
+    return Cases==Fog::Relay-VacantCases&&Used.Num()==Expected;
 }
 #endif
