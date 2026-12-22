@@ -22,7 +22,8 @@ void ARidgeHUD::ReturnBook(ARidgeController* PC,AFogRun* Run)
     const bool Job=Won&&Fog::Fulfilled(S.Contract,S.Chapter,W,S.Level,S.ExitUsed);
     const bool Forward=Won&&W.bMail&&S.Line.bVerified&&S.Line.bScheduled;
     const int Saved=Paid?(Won?W.Cargo.Num():W.SafeCount()):0;
-    const int Profit=S.Bonus-S.Paid+S.MarketIncome;
+    const int Fine=!S.bPractice&&L.Expeditions>0&&L.Cabin.LastInspection==L.Expeditions?L.Cabin.LastFine:0;
+    const int Profit=S.Bonus-S.Paid-Fine+S.MarketIncome;
     const float Age=Run->ReportAge();
     const auto Reveal=[Age](float Start){return FMath::SmoothStep(Start,Start+.14f,Age);};
     const float X=(Width-1254)*.5f,Y=(Height-698)*.5f,A=X+31,B=X+629;
@@ -92,7 +93,12 @@ void ARidgeHUD::ReturnBook(ARidgeController* PC,AFogRun* Run)
     Line(1,FString(Fog::ContractInfo(S.Contract,S.Chapter).Name)+(Job?TEXT("    已完成"):S.Contract<0?TEXT(""):TEXT("    未完成")),S.TaskReward,Job?Moss:Ash);
     Line(2,Forward?TEXT("复线交件"):W.bMail&&S.Line.bVerified&&Won?TEXT("本地加单"):Won&&W.bMail?TEXT("提前交件"):TEXT("未交件"),S.Line.Credit,Fee?Warm:Ash);
     Line(3,S.Line.SpeedPay?TEXT("限时加奖"):TEXT("速递奖金"),S.Line.SpeedPay,S.Line.SpeedPay?Warm:Ash);
-    if(S.MarketIncome)
+    if(Fine)
+    {
+        const FString Income=S.MarketIncome?FString::Printf(TEXT("寄售 +%d   /   "),S.MarketIncome):FString();
+        Line(4,Income+FString::Printf(TEXT("携行费 −%d   /   存弹罚金 −%d"),S.Paid,Fine),S.MarketIncome-S.Paid-Fine,Warm);
+    }
+    else if(S.MarketIncome)
         Line(4,FString::Printf(TEXT("寄售 +%d   /   携行费 −%d"),S.MarketIncome,S.Paid),S.MarketIncome-S.Paid,Warm);
     else Line(4,TEXT("携行费"),-S.Paid,S.Paid?Warm:Ash);
     Panel(A,Y+519,557,1,Rule);

@@ -27,7 +27,9 @@ namespace CabinStock
     };
     bool Transfer(UFogVoyage& V,const FMove& Request);
     int Contraband(const FFogLedger& L,const TArray<FFogTile>& Items);
-    int Fine(int Rounds);
+    int AtRisk(const FFogLedger& L,const FFogTile& Item);
+    int Fine(int Rounds,int Credits);
+    FString RiskText(int Rounds,int Credits);
     bool Inspect(FFogLedger& Next,int PreviousTrips,int Roll);
     int ShortCount(const FFogCabinSave& C,int Area,int K);
 }

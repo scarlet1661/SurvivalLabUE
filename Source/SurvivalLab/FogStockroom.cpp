@@ -2,6 +2,7 @@
 #include "RidgeController.h"
 #include "FogCareer.h"
 #include "FogWorkshop.h"
+#include "FogCabinStores.h"
 
 bool ARidgeHUD::ScrollShelf(ARidgeController* PC,FKey K)
 {
@@ -30,6 +31,15 @@ void ARidgeHUD::DrawShelf(ARidgeController* PC,const FFogGrid& Grid,float X,floa
     Panel(X+ShelfSpan+4,Y+Tall*First/Lines,3,Tall*ShelfPage/Lines,Brass);
     const int Safe=L.ReadyRows()-First;
     if(Safe>0&&Safe<=ShelfPage)Panel(X,Y+Safe*ShelfCell-1,ShelfSpan,1.5f,Moss);
+    if(Interactive&&!PC->Voyage()->DeskPack.Goal)for(int I=0;I<Grid.Tiles.Num();++I)
+    {
+        const auto& T=Grid.Tiles[I];
+        if(I==DragIndex||!CabinStock::AtRisk(L,T))continue;
+        const int FirstTileRow=T.Cell/Grid.Width-First;
+        const int Bottom=FMath::Min(ShelfPage,FirstTileRow+FogStore::Shape(T.Kind,T.bTurned).Y);
+        const int RowStart=FMath::Max(0,FirstTileRow);
+        if(Bottom>RowStart)Panel(X+(T.Cell%Grid.Width)*ShelfCell+1,Y+RowStart*ShelfCell+1,3,(Bottom-RowStart)*ShelfCell-2,Alert);
+    }
     Type(FString::Printf(TEXT("%02d – %02d / %d 行"),First+1,First+ShelfPage,Lines),X,Y+Tall+15,120,14,Paper,Heavy);
     Type(FString::Printf(TEXT("前 %d 行免检"),L.ReadyRows()),X+121,Y+Tall+15,104,14,Moss,Body,.5f);
     Type(TEXT("滚轮  /  PgUp  PgDn"),X+225,Y+Tall+15,135,14,Ash,Body,1);
@@ -115,6 +125,21 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
         }
     }
     else if(Room>=40)Type(Waiting?TEXT("仓库已满，物资排队入库"):TEXT("双击枪械改装    /    右键操作"),X,CaptionY,Span,16,Ash);
+    const int Risk=CabinStock::Contraband(L,Grid.Tiles);
+    FString RuleText=Risk?TEXT("出击抽查 25%    ")+CabinStock::RiskText(Risk,L.Credits):FString(TEXT("弹药整件在免检线内可寄存，含枪内弹匣"));
+    auto RuleColor=Risk?Warm:Ash;
+    if(Grid.Tiles.IsValidIndex(DragIndex)||DragQuick>=0||DragWear>=0||DragPacked>=0)
+    {
+        const auto& Held=Grid.Tiles.IsValidIndex(DragIndex)?Grid.Tiles[DragIndex]:FFogTile(DragKind,INDEX_NONE,false,DragSpec);
+        const FFogTile To(Held.Kind,DropAt(CursorPos),bTurnTile,Held.State);
+        if(To.Cell>=0&&(FogStore::Rounds(To.Kind)||FogStore::Rounds(To.State.Seated))&&Grid.Fits(To,DragIndex))
+        {
+            const bool Outside=CabinStock::AtRisk(L,To)>0;
+            RuleText=Outside?FString::Printf(TEXT("此处会被抽查，整件移到前 %d 行可免检"),L.ReadyRows()):FString(TEXT("可在这里寄存弹药，整件免检"));
+            RuleColor=Outside?Warm:Moss;
+        }
+    }
+    Type(RuleText,X,End-11,Span,14,RuleColor,Heavy);
     if(Room>=149)
     {
         Panel(X,Start+92,Span,1,Rule);

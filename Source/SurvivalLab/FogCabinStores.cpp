@@ -265,19 +265,33 @@ namespace CabinStock
         return true;
     }
 
+    int AtRisk(const FFogLedger& L,const FFogTile& Item)
+    {
+        // The whole item must fit in the ready rows, including a magazine
+        // inside a weapon. Rotation changes the last occupied row.
+        const int N=FogStore::Rounds(Item.Kind)+FogStore::Rounds(Item.State.Seated);
+        if(!N||Item.Cell<0)return 0;
+        const int End=Item.Cell/FogStore::DepotWidth+FogStore::Shape(Item.Kind,Item.bTurned).Y;
+        return End>L.ReadyRows()?N:0;
+    }
+
     int Contraband(const FFogLedger& L,const TArray<FFogTile>& Items)
     {
         int N=0;
-        // The old ready area is a marked set of rows in the same grid.
-        for(const auto& T:Items)
-        {
-            if(T.Cell/FogStore::DepotWidth+FogStore::Shape(T.Kind,T.bTurned).Y<=L.ReadyRows())continue;
-            if(FogStore::IsBox(T.Kind)||FogStore::IsMag(T.Kind))N+=FogStore::Rounds(T.Kind);
-            N+=FogStore::Rounds(T.State.Seated);
-        }
+        for(const auto& T:Items)N+=AtRisk(L,T);
         return N;
     }
-    int Fine(int Rounds){return Rounds>0?FMath::Min(360,12+Rounds*2):0;}
+
+    int Fine(int Rounds,int Credits)
+    {
+        return Rounds>0?FMath::Clamp(Credits,0,FMath::Min(360,12+Rounds*2)):0;
+    }
+
+    FString RiskText(int Rounds,int Credits)
+    {
+        return Rounds>0?FString::Printf(TEXT("超线 %d 发   /   最高罚 %d CR"),Rounds,Fine(Rounds,Credits)):
+            FString(TEXT("无超线存弹"));
+    }
 
     bool Inspect(FFogLedger& Next,int PreviousTrips,int Roll)
     {
@@ -285,9 +299,8 @@ namespace CabinStock
         // visit or a resumed raid. Cash cannot go negative.
         if(PreviousTrips<0||Next.Expeditions!=PreviousTrips+1||
             Next.Cabin.LastInspection>=Next.Expeditions||Roll<0||Roll>3)return false;
-        const int Charge=Fine(Contraband(Next,Next.Shelves));
         Next.Cabin.LastInspection=Next.Expeditions;
-        Next.Cabin.LastFine=Charge&&Roll==0?FMath::Min(Charge,Next.Credits):0;
+        Next.Cabin.LastFine=Roll==0?Fine(Contraband(Next,Next.Shelves),Next.Credits):0;
         Next.Credits-=Next.Cabin.LastFine;
         return true;
     }

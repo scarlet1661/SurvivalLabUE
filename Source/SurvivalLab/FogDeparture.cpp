@@ -3,6 +3,7 @@
 #include "RidgeCharacter.h"
 #include "FogRun.h"
 #include "FogCabin.h"
+#include "FogCabinStores.h"
 #include "FogCareer.h"
 #include "FogStyle.h"
 #include "Misc/App.h"
@@ -174,14 +175,18 @@ void ARidgeHUD::Departure(ARidgeController* PC)
     }
     if(!Saved)Box(B,G+209,156,44,Practice?TEXT("G  无损演练"):TEXT("G  正式行动"),EKeys::G,Practice);
     else Type(Practice?TEXT("演练暂存"):TEXT("行动暂存"),B,G+231,150,19,Warm,Heavy);
-    Type(Saved?TEXT("已付"):TEXT("费用"),B+190,G+231,68,16,Ash,Body,1);
+    Type(Saved?TEXT("已付"):TEXT("携行费"),B+190,G+231,68,16,Ash,Body,1);
     Type(Credit(Due),B+262,G+231,106,22,!Saved&&L.Credits<Due?Alert:Paper,Dial,1);
+    // Exclude exact cells already assigned to the departure. The carry
+    // fee comes out first and an inspection can only use the balance left.
+    const int StoredRounds=Saved||Practice?0:CabinStock::Contraband(L,V->LockerItems());
+    if(StoredRounds)Type(TEXT("储物柜抽查 25%    ")+CabinStock::RiskText(StoredRounds,L.Credits-Due),B,G+284,W,15,Warm,Heavy,1);
     if(Saved||Practice||Device>=0||Kit||Over(B,G+48,W,70))
     {
         const FString Note=Saved?FString(TEXT("退出游戏将丢失暂存")):Practice?FString(TEXT("演练不计入进度")):
             FString::Printf(TEXT("急救包 %d    插板 ×%d%s"),(Kit==1?3:1)+(Device==Fog::Spare?1:0)+L.SparePatch(),
             int(Kit==2)+int(Device==Fog::Spare),Device>=0?TEXT("    出发消耗 1 组件"):TEXT(""));
-        Type(Note,B,G+275,W,15,Paper,Body,1);
+        Type(Note,B,G+(StoredRounds?265:275),W,15,Paper,Body,1);
     }
     ActionButton(B,Y+655,W,62,Saved?TEXT("Enter  继续行动"):Practice?TEXT("Enter  开始演练"):V->NeedsReport()?TEXT("Enter  枪匠报到"):TEXT("Enter  出击"),EKeys::Enter);
     if(!V->Report.IsEmpty())StatusBand(Mid-226,Y+87,452,V->Report,Warm);

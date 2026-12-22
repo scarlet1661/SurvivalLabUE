@@ -472,8 +472,13 @@ void ARidgeController::CabinBench()
             L.Revision==V->Expected&&L.Expeditions==0&&L.Credits==1990&&LockerSave.Fed==1&&
             LockerSave.Issued==0&&!V->Round.bStarted,TEXT("gunnery deck exit returns to same chamber, no borrowed ammo retained or personal ammo used")))return;
         Hotkey(EKeys::Escape);
+        const int Predicted=CabinStock::Contraband(L,V->LockerItems());
+        const int Balance=L.Credits-V->Fee();
         V->Phase=200;
         Hotkey(EKeys::Enter);
+        if(!Check(Predicted==CabinStock::Contraband(L,L.Shelves)&&LockerSave.LastInspection==1&&
+            (LockerSave.LastFine==0||LockerSave.LastFine==CabinStock::Fine(Predicted,Balance))&&L.Credits==Balance-LockerSave.LastFine,
+            TEXT("approved loadout excluded and actual post-departure balance matches quote")))return;
         if(!Check(bChangingWorld&&L.Expeditions==1&&!LockerSave.Fed&&L.Count(FogStore::RifleFull)==2&&L.Count(FogStore::Box)==2&&
             V->Round.bMessMeal&&V->Round.Fitted.Assigned(FogStore::Box)==1,TEXT("one standard pack on departure, no warehouse subtraction or meal replay")))return;
         return;
@@ -1239,12 +1244,54 @@ void ARidgeController::CabinBench()
             L.Count(FogStore::RifleFull)==3,TEXT("drag to last two cells; both cells belong to one item")))return;
         if(!Check(!Transfer(*V,{Before,Depot,Locker,Saved,0,false})&&L.Revision==Before+1,TEXT("duplicate release rejected on the prior revision")))return;
         const auto Copy=L;
+        FFogSpec Loaded=Built;
+        Loaded.Seated=FogStore::RifleFull;
+        const int Limit=L.ReadyRows()*FogStore::DepotWidth;
+        const int Packet=FogStore::Supply(1,60,true);
+        const FFogTile Border(FogStore::RifleFull,Limit-16);
+        if(!Check(AtRisk(L,Border)==30&&AtRisk(L,{Border.Kind,Border.Cell,true})==0&&
+            !AtRisk(L,{Packet,Limit-1})&&AtRisk(L,{Packet,Limit})==60&&
+            !AtRisk(L,{FogStore::RifleMag,Limit})&&!AtRisk(L,{Gun,Limit,false,Built})&&
+            Loaded.Valid(Gun)&&AtRisk(L,{Gun,Limit+32,false,Loaded})==30,
+            TEXT("whole item rule covers rotation, exact boundary, loose stacks and gun wells")))return;
         auto Draw=Copy;
+        Draw.Tier=1;
+        if(!Check(Draw.ReadyRows()==L.ReadyRows()+2&&!AtRisk(Draw,Border)&&!AtRisk(Draw,{Packet,Limit}),
+            TEXT("newly upgraded ready rows exempt the same real cells")))return;
+        Draw=Copy;
+        Draw.Shelves={{Packet,0},{FogStore::RifleFull,16,true},{FogStore::RifleMag,Limit}};
+        ++Draw.Expeditions;
+        if(!Check(!Contraband(Draw,Draw.Shelves)&&Inspect(Draw,L.Expeditions,0)&&Draw.Credits==L.Credits&&!Draw.Cabin.LastFine,
+            TEXT("even a positive draw cannot charge legal ammo and empty magazines")))return;
+        Draw=Copy;
+        Draw.Shelves={Border,{Packet,Limit+1},{Gun,Limit+32,false,Loaded}};
+        if(!Check(Contraband(Draw,Draw.Shelves)==120&&Fine(120,1000)==252&&Fine(180,1000)==360&&
+            Fine(30,0)==0&&Fine(30,12)==12&&RiskText(30,72).Contains(TEXT("72 CR"))&&
+            RiskText(0,500)==TEXT("无超线存弹"),TEXT("shelf warning and fines use loaded rounds and post-fee cash cap")))return;
+        Draw.Credits=21;++Draw.Expeditions;
+        if(!Check(Inspect(Draw,L.Expeditions,0)&&Draw.Cabin.LastFine==21&&Draw.Credits==0&&
+            !Inspect(Draw,L.Expeditions,0)&&Draw.Cabin.LastFine==21,TEXT("small wallet debited precisely once")))return;
+        for(int Roll=0;Roll<4;++Roll)
+        {
+            Draw=Copy;
+            Draw.Cabin.LastFine=39;
+            if(!Check(!Inspect(Draw,L.Expeditions,Roll)&&Draw.Credits==L.Credits,
+                TEXT("browsing or returning to the same trip cannot charge")))return;
+            ++Draw.Expeditions;
+            if(!Check(Inspect(Draw,L.Expeditions,Roll)&&Draw.Cabin.LastFine==(Roll?0:72)&&Draw.Credits==L.Credits-(Roll?0:72),
+                TEXT("one of four draws bills only the magazine outside the safe rows")))return;
+        }
+        Draw=Copy;
         ++Draw.Expeditions;
         if(!Check(Inspect(Draw,L.Expeditions,0)&&Draw.Credits==L.Credits-72&&
             !Inspect(Draw,L.Expeditions,0)&&Draw.Credits==L.Credits-72,TEXT("inspection charged only once on this deployment")))return;
         Draw=Copy;++Draw.Expeditions;
         if(!Check(Inspect(Draw,L.Expeditions,3)&&Draw.Credits==L.Credits&&Draw.Cabin.LastFine==0,TEXT("passed inspection does not charge")))return;
+        const int LastMag=L.Shelves.IndexOfByKey(FFogTile{FogStore::RifleFull,1263,false});
+        const auto OriginalFit=V->Selected;
+        if(!Check(LastMag>=0&&V->AddSupply(FogStore::RifleFull,LastMag)&&!Contraband(L,V->LockerItems())&&
+            L.Credits==Copy.Credits&&V->SetFit(OriginalFit)&&Contraband(L,V->LockerItems())==30&&L.Revision==Copy.Revision,
+            TEXT("equipping the risky twin removes only its quote and undo restores it without debit")))return;
         Pointer(true,AtEnd);Pointer(false,AtEnd);
         Advance();return;
     }
@@ -1273,6 +1320,10 @@ void ARidgeController::CabinBench()
         Hotkey(EKeys::One);Advance(1901);return;
     }
     if(Stage==1901)
+    {
+        Shot(TEXT("locker-risk-shared"));Advance(1902);return;
+    }
+    if(Stage==1902)
     {
         auto* H=Cast<ARidgeHUD>(GetHUD());
         const FFogTile Last(FogStore::RifleFull,1263,false);
@@ -1404,6 +1455,16 @@ void ARidgeController::CabinBench()
         const int Rev=L.Revision;
         Hotkey(EKeys::Escape);Room->Show(ECabinPage::Smith);Hotkey(EKeys::Four);
         if(!Check(L.Revision==Rev&&L.Count(FogStore::Box)==2,TEXT("second registration on same expedition is inert")))return;
+        Advance(1903);return;
+    }
+    if(Stage==1903)
+    {
+        if(Elapsed<.45f)return;
+        Shot(TEXT("locker-risk-departure"));
+        Advance(1904);return;
+    }
+    if(Stage==1904)
+    {
         EndBench();
     }
 }

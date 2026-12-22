@@ -230,7 +230,9 @@ void ARidgeHUD::DrawerUI(AFogCabin* Space)
     Panel(X,Y,1272,65,SteelPlate);
     Panel(X,Y,5,65,Brass);
     Type(Space->Title(Site),X+28,Y+33,300,27,Ivory,Heavy);
-    Type(TEXT("泊灯号     /     06"),X+395,Y+32,232,15,Paper);
+    if(Site==Locker&&Save.LastFine)
+        Type(FString::Printf(TEXT("上次出击罚金   −%d CR"),Save.LastFine),X+395,Y+32,232,15,Warm);
+    else Type(TEXT("泊灯号     /     06"),X+395,Y+32,232,15,Paper);
     Type(Format(L.Credits)+TEXT("  CR"),X+657,Y+33,187,17,Ivory,Heavy,1);
     Box(X+885,Y+13,116,39,TEXT("1  整备"),EKeys::One);
     Box(X+1008,Y+13,116,39,TEXT("2  穿戴"),EKeys::Two);
@@ -303,6 +305,7 @@ void ARidgeHUD::DrawerUI(AFogCabin* Space)
             Panel(B.X+1,B.Y,B.W-1,2,Lit?Warm:Moss);
             const int Style=FogService::CurrentModel(T.Kind,T.State);
             TileModel(Style,B.X+2,B.Y+(Mounted?16:2),B.W-4,B.H-(Mounted?46:4),Mounted?(Cabinet&&!Short):T.bTurned,Mounted&&Cabinet&&!Short);
+            if(Shared(Area)&&AtRisk(L,T))Panel(B.X+1,B.Y+1,3,B.H-2,Alert);
             if(Mounted)
             {
                 if(Cabinet&&!Short)
@@ -403,20 +406,17 @@ void ARidgeHUD::DrawerUI(AFogCabin* Space)
     }
     const float Foot=Packed?Y+571:Y+454;
     Panel(M+15,Foot,225,1,Rule);
-    if(Site==Locker&&Packed)
+    if(Site==Locker)
     {
         const int AmmoCount=Contraband(L,Available);
-        Type(FString::Printf(TEXT("抽查 25%%    /    弹药 %d 发"),AmmoCount),M+14,Foot+15,227,15,AmmoCount?Warm:Paper,Heavy);
-        Type(AmmoCount?FString::Printf(TEXT("罚金  %d CR"),Fine(AmmoCount)):Save.LastFine?
-            FString::Printf(TEXT("上次扣款  %d CR"),Save.LastFine):FString::Printf(TEXT("前 %d 行免检"),L.ReadyRows()),M+14,Foot+39,227,14,Paper);
-    }
-    else if(Site==Locker)
-    {
-        const int AmmoCount=Contraband(L,Available);
-        Type(TEXT("出击时抽查    25%"),M+16,Y+484,223,16,Warm,Heavy);
-        Type(FString::Printf(TEXT("弹药 %d 发    /    罚金 %d CR"),AmmoCount,Fine(AmmoCount)),M+16,Y+516,223,15,AmmoCount?Warm:Paper);
-        Type(FString::Printf(TEXT("前 %d 行免检"),L.ReadyRows()),M+16,Y+545,223,15,Paper);
-        if(Save.LastFine)Type(FString::Printf(TEXT("上次扣款  %d CR"),Save.LastFine),M+16,Y+582,223,16,Alert,Heavy);
+        Type(FString::Printf(TEXT("前 %d 行整件免检   /   出击抽查 25%%"),L.ReadyRows()),M+10,Foot+15,235,14,Paper);
+        Type(RiskText(AmmoCount,L.Credits),M+10,Foot+39,235,15,AmmoCount?Warm:Moss,Heavy);
+        if(!Packed)
+        {
+            Type(TEXT("含枪内弹匣，跨线整件计入"),M+10,Foot+68,235,15,Paper);
+            Type(TEXT("查获扣 12 CR + 每发 2 CR"),M+10,Foot+94,235,15,Paper);
+            Type(TEXT("不超余额，最多 360 CR"),M+10,Foot+119,235,15,Ash);
+        }
     }
     else
     {
@@ -450,7 +450,15 @@ void ARidgeHUD::DrawerUI(AFogCabin* Space)
         else if(Good)
             Good=Cabinet&&FogStore::IsSidearm(K)?A==5+K-FogStore::Sidearms:
                 (A<(Cabinet?5:6)&&(Find(Stores,Site,A)<0||(Space->CarryFrom==Site&&A==Space->InHand.Cell)));
-        const auto Tone=Good?Moss:Alert;
+        const bool AmmoDrop=Good&&Shared(OverArea)&&(FogStore::Rounds(K)||FogStore::Rounds(Space->InHand.State.Seated));
+        const bool Risk=AmmoDrop&&AtRisk(L,{K,A,Space->bTurning,Space->InHand.State});
+        const auto Tone=!Good?Alert:Risk?Warm:Moss;
+        if(AmmoDrop)
+        {
+            Panel(M-3,Y+647,483,38,Carbon);
+            Type(Risk?FString::Printf(TEXT("此处会被抽查，整件移到前 %d 行可免检"),L.ReadyRows()):FString(TEXT("可在这里寄存弹药，整件免检")),
+                M,Y+666,478,16,Tone,Heavy);
+        }
         const float W=FMath::Min(B.W,Layout.X+(OverArea==CabinStock::Depot?364:OverArea==TravelBag?437+Unit*Cols(TravelBag):1221)-B.X);
         const float T=FMath::Max(B.Y,Y+118),H=FMath::Min(B.Y+B.H,OverArea==TravelBag?GridEnd:Y+628)-T;
         if(H>0){Panel(B.X,T,W,H,Opacity(Tone,.31f));Panel(B.X,T,W,2,Tone);}
