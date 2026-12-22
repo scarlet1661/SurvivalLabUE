@@ -1060,13 +1060,22 @@ namespace
                     const float H=P.HandSide;
                     const float ArcOut=P.PitchOut*(1.f-P.PitchOut)*4.f;
                     const auto View=FRotator(.82f*FMath::Clamp(P.WorkPitch,-46.f,39.f),.88f*P.WorkYaw,0).Quaternion();
-                    const auto Draw=FMath::Lerp(FVector(10,H*31,-1),FVector(19,H*32,-39),P.Underarm);
+                    // For the far wrist fold across the chest, then lead through
+                    // the open side with the back of the same glove.
+                    const float Backhand=FMath::SmoothStep(.24f,.92f,-H*(P.Lean+P.Reach));
+                    const auto Draw=FMath::Lerp(
+                        FMath::Lerp(FVector(10,H*31,-1),FVector(19,H*32,-39),P.Underarm),
+                        FVector(25,H*17.,-10.-20.*P.Underarm),Backhand);
                     const auto RestAt=FVector(35.7, H*(12.4-5.9*P.Pinch), -11.8+3.6*P.Pinch+.68*Breath-.82*P.Stride);
-                    const auto End=FVector(51.,H*(8.-6.*P.OpenPalm),-3.-17.*P.Underarm);
+                    const auto End=FMath::Lerp(FVector(51.,H*(8.-6.*P.OpenPalm),-3.-17.*P.Underarm),
+                        FVector(37.,-H*(11.+7.*P.OpenPalm),-6.-17.*P.Underarm),Backhand);
                     const auto HandPath=FMath::Lerp(FMath::Lerp(RestAt,Draw,P.Wind),End,P.PitchOut);
-                    const auto Centre=MountFrame.Eye+View.RotateVector(HandPath+FVector(3,4*H,9.-15.*P.Underarm)*ArcOut);
-                    const auto Shell=View*FRotator(-9+P.Wind*19-36*P.PitchOut,H*(-39-28*P.Wind+41*P.PitchOut),
-                        H*(-16+14*P.Pinch+23*P.Wind-13*P.PitchOut)).Quaternion();
+                    const auto Bow=FVector(3.+8.*Backhand,(4.-10.*Backhand)*H,9.-15.*P.Underarm);
+                    const auto Centre=MountFrame.Eye+View.RotateVector(HandPath+Bow*ArcOut);
+                    const float RollCast=Backhand*P.Wind;
+                    const auto Shell=View*FRotator(-9+P.Wind*19-36*P.PitchOut,
+                        H*(-39-28*P.Wind+41*P.PitchOut-RollCast*(18+24*P.PitchOut)),
+                        H*(-16+14*P.Pinch+23*P.Wind-13*P.PitchOut+RollCast*(48-67*P.PitchOut))).Quaternion();
                     const auto Grasp=Shell*P.CastWrist();
                     const auto MainAt=Centre+Shell.RotateVector(P.CastPalm());
                     const auto PinAt=Centre+Shell.RotateVector(P.TabLocation());

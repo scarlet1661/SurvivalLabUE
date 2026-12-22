@@ -127,18 +127,48 @@ void ARidgeController::TossBench()
         Move->bForceNextFloorCheck=true;
     };
     if(Elapsed>5.4f){Test(false,TEXT("toss step timed out"));return;}
+    // Follow the real keys through a corner. 8..11 use the hand opposite
+    // the exposed side, 12..13 close the gap before release.
+    const bool Corner=Subtest>=8,Shut=Subtest>=12;
+    const int Outward=Subtest%2?-1:1;
+    const auto PeekKey=Outward>0?EKeys::E:EKeys::Q;
+    if(Stage==67)
+    {
+        if(Elapsed<.48f)return;
+        if(!Test(KitWall.IsValid()&&Ch->ActionDistance<.01f&&P.bFirst&&FMath::Abs(P.Lean)<.01f,
+            TEXT("a closed corner does not grant a camera before the body moves")))return;
+        Inject(PeekKey,true);
+        Advance(62);return;
+    }
+    if(Stage==68)
+    {
+        if(Elapsed<.63f)return;
+        if(!Test(Ch->ActionDistance<.01f&&P.bFirst&&FMath::Abs(P.Lean)<.01f&&!Active&&KitWall.IsValid(),
+            TEXT("release peek and recover the physical eye on both sides")))return;
+        KitWall->DestroyComponent();
+        ++Subtest;Advance(61);return;
+    }
     if(Stage==66)
     {
         if(Elapsed<.14f)return;
         if(!Test(S.Flights.Num()==1&&S.Flights[0].Model.IsValid()&&S.Flights[0].Age>0.f&&
             FVector::Distance(S.Flights[0].At,KitOrigin)>10.,TEXT("released body moves freely past the opening fingers")))return;
-        // Only these eight extra handoff probes stop here. The three live
+        if(Corner)
+        {
+            const auto Rel=S.Flights[0].At-Foot;
+            UE_LOG(LogTemp,Display,TEXT("CORNER_EXIT %d x=%.1f edge=%.1f camera=%.1f"),Subtest,Rel.X,Outward*Rel.Y-22.,Ch->ActionDistance);
+            if(!Test(Rel.X>82&&Rel.Y*Outward>26&&S.Flights[0].Velocity.X>300&&Ch->ActionDistance>60,
+                TEXT("free prop passes the edge without bounce during follow-through")))return;
+            Inject(PeekKey,false);
+        }
+        // Only the extra handoff probes stop here. The three live
         // casts and the independent impact tests still run to completion.
         S.Flights[0].Model->DestroyComponent();
         S.Flights.Reset();
+        if(Corner){Advance(68);return;}
         ++Subtest;Advance(61);return;
     }
-    if(Stage>=61&&Stage<=65)
+    if(Stage>=60&&Stage<=65)
     {
         const bool Left=(Subtest&1)==0,Low=(Subtest&2)!=0,White=(Subtest&4)!=0;
         const auto Item=White?Whitecap:Wake;
@@ -146,14 +176,30 @@ void ARidgeController::TossBench()
         {
             TakeFrame(FString::Printf(TEXT("cast-%d-%s"),Subtest,Phase));
         };
-        if(Stage==61)
+        if(Stage==60||Stage==61)
         {
             if(Elapsed<.9f||!S.Flights.IsEmpty()||W.Condition.Sim.S.Dazzle>.01)return;
             if(!Test(!Active&&P.Fetch<.01f&&P.Sling<.01f&&Grid.Pouches==TArray<int32>{RifleFull}&&W.Link==100,
                 TEXT("follow through clears hands and inventory once")))return;
-            if(Subtest>=8){Advance(14);return;}
+            if(Subtest==8&&Stage==61){Advance(14);return;}
+            if(Subtest>=14){Advance(69);return;}
             SetControlRotation(FRotator::ZeroRotator);
             if((P.HandSide<0)!=Left)Hotkey(EKeys::H);
+            if(Corner)
+            {
+                auto* Edge=NewObject<UStaticMeshComponent>(Run,NAME_None,RF_Transient);
+                KitWall=Edge;
+                Edge->SetMobility(EComponentMobility::Movable);
+                Edge->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube")));
+                Edge->SetWorldScale3D(FVector(.20,2.24,2.32));
+                Edge->SetWorldLocation(Foot+FVector(68,-90*Outward,110));
+                Edge->SetCanEverAffectNavigation(false);
+                Edge->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+                Edge->SetCollisionResponseToChannel(ECC_Pawn,ECR_Ignore);
+                Edge->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+                Edge->RegisterComponent();
+                Advance(67);return;
+            }
             Advance();return;
         }
         if(Stage==62)
@@ -161,6 +207,13 @@ void ARidgeController::TossBench()
             if(Elapsed<.72f)return;
             if(!Test((P.HandSide<0)==Left&&P.SwitchHands<.01f&&Grid.PutPocket(Item,3),
                 TEXT("selected shoulder and a single physical quick slot")))return;
+            if(Corner)
+            {
+                if(!Test(KitWall.IsValid()&&P.Lean*Outward>.96f&&!P.bFirst&&Ch->ActionDistance>55&&
+                    Outward*(Eye.Y-Foot.Y)>26&&Ch->LastCam.Z<=Eye.Z,
+                    TEXT("real lean reveals the edge before pulling back the camera")))return;
+                Capture(TEXT("peek"));
+            }
             Hotkey(White?EKeys::Six:EKeys::Five);
             if(Low)Key(EKeys::K);
             if(!Test(W.Activity==EFogActivity::Toss,TEXT("enter toss through field keyboard")))return;
@@ -199,11 +252,43 @@ void ARidgeController::TossBench()
             if(!Test(bObserved&&T.Tab.IsValid()&&!T.Tab->IsVisible()&&T.Model.IsValid()&&T.Model->IsVisible()&&
                 !T.bFlying&&S.Flights.IsEmpty()&&Grid.Pouches.Num()==2,TEXT("visible pull before held pose without early throw")))return;
             Capture(TEXT("wind"));
+            if(Corner)
+            {
+                KitOrigin=T.Model->GetComponentLocation();
+                UE_LOG(LogTemp,Display,TEXT("CORNER_WIND %d hold=%.2f lens=%.1f"),Subtest,Outward*(KitOrigin.Y-Eye.Y),Ch->ActionDistance);
+                if(!Test(KitWall.IsValid()&&Ch->ActionDistance>55&&!P.bFirst&&P.Lean*Outward>.95f,
+                    TEXT("holding the ring through windup retains the legal view")))return;
+                if(Shut)KitWall->SetWorldLocation(Foot+FVector(45,0,110));
+            }
             KeyUp(EKeys::J);if(Low)KeyUp(EKeys::K);
             Advance();return;
         }
+        if(Shut)
+        {
+            // Sample a full camera update before the arm can complete its swing.
+            if(Elapsed>.075f&&!bObserved)
+            {
+                if(!Test(Ch->ActionDistance<.01f&&P.bFirst&&S.Flights.IsEmpty(),
+                    TEXT("closing cover cuts off the over-shoulder view before release")))return;
+                bObserved=true;
+            }
+            if(Elapsed<.32f)return;
+            if(!Test(bObserved&&!Active&&S.Flights.IsEmpty()&&Ch->ActionDistance<.01f&&P.bFirst&&Grid.Pouches.Num()==2&&
+                Grid.Pouches[1]==Item&&Grid.PocketCells[1]==3&&!T.Model.IsValid(),
+                TEXT("occluded arm retracts the camera and preserves the exact unused item")))return;
+            Capture(TEXT("closed"));
+            Grid.RemovePocket(1);Inject(PeekKey,false);Advance(68);return;
+        }
         if(S.Flights.IsEmpty())return;
         const auto& Shot=S.Flights[0];
+        if(Corner)
+        {
+            const double Cross=Outward*(Shot.At.Y-KitOrigin.Y);
+            UE_LOG(LogTemp,Display,TEXT("CORNER_RELEASE %d cross=%.2f fromEye=%.2f camera=%.1f"),
+                Subtest,Cross,Outward*(Shot.At.Y-Eye.Y),Ch->ActionDistance);
+            if(!Test(Cross>18.&&Outward*(Shot.At.Y-Eye.Y)>2.&&Ch->ActionDistance>55,
+                TEXT("opposite wrist sweeps past the sight line in the direction of the opening")))return;
+        }
         UE_LOG(LogTemp,Display,TEXT("TOSS_RELEASE %d swing=%.3f open=%.3f pitch=%.3f age=%.3f"),
             Subtest,T.Swing,Visible.OpenPalm,Visible.PitchOut,Shot.Age);
         if(!Test((Visible.HandSide<0)==Left&&Visible.OpenPalm>=.82f&&Visible.PitchOut>.68f&&Visible.Pinch<.01f&&
@@ -537,6 +622,10 @@ void ARidgeController::TossBench()
             if(Elapsed<2.25f)return;
             if(!Test(S.Flights.IsEmpty()&&S.Runners[1].Worn.Pouches.IsEmpty()&&W.Link==100,
                 TEXT("spent cast does not return on recovery")))return;
+            // Keep the clear-weather rival sequence at its established
+            // world time. Corner inputs can now take as long as required.
+            Subtest=8;Advance(60);return;
+        case 69:
             ArmBurst(Wake,Foot+FVector(260,0,42));
             Advance(19);return;
         case 19:
