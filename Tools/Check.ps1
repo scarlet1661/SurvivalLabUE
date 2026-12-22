@@ -12,6 +12,7 @@ param(
     [switch]$Circuit,
     [switch]$Stops,
     [switch]$GaitView,
+    [switch]$WalkView,
     [switch]$FullStride,
     [switch]$CrossStride,
     [switch]$BootView,
@@ -98,6 +99,7 @@ New-Item -ItemType Directory -Path $logs -Force|Out-Null
 if($Suffix -notmatch '^[a-zA-Z0-9_-]*$'){throw 'Invalid log suffix'}
 if($GaitView -and ($Case -ne 'Stride' -or !$ProofGroup -or $Stops)){throw 'GaitView requires a separate Stride proof group'}
 if($FullStride -and !$GaitView){throw 'FullStride requires -GaitView'}
+if($WalkView -and (!$GaitView -or $FullStride -or $CrossStride)){throw 'WalkView requires a separate -GaitView'}
 if($BootView -and !$CrossStride){throw 'BootView requires -GaitView -CrossStride'}
 if($CrossStride -and (!$GaitView -or $FullStride)){throw 'CrossStride requires a separate -GaitView'}
 if($Game){
@@ -446,6 +448,7 @@ try {
         if($Case -in 'Stride','Climb','Steps' -and $NoFrames){$paramsList+=@('-RidgeNoFrames')}
         if($Case -eq 'Stride' -and $Stops){$paramsList+=@('-RidgeStops')}
         if($GaitView){$paramsList+='-RidgeGaitView'}
+        if($WalkView){$paramsList+='-RidgeWalkView'}
         if($FullStride){$paramsList+='-RidgeFullStride'}
         if($CrossStride){$paramsList+='-RidgeCrossStride'}
         if($BootView){$paramsList+='-RidgeBootView'}

@@ -656,6 +656,13 @@ void ARidgeController::TickActor(float Dt,ELevelTick Kind,FActorTickFunction& Fn
 }
 void ARidgeController::PlayerTick(float Dt)
 {
+#if !UE_BUILD_SHIPPING
+    // Read the last completed walk pose before PlayerTick rotates its parent
+    // for this frame. The new bones will not be solved until after this tick.
+    const bool ReadWalk=bTesting&&IsLocalController()&&FParse::Param(FCommandLine::Get(),TEXT("RidgeWalkView"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("RidgeStride"));
+    if(ReadWalk)Bench(Dt);
+#endif
     Super::PlayerTick(Dt);
     if(!IsLocalController())return;
     Bay->SyncPage();
@@ -679,7 +686,7 @@ void ARidgeController::PlayerTick(float Dt)
     }
     if(Quarters)Quarters->Step(Dt);
 #if !UE_BUILD_SHIPPING
-    if(bTesting)Bench(Dt);
+    if(bTesting&&!ReadWalk)Bench(Dt);
 #endif
     ApplyAxes(Dt);
 }

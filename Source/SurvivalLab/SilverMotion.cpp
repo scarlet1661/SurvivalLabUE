@@ -662,8 +662,12 @@ namespace
                 const float SweepArm=PoseSample.Arm*Forward-P.Right*Side*CounterBeat*8.f+.85f*P.Impulse;
                 const float FoldArm=FMath::Lerp(17.f+P.Run*57.f,PoseSample.Forearm,.88f);
                 const float BraceAngle=28.f+P.Run*32.f+SweepArm*.64f+3.3f*Push*Side;
-                const float ForwardArm=FMath::Lerp(BraceAngle,FoldArm,Driving);
-                const FVector Humerus=Link(SweepArm,5.2f+.58f*PoseSample.ElbowWide+3.4f*Shuffle,
+                // On 06 the bent forearm used to cancel the entire backswing.
+                // Rotate both segments together about the shoulder on the
+                // trailing half of a walk, preserving elbow flex and wrist lag.
+                const float BackSwing=9.5f*Driving*(1.f-P.Run)*FMath::SmoothStep(-6.f,10.f,-PoseSample.Arm);
+                const float ForwardArm=FMath::Lerp(BraceAngle,FoldArm,Driving)-BackSwing;
+                const FVector Humerus=Link(SweepArm-BackSwing,5.2f+.58f*PoseSample.ElbowWide+3.4f*Shuffle,
                     FVector::Dist(Rest[Arm].GetLocation(),Rest[Elbow].GetLocation()));
                 const FVector Ulna=Link(ForwardArm,.88f*PoseSample.WristWide-1.7f*P.Run,
                     FVector::Dist(Rest[Elbow].GetLocation(),Rest[Hand].GetLocation()));

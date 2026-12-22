@@ -11,7 +11,7 @@ def excursion(values):
     return max(values)-min(values)
 
 
-def review(path, cross=False):
+def review(path, cross=False, walk=False):
     with path.open(encoding='utf-8-sig',newline='') as stream:
         data = [{k:float(v) for k,v in r.items()} for r in csv.DictReader(stream)]
     if not data or not all(math.isfinite(v) for r in data for v in r.values()):
@@ -31,6 +31,49 @@ def review(path, cross=False):
 
     print(path, rate, 'Hz')
     check(all(0 < b['t']-a['t'] < 1.5/rate for a,b in zip(data,data[1:])), 'dropped or unordered sample')
+    if walk:
+        # Measure in the character's own forward/right axes. A world-space
+        # centre line mistakes a bend in the route for a shift of weight.
+        def local(r, joint, origin=''):
+            angle=math.radians(r['yaw'])
+            dx,dy=(r[joint+'_'+k]-r[origin+k] for k in 'xy')
+            return dx*math.cos(angle)+dy*math.sin(angle),dy*math.cos(angle)-dx*math.sin(angle)
+
+        if any(sum(r['stage']==i for r in data)<rate for i in range(2,6)):
+            raise ValueError('incomplete walk, use -GaitView -WalkView')
+        straight=[r for r in data if 2<=r['stage']<=4][round(.45*rate):]
+        turns=[r for r in data if r['stage']==5]
+        check(min(r['yaw'] for r in turns)<-60 and max(r['yaw'] for r in turns)>60, 'missing one bend')
+        check(max_jump('Pelvis_z',data)<3.5 and max_jump('Head_z',data)<4., 'body pops while walking')
+        for name,rows in [('straight',straight),('bends',turns)]:
+            check(all(abs(r['speed']-150)<5 and not r['air'] for r in rows), name+' misses walking speed')
+            def separation(k):
+                return [local(r,k+'_R',k+'_L_')[0] for r in rows]
+            check(statistics.correlation(separation('Hand'),separation('Foot'))<-.75, name+' ipsilateral swing')
+            if name=='straight':
+                check(statistics.correlation(separation('Arm'),separation('Thigh'))<-.5,
+                      'shoulders fail to counterrotate with hips')
+            for leg,other,sign in [('L','R',-1),('R','L',1)]:
+                swing=[local(r,'Hand_'+leg,'Arm_'+leg+'_')[0] for r in rows]
+                check(-14.<min(swing)<-5. and 10.<max(swing)<23., name+' limited or exaggerated arm swing '+leg)
+                contact=[r for r in rows if r['mesh'+leg]<.45 and r['mesh'+other]>2.]
+                if len(contact)<rate*.5:
+                    errors.append(name+' no sustained single support on '+leg)
+                    continue
+                hip,chest,head=(statistics.mean(sign*local(r,k)[1] for r in contact)
+                                for k in ('Pelvis','Chest','Head'))
+                check(1.<hip<4. and .5<chest<hip and 0.<head<hip, name+' weight transfer '+leg)
+                check(min(r['mesh'+leg] for r in rows)>-.1, name+' tread through ground '+leg)
+                # Heel strike and toe-off pivot about the tread and move the
+                # ankle by design. Compare with its locked point only when flat.
+                flat=[r['ankle'+leg] for r in rows if r['plant'+leg] and abs(r['roll'+leg])<.35]
+                drift=max(flat,default=math.inf)
+                check(len(flat)>=rate*.4 and drift<.45, name+' planted ankle off anchor '+leg)
+                print(f'  {name} {leg} support {len(contact)} frames, hip/chest/head {hip:.2f}/{chest:.2f}/{head:.2f} cm, '
+                      f'wrist {min(swing):.2f}..{max(swing):.2f} cm, anchor error {drift:.2f} cm')
+        check(all(r['speed']<1 for r in data[-round(.25*rate):]), 'did not come to rest')
+        if errors:raise ValueError(str(path)+': '+', '.join(errors))
+        return
     if cross:
         # The final save tick uses stage 50 after the nine input sections.
         if data[-1]['stage']!=50 or set(row['stage'] for row in data[:-1])!=set(range(1,10)):
@@ -142,8 +185,10 @@ def review(path, cross=False):
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('csv',type=Path,nargs='+')
-    parser.add_argument('--cross',action='store_true',help='use recordings from -GaitView -CrossStride')
+    mode=parser.add_mutually_exclusive_group()
+    mode.add_argument('--cross',action='store_true',help='use recordings from -GaitView -CrossStride')
+    mode.add_argument('--walk',action='store_true',help='use recordings from -GaitView -WalkView')
     args=parser.parse_args()
     for input_path in args.csv:
-        review(input_path,args.cross)
+        review(input_path,args.cross,args.walk)
     print('GAIT_CHECK_OK')

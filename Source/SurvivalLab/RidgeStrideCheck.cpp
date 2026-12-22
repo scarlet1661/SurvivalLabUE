@@ -110,6 +110,7 @@ void ARidgeController::StrideBench()
     const auto Vel=Ch->GetVelocity();
     const bool Draw=!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames"));
     const bool Review=FParse::Param(FCommandLine::Get(),TEXT("RidgeGaitView"));
+    const bool WalkView=Review&&FParse::Param(FCommandLine::Get(),TEXT("RidgeWalkView"));
     const bool Wide=Review&&FParse::Param(FCommandLine::Get(),TEXT("RidgeFullStride"));
     const bool Cross=Review&&FParse::Param(FCommandLine::Get(),TEXT("RidgeCrossStride"));
     const bool Boots=Cross&&FParse::Param(FCommandLine::Get(),TEXT("RidgeBootView"));
@@ -117,11 +118,11 @@ void ARidgeController::StrideBench()
     if(Stage==0)
     {
         if(Elapsed<.62f)return;
-        Ch->SetActorLocation(FVector(-1160,986,92),false,nullptr,ETeleportType::TeleportPhysics);
+        Ch->SetActorLocation(WalkView?FVector(-1250,0,92):FVector(-1160,986,92),false,nullptr,ETeleportType::TeleportPhysics);
         M->StopMovementImmediately();Ch->ResetCamera();SetControlRotation(FRotator::ZeroRotator);
         bAutoManageActiveCameraTarget=false;
         auto* Observe=GetWorld()->SpawnActor<ACameraActor>();
-        Observe->GetCameraComponent()->SetFieldOfView(Wide||Cross?89.f:Review?79.f:66.f);
+        Observe->GetCameraComponent()->SetFieldOfView(WalkView?72.f:Wide||Cross?89.f:Review?79.f:66.f);
         Observe->GetCameraComponent()->bConstrainAspectRatio=false;
         if(auto* Hud=GetHUD())Hud->bShowHUD=false;
         SetViewTarget(Observe);
@@ -156,6 +157,7 @@ void ARidgeController::StrideBench()
             }
             StrideData+=TEXT(",rollL,rollR,heelL,heelR,ballL,ballR,toeL,toeR,bendL,bendR,indexL,indexR,pinkyL,pinkyR,wristL,wristR,cuffL,cuffR,outerL,outerR,meshL,meshR,kneeL,kneeR,virtualTipL,virtualTipR");
         }
+        if(WalkView)StrideData+=TEXT(",plantL,plantR,ankleL,ankleR");
         StrideData+=TEXT("\n");
         Advance();return;
     }
@@ -169,7 +171,8 @@ void ARidgeController::StrideBench()
     const auto Cam=GetViewTarget();
     if(Cam&&Cam!=Ch)
     {
-        const auto Here=Look+(Boots?FVector(-76,-46,49):Cross?(Stage<4?FVector(215,13,1):Stage<6?FVector(30,-202,1):FVector(39,-216,43)):
+        const auto Here=Look+(WalkView?(Stage<=2?FVector(400,0,52):Stage==3?FVector(0,400,52):Stage==4?FVector(-400,0,52):FVector(-300,265,52)):
+            Boots?FVector(-76,-46,49):Cross?(Stage<4?FVector(215,13,1):Stage<6?FVector(30,-202,1):FVector(39,-216,43)):
             Wide?(Stage<3?FVector(0,202,-2):Stage<4?FVector(180,101,1):FVector(-161,132,1)):
             Review?(Stage<3?FVector(28,188,3):Stage<4?FVector(122,147,6):FVector(-79,172,6)):
             Stage<3?FVector(276,187,18):Stage<5?FVector(-276,187,18):Stage<12?FVector(95,-356,26):FVector(-111,-320,39));
@@ -231,6 +234,20 @@ void ARidgeController::StrideBench()
             }
         }
         for(double V:Contact)StrideData+=FString::Printf(TEXT(",%.4f"),V);
+        if(WalkView)
+        {
+            if(FMath::Abs(FRotator::NormalizeAxis(Ch->GetActorRotation().Yaw-Ch->PrevYaw))>.01||
+                !Feet.Equals(Ch->PrevFeet,.01))
+            {
+                Require(false,TEXT("walk sample root no longer matches the evaluated pose"));EndBench();return;
+            }
+            for(const auto& Boot:Ch->Contact)StrideData+=Boot.bPlanted?TEXT(",1"):TEXT(",0");
+            for(int I=0;I<2;++I)
+            {
+                const FVector Foot=Body->GetSocketLocation(I?TEXT("Foot_R"):TEXT("Foot_L"));
+                StrideData+=FString::Printf(TEXT(",%.4f"),FVector::Dist2D(Foot,Ch->Contact[I].World));
+            }
+        }
     }
     StrideData+=TEXT("\n");
     auto Shot=[&](int When,int Index,float At)
@@ -250,6 +267,38 @@ void ARidgeController::StrideBench()
     auto Down=[&](FKey Key){Inject(Key,true);};
     auto Up=[&](FKey Key){Inject(Key,false);};
     auto Tap=[&](FKey Key){Down(Key);Up(Key);};
+    if(WalkView&&Stage<50)
+    {
+        // Keep the observer world-aligned so a turn cannot be masked by orbiting the camera.
+        const int32 Sample=FMath::FloorToInt(Elapsed*12.f);
+        if(Draw&&Sample>Subtest)
+        {
+            TakeFrame(FString::Printf(TEXT("walk-%d-%02d"),Stage,Sample));
+            Subtest=Sample;
+        }
+        if(Stage==1&&Elapsed>=.5f){Down(EKeys::LeftControl);Down(EKeys::W);Subtest=0;Advance();}
+        else if(Stage>=2&&Stage<=4&&Elapsed>=1.6f)
+        {
+            Require(Ch->bWalk&&FMath::Abs(Vel.X-150.)<4.&&M->IsMovingOnGround(),TEXT("walking at ground speed in observer view"));
+            Subtest=0;Advance();
+        }
+        else if(Stage==5)
+        {
+            const float Angle=-68.f*FMath::Sin(2.f*PI*FMath::Min(1.f,Elapsed/4.f));
+            SetControlRotation(FRotator(0.f,Angle,0.f));
+            if(Elapsed>=4.f)
+            {
+                Require(Ch->bWalk&&Vel.Size2D()>125.&&M->IsMovingOnGround(),TEXT("walking out of both bends"));
+                Up(EKeys::W);Up(EKeys::LeftControl);Subtest=0;Advance();
+            }
+        }
+        else if(Stage==6&&Elapsed>=.95f)
+        {
+            Require(Vel.Size2D()<1&&M->IsMovingOnGround(),TEXT("standing after a curved walk"));
+            Advance(50);
+        }
+        return;
+    }
     if(Cross&&Stage<50)
     {
         if(Draw)TakeFrame(FString::Printf(TEXT("cross-%04d"),Subtest++));
