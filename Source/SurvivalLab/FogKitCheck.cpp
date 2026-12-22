@@ -1102,6 +1102,8 @@ void ARidgeController::FieldKitBench()
     case 717:
     {
         if(!Test(Page==EFogPage::Inventory&&MatchesField()&&P.Prone>.99f&&H->StandSlung&&
+           Ch->Slung&&Ch->Slung->GetAttachSocketName()==TEXT("Chest")&&H->StandSlung->GetAttachSocketName()==TEXT("Chest")&&
+           H->StandSlung->GetRelativeTransform().Equals(Ch->Slung->GetRelativeTransform(),.01)&&
            H->StandSlung->GetStaticMesh()==Ch->Slung->GetStaticMesh()&&H->StandSlungMagazine&&
            Point(EKeys::BackSpace,Primary).X<Point(EKeys::BackSpace,OtherPrimary).X,
            TEXT("both equipped models follow prone body in separate large mounts")))return;
@@ -1201,6 +1203,8 @@ void ARidgeController::FieldKitBench()
     }
     case 740:
         if(!Test(W.bHasPack&&H->StandLayers[Pack]&&H->StandSlung&&H->StandSlungMagazine&&MatchesField()&&
+            Ch->Slung&&Ch->Slung->GetAttachSocketName()==TEXT("Pack")&&H->StandSlung->GetAttachSocketName()==TEXT("Pack")&&
+            H->StandSlung->GetRelativeTransform().Equals(Ch->Slung->GetRelativeTransform(),.01)&&
             H->StandItem&&P.Prone>.99f&&H->Board.Capacity==25&&FitYaw==0,
             TEXT("full pack and both mounts fit the prone preview")))return;
         Shot(TEXT("pair-low"));Advance();break;

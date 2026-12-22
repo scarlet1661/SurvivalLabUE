@@ -772,7 +772,7 @@ bool ARidgeHUD::PrepareStand(ARidgeCharacter* Ch)
         Out->SetRelativeTransform(Source->GetRelativeTransform());
     };
     if(!Ch->Slung)Dispatch::StyleLayers(nullptr,0,StandRearPieces,true);
-    Mirror(StandSlung,Ch->Slung,Stand,TEXT("Chest"));
+    Mirror(StandSlung,Ch->Slung,Stand,Ch->Slung?Ch->Slung->GetAttachSocketName():NAME_None);
     auto* Blade=Ch->KnifeProp&&Ch->KnifeProp->IsVisible()?Ch->KnifeProp.Get():nullptr;
     Mirror(StandKnife,Blade,Stand,Blade?Blade->GetAttachSocketName():NAME_None);
     auto* Short=Ch->Pose.Pistol?Ch->SideFrame.Get():nullptr;

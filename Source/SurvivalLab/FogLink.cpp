@@ -154,8 +154,7 @@ void ARidgeCharacter::GearCue(int32 PreviousAppearance)const
     else Cue(TEXT("clasp"),.255f);
 }
 
-// The second carried object follows the same chest bone as the pack. Both
-// real and display actors use this local transform, including while prone.
+// The field and inventory actors share the same sling socket and transform.
 void ARidgeCharacter::DressOutfit(const FFogEquipment& Outfit,bool Preview,int32 OtherSupply,int32 HeldSupply)
 {
     const auto Scores=FogStore::Balance(Outfit.Rank[0],Outfit.Details[0]);
@@ -206,13 +205,28 @@ void ARidgeCharacter::DressOutfit(const FFogEquipment& Outfit,bool Preview,int32
         }
         Slung->SetStaticMesh(Part);
     }
+    // The pack settles down the spine relative to the chest when lying down.
+    // Mount the receiver across the outer straps, clear of both side pockets.
+    // Distances include the thicker shell and the roll on the large pack.
     const auto& Ref=BodyAsset->GetRefSkeleton();
-    FQuat Rest=FQuat::Identity;
-    const int Chest=Ref.FindBoneIndex(TEXT("Chest"));
-    for(int I=Chest;I>=0;I=Ref.GetParentIndex(I))Rest=Ref.GetRefBonePose()[I].GetRotation()*Rest;
-    const bool HasBackpack=Outfit.Rank[FogStore::Pack]!=0;
-    const FVector Offset=HasBackpack?FVector(-22.8,17.3,-5.1):FVector(-15.,10.,-5.);
-    Slung->SetRelativeTransform(FTransform(Rest.Inverse()*FRotator(-80.f,HasBackpack?-90.f:90.f,89.f).Quaternion(),Rest.UnrotateVector(Offset)));
+    const int PackRank=FMath::Clamp(int(Outfit.Rank[FogStore::Pack]),0,3);
+    const FName Anchor=PackRank&&Ref.FindBoneIndex(TEXT("Pack"))!=INDEX_NONE?TEXT("Pack"):TEXT("Chest");
+    if(Slung->GetAttachSocketName()!=Anchor)
+        Slung->AttachToComponent(GetMesh(),FAttachmentTransformRules::KeepRelativeTransform,Anchor);
+    auto Reference=[&](FName Joint)
+    {
+        FTransform Result=FTransform::Identity;
+        for(int I=Ref.FindBoneIndex(Joint);I>=0;I=Ref.GetParentIndex(I))Result*=Ref.GetRefBonePose()[I];
+        return Result;
+    };
+    const FVector Chest=Reference(TEXT("Chest")).GetTranslation();
+    const double Rear=PackRank==3?42.65:PackRank==2?33.2:PackRank==1?30.:Outfit.Rank[Vest]?21.:16.;
+    // Follow the tangent between the large pack's bedroll and lower pouch.
+    const FQuat Tilt=FQuat(FVector::RightVector,FMath::DegreesToRadians(PackRank==3?-20.5:0.));
+    // Without a pack the sling rides lower so a turned helmet can clear it.
+    const double Lift=PackRank==3?3.:PackRank?5.:-6.;
+    const FTransform Carry(Tilt*FRotator(34.,90.,0.).Quaternion(),Chest+FVector(-Rear,1.,Lift));
+    Slung->SetRelativeTransform(Carry.GetRelativeTransform(Reference(Anchor)));
     if(MagazineModels.IsValidIndex(Sleeve))
     {
         if(!SlungMagazine)
