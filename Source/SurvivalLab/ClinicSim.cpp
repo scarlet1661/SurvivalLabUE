@@ -176,11 +176,12 @@ void FClinicSim::LockCheck()
     for(auto& P:S.Parts)if(P.Ratio()<.25)P.bLocked=true;
 }
 
-void FClinicSim::DeathCheck(FClinicBag* Bag)
+void FClinicSim::DeathCheck(FClinicBag* Bag,bool FromDrain)
 {
     if(!S.Alive())return;
     LockCheck();
-    if(S.HP<=0.)S.Cause=TEXT("全身衰竭");
+    if(S.HP<=0.)S.Cause=FromDrain&&S.Bleeding()&&S.Food>0.&&S.Water>0.&&S.Parts[Clinic::Belly].Health>0.?
+        TEXT("失血过多"):TEXT("全身衰竭");
     else if(S.Parts[Clinic::Head].Health<=0.)S.Cause=TEXT("头部重创");
     else if(S.Parts[Clinic::Chest].Health<=0.)S.Cause=TEXT("胸部重创");
     else return;
@@ -225,7 +226,7 @@ void FClinicSim::Step(double Dt,FClinicBag* Inventory)
         if(S.bRaid)P.SystemicLoss+=FMath::Min(P.Health,Shared);
         P.Lose(Shared+.08*M*P.Rate());
     }
-    DeathCheck(Inventory);
+    DeathCheck(Inventory,Loss>0.);
     if(S.bDead)return;
     Metabolize(Dt);
     Mental(Dt);

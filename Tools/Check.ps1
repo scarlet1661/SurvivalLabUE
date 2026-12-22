@@ -8,6 +8,7 @@ param(
     [ValidateRange(0,2)][int]$Rank=0,
     [ValidateSet(30,60,90,120)][int]$FixedRate=60,
     [switch]$NoFrames,
+    [ValidateSet('Bleed','BleedLow','BleedProne','Low','Prone','Expired','Exit')][string]$EndView,
     [switch]$Mix,
     [switch]$Circuit,
     [switch]$Stops,
@@ -67,6 +68,7 @@ $ErrorActionPreference='Stop'
 # before the game's fixed rate takes effect. Match it for listening captures.
 if(($Case -eq 'Acoustics' -or $CycleView) -and !$PSBoundParameters.ContainsKey('FixedRate')){$FixedRate=30}
 if($PackingFov -and !$PackingView){throw 'PackingFov requires PackingView'}
+if($EndView -and ($Case -ne 'Fog' -or !$Suffix -or !$ProofGroup -or $NoFrames)){throw 'EndView requires an isolated rendered Fog case'}
 if($PackingView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip)){throw 'PackingView requires an isolated Ammo render'}
 if($CycleView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip -or $PackingView)){throw 'CycleView requires an isolated Ammo render'}
 if($CycleLowLight -and !$CycleView){throw 'CycleLowLight requires CycleView'}
@@ -373,6 +375,7 @@ try {
         if($Case -in 'Apron','Steps'){$which='-RidgeClimb'}
         if($Case -in 'Display','Kit','Fallen','Repair','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Stores','StoresRead','Staging','StagingRead','GunDesk','GunDeskRead'){$which='-RidgeFog'}
         $paramsList=@('-game',$which)
+        if($EndView){$paramsList+="-RidgeEndView=$EndView"}
         if($Case -eq 'Steps'){$paramsList+='-RidgeSteps'}
         if($Case -in 'Apron','Display','Kit','Fallen','Repair','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion'){
             if($NoFrames){throw "$Case requires the renderer. Omit -NoFrames to run it offscreen."}

@@ -36,8 +36,15 @@ void ARidgeHUD::ReturnBook(ARidgeController* PC,AFogRun* Run)
     Glyph(Icon::Clock,B+484,Y+27,23,Ash);
     Type(Fog::Time(S.Elapsed),B+519,Y+39,74,24,Ivory,Dial,1);
     Glyph(Won?Icon::Gate:Icon::Flag,A,Y+101,26,Accent);
-    Type(Won?Fog::Site(S.ExitUsed):S.LastOpponent>0&&W.Outcome==EFogOutcome::Lost?
-        TEXT("击败者    ")+S.NameOf(S.LastOpponent):FString(TEXT("未完成撤离")),A+36,Y+114,246,21,Accent,Heavy);
+    FString Reason=Won?Fog::Site(S.ExitUsed):FString(TEXT("未完成撤离"));
+    if(W.Outcome==EFogOutcome::Lost)
+    {
+        const auto& Cause=W.Condition.Sim.S.Cause;
+        if(S.LastOpponent>0)
+            Reason=(Cause==TEXT("失血过多")?TEXT("失血过多   /   "):TEXT("击败者    "))+S.NameOf(S.LastOpponent);
+        else Reason=Cause.IsEmpty()?FString(TEXT("阵亡")):Cause;
+    }
+    Type(Reason,A+36,Y+114,246,21,Accent,Heavy);
     const FString Findings[]={FString::Printf(TEXT("%.0f m"),S.Trip),FString::Printf(TEXT("%d 区"),W.CountAreas()),
         FString::Printf(TEXT("%d 次淘汰"),W.Tags)};
     for(int I=0;I<3;++I)

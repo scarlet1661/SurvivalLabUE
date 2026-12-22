@@ -82,7 +82,11 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
     if(Who.Link<=0)
     {
         const int32 Source=Condition.LastSource;
-        if(S.Runners.IsValidIndex(Source)&&Source!=Who.Id)++S.Runners[Source].Tags;
+        const bool Attributed=S.Runners.IsValidIndex(Source)&&Source!=Who.Id;
+        if(Attributed)++S.Runners[Source].Tags;
+        // A later blocked impact can change the directional indicator, but
+        // the report must use the same source as the delayed elimination.
+        if(!Who.Id)S.LastOpponent=Attributed?Source:INDEX_NONE;
         Resolve(Who,EFogOutcome::Lost);return;
     }
     Body->Clinical->ProjectMobility(Clinical.S);

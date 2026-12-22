@@ -187,8 +187,32 @@ void AFogPoint::BeginFall(FFogCache& C,ARidgeCharacter& Who,const FVector& Push)
     Falling->SetAllBodiesPhysicsBlendWeight(1.f);
     const FVector Drift=Who.GetVelocity().GetClampedToMaxSize(820.);
     Falling->SetAllPhysicsLinearVelocity(Drift+Push*.25);
-    const auto Tip=Push.IsNearlyZero()?Who.GetActorForwardVector()*77.:Push;
-    Falling->AddImpulse(Tip,TEXT("Chest"),true);
+    // On a non-impact collapse retain the incoming motion. Let knees
+    // buckle under the pelvis, without kicking the chest across the floor.
+    if(!Push.IsNearlyZero())Falling->AddImpulse(Push,TEXT("Chest"),true);
+    else if(Who.Stance!=ERidgeStance::Prone&&Who.GetCharacterMovement()->IsMovingOnGround())
+    {
+        const auto Axis=Who.GetActorRightVector();
+        const double Speed=Who.Stance==ERidgeStance::Standing?1.:.45;
+        // Start the roll around the planted feet, on the side that is
+        // already bearing the weight. Running momentum needs no extra tilt.
+        const FVector Support=(Falling->GetSocketLocation(TEXT("Foot_L"))+Falling->GetSocketLocation(TEXT("Foot_R")))*.5;
+        const FVector Balance=Falling->GetSocketLocation(TEXT("Chest"))-Support;
+        const double TipSide=(Balance|Axis)<0.?-1.:1.;
+        const FVector Roll=-Who.GetActorForwardVector()*TipSide*1.08*Speed*FMath::Clamp(1.-Drift.Size2D()/110.,0.,1.);
+        for(const auto& Part:Asset->SkeletalBodySetups)
+        {
+            const auto Bone=Part->BoneName;
+            const FVector Radius=Falling->GetCenterOfMass(Bone)-Support;
+            Falling->SetPhysicsLinearVelocity(Roll^Radius,true,Bone);
+            Falling->SetPhysicsAngularVelocityInRadians(Roll,true,Bone);
+        }
+        Falling->SetPhysicsLinearVelocity(FVector(0,0,-98.*Speed),true,TEXT("Pelvis"));
+        for(FName Leg:{FName(TEXT("Thigh_L")),FName(TEXT("Thigh_R"))})
+            Falling->SetPhysicsAngularVelocityInRadians(Axis*(-2.7*Speed),true,Leg);
+        for(FName Shin:{FName(TEXT("Shin_L")),FName(TEXT("Shin_R"))})
+            Falling->SetPhysicsAngularVelocityInRadians(Axis*(2.1*Speed),true,Shin);
+    }
     Falling->WakeAllRigidBodies();
     ShowRemains(C);
 }

@@ -249,7 +249,7 @@ struct FClinicSim
     void Metabolize(double Dt);
     void Recover(double Dt);
     void LockCheck();
-    void DeathCheck(FClinicBag* Bag=nullptr);
+    void DeathCheck(FClinicBag* Bag=nullptr,bool FromDrain=false);
     void RollSwelling(FClinicWound& Wound);
     FClinicHit Impact(FClinicContact Contact,double Pen,double Damage,FClinicBag* Bag=nullptr);
     FClinicWound* Wound(int Region,bool Heavy,const FClinicContact* Contact=nullptr);

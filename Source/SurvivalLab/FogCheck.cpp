@@ -180,6 +180,134 @@ void ARidgeController::FogBench()
     if(Contest){ContestBench();return;}
     if(Gates){GateBench();return;}
     auto& Me=Run->Player();
+    FString EndView;
+    if(FParse::Value(FCommandLine::Get(),TEXT("RidgeEndView="),EndView))
+    {
+        const bool Bleed=EndView.StartsWith(TEXT("Bleed"));
+        const bool Low=EndView.EndsWith(TEXT("Low")),Prone=EndView.EndsWith(TEXT("Prone"));
+        const bool Death=Bleed||Low||Prone,Won=EndView==TEXT("Exit");
+        const auto Expected=Death?EFogOutcome::Lost:Won?EFogOutcome::Evacuated:EFogOutcome::Expired;
+        if(Elapsed>13.f){Require(false,FString::Printf(TEXT("outcome stalled stage=%d"),Stage));EndBench();return;}
+        if(Stage==0&&Elapsed>.19f)
+        {
+            if(!Guard(V->SlotName(0).StartsWith(TEXT("Test_Fog_Proof_"))&&V->Ledger.Revision==1&&
+                !S.bPractice&&!S.bEnded,TEXT("independent debited mission slot")))return;
+            for(auto& Other:S.Runners)if(Other.Id)
+            {
+                if(auto* AI=Other.Pilot.Get()){AI->StopRace();AI->SetActorTickEnabled(false);}
+                Other.NextPlan=1.e5f;
+            }
+            Advance(10);return;
+        }
+        if(Stage==10)
+        {
+            if(!GetBenchKit())return;
+            // Shorten travel. Keep exactly two items from the opened case,
+            // one in a dedicated test safe and one in the exposed pack.
+            auto* Crate=S.Cache(0);
+            if(!Guard(Crate&&Crate->bSearched&&Crate->Contents.Num()>=2&&Crate->Contents.Contains(1)&&
+                Me.Cargo.IsEmpty()&&!Me.Worn.Rank[FogStore::Safe],TEXT("entry stock and empty pack")))return;
+            KitOrigin=FVector(V->Ledger.Total(),V->Ledger.Quantity(),V->Ledger.Count(1));
+            Crate->Contents.RemoveSingle(1);
+            Subtest=Crate->Contents[0];
+            Me.Cargo={1,Subtest};Crate->Contents.RemoveAt(0);
+            Me.Worn.Rank[FogStore::Safe]=1;Run->ApplyCargo(Me);
+            if(!Guard(Run->Protect(1)&&Me.SafeCount()==1&&Me.ProtectedCount(1)==1&&Me.Cargo.Num()==2,
+                TEXT("one actual protected item and one exposed item")))return;
+            Ch->GetCharacterMovement()->StopMovementImmediately();
+            const FVector At=Won?Run->Spot(Fog::East):FVector(-514,0,0);
+            Ch->SetActorLocation(At+FVector(0,0,92),false,nullptr,ETeleportType::TeleportPhysics);
+            SetControlRotation(FRotator::ZeroRotator);
+            if(Low||Prone)Ch->SetPosture(Low?ERidgeStance::Low:ERidgeStance::Prone,false);
+            KitMin=S.Caches.Num();MaxZ=S.NextSerial;Advance(1);return;
+        }
+        if(Stage==1&&Elapsed>.95f)
+        {
+            if(!Guard(Ch->GetCharacterMovement()->IsMovingOnGround()&&(!Low||Ch->Stance==ERidgeStance::Low)&&
+                (!Prone||Ch->Stance==ERidgeStance::Prone),TEXT("pose established on the map before injury")))return;
+            ProbeOrigin=Ch->FootPoint();
+            KitPeak=Ch->LastCam.Z;
+            if(Bleed)
+            {
+                Me.Link=1.6f;Me.Condition.Sim.S.HP=Me.Link;
+                Me.Condition.Sim.Wound(FFogBodyState::ShinL,true);Me.Condition.Project();
+                Me.Condition.LastSource=1;
+                if(!Guard(Me.Condition.Sim.S.Drain()>=150&&Me.Condition.Sim.S.Alive()&&Me.FallPush.IsNearlyZero(),
+                    TEXT("open wound starts without a new impact")))return;
+            }
+            else if(Low||Prone)
+            {
+                Me.Link=1.f;Run->Tag(0,1,EFogZone::Limb,0,1,INDEX_NONE,FFogBodyState::ArmL);
+            }
+            else if(!Won)S.Limit=S.Elapsed+.18f;
+            else Require(Me.Exit==Fog::East&&Me.Waiting>0&&Me.Waiting<Run->GateTime(Fog::East),TEXT("gate timer running"));
+            Advance();return;
+        }
+        if(Stage==2&&S.bEnded)
+        {
+            if(!Guard(S.bSaved&&S.bReceiptValid&&Me.Outcome==Expected&&Page==EFogPage::Resolve&&
+                V->Ledger.Revision==2&&V->Ledger.Expeditions==1&&V->Ledger.Returns==int(Won),TEXT("one matching final receipt")))return;
+            if(Death)
+            {
+                if(!Guard(Run->ShowingLoss()&&Run->LossBody&&Run->LossBody->Falling&&Ch->IsHidden()&&
+                    Run->LossBody->Falling->IsSimulatingPhysics(TEXT("Chest"))&&!UGameplayStatics::IsGamePaused(this),
+                    TEXT("death alone transfers control to a live skeletal fall")))return;
+                const double H=Run->LossHead.Z-ProbeOrigin.Z;
+                UE_LOG(LogTemp,Display,TEXT("FALL_START mode=%s height=%.2f eye=%.2f delay=%.3f push=%.2f source=%d tags=%d"),
+                    *EndView,H,KitPeak-ProbeOrigin.Z,Elapsed,Me.FallPush.Size(),S.LastOpponent,S.Runners[1].Tags);
+                Require(Prone?H>4&&H<58:Low?H>68&&H<139:H>139&&H<182,TEXT("body begins at the final posture"));
+                Require(S.Runners[1].Tags==1&&S.LastOpponent==1&&
+                    (Bleed?Elapsed>.25f&&Me.FallPush.IsNearlyZero()&&Me.Condition.Sim.S.bDead&&
+                    Me.Condition.Sim.S.Cause==TEXT("失血过多"):Me.FallPush.Size()>64),
+                    TEXT("direct and delayed cause and single attribution"));
+                Hotkey(EKeys::Tab);Hotkey(EKeys::Enter);
+            }
+            else Require(!Run->LossBody&&Run->LossAge<0&&UGameplayStatics::IsGamePaused(this)&&
+                (Won?S.ExitUsed==Fog::East&&Me.Waiting>=Run->GateTime(Fog::East):S.Elapsed>=S.Limit),
+                TEXT("timeout and successful exit skip the death transition"));
+            ClockProbe=S.Elapsed;
+            Advance(Death?3:7);return;
+        }
+        if(Stage==3&&Run->LossAge>.31f)
+        {
+            Capture(TEXT("end-1-fall"));
+            Require(Run->ShowingLoss()&&!bChangingWorld&&!bCaptured&&!bShowMouseCursor&&
+                Ch->LastCam.Z>ProbeOrigin.Z+3,TEXT("input blocked and view stays above floor"));
+            Advance();return;
+        }
+        if(Stage==4&&Run->LossAge>.72f)
+        {
+            const auto Head=Run->LossHead-ProbeOrigin;
+            UE_LOG(LogTemp,Display,TEXT("FALL_GROUND mode=%s head=%s camera=%.2f"),*EndView,*Head.ToString(),Ch->LastCam.Z-ProbeOrigin.Z);
+            Require(Head.Z>1&&Head.Z<75&&FVector::Dist(Ch->LastCam,Run->LossHead)<203,TEXT("grounded and followed during fade"));
+            Capture(TEXT("end-2-ground"));Advance();return;
+        }
+        if(Stage==5&&Run->LossAge>1.32f){Capture(TEXT("end-3-black"));Advance();return;}
+        if(Stage==6&&Run->LossAge>1.9f)
+        {
+            Capture(TEXT("end-4-title"));Hotkey(EKeys::Enter);Advance();return;
+        }
+        if(Stage==7&&!Run->ShowingLoss()&&Run->ReportAge()>.95f)
+        {
+            Capture(TEXT("end-5-report"));
+            const auto Key=V->Ledger.Key();
+            Run->EndRound(Won?EFogOutcome::Lost:EFogOutcome::Evacuated);
+            Require(Run->Settle()&&Run->Settle()&&Key==V->Ledger.Key()&&Me.Outcome==Expected&&
+                S.Caches.Num()==int(KitMin)&&S.NextSerial==int(MaxZ)&&S.Elapsed==ClockProbe&&
+                !bChangingWorld&&Page==EFogPage::Resolve&&UGameplayStatics::IsGamePaused(this),
+                TEXT("re-entry does not advance time, spawn loot or pay twice"));
+            V->bLoaded=false;V->Load();
+            const auto& L=V->Ledger;
+            Require(!V->bWriteBlocked&&L.Key()==Key&&L.Revision==2&&L.Quantity()==int(KitOrigin.Y)+(Won?2:1)&&
+                L.Count(1)==int(KitOrigin.Z)+1+int(Won&&Subtest==1)&&
+                (Won||L.Total()==int(KitOrigin.X)+2),FString::Printf(
+                TEXT("reopened protected and exposed stock kind=%d qty=%d total=%d start=%d credits=%d"),
+                Subtest,L.Quantity(),L.Total(),int(KitOrigin.X),L.Credits));
+            Advance();return;
+        }
+        if(Stage==8&&Elapsed>.21f)EndBench();
+        return;
+    }
     // Turn the view while finishing the search. Movement still goes through
     // the normal input map, including braking and stepping out of the gate.
     const FKey HomeKey=Grade?EKeys::W:EKeys::S;
