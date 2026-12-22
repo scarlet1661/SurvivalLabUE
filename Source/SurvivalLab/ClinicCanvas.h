@@ -41,6 +41,9 @@ struct FClinicCanvas
     void Tabs()const;
     void Body()const;
     void Personal()const;
+    struct FIndicator {int Count;const TCHAR* Tag;const TCHAR* Hint;};
+    using FIndicators=TArray<FIndicator,TInlineAllocator<24>>;
+    static FIndicators Indicators(const FClinicRecord& Record);
     void Conditions(float X,float Y,float W)const;
     void Live()const;
     void Details(float X,float Y,float W)const;

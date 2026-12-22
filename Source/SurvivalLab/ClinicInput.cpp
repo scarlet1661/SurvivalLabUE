@@ -51,7 +51,7 @@ void UClinicBoard::Move(FVector2D At)
 }
 void UClinicBoard::Press(FVector2D At,bool Context)
 {
-    ClearGesture();
+    ClearGesture();Tip=-1;
     Cursor=DownAt=Pointer=At;
     const auto* Site=Find(At);
     if(bMenu&&(!Site||Site->Tap!=EClinicTap::Menu)){bMenu=false;return;}
@@ -230,15 +230,27 @@ bool UClinicBoard::Handle(FKey Key,bool Down,ARidgeController& PC)
         else Scroll=FMath::Clamp(Scroll-Step,0,500);
         return true;
     }
-    if(!Gear&&!Practice&&(Key==EKeys::Up||Key==EKeys::Down))
+    const bool HasBody=!Gear&&!Practice&&Current!=Page::Armor;
+    if(HasBody&&(Key==EKeys::Up||Key==EKeys::Down))
     {
-        Input->FocusedPart=(Input->FocusedPart+(Key==EKeys::Up?8:1))%9;Tip=Input->FocusedPart;
+        // Only preview until confirmation. A wound click or 3D pick can have changed the target.
+        const auto* Doll=Input->Target(false);
+        if(!Doll)return true;
+        const int FromPart=Tip>=0?Tip:Current==Page::Self?Input->FocusedPart:Doll->Exam.Selection;
+        Tip=(FromPart+(Key==EKeys::Up?8:1))%9;
         return true;
     }
     if(Key==EKeys::Enter||Key==EKeys::SpaceBar||Key==EKeys::Delete)
     {
         const bool Delete=Key==EKeys::Delete;
-        if((Gear||Current==Page::Care)&&Item&&Input->Locker()->Kit.Find(Item))
+        if(HasBody&&!Delete&&Tip>=0)
+        {
+            FClinicHot RegionKey;
+            RegionKey.Tap=EClinicTap::Part;
+            RegionKey.A=Tip;Tip=-1;
+            Activate(RegionKey);
+        }
+        else if((Gear||Current==Page::Care)&&Item&&Input->Locker()->Kit.Find(Item))
         {
             if(Delete)Input->Send(Act::Discard,Item);else Use(Item);
         }
@@ -246,7 +258,6 @@ bool UClinicBoard::Handle(FKey Key,bool Down,ARidgeController& PC)
             (PC.Selected==int(ERidgeItem::Wrap)||PC.Selected==int(ERidgeItem::Patch))&&
             PC.Runner()->Nearest()&&PC.Runner()->Nearest()->Kind==ERidgeStation::Mannequin))
             PC.Runner()->ServerItem(ERidgeItem(PC.Selected),Delete);
-        else if(!Gear&&!Delete&&Current!=Page::Self)Input->Send(Act::SelectPart,Input->FocusedPart);
     }
     return true;
 }

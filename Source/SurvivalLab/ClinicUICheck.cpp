@@ -1,6 +1,6 @@
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
-#include "ClinicBoard.h"
+#include "ClinicCanvas.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "ClinicControl.h"
@@ -23,6 +23,29 @@ void ARidgeController::ClinicUIBench()
     if(Stage==0)
     {
         Require(Bay->Here()&&Sim.bDummy&&!Human.bDummy&&Person!=Patient,TEXT("independent patients in original training"));
+        FClinicRecord Sample=Sim;
+        Sample.HP=80.;Sample.Confusion=10.;Sample.Shock=55.;Sample.Fatigue=70.;Sample.Food=Sample.Water=20.;
+        Require(FClinicCanvas::Indicators(Sample).IsEmpty(),TEXT("no warnings at exact global boundaries"));
+        auto& Limb=Sample.Parts[3];
+        Limb.Trauma=120.;Limb.Fracture=2;Limb.bLocked=true;Limb.Health=0.;
+        Limb.Wounds.SetNum(3);
+        Limb.Wounds[0].bHeavy=Limb.Wounds[1].bHeavy=Limb.Wounds[0].bSwollen=true;
+        Require(Sample.Flags(3)==TEXT("0 H2 B1 F2 S1 锁"),TEXT("zero integrity still shows independent stacked conditions"));
+        Limb.bLost=true;
+        Require(Sample.Flags(3).StartsWith(TEXT("×"))&&!Sample.Flags(3).Contains(TEXT("F")),
+            TEXT("missing limb uses cross and excludes fracture"));
+        Limb.bLost=false;
+        Sample.HP=79.;Sample.Confusion=11.;Sample.Shock=56.;Sample.Fatigue=71.;Sample.Food=Sample.Water=19.;
+        Sample.bGlobalLock=Sample.bSeated=true;Sample.Job.Item=0;
+        Sample.Alcohol=Sample.Painkiller=Sample.Cigarette=Sample.Overdrive=Sample.Assisted=Sample.Booster=1.;
+        Sample.Blackout=Sample.Fear=Sample.Dizziness=1.;
+        const auto All=FClinicCanvas::Indicators(Sample);
+        TSet<FString> UniqueTags;
+        for(const auto& Flag:All)if(Flag.Tag[0]&&Flag.Hint[0]&&Flag.Count>0)UniqueTags.Add(FString(Flag.Tag));
+        Require(UniqueTags.Num()==24&&All[0].Count==2&&All[1].Count==1&&All[2].Count==1,
+            TEXT("24 distinct named conditions have nonempty tips and count wounds versus broken limbs"));
+        Sample.bUnknown=true;
+        Require(FClinicCanvas::Indicators(Sample).IsEmpty(),TEXT("concealment hides every condition"));
         BenchTaps.Add(EKeys::Tab);Advance();return;
     }
     auto* Ui=Bay->Board.Get();
@@ -44,6 +67,40 @@ void ARidgeController::ClinicUIBench()
             FString::Printf(TEXT("UMG target %d (got %d) at %d"),int(To),int(Bay->Page),Stage));
     };
     auto TabTo=[&](Panel To){Click(Op::Page,int(To));};
+    auto LogTab=[&](int Tab)
+    {
+        for(const auto& Hit:Ui->Controls)if(Hit.Tap==EClinicTap::Log&&Hit.A==Tab)
+        {
+            const auto Point=Ui->Absolute(Hit.Center());
+            FogProbe::ProbePointer(GetWorld(),Point,EProbe::Down,Point);
+            FogProbe::ProbePointer(GetWorld(),Point,EProbe::Up,Point);
+            return;
+        }
+        Require(false,TEXT("history tab exists"));
+    };
+    // Start at 7 with a selected dressing. Confirm every region once and return to 7.
+    if(Stage>=110&&Stage<=127)
+    {
+        const int Part=(8+(Stage-110)/2)%9;
+        const FString Where=FString::Printf(TEXT(" on region %d"),Part);
+        if(Stage%2==0)
+        {
+            const auto* Key=Ui->Find(Op::SelectPart,Part);
+            Require(Ui->Tip==Part&&Key&&Key->Hint.Contains(TEXT("功能"))&&Ui->Labels.Contains(Key->Hint),
+                TEXT("arrow previews the actual region and exact status in the footer")+Where);
+            Require(Sim.Selection==(Part+8)%9,TEXT("pending focus keeps original treatment target")+Where);
+            if(Part==0)TakeFrame(TEXT("care-20-focus"));
+            BenchTaps.Add(Part%2?EKeys::Enter:EKeys::SpaceBar);
+        }
+        else
+        {
+            Require(Sim.Selection==Part&&!Sim.Job.Active()&&Carry.Num()==1&&!Carry[0].bReserved&&Carry[0].Count==2,
+                TEXT("key confirms region without using the selected medicine")+Where);
+            if(Stage==127){Advance(11);return;}
+            BenchTaps.Add(EKeys::Down);
+        }
+        Advance();return;
+    }
     switch(Stage)
     {
     case 1:
@@ -56,6 +113,15 @@ void ARidgeController::ClinicUIBench()
         TakeFrame(TEXT("care-02-shelf"));BenchTaps.Add(EKeys::F7);break;
     case 4:
         Check(Panel::Range);Require(Ui->Scene&&Ui->ScreenSpan>0,TEXT("actual patient scene rendered"));
+        for(int I=0;I<9;++I)
+        {
+            const auto* PartKey=Ui->Find(Op::SelectPart,I);
+            int Hits=0;
+            if(PartKey)for(const auto& Hit:Ui->Controls)
+                if(Hit.Is(Op::SelectPart,I)&&Hit.Hint==PartKey->Hint&&Hit.Hint.Contains(Store->Rules->Regions[I].Label)&&
+                    Hit.Hint.Contains(TEXT("疼痛"))&&Hit.Hint.Contains(TEXT("创伤")))++Hits;
+            Require(Hits>1,FString::Printf(TEXT("body and tag share named status %d"),I));
+        }
         TakeFrame(TEXT("care-03-range"));Click(Op::SelectPart,7);break;
     case 5:
         Require(Sim.Selection==7,TEXT("silhouette selects lower left leg"));TabTo(Panel::Armor);break;
@@ -82,7 +148,7 @@ void ARidgeController::ClinicUIBench()
                     FogProbe::ProbePointer(GetWorld(),Pos,EProbe::Up,Pos);break;
                 }
         }
-        break;
+        BenchTaps.Add(EKeys::Down);Advance(110);return;
     case 11:
         Require(Carry.Num()&&Ui->Item==Carry[0].Serial,TEXT("patient page selects the owned stack"));
         TakeFrame(TEXT("care-07-selected"));Click(Op::Packed,Ui->Item);break;
@@ -101,7 +167,21 @@ void ARidgeController::ClinicUIBench()
     case 16:
         Check(Panel::Supply);TakeFrame(TEXT("care-10-supply"));TabTo(Panel::History);break;
     case 17:
-        Check(Panel::History);TakeFrame(TEXT("care-11-log"));TabTo(Panel::Lab);break;
+        Check(Panel::History);TakeFrame(TEXT("care-11-log"));
+        Require(Sim.Treated.Num()&&Sim.Events.Contains(Sim.Treated[0])&&Ui->Labels.Contains(Sim.Treated[0]),
+            TEXT("same time-stamped treatment is visible in events"));
+        LogTab(1);Advance(170);return;
+    case 170:
+        Require(Ui->Tab==1&&Sim.Treated.Num()&&Ui->Labels.Contains(Sim.Treated[0]),TEXT("treatment log opens newest first"));
+        LogTab(2);Advance();return;
+    case 171:
+        Require(Ui->Tab==2&&Ui->Labels.ContainsByPredicate([](const FString& L){return L.Contains(TEXT("已闭合"));}),
+            TEXT("closed wound status remains visible"));
+        Click(Op::SelectWound,7);Advance();return;
+    case 172:
+        Require(Sim.Selection==7&&Sim.Parts[7].Wounds.Num()==1&&Sim.WoundId==Sim.Parts[7].Wounds[0].Id,
+            TEXT("history selects the exact wound id"));
+        TabTo(Panel::Lab);Advance(18);return;
     case 18:
         Click(Op::SimNear);break;
     case 19:
@@ -110,6 +190,8 @@ void ARidgeController::ClinicUIBench()
     case 20:
         Check(Panel::Self);
         Require(Human.bUnknown&&Human.bInspecting&&!Ui->Find(Op::Packed,Ui->Item),TEXT("read only inspection underway"));
+        Require(!Ui->Controls.ContainsByPredicate([](const FClinicHot& Hit){return Hit.Tap==EClinicTap::Part&&!Hit.Hint.EndsWith(TEXT("未知"));}),
+            TEXT("hidden patient has no numeric tooltip"));
         TakeFrame(TEXT("care-12-unknown"));break;
     case 21:
         if(Human.bUnknown&&Elapsed<2.f)return;

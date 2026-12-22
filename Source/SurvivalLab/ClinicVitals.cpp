@@ -3,10 +3,10 @@
 #include "RidgeController.h"
 #include "RidgeSession.h"
 
-void FClinicCanvas::Conditions(float X,float Y,float W)const
+FClinicCanvas::FIndicators FClinicCanvas::Indicators(const FClinicRecord& Record)
 {
-    const auto& Record=Control.Page==Page::Self?Player:S;
-    if(Record.bUnknown)return;
+    FIndicators Out;
+    if(Record.bUnknown)return Out;
     int Heavy=0,Light=0,Bones=0,Swollen=0,Locks=0;
     double Worst=0.;
     for(int I=0;I<Record.Parts.Num();I++)
@@ -22,19 +22,9 @@ void FClinicCanvas::Conditions(float X,float Y,float W)const
         Worst=FMath::Max(Worst,Record.Pain(I));
     }
     const auto Ability=Record.Abilities();
-    int Index=0;
-    const int Columns=FMath::Max(1,int(W/85.f));
-    const float Width=W/Columns;
     auto Add=[&](int N,const TCHAR* Tag,const TCHAR* Hint)
     {
-        if(N<=0)return;
-        const FString Value=N>1?FString::Printf(TEXT("%s ×%d"),Tag,N):FString(Tag);
-        const float L=X+(Index%Columns)*Width,T=Y+(Index/Columns)*28;
-        Index++;
-        Box(L,T,Width-4,24,.215f);
-        Box(L,T,2,24,.83f);
-        Text(Value,L+6,T+12,Width-16,14,.96f,.5f,true);
-        Register(L,T,Width-4,24,Tap::Order,Act::None,0,0,0,0,Hint,false);
+        if(N>0)Out.Add(FIndicator{N,Tag,Hint});
     };
     Add(Heavy,TEXT("H 重出血"),TEXT("每个重伤单独流失生命，加压绷带每次处理一处"));
     Add(Light,TEXT("B 轻出血"),TEXT("绷带每次处理一处轻出血"));
@@ -60,7 +50,29 @@ void FClinicCanvas::Conditions(float X,float Y,float W)const
     Add(Record.Job.Active(),TEXT("处置中"),TEXT("处置目标已锁定"));
     Add(Record.bSeated,TEXT("坐姿"),TEXT("可以在安全状态下进入输注"));
     Add(!Ability.bAwake&&!Record.bDead,TEXT("失去意识"),TEXT("无法自主行动，队友可协助"));
-    if(!Index)Text(TEXT("未发现异常"),X,Y+12,W,16,.63f);
+    return Out;
+}
+
+void FClinicCanvas::Conditions(float X,float Y,float W)const
+{
+    const auto& Record=Control.Page==Page::Self?Player:S;
+    if(Record.bUnknown)return;
+    const auto ActiveFlags=Indicators(Record);
+    if(ActiveFlags.IsEmpty()){Text(TEXT("未发现异常"),X,Y+12,W,16,.63f);return;}
+    // Keep even a fully populated status strip above the footer at y=704.
+    const int Columns=ActiveFlags.Num()>20?6:5;
+    const float Width=W/Columns;
+    const float Step=FMath::Min(28.f,(704.f-Y)/FMath::DivideAndRoundUp(ActiveFlags.Num(),Columns));
+    for(int I=0;I<ActiveFlags.Num();++I)
+    {
+        const auto& Entry=ActiveFlags[I];
+        const FString Value=Entry.Count>1?FString::Printf(TEXT("%s ×%d"),Entry.Tag,Entry.Count):FString(Entry.Tag);
+        const float L=X+(I%Columns)*Width,T=Y+(I/Columns)*Step;
+        Box(L,T,Width-4,Step-3,.215f);
+        Box(L,T,2,Step-3,.83f);
+        Text(Value,L+5,T+(Step-3)*.5f,Width-14,14,.96f,.5f,true);
+        Register(L,T,Width-4,Step-3,Tap::Order,Act::None,0,0,0,0,Entry.Hint,false);
+    }
 }
 
 void FClinicCanvas::Timers(float X,float Y,float W)const

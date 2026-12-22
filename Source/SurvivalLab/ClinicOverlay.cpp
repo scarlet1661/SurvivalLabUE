@@ -50,19 +50,8 @@ void FClinicCanvas::Overlay()const
         Button(680,422,241,46,TEXT("确认重置"),Act::Reset,UI.Confirm,0,true,{},true,Tap::Reset);
     }
     const bool Noted=Control.NoteUntil>Control.GetWorld()->GetRealTimeSeconds()&&!Control.Feedback.IsEmpty();
-    FString Note=Noted?Control.Feedback:UI.Help;
-    if(!Noted&&!UI.bDragging&&!UI.bMenu)
-    {
-        const auto* Site=UI.Find(UI.Cursor);
-        if(Site&&Site->Tap==Tap::Part&&Site->Hint.IsEmpty())
-        {
-            const auto& State=Control.Page==Page::Self?Player:S;
-            const int Part=Site->A;
-            Note=Tables.Regions[Part].Label+TEXT("    ")+(State.bUnknown?FString(TEXT("未知")):FString::Printf(
-                TEXT("%.0f / %.0f    功能 %.0f    疼痛 %.0f    创伤 %.0f    %s"),State.Parts[Part].Health,State.Parts[Part].Maximum,
-                State.Function(Part),State.Pain(Part),State.Parts[Part].Trauma,*State.Flags(Part)));
-        }
-    }
+    const auto* Focus=UI.Tip>=0?UI.Find(Act::SelectPart,UI.Tip):nullptr;
+    FString Note=Focus?Focus->Hint:Noted?Control.Feedback:UI.Help;
     if(Note.IsEmpty())
     {
         if(Control.Page==Page::Gear)Note=TEXT("拖放    /    R 旋转    /    Ctrl 单击转移    /    Ctrl 拖动拆分    /    右键操作");

@@ -74,6 +74,15 @@ void FClinicCanvas::Body()const
     for(int I=0;I<2;I++)Text(I?TEXT("左侧"):TEXT("右侧"),I?306:46,201,74,13,.59f,I?1:0,true);
     // Slice-shaped silhouettes retain the joint gaps and anatomical sides. A
     // region can be selected on the body or its adjacent readout.
+    FString Info[9];
+    for(int I=0;I<9;++I)
+    {
+        const auto& Part=Data.Parts[I];
+        Info[I]=Tables.Regions[I].Label+TEXT("    ");
+        if(Data.bUnknown){Info[I]+=TEXT("未知");continue;}
+        const FString HP=Part.bLost?TEXT("×  缺失"):FString::Printf(TEXT("%.0f / %.0f"),Part.Health,Part.Maximum);
+        Info[I]+=FString::Printf(TEXT("%s   功能 %.0f   疼痛 %.0f   创伤 %.0f   %s"),*HP,Data.Function(I),Data.Pain(I),Part.Trauma,*Data.Flags(I));
+    }
     struct FSlice{float H,Inner,Outer;};
     auto Strip=[&](int Region,int Dir,std::initializer_list<FSlice> Shape)
     {
@@ -90,7 +99,7 @@ void FClinicCanvas::Body()const
                 Fill({L.Last(),R.Last(),B,A},Tone);
                 const double Low=FMath::Min(FMath::Min(A.X,B.X),FMath::Min(L.Last().X,R.Last().X));
                 const double High=FMath::Max(FMath::Max(A.X,B.X),FMath::Max(L.Last().X,R.Last().X));
-                Register(Low,L.Last().Y,High-Low+1.,A.Y-L.Last().Y,Tap::Part,Act::SelectPart,Region);
+                Register(Low,L.Last().Y,High-Low+1.,A.Y-L.Last().Y,Tap::Part,Act::SelectPart,Region,0,0,0,Info[Region]);
                 if(!Data.bUnknown&&(Part.bLocked||Part.bLost||Part.Rate()>0.))
                     for(double P=L.Last().Y+2.;P<A.Y;P+=5.)
                     {
@@ -136,15 +145,15 @@ void FClinicCanvas::Body()const
         const float Alpha=Focus?.99f:.54f;
         const auto Flags=Data.Flags(I);
         const FString Health=Data.bUnknown?TEXT("未知"):Part.bLost?TEXT("×  缺失"):FString::Printf(TEXT("%.0f / %.0f"),Part.Health,Part.Maximum);
-        const FString Reason=Data.bUnknown?TEXT("未知"):FString::Printf(TEXT("%s   功能 %.0f   疼痛 %.0f   创伤 %.0f   %s"),*Health,Data.Function(I),Data.Pain(I),Part.Trauma,*Flags);
         const float End=Side<0?At+82:At;
         Path({V(End,Mid),V(End-Side*8,Mid),V(X+Tag.DX,Y+Tag.DY)},Alpha,Focus?1.8f:1.f);
         Box(X+Tag.DX-2,Y+Tag.DY-2,4,4,Focus?.15f:.8f);
-        if(Focus)Edge(At-2,Mid-22,86,47,.76f);
+        if(Focus)Edge(At-2,Mid-22,86,47,UI.Tip==I?1.f:.76f);
+        if(UI.Tip==I)Box(At+(Side<0?-4:82),Mid-22,4,47,1.f);
         Text(Tables.Regions[I].Label,At+4,Mid-10,74,15,.98f,Side<0?0:1,true);
         Text(Health,At+4,Mid+9,74,14,.812f,Side<0?0:1);
         if(!Data.bUnknown&&!Flags.IsEmpty())Text(Flags,At,Mid+31,82,13,.96f,Side<0?0:1,true);
-        Register(At,Mid-22,82,46,Tap::Part,Act::SelectPart,I,0,0,0,Tables.Regions[I].Label+TEXT("    ")+Reason);
+        Register(At,Mid-22,82,46,Tap::Part,Act::SelectPart,I,0,0,0,Info[I]);
     }
     Details(34,607,358);
 }
@@ -152,10 +161,10 @@ void FClinicCanvas::Details(float X,float Y,float W)const
 {
     const bool Self=Control.Page==Page::Self;
     const auto& Data=Self?Player:S;
-    const int Index=Self?Control.FocusedPart:S.Selection;
+    const int Index=UI.Tip>=0?UI.Tip:Self?Control.FocusedPart:S.Selection;
     if(!Data.Parts.IsValidIndex(Index))return;
     const auto& Part=Data.Parts[Index];
-    Group(X,Y,W,Tables.Regions[Index].Label,Data.bUnknown?TEXT("未知"):Part.bLost?TEXT("缺失"):Part.Fracture==2?TEXT("断裂"):Part.Fracture?TEXT("骨折"):Part.bLocked?TEXT("恢复锁定"):Part.Rate()>0?TEXT("出血"):TEXT("完整"));
+    Group(X,Y,W,Tables.Regions[Index].Label,Data.bUnknown?TEXT("未知"):Part.bLost?TEXT("缺失"):Part.Fracture==2?TEXT("断裂"):Part.Fracture?TEXT("骨折"):Part.bLocked?TEXT("恢复锁定"):Part.Rate()>0?TEXT("出血"):Part.Health<Part.Maximum?TEXT("受伤"):TEXT("完整"));
     if(Data.bUnknown){Text(TEXT("检查中    /    数值暂不可见"),X,Y+57,W,16,.71f);return;}
     Numeric(X,Y+46,106,TEXT("功能"),Data.Function(Index));
     Numeric(X+125,Y+46,106,TEXT("疼痛"),Data.Pain(Index));
