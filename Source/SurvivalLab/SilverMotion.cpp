@@ -428,7 +428,12 @@ namespace
                     const float LapelReach=(1.f-Main)*P.Carry*float(!P.bSightFrame);
                     const float Tucked=FMath::Max(0.f,Side*P.Lean);
                     const double Spread=3.*(1.f-Mount)+Mount*(Main*.65+(1.f-Main)*(.30+P.LowerLook*1.12)+Bell(P.SwitchHands)*.8);
-                    const FVector ShiftArm(6.*LapelReach+4.*Tucked*Main,Side*((1.f-Tucked)*Spread-1.2*Tucked*Main),-LapelReach);
+                    // A raised support arm rolls the scapula up and around
+                    // the ribs. Let the clavicle travel with that reach; yaw
+                    // alone pulls the sleeve into the collar at high pitch.
+                    const float Lift=Stretch*Mount*(1.f-Crouch);
+                    const FVector ShiftArm(6.*LapelReach+4.*Tucked*Main+.7*Lift,
+                        Side*((1.f-Tucked)*Spread-1.2*Tucked*Main+2.1*Lift),.65*Lift-LapelReach);
                     Joint.SetLocation(Joint.GetLocation()+Torso.RotateVector(ShiftArm)*ArmClearance);
                 }
                 if(Mount>0.f)

@@ -416,7 +416,8 @@ void ARidgeController::MotionBench()
         for(int N=1;N<=2;++N)Slab(Ground+FVector(0,1300*N,-20),{3600,780,40},N==1?-16:16);
         Stand(Ground-FVector(1300,0,0));
         const bool ReviewRig=FParse::Param(FCommandLine::Get(),TEXT("RidgeRigView"));
-        if(ReviewRig||FParse::Param(FCommandLine::Get(),TEXT("RidgeShoulderView")))
+        const bool ReviewCollar=FParse::Param(FCommandLine::Get(),TEXT("RidgeCollarView"));
+        if(ReviewRig||ReviewCollar||FParse::Param(FCommandLine::Get(),TEXT("RidgeShoulderView")))
         {
             auto* Lens=GetWorld()->SpawnActor<ACameraActor>();
             if(!Check(Lens&&S.Runners.IsValidIndex(1)&&S.Runners[1].IsActive(),TEXT("shoulder review uses a live opponent")))return;
@@ -424,7 +425,7 @@ void ARidgeController::MotionBench()
             Lens->GetCameraComponent()->SetFieldOfView(44);
             if(auto* Hud=GetHUD())Hud->bShowHUD=false;
             SetViewTarget(Lens);
-            Subtest=0;Advance(ReviewRig?180:80);break;
+            Subtest=0;Advance(ReviewRig?180:ReviewCollar?190:80);break;
         }
         Advance();break;
     }
@@ -548,6 +549,91 @@ void ARidgeController::MotionBench()
     case 185:
         if(Elapsed<.18f)return;
         Require(Subtest==8,TEXT("completed empty and equipped webbing review"));
+        EndBench();return;
+    case 190: case 191: case 192: case 193:
+    {
+        // Look at both sides of the same fitted actor. Leave the head bare
+        // so that the collar line remains visible even with the heavy pack.
+        auto& Peer=S.Runners[1];
+        auto* Actor=Peer.Body.Get();
+        auto* Pilot=Peer.Pilot.Get();
+        auto* Lens=Cast<ACameraActor>(GetViewTarget());
+        if(!Actor||!Pilot||!Lens||!Actor->Pack()){Check(false,TEXT("collar observer and subject"));return;}
+        const int Kit=Subtest/2;
+        const bool Left=Subtest%2!=0;
+        const float Pitch=Kit==3?43.f:0.f;
+        if(Stage==190)
+        {
+            Run->Abort(Peer);Peer.Target=INDEX_NONE;Peer.NextPlan=Peer.NextSignal=1.e5f;
+            auto* Travel=Actor->GetCharacterMovement();
+            Travel->StopMovementImmediately();
+            Actor->SetActorLocationAndRotation(Ground+FVector(0,0,98),FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
+            Travel->SetMovementMode(MOVE_Walking);
+            Travel->bForceNextFloorCheck=true;
+            if(!Check(Actor->SetPosture(ERidgeStance::Standing,false),TEXT("standing for collar review")))return;
+            Pilot->SetControlRotation(FRotator(Pitch,0,0));
+            Actor->Pack()->bLeftHand=Left;
+            Actor->bClose=Kit!=0;
+            Actor->Modifiers(false,false,0,0,false);
+            Peer.Worn.Rank[Helmet]=Peer.Worn.Rank[Mask]=Peer.Worn.Rank[Headset]=0;
+            Peer.Worn.Rank[FogStore::Vest]=Kit?3:0;
+            Peer.Worn.Rank[FogStore::Pack]=Peer.Worn.Rank[FogStore::Rig]=Kit>=2?3:0;
+            Actor->DressOutfit(Peer.Worn,false,Peer.OtherMagazine);
+            Actor->GetMesh()->SetForcedLOD(1);
+            Advance();break;
+        }
+        auto* Body=Actor->GetMesh();
+        const auto& Pose=Actor->Pose;
+        const auto Bone=[&](const TCHAR* Name){return Body->GetSocketLocation(Name);};
+        const FVector Neck=Bone(TEXT("Neck"));
+        if(Stage==191)
+        {
+            if(Elapsed<1.12f)return;
+            const FVector Orbit=Kit<2?FVector(Left?-159.:159.,0,0):FVector(99.,Left?-126.:126.,-19.);
+            Lens->SetActorLocationAndRotation(Neck+FVector(0,0,-2)+Orbit,(-Orbit).Rotation());
+            Advance();break;
+        }
+        if(Stage==192&&Elapsed<.18f)return;
+        const bool Before=Stage==192;
+        if(Before&&!Check(!Pose.bEyePose&&Pose.Carry>.98f&&Pose.SwitchHands<.01f&&(Pose.HandSide<0)==Left&&
+            (Kit?Pose.Focus>.98f:Pose.Focus<.02f)&&FMath::Abs(Pose.WorkPitch-Pitch)<1.f,
+            FString::Printf(TEXT("collar %d ready hand %.1f carry %.2f focus %.2f tilt %.1f"),Subtest,
+                Pose.HandSide,Pose.Carry,Pose.Focus,Pose.WorkPitch)))return;
+        // Test the arm segments throughout travel. This catches an elbow
+        // cutting back into the torso even when both end positions pass.
+        const auto L=Bone(TEXT("Arm_L")),R=Bone(TEXT("Arm_R"));
+        const auto Clearance=[&](FVector Shoulder,FVector Elbow)
+        {
+            FVector ArmPoint,TorsoPoint;
+            FMath::SegmentDistToSegmentSafe(Shoulder,Elbow,Bone(TEXT("Chest")),Neck,ArmPoint,TorsoPoint);
+            return FVector::Dist(ArmPoint,TorsoPoint);
+        };
+        const double Gap=FMath::Min(Clearance(L,Bone(TEXT("Forearm_L"))),Clearance(R,Bone(TEXT("Forearm_R"))));
+        const double Collar=FMath::Min(FVector::Dist(L,Bone(TEXT("Clavicle_L"))),FVector::Dist(R,Bone(TEXT("Clavicle_R"))));
+        const double Span=FVector::Dist(L,R),Length=FVector::Dist(Neck,Bone(TEXT("Head")));
+        Require(FMath::Abs(Length-12.03)<.08&&Gap>12.&&Collar>9.&&Span>30.&&Span<52.,
+            FString::Printf(TEXT("collar %d phase %.3f neck %.2f clavicle %.2f span %.2f clearance %.2f"),
+                Subtest,Pose.SwitchHands,Length,Collar,Span,Gap));
+        if(Before)
+        {
+            TakeFrame(FString::Printf(TEXT("collar-%d-before"),Subtest));
+            Actor->ServerHand();
+            Advance();break;
+        }
+        if(!bObserved&&FMath::Abs(Pose.SwitchHands-.5f)<.08f)
+        {
+            TakeFrame(FString::Printf(TEXT("collar-%d-transfer"),Subtest));
+            bObserved=true;
+        }
+        if(Elapsed<.58f)return;
+        if(!Check(bObserved&&Pose.SwitchHands<.01f&&(Pose.HandSide<0)!=Left,
+            FString::Printf(TEXT("collar transfer %d reached opposite shoulder"),Subtest)))return;
+        TakeFrame(FString::Printf(TEXT("collar-%d-after"),Subtest));
+        Advance(++Subtest<8?190:194);break;
+    }
+    case 194:
+        if(Elapsed<.2f)return;
+        Require(Subtest==8,TEXT("completed collar and shoulder transfer review"));
         EndBench();return;
     case 80: case 81: case 82:
     {
