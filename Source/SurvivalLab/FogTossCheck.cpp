@@ -9,6 +9,37 @@
 #include "Components/BoxComponent.h"
 
 #if !UE_BUILD_SHIPPING
+#if WITH_EDITOR
+#include "RidgeGloveCheck.h"
+#include "RidgePropShell.h"
+namespace
+{
+    bool TossContact(USkeletalMeshComponent* Mesh,UStaticMeshComponent* Model,bool Left,int Trial,const TCHAR* Name)
+    {
+        TArray<FVector3f> Skin;
+        TArray<int8> Parts;
+        if(!RidgeTest::GloveSurface(Mesh,Left,Skin,Parts))return false;
+        const auto Local=Mesh->GetComponentTransform().GetRelativeTransform(Model->GetComponentTransform());
+        const RidgeTest::FPropShell Shell(Model);
+        if(Shell.Faces.IsEmpty())return false;
+        double Gap[]={30.,30.,30.,30.,30.,30.},Depth=0.;
+        int Seen=0;
+        for(int J=0;J<Parts.Num();++J)
+        {
+            const int D=Parts[J];
+            if(D<0||D>=6)continue;
+            Seen|=1<<D;
+            const FVector X=Local.TransformPosition(FVector(Skin[J]));
+            Gap[D]=Shell.Nearest(Shell.Faces,X,Gap[D]);
+            Depth=FMath::Max(Depth,Shell.Inset(X));
+        }
+        UE_LOG(LogTemp,Display,TEXT("TOSS_GRIP %d %s palm=%.2f thumb=%.2f fingers=%.2f %.2f %.2f %.2f depth=%.2f"),
+            Trial,Name,Gap[0],Gap[1],Gap[2],Gap[3],Gap[4],Gap[5],Depth);
+        return Seen==63&&Depth<.55&&Gap[0]<.2&&Gap[1]<.25&&
+            FMath::Max(FMath::Max(Gap[2],Gap[3]),FMath::Max(Gap[4],Gap[5]))<.24;
+    }
+}
+#endif
 void ARidgeController::TossBench()
 {
     using namespace FogStore;
@@ -54,6 +85,25 @@ void ARidgeController::TossBench()
         else ++ProbeOrigin.Y;
         UE_LOG(LogTemp,Display,TEXT("TOSS_HOOK hand=%.0f pull=%.4f gap=%.3f"),PullSide,T.Pull,Gap);
         if(!Test(Gap<1.1,TEXT("index pad stays inside the visible ring during the pull")))return;
+        if(Motion->EvaluatedPose().TabDraw>.001f)
+        {
+            if(!Test(Gap<.12,TEXT("ring tracks the hooked fingertip throughout moving contact")))return;
+#if WITH_EDITOR
+            // Check the glove itself too. The wrist calibration above
+            // would not notice a missing or displaced index-finger pose.
+            TArray<FVector3f> Skin;
+            TArray<int8> Digits;
+            if(!RidgeTest::GloveSurface(Mesh,PullSide<0,Skin,Digits))
+            {Test(false,TEXT("missing glove surface for hook test"));return;}
+            const auto Local=Mesh->GetComponentTransform().GetRelativeTransform(T.Tab->GetComponentTransform());
+            double Tip=50.;
+            for(int J=0;J<Digits.Num();++J)if(Digits[J]==2)
+                Tip=FMath::Min(Tip,Local.TransformPosition(FVector(Skin[J])).Size());
+            UE_LOG(LogTemp,Display,TEXT("TOSS_TIP cm=%.3f"),Tip);
+            // PullTab06 has a 1.10 cm centreline and a 0.12 cm rim.
+            if(!Test(Tip<.98,TEXT("skinned index reaches inside the ring")))return;
+#endif
+        }
     }
     auto ArmBurst=[&](int Id,FVector At)
     {
@@ -77,6 +127,95 @@ void ARidgeController::TossBench()
         Move->bForceNextFloorCheck=true;
     };
     if(Elapsed>5.4f){Test(false,TEXT("toss step timed out"));return;}
+    if(Stage==66)
+    {
+        if(Elapsed<.14f)return;
+        if(!Test(S.Flights.Num()==1&&S.Flights[0].Model.IsValid()&&S.Flights[0].Age>0.f&&
+            FVector::Distance(S.Flights[0].At,KitOrigin)>10.,TEXT("released body moves freely past the opening fingers")))return;
+        // Only these eight extra handoff probes stop here. The three live
+        // casts and the independent impact tests still run to completion.
+        S.Flights[0].Model->DestroyComponent();
+        S.Flights.Reset();
+        ++Subtest;Advance(61);return;
+    }
+    if(Stage>=61&&Stage<=65)
+    {
+        const bool Left=(Subtest&1)==0,Low=(Subtest&2)!=0,White=(Subtest&4)!=0;
+        const auto Item=White?Whitecap:Wake;
+        auto Capture=[&](const TCHAR* Phase)
+        {
+            TakeFrame(FString::Printf(TEXT("cast-%d-%s"),Subtest,Phase));
+        };
+        if(Stage==61)
+        {
+            if(Elapsed<.9f||!S.Flights.IsEmpty()||W.Condition.Sim.S.Dazzle>.01)return;
+            if(!Test(!Active&&P.Fetch<.01f&&P.Sling<.01f&&Grid.Pouches==TArray<int32>{RifleFull}&&W.Link==100,
+                TEXT("follow through clears hands and inventory once")))return;
+            if(Subtest>=8){Advance(14);return;}
+            SetControlRotation(FRotator::ZeroRotator);
+            if((P.HandSide<0)!=Left)Hotkey(EKeys::H);
+            Advance();return;
+        }
+        if(Stage==62)
+        {
+            if(Elapsed<.72f)return;
+            if(!Test((P.HandSide<0)==Left&&P.SwitchHands<.01f&&Grid.PutPocket(Item,3),
+                TEXT("selected shoulder and a single physical quick slot")))return;
+            Hotkey(White?EKeys::Six:EKeys::Five);
+            if(Low)Key(EKeys::K);
+            if(!Test(W.Activity==EFogActivity::Toss,TEXT("enter toss through field keyboard")))return;
+            Advance();return;
+        }
+        if(!Motion){Test(false,TEXT("missing evaluated glove pose"));return;}
+        const auto& Visible=Motion->EvaluatedPose();
+        if(Stage==63)
+        {
+            if(!T.Model.IsValid()||!T.Model->IsVisible())return;
+            if(!bObserved)
+            {
+                UE_LOG(LogTemp,Display,TEXT("TOSS_PICK %d fetch=%.3f sling=%.3f"),Subtest,Visible.Fetch,Visible.Sling);
+                if(!Test(Ch->GetMesh()->GetMorphTarget(Left?TEXT("Enclose_L"):TEXT("Enclose_R"))>.95f,
+                         TEXT("grip closes by the first visible pickup frame")))return;
+                Capture(TEXT("pickup"));bObserved=true;
+            }
+            if(Elapsed<.62f)return;
+            if(!Test(T.Kind==Item&&T.bLow==Low&&T.Model->GetAttachSocketName()==(Left?TEXT("Hand_L"):TEXT("Hand_R"))&&
+               T.Tab.IsValid()&&T.Tab->IsVisible()&&Grid.Pouches.Num()==2,TEXT("item and separate ring on selected glove, reserved")))return;
+#if WITH_EDITOR
+            if(!Test(TossContact(Ch->GetMesh(),T.Model.Get(),Left,Subtest,TEXT("ready")),TEXT("throw glove measured")))return;
+#endif
+            Key(EKeys::J);Advance();return;
+        }
+        if(Stage==64)
+        {
+            if(!bObserved&&Visible.Pinch>.99f&&Visible.TabDraw>.14f)
+            {
+                Hotkey(EKeys::H);
+                if(!Test((Visible.HandSide<0)==Left&&P.SwitchHands<.01f&&T.Model.IsValid(),
+                    TEXT("shoulder key cannot teleport an occupied throwing hand")))return;
+                Capture(TEXT("pull"));bObserved=true;
+            }
+            if(Elapsed<.54f)return;
+            if(!Test(bObserved&&T.Tab.IsValid()&&!T.Tab->IsVisible()&&T.Model.IsValid()&&T.Model->IsVisible()&&
+                !T.bFlying&&S.Flights.IsEmpty()&&Grid.Pouches.Num()==2,TEXT("visible pull before held pose without early throw")))return;
+            Capture(TEXT("wind"));
+            KeyUp(EKeys::J);if(Low)KeyUp(EKeys::K);
+            Advance();return;
+        }
+        if(S.Flights.IsEmpty())return;
+        const auto& Shot=S.Flights[0];
+        UE_LOG(LogTemp,Display,TEXT("TOSS_RELEASE %d swing=%.3f open=%.3f pitch=%.3f age=%.3f"),
+            Subtest,T.Swing,Visible.OpenPalm,Visible.PitchOut,Shot.Age);
+        if(!Test((Visible.HandSide<0)==Left&&Visible.OpenPalm>=.82f&&Visible.PitchOut>.68f&&Visible.Pinch<.01f&&
+            Ch->GetMesh()->GetMorphTarget(Left?TEXT("Enclose_L"):TEXT("Enclose_R"))<.19f,
+            TEXT("visible fingers have opened on the first flight frame")))return;
+        if(!Test(Shot.Kind==Item&&Shot.Model.IsValid()&&Shot.At.Equals(Shot.Model->GetComponentLocation(),.1)&&
+            !Shot.Model->GetAttachParent()&&T.bFlying&&!T.Model.IsValid()&&!T.Tab.IsValid()&&S.Flights.Num()==1&&
+            (Shot.Velocity.Z<0.)==Low&&Grid.Pouches.Num()==1,TEXT("detached once and follows chosen arc")))return;
+        Capture(TEXT("open"));
+        KitOrigin=Shot.At;
+        Advance(66);return;
+    }
     switch(Stage)
     {
         case 0:
@@ -221,7 +360,7 @@ void ARidgeController::TossBench()
             if(!Test(S.Flights[0].Velocity.Size()>KitPeak*1.24&&S.Flights[0].Velocity.Rotation().Yaw>17.&&
                 W.Charge==30&&Grid.Pouches==TArray<int32>{RifleFull},TEXT("gesture speed increases range and release heading stays locked during follow-through")))return;
             UE_LOG(LogTemp,Display,TEXT("TOSS_SWEEP speed=%.2f yaw=%.2f"),S.Flights[0].Velocity.Size(),S.Flights[0].Velocity.Rotation().Yaw);
-            Advance();return;
+            Subtest=0;Advance(61);return;
         case 14:
         {
             if(Elapsed<2.2f)return;

@@ -1315,11 +1315,14 @@ void FRidgePose::GloveWeights(FRidgeGripWeights& Both)const
         const float Give=FMath::Lerp(.22f,.074f,Ease(Single));
         const float Seated=FMath::Max(Holding,Ledge.Point)*Main*(1.f-Work)*(1.f-Give*Travel);
         const float EaseGrip=FMath::Lerp(IdleCurl*(.27f+.12f*Main),.39f+.045f*FMath::Sin(2.4f*IdleTime),RestHand(*this,!Right));
-        const float CurlHand=FMath::Lerp(FMath::Max3(FMath::Max(Web*.93f,Other*BoltClasp()*.94f),.65f*Strap,Seated+EaseGrip),Curl*.88f,Fetch);
+        // Fingers close before the object clears the pouch. The arms
+        // keep their longer reach curve and the pull hand remains free.
+        const float GraspItem=CastTop>0.f&&Main>.5f?FMath::SmoothStep(.04f,.42f,Fetch):Fetch;
+        const float CurlHand=FMath::Lerp(FMath::Max3(FMath::Max(Web*.93f,Other*BoltClasp()*.94f),.65f*Strap,Seated+EaseGrip),Curl*.88f,GraspItem);
         const float Open=FMath::SmoothStep(0.f,.21f,Main);
         const float Wrap=Rest*Other*(1.f-Work)*(1.f-.38f*Travel)*(1.f-Open);
-        Weights[FRidgeGripWeights::Fore]=bFrontGrip?Normal*Wrap*(1.f-Fetch):0.f;
-        const float Floating=Other*Holding*Ease(Single)*(1.f-Fetch)*(1.f-Work)*(1.f-Cast);
+        Weights[FRidgeGripWeights::Fore]=bFrontGrip?Normal*Wrap*(1.f-GraspItem):0.f;
+        const float Floating=Other*Holding*Ease(Single)*(1.f-GraspItem)*(1.f-Work)*(1.f-Cast);
         const float Gathered=Floating*(.39f+.065f*FMath::Sin(2.35f*IdleTime)+.035f*FMath::Sin(Phase*2*PI)*Stride+
             .16f*FMath::Clamp(Emit,0.f,1.f)+.06f*Crouch)*(1.f-.7f*Prone);
         const float FieldCurl=FMath::Lerp(FMath::Max(CurlHand,Gathered),Other*(.28f+.08f*FMath::Sin(IdleTime*2.f)),BladeGrip);
@@ -1327,17 +1330,17 @@ void FRidgePose::GloveWeights(FRidgeGripWeights& Both)const
         Weights[FRidgeGripWeights::Clasp]=BladeGrip*Main;
         // The web, palm and index follow only the hand on the rifle.
         // The curved middle pose keeps the finger long as the pad folds in.
-        const float Wield=Normal*Seated*(1.f-Fetch);
+        const float Wield=Normal*Seated*(1.f-GraspItem);
         const float Fold=Ease(IndexFlex);
         Weights[FRidgeGripWeights::Wield]=Wield;
         Weights[FRidgeGripWeights::IndexOut]=Wield*(1.f-Fold);
         Weights[FRidgeGripWeights::IndexArc]=Wield*4.f*Fold*(1.f-Fold);
-        Weights[FRidgeGripWeights::Cup]=Normal*FMath::Lerp((bFrontGrip?0.f:Wrap)+IdleCurl*(.18f+.19f*Other),.31f*Curl,Fetch);
+        Weights[FRidgeGripWeights::Cup]=Normal*FMath::Lerp((bFrontGrip?0.f:Wrap)+IdleCurl*(.18f+.19f*Other),.31f*Curl,GraspItem);
         const float Push=(1.f-ReturnPocket)*ThumbDrive();
-        Weights[FRidgeGripWeights::Gather]=Normal*(Work*Main*(1.f-Push)+Travel*(.10f*Main+.18f*Other))*(1.f-Fetch);
+        Weights[FRidgeGripWeights::Gather]=Normal*(Work*Main*(1.f-Push)+Travel*(.10f*Main+.18f*Other))*(1.f-GraspItem);
         Weights[FRidgeGripWeights::ThumbPress]=Normal*Work*Main*Push+Aid.Blend*Pin*.56f;
-        Weights[FRidgeGripWeights::Cradle]=Normal*Other*(FMath::Lerp(Taking,1.f,Work)+Brace*.16f)*(1.f-Fetch);
-        Weights[FRidgeGripWeights::Enclose]=Normal*Main*Fetch*(1.f-OpenPalm)+
+        Weights[FRidgeGripWeights::Cradle]=Normal*Other*(FMath::Lerp(Taking,1.f,Work)+Brace*.16f)*(1.f-GraspItem);
+        Weights[FRidgeGripWeights::Enclose]=Normal*Main*GraspItem*(1.f-OpenPalm)+
             (AidHand&&Aid.Blend>0.f?HoldBlend*Aid.Closure:0.f);
         Weights[FRidgeGripWeights::Hook]=Normal*Other*Fetch*Pinch+Aid.Blend*Pin;
         if(SideDraw>0.f)

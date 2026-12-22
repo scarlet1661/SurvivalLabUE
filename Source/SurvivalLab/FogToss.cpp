@@ -45,8 +45,13 @@ namespace
             Rest=Ref.GetRefBonePose()[I].GetRotation()*Rest;
         const auto Frame=Rest.Inverse()*Ch.Pose.CastWrist().Inverse();
         if(!Job.Model->AttachToComponent(Body,FAttachmentTransformRules::KeepRelativeTransform,Wrist))return false;
-        Job.Model->SetRelativeTransform(FTransform(Frame,Frame.RotateVector(-Ch.Pose.CastPalm())));
-        return Job.Tab->AttachToComponent(Job.Model.Get(),FAttachmentTransformRules::KeepRelativeTransform);
+        // Turn the clip away from the palm on both shoulders. The tab has
+        // its own grip frame, independent of the asymmetric outer shell.
+        const FQuat Shell=FRotator(0.,-Side*45.,0.).Quaternion();
+        Job.Model->SetRelativeTransform(FTransform(Frame*Shell,Frame.RotateVector(-Ch.Pose.CastPalm())));
+        if(!Job.Tab->AttachToComponent(Job.Model.Get(),FAttachmentTransformRules::KeepRelativeTransform))return false;
+        Job.Tab->SetRelativeRotation(Shell.Inverse());
+        return true;
     }
 }
 
@@ -182,7 +187,6 @@ void AFogRun::ProgressToss(FFogRunner& Who,float Dt)
         T.Heading=Aim;
         T.bLocked=T.bReleased;
     }
-    const float Before=T.Age;
     T.Age+=Dt;
     const float Step=FMath::Min(Dt,FMath::Max(T.Age-Retrieve,0.f));
     const float Pull=T.Pull;
@@ -190,7 +194,7 @@ void AFogRun::ProgressToss(FFogRunner& Who,float Dt)
     if(Pull<.245f&&T.Pull>=.245f)SignalCue(Who,TEXT("haulclip"),.32f,1.32f);
     if(T.bReleased&&T.Pull>=Unclip)T.Swing+=FMath::Max(0.f,Step-(Unclip-Pull));
     P.Fetch=FMath::SmoothStep(.19f,Retrieve,T.Age)*(1.f-FMath::SmoothStep(.25f,Finish,T.Swing));
-    P.Pinch=FMath::SmoothStep(0.f,.18f,T.Pull)*(1.f-FMath::SmoothStep(.27f,.41f,T.Pull));
+    P.Pinch=FMath::SmoothStep(0.f,.18f,T.Pull)*(1.f-FMath::SmoothStep(.30f,.41f,T.Pull));
     P.Wind=FMath::SmoothStep(.278f,Unclip,T.Pull);
     P.PitchOut=FMath::SmoothStep(0.f,.224f,T.Swing);
     P.OpenPalm=FMath::SmoothStep(.11f,.183f,T.Swing);
@@ -198,15 +202,17 @@ void AFogRun::ProgressToss(FFogRunner& Who,float Dt)
     Who.ActivityLeft=FMath::Max(0.f,Who.ActivityTime-FMath::Min(Retrieve,T.Age)-T.Pull-T.Swing);
     if(!T.bFlying)
     {
-        if(Before<.345f&&T.Age>=.345f)T.Model->SetVisibility(true,true);
-        P.TabDraw=FMath::SmoothStep(.175f,.30f,T.Pull);
+        P.TabDraw=FMath::SmoothStep(.18f,.30f,T.Pull);
         // The hand sockets have already been evaluated when the field clock
         // advances in PostPhysics. Keep the moving ring on that same sample.
         const auto* Motion=Cast<USilverMotion>(Ch->GetMesh()->GetAnimInstance());
         const auto& Held=Motion?Motion->EvaluatedPose():P;
-        T.Tab->SetRelativeLocation(Held.TabLocation());
+        if(!T.Model->IsVisible()&&T.Age>=.345f&&Held.Fetch>=.43f)T.Model->SetVisibility(true,true);
+        T.Tab->SetRelativeLocation(T.Tab->GetRelativeRotation().RotateVector(Held.TabLocation()));
         if(Held.TabDraw>=1.f)T.Tab->SetVisibility(false);
-        if(T.Swing<LetGo)return;
+        // At 30 Hz the field clock can cross LetGo while the rendered
+        // fingers are still closed. Bound the wait for off-screen poses.
+        if(T.Swing<LetGo||(Held.OpenPalm<.82f&&T.Swing<.215f))return;
         const FVector Eye=Ch->FieldEye(),Hand=T.Model->GetComponentLocation();
         FHitResult Obstacle;
         FCollisionQueryParams Q(SCENE_QUERY_STAT(TossClearance),false,Ch);

@@ -240,7 +240,7 @@ struct FRidgePose
     float Fetch=0,Pinch=0,Wind=0,PitchOut=0,OpenPalm=0,Underarm=0;
     float CastTop=0,TabDraw=0;
     // Local glove frame for the Enclose pose. The held mesh uses its inverse.
-    FVector CastPalm()const{return FVector(-7.7,HandSide*4.16,-.4);}
+    FVector CastPalm()const{return FVector(-7.74,HandSide*4.30,-.4);}
     FQuat CastWrist()const{return FRotator(80.f,-HandSide,.2f*HandSide).Quaternion();}
     FVector TabLocation()const
     {
