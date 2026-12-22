@@ -142,7 +142,8 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
     }
     const bool Walkable=Body->GetCharacterMovement()->IsMovingOnGround()&&!Body->Transit.IsBusy();
     if(Walkable)Who.LastSafe=Here;
-    if(Who.Activity==EFogActivity::Search)ProgressSearch(Who,Dt);
+    if(Who.Activity==EFogActivity::PickShelf)ProgressShelf(Who,Dt);
+    else if(Who.Activity==EFogActivity::Search)ProgressSearch(Who,Dt);
     else if(Who.Activity==EFogActivity::PackRounds)ProgressPacking(Who,Dt);
     else if(Who.Activity==EFogActivity::Toss)ProgressToss(Who,Dt);
     else if(Who.Activity!=EFogActivity::None)

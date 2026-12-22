@@ -32,8 +32,20 @@ VENT_TOP = 520.              # eaves of the ventilator roof; its ridge is 16 hig
 rng.seed(3303)
 
 # ------------------------------------------------------------------------------------------------ colours
-GREEN = '6c7867'; CHALK = '8f988c'; ZINC = '9b9f98'; WHITE_RUST = 'b9bdb2'; TRIM = '3e4a42'; DADO = '3f4d45'
-PALE = '8c968a'; FRAME = '56605a'; ROOFZ = '80847d'; CONC = '8b897e'
+GREEN = '6c7867'; CHALK = '8f988c'; ZINC = '9b9f98'; WHITE_RUST = 'b9bdb2'; TRIM = '3e4a42'; DADO = '626a63'
+PALE = '969a92'; FRAME = '56605a'; ROOFZ = '80847d'; CONC = '8b897e'
+
+# Contact shade where the three fixtures stand: walls, upstand and partition within 8 cm of their placement bounds (PLACES
+# below, as layout.json writes them), only in the bottom 16 cm, where feet and floor plates meet them.
+NEAR = ((-317.5, -137.5, 202.5, 279.0), (-59.0, -9.5, 99.25, 220.75), (47.0, 233.0, -278.98, -225.3))
+
+
+def near_fixture(p):
+    k = 0.
+    for x0, x1, y0, y1 in NEAR:
+        d = max(x0 - p[0], p[0] - x1, y0 - p[1], p[1] - y1, 0.)
+        k = max(k, ease(8., 0., d) * ease(16., 1., p[2]))
+    return k
 
 
 def outer_paint(seed, base=GREEN):
@@ -55,9 +67,9 @@ def inner_paint(seed):
     def f(p, rib=0.):
         c = rgb(DADO) if p[2] < 125 else rgb(PALE)
         c = dye(c, 1 + .07 * nz(p, .02, seed) + .04 * nz(p, .12, seed + 1))
-        c = mix(c, PRIMER, .5 * ease(.42, .7, nz(p, .03, seed + 4)) * ease(125, 140, p[2]))
-        c = mix(c, '6b6f68', .4 * ease(.3, .65, nz(p, .08, seed + 8) + .3 * rib) * (p[2] < 125))
-        return mix(c, '2b2f2c', .35 * ease(300, 400, p[2]))
+        c = mix(c, PRIMER, .3 * ease(.42, .7, nz(p, .03, seed + 4)) * ease(125, 140, p[2]))
+        c = mix(c, '7a7d76', .4 * ease(.3, .65, nz(p, .08, seed + 8) + .3 * rib) * (p[2] < 125))
+        return dye(mix(c, '2b2f2c', .35 * ease(300, 400, p[2])), 1 - .35 * near_fixture(p))
     return f
 
 
@@ -82,7 +94,8 @@ def concrete(seed):
         c = dye(rgb(CONC), 1 + .08 * nz(p, .02, seed) + .05 * nz(p, .15, seed + 1))
         c = dye(c, 1 - .05 * (int(p[2] // 23) % 2))
         c = mix(c, '5e6650', .45 * ease(24, 2, p[2]) * (.6 + .5 * nz(p, .04, seed + 3)))
-        return mix(c, GRIME, .3 * ease(.3, .7, nz(p, .05, seed + 5)))
+        c = mix(c, '57554e', .55 * (abs(p[0]) < W - 8 and abs(p[1]) < D - 8))
+        return dye(mix(c, GRIME, .3 * ease(.3, .7, nz(p, .05, seed + 5))), 1 - .35 * near_fixture(p))
     return f
 
 
@@ -475,7 +488,7 @@ POSTS = [((-175., -165.), (30., 50.)), ((-80., -60.), (30., 50.)), ((-80., -60.)
 
 def partition():
     """L partition, 14 thick: painted block base to 110, steel posts, corrugated sheet both faces to 268, capping."""
-    st = steel(121, FRAME); blk = lambda p: mix(dye(rgb('6e7468'), 1 + .06 * nz(Vector(p), .05, 3)), GRIME, .4 * ease(30, 0, p[2]))
+    st = steel(121, FRAME); blk = lambda p: dye(mix(dye(rgb('858980'), 1 + .06 * nz(Vector(p), .05, 3)), GRIME, .4 * ease(30, 0, p[2])), 1 - .35 * near_fixture(p))
     for k, (a, b) in enumerate(PARTITION):
         a, b = Vector((*a, 0)), Vector((*b, 0)); L = b - a; along = L.normalized(); n = Z.cross(along)
         side = Vector((abs(n.x), abs(n.y), 0))
@@ -518,7 +531,7 @@ for c in COWLS: cowl(*c)
 rubbing_rails(); partition(); conduit()
 pts = [p for pl in planes for p in pl[0]]
 LO = [round(min(p[i] for p in pts), 2) for i in range(3)]; HI = [round(max(p[i] for p in pts), 2) for i in range(3)]
-mesh = ship(NAME, reach=70., depth=.5)
+mesh = ship(NAME, reach=70., depth=.55)
 
 # ------------------------------------------------------------------------------------------------ collision boxes
 def wall_boxes():

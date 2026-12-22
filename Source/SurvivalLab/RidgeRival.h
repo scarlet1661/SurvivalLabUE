@@ -90,6 +90,7 @@ public:
     bool bWatching=false;
     void Watch();
     void SettleForPacking(){bEaseOff=true;}
+    void Face(ARidgeCharacter& Ch,const FVector& Direction,float Dt);
     // Set by the match each tick: reloading, treating, throwing, searching,
     // rushing or an injury that keeps this runner from using the rifle.
     bool bHandsBusy=false;
@@ -146,7 +147,6 @@ private:
     void AdvancePoint(float Now);
     bool ProcessStop(ARidgeCharacter& Ch,float Dt,float Now,double Distance);
     void Scan(const ARidgeCharacter& Ch,float Now);
-    void Face(ARidgeCharacter& Ch,const FVector& Direction,float Dt);
     void TrySignal(ARidgeCharacter& Ch,float Now);
     void Sights(ARidgeCharacter& Ch,float Now,bool bFree);
     void UseKit(ARidgeCharacter& Ch,float Now);

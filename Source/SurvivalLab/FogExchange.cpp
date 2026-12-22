@@ -237,6 +237,13 @@ void AFogRun::Abort(FFogRunner& Who)
     if(Who.Activity==EFogActivity::Toss)StopToss(Who);
     if(Who.Activity==EFogActivity::Mend&&Who.Body.IsValid())Who.Body->Pose.Aid.bActive=false;
     if(Who.Activity==EFogActivity::Transcribe&&Who.Body.IsValid())Who.Body->Pose.DeskReach=0;
+    if(Who.Activity==EFogActivity::PickShelf&&Who.Body.IsValid())
+    {
+        Who.Body->Pose.DeskReach=0;
+        Who.Body->Pose.bShelfReach=false;
+        Who.Body->SetPosture(ERidgeStance::Standing,false);
+        Who.NextPlan=0;
+    }
     if(Who.Activity==EFogActivity::SwitchPrimary&&Who.Body.IsValid())Who.Body->Pose.DrawPhase=-1.f;
     if(Who.Activity==EFogActivity::PackRounds||Who.Activity==EFogActivity::Charge)
     {
@@ -390,12 +397,28 @@ void AFogRun::Use(int32 Id)
     auto& Who=R().Runners[Id];
     auto* Ch=Who.Body.Get();
     if(!Who.IsActive()||!Ch||Ch->Transit.IsBusy())return;
-    if(Id==0&&Who.Activity==EFogActivity::Search)return;
+    if((Id==0&&Who.Activity==EFogActivity::Search)||Who.Activity==EFogActivity::PickShelf)return;
     if(Who.Activity!=EFogActivity::None){Abort(Who);Notify(Id,TEXT("操作已取消。"));return;}
     const int32 Index=Near(Who);
     auto& S=R();
     if(Id==0&&Index<0&&Transcribe())return;
     if(Index<0){Notify(Id,TEXT("靠近物资箱或终端再按 F。"));return;}
+    if(Id>0)
+    {
+        // A loose item has no lid timer. Leave it available to other runners
+        // until the pickup hand actually reaches the shelf.
+        if(const auto* Bin=S.Cache(Index);Bin&&Bin->RoomSlot>=0)
+        {
+            auto* Driver=Who.Pilot.Get();
+            if(!Driver||Who.Target!=Index||!Who.bHasPack||Who.Visited.Contains(Index)||
+                !Ch->GetCharacterMovement()->IsMovingOnGround())return;
+            Driver->StopRace();
+            Driver->bHandsBusy=true;
+            Who.Activity=EFogActivity::PickShelf;Who.ActivityNode=Index;
+            Who.ActivityTime=Who.ActivityLeft=1.06f;
+            return;
+        }
+    }
     Ch->MulticastCollect();
     if(auto* C=S.Cache(Index))
     {

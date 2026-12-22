@@ -4,6 +4,7 @@
 #include "FogService.h"
 #include "FogStockModels.h"
 #include "RidgeCharacter.h"
+#include "RidgeRival.h"
 #include "RidgeSession.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -95,7 +96,8 @@ namespace FogRoom
         if(FVector::Dist2D(Feet,Cache.Position)>123.||FMath::Abs(Feet.Z-Cache.Position.Z)>156.)return false;
         // A rival's route can brush past a seat before reaching its stop.
         // Wait for the slowdown rather than looting it in mid-stride.
-        if(Who.Id>0&&Who.Body->GetVelocity().SizeSquared2D()>FMath::Square(70.))return false;
+        if(Who.Id>0&&(Who.Body->GetVelocity().SizeSquared2D()>FMath::Square(45.)||
+            FVector::Dist2D(Feet,Cache.Position)>FVector::Dist2D(Slot.Stand,Slot.At)+9.))return false;
         const auto LocalFeet=Frame.InverseTransformPosition(Feet);
         // The back of the rack and the outside of the workshop are not handles.
         const FVector Front=(Slot.Stand-Slot.At).GetSafeNormal2D();
@@ -117,6 +119,15 @@ namespace FogRoom
         {
             const FName Support=SupportTag(Slot.Fixture);
             if(!Hit.GetActor()||!Hit.GetActor()->ActorHasTag(Support))return false;
+            if(Looking)
+            {
+                // A bright top shelf must not offer the hidden item below.
+                // Allow an exposed edge when a retaining lip hides its centre.
+                if(!Mesh||!Mesh->IsVisible())return false;
+                const FVector TowardEye=Mesh->Bounds.GetBox().GetClosestPointTo(Eye);
+                const FVector Edge=FMath::Lerp(Centre,TowardEye,.80);
+                if(World->LineTraceTestByChannel(Eye,Edge,ECC_Visibility,Query))return false;
+            }
             const double Lift=Slot.Area==EPlace::Lower?FMath::Max(Centre.Z,Cache.Position.Z+9.):Centre.Z;
             const FVector Hand(Feet.X,Feet.Y,FMath::Clamp(Lift,Feet.Z+26.,Feet.Z+135.));
             if(World->LineTraceTestByChannel(Hand,FVector(Centre.X,Centre.Y,Lift),ECC_Visibility,Query))return false;
@@ -209,6 +220,43 @@ void AFogRun::StockRepairRoom()
     }
 }
 
+void AFogRun::ProgressShelf(FFogRunner& Who,float Dt)
+{
+    auto* Ch=Who.Body.Get();
+    auto* AI=Who.Pilot.Get();
+    const int Index=Who.ActivityNode;
+    if(!Ch||!AI||Ch->Transit.IsBusy()){Abort(Who);return;}
+    auto& P=Ch->Pose;
+    Who.ActivityLeft=FMath::Max(0.f,Who.ActivityLeft-Dt);
+    const float T=1.f-Who.ActivityLeft/Who.ActivityTime;
+    P.bShelfReach=true;
+    P.DeskReach=FMath::SmoothStep(.19f,.56f,T)*(1.f-FMath::SmoothStep(.67f,.96f,T));
+    if(Index>=0)
+    {
+        const auto* Point=Node(Index);
+        if(Who.Target!=Index||Near(Who)!=Index||!Point||Point->Inserts.IsEmpty()||
+            !Point->Inserts[0]->IsVisible()){Abort(Who);return;}
+        const FBox Box=Point->Inserts[0]->Bounds.GetBox();
+        const FVector Feet=Ch->FootPoint(),Centre=Box.GetCenter();
+        const bool Low=Centre.Z-Feet.Z<79.;
+        if(Low&&!Ch->SetPosture(ERidgeStance::Low,false)){Abort(Who);return;}
+        AI->Face(*Ch,Centre-Ch->FieldEye(),Dt);
+        const FVector Edge=Box.GetClosestPointTo(FVector(Feet.X,Feet.Y,Box.Max.Z));
+        const FVector Target=FMath::Lerp(Edge,Centre,.24)+FVector(0,0,2.5);
+        P.DeskPalm=Ch->GetActorQuat().UnrotateVector(Target-Feet);
+        P.DeskTurn=FMath::Lerp(-15.f,13.f,P.DeskReach);
+        if(T>=.63f)
+        {
+            // Gather revalidates the actual item, pack capacity and sight line.
+            // A second runner can win the race during the reach.
+            Who.Activity=EFogActivity::None;
+            GatherAtCase(Who,Index);
+            Who.Activity=EFogActivity::PickShelf;Who.ActivityNode=INDEX_NONE;
+        }
+    }
+    if(Who.ActivityLeft<=0.f)Abort(Who);
+}
+
 TArray<FVector> FogRoom::Route(const AFogRun& Run,const FVector& Start,int Id,bool CanClimb)
 {
     if(const auto* Bin=Id>=Fog::FirstDrop?Run.R().Cache(Id):nullptr;Bin&&Bin->RoomSlot>=0)
@@ -219,7 +267,11 @@ TArray<FVector> FogRoom::Route(const AFogRun& Run,const FVector& Start,int Id,bo
         const auto Frame=Places[Run.R().MapId].Frame();
         const auto Front=(Site.Stand-Site.At).GetSafeNormal2D();
         const auto Goal=Frame.TransformPosition(Site.Stand+Front*29.);
-        return Run.Path.To(Start,Goal,false,CanClimb);
+        // Finish perpendicular to the furniture, not at the nearest path-grid
+        // sample. The controller brakes one stop radius before this waypoint.
+        auto Path=Run.Path.To(Start,Goal,false,CanClimb);
+        if(!Path.IsEmpty())Path.Add(Frame.TransformPosition(Site.Stand-Front*20.));
+        return Path;
     }
     return Run.Path.To(Start,Run.Spot(Id),Id<Fog::West||Id>=Fog::FirstDrop,CanClimb);
 }

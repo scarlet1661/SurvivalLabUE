@@ -32,9 +32,9 @@ SMITH_X = 61.
 CAMERA = dict(at=[-170., -32., 54.], look=[1., 0., 0.])
 
 # ------------------------------------------------------------------------------------------------ colours
-GREEN = '56645a'; GREEN_D = '3e4a42'; YELLOW = 'b39a3f'; CANVAS = '5a5036'; CANVAS_IN = '6e6446'
-LEATHER = '5b3d28'; PAPER = 'c2b183'; IRON = '1e211f'; BRASS = '9c8346'; ZINC = 'a3a59b'; OXIDE = '2d302d'
-ENAMEL_IN = 'a9b0a1'; ENAMEL_OUT = '5d6b60'; RIM = '262b28'; WOOD = '6a4a2f'; BENCH_MAT = '282e29'
+GREEN = '56645a'; GREEN_D = '3e4a42'; YELLOW = 'a08d4e'; CANVAS = '5a5036'; CANVAS_IN = '6e6446'
+LEATHER = '5b3d28'; PAPER = 'ada284'; IRON = '1e211f'; BRASS = '9c8346'; ZINC = 'a3a59b'; OXIDE = '2d302d'
+ENAMEL_IN = '969b90'; ENAMEL_OUT = '5d6b60'; RIM = '262b28'; WOOD = '6a4a2f'; BENCH_MAT = '282e29'
 
 
 def worn_paint(base, seed, k=.45):
@@ -253,13 +253,13 @@ with Part('旧票据 receipts', 'right', note='两张没有字的旧票据，发
 
 # ---- spanners, loose on the top
 with Part('两用扳手 combination spanner', 'right', rest=('bench', '旧票据 receipts'), note='两用扳手，梅花端压在票据上，开口端落在台面'):
-    st = len(planes); sp = metal(71, '737871', .45)
+    st = len(planes); sp = metal(71, '8a8e87', .35)
     annulus((0, 0), .95, 1.75, 0., 360., 0., .62, sp, n=16)
     case((7.5, 0, .31), (12.6, 1.25, .5), sp, b=.15, wear=.6, cell=6.)
     annulus((15.3, 0), .72, 1.85, 15. + 32., 15. + 328., 0., .6, sp, n=14)
     place(st, 62., (-16.3, 52.3, .0557), tilt=math.degrees(math.asin(.05 / 15.4)))
 with Part('活动扳手 adjustable spanner', 'right', note='活动扳手，哑黄浸塑手柄，平躺在台面'):
-    st = len(planes); sp = metal(72, '6d716b', .45)
+    st = len(planes); sp = metal(72, '858982', .35)
     annulus((0, 0), 1.05, 2.3, 195. + 40., 195. + 320., 0., 1.25, sp, n=16)
     case((-1.1, -1.15, .55), (1.2, 1., 1.1), sp, b=.2, wear=.6, cell=4., yaw=45.)              # moving jaw
     quad([(1.5, -.6, 1.26), (2.5, -.6, 1.26), (2.5, .6, 1.26), (1.5, .6, 1.26)], '1c1e1c', 'Enamel', Z)
@@ -305,7 +305,7 @@ for i, a in enumerate(parts):
 pts = [v for pl in planes for v in pl[0]]
 LO = [round(min(p[i] for p in pts), 2) for i in range(3)]; HI = [round(max(p[i] for p in pts), 2) for i in range(3)]
 hands = sum(1 for p in pts if abs(p.y) < HANDS); back = sum(1 for p in pts if p.x > max(z['x'][1] for z in ZONES.values()))
-mesh = ship(NAME, reach=6., depth=.55)
+mesh = ship(NAME, reach=6., depth=.6)
 for d in parts: d.pop('start'); d.pop('end')
 boxes = [dict(name=d['name'], center=[round((d['bounds'][0][i] + d['bounds'][1][i]) / 2, 2) for i in range(3)],
               half=[round((d['bounds'][1][i] - d['bounds'][0][i]) / 2, 2) for i in range(3)]) for d in parts if 'bench' in d['rest']]

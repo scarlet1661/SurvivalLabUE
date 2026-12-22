@@ -19,6 +19,17 @@
 namespace
 {
     float Ease(float A){A=FMath::Clamp(A,0.f,1.f);return A*A*(3-2*A);}
+    // In a low inspection the magazine cannot hang vertically between
+    // the cheek and the floor. Cant the entire held frame, including both
+    // grips, and roll it upright again before a sight or hand-off takes over.
+    float LowInspection(const FRidgePose& P)
+    {
+        if(!P.bSightFrame||P.Prone<=0.f)return 0.f;
+        const float Blocked=FMath::SmoothStep(.04f,.46f,P.Crowded);
+        const float Down=FMath::SmoothStep(0.f,10.f,-P.WorkPitch)*(1.f-Ease(P.Focus));
+        const float Busy=Ease(P.ReloadWeight()+P.DrawWeight()+P.SwitchHands+P.Interact+P.Single+P.Cast+P.Aid.Blend);
+        return Ease(P.Prone)*FMath::Max(Down,Blocked)*(1.f-Busy);
+    }
     // One look has two parts. The eyes acquire the point first, then
     // recenter as the neck catches up. Positive Glance moves to his left.
     float RestLook(float Time,bool Eyes)
@@ -362,7 +373,12 @@ namespace
             Hip.Z-=P.FatigueLean*(1.4+2.5*FMath::Max(0.f,Push));
             // Give the forearms space by straightening the crouched trunk.
             // The hips stay low and the planted feet keep their targets.
-            const float CrouchBend=Crouch*(1.f-.65f*P.Crowded);
+            // Reach down from the hips while keeping the feet planted.
+            // The seated shelf and floor require different amounts of flexion.
+            const float DipToShelf=P.bShelfReach?Crouch*P.DeskReach*(1.f-FMath::SmoothStep(69.f,83.f,float(P.DeskPalm.Z))):0.f;
+            const float Deep=DipToShelf*(1.f-FMath::SmoothStep(12.f,51.f,float(P.DeskPalm.Z)));
+            Hip+=FVector(3.5f*DipToShelf,0.,-4.f*DipToShelf-8.5f*Deep);
+            const float CrouchBend=FMath::Lerp(Crouch*(1.f-.65f*P.Crowded),1.52f,DipToShelf)+.6f*Deep;
             const float FaceWall=P.CoverYaw*P.Crowded*(1.f-Low);
             const FQuat Pelvic=Turn(8*P.Seat-13*CrouchBend-75*Low-33*ShoulderLead-4*P.Slide-.43f*BendUp-Tilt*.18f-Moving*2.1f*(1.f-P.Carry)*Driving,Twist+Up*Wall.Twist+Shift*1.42f,Roll-Shift*.72f+Settle*5+P.Turn*2);
             // Lower the hips if a rigid two-segment leg would otherwise shorten its step.
@@ -880,6 +896,13 @@ namespace
                                 FVector(19.+8.*Low+7.8*PushOut-14.*PullIn+31.*Room,16.*SideGrip+10.*P.Lean+(21.+RibRoom)*Around,
                                     World[Chest].GetLocation().Z+9.+Breath*.4-10.*Handoff));
                             Pivot=FMath::Lerp(Pivot,Tuck,P.Crowded);
+                        }
+                        const float Inspect=LowInspection(P);
+                        if(Inspect>0.f)
+                        {
+                            const auto FoldAt=Eye+P.TreadTilt.RotateVector(
+                                FVector(11.-7.*P.Crowded,(24.-6.*P.Crowded)*P.GripSide(),-18.5));
+                            Pivot=FMath::Lerp(Pivot,FoldAt-Axis.RotateVector(P.HandOffset()),Inspect);
                         }
                     }
                     // Carry the stock beside the moving shoulder instead of
@@ -1625,8 +1648,17 @@ void ARidgeCharacter::UpdatePose(float Dt)
         const float SideGap=10.f*(1.f-Aim)*P.GripSide();
         const FVector Start=From+Look.RotateVector(FVector(0,SideGap,FMath::Lerp(-11.f,-6.85f,Aim)));
         const FVector End=From+Look.RotateVector(FVector(Span+LeadIn,SideGap,FMath::Lerp(-16.f,-6.85f,Aim)));
-        if(GetWorld()->SweepSingleByChannel(ContactHit,Start,End,FQuat::Identity,ECC_Visibility,
-            FCollisionShape::MakeSphere(4.f),Query)&&ContactHit.ImpactNormal.Z<.7f)
+        const bool Blocked=GetWorld()->SweepSingleByChannel(ContactHit,Start,End,FQuat::Identity,ECC_Visibility,
+            FCollisionShape::MakeSphere(4.f),Query);
+        // A steep glance can hit the top of a seat without ever touching
+        // the vertical face. Fold in parallel to the chest, not to the floor.
+        if(Blocked&&ContactHit.ImpactNormal.Z>=.7f&&ContactHit.ImpactPoint.Z>Feet.Z+15.&&
+            P.Prone<.1f&&Look.Pitch<-18.f)
+        {
+            Retreat=1.f-FMath::SmoothStep(Span-7.f,Span+LeadIn,float(ContactHit.Distance));
+            P.CoverYaw=0.f;
+        }
+        else if(Blocked&&ContactHit.ImpactNormal.Z<.7f)
         {
             const float Tight=FMath::Clamp((Span+LeadIn-float(ContactHit.Distance))/(Span-21.f),0.f,1.f);
             Retreat=Tight*FMath::Sqrt(3.f-2.f*Tight);
@@ -1709,6 +1741,13 @@ void ARidgeCharacter::UpdatePose(float Dt)
         P.LinkRotation.Pitch=FMath::Lerp(P.LinkRotation.Pitch,Port,P.Crowded);
         P.LinkRotation.Yaw=FMath::Lerp(P.LinkRotation.Yaw,WeaponYaw+P.CoverYaw-80.*P.GripSide(),P.Crowded);
         P.LinkRotation.Roll-=74.*Across*P.Crowded*(1.f-FMath::SmoothStep(.28f,.88f,P.GripSide()));
+    }
+    const double InspectRoll=LowInspection(P);
+    if(InspectRoll>0.)
+    {
+        const double FloorPitch=P.TreadTilt.RotateVector(FRotator(0,P.LinkRotation.Yaw,0).Vector()).Rotation().Pitch;
+        P.LinkRotation.Pitch=FMath::Lerp(P.LinkRotation.Pitch,FMath::Max(P.LinkRotation.Pitch,FloorPitch-7.),InspectRoll);
+        P.LinkRotation.Roll=FMath::Lerp(P.LinkRotation.Roll,-77.*P.GripSide(),InspectRoll);
     }
     if(P.KneeCarry>.001f)
     {

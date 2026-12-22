@@ -19,17 +19,20 @@ sys.path.insert(0, str(ROOT / 'Tools/Cabin'))
 from kit import *
 import kit
 
-RUB = '262b2a'; DARK = '15191a'; BRIGHT = ('8e918a', '9a9c94', '7f827b')
+RUB = '262b2a'; DARK = '15191a'; BRIGHT = ('5e615b', '666862', '595c56')
 
 
-def coat(base, seed, rust=.2, grime=.45, fade=.09):
-    """Industrial enamel indoors: slow fade, handling marks, floor grime to shin height, rust only in a few seams."""
+def coat(base, seed, rust=.2, grime=.45, fade=.09, hands=(70., 100.)):
+    """Industrial enamel indoors: slow fade, floor grime to shin height, rust only in a few seams, chipped to primer and
+    bare steel where hands (between `hands` cm) and boots meet it."""
     b = rgb(base)
     def f(p):
         c = dye(b, 1 + fade * nz(p, .016, seed) + .6 * fade * nz(p, .09, seed + 4))
         c = mix(c, GRIME, grime * ease(16, 1, p[2]) * (.75 + .45 * nz(p, .06, seed + 9)))
         c = mix(c, RUST, rust * ease(.3, .66, nz(p, .055, seed + 17, .02)))
-        return mix(c, '8a8c84', .16 * ease(.35, .7, nz(p, .2, seed + 23)))
+        touch = max(ease(hands[0] - 12, hands[0], p[2]) * ease(hands[1] + 12, hands[1], p[2]), .6 * ease(12, 2, p[2]))
+        chip = ease(.5, .68, nz(p, .21, seed + 23)) * (.25 + .75 * touch)
+        return mix(mix(c, PRIMER, .5 * chip), '8a8c84', .45 * chip * ease(.6, .75, nz(p, .5, seed + 29)))
     return f
 
 
@@ -79,7 +82,7 @@ def finish(name, footprint, faces, station, budget_note=''):
     pts = [p for pl in planes for p in pl[0]]
     lo = [min(p[i] for p in pts) for i in range(3)]; hi = [max(p[i] for p in pts) for i in range(3)]
     s0, a0 = START[name]
-    out = ship(name, reach=30., depth=.55)
+    out = ship(name, reach=30., depth=.65)
     return dict(name=name, footprint=footprint, bounds=[[round(i, 2) for i in lo], [round(i, 2) for i in hi]],
                 front=[1, 0, 0], polygons=out['polygons'], triangles=out['triangles'], materials=out['materials'],
                 faces=faces, station=station, collision=kit.solids[s0:], anchors=kit.anchors[a0:])
@@ -94,16 +97,16 @@ def spot(id, kind, at, clear, stand, note, **more):
 # ------------------------------------------------------------------------------------------------ repair bench
 def plate(p):
     """Bare steel top: oil soaked in patches, rubbed bright where work happens, a little rust in the corners."""
-    c = dye(linear('6e716b'), 1 + .07 * nz(p, .025, 51) + .05 * nz(p, .3, 52))
-    c = mix(c, '34342f', .6 * ease(.18, .55, nz(p, .04, 53)))
-    c = mix(c, '92948d', .4 * ease(.25, .65, nz(p, .11, 54)) * ease(-30, 0, p[0]))
-    return mix(c, RUST, .22 * ease(.42, .72, nz(p, .05, 55)))
+    c = dye(linear('3a3d38'), 1 + .05 * nz(p, .025, 51) + .03 * nz(p, .3, 52))
+    c = mix(c, '2e2f2b', .35 * ease(.18, .55, nz(p, .04, 53)))
+    c = mix(c, '5c5e58', .25 * ease(.25, .65, nz(p, .11, 54)) * ease(-30, 0, p[0]))
+    return mix(c, RUST, .1 * ease(.42, .72, nz(p, .05, 55)))
 
 
 def repair_bench():
     name = 'SM_RepairBench'; begin(name); H = 90.
-    frame = coat('59625d', 1.); drawer = coat('606862', 7., rust=.12); low = coat('5b635e', 12., rust=.25, grime=.6)
-    back = coat('56605b', 21., rust=.15, grime=0.); iron = lambda p: wear_tone(p, rgb('2f3634'), .2)
+    frame = coat('4c5450', 1.); drawer = coat('535a56', 7., rust=.12); low = coat('5b635e', 12., rust=.25, grime=.6)
+    back = coat('6b706b', 21., rust=.15, grime=0.); iron = lambda p: wear_tone(p, rgb('2f3634'), .2)
     case((0, 0, H - 2), (76, 180, 4), plate, b=.7, wear=1., cell=13, seg=12, seed=2)                 # 4 cm folded top
     for s in (-1, 1):
         case((s * 34.5, 0, 83), (3, 174, 6), frame, b=.4, wear=.8, cell=16, seg=14, seed=s)          # aprons
@@ -179,16 +182,16 @@ def boards(seed):
     """Weathered slats: grain along Y, rain-darkened patches, the seat front rubbed pale, end grain wicking water."""
     def f(p):
         g = noise.noise(Vector((p[0] * 1.1 + seed, p[1] * .004 + seed, p[2] * 1.1)))
-        c = dye(rgb('665f53'), 1 + .08 * g + .05 * nz(p, .05, seed))
-        c = mix(c, '3f3b35', .3 * ease(.25, .65, nz(p, .025, seed + 2)))
-        c = mix(c, '857d6f', .4 * ease(15, 23, p[0]) * ease(40, 45, p[2]))
+        c = dye(rgb('8a8579'), 1 + .06 * g + .04 * nz(p, .05, seed))
+        c = mix(c, '5c5850', .22 * ease(.25, .65, nz(p, .025, seed + 2)))
+        c = mix(c, '9e998c', .4 * ease(15, 23, p[0]) * ease(40, 45, p[2]))
         return mix(c, '35322d', .4 * ease(80, 92, abs(p[1])))
     return f
 
 
 def waiting_bench():
     name = 'SM_WaitingBench'; begin(name)
-    iron = coat('3d4542', 31., rust=.22, grime=.5); polished = lambda p: wear_tone(p, iron(p), .7)
+    iron = coat('343a38', 31., rust=.22, grime=.5, hands=(38., 62.)); polished = lambda p: wear_tone(p, iron(p), .7)
     d = Vector((-9, 0, 44)).normalized(); n = Vector((d.z, 0, -d.x))       # back post axis, and its face to the front
     FR = (-88., 0., 88.); SL = (-30., 30.)
     for y in FR:
@@ -230,7 +233,7 @@ def waiting_bench():
 # ------------------------------------------------------------------------------------------------ equipment rack
 def gear_rack():
     name = 'SM_GearRack'; begin(name)
-    paint = coat('4f5751', 41., rust=.2, grime=.45); cap = coat('545c56', 47., rust=.1, grime=0.)
+    paint = coat('646a65', 41., rust=.2, grime=.45); cap = coat('686e69', 47., rust=.1, grime=0.)
     for sx in (-1, 1):
         for sy in (-1, 1):
             x, y = sx * 24, sy * 60

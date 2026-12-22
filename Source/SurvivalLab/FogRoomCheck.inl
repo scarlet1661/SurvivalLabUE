@@ -2,7 +2,7 @@
 // The shop has no author-placed loot boxes. Check both directions of transfer.
 if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
 {
-    if(Elapsed<.23f)return;
+    if(Elapsed<.23f&&!(V->Phase==783&&Stage==201))return;
     const auto Frame=FogRoom::MapFrame(S.MapId);
     auto At=[&](FVector X){return Frame.TransformPosition(X);};
     auto Place=[&](FVector Feet,FVector Aim)
@@ -52,8 +52,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
             {
                 Other.Pilot->StopRace();Other.Pilot->SetActorTickEnabled(false);Other.NextPlan=1.e5f;
             }
-            // Only the goal and starting point are supplied. The live pilot,
-            // capsule, route planner, reach check and inventory remain active.
+            // The live pilot, capsule, route planner, reach check and inventory remain active.
             const FVector Start=At(S.MapId?FVector(528,135,0):FVector(-205,-442,0));
             const auto Route=FogRoom::Route(*Run,Start,AimId,false);
             if(!Test(!Route.IsEmpty(),TEXT("seat has a walkable route from outdoors")))return;
@@ -65,15 +64,45 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
             Driver->SetControlRotation((Route[0]-Start).Rotation());
             Peer.Target=AimId;Peer.Visited.Remove(AimId);
             Peer.NextPlan=S.Elapsed+12.f;Peer.GoalStart=Peer.LastMoved=S.Elapsed;
+            // Keep the independent dispatch bid outside the 11s measured walk.
+            // A longer prior inspection can otherwise trigger a courier reassignment.
+            S.Line.NextBid=FMath::Max(S.Line.NextBid,Peer.NextPlan);
             V->Expected=Site->Shelf(false).Tiles[0].Kind;
             V->SampleCount=Peer.Layout.Num();
             if(!Test(Run->Near(Peer)!=AimId,TEXT("rival cannot take from outside the workshop")))return;
             Place(At({-225,6,0}),At({120,-212,70}));
             Driver->SetRoute(Route,false,S.Seed+2);
             Driver->SetInteractionStops({Route.Num()-1});
+            KitMin=1.e4f;KitPeak=0.f;
             Advance(201);return;
         }
-        if(Elapsed<11.f&&!Peer.Visited.Contains(AimId))return;
+        if(Elapsed<11.f&&!Peer.Visited.Contains(AimId))
+        {
+            if(Peer.Activity==EFogActivity::PickShelf&&Peer.Body->Pose.DeskReach>.7f)
+            {
+                const auto* Shelf=Run->Node(AimId);
+                if(!Visible(Shelf)||Peer.Layout.Num()!=V->SampleCount)
+                {Test(false,TEXT("no early grant while the rival is reaching"));return;}
+                const auto ParcelBounds=Shelf->Inserts[0]->Bounds.GetBox();
+                for(const TCHAR* Bone:{TEXT("Middle_02_L"),TEXT("Middle_02_R"),TEXT("Hand_L"),TEXT("Hand_R")})
+                {
+                    const auto Hand=PeerBody->GetMesh()->GetSocketLocation(Bone);
+                    KitMin=FMath::Min(KitMin,float(FVector::Dist(Hand,ParcelBounds.GetClosestPointTo(Hand))));
+                }
+                if(KitPeak<.995f&&Peer.Body->Pose.DeskReach>=.995f)
+                {
+                    const FVector BoxCentre=ParcelBounds.GetCenter(),FeetAt=PeerBody->FootPoint();
+                    const auto* ParcelRig=PeerBody->GetMesh();
+                    UE_LOG(LogTemp,Display,TEXT("ROOM_REACH target=%s L=%s R=%s shoulder=%s aim=%s"),
+                        *(BoxCentre-FeetAt).ToString(),*(ParcelRig->GetSocketLocation(TEXT("Hand_L"))-FeetAt).ToString(),
+                        *(ParcelRig->GetSocketLocation(TEXT("Hand_R"))-FeetAt).ToString(),
+                        *(ParcelRig->GetSocketLocation(TEXT("Arm_L"))-FeetAt).ToString(),*PeerBody->Pose.DeskPalm.ToString());
+                    MessageEnd=0;TakeFrame(TEXT("room-reach"));
+                }
+                KitPeak=FMath::Max(KitPeak,Peer.Body->Pose.DeskReach);
+            }
+            return;
+        }
         const auto Feet=Frame.InverseTransformPosition(PeerBody->FootPoint());
         const double Reach=FVector::Dist2D(PeerBody->FootPoint(),Site->Position);
         if(!Test(Feet.Y>-298.&&Feet.Y<-90.&&Feet.X>0.&&Feet.X<315.&&Reach<124.&&
@@ -82,9 +111,20 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
             Site->Shelf(false).Tiles.IsEmpty()&&!Visible(Run->Node(AimId))&&Visible(Run->Node(First+5)),
             FString::Printf(TEXT("rival walks inside and loots only one item feet=%s reach=%.1f near=%d visited=%d bag=%d expected=%d route=%d"),
             *Feet.ToString(),Reach,Run->Near(Peer),int(Peer.Visited.Contains(AimId)),Peer.Layout.Num(),V->SampleCount+1,Driver->GetRouteIndex())))return;
-        MessageEnd=0;TakeFrame(TEXT("room-rival"));V->Phase=784;Advance(202);return;
+        MessageEnd=0;TakeFrame(TEXT("room-rival"));
+        if(!Test(KitMin<6.f&&KitPeak>.99f&&PeerBody->Stance==ERidgeStance::Low,
+            FString::Printf(TEXT("hand reaches seat parcel before collection gap=%.2fcm extension=%.3f"),KitMin,KitPeak)))return;
+        V->Phase=784;Advance(202);return;
     }
-    if(V->Phase==784){EndBench();return;}
+    if(V->Phase==784)
+    {
+        if(Elapsed<.58f)return;
+        const auto& Peer=S.Runners[2];
+        if(!Test(Peer.Activity!=EFogActivity::PickShelf&&Peer.Body->Pose.DeskReach<.01f&&
+            !Peer.Body->Pose.bShelfReach&&Peer.Layout.Num()==V->SampleCount+1,
+            TEXT("rival releases the item pose and receives no second grant")))return;
+        EndBench();return;
+    }
     if(Stage==0)
     {
         if(Elapsed<.75f)return;
@@ -149,6 +189,16 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
     if(Stage==5)
     {
         if(!Test(Run->Near(W)!=First,TEXT("cannot reach the worktop through the outside wall")))return;
+        const auto* LowerSite=S.Cache(First+1);
+        Place(At(FogRoom::ReachAt(LowerSite->RoomSlot)),Run->Node(First+1)->Inserts[0]->Bounds.Origin);
+        Advance();return;
+    }
+    if(Stage==6)
+    {
+        const FVector Surface=Run->Node(First+1)->Inserts[0]->Bounds.Origin;
+        if(!Test(GetWorld()->LineTraceTestByChannel(Ch->FieldEye(),Surface,ECC_Visibility,
+            FCollisionQueryParams(SCENE_QUERY_STAT(RepairOccluded),false,Ch))&&Run->Near(W)!=First+1,
+            TEXT("looking down at the worktop cannot select stock hidden on the lower shelf")))return;
         Advance(10);return;
     }
     const int I=Stage/10-1,Step=Stage%10;
@@ -170,10 +220,16 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
     if(Step==0)
     {
         if(!Test(Visible(Stand),TEXT("stock visible at its actual location")))return;
-        Place(At(FogRoom::ReachAt(Bin->RoomSlot)),Stand->Inserts[0]->Bounds.Origin);Advance();return;
+        const FVector Face=At(FogRoom::ReachAt(Bin->RoomSlot));
+        const FVector Direction=(Face-Bin->Position).GetSafeNormal2D();
+        const double Height=Bin->Position.Z-Face.Z;
+        const auto Level=Height<32.?ERidgeStance::Prone:Height<89.?ERidgeStance::Low:ERidgeStance::Standing;
+        if(!Test(Ch->SetPosture(Level,false),TEXT("clearance for actual inspection stance")))return;
+        Place(Face+Direction*(Level==ERidgeStance::Prone?44.:24.),Stand->Inserts[0]->Bounds.Origin);Advance();return;
     }
     if(Step==1)
     {
+        if(Elapsed<.67f)return;
         SetControlRotation((Stand->Inserts[0]->Bounds.Origin-Ch->FieldEye()).Rotation());Advance();return;
     }
     if(Step==2)
@@ -182,6 +238,19 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
             FString::Printf(TEXT("aim at one exposed item slot=%d id=%d near=%d feet=%s at=%s view=%s"),
             Bin->RoomSlot,Id,Run->Near(W),*Ch->FootPoint().ToString(),*Stand->Inserts[0]->Bounds.Origin.ToString(),
             *Ch->AimHeading().ToString())))return;
+        if(!Test(Ch->LinkProp&&Ch->LinkProp->IsVisible()&&Ch->LinkProp->GetStaticMesh()&&Ch->MagazineProp,
+            TEXT("inspection retains a visible primary and magazine component")))return;
+        const auto WeaponAt=Ch->LinkProp->GetComponentTransform();
+        const auto RifleBox=Ch->LinkProp->GetStaticMesh()->GetBoundingBox();
+        const auto LocalEye=WeaponAt.InverseTransformPosition(Ch->LastCam);
+        const auto LocalRef=WeaponAt.InverseTransformPosition(Stand->Inserts[0]->Bounds.Origin);
+        const bool Covered=FMath::LineBoxIntersection(RifleBox,LocalEye,LocalRef,LocalRef-LocalEye);
+        const double Clearance=FMath::Min(Ch->LinkProp->Bounds.GetBox().Min.Z,Ch->MagazineProp->Bounds.GetBox().Min.Z)-Ch->FootPoint().Z;
+        const bool Obstructed=GetWorld()->SweepTestByChannel(WeaponAt.GetLocation(),Ch->SignalPoint(),FQuat::Identity,
+            ECC_Visibility,FCollisionShape::MakeSphere(2.f),FCollisionQueryParams(SCENE_QUERY_STAT(RepairCarry),false,Ch));
+        if(!Test(!Covered&&!Obstructed&&Clearance>0.,
+            FString::Printf(TEXT("ROOM_VIEW %d rifle clears pickup, furniture and floor close=%.3f Z=%.1f covered=%d hit=%d"),
+                I,P.Crowded,Clearance,int(Covered),int(Obstructed))))return;
         MessageEnd=0;TakeFrame(FString::Printf(TEXT("room-view-%d"),I));Advance();return;
     }
     if(Step==3)

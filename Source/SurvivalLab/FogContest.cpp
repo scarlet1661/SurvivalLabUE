@@ -207,6 +207,7 @@ void AFogRun::TickPilot(FFogRunner& Who)
             FVector::DistSquared2D(Here,C->Position)<=181*181&&C->ClaimedBy<0&&Near(Who)==C->Serial)
         {
             Use(Who.Id);
+            if(Who.Activity==EFogActivity::PickShelf)return;
         }
     }
     if(S.Elapsed<Who.NextPlan)return;
@@ -498,7 +499,8 @@ void AFogRun::Tag(int32 Victim,int32 From,EFogZone Zone,int32 Family,int32 Ratin
         Local->ViewPage(EFogPage::Field);
         if(Local->bWasActive&&Target.Link>0.f)Local->SetCapture(true);
     }
-    if(Target.Activity==EFogActivity::PackRounds||Target.Activity==EFogActivity::Mend||Target.Activity==EFogActivity::Search||Target.Activity==EFogActivity::Transcribe)Abort(Target);
+    if(Target.Activity==EFogActivity::PackRounds||Target.Activity==EFogActivity::Mend||Target.Activity==EFogActivity::Search||Target.Activity==EFogActivity::Transcribe||
+        Target.Activity==EFogActivity::PickShelf)Abort(Target);
     if(From==0)
     {
         ++S.Hits;

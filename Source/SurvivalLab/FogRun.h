@@ -64,6 +64,7 @@ public:
     void HearStation();
     void NoteSearch();
     void ProgressSearch(FFogRunner& W,float Dt);
+    void ProgressShelf(FFogRunner& W,float Dt);
     void GatherAtCase(FFogRunner& Who,int32 Index);
     void LeaveSearch(int32 Serial);
     void PlayStation(FName Id,float Gain,bool Voice=true);

@@ -190,6 +190,7 @@ struct FRidgePose
     // Local, unreplicated hand target for a single-player station. No camera or root motion.
     FVector DeskPalm=FVector::ZeroVector;
     float DeskReach=0,DeskTurn=0,TowGrip=0;
+    bool bShelfReach=false;
     float Focus=0,SwitchHands=0;
     float IndexFlex=0; // Visible finger travel only. Never delays or authorizes a shot.
     float Single=0,Crowded=0,Cast=0,Turn=0,EyeLevel=159;
