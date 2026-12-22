@@ -19,6 +19,33 @@
 namespace
 {
     float Ease(float A){A=FMath::Clamp(A,0.f,1.f);return A*A*(3-2*A);}
+    // One look has two parts. The eyes acquire the point first, then
+    // recenter as the neck catches up. Positive Glance moves to his left.
+    float RestLook(float Time,bool Eyes)
+    {
+        const float At=FMath::Fmod(Time,19.35f);
+        const auto Look=[=](float Start,float Degrees,float Hold)
+        {
+            const float T=At-Start;
+            const float Head=Ease(T/.72f)-Ease((T-Hold)/.93f);
+            if(!Eyes)return Degrees*Head;
+            const float Target=Ease((T+.26f)/.105f)-Ease((T-Hold+.12f)/.23f);
+            return -.045f*Degrees*(Target-.77f*Head);
+        };
+        return Look(2.55f,9.4f,1.18f)+Look(8.54f,-12.4f,1.51f)+Look(15.24f,6.2f,.96f);
+    }
+
+    // A gloved thumb rests near the belt for a moment on a transfer of
+    // weight. No gesture may compete for a busy hand or a worn prop.
+    float RestHand(const FRidgePose& P,bool Left)
+    {
+        if(!P.bField||P.bRig||P.bPack||P.bAtCounter||P.Pistol||P.Recline>=0.f)return 0.f;
+        const float Free=Ease(1.f-1.8f*(P.Occupied()+P.Handling()+P.Carry+P.Blade));
+        if(Free<=0.f)return 0.f;
+        const float T=FMath::Fmod(P.IdleTime,38.7f);
+        const float At=T-(Left?14.58f:3.34f);
+        return Free*(Ease(At/(Left?1.24f:.94f))-Ease((At-(Left?2.98f:1.87f))/1.12f));
+    }
     float Change(float A,float B,float Dt,float Duration){return FMath::FInterpConstantTo(A,B,Dt,1.f/FMath::Max(.01f,Duration));}
     float Bell(float A){return FMath::Square(FMath::Sin(PI*FMath::Clamp(A,0.f,1.f)));}
     FQuat Turn(float Pitch,float Yaw=0,float Roll=0){return FRotator(Pitch,Yaw,Roll).Quaternion();}
@@ -318,12 +345,7 @@ namespace
             }
             const float Shift=2.1f*Stood*Rested+Relax*(1.66f*FMath::Sin(.81f*P.IdleTime)+.71f*FMath::Sin(.37f*P.IdleTime-1.56f));
             const float Drift=Relax*FMath::Sin(1.16f*P.IdleTime-.67f);
-            const float At=FMath::Fmod(P.IdleTime,19.35f);
-            const auto Watch=[At](float T)
-            {
-                return Ease((At-T)/.72f)-Ease((At-T-1.18f)/.93f);
-            };
-            const float Survey=Relax*(9.4f*Watch(2.55f)-12.4f*Watch(8.54f)+6.2f*Watch(15.24f));
+            const float Survey=Relax*RestLook(P.IdleTime,false);
             Hip+=FVector(-.41f*RestBlend+.38f*Drift-.65f*AtEase,Shift,1.12f*Quiet+.14f*Breath*Relax-.1f*FMath::Abs(Shift));
             Hip=FMath::Lerp(Hip,Wall.Hip,Up);
             Hip=FMath::Lerp(Hip,FVector(-14.,0.,18.6),P.Seat);
@@ -657,7 +679,8 @@ namespace
                 // Let the forearm fall slightly forward, fingers alongside
                 // the front of the thigh, without the raised-weapon flare.
                 Offset+=AtEase*FVector(4.5-.28*Side*Shift,-Side*2.9,1.05);
-                Offset.X+=.71*Shift*Side;
+                const float Trailing=AtEase*FMath::Clamp(P.Pivot,-24.f,24.f);
+                Offset.X+=Side*(.71*Shift-.23*Trailing);
                 const float Ahead=.5f+.5f*Swing;
                 const float Curl=Ahead*Ahead;
                 const FVector Pump(11+Swing*(20+4.8f*Fast)+4.7f*Ahead,Side*(9.f-9.f*Curl+Fast-1.8f*Beat),
@@ -694,6 +717,11 @@ namespace
                 Palm=FMath::Lerp(Palm,Shoulder+FMath::Lerp(FVector(L?9:5,Side*(L?16:18),L?-34:-35),
                     FVector(L?4:8,Side*(L?20:18),L?-32:-30),Fall),Ease(P.Airborne));
                 const float Rigged=Ease(RigHeld[I]);
+                const float Belt=bFieldKit?RestHand(P,L):0.f;
+                // Arc around the thigh on the way up. The elbow stays out
+                // while the palm settles back against the belt line.
+                const auto HipRest=Hip+Pelvic.RotateVector(FVector(12.9,Side*16.7,4.3));
+                Palm=FMath::Lerp(Palm,HipRest,Belt)+FVector(6.,Side*3.6,0.)*(4.f*Belt*(1.f-Belt));
                 // Seat the curled fingers on the exposed webbing above the pouch lids.
                 // The same upper strap runs over all three vest and carrier sizes.
                 Palm=FMath::Lerp(Palm,World[Chest].GetLocation()+Torso.RotateVector(FVector(26.05,Side*11.65,3.0))+
@@ -881,7 +909,8 @@ namespace
                 // arrives. Both corrections vanish exactly at full contact.
                 Palm.Z+=Arc*(LiftToLip+(bFieldKit?10.6f:0.f));
                 Palm.X-=Arc*38.f;
-                auto Wrist=Turn(9+Drift*3+Holding*39+Low*64+Run*(42+21*Beat),Side*(5-Run*(14+Beat*8)),Side*(5+Run*6));
+                auto Wrist=Turn(9+Drift*3+Holding*39+Low*64+Run*(42+21*Beat)-Side*.27f*Trailing,Side*(5-Run*(14+Beat*8)),Side*(5+Run*6));
+                Wrist=FQuat::Slerp(Wrist,Pelvic*Turn(23,-Side*34,Side*17),Belt);
                 Wrist=FQuat::Slerp(Wrist,Turn(.79f*ForwardArm-2.f+Drift,Side*(3.f-14.f*P.Run),Side*(4.f+9.f*P.Run)),ReachArm);
                 // The hand clears the thigh before it turns over.
                 Wrist=FQuat::Slerp(Wrist,Torso*Turn(33,Side*97,Side*212),Ease((Rigged-.3f)/.7f));
@@ -1128,7 +1157,7 @@ namespace
                 // and bring the elbows back in as the running swing takes over.
                 const float SplayBias=.27f+.9f*(1.f-Mount)*(1.f-Present*float(Device))+
                     .85f*FMath::Abs(P.Lean)*float(Device)+.83f*float(!P.bSightFrame&&!Device)*P.Carry;
-                const FVector FinalPole=WorkingPole+Torso.RotateVector(FVector(0,Side,0))*(ArmClearance*SplayBias*(1.f-.87f*Run)*(1.f-.76f*AtEase));
+                const FVector FinalPole=WorkingPole+Torso.RotateVector(FVector(0,Side,0))*(ArmClearance*SplayBias*(1.f-.87f*Run)*(1.f-.76f*AtEase)+.5f*Belt);
                 const auto NaturalPole=Humerus.GetSafeNormal()-Ulna.GetSafeNormal();
                 const float SupportPalm=Ease((P.Prone-.43f)/.43f)*(1.f-Present)*(1.f-Up)*
                     (1.f-Ease(P.Interact+P.TowGrip+P.Guard+P.Emit+P.Reaching()+P.Blade+P.SideDraw+P.Aid.Blend+P.DeskReach));
@@ -1227,7 +1256,8 @@ void FRidgePose::GloveWeights(FRidgeGripWeights& Both)const
         // Keep a small squeeze response instead of opening both grips.
         const float Give=FMath::Lerp(.22f,.074f,Ease(Single));
         const float Seated=Holding*Main*(1.f-Work)*(1.f-Give*Travel);
-        const float CurlHand=FMath::Lerp(FMath::Max3(FMath::Max(Web*.93f,Other*BoltClasp()*.94f),.65f*Strap,Seated+IdleCurl*(.27f+.12f*Main)),Curl*.88f,Fetch);
+        const float EaseGrip=FMath::Lerp(IdleCurl*(.27f+.12f*Main),.39f+.045f*FMath::Sin(2.4f*IdleTime),RestHand(*this,!Right));
+        const float CurlHand=FMath::Lerp(FMath::Max3(FMath::Max(Web*.93f,Other*BoltClasp()*.94f),.65f*Strap,Seated+EaseGrip),Curl*.88f,Fetch);
         const float Wrap=Rest*Other*(1.f-Work)*(1.f-.38f*Travel);
         Weights[FRidgeGripWeights::Fore]=bFrontGrip?Normal*Wrap*(1.f-Fetch):0.f;
         const float Floating=Other*Holding*Ease(Single)*(1.f-Fetch)*(1.f-Work)*(1.f-Cast);
@@ -1311,10 +1341,8 @@ void FRidgePose::PoseFace(USkeletalMeshComponent* Body)const
 {
     // The eyes finish a glance before the head turns. Keep the gaze fixed
     // during sight alignment, regardless of the ambient idle cycle.
-    const float T=FMath::Fmod(IdleTime,14.6f);
-    auto Glance=[T](float At,float Hold){return Ease((T-At)/.108f)-Ease((T-At-Hold)/.17f);};
     const float Quiet=(1-Stride)*(1-Up)*(1-Airborne)*(1-Prone)*(1-Ease((FMath::Abs(LookYaw)+FMath::Abs(LookPitch))*.055f));
-    const float Shift=Quiet*(.31f*Glance(1.36f,.78f)-.42f*Glance(3.94f,1.12f)+.27f*Glance(9.54f,.94f));
+    const float Shift=Quiet*RestLook(IdleTime,true);
     const float Alert=1.f-Ease(FMath::Max(Focus,Faint));
     Body->SetMorphTarget(TEXT("Glance"),Alert*FMath::Clamp(Shift-.0119f*LookYaw+.0072f*Pivot,-1.f,1.f));
     Body->SetMorphTarget(TEXT("Strain"),.8f*Ease(FMath::Max3(Stride*Run,Ledge.Weight,TowGrip)+.5f*Landing)*(1.f-Faint));

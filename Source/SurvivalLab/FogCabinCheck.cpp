@@ -153,6 +153,7 @@ void ARidgeController::CabinBench()
             if(Elapsed<1.f)return;
             if(!Check(V->SlotName(0).StartsWith(TEXT("Test_Fog_Cabin_"))&&Room->Inside()&&
                 Page==EFogPage::Field&&V->Selected.Empty(),TEXT("isolated stationary turn in cabin")))return;
+            Ch->IdleOffset=-GetWorld()->GetRealTimeSeconds();
             Hotkey(EKeys::Escape);Advance(240);return;
         }
         TurnBench(true);return;

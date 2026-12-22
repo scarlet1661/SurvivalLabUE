@@ -6,8 +6,21 @@
 #include "Camera/PlayerCameraManager.h"
 
 #if !UE_BUILD_SHIPPING
+// Observe the uninterrupted real-time idle on the paused depot page, then
+// leave the turn input test to measure the same operator after settling.
+struct FFogRestProbe
+{
+    FBox Hip{ForceInit},Breath{ForceInit},Palm{ForceInit},Fingers{ForceInit};
+    double EyeLead=0,Nod=0,Lid=0,FootDrift=0,MaxJump=0;
+    int Samples=0;
+    FVector LastPalm{},Soles[2]{};
+    FQuat FirstHead{};
+};
+
 struct FFogTurnProbe
 {
+    FFogRestProbe Rest[3];
+    double ArmLead=0,ArmReturn=0;
     double Time=0,StartYaw=0,Yaw=0,Peak=0,Waist=0,Separation=1000,MaxDrift=0;
     double Offset=0,Slow=0,Lift[2]{},Slide=0,HipRest=0,Lead=0,Reverse=0;
     FVector Origin{},Eye{},Foot[2]{};
@@ -46,7 +59,67 @@ void ARidgeController::TurnBench(bool InCabin)
         for(int I=0;I<2;++I)TurnProbe->Foot[I]=Feet[I];
     }
     auto& Q=*TurnProbe;
+    if(InCabin&&Stage==240)
+    {
+        const double Age=Ch->Pose.IdleTime;
+        if(Age>21.)
+        {
+            for(int I=0;I<3;++I)
+            {
+                const auto& R=Q.Rest[I];
+                if(!R.Samples){Require(false,TEXT("empty idle sample"));EndBench();return;}
+                const double Sway=R.Hip.GetSize().Y,Expansion=R.Breath.GetSize().X;
+                const double ReachRange=R.Palm.GetSize().Z,GripRange=R.Fingers.GetSize().X;
+                UE_LOG(LogTemp,Display,TEXT("CABIN_LIFE view=%d n=%d hip=%.2f chest=%.2f eye=%.3f head=%.2f blink=%.2f grip=%.3f wrist=%.2f jump=%.2f feet=%.3f"),
+                    I,R.Samples,Sway,Expansion,R.EyeLead,R.Nod,R.Lid,GripRange,ReachRange,R.MaxJump,R.FootDrift);
+                Require(Sway>1.&&Expansion>1.&&R.FootDrift<.35&&R.MaxJump<1.9,
+                    TEXT("weight and breath move without sliding feet or snapping wrists"));
+                Require(R.EyeLead>.18&&R.Nod>3.&&R.Lid>.7&&GripRange>.045,
+                    TEXT("glance leads a matching head turn, fingers and eyelids move"));
+            }
+            Require(Q.Rest[0].Palm.GetSize().Z>5.&&Q.Rest[2].Palm.GetSize().Z>5.,
+                TEXT("a loose hand changes height as the load shifts, seen from both sides"));
+            Require(Q.MaxDrift<.15&&Page==EFogPage::Depot&&Ch->bFitting,TEXT("fixed rest camera and operator capsule"));
+            TurnProbe.Reset();Advance(241);return;
+        }
+        const int Index=Age<6.55?0:Age<13.1?1:Age<19.45?2:3;
+        FitYaw=Index==3?0.f:90.f*Index;
+        Q.MaxDrift=FMath::Max3(Q.MaxDrift,FVector::Distance(Q.Eye,Eye),FVector::Distance(Q.Origin,Ch->GetActorLocation()));
+        if(Index==3||Age<.85+6.55*Index)return;
+        auto& R=Q.Rest[Index];
+        const auto Local=Body->GetComponentTransform().Inverse();
+        const FVector Hips=Local.TransformPosition(Bone(TEXT("Pelvis")));
+        const FVector RelativeHand=Local.TransformPosition(Bone(Index==2?TEXT("Hand_L"):TEXT("Hand_R")))-Hips;
+        const FQuat HeadQ=Body->GetSocketQuaternion(TEXT("Head"));
+        if(!R.Samples){R.FirstHead=HeadQ;R.Soles[0]=Feet[0];R.Soles[1]=Feet[1];}
+        else R.MaxJump=FMath::Max(R.MaxJump,FVector::Distance(R.LastPalm,RelativeHand));
+        R.LastPalm=RelativeHand;
+        R.Hip+=Hips;R.Breath+=Local.TransformPosition(Bone(TEXT("Neck")))-Hips;R.Palm+=RelativeHand;
+        R.Fingers+=FVector(Body->GetMorphTarget(Index==2?TEXT("Grip_L"):TEXT("Grip_R")),0,0);
+        for(int I=0;I<2;++I)R.FootDrift=FMath::Max(R.FootDrift,FVector::Distance(R.Soles[I],Feet[I]));
+        R.Lid=FMath::Max(R.Lid,double(Body->GetMorphTarget(TEXT("Blink"))));
+        const double Direction=Index==1?-1.:1.;
+        const double LeadIn=Age-(Index==0?2.55:Index==1?8.54:15.24);
+        const double YawMove=(HeadQ*R.FirstHead.Inverse()).Rotator().Yaw*Direction;
+        if(LeadIn>-.36&&LeadIn<0.&&FMath::Abs(YawMove)<3.)
+            R.EyeLead=FMath::Max(R.EyeLead,-Direction*Body->GetMorphTarget(TEXT("Glance")));
+        if(LeadIn>.54&&LeadIn<1.22)R.Nod=FMath::Max(R.Nod,YawMove);
+        if(R.Samples%FMath::Max(1,FMath::RoundToInt(.38/Dt))==0)
+            TakeFrame(FString::Printf(TEXT("life-%d-%04d"),Index,R.Samples));
+        ++R.Samples;return;
+    }
     const double T=Q.Time;
+    if(InCabin)
+    {
+        const auto TurnForwardAxis=Body->GetForwardVector();
+        const double Arms=TurnForwardAxis|((Bone(TEXT("Hand_R"))-Bone(TEXT("Arm_R")))-
+            (Bone(TEXT("Hand_L"))-Bone(TEXT("Arm_L"))));
+        if(T<1.6)Q.ArmLead=FMath::Min(Q.ArmLead,Arms);
+        if(T>2.15&&T<3.)Q.ArmReturn=FMath::Max(Q.ArmReturn,Arms);
+        if(T>3.6)Require(Q.ArmLead<-3.&&Q.ArmReturn>3.&&FMath::Abs(Arms)<7.,
+            FString::Printf(TEXT("forearms change lead across the turn and release %.2f/%.2f/%.2f cm"),
+                Q.ArmLead,Q.ArmReturn,Arms));
+    }
     const double Angle=Delta(Q.StartYaw,Facing),Speed=FMath::Abs(Delta(Q.Yaw,Facing))/Dt;
     const double Twist=FMath::Abs(Delta(Q.Offset,Delta(HipYaw,ChestYaw)));
     // The shoulder line also changes during idle. Measure the pelvis against
