@@ -47,19 +47,21 @@ void ARidgeCharacter::StowKnife()
     if(KnifeProp)KnifeProp->SetVisibility(false);
 }
 
-bool AFogRun::KnifeReady()const
+bool AFogRun::KnifeReady(int32 Id)const
 {
-    const auto& W=Player();
+    if(!R().Runners.IsValidIndex(Id))return false;
+    const auto& W=R().Runners[Id];
     const auto* Ch=W.Body.Get();
     return Ch&&W.IsActive()&&W.Activity==EFogActivity::None&&W.RushUntil<=R().Elapsed&&
-        !Ch->Transit.IsBusy()&&!Hauling()&&Ch->GetCharacterMovement()->IsMovingOnGround()&&
+        !Ch->Transit.IsBusy()&&!Ch->bHauling&&Ch->GetCharacterMovement()->IsMovingOnGround()&&
         W.Condition.Sim.S.Abilities().bWeapon&&Ch->Pose.ReloadPhase<0.f&&Ch->Pose.DrawPhase<0.f&&
         Ch->Pose.PackStyle<0&&Ch->Pose.CastTop<=0.f&&Ch->Pose.SwitchHands<=0.f;
 }
 
-void AFogRun::ToggleKnife()
+void AFogRun::ToggleKnife(int32 Id)
 {
-    auto& W=Player();
+    if(!R().Runners.IsValidIndex(Id))return;
+    auto& W=R().Runners[Id];
     auto* Ch=W.Body.Get();
     if(!Ch||Ch->Pose.BladeSwing>=0.f)return;
     if(Ch->bKnifeOut)
@@ -69,24 +71,24 @@ void AFogRun::ToggleKnife()
         Ch->Cue(TEXT("button"),.11f,.83f);
         return;
     }
-    if(!KnifeReady()||Ch->HandlingKnife()||(Ch->Pose.Sling>0.f&&!Ch->UsingSidearm()))return;
+    if(!KnifeReady(Id)||Ch->HandlingKnife()||(Ch->Pose.Sling>0.f&&!Ch->UsingSidearm()))return;
     if(!Ch->AttachKnife())
     {
-        Local->Notice(TEXT("工具刀模型未就绪"));
+        Notify(Id,TEXT("工具刀模型未就绪"));
         return;
     }
-    if(Ch->bSideOut)ToggleSidearm();
+    if(Ch->bSideOut)ToggleSidearm(Id);
     Ch->bKnifeOut=true;
     W.CountView.Stop();
-    Local->SyncFieldAim();
+    if(!Id)Local->SyncFieldAim();
     Ch->Cue(TEXT("button"),.13f,1.23f);
 }
 
-void AFogRun::SwingKnife()
+void AFogRun::SwingKnife(int32 Id)
 {
     constexpr float Cost=8.f;
-    if(!KnifeReady()||!LaneClear())return;
-    auto* Ch=Player().Body.Get();
+    if(!KnifeReady(Id)||!LaneClear())return;
+    auto* Ch=R().Runners[Id].Body.Get();
     if(!Ch->bKnifeOut||Ch->Pose.Blade<1.f||Ch->Pose.BladeSwing>=0.f||
         Ch->bFreeLook||Ch->GetVelocity().Size2D()>400.||Ch->Vitals->Status.Stamina<Cost)return;
     Ch->Vitals->Status.Stamina-=Cost;
@@ -94,11 +96,11 @@ void AFogRun::SwingKnife()
     Ch->Pose.BladeSwing=0.f;
 }
 
-void AFogRun::TickKnife(float Dt)
+void AFogRun::TickKnife(float Dt,int32 Id)
 {
-    auto* Ch=Player().Body.Get();
+    auto* Ch=R().Runners[Id].Body.Get();
     if(!Ch||!Ch->HandlingKnife())return;
-    if(!KnifeReady())
+    if(!KnifeReady(Id))
     {
         Ch->StowKnife();
         return;
@@ -106,7 +108,7 @@ void AFogRun::TickKnife(float Dt)
     if(Ch->bReturnFromKnife&&Ch->Pose.Blade<=0.f&&Ch->Pose.Sling<=0.f)
     {
         Ch->bReturnFromKnife=false;
-        Local->SyncFieldAim();
+        if(!Id)Local->SyncFieldAim();
         return;
     }
     float& Phase=Ch->Pose.BladeSwing;
@@ -114,14 +116,14 @@ void AFogRun::TickKnife(float Dt)
     constexpr float Contact=.42f;
     const float Before=Phase;
     Phase+=Dt/.56f;
-    if(Before<Contact&&Phase>=Contact&&Local->Page==EFogPage::Field&&LaneClear()&&!Ch->bFreeLook)
-        KnifeContact();
+    if(Before<Contact&&Phase>=Contact&&(Id||Local->Page==EFogPage::Field)&&LaneClear()&&!Ch->bFreeLook)
+        KnifeContact(Id);
     if(Phase>=1.f)Phase=-1.f;
 }
 
-void AFogRun::KnifeContact()
+void AFogRun::KnifeContact(int32 Id)
 {
-    const auto* Ch=Player().Body.Get();
+    const auto* Ch=R().Runners[Id].Body.Get();
     const FVector Along=Ch->AimHeading().Vector();
     const FVector Start=Ch->FieldEye()-FVector(0,0,12);
     FCollisionQueryParams Query(SCENE_QUERY_STAT(FogKnifeContact),false,Ch);
@@ -133,13 +135,13 @@ void AFogRun::KnifeContact()
     if(Sighting()){StrikePlate(Hit);return;}
     for(const auto& Rival:R().Runners)
     {
-        if(!Rival.Id||!Rival.IsActive()||Rival.Body.Get()!=Hit.GetActor())continue;
+        if(Rival.Id==Id||!Rival.IsActive()||Rival.Body.Get()!=Hit.GetActor())continue;
         Query.AddIgnoredActor(Rival.Body.Get());
         if(GetWorld()->LineTraceTestByChannel(Ch->GetActorLocation(),Hit.ImpactPoint,ECC_Visibility,Query))return;
         int32 Site=INDEX_NONE;
         const auto Zone=FogStore::Region(Rival.Body.Get(),Hit.ImpactPoint,Along,&Site);
         SignalCue(Rival,TEXT("impact"),.35f,.84f);
-        Tag(Rival.Id,0,Zone,Fog::KnifeHit,0,INDEX_NONE,Site);
+        Tag(Rival.Id,Id,Zone,Fog::KnifeHit,0,INDEX_NONE,Site);
         return;
     }
 }

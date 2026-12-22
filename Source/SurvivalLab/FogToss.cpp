@@ -112,7 +112,7 @@ bool AFogRun::ReadyToss(FFogRunner& Who,int Kind,int32 Exact)
     auto* Ch=Who.Body.Get();
     if(!FogStore::IsCast(Kind)||!bReady||Sighting()||R().bEnded||R().bAway||!Ch||!Who.IsActive()||
         Who.Activity!=EFogActivity::None||Ch->Transit.IsBusy()||Ch->bReturningMagazine||Ch->Pose.SwitchHands>.02f||
-        Ch->bHauling||Ch->bSingleAim||Ch->bFreeLook||Who.RushUntil>R().Elapsed||
+        Ch->bHauling||Ch->HandlingKnife()||Ch->UsingSidearm()||Ch->bSingleAim||Ch->bFreeLook||Who.RushUntil>R().Elapsed||
         !Who.Condition.Sim.S.Abilities().bReload)
     {Notify(Who.Id,TEXT("双手空闲后可准备投掷物。"));return false;}
     const int Slot=Exact==INDEX_NONE?Who.Worn.Pouches.IndexOfByKey(Kind):Exact;

@@ -105,7 +105,7 @@ void ARidgeRivalController::StopRace()
     if(auto* Ch=Cast<ARidgeCharacter>(GetPawn()))
     {
         Ch->bHoldingSpace=false;
-        Ch->bFreeLook=false;
+        Ch->bSingleAim=Ch->bFreeLook=false;
         Ch->FreeYaw=Ch->FreePitch=0;
         Ch->StopJumping();
         Ch->Modifiers(false,false,0,0,false);
@@ -339,7 +339,14 @@ void ARidgeRivalController::TrySignal(ARidgeCharacter& Ch,float Now)
 
 void ARidgeRivalController::Sights(ARidgeCharacter& Ch,float Now,bool bFree)
 {
-    const bool Up=RidgeRace::HoldSights(bSights,bFree&&Ch.bFieldRunner&&!bHandsBusy&&!Ch.bFreeLook&&!Ch.Transit.IsBusy(),
+    const bool Free=Ch.bFieldRunner&&!bHandsBusy&&!Ch.bFreeLook&&!Ch.HandlingKnife()&&!Ch.bHauling;
+    // During a supported knee slide or at arm's length, forgo the full
+    // shoulder mount. Pulse still applies the normal single-hand penalty.
+    const float Seen=SeenRange(Now);
+    const bool Slide=Ch.Transit.Kind==ERidgeAction::Slide;
+    const bool Single=Free&&Seen>0.f&&(Slide||(bFree&&Seen<235.f))&&Ch.HasWeaponSupport(true);
+    if(Ch.bFieldRunner)Ch.bSingleAim=Single;
+    const bool Up=Single||RidgeRace::HoldSights(bSights,bFree&&Free&&!Ch.Transit.IsBusy(),
         VisibleRunner.IsValid(),Now,ReactAt,FMath::Min(.18f,.5f*ReactionSeconds),LastSeenAt);
     // Put down only what was raised here. Checks may pose an idle rival.
     if(Up||bSights)Ch.bClose=Up;
@@ -350,7 +357,7 @@ void ARidgeRivalController::Sights(ARidgeCharacter& Ch,float Now,bool bFree)
 void ARidgeRivalController::UseKit(ARidgeCharacter& Ch,float Now)
 {
     URidgePack* Bag=Ch.Pack();
-    if(!Bag||Now<NextItem||Ch.Transit.IsBusy())return;
+    if(!Bag||Now<NextItem||Ch.Transit.IsBusy()||Ch.UsingSidearm()||Ch.HandlingKnife()||Ch.bHauling)return;
     NextItem=Now+.62f;
     if((Ch.Vitals->Status.Stamina<23||Ch.Vitals->Status.Hydration<35)&&Bag->Pieces(ERidgeItem::Canteen)>0)
     {
@@ -628,6 +635,19 @@ void ARidgeRivalController::Tick(float Dt)
         return;
     }
     if(Now>=NextScan)Scan(*Ch,Now);
+    if(PullCase>=0||Ch->bHauling||Ch->Pose.PistolReload>=0.f||Ch->HandlingKnife())
+    {
+        Sights(*Ch,Now,false);
+        Ch->Modifiers(false,true,0,0,false);
+        if(BackStep&&Ch->bHauling&&!HasContact())Ch->MoveAxes(-.7f,0.f);
+        if(Ch->bKnifeOut&&SeenRange(Now)>0.f)
+        {
+            Face(*Ch,ObservedPoint-RidgeRace::Eyes(*Ch),Dt);
+            if(Ch->Pose.Blade>=1.f&&Ch->Pose.BladeSwing<0.f)TrySignal(*Ch,Now);
+        }
+        LastProgress=Now;
+        return;
+    }
     if(bEaseOff||Ch->Pose.PackStyle>=0)
     {
         // Keep the route and last legitimate sighting, relinquish movement

@@ -323,6 +323,12 @@ void AFogRun::SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool Restore)
             Gear.Rank[FogStore::Pack]=Tier;
             Gear.Rank[FogStore::Rig]=Tier;
             if(Rare||Who.Id%2==0)Gear.Rank[FogStore::Vest]=Tier;
+            // A finite backup for one patrol role. The exact well drops on loss.
+            if(!Rare&&Who.Id%3==2)
+            {
+                Gear.Rank[FogStore::SideSlot]=1;
+                Gear.Details[FogStore::SideSlot].Seated=FogStore::Supply(0,8);
+            }
             if(Rare||Who.Id%3==0)Gear.Rank[FogStore::Helmet]=Tier;
             if(Rare||Who.Id%2)Gear.Rank[FogStore::Headset]=Tier;
             if(Rare||Who.Id%3==2)Gear.Rank[FogStore::Mask]=Tier;
@@ -573,7 +579,12 @@ void AFogRun::RestorePilot(int32 Id,bool Restore)
     AI->StopSeconds=Brain.StopTime;
     AI->StopRadius=25.f;
     AI->OnInteract.BindUObject(this,&AFogRun::Use,Id);
-    AI->OnSignal.BindWeakLambda(this,[this,Id](){Pulse(Id);});
+    AI->OnSignal.BindWeakLambda(this,[this,Id](){
+        if(!R().Runners.IsValidIndex(Id))return;
+        auto* Subject=R().Runners[Id].Body.Get();
+        if(Subject&&Subject->bKnifeOut)SwingKnife(Id);
+        else Pulse(Id);
+    });
     Who.NextPlan=R().Elapsed+.2f+(Who.Flight?Id%3:Id)*.09f;
 }
 void AFogRun::Tick(float Dt)
@@ -594,10 +605,14 @@ void AFogRun::Tick(float Dt)
     if(!Local||Local->bChangingWorld||R().bAway||Dt<=0)return;
     if(R().bEnded){TickLoss(Dt);return;}
     if(!Local->LiveExpedition())return;
-    TickKnife(Dt);
-    TickSidearm(Dt);
+    for(auto& W:R().Runners)if(W.IsActive())
+    {
+        TickKnife(Dt,W.Id);
+        if(R().bEnded)return;
+        TickSidearm(Dt,W.Id);
+    }
     if(Sighting()){TickSighting(Dt);return;}
-    TickHaul(Dt);
+    for(const auto& W:R().Runners)if(Hauling(W.Id))TickHaul(Dt,W.Id);
     for(auto& C:R().Caches)
         if(C.FallenId>=0)if(auto* Point=Node(C.Serial);Point&&Point->Falling)Point->FollowFall(C,Dt);
     TickRound(Dt);
@@ -623,6 +638,7 @@ void AFogRun::SendHome(bool Keep)
         {
             if(!Who.IsActive()||!Who.Body.IsValid())continue;
             auto* Body=Who.Body.Get();
+            EndHaul(Who.Id);
             if(Who.Activity==EFogActivity::Charge||Who.Activity==EFogActivity::PackRounds||Who.Activity==EFogActivity::Toss)Abort(Who);
             auto* Carry=Body->Pack();
             if(Body->GetCharacterMovement()->IsMovingOnGround()&&!Body->Transit.IsBusy())Who.LastSafe=Body->FootPoint();

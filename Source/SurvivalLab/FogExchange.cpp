@@ -171,7 +171,7 @@ FString AFogRun::Prompt()const
         return FString(Job.bStarted?TEXT("松开左键投出"):TEXT("按住左键拔环"))+
             (Job.bLow?TEXT("    松开右键高抛"):TEXT("    按住右键低抛"))+TEXT("    F 收回");
     }
-    if(Hauling())return TowBone.IsNone()?TEXT("拖动补给箱    /    松开 V 放下"):TEXT("拖动行动员    /    松开 V 放下");
+    if(Hauling())return Tethers.FindChecked(0).TowBone.IsNone()?TEXT("拖动补给箱    /    松开 V 放下"):TEXT("拖动行动员    /    松开 V 放下");
     if(Ch.Activity==EFogActivity::Transcribe)return R().MapId?TEXT("拓印回执     F  取消"):TEXT("抄录频段     F  取消");
     if(Ch.Activity==EFogActivity::Search)return TEXT("正在搜索");
     if(Ch.Activity==EFogActivity::Mend)return FogStore::Label(Ch.DressingItem)+TEXT("    /    ")+FFogBodyState::Name(Ch.DressingSite);
@@ -385,7 +385,7 @@ void AFogRun::GatherAtCase(FFogRunner& Who,int32 Index)
         const bool Shell=(Who.bMagazine&&!Who.bLoanMagazine)||Pockets.ContainsByPredicate(IsMag);
         const bool Supplied=TookAid||(Low&&(TakeOne([](int K){return IsMag(K)&&Rounds(K);})||
             (Shell&&TakeOne(IsBox))));
-        if(!Supplied&&!Pockets.ContainsByPredicate(IsCast))TakeOne(IsCast);
+        if(!Supplied&&!FitFind(Who,*C)&&!Pockets.ContainsByPredicate(IsCast))TakeOne(IsCast);
         // An exposed object can also be ordinary salvage. The same fit,
         // ownership and capacity checks still apply. TakeOne requires a plain item.
         if(C->RoomSlot>=0&&!C->Extras.IsEmpty()&&TakeOne([](int K){return K>=Gear&&K<Owned;},true))
@@ -400,7 +400,8 @@ void AFogRun::Use(int32 Id)
     if(!bReady||R().bEnded||!R().Runners.IsValidIndex(Id))return;
     auto& Who=R().Runners[Id];
     auto* Ch=Who.Body.Get();
-    if(!Who.IsActive()||!Ch||Ch->Transit.IsBusy())return;
+    if(!Who.IsActive()||!Ch||Ch->Transit.IsBusy()||Ch->bHauling||
+        (Id&&(Ch->HandlingKnife()||Ch->UsingSidearm())))return;
     if((Id==0&&Who.Activity==EFogActivity::Search)||Who.Activity==EFogActivity::PickShelf)return;
     if(Who.Activity!=EFogActivity::None){Abort(Who);Notify(Id,TEXT("操作已取消。"));return;}
     const int32 Index=Near(Who);

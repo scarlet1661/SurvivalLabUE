@@ -289,11 +289,11 @@ namespace FogService
 
     // Both menu operations and direct drops operate on the exact physical
     // piece. A null incoming piece explicitly unmounts a socket.
-    static bool FieldReady(AFogRun& Run,FString& Result)
+    static bool FieldReady(AFogRun& Run,FString& Result,int32 RunnerId=0)
     {
-        if(!Run.HasAuthority()||!Run.bReady||Run.R().bEnded||Run.R().bAway||Run.R().Runners.IsEmpty())
+        if(!Run.HasAuthority()||!Run.bReady||Run.R().bEnded||Run.R().bAway||!Run.R().Runners.IsValidIndex(RunnerId))
         {Result=TEXT("当前无法整备。");return false;}
-        const auto& W=Run.Player();
+        const auto& W=Run.R().Runners[RunnerId];
         if(!W.IsActive()||!W.Body.IsValid()||W.Body->Transit.IsBusy()||
             (W.Activity!=EFogActivity::None&&W.Activity!=EFogActivity::Search))
         {Result=TEXT("请先结束当前动作。");return false;}
@@ -322,11 +322,11 @@ namespace FogService
         return INDEX_NONE;
     }
 
-    bool Refit(AFogRun& Run,int32 Slot,int32 Socket,const FFogTile* Incoming,FString& Result,int32 CacheId,bool Preview)
+    bool Refit(AFogRun& Run,int32 Slot,int32 Socket,const FFogTile* Incoming,FString& Result,int32 CacheId,bool Preview,int32 RunnerId)
     {
-        if(!FieldReady(Run,Result))return false;
+        if(!FieldReady(Run,Result,RunnerId))return false;
         auto Reject=[&](const TCHAR* Message){Result=Message;return false;};
-        auto& W=Run.Player();
+        auto& W=Run.R().Runners[RunnerId];
         const bool Armor=Slot==Vest,Lens=!Armor&&Socket==FFogGunTarget::Glass;
         if(Armor)
         {

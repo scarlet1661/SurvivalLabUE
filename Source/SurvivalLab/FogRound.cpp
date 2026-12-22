@@ -199,12 +199,13 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
     }
     if(Who.Id>0)
     {
-        TickPilot(Who);
+        if(!PilotHands(Who,Dt))TickPilot(Who);
         // Include actions started by this tick's decision, not just those
         // already running when the character tick began.
         if(auto* AI=Who.Pilot.Get())
             AI->bHandsBusy=Who.Activity!=EFogActivity::None||Who.RushUntil>S.Elapsed||
-                !Who.bEquipped||!Condition.Sim.S.Abilities().bWeapon;
+                AI->PullCase>=0||Body->bHauling||Body->Pose.PistolReload>=0.f||
+                (!Who.bEquipped&&!Body->bKnifeOut&&!Body->bSideOut)||!Condition.Sim.S.Abilities().bWeapon;
     }
 }
 void AFogRun::LeaveSearch(int32 Serial)
@@ -271,6 +272,7 @@ void AFogRun::Resolve(FFogRunner& Who,EFogOutcome Status)
     if(!Who.IsActive()||R().bEnded)return;
     auto& S=R();
     if(Who.Id==0){EndRound(Status);return;}
+    EndHaul(Who.Id);
     Who.Outcome=Status;Abort(Who);
     auto* AI=Who.Pilot.Get();
     if(AI)

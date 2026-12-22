@@ -12,35 +12,35 @@ namespace
     bool ShortMag(int K){return FogStore::IsMag(K)&&!FogStore::LongShell(K);}
 }
 
-void AFogRun::ToggleSidearm()
+void AFogRun::ToggleSidearm(int32 Id)
 {
-    if(!HasAuthority()||!bReady||R().bAway||R().bEnded||R().Runners.IsEmpty())return;
-    auto& W=Player();
+    if(!HasAuthority()||!bReady||R().bAway||R().bEnded||!R().Runners.IsValidIndex(Id))return;
+    auto& W=R().Runners[Id];
     auto* Ch=W.Body.Get();
     if(!Ch||!W.IsActive())return;
     if(Ch->bSideOut)
     {
         Ch->bSideOut=false;Ch->Pose.PistolReload=-1.f;
         W.CountView.Stop();
-        Local->SyncFieldAim();
+        if(!Id)Local->SyncFieldAim();
         Ch->Cue(TEXT("loosen"),.13f,.87f);
         return;
     }
-    if(!W.Worn.Rank[FogStore::SideSlot]){Notify(0,TEXT("请先穿戴手枪。"));return;}
-    if(!KnifeReady()||Ch->Pose.BladeSwing>=0.f||Ch->bRangeSafe)return;
-    if(!Ch->SideFrame||!Ch->Pose.Pistol){Notify(0,TEXT("手枪模型未就绪。"));return;}
+    if(!W.Worn.Rank[FogStore::SideSlot]){Notify(Id,TEXT("请先穿戴手枪。"));return;}
+    if(!KnifeReady(Id)||Ch->Pose.BladeSwing>=0.f||Ch->bRangeSafe)return;
+    if(!Ch->SideFrame||!Ch->Pose.Pistol){Notify(Id,TEXT("手枪模型未就绪。"));return;}
     Ch->StowKnife();
     Ch->bSideOut=true;
     W.CountView.Stop();
-    Local->SyncFieldAim();
+    if(!Id)Local->SyncFieldAim();
     Ch->Cue(TEXT("fasten"),.16f,1.22f);
 }
 
-bool AFogRun::ExchangeSideMag(int32 Pocket,bool Remove)
+bool AFogRun::ExchangeSideMag(int32 Pocket,bool Remove,int32 Id)
 {
     using namespace FogStore;
-    if(!HasAuthority()||!bReady||R().bAway||R().bEnded||R().Runners.IsEmpty())return false;
-    auto& W=Player();
+    if(!HasAuthority()||!bReady||R().bAway||R().bEnded||!R().Runners.IsValidIndex(Id))return false;
+    auto& W=R().Runners[Id];
     auto* Ch=W.Body.Get();
     auto& Suit=W.Worn;
     if(!Ch||!W.IsActive()||!Suit.Rank[SideSlot]||W.Activity!=EFogActivity::None||
@@ -50,13 +50,13 @@ bool AFogRun::ExchangeSideMag(int32 Pocket,bool Remove)
     {
         if(!ShortMag(Well.Seated))return false;
         if(!Suit.PutPocket(Well.Seated,INDEX_NONE,Well.SeatedLayers))
-        {Notify(0,TEXT("快取区需要一个空的弹匣位。"));return false;}
+        {Notify(Id,TEXT("快取区需要一个空的弹匣位。"));return false;}
         Well.ClearWell();
         Ch->bSideMag=false;Ch->PlaceSidearm();
         Ch->ItemCue(Mag,true);
         return true;
     }
-    if(!Ch->bSideOut||Ch->Pose.SideDraw<.99f||Ch->Pose.PassingPistol()||!KnifeReady())return false;
+    if(!Ch->bSideOut||Ch->Pose.SideDraw<.99f||Ch->Pose.PassingPistol()||!KnifeReady(Id))return false;
     const auto Grid=Suit.PocketGrid();
     if(Pocket==INDEX_NONE)
     {
@@ -69,7 +69,7 @@ bool AFogRun::ExchangeSideMag(int32 Pocket,bool Remove)
     }
     if(!Grid.Tiles.IsValidIndex(Pocket)||!Suit.Pouches.IsValidIndex(Pocket)||!ShortMag(Suit.Pouches[Pocket])||
         !Rounds(Suit.Pouches[Pocket])||Grid.Tiles[Pocket].Kind!=Suit.Pouches[Pocket])
-    {Notify(0,TEXT("快取区没有装弹的 12 发弹匣。"));return false;}
+    {Notify(Id,TEXT("快取区没有装弹的 12 发弹匣。"));return false;}
     // Reserve the exact physical slot. Nothing leaves the rig until the seat
     // event. Dragging, damage or a cancelled animation cannot duplicate it.
     W.SidePocket=Pocket;W.SideSupply=Suit.Pouches[Pocket];W.SideOrder=Suit.LayersAt(Pocket);
@@ -83,17 +83,17 @@ bool AFogRun::ExchangeSideMag(int32 Pocket,bool Remove)
     return true;
 }
 
-void AFogRun::TickSidearm(float Dt)
+void AFogRun::TickSidearm(float Dt,int32 Id)
 {
     using namespace FogStore;
-    if(R().Runners.IsEmpty())return;
-    auto& W=Player();
+    if(!R().Runners.IsValidIndex(Id))return;
+    auto& W=R().Runners[Id];
     auto* Ch=W.Body.Get();
     if(!Ch||!Ch->bSideOut)return;
     auto& Kit=W.Worn;
     auto& P=Ch->Pose;
     if(!Kit.Rank[SideSlot]||!W.IsActive()||W.Activity!=EFogActivity::None||Ch->Transit.IsClimb()||
-        Hauling()||Ch->HandlingKnife()||!W.Condition.Sim.S.Abilities().bWeapon)
+        Ch->bHauling||Ch->HandlingKnife()||!W.Condition.Sim.S.Abilities().bWeapon)
     {
         Ch->HolsterSidearm();
         return;
@@ -108,7 +108,7 @@ void AFogRun::TickSidearm(float Dt)
         const auto Grid=Kit.PocketGrid();
         if(!Kit.Pouches.IsValidIndex(I)||Kit.Pouches[I]!=W.SideSupply||Kit.LayersAt(I)!=W.SideOrder||
             !Grid.Tiles.IsValidIndex(I)||Grid.Tiles[I].Cell!=W.SideCell||!ShortMag(W.SideSupply))
-        {P.PistolReload=-1.f;Notify(0,TEXT("弹匣已移动。"));return;}
+        {P.PistolReload=-1.f;Notify(Id,TEXT("弹匣已移动。"));return;}
         auto& Well=Kit.Details[SideSlot];
         if(ShortMag(Well.Seated))
         {

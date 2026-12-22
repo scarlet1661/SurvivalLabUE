@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "Components/BoxComponent.h"
 #include "FogRun.h"
 #include "RidgeCharacter.h"
 #include "RidgeRival.h"
@@ -197,6 +198,169 @@ void ARidgeController::PilotAidBench()
         if(!Peer.Saves&&Elapsed<Product(Patch).Time+.65f)return;
         Require(Peer.Exit==Fog::East&&Peer.Waiting>KitOrigin.X+.55f&&Peer.Saves==1&&!P.Bleeding()&&!Peer.AvailableCare(Patch),
             TEXT("bag treatment completes once without resetting the departure or consuming phantom stock"));
+        ResetPatient(100);
+        Peer.Worn.Rank[Vest]=2;
+        Peer.Worn.Details[Vest]={};
+        Peer.Worn.Details[Primary].Sight=0;
+        Peer.Worn.PocketLayers.Reset();
+        Peer.Worn.Rank[SideSlot]=1;
+        Peer.Worn.Details[SideSlot].Seated=Supply(0,2);
+        Ch->DressOutfit(Peer.Worn,false,Peer.OtherMagazine);
+        Ch->RefreshFieldProp();
+        Place(Run->Spot(3)-FVector(128,0,0));
+        Advance();return;
+    case 14:
+    {
+        if(Elapsed<.27f)return;
+        auto* Stock=S.Cache(3);
+        Stock->Extras.Reset();Stock->ExtraDetails.Reset();
+        Stock->AddExtra(PlateKind(2),{});Stock->AddExtra(LensKind(1),{});
+        const auto& VestNow=Peer.Worn.Details[Vest];
+        const auto& Barrel=Peer.Worn.Details[Primary];
+        const auto User=S.Runners[0].Worn.Details[Primary];
+        Peer.Visited.Remove(3);
+        Stock->ClaimedBy=0;
+        Run->GatherAtCase(Peer,3);
+        if(!Need(!VestNow.Front.Rank&&!Barrel.Sight&&Stock->Extras.Num()==2,
+            TEXT("claimed case denies both pilot upgrades")))return;
+        Stock->ClaimedBy=INDEX_NONE;
+        Run->GatherAtCase(Peer,3);
+        if(!Need(VestNow.Front.Rank==2&&!Barrel.Sight&&Stock->Extras.Num()==1,
+            TEXT("pilot fits one real plate from the near open case")))return;
+        Peer.Visited.Remove(3);Peer.LastHit=S.Elapsed;
+        Run->GatherAtCase(Peer,3);
+        if(!Need(Stock->Extras.Num()==1&&!Barrel.Sight,TEXT("no fitting under recent fire")))return;
+        Peer.Visited.Remove(3);Peer.LastHit=-10;
+        Run->GatherAtCase(Peer,3);Run->GatherAtCase(Peer,3);
+        if(!Need(Stock->Extras.IsEmpty()&&Barrel.Sight==1&&User==S.Runners[0].Worn.Details[Primary],
+            TEXT("one lens goes to the opponent only and cannot be taken twice")))return;
+        Peer.Worn.Pouches={Supply(0,6,true)};
+        Peer.bMagazine=true;Peer.Charge=0;Peer.ActiveCapacity=RifleSize;Peer.LoadedType=0;Peer.LoadedLayers=0;
+        Run->ApplyCargo(Peer);
+        Advance();return;
+    }
+    case 15:
+        if(!Peer.Pressing.Done&&Elapsed<4.8f)return;
+        if(!Need(Peer.Activity==EFogActivity::PackRounds&&Peer.Pressing.Done==1&&Peer.Bullets()==5,
+            TEXT("a calm opponent packs one real round when only loose stock remains")))return;
+        Run->Tag(1,0,EFogZone::Limb,0,1,INDEX_NONE,B::ShinL);
+        if(!Need(Peer.Activity==EFogActivity::None&&Peer.Bullets()+Peer.Charge==6,
+            TEXT("a hit interrupts the pilot without discarding or duplicating rounds")))return;
+        ResetPatient(100);
+        Peer.Worn.PocketLayers.Reset();Peer.Charge=6;
+        Peer.LoadedType=0;Peer.LoadedLayers=0;Peer.bMagazine=true;
+        Peer.Visited.Remove(3);Peer.Target=3;Peer.LastHit=S.Elapsed-.55f;
+        S.Cache(3)->bSearched=false;S.Cache(3)->Opening=0;
+        S.Cache(3)->ClaimedBy=INDEX_NONE;
+        AI->SetActorTickEnabled(true);AI->Watch();
+        AI->SightRadius=0;
+        ProbeOrigin=S.Cache(3)->Position;
+        Advance();return;
+    case 16:
+        if(!Ch->bHauling&&Elapsed<1.f)return;
+        if(!Need(Ch->bHauling&&Run->Hauling(1)&&!Run->Hauling()&&S.Cache(3)->ClaimedBy==1,
+            TEXT("the exposed stop triggers the pilot's own grip and exclusive claim")))return;
+        Advance();return;
+    case 17:
+        if(FVector::Dist2D(ProbeOrigin,S.Cache(3)->Position)<12.f&&Elapsed<.75f)return;
+        UE_LOG(LogTemp,Display,TEXT("PILOT_HANDS pull=%.2f t=%.3f"),FVector::Dist2D(ProbeOrigin,S.Cache(3)->Position),Elapsed);
+        if(!Need(Ch->bHauling&&FVector::Dist2D(ProbeOrigin,S.Cache(3)->Position)>=12.f&&
+            !Run->Pulse(1)&&Peer.Charge==6,TEXT("physical case moves with a backstep and occupies both hands")))return;
+        Peer.LastHit=S.Elapsed;Peer.Target=INDEX_NONE;
+        Advance();return;
+    case 18:
+    {
+        if(Elapsed<.16f)return;
+        if(!Need(!Ch->bHauling&&!Run->Hauling(1)&&S.Cache(3)->ClaimedBy<0&&AI->PullCase<0,
+            TEXT("a new hit releases the moved case without retaining the claim")))return;
+        ResetPatient(100);
+        auto* Slab=NewObject<UBoxComponent>(Run,NAME_None,RF_Transient);
+        Slab->SetBoxExtent(FVector(610,400,20));Slab->SetWorldLocation(FVector(-980,0,1880));
+        Slab->SetCollisionProfileName(TEXT("BlockAll"));Slab->SetCanEverAffectNavigation(false);Slab->RegisterComponent();
+        // Isolate perception from an unrelated courier reassignment at 44.5s.
+        S.Line.NextBid=S.Limit;
+        Place({-1100,0,1900});
+        auto* User=Runner();
+        User->GetCharacterMovement()->StopMovementImmediately();
+        User->SetActorLocation(FVector(-908,0,1994),false,nullptr,ETeleportType::TeleportPhysics);
+        Peer.Charge=0;Peer.bMagazine=true;
+        Peer.NextSignal=S.Elapsed;AI->SightRadius=450;AI->Watch();
+        KitPeak=0;
+        Advance();return;
+    }
+    case 19:
+    {
+        auto& BeltWell=Peer.Worn.Details[SideSlot];
+        KitPeak=FMath::Max(KitPeak,Ch->Pose.Single);
+        const int RoundsLeft=Rounds(BeltWell.Seated);
+        if(RoundsLeft>=2&&Elapsed<3.6f)return;
+        UE_LOG(LogTemp,Display,TEXT("PILOT_HANDS side=%d draw=%.2f single=%.2f seen=%d t=%.3f charges=%d/%d"),
+            Ch->bSideOut,Ch->Pose.SideDraw,KitPeak,AI->HasContact(),Elapsed,Peer.Charge,RoundsLeft);
+        UE_LOG(LogTemp,Display,TEXT("PILOT_HANDS pos=%s target=%s aim=%s watch=%d busy=%d fire=%d"),*Ch->FootPoint().ToString(),
+            *Runner()->FootPoint().ToString(),*AI->GetControlRotation().ToString(),AI->bWatching,AI->bHandsBusy,AI->GetActionCount(TEXT("Signal")));
+        if(!Need(Ch->bSideOut&&Ch->bSingleAim&&KitPeak>.4f&&!Peer.Charge&&RoundsLeft==1&&
+            Elapsed>AI->ReactionSeconds&&S.Runners[0].Worn.Details[SideSlot].Seated!=BeltWell.Seated,
+            TEXT("reacts in sight, raises one handed and spends only a finite backup round")))return;
+        if(!Need(Peer.Worn.PutPocket(Supply(2,4)),TEXT("reserve short magazine in a physical slot")))return;
+        Advance();return;
+    }
+    case 20:
+        if(Ch->Pose.PistolReload<.17f&&Elapsed<3.f)return;
+        if(!Need(Ch->Pose.PistolReload>=.17f&&!Peer.Charge&&Rounds(Peer.Worn.Details[SideSlot].Seated)==0&&
+            Peer.Worn.Pouches.Num()==1&&Peer.Worn.Pouches[0]==Supply(2,4),
+            TEXT("pilot requests a real pistol reload without early seating")))return;
+        Peer.Worn.Pouches[0]=Supply(1,3);
+        Advance();return;
+    case 21:
+        if(Elapsed<.91f)return;
+        if(!Need(!Rounds(Peer.Worn.Details[SideSlot].Seated)&&Peer.Worn.Pouches[0]==Supply(1,3),
+            TEXT("moving the reserved magazine invalidates the old exchange")))return;
+        Advance();return;
+    case 22:
+        if(!Rounds(Peer.Worn.Details[SideSlot].Seated)&&Elapsed<2.f)return;
+        if(!Need(Peer.Worn.Details[SideSlot].Seated==Supply(1,3)&&Peer.Worn.Pouches.Num()==1&&
+            Peer.Worn.Pouches[0]==Supply(0,0),TEXT("retry seats the replacement once and preserves the empty shell")))return;
+        Runner()->SetActorLocation(FVector(-1430,0,1994),false,nullptr,ETeleportType::TeleportPhysics);
+        AI->SetControlRotation(FRotator::ZeroRotator);Advance();return;
+    case 23:
+        if(Elapsed<.95f)return;
+        if(!Need(!Ch->UsingSidearm()&&!Ch->bSingleAim&&Peer.Worn.Details[SideSlot].Seated==Supply(1,3),
+            TEXT("loss of vision ends single aim and holsters the backup")))return;
+        // Clear the prior gunshot's ongoing bleed before the independent
+        // blade test. Track the discrete hit event as well as body health.
+        S.Runners[0].Condition.Bind(*C.Sim.Rules,777,S.Limit,false,0.);
+        S.Runners[0].Link=100;
+        KitOrigin.X=S.Runners[0].LastHit;
+        Peer.Worn.Details[SideSlot].Seated=Supply(1,0);
+        Peer.Worn.Details[SideSlot].SeatedLayers=0;
+        Runner()->SetActorLocation(FVector(-1009,0,1994),false,nullptr,ETeleportType::TeleportPhysics);
+        AI->StopRace();AI->SetControlRotation(FRotator::ZeroRotator);AI->SightRadius=300;AI->Watch();KitMin=S.Runners[0].Link;
+        Advance();return;
+    case 24:
+    {
+        if(Ch->Pose.BladeSwing<0.f&&Elapsed<3.f)return;
+        if(!Need(Ch->bKnifeOut&&Ch->Pose.BladeSwing>=0.f&&Ch->Pose.BladeSwing<.42f&&!Ch->bSideOut,
+            TEXT("at contact distance an empty opponent draws and starts a real knife swing")))return;
+        auto* Wall=NewObject<UBoxComponent>(Run,NAME_None,RF_Transient);
+        Wall->SetBoxExtent(FVector(2,56,111));Wall->SetWorldLocation(FVector(-1055,0,2011));
+        Wall->SetCollisionProfileName(TEXT("BlockAll"));Wall->SetCanEverAffectNavigation(false);
+        Wall->ComponentTags.Add(TEXT("BladeScreen"));Wall->RegisterComponent();
+        Advance();return;
+    }
+    case 25:
+        if(Elapsed<.91f)return;
+        UE_LOG(LogTemp,Display,TEXT("PILOT_HANDS screen seen=%d knife=%d swing=%.2f hp=%.2f/%.2f last=%.3f/%.3f"),
+            AI->HasContact(),Ch->bKnifeOut,Ch->Pose.BladeSwing,KitMin,S.Runners[0].Link,KitOrigin.X,S.Runners[0].LastHit);
+        if(!Need(!AI->HasContact()&&KitMin==S.Runners[0].Link&&S.Runners[0].LastHit==KitOrigin.X&&!Ch->bKnifeOut,
+            TEXT("intervening cover stops blade contact and ends the attempt")))return;
+        for(auto* Wall:Run->GetComponentsByTag(UBoxComponent::StaticClass(),TEXT("BladeScreen")))Wall->DestroyComponent();
+        AI->SetControlRotation(FRotator::ZeroRotator);
+        Advance();return;
+    case 26:
+        if(KitMin==S.Runners[0].Link&&Elapsed<3.5f)return;
+        Require(KitMin>S.Runners[0].Link&&S.Runners[0].LastFamily==Fog::KnifeHit&&
+            S.Runners[0].LastHit>KitOrigin.X&&Peer.Charge==0&&Ch->bKnifeOut&&Ch->Pose.BladeSwing>=.42f,
+            TEXT("unobstructed knife contact reaches the target only at the contact frame"));
         EndBench();return;
     }
 }

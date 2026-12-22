@@ -2,6 +2,7 @@
 #include "FogPoint.h"
 #include "RidgeCharacter.h"
 #include "RidgeController.h"
+#include "RidgeRival.h"
 #include "RidgeSession.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -129,12 +130,12 @@ bool AFogPoint::MoveCase(FFogCache& C,FVector At,FQuat Rotation)
     return true;
 }
 
-int32 AFogRun::FindGrip(FVector& At,FName& Bone)const
+int32 AFogRun::FindGrip(FVector& At,FName& Bone,int32 RunnerId)const
 {
     Bone=NAME_None;
-    if(!bReady||Sighting()||R().bEnded||R().Runners.IsEmpty()||!Player().IsActive()||!Local)return INDEX_NONE;
-    auto* Ch=Player().Body.Get();
-    if(!Ch||Player().Activity!=EFogActivity::None||Ch->Transit.IsBusy()||
+    if(!bReady||Sighting()||R().bEnded||!R().Runners.IsValidIndex(RunnerId)||!R().Runners[RunnerId].IsActive()||!Local)return INDEX_NONE;
+    auto* Ch=R().Runners[RunnerId].Body.Get();
+    if(!Ch||R().Runners[RunnerId].Activity!=EFogActivity::None||Ch->Transit.IsBusy()||
         !Ch->GetCharacterMovement()->IsMovingOnGround()||Ch->Stance==ERidgeStance::Prone)return INDEX_NONE;
     const auto Eye=Ch->FieldEye(),Forward=Ch->AimHeading().Vector(),Feet=Ch->FootPoint();
     int Id=INDEX_NONE;
@@ -179,22 +180,24 @@ int32 AFogRun::FindGrip(FVector& At,FName& Bone)const
     return Id;
 }
 
-void AFogRun::BeginHaul()
+void AFogRun::BeginHaul(int32 RunnerId,int32 Expected)
 {
-    if(Hauling()||!Local||Local->Page!=EFogPage::Field)return;
+    if(Hauling(RunnerId)||!Local||(!RunnerId&&Local->Page!=EFogPage::Field))return;
     FVector At;
     FName Joint;
-    const int Id=FindGrip(At,Joint);
+    const int Id=FindGrip(At,Joint,RunnerId);
+    if(Id<0||(Expected>=0&&Id!=Expected))return;
     auto* Site=Node(Id);
     auto* C=R().Cache(Id);
-    auto* Ch=Local->Runner();
-    if(!Site||!C||!Ch||Ch->bFreeLook||Ch->bSingleAim||Ch->bClose||Ch->Sprinting()||
-        !Player().Condition.Sim.S.Abilities().bReload)return;
+    auto* Ch=R().Runners[RunnerId].Body.Get();
+    if(!Site||!C||!Ch||Ch->UsingSidearm()||Ch->HandlingKnife()||Ch->bFreeLook||Ch->bSingleAim||Ch->bClose||Ch->Sprinting()||
+        !R().Runners[RunnerId].Condition.Sim.S.Abilities().bReload)return;
     if(C->FallenId>=0)
     {
         if(!Site->WakeFall(*C))return;
     }
     else if(!Site->FindCaseWall(*C)||Ch->GetMovementBaseObject()==Site->CaseWall->Shape.Get())return;
+    auto& Rope=Tethers.FindOrAdd(RunnerId);
     auto Make=[&](const TCHAR* Key)
     {
         auto* Model=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Key,Key));
@@ -208,43 +211,43 @@ void AFogRun::BeginHaul()
         Part->RegisterComponent();
         return Part;
     };
-    if(!TowWeb)TowWeb=Make(TEXT("HaulWeb"));
-    if(!TowHook)TowHook=Make(TEXT("HaulHook"));
-    if(!TowWeb||!TowHook)return;
-    TowId=Id;
-    TowBone=Joint;
-    TowPoint=Site->GetActorTransform().InverseTransformPosition(At);
-    TowLength=FMath::Clamp(FVector::Dist2D(Ch->FootPoint(),At),68.,119.);
-    TowAge=0.f;
-    TowProgress=0;
-    C->ClaimedBy=0;
+    if(!Rope.TowWeb)Rope.TowWeb=Make(TEXT("HaulWeb"));
+    if(!Rope.TowHook)Rope.TowHook=Make(TEXT("HaulHook"));
+    if(!Rope.TowWeb||!Rope.TowHook)return;
+    Rope.TowId=Id;
+    Rope.TowBone=Joint;
+    Rope.TowPoint=Site->GetActorTransform().InverseTransformPosition(At);
+    Rope.TowLength=FMath::Clamp(FVector::Dist2D(Ch->FootPoint(),At),68.,119.);
+    Rope.TowAge=0.f;
+    Rope.TowProgress=0;
+    C->ClaimedBy=RunnerId;
     Site->bTowed=true;
     Ch->bHauling=true;
-    Local->bSprintLock=Local->bTapSprint=false;
-    FieldCue(TEXT("haulclip"),.32f);
+    if(!RunnerId)Local->bSprintLock=Local->bTapSprint=false;
+    SignalCue(R().Runners[RunnerId],TEXT("haulclip"),.32f);
 }
 
-void AFogRun::EndHaul()
+void AFogRun::EndHaul(int32 RunnerId)
 {
-    if(!Hauling())return;
-    auto* C=R().Cache(TowId);
-    if(C&&C->ClaimedBy==0)C->ClaimedBy=INDEX_NONE;
-    if(auto* Site=Node(TowId))
+    if(!Hauling(RunnerId))return;
+    auto& Rope=Tethers.FindChecked(RunnerId);
+    auto* C=R().Cache(Rope.TowId);
+    if(C&&C->ClaimedBy==RunnerId)C->ClaimedBy=INDEX_NONE;
+    if(auto* Site=Node(Rope.TowId))
     {
         Site->bTowed=false;
         Site->StillTime=0;
         if(Site->Falling)Site->FallAge=0;
     }
-    if(TowWeb)TowWeb->SetVisibility(false);
-    if(TowHook)TowHook->SetVisibility(false);
-    TowId=INDEX_NONE;
-    TowBone=NAME_None;
-    if(Local&&Local->Runner())
+    if(Rope.TowWeb)Rope.TowWeb->SetVisibility(false);
+    if(Rope.TowHook)Rope.TowHook->SetVisibility(false);
+    Rope.TowId=INDEX_NONE;
+    Rope.TowBone=NAME_None;
+    if(auto* Ch=R().Runners[RunnerId].Body.Get())
     {
-        auto* Ch=Local->Runner();
         Ch->bHauling=false;
         Ch->Pose.DeskReach=0;
-        FieldCue(TEXT("haulclip"),.21f,.79f);
+        SignalCue(R().Runners[RunnerId],TEXT("haulclip"),.21f,.79f);
     }
     if(C&&C->bRelocated)
     {
@@ -254,59 +257,60 @@ void AFogRun::EndHaul()
     }
 }
 
-void AFogRun::TickHaul(float Dt)
+void AFogRun::TickHaul(float Dt,int32 RunnerId)
 {
-    if(!Hauling())return;
-    auto* Ch=Local?Local->Runner():nullptr;
-    auto* C=R().Cache(TowId);
-    auto* Site=Node(TowId);
-    if(!Ch||!Site||!C||C->ClaimedBy!=0||!Player().IsActive()||Local->Page!=EFogPage::Field||
-        Ch->Transit.IsBusy()||Player().Activity!=EFogActivity::None||
-        !Ch->GetCharacterMovement()->IsMovingOnGround()||!Player().Condition.Sim.S.Abilities().bReload)
-    {EndHaul();return;}
-    TowAge+=Dt;
+    if(!Hauling(RunnerId))return;
+    auto& Rope=Tethers.FindChecked(RunnerId);
+    auto* Ch=R().Runners[RunnerId].Body.Get();
+    auto* C=R().Cache(Rope.TowId);
+    auto* Site=Node(Rope.TowId);
+    if(!Ch||!Site||!C||C->ClaimedBy!=RunnerId||!R().Runners[RunnerId].IsActive()||(!RunnerId&&Local->Page!=EFogPage::Field)||
+        Ch->Transit.IsBusy()||R().Runners[RunnerId].Activity!=EFogActivity::None||
+        !Ch->GetCharacterMovement()->IsMovingOnGround()||!R().Runners[RunnerId].Condition.Sim.S.Abilities().bReload)
+    {EndHaul(RunnerId);return;}
+    Rope.TowAge+=Dt;
     const bool Person=C->FallenId>=0;
     auto* Rig=Site->Falling.Get();
-    if(Person&&!Rig){EndHaul();return;}
+    if(Person&&!Rig){EndHaul(RunnerId);return;}
     auto Anchor=[&]()
     {
         if(Person)
         {
-            auto* Bone=Rig->GetBodyInstance(TowBone);
-            const FVector Joint=Bone?Bone->GetUnrealWorldTransform().GetLocation():Rig->GetSocketLocation(TowBone);
+            auto* Bone=Rig->GetBodyInstance(Rope.TowBone);
+            const FVector Joint=Bone?Bone->GetUnrealWorldTransform().GetLocation():Rig->GetSocketLocation(Rope.TowBone);
             // Put the clasp on the nearest side of the belt rather than at
             // the internal joint. Apply the load at the same rigid body.
-            if(TowBone==TEXT("Pelvis")||TowBone==TEXT("Chest"))
+            if(Rope.TowBone==TEXT("Pelvis")||Rope.TowBone==TEXT("Chest"))
             {
                 const auto Axis=(Rig->GetSocketLocation(TEXT("Chest"))-Rig->GetSocketLocation(TEXT("Pelvis"))).GetSafeNormal2D();
                 const auto Side=FVector::CrossProduct(FVector::UpVector,Axis);
-                return Joint+Axis*(TowBone==TEXT("Pelvis")?11.:0.)+Side*(TowBone==TEXT("Pelvis")?-13.:9.)+FVector(0,0,12);
+                return Joint+Axis*(Rope.TowBone==TEXT("Pelvis")?11.:0.)+Side*(Rope.TowBone==TEXT("Pelvis")?-13.:9.)+FVector(0,0,12);
             }
             return Joint+FVector(0,0,3);
         }
-        return Site->GetActorTransform().TransformPosition(TowPoint);
+        return Site->GetActorTransform().TransformPosition(Rope.TowPoint);
     };
     auto End=Anchor();
     const FVector Base=Ch->FootPoint();
     const auto Ahead=Ch->AimHeading().Vector().GetSafeNormal2D();
     if(FVector::DistSquared2D(End,Base)>205.*205.||FMath::Abs(End.Z-Base.Z)>112.||
         (End-Base).GetSafeNormal2D().Dot(Ahead)<.26)
-    {EndHaul();return;}
-    const FVector Seek=Base+Ahead*TowLength;
+    {EndHaul(RunnerId);return;}
+    const FVector Seek=Base+Ahead*Rope.TowLength;
     FCollisionQueryParams Q(SCENE_QUERY_STAT(HaulTether),false,Ch);
     Q.AddIgnoredActor(Site);
     if(Site->CaseWall.IsValid())Q.AddIgnoredActor(Site->CaseWall.Get());
     if(GetWorld()->LineTraceTestByChannel(Base+FVector(0,0,66),End,ECC_Visibility,Q))
-    {EndHaul();return;}
+    {EndHaul(RunnerId);return;}
     const FVector Previous=C->Position;
-    if(TowAge>.21f)
+    if(Rope.TowAge>.21f)
     {
         if(Person)
         {
             const auto Goal=Seek+FVector(0,0,47);
-            const auto Speed=Rig->GetPhysicsLinearVelocity(TowBone);
+            const auto Speed=Rig->GetPhysicsLinearVelocity(Rope.TowBone);
             const auto Pull=((Goal-End)*127.-Speed*18.+FVector(0,0,950)).GetClampedToMaxSize(4800.);
-            Rig->AddForce(Pull,TowBone,true);
+            Rig->AddForce(Pull,Rope.TowBone,true);
             // Transfer some of the weight through the harness rather than
             // accelerating the small wrist body hard enough to stretch joints.
             const FVector Trunk=Rig->GetSocketLocation(TEXT("Pelvis"));
@@ -332,7 +336,7 @@ void AFogRun::TickHaul(float Dt)
     }
     End=Anchor();
     auto& Pose=Ch->Pose;
-    Pose.DeskReach=FMath::SmoothStep(.03f,.26f,TowAge);
+    Pose.DeskReach=FMath::SmoothStep(.03f,.26f,Rope.TowAge);
     // The wrist gives a little with each step that drags the load; standing, it holds still.
     Pose.DeskTurn=-12.f+4.f*Pose.Stride*FMath::Sin(Pose.Phase*2*PI);
     const bool Left=Pose.Carry>.1f&&Pose.HandSide>0;
@@ -344,10 +348,10 @@ void AFogRun::TickHaul(float Dt)
     // way FogAmmoCheck finds the thumb pad. At the load end it stops inside the hook's buckle.
     const FName Glove=Left?TEXT("Hand_L"):TEXT("Hand_R");
     const auto* Skin=Ch->GetMesh();
-    if(!Skin||!Skin->GetSkinnedAsset()){EndHaul();return;}
+    if(!Skin||!Skin->GetSkinnedAsset()){EndHaul(RunnerId);return;}
     const auto& Ref=Skin->GetSkinnedAsset()->GetRefSkeleton();
     const int32 HandId=Ref.FindBoneIndex(Glove);
-    if(HandId==INDEX_NONE){EndHaul();return;}
+    if(HandId==INDEX_NONE){EndHaul(RunnerId);return;}
     FQuat Bind=FQuat::Identity;
     for(int32 I=HandId;I>=0;I=Ref.GetParentIndex(I))Bind=Ref.GetRefBonePose()[I].GetRotation()*Bind;
     auto Fist=Skin->GetSocketTransform(Glove);
@@ -360,7 +364,7 @@ void AFogRun::TickHaul(float Dt)
     // the case's Y at the narrow ends, along X at the long sides). On a fallen body it follows the webbing, so
     // the buckle stays flat on it.
     const FVector BarAxis=Person?QAxis.GetAxisY():Site->GetActorQuat().RotateVector(
-        FMath::Abs(TowPoint.X)>FMath::Abs(TowPoint.Y)?FVector::YAxisVector:FVector::XAxisVector);
+        FMath::Abs(Rope.TowPoint.X)>FMath::Abs(Rope.TowPoint.Y)?FVector::YAxisVector:FVector::XAxisVector);
     FQuat QHook=FRotationMatrix::MakeFromXY(End-Hand,BarAxis).ToQuat();
     if(QHook.GetAxisZ().Z<0)QHook*=FQuat(FVector::XAxisVector,PI);
     // The webbing has two equivalent faces. Share roll between the
@@ -368,17 +372,77 @@ void AFogRun::TickHaul(float Dt)
     FQuat Flat=QHook;
     if(Flat.GetAxisY().Dot(QAxis.GetAxisY())<0.)Flat*=FQuat(FVector::XAxisVector,PI);
     const FQuat WebAxis=FQuat::Slerp(QAxis,Flat,.53f);
-    const bool Taut=TowAge>.16f&&Span.SizeSquared()>16;
+    const bool Taut=Rope.TowAge>.16f&&Span.SizeSquared()>16;
     if(Taut)
     {
-        TowWeb->SetWorldTransform(FTransform(WebAxis,Hand,FVector(Span.Size()/100.,1,1)));
-        TowHook->SetWorldTransform(FTransform(QHook,End));
+        Rope.TowWeb->SetWorldTransform(FTransform(WebAxis,Hand,FVector(Span.Size()/100.,1,1)));
+        Rope.TowHook->SetWorldTransform(FTransform(QHook,End));
     }
-    TowWeb->SetVisibility(Taut);TowHook->SetVisibility(Taut);
-    TowProgress+=Person?float(Ch->GetVelocity().Size2D())*Dt:float(FVector::Dist(Previous,C->Position));
-    if(TowProgress>72.f)
+    Rope.TowWeb->SetVisibility(Taut);Rope.TowHook->SetVisibility(Taut);
+    Rope.TowProgress+=Person?float(Ch->GetVelocity().Size2D())*Dt:float(FVector::Dist(Previous,C->Position));
+    if(Rope.TowProgress>72.f)
     {
-        TowProgress=0;
-        FieldCue(Person?TEXT("haulcloth"):TEXT("haulscrape"),Person?.175f:.15f,.98f+.07f*FMath::Sin(TowAge*5.f));
+        Rope.TowProgress=0;
+        SignalCue(R().Runners[RunnerId],Person?TEXT("haulcloth"):TEXT("haulscrape"),Person?.175f:.15f,.98f+.07f*FMath::Sin(Rope.TowAge*5.f));
     }
+}
+
+bool AFogRun::PilotGrip(FFogRunner& W,float Dt,bool Available)
+{
+    auto* AI=W.Pilot.Get();
+    auto* Ch=W.Body.Get();
+    const float Now=R().Elapsed;
+    const bool Pulling=Hauling(W.Id);
+    const bool Ready=Available&&!Ch->Transit.IsBusy()&&!Ch->UsingSidearm()&&!Ch->HandlingKnife()&&
+        Ch->GetCharacterMovement()->IsMovingOnGround()&&Ch->Stance!=ERidgeStance::Prone&&!Ch->Sprinting()&&
+        W.Charge>0&&!W.bMail&&!W.bEcho&&W.Link>42.f;
+    // Back away with the box before searching when the stop recently drew
+    // fire. Use the real handles, and abandon this attempt if contested.
+    if(AI->PullCase<0)
+    {
+        if(!Ready||Now-W.LastHit>3.f||Now<AI->NextGrip||W.Target<0||W.Visited.Contains(W.Target))return false;
+        const auto* C=R().Cache(W.Target);
+        if(!C||C->RoomSlot>=0||C->ClaimedBy>=0||C->bSearched||C->FallenId>=0||
+            FVector::DistSquared2D(C->Position,Ch->FootPoint())>162.*162.||Near(W)!=W.Target)return false;
+        AI->PullCase=W.Target;
+        AI->NextGrip=Now+8.f;
+        AI->GripUntil=Now+.85f;
+    }
+    const auto* Site=Node(AI->PullCase);
+    const auto* Box=R().Cache(AI->PullCase);
+    if(!Ready||!Site||!Box||Now>=AI->GripUntil||W.Target!=AI->PullCase||
+       Box->bSearched||Box->ClaimedBy!=(Pulling?W.Id:INDEX_NONE)||
+       (AI->BackStep&&!Pulling))
+    {
+        EndHaul(W.Id);
+        AI->PullCase=INDEX_NONE;
+        AI->BackStep=false;
+        W.NextPlan=Now;
+        return false;
+    }
+    W.LastMoved=Now;
+    if(!Pulling)
+    {
+        Ch->bFreeLook=Ch->bClose=Ch->bSingleAim=false;
+        const auto Base=Site->GetActorTransform();
+        const FVector Eye=Ch->FieldEye();
+        FVector Best=FVector::ZeroVector;
+        double Nearest=DBL_MAX;
+        for(const auto& Point:Haul::Anchors)
+        {
+            const auto Here=Base.TransformPosition(Point);
+            if((Eye-Here).Dot(Base.TransformVectorNoScale(Point.GetSafeNormal2D()))<=0.)continue;
+            const double D=FVector::DistSquared(Eye,Here);
+            if(D<Nearest){Best=Here;Nearest=D;}
+        }
+        if(Nearest==DBL_MAX)return true;
+        AI->Face(*Ch,Best-Eye,Dt);
+        BeginHaul(W.Id,AI->PullCase);
+        if(Hauling(W.Id))
+        {
+            AI->GripUntil=Now+.79f;
+            AI->BackStep=true;
+        }
+    }
+    return true;
 }

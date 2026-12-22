@@ -29,7 +29,7 @@ namespace FogService
     bool Submit(UFogVoyage& Voyage,ETask Task,int32 Slot,int32 Option,int32 Tile,int32 Revision);
     int32 FieldSocket(int32 Kind,const FFogSpec& Target);
     bool Refit(AFogRun& Run,int32 Slot,int32 Socket,const FFogTile* Incoming,FString& Result,
-        int32 CacheId=INDEX_NONE,bool Preview=false);
+        int32 CacheId=INDEX_NONE,bool Preview=false,int32 RunnerId=0);
     bool ReversePlates(AFogRun& Run,FString& Result);
     bool InField(AFogRun& Run,bool Back,int32 Tile,FString& Result,bool Lens=false);
     bool PickSupply(AFogRun& Run,int32 Type,FString& Result);

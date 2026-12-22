@@ -94,6 +94,11 @@ public:
     // Set by the match each tick: reloading, treating, throwing, searching,
     // rushing or an injury that keeps this runner from using the rifle.
     bool bHandsBusy=false;
+    // Decisions consume the last observed range only after the reaction delay.
+    float SeenRange(float Now)const{return HasContact()&&Now>=ReactAt?ObservedDistance:0.f;}
+    int32 PullCase=INDEX_NONE;
+    float GripUntil=0.f,NextGrip=0.f;
+    bool BackStep=false;
 
     UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Ridge|Rival",meta=(ClampMin="60",ClampMax="540"))
     float TurnDegreesPerSecond=305.f;

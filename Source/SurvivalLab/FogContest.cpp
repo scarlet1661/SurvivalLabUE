@@ -269,7 +269,7 @@ bool AFogRun::Pulse(int32 Id,bool bFollowing)
     const bool Pistol=Body&&Body->bSideOut;
     if(Pistol&&(!Who.Worn.Rank[FogStore::SideSlot]||Body->Pose.SideDraw<.99f||Body->Pose.PassingPistol()||Body->Pose.PistolReload>=0.f))return false;
     if(!Who.IsActive()||!Body||Who.Activity!=EFogActivity::None||Who.RushUntil>S.Elapsed||
-        Body->HandlingKnife()||Body->Transit.IsClimb()||!Body->Pack()||(!Pistol&&!Body->Pack()->bScanner))return false;
+        Body->bHauling||(!Pistol&&Body->UsingSidearm())||Body->HandlingKnife()||Body->Transit.IsClimb()||!Body->Pack()||(!Pistol&&!Body->Pack()->bScanner))return false;
     // Check support before the automatic cadence gate, even between shots.
     // A held trigger cannot resume on landing without a fresh press.
     if(!Body->HasWeaponSupport(Body->bSingleAim)||Body->Sprinting())return false;
@@ -310,7 +310,8 @@ bool AFogRun::Pulse(int32 Id,bool bFollowing)
         if(!Id)Notify(0,Local->KeyName(EKeys::R)+TEXT("   手枪换匣"));
         return false;
     }
-    if(!Pistol&&Who.Charge<=0){if(Id)Action(Id,EFogActivity::Charge);return false;}
+    // Let the decision tick choose between a backup and a slow reload.
+    if(!Pistol&&Who.Charge<=0)return false;
     if(!Id&&!Pistol&&(Body->Pose.SwitchHands>.05f||Body->Pose.Carry<.5f||Body->Pose.Sling>.05f))return false;
 
     // The view only selects a destination. Animation supplies the one origin
@@ -476,7 +477,7 @@ void AFogRun::Tag(int32 Victim,int32 From,EFogZone Zone,int32 Family,int32 Ratin
     auto& Target=S.Runners[Victim];
     auto& Author=S.Runners[From];
     if(!Target.IsActive())return;
-    if(!Victim)EndHaul();
+    EndHaul(Victim);
     const bool Blade=Family==Fog::KnifeHit;
     const auto Result=Blade?FogStore::Absorb(Target.Worn,Zone,21,0):
         FogStore::Impact(Target.Worn,Zone,Family,Rating?Rating:Author.Worn.Rank[FogStore::Primary]);

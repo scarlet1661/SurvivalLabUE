@@ -14,6 +14,19 @@ namespace FogLossTime
     inline constexpr float ReportAt=3.18f;
 }
 
+USTRUCT()
+struct FFogTether
+{
+    GENERATED_BODY()
+    int32 TowId=INDEX_NONE;
+    FName TowBone=NAME_None;
+    FVector TowPoint=FVector::ZeroVector;
+    double TowLength=0;
+    float TowAge=0,TowProgress=0;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> TowWeb;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> TowHook;
+};
+
 // The standalone round is authoritative. Human and AI issue identical requests.
 UCLASS()
 class SURVIVALLAB_API AFogRun : public AActor
@@ -101,10 +114,10 @@ public:
     bool Sighting()const{return SightingRound.IsValid();}
     bool LaneClear()const;
     void SupplySighting();
-    bool Hauling()const{return TowId!=INDEX_NONE;}
-    int32 FindGrip(FVector& At,FName& Bone)const;
-    void BeginHaul();
-    void EndHaul();
+    bool Hauling(int32 RunnerId=0)const{const auto* T=Tethers.Find(RunnerId);return T&&T->TowId!=INDEX_NONE;}
+    int32 FindGrip(FVector& At,FName& Bone,int32 RunnerId=0)const;
+    void BeginHaul(int32 RunnerId=0,int32 Expected=INDEX_NONE);
+    void EndHaul(int32 RunnerId=0);
     FFogRound& R()const{return Sighting()?*SightingRound:Voyage->Round;}
     FFogRunner& Player()const{return R().Runners[0];}
     AFogPoint* Node(int32 Id)const;
@@ -208,11 +221,11 @@ public:
     void SignalCue(const FFogRunner& Source,FName Key,float Volume,float Pitch=1.f)const;
     // False cuts a held trigger until the next press, including on the last round.
     bool Pulse(int32 Id,bool bFollowing=false);
-    void ToggleKnife();
-    void ToggleSidearm();
-    bool ExchangeSideMag(int32 Pocket=INDEX_NONE,bool Remove=false);
-    void TickSidearm(float Dt);
-    void SwingKnife();
+    void ToggleKnife(int32 Id=0);
+    void ToggleSidearm(int32 Id=0);
+    bool ExchangeSideMag(int32 Pocket=INDEX_NONE,bool Remove=false,int32 Id=0);
+    void TickSidearm(float Dt,int32 Id=0);
+    void SwingKnife(int32 Id=0);
     void Tool(int32 Id);
     bool ReadyToss(FFogRunner& Who,int Kind,int32 Exact=INDEX_NONE);
     void SendHome(bool bKeep);
@@ -233,14 +246,8 @@ private:
     void StopToss(FFogRunner& Who);
     void TickFlights(float Dt);
     void Burst(const FFogFlight& Item);
-    void TickHaul(float Dt);
-    int32 TowId=INDEX_NONE;
-    FName TowBone=NAME_None;
-    FVector TowPoint=FVector::ZeroVector;
-    double TowLength=0;
-    float TowAge=0,TowProgress=0;
-    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> TowWeb;
-    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> TowHook;
+    void TickHaul(float Dt,int32 RunnerId=0);
+    UPROPERTY(Transient) TMap<int32,FFogTether> Tethers;
     TUniquePtr<FFogRound> SightingRound;
     TSharedPtr<struct FSightingEntry> SightingEntry;
     void LeaveSighting();
@@ -248,9 +255,9 @@ private:
     TArray<TWeakObjectPtr<class UBoxComponent>> Gongs;
     float Swing[3]={}, SwingRate[3]={};
     void TickSighting(float Dt);
-    bool KnifeReady()const;
-    void TickKnife(float Dt);
-    void KnifeContact();
+    bool KnifeReady(int32 Id=0)const;
+    void TickKnife(float Dt,int32 Id=0);
+    void KnifeContact(int32 Id=0);
     void StrikePlate(const FHitResult& Hit);
     void LoadFieldSounds();
     UPROPERTY(Transient) TObjectPtr<class USoundAttenuation> ReportFalloff;
@@ -266,6 +273,9 @@ private:
     void TickRound(float Dt);
     void TickRunner(FFogRunner& Who,float Dt);
     void TickPilot(FFogRunner& Who);
+    bool PilotHands(FFogRunner& Who,float Dt);
+    bool PilotGrip(FFogRunner& Who,float Dt,bool Available);
+    bool FitFind(FFogRunner& Who,FFogCache& Case);
     void TickPulses(float Dt);
     void TickTransport();
     void Resolve(FFogRunner& Who,EFogOutcome Status);
