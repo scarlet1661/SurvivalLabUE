@@ -47,14 +47,11 @@ float URidgeMotion::GetMaxSpeed()const
     if(R->Reach!=0)V=0;
     return V;
 }
-namespace
+float ARidgeCharacter::LoadFraction()const
 {
-    float LoadFraction(const ARidgeCharacter& Ch)
-    {
-        const auto* Items=Ch.Pack();
-        const float Mass=(Ch.bFieldRunner?Ch.FieldMass:0.f)+(Items?Items->Kg():0.f);
-        return FMath::Clamp((Mass-3.f)/32.f,0.f,1.f);
-    }
+    const auto* Items=Pack();
+    const float Mass=(bFieldRunner?FieldMass:0.f)+(Items?Items->Kg():0.f);
+    return FMath::Clamp((Mass-3.f)/32.f,0.f,1.f);
 }
 float URidgeMotion::GetMaxAcceleration()const
 {
@@ -64,13 +61,13 @@ float URidgeMotion::GetMaxAcceleration()const
     // A light first step responds quickly. Pushing a loaded kit up to
     // sprint speed takes longer, without changing the directional limits.
     const float Start=1.f-FMath::SmoothStep(0.f,180.f,float(Velocity.Size2D()));
-    return R->Spec.Acceleration*(1.f+.23f*Start)*(1.f-.32f*LoadFraction(*R));
+    return R->Spec.Acceleration*(1.f+.23f*Start)*(1.f-.32f*R->LoadFraction());
 }
 void URidgeMotion::CalcVelocity(float Dt,float Grip,bool Fluid,float Decel)
 {
     if(auto* R=Cast<ARidgeCharacter>(CharacterOwner);R&&IsMovingOnGround()&&!Fluid)
     {
-        const float Load=LoadFraction(*R);
+        const float Load=R->LoadFraction();
         const float Speed=FMath::SmoothStep(65.f,405.f,float(Velocity.Size2D()));
         const float Across=FMath::Clamp(1.f-float(Velocity.GetSafeNormal2D()|Acceleration.GetSafeNormal2D()),0.f,1.f);
         Grip*=FMath::Lerp(.82f,.31f,Speed*Across)*(1.f-.39f*Load);
@@ -104,7 +101,7 @@ bool URidgeMotion::DoJump(bool Replay,float Dt)
     if(!Jumped)PlatformIn=FVector::ZeroVector;
     if(Jumped&&Takeoff&&Runner)
     {
-        const float Load=LoadFraction(*Runner);
+        const float Load=Runner->LoadFraction();
         const float Sprint=FMath::SmoothStep(300.f,490.f,float(Velocity.Size2D()));
         // Preserve the trajectory checked for an actual platform jump. A
         // plain sprint takeoff costs horizontal speed and recovery instead.

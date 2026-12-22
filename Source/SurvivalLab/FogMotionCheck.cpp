@@ -178,6 +178,9 @@ struct FFogStepProbe
     bool Grounded[2]{};
     int Count=0,Landings=0;
     double Slip=0.,Jump=0.,HipStep=0.,WristError=0.;
+    FVector PreviousHand{};
+    double PeakHandSpeed=0.,LeadSum=0.,Back=999.,Front=-999.,LowPad=999.,HighPad=-999.;
+    int Cruise=0;
     void Sample(const ARidgeCharacter& Walker)
     {
         const auto* Mesh=Walker.GetMesh();
@@ -423,6 +426,17 @@ void ARidgeController::MotionBench()
         Slab(Ground-FVector(0,0,20),{4200,1500,40},0);
         for(int N=1;N<=2;++N)Slab(Ground+FVector(0,1300*N,-20),{3600,780,40},N==1?-16:16);
         Stand(Ground-FVector(1300,0,0));
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRunView")))
+        {
+            auto* Lens=GetWorld()->SpawnActor<ACameraActor>();
+            if(!Check(Lens&&Ch->Pack(),TEXT("observer for running load comparison")))return;
+            Ch->View=ERidgeCamera::Follow;
+            Lens->GetCameraComponent()->bConstrainAspectRatio=false;
+            Lens->GetCameraComponent()->SetFieldOfView(72);
+            if(auto* Hud=GetHUD())Hud->bShowHUD=false;
+            SetViewTarget(Lens);
+            ClockProbe=0;Subtest=0;Advance(210);break;
+        }
         const bool ReviewRig=FParse::Param(FCommandLine::Get(),TEXT("RidgeRigView"));
         const bool ReviewCollar=FParse::Param(FCommandLine::Get(),TEXT("RidgeCollarView"));
         if(ReviewRig||ReviewCollar||FParse::Param(FCommandLine::Get(),TEXT("RidgeShoulderView")))
@@ -436,6 +450,112 @@ void ARidgeController::MotionBench()
             Subtest=0;Advance(ReviewRig?180:ReviewCollar?190:80);break;
         }
         Advance();break;
+    }
+    case 210: case 211: case 212: case 213:
+    {
+        // Four passes over the same lane. The rifle moves through the
+        // actual pack, then the pack is loaded and the same rifle re-fitted.
+        auto* Lens=Cast<ACameraActor>(GetViewTarget());
+        if(!Lens){Check(false,TEXT("lost running observer"));return;}
+        const FVector Look=Feet+FVector(0,0,90);
+        const FVector Eye=Look+FVector(202.,-346.,48.);
+        Lens->SetActorLocationAndRotation(Eye,(Look-Eye).Rotation());
+        const int Sample=FMath::FloorToInt(Elapsed*10);
+        if(ClockProbe<Sample)
+        {
+            ClockProbe=Sample;
+            TakeFrame(FString::Printf(TEXT("run-%d-%d-%02d"),Subtest,Stage-210,Sample));
+        }
+        const bool Rifle=Subtest==0||Subtest==3;
+        const float Kg=Ch->FieldMass+Ch->Pack()->Kg();
+        if(Stage==210)
+        {
+            if(Elapsed<.6f)return;
+            if(!Check(!P.bFirst&&Move->IsMovingOnGround()&&Ch->LinkProp->IsVisible()==Rifle&&
+                W.bEquipped==Rifle&&(Rifle?P.Carry>.99f:P.Carry<.01f),
+                FString::Printf(TEXT("run outfit %d %.2f kg carry %.2f"),Subtest,Kg,P.Carry)))return;
+            StepProbe=MakeShared<FFogStepProbe>();
+            Tap(EKeys::CapsLock);Inject(EKeys::W,true);ClockProbe=0;Advance();return;
+        }
+        const auto Bone=[&](FName Name){return Mesh->GetSocketLocation(Name)-Feet;};
+        const auto Shoulder=Bone(TEXT("Arm_R"));
+        const auto Chest=Bone(TEXT("Chest"));
+        const auto Hand=Bone(TEXT("Hand_L"));
+        const auto Elbow=Bone(TEXT("Forearm_L"));
+        const auto Gun=Ch->LinkProp->GetComponentTransform();
+        const auto Socket=Rifle?Gun.InverseTransformPosition(Shoulder+Feet):FVector::ZeroVector;
+        UE_LOG(LogTemp,Verbose,TEXT("RUN_STEP %d %d %.4f %.2f %.2f %.2f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f"),
+            Subtest,Stage,Elapsed,Kg,Velocity.X,P.Carry,Chest.X-Bone(TEXT("Pelvis")).X,Shoulder.Z-Chest.Z,
+            Hand.X-Chest.X,Hand.Y-Chest.Y,Hand.Z-Chest.Z,Elbow.X-Chest.X,Elbow.Y-Chest.Y,Elbow.Z-Chest.Z,Socket.Z,P.LinkRotation.Pitch);
+        if(Stage==211||Stage==212)
+        {
+            auto& Probe=*StepProbe;
+            const auto LocalHand=Hand-Chest;
+            if(Probe.Count)Probe.PeakHandSpeed=FMath::Max(Probe.PeakHandSpeed,
+                FVector::Dist(LocalHand,Probe.PreviousHand)/GetWorld()->GetDeltaSeconds());
+            Probe.PreviousHand=LocalHand;
+            Probe.Sample(*Ch);
+            if(Stage==211)
+            {
+                if(Elapsed>.91f)
+                {
+                    Probe.LeadSum+=Chest.X-Bone(TEXT("Pelvis")).X;
+                    ++Probe.Cruise;
+                    Probe.Back=FMath::Min(Probe.Back,LocalHand.X);
+                    Probe.Front=FMath::Max(Probe.Front,LocalHand.X);
+                    Probe.LowPad=FMath::Min(Probe.LowPad,Socket.Z);
+                    Probe.HighPad=FMath::Max(Probe.HighPad,Socket.Z);
+                }
+                if(Elapsed<1.65f)return;
+                if(!Check(Ch->Sprinting()&&Velocity.X>370.&&P.Run>.95f,TEXT("run reaches sprint")))return;
+                const double Swing=Probe.Front-Probe.Back;
+                const double Lead=Probe.LeadSum/FMath::Max(1,Probe.Cruise);
+                if(!Check(Probe.Cruise>10&&(Rifle?(Swing>1.&&Swing<8.&&Probe.LowPad>7.&&Probe.HighPad<16.):Swing>12.),
+                    FString::Printf(TEXT("cruise %d, hand sweep %.2f cm, pad Z %.2f..%.2f cm"),
+                        Subtest,Swing,Probe.LowPad,Probe.HighPad)))return;
+                if(Subtest<2)KitOrigin[Subtest]=Lead;
+                else if(!Check(Lead>KitOrigin[3-Subtest]+.35,
+                    FString::Printf(TEXT("load shifts chest over pelvis %.2f to %.2f cm"),KitOrigin[3-Subtest],Lead)))return;
+                Inject(EKeys::W,false);ClockProbe=0;Advance();return;
+            }
+            if(Elapsed<.8f)return;
+            if(!Check(Probe.PeakHandSpeed<300.&&P.RunHold<.05f,
+                FString::Printf(TEXT("wrist settles after run %d, peak %.2f cm/s"),Subtest,Probe.PeakHandSpeed)))return;
+            if(!Check(Velocity.Size2D()<1&&P.Run<.03f&&(!Rifle||Probe.WristError<1.),
+                FString::Printf(TEXT("stopped after run %d in %d samples, support wrist %.3f cm"),Subtest,Probe.Count,
+                    Rifle?Probe.WristError:0.)))return;
+            if(Subtest==3)
+            {
+                Require(W.Charge==30&&W.bEquipped&&Fails==0,TEXT("completed running load comparison"));
+                EndBench();return;
+            }
+            if(Subtest==0)
+            {
+                if(!Check(Run->ChangeWear(Kind(Primary,W.Worn.Rank[Primary]),INDEX_NONE,true)&&!W.bEquipped,
+                    TEXT("stowed running rifle")))return;
+            }
+            else if(Subtest==1)
+            {
+                // The stored rifle takes eight cells. Fill the remaining
+                // shapes with plates, regulators and small optics in turn.
+                for(int K:{PlateKind(3),Regulator,Optics})
+                    while(Ch->FieldMass+Ch->Pack()->Kg()<Kg+8.f&&Run->FitsExtra(W,K))
+                    {
+                        W.Spares.Add(K);Run->ApplyCargo(W);
+                    }
+                if(!Check(Ch->FieldMass+Ch->Pack()->Kg()>Kg+5.f,
+                    FString::Printf(TEXT("filled pack %.2f to %.2f kg"),Kg,Ch->FieldMass+Ch->Pack()->Kg())))return;
+            }
+            else
+            {
+                const int Tile=W.Layout.IndexOfByPredicate([](const FFogTile& T){return IsGear(T.Kind)&&SlotOf(T.Kind)==Primary;});
+                if(!Check(Tile>=0&&Run->ChangeWear(W.Layout[Tile].Kind,INDEX_NONE,false,Tile)&&W.bEquipped,
+                    TEXT("refitted running rifle from pack")))return;
+            }
+            ClockProbe=0;Advance();return;
+        }
+        if(Elapsed<.8f)return;
+        Stand(Ground-FVector(1300,0,0));++Subtest;ClockProbe=0;Advance(210);return;
     }
     case 200: case 201: case 202: case 203:
     {

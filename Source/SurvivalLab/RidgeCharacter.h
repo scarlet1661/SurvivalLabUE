@@ -223,6 +223,7 @@ public:
     int32 WornMask=-2,WornCode=-2;
     UPROPERTY(Transient) TArray<TObjectPtr<class USkeletalMeshComponent>> Wearables;
     float ExertionScale=1,FieldMass=0;
+    float LoadFraction()const;
     UPROPERTY(Transient) TObjectPtr<USkeletalMesh> PatrolMesh;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Slung;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> SlungMagazine;

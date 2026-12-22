@@ -142,6 +142,7 @@ struct FRidgePose
     bool bAtCounter=false;
     FTransform BunkSpace=FTransform::Identity;
     float Run=0,Impulse=0,Support=.6f,Arc=0;
+    float GearLoad=0,RunHold=0;
     FVector Ankle[2]={FVector(0,-12.4,6.62),FVector(0,12.4,6.62)};
     float FootYaw[2]{};
     float FootPitch[2]{};
@@ -401,7 +402,7 @@ struct FRidgePose
     {
         if(!bSightFrame||!bField)return 0.f;
         return FMath::SmoothStep(.1f,.98f,Carry)*(1.f-FMath::SmoothStep(0.f,1.f,
-            Handling()+ReloadWeight()+Sling+Slide+Ledge.Weight+Crowded+Interact+Run*Stride));
+            Handling()+ReloadWeight()+Sling+Slide+Ledge.Weight+Crowded+Interact+RunHold));
     }
     // Both the sight line and the socket must clear the upturned collar.
     // The cheek rests further out as the folded torso shortens the reach.

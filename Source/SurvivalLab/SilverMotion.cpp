@@ -269,9 +269,13 @@ namespace
             // Back-pedalling keeps the chest over the toes. Only acceleration,
             // not the entire upper-body bend, changes sign with travel.
             const float Driving=FMath::Max(Forward,0.f);
+            // Counterbalance the pack even as it slows the stride. Keep
+            // the walking, climbing and sighted poses independent of it.
+            const float Burden=FMath::SmoothStep(.39f,.88f,P.GearLoad)*Run*Driving*
+                (1.f-P.Focus)*(1.f-Up)*(1.f-P.Seat);
             const float Shuffle=Moving*FMath::Abs(P.Right);
             const float Tilt=(Step*4.3f+Run*5.8f+Fast*5.f+Moving*3.9f*(1.f-.76f*P.Carry)+Moving*StepR.ChestPitch)*Driving
-                +Moving*(1.f-Driving)*(7.f+2.4f*P.Run)+P.Impulse*5.2f*Forward+P.ForwardLoad*2.7f;
+                +Moving*(1.f-Driving)*(7.f+2.4f*P.Run)+P.Impulse*5.2f*Forward+P.ForwardLoad*2.7f+8.f*Burden;
             // A walking hip rises over the straight support leg and sinks between steps, less so while aiming.
             // Only a run compresses in the middle of its stance. The crouched walk keeps its own line.
             const float Rise=(1.f-P.Run)*(1.f-Crouch);
@@ -659,7 +663,7 @@ namespace
                     const double ArcLength=FMath::Sqrt(FMath::Max(0.,Span*Span-Across*Across));
                     return FVector(ArcLength*FMath::Sin(R),Side*Across,-ArcLength*FMath::Cos(R));
                 };
-                const float SweepArm=PoseSample.Arm*Forward-P.Right*Side*CounterBeat*8.f+.85f*P.Impulse;
+                const float SweepArm=PoseSample.Arm*Forward*(1.f-.19f*Burden)-P.Right*Side*CounterBeat*8.f+.85f*P.Impulse;
                 const float FoldArm=FMath::Lerp(17.f+P.Run*57.f,PoseSample.Forearm,.88f);
                 const float BraceAngle=28.f+P.Run*32.f+SweepArm*.64f+3.3f*Push*Side;
                 // On 06 the bent forearm used to cancel the entire backswing.
@@ -701,7 +705,7 @@ namespace
                     const float Focused=Ease(P.Focus);
                     const auto Axis=P.LinkRotation.Quaternion();
                     const float Handoff=Bell(P.SwitchHands);
-                    const float Travel=Run*(1-Focused)*(1-Exchange);
+                    const float Travel=P.RunHold*(1-P.Airborne)*(1-P.Slide)*(1-Crouch)*(1-Low)*(1-Focused)*(1-Exchange);
                     const float Along=32+Focused*4-7.8f*Travel-3*P.Interact-7*Handoff-2.55f*P.Emit;
                     // Roll the outside wrist in behind the cheek before the head
                     // clears the corner. The support hand, weapon, and muzzle follow
@@ -812,7 +816,7 @@ namespace
                     if(Cradle>0.f)
                     {
                         const FVector Socket=ArmRoot[P.HandSide>0?1:0]+
-                            FVector(6.+1.6*CounterBeat*P.GripSide(),P.GripSide()*4.,-5.+.9*Flutter);
+                            FVector(6.+1.6*CounterBeat*P.GripSide()*(1.-.3*Burden),P.GripSide()*4.,-5.+.9*Flutter);
                         const FVector Pad(-30.,0.,8.);
                         Pivot=FMath::Lerp(Pivot,Socket-Axis.RotateVector(Pad+P.HandOffset()),Cradle);
                     }
@@ -1344,6 +1348,13 @@ void ARidgeCharacter::UpdatePose(float Dt)
     const float TurnRate=TurnDistance/FMath::Max(.005f,Dt);
     P.Turn=FMath::FInterpTo(P.Turn,bStep?0.f:FMath::Clamp(TurnRate/173.f,-1.f,1.f),Dt,10.f);
     UpdateFootwork(Dt,Delta,bStep,Ground);
+    // Hands and stock settle together after the feet brake. This lag
+    // belongs to the carry pose only, never to the movement input.
+    P.GearLoad=FMath::Lerp(P.GearLoad,LoadFraction(),1.f-FMath::Exp(-7.f*Dt));
+    // Footwork already ramps up at take-off. A second delay there would
+    // leave the stock up by the cheek as the torso pitches forward.
+    const float RunningWeight=P.Stride*P.Run;
+    P.RunHold=RunningWeight+FMath::Max(0.f,P.RunHold-RunningWeight)*FMath::Exp(-(13.f-4.f*P.GearLoad)*Dt);
     P.IdleTime=GetWorld()->GetTimeSeconds()+IdleOffset;
     if(!bFreeLook&&!bSingleAim)
     {
@@ -1501,7 +1512,7 @@ void ARidgeCharacter::UpdatePose(float Dt)
     const float IndexTarget=FMath::Max(FMath::SmoothStep(.27f,.92f,P.Focus),FMath::SmoothStep(.013f,.052f,P.Emit))*Clear;
     P.IndexFlex=Change(P.IndexFlex,IndexTarget,Dt,IndexTarget>P.IndexFlex?.079f:.134f);
     const float Transfer=P.CarryWeight();
-    const float Motion=P.Stride*P.Run*(1-P.Crouch)*(1-P.Prone)*(1-Exchange);
+    const float Motion=P.RunHold*(1-P.Crouch)*(1-P.Prone)*(1-Exchange);
     const float ReachAcross=Bell(P.SwitchHands);
     const float HandBreath=FMath::Sin(P.IdleTime*2.05f);
     const auto Pointing=WeaponHeading();
