@@ -844,11 +844,15 @@ namespace
                             const float Around=FMath::SmoothStep(-.66f,.19f,SideGrip)*(1.f-FMath::SmoothStep(.79f,1.f,SideGrip));
                             const float PullIn=FMath::SmoothStep(-.09f,.57f,SideGrip)*Outside;
                             const float PushOut=FMath::SmoothStep(-.75f,-.35f,SideGrip)*(1.f-FMath::SmoothStep(-.3f,.30f,SideGrip));
+                            // When the wall is on the right, slide along it as
+                            // the left palm opens past the side of the ribs.
+                            // Moving towards the wall here would trap the barrel.
+                            const float RibRoom=4.f*FMath::SmoothStep(8.f,35.f,P.CoverYaw)*FMath::SmoothStep(.28f,.62f,SideGrip);
                             // During a partial fold, keep the butt outside the
                             // vest while the other hand reaches the handguard.
                             const float Room=Handoff*(1.f-P.Crowded)*(1.f+.65f*(1.f-P.Crowded));
                             const FVector Tuck=FRotator(0,P.CoverYaw,0).RotateVector(
-                                FVector(19.+8.*Low+5.*PushOut-14.*PullIn+31.*Room,16.*SideGrip+10.*P.Lean+21.*Around,
+                                FVector(19.+8.*Low+7.8*PushOut-14.*PullIn+31.*Room,16.*SideGrip+10.*P.Lean+(21.+RibRoom)*Around,
                                     World[Chest].GetLocation().Z+9.+Breath*.4-10.*Handoff));
                             Pivot=FMath::Lerp(Pivot,Tuck,P.Crowded);
                         }

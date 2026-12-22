@@ -359,6 +359,18 @@ void ARidgeController::MotionBench()
         }
         return float(Result);
     };
+#if WITH_EDITOR
+    auto CheckCoveredHands=[&]()
+    {
+        FString Why;
+        double Leading=-UE_DOUBLE_BIG_NUMBER;
+        const bool Clear=RidgeTest::GloveSeparation(Mesh,Why,&Leading);
+        const double Margin=KitOrigin.X+68.-Leading;
+        if(!Clear||Margin<0.)
+            Require(false,FString::Printf(TEXT("stance %d/%d grip %.2f glove to wall %.3f %s"),Stage,Subtest,P.GripSide(),Margin,*Why));
+        ++SamplePatches;
+    };
+#endif
     auto MagazineGap=[&]()
     {
         const auto* Installed=Ch->MagazineProp.Get();
@@ -1970,6 +1982,7 @@ void ARidgeController::MotionBench()
         // In this offscreen replay only the captured field routes LMB to
         // PressTrigger. No desktop cursor capture is requested.
         bCaptured=true;CaptureTime=GetWorld()->GetTimeSeconds()-.6f;
+        SamplePatches=0;
         Subtest=0;KitPeak=KitMin=200.f;ClockProbe=S.Sent;Advance(84);break;
     }
     case 84:
@@ -1985,6 +1998,9 @@ void ARidgeController::MotionBench()
     case 85:
     {
         if(Elapsed<.64f)return;
+#if WITH_EDITOR
+        CheckCoveredHands();
+#endif
         const auto Eye=Ch->FieldEye(),Tip=Ch->SignalPoint();
         const double Front=KitOrigin.X+68.;
         const auto Top=KitOrigin.Z+160.;
@@ -2041,6 +2057,9 @@ void ARidgeController::MotionBench()
     }
     case 88:
     {
+#if WITH_EDITOR
+        CheckCoveredHands();
+#endif
         const float MagGap=MagazineGap();
         KitPeak=FMath::Min(KitPeak,MagGap);
         MaxZ=FMath::Min(MaxZ,BarrelGap());
@@ -2083,6 +2102,10 @@ void ARidgeController::MotionBench()
     }
     case 89:
     {
+#if WITH_EDITOR
+        if(!Check(!Fails&&SamplePatches>2*PosesPerSide+2*int32(UE_ARRAY_COUNT(Handoffs)),
+            FString::Printf(TEXT("gloves clear wall, chest and legs over %d samples"),SamplePatches)))return;
+#endif
         auto* Lens=Cast<ACameraActor>(GetViewTarget());
         Ch->View=ERidgeCamera::Eye;SetViewTarget(Ch);
         if(Lens)Lens->Destroy();

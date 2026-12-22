@@ -340,6 +340,18 @@ void ARidgeController::HandsBench()
         Aid.bActive=false;
         Advance();return;
     }
+#if WITH_EDITOR
+    if(Stage>=1&&Stage<=13)
+    {
+        FString Why;
+        if(!RidgeTest::GloveSeparation(Body,Why))
+        {
+            Check(false,FString::Printf(TEXT("stage %d hand %.2f pitch %.2f low %.2f prone %.2f %s"),
+                Stage,P.GripSide(),F.Rotator().Pitch,P.Crouch,P.Prone,*Why));return;
+        }
+        ++SamplePatches;
+    }
+#endif
     auto Next=[&]()
     {
         Advance();KitMin=1000;KitPeak=0;KitHand=F;ProbeOrigin=Left;KitOrigin=RightHand;
@@ -467,6 +479,9 @@ void ARidgeController::HandsBench()
         if(W.Charge>23||Elapsed<.79f)return;
         if(!Report())return;
         if(!Check(W.Charge==23&&Run->R().Sent==7,TEXT("motion does not create extra pulses")))return;
+#if WITH_EDITOR
+        if(!Check(SamplePatches>50,FString::Printf(TEXT("moving glove surfaces clear torso and legs over %d samples"),SamplePatches)))return;
+#endif
         EndBench();break;
     }
 }
