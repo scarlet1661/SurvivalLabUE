@@ -3,7 +3,8 @@ param(
     [string]$Engine='',
     [string]$Destination='',
     [switch]$Compiled,
-    [switch]$Iterate
+    [switch]$Iterate,
+    [switch]$FileCache
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
@@ -21,10 +22,20 @@ if (!(Test-Path -LiteralPath (Join-Path $root 'Content\Ridge\Maps\TidalBasin.uma
 if ((Get-Item -LiteralPath (Join-Path $root 'Content\Ridge\Silver\SK_SilverH.uasset')).Length -lt 1000000) {throw 'Run git lfs pull before cooking.'}
 if ((Get-Item -LiteralPath (Join-Path $root 'Content\Ridge\Trail\SK_Trail06.uasset')).Length -lt 1000000) {throw 'Run git lfs pull before cooking Trail 06.'}
 $uat=Join-Path $Engine 'Build\BatchFiles\RunUAT.bat'
+$cookFlags='-NoSplash -NoSound -NoShaderWorkerCrashDialog -NoLiveCoding'
+if($FileCache){
+    # Use the same project-local file cache as Check.ps1 when Zen is unavailable.
+    $cache=Join-Path $root 'Saved\RidgeTests\AssetCache'
+    if($cache.Length -ge 119){$cache=Join-Path $root 'Saved\DDC'}
+    if($cache.Length -ge 119){throw "Use a shorter path for the UE test file cache: $cache"}
+    # In UE 5.9 the cooked package store is independent of the DDC backend.
+    $cookFlags+=' -SkipZenStore -NoZenAutoLaunch -DDC=(ProjectPak,InstalledProjectPak,EnginePak=InstalledEnginePak,Local) -LocalDataCachePath="'+$cache+'"'
+}
 $paramsList=@('BuildCookRun','-WaitForUATMutex',"-project=$project",'-utf8output','-noP4','-NoCompileEditor','-skipbuild',
     '-platform=Win64','-clientconfig=Development','-unattended','-cook','-map=/Game/Ridge/Maps/Fogline+/Game/Ridge/Maps/Ridge06+/Game/Ridge/Maps/NorthRidge+/Game/Ridge/Maps/TidalBasin',
     '-stage',"-stagingdirectory=$Destination",'-pak','-iostore','-compressed','-nodebuginfo','-nocrashreporter',
-    '-additionalcookeroptions=-NoSplash -NoSound -NoShaderWorkerCrashDialog -NoLiveCoding')
+    "-additionalcookeroptions=$cookFlags")
+if($FileCache){$paramsList+="-CookOutputDir=$Destination-Cooked\Windows"}
 if($Iterate){$paramsList+='-iterate'}
 & $uat @paramsList
 if ($LASTEXITCODE){throw "UAT failed ($LASTEXITCODE)"}

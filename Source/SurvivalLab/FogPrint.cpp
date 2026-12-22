@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogGridLayers.h"
 #include "FogStyle.h"
 #include "Engine/Canvas.h"
 #include "CanvasItem.h"
@@ -97,6 +98,7 @@ void ARidgeHUD::Type(const FString& Text,float X,float MidY,float W,float Size,F
     Line.Scale=FVector2D(Fit,Fit);
     Line.Position=FVector2D(FMath::RoundToDouble(Left+X*Scale+(MaxPx-Extent.X*Fit)*Align),
         FMath::RoundToDouble(Top+MidY*Scale-Extent.Y*Fit*.5));
+    FogSheet::FScope Words(Canvas,FogSheet::Text);
     Canvas->DrawItem(Line);
 }
 

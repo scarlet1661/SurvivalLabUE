@@ -73,13 +73,20 @@ void ARidgeController::LineWalkBench()
     auto Next=[&](){Log(TEXT("ok"));Advance();};
     if(Stage==13)
     {
-        if(Elapsed<.5f)return;
+        // Resolve emits the seal and return cues on the final gameplay tick.
+        // Let the offline mixer play them before reading back the last buffer.
+        if(Elapsed<(Measure?1.25f:.5f))return;
+        if(!Mix(TEXT("extraction"),false))return;
         if(FParse::Param(FCommandLine::Get(),TEXT("RidgeCircuit")))
         {
             V->SampleCount=1;V->Phase=0;Tap(EKeys::Enter);Advance(14);return;
         }
         EndBench();return;
     }
+    if(Stage>=10&&Stage<=12&&S.LastOpponent>0&&FMath::Abs(W.LastHit-S.Elapsed)<.01f)
+        UE_LOG(LogTemp,Display,TEXT("FOG_WALK hit t=%.2f at=%s source=%d from=%s health=%.1f stamina=%.1f stance=%d"),
+            S.Elapsed,*Here.ToCompactString(),S.LastOpponent,*S.LossAt.ToCompactString(),W.Link,
+            Ch->Vitals->Status.Stamina,int(Ch->Stance));
     if((S.bEnded&&Stage!=12)||Elapsed>20.f)
     {
         Check(false,TEXT("the unassisted route must remain alive and make progress"));return;
@@ -101,15 +108,20 @@ void ARidgeController::LineWalkBench()
         // walked every exposed stretch and depended on the retired hit buffer.
         const bool Fast=(Stage==8||Stage==11)&&Distance>410;
         if(bSprintLock!=Fast)Tap(EKeys::CapsLock);
-        if(Stage==11&&W.Link<=76&&S.Elapsed-W.LastHit>.9f&&W.Activity==EFogActivity::None&&
+        // In the open, repeated dressing inputs between incoming hits pin the
+        // runner at the terminal. Cross first, then use the same quiet window
+        // as the other on-foot legs. The relay's emergency action is still tested.
+        if(Stage==11&&Distance<410&&W.Link<=76&&S.Elapsed-W.LastHit>2.6f&&W.Activity==EFogActivity::None&&
             Ch->Pack()->Pieces(ERidgeItem::Patch)>0)Tap(EKeys::Four);
         if(Target!=Want&&!(Stage==5&&Here.X< -3778&&S.bFork))
         {
             Check(false,TEXT("the HUD suggests the correct next stop"));return;
         }
-        if(Distance<(Stage==11?108:147))
+        if(Stage==11?(W.Exit==42&&Distance<158):Distance<147)
         {
-            Inject(EKeys::W,false);Next();return;
+            Inject(EKeys::W,false);
+            if(Stage==11&&Ch->Stance==ERidgeStance::Standing)Tap(EKeys::Z);
+            Next();return;
         }
         FVector Aim=Spot;
         if(Target==Want)
@@ -166,6 +178,16 @@ void ARidgeController::LineWalkBench()
     }
     if(Stage==10)
     {
+        // Guard the north side of the marked four-metre handover circle.
+        // Standing on the terminal itself leaves the runner in the centre lane.
+        if(Elapsed<1.65f)
+        {
+            auto View=GetControlRotation();
+            View.Yaw+=FMath::Clamp(FMath::FindDeltaAngleDegrees(View.Yaw,-90.),-4.2,4.2);
+            SetControlRotation(View);
+            const bool Step=Elapsed<1.45f&&FVector::Dist2D(Here,Run->Spot(35))<238;
+            if(bWDown!=Step)Inject(EKeys::W,Step);
+        }
         // InputKey is consumed on the subsequent controller tick. Give each key
         // a separate frame, then check the effects without moving the round clock.
         if(V->Phase==0&&W.Link<=76&&W.Activity==EFogActivity::None&&W.RushReady<=S.Elapsed)
@@ -201,7 +223,6 @@ void ARidgeController::LineWalkBench()
             if(!bObserved&&Elapsed>1.f){Show(TEXT("walk-06-gate"));bObserved=true;}
             return;
         }
-        if(!Mix(TEXT("extraction"),false))return;
         Log(TEXT("finish"));
         if(!Check(W.Outcome==EFogOutcome::Evacuated&&S.bSaved&&S.ExitUsed==42&&S.TaskReward==800&&
             M.Credit==1060&&M.SpeedPay==480&&V->Ledger.Credits==4320&&S.Trip>55&&V->Ledger.LineRuns==1&&

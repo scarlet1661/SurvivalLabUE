@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogGridLayers.h"
 #include "FogWatch.h"
 #include "FogPoint.h"
 #include "FogRun.h"
@@ -599,6 +600,7 @@ void ARidgeHUD::EndPlay(const EEndPlayReason::Type Reason)
 void ARidgeHUD::TileModel(int32 I,float X,float Y,float W,float H,bool Turned,bool MuzzleUp)
 {
     if(!PendingDisplays.IsEmpty()||!RackSurface||!Samples.IsValidIndex(I)||W<=0||H<=0)return;
+    FogSheet::FScope Image(Canvas,FogSheet::Icon);
     const float A=Turned?H:W,B=Turned?W:H;
     const float Aspect=Dispatch::IsPrimary(I)?2.06f:I==22||I==58||I==60?.53f:I>=91&&I<=93?.46f:1.f;
     const float Span=FMath::Min(A,B*Aspect);
@@ -614,6 +616,7 @@ void ARidgeHUD::TileModel(int32 I,float X,float Y,float W,float H,bool Turned,bo
 void ARidgeHUD::Model(int32 I,float X,float Y,float D)
 {
     if(PendingDisplays.Num()||!RackSurface||!CloseSurface||!Samples.IsValidIndex(I)||D<=0)return;
+    FogSheet::FScope Image(Canvas,FogSheet::Icon);
     if(DetailLens&&D>=75.f&&Over(X,Y,D,D))
     {
         // Move the pointer across an inspection window to orbit in place.

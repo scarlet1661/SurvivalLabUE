@@ -1,5 +1,6 @@
 #include "FogService.h"
 #include "RidgeController.h"
+#include "FogGridLayers.h"
 #include "FogRun.h"
 #include "FogCareer.h"
 #include "RidgeCharacter.h"
@@ -539,6 +540,7 @@ void ARidgeHUD::DrawTile(const FFogTile& T,int Cols,float X,float Y,float Side,b
     if(T.bTurned||(Gear&&(FogStore::IsSidearm(T.Kind)||FogStore::SlotOf(T.Kind)==FogStore::Primary)))
         TileModel(FogService::CurrentModel(T.Kind,T.State),A+2,B+2,W-4,H-4,T.bTurned);
     else Model(FogService::CurrentModel(T.Kind,T.State),A+(W-D)*.5f,B+(H-D)*.5f-Shift,D);
+    FogSheet::FScope Captions(Canvas,FogSheet::Badge);
     constexpr int SizePx=14;
     if(Gear&&(FogStore::IsSidearm(T.Kind)||FogStore::SlotOf(T.Kind)==FogStore::Primary)&&T.State.Seated>=0&&W>=54&&H>=42)
     {
@@ -618,6 +620,7 @@ void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float
             const float Glow=Bin&&Bin->LastFind==Found?float(Bin->FindUntil-GetWorld()->GetRealTimeSeconds()):0.f;
             if(Glow>0.f)
             {
+                FogSheet::FScope Highlight(Canvas,FogSheet::Reveal);
                 const auto Dim=FogStore::Shape(Found.Kind,Found.bTurned);
                 const float A=X+Side*(Found.Cell%Grid.Width),B=Y+Side*(Found.Cell/Grid.Width);
                 Panel(A,B,Side*Dim.X-1,Side*Dim.Y-1,Opacity(Brass,Glow*.62f));

@@ -1,6 +1,7 @@
 #include "FogRoom.h"
 #include "FogService.h"
 #include "RidgeController.h"
+#include "FogGridLayers.h"
 #include "FogWorkshop.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
@@ -41,6 +42,7 @@ void ARidgeHUD::PrimaryCard(const FFogEquipment& Outfit,const FFogRunner* W,int3
             if(Spec.Sight)Type(Spec.Sight==1?TEXT("点镜"):TEXT("低倍"),X+94,Y+H-16,D-175,14,Moss,Body,.5f);
         }
         const auto Readout=Ammo<0?FString(TEXT("无匣")):FString::Printf(TEXT("%d / %d"),FogStore::Rounds(Ammo),FogStore::ClipSize(Ammo));
+        FogSheet::FScope CountLayer(Canvas,FogSheet::Badge);
         if(Small&&ShowLoad)Panel(X+D-59,Y+H-20,58,19,Veil);
         if(ShowLoad)Type(Readout,X+D-84,Y+H-(Small?11:16),Small?78:73,Small?14:16,Ammo<0||!FogStore::Rounds(Ammo)?Warm:Paper,Body,1);
     }
@@ -94,6 +96,8 @@ void ARidgeHUD::FogInventory(ARidgeController* PC,AFogRun* Run)
     if(!FromQuick&&PC->WearPick<0&&PC->BagPick<0&&
         (!SearchItems.IsValidIndex(PC->SearchPick)||SearchItems[PC->SearchPick].Kind!=Chosen))
         PC->SearchPick=SearchItems.IndexOfByPredicate([&](const auto& Item){return Item.Kind==Chosen;});
+    FogSheet::FScope Sheet(Canvas,FogSheet::Base,
+        Bin&&Bin->FallenId<0&&!Dragging()&&W.Activity!=EFogActivity::PackRounds);
     PaperWindow(X,Y,1298,706,TEXT("搜取物资"),
         !Bin?FString(TEXT("超出范围")):Bin->FallenId>=0?FString(TEXT("行动员遗留装备")):
         Bin->RoomSlot>=0?FString(FogRoom::Source(Bin->RoomSlot)):
@@ -193,6 +197,7 @@ void ARidgeHUD::FogInventory(ARidgeController* PC,AFogRun* Run)
     QuickPanel(PC,Run,B,T,385.f);
     SearchPanel(PC,Run,C,T);
     if(W.bHasPack)DrawGrid(PC,Grid,Origin,T+58,Cell,Pick,Steel);
+    Sheet.End();
     DrawSearchDrag(PC);
 }
 
@@ -420,6 +425,7 @@ void ARidgeHUD::DrawPockets(ARidgeController* PC,const FFogEquipment& Rig,float 
         if(!FogStore::IsCare(K))
         {
             const int N=FogStore::Rounds(K);
+            FogSheet::FScope CountLayer(Canvas,FogSheet::Badge);
             const float Badge=N>9?19:14;
             Panel(A+QuickSide-Badge,B+D-16,Badge,16,Veil);
             Type(LexToString(N),A+QuickSide-Badge,B+D-8,Badge,14,N?Ivory:Warm,Dial,.5f);
