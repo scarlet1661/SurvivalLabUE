@@ -53,6 +53,7 @@ bool ARidgeController::LiveExpedition()const
 }
 void ARidgeController::ViewPage(EFogPage NewPage)
 {
+    PersonalVitals.Reset();
     CancelReview();
     if(NewPage!=Page)
     {

@@ -175,6 +175,10 @@ public:
     bool InspectOutfit(FKey K);
     bool HasFitDetail()const;
     bool AtFittingDesk()const;
+    // Keep the calling panel, its cursor, selection and transaction intact.
+    TSharedPtr<struct FFogBodyState> PersonalVitals;
+    bool bPersonalCapture=false;
+    bool PersonalKey(FKey Key);
     void FocusFitting(bool Stock);
     void PickRow(int32 I);
     bool FieldBagKey(FKey K);
@@ -542,6 +546,7 @@ public:
     void Ink(float X1,float Y1,float X2,float Y2,FLinearColor Color,float Thick=1.f);
     void Box(float X,float Y,float W,float H,const FString& Text,FKey Key,bool Active=false);
     void CabinUI(AFogCabin* Space);
+    void PersonalCard(ARidgeController* PC);
     void DrawerUI(AFogCabin* Space);
     void DeckUI(AFogCabin* Space);
     bool DrawFog(ARidgeController* PC,ARidgeCharacter* Ch);

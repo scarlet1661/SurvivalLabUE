@@ -284,6 +284,7 @@ struct FFogBodyState
     double LastReal=-1.;
     bool Obscured()const{return Sim.RevealAt>=0.&&Sim.S.Alive();}
     void Bind(const FClinicTuning& Rules,int32 Seed,double Limit,bool Restore,double Now);
+    void ApplyDeparture(bool Meal,int32 CarryStress);
     void Project();
     int32 Treatment(int32 K,int32 Site,int32& Wound)const;
     float Food=90.f,Stress=0,Analgesia=0,Boost=0,Smoke=0,Nausea=0;

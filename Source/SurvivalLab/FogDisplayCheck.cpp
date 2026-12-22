@@ -174,6 +174,18 @@ void ARidgeController::DisplayBench()
         case 972:
             if(Elapsed<.32f)break;
             if(!Check(FMath::Abs(FitYaw)<.01f&&Ch->LastCam.Equals(ProbeOrigin,.05)&&KitOrigin.Equals(Ch->GetMesh()->GetForwardVector(),.01)&&V->Ledger.Revision==0,TEXT("home restores the original view and leaves the outfit untouched")))return;
+            if(Click(EKeys::F3))Advance(1250);
+            break;
+        case 1250:
+            if(!Check(PersonalVitals&&PersonalVitals->Sim.S.Ready()&&PersonalVitals->Food==90&&
+                PersonalVitals->Sim.S.HP==100&&V->Selected.Empty()&&H->Buttons.Num()==1&&Page==EFogPage::Depot,
+                TEXT("F3 from depot shows starting patient with empty outfit")))return;
+            Press(EKeys::Enter);Press(EKeys::B);
+            Frame(PersonalVitals&&V->Ledger.Revision==0&&Page==EFogPage::Depot,TEXT("personal-depot"));
+            break;
+        case 1251:if(Click(EKeys::Escape))Advance();break;
+        case 1252:
+            if(!Check(!PersonalVitals&&Page==EFogPage::Depot,TEXT("personal close leaves depot unchanged")))return;
             if(Click(EKeys::E,-1,true))Advance(100);
             break;
         case 100:Frame(Page==EFogPage::Loadout&&V->Selected.Empty()&&Ch->WornMask==0,TEXT("ui-20-empty-fit"));break;
@@ -185,7 +197,15 @@ void ARidgeController::DisplayBench()
             V->Selected.Rank[2]==1&&V->Selected.Rank[3]==1&&V->Selected.Rank[7]==1&&
             FMath::IsNearlyEqual(H->StagedSide,22.5f)&&FMath::IsNearlyEqual(H->QuickSide,H->StagedSide)&&
             FMath::IsNearlyEqual(H->CellSide,H->StagedSide)&&V->Selected.Pouches.Num()==3&&Ch->bPreviewPrimary&&Ch->LinkProp&&Ch->LinkProp->IsVisible()&&Ch->bWearingPack&&
-            V->Ledger.Revision==0,TEXT("ui-21-ready"));break;
+            V->Ledger.Revision==0,TEXT("ui-21-ready"),1253);break;
+        case 1253:Press(EKeys::F3);Advance();break;
+        case 1254:
+            if(!Check(PersonalVitals&&Page==EFogPage::Loadout&&H->FitSurface&&Ch->bWearingPack&&
+                H->FitCode==Ch->WornCode&&H->FitDetail<0,TEXT("personal view follows fitted body and exact gear")))return;
+            Press(EKeys::G);Press(EKeys::Delete);Press(EKeys::Tab);
+            Frame(PersonalVitals&&Page==EFogPage::Loadout&&V->Ledger.Revision==0&&V->Selected.Pouches.Num()==3,
+                TEXT("personal-dressed"));break;
+        case 1255:Press(EKeys::Escape);Advance(103);break;
 
         case 103:
         {
@@ -325,7 +345,17 @@ void ARidgeController::DisplayBench()
             if(Click(EKeys::J))Advance(Stage==1065?1062:107);
             break;
         }
-        case 107:if(Click(EKeys::K))Advance();break;
+        case 107:if(Click(EKeys::F3))Advance(1256);break;
+        case 1256:
+            if(!Check(PersonalVitals&&Page==EFogPage::Market,TEXT("market offers personal page")))return;
+            Press(EKeys::Enter);Press(EKeys::H);Press(EKeys::Y);
+            Frame(PersonalVitals&&!bSelling&&V->Ledger.Revision==0&&V->Ledger.Credits==1800&&Choice==0,
+                TEXT("personal-market"));break;
+        case 1257:Press(EKeys::F3);Advance();break;
+        case 1258:
+            if(!Check(!PersonalVitals&&!bSelling&&V->Ledger.Credits==1800&&Page==EFogPage::Market,
+                TEXT("market returns to identical purchase selection")))return;
+            if(Click(EKeys::K))Advance(108);break;
         case 108:Frame(Page==EFogPage::Bench&&Choice==FogStore::Pack&&UpgradeTo==2,TEXT("ui-24-upgrade"));break;
         case 109:Press(EKeys::Up);Advance(1808);break;
         case 1808:

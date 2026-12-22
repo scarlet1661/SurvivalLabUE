@@ -406,6 +406,10 @@ void ARidgeController::CabinBench()
             Hotkey(EKeys::F);
             if(!Check(Room->Panel==ECabinPage::Berth,TEXT("F opens the lower bunk from the aisle")))return;
             L.Cabin.Stress=27;V->Expected=L.Revision;
+            Hotkey(EKeys::F3);
+            if(!Check(PersonalVitals&&PersonalVitals->Stress==27&&Room->Panel==ECabinPage::Berth&&
+                L.Revision==V->Expected,TEXT("personal card shows 27 stress before rest without altering it")))return;
+            Hotkey(EKeys::Escape);
             Hotkey(EKeys::Enter);
             if(!Check(Room->Resting()&&L.Cabin.Stress==0&&L.Revision==V->Expected+1,
                 TEXT("rest clears pressure once and starts the body motion")))return;
@@ -1167,6 +1171,23 @@ void ARidgeController::CabinBench()
     if(Stage==10)
     {
         if(!Check(Room->Inside()&&FVector::Dist(Feet,Cabin06::Spawn)<5,TEXT("F6 back without world or profile duplication")))return;
+        Hotkey(EKeys::F3);Advance(1250);return;
+    }
+    if(Stage==1250)
+    {
+        if(!Check(PersonalVitals&&Room->Inside()&&Page==EFogPage::Field&&Room->Panel==ECabinPage::Room&&
+            PersonalVitals->Food==(V->Ledger.Cabin.Fed?100:90)&&PersonalVitals->Stress==V->Ledger.Cabin.Stress,
+            TEXT("personal card projects current meal and carried stress without leaving the cabin")))return;
+        Shot(TEXT("personal-room"));Advance(1252);return;
+    }
+    if(Stage==1252)
+    {
+        Hotkey(EKeys::Tab);Hotkey(EKeys::Escape);Advance(1251);return;
+    }
+    if(Stage==1251)
+    {
+        if(!Check(!PersonalVitals&&Room->Inside()&&Room->Panel==ECabinPage::Room&&FVector::Dist(Feet,Cabin06::Spawn)<5,
+            TEXT("personal card closes in the same cabin location")))return;
         SetControlRotation((FVector(-284,-168,92)-Feet-FVector(0,0,157)).Rotation());
         Ch->ResetCamera();Advance(207);return;
     }
@@ -1516,6 +1537,10 @@ void ARidgeController::CabinBench()
         Room->Show(ECabinPage::Passage);
         Hotkey(EKeys::Four);Hotkey(EKeys::Three);Hotkey(EKeys::Three);
         if(!Check(LockerSave.Fed==1&&L.Revision==Prev+1&&L.Credits==1800,TEXT("free crew meal once until launch")))return;
+        Hotkey(EKeys::F3);
+        if(!Check(PersonalVitals&&PersonalVitals->Food==100&&PersonalVitals->Sim.S.Water==100&&
+            LockerSave.Fed==1&&L.Revision==Prev+1,TEXT("meal preview does not consume the departure meal or save")))return;
+        Hotkey(EKeys::F3);
         Hotkey(EKeys::Escape);Hotkey(EKeys::One);Hotkey(EKeys::Three);
         if(!Check(Room->DeckShift==0&&Room->Wheels.Num()==3&&Room->Panel==ECabinPage::Room,TEXT("maintenance uses real deck assets, independent of live inventory")))return;
         Subtest=0;Advance(20);return;

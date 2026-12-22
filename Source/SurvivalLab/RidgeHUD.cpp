@@ -60,6 +60,16 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
 {
     const FVector2D Point((X-Left)/Scale,(Y-Top)/Scale);
     auto* OwnerPC=Cast<ARidgeController>(PlayerOwner);
+    if(OwnerPC&&OwnerPC->PersonalVitals)
+    {
+        for(const auto& B:Buttons)
+        {
+            const auto D=Point-B.P;
+            if(B.Key==EKeys::Escape&&D.X>=0&&D.Y>=0&&D.X<B.Size.X&&D.Y<B.Size.Y)
+            {OwnerPC->PersonalKey(EKeys::Escape);break;}
+        }
+        return true;
+    }
     if(OwnerPC&&IndexItem>=0)
     {
         if(FogStore::IsBox(IndexItem)&&RoundSize.X>0&&Point.X>=RoundAt.X&&Point.X<RoundAt.X+RoundSize.X&&
@@ -335,6 +345,12 @@ void ARidgeHUD::DrawHUD()
             LossTransition(Match);
             return;
         }
+    if(PC->PersonalVitals&&!PC->bChangingWorld)
+    {
+        Left=Top=0;
+        PersonalCard(PC);
+        return;
+    }
     if(PC->Quarters&&PC->Quarters->Inside()&&PC->Page==EFogPage::Field)
     {
         CabinUI(PC->Quarters);

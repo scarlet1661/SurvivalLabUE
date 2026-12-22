@@ -365,6 +365,7 @@ void ARidgeController::Key(FKey K)
 {
     auto* Ch=Runner();
     if(!Ch||bStartDepot)return;
+    if((PersonalVitals||K==EKeys::F3)&&PersonalKey(K))return;
     if(Quarters&&Quarters->Route(K))return;
     if(Bay&&Bay->Key(K,true))return;
     if(FogKey(K))return;

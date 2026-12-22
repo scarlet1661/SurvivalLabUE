@@ -347,6 +347,30 @@ void ARidgeController::StoresBench()
             if(Stage==1)
             {
                 if(!Test(Page==EFogPage::Depot&&V->Suspended(),TEXT("loadout stays locked until return")))return;
+                const auto& Patient=S.Runners[0].Condition.Sim;
+                ProbeOrigin={Patient.RealNow,Patient.RevealAt,Patient.S.Inspection};
+                KeyPress(EKeys::F3);Advance();return;
+            }
+            if(Stage==2)
+            {
+                const auto& Self=S.Runners[0];
+                if(!Test(PersonalVitals&&PersonalVitals->Sim.S.Ready()&&PersonalVitals->Sim.S.HP==Self.Condition.Sim.S.HP&&
+                    PersonalVitals->Food==Self.Condition.Food&&Self.Worn.Wardrobe()==255&&Ch->WornMask==255&&V->Suspended(),
+                    TEXT("F3 suspended player uses the actual expedition patient and worn gear")))return;
+                if(PersonalVitals->Obscured()&&Elapsed<3.f)
+                {
+                    if(!bObserved){Pic(TEXT("personal-exam"));bObserved=true;}
+                    return;
+                }
+                const auto& Patient=Self.Condition.Sim;
+                if(!Test(!PersonalVitals->Obscured()&&Patient.RealNow==ProbeOrigin.X&&Patient.RevealAt==ProbeOrigin.Y&&
+                    Patient.S.Inspection==ProbeOrigin.Z&&(!Self.Condition.Obscured()||PersonalVitals->Sim.S.Inspection>=.999),
+                    TEXT("personal exam finishes on its copy while suspended patient stays frozen")))return;
+                Pic(TEXT("personal-away"));KeyPress(EKeys::Escape);Advance();return;
+            }
+            if(Stage==3)
+            {
+                if(!Test(!PersonalVitals&&V->Suspended()&&Page==EFogPage::Depot,TEXT("personal view never resumes the locked expedition")))return;
                 V->Phase=3;KeyPress(EKeys::Enter);Advance();return;
             }
         }
@@ -542,9 +566,23 @@ void ARidgeController::StoresBench()
             }
             if(Stage==862)
             {
+                if(!Test(bSelling&&Hit(EKeys::F3,-1),TEXT("open personal card during exact sell-side selection")))return;
+                Advance(1862);return;
+            }
+            if(Stage==1862)
+            {
+                if(!Test(PersonalVitals&&Page==EFogPage::Market&&bSelling,TEXT("inspect preserves sale state")))return;
+                Hotkey(EKeys::H);Hotkey(EKeys::Enter);Hotkey(EKeys::Escape);Advance(1863);return;
+            }
+            if(Stage==1863)
+            {
+                if(!Test(!PersonalVitals&&Page==EFogPage::Market&&bSelling&&L.Shelves.IsValidIndex(OfferRow)&&
+                    L.Shelves[OfferRow].Cell==271&&L.Revision==V->Expected+2&&L.Listings.IsEmpty(),
+                    TEXT("inspect returns exact mixed magazine without sale or consignment")))return;
                 Pic(TEXT("kit-market-sell"));
                 V->Expected=L.Credits;
                 if(!Test(Hit(EKeys::H,-1),TEXT("submit to the exchange via the visible button")))return;
+                Advance(863);return;
             }
             if(Stage==863)
             {

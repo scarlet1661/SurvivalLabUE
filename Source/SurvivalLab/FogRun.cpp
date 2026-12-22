@@ -429,14 +429,8 @@ void AFogRun::SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool Restore)
     Who.Condition.Bind(ClinicData->Data,R().Seed^(Who.Id*65537),R().Limit,Restore,GetWorld()->GetRealTimeSeconds());
     if(!Restore&&!Who.Id&&!R().bPractice)
     {
-        auto& Patient=Who.Condition.Sim.S;
-        if(R().bMessMeal)
-        {
-            Patient.Food=Patient.Water=100.;
-            Body->Vitals->Status.Hydration=100.f;
-        }
-        Patient.Fear=FMath::Max(Patient.Fear,double(R().CarryStress));
-        Who.Condition.Project();
+        Who.Condition.ApplyDeparture(R().bMessMeal,R().CarryStress);
+        if(R().bMessMeal)Body->Vitals->Status.Hydration=100.f;
     }
     Body->Clinical->ProjectMobility(Who.Condition.Sim.S);
     ApplyCargo(Who);

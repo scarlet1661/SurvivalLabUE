@@ -31,6 +31,14 @@ void FFogBodyState::Bind(const FClinicTuning& Rules,int32 Seed,double Limit,bool
     Project();
 }
 
+void FFogBodyState::ApplyDeparture(bool Meal,int32 CarryStress)
+{
+    auto& Patient=Sim.S;
+    if(Meal)Patient.Food=Patient.Water=100.;
+    Patient.Fear=FMath::Max(Patient.Fear,double(CarryStress));
+    Project();
+}
+
 void FFogBodyState::Project()
 {
     const auto& S=Sim.S;

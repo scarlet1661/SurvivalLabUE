@@ -933,7 +933,7 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
     };
     static_assert(UE_ARRAY_COUNT(Points)==FogStore::Slots);
     const int Current=FMath::Clamp(PC->Choice,0,7);
-    const bool Inspect=PC->bInspectFit&&PC->HasFitDetail();
+    const bool Inspect=!PC->PersonalVitals&&PC->bInspectFit&&PC->HasFitDetail();
     const float Elevation=BladeView?FMath::Lerp(17.f,27.f,LowView):(Live?5.f:Inspect?4.5f:2.3f)+LowView*22.f;
     const auto Normal=Front.RotateAngleAxis(PC->Page==EFogPage::Depot?Facing:Azimuth,Z)*FMath::Cos(FMath::DegreesToRadians(Elevation))
         +Z*FMath::Sin(FMath::DegreesToRadians(Elevation));

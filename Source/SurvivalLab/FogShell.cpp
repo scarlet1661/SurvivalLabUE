@@ -55,8 +55,8 @@ void ARidgeHUD::NavBar(ARidgeController* PC,float X,float Y,float W)
     }
     const float R=X+W;
     Panel(R-260,Y+19,1,32,Rule);
-    Glyph(Icon::Wallet,R-238,Y+24,23,Warm);
-    Type(Credit(L.Credits),R-208,Y+35,128,23,Ivory,Dial,.5f);
+    Box(R-250,Y+13,86,44,TEXT("F3  个人"),EKeys::F3);
+    Type(Credit(L.Credits),R-160,Y+35,90,19,Warm,Dial,.5f);
     const bool TuneHover=Over(R-66,Y+13,66,44);
     Plate(R-66,Y+13,66,44,TuneHover?TabFill:Shade,6);
     Glyph(Icon::Tune,R-60,Y+23,23,TuneHover?Brass:Paper);
