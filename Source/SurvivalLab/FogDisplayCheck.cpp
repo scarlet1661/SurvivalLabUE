@@ -849,7 +849,37 @@ void ARidgeController::DisplayBench()
     case 45534:
         if(Click(EKeys::F2,FogStore::PlateKind(3)))Advance();break;
     case 45535:
-        Frame(H->IndexItem==FogStore::PlateKind(3),TEXT("ui-19-index-plate"),4554);break;
+        Frame(H->IndexItem==FogStore::PlateKind(3),TEXT("ui-19-index-plate"),45536);break;
+    case 45536:
+        if(Click(EKeys::F2,FogStore::Kind(FogStore::Vest,2)))Advance();break;
+    case 45537:
+        Frame(H->IndexItem==FogStore::Kind(FogStore::Vest,2),TEXT("ui-19-index-vest"));break;
+    case 45538:
+        if(Click(EKeys::F2,FogStore::Kind(FogStore::Rig,3)))Advance();break;
+    case 45539:
+        Frame(H->IndexItem==FogStore::Kind(FogStore::Rig,3),TEXT("ui-19-index-rig"),45540);break;
+    case 45540:
+        Press(EKeys::Left);Advance();break;
+    case 45541:
+        if(!Check(H->IndexItem==FogStore::Plates,FString::Printf(TEXT("empty armored rig group is skipped backwards actual=%d"),H->IndexItem)))return;
+        Press(EKeys::Right);Advance(45547);break;
+    case 45547:
+        if(!Check(H->IndexItem==FogStore::Kind(FogStore::Rig,1),TEXT("empty armored rig group is skipped forwards")))return;
+        Press(EKeys::Right);Press(EKeys::Up);Advance(45542);break;
+    case 45542:
+        Frame(H->IndexItem==FogStore::Kind(FogStore::Helmet,3),TEXT("ui-19-index-helmet"));break;
+    case 45543:
+        if(Click(EKeys::F2,FogStore::Kind(FogStore::Mask,2)))Advance();break;
+    case 45544:
+        Frame(H->IndexItem==FogStore::Kind(FogStore::Mask,2),TEXT("ui-19-index-mask"));break;
+    case 45545:
+        if(Click(EKeys::F2,FogStore::Kind(FogStore::Headset,3)))Advance();break;
+    case 45546:
+        if(!Check(H->IndexItem==FogStore::Kind(FogStore::Headset,3),TEXT("independent mask links to actual headset")))return;
+        Press(EKeys::Left);Advance(45548);break;
+    case 45548:
+        if(Check(H->IndexItem==FogStore::Kind(FogStore::Helmet,1),TEXT("head catalog skips unattached designs")))Advance(4554);
+        break;
     case 4554:
         Press(EKeys::Five);Press(EKeys::Down);Advance();break;
     case 4555:

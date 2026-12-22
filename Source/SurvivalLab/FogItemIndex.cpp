@@ -14,7 +14,7 @@ namespace FogIndex
     using namespace FogStore;
     enum ESection
     {
-        Guns,Attachments,Magazines,Carriers,InsertsGroup,Vests,Helmets,Hearing,Respirators,Packs,Cases,Thrown,
+        Guns,Attachments,Magazines,Carriers,InsertsGroup,ArmoredRigs,Rigs,Helmets,Visors,Integrated,Hearing,Respirators,Packs,Cases,Thrown,
         Raw,PartsGroup,Modules,Mission,Treatment,Food,Ball,SectionCount
     };
     struct FChapter { const TCHAR* Name; int First,End; };
@@ -22,8 +22,8 @@ namespace FogIndex
         {TEXT("装备"),Guns,Raw},{TEXT("局内杂物"),Raw,Mission},{TEXT("任务物品"),Mission,Treatment},
         {TEXT("医疗物品"),Treatment,Ball},{TEXT("子弹"),Ball,SectionCount}};
     static constexpr const TCHAR* Sections[]={
-        TEXT("枪械"),TEXT("枪械配件"),TEXT("弹匣"),TEXT("防护衣身"),TEXT("防弹插板"),TEXT("战术胸挂"),
-        TEXT("头盔"),TEXT("耳机"),TEXT("面罩"),TEXT("背包"),TEXT("保险箱"),TEXT("投掷物"),
+        TEXT("枪械"),TEXT("枪械配件"),TEXT("弹匣"),TEXT("防护衣身"),TEXT("防弹插板"),TEXT("带甲胸挂"),TEXT("快取胸挂"),
+        TEXT("头盔本体"),TEXT("盔挂面罩"),TEXT("一体头盔"),TEXT("耳机"),TEXT("独立面罩"),TEXT("背包"),TEXT("保险箱"),TEXT("投掷物"),
         TEXT("原料与杂物"),TEXT("加工材料"),TEXT("携行组件"),TEXT("行动任务"),TEXT("医疗用品"),TEXT("食物与饮水"),TEXT("通用弹药")};
     static_assert(UE_ARRAY_COUNT(Sections)==SectionCount);
 
@@ -41,9 +41,18 @@ namespace FogIndex
         if(K<Gear)return Modules;
         if(IsGear(K))
         {
-            static constexpr int Group[]={Guns,Packs,Carriers,Vests,Helmets,Hearing,Respirators,Cases};
+            // A neck guard is not an integrated mask. Record the attachment
+            // type per design, independently of the item's price or tier.
+            static constexpr ESection Head[]={Helmets,Helmets,Helmets};
+            static constexpr ESection Face[]={Respirators,Respirators,Respirators};
+            static_assert(UE_ARRAY_COUNT(Head)==Levels(Helmet)&&UE_ARRAY_COUNT(Face)==Levels(Mask));
+            const int Slot=SlotOf(K);
+            if(Slot==Helmet)return Head[GradeOf(K)-1];
+            if(Slot==Mask)return Face[GradeOf(K)-1];
+            if(Slot==Rig&&GuardClass(K)>0)return ArmoredRigs;
+            static constexpr int Group[]={Guns,Packs,Carriers,Rigs,Helmets,Hearing,Respirators,Cases};
             static_assert(UE_ARRAY_COUNT(Group)==Slots);
-            return Group[SlotOf(K)];
+            return Group[Slot];
         }
         if(IsPlate(K))return InsertsGroup;
         if(IsLens(K)||IsFitting(K))return Attachments;
@@ -74,6 +83,29 @@ namespace FogIndex
     {
         static const FBook Book;
         return Book.Groups[Group];
+    }
+    int Adjacent(int Group,int Step)
+    {
+        do Group=(Group+SectionCount+Step)%SectionCount;
+        while(List(Group).IsEmpty());
+        return Group;
+    }
+    // Only list designs that actually exist. Pair slots, never two grades
+    // competing for the same slot. Confirm both sockets using the item rule.
+    bool Pairs(int A,int B)
+    {
+        if(IsPlate(A))Swap(A,B);
+        if(IsPlate(B))
+        {
+            if(!IsGear(A))return false;
+            FFogSpec Test;
+            Test.Front.Rank=Test.Back.Rank=B-Plates+1;
+            return Test.Valid(A);
+        }
+        const int X=Section(A),Y=Section(B);
+        if(X==Carriers||Y==Carriers)return X==Rigs||Y==Rigs;
+        auto Separate=[](int G){return G==Helmets||G==Hearing||G==Respirators;};
+        return X!=Y&&Separate(X)&&Separate(Y);
     }
     FString Title(int K)
     {
@@ -114,11 +146,11 @@ namespace FogIndex
             static const TCHAR* Tips[]={
                 TEXT("可同时携带两把主武器。双击库存步枪改装。"),
                 TEXT("物品必须完整放进格子，并满足负重限制。"),
-                TEXT("前后各有一个插槽，插板单独承受磨损。"),
-                TEXT("快取区独立存放，长弹匣需要完整的长格。"),
-                TEXT("头部中弹会损耗头盔，防护随耐久下降。"),
-                TEXT("穿戴后扩大听觉提示距离。"),
-                TEXT("进入浓雾前穿戴，减轻体力损耗。"),
+                TEXT("前后各装一块插板，单独计算耐久。可同时穿戴胸挂。"),
+                TEXT("仅提供快取格。长弹匣需要长格，插板装到背心上。"),
+                TEXT("头部防护随耐久下降。面罩与耳机分开穿戴。"),
+                TEXT("扩大听觉提示距离。可与头盔和面罩同时穿戴。"),
+                TEXT("可独立穿戴，减轻浓雾中的体力损耗，无防弹效果。"),
                 TEXT("将能装下的物品拖入保护格。")};
             static_assert(UE_ARRAY_COUNT(Tips)==Slots);
             return Tips[SlotOf(K)];
@@ -247,7 +279,7 @@ bool ARidgeHUD::IndexKey(ARidgeController* PC,FKey Key)
         if(Key==Tabs[I]){IndexItem=List(Chapters[I].First)[0];return true;}
     if(Key==EKeys::Left||Key==EKeys::Right)
     {
-        const int Target=(Group+SectionCount+(Key==EKeys::Left?-1:1))%SectionCount;
+        const int Target=Adjacent(Group,Key==EKeys::Left?-1:1);
         IndexItem=List(Target)[0];
     }
     const bool Back=Key==EKeys::Up||Key==EKeys::MouseScrollUp;
@@ -289,15 +321,19 @@ void ARidgeHUD::DrawIndex(ARidgeController* PC)
     Box(X+1123,Y+18,152,42,TEXT("Esc   返回"),EKeys::Escape);
     Panel(X,Y+77,1298,1,Rule);
     Panel(B-13,T-8,1,552,Rule);Panel(C-15,T-8,1,552,Rule);
+    int Visible=0,Row=0;
+    for(int I=Current.First;I<Current.End;++I)if(!List(I).IsEmpty())++Visible;
+    const float Step=FMath::Min(45.f,540.f/FMath::Max(1,Visible));
     for(int I=Current.First;I<Current.End;++I)
     {
-        const float H=T+(I-Current.First)*45;
-        const bool On=Group==I,Hover=Over(A,H,188,42);
-        if(On||Hover)Panel(A,H,188,42,On?TabFill:SteelPlate);
-        if(On)Panel(A,H,3,42,Moss);
-        Type(Sections[I],A+14,H+21,135,18,On?Ivory:Paper,On?Heavy:Body);
-        Type(LexToString(List(I).Num()),A+140,H+21,32,16,On?Moss:Ash,Dial,1);
-        Buttons.Add({{A,H},{188,42},EKeys::F2,List(I)[0]});
+        if(List(I).IsEmpty())continue;
+        const float H=T+Row++*Step,SizeY=Step-3;
+        const bool On=Group==I,Hover=Over(A,H,188,SizeY);
+        if(On||Hover)Panel(A,H,188,SizeY,On?TabFill:SteelPlate);
+        if(On)Panel(A,H,3,SizeY,Moss);
+        Type(Sections[I],A+14,H+SizeY*.5f,135,18,On?Ivory:Paper,On?Heavy:Body);
+        Type(LexToString(List(I).Num()),A+140,H+SizeY*.5f,32,16,On?Moss:Ash,Dial,1);
+        Buttons.Add({{A,H},{188,SizeY},EKeys::F2,List(I)[0]});
     }
     const bool Single=Items.Num()<=5;
     const float Span=Single?551:271;
@@ -314,6 +350,29 @@ void ARidgeHUD::DrawIndex(ARidgeController* PC)
         const FString Note=Single?Benefit(Kind):FString::Printf(TEXT("%d × %d     %.2f kg"),Size.X,Size.Y,FogStore::Mass(Kind));
         Type(Note,L+110,H+70,Span-126,15,Focus?Paper:Ash);
         Buttons.Add({{L,H},{Span,102},EKeys::F2,Kind});
+    }
+    if(Group>=Carriers&&Group<=Respirators&&Items.Num()<=3)
+    {
+        int Matches=0;
+        for(int I=Carriers;I<=Respirators;++I)for(int Other:List(I))
+        {
+            if(!Pairs(K,Other))continue;
+            const float L=B+(Matches%3)*185,H=T+384+(Matches/3)*74;
+            if(!Matches)
+            {
+                Panel(B,T+338,551,1,Rule);
+                Type(Group==InsertsGroup?TEXT("可安装到"):Group==Carriers?TEXT("可装插板与搭配胸挂"):TEXT("可同时穿戴"),
+                    B+2,T+360,342,16,Moss,Heavy);
+                Type(TEXT("点击查看详情"),B+343,T+360,207,15,Ash,Body,1);
+            }
+            const bool Hover=Over(L,H,180,68);
+            Panel(L,H,180,68,Hover?TabFill:SteelPlate);
+            Model(FogStore::Model(Other),L+4,H+4,60);
+            Type(Sections[I],L+69,H+20,106,14,Ash);
+            Type(Title(Other),L+69,H+45,106,16,Hover?Warm:Paper,Heavy);
+            Buttons.Add({{L,H},{180,68},EKeys::F2,Other});
+            ++Matches;
+        }
     }
     const auto Size=FogStore::Shape(K);
     Wash(C,T,458,267,SteelPlate,Shade,true);
@@ -376,7 +435,13 @@ bool ARidgeHUD::AuditIndex(const ARidgeController* PC)const
     };
     for(int I=0;I<SectionCount;++I)
     {
-        if(Chapter(I)<0||List(I).IsEmpty()||List(I).Num()>10)return false;
+        if(Chapter(I)<0||List(I).Num()>10)return false;
+        if(List(I).IsEmpty())
+        {
+            if(I!=ArmoredRigs&&I!=Visors&&I!=Integrated)return false;
+            continue;
+        }
+        if(Adjacent(Adjacent(I,1),-1)!=I)return false;
         for(const int K:List(I))
         {
             if(Section(K)!=I||Seen.Contains(K)||Title(K).IsEmpty()||Benefit(K).IsEmpty()||How(K).IsEmpty()||
@@ -412,6 +477,42 @@ bool ARidgeHUD::AuditIndex(const ARidgeController* PC)const
         if(!Seen.Contains(Design(K))||Section(Design(K))!=Section(K)||Design(Design(K))!=Design(K))return false;
         if(Trace)UE_LOG(LogTemp,Display,TEXT("INDEX_ROUTE %d %d"),K,Design(K));
     }
+    // Check all advertised pairs against the actual loadout decoder. A plate
+    // is an insert, never a separately wearable face or quick-access item.
+    int Links=0,Supported=0;
+    for(int I=Carriers;I<=Respirators;++I)for(int K:List(I))
+    {
+        ++Supported;
+        int Choices=0;
+        for(int J=Carriers;J<=Respirators;++J)for(int Other:List(J))
+        {
+            if(Pairs(K,Other)!=Pairs(Other,K))return false;
+            if(!Pairs(K,Other))continue;
+            if(K==Other||I==J)return false;
+            Fit(K,Title(Other),106,16,FogStyle::Heavy);
+            Fit(K,Sections[J],106,14,FogStyle::Body);
+            FFogLoadout Trial;
+            if(IsPlate(K)||IsPlate(Other))
+            {
+                const int Armor=IsPlate(K)?Other:K;
+                if(SlotOf(Armor)!=Vest)return false;
+                FFogSpec Both;
+                Both.Front.Rank=Both.Back.Rank=(IsPlate(K)?K:Other)-Plates+1;
+                Trial.Gear.Emplace(Armor,Vest,false,Both);
+            }
+            else
+            {
+                Trial.Gear.Emplace(K,SlotOf(K),false);
+                Trial.Gear.Emplace(Other,SlotOf(Other),false);
+            }
+            FFogEquipment Actual;
+            if(!Trial.Restore(Actual,Ledger))return false;
+            if(Trace)UE_LOG(LogTemp,Display,TEXT("INDEX_PAIR %d %d"),K,Other);
+            ++Choices;++Links;
+        }
+        if(Choices!=((I==InsertsGroup||I==Rigs)?3:6))return false;
+    }
+    UE_LOG(LogTemp,Display,TEXT("INDEX_ARMOR items=%d links=%d"),Supported,Links);
     // A shell absorbs its loaded states. A loose family keeps one count.
     const int Expected=Kinds-Families*(ClipSize(Mag)+WideSize+RifleSize+LooseMax-1);
     if(Trace)

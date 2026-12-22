@@ -42,7 +42,11 @@ def audit(catalogue, log):
     need(len(table) == len(rows) and bool(ids), "duplicate or missing physical rows")
     need(other == {"L0", "L1"} | {f"T{i}" for i in range(6)}, f"recheck extras {other}")
     cards, routes, loom = {}, {}, ""
+    pairs = []
     for line in log.read_text(encoding="utf-8-sig").splitlines():
+        if "INDEX_PAIR " in line:
+            left, right = line.split("INDEX_PAIR ", 1)[1].split()
+            pairs.append((left, right))
         if "INDEX_LOOM " in line:
             loom = field(line.split("INDEX_LOOM ", 1)[1])
         if "INDEX_CARD " in line:
@@ -83,6 +87,27 @@ def audit(catalogue, log):
             need(chapter == "装备" and "步枪" in use and "搜取" in origin and cost_in(table[key]["buy"], origin), f"{title} slot/source")
         if title == "20发弹匣":
             need("购买" not in origin, f"{title} has no shop button")
+
+    # Reconstruct the current armor combinations from Kit slot data, without
+    # trusting the links or the category assigned by the index itself.
+    equipment = {}
+    classes = {"战术胸挂": "快取胸挂", "防护背心": "防护衣身", "头盔": "头盔本体",
+               "耳机": "耳机", "面罩": "独立面罩"}
+    for k in ids:
+        row = table[k]
+        group = classes.get(row["slot"])
+        if row["name"] in {"港勤插板", "巡行插板", "岩灰插板"}:
+            group = "防弹插板"
+        if group:
+            equipment[k] = group
+            need(cards[routes[k]][:2] == ["装备", group], f"wrong gear type: {row['name']}")
+    links = {("防护衣身", "防弹插板"), ("防护衣身", "快取胸挂"),
+             ("头盔本体", "独立面罩"), ("头盔本体", "耳机"), ("耳机", "独立面罩")}
+    expected_pairs = {(a, b) for a, x in equipment.items() for b, y in equipment.items()
+                      if (x, y) in links or (y, x) in links}
+    need(len(equipment) == 18 and len(expected_pairs) == 90, "check new gear designs and mounts")
+    need(len(pairs) == len(expected_pairs) and set(pairs) == expected_pairs,
+         f"gear links missing/extra {sorted(expected_pairs ^ set(pairs))[:4]}")
 
     def materials(key, inputs, cost, alternate=None):
         info = cards[key]
