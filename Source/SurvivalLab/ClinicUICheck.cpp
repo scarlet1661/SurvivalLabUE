@@ -2,6 +2,7 @@
 #include "RidgeCharacter.h"
 #include "ClinicCanvas.h"
 #include "ClinicRig.h"
+#include "ClinicInspectCheck.h"
 #include "ClinicShell.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -78,6 +79,7 @@ void ARidgeController::ClinicUIBench()
         FogProbe::ProbePointer(GetWorld(),P,EProbe::Down,P);
         FogProbe::ProbePointer(GetWorld(),P,EProbe::Up,P);
     };
+    if(Stage>=557){ClinicInspectCheck::Step(*this,*Ui,*Store,Sim,Click,TapAt);return;}
     auto PickLeg=[&]()
     {
         FClinicContact Site;
@@ -341,7 +343,7 @@ void ARidgeController::ClinicUIBench()
         Click(Op::Hide);break;
     case 56:
         Require(!Sim.bHidden&&GearRig&&!GearRig->NextDrop.IsEmpty(),TEXT("visible patient resumes current wounds"));
-        EndBench();return;
+        Advance(557);return;
     default:EndBench();return;
     }
     Advance();

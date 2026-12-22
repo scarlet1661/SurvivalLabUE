@@ -12,8 +12,18 @@ void FClinicCanvas::Technique(float X,float Y,float W,float H,bool Cartridge)con
     const auto View=FRotator(UI.PartPitch,UI.PartYaw,0.).Quaternion();
     const FVector Sight=View.GetAxisX();
     const auto Light=View.RotateVector(FVector(.66,-.41,.73).GetSafeNormal());
-    const float Ratio=Cartridge?FMath::Min(W/50.f,H/49.f*1.15f):H/34.f;
-    const V Center(X+W*.5,Y+H*.5+(UI.Armor==Clinic::Helmet&&!Cartridge?H*.11:0.));
+    float Ratio=H/34.f;
+    if(Cartridge)
+    {
+        // Fit the reference size to the viewing angle. Never normalize away the D scale.
+        auto Extent=[](double Axis)
+        {
+            return 41.3*FMath::Abs(Axis)+10.*FMath::Sqrt(FMath::Max(0.,1.-Axis*Axis));
+        };
+        Ratio=FMath::Min3(17.,(W-48.)/Extent(View.GetAxisY().X),(H-76.)/Extent(View.GetAxisZ().X));
+    }
+    const auto Pivot=Cartridge?View.UnrotateVector(FBox(Mesh.Positions).GetCenter()):FVector::ZeroVector;
+    const V Center(X+W*.5-Pivot.Y*Ratio,Y+H*.5+Pivot.Z*Ratio+(UI.Armor==Clinic::Helmet&&!Cartridge?H*.11:0.));
     Box(X,Y,W,H,.112f);
     for(int I=1;I<5;I++){Box(X+14,Y+I*H/5,10,1,.43f);Box(X+W-24,Y+I*H/5,10,1,.43f);}
     struct FSurface{double Depth;int Id;};
@@ -21,7 +31,12 @@ void FClinicCanvas::Technique(float X,float Y,float W,float H,bool Cartridge)con
     for(int I=0;I<Mesh.Positions.Num();I+=4)
     {
         if((Mesh.Normals[I]|Sight)<-.01)continue;
-        Sorted.Add({Sight|(Mesh.Positions[I]+Mesh.Positions[I+2]),I});
+        const bool Engraving=Mesh.MarkStart!=INDEX_NONE&&I>=Mesh.MarkStart;
+        // The front panel and letters are nearly coplanar. A coarse facet's centroid
+        // must not paint over the lettering. Never show it on the rear or at grazing angles.
+        if(Engraving&&Sight.X<.2)continue;
+        const double Depth=Sight|(Mesh.Positions[I]+Mesh.Positions[I+2]);
+        Sorted.Add({Depth+(Engraving?100.:0.),I});
     }
     Sorted.Sort([](auto A,auto B){return A.Depth<B.Depth;});
     TArray<V> P;TArray<int> Faces;TArray<FColor> Tones;
@@ -63,7 +78,7 @@ void FClinicCanvas::ArmorView()const
         Meter(198,Y+15,59,P.Current/P.Maximum,.892f,4);
         Number(FString::Printf(TEXT("%.0f"),P.Current),264,Y+16,38,18);
         Register(34,Y,275,32,Tap::Plate,Act::None,I);
-        Button(313,Y+2,82,28,P.bOn?(P.Protects()?TEXT("已装"):TEXT("损毁")):TEXT("卸下"),Act::TurnPad,I,0,P.Protects(),
+        Button(313,Y+2,82,28,P.bOn?(P.Protects()?TEXT("已装"):TEXT("损毁")):TEXT("安装"),Act::TurnPad,I,0,P.Protects(),
             P.bOn?TEXT("单击卸下"):TEXT("单击安装"));
     }
     Button(34,651,364,40,TEXT("修复全部防具"),Act::Repair);
@@ -72,7 +87,11 @@ void FClinicCanvas::ArmorView()const
     Button(634,146,198,33,TEXT("弹药检视"),Act::None,1,0,UI.bShell,{},true,Tap::Detail);
     Technique(430,188,402,289,UI.bShell);
     const TCHAR* Views[]={TEXT("正面"),TEXT("侧面"),TEXT("背面"),TEXT("弹尖"),TEXT("侧面"),TEXT("底部")};
-    for(int I=0;I<3;I++)Button(430+I*95,485,89,32,Views[I+(UI.bShell?3:0)],Act::None,I*90,0,false,{},true,Tap::DetailAngle);
+    for(int I=0;I<3;I++)
+    {
+        const bool Chosen=!UI.bSpin&&FMath::Abs(UI.PartPitch)<.1f&&FMath::Abs(FMath::UnwindDegrees(UI.PartYaw-I*90.f))<.1f;
+        Button(430+I*95,485,89,32,Views[I+(UI.bShell?3:0)],Act::None,I*90,0,Chosen,{},true,Tap::DetailAngle);
+    }
     Button(716,485,116,32,TEXT("自动旋转"),Act::None,0,0,UI.bSpin,{},true,Tap::Spin);
     Group(430,537,402,Tables.Armor[UI.Armor].Label,Pad.Protects()?TEXT("防护生效"):TEXT("无有效防护"));
     Field(430,575,402,TEXT("防护等级"),Pad.Tier,1,4,Act::Grade,UI.Armor);

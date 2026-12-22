@@ -50,6 +50,7 @@ void FClinicForm::Plate(int Level,double Maximum)
         Link(.33,.46,.33,0.,Base);
     }
     // Edge index marks are part of the plate, never part of the patient mesh.
+    MarkStart=Positions.Num();
     for(int I=0;I<Level;I++)
     {
         const double Y=-5.8+I*1.45;

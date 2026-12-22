@@ -155,7 +155,10 @@ void UClinicBoard::Activate(const FClinicHot& H)
     case Tap::Direct:bDirect=!bDirect;break;
     case Tap::Preview:break;
     case Tap::Spin:bSpin=!bSpin;break;
-    case Tap::Plate:Armor=H.A;bShell=false;break;
+    case Tap::Plate:
+        Armor=H.A;
+        if(bShell){bShell=bSpin=false;PartYaw=19.f;PartPitch=9.f;}
+        break;
     case Tap::Supply:Supply=H.A;break;
     case Tap::Use:Input->Send(Act::Buy,Supply,S.Selection,S.WoundId);break;
     case Tap::Item:Item=H.A;break;
@@ -164,7 +167,7 @@ void UClinicBoard::Activate(const FClinicHot& H)
         if(H.B)PC->Runner()->ServerItem(ERidgeItem(H.A),H.B==2);break;
     case Tap::Log:Tab=H.A;Scroll=0;break;
     case Tap::Wheel:Scroll=FMath::Max(0,Scroll+H.A);break;
-    case Tap::Detail:bShell=H.A!=0;PartYaw=bShell?8.f:19.f;PartPitch=bShell?0.f:9.f;break;
+    case Tap::Detail:bSpin=false;bShell=H.A!=0;PartYaw=bShell?90.f:19.f;PartPitch=bShell?0.f:9.f;break;
     case Tap::DetailAngle:bSpin=false;PartYaw=H.A;PartPitch=0.f;break;
     case Tap::Menu:
         if(H.Action==Act::Packed)Use(Item);
