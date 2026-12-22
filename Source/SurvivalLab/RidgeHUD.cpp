@@ -368,8 +368,12 @@ void ARidgeHUD::DrawHUD()
     if(PC->Page==EFogPage::Field&&Run&&Run->bReady&&Run->Player().Exit>=0)return;
     const bool Carry=PC->LiveKit()||PC->Page==EFogPage::Transfer;
     if(PC->Page!=EFogPage::Field&&!Carry&&PC->Page!=EFogPage::District)return;
+    // During a stroke the lower notice band crosses the magazine lip,
+    // especially at 70 degrees. Keep the timer and stop key at the bottom.
+    const bool Feeding=PC->Page==EFogPage::Field&&!PC->bBag&&Run&&
+        (Ch->Pose.PackStyle>=0||Ch->Pose.PressHold>0.f);
     const float At=Carry?Height*.5f+306:PC->Page==EFogPage::District?Height*.5f-342:
-        PC->bBag?Height-57:Run?Height-153:Height-142;
+        PC->bBag?Height-57:Feeding?84.f:Run?Height-153:Height-142;
     const float W=FMath::Clamp(PC->Message.Len()*16.f+62.f,274.f,Carry?705.f:508.f);
     const float Start=Width*.5f-W*.5f;
     Plate(Start,At,W,33,FogStyle::Carbon,5);

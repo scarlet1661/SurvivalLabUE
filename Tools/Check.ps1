@@ -59,12 +59,14 @@ param(
     [switch]$ReopenClips,
     [int]$MaxSeconds=420,
     [ValidatePattern('^[a-zA-Z0-9_-]{0,48}$')][string]$ProofGroup='',
-    [string]$Suffix=''
+    [string]$Suffix='',
+    [ValidateSet(0,70,75,80,85,90,95,100,105,110)][int]$PackingFov=0
 )
 $ErrorActionPreference='Stop'
 # UE 5.9's offline mixer takes its tick interval during hardware setup,
 # before the game's fixed rate takes effect. Match it for listening captures.
 if(($Case -eq 'Acoustics' -or $CycleView) -and !$PSBoundParameters.ContainsKey('FixedRate')){$FixedRate=30}
+if($PackingFov -and !$PackingView){throw 'PackingFov requires PackingView'}
 if($PackingView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip)){throw 'PackingView requires an isolated Ammo render'}
 if($CycleView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip -or $PackingView)){throw 'CycleView requires an isolated Ammo render'}
 if($CycleLowLight -and !$CycleView){throw 'CycleLowLight requires CycleView'}
@@ -322,6 +324,9 @@ function Wait-RidgeProcess($Job) {
     if($CycleView -and !($record -match 'RIDGE_CHECK PASS\s+default shoulder cycle verified')){
         throw "Default shoulder cycle not observed. Inspect $($Job.File)"
     }
+    if($PackingFov -and @($record -match "RIDGE_CHECK PASS\s+fixed packing lens $PackingFov verified").Count -ne 6){
+        throw "Missing interruption or field of view cases at $PackingFov. Inspect $($Job.File)"
+    }
     if($PackingView -and (@($record -match 'RIDGE_CHECK PASS\s+all packing angles').Count -ne 6 -or
         !($record -match 'RIDGE_CHECK PASS\s+full pitch single round and interrupt verified'))){
         throw "Missing packing reach checks. Inspect $($Job.File)"
@@ -381,6 +386,7 @@ try {
         }
         if($Case -in 'Fallen','Repair','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion'){$paramsList+='-RidgeKit'}
         if($KitBasin){$paramsList+='-RidgeKitBasin'}
+        if($PackingFov){$paramsList+="-RidgePackingFov=$PackingFov"}
         if($MedStock){
             if($Case -notin 'Fabrication','FabricationRead' -or !$Suffix){throw 'Use -MedStock with Fabrication or FabricationRead and an isolated suffix'}
             $paramsList+='-RidgeMedStock'

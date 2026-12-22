@@ -4,6 +4,7 @@
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "FogPointerCheck.h"
+#include "Camera/PlayerCameraManager.h"
 #include "RidgeRival.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -280,6 +281,10 @@ void ARidgeController::AmmoBench()
             TEXT("default shoulder cycle verified")))return;
         EndBench();return;
     }
+    // Run the dynamic lens sequence by default. A fixed lens also repeats
+    // both interruption paths for each shoulder and stance, in isolation.
+    int FixedLens=0;
+    if(Stage>=601&&Stage<=607)FParse::Value(FCommandLine::Get(),TEXT("RidgePackingFov="),FixedLens);
     if(Stage>=601&&Stage<=603)
     {
         // Drive the actual first-person camera and project the live magazine,
@@ -294,7 +299,7 @@ void ARidgeController::AmmoBench()
         {
             if(!Check(Ch->Stance==Wanted||Ch->SetPosture(Wanted,false),TEXT("change posture for packing camera")))return;
             if((P.HandSide<0)!=LeftHand)Tap(EKeys::H);
-            ViewDegrees=LeftHand?70:80;
+            ViewDegrees=FixedLens?FixedLens:(LeftHand?70:80);
             SetControlRotation(FRotator(Angles[0],0,0));
             Advance();return;
         }
@@ -313,7 +318,7 @@ void ARidgeController::AmmoBench()
             if(Job.Done<0||Job.Done>=6)return;
             const int Index=Job.Done;
             const int Tilt=Angles[Index];
-            ViewDegrees=Index==5?110:LeftHand?70:80;
+            ViewDegrees=FixedLens?FixedLens:(Index==5?110:LeftHand?70:80);
             SetControlRotation(FRotator(Tilt,0,0));
 #if WITH_EDITOR
             if(Drawn.PressHand>.995f&&Drawn.PressHold>.995f&&Drawn.ReturnPocket<.01f&&
@@ -352,6 +357,13 @@ void ARidgeController::AmmoBench()
             const auto Key=FString::Printf(TEXT("press-%s-%s-%d"),Title,GripName,Index);
             const auto Detail=FString::Printf(TEXT("%s pitch %d fov %d lip %.3f %.3f body %.3f %.3f unit %.3f %.3f above %.2f"),
                 *Key,Tilt,ViewDegrees,LipAt.X,LipAt.Y,BaseAt.X,BaseAt.Y,RoundPos.X,RoundPos.Y,Base.Z-Ch->FootPoint().Z);
+            if(FixedLens&&(!PlayerCameraManager||FMath::Abs(PlayerCameraManager->GetFOVAngle()-FixedLens)>.1f||
+                Ch->Stance!=Wanted||(Drawn.HandSide<0)!=LeftHand))
+            {
+                Check(false,FString::Printf(TEXT("actual camera %.2f did not match %s"),
+                    PlayerCameraManager?PlayerCameraManager->GetFOVAngle():-1.f,*Detail));
+                return;
+            }
             if(Index%2==0)Photo(*Key);
             Require(Front&&LipAt.X>.22&&LipAt.X<.78&&LipAt.Y>.53&&LipAt.Y<.90&&
                 RoundPos.X>.18&&RoundPos.X<.82&&RoundPos.Y>.49&&RoundPos.Y<.92&&
@@ -365,7 +377,7 @@ void ARidgeController::AmmoBench()
         if(!Check(SamplePatches==63&&W.Charge==6&&W.Activity==EFogActivity::None&&ProbeOrigin.Z>12,
             FString::Printf(TEXT("all packing angles %s %s photographed mask=%d charge=%d"),Title,GripName,SamplePatches,W.Charge)))return;
         Require(KitOrigin.Z<=1.,FString::Printf(TEXT("%s %s packing worst thumb error %.3f cm"),Title,GripName,KitOrigin.Z));
-        if(++Subtest<6)Advance(601);else Advance(604);
+        if(!FixedLens&&++Subtest<6)Advance(601);else Advance(604);
         return;
     }
     if(Stage==604)
@@ -373,11 +385,11 @@ void ARidgeController::AmmoBench()
         if(Elapsed<.34f)return;
         // No spare. Interrupt at the steepest angle with just one round
         // seated, and keep looking around as the shell goes back in.
-        ViewDegrees=80;
+        ViewDegrees=FixedLens?FixedLens:80;
         SetControlRotation(FRotator(-72,0,0));
         Seed({Supply(0,4,true)},{3});
         Tap(EKeys::R);
-        if(!Check(W.Activity==EFogActivity::PackRounds&&Job.bMounted&&Job.Goal==4,TEXT("begin partial pack while prone")))return;
+        if(!Check(W.Activity==EFogActivity::PackRounds&&Job.bMounted&&Job.Goal==4,TEXT("begin partial pack without spare at maximum downward angle")))return;
         Advance();return;
     }
     if(Stage==605)
@@ -385,7 +397,7 @@ void ARidgeController::AmmoBench()
         MeasurePress();
         if(Packing&&Job.Done<1&&Elapsed<4.f)return;
         if(!Check(Packing&&Job.Done==1&&KitOrigin.Z<=1.&&ProbeOrigin.Z>=3,
-            TEXT("one completed prone stroke before interruption")))return;
+            TEXT("one completed stroke before interruption at maximum downward angle")))return;
         Tap(EKeys::F);
         SetControlRotation(FRotator(72,0,0));
         if(!Check(Job.Goal==1&&W.Charge==0&&W.Bullets()==3,TEXT("stop debits only the first completed stroke")))return;
@@ -409,6 +421,16 @@ void ARidgeController::AmmoBench()
         if(!Check(W.Activity==EFogActivity::None&&W.Charge==1&&W.bMagazine&&W.Bullets()==0&&
             KitOrigin.Z<=1.&&ProbeOrigin.Z>=3&&P.BoltPhase<0&&!Ch->LooseUnit->IsVisible()&&!Ch->HandMagazine->IsVisible(),
             TEXT("full pitch single round and interrupt verified")))return;
+        if(FixedLens)
+        {
+            const auto Position=Subtest/2==2?ERidgeStance::Prone:Subtest/2==1?ERidgeStance::Low:ERidgeStance::Standing;
+            if(!Check(Ch->Stance==Position&&((P.HandSide<0)==bool(Subtest%2))&&PlayerCameraManager&&
+                FMath::Abs(PlayerCameraManager->GetFOVAngle()-FixedLens)<.1f&&
+                FMath::Abs(float(Ch->AimHeading().Pitch)-72.f)<1.f&&Ch->PalmUnits.Num()==2&&
+                !Ch->PalmUnits[0]->IsVisible()&&!Ch->PalmUnits[1]->IsVisible()&&!Ch->HandMagazine->IsVisible(),
+                FString::Printf(TEXT("fixed packing lens %d verified stop and resume for pose %d"),FixedLens,Subtest)))return;
+            if(++Subtest<6){Advance(601);return;}
+        }
         EndBench();
         return;
     }
