@@ -98,9 +98,9 @@ void AFogRun::LossCamera(FMinimalViewInfo& Shot)const
     Shot.bConstrainAspectRatio=false;
     auto& Grade=Shot.PostProcessSettings;
     Grade.bOverride_ColorSaturation=true;
-    Grade.ColorSaturation=FVector4(1.,.98,.95,.64-.43*Pull);
+    Grade.ColorSaturation=FVector4(1.,.995,.985,.92-.46*Pull);
     Grade.bOverride_VignetteIntensity=true;
-    Grade.VignetteIntensity=.22f+.55f*Pull;
+    Grade.VignetteIntensity=.16f+.61f*Pull;
     Shot.PostProcessBlendWeight=1.f;
 }
 

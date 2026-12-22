@@ -581,7 +581,7 @@ void ARidgeController::FieldKitBench()
             TEXT("equipped identity, entry count, segment scale and healthy independent readouts")))return;
         if(!Test(ViewDegrees==80&&FMath::IsNearlyEqual(PlayerCameraManager->GetFOVAngle(),80.f,.05f),TEXT("untouched field camera uses 80 horizontal degrees")))return;
         if(!Test(FFogInjuryView::Local(Run).Edge(false)==0.f&&
-            FMath::IsNearlyEqual(float(PlayerCameraManager->GetCameraCacheView().PostProcessSettings.ColorSaturation.W),.64f,.005f),
+            FMath::IsNearlyEqual(float(PlayerCameraManager->GetCameraCacheView().PostProcessSettings.ColorSaturation.W),.92f,.005f),
             TEXT("healthy field view retains the normal colour grade")))return;
         Shot(TEXT("quiet"));Advance(490);break;
     case 490:Tap(EKeys::O);Advance();break;
@@ -1564,7 +1564,7 @@ void ARidgeController::FieldKitBench()
             const auto Effects=FFogInjuryView::Local(Run);
             if(!Test(W.Condition.Obscured()&&Effects.Impact>.1f&&Effects.Flow>0.f&&Effects.Strain>0.f&&
                 Effects.Edge(false)>Effects.Edge(true)&&Effects.Edge(true)>0.f&&
-                PlayerCameraManager->GetCameraCacheView().PostProcessSettings.ColorSaturation.W<.63,
+                PlayerCameraManager->GetCameraCacheView().PostProcessSettings.ColorSaturation.W<.91,
                 TEXT("visible injury response precedes precise readings with reduced overlay on menus")))return;
             Shot(TEXT("impact"));bObserved=true;
         }

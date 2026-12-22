@@ -7,7 +7,7 @@ public class SurvivalLab : ModuleRules
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PrivateDependencyModuleNames.Add("Chaos");
         PublicDependencyModuleNames.AddRange(new[] {
-            "Core", "CoreUObject", "Engine", "InputCore", "NetCore", "Slate", "SlateCore", "UMG", "AIModule", "AudioMixer", "RenderCore", "PhysicsCore", "ProceduralMeshComponent"
+            "Core", "CoreUObject", "Engine", "InputCore", "NetCore", "Slate", "SlateCore", "UMG", "AIModule", "AudioMixer", "RenderCore", "RHI", "PhysicsCore", "ProceduralMeshComponent"
         });
     }
 }

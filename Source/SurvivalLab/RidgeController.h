@@ -291,6 +291,7 @@ public:
     void WatchRouteBench();
     void CareerBench();
     void DisplayBench();
+    void SandboxBench();
     void FieldKitBench();
     void FallenBench();
     void AcousticBench();

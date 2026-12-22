@@ -642,15 +642,15 @@ void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)
             Eye=Hit.Location;
         Out.Location=Eye;Out.Rotation=View==ERidgeCamera::Front?(Target-Eye).Rotation():Boom;
     }
-    // Match the dry concrete and overcast steel tones across all three lenses.
+    // Keep a restrained documentary palette while letting Lumen-lit materials read.
     auto& Grade=Out.PostProcessSettings;
     Out.PostProcessBlendWeight=1.f;
     Grade.bOverride_ColorSaturation=true;
-    Grade.ColorSaturation=FVector4(1.f,.98f,.95f,.64f);
+    Grade.ColorSaturation=FVector4(1.f,.995f,.985f,.92f);
     Grade.bOverride_ColorContrast=true;
-    Grade.ColorContrast=FVector4(1.f,1.f,1.f,1.037f);
-    Grade.bOverride_BloomIntensity=true;Grade.BloomIntensity=.13f;
-    Grade.bOverride_VignetteIntensity=true;Grade.VignetteIntensity=.22f;
+    Grade.ColorContrast=FVector4(1.f,1.f,1.f,1.05f);
+    Grade.bOverride_BloomIntensity=true;Grade.BloomIntensity=.18f;
+    Grade.bOverride_VignetteIntensity=true;Grade.VignetteIntensity=.16f;
     if(bFieldRunner&&!bFitting&&OwnerPC&&OwnerPC->LiveExpedition())
     {
         const auto ViewState=FFogInjuryView::Local(OwnerPC->Fog());
