@@ -40,6 +40,22 @@ struct FCabinBookmark
     UPROPERTY(SaveGame) bool bOther=false;
     UPROPERTY(SaveGame) int32 Area=0;
     UPROPERTY(SaveGame) int32 Grade=0;
+    // V2: safe view state only. All progress, wear and payment stay in the ledger.
+    UPROPERTY(SaveGame) int32 Scroll=0;
+    UPROPERTY(SaveGame) int32 KeyGroup=INDEX_NONE;
+    UPROPERTY(SaveGame) int32 Tier=INDEX_NONE;
+    UPROPERTY(SaveGame) bool bPersonal=false;
+    UPROPERTY(SaveGame) bool bPlan=false;
+    UPROPERTY(SaveGame) bool bPractice=false;
+    UPROPERTY(SaveGame) bool bLine=false;
+    UPROPERTY(SaveGame) int32 Contract=0;
+    UPROPERTY(SaveGame) int32 Kit=0;
+    UPROPERTY(SaveGame) int32 Device=INDEX_NONE;
+    UPROPERTY(SaveGame) int32 Group=0;
+    UPROPERTY(SaveGame) int32 Order=INDEX_NONE;
+    UPROPERTY(SaveGame) int32 Material=INDEX_NONE;
+    UPROPERTY(SaveGame) int32 More=0;
+    UPROPERTY(SaveGame) TArray<int32> Trail;
     bool operator==(const FCabinBookmark&)const=default;
 };
 

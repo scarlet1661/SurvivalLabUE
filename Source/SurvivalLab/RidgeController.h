@@ -179,6 +179,7 @@ public:
     TSharedPtr<struct FFogBodyState> PersonalVitals;
     bool bPersonalCapture=false;
     bool PersonalKey(FKey Key);
+    bool OpenPersonal();
     void FocusFitting(bool Stock);
     void PickRow(int32 I);
     bool FieldBagKey(FKey K);

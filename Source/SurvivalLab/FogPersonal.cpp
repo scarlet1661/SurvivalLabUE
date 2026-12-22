@@ -18,7 +18,12 @@ bool ARidgeController::PersonalKey(FKey K)
         else if(K==EKeys::LeftMouseButton)OnClick();
         return true; // no trade, equip, movement or navigation behind the card
     }
-    if(K!=EKeys::F3||bChangingWorld||InFog())return false;
+    return K==EKeys::F3&&OpenPersonal();
+}
+
+bool ARidgeController::OpenPersonal()
+{
+    if(PersonalVitals||bChangingWorld||InFog())return false;
     const bool Room=Page==EFogPage::Field&&Quarters&&Quarters->Inside();
     if(!Room&&Page!=EFogPage::Depot&&!AtFittingDesk()&&Page!=EFogPage::Market&&Page!=EFogPage::Bench&&
         Page!=EFogPage::Presets&&Page!=EFogPage::Contracts&&Page!=EFogPage::LinePlan&&Page!=EFogPage::Workshop&&

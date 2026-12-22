@@ -54,7 +54,7 @@ param(
     [switch]$PistolFit,
     [switch]$PistolClip,
     [switch]$LaneCheck,
-    [ValidateSet('Drawer','Gun','Index')][string]$Bookmark,
+    [ValidateSet('Drawer','Gun','Index','Watch','Recipe','Sale','Personal')][string]$Bookmark,
     [switch]$ImpactView,
     [switch]$TypeAudit,
     [switch]$FileCache,
