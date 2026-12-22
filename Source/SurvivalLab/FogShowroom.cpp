@@ -677,17 +677,8 @@ bool ARidgeHUD::PrepareStand(ARidgeCharacter* Ch)
     Pose=Ch->Pose;
     Ch->ComputeLedgePose(Pose);
     Pose.bFirst=false;
-    Pose.bPack=(Ch->WornMask&2)!=0;
-    if((Ch->WornMask&1)==0)
-    {
-        Pose.Carry=Pose.Focus=Pose.Single=0;
-        Pose.ReloadPhase=-1;
-    }
-    else if(Pose.Carry<=0&&!Ch->Transit.IsClimb())
-    {
-        Pose.Carry=1;
-        Pose.LinkRotation=FRotator(-26,-32,-12);
-    }
+    // Equipment moves immediately, but the hands and shoulders are still
+    // blending. Only the prop list below follows the slot mask.
     if(Motion->bDisplay06)
     {
         Pose.PoseGloves(Stand);

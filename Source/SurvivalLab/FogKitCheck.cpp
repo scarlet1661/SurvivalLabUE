@@ -413,9 +413,9 @@ void ARidgeController::FieldKitBench()
         }
         return RegionsSeen==(1<<B::Count)-1&&Labels.Num()==B::Count;
     };
-    auto MatchesField=[&]()
+    auto MatchesSkeleton=[&]()
     {
-        if(!PreviewInside())return false;
+        if(!H->Stand)return false;
         for(const auto* Joint:{TEXT("Head"),TEXT("Chest"),TEXT("Pelvis"),TEXT("Hand_L"),TEXT("Hand_R"),TEXT("Foot_L"),TEXT("Foot_R")})
         {
             const auto Actual=Mesh->GetSocketTransform(Joint,RTS_Component);
@@ -430,6 +430,7 @@ void ARidgeController::FieldKitBench()
         }
         return true;
     };
+    auto MatchesField=[&](){return PreviewInside()&&MatchesSkeleton();};
     auto RememberPose=[&]()
     {
         KitReference.Reset();
@@ -473,6 +474,49 @@ void ARidgeController::FieldKitBench()
         const float Lids=Mesh->GetMorphTarget(TEXT("Blink"));
         KitPeak=FMath::Max(KitPeak,Lids);
         if(KitPeak>.8f)KitMin=FMath::Min(KitMin,Lids);
+    }
+    if(Stage==850||Stage==851)
+    {
+        // Check during the blend, before the ordinary UI settling delay.
+        const bool HasPrimary=Stage==851;
+        bool SameHands=H->Stand!=nullptr;
+        for(const TCHAR* Key:{TEXT("Grip_L"),TEXT("Cup_R"),TEXT("Wield_L"),TEXT("IndexOut_L")})
+            SameHands=SameHands&&FMath::IsNearlyEqual(Mesh->GetMorphTarget(Key),H->Stand->GetMorphTarget(Key),.001f);
+        // Super::PlayerTick applies the viewport drop before this check,
+        // before the character and HUD have ticked. Verify the accepted
+        // input against live gear and the last complete pose against its
+        // own capture. From the very next draw both must use the new slot.
+        const bool BeforeDraw=!bObserved&&H->StandCode!=Ch->WornCode;
+        bObserved=true;
+        const bool CapturedPrimary=BeforeDraw?!HasPrimary:HasPrimary;
+        const bool SameGun=W.bEquipped==HasPrimary&&Ch->LinkProp&&Ch->LinkProp->IsVisible()==HasPrimary&&
+            (CapturedPrimary?H->StandItem&&(BeforeDraw||H->StandItem->GetStaticMesh()==Ch->LinkProp->GetStaticMesh()):
+                !H->StandItem&&!H->StandMagazine);
+        const bool SameBody=H->StandFrame==Ch->PoseFrame&&(BeforeDraw?
+            H->FitCode==H->StandCode&&MatchesSkeleton():MatchesField());
+        if(!SameHands||!SameGun||!SameBody||Page!=EFogPage::Inventory||P.Prone<.99f)
+        {
+            UE_LOG(LogTemp,Warning,TEXT("KIT_TRANSITION stage=%d time=%.4f carry=%.3f body=%d hands=%d gun=%d actual=%d prop=%d copy=%d code=%d/%d/%d frame=%llu/%llu"),
+                Stage,Elapsed,P.Carry,SameBody,SameHands,SameGun,W.bEquipped,int(Ch->LinkProp&&Ch->LinkProp->IsVisible()),
+                int(H->StandItem!=nullptr),Ch->WornCode,H->StandCode,H->FitCode,Ch->PoseFrame,H->StandFrame);
+            Require(false,TEXT("field arms, finger shapes and held gear agree throughout a prone slot change"));
+        }
+        else if(P.Carry>.05f&&P.Carry<.95f)
+        {
+            if(++SamplePatches==2)Shot(HasPrimary?TEXT("drawing"):TEXT("lowering"));
+        }
+        if(Elapsed<.48f)return;
+        if(!Test(SamplePatches>=3&&FMath::IsNearlyEqual(P.Carry,HasPrimary?1.f:0.f,.001f),
+            FString::Printf(TEXT("prone primary blend %d matched %d intermediate frames"),int(HasPrimary),SamplePatches)))return;
+        if(!HasPrimary)
+        {
+            if(!Test(W.Layout.Contains(FFogTile(Kind(Primary,2),15))&&Drag(Cell(15),Point(EKeys::BackSpace,Primary)),
+                TEXT("equip the same rifle from its backpack cell")))return;
+            SamplePatches=0;Advance();return;
+        }
+        Require(Fails==0&&W.Worn.Rank[Primary]==2&&H->Board.At(15)<0&&Ch->Stance==ERidgeStance::Prone,
+            TEXT("completed live primary slot changes"));
+        EndBench();return;
     }
     if(Stage==40&&Page==EFogPage::Inventory&&(!MatchesField()||UGameplayStatics::IsGamePaused(this)))
     {
@@ -795,6 +839,11 @@ void ARidgeController::FieldKitBench()
         if(!Test(Mesh->GetMorphTarget(TEXT("Wield_L"))>.97f&&H->Stand->GetMorphTarget(TEXT("Wield_L"))>.97f&&
             Mesh->GetMorphTarget(TEXT("IndexOut_L"))>.97f&&H->Stand->GetMorphTarget(TEXT("IndexOut_L"))>.97f&&
             H->Stand->GetMorphTarget(TEXT("Wield_R"))<.01f,TEXT("prone kit copies the left thumb and relaxed index, keeping the support free")))return;
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeSlotView")))
+        {
+            if(!Test(Drag(Point(EKeys::BackSpace,Primary),Cell(15)),TEXT("stow the only primary while prone")))return;
+            SamplePatches=0;Advance(850);break;
+        }
         RememberPose();
         Shot(TEXT("prone"));Advance();break;
     case 12:

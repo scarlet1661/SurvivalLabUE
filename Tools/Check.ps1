@@ -29,6 +29,7 @@ param(
     [switch]$ShoulderView,
     [switch]$CollarView,
     [switch]$CrowdProfile,
+    [switch]$SlotView,
     [switch]$RigView,
     [switch]$RampView,
     [switch]$AidView,
@@ -58,6 +59,7 @@ if($PackingView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $Motio
 if($CycleView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip -or $PackingView)){throw 'CycleView requires an isolated Ammo render'}
 if($BladeView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $CycleView -or $MotionClip -or $ActionClip -or $PackingView)){throw 'BladeView requires an isolated Ammo render'}
 if($CrowdProfile -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or !$Suffix -or $Rank -ne 2 -or $MotionClip -or $ActionClip -or $RigView -or $ShoulderView -or $RampView -or $CollarView)){throw 'CrowdProfile requires a separate Motion render with Rank 2, Suffix and ProofGroup'}
+if($SlotView -and ($Case -ne 'Kit' -or $NoFrames -or !$ProofGroup -or !$Suffix)){throw 'SlotView requires a separate Kit render with Suffix and ProofGroup'}
 if($CollarView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip -or $RigView -or $ShoulderView -or $RampView)){throw 'CollarView requires its own Motion render'}
 if($RigView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip -or $ShoulderView -or $RampView)){throw 'RigView requires its own Motion render'}
 if($ShoulderView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip)){throw 'ShoulderView requires an isolated Motion render'}
@@ -164,7 +166,7 @@ function Wait-RidgeProcess($Job) {
             }
         }
     }
-    if($Job.Name -eq 'Kit'){
+    if($Job.Name -eq 'Kit' -and !$SlotView){
         $map=if($KitBasin){1}else{0}
         foreach($proof in @('export every physical kind','held run stays first person','low to prone pelvis',
             'prone preview matches field head, torso, hands and both feet','rotating keeps live joints aligned','running snapshot replaces prone pose',
@@ -249,6 +251,9 @@ function Wait-RidgeProcess($Job) {
     }
     if($ReadyView -and !($record -match 'RIDGE_CHECK PASS\s+completed fitting low ready review')){
         throw "Incomplete fitting review. Inspect $($Job.File)"
+    }
+    if($SlotView -and !($record -match 'RIDGE_CHECK PASS\s+completed live primary slot changes')){
+        throw "Incomplete primary changes. Inspect $($Job.File)"
     }
     if($CrowdProfile -and (!($record -match 'RIDGE_CHECK PASS\s+completed live crowd frame profile') -or
         [regex]::Matches($record,'CROWD_FRAME map=[01] block=[0-3] visible=[48] frames=500 ').Count -ne 4)){
@@ -349,6 +354,7 @@ try {
         if($BladeView){$paramsList+='-RidgeBladeView'}
         if($CollarView){$paramsList+='-RidgeCollarView'}
         if($CrowdProfile){$paramsList+='-RidgeCrowdProfile'}
+        if($SlotView){$paramsList+='-RidgeSlotView'}
         if($RigView){$paramsList+='-RidgeRigView'}
         if($ShoulderView){$paramsList+='-RidgeShoulderView'}
         if($RampView){$paramsList+='-RidgeRampView'}
