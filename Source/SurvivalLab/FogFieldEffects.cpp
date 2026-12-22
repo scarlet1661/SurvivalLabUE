@@ -171,8 +171,11 @@ void ARidgeCharacter::UpdateGlass(const FVector& Eye)
     const auto Target=LocalEye+Sightline*((X-LocalEye.X)/Sightline.X);
     const double Y=Target.Y/Width;
     const double Z=(14.85-Target.Z)/Height;
-    const double OffAxis=FMath::Max(FMath::Abs(Y),FMath::Abs(Z));
-    const float Brightness=(1.f-FMath::SmoothStep(.88f,1.05f,float(OffAxis)))*
+    // Same circular scope / rounded reflex aperture as M_VisorGlass. A
+    // diagonal eye displacement leaves the lens before its bounding box.
+    const double OffAxis=Far?FMath::Sqrt(Y*Y+Z*Z):
+        FMath::Pow(FMath::Pow(FMath::Abs(Y),3.36)+FMath::Pow(FMath::Abs(Z),3.36),1./3.36);
+    const float Brightness=(1.f-FMath::SmoothStep(.84f,1.f,float(OffAxis)))*
         FMath::SmoothStep(.08f,.68f,Pose.Focus)*(1.f-Pose.Single);
     SightMaterial->SetVectorParameterValue(TEXT("Aim"),FLinearColor(Y,Z,Far?1.f:0.f,0.f));
     SightMaterial->SetVectorParameterValue(TEXT("EyeBox"),

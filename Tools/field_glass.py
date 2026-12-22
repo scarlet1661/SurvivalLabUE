@@ -86,8 +86,9 @@ if(scope>.5) {
     float h=1.-smoothstep(gap*.38,gap*1.42,v.y);
     float ticks=1.-smoothstep(gap*.4,gap*1.46,abs(frac(v.x/.167+.5)-.5)*.167);
     float vert=1.-smoothstep(gap*.38,gap*1.42,v.x);
+    float ticksMask=step(.127,v.x)*step(v.x,.68)*(1.-smoothstep(.022,.022+px,v.y));
     float stadia=h*step(.117,v.x);
-    stadia=max(stadia,ticks*step(.127,v.x)*step(v.x,.68)*(1.-smoothstep(.022,.022+px,v.y)));
+    stadia=max(stadia,ticks*ticksMask);
     stadia=max(stadia,vert*step(.119,q.y));
     float arc=abs(length(q)-.151);
     float ring=(1.-smoothstep(.0024,.0024+px,arc))*smoothstep(.045,.05,v.x);
@@ -95,6 +96,16 @@ if(scope>.5) {
     float chevron=(1.-smoothstep(gap,gap+px,chevronEdge))*(1.-smoothstep(.036,.04+px,v.x));
     float border=(1.-smoothstep(gap+px,gap+2.*px,chevronEdge))*(1.-smoothstep(.04,.04+2.*px,v.x));
     alpha=max(alpha,mask*border*.5);
+    // A fine pale bevel remains readable against deep shadow. A dark
+    // etched core keeps the same marks crisp against sky and pale walls.
+    float tickDist=abs(frac(v.x/.167+.5)-.5)*.167;
+    float2 shell=1.-smoothstep(gap,gap+1.6*px,v);
+    float outline=max(shell.y*step(.117,v.x),shell.x*step(.119,q.y));
+    outline=max(outline,(1.-smoothstep(gap,gap+1.6*px,tickDist))*ticksMask);
+    outline=max(outline,.6*(1.-smoothstep(.0024,.0024+2.3*px,arc))*smoothstep(.045,.05,v.x));
+    float edgeLight=mask*outline;
+    col=lerp(col,float3(.184,.175,.152),edgeLight);
+    alpha=max(alpha,.78*edgeLight);
     float ink=mask*saturate(stadia+ring*.65);
     col=lerp(col,float3(.006,.007,.006),ink);
     alpha=max(alpha,ink);

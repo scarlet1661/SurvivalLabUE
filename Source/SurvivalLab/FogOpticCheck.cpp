@@ -1,5 +1,8 @@
 #include "RidgeController.h"
 #include "Components/PointLightComponent.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Components/SkyLightComponent.h"
 #include "Algo/Count.h"
 #include "ProceduralMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -545,7 +548,66 @@ void ARidgeController::VisorBench()
     {
         if(Elapsed<.72f)return;
         if(!Look(Stage==13?1:2,Stage==13?TEXT("window"):TEXT("far")))return;
-        Advance(Stage==13?53:55);return;
+        if(!FParse::Param(FCommandLine::Get(),TEXT("RidgeSightLight"))){Advance(Stage==13?53:55);return;}
+        Subtest=Stage==13?1:2;Advance(410);return;
+    }
+    if(Stage>=410&&Stage<=413)
+    {
+        auto* Card=FindObjectFast<UStaticMeshComponent>(Run,TEXT("LensTestCard"));
+        if(!Card)
+        {
+            auto* Ink=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Ridge/Materials/M_ServiceIndicator.M_ServiceIndicator"));
+            auto* PlateMesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
+            if(!OK(Ink&&PlateMesh,TEXT("optical contrast target available")))return;
+            Card=NewObject<UStaticMeshComponent>(Run,TEXT("LensTestCard"));
+            Card->SetMobility(EComponentMobility::Movable);
+            Card->SetCollisionEnabled(ECollisionEnabled::NoCollision);Card->SetGenerateOverlapEvents(false);
+            Card->SetCanEverAffectNavigation(false);Card->SetCastShadow(false);Card->SetAffectDistanceFieldLighting(false);
+            Card->SetStaticMesh(PlateMesh);Card->SetMaterial(0,UMaterialInstanceDynamic::Create(Ink,Card));
+            Card->SetWorldScale3D(FVector(.02,2.,2.));Card->RegisterComponent();
+        }
+        auto* Ink=Cast<UMaterialInstanceDynamic>(Card->GetMaterial(0));
+        if(!Ink||!Run->Sun.IsValid()||!Run->Fill.IsValid()||!Run->Valley.IsValid()||!Run->Horizon.IsValid())
+        {OK(false,TEXT("lighting test requires both lights, atmosphere and horizon"));return;}
+        if(Stage==413)
+        {
+            // Leave the authored sky and weather in charge after each pass.
+            Run->SceneBlend=-1.f;
+            if(Elapsed<.24f)return;
+            const auto Corner=Subtest==1?FVector(0.,1.91,1.66):FVector(0.,1.85,1.85);
+            Ch->UpdateGlass(Ch->LastCam+Ch->LinkProp->GetComponentQuat().RotateVector(Corner));
+            const auto Diagonal=Ch->SightMaterial->K2_GetVectorParameterValue(TEXT("EyeBox"));
+            Ch->UpdateGlass(Ch->LastCam);
+            if(!OK(Diagonal.B<.01f,TEXT("diagonal displacement beyond lens extinguishes the whole reticle")))return;
+            for(const auto D:{FVector(0,1,0),FVector(0,0,1),FVector(0,-.707,-.707)})
+            {
+                const auto Offset=Ch->LastHeading.RotateVector(D);
+                Ch->UpdateGlass(Ch->LastCam+Offset*.72);
+                const auto Mark=Ch->SightMaterial->K2_GetVectorParameterValue(TEXT("Aim"));
+                const auto Near=Ch->SightMaterial->K2_GetVectorParameterValue(TEXT("EyeBox"));
+                Ch->UpdateGlass(Ch->LastCam+Offset*5.);
+                const auto Rim=Ch->SightMaterial->K2_GetVectorParameterValue(TEXT("EyeBox"));
+                Ch->UpdateGlass(Ch->LastCam);
+                if(!OK(FMath::Abs(Mark.R)+FMath::Abs(Mark.G)>.23f&&Near.B>.97f&&Rim.B<.01f,
+                    FString::Printf(TEXT("lens %d parallax and rim opacity %.3f %.3f %.3f"),Subtest,Mark.R,Mark.G,Rim.B)))return;
+            }
+            if(Subtest==2)Require(IsView(2),TEXT("completed both contrast and low light passes"));
+            Advance(Subtest==1?53:55);return;
+        }
+        Card->SetWorldLocation(Ch->LastCam+FVector(350.,0.,0.));
+        Card->SetVisibility(Stage!=412);
+        const float Level=Stage==410?3.5f:.001f;
+        Ink->SetVectorParameterValue(TEXT("Condition"),FLinearColor(Level,Level,Level));
+        if(Stage==412)
+        {
+            // Isolated low-light proxy on the same level, never saved to the map.
+            Run->Sun->SetIntensity(.055f);Run->Fill->SetIntensity(.012f);Run->Horizon->SetIntensity(.021f);
+            Run->Valley->SetFogInscatteringColor(FLinearColor(.008f,.014f,.026f));
+            Run->Valley->SetDirectionalInscatteringColor(FLinearColor(.002f,.004f,.008f));
+        }
+        if(Elapsed<.65f)return;
+        if(!Look(Subtest,*FString::Printf(TEXT("contrast-%d-%d"),Subtest,Stage-410)))return;
+        Advance();return;
     }
     if(Stage==14)
     {

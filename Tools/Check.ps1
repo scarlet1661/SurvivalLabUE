@@ -40,6 +40,7 @@ param(
     [switch]$KneeFire,
     [switch]$LedgePoint,
     [switch]$SingleArm,
+    [switch]$SightLight,
     [switch]$AidView,
     [switch]$HitView,
     [switch]$BerthView,
@@ -82,6 +83,7 @@ if($AidView -and ($Case -ne 'Hands' -or $NoFrames -or !$ProofGroup)){throw 'AidV
 if($HitView -and ($Case -ne 'Fallen' -or $NoFrames -or !$ProofGroup)){throw 'HitView requires an isolated Fallen render'}
 if($PistolClip -and (!$PistolFit -or $Case -ne 'Service' -or !$Suffix -or !$ProofGroup -or $NoFrames)){throw 'PistolClip requires an isolated rendered Service PistolFit test'}
 if($LaneCheck -and ($Case -ne 'Cabin' -or $Bookmark -or $BerthView -or $Mix -or !$Suffix -or !$ProofGroup -or $NoFrames)){throw 'LaneCheck requires an isolated rendered Cabin test'}
+if($SightLight -and ($Case -ne 'Visor' -or !$Suffix -or !$ProofGroup -or $NoFrames -or $MotionClip)){throw 'SightLight requires a dedicated rendered Visor test'}
 if($PistolFit -and !$FieldFit){throw 'PistolFit requires FieldFit'}
 if($FieldFit -and ($Case -notin 'Service','ServiceRead' -or !$Suffix -or !$ProofGroup -or $NoFrames)){throw 'FieldFit requires isolated Service or ServiceRead with an offscreen viewport'}
 if($Bookmark -and ($Case -notin 'Cabin','CabinRead' -or !$Suffix -or !$ProofGroup -or $Mix -or $BerthView)){throw 'Bookmark requires an isolated Cabin writer or reader'}
@@ -210,6 +212,8 @@ function Wait-RidgeProcess($Job) {
         }
     }
     if($Job.Name -in 'Visor','VisorRead'){
+        if($SightLight -and !($record -match 'RIDGE_CHECK PASS\s+completed both contrast and low light passes')){throw "Incomplete sight lighting. Inspect $($Job.File)"}
+        if($SightLight){ & "$PSScriptRoot\TestSightContrast.ps1" -Directory (Join-Path $root "Saved\RidgeProof\$ProofGroup") -Since $Job.Started }
         $visorChecks=if($PreviousClips -and $Job.Name -eq 'VisorRead'){
             $change=if($ReopenClips){'cold reopen finds old partials plus the new full order and valid digest'}else{'migration adds exactly one mixed 30 magazine without replacing old gear'}
             @('v10 extraction restores all three 12-capacity magazines and distinct orders',$change)
@@ -398,6 +402,7 @@ try {
         if($KneeFire){$paramsList+='-RidgeKneeFire'}
         if($LedgePoint){$paramsList+='-RidgeLedgePoint'}
         if($SingleArm){$paramsList+='-RidgeSingleArm'}
+        if($SightLight){$paramsList+='-RidgeSightLight'}
         if($RunView){$paramsList+='-RidgeRunView'}
         if($StepView){$paramsList+='-RidgeStepView'}
         if($TurnView){$paramsList+='-RidgeTurnView'}
