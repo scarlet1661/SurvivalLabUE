@@ -331,14 +331,20 @@ void ARidgeCharacter::TickFitting()
     FRidgePose Show;
     Show.IdleTime=FMath::Fmod(GetWorld()->GetRealTimeSeconds()+IdleOffset,7200.);
     Show.FittingPose(bPreviewPrimary,bWearingPack);
-    if(auto* V=GetGameInstance()->GetSubsystem<UFogVoyage>();V&&V->DeskPack.Goal)
+    const auto* V=GetGameInstance()->GetSubsystem<UFogVoyage>();
+    const bool Packing=V&&V->DeskPack.Goal;
+    if(Packing)
         V->DeskPack.HandPose(Show,V->DeskElapsed,V->Selected.Rank[FogStore::Rig],bPreviewPrimary);
     Show.bRig=bWearingRig;
     Show.PackTier=Pose.PackTier;
     Show.bFrontGrip=bFrontGrip;
-    // Low ready, unless the desk has the hands busy.
+    // The fitted pistol is the same physical piece on the belt or in the
+    // hands. Keep its identity across preview ticks, even when holstered.
+    Show.Pistol=Pose.Pistol;
+    Show.SideDraw=Show.Pistol&&!bPreviewPrimary&&!Packing?1.f:0.f;
     Show.Ready=bPreviewPrimary?1.f-FMath::Max3(Show.Sling,Show.PressHold,Show.PressHand):0.f;
     Show.LinkRotation+=FRotator(-17,-4,5)*Show.Ready;
+    Show.Ready=FMath::Max(Show.Ready,Show.SideDraw);
     // Turned by hand on its stand, the figure gives: hips, shoulders and head catch up in turn.
     const float Yaw=GetActorRotation().Yaw;
     // A rifle across the body leaves less room to twist.
@@ -349,6 +355,7 @@ void ARidgeCharacter::TickFitting()
     Show.Stand=Pose.Stand+(StandTwist-Pose.Stand)*(1.f-FMath::Exp(-12.f*FMath::Clamp(Show.IdleTime-Pose.IdleTime,0.f,.1f)));
     Show.LinkRotation.Yaw+=.7f*Show.Stand;
     Pose=Show;
+    PlaceSidearm();
     if(!IsSilver()){Pose.PoseGloves(GetMesh());Pose.PoseFace(GetMesh());}
     GetMesh()->SetMorphTarget(TEXT("Blink"),Pose.BlinkWeight());
     GetMesh()->TickAnimation(0.f,false);

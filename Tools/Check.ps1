@@ -33,6 +33,7 @@ param(
     [switch]$AidView,
     [switch]$HitView,
     [switch]$BerthView,
+    [switch]$ReadyView,
     [switch]$DelayedDrop,
     [switch]$FieldFit,
     [switch]$PistolFit,
@@ -67,6 +68,7 @@ if($PistolFit -and !$FieldFit){throw 'PistolFit requires FieldFit'}
 if($FieldFit -and ($Case -notin 'Service','ServiceRead' -or !$Suffix -or !$ProofGroup -or $NoFrames)){throw 'FieldFit requires isolated Service or ServiceRead with an offscreen viewport'}
 if($Bookmark -and ($Case -notin 'Cabin','CabinRead' -or !$Suffix -or !$ProofGroup -or $Mix -or $BerthView)){throw 'Bookmark requires an isolated Cabin writer or reader'}
 if($DelayedDrop -and ($Case -ne 'Visitor' -or $Rank -ne 0 -or $FixedRate -ne 30)){throw 'DelayedDrop replays the rank zero Visitor scenario at 30 Hz'}
+if($ReadyView -and ($Case -ne 'Cabin' -or $NoFrames -or !$ProofGroup -or !$Suffix -or $Mix -or $LaneCheck -or $Bookmark -or $BerthView)){throw 'ReadyView requires its own Cabin render'}
 if($BerthView -and ($Case -ne 'Cabin' -or $NoFrames -or !$ProofGroup -or $Mix)){throw 'BerthView requires an isolated Cabin render'}
 if($ImpactView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $CycleView -or $BladeView -or $MotionClip -or $ActionClip -or $PackingView)){throw 'ImpactView requires an isolated Ammo render'}
 if($ActionClip -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip)){throw 'ActionClip requires a rendered Ammo pass and its own named proof group'}
@@ -243,6 +245,9 @@ function Wait-RidgeProcess($Job) {
             if($trials.Count -ne $count){throw "$sample has $($trials.Count) of $count trials. Inspect $($Job.File)"}
         }
     }
+    if($ReadyView -and !($record -match 'RIDGE_CHECK PASS\s+completed fitting low ready review')){
+        throw "Incomplete fitting review. Inspect $($Job.File)"
+    }
     if($CollarView -and !($record -match 'RIDGE_CHECK PASS\s+completed collar and shoulder transfer review')){
         throw "Incomplete collar review. Inspect $($Job.File)"
     }
@@ -343,6 +348,7 @@ try {
         if($AidView){$paramsList+='-RidgeAidView'}
         if($HitView){$paramsList+='-RidgeHitView'}
         if($BerthView){$paramsList+='-RidgeBerthView'}
+        if($ReadyView){$paramsList+='-RidgeReadyView'}
         if($DelayedDrop){$paramsList+='-RidgeDelayedDrop'}
         if($Bookmark){$paramsList+=@('-RidgeBookmark',"-RidgeBookmark$Bookmark")}
         if($FieldFit){$paramsList+='-RidgeFieldFit'}

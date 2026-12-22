@@ -146,6 +146,100 @@ void ARidgeController::CabinBench()
     auto& L=V->Ledger;
     auto& LockerSave=L.Cabin;
     const bool Reading=FParse::Param(FCommandLine::Get(),TEXT("RidgeCabinRead"));
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeReadyView")))
+    {
+        // Exercise the actual front-page mannequin on an isolated profile.
+        // Vary only the unsaved fitting selection, never the stored loadout.
+        struct FKit {int Rifle,Short,Armor;};
+        constexpr FKit Kits[]={{0,1,0},{0,2,3},{1,1,3},{2,0,0},{3,2,2},{0,2,2},{0,0,0}};
+        if(Stage==0)
+        {
+            if(Elapsed<1.f)return;
+            if(!Check(V->SlotName(0).StartsWith(TEXT("Test_Fog_Cabin_"))&&Room->Inside()&&
+                Page==EFogPage::Field&&V->Selected.Empty(),TEXT("fitting review starts in a separate cabin")))return;
+            V->Expected=L.Revision;
+            Hotkey(EKeys::Escape);Subtest=0;Advance();return;
+        }
+        if(Stage==4)
+        {
+            Hotkey(EKeys::Escape);
+            Require(Page==EFogPage::Field&&!Ch->UsingSidearm()&&!Ch->bFitting,
+                TEXT("leaving the preview restores the unarmed cabin character"));
+            Require(V->Selected.Empty()&&L.Revision==V->Expected&&Subtest==UE_ARRAY_COUNT(Kits),
+                TEXT("completed fitting low ready review"));
+            EndBench();return;
+        }
+        const auto [LongGun,ShortGun,Armor]=Kits[Subtest];
+        if(Stage==1)
+        {
+            if(!Check(Page==EFogPage::Depot,TEXT("low ready on actual embarkation page")))return;
+            V->Selected=FFogEquipment{};
+            V->Selected.Rank[FogStore::Primary]=LongGun;
+            V->Selected.Rank[FogStore::SideSlot]=ShortGun;
+            V->Selected.Rank[FogStore::Vest]=V->Selected.Rank[FogStore::Rig]=V->Selected.Rank[FogStore::Pack]=Armor;
+            FitYaw=0;
+            SyncFitting();
+            Ch->IdleOffset=1.f-GetWorld()->GetRealTimeSeconds();
+            Advance();return;
+        }
+        if(Elapsed<.52f)return;
+        auto* Body=Ch->GetMesh();
+        const auto InBody=Body->GetComponentTransform().Inverse();
+        const auto Joint=[&](FName Name){return InBody.TransformPosition(Body->GetSocketLocation(Name));};
+        const bool Pistol=ShortGun&&!LongGun;
+        const bool RifleVisible=Ch->LinkProp&&Ch->LinkProp->IsVisible();
+        const bool PistolVisible=Ch->SideFrame&&Ch->SideFrame->IsVisible();
+        const auto* WeaponMesh=LongGun?Ch->LinkProp.Get():Pistol?Ch->SideFrame.Get():nullptr;
+        const FVector Hip=Joint(TEXT("Pelvis")),Right=Joint(TEXT("Hand_R"))-Hip,Left=Joint(TEXT("Hand_L"))-Hip;
+        const auto Axis=WeaponMesh?InBody.TransformVectorNoScale(WeaponMesh->GetForwardVector()):FVector::ZeroVector;
+        const float Pitch=Axis.Rotation().Pitch;
+        UE_LOG(LogTemp,Display,TEXT("READY kit=%d view=%d rifle=%d pistol=%d seat=%s pitch=%.2f yaw=%.2f hip=%s R=%s L=%s"),
+            Subtest,Stage,int(RifleVisible),Ch->Pose.Pistol,PistolVisible?*Ch->SideFrame->GetAttachSocketName().ToString():TEXT("none"),
+            Pitch,Axis.Rotation().Yaw,*Hip.ToCompactString(),*Right.ToCompactString(),*Left.ToCompactString());
+        Require(RifleVisible==bool(LongGun)&&PistolVisible==bool(ShortGun)&&Ch->Pose.Pistol==ShortGun&&
+            (!ShortGun||Ch->SideFrame->GetAttachSocketName()==(Pistol?TEXT("Hand_R"):TEXT("Pelvis")))&&
+            !Ch->bSideOut,TEXT("selected primary takes priority and only one pistol is worn"));
+        if(LongGun||Pistol)
+        {
+            Require(Pitch<-24.f&&Pitch>-69.f&&Right.Z<32.&&Left.Z<32.&&Right.X>10.&&Left.X>10.,
+                TEXT("muzzle below horizon and both wrists low in front of torso"));
+            Require(Pistol?FVector::Dist(Right,Left)<18.:FVector::Dist(Right,Left)>19.,
+                TEXT("pistol hands meet while the rifle has a separated support grip"));
+            if(Pistol)Require(FMath::Max(Right.Z,Left.Z)<8.&&FMath::Min(Right.Z,Left.Z)>-6.,
+                TEXT("both pistol wrists rest at belt level"));
+        }
+        else Require(Ch->Pose.SideDraw==0.f&&Ch->Pose.Carry==0.f,TEXT("empty hands after the last weapon is removed"));
+        TakeFrame(FString::Printf(TEXT("ready-%d-%s"),Subtest,Stage==2?TEXT("front"):Stage==3?TEXT("side"):TEXT("back")));
+        if(Stage==2)
+        {
+            ProbeOrigin=Hip;
+            FitYaw=78;
+            Ch->IdleOffset=8.5f-GetWorld()->GetRealTimeSeconds();
+            Advance();return;
+        }
+        if(Stage==3)
+        {
+            Require(FMath::Abs(Hip.Y-ProbeOrigin.Y)>.6&&FMath::Abs(Hip.Y-ProbeOrigin.Y)<9.,
+                TEXT("fitting idle transfers weight between planted feet"));
+            FitYaw=180;Advance(5);return;
+        }
+        if(Subtest==5)
+        {
+            V->Selected.Pouches={FogStore::Rifle(0,0),FogStore::Supply(0,4,true)};
+            const auto Pockets=V->Selected.PocketGrid();
+            if(!Check(Pockets.Tiles.Num()==2&&V->BeginDeskPack(Pockets.Tiles[0],false,Pockets.Tiles[1],false),
+                TEXT("start packing from the two physical rig items")))return;
+            Ch->TickFitting();
+            Require(!Ch->Pose.SideDraw&&Ch->SideFrame&&Ch->SideFrame->GetAttachSocketName()==TEXT("Pelvis"),
+                TEXT("stow the preview pistol before handling loose rounds"));
+            V->AdvanceDeskPack(0.f,true);
+            Ch->TickFitting();
+            Require(!V->DeskPack.Goal&&Ch->Pose.SideDraw==1.f&&Ch->SideFrame&&
+                Ch->SideFrame->GetAttachSocketName()==TEXT("Hand_R")&&V->Selected.Pouches[1]==FogStore::Supply(0,4,true),
+                TEXT("interrupt before the first round and resume the low hold without inventory changes"));
+        }
+        Advance(++Subtest<UE_ARRAY_COUNT(Kits)?1:4);return;
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeBerthView")))
     {
         if(Stage==0)

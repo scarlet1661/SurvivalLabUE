@@ -298,8 +298,9 @@ namespace
             const float Long=FMath::Fmod(P.IdleTime,38.7f);
             const float Rested=1.f-2.f*(Ease((Long-3.1f)/1.6f)-Ease((Long-21.3f)/1.9f));
             // Turning on the spot does not shift the weight back, lift the arms or take the hands off the rig.
-            const float Calm=bFieldKit?Ease(1.f-1.8f*(Busy+P.Handling())):0.f;
-            const float Stood=Calm*FMath::Max(Loose,P.Ready),Hang=Calm*Loose*Loose;
+            const float ShortReady=P.Ready*P.SideDraw;
+            const float Calm=bFieldKit?Ease(1.f-1.8f*(Busy+P.Handling()-ShortReady)):0.f;
+            const float Stood=Calm*FMath::Max(Loose,P.Ready),Hang=Calm*Loose*Loose*(1.f-ShortReady);
             // With a chest rig on, empty hands come up to its straps for a while. Whatever
             // interrupts that, they let go over a third of a second, not in one frame.
             const float Passed=FMath::Clamp(P.IdleTime-RigClock,0.f,.1f);RigClock=P.IdleTime;
@@ -975,12 +976,19 @@ namespace
                     const float H=1.f-2.f*Ease(P.PistolLeft);
                     const float Passing=Bell(P.PistolLeft);
                     const auto GripOffset=RidgeShortHold::WristOffset(Side,P.PistolLeft);
-                    const auto AimAxis=View*Turn(-12.f*Resting-18.f*Run+6.f*P.Emit+21.f*SwapMag-6.f*Passing,
+                    auto AimAxis=View*Turn(-12.f*Resting-18.f*Run+6.f*P.Emit+21.f*SwapMag-6.f*Passing,
                         -H*(4.f*Resting+19.f*SwapMag),H*(5.f*Resting+29.f*SwapMag));
-                    const auto Held=MountFrame.Eye+View.RotateVector(FVector(
+                    auto Held=MountFrame.Eye+View.RotateVector(FVector(
                         (P.Pistol==1?43.48:44.4)-2.5*Resting-6.*Run-3.8*SwapMag-2.2*P.Emit-4.2*Passing,
                         H*(12.*Resting-6.*SwapMag+Swing*Step),
                         -6.95-8.3*Resting-7.*Run+10.6*SwapMag+.62*Breath*Resting+1.3*Swing*Step-3.2*Passing));
+                    if(ShortReady>0.f)
+                    {
+                        // Bring both wrists down as a pair. The hands keep
+                        // the fitted grip while the belt and shoulders sway.
+                        Held=World[Pelvis].GetLocation()+Torso.RotateVector(FVector(39.,2.6*H,-3.+.45*Breath));
+                        AimAxis=Torso*Turn(-48.f+.95f*Breath,-3.f*H,2.5f*H);
+                    }
                     if(Device)
                     {
                         const FTransform Seat=FRidgePose::HipSeat().GetRelativeTransform(Rest[Pelvis])*World[Pelvis];
