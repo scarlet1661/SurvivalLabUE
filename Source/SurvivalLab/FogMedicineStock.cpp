@@ -39,5 +39,5 @@ void ARidgeHUD::MedicineStock(ARidgeController* PC,float X,float Y)
             K==CareAntibiotic||K==CareFlush?TEXT("勤务补给箱    /    舰上领购"):TEXT("生活补给箱    /    舰上领购");
         Type(Source,X,Y+380,474,17,Paper);
     }
-    Box(X,Y+438,200,51,TEXT("V   放入快取"),EKeys::V,Available>0&&!Outfit.Borrowed());
+    Box(X,Y+441,200,40,TEXT("V   放入快取"),EKeys::V,Available>0&&!Outfit.Borrowed());
 }

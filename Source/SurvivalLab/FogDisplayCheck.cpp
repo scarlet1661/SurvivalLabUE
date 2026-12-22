@@ -157,11 +157,22 @@ void ARidgeController::DisplayBench()
             break;
         }
         case 971:
+            // The preview travels at 450 deg/s. Check the motion now and the end pose
+            // after the requested 113 degrees plus input dispatch at either refresh rate.
+            if(!bObserved)
+            {
+                const double Dot=FVector::DotProduct(KitOrigin,Ch->GetMesh()->GetForwardVector());
+                if(!Check(!bFitDrag&&FMath::Abs(FitYaw)>98&&Dot<.75&&Ch->LastCam.Equals(ProbeOrigin,.05),
+                    FString::Printf(TEXT("depot turns with fixed camera after %.3f seconds (dot %.3f)"),Elapsed,Dot)))return;
+                bObserved=true;
+            }
+            if(Elapsed<.32f)break;
             if(!Check(FMath::Abs(FitYaw)>98&&Ch->LastCam.Equals(ProbeOrigin,.05)&&Page==EFogPage::Depot&&!bFitDrag&&
                 FVector::DotProduct(KitOrigin,Ch->GetMesh()->GetForwardVector())<-.1,
                 FString::Printf(TEXT("depot turntable yaw %.2f camera %.2f"),FitYaw,FVector::Dist(ProbeOrigin,Ch->LastCam))))return;
             TakeFrame(TEXT("ui-00-orbit"));Press(EKeys::Home);Advance();break;
         case 972:
+            if(Elapsed<.32f)break;
             if(!Check(FMath::Abs(FitYaw)<.01f&&Ch->LastCam.Equals(ProbeOrigin,.05)&&KitOrigin.Equals(Ch->GetMesh()->GetForwardVector(),.01)&&V->Ledger.Revision==0,TEXT("home restores the original view and leaves the outfit untouched")))return;
             if(Click(EKeys::E,-1,true))Advance(100);
             break;
@@ -172,7 +183,8 @@ void ARidgeController::DisplayBench()
             if(Click(EKeys::X))Advance();break;
         case 102:Frame(Page==EFogPage::Loadout&&V->Selected.Rank[0]==1&&V->Selected.Rank[1]==1&&
             V->Selected.Rank[2]==1&&V->Selected.Rank[3]==1&&V->Selected.Rank[7]==1&&
-            V->Selected.Pouches.Num()==3&&Ch->bPreviewPrimary&&Ch->LinkProp&&Ch->LinkProp->IsVisible()&&Ch->bWearingPack&&
+            FMath::IsNearlyEqual(H->StagedSide,22.5f)&&FMath::IsNearlyEqual(H->QuickSide,H->StagedSide)&&
+            FMath::IsNearlyEqual(H->CellSide,H->StagedSide)&&V->Selected.Pouches.Num()==3&&Ch->bPreviewPrimary&&Ch->LinkProp&&Ch->LinkProp->IsVisible()&&Ch->bWearingPack&&
             V->Ledger.Revision==0,TEXT("ui-21-ready"));break;
 
         case 103:
@@ -254,7 +266,65 @@ void ARidgeController::DisplayBench()
             if(Click(EKeys::E))Advance(104);break;
         case 104:Frame(Page==EFogPage::Depot&&!V->Selected.Empty(),TEXT("ui-22-equipped"));break;
         case 105:if(Click(EKeys::B,-1,true))Advance();break;
-        case 106:Frame(Page==EFogPage::Market&&V->Ledger.Credits==1800,TEXT("ui-23-market"));break;
+        case 106:
+        case 1062:
+        {
+            using namespace FogStore;
+            const bool Care=Stage==1062;
+            int Shown=0,StockCount=0,PriceTagCount=0;
+            for(const auto& B:H->Buttons)
+            {
+                const bool Personal=B.Key==EKeys::F8&&V->Ledger.Shelves.IsValidIndex(B.Index);
+                if(!Personal&&B.Key!=EKeys::F10&&B.Key!=EKeys::F9)continue;
+                if(!Personal&&B.Size.Equals(FVector2D(86,38),.01))
+                {
+                    ++PriceTagCount;
+                    continue;
+                }
+                const int K=Personal?V->Ledger.Shelves[B.Index].Kind:Care?CounterProduct(B.Index):
+                    B.Key==EKeys::F10?Kind(Primary,B.Index):B.Index==Slots?RifleFull:B.Index==Slots+1?FogStore::Box:Kind(B.Index,1);
+                const auto Size=Shape(K,Personal&&V->Ledger.Shelves[B.Index].bTurned);
+                if(!Check(B.Size.Equals(FVector2D(Size.X,Size.Y)*22.5,.01),
+                    FString::Printf(TEXT("shop physical cell %.2f px kind %d matches locker and loadout"),22.5*H->Scale,K)))return;
+                if(Personal)++StockCount;else ++Shown;
+            }
+            if(!Check(Shown==12&&PriceTagCount==12&&StockCount==2,TEXT("all twelve offers and both owned items keep their own hit boxes")))return;
+            Frame(Page==EFogPage::Market&&V->Ledger.Credits==1800,Care?TEXT("ui-23-care"):TEXT("ui-23-market"),Care?1063:1060);
+            break;
+        }
+        case 1060:case 1063:
+        {
+            const int Last=Stage==1060?FogStore::Slots+1:FogStore::CounterRow(FogStore::CareTobacco);
+            const auto* Edge=H->Buttons.FindByPredicate([&](const auto& B){return B.Key==EKeys::F9&&B.Index==Last;});
+            if(!Check(Edge!=nullptr,TEXT("rightmost counter item exists")))return;
+            const auto P=Physical(Edge->P+Edge->Size)-FVector2D(1,1);
+            const bool Down=ProbePointer(GetWorld(),P,EProbe::Down,P);
+            const bool Up=ProbePointer(GetWorld(),P,EProbe::Up,P);
+            if(Check(Down&&Up,TEXT("physical down/up one pixel inside lower right")))Advance();
+            break;
+        }
+        case 1061:case 1064:
+        {
+            const int Last=Stage==1061?FogStore::Slots+1:FogStore::CounterRow(FogStore::CareTobacco);
+            if(!Check(!bSelling&&Choice==Last&&V->Ledger.Credits==1800,FString::Printf(
+                TEXT("edge selects last item without spending got %d expected %d"),Choice,Last)))return;
+            const int First=Stage==1061?1:FogStore::CounterStart;
+            const auto Key=Stage==1061?EKeys::F10:EKeys::F9;
+            const auto* Tag=H->Buttons.FindByPredicate([&](const auto& B){return B.Key==Key&&B.Index==First&&B.Size.Y==38;});
+            if(!Check(Tag!=nullptr,TEXT("counter caption is selectable")))return;
+            const auto P=Physical(Tag->P+Tag->Size*.5);
+            const bool Down=ProbePointer(GetWorld(),P,EProbe::Down,P);
+            const bool Up=ProbePointer(GetWorld(),P,EProbe::Up,P);
+            if(Check(Down&&Up,TEXT("single caption press and release")))Advance(Stage==1061?1065:1066);
+            break;
+        }
+        case 1065:case 1066:
+        {
+            const int First=Stage==1065?FogStore::Primary:FogStore::CounterStart;
+            if(!Check(Choice==First&&!bSelling&&V->Ledger.Credits==1800,TEXT("caption selects same offer without purchase")))return;
+            if(Click(EKeys::J))Advance(Stage==1065?1062:107);
+            break;
+        }
         case 107:if(Click(EKeys::K))Advance();break;
         case 108:Frame(Page==EFogPage::Bench&&Choice==FogStore::Pack&&UpgradeTo==2,TEXT("ui-24-upgrade"));break;
         case 109:Press(EKeys::Up);Advance(1808);break;

@@ -58,7 +58,7 @@ bool ARidgeController::MerchantKey(FKey K)
     const int Index=L.Shelves.IsValidIndex(OfferRow)?OfferRow:INDEX_NONE;
     const int Id=Index>=0&&V->LockerItems().Contains(L.Shelves[Index])?L.Shelves[Index].Kind:
         OfferRow==L.Shelves.Num()?L.OverflowKind():INDEX_NONE;
-    if(Id<0){V->Report=TEXT("从右侧仓库选择一件物品。");return true;}
+    if(Id<0){V->Report=TEXT("从右侧储物柜选择一件物品。");return true;}
     const bool List=K==EKeys::H;
     if(L.LastPart(Id))
     {
@@ -84,7 +84,8 @@ void ARidgeHUD::Market(ARidgeController* PC)
     const bool Selling=PC->bSelling;
     const bool Medicine=IsCare(CounterProduct(PC->Choice));
     const float X=Width*.5f-648,Y=(Height-768)*.5f;
-    constexpr int DisplayColumns=10;
+    constexpr int ItemsAcross=4, BandRows=5, Bay=DepotWidth/ItemsAcross;
+    static_assert(DepotWidth%ItemsAcross==0);
     constexpr float Span=ShelfSpan;
     const float Mid=X+391,Right=X+936;
     constexpr float Center=514;
@@ -99,19 +100,20 @@ void ARidgeHUD::Market(ARidgeController* PC)
     Box(X+221,Y+91,139,35,Medicine?TEXT("J    装备"):TEXT("J    医疗补给"),EKeys::J,Medicine);
 
     // The merchant and the player's stock are separate hit lists. Neither is a drag board.
-    FFogGrid GoodsGrid(DisplayColumns,DisplayColumns*(Medicine?6:9));
-    if(Medicine)
+    // Keep the actual storage footprint. Leave two rows below each shelf for its captions.
+    const int GearIds[]={Kind(Primary,1),Kind(Primary,2),Kind(Primary,3),RifleFull,
+        Kind(Pack,1),Kind(Vest,1),Kind(Rig,1),Kind(Safe,1),
+        Kind(Helmet,1),Kind(Headset,1),Kind(Mask,1),FogStore::Box};
+    constexpr int Count=UE_ARRAY_COUNT(GearIds),Bands=Count/ItemsAcross;
+    static_assert(Count==UE_ARRAY_COUNT(CounterGoods)&&Count%ItemsAcross==0);
+    FFogGrid GoodsGrid(DepotWidth,DepotWidth*BandRows*Bands);
+    for(int I=0;I<Count;++I)
     {
-        for(int I=0;I<int(UE_ARRAY_COUNT(CounterGoods));++I)
-            verify(GoodsGrid.Place(FFogTile(CounterGoods[I],(I/4)*20+(I%4)*2+(I%4>=2?1:0))));
-    }
-    else
-    {
-        const int ItemIds[]={Kind(Primary,1),Kind(Primary,2),Kind(Primary,3),Kind(Pack,1),Kind(Vest,1),
-            Kind(Rig,1),Kind(Helmet,1),Kind(Headset,1),Kind(Mask,1),Kind(Safe,1),RifleFull,FogStore::Box};
-        const int Cells[]={0,5,30,38,60,63,25,57,80,68,4,24};
-        for(int I=0;I<int(UE_ARRAY_COUNT(ItemIds));++I)
-            verify(GoodsGrid.Place(FFogTile(ItemIds[I],Cells[I])));
+        const int K=Medicine?CounterGoods[I]:GearIds[I];
+        const auto D=Shape(K);
+        const int ColumnStart=I%ItemsAcross*Bay+(Bay-D.X)/2;
+        const int RowStart=I/ItemsAcross*BandRows+(3-D.Y)/2;
+        verify(GoodsGrid.Place(FFogTile(K,RowStart*DepotWidth+ColumnStart)));
     }
     FFogGrid Stock(DepotWidth,L.Capacity());
     if(!ensure(Stock.Restore(V->LockerItems())))return;
@@ -129,9 +131,13 @@ void ARidgeHUD::Market(ARidgeController* PC)
     auto Show=[&](const FFogGrid& G,float A,bool Personal,int Focus)
     {
         const float OriginY=Y+140;
-        const float Cell=Span/G.Width;
+        constexpr float Cell=ShelfCell;
         if(Personal)DrawShelf(PC,G,A,OriginY,Focus,false);
-        else DrawGrid(PC,G,A,OriginY,Cell,Focus,Brass,false);
+        else for(int Band=0;Band<Bands;++Band)
+        {
+            const int First=Band*BandRows;
+            DrawGrid(PC,G,A,OriginY+First*Cell,Cell,Focus,Brass,false,INDEX_NONE,First,3);
+        }
         const float Base=OriginY-(Personal?PC->ShelfTop*Cell:0.f);
         const float Bottom=OriginY+(Personal?ShelfPage:G.Capacity/G.Width)*Cell;
         for(int I=0;I<G.Tiles.Num();++I)
@@ -141,12 +147,24 @@ void ARidgeHUD::Market(ARidgeController* PC)
             const float U=A+Cell*(T.Cell%G.Width),Y0=Base+Cell*(T.Cell/G.Width);
             const float B=FMath::Max(Y0,OriginY),W=Cell*D.X,H=FMath::Min(Y0+Cell*D.Y,Bottom)-B;
             if(H<=0)continue;
-            if(Over(U,B,W,H))DrawTile(T,G.Width,A,Base,Cell,I==Focus,true,false,OriginY,Bottom);
+            const float TagX=A+Cell*Bay*((T.Cell%G.Width)/Bay);
+            const float Tag=OriginY+Cell*(T.Cell/G.Width/BandRows*BandRows+3)+11;
+            const bool Hot=Over(U,B,W,H)||(!Personal&&Over(TagX+2,Tag-10,Bay*Cell-4,38));
+            if(Hot)DrawTile(T,G.Width,A,Base,Cell,I==Focus,true,false,OriginY,Bottom);
             const bool Gun=IsGear(T.Kind)&&SlotOf(T.Kind)==Primary;
             const FKey Button=Personal?EKeys::F8:Gun?EKeys::F10:EKeys::F9;
             const int Pick=Personal?L.Shelves.IndexOfByKey(T):Gun?GradeOf(T.Kind):Medicine?CounterRow(T.Kind):
                 IsGear(T.Kind)?SlotOf(T.Kind):IsMag(T.Kind)?Slots:Slots+1;
             Buttons.Add({{U,B},{W,H},Button,Pick});
+            if(!Personal)
+            {
+                const auto Name=IsMag(T.Kind)?FString(TEXT("弹匣")):IsBox(T.Kind)?FString(TEXT("标准弹")):FogStore::Label(T.Kind);
+                const int Ask=ShopCost(T.Kind);
+                Type(Name,TagX+2,Tag,Bay*Cell-4,14,I==Focus||Hot?Warm:Ivory,Heavy,.5f);
+                Type(Ask?Credit(Ask):FString(TEXT("行动带出")),TagX+2,Tag+18,Bay*Cell-4,14,Ask?Paper:Ash,Ask?Dial:Body,.5f);
+                // Captions are a separate target. Even a single cell is easy to select at 720p.
+                Buttons.Add({{TagX+2,Tag-10},{Bay*Cell-4,38},Button,Pick});
+            }
         }
     };
     Show(GoodsGrid,X,false,Catalog);
@@ -234,9 +252,9 @@ void ARidgeHUD::Market(ARidgeController* PC)
             Type(Hint,U,F+333,482,16,Can?Paper:Warm);
             Type(TEXT("回收商"),U,F+388,228,16,Ash,Heavy);
             Type(TEXT("跳蚤市场"),U+248,F+388,233,16,Ash,Heavy);
-            Box(U,F+411,233,62,FString(TEXT("Enter   回收  "))+Credit(Price),EKeys::Enter,Can);
+            Box(U,F+419,218,40,FString(TEXT("Enter   回收  "))+Credit(Price),EKeys::Enter,Can);
             const bool FullBoard=L.Listings.Num()>=FFogLedger::ListingLimit;
-            Box(U+248,F+411,234,62,FullBoard?FString(TEXT("寄售位已满")):
+            Box(U+248,F+419,218,40,FullBoard?FString(TEXT("寄售位已满")):
                 FString(TEXT("H   寄售  "))+Credit(ConsignValue(Id,Spec)),EKeys::H,Can&&!FullBoard);
         }
         else
@@ -253,21 +271,21 @@ void ARidgeHUD::Market(ARidgeController* PC)
                     Row==Safe?TEXT("撤离失败仍保留。"):TEXT("购买后入库，在整备台穿戴。"),U,F+340,482,16,Moss);
             if(!Medicine)
             {
-                Type(TEXT("购后余额"),U,F+400,155,16,Ash);
-                Type(Credit(L.Credits-Price),U+172,F+400,309,19,L.Credits>=Price?Paper:Alert,Dial,1);
+                Type(TEXT("购后余额"),U,F+446,206,15,Ash);
+                Type(Credit(L.Credits-Price),U,F+471,206,20,L.Credits>=Price?Paper:Alert,Dial);
             }
-            if(Price)ActionButton(Medicine?U+211:U,F+438,Medicine?271:482,51,TEXT("Enter   购买    ")+Credit(Price),EKeys::Enter);
+            if(Price)ActionButton(U+222,F+441,260,40,TEXT("Enter   购买    ")+Credit(Price),EKeys::Enter);
             else Type(TEXT("需在行动中带出"),U+211,F+463,271,17,Warm,Body,.5f);
         }
     }
     else
     {
         Glyph(Icon::Wallet,Mid+224,F+139,66,Ash);
-        Type(TEXT("选择右侧仓库中的物品"),U,F+265,482,20,Paper,Heavy,.5f);
+        Type(TEXT("选择右侧储物柜中的物品"),U,F+265,482,20,Paper,Heavy,.5f);
         Type(TEXT("回收或寄售    /    选择左侧商品继续购买"),U,F+303,482,16,Ash,Body,.5f);
     }
     Type(!V->Report.IsEmpty()?V->Report:TEXT("左侧选购     /     右侧出售     /     Esc 返回"),Mid,Y+680,Center,16,V->Report.IsEmpty()?Ash:Warm,Body,.5f);
     Box(Mid,Y+701,151,38,TEXT("N    制造"),EKeys::N);
-    Box(Mid+160,Y+701,173,38,TEXT("Tab    仓库"),EKeys::Tab);
+    Box(Mid+160,Y+701,173,38,TEXT("Tab    储物柜"),EKeys::Tab);
     Box(Mid+342,Y+701,172,38,TEXT("Esc    返回"),EKeys::Escape);
 }
