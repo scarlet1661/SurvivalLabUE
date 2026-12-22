@@ -651,17 +651,23 @@ void ARidgeController::TickActor(float Dt,ELevelTick Kind,FActorTickFunction& Fn
 #if !UE_BUILD_SHIPPING
     if((bFogCheck||(bTesting&&FParse::Param(FCommandLine::Get(),TEXT("RidgeAudio"))))&&
         Kind==LEVELTICK_PauseTick&&!ShouldPerformFullTickWhenPaused()&&IsLocalController()&&!bChangingWorld)
-        Bench(1.f/60);
+    {
+        // A paused cabin still animates on real frames. At 120 Hz counting
+        // every frame as 1/60 s measured the rear pose halfway through a turn.
+        const bool FittingClock=Page==EFogPage::Depot&&FParse::Param(FCommandLine::Get(),TEXT("RidgeCabin"));
+        Bench(FittingClock?float(FApp::GetDeltaTime()):1.f/60);
+    }
 #endif
 }
 void ARidgeController::PlayerTick(float Dt)
 {
 #if !UE_BUILD_SHIPPING
-    // Read the last completed walk pose before PlayerTick rotates its parent
+    // Read the last completed pose before PlayerTick rotates its parent
     // for this frame. The new bones will not be solved until after this tick.
-    const bool ReadWalk=bTesting&&IsLocalController()&&FParse::Param(FCommandLine::Get(),TEXT("RidgeWalkView"))&&
-        FParse::Param(FCommandLine::Get(),TEXT("RidgeStride"));
-    if(ReadWalk)Bench(Dt);
+    const bool ReadPose=bTesting&&IsLocalController()&&
+        ((FParse::Param(FCommandLine::Get(),TEXT("RidgeWalkView"))&&FParse::Param(FCommandLine::Get(),TEXT("RidgeStride")))||
+         (FParse::Param(FCommandLine::Get(),TEXT("RidgeTurnView"))&&FParse::Param(FCommandLine::Get(),TEXT("RidgeMotion"))));
+    if(ReadPose)Bench(Dt);
 #endif
     Super::PlayerTick(Dt);
     if(!IsLocalController())return;
@@ -686,7 +692,7 @@ void ARidgeController::PlayerTick(float Dt)
     }
     if(Quarters)Quarters->Step(Dt);
 #if !UE_BUILD_SHIPPING
-    if(bTesting&&!ReadWalk)Bench(Dt);
+    if(bTesting&&!ReadPose)Bench(Dt);
 #endif
     ApplyAxes(Dt);
 }

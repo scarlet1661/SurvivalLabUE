@@ -430,16 +430,23 @@ void ARidgeController::MotionBench()
         for(int N=1;N<=2;++N)Slab(Ground+FVector(0,1300*N,-20),{3600,780,40},N==1?-16:16);
         Stand(Ground-FVector(1300,0,0));
         const bool ReviewSteps=FParse::Param(FCommandLine::Get(),TEXT("RidgeStepView"));
-        if(ReviewSteps||FParse::Param(FCommandLine::Get(),TEXT("RidgeRunView")))
+        const bool ReviewTurn=FParse::Param(FCommandLine::Get(),TEXT("RidgeTurnView"));
+        if(ReviewTurn||ReviewSteps||FParse::Param(FCommandLine::Get(),TEXT("RidgeRunView")))
         {
             auto* Lens=GetWorld()->SpawnActor<ACameraActor>();
             if(!Check(Lens&&Ch->Pack(),TEXT("observer for running load comparison")))return;
             Ch->View=ERidgeCamera::Follow;
             Lens->GetCameraComponent()->bConstrainAspectRatio=false;
             Lens->GetCameraComponent()->SetFieldOfView(72);
+            if(ReviewTurn)
+            {
+                const auto Eye=Ch->FootPoint()+FVector(305,-174,105);
+                Lens->SetActorLocationAndRotation(Eye,(Ch->FootPoint()+FVector(0,0,88)-Eye).Rotation());
+                Lens->GetCameraComponent()->SetFieldOfView(55);
+            }
             if(auto* Hud=GetHUD())Hud->bShowHUD=false;
             SetViewTarget(Lens);
-            ClockProbe=0;Subtest=0;Advance(ReviewSteps?220:210);break;
+            ClockProbe=0;Subtest=0;Advance(ReviewTurn?240:ReviewSteps?220:210);break;
         }
         const bool ReviewRig=FParse::Param(FCommandLine::Get(),TEXT("RidgeRigView"));
         const bool ReviewCollar=FParse::Param(FCommandLine::Get(),TEXT("RidgeCollarView"));
@@ -455,6 +462,7 @@ void ARidgeController::MotionBench()
         }
         Advance();break;
     }
+    case 240: TurnBench(false);return;
     case 220: case 221: case 222: case 223: case 224: case 225: case 226:
     case 227: case 228: case 229: case 230: case 231: case 232: case 233: case 234:
     {

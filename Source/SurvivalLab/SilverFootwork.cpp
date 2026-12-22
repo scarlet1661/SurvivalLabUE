@@ -96,7 +96,66 @@ void ARidgeCharacter::Footfall(bool bShuffle,FVector Floor,const AActor* Support
 
 // Resolve contacts in world space on the game thread. Animation workers only see
 // the two local ankle goals; neither visual support nor foot IK moves the capsule.
-void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,bool bGround)
+void ARidgeCharacter::FFootContact::Lift(float Seconds,bool Wide)
+{
+    bWideStep=Wide;
+    FromPitch=Pitch;FromBend=Bend;FromYaw=Heading;
+    Release=World;
+    Duration=Seconds;bPlanted=false;Progress=0;
+}
+
+bool ARidgeCharacter::FFootContact::Land(float Dt,const FVector& Target,float Yaw,float TurnRate)
+{
+    // The next support cannot lift until this foot lands. At full mouse
+    // speed a fixed .154 s step allowed the planted leg to trail by 140°.
+    if(!bWideStep&&Duration<=.154f&&FMath::Abs(TurnRate)>350.f)
+        Duration=FMath::Min(Duration,FMath::Max(.075f,54.f/FMath::Abs(TurnRate)));
+    Progress=FMath::Min(1.f,Progress+Dt/Duration);
+    const float T=Soft(Progress);
+    World=FMath::Lerp(Release,Target,T);
+    World.Z+=(Duration>.25f?11.5f:5.8f)*FMath::Square(FMath::Sin(PI*Progress));
+    Heading=FromYaw+FMath::FindDeltaAngleDegrees(FromYaw,Yaw)*T;
+    Pitch=FromPitch*(1-T)-8*FMath::Sin(PI*Progress);
+    Bend=FromBend*(1-T);
+    if(Progress<1.f)return false;
+    bPlanted=true;Duration=0;Pitch=0;Bend=0;
+    return true;
+}
+
+// The menu has a fixed camera and a stationary capsule. Rotate and replant
+// about the display mark only. Never resume the live pawn's terrain contacts.
+void ARidgeCharacter::TurnFitting(FRidgePose& Show,float Dt)
+{
+    const float Yaw=GetMesh()->GetComponentRotation().Yaw;
+    const float Change=FMath::FindDeltaAngleDegrees(StandYaw,Yaw);
+    const float Rate=Change/FMath::Max(.001f,Dt);
+    StandYaw=Yaw;
+    const float Give=bPreviewPrimary?12.f:23.f;
+    StandTwist=FMath::Clamp(StandTwist-Change,-Give,Give)*FMath::Exp(-5.f*Dt);
+    Show.Pivot=FMath::Lerp(Pose.Pivot,StandTwist,1.f-FMath::Exp(-15.f*Dt));
+    Show.Stand=.27f*Show.Pivot;
+    Show.LinkRotation.Yaw+=.7f*Show.Stand;
+    const FQuat Facing=FRotator(0,Yaw,0).Quaternion();
+    if(FitFeet[0].bPlanted&&FitFeet[1].bPlanted)
+    {
+        auto Lag=[&](int I){return FMath::Abs(FMath::FindDeltaAngleDegrees(FitFeet[I].Heading,Yaw));};
+        const int Next=Lag(0)==Lag(1)?int(Change>0.f):int(Lag(1)>Lag(0));
+        if(Lag(Next)>18.f)FitFeet[Next].Lift(.154f,false);
+    }
+    float Balance=0.f;
+    for(int I=0;I<2;++I)
+    {
+        auto& C=FitFeet[I];
+        if(!C.bPlanted&&!C.Land(Dt,Facing.RotateVector(Show.Ankle[I]),Yaw,Rate))
+            Balance=(I?-1.f:1.f)*FMath::Sin(PI*C.Progress);
+        Show.Ankle[I]=Facing.UnrotateVector(C.World);
+        Show.FootYaw[I]=FMath::Clamp(FMath::FindDeltaAngleDegrees(Yaw,C.Heading),-58.f,58.f);
+        Show.FootPitch[I]=C.Pitch;
+    }
+    Show.Turn=FMath::Lerp(Pose.Turn,Balance,1.f-FMath::Exp(-15.f*Dt));
+}
+
+void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,bool bGround,float TurnRate)
 {
     auto& P=Pose;
     const FVector Base=FootPoint();
@@ -280,26 +339,14 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
             if(Reversed||(!C.bPlanted&&C.Duration==0)||(!InStep&&Pick==I&&Needs[I]>1))
             {
                 const float Gap=FVector::Dist(C.World,Targets[I]);
-                C.bWideStep=Wide;
-                C.FromPitch=C.Pitch;C.FromBend=C.Bend;C.FromYaw=C.Heading;
-                C.Release=C.World;
                 // Shifting onto the other leg takes longer in a wide stance.
                 const float Adjust=Reach?.20f:.154f;
-                C.Duration=!C.bPlanted&&!Reversed?.132f:Gap>48.f?.39f:Gap>30.f?.32f:Adjust;
-                C.bPlanted=false;C.Progress=0;
+                C.Lift(!C.bPlanted&&!Reversed?.132f:Gap>48.f?.39f:Gap>30.f?.32f:Adjust,Wide);
             }
             if(!C.bPlanted)
             {
-                C.Progress=FMath::Min(1.f,C.Progress+Dt/C.Duration);
-                const float T=Soft(C.Progress);
-                C.World=FMath::Lerp(C.Release,Targets[I],T);
-                C.World.Z+=(C.Duration>.25f?11.5f:5.8f)*FMath::Square(FMath::Sin(PI*C.Progress));
-                C.Heading=C.FromYaw+FMath::FindDeltaAngleDegrees(C.FromYaw,Yaw)*T;
-                C.Pitch=C.FromPitch*(1-T)-8*FMath::Sin(PI*C.Progress);
-                C.Bend=C.FromBend*(1-T);
-                if(C.Progress>=1.f)
+                if(C.Land(Dt,Targets[I],Yaw,TurnRate))
                 {
-                    C.bPlanted=true;C.Duration=0;C.Pitch=0;C.Bend=0;
                     NextSupport=1-I;Strike=true;Shuffle=true;
                 }
             }

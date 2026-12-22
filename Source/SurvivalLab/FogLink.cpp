@@ -265,7 +265,7 @@ void ARidgeCharacter::Dress(int32 Code,bool Preview)
     bWearingPack=Tier(FogStore::Pack)!=0;
     Pose.PackTier=FMath::Abs(Tier(FogStore::Pack));
     bWearingRig=Tier(FogStore::Vest)>0||Tier(FogStore::Rig)>0;
-    StandTwist=0;StandYaw=GetActorRotation().Yaw;
+    if(!DepotMeshHome){StandTwist=0;StandYaw=GetActorRotation().Yaw;}
     if(!Training)BindFieldProp();
     if(LinkProp&&Tier(0))
     {
@@ -345,15 +345,7 @@ void ARidgeCharacter::TickFitting()
     Show.Ready=bPreviewPrimary?1.f-FMath::Max3(Show.Sling,Show.PressHold,Show.PressHand):0.f;
     Show.LinkRotation+=FRotator(-17,-4,5)*Show.Ready;
     Show.Ready=FMath::Max(Show.Ready,Show.SideDraw);
-    // Turned by hand on its stand, the figure gives: hips, shoulders and head catch up in turn.
-    const float Yaw=GetActorRotation().Yaw;
-    // A rifle across the body leaves less room to twist.
-    const float Give=bPreviewPrimary?6.f:24.f;
-    StandTwist=FMath::Clamp(StandTwist-float(FMath::FindDeltaAngleDegrees(StandYaw,Yaw)),-Give,Give)*
-        FMath::Exp(-5.f*FMath::Clamp(Show.IdleTime-Pose.IdleTime,0.f,.1f));
-    StandYaw=Yaw;
-    Show.Stand=Pose.Stand+(StandTwist-Pose.Stand)*(1.f-FMath::Exp(-12.f*FMath::Clamp(Show.IdleTime-Pose.IdleTime,0.f,.1f)));
-    Show.LinkRotation.Yaw+=.7f*Show.Stand;
+    if(DepotMeshHome)TurnFitting(Show,float(FMath::Clamp(FApp::GetDeltaTime(),0.,.05)));
     Pose=Show;
     PlaceSidearm();
     if(!IsSilver()){Pose.PoseGloves(GetMesh());Pose.PoseFace(GetMesh());}

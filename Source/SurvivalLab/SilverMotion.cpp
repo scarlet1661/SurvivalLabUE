@@ -1347,7 +1347,7 @@ void ARidgeCharacter::UpdatePose(float Dt)
     P.Pivot=TurnOffset;
     const float TurnRate=TurnDistance/FMath::Max(.005f,Dt);
     P.Turn=FMath::FInterpTo(P.Turn,bStep?0.f:FMath::Clamp(TurnRate/173.f,-1.f,1.f),Dt,10.f);
-    UpdateFootwork(Dt,Delta,bStep,Ground);
+    UpdateFootwork(Dt,Delta,bStep,Ground,TurnRate);
     // Hands and stock settle together after the feet brake. This lag
     // belongs to the carry pose only, never to the movement input.
     P.GearLoad=FMath::Lerp(P.GearLoad,LoadFraction(),1.f-FMath::Exp(-7.f*Dt));

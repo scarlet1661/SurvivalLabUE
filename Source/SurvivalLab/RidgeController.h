@@ -12,6 +12,7 @@ class AFogCabin;
 class UFogVoyage;
 enum class EFogPage : uint8;
 struct FFogStepProbe;
+struct FFogTurnProbe;
 
 // An item action belongs to one physical tile (including its cell and wear),
 // never to the first object with an equal label.
@@ -73,6 +74,7 @@ public:
     void StrideBench();
     void ClimbBench();
     void StepBench();
+    void TurnBench(bool InCabin);
     // Only for placement-assisted cases. Natural routes and UI checks use player input.
     bool GetBenchKit();
     TOptional<FVector> AfterPickup;
@@ -295,6 +297,7 @@ public:
     void HandsBench();
     void MotionBench();
     TSharedPtr<FFogStepProbe> StepProbe;
+    TSharedPtr<FFogTurnProbe> TurnProbe;
     void AmmoBench();
     void BladeBench();
     void ShotBench();

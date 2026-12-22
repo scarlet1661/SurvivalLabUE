@@ -534,12 +534,30 @@ void ARidgeCharacter::PositionDepotFigure()
     }
     // Only the displayed mesh moves. Never teleport the collision capsule, the
     // movement base, or the controller when entering the menu at a cupboard.
-    if(!DepotMeshHome)DepotMeshHome=Body->GetRelativeTransform();
+    const bool Entering=!DepotMeshHome;
+    if(Entering)DepotMeshHome=Body->GetRelativeTransform();
     const bool Aboard=PC->Quarters&&PC->Quarters->Inside();
     const auto Mark=Aboard?PC->Quarters->GetActorLocation()+DepotFloor:FootPoint();
     const auto Heading=Aboard?0.:GetActorRotation().Yaw;
-    const FQuat Turn=FRotator(0,Heading-PC->FitYaw,0).Quaternion();
+    // Keep the pointer's destination, including through the rear seam. Bound
+    // just the display, independent of a frozen world's zero game delta.
+    const double Target=FRotator::NormalizeAxis(Heading-PC->FitYaw);
+    const double Current=(Body->GetComponentQuat()*DepotMeshHome->GetRotation().Inverse()).Rotator().Yaw;
+    const double Travel=450.*FMath::Clamp(FApp::GetDeltaTime(),0.,.05);
+    const double Yaw=Entering?Target:Current+FMath::Clamp(FMath::FindDeltaAngleDegrees(Current,Target),-Travel,Travel);
+    const FQuat Turn=FRotator(0,Yaw,0).Quaternion();
     Body->SetWorldLocationAndRotation(Mark,Turn*DepotMeshHome->GetRotation(),false,nullptr,ETeleportType::TeleportPhysics);
+    if(Entering)
+    {
+        StandYaw=Body->GetComponentRotation().Yaw;
+        StandTwist=0;
+        for(int I=0;I<2;++I)
+        {
+            FitFeet[I]=FFootContact{};
+            FitFeet[I].World=Body->GetComponentQuat().RotateVector(FVector(0,I?12.4:-12.4,6.62));
+            FitFeet[I].Heading=StandYaw;
+        }
+    }
 }
 
 void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)

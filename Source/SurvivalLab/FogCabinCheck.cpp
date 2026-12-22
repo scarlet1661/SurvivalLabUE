@@ -146,6 +146,17 @@ void ARidgeController::CabinBench()
     auto& L=V->Ledger;
     auto& LockerSave=L.Cabin;
     const bool Reading=FParse::Param(FCommandLine::Get(),TEXT("RidgeCabinRead"));
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeTurnView")))
+    {
+        if(Stage==0)
+        {
+            if(Elapsed<1.f)return;
+            if(!Check(V->SlotName(0).StartsWith(TEXT("Test_Fog_Cabin_"))&&Room->Inside()&&
+                Page==EFogPage::Field&&V->Selected.Empty(),TEXT("isolated stationary turn in cabin")))return;
+            Hotkey(EKeys::Escape);Advance(240);return;
+        }
+        TurnBench(true);return;
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeReadyView")))
     {
         // Exercise the actual front-page mannequin on an isolated profile.

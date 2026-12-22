@@ -166,7 +166,8 @@ public:
     void FinishTransit(bool Success);
     void UpdatePose(float Dt);
     void ComputeLedgePose(FRidgePose& P)const;
-    void UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,bool bGround);
+    void UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,bool bGround,float TurnRate);
+    void TurnFitting(FRidgePose& Show,float Dt);
     FName StepSound(FVector Floor,int32 Index,const AActor* Support=nullptr)const;
     void ReactToImpact(FVector Incoming,int32 Site,float Harm,float Stopped);
     void Footfall(bool bShuffle,FVector Floor,const AActor* Support=nullptr);
@@ -298,8 +299,11 @@ public:
         float Heading=0,FromYaw=0,Pitch=0,FromPitch=0,Bend=0,FromBend=0;
         float Start=0,Duration=0,Progress=0,Duty=.6f,LastPhase=1;
         bool bPlanted=true,bWideStep=false;
+        void Lift(float Seconds,bool Wide);
+        bool Land(float Dt,const FVector& Target,float Yaw,float TurnRate);
     };
     FFootContact Contact[2];
+    FFootContact FitFeet[2];
     float LastSpeed=0;
     int NextSupport=1;
     float LastStep=0;
