@@ -117,7 +117,24 @@ void ARidgeController::CabinBench()
         float Peak=0;
         for(float X:Buffer){Energy+=double(X)*X;Peak=FMath::Max(Peak,FMath::Abs(X));}
         const auto Rms=FMath::Sqrt(Energy/FMath::Max(1,Buffer.Num()));
-        UE_LOG(LogTemp,Display,TEXT("CABIN_MIX %s %.0f Hz rms %.7f peak %.6f"),Key,Hz,Rms,Peak);
+        // Measure the two drive harmonics in the actual stereo master.
+        auto Tone=[&](double Frequency)
+        {
+            if(Hz<=0||Channels!=2||Buffer.Num()<2)return 0.;
+            const int Frames=Buffer.Num()/2;
+            const double Step=2.*PI*Frequency/Hz;
+            double X=0.,Y=0.;
+            for(int I=0;I<Frames;++I)
+            {
+                const double Center=.5*(Buffer[2*I]+Buffer[2*I+1]);
+                X+=Center*FMath::Cos(I*Step);Y+=Center*FMath::Sin(I*Step);
+            }
+            return 2.*FMath::Sqrt(X*X+Y*Y)/Frames;
+        };
+        const double Motor=Tone(58.)+Tone(116.);
+        UE_LOG(LogTemp,Display,TEXT("CABIN_MIX %s %.0f Hz rms %.7f peak %.6f motor %.7f ship %.5f sea %.5f"),
+            Key,Hz,Rms,Peak,Motor,Room->InsideGain,Room->WaterGain);
+        if(Stage==0&&!Check(Motor>.0005,TEXT("mechanical low hum reaches the cabin mix")))return false;
         return Check(Channels==2&&Hz>=32000&&Buffer.Num()>.36f*Hz*Channels&&FMath::IsFinite(Rms)&&Peak<.98f&&
             (Muted?Peak<.00002f:Rms>.00012),Key);
     };
@@ -792,7 +809,8 @@ void ARidgeController::CabinBench()
                Bin->GetRelativeLocation().Equals(FVector(-247.5,-171.5,90),.01)&&
                Bin->GetUnscaledBoxExtent().Equals(FVector(42.5,28.5,90),.01))++Stow;
         }
-        if(!Check(HasLayer(Room,TEXT("SM_LivedIn06"),FVector::ZeroVector)&&Stow==1&&Base.Equals(FVector(30000.,-30000.,6200.),.1),
+        if(!Check(HasLayer(Room,TEXT("SM_Cabin06"),FVector::ZeroVector)&&
+            HasLayer(Room,TEXT("SM_LivedIn06"),FVector::ZeroVector)&&Stow==1&&Base.Equals(FVector(30000.,-30000.,6200.),.1),
            TEXT("one fitted bunk layer, blocked stow and verified room origin for the sky")))return;
         Shot(TEXT("cabin-entry"));
         if(Mixing){SetMix(0.f);Advance(401);}else Advance();
@@ -1142,6 +1160,30 @@ void ARidgeController::CabinBench()
     {
         if(Elapsed<.65f)return;
         Shot(TEXT("cabin-dry"));
+        if(Mixing){Advance(406);return;}
+        Subtest=1;Advance(11);return;
+    }
+    if(Stage==406)
+    {
+        if(Elapsed<.2f)return;
+        SetControlRotation((Cabin06::Interact[7].At-Feet-FVector(0,0,157)).Rotation());
+        Ch->ResetCamera();Advance(403);return;
+    }
+    if(Stage==403)
+    {
+        if(Elapsed<.6f)return;
+        Shot(TEXT("cabin-clothes"));Advance(405);return;
+    }
+    if(Stage==405)
+    {
+        if(Elapsed<.2f)return;
+        SetControlRotation((FVector(205,-168,72)-Feet-FVector(0,0,157)).Rotation());
+        Ch->ResetCamera();Advance(404);return;
+    }
+    if(Stage==404)
+    {
+        if(Elapsed<.6f)return;
+        Shot(TEXT("cabin-drawers"));
         Subtest=1;Advance(11);return;
     }
     if(Stage==11)
@@ -1157,6 +1199,16 @@ void ARidgeController::CabinBench()
     if(Stage==12)
     {
         if(Elapsed<.45f)return;
+        if(Mixing&&(Subtest==1||Subtest==9))
+        {
+            if(!bObserved){BeginMix();bObserved=true;return;}
+            if(Elapsed<1.55f)return;
+            if(!ReadMix(Subtest==1?TEXT("bunk at rest"):TEXT("standing by glass"),false))return;
+            if(Subtest==1&&!Check(Room->WaterGain<.012f&&Room->InsideGain>.036f,TEXT("closed interior keeps a quiet sea bed")))return;
+            if(Subtest==9&&!Check(Room->Panel==ECabinPage::Room&&Room->CloseLook<.01f&&
+                Room->WaterGain>.020f&&Room->WaterGain<Room->InsideGain,
+                TEXT("approaching the port raises the wash before pressing F, below the engine")))return;
+        }
         UE_LOG(LogTemp,Display,TEXT("CABIN_SITE want=%d hit=%d loc=%s"),Subtest,Room->Target(),*Feet.ToString());
         if(!Check(Room->Target()==Subtest&&Move->IsMovingOnGround(),TEXT("measured interaction position stands on deck and points at the intended site")))return;
         if(Subtest==1)Shot(TEXT("cabin-berth"));
@@ -1361,14 +1413,29 @@ void ARidgeController::CabinBench()
     if(Stage==27)
     {
         if(Elapsed<.8f)return;
+        if(Mixing)
+        {
+            if(!bObserved){BeginMix();bObserved=true;return;}
+            if(Elapsed<1.9f)return;
+            if(!ReadMix(TEXT("looking through glass"),false)||
+                !Check(Room->WaterGain>Room->InsideGain,TEXT("sea becomes the louder layer near the window")))return;
+        }
         if(!Check(Room->Panel==ECabinPage::Window&&Room->CloseLook>.99f&&Room->SeaSurface&&Room->PortLight&&
             FVector::Dist(Ch->LastCam,Base+FVector(240,-186,157))<3.,TEXT("window inspection stays inside the rim and moves to a live sea surface")))return;
-        if(Mixing&&!Check(Room->WaterGain>Room->InsideGain,TEXT("sea becomes the louder layer near the window")))return;
         Shot(TEXT("cabin-sea"));Advance(28);return;
     }
     if(Stage==28)
     {
-        Hotkey(EKeys::Escape);++Subtest;Advance(11);return;
+        Hotkey(EKeys::Escape);
+        if(Mixing){Advance(407);return;}
+        ++Subtest;Advance(11);return;
+    }
+    if(Stage==407)
+    {
+        if(Elapsed<1.2f)return;
+        if(!Check(Room->Panel==ECabinPage::Room&&Room->CloseLook<.01f&&Room->WaterGain>.020f&&
+            Room->WaterGain<Room->InsideGain,TEXT("leaving inspection restores standing distance without muting the window")))return;
+        ++Subtest;Advance(11);return;
     }
     if(Stage==19)
     {
@@ -1429,8 +1496,14 @@ void ARidgeController::CabinBench()
     if(Stage==20)
     {
         if(Elapsed<.65f)return;
+        if(Mixing)
+        {
+            if(!bObserved){BeginMix();bObserved=true;return;}
+            if(Elapsed<1.75f)return;
+            if(!ReadMix(TEXT("open deck"),false)||
+                !Check(Room->WaterGain>.053f&&Room->InsideGain<.015f,TEXT("waves take over on deck")))return;
+        }
         if(!Check(Move->IsMovingOnGround()&&FMath::Abs(Feet.Z-525)<5,TEXT("walkable steel deck with retained player")))return;
-        if(Mixing&&!Check(Room->WaterGain>.053f&&Room->InsideGain<.015f,TEXT("waves take over on deck")))return;
         const auto Offset=DeckBase-Base;
         if(!Check(HasLayer(Room,TEXT("SM_WatchDeck06"),Offset),
             TEXT("one maintenance detail layer registered with the service deck")))return;

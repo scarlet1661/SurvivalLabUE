@@ -1,5 +1,6 @@
 #include "FogRun.h"
 #include "FogCabin.h"
+#include "FogCabinLayout.h"
 #include "FogBasin.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -172,7 +173,17 @@ void AFogCabin::BoardSound(bool On)
 
 void AFogCabin::SoundStep(float Dt)
 {
-    const float Open=DeckShift>=0?1.f:FMath::Max(.26f*Aperture,.77f*CloseLook);
+    if(!IsValid(EngineBed)&&!IsValid(SeaBed))return;
+    float Open=1.f;
+    if(DeckShift<0)
+    {
+        // The glass passes some wash before the player leans up to it.
+        // Keep the machinery dominant in the room, regardless of look direction.
+        const FVector Feet=PC->Runner()->FootPoint()-GetActorLocation();
+        const float Range=float(FVector::Dist2D(Feet,Cabin06::Inspect[0].At));
+        const float ByGlass=1.f-FMath::SmoothStep(100.f,245.f,Range);
+        Open=FMath::Max3(.26f*Aperture,.26f*ByGlass,.77f*CloseLook);
+    }
     auto Move=[Dt](UAudioComponent* Bed,float& Gain,float Want)
     {
         if(!IsValid(Bed)||FMath::Abs(Gain-Want)<.00008f)return;
