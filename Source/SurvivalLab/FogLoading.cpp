@@ -407,12 +407,16 @@ bool AFogRun::BeginPacking(FFogRunner& W,bool Auto,int32 Target,int32 Source,boo
 
 void FFogPacking::HandPose(FRidgePose& Pose,float Elapsed,int32 RigTier,bool Armed)const
 {
-    const int32 Batch=Done/FFogPacking::ScoopSize;
-    const float Begin=Done>=Goal?Elapsed:BeginBeat(Done);
+    // Once the last round is seated, keep the support wrist in the
+    // current grasp. No new handful is due, even at an exact multiple.
+    const bool Finished=Done>=Goal;
+    const int32 Batch=FMath::Min(Done,FMath::Max(0,Goal-1))/FFogPacking::ScoopSize;
+    Pose.Unclasp=Finished?FMath::SmoothStep(.0f,.18f,Elapsed-(Duration()-End)):0.f;
+    const float Begin=Finished?Elapsed:BeginBeat(Done);
     const float Beat=Elapsed-Begin;
     const float Before=Done?(bAuto?PocketTime:HandPause):(bAuto?.71f:Start);
     const float Return=FMath::Clamp(1.f+Beat/Before,0.f,1.f);
-    Pose.PressBeat=Done>=Goal?-1.f:FMath::Clamp(Beat/BeatLength(Done),0.f,1.f);
+    Pose.PressBeat=Finished?-1.f:FMath::Clamp(Beat/BeatLength(Done),0.f,1.f);
     Pose.InPalm=Return<.54f?0:FMath::Min(Goal-Done,FFogPacking::ScoopSize-(Done%FFogPacking::ScoopSize));
     static_assert(UE_ARRAY_COUNT(Pose.PalmFamily)==ScoopSize);
     // In the field Deposit already consumed previous units. A desk job keeps

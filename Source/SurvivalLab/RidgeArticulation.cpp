@@ -168,6 +168,20 @@ namespace RidgeArticulation
                         Bend[J]+=V*FVector3f(Arc.X,Arc.Y,Arc.Z);
                     }
                 }
+                // Each finger lets go in sequence as the next piece
+                // leaves the palm. Keep the authored thumb pad in contact.
+                if(D<4&&P.PressHand>0.f&&((P.HandSide>0.f)==(I==1)))
+                {
+                    const float Delay=.052f*D;
+                    const float Open=FMath::SmoothStep(.05f+Delay,.35f+Delay,P.PressBeat)
+                        -FMath::SmoothStep(.46f+Delay,.81f+Delay,P.PressBeat);
+                    const float Curl=FMath::DegreesToRadians(P.PressHand*(
+                        -Open*(2.5f+2.1f*D+.9f*(3-P.InPalm))
+                        +(P.Pressure()*(3.3f-.65f*D))-P.Unclasp*(7.8f+D)));
+                    Bend[0].X+=.55f*Curl;
+                    Bend[1].X+=Curl;
+                    Bend[2].X+=.58f*Curl;
+                }
                 if(Loose>.001f)
                 {
                     // A relaxed glove trails the elbow. The small fingers gather

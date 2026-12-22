@@ -459,6 +459,22 @@ void ARidgeController::AmmoBench()
         MixedHand.HandPose(Grip,MixedHand.BeginBeat(1)+.1f,2,true);
         if(!Check(Grip.InPalm==2&&Grip.PalmFamily[0]==1&&Grip.PalmFamily[1]==0,
             TEXT("last round of one packet gives way to first round of next")))return;
+        // Last stroke in a full handful. The support hand should keep
+        // its seat as the other hand opens and travels back to the grip.
+        FFogPacking LastScoop;
+        LastScoop.Goal=3;LastScoop.Done=2;LastScoop.Mag=FFogTile(Supply(0,11),0);
+        LastScoop.Packets={FFogTile(Supply(0,1,true),3)};
+        const float Finish=LastScoop.Duration()-LastScoop.End;
+        FRidgePose BeforeLast,AtLast,Released;
+        LastScoop.HandPose(BeforeLast,Finish-.0001f,2,true);
+        LastScoop.Done=3;LastScoop.Mag.Kind=Full;LastScoop.Packets.Reset();
+        LastScoop.HandPose(AtLast,Finish+.0001f,2,true);
+        LastScoop.HandPose(Released,Finish+.18f,2,true);
+        const float SeatGap=FMath::RadiansToDegrees(BeforeLast.PackingFacing().AngularDistance(AtLast.PackingFacing()));
+        if(!Check(SeatGap<.1f&&BeforeLast.InPalm==1&&!AtLast.InPalm&&Released.ThumbDrive()<.35f&&
+            Released.FeedPoint().Y-AtLast.FeedPoint().Y>1.5,
+            FString::Printf(TEXT("end scoop retains support angle, unclamps thumb and clears well gap=%.3f thumb=%.3f travel=%.3f"),
+                SeatGap,Released.ThumbDrive(),Released.FeedPoint().Y-AtLast.FeedPoint().Y)))return;
         Seed({Supply(0,10,true),Mag,Mag,Box},{3,0,1,4});
         auto& Hurt=W.Condition.Sim.S.Parts[Clinic::LeftArm];
         const auto BaseFracture=Hurt.Fracture;

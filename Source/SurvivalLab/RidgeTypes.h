@@ -288,14 +288,18 @@ struct FRidgePose
         return FTransform(FRotator(6.f+4.f*Lift,HandSide*(69.f-16.f*CarryArc),-9.f*HandSide),
             FMath::Lerp(KeepPoint,TakePoint,Along)+FVector(2.*Lift+6.*CarryArc,0,13.*Lift+10.*CarryArc));
     }
-    float PressLoad=0.f,ReturnPocket=0.f,BatchShift=0.f;
+    float PressLoad=0.f,ReturnPocket=0.f,BatchShift=0.f,Unclasp=0.f;
     int32 InPalm=0;
     uint8 PalmFamily[3]={};
     FVector AmmoReach=FVector::ZeroVector;
     float ThumbDrive()const
     {
-        if(PressBeat<0.f)return 1.f;
-        return 1.f-FMath::SmoothStep(.015f,.295f,PressBeat)+FMath::SmoothStep(.46f,.94f,PressBeat);
+        if(PressBeat<0.f)return 1.f-.82f*Unclasp;
+        // The thumb rolls farther to collect the inner round. Let the
+        // pad settle a little longer as the magazine fills.
+        const float OpenBy=.245f+.023f*InPalm;
+        const float PushAt=.443f+.034f*PressLoad+.012f*(3-InPalm);
+        return 1.f-FMath::SmoothStep(.015f,OpenBy,PressBeat)+FMath::SmoothStep(PushAt,.94f,PressBeat);
     }
     float FeedTravel()const{return FMath::SmoothStep(.075f,.445f,PressBeat);}
     float ReturnArc()const
@@ -319,16 +323,18 @@ struct FRidgePose
     FQuat WorkingTurn()const
     {
         const float Lift=ReturnArc();
+        const float Roll=Lift*(InPalm-2);
         return PackingFrame()*
-            FRotator(46.f+Lift*(4.f+InPalm)+BatchShift*2.f,
-                -HandSide*(117.f+Lift*(5.f+1.4f*InPalm)-3.f*Pressure()),
-                HandSide*(-79.f+BatchShift*2.5f-Lift*6.f-Pressure()*3.f)).Quaternion();
+            FRotator(46.f+Lift*(4.f+InPalm)+BatchShift*2.f+3.f*Roll-6.f*Unclasp,
+                -HandSide*(117.f+Lift*(5.f+1.4f*InPalm)-3.f*Pressure()+2.8f*Roll-5.f*Unclasp),
+                HandSide*(-79.f+BatchShift*2.5f-Lift*6.f-Pressure()*3.f-4.6f*Roll+10.f*Unclasp)).Quaternion();
     }
     FVector FeedPoint()const
     {
         const float Lift=ReturnArc();
-        return FVector(1.15+Lift*(.5+.28*InPalm),HandSide*(.07+Lift*(.93+.46*InPalm)),
-            7.44+Lift*(1.42+.27*InPalm)-.20*Pressure()-.24*ThumbDrive());
+        return FVector(1.15+Lift*(.25+.4*InPalm)-.75*Unclasp,
+            HandSide*(.07+Lift*(.49+.68*InPalm)+2.9*Unclasp),
+            7.44+Lift*(1.42+.27*InPalm)-.20*Pressure()-.24*ThumbDrive()+1.15*Unclasp);
     }
     FQuat PackingFacing()const
     {
