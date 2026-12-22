@@ -119,6 +119,7 @@ void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W
             LookingFor[Material]=FogWorks::Need(Storage,Material,&Me)>FogWorks::Held(Storage,Material,&Me);
     for(const auto& Boxed:S.Caches)
     {
+        if(!S.bEnded&&!Boxed.ChartedFor(Me)&&!PC->DebugField())continue;
         const int Known=FogWorks::Specialty(Boxed.Serial);
         const bool Prospect=Known>=0&&LookingFor[Known]&&!Me.Visited.Contains(Boxed.Serial);
         const bool Unknown=Boxed.Serial<Fog::Relay&&!Me.Visited.Contains(Boxed.Serial);
@@ -164,7 +165,7 @@ void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W
     }
     if(!S.bEnded&&!S.Line.bGone&&!Me.bMail)
     {
-        const auto Z=At(Run->Spot(S.Line.CacheId>=0?S.Line.CacheId:Fog::Broadcast));
+        const auto Z=At(Run->Spot(Run->LineTarget(Me)));
         const float R=Full?15:6;
         for(float D:{-1.f,1.f})for(float E:{-1.f,1.f})
             Stroke(Z+FVector2D(D*R,0),Z+FVector2D(0,R*E),Brass,Full?2.7f:1.4f);

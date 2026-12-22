@@ -113,7 +113,7 @@ int32 AFogRun::Assignment()const
     };
     auto EchoGoal=[&]()
     {
-        if(!W.bEcho)return S.EchoBy<0?Fog::Echo:NearestGate(W);
+        if(!W.bEcho)return S.EchoReportedTaken()?NearestGate(W):Fog::Echo;
         if(S.AirAt>=0&&S.Elapsed>=S.AirAt+38)return NearestGate(W);
         return Fog::Air;
     };

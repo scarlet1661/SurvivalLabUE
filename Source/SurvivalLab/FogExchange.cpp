@@ -130,7 +130,11 @@ int32 AFogRun::Objective()const
 {
     auto& S=R();
     const auto& Me=Player();
-    if(S.MarkNode>=0)return S.MarkNode;
+    if(S.MarkNode>=0)
+    {
+        const auto* Marker=S.Cache(S.MarkNode);
+        if(!Marker||Marker->ChartedFor(Me)||(Local&&Local->DebugField()))return S.MarkNode;
+    }
     switch(S.Focus)
     {
         case 1:return NearestGate(Me);
@@ -138,7 +142,7 @@ int32 AFogRun::Objective()const
         case 2:return Me.bRelayRead?Fog::North:Fog::Relay;
         case 3:if(Me.Order==2&&S.TrainAt>=0&&S.Elapsed>S.TrainAt+56)return NearestGate(Me);
             return Me.Order==0?Fog::Dispatch:Me.Order==1?Fog::Receipt:Fog::Train;
-        case 4:if((Me.bEcho&&S.AirAt>=0&&S.Elapsed>S.AirAt+35)||(!Me.bEcho&&S.EchoBy>=0))return HasLoad(Me)?NearestGate(Me):Assignment();
+        case 4:if((Me.bEcho&&S.AirAt>=0&&S.Elapsed>S.AirAt+35)||(!Me.bEcho&&S.EchoReportedTaken()))return HasLoad(Me)?NearestGate(Me):Assignment();
             return Me.bEcho?Fog::Air:Fog::Echo;
         case 6:return Assignment();
         case 5:
@@ -150,7 +154,7 @@ int32 AFogRun::Objective()const
     double D=DBL_MAX;int32 Best=-1;
     for(const auto& C:S.Caches)
     {
-        if(C.ClaimedBy>0||(C.Contents.IsEmpty()&&!(C.Equipment&Me.MissingGear())))continue;
+        if(!C.ChartedFor(Me)||C.ClaimedBy>0||(C.Contents.IsEmpty()&&!(C.Equipment&Me.MissingGear())))continue;
         if(!Me.bHasPack&&!(C.Equipment&Fog::FieldPack))continue;
         const double Dist=FVector::DistSquared2D(Me.Body->GetActorLocation(),C.Position);
         if(Dist<D){D=Dist;Best=C.Serial;}
@@ -399,6 +403,7 @@ void AFogRun::Use(int32 Id)
         }
         if(Id==0)
         {
+            if(C->FallenId>=0){Who.Visited.Add(Index);NextHint=0;}
             if(Local&&Local->Page==EFogPage::Field)Local->ViewPage(EFogPage::Transfer);
             return;
         }
@@ -530,7 +535,11 @@ void AFogRun::Remove(int32 Item,int32 BagTile)
 }
 void AFogRun::Drop(FFogRunner& Who)
 {
-    if(Who.bEcho){R().EchoBy=-1;Who.bEcho=false;}
+    if(Who.bEcho)
+    {
+        R().EchoBy=-1;Who.bEcho=false;
+        R().EchoReportAt=12.f*(1+FMath::FloorToInt(R().Elapsed/12.f));
+    }
     auto& C=R().Caches.AddDefaulted_GetRef();
     C.FallenId=Who.Id;
     C.Position=Who.Body->GetCharacterMovement()->IsMovingOnGround()?Who.Body->FootPoint():Who.LastSafe;
@@ -539,9 +548,8 @@ void AFogRun::Drop(FFogRunner& Who)
     {
         Who.bMail=false;R().Line.CacheId=C.Serial;
         R().Line.bCheckIn=false;R().Line.Charge=0;
-        R().News(TEXT("中转箱落地，可重新接力"));
-        Notify(0,TEXT("橙箱已落地    /    8  追踪"));
-        NextHint=0;
+        // No out-of-band message. The next scheduled parcel broadcast
+        // updates the public location even if a new carrier never arrives.
     }
     C.Contents=MoveTemp(Who.Cargo);
     C.Extras=MoveTemp(Who.Spares);

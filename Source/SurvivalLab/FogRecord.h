@@ -236,6 +236,7 @@ struct FFogCache
     int32 Discover(float Progress);
     FFogGrid SeenShelf(bool WithMail);
     bool Conceals(const FFogTile& Unit)const;
+    bool ChartedFor(const struct FFogRunner& W)const;
     bool Readable(const struct FFogRunner& W)const;
     bool CanTakeKind(const struct FFogRunner& W,int32 K)const;
     void TakePocket(int32 At);
@@ -564,6 +565,10 @@ struct FFogRound
     int32 LastCache=-1,LastGain=0,LastOpponent=-1;
     FVector LossAt=FVector::ZeroVector;
     int32 MailCarrier()const;
+    // A remote objective can change on a station update, never on the
+    // exact frame of another runner's death. The terminal itself is live.
+    float EchoReportAt=-1.f;
+    bool EchoReportedTaken()const{return EchoBy>=0||Elapsed<EchoReportAt;}
     FVector Previous=FVector::ZeroVector;
     bool bSupply=false,bAnnounced=false;
     TArray<FFogCache> Caches;

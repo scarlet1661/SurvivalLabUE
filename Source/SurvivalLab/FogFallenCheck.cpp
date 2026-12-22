@@ -197,6 +197,22 @@ void ARidgeController::FallenBench()
     {
         if(Elapsed<.12f)return;
         Subtest=S.NextSerial;
+        // The third rival has a live parcel. The public signal must not
+        // change on the server-side outcome, only on the radio cadence.
+        TGuardValue<bool> Raid(S.bPractice,false);
+        TGuardValue<FFogLine> Route(S.Line,S.Line);
+        S.Line.CacheId=INDEX_NONE;
+        S.Line.Echo=KitOrigin;S.Line.LastPing=S.Elapsed;S.Line.NextPing=S.Elapsed+12.f;
+        S.Runners[3].bMail=true;
+        TGuardValue<int32> Terminal(S.EchoBy,2);
+        TGuardValue<float> Report(S.EchoReportAt,-1.f);
+        S.Runners[2].bEcho=true;
+        const auto BeforeHint=Fog::LineHint(S,W),BeforeDetail=Fog::LineDetail(S,W);
+        const auto BeforeEvents=S.Events;
+        const auto BeforeMessage=Message;
+        const auto BeforeMsgEnd=MessageEnd;
+        const auto BeforeHits=S.Hits,BeforeScore=W.Tags;
+        const auto BeforeTag=S.LastTag,BeforeBreak=S.RecentBreak;
         for(int Id=1;Id<=3;++Id)
         {
             auto& R=S.Runners[Id];
@@ -218,6 +234,26 @@ void ARidgeController::FallenBench()
                 TEXT("the physical contents transfer once and still dress the body")))return;
             if(Id==1)KitPeak=(P->Falling->GetSocketLocation(TEXT("Head"))-KitOrigin).Z;
         }
+        if(!Check(S.Hits==BeforeHits+3&&W.Tags==BeforeScore+3&&S.LastTag==BeforeTag&&S.RecentBreak==BeforeBreak&&
+            S.Events==BeforeEvents&&Message==BeforeMessage&&MessageEnd==BeforeMsgEnd,
+            TEXT("live raid credits three hits and eliminations without snap timestamp, toast or event feed")))return;
+        if(!Check(Run->MailAt(Subtest+2)&&Run->LineTarget(W)==Fog::Broadcast&&
+            Fog::LineHint(S,W)==BeforeHint&&Fog::LineDetail(S,W)==BeforeDetail&&S.Line.Echo==KitOrigin,
+            TEXT("U, M and 8 keep the previous radio report when a rival courier falls")))return;
+        if(!Check(S.EchoBy<0&&S.EchoReportedTaken(),TEXT("echo station available without disclosing the outcome on remote routes")))return;
+        {
+            TGuardValue<float> Sample(S.Elapsed,S.EchoReportAt);
+            if(!Check(!S.EchoReportedTaken(),TEXT("next regular report releases the remote echo route")))return;
+        }
+        Run->TickLine(0.f);
+        if(!Check(S.Line.Echo==KitOrigin,TEXT("no early signal after the carrier is lost")))return;
+        S.Line.NextPing=S.Elapsed;
+        Run->TickLine(0.f);
+        if(!Check(S.Line.Echo==S.Cache(Subtest+2)->Position&&S.Line.NextPing>S.Elapsed+11.9f,
+            TEXT("normal parcel broadcast still works after loss")))return;
+        if(!Check(!S.Cache(Subtest)->ChartedFor(W)&&!S.Cache(Subtest+2)->ChartedFor(W)&&
+            (Run->Objective()<Subtest||Run->Objective()>Subtest+2),
+            TEXT("scan and nearest-item routing hide unvisited remains")))return;
         Advance();return;
     }
     auto* P=Run->Node(Subtest);
@@ -256,7 +292,17 @@ void ARidgeController::FallenBench()
                 Site->GetActorLocation().Equals(Stock->Position,1)&&Site->WornLayers[Pack]->LeaderPoseComponent.Get()==Site->Rest.Get(),
                 TEXT("settled joints, wearable layer and search anchor agree")))return;
         }
-        Move(Ch,C->Position-FVector(128,0,0));SetControlRotation(FRotator(-42,0,0));Advance();return;
+        Tap(EKeys::M);Advance(87);return;
+    }
+    if(Stage==87)
+    {
+        if(Elapsed<.16f)return;
+        if(!Check(Page==EFogPage::District&&
+            H->Buttons.ContainsByPredicate([](const auto& B){return B.Key==EKeys::F8&&B.Index==0;})&&
+            !H->Buttons.ContainsByPredicate([this](const auto& B){return B.Key==EKeys::F8&&B.Index>=Subtest&&B.Index<Subtest+3;}),
+            TEXT("M retains normal sites but offers no hidden mouse target for three unsearched rivals")))return;
+        Tap(EKeys::M);
+        Move(Ch,C->Position-FVector(128,0,0));SetControlRotation(FRotator(-42,0,0));Advance(6);return;
     }
     if(Stage==6)
     {
@@ -277,6 +323,8 @@ void ARidgeController::FallenBench()
         if(!Check(Page==EFogPage::Transfer&&SearchId==Subtest&&C->ClaimedBy==0&&
             W.Activity==EFogActivity::Search&&H->SearchBoard.Tiles.IsEmpty()&&H->SearchSide==0,
             TEXT("F opens the search grid immediately with no leaked contents")))return;
+        if(!Check(C->ChartedFor(W)&&!S.Cache(Subtest+1)->ChartedFor(W),
+            TEXT("personal F search reveals exactly the visited site")))return;
         FFogCache Snapshot=*C;Snapshot.PendingFinds.Reset();
         const int Total=Snapshot.SearchList(Snapshot.Shelf(Run->MailAt(Subtest))).Num();
         if(!Check(FMath::IsNearlyEqual(W.ActivityTime,.35f*Total*(W.Module==Fog::Coupler?.65f:1.f),.0001f),

@@ -499,7 +499,15 @@ void AFogRun::Tag(int32 Victim,int32 From,EFogZone Zone,int32 Family,int32 Ratin
         if(Local->bWasActive&&Target.Link>0.f)Local->SetCapture(true);
     }
     if(Target.Activity==EFogActivity::PackRounds||Target.Activity==EFogActivity::Mend||Target.Activity==EFogActivity::Search||Target.Activity==EFogActivity::Transcribe)Abort(Target);
-    if(From==0){++S.Hits;S.LastTag=S.Elapsed;if(Local&&Local->DebugField())Author.Body->Cue(TEXT("snap"),.37f,1.48f);}
+    if(From==0)
+    {
+        ++S.Hits;
+        if(Local&&Local->DebugField())
+        {
+            S.LastTag=S.Elapsed;
+            if(Author.Body.IsValid())Author.Body->Cue(TEXT("snap"),.37f,1.48f);
+        }
+    }
     else ++S.AIHits;
     if(Victim==0)
     {
@@ -527,7 +535,7 @@ void AFogRun::Tag(int32 Victim,int32 From,EFogZone Zone,int32 Family,int32 Ratin
         }
         ++Author.Tags;
         if(!Blade&&(Style==INDEX_NONE?Author.Worn.RifleStyle():Style)==2)Author.MarkedTags=FMath::Min(3,Author.MarkedTags+1);
-        if(From==0){S.RecentBreak=S.Elapsed;if(Local&&Local->DebugField())Notify(0,S.NameOf(Victim)+TEXT(" 已倒下。"));}
+        if(From==0&&Local&&Local->DebugField()){S.RecentBreak=S.Elapsed;Notify(0,S.NameOf(Victim)+TEXT(" 已倒下。"));}
         Resolve(Target,EFogOutcome::Lost);
     }
 }

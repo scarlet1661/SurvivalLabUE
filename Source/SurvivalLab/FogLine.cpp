@@ -59,13 +59,9 @@ namespace Fog
             if(L.Leg==1)return TEXT("到回执 B 签收");
             return L.Leg==2?TEXT("在回声舱按 F 同步"):TEXT("在中继台按 F 接电");
         }
-        if(L.CacheId>=0)
-        {
-            const auto* C=S.Cache(L.CacheId);
-            return C&&C->bSearched?TEXT("靠近橙箱按 8 接单"):TEXT("先按 F 搜索橙箱");
-        }
-        const int Id=S.MailCarrier();
-        return Id>0?S.NameOf(Id)+TEXT(" 携箱中"):TEXT("未接单");
+        const auto* C=S.Cache(L.CacheId);
+        if(!C||!C->ChartedFor(W))return TEXT("追踪橙箱");
+        return C->bSearched?TEXT("靠近橙箱按 8 接单"):TEXT("先按 F 搜索橙箱");
     }
     FString LineDetail(const FFogRound& S,const FFogRunner& W)
     {
@@ -79,7 +75,8 @@ namespace Fog
             if(L.bCheckIn)return TEXT("离开会中断，本次进度重置");
             return TEXT("未核验直接撤离仅得 280 CR");
         }
-        if(S.MailCarrier()>=0)return TEXT("标记为上次广播位置");
+        const auto* C=S.Cache(L.CacheId);
+        if(!C||!C->ChartedFor(W))return TEXT("标记为上次广播位置");
         return TEXT("占 2 格和 1.4 kg，途中广播位置");
     }
     void PayLine(FFogRound& S,const FFogRunner& W)
@@ -112,7 +109,7 @@ int32 AFogRun::LineTarget(const FFogRunner& W)const
     const auto& S=R();
     if(S.Line.bGone)return HasLoad(W)?NearestGate(W):Assignment();
     if(W.bMail)return S.Line.bVerified?NearestGate(W):Fog::NextDesk(S,W);
-    if(S.Line.CacheId>=0)return S.Line.CacheId;
+    if(const auto* C=S.Cache(S.Line.CacheId);C&&C->ChartedFor(W))return C->Serial;
     return Fog::Broadcast;
 }
 bool AFogRun::TakeMail(FFogRunner& W,int32 Id)
@@ -198,7 +195,19 @@ void AFogRun::TickLine(float Dt)
         Player().Body->FootPoint().X>-3780.f)
         Track(S.Contract==0&&S.Chapter==0&&Player().Count(1)&&!L.bGone&&L.CacheId==1?7:6);
     const int Id=S.MailCarrier();
-    if(Id<0||L.bGone)return;
+    if(L.bGone)return;
+    if(Id<0)
+    {
+        if(S.Elapsed>=L.NextPing&&!Fog::Quiet(S))
+        {
+            if(const auto* C=S.Cache(L.CacheId);C&&C->FallenId>=0)
+            {
+                L.Echo=C->Position;L.LastPing=S.Elapsed;L.NextPing=S.Elapsed+12.f;NextHint=0;
+                if(S.Focus==7)FieldCue(TEXT("ping"),.22f);
+            }
+        }
+        return;
+    }
     auto& W=S.Runners[Id];
     if(!W.IsActive()||!W.Body.IsValid())return;
     if(L.bCheckIn)
@@ -279,6 +288,7 @@ void AFogRun::Track(int32 Mode,int32 Mark,bool Manual)
     if(IsWatch&&!FogWatch::CanMark(R(),Voyage->Ledger))return;
     if(Mark!=-1&&!IsWatch&&(!Node(Mark)||Mark==Fog::Shuttle))return;
     auto& S=R();
+    if(const auto* C=S.Cache(Mark);C&&!C->ChartedFor(Player())&&(!Local||!Local->DebugField()))return;
     S.MarkNode=Mark;S.bManualTrack=Manual;S.bFork=false;
     S.Focus=Mode;RefreshRoute();
 }

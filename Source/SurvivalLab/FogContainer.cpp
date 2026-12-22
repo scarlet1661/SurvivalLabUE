@@ -46,6 +46,12 @@ bool FFogCache::Conceals(const FFogTile& Unit)const
     return !bSearched&&PendingFinds.ContainsByPredicate([&](const FFind& Pending){return Pending.Tile==Unit;});
 }
 
+bool FFogCache::ChartedFor(const FFogRunner& W)const
+{
+    // Searched is shared. Only a personal interaction reveals a fallen site.
+    return FallenId<0||W.Visited.Contains(Serial);
+}
+
 bool FFogCache::Readable(const FFogRunner& W)const
 {
     if(bSearched)return ClaimedBy<0&&W.Activity==EFogActivity::None;

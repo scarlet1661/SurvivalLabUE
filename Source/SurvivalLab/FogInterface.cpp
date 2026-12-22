@@ -148,7 +148,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     {
         for(const auto& C:S.Caches)
         {
-            if(FocusedView)continue;
+            if(FocusedView||(!Debug&&!C.ChartedFor(Me)))continue;
             if(C.Contents.IsEmpty()&&!Run->MailAt(C.Serial)&&!(C.Equipment&Me.MissingGear()))continue;
             const float Distance=FVector::Dist2D(Here,C.Position);
             if(Distance<200&&Run->Near(Me)==C.Serial)continue;
