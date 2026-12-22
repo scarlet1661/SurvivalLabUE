@@ -20,6 +20,7 @@ namespace RidgeTest
         };
         TArray<FFacet> Faces;
         FBox Bounds{ForceInit};
+        FPropShell()=default;
         explicit FPropShell(UStaticMeshComponent* Prop,FName Filter=NAME_None,FVector Scale=FVector::OneVector)
         {
             const UStaticMesh* Shape=Prop->GetStaticMesh();

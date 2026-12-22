@@ -8,6 +8,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 
 #if !UE_BUILD_SHIPPING
 #if WITH_EDITOR
@@ -19,7 +21,8 @@
 
 namespace
 {
-    bool SleeveContact(USkeletalMeshComponent* Body,UStaticMeshComponent* Prop,bool Right,FString& Report)
+    bool SleeveContact(USkeletalMeshComponent* Body,UStaticMeshComponent* Prop,bool Right,FString& Report,
+        int OtherItem=INDEX_NONE)
     {
         TArray<FVector3f> Skin;
         if(!RidgeArticulation::ReadSurface(Body,Skin))return false;
@@ -30,13 +33,15 @@ namespace
         const auto& Frame=Prop->GetComponentTransform();
         const FVector A=Frame.InverseTransformPosition(Body->GetSocketLocation(Right?TEXT("Forearm_R"):TEXT("Forearm_L")));
         const FVector B=Frame.InverseTransformPosition(Body->GetSocketLocation(Right?TEXT("Hand_R"):TEXT("Hand_L")));
-        double Gap[]={50.,50.},Depth=0.;
+        double Gap[]={50.,50.},Depth=0.,SurfaceGap=50.;
         for(int J=0;J<Skin.Num();++J)
         {
             const auto& V=Rest.VertexPosition(J);
             if(V.Z<94.7f||V.Z>111.5f||(Right?V.Y:-V.Y)<16.f)continue;
             const FVector X=Local.TransformPosition(FVector(Skin[J]));
             Depth=FMath::Max(Depth,Shell.Inset(X));
+            if(OtherItem>=0&&Shell.Bounds.ComputeSquaredDistanceToPoint(X)<SurfaceGap*SurfaceGap)
+                SurfaceGap=Shell.Nearest(Shell.Faces,X,SurfaceGap);
             if(FMath::Abs(X.Z)<2.)continue;
             double& D=Gap[X.Z>0.];
             if(Shell.Bounds.ComputeSquaredDistanceToPoint(X)<D*D)D=Shell.Nearest(Shell.Faces,X,D);
@@ -44,9 +49,53 @@ namespace
         const double Axis=FMath::Abs((A-B).GetSafeNormal().Z);
         Report=FString::Printf(TEXT("elbow=%s wrist=%s ends=%.3f,%.3f depth=%.3f axis=%.3f"),
             *A.ToCompactString(),*B.ToCompactString(),Gap[0],Gap[1],Depth,Axis);
+        if(OtherItem>=0)
+        {
+            Report+=FString::Printf(TEXT(" gap=%.3f"),SurfaceGap);
+            const bool Pour=OtherItem==FogStore::CareFlush;
+            return Depth<.45&&(Pour?SurfaceGap>1.&&SurfaceGap<3.:SurfaceGap<.45);
+        }
         // Both ends must be seated. The splint remains parallel to the
         // forearm, allowing the small compression of a gathered sleeve.
         return Gap[0]<.24&&Gap[1]<.24&&Depth<.45&&Axis>.985&&A.Z< -9.&&B.Z>9.;
+    }
+
+    // Resolve the nearest point on the actual trouser mesh on the target
+    // side. A wrist close to the bone alone can still miss the surface.
+    bool LegDressing(USkeletalMeshComponent* Body,bool LeftHand,bool LeftLeg,double& Gap,double& Depth)
+    {
+        TArray<FVector3f> Skin;
+        TArray<int8> Parts;
+        if(!RidgeTest::GloveSurface(Body,LeftHand,Skin,Parts,true))return false;
+        const auto& Data=Body->GetSkeletalMeshAsset()->GetResourceForRendering()->LODRenderData[0];
+        const auto& Rest=Data.StaticVertexBuffers.PositionVertexBuffer;
+        TArray<uint32> Tri;
+        Data.MultiSizeIndexContainer.GetIndexBuffer(Tri);
+        FBox Hand(ForceInit);
+        for(int I=0;I<Parts.Num();++I)if(Parts[I]>=0&&Parts[I]<6)Hand+=FVector(Skin[I]);
+        Hand=Hand.ExpandBy(12.);
+        RidgeTest::FPropShell Trouser;
+        for(int I=0;I+2<Tri.Num();I+=3)
+        {
+            const int J=Tri[I];
+            if(Parts[J]!=-2||(Rest.VertexPosition(J).Y<0)!=LeftLeg)continue;
+            const FVector X(Skin[J]),Y(Skin[Tri[I+1]]),Z(Skin[Tri[I+2]]);
+            const FBox Box=FBox(ForceInit)+X+Y+Z;
+            if(Hand.Intersect(Box))
+            {
+                Trouser.Faces.Add({X,Y-X,Z-X,Box});
+                Trouser.Bounds+=Box;
+            }
+        }
+        if(!Trouser.Faces.Num())return false;
+        Depth=0.;
+        for(int I=0;I<Parts.Num();++I)if(Parts[I]>=0&&Parts[I]<6)
+        {
+            const FVector Point(Skin[I]);
+            Gap=Trouser.Nearest(Trouser.Faces,Point,Gap);
+            Depth=FMath::Max(Depth,Trouser.Inset(Point));
+        }
+        return true;
     }
 
     // Rasterize just the detached part and its gripping glove into the same
@@ -258,8 +307,8 @@ void ARidgeController::HandsBench()
     };
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeAidView")))
     {
-        // Isolated pose sweep. KitBench independently tests actual injury,
-        // cancellation, time, inventory ownership and consumption.
+        // Sweep the visible grip and the off-camera contact, then verify
+        // interruption, retry, timing, ownership and effects in the live round.
         using namespace FogStore;
         using B=FFogBodyState;
         if(Stage==0)
@@ -276,14 +325,91 @@ void ARidgeController::HandsBench()
         static_assert(Count==EndCare-FirstCare+2&&Count==UE_ARRAY_COUNT(Sites));
         const int Trial=(Stage-1)/4,Step=(Stage-1)%4;
         constexpr int Standard=Count*2-4;
-        if(Trial>=Standard+4){EndBench();return;}
+        if(Trial>=Standard+4)
+        {
+            // Follow the same objects through the actual injury clock, once
+            // interrupted by a hit and once to completion with the same stock.
+            const int I=Trial-Standard-4;
+            if(I>=EndCare-FirstCare){EndBench();return;}
+            const int K=Items[I],Site=Sites[I];
+            const auto& Aid=P.Aid;
+            auto& C=W.Condition;
+            auto& S=C.Sim.S;
+            auto Gone=[&](){return !Aid.bActive&&Aid.Blend<.01f&&P.Sling<.01f&&
+                !Ch->AidProp->IsVisible()&&(!Ch->AidDetail||!Ch->AidDetail->IsVisible())&&!S.Job.Active()&&W.DressingItem<0;};
+            if(Step==0||Step==2)
+            {
+                if(Elapsed<.57f)return;
+                if(!Check(Gone(),FString::Printf(TEXT("aid %d both hands clear after %s"),I,Step?TEXT("hit"):TEXT("stow"))))return;
+                if(!Step)
+                {
+                    if(!I){SetControlRotation(FRotator::ZeroRotator);Ch->Pack()->bLeftHand=false;}
+                    if(!W.AvailableCare(K)&&!Check(W.ChangeBagPiece(K,1),TEXT("supply practice kit")))return;
+                    Run->ApplyCargo(W);
+                    C.Bind(*C.Sim.Rules,451+I,Run->R().Limit,false,0.);
+                    S.Water=Ch->Vitals->Status.Hydration=50.;S.Food=45.;S.Fear=55.;
+                    if(K==CareBrace||K==CareSeal||K==CareFlush||K==CareAntibiotic)C.Hit(Site,34,true);
+                    if(K==Patch||K==CareGauze||K==CareRelief)C.Hit(Site,13,true);
+                    if(K==CareAntibiotic)
+                    {
+                        if(!Check(!S.Parts[Site].Wounds.IsEmpty(),TEXT("wound exists before swelling")))return;
+                        S.Parts[Site].Wounds[0].bSwollen=true;
+                    }
+                    C.Project();W.Link=S.HP;
+                    ProbeOrigin.X=W.AvailableCare(K);
+                }
+                if(!Check(Run->BeginCare(0,Site,K)&&Aid.bActive&&Aid.Item==K&&Aid.Site==Site&&S.Job.Active()&&
+                    W.Activity==EFogActivity::Mend&&W.AvailableCare(K)==ProbeOrigin.X&&
+                    (!Step||W.DressingCell==ProbeOrigin.Y),FString::Printf(TEXT("aid %d starts on requested site, same cell step=%d"),I,Step)))return;
+                ProbeOrigin.Y=W.DressingCell;
+                KitMin=1.f;KitPeak=0.f;Advance();return;
+            }
+            if(Step==1)
+            {
+                if(Aid.Phase<.47f&&W.Activity==EFogActivity::Mend)return;
+                if(!Check(Aid.bActive&&Ch->AidProp->IsVisible()&&P.Sling>.99f,TEXT("interrupt while held")))return;
+                Run->Tag(0,1,EFogZone::Limb,0,1,0,Site==B::ArmR?B::ArmL:B::ArmR);
+                if(!Check(W.Activity==EFogActivity::None&&!S.Job.Active()&&!Aid.bActive&&
+                    W.AvailableCare(K)==ProbeOrigin.X&&W.DressingItem<0,
+                    FString::Printf(TEXT("aid %d real hit cancels without consuming"),I)))return;
+                Advance();return;
+            }
+            if(W.Activity==EFogActivity::Mend)
+            {
+                if(Aid.Phase>=.32f&&Aid.Phase<=.695f)
+                {
+                    int X=0,Y=0;GetViewportSize(X,Y);
+                    FVector2D Screen;
+                    if(!Ch->AidProp->IsVisible()||!ProjectWorldLocationToScreen(Ch->AidProp->Bounds.Origin,Screen)||X<=0||Y<=0||
+                       Screen.X<0||Screen.X>X||W.AvailableCare(K)!=ProbeOrigin.X)
+                    {Check(false,TEXT("dose must remain held with no early debit"));return;}
+                    KitMin=FMath::Min(KitMin,float(Screen.Y/Y));KitPeak=FMath::Max(KitPeak,float(Screen.Y/Y));
+                    if(!bObserved&&Aid.Phase>=.58f)
+                    {
+                        TakeFrame(FString::Printf(TEXT("use-%02d"),I));
+                        bObserved=true;
+                    }
+                }
+                return;
+            }
+            if(Aid.Blend>.01f||P.Sling>.01f)return;
+            const auto& Hurt=C.Injuries[Site];
+            const bool Treated=K==CareBrace?!Hurt.Breaks:K==CareGauze||K==CareSeal||K==Patch?Hurt.Bleed==0:
+                K==CareRelief?S.Painkiller>0:K==CareRation?S.Food>=85:K==CareTobacco?S.Cigarette>0:
+                K==CareSpirit?S.Alcohol>0:K==CareAntibiotic?!Hurt.Swelling:K==CareTonic?S.Booster>0:
+                K==FogStore::Water?S.Water>=90:K==CareFlush&&!S.Parts[Site].Wounds.IsEmpty()&&S.Parts[Site].Wounds[0].bProtected;
+            if(!Check(Treated&&bObserved&&Gone()&&W.AvailableCare(K)==ProbeOrigin.X-1&&KitMin>.55f&&KitPeak<.935f,
+                FString::Printf(TEXT("aid %d retry completes once, effect=%d held y=%.3f..%.3f"),I,Treated,KitMin,KitPeak)))return;
+            Advance();return;
+        }
         // Brace and gauze already exercise both arms. Switch shoulders and
         // treat the opposite arm for the injector and the wash bottle.
         const bool Extra=Trial>=Standard;
         const bool Mirror=Trial>=Count&&!Extra;
         const int N=Extra?(Trial%2?12:0):Mirror?Trial-Count+2:Trial;
         const int Pitch=Extra?(Trial<Standard+2?-38:38):0;
-        const int Kind=Items[N],Region=Mirror&&N==8?B::ArmL:Mirror&&N==11?B::ArmR:Sites[N];
+        const int Kind=Items[N],Region=Mirror&&N==8?B::ArmL:Mirror&&N==11?B::ArmR:
+            Mirror&&N==2?B::ShinR:Mirror&&N==10?B::ThighL:Sites[N];
         auto& Aid=Ch->Pose.Aid;
         if(Step==0)
         {
@@ -305,7 +431,7 @@ void ARidgeController::HandsBench()
         }
         if(Step==1||Step==2)
         {
-            const bool LeftUse=Mirror?N!=8:Region==B::ArmR;
+            const bool LeftUse=N==2?Mirror:N==10?!Mirror:Mirror?N!=8:Region==B::ArmR;
 #if WITH_EDITOR
             if(Step==1&&!bObserved&&Ch->AidProp&&Ch->AidProp->IsVisible())
             {
@@ -352,6 +478,23 @@ void ARidgeController::HandsBench()
                 if(!Check(Measured,FString::Printf(TEXT("splint seat %d %s"),Trial,*Sleeve)))return;
             }
 #endif
+#if WITH_EDITOR
+            if(Step==2&&(N==1||N==13||N==8||N==11))
+            {
+                FString Sleeve;
+                const bool Fit=SleeveContact(Body,Ch->AidProp,LeftUse,Sleeve,Kind);
+                if(!Check(Fit,FString::Printf(TEXT("aid sleeve placement %d %s"),Trial,*Sleeve)))return;
+            }
+            if(Step==2&&(N==2||N==10))
+            {
+                const FVector Joint=At(!LeftUse?TEXT("Shin_L"):TEXT("Shin_R"));
+                const auto Wrist=At(LeftUse?TEXT("Hand_R"):TEXT("Hand_L"));
+                double Gap=100.,Depth=0.;
+                const bool Read=LegDressing(Body,!LeftUse,!LeftUse,Gap,Depth);
+                if(!Check(Read&&Gap<.65&&Depth<.45,FString::Printf(
+                    TEXT("aid leg contact %d gap=%.3f depth=%.3f wrist off knee %s"),Trial,Gap,Depth,*(Wrist-Joint).ToCompactString())))return;
+            }
+#endif
             const bool BottlePart=N==6||N==9,PillPart=N==3||N==7;
             if(BottlePart||PillPart)
             {
@@ -377,14 +520,48 @@ void ARidgeController::HandsBench()
             TakeFrame(FString::Printf(TEXT("aid-%02d-%d"),Trial,Step));
             Advance();return;
         }
-        Aid.Phase=FMath::Lerp(.62f,1.f,FMath::Min(1.f,Elapsed/.65f));
+        float Release=Elapsed;
+        if(Trial<12||Trial==14||Trial==22)
+        {
+            if(Elapsed<.13f)
+            {
+                if(!bObserved)
+                {
+                    auto* Lens=GetWorld()->SpawnActor<ACameraActor>();
+                    if(!Check(Lens!=nullptr,TEXT("observer for treatment")))return;
+                    Lens->GetCameraComponent()->bConstrainAspectRatio=false;
+                    Lens->GetCameraComponent()->SetFieldOfView(45);
+                    Ch->View=ERidgeCamera::Follow;
+                    const FVector Aim=Ch->FootPoint()+FVector(16.,0.,N==2||N==10?111.:144.);
+                    const FVector Eye=Aim+FVector(123.,N==2||N==10?(Ch->Pose.Aid.Side>0?-83.:83.):75.,35.);
+                    Lens->SetActorLocationAndRotation(Eye,(Aim-Eye).Rotation());
+                    SetViewTarget(Lens);
+                    bObserved=true;
+                }
+                return;
+            }
+            if(bObserved)
+            {
+                TakeFrame(FString::Printf(TEXT("outside-%02d"),Trial));
+                bObserved=false;
+                return;
+            }
+            if(auto* Lens=Cast<ACameraActor>(GetViewTarget()))
+            {
+                Ch->View=ERidgeCamera::Eye;
+                SetViewTarget(Ch);
+                Lens->Destroy();
+            }
+            Release=FMath::Max(0.f,Elapsed-.18f);
+        }
+        Aid.Phase=FMath::Lerp(.62f,1.f,FMath::Min(1.f,Release/.65f));
         if(Aid.Phase>.795f&&Aid.Phase<.844f)
         {
             if((N==3||N==7)&&!Check(!Ch->AidDetail->IsVisible(),TEXT("no tablet left after swallowing")))return;
             if((N==6||N==9)&&!Check(Ch->AidDetail->IsVisible()&&FVector::Distance(Ch->AidProp->GetComponentTransform().TransformPosition(Ch->AidSeat),
                 Ch->AidDetail->GetComponentLocation())<2.5,TEXT("cap returned before stowing")))return;
         }
-        if(Elapsed<.66f)return;
+        if(Release<.66f)return;
         Aid.bActive=false;
         Advance();return;
     }

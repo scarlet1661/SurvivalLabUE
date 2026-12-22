@@ -587,10 +587,14 @@ namespace
                 if(Ahead.Z<-.01)Near=FMath::Min(Near,(Origin.Z-8.)/-Ahead.Z);
                 PressBase=WithinArms(Origin+Ahead*FMath::Max(.42,Near),Wrists[0],Wrists[1]);
             }
+            // Evaluate the treated side first so either hand can use the
+            // actual supported joint, including a cross-body reach.
+            const int CareLeg=P.Aid.Blend>0.f?P.Aid.LegSide():0;
+            const float FootFree=CareLeg?1.f-Ease(P.Stride*2.f+P.Airborne+Up+P.Seat+P.Prone+P.Slide):0.f;
+            const float Offer=FootFree*P.Aid.Blend*(FMath::SmoothStep(.22f,.48f,P.Aid.Phase)-FMath::SmoothStep(.69f,.91f,P.Aid.Phase));
             for(int Order:{-1,1})
             {
-                // Solve the injured arm before positioning the applying hand.
-                const int Side=P.Aid.Blend>0.f&&P.Aid.Side<0.f?-Order:Order;
+                const int Side=(CareLeg?CareLeg>0:P.Aid.Blend>0.f&&P.Aid.Side<0.f)?-Order:Order;
                 const bool L=Side<0;
                 const int Thigh=Joints.Side[L?0:1].Thigh,Shin=Joints.Side[L?0:1].Shin,Foot=Joints.Side[L?0:1].Foot;
                 const int Clav=Joints.Side[L?0:1].Clavicle,Arm=Joints.Side[L?0:1].Arm,Elbow=Joints.Side[L?0:1].Forearm,Hand=Joints.Side[L?0:1].Hand;
@@ -634,6 +638,14 @@ namespace
                 const float Front=FMath::SmoothStep(-14.f,9.f,float(Ankle.X));
                 Pole.Y+=Side*(.10f*Stagger+(.48f+.42f*Front)*OpenKnee);
                 if(P.LeadBoot!=I)Pole=FMath::Lerp(Pole,FVector(.68,Side*.26,-1),P.Slide);
+                if(CareLeg==Side&&Offer>0.f)
+                {
+                    // Keep the supporting boot planted. Moving or going prone
+                    // smoothly hands the other foot back to locomotion.
+                    const FVector HipAt=World[Thigh].GetLocation();
+                    Ankle=FMath::Lerp(Ankle,HipAt+FVector(24.,Side*6.,-35.),Offer);
+                    Pole=FMath::Lerp(Pole,FVector(.78,Side*.25,1.),Offer);
+                }
                 const float Toe=FMath::Lerp(P.FootPitch[I]-P.Airborne*(L?9:25),Wall.Pitch[I],Up);
                 Pole=FMath::Lerp(Pole,FVector(.24,Side*.42,1.),P.Seat);
                 const auto Level=P.TreadTilt*Turn(Toe+P.Seat*28,P.FootYaw[I]+Side*(4.5f+4*Crouch-3*Run)+Stood*(Side*3.f-2.f*Rested));
@@ -1160,11 +1172,17 @@ namespace
                     const auto View=FRotator(FMath::Clamp(P.PackPitch,-49.f,50.f),P.WorkYaw,0).Quaternion();
                     const bool AppliesRemedy=Side*P.Aid.Side>0;
                     P.Aid.Solve(AppliesRemedy,MountFrame.Eye,View,Breath,Palm,Wrist);
-                    if(AppliesRemedy)
+                    if(CareLeg)
+                    {
+                        const auto& Leg=Joints.Side[CareLeg<0?0:1];
+                        P.Aid.TreatLeg(AppliesRemedy,FootFree,World[Leg.Thigh].GetLocation(),
+                            World[Leg.Shin].GetLocation(),World[Leg.Foot].GetLocation(),Palm,Wrist);
+                    }
+                    else if(AppliesRemedy)
                     {
                         const int OtherElbow=Joints.Side[L?1:0].Forearm;
                         const int OtherHand=Joints.Side[L?1:0].Hand;
-                        P.Aid.SeatSplint(View,World[OtherElbow].GetLocation(),World[OtherHand].GetLocation(),Palm,Wrist);
+                        P.Aid.TreatArm(View,World[OtherElbow].GetLocation(),World[OtherHand].GetLocation(),Palm,Wrist);
                     }
                 }
                 const auto Flat=Turn(0,0,-Side*81)*Turn(87,Side*4);

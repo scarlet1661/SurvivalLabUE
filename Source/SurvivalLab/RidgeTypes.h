@@ -125,7 +125,9 @@ struct FRidgeAidPose
     float Pinch()const;
     void Solve(bool Holding,FVector Eye,FQuat View,float Breath,FVector& Palm,FQuat& Wrist)const;
     float PresentArm()const;
-    void SeatSplint(FQuat View,FVector Elbow,FVector Hand,FVector& Palm,FQuat& Wrist)const;
+    int LegSide()const;
+    void TreatLeg(bool Holding,float Ready,FVector Hip,FVector Knee,FVector Ankle,FVector& Palm,FQuat& Wrist)const;
+    void TreatArm(FQuat View,FVector Elbow,FVector Hand,FVector& Palm,FQuat& Wrist)const;
 };
 
 USTRUCT(BlueprintType)

@@ -70,6 +70,8 @@ void ARidgeCharacter::BeginFieldAid(int32 Kind,int32 Site)
     A.Item=Kind;A.Site=Site;A.Phase=0.f;A.Blend=0.f;A.bActive=true;
     // A wound on the equipment hand must be treated with the other hand.
     A.Side=OnArm(Kind,Site)?(Site==B::ArmL?1.f:-1.f):Pose.HandSide;
+    const int Leg=A.LegSide();
+    if(Leg)A.Side=(Kind==FogStore::Patch||Kind==FogStore::CareSeal)?-Leg:Leg;
     auto* Body=GetMesh();
     if(AidProp){AidProp->SetVisibility(false);AidProp->SetStaticMesh(nullptr);}
     if(AidDetail){AidDetail->SetVisibility(false);AidDetail->SetStaticMesh(nullptr);}
@@ -175,18 +177,82 @@ float FRidgeAidPose::Pinch()const
 
 float FRidgeAidPose::PresentArm()const
 {
-    if(Item!=FogStore::CareBrace||!OnArm(Item,Site))return 0.f;
+    if(!OnArm(Item,Site))return 0.f;
     return Blend*(Curve(.29f,.52f,Phase)-Curve(.72f,.88f,Phase));
 }
 
-void FRidgeAidPose::SeatSplint(FQuat View,FVector Elbow,FVector Hand,FVector& Palm,FQuat& Wrist)const
+int FRidgeAidPose::LegSide()const
 {
-    if(Item!=FogStore::CareBrace||!OnArm(Item,Site))return;
+    if(!Wrap(Item)&&Item!=FogStore::CareFlush&&Item!=FogStore::CareBrace)return 0;
+    if(Site==B::ShinL||Site==B::ThighL)return -1;
+    if(Site==B::ShinR||Site==B::ThighR)return 1;
+    return 0;
+}
+
+void FRidgeAidPose::TreatLeg(bool Holding,float Ready,FVector Hip,FVector Knee,FVector Ankle,FVector& Palm,FQuat& Wrist)const
+{
+    const bool FromKit=Item==FogStore::Patch||Item==FogStore::CareSeal;
+    if(Holding==FromKit)return;
+    const float Press=(Curve(.34f,.54f,Phase)-Curve(.67f,.82f,Phase))*Blend*Ready;
+    if(Press<=0.f)return;
+    const bool Shin=Site==B::ShinL||Site==B::ShinR;
+    const float Hand=Holding?Side:-Side;
+    const FVector Axis=(Shin?Knee-Ankle:Knee-Hip).GetSafeNormal();
+    const FVector Surface=FVector::VectorPlaneProject(Shin?FVector(1.,0.,.4):FVector(0.,0.,1.),Axis).GetSafeNormal();
+    const FVector Centre=Shin?FMath::Lerp(Knee,Ankle,.16):FMath::Lerp(Hip,Knee,.68);
+    // Keep the opened pouch in the other hand. The working glove
+    // compresses the dressing against the leg below the line of sight.
+    if(FromKit)
+    {
+        const FVector Target=Shin?Knee+FVector(-5.,Hand*11.92,2.7):
+            Centre+Surface*11.19+FVector(-5.,Hand*3.,3.);
+        const FQuat Down=Shin?FRotator(12.,Hand*10.,-Hand*2.8).Quaternion():
+            FRotator(0.,-Hand*18.,-Hand*81.).Quaternion()*FRotator(87.,Hand*4.,0.).Quaternion();
+        Palm=FMath::Lerp(Palm,Target,Press);
+        Wrist=FQuat::Slerp(Wrist,Down,Press);
+        return;
+    }
+    const bool Wash=Item==FogStore::CareFlush,Brace=Item==FogStore::CareBrace;
+    const FQuat Frame=Wash?FRotationMatrix::MakeFromZX(-Surface,Axis).ToQuat():
+        FRotationMatrix::MakeFromZX(Axis,-Surface).ToQuat();
+    FVector Pivot=GripForRemedy(Item).Pivot;
+    Pivot.Y*=Side;
+    const FVector Dose=Centre+Surface*((Shin?7.6:9.)+(Wash?12.:Brace?2.3:3.4));
+    Palm=FMath::Lerp(Palm,Dose+Frame.RotateVector(Pivot+GripToPalm),Press);
+    Wrist=FQuat::Slerp(Wrist,Frame*WristFrame,Press);
+}
+
+void FRidgeAidPose::TreatArm(FQuat View,FVector Elbow,FVector Hand,FVector& Palm,FQuat& Wrist)const
+{
+    if(!OnArm(Item,Site))return;
     const float Press=(Curve(.365f,.555f,Phase)-Curve(.69f,.86f,Phase))*Blend;
     if(Press<=0.f)return;
     const FVector Axis=(Hand-Elbow).GetSafeNormal();
     const FVector Normal=FVector::VectorPlaneProject(View.RotateVector(FVector(-.15,.08*Side,1.)),Axis).GetSafeNormal();
     if(Normal.IsNearlyZero()||Axis.IsNearlyZero())return;
+    if(Item!=FogStore::CareBrace)
+    {
+        const bool Wash=Item==FogStore::CareFlush,Injector=Item==FogStore::CareTonic;
+        FVector Pivot=GripForRemedy(Item).Pivot;
+        Pivot.Y*=Side;
+        // The dispenser faces the sleeve. The roll travels along it,
+        // while a loose container stays clear of the supporting fingers.
+        const float Stroke=FMath::Sin(UE_TWO_PI*(Phase-.45f)*3.3f);
+        const FVector Spot=Elbow+(Hand-Elbow)*(.56+(Injector?0.:.073*Stroke));
+        const FVector Approach=Wash||Injector?FVector::VectorPlaneProject(
+            View.RotateVector(FVector(.52,0.,1.)),Axis).GetSafeNormal():Normal;
+        const FVector Across=View.RotateVector(FVector(-1.,-Side*.22,0.));
+        const FQuat Frame=Injector?FRotationMatrix::MakeFromYX(Approach,Across).ToQuat():
+            Wash?FRotationMatrix::MakeFromZX(-Approach,Across).ToQuat():
+            FRotationMatrix::MakeFromZX(Axis,-Approach).ToQuat();
+        // The two sleeve gathers have different heights. The injector
+        // always approaches with the same end, even in the other hand.
+        const double Offset=Injector?(Side>0?14.95:14.35):Wash?17.6:Item==FogStore::CareGauze?9.13:Item==FogStore::Patch?10.4:8.;
+        const FVector Target=Spot+Approach*Offset+Frame.RotateVector(Pivot+GripToPalm);
+        Palm=FMath::Lerp(Palm,Target,Press);
+        Wrist=FQuat::Slerp(Wrist,Frame*WristFrame,Press);
+        return;
+    }
     // Set both straps lengthwise on the presented sleeve, leaving the
     // buckles on the outside. Preserve the grip through the entire turn.
     // The sleeve narrows near the cuff. Flexing the elbow presents
@@ -211,15 +277,15 @@ void FRidgeAidPose::Solve(bool Holding,FVector Eye,FQuat View,float Breath,FVect
     const float Pull=FMath::Sin(UE_PI*Cycle);
     // Positions in the operator's moving eye frame. The actual wrist, not the
     // camera, carries the mesh. The off hand can leave the object and return.
-    FVector Prop(38.,S*8.,-15.);
+    FVector Prop(38.,S*8.,Item==FogStore::CareBrace?-15.:-11.3);
     FVector Free(32.,-S*16.,-22.);
     FRotator Angle(-8.,-S*16.,S*6.),Other(69.,S*29.,S*19.);
     if(Bottle(Item))
     {
-        const float Tip=Use*(Item==FogStore::CareSpirit?61.f:52.f)+4.f*Press;
+        const float Tip=Use*(Item==FogStore::CareSpirit?64.f:62.f)+4.f*Press;
         Angle=FRotator(Tip,-S*(9.-6.*Use),S*(6.f+2.f*Roll-7.f*Use));
         // The lip reaches the same place whichever side of the shell we hold.
-        const FVector Lip(10.5,S*.9,-5.4);
+        const FVector Lip(11.6,S*.9,-4.35);
         Prop=FMath::Lerp(Prop,Lip-Angle.RotateVector(PartFromGrip),Use);
         Prop.Y+=S*.54*Roll;
         Free=FMath::Lerp(Free,FVector(31.,-S*4.,-10.+1.3*Roll),Pin);
@@ -229,7 +295,7 @@ void FRidgeAidPose::Solve(bool Holding,FVector Eye,FQuat View,float Breath,FVect
     {
         const float Lift=Curve(.44f,.61f,T)-Curve(.7f,.84f,T);
         const float Tear=Item==FogStore::CareRation?7.f:Item==FogStore::CareTobacco?4.f:1.5f;
-        Prop+=FVector(-3.*Press,S*(2.+7.*Lift),-7.*Lift+Pin);
+        Prop+=FVector(-1.6*Press,S*(2.+4.9*Lift),-.75*Lift+Pin);
         Angle=FRotator(-12.-27.*Pin,-S*(15.-13.*Press),S*(13.+Tear*Roll));
         Free=FMath::Lerp(Free,FVector(32.,-S*(5.+Tear*Pull),-13.+Pin*3.),Curve(.15f,.32f,T));
         Free=FMath::Lerp(Free,FVector(12.,-S*7.,-11.-Tear*.35),Lift);
@@ -247,11 +313,17 @@ void FRidgeAidPose::Solve(bool Holding,FVector Eye,FQuat View,float Breath,FVect
         const float Below=Arm?0.f:Site>=B::ThighL?13.f:Site==B::Head?-4.f:7.f;
         const float Tug=Brace?3.f*Press:Wash?1.4f*Roll:Stick?0.f:Roll*5.f*Tight;
         Free=FMath::Lerp(Free,FVector(40.,Arm?S*2.:Toward*9.-S*9.,-17.-Below+.68*Roll),Use);
-        if(Arm&&Brace)Free=FMath::Lerp(Free,FVector(35.,S*8.,-13.5+.68*Roll),Use);
+        if(Arm)
+        {
+            const float Height=Wash?-29.f:Stick?-25.5f:-13.5f;
+            Free=FMath::Lerp(Free,FVector(Wash||Stick?41.:35.,S*8.,Height+.68*Roll),Use);
+        }
         Other=FRotator(69.f-10.f*Pin,S*(33.f+32.f*Use),S*(51.f+24.f*Use+13.f*Roll));
         const FVector Work(Arm?31.+Tug:31.-4.*Press,Toward*9.+S*(Wash?6.:1.7),
             -10.-Below+(Wash?4.:Brace?-.6:Stick?-1.4:3.2*Pull)-1.5*Press);
-        Prop=FMath::Lerp(Prop,Work,Use);
+        const bool Kit=Item==FogStore::Patch||Item==FogStore::CareSeal;
+        const FVector Packet(36.-1.3*Press,S*11.+Toward*1.5,-10.7+.82*Roll);
+        Prop=FMath::Lerp(Prop,!Arm&&Kit?Packet:Work,Use);
         const float Pitch=Wash?106.f:Stick?55.f:Brace?8.f:26.f*Tight*Roll;
         const float Cant=Brace?68.f:Stick?39.f:Wash?17.f:29.f+24.f*Roll;
         Angle=FRotator(-6.+Pitch*Use,-S*(21.+18.*Pin+12.*Pull),S*(14.+Use*Cant));
