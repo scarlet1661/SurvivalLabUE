@@ -7,6 +7,10 @@
 #include "RidgeRival.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 
@@ -90,6 +94,15 @@ void ARidgeController::AmmoBench()
         }
         return Ok;
     };
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeCycleLowLight")))
+    {
+        // Same dimmed field as the optic test, confined to this practice run.
+        if(!Run->Sun.IsValid()||!Run->Fill.IsValid()||!Run->Horizon.IsValid()||!Run->Valley.IsValid())
+        {Check(false,TEXT("dim cycle has all field lights"));return;}
+        Run->Sun->SetIntensity(.055f);Run->Fill->SetIntensity(.012f);Run->Horizon->SetIntensity(.021f);
+        Run->Valley->SetFogInscatteringColor(FLinearColor(.008f,.014f,.026f));
+        Run->Valley->SetDirectionalInscatteringColor(FLinearColor(.002f,.004f,.008f));
+    }
     auto Seed=[&](TArray<int32> Items,TArray<int32> Cells)
     {
         W.Charge=0;W.bMagazine=true;W.bLoanMagazine=false;W.ActiveCapacity=12;
@@ -204,6 +217,21 @@ void ARidgeController::AmmoBench()
         {
             if(W.Activity==EFogActivity::Charge&&Elapsed<4.f)
             {
+                if(P.BoltPhase>=0.f&&P.BoltPhase<=1.f)
+                {
+                    int32 Width=0,Height=0;
+                    GetViewportSize(Width,Height);
+                    if(Width<=0||Height<=0||!Ch->SlideProp){Check(false,TEXT("rack camera and handle are ready"));return;}
+                    FVector2D Knob(-1,-1);
+                    const auto At=Ch->SlideProp->GetComponentTransform().TransformPosition(FVector(.51,-4.74,.02));
+                    const bool OnScreen=ProjectWorldLocationToScreen(At,Knob);
+                    UE_LOG(LogTemp,Display,TEXT("RACK_VIEW phase=%.3f handle=%.3f,%.3f pull=%.2f"),
+                        P.BoltPhase,Knob.X/Width,Knob.Y/Height,P.BoltTravel());
+                    if(P.BoltClasp()>.8f&&(!OnScreen||Knob.X<0||Knob.X>=Width||Knob.Y<0||Knob.Y>=Height))
+                    {Check(false,TEXT("grasped lever is on screen"));return;}
+                    if(P.BoltPhase>.2f&&P.BoltPhase<.33f&&!Subtest){Photo(TEXT("right-handle"));Subtest=1;}
+                    if(P.BoltPhase>.78f&&Subtest==1){Photo(TEXT("right-return"));Subtest=2;}
+                }
                 if(SamplePatches<0&&P.ReloadPhase>.62f&&P.ReloadPhase<.75f)
                 {
                     if(!Check(!W.bMagazine&&Readout&&Readout->OnscreenFeed==TEXT("未装匣")&&!Readout->OnscreenTicks,
@@ -217,6 +245,12 @@ void ARidgeController::AmmoBench()
                         Readout&&Readout->OnscreenCount==INDEX_NONE&&!Readout->OnscreenTicks&&Readout->OnscreenFeed==TEXT("上膛中"),
                         TEXT("right hand empty reload physically cycles before activation")))return;
                     if(!CheckWrist())return;
+                    const auto* Fill=Ch->ActionFill.Get();
+                    if(!Check(Fill&&Fill->IsVisible()&&!Fill->LightingChannels.bChannel0&&!Fill->LightingChannels.bChannel1&&
+                        Fill->LightingChannels.bChannel2&&Fill->VolumetricScatteringIntensity==0.f&&
+                        Ch->SlideProp->LightingChannels.bChannel2&&Ch->GetMesh()->LightingChannels.bChannel2&&
+                        Ch->SpentCases.IsValidIndex(Ch->LastEjected)&&Ch->SpentCases[Ch->LastEjected]->LightingChannels.bChannel2,
+                        TEXT("action highlights isolated from level, inventory and fog")))return;
                     const auto* Mesh=Ch->GetMesh();
                     const FVector Mid=(Mesh->GetSocketLocation(TEXT("Forearm_L"))+Mesh->GetSocketLocation(TEXT("Hand_L")))*.5;
                     FVector2D Pixel=FVector2D::ZeroVector;
@@ -236,6 +270,7 @@ void ARidgeController::AmmoBench()
         }
         if(Elapsed<.46f)return;
         if(!Check(CycleAudio(false),TEXT("complete game-only burst and rack recording without clipping")))return;
+        if(!Check(Subtest==2&&Ch->ActionFill&&!Ch->ActionFill->IsVisible(),TEXT("hand grasp and return captured, action highlight has faded")))return;
         if(!Check(Readout&&Readout->OnscreenCount==30&&Readout->OnscreenTicks==30&&Readout->OnscreenFeed==TEXT("标准弹"),
             TEXT("closed action restores capacity and the loaded family")))return;
         Photo(TEXT("right-ready"));
@@ -408,7 +443,7 @@ void ARidgeController::AmmoBench()
         if(FParse::Param(FCommandLine::Get(),TEXT("RidgeCycleView")))
         {
             Webbing.Pouches={RifleFull};Webbing.PocketCells={0};Webbing.PocketLayers.Reset();
-            Run->ApplyCargo(W);SamplePatches=0;ViewDegrees=80;
+            Run->ApplyCargo(W);SamplePatches=0;ViewDegrees=80;Subtest=0;
             if(!Check(CycleAudio(true),TEXT("start isolated right shoulder mixer")))return;
             bCaptured=true;CaptureTime=GetWorld()->GetTimeSeconds()-.7;
             Inject(EKeys::LeftMouseButton,true);Advance(620);return;

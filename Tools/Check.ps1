@@ -26,6 +26,7 @@ param(
     [switch]$ActionClip,
     [switch]$PackingView,
     [switch]$CycleView,
+    [switch]$CycleLowLight,
     [switch]$BladeView,
     [switch]$ShoulderView,
     [switch]$CollarView,
@@ -66,6 +67,7 @@ $ErrorActionPreference='Stop'
 if(($Case -eq 'Acoustics' -or $CycleView) -and !$PSBoundParameters.ContainsKey('FixedRate')){$FixedRate=30}
 if($PackingView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip)){throw 'PackingView requires an isolated Ammo render'}
 if($CycleView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip -or $PackingView)){throw 'CycleView requires an isolated Ammo render'}
+if($CycleLowLight -and !$CycleView){throw 'CycleLowLight requires CycleView'}
 if($BladeView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $CycleView -or $MotionClip -or $ActionClip -or $PackingView)){throw 'BladeView requires an isolated Ammo render'}
 if($CrowdProfile -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or !$Suffix -or $Rank -ne 2 -or $MotionClip -or $ActionClip -or $RigView -or $ShoulderView -or $RampView -or $CollarView)){throw 'CrowdProfile requires a separate Motion render with Rank 2, Suffix and ProofGroup'}
 if($SlotView -and ($Case -ne 'Kit' -or $NoFrames -or !$ProofGroup -or !$Suffix)){throw 'SlotView requires a separate Kit render with Suffix and ProofGroup'}
@@ -391,6 +393,7 @@ try {
         if($ActionClip){$paramsList+='-RidgeActionClip'}
         if($PackingView){$paramsList+='-RidgePackingView'}
         if($CycleView){$paramsList+='-RidgeCycleView'}
+        if($CycleLowLight){$paramsList+='-RidgeCycleLowLight'}
         if($BladeView){$paramsList+='-RidgeBladeView'}
         if($CollarView){$paramsList+='-RidgeCollarView'}
         if($CrowdProfile){$paramsList+='-RidgeCrowdProfile'}

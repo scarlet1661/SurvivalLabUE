@@ -2,6 +2,8 @@
 #include "RidgeController.h"
 #include "FogRun.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Components/PointLightComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -63,6 +65,7 @@ void ARidgeCharacter::CycleAction(int32 Family,float Interval,float Seed)
     }
     auto* Piece=SpentCases[LastEjected].Get();
     Piece->SetStaticMesh(SpentModels[Family]);
+    if(ActionFill)Piece->SetLightingChannels(true,false,true);
     Piece->SetWorldLocationAndRotation(Port,Mount.GetRotation());
     Piece->SetWorldScale3D(FVector(.86));
     Piece->SetVisibility(false);
@@ -99,6 +102,43 @@ void ARidgeCharacter::AdvanceAction(float Dt)
         const float Auto=Ejections?FMath::SmoothStep(0.f,.33f,T)-FMath::SmoothStep(.43f,1.f,T):0.f;
         SlideProp->SetRelativeLocation(FRidgePose::SlideAt(FMath::Max(Auto,Pose.BoltTravel())));
     }
+    // Brief reflected light on the near hand and moving metal. Channel 2 is
+    // separate from the level and the inventory's studio lights. Never give
+    // a character in the distance an outline, or light the room through cover.
+    const float Glint=Ejections?1.f-FMath::SmoothStep(.11f,.23f,Clock()-LastFieldSend):0.f;
+    const float HandleReach=Pose.BoltReach();
+    const auto* Pilot=Cast<APlayerController>(GetController());
+    const bool FirstPerson=Show&&View==ERidgeCamera::Eye&&Pilot&&Pilot->IsLocalPlayerController()&&Pilot->GetViewTarget()==this;
+    const float Fill=FirstPerson?FMath::Max(Glint,HandleReach):0.f;
+    if(Fill>0.f)
+    {
+        if(!ActionFill)
+        {
+            ActionFill=NewObject<UPointLightComponent>(this,NAME_None,RF_Transient);
+            ActionFill->SetupAttachment(LinkProp);
+            ActionFill->SetMobility(EComponentMobility::Movable);
+            ActionFill->SetLightingChannels(false,false,true);
+            ActionFill->SetCastShadows(false);
+            ActionFill->SetAffectReflection(false);
+            ActionFill->SetAffectGlobalIllumination(false);
+            ActionFill->SetAffectTranslucentLighting(false);
+            ActionFill->SetVolumetricScatteringIntensity(0.f);
+            ActionFill->SetUseInverseSquaredFalloff(false);
+            ActionFill->SetLightFalloffExponent(2.f);
+            ActionFill->SetAttenuationRadius(78.f);
+            ActionFill->SetSourceRadius(4.f);
+            ActionFill->SetLightColor(FLinearColor(.90f,.94f,1.f));
+            ActionFill->RegisterComponent();
+            SlideProp->SetLightingChannels(true,false,true);
+            LinkProp->SetLightingChannels(true,false,true);
+            GetMesh()->SetLightingChannels(true,false,true);
+            for(auto& Piece:SpentCases)if(Piece)Piece->SetLightingChannels(true,false,true);
+        }
+        ActionFill->SetRelativeLocation(FVector(-16.,FMath::Lerp(14.f,-20.f*Pose.HandSide,HandleReach),38.));
+        ActionFill->SetIntensity(1.35f*Fill);
+        if(!ActionFill->IsVisible())ActionFill->SetVisibility(true);
+    }
+    else if(ActionFill&&ActionFill->IsVisible())ActionFill->SetVisibility(false);
     if(!Ejections)return;
     UpdateWake();
     if(Dt<=0.f)return;
