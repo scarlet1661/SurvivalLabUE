@@ -71,30 +71,38 @@ void ARidgeHUD::Departure(ARidgeController* PC)
     const float T=Y+104;
     // Destination, risk, and the return rule are a single decision.
     const bool City=Fog::DistrictRaid(Map);
-    if(City)StreetCard(Map,X,T,W,233);
-    else Scenic(Map,X,T,W,233,Map?.61f:.57f);
+    // Keep the horizon and approach route clear. The three actions live in
+    // their own strip so changing watches cannot cover the time or the name.
+    const float Photo=Saved?233.f:186.f;
+    if(City)StreetCard(Map,X,T,W,Photo);
+    else Scenic(Map,X,T,W,Photo,Map?.61f:.57f);
     const float Hour=V->CoastHour();
-    if(Hour<5.25f||Hour>=18.75f)Panel(X,T,W,233,FLinearColor(.015f,.037f,.079f,.56f));
-    Wash(X,T,W,65,Opacity(Carbon,.79f),Ghost,true);
-    Wash(X,T+80,W,154,Ghost,FogBlack,true);
-    Plate(X+15,T+15,58,30,Brass,8);
-    Type(FString::Printf(TEXT("%02d"),Map+1),X+15,T+30,55,22,Dark,Dial,.5f);
-    Type(Fog::FieldCode(Map),X+85,T+30,142,18,Ivory,Dial);
-    if(!Saved)Box(X+W-116,T+12,103,37,TEXT("D  换区"),EKeys::D);
-    Type(Fog::FieldName(Map),X+16,T+192,W-30,36,Ivory,Heavy);
+    const bool Evening=Hour<5.25f||Hour>=18.75f;
+    if(Evening)Panel(X,T,W,Photo,FLinearColor(.011f,.034f,.078f,.49f));
+    Wash(X,T,W,82,Opacity(Carbon,.98f),Ghost,true);
+    Wash(X,T+Photo-93,W,93,Ghost,FogBlack,true);
+    const float Reveal=FMath::SmoothStep(0.f,1.f,OpenPaper);
+    Panel(X,T,W,1,Faint);
+    Panel(X,T,52+92*Reveal,2,Brass);
+    Plate(X+14,T+14,43,29,Brass,6);
+    Type(FString::Printf(TEXT("%02d"),Map+1),X+14,T+28,41,22,Dark,Dial,.5f);
+    Type(Fog::FieldCode(Map),X+68,T+28,159,18,Ivory,Dial);
+    Plate(X+W-130,T+13,130,30,Opacity(Carbon,.95f),6);
+    Type(FFogSun::Readout(Hour),X+W-126,T+28,116,16,Evening?Steel:Ivory,Heavy,1);
+    Type(Fog::FieldName(Map),X+16,T+Photo-32,W-31,36,Ivory,Heavy);
     if(!Saved)
     {
         const int Street=City?(Map+1<Fog::FieldCount?Map+1:0):Fog::Tiger;
-        Box(X+13,T+56,155,37,FString(TEXT("PgDn  "))+Fog::FieldName(Street),EKeys::PageDown,City);
         const auto Next=V->Shift==EFogShift::Live?TEXT("T  转夜班"):V->Shift==EFogShift::Night?TEXT("T  转日班"):TEXT("T  同步");
-        Box(X+W-116,T+56,103,37,Next,EKeys::T,V->Shift!=EFogShift::Live);
+        Box(X,T+187,90,40,TEXT("D  换区"),EKeys::D);
+        Box(X+94,T+187,162,40,FString(TEXT("PgDn  "))+Fog::FieldName(Street),EKeys::PageDown,City);
+        Box(X+260,T+187,108,40,Next,EKeys::T,V->Shift!=EFogShift::Live);
     }
-    Type(FFogSun::Readout(Hour),X+217,T+195,W-234,17,Ivory,Heavy,1);
-    Panel(X,T+233,W,118,Shade);
     const auto Risk=Rank==0?Moss:Rank==1?Warm:Alert;
+    LedgerLeaf(X,T+233,W,118,SeaInk,Risk,.066f);
     Glyph(Rank==0?Icon::Shield:Rank==1?Icon::Alert:Icon::Rain,X+16,T+249,28,Risk);
     Type(Fog::Grade(Rank),X+54,T+263,72,23,Ivory,Heavy);
-    Meter(X+128,T+260,69,6,(Rank+1)/3.f,Risk,3);
+    Meter(X+128,T+259,73,8,(Rank+1)/3.f,Risk,3);
     if(!Saved)
     {
         Box(X+W-112,T+244,44,38,TEXT("<"),EKeys::Left);
@@ -119,7 +127,7 @@ void ARidgeHUD::Departure(ARidgeController* PC)
         const float Y0=Tasks+I*71;
         if(City)
         {
-            Plate(X,Y0,W,68,Opacity(Shade,.9f),6);
+            LedgerLeaf(X,Y0,W,68,Shade,I?Warm:Moss,.04f);
             Glyph(Icon::Gate,X+15,Y0+22,24,I?Warm:Moss);
             Type(Fog::FStreet::Exit(Map,I!=0),X+55,Y0+19,W-139,17,Ivory,Heavy);
             Type(I?TEXT("4 秒"):TEXT("7 秒"),X+W-84,Y0+19,65,17,I?Warm:Moss,Heavy,1);
@@ -127,8 +135,10 @@ void ARidgeHUD::Departure(ARidgeController* PC)
             continue;
         }
         const bool Hover=!Saved&&Over(X,Y0,W,68);
-        Plate(X,Y0,W,68,Hover?TabFill:Opacity(Shade,.87f),6);
-        Glyph(I?Icon::Route:Icon::File,X+15,Y0+20,26,I&&V->bTrackLine?Warm:Ash);
+        const float Light=Highlight(X,Y0,Hover);
+        const auto Tag=I&&V->bTrackLine?Warm:I?Steel:SeaGlass;
+        LedgerLeaf(X,Y0,W,68,Shade,Tag,.052f+Light*.13f);
+        Glyph(I?Icon::Route:Icon::File,X+15,Y0+20,26,Tag);
         Type(I?TEXT("复线"):TEXT("委托"),X+55,Y0+17,99,14,Ash);
         if(!I&&Job.Ammo!=INDEX_NONE&&!Practice)
             Type(TEXT("+ ")+FogStore::Label(Job.Ammo),X+121,Y0+17,186,14,Moss,Body,1);
@@ -157,29 +167,38 @@ void ARidgeHUD::Departure(ARidgeController* PC)
         {
             const float RowY=Y+102+Row*86;
             const bool Hover=Over(B,RowY,W,76),Lit=Row?L.Recipe>=0:MessageReady||Tune;
-            Plate(B,RowY,W,76,Hover?TabFill:Shade,7);
-            Panel(B,RowY+7,3,61,Hover?Ivory:Lit?Brass:Rule);
+            const float FocusLight=Highlight(B,RowY,Hover);
+            const auto Tag=Lit?Brass:SeaGlass;
+            LedgerLeaf(B,RowY,W,76,Shade,Tag,.03f+FocusLight*.18f);
+            if(!Row)
+            {
+                ChartPrint(B+3,RowY+1,W-3,75,.85f,.50f,1.f);
+                Wash(B+3,RowY+1,W-3,75,Opacity(SeaInk,.74f),Opacity(Carbon,.29f));
+            }
+            Panel(B,RowY,3,76,Opacity(Tag,Lit?1.f:.55f+FocusLight*.45f));
             KeyTag(B+15,RowY+24,24,Row?TEXT("N"):TEXT("J"),Hover);
             Type(Row?TEXT("制造与回收"):TEXT("泊灯号  ·  值班角"),B+53,RowY+24,228,19,Hover?Warm:Ivory,Heavy);
             if(!Row)Type(TEXT("17:40"),B+255,RowY+24,74,21,Lit?Brass:Ash,Dial,1);
-            Glyph(Icon::Next,B+W-32,RowY+17,17,Hover?Brass:Ash);
+            Glyph(Icon::Next,B+W-32+4*FocusLight,RowY+17,17,Hover?Brass:Paper);
             const FString Detail=Row?(L.Recipe>=0?FogWorks::ShortGoal(L):FString(TEXT("加工材料    /    装备    /    船舱改造"))):
                 MessageReady?TEXT("公用机有一条未接回电"):Tune?TEXT("个人机可维修    /    旧式电芯 × 1"):
                 L.HasNote(FogWatch::Both)?TEXT("回电已收录"):L.HasNote(FogWatch::North)?TEXT("频段已记录    /    还缺交班回执"):
                 L.HasNote(FogWatch::East)?TEXT("回执已记录    /    还缺北调度频段"):TEXT("十七码头的晚班");
-            Type(Detail,B+16,RowY+54,W-32,16,Lit?Warm:Ash);
+            Type(Detail,B+16,RowY+54,W-32,16,Lit?Warm:Paper);
             Buttons.Add({{B,RowY},{W,76},Row?EKeys::N:EKeys::J});
         }
         Box(B,G-75,175,47,TEXT("E   配装"),EKeys::E,true);
         Box(B+185,G-75,183,47,TEXT("B   商店"),EKeys::B);
     }
+    const auto StateInk=Short?Alert:HaveLink&&HaveBag?Moss:Warm;
+    Glyph(Short?Icon::Alert:HaveLink&&HaveBag?Icon::Check:Icon::Kit,B,G,26,StateInk);
     Type(Gear.Empty()?TEXT("未装备"):Gear.Borrowed()?TEXT("救济套装"):HaveLink&&HaveBag?TEXT("已整备"):TEXT("轻装"),
-        B,G+12,156,26,Ivory,Heavy);
+        B+33,G+12,117,24,Ivory,Heavy);
     Type(Gear.Empty()?V->CanBorrow()?TEXT("配装可领免费套装"):TEXT("从储物柜选择装备"):
         Short?TEXT("缺弹匣或弹药"):HaveLink?FString::Printf(TEXT("%d 发   /   %s"),Ammo,HaveBag?TEXT("有背包"):TEXT("无背包")):
         FString(TEXT("未带主武器")),B+147,G+15,W-147,16,Short?Warm:Paper,Body,1);
-    Plate(B,G+48,W,134,Opacity(Shade,.941f),8);
-    Glyph(Icon::Bag,B+15,G+65,24,Ash);
+    LedgerLeaf(B,G+48,W,134,SeaInk,HaveBag?SeaGlass:Ash,.041f);
+    Glyph(Icon::Bag,B+15,G+65,24,HaveBag?SeaGlass:Ash);
     Type(HaveBag?TEXT("补给方案"):TEXT("装备背包后生效"),B+51,G+68,199,14,Ash);
     Type(Kit==0?TEXT("基础补给"):Loadout(Kit),B+51,G+98,161,20,Ivory,Heavy);
     if(!Saved&&!Gear.Borrowed())
@@ -194,6 +213,8 @@ void ARidgeHUD::Departure(ARidgeController* PC)
     if(!Saved)
     {
         const bool Hover=Over(B,G+122,W,58);
+        const float Light=Highlight(B,G+122,Hover);
+        if(Light>0.f)Wash(B+226,G+122,W-226,58,Ghost,Opacity(SeaGlass,.21f*Light));
         KeyTag(B+270,G+151,24,TEXT("R"),Hover);
         Type(TEXT("预设"),B+306,G+151,58,16,Hover?Brass:Ivory);
         Buttons.Add({{B,G+122},{W,58},EKeys::R});
@@ -254,7 +275,9 @@ void ARidgeHUD::LinePlan(ARidgeController* PC)
     Panel(0,0,Width,Height,Veil);
     Wash(0,Height*.33f,Width,Height*.67f,Ghost,Carbon,true);
     NavBar(PC,X,0,1296);
-    Type(TEXT("复线行动"),X,Y+116,237,35,Ivory,Heavy);
+    ChartPrint(X,Y+88,1054,58,.55f,.55f,.46f);
+    Wash(X,Y+88,1054,58,Opacity(Carbon,.77f),Ghost);
+    Type(TEXT("复线行动"),X+9,Y+116,192,35,Ivory,Heavy);
     Type(FString::Printf(TEXT("正式交件 %d 次    /    完成 %d 轮"),Completed,Completed/3),X+208,Y+121,433,17,Paper);
     Box(X+1152,Y+96,144,42,TEXT("Esc  返回"),EKeys::Escape);
     for(int I=0;I<3;++I)

@@ -1,5 +1,5 @@
 """Targeted, unattended import of the 0.8 HUD artwork. Never resave maps or other assets."""
-import os
+import os,hashlib
 from pathlib import Path
 import unreal as u
 
@@ -11,11 +11,14 @@ editor = u.EditorAssetLibrary
 if not editor.does_directory_exist(folder):
     editor.make_directory(folder)
 tasks = []
-names = ["T_Signals", "T_RidgePlan", "T_BasinPlan"]
+names = ["T_Signals", "T_RidgePlan", "T_BasinPlan", "T_TideChart"]
 for name in names:
     if editor.does_asset_exist(folder + "/" + name) and os.getenv("FOGLINE_REIMPORT") != name:
         continue
     source = root / (os.getenv("FOGLINE_SURVEY", "Import") if name=="T_RidgePlan" else "Import") / (name + ".png")
+    if name=="T_TideChart":
+        source = Path(os.getenv("FOGLINE_CHART_ART",root.parent/"FoglineArt/T0008-Interface"))/(name+".png")
+        assert hashlib.sha256(source.read_bytes()).hexdigest()=="cec6fc177785ab55a8c3e80407fb55c563af6b3b574a84119549dfe6cce9e4df",source
     assert source.is_file(), source
     task = u.AssetImportTask()
     for prop, value in dict(automated=True, save=False, replace_existing=True, filename=str(source),
@@ -40,7 +43,9 @@ for name in names:
     u.SystemLibrary.execute_console_command(world,"Editor.AsyncTextureCompilationFinishAll")
     w, h = obj.blueprint_get_size_x(), obj.blueprint_get_size_y()
     assert min(w, h) >= 800, (name,w,h)
-    if name.endswith("Plan"):
+    if name=="T_TideChart":
+        assert (w,h)==(1774,887)
+    elif name.endswith("Plan"):
         assert (w,h)==((2739,1251) if name=="T_RidgePlan" else (1713,1251))
     else:
         assert abs(w/h - 1) < .02

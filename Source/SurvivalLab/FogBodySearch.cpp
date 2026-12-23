@@ -173,7 +173,7 @@ void ARidgeHUD::FallenPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
         Type(FogStore::Label(K),U+Art+5,V+15,D-Art-9,15,Focus?Warm:Ivory,Heavy);
         const int End=FogStore::Endurance(K);
         Type(End?FString::Printf(TEXT("%d/%d"),FMath::Max(0,End-Item.State.Wear),End):
-            FogStore::Name(Slot),U+Art+5,V+34,D-Art-9,13,Focus?Paper:Ash);
+            FogStore::Name(Slot),U+Art+5,V+34,D-Art-9,14,Focus?Paper:Ash);
     }
     FogInk::FFieldInk Stroke(*this,*Canvas);
     Links.Draw(Stroke);

@@ -448,6 +448,15 @@ public:
     void TileModel(int32 Index,float X,float Y,float W,float H,bool Turned,bool MuzzleUp=false);
     void PrimaryCard(const FFogEquipment& Outfit,const struct FFogRunner* W,int32 Card,float X,float Y,float D,float H,bool Focus,bool Target,bool Plan=false);
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> Symbols;
+    UPROPERTY(Transient) TObjectPtr<class UTexture2D> TideChart;
+    void ChartPrint(float X,float Y,float W,float H,float Alpha,float Row=.5f,float Column=.5f);
+    void LedgerLeaf(float X,float Y,float W,float H,FLinearColor Base,FLinearColor Edge,float Alpha=.12f);
+    void StepPaper(EFogPage Page);
+    float Highlight(float X,float Y,bool Inside);
+    float OpenPaper=0.f;
+    struct FHotEdge {FVector2D Position;float Light;bool Seen;};
+    TArray<FHotEdge,TInlineAllocator<6>> HotEdges;
+    int32 SheetId=INDEX_NONE;
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> RidgePlan;
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> BasinPlan;
     UPROPERTY(Transient) TObjectPtr<class UFont> DispatchFont;

@@ -39,9 +39,14 @@ void ARidgeHUD::Box(float X,float Y,float W,float H,const FString& Text,FKey Key
 {
     using namespace FogStyle;
     const bool Hover=Over(X,Y,W,H);
-    Panel(X,Y,W,H,Hover?TabFill:Lit?PressedFill:SteelPlate);
-    Panel(X,Y+H-1,W,1,Hover?Ash:Lit?Opacity(Brass,.67f):Rule);
-    if(Hover||Lit)Panel(X,Y,3,H,Hover?Ivory:Brass);
+    const float Light=Highlight(X,Y,Hover);
+    const auto Base=Lit?PressedFill:SteelPlate;
+    const auto Edge=Lit?Brass:SeaGlass;
+    const auto Surface=FMath::Lerp(Base,Lit?FLinearColor(.213f,.122f,.044f):TabFill,Light);
+    Wash(X,Y,W,H,Surface,FMath::Lerp(Surface,Carbon,.39f),true);
+    Panel(X,Y,W,1,Opacity(Edge,(Lit?.38f:.14f)+.46f*Light));
+    Panel(X,Y+H-1,W,1,Lit?Opacity(Brass,.76f):FMath::Lerp(Rule,SeaGlass,Light));
+    if(Light>0.f||Lit)Panel(X,Y,3,H,Lit?Brass:Opacity(Edge,Light));
     if(Text==TEXT("<")||Text==TEXT(">"))
         Glyph(Text==TEXT("<")?Icon::Prev:Icon::Next,X+W*.5f-11,Y+H*.5f-11,22,Hover?Brass:Ivory);
     else if(!Text.IsEmpty())
@@ -51,7 +56,7 @@ void ARidgeHUD::Box(float X,float Y,float W,float H,const FString& Text,FKey Key
         {
             Task.TrimStartAndEndInline();
             const float Tag=FMath::Clamp(float(TypeWidth(Hot,14,Heavy))+7.f,23.f,W*.4f);
-            const float Pad=W<108.f?6.f:11.f;
+            const float Pad=W<115.f?6.f:11.f;
             KeyTag(X+Pad,Y+H*.5f,Tag,Hot,Lit||Hover);
             Type(Task,X+Tag+Pad+10,Y+H*.5f,W-Tag-2*Pad-10,H<40?15:17,Hover?Ivory:Lit?Warm:Ivory,Lit?Heavy:Body,W<155?.5f:0.f);
         }
@@ -340,6 +345,7 @@ void ARidgeHUD::DrawHUD()
     Width=Canvas->SizeX/Scale;Height=Canvas->SizeY/Scale;
     float X,Y;
     CursorPos=PC->bShowMouseCursor&&PC->GetMousePosition(X,Y)?FVector2D(X/Scale,Y/Scale):FVector2D(-300,-300);
+    StepPaper(PC->Page);
     if(PC->NewsAt>=0){DrawNews(PC);return;}
     if(PC->PersonalStory&&PC->PersonalStory->Active()){PC->PersonalStory->Draw(*this,*PC);return;}
     if(PC->bStartDepot){Panel(0,0,Width,Height,FLinearColor::Black);return;}

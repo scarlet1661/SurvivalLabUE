@@ -21,9 +21,11 @@ void ARidgeHUD::PrimaryCard(const FFogEquipment& Outfit,const FFogRunner* W,int3
     const bool Small=H<110.f;
     const bool ShowLoad=W||(Plan&&Tier>0);
     const int Ammo=W?W->MountedSupply(Mount):Outfit.Attached(Mount);
-    const bool Hot=Focus||Over(X,Y,D,H);
+    const bool Hover=Over(X,Y,D,H),Hot=Focus||Hover;
+    const float Light=Highlight(X,Y,Hover);
     const auto Tone=Target?Moss:Held||Hot?Warm:Tier?Steel:Ash;
-    Wash(X,Y,D,H,Hot?SelectedInk:Tier?SteelPlate:Shade,Carbon,true);
+    Wash(X,Y,D,H,Focus?SelectedInk:FMath::Lerp(Tier?SteelPlate:Shade,TabFill,Light),Carbon,true);
+    if(Held||Target)Wash(X,Y,D*.6f,H,Opacity(Tone,.087f),Ghost);
     Panel(X,Y,D,2,Held||Hot||Target?Tone:Rule);
     Panel(X,Y+H-1,D,1,Hot?Tone:Rule);
     Panel(X+8,Y+8,24,18,Held?Warm:Rule);
@@ -43,7 +45,7 @@ void ARidgeHUD::PrimaryCard(const FFogEquipment& Outfit,const FFogRunner* W,int3
         }
         const auto Readout=Ammo<0?FString(TEXT("无匣")):FString::Printf(TEXT("%d / %d"),FogStore::Rounds(Ammo),FogStore::ClipSize(Ammo));
         FogSheet::FScope CountLayer(Canvas,FogSheet::Badge);
-        if(Small&&ShowLoad)Panel(X+D-59,Y+H-20,58,19,Veil);
+        if(Small&&ShowLoad)Panel(X+D-72,Y+H-20,71,19,Opacity(Dark,.92f));
         if(ShowLoad)Type(Readout,X+D-84,Y+H-(Small?11:16),Small?78:73,Small?14:16,Ammo<0||!FogStore::Rounds(Ammo)?Warm:Paper,Body,1);
     }
     else

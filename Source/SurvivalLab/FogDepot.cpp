@@ -29,7 +29,9 @@ void ARidgeHUD::Depot(ARidgeController* PC)
         Panel(0,0,Width,Height,Opacity(FogBlack,.90f));
         Wash(0,0,Width,Height,Opacity(SteelPlate,.23f),Ghost,true);
         NavBar(PC,X,0,1296);
-        Type(Preset?TEXT("行动预设"):Workshop?TEXT("组件配方"):TEXT("行动委托"),X,Y+118,181,35,Ivory,Heavy);
+        ChartPrint(X,Y+88,1054,58,.57f,.55f,.46f);
+        Wash(X,Y+88,1054,58,Opacity(Carbon,.77f),Ghost);
+        Type(Preset?TEXT("行动预设"):Workshop?TEXT("组件配方"):TEXT("行动委托"),X+9,Y+118,181,35,Ivory,Heavy);
         Type(FString::Printf(TEXT("行动声望   %d      /      %s"),L.Standing(),Workshop?TEXT("携行组件"):TEXT("成功撤离后结算")),
             X+197,Y+122,533,17,Paper);
         if(Workshop&&!Preset)
@@ -52,7 +54,7 @@ void ARidgeHUD::Depot(ARidgeController* PC)
             const int Id=I==Fog::Guilds?-1:I;
             const bool Equipped=Workshop?V->Module==I:V->Contract==Id;
             const auto C=I==Pick?Brass:Paper;
-            Panel(X,A,441,119,Shade);
+            Wash(X,A,441,119,Workshop?SeaInk:Shade,Shade);
             SelectRow(X,A,441,119,I,Pick);
             if(Workshop)GearArt(I,X+12,A+9,101);
             else
@@ -82,14 +84,27 @@ void ARidgeHUD::Depot(ARidgeController* PC)
             if(Preset)
             {
                 const bool Trial=V->bPractice,Ready=On||Trial||L.Modules[Pick]>0;
-                Wash(B,T,832,365,SteelPlate,Ghost,true);
-                GearArt(Pick,B+443,T+15,350);
+                // Lay out the supply card like a parts manifest. On the right
+                // the actual model can be compared against a quiet ruled field.
+                Wash(B,T,832,365,SeaInk,Ghost,true);
+                ChartPrint(B,T,832,365,.68f,.5f,.78f);
+                Wash(B,T,832,365,Opacity(SeaInk,.96f),Opacity(SeaInk,.27f));
+                const float Entry=FMath::SmoothStep(0.f,1.f,OpenPaper);
+                for(int Side=0;Side<2;++Side)
+                {
+                    const float U=B+441+Side*354;
+                    for(int I=0;I<15;++I)
+                        Panel(U-(Side?1:0)*(I%7?5:14),T+42+I*20,I%7?5:14,1,Opacity(SeaGlass,I%7?.37f:.72f));
+                }
+                Panel(B,T,4,62+Entry*131,Brass);
+                GearArt(Pick,B+443,T+7,350);
                 Type(Trial?TEXT("演练试用"):TEXT("携行组件"),B+38,T+56,263,17,Brass,Heavy);
                 Type(Device.Name,B+36,T+121,416,37,Ivory,Heavy);
                 Type(Device.Effect,B+38,T+179,470,19,Paper);
                 Type(On?TEXT("已装配"):Trial?TEXT("不消耗库存"):FString::Printf(TEXT("储物柜可用    %d 件"),L.Modules[Pick]),
                     B+38,T+282,350,19,Ready?Moss:Warm,Heavy);
                 Panel(B+35,T+370,762,1,Rule);
+                Panel(B+35,T+370,Entry*122,2,Ready?SeaGlass:Brass);
                 Type(Trial?TEXT("本局可免费试用"):TEXT("正式出击消耗一件，可随时卸下。"),B+38,T+435,402,16,Paper);
                 if(Ready)ActionButton(B+485,T+404,310,60,On?TEXT("Enter  卸下"):Trial?TEXT("Enter  试用"):TEXT("Enter  装配"),EKeys::Enter);
                 else Type(TEXT("暂无库存"),B+485,T+435,310,18,Ash,Heavy,1);
@@ -152,7 +167,9 @@ void ARidgeHUD::Depot(ARidgeController* PC)
             if(Pick==3&&Fog::DistrictRaid(V->MapId))StreetCard(V->MapId,B,T,832,212);
             else if(Pick==3)Scenic(V->MapId,B,T,832,212);
             else Scenic(Pick==0?0:Pick==1?2:3,B,T,832,212,Pick==1?.28f:.54f);
-            Wash(B,T,832,212,Opacity(Carbon,.91f),Ghost);
+            Wash(B,T,832,212,Opacity(Carbon,.97f),Ghost);
+            Wash(B,T,832,30,Opacity(Dark,.42f),Ghost,true);
+            Panel(B,T,4,212,Brass);
             Wash(B,T+55,832,158,Ghost,Shade,true);
             Type(Fog::Sponsor(Guild),B+30,T+48,331,19,Warm,Heavy);
             Type(Job.Name,B+28,T+118,656,42,Ivory,Heavy);
@@ -163,14 +180,20 @@ void ARidgeHUD::Depot(ARidgeController* PC)
                 {
                     const float A=B+31+I*196;
                     const auto Tone=Done>I&&I<3?Moss:I==FMath::Min(Done,3)?Brass:Ash;
-                    Panel(A,T+250,183,3,Tone==Ash?Rule:Tone);
-                    Type(FString::Printf(TEXT("%02d"),I+1),A,T+285,34,21,Tone,Dial);
-                    Type(Fog::ContractInfo(Guild,I).Name,A+42,T+285,137,17,Tone);
+                    const bool Passed=I<3&&Done>I,Current=I==FMath::Min(Done,3);
+                    if(Current)Wash(A,T+251,183,60,SelectedInk,Opacity(SelectedInk,.14f),true);
+                    Panel(A,T+250,183,3,Rule);
+                    if(Passed||Current)Panel(A,T+250,183*FMath::SmoothStep(0.f,1.f,OpenPaper),3,Tone);
+                    if(Passed)Glyph(Icon::Check,A+4,T+274,22,Tone);
+                    else Type(FString::Printf(TEXT("%02d"),I+1),A+4,T+285,28,22,Tone,Dial);
+                    Type(Fog::ContractInfo(Guild,I).Name,A+37,T+285,143,18,Current?Ivory:Tone,Current?Heavy:Body);
                 }
                 const int Required=Done<3?0:Guild==1?1:Guild==2?2:0;
                 Type(Required>V->Level?FString(TEXT("仅限 "))+Fog::Grade(Required)+TEXT(" 及以上难度，请在整备页调整。"):
                     FString(TEXT("行动中按 7 追踪委托。重复取同一区的货物只计一次。")),B+33,T+355,767,16,Required>V->Level?Warm:Paper);
-                Type(TEXT("委托报酬"),B+30,T+424,177,16,Ash);
+                Wash(B+18,T+405,389,83,Opacity(Moss,.078f),Ghost);
+                Panel(B+18,T+405,2,83,Moss);
+                Type(TEXT("委托报酬"),B+30,T+424,177,16,Paper);
                 if(!V->bPractice&&Job.Ammo!=INDEX_NONE)Type(TEXT("+ ")+FogStore::Label(Job.Ammo),B+247,T+461,164,18,Moss);
                 Type(TEXT("+ ")+Credit(Job.Reward+240*V->Level),B+30,T+461,248,29,Moss,Dial);
             }

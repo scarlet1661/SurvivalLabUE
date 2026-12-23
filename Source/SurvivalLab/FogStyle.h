@@ -21,12 +21,14 @@ namespace FogStyle
     inline constexpr auto Body=EFogFace::Text, Heavy=EFogFace::Bold, Dial=EFogFace::Number;
     // Restrained metal, weathered fabric and paper. Critical states remain
     // legible without colour through shape, icon, text or a solid underline.
-    inline const FLinearColor Ivory(.872f,.86f,.789f),Ash(.38f,.408f,.386f),Rule(.073f,.081f,.078f),
-        Carbon(.006f,.008f,.008f,.985f),Shade(.014f,.018f,.018f,.975f),Veil(.004f,.0045f,.005f,.78f),
-        Paper(.647f,.672f,.628f),Brass(.648f,.482f,.266f),Warm(.789f,.621f,.387f),Moss(.39f,.62f,.484f),
-        Steel(.384f,.542f,.594f),RareTint(.71f,.391f,.236f),Dark(.004f,.006f,.005f),Alert(.875f,.267f,.166f),
-        Faint(.281f,.315f,.298f,.39f),TabFill(.067f,.084f,.080f,.97f),SelectedInk(.089f,.073f,.047f,.98f),
-        Ghost(.006f,.008f,.008f,0.f),FogBlack(.004f,.0055f,.0055f,.997f),SteelPlate(.031f,.039f,.038f,.979f);
+    inline const FLinearColor Ivory(.926f,.906f,.848f),Ash(.41f,.496f,.494f),Rule(.064f,.109f,.115f),
+        Carbon(.004f,.0105f,.014f,.985f),Shade(.010f,.024f,.030f,.97f),Veil(.0016f,.0044f,.006f,.79f),
+        Paper(.654f,.737f,.716f),Brass(.915f,.553f,.184f),Warm(.963f,.687f,.344f),Moss(.225f,.728f,.578f),
+        Steel(.299f,.59f,.745f),RareTint(.802f,.355f,.159f),Dark(.003f,.007f,.009f),Alert(.978f,.248f,.139f),
+        Faint(.244f,.347f,.357f,.36f),TabFill(.042f,.115f,.124f,.975f),SelectedInk(.136f,.084f,.038f,.986f),
+        Ghost(.004f,.0105f,.014f,0.f),FogBlack(.0025f,.0056f,.008f,.998f),SteelPlate(.018f,.048f,.058f,.98f);
+    // Seawater for information, amber for a committed selection or action.
+    inline const FLinearColor SeaGlass(.176f,.646f,.588f),SeaInk(.009f,.033f,.039f),ChannelBlue(.015f,.095f,.099f);
     inline FLinearColor RoundTint(int32 Type)
     {
         return Type==2?FLinearColor(.895f,.132f,.069f):

@@ -21,20 +21,29 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
     if(PC->bInspectFit&&!PC->HasFitDetail())PC->bInspectFit=false;
     const float X=Width*.5f-648,Y=(Height-768)*.5f;
     const float CX=X+(Run?648:545),R=Run?CX+395:X+936,L=Run?252:224;
-    const FLinearColor PaperGrid(.018f,.021f,.019f),Slate(.012f,.018f,.022f);
-    const FLinearColor Mint(.176f,.467f,.413f),Honey(.778f,.547f,.164f);
-    Panel(0,0,Width,Height,FLinearColor(.0037f,.0042f,.0043f));
-    Wash(0,0,Width,Height*.54f,FLinearColor(.003f,.0034f,.0036f),FLinearColor(.008f,.0093f,.0097f),true);
-    Wash(0,Height*.54f,Width,Height*.46f,FLinearColor(.008f,.0093f,.0097f),FLinearColor(.014f,.012f,.008f),true);
-    for(float V0=Y+83;V0<Height-42;V0+=26)
-        for(float U=CX-FMath::FloorToFloat(CX/26)*26;U<Width;U+=26)
-            Panel(U,V0,1.5f,1.5f,PaperGrid);
-    Wash(0,72,X+285,Height-72,FLinearColor(.0037f,.0041f,.0043f,.92f),Ghost);
-    Wash(R-31,72,Width-R+31,Height-72,Ghost,FLinearColor(.0037f,.0041f,.0043f,.92f));
+    const auto Slate=Shade,Mint=SeaGlass,Honey=Brass;
+    // One continuous paper layer replaces the screen-wide field of tiny
+    // rectangles. The torso stays against a brighter field than the shelves.
+    Panel(0,0,Width,Height,FogBlack);
+    const float TableRight=R-14;
+    const float TableLeft=X+L+13;
+    const float TableW=TableRight-TableLeft;
+    Wash(TableLeft,69,TableW,Height-69,SeaInk,Carbon,true);
+    ChartPrint(TableLeft,69,TableW,Height-69,.61f,.5f,.17f);
+    Wash(TableLeft,69,TableW,Height-69,Opacity(SeaInk,.58f),Opacity(Carbon,.78f),true);
+    Wash(TableLeft,69,TableW*.47f,Height-69,Opacity(Carbon,.79f),Ghost);
+    Wash(TableRight-TableW*.45f,69,TableW*.45f,Height-69,Ghost,Opacity(Carbon,.88f));
+    Wash(0,69,TableLeft,Height-69,Shade,Carbon);
+    Wash(TableRight,69,Width-TableRight,Height-69,Carbon,Shade);
+    Panel(TableLeft,74,1,Height-74,Opacity(Rule,.77f));
+    Panel(TableRight,74,1,Height-74,Opacity(Rule,.77f));
+    Wash(0,Y+645,Width,Height-Y-645,Ghost,FogBlack,true);
     if(!Run)NavBar(PC,X,0,1296);
     else
     {
-        Panel(0,0,Width,69,Dark);Panel(0,68,Width,1,Rule);
+        Wash(0,0,Width,69,SeaInk,Carbon);
+        ChartPrint(0,0,Width,68,.42f,.32f);
+        Panel(0,68,Width,1,Rule);
         Glyph(Icon::Layers,X,19,30,Warm);
         Type(TEXT("随身装备"),X+44,34,152,24,Ivory,Heavy);
         Type(TEXT("行动中"),CX-95,34,190,16,Ash,Body,.5f);
@@ -61,9 +70,9 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
     if(PC->bInspectFit)
     {
         // Feather the crop into the work surface rather than cutting the shoulders off.
-        const FLinearColor Base(.013f,.012f,.008f);
+        const FLinearColor Base(.005f,.011f,.014f);
         Wash(CX-D*.36f-1,CY+D*.5f-49,D*.72f+2,50,Ghost,Base,true);
-        Wash(CX-D*.36f-1,CY-D*.5f-1,D*.72f+2,39,FLinearColor(.0046f,.005f,.0053f),Ghost,true);
+        Wash(CX-D*.36f-1,CY-D*.5f-1,D*.72f+2,39,SeaInk,Ghost,true);
     }
     Buttons.Add({{CX-227.,Y+75.},{454,596},EKeys::F12});
     struct Site{int Slot;float X,Y;Icon Mark;};
@@ -129,14 +138,17 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
             }
             continue;
         }
-        const auto Frame=Pick||Hover?Tone:Q?FLinearColor(.087f,.108f,.113f):Rule;
+        const float Attention=Highlight(A,B,Hover);
+        const auto Frame=Pick?Honey:FMath::Lerp(Q?Opacity(Mint,.55f):Rule,SeaGlass,Attention);
         Glyph(At.Mark,A+1,B-22,17,Q||Pick?Tone:Ash);
-        Type(FogStore::Name(J),A+23,B-13,95,15,Q||Pick?Paper:Ash,Heavy);
-        if(Q||Pick||Hover)
-            Wash(A,B,106,98,Pick?SelectedInk:Hover?TabFill:SteelPlate,Pick?FLinearColor(.027f,.021f,.012f):Slate,true);
-        else Panel(A,B,106,98,Opacity(Carbon,.83f));
-        Panel(A,B,106,1,Frame);Panel(A,B+97,106,1,Frame);
-        Panel(A,B,1,98,Frame);Panel(A+105,B,1,98,Frame);
+        Type(FogStore::Name(J),A+23,B-13,95,15,Q||Pick?Ivory:Paper,Heavy);
+        Wash(A,B,106,98,Pick?SelectedInk:FMath::Lerp(Q?SteelPlate:Shade,TabFill,Attention),Carbon,true);
+        Panel(A,B,106,Pick||Q?2:1,Frame);
+        Panel(A,B+97,106,1,Frame);
+        if(Pick||Hover||Q)
+        {
+            Panel(A,B,1,98,Frame);Panel(A+105,B,1,98,Frame);
+        }
         if(Q)
         {
             Model(FogStore::OutfitModel(J,Q,S.RifleStyle(),S.ViewStyle()),A+13,B-1,80);
@@ -146,7 +158,8 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         }
         else
         {
-            Panel(A+45,B+44,16,1.5f,Tone);Panel(A+52,B+37,1.5f,16,Tone);
+            Glyph(At.Mark,A+31,B+14,44,Opacity(Tone,Pick||Hover?.43f:.23f));
+            Panel(A+79,B+43,12,1.5f,Tone);Panel(A+84.25f,B+37.75f,1.5f,12,Tone);
             Type(PC->BestOutfit(J)?TEXT("可穿戴"):TEXT("空位"),A+5,B+81,96,14,Pick?Warm:Ash,Body,.5f);
         }
         if(Pick)
@@ -164,7 +177,8 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
     auto Stat=[&](int N,Icon Sign,const TCHAR* Name,const FString& Value)
     {
         const float B=Y+167+N*37;
-        Glyph(Sign,X,B-9,18,Ash);
+        if((N&1)==0)Panel(X-4,B-17,L+6,34,Opacity(SteelPlate,.49f));
+        Glyph(Sign,X+1,B-9,18,SeaGlass);
         Type(Name,X+27,B,109,15,Paper);
         Type(Value,X+L-91,B,91,16,Ivory,Heavy,1);
     };
@@ -185,8 +199,9 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
     else
     {
         Type(TEXT("行动配装"),X,Y+112,180,31,Ivory,Heavy);
-        Type(FString::Printf(TEXT("%d / %d"),int(FMath::CountBits64(uint64(S.Wardrobe())))+int(S.Rank[FogStore::OtherPrimary]!=0)+int(S.Rank[FogStore::SideSlot]!=0),FogStore::WearSlots),X+L-78,Y+114,78,19,Ash,Dial,1);
-        Panel(X,Y+140,L,1,Rule);
+        const int Worn=int(FMath::CountBits64(uint64(S.Wardrobe())))+int(S.Rank[FogStore::OtherPrimary]!=0)+int(S.Rank[FogStore::SideSlot]!=0);
+        Type(FString::Printf(TEXT("%d / %d"),Worn,FogStore::WearSlots),X+L-78,Y+114,78,20,Ivory,Dial,1);
+        Meter(X,Y+138,L,4,float(Worn)/FogStore::WearSlots,SeaGlass,FogStore::WearSlots);
         Stat(0,Icon::Weight,TEXT("穿戴重量"),FString::Printf(TEXT("%.1f kg"),Run?Player->WornMass():S.Load()));
         Stat(1,Icon::Shield,TEXT("防弹衣耐久"),FString::Printf(TEXT("%d / %d"),S.Shell(FogStore::Vest),S.Rank[FogStore::Vest]*25));
         Stat(2,Icon::Bag,TEXT("背包容量"),FString::Printf(TEXT("%d 格"),Room));
@@ -346,7 +361,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         Panel(Here-1,Mid-6,2,12,Honey);
     }
     else if(!Report.IsEmpty()&&(!Run||PC->MessageEnd>GetWorld()->GetRealTimeSeconds()))
-        Type(Report,CX-150,Y+681,300,15,Warm,Body,.5f);
+        Type(Report,CX-147,Y+681,415,15,Warm,Body,.5f);
     else Type(TEXT("滚轮缩放    /    虚线指向另一面"),CX-220,Y+681,440,14,Ash,Body,.5f);
 
     // Left-button glyph stays visible even while a report occupies the line above it.
@@ -409,12 +424,14 @@ void ARidgeHUD::Armory(ARidgeController* PC)
     }
     {
         const float B=X+363,U=H+3*Pitch;
-        Panel(B,U,355,Pitch-8,Shade);
+        LedgerLeaf(B,U,355,Pitch-8,ChannelBlue,SeaGlass,.08f);
         Type(TEXT("舰上枪匠"),B+18,U+26,241,18,Ivory,Heavy);
         Type(TEXT("更换部件与瞄具"),B+18,U+53,319,16,Paper);
         Box(B+15,U+77,325,42,TEXT("Y   枪械改装"),EKeys::Y);
     }
-    Panel(A,H,552,562,Shade);
+    LedgerLeaf(A,H,552,562,Shade,SeaGlass,.044f);
+    ChartPrint(A+3,H+72,549,228,.76f,.51f,.89f);
+    Wash(A+3,H+72,549,228,Opacity(SeaInk,.43f),Opacity(Shade,.69f),true);
     const int Target=PC->UpgradeTo;
     const int K=FogStore::Kind(I,Target),Owned=L.Count(K);
     Type(FogStore::Label(K),A+24,H+39,347,27,Ivory,Heavy);

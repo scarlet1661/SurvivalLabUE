@@ -12,9 +12,13 @@ void ARidgeHUD::NavBar(ARidgeController* PC,float X,float Y,float W)
     const auto* V=PC->Voyage();
     const bool Locked=V->Suspended();
     const auto& L=V->Ledger;
-    Panel(0,Y,Width,70,Carbon);
+    const float Reveal=FMath::SmoothStep(0.f,1.f,OpenPaper);
+    Wash(0,Y,Width,70,SeaInk,Carbon,true);
+    ChartPrint(0,Y,X+183.f,69,.71f,.51f,1.f);
+    Wash(0,Y,X+183.f,69,Opacity(Carbon,.24f),Opacity(SeaInk,.70f));
     Panel(0,Y+69,Width,1,Rule);
-    Mark(X,Y+11,48,Brass);
+    Wash(0,Y+70,Width,10,Opacity(Dark,.46f),Ghost,true);
+    Mark(X+1,Y+11,46,Brass);
     Type(TEXT("雾线撤离"),X+57,Y+26,125,24,Ivory,Heavy);
     if(PC->Page==EFogPage::Depot||PC->AtFittingDesk())
     {
@@ -38,20 +42,41 @@ void ARidgeHUD::NavBar(ARidgeController* PC,float X,float Y,float W)
     for(int I=0;I<8;++I)
     {
         const auto& It=Links[I];
-        const bool Seen=PC->Page==It.Page&&I!=2,Disabled=Locked&&I!=0&&I!=7;
-        const float A=X+189+Step*I;
-        const bool Hover=Over(A,Y,Step-2,69)&&!Disabled;
-        const auto C=Disabled?Rule:Seen?Brass:Hover?Ivory:Paper;
-        if(Seen||Hover)
+        const bool Seen=PC->Page==It.Page,Disabled=Locked&&I!=0&&I!=7;
+        const float A=X+189+Step*I,Span=Step-2;
+        const bool Hover=Over(A,Y,Span,69)&&!Disabled;
+        const float Light=Highlight(A,Y,Hover);
+        const auto C=Disabled?FLinearColor(.16f,.215f,.22f):Seen?Warm:FMath::Lerp(Paper,Ivory,Light);
+        if(Seen||Light>0.f)
         {
-            Wash(A,Y,Step-2,69,Ghost,Seen?SelectedInk:TabFill,true);
-            Panel(A,Y+66,Step-2,4,Seen?Brass:Ash);
+            const auto Hue=Seen?Brass:SeaGlass;
+            const float Show=Seen?.35f+.65f*Reveal:Light;
+            Wash(A,Y,Span,69,Ghost,Opacity(Seen?SelectedInk:TabFill,.94f*Show),true);
+            Panel(A+.5f*Span*(1-Show),Y+66,Span*Show,4,Opacity(Hue,Seen?1.f:Light));
         }
-        const float Start=A+(Step-(I==2?90.f:I==7?101.f:I?92.f:65.f))*.5f;
-        if(I!=2)Glyph(It.Sign,Start,Y+25,20,C);
-        Type(It.Name,Start+(I==2?0:24),Y+35,I==2||I==7?48:36,16,C,Seen?Heavy:Body);
-        if(I&&!Disabled)KeyTag(Start+(I==2?54:I==7?73:62),Y+35,I==2?36:24,It.Shortcut,Hover);
-        if(!Seen&&!Disabled)Buttons.Add({{A,Y+1},{Step-2,67},It.Key,-1,true});
+        if(I==0)
+        {
+            Glyph(It.Sign,A+16,Y+23,24,C);
+            Type(It.Name,A+46,Y+35,49,20,C,Heavy);
+        }
+        else
+        {
+            // Reserve a whole glyph cell even at 720p for longer Chinese names.
+            const float Tag=I==2?34.f:I==7?25.f:22.f,Room=Span-Tag-8.f;
+            Type(It.Name,A+1,Y+35,Disabled?Span-2:Room-3,18,C,Seen?Heavy:Body,.5f);
+            if(!Disabled)
+            {
+                const float KeyX=A+Room+1.f;
+                if(Seen||Hover)KeyTag(KeyX,Y+35,Tag,It.Shortcut,Seen);
+                else
+                {
+                    Panel(KeyX-1,Y+27,1,16,Rule);
+                    Type(It.Shortcut,KeyX+1,Y+35,Tag-1,15,Ash,Heavy,.5f);
+                }
+            }
+        }
+        // Tab remains usable to open the physical locker while on the storage page.
+        if((!Seen||I==2)&&!Disabled)Buttons.Add({{A,Y+1},{Span,67},It.Key,-1,true});
     }
     const float R=X+W;
     Panel(R-260,Y+19,1,32,Rule);
@@ -67,9 +92,11 @@ void ARidgeHUD::NavBar(ARidgeController* PC,float X,float Y,float W)
 void ARidgeHUD::StatusBand(float X,float Y,float W,const FString& Text,FLinearColor Color)
 {
     using namespace FogStyle;
-    Wash(X,Y,W,40,Opacity(Color,.17f),Ghost);
+    const float Band=FMath::Min(W,TypeWidth(Text,16,Body)+35.f);
+    Plate(X,Y,Band,40,Opacity(Carbon,.94f),6);
+    Wash(X,Y,Band,34,Opacity(Color,.124f),Opacity(Color,0.f));
     Panel(X,Y,3,40,Color);
-    Type(Text,X+16,Y+20,W-25,16,Color);
+    Type(Text,X+16,Y+20,Band-25,16,Color);
 }
 
 void ARidgeHUD::Controls(float X,float Y,float W,ARidgeController* PC)

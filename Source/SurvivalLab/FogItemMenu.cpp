@@ -754,7 +754,7 @@ void ARidgeHUD::PackingBar(const FFogPacking& Work,float Progress,float X,float 
     const bool Compact=H<83||W>H*2.5f;
     const float BX=Compact?X+W*.53f:X,BY=Compact?Y+(H-42)*.5f:Y+H-39;
     const float BW=Compact?W*.47f:W,BH=Compact?42.f:37.f;
-    Panel(X,Y,W,H,FogBlack);
+    Wash(X,Y,W,H,SeaInk,Carbon,true);
     const float Room=Compact?H:H-42;
     const float TrackH=FMath::Min(Room-6,FogStore::ClipSize(Work.Mag.Kind)>15?50.f:32.f);
     const float Start=Room>95?Y+Room-TrackH-8:Y+(Room-TrackH)*.5f;
@@ -766,9 +766,11 @@ void ARidgeHUD::PackingBar(const FFogPacking& Work,float Progress,float X,float 
     }
     AmmoTrack(Work.Mag.Kind,Work.Mag.State,X+6,Start,Compact?W*.52f-12:W-12,TrackH);
     Buttons.Add({{BX,BY},{BW,BH},EKeys::F,-40});
-    Panel(BX,BY,BW,BH,Over(BX,BY,BW,BH)?SelectedInk:SteelPlate);
-    Type(Work.Prompt(),BX+4,BY+BH*.5f,BW-8,Compact?14:16,Paper,Heavy,.5f);
-    Meter(X,Y+H-2,W,2,Progress,Brass);
+    const bool Hover=Over(BX,BY,BW,BH);
+    LedgerLeaf(BX,BY,BW,BH,Hover?SelectedInk:SteelPlate,Hover?Brass:SeaGlass,.055f);
+    const auto Prompt=Compact?Work.Prompt().Replace(TEXT("    "),TEXT("  ")).Replace(TEXT(" / "),TEXT("/")):Work.Prompt();
+    Type(Prompt,BX+4,BY+BH*.5f,BW-8,Compact?14:16,Ivory,Heavy,.5f);
+    Meter(X,Y+H-3,W,3,Progress,Brass);
 }
 
 void ARidgeHUD::RenderItemMenu(ARidgeController* PC)
@@ -794,8 +796,8 @@ void ARidgeHUD::RenderItemMenu(ARidgeController* PC)
     Panel(X-4,Y-1,D+8,H+8,Opacity(Dark,.35f));
     Panel(X-1,Y-1,D+2,H+2,Rule);
     Panel(X,Y,D,H,FogBlack);
-    Panel(X,Y,D,M.Header-3,SteelPlate);
-    Panel(X,Y,D,2,FogStore::IsBox(K)?RoundTint(FogStore::Family(K)):Moss);
+    Wash(X,Y,D,M.Header-3,ChannelBlue,SeaInk);
+    Panel(X,Y,D,2,FogStore::IsBox(K)?RoundTint(FogStore::Family(K)):SeaGlass);
     const bool Section=M.Expanded&&FogStore::IsMag(K);
     if(Section&&!M.bSide)
     {
@@ -839,10 +841,11 @@ void ARidgeHUD::RenderItemMenu(ARidgeController* PC)
         const bool Enabled=L.Enabled&&!Busy;
         const bool Hot=Enabled&&I==(M.Active>=0?M.Active:Hover);
         const auto Ink=!Enabled?Opacity(Ash,.73f):Danger?Alert:Hot?Warm:Ivory;
-        if(Hot)
+        const float Light=Highlight(X+5,R,Hot);
+        if(Light>0.f&&Enabled)
         {
-            Panel(X+5,R,D-10,M.Step-1,Danger?Opacity(Alert,.115f):SelectedInk);
-            Panel(X+5,R,2,M.Step-1,Ink);
+            Wash(X+5,R,D-10,M.Step-1,Danger?Opacity(Alert,.15f*Light):Opacity(SelectedInk,Light),Ghost);
+            Panel(X+5,R,3,M.Step-1,Opacity(Ink,Light));
         }
         if(Danger)Panel(X+12,R-1,D-24,1,Rule);
         Glyph(L.Mark,X+15,R+10,17,Enabled&&!Hot&&!Danger?Paper:Ink);

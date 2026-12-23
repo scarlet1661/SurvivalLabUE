@@ -528,12 +528,16 @@ void ARidgeHUD::DrawTile(const FFogTile& T,int Cols,float X,float Y,float Side,b
     const bool Stock=FogStore::IsMag(T.Kind)||FogStore::IsBox(T.Kind);
     const auto Hue=Marked?Warm:Gear?FogStore::GradeOf(T.Kind)>1?Steel:Ash:
         Stock?Brass:T.Kind>=FogStore::Owned?Moss:T.Kind>=6?Brass:Ash;
-    Panel(A,B,W,H,Marked?SelectedInk:Hover||Moving?TabFill:SteelPlate);
+    const float Light=Moving?1.f:Highlight(A,B,Hover);
+    const auto Surface=Marked?SelectedInk:FMath::Lerp(SteelPlate,TabFill,Light);
+    Wash(A,B,W,H,Surface,FMath::Lerp(Surface,Dark,.54f),true);
     if(FogStore::IsBox(T.Kind))Panel(A,B,W,3,RoundTint(FogStore::Family(T.Kind)));
     else Panel(A,B,W,2,Hue);
-    if(Marked||Hover||Moving)
+    if(Marked||Light>0.f)
     {
-        Panel(A,B,1.5,H,Hue);Panel(A+W-1.5f,B,1.5,H,Hue);Panel(A,B+H-1.5,W,1.5,Hue);
+        const auto Border=Marked?Warm:Opacity(SeaGlass,Light);
+        Panel(A,B,1.5,H,Border);Panel(A+W-1.5f,B,1.5,H,Border);Panel(A,B+H-1.5,W,1.5,Border);
+        if(Marked){Panel(A,B+H-3,9,3,Border);Panel(A,B+H-10,3,10,Border);}
     }
     float D=FMath::Min(W,H)-2;
     const float Shift=H>W*1.25f?6.f:0.f;
@@ -546,8 +550,9 @@ void ARidgeHUD::DrawTile(const FFogTile& T,int Cols,float X,float Y,float Side,b
     {
         const int N=FogStore::Rounds(T.State.Seated);
         const auto Ammo=FString::Printf(TEXT("%d/%d"),N,FogStore::ClipSize(T.State.Seated));
-        Panel(A+W-47,B+3,47,16,Veil);
-        Type(Ammo,A+W-46,B+11,44,SizePx,N?Ivory:Warm,Dial,.5f);
+        const float LabelY=B+(FogStore::Endurance(T.Kind)?8:4);
+        Panel(A+W-48,LabelY,46,16,Opacity(Dark,.91f));
+        Type(Ammo,A+W-47,LabelY+8,44,15,N?Ivory:Warm,Dial,.5f);
     }
     const int Max=FogStore::Endurance(T.Kind);
     if(Max)
@@ -558,13 +563,15 @@ void ARidgeHUD::DrawTile(const FFogTile& T,int Cols,float X,float Y,float Side,b
     if(Stock||Gear||FogStore::IsInsert(T.Kind))
     {
         const auto S=Stock?LexToString(FogStore::Rounds(T.Kind)):Max?LexToString(FogStore::Effective(T.Kind,T.State.Wear)):FString::ChrN(FogStore::GradeOf(T.Kind),'I');
-        const float Bar=FMath::Min(W,Side<41?21.f:29.f);
-        Panel(A+W-Bar,B+H-16,Bar,16,Veil);
-        Type(S,A+W-Bar+1,B+H-8,Bar-2,SizePx,Stock?Ivory:Warm,Dial,.5f);
+        const float Bar=FMath::Min(W,Side<41?22.f:28.f);
+        Panel(A+W-Bar,B+H-17,Bar,17,Opacity(Dark,.93f));
+        Type(S,A+W-Bar+1,B+H-8.5f,Bar-2,SizePx,Stock?Ivory:Warm,Dial,.5f);
     }
     if((W>94&&H>60)||(W>88&&H>=37&&!Stock))
     {
-        Type(FogStore::Label(T.Kind),A+5,B+H-11,W-(Gear||Max||Stock?36:10),14,Paper,Body);
+        const float Span=W-(Gear||Max||Stock?33:8);
+        Panel(A+1,B+H-19,Span+4,19,Opacity(Dark,.79f));
+        Type(FogStore::Label(T.Kind),A+4,B+H-10,Span,14,Paper,Body);
     }
 }
 void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float Y,float Side,int Chosen,
@@ -587,7 +594,8 @@ void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float
         float U=X+I%Grid.Width*Side,V=Y+I/Grid.Width*Side;
         bool Locked=I>=Grid.Capacity;
         const bool Extra=BaseCells>=0&&I>=BaseCells&&!Locked;
-        Panel(U,V,Side-1,Side-1,Locked?Carbon:Extra?SelectedInk:Shade);
+        const auto Background=(I/Grid.Width)%2==0?FLinearColor(.011f,.024f,.031f):FLinearColor(.008f,.019f,.025f);
+        Panel(U,V,Side-1,Side-1,Locked?Carbon:Extra?SelectedInk:Background);
         if(Extra)Panel(U+4,V+Side-5,Side-9,2,Opacity(Warm,.55f));
         if(Locked)Ink(U+8,V+Side-8,U+Side-8,V+8,Rule);
     }

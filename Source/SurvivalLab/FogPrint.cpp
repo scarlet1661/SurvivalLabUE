@@ -10,6 +10,7 @@
 #include "Engine/Font.h"
 #include "Fonts/SlateFontInfo.h"
 #include "Misc/Paths.h"
+#include "Misc/App.h"
 #if WITH_EDITOR
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -30,6 +31,7 @@ void ARidgeHUD::SetupArtwork()
 {
     if(GetNetMode()==NM_DedicatedServer)return;
     Symbols=LoadObject<UTexture2D>(nullptr,TEXT("/Game/Ridge/Dispatch/T_Signals.T_Signals"));
+    TideChart=LoadObject<UTexture2D>(nullptr,TEXT("/Game/Ridge/Dispatch/T_TideChart.T_TideChart"));
     if(GetNetMode()==NM_Standalone)
     {
         RidgePlan=LoadObject<UTexture2D>(nullptr,TEXT("/Game/Ridge/Dispatch/T_RidgePlan.T_RidgePlan"));
@@ -58,7 +60,7 @@ void ARidgeHUD::SetupArtwork()
 static FSlateFontInfo DispatchFace(UFont* Font,float Scale,float Size,EFogFace Face)
 {
     static const FName Styles[]={TEXT("Text"),TEXT("Heavy"),TEXT("Numeric"),TEXT("Watch")};
-    const float Points=FMath::Max(6.f,Scale*Size*(Face==EFogFace::Number?.808f:Face==EFogFace::Watch?.826f:.692f));
+    const float Points=FMath::Max(6.f,Scale*Size*(Face==EFogFace::Number?.808f:Face==EFogFace::Watch?.826f:(Size<=18.f?.729f:.699f)));
     return FSlateFontInfo(Font?Font:GEngine->GetLargeFont(),Points,
         Font?Styles[static_cast<int>(Face)]:FName(TEXT("Regular")));
 }
@@ -115,6 +117,61 @@ void ARidgeHUD::Glyph(EFogGlyph Id,float X,float Y,float D,FLinearColor Tint)
         D*Scale,D*Scale,(Index%8)*.125f,(Index/8)*.125f,.125f,.125f,Tint);
 }
 
+// The cropped survey print is only ever a paper texture. Navigation and
+// location pins keep using the live, calibrated plans.
+void ARidgeHUD::ChartPrint(float X,float Y,float W,float H,float Alpha,float Row,float Column)
+{
+    if(!TideChart||W<1||H<1||Alpha<=0.f)return;
+    const float U=FMath::Min(1.f,W/(2.f*H)),V=FMath::Min(1.f,H*2.f/W);
+    DrawTexture(TideChart,Left+X*Scale,Top+Y*Scale,W*Scale,H*Scale,
+        (1.f-U)*Column,(1.f-V)*Row,U,V,FLinearColor(1.f,1.f,1.f,Alpha));
+}
+
+void ARidgeHUD::LedgerLeaf(float X,float Y,float W,float H,FLinearColor Base,FLinearColor Edge,float Alpha)
+{
+    using namespace FogStyle;
+    Wash(X,Y,W,H,Base,Carbon);
+    Wash(X,Y,W,H,Opacity(Edge,Alpha),Opacity(Edge,0.f));
+    Panel(X,Y,W,1,Opacity(Edge,.33f));
+    Panel(X,Y,3,H,Edge);
+}
+
+// Only colour, light and inset rules move. All hit boxes remain at their
+// final positions even on the frame in which a keyboard shortcut opens a tab.
+void ARidgeHUD::StepPaper(EFogPage Page)
+{
+    const int32 Next=int32(Page)+(IndexItem>=0?256:0);
+    if(SheetId!=Next)
+    {
+        HotEdges.Reset();
+        OpenPaper=0.f;
+        SheetId=Next;
+    }
+    OpenPaper=FMath::Min(1.f,OpenPaper+float(FApp::GetDeltaTime())*4.4f);
+    for(int32 I=HotEdges.Num()-1;I>=0;--I)
+    {
+        if(HotEdges[I].Seen)HotEdges[I].Seen=false;
+        else HotEdges.RemoveAtSwap(I,1,EAllowShrinking::No);
+    }
+}
+
+float ARidgeHUD::Highlight(float X,float Y,bool Inside)
+{
+    const FVector2D At(X,Y);
+    const float Dt=float(FApp::GetDeltaTime());
+    for(auto& Edge:HotEdges)
+    {
+        if(Edge.Position!=At)continue;
+        if(!Edge.Seen)Edge.Light=FMath::Clamp(Edge.Light+Dt*(Inside?8.5f:-6.f),0.f,1.f);
+        Edge.Seen=Edge.Light>0.f;
+        return FMath::SmoothStep(0.f,1.f,Edge.Light);
+    }
+    if(!Inside)return 0.f;
+    const float Initial=FMath::Clamp(Dt*8.5f,.19f,1.f);
+    HotEdges.Add({At,Initial,true});
+    return FMath::SmoothStep(0.f,1.f,Initial);
+}
+
 void ARidgeHUD::Meter(float X,float Y,float W,float H,float Amount,FLinearColor Tone,int32 Steps)
 {
     const float Gap=Steps>10?2.f:3.f;
@@ -131,10 +188,12 @@ void ARidgeHUD::Meter(float X,float Y,float W,float H,float Amount,FLinearColor 
 void ARidgeHUD::KeyTag(float X,float MidY,float W,const FString& Text,bool Bright)
 {
     using namespace FogStyle;
-    Panel(X,MidY-11,W,22,Bright?Brass:Opacity(Ash,.76f));
-    if(!Bright)Panel(X+1,MidY-10,W-2,20,Carbon);
+    // Inset edge at the top and a deeper lower lip keep key caps legible
+    // at 720p without relying on a bright box around every key.
+    Panel(X,MidY-11,W,23,Bright?Warm:Opacity(Ash,.49f));
+    Panel(X+1,MidY-10,W-2,19,Bright?Brass:Dark);
     const float Inset=Text.Len()>=4?1.f:2.f;
-    Type(Text,X+Inset,MidY,W-2*Inset,14,Bright?Dark:Ivory,Heavy,.5f);
+    Type(Text,X+Inset,MidY-.5f,W-2*Inset,14,Bright?Dark:Ivory,Heavy,.5f);
 }
 
 void ARidgeHUD::Plate(float X,float Y,float W,float H,FLinearColor Tint,float Cut)
@@ -257,13 +316,14 @@ void ARidgeHUD::SelectRow(float X,float Y,float W,float H,int32 Item,int32 Choic
 {
     using namespace FogStyle;
     const bool Hover=Over(X,Y,W,H),Current=Item==ChoiceIndex;
-    if(Current||Hover)
+    const float Light=Highlight(X,Y,Hover);
+    if(Current||Light>0.f)
     {
-        Wash(X,Y,W,H,Current?SelectedInk:TabFill,Hover?TabFill:Shade);
-        Panel(X,Y,3,H,Current?Brass:Ivory);
-        Panel(X+3,Y,W-3,1,Current?Opacity(Brass,.62f):Ash);
-        Panel(X+3,Y+H-1,W-3,1,Current?Opacity(Brass,.62f):Ash);
-        Panel(X+W-1,Y,1,H,Current?Opacity(Brass,.62f):Ash);
+        const auto Tone=Current?Brass:SeaGlass;
+        Wash(X,Y,W,H,Current?SelectedInk:Opacity(TabFill,.22f+.73f*Light),Opacity(Shade,.65f));
+        Panel(X,Y,3,H,Opacity(Tone,Current?1.f:Light));
+        Panel(X+3,Y,W-3,1,Opacity(Tone,Current?.48f:Light*.59f));
+        Panel(X,Y+H-1,W,1,Opacity(Tone,Current?.29f:Light*.44f));
     }
     else Panel(X,Y+H-1,W,1,Faint);
     Buttons.Add({{X,Y},{W,H},EKeys::F9,Item});
@@ -277,7 +337,13 @@ void ARidgeHUD::ActionButton(float X,float Y,float W,float H,const FString& Text
     const auto Hot=Key==EKeys::Enter?TEXT("Enter"):Key==EKeys::F6?TEXT("F6"):Key==EKeys::F?TEXT("F"):TEXT("");
     const bool Show=Hot[0]&&LabelText.RemoveFromStart(Hot);
     LabelText.TrimStartAndEndInline();
-    Plate(X,Y,W,H,Hover?FLinearColor(1.f,.776f,.292f):Brass,11);
+    const float Light=Highlight(X,Y,Hover);
+    const FLinearColor Sun=FMath::Lerp(Brass,FLinearColor(1.f,.755f,.302f),Light);
+    Plate(X,Y,W,H,Sun,12);
+    Wash(X,Y,W,H-12,Opacity(Warm,.51f),Opacity(Warm,0),true);
+    Panel(X,Y,W,1,Opacity(Ivory,.79f));
+    const float Enter=FMath::SmoothStep(0.f,1.f,OpenPaper);
+    Panel(X,Y+H-3,(W-12)*Enter,3,Opacity(Dark,.33f));
     const bool Compact=W<=190.f&&H<=44.f;
     float A=X+(Compact?12:18);
     const float C=Y+H*.5f;
@@ -291,19 +357,31 @@ void ARidgeHUD::ActionButton(float X,float Y,float W,float H,const FString& Text
     const float Arrow=Compact?20:26;
     const float Edge=Compact?34:45;
     Type(LabelText,A,C,X+W-A-Edge-6,H>=59?25:Compact?18:20,Dark,Heavy);
-    Glyph(Icon::Choice,X+W-Edge+(Hover?5:0),C-Arrow*.5f,Arrow,Dark);
+    if(!Compact)
+    {
+        const float Divide=X+W-Edge-2;
+        Panel(Divide,C-Arrow*.54f,1,Arrow*1.08f,Opacity(Dark,.18f+.16f*Light));
+    }
+    Glyph(Icon::Choice,X+W-Edge+(Compact?0:6)+3*Light,C-Arrow*.5f,Arrow,Dark);
     Buttons.Add({{X,Y},{W,H},Key});
 }
 
 void ARidgeHUD::PaperWindow(float X,float Y,float W,float H,const FString& Name,const FString& Code)
 {
     using namespace FogStyle;
-    Panel(0,0,Width,Height,Veil);
-    Plate(X,Y,W,H,Carbon,18);
-    Wash(X,Y,W,77,SteelPlate,Shade);
-    Panel(X,Y,5,77,Brass);
-    Mark(X+24,Y+17,44,Brass);
-    Type(Name,X+84,Y+39,276,32,Ivory,Heavy);
-    Type(Code,X+383,Y+41,FMath::Max(W-580.f,245.f),16,Ash);
+    const float Reveal=FMath::SmoothStep(0.f,1.f,OpenPaper);
+    Panel(0,0,Width,Height,Opacity(Veil,.65f+.14f*Reveal));
+    Plate(X,Y+8,W,H,Opacity(Dark,.48f),17);
+    Plate(X,Y,W,H,Carbon,17);
+    Wash(X,Y+78,W,FMath::Min(H-95.f,152.f),Opacity(SeaInk,.46f),Ghost,true);
+    // Folded survey paper, guarded by a dark band under the text.
+    Wash(X,Y,W,77,SeaInk,Shade);
+    ChartPrint(X,Y,W,77,.55f,.5f);
+    Wash(X,Y,W,77,Opacity(SeaInk,.21f),Opacity(Carbon,.63f));
+    Panel(X,Y,4,77,Brass);
+    Mark(X+24,Y+16,45,Brass);
+    Type(Name,X+85,Y+39,253,32,Ivory,Heavy);
+    Type(Code,X+358,Y+40,FMath::Max(W-548.f,155.f),16,Paper);
     Panel(X,Y+77,W,1,Rule);
+    Panel(X,Y+76,64.f+146.f*Reveal,2,Brass);
 }

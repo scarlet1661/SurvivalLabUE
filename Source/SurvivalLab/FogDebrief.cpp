@@ -152,7 +152,8 @@ void ARidgeHUD::ReturnBook(ARidgeController* PC,AFogRun* Run)
             const auto& Item=W.Worn.Details[I];
             Model(FogStore::OutfitModel(Kind,Q,Item.Mod,Item.Sight),At+1,Y+601+(60-Cell)*.5f,Cell-6);
             Panel(At,Y+656,Cell-4,2,Tone);
-            Type(!Paid?FogStore::Name(Kind):Q<0?TEXT("归还"):Kept?TEXT("保留"):TEXT("损失"),
+            const TCHAR* Caption=Kind==FogStore::Vest?TEXT("背心"):Kind==FogStore::Rig?TEXT("胸挂"):FogStore::Name(Kind);
+            Type(!Paid?Caption:Q<0?TEXT("归还"):Kept?TEXT("保留"):TEXT("损失"),
                 At,Y+669,Cell-4,14,Tone,Body,.5f);
         }
     }

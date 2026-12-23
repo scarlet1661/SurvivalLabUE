@@ -330,6 +330,10 @@ for name in ("T_Signals","T_RidgePlan","T_BasinPlan"):
     assert tex.get_editor_property("lod_group")==u.TextureGroup.TEXTUREGROUP_UI
     w,h=tex.blueprint_get_size_x(),tex.blueprint_get_size_y()
     assert min(w,h)>=800 and ((w,h)==((2739,1251) if name=="T_RidgePlan" else (1713,1251)) if name!="T_Signals" else w==h),(w,h)
+chart=assets["Dispatch/T_TideChart"]
+assert isinstance(chart,u.Texture2D) and chart.get_editor_property('srgb') and chart.get_editor_property('never_stream')
+assert chart.get_editor_property('lod_group')==u.TextureGroup.TEXTUREGROUP_UI
+assert (chart.blueprint_get_size_x(),chart.blueprint_get_size_y())==(1774,887)
 assert isinstance(assets["Dispatch/M_Exhibit"],u.Material)
 for prop in ('HandSupply','RoundFrost','RoundClay','SectionClip','SectionLong','DockKnife'):
     assert isinstance(assets["Field/SM_"+prop],u.StaticMesh),prop

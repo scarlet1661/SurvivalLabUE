@@ -59,7 +59,7 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
     const int Row=Stock&&L.Shelves.IsValidIndex(PC->Choice)?Grid.Tiles.IndexOfByKey(L.Shelves[PC->Choice]):INDEX_NONE;
     const bool Waiting=L.Waiting()>0;
     const bool Overflow=Stock&&Waiting&&PC->Choice==L.Shelves.Num();
-    Panel(X-11,Y+90,1,651,Rule);
+    Wash(X,Y+86,Span,36,Opacity(Stock?SelectedInk:ChannelBlue,.5f),Ghost);
     Glyph(Icon::Crate,X,Y+93,22,Stock?Brass:Ash);
     Type(TEXT("储物柜"),X+32,Y+104,112,21,Ivory,Heavy);
     if(Waiting)
@@ -69,7 +69,7 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
     }
     else Type(FString::Printf(TEXT("等级 %d"),L.Tier+1),X+147,Y+105,91,15,Ash);
     Type(FString::Printf(TEXT("%d / %d 格"),Used,Grid.Capacity),X+249,Y+105,Span-249,18,Used==Grid.Capacity?Warm:Ivory,Heavy,1);
-    Meter(X,Y+126,Span,2,float(Used)/Grid.Capacity,Used==Grid.Capacity?Brass:Moss);
+    Meter(X,Y+126,Span,4,float(Used)/Grid.Capacity,Used==Grid.Capacity?Brass:SeaGlass);
     DrawShelf(PC,Grid,X,Y+136,Row,true);
 
     const auto* Tile=Grid.Tiles.IsValidIndex(Row)?&Grid.Tiles[Row]:nullptr;
