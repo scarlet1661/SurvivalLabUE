@@ -1,4 +1,5 @@
 #include "FogShare.h"
+#include "FogBrief.h"
 #include "FogCareer.h"
 #include "FogRun.h"
 #include "FogBuddy.h"
@@ -120,6 +121,12 @@ void FFogStock::Trade(AFogRun& Run,FFogRunner& W,EFogTrade Op,int32 Target,int32
     auto& Ch=*W.Body.Get();
     auto& View=Ch.Buddy->Cargo;
     if(Visit!=View.Visit)return;
+    if(Op==EFogTrade::Copy){FFogBrief::Start(Run,W);return;}
+    if(Op==EFogTrade::CancelCopy)
+    {
+        if(W.Activity==EFogActivity::Transcribe){W.ClearAction();View.Copy=0;++View.Visit;Ch.ForceNetUpdate();}
+        return;
+    }
     if(Op==EFogTrade::Close)
     {
         if(View.Site>=0){View.Close();++View.Visit;Ch.ForceNetUpdate();}
@@ -203,6 +210,7 @@ void FFogStock::Tick(AFogRun& Run,float Dt)
     for(auto& W:Run.R().Runners)if(W.IsActive()&&W.Body.IsValid())
     {
         auto& View=W.Body->Buddy->Cargo;
+        if(W.Activity==EFogActivity::Transcribe)FFogBrief::Tick(Run,W,Dt);
         const auto Site=View.Site;
         if(!Cases.IsValidIndex(Site))continue;
         if(!CanInspect(Run,W,Site))
@@ -257,6 +265,7 @@ int32 FFogStock::Finish(AFogRun& Run,FFogRunner& W,EFogOutcome Outcome)
         if(Safe)
         {
             Receipt.Gate=Aid.LeavingAt;
+            if(Aid.Cargo.Copy==100)Receipt.Witness=W.Id;
             Aid.ReceiveSlip(Receipt);
         }
         else Aid.Cargo.Bag.Reset();

@@ -107,6 +107,12 @@ bool FFogPouchView::Input(ARidgeController& PC,FKey K)
         if(K!=EKeys::F)return false;
         const auto* M=UFogBuddy::Field(&PC);
         if(!M||FFogStock::Gate(*M,*Ch)>=0)return false;
+        if(Room->Brief.CanFile()&&!Room->Brief.Log.Pending()&&Room->Brief.Log.Target()==Room->Field&&
+           View.Copy<100&&M->NearWatch(*Ch))
+        {
+            if(!View.Copy)Aid.Trade(EFogTrade::Copy,0,View.Visit);
+            return true;
+        }
         const int Site=FFogStock::Nearby(*M,*Ch);
         if(Site<0)return false;
         Aid.Trade(EFogTrade::Inspect,Site,View.Visit);
@@ -219,8 +225,10 @@ bool FFogPouchView::Screen(ARidgeHUD& H,ARidgeController& PC)const
     H.Box(X+26,Footer+20,137,48,TEXT("Esc  返回"),EKeys::Escape);
     if(bReceipt)
     {
-        H.Type(bSaved?TEXT("含撤离奖励 500 CR    /    仅计入本场"):TEXT("保存失败    /    仅本场可见"),
-            X+179,Footer+44,W-205,15,bSaved?Moss:Alert,Heavy,1);
+        const auto& Notes=UFogParty::Get(PC.GetWorld())->Brief;
+        const bool Pending=Notes.Log.Pending()||Notes.Retry.IsValid();
+        H.Type(!bSaved?TEXT("仅本场可见"):TEXT("含撤离奖励 500 CR"),X+172,Footer+44,162,15,bSaved?Moss:Alert,Heavy,.5f);
+        H.Box(X+W-201,Footer+20,175,48,Pending?TEXT("U  待交证据"):TEXT("U  个人任务"),EKeys::U,Pending);
     }
     else if(!Split)H.Type(TEXT("撤离后结算    /    回到原箱可放回"),X+180,Footer+44,W-206,16,Paper,Heavy,1);
     else

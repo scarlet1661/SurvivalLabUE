@@ -21,7 +21,7 @@ void UFogParty::Clear()
     Field=Adapter=0;
     Role=Offline;Expires=0;
     Card={};Addresses.Reset();Hint.Reset();
-    Loot={};
+    Loot={};Brief={};
 }
 
 FString UFogParty::Encode()const
@@ -207,5 +207,5 @@ void UFogParty::Update(ARidgeController& PC)
         PC.SetMenu(false);PC.SetCapture(true);
         PC.Notice(bOpposed?TEXT("分散入场    独立行动"):TEXT("同队行动    H 呼叫支援"));
     }
-    if(bLive)Loot.Sync(PC);
+    if(bLive){Loot.Sync(PC);Brief.Update(PC);}
 }

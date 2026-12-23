@@ -76,6 +76,9 @@ public:
     void StockRepairRoom();
     void TickWatch();
     bool CanReachWatch()const;
+    bool NearWatch(const ARidgeCharacter& Body)const;
+    float WatchDuration()const{return R().MapId?1.32f:1.16f;}
+    void GuideHand(ARidgeCharacter& Body,float Phase);
     FString WatchPrompt()const;
     bool Transcribe();
     void WriteNote(bool Grounded);

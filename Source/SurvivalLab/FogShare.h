@@ -10,7 +10,7 @@ class ARidgeController;
 class ARidgeHUD;
 
 UENUM()
-enum class EFogTrade : uint8 { Inspect, Close, Take, Return };
+enum class EFogTrade : uint8 { Inspect, Close, Take, Return, Copy, CancelCopy };
 
 USTRUCT()
 struct FFogFind
@@ -33,6 +33,7 @@ struct FFogManifest
     UPROPERTY() int32 Visit=0;
     UPROPERTY() int32 Count=0;
     UPROPERTY() uint8 Progress=0;
+    UPROPERTY() uint8 Copy=0; // Only the interacting pawn receives this progress.
     UPROPERTY() TArray<FFogFind> Shelf;
     UPROPERTY() TArray<FFogFind> Bag;
     int32 Sum()const;
@@ -47,10 +48,11 @@ struct FFogSlip
     UPROPERTY(SaveGame) int32 Map=INDEX_NONE;
     UPROPERTY(SaveGame) int32 Gate=INDEX_NONE;
     UPROPERTY(SaveGame) int32 Award=0;
+    UPROPERTY(SaveGame) int32 Witness=-1;
     UPROPERTY(SaveGame) TArray<FFogFind> Kept;
     bool Valid()const;
     bool operator==(const FFogSlip& B)const
-    {return Trip==B.Trip&&Map==B.Map&&Gate==B.Gate&&Award==B.Award&&Kept==B.Kept;}
+    {return Trip==B.Trip&&Map==B.Map&&Gate==B.Gate&&Award==B.Award&&Witness==B.Witness&&Kept==B.Kept;}
 };
 
 UCLASS()

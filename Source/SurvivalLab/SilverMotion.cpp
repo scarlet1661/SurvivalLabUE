@@ -378,13 +378,14 @@ namespace
             // The operator shifts weight over the feet, then bends from the
             // hips for the outer part of the desk. Never stretch the arm bones.
             const float OverDesk=P.bWatchReach?P.DeskReach*FMath::SmoothStep(41.f,69.f,float(P.DeskPalm.Size2D())):0.f;
-            Hip+=P.DeskPalm.GetSafeNormal2D()*(8.f*OverDesk);
+            const float FarReach=OverDesk*FMath::SmoothStep(62.f,81.f,float(P.DeskPalm.Size2D()));
+            Hip+=P.DeskPalm.GetSafeNormal2D()*(8.f*OverDesk+4.f*FarReach);
             const float DipToShelf=P.bShelfReach?Crouch*P.DeskReach*(1.f-FMath::SmoothStep(69.f,83.f,float(P.DeskPalm.Z))):0.f;
             const float Deep=DipToShelf*(1.f-FMath::SmoothStep(12.f,51.f,float(P.DeskPalm.Z)));
             Hip+=FVector(3.5f*DipToShelf,0.,-4.f*DipToShelf-8.5f*Deep);
             const float CrouchBend=FMath::Lerp(Crouch*(1.f-.65f*P.Crowded),1.52f,DipToShelf)+.6f*Deep;
             const float FaceWall=P.CoverYaw*P.Crowded*(1.f-Low);
-            const FQuat Pelvic=Turn(8*P.Seat-13*OverDesk-13*CrouchBend-75*Low-33*ShoulderLead-4*P.Slide-.43f*BendUp-Tilt*.18f-Moving*2.1f*(1.f-P.Carry)*Driving,Twist+Up*Wall.Twist+Shift*1.42f,Roll-Shift*.72f+Settle*5+P.Turn*2);
+            const FQuat Pelvic=Turn(8*P.Seat-13*OverDesk-6*FarReach-13*CrouchBend-75*Low-33*ShoulderLead-4*P.Slide-.43f*BendUp-Tilt*.18f-Moving*2.1f*(1.f-P.Carry)*Driving,Twist+Up*Wall.Twist+Shift*1.42f,Roll-Shift*.72f+Settle*5+P.Turn*2);
             // Lower the hips if a rigid two-segment leg would otherwise shorten its step.
             // Use this rig's actual bind lengths so the boot remains on the ground.
             if(Low<.1f&&P.Airborne<.12f&&P.Slide<.1f&&Up<.12f)
@@ -1603,7 +1604,7 @@ void ARidgeCharacter::UpdatePose(float Dt)
         const bool Loose=P.ReloadPhase<0.f;
         P.PressHold=Change(P.PressHold,0.f,Dt,Loose?.12f:.26f);
         P.PressHand=Change(P.PressHand,0.f,Dt,Loose?.105f:.23f);
-        const bool Stow=UsingSidearm()||bHauling||P.CastTop>0.f||bKnifeOut||P.Blade>0.f||P.Aid.bActive||P.Aid.Blend>0.f;
+        const bool Stow=UsingSidearm()||bHauling||P.bWatchReach||P.CastTop>0.f||bKnifeOut||P.Blade>0.f||P.Aid.bActive||P.Aid.Blend>0.f;
         P.Sling=Change(P.Sling,Stow&&P.Carry>.5f?1.f:0.f,Dt,.32f);
         P.Blade=Change(P.Blade,bKnifeOut&&!UsingSidearm()&&!P.Aid.bActive&&P.Aid.Blend<=0.f&&(!B||!B->bScanner||P.Sling>.9f)?1.f:0.f,Dt,.24f);
         if(KnifeProp)KnifeProp->SetVisibility(P.Blade>.29f);

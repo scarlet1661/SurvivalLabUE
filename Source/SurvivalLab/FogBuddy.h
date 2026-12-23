@@ -34,6 +34,7 @@ struct FFogPresence
     UPROPERTY() bool bReady=false;
     UPROPERTY() bool bArmed=false;
     UPROPERTY() bool bAiming=false;
+    UPROPERTY() bool bWorkingAtDesk=false;
     UPROPERTY() uint8 BoltAt=0;
     UPROPERTY() FVector_NetQuantize10 Stow=FVector::ZeroVector;
     UPROPERTY() FVector_NetQuantize10 Take=FVector::ZeroVector;
@@ -88,6 +89,7 @@ public:
     void Swap(AFogRun& Run,FFogRunner& W);
     bool bTrigger=false,bAim=false;
     float LastFireCommand=-1.f;
+    float DeskGesture=0.f;
     UFUNCTION(Server,Reliable) void Order(EFogAidOrder Action,int32 Target);
     static AFogRun* Field(const UObject* World);
     static int32 Nearest(ARidgeCharacter& Body);

@@ -24,7 +24,7 @@ param(
     [switch]$KitBasin,
     [switch]$NightWatch,
     [ValidateSet('Tech','Boat','Records','Timed','Legacy','Revisit','OldPath')][string]$Origin,
-    [ValidateSet('Keep','Hide','Poor','ShoreTech','ShoreLeave','ShoreOffice','LandWalk','LandPair','Camp','MoveAir','MoveSelf','MoveAwait','MoveHome','Visit','Party','PartyFull','Loot')][string]$Duty,
+    [ValidateSet('Keep','Hide','Poor','ShoreTech','ShoreLeave','ShoreOffice','LandWalk','LandPair','Camp','MoveAir','MoveSelf','MoveAwait','MoveHome','Visit','Party','PartyFull','Loot','Brief')][string]$Duty,
     [ValidateSet('TigerA','TigerB','TigerRouteB','HallA','HallB','LabA','LabB','LabMoveA','LabMoveB','CampusA','CampusB','HallPassB','HallFailB','HallPowerB','HallLossB')][string]$Street,
     [switch]$Bulletin,
     [switch]$Rescue,
@@ -560,8 +560,8 @@ try {
         if($CrossStride){$paramsList+='-RidgeCrossStride'}
         if($BootView){$paramsList+='-RidgeBootView'}
         if($Case -ne 'Profile' -and !$CrowdProfile){$paramsList+=@('-UseFixedTimeStep',"-FPS=$FixedRate")}
-        if($Duty -in 'Visit','Party','PartyFull','Loot'){
-            if($Duty -eq 'Loot'){$paramsList+='-RidgeParty'}
+        if($Duty -in 'Visit','Party','PartyFull','Loot','Brief'){
+            if($Duty -in 'Loot','Brief'){$paramsList+='-RidgeParty'}
             if($testSlot -notmatch '^Cabin_[a-zA-Z0-9_]+$' -or $testSlot.Length -gt 41 -or $Port -lt 1024 -or $Port -gt 65534){throw 'Use isolated short visit profiles and a local game port.'}
             $tag=if($Duty -ne 'Visit'){if($Case -eq 'CabinRead'){'Duel'}else{'Team'}}elseif($Case -eq 'CabinRead'){'Return'}else{'Visit'}
             $ok=if($Duty -ne 'Visit'){'PARTY_OK .*separate=1'}else{'VISIT_OK .*plot=13 shared=1 private=1'}
@@ -584,6 +584,7 @@ try {
             foreach($job in $jobs){
                 Wait-RidgeProcess $job
                 if(!(Select-String -LiteralPath $job.File -Pattern $ok -Quiet)){throw "Missing paired visit proof $($job.Name)"}
+                if($Duty -eq 'Brief' -and !(Select-String -LiteralPath $job.File -Pattern 'LAN_NOTES .*separate=1' -Quiet)){throw "Missing private notes proof $($job.Name)"}
                 if($Duty -eq 'Loot' -and !(Select-String -LiteralPath $job.File -Pattern 'LAN_SHARE .*single=1 saved=1' -Quiet)){throw "Missing loot receipt $($job.Name)"}
             }
             return

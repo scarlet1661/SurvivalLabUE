@@ -12,12 +12,24 @@ bool UFogParty::Input(ARidgeController& PC,FKey K)
         if(PC.Page!=EFogPage::Depot||PC.GetNetMode()!=NM_Standalone||K!=EKeys::I||
             !PC.Voyage()||PC.Voyage()->Suspended())return false;
         PC.bFitDrag=false;
-        Clear();Loot.Read(PC);
+        Clear();Loot.Read(PC);Brief.Load(PC);
         Field=PC.Voyage()->MapId==1?1:0;bChoose=true;
         return true;
     }
     if(PC.bChangingWorld||bClosing)return true;
-    if((bChoose||bLive)&&!PC.bLeaveCrew&&Loot.Input(PC,K))return true;
+    if((bChoose||bLive)&&!PC.bLeaveCrew)
+    {
+        if(bLive&&PC.Runner())
+        {
+            auto& Aid=*PC.Runner()->Buddy;
+            if(Aid.Cargo.Copy>0&&Aid.Cargo.Copy<100)
+            {
+                if(K==EKeys::X){Aid.Trade(EFogTrade::CancelCopy,0,Aid.Cargo.Visit);return true;}
+                if(K==EKeys::U||K==EKeys::Tab||K==EKeys::F)return true;
+            }
+        }
+        if(Brief.Input(PC,K)||Loot.Input(PC,K))return true;
+    }
     if(!bChoose&&bLive&&!PC.bLeaveCrew&&K!=EKeys::Escape)return false;
     if(K==EKeys::LeftMouseButton)
     {
@@ -71,6 +83,7 @@ bool UFogParty::Input(ARidgeController& PC,FKey K)
 bool UFogParty::Screen(ARidgeHUD& H,ARidgeController& PC)const
 {
     if(!bChoose&&!Active())return false;
+    if(!PC.bLeaveCrew&&!bClosing&&Brief.bOpen){Brief.View(H,PC);return true;}
     if(!PC.bLeaveCrew&&!bClosing&&Loot.Screen(H,PC))return true;
     if(bLive&&!PC.bLeaveCrew&&!bClosing)return false;
     using namespace FogStyle;
@@ -137,7 +150,8 @@ bool UFogParty::Screen(ARidgeHUD& H,ARidgeController& PC)const
             H.Type(TEXT("行动期间按 Esc 可离开。房主关闭房间时，所有人将断开连接。"),X+34,Y+276,768,18,Paper);
         }
     }
-    H.Type(PC.bChangingWorld?TEXT("正在连接"):Hint,X+34,Y+346,768,17,Warm,Heavy);
+    H.Type(PC.bChangingWorld?TEXT("正在连接"):Hint,X+34,Y+346,bChoose?553:768,17,Warm,Heavy);
+    if(bChoose)H.Box(X+608,Y+326,194,39,Brief.Log.Pending()?TEXT("U  待交证据"):Brief.Log.Step==4?TEXT("U  未接来电"):TEXT("U  个人任务"),EKeys::U,Brief.Log.Pending()||Brief.Log.Step==4);
     H.Panel(X+34,Y+374,768,1,Rule);
     H.Box(X+34,Y+393,170,48,bChoose?TEXT("Esc  返回"):TEXT("Esc  离开"),EKeys::Escape);
     if(bChoose)

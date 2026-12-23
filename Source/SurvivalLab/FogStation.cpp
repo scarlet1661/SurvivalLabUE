@@ -67,8 +67,12 @@ bool AFogRun::CanReachWatch()const
 {
     const auto& S=R();
     if(!bReady||S.bEnded||S.Runners.IsEmpty()||!Player().Body.IsValid()||!Player().IsActive())return false;
-    const auto& D=FogWatch::Desk(S.MapId);
-    auto* Ch=Player().Body.Get();
+    return NearWatch(*Player().Body);
+}
+bool AFogRun::NearWatch(const ARidgeCharacter& Body)const
+{
+    const auto& D=FogWatch::Desk(R().MapId);
+    const auto* Ch=&Body;
     const FVector Feet=Ch->FootPoint(),Offset=Feet-D.Mount;
     if(Offset.Dot(D.Front())<43||FMath::Abs(Offset.Z)>55.||FVector::DistSquared2D(Feet,D.Point())>135.*135.)return false;
     FCollisionQueryParams Test(SCENE_QUERY_STAT(WatchSight),false,Ch);
@@ -142,7 +146,7 @@ bool AFogRun::Transcribe()
     HearStation();
     S.Watch.StartedAt=Body->FootPoint();
     Me.Activity=EFogActivity::Transcribe;Me.ActivityNode=D.Node;
-    Me.ActivityLeft=Me.ActivityTime=S.MapId?1.32f:1.16f;
+    Me.ActivityLeft=Me.ActivityTime=WatchDuration();
     Body->MulticastCollect();
     return true;
 }
@@ -176,6 +180,24 @@ void AFogRun::MoveWatch(float Amount)
         WatchMark->SetWorldRotation(FRotator(-180.*Flip+4.*FMath::Sin(Flip*2*PI),D.Yaw,0));
     }
 }
+void AFogRun::GuideHand(ARidgeCharacter& User,float T)
+{
+    const auto& S=R();
+    const auto& D=FogWatch::Desk(S.MapId);
+    const float Motion=FMath::SmoothStep(.21f,.83f,T);
+    if(User.IsLocallyControlled())MoveWatch(Motion);
+    const float Stroke=S.MapId?FMath::Sin((T-.21f)*PI*10.f)*FMath::Sin(PI*Motion):0.f;
+    auto& Pose=User.Pose;
+    Pose.bWatchReach=true;
+    Pose.DeskReach=FMath::SmoothStep(.01f,.28f,T)*(1-FMath::SmoothStep(.81f,.99f,T));
+    Pose.DeskTurn=S.MapId?Stroke*7:48.f*Motion;
+    // Two players can work side by side. Rub the near half of the sheet
+    // from each stance instead of stretching across the other player's part.
+    const double Edge=FMath::Clamp((User.FootPoint().X-D.Dial().X)*.28,-6.,6.);
+    const auto Target=D.Dial()+D.Front()*(S.MapId?7.85:17.35)+
+        (S.MapId?FVector(3.*Motion+Edge+Stroke*3.5,0,-1.-8.*Motion):FVector(0,0,-1.));
+    Pose.DeskPalm=User.GetActorQuat().UnrotateVector(Target-User.FootPoint());
+}
 void AFogRun::WriteNote(bool Grounded)
 {
     auto& S=R();auto& Me=Player();auto* Body=Me.Body.Get();
@@ -198,15 +220,8 @@ void AFogRun::WriteNote(bool Grounded)
             WatchWork=UGameplayStatics::SpawnSound2D(this,Sound,Speaking?.14f:.34f,1.24f);
         }
     }
-    MoveWatch(Motion);
-    const float Stroke=S.MapId?FMath::Sin((T-.21f)*PI*10.f)*FMath::Sin(PI*Motion):0.f;
+    GuideHand(*Body,T);
     auto& Pose=Body->Pose;
-    Pose.bWatchReach=true;
-    Pose.DeskReach=FMath::SmoothStep(.01f,.28f,T)*(1-FMath::SmoothStep(.81f,.99f,T));
-    Pose.DeskTurn=S.MapId?Stroke*7:48.f*Motion;
-    const auto Target=D.Dial()+D.Front()*(S.MapId?7.85:17.35)+
-        (S.MapId?FVector(3.*Motion-6.+Stroke*4.5,0,-1.-8.*Motion):FVector(0,0,-1.));
-    Pose.DeskPalm=Body->GetActorQuat().UnrotateVector(Target-Body->FootPoint());
     if(Me.ActivityLeft>0)return;
     Me.ClearAction();S.Watch.bCopied=true;S.Watch.CopiedAt=S.Elapsed;
     Pose.DeskReach=0;Pose.bWatchReach=false;

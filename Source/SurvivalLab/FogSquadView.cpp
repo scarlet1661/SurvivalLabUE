@@ -114,6 +114,7 @@ void ARidgeHUD::SquadView(ARidgeController* PC,ARidgeCharacter* Ch)
         Glyph(Icon::Gate,46,42,20,Warm);
         Type(FString::Printf(TEXT("%s侧撤离   %d m"),West?TEXT("西"):TEXT("东"),Metres),76,52,158,16,Ivory,Heavy);
         Type(Fog::Time(S.Limit-S.Elapsed),235,52,84,20,Warm,Dial,1);
+        if(Here.bArmed&&Party&&!Here.bDown)Party->Brief.Field(*this,*PC,*Match);
         const float Y=Height-112;
         Panel(32,Y,330,82,Veil);
         Glyph(Icon::Pulse,46,Y+16,24,Info.bBleed?Alert:Moss);
@@ -122,7 +123,8 @@ void ARidgeHUD::SquadView(ARidgeController* PC,ARidgeCharacter* Ch)
         Type(Solo?(Info.bBleed?TEXT("出血    B  自救"):TEXT("B  自救")):
             Here.bAsking?(Info.bBleed?TEXT("出血    已呼叫支援    H  取消"):TEXT("已呼叫支援    H  取消")):Info.bBleed?TEXT("出血    B  自救    H  呼叫支援"):TEXT("H  呼叫支援    B  自救"),48,Y+60,290,15,Info.bBleed?Alert:Steel,Heavy);
         const int Crate=Here.bArmed&&!Ch->Buddy->Busy()&&!AtExit?FFogStock::Nearby(*Match,*Ch):INDEX_NONE;
-        const FString Tip=Here.bLeaving?FString::Printf(TEXT("正在撤离    %.1f s    X  中止"),UFogBuddy::EvacSeconds*(1.-Info.Phase*.01)):
+        const bool Copying=Ch->Buddy->Cargo.Copy>0&&Ch->Buddy->Cargo.Copy<100;
+        const FString Tip=Copying?TEXT(""):Here.bLeaving?FString::Printf(TEXT("正在撤离    %.1f s    X  中止"),UFogBuddy::EvacSeconds*(1.-Info.Phase*.01)):
             Here.CarriedBy>=0?TEXT("队友正在转运你    X  停止"):
             Here.Pulling>=0?(AtExit?TEXT("F  一起撤离    V  放下"):TEXT("转运队友    V  放下")):
             Here.Helping>=0?(Here.Helping==Here.Id?TEXT("正在自救    X  停止"):TEXT("正在协助队友    X  停止")):
@@ -145,6 +147,6 @@ void ARidgeHUD::SquadView(ARidgeController* PC,ARidgeCharacter* Ch)
         Panel(Mid-232,Y-36,464,104,Carbon);
         Type(PC->bLeaveCrew?TEXT("返回船舱"):Here.Outcome==uint8(EFogOutcome::Evacuated)?
             FString::Printf(TEXT("撤离成功    +%d CR"),Info.Bonus):TEXT("行动结束"),Mid-210,Y,420,22,Warm,Heavy,.5f);
-        Type(PC->bLeaveCrew?TEXT("Enter  确认离开    Esc  取消"):Here.bArmed&&Here.Outcome==uint8(EFogOutcome::Evacuated)?TEXT("L  清单    Esc  离开行动"):TEXT("Esc  离开行动"),Mid-210,Y+40,420,16,Paper,Body,.5f);
+        Type(PC->bLeaveCrew?TEXT("Enter  确认离开    Esc  取消"):Here.bArmed&&Here.Outcome==uint8(EFogOutcome::Evacuated)?TEXT("U  个人任务    L  清单    Esc  离开行动"):TEXT("Esc  离开行动"),Mid-210,Y+40,420,16,Paper,Body,.5f);
     }
 }

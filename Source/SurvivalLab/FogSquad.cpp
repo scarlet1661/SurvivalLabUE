@@ -207,7 +207,7 @@ void UFogBuddy::Show(ARidgeCharacter& Body)
         P.DeskTurn=-18.f+4.f*P.Stride*FMath::Sin(P.Phase*2*PI);
         P.DeskPalm=FVector(42.,17.,63.-28.*P.Crouch+3.*P.Stride);
     }
-    else Body.Pose.DeskReach=0;
+    else if(!Body.Pose.bWatchReach)Body.Pose.DeskReach=0;
     if(Busy())Body.bClose=false;
     if(Mark.Outcome&&Mark.Outcome!=uint8(EFogOutcome::Lost))Body.SetActorHiddenInGame(true);
 }
@@ -219,8 +219,23 @@ void AFogRun::DrawCrew(float Dt)
     if(!Ch||!Ch->Pack()||Ch->Buddy->Mark.Id<0)return;
     for(TActorIterator<ARidgeCharacter> It(GetWorld());It;++It)
     {
-        It->Buddy->Show(**It);
-        It->Buddy->Towing(**It,Dt);
+        auto& Aid=*It->Buddy;
+        Aid.Show(**It);
+        if(*It!=Ch)
+        {
+            // Others see a hand at the window, never the owner's copy counter or journal.
+            if(Aid.Mark.bWorkingAtDesk&&!Aid.Busy())
+            {
+                Aid.DeskGesture=FMath::Min(.78f,Aid.DeskGesture+Dt/WatchDuration());
+                GuideHand(**It,Aid.DeskGesture);
+            }
+            else if(It->Pose.bWatchReach)
+            {
+                Aid.DeskGesture=0.f;It->Pose.bWatchReach=false;
+                if(!It->bHauling)It->Pose.DeskReach=0.f;
+            }
+        }
+        Aid.Towing(**It,Dt);
     }
     if(GetNetMode()!=NM_Client){if(Local)AnimateScene(Dt);return;}
     auto& S=R();

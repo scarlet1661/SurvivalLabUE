@@ -343,4 +343,5 @@ void UFogBuddy::Report(const AFogRun& Run,const FFogRunner& W)
     Info.Phase=FMath::Clamp(FMath::RoundToInt(100*Progress),0,100);
     Mark.Remedy=Mark.Helping>=0?Treatment:INDEX_NONE;
     Mark.Gesture=Mark.Helping>=0?uint8(Info.Phase):0;
+    Mark.bWorkingAtDesk=!Mark.Outcome&&!Mark.bDown&&W.Activity==EFogActivity::Transcribe;
 }

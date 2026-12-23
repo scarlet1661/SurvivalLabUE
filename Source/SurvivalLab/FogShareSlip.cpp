@@ -14,7 +14,7 @@ namespace
 
 bool FFogSlip::Valid()const
 {
-    if(!Trip.IsValid()||(Map!=0&&Map!=1)||(Gate!=Fog::East&&Gate!=Fog::West)||
+    if(Witness<-1||!Trip.IsValid()||(Map!=0&&Map!=1)||(Gate!=Fog::East&&Gate!=Fog::West)||
         Kept.Num()>FogStore::PackSize(1))return false;
     int32 Check=500;
     TSet<int32> Seen;
@@ -43,6 +43,7 @@ void UFogBuddy::ReceiveSlip_Implementation(const FFogSlip& Receipt)
     auto* PC=Body?Cast<ARidgeController>(Body->GetController()):nullptr;
     auto* Room=UFogParty::Get(GetWorld());
     if(!PC||!PC->IsLocalController()||!Room||!Room->Active()||!PC->Voyage())return;
+    Room->Brief.Collect(*PC,Receipt);
     Room->Loot.Settle(*PC,Receipt);
 }
 

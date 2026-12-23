@@ -22,6 +22,7 @@ void UFogParty::Test(ARidgeController& PC)
     const bool Host=FParse::Param(FCommandLine::Get(),TEXT("ReachWest"));
     const int Players=FParse::Param(FCommandLine::Get(),TEXT("RidgePartyFull"))?4:2;
     const bool Extra=!Host&&!FParse::Param(FCommandLine::Get(),TEXT("ReachEast"));
+    const bool Notes=FParse::Param(FCommandLine::Get(),TEXT("RidgeBrief"));
     const bool Goods=FParse::Param(FCommandLine::Get(),TEXT("RidgeLoot"));
     const bool Read=FParse::Param(FCommandLine::Get(),TEXT("RidgeCabinRead"));
     const bool Render=!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames"));
@@ -139,6 +140,15 @@ void UFogParty::Test(ARidgeController& PC)
         K(EKeys::Enter);
         if(!Check(!PC.bChangingWorld&&!Active()&&bChoose,TEXT("invalid paste cannot open a listen server")))return;
         K(EKeys::H);
+        if(Notes)
+        {
+            if(!Check(Brief.CanFile()&&Brief.Log.Reader==Member&&Brief.Log.Path==Story->Path&&
+                Brief.Log.Step==(Read&&!Host?2:0)&&Brief.Message().IsEmpty()&&Brief.Caller().IsEmpty(),
+                TEXT("owner-only journal across cold start, no unearned calls")))return;
+            K(EKeys::U);
+            if(!Check(Brief.bOpen,TEXT("personal objective opens from own lobby")))return;
+            K(EKeys::Escape);
+        }
         if(Read&&Goods)
         {
             K(EKeys::L);
@@ -151,7 +161,7 @@ void UFogParty::Test(ARidgeController& PC)
         if(Host)
         {
             if(Field!=int(Read))K(EKeys::D);
-            if(Read)K(EKeys::T);
+            if(Read&&!Notes)K(EKeys::T);
         }
         Next(1);return;
     }
@@ -164,7 +174,7 @@ void UFogParty::Test(ARidgeController& PC)
             if(Invite.IsEmpty())return;
             if(!Check(Preview(Invite)&&Card.Address.StartsWith(TEXT("127.0.0.1:")),TEXT("visitor decodes real lobby invite")))return;
         }
-        if(!Check(bChoose&&Field==int(Read)&&bOpposed==Read&&Card.Token.IsValid()==!Host,TEXT("review map and rules before connecting")))return;
+        if(!Check(bChoose&&Field==int(Read)&&bOpposed==(Read&&!Notes)&&Card.Token.IsValid()==!Host,TEXT("review map and rules before connecting")))return;
         Next(2);return;
     }
     case 2:
@@ -193,7 +203,7 @@ void UFogParty::Test(ARidgeController& PC)
         if(I.Present<Players||!Peer()||!Mark.bArmed||I.Ammo==0)return;
         if(!Check((Extra?Mark.Id>=2&&Mark.Id<4:Mark.Id==(Host?0:1))&&I.Ammo==30&&I.Spares==2&&!bLive&&!I.bLive&&
             (!Host||M->R().Elapsed==0.f)&&PC.bMenu&&PC.GetNetMode()==(Host?NM_ListenServer:NM_Client)&&
-            ((Mark.Crew==Peer()->Buddy->Mark.Crew)==!Read)&&
+            ((Mark.Crew==Peer()->Buddy->Mark.Crew)==(!Read||Notes))&&
             (Host||Peer()->Buddy->Info.Ammo==0),TEXT("no clock before start, separate avatars, private loadouts")))return;
         Aid.Control(EFogFireKey::Press);Aid.Control(EFogFireKey::Release);
         Next(5);return;
@@ -215,6 +225,7 @@ void UFogParty::Test(ARidgeController& PC)
     case 6:
     {
         if(!bLive||!I.bLive||PC.bMenu||!Peer()||Age<.9)return;
+        if(Notes){Next(17);return;}
         if(Goods){Next(16);return;}
         if(Extra)
         {
@@ -334,6 +345,11 @@ void UFogParty::Test(ARidgeController& PC)
             TEXT("host can return fire with same rules and independent ammo")))return;
         Next(11);return;
     }
+    case 17:
+        if(!M||!BriefTest(PC))return;
+        K(EKeys::Escape);K(EKeys::Enter);
+        if(!Check(PC.bChangingWorld,TEXT("return to ship after private submission")))return;
+        Next(12);return;
     case 16:
         if(!M||!TradeTest(PC))return;
         K(EKeys::Escape);K(EKeys::Enter);
@@ -343,7 +359,17 @@ void UFogParty::Test(ARidgeController& PC)
         if(!Cabin||!Cabin->Inside()||Active()||!Story)return;
         if(!Check(Stable()&&!bChoose&&Story->Identity==Member&&Story->Signed()&&!M&&
             !Card.Token.IsValid()&&!V->Suspended(),TEXT("own identity, ledger, and map restored without a raid grant")))return;
-        UE_LOG(LogTemp,Display,TEXT("PARTY_OK host=%d duel=%d credit=%d returns=%d separate=1"),Host,Read,L.Credits,L.Returns);
+        if(Notes)
+        {
+            PC.ViewPage(EFogPage::Depot);K(EKeys::I);K(EKeys::U);
+            const int Expected=Host?(Read?2:0):(Read?5:2);
+            if(!Check(bChoose&&Brief.bOpen&&Brief.Log.Reader==Member&&Brief.Log.Step==Expected&&
+                Brief.Message().IsEmpty()==(Expected!=5)&&!Brief.bHearing&&Stable(),
+                TEXT("post-travel journal with no message replay or inventory change")))return;
+            K(EKeys::Escape);K(EKeys::Escape);
+            UE_LOG(LogTemp,Display,TEXT("LAN_NOTES host=%d map=%d step=%d separate=1"),Host,Read,Expected);
+        }
+        UE_LOG(LogTemp,Display,TEXT("PARTY_OK host=%d duel=%d credit=%d returns=%d separate=1"),Host,Read&&!Notes,L.Credits,L.Returns);
         PC.EndBench();return;
     }
 }

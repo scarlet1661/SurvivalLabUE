@@ -4,6 +4,7 @@
 #include "InputCoreTypes.h"
 #include "FogVisit.h"
 #include "FogShare.h"
+#include "FogBrief.h"
 #include "FogParty.generated.h"
 
 class ARidgeController;
@@ -28,6 +29,7 @@ public:
     FString Hint;
     FFogCard Card;
     FFogPouchView Loot;
+    FFogBrief Brief;
     TArray<FString> Addresses;
     int32 Adapter=0;
     double Expires=0.;
@@ -48,6 +50,7 @@ public:
 #if !UE_BUILD_SHIPPING
     void Test(ARidgeController& PC);
     bool TradeTest(ARidgeController& PC);
+    bool BriefTest(ARidgeController& PC);
 #endif
 private:
     void Open(ARidgeController& PC);
