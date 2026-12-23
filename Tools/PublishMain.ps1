@@ -4,6 +4,7 @@
 param(
     [Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$Commit,
     [string]$Checkout=(Split-Path -Parent $PSScriptRoot),
+    [ValidatePattern('^(0|[1-9][0-9]{0,8})(\.(0|[1-9][0-9]{0,8})){2}$')][string]$ReleaseVersion,
     [switch]$Push
 )
 $ErrorActionPreference='Stop'
@@ -45,6 +46,22 @@ function Get-FogMain {
 function New-FogDesktopArgs([string]$UserDirectory) {
     return '-UserDir="'+$UserDirectory+'" -d3d11'
 }
+function Get-FogLinkDescription([string]$Folder) {
+    # Read the version from this particular build, including when switching
+    # away from a previous release. Pre-numbering receipts used a short SHA.
+    $key=Split-Path -Leaf $Folder
+    $record=Get-Content -LiteralPath (Join-Path $Folder 'release.json') -Raw | ConvertFrom-Json
+    if($record.commit -cnotmatch '^[a-f0-9]{40}$' -or $record.commit.Substring(0,12) -cne $key){
+        throw 'Invalid desktop release identity.'
+    }
+    if($null -ne $record.version){
+        if($record.version -isnot [string] -or $record.version -cnotmatch '^(0|[1-9][0-9]{0,8})(\.(0|[1-9][0-9]{0,8})){2}$'){
+            throw 'Invalid desktop release number.'
+        }
+        $key=$record.version
+    }
+    return "雾线撤离 | UE 5.9 | $key"
+}
 function New-FogShortcut([string]$Path,[string]$LaunchArgs) {
     if(Test-Path -LiteralPath $Path){throw "Shortcut already exists: $Path"}
     $candidate=$shell.CreateShortcut($Path)
@@ -52,7 +69,7 @@ function New-FogShortcut([string]$Path,[string]$LaunchArgs) {
     $candidate.Arguments=$LaunchArgs
     $candidate.WorkingDirectory=$windows
     $candidate.IconLocation="$icon,0"
-    $candidate.Description="雾线撤离 | UE 5.9 | $short"
+    $candidate.Description=$linkDescription
     $candidate.Save()
     Test-FogShortcut $Path $LaunchArgs
 }
@@ -60,7 +77,7 @@ function Test-FogShortcut([string]$Path,[string]$LaunchArgs) {
     if(!(Test-Path -LiteralPath $Path -PathType Leaf)){throw "Missing shortcut: $Path"}
     $check=$shell.CreateShortcut($Path)
     if($check.TargetPath -ine $launcher -or $check.Arguments -cne $LaunchArgs -or
-       $check.WorkingDirectory -ine $windows -or $check.Description -cne "雾线撤离 | UE 5.9 | $short" -or ($check.IconLocation -replace ',\s*0$','') -ine $icon){
+       $check.WorkingDirectory -ine $windows -or $check.Description -cne $linkDescription -or ($check.IconLocation -replace ',\s*0$','') -ine $icon){
         throw "Shortcut does not match the tested release: $Path"
     }
 }
@@ -82,7 +99,7 @@ function Set-FogDesktopLink {
         $oldWindows=Split-Path -Parent $previous.TargetPath
         $oldRelease=Split-Path -Parent $oldWindows
         if($previous.TargetPath -notmatch "^$ownedRoot\\[a-f0-9]{12}\\Windows\\SurvivalLab\.exe$" -or $previous.Arguments -cne $launchArgs -or
-           $previous.WorkingDirectory -ine $oldWindows -or $previous.Description -cne ('雾线撤离 | UE 5.9 | '+(Split-Path -Leaf $oldRelease)) -or
+           $previous.WorkingDirectory -ine $oldWindows -or $previous.Description -cne (Get-FogLinkDescription $oldRelease) -or
            ($previous.IconLocation -replace ',\s*0$','') -ine (Join-Path $oldRelease 'Fogline.ico')){
             throw 'Unrecognized shortcut or custom arguments. Existing desktop link preserved.'
         }
@@ -152,7 +169,8 @@ function Get-FogPayload([string]$Folder) {
 }
 function Confirm-FogReceipt {
     $receipt=Get-Content -LiteralPath "$drop\release.json" -Raw | ConvertFrom-Json -AsHashtable
-    if($receipt.commit -cne $Commit -or $receipt.engine -notmatch '^5\.9\.\d+$' -or
+    if(($ReleaseVersion -and $receipt.version -cne $ReleaseVersion) -or
+       $receipt.commit -cne $Commit -or $receipt.engine -notmatch '^5\.9\.\d+$' -or
        $receipt.launcher -ine $launcher -or $receipt.arguments -cne (New-FogDesktopArgs $profileDir) -or
        $receipt.tests.Count -lt 3 -or ($receipt.tests.Values | Where-Object {$_ -le 0} | Measure-Object).Count){
         throw 'Desktop receipt does not match the selected release.'
@@ -168,6 +186,8 @@ function New-FogPackage([string]$Stage) {
     $windows=Join-Path $stage 'Windows'
     $launcher=Join-Path $windows 'SurvivalLab.exe'
     $icon=Join-Path $stage 'Fogline.ico'
+    # The isolated launch tests run before this build has a receipt.
+    $linkDescription='雾线撤离 | UE 5.9 | '+$(if($ReleaseVersion){$ReleaseVersion}else{$short})
     $trial=Join-Path $stage 'Trial'
     $report=Join-Path $stage 'package.log'
     [IO.Directory]::CreateDirectory($trial)|Out-Null
@@ -198,6 +218,7 @@ function New-FogPackage([string]$Stage) {
     if($receipt.payload['Windows\SurvivalLab\Binaries\Win64\SurvivalLab.exe'] -cne (Get-FileHash -LiteralPath "$root\Binaries\Win64\SurvivalLab.exe").Hash){
         throw 'Staged binary differs from the verified build.'
     }
+    if($ReleaseVersion){$receipt.version=$ReleaseVersion}
     $receipt|ConvertTo-Json -Depth 4|Set-Content -LiteralPath "$stage\release.json" -Encoding utf8
     Confirm-FogSource
     Confirm-FogStage $stage
@@ -252,6 +273,7 @@ if(!(Test-Path -LiteralPath $drop)){
     }
 }
 Confirm-FogReceipt
+$linkDescription=Get-FogLinkDescription $drop
 Confirm-FogSource
 if((Get-FogMain) -cne $Commit){throw 'Remote main changed during packaging. Existing link preserved.'}
 if(!(Test-Path -LiteralPath $profileDir)){[IO.Directory]::CreateDirectory($profileDir)|Out-Null}
