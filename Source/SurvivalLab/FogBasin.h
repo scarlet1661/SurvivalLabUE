@@ -11,12 +11,14 @@ namespace Fog
         if(Level.EndsWith(TEXT("TigerMouth")))return Tiger;
         if(Level.EndsWith(TEXT("MainHall")))return Hall;
         if(Level.EndsWith(TEXT("CoreLab")))return Lab;
+        if(Level.EndsWith(TEXT("Campus")))return Campus;
         return INDEX_NONE;
     }
     inline const TCHAR* FieldLevel(int32 Id)
     {
         if(Id==Hall)return TEXT("/Game/Ridge/Maps/MainHall");
         if(Id==Lab)return TEXT("/Game/Ridge/Maps/CoreLab");
+        if(Id==Campus)return TEXT("/Game/Ridge/Maps/Campus");
         if(Id==Tiger)return TEXT("/Game/Ridge/Maps/TigerMouth");
         return Id==1 ? TEXT("/Game/Ridge/Maps/TidalBasin") : TEXT("/Game/Ridge/Maps/NorthRidge");
     }

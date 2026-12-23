@@ -112,6 +112,18 @@ void AFogRun::HearStation()
 void AFogRun::NoteSearch()
 {
     auto& S=R();
+    if(S.MapId==Fog::Campus&&Local&&Local->Page==EFogPage::Transfer&&
+        (Local->SearchId==Fog::LostAndFound||Local->SearchId==Fog::Maize))
+    {
+        const int Id=Local->SearchId;
+        const auto* Box=S.Cache(Id);
+        if(Box&&Box->bSearched&&!Player().Visited.Contains(Id))
+        {
+            Player().Visited.Add(Id);
+            S.News(Id==Fog::LostAndFound?TEXT("领取袋里只剩半张复写回执。另一联在哪？"):
+                TEXT("货签写着远岬站。玉米入库单背面夹着一份退出申请。"));
+        }
+    }
     if(S.MapId==0&&!S.Watch.bCalled&&!S.Watch.bCopied&&!Voyage->Ledger.HasNote(FogWatch::North))
         S.Watch.SearchDue=FMath::Min(S.Watch.SearchDue,S.Elapsed+.55f);
 }

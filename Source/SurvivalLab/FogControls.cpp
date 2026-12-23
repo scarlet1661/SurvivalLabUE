@@ -805,6 +805,8 @@ bool ARidgeController::FogKey(FKey K)
                 if(Prev||Next||Up||Down||K==EKeys::One||K==EKeys::Two)
                     Run->Track(0,(Prev||Up||K==EKeys::One)?Fog::West:Fog::East,true);
                 if(K==EKeys::Three)Run->Track(0,-1,true);
+                if(S.MapId==Fog::Campus&&(K==EKeys::Four||K==EKeys::Five||K==EKeys::Six))
+                    Run->Track(0,K==EKeys::Four?Fog::AidHall:K==EKeys::Five?Fog::Maize:Fog::LostAndFound,true);
                 if(S.MapId==Fog::Lab&&(K==EKeys::Four||K==EKeys::Five||K==EKeys::Six))
                 {
                     const int Target=(S.LabTravel<1.f||K==EKeys::Four)?Fog::AccessDesk:K==EKeys::Five?Fog::RecordsCase:Fog::CoreCase;

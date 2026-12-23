@@ -25,7 +25,7 @@ param(
     [switch]$NightWatch,
     [ValidateSet('Tech','Boat','Records','Timed','Legacy','Revisit','OldPath')][string]$Origin,
     [ValidateSet('Keep','Hide','Poor')][string]$Duty,
-    [ValidateSet('TigerA','TigerB','TigerRouteB','HallA','HallB','LabA','LabB')][string]$Street,
+    [ValidateSet('TigerA','TigerB','TigerRouteB','HallA','HallB','LabA','LabB','CampusA','CampusB')][string]$Street,
     [switch]$Bulletin,
     [switch]$Rescue,
     [switch]$RescueDrop,

@@ -17,7 +17,16 @@ void ARidgeHUD::StreetCard(int Map,float X,float Y,float W,float H)
     }
     for(float A:{17.f,102.f,218.f,336.f})Block(A,61,9,111,Road);
     for(float B:{64.f,111.f,162.f})Block(0,B,368,8,Road);
-    if(Map==Fog::Lab)
+    if(Map==Fog::Campus)
+    {
+        Block(78,69,92,35,Opacity(Moss,.48f));
+        Block(86,129,83,31,Opacity(Road,.86f));
+        Block(128,129,1,31,Opacity(Paper,.6f));
+        for(int I=0;I<3;++I)for(int J=0;J<2;++J)Block(232+I*34,75+J*62,26,11,Opacity(Warm,.56f));
+        Type(TEXT("06"),X+114*K,Y+86*H/233,24*K,14,Ivory,Dial,.5f);
+        Type(TEXT("18"),X+265*K,Y+96*H/233,24*K,14,Warm,Dial,.5f);
+    }
+    else if(Map==Fog::Lab)
     {
         Block(103,60,6,115,Opacity(Moss,.91f));
         Block(250,60,6,115,Opacity(Brass,.84f));
@@ -83,7 +92,15 @@ void ARidgeHUD::StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,flo
             Plate(P.X-46,P.Y-12,92,24,Veil,4);
             Type(Caption,P.X-44,P.Y,88,15,Color,Heavy,.5f);
         };
-        if(S.MapId==Fog::Lab)
+        if(S.MapId==Fog::Campus)
+        {
+            Name(-1370,-755,TEXT("救济点"),Moss);
+            Name(783,-1630,TEXT("招领处"),Moss);
+            Name(-500,1920,TEXT("操场"),Ivory);
+            Name(4460,-594,TEXT("远岬货场"),Warm);
+            Name(6650,-1840,TEXT("玉米货柜"),Warm);
+        }
+        else if(S.MapId==Fog::Lab)
         {
             Name(-3420,-1550,TEXT("返回通道"),Moss);
             Name(-920,-473,TEXT("06 门禁"),S.bLabAdmit?Moss:Warm);
@@ -209,7 +226,16 @@ void ARidgeHUD::StreetMap(ARidgeController* PC,AFogRun* Run)
         Type(Run->GateNote(Gate,Run->Player()),A+17,T+87,322,15,Accent);
         Buttons.Add({{A,T},{365,110},I?EKeys::Two:EKeys::One});
     }
-    if(S.MapId==Fog::Lab)
+    if(S.MapId==Fog::Campus)
+    {
+        Box(A,Y+500,108,46,TEXT("3  物资"),EKeys::Three);
+        Box(A+116,Y+500,117,46,TEXT("4  救济"),EKeys::Four,Goal==Fog::AidHall);
+        Box(A+241,Y+500,124,46,TEXT("5  货柜"),EKeys::Five,Goal==Fog::Maize);
+        Box(A,Y+560,148,43,TEXT("6   招领处"),EKeys::Six,Goal==Fog::LostAndFound);
+        Type(Run->Player().Visited.Contains(Fog::LostAndFound)?TEXT("半张复写回执"):TEXT("06 号有药品和水"),A+162,Y+583,202,16,Moss,Heavy);
+        Type(Run->Player().Visited.Contains(Fog::Maize)?TEXT("玉米入库单内夹着退出申请。"):TEXT("18 号柜开口朝西，沿黄线进箱取货。"),A,Y+639,361,16,Paper);
+    }
+    else if(S.MapId==Fog::Lab)
     {
         Box(A,Y+500,115,46,TEXT("3  物资"),EKeys::Three);
         Box(A+123,Y+500,116,46,TEXT("4  门禁"),EKeys::Four,Goal==Fog::AccessDesk);

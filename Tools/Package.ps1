@@ -22,6 +22,7 @@ if (!(Test-Path -LiteralPath (Join-Path $root 'Content\Ridge\Maps\TidalBasin.uma
 if (!(Test-Path -LiteralPath (Join-Path $root 'Content\Ridge\Maps\TigerMouth.umap'))) {throw 'TigerMouth missing. Check Git LFS.'}
 if (!(Test-Path -LiteralPath (Join-Path $root 'Content\Ridge\Maps\MainHall.umap'))) {throw 'MainHall missing. Check Git LFS.'}
 if (!(Test-Path -LiteralPath (Join-Path $root 'Content\Ridge\Maps\CoreLab.umap'))) {throw 'CoreLab missing. Check Git LFS.'}
+if (!(Test-Path -LiteralPath (Join-Path $root 'Content\Ridge\Maps\Campus.umap'))) {throw 'Campus missing. Check Git LFS.'}
 if ((Get-Item -LiteralPath (Join-Path $root 'Content\Ridge\Silver\SK_SilverH.uasset')).Length -lt 1000000) {throw 'Run git lfs pull before cooking.'}
 if ((Get-Item -LiteralPath (Join-Path $root 'Content\Ridge\Trail\SK_Trail06.uasset')).Length -lt 1000000) {throw 'Run git lfs pull before cooking Trail 06.'}
 $uat=Join-Path $Engine 'Build\BatchFiles\RunUAT.bat'
@@ -35,7 +36,7 @@ if($FileCache){
     $cookFlags+=' -SkipZenStore -NoZenAutoLaunch -DDC=(ProjectPak,InstalledProjectPak,EnginePak=InstalledEnginePak,Local) -LocalDataCachePath="'+$cache+'"'
 }
 $paramsList=@('BuildCookRun','-WaitForUATMutex',"-project=$project",'-utf8output','-noP4','-NoCompileEditor','-skipbuild',
-    '-platform=Win64','-clientconfig=Development','-unattended','-cook','-map=/Game/Ridge/Maps/Fogline+/Game/Ridge/Maps/Ridge06+/Game/Ridge/Maps/NorthRidge+/Game/Ridge/Maps/TidalBasin+/Game/Ridge/Maps/TigerMouth+/Game/Ridge/Maps/MainHall+/Game/Ridge/Maps/CoreLab',
+    '-platform=Win64','-clientconfig=Development','-unattended','-cook','-map=/Game/Ridge/Maps/Fogline+/Game/Ridge/Maps/Ridge06+/Game/Ridge/Maps/NorthRidge+/Game/Ridge/Maps/TidalBasin+/Game/Ridge/Maps/TigerMouth+/Game/Ridge/Maps/MainHall+/Game/Ridge/Maps/CoreLab+/Game/Ridge/Maps/Campus',
     '-stage',"-stagingdirectory=$Destination",'-pak','-iostore','-compressed','-nodebuginfo','-nocrashreporter',
     "-additionalcookeroptions=$cookFlags")
 if($FileCache){$paramsList+="-CookOutputDir=$Destination-Cooked\Windows"}

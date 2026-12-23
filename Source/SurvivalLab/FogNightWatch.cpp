@@ -31,6 +31,23 @@ void AFogRun::PrepareNight(TFunctionRef<UStaticMeshComponent*(const TCHAR*)> Mak
         for(int Gate=Fog::West;Gate<=Fog::East;++Gate)
             Lamp(Spot(Gate)+FVector(0,0,274),-FVector::UpVector,
                 Gate==Fog::West?FLinearColor(.49f,1.f,.84f):FLinearColor(1.f,.68f,.36f));
+        if(R().MapId==Fog::Campus)
+        {
+            auto Road=[&](double X,double Y){Lamp({X,Y,534},{0,0,-1},{1.f,.8f,.62f});};
+            for(int X:{-3240,-680,1710,4030,5870,8050,9390})Road(X,263);
+            for(int X:{-4060,-1580,980,3260,5290,7320,9080})
+            {
+                Road(X,2252);
+                if(X>3800||X< -2500)Road(X,-2312);
+            }
+            for(double X:{-2000.,-1330.,-510.,268.,955.,1380.})for(double Y:{-940.,-1810.})
+                Lamp({X,Y,363},{0,0,-1},{.92f,1.f,.91f},49);
+            Lamp({6020,-1420,255},{1,0,-.22},{1.f,.82f,.57f},127);
+            Lamp({6540,-1420,230},{1,0,-.8},{1.f,.88f,.76f},31);
+            Lamp({-2740,-1245,363},{1,0,-.26},{.84f,1.f,.94f},85);
+            Lamp({-1330,-1320,350},{0,.17,-1},{.9f,1.f,.96f},38);
+            Lamp({5570,-1420,410},{1,0,-.35},{1.f,.87f,.64f},97);
+        }
         if(R().MapId==Fog::Lab)
         {
             for(int X:{-4290,-3170,-1880,-550,790,1870,2940,3980,4990,6190,7450,8500,9280})

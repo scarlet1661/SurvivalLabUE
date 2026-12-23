@@ -212,6 +212,15 @@ void AFogRun::MakeCache(int32 Id,const FVector& At)
     const int Packed=FogWorks::Specialty(Id);
     if(Packed>=0)C.Contents[0]=Packed;
     if(Bonus>=4)C.Contents[0]=7;
+    if(Round.MapId==Fog::Campus)
+    {
+        if(Id==Fog::AidHall)C.Extras.Append({FogStore::CareGauze,FogStore::Water,FogStore::CareRation});
+        if(Id==Fog::Maize)
+        {
+            C.Contents[0]=5;
+            C.Extras.Append({FogStore::CareRation,FogStore::CareRation});
+        }
+    }
     if(Round.MapId==Fog::Lab&&Id<Fog::Relay)
     {
         // A single real black box. Picking up, dropping and recovering it all

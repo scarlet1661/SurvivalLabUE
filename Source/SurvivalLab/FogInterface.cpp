@@ -364,6 +364,13 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         LineDisplay(PC,Run);
     }
     else FieldVitals(PC,Run);
+    if(S.MapId==Fog::Campus&&!FocusedView&&!Ch->bClose&&Me.Exit<0&&PC->Page==EFogPage::Field)
+    {
+        const auto At=Ch->FootPoint();
+        const FString LabelText=Fog::FStreet::Sector(S.MapId,At);
+        Plate(31,100,314,34,Veil,5);
+        Type(LabelText+(At.X>4230?TEXT("   /   M  5 货柜"):TEXT("   /   M  4 救济   6 招领")),42,117,294,16,Paper,Heavy);
+    }
     if(S.MapId==Fog::Lab&&!FocusedView&&!Ch->bClose&&Me.Exit<0&&PC->Page==EFogPage::Field)
     {
         const FString Room=Fog::FStreet::Sector(S.MapId,Ch->FootPoint());

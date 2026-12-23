@@ -17,9 +17,10 @@ void ARidgeController::StreetTest()
     const bool East=Option.EndsWith(TEXT("B"));
     const bool Hall=Option.StartsWith(TEXT("Hall"));
     const bool Lab=Option.StartsWith(TEXT("Lab"));
-    const int Map=Lab?Fog::Lab:Hall?Fog::Hall:Fog::Tiger;
+    const bool Campus=Option.StartsWith(TEXT("Campus"));
+    const int Map=Campus?Fog::Campus:Lab?Fog::Lab:Hall?Fog::Hall:Fog::Tiger;
     const int Gate=East?Fog::East:Fog::West;
-    const int Mark=Lab&&East&&V->Phase!=2?Fog::AccessDesk:Hall?Fog::LabAccess:Gate;
+    const int Mark=Campus&&V->Phase!=2?Fog::AidHall:Lab&&East&&V->Phase!=2?Fog::AccessDesk:Hall?Fog::LabAccess:Gate;
     const auto& L=V->Ledger;
     auto& Phase=V->Phase;
     auto Proof=[&](bool OK,const TCHAR* Label)
@@ -38,6 +39,8 @@ void ARidgeController::StreetTest()
     auto Home=[&]()
     {
         if(Elapsed<.6f)return;
+        if(Campus&&!Proof(L.Count(FogStore::Water)>=1&&L.Count(FogStore::CareGauze)>=1&&
+             (!East||L.Count(FogStore::CareRation)>=1),TEXT("aid and freight articles delivered to the same save")))return;
         if(Lab&&!Proof(L.Count(7)==int(East)&&L.Count(6)==int(East),TEXT("locker has exact rewards, no reward granted on short return")))return;
         Proof(L.Returns==1&&L.Expeditions==1&&L.Placed()&&!L.Wearing.Gear.IsEmpty()&&L.Total()>0,
             TEXT("one settled street run with recovered kit, balanced storage and no duplicate"));
@@ -79,7 +82,7 @@ void ARidgeController::StreetTest()
     const FVector Here=Runner()->FootPoint();
     // A route-only fixture isolates geometry, packaging and receipts from a firefight.
     // TigerA, TigerB, HallA and LabA retain live opponent attacks.
-    if((Lab&&East)||Option==TEXT("TigerRouteB")||Option==TEXT("HallB"))
+    if((Campus&&East)||(Lab&&East)||Option==TEXT("TigerRouteB")||Option==TEXT("HallB"))
         for(auto& Rival:S.Runners)if(Rival.Id>0)Rival.NextSignal=S.Limit;
     if(S.bEnded)
     {
@@ -96,11 +99,11 @@ void ARidgeController::StreetTest()
         {
             if(!Proof(S.City()&&S.MapId==Map&&S.Cache(0)->bSearched&&S.Cache(0)->Contents.IsEmpty()&&
                 W.Cargo.Num()==V->SampleCount&&S.MarkNode==Mark,TEXT("resume preserves empty chest, pack and pin")))return;
-            Advance(Lab&&East?55:Hall?29:7);return;
+            Advance(Campus?70:Lab&&East?55:Hall?29:7);return;
         }
         if(Frame(TEXT("street-02-entry")))return;
         if(!Proof(S.MapId==Map&&S.City()&&!S.bPractice&&Run->Points.Num()==37&&S.Caches.Num()==35&&
-            Run->YardLamps.Num()==(Lab?47:Hall?51:18)&&Run->IndoorPower.Num()==Run->YardLamps.Num()&&S.Limit==(Lab?780:Hall?960:870)&&S.Contract<0&&S.Line.bGone&&!S.Line.bScheduled&&S.Runners.Num()>1,
+            Run->YardLamps.Num()==(Campus?37:Lab?47:Hall?51:18)&&Run->IndoorPower.Num()==Run->YardLamps.Num()&&S.Limit==(Campus?930:Lab?780:Hall?960:870)&&S.Contract<0&&S.Line.bGone&&!S.Line.bScheduled&&S.Runners.Num()>1,
             TEXT("fixed 35 district cases, two gates, timed free raid with rivals, no trial schedule")))return;
         for(int I=0;I<Fog::Relay;++I)
         {
@@ -117,7 +120,9 @@ void ARidgeController::StreetTest()
         }
         if(!Proof(!Run->Path.To(Here,Run->Spot(Fog::West),false,false).IsEmpty()&&
             Run->Path.To(Here,Run->Spot(Fog::East),false,false).IsEmpty()==Lab&&
-            (Lab?(GetWorld()->LineTraceTestByChannel({150,0,142},{501,0,142},ECC_Visibility)&&!S.bLabAdmit&&
+            (Campus?(Run->Spot(17).Z==15&&S.Cache(5)->Extras.Contains(FogStore::Water)&&
+                S.Cache(5)->Extras.Contains(FogStore::CareGauze)&&S.Cache(17)->Extras.Contains(FogStore::CareRation)):
+             Lab?(GetWorld()->LineTraceTestByChannel({150,0,142},{501,0,142},ECC_Visibility)&&!S.bLabAdmit&&
                 !Run->Open(Fog::East,W)&&Run->Open(Fog::West,W)&&S.Cache(17)->Contents.Contains(7)&&S.Cache(9)->Contents.Contains(6)):
              Hall?!Run->Path.To(Here,Fog::FStreet::Lower(),false,false).IsEmpty():Run->Path.To(Here,FVector(2200,-1240,0),false,true).IsEmpty())&&
             Run->GateTime(Fog::West)==7&&Run->GateTime(Fog::East)==4&&
@@ -145,12 +150,12 @@ void ARidgeController::StreetTest()
         if(Frame(TEXT("street-03-case")))return;
         V->SampleCount=S.Cache(0)->Contents.Num();
         if(!Proof(V->SampleCount>0&&PackCaseForBench()&&W.bHasPack&&W.Cargo.Num()==V->SampleCount,TEXT("each selected street item goes into bag")))return;
-        Hotkey(EKeys::M);Hotkey(Hall?EKeys::Four:East?EKeys::Two:EKeys::One);Advance();return;
+        Hotkey(EKeys::M);Hotkey(Hall||Campus?EKeys::Four:East?EKeys::Two:EKeys::One);Advance();return;
     }
     if(Stage==5&&Elapsed>.45f)
     {
         if(!Proof(Page==EFogPage::District&&S.MarkNode==Mark&&Run->Objective()==Mark&&!Run->Hint.IsEmpty()&&
-            FVector::Dist2D(Run->Hint.Last(),Run->Spot(Mark))<=(Lab&&East?145:48)&&(!Hall||Run->Hint.Last().Z== -320),
+            FVector::Dist2D(Run->Hint.Last(),Run->Spot(Mark))<=(Campus||(Lab&&East)?145:48)&&(!Hall||Run->Hint.Last().Z== -320),
             TEXT("map response and an obstacle-aware route to selected destination")))return;
         if(Frame(TEXT("street-04-map")))return;
         Hotkey(EKeys::M);Advance();return;
@@ -168,13 +173,99 @@ void ARidgeController::StreetTest()
                 *StreetSteps[0].ToString(),W.Link,W.Condition.Sim.S.Abilities().bAwake,W.Condition.Sim.S.Abilities().bMove);
             Proof(false,TEXT("blocked on the indicated path"));return false;
         }
-        while(!StreetSteps.IsEmpty()&&FVector::Dist2D(Here,StreetSteps[0])<(Lab?21:43))StreetSteps.RemoveAt(0);
+        while(!StreetSteps.IsEmpty()&&FVector::Dist2D(Here,StreetSteps[0])<(Lab||Campus?21:43))StreetSteps.RemoveAt(0);
         Side=0;Forward=StreetSteps.IsEmpty()?0:1;
         if(StreetSteps.IsEmpty())return true;
-        if(Lab)Forward=FMath::Clamp(FVector::Dist2D(Here,StreetSteps[0])/115.,.2,1.);
+        if(Lab||Campus)Forward=FMath::Clamp(FVector::Dist2D(Here,StreetSteps[0])/115.,.2,1.);
         const auto Angle=(StreetSteps[0]-Here).Rotation();
         SetControlRotation(FRotator(0,Angle.Yaw,0));return false;
     };
+    if(Campus&&(Stage==6||Stage>=60))
+    {
+        auto Approach=[&](int Id,int Step)
+        {
+            StreetSteps=Run->Path.To(Here,Run->Spot(Id),true,false);
+            if(Proof(!StreetSteps.IsEmpty(),TEXT("campus route to marked supply")))Advance(Step);
+        };
+        auto Stand=[&](int Id)
+        {
+            if(!Walk())return;
+            SetControlRotation((Run->Spot(Id)+FVector(0,0,65)-Runner()->FieldEye()).Rotation());
+            Advance();
+        };
+        auto Search=[&](int Id)
+        {
+            if(Elapsed<.4f)return;
+            if(!Proof(Run->Near(W)==Id,TEXT("target is accessible at normal pickup height")))return;
+            Hotkey(EKeys::F);Advance();
+        };
+        auto Take=[&](int Id,int Kind)
+        {
+            const auto Shelf=S.Cache(Id)->Shelf(false);
+            const int I=Shelf.Tiles.IndexOfByPredicate([&](const auto& A){return A.Kind==Kind;});
+            if(!Proof(I>=0&&SearchId==Id&&Page==EFogPage::Transfer,TEXT("supply card is in the selected box")))return false;
+            const int Before=W.BagPieces(Kind);
+            PickRow(Kind);SearchPick=I;Hotkey(EKeys::Three);
+            return Proof(W.BagPieces(Kind)==Before+1,TEXT("picked one real article from shelf into bag"));
+        };
+        if(Elapsed>59){Proof(false,TEXT("campus walk timeout"));return;}
+        switch(Stage)
+        {
+            case 6:Approach(5,60);return;
+            case 60:
+                if(Here.X> -2930&&Here.X< -2210&&Frame(TEXT("campus-01-approach")))return;
+                Stand(5);return;
+            case 61:
+                if(Elapsed>.31f&&Frame(TEXT("campus-02-aid")))return;
+                Search(5);return;
+            case 62:
+                if(!S.Cache(5)->bSearched&&Elapsed<16)return;
+                if(!Take(5,FogStore::CareGauze)||!Take(5,FogStore::Water))return;
+                Hotkey(EKeys::G);Hotkey(EKeys::U);Hotkey(EKeys::Six);Hotkey(EKeys::Enter);
+                if(!Proof(S.MarkNode==7&&W.AvailableCare(FogStore::CareGauze)>0,TEXT("medical supplies usable and lost property selected")))return;
+                Approach(7,63);return;
+            case 63:Stand(7);return;
+            case 64:Search(7);return;
+            case 65:
+                if(!S.Cache(7)->bSearched&&Elapsed<16)return;
+                Hotkey(EKeys::G);
+                if(!Proof(W.Visited.Contains(7),TEXT("personal claim slip appears after an actual visit")))return;
+                Hotkey(EKeys::M);Hotkey(East?EKeys::Five:EKeys::One);Advance();return;
+            case 66:
+                if(Elapsed<.34f)return;
+                if(!Proof(Page==EFogPage::District&&S.MarkNode==(East?17:Gate),TEXT("east to cargo or return with relief")))return;
+                if(Frame(TEXT("campus-03-claim")))return;
+                Hotkey(EKeys::Enter);
+                if(East)Navigate({5500,-1420,0},71);
+                else Run->SendHome(true);
+                return;
+            case 71:
+                if(!Walk())return;
+                SetControlRotation(FRotator::ZeroRotator);Advance();return;
+            case 72:
+                if(Elapsed<.45f||Frame(TEXT("campus-04-maize")))return;
+                Approach(17,67);return;
+            case 67:Stand(17);return;
+            case 68:
+                if(Elapsed<.38f)return;
+                if(!Proof(Here.X>6347&&FMath::Abs(Here.Y+1420)<80&&FMath::Abs(Here.Z-15)<3&&
+                    W.BagPieces(FogStore::Water)>0,TEXT("inside actual freight shell at +15 cm with water")))return;
+                if(Frame(TEXT("campus-05-floor")))return;
+                Search(17);return;
+            case 69:
+                if(!S.Cache(17)->bSearched&&Elapsed<16)return;
+                if(!Take(17,FogStore::CareRation))return;
+                Hotkey(EKeys::G);Hotkey(EKeys::M);Hotkey(EKeys::Two);Hotkey(EKeys::Enter);
+                if(!Proof(W.Visited.Contains(17)&&S.MarkNode==Gate,TEXT("grain manifest read in person and goods loaded")))return;
+                UE_LOG(LogTemp,Display,TEXT("CAMPUS_VISIT floor=%.2f x=%.1f visits=%d"),Here.Z,Here.X,W.Visited.Num());
+                Run->SendHome(true);return;
+            case 70:
+                if(!Proof(W.BagPieces(FogStore::Water)>0&&W.AvailableCare(FogStore::CareGauze)>0&&
+                    W.Visited.Contains(7)&&(!East||(W.Visited.Contains(17)&&W.BagPieces(FogStore::CareRation)>0&&FMath::Abs(Here.Z-15)<4)),
+                    TEXT("same campus stops, floor and medical supplies after break")))return;
+                Advance(7);return;
+        }
+    }
     if(Lab&&Stage>=40&&Stage<=58)
     {
         if(Elapsed>55){Proof(false,TEXT("lab leg timeout"));return;}
@@ -512,7 +603,7 @@ void ARidgeController::StreetTest()
         }
         if(East&&Here.X>4900&&Frame(TEXT("street-04b-yard")))return;
         // Do not drop a bend a full grid cell early when sprinting past crates.
-        const double ReachCorner=(Hall&&East)||Lab?16.:45.;
+        const double ReachCorner=(Hall&&East)||Lab||Campus?16.:45.;
         while(!StreetSteps.IsEmpty()&&FVector::Dist2D(Here,StreetSteps[0])<ReachCorner)StreetSteps.RemoveAt(0);
         if(W.Exit==Gate||StreetSteps.IsEmpty())
         {
@@ -521,7 +612,7 @@ void ARidgeController::StreetTest()
         }
         auto Turn=(StreetSteps[0]-Here).Rotation();Turn.Pitch=0;SetControlRotation(Turn);
         Forward=1;Side=0;
-        if((Hall&&East)||Lab)
+        if((Hall&&East)||Lab||Campus)
         {
             const double Gap=FVector::Dist2D(Here,StreetSteps[0]);
             const bool Dash=Gap>360.;

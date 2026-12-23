@@ -4,7 +4,7 @@ import unreal as u
 import os,runpy,json
 root=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))
 district=os.environ.get('RIDGE_DISTRICT','TigerMouth')
-assert district in ('TigerMouth','MainHall','CoreLab')
+assert district in ('TigerMouth','MainHall','CoreLab','Campus')
 src=root/'Saved/District'/district
 data=json.loads((src/'layout.json').read_text('utf8'))
 assert data['meshes']==['SM_'+district] and data['district']==district

@@ -36,6 +36,7 @@ namespace Fog
         // West landing, clock, counter, customs frontage, quay, freight, rail and the south court.
         if(MapId==Hall)return BudgetSeconds(399,9);
         if(MapId==Lab)return BudgetSeconds(320,7);
+        if(MapId==Campus)return BudgetSeconds(351,9);
         if(MapId==Tiger)return BudgetSeconds(365,8);
         return MapId==1?BudgetSeconds(258,5):BudgetSeconds(222+175,5+2);
     }

@@ -78,23 +78,24 @@ def pack(name,cache,gates,start):
     assert len(cache)==35 and len(gates)==2 and len(start)>=2
     nodes=[]
     for i,row in enumerate(cache):
-        x,y,yaw,label=row
+        x,y,yaw,label=row[:4]
+        floor=0 if len(row)==4 else row[4]
         for b in colliders:
             a,v,z=b['at']
             w,d,h=b['size']
             if abs(b['yaw'])==90:w,d=d,w
-            if z+h/2>1 and z-h/2<96:
+            if z+h/2>floor+1 and z-h/2<floor+96:
                 assert abs(x-a)>w/2+51 or abs(y-v)>d/2+51,(i,b,row)
         assert all(math.dist((x,y),n['p'][:2])>152 for n in nodes)
         # The shared haul solver binds the wall by axis-aligned dimensions at load.
         yaw=0 if -90<=yaw<90 else 180
-        collision((x,y,33),(68,94,66),'Field case %02d'%i)
-        nodes.append(dict(id=i,p=[x,y,0],kind='cache',label=label,yaw=yaw))
+        collision((x,y,33+floor),(68,94,66),'Field case %02d'%i)
+        nodes.append(dict(id=i,p=[x,y,floor],kind='cache',label=label,yaw=yaw))
         for t in (-1,1):
             for v in (-1,1):
-                box((x+t*50,y+v*54,.81),(21,4,.48),ochre,'RoadPaint')
-                box((x+t*59,y+v*46,.81),(4,18,.48),ochre,'RoadPaint')
-            sign('%02d'%(i+1),(x+76*t,y,1.1),26,14,chalk,-Y*t,-X*t,'RoadPaint')
+                box((x+t*50,y+v*54,floor+.81),(21,4,.48),ochre,'RoadPaint')
+                box((x+t*59,y+v*46,floor+.81),(4,18,.48),ochre,'RoadPaint')
+            sign('%02d'%(i+1),(x+76*t,y,floor+1.1),26,14,chalk,-Y*t,-X*t,'RoadPaint')
     export('SM_'+name)
     data=dict(district=name,meshes=files,colliders=colliders,stations=[],nodes=nodes+gates,
         places=places,starts=[[x,y,96] for x,y in start])

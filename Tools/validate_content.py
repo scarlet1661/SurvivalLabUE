@@ -255,7 +255,8 @@ for name in ('T_Districts','T_Cargo'):
 water=assets["Materials/M_Water"]
 params=set(map(str,u.MaterialEditingLibrary.get_vector_parameter_names(water)))
 assert {"Canal","Wake0","Wake1","Wake2","Wake3"}<=params,params
-streets={"CoreLab":(278,(-4590,-2080),(8770,2020)),
+streets={"Campus":(248,(-4570,-2210),(9320,2230)),
+         "CoreLab":(278,(-4590,-2080),(8770,2020)),
          "MainHall":(230,(-4590,-2280),(9390,2260)),
          "TigerMouth":(275,(-4530,-2360),(9530,2430))}
 levels=["Ridge06","Fogline","NorthRidge","TidalBasin",*streets]
@@ -315,6 +316,25 @@ for name in levels:
         count,west,east_gate=streets[name]
         solids=[a for a in actors if a.get_class().get_name()=="BP_MeasuredBarrier_C"]
         assert len(solids)==count,(name,len(solids),count)
+        if name=="Campus":
+            # These positions must be read from the umap. A closed proxy would
+            # fit the same exterior bounds, but cover the entry and the parcel.
+            for model,y in (("Shell",-1420),("Left",-1537),("Right",-1303)):
+                parts=[a for a in actors if a.get_actor_label().startswith("SM_Freight"+model+" ")]
+                assert len(parts)==1,(model,len(parts))
+                m=parts[0]
+                slot=m.get_actor_location()
+                assert abs(slot.x-(6650 if model=="Shell" else 6341))+abs(slot.y-y)+abs(slot.z)<.01
+                assert m.static_mesh_component.get_editor_property("static_mesh")==assets["Field/SM_Freight"+model]
+                assert m.static_mesh_component.get_collision_enabled()==u.CollisionEnabled.NO_COLLISION
+            grain=[a for a in solids if a.get_actor_label().startswith("Grain ")]
+            assert len(grain)==9
+            for a in grain:
+                p=a.get_actor_location()
+                half=a.get_editor_property("half_size")
+                if abs(p.y+1420)<half.y+44 and p.x-half.x<=6750:
+                    assert p.z+half.z<=15.1 or p.z-half.z>236,a.get_actor_label()
+            u.log("[Ridge] CAMPUS_FREIGHT_OK parts=3 threshold=15 door_anchors=2")
         if name=="CoreLab":
             # Gate 06 is a live pair of leaves. Check the saved civil works, including
             # space behind the casing, separately from the runtime door traces.
