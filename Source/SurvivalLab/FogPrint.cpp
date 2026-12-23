@@ -30,6 +30,23 @@ namespace
 void ARidgeHUD::SetupArtwork()
 {
     if(GetNetMode()==NM_DedicatedServer)return;
+    if(FApp::CanEverRender())
+    {
+        // Reuse a 64 KiB single-mip falloff. Each vignette used to generate
+        // and submit a fresh 20×20 mesh of translucent triangles every frame.
+        constexpr int32 N=128;
+        TArray64<uint8> Pixels;
+        Pixels.Init(255,N*N*4);
+        for(int R=0;R<N;++R)
+            for(int I=0;I<N;++I)
+            {
+                const float U=(2*I+1.f)/N-1.f,V=(2*R+1.f)/N-1.f;
+                const float Weight=FMath::Max(0.f,1.f-U*U-V*V);
+                Pixels[(R*N+I)*4+3]=uint8(FMath::RoundToInt(255.f*Weight*Weight));
+            }
+        ReadoutFalloff=UTexture2D::CreateTransient(N,N,PF_B8G8R8A8,NAME_None,Pixels);
+        ensure(ReadoutFalloff);
+    }
     Symbols=LoadObject<UTexture2D>(nullptr,TEXT("/Game/Ridge/Dispatch/T_Signals.T_Signals"));
     TideChart=LoadObject<UTexture2D>(nullptr,TEXT("/Game/Ridge/Dispatch/T_TideChart.T_TideChart"));
     if(GetNetMode()==NM_Standalone)
@@ -232,40 +249,9 @@ void ARidgeHUD::Wash(float X,float Y,float W,float H,FLinearColor A,FLinearColor
 // A soft falloff based on distance to the readout, without a rectangular panel.
 void ARidgeHUD::Vignette(float X,float Y,float W,float H,FLinearColor Tone)
 {
-    if(W<=0||H<=0||!Canvas||!GWhiteTexture)return;
-    const auto Point=[&](float U,float V)
-    {
-        return FVector2D(Left+(X+W*U)*Scale,Top+(Y+H*V)*Scale);
-    };
-    const auto Hue=[&](float U,float V)
-    {
-        const float Weight=FMath::Max(0.f,1.f-U*U-V*V);
-        return FogStyle::Opacity(Tone,Tone.A*Weight*Weight);
-    };
-    TArray<FCanvasUVTri> Batch;
-    constexpr int N=10;
-    Batch.Reserve(N*N*2);
-    for(int Row=-N;Row<N;++Row)
-        for(int Col=-N;Col<N;++Col)
-        {
-            const float U=float(Col)/N,V=float(Row)/N,R=float(Col+1)/N,B=float(Row+1)/N;
-            const auto A=Hue(U,V),C=Hue(R,B),D=Hue(R,V),E=Hue(U,B);
-            if(A.A+C.A+D.A+E.A<.0001f)continue;
-            if(X+W*U>=Width||X+W*R<=0||Y+H*V>=Height||Y+H*B<=0)continue;
-            FCanvasUVTri TopHalf{},Bottom{};
-            TopHalf.V0_Pos=Bottom.V0_Pos=Point(U,V);
-            TopHalf.V1_Pos=Point(R,V);TopHalf.V2_Pos=Bottom.V1_Pos=Point(R,B);
-            Bottom.V2_Pos=Point(U,B);
-            TopHalf.V0_Color=Bottom.V0_Color=A;TopHalf.V1_Color=D;
-            TopHalf.V2_Color=Bottom.V1_Color=C;Bottom.V2_Color=E;
-            Batch.Add(TopHalf);Batch.Add(Bottom);
-        }
-    if(Batch.Num())
-    {
-        FCanvasTriangleItem Fill(Batch,GWhiteTexture);
-        Fill.BlendMode=SE_BLEND_Translucent;
-        Canvas->DrawItem(Fill);
-    }
+    if(!ReadoutFalloff||W<=0.f||H<=0.f||!Canvas||Tone.A<=0.f)return;
+    DrawTexture(ReadoutFalloff,Left+(X-W)*Scale,Top+(Y-H)*Scale,2*W*Scale,2*H*Scale,
+                0.f,0.f,1.f,1.f,Tone,BLEND_Translucent);
 }
 void ARidgeHUD::Mark(float X,float Y,float D,FLinearColor Tint)
 {

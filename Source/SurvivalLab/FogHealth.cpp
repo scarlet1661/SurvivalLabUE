@@ -79,21 +79,20 @@ void ARidgeHUD::HealthView(ARidgeController* PC,AFogRun* Run,float X,float T)
     const auto& State=W.Condition;
     const auto& Outfit=W.Worn;
     const float A=X+19,CX=X+438,CY=T+285,R=X+881;
-    const FLinearColor Dry(.51f,.608f,.582f),FogTone(.038f,.05f,.047f);
-    const FLinearColor DeepField(.006f,.009f,.009f),Orange(.955f,.657f,.345f);
+    const FLinearColor Dry(.522f,.669f,.669f),FogTone(.021f,.079f,.084f);
+    const FLinearColor DeepField(.004f,.011f,.014f),Orange(.955f,.657f,.345f);
     Buttons.Add({{A,T},{842,580},EKeys::F12});
     Wash(A,T,1259,580,DeepField,Carbon,true);
     Vignette(CX,CY,417,284,Opacity(FogTone,.96f));
     Vignette(CX,CY+182,210,89,Opacity(DeepField,.57f));
-    for(int I=0;I<30;++I)for(int J=0;J<19;++J)
+    // Faint registration crosses leave the joint leaders and wound symbols clear.
+    for(int I=0;I<6;++I)for(int J=0;J<4;++J)
     {
-        const float PX=A+13+I*28,PY=T+40+J*28;
-        if(I%5==2&&J%5==1)
-        {
-            Panel(PX-2,PY,6,1,Opacity(Dry,.09f));Panel(PX,PY-2,1,6,Opacity(Dry,.09f));
-        }
-        else Panel(PX,PY,1.5f,1.5f,Opacity(Dry,.059f));
+        const float PX=A+69+I*140,PY=T+68+J*140;
+        Panel(PX-3,PY,7,1,Opacity(Dry,.16f));
+        Panel(PX,PY-3,1,7,Opacity(Dry,.16f));
     }
+    Wash(R-12,T,417,576,Opacity(SeaInk,.74f),Opacity(Carbon,.12f),true);
     Type((W.Body.Get()==PC->Runner()?UFogOrigin::Badge(*PC,W.Body->IsSilver()?TEXT("SILVER H"):TEXT("行动员    /    06")):FString(W.Body->IsSilver()?TEXT("SILVER H"):TEXT("行动员    /    06"))),A+12,T+20,172,16,Paper,Heavy);
     Type(FString::Printf(TEXT("%.1f kg"),W.WornMass()),A+141,T+20,88,17,Ash,Dial);
     const auto& Record=State.Sim.S;
@@ -257,6 +256,11 @@ void ARidgeHUD::HealthView(ARidgeController* PC,AFogRun* Run,float X,float T)
         Stroke.Line(EndX,Base,EndX+M.Width*Dir,Base,Opacity(Ink,Active||Hot?.80f:.28f),1);
         Ring(M.Dot,Rad+1,Opacity(DeepField,.94f),2.9f);
         Ring(M.Dot,Rad,Opacity(Accent,Bright||Hurt?1.f:.56f),Bright?1.9f:1.25f);
+        if(Hurt&&Injury.Bleed>0.f)
+        {
+            const float Phase=FMath::Clamp(State.Phase,0.f,1.f);
+            Ring(M.Dot,Rad+3.f+5.f*Phase,Opacity(Alert,.72f*(1.f-Phase)),1.7f);
+        }
         if(Hurt||Active||Hot)Panel(M.Dot.X-1.5f,M.Dot.Y-1.5f,3,3,Accent);
         Type(B::Name(Site),LeftX+6,Y+12,M.Width-12,Active||Hot?20:18,Active||Hot?Ivory:Hurt?Paper:Dry,Heavy,M.OnRight?0.f:1.f);
         const float StartBar=M.OnRight?LeftX+M.Width-69:LeftX+6;
@@ -312,9 +316,10 @@ void ARidgeHUD::HealthSupply(ARidgeController* PC,AFogRun* Run,float R,float T)
     {
         const float X=R+136*(I%3),Y=T+97+41*(I/3);
         const bool Warn=I<4?Values[I]<27:Values[I]>65;
+        Wash(X,Y-16,123,34,Opacity(Warn?Alert:SteelPlate,Warn?.134f:.71f),Ghost);
         Type(Names[I],X+3,Y,60,16,Paper);
         Type(LexToString(FMath::RoundToInt(Values[I])),X+58,Y-1,61,23,Warn?Alert:Ivory,EFogFace::Watch,1);
-        Meter(X+3,Y+14,116,2,Values[I]*.01f,Warn?Alert:I>=4?Warm:I==2?Steel:Moss);
+        Meter(X+3,Y+14,116,3,Values[I]*.01f,Warn?Alert:I>=4?Warm:I==2?Steel:Moss);
     }
     FString Timers;
     auto Append=[&](const TCHAR* Word,float Seconds)
@@ -340,8 +345,10 @@ void ARidgeHUD::HealthSupply(ARidgeController* PC,AFogRun* Run,float R,float T)
         ++Shown;
         const bool Hot=Over(X,Y,62,73),On=K==Selected;
         const bool Usable=W.CanUseCare(K,Site);
-        if(Hot||On)Wash(X,Y,62,73,Opacity(Brass,.04f),Opacity(Brass,Hot?.29f:.20f),true);
-        if(On||Usable)Panel(X+1,Y+71,60,On?2:1,On?Amber:Moss);
+        const float Light=Highlight(X,Y,Hot);
+        Wash(X,Y,62,73,On?SelectedInk:Usable?SteelPlate:Shade,Carbon,true);
+        if(Light>0.f)Wash(X,Y,62,73,Ghost,Opacity(Brass,.22f*Light),true);
+        if(On||Usable)Panel(X+1,Y+71,60,On?3:1,On?Amber:Moss);
         Model(FogStore::Model(K),X+5,Y+1,48);
         Type(FogText::CareLabel(K),X,Y+59,62,14,On?Ivory:Usable?Paper:Ash,On?Heavy:Body,.5f);
         const FString Digits=LexToString(Count);
@@ -354,6 +361,7 @@ void ARidgeHUD::HealthSupply(ARidgeController* PC,AFogRun* Run,float R,float T)
     {
         if(W.LastFamily>=0||W.LastFamily==-2||W.LastFamily==Fog::KnifeHit)
         {
+            Wash(R,T+318,396,56,Opacity(W.LastDamage>0?Alert:Moss,.072f),Ghost);
             Type(FString::Printf(TEXT("上次受击   %s    /    %s    /    %s"),ZoneName(EFogZone(W.LastZone)),
                 W.LastFamily==Fog::KnifeHit?TEXT("工具刀"):W.LastFamily==-2?TEXT("手雷"):Series(W.LastFamily).Name,W.LastStopped?W.bLastThrough?TEXT("穿透"):TEXT("防护生效"):TEXT("无减免")),
                 R+3,T+335,394,15,Paper,Heavy);

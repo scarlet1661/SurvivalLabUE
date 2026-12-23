@@ -25,6 +25,9 @@ void ARidgeHUD::KitTabs(ARidgeController* PC,float X,float Y)
     Box(X+842,Y+18,130,42,TEXT("Tab  背包"),EKeys::Tab,Kit);
     const auto* Run=PC->Fog();
     const auto* Patient=Run&&Run->bReady&&!Run->R().Runners.IsEmpty()?&Run->Player().Condition:nullptr;
+    if(Patient)
+        Type(FString::Printf(TEXT("%s    /    %s"),Fog::FieldName(Run->R().MapId),*Fog::Time(Run->TimeLeft())),
+             X+248,Y+41,225,16,FogStyle::Ash,FogStyle::Body,1);
     const bool Pending=Patient&&Patient->Obscured();
     Box(X+980,Y+18,151,42,Pending&&!Body?TEXT("B  检查伤势"):TEXT("B  健康"),EKeys::B,Body);
     if(Pending||(!Body&&Patient&&Patient->Sim.S.Bleeding()))
@@ -45,18 +48,17 @@ void ARidgeHUD::FieldOrders(ARidgeController* PC,AFogRun* Run)
     const bool Filed=Book.HasNote(FogWatch::Site(S.MapId));
     const bool Note=FogWatch::CanMark(S,Book);
     const bool Signed=S.Contract>=0;
-    PaperWindow(X,Y,1298,706,TEXT("任务"),FString::Printf(TEXT("%s     /     %s"),
-        Fog::FieldName(S.MapId),*Fog::Time(Run->TimeLeft())));
+    PaperWindow(X,Y,1298,706,TEXT("任务"),FString());
     KitTabs(PC,X,Y);
     auto Row=[&](int Index,EFogGlyph Pic,const FString& Category,const FString& Title,const FString& Detail,
         const FString& Action,const FKey& Key)
     {
         const float H=Y+101+Index*143;
         const bool Active=Key!=EKeys::Invalid;
-        Wash(L,H,784,129,Index?Shade:SelectedInk,Carbon);
-        Panel(L,H,3,129,Index?Rule:Brass);
-        Glyph(Pic,L+22,H+21,24,Index?Steel:Warm);
-        Type(Category,L+60,H+33,496,17,Index?Ash:Warm,Heavy);
+        const auto Tint=Index==0?Brass:Index==1?SeaGlass:Index==2?Steel:Moss;
+        LedgerLeaf(L,H,784,129,Index?Shade:SelectedInk,Tint,Active?.095f:.033f);
+        Glyph(Pic,L+22,H+21,24,Tint);
+        Type(Category,L+60,H+33,496,17,Index?Paper:Warm,Heavy);
         Type(Title,L+22,H+67,539,23,Ivory,Heavy);
         Type(Detail,L+22,H+103,539,17,Paper);
         if(Active)Box(L+574,H+42,188,47,Action,Key);
@@ -77,7 +79,9 @@ void ARidgeHUD::FieldOrders(ARidgeController* PC,AFogRun* Run)
     Row(3,Icon::Module,TEXT("船上制造"),Goal.IsEmpty()?FString(TEXT("未指定备料")):Goal,
         Next>=0?FString::Printf(TEXT("候选位置    %02d 号箱    /    数量未知"),Next+1):FString(TEXT("回舰后可调整制造目标")),
         Next>=0?TEXT("V  标记材料"):TEXT("备料单"),Next>=0?EKeys::V:EKeys::Invalid);
-    Panel(A,Y+101,433,557,Shade);
+    Wash(A,Y+101,433,557,SeaInk,Shade,true);
+    ChartPrint(A,Y+101,433,63,.61f,.71f);
+    Panel(A,Y+101,121,2,SeaGlass);
     Type(TEXT("行动路线"),A+23,Y+137,320,21,Ivory,Heavy);
     FogMap(PC,Run,A+17,Y+173,399,292,false);
     const int Target=Run->Objective();
@@ -133,19 +137,24 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
     const FLinearColor Pearl(.914f,.92f,.884f),Stone(.595f,.669f,.638f),Orange(.847f,.552f,.264f);
     const bool Hidden=State.Obscured();
     const FLinearColor Health=Hidden?Stone:Me.Link<30?Alert:Me.Link<60?Warm:Pearl;
-    const FLinearColor Cool(.443f,.65f,.678f),Glass(.009f,.013f,.013f,.68f);
-    const FLinearColor Hand=State.Hold<23?Orange:Cool,Move=Total<20?Orange:Stone;
+    const FLinearColor Glass(.004f,.012f,.016f,.68f);
+    const FLinearColor Hand=State.Hold<23?Orange:Steel,Move=Total<20?Orange:SeaGlass;
     FogInk::FFieldInk Lines(*this,*Canvas);
     // Both readouts share an unbroken, feathered lower exposure.
     Wash(0,Height-188,Width,188,Ghost,Opacity(Carbon,.455f),true);
-    Vignette(A+65,H+75,387,158,Opacity(Carbon,.515f));
+    Vignette(A+101,H+57,391,155,Opacity(Carbon,.67f));
     auto Rail=[&](float Y,float Size,float Amount,FLinearColor Tint)
     {
         const float Reach=FMath::Clamp(Amount*.01f,0.f,1.f)*Span;
-        Panel(L,Y,Span,Size,Opacity(Pearl,.225f));
+        // Place the dark lip beneath the painted segment so the reserve
+        // remains readable against the open sky, sunlit roofs and sea foam.
+        Panel(L-1,Y-1,Span+2,Size+2,Opacity(Dark,.62f));
+        Panel(L,Y,Span,Size,Opacity(Pearl,.24f));
         if(Reach>.01f)Panel(L,Y,Reach,Size,Tint);
+        if(Size>=6.f&&!Hidden)
+            for(int I=1;I<4;++I)Panel(L+I*.25f*Span-.75f,Y,1.5f,Size,Opacity(Dark,.59f));
     };
-    const auto Trace=Hidden?Stone:Me.Link<30?Alert:FLinearColor(.455f,.703f,.588f);
+    const auto Trace=Hidden?Stone:Me.Link<30?Alert:FLinearColor(.388f,.88f,.717f);
     const float Centre=H+22;
     const int Begin=B::Points-State.Recorded;
     Type(Hidden?FString(TEXT("—")):FString::FromInt(FMath::CeilToInt(Me.Link)),A-4,H+16,71,46,Health,EFogFace::Watch);
@@ -156,14 +165,19 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
         Lines.Line(X-84.f/(B::Points-1),Centre-State.Sample(I-1)*15.5f,X,Centre-State.Sample(I)*15.5f,
             Opacity(Trace,I<Begin?.27f:.43f+.57f*I/B::Points),1.38f);
     }
+    if(!Hidden&&State.Recorded)
+    {
+        const float Last=Centre-State.Sample(B::Points-1)*15.5f;
+        Panel(A+166,Last-2,4,4,Trace);
+    }
     if(Hidden)Type(TEXT("B    检查伤势"),A+87,H+18,172,18,Pearl,Heavy);
     else Type(FString::FromInt(FMath::RoundToInt(State.Beat)),A+170,H+18,40,24,Trace,EFogFace::Watch,1);
     if(!Hidden)Type(TEXT("BPM"),A+216,H+20,37,15,Opacity(Trace,.95f),EFogFace::Watch);
     const float K0=A+2;
     Panel(K0,H+44,15,5,Health);Panel(K0+5,H+39,5,15,Health);
     Rail(H+43,7,Hidden?0.f:Me.Link,Health);
-    Rail(H+67,3.4f,Total,Move);
-    Rail(H+87,3.4f,State.Hold,Hand);
+    Rail(H+67,4.f,Total,Move);
+    Rail(H+87,4.f,State.Hold,Hand);
     // Wing and support symbols use a common 16-unit grid.
     Lines.Line(K0,H+65,K0+15,H+65,Move,1.75f);
     Lines.Line(K0+6,H+69,K0+13,H+69,Move,1.65f);
@@ -245,7 +259,7 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
         for(int Id:Me.Worn.Pouches)OnscreenCount+=Id==Job.Kind;
         OnscreenFeed=Job.bFlying?TEXT("已投出"):Job.bLow?TEXT("低抛"):TEXT("高抛");
         const float X=Width-44,Row=H+52;
-        Vignette(X-41,H+91,323,154,Opacity(Carbon,.64f));
+        Vignette(X-97,H+66,351,141,Opacity(Carbon,.70f));
         Type(FString::Printf(TEXT("%02d"),OnscreenCount),X-210,Row-4,73,69,
             OnscreenCount?Pearl:Stone,EFogFace::Watch);
         Type(FogStore::Label(Job.Kind),X-132,Row-14,133,20,Pearl,Heavy,1);
@@ -274,7 +288,7 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
         const bool Uncertain=!Short&&!Stroke&&Me.CountView.Unknown(Run->R().Elapsed,RoundsLeft);
         OnscreenCount=Stroke?INDEX_NONE:Uncertain?-2:RoundsLeft;
         const auto Font=EFogFace::Watch;
-        const auto Active=Uncertain?Orange:RoundsLeft==0?Alert:Pearl;
+        const auto Active=Uncertain?Orange:RoundsLeft==0?Alert:RoundsLeft<=3?Warm:Pearl;
         const FString Current=Uncertain?FString(TEXT("?")):FString::Printf(TEXT("%02d"),RoundsLeft);
         const FString Title=Short?FogStore::Variant(FogStore::SideSlot,Me.Worn.Rank[FogStore::SideSlot]):Me.Worn.Rank[0]<0?FString(TEXT("借用步枪")):FogStore::Variant(FogStore::Primary,Me.Worn.Rank[0]);
         if(Stroke)OnscreenFeed=Short?TEXT("换匣中"):TEXT("上膛中");
@@ -282,7 +296,7 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
         else if(!RoundsLeft)OnscreenFeed=TEXT("空膛");
         else {OnscreenFeed=FogStore::Series(AmmoType).Name;OnscreenFeed+=TEXT("弹");}
         const float X=Width-44;
-        Vignette(X-41,H+91,323,154,Opacity(Carbon,.64f));
+        Vignette(X-97,H+66,351,141,Opacity(Carbon,.70f));
 
         // Keep the digits legible over the rear sight on a narrow lens.
         if(PC->ViewDegrees<85)Vignette(X-175,H+49,104,75,Opacity(Carbon,(85-PC->ViewDegrees)*.032f));
@@ -298,15 +312,17 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
             Panel(BeginX+26,Row+6,21,4,Orange);
         }
         else Type(Current,BeginX-4,Row-4,73,69,Active,Font);
-        Type(Title,X-132,Row-14,133,20,Pearl,Heavy,1);
-        Type(OnscreenFeed,X-79,Row+11,82,15,Stroke?Orange:RoundsLeft?Stone:Alert,Body,1);
-        Type(Semi?TEXT("单发"):TEXT("全自动"),X-106,Row+11,54,14,Orange,Body);
+        Type(Title,X-132,Row-15,133,20,Pearl,Heavy,1);
+        const auto FeedInk=Stroke?Warm:RoundsLeft?Pearl:Alert;
+        Type(OnscreenFeed,X-61,Row+11,62,15,FeedInk,Body,1);
+        Type(Semi?TEXT("单发"):TEXT("全自动"),X-109,Row+11,46,14,Orange,Body);
+        if(Seated&&!Stroke&&RoundsLeft>0)
+            Panel(X-54,Row+23,54,2,RoundTint(AmmoType));
         for(int I=0;I<(Semi?1:3);++I)
         {
-            const float Px=X-126+I*5;
-            Lines.Line(Px,Row+16,Px+3.4f,Row+6,Orange,2.9f);
+            const float Px=X-128+I*5;
+            Lines.Line(Px,Row+16,Px+3.4f,Row+6,Orange,2.6f);
         }
-        const float Delta=SpanX/FMath::Max(1,CapacityTicks);
         if(Stroke)
         {
             Panel(BeginX,Y,SpanX,2,Opacity(Orange,.28f));
@@ -316,10 +332,20 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
         {
             Panel(BeginX,Y,SpanX,2,Uncertain?Opacity(Orange,.55f):Alert);
         }
-        else for(int I=0;I<CapacityTicks;++I)
+        else
         {
-            const float X0=BeginX+Delta*I;
-            Panel(X0,Y-3,Delta-2.5f,5,I<RoundsLeft?I<3?Orange:Stone:Opacity(Pearl,.22f));
+            // Five-round groups on the long strip, groups of four on the
+            // short strip. No tick count or last-round warning when unknown.
+            const int Group=CapacityTicks>15?5:4;
+            const float Gap=2.f,Extra=3.f;
+            const float Unit=(SpanX+Gap-Extra*((CapacityTicks-1)/Group))/CapacityTicks;
+            Panel(BeginX-1,Y-4,SpanX+2,9,Opacity(Dark,.54f));
+            for(int I=0;I<CapacityTicks;++I)
+            {
+                const float X0=BeginX+Unit*I+Extra*(I/Group);
+                const bool Loaded=I<RoundsLeft;
+                Panel(X0,Y-(Loaded?3.f:1.f),Unit-Gap,Loaded?7.f:5.f,Loaded?I<3?Orange:Pearl:Opacity(Ash,.51f));
+            }
         }
     }
     Lines.Render();

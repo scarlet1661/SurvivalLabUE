@@ -85,7 +85,7 @@ void ARidgeController::DisplayBench()
         {
         case 0:
             if(!Check(Page==EFogPage::Depot&&V->Slot<0&&V->Ledger.Revision==0&&!bCaptured,TEXT("fresh isolated desktop-free display proof")))return;
-            if(!Check(H->DispatchFont&&H->Symbols&&H->TideChart&&H->RidgePlan&&H->BasinPlan&&H->RackSurface&&H->CloseSurface&&H->Rack&&H->Samples.Num()==110&&UE_ARRAY_COUNT(Dispatch::Names)==110&&H->Views.Num()==4&&H->DetailLens,TEXT("all cooked display assets resolved")))return;
+            if(!Check(H->DispatchFont&&H->Symbols&&H->TideChart&&H->ReadoutFalloff&&H->RidgePlan&&H->BasinPlan&&H->RackSurface&&H->CloseSurface&&H->Rack&&H->Samples.Num()==110&&UE_ARRAY_COUNT(Dispatch::Names)==110&&H->Views.Num()==4&&H->DetailLens,TEXT("all cooked display assets resolved")))return;
             // Check the displayed mesh, not just an FBX on disk. A stale asset
             // can still pass a non-empty thumbnail check after a stock update.
             struct FToolSize { int Id; const TCHAR* Name; double Long,Short; };

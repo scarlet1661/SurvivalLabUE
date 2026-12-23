@@ -449,6 +449,7 @@ public:
     void PrimaryCard(const FFogEquipment& Outfit,const struct FFogRunner* W,int32 Card,float X,float Y,float D,float H,bool Focus,bool Target,bool Plan=false);
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> Symbols;
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> TideChart;
+    UPROPERTY(Transient) TObjectPtr<class UTexture2D> ReadoutFalloff;
     void ChartPrint(float X,float Y,float W,float H,float Alpha,float Row=.5f,float Column=.5f);
     void LedgerLeaf(float X,float Y,float W,float H,FLinearColor Base,FLinearColor Edge,float Alpha=.12f);
     void StepPaper(EFogPage Page);

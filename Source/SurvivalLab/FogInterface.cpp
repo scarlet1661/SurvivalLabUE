@@ -408,7 +408,8 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     }
     if(PC->bCompass)
     {
-        Vignette(CX,1,433,98,Opacity(Carbon,.62f));
+        Vignette(CX,8,466,91,Opacity(Carbon,.81f));
+        Vignette(CX,14,348,44,Opacity(Carbon,.28f));
         const float Heading=FRotator::ClampAxis(Ch->AimHeading().Yaw+90.f);
         static const TCHAR* Cardinal[]={TEXT("北"),TEXT("东北"),TEXT("东"),TEXT("东南"),TEXT("南"),TEXT("西南"),TEXT("西"),TEXT("西北")};
         for(int I=-9;I<=9;++I)
@@ -417,13 +418,15 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
             const float X=CX+(Index*5.f-Heading)*4.85f;
             const int Az=(Index+72)%72;
             const bool Major=Az%9==0;
-            const float FadeTick=1.f-.57f*FMath::Pow(FMath::Abs(I)/9.f,2.f);
-            Panel(X,37,Major?1.6f:1,Major?9:Az%3?3:6,Opacity(Ivory,FadeTick*(Major?.93f:.62f)));
-            if(Major)Type(Cardinal[Az/9],X-41,23,82,15,Opacity(Ivory,FadeTick),Body,.5f);
+            const float FadeTick=1.f-.39f*FMath::Square(float(I)/9.f);
+            const auto Hue=Az==0?Warm:Ivory;
+            Panel(X,37,Major?2:1,Major?9:Az%3?3:6,Opacity(Hue,FadeTick*(Major?.97f:.74f)));
+            if(Major)Type(Cardinal[Az/9],X-41,22,82,16,Opacity(Hue,FadeTick),Heavy,.5f);
         }
-        Ink(CX-4,51,CX,47,Brass,1.6f);
-        Ink(CX+4,51,CX,47,Brass,1.6f);
-        Type(FString::Printf(TEXT("%03d"),FMath::RoundToInt(Heading)%360),CX-29,63,58,18,Ivory,EFogFace::Watch,.5f);
+        Plate(CX-24,51,48,23,Opacity(Carbon,.74f),4);
+        Ink(CX-5,51,CX,46,Brass,1.9f);
+        Ink(CX+5,51,CX,46,Brass,1.9f);
+        Type(FString::Printf(TEXT("%03d"),FMath::RoundToInt(Heading)%360),CX-24,62,48,20,Ivory,EFogFace::Watch,.5f);
     }
     const auto& Call=S.Watch;
     const auto& Desk=FogWatch::Desk(S.MapId);
@@ -432,7 +435,9 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         const float P=FocusedView?94.f:124.f;
         const float Start=FocusedView?Width-354:CX-224;
         const float Span=FocusedView?311.f:448.f;
-        Plate(Start,P,Span,61,Opacity(Carbon,.92f),6);
+        Plate(Start,P,Span,61,Opacity(Carbon,.94f),6);
+        const float LeftOnAir=FMath::Clamp(1.f-float(S.Elapsed-Call.CalledAt)/FogWatch::CallSeconds,0.f,1.f);
+        Panel(Start,P+59,(Span-6)*LeftOnAir,2,SeaGlass);
         if(!FocusedView)Glyph(Icon::Radio,Start+17,P+16,26,Brass);
         const float Pad=FocusedView?13.f:61.f;
         Type(FString(Desk.Label)+TEXT("    /    17:40"),Start+Pad,P+16,Span-Pad-104,15,Warm,Heavy);
@@ -462,11 +467,11 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     if(Me.Exit>=0)
     {
         const float Need=Run->GateTime(Me.Exit);
-        Plate(CX-222,B+9,444,67,Carbon,7);
+        LedgerLeaf(CX-222,B+9,444,67,SeaInk,Moss,.10f);
         Glyph(Icon::Gate,CX-199,B+27,25,Moss);
         Type(Run->PlaceName(Me.Exit)+FString(TEXT("   撤离中")),CX-159,B+39,243,21,Ivory,Heavy);
         Type(FString::Printf(TEXT("%.1f s"),FMath::Max(.0f,Need-Me.Waiting)),CX+95,B+39,103,26,Moss,Dial,1);
-        Meter(CX-222,B+73,436,4,Me.Waiting/Need,Moss);
+        Meter(CX-222,B+72,444,5,Me.Waiting/Need,Moss);
     }
     else if(!Prompt.IsEmpty()&&Prompt!=TEXT("已取空"))
     {

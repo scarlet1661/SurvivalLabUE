@@ -59,8 +59,9 @@ void ARidgeHUD::ReturnBook(ARidgeController* PC,AFogRun* Run)
     for(int I=0;I<2;++I)
     {
         const float P=A+I*284;
-        Panel(P,Y+145,273,88,Shade);
-        Glyph(I?Icon::Wallet:Icon::Crate,P+13,Y+156,20,Ash);
+        const auto Tone=I?(Profit<0?Alert:Accent):Steel;
+        LedgerLeaf(P,Y+145,273,88,Shade,Tone,.102f);
+        Glyph(I?Icon::Wallet:Icon::Crate,P+13,Y+156,20,Tone);
         const FString LabelText=I?(S.bPractice?TEXT("演练净额"):!S.bSaved?TEXT("待到账净额"):TEXT("净收入")):
             Paid?FString::Printf(TEXT("入库 %d 件  ·  估值"),Saved):FString(TEXT("随身物资估值"));
         Type(LabelText,P+42,Y+167,213,16,Paper);
@@ -74,6 +75,7 @@ void ARidgeHUD::ReturnBook(ARidgeController* PC,AFogRun* Run)
         const int Count=W.Count(I);
         if(!Count)continue;
         const float At=A+N++*70;
+        Wash(At,Y+242,63,85,SteelPlate,Carbon,true);
         StockArt(I,At,Y+242,63);
         const int Remain=!Won&&Paid?W.ProtectedCount(I):Count;
         if(!Remain)Panel(At,Y+242,63,63,Veil);

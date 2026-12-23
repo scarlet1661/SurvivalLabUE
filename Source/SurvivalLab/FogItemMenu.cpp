@@ -850,10 +850,11 @@ void ARidgeHUD::RenderItemMenu(ARidgeController* PC)
         if(Danger)Panel(X+12,R-1,D-24,1,Rule);
         Glyph(L.Mark,X+15,R+10,17,Enabled&&!Hot&&!Danger?Paper:Ink);
         const FString Tip=Busy?FString(TEXT("搜索中")):L.Hint;
+        const float TipSpace=Tip.IsEmpty()?0.f:FMath::Clamp(float(TypeWidth(Tip,14,Body))+2.f,36.f,78.f);
         Type(L.Op==EOp::Inspect&&M.bSide?FString(M.Expanded?TEXT("收起弹序"):TEXT("查看弹序")):
             L.Op==EOp::Inspect&&M.Expanded?FString(TEXT("收起详情")):L.Label,
-            X+44,R+18,Tip.IsEmpty()?D-78:D-140,16,Ink,Hot?Heavy:Body);
-        if(!Tip.IsEmpty())Type(Tip,X+D-94,R+18,78,14,Hot?Ink:Ash,Body,1);
+            X+44,R+18,Tip.IsEmpty()?D-78:D-66-TipSpace,16,Ink,Hot?Heavy:Body);
+        if(!Tip.IsEmpty())Type(Tip,X+D-16-TipSpace,R+18,TipSpace,14,Hot?Ink:Ash,Body,1);
         else if(L.Op==EOp::Inspect)Glyph(M.Expanded?EIcon::Up:EIcon::Down,X+D-31,R+11,14,Hot?Ink:Ash);
     }
 }

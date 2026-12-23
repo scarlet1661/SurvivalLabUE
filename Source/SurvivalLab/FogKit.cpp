@@ -26,8 +26,6 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     const float StandX=Centre-185;
     const auto& S=Run->R();
     PaperWindow(X,Y,1298,706,Health?TEXT("健康"):TEXT("随身装备"),FString());
-    Type(FString::Printf(TEXT("%s    /    %s"),Fog::FieldName(S.MapId),*Fog::Time(Run->TimeLeft())),
-         X+248,Y+41,225,16,Ash,Body,1);
     KitTabs(PC,X,Y);
 
     if(PC->bFitDrag&&CursorPos.X>=0&&CursorPos.Y>=0)PC->MoveFitDrag(CursorPos);
