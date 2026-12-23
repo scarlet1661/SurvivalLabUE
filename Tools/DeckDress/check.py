@@ -32,6 +32,43 @@ lay=json.loads((out/'layout.json').read_text('utf-8'));extra=[(np.array(c['cente
 # ---- service deck
 src=(root/'Source/SurvivalLab/FogCabinDeck.cpp').read_text('utf-8');jobs=[[f3(m[i:i+3]) for i in (0,3,6,9)] for m in re.findall(r'\{'+num+','+num+','+num+','+num+r',TEXT',src)];limits=[(f3(m[:3]),f3(m[3:])) for m in re.findall(r'Limit\('+num+','+num+r'\)',src)]
 limits+=[(np.array((x,0,80.)),np.array((8,637,80.))) for x in (-1146,1146)]+[(j[2],j[3]) for j in jobs];test('source still lists four work points and their limits',len(jobs)==4 and len(limits)>=12,(len(jobs),len(limits)))
+# Check the actual moving meshes against the actual platform, not just the
+# overlay. Verify the full 525 degrees of roll, allowing contact only
+# inside the central drive shaft, or at the small centre pin of a dial.
+parts=[read(out.parent/'Service'/('SM_Service'+key+'06.fbx')) for key in ('Valve','Needle','Witness')]
+test('separate dial, wheel and green lens',
+    [m['slots'] for m in parts]==[['Enamel'],['Enamel'],['Glow']] and
+    all(not m['flip'] and np.isfinite(m['P']).all() for m in parts))
+housing=tree(D0)
+sweep_errors=[]
+def sweep(i,at,axis,lo,hi,allowed):
+    part=parts[i]
+    long,left,z=part['P'].T
+    radial=np.hypot(left,z)
+    permitted={idx for idx,face in enumerate(part['F']) if np.any(radial[list(face)]<=allowed)}
+    s=np.array((-axis[1],axis[0],0.))
+    for angle in np.linspace(lo,hi,max(1,1+math.ceil((hi-lo)/5))):
+        c=math.cos(math.radians(angle));d=math.sin(math.radians(angle))
+        pts=at+np.column_stack((long,left*c+z*d,z*c-left*d))@np.array((axis,s,(0,0,1)))
+        touch=tree(dict(P=pts,F=part['F'])).overlap(housing)
+        if any(k not in permitted for k,_ in touch):
+            sweep_errors.append((i,r(at),round(angle,1),r(pts[part['F'][next(k for k,_ in touch if k not in permitted)][0]])))
+            return
+for at,axis,_,_ in jobs[:3]:
+    s=np.array((-axis[1],axis[0],0))
+    sweep(0,at,axis,0,525,4.55)
+    for u in (-34,35):
+        sweep(1,at+s*u-axis*21.55+(0,0,42),axis,-60,110,.86)
+    # The green lamp is deliberately bedded into its black holder.
+    data=parts[2]['P']
+    test('pilot before cabinet '+str(r(at)),data[:,0].max()>=0. and
+         47.31+data[:,0].min()<=47.12 and np.hypot(*data[:,1:].T).max()<2.51)
+test('three wheel rims and six needles clear the housing through the full stroke',not sweep_errors,sweep_errors[:5])
+target=read(out.parent/'Range/SM_SightingPlate06.fbx')
+face=target['P']
+paint=face[(np.hypot(face[:,1],face[:,2]+57)<=33.03)&(face[:,0]<-2.01)]
+test('target rings share one face within 1mm of the hit plane',
+     len(paint)>48 and np.ptp(paint[:,0])<.001 and abs(paint[0,0]+2.)<.1,len(paint))
 P=deck['P'];T=tree(deck);high=P[P[:,2]>6.5]
 # The deck slab itself reaches z=0. A large vertical margin here used
 # to hide everything in the lower 60 cm, including both complete bitts.

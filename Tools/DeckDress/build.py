@@ -13,7 +13,7 @@ from kit import *
 import kit
 from mathutils.interpolate import poly_3d_calc
 rng.seed(60505)
-HEMP='a0967b';MANILA='8c7a58';CANVAS='6a6b58';OLIVE='555a49';BRICK='7c4536';CREAM='b9b39c';BLACK='20282a';ZINCO='7c847e';BRASS='937d4e';COAT='5a6a66'
+HEMP='b9a47d';MANILA='96744a';CANVAS='8e805d';OLIVE='495a49';BRICK='a54d32';CREAM='ccbea1';BLACK='1b2326';ZINCO='84877e';BRASS='ae8649';COAT='3e6b68'
 base=None
 class Joint:
     """Crevice shade of a layer also sees the deck below it."""

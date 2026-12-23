@@ -59,6 +59,9 @@ bool FFogReach::Build(AActor& Anchor,FVector Offset)
         Piece->SetGenerateOverlapEvents(false);
         Piece->SetCanEverAffectNavigation(false);
         Piece->RegisterComponent();
+#if WITH_EDITOR
+        if(Parts.IsEmpty()&&Anchor.IsA<AFogCabin>())AFogCabin::FinishEntrySurface(Mesh,TEXT("FlatsSilt"));
+#endif
         Parts.Add(Piece);
         return true;
     };

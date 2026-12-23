@@ -1,5 +1,6 @@
 #include "FogCabin.h"
 #include "FogSun.h"
+#include "Components/SpotLightComponent.h"
 #include "FogPoint.h"
 #include "FogRun.h"
 #include "FogCabinStores.h"
@@ -1677,6 +1678,17 @@ void ARidgeController::CabinBench()
         if(!Check(Room->DeckShift==0&&Room->Daylight==(Day?1.f:0.f)&&Room->CloseLook<.01f&&
             FMath::Abs(Ch->LastCam.Z-DeckBase.Z-157.)<30.&&Move->IsMovingOnGround(),
             TEXT("maintenance deck sees the same horizon at actual player eye height without window zoom")))return;
+        int Lit=0,Shadowed=0;
+        for(const auto& Lamp:Room->DeckLamps)
+        {
+            if(IsValid(Lamp)&&Lamp->IsVisible()&&Lamp->Intensity>0.f)
+            {
+                ++Lit;
+                if(Lamp->CastShadows)++Shadowed;
+            }
+        }
+        if(!Check(Room->DeckLamps.Num()==10&&Lit==(Day?0:10)&&Shadowed==(Day?0:4),
+            TEXT("deck fixtures extinguish at noon and cast local shadows at night")))return;
         Shot(Day?TEXT("deck-sea"):TEXT("deck-sea-night"));
         Room->PreviewHour=Day?1.f:-1.f;
         Advance(Day?2012:230);return;
@@ -1697,12 +1709,15 @@ void ARidgeController::CabinBench()
     }
     if(Stage==21)
     {
+        Room->PreviewHour=Subtest==1?1.f:12.f;
         AimStation(Subtest);Advance();return;
     }
     if(Stage==22)
     {
         if(Elapsed<.38f)return;
         if(!Check(Room->ValveTarget()==Subtest&&Move->IsMovingOnGround(),TEXT("reachable valve faces player")))return;
+        if(!Check(Room->Witness.Num()==3&&Room->Needles.Num()==6&&!Room->Witness[Subtest]->IsVisible()&&
+            (Subtest==0||Room->Witness[Subtest-1]->IsVisible()),TEXT("instrument panel restores persisted valve receipts on re-entry")))return;
         Hotkey(EKeys::F);Hotkey(EKeys::F);
         if(!Check(Room->Valve==Subtest&&LockerSave.Cards==(1<<Subtest)-1,TEXT("duplicate F cannot skip work")))return;
         Advance();return;
@@ -1712,13 +1727,18 @@ void ARidgeController::CabinBench()
         if(Elapsed<.65f)return;
         if(Mixing&&!Check(IsValid(Room->WheelSound)&&Room->WheelSound->IsPlaying(),TEXT("mechanical sound follows an active turn")))return;
         if(!Check(Room->Stroke>.2f&&Room->Stroke<.9f,TEXT("valve in motion before result")))return;
-        if(!Subtest)Shot(TEXT("cabin-valve"));
+        const auto Angle=Room->Needles[Subtest*2]->GetRelativeRotation().Roll;
+        if(!Check(!Room->Witness[Subtest]->IsVisible()&&(Subtest==0?Angle>-41.&&Angle<87.:
+            Subtest==1?Angle<69.&&Angle>-19.:Angle>-48.&&Angle<2.),TEXT("pressure responds before the receipt light")))return;
+        Shot(Subtest==0?TEXT("cabin-valve"):Subtest==1?TEXT("cabin-pump-night"):TEXT("cabin-return"));
         Advance();return;
     }
     if(Stage==24)
     {
         if(Elapsed<1.45f)return;
         if(Mixing&&!Check(!IsValid(Room->WheelSound),TEXT("valve clears its voice on release")))return;
+        if(!Check(Room->Witness[Subtest]->IsVisible(),TEXT("only the completed job turns on its witness")))return;
+        if(Subtest==1)Shot(TEXT("cabin-pump-checked"));
         if(!Check(Room->Valve==-1&&LockerSave.Cards==(2<<Subtest)-1&&L.Credits==1800,TEXT("one valve persists and does not pay early")))return;
         const int Rev=L.Revision;
         Hotkey(EKeys::F);
@@ -1726,17 +1746,18 @@ void ARidgeController::CabinBench()
         if(Subtest==0)
         {
             Hotkey(EKeys::Escape);Hotkey(EKeys::Enter);
-            if(!Check(Room->DeckShift<0&&Room->DeckParts.IsEmpty()&&LockerSave.Cards==1&&L.Credits==1800,TEXT("early exit without earnings keeps partial inspection")))return;
+            if(!Check(Room->DeckShift<0&&Room->DeckParts.IsEmpty()&&Room->DeckLamps.IsEmpty()&&Room->Witness.IsEmpty()&&Room->Needles.IsEmpty()&&LockerSave.Cards==1&&L.Credits==1800,TEXT("early exit without earnings keeps partial inspection")))return;
             Room->Show(ECabinPage::Deck);Hotkey(EKeys::Three);
         }
         if(++Subtest<3){Advance(21);return;}
+        Room->PreviewHour=-1.f;
         AimStation(3);Advance();return;
     }
     if(Stage==25)
     {
         if(!Check(Room->ValveTarget()==3,TEXT("return at numbered hatch")))return;
         Hotkey(EKeys::F);
-        if(!Check(Room->DeckShift<0&&LockerSave.Shifts==1&&L.Credits==1990&&!LockerSave.Cards&&!Room->SettleShift()&&
+        if(!Check(Room->DeckShift<0&&Room->DeckLamps.IsEmpty()&&LockerSave.Shifts==1&&L.Credits==1990&&!LockerSave.Cards&&!Room->SettleShift()&&
             L.Expeditions==0&&L.Credits==1990&&L.Count(FogStore::RifleFull)==3,TEXT("one receipt, no rare rewards, no double payout or expedition loss")))return;
         Hotkey(EKeys::Escape);Hotkey(EKeys::Enter);
         if(!Check(!bChangingWorld&&Room->Panel==ECabinPage::Smith&&bDepartureHints&&Room->Hint.Contains(TEXT("4")),

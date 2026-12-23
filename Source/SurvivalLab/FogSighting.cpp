@@ -74,6 +74,9 @@ bool AFogRun::EnterSighting(ARidgeController* PC)
     };
     auto* Floor=Mesh(Deck,FVector::ZeroVector);
     Mesh(Dress,FVector::ZeroVector);
+#if WITH_EDITOR
+    AFogCabin::FinishEntrySurface(Deck,TEXT("DeckCoat"));
+#endif
     // Local work lights for the two caged fixtures. Their falloff ends
     // behind the ready line, so the sight picture and targets do not change.
     for(int Side:{-1,1})

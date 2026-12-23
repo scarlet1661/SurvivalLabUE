@@ -3,6 +3,7 @@
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
 #include "Components/BoxComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/StaticMesh.h"
@@ -30,7 +31,9 @@ void AFogCabin::ClearDeck()
     for(int I=DeckParts.Num()-1;I>=0;--I)
         if(IsValid(DeckParts[I]))DeckParts[I]->DestroyComponent();
     DeckParts.Reset();
-    Wheels.Reset();
+    for(auto& Lamp:DeckLamps)if(IsValid(Lamp))Lamp->DestroyComponent();
+    DeckLamps.Reset();
+    Wheels.Reset();Needles.Reset();Witness.Reset();
     Valve=INDEX_NONE;Stroke=0.f;
     DeckShift=INDEX_NONE;
 }
@@ -43,7 +46,9 @@ bool AFogCabin::BeginShift()
     auto* Platform=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/SM_ServiceDeck06.SM_ServiceDeck06"));
     auto* Wheel=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/SM_ServiceValve06.SM_ServiceValve06"));
     auto* Dress=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/SM_WatchDeck06.SM_WatchDeck06"));
-    if(!Platform||!Wheel||!Dress){Tell(TEXT("维护甲板资源不完整"));return false;}
+    auto* Needle=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/SM_ServiceNeedle06.SM_ServiceNeedle06"));
+    auto* Signal=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/SM_ServiceWitness06.SM_ServiceWitness06"));
+    if(!Platform||!Wheel||!Dress||!Needle||!Signal){Tell(TEXT("维护甲板资源不完整"));return false;}
     auto Put=[&](UStaticMesh* Model,FVector P,FRotator R)
     {
         auto* Part=NewObject<UStaticMeshComponent>(this);
@@ -69,6 +74,9 @@ bool AFogCabin::BeginShift()
     };
     Put(Platform,FVector::ZeroVector,FRotator::ZeroRotator);
     Put(Dress,FVector::ZeroVector,FRotator::ZeroRotator);
+#if WITH_EDITOR
+    FinishEntrySurface(Platform,TEXT("DeckCoat"));
+#endif
     // Bitts and the short lines running from them to the rail.
     Limit({-849,-562,27.5},{73,28,27.5});
     Limit({1082,262,27.5},{28,72,27.5});
@@ -91,11 +99,58 @@ bool AFogCabin::BeginShift()
         Limit(J.Origin,J.Half);
         if(I<3)
         {
-            auto Face=J.Facing.Rotation();
-            if(V->Ledger.Cabin.Cards&(1<<I))Face.Roll=165;
+            const auto Face=J.Facing.Rotation();
+            const auto Left=FVector::CrossProduct(FVector::UpVector,J.Facing);
             Wheels.Add(Put(Wheel,J.Point,Face));
+            for(double U:{1.,70.})
+            {
+                auto* Hand=Put(Needle,J.Point+(U-35.)*Left-J.Facing*21.55+FVector(0,0,42),Face);
+                Hand->SetCastShadow(false);
+                Needles.Add(Hand);
+            }
+            auto* Green=Put(Signal,J.Point-124.*Left-J.Facing*7.69-FVector(0,0,23),Face);
+            Green->SetCastShadow(false);
+            Witness.Add(Green);
+            const bool Done=(V->Ledger.Cabin.Cards&(1<<I))!=0;
+            ShowValve(I,Done?1.f:0.f,Done);
         }
     }
+    // Match the brass-shaded lights and the four caged lamps in
+    // Tools/Cabin/service_deck.py. Lights live only for this shift.
+    auto Fit=[this](FVector At,FVector Aim,bool Pump,bool Shadows)
+    {
+        auto* Lamp=NewObject<USpotLightComponent>(this,NAME_None,RF_Transient);
+        Lamp->SetupAttachment(GetRootComponent());
+        Lamp->SetMobility(EComponentMobility::Movable);
+        Lamp->SetRelativeLocationAndRotation(ServiceDeck::Offset+At,Aim.Rotation());
+        Lamp->SetIntensityUnits(ELightUnits::Candelas);
+        Lamp->SetIntensity(0.f);
+        Lamp->SetVisibility(false);
+        Lamp->SetCastShadows(Shadows);
+        Lamp->SetSourceRadius(Pump?3.f:6.f);
+        Lamp->SetSourceLength(Pump?8.f:32.f);
+        Lamp->SetSpecularScale(Pump?.57f:.79f);
+        Lamp->SetInnerConeAngle(Pump?43.f:34.f);
+        Lamp->SetOuterConeAngle(Pump?77.f:66.f);
+        Lamp->SetAttenuationRadius(Pump?246.f:507.f);
+        Lamp->SetLightColor(Pump?FLinearColor(1.f,.689f,.373f):FLinearColor(.68f,.866f,1.f));
+        Lamp->RegisterComponent();
+        DeckLamps.Add(Lamp);
+    };
+    for(int I=0;I<3;++I)
+    {
+        const auto& J=ServiceDeck::Jobs[I];
+        Fit(J.Point-J.Facing*9.+FVector(0.,0.,54.),J.Facing*.05-FVector::UpVector,true,true);
+    }
+    for(int I=0;I<3;++I)
+    {
+        const auto& J=ServiceDeck::Jobs[I];
+        const auto Left=FVector::CrossProduct(FVector::UpVector,J.Facing);
+        Fit(J.Point-103.*Left+J.Facing*1.5+FVector(0,0,47.),-J.Facing*.44-FVector::UpVector,true,false);
+    }
+    for(double X:{-920.,-150.,560.,1030.})
+        Fit({X,519.,224.},{0.,-.22,-1.},false,X==-920.);
+    LightDeck();
     auto* Ch=PC->Runner();
     Ch->GetCharacterMovement()->StopMovementImmediately();
     Ch->SetActorLocationAndRotation(GetActorLocation()+ServiceDeck::Offset+FVector(-907,377,Ch->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+1),
@@ -178,8 +233,40 @@ bool AFogCabin::DeckKey(FKey K)
     return true;
 }
 
+void AFogCabin::LightDeck()
+{
+    const float Dark=1.f-FMath::SmoothStep(.04f,.77f,Daylight);
+    for(int I=0;I<DeckLamps.Num();++I)
+    {
+        auto* Lamp=DeckLamps[I].Get();
+        const float Cd=(I<3?1.84f:I<6?.49f:19.f)*Dark;
+        if(!FMath::IsNearlyEqual(Lamp->Intensity,Cd))Lamp->SetIntensity(Cd);
+        if(Lamp->IsVisible()!=(Cd>.001f))Lamp->SetVisibility(Cd>.001f);
+    }
+}
+
+void AFogCabin::ShowValve(int32 Id,float Phase,bool Checked)
+{
+    auto Face=ServiceDeck::Jobs[Id].Facing.Rotation();
+    Face.Roll=525.f*FMath::SmoothStep(0.f,1.f,Phase);
+    Wheels[Id]->SetRelativeRotation(Face);
+    // Pressure on either side of the valve. Drain unloads both lines;
+    // prime raises the downstream pressure; return equalises the circuit.
+    static constexpr float AtRest[][2]={{-41,14},{69,36},{-48,66}};
+    static constexpr float Open[][2]={{87,105},{-19,-49},{2,7}};
+    for(int K=0;K<2;++K)
+    {
+        const float Travel=FMath::SmoothStep(.08f+.12f*K,.82f+.18f*K,Phase);
+        Face.Roll=FMath::Lerp(AtRest[Id][K],Open[Id][K],Travel);
+        Needles[Id*2+K]->SetRelativeRotation(Face);
+    }
+    // Do not light the witness if the player backs away or a save failed.
+    Witness[Id]->SetVisibility(Checked);
+}
+
 void AFogCabin::DeckStep(float Dt)
 {
+    LightDeck();
     if(Valve==INDEX_NONE)return;
     const int Id=Valve;
     auto* V=PC->Voyage();
@@ -196,9 +283,7 @@ void AFogCabin::DeckStep(float Dt)
             Tell(V->Ledger.Cabin.Cards==7?TEXT("检查完毕    /    返回 06 舱领款"):TEXT("已检查"));
         }
     }
-    auto Face=ServiceDeck::Jobs[Id].Facing.Rotation();
-    Face.Roll=525.f*FMath::SmoothStep(0.f,1.f,Stroke);
-    Wheels[Id]->SetRelativeRotation(Face);
+    ShowValve(Id,Stroke,(V->Ledger.Cabin.Cards&(1<<Id))!=0);
     if(!Here||Stroke>=1.f){WheelAudio(false);Valve=INDEX_NONE;Stroke=0.f;}
 }
 

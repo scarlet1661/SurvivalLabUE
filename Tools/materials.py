@@ -167,6 +167,7 @@ u.log('[Ridge] SURFACES_OK '+str(len(all_names)))
 # Three measured colour layers. Detail normals, open pores and water films
 # are still driven by the local packed masks, never baked into a second light.
 plates={
+    'DeckCoat':('T_DeckCoat','3afdc134195d1edf5bd91b498ce9297f0a7369e07ff72d2014efa8ee61d9b882'),
     'Twill':('T_MarineTwill','a2bebf1ea640f3a214429364894370a8b347bed74fea44a37593716705248bf1'),
     'PortRecords':('T_PortRecords','5064a8d77c14e59563a3d45a8ce65a504746d3868a6caf2c0aea5965f64c816b'),
     'FlatsSilt':('T_FlatsSilt','80f9feae0dc9e7c04bbc18dba13ea06d71f1a74efdf6dd0fc5443dff1801dbef'),
@@ -683,6 +684,45 @@ return clamp(.29+.28*scuff-.111*silica+.168*(Dust.r-.5),.21,.68);
     output(polished,p.MP_ROUGHNESS)
     output(relief,p.MP_NORMAL)
     output(node('Constant',-222,146,r=.39),p.MP_SPECULAR)
+    finish()
+
+if not selected or 'DeckCoat' in only:
+    # The non-slip mineral bed is coarse underfoot, smoother at the feet of
+    # the pumps where shallow water fills the valleys. Preserve the primer.
+    m=mat('M_DeckCoat')
+    art=lib.load_asset(root+'/Field/T_DeckCoat')
+    assert art and art.get_editor_property('srgb')
+    salts=masked('YardWear',-1653,194,uv=node('TextureCoordinate',-2008,92,u_tiling=.39,v_tiling=.39))
+    sand=masked('Coat',-1651,-288,uv=node('TextureCoordinate',-2008,-305,u_tiling=1.62,v_tiling=1.62))
+    uv=node('TextureCoordinate',-1996,-617)
+    rot=shader('Finish / roller direction',-1647,-725,2,"""
+return float2(.904*UV.x+.427*UV.y,-.427*UV.x+.904*UV.y)+(.054*Patch.r);
+""",UV=uv,Patch=salts)
+    pigment=node('TextureSample',-1240,-781,texture=art,sampler_type=u.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    wire(rot,pigment,'UVs')
+    grains=masked('Quarry',-1339,623,normal=True,uv=node('TextureCoordinate',-1703,658,u_tiling=2.75,v_tiling=2.75))
+    ridges=masked('Coat',-1267,962,normal=True,uv=rot)
+    pond=shader('Thin films / islands',-1036,149,1,"""
+float surface=Brine.r*.65+Brine.g*.35+.075*(Iron.g-.5);
+return 1.-smoothstep(.385,.482,surface);
+""",Brine=salts,Iron=sand)
+    base=shader('Maritime enamel / salt and iron oxide',-569,-610,3,"""
+float3 enamel=clamp(Layer.rgb*float3(9.2,5.0,5.52),.19,2.14);
+float3 dry=Dye.rgb*lerp(1.,enamel,.91)*(.64+.51*Iron.r+.17*Air.r);
+return min(.67,dry*lerp(1.,.62,Wet));
+""",Layer=pigment,Iron=sand,Dye=node('VertexColor',-1208,-1046),Wet=pond,Air=salts)
+    relief=shader('Trowelled grit / filled depressions',-496,482,3,"""
+float2 d=Flake.xy*.64+Grit.xy*.49;
+return normalize(float3(d*lerp(1.,.135,Wet),1.));
+""",Flake=ridges,Grit=grains,Wet=pond)
+    film=shader('Specular lobe / salt water',-518,-42,1,"""
+return lerp(.47+.34*Iron.g,.112+.14*Iron.r,Wet);
+""",Iron=sand,Wet=pond)
+    output(base,p.MP_BASE_COLOR)
+    output(relief,p.MP_NORMAL)
+    output(film,p.MP_ROUGHNESS)
+    output(node('Constant',-245,363,r=.46),p.MP_SPECULAR)
+    output(amount(sand,.154,.011,-641,877,'B'),p.MP_METALLIC)
     finish()
 
 if not selected or 'Twill' in only:

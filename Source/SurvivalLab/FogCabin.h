@@ -80,6 +80,9 @@ class AFogCabin final : public AActor
 public:
     AFogCabin();
     bool Open(ARidgeController* Controller);
+#if WITH_EDITOR
+    static void FinishEntrySurface(UStaticMesh* Mesh,FName SurfaceSlot);
+#endif
     void Board(bool On);
     void ResumePage();
     void TrackPage(bool Flush=false);
@@ -182,7 +185,12 @@ public:
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> DisplayStands;
     int32 ExhibitRevision=INDEX_NONE;
     UPROPERTY(Transient) TArray<TObjectPtr<UPrimitiveComponent>> DeckParts;
+    UPROPERTY(Transient) TArray<TObjectPtr<class USpotLightComponent>> DeckLamps;
+    void LightDeck();
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Wheels;
+    UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Needles;
+    UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Witness;
+    void ShowValve(int32 Id,float Phase,bool Checked);
     int32 DeckShift=INDEX_NONE,Valve=INDEX_NONE;
     float Stroke=0;
     bool BeginShift();

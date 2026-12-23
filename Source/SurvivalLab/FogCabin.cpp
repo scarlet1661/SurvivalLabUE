@@ -15,12 +15,41 @@
 #include "Camera/CameraTypes.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/World.h"
+#if WITH_EDITOR
+#include "Materials/MaterialInterface.h"
+#include "TextureCompiler.h"
+#include "Engine/Texture.h"
+#endif
 
 AFogCabin::AFogCabin()
 {
     PrimaryActorTick.bCanEverTick=false;
     SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Cabin")));
 }
+
+#if WITH_EDITOR
+// Switching to the flats or an outside deck doesn't load a new level.
+// In an uncooked editor, the two ground materials may still have the
+// fallback checker at that point. Never flush the whole material queue.
+void AFogCabin::FinishEntrySurface(UStaticMesh* Mesh,FName SurfaceSlot)
+{
+    if(!FApp::CanEverRender())return;
+    const int32 Index=Mesh->GetMaterialIndex(SurfaceSlot);
+    if(!ensure(Index!=INDEX_NONE))return;
+    auto* Surface=Mesh->GetMaterial(Index);
+    if(!ensure(Surface))return;
+    const double Start=FPlatformTime::Seconds();
+    TArray<UTexture*> Maps;
+    Surface->GetUsedTextures(Maps);
+    Maps.RemoveAll([](const UTexture* Map){return !Map||!Map->IsDefaultTexture();});
+    if(!Maps.IsEmpty())FTextureCompilingManager::Get().FinishCompilation(Maps);
+    // IsCompiling() also returns false for jobs that have not yet been submitted.
+    const bool NeedsShader=!Surface->IsComplete();
+    if(NeedsShader)Surface->EnsureIsComplete();
+    UE_LOG(LogTemp,Display,TEXT("FOG_ENTRY surface=%s shaders=%d textures=%d wait=%.3fs"),
+        *Mesh->GetName(),int32(NeedsShader),Maps.Num(),FPlatformTime::Seconds()-Start);
+}
+#endif
 
 bool AFogCabin::Open(ARidgeController* Controller)
 {
@@ -29,6 +58,15 @@ bool AFogCabin::Open(ARidgeController* Controller)
     auto* Ch=PC->Runner();
     Home=Ch->GetActorTransform();
     Look=PC->GetControlRotation();
+#if WITH_EDITOR
+    // Request just these two surfaces while the cabin and player are built.
+    // A cooked game ships their compiled shaders and needs neither step.
+    if(FApp::CanEverRender())
+    {
+        LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Ridge/Materials/M_DeckCoat.M_DeckCoat"));
+        LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Ridge/Materials/M_FlatsSilt.M_FlatsSilt"));
+    }
+#endif
     // The cabin and sliding leaf have the same FBX pivot. Only the leaf moves.
     auto Mesh=[&](const TCHAR* Label)
     {

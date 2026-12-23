@@ -70,6 +70,8 @@ for source in sorted(content.rglob("*.uasset")):
             assert {"PassagePaper","RouteInk"} <= sections,sections
         if source.stem in ('SM_CoreLab','SM_MainHall','SM_Campus'):
             assert {"CivicPrint","Terrazzo","RouteInk"}<=sections,(short,sections)
+        if source.stem in ("SM_ServiceDeck06","SM_SightingDeck06"):
+            assert {"DeckCoat","Enamel","Rubber"}<=sections,(short,sections)
         if source.stem=="SM_LivedIn06":
             assert {"Twill","PortRecords","Enamel","Rubber","Wood"}==sections,(short,sections)
         if source.stem=="SM_Cabin06":
@@ -250,7 +252,7 @@ for spec in ["Watch"+k for k in sorted(set().union(*watch_sections.values()))]+[
 for name in "N1 N2 N3 E1 E2 E3 call answer reply0 reply1 reply2 rub tune repair sluice".split():
     sample=assets["Watch/S_"+name]
     assert isinstance(sample,u.SoundWave) and not sample.get_editor_property('looping'),name
-for name in goods+["StockCarrier","Cabin06","LivedIn06","ExhibitTray06","ExhibitPrism06","ExhibitHead06","CabinDoor06","CabinSea06","ServiceDeck06","WatchDeck06","ServiceValve06","SightingDeck06","WatchRange06","SightingPlate06","HaulWeb","HaulHook","PullTab06","WearNorth","WearBasin"]+["Watch"+suffix for suffix in "N1 N2 N3 E1 E2 E3 Recorder Tuner Turn Counter Slip Seal Float Cabin Set Memo Ticket Illum".split()]:
+for name in goods+["StockCarrier","Cabin06","LivedIn06","ExhibitTray06","ExhibitPrism06","ExhibitHead06","CabinDoor06","CabinSea06","ServiceDeck06","WatchDeck06","ServiceValve06","ServiceNeedle06","ServiceWitness06","SightingDeck06","WatchRange06","SightingPlate06","HaulWeb","HaulHook","PullTab06","WearNorth","WearBasin"]+["Watch"+suffix for suffix in "N1 N2 N3 E1 E2 E3 Recorder Tuner Turn Counter Slip Seal Float Cabin Set Memo Ticket Illum".split()]:
     assert isinstance(assets["Field/SM_"+name],u.StaticMesh),name
 # The editor exposes a temporary 32 x 32 placeholder while rebuilding a cold DDC.
 # Resolve those jobs before reading the actual imported UI dimensions.
@@ -348,7 +350,7 @@ for name,body in (("BP_PlayerCharacter","Trail/SK_Trail06"),("BP_TrainingDummy",
         assert sounds[u.Name("wade%d"%i)]==assets["Audio/S_wade%d"%i],name
 repair=assets['Field/T_PortBitumen']
 assert repair.get_editor_property('srgb') and repair in u.MaterialEditingLibrary.get_used_textures(assets['Materials/M_Asphalt'])
-for mat,tex,layers in [('Twill','MarineTwill',{'YardWear'}),('PortRecords','PortRecords',{'YardWear'}),('FlatsSilt','FlatsSilt',{'YardWear','Quarry','Quarry_N'}),('Terrazzo','StationChips',{'YardWear','Quarry','Quarry_N'}),('CivicPrint','CivicPrint',{'YardWear'})]:
+for mat,tex,layers in [('DeckCoat','DeckCoat',{'YardWear','Coat','Coat_N','Quarry_N'}),('Twill','MarineTwill',{'YardWear'}),('PortRecords','PortRecords',{'YardWear'}),('FlatsSilt','FlatsSilt',{'YardWear','Quarry','Quarry_N'}),('Terrazzo','StationChips',{'YardWear','Quarry','Quarry_N'}),('CivicPrint','CivicPrint',{'YardWear'})]:
     art=assets['Field/T_'+tex]
     assert art.get_editor_property('srgb') and art.get_editor_property('power_of_two_mode')==u.TexturePowerOfTwoSetting.STRETCH_TO_POWER_OF_TWO
     used=set(u.MaterialEditingLibrary.get_used_textures(assets['Materials/M_'+mat]))
