@@ -391,7 +391,15 @@ void AFogRun::ProgressShelf(FFogRunner& Who,float Dt)
             Who.Activity=EFogActivity::PickShelf;Who.ActivityNode=INDEX_NONE;
         }
     }
-    if(Who.ActivityLeft<=0.f)Abort(Who);
+    if(Who.ActivityLeft<=0.f)
+    {
+        // A seat and its under-seat parcel can share the same reaching area.
+        // Finish the rise before planning another pickup from the same spot.
+        // Interruptions still use Abort immediately; no item is reserved here.
+        const bool Rising=Ch->Stance==ERidgeStance::Low;
+        Abort(Who);
+        if(Rising)Who.NextPlan=R().Elapsed+FRidgePose::CrouchSeconds;
+    }
 }
 
 TArray<FVector> FogRoom::Route(const AFogRun& Run,const FVector& Start,int Id,bool CanClimb)

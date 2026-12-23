@@ -1540,7 +1540,7 @@ void ARidgeCharacter::UpdatePose(float Dt)
     if(bStep){P.Forward=Move.X;P.Right=Move.Y;}
     // Keep the original knee bend during a low-to-prone transfer.
     if(Stance!=ERidgeStance::Prone)
-        P.Crouch=Change(P.Crouch,Stance==ERidgeStance::Low?1:0,Dt,.34f);
+        P.Crouch=Change(P.Crouch,Stance==ERidgeStance::Low?1:0,Dt,FRidgePose::CrouchSeconds);
     P.Prone=Change(P.Prone,Stance==ERidgeStance::Prone?1:0,Dt,
         Stance==ERidgeStance::Prone?(bQuickDrop?.37f:.87f):.83f);
     P.Lean=FMath::FInterpTo(P.Lean,float(Lean),Dt,bSlow?2.4f:10.f);

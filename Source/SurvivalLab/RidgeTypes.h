@@ -157,6 +157,7 @@ struct FRidgePose
     }
     UPROPERTY(BlueprintReadOnly) float Forward=1;
     UPROPERTY(BlueprintReadOnly) float Right=0;
+    static constexpr float CrouchSeconds=.34f;
     UPROPERTY(BlueprintReadOnly) float Crouch=0;
     UPROPERTY(BlueprintReadOnly) float Prone=0;
     UPROPERTY(BlueprintReadOnly) float Airborne=0;

@@ -184,6 +184,33 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
         if(!Test(Peer.Activity!=EFogActivity::PickShelf&&Peer.Body->Pose.DeskReach<.01f&&
             !Peer.Body->Pose.bShelfReach&&Peer.Layout.Num()==V->SampleCount+1,
             TEXT("rival releases the item pose and receives no second grant")))return;
+        if(!Test(Peer.Body->Stance==ERidgeStance::Standing&&Peer.Body->Pose.Crouch<.65f,
+            TEXT("rival stands up between the two low reaches")))return;
+        // In the basin the independent under-seat parcel is already in range.
+        if(S.MapId==1&&Run->Near(Peer)==First+5)
+        {
+            if(!Test(Visible(Run->Node(First+5))&&!Peer.Visited.Contains(First+5),
+                TEXT("the next supply stays available throughout the rise")))return;
+            const auto Under=S.Cache(First+5)->Shelf(false);
+            if(!Test(Under.Tiles.Num()==1&&FogStore::IsCare(Under.Tiles[0].Kind),
+                TEXT("under-seat shelf has a single medical supply")))return;
+            V->Expected=Under.Tiles[0].Kind;
+            V->SampleCount=Peer.AvailableCare(V->Expected);
+            V->Phase=785;Advance(203);return;
+        }
+        EndBench();return;
+    }
+    if(V->Phase==785)
+    {
+        const auto& Peer=S.Runners[2];
+        if(!Peer.Visited.Contains(First+5)&&Elapsed<4.f)return;
+        // Dressings go in rig pockets first, unlike the ordinary seat parcel.
+        const auto Total=Peer.AvailableCare(V->Expected);
+        if(!Test(Peer.Visited.Contains(First+5)&&Total==V->SampleCount+1&&
+            !Visible(Run->Node(First+4))&&!Visible(Run->Node(First+5))&&
+            S.Cache(First+5)->Shelf(false).Tiles.IsEmpty(),
+            FString::Printf(TEXT("the second reach still collects the other parcel exactly once kind=%d start=%d now=%d bag=%d"),
+                V->Expected,V->SampleCount,Total,Peer.BagPieces(V->Expected))))return;
         EndBench();return;
     }
     if(Stage==0)
