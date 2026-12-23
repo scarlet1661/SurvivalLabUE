@@ -171,7 +171,13 @@ plates={
     'Asphalt':('T_CoastAggregate','88322b04506b9204ad828006b55aaea23a7f64d9d00c8ce5a1fffd7281f63da6'),
     'Enamel':('T_CoastPaint','54a59eb58fe2dbfda6c388a55372aec6bd08679f51308bb24ebba03bb11f88f1'),
 }
-for kind,(art,digest) in plates.items():
+botany={
+    'Fir':('T_CoastFir','bcf4ba89c9884bb6ee6e602046bcbed90cd8f366a7f53035e2d275130690f67f'),
+    'Needles':('T_CoastSpruce','0e0b77c75226d49e302a8a7dd3dd84ea8525c952e7abbc47c94fc1d915522bd1'),
+    'Rush':('T_CoastRush','9e61ac9c6181027d07194610019ff82261a346dc38a860597e4550e9ab485e5f'),
+}
+blade_cut={'Fir':.38,'Needles':.34,'Rush':.365}
+for kind,(art,digest) in {**plates,**botany}.items():
     if selected and kind not in only:continue
     dest=root+'/Field/'+art
     if lib.does_asset_exist(dest) and 'RIDGE_COAST_PLATES' not in os.environ:continue
@@ -187,7 +193,13 @@ for kind,(art,digest) in plates.items():
     t=lib.load_asset(dest)
     t.set_editor_property('srgb',True)
     t.set_editor_property('power_of_two_mode',u.TexturePowerOfTwoSetting.STRETCH_TO_POWER_OF_TWO)
-    for axis in ('address_x','address_y'):t.set_editor_property(axis,u.TextureAddress.TA_MIRROR)
+    if kind in botany:
+        # Preserve the projected area of fine needles and dry seed heads in
+        # the lower mips, including when a lower visual tier drops the top mip.
+        t.set_editor_property('do_scale_mips_for_alpha_coverage',True)
+        t.set_editor_property('alpha_coverage_thresholds',u.Vector4(0,0,0,blade_cut[kind]))
+    for axis in ('address_x','address_y'):t.set_editor_property(axis,
+        u.TextureAddress.TA_CLAMP if kind in botany else u.TextureAddress.TA_MIRROR)
     t.set_editor_property('compression_settings',u.TextureCompressionSettings.TC_DEFAULT)
     assert lib.save_loaded_asset(t,False)
 
@@ -453,7 +465,14 @@ float3 tint=lerp(float3(.705,.89,1.08),float3(.44,.74,1.16),sqrt(h));
 return Sky.rgb*lerp(tint,float3(1.02,.99,.94),smoothstep(.19,.94,Sheet.r))*(.77+.38*Sheet.r);
 ''',HighRay=node('CameraVectorWS',-1350,-879),Sky=v,Sheet=cloud)
         if name=='Peak':
-            base=mul(v,amount(masked('Quarry',-1225,-115),.60,1.18,-832,-143),-543,-277)
+            # Alternate cool clefts with long illuminated ribs. Use the shared
+            # terrain UV and two scales so the ridge does not tile in squares.
+            stria=node('TextureCoordinate',-1740,257,u_tiling=4.57,v_tiling=1.615)
+            base=shader('Ridge / moraine and seams',-549,-277,3,"""
+float seam=smoothstep(.33,.675,Layer.r*.67+Quarry.r*.33);
+float3 rock=lerp(float3(.635,.712,.78),float3(1.163,1.119,1.064),seam);
+return Dye.rgb*(.69+.61*Quarry.r)*rock;
+""",Quarry=masked('Quarry',-1290,-120),Layer=masked('Quarry',-1280,263,uv=stria),Dye=v)
         if coastal or key=='SolarPeak':base=coast_light(base)
         if coastal and name=='Peak':base=shore_glow(base)
         output(scale(base,1.42 if name=='Sky' else .89 if name=='Peak' else 2.45,-265,-143),p.MP_EMISSIVE_COLOR)
@@ -481,9 +500,33 @@ return Sky.rgb*lerp(tint,float3(1.02,.99,.94),smoothstep(.19,.94,Sheet.r))*(.77+
                 if name in plates:base=coast_finish(name,base,tex,patch)
             if name=='Enamel':
                 output(amount(tex,.41,.045,-481,289,'B'),p.MP_METALLIC)
+        elif name in botany:
+            m.set_editor_property('blend_mode',u.BlendMode.BLEND_MASKED)
+            m.set_editor_property('opacity_mask_clip_value',blade_cut[name])
+            art=lib.load_asset(root+'/Field/'+botany[name][0])
+            assert art and art.get_editor_property('do_scale_mips_for_alpha_coverage')
+            leaf=node('TextureSample',-1110,-222,texture=art,sampler_type=u.MaterialSamplerType.SAMPLERTYPE_COLOR)
+            output(leaf,p.MP_OPACITY_MASK,'A')
+            # Dye holds the ground-to-sun gradient and variation between trees.
+            # Preserve the atlas needle highlights and muted brown bare wood.
+            gain={'Rush':3.35,'Fir':9.48,'Needles':6.65}[name]
+            base=shader('Windward / '+name,-654,-165,3,"""
+float3 leafLight=clamp(0.39+Grain.rgb*%.4f,.24,2.65);
+return Dye.rgb*lerp(leafLight, dot(leafLight,float3(.28,.55,.17)).xxx,.24);
+"""%gain,Dye=v,Grain=leaf)
+            # The roots stay fixed. One travelling gust bends the reed tips,
+            # the exterior sprays and the treetops at different amplitudes.
+            bend={'Rush':2.28,'Fir':1.75,'Needles':1.1}[name]
+            gust=shader('Sea breeze / '+name,-612,624,3,"""
+float f=saturate(1.-Uv0.y);
+float wave=sin(Loop*1.66 - dot(Here.xy,float2(.0043,.0018)));
+float flutter=sin(Loop*3.47 - dot(Here.xyz,float3(.008,.0066,.003)));
+return float3(1.,.28,-.08)*f*(.65*wave+.23*flutter+.12)*%.3f;
+"""%bend,Here=node('WorldPosition',-1150,412),Uv0=node('TextureCoordinate',-1150,653),Loop=node('Time',-1150,819))
+            output(gust,p.MP_WORLD_POSITION_OFFSET)
         elif name in cutouts:
             m.set_editor_property('blend_mode',u.BlendMode.BLEND_MASKED)
-            m.set_editor_property('opacity_mask_clip_value',.24 if name in ('Rush','Needles','Fir') else .43)
+            m.set_editor_property('opacity_mask_clip_value',.43)
             tex=masked(cutouts[name],-1190,-133)
             output(tex,p.MP_OPACITY_MASK,'B')
             output(tex,p.MP_ROUGHNESS,'G')

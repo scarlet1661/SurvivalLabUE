@@ -334,6 +334,20 @@ for key,plate,packed in (('Concrete','Cement','Quarry'),('Enamel','Paint','Coat'
     assert all(art.get_editor_property(axis)==u.TextureAddress.TA_MIRROR for axis in ('address_x','address_y'))
     used=set(u.MaterialEditingLibrary.get_used_textures(assets['Materials/M_'+key]))
     assert {art,assets['Field/T_'+packed],assets['Field/T_'+packed+'_N'],assets['Field/T_YardWear']}<=used,key
+for key,plate,threshold in (('Fir','Fir',.38),('Needles','Spruce',.34),('Rush','Rush',.365)):
+    sheet=assets['Field/T_Coast'+plate]
+    assert sheet.get_editor_property('srgb') and sheet.get_editor_property('do_scale_mips_for_alpha_coverage')
+    assert abs(sheet.get_editor_property('alpha_coverage_thresholds').w-threshold)<.001
+    assert all(sheet.get_editor_property(axis)==u.TextureAddress.TA_CLAMP for axis in ('address_x','address_y'))
+    mat=assets['Materials/M_'+key]
+    assert mat.get_editor_property('two_sided') and mat.get_editor_property('blend_mode')==u.BlendMode.BLEND_MASKED
+    assert abs(mat.get_editor_property('opacity_mask_clip_value')-threshold)<.001
+    assert set(u.MaterialEditingLibrary.get_used_textures(mat))=={sheet},key
+    for grove in ('SM_Forest','SM_EastForest','SM_Reaches'):
+        group=assets['Field/'+grove]
+        slots={meshes.get_lod_material_slot(group,0,i) for i in range(group.get_num_sections(0))}
+        assert mat in {group.get_material(index) for index in slots},(grove,key,slots)
+u.log('[Ridge] CANOPY_READ three masks, mip thresholds and fitted tree sets')
 for name in ("Field/SM_FreightBundle","Field/T_Quarry_N","Field/T_Fir","Field/T_RoadWear"):
     assert name in assets,name
 for name in "Hauler Impeller Winch Spreader PostPack Checkpoint Hold LineClasp LineCradle Pass RailLeaf ReturnCar ScanFrame ServiceFill ServiceShell".split():

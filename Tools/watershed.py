@@ -22,11 +22,24 @@ def evergreen(origin,H,ratio,old=False,far=False):
     pine=dye(r.choice(['344338','343e30','46513a','455244','4d5742','434f3a']),r.uniform(.7,1.24))
     foot=.4 if old else r.uniform(.135,.36)
     count=9 if far else 13
+    # Two mature silhouettes share one sheet. Both are off-centre. Anchor at
+    # the photographed trunk instead of growing two crowns from each root.
+    open_grown=old or (int(abs(p.x)+abs(p.y))%5==0)
+    lo,hi,axis=(.585,.998,.813) if open_grown else (.002,.569,.329)
+    low=p.lerp(trunk,max(-.024,foot-(.33 if open_grown else .178)))
     for j in range(4):
-        turn=.7854*j+r.random()*.14
+        # Draw the same seed stream for both rings. Tree locations at the edge
+        # of a lane must stay consistent with the accepted walkable boundary.
+        turn=pi*j/(2 if far else 3)+r.random()*.14+lean.x*1.726
         wide=X*cos(turn)+Y*sin(turn)
-        low=p.lerp(trunk,max(.04,foot-.12))
-        card(low,wide*R*r.uniform(2.33,2.84),trunk-low+Z*.047*H,dye(pine,.85),dye(pine,1.72),'Fir')
+        span=R*r.uniform(2.33,2.84)*(.8 if open_grown else .90)
+        if j>=(2 if far else 3):continue
+        to_left=wide*span*((lo-axis)/(hi-lo))
+        to_right=to_left+wide*span
+        apex=trunk+Z*H*.031
+        under=dye(pine,.83);lit=dye(pine,1.41)
+        face([low+to_left,low+to_right,apex+to_right,apex+to_left],[under,under,lit,lit],
+             'Fir',[(lo,0.),(hi,0.),(hi,1.),(lo,1.)])
     for j in range(count):
         t=(j+r.random()*.66)/count
         a=(j%7)*2.41+j*.13+r.uniform(-.33,.32)
