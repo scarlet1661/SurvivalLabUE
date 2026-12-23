@@ -281,6 +281,96 @@ void ARidgeController::FieldKitBench()
             if(!Test(Lights==2&&Breakers==2,TEXT("both approaches issue finite castables")))return;
         }
         if(!Mesh||!Mesh->GetStaticMesh()){Test(false,TEXT("weathered mesh present"));return;}
+        if(Stage>=80)
+        {
+            // Optional offscreen inspection using the standing controller. Every
+            // stop is on walkable ground; no fly camera or forced detail level.
+            struct FStop { int32 X,Y,Yaw,Pitch; const TCHAR* Label; };
+            static constexpr FStop RidgeStops[]={
+                {-3870,-115,181,7,TEXT("01-west")},
+                {3800,-130,2,7,TEXT("02-east")},
+                {100,-2650,-96,12,TEXT("03-north")},
+                {-234,2710,76,12,TEXT("04-south")},
+                {3880,3270,-5,10,TEXT("05-air")},
+                {-4770,90,13,1,TEXT("06-lane")},
+                {-2510,-2240,4,5,TEXT("07-bench")},
+                {-480,398,-3,0,TEXT("08-echo")},
+                {-3600,-870,-52,12,TEXT("09-store")},
+                {1420,-1860,-26,8,TEXT("10-platform")},
+                {-2350,-201,3,9,TEXT("11-ridge")},
+                {2630,1550,24,17,TEXT("12-hold")},
+                {-2920,-1390,10,12,TEXT("13-stock")},
+                {-220,-1640,-51,0,TEXT("14-post")},
+                {1950,405,-148,-14,TEXT("15-strap")},
+                {2840,630,50,26,TEXT("16-east")},
+                {-3660,-2940,-55,7,TEXT("17-fir")}
+            };
+            static constexpr FStop TidalStops[]={
+                {-3870,-115,181,7,TEXT("01-west")},
+                {3800,-130,2,7,TEXT("02-east")},
+                {100,-2650,-96,12,TEXT("03-north")},
+                {-234,2710,76,12,TEXT("04-south")},
+                {3880,3270,-5,10,TEXT("05-air")},
+                {-4770,90,13,1,TEXT("06-lane")},
+                {-3350,1250,-126,11,TEXT("07-pier")},
+                {-556,-910,-4,0,TEXT("08-echo")},
+                {-2785,-810,-43,10,TEXT("09-water")},
+                {2300,-1265,-6,12,TEXT("10-pump")},
+                {-3520,2365,-122,8,TEXT("11-dock")},
+                {-915,-1480,-86,36,TEXT("12-tower")},
+                {-2130,535,-11,-26,TEXT("13-filled")},
+                {2130,535,-168,-27,TEXT("14-empty")},
+                {3080,-1370,56,10,TEXT("15-motor")},
+                {94,-2365,-35,1,TEXT("16-power")},
+                {3930,-2150,-99,8,TEXT("17-fir")}
+            };
+            constexpr int32 Stops=UE_ARRAY_COUNT(RidgeStops);
+            static_assert(Stops==UE_ARRAY_COUNT(TidalStops));
+            const int32 Index=(Stage-80)/2;
+            if(Index<0||Index>=Stops){Test(false,TEXT("valid standing inspection stop"));return;}
+            const auto& Stop=Basin?TidalStops[Index]:RidgeStops[Index];
+            FVector Foot(Stop.X,Stop.Y,0);
+            const bool Last=Index==Stops-1;
+            if(Stage%2==0)
+            {
+                Run->PreviewHour=12.f;
+                Ch->GetCharacterMovement()->StopMovementImmediately();
+                Ch->SetActorLocation(Foot+FVector(0,0,Ch->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+1),
+                    false,nullptr,ETeleportType::TeleportPhysics);
+                Ch->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+                SetControlRotation(FRotator(Stop.Pitch,Stop.Yaw,0));Ch->ResetCamera();
+                Advance();return;
+            }
+            if(Elapsed<.71f)return;
+            const bool Stable=Ch->GetCharacterMovement()->IsMovingOnGround()&&Mesh->IsVisible()&&
+                FVector::Dist2D(Ch->LastCam,Foot)<41.&&FMath::IsNearlyEqual(Run->SolarHour,12.f);
+            const FString Label=FString(TEXT("field-"))+Stop.Label;
+            if(Last)
+            {
+                // A held interval separates the vegetation motion from the pan.
+                // The treatment should be stable at both ends of either sweep.
+                const float Turn=FMath::SmoothStep(1.61f,2.87f,float(Elapsed));
+                SetControlRotation(FRotator(Stop.Pitch,Stop.Yaw+Turn*27.,0));
+                const int32 Key=FMath::FloorToInt((Elapsed-.71f)*4.);
+                if(Key==Subtest)
+                {
+                    if(!Test(Stable,FString::Printf(TEXT("steady tree capture %d"),Key)))return;
+                    TakeFrame(FString::Printf(TEXT("%s-%02d"),*Label,Key));
+                    ++Subtest;
+                }
+                if(Elapsed<3.49f)return;
+                if(!Test(Subtest==12,TEXT("stationary foliage and pan include twelve samples")))return;
+                // Restore the measured eye for the four solar reference shots.
+                Ch->GetCharacterMovement()->StopMovementImmediately();
+                Ch->SetActorLocation(ProbeOrigin,false,nullptr,ETeleportType::TeleportPhysics);
+                Ch->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+                Subtest=0;
+                Advance(14);return;
+            }
+            if(!Test(Stable,FString::Printf(TEXT("standing %s camera delta %.1f"),Stop.Label,FVector::Dist2D(Ch->LastCam,Foot))))return;
+            TakeFrame(Label);Subtest=0;Advance();return;
+        }
+
         if(Stage>=22)
         {
             auto& Observer=Run->Player();
@@ -375,11 +465,21 @@ void ARidgeController::FieldKitBench()
             }
             if(Elapsed<.85f)return;
             const FFogSun SunPath(Hours[Index]);
+            if(FParse::Param(FCommandLine::Get(),TEXT("RidgeGateView"))&&
+                !Test(FVector::Dist2D(ProbeOrigin,Ch->LastCam)<41.,TEXT("gate trip returns to solar reference")))return;
             if(!Test(Run->FieldGlazing&&Run->FieldSky&&
                 Run->FieldGlazing->K2_GetVectorParameterValue(TEXT("SolarVector")).Equals(SunPath.Direction(),.0001f)&&
                 FMath::IsNearlyEqual(Run->FieldGlazing->K2_GetScalarParameterValue(TEXT("CoastCloud")),
                     Run->FieldSky->K2_GetScalarParameterValue(TEXT("CoastCloud"))),
                 TEXT("building panes track the actual sun and local storm cover")))return;
+            if(Basin)for(const auto& Channel:Run->WaterSkin)
+            {
+                auto* Surface=Channel.Get();
+                if(!Test(Surface&&Surface->K2_GetVectorParameterValue(TEXT("SolarVector")).Equals(SunPath.Direction(),.0001f)&&
+                    FMath::IsNearlyEqual(Surface->K2_GetScalarParameterValue(TEXT("CoastCloud")),
+                        Run->FieldSky->K2_GetScalarParameterValue(TEXT("CoastCloud"))),
+                    TEXT("tidal channel shares sun and cloud cover with field sky")))return;
+            }
             if(!Test(Run->SolarHour==Hours[Index]&&Run->Sun->GetForwardVector().Equals(SunPath.LightRotation().Vector(),.0001)&&
                 Run->FieldSky->K2_GetVectorParameterValue(TEXT("SolarVector")).Equals(SunPath.Direction(),.0001f)&&
                 Run->FarLand->K2_GetVectorParameterValue(TEXT("CoastalLight")).Equals(SunPath.LandColor(),.0001f)&&
@@ -462,6 +562,11 @@ void ARidgeController::FieldKitBench()
             if(!Test(Valid==70&&FVector::Dist(Ch->LastCam,KitOrigin)<4.,
                 FString::Printf(TEXT("hinged field parts with four LODs %d/70 forced=%d"),Valid,int(Phase==4))))return;
             Advance();return;
+        }
+        if(Stage==13&&FParse::Param(FCommandLine::Get(),TEXT("RidgeGateView")))
+        {
+            ProbeOrigin=Ch->GetActorLocation();
+            Advance(80);return;
         }
         Advance();return;
     }

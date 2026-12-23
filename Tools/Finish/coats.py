@@ -19,6 +19,7 @@ GLAZING={
     'SM_MainHall', 'SM_TigerMouth'}
 
 def finish(mesh,slot):
+    if slot=='Panel':return 'Glass'
     if mesh in GLAZING and slot=='Glass':return 'SaltGlass'
     if mesh=='SM_Apron' and slot=='Rubber':return 'YardRubber'
     if mesh not in EQUIPMENT and mesh not in SHORTS:

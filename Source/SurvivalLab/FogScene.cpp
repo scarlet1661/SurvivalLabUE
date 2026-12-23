@@ -399,6 +399,14 @@ void AFogRun::AnimateScene(float Dt)
         FieldSky->SetScalarParameterValue(TEXT("CoastCloud"),Grey);
         FieldSky->SetVectorParameterValue(TEXT("CoastalLight"),Tide.SkyColor()*(1.f-.42f*Grey));
     }
+    if(Wet)
+    {
+        for(const auto& Channel:WaterSkin)if(auto* Surface=Channel.Get())
+        {
+            Surface->SetVectorParameterValue(TEXT("SolarVector"),Tide.Direction());
+            Surface->SetScalarParameterValue(TEXT("CoastCloud"),Grey);
+        }
+    }
     if(FieldGlazing)
     {
         FieldGlazing->SetVectorParameterValue(TEXT("SolarVector"),Tide.Direction());
@@ -414,11 +422,11 @@ void AFogRun::AnimateScene(float Dt)
     }
     if(auto* Light=Fill.Get())
     {
-        Light->SetIntensity((.95f-.44f*Grey)*FMath::Lerp(S.City()?.36f:Wet?.29f:.19f,1.f,Tide.Day));
+        Light->SetIntensity((.95f-.44f*Grey)*FMath::Lerp(S.City()?.36f:Wet?.32f:.281f,1.f,Tide.Day));
         const auto Ambient=FMath::Lerp(FLinearColor(.41f,.67f,.90f),FLinearColor(.42f,.72f,.78f),Grey);
         Light->SetLightColor(FMath::Lerp(Ambient,Tide.Twilight({.41f,.58f,.76f},{.49f,.43f,.61f}),Tide.Dusk));
     }
-    if(auto* Sky=Horizon.Get())Sky->SetIntensity((.64f+.16f*Grey)*FMath::Lerp(S.City()?.46f:Wet?.36f:.27f,1.f,Tide.Day));
+    if(auto* Sky=Horizon.Get())Sky->SetIntensity((.64f+.16f*Grey)*FMath::Lerp(S.City()?.46f:Wet?.395f:.36f,1.f,Tide.Day));
     if(auto* Air=Valley.Get())
     {
         Air->SetFogDensity(.021f+Grey*.017f+Blend*.224f);

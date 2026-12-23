@@ -75,6 +75,7 @@ param(
     [ValidatePattern('^[a-zA-Z0-9_-]{0,48}$')][string]$ProofGroup='',
     [ValidateSet(-1,0,3)][int]$VisualTier=-1,
     [switch]$QuayView,
+    [switch]$GateView,
     [string]$Suffix='',
     [ValidateSet(0,70,75,80,85,90,95,100,105,110)][int]$PackingFov=0
 )
@@ -85,6 +86,7 @@ if(($Case -eq 'Acoustics' -or $CycleView) -and !$PSBoundParameters.ContainsKey('
 if($PackingFov -and !$PackingView){throw 'PackingFov requires PackingView'}
 if(($Rescue -and ($Case -ne 'Pair' -or !$Suffix -or !$ProofGroup)) -or ($RescueDrop -and !$Rescue)){throw 'Rescue requires an isolated Pair run'}
 if($Case -eq 'Pair' -and $KitBasin -and !$Rescue){throw 'Pair needs a field exercise to use KitBasin'}
+if($GateView -and ($Case -ne 'Weather' -or $NoFrames -or !$ProofGroup -or !$Suffix)){throw 'GateView requires an isolated offscreen route'}
 if($QuayView -and ($Case -ne 'Route' -or $NoFrames -or !$ProofGroup -or !$Suffix)){throw 'QuayView requires an isolated offscreen route'}
 if($VisualTier -ge 0 -and (!$ProofGroup -or !$Suffix -or $NoFrames -or $Game)){throw 'VisualTier requires an isolated editor render'}
 if($LightHour -ge 0 -and (!$ProofGroup -or !$Suffix -or $NoFrames -or !(($Case -eq 'Service' -and $FieldFit) -or $Case -in 'Motion','Ammo','Hands','Kit','Fallen','PilotAid','Toss','Repair'))){throw 'LightHour requires an isolated kit or field-fit rendering'}
@@ -196,6 +198,7 @@ function Start-RidgeProcess([string]$Name,[string[]]$Extra,[bool]$Render=$false)
     }
     if($ProofGroup){$paramsList+="-RidgeProofGroup=$ProofGroup"}
     if($TypeAudit){$paramsList+='-RidgeTypeAudit'}
+    if($GateView){$paramsList+='-RidgeGateView'}
     if($QuayView){$paramsList+='-RidgeQuay'}
     if($Render){
         if($VisualTier -ge 0){

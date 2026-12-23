@@ -64,6 +64,8 @@ for source in sorted(content.rglob("*.uasset")):
                 for i in range(obj.get_num_sections(level))} for level in (1,2)),short
         if source.stem in watch_sections:
             assert {s[5:] for s in sections if s.startswith("Watch")}==watch_sections[source.stem],(short,sections)
+        if source.stem in ("SM_BasinWorks","SM_NorthTransit"):
+            assert {"Panel","Glass","RouteInk"}<=sections,(short,sections)
         if source.stem=="SM_BasinSheet":
             assert sections=={"Water"},sections
         if source.stem in ("SM_Forest","SM_EastForest"):
@@ -371,7 +373,8 @@ for name in ('T_Districts','T_Cargo'):
         assert sheet.get_editor_property(axis)==u.TextureAddress.TA_CLAMP,(name,axis)
 water=assets["Materials/M_Water"]
 params=set(map(str,u.MaterialEditingLibrary.get_vector_parameter_names(water)))
-assert {"Canal","Wake0","Wake1","Wake2","Wake3"}<=params,params
+assert {"Canal","Wake0","Wake1","Wake2","Wake3","SolarVector"}<=params,params
+assert "CoastCloud" in set(map(str,u.MaterialEditingLibrary.get_scalar_parameter_names(water)))
 streets={"Campus":(248,(-4570,-2210),(9320,2230)),
          "CoreLab":(278,(-4590,-2080),(8770,2020)),
          "MainHall":(230,(-4590,-2280),(9390,2260)),

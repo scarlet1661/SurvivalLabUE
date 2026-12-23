@@ -3,6 +3,8 @@ import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from field_mesh import *
+from Finish.signals import fork,hall_board,platform_name,tower_caps,letter
+sign=letter
 from industrial import field_case,load_unit,measured,apron,gantry_works,wicket
 ink='292e2d'; tar='232828'; iron='5f6059'; white='dcd3b6'; sun='b76d36'; mint='a6b89a'
 navy='444f54'; ochre='874936'; teal='585f47'; grey='88897f'; pale='bcbbac'; amber='c18a45'
@@ -103,7 +105,7 @@ def platform(cx,cy,col,code):
         box((cx,cy+s*619,461),(1970,8,18),col)
         for x in (cx-579,cx+579):
             box((x,cy+s*448,367),(284,14,76),ink)
-            sign(code,(x,cy+s*457,368),220,35,white,X*s,Z)
+            platform_name(x,cy,s,code)
         box((cx,cy+s*444,198),(627,22,394),col)
         collision((cx,cy+s*444,198),(627,22,394),'Kiosk outer panel')
         for f in (-s,):
@@ -161,7 +163,7 @@ for s in (-1,1):
     box((0,s*197,1011),(2701,23,35),ink)
     box((s*1189,0,620),(54,958,185),'353835')
     box((s*1224,0,705),(32,983,12),iron)
-    sign('NORTH   /   09',(s*1220,0,621),484,63,white,-Y*s,Z)
+    hall_board(s)
     box((s*1180,0,518),(52,405,12),'ffcb83','Glow')
     for j in (-1,1):
         box((s*1168,j*404,554),(71,9,26),sun)
@@ -199,7 +201,7 @@ for x in (-4560,4560):
                 box((x+28*k,y+i*118,138),(15,118,9),pale)
         box((x,y,329),(596,1062,33),iron)
         for i in (-1,1):beam((x,y+i*383,215),(x+258*i,y+i*383,327),14,16,ink)
-        sign('CARGO',(x-33,y,81),232,43,ink)
+        for t in (-1,1):sign('货运',(x+33*t,y,81),128,57,ink,-Y*t,Z)
 export('SM_NorthFreight')
 
 # The five exits use physical floor insets and gate number pylons. Blue/orange are the two branches.
@@ -219,7 +221,7 @@ for x in (-4520,4520):
         collision((x,y,142),(22,33,283),'Direction sign')
         box((x,y,258),(28,331,78),ink)
         for t in (-1,1):
-            sign('03  N     S  04' if t==-1 else '04  S     N  03',(x+15*t,y,261),274,32,'eaeeda',-Y*t,Z)
+            fork(x,y,t)
 export('SM_NorthTransit')
 # Authored through lanes stay clear. A case can always be approached from more than one side.
 case_centres=[
@@ -305,6 +307,7 @@ for j in [-1,1]:
             box((x+s*293,y,766),(21,491,529),teal if j==-1 else ochre)
             sign(('W' if j<0 else 'E')+('2' if k==1 else '1'),(x+s*307,y,763),377,243,pale,-Y*s,Z)
             beam((x,y+s*248,936),(x,y+s*399,1375),22,46,iron)
+        tower_caps(x,y,j,k)
         pipe((x,y,1700),(x,y,2280),12,ink,r2=6)
         for i in range(5):beam((x,y-89,1894+61*i),(x,y+89,1894+61*i),9,9,grey)
         pipe((x,y,2280),(x,y,2312),13,sun,'Glow')

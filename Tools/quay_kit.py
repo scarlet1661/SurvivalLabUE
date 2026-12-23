@@ -24,16 +24,5 @@ def lamp(p,s=1):
 def freight(x,y,col,w=640,d=257,h=266,level=0):
     floor=level*h
     solid((x,y,floor+h*.5),(w,d,h),col,'Enamel','Cargo stack')
-    for s in [-1,1]:
-        for z in (7,h-7):box((x,y,floor+z),(w+3,d+4,14),dye(col,.64))
-        n=int((w-58)/26)
-        for i in range(n):
-            box((x+(i-(n-1)/2)*26,y+s*d/2,floor+h*.5),(12,5,h-41),dye(col,.79))
-        for j in [-1,1]:
-            box((x+s*(w/2-8),y+j*(d/2-6),floor+h*.5),(20,19,h),dye(col,.55))
-            box((x+s*w/2,y+j*d*.22,floor+h/2),(5,d*.427,h-41),dye(col,.76))
-            for band in [-.11,.11]:
-                cy=y+d*(j*.22+band)
-                pipe((x+s*(w/2+4),cy,floor+20),(x+s*(w/2+4),cy,floor+h-20),3,grey,n=7)
-                beam((x+s*(w/2+6),cy,floor+h*.38),(x+s*(w/2+6),cy+j*28,floor+h*.38),5,7,ink)
-        sign('NR  8'+str(abs(int(x/5))%1000).zfill(3), (x-130,y+s*(d*.5+4),floor+h-54),111,18,pale,X*s,Z)
+    from Finish.cargo import van
+    van(x,y,col,w,d,h,level)

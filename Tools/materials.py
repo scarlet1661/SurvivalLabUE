@@ -271,7 +271,7 @@ def mul(a,b,x,y):
     wire(a,q,'A')
     wire(b,q,'B')
     return q
-def water_graph(v):
+def water_graph(v,canal):
     # xy of the wake field are surface slopes, z is the foam on the crest.
     # The pressure cycle and the contacts use the same clock, including pause.
     def param(name,y,val):
@@ -320,9 +320,76 @@ return lerp(dye,float3(.49,.61,.58),saturate(WakeField.z*(.94+.38*Mask.r)));""",
     sheen=shader('Wet concrete to open water',-757,306,1,
         'return clamp(Mask.g+.32-.251*Pump.x+.12*WakeField.z,.21,.7);',
         Mask=wash,Pump=tide,WakeField=field)
+    if canal:
+        # Only the two live canals have a non-zero flow direction. Small
+        # puddles, the map preview and distant backwater retain their old wash.
+        # Units are scene cm. The bridge widths and centre follow FogBasin.h.
+        bank=shader('Basin lip / turbulent bridge edge',-1409,915,3,"""
+float2 here=P0.xy;
+float y=abs(here.y);
+float edge=max(260.-abs(abs(here.x)-1800.),0.);
+float deck=min(y-161.,abs(y-1630.)-112.);
+float h=saturate(Pump.x);
+float s=here.y*Pump.z - Pump.y*37.;
+float crest=sin(here.x*.078+sin(s*.054)*1.57+sin(here.x*.037+s*.045)*1.6+s*.094);
+float chop=crest*.5+.5;
+float agitation=saturate(.32+Noise.r*.78+Slope.g*1.14+Helix.r*.62);
+float wall=1.-smoothstep(3.,23.+chop*16.,edge);
+float foam=(wall*.61+(1.-smoothstep(0.,52.,deck))*.58)*agitation;
+float curl=(1.-smoothstep(1.,16.+8.*chop,edge))*smoothstep(.31,.73,Noise.g+chop*.34);
+float rim=saturate(foam+curl*.42)*h;
+float depth=smoothstep(-8.,72.,edge)*smoothstep(-34.,26.,deck);
+return float3(rim,depth,chop);
+""",P0=pos,Pump=tide,Noise=wash,Slope=slope,Helix=detail)
+        bent=shader('Surface drift / bank eddies',-902,655,3,"""
+float2 whirl=(Spin.b-.5)*float2(.135,.16);
+float2 n=Axis.xy*(1.04+Spin.r*.71)+whirl*(Pump.x+.17);
+return lerp(Axis,normalize(float3(n,1.)),abs(Pump.z));
+""",Axis=bent,Spin=bank,Pump=tide)
+        tint=shader('Silt flats and tidal undertow',-835,1024,3,"""
+float3 mud=lerp(float3(.087,.079,.054),float3(.161,.169,.123),Mask.r);
+float3 channel=lerp(float3(.029,.079,.073),float3(.05,.152,.163),Spin.g);
+float3 dye=lerp(mud,channel,saturate(Pump.x))*(.63+.6*Mask.r+.12*(Spin.b-.5));
+float white=saturate(Wake.z*1.44+Spin.r*Spin.r*.72);
+float3 foam=lerp(dye,float3(.41,.456,.395),white);
+return lerp(Original,foam,abs(Pump.z));
+""",Original=tint,Mask=wash,Spin=bank,Pump=tide,Wake=field)
+        sheen=shader('Wet or drained / exposed scum',-644,1228,1,"""
+return lerp(Old,clamp(.392+Mask.g*.214-Pump.x*.245+Spin.r*.119+Wake.z*.18,.169,.72),abs(Pump.z));
+""",Old=sheen,Mask=wash,Spin=bank,Pump=tide,Wake=field)
+        view=node('CameraVectorWS',-1692,1419)
+        sky=param('SolarVector',1706,(.53,.58,.616))
+        cloud=node('ScalarParameter',-1641,1908,parameter_name=u.Name('CoastCloud'),default_value=.35)
+        glint=shader('Tide / broken sky and gantry shade',-614,1397,3,"""
+float3 eye=normalize(Viewer.xyz);
+float3 n=normalize(float3(Axis.x*.94+Axis.y*.28,Axis.x*.28-Axis.y*.94,max(.48,Axis.z)));
+float3 reflected=reflect(-eye,n);
+float3 s=normalize(Sun.xyz);
+float h=saturate(Pump.x);
+float day=smoothstep(-.19,.19,s.z);
+float dusk=1.-smoothstep(.018,.34,abs(s.z));
+float angle=1.-saturate(dot(n,eye));
+float fres=.034+.806*angle*angle*angle;
+float3 skyTint=lerp(float3(.012,.022,.056),float3(.376,.538,.619),day);
+skyTint=lerp(skyTint,float3(.64,.339,.224),dusk*(1.-Cloud*.61));
+float3 horizon=skyTint*(.56+.29*Spin.b+.26*Mask.r);
+float bentY=P0.y+reflected.y*246./max(.3,reflected.z);
+float frame=smoothstep(83.,168.,abs(abs(bentY)-538.));
+float bend=smoothstep(.08,.234,reflected.z+.032*Spin.b);
+float window=lerp(.135,1.,frame*bend);
+float3 gloss=fres*horizon*window;
+float star=saturate(dot(reflected,s.z<0.?-s:s));
+float glare=.081*pow(star,14.)+.69*pow(star,117.);
+gloss+=glare*lerp(float3(.052,.133,.206),float3(1.,.802,.555),day)*window*(1.-Cloud*.82);
+float3 fill=BaseTint.rgb*lerp(.073,.13,day)*(1.-Spin.r*.62);
+float3 outLight=fill+gloss*(.066+.914*h)*(.22+Spin.g*.78)*(1.-Spin.r*.95);
+return lerp(BaseTint.rgb*.17,outLight,abs(Pump.z));
+""",Viewer=view,Axis=bent,Mask=wash,Pump=tide,Spin=bank,Sun=sky,Cloud=cloud,BaseTint=tint,P0=pos)
+    else:
+        glint=None
     output(bent,p.MP_NORMAL)
     output(sheen,p.MP_ROUGHNESS)
-    return tint
+    return tint,glint
 # Dedicated cabin variants. A shared range or raid surface must not inherit the port's night state.
 def coast_light(base):
     light=node('VectorParameter',-773,-758,parameter_name=u.Name('CoastalLight'),default_value=u.LinearColor(1,1,1,1))
@@ -533,6 +600,20 @@ return float4(max(.003,col)*dirt,rough);
     output(node('Constant',-243,398,r=.238),p.MP_SPECULAR)
     finish()
 
+if not selected or 'RouteInk' in only:
+    # Low-return mineral film; fixed to the geometry. Only the ink is
+    # retroreflective. It cannot be seen through a door or change gate state.
+    m=mat('M_RouteInk')
+    col=node('VertexColor',-803,-298)
+    output(scale(col,.77,-247,-228),p.MP_BASE_COLOR)
+    output(node('Constant',-236,125,r=.54),p.MP_ROUGHNESS)
+    return_light=shader('Apron / faded reflector',-358,349,3,"""
+float s=abs(dot(Eye,Axis));
+return Dye.rgb*(.096+.132*s*s*s);
+""",Eye=node('CameraVectorWS',-862,151),Axis=node('PixelNormalWS',-872,421),Dye=col)
+    output(return_light,p.MP_EMISSIVE_COLOR)
+    finish()
+
 if not selected or 'SaltGlass' in only:
     # Opaque and backed. The rough reflection is a view-dependent approximation
     # of the same sky state and distant tree ridge. No captures or screen-space
@@ -697,7 +778,7 @@ return Dye.rgb*(.69+.61*Quarry.r)*rock;
     else:
         rough=None
         if name=='Water':
-            base=water_graph(v)
+            base,glint=water_graph(v,not coastal)
             if coastal:base=coast_light(base)
             rough=True
         elif name in surface_sets:
@@ -759,7 +840,7 @@ return float3(1.,.28,-.08)*f*(.65*wave+.23*flutter+.12)*%.3f;
                 base=mul(v,mix,-473,-249)
         output(scale(base,{'Concrete':.81,'Water':.64,'Glass':.83,'Asphalt':.83}.get(name,.91),-211,-201),p.MP_BASE_COLOR)
         ambient={'Glass':.28,'Peak':.34,'Water':.17,'Leaf':.15,'Needles':.14,'Fir':.138,'Rush':.088}.get(name,.039)
-        emitted=scale(base,ambient,-215,-41)
+        emitted=glint if name=='Water' and not coastal else scale(base,ambient,-215,-41)
         output(shore_glow(emitted,True) if coastal and name=='Water' else emitted,p.MP_EMISSIVE_COLOR)
         if not rough:
             output(node('Constant',-219,129,r={'Glass':.225,'Leaf':.84,'Peak':1.}.get(name,.89)),p.MP_ROUGHNESS)

@@ -7,6 +7,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from field_mesh import *
 from industrial import measured,track,splash,drain,residue,gravel,wicket
 from station_hardware import gate,terminal
+from Finish import tidal
 from WatchCraft.assembly import prop
 iron='49504c';ink='242927';rust='854934';mud='565047';cream='d2c7a6'
 marine='325350';moss='5f674b';straw='b68a4b';mint='9db19b';galv='80867e';clay='ad633c'
@@ -164,6 +165,7 @@ def tower(x,y,r,level):
         obox(base+d*(r+32)+Z*(level-4),d*86,Z.cross(d)*(r+70)*pi/14,Z*8,iron)
     for z in (64,110):ring(base,r+69,level+z,4,straw,30)
     ladder(x-r*.72-37,y,506)
+    tidal.stack(base,r,level,corners)
 tower(-818,-2620,436,1152)
 # Cantilever cranes on a dock beyond the actual fence. The quay spans both the start and west service edge.
 for i,y in enumerate((-2560,1530)):
@@ -171,6 +173,7 @@ for i,y in enumerate((-2560,1530)):
     pipe(pivot,pivot+Z*400,226,'726a5d','Concrete',28,176)
     pipe(pivot+Z*399,pivot+Z*475,189,iron,n=32)
     box(pivot+Z*652,(648,353,342),clay)
+    tidal.pier(pivot,i)
     for a in (-1,1):
         box(pivot+Y*179*a+Z*658,(583,7,208),iron)
         for k in range(9):box(pivot+Y*185*a+Z*660+X*(k-4)*61,(56,5,186),'354746','Glass')
@@ -216,7 +219,7 @@ def gallery(x,y,h,side):
             box(b+X*460+Z*81,(9,6,169),ink)
     for t in (-1,1):
         box((x+t*694,y,h-73),(17,522,123),iron)
-        sign('PUMP  '+str(side),(x+t*704,y,h-63),425,63,cream,-Y*t,Z)
+        tidal.station('东泵房','0'+str(side),Vector((x+t*706,y,h-63)),X*t,410,82,tidal.teal)
         box((x+t*706,y,h-113),(6,425,9),cream,'Glow')
     for j in (-1,1):
         cx=x+j*389;cy=y-j*208
@@ -239,6 +242,7 @@ def gallery(x,y,h,side):
             sign('B-02' if j==1 else 'B-01',(cx+70,cy+t*94,65),48,22,cream,X*t,Z)
             for i in range(9):
                 box((cx-91,cy+t*93.4,18+i*9.2),(27 if i%4==0 else 12,1.4,2.7),straw if i>=6 else cream)
+        tidal.motor(cx,y,cy)
         collision((cx,cy,179),(274,138,138),'Pump motor')
         collision((cx-95,cy,343),(84,84,280),'Vertical conduit')
     for k in (-1,1):
@@ -269,7 +273,7 @@ for ya in (-1,1):
             conduit((cx+i*173,y,643),(cx+i*173,y,871),25,galv)
             box((cx+i*173,y,875),(103,72,74),marine)
             pipe((cx+i*173,y,910),(cx+i*173,y,938),9,'d98749','Glow')
-        sign('INLET ' + ('W' if cx<0 else 'E'),(cx,y-ya*57,688),335,36,ink,-X*ya,Z)
+        tidal.intake(cx,y,ya)
     # Split-circuit gantries. The underpass gives one long, uninterrupted line back to the canal.
     y=ya*517
     for x in (-1294,1294):
@@ -283,12 +287,13 @@ for ya in (-1,1):
     for x in range(-1280,1281,320):box((x,y,523),(27,287,25),iron)
     for k in (-1,1):
         box((0,y+k*129,539),(631,12,84),marine)
-        sign('BASIN   /   17',(0,y+k*137,544),528,48,cream,X*k,Z)
+        tidal.header(ya,k)
     for i in (-1,1):
         y0=ya*1010
         mass(i*933,y0,88,484,440,'Lock room')
         for q in (-1,1):wicket(i*933,y0,0 if q>0 else 2,473,1,36)
         box((i*933,y0,443),(397,504,31),marine)
+        tidal.office(i*933,y0)
         for t in (-1,1):box((i*933+t*113,y0,421),(26,315,12),cream,'Glow')
 # Main pressure lines connect the tank to the pump floor across the west and east alleys.
 for eye in (-1,1):
@@ -314,6 +319,7 @@ for eye in (-1,1):
             pipe(q+Z*83,q+Z*121,43,straw,n=12)
             box(q+X*58+Z*97,(46,49,55),marine)
             ring(q,44,134,3.8,clay)
+        tidal.raceway(eye,side)
         for z in (562,764):cable((side*4650,y+185,z),(side*1380,y+185,z),117,2.7,ink)
 # Bent folded laminations on the lift wall. A canopy indexes the first lane from the dock entrance.
 for direction in (-1,1):
@@ -350,6 +356,7 @@ for sy in (-1,1):
                 for k in range(9):
                     box(p+Z*(k*6-92)+X*side*6,(5,90,3),ink)
                 box(p+Y*39+X*side*9,(7,8,39),galv)
+                tidal.power(p,-Y*side,X*side,j)
         box(centre+Z*292,(141,400,20),ink)
 # The west yard is a graving dock with two long sheds and boat cradles under the cranes.
 for sy in (-1,1):
@@ -381,7 +388,7 @@ for sy in (-1,1):
             box(q,(120,8,260),dye('73604a',rng.uniform(.84,1.13)),'Wood')
             box(q+Y*5*j+Z*91,(119,6,19),marine)
             box(q+Y*5*j+Z*51,(95,5,29),cream)
-        sign('DOCK  '+('A' if sy==-1 else 'B'),(-4070,y+j*612,535),486,63,cream,X*j,Z)
+        tidal.dock(-4070,y,j,sy)
     # West bulkhead leads into a crane lane, not into an opaque exterior wall.
     for x in (-4688,-3521):
         for s in (-1,1):

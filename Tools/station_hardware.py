@@ -1,8 +1,9 @@
 """Shared hardware at the five exit lanes and four data stations. The layout owns the IDs."""
 from field_mesh import *
+from Finish.signals import console,gate_header,waiting_lane
 ink='292e2d'; tar='232828'; iron='5f6059'; white='dcd3b6'
 grey='88897f'; pale='bcbbac'; dark='141918'
-def vestibule(p,f,s,code,yaw,accent):
+def vestibule(p,f,s,code,yaw,accent,i):
     """Covered through-lane between yard and perimeter. A 4.18 m opening at
     the portal stays clear across the full 3.36 m exit circle and both starts."""
     state=rng.getstate()
@@ -57,7 +58,8 @@ def vestibule(p,f,s,code,yaw,accent):
     lintel=roof-f*284
     obox(lintel-Z*5,f*12,s*504,Z*60,ink)
     obox(lintel+Z*24,f*14,s*504,Z*4,iron)
-    sign(code,lintel-f*6.8-Z*3,210,28,white,s,Z)
+    waiting_lane(p,f,s,i)
+    gate_header(i,lintel-f*7-Z*3,s,-f,355,46)
     for t in (-1,1):
         obox(lintel-f*6.8+s*t*194-Z*2,f*1.6,s*49,Z*6,accent,'Glow')
     rng.setstate(state)
@@ -66,7 +68,7 @@ def gate(mark,i,x,y,code,yaw,accent):
     mark(i,(x,y,0),'exit',code,yaw)
     a=math.radians(yaw); f=X*cos(a)+Y*sin(a);s=Y*cos(a)-X*sin(a)
     p=Vector((x,y,0))
-    if i in (40,41):vestibule(p,f,s,code,yaw,accent)
+    if i in (40,41):vestibule(p,f,s,code,yaw,accent,i)
     for t in (-1,1):
         q=p+s*t*230+f*44
         collision(list(q+Z*216),(47,42,432),code+' support',-1,yaw)
@@ -80,7 +82,7 @@ def gate(mark,i,x,y,code,yaw,accent):
     obox(p+f*44+Z*420,f*75,s*548,Z*98,ink)
     obox(p+f*44+Z*471,f*81,s*558,Z*10,accent)
     for t in (-1,1):
-        sign(code,p+f*(44+t*38.7)+Z*426,347,46,white,-s*t,Z)
+        gate_header(i,p+f*(44+t*38.7)+Z*426,-s*t,f*t,498,73)
         obox(p+f*(44+t*38.5)+Z*383,f*3,s*470,Z*6,accent,'Glow')
     for j in range(32):
         theta=j*2*pi/32
@@ -97,12 +99,12 @@ def terminal(mark,i,x,y,code,yaw,co):
     obox(p+Z*167,f*67,s*130,Z*115,ink)
     obox(p+Z*227,f*71,s*134,Z*6,co)
     for j in [-1,1]:
-        obox(p+f*j*35+Z*162,f*4,s*113,Z*81,dark,'Glass')
-        sign(code,p+f*j*38+Z*176,87,16,co,-s*j,Z,'Glow')
+        obox(p+f*j*35+Z*162,f*4,s*113,Z*81,dark,'Panel')
         for k in (-1,1):obox(p+f*j*38+s*k*23+Z*129,f*3,s*34,Z*3,co,'Glow')
         obox(p+f*j*36+Z*106,f*32,s*102,Z*9,tar)
         obox(p+f*j*38+Z*112,f*22,s*61,Z*3,grey)
         obox(p+f*j*38+Z*54,f*3,s*72,Z*33,ink)
+    console(i,p,f,s,co)
     if i in (35,38):
         pipe(p+Z*227,p+Z*454,5,iron,n=9,r2=2)
         for k in range(3):beam(p+Z*(347+37*k)-s*51,p+Z*(347+37*k)+s*51,3,5,pale)

@@ -201,6 +201,9 @@ def measured(x,y,w,d,h,col,yaw,index):
         q=p+s*d*(j/max(2,int(d/26))-.5)+Z*h
         obox(q,f*(w-17),s*.67,Z*.17,coal,'Rubber')
 
+    from Finish.cargo import spare
+    spare(p,f,s,w,d,h,index)
+
 def wicket(x,y,direction,width,pitch,offset=0,base_z=0):
     # Shopfront framing over the original support wall, all steelwork stays above the plinth.
     base=Vector((x,y,base_z));f=(X if direction%2==0 else Y)*(-1 if direction>1 else 1);s=Z.cross(f)
