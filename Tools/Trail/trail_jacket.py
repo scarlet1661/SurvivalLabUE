@@ -1,5 +1,6 @@
 """Split collar shell, set-in sleeves and fitted leather gloves."""
 from trail_fit import *
+import field_finish as detail
 
 jacket_folds=[
   (96.7,.46,1.02,.15,2.11,1.62,.4),(98.9,-.73,1.45,-.8,.95,2.9,1.2),
@@ -171,7 +172,7 @@ def sleeve(s,tag,poses=None):
     patch('Reinforced elbow',binding,elbow,19,27,'444137',reverse=s<0)
     welt('Reinforcement edge',binding,elbow,'5b5343',.136,28)
     wrap('Identification tape',upper,p,125.15,2.91,.255,coal,-.39,n=40,thick=.21,side=s,edge=True)
-    wrap('Forearm keeper',lower,p,104.41,3.11,.287,'373630',.36,n=38,thick=.24,side=s,edge=True)
+    wrap('Forearm keeper',lower,p,104.41,3.11,.287,'4a4539',.36,n=38,thick=.24,side=s,edge=True)
     wrap('Adjustable hem',lower,p,94.42,3.24,.23,moss,.081,n=32,thick=.31,side=s,edge=True)
     # Angled arm pocket. The panel sits on the textile, not a cuboid.
     def sleeve_bag(u,v):
@@ -190,6 +191,7 @@ def sleeve(s,tag,poses=None):
     cord('Yoke zipper',binding,track,.176,shadow,cloth,6)
     master=track[-2]
     cord('Zip loop',binding,[master,master+Vector((.28,s*.28,-1.11)),master+Vector((.53,s*.21,-1.84)),master+Vector((-.026,s*.12,-.13))],.084,metal,hardware,5)
+    detail.gauntlet(p,lower,s)
     glove(s,tag,poses)
 
 def glove(s,tag,poses=None):
@@ -205,19 +207,19 @@ def glove(s,tag,poses=None):
        (82.87,.14,22.26,4.25,2.18),(85.46,.13,22.,4.22,2.47),
        (88.1,.19,21.67,3.51,2.73),(90.64,.16,21.62,3.48,2.78),
        (92.85,.08,21.77,3.54,3.31),(94,.1,21.81,3.34,3.38)],.79,s,ripple)
-    leather=tube('Full-grain glove',bind,p,seq(80.54,94,16),22,'362e2b',shell,reverse=s<0)
+    def palm_color(z,t,v):
+        crease = .13*cos(4.2*z+.94*cos(3*t)) * smooth(88,83,z)
+        return lum('594134',.93+.14*sin(t)+crease+.37*smooth(87,81,z)*max(0,-sin(t)))
+    leather=tube('Full-grain glove',bind,p,seq(80.54,94,16),22,'594134',shell,reverse=s<0,tint=palm_color)
     if poses:poses.heel(s,tag,leather)
     for z in (89.31,91.46):
         wrap('Glove stay',bind,p,z,1.51,.137,'443c36',.23,shell,24,s,.214,True)
-    case('Stay loop',bind,(.13,24.84*s,90.38),(1.6,.42,3.79),'312d29',.21,shell,(0,14,0))
+    detail.wrist(p,bind,s)
     fingers=[(-2.9,.94,.895,6.,1.19),(-.98,.37,.979,7.27,1.13),(1.,0,1.02,7.83,1.),(3.03,.33,.985,7.29,.87)]
     # A moulded knuckle guard sewn over the lower edge of the back panel: one
     # plate laid flush on the leather down to the finger roots, a low segment
     # over each joint. Rigid with the hand and clear of the curling digits;
-    # most of the leather's ripple is pressed out of it. The pieces take the
-    # places of the old panel, its four welts and the four knuckle pads, in
-    # that order, so every other piece keeps its index (trail_surface.dye
-    # offsets each piece's UVs by it).
+    # most of the leather's ripple is pressed out of it.
     def across(z,x):
         lo,hi=.2,3.
         for _ in range(22):
@@ -237,18 +239,25 @@ def glove(s,tag,poses=None):
         t=mix(G0,G1,u);z=mix(low(t),ridge(t),v)
         return plate(z,t,.085+.085*smooth(0,.05,u)*smooth(1,.95,u)*smooth(low(t),low(t)+.35,z))
     def lid(u,v):
-        t=.7+1.77*u;z=mix(ridge(t)-.2,87.84+.39*sin(u*pi),v)
-        return p(z,t,.1+.11*smooth(0,.25,v)+.24*sin(u*pi)*sin(v*pi))
+        t=.35+2.46*u;z=mix(ridge(t)-.31,89.93+.34*sin(u*pi),v)
+        gather=.088*sin(2.86*z+.83*sin(4.17*t)+3.42*t)
+        return p(z,t,.153+.081*smooth(0,.25,v)+(.168+gather)*sin(u*pi)*sin(v*pi))
     def outline(f,edges):
         # One welt along several edges of a panel in turn.
         pts=[]
         for i,n in edges:pts+=[f(*((q,0),(1,q),(1-q,1),(0,1-q))[i]) for q in seq(0,1,n)][1 if pts else 0:]
         return pts
-    patch('Glove back',b,lid,12,7,'443c36',shell,reverse=s<0)
-    cord('Glove topstitch',b,outline(lid,((1,7),(2,9),(3,7))),.057,'655645',shell,5)
-    patch('Knuckle guard',b,guard,26,6,lum(rubber,.9),shell,reverse=s<0)
+    patch('Glove back',bind,lid,24,16,'575744',cloth,reverse=s<0)
+    cord('Glove topstitch',bind,outline(lid,((1,13),(2,19),(3,13))),.083,'4c3a29',shell,5)
+    radial=lambda v: (v.x,v.y-22*s,0.)
+    for u in (.033,.967):
+        detail.thread('Felled gusset',bind,[lid(u,v) for v in seq(.096,.964,12)],.39,.087,'ceac78',radial)
+    patch('Knuckle guard',b,guard,32,8,'423c34',shell,reverse=s<0)
     cord('Guard edge',b,outline(guard,((3,4),(0,28),(1,4))),.05,'655645',shell,5)
-    cord('Guard seam',b,[guard(u,1.)+Vector((0,s*.03,0)) for u in seq(.02,.98,24)],.042,'655645',shell,4)
+    border=[guard(u,.99)+Vector((0,s*.06,0)) for u in seq(.02,.98,29)]
+    cord('Guard seam',b,border,.09,'6c543f',shell,6)
+    for v in (.04,.93):
+        detail.thread('Guard stitch',b,[guard(u,v)+Vector((0,s*.066,0)) for u in seq(.021,.978,46)],.37,.092,'d7b887',radial)
     def segment(tk,zk):
         # Low rounded-square pad; its border dips under the plate.
         w=.02/apart(tk+.02,zk,tk)
@@ -257,8 +266,11 @@ def glove(s,tag,poses=None):
             return smooth(1.,.55,r)*(1-.15*r*r)
         def at(u,v):return tk+(2*u-1)*1.14*w,zk+(2*v-1)*1.01
         def pad(u,v):
-            t,z=at(u,v);return plate(z,t,.125+.27*f(t,z))
-        return pad,lambda u,v,pt:lum(rubber,.96+.24*f(*at(u,v)))
+            t,z=at(u,v);return plate(z,t,.126+.32*f(t,z))
+        def tone(u,v,pt):
+            buff = .21*sin(pi*u)**2+.18*cos(4*pi*u)**4
+            return lum('343434',.78+(.66+buff)*f(*at(u,v)))
+        return pad,tone
     for idx,(x,dz,r,reach,curl) in enumerate(fingers):
         # Relaxed palm, curled fingertips. The distal arc runs inwards,
         # independent of the wrist bend used for pull-ups.
@@ -269,9 +281,10 @@ def glove(s,tag,poses=None):
             return Vector((u,v*s,z))
         path=[point(q) for q in (0,.2,.28,.36,.49,.58,.71,.79,.9,.96,1.,1.05)]
         digit=cord('Gloved digit',b,path,[r*k for k in (1.08,1.01,1.,.94,.978,.898,.92,.835,.83,.765,.61,.21)],'362e2b',shell,11)
+        detail.digit_grain(digit,path,s)
         pad,tone=segment(*knuckles[idx])
         patch('Knuckle segment',b,pad,11,9,rubber,shell,reverse=s<0,tint=tone)
-        piping=longline('Finger welt',b,[point(q)+Vector((r*.66,r*s*.61,0)) for q in [0,.27,.38,.56,.72]],.054,'6d5e4c',shell,4,1)
+        piping=longline('Finger welt',b,[point(q)+Vector((r*.66,r*s*.61,0)) for q in [0,.27,.38,.56,.72]],.054,'ad9060',shell,4,1)
         creases=[]
         for q in (.324,.577):
             v=point(q)
@@ -282,6 +295,7 @@ def glove(s,tag,poses=None):
            (4.63,18.35*s,84.08),(4.81,17.72*s,83.01),(4.81,17.28*s,81.87),
            (4.52,16.99*s,81.19),(4.11,16.81*s,80.75)]
     body=cord('Thumb',b,thumb,[1.86,1.89,1.66,1.32,1.26,1.18,.97,.48],'403735',shell,12)
+    detail.digit_grain(body,thumb,s,thumb=True)
     seam=cord('Thenar gusset',b,[Vector(q)+Vector((r,0,.1)) for q,r in zip(thumb,(1.71,1.8,1.43,1.12,1.15,1.14,.877,.44))],.066,'655749',shell,5)
 
     if poses:poses.thumb(s,tag,thumb,body,seam)

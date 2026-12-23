@@ -27,7 +27,11 @@ namespace
         if(!P.bSightFrame||P.Prone<=0.f)return 0.f;
         const float Blocked=FMath::SmoothStep(.04f,.46f,P.Crowded);
         const float Down=FMath::SmoothStep(0.f,10.f,-P.WorkPitch)*(1.f-Ease(P.Focus));
-        const float Busy=Ease(P.ReloadWeight()+P.DrawWeight()+P.SwitchHands+P.Interact+P.Single+P.Cast+P.Aid.Blend);
+        // SwitchHands counts down. A new transfer starts at one, with the
+        // previous hand still on the stock. Release the low cant around
+        // mid-transfer and settle it symmetrically on the new shoulder.
+        const float Passing=1.f-FMath::Abs(2.f*P.SwitchHands-1.f);
+        const float Busy=Ease(P.ReloadWeight()+P.DrawWeight()+Passing+P.Interact+P.Single+P.Cast+P.Aid.Blend);
         return Ease(P.Prone)*FMath::Max(Down,Blocked)*(1.f-Busy);
     }
     // One look has two parts. The eyes acquire the point first, then
