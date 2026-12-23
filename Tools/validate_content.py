@@ -91,6 +91,12 @@ for key in ("Field/SM_FieldReader","Field/T_Grain"):
     assert key not in assets,key
 assert {"Field/"+key for key in stock_bodies}<=assets.keys()
 assert assets["Materials/M_StockHidden"].get_editor_property("blend_mode")==u.BlendMode.BLEND_MASKED
+dummy=assets["Silver/SK_PracticeDummy"]
+coating={str(i.get_editor_property('material_slot_name')):i.get_editor_property('material_interface')
+         for i in dummy.get_editor_property('materials')}
+assert coating=={"Shell":assets["Materials/M_PracticeShell"],
+                 "Zone_2":assets["Materials/M_ServiceIndicator"],
+                 "Zone_5":assets["Materials/M_ServiceIndicator"]},coating
 player=assets["Silver/SK_SilverH"]
 slots=player.get_editor_property("materials")
 assert len(slots)==6

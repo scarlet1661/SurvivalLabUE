@@ -456,6 +456,81 @@ return float4(max(float3(.0037,.0041,.0038),body),clamp(rough,.275,.88));
     output(scale(albedo,.028 if steel else .019,-151,-160),p.MP_EMISSIVE_COLOR)
     finish()
 
+if not selected or 'PracticeShell' in only:
+    # Preserve the medical surface exactly. Work in bind-pose centimetres so the
+    # darts at the skull and chest don't swim when the dummy is seated or posed.
+    m=mat('M_PracticeShell')
+    m.set_editor_property('used_with_skeletal_mesh',True)
+    here=node('VertexInterpolator',-1670,-166)
+    wire(node('PreSkinnedPosition',-1940,-176),here,'')
+    grain_uv=shader('Bias cut / 15cm',-1426,185,2,
+        "return float2(Pos.y+.67*Pos.x,Pos.z-.38*Pos.x)/15.;",Pos=here)
+    grain=masked("Tactile",-1069,231,uv=grain_uv)
+    paint=shader('Impact foam, repair seam and inspection target',-655,-327,4,"""
+float3 ink=max(Pigment.rgb,.0002);
+float3 hue=pow(ink,1.59);
+float3 canvas=float3(.373,.342,.268);
+float3 charcoal=float3(.026,.034,.035);
+float3 hi=float3(.865,.148,.019);
+float3 ivory=float3(.683,.663,.564);
+float3 col=lerp(hue*.57,canvas,smoothstep(.158,.45,hue.r));
+float aa=clamp(.53*max(length(ddx(Pos)),length(ddy(Pos))),.028,1.4);
+float close=1.-smoothstep(.18,.87,aa);
+float fabric=smoothstep(.50,.79,ink.r);
+float warning=smoothstep(.357,.655,ink.r-ink.b);
+float x=Pos.x,y=abs(Pos.y),z=Pos.z;
+float crown=step(149.,z);
+float torso=step(117.,z)*step(z,144.5)*step(y,14.63);
+float hips=step(90.,z)*step(z,108.)*step(y,13.4);
+float belt=step(106.,z)*step(z,118.95)*step(y,11.2);
+float3 dye=lerp(hi,float3(.475,.455,.375),crown);
+dye=lerp(dye,canvas,hips);
+float seam=min(abs(z-124.6),abs(y-8.56));
+float head=min(abs(z-155.),abs(y-4.1));
+seam=lerp(seam,head,crown);
+float welting=1.-smoothstep(.137-aa*.61,.198+aa*.61,seam);
+float thread=1.-smoothstep(.041-aa*.43,.085+aa*.43,abs(seam-.356));
+thread*=step(.26,frac((z+x+y)*1.92))*(1.-smoothstep(.071,.175,aa));
+float strip=step(143.,z)*(1.-smoothstep(.62-aa,.67+aa,abs(z-168.8)));
+float harness=1.-smoothstep(1.3-aa,1.38+aa,abs(y-9.87-.11*(z-134.)));
+float collar=smoothstep(138.1-aa,139.1+aa,z)*torso;
+float web=max(harness*torso,max(belt,collar));
+dye=lerp(dye,charcoal,web);
+dye=lerp(dye,ivory,strip);
+dye=lerp(dye,ivory,.76*thread);
+dye*=1.-.57*welting*close*max(torso,crown);
+col=lerp(col,dye,fabric);
+col=lerp(col,ivory,warning);
+float sensor=step(10.6,x)*step(y,5.6)*step(126.6,z)*step(z,137.4);
+col=lerp(col,charcoal,sensor);
+float crossEdge=max(max(y,abs(z-132.))-3.41,min(y,abs(z-132.))-1.14);
+float mark=(1.-smoothstep(-aa,aa,crossEdge))*sensor;
+col=lerp(col,ivory,mark);
+// Two opposing inspection quadrants at each temple. Keep the two active
+// training bands separate from the painted marks and let the MIDs control them.
+float2 ear=float2(x+1.,z-160.);
+float disk=step(8.82,y)*(1.-smoothstep(2.68-aa,2.70+aa,length(ear)));
+float split=smoothstep(-1.,1.,ear.x*ear.y/max(.01,aa));
+col=lerp(col,lerp(charcoal,ivory,split),disk);
+float face=crown*step(8.87,x)*step(z,163.4)*step(157.35,z);
+col=lerp(col,float3(.035,.043,.042),face);
+col=lerp(col,ivory,face*step(9.72,x));
+float loop=1.-smoothstep(.156-aa,.20+aa,abs(y-3.76));
+col=lerp(col,ivory,loop*face*close*.64);
+float dirt=clamp(.79+.49*Cloth.r-.078*Cloth.b,.70,1.25);
+float rough=lerp(.683+.191*(Cloth.g-.61),.31,face);
+return float4(max(.003,col)*dirt,rough);
+""",Pigment=node('VertexColor',-1069,-627),Cloth=grain,Pos=here)
+    rgb=node('ComponentMask',-329,-431,r=True,g=True,b=True,a=False)
+    rough=node('ComponentMask',-329,109,r=False,g=False,b=False,a=True)
+    wire(paint,rgb,'')
+    wire(paint,rough,'')
+    output(rgb,p.MP_BASE_COLOR)
+    output(rough,p.MP_ROUGHNESS)
+    output(scale(rgb,.039,-142,-236),p.MP_EMISSIVE_COLOR)
+    output(node('Constant',-243,398,r=.238),p.MP_SPECULAR)
+    finish()
+
 if not selected or 'YardRubber' in only:
     # 38 mm moulded ribs. Let the profile fade below two pixels instead of
     # aliasing the high contrast diamonds as the camera tracks a moving foot.

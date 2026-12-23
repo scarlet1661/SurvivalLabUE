@@ -37,7 +37,7 @@ if not lib.does_asset_exist(folder+'/'+name):
     e.recompile_material(m)
     assert lib.save_loaded_asset(m,False)
 light=lib.load_asset(folder+'/'+name)
-shell=lib.load_asset(folder+'/M_Silver_Body')
+shell=lib.load_asset(folder+'/M_PracticeShell')
 assert light and shell
 slots=mesh.get_editor_property('materials')
 assert len(slots)==3
@@ -50,7 +50,7 @@ for i,slot in enumerate(slots):
 assert set(seen)=={'Shell','Zone_2','Zone_5'},str(seen)
 mesh.set_editor_property('materials',slots)
 assert lib.save_loaded_asset(mesh,False)
-if lib.does_asset_exist(base+'/Blueprints/BP_TrainingDummy'):
+if lib.does_asset_exist(base+'/Blueprints/BP_TrainingDummy') and not os.getenv('RIDGE_SHELL_ONLY'):
     bp=lib.load_asset(base+'/Blueprints/BP_TrainingDummy')
     cdo=u.get_default_object(bp.generated_class())
     put(cdo,mannequin=True,body_asset=mesh)
