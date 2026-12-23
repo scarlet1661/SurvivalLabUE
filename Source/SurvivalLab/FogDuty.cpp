@@ -94,6 +94,10 @@ bool UFogVoyage::VisitLeader(const UFogOrigin* Member,int Revision,FogDuty::EAct
     {
         Note=D.Way==Declared?TEXT("已交回凭据，班长的联络还在。"):TEXT("班长把你救了上来。调查队已除名，你仍能替失联班员核对回执。");
     }
+    else if(Action==IssuePass)
+    {
+        if(!FFogTransfer::Issue(Next,Note)){Report=Note;return false;}
+    }
     else {Report=TEXT("这项手续目前不能办理。");return false;}
     if(!Commit(MoveTemp(Next)))return false;
     Report=Note;
@@ -148,6 +152,7 @@ bool ARidgeController::DutyKey(FKey K)
         }
         if(K==EKeys::Enter&&P.Row>=0)Visit(Compare,P.Row);
     }
+    else if(P.Screen==Plans&&D.Way&&K==EKeys::Enter&&!L.Transfer.Issued())Visit(IssuePass);
     else if(P.Screen==Plans&&D.CanChoose())
     {
         if(K==EKeys::One||K==EKeys::Two){Show(CheckPlan);P.Row=K==EKeys::One?Declared:Buried;}

@@ -3,6 +3,7 @@
 #include "FogPoint.h"
 #include "FogRun.h"
 #include "FogCabin.h"
+#include "FogOrigin.h"
 #include "RidgeSession.h"
 
 #if !UE_BUILD_SHIPPING
@@ -20,6 +21,7 @@ void ARidgeController::StreetTest()
     const bool East=!Landing&&Option.EndsWith(TEXT("B"));
     const bool Hall=!Landing&&Option.StartsWith(TEXT("Hall"));
     const bool Lab=Option.StartsWith(TEXT("Lab"));
+    const bool MoveTest=Option.StartsWith(TEXT("LabMove"));
     const bool Campus=Option.StartsWith(TEXT("Campus"));
     const int Map=Campus?Fog::Campus:Lab?Fog::Lab:Hall?Fog::Hall:Fog::Tiger;
     const int Gate=East?Fog::East:Fog::West;
@@ -44,6 +46,8 @@ void ARidgeController::StreetTest()
         if(Elapsed<.6f)return;
         if(Campus&&!Proof(L.Count(FogStore::Water)>=1&&L.Count(FogStore::CareGauze)>=1&&
              (!East||L.Count(FogStore::CareRation)>=1),TEXT("aid and freight articles delivered to the same save")))return;
+        if(MoveTest&&!Proof(L.Duty.Met()&&L.Duty.Checked==1&&L.Duty.bWarrant==East&&!L.Duty.Way&&
+            !L.Transfer.Issued(),TEXT("only successful recovery of both articles yields unsigned relocation proof")))return;
         if(Lab&&!Proof(L.Count(7)==int(East)&&L.Count(6)==int(East),TEXT("locker has exact rewards, no reward granted on short return")))return;
         Proof(L.Returns==1&&L.Expeditions==1&&L.Placed()&&!L.Wearing.Gear.IsEmpty()&&L.Total()>0,
             TEXT("one settled street run with recovered kit, balanced storage and no duplicate"));
@@ -63,6 +67,18 @@ void ARidgeController::StreetTest()
         }
         if(Stage==0)
         {
+            if(MoveTest)
+            {
+                auto* S0=PersonalStory.Get();
+                if(!Proof(S0&&!S0->Signed()&&V->Slot<0,TEXT("fresh signed-provenance lab test")))return;
+                S0->Identity=FGuid::NewGuid();S0->Alias=TEXT("BERTH7");
+                if(!Proof(S0->Store(*this,true),TEXT("issue a test badge for laboratory route")))return;
+                S0->Path=FogOrigin::Leaver;
+                if(!Proof(S0->Store(*this,false)&&V->VisitLeader(S0,L.Revision,FogDuty::Meet),TEXT("register duty on the ship")))return;
+                int N=0;
+                while(N<3&&!L.Duty.Copy(N).Matches(L.Duty.Original()))++N;
+                if(!Proof(V->VisitLeader(S0,L.Revision,FogDuty::Compare,N)&&!L.Duty.bWarrant,TEXT("first matching duty slip before lab")))return;
+            }
             auto Seed=L;Seed.Cabin.Issued=Seed.Expeditions;
             if(!Proof(!L.Expeditions&&V->Commit(Seed),TEXT("fresh isolated ledger with departure allowance")))return;
             V->Kit=(Hall&&!East)||Cross?1:0;V->Contract=-1;V->Module=-1;V->Level=0;V->MapId=0;V->bPractice=false;
@@ -87,7 +103,8 @@ void ARidgeController::StreetTest()
     const FVector Here=Runner()->FootPoint();
     // A route-only fixture isolates geometry, packaging and receipts from a firefight.
     // TigerA, TigerB, HallA and LabA retain live opponent attacks.
-    if(Cross||(Campus&&East)||(Lab&&East)||Option==TEXT("TigerRouteB")||Option==TEXT("HallB"))
+    // Both clearance comparisons need a living evacuee, with and without the proof.
+    if(Cross||MoveTest||(Campus&&East)||(Lab&&East)||Option==TEXT("TigerRouteB")||Option==TEXT("HallB"))
         for(auto& Rival:S.Runners)if(Rival.Id>0)Rival.NextSignal=S.Limit;
     if(S.bEnded)
     {

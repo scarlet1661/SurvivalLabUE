@@ -117,7 +117,7 @@ void FFogReach::Clear()
     for(auto& Part:Parts)if(Part.IsValid())Part->DestroyComponent();
     Parts.Reset();
     Site.Clear();
-    Page=Rev=INDEX_NONE;Column=Row=0;
+    Page=Rev=INDEX_NONE;Column=Row=0;Manifest.Reset();
     Book={};bValid=bMap=false;Poll=0;Selected=INDEX_NONE;
 }
 
@@ -139,7 +139,7 @@ void FFogReach::Step(AFogCabin& Cabin)
         if(auto* V=Cabin.PC->Voyage())bValid=Book.Read(FogReach::Area(*V));
     }
     if(Local(Cabin).Z< -100.){Leave(Cabin);return;}
-    if(Page>=0&&Nearby(Cabin)!=(Page==Upgrades?Chest:Page))
+    if(Page>=0&&Nearby(Cabin)!=Place())
     {
         OpenCamp(Cabin,INDEX_NONE);
         Cabin.Tell(TEXT("已离开操作范围，请重新靠近"));
@@ -150,7 +150,7 @@ void FFogReach::Step(AFogCabin& Cabin)
         FFogCamp Preview;
         Preview.Built=C.Built;Preview.LastRelay=C.LastRelay;Preview.Power=C.Power;Preview.Pending=C.Pending;
         Preview.Receive(FDateTime::UtcNow().ToUnixTimestamp());
-        Site.Step(Cabin.GetWorld()->GetDeltaSeconds(),Page==Chest||Page==Upgrades,Preview.Power>0);
+        Site.Step(Cabin.GetWorld()->GetDeltaSeconds(),Place()==Chest,Preview.Power>0);
     }
 }
 

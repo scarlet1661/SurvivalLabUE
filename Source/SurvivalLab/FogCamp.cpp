@@ -84,6 +84,9 @@ namespace FogCamp
             !Draft.Crossing.IsEmpty())return Deny(TEXT("无法核对本人身份或存档"));
         auto& C=Draft.Camp;
         if(Action!=Order::Pitch&&!C.Home(Owner,Lot))return Deny(TEXT("请先在自己的地块扎营"));
+        if(Action>=Order::Fly)return FFogTransfer::Act(Draft,Action,Now,Problem);
+        if(Draft.Transfer.Flying()&&(Action==Order::Store||Action==Order::Gauze||Action==Order::Shells))
+            return Deny(TEXT("主箱已预留货位，请先签收或退回"));
         if(Action==Order::Store)
         {
             if(!Draft.Shelves.IsValidIndex(Row))return Deny(TEXT("待存物品已变化"));
@@ -110,7 +113,10 @@ namespace FogCamp
         }
         if(int(Action)>int(Order::Service))return Deny(TEXT("未知营地操作"));
         const auto& Job=Offer(Action);
-        if(Draft.Credits<Job.Fee)return Deny(TEXT("余额不足"));
+        const bool FromFund=Action==Order::Pitch&&Draft.Duty.Way==FogDuty::Buried;
+        if(FromFund&&(!Draft.Transfer.Issued()||Draft.Transfer.Fund!=Job.Fee||Draft.Transfer.Member!=Owner))
+            return Deny(TEXT("请先回值班角按 G 再按 T 封存自建款"));
+        if(!FromFund&&Draft.Credits<Job.Fee)return Deny(TEXT("余额不足"));
         if(Action==Order::Pitch)
         {
             if(C.Pitched())return Deny(TEXT("营地已建好"));
@@ -152,7 +158,8 @@ namespace FogCamp
                 C.LastRelay=Now;
             }
         }
-        Draft.Credits-=Job.Fee;
+        if(FromFund){Draft.Transfer.Fund=0;Draft.Transfer.Delivered=1;}
+        else Draft.Credits-=Job.Fee;
         return true;
     }
 }

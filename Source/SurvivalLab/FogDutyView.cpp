@@ -96,7 +96,12 @@ void ARidgeHUD::DutyDesk(ARidgeController* PC)
             Say(214,TEXT("上交    保留联络，建立信任后可申请转运。"));
             Say(265,TEXT("私藏    失去信任、编制和空运，凭埋下的凭据自建。"));
             Say(331,D.Cleared()?TEXT("已达到转运所需的信任。"):TEXT("离舰前后均可核对回执，补足调查权限。"),Moss);
-            if(!D.bWarrant)Say(399,TEXT("尚缺实验室带回的复电款凭据。"),Warm);
+            if(!D.bWarrant)
+            {
+                Say(399,TEXT("尚缺实验室带回的复电款凭据。"),Warm);
+                Say(445,TEXT("先核一张回执，再去实验室搜索档案和核心机柜。"));
+                Say(482,TEXT("带着保温片与黑匣一起撤离，回来选择钱款去向。"));
+            }
             else if(!D.Checked)Say(399,TEXT("先和班长核完第一张回执。"),Warm);
             else
             {
@@ -109,6 +114,20 @@ void ARidgeHUD::DutyDesk(ARidgeController* PC)
             Say(230,Cut?TEXT("凭埋藏凭据自行安家。调查队已除名，不能申请空运。"):
                 D.CanShip()?TEXT("转运权限已保留，备齐物资并登记地块后办理。"):TEXT("已保留联络，和班长再核回执即可取得转运权限。"),Warm);
             Say(295,D.Cleared()?TEXT("可联络档案室。"):TEXT("回到上一页接受善后委托。"));
+            if(L.Transfer.Issued())
+            {
+                const TCHAR* Status=Cut?(L.Transfer.Fund?TEXT("安家款已封存，请带一只纤维线轴到地块扎营。"):
+                    L.Transfer.Delivered?TEXT("已自行安家，原储物柜保留。"):TEXT("请回主箱按 P 确认自建。")):
+                    L.Transfer.Flying()?TEXT("空运艇已出发，请到主箱按 P 签收或退回。"):TEXT("转运牌已领取。在主箱按 P 查看装运清单。");
+                Say(374,Status,Moss);
+            }
+            else if(Cut||D.CanShip())
+            {
+                Say(362,Cut?(L.Camp.Pitched()?TEXT("已扎营，无需再次扣款。"):TEXT("从现有余额封存 200 CR 用于扎营，旧仓物资保留。")):
+                    TEXT("只运寄存货物。装备、待入库物资和挂售物品留在原处。"));
+                Box(R+30,Y+411,612,53,Cut?(L.Camp.Pitched()?TEXT("Enter  核对埋藏凭据"):TEXT("Enter  封存自建款")):
+                    TEXT("Enter  领取转运牌"),EKeys::Enter,true);
+            }
         }
         Say(546,TEXT("关系只影响取证过程。"));
         Say(584,FString::Printf(TEXT("调查完成后，%d 项最终委托都可选择。"),FFogDuty::AvailableEndings(true)),Ash);

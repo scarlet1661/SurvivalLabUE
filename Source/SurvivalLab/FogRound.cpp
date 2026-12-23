@@ -356,6 +356,11 @@ void AFogRun::EndRound(EFogOutcome Outcome)
         if(Won)
         {
             ++S.Pending.Returns;
+            auto& D=S.Pending.Duty;
+            // The clearance belongs to this runner, not whoever unlocked the door.
+            if(S.MapId==Fog::Lab&&S.bLabAdmit&&D.Met()&&D.Checked&&D.Way==FogDuty::Aboard&&
+                Me.Visited.Contains(Fog::RecordsCase)&&Me.Visited.Contains(Fog::CoreCase)&&Me.Count(6)>0&&Me.Count(7)>0)
+                D.bWarrant=true;
             if(S.Watch.bCopied)S.Pending.Journal|=FogWatch::Site(S.MapId);
             for(int Item:Me.Cargo)++S.Pending.Stock[Item];
             for(const auto& Part:Me.Unissued)ReturnPiece(Part.Kind,Part.State);

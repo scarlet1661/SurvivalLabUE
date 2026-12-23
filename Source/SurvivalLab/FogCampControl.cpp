@@ -31,6 +31,8 @@ int FFogReach::Nearby(const AFogCabin& Cabin)const
 void FFogReach::OpenCamp(AFogCabin& Cabin,int Tab)
 {
     Page=Tab;Column=Row=0;
+    Manifest.Reset();
+    if(Page==Transit)Manifest=FFogTransfer::Manifest(Cabin.PC->Voyage()->Ledger);
     Rev=Tab>=0?Cabin.PC->Voyage()->Ledger.Revision:INDEX_NONE;
     Cabin.Hint.Reset();
     FogReach::Menu(*Cabin.PC,Tab>=0);
@@ -45,10 +47,10 @@ bool FFogReach::RunOrder(AFogCabin& Cabin,FogCamp::Order Action)
     const int Lot=Here(Cabin);
     const auto Owner=Member(PC);
     const int Required=Action==Order::Pitch?Clearing:Action<=Order::Relay?Upgrades:
-        Action<=Order::Shells?Bench:Action<=Order::Service?Beacon:Chest;
+        Action<=Order::Shells?Bench:Action<=Order::Service?Beacon:Action>=Order::Fly?Transit:Chest;
     if(!Active()||!Cabin.Inside()||!V||!V->CanEditWatch()||V->Suspended()||
        V->Ledger.Revision!=Rev||Page!=Required||!PC.Runner()->GetCharacterMovement()->IsMovingOnGround()||
-       !(bValid=Book.Read(Area(*V)))||Nearby(Cabin)!=(Page==Upgrades?Chest:Page))
+       !(bValid=Book.Read(Area(*V)))||Nearby(Cabin)!=Place())
     {
         OpenCamp(Cabin,INDEX_NONE);
         Cabin.Tell(TEXT("地契或物品状态已改变，请重新靠近查看"));
@@ -69,7 +71,7 @@ bool FFogReach::RunOrder(AFogCabin& Cabin,FogCamp::Order Action)
     }
     if(Rebuild)
     {
-        Pending.Step(Site.Open*.5f,Page==Upgrades,V->Ledger.Camp.Power>0);
+        Pending.Step(Site.Open*.5f,Place()==Chest,V->Ledger.Camp.Power>0);
         Site.Clear();Site=MoveTemp(Pending);
     }
     Rev=V->Ledger.Revision;
@@ -84,6 +86,13 @@ bool FFogReach::RunOrder(AFogCabin& Cabin,FogCamp::Order Action)
     {
         Row=FMath::Max(0,FMath::Min(Row,(Column?V->Ledger.Camp.Cargo.Num():V->Ledger.Shelves.Num())-1));
         Cabin.Tell(Action==Order::Store?TEXT("已存入带锁主箱"):TEXT("已放回储物柜"));
+    }
+    else if(Action>=Order::Fly)
+    {
+        OpenCamp(Cabin,Action==Order::Fly?Transit:Chest);
+        Cabin.Tell(Action==Order::Fly?TEXT("已启运，离开后可在主箱继续签收"):Action==Order::Sign?
+            TEXT("已签收，本批物资已存入主箱"):Action==Order::Settle?TEXT("已在自己的地块安家，舰上旧物资保留"):
+            V->Ledger.Waiting()?TEXT("已退回，部分物资在舰上待入库"):TEXT("货物已退回舰上储物柜"));
     }
     else Cabin.Tell(FString(Offer(Action).Title)+TEXT("完成"));
     return true;
@@ -106,10 +115,27 @@ bool FFogReach::CampKey(AFogCabin& Cabin,FKey K)
         return true;
     }
     if(K==EKeys::Escape||K==EKeys::RightMouseButton||K==EKeys::F)
-    {OpenCamp(Cabin,Page==Upgrades?Chest:INDEX_NONE);return true;}
+    {OpenCamp(Cabin,Page==Upgrades||Page==Transit?Chest:INDEX_NONE);return true;}
     if(K==EKeys::U&&(Page==Chest||Page==Upgrades))
     {OpenCamp(Cabin,Page==Chest?Upgrades:Chest);return true;}
     const auto& D=PC.Voyage()->Ledger;
+    if(K==EKeys::P&&(Page==Chest||Page==Transit))
+    {OpenCamp(Cabin,Page==Chest?Transit:Chest);return true;}
+    if(Page==Transit)
+    {
+        if(D.Revision!=Rev){OpenCamp(Cabin,Chest);Cabin.Tell(TEXT("物资已变化，请重新查看清单"));return true;}
+        const auto& Pass=D.Transfer;
+        const int N=Pass.Flying()?Pass.Freight.Num():Manifest.Num();
+        const int Limit=FMath::Max(0,N-Rows);
+        if(K==EKeys::Down||K==EKeys::MouseScrollDown||K==EKeys::PageDown)
+            Row=FMath::Min(Limit,Row+(K==EKeys::PageDown?Rows:1));
+        if(K==EKeys::Up||K==EKeys::MouseScrollUp||K==EKeys::PageUp)
+            Row=FMath::Max(0,Row-(K==EKeys::PageUp?Rows:1));
+        if(K==EKeys::R&&Pass.Flying())RunOrder(Cabin,Order::Recall);
+        if(K==EKeys::Enter&&Pass.Issued())RunOrder(Cabin,D.Duty.Way==FogDuty::Buried?
+            Order::Settle:Pass.Flying()?Order::Sign:Order::Fly);
+        return true;
+    }
     if(Page==Chest&&(K==EKeys::Left||K==EKeys::Right||K==EKeys::Tab))
     {
         Column=K==EKeys::Tab?1-Column:int(K==EKeys::Right);

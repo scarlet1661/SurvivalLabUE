@@ -65,8 +65,9 @@ struct FFogReach
 {
     FogReach::FBook Book;
     FFogCampScene Site;
-    enum EPlace { Clearing, Chest, Upgrades, Bench, Beacon };
+    enum EPlace { Clearing, Chest, Upgrades, Bench, Beacon, Transit };
     int Page=INDEX_NONE,Rev=INDEX_NONE,Column=0,Row=0;
+    TArray<int32> Manifest;
     int Nearby(const AFogCabin& Cabin)const;
     void OpenCamp(AFogCabin& Cabin,int Tab);
     static constexpr int Rows=6;
@@ -75,6 +76,8 @@ struct FFogReach
     bool SelectCampRow(const AFogCabin& Cabin,float X,float Y);
     bool CampKey(AFogCabin& Cabin,FKey K);
     bool RunOrder(AFogCabin& Cabin,FogCamp::Order Action);
+    void TransitView(ARidgeHUD& H,const AFogCabin& Cabin)const;
+    int Place()const{return Page==Upgrades||Page==Transit?Chest:Page;}
     void CampView(ARidgeHUD& H,const AFogCabin& Cabin)const;
     void Prompt(ARidgeHUD& H,const AFogCabin& Cabin)const;
     TArray<TWeakObjectPtr<USceneComponent>> Parts;
@@ -95,5 +98,6 @@ struct FFogReach
 #if !UE_BUILD_SHIPPING
     static void Test(ARidgeController& PC);
     static void TestCamp(ARidgeController& PC);
+    static void TestTransfer(ARidgeController& PC);
 #endif
 };

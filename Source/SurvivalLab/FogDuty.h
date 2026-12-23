@@ -6,7 +6,7 @@ namespace FogDuty
 {
     enum EWay:uint8 { Aboard, Declared, Buried };
     enum EScreen:uint8 { Closed, Duty, Match, Plans, CheckPlan };
-    enum EAction:uint8 { Meet, Compare, Choose };
+    enum EAction:uint8 { Meet, Compare, Choose, IssuePass };
     inline constexpr int Access=2;
     struct FSlip
     {

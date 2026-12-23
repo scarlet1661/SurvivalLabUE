@@ -173,6 +173,7 @@ FString FFogLedger::Key(int32 Version)const
     FString Text=FString::Printf(TEXT("Fog%d|"),Version)+V5Key();
     if(Version>=15)Text+=Duty.Digest();
     if(Version>=17)Text+=Camp.Digest();
+    if(Version>=18)Text+=Transfer.Digest();
     if(Version>=16)Text+=FString::Printf(TEXT("|b1:%d|"),LastPassage)+BytesToHex(Crossing.GetData(),Crossing.Num());
     for(int N:Supplies)Text+=FString::Printf(TEXT("|%d"),N);
     for(const auto& T:Shelves)Text+=T.State.Digest();

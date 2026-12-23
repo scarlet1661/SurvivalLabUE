@@ -24,8 +24,8 @@ param(
     [switch]$KitBasin,
     [switch]$NightWatch,
     [ValidateSet('Tech','Boat','Records','Timed','Legacy','Revisit','OldPath')][string]$Origin,
-    [ValidateSet('Keep','Hide','Poor','ShoreTech','ShoreLeave','ShoreOffice','LandWalk','LandPair','Camp')][string]$Duty,
-    [ValidateSet('TigerA','TigerB','TigerRouteB','HallA','HallB','LabA','LabB','CampusA','CampusB','HallPassB','HallFailB','HallPowerB','HallLossB')][string]$Street,
+    [ValidateSet('Keep','Hide','Poor','ShoreTech','ShoreLeave','ShoreOffice','LandWalk','LandPair','Camp','MoveAir','MoveSelf','MoveAwait','MoveHome')][string]$Duty,
+    [ValidateSet('TigerA','TigerB','TigerRouteB','HallA','HallB','LabA','LabB','LabMoveA','LabMoveB','CampusA','CampusB','HallPassB','HallFailB','HallPowerB','HallLossB')][string]$Street,
     [switch]$Bulletin,
     [switch]$Rescue,
     [switch]$RescueDrop,
@@ -443,7 +443,7 @@ try {
         if($MotionClip){$paramsList+='-RidgeMotionClip'}
         if($ActionClip){$paramsList+='-RidgeActionClip'}
         if($PackingView){$paramsList+='-RidgePackingView'}
-        if($Street){$paramsList+=@('-RidgeStreet',"-Street=$Street")}
+        if($Street){$paramsList+=@('-RidgeStreet',"-Street=$Street");if($Street -like 'LabMove*'){$paramsList+='-RidgeDuty'}}
         if($Duty){$paramsList+=@('-RidgeDuty',"-Ridge$Duty");if($Duty -like 'Shore*'){$paramsList+='-RidgeShore'};if($Duty -like 'Land*'){$paramsList+='-RidgeReach'}}
         if($Bulletin){$paramsList+='-RidgeBulletin'}
         if($Origin){$paramsList+=@('-RidgeOrigin',"-StoryRoute=$Origin")}
@@ -586,7 +586,8 @@ try {
         }
         # Cabin samples both skinned gloves. CabinRead clicks rendered slots even when captures are disabled.
         $drawCabin=$Case -in 'Cabin','CabinRead' -and !$Street -and !$Duty -and !$Bulletin -and !$Origin -and !$Bookmark -and !$Mix
-        $single=Start-RidgeProcess $Case $paramsList (($drawCabin -or !$NoFrames) -and ($watchCase -or $Case -in 'ClinicUI','Apron','Steps','Display','Kit','Fallen','Repair','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Stores','Staging','StagingRead','GunDesk','Reel','Portrait','Profile','Route','Rival','Climb','Terrain','BasinClimb','Stride','Fog','Basin','Career','Gates','Contest','Signal','Visitor','VisitorPlay','Line','LineRead','LineWalk','LineContest'))
+        $caseName=if($Duty -like 'Move*'){$Duty}else{$Case}
+        $single=Start-RidgeProcess $caseName $paramsList (($drawCabin -or !$NoFrames) -and ($watchCase -or $Case -in 'ClinicUI','Apron','Steps','Display','Kit','Fallen','Repair','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Stores','Staging','StagingRead','GunDesk','Reel','Portrait','Profile','Route','Rival','Climb','Terrain','BasinClimb','Stride','Fog','Basin','Career','Gates','Contest','Signal','Visitor','VisitorPlay','Line','LineRead','LineWalk','LineContest'))
         Wait-RidgeProcess $single
     }
 } finally {

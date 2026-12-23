@@ -27,7 +27,7 @@ void FFogReach::Prompt(ARidgeHUD& H,const AFogCabin& Cabin)const
 
 bool FFogReach::SelectCampRow(const AFogCabin& Cabin,float X,float Y)
 {
-    if(Y<ListTop||X<Start||X>=Start+Stride+Span)return false;
+    if(Page==Transit||Y<ListTop||X<Start||X>=Start+Stride+Span)return false;
     if(Page==Chest)
     {
         const int Lane=X>=Start+Stride;
@@ -53,6 +53,7 @@ void FFogReach::CampView(ARidgeHUD& H,const AFogCabin& Cabin)const
 {
     using namespace FogStyle;
     using namespace FogCamp;
+    if(Page==Transit){TransitView(H,Cabin);return;}
     const auto& D=Cabin.PC->Voyage()->Ledger;
     const auto& C=D.Camp;
     const float X=(H.Width-1366)*.5f,Y=(H.Height-768)*.5f;
@@ -98,7 +99,8 @@ void FFogReach::CampView(ARidgeHUD& H,const AFogCabin& Cabin)const
         }
         Button=Column?TEXT("Enter  取回储物柜"):TEXT("Enter  存入主箱");
         Enabled=Column?!C.Cargo.IsEmpty():!D.Shelves.IsEmpty();
-        Help=TEXT("点击物品或用方向键选择，滚轮翻找。主箱里的物品会留在营地。");
+        Help=D.Transfer.Flying()?TEXT("主箱已预留货位，按 P 签收或退回。"):
+            TEXT("点击物品或用方向键选择，滚轮翻找。主箱里的物品会留在营地。");
     }
     else
     {
@@ -124,7 +126,8 @@ void FFogReach::CampView(ARidgeHUD& H,const AFogCabin& Cabin)const
         }
         else if(Page==Clearing)
         {
-            Status=FString::Printf(TEXT("成功撤离   %d 次     ·     使用舰上储物柜的材料"),D.Returns);
+            Status=D.Transfer.Fund?FString(TEXT("取回埋藏凭据   ·   200 CR 已封存，不再扣款。还需一个纤维线轴。")):
+                FString::Printf(TEXT("成功撤离   %d 次     ·     使用舰上储物柜的材料"),D.Returns);
             Help=TEXT("需要至少撤离成功一次。地契和主箱常保，之后可以在主箱处扩建。");
         }
         else
@@ -157,7 +160,11 @@ void FFogReach::CampView(ARidgeHUD& H,const AFogCabin& Cabin)const
     H.Type(Cabin.Hint.IsEmpty()?Help:Cabin.Hint,X+Start,Y+566,1018,17,Cabin.Hint.IsEmpty()?Paper:Warm);
     H.Panel(X+Start,Y+595,1018,1,Rule);
     H.Box(X+Start,Y+614,165,48,Page==Upgrades?TEXT("Esc  返回主箱"):TEXT("Esc  离开"),EKeys::Escape);
-    if(Page==Chest)H.Box(X+353,Y+614,176,48,TEXT("U  扩建营地"),EKeys::U);
+    if(Page==Chest)
+    {
+        H.Box(X+353,Y+614,148,48,TEXT("U  扩建营地"),EKeys::U);
+        H.Box(X+513,Y+614,138,48,D.Transfer.Flying()?TEXT("P  待签收"):TEXT("P  搬家"),EKeys::P,D.Transfer.Flying());
+    }
     if(Page!=Clearing)
     {
         H.Box(X+664,Y+614,48,48,TEXT("↑"),EKeys::Up);

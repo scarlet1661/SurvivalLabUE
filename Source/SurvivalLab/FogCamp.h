@@ -8,7 +8,7 @@ struct FFogLedger;
 namespace FogCamp
 {
     enum Module : uint8 { Lookout=1, Rack=2, Tools=4, Mast=8 };
-    enum class Order : uint8 { Pitch, Secure, Expand, Work, Relay, Gauze, Shells, Redeem, Service, Store, Take };
+    enum class Order : uint8 { Pitch, Secure, Expand, Work, Relay, Gauze, Shells, Redeem, Service, Store, Take, Fly, Sign, Recall, Settle };
     // Spend materials and store the result under a single ledger revision.
     struct FOffer
     {
@@ -26,6 +26,29 @@ namespace FogCamp
     constexpr int64 Interval=900;
     bool Prepare(FFogLedger& Draft,FGuid Owner,int Lot,Order Action,int Row,int64 Now,FString& Problem);
 }
+
+// A waybill keeps each physical item out of both stores until signed or returned.
+// Member and route are verified against the same personal duty record on load.
+USTRUCT()
+struct FFogTransfer
+{
+    GENERATED_BODY()
+    UPROPERTY(SaveGame) FGuid Member;
+    UPROPERTY(SaveGame) int32 Fund=0;
+    UPROPERTY(SaveGame) int32 Delivered=0;
+    UPROPERTY(SaveGame) int64 Due=0;
+    UPROPERTY(SaveGame) TArray<FFogTile> Freight;
+    // Original ship placements only. Freight owns the single copy of each item.
+    UPROPERTY(SaveGame) TArray<FIntPoint> ReturnCells;
+
+    bool Issued()const{return Member.IsValid();}
+    bool Flying()const{return !Freight.IsEmpty();}
+    bool Valid(const FFogLedger& L)const;
+    FString Digest()const;
+    static bool Issue(FFogLedger& L,FString& Why);
+    static TArray<int32> Manifest(const FFogLedger& L);
+    static bool Act(FFogLedger& L,FogCamp::Order Job,int64 Now,FString& Why);
+};
 
 // The title remains in the shared land register. Only this owner's ledger stores
 // the improvements and their contents. No item is mirrored on a ship shelf.
