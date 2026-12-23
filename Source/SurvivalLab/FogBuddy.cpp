@@ -20,6 +20,7 @@ void UFogBuddy::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetim
     DOREPLIFETIME(UFogBuddy,Mark);
     DOREPLIFETIME(UFogBuddy,TowLocation);
     DOREPLIFETIME_CONDITION(UFogBuddy,Info,COND_OwnerOnly);
+    DOREPLIFETIME_CONDITION(UFogBuddy,Cargo,COND_OwnerOnly);
 }
 AFogRun* UFogBuddy::Field(const UObject* Object)
 {
@@ -47,10 +48,11 @@ namespace
         return !From.GetWorld()->LineTraceTestByChannel(From.FieldEye(),To.GetActorLocation(),ECC_Visibility,Test)&&
             !From.GetWorld()->LineTraceTestByChannel(Here+FVector(0,0,38),There+FVector(0,0,38),ECC_Pawn,Test);
     }
-    bool Gate(const AFogRun& Match,const FFogRunner& W)
+    int32 Gate(const AFogRun& Match,const FFogRunner& W)
     {
-        const FVector Gap=W.Body->FootPoint()-Match.Spot(Fog::East);
-        return Gap.Size2D()<168.&&FMath::Abs(Gap.Z)<65.&&Match.Open(Fog::East,W);
+        const bool Armed=W.Body->Buddy->Mark.bArmed;
+        const int32 Id=FFogStock::Gate(Match,*W.Body.Get(),Armed);
+        return Armed||Id==INDEX_NONE||Match.Open(Id,W)?Id:INDEX_NONE;
     }
 }
 int32 UFogBuddy::Nearest(ARidgeCharacter& Body)
@@ -106,14 +108,17 @@ void UFogBuddy::Request(AFogRun& Run,EFogAidOrder Action,int32 Target)
         Mark.Helping>=0||Bandager>=0||Mark.bLeaving||Me.Activity!=EFogActivity::None)return;
     if(Action==EFogAidOrder::Evacuate)
     {
-        if(!Gate(Run,Me)||!Self.Abilities().bMove)return Deny(TEXT("请进入东侧撤离区"));
+        const int GateId=Gate(Run,Me);
+        if(GateId<0||!Self.Abilities().bMove)
+            return Deny(Mark.bArmed?TEXT("请进入东侧或西侧撤离区"):TEXT("请进入东侧撤离区"));
         auto* Patient=Member(Run,Mark.Pulling);
         if(Mark.Pulling>=0&&(!Patient||!Patient->Condition.Sim.S.bCarried||
-            Patient->Body->Buddy->Mark.CarriedBy!=Me.Id||!Gate(Run,*Patient)))
+            Patient->Body->Buddy->Mark.CarriedBy!=Me.Id||Gate(Run,*Patient)!=GateId))
             return Deny(TEXT("请将伤员一起带进撤离区"));
-        auto Begin=[](FFogRunner& W)
+        auto Begin=[GateId](FFogRunner& W)
         {
-            W.Exit=Fog::East;W.Waiting=0;
+            W.Body->Buddy->LeavingAt=GateId;
+            W.Exit=GateId;W.Waiting=0;
             W.Condition.Sim.S.bAim=false;
             W.Body->Buddy->Mark.bLeaving=true;
             W.Body->bClose=false;
@@ -299,7 +304,7 @@ void UFogBuddy::Step(AFogRun& Run,FFogRunner& W,float Dt)
         }
     }
     if(!Mark.bLeaving)return;
-    if(!Free||!Ability.bMove||!Gate(Run,W)||(Rider&&(!Rider->Body->Buddy->Mark.bLeaving||!Gate(Run,*Rider))))
+    if(!Free||!Ability.bMove||Gate(Run,W)!=W.Exit||(Rider&&(!Rider->Body->Buddy->Mark.bLeaving||Gate(Run,*Rider)!=W.Exit)))
         return Release(Run);
     W.Waiting+=Dt;
     if(Rider)Rider->Waiting=W.Waiting;
@@ -330,7 +335,7 @@ void UFogBuddy::Report(const AFogRun& Run,const FFogRunner& W)
     Info.Rescues=W.Saves;
     Info.Bandager=Bandager;
     Info.Gate=W.Exit;
-    Info.Bonus=S.bExtracted?500:0;
+    Info.Bonus=S.bExtracted?int32(S.Credit):0;
     const auto& Care=Mark.Helping>=0?Run.R().Runners[Mark.Helping].Condition.Sim.S.Job:S.Job;
     Info.Region=Care.Active()?Care.Region:-1;
     const float Progress=Mark.bLeaving?W.Waiting/EvacSeconds:WakeTime>0.f?1.f-WakeTime/1.6f:

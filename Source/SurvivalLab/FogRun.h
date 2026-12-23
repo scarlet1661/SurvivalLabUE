@@ -3,6 +3,7 @@
 #include "GameFramework/Actor.h"
 #include "FogPath.h"
 #include "FogRecord.h"
+#include "FogShare.h"
 #include "FogRun.generated.h"
 
 class ARidgeController;
@@ -127,6 +128,8 @@ public:
     void EndHaul(int32 RunnerId=0);
     FFogRound& R()const{return SharedRound?*SharedRound:Sighting()?*SightingRound:Voyage->Round;}
     TUniquePtr<FFogRound> SharedRound;
+    FFogStock PartyStock;
+    void StockField();
     void StepCrew(float Dt);
     void RegisterCrew(ARidgeCharacter* Body);
     void DrawCrew(float Dt);

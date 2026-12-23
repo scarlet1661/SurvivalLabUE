@@ -64,7 +64,11 @@ void ARidgeHUD::SquadView(ARidgeController* PC,ARidgeCharacter* Ch)
         Type(TEXT("正在进入行动"),0,Height*.5f,Width,22,Ivory,Heavy,.5f);return;
     }
     const auto& S=Match->R();
-    const int32 Metres=FMath::CeilToInt(FVector::Dist2D(Ch->FootPoint(),Match->Spot(Fog::East))*.01);
+    const auto Feet=Ch->FootPoint();
+    const bool West=Here.bArmed&&FVector::DistSquared2D(Feet,Match->Spot(Fog::West))<
+        FVector::DistSquared2D(Feet,Match->Spot(Fog::East));
+    const int32 Metres=FMath::CeilToInt(FVector::Dist2D(Feet,Match->Spot(West?Fog::West:Fog::East))*.01);
+    const bool AtExit=FFogStock::Gate(*Match,*Ch,Here.bArmed)>=0;
     if(Here.bDown||Here.Outcome)Panel(0,0,Width,Height,Veil);
     if(!Here.Outcome)
     {
@@ -76,6 +80,9 @@ void ARidgeHUD::SquadView(ARidgeController* PC,ARidgeCharacter* Ch)
             Panel(Width-317,30,285,44,Veil);
             Type(FString::Printf(TEXT("%s    /    %d 人    %s"),Solo?TEXT("自由对抗"):TEXT("同队行动"),
                 Info.Present,Host?TEXT("房主"):TEXT("成员")),Width-298,52,248,17,Paper,Heavy,1);
+            const auto& Cargo=Ch->Buddy->Cargo;
+            Panel(Width-282,Height-151,250,37,Veil);
+            Type(FString::Printf(TEXT("Tab  物资  %d 件    %d CR"),Cargo.Bag.Num(),Cargo.Sum()),Width-264,Height-133,214,16,Moss,Heavy,1);
             Panel(Width-282,Height-112,250,82,Veil);
             Type(FString::Printf(TEXT("%02d  /  30"),Info.Ammo),Width-264,Height-83,137,27,Info.Ammo?Ivory:Alert,Dial);
             Type(FString::Printf(TEXT("备匣  %d"),Info.Spares),Width-131,Height-83,81,16,Paper,Heavy,1);
@@ -105,7 +112,7 @@ void ARidgeHUD::SquadView(ARidgeController* PC,ARidgeCharacter* Ch)
         }
         Panel(32,30,302,44,Veil);
         Glyph(Icon::Gate,46,42,20,Warm);
-        Type(FString::Printf(TEXT("东侧撤离   %d m"),Metres),76,52,158,16,Ivory,Heavy);
+        Type(FString::Printf(TEXT("%s侧撤离   %d m"),West?TEXT("西"):TEXT("东"),Metres),76,52,158,16,Ivory,Heavy);
         Type(Fog::Time(S.Limit-S.Elapsed),235,52,84,20,Warm,Dial,1);
         const float Y=Height-112;
         Panel(32,Y,330,82,Veil);
@@ -114,14 +121,16 @@ void ARidgeHUD::SquadView(ARidgeController* PC,ARidgeCharacter* Ch)
         Type(FString::Printf(TEXT("意识 %d   /   敷料 %d"),Info.Awareness,Info.Supplies),145,Y+27,196,16,Paper,Heavy);
         Type(Solo?(Info.bBleed?TEXT("出血    B  自救"):TEXT("B  自救")):
             Here.bAsking?(Info.bBleed?TEXT("出血    已呼叫支援    H  取消"):TEXT("已呼叫支援    H  取消")):Info.bBleed?TEXT("出血    B  自救    H  呼叫支援"):TEXT("H  呼叫支援    B  自救"),48,Y+60,290,15,Info.bBleed?Alert:Steel,Heavy);
+        const int Crate=Here.bArmed&&!Ch->Buddy->Busy()&&!AtExit?FFogStock::Nearby(*Match,*Ch):INDEX_NONE;
         const FString Tip=Here.bLeaving?FString::Printf(TEXT("正在撤离    %.1f s    X  中止"),UFogBuddy::EvacSeconds*(1.-Info.Phase*.01)):
             Here.CarriedBy>=0?TEXT("队友正在转运你    X  停止"):
-            Here.Pulling>=0?(Metres<=2?TEXT("F  一起撤离    V  放下"):TEXT("转运队友    V  放下")):
+            Here.Pulling>=0?(AtExit?TEXT("F  一起撤离    V  放下"):TEXT("转运队友    V  放下")):
             Here.Helping>=0?(Here.Helping==Here.Id?TEXT("正在自救    X  停止"):TEXT("正在协助队友    X  停止")):
             Info.Bandager>=0?TEXT("队友正在救治你    X  停止"):
             Here.bDown?(Info.bWake&&!Solo?TEXT("等待队友唤醒"):TEXT("失去意识")):
-            Near>=0?FString::Printf(TEXT("队友 %02d    G  救治    V  转运%s"),Near+1,Metres<2?TEXT("    F  撤离"):TEXT("")):
-            Metres<=2?TEXT("F  撤离"):TEXT("");
+            Crate>=0?FString::Printf(TEXT("F  搜索物资箱    %02d%s"),Crate+1,Near>=0?TEXT("    G  救治    V  转运"):TEXT("")):
+            Near>=0?FString::Printf(TEXT("队友 %02d    G  救治    V  转运%s"),Near+1,AtExit?TEXT("    F  撤离"):TEXT("")):
+            AtExit?TEXT("F  撤离"):TEXT("");
         if(!Tip.IsEmpty())
         {
             Panel(Mid-212,Y+18,424,48,Carbon);
@@ -136,6 +145,6 @@ void ARidgeHUD::SquadView(ARidgeController* PC,ARidgeCharacter* Ch)
         Panel(Mid-232,Y-36,464,104,Carbon);
         Type(PC->bLeaveCrew?TEXT("返回船舱"):Here.Outcome==uint8(EFogOutcome::Evacuated)?
             FString::Printf(TEXT("撤离成功    +%d CR"),Info.Bonus):TEXT("行动结束"),Mid-210,Y,420,22,Warm,Heavy,.5f);
-        Type(PC->bLeaveCrew?TEXT("Enter  确认离开    Esc  取消"):TEXT("Esc  离开行动"),Mid-210,Y+40,420,16,Paper,Body,.5f);
+        Type(PC->bLeaveCrew?TEXT("Enter  确认离开    Esc  取消"):Here.bArmed&&Here.Outcome==uint8(EFogOutcome::Evacuated)?TEXT("L  清单    Esc  离开行动"):TEXT("Esc  离开行动"),Mid-210,Y+40,420,16,Paper,Body,.5f);
     }
 }

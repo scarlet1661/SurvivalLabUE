@@ -84,12 +84,13 @@ void AFogRun::LeaveCrew(FFogRunner& W,EFogOutcome Outcome)
 {
     if(!W.IsActive())return;
     auto& S=W.Condition.Sim.S;
+    const int32 Earned=PartyStock.Trip.IsValid()?PartyStock.Finish(*this,W,Outcome):500;
     if(auto* Body=W.Body.Get())
     {
         Body->Buddy->Release(*this);
         if(Outcome==EFogOutcome::Evacuated)
         {
-            S.bExtracted=true;S.Credit+=500;++R().Escaped;
+            S.bExtracted=true;S.Credit+=Earned;++R().Escaped;
         }
         Body->GetCharacterMovement()->StopMovementImmediately();
         Body->GetCharacterMovement()->DisableMovement();
@@ -134,6 +135,7 @@ void AFogRun::StepCrew(float Dt)
     {
         for(auto& W:S.Runners)if(W.IsActive())W.Body->Buddy->StepWeapon(*this,W,Dt);
         TickPulses(Dt);
+        PartyStock.Tick(*this,Dt);
     }
     for(auto& W:S.Runners)if(W.IsActive())W.Body->Buddy->Step(*this,W,Dt);
     for(auto& W:S.Runners)if(W.IsActive())

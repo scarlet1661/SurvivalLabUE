@@ -777,6 +777,7 @@ void AFogRun::ApplyCargo(FFogRunner& Who)
     for(int K:Who.Spares)Carry->CargoCells+=FogStore::Area(K);
     FFogGrid Grid(FogStore::BagWidth,Carry->Capacity);
     if(FitBag(Who,Grid))Who.Layout=MoveTemp(Grid.Tiles);
+    if(SharedRound&&PartyStock.Trip.IsValid())FFogStock::Weigh(Who);
 }
 bool AFogRun::CanTake(const FFogRunner& Who,int32 Item)const
 {

@@ -3,6 +3,7 @@
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "InputCoreTypes.h"
 #include "FogVisit.h"
+#include "FogShare.h"
 #include "FogParty.generated.h"
 
 class ARidgeController;
@@ -26,6 +27,7 @@ public:
     int32 Field=0;
     FString Hint;
     FFogCard Card;
+    FFogPouchView Loot;
     TArray<FString> Addresses;
     int32 Adapter=0;
     double Expires=0.;
@@ -45,6 +47,7 @@ public:
     void Renew();
 #if !UE_BUILD_SHIPPING
     void Test(ARidgeController& PC);
+    bool TradeTest(ARidgeController& PC);
 #endif
 private:
     void Open(ARidgeController& PC);

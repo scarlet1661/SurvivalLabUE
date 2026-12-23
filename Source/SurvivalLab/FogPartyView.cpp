@@ -12,11 +12,12 @@ bool UFogParty::Input(ARidgeController& PC,FKey K)
         if(PC.Page!=EFogPage::Depot||PC.GetNetMode()!=NM_Standalone||K!=EKeys::I||
             !PC.Voyage()||PC.Voyage()->Suspended())return false;
         PC.bFitDrag=false;
-        Clear();
+        Clear();Loot.Read(PC);
         Field=PC.Voyage()->MapId==1?1:0;bChoose=true;
         return true;
     }
     if(PC.bChangingWorld||bClosing)return true;
+    if((bChoose||bLive)&&!PC.bLeaveCrew&&Loot.Input(PC,K))return true;
     if(!bChoose&&bLive&&!PC.bLeaveCrew&&K!=EKeys::Escape)return false;
     if(K==EKeys::LeftMouseButton)
     {
@@ -70,6 +71,7 @@ bool UFogParty::Input(ARidgeController& PC,FKey K)
 bool UFogParty::Screen(ARidgeHUD& H,ARidgeController& PC)const
 {
     if(!bChoose&&!Active())return false;
+    if(!PC.bLeaveCrew&&!bClosing&&Loot.Screen(H,PC))return true;
     if(bLive&&!PC.bLeaveCrew&&!bClosing)return false;
     using namespace FogStyle;
     const bool Join=bChoose&&bPasted;
@@ -105,7 +107,7 @@ bool UFogParty::Screen(ARidgeHUD& H,ARidgeController& PC)const
             H.Box(X+226,Y+103,148,46,TEXT("D  切换地图"),EKeys::D);
             H.Box(X+652,Y+103,150,46,TEXT("T  切换玩法"),EKeys::T);
         }
-        H.Type(bOpposed?TEXT("分散入场，独立对抗。先抵达东侧出口也可以单独撤离。"):
+        H.Type(bOpposed?TEXT("分散入场，独立对抗。东、西出口均可单独撤离。"):
             TEXT("一起入场，可救治和转运队友。同队射击不造成伤害。"),X+34,Y+186,768,18,Paper);
         H.Type(Join?(Card.Token.IsValid()?Card.Address:FString(TEXT("等待有效邀请"))):FString(TEXT("2 至 4 人    /    房主保持在线    /    限可信局域网")),
             X+34,Y+231,768,18,Moss,Heavy);
@@ -140,6 +142,7 @@ bool UFogParty::Screen(ARidgeHUD& H,ARidgeController& PC)const
     H.Box(X+34,Y+393,170,48,bChoose?TEXT("Esc  返回"):TEXT("Esc  离开"),EKeys::Escape);
     if(bChoose)
     {
+        if(Loot.Last.Trip.IsValid())H.Box(X+218,Y+393,274,48,TEXT("L  上次撤离清单"),EKeys::L);
         if(!Join||Card.Token.IsValid())
             H.Box(X+518,Y+393,284,48,Join?TEXT("Enter  加入行动"):TEXT("Enter  开启房间"),EKeys::Enter,true);
     }

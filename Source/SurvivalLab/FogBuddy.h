@@ -75,6 +75,10 @@ public:
     void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out)const override;
     UPROPERTY(Replicated) FFogPresence Mark;
     UPROPERTY(Replicated) FFogBuddyReport Info;
+    UPROPERTY(Replicated) FFogManifest Cargo;
+    UFUNCTION(Server,Reliable) void Trade(EFogTrade Op,int32 Target,int32 Visit);
+    UFUNCTION(Client,Reliable) void ReceiveSlip(const FFogSlip& Receipt);
+    int32 LeavingAt=INDEX_NONE;
     UPROPERTY(Replicated) FVector_NetQuantize10 TowLocation;
     UFUNCTION(Server,Reliable) void Ready(bool Prepared);
     UFUNCTION(Server,Reliable) void Control(EFogFireKey Key);

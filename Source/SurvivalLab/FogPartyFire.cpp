@@ -25,7 +25,7 @@ void UFogBuddy::Control_Implementation(EFogFireKey Key)
     if(Key==EFogFireKey::Lower){bAim=false;return;}
     auto* Run=Field(this);
     if(!Mark.bArmed||!Info.bLive||!Run||!Run->HasAuthority()||!Run->Local||!Run->bReady||Run->R().bEnded||
-       !Run->R().Runners.IsValidIndex(Mark.Id)||Busy())return;
+       !Run->R().Runners.IsValidIndex(Mark.Id)||Busy()||Cargo.Site>=0)return;
     auto& W=Run->R().Runners[Mark.Id];
     auto* Ch=W.Body.Get();
     if(Ch!=GetOwner()||!Ch||!Ch->IsPlayerControlled()||!W.IsActive()||W.Activity!=EFogActivity::None||

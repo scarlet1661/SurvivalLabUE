@@ -21,6 +21,7 @@ void UFogParty::Clear()
     Field=Adapter=0;
     Role=Offline;Expires=0;
     Card={};Addresses.Reset();Hint.Reset();
+    Loot={};
 }
 
 FString UFogParty::Encode()const
@@ -168,6 +169,7 @@ void UFogParty::Start(ARidgeController& PC)
         if(!PC.GetWorld()->FindTeleportSpot(All[I],Landing[I],Facing))
         {Hint=TEXT("入口暂时受阻，请重新准备。");return;}
     }
+    M->StockField();
     Card={};Expires=0;bLive=true;
     for(int I=0;I<All.Num();++I)
     {
@@ -205,4 +207,5 @@ void UFogParty::Update(ARidgeController& PC)
         PC.SetMenu(false);PC.SetCapture(true);
         PC.Notice(bOpposed?TEXT("分散入场    独立行动"):TEXT("同队行动    H 呼叫支援"));
     }
+    if(bLive)Loot.Sync(PC);
 }

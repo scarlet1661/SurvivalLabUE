@@ -22,6 +22,7 @@ void UFogParty::Test(ARidgeController& PC)
     const bool Host=FParse::Param(FCommandLine::Get(),TEXT("ReachWest"));
     const int Players=FParse::Param(FCommandLine::Get(),TEXT("RidgePartyFull"))?4:2;
     const bool Extra=!Host&&!FParse::Param(FCommandLine::Get(),TEXT("ReachEast"));
+    const bool Goods=FParse::Param(FCommandLine::Get(),TEXT("RidgeLoot"));
     const bool Read=FParse::Param(FCommandLine::Get(),TEXT("RidgeCabinRead"));
     const bool Render=!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames"));
     const auto& L=V->Ledger;
@@ -138,6 +139,15 @@ void UFogParty::Test(ARidgeController& PC)
         K(EKeys::Enter);
         if(!Check(!PC.bChangingWorld&&!Active()&&bChoose,TEXT("invalid paste cannot open a listen server")))return;
         K(EKeys::H);
+        if(Read&&Goods)
+        {
+            K(EKeys::L);
+            if(!Check(Loot.bReceipt&&Loot.bSaved&&Loot.Last.Valid()&&Loot.Last.Map==0&&
+                Loot.Last.Gate==(Host?Fog::West:Fog::East)&&Loot.Last.Kept.Num()==1,
+                TEXT("cold reopen shows the correct owner's receipt and previous exit")))return;
+            K(EKeys::Escape);
+            if(!Check(bChoose&&!Loot.bReceipt&&Stable(),TEXT("viewing the receipt never grants funds")))return;
+        }
         if(Host)
         {
             if(Field!=int(Read))K(EKeys::D);
@@ -205,6 +215,7 @@ void UFogParty::Test(ARidgeController& PC)
     case 6:
     {
         if(!bLive||!I.bLive||PC.bMenu||!Peer()||Age<.9)return;
+        if(Goods){Next(16);return;}
         if(Extra)
         {
             if(ReadSignal(TEXT("walked")).IsEmpty())return;
@@ -323,6 +334,11 @@ void UFogParty::Test(ARidgeController& PC)
             TEXT("host can return fire with same rules and independent ammo")))return;
         Next(11);return;
     }
+    case 16:
+        if(!M||!TradeTest(PC))return;
+        K(EKeys::Escape);K(EKeys::Enter);
+        if(!Check(PC.bChangingWorld,TEXT("leave from settled individual result")))return;
+        Next(12);return;
     case 12:
         if(!Cabin||!Cabin->Inside()||Active()||!Story)return;
         if(!Check(Stable()&&!bChoose&&Story->Identity==Member&&Story->Signed()&&!M&&
