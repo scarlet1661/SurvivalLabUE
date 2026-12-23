@@ -320,10 +320,25 @@ namespace
             // Back-pedalling keeps the chest over the toes. Only acceleration,
             // not the entire upper-body bend, changes sign with travel.
             const float Driving=FMath::Max(Forward,0.f);
+            // Only a free, grounded 06 shifts his shoulder line with the step.
+            // Hands on gear, carrying, use and sight constraints retain control.
+            const float FreeStride=bFieldKit?Moving*Loose*(1.f-P.Interact)*(1.f-P.Guard)*(1.f-P.Emit)*
+                (1.f-P.Aid.Blend)*(1.f-P.Blade)*(1.f-P.TowGrip)*(1.f-P.PressHold)*(1.f-P.Sling):0.f;
+            const float Walking=FreeStride*(1.f-P.Run)*Driving;
+            const float LeadLook=FMath::Clamp(-P.Pivot*.40f+P.SideLoad*3.6f,-8.5f,8.5f)*
+                FreeStride*(1.f-Ease(FMath::Abs(P.LookYaw)*.032f));
             // Counterbalance the pack even as it slows the stride. Keep
             // the walking, climbing and sighted poses independent of it.
             const float Burden=FMath::SmoothStep(.39f,.88f,P.GearLoad)*Run*Driving*
                 (1.f-P.Focus)*(1.f-Up)*(1.f-P.Seat);
+            // Sprint from the ankles and hips. A pack and a carried object
+            // shift the centre of mass rearward at the same foot speed.
+            // Keep both hand targets in their existing shoulder frame.
+            const float Cruise=bFieldKit?Run*Driving*(1.f-Up)*(1.f-P.Seat)*(1.f-P.Focus)*
+                (1.f-P.Interact)*(1.f-P.Aid.Blend)*(1.f-P.TowGrip):0.f;
+            const float RollThrough=FMath::Cos(2.f*Cycle-2.f*PI*P.Support-.78f);
+            const float PitchIn=Cruise*(3.3f+2.27f*P.Carry+1.39f*P.Pace+1.42f*P.GearLoad+
+                .63f*RollThrough+1.4f*P.ForwardLoad);
             const float Shuffle=Moving*FMath::Abs(P.Right);
             const float Tilt=(Step*4.3f+Run*5.8f+Fast*5.f+Moving*3.9f*(1.f-.76f*P.Carry)+Moving*StepR.ChestPitch)*Driving
                 +Moving*(1.f-Driving)*(7.f+2.4f*P.Run)+P.Impulse*5.2f*Forward+P.ForwardLoad*2.7f+8.f*Burden;
@@ -389,7 +404,7 @@ namespace
             Hip+=FVector(3.5f*DipToShelf,0.,-4.f*DipToShelf-8.5f*Deep);
             const float CrouchBend=FMath::Lerp(Crouch*(1.f-.65f*P.Crowded),1.52f,DipToShelf)+.6f*Deep;
             const float FaceWall=P.CoverYaw*P.Crowded*(1.f-Low);
-            const FQuat Pelvic=Turn(8*P.Seat-13*OverDesk-6*FarReach-13*CrouchBend-75*Low-33*ShoulderLead-4*P.Slide-.43f*BendUp-Tilt*.18f-Moving*2.1f*(1.f-P.Carry)*Driving,Twist+Up*Wall.Twist+Shift*1.42f,Roll-Shift*.72f+Settle*5+P.Turn*2);
+            const FQuat Pelvic=Turn(8*P.Seat-13*OverDesk-6*FarReach-13*CrouchBend-75*Low-33*ShoulderLead-4*P.Slide-.43f*BendUp-.69f*PitchIn-Tilt*.18f-Moving*2.1f*(1.f-P.Carry)*Driving,Twist+Up*Wall.Twist+Shift*1.42f,Roll-Shift*.72f+Settle*5+P.Turn*2);
             // Lower the hips if a rigid two-segment leg would otherwise shorten its step.
             // Use this rig's actual bind lengths so the boot remains on the ground.
             if(Low<.1f&&P.Airborne<.12f&&P.Slide<.1f&&Up<.12f)
@@ -424,7 +439,7 @@ namespace
             const float LeadShoulder=(13.f*Mount+8.f*Weld)*(1.f-.52f*Low);
             const float FollowPitch=P.TorsoPitch(Low,Crouch)*Weld;
             const float Bend=FollowPitch*.77f-7.5f*Weld*(1.f-Low-Crouch);
-            Carry(Spine,Turn(1.85f*Relax*Breath-8*OverDesk-6*P.Seat-14*CrouchBend-10*P.LowerLook*(1-Low)*(1.f-P.Crowded)-.49f*Tilt-5*Low-18*ShoulderLead+8*P.Slide-.35f*BendUp,.46f*Cross-Planted*(.77f-.43f*Loose)+.2f*P.Stand-.66f*Up*Wall.Twist+.34f*FaceWall,23.5f*P.Lean+3*Reach-Roll*.6f-3*Step*P.Right+3.4f*P.SideLoad));
+            Carry(Spine,Turn(1.85f*Relax*Breath-8*OverDesk-6*P.Seat-14*CrouchBend-10*P.LowerLook*(1-Low)*(1.f-P.Crowded)-.49f*Tilt-.31f*PitchIn-5*Low-18*ShoulderLead+8*P.Slide-.35f*BendUp,.46f*Cross-Planted*(.77f-.43f*Loose)+.2f*P.Stand-.66f*Up*Wall.Twist+.34f*FaceWall,23.5f*P.Lean+3*Reach-Roll*.6f-3*Step*P.Right+3.4f*P.SideLoad));
             if(AtEase>0.f)
                 World[Spine].SetRotation((Turn(-2.9f*AtEase)*World[Spine].GetRotation()).GetNormalized());
             const float Exchange=P.ReloadWeight();
@@ -434,15 +449,18 @@ namespace
                 World[Spine].SetRotation((Turn(.58f*Bend,Handed*LeadShoulder*.42f,-4.5f*Handed*Weld)*World[Spine].GetRotation()).GetNormalized());
             if(React)
                 World[Spine].SetRotation((Turn(.54*Reaction.X,.54*Reaction.Y,.54*Reaction.Z)*World[Spine].GetRotation()).GetNormalized());
-            Carry(Chest,Turn(-8*CrouchBend-2.8f*Exchange-.33f*Tilt+Breath*1.1f-.22f*BendUp,.54f*Cross-Planted*(.89f-.47f*Loose)+.2f*P.Stand-.63f*Up*Wall.Twist+P.WorkYaw*.35f-1.66f*Shift+.22f*Survey+.4f*FaceWall+
+            // The rib cage catches the body as weight reaches the heel.
+            // Keep this above the pelvis, independent of planted foot IK.
+            const float Catch=Walking*(2.42f+.74f*FMath::Sin(2.f*Cycle-.62f))+FreeStride*P.ForwardLoad*1.26f;
+            Carry(Chest,Turn(-8*CrouchBend-2.8f*Exchange-.33f*Tilt+Breath*1.1f-.22f*BendUp-Catch,.54f*Cross-Planted*(.89f-.47f*Loose)+.2f*P.Stand-.63f*Up*Wall.Twist+P.WorkYaw*.35f-1.66f*Shift+.22f*Survey+.4f*FaceWall+
                 P.GripSide()*(P.Single*13.f+P.Cast*16.f-6.f*Exchange)-P.Turn*5,14.2f*P.Lean+Reach*3+Roll*.33f+1.78f*Shift));
             if(Mount>0.f)
                 World[Chest].SetRotation((Turn(.42f*Bend,Handed*LeadShoulder*.58f,-2.f*Handed*Weld)*World[Chest].GetRotation()).GetNormalized());
             if(React)
                 World[Chest].SetRotation((Turn(.46*Reaction.X,.46*Reaction.Y,.46*Reaction.Z)*World[Chest].GetRotation()).GetNormalized());
-            Carry(Neck,Turn(-21*P.Faint+14*Crouch+.51f*Tilt+25*Low-13*P.Slide+BendUp*.51f-5.f*Weld,P.LookYaw*.23f+.32f*Survey-Handed*LeadShoulder,-6.f*P.Lean-.63f*Shift-Handed*9.f*Weld));
+            Carry(Neck,Turn(-21*P.Faint+14*Crouch+.51f*Tilt+.49f*PitchIn+25*Low-13*P.Slide+BendUp*.51f-5.f*Weld,P.LookYaw*.23f+.32f*Survey-Handed*LeadShoulder+.38f*LeadLook,-6.f*P.Lean-.63f*Shift-Handed*9.f*Weld));
             const FVector HeadBase=Base(Head).GetLocation();
-            World[Head]=FTransform(Turn(P.LookPitch*.7f-10*Low-7.5f*Exchange+Breath*.5f-.34f*BendUp-.14f*Tilt+1.3f*Drift-.17f*FMath::Abs(Survey)-3.f*AtEase,P.LookYaw*.86f+P.Pivot*(.16f-.21f*Loose)+.8f*P.Stand+Survey+1.21f*Drift,5*P.Lean+S*Step+.37f*Shift)*Rest[Head].GetRotation(),HeadBase);
+            World[Head]=FTransform(Turn(P.LookPitch*.7f-10*Low-7.5f*Exchange+Breath*.5f-.34f*BendUp-.14f*Tilt+1.3f*Drift-.17f*FMath::Abs(Survey)-3.f*AtEase-1.95f*Walking-.23f*Catch-.25f*PitchIn,P.LookYaw*.86f+LeadLook+P.Pivot*(.16f-.21f*Loose)+.8f*P.Stand+Survey+1.21f*Drift,5*P.Lean+S*Step+.37f*Shift)*Rest[Head].GetRotation(),HeadBase);
             const float Flutter=FMath::Sin(Cycle*2-.73f)*Step;
             if(Weld>0.f)
                 World[Head].SetRotation((Turn(-6.f*Weld+FollowPitch*.19f,Handed*9.f*Weld,Handed*19.f*Weld)*World[Head].GetRotation()).GetNormalized());
@@ -460,7 +478,7 @@ namespace
             }
             const FQuat Torso=World[Chest].GetRotation()*Rest[Chest].GetRotation().Inverse();
             const int PackBone=Joints.Pack;
-            Carry(PackBone,Turn(2.2f*Flutter,1.4f*S*Run));
+            Carry(PackBone,Turn(2.2f*Flutter-.63f*RollThrough*Cruise,1.4f*S*Run,1.19f*K*Cruise));
             if(bFieldKit&&P.bPack&&PackBone>=0)
             {
                 // Gravity settles the load toward the waist when prone.
@@ -496,6 +514,16 @@ namespace
                 Carry(Clavicle,Turn(3.5f*Step*Swing+Relax*Breath*1.35f,Side*1.5f*P.Carry*(1-Run)-2.7f*Run*CounterBeat+.54f*Shift-Side*24.f*Stretch,Side*3.6f*AtEase));
                 auto& Joint=World[Clavicle];
                 const float Main=P.MainContact(Side);
+                if(FreeStride>.001f)
+                {
+                    // The shoulder blade rides the ribs before the elbow
+                    // reaches its extreme. Keep the support shoulder planted.
+                    const float ArcArm=FMath::Clamp((Side<0?StepL:StepR).Arm/15.f,-1.f,1.f);
+                    const float AdvanceArm=Driving*FreeStride*(1.f-.40f*P.Run);
+                    const float BreathLift=.25f*Breath+.36f*ArcArm*ArcArm;
+                    const FVector SlideAlong(.79*ArcArm+.56,-Side*.53*ArcArm,BreathLift-.36+.13*Side);
+                    Joint.SetLocation(Joint.GetLocation()+Torso.RotateVector(SlideAlong)*AdvanceArm);
+                }
                 if(ArmClearance>0.f)
                 {
                     // Reach around the lapel. On a peek move the leading
@@ -763,10 +791,16 @@ namespace
                 // Rotate both segments together about the shoulder on the
                 // trailing half of a walk, preserving elbow flex and wrist lag.
                 const float BackSwing=9.5f*Driving*(1.f-P.Run)*FMath::SmoothStep(-6.f,10.f,-PoseSample.Arm);
-                const float ForwardArm=FMath::Lerp(BraceAngle,FoldArm,Driving)-BackSwing;
+                // The elbow rounds the holster at mid swing. Once it
+                // clears the thigh the wrist arcs in towards the buckle.
+                const float Diagonal=FMath::SmoothStep(-8.f,13.f,PoseSample.Arm);
+                const float CurveIn=Walking*(P.bRig?1.85f:3.66f)*Diagonal;
+                const float WristLag=Walking*Side*FMath::Sin(Cycle+.12f);
+                const float ForwardArm=FMath::Lerp(BraceAngle,FoldArm,Driving)-BackSwing
+                    +1.7f*WristLag-1.54f*Walking*(1.f-Diagonal)+FreeStride*P.ForwardLoad*2.6f;
                 const FVector Humerus=Link(SweepArm-BackSwing,5.2f+.58f*PoseSample.ElbowWide+3.4f*Shuffle,
                     FVector::Dist(Rest[Arm].GetLocation(),Rest[Elbow].GetLocation()));
-                const FVector Ulna=Link(ForwardArm,.88f*PoseSample.WristWide-1.7f*P.Run,
+                const FVector Ulna=Link(ForwardArm,.88f*PoseSample.WristWide-1.7f*P.Run-CurveIn+.47f*WristLag,
                     FVector::Dist(Rest[Elbow].GetLocation(),Rest[Hand].GetLocation()));
                 Palm=FMath::Lerp(Palm,Shoulder+Humerus+Ulna,ReachArm);
                 Palm=FMath::Lerp(Palm,Shoulder+FVector(22+Swing*11*Step,Side*11,-24),Crouch);
@@ -783,7 +817,7 @@ namespace
                 Palm=FMath::Lerp(Palm,HipRest,Belt)+FVector(6.,Side*3.6,0.)*(4.f*Belt*(1.f-Belt));
                 // Seat the curled fingers on the exposed webbing above the pouch lids.
                 // The same upper strap runs over all three vest and carrier sizes.
-                Palm=FMath::Lerp(Palm,World[Chest].GetLocation()+Torso.RotateVector(FVector(26.05,Side*11.65,3.0))+
+                Palm=FMath::Lerp(Palm,World[Chest].GetLocation()+Torso.RotateVector(FVector(25.99,Side*11.01,2.964))+
                     FVector(3.,Side*15.,0.)*double(4.f*Rigged*(1.f-Rigged)),Rigged);
                 Palm=FMath::Lerp(Palm,Shoulder+FVector(21+Swing*Step*15,Side*6,-26+Breath),Holding);
                 Palm=FMath::Lerp(Palm,Shoulder+FVector(34,Side*5,-13),P.Interact*(L?.35f:1.f));
@@ -991,9 +1025,9 @@ namespace
                 Palm.X-=Arc*38.f;
                 auto Wrist=Turn(9+Drift*3+Holding*39+Low*64+Run*(42+21*Beat)-Side*.27f*Trailing,Side*(5-Run*(14+Beat*8)),Side*(5+Run*6));
                 Wrist=FQuat::Slerp(Wrist,Pelvic*Turn(23,-Side*34,Side*17),Belt);
-                Wrist=FQuat::Slerp(Wrist,Turn(.79f*ForwardArm-2.f+Drift,Side*(3.f-14.f*P.Run),Side*(4.f+9.f*P.Run)),ReachArm);
+                Wrist=FQuat::Slerp(Wrist,Turn(.79f*ForwardArm-2.f+Drift+4.1f*WristLag,Side*(3.f-14.f*P.Run-2.8f*CurveIn),Side*(4.f+9.f*P.Run+3.5f*WristLag)),ReachArm);
                 // The hand clears the thigh before it turns over.
-                Wrist=FQuat::Slerp(Wrist,Torso*Turn(33,Side*97,Side*212),Ease((Rigged-.3f)/.7f));
+                Wrist=FQuat::Slerp(Wrist,Torso*Turn(16.59f,Side*108.93f,Side*217.226f),Ease((Rigged-.3f)/.7f));
                 if(Present>0)
                 {
                     const FQuat Main=Turn(75,-Side,.2f*Side);
@@ -1368,7 +1402,10 @@ void FRidgePose::GloveWeights(FRidgeGripWeights& Both)const
         // Keep a small squeeze response instead of opening both grips.
         const float Give=FMath::Lerp(.22f,.074f,Ease(Single));
         const float Seated=FMath::Max(Holding,Ledge.Point)*Main*(1.f-Work)*(1.f-Give*Travel);
-        const float EaseGrip=FMath::Lerp(IdleCurl*(.27f+.12f*Main),.39f+.045f*FMath::Sin(2.4f*IdleTime),RestHand(*this,!Right));
+        const float Lope=Relaxed*Stride*(1.f-Work)*(1.f-Cast)*(1.f-Interact)*(1.f-Guard)*(1.f-Emit)*
+            (1.f-BladeGrip)*(1.f-TowGrip)*(1.f-Aid.Blend)*(1.f-Crouch);
+        const float Flex=Lope*(.096f+.094f*Run+.057f*(Right?1.f:-1.f)*FMath::Sin(Phase*2.f*PI-.66f));
+        const float EaseGrip=FMath::Lerp(IdleCurl*(.27f+.12f*Main)+Flex,.39f+.045f*FMath::Sin(2.4f*IdleTime),RestHand(*this,!Right));
         // Fingers close before the object clears the pouch. The arms
         // keep their longer reach curve and the pull hand remains free.
         const float GraspItem=CastTop>0.f&&Main>.5f?FMath::SmoothStep(.04f,.42f,Fetch):Fetch;

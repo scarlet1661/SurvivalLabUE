@@ -93,7 +93,10 @@ namespace
         // The vest under a carrier must be clear too, but does not need to
         // touch the fingertips that rest on the outer carrier straps.
         if(UnderLayerClear)*UnderLayerClear=!Faces.IsEmpty()&&FMath::Max(Cuts[0],Cuts[1])<12;
-        return !Straps.IsEmpty()&&FMath::Min(Contacts[0],Contacts[1])>=2&&FMath::Max(Cuts[0],Cuts[1])<12;
+        // A hooked glove also needs a thumb and index close enough to
+        // hold the web. Two trailing fingers alone can pass the old test.
+        const double Pinch=FMath::Max(FMath::Max(Gap[1],Gap[2]),FMath::Max(Gap[7],Gap[8]));
+        return !Straps.IsEmpty()&&Pinch<1.05&&FMath::Min(Contacts[0],Contacts[1])>=3&&FMath::Max(Cuts[0],Cuts[1])<12;
     }
 
     // The coat-mounted straps should touch the shoulder. Only the rigid
