@@ -167,6 +167,8 @@ u.log('[Ridge] SURFACES_OK '+str(len(all_names)))
 # Three measured colour layers. Detail normals, open pores and water films
 # are still driven by the local packed masks, never baked into a second light.
 plates={
+    'Reflection':('T_CoastReflection','dbee7609e27d191b1f0f1c68069b0f0e2b83c404853b81982b60479b3da2f29b'),
+    'SaltGlass':('T_CoastPane','29e1914c31e1a603421e9ad826c8160662cc26af7ec1a07bea7eb51cabb368eb'),
     'Wood':('T_CoastFirwood','5ba56a98e4cc9424a9de42e5bd500358eea6a35c0f0e8606772006dd8e4b548c'),
     'Concrete':('T_CoastCement','d22d95563c3bba64d708d15c7cc77fdffed9f869d46e746c0a5f20ca601eff92'),
     'Asphalt':('T_CoastAggregate','88322b04506b9204ad828006b55aaea23a7f64d9d00c8ce5a1fffd7281f63da6'),
@@ -179,7 +181,7 @@ botany={
 }
 blade_cut={'Fir':.38,'Needles':.34,'Rush':.365}
 for kind,(art,digest) in {**plates,**botany}.items():
-    if selected and kind not in only:continue
+    if selected and ('SaltGlass' if kind=='Reflection' else kind) not in only:continue
     dest=root+'/Field/'+art
     if lib.does_asset_exist(dest) and 'RIDGE_COAST_PLATES' not in os.environ:continue
     import hashlib
@@ -529,6 +531,76 @@ return float4(max(.003,col)*dirt,rough);
     output(rough,p.MP_ROUGHNESS)
     output(scale(rgb,.039,-142,-236),p.MP_EMISSIVE_COLOR)
     output(node('Constant',-243,398,r=.238),p.MP_SPECULAR)
+    finish()
+
+if not selected or 'SaltGlass' in only:
+    # Opaque and backed. The rough reflection is a view-dependent approximation
+    # of the same sky state and distant tree ridge. No captures or screen-space
+    # reads, and the panel cannot reveal objects through walls or hide a sight.
+    m=mat('M_SaltGlass')
+    coords=node('WorldPosition',-2234,-864)
+    normal=node('PixelNormalWS',-2076,211)
+    view=node('CameraVectorWS',-2046,494)
+    uv=shader('Runoff on fixed panes',-1809,-871,2,"""
+float3 p=Pos.xyz*.00472;
+return float2(p.x*.918+p.y+.073*p.z,-p.z+.018*p.x-.021*p.y);
+""",Pos=coords)
+    art=lib.load_asset(root+'/Field/'+plates['SaltGlass'][0])
+    assert art and art.get_editor_property('srgb')
+    dust=node('TextureSample',-1475,-835,texture=art,sampler_type=u.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    wire(uv,dust,'UVs')
+    sun=node('VectorParameter',-1252,817,parameter_name=u.Name('SolarVector'),default_value=u.LinearColor(.532,.58,.616,1))
+    shade=node('ScalarParameter',-1271,1011,parameter_name=u.Name('CoastCloud'),default_value=.35)
+    dye=node('VertexColor',-1381,-416)
+    backing=shader('Green laminate and dried salt',-775,-743,3,"""
+float film=saturate((Deposit.r-.031)*13.);
+float3 opaque=pow(max(.002,Dye.rgb),2.05)*float3(.397,.566,.624);
+return lerp(opaque,float3(.232,.208,.156),film*.175);
+""",Dye=dye,Deposit=dust)
+    ray=shader('Soft horizon / pane angle',-1598,255,3,
+        'return reflect(-normalize(Viewer),normalize(Axis));',Viewer=view,Axis=normal)
+    bearing=shader('Horizon index',-1358,308,2,
+        'return Ray.xy*.454+float2(.177,.339)+float2(.348,.118)*Ray.z;',Ray=ray)
+    cloud=masked('Cirrus',-1118,231,uv=bearing)
+    # The reflection is blurred and distant. The changing angle is shared by
+    # adjacent panes, with a small physical offset for their backing depth.
+    polar=shader('Mirror bearing',-1688,1297,2,"""
+float2 d=Ray.xy;
+float a=acos(clamp(dot(d,float2(.791,.612)),-.999,.999))*.31831;
+float2 jitter=float2(-d.y,d.x);
+return float2(a+0.16+.024*dot(Pos.xy*.00016,jitter),clamp(.527-Ray.z*.832+Pos.z*.000019,.046,.929));
+""",Ray=ray,Pos=coords)
+    image=lib.load_asset(root+'/Field/T_CoastReflection')
+    assert image and image.get_editor_property('srgb')
+    ridge=node('TextureSample',-1350,1301,texture=image,sampler_type=u.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    wire(polar,ridge,'UVs')
+    reflection=shader('Weather and sunset / backed glass',-733,76,3,"""
+float3 s=normalize(Sun.xyz);
+float3 r=normalize(Ray.xyz);
+float rising=smoothstep(-.19,.19,s.z);
+float dusk=1.-smoothstep(.015,.34,abs(s.z));
+float dotS=saturate(dot(s,r));
+float graz=1.-saturate(abs(dot(normalize(Eye),normalize(Normal))));
+float cover=saturate(Weather);
+float film=saturate((Deposit.r-.031)*13.);
+float haze=smoothstep(.15,.66,Cloud.r+cover*.21);
+float trace=sqrt(saturate(Landscape.r));
+float mask=lerp(smoothstep(.20,.82,trace),smoothstep(.12,.52,r.z),.18);
+float3 sky=lerp(float3(.474,.616,.702),float3(.081,.21,.334),sqrt(saturate(r.z)*.982));
+float3 mist=lerp(float3(.585,.657,.679),float3(.398,.455,.47),cover);
+sky=lerp(sky,mist,.18+.58*haze);
+float3 warm=lerp(float3(.95,.603,.315),float3(1.15,.395,.144),smoothstep(-.82,.82,-s.x));
+sky=lerp(sky,lerp(warm,float3(.254,.296,.386),saturate(.65+.9*r.z-.57*dotS)),dusk);
+sky+=(1.-cover*.78)*lerp(1.,warm,dusk)*(.35*pow(dotS,12.)+1.54*pow(dotS,215.));
+float3 lower=lerp(float3(.051,.084,.078),float3(.116,.148,.134),haze);
+float3 covered=lerp(lower*(.55+1.61*trace),sky,mask);
+covered*=lerp(float3(.026,.049,.081),float3(.81,.921,.99),rising);
+return covered*(.314+.35*pow(graz,3.6))*(1.-.41*film);
+""",Sun=sun,Ray=ray,Weather=shade,Normal=normal,Eye=view,Deposit=dust,Cloud=cloud,Landscape=ridge)
+    output(backing,p.MP_BASE_COLOR)
+    output(reflection,p.MP_EMISSIVE_COLOR)
+    output(shader("Salt bloom",-415,852,1,"return clamp(.192+2.28*Residue.r,.19,.69);",Residue=dust),p.MP_ROUGHNESS)
+    output(node('Constant',-268,558,r=.35),p.MP_SPECULAR)
     finish()
 
 if not selected or "Windsock" in only:

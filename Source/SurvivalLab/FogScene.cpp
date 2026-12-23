@@ -135,6 +135,18 @@ void AFogRun::SetUpScene()
             auto* Mat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Ridge/Materials/M_CoastSky.M_CoastSky"));
             if(ensure(Mat)){Dome=Part;FieldSky=Part->CreateDynamicMaterialInstance(0,Mat);}
         }
+        // One instance per world covers only backed architectural glass.
+        // Instrument covers and real sight lenses keep their own materials.
+        const int32 Window=Part->GetMaterialIndex(TEXT("Glass"));
+        if(Window!=INDEX_NONE)
+        {
+            auto* Sheet=Part->GetMaterial(Window);
+            if(Sheet&&Sheet->GetFName()==TEXT("M_SaltGlass"))
+            {
+                if(!FieldGlazing)FieldGlazing=UMaterialInstanceDynamic::Create(Sheet,this);
+                Part->SetMaterial(Window,FieldGlazing);
+            }
+        }
         const int32 Rock=Part->GetMaterialIndex(TEXT("Peak"));
         if(Rock==INDEX_NONE)continue;
         if(!FarLand)
@@ -386,6 +398,11 @@ void AFogRun::AnimateScene(float Dt)
         FieldSky->SetVectorParameterValue(TEXT("SolarVector"),Tide.Direction());
         FieldSky->SetScalarParameterValue(TEXT("CoastCloud"),Grey);
         FieldSky->SetVectorParameterValue(TEXT("CoastalLight"),Tide.SkyColor()*(1.f-.42f*Grey));
+    }
+    if(FieldGlazing)
+    {
+        FieldGlazing->SetVectorParameterValue(TEXT("SolarVector"),Tide.Direction());
+        FieldGlazing->SetScalarParameterValue(TEXT("CoastCloud"),Grey);
     }
     if(FarLand)FarLand->SetVectorParameterValue(TEXT("CoastalLight"),Tide.LandColor());
     if(auto* Key=Sun.Get())

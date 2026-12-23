@@ -375,6 +375,11 @@ void ARidgeController::FieldKitBench()
             }
             if(Elapsed<.85f)return;
             const FFogSun SunPath(Hours[Index]);
+            if(!Test(Run->FieldGlazing&&Run->FieldSky&&
+                Run->FieldGlazing->K2_GetVectorParameterValue(TEXT("SolarVector")).Equals(SunPath.Direction(),.0001f)&&
+                FMath::IsNearlyEqual(Run->FieldGlazing->K2_GetScalarParameterValue(TEXT("CoastCloud")),
+                    Run->FieldSky->K2_GetScalarParameterValue(TEXT("CoastCloud"))),
+                TEXT("building panes track the actual sun and local storm cover")))return;
             if(!Test(Run->SolarHour==Hours[Index]&&Run->Sun->GetForwardVector().Equals(SunPath.LightRotation().Vector(),.0001)&&
                 Run->FieldSky->K2_GetVectorParameterValue(TEXT("SolarVector")).Equals(SunPath.Direction(),.0001f)&&
                 Run->FarLand->K2_GetVectorParameterValue(TEXT("CoastalLight")).Equals(SunPath.LandColor(),.0001f)&&

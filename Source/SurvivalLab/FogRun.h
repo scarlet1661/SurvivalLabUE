@@ -230,6 +230,7 @@ public:
     TWeakObjectPtr<class USkyLightComponent> Horizon;
     UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> FieldSky;
     UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> FarLand;
+    UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> FieldGlazing;
     TWeakObjectPtr<UStaticMeshComponent> Dome;
     UPROPERTY(Transient) TArray<TObjectPtr<class USpotLightComponent>> YardLamps;
     TArray<float> IndoorPower;
