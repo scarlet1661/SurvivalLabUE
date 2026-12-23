@@ -14,6 +14,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/FileHelper.h"
+#include "HAL/FileManager.h"
 #include "Misc/Paths.h"
 #include "Camera/PlayerCameraManager.h"
 #include "AudioDevice.h"
@@ -42,7 +43,6 @@ void ARidgeController::BeginPlay()
     Reactivate=FCoreDelegates::ApplicationHasReactivatedDelegate.AddUObject(this,&ARidgeController::RegainFocus);
     SetCapture(false);
     RestoreAppearance();
-    CompassSetting(false);
     LoadBindings();
     if(auto* V=Voyage())
     {
@@ -54,6 +54,7 @@ void ARidgeController::BeginPlay()
             V->bBackToCamp=true;
         }
     }
+    CompassSetting(false);
     SetMix(Volume);
     if(!InFog()&&Page==EFogPage::Field)Notice(TEXT("基地 06     /     空格跳跃，长按攀爬，F1 查看操作"));
 }
@@ -122,6 +123,23 @@ void ARidgeController::CompassSetting(bool Toggle)
     int32 Loaded=0;
     if(File.GetInt(TEXT("Display"),TEXT("HorizontalFOV"),Loaded)&&Loaded>=70&&Loaded<=110&&Loaded%5==0)
         ViewDegrees=Loaded;
+    // Persist slider ticks, independent of locale and of per-map controller lifetime.
+    if(File.GetInt(TEXT("Display"),TEXT("MouseTenths"),Loaded)&&Loaded>=2&&Loaded<=20)
+    {
+        Sensitivity=Loaded/10.f;
+        if(auto* V=Voyage())V->Sensitivity=Sensitivity;
+    }
+}
+
+void ARidgeController::StepSensitivity(bool Increase,bool ShowValue)
+{
+    if(!IsLocalController())return;
+    const int32 Tick=FMath::Clamp(FMath::RoundToInt(Sensitivity*10.f)+(Increase?1:-1),2,20);
+    if(ShowValue)Notice(FString::Printf(TEXT("视角灵敏度   %.1f"),Tick/10.f));
+    if(Sensitivity==Tick/10.f)return;
+    Sensitivity=Tick/10.f;
+    if(auto* V=Voyage())V->Sensitivity=Sensitivity;
+    SaveDisplay();
 }
 
 void ARidgeController::SaveDisplay()
@@ -134,17 +152,24 @@ void ARidgeController::SaveDisplay()
     File.SetBool(TEXT("Display"),TEXT("Compass"),bCompass);
     File.SetBool(TEXT("Display"),TEXT("DepartureHints"),bDepartureHints);
     File.SetInt64(TEXT("Display"),TEXT("HorizontalFOV"),ViewDegrees);
+    const int32 Tick=FMath::RoundToInt(Sensitivity*10.f);
+    File.SetInt64(TEXT("Display"),TEXT("MouseTenths"),Tick);
     FString Contents;
     File.WriteToString(Contents);
     bool Check=!bCompass,Show=!bDepartureHints;
-    int32 Lens=0;
-    const bool Saved=!Contents.IsEmpty()&&FFileHelper::SaveStringToFile(Contents,*Path,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
-    if(Saved)ReadBack.Read(Path);
+    int32 Lens=0,Mouse=0;
+    const FString Temp=Path+TEXT(".tmp");
+    auto& Files=IFileManager::Get();
+    const bool Saved=!Contents.IsEmpty()&&FFileHelper::SaveStringToFile(Contents,*Temp,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+    if(Saved)ReadBack.Read(Temp);
     if(!Saved||!ReadBack.GetBool(TEXT("Display"),TEXT("Compass"),Check)||Check!=bCompass||
        !ReadBack.GetBool(TEXT("Display"),TEXT("DepartureHints"),Show)||Show!=bDepartureHints||
-       !ReadBack.GetInt(TEXT("Display"),TEXT("HorizontalFOV"),Lens)||Lens!=ViewDegrees)
+       !ReadBack.GetInt(TEXT("Display"),TEXT("HorizontalFOV"),Lens)||Lens!=ViewDegrees||
+       !ReadBack.GetInt(TEXT("Display"),TEXT("MouseTenths"),Mouse)||Mouse!=Tick||
+       !Files.Move(*Path,*Temp,true))
     {
-        Notice(TEXT("本次显示设置生效，但未能保存。"));
+        Files.Delete(*Temp,false);
+        Notice(TEXT("设置已生效，但未能保存到本机。"));
         UE_LOG(LogTemp,Warning,TEXT("Failed to persist display choices"));
     }
 }
@@ -389,7 +414,7 @@ void ARidgeController::Key(FKey K)
     {
         if(ViewKey(K))return;
         if(K==EKeys::Enter){SetMenu(false);}
-        if(K==EKeys::Left||K==EKeys::Right)Sensitivity=FMath::Clamp(Sensitivity+(K==EKeys::Left?-.1f:.1f),.2f,2.f);
+        if(K==EKeys::Left||K==EKeys::Right)StepSensitivity(K==EKeys::Right);
         if(K==EKeys::Down||K==EKeys::Up)SetMix(Volume+(K==EKeys::Down?-.1f:.1f));
         if(K==EKeys::Home){SetMenu(false);Ch->ServerResetLane(-1);}
         if(K==EKeys::F){UKismetSystemLibrary::QuitGame(this,this,EQuitPreference::Quit,false);}

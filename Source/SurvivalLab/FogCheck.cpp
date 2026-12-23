@@ -26,6 +26,8 @@ void ARidgeController::FogBench()
     const bool Gates=FParse::Param(FCommandLine::Get(),TEXT("RidgeGates"));
     const bool Contest=FParse::Param(FCommandLine::Get(),TEXT("RidgeContest"));
     const bool Visitor=FParse::Param(FCommandLine::Get(),TEXT("RidgeVisitor"));
+    const bool CheckMouse=!Contest&&!Gates&&!Visitor&&!Appearance&&
+        V->SlotName(0).StartsWith(TEXT("Test_Fog_Proof_"));
     int32 Grade=0;FParse::Value(FCommandLine::Get(),TEXT("RidgeGrade="),Grade);
     Grade=FMath::Clamp(Grade,0,2);
     auto Capture=[&](const TCHAR* Frame)
@@ -57,8 +59,33 @@ void ARidgeController::FogBench()
                 ProbeOrigin=Ch->FootPoint();
                 Capture(TEXT("fog-00-entry"));Advance(20);
             }
+            else if(Stage==26&&Elapsed>.15f)
+            {
+                if(!Guard(Page==EFogPage::Settings,TEXT("ordinary base settings accept mouse preference input")))return;
+                if(!Recovery)
+                {
+                    if(!Guard(FMath::IsNearlyEqual(Sensitivity,1.f),TEXT("fresh profile defaults to 1.0")))return;
+                    for(int I=0;I<9;++I)Hotkey(EKeys::Left);
+                    Hotkey(EKeys::Escape);Press(EKeys::P);
+                }
+                Advance(27);
+            }
+            else if(Stage==27&&Elapsed>.15f)
+            {
+                if(!Guard(Page==EFogPage::Settings&&FMath::IsNearlyEqual(Sensitivity,.2f)&&
+                    FMath::IsNearlyEqual(V->Sensitivity,.2f),Recovery?
+                    TEXT("cold restart restores 0.2 in settings and active input"):TEXT("reopen settings keeps clamped sensitivity 0.2")))return;
+                Capture(Recovery?TEXT("mouse-restarted"):TEXT("mouse-saved"));
+                Press(EKeys::Escape);Advance(28);
+            }
+            else if(Stage==28&&Elapsed>.15f)
+            {
+                if(!Guard(Page==EFogPage::Depot,TEXT("leave mouse settings without changing inventory")))return;
+                Press(EKeys::F6);Advance(21);
+            }
             else if(Stage==20&&Elapsed>.27f)
             {
+                if(CheckMouse){Press(EKeys::P);Advance(26);return;}
                 if(!Appearance){Press(EKeys::F6);Advance(21);return;}
                 Press(EKeys::V);Advance(23);
             }
@@ -77,6 +104,28 @@ void ARidgeController::FogBench()
                 if(!Guard(Page==EFogPage::Field&&!bCaptured&&!UGameplayStatics::IsGamePaused(this)&&
                     Ch->Partner()&&FVector::Dist(ProbeOrigin,Ch->FootPoint())<3,TEXT("F6 enters the same base court without travel")))return;
                 if(!Guard(Ch->IsSilver()==(Appearance&&!Recovery),TEXT("selected look carries into the practice court")))return;
+                if(CheckMouse)
+                {
+                    KitMin=GetControlRotation().Yaw;KitPeak=GetControlRotation().Pitch;
+                    bCaptured=true;InjectLook(80,40,8);Advance(25);return;
+                }
+                Capture(TEXT("fog-00-court"));Advance(22);
+            }
+            else if(Stage==25&&Elapsed>.16f)
+            {
+                const double X=FMath::FindDeltaAngleDegrees(double(KitMin),GetControlRotation().Yaw);
+                const double Y=FMath::FindDeltaAngleDegrees(double(KitPeak),GetControlRotation().Pitch);
+                if(!Guard(FMath::Abs(X-1.744)<.04&&FMath::Abs(Y-.872)<.04&&RemainingLook.IsNearlyZero(),
+                    *FString::Printf(TEXT("mouse 0.2 diagonal travel %.3f / %.3f degrees"),X,Y)))return;
+                bCaptured=false;
+                SetControlRotation(FRotator(KitPeak,KitMin,0));
+                if(!Recovery)
+                {
+                    Hotkey(EKeys::Escape);Hotkey(EKeys::Right);
+                    if(!Guard(bMenu&&FMath::IsNearlyEqual(Sensitivity,.3f)&&FMath::IsNearlyEqual(V->Sensitivity,.3f),
+                        TEXT("independent training menu shares the active setting")))return;
+                    Hotkey(EKeys::Left);Hotkey(EKeys::Enter);
+                }
                 Capture(TEXT("fog-00-court"));Advance(22);
             }
             else if(Stage==22&&Elapsed>.27f){Press(EKeys::F6);Advance(1);}
@@ -324,6 +373,16 @@ void ARidgeController::FogBench()
             Require(Ch->IsSilver()==Appearance&&Ch->GetMesh()->GetSkeletalMeshAsset()==Ch->BodyAsset&&
                     S.Runners[1].Body->BodyAsset->GetFName()==TEXT("SK_PatrolBase")&&!S.Runners[1].Body->IsSilver(),
                     TEXT("map travel restores player preference, opponents keep the original body"));
+            if(CheckMouse)
+            {
+                Require(FMath::IsNearlyEqual(Sensitivity,.2f),TEXT("deployed map preserves 0.2 sensitivity"));
+                Hotkey(EKeys::P);Hotkey(EKeys::Right);
+                if(!Guard(Page==EFogPage::Pause&&FMath::IsNearlyEqual(Sensitivity,.3f)&&FMath::IsNearlyEqual(V->Sensitivity,.3f),
+                    TEXT("pause changes the shared mouse setting")))return;
+                Hotkey(EKeys::P);Hotkey(EKeys::LeftBracket);
+                if(!Guard(Page==EFogPage::Field&&FMath::IsNearlyEqual(Sensitivity,.2f)&&FMath::IsNearlyEqual(V->Sensitivity,.2f),
+                    TEXT("field shortcut saves 0.2 before travel and process exit")))return;
+            }
             Require(V->Ledger.Expeditions==1&&V->Ledger.Returns==0&&V->Ledger.Revision==1,TEXT("deployment recorded without pre-awarding loot"));
             if(Visitor)Require(S.Visitor==1&&S.Runners[1].Pilot->bExpert,TEXT("rare challenge uses a single seeded visitor"));
             int32 Missing=0;

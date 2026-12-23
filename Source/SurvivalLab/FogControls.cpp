@@ -521,9 +521,9 @@ bool ARidgeController::FogKey(FKey K)
             if(K==EKeys::O)CompassSetting(true);
             else if(Back||Ok||K==EKeys::P)ViewPage(EFogPage::Depot);
             else if(K==EKeys::Home)ViewPage(EFogPage::ExitGame);
-            else if(Prev||Next)Sensitivity=FMath::Clamp(Sensitivity+(Prev?-.1f:.1f),.2f,2.f);
+            else if(Prev||Next)StepSensitivity(Next);
             else if(Up||Down)SetMix(Volume+(Down?-.1f:.1f));
-            V->Sensitivity=Sensitivity;V->Volume=Volume;
+            V->Volume=Volume;
             return true;
         }
         if(Page==EFogPage::Contracts)
@@ -666,7 +666,7 @@ bool ARidgeController::FogKey(FKey K)
             else if(Ok)ViewPage(EFogPage::Field);
             else if(K==EKeys::F1)ViewPage(EFogPage::Instructions);
             else if(K==EKeys::Home)ViewPage(EFogPage::Confirm);
-            else if(Prev||Next)Sensitivity=FMath::Clamp(Sensitivity+(Prev?-.1f:.1f),.2f,2.f);
+            else if(Prev||Next)StepSensitivity(Next);
             else if(Up||Down)SetMix(Volume+(Down?-.1f:.1f));
             return true;
         }
@@ -880,8 +880,7 @@ bool ARidgeController::FogKey(FKey K)
     }
     if(K==EKeys::LeftBracket||K==EKeys::RightBracket)
     {
-        Sensitivity=FMath::Clamp(Sensitivity+(K==EKeys::LeftBracket?-.1f:.1f),.2f,2.f);
-        Notice(FString::Printf(TEXT("视角灵敏度   %.1f"),Sensitivity));return true;
+        StepSensitivity(K==EKeys::RightBracket,true);return true;
     }
     return false;
 }

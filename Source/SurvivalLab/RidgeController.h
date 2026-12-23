@@ -206,6 +206,7 @@ public:
     UFUNCTION(BlueprintCallable,Category=Ridge) void SetViewDegrees(int32 Angle);
     bool ViewKey(FKey K);
     float LensDegrees(float AtDefault)const;
+    void StepSensitivity(bool Increase,bool ShowValue=false);
     void SaveDisplay();
     double OverviewFirst=-1.,OverviewEnd=-1.;
     void MapDoubleTap();
