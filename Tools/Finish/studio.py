@@ -115,7 +115,7 @@ def plate(name,objects,direction,center=None,span=None,size=(1440,1080),up='Y',c
     dims=np.ptp(view,axis=0)
     if center is None:center=Vector(((view.max(0)+view.min(0))*.5)@a.T)
     else:center=Vector(center)
-    if not span:span=max(dims[0],dims[1]*size[0]/size[1])*1.115
+    if not span:span=max(dims[0]/size[0],dims[1]/size[1])*max(size)*1.115
     extent=rig_extent or np.ptp(pts,axis=0).max()
     orig=Vector((pts.max(0)+pts.min(0))*.5)
     def remove(o):

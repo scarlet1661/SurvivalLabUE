@@ -127,7 +127,9 @@ def make(separate=False):
         cord('Carrier binding',torso,[carrier(u,v,.108) for v in seq(.02,.98,22)],.091,hemp)
     for v in (.69,.784,.956):
         cord('Welt seam',torso,[carrier(u,v,.121) for u in seq(.034,.966,24)],.08,'8f815e')
-    if separate:section('13 / Detachable chest organizer')
+    if separate:
+        field_carrier(carrier)
+        section('13 / Detachable chest organizer')
     for j in (-1,0,1):pocket(j)
     if separate:section('08 / Harness')
     shoulders(carrier)
@@ -144,10 +146,21 @@ def shoulders(carrier):
         # Padding carries the loaded shoulder strap past the collarbone.
         strap0=pathfn(pts,2)
         bound_tape('Padded shoulder',yoke,strap0,5.83,'534e3f',(0,1,0),thick=1.22,stitch=-1)
-        def move(p,k):return p+Vector((.798*cos(k),0,.804*sin(k)))
+        # Follow the strap normal around the shoulder. An angle authored
+        # independently of the spline can let the padding cut into the web.
+        line=[]
+        for i,p in enumerate(pts):
+            v=pts[min(len(pts)-1,i+1)]-pts[max(i-1,0)]
+            line.append(p+.866*Vector((v.z,0,-v.x)).normalized())
         angles=(.0,.0,.05,.2,.63,.98,1.27,1.64,2.04,2.54,2.98,3.15,pi)
-        line=[move(p,a) for p,a in zip(pts,angles)]
         bound_tape('Shoulder tape',yoke,pathfn(line,2),3.63,'8a7a5a',(0,1,0),thick=.326,stitch=-1)
+        for z in (124.12,128.18):
+            case('Rear yoke cinch',yoke,(-15.98,9.81*s,z),(.65,4.85,1.48),'464235',.24,cloth,(0,0,-2*s))
+        fabric_loop('Web end return',yoke,[(-15.86,9.83*s,119.11),(-16.06,9.78*s,118.2),
+            (-16.38,9.74*s,119.13),(-16.28,9.72*s,125.21),(-16.26,9.69*s,132.06),
+            (-15.72,9.67*s,133.28)],'726346',3.14,.21,face=-1)
+        for z in (119.3,130.86):
+            cord('Adjustment stop',yoke,[(-16.46,9.78*s+dy,z) for dy in (-1.45,0,1.45)],.065,hemp,n=5)
         for p in (line[2],line[3]):
             ring_clasp('Shoulder adjuster',yoke,p+Vector((.41,0,.11 if p==line[2] else 1.05)),4.15,2.71)
         over=[line[3]+Vector((.54,0,.247)),line[2]+Vector((.52,0,.8)),line[2]+Vector((.57,0,-.3)),
@@ -175,3 +188,30 @@ def nametape(carrier):
     for y in (-4.,4.):
         p=carrier(.5+y/23,.841,.731)
         cord('Tab end',torso,[p+Vector((.041,0,-.49)),p+Vector((-.051,0,.49))],.15,tan,cloth,7)
+
+def field_carrier(carrier):
+    # Keep the external binders underneath the separate organizer. Webbing
+    # rises between the stitches, following the belly of the loaded plate.
+    for row,v in enumerate((.185,.35,.515)):
+        def edge(u):
+            gap=(u-.5)*6.
+            rise=.105+.12*sin(pi*gap)**2
+            return carrier(u,v-.009*(1.-(2*u-1)**2),rise)
+        fabric_loop('Plate web row',torso,[edge(u) for u in seq(.071,.929,31)],pine if row<2 else moss,2.22,.185,(0,0,1))
+        for k in range(-2,3):
+            u=.5+k/6.
+            cord('Compressed loop join',torso,[edge(u)+Vector((.107,0,t)) for t in (-.96,0.,.96)],.064,reed,cloth,5)
+    # Front insertion flap and paired keeper tabs. The turn-under closes on
+    # the negative X side. The two relief tucks flank its lifting loop.
+    def lip(u,v):
+        return carrier(.052+.896*u,.038+.073*v+.018*abs(2*u-1)**2,.18+.049*sin(u*16+v))
+    patch('Folded plate pocket',torso,lip,22,4,'524e44')
+    welt('Lower pocket binding',torso,lip,'3c392e',.105,13)
+    for s in (-1,1):
+        pts=[carrier(.5+.255*s,v,p) for v,p in ((.014,.13),(.035,.28),(.081,.34),(.127,.14))]
+        fabric_loop('Plate retention',torso,pts,olive,1.95,.17)
+    grab=[carrier(.5,v,p) for v,p in ((.084,.32),(.045,.47),(.003,.52),(-.024,.26),(-.012,-.77),(.042,-1.05))]
+    fabric_loop('Plate removal loop',torso,grab,'8d7e58',2.67,.17)
+    for sign in (-1,1):
+        u=.5+.283*sign
+        cord('Edge dart',torso,[carrier(u-.06*sign*v,.58+.06*v,.115) for v in (0,.4,.8,1.)],.061,hemp,n=4)

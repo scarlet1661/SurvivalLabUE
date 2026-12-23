@@ -172,7 +172,8 @@ for name in ["PatrolBase"]+pieces:
         assert slots==shown,(name,slots,shown)
         assert ('HighCut' in slots)==(name=='Helmet2'),(name,slots)
         assert ('TrailPack06' in slots)==(name=='RoadPack2'),(name,slots)
-field_garments={'HighCut':True,'TrailPack06':False}
+        assert ('RailPouch' in slots)==(name in {'Rig1','Rig2','Rig3'}),(name,slots)
+field_garments={'HighCut':True,'TrailPack06':False,'RailPouch':True}
 for spec,flip_y in field_garments.items():
     surface=assets['Trail/M_Trail_'+spec]
     assert surface.get_editor_property('used_with_skeletal_mesh'),spec

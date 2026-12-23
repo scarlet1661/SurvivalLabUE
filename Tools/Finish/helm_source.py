@@ -5,8 +5,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import studio as S
 
 
-def original():
-    root = S.ART/'T0008-Helmet02'
+def original(asset='T0008-Helmet02'):
+    root = S.ART/asset
     meta = json.loads((root/'receipt.json').read_text(encoding='utf-8'))
     filename, length, sha = meta['original']
     origin = root/filename
@@ -15,13 +15,13 @@ def original():
     bpy.ops.import_scene.gltf(filepath=str(origin), merge_vertices=False)
     obj, = (o for o in bpy.context.scene.objects if o.type == 'MESH')
     assert len(obj.data.materials) == 1
-    print('HELM_SOURCE', len(obj.data.vertices),len(obj.data.polygons),list(obj.dimensions))
+    print('WEAR_SOURCE',asset, len(obj.data.vertices),len(obj.data.polygons),list(obj.dimensions))
     return obj
 
 
-def maps(folder):
+def maps(folder,source='T0008-Helmet02',key='HighCut'):
     """Unpack the three surface streams without baking a second lighting pass."""
-    root = S.ART/'T0008-Helmet02'
+    root = S.ART/source
     name,length,sha=json.loads((root/'receipt.json').read_text('utf-8'))['original']
     raw=(root/name).read_bytes()
     assert len(raw)==length and hashlib.sha256(raw).hexdigest()==sha
@@ -36,16 +36,16 @@ def maps(folder):
         off=view.get('byteOffset',0)
         piece=data[off:off+view['byteLength']]
         assert piece[:2]==b'\xff\xd8'
-        path=folder/f'T_HighCut_{label}.jpg'
+        path=folder/f'T_{key}_{label}.jpg'
         if not path.exists() or path.read_bytes()!=piece:path.write_bytes(piece)
         result[label]=path
     assert len(result)==3
     return result
 
 
-def paint(mat,out):
+def paint(mat,out,source='T0008-Helmet02',key='HighCut'):
     """Preview the exact glTF tangent convention. UE flips green on import."""
-    tex=maps(out)
+    tex=maps(out,source,key)
     mat.use_nodes=True
     tree=mat.node_tree
     bs=next(n for n in tree.nodes if n.type=='BSDF_PRINCIPLED')
@@ -69,8 +69,10 @@ def paint(mat,out):
 if __name__=='__main__':
     out=Path(sys.argv[sys.argv.index('--')+1])
     S.PLATES=out
-    source=original()
-    bpy.context.scene.cycles.samples=6
+    pouch='--pouch' in sys.argv
+    source=original('T0008-Pouch' if pouch else 'T0008-Helmet02')
+    bpy.context.scene.cycles.samples=4 if pouch else 6
     for side, eye in [('x',(1,0,0)),('y',(0,-1,0)),('aft',(0,1,0)),('port',(-1,0,0)),('invert',(.04,-.22,-1)),('top',(.01,-.1,1))]:
-        S.plate('source-'+side,[source],eye,size=(850,780))
-    print('HELM_ORIGINAL_OK')
+        if not pouch or side in ('x','y','aft','port','top'):
+            S.plate('source-'+side,[source],eye,size=(722,850) if pouch else (850,780))
+    print('WEAR_ORIGINAL_OK')

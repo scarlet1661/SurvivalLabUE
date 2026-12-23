@@ -9,7 +9,8 @@ data=json.loads((source/'garments.json').read_text('utf-8'))
 family=os.environ['RIDGE_WEARABLE_FAMILY']
 parts,target,gltf={
     'HighCut':(('Helmet','EarSet','Mask'),'Helmet2',True),
-    'TrailPack06':(('RoadPack',),'RoadPack2',False)
+    'TrailPack06':(('RoadPack',),'RoadPack2',False),
+    'RailPouch':(('PatrolVest','Rig'),('Rig1','Rig2','Rig3'),True)
 }[family]
 expected=[piece+str(t) for t in (1,2,3) for piece in parts]
 assert [i['name'] for i in data['layers']]==['PatrolBase',*expected]
@@ -38,6 +39,6 @@ for item in expected:
     slots=lambda obj,k:{str(i.get_editor_property('material_slot_name')):i.get_editor_property('material_interface') for i in obj.get_editor_property(k)}
     bound=slots(sk,'materials')
     assert bound==slots(sm,'static_materials'),(item,bound,slots(sm,'static_materials'))
-    assert (family in bound)==(item==target)
+    assert (family in bound)==(item in target if isinstance(target,tuple) else item==target)
     assert all(mat.get_editor_property('used_with_skeletal_mesh') for mat in bound.values())
 u.log('WEAR_ASSEMBLY_OK '+family+' '+str(len(expected)))

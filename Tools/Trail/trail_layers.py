@@ -187,6 +187,16 @@ def armor(tier):
     for v in (.11,.28,.45,.62,.79):
         pts=[rear(t,v)+Vector((-.33,0,0)) for t in seq(.04,.96,17)]
         bound_tape('Rear webbing',torso,pts,2.04,'716751',(0,0,1),thick=.41,stitch=-1)
+    # Flattened rear rescue loop. Two boxed anchors prevent the ends from
+    # drifting off the curved shoulder panel when the wearer leans over.
+    for side in (-1,1):
+        u=.5+.29*side
+        pts=[rear(u,v)+Vector((-.26,0,0)) for v in (.804,.87,.923,.956)]
+        harness.fabric_loop('Rear grab anchor',torso,pts,'554f3f',2.56,.30,face=-1)
+        for d in (-1,1):
+            cord('Box stitch',torso,[rear(u+.047*d*t,.881+.048*t)+Vector((-.454,0,0)) for t in (-1.,0.,1.)],.048,hemp,n=4)
+    path=[rear(u,v)+Vector((-d,0,0)) for u,v,d in ((.21,.928,.40),(.235,.950,.74),(.31,.97,1.23),(.48,.964,1.35),(.65,.97,1.18),(.765,.946,.69),(.79,.928,.40))]
+    harness.fabric_loop('Drag loop',torso,path,'635b42',1.83,.46,(0,0,1),-1)
     for side in (-1,1):
         for z in (119.14,126.19):
             path=[(-12.3,side*11.5,z),(-11.52,side*13.7,z),(-9.22,side*14.66,z),(-6.21,side*15.61,z)]
@@ -240,30 +250,61 @@ def organizer(tier):
         bound_tape('Cross harness',strap,pathfn(p,2),3.25,'635842',(0,1,0),thick=.55)
         case('Rig keeper','Chest',(13.53,s*7.71,130.4),(1.5,3.4,3.84),black,.44,shell,(0,-9,s*12))
         case('Keeper strap','Chest',(14.16,s*7.85,130.71),(.71,2.39,2.47),'776c56',.22)
+        # Exposed tension bar with folded return. Black moulded cheeks
+        # stay on the web while the satin cross-pin takes the load.
+        grip=Vector((14.55,s*7.84,130.48))
+        across=Vector((-.17*s,.983,0))
+        cord('Keeper bar','Chest',[grip+across*k for k in (-1.64,-1.47,-1.22,1.22,1.47,1.64)],
+             [.148,.199,.152,.152,.199,.148],'877e6a',hardware,9)
+        for y in (-1.43,1.43):
+            wheel=grip+across*y
+            cord('Keeper rivet','Chest',[wheel+Vector((d,0,0)) for d in (-.14,.12,.18)],[.18,.18,.129],tin,hardware,8)
+        bound_tape('Retention fold','Chest',[(14.21,s*7.8,131.46),(14.79,s*7.8,130.64),
+            (14.74,s*7.66,129.8),(14.39,s*7.48,128.24)],2.04,'766846',across,thick=.165,stitch=True)
         pts=[(12.65,s*11.39,115.62),(9.32,s*15.37,115.54),(1.42,s*17.66,115.57),(-6.4,s*17.33,115.28),(-12.19,s*12.81,114.36)]
         bound_tape('Waist band',strap,pts,3.49,'715f48',(0,0,1),thick=.62)
-    if tier==1:
-        for i in (-1,0,1):harness.pocket(i)
-    else:
-        for j in (-1.5,-.5,.5,1.5):
-            old=int(j)
-            group=batch(harness.pocket,old)
-            def centre(p):
-                p.y=.778*(p.y+8.54*(j-old))
-                p.x+=.34-.72*(abs(j)-.5)
-                if tier==3:p.z=115.67+(p.z-118.72)*.838
-                return p
-            transform(group,centre)
+    import field_pocket
+    for j in ((-1,0,1) if tier==1 else (-1.5,-.5,.5,1.5)):
+        field_pocket.mount(j,tier)
+    if tier>1:
         for s in (-1,1):
             case('Side utility pouch',strap,(8.81,s*15.27,117.61),(7.37,5.78,13.33),'665742',1.56,cloth,(0,-7,s*34),4)
             case('Pouch flap',strap,(9.1,s*15.84,121.24),(7.44,6.14,5.76),'776b51',1.09,cloth,(0,-7,s*34),3)
+            # The two side pockets fasten on the outer, reachable edge.
+            # Keep all hard pieces below the return path of the elbow.
+            rotation=Matrix.Rotation(radians(s*34),3,'Z')@Matrix.Rotation(radians(-7.),3,'Y')
+            axis=rotation@Vector((0,1,0))
+            forward=rotation@Vector((1,0,0))
+            def flank(dy,dz):
+                depth=(3.79 if dz<.91 else 4.50)-.052*abs(dy)**2
+                return Vector((8.81,s*15.27,117.61))+rotation@Vector((depth,dy,dz))
+            path=[flank(0,z) for z in (5.44,3.2,2.14,1.25,.92,.9,.52,-1.36,-3.87)]
+            bound_tape('Envelope tab',strap,path,1.77,pine,axis,thick=.28,stitch=True)
+            cord('Pocket press stud',strap,[flank(0,1.31)+forward*h for h in (.14,.36,.39)],[.405,.44,.32],'494639',hardware,11)
+            path=[flank(k,1.09+.038*k*k) for k in seq(-2.42,2.42,10)]
+            cord('Flap piping',strap,path,.102,hemp,n=6)
+            for z in (-3.84,-4.09):
+                cord('Gusset tack',strap,[flank(k,z) for k in seq(-.63,.63,6)],.048,hemp,n=4)
         if tier==3:
             for size,d,c in [((4.66,21.54,9.97),15.19,'655b49'),((1.81,19.39,6.68),17.33,'817355')]:
                 case('Flat admin pouch',torso,(d,0,127.41),size,c,.84,cloth,(0,-7,0),4)
             case('Woven patch',torso,(18.31,-3.45,127.74),(.27,8.69,3.68),'433f35',.18,cloth,(0,-7,0))
             for i in range(3):
                 case('Three stitch',torso,(18.58,-5.79+i*1.46,127.81),(.16,.55,2.72),'baae8a',.08,cloth,(34,-7,0))
+            def sleeve(u,v):
+                # Follow the tilt of the document sleeve across its face.
+                y=(u-.5)*18.92
+                return Vector((18.279+.848*(.5-v)+.028*sin(y*3),y,127.41+6.27*(v-.5)))
+            welt('Raised piping',torso,sleeve,'514934',.091,18)
+            for z in (126.18,128.81):
+                start=Vector((18.4-.124*(z-127.41),1.83,z))
+                cord('Sleeve line',torso,[start+Vector((0,u,0)) for u in seq(0,6.38,9)],.05,'c2ad75',n=5)
+            bound_tape('Closed tab',torso,[(18.06,6.74,129.74),(18.53,6.74,127.23),(18.69,6.74,125.3)],1.72,'564e3d',(0,1,0),thick=.28)
+            # Map sleeve zipper, two sliders parked together on the right.
+            for z,c in ((131.49,'433f34'),(131.67,'8b7c5e')):
+                cord('Coil zipper',torso,[(17.72+.25*cos(.24*y),y,z-.5*(y/10.)**4) for y in seq(-9.76,9.76,19)],.114,c,n=6)
             for y in (5.76,7.54):
+                case('Zipper slider',torso,(17.86,y,131.62),(.53,1.14,.72),metal,.148,hardware,(0,0,-3.))
                 cord('Zip tail',torso,[(17.68,y,131.65),(18.36,y+.24,131.21),(18.88,y+.86,129.39)],.21,'363328')
 
 def helmets(tier):

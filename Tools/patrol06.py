@@ -62,7 +62,7 @@ for key,items in layers_by_name.items():
         tree=trail_surface.surface_tree(items)
         if key=='PatrolBase':tree_body=tree
         for i,o in enumerate(items):
-            if o.data.materials[0].name not in ('HighCut','TrailPack06'):
+            if o.data.materials[0].name not in ('HighCut','TrailPack06','RailPouch'):
                 trail_surface.dye(o,tree,i,20)
     if key=='PatrolBase':
         field_skin.mount(items[:head_parts],0)
@@ -206,6 +206,10 @@ else:
     assert len(records)==(1 if base_only else 22)
 for slot in range(0 if base_only or head_fit or web_layers else 7):
     assert len({r['vertices'] for r in records[1+slot::7]})==3
+if 'Rig1' in layers_by_name:
+    import field_pocket
+    lids=field_pocket.add_motion([o for name,obs in layers_by_name.items() if name.startswith('Rig') for o in obs])
+    assert len(lids)==11
 for group in list(sc.collection.children):group.hide_viewport=group.hide_render
 bpy.ops.outliner.orphans_purge(do_recursive=True)
 bpy.ops.wm.save_as_mainfile(filepath=str(dest/'Patrol06.blend'),compress=True)

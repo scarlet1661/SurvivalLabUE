@@ -141,6 +141,7 @@ $lineRequired+=@('Field\SM_StockCarrier.uasset','Trail\SK_PatrolBase.uasset','Di
     'Trail\M_Trail_PatrolDye.uasset','Trail\T_AshCloth.uasset',
     'Trail\M_Trail_Skin06.uasset','Trail\T_PatrolFace.uasset',
     'Trail\M_Trail_TrailPack06.uasset','Field\T_TrailPack06_Base.uasset','Field\T_TrailPack06_ORM.uasset','Field\T_TrailPack06_Normal.uasset',
+    'Trail\M_Trail_RailPouch.uasset','Field\T_RailPouch_Base.uasset','Field\T_RailPouch_ORM.uasset','Field\T_RailPouch_Normal.uasset',
     'Trail\M_Trail_HighCut.uasset','Field\T_HighCut_Base.uasset','Field\T_HighCut_ORM.uasset','Field\T_HighCut_Normal.uasset',
     'Crew\SK_CrewSmith.uasset','Crew\SK_CrewDeck.uasset',
     'Dispatch\T_Signals.uasset','Dispatch\T_RidgePlan.uasset','Dispatch\T_BasinPlan.uasset')
