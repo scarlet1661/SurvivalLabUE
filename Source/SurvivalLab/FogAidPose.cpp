@@ -1,5 +1,6 @@
 #include "RidgeCharacter.h"
 #include "FogRecord.h"
+#include "FogBuddy.h"
 #include "FogStockModels.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -327,6 +328,15 @@ void FRidgeAidPose::Solve(bool Holding,FVector Eye,FQuat View,float Breath,FVect
         const float Pitch=Wash?106.f:Stick?55.f:Brace?8.f:26.f*Tight*Roll;
         const float Cant=Brace?68.f:Stick?39.f:Wash?17.f:29.f+24.f*Roll;
         Angle=FRotator(-6.+Pitch*Use,-S*(21.+18.*Pin+12.*Pull),S*(14.+Use*Cant));
+    }
+    if(Site==UFogBuddy::PartnerCare)
+    {
+        // Open the packet below the eye, extend towards the other body
+        // and brace it with the free hand, instead of wrapping our own arm.
+        const float Reach=Curve(.23f,.41f,T)-Curve(.72f,.87f,T);
+        Prop=FMath::Lerp(Prop,FVector(58.+4.*Press,S*(10.+Roll*4.),-11.+2.*Pull),Reach);
+        Free=FMath::Lerp(Free,FVector(57.,-S*9.,-12.+2.*Roll),Reach);
+        Angle=FRotator(12.+16.*Roll,-S*17.,S*(54.+8.*Press));
     }
     const FVector Stowed(24.,S*17.,-37.);
     Prop=FMath::Lerp(Stowed,Prop,Out)+FVector(0.,0.,.48*Breath);

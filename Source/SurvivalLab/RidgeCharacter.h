@@ -76,6 +76,7 @@ public:
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 
     UPROPERTY(EditDefaultsOnly,BlueprintReadOnly,Category=Motion) FRidgeMovementSpec Spec;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<class UFogBuddy> Buddy;
     UPROPERTY(VisibleAnywhere,BlueprintReadOnly,Category=Condition) TObjectPtr<URidgeVitals> Vitals;
     UPROPERTY(VisibleAnywhere,BlueprintReadOnly,Category=Training) TObjectPtr<class UClinicBody> Clinical;
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category=Ridge) TObjectPtr<USkeletalMesh> BodyAsset;

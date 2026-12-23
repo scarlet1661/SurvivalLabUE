@@ -1,0 +1,332 @@
+#include "FogBuddy.h"
+#include "FogRun.h"
+#include "RidgeController.h"
+#include "RidgeCharacter.h"
+#include "RidgeSession.h"
+#include "ClinicBody.h"
+#include "Components/CapsuleComponent.h"
+#include "EngineUtils.h"
+#include "Net/UnrealNetwork.h"
+
+UFogBuddy::UFogBuddy()
+{
+    SetIsReplicatedByDefault(true);
+    TowLocation=FVector::ZeroVector;
+}
+void UFogBuddy::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps)const
+{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME(UFogBuddy,Mark);
+    DOREPLIFETIME(UFogBuddy,TowLocation);
+    DOREPLIFETIME_CONDITION(UFogBuddy,Info,COND_OwnerOnly);
+}
+AFogRun* UFogBuddy::Field(const UObject* Object)
+{
+    auto* World=Object?Object->GetWorld():nullptr;
+    if(!World||World->GetNetMode()==NM_Standalone||!World->GetGameInstance())return nullptr;
+    auto* V=World->GetGameInstance()->GetSubsystem<UFogVoyage>();
+    auto* Run=V?V->ActiveRun.Get():nullptr;
+    return Run&&Run->GetWorld()==World&&Run->SharedRound?Run:nullptr;
+}
+namespace
+{
+    FFogRunner* Member(AFogRun& Run,int32 Id)
+    {
+        auto& All=Run.R().Runners;
+        if(!All.IsValidIndex(Id))return nullptr;
+        auto& W=All[Id];
+        return W.IsActive()&&W.Body.IsValid()&&W.Body->GetController()&&W.Body->Pack()?&W:nullptr;
+    }
+    bool Reachable(ARidgeCharacter& From,ARidgeCharacter& To)
+    {
+        const auto Here=From.FootPoint(),There=To.FootPoint();
+        if(&From==&To||FVector::Dist2D(Here,There)>177.||FMath::Abs(Here.Z-There.Z)>76.)return false;
+        FCollisionQueryParams Test(SCENE_QUERY_STAT(FogRescue),false,&From);
+        Test.AddIgnoredActor(&To);
+        return !From.GetWorld()->LineTraceTestByChannel(From.FieldEye(),To.GetActorLocation(),ECC_Visibility,Test)&&
+            !From.GetWorld()->LineTraceTestByChannel(Here+FVector(0,0,38),There+FVector(0,0,38),ECC_Pawn,Test);
+    }
+    bool Gate(const AFogRun& Match,const FFogRunner& W)
+    {
+        const FVector Gap=W.Body->FootPoint()-Match.Spot(Fog::East);
+        return Gap.Size2D()<168.&&FMath::Abs(Gap.Z)<65.&&Match.Open(Fog::East,W);
+    }
+}
+int32 UFogBuddy::Nearest(ARidgeCharacter& Body)
+{
+    const auto& Me=Body.Buddy->Mark;
+    double Best=MAX_dbl;
+    int32 Target=INDEX_NONE;
+    for(TActorIterator<ARidgeCharacter> It(Body.GetWorld());It;++It)
+    {
+        auto* Mate=*It;
+        if(!Mate->Buddy||!Mate->Record()||Mate==&Body)continue;
+        const auto& Peer=Mate->Buddy->Mark;
+        if(Peer.Crew<0||Peer.Crew!=Me.Crew||Peer.Id<0||Peer.Outcome||!Reachable(Body,*Mate))continue;
+        const auto Delta=Mate->GetActorLocation()-Body.GetActorLocation();
+        const double Cost=Delta.Size2D()-FVector::DotProduct(Delta.GetSafeNormal2D(),Body.GetActorForwardVector())*55.;
+        if(Cost<Best){Best=Cost;Target=Peer.Id;}
+    }
+    return Target;
+}
+
+void UFogBuddy::Order_Implementation(EFogAidOrder Action,int32 Target)
+{
+    auto* Run=Field(this);
+    if(!Run||!Run->HasAuthority()||!Run->bReady||Run->R().bEnded)return;
+    if(auto* Me=Member(*Run,Mark.Id);Me&&Me->Body.Get()==GetOwner()&&Me->Body->IsPlayerControlled())
+    {
+        if(Action!=EFogAidOrder::Stop&&Run->R().Elapsed-LastRequest<.12f)return;
+        LastRequest=Run->R().Elapsed;
+        Request(*Run,Action,Target);
+    }
+}
+
+void UFogBuddy::Request(AFogRun& Run,EFogAidOrder Action,int32 Target)
+{
+    auto& Me=Run.R().Runners[Mark.Id];
+    auto* Ch=Me.Body.Get();
+    auto& Self=Me.Condition.Sim.S;
+    auto Deny=[Ch](const TCHAR* Text){Ch->ClientNotice(Text);};
+    if(Action==EFogAidOrder::Stop)
+    {
+        Release(Run);
+        return;
+    }
+    if(Action==EFogAidOrder::Permit&&Self.Alive())
+    {
+        Mark.bAsking=!Mark.bAsking;
+        if(!Mark.bAsking)Release(Run);
+        Deny(Mark.bAsking?TEXT("已呼叫队友协助"):TEXT("已取消协助"));
+        return;
+    }
+    if(!Self.Abilities().bActive||Ch->Transit.IsBusy()||!Ch->GetCharacterMovement()->IsMovingOnGround()||
+        Mark.Helping>=0||Bandager>=0||Mark.bLeaving||Me.Activity!=EFogActivity::None)return;
+    if(Action==EFogAidOrder::Evacuate)
+    {
+        if(!Gate(Run,Me)||!Self.Abilities().bMove)return Deny(TEXT("请进入东侧撤离区"));
+        auto* Patient=Member(Run,Mark.Pulling);
+        if(Mark.Pulling>=0&&(!Patient||!Patient->Condition.Sim.S.bCarried||
+            Patient->Body->Buddy->Mark.CarriedBy!=Me.Id||!Gate(Run,*Patient)))
+            return Deny(TEXT("请将伤员一起带进撤离区"));
+        auto Begin=[](FFogRunner& W)
+        {
+            W.Exit=Fog::East;W.Waiting=0;
+            W.Condition.Sim.S.bAim=false;
+            W.Body->Buddy->Mark.bLeaving=true;
+            W.Body->bClose=false;
+        };
+        Begin(Me);
+        if(Patient)Begin(*Patient);
+        return;
+    }
+    const bool Own=Action==EFogAidOrder::Self;
+    const auto Hands=Self.Abilities();
+    if(Mark.Pulling>=0||Self.Busy())return;
+    if(Own?(!Hands.bLeft&&!Hands.bRight):!Hands.bReload)return Deny(TEXT("手臂受伤，无法操作"));
+    auto* Patient=Member(Run,Own?Me.Id:Target);
+    if(!Patient||(!Own&&(!Me.Together(*Patient)||!Reachable(*Ch,*Patient->Body.Get()))))
+        return Deny(TEXT("靠近同组队友并保持视线"));
+    auto* Other=Patient->Body->Buddy.Get();
+    auto& Sim=Patient->Condition.Sim;
+    auto& S=Sim.S;
+    if(!S.Alive()||S.Busy()||S.bCarried||Other->Mark.Pulling>=0||Other->Mark.Helping>=0||Other->Bandager>=0||
+       Other->Mark.bLeaving||Patient->Activity!=EFogActivity::None||Patient->Body->Transit.IsBusy()||
+       !Patient->Body->GetCharacterMovement()->IsMovingOnGround())
+        return Deny(TEXT("伤员正在行动"));
+    if(!Own&&S.Abilities().bAwake&&!Other->Mark.bAsking)
+        return Deny(TEXT("请队友按 H 同意协助"));
+    if(Action==EFogAidOrder::Tow)
+    {
+        S.bHelp=true;
+        if(!Sim.Carry(true)){S.bHelp=false;return;}
+        Other->Mark.CarriedBy=Me.Id;
+        Mark.Pulling=Patient->Id;
+        Ch->bClose=false;
+        auto* Body=Patient->Body.Get();
+        Body->bClose=false;
+        Body->Stance=ERidgeStance::Prone;Body->OnRep_Stance();
+        Body->GetCharacterMovement()->StopMovementImmediately();
+        Body->GetCharacterMovement()->DisableMovement();
+        Other->TowLocation=Body->GetActorLocation();
+        Ch->bHauling=true;
+        Body->ForceNetUpdate();Ch->ForceNetUpdate();
+        return;
+    }
+    if(!Own&&Action!=EFogAidOrder::Assist)return;
+    S.bHelp=!Own;
+    // First control any bleeding, then wake up if eligible, then splint.
+    for(int32 Item:{FogStore::Patch,FogStore::CareBrace})
+    {
+        if(Item==FogStore::CareBrace&&!Own&&!S.Abilities().bAwake)break;
+        const int32 Pocket=Me.Worn.Pouches.IndexOfByKey(Item);
+        if(Pocket<0)continue;
+        int32 Score=-1;
+        for(int32 Part=0;Part<FFogBodyState::Count;++Part)
+        {
+            int32 Found=INDEX_NONE;
+            const int32 Use=Patient->Condition.Treatment(Item,Part,Found);
+            const int32 Danger=Patient->Condition.Danger(Part);
+            if(Use<0||Danger<=Score)continue;
+            Treatment=Item;Cell=Pocket;Site=Part;Wound=Found;Score=Danger;
+        }
+        if(Score<0)continue;
+        auto& Job=S.Job;
+        Job.Item=Patient->Condition.Treatment(Item,Site,Wound);
+        Job.Region=Site;Job.WoundId=Wound;
+        Job.Total=Job.Remaining=FogStore::Product(Item).Time*.83;
+        break;
+    }
+    if(!S.Job.Active())
+    {
+        if(Own||S.Abilities().bAwake||S.Blackout>0.||S.HP<20.)
+        {
+            S.bHelp=false;
+            return Deny(S.Blackout>0.?TEXT("暂时无法唤醒"):TEXT("没有适用的急救操作"));
+        }
+        WakeTime=1.6f;
+    }
+    Ch->bClose=false;
+    Mark.Helping=Patient->Id;Other->Bandager=Me.Id;
+    Ch->ForceNetUpdate();Patient->Body->ForceNetUpdate();
+}
+
+void UFogBuddy::Release(AFogRun& Run)
+{
+    auto& Rows=Run.R().Runners;
+    if(!Rows.IsValidIndex(Mark.Id))return;
+    const int32 Partner=Mark.Pulling>=0?Mark.Pulling:Mark.CarriedBy>=0?Mark.CarriedBy:Mark.Helping>=0?Mark.Helping:Bandager;
+    auto& W=Rows[Mark.Id];
+    if(W.Body.Get()!=GetOwner())return;
+    auto& Sim=W.Condition.Sim;
+    if(Bandager>=0&&Sim.S.Job.Active())Sim.Interrupt(nullptr,TEXT("协助中断"));
+    if(Sim.S.bCarried)Sim.Carry(false);
+    if(Mark.CarriedBy>=0)
+    {
+        W.Body->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+        W.Body->GetCharacterMovement()->bForceNextFloorCheck=true;
+    }
+    W.Body->bHauling=false;
+    Sim.S.bHelp=false;
+    W.Exit=INDEX_NONE;W.Waiting=0;
+    Mark.bLeaving=false;
+    Mark.CarriedBy=Mark.Pulling=Mark.Helping=Bandager=INDEX_NONE;
+    WakeTime=0;Treatment=Site=Wound=Cell=INDEX_NONE;
+    W.Body->ForceNetUpdate();
+    if(Partner!=W.Id&&Rows.IsValidIndex(Partner)&&Rows[Partner].Body.IsValid())
+    {
+        auto* Peer=Rows[Partner].Body->Buddy.Get();
+        if(Peer->Mark.Pulling==W.Id||Peer->Mark.CarriedBy==W.Id||
+            Peer->Mark.Helping==W.Id||Peer->Bandager==W.Id)Peer->Release(Run);
+    }
+}
+
+void UFogBuddy::Step(AFogRun& Run,FFogRunner& W,float Dt)
+{
+    auto& State=W.Condition.Sim.S;
+    auto* Body=W.Body.Get();
+    const auto Ability=State.Abilities();
+    const bool Free=Ability.bActive&&!Body->Transit.IsBusy()&&Body->GetCharacterMovement()->IsMovingOnGround();
+    if(Mark.CarriedBy>=0)
+    {
+        auto* Hauler=Member(Run,Mark.CarriedBy);
+        if(!State.bCarried||!Hauler||Hauler->Body->Buddy->Mark.Pulling!=W.Id)Release(Run);
+        return;
+    }
+    if(Bandager>=0&&Bandager!=W.Id)
+    {
+        auto* Aid=Member(Run,Bandager);
+        if(!Aid||Aid->Body->Buddy->Mark.Helping!=W.Id)Release(Run);
+        return;
+    }
+    if(Mark.Helping>=0)
+    {
+        auto* Hurt=Member(Run,Mark.Helping);
+        if(!Hurt||!Free||(Hurt==&W?!(Ability.bLeft||Ability.bRight):!Ability.bReload)||Hurt->Body->Buddy->Bandager!=W.Id||
+            (!W.Together(*Hurt)&&Hurt!=&W)||Hurt->Body->Transit.IsBusy()||
+            (Hurt!=&W&&!Reachable(*Body,*Hurt->Body.Get())))return Release(Run);
+        auto& Sim=Hurt->Condition.Sim;
+        auto& S=Sim.S;
+        if(WakeTime>0)
+        {
+            if(!S.Alive()||S.Blackout>0||S.HP<20||S.Awareness>=25)return Release(Run);
+            if((WakeTime-=Dt)>0)return;
+            if(Sim.Assist())++W.Saves;
+        }
+        else
+        {
+            auto& Job=S.Job;
+            if(!Job.Active()||!S.Alive()||!W.Worn.Pouches.IsValidIndex(Cell)||W.Worn.Pouches[Cell]!=Treatment||
+               Job.Region!=Site||Job.WoundId!=Wound)return Release(Run);
+            if(Job.Remaining>0.)return;
+            int32 Where=Site,Target=Wound;
+            if(S.Match(Job.Item,Where,Target,true)&&Where==Site&&Target==Wound)
+            {
+                W.Worn.RemovePocket(Cell);
+                Sim.Complete(nullptr);
+                Hurt->Condition.Project();
+                Run.ApplyCargo(W);
+                if(Hurt!=&W)++W.Saves;
+            }
+        }
+        Release(Run);return;
+    }
+    FFogRunner* Rider=Member(Run,Mark.Pulling);
+    if(Mark.Pulling>=0)
+    {
+        if(!Free||!Ability.bReload||!Rider||Rider->Body->Buddy->Mark.CarriedBy!=W.Id||!W.Together(*Rider)||
+            !Rider->Condition.Sim.S.bCarried)return Release(Run);
+        auto* Patient=Rider->Body.Get();
+        // Tow along the actual travelled path. A short sweep on the live prone
+        // capsule and floor test keep the patient out of walls, pits and crates.
+        const FVector Gap=Body->FootPoint()-Patient->FootPoint();
+        const double Length=Gap.Size2D();
+        if(Length>177.||Length<52.||!Reachable(*Body,*Patient))return Release(Run);
+        if(!Mark.bLeaving&&Length>93.)
+        {
+            const FVector Feet=Patient->FootPoint()+Gap.GetSafeNormal2D()*FMath::Min(Length-93.,Dt*215.);
+            FCollisionQueryParams Test(SCENE_QUERY_STAT(RescueGround),false,Body);
+            Test.AddIgnoredActor(Patient);
+            FHitResult Floor;
+            if(!GetWorld()->LineTraceSingleByChannel(Floor,Feet+FVector(0,0,31),Feet-FVector(0,0,32),ECC_Pawn,Test)
+               ||Floor.ImpactNormal.Z<.71)return Release(Run);
+            FHitResult Block;
+            Patient->SetActorLocation(Floor.ImpactPoint+FVector(0,0,Patient->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+2.),true,&Block);
+            if(Block.IsValidBlockingHit()&&Block.ImpactNormal.Z<.7&&Length>135.)return Release(Run);
+            Patient->Buddy->TowLocation=Patient->GetActorLocation();
+        }
+    }
+    if(!Mark.bLeaving)return;
+    if(!Free||!Ability.bMove||!Gate(Run,W)||(Rider&&(!Rider->Body->Buddy->Mark.bLeaving||!Gate(Run,*Rider))))
+        return Release(Run);
+    W.Waiting+=Dt;
+    if(Rider)Rider->Waiting=W.Waiting;
+    if(W.Waiting<EvacSeconds)return;
+    Release(Run);
+    if(Rider){++W.Saves;Run.LeaveCrew(*Rider,EFogOutcome::Evacuated);}
+    Run.LeaveCrew(W,EFogOutcome::Evacuated);
+}
+void UFogBuddy::Report(const AFogRun& Run,const FFogRunner& W)
+{
+    auto& S=W.Condition.Sim.S;
+    Mark.bDown=!S.Abilities().bAwake;
+    Mark.Outcome=uint8(W.Outcome);
+    Info.Tick=FMath::FloorToInt(Run.R().Elapsed*10.f);
+    Info.HP=FMath::CeilToInt(S.HP);
+    Info.Awareness=FMath::RoundToInt(S.Awareness);
+    Info.Supplies=W.AvailableCare(FogStore::Patch);
+    Info.bBleed=S.Bleeding();
+    Info.bWake=S.Blackout<=0.&&S.HP>=20.&&Mark.bDown&&!Mark.Outcome;
+    Info.bMove=S.Abilities().bMove;
+    Info.Rescues=W.Saves;
+    Info.Bandager=Bandager;
+    Info.Gate=W.Exit;
+    Info.Bonus=S.bExtracted?500:0;
+    const auto& Care=Mark.Helping>=0?Run.R().Runners[Mark.Helping].Condition.Sim.S.Job:S.Job;
+    Info.Region=Care.Active()?Care.Region:-1;
+    const float Progress=Mark.bLeaving?W.Waiting/EvacSeconds:WakeTime>0.f?1.f-WakeTime/1.6f:
+        Care.Active()?float(1.-Care.Remaining/FMath::Max(.01,Care.Total)):0.f;
+    Info.Phase=FMath::Clamp(FMath::RoundToInt(100*Progress),0,100);
+    Mark.Remedy=Mark.Helping>=0?Treatment:INDEX_NONE;
+    Mark.Gesture=Mark.Helping>=0?uint8(Info.Phase):0;
+}

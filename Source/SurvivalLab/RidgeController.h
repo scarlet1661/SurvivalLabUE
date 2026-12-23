@@ -219,6 +219,9 @@ public:
     void YawInput(float A);
     void PitchInput(float A);
     void Hotkey(FKey Button);
+    bool CrewKey(FKey Key);
+    bool bLeaveCrew=false;
+    void RescueBench();
     bool TossKey(AFogRun& Run,FKey K);
     void SyncFieldAim();
     void PressTrigger(AFogRun& Run,FKey K);
@@ -553,6 +556,7 @@ public:
     void PersonalCard(ARidgeController* PC);
     void DrawerUI(AFogCabin* Space);
     void DeckUI(AFogCabin* Space);
+    void SquadView(ARidgeController* PC,ARidgeCharacter* Ch);
     bool DrawFog(ARidgeController* PC,ARidgeCharacter* Ch);
     void EnterFog(ARidgeController* PC);
     void Depot(ARidgeController* PC);

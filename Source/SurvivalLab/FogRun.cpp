@@ -42,8 +42,19 @@ void AFogRun::BeginPlay()
     Voyage=GetGameInstance()->GetSubsystem<UFogVoyage>();
     Voyage->ActiveRun=this;
     if(Sighting())return;
-    Voyage->Load();
     const int32 Field=Fog::FieldId(GetWorld()->GetMapName());
+    if(GetNetMode()!=NM_Standalone)
+    {
+        // A shared sortie is never loaded from or reconciled to a solo slot.
+        SharedRound=MakeUnique<FFogRound>();
+        auto& Session=R();
+        Session.MapId=Field;
+        Session.bPractice=Session.bIntroduction=false;
+        Session.Limit=Fog::RaidLimit(Field);
+        Session.Random.Initialize(Session.Seed=FMath::Rand());
+        Session.bStarted=true;
+    }
+    else Voyage->Load();
     if(!R().bStarted||R().bEnded)
     {
         // Opening this map directly from the editor is a practice session.
@@ -619,6 +630,15 @@ void AFogRun::RestorePilot(int32 Id,bool Restore)
 void AFogRun::Tick(float Dt)
 {
     Super::Tick(Dt);
+    if(SharedRound)
+    {
+        if(!bMapFault&&Dt>0)
+        {
+            if(HasAuthority()&&GetNetMode()!=NM_Client)StepCrew(Dt);
+            if(GetNetMode()!=NM_DedicatedServer)DrawCrew(Dt);
+        }
+        return;
+    }
     if(!bReady)
     {
         Local=Cast<ARidgeController>(GetWorld()->GetFirstPlayerController());

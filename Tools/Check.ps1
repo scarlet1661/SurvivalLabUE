@@ -23,6 +23,8 @@ param(
     [switch]$Appearance,
     [switch]$KitBasin,
     [switch]$NightWatch,
+    [switch]$Rescue,
+    [switch]$RescueDrop,
     [int]$YardSeed=0,
     [switch]$MedStock,
     [switch]$BakeDummy,
@@ -72,6 +74,8 @@ $ErrorActionPreference='Stop'
 # before the game's fixed rate takes effect. Match it for listening captures.
 if(($Case -eq 'Acoustics' -or $CycleView) -and !$PSBoundParameters.ContainsKey('FixedRate')){$FixedRate=30}
 if($PackingFov -and !$PackingView){throw 'PackingFov requires PackingView'}
+if(($Rescue -and ($Case -ne 'Pair' -or !$Suffix -or !$ProofGroup)) -or ($RescueDrop -and !$Rescue)){throw 'Rescue requires an isolated Pair run'}
+if($Case -eq 'Pair' -and $KitBasin -and !$Rescue){throw 'Pair needs a field exercise to use KitBasin'}
 if($NightWatch -and ($Case -ne 'Basin' -or !$Suffix -or !$ProofGroup)){throw 'NightWatch requires an isolated Basin run'}
 if($EndView -and ($Case -ne 'Fog' -or !$Suffix -or !$ProofGroup -or $NoFrames)){throw 'EndView requires an isolated rendered Fog case'}
 if($PackingView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip)){throw 'PackingView requires an isolated Ammo render'}
@@ -104,7 +108,7 @@ if($BerthView -and ($Case -ne 'Cabin' -or $NoFrames -or !$ProofGroup -or $Mix)){
 if($ImpactView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $CycleView -or $BladeView -or $MotionClip -or $ActionClip -or $PackingView)){throw 'ImpactView requires an isolated Ammo render'}
 if($ActionClip -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip)){throw 'ActionClip requires a rendered Ammo pass and its own named proof group'}
 if($MotionClip -and (($Case -notin 'Visor','Ammo' -and !$HitView -and !$BerthView -and !$RampView) -or $NoFrames -or !$ProofGroup)){throw 'MotionClip requires Visor, Ammo, RampView, BerthView or HitView with rendering in a named proof group'}
-if($KitBasin -and $Case -notin 'Kit','Fallen','Repair','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Service','ServiceRead','Visor','VisorRead','CallSigns'){throw '-KitBasin requires Kit, Motion, Service, Visor or CallSigns'}
+if($KitBasin -and $Case -notin 'Pair','Kit','Fallen','Repair','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Service','ServiceRead','Visor','VisorRead','CallSigns'){throw '-KitBasin requires Kit, Motion, Service, Visor or CallSigns'}
 if($StationView -and ($Case -ne 'LineContest' -or !$Suffix -or !$ProofGroup -or $NoFrames -or $FixedRate -ne 30)){throw 'StationView needs a rendered LineContest with a suffix, group and 30 Hz reference clock'}
 if($Circuit -and $Case -ne 'LineWalk'){throw '-Circuit requires the LineWalk route'}
 if($Mix -and $Case -notin 'Cabin','CabinRead','LineWalk','Call','Answer','CallWalk','CallEast'){throw '-Mix requires a relay or watch route'}
@@ -366,7 +370,11 @@ function Wait-RidgeProcess($Job) {
 try {
     if ($Case -eq 'Pair') {
         if($Game){throw 'Run the dedicated editor server from an editor build.'}
-        $server=Start-RidgeProcess 'Server' @('/Game/Ridge/Maps/Ridge06','-server',"-port=$Port",'-MULTIHOME=127.0.0.1','-NoBeacon','-NoPacketHandlerLogging')
+        $fieldMap=if(!$Rescue){'/Game/Ridge/Maps/Ridge06'}elseif($KitBasin){'/Game/Ridge/Maps/TidalBasin'}else{'/Game/Ridge/Maps/NorthRidge'}
+        $shared=@('-MULTIHOME=127.0.0.1')
+        if($Rescue){$shared+='-RidgeRescue'}
+        if($RescueDrop){$shared+='-RidgeRescueDrop'}
+        $server=Start-RidgeProcess 'Server' (@($fieldMap,'-server',"-port=$Port",'-NoBeacon','-NoPacketHandlerLogging')+$shared)
         $started=$false
         for($i=0;$i -lt 150;$i++){
             if ($server.Process.HasExited){throw 'Dedicated process exited before binding'}
@@ -374,13 +382,15 @@ try {
             Start-Sleep -Milliseconds 400
         }
         if(!$started){throw 'Dedicated server never reported listening.'}
-        $a=Start-RidgeProcess 'ClientA' @("127.0.0.1:$Port",'-game','-RidgeNet','-RidgeLead','-MULTIHOME=127.0.0.1','-NoSound')
-        $b=Start-RidgeProcess 'ClientB' @("127.0.0.1:$Port",'-game','-RidgeNet','-MULTIHOME=127.0.0.1','-NoSound')
+        $connect=@("127.0.0.1:$Port",'-game','-RidgeNet','-NoSound')+$shared
+        $a=Start-RidgeProcess 'ClientA' ($connect+'-RidgeLead') ($Rescue -and !$NoFrames)
+        $b=Start-RidgeProcess 'ClientB' $connect ($Rescue -and !$NoFrames)
         Wait-RidgeProcess $a
         Wait-RidgeProcess $b
         $serverLines=Get-Content -LiteralPath $server.File
         if(!($serverLines -match 'FOGLINE_ENGINE 5\.9\.\d+\s')){throw 'Server did not start with UE 5.9.'}
         if(($serverLines|Select-String -Pattern 'Join succeeded:').Count -lt 2){throw 'Missing joins in server log'}
+        if($Rescue -and (!(($serverLines -match 'FOG_CREW join=.*practice=0 human=1').Count -eq 2) -or !($serverLines -match 'FOG_RESCUE_OK'))){throw 'Missing two-player field rescue evidence'}
         if($serverLines -match 'Ensure condition failed|Fatal error|LogTemp: Error:'){throw 'Server reported an error'}
     } else {
         $which=@{Clinic='-RidgeClinic';ClinicUI='-RidgeClinicUI';Movement='-RidgeCheck';Climb='-RidgeClimb';Terrain='-RidgeFog';BasinClimb='-RidgeFog';Stride='-RidgeStride';Reel='-RidgeReel';Portrait='-RidgeReel';Route='-RidgeRoute';Profile='-RidgeProfile';Input='-RidgeInput';Audio='-RidgeAudio';Rival='-RidgeRival';Fog='-RidgeFog';Basin='-RidgeFog';Career='-RidgeFog';CareerRead='-RidgeFog';LedgerGuard='-RidgeFog';Migrate='-RidgeFog';MigrateRead='-RidgeFog';Recover='-RidgeRecover';Gates='-RidgeGates';Contest='-RidgeContest';Visitor='-RidgeContest';VisitorPlay='-RidgeFog'}[$Case]

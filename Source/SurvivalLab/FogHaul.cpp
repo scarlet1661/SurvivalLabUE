@@ -1,4 +1,5 @@
 #include "FogRun.h"
+#include "FogBuddy.h"
 #include "FogPoint.h"
 #include "RidgeCharacter.h"
 #include "RidgeController.h"
@@ -180,6 +181,105 @@ int32 AFogRun::FindGrip(FVector& At,FName& Bone,int32 RunnerId)const
     return Id;
 }
 
+namespace Haul
+{
+static bool Prepare(AActor* Run,FFogTether& Rope)
+{
+    auto Make=[&](const TCHAR* Key)
+    {
+        auto* Model=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Key,Key));
+        if(!ensure(Model))return static_cast<UStaticMeshComponent*>(nullptr);
+        auto* Part=NewObject<UStaticMeshComponent>(Run,NAME_None,RF_Transient);
+        Part->SetStaticMesh(Model);
+        Part->SetCanEverAffectNavigation(false);
+        Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Part->SetGenerateOverlapEvents(false);
+        Part->SetVisibility(false);
+        Part->RegisterComponent();
+        return Part;
+    };
+    if(!Rope.TowWeb)Rope.TowWeb=Make(TEXT("HaulWeb"));
+    if(!Rope.TowHook)Rope.TowHook=Make(TEXT("HaulHook"));
+    return Rope.TowWeb&&Rope.TowHook;
+}
+
+static bool Connect(FFogTether& Rope,ARidgeCharacter* Ch,bool Left,const FVector& End,AFogPoint* Site=nullptr)
+{
+    // The webbing runs through the closed glove and leaves it past the little finger, lying flat across the
+    // slot the fingers make. Both are fixed on the glove in its bind pose and follow the hand bone, the same
+    // way FogAmmoCheck finds the thumb pad. At the load end it stops inside the hook's buckle.
+    const FName Glove=Left?TEXT("Hand_L"):TEXT("Hand_R");
+    const auto* Skin=Ch->GetMesh();
+    if(!Skin||!Skin->GetSkinnedAsset())return false;
+    const auto& Ref=Skin->GetSkinnedAsset()->GetRefSkeleton();
+    const int32 HandId=Ref.FindBoneIndex(Glove);
+    if(HandId==INDEX_NONE)return false;
+    FQuat Bind=FQuat::Identity;
+    for(int32 I=HandId;I>=0;I=Ref.GetParentIndex(I))Bind=Ref.GetRefBonePose()[I].GetRotation()*Bind;
+    auto Fist=Skin->GetSocketTransform(Glove);
+    Fist.SetRotation(Fist.GetRotation()*Bind.Inverse());
+    const double Middle=Left?1.:-1.;
+    const FVector Hand=Fist.TransformPosition(FVector(-1.5,Middle*3.8,-8.6));
+    const auto QAxis=FRotationMatrix::MakeFromXY(End-Hand,Fist.TransformVectorNoScale(FVector(0.1,Middle*0.87,0.49))).ToQuat();
+    const FVector Span=End-QAxis.GetAxisX()*5.-Hand;
+    // The carabiner stands square to what it is clipped round, open side up: on a field case its tow bar (along
+    // the case's Y at the narrow ends, along X at the long sides). On a fallen body it follows the webbing, so
+    // the buckle stays flat on it.
+    const FVector BarAxis=!Site?QAxis.GetAxisY():Site->GetActorQuat().RotateVector(
+        FMath::Abs(Rope.TowPoint.X)>FMath::Abs(Rope.TowPoint.Y)?FVector::YAxisVector:FVector::XAxisVector);
+    FQuat QHook=FRotationMatrix::MakeFromXY(End-Hand,BarAxis).ToQuat();
+    if(QHook.GetAxisZ().Z<0)QHook*=FQuat(FVector::XAxisVector,PI);
+    // The webbing has two equivalent faces. Share roll between the
+    // hand and buckle without spinning the connector off the grab bar.
+    FQuat Flat=QHook;
+    if(Flat.GetAxisY().Dot(QAxis.GetAxisY())<0.)Flat*=FQuat(FVector::XAxisVector,PI);
+    const FQuat WebAxis=FQuat::Slerp(QAxis,Flat,.53f);
+    const bool Taut=Rope.TowAge>.16f&&Span.SizeSquared()>16;
+    if(Taut)
+    {
+        Rope.TowWeb->SetWorldTransform(FTransform(WebAxis,Hand,FVector(Span.Size()/100.,1,1)));
+        Rope.TowHook->SetWorldTransform(FTransform(QHook,End));
+    }
+    Rope.TowWeb->SetVisibility(Taut);Rope.TowHook->SetVisibility(Taut);
+    return true;
+}
+}
+
+// A living patient retains the replicated pawn and medical simulation.
+// Only the visible strap is shared with the loose cargo / body drag.
+void UFogBuddy::Towing(ARidgeCharacter& Ch,float Dt)
+{
+    if(Mark.Pulling>=0&&!Mark.Outcome)
+    {
+        for(TActorIterator<ARidgeCharacter> It(Ch.GetWorld());It;++It)
+        {
+            if(It->Buddy->Mark.Id!=Mark.Pulling||It->Buddy->Mark.CarriedBy!=Mark.Id)continue;
+            const auto* Mesh=It->GetMesh();
+            if(!Mesh||!Mesh->GetSkinnedAsset()||!Haul::Prepare(&Ch,Strap))break;
+            if(Strap.TowAge<=0.f)Ch.Cue(TEXT("haulclip"),.29f);
+            Strap.TowAge+=Dt;
+            const auto Chest=Mesh->GetSocketLocation(TEXT("Chest"));
+            const auto Spine=(Chest-Mesh->GetSocketLocation(TEXT("Pelvis"))).GetSafeNormal2D();
+            const auto Attach=Chest+FVector::CrossProduct(FVector::UpVector,Spine)*9.+FVector(0,0,16);
+            auto& Pose=Ch.Pose;
+            const auto Relative=Ch.GetActorTransform().InverseTransformPosition(Attach);
+            const bool Left=Pose.Carry>.1f&&Pose.HandSide>0;
+            // Grip alongside the thigh while moving away from the casualty.
+            Pose.DeskPalm=FVector(FMath::Clamp(Relative.X*.36,-8.,43.),Left?-32.:32.,76.-30.*Pose.Crouch+3.*Pose.Stride);
+            Pose.DeskReach=FMath::SmoothStep(.01f,.25f,Strap.TowAge);
+            if(!Haul::Connect(Strap,&Ch,Left,Attach))break;
+            Strap.TowId=Mark.Pulling;
+            return;
+        }
+    }
+    if(Strap.TowAge>0.f)
+    {
+        if(Strap.TowWeb)Strap.TowWeb->SetVisibility(false);
+        if(Strap.TowHook)Strap.TowHook->SetVisibility(false);
+        Strap.TowAge=0.f;Strap.TowId=INDEX_NONE;
+    }
+}
+
 void AFogRun::BeginHaul(int32 RunnerId,int32 Expected)
 {
     if(Hauling(RunnerId)||!Local||(!RunnerId&&Local->Page!=EFogPage::Field))return;
@@ -198,22 +298,7 @@ void AFogRun::BeginHaul(int32 RunnerId,int32 Expected)
     }
     else if(!Site->FindCaseWall(*C)||Ch->GetMovementBaseObject()==Site->CaseWall->Shape.Get())return;
     auto& Rope=Tethers.FindOrAdd(RunnerId);
-    auto Make=[&](const TCHAR* Key)
-    {
-        auto* Model=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Key,Key));
-        if(!ensure(Model))return static_cast<UStaticMeshComponent*>(nullptr);
-        auto* Part=NewObject<UStaticMeshComponent>(this,NAME_None,RF_Transient);
-        Part->SetStaticMesh(Model);
-        Part->SetCanEverAffectNavigation(false);
-        Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        Part->SetGenerateOverlapEvents(false);
-        Part->SetVisibility(false);
-        Part->RegisterComponent();
-        return Part;
-    };
-    if(!Rope.TowWeb)Rope.TowWeb=Make(TEXT("HaulWeb"));
-    if(!Rope.TowHook)Rope.TowHook=Make(TEXT("HaulHook"));
-    if(!Rope.TowWeb||!Rope.TowHook)return;
+    if(!Haul::Prepare(this,Rope))return;
     Rope.TowId=Id;
     Rope.TowBone=Joint;
     Rope.TowPoint=Site->GetActorTransform().InverseTransformPosition(At);
@@ -343,42 +428,7 @@ void AFogRun::TickHaul(float Dt,int32 RunnerId)
     const float Waist=86.f-33.f*Pose.Crouch;
     const float Sign=Left?-1.f:1.f;
     Pose.DeskPalm=FVector(47.f+2.5f*Pose.Stride,Sign*14.f,Waist+4.f*Pose.Stride);
-    // The webbing runs through the closed glove and leaves it past the little finger, lying flat across the
-    // slot the fingers make. Both are fixed on the glove in its bind pose and follow the hand bone, the same
-    // way FogAmmoCheck finds the thumb pad. At the load end it stops inside the hook's buckle.
-    const FName Glove=Left?TEXT("Hand_L"):TEXT("Hand_R");
-    const auto* Skin=Ch->GetMesh();
-    if(!Skin||!Skin->GetSkinnedAsset()){EndHaul(RunnerId);return;}
-    const auto& Ref=Skin->GetSkinnedAsset()->GetRefSkeleton();
-    const int32 HandId=Ref.FindBoneIndex(Glove);
-    if(HandId==INDEX_NONE){EndHaul(RunnerId);return;}
-    FQuat Bind=FQuat::Identity;
-    for(int32 I=HandId;I>=0;I=Ref.GetParentIndex(I))Bind=Ref.GetRefBonePose()[I].GetRotation()*Bind;
-    auto Fist=Skin->GetSocketTransform(Glove);
-    Fist.SetRotation(Fist.GetRotation()*Bind.Inverse());
-    const double Middle=Left?1.:-1.;
-    const FVector Hand=Fist.TransformPosition(FVector(-1.5,Middle*3.8,-8.6));
-    const auto QAxis=FRotationMatrix::MakeFromXY(End-Hand,Fist.TransformVectorNoScale(FVector(0.1,Middle*0.87,0.49))).ToQuat();
-    const FVector Span=End-QAxis.GetAxisX()*5.-Hand;
-    // The carabiner stands square to what it is clipped round, open side up: on a field case its tow bar (along
-    // the case's Y at the narrow ends, along X at the long sides). On a fallen body it follows the webbing, so
-    // the buckle stays flat on it.
-    const FVector BarAxis=Person?QAxis.GetAxisY():Site->GetActorQuat().RotateVector(
-        FMath::Abs(Rope.TowPoint.X)>FMath::Abs(Rope.TowPoint.Y)?FVector::YAxisVector:FVector::XAxisVector);
-    FQuat QHook=FRotationMatrix::MakeFromXY(End-Hand,BarAxis).ToQuat();
-    if(QHook.GetAxisZ().Z<0)QHook*=FQuat(FVector::XAxisVector,PI);
-    // The webbing has two equivalent faces. Share roll between the
-    // hand and buckle without spinning the connector off the grab bar.
-    FQuat Flat=QHook;
-    if(Flat.GetAxisY().Dot(QAxis.GetAxisY())<0.)Flat*=FQuat(FVector::XAxisVector,PI);
-    const FQuat WebAxis=FQuat::Slerp(QAxis,Flat,.53f);
-    const bool Taut=Rope.TowAge>.16f&&Span.SizeSquared()>16;
-    if(Taut)
-    {
-        Rope.TowWeb->SetWorldTransform(FTransform(WebAxis,Hand,FVector(Span.Size()/100.,1,1)));
-        Rope.TowHook->SetWorldTransform(FTransform(QHook,End));
-    }
-    Rope.TowWeb->SetVisibility(Taut);Rope.TowHook->SetVisibility(Taut);
+    if(!Haul::Connect(Rope,Ch,Left,End,Person?nullptr:Site)){EndHaul(RunnerId);return;}
     Rope.TowProgress+=Person?float(Ch->GetVelocity().Size2D())*Dt:float(FVector::Dist(Previous,C->Position));
     if(Rope.TowProgress>72.f)
     {

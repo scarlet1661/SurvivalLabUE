@@ -337,6 +337,7 @@ void ARidgeHUD::DrawHUD()
     Width=Canvas->SizeX/Scale;Height=Canvas->SizeY/Scale;
     float X,Y;
     CursorPos=PC->bShowMouseCursor&&PC->GetMousePosition(X,Y)?FVector2D(X/Scale,Y/Scale):FVector2D(-300,-300);
+    if(GetNetMode()!=NM_Standalone&&PC->InFog()){SquadView(PC,Ch);return;}
     if(PC->Page==EFogPage::Resolve)
         if(auto* Match=PC->Fog();Match&&Match->ShowingLoss())
         {

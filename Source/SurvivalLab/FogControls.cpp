@@ -20,7 +20,8 @@ AFogRun* ARidgeController::Fog()const
 {
     auto* V=Voyage();
     auto* Run=V?V->ActiveRun.Get():nullptr;
-    return Run&&Run->GetWorld()==GetWorld()?Run:nullptr;
+    // Solo screens assume slot zero, including settlement. The shared view has its own owner.
+    return Run&&!Run->SharedRound&&Run->GetWorld()==GetWorld()?Run:nullptr;
 }
 bool ARidgeController::InFog()const
 {

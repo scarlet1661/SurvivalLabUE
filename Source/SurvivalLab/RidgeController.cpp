@@ -38,6 +38,7 @@ void ARidgeController::BeginPlay()
         bFogCheck|=FParse::Param(FCommandLine::Get(),Param);
     if(bFogCheck&&Voyage()){Checks=Voyage()->CheckTotal;Fails=Voyage()->Rejected;}
 #endif
+    if(GetNetMode()==NM_Client&&InFog())GetWorld()->SpawnActor<AFogRun>();
     if(PlayerCameraManager){PlayerCameraManager->ViewPitchMin=-72;PlayerCameraManager->ViewPitchMax=72;}
     FocusLost=FCoreDelegates::ApplicationWillDeactivateDelegate.AddUObject(this,&ARidgeController::LostFocus);
     Reactivate=FCoreDelegates::ApplicationHasReactivatedDelegate.AddUObject(this,&ARidgeController::RegainFocus);
@@ -393,10 +394,17 @@ void ARidgeController::Key(FKey K)
 {
     auto* Ch=Runner();
     if(!Ch||bStartDepot)return;
-    if((PersonalVitals||K==EKeys::F3)&&PersonalKey(K))return;
-    if(Quarters&&Quarters->Route(K))return;
-    if(Bay&&Bay->Key(K,true))return;
-    if(FogKey(K))return;
+    if(GetNetMode()!=NM_Standalone&&InFog())
+    {
+        if(CrewKey(K))return;
+    }
+    else
+    {
+        if((PersonalVitals||K==EKeys::F3)&&PersonalKey(K))return;
+        if(Quarters&&Quarters->Route(K))return;
+        if(Bay&&Bay->Key(K,true))return;
+        if(FogKey(K))return;
+    }
     if(K==EKeys::Escape)
     {
         if(bBag){bWasActive=false;ToggleBag();}
@@ -543,6 +551,7 @@ void ARidgeController::ApplyAxes(float Dt)
 {
     auto* Ch=Runner();
     if(!Ch||bBag||bHelp||bMenu||Page!=EFogPage::Field||bChangingWorld)return;
+    if(bLeaveCrew)return;
     if(Ch->bHauling)
     {
         bLiveTrigger=false;

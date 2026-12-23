@@ -44,7 +44,7 @@ FString FClinicRecord::Reject(int Item,int Region,int Id,bool Packed)const
     if(!Alive()||!Ready()||(!bDummy&&!bRaid))return TEXT("无法处置");
     if(bRaid)
     {
-        if(!Abilities().bActive)return TEXT("当前无法行动");
+        if(!Abilities().bActive&&!bHelp)return TEXT("当前无法行动");
         if(Item==Clinic::Relief&&(Painkiller>0.||Alcohol>0.))return TEXT("镇痛仍在生效");
         if(Item==Clinic::Drink&&Alcohol>0.)return TEXT("饮剂仍在生效");
         if(Item==Clinic::Tobacco&&Cigarette>0.)return TEXT("镇定仍在生效");

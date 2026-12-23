@@ -108,7 +108,7 @@ void FClinicSim::StopStation(const FString& Reason)
 
 bool FClinicSim::Carry(bool On)
 {
-    if(!S.Alive()||S.bCarried==On||!S.bDummy)return false;
+    if(!S.Alive()||S.bCarried==On||(!S.bDummy&&!S.bRaid))return false;
     if(On&&(!S.bHelp||S.Busy()))return false;
     S.bCarried=On;S.bPaused=false;
     S.bSeated=S.bAim=false;S.Seat=0.;

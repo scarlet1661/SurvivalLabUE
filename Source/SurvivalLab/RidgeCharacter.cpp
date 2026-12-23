@@ -1,4 +1,5 @@
 #include "RidgeCharacter.h"
+#include "FogBuddy.h"
 #include "ClinicBody.h"
 #include "RidgeController.h"
 #include "FogCabin.h"
@@ -24,6 +25,7 @@ ARidgeCharacter::ARidgeCharacter(const FObjectInitializer& O):
     PrimaryActorTick.bCanEverTick=true;
     bUseControllerRotationYaw=true;
     GetCapsuleComponent()->InitCapsuleSize(34,90);
+    Buddy=CreateDefaultSubobject<UFogBuddy>(TEXT("CrewRescue"));
     Clinical=CreateDefaultSubobject<UClinicBody>(TEXT("TrainingMedical"));
     Vitals=CreateDefaultSubobject<URidgeVitals>(TEXT("Condition"));
     GetMesh()->SetRelativeLocation(FVector(0,0,-92));
@@ -212,6 +214,7 @@ void ARidgeCharacter::MulticastCollect_Implementation(){ LastInteract=Clock();Cu
 void ARidgeCharacter::UseLocal(){if(!Transit.IsBusy())ServerUse();}
 void ARidgeCharacter::ServerUse_Implementation()
 {
+    if(UFogBuddy::Field(this))return;
     if(Clock()-LastUse<.24f||bMannequin||Transit.IsBusy())return;
     LastUse=Clock();
     if(auto* S=Nearest())
@@ -221,6 +224,7 @@ void ARidgeCharacter::ServerUse_Implementation()
 }
 void ARidgeCharacter::ServerItem_Implementation(ERidgeItem I,bool Drop)
 {
+    if(UFogBuddy::Field(this))return;
     URidgePack* B=Pack();
     if(!B||!B->Pieces(I)||Transit.IsBusy()||bMannequin)return;
     if(Drop)
@@ -251,6 +255,7 @@ void ARidgeCharacter::ServerItem_Implementation(ERidgeItem I,bool Drop)
 }
 void ARidgeCharacter::ServerCameraRig_Implementation(bool Equip)
 {
+    if(UFogBuddy::Field(this))return;
     if(!Pack()||Transit.IsBusy())return;
     if(Equip&&!Pack()->Pieces(ERidgeItem::Scanner)){Say(TEXT("先领取训练包"));return;}
     if(Clinical->Operational()&&Clinical->Drive.Slot>=0)
@@ -267,6 +272,7 @@ void ARidgeCharacter::ServerCameraRig_Implementation(bool Equip)
 }
 void ARidgeCharacter::ServerHand_Implementation()
 {
+    if(UFogBuddy::Field(this))return;
     if(!Pack()||Transit.IsClimb())return;
     Pack()->bLeftHand=!Pack()->bLeftHand;
     if(bFieldRunner)Cue(TEXT("fold1"),.18f);
@@ -275,6 +281,7 @@ void ARidgeCharacter::ServerHand_Implementation()
 }
 void ARidgeCharacter::ServerMirror_Implementation()
 {
+    if(UFogBuddy::Field(this))return;
     if(auto* D=Partner())
     {
         D->Mirrored=D->Mirrored==this?nullptr:this;D->ForceNetUpdate();
@@ -283,6 +290,7 @@ void ARidgeCharacter::ServerMirror_Implementation()
 }
 void ARidgeCharacter::ServerResetLane_Implementation(int32 Lane)
 {
+    if(UFogBuddy::Field(this))return;
     if(Lane< -1||Lane>3||bMannequin||Transit.IsBusy()||Clock()-LastLaneReset<.23)return;
     FVector Dest(-845,0,93);FRotator Angle(0,0,0);
     if(Lane>=0)
@@ -471,8 +479,22 @@ void ARidgeCharacter::Landed(const FHitResult& Hit)
         Cue(TEXT("thud"),.17f,.88f);
         Cue(StepSound(Hit.ImpactPoint,++Sole,Hit.GetActor()),.20f,.92f);
     }
+    if(HasAuthority()&&GetVelocity().Z< -440.)
+        if(auto* Match=UFogBuddy::Field(this);Match&&Match->R().Runners.IsValidIndex(Buddy->Mark.Id))
+        {
+            auto& W=Match->R().Runners[Buddy->Mark.Id];
+            if(W.Body.Get()==this&&W.IsActive()&&!W.Condition.Sim.S.bCarried)
+            {
+                const double Drop=FMath::Square(GetVelocity().Z)/(200.*FMath::Max(1.,-double(GetWorld()->GetGravityZ())));
+                W.Condition.Sim.Land(Drop);
+                if(Drop>3.5&&W.Condition.Sim.S.Alive())
+                    W.Condition.Hit(FFogBodyState::ShinL,FMath::Clamp(FMath::RoundToInt((Drop-3.)*9.),5,36),true);
+                W.Link=float(W.Condition.Sim.S.HP);
+                W.Condition.Project();
+            }
+        }
     Super::Landed(Hit);
-    Clinical->TouchDown(FootPoint().Z);
+    if(!bFieldRunner)Clinical->TouchDown(FootPoint().Z);
 }
 float ARidgeCharacter::BodyTurnSpeed()const
 {

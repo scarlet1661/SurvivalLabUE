@@ -259,7 +259,7 @@ void ARidgeCharacter::ClearSlung()
 // training body and the independent medical mannequin keep their own outfits.
 void ARidgeCharacter::Dress(int32 Code,bool Preview)
 {
-    if(bMannequin||GetNetMode()!=NM_Standalone||!BodyAsset||(WornMask!=-2&&WornCode==Code&&Preview==bFitting))return;
+    if(bMannequin||GetNetMode()==NM_DedicatedServer||(GetNetMode()!=NM_Standalone&&!bFieldRunner)||!BodyAsset||(WornMask!=-2&&WornCode==Code&&Preview==bFitting))return;
     const bool Training=Code<0;
     if(Training)
     {

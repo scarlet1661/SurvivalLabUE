@@ -230,7 +230,7 @@ ARidgeGymMode::ARidgeGymMode()
 void ARidgeGymMode::BeginPlay()
 {
     Super::BeginPlay();
-    if(Fog::FieldId(GetWorld()->GetMapName())!=INDEX_NONE&&GetNetMode()==NM_Standalone)
+    if(Fog::FieldId(GetWorld()->GetMapName())!=INDEX_NONE)
     {
         GetWorld()->SpawnActor<AFogRun>();
         return;

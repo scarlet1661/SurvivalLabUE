@@ -44,6 +44,7 @@ float URidgeMotion::GetMaxSpeed()const
         if(!State.bWalk)V*=State.bCrawl?.30f:.55f;
         if(State.Focus>0||State.Brake>0)V=FMath::Min(V,D.Walk);
     }
+    if(R->bHauling&&GetNetMode()!=NM_Standalone)V=FMath::Min(123.f,V);
     if(R->Reach!=0)V=0;
     return V;
 }

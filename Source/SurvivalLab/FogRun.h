@@ -118,7 +118,18 @@ public:
     int32 FindGrip(FVector& At,FName& Bone,int32 RunnerId=0)const;
     void BeginHaul(int32 RunnerId=0,int32 Expected=INDEX_NONE);
     void EndHaul(int32 RunnerId=0);
-    FFogRound& R()const{return Sighting()?*SightingRound:Voyage->Round;}
+    FFogRound& R()const{return SharedRound?*SharedRound:Sighting()?*SightingRound:Voyage->Round;}
+    TUniquePtr<FFogRound> SharedRound;
+    void StepCrew(float Dt);
+    void RegisterCrew(ARidgeCharacter* Body);
+    void DrawCrew(float Dt);
+    void LeaveCrew(FFogRunner& W,EFogOutcome Outcome);
+#if !UE_BUILD_SHIPPING
+    void RescueProbe(float Dt);
+    int32 ProbePhase=0;
+    float ProbeStamp=0;
+    FVector ProbeStart=FVector::ZeroVector;
+#endif
     FFogRunner& Player()const{return R().Runners[0];}
     AFogPoint* Node(int32 Id)const;
     FVector Spot(int32 Id)const;

@@ -146,6 +146,7 @@ void ARidgeController::Bench(float Dt)
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRival")))RivalBench();
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRoute")))RouteBench(false);
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeProfile")))RouteBench(true);
+    else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRescue")))RescueBench();
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeNet")))NetworkBench();
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgePortrait")))PortraitBench();
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeReel")))ReelBench();
