@@ -12,6 +12,61 @@ KEY='RailPouch'
 def load(p):
     return interp('Spine','Chest',.67+.22*smooth(110,128,p.z))
 
+def sewn_surface(p,n,uv,f):
+    # The simplified scan retained opposing, zero-thickness triangles on
+    # UV seams. Compare in position space but keep each UV island separate.
+    xyz,ix=np.unique(p,axis=0,return_inverse=True)
+    faces=ix.ravel()[f]
+    _,inv,num=np.unique(np.sort(faces),axis=0,return_inverse=True,return_counts=True)
+    assert num.max()<=2
+    keep=num[inv.ravel()]==1
+    assert (~keep).sum()==40
+    f=f[keep].copy()
+    faces=faces[keep]
+    def edges(rows):
+        a=np.sort(rows)
+        return np.unique(np.vstack([a[:,[0,1]],a[:,[1,2]],a[:,[0,2]]]),axis=0,return_counts=True)
+    pairs,degree=edges(faces)
+    assert (degree>=2).all() and (degree>2).sum()==2 and degree.max()==4
+    # Two pinched threads in the scan still touch along an entire edge.
+    # Follow the triangle fan on each side, separating by 0.04 mm towards
+    # its own neighbours. Do not fill either side with overlapping caps.
+    before=p[f].copy()
+    for a,b in pairs[degree>2]:
+        for pivot,avoid in ((a,b),(b,a)):
+            nearby=np.where((faces==pivot).any(axis=1))[0]
+            groups=[]
+            for row in nearby:
+                link=set(faces[row])-{pivot,avoid}
+                chain={row}
+                for index in range(len(groups)-1,-1,-1):
+                    if groups[index][0]&link:
+                        neighbours,rows=groups.pop(index)
+                        link.update(neighbours);chain.update(rows)
+                groups.append((link,chain))
+            assert len(groups)==2
+            for fan,rows in groups:
+                vec=xyz[sorted(fan)].mean(0)-xyz[pivot]
+                delta=vec*(.004/np.linalg.norm(vec))
+                copies={}
+                for row in sorted(rows):
+                    j=int(np.argmax(faces[row]==pivot))
+                    v=f[row,j]
+                    if v not in copies:
+                        copies[v]=len(p)
+                        p=np.vstack((p,p[v]+delta))
+                        n=np.vstack((n,n[v]))
+                        uv=np.vstack((uv,uv[v]))
+                    f[row,j]=copies[v]
+    def normal(q):
+        t=np.cross(q[:,1]-q[:,0],q[:,2]-q[:,0])
+        return t/np.linalg.norm(t,axis=1)[:,None].clip(1.e-10)
+    turn=np.sum(normal(before)*normal(p[f]),axis=1)
+    assert turn.min()>.96,turn.min()
+    _,idx=np.unique(p,axis=0,return_inverse=True)
+    assert np.all(edges(idx.ravel()[f])[1]==2)
+    return p,n,uv,f
+
 @lru_cache(maxsize=1)
 def pattern():
     receipt=json.loads((S.ART/'T0008-Pouch'/'receipt.json').read_text('utf-8'))
@@ -24,12 +79,7 @@ def pattern():
         uv=d['uv'];f=d['f']
     assert abs(p.min(0)-[-2.716,-3.972,0]).max()<.02
     assert abs(p.max(0)-[2.717,3.968,15.691]).max()<.02
-    a,b,c=p[f].transpose(1,0,2)
-    area=np.cross(b-a,c-a)
-    order=np.argsort(-np.einsum('ij,ij->i',area,n[f].sum(1)))
-    keep=np.unique(np.sort(f[order],axis=1),axis=0,return_index=True)[1]
-    assert 0<=len(f)-len(keep)<.003*len(f)
-    f=f[np.sort(order[keep])]
+    p,n,uv,f=sewn_surface(p,n,uv,f)
     x,y,z=p.T
     # Follow the rounded hem and the narrow tongue up to its latch.
     bottom=6.51+.88*(abs(y)/3.49)**5-.69*np.clip((.87-abs(y))/.18,0,1)
@@ -39,7 +89,9 @@ def pattern():
     edge=np.minimum(np.maximum(horizontal,collar),np.minimum(x+1.93,z-bottom))
     # Cut mixed triangles once, interpolating the texture coordinates on
     # each UV island. Skin weights at the cut are recomputed in bind space.
-    edge[np.abs(edge)<.008]=0.
+    # Snap within 0.17 mm. At 0.08 mm a grazing corner on the right
+    # became a four-way crossing instead of two continuous stitches.
+    edge[np.abs(edge)<.017]=0.
     vertices=list(np.column_stack((p,n,uv)))
     crossings={}
     def cut(i,j):
@@ -92,9 +144,13 @@ def pattern():
     # Vertices snapped onto the line can still have a full triangle
     # on both sides within the flap. Do not stitch an internal edge twice.
     seam=np.asarray(seam)
-    pairs,ix,counts=np.unique(np.sort(seam,axis=1),axis=0,return_index=True,return_counts=True)
+    # The shell is closed in position space. UV island edges are not hems.
+    _,co=np.unique(np.round(v[:,:3],6),axis=0,return_inverse=True)
+    _,ix,counts=np.unique(np.sort(co.ravel()[seam]),axis=0,return_index=True,return_counts=True)
     seam=seam[ix[counts==1]]
     assert 300<len(seam)<520
+    _,incidence=np.unique(co.ravel()[seam],return_counts=True)
+    assert np.all(incidence==2),np.bincount(incidence)
     return v,panels,np.asarray(seam)
 
 def mount(j,tier):
@@ -110,6 +166,11 @@ def mount(j,tier):
     def xyz(local):
         return Vector(base+rotate@(np.asarray(local)*scale))
     v,panels,seam=pattern()
+    # The folded lip overlaps the canvas by a fraction of a millimetre.
+    # Co-located rims otherwise weld all four surfaces together when UE
+    # creates the distance meshes. Keep the return on its own moving side.
+    outer=v[:,:3]
+    cover=outer+(outer-[0.,0.,11.95])*[.008,.006,.004]
     prefix='Pocket %d %+.1f / '%(tier,j)
     start=len(objects)
     def mark(ob,lid):
@@ -120,7 +181,7 @@ def mount(j,tier):
         ob['pocket']=prefix
     for tag,tri,lid in panels:
         used,faces=np.unique(tri,return_inverse=True)
-        p=v[used,:3]*scale@rotate.T+base
+        p=(cover if lid else outer)[used]*scale@rotate.T+base
         normals=(v[used,3:6]/scale)@rotate.T
         normals/=np.linalg.norm(normals,axis=1)[:,None].clip(.00001)
         ob=part(prefix+tag,load,p.tolist(),faces.reshape(-1,3).tolist(),
@@ -135,7 +196,7 @@ def mount(j,tier):
     lining_start=start
     def trim(tag,inside):
         used,edge_map=np.unique(seam,return_inverse=True)
-        q=v[used,:3]
+        q=(cover if inside else outer)[used]
         t=q.copy()
         x,y,z=q.T
         if inside:

@@ -40,6 +40,12 @@ if head_fit or web_fit:
         assert (staging/(key+'.fbx')).stat().st_size>45000,key
 else:
     assert len(items)==(1 if base else 22) and items[0]['name']=='PatrolBase'
+if os.getenv('RIDGE_RIG_ONLY')=='1':
+    assert web_fit and layers==('PatrolVest','Rig') and os.getenv('RIDGE_MESHES_ONLY')=='1'
+    items=[row for row in items if row['name']=='PatrolBase' or row['name'].startswith('Rig')]
+    assert [row['name'] for row in items]==['PatrolBase','Rig1','Rig2','Rig3']
+    manifest=staging/'chest_rigs.json'
+    manifest.write_text(json.dumps({'layers':items,'meshes':['SM_'+row['name'] for row in items[1:]]}),encoding='utf-8')
 body_lods=[staging/f'SK_PatrolBase_LOD{i}.fbx' for i in (1,2)]
 if os.getenv('RIDGE_REIMPORT')=='1' or not lib.does_asset_exist(dest+'/SK_PatrolBase'):
     assert len(items[0].get('lods',[]))==2 and all(p.stat().st_size>45000 for p in body_lods), 'Rebuild PatrolBase with patrol06.py first'
