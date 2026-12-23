@@ -4,6 +4,7 @@
 #include "GameFramework/SaveGame.h"
 #include "InputCoreTypes.h"
 #include "FogStorage.h"
+#include "FogReach.h"
 #include "FogShore.h"
 #include "FogCabin.generated.h"
 
@@ -103,6 +104,8 @@ public:
     int32 Target()const;
     const TCHAR* Title(int32 Index)const;
     bool Inside()const{return bAboard;}
+    friend struct FFogReach;
+    FFogReach Reach;
     FFogShore Shore;
     ECabinPage Panel=ECabinPage::Room;
     float Aperture=0.f;

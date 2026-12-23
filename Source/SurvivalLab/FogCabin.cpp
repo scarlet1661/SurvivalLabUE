@@ -121,6 +121,7 @@ void AFogCabin::Board(bool On)
     auto* Ch=PC?PC->Runner():nullptr;
     if(!Ch||!bReady||bAboard==On)return;
     Shore={};
+    if(Reach.Active())Reach.Clear();
     if(!On)ClearPage();
     if(Resting())LeaveBerth();
     PC->ResetHeld();
@@ -230,6 +231,7 @@ void AFogCabin::Step(float Delta)
     if(!bAboard||!PC||!PC->Runner()||PC->Page!=EFogPage::Field)return;
     Coast(Delta);
     SoundStep(Delta);
+    if(Reach.Active()){Reach.Step(*this);return;}
     if(Shore.Active()){Shore.Tick(*PC,Delta);return;}
     if(Resting()){RestStep(Delta);return;}
     if(DeckShift>=0)DeckStep(Delta);
@@ -255,6 +257,7 @@ void AFogCabin::Coast(float Delta)
 
 void AFogCabin::Porthole(FMinimalViewInfo& Out)const
 {
+    if(Reach.Active())return;
     if(Resting()){BerthCamera(Out);return;}
     if(bAboard&&DeckShift<0&&HallFocus>0){CrossingCamera(Out);return;}
     if(CloseLook<=0.f||!bAboard||DeckShift>=0)return;

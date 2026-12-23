@@ -12,7 +12,18 @@ void ARidgeHUD::CabinUI(AFogCabin* Space)
     if(!V)return;
     Left=Top=0;
     if(!DispatchFont)SetupArtwork();
-    if(Space->Shore.Active()){Space->Shore.Draw(*this,Canvas);return;}
+    if(Space->Reach.Active()){Space->Reach.Draw(*this,*Space);return;}
+    if(Space->Shore.Active())
+    {
+        Space->Shore.Draw(*this,Canvas);
+        Box(Width*.5f-15,(Height-768)*.5f+18,162,46,TEXT("5  荒地选址"),EKeys::Five);
+        if(GetWorld()->GetTimeSeconds()<Space->MessageUntil&&!Space->Hint.IsEmpty())
+        {
+            Panel(Width*.5f-230,Height*.5f-32,460,64,Shade);
+            Type(Space->Hint,Width*.5f-214,Height*.5f,428,19,Warm,Heavy,.5f);
+        }
+        return;
+    }
     if(Space->DeckShift>=0){DeckUI(Space);return;}
     if(Space->Resting())
     {

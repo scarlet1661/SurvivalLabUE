@@ -21,6 +21,7 @@ if migrate:
             u.log("[Ridge] Retired "+key)
 # Check actual used sections. Legacy FBX reimports can retain unused slots.
 watch_sections = {
+    "SM_ReachPump":{"Pump"},
     "SM_WatchSet":{"Radio"}, "SM_WatchCabin":{"Clip"}, "SM_WatchCounter":{"Board","Clip"},
     "SM_WatchRecorder":{"Flip","Recorder"}, "SM_WatchTuner":{"Recorder"}, "SM_BasinPumps":{"Pump"},
 }
@@ -175,6 +176,14 @@ for part,skin,side in (("Hauler","Tug",2048),("DawnQuartz","Silica",1024)):
     for suffix in ("Base","Normal","ORM"):
         tex=assets["Field/T_Harbour"+skin+"_"+suffix]
         assert tex.blueprint_get_size_x()==side and tex.blueprint_get_size_y()==side, (skin,suffix)
+reach=assets["Field/SM_Reaches"]
+assert meshes.get_number_verts(reach,0)>50000
+pump=assets["Field/SM_ReachPump"]
+bounds=pump.get_bounding_box()
+assert abs(bounds.min.z)<.2 and abs(bounds.max.z-182)<.3,bounds
+assert abs(bounds.max.y-bounds.min.y-146)<.2 and abs(bounds.max.x-bounds.min.x-290)<.2,bounds
+assert {pump.get_material(i).get_name() for i in range(pump.get_num_sections(0))}=={"M_WatchPump","M_Concrete","M_Enamel"}
+u.log("REACH_ASSETS_OK independent finished pump on 52cm base, full assembly 290x146x182 cm")
 for kind,size,foot,top,cm in (("Escort",2048,-75,2725,9600),("Tank",1024,0,675,1128)):
     obj=assets["Field/SM_Cabin"+kind+"06"]
     required={"Escort","Bridge","Lens"} if kind=="Escort" else {"Tank"}

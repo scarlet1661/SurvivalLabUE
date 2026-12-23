@@ -73,6 +73,7 @@ bool AFogCabin::Route(FKey K)
         Board(true);
         return true;
     }
+    if(Reach.Active())return Reach.Key(*this,K);
     if(DeckShift>=0&&Panel==ECabinPage::Room)return DeckKey(K);
     if(K==EKeys::F6&&DeckShift<0)
     {
@@ -108,7 +109,12 @@ bool AFogCabin::Route(FKey K)
 
 bool AFogCabin::MenuKey(FKey K)
 {
-    if(Shore.Active()){Shore.Key(*PC,K);return true;}
+    if(Shore.Active())
+    {
+        if(K==EKeys::Five)Reach.Visit(*this);
+        else Shore.Key(*PC,K);
+        return true;
+    }
     auto* V=PC->Voyage();
     if(!V)return true;
     if(K==EKeys::Escape||K==EKeys::BackSpace||K==EKeys::G||K==EKeys::RightMouseButton)

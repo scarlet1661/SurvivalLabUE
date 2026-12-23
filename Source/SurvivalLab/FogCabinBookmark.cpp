@@ -41,7 +41,7 @@ bool AFogCabin::CapturePage(FCabinBookmark& Out)const
 {
     const auto* V=PC->Voyage();
     const auto* H=Cast<ARidgeHUD>(PC->GetHUD());
-    if(!V||!H||!V->CanEditWatch()||V->Suspended()||!bAboard||Resting()||DeckShift>=0||bEntering||bPressed||CarryFrom>=0||
+    if(!V||!H||!V->CanEditWatch()||V->Suspended()||!bAboard||Resting()||Reach.Active()||DeckShift>=0||bEntering||bPressed||CarryFrom>=0||
         PC->bFitDrag||PC->bGunDrag||H->Dragging()||V->DeskPack.Goal)return false;
     auto Page=PC->Page;
     Out.Area=V->MapId;
@@ -122,7 +122,7 @@ bool AFogCabin::ApplyPage(const FCabinBookmark& Saved)
     auto* V=PC->Voyage();
     const auto Page=EFogPage(Saved.Page);
     const auto Sub=ECabinPage(Saved.Panel);
-    if(!V||!bAboard||Resting()||DeckShift>=0||V->bWriteBlocked||V->Suspended()||
+    if(!V||!bAboard||Resting()||Reach.Active()||DeckShift>=0||V->bWriteBlocked||V->Suspended()||
         !V->CanEditWatch()||!SafePage(Page)||!SafePanel(Sub)||V->DeskPack.Goal||
         Saved.Area<0||Saved.Area>=Fog::FieldCount||Saved.Grade<0||Saved.Grade>2)return false;
     if(Page!=EFogPage::Field&&Sub!=ECabinPage::Room)return false;

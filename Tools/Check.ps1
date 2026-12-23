@@ -24,7 +24,7 @@ param(
     [switch]$KitBasin,
     [switch]$NightWatch,
     [ValidateSet('Tech','Boat','Records','Timed','Legacy','Revisit','OldPath')][string]$Origin,
-    [ValidateSet('Keep','Hide','Poor','ShoreTech','ShoreLeave','ShoreOffice')][string]$Duty,
+    [ValidateSet('Keep','Hide','Poor','ShoreTech','ShoreLeave','ShoreOffice','LandWalk','LandPair')][string]$Duty,
     [ValidateSet('TigerA','TigerB','TigerRouteB','HallA','HallB','LabA','LabB','CampusA','CampusB','HallPassB','HallFailB','HallPowerB','HallLossB')][string]$Street,
     [switch]$Bulletin,
     [switch]$Rescue,
@@ -129,6 +129,7 @@ if($Dodge -and ($Case -notin 'Terrain','BasinClimb' -or !$Suffix)){throw 'Dodge 
 if(!$Game){& "$PSScriptRoot\CheckType.ps1"}
 . "$PSScriptRoot\Engine59.ps1"
 $logs=Join-Path $root 'Saved\RidgeTests'
+$plotSignals=@()
 if($FileCache -and !$Game){
     # UE 5.9 FileSystemCacheStore on Windows aborts at 119 characters.
     # Keep the existing warm cache for short checkouts.
@@ -443,7 +444,7 @@ try {
         if($ActionClip){$paramsList+='-RidgeActionClip'}
         if($PackingView){$paramsList+='-RidgePackingView'}
         if($Street){$paramsList+=@('-RidgeStreet',"-Street=$Street")}
-        if($Duty){$paramsList+=@('-RidgeDuty',"-Ridge$Duty");if($Duty -like 'Shore*'){$paramsList+='-RidgeShore'}}
+        if($Duty){$paramsList+=@('-RidgeDuty',"-Ridge$Duty");if($Duty -like 'Shore*'){$paramsList+='-RidgeShore'};if($Duty -like 'Land*'){$paramsList+='-RidgeReach'}}
         if($Bulletin){$paramsList+='-RidgeBulletin'}
         if($Origin){$paramsList+=@('-RidgeOrigin',"-StoryRoute=$Origin")}
         if($CycleView){$paramsList+='-RidgeCycleView'}
@@ -558,6 +559,31 @@ try {
         if($CrossStride){$paramsList+='-RidgeCrossStride'}
         if($BootView){$paramsList+='-RidgeBootView'}
         if($Case -ne 'Profile' -and !$CrowdProfile){$paramsList+=@('-UseFixedTimeStep',"-FPS=$FixedRate")}
+        if($Duty -eq 'LandPair'){
+            if($testSlot.Length -gt 43 -or !$NoFrames){throw 'LandPair uses two isolated no-frame profiles with short suffixes.'}
+            $tag=if($Case -eq 'CabinRead'){'PlotRead'}else{'Plot'}
+            if($Case -eq 'Cabin'){
+                if($testSlot -notmatch '^Cabin_[a-zA-Z0-9_]+$'){throw 'Invalid race group'}
+                $paths=foreach($signal in 'race-east','race-west','raceEnd-east','raceEnd-west'){
+                    $path=Join-Path $logs "Test_Fog_${testSlot}_Flats$signal.ready"
+                    if(Test-Path -LiteralPath $path){throw 'Use a fresh race suffix'}
+                    $path
+                }
+                $plotSignals=@($paths)
+            }
+            $jobs=foreach($side in 'West','East'){
+                $options=@($paramsList | Where-Object { $_ -notlike '-RidgeSlot=*' })
+                Start-RidgeProcess ($tag+$side) ($options+@("-RidgeSlot=${testSlot}_$side","-Reach$side")) $false
+            }
+            foreach($job in $jobs){Wait-RidgeProcess $job}
+            $owners=foreach($job in $jobs){
+                $end=Select-String -LiteralPath $job.File -Pattern 'LAND_OK owner=(4|13) pair=1' -ErrorAction Stop
+                if(@($end).Count -ne 1){throw "Missing result for $($job.Name)"}
+                $end.Matches[0].Groups[1].Value
+            }
+            if(($owners|Sort-Object -Unique).Count -ne 2){throw 'The two profiles must finish on different plots.'}
+            return
+        }
         # Cabin samples both skinned gloves. CabinRead clicks rendered slots even when captures are disabled.
         $drawCabin=$Case -in 'Cabin','CabinRead' -and !$Street -and !$Duty -and !$Bulletin -and !$Origin -and !$Bookmark -and !$Mix
         $single=Start-RidgeProcess $Case $paramsList (($drawCabin -or !$NoFrames) -and ($watchCase -or $Case -in 'ClinicUI','Apron','Steps','Display','Kit','Fallen','Repair','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Stores','Staging','StagingRead','GunDesk','Reel','Portrait','Profile','Route','Rival','Climb','Terrain','BasinClimb','Stride','Fog','Basin','Career','Gates','Contest','Signal','Visitor','VisitorPlay','Line','LineRead','LineWalk','LineContest'))
@@ -567,5 +593,13 @@ try {
     foreach($j in $script:running) {
         if(!$j.Process.HasExited){$j.Process.Kill();$null=$j.Process.WaitForExit(12000)}
         $j.Process.Dispose()
+    }
+    foreach($signal in $plotSignals){
+        if(Test-Path -LiteralPath $signal -PathType Leaf){
+            $file=Get-Item -LiteralPath $signal
+            if(!($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -and $file.DirectoryName -eq (Get-Item -LiteralPath $logs).FullName -and $file.Length -eq 7 -and [IO.File]::ReadAllText($signal) -ceq 'waiting'){
+                Remove-Item -LiteralPath $signal -ErrorAction Stop
+            }
+        }
     }
 }
