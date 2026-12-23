@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogOrigin.h"
 #include "FogCabin.h"
 #include "ClinicControl.h"
 #include "FogRun.h"
@@ -52,6 +53,7 @@ void ARidgeController::BeginPlay()
         {
             V->Load();
             bStartDepot=V->bBackToCamp;
+            UFogOrigin::Restore(*this);
             if(bStartDepot&&FirstReel())PlayNews(false);
             V->bBackToCamp=true;
         }
@@ -347,6 +349,11 @@ void ARidgeController::ViewCycle()
 }
 bool ARidgeController::InputKey(const FInputKeyEventArgs& Params)
 {
+    if(PersonalStory&&PersonalStory->Active()&&Params.Event!=IE_Released)
+    {
+        if(Params.Event==IE_Pressed)PersonalStory->Key(*this,Params.Key);
+        return true;
+    }
     if(NewsAt>=0&&Params.Event!=IE_Released)
     {
         if(Params.Event==IE_Pressed)NewsKey(Params.Key);
@@ -400,6 +407,7 @@ void ARidgeController::OnClick()
 void ARidgeController::Hotkey(FKey K){Key(K);KeyUp(K);}
 void ARidgeController::Key(FKey K)
 {
+    if(PersonalStory&&PersonalStory->Active()){PersonalStory->Key(*this,K);return;}
     if(NewsAt>=0){NewsKey(K);return;}
     auto* Ch=Runner();
     if(!Ch||bStartDepot)return;
@@ -486,7 +494,7 @@ void ARidgeController::Key(FKey K)
 }
 void ARidgeController::KeyUp(FKey K)
 {
-    if(NewsAt>=0)return;
+    if(NewsAt>=0||(PersonalStory&&PersonalStory->Active()))return;
     if(K==EKeys::Four&&RemedyDown>=0.){EndRemedy(true);return;}
     if((K==EKeys::J||K==EKeys::LeftMouseButton)&&!Held.Contains(K==EKeys::J?EKeys::LeftMouseButton:EKeys::J))bLiveTrigger=false;
     if(K==EKeys::V)if(auto* Run=Fog())Run->EndHaul();
@@ -743,6 +751,14 @@ void ARidgeController::PlayerTick(float Dt)
 #endif
             return;
         }
+    }
+    if(PersonalStory&&PersonalStory->Active())
+    {
+        PersonalStory->Tick(*this,Dt);
+#if !UE_BUILD_SHIPPING
+        if(bTesting)Bench(Dt);
+#endif
+        return;
     }
     // Let the character settle and evaluate its pose before pausing the base.
     if(bStartDepot)

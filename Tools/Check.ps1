@@ -23,6 +23,7 @@ param(
     [switch]$Appearance,
     [switch]$KitBasin,
     [switch]$NightWatch,
+    [ValidateSet('Tech','Boat','Records','Timed')][string]$Origin,
     [switch]$Bulletin,
     [switch]$Rescue,
     [switch]$RescueDrop,
@@ -102,6 +103,10 @@ if($LaneCheck -and ($Case -ne 'Cabin' -or $Bookmark -or $BerthView -or $Mix -or 
 if($SightLight -and ($Case -ne 'Visor' -or !$Suffix -or !$ProofGroup -or $NoFrames -or $MotionClip)){throw 'SightLight requires a dedicated rendered Visor test'}
 if($PistolFit -and !$FieldFit){throw 'PistolFit requires FieldFit'}
 if($FieldFit -and ($Case -notin 'Service','ServiceRead' -or !$Suffix -or !$ProofGroup -or $NoFrames)){throw 'FieldFit requires isolated Service or ServiceRead with an offscreen viewport'}
+if($Origin){
+    if($Bulletin){throw 'Use either Origin or Bulletin'}
+    $Bulletin=$true
+}
 if($Bulletin -and ($Case -notin 'Cabin','CabinRead' -or !$Suffix -or !$ProofGroup -or $Mix -or $Bookmark -or $BerthView -or $ReadyView -or $LaneCheck)){throw 'Bulletin requires its own Cabin or CabinRead suffix'}
 if($Bookmark -and ($Case -notin 'Cabin','CabinRead' -or !$Suffix -or !$ProofGroup -or $Mix -or $BerthView)){throw 'Bookmark requires an isolated Cabin writer or reader'}
 if($DelayedDrop -and ($Case -ne 'Visitor' -or $Rank -ne 0 -or $FixedRate -ne 30)){throw 'DelayedDrop replays the rank zero Visitor scenario at 30 Hz'}
@@ -434,6 +439,7 @@ try {
         if($ActionClip){$paramsList+='-RidgeActionClip'}
         if($PackingView){$paramsList+='-RidgePackingView'}
         if($Bulletin){$paramsList+='-RidgeBulletin'}
+        if($Origin){$paramsList+=@('-RidgeOrigin',"-StoryRoute=$Origin")}
         if($CycleView){$paramsList+='-RidgeCycleView'}
         if($CycleLowLight){$paramsList+='-RidgeCycleLowLight'}
         if($BladeView){$paramsList+='-RidgeBladeView'}

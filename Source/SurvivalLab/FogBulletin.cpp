@@ -1,5 +1,6 @@
 #include "FogBulletin.h"
 #include "RidgeController.h"
+#include "FogOrigin.h"
 #include "FogCabin.h"
 #include "FogRecord.h"
 #include "Kismet/GameplayStatics.h"
@@ -73,6 +74,7 @@ void ARidgeController::CloseNews(bool Mark)
     NewsAt=-1;bNewsPaused=false;
     if(Mark&&!bReplaying&&FirstReel())
     {
+        UFogOrigin::AfterNews(*this);
         auto* Flag=NewObject<UFogFirstReel>();
         Flag->Watched=true;
         if(!UGameplayStatics::SaveGameToSlot(Flag,ReelSlot(*Voyage()),0))

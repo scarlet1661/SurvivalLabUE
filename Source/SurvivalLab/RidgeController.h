@@ -98,6 +98,7 @@ public:
     bool bStartDepot=false;
     UPROPERTY(Transient) TObjectPtr<AFogCabin> Quarters;
     UPROPERTY(Transient) TObjectPtr<class UAudioComponent> NewsAudio;
+    UPROPERTY(Transient) TObjectPtr<class UFogOrigin> PersonalStory;
     float NewsAt=-1;
     bool bNewsPaused=false,bAway=false,bReplaying=false,bNewsCapture=false;
     bool FirstReel()const;

@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogOrigin.h"
 #include "FogCabin.h"
 #include "ClinicBoard.h"
 #include "FogRun.h"
@@ -338,6 +339,7 @@ void ARidgeHUD::DrawHUD()
     float X,Y;
     CursorPos=PC->bShowMouseCursor&&PC->GetMousePosition(X,Y)?FVector2D(X/Scale,Y/Scale):FVector2D(-300,-300);
     if(PC->NewsAt>=0){DrawNews(PC);return;}
+    if(PC->PersonalStory&&PC->PersonalStory->Active()){PC->PersonalStory->Draw(*this,*PC);return;}
     if(PC->bStartDepot){Panel(0,0,Width,Height,FLinearColor::Black);return;}
     if(GetNetMode()!=NM_Standalone&&PC->InFog()){SquadView(PC,Ch);return;}
     if(PC->Page==EFogPage::Resolve)
