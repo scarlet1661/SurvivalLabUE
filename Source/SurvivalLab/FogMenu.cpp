@@ -44,7 +44,7 @@ void ARidgeHUD::FogMenu(ARidgeController* PC,AFogRun* Run)
         const FLine Move[]={
             {Keys({EKeys::W,EKeys::A,EKeys::S,EKeys::D,EKeys::CapsLock}),TEXT("移动、冲刺    双击前进也可冲刺")},
             {Keys({EKeys::LeftShift,EKeys::Z}),TEXT("蹲伏或滑跪、卧倒")},
-            {Keys({EKeys::SpaceBar}),TEXT("点按跳跃，长按翻越或攀爬")},
+            {Keys({EKeys::SpaceBar}),TEXT("按下即跳，近障长按翻越或攀爬")},
             {Keys({EKeys::Q,EKeys::E}),TEXT("探身    Alt + 左右移动可跨步")},
             {Keys({EKeys::MiddleMouseButton}),TEXT("自由观察    配合瞄准可单手指向")},
             {Keys({EKeys::LeftMouseButton,EKeys::RightMouseButton}),TEXT("射击、瞄准    也可用 J 和 K")},

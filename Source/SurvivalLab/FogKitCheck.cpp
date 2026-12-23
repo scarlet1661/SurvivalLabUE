@@ -1521,8 +1521,14 @@ void ARidgeController::FieldKitBench()
         Move->bForceNextFloorCheck=true;Advance();break;
     case 53:
         if(Elapsed<.45f)return;
-        KitPeak=0;Tap(EKeys::SpaceBar);Advance();break;
+        KitMin=KitPeak=0;Inject(EKeys::SpaceBar,true);
+        Advance();break;
     case 54:
+        if(Elapsed>.11f&&!KitMin)
+        {
+            if(!Test(Ch->bHoldingSpace&&Ch->bConsumedSpace&&Move->IsFalling()&&Ch->GetVelocity().Z>0,TEXT("in-raid ascent precedes key release")))return;
+            Inject(EKeys::SpaceBar,false);KitMin=1;
+        }
         if(Elapsed<1.5f)return;
         if(!Test(Move->IsMovingOnGround()&&bObserved&&KitPeak==0&&P.bFirst,TEXT("plain jump stays in first person throughout")))return;
         {

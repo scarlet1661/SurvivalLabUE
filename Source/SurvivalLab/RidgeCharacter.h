@@ -177,6 +177,7 @@ public:
     bool bHoldingSpace=false;
     bool bConsumedSpace=false;
     bool bGrabInFlight=false;
+    bool bFollowJumpGrip=false;
     bool bBraceSound=false;
     float HeldFor=0;
     float LastRequest=-1.f;

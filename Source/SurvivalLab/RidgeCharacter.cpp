@@ -401,19 +401,42 @@ void ARidgeCharacter::Tick(float Dt)
         Vitals->Exercise(Effort*ExertionScale,Dt);
         if(ARidgePlayerState* R=Record();R&&R->StartTimeSeconds<=0&&GetVelocity().Size2D()>12)R->StartTimeSeconds=Clock();
     }
-    if(IsLocallyControlled()&&bHoldingSpace&&!bConsumedSpace&&!Transit.IsBusy())
+    if(IsLocallyControlled()&&bHoldingSpace&&(!bConsumedSpace||bFollowJumpGrip)&&!Transit.IsBusy())
     {
         HeldFor+=Dt;
-        if(HeldFor>(bGrabInFlight?.044f:.14f)&&Clock()-LastRequest>.054f)
+        // A short press between two low steps can start just outside the
+        // next safe takeoff. Recheck while held, without waiting out the
+        // climb gesture or buffering a flat jump through landing recovery.
+        if(bFollowJumpGrip&&!bConsumedSpace&&HeldFor<=.14f)
+        {
+            FRidgeTransit Step;
+            if(ProbeLedge(Step)==ERidgeApproach::Jump)
+            {
+                StartOrdinaryJump();
+                bFollowJumpGrip=false;bConsumedSpace=true;
+            }
+        }
+        else if(HeldFor>(bGrabInFlight?.044f:.14f)&&Clock()-LastRequest>.054f)
         {
             FRidgeTransit Test;
             LastRequest=Clock();
-            if(bGrabInFlight!=GetCharacterMovement()->IsFalling())bConsumedSpace=true;
+            // W + hold may start before the hand reaches a wall. Only the
+            // grip can follow a flat takeoff, never another jump on landing.
+            if(bFollowJumpGrip&&HeldFor>(bConsumedSpace?1.75f:.24f))
+            {
+                bFollowJumpGrip=false;bConsumedSpace=true;
+            }
+            else if(!bFollowJumpGrip&&bGrabInFlight!=GetCharacterMovement()->IsFalling())bConsumedSpace=true;
             else
             {
                 const auto Action=ProbeLedge(Test);
-                if(Action==ERidgeApproach::Jump)StartOrdinaryJump();
-                else if(Action==ERidgeApproach::Grip)
+                if(Action==ERidgeApproach::Jump&&!bConsumedSpace)
+                {
+                    StartOrdinaryJump();
+                    bFollowJumpGrip=false;
+                }
+                else if(Action==ERidgeApproach::Grip&&(!bFollowJumpGrip||!LaunchFloor.IsSet()||
+                    Test.Lip.Z-LaunchFloor.GetValue()<=Spec.MaxClimb))
                 {
                     if(HasAuthority()){Transit=Test;OnRep_Transit();ForceNetUpdate();}
                     else ServerTraverse();

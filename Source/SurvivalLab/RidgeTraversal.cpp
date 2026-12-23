@@ -296,6 +296,31 @@ void ARidgeCharacter::StartOrdinaryJump()
     bConsumedSpace=true;
     Jump();LastJump=Clock();Cue(TEXT("fold2"),.19f);
 }
+namespace
+{
+    // A sprint can start outside hand reach. Only reserve the hold gesture
+    // when a real vault or high face blocks the next running step. This never
+    // authorizes a traversal; the full probe still runs at contact.
+    bool SprintObstacleAhead(const ARidgeCharacter& Ch)
+    {
+        if(!Ch.bSprint||(Ch.Clinical->Drive.bReady&&!Ch.Clinical->Drive.bClimb))return false;
+        const auto* Motion=Ch.GetCharacterMovement();
+        const FVector Forward=Ch.GetActorForwardVector();
+        if((Motion->GetCurrentAcceleration()|Forward)<=0.f&&(Motion->Velocity|Forward)<=0.f)return false;
+        const FVector Feet=Ch.FootPoint();
+        const FVector Start=Feet+FVector::UpVector*(Motion->MaxStepHeight+1);
+        FHitResult Hit;
+        if(!Ch.GetWorld()->LineTraceSingleByChannel(Hit,Start,Start+Forward*(Ch.Spec.Sprint*.45f),
+            ECC_Pawn,FCollisionQueryParams(SCENE_QUERY_STAT(RidgeApproach),false,&Ch)))return false;
+        const auto* B=Cast<ARidgeBarrier>(Hit.GetActor());
+        if(!B||B->Lane<0||!B->ActorHasTag(TEXT("Obstacle"))||B->Shape.Get()!=Hit.GetComponent()||
+            (Hit.ImpactNormal|Forward)>-.75f)return false;
+        const auto Ext=B->Shape->GetScaledBoxExtent();
+        const float Rise=B->GetActorLocation().Z+Ext.Z-Feet.Z;
+        const float Plant=Ch.GetCapsuleComponent()->GetScaledCapsuleRadius()+12.f;
+        return Rise<=Ch.Spec.MaxClimb&&(Rise>Motion->GetMaxJumpHeight()-FloorGap||FMath::Min(Ext.X,Ext.Y)<Plant);
+    }
+}
 void ARidgeCharacter::Space(bool Down)
 {
     if(Down)
@@ -303,11 +328,20 @@ void ARidgeCharacter::Space(bool Down)
         if(bHoldingSpace||Transit.IsBusy()||bMannequin||(Clinical->Drive.bReady&&!Clinical->Drive.bJump))return;
         bGrabInFlight=GetCharacterMovement()->IsFalling();
         if(!bGrabInFlight&&!GetCharacterMovement()->IsMovingOnGround())return;
-        bHoldingSpace=true;bConsumedSpace=false;HeldFor=0;
+        bHoldingSpace=true;bConsumedSpace=bFollowJumpGrip=false;HeldFor=0;
         if(!bGrabInFlight&&Stance==ERidgeStance::Standing)
         {
             FRidgeTransit Plan;
-            if(ProbeLedge(Plan)==ERidgeApproach::Jump)StartOrdinaryJump();
+            const auto Approach=ProbeLedge(Plan);
+            if(Approach==ERidgeApproach::Jump||(Approach==ERidgeApproach::None&&!SprintObstacleAhead(*this)))
+            {
+                // Commit once at the press edge. A refused jump (recovery, fatigue,
+                // lateral reach) must not fire later when the key is released.
+                if(!Reach)StartOrdinaryJump();
+                bFollowJumpGrip=Approach==ERidgeApproach::None&&!Reach&&
+                    (bConsumedSpace||Clock()-LastLand<.265f);
+                if(!bFollowJumpGrip)bConsumedSpace=true;
+            }
         }
         else if(Stance==ERidgeStance::Prone&&Lean)
         {
@@ -320,6 +354,7 @@ void ARidgeCharacter::Space(bool Down)
     {
         if(!bHoldingSpace)return;
         bHoldingSpace=false;
+        if(bFollowJumpGrip){bFollowJumpGrip=false;return;}
         if(Transit.IsBusy()||bConsumedSpace||bGrabInFlight||!GetCharacterMovement()->IsMovingOnGround()||Reach)return;
         if(Stance!=ERidgeStance::Standing){SetPosture(ERidgeStance::Standing,false);return;}
         StartOrdinaryJump();
@@ -602,7 +637,7 @@ void ARidgeCharacter::OnRep_Transit()
             KneeSurface=Start.IsWalkableFloor()?FPlane(Start.HitResult.ImpactPoint,Start.HitResult.ImpactNormal):
                 FPlane(FootPoint(),FVector::UpVector);
         }
-        bConsumedSpace=true;bBraceSound=false;Reach=0;Lean=0;
+        bConsumedSpace=true;bFollowJumpGrip=false;bBraceSound=false;Reach=0;Lean=0;
         StopJumping();
         GetCharacterMovement()->StopMovementImmediately();
         GetCharacterMovement()->SetMovementMode(MOVE_Custom,1);

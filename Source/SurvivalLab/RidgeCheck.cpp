@@ -221,11 +221,38 @@ void ARidgeController::MovementBench()
             KeyUp(EKeys::D);KeyUp(EKeys::LeftAlt);Advance();
         }break;
     case 6:
-        if(Elapsed>.48){ProbeOrigin=Pos;MaxZ=0;Hotkey(EKeys::SpaceBar);Advance();}break;
+        if(Elapsed>.48)
+        {
+            ProbeOrigin=Pos;MaxZ=0;SamplePatches=0;
+            const double PreviousJump=Ch->LastJump;
+            Key(EKeys::SpaceBar);
+            Require(Ch->bHoldingSpace&&Ch->bConsumedSpace&&Ch->LastJump>PreviousJump,
+                TEXT("flat ground requests a jump on key down before any release"));
+            Advance();
+        }break;
     case 7:
         MaxZ=FMath::Max(MaxZ,float(Pos.Z-ProbeOrigin.Z));
-        if(Elapsed>1.f)
+        if(!bObserved&&Elapsed>=.09f)
         {
+            Require(Ch->bHoldingSpace&&M->IsFalling()&&Ch->GetVelocity().Z>0&&MaxZ>5,
+                TEXT("flat jump rises while the key is still down"));
+            const double Original=Ch->LastJump;
+            KeyUp(EKeys::SpaceBar);
+            Require(!Ch->bHoldingSpace&&Ch->LastJump==Original,TEXT("release never adds an extra jump"));
+            bObserved=true;
+        }
+        if(!SamplePatches&&bObserved&&Elapsed>.28f&&M->IsMovingOnGround())
+        {
+            ClockProbe=Ch->LastJump;
+            Key(EKeys::SpaceBar);SamplePatches=1;
+            Require(Ch->LastJump==ClockProbe,TEXT("landing recovery rejects a fresh press"));
+        }
+        if(Elapsed>1.16f)
+        {
+            Require(SamplePatches==1&&Ch->bHoldingSpace&&ClockProbe==Ch->LastJump,
+                TEXT("holding through the recovery does not queue a jump"));
+            KeyUp(EKeys::SpaceBar);
+            Require(ClockProbe==Ch->LastJump,TEXT("releasing after a refused jump does not launch it late"));
             Require(MaxZ>56&&MaxZ<65&&M->IsMovingOnGround(),FString::Printf(TEXT("tap jump %.1f cm and land"),MaxZ));
             Hotkey(EKeys::Home);Advance();
         }break;
