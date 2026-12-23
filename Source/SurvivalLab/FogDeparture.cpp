@@ -70,18 +70,22 @@ void ARidgeHUD::Departure(ARidgeController* PC)
 
     const float T=Y+104;
     // Destination, risk, and the return rule are a single decision.
-    Scenic(Map,X,T,W,233,Map?.61f:.57f);
+    const bool City=Fog::DistrictRaid(Map);
+    if(City)StreetCard(Map,X,T,W,233);
+    else Scenic(Map,X,T,W,233,Map?.61f:.57f);
     const float Hour=V->CoastHour();
     if(Hour<5.25f||Hour>=18.75f)Panel(X,T,W,233,FLinearColor(.015f,.037f,.079f,.56f));
     Wash(X,T,W,65,Opacity(Carbon,.79f),Ghost,true);
     Wash(X,T+80,W,154,Ghost,FogBlack,true);
     Plate(X+15,T+15,58,30,Brass,8);
-    Type(Map?TEXT("02"):TEXT("01"),X+15,T+30,55,22,Dark,Dial,.5f);
-    Type(Map?TEXT("TIDAL BASIN"):TEXT("NORTH RIDGE"),X+85,T+30,142,18,Ivory,Dial);
+    Type(FString::Printf(TEXT("%02d"),Map+1),X+15,T+30,55,22,Dark,Dial,.5f);
+    Type(Fog::FieldCode(Map),X+85,T+30,142,18,Ivory,Dial);
     if(!Saved)Box(X+W-116,T+12,103,37,TEXT("D  换区"),EKeys::D);
-    Type(Map?TEXT("沉泵湾"):TEXT("北岭转运站"),X+16,T+192,W-30,36,Ivory,Heavy);
+    Type(Fog::FieldName(Map),X+16,T+192,W-30,36,Ivory,Heavy);
     if(!Saved)
     {
+        const int Street=City?(Map+1<Fog::FieldCount?Map+1:0):Fog::Tiger;
+        Box(X+13,T+56,155,37,FString(TEXT("PgDn  "))+Fog::FieldName(Street),EKeys::PageDown,City);
         const auto Next=V->Shift==EFogShift::Live?TEXT("T  转夜班"):V->Shift==EFogShift::Night?TEXT("T  转日班"):TEXT("T  同步");
         Box(X+W-116,T+56,103,37,Next,EKeys::T,V->Shift!=EFogShift::Live);
     }
@@ -113,6 +117,15 @@ void ARidgeHUD::Departure(ARidgeController* PC)
     for(int I=0;I<2;++I)
     {
         const float Y0=Tasks+I*71;
+        if(City)
+        {
+            Plate(X,Y0,W,68,Opacity(Shade,.9f),6);
+            Glyph(Icon::Gate,X+15,Y0+22,24,I?Warm:Moss);
+            Type(Fog::FStreet::Exit(Map,I!=0),X+55,Y0+19,W-139,17,Ivory,Heavy);
+            Type(I?TEXT("4 秒"):TEXT("7 秒"),X+W-84,Y0+19,65,17,I?Warm:Moss,Heavy,1);
+            Type(Fog::FStreet::Advice(Map,I!=0),X+55,Y0+46,W-67,15,Paper);
+            continue;
+        }
         const bool Hover=!Saved&&Over(X,Y0,W,68);
         Plate(X,Y0,W,68,Hover?TabFill:Opacity(Shade,.87f),6);
         Glyph(I?Icon::Route:Icon::File,X+15,Y0+20,26,I&&V->bTrackLine?Warm:Ash);

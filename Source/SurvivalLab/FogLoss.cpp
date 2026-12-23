@@ -118,6 +118,6 @@ void ARidgeHUD::LossTransition(AFogRun* Run)
     const float Span=114.f*FMath::SmoothStep(1.42f,1.96f,T);
     Ink(X-Span,Y-42,X+Span,Y-42,Opacity(Brass,PaperIn*.75f),1.f);
     Type(TEXT("你已阵亡"),X-200,Y,400,42,Opacity(Ivory,PaperIn),Heavy,.5f);
-    const auto Where=(S.MapId?FString(TEXT("沉泵湾")):FString(TEXT("北岭转运站")))+TEXT("     /     ")+Fog::Time(S.Elapsed);
+    const auto Where=FString(Fog::FieldName(S.MapId))+TEXT("     /     ")+Fog::Time(S.Elapsed);
     Type(Where,X-220,Y+46,440,17,Opacity(Ash,PaperIn),Body,.5f);
 }

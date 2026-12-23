@@ -42,7 +42,7 @@ bool ARidgeHUD::DrawFog(ARidgeController* PC,ARidgeCharacter* Ch)
     if(!Run)return false;
     if(!Run->bReady)
     {
-        Label(Run->bMapFault?TEXT("缺少场景资源    /    F6 返回"):Run->R().MapId==1?TEXT("沉泵湾    /    连接中"):TEXT("北岭转运站    /    连接中"),Width*.5f,Height*.5f,22,Ivory,true);
+        Label(Run->bMapFault?TEXT("缺少场景资源    /    F6 返回"):FString(Fog::FieldName(Run->R().MapId))+TEXT("    /    连接中"),Width*.5f,Height*.5f,22,Ivory,true);
         return true;
     }
     if(IndexItem>=0)DrawIndex(PC);
@@ -207,7 +207,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
             if(Shoulder)Y=116;
             if(FMath::Abs(X-CX)<320&&Y<190&&(S.Elapsed-S.Watch.CalledAt<FogWatch::CallSeconds||
                 S.Elapsed-S.Watch.PreviewAt<FogWatch::PreviewSeconds))Y=196;
-            const FString Name=Run->MailAt(Focus)?FString(TEXT("中转箱")):S.Cache(Focus)&&S.Cache(Focus)->bSupply?FString(TEXT("到站补给")):Fog::Site(Focus);
+            const FString Name=Run->MailAt(Focus)?FString(TEXT("中转箱")):S.Cache(Focus)&&S.Cache(Focus)->bSupply?FString(TEXT("到站补给")):Run->PlaceName(Focus);
             Plate(X-99,Y,198,32,Veil,7);
             Glyph(Inside?Icon::Pin:A>0?Icon::Next:Icon::Prev,X-90,Y+7,18,Moss);
             Type(Name,X-64,Y+16,105,15,Ivory,Heavy);
@@ -275,7 +275,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         }
         const bool HasTask=S.Contract>=0;
         Glyph(Icon::File,Right,24,22,Paper);
-        Type(HasTask?Fog::ContractInfo(S.Contract,S.Chapter).Name:TEXT("自由行动"),Right+31,36,260,20,Ivory,Heavy);
+        Type(S.City()?Fog::FieldName(S.MapId):HasTask?Fog::ContractInfo(S.Contract,S.Chapter).Name:TEXT("自由行动"),Right+31,36,260,20,Ivory,Heavy);
         const auto& Call=S.Watch;
         const auto& Desk=FogWatch::Desk(S.MapId);
         const bool Optional=FogWatch::CanMark(S,PC->Voyage()->Ledger);
@@ -422,7 +422,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         const float Need=Run->GateTime(Me.Exit);
         Plate(CX-222,B+9,444,67,Carbon,7);
         Glyph(Icon::Gate,CX-199,B+27,25,Moss);
-        Type(Fog::Site(Me.Exit)+FString(TEXT("   撤离中")),CX-159,B+39,243,21,Ivory,Heavy);
+        Type(Run->PlaceName(Me.Exit)+FString(TEXT("   撤离中")),CX-159,B+39,243,21,Ivory,Heavy);
         Type(FString::Printf(TEXT("%.1f s"),FMath::Max(.0f,Need-Me.Waiting)),CX+95,B+39,103,26,Moss,Dial,1);
         Meter(CX-222,B+73,436,4,Me.Waiting/Need,Moss);
     }

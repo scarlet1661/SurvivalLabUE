@@ -124,7 +124,7 @@ bool AFogCabin::ApplyPage(const FCabinBookmark& Saved)
     const auto Sub=ECabinPage(Saved.Panel);
     if(!V||!bAboard||Resting()||DeckShift>=0||V->bWriteBlocked||V->Suspended()||
         !V->CanEditWatch()||!SafePage(Page)||!SafePanel(Sub)||V->DeskPack.Goal||
-        Saved.Area<0||Saved.Area>1||Saved.Grade<0||Saved.Grade>2)return false;
+        Saved.Area<0||Saved.Area>=Fog::FieldCount||Saved.Grade<0||Saved.Grade>2)return false;
     if(Page!=EFogPage::Field&&Sub!=ECabinPage::Room)return false;
     if(Sub==ECabinPage::Drawer&&!CabinStock::IsStore(Saved.Site))return false;
     if(Saved.bPlan)

@@ -36,6 +36,7 @@ namespace Fog
     }
     const TCHAR* DistrictAt(const FVector& Here,int32 Map)
     {
+        if(DistrictRaid(Map))return FStreet::Sector(Map,Here);
         // Keep the five original AreaMask bits and their contract history.
         if(Map==0&&Here.X>5450)
         {

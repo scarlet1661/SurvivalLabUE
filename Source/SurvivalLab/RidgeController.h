@@ -154,6 +154,8 @@ public:
     FFogDutyPage DutyPage;
     bool DutyKey(FKey K);
     void DutyTest();
+    void StreetTest();
+    TArray<FVector> StreetSteps;
     bool NightKey(FKey K);
     void TickPlayback();
     void DeskSound(const FName Id);
@@ -593,6 +595,9 @@ public:
     void LineDisplay(ARidgeController* PC,AFogRun* Run);
     void DirectionCue(ARidgeController* PC,AFogRun* Run);
     void DistrictMap(ARidgeController* PC,AFogRun* Run);
+    void StreetMap(ARidgeController* PC,AFogRun* Run);
+    void StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,float W,float H,bool Full);
+    void StreetCard(int Map,float X,float Y,float W,float H);
     void LossTransition(AFogRun* Run);
     void ReturnBook(ARidgeController* PC,AFogRun* Run);
     void Wash(float X,float Y,float W,float H,FLinearColor A,FLinearColor B,bool Vertical=false);

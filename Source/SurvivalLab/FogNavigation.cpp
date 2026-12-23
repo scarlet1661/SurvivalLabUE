@@ -18,6 +18,7 @@ void ARidgeHUD::DistrictMap(ARidgeController* PC,AFogRun* Run)
     const float X=(Width-1300)*.5f,Y=(Height-722)*.5f;
     const auto& S=Run->R();
     const auto& W=Run->Player();
+    if(S.City()){StreetMap(PC,Run);return;}
     const float A=X+854;
     PaperWindow(X,Y,1300,722,TEXT("行动地图"),FString());
     Type(S.MapId==0?TEXT("01   /   北岭转运站"):TEXT("02   /   沉泵湾"),X+258,Y+27,168,17,Paper);

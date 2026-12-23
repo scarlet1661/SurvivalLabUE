@@ -589,10 +589,22 @@ bool ARidgeController::FogKey(FKey K)
             return true;
         }
         if(Prev||Next||Up||Down||K==EKeys::G||K==EKeys::D)DepartureReason.Reset();
+        if(K==EKeys::PageDown&&Page==EFogPage::Depot)
+        {
+            V->MapId=Fog::DistrictRaid(V->MapId)?(V->MapId+1<Fog::FieldCount?V->MapId+1:0):Fog::Tiger;
+            V->bTrackLine=false;
+            V->Report.Reset();DepartureReason.Reset();
+            return true;
+        }
+        if(Fog::DistrictRaid(V->MapId)&&(K==EKeys::M||K==EKeys::Q))
+        {
+            V->Report=TEXT("街区自由出击，原委托保留。按 D 返回试验区。");
+            return true;
+        }
         if(K==EKeys::M){ViewPage(EFogPage::LinePlan);return true;}
         if(K==EKeys::D)
         {
-            V->MapId=1-V->MapId;
+            V->MapId=V->MapId==0?1:0;
             if(Fog::LineJob(V->Ledger.LineRuns%3).Field>=0)V->bTrackLine=false;
             V->Report.Reset();return true;
         }
@@ -788,6 +800,14 @@ bool ARidgeController::FogKey(FKey K)
         if(Page==EFogPage::District||Page==EFogPage::FieldOrders)
         {
             auto& S=Run->R();
+            if(S.City())
+            {
+                if(Prev||Next||Up||Down||K==EKeys::One||K==EKeys::Two)
+                    Run->Track(0,(Prev||Up||K==EKeys::One)?Fog::West:Fog::East,true);
+                if(K==EKeys::Three)Run->Track(0,-1,true);
+                if(Ok){ViewPage(EFogPage::Field);if(bWasActive)SetCapture(true);}
+                return true;
+            }
             if(K==EKeys::V)
             {
                 const int NextBox=FogWorks::NextLead(V->Ledger,S,Run->Player(),Ch->FootPoint());

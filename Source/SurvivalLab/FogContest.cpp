@@ -58,23 +58,27 @@ void AFogRun::Plan(int32 Id)
     const bool Ready=Who.Collected>=(6+Id%3*2)||Full||Who.Value()>=6100||TimeLeft()<55||ShouldBank;
     const bool Loaded=HasLoad(Who);
     const bool Return=Loaded&&(Ready||Who.Link<26+S.Level*7||Who.Decision>11);
-    int32 Goal=SupplyBid(Who,Reserve);
-    if(Goal<0)Goal=CourierBid(Who,Reserve);
+    int32 Goal=INDEX_NONE;
+    if(!S.City())
+    {
+        Goal=SupplyBid(Who,Reserve);
+        if(Goal<0)Goal=CourierBid(Who,Reserve);
+    }
     if(Goal<0&&!Return)Goal=RestockBid(Who,Reserve);
-    if(Goal<0)Goal=RivalContract(Who,Reserve);
+    if(Goal<0&&!S.City())Goal=RivalContract(Who,Reserve);
     if(Goal<0)
     {
         if(Return)Goal=NearestGate(Who);
-        else if(Expert&&Who.Decision==0)Goal=Here.X<0?3:4;
-        else if(Expert&&!Who.Visited.Contains(Fog::Relay)&&S.RelayBy<0&&Who.Collected>2)Goal=Fog::Relay;
-        else if(Who.Decision==0&&Id<5)
+        else if(!S.City()&&Expert&&Who.Decision==0)Goal=Here.X<0?3:4;
+        else if(!S.City()&&Expert&&!Who.Visited.Contains(Fog::Relay)&&S.RelayBy<0&&Who.Collected>2)Goal=Fog::Relay;
+        else if(!S.City()&&Who.Decision==0&&Id<5)
         {
             // Diversify opening goals. After the first stop, choices depend on what the runner has seen and carried.
             const int32 First[]={0,7,17,23,25};
             Goal=First[Id];
         }
-        else if(Id%4==0&&S.RelayBy<0&&!Who.Visited.Contains(Fog::Relay)&&Who.Collected)Goal=Fog::Relay;
-        else if(Id%4==3&&Who.Collected>1&&Who.Order<2&&S.TrainAt<0)Goal=Who.Order==0?Fog::Dispatch:Fog::Receipt;
+        else if(!S.City()&&Id%4==0&&S.RelayBy<0&&!Who.Visited.Contains(Fog::Relay)&&Who.Collected)Goal=Fog::Relay;
+        else if(!S.City()&&Id%4==3&&Who.Collected>1&&Who.Order<2&&S.TrainAt<0)Goal=Who.Order==0?Fog::Dispatch:Fog::Receipt;
         else
         {
             double Best=DBL_MAX;

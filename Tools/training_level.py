@@ -8,7 +8,14 @@ scene=os.environ.get('RIDGE_SCENE','layout.json')
 if scene not in {'layout.json','transfer.json','basin.json'}:raise ValueError(scene)
 basin=scene=='basin.json'
 north=scene!='layout.json'
-data=json.loads((src/scene).read_text(encoding='utf8'))
+district=os.environ.get('RIDGE_DISTRICT','')
+if district:
+    assert district in ('TigerMouth',)
+    data=json.loads((root/'Saved/District'/district/'layout.json').read_text('utf8'))
+    assert data['district']==district and not basin
+    north=True
+else:
+    data=json.loads((src/scene).read_text(encoding='utf8'))
 base='/Game/Ridge'
 lib=u.EditorAssetLibrary
 tools=u.AssetToolsHelpers.get_asset_tools()
@@ -42,7 +49,7 @@ def bp(name,parent,values):
 if north:
     barrier=lib.load_blueprint_class(base+'/Blueprints/BP_MeasuredBarrier')
     assert barrier
-    path=base+'/Maps/'+('TidalBasin' if basin else 'NorthRidge')
+    path=base+'/Maps/'+(district or ('TidalBasin' if basin else 'NorthRidge'))
 else:
     waves={u.Name(Path(n.split('.')[0]).name[2:]):lib.load_asset(n) for n in lib.list_assets(base+'/Audio',True,False) if '/S_' in n}
     assert len(waves)>=30
@@ -75,11 +82,17 @@ else:
         c.set_static_mesh(load('Field/'+n))
         c.set_collision_enabled(u.CollisionEnabled.NO_COLLISION)
         if n in extras:
-            scale=2.8 if n=='SM_Forest' else 3.4
+            scale=(4.9 if district else 2.8) if n=='SM_Forest' else (5.1 if district else 3.4)
             actor.set_actor_scale3d(u.Vector(scale,scale,scale))
         if n=='SM_AlpineSky':
             c.set_cast_shadow(False)
             put(c,receives_decals=False)
+    for i,part in enumerate(data.get('places',[])):
+        actor=spawn(u.StaticMeshActor,part['at'],part['mesh'].split('/')[-1]+' '+str(i),(0,part['yaw'],0),'Street')
+        c=actor.static_mesh_component
+        c.set_static_mesh(load(part['mesh']))
+        c.set_collision_profile_name('NoCollision')
+        c.set_collision_enabled(u.CollisionEnabled.NO_COLLISION)
     if basin:
         assert len(data['waters'])==2
         for label,pos in zip(('BasinWaterWest','BasinWaterEast'),data['waters']):
@@ -96,7 +109,7 @@ else:
             put(sheet,tags=[label])
     if north:
         point=native('FogPoint')
-        for n in data['nodes']+[dict(id=50,p=[12800,4330,0],kind='train',label='South Line',yaw=0)]:
+        for n in data['nodes']+([] if district else [dict(id=50,p=[12800,4330,0],kind='train',label='South Line',yaw=0)]):
             a=spawn(point,n['p'],'%02d '%n['id']+n['label'],(0,n['yaw'],0),'Fogline/'+n['kind'])
             put(a,node_id=n['id'],caption=n['label'])
             if n['kind']=='cache':
@@ -142,4 +155,15 @@ else:
     log('MAP_ACTORS',len(actors.get_all_level_actors()))
     ok=u.EditorLoadingAndSavingUtils.save_map(world,path)
     if not ok: raise RuntimeError('Cannot save '+path)
+    if district:
+        again=u.EditorLoadingAndSavingUtils.load_map(path)
+        placed=actors.get_all_level_actors()
+        reread={a.get_editor_property('node_id'):a for a in placed if a.get_class().get_name()=='FogPoint'}
+        assert again.get_name()==district and len(reread)==len(data['nodes'])
+        assert sum(a.get_class()==barrier for a in placed)==len(data['colliders'])
+        for n in data['nodes']:
+            obj=reread[n['id']]
+            assert (obj.get_actor_location()-u.Vector(*n['p'])).length()<.5
+            assert str(obj.get_editor_property('caption'))==n['label']
+        log('DISTRICT_OK',district,len(reread),len(data['colliders']))
     log('LEVEL_OK',path)

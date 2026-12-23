@@ -84,11 +84,13 @@ int32 AFogRun::NearestGate(const FFogRunner& Who)const
 }
 float AFogRun::GateTime(int32 Gate)const
 {
+    if(R().City())return Gate==Fog::East?4.f:7.f;
     return Gate==Fog::Air?3.f:Gate==Fog::North||Gate==Fog::Train?4.f:7.f;
 }
 bool AFogRun::Open(int32 Gate,const FFogRunner& Who)const
 {
     const auto& S=R();
+    if(S.City())return (Gate==Fog::West||Gate==Fog::East)&&Node(Gate);
     switch(Gate)
     {
         case Fog::West:return CanLeaveHome(Who);
@@ -102,6 +104,7 @@ bool AFogRun::Open(int32 Gate,const FFogRunner& Who)const
 FString AFogRun::GateNote(int32 Gate,const FFogRunner& Who)const
 {
     const auto& S=R();
+    if(S.City())return Open(Gate,Who)?(Gate==Fog::East?TEXT("携物停留 4 秒"):TEXT("携物停留 7 秒")):TEXT("不在此区");
     if(Open(Gate,Who))
     {
         if(Gate==Fog::Train)return TEXT("停靠中  ")+Fog::Time(S.TrainAt+60-S.Elapsed);
@@ -201,7 +204,7 @@ FString AFogRun::Prompt()const
         const bool ParcelHere=MailAt(Id);
         const auto Place=Case->FallenId>=0?FString(TEXT("行动员遗留装备")):ParcelHere?FString(TEXT("中转箱")):
             Case->RoomSlot>=0?FString(FogRoom::Source(Case->RoomSlot)):
-            Case->bSupply?FString(TEXT("到站补给")):Id>=Fog::FirstDrop?FString(TEXT("地面物资")):Fog::Site(Id);
+            Case->bSupply?FString(TEXT("到站补给")):Id>=Fog::FirstDrop?FString(TEXT("地面物资")):PlaceName(Id);
         // Near already enforces reach and line of sight. Never infer a
         // sealed case's contents or identify the person who searched it.
         if(Case->bSearched&&Case->FallenId<0&&Case->RoomSlot<0&&(Id<Fog::FirstDrop||Case->bSupply))
@@ -229,7 +232,7 @@ FString AFogRun::Prompt()const
         return R().Decode<12?TEXT("解码中     留在 14 m 内"):TEXT("F    取回回声匣");
     }
     if(Open(Id,Ch)&&!HasLoad(Ch))return TEXT("先取一件物资或完成委托");
-    return Fog::Site(Id)+TEXT("   /   ")+GateNote(Id,Ch);
+    return PlaceName(Id)+TEXT("   /   ")+GateNote(Id,Ch);
 }
 void AFogRun::Abort(FFogRunner& Who)
 {

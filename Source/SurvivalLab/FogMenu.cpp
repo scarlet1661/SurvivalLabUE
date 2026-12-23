@@ -12,7 +12,7 @@ void ARidgeHUD::FogMenu(ARidgeController* PC,AFogRun* Run)
     if(PC->Page==EFogPage::Resolve){ReturnBook(PC,Run);return;}
     const auto& S=Run->R();
     const auto& W=Run->Player();
-    const FString Location=(S.MapId?TEXT("沉泵湾     /     "):TEXT("北岭转运站     /     "))+Fog::Time(Run->TimeLeft());
+    const FString Location=FString(Fog::FieldName(S.MapId))+TEXT("     /     ")+Fog::Time(Run->TimeLeft());
     if(PC->Page==EFogPage::Confirm)
     {
         const float X=(Width-704)*.5f,Y=(Height-369)*.5f;

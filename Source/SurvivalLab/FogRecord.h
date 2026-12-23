@@ -5,6 +5,7 @@
 #include "RidgeTypes.h"
 #include "FogStorage.h"
 #include "FogDuty.h"
+#include "FogDistrict.h"
 #include "ClinicSim.h"
 #include "FogRecord.generated.h"
 
@@ -32,6 +33,8 @@ namespace Fog
     }
     constexpr int32 RaidLimit(int32 MapId)
     {
+        // West landing, clock, counter, customs frontage, quay, freight, rail and the south court.
+        if(MapId==Tiger)return BudgetSeconds(365,8);
         return MapId==1?BudgetSeconds(258,5):BudgetSeconds(222+175,5+2);
     }
     struct FGoods { const TCHAR* Title; const TCHAR* Short; int32 Value,Cells; float Kg; };
@@ -563,6 +566,7 @@ struct FFogRound
     int32 Contract=-1,Chapter=0,Outfit=-1,TaskReward=0,TravelReward=0;
     int32 MarketIncome=0;
     int32 Freight=0,SupplyWave=0,SupplySite=0,NextSite=0,CalledIn=0;
+    bool City()const{return Fog::DistrictRaid(MapId);}
     bool bIntroduction=true;
     int32 RelayBy=-1,EchoBy=-1,Decoder=-1,Hits=0,Sent=0,Blocks=0,AIHits=0,AILoot=0,Actions=0,Escaped=0;
     int32 NextSerial=Fog::FirstDrop,NextFocus=-1,Visitor=-1;

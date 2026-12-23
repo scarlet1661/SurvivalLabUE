@@ -30,21 +30,21 @@ def road(x0,x1,y0,y1):
             box((a+w/2,b+d/2,-14),(w,d,28),dye('676866',rng.uniform(.94,1.04)),'Asphalt')
 
 
-def lintel(y,key,tint):
+def lintel(y,key,tint,x0=5390,reverse='02   /   EAST'):
     for s in [-1,1]:
         # Footings cover the exposed end cap of the old barrier.
-        point=(5390,y+s*237,178)
+        point=(x0,y+s*237,178)
         box(point,(79,32,356),ink)
         collision(point,(79,32,356),'Passage pier')
-        for z in [55,91,125]:box((5390,point[1],z),(81,34,12),yellow)
-    head=(5390,y,319)
+        for z in [55,91,125]:box((x0,point[1],z),(81,34,12),yellow)
+    head=(x0,y,319)
     box(head,(54,462,74),tint)
     collision(head,(54,462,74),'Passage beam')
     for s in [-1,1]:
-        sign('02   /   EAST' if s>0 else key,(5390+28*s,y,319),328,34,ivory,-Y*s,Z)
-        box((5390+23*s,y,357),(29,465,8),ink)
-        box((5390+33*s,y,352),(10,192,4),'ffefd0','Glow')
-    for x in range(5210,5550,50):
+        sign(reverse if s>0 else key,(x0+28*s,y,319),328,34,ivory,-Y*s,Z)
+        box((x0+23*s,y,357),(29,465,8),ink)
+        box((x0+33*s,y,352),(10,192,4),'ffefd0','Glow')
+    for x in range(x0-180,x0+160,50):
         box((x,y,.55),(31,350,.45),ivory,'RoadPaint')
 
 

@@ -32,11 +32,11 @@ void ARidgeHUD::ReturnBook(ARidgeController* PC,AFogRun* Run)
         W.Outcome==EFogOutcome::Abandoned?TEXT("放弃行动"):TEXT("阵亡报告");
     PaperWindow(X,Y,1254,698,Title,S.bPractice?TEXT("演练报告    /    储物柜不变"):
         !S.bSaved?TEXT("结算    /    等待保存"):TEXT("行动报告    /    已保存"));
-    Type(S.MapId?TEXT("沉泵湾"):TEXT("北岭转运站"),B+230,Y+39,229,19,Paper,Heavy,1);
+    Type(Fog::FieldName(S.MapId),B+230,Y+39,229,19,Paper,Heavy,1);
     Glyph(Icon::Clock,B+484,Y+27,23,Ash);
     Type(Fog::Time(S.Elapsed),B+519,Y+39,74,24,Ivory,Dial,1);
     Glyph(Won?Icon::Gate:Icon::Flag,A,Y+101,26,Accent);
-    FString Reason=Won?Fog::Site(S.ExitUsed):FString(TEXT("未完成撤离"));
+    FString Reason=Won?Run->PlaceName(S.ExitUsed):FString(TEXT("未完成撤离"));
     if(W.Outcome==EFogOutcome::Lost)
     {
         const auto& Cause=W.Condition.Sim.S.Cause;

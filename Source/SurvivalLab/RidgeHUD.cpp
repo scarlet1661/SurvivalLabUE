@@ -229,7 +229,7 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
             }
             if(B.Key==EKeys::F8)
             {
-                if(auto* Run=PC->Fog();Run&&PC->Page==EFogPage::District)
+                if(auto* Run=PC->Fog();Run&&(PC->Page==EFogPage::District||(PC->Page==EFogPage::FieldOrders&&Run->R().City())))
                     Run->Track(0,B.Index,true);
                 return true;
             }

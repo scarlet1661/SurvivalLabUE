@@ -44,12 +44,15 @@ void AFogRun::TickRound(float Dt)
     S.Trip+=FVector::Dist2D(Here,S.Previous)*.01f;
     S.Previous=Here;
     if(S.Trail.IsEmpty()||FVector::DistSquared2D(Here,S.Trail.Last())>70*70)S.Trail.Add(Here);
-    Admit();
-    ChooseCourier();
-    TickLine(Dt);
+    if(!S.City())
+    {
+        Admit();
+        ChooseCourier();
+        TickLine(Dt);
+        TickSupply();
+        TickWatch();
+    }
     if(S.Elapsed>=NextHint)RefreshRoute();
-    TickSupply();
-    TickWatch();
     if(S.Decoder>=0&&S.Decode<12)
     {
         for(auto& Who:S.Runners)

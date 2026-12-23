@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "FogDistrict.h"
 
 namespace Fog
 {
@@ -7,10 +8,12 @@ namespace Fog
     {
         if(Level.EndsWith(TEXT("NorthRidge")))return 0;
         if(Level.EndsWith(TEXT("TidalBasin")))return 1;
+        if(Level.EndsWith(TEXT("TigerMouth")))return Tiger;
         return INDEX_NONE;
     }
     inline const TCHAR* FieldLevel(int32 Id)
     {
+        if(Id==Tiger)return TEXT("/Game/Ridge/Maps/TigerMouth");
         return Id==1 ? TEXT("/Game/Ridge/Maps/TidalBasin") : TEXT("/Game/Ridge/Maps/NorthRidge");
     }
 

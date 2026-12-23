@@ -32,8 +32,8 @@ void ARidgeHUD::CabinUI(AFogCabin* Space)
         Plate(42,B,324,81,Opacity(Carbon,.84f),8);
         Panel(42,B,3,81,Brass);
         Type(Weather==2?TEXT("栖潮湾    /    风暴预警"):Weather==1?TEXT("栖潮湾    /    涌浪"):TEXT("栖潮湾    /    轻浪"),60,B+22,276,19,Ivory,Heavy);
-        const FString Signal=Route==1?TEXT("沉泵湾"):TEXT("北岭转运站");
-        Type(Signal+(Known?TEXT("    电台已抄收"):TEXT("    等待回电")),60,B+55,290,15,Paper);
+        const FString Signal=Fog::FieldName(Route);
+        Type(Signal+(Fog::DistrictRaid(Route)?TEXT("    外围行动"):Known?TEXT("    电台已抄收"):TEXT("    等待回电")),60,B+55,290,15,Paper);
         Box(Width-186,B+39,142,41,TEXT("Esc  离开"),EKeys::Escape);
         return;
     }

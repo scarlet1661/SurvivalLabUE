@@ -17,7 +17,7 @@ void AFogRun::PrepareNight(TFunctionRef<UStaticMeshComponent*(const TCHAR*)> Mak
         Part->SetSourceRadius(9.f);
         Part->SetOuterConeAngle(53.f);
         Part->SetInnerConeAngle(21.f);
-        Part->SetAttenuationRadius(745.f);
+        Part->SetAttenuationRadius(R().City()?1070.f:745.f);
         Part->SetIntensityUnits(ELightUnits::Candelas);
         Part->SetLightColor(Colour);
         Part->SetIntensity(0);
@@ -25,6 +25,23 @@ void AFogRun::PrepareNight(TFunctionRef<UStaticMeshComponent*(const TCHAR*)> Mak
         Part->RegisterComponent();
         YardLamps.Add(Part);
     };
+    if(R().City())
+    {
+        for(int Gate=Fog::West;Gate<=Fog::East;++Gate)
+            Lamp(Spot(Gate)+FVector(0,0,274),-FVector::UpVector,
+                Gate==Fog::West?FLinearColor(.49f,1.f,.84f):FLinearColor(1.f,.68f,.36f));
+        if(R().MapId==Fog::Tiger)
+        {
+            // Correspond to the undersides of the road fixtures in District/tiger.py.
+            auto Street=[&](double X,double Y,int Side)
+            {
+                Lamp({X,Y+108.*Side,534.},{0,.35*Side,-1.},{1.f,.78f,.53f});
+            };
+            for(int X:{-3370,192,4670,8450}){Street(X,-2770,1);Street(X,2850,-1);}
+            for(int X:{-4000,-1440,5100,7770}){Street(X,-525,1);Street(X+170,490,-1);}
+        }
+        return;
+    }
     // The downward hood on each exit is 383 cm above the gate centre.
     for(int32 Gate=Fog::West;Gate<=Fog::Air;++Gate)
     {
@@ -73,7 +90,7 @@ void AFogRun::LightWatch(float Day)
     for(int32 Idx=0;Idx<YardLamps.Num();++Idx)
     {
         auto* Lamp=YardLamps[Idx].Get();
-        const float Strength=Idx<=Fog::Air-Fog::West?96.f:36.f;
+        const float Strength=R().City()?(Idx<2?114.f:145.f):(Idx<=Fog::Air-Fog::West?96.f:36.f);
         Lamp->SetIntensity(Night*Strength);
         if(Lamp->IsVisible()!=(Night>.001f))Lamp->SetVisibility(Night>.001f);
     }

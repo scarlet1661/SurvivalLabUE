@@ -17,7 +17,7 @@ Unreal Engine 5.9.0，Win64。开发以此工程为准。网页工作台与《�
 独立版先完整解压，再运行最外层的 SurvivalLab.exe。编辑器打开工程后按「播放」。单人游戏可在舱内按 **F** 操作门、床铺和柜子，**L** 切换鼠标锁定，**Esc** 直达行动台。在游戏视口内，按 **Esc** 逐层返回。要退出游戏，在行动台按 **P** 打开设置、按 **Home**，再按 **Enter** 确认。编辑器里可按 **Shift + F1** 释放鼠标，再点工具栏的停止按钮。
 
 1. 在舱内按 **E** 进入配装，**X** 用现有库存取装，再按 **E** 回行动台。想整理物品、交易或选预设，见[行动台速查](#行动台速查)。新档穿基础服和鞋，也可直接空手出击。
-2. 默认北岭转运站。**D** 切换行动区，左右选难度，**G** 切换无损演练。按 **Enter**，正式行动若提示报到，在枪匠处按 **4**，回行动台后再按 **Enter**。同一次出击只登记一次。
+2. 默认北岭转运站。**D** 切换北岭和沉泵湾，**PgDn** 切换街区。虎口外围的西堤渡口有挡墙，需停留 7 秒，南线接驳要穿过货运站，停留 4 秒。按 **M** 查看位置，用 **1 / 2** 标记出口，**3** 找物资。准备出发时，左右选难度，**G** 切换无损演练。按 **Enter**，正式行动若提示报到，在枪匠处按 **4**，回行动台后再按 **Enter**。同一次出击只登记一次。
 3. 在现场点空地或按 **L** 控制视角，**F1** 查看操作，双击 **O** 看区域和撤离口。**Tab** 背包、**B** 健康、**U** 任务都不会冻结战局。需要停下时按 **P** 暂停。
 4. 带上物资按 **2** 寻找出口，在有效区域内等到撤离完成。行动结束后按 **Enter**，下次正式出击前可以调整或卸下穿戴。
 
@@ -33,7 +33,7 @@ Unreal Engine 5.9.0，Win64。开发以此工程为准。网页工作台与《�
 
 只想核对提交和文件，可双击 [CheckSync.cmd](CheckSync.cmd)，无需 UE。只编译不开窗口，可运行 `.\OpenEditor.cmd --prepare-only`。自定义路径用 `.\OpenEditor.cmd "D:\UE_5.9\Engine"`。
 
-默认地图为 /Game/Ridge/Maps/Fogline，基地常驻加载 Ridge06 子关卡，出击时按选择载入 NorthRidge 或 TidalBasin。需要独立版就运行 `.\Tools\Package.ps1`，产物在 Package59/Windows。所有 .uasset 和 .umap 都使用 Git LFS。不要把 Saved、Intermediate、Binaries 或安装包提交到仓库。
+默认地图为 /Game/Ridge/Maps/Fogline，基地常驻加载 Ridge06 子关卡，出击时按选择载入 NorthRidge、TidalBasin 或 TigerMouth。需要独立版就运行 `.\Tools\Package.ps1`，产物在 Package59/Windows。所有 .uasset 和 .umap 都使用 Git LFS。不要把 Saved、Intermediate、Binaries 或安装包提交到仓库。
 
 ## 外勤动作与随身装备
 

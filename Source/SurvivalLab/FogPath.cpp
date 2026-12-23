@@ -6,9 +6,10 @@
 
 void FFogPath::Gather(UWorld* World,bool bBasin)
 {
+    const bool City=Fog::DistrictRaid(Fog::FieldId(World->GetMapName()));
     Width=bBasin?219:OriginX+1+12192/Pitch;
     Cells.Init(0,Width*Height);Blocks.Reset();
-    if(!bBasin)
+    if(!bBasin&&!City)
     {
         // Skip the unwalkable rail siding behind the two loading gates.
         for(int32 X=OriginX+112;X<Width;++X)

@@ -1,0 +1,94 @@
+"""Build streets with the existing station and O03 pieces. Positions in UE cm."""
+import sys,re
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from field_mesh import *
+from industrial import measured,track,residue,drain,wicket,service
+from EastStreet.street import road,instance,places,frontage,counter,lintel
+from quay_kit import lamp,solid,stripes,freight,guard
+
+canvas='dfd6b3'; tide='2b6258'; oxide='ac502f'; slate='414e55'; chalk='ede4c9'; ochre='e3b552'
+vaults=0
+def chest(x,y,w=175,d=107,h=113,col=slate):
+    global vaults
+    vaults+=1
+    collision((x,y,h*.5),(w,d,h),'Measured crate',4+vaults)
+    measured(x,y,w,d,h,col,0,4+vaults)
+
+def shed(x,y):
+    instance('RepairRoom/SM_RepairShed',x,y,0)
+    src=Path(__file__).resolve().parents[2]/'Source/SurvivalLab/FogRoomLayout.inl'
+    rows=src.read_text('utf8').split('const FRoomBox Solids[]={')[1].split('};')[0]
+    walls=re.findall(r'FVector\(([^)]+)\), FVector\(([^)]+)\), 0}',rows)
+    assert len(walls)>=30
+    for p,h in walls:
+        a,b,z=map(float,p.split(','))
+        collision((x+a,y+b,z),tuple(2*float(v) for v in h.split(',')),'Yard shed')
+
+def screen(x,y,w,h=360,color='736f66',facing=0):
+    size=(w,40,h) if not facing else (40,w,h)
+    solid((x,y,h*.5),size,color,'Concrete','Yard screen')
+    box((x,y,h),tuple(k+6 for k in size[:2])+(8,),'414949')
+    for j in range(-int(w/234),int(w/234)+1):
+        offset=j*113
+        box((x+(0 if facing else offset),y+(offset if facing else 0),h*.5),
+            (44,6,h) if facing else (6,44,h),'4b5050')
+
+def yard(x0=-5100,x1=10100,y0=-3680,y1=3680):
+    road(x0-65,x1+65,y0-65,y1+65)
+    box((0,0,-51),(41000,35000,68),'747365','Concrete')
+    for x in (x0,x1):
+        screen(x,(y1+y0)//2,y1-y0,369,facing=1)
+    for y in (y0,y1):
+        screen((x0+x1)//2,y,x1-x0,366)
+    # Compact background blocks outside the player enclosure.
+    for x in range(x0-260,x1+1400,1330):
+        for s in (-1,1):
+            if rng.random()<.34:continue
+            instance('Field/SM_StreetRow',x,(y1 if s>0 else y0)+s*rng.randint(680,1890),s*90)
+    for x in (x0-1130,x1+920):
+        for y in range(y0,y1,1760):
+            instance('Field/SM_StreetRow',x,y,180 if x<0 else 0)
+
+def lane(x0,x1,y,w,col):
+    for s in (-1,1):
+        box(((x0+x1)*.5,y+w*s,.21),(x1-x0,7,.2),col,'RoadPaint')
+    for x in range(x0+135,x1-80,326):
+        box((x,y,.22),(147,6,.24),canvas,'RoadPaint')
+    for x in range(x0+270,x1-150,995):
+        drain(x,y+w-54,8)
+        residue(x+60,y+w-86,129)
+        track((x-200,y-w/2,.17),(x+270,y-w/2+19,.17))
+
+def exit_pad(x,y,k,caption,color):
+    lintel(y,caption,color,x,caption)
+    for dx in (-201,211):
+        box((x+dx,y,.6),(11,400,.2),color,'RoadPaint')
+    return dict(id=k,p=[x,y,0],kind='exit',label=caption,yaw=0)
+
+def pack(name,cache,gates,start):
+    assert len(cache)==35 and len(gates)==2 and len(start)>=2
+    nodes=[]
+    for i,row in enumerate(cache):
+        x,y,yaw,label=row
+        for b in colliders:
+            a,v,z=b['at']
+            w,d,h=b['size']
+            if abs(b['yaw'])==90:w,d=d,w
+            if z+h/2>1 and z-h/2<96:
+                assert abs(x-a)>w/2+51 or abs(y-v)>d/2+51,(i,b,row)
+        assert all(math.dist((x,y),n['p'][:2])>152 for n in nodes)
+        # The shared haul solver binds the wall by axis-aligned dimensions at load.
+        yaw=0 if -90<=yaw<90 else 180
+        collision((x,y,33),(68,94,66),'Field case %02d'%i)
+        nodes.append(dict(id=i,p=[x,y,0],kind='cache',label=label,yaw=yaw))
+        for t in (-1,1):
+            for v in (-1,1):
+                box((x+t*50,y+v*54,.81),(21,4,.48),ochre,'RoadPaint')
+                box((x+t*59,y+v*46,.81),(4,18,.48),ochre,'RoadPaint')
+            sign('%02d'%(i+1),(x+76*t,y,1.1),26,14,chalk,-Y*t,-X*t,'RoadPaint')
+    export('SM_'+name)
+    data=dict(district=name,meshes=files,colliders=colliders,stations=[],nodes=nodes+gates,
+        places=places,starts=[[x,y,96] for x,y in start])
+    (dst/'layout.json').write_text(json.dumps(data,ensure_ascii=False),'utf8')
+    print('STREET_OK',name,len(colliders),len(places))

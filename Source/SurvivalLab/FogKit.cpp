@@ -26,7 +26,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     const float StandX=Centre-185;
     const auto& S=Run->R();
     PaperWindow(X,Y,1298,706,Health?TEXT("健康"):TEXT("随身装备"),FString());
-    Type(FString::Printf(TEXT("%s    /    %s"),S.MapId==1?TEXT("沉泵湾"):TEXT("北岭转运站"),*Fog::Time(Run->TimeLeft())),
+    Type(FString::Printf(TEXT("%s    /    %s"),Fog::FieldName(S.MapId),*Fog::Time(Run->TimeLeft())),
          X+248,Y+41,225,16,Ash,Body,1);
     KitTabs(PC,X,Y);
 

@@ -20,6 +20,7 @@ void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W
     const auto& S=Run->R();
     const auto& Me=Run->Player();
     const FVector Here=Me.Body->FootPoint();
+    if(S.City()){StreetPlan(PC,Run,X,Y,W,H,Full);return;}
     const bool Street=S.MapId==0;
     const float WorldSpan=Street?18260.f:11420.f;
     const float K=FMath::Min(W/WorldSpan,H/8340.f);

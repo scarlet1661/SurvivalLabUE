@@ -255,7 +255,8 @@ for name in ('T_Districts','T_Cargo'):
 water=assets["Materials/M_Water"]
 params=set(map(str,u.MaterialEditingLibrary.get_vector_parameter_names(water)))
 assert {"Canal","Wake0","Wake1","Wake2","Wake3"}<=params,params
-levels=["Ridge06","Fogline","NorthRidge","TidalBasin"]
+streets={"TigerMouth":(275,(-4530,-2360),(9530,2430))}
+levels=["Ridge06","Fogline","NorthRidge","TidalBasin",*streets]
 actor_util=u.get_editor_subsystem(u.EditorActorSubsystem)
 for name in levels:
     world=u.EditorLoadingAndSavingUtils.load_map(base+"Maps/"+name)
@@ -308,10 +309,25 @@ for name in levels:
             assert profile=="NoCollision",(tag,profile)
             assert c.get_collision_enabled()==u.CollisionEnabled.NO_COLLISION,(tag,c.get_collision_enabled())
             assert not a.get_actor_enable_collision(),tag
-    if name in ("NorthRidge","TidalBasin"):
+    if name in streets:
+        count,west,east_gate=streets[name]
+        solids=[a for a in actors if a.get_class().get_name()=="BP_MeasuredBarrier_C"]
+        assert len(solids)==count,(name,len(solids),count)
+        assembly=[p for a in actors for p in a.get_components_by_class(u.StaticMeshComponent)
+                  if p.get_editor_property("static_mesh")==assets["Field/SM_"+name]]
+        assert len(assembly)==1 and assembly[0].get_editor_property("visible"),name
+        assert sum(a.get_class().get_name()=="PlayerStart" for a in actors)==4,name
+    if name in ("NorthRidge","TidalBasin") or name in streets:
         nodes=[a for a in actors if a.get_class().get_name()=="FogPoint"]
         ids=[a.get_editor_property("node_id") for a in nodes]
-        assert sorted(ids)==list(range(39))+list(range(40,45))+[50],ids
+        if name in streets:
+            assert sorted(ids)==list(range(35))+[40,41],(name,ids)
+            for gate,where in ((40,west),(41,east_gate)):
+                at=nodes[ids.index(gate)].get_actor_location()
+                assert abs(at.x-where[0])+abs(at.y-where[1])<.1,(name,gate,at)
+            assert len({str(a.get_editor_property("caption")) for a in nodes})==37,name
+        else:
+            assert sorted(ids)==list(range(39))+list(range(40,45))+[50],ids
         for node,index in zip(nodes,ids):
             if index<35:
                 assert node.get_editor_property("bundle_asset")==assets["Field/SM_FreightBundle"],index

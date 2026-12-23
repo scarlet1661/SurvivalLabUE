@@ -36,7 +36,7 @@ namespace Fog
         return FMath::Max(1-FMath::SmoothStep(Duration(S),Duration(S)+7.f,P),FMath::SmoothStep(Cycle(S)-9.f,Cycle(S),P));
     }
 }
-void AFogRun::SetUpScene()
+void AFogRun::MountStations()
 {
     // No changes to the editor map or navigation raster. These parts are visual followers.
     auto Mesh=[this](const TCHAR* Key,USceneComponent* Parent=nullptr)
@@ -53,6 +53,8 @@ void AFogRun::SetUpScene()
         Part->RegisterComponent();
         return Part;
     };
+    PrepareNight([&](const TCHAR* Name){return Mesh(Name);});
+    if(R().City())return;
     // Environmental repairs follow the source level's world origin and
     // deliberately add no collision, navigation, cover or searchable stock.
     Weathering=Mesh(R().MapId==1?TEXT("WearBasin"):TEXT("WearNorth"));
@@ -110,6 +112,10 @@ void AFogRun::SetUpScene()
     };
     Assemble(Lift,Fans);
     Assemble(AirTaxi,TaxiFans);
+}
+
+void AFogRun::SetUpScene()
+{
     for(TActorIterator<AExponentialHeightFog> It(GetWorld());It;++It)Valley=It->FindComponentByClass<UExponentialHeightFogComponent>();
     for(TActorIterator<ADirectionalLight> It(GetWorld());It;++It)
     {
@@ -143,7 +149,7 @@ void AFogRun::SetUpScene()
     // resume tests use the live world clock on both sides of the transition.
     if(Local&&Local->bTesting&&FParse::Param(FCommandLine::Get(),TEXT("RidgeKit")))PreviewHour=9.f;
 #endif
-    PrepareNight([&](const TCHAR* Name){return Mesh(Name);});
+    MountStations();
     LoadFieldSounds();
     UE_LOG(LogTemp,Display,TEXT("FOG_LINE field=%d leg=%d station=%d fans=%d cues=%d lights=%d%d%d fog=%d"),
         R().MapId,R().Line.Leg,R().Line.CacheId,Fans.Num(),FieldSounds.Num(),
@@ -336,7 +342,7 @@ void AFogRun::UpdateStations(float Dt)
 void AFogRun::AnimateScene(float Dt)
 {
     const auto& S=R();
-    ShowSeal();SkyTravel(Dt);UpdateStations(Dt);
+    if(!S.City()){ShowSeal();SkyTravel(Dt);UpdateStations(Dt);}
     if(!bArrivalSound&&S.TrainAt>0&&S.Elapsed>=S.TrainAt-7.1f)
     {
         bArrivalSound=true;
@@ -378,10 +384,10 @@ void AFogRun::AnimateScene(float Dt)
     }
     if(auto* Light=Fill.Get())
     {
-        Light->SetIntensity((.95f-.44f*Grey)*FMath::Lerp(Wet?.29f:.19f,1.f,Tide.Day));
+        Light->SetIntensity((.95f-.44f*Grey)*FMath::Lerp(S.City()?.36f:Wet?.29f:.19f,1.f,Tide.Day));
         Light->SetLightColor(FLinearColor(.49f,.69f,.92f));
     }
-    if(auto* Sky=Horizon.Get())Sky->SetIntensity((.64f+.16f*Grey)*FMath::Lerp(Wet?.36f:.27f,1.f,Tide.Day));
+    if(auto* Sky=Horizon.Get())Sky->SetIntensity((.64f+.16f*Grey)*FMath::Lerp(S.City()?.46f:Wet?.36f:.27f,1.f,Tide.Day));
     if(auto* Air=Valley.Get())
     {
         Air->SetFogDensity(.021f+Grey*.017f+Blend*.224f);

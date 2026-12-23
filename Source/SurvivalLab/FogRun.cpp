@@ -28,6 +28,15 @@ AFogRun::AFogRun()
     bReplicates=false;
 }
 AFogPoint* AFogRun::Node(int32 Id)const{return Points.FindRef(Id).Get();}
+FString AFogRun::PlaceName(int32 Id)const
+{
+    if(R().City())
+    {
+        if(Id==Fog::West||Id==Fog::East)return Fog::FStreet::Exit(R().MapId,Id==Fog::East);
+        if(Id>=0&&Id<Fog::Relay)if(const auto* P=Node(Id))return FString::Printf(TEXT("%02d    %s"),Id+1,*P->Caption);
+    }
+    return Fog::Site(Id);
+}
 FVector AFogRun::Spot(int32 Id)const
 {
     if(Id==FogWatch::Desk(R().MapId).Node)return FogWatch::Desk(R().MapId).Point();
@@ -70,10 +79,11 @@ void AFogRun::BeginPlay()
     for(int I=0;I<=Fog::Air;++I)
     {
         if(I==39)continue;
+        if(R().City()&&I>=Fog::Relay&&I!=Fog::West&&I!=Fog::East)continue;
         AFogPoint* P=Node(I);
         if(!P||(I<Fog::Relay&&(!P->Frame->GetStaticMesh()||!P->Lid->GetStaticMesh()||!P->BundleAsset)))bMapFault=true;
     }
-    if(!Node(Fog::Shuttle))bMapFault=true;
+    if(!R().City()&&!Node(Fog::Shuttle))bMapFault=true;
     if(Field==INDEX_NONE||Field!=R().MapId)bMapFault=true;
     if(Field==1)
     {
@@ -97,8 +107,8 @@ void AFogRun::BeginPlay()
         }
         if(!Water[0].IsValid()||!Water[1].IsValid()||Water[0]==Water[1])bMapFault=true;
     }
-    if(!bMapFault)BuildWatch(Field);
-    if(!bMapFault)BuildRepairRoom(Field);
+    if(!bMapFault&&!R().City())BuildWatch(Field);
+    if(!bMapFault&&!R().City())BuildRepairRoom(Field);
     if(bMapFault){UE_LOG(LogTemp,Error,TEXT("Invalid field, stations or meshes for %s."),*GetWorld()->GetMapName());return;}
     Path.Gather(GetWorld(),Field==1);
 }
@@ -252,13 +262,14 @@ void AFogRun::Prepare()
         }
 #endif
         Round.Visitor=Fog::DrawVisitor(Round.Random,Fog::Skill(Round.Level).Count,Round.Level);
-        Round.Line.CacheId=Fog::LineNode(Round);
-        Round.Line.OperatorId=1;
+        Round.Line.CacheId=Round.City()?INDEX_NONE:Fog::LineNode(Round);
+        Round.Line.OperatorId=Round.City()?INDEX_NONE:1;
+        if(Round.City()){Round.Line.bGone=true;Round.Line.bScheduled=false;}
         Round.Line.NextBid=(Round.bIntroduction?23.f:15.f)-Round.Level*3.f;
         Round.SupplySite=(Round.Seed&0x7fffffff)%3;
         for(int32 I=0;I<Fog::Relay;++I)MakeCache(I,Spot(I));
     }
-    if(!FogRoom::ArrangeCases(*this,Restore))
+    if(!Round.City()&&!FogRoom::ArrangeCases(*this,Restore))
     {
         bMapFault=true;
         UE_LOG(LogTemp,Error,TEXT("Cannot match the outdoor case schedule and physical blockers."));
@@ -282,13 +293,14 @@ void AFogRun::Prepare()
             Spares.RemoveAtSwap(Pick,1,EAllowShrinking::No);
         }
         Path.Gather(GetWorld(),Round.MapId==1);
-        StockRepairRoom();
+        if(!Round.City())StockRepairRoom();
         if(bMapFault)return;
         Round.Previous=Local->Runner()->FootPoint();
         Round.Trail.Add(Round.Previous);
         Round.Runners.SetNum(1+Fog::Skill(Round.Level).Count);
         for(int32 I=0;I<Round.Runners.Num();++I)Round.Runners[I].Id=I;
-        Round.News(Round.MapId==1?TEXT("到达沉泵湾。泵站轮换水位，走桥可避开深水。"):TEXT("到达北岭转运站。"));
+        if(Round.City())Round.News(FString(TEXT("到达"))+Fog::FieldName(Round.MapId)+TEXT("。按 M 查看外围回程。"));
+        else Round.News(Round.MapId==1?TEXT("到达沉泵湾。泵站轮换水位，走桥可避开深水。"):TEXT("到达北岭转运站。"));
     }
     else
     {
@@ -592,7 +604,8 @@ void AFogRun::RestorePilot(int32 Id,bool Restore)
     static const FVector Entries[]={
         FVector(4820,100,93),FVector(-3750,-2450,93),FVector(3760,2420,93),FVector(650,-3675,93),
         FVector(-4310,2860,93),FVector(3950,-3180,93),FVector(-780,3710,93),FVector(1990,-536,93)};
-    const FVector P=Restore?Who.LastSafe+FVector(0,0,92):Who.Flight>0?Who.Landing+FVector(0,0,93):Entries[Id-1];
+    const FVector P=Restore?Who.LastSafe+FVector(0,0,92):Who.Flight>0?Who.Landing+FVector(0,0,93):
+        R().City()?Fog::FStreet::Entry(R().MapId,Id):Entries[Id-1];
     UWorld* World=GetWorld();
     auto* Mode=World->GetAuthGameMode<ARidgeGymMode>();
     const FRotator Rot=Restore?Who.Rotation:FRotator(0,(-P).Rotation().Yaw,0);

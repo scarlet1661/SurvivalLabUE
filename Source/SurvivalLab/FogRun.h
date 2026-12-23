@@ -133,6 +133,7 @@ public:
     FFogRunner& Player()const{return R().Runners[0];}
     AFogPoint* Node(int32 Id)const;
     FVector Spot(int32 Id)const;
+    FString PlaceName(int32 Id)const;
     int32 Near(const FFogRunner& Who,bool bIncludeExits=true)const;
     int32 NearestGate(const FFogRunner& Who)const;
     int32 Objective()const;
@@ -186,6 +187,7 @@ public:
     void FireSound(FFogRunner& Source,FVector From);
     bool CaseSound(const FHitResult& Hit,float Speed,uint32 Take)const;
     void FieldCue(FName Sound,float Volume=1.f,float Pitch=1.f)const;
+    void MountStations();
     void SetUpScene();
     void AnimateScene(float Dt);
     void SkyTravel(float Dt);

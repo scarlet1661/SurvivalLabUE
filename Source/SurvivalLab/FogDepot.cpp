@@ -149,7 +149,8 @@ void ARidgeHUD::Depot(ARidgeController* PC)
             const int Guild=Pick==Fog::Guilds?-1:Pick;
             const int Done=Guild>=0?L.Completed[Guild]:0;
             const auto& Job=Fog::ContractInfo(Guild,Done);
-            if(Pick==3)Scenic(V->MapId,B,T,832,212);
+            if(Pick==3&&Fog::DistrictRaid(V->MapId))StreetCard(V->MapId,B,T,832,212);
+            else if(Pick==3)Scenic(V->MapId,B,T,832,212);
             else Scenic(Pick==0?0:Pick==1?2:3,B,T,832,212,Pick==1?.28f:.54f);
             Wash(B,T,832,212,Opacity(Carbon,.91f),Ghost);
             Wash(B,T+55,832,158,Ghost,Shade,true);

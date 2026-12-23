@@ -39,13 +39,14 @@ void ARidgeHUD::FieldOrders(ARidgeController* PC,AFogRun* Run)
     const float L=X+26,A=X+839;
     const auto& S=Run->R();
     const auto& W=Run->Player();
+    if(S.City()){StreetMap(PC,Run);return;}
     const auto& Book=PC->Voyage()->Ledger;
     const auto& Desk=FogWatch::Desk(S.MapId);
     const bool Filed=Book.HasNote(FogWatch::Site(S.MapId));
     const bool Note=FogWatch::CanMark(S,Book);
     const bool Signed=S.Contract>=0;
     PaperWindow(X,Y,1298,706,TEXT("任务"),FString::Printf(TEXT("%s     /     %s"),
-        S.MapId?TEXT("沉泵湾"):TEXT("北岭转运站"),*Fog::Time(Run->TimeLeft())));
+        Fog::FieldName(S.MapId),*Fog::Time(Run->TimeLeft())));
     KitTabs(PC,X,Y);
     auto Row=[&](int Index,EFogGlyph Pic,const FString& Category,const FString& Title,const FString& Detail,
         const FString& Action,const FKey& Key)
@@ -100,22 +101,22 @@ void ARidgeHUD::FieldOverview(ARidgeController* PC,AFogRun* Run)
     Wash(A,T,Span,HasForecast?331:298,Opacity(Carbon,.94f),Opacity(Carbon,.76f));
     Panel(A,T,Span*End/6,2,Paper);
     Glyph(Icon::Clock,A+17,T+17,21,Paper);
-    Type(S.MapId?TEXT("沉泵湾"):TEXT("北岭转运站"),A+49,T+28,164,22,Ivory,Heavy);
+    Type(Fog::FieldName(S.MapId),A+49,T+28,164,22,Ivory,Heavy);
     Type(Fog::Time(Remaining),A+225,T+28,Span-242,26,Remaining<60?Alert:Ivory,Dial,1);
     Type(Fog::DistrictAt(W.Body->FootPoint(),S.MapId),A+17,T+60,155,16,Paper);
     Type(S.bPractice?FString(TEXT("无损演练")):Fog::Grade(S.Level),A+171,T+60,Span-189,15,Ash,Body,1);
     Panel(A+17,T+79,Span-34,1,Rule);
-    for(int I=0;I<5;++I)
+    for(int I=0;I<(S.City()?2:5);++I)
     {
         const int Gate=I+Fog::West;
         const auto Color=Run->Open(Gate,W)?Moss:Ash;
         const float H=T+101+I*31;
         Glyph(Run->Open(Gate,W)?Icon::Gate:Icon::BoxLock,A+18,H-8,16,Color);
-        Type(Fog::Site(Gate),A+51,H,123,17,Color,Heavy);
+        Type(Run->PlaceName(Gate),A+51,H,123,17,Color,Heavy);
         Type(Run->GateNote(Gate,W),A+177,H,Span-196,15,Paper,Body,1);
     }
     Panel(A+17,T+246,Span-34,1,Rule);
-    Type(Fog::Quiet(S)?FString(TEXT("静默中")):S.MapId?Fog::Basin::State(S.Elapsed):FString(TEXT("距浓雾")),
+    Type(Fog::Quiet(S)?FString(TEXT("静默中")):S.MapId==1?Fog::Basin::State(S.Elapsed):FString(TEXT("距浓雾")),
         A+17,T+271,216,16,Steel);
     Type(Fog::Time(Fog::WeatherChange(S)),A+237,T+271,Span-255,18,Steel,Dial,1);
     if(HasForecast)Type(FogWatch::Forecast(S),A+17,T+306,Span-34,16,Warm);

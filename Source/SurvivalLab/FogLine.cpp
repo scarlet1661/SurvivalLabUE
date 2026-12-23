@@ -28,7 +28,7 @@ namespace Fog
     int32 LineLeg(const FFogLedger& L,int32 Map)
     {
         const int Stage=L.LineRuns%3;
-        return Stage==2?Stage:Map;
+        return Stage==2?Stage:Map==1?1:0;
     }
     int32 LineNode(const FFogRound& S)
     {
@@ -287,6 +287,7 @@ void AFogRun::RefreshRoute()
 void AFogRun::Track(int32 Mode,int32 Mark,bool Manual)
 {
     if(!bReady||R().bEnded||Mode<0||Mode>7)return;
+    if(R().City()&&Mode>1)return;
     const bool IsWatch=Mark==FogWatch::Desk(R().MapId).Node;
     if(IsWatch&&!FogWatch::CanMark(R(),Voyage->Ledger))return;
     if(Mark!=-1&&!IsWatch&&(!Node(Mark)||Mark==Fog::Shuttle))return;

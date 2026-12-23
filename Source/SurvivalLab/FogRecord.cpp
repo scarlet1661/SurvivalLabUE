@@ -484,9 +484,10 @@ bool UFogVoyage::Start(FString* Refusal)
     if(Suspended())return true;
     if(Round.bStarted&&!Round.bEnded)return Block(TEXT("行动已出发。"));
     if(Contract< -1||Contract>=Fog::Guilds||Module< -1||Module>=Fog::Devices||Kit<0||Kit>2||
-       Level<0||Level>2||MapId<0||MapId>1)return Block(TEXT("请重新选择行动方案。"));
-    if(Contract==1&&Ledger.Completed[1]>=3&&Level<1)return Block(TEXT("高空测绘需警戒或风暴，按 Q 可改为自由行动。"));
-    if(Contract==2&&Ledger.Completed[2]>=3&&Level<2)return Block(TEXT("穿越风暴需风暴难度，按 Q 可改为自由行动。"));
+       Level<0||Level>2||MapId<0||MapId>=Fog::FieldCount)return Block(TEXT("请重新选择行动方案。"));
+    const bool City=Fog::DistrictRaid(MapId);
+    if(!City&&Contract==1&&Ledger.Completed[1]>=3&&Level<1)return Block(TEXT("高空测绘需警戒或风暴，按 Q 可改为自由行动。"));
+    if(!City&&Contract==2&&Ledger.Completed[2]>=3&&Level<2)return Block(TEXT("穿越风暴需风暴难度，按 Q 可改为自由行动。"));
     if(NeedsReport())return Block(TEXT("请先到枪匠处报到"));
     auto Departure=Selected;
     const bool Meal=!bPractice&&Ledger.Cabin.Fed;
@@ -537,14 +538,15 @@ bool UFogVoyage::Start(FString* Refusal)
     }
     Round=FFogRound{};
     Round.bPractice=bPractice;Round.Level=Level;Round.Kit=Kit;Round.MapId=MapId;Round.Paid=Payment;
-    Round.Contract=Contract;Round.Chapter=Contract>=0?Ledger.Completed[Contract]:0;
+    Round.Contract=City?-1:Contract;Round.Chapter=Round.Contract>=0?Ledger.Completed[Contract]:0;
     Round.Outfit=Module;
     Departure.PrepareMagazines();
     Round.Fitted=MoveTemp(Departure);
     Round.bMessMeal=Meal;Round.CarryStress=PreviousStress;Round.bExtraBox=ExtraBox;
     if(!bPractice){Selected=FFogEquipment{};FitClaims.Reset();}
     Round.Line.Leg=Fog::LineLeg(Ledger,MapId);
-    Round.Line.bScheduled=Round.Line.Leg==Ledger.LineRuns%3;
+    Round.Line.bGone=City;
+    Round.Line.bScheduled=!City&&Round.Line.Leg==Ledger.LineRuns%3;
     if(bTrackLine&&Round.Line.bScheduled){Round.Focus=7;Round.bManualTrack=true;}
     bTrackLine=false;
     Round.Freight=Schedule;Round.bIntroduction=First;
