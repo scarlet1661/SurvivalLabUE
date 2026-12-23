@@ -1537,7 +1537,9 @@ void ARidgeController::CabinBench()
         if(!Check(State.Equals(Room->CoastSmoke->K2_GetVectorParameterValue(TEXT("CoastState")),.001f)&&
             Room->CoastSky->K2_GetVectorParameterValue(TEXT("SolarVector")).Equals(FFogSun(Day?12.f:1.f).Direction(),.0001f)&&
             State.R>0&&State.G==(Day?1.f:0.f)&&FMath::Abs(Hull.Z+1150.)<14&&Room->CloseLook>.99f&&
-            Room->CoastSky->K2_GetVectorParameterValue(TEXT("CoastalLight")).R==(Day?1.f:.024f),
+            Room->CoastSky->K2_GetVectorParameterValue(TEXT("CoastalLight")).Equals(
+                Day?FLinearColor::White:FLinearColor(.033f,.056f,.101f),.0001f)&&
+            Room->CoastLand->K2_GetVectorParameterValue(TEXT("CoastalLight")).Equals(FFogSun(Day?12.f:1.f).LandColor(),.0001f),
             TEXT("port sky, rising smoke and shore fires agree on day and night and keep a wet waterline")))return;
         if(!Check(Room->BridgeGlass&&Room->MastLamps&&Room->BridgeGlass!=Room->MastLamps&&
             Room->Escort->GetMaterial(Room->Escort->GetMaterialIndex(TEXT("CoastBridge")))==Room->BridgeGlass&&

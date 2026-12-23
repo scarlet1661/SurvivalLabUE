@@ -167,6 +167,7 @@ u.log('[Ridge] SURFACES_OK '+str(len(all_names)))
 # Three measured colour layers. Detail normals, open pores and water films
 # are still driven by the local packed masks, never baked into a second light.
 plates={
+    'FlatsSilt':('T_FlatsSilt','80f9feae0dc9e7c04bbc18dba13ea06d71f1a74efdf6dd0fc5443dff1801dbef'),
     'CivicPrint':('T_CivicPrint','be7dd900899cd296716820ad23424444a8165f6dabfca64bbb3ebca3099d426a'),
     'Terrazzo':('T_StationChips','e06d47fef2f36052c5d0f916eff7093dab9a14159f9d122b5f171ca4abfbf3f9'),
     'Port':('T_PortBitumen','29048e24e2607db57550e4bb60963c4cddd1916506c441e7322473315e68cd2f'),
@@ -617,6 +618,43 @@ return float4(max(.003,col)*dirt,rough);
     output(rough,p.MP_ROUGHNESS)
     output(scale(rgb,.039,-142,-236),p.MP_EMISSIVE_COLOR)
     output(node('Constant',-243,398,r=.238),p.MP_SPECULAR)
+    finish()
+
+if not selected or 'FlatsSilt' in only:
+    # The ground is staked and walkable, so keep the original surface height
+    # and vary only its shading. Mix metre-scale wash with fine rotated shingle.
+    m=mat('M_FlatsSilt')
+    art=lib.load_asset(root+'/Field/T_FlatsSilt')
+    assert art and art.get_editor_property('srgb')
+    macro=masked('YardWear',-1760,194,uv=node('TextureCoordinate',-2056,120,u_tiling=.18,v_tiling=.18))
+    grit=masked('Quarry',-1472,496,uv=node('TextureCoordinate',-1880,461,u_tiling=2.21,v_tiling=2.21))
+    uv=node('TextureCoordinate',-2030,-630)
+    wash=shader('Alluvial bands',-1375,-663,2,
+        'return Tex.xy+float2(.41,.28)*(Bank.g-.5);',Tex=uv,Bank=macro)
+    coarse=shader('Winnowed fines',-1375,-369,2,
+        'return float2(.77*Tex.x-1.31*Tex.y,1.31*Tex.x+.77*Tex.y)+float2(.33,.81);',Tex=uv)
+    def deposit(coords,y):
+        mip=node('TextureSample',-1042,y,texture=art,sampler_type=u.MaterialSamplerType.SAMPLERTYPE_COLOR)
+        wire(coords,mip,'UVs')
+        return mip
+    bed=deposit(wash,-826)
+    fine=deposit(coarse,-517)
+    base=shader('Dry meander / channel and bank',-546,-599,3,"""
+float3 pebble=lerp(Silt.rgb,Shingle.rgb,smoothstep(.27,.66,Bank.r));
+float3 grain=clamp(pebble*float3(2.54,3.59,5.13),.17,2.0);
+float value=.75+.21*Iron.r+.22*Bank.g;
+return min(.71,Tint.rgb*lerp(1.,grain,.91)*value*.68);
+""",Silt=bed,Shingle=fine,Bank=macro,Iron=grit,Tint=node('VertexColor',-1049,-1031))
+    normal=masked('Quarry',-899,732,normal=True,uv=coarse)
+    relief=shader('Shingle / weathered stone',-543,442,3,
+        'return normalize(float3(Rough.xy*(.44+.37*Bank.r),1.));',Rough=normal,Bank=macro)
+    rough=shader('Dry channel / retained moisture',-450,64,1,
+        'return clamp(.82+.12*Iron.b-.14*(1.-Bank.g)-.17*smoothstep(.23,.53,Silt.g),.46,.96);',
+        Iron=grit,Bank=macro,Silt=bed)
+    output(base,p.MP_BASE_COLOR)
+    output(relief,p.MP_NORMAL)
+    output(rough,p.MP_ROUGHNESS)
+    output(node('Constant',-187,346,r=.21),p.MP_SPECULAR)
     finish()
 
 if not selected or 'Terrazzo' in only:

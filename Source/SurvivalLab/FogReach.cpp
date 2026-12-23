@@ -1,4 +1,7 @@
 #include "FogReach.h"
+#include "FogSun.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Components/SpotLightComponent.h"
 #include "FogCabin.h"
 #include "FogVisit.h"
 #include "FogCamp.h"
@@ -63,6 +66,44 @@ bool FFogReach::Build(AActor& Anchor,FVector Offset)
        !Place(TEXT("CabinTank06"),{3552,-2655,32})||
        !Place(TEXT("ReachPump"),{2560,-1200,0})||!Place(TEXT("ReachPump"),{4200,-1200,0}))
     {Clear();return false;}
+    // The offline flats share the ship's sky. The static daytime mesh is
+    // also used in the separate visit world, which has no harbour clock.
+    if(Anchor.IsA<AFogCabin>())
+    {
+        auto* Ground=CastChecked<UStaticMeshComponent>(Parts[0].Get());
+        const int32 Index=Ground->GetMaterialIndex(TEXT("Peak"));
+        auto* Mat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Ridge/Materials/M_SolarPeak.M_SolarPeak"));
+        if(!ensure(Mat&&Index!=INDEX_NONE)){Clear();return false;}
+        Ridge=Ground->CreateDynamicMaterialInstance(Index,Mat);
+        if(!ensure(Ridge.IsValid())){Clear();return false;}
+        auto Fit=[&](FVector At,FVector Direction,bool Road,bool Key)
+        {
+            auto* Spot=NewObject<USpotLightComponent>(&Anchor,NAME_None,RF_Transient);
+            Spot->SetMobility(EComponentMobility::Movable);
+            Spot->SetupAttachment(Anchor.GetRootComponent());
+            Spot->SetRelativeLocationAndRotation(Offset+At,Direction.Rotation());
+            Spot->SetIntensityUnits(ELightUnits::Candelas);
+            Spot->SetIntensity(0.f);
+            Spot->SetVisibility(false);
+            Spot->SetCastShadows(Key);
+            Spot->SetSourceRadius(9.f);
+            Spot->SetSourceLength(Road?28.f:91.f);
+            Spot->SetLightColor(Road?FLinearColor(1,.71f,.44f):FLinearColor(.83f,.96f,1));
+            Spot->SetInnerConeAngle(Road?24.f:37.f);
+            Spot->SetOuterConeAngle(Road?56.f:66.f);
+            Spot->SetAttenuationRadius(Road?1380.f:955.f);
+            Spot->RegisterComponent();
+            Parts.Add(Spot);
+            Forecourt.Add(FFitting{Spot,Road?92.f:62.f});
+        };
+        for(double X:{2270.,3560.,4710.})
+            for(double Y:{-1650.,-740.})
+                Fit({X,Y,444.},{X<2400.?.51:X>4500.?-.51:0.,Y<-1000.?.49:-.49,-1.},false,
+                    Y==-740.&&X!=3560.);
+        for(FVector Centre:{FVector(1660,-305,534),FVector(5140,-305,534),FVector(6650,-2172,534),
+            FVector(9350,-2172,534),FVector(6268,-1192,534),FVector(10488,-843,534)})
+            Fit(Centre,{0,.38,-1},true,false);
+    }
     for(const auto& Wall:FogReach::Walls)
     {
         const bool Shared=Anchor.GetNetMode()!=NM_Standalone;
@@ -79,6 +120,24 @@ bool FFogReach::Build(AActor& Anchor,FVector Offset)
         Parts.Add(Hit);
     }
     return true;
+}
+
+void FFogReach::Solar(float Hour)
+{
+    if(!Ridge.IsValid()||Hour==LitHour)return;
+    LitHour=Hour;
+    const FFogSun Sun(Hour);
+    Ridge->SetVectorParameterValue(TEXT("CoastalLight"),Sun.LandColor());
+    const float Dark=1.f-FMath::SmoothStep(.08f,.94f,Sun.Day);
+    for(const auto& Handle:Forecourt)
+    {
+        if(auto* Light=Handle.Spot.Get())
+        {
+            const float Candelas=Handle.NightCd*Dark;
+            if(!FMath::IsNearlyEqual(Light->Intensity,Candelas))Light->SetIntensity(Candelas);
+            if(Light->IsVisible()!=(Candelas>.001f))Light->SetVisibility(Candelas>.001f);
+        }
+    }
 }
 
 FVector FFogReach::Local(const AFogCabin& Cabin)const
@@ -103,6 +162,7 @@ void FFogReach::Visit(AFogCabin& Cabin)
     if(!V||V->Suspended()||!Cabin.Inside()||Cabin.DeckShift>=0||!Cabin.Shore.Active()||Active())
     {Cabin.Tell(TEXT("请先结束暂存行动"));return;}
     if(!Build(Cabin,FogReach::Flats)){Cabin.Tell(TEXT("荒地场景未能加载"));return;}
+    Solar(Cabin.SolarHour);
     Cabin.Show(ECabinPage::Room);
     Cabin.HallFocus=Cabin.CounterFocus=Cabin.CloseLook=0;
     bValid=Book.Read(FogReach::Area(*V));
@@ -120,6 +180,9 @@ void FFogReach::Clear()
 {
     for(auto& Part:Parts)if(Part.IsValid())Part->DestroyComponent();
     Parts.Reset();
+    Ridge.Reset();
+    Forecourt.Reset();
+    LitHour=-1.f;
     Site.Clear();
     Page=Rev=INDEX_NONE;Column=Row=0;Manifest.Reset();
     Book={};bValid=bMap=false;Poll=0;Selected=INDEX_NONE;
@@ -135,6 +198,7 @@ void FFogReach::Leave(AFogCabin& Cabin)
 
 void FFogReach::Step(AFogCabin& Cabin)
 {
+    Solar(Cabin.SolarHour);
     const double Now=Cabin.GetWorld()->GetTimeSeconds();
     if(Now>Cabin.MessageUntil)Cabin.Hint.Reset();
     if(Now>Poll)

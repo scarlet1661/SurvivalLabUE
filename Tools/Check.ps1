@@ -89,7 +89,7 @@ if($Case -eq 'Pair' -and $KitBasin -and !$Rescue){throw 'Pair needs a field exer
 if($GateView -and ($Case -ne 'Weather' -or $NoFrames -or !$ProofGroup -or !$Suffix)){throw 'GateView requires an isolated offscreen route'}
 if($QuayView -and ($Case -ne 'Route' -or $NoFrames -or !$ProofGroup -or !$Suffix)){throw 'QuayView requires an isolated offscreen route'}
 if($VisualTier -ge 0 -and (!$ProofGroup -or !$Suffix -or $NoFrames -or $Game)){throw 'VisualTier requires an isolated editor render'}
-if($LightHour -ge 0 -and (!$ProofGroup -or !$Suffix -or $NoFrames -or !(($Case -eq 'Service' -and $FieldFit) -or ($Case -eq 'Cabin' -and $Street) -or $Case -in 'Motion','Ammo','Hands','Kit','Fallen','PilotAid','Toss','Repair'))){throw 'LightHour requires an isolated kit, district or field-fit rendering'}
+if($LightHour -ge 0 -and (!$ProofGroup -or !$Suffix -or $NoFrames -or !(($Case -eq 'Service' -and $FieldFit) -or ($Case -eq 'Cabin' -and ($Street -or $Duty -eq 'LandWalk')) -or $Case -in 'Motion','Ammo','Hands','Kit','Fallen','PilotAid','Toss','Repair'))){throw 'LightHour requires an isolated kit, district or field-fit rendering'}
 if($NightWatch -and ($Case -ne 'Basin' -or !$Suffix -or !$ProofGroup)){throw 'NightWatch requires an isolated Basin run'}
 if($EndView -and ($Case -ne 'Fog' -or !$Suffix -or !$ProofGroup -or $NoFrames)){throw 'EndView requires an isolated rendered Fog case'}
 if($PackingView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip)){throw 'PackingView requires an isolated Ammo render'}

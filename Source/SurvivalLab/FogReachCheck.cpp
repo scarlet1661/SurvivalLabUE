@@ -1,4 +1,7 @@
 #include "FogReach.h"
+#include "FogSun.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Components/SpotLightComponent.h"
 #include "FogCabin.h"
 #include "FogRecord.h"
 #include "FogOrigin.h"
@@ -106,6 +109,13 @@ void FFogReach::Test(ARidgeController& PC)
             if(!Check(S->Store(PC,false),TEXT("individual origin saved")))return;
         }
         else if(!Check(S->Signed()&&S->Alias==(West?TEXT("WEST7"):TEXT("EAST3")),TEXT("same identity after a fresh login")))return;
+        int32 Fixture=-1;
+        if(!Pair&&DrawFrames&&FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"))&&
+            FParse::Value(FCommandLine::Get(),TEXT("RidgeLightHour="),Fixture)&&Fixture>=0&&Fixture<24)
+        {
+            Cabin->PreviewHour=float(Fixture);
+            Cabin->UpdateCoast();
+        }
         Cabin->Show(ECabinPage::Passage);
         Press(EKeys::One);Press(EKeys::Four);Press(EKeys::Five);
         if(!Check(Field.Active()&&Field.bValid&&!Cabin->Shore.Active(),TEXT("arrive via deck and shore without raid")))return;
@@ -114,6 +124,18 @@ void FFogReach::Test(ARidgeController& PC)
     case 1:
     {
         if(!Check(Body->GetCharacterMovement()->IsMovingOnGround(),TEXT("landed on firm ground")))return;
+        const FFogSun Sun(Cabin->SolarHour);
+        bool Lit=Field.Ridge.IsValid()&&Field.Ridge->K2_GetVectorParameterValue(TEXT("CoastalLight")).Equals(Sun.LandColor(),.001f);
+        int ShadowCasters=0;
+        for(const auto& Handle:Field.Forecourt)
+        {
+            auto* Lamp=Handle.Spot.Get();
+            Lit=Lit&&Lamp&&Lamp->IsRegistered()&&Lamp->IsVisible()==(Lamp->Intensity>.001f)&&
+                (Sun.Day>.95f?Lamp->Intensity==0.f:Sun.Day>.07f||Lamp->Intensity>=60.f);
+            if(Lamp&&Lamp->CastShadows)++ShadowCasters;
+        }
+        if(!Check(Lit&&Field.Forecourt.Num()==12&&ShadowCasters==2,*FString::Printf(
+            TEXT("flats horizon and 12 attached luminaires share ship time %.1f"),Cabin->SolarHour)))return;
         if(!Check(Hit({4800,2800,158},{11500,2800,158})&&!Hit({350,0,158},{5200,0,158})&&
             !Hit({6440,-2700,158},{9620,-2700,158}),TEXT("bank masks the river while both roads are open")))return;
         if(!Check(Hit({2350,-1200,128},{2820,-1200,128})&&Hit({3510,-3450,237},{3510,-2650,237})&&
@@ -189,6 +211,8 @@ void FFogReach::Test(ARidgeController& PC)
     {
         const int Own=Field.Book.Mine(Me);
         Press(EKeys::G);
+        if(!Check(!Field.Ridge.IsValid()&&Field.Forecourt.IsEmpty()&&Field.LitHour<0.f,
+            TEXT("removed all flats lighting on return to ship")))return;
         if(!Check(!Field.Active()&&!V->Round.bStarted&&V->Slot<0&&Cabin->Inside(),TEXT("free round trip and collision unloaded")))return;
         Cabin->Show(ECabinPage::Passage);Press(EKeys::One);Press(EKeys::Four);Press(EKeys::Five);
         if(!Check(Field.bValid&&Field.Book.Mine(Me)==Own&&Field.Here(*Cabin)==Own,TEXT("second visit resolves place by owner not by latest claimant")))return;

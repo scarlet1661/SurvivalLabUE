@@ -19,6 +19,7 @@ collision(((lo+hi)/2,(bottom+top)/2,-47),(hi-lo+186,top-bottom+170,94),'Flats')
 # Graded dirt with mottled high-water lines, shingle and faded tire prints.
 def colour(x,y):
     if y<370 and y>-370 and x<5570:return linear('656359')
+    if 2000<x<5050 and -1930<y<-270:return linear('766b5a')
     a=sin(y/313+x/1422)+.62*sin((x+y)/172)+.44*sin((y-x)/81)
     v=r.uniform(.946,1.05)+.065*a
     t=sin(x*.002+sin(y*.001))+.2*sin(y*.02)
@@ -26,10 +27,10 @@ def colour(x,y):
         floor=y-(900*sin(x/1900)-995)
         # Pale coarse silt with darker lines on the outer bends.
         rock='dcbc8b' if t<.1 else 'd0a97f'
-        if abs(floor)<637:rock='e2d3af'
+        if abs(floor)<637:rock='cab587'
         elif 700<abs(floor)<1010:rock='bb966c'
         return dye(rock,v)
-    return dye(('b2a577' if t<.1 else '958c66'),v)
+    return dye(('a5946d' if t<.1 else '8a7d5e'),v)
 nx,ny=101,55
 rows=[[(Vector((lo+(hi-lo)*i/nx,bottom+(top-bottom)*j/ny,0)),None) for i in range(nx+1)] for j in range(ny+1)]
 for j in range(ny+1):
@@ -38,7 +39,7 @@ for j in range(ny+1):
 for j in range(ny):
     for i in range(nx):
         q=[rows[j][i],rows[j][i+1],rows[j+1][i+1],rows[j+1][i]]
-        face([p for p,c in q],[c for p,c in q],'Concrete',344)
+        face([p for p,c in q],[c for p,c in q],'FlatsSilt',352)
 for i in range(355):
     x,y=r.randrange(lo,hi),r.randrange(bottom,top)
     splash((x,y,.145),r.randint(27,264),'74674d' if x<9000 else '786247')
@@ -63,7 +64,43 @@ for j in range(len(skirt)):
         face([skirt[j-1][k],skirt[j-1][k+1],skirt[j][k+1],skirt[j][k]],'786649','Peak',460)
 # One continuous bypass. There is no shortcut through the central cut.
 trail=[(5540,0),(6210,-630),(6220,-1940),(6830,-2660),(8100,-2750),(9150,-2610),(9820,-1720),(9940,-596),(10590,-60),(15420,5)]
-for p,q in zip(trail,trail[1:]):track((*p,.23),(*q,.23),24)
+# Keep an irregular, faded shoulder on each rut. A common polyline and
+# the same world-space silt UVs carry the tread pattern around the bend.
+def wheel_marks(coords):
+    spine=[]
+    grain=random.Random(232061)
+    for a,b in zip(coords,coords[1:]):
+        p=Vector((*a,0)); q=Vector((*b,0))
+        n=math.ceil((q-p).length/19)
+        spine.extend(p.lerp(q,j/n) for j in range(n))
+    spine.append(Vector((*coords[-1],0)))
+    for s in (-1,1):
+        previous=None
+        for i,p in enumerate(spine):
+            along=(spine[min(i+1,len(spine)-1)]-spine[max(i-1,0)]).normalized()
+            side=Z.cross(along)
+            at=p+side*(s*77+sin(i*.101)*2.44)+Z*.18
+            strength=.5+.36*sin(i*.143+2*s)+grain.uniform(-.11,.11)
+            half=9+grain.uniform(-1.4,1.8)+strength*2.3
+            band=[]
+            for j,v in enumerate((-1.5,-.65,0,.65,1.5)):
+                pt=at+side*(v*half+grain.uniform(-1.7,1.7))
+                c=colour(pt.x,pt.y)
+                band.append((pt,dye(c,1.-strength*(.04,.44,.34,.48,.02)[j])))
+            if previous:
+                for a in range(4):
+                    strip_points=[previous[a],band[a],band[a+1],previous[a+1]]
+                    face([p for p,c in strip_points],[c for p,c in strip_points],'FlatsSilt',352)
+            if strength>.31 and grain.random()>.16:
+                for j in (-1,1):
+                    start=at+side*j+Z*.055
+                    end=start+side*j*half-along*4
+                    u=along*grain.uniform(1.3,2.6)
+                    marks=[start-u,end-u,end+u,start+u]
+                    face(marks if j<0 else marks[::-1],dye(band[2][1],.67),'FlatsSilt',352)
+            previous=band
+
+wheel_marks(trail)
 
 def bank(a,b,h,out,barrier=True):
     a,b=Vector((*a,0)),Vector((*b,0))
@@ -121,13 +158,13 @@ for x in (2180,3470,4800):
         solid((x,y,244),(40,40,488),tide,'Enamel','Canopy')
         box((x,y,52),(55,55,106),ochre)
         box((x,y,124),(42,42,14),canvas)
-        strip(x+90,y,458)
+        strip(x+(-90 if x==4800 else 90),y,458)
 for y in (-1718,-670):
     box((3495,y,504),(2755,35,86),oxide)
     box((3495,y,474),(2758,36,9),canvas)
     face_dir=1 if y>-1200 else -1
-    sign('17     F U E L',(3510,y+19*face_dir,511),517,45,canvas,X*face_dir,Z)
-placard(2122,-1190,508,'17  /  FUEL',oxide,1,622)
+    decor.enamel(Vector((3510,y+18*face_dir,508)),Y*face_dir,'旧油站','FUEL',497,81,slate,'17',False)
+placard(2102,-1190,508,'17  /  FUEL',oxide,1,622)
 for x in (2560,4200):
     for y in (-1530,-870):
         guard((x-162,y,0),(x+162,y,0),84)
@@ -137,9 +174,15 @@ for x in (2560,4200):
     drain(x+21,-634)
 for x in (1660,5140):lamp((x,-413,0))
 for x in (6650,9350):lamp((x,-2280,0))
-for x,y,signage in [(6040,-1300,'B   76'),(10260,-951,'B   24')]:
+for x,y in ((6040,-1300),(10260,-951)):
     lamp((x+228,y,0))
-    placard(x+228,y,241,signage,oxide)
+    # Look back for the route to the station, forward to the dry river.
+    p=Vector((x+228,y,241))
+    decor.enamel(p-X*7,-X,'干河床','RIVER BED',301,87,oxide,'B',False)
+    decor.enamel(p+X*7,X,'旧油站','OLD STATION',301,87,tide,'A',False)
+    for s in (-1,1):
+        box(p+Y*s*113,(22,9,68),trim)
+        beam(p+Y*8*s-Z*73,p+Y*s*118-Z*18,7,7,trim)
 for x in range(9930,16400,235):
     for j in range(2):
         y=-1430+j*1124+420*sin(x/1550+j*3)
@@ -179,6 +222,73 @@ for origin,letter in [(1200,'A'),(10800,'B')]:
                 for a in range(11):
                     side=r.choice((-1,1))
                     tufts(x+r.uniform(80,1520),y+800+side*r.uniform(650,780),-4,r.uniform(21,53),True,2)
+# Existing canopy drainage, service bus, steel panels and protective rub strips.
+# All footings rest within the six original posts. Leave the lane and pump gaps free.
+for side in (-1,1):
+    y=-1194+524*side
+    for z,c in ((462,trim),(534,canvas),(547,trim)):
+        box((3495,y,z),(2758,42,6),c)
+    for k in range(24):
+        x=2162+117*k
+        if abs(x-3510)>272:
+            box((x,y+side*18,506),(3.7,2.3,65),trim)
+            for z in (476,531):
+                a=Vector((x,y+side*18,z))
+                pipe(a,a+Y*side*3.7,2,slate,n=6)
+    for x in (2480,4500):
+        for k,c in enumerate((ochre,canvas,ochre)):
+            beam((x+k*52,y+21*side,484),(x+k*52+25,y+21*side,527),29,4,c)
+for x in (2130,4860):
+    box((x,-1194,510),(48,1079,76),oxide)
+    for z in (467,547):box((x,-1194,z),(61,1080,7),slate)
+    if x==4860:decor.enamel(Vector((x+24,-1194,510)),X,'燃料站','FUEL',441,73,slate,'17',False)
+for x in (2180,3470,4800):
+    for y in (-1650,-740):
+        s=-1 if y==-1650 else 1
+        p=Vector((x,y,0))
+        box(p+Z*6,(66,66,12),slate)
+        box(p+Z*446,(59,58,22),slate)
+        for z in (44,82,141):
+            box(p+Z*z,(57,57,19),trim)
+        for v in (-1,1):
+            a=p+Z*362
+            if 2130<x+v*102<4860:
+                beam(a,a+X*(v*102)+Z*126,10,13,slate)
+            for u in (-1,1):
+                foot=p+X*(27*v)+Y*(27*u)
+                pipe(foot+Z*11,foot+Z*16,3,trim,n=6)
+        pipe(p+Y*(24*s)+Z*34,p+Y*(24*s)+Z*466,5.6,slate,n=9)
+        for z in (56,177,339,437):box(p+Y*22*s+Z*z,(22,19,6),trim)
+        if x==3470:
+            box(p+Z*202+Y*(28*s),(37,26,57),oxide)
+            box(p+Z*212+Y*(42*s),(16,4,21),canvas)
+            box(p+Z*212+Y*(45*s),(13,4,5),oxide)
+for y in (-1490,-887):
+    decor.ceiling_race(2160,4830,y,441,41)
+for x in (2560,4200):
+    # Smooth painted edging under the existing pressure skid.
+    box((x,-1200,.54),(355,263,.72),'827c6d','Concrete')
+    for u in (-1,1):
+        box((x+166*u,-1200,1.19),(11,258,.5),ochre,'RoadPaint')
+        for v in (-1,1):
+            q=Vector((x+162*u,-1200+330*v,84))
+            pipe(q-X*14,q+X*14,4.6,slate)
+            box(q-Z*72,(14,14,22),oxide)
+    for v in (-1,1):
+        q=Vector((x,-1200+330*v,65))
+        box(q,(96,9,37),slate)
+        decor.letter('17  /  '+('01' if x==2560 else '02'),q+Y*v*5,82,21,canvas,X*v)
+for x in (1660,5140):decor.fixture((x,-413,0),1)
+for x in (6650,9350):decor.fixture((x,-2280,0),1)
+for x,y in ((6268,-1300),(10488,-951)):decor.fixture((x,y,0),1)
+# Surveyor's nails and painted L-marks at the 32 actual hard points.
+for origin in (1200,10800):
+    for j in range(4):
+        for i in range(4):
+            p=Vector((origin+1600*i,500+1600*j,0))
+            pipe(p+Z*.52,p+Z*1.57,11,trim,n=10)
+            pipe(p+Z*1.57,p+Z*1.92,7,ochre,n=8)
+            for d in (X,Y):beam(p+Z*2-d*4,p+Z*2+d*4,.22,1.46,trim)
 export('SM_Reaches')
 if '--landscape' not in sys.argv:
     # Read the retained refined mesh directly, with no new reduction or texture bake.

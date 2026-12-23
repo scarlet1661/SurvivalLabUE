@@ -88,6 +88,11 @@ struct FFogReach
     int Here(const AFogCabin& Cabin)const;
     FVector Local(const AFogCabin& Cabin)const;
     FVector CenterWorld(const AFogCabin& Cabin,int Id)const;
+    TWeakObjectPtr<class UMaterialInstanceDynamic> Ridge;
+    struct FFitting { TWeakObjectPtr<class USpotLightComponent> Spot; float NightCd; };
+    TArray<FFitting> Forecourt;
+    float LitHour=-1.f;
+    void Solar(float Hour);
     bool Build(AActor& Anchor,FVector Offset);
     void Visit(AFogCabin& Cabin);
     void Clear();
