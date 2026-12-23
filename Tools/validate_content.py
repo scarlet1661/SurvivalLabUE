@@ -255,7 +255,8 @@ for name in ('T_Districts','T_Cargo'):
 water=assets["Materials/M_Water"]
 params=set(map(str,u.MaterialEditingLibrary.get_vector_parameter_names(water)))
 assert {"Canal","Wake0","Wake1","Wake2","Wake3"}<=params,params
-streets={"MainHall":(230,(-4590,-2280),(9390,2260)),
+streets={"CoreLab":(278,(-4590,-2080),(8770,2020)),
+         "MainHall":(230,(-4590,-2280),(9390,2260)),
          "TigerMouth":(275,(-4530,-2360),(9530,2430))}
 levels=["Ridge06","Fogline","NorthRidge","TidalBasin",*streets]
 actor_util=u.get_editor_subsystem(u.EditorActorSubsystem)
@@ -314,6 +315,23 @@ for name in levels:
         count,west,east_gate=streets[name]
         solids=[a for a in actors if a.get_class().get_name()=="BP_MeasuredBarrier_C"]
         assert len(solids)==count,(name,len(solids),count)
+        if name=="CoreLab":
+            # Gate 06 is a live pair of leaves. Check the saved civil works, including
+            # space behind the casing, separately from the runtime door traces.
+            def occupies(x,y,z):
+                for a in solids:
+                    p=a.get_actor_location()
+                    r=a.get_editor_property("half_size")
+                    if abs(p.x-x)<r.x-.1 and abs(p.y-y)<r.y-.1 and abs(p.z-z)<r.z-.1:return True
+                return False
+            for y in range(-115,116,10):assert not occupies(320,y,192),y
+            for side in (-1,1):
+                for y in (122,149,201,255):
+                    assert occupies(297,y*side,101) and occupies(343,y*side,101),y
+                    for x in (312,320,328):assert not occupies(x,y*side,101),(x,y)
+                assert occupies(320,486*side,120)
+            assert occupies(320,0,230)
+            u.log("[Ridge] LAB_SHELL_OK width=236 height=218 pockets=2")
         if name=="MainHall":
             # Survey the components from the saved map independently of Blender's temporary layout.
             stairs=sorted((a for a in solids if a.get_actor_label().startswith("Stair tread ")),

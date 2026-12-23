@@ -25,6 +25,7 @@ int32 AFogRun::Near(const FFogRunner& Who,bool bIncludeExits)const
     for(const auto& Pair:Points)
     {
         const int32 I=Pair.Key;
+        if(Who.Id!=0&&R().MapId==Fog::Lab&&I==Fog::AccessDesk&&!R().bLabAdmit)continue;
         if(Pair.Value->IsHidden()||(Pinned>=0&&I!=Pinned))continue;
         const bool Exit=I>=Fog::West&&I<=Fog::Air;
         if(I==Fog::Shuttle||(Exit&&!bIncludeExits))continue;
@@ -90,6 +91,7 @@ float AFogRun::GateTime(int32 Gate)const
 bool AFogRun::Open(int32 Gate,const FFogRunner& Who)const
 {
     const auto& S=R();
+    if(S.MapId==Fog::Lab&&Gate==Fog::East)return S.LabTravel>=1.f&&Who.Count(7)>0&&Node(Gate);
     if(S.City())return (Gate==Fog::West||Gate==Fog::East)&&Node(Gate);
     switch(Gate)
     {
@@ -104,6 +106,8 @@ bool AFogRun::Open(int32 Gate,const FFogRunner& Who)const
 FString AFogRun::GateNote(int32 Gate,const FFogRunner& Who)const
 {
     const auto& S=R();
+    if(S.MapId==Fog::Lab&&Gate==Fog::East&&!Open(Gate,Who))
+        return S.LabTravel<1.f?TEXT("先搜索 06 门禁台"):TEXT("需将黑匣放在背包内");
     if(S.City())return Open(Gate,Who)?(Gate==Fog::East?TEXT("携物停留 4 秒"):TEXT("携物停留 7 秒")):TEXT("不在此区");
     if(Open(Gate,Who))
     {
@@ -157,6 +161,7 @@ int32 AFogRun::Objective()const
     double D=DBL_MAX;int32 Best=-1;
     for(const auto& C:S.Caches)
     {
+        if(S.MapId==Fog::Lab&&S.LabTravel<1.f&&C.Position.X>320)continue;
         if(!C.ChartedFor(Me)||C.ClaimedBy>0||(C.Contents.IsEmpty()&&!(C.Equipment&Me.MissingGear())))continue;
         if(!Me.bHasPack&&!(C.Equipment&Fog::FieldPack))continue;
         const double Dist=FVector::DistSquared2D(Me.Body->GetActorLocation(),C.Position);
@@ -196,6 +201,7 @@ FString AFogRun::Prompt()const
     if(auto* Case=R().Cache(Id))
     {
         if(Case->ClaimedBy>0)return TEXT("其他行动员正在搜索");
+        if(R().MapId==Fog::Lab&&Id==Fog::AccessDesk)return R().bLabAdmit?TEXT("F   查看门禁台    /    已核验"):TEXT("F   搜索门禁台    /    开启 06 号门");
         if(Case->RoomSlot>=0&&(!Case->Contents.IsEmpty()||!Case->Extras.IsEmpty()))
         {
             const int K=Case->Contents.Num()?Case->Contents[0]:Case->Extras[0];
@@ -445,6 +451,7 @@ void AFogRun::Use(int32 Id)
         }
         if(Id==0)
         {
+            if(C->bSearched)ReadAccess(Id,Index);
             if(C->FallenId>=0){Who.Visited.Add(Index);NextHint=0;}
             if(Local&&Local->Page==EFogPage::Field)Local->ViewPage(EFogPage::Transfer);
             return;

@@ -33,6 +33,7 @@ int32 AFogRun::RestockBid(const FFogRunner& Who,float Reserve)const
     double Best=DBL_MAX;int Chosen=INDEX_NONE;
     for(const auto& C:R().Caches)
     {
+        if(R().MapId==Fog::Lab&&C.Serial==Fog::AccessDesk&&!R().bLabAdmit)continue;
         if(FogWorks::Specialty(C.Serial)!=Wanted||Who.Visited.Contains(C.Serial))continue;
         const double Distance=FVector::Dist2D(Here,C.Position);
         if(Distance>=Best||Distance/230.+8.>=Reserve)continue;
@@ -85,6 +86,8 @@ void AFogRun::Plan(int32 Id)
             for(const auto& C:S.Caches)
             {
                 if(Who.Visited.Contains(C.Serial))continue;
+                // The player has to scan in person. Reconsider the east half once the doors actually clear.
+                if(S.MapId==Fog::Lab&&S.LabTravel<1.f&&(C.Serial==Fog::AccessDesk||C.Position.X>320))continue;
                 // Closed containers are indistinguishable. A competitor cannot inspect their stock at a distance.
                 const double D=FVector::Dist2D(Here,C.Position);
                 if(C.Serial>=Fog::FirstDrop&&C.Serial!=S.NextFocus&&D>1150)continue;

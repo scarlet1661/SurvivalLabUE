@@ -292,6 +292,7 @@ void AFogRun::Track(int32 Mode,int32 Mark,bool Manual)
     if(R().City()&&Mode>1)return;
     const bool IsWatch=Mark==FogWatch::Desk(R().MapId).Node;
     if(IsWatch&&!FogWatch::CanMark(R(),Voyage->Ledger))return;
+    if(R().MapId==Fog::Lab&&R().LabTravel<1.f&&Node(Mark)&&Spot(Mark).X>320)Mark=Fog::AccessDesk;
     const bool Access=R().MapId==Fog::Hall&&Mark==Fog::LabAccess;
     if(Mark!=-1&&!Access&&!IsWatch&&(!Node(Mark)||Mark==Fog::Shuttle))return;
     auto& S=R();

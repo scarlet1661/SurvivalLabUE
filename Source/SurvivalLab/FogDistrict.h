@@ -3,13 +3,14 @@
 
 namespace Fog
 {
-    inline constexpr int32 Tiger=2,Hall=3,FieldCount=4;
+    inline constexpr int32 Tiger=2,Hall=3,Lab=4,FieldCount=5;
     inline bool DistrictRaid(int32 Map){return Map>=Tiger&&Map<FieldCount;}
     inline const TCHAR* FieldName(int32 Id)
     {
         switch(Id)
         {
             case Hall:return TEXT("主楼");
+            case Lab:return TEXT("实验室");
             case Tiger:return TEXT("虎口");
             case 1:return TEXT("沉泵湾");
             default:return TEXT("北岭转运站");
@@ -18,13 +19,19 @@ namespace Fog
     inline const TCHAR* FieldCode(int32 Id)
     {
         if(Id==Hall)return TEXT("MAIN HALL");
+        if(Id==Lab)return TEXT("ARCHIVE");
         return Id==Tiger?TEXT("TIGER MOUTH"):Id==1?TEXT("TIDAL BASIN"):TEXT("NORTH RIDGE");
     }
     // Navigation anchors are not loot containers or extraction gates.
     // IDs 52 and 53 are the two radio desks. Dynamic loot starts at 60.
     inline constexpr int32 LabAccess=54;
+    inline constexpr int32 AccessDesk=5,RecordsCase=9,CoreCase=17;
     struct FStreet
     {
+        static FVector Leaf(int I,float Open)
+        {
+            return FVector(320.,(I?1.:-1.)*(62.+132.*FMath::SmoothStep(0.f,1.f,Open)),107.);
+        }
         static FVector Lower(){return FVector(4890,0,-320);}
         static bool InsideLabDoor(const FVector& P)
         {
@@ -40,6 +47,12 @@ namespace Fog
         }
         static const TCHAR* Sector(int Map,const FVector& P)
         {
+            if(Map==Lab)
+            {
+                if(P.X<300)return P.Y< -570?TEXT("返回通道"):P.X< -2340?TEXT("更衣区"):TEXT("06 门禁厅");
+                if(P.X<5580)return FMath::Abs(P.Y)<570?TEXT("档案走廊"):P.Y<0?TEXT("档案机房"):TEXT("资料室");
+                return P.Y>570?TEXT("货运通道"):TEXT("核心区");
+            }
             if(Map==Hall)
             {
                 if(InWell(P))return InsideLabDoor(P)?TEXT("B1  实验室入口"):P.X<3260?TEXT("1F / B1  楼梯"):TEXT("B1  地下连廊");
@@ -59,16 +72,25 @@ namespace Fog
         }
         static const TCHAR* Exit(int Map,bool East)
         {
+            if(Map==Lab)return East?TEXT("B   货运井"):TEXT("A   返回通道");
             if(Map==Hall)return East?TEXT("B   后院车道"):TEXT("A   西堤渡口");
             return East?TEXT("B   南线接驳"):TEXT("A   西堤渡口");
         }
         static const TCHAR* Advice(int Map,bool East)
         {
+            if(Map==Lab)return East?TEXT("须携带核心区黑匣，货运井缺少掩护。"):TEXT("门禁外沿绿线返回，普通物资也能带走。");
             if(Map==Hall)return East?TEXT("绕过档案室外墙，沿南街向东。"):TEXT("原路出大厅，沿绿线回西堤。");
             return East?TEXT("穿过货运站，沿橙线走到铁道口。"):TEXT("钟楼背面有绿线，两侧有挡墙。");
         }
         static FVector Entry(int32 Map,int32 Id)
         {
+            if(Map==Lab)
+            {
+                static const FVector LabStarts[]={{-950,2050,93},{-1820,-2110,93},{-4250,1870,93},{-630,-910,93},
+                    {-3260,2350,93},{-370,1970,93},{-2160,1250,93},{-2900,-1790,93}};
+                check(Id>0&&Id<=UE_ARRAY_COUNT(LabStarts));
+                return LabStarts[Id-1];
+            }
             // Each point is on a distinct public approach, never inside the closed yard.
             if(Map==Hall)
             {

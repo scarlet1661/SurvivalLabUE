@@ -37,6 +37,7 @@ void AFogRun::TickRound(float Dt)
     auto& S=R();
     S.Elapsed+=Dt;
     if(S.MapId==1)TickTide();
+    if(S.MapId==Fog::Lab)TickLab(Dt);
     if(S.Elapsed>=S.Limit){EndRound(EFogOutcome::Expired);return;}
     TickFlights(Dt);
     if(S.bEnded)return;
@@ -263,6 +264,7 @@ void AFogRun::ProgressSearch(FFogRunner& W,float Dt)
     if(auto* P=Node(C->Serial))P->SetOpening(C->Opening);
     if(W.ActivityLeft>0.f)return;
     C->bSearched=true;C->ClaimedBy=-1;W.ClearAction();
+    ReadAccess(W.Id,C->Serial);
     if(auto* P=Node(C->Serial))P->ShowStock(*C,C->Serial>=Fog::FirstDrop&&!C->bSupply);
     Body->Cue(TEXT("snap"),.24f);
     // The completed stop owns this decision. A new contract may change

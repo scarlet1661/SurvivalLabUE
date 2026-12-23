@@ -31,6 +31,25 @@ void AFogRun::PrepareNight(TFunctionRef<UStaticMeshComponent*(const TCHAR*)> Mak
         for(int Gate=Fog::West;Gate<=Fog::East;++Gate)
             Lamp(Spot(Gate)+FVector(0,0,274),-FVector::UpVector,
                 Gate==Fog::West?FLinearColor(.49f,1.f,.84f):FLinearColor(1.f,.68f,.36f));
+        if(R().MapId==Fog::Lab)
+        {
+            for(int X:{-4290,-3170,-1880,-550,790,1870,2940,3980,4990,6190,7450,8500,9280})
+                for(int Y:{-1720,0,1720})
+                {
+                    Lamp({double(X),double(Y),363},{0,0,-1},X<320?FLinearColor(1,.91f,.79f):
+                        X<5580?FLinearColor(.82f,.96f,1):FLinearColor(1,.84f,.72f),Y?96.f:78.f);
+                    YardLamps.Last()->SetOuterConeAngle(69);
+                    YardLamps.Last()->SetInnerConeAngle(45);
+                }
+            for(const FVector& Bay:{FVector(1990,-1140,0),FVector(6770,-1180,0)})
+            {
+                Lamp(Bay+FVector(0,-98,267),{0,.44,-1},{.89f,.98f,1.f},28);
+                YardLamps.Last()->SetAttenuationRadius(473);
+                Lamp(Bay+FVector(0,120,301),{0,-1,-.55},{1,.92f,.78f},18);
+                YardLamps.Last()->SetAttenuationRadius(417);
+            }
+            for(double Sign:{-1.,1.})Lamp({320.+Sign*380.,0,332},{-Sign,0,-.33},{.82f,.97f,1},66);
+        }
         if(R().MapId==Fog::Hall)
         {
             auto In=[&](double X,double Y,double Z)

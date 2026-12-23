@@ -33,7 +33,7 @@ Unreal Engine 5.9.0，Win64。开发以此工程为准。网页工作台与《�
 
 只想核对提交和文件，可双击 [CheckSync.cmd](CheckSync.cmd)，无需 UE。只编译不开窗口，可运行 `.\OpenEditor.cmd --prepare-only`。自定义路径用 `.\OpenEditor.cmd "D:\UE_5.9\Engine"`。
 
-默认地图为 /Game/Ridge/Maps/Fogline，基地常驻加载 Ridge06 子关卡，出击时按选择载入 NorthRidge、TidalBasin、TigerMouth 或 MainHall。需要独立版就运行 `.\Tools\Package.ps1`，产物在 Package59/Windows。所有 .uasset 和 .umap 都使用 Git LFS。不要把 Saved、Intermediate、Binaries 或安装包提交到仓库。
+默认地图为 /Game/Ridge/Maps/Fogline，基地常驻加载 Ridge06 子关卡，出击时按选择载入 NorthRidge、TidalBasin、TigerMouth、MainHall 或 CoreLab。需要独立版就运行 `.\Tools\Package.ps1`，产物在 Package59/Windows。所有 .uasset 和 .umap 都使用 Git LFS。不要把 Saved、Intermediate、Binaries 或安装包提交到仓库。
 
 ## 外勤动作与随身装备
 

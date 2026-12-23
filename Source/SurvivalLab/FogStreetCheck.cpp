@@ -3,6 +3,7 @@
 #include "FogPoint.h"
 #include "FogRun.h"
 #include "FogCabin.h"
+#include "RidgeSession.h"
 
 #if !UE_BUILD_SHIPPING
 void ARidgeController::StreetTest()
@@ -15,9 +16,10 @@ void ARidgeController::StreetTest()
     FParse::Value(FCommandLine::Get(),TEXT("Street="),Option);
     const bool East=Option.EndsWith(TEXT("B"));
     const bool Hall=Option.StartsWith(TEXT("Hall"));
-    const int Map=Hall?Fog::Hall:Fog::Tiger;
+    const bool Lab=Option.StartsWith(TEXT("Lab"));
+    const int Map=Lab?Fog::Lab:Hall?Fog::Hall:Fog::Tiger;
     const int Gate=East?Fog::East:Fog::West;
-    const int Mark=Hall?Fog::LabAccess:Gate;
+    const int Mark=Lab&&East&&V->Phase!=2?Fog::AccessDesk:Hall?Fog::LabAccess:Gate;
     const auto& L=V->Ledger;
     auto& Phase=V->Phase;
     auto Proof=[&](bool OK,const TCHAR* Label)
@@ -36,6 +38,7 @@ void ARidgeController::StreetTest()
     auto Home=[&]()
     {
         if(Elapsed<.6f)return;
+        if(Lab&&!Proof(L.Count(7)==int(East)&&L.Count(6)==int(East),TEXT("locker has exact rewards, no reward granted on short return")))return;
         Proof(L.Returns==1&&L.Expeditions==1&&L.Placed()&&!L.Wearing.Gear.IsEmpty()&&L.Total()>0,
             TEXT("one settled street run with recovered kit, balanced storage and no duplicate"));
         EndBench();
@@ -75,8 +78,8 @@ void ARidgeController::StreetTest()
     auto& W=Run->Player();
     const FVector Here=Runner()->FootPoint();
     // A route-only fixture isolates geometry, packaging and receipts from a firefight.
-    // TigerA and TigerB keep full, live opponents, including their normal attacks.
-    if(Option==TEXT("TigerRouteB")||Option==TEXT("HallB"))
+    // TigerA, TigerB, HallA and LabA retain live opponent attacks.
+    if((Lab&&East)||Option==TEXT("TigerRouteB")||Option==TEXT("HallB"))
         for(auto& Rival:S.Runners)if(Rival.Id>0)Rival.NextSignal=S.Limit;
     if(S.bEnded)
     {
@@ -93,23 +96,30 @@ void ARidgeController::StreetTest()
         {
             if(!Proof(S.City()&&S.MapId==Map&&S.Cache(0)->bSearched&&S.Cache(0)->Contents.IsEmpty()&&
                 W.Cargo.Num()==V->SampleCount&&S.MarkNode==Mark,TEXT("resume preserves empty chest, pack and pin")))return;
-            Advance(Hall?29:7);return;
+            Advance(Lab&&East?55:Hall?29:7);return;
         }
         if(Frame(TEXT("street-02-entry")))return;
         if(!Proof(S.MapId==Map&&S.City()&&!S.bPractice&&Run->Points.Num()==37&&S.Caches.Num()==35&&
-            Run->YardLamps.Num()==(Hall?51:18)&&Run->IndoorPower.Num()==Run->YardLamps.Num()&&S.Limit==(Hall?960:870)&&S.Contract<0&&S.Line.bGone&&!S.Line.bScheduled&&S.Runners.Num()>1,
+            Run->YardLamps.Num()==(Lab?47:Hall?51:18)&&Run->IndoorPower.Num()==Run->YardLamps.Num()&&S.Limit==(Lab?780:Hall?960:870)&&S.Contract<0&&S.Line.bGone&&!S.Line.bScheduled&&S.Runners.Num()>1,
             TEXT("fixed 35 district cases, two gates, timed free raid with rivals, no trial schedule")))return;
         for(int I=0;I<Fog::Relay;++I)
         {
             auto* Bin=Run->Node(I);auto* Cache=S.Cache(I);
             if(!Proof(Bin&&Cache&&Bin->FindCaseWall(*Cache),TEXT("one paired physical case wall")))return;
             const auto Way=Run->Path.To(Here,Run->Spot(I),true,false);
+            if(Lab&&Run->Spot(I).X>320)
+            {
+                if(!Proof(Way.IsEmpty(),TEXT("no access to locked core or records")))return;
+                continue;
+            }
             if(Way.IsEmpty())UE_LOG(LogTemp,Error,TEXT("STREET_UNREACHABLE %d at %s"),I,*Run->Spot(I).ToString());
             if(!Proof(!Way.IsEmpty()&&FVector::Dist2D(Way.Last(),Run->Spot(I))<=145,TEXT("walkable supply path from spawn")))return;
         }
         if(!Proof(!Run->Path.To(Here,Run->Spot(Fog::West),false,false).IsEmpty()&&
-            !Run->Path.To(Here,Run->Spot(Fog::East),false,false).IsEmpty()&&
-            (Hall?!Run->Path.To(Here,Fog::FStreet::Lower(),false,false).IsEmpty():Run->Path.To(Here,FVector(2200,-1240,0),false,true).IsEmpty())&&
+            Run->Path.To(Here,Run->Spot(Fog::East),false,false).IsEmpty()==Lab&&
+            (Lab?(GetWorld()->LineTraceTestByChannel({150,0,142},{501,0,142},ECC_Visibility)&&!S.bLabAdmit&&
+                !Run->Open(Fog::East,W)&&Run->Open(Fog::West,W)&&S.Cache(17)->Contents.Contains(7)&&S.Cache(9)->Contents.Contains(6)):
+             Hall?!Run->Path.To(Here,Fog::FStreet::Lower(),false,false).IsEmpty():Run->Path.To(Here,FVector(2200,-1240,0),false,true).IsEmpty())&&
             Run->GateTime(Fog::West)==7&&Run->GateTime(Fog::East)==4&&
             !Run->Open(Fog::Train,W)&&!Run->Open(Fog::Air,W),TEXT("perimeter connected with the expected interior access restrictions")))return;
         UE_LOG(LogTemp,Display,TEXT("STREET_ROUTES %s cases=35 gates=2 walls=%d actors=%d"),*Option,Run->Path.Blocks.Num(),S.Runners.Num());
@@ -140,7 +150,7 @@ void ARidgeController::StreetTest()
     if(Stage==5&&Elapsed>.45f)
     {
         if(!Proof(Page==EFogPage::District&&S.MarkNode==Mark&&Run->Objective()==Mark&&!Run->Hint.IsEmpty()&&
-            FVector::Dist2D(Run->Hint.Last(),Run->Spot(Mark))<=48&&(!Hall||Run->Hint.Last().Z== -320),
+            FVector::Dist2D(Run->Hint.Last(),Run->Spot(Mark))<=(Lab&&East?145:48)&&(!Hall||Run->Hint.Last().Z== -320),
             TEXT("map response and an obstacle-aware route to selected destination")))return;
         if(Frame(TEXT("street-04-map")))return;
         Hotkey(EKeys::M);Advance();return;
@@ -158,12 +168,128 @@ void ARidgeController::StreetTest()
                 *StreetSteps[0].ToString(),W.Link,W.Condition.Sim.S.Abilities().bAwake,W.Condition.Sim.S.Abilities().bMove);
             Proof(false,TEXT("blocked on the indicated path"));return false;
         }
-        while(!StreetSteps.IsEmpty()&&FVector::Dist2D(Here,StreetSteps[0])<43)StreetSteps.RemoveAt(0);
+        while(!StreetSteps.IsEmpty()&&FVector::Dist2D(Here,StreetSteps[0])<(Lab?21:43))StreetSteps.RemoveAt(0);
         Side=0;Forward=StreetSteps.IsEmpty()?0:1;
         if(StreetSteps.IsEmpty())return true;
+        if(Lab)Forward=FMath::Clamp(FVector::Dist2D(Here,StreetSteps[0])/115.,.2,1.);
         const auto Angle=(StreetSteps[0]-Here).Rotation();
         SetControlRotation(FRotator(0,Angle.Yaw,0));return false;
     };
+    if(Lab&&Stage>=40&&Stage<=58)
+    {
+        if(Elapsed>55){Proof(false,TEXT("lab leg timeout"));return;}
+        auto Approach=[&](int Id,int Step)
+        {
+            StreetSteps=Run->Path.To(Here,Run->Spot(Id),true,false);
+            if(Proof(!StreetSteps.IsEmpty(),TEXT("lab search approach available")))Advance(Step);
+        };
+        auto AtCase=[&](int Id)
+        {
+            if(!Walk())return;
+            SetControlRotation((Run->Spot(Id)+FVector(0,0,55)-Runner()->FieldEye()).Rotation());
+            Advance();
+        };
+        auto Search=[&](int Id)
+        {
+            if(Elapsed<.5f)return;
+            if(!Proof(Run->Near(W)==Id,TEXT("within hand reach of the expected cabinet")))return;
+            Hotkey(EKeys::F);Advance();
+        };
+        auto Collect=[&](int Id,int Kind)
+        {
+            if(!S.Cache(Id)->bSearched&&Elapsed<18)return false;
+            const auto Shelf=S.Cache(Id)->Shelf(false);
+            const int I=Shelf.Tiles.IndexOfByPredicate([&](const auto& A){return A.Kind==Kind;});
+            if(!Proof(Page==EFogPage::Transfer&&SearchId==Id&&I>=0&&S.Cache(Id)->bSearched,TEXT("real archive and core articles on shelf")))return false;
+            const int Before=W.Count(Kind);
+            PickRow(Kind);SearchPick=I;Hotkey(EKeys::Three);
+            if(!Proof(W.Count(Kind)==Before+1&&!S.Cache(Id)->Contents.Contains(Kind),TEXT("take unique article via ordinary inventory")))return false;
+            Hotkey(EKeys::G);return true;
+        };
+        switch(Stage)
+        {
+            case 40:AtCase(5);return;
+            case 41:Search(5);return;
+            case 42:
+                if(Elapsed<.2f)return;
+                UE_LOG(LogTemp,Display,TEXT("LAB_READ at=%d searched=%d access=%d action=%d"),SearchId,S.Cache(5)->bSearched,S.bLabAdmit,int(W.Activity));
+                if(!Proof(!S.bLabAdmit&&W.Activity==EFogActivity::Search,TEXT("starting a search does not grant admission")))return;
+                Hotkey(EKeys::G);Advance();return;
+            case 43:
+                if(Elapsed<.31f)return;
+                if(!Proof(!S.bLabAdmit&&Page==EFogPage::Field&&W.Activity==EFogActivity::None,TEXT("abandoned access search is locked")))return;
+                SetControlRotation(FRotator(4,(FVector(300,0,0)-Here).Rotation().Yaw,0));
+                if(Frame(TEXT("lab-01-door")))return;
+                Hotkey(EKeys::F);Advance();return;
+            case 44:
+                if(!S.bLabAdmit&&Elapsed<16)return;
+                if(!Proof(S.Cache(5)->bSearched&&S.bLabAdmit&&S.LabTravel<.2f,TEXT("completed register starts both leaves")))return;
+                Hotkey(EKeys::G);
+                SetControlRotation(FRotator(0,(FVector(320,0,0)-Here).Rotation().Yaw,0));
+                Advance();return;
+            case 45:
+                if(S.LabTravel<.4f&&Elapsed<2)return;
+                if(!Proof(S.LabTravel>.38f&&S.LabTravel<.76f&&Run->LabDoors[0]->GetActorLocation().Y< -100&&
+                    Run->LabDoors[1]->GetActorLocation().Y>100,TEXT("two separate collision bodies slide into opposite pockets")))return;
+                if(Frame(TEXT("lab-02-opening")))return;
+                Advance();return;
+            case 46:
+                if(S.LabTravel<1&&Elapsed<3)return;
+                if(!Proof(S.LabTravel==1&&!Run->Open(Fog::East,W)&&Run->Open(Fog::West,W)&&
+                    !GetWorld()->LineTraceTestByChannel({160,0,142},{501,0,142},ECC_Visibility,FCollisionQueryParams(NAME_None,false,Runner())),
+                    TEXT("opening physically cleared, fast return still locked")))return;
+                for(int I=0;I<35;++I)
+                {
+                    const auto Way=Run->Path.To(Here,Run->Spot(I),true,false);
+                    if(Way.IsEmpty())UE_LOG(LogTemp,Error,TEXT("LAB_BLOCKED %d"),I);
+                    if(!Proof(!Way.IsEmpty()&&FVector::Dist2D(Way.Last(),Run->Spot(I))<=145,TEXT("unlocked cabinet reachable")))return;
+                }
+                Hotkey(EKeys::M);Hotkey(EKeys::Five);Advance();return;
+            case 47:
+                if(Elapsed<.35f)return;
+                if(!Proof(Run->Objective()==9&&Page==EFogPage::District&&!Run->Hint.IsEmpty(),TEXT("map offers records after admission")))return;
+                if(Frame(TEXT("lab-03-map")))return;
+                Hotkey(EKeys::Enter);Approach(9,48);return;
+            case 48:AtCase(9);return;
+            case 49:
+                if(Elapsed>.31f&&Frame(TEXT("lab-03b-archive")))return;
+                Search(9);return;
+            case 50:
+                if(!Collect(9,6))return;
+                if(!Proof(!Run->Open(Fog::East,W),TEXT("records-room reward alone cannot operate freight lift")))return;
+                Hotkey(EKeys::U);Hotkey(EKeys::Six);Hotkey(EKeys::Enter);
+                if(!Proof(S.MarkNode==17&&Run->Objective()==17,TEXT("secondary map key for core cabinet")))return;
+                Approach(17,51);return;
+            case 51:
+                if(Here.X>4250&&Frame(TEXT("lab-04-aisle")))return;
+                if(Here.X>6710&&Frame(TEXT("lab-04b-core")))return;
+                AtCase(17);return;
+            case 52:
+                if(Elapsed>.28f&&Frame(TEXT("lab-05-vault")))return;
+                Search(17);return;
+            case 53:
+                if(!Collect(17,7))return;
+                if(!Proof(Run->Open(Gate,W)&&W.Count(7)==1,TEXT("black box is in the real bag and releases B")))return;
+                {
+                    auto Without=W;Without.Cargo.Remove(7);
+                    if(!Proof(!Run->Open(Gate,Without)&&Run->Open(Fog::West,Without),TEXT("remove it and B closes immediately, A stays open")))return;
+                }
+                V->SampleCount=W.Cargo.Num();
+                Hotkey(EKeys::M);Hotkey(EKeys::Two);Hotkey(EKeys::Enter);
+                Advance();return;
+            case 54:
+                if(Elapsed<.5f)return;
+                if(!Proof(S.MarkNode==Gate&&W.Count(6)==1&&W.Count(7)==1,TEXT("both rewards packed and route pinned")))return;
+                UE_LOG(LogTemp,Display,TEXT("LAB_LOAD count=%d travelled=%.1f"),W.Cargo.Num(),S.Trip);
+                Run->SendHome(true);return;
+            case 55:
+                if(!Proof(S.LabTravel==1&&S.bLabAdmit&&Run->Open(Gate,W)&&W.Count(7)==1&&W.Count(6)==1&&
+                    S.Cache(9)->bSearched&&S.Cache(17)->bSearched&&!S.Cache(17)->Contents.Contains(7)&&
+                    !Run->Path.To(Here,Run->Spot(Fog::West),false,false).IsEmpty()&&Run->LabDoors[1]->GetActorLocation().Y>191,
+                    TEXT("suspension retains pocket poses, return route, unique cargo and exit access")))return;
+                Advance(7);return;
+        }
+    }
     // Offscreen day outing. The runner can return fire while crossing the two
     // open aisles. Use the same visibility traces, ammunition and inputs as normal.
     if(Hall&&!East&&Page==EFogPage::Field&&W.Activity==EFogActivity::None&&
@@ -302,6 +428,7 @@ void ARidgeController::StreetTest()
     }
     if(Stage==6&&Elapsed>.32f)
     {
+        if(Lab&&East){Navigate({-300,224,0},40);return;}
         if(!Hall)
         {
             if(!East){Run->SendHome(true);return;}
@@ -385,7 +512,7 @@ void ARidgeController::StreetTest()
         }
         if(East&&Here.X>4900&&Frame(TEXT("street-04b-yard")))return;
         // Do not drop a bend a full grid cell early when sprinting past crates.
-        const double ReachCorner=Hall&&East?16.:45.;
+        const double ReachCorner=(Hall&&East)||Lab?16.:45.;
         while(!StreetSteps.IsEmpty()&&FVector::Dist2D(Here,StreetSteps[0])<ReachCorner)StreetSteps.RemoveAt(0);
         if(W.Exit==Gate||StreetSteps.IsEmpty())
         {
@@ -394,7 +521,7 @@ void ARidgeController::StreetTest()
         }
         auto Turn=(StreetSteps[0]-Here).Rotation();Turn.Pitch=0;SetControlRotation(Turn);
         Forward=1;Side=0;
-        if(Hall&&East)
+        if((Hall&&East)||Lab)
         {
             const double Gap=FVector::Dist2D(Here,StreetSteps[0]);
             const bool Dash=Gap>360.;

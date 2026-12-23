@@ -66,6 +66,10 @@ public:
     TArray<int32> LastFootfall;
     void TickTide();
     void TickSupply();
+    UPROPERTY(Transient) TObjectPtr<class ARidgeBarrier> LabDoors[2];
+    void BuildLab();
+    void ReadAccess(int Id,int Serial);
+    void TickLab(float Dt);
     void BuildWatch(int Map);
     void BuildRepairRoom(int Map);
     void StockRepairRoom();

@@ -364,6 +364,14 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         LineDisplay(PC,Run);
     }
     else FieldVitals(PC,Run);
+    if(S.MapId==Fog::Lab&&!FocusedView&&!Ch->bClose&&Me.Exit<0&&PC->Page==EFogPage::Field)
+    {
+        const FString Room=Fog::FStreet::Sector(S.MapId,Ch->FootPoint());
+        const TCHAR* Advice=!S.bLabAdmit?TEXT("M  4   搜索门禁台"):S.LabTravel<1.f?TEXT("06  开门中"):
+            Me.Count(7)?TEXT("黑匣在包   B 口可用"):TEXT("M  5 档案   6 核心");
+        Plate(31,100,311,34,Veil,5);
+        Type(Room+TEXT("   /   ")+Advice,42,117,289,16,S.bLabAdmit?Moss:Warm,Heavy);
+    }
     if(S.MapId==Fog::Hall&&!FocusedView&&!Ch->bClose&&Me.Exit<0&&PC->Page==EFogPage::Field)
     {
         const FVector Foot=Ch->FootPoint();

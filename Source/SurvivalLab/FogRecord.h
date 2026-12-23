@@ -35,6 +35,7 @@ namespace Fog
     {
         // West landing, clock, counter, customs frontage, quay, freight, rail and the south court.
         if(MapId==Hall)return BudgetSeconds(399,9);
+        if(MapId==Lab)return BudgetSeconds(320,7);
         if(MapId==Tiger)return BudgetSeconds(365,8);
         return MapId==1?BudgetSeconds(258,5):BudgetSeconds(222+175,5+2);
     }
@@ -570,6 +571,8 @@ struct FFogRound
     bool City()const{return Fog::DistrictRaid(MapId);}
     bool bIntroduction=true;
     int32 RelayBy=-1,EchoBy=-1,Decoder=-1,Hits=0,Sent=0,Blocks=0,AIHits=0,AILoot=0,Actions=0,Escaped=0;
+    bool bLabAdmit=false;
+    float LabTravel=0;
     int32 NextSerial=Fog::FirstDrop,NextFocus=-1,Visitor=-1;
     FString NameOf(int32 Id)const{return Visitor>0&&Id==Visitor?TEXT("夜渡 · DUSK"):Fog::Call(Id);}
     float Elapsed=0,Limit=Fog::RaidLimit(0),Decode=0,TrainAt=-1,AirAt=-1,SupplyAt=80,LastTag=-10,LastPing=-10,Trip=0;

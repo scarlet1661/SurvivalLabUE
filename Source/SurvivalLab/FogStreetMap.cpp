@@ -17,7 +17,15 @@ void ARidgeHUD::StreetCard(int Map,float X,float Y,float W,float H)
     }
     for(float A:{17.f,102.f,218.f,336.f})Block(A,61,9,111,Road);
     for(float B:{64.f,111.f,162.f})Block(0,B,368,8,Road);
-    if(Map==Fog::Hall)
+    if(Map==Fog::Lab)
+    {
+        Block(103,60,6,115,Opacity(Moss,.91f));
+        Block(250,60,6,115,Opacity(Brass,.84f));
+        for(int I=0;I<5;++I)for(float B:{73.f,128.f})Block(132+I*23,B,9,25,Opacity(Ash,.61f));
+        Type(TEXT("06"),X+78*K,Y+90*H/233,24*K,14,Moss,Dial,.5f);
+        Type(TEXT("18"),X+263*K,Y+90*H/233,24*K,14,Warm,Dial,.5f);
+    }
+    else if(Map==Fog::Hall)
     {
         Block(102,77,152,73,Opacity(Brass,.36f));
         Block(108,108,127,12,Carbon);
@@ -67,7 +75,7 @@ void ARidgeHUD::StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,flo
         const auto TL=Origin+K*(B.Centre-B.Half);
         Panel(TL.X,TL.Y,FMath::Max(1.,2*K*B.Half.X),FMath::Max(1.,2*K*B.Half.Y),Opacity(B.bVault?Brass:Steel,.58f));
     }
-    if(Full&&(S.MapId==Fog::Tiger||S.MapId==Fog::Hall))
+    if(Full&&S.City())
     {
         auto Name=[&](float A,float B,const TCHAR* Caption,FLinearColor Color)
         {
@@ -75,7 +83,15 @@ void ARidgeHUD::StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,flo
             Plate(P.X-46,P.Y-12,92,24,Veil,4);
             Type(Caption,P.X-44,P.Y,88,15,Color,Heavy,.5f);
         };
-        if(S.MapId==Fog::Hall)
+        if(S.MapId==Fog::Lab)
+        {
+            Name(-3420,-1550,TEXT("返回通道"),Moss);
+            Name(-920,-473,TEXT("06 门禁"),S.bLabAdmit?Moss:Warm);
+            Name(2230,-1720,TEXT("档案机房"),Ivory);
+            Name(2940,1680,TEXT("资料室"),Ivory);
+            Name(7010,-554,TEXT("核心区"),Warm);
+        }
+        else if(S.MapId==Fog::Hall)
         {
             Name(-1580,-579,TEXT("主楼正门"),Ivory);
             Name(1270,-553,TEXT("1F  值班"),Ivory);
@@ -193,7 +209,24 @@ void ARidgeHUD::StreetMap(ARidgeController* PC,AFogRun* Run)
         Type(Run->GateNote(Gate,Run->Player()),A+17,T+87,322,15,Accent);
         Buttons.Add({{A,T},{365,110},I?EKeys::Two:EKeys::One});
     }
-    if(S.MapId==Fog::Hall)
+    if(S.MapId==Fog::Lab)
+    {
+        Box(A,Y+500,115,46,TEXT("3  物资"),EKeys::Three);
+        Box(A+123,Y+500,116,46,TEXT("4  门禁"),EKeys::Four,Goal==Fog::AccessDesk);
+        if(S.LabTravel>=1.f)
+        {
+            Box(A+248,Y+500,117,46,TEXT("5  档案"),EKeys::Five,Goal==Fog::RecordsCase);
+            Box(A,Y+562,170,46,TEXT("6   核心机柜"),EKeys::Six,Goal==Fog::CoreCase);
+            Type(Run->Player().Count(7)?TEXT("黑匣已在背包内"):TEXT("18 号柜 · 黑匣"),A+185,Y+586,179,17,Warm,Heavy);
+            Type(TEXT("10 号柜有保温片。回 A 口无需黑匣。"),A,Y+639,361,16,Paper);
+        }
+        else
+        {
+            Type(TEXT("06 号门   /   受限区域"),A,Y+590,345,19,Warm,Heavy);
+            Type(TEXT("完整搜完门禁台，再到资料室和核心区。"),A,Y+628,361,16,Paper);
+        }
+    }
+    else if(S.MapId==Fog::Hall)
     {
         Box(A,Y+500,153,46,TEXT("3   寻找物资"),EKeys::Three);
         Box(A+164,Y+500,201,46,TEXT("4   实验室入口"),EKeys::Four,Goal==Fog::LabAccess);

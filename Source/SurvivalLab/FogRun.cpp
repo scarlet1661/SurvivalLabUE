@@ -212,6 +212,14 @@ void AFogRun::MakeCache(int32 Id,const FVector& At)
     const int Packed=FogWorks::Specialty(Id);
     if(Packed>=0)C.Contents[0]=Packed;
     if(Bonus>=4)C.Contents[0]=7;
+    if(Round.MapId==Fog::Lab&&Id<Fog::Relay)
+    {
+        // A single real black box. Picking up, dropping and recovering it all
+        // use the same cargo stack. The approach has only ordinary supplies.
+        for(auto& Kind:C.Contents)Kind=FMath::Min(Kind,At.X<320?3:5);
+        if(Id==Fog::RecordsCase)C.Contents[0]=6;
+        if(Id==Fog::CoreCase)C.Contents[0]=7;
+    }
     C.Contents.Sort([](int32 A,int32 B){return Fog::Goods(A).Value>Fog::Goods(B).Value;});
 }
 AFogPoint* AFogRun::PlaceDrop(FFogCache& C)
@@ -271,6 +279,7 @@ void AFogRun::Prepare()
         Round.SupplySite=(Round.Seed&0x7fffffff)%3;
         for(int32 I=0;I<Fog::Relay;++I)MakeCache(I,Spot(I));
     }
+    if(Round.MapId==Fog::Lab){BuildLab();if(bMapFault)return;}
     if(!Round.City()&&!FogRoom::ArrangeCases(*this,Restore))
     {
         bMapFault=true;
