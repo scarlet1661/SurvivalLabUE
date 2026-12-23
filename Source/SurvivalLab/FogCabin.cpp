@@ -94,15 +94,62 @@ bool AFogCabin::Open(ARidgeController* Controller)
         else Light=NewObject<UPointLightComponent>(this);
         Light->SetupAttachment(GetRootComponent());
         Light->SetRelativeLocationAndRotation(Lamp.At,Lamp.Direction.Rotation());
-        Light->SetCastShadows(Lamp.Lumens>=900.f);
+        const bool Port=Lamp.At.Y< -295.&&Lamp.Kind==Cabin06::ELight::Rect;
+        const bool Ceiling=Lamp.Lumens>=900.f;
+        const bool Aft=Lamp.At.X< -245.&&Lamp.Kind==Cabin06::ELight::Point;
+        const bool Reading=Lamp.Kind==Cabin06::ELight::Spot;
+        Light->SetCastShadows(Ceiling||Port);
+        if(auto* Point=Cast<UPointLightComponent>(Light))
+        {
+            Point->SetSourceRadius(Reading?2.2f:5.6f);
+            Point->SetSoftSourceRadius(Reading?4.f:10.f);
+        }
+        if(Ceiling||Port)
+        {
+            Light->ContactShadowLength=.038f;
+            Light->ContactShadowCastingIntensity=.72f;
+        }
+        Light->SetSpecularScale(Ceiling?.72f:Port?.95f:.48f);
         Light->SetAttenuationRadius(Lamp.Radius);
         Light->SetIntensityUnits(ELightUnits::Lumens);
-        // Match the fixed exposure of Fogline's outdoor lights (sun ~= 6).
-        Light->SetIntensity(Lamp.Lumens*.005f);
-        Light->SetLightColor(Lamp.Color);
+        // Practical lights calibrated for the fixed exposure. Keep the
+        // amber cage separate from the cool bench and shelf lights.
+        const bool Counter=Lamp.Kind==Cabin06::ELight::Rect&&Lamp.At.X>850.;
+        const float Gain=Aft?.041f:Reading?.008f:Ceiling?.0057f:
+            Counter?.0052f:Lamp.At.X>310.?.012f:.0075f;
+        Light->SetIntensity(Lamp.Lumens*Gain);
+        FLinearColor Tint=Lamp.Color;
+        if(Aft)Tint={1.f,.393f,.115f};
+        else if(Reading)Tint={1.f,.59f,.252f};
+        else if(Port)Tint={.59f,.815f,1.f};
+        else if(Ceiling)Tint=Lamp.At.X<0?FLinearColor(1.f,.697f,.381f):
+            Lamp.At.X<100?FLinearColor(1.f,.878f,.719f):FLinearColor(.692f,.86f,1.f);
+        Light->SetLightColor(Tint);
         Light->RegisterComponent();
-        if(Lamp.At.Y< -295.&&Lamp.Kind==Cabin06::ELight::Rect)PortLight=Light;
+        if(Port)PortLight=Light;
     }
+    // Broad reflected light from the port ledge and starboard locker
+    // lamps. A fixed pair in cabin space, including during a turntable
+    // inspection. Keep their falloff inside the 06 bulkheads.
+    auto Bounce=[this](const TCHAR* Name,FVector At,FVector Toward,FLinearColor Tint,float Flux,float ReachCm)
+    {
+        auto* PanelLight=NewObject<URectLightComponent>(this,Name);
+        PanelLight->SetupAttachment(GetRootComponent());
+        PanelLight->SetRelativeLocationAndRotation(At,(Toward-At).Rotation());
+        PanelLight->SetSourceWidth(105.f);
+        PanelLight->SetSourceHeight(86.f);
+        PanelLight->SetAttenuationRadius(ReachCm);
+        PanelLight->SetIntensityUnits(ELightUnits::Candelas);
+        PanelLight->SetIntensity(Flux);
+        PanelLight->SetLightColor(Tint);
+        PanelLight->SetCastShadows(false);
+        PanelLight->SetSpecularScale(.39f);
+        PanelLight->RegisterComponent();
+    };
+    Bounce(TEXT("PortReturn"),{10,-135,175},{-105,-16,131},{1.f,.823f,.662f},3.45f,303.f);
+    Bounce(TEXT("LockerReturn"),{-161,122,195},{-95,0,126},{.43f,.706f,1.f},2.49f,249.f);
+    // The warm passage return falls off before it reaches the armourer's face.
+    Bounce(TEXT("GateReturn"),{559,12,158},{732,-5,126},{1.f,.83f,.59f},4.2f,274.f);
     if(!OpenCrossing())return false;
     bReady=true;
     if(auto* V=PC->Voyage())V->bCabinFlow=true;

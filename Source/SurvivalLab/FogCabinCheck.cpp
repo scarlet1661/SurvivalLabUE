@@ -19,6 +19,7 @@
 #include "EngineUtils.h"
 #include "Engine/StaticMesh.h"
 #include "Components/DirectionalLightComponent.h"
+#include "Components/RectLightComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "AudioDevice.h"
 #include "Components/AudioComponent.h"
@@ -838,6 +839,13 @@ void ARidgeController::CabinBench()
         if(!Check(HasLayer(Room,TEXT("SM_Cabin06"),FVector::ZeroVector)&&
             HasLayer(Room,TEXT("SM_LivedIn06"),FVector::ZeroVector)&&Stow==1&&Base.Equals(FVector(30000.,-30000.,6200.),.1),
            TEXT("one fitted bunk layer, blocked stow and verified room origin for the sky")))return;
+        int Returns=0;
+        for(auto* Lamp:Room->GetComponents())
+            if(auto* Rect=Cast<URectLightComponent>(Lamp);Rect&&
+                (Rect->GetFName()==TEXT("PortReturn")||Rect->GetFName()==TEXT("LockerReturn"))&&
+                !Rect->CastShadows&&Rect->Intensity>0.f&&Rect->AttenuationRadius<=310.f)++Returns;
+        if(!Check(Room->LastShelter==1.f&&Returns==2&&Room->PortLight&&Room->PortLight->CastShadows,
+            TEXT("closed hull screens the sea fill with projected port light and two short local bounces")))return;
         Shot(TEXT("cabin-entry"));
         if(Mixing){SetMix(0.f);Advance(401);}else Advance();
         return;
@@ -1552,6 +1560,7 @@ void ARidgeController::CabinBench()
         if(!Day&&!Check(State.R>ClockProbe&&!ProbeOrigin.Equals(Hull,.0001),TEXT("independent heave and advancing plume time at the window")))return;
         ProbeOrigin=Hull;
         ClockProbe=State.R;
+        if(!Check(Room->LastShelter==0.f,TEXT("porthole clears indoor attenuation before looking to sea")))return;
         Shot(Day?TEXT("cabin-sea"):TEXT("cabin-sea-night"));
         Room->PreviewHour=Day?1.f:-1.f;
         Advance(Day?2711:28);return;
@@ -1651,6 +1660,7 @@ void ARidgeController::CabinBench()
                 Hit.GetActor()==Room&&FMath::Abs(Hit.ImpactPoint.Z-DeckBase.Z-55.)<.2,
                 TEXT("raised mooring posts have a real 55 cm player barrier")))return;
         }
+        if(!Check(Room->LastShelter==0.f,TEXT("service deck receives outdoor fill even at the same hour")))return;
         Shot(TEXT("cabin-deck"));Advance(2010);return;
     }
     if(Stage==2010)

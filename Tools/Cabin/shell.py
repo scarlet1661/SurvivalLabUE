@@ -1,10 +1,10 @@
 """Hull, bulkheads, frames, services, porthole, passage and the two separate meshes."""
 from kit import *
 
-HI = Paint('7d867b', rust=.52, seed=2); LO = Paint('46524f', grime=.6, rust=.55, seed=6)
-RIB = Paint('69736a', rust=.5, seed=11); TOP = Paint('8c9287', grime=0, rust=.34, seed=19, low=0)
-DARK = '182022'; PIPE = '6f7a72'; FIRE = '7c3b2e'; BRASS = '827253'; CREAM = 'cfcab4'; INK = '20282a'
-OCHRE = '94794a'; RUB = '1b2122'; NAVY = '34474d'
+HI = Paint('b3ae96', rust=.52, seed=2); LO = Paint('164849', grime=.6, rust=.55, seed=6)
+RIB = Paint('597574', rust=.5, seed=11); TOP = Paint('bbb9a7', grime=0, rust=.34, seed=19, low=0)
+DARK = '182022'; PIPE = '73847e'; FIRE = 'bd422b'; BRASS = 'b5864a'; CREAM = 'cfcab4'; INK = '20282a'
+OCHRE = 'e4a43a'; RUB = '1b2122'; NAVY = '1c4452'
 FRAMES = (-240, -165, -90, -15, 60, 135, 200, 280)
 PORT = Vector((240, -200, 157)); PR = 23.
 
@@ -18,10 +18,10 @@ def wallpart(o, u, z0, z1, cell=7):
 
 def floor():
     def tread(p):
-        c = dye(linear('4a5150'), 1 + .2 * nz(p, .02, 3) + .16 * nz(p, .11, 8))
+        c = dye(linear('3a4849'), 1 + .2 * nz(p, .02, 3) + .16 * nz(p, .11, 8))
         # People keep to the middle and turn in front of the cabinets.
         lane = clamp(1 - abs(p.y - 18) / 92) * .62 + .5 * clamp(1 - math.hypot(p.x - 130, p.y - 105) / 75) + .45 * clamp(1 - math.hypot(p.x - 215, p.y + 100) / 60)
-        c = mix(c, '8f8f84', .85 * lane * ease(-.25, .6, nz(p, .05, 14) + .45 * nz(p, .21, 1)))
+        c = mix(c, '667371', .85 * lane * ease(-.25, .6, nz(p, .05, 14) + .45 * nz(p, .21, 1)))
         edge = max(0, (abs(p.y) - 150) / 60)
         return mix(c, RUST, .4 * edge * ease(-.1, .6, nz(p, .04, 21)))
     xs = (-299, -165, 0, 165, 293); ys = (-209, -70, 70, 209)
@@ -40,6 +40,13 @@ def floor():
             face([(x, a, 1.15), (x + 1.7, a, 1.15), (x + 1.7, b, 1.15), (x, b, 1.15)], dye('2f3737', k), 'Rubber')
             face([(x, a, .7), (x, a, 1.15), (x, b, 1.15), (x, b, .7)], dye('171d1d', 1), 'Rubber')
             face([(x + 1.7, a, 1.15), (x + 1.7, a, .7), (x + 1.7, b, .7), (x + 1.7, b, 1.15)], dye('171d1d', 1), 'Rubber')
+    # Stitched amber binding and recessed keepers, below the boot sole.
+    for y in (y0+1.45,y1-1.45):
+        for i in range(11):
+            x=x0+16+i*30
+            box((x,y,.77),(29.9,1.22,.14),dye('b9781e',.76+.28*nz(Vector((x,y,0)),.09)),'Rubber')
+        for x in (-61,48,157,265):
+            lathe((x,y,.83),Z,[(.85,0),(.8,.14),(.38,.17),(.32,.02),(0,.02)],STEEL,10)
     # Flush lashing points and a scupper.
     for x, y in ((-130, 92), (30, 92), (-240, 20), (-130, -78), (95, -78)):
         lathe((x, y, 0), Z, [(6.2, 0), (6.2, .3), (5.2, .42), (4.6, .12), (0, .12)], '59605c', 20)
@@ -65,7 +72,7 @@ def walls():
         for s in (-1, 1):
             box((x, s * 204.6, 130), (1.3, 7.2, 262), dye(linear('59635b'), .9))
             case((x, s * 201, 129), (9.5, 2, 250), RIB, b=.5, wear=.62, cell=9, seed=k)
-            weld((x + 1, s * 207.8, 8), (x + 1, s * 207.8, 258), '69736a'); weld((x - 1, s * 207.8, 8), (x - 1, s * 207.8, 258), '69736a')
+            weld((x + 1, s * 207.8, 8), (x + 1, s * 207.8, 258), '597574'); weld((x - 1, s * 207.8, 8), (x - 1, s * 207.8, 258), '597574')
             face([(x, s * 200, 255), (x, s * 200, 228), (x, s * 188, 243), (x, s * 173, 255)][::s], RIB(Vector((x, s * 190, 245))), 'Enamel')
             for q in range(3): hexbolt((x + 2.8, s * 200, 18 + q * 11), (0, -s, 0), .95)
         box((x, 0, 262), (1.3, 412, 11), dye(linear('6c756b'), .9))
@@ -139,7 +146,7 @@ def bulkhead():
         for a, b in ((290, 296), (312, 318)):
             panel((a, s * W, 0) if s < 0 else (b, s * W, 0), X * (b - a) * -s, Z * H, OCHRE, cell=7)
         # Rounded rubber seal on both lips of the slot.
-        for xx in (296.4, 311.7): tube(bend([(xx, s * (W + 2.4), 0), (xx, s * (W + 2.4), H + 2.4), (xx, 0, H + 2.4)], 4), .75, RUB, 'Rubber', 8)
+        for xx in (296.1, 311.9): tube(bend([(xx, s * (W + 2.4), 0), (xx, s * (W + 2.4), H + 2.4), (xx, 0, H + 2.4)], 4), .75, RUB, 'Rubber', 8)
     for a, b in ((290, 296), (312, 318)): panel((a, W, H), X * (b - a), Y * -2 * W, OCHRE, cell=7)
     panel((293, -66, -.5), X * 25, Y * 256, '1b2122', cell=60)
     # Coaming proud of the plate, back to the 290 line.
@@ -181,11 +188,23 @@ def front_details():
     # Damage control corner right of the door.
     cx, cy = 281, 113
     case((289, cy, 62), (3, 12, 44), '434d4b', b=.4, wear=.4)
-    lathe((cx, cy, 34), Z, [(0, 0), (6.4, 0), (7.1, 1.2), (7.1, 40), (6.3, 44.5), (3.2, 47.5), (2.4, 48), (2.4, 51), (0, 51)], lambda p: wear_tone(p, linear('74382c'), .3), 26)
+    lathe((cx, cy, 34), Z, [(0, 0), (6.4, 0), (7.1, 1.2), (7.1, 40), (6.3, 44.5), (3.2, 47.5), (2.4, 48), (2.4, 51), (0, 51)], lambda p: wear_tone(p, linear('b32e1a'), .3), 26)
     for z in (45, 68): lathe((cx, cy, z), Z, [(7.4, 0), (7.4, 2.2)], '5f665f', 24); box((287, cy, z + 1), (4, 9, 2.2), '5f665f')
     lathe((cx, cy, 52), Z, [(7.2, 0), (7.2, 11)], 'bcb69f', 26)
     box((cx - 1, cy, 87), (9, 2, 1.6), INK); box((cx - 2, cy, 90), (10, 2, 1.2), '3b4444')
     tube(bend([(cx - 2, cy, 85), (cx - 6, cy - 7, 84), (cx - 6, cy - 9, 60), (cx - 5, cy - 8, 42)], 7), 1.1, RUB, 'Rubber', 8)
+    # Coded label on the cylinder. Fold the paint around its circumference,
+    # and seat the pressure gauge on its valve, in the hose loop.
+    for a,b,z,h,tint in ((-.53,.53,62,1.05,FIRE),(-.53,.53,52,.65,FIRE),
+                         (-.5,.16,59.6,.55,INK),(-.5,.46,58.1,.34,INK),
+                         (-.5,.39,56.9,.34,INK),(-.5,.3,55.7,.34,INK)):
+        for k in range(8):
+            q=[a+(b-a)*(k+j)/8 for j in (0,1)]
+            face([(cx-7.26*cos(q[s]),cy+7.26*sin(q[s]),z+t*h) for s,t in ((0,0),(0,1),(1,1),(1,0))],tint,'Enamel')
+    lathe((cx-1.5,cy,84),-X,[(1.05,0),(1.1,2),(2,2.4),(2,3.35),(1.72,3.46),(0,3.46)],BRASS,16)
+    lathe((cx-4.97,cy,84),-X,[(1.51,0),(1.51,.11),(0,.11)],CREAM,16)
+    beam((cx-5.16,cy,84),(cx-5.16,cy+.71,84.94),.14,.18,INK)
+    torus((cx+1.6,cy-1.86,87),-X,1.68,.17,BRASS,16,6)
     solid('Extinguisher', 270, 290, 102, 122, 30, 94, 'detail')
     case((288, 122, 153), (10, 46, 52), Paint('5f6a64', low=0, rust=.3, seed=13), b=.9, wear=.5, skip=('+x',))
     case((282.6, 122, 155), (1.4, 38, 40), '56615c', b=.4, wear=.7)
@@ -199,18 +218,29 @@ def front_details():
     # Cork board and clipboards over the bench.
     y, z = -145, 146
     case((291, y, z), (3, 78, 56), '6b513c', 'Wood', b=.5, wear=0, cell=20, skip=('+x',)); box((289.3, y, z), (.5, 72, 50), '8a6f50', 'Wood')
-    def page(yy, zz, w, h, tint, tilt, lines, off=.35):
-        a = math.radians(tilt); r = Y * cos(a) + Z * sin(a); u = Z * cos(a) - Y * sin(a); q = Vector((289 - off, yy, zz))
-        face([q + r * w / 2 - u * h / 2, q - r * w / 2 - u * h / 2, q - r * w / 2 + u * h / 2, q + r * w / 2 + u * h / 2][::-1], dye(tint, 1), 'Enamel')
-        for i in range(lines):
-            ww = w * (.74 if i % 4 else .5); s = q - X * .06 + u * (h * .34 - i * h * .7 / max(1, lines)) - r * (w * .38 - ww / 2)
-            face([s + r * ww / 2 - u * .12, s - r * ww / 2 - u * .12, s - r * ww / 2 + u * .12, s + r * ww / 2 + u * .12][::-1], rgb('5c5f58'), 'Enamel')
-        lathe(q + u * (h * .44), -X, [(.75, 0), (.6, .9), (0, 1.1)], rng.choice((FIRE, BRASS, NAVY)), 10)
-    page(-168, 156, 19, 26, 'c4bd9f', 2, 9); page(-146, 158, 15, 20, 'b8ac87', -3, 7); page(-124, 152, 21, 28, 'cdc8b2', 1, 10)
-    page(-151, 134, 22, 15, '9fae9f', 4, 4, .6); page(-174, 130, 10, 12, 'b59a5e', -6, 3); page(-114, 130, 9, 9, 'c4bd9f', 5, 3, .7)
-    # Pencilled harbour chart, plain lines without any real place.
-    base = Vector((288.2, -122, 152)); pts = [(-8, 7), (-5, 9), (-2, 5), (1, 6), (3, 2), (2, -2), (6, -5), (8, -9)]
-    for (a, b), (c, d) in zip(pts, pts[1:]): beam(base + Y * a + Z * b, base + Y * c + Z * d, .1, .3, '4e6468')
+    def page(yy, zz, w, h, cell, tilt, off=.35):
+        a = math.radians(tilt); r = Y * cos(a) + Z * sin(a); u = Z * cos(a) - Y * sin(a)
+        q = Vector((289 - off, yy, zz))
+        # Successive folds catch the desk light. Leave a border clear of other cells at distance.
+        def mark(s, t):
+            lift = .205 * sin(s*pi*2) * sin(t*pi) + .45*max(0., (s-t-.83)*6)
+            pt = q + r*w*(s-.5) + u*h*(t-.5) - X*lift
+            tex = (.5*(cell%2)+.016+.468*s, .5*(1-cell//2)+.013+.474*t)
+            return pt, tex
+        for i in range(5):
+            for j in range(4):
+                pos, uv = zip(*(mark((i+v)/5, (j+b)/4) for v,b in ((0,0),(0,1),(1,1),(1,0))))
+                face(pos, 'fff6dd', 'PortRecords', list(uv))
+        lathe(q + u*(h*.44) + r*(w*.08), -X, [(.78, 0), (.8, .4), (.53, .93), (0, 1.1)], rng.choice((FIRE, BRASS, NAVY)), 10)
+    page(-160, 150, 35, 34, 0, 2)
+    page(-124, 154, 26, 26, 1, -3)
+    page(-130, 133, 18, 19, 3, 6, .95)
+    page(-173, 132, 15.8, 15.5, 2, -6, 1.)
+    # Short wax pencil and spare brass clip suspended under the new tide card.
+    rod((288, -153, 127), (288, -139, 129), .45, OCHRE, n=7)
+    rod((288, -139, 129), (288, -137, 129.3), .45, CREAM, n=7, r2=.065)
+    for yy in (-173, -162, -151, -140, -129, -118):
+        hexbolt((289.5, yy, 172.5), -X, .47, BRASS, .36)
     anchor('notice_board', 'prop', (289, -145, 146), (-1, 0, 0), note='委托或剧情纸张可贴位，净面 72 x 50。', stand=[232, -84, 0])
 
 
@@ -220,7 +250,7 @@ def aft_wall():
     def oval(k, grow, x):
         a = 2 * pi * k / n; c, s = cos(a), sin(a); s = 0. if abs(s) < 1e-6 else s; r = hw + grow; st = hh - hw
         return Vector((x, -(c * r), cz + s * r + (st if s > 0 else -st if s < 0 else 0)))
-    skin = Paint('5d6963', grime=.5, rust=.5, seed=23); rim = Paint('4c5854', rust=.6, seed=29)
+    skin = Paint('0f5157', grime=.5, rust=.5, seed=23); rim = Paint('324e50', rust=.6, seed=29)
     prof = [(9, -293, rim), (9, -288, rim), (7.6, -286.6, rim), (2, -286.6, rim), (1.2, -288, rim), (.2, -288, rim), (-.6, -285.8, skin), (-2.6, -284.4, skin)]
     for (g, x, p0), (g1, x1, _) in zip(prof, prof[1:]):
         for k in range(n):
@@ -236,27 +266,40 @@ def aft_wall():
     torus_pts = [oval(k, .4, -287) for k in range(n)]; tube(torus_pts, 1., RUB, 'Rubber', 6, closed=True)
     for z in (52, 144): case((-283.6, 0, z), (2.4, 62, 5), skin, b=.6, wear=.6, cell=12)
     case((-283.9, 0, 98), (1.8, 5, 118), skin, b=.6, wear=.5, cell=12)
-    handwheel((-276, 0, 98), X, 17, 1.35, '8d9088', 5, 3.2); rod((-285, 0, 98), (-275, 0, 98), 2.1, STEEL, n=14)
+    handwheel((-276, 0, 98), X, 17, 1.35, 'db8a23', 5, 3.2); rod((-285, 0, 98), (-275, 0, 98), 2.1, STEEL, n=14)
     lathe((-285, 0, 98), X, [(8, 0), (8, 1.6), (6.5, 2.6), (0, 2.6)], '4c5753', 24)
     for k in (4, 10, 18, 24, 32, 38, 46, 52):
         p = oval(k, 3.5, -286.6); d = (Vector((-286.6, 0, cz + clamp(p.z - cz, -38, 38))) - p).normalized()
         rod(p, p + X * 5, 1.5, '777d75', n=10); beam(p + X * 3.6 - d * 3, p + X * 3.6 + d * 8.5, 2.2, 1.9, '8a8f86')
     for z in (60, 136):
         case((-285.5, 46.5, z), (5, 12, 9), rim, b=.7, wear=.6); rod((-283, 50, z - 7), (-283, 50, z + 7), 1.9, STEEL, n=12, bev=.4)
-    stencil('06 - E', (-282.1, 0, 162), 22, 6, 'b9b49e', -Y)
+    # Stamped escape-hatch plaque and its lock index. No floating marking across the centre rib.
+    case((-282.8, 0, 162), (2., 32, 10.4), NAVY, b=.38, wear=.36, skip=('-x',))
+    stencil('06 - E', (-281.72, 0, 162), 22, 6, 'f8e8c0', -Y)
+    for s in (-1,1):
+        hexbolt((-281.8,s*14,162), X, .58, BRASS)
+        box((-282.21,0,98+s*46),(.23,52,.79),OCHRE)
+        for yy in (-26,26): hexbolt((-282.36,yy,98+s*46),X,.99,STEEL)
+    torus((-281.9,0,98),X,6.1,.46,BRASS,24,6)
+    hexbolt((-273.76,0,98),X,1.51,'584130',.68)
+    for i in range(12):
+        a=i*pi/6
+        d=Y*cos(a)+Z*sin(a)
+        p=Vector((-284.07,0,98))
+        beam(p+d*21,p+d*(24 if i%3==0 else 22.6),.31,.76,CREAM)
     box((-289.5, 0, 14), (4, 82, 3), '2c3535')
     solid('AftHatch', -290, -272, -50, 56, 10, 190, 'detail')
     # Wire-caged lamp above it.
     lathe((-294, 0, 206), X, [(9, 0), (9, 3), (7.5, 5), (7.5, 6)], '4e5a56', 24)
-    lathe((-288, 0, 206), X, [(6, 0), (6, 4), (4.6, 8), (2, 9.8), (0, 10)], 'c6a271', 20, 'Glow')
+    lathe((-288, 0, 206), X, [(6, 0), (6, 4), (4.6, 8), (2, 9.8), (0, 10)], 'f89c42', 20, 'Glow')
     for i in range(6):
         v = Y * cos(i * pi / 3) + Z * sin(i * pi / 3); tube([Vector((-289, 0, 206)) + v * 7.5, Vector((-282, 0, 206)) + v * 7.3, Vector((-277.5, 0, 206)) + v * 4, Vector((-276.5, 0, 206))], .38, '879087', n=6)
     torus((-283, 0, 206), X, 7.3, .38, '879087', 24, 6)
     light('aft_bulkhead', 'point', (-268, 0, 206), [1., .76, .5], radius=360, lumens=260, note='暖色壁灯，常亮。')
     # Distribution board and trunking.
-    case((-284, 105, 142), (12, 52, 74), Paint('616c65', low=0, rust=.35, seed=33), b=1., wear=.55, skip=('-x',))
-    case((-277.3, 105, 142), (1.6, 46, 68), Paint('6c766e', low=0, rust=.2, seed=34), b=.5, wear=.7)
-    louvre((-276.4, 92, 115), Y * 26, Z * 12, 5, '6c766e')
+    case((-284, 105, 142), (12, 52, 74), Paint('204649', low=0, rust=.35, seed=33), b=1., wear=.55, skip=('-x',))
+    case((-277.3, 105, 142), (1.6, 46, 68), Paint('42676a', low=0, rust=.2, seed=34), b=.5, wear=.7)
+    louvre((-276.4, 92, 115), Y * 26, Z * 12, 5, '42676a')
     for y in (94, 105, 116): lathe((-276.5, y, 162), X, [(3.6, 0), (3.6, .7), (3, .9), (0, .9)], 'b9b49e', 20); beam((-275.4, y, 162), (-275.4, y + 1.6, 164.2), .2, .4, FIRE)
     for i, y in enumerate((92, 101, 110, 119)): lathe((-276.5, y, 148), X, [(1.7, 0), (1.7, .6), (1.1, 1.4), (0, 1.6)], ('3f5c4a', '3f5c4a', OCHRE, '3c4443')[i], 12)
     beam((-275, 125.5, 138), (-275, 125.5, 148), 2, 1.4, STEEL); lathe((-276.3, 125.5, 136), X, [(2, 0), (2, 2), (0, 2)], BRASS, 12)
@@ -271,16 +314,16 @@ def aft_wall():
         w = 5 + 11 * min(1, v * 2.2); s = u * 2 - 1
         return (-280.5 + 2.4 * cos(s * 8 + v * 2) * (1 - .4 * v) + 1.2 * v, -88 + s * w, 175 - v * 62)
     solid('CoatPegs', -290, -277, -116, -70, 106, 184, 'detail')
-    sheet(towel, 26, 18, lambda p, u, v: mix('8b9089', '4c5f66', 1. if v > .82 and v < .88 else 0))
+    sheet(towel, 26, 18, lambda p, u, v: mix('bdc1b3', '164758', 1. if v > .82 and v < .88 else 0), m='Twill')
 
 
 def risers():
     """Firemain and fresh water in the aft starboard corner; tidy, valved, labelled by colour."""
-    for i, (x, r, c) in enumerate(((-274, 5.2, '6f3d30'), (-256, 4., '5d6f6b'), (-242, 3.2, '74796f'))):
+    for i, (x, r, c) in enumerate(((-274, 5.2, '9b3224'), (-256, 4., '5d6f6b'), (-242, 3.2, '74796f'))):
         y = 188 - i * .5; col = Paint(c, low=30, rust=.5, seed=i + 50)
         tube([(x, y, 0), (x, y, 60), (x, y, 130), (x, y, 200), (x, y, 268)], r, col, n=18, caps=False)
         for z in (6, 214): lathe((x, y, z), Z, [(r, 0), (r * 1.7, 0), (r * 1.7, 2), (r, 2)], dye(rgb(c), .8), 22)
-        valve((x, y, (98, 122, 84)[i]), Z, -Y, r * .95, dye(rgb(c), .95), ('7c3b2e', '3e5a63', '8d7a48')[i])
+        valve((x, y, (98, 122, 84)[i]), Z, -Y, r * .95, dye(rgb(c), .95), ('bd422b', '3e5a63', '8d7a48')[i])
         for z in (48, 178):
             case((x, y + 7, z), (r * 2 + 5, 8, 4), '79807a', b=.4, wear=.3); torus((x, y, z), Z, r + .4, .7, '858b83', 22, 6)
     lathe((-256, 180, 160), -Y, [(5, 0), (5, 2.2), (4.4, 2.8), (4.4, 2.4), (0, 2.4)], lambda p: linear('c9c4ae') if p.y < 178 else linear('6b5c3c'), 26)
@@ -326,7 +369,7 @@ def services():
         y = -188 + i * 3.7; r = (1.5, 1.1, 1.3, .9, 1.6, 1.2, 1.)[i]; s = rng.uniform(0, 6)
         tube([(x, y + .8 * sin(x * .03 + s), 243 + r + .5 * sin(x * .05 + s * 2)) for x in range(-289, 290, 22)], r, tones[i], 'Rubber', 7)
     for x in (-245, -125, -5, 115, 235): tube([(x, -191, 243), (x, -190, 247.4), (x, -164, 247.4), (x, -163, 243)], .4, '8b8f85', n=5)
-    for i, (y, r, c) in enumerate(((-128, 3.1, '6f3d30'), (-118, 2.1, '7b8279'), (-111, 1.5, '8a7a55'))):
+    for i, (y, r, c) in enumerate(((-128, 3.1, '9b3224'), (-118, 2.1, '7b8279'), (-111, 1.5, '8a7a55'))):
         tube([(-292, y, 249), (0, y, 249), (292, y, 249)], r, Paint(c, low=0, rust=.5, seed=i), n=14, caps=False)
         for x in (-205, -52, 98, 235):
             rod((x, y, 249), (x + 3, y, 249), r + .7, dye(rgb(c), .75), n=14)
@@ -338,13 +381,13 @@ def services():
 def passage():
     """Short lane behind the main door. Scenery plus a collision box, not a play space."""
     a, b, w, h = 318, 640, 82, 232
-    side = Paint('707a72', rust=.5, grime=.55, seed=80); low = Paint('3f4b4a', rust=.5, grime=.55, seed=83); deck = Paint('454e4c', rust=.4, fade=.2, low=0, seed=86)
+    side = Paint('a6a592', rust=.5, grime=.55, seed=80); low = Paint('1e5353', rust=.5, grime=.55, seed=83); deck = Paint('454e4c', rust=.4, fade=.2, low=0, seed=86)
     for s in (-1, 1):
         o, u = ((b, -w, 0), X * (a - b)) if s < 0 else ((a, w, 0), X * (b - a))
         panel(o, u, Z * 96, low, cell=10); panel((o[0], o[1], 96), u, Z * (h - 96), side, cell=10)
         tube([(a, s * (w - 5), 92), (b, s * (w - 5), 92)], 1.9, lambda p: wear_tone(p, linear('8b9088'), .6), n=10)
         for x in (344, 440, 520, 600): case((x, s * (w - 2.5), 92), (4, 5, 4), '59635e', b=.4, wear=0)
-        tube([(a, s * (w - 11), 216), (b, s * (w - 11), 216)], 4., Paint('6f3d30' if s > 0 else '757d75', low=0, rust=.5, seed=s), n=14); tube([(a, s * (w - 20), 222), (b, s * (w - 20), 222)], 2., '5f6963', n=10)
+        tube([(a, s * (w - 11), 216), (b, s * (w - 11), 216)], 4., Paint('9b3224' if s > 0 else '757d75', low=0, rust=.5, seed=s), n=14); tube([(a, s * (w - 20), 222), (b, s * (w - 20), 222)], 2., '5f6963', n=10)
         for y0, y1 in ((56, w),):
             o = (318, s * (y0 if s > 0 else y1), 0); panel(o if s > 0 else (318, -y1, 0), Y * (y1 - y0), Z * h, side, cell=10)
     panel((318, -56, 206), Y * 112, Z * (h - 206), side); panel((a, -w, 0), X * (b - a), Y * 2 * w, deck, cell=10); panel((a, w, h), X * (b - a), Y * -2 * w, dye(linear('757c73'), 1), cell=12)
@@ -375,7 +418,7 @@ def passage():
 def door():
     """Closed pose, scene pivot. Everything stays between x 296.9 and 311.1 so it clears the pocket."""
     W, z0, z1 = 62, 1.2, 212; mid = (z0 + z1) / 2
-    skin = Paint('5b6761', grime=.55, rust=.42, seed=120); rib = Paint('4b5753', grime=.55, rust=.34, seed=121)
+    skin = Paint('135557', grime=.55, rust=.42, seed=120); rib = Paint('274648', grime=.55, rust=.34, seed=121)
     case((305, 0, mid), (6, 2 * W, z1 - z0), skin, b=.5, wear=.5, cell=7)
     for s in (-1, 1): case((300, s * 50.5, mid), (4.6, 9, z1 - z0 - 8), rib, b=.9, wear=.9, cell=8, skip=('+x',), seed=s)
     for i, z in enumerate((9, 58, 153, 203)): case((300, 0, z), (4.6, 92, 9 if i in (0, 3) else 7), rib, b=.9, wear=.85, cell=8, skip=('+x',), seed=i)
@@ -385,13 +428,28 @@ def door():
     # Flat dogging wheel and its four throw bars, inside the rib depth.
     c = Vector((300.2, 0, 106))
     lathe((302, 0, 106), -X, [(24, 0), (24, .6), (22.6, 1), (0, 1)], '424e4b', 40)
-    handwheel(c - X * .6, -X, 18, 1.15, '8c9087', 5, 4)
+    handwheel(c - X * .6, -X, 18, 1.15, 'e89427', 5, 4)
     for s in (-1, 1):
         rod((300.4, s * 5, 106), (300.4, s * 46, 106), 1.2, STEEL, n=10); case((300, s * 33, 106), (3.6, 5, 7), rib, b=.6, wear=.7)
         rod((300.4, s * 6, 111), (300.4, s * 6, 150), 1., STEEL, n=10); rod((300.4, s * 6, 101), (300.4, s * 6, 62), 1., STEEL, n=10)
+    # Mark the lock ring itself. Offset the two colours at the open and shut detents.
+    torus((300.9,0,106),-X,22.35,.38,'94754d',44,6)
+    for k in range(24):
+        a=2*pi*k/24
+        d=Y*cos(a)+Z*sin(a)
+        base=Vector((300.71,0,106))
+        beam(base+d*19.2, base+d*(21.8 if k%3==0 else 20.5),.29,1.14 if k%3==0 else .59,
+             FIRE if k in (5,6,7) else CREAM)
+    hexbolt((297.62,0,106),-X,1.72,'8e643c',.44)
+    for s in (-1,1):
+        for zz in (58,153):
+            for yy in (13,40): hexbolt((297.68,yy*s,zz),-X,.97,BRASS,.58)
+        for z in (24,178):
+            box((301.87,s*34,z),(.23,8,.87),OCHRE)
+            box((301.87,s*34,z+2.27),(.23,8,.35),CREAM)
     # Recessed pull, striped lip and cabin number.
     case((300.8, -38.5, 84), (2.2, 10, 25), '1c2425', b=.5, wear=.2); rod((299, -38.5, 75), (299, -38.5, 93), 1.15, lambda p: wear_tone(p, linear('8f938a'), .9), n=12)
-    stencil('06', (301.8, 0, 178), 34, 24, 'b7b29b', Y);
+    stencil('06', (301.8, 0, 178), 34, 24, 'fff2c9', Y);
     for i in range(6):
         z = 16 + i * 6; loop = [Vector((301.75, -20 + dy, zz)) for dy, zz in ((0, z), (40, z), (40, z + 2.6), (0, z + 2.6))]
         face(loop[::-1], dye(OCHRE, .86 + .05 * (i % 3)), 'Enamel')
@@ -400,7 +458,7 @@ def door():
     for y, z, l in ((-36, 150, 40), (34, 200, 40), (14, 150, 26), (-14, 56, 34)): streak((302, y, z), -X, 7, l, skin, .8)
     # Passage side.
     for i, z in enumerate((20, 106, 192)): case((309.4, 0, z), (2.8, 112, 7), rib, b=.7, wear=.7, skip=('-x',))
-    stencil('06', (308.15, 0, 150), 40, 28, 'b7b29b', -Y); case((309, 38, 106), (2, 10, 25), '1c2425', b=.4, wear=.2)
+    stencil('06', (308.15, 0, 150), 40, 28, 'fff2c9', -Y); case((309, 38, 106), (2, 10, 25), '1c2425', b=.4, wear=.2)
     for s in (-1, 1): rod((299, s * 40, 1.9), (299, s * 40, .75), 1.3, '2a3131', 'Rubber', 10); case((305, s * 40, 213.6), (5, 12, 4), '6e756d', b=.6, wear=.4)
 
 

@@ -13,7 +13,7 @@ sc.unit_settings.length_unit='CENTIMETERS'
 rng=random.Random(160519)
 Y=Vector((0,1,0));X=Vector((1,0,0));Z=Vector((0,0,1))
 planes=[];colliders=[];stations=[];files=[]
-MATS=('Concrete','Enamel','Wood','Leaf','Glass','Peak','Glow','Sky','Rubber','Asphalt','RoadPaint','Needles','Rush','Dirt','Water','Fir','FactoryStock','Windsock','Panel','RouteInk','PassagePaper','CivicPrint','Terrazzo','FlatsSilt')
+MATS=('Concrete','Enamel','Wood','Leaf','Glass','Peak','Glow','Sky','Rubber','Asphalt','RoadPaint','Needles','Rush','Dirt','Water','Fir','FactoryStock','Windsock','Panel','RouteInk','PassagePaper','CivicPrint','Terrazzo','FlatsSilt','Twill','PortRecords')
 M={n:bpy.data.materials.new(n) for n in MATS}
 @functools.lru_cache(None)
 def linear(s):
@@ -23,7 +23,7 @@ def dye(c,k):
     if isinstance(c,str):c=linear(c)
     return tuple(min(1,max(.0004,t*k)) for t in c)
 repeat={'Concrete':287,'Asphalt':367,'Enamel':158,'Glass':273,'Wood':211,'Rubber':79,
-        'RoadPaint':113,'Needles':110,'Rush':85,'Dirt':208,'Water':624,'Terrazzo':118}
+        'RoadPaint':113,'Needles':110,'Rush':85,'Dirt':208,'Water':624,'Terrazzo':118,'Twill':38}
 def face(p,c,m='Concrete',uv=None):
     if uv is None:uv=repeat.get(m,162)
     if isinstance(c,str):c=linear(c)

@@ -21,7 +21,7 @@ def tree(m,F=None):return BVHTree.FromPolygons([Vector(p) for p in m['P']],F or 
 new=read(out/'SM_LivedIn06.fbx');old=read(out.parent/'SM_Cabin06.fbx');door=read(out.parent/'SM_CabinDoor06.fbx')
 P,r=new['P'],lambda a:[round(float(v),2) for v in a];T,B=tree(new),tree(old)
 report['mesh']=dict(min=r(P.min(0)),max=r(P.max(0)),polygons=len(new['F']),triangles=new['tris'],slots=new['slots'],geometry_sha=hashlib.sha256(np.round(P,2).astype('f4').tobytes()).hexdigest()[:16]);print(report['mesh'])
-test('slots, colour layer and UV',set(new['slots'])<={'Enamel','Rubber','Wood'} and new['colour']==['Albedo'] and new['uv']==['Surface'],(new['slots'],new['colour'],new['uv']))
+test('slots, colour layer and UV',set(new['slots'])=={'Enamel','Rubber','Wood','Twill','PortRecords'} and new['colour']==['Albedo'] and new['uv']==['Surface'],(new['slots'],new['colour'],new['uv']))
 test('finite, normals agree, colour range',np.isfinite(P).all() and not new['flip'] and new['c'].min()>=0 and new['c'].max()<.8 and new['c'].std()>.02,(new['flip'],r((new['c'].min(),new['c'].max()))))
 test('triangle budget',new['tris']<80000,(new['tris'],'cabin',old['tris']))
 test('stays inside the hull',(P.min(0)>=(-298.2,-208.2,-.01)).all() and (P.max(0)<=(293.2,200.,256.)).all(),(r(P.min(0)),r(P.max(0))))

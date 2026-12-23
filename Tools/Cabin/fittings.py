@@ -2,9 +2,9 @@
 from kit import *
 from shell import DARK, PIPE, FIRE, BRASS, CREAM, INK, OCHRE, RUB, NAVY
 
-BODY = Paint('5a6761', rust=.36, grime=.5, seed=200); FACE = Paint('66736b', rust=.3, grime=.45, seed=210)
-INNER = Paint('333d3d', rust=.1, grime=.2, seed=220); GUN = Paint('434f4e', rust=.28, grime=.5, seed=230)
-FELT = '2e3735'; OAK = '7c5c42'
+BODY = Paint('315257', rust=.36, grime=.5, seed=200); FACE = Paint('587376', rust=.3, grime=.45, seed=210)
+INNER = Paint('283738', rust=.1, grime=.2, seed=220); GUN = Paint('1e3c42', rust=.28, grime=.5, seed=230)
+FELT = '2a4843'; OAK = '996337'
 
 
 def padlock(p, n, c=BRASS):
@@ -85,18 +85,38 @@ def arms(field=False):
         box((cx, y0 + .4, 206), (24, .5, 7), 'b8b39d'); stencil('06  /  ' + key, (cx, y0 + .02, 206), 18, 3.8, INK, -X)
         light('rack_%s' % key.lower(), 'rect', (cx, y0 + 12, 179), [1., .9, .76], (0, .35, -.94), size=[84, 4], radius=150, lumens=160, note='武器柜内灯。')
         rod((x0 + 8, y0 + 13, 181.4), (x1 - 8, y0 + 13, 181.4), 1., 'b9a684', 'Glow', 10); case((cx, y0 + 13, 183.6), (86, 5, 3), INK, b=.4, wear=0)
+        # Brass shutter inspection tag, vent and a slim enamel identifier, clear of the light well.
+        for idx in (-1,1):
+            v=cx+idx*30
+            louvre((v+8, y0+.39, 191.5), -X*16, Z*8, 4, '394c4e')
+            for dz in (190,210): hexbolt((cx+idx*42,y0+.46,dz),-Y,.76,STEEL,.46)
+            box((v,y0+.39,206.1),(23,.4,1.6),OCHRE if n==0 else '47a49e')
         # Rubber lined butt tray, felt back and numbered rest blocks.
-        case((cx, 178.5, 79), (92, 38, 4.2), '252d2d', 'Rubber', b=.6, wear=0, cell=12); box((cx, 198.8, 128), (91, .8, 96), FELT, 'Rubber')
+        case((cx, 178.5, 79), (92, 38, 4.2), '252d2d', 'Rubber', b=.6, wear=0, cell=12); box((cx, 198.8, 128), (91, .8, 96), FELT, 'Twill')
         case((cx, 188, 151), (92, 4.2, 5), OAK, 'Wood', b=.7, wear=0, cell=30); case((cx, 193, 151), (92, 6.4, 3), '4a5553', b=.4, wear=.3)
         up = Vector((.5736, -.8192, 0)); side = Vector((.8192, .5736, 0))
         for i in range(5):
             o = Vector((cx + (i - 2) * 17.4 - 3.6, 177.5, 113.6)); bz = o + up * 8
+            # Padded bay liners and retainers mounted behind the existing long-gun envelopes.
+            x = cx+(i-2)*17.4
+            case((x,197.5,115),(16.45,2.5,65),'244a46','Twill',b=.81,wear=0,cell=6,skip=('+y',))
+            for z in (88,124,144):
+                for s in (-1,1): hexbolt((x+s*6.4,196.25,z),-Y,.56,'997a4c',.29)
+            for s in (-1,1):
+                rod((x+s*7.4,196.4,87),(x+s*7.4,196.4,143.8),.21,'586a53','Twill',6)
+            box((x,198,166),(14.2,.7,6.6),'1c2e30')
+            stencil('%s%d' % (key,i+1),(x,197.56,166),7.4,4.1,'e4c183',-X)
+            for s in (-1,1): hexbolt((x+s*5.8,197.65,166),-Y,.58,STEEL,.43)
             # U rest under the barrel, open towards the room; leather keeper hangs loose.
             rest = Vector((bz.x, bz.y, 151.3)); b0 = rest - up * 2.9
             obox(b0 - up * 1.1, up * 1.6, side * 8.8, Z * 2.6, linear('222a2a'), 'Rubber')
             for s in (-1, 1): obox(rest + side * s * 3.8 + up * .4, up * 6.2, side * 1.2, Z * 2.6, linear('222a2a'), 'Rubber')
             beam(b0 - up * 1.8, Vector((b0.x - up.x * 6, 187, 151.3)), 1.8, 1.8, '59635e')
             tube([rest + side * 4 + up * 2.6, rest + side * 4.8 + up * 2.8 - Z * 6, rest + side * 4.2 + up * 2.6 - Z * 13], .55, '4a3426', 'Rubber', 6)
+            # Two nickel snaps, sewn strap end and its worn reinforcement.
+            keeper=rest+side*4.2+up*2.6-Z*12.5
+            obox(keeper+Z*.69, up*.91, side*2.8, Z*3.85, linear('9a572d'),'Twill')
+            for z in (0,1.52):hexbolt(keeper+up*.45+Z*z,up,.44,BRASS,.25)
             # Butt cup.
             c = o + Z * -30.6 + up * 4
             for s in (-1, 1): obox(c + side * s * 4., up * 18, side * 1.2, Z * 4.2, linear('3b4442'), 'Rubber')
@@ -149,7 +169,7 @@ def coat(x, y, z, base, trim, seed, long=78, w=21):
     def tint(p, u, v):
         c = dye(linear(base), 1 + .16 * nz(p, .07, seed) + .1 * nz(p, .3, seed)); c = mix(c, GRIME, .4 * ease(.82, 1, v))
         return mix(c, trim, .9 if .955 < v < .985 else 0)
-    sheet(body, 72, 34, tint)
+    sheet(body, 72, 34, tint, m='Twill')
     # Sleeves leave the body inside the shoulder, so there is no open rim.
     for s in (-1, 1):
         line = bend([(x, y + s * (w - 11), z - 8.6), (x - .6, y + s * (w - .5), z - 14.5), (x - 2.6, y + s * (w + 1.6), z - 40), (x - 1.2, y + s * (w - .4), z - 65)], 9, 8)
@@ -161,7 +181,7 @@ def coat(x, y, z, base, trim, seed, long=78, w=21):
             T = (line[hi] - line[lo]).normalized(); N = T.cross(X).normalized(); a = 2 * pi * u
             r = (3. + 3.4 * ease(0, .2, v) - 1.5 * ease(.3, 1, v)) * (1 + .07 * sin(a * 3 + seed + 5 * v)) + .55 * sin(v * 26 + 1.7 * cos(a)) * ease(.1, .25, v) * (1 - ease(.45, .8, v)) + .3 * sin(v * 60 + a) * ease(.86, .95, v)
             return c + X * sin(a) * r * .95 + N * cos(a) * r * .8
-        sheet(arm, 26, 36, tint)
+        sheet(arm, 26, 36, tint, m='Twill')
     tube([(x + 4.4 * sin(t), y + 6.6 * cos(t), z - 1.4 + 1.3 * abs(sin(t * .5))) for t in (2 * pi * i / 20 for i in range(20))], 1.5, dye(linear(base), .75), 'Rubber', 8, closed=True)
     for zz in (34, 48): case((x - 9.4 - .03 * zz, y + 9.5, z - zz), (2, 10, 9), dye(linear(base), .88), 'Rubber', b=.7, wear=0)
     box((x - 8.8, y, z - 43), (.5, 1, 58), dye(linear(base), .6), 'Rubber')
@@ -255,13 +275,13 @@ def bunk():
     case((mx, my, 48), (194, 74, 12), mattress, 'Rubber', b=3.2, wear=0, cell=10)
     for z in (43.6, 52.4): tube(bend([(x0 + 9, y1 - 5.9, z), (x1 - 9, y1 - 5.9, z)], 2), .45, '7d7867', 'Rubber', 5)
     # Sheet, pillow, then a wool blanket turned back at the shoulders and spilling over the lee board.
-    sheet(lambda u, v: (x0 + 10 + u * 190, y0 + 6 + v * 74.5, 54.6 + .5 * noise.noise(Vector((u * 14, v * 6, 1))) - 4 * ease(.93, 1, v)), 60, 24, lambda p, u, v: dye(linear('b0aa95'), 1 + .06 * nz(p, .2)))
+    sheet(lambda u, v: (x0 + 10 + u * 190, y0 + 6 + v * 74.5, 54.6 + .5 * noise.noise(Vector((u * 14, v * 6, 1))) - 4 * ease(.93, 1, v)), 60, 24, lambda p, u, v: dye(linear('c9c3ad'), 1 + .06 * nz(p, .2)), m='Twill')
     def pillow(u, v):
         a, b = 2 * pi * u, pi * (v - .5); e = lambda t, k: math.copysign(abs(t) ** k, t)
         cx, cy = cos(b) ** .45 * e(cos(a), .5), cos(b) ** .45 * e(sin(a), .5); w = .9 * noise.noise(Vector((cx * 2.6, cy * 3.4, v * 2)))
         dent = 2.6 * math.exp(-((cx - .1) ** 2 + cy ** 2) * 3.2) * (v > .5)
         return (x0 + 31 + cx * 18.5, my - 1 + cy * 29, 61.5 + e(sin(b), .8) * 6.6 - dent + w)
-    sheet(pillow, 56, 26, lambda p, u, v: dye(linear('bdb7a2'), 1 + .08 * nz(p, .12)))
+    sheet(pillow, 56, 26, lambda p, u, v: dye(linear('e1d7ba'), 1 + .08 * nz(p, .12)), m='Twill')
     def blanket(u, v):
         x = x0 + 60 + u * 139; t = v * 106; foot = ease(.8, 1, u)
         body = 56.8 + 1.9 * noise.noise(Vector((x * .035 + v, v * 3.4, 3))) + 1.3 * abs(noise.noise(Vector((x * .07 + v * 2.6, v * 4 - x * .02, 8)))) * 2 - .8 * foot
@@ -271,15 +291,15 @@ def bunk():
         d = t - 76; hang = 1.6 * sin(x * .19 + 1.6 * sin(x * .05)) * min(1, d / 9) + 1.4 * noise.noise(Vector((x * .06, d * .08, 12)))
         return (x, y1 - 1.2 + min(2.6, d * .55) + hang * .62, body - 2 - d * (.94 + .1 * sin(x * .045)))
     def wool(p, u, v):
-        c = dye(linear('4a5a56'), 1 + .18 * nz(p, .06, 3) + .12 * nz(p, .4, 1)); return mix(c, 'a08a58', .75 if .83 < u < .865 or .885 < u < .895 else 0)
-    sheet(blanket, 104, 62, wool)
-    sheet(lambda u, v: (x0 + 52 + u * 14 + .8 * sin(v * 14), y0 + 6 + v * 73, 57.4 + 2.5 * sin(pi * u) ** .6 + .7 * noise.noise(Vector((u * 3, v * 9, 4)))), 12, 44, lambda p, u, v: dye(linear('b3ad97'), 1 + .08 * nz(p, .2)))
+        c = dye(linear('275061'), 1 + .18 * nz(p, .06, 3) + .12 * nz(p, .4, 1)); return mix(c, 'deb35b', .75 if .83 < u < .865 or .885 < u < .895 else 0)
+    sheet(blanket, 104, 62, wool, m='Twill')
+    sheet(lambda u, v: (x0 + 52 + u * 14 + .8 * sin(v * 14), y0 + 6 + v * 73, 57.4 + 2.5 * sin(pi * u) ** .6 + .7 * noise.noise(Vector((u * 3, v * 9, 4)))), 12, 44, lambda p, u, v: dye(linear('b3ad97'), 1 + .08 * nz(p, .2)), m='Twill')
     for k in range(5):                                                   # folded spare at the foot
         def fold(u, v, k=k):
             a, b = 2 * pi * u, pi * (v - .5); e = lambda t, q: math.copysign(abs(t) ** q, t); cx, cy = cos(b) ** .22 * e(cos(a), .28), cos(b) ** .22 * e(sin(a), .28)
             sagx = .9 * noise.noise(Vector((cx * 1.7, cy * 1.9, k * 3.1))) * (1 + abs(cy))
             return (x1 - 27 + .7 * sin(k * 2.3) + cx * (15 - .5 * k), my - 4 + .8 * cos(k * 1.9) + cy * (24.5 - .6 * k) + .5 * sagx, 60.6 + k * 2.35 + e(sin(b), .6) * 1.35 + sagx * .7)
-        sheet(fold, 64, 14, lambda p, u, v, k=k: dye(linear(('4b4d40', '55564a')[k % 2]), 1 + .16 * nz(p, .15, k) + .1 * nz(p, .5)))
+        sheet(fold, 64, 14, lambda p, u, v, k=k: dye(linear(('4b4d40', '55564a')[k % 2]), 1 + .16 * nz(p, .15, k) + .1 * nz(p, .5)), m='Twill')
     # Upper berth is ready but bare: frame, webbing, folded guard.
     for y in (y0 + 3.5, y1 - 2.5): case((mx, y, 143), (200, 3.4, 10), steel, b=.8, wear=.85, cell=9, seed=y)
     for x in (x0 + 6, x1 - 6): case((x, my, 143), (3.4, 78, 10), steel, b=.8, wear=.7, cell=9)
@@ -298,12 +318,12 @@ def bunk():
     rod((x0 + 6, y1 - 5.6, 136), (x1 - 6, y1 - 5.6, 136), .75, STEEL, n=8)
     def drape(u, v):
         a = u * 2 * pi * 8; g = 1 + .5 * v; return (x0 + 8 + u * 25 * (1 + .12 * v) + 1.1 * sin(a * .5 + v * 3), y1 - 5.6 + (2.3 * g) * sin(a + .6 * sin(v * 4 + u * 5)) + .8 * v * sin(u * 9), 134.5 - v * 74)
-    sheet(drape, 150, 22, lambda p, u, v: dye(linear('4d5b5d'), (1 + .1 * nz(p, .1)) * (.82 + .22 * sin(u * 16 * pi))))
+    sheet(drape, 150, 22, lambda p, u, v: dye(linear('245261'), (1 + .1 * nz(p, .1)) * (.82 + .22 * sin(u * 16 * pi))), m='Twill')
     for i in range(9): torus((x0 + 8.6 + i * 3.05, y1 - 5.6, 135.6), X, 1.4, .22, BRASS, 12, 5)
     case((x0 + 22, y0 + 3.4, 116), (9, 4, 7), INK, b=.6, wear=.3); tube(bend([(x0 + 22, y0 + 4, 118), (x0 + 22, y0 + 12, 122), (x0 + 28, y0 + 18, 114)], 6), .7, '3a4342', n=8)
     lathe((x0 + 28, y0 + 18, 115), (.35, .35, -.85), [(0, 0), (2, 0), (4.6, 6), (4.2, 6.1)], '4c5a55', 20); disc(Vector((x0 + 28, y0 + 18, 115)) + Vector((.35, .35, -.85)).normalized() * 5, (.35, .35, -.85), 3.9, 'c9a878', 'Glow', 18)
     light('berth_reading', 'spot', (x0 + 30, y0 + 20, 109), [1., .78, .52], (.35, .35, -.85), cone=52, radius=150, lumens=170, note='床头阅读灯。')
-    sheet(lambda u, v: (x1 - 70 + u * 34, y0 + 2 + (1.4 + 2.6 * v) * sin(pi * u) ** .4, 108 - v * 19), 20, 10, lambda p, u, v: dye(linear('4f5748'), 1 + .1 * nz(p, .2)))
+    sheet(lambda u, v: (x1 - 70 + u * 34, y0 + 2 + (1.4 + 2.6 * v) * sin(pi * u) ** .4, 108 - v * 19), 20, 10, lambda p, u, v: dye(linear('4f5748'), 1 + .1 * nz(p, .2)), m='Twill')
     for i, (h, c) in enumerate(((22, '6a3e31'), (20, '3f5259'), (23, '8d8163'))): case((x1 - 62 + i * 4.4, y0 + 3, 100 + h / 2 - 9), (3.4, 4, h), c, b=.3, wear=0)
     # Boots, drip tray and secured dry bag aft of the lower bunk.
     solid('DryCorner', -290, -205, -200, -143, 0, 180)

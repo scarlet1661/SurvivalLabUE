@@ -687,7 +687,7 @@ void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)
         // Compose against the same 1366 x 768 safe frame as the two HUD
         // columns, independent of the local player's field camera setting.
         Out.AspectRatioAxisConstraint=AspectRatio_MaintainXFOV;
-        const double HalfWidth=134.*FMath::Max(1366.f/768.f,Aspect);
+        const double HalfWidth=128.*FMath::Max(1366.f/768.f,Aspect);
         Out.FOV=FMath::RadiansToDegrees(2.*FMath::Atan(HalfWidth/FVector::Dist(Focus,Out.Location)));
     }
     else if(View==ERidgeCamera::Eye)
@@ -739,7 +739,8 @@ void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)
     auto& Grade=Out.PostProcessSettings;
     Out.PostProcessBlendWeight=1.f;
     Grade.bOverride_ColorSaturation=true;
-    Grade.ColorSaturation=FVector4(1.f,.98f,.95f,.64f);
+    const float Interior=OwnerPC&&OwnerPC->Quarters&&!bFitting&&!bFieldRunner?OwnerPC->Quarters->Shelter():0.f;
+    Grade.ColorSaturation=FVector4(1.f,.98f,.95f,FMath::Lerp(.64f,.93f,Interior));
     Grade.bOverride_ColorContrast=true;
     Grade.ColorContrast=FVector4(1.f,1.f,1.f,1.037f);
     // The player camera owns these passes. Inventory thumbnails have no

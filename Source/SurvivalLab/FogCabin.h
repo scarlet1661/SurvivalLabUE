@@ -137,7 +137,13 @@ public:
         FColor Color;
     };
     TArray<FPortLamp> SeaLights;
-    float SolarHour=-1.f;
+    float SolarHour=-1.f,LastShelter=-1.f;
+    // The deck and shore use the outdoor exposure. Blend back to it as
+    // the eye passes the lip of the porthole, even when the clock is still.
+    float Shelter()const
+    {
+        return bAboard&&DeckShift<0&&!Reach.Active()?1.f-FMath::SmoothStep(.38f,.96f,CloseLook):0.f;
+    }
     FLinearColor SavedAir;
     float SavedFill=0,Daylight=-1.f;
 #if !UE_BUILD_SHIPPING

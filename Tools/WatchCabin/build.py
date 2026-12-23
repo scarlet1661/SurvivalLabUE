@@ -33,9 +33,9 @@ def top(x,y,z0=134.,r=1.1):
 def outer(x,z,y0=-95.,r=1.1):
     return max(h[0].y for a,b in ((0,0),(r,r),(r,-r),(-r,r),(-r,-r)) if (h:=base.ray_cast(Vector((x+a,y0,z+b)),-Y))[0])
 
-WOOL='52626b';HEMP='a0967b';CANVAS='5b5e4f';OIL='78684a';PAPER='c9c2ab';LINEN='a9a38e'
+WOOL='32506a';HEMP='b7996e';CANVAS='635e3d';OIL='ac702c';PAPER='c9c2ab';LINEN='a9a38e'
 def cloth(c,seed=0.,a=.15):return lambda p,*_:dye(linear(c),1+a*nz(p,.09,seed)+.6*a*nz(p,.45,seed+3))
-def grid(P,col,m='Rubber',ao=True):
+def grid(P,col,m='Twill',ao=True):
     """Cloth from a ready grid P[j][i]. Faces up or towards +Y, whichever the winding gives; ship() keeps normals honest."""
     nv,nu=len(P)-1,len(P[0])-1
     sheet(lambda u,v:P[round(v*nv)][round(u*nu)],nu,nv,col,m,ao=ao)
@@ -105,10 +105,10 @@ def berth():
                 for p in P[j]:p.z=max(p.z,top(p.x,p.y)+.5)
             else:
                 for p in P[j]:p.y=max(p.y,outer(p.x,p.z)+.5)
-    tone=cloth('5f4d42',12,.16);band=lambda v:next((c for a,b,c in ((.1,.16,'8f8566'),(.18,.2,'39474a'),(.36,.39,'8f8566'),(.62,.68,'8f8566'),(.7,.72,'39474a'),(.88,.93,'8f8566')) if a<v<b),None)
-    grid(P,lambda p,u,v:dye(mix(tone(p),band(v) or '5f4d42',.85 if band(v) else 0),.94+.1*(int(u*nu/2)%2)))
+    tone=cloth('793628',12,.16);band=lambda v:next((c for a,b,c in ((.1,.16,'c69c61'),(.18,.2,'163539'),(.36,.39,'c69c61'),(.62,.68,'c69c61'),(.7,.72,'163539'),(.88,.93,'c69c61')) if a<v<b),None)
+    grid(P,lambda p,u,v:dye(mix(tone(p),band(v) or '793628',.85 if band(v) else 0),.94+.1*(int(u*nu/2)%2)))
     for i in range(1,nu,3):
-        p=P[-1][i];q=p+Vector((.5*sin(i*2.1),.35+.3*cos(i),-3.6-.5*sin(i*1.3)));rod(p+Z*.2,q,.26,cloth('8f8566',3),'Rubber',5,r2=.16)
+        p=P[-1][i];q=p+Vector((.5*sin(i*2.1),.35+.3*cos(i),-3.6-.5*sin(i*1.3)));rod(p+Z*.2,q,.26,cloth('c69c61',3),'Rubber',5,r2=.16)
     # Paperback left open, pages down.
     c=Vector((-113.5,-185.5,0));yaw=math.radians(-14);r=X*cos(yaw)+Y*sin(yaw);f=-X*sin(yaw)+Y*cos(yaw)
     def at(k,e,h):
@@ -147,7 +147,7 @@ def shelf():
     lathe(q,Vector((.1,.12,1)),[(5,0),(5.5,.5),(5.6,3),(5.3,4.1),(4.9,4.2),(4.9,5),(4.5,7.2),(3.1,9),(1.2,9.9),(0,10)],knit,28,'Rubber')
 
 def cards():
-    """Cord with drawn cards. Plain shapes only, no place or person."""
+    """Crew postcard cord over the bunk, mixed prints and handwritten tags."""
     A,B=Vector((-158,-199.4,112.5)),Vector((-97,-199.4,113));n=Y
     at=lambda t:A.lerp(B,t)-Z*3.2*4*t*(1-t)+Y*.9
     for p in (A,B):lathe(p-Y*.6,Y,[(1,0),(1,.6),(.4,.9),(.4,2),(.7,2.2),(0,2.4)],BRASS,10)
@@ -158,12 +158,14 @@ def cards():
         R=lambda x0,x1,y0,y1:[(x0,y0),(x1,y0),(x1,y1),(x0,y1)]
         for s in (0,1):
             for e in R(-1,0,-1,1),R(0,1,-1,1):shape(e if not s else e,PAPER,0) if not s else poly([q(x,y)-Y*.06 for x,y in e],-Y,'9b947f','Rubber')
-        if art=='sea':
-            shape(R(-.88,0,-.1,.84),'8fa2a3',1);shape(R(0,.88,-.1,.84),'8fa2a3',1);shape(R(-.88,0,-.84,-.1),'44616a',1);shape(R(0,.88,-.84,-.1),'44616a',1)
-            shape([(-.88,-.1),(-.2,-.1),(-.45,.32),(-.66,.2)],'54655c',2);shape(R(.32,.46,-.1,.46),'bcb7a3',2);shape(R(.29,.49,.46,.62),'7a4233',2)
-        elif art=='boat':
-            shape(R(-.88,0,-.84,.84),'b79a6b',1);shape(R(0,.88,-.84,.84),'b79a6b',1);shape(R(-.88,0,-.84,-.3),'586a66',2);shape(R(0,.88,-.84,-.3),'586a66',2)
-            shape([(-.55,-.12),(-.4,-.42),(.4,-.42),(.6,-.12)],'3b3f3c',3);shape([(0,-.08),(0,.62),(.44,-.08)],PAPER,3);shape([(-.05,-.08),(-.05,.44),(-.36,-.08)],'a9a38e',3)
+        if art in ('sea','boat'):
+            # Two prints still sit under the same wooden clips. Fold them
+            # along the centre so neither end cuts into the backing paper.
+            ix,iy=(0,0) if art=='sea' else (1,1)
+            for part in range(2):
+                samples=[(part+i,j) for i,j in ((0,0),(0,1),(1,1),(1,0))]
+                face([q((i-1)*.89,(j-.5)*1.56,2.2) for i,j in samples],
+                     'e4dabe','PortRecords',[(ix*.5+.024+.226*i,iy*.5+.078+.344*j) for i,j in samples])
         elif art=='sun':
             shape([(.5*cos(i*pi/6),.12+.5*w/h*sin(i*pi/6)) for i in range(12)],'b08a43',1)
             for i in range(8):a=i*pi/4+.2;shape([(.6*cos(a-.06),.12+.6*w/h*sin(a-.06)),(.6*cos(a+.06),.12+.6*w/h*sin(a+.06)),(.84*cos(a),.12+.84*w/h*sin(a))],'b08a43',1)
@@ -181,7 +183,7 @@ def rug():
         x=x0+(x1-x0)*u;y=y0+(y1-y0)*v+.8*sin(u*9+v)+.5*sin(u*23);e=min(1.,min(u,1-u)*(x1-x0)/1.2,min(v,1-v)*(y1-y0)/1.2)
         z=.42+(.6+.17*sin(u*74*pi/1.1)+.16*nz((x,y,0),.2))*max(0,e)**.5+1.8*math.exp(-((x+60+.45*(y+86))/2.3)**2)*ease(.25,.8,v)*e
         return (x,y,z)
-    sheet(f,74,26,lambda p,u,v:mix(dye(linear(tones[order[min(39,int(u*40+.25*sin(v*9)))]]),.92+.22*nz(p,.5)),'2c2f2d',.3*ease(.1,.6,nz(p,.07,6))))
+    sheet(f,74,26,lambda p,u,v:mix(dye(linear(tones[order[min(39,int(u*40+.25*sin(v*9)))]]),.92+.22*nz(p,.5)),'2c2f2d',.3*ease(.1,.6,nz(p,.07,6))),m='Twill')
     for x,s in ((x0,-1),(x1,1)):
         for i in range(19):
             y=y0+1.5+i*2.33+.8*sin((0 if s<0 else 1)*9);d=rng.uniform(-.6,.6);rod((x,y,.55),(x+s*rng.uniform(2.6,3.6),y+d,.42),.27,cloth(HEMP,i),'Rubber',5,r2=.17)
@@ -209,7 +211,7 @@ def corner():
     def sewn(y0,y1,z0,z1,lift,nu,nv,c):
         def f(u,v):
             y=y1+(y0-y1)*u;z=z1+(z0-z1)*v;e=min(1.,min(u,1-u,v,1-v)*14);return (on(y,z)+.12+lift*e,y,z)
-        sheet(f,nu,nv,cloth(c,6,.12))
+        sheet(f,nu,nv,cloth(c,6,.12),m='Twill')
     sewn(-174.1,-170.3,88,165,.55,6,40,'6c5d42')
     for y in (-181.5,-163):sewn(y-5.2,y+5.2,108,121,.5,12,12,OIL);sewn(y-5.7,y+5.7,118.5,123.5,1.,12,7,'6f6045')
     tube([(-285.6,-172,175),(-286.4,-172,180.4),(-285.2,-172,181),(-284.4,-172,175)],.3,'4c3f2a','Rubber',6)
@@ -262,10 +264,10 @@ def kitbag():
         return (c.x+r*cos(t)+2.*v*v,c.y+r*sin(t)-.6*v,.25+H*v-5*k*0)
     def tint(p,u,v):
         q=cloth(CANVAS,21,.16)(p);q=mix(q,'2f332e',.45*ease(.14,0,v));return mix(q,'a39a7c',.3*ease(.2,.6,nz(p,.1,9)))
-    sheet(body,44,34,tint)
+    sheet(body,44,34,tint,m='Twill')
     neck=Vector((c.x+2,c.y-.6,.25+H))
-    sheet(lambda u,v:(neck.x+(5.1+3.6*v+1.1*v*sin(-2*pi*u*7))*cos(-2*pi*u),neck.y+(5.1+3.6*v+1.1*v*sin(-2*pi*u*7))*sin(-2*pi*u),neck.z+6.2*v+.6*v*sin(2*pi*u*3)),44,5,tint)
-    sheet(lambda u,v:(neck.x+(8.4+1.1*sin(2*pi*u*7))*(1-.85*v)*cos(2*pi*u),neck.y+(8.4+1.1*sin(2*pi*u*7))*(1-.85*v)*sin(2*pi*u),neck.z+6.+.6*sin(-2*pi*u*3)*(1-v)-5*v),44,3,lambda p,u,v:mix(CANVAS,'161a1a',.45+.5*v))
+    sheet(lambda u,v:(neck.x+(5.1+3.6*v+1.1*v*sin(-2*pi*u*7))*cos(-2*pi*u),neck.y+(5.1+3.6*v+1.1*v*sin(-2*pi*u*7))*sin(-2*pi*u),neck.z+6.2*v+.6*v*sin(2*pi*u*3)),44,5,tint,m='Twill')
+    sheet(lambda u,v:(neck.x+(8.4+1.1*sin(2*pi*u*7))*(1-.85*v)*cos(2*pi*u),neck.y+(8.4+1.1*sin(2*pi*u*7))*(1-.85*v)*sin(2*pi*u),neck.z+6.+.6*sin(-2*pi*u*3)*(1-v)-5*v),44,3,lambda p,u,v:mix(CANVAS,'161a1a',.45+.5*v),m='Twill')
     for z in (-.4,.7):torus(neck+Z*z,Z,5.5,.5,HEMP,22,6,'Rubber')
     tube(bend([neck+Vector((5.4,1.5,0)),neck+Vector((9,2.6,-1.5)),neck+Vector((13.8,3.4,-8)),neck+Vector((17.4,4,-17)),neck+Vector((17.6,5,-25))],3),.45,HEMP,'Rubber',6)
     # Webbing holds it to the hull frame when the deck rolls.
@@ -326,7 +328,7 @@ def chest_top():
         def f(u,v,k=k,w=w,d=d,zz=zz):
             a,b=-2*pi*u,pi*(v-.5);cx,cy=max(cos(b),0)**.22*e(cos(a),.28),max(cos(b),0)**.22*e(sin(a),.28);s=.75*noise.noise(Vector((cx*1.8,cy*2,k*2.7)))
             return (c.x+.7*sin(k*2)+cx*w/2,c.y+.6*cos(k*3)+cy*d/2+.4*s,zz+e(sin(b),.6)*1.45+s*.6*(k>0))
-        sheet(f,60,12,lambda p,u,v,k=k,t=t:mix(dye(linear(t),1+.16*nz(p,.16,k)),'a08a58',.7 if k<3 and abs(p.x-c.x+10)<1.1 else 0))
+        sheet(f,60,12,lambda p,u,v,k=k,t=t:mix(dye(linear(t),1+.16*nz(p,.16,k)),'a08a58',.7 if k<3 and abs(p.x-c.x+10)<1.1 else 0),m='Twill')
     h=z+5*2.65+.9
     for y in (131,146):
         tube(bend([(-284.6,y,38),(-284.6,y,42),(-280.2,y,42.3),(-279.4,y,46),(-278.6,y,h-1.2),(-275.6,y,h+.3),(-248.4,y,h+.3),(-245.4,y,h-1.2),(-244.6,y,46),(-243.8,y,42.3),(-239.6,y,42),(-239.6,y,38)],1.3),.55,'34342b','Rubber',6)

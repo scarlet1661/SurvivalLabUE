@@ -70,6 +70,10 @@ for source in sorted(content.rglob("*.uasset")):
             assert {"PassagePaper","RouteInk"} <= sections,sections
         if source.stem in ('SM_CoreLab','SM_MainHall','SM_Campus'):
             assert {"CivicPrint","Terrazzo","RouteInk"}<=sections,(short,sections)
+        if source.stem=="SM_LivedIn06":
+            assert {"Twill","PortRecords","Enamel","Rubber","Wood"}==sections,(short,sections)
+        if source.stem=="SM_Cabin06":
+            assert {"Twill","PortRecords","Enamel","Rubber","Wood","Glow"}<=sections,(short,sections)
         if source.stem=="SM_Reaches":
             assert {"FlatsSilt","Peak","RouteInk"}<=sections,(short,sections)
         if source.stem=="SM_BasinSheet":
@@ -344,7 +348,7 @@ for name,body in (("BP_PlayerCharacter","Trail/SK_Trail06"),("BP_TrainingDummy",
         assert sounds[u.Name("wade%d"%i)]==assets["Audio/S_wade%d"%i],name
 repair=assets['Field/T_PortBitumen']
 assert repair.get_editor_property('srgb') and repair in u.MaterialEditingLibrary.get_used_textures(assets['Materials/M_Asphalt'])
-for mat,tex,layers in [('FlatsSilt','FlatsSilt',{'YardWear','Quarry','Quarry_N'}),('Terrazzo','StationChips',{'YardWear','Quarry','Quarry_N'}),('CivicPrint','CivicPrint',{'YardWear'})]:
+for mat,tex,layers in [('Twill','MarineTwill',{'YardWear'}),('PortRecords','PortRecords',{'YardWear'}),('FlatsSilt','FlatsSilt',{'YardWear','Quarry','Quarry_N'}),('Terrazzo','StationChips',{'YardWear','Quarry','Quarry_N'}),('CivicPrint','CivicPrint',{'YardWear'})]:
     art=assets['Field/T_'+tex]
     assert art.get_editor_property('srgb') and art.get_editor_property('power_of_two_mode')==u.TexturePowerOfTwoSetting.STRETCH_TO_POWER_OF_TWO
     used=set(u.MaterialEditingLibrary.get_used_textures(assets['Materials/M_'+mat]))

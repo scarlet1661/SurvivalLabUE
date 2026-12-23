@@ -8,12 +8,23 @@ import numpy as np
 from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
 src = Path(sys.argv[sys.argv.index('--') + 1]).resolve(); imp = Path(__file__).resolve().parents[2] / 'Import'
+# Resolve the exact candidate sources supplied by the caller, in order.
+# Local worktrees do not share the ignored Import/ directory.
+refs = [imp]
+if '--refs' in sys.argv:
+    refs = [(src.parent / v).resolve(strict=True) for v in sys.argv[sys.argv.index('--refs')+1:]]
+    assert refs and all(d.is_dir() and src.parent==d.parent for d in refs)
+def reference(name):
+    path = next((d/(name+'.fbx') for d in refs if (d/(name+'.fbx')).is_file()), None)
+    if not path: raise FileNotFoundError((name, refs))
+    print('FIT SOURCE',path.parent.name, name)
+    return path
 data = json.loads((src / 'layout.json').read_text('utf8')); rows = []; bad = 0
 def test(name, ok, value=''):
     global bad
     bad += not ok; rows.append(dict(test=name, ok=bool(ok), value=value)); print('OK  ' if ok else 'FAIL', name, value, flush=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
-MATS = set('Concrete Enamel Wood Leaf Glass Peak Glow Sky Rubber Asphalt RoadPaint Needles Rush Dirt Water Fir'.split())
+MATS = set('Concrete Enamel Wood Leaf Glass Peak Glow Sky Rubber Asphalt RoadPaint Needles Rush Dirt Water Fir Twill PortRecords'.split())
 
 
 def read(path):
@@ -38,10 +49,16 @@ room, rv = got['SM_Cabin06']; leaf, dv = got['SM_CabinDoor06']; sea, sv = got['S
 
 # 1. Door travel against everything built around it.
 hits = {}
-for i in range(0, 25):
-    t = i / 24; q = tree(dv + np.array(D['open']) * t, leaf).overlap(R)
-    if q: hits[round(t, 2)] = [len(q), np.round(rv[list(room.polygons[q[0][1]].vertices)].mean(0), 1).tolist()]
-test('主门全行程不碰舱体', not hits, hits or '25 个位置')
+# Check every 5 mm along the slide, including both end stops.
+travel_steps = math.ceil(np.linalg.norm(D['open']) * 2)
+for i in range(travel_steps+1):
+    t = i / travel_steps; q = tree(dv + np.array(D['open']) * t, leaf).overlap(R)
+    if q:
+        i0, i1 = q[0]
+        print('overlap:', np.round(dv[list(leaf.polygons[i0].vertices)], 2).tolist(),
+              np.round(rv[list(room.polygons[i1].vertices)], 2).tolist())
+    if q: hits[round(t, 5)] = [len(q), np.round(rv[list(room.polygons[q[0][1]].vertices)].mean(0), 1).tolist()]
+test('主门全行程不碰舱体', not hits, hits or '%d 个位置' % (travel_steps+1))
 lo, hi = (dv + np.array(D['open'])).min(0), dv.max(0); test('开门后门洞全开', lo[1] >= D['opening']['max'][1] - .01, 'leaf y >= %.1f' % lo[1])
 c, h = np.array(D['collider']['center']), np.array(D['collider']['half']); test('门碰撞盒包住门板', (dv.min(0) >= c - h - 1).all() and (dv.max(0) <= c + h + 3).all())
 
@@ -88,7 +105,7 @@ test('锚点旋转回算', worst < 2e-3, '%.1e' % worst); test('锚点编号唯�
 # 5. Real game models in the fixed slots.
 where = {a['id']: a for a in data['anchors']}
 def placed(mesh, key, dz=0):
-    ob, me, v = read(imp / (mesh + '.fbx')); a = where[key]; f, u = np.array(a['forward']), np.array(a['up']); r = np.cross(u, f)
+    ob, me, v = read(reference(mesh)); a = where[key]; f, u = np.array(a['forward']), np.array(a['up']); r = np.cross(u, f)
     return me, v @ np.array([f, r, u]) + np.array(a['at']) + np.array([0, 0, dz])
 long_ = ['SM_LineLinkFar', 'SM_HillShadeFar', 'SM_TideStoneFar', 'SM_FieldLoan', 'SM_TideStoneWindow']
 for rack in 'AB':
@@ -105,6 +122,25 @@ for rack in 'AB':
 for mesh, key, dz in (('SM_BellShort', 'pistol_A1', 0), ('SM_PierShort', 'pistol_A2', 0), ('SM_BellShort', 'pistol_A3', 0), ('SM_Helmet1', 'helmet_1', 0), ('SM_Helmet3', 'helmet_2', 0), ('SM_PatrolVest3', 'vest_peg', 0), ('SM_RoadPack3', 'pack_shelf', 0), ('SM_Rig3', 'hanger_4', 0), ('SM_EarSet2', 'ear_1', 0)):
     me, v = placed(mesh, key, dz); n = len(tree(v, me).overlap(R)); rows.append(dict(test='试放 %s @ %s' % (mesh, key), ok=None, value='相交面 %d' % n)); print('INFO', mesh, key, 'overlap', n, np.round(v.min(0), 1).tolist(), np.round(v.max(0), 1).tolist())
 
+# Wardrobe in FogCabinExhibits.cpp recentres each item in its oriented box.
+# Unlike the unscaled anchor trials above, both the vest and rig occupy the
+# central peg. Contact with intended cradles and hangers is reported separately.
+for mesh,key,limit,floor in (
+        ('SM_Helmet1','helmet_1',(26,31,30),None), ('SM_Helmet3','helmet_2',(26,31,30),None),
+        ('SM_EarSet2','ear_1',(24,18,34),31.9), ('SM_RoadPack3','pack_shelf',(44,42,54),32),
+        ('SM_PatrolVest3','vest_peg',(45,47,46),None), ('SM_Rig3','vest_peg',(45,47,46),None)):
+    me,v=placed(mesh,key)
+    at=np.array(where[key]['at'])
+    size=np.ptp(v,axis=0)
+    ratio=min(1.,min(np.array(limit)/np.maximum(size,1.)))
+    v=(v-(v.max(0)+v.min(0))*.5)*ratio+at
+    if floor is not None: v[:,2]+=floor-v[:,2].min()
+    hits=tree(v,me).overlap(R)
+    pts=np.array([v[list(me.polygons[i].vertices)].mean(0) for i,_ in hits])
+    print('FITTED',mesh,len(hits), (np.round(pts.min(0),2).tolist(), np.round(pts.max(0),2).tolist()) if len(pts) else '-')
+    test('陈列空间 '+mesh,(np.ptp(v,axis=0)<=np.array(limit)+.01).all() and
+         (floor is None or abs(v[:,2].min()-floor)<.01), [round(float(ratio),3),len(hits)])
+
 # 6. Porthole really is open to the separate sea mesh.
 W = tree(sv, sea); seaonly = [0, 0]
 for ex, ey, ez in ((240, -96, 160), (100, -30, 160), (200, 60, 150), (-60, 0, 160)):
@@ -115,7 +151,7 @@ near_ray = R.ray_cast(Vector((240, -96, 160)), Vector((0, -1, -.02)), 1000)[0]; 
 # The original porthole insert included its own sky. The open service
 # deck now uses water and islands below the map's visible AlpineSky.
 # The room is translated, the sky in Fogline is at identity.
-_, sky_mesh, sky_points = read(imp / 'SM_AlpineSky.fbx')
+_, sky_mesh, sky_points = read(reference('SM_AlpineSky'))
 sky = tree(sky_points - np.array([30000., -30000., 6200.]), sky_mesh)
 sea_hits = sky_hits = deep_misses = 0
 for k in range(400):

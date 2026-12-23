@@ -83,7 +83,7 @@ void AFogCabin::BoardCoast(bool On)
         SkyFill.Reset();
         SkyPanel.Reset();
         OriginalSky=nullptr;
-        SolarHour=Daylight=-1.f;
+        SolarHour=Daylight=LastShelter=-1.f;
         return;
     }
     for(TActorIterator<AStaticMeshActor> It(GetWorld());It;++It)
@@ -124,9 +124,10 @@ void AFogCabin::UpdateCoast()
 #if !UE_BUILD_SHIPPING
     if(PreviewHour>=0)Hour=PreviewHour;
 #endif
-    if(Hour!=SolarHour)
+    const float Enclosed=Shelter();
+    if(Hour!=SolarHour||Enclosed!=LastShelter)
     {
-        SolarHour=Hour;
+        SolarHour=Hour;LastShelter=Enclosed;
         const FFogSun Tide(Hour);
         Daylight=Tide.Day;
         CoastSky->SetVectorParameterValue(TEXT("SolarVector"),Tide.Direction());
@@ -144,9 +145,13 @@ void AFogCabin::UpdateCoast()
                     Sun->SetWorldRotation(Tide.LightRotation());
                     Sun->SetLightColor(Tide.KeyColor(FLinearColor::FromSRGBColor(Entry.Color)));
                 }
-                Sun->SetIntensity(Entry.Intensity*(Sun->CastShadows?Tide.Direct:FMath::Lerp(.079f,1.f,Daylight)));
+                // The unshadowed horizon fill used over the sea must not shine
+                // through the steel roof and erase the pools under each lamp.
+                const float Outside=Sun->CastShadows?Tide.Direct:FMath::Lerp(.079f,1.f,Daylight);
+                const float Through=Sun->CastShadows?.48f:.11f;
+                Sun->SetIntensity(Entry.Intensity*Outside*FMath::Lerp(1.f,Through,Enclosed));
             }
-        if(auto* Light=SkyFill.Get())Light->SetIntensity(SavedFill*FMath::Lerp(.175f,1.f,Daylight));
+        if(auto* Light=SkyFill.Get())Light->SetIntensity(SavedFill*FMath::Lerp(.175f,1.f,Daylight)*FMath::Lerp(1.f,.30f,Enclosed));
         if(auto* Air=SeaMist.Get())Air->SetFogInscatteringColor(SavedAir*Tide.MistColor());
     }
     // Keep the waterline immersed even at full travel. Do not move the shore,
@@ -156,5 +161,5 @@ void AFogCabin::UpdateCoast()
     const FLinearColor State(SeaTime,Daylight,Swell);
     for(auto* Layer:{CoastSmoke.Get(),CoastFire.Get(),CoastLand.Get(),SeaSurface.Get()})
         Layer->SetVectorParameterValue(TEXT("CoastState"),State);
-    if(PortLight)PortLight->SetIntensity((.15f+.85f*Daylight)*(3.f-1.15f*Swell)*(1.f+.045f*FMath::Sin(SeaTime*.7f)));
+    if(PortLight)PortLight->SetIntensity((.035f+.965f*Daylight)*(13.f-4.6f*Swell)*(1.f+.045f*FMath::Sin(SeaTime*.7f)));
 }

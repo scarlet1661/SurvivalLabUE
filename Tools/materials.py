@@ -167,6 +167,8 @@ u.log('[Ridge] SURFACES_OK '+str(len(all_names)))
 # Three measured colour layers. Detail normals, open pores and water films
 # are still driven by the local packed masks, never baked into a second light.
 plates={
+    'Twill':('T_MarineTwill','a2bebf1ea640f3a214429364894370a8b347bed74fea44a37593716705248bf1'),
+    'PortRecords':('T_PortRecords','5064a8d77c14e59563a3d45a8ce65a504746d3868a6caf2c0aea5965f64c816b'),
     'FlatsSilt':('T_FlatsSilt','80f9feae0dc9e7c04bbc18dba13ea06d71f1a74efdf6dd0fc5443dff1801dbef'),
     'CivicPrint':('T_CivicPrint','be7dd900899cd296716820ad23424444a8165f6dabfca64bbb3ebca3099d426a'),
     'Terrazzo':('T_StationChips','e06d47fef2f36052c5d0f916eff7093dab9a14159f9d122b5f171ca4abfbf3f9'),
@@ -683,7 +685,38 @@ return clamp(.29+.28*scuff-.111*silica+.168*(Dust.r-.5),.21,.68);
     output(node('Constant',-222,146,r=.39),p.MP_SPECULAR)
     finish()
 
-for poster in ('PassagePaper','CivicPrint'):
+if not selected or 'Twill' in only:
+    # Soft bedding and felt inserts. Use neighbouring samples of the same
+    # de-lit weave for tangent relief, so mips subdue the weave at distance.
+    m=mat('M_Twill')
+    art=lib.load_asset(root+'/Field/T_MarineTwill')
+    assert art and art.get_editor_property('srgb')
+    coord=node('TextureCoordinate',-1981,-140)
+    def thread(shift,y):
+        q=node('TextureSample',-1310,y,texture=art,sampler_type=u.MaterialSamplerType.SAMPLERTYPE_COLOR)
+        off=shader('Twill / '+shift,-1648,y,2,'return Uv.xy+float2('+shift+');',Uv=coord)
+        wire(off,q,'UVs')
+        return q
+    warp=thread('0.,0.',-550)
+    weft=thread('.00195,0.',-125)
+    diag=thread('0.,.00195',297)
+    roll=masked('YardWear',-1310,711,uv=node('TextureCoordinate',-1672,690,u_tiling=.19,v_tiling=.19))
+    base=shader('Dye / directional yarn',-715,-423,3,"""
+float grain=clamp(.18+2.41*Thread.g,.49,1.62);
+float fade=.83+.28*Wash.r;
+return min(.78,Tint.rgb*grain*fade);
+""",Tint=node('VertexColor',-1310,-795),Thread=warp,Wash=roll)
+    pile=shader('Twill / warp and weft',-710,208,3,"""
+float2 d=Core.gg-float2(Dx.g,Dy.g);
+return normalize(float3(d*1.22,1.));
+""",Core=warp,Dx=weft,Dy=diag)
+    output(base,p.MP_BASE_COLOR)
+    output(pile,p.MP_NORMAL)
+    output(amount(warp,.96,.72,-674,580,'G'),p.MP_ROUGHNESS)
+    output(node('Constant',-235,108,r=.19),p.MP_SPECULAR)
+    finish()
+
+for poster in ('PassagePaper','CivicPrint','PortRecords'):
     if selected and poster not in only:continue
     m=mat('M_'+poster)
     art=lib.load_asset(root+'/Field/T_'+poster)
