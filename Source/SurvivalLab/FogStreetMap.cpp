@@ -17,9 +17,19 @@ void ARidgeHUD::StreetCard(int Map,float X,float Y,float W,float H)
     }
     for(float A:{17.f,102.f,218.f,336.f})Block(A,61,9,111,Road);
     for(float B:{64.f,111.f,162.f})Block(0,B,368,8,Road);
-    Block(52,83,37,23,Opacity(Brass,.42f));
-    Block(126,77,79,25,Opacity(Alert,.27f));
-    for(int I=0;I<4;++I)Block(239+I*23,130,17,19,Opacity(Warm,.34f));
+    if(Map==Fog::Hall)
+    {
+        Block(102,77,152,73,Opacity(Brass,.36f));
+        Block(108,108,127,12,Carbon);
+        for(int I=0;I<8;++I)Block(175+I*3,109,1,10,Ivory);
+        Type(TEXT("B1"),X+209*K,Y+114*H/233,38*K,14,Warm,Dial,.5f);
+    }
+    else
+    {
+        Block(52,83,37,23,Opacity(Brass,.42f));
+        Block(126,77,79,25,Opacity(Alert,.27f));
+        for(int I=0;I<4;++I)Block(239+I*23,130,17,19,Opacity(Warm,.34f));
+    }
     Block(27,112,94,2,Moss);Block(118,112,3,4,Moss);
     Block(121,114,102,2,Paper);Block(221,115,3,51,Warm);Block(222,164,121,2,Warm);
     for(int I=0;I<2;++I)
@@ -57,7 +67,7 @@ void ARidgeHUD::StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,flo
         const auto TL=Origin+K*(B.Centre-B.Half);
         Panel(TL.X,TL.Y,FMath::Max(1.,2*K*B.Half.X),FMath::Max(1.,2*K*B.Half.Y),Opacity(B.bVault?Brass:Steel,.58f));
     }
-    if(Full&&S.MapId==Fog::Tiger)
+    if(Full&&(S.MapId==Fog::Tiger||S.MapId==Fog::Hall))
     {
         auto Name=[&](float A,float B,const TCHAR* Caption,FLinearColor Color)
         {
@@ -65,10 +75,20 @@ void ARidgeHUD::StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,flo
             Plate(P.X-46,P.Y-12,92,24,Veil,4);
             Type(Caption,P.X-44,P.Y,88,15,Color,Heavy,.5f);
         };
-        Name(-2750,-1190,TEXT("钟楼"),Ivory);
-        Name(-1180,1380,TEXT("接头窗"),Ivory);
-        Name(2350,-1310,TEXT("监管封存"),Alert);
-        Name(5860,1410,TEXT("货运站"),Ivory);
+        if(S.MapId==Fog::Hall)
+        {
+            Name(-1580,-579,TEXT("主楼正门"),Ivory);
+            Name(1270,-553,TEXT("1F  值班"),Ivory);
+            Name(1270,553,TEXT("1F  档案"),Ivory);
+            Name(3870,-448,TEXT("B1 入口"),Warm);
+        }
+        else
+        {
+            Name(-2750,-1190,TEXT("钟楼"),Ivory);
+            Name(-1180,1380,TEXT("接头窗"),Ivory);
+            Name(2350,-1310,TEXT("监管封存"),Alert);
+            Name(5860,1410,TEXT("货运站"),Ivory);
+        }
     }
     auto DrawWalk=[&](const TArray<FVector>& Points,bool Planned)
     {
@@ -97,6 +117,16 @@ void ARidgeHUD::StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,flo
             Buttons.Add({P-FVector2D(9,9),{18,18},EKeys::F8,C.Serial});
             if(Over(P.X-9,P.Y-9,18,18))Hover=C.Serial;
         }
+    }
+    if(S.MapId==Fog::Hall)
+    {
+        auto Low=At(Fog::FStreet::Lower());
+        auto Step=At({2500,0,0});
+        for(int N=0;N<8;++N)Panel(Step.X+N*94*K,Step.Y-163*K,1.8f,326*K,Warm);
+        const float Radius=Full?8.f:3.f;
+        if(Goal==Fog::LabAccess)Panel(Low.X-Radius-3,Low.Y-Radius-3,2*Radius+6,2*Radius+6,Paper);
+        Panel(Low.X-Radius,Low.Y-Radius,2*Radius,2*Radius,Warm);
+        if(Live)Buttons.Add({Low-FVector2D(16,16),{32,32},EKeys::F8,Fog::LabAccess});
     }
     for(int Gate:{Fog::West,Fog::East})
     {
@@ -163,7 +193,15 @@ void ARidgeHUD::StreetMap(ARidgeController* PC,AFogRun* Run)
         Type(Run->GateNote(Gate,Run->Player()),A+17,T+87,322,15,Accent);
         Buttons.Add({{A,T},{365,110},I?EKeys::Two:EKeys::One});
     }
-    Box(A,Y+500,365,46,TEXT("3   寻找物资"),EKeys::Three);
+    if(S.MapId==Fog::Hall)
+    {
+        Box(A,Y+500,153,46,TEXT("3   寻找物资"),EKeys::Three);
+        Box(A+164,Y+500,201,46,TEXT("4   实验室入口"),EKeys::Four,Goal==Fog::LabAccess);
+        const bool Down=Run->Player().Body->FootPoint().Z< -120;
+        Type(Down?TEXT("B1   沿绿线返回 1F"):TEXT("1F   穿过值班厅可下楼"),A,Y+591,360,19,Warm,Heavy);
+        Type(Down?TEXT("向西上楼，穿过大厅回到前街。"):TEXT("地下入口不结算物资，回程请选 A 或 B。"),A,Y+627,361,16,Paper);
+    }
+    else Box(A,Y+500,365,46,TEXT("3   寻找物资"),EKeys::Three);
     if(S.MapId==Fog::Tiger)
     {
         Type(TEXT("封存库暂停通行"),A,Y+593,345,18,Warm,Heavy);

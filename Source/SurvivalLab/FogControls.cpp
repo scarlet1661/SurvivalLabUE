@@ -805,6 +805,7 @@ bool ARidgeController::FogKey(FKey K)
                 if(Prev||Next||Up||Down||K==EKeys::One||K==EKeys::Two)
                     Run->Track(0,(Prev||Up||K==EKeys::One)?Fog::West:Fog::East,true);
                 if(K==EKeys::Three)Run->Track(0,-1,true);
+                if(K==EKeys::Four&&S.MapId==Fog::Hall)Run->Track(0,Fog::LabAccess,true);
                 if(Ok){ViewPage(EFogPage::Field);if(bWasActive)SetCapture(true);}
                 return true;
             }

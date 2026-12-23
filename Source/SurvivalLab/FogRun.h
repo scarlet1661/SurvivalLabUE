@@ -219,6 +219,7 @@ public:
     UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> FarLand;
     TWeakObjectPtr<UStaticMeshComponent> Dome;
     UPROPERTY(Transient) TArray<TObjectPtr<class USpotLightComponent>> YardLamps;
+    TArray<float> IndoorPower;
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> ShoreParts;
     UPROPERTY(Transient) TArray<TObjectPtr<class UMaterialInstanceDynamic>> ShoreEffects;
     void PrepareNight(TFunctionRef<UStaticMeshComponent*(const TCHAR*)> Make);

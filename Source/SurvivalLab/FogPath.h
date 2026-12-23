@@ -13,6 +13,7 @@ class FFogPath
     static constexpr int32 OriginX=109,Height=159,Pitch=48;
     int32 Width=219;
     TArray<uint8> Cells,Channels;
+    bool bDistrict=false;
     float Cost[3]={1.f,1.f,1.f};
     float Travel(int32 I)const{return Channels.IsEmpty()?1.f:Cost[Channels[I]];}
     bool Valid(int32 X,int32 Y)const{return X>=0&&Y>=0&&X<Width&&Y<Height;}

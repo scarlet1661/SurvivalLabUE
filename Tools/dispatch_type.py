@@ -22,6 +22,9 @@ def repertoire():
     chars.update(map(ord, "泊灯号甲板靶场枪匠军营"))
     for p in sorted((ROOT / "Content/ClinicTables").glob("*.csv")):
         chars.update(ord(c) for c in p.read_text("utf-8") if ord(c) > 127)
+    # District chest names are authored in Blender scene data, not in C++.
+    for p in sorted((ROOT / "Tools/District").glob("*.py")):
+        chars.update(ord(c) for c in p.read_text("utf-8") if ord(c) > 127)
     return chars
 
 def build(original, name, weight, chars, check):

@@ -282,6 +282,8 @@ void AFogRun::RefreshRoute()
         if(!Hint.IsEmpty()&&FVector::Dist2D(Hint.Last(),Desk.Approach())<=48.)Hint.Last()=Desk.Approach();
     }
     else Hint=Path.To(Player().Body->FootPoint(),Spot(Id),Id<Fog::West||Id>=Fog::FirstDrop,false);
+    if(R().MapId==Fog::Hall)
+        for(auto& P:Hint)P.Z=Fog::FStreet::Floor(P);
     NextHint=R().Elapsed+.42f;
 }
 void AFogRun::Track(int32 Mode,int32 Mark,bool Manual)
@@ -290,7 +292,8 @@ void AFogRun::Track(int32 Mode,int32 Mark,bool Manual)
     if(R().City()&&Mode>1)return;
     const bool IsWatch=Mark==FogWatch::Desk(R().MapId).Node;
     if(IsWatch&&!FogWatch::CanMark(R(),Voyage->Ledger))return;
-    if(Mark!=-1&&!IsWatch&&(!Node(Mark)||Mark==Fog::Shuttle))return;
+    const bool Access=R().MapId==Fog::Hall&&Mark==Fog::LabAccess;
+    if(Mark!=-1&&!Access&&!IsWatch&&(!Node(Mark)||Mark==Fog::Shuttle))return;
     auto& S=R();
     if(const auto* C=S.Cache(Mark);C&&!C->ChartedFor(Player())&&(!Local||!Local->DebugField()))return;
     S.MarkNode=Mark;S.bManualTrack=Manual;S.bFork=false;

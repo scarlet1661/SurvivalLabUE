@@ -10,7 +10,7 @@ basin=scene=='basin.json'
 north=scene!='layout.json'
 district=os.environ.get('RIDGE_DISTRICT','')
 if district:
-    assert district in ('TigerMouth',)
+    assert district in ('TigerMouth','MainHall')
     data=json.loads((root/'Saved/District'/district/'layout.json').read_text('utf8'))
     assert data['district']==district and not basin
     north=True

@@ -364,6 +364,20 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         LineDisplay(PC,Run);
     }
     else FieldVitals(PC,Run);
+    if(S.MapId==Fog::Hall&&!FocusedView&&!Ch->bClose&&Me.Exit<0&&PC->Page==EFogPage::Field)
+    {
+        const FVector Foot=Ch->FootPoint();
+        if(Fog::FStreet::InWell(Foot)||Focus==Fog::LabAccess||(FMath::Abs(Foot.Y)<1775&&Foot.X> -375&&Foot.X<5200))
+        {
+            const bool Low=Foot.Z< -140;
+            const bool Arrival=Fog::FStreet::InsideLabDoor(Foot);
+            const FString LabelText=Arrival?TEXT("B1  实验室入口    /    向西上楼返回"):
+                Low?TEXT("B1   东侧实验室    /    西侧回大厅"):
+                FString(Fog::FStreet::Sector(S.MapId,Foot))+(Focus==Fog::LabAccess?TEXT("    /    沿黄线下楼"):TEXT("    /    M 路线"));
+            Plate(31,100,311,34,Veil,5);
+            Type(LabelText,42,117,288,16,Low?Warm:Paper,Heavy);
+        }
+    }
     if(PC->bCompass)
     {
         Vignette(CX,1,433,98,Opacity(Carbon,.62f));

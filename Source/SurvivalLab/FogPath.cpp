@@ -7,6 +7,7 @@
 void FFogPath::Gather(UWorld* World,bool bBasin)
 {
     const bool City=Fog::DistrictRaid(Fog::FieldId(World->GetMapName()));
+    bDistrict=City;
     Width=bBasin?219:OriginX+1+12192/Pitch;
     Cells.Init(0,Width*Height);Blocks.Reset();
     if(!bBasin&&!City)
@@ -72,6 +73,20 @@ bool FFogPath::Direct(int32 A,int32 B,bool bClimb,float Budget)const
         const int32 X=OriginX+FMath::RoundToInt(V.X/Pitch),Y=Height/2+FMath::RoundToInt(V.Y/Pitch);
         if(!Valid(X,Y)||Cells[Key(X,Y)]>(bClimb?1:0))return false;
         Extra+=Travel(Key(X,Y))-1.f;
+    }
+    // A thin diagonal may miss every rounded grid sample but clip the
+    // corner of a crate. Keep space for the 34 cm capsule and steering.
+    if(bDistrict)
+    {
+        for(const auto& Obstacle:Blocks)
+        {
+            if(bClimb&&Obstacle.bVault)continue;
+            const auto C=Obstacle.Centre,H=Obstacle.Half+FVector2D(46.,46.);
+            if(FMath::Max(P.X,Q.X)<C.X-H.X||FMath::Min(P.X,Q.X)>C.X+H.X||
+               FMath::Max(P.Y,Q.Y)<C.Y-H.Y||FMath::Min(P.Y,Q.Y)>C.Y+H.Y)continue;
+            const FBox Padded(FVector(C-H,-1.),FVector(C+H,1.));
+            if(FMath::LineBoxIntersection(Padded,P,Q,Q-P))return false;
+        }
     }
     if(Extra<=0)return true;
     return Budget>0&&FVector::Dist2D(P,Q)*(1.f+Extra/Steps)/Pitch<=Budget+.05f;

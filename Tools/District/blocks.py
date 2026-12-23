@@ -34,9 +34,17 @@ def screen(x,y,w,h=360,color='736f66',facing=0):
         box((x+(0 if facing else offset),y+(offset if facing else 0),h*.5),
             (44,6,h) if facing else (6,44,h),'4b5050')
 
-def yard(x0=-5100,x1=10100,y0=-3680,y1=3680):
-    road(x0-65,x1+65,y0-65,y1+65)
-    box((0,0,-51),(41000,35000,68),'747365','Concrete')
+def yard(x0=-5100,x1=10100,y0=-3680,y1=3680,well=None):
+    if well is None:
+        road(x0-65,x1+65,y0-65,y1+65)
+        box((0,0,-51),(41000,35000,68),'747365','Concrete')
+    else:
+        # Neither a visible cap nor an invisible collision sheet crosses the stairwell.
+        a,b,c,d=well
+        assert x0<a<b<x1 and y0<c<d<y1
+        for clip in [(x0-65,a,y0-65,y1+65),(a,b,y0-65,c),(a,b,d,y1+65),(b,x1+65,y0-65,y1+65)]:
+            road(*clip)
+        box((0,0,-470),(41000,35000,68),'747365','Concrete')
     for x in (x0,x1):
         screen(x,(y1+y0)//2,y1-y0,369,facing=1)
     for y in (y0,y1):

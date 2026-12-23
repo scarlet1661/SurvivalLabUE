@@ -201,9 +201,9 @@ def measured(x,y,w,d,h,col,yaw,index):
         q=p+s*d*(j/max(2,int(d/26))-.5)+Z*h
         obox(q,f*(w-17),s*.67,Z*.17,coal,'Rubber')
 
-def wicket(x,y,direction,width,pitch,offset=0):
+def wicket(x,y,direction,width,pitch,offset=0,base_z=0):
     # Shopfront framing over the original support wall, all steelwork stays above the plinth.
-    base=Vector((x,y,0));f=(X if direction%2==0 else Y)*(-1 if direction>1 else 1);s=Z.cross(f)
+    base=Vector((x,y,base_z));f=(X if direction%2==0 else Y)*(-1 if direction>1 else 1);s=Z.cross(f)
     def section(u,v,z,a,b,c,col,mat='Enamel'):
         obox(base+f*(u+offset)+s*v+Z*z,f*a,s*b,Z*c,col,mat)
     section(7,0,371,53,width+6,29,coal)

@@ -8,7 +8,7 @@
 
 void AFogRun::PrepareNight(TFunctionRef<UStaticMeshComponent*(const TCHAR*)> Make)
 {
-    auto Lamp=[this](FVector At,FVector Aim,FLinearColor Colour)
+    auto Lamp=[this](FVector At,FVector Aim,FLinearColor Colour,float Interior=0.f)
     {
         auto* Part=NewObject<USpotLightComponent>(this,NAME_None,RF_Transient);
         Part->SetMobility(EComponentMobility::Movable);
@@ -24,12 +24,44 @@ void AFogRun::PrepareNight(TFunctionRef<UStaticMeshComponent*(const TCHAR*)> Mak
         Part->SetVisibility(false);
         Part->RegisterComponent();
         YardLamps.Add(Part);
+        IndoorPower.Add(Interior);
     };
     if(R().City())
     {
         for(int Gate=Fog::West;Gate<=Fog::East;++Gate)
             Lamp(Spot(Gate)+FVector(0,0,274),-FVector::UpVector,
                 Gate==Fog::West?FLinearColor(.49f,1.f,.84f):FLinearColor(1.f,.68f,.36f));
+        if(R().MapId==Fog::Hall)
+        {
+            auto In=[&](double X,double Y,double Z)
+            {
+                Lamp({X,Y,Z},{0,0,-1},{1.f,.92f,.79f},Z<0?39.f:78.f);
+                YardLamps.Last()->SetAttenuationRadius(Z<0?487.f:674.f);
+            };
+            In(-660,0,363);
+            for(int X:{132,940,1670,2280})In(X,0,360);
+            for(int X:{240,1150,2150,2990,3940,4820})for(int Side:{-1,1})In(X,1130*Side,358);
+            for(int X:{3720,4380,4940})In(X,0,-42);
+            // The high signs and the return stair are outside the downward beams.
+            auto Guide=[&](FVector Source,FVector Target,float Cd,float Radius)
+            {
+                Lamp(Source,Target-Source,{.87f,.95f,1.f},Cd);
+                YardLamps.Last()->SetAttenuationRadius(Radius);
+                YardLamps.Last()->SetInnerConeAngle(35.f);
+            };
+            Guide({-660,0,360},{-381,0,301},24,465);
+            Guide({2280,0,355},{2503,0,293},16,371);
+            Guide({2970,0,244},{2990,0,-165},64,642);
+            Guide({3720,0,-52},{3347,0,-49},30,540);
+            Guide({4850,0,-59},{5110,0,-108},21,460);
+            for(int Side:{-1,1})Guide({334,0,369},{475.,542.*Side,319.},71,816);
+            auto Street=[&](double X,double Y,int Side){Lamp({X,Y-108.*Side,534.},{0,-.34*Side,-1.},{1.f,.78f,.53f});};
+            for(int Side:{-1,1})
+            {
+                for(int X:{-4170,-1250,1500,4320,7430,9070})Street(X,Side<0?-2795:2825,Side);
+                for(int X:{-4070,-2190,-891,6190,8650})Street(X,630*Side,Side);
+            }
+        }
         if(R().MapId==Fog::Tiger)
         {
             // Correspond to the undersides of the road fixtures in District/tiger.py.
@@ -91,8 +123,9 @@ void AFogRun::LightWatch(float Day)
     {
         auto* Lamp=YardLamps[Idx].Get();
         const float Strength=R().City()?(Idx<2?114.f:145.f):(Idx<=Fog::Air-Fog::West?96.f:36.f);
-        Lamp->SetIntensity(Night*Strength);
-        if(Lamp->IsVisible()!=(Night>.001f))Lamp->SetVisibility(Night>.001f);
+        const float Power=IndoorPower[Idx]>0.f?IndoorPower[Idx]:Night*Strength;
+        Lamp->SetIntensity(Power);
+        if(Lamp->IsVisible()!=(Power>.001f))Lamp->SetVisibility(Power>.001f);
     }
 }
 

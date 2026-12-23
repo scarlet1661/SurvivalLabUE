@@ -6,6 +6,7 @@ $needed=[Collections.Generic.HashSet[char]]::new()
 foreach($c in 32..126){[void]$needed.Add([char]$c)}
 $files=@(Get-ChildItem -LiteralPath "$base\Source\SurvivalLab" -File | Where-Object {$_.Extension -in '.h','.cpp'})
 $files+=Get-ChildItem -LiteralPath "$base\Content\ClinicTables" -File -Filter '*.csv'
+$files+=Get-ChildItem -LiteralPath "$base\Tools\District" -File -Filter '*.py'
 foreach($file in $files){
     $nonAscii=[regex]::Replace([IO.File]::ReadAllText($file.FullName),'[\x00-\x7f]','')
     $needed.UnionWith($nonAscii.ToCharArray())

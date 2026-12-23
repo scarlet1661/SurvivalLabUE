@@ -255,7 +255,8 @@ for name in ('T_Districts','T_Cargo'):
 water=assets["Materials/M_Water"]
 params=set(map(str,u.MaterialEditingLibrary.get_vector_parameter_names(water)))
 assert {"Canal","Wake0","Wake1","Wake2","Wake3"}<=params,params
-streets={"TigerMouth":(275,(-4530,-2360),(9530,2430))}
+streets={"MainHall":(230,(-4590,-2280),(9390,2260)),
+         "TigerMouth":(275,(-4530,-2360),(9530,2430))}
 levels=["Ridge06","Fogline","NorthRidge","TidalBasin",*streets]
 actor_util=u.get_editor_subsystem(u.EditorActorSubsystem)
 for name in levels:
@@ -313,6 +314,30 @@ for name in levels:
         count,west,east_gate=streets[name]
         solids=[a for a in actors if a.get_class().get_name()=="BP_MeasuredBarrier_C"]
         assert len(solids)==count,(name,len(solids),count)
+        if name=="MainHall":
+            # Survey the components from the saved map independently of Blender's temporary layout.
+            stairs=sorted((a for a in solids if a.get_actor_label().startswith("Stair tread ")),
+                          key=lambda a:a.get_actor_location().x)
+            assert len(stairs)==20,len(stairs)
+            below=[]
+            for i,a in enumerate(stairs):
+                at=a.get_actor_location()
+                ext=a.get_editor_property("half_size")
+                x=2519+38*i
+                assert abs(at.x-x)+abs(at.y)+abs(ext.x-19)+abs(ext.y-235)<.2,at
+                z=at.z+ext.z
+                assert abs(z+16*(i+1))<.1,z
+                below.append((at.x,z))
+            below.extend([(x,-320) for x in range(3261,5090,40)])
+            for a in solids:
+                p=a.get_actor_location()
+                r=a.get_editor_property("half_size")
+                if abs(p.y)>r.y+62:continue
+                for x,z in below:
+                    if abs(p.x-x)>=r.x-.05:continue
+                    # Preserve space for a standing character along the centreline.
+                    assert p.z+r.z<=z+1 or p.z-r.z>z+202,(x,z,a.get_actor_label())
+            u.log("[Ridge] HALL_TREADS_OK risers=20 fall=320 return_headroom=202")
         assembly=[p for a in actors for p in a.get_components_by_class(u.StaticMeshComponent)
                   if p.get_editor_property("static_mesh")==assets["Field/SM_"+name]]
         assert len(assembly)==1 and assembly[0].get_editor_property("visible"),name

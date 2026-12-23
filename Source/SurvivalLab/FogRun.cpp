@@ -32,6 +32,7 @@ FString AFogRun::PlaceName(int32 Id)const
 {
     if(R().City())
     {
+        if(R().MapId==Fog::Hall&&Id==Fog::LabAccess)return TEXT("B1  实验室入口");
         if(Id==Fog::West||Id==Fog::East)return Fog::FStreet::Exit(R().MapId,Id==Fog::East);
         if(Id>=0&&Id<Fog::Relay)if(const auto* P=Node(Id))return FString::Printf(TEXT("%02d    %s"),Id+1,*P->Caption);
     }
@@ -39,6 +40,7 @@ FString AFogRun::PlaceName(int32 Id)const
 }
 FVector AFogRun::Spot(int32 Id)const
 {
+    if(R().MapId==Fog::Hall&&Id==Fog::LabAccess)return Fog::FStreet::Lower();
     if(Id==FogWatch::Desk(R().MapId).Node)return FogWatch::Desk(R().MapId).Point();
     if(Id==Fog::Broadcast)return R().Line.Echo;
     if(Id==Fog::Forecast)return SupplyLocation();
