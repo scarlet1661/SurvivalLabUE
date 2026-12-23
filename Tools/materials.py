@@ -167,6 +167,7 @@ u.log('[Ridge] SURFACES_OK '+str(len(all_names)))
 # Three measured colour layers. Detail normals, open pores and water films
 # are still driven by the local packed masks, never baked into a second light.
 plates={
+    'Wood':('T_CoastFirwood','5ba56a98e4cc9424a9de42e5bd500358eea6a35c0f0e8606772006dd8e4b548c'),
     'Concrete':('T_CoastCement','d22d95563c3bba64d708d15c7cc77fdffed9f869d46e746c0a5f20ca601eff92'),
     'Asphalt':('T_CoastAggregate','88322b04506b9204ad828006b55aaea23a7f64d9d00c8ce5a1fffd7281f63da6'),
     'Enamel':('T_CoastPaint','54a59eb58fe2dbfda6c388a55372aec6bd08679f51308bb24ebba03bb11f88f1'),
@@ -205,7 +206,7 @@ for kind,(art,digest) in {**plates,**botany}.items():
 
 def coast_finish(name,base,detail,patch):
     # Offset mineral and paint grain from the repeat of the normal map.
-    grade={'Concrete':1.32,'Asphalt':2.07,'Enamel':.91}[name]
+    grade={'Concrete':1.32,'Asphalt':2.07,'Enamel':.91,'Wood':1.38}[name]
     uv=node('TextureCoordinate',-1840,-974,u_tiling=grade,v_tiling=grade)
     art=lib.load_asset(root+'/Field/'+plates[name][0])
     assert art and art.get_editor_property('srgb')
@@ -223,6 +224,13 @@ float3 paint=Dye.rgb*eggshell*lerp(float3(.82,.89,.91),float3(1.03,1.,.95),salt)
 return lerp(worn,paint,Cut.b);
 """
         rough='return clamp(lerp(.49,Cut.g+.29*(Grain.g-.5),Cut.b)+.14*(Weather.r-.57),.28,.89);'
+    elif name=='Wood':
+        color="""
+float3 grain=clamp(Grain.rgb*float3(2.74,3.37,4.15),.29,1.63);
+float3 salt=lerp(float3(.78,.74,.68),float3(1.1,1.09,1.02),smoothstep(.23,.84,Weather.r));
+return Dye.rgb*lerp(1.,grain,.87)*salt;
+"""
+        rough='return clamp(.74*Cut.g+.18+.34*(Grain.g-.3)+.12*(Weather.r-.56),.44,.98);'
     elif name=='Asphalt':
         color="""
 float wet=smoothstep(.23,.76,1.-Cut.g);
@@ -446,6 +454,41 @@ return float4(max(float3(.0037,.0041,.0038),body),clamp(rough,.275,.88));
     if steel:
         output(amount(grain,.365,.88,-261,147,'B'),p.MP_METALLIC)
     output(scale(albedo,.028 if steel else .019,-151,-160),p.MP_EMISSIVE_COLOR)
+    finish()
+
+if not selected or 'YardRubber' in only:
+    # 38 mm moulded ribs. Let the profile fade below two pixels instead of
+    # aliasing the high contrast diamonds as the camera tracks a moving foot.
+    m=mat('M_YardRubber')
+    grain=masked('Seal',-1360,-280)
+    nrm=masked('Seal',-1360,104,True)
+    uv=node('TextureCoordinate',-1360,-572,u_tiling=79./3.8,v_tiling=79./3.8)
+    ribs=shader('Compressed cleats / arm and footprint scale',-963,-480,3,"""
+float aa=max(length(ddx(Cell)),length(ddy(Cell)));
+float active=1.-smoothstep(.12,.51,aa);
+float side = frac((floor(Cell.x)+floor(Cell.y))*.5)*4.-1.;
+float2 local=frac(Cell)-.5;
+float2 along=normalize(float2(1.,side));
+float2 across=float2(-along.y,along.x);
+float2 q=float2(dot(local,along),dot(local,across));
+float2 off=q-float2(clamp(q.x,-.297,.297),0.);
+float rim=length(off);
+float width=.022+min(aa*.35,.127);
+float relief=1.-smoothstep(.124-width,.124+width,rim);
+float slope=max(0.,1.-abs(rim-.124)/(.061+width));
+float2 tilt=(along*off.x+across*off.y)/max(rim,.0001);
+return float3(tilt*.38*slope,relief)*active;
+""",Cell=uv)
+    grit=shader('Pumice and tread fines',-582,-421,3,
+        'return Dye.rgb*(.79+.39*Seal.r+.14*Cut.z)*float3(.93,.99,1.01);',
+        Dye=node('VertexColor',-973,-808),Seal=grain,Cut=ribs)
+    bump=shader('Pressed surface normals',-571,117,3,
+        'return normalize(float3(BaseN.xy*.72+Cut.xy,BaseN.z));',BaseN=nrm,Cut=ribs)
+    output(grit,p.MP_BASE_COLOR)
+    output(bump,p.MP_NORMAL)
+    output(scale(grit,.039,-263,91),p.MP_EMISSIVE_COLOR)
+    output(shader('Wear at tops',-561,342,1,'return clamp(.51+.47*Seal.g-.156*Cut.z,.51,.95);',Seal=grain,Cut=ribs),p.MP_ROUGHNESS)
+    output(node('Constant',-214,467,r=.205),p.MP_SPECULAR)
     finish()
 
 for key in list(surface_sets)+list(cutouts)+['Glass','Peak','Glow','Sky','Leaf','CoastSky','CoastPeak','CoastWater','SolarPeak']:

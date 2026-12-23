@@ -72,20 +72,29 @@ def station(name,loc,yaw,r=165):
     stations.append(dict(kind=name,at=loc,yaw=yaw,range=r))
 # Lettering is built into the authored mesh, so signs keep their perspective.
 glyph={}
-def sign(label,at,w,h,col='e5ebdc',right=Y,up=Z,m='Enamel'):
-    if label not in glyph:
+@functools.lru_cache(None)
+def field_font(name):
+    assert name in ('DispatchHeavy','BarlowCondensed-Bold','Rajdhani-SemiBold')
+    return bpy.data.fonts.load(str(Path(__file__).resolve().parents[1]/'Content/FogFonts'/(name+'.ttf')))
+
+def sign(label,at,w,h,col='e5ebdc',right=Y,up=Z,m='Enamel',typeface=None):
+    if typeface and not label.isascii():typeface='DispatchHeavy'
+    key=(typeface,label) if typeface else label
+    if key not in glyph:
         f=bpy.data.curves.new('Stencil','FONT'); f.body=label;f.align_x='CENTER';f.align_y='CENTER'
         f.size=1;f.resolution_u=3;f.space_character=1.06;f.shear=.018
+        if typeface:
+            f.font=field_font(typeface);f.shear=0.
         ob=bpy.data.objects.new('Stencil',f);sc.collection.objects.link(ob)
         mesh=bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
         mesh.calc_loop_triangles();v=[i.co.xy for i in mesh.vertices]
-        ix=[tuple(i.vertices) for i in mesh.loop_triangles]
+        ix=[tuple(i.vertices) for i in mesh.loop_triangles if not typeface or i.area>1e-8]
         if not v:raise ValueError(label)
         x0,x1=min(q.x for q in v),max(q.x for q in v);y0,y1=min(q.y for q in v),max(q.y for q in v)
-        glyph[label]=[[( (v[j].x-x0)/(x1-x0)-.5,(v[j].y-y0)/(y1-y0)-.5 ) for j in i] for i in ix]
+        glyph[key]=[[( (v[j].x-x0)/(x1-x0)-.5,(v[j].y-y0)/(y1-y0)-.5 ) for j in i] for i in ix]
         bpy.data.objects.remove(ob,do_unlink=True);bpy.data.meshes.remove(mesh);bpy.data.curves.remove(f)
     a=Vector(at)
-    for tri in glyph[label]:face([a+right*(u*w)+up*(v*h) for u,v in reversed(tri)],col,m)
+    for tri in glyph[key]:face([a+right*(u*w)+up*(v*h) for u,v in reversed(tri)],col,m)
 def chamfer(p,size,col,mat='Enamel',cut=2.4,yaw=0):
     # Field-moulded cases and stamped panel rebates. No protrusion outside the given bounds.
     p=Vector(p);a=math.radians(yaw);f=X*cos(a)+Y*sin(a);r=-X*sin(a)+Y*cos(a)

@@ -328,7 +328,7 @@ for name,body in (("BP_PlayerCharacter","Trail/SK_Trail06"),("BP_TrainingDummy",
     assert all(wave for wave in sounds.values())
     for i in range(4):
         assert sounds[u.Name("wade%d"%i)]==assets["Audio/S_wade%d"%i],name
-for key,plate,packed in (('Concrete','Cement','Quarry'),('Enamel','Paint','Coat'),('Asphalt','Aggregate','Chipseal')):
+for key,plate,packed in (('Concrete','Cement','Quarry'),('Enamel','Paint','Coat'),('Asphalt','Aggregate','Chipseal'),('Wood','Firwood','Ashwood')):
     art=assets['Field/T_Coast'+plate]
     assert art.get_editor_property('srgb') and art.get_editor_property('power_of_two_mode')==u.TexturePowerOfTwoSetting.STRETCH_TO_POWER_OF_TWO
     assert all(art.get_editor_property(axis)==u.TextureAddress.TA_MIRROR for axis in ('address_x','address_y'))

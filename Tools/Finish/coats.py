@@ -14,6 +14,7 @@ SHORTS = {'SM_'+key+'32'+part for key in ('BellShort','PierShort')
           for part in ('','_Frame','_Slide','_Base')}
 
 def finish(mesh,slot):
+    if mesh=='SM_Apron' and slot=='Rubber':return 'YardRubber'
     if mesh not in EQUIPMENT and mesh not in SHORTS:
         return slot
     return {'Enamel':'KitSteel','Rubber':'KitGrip'}.get(slot,slot)

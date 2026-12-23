@@ -617,6 +617,40 @@ void ARidgeCharacter::PositionDepotFigure()
     }
 }
 
+namespace
+{
+    // The thin sign and lamp above a reader sit above the physical cabinet.
+    // Reframe gradually across their silhouette, leaving collision and aim alone.
+    void ClearStationCanopy(UWorld* World,FVector& Target,FVector& Eye,FRotator& Boom)
+    {
+        const FVector Ray=Eye-Target;
+        const double Span=Ray.Size2D();
+        if(Span<80.)return;
+        const FVector Outward=Ray.GetSafeNormal2D();
+        const FVector Across=FVector::CrossProduct(FVector::UpVector,Outward);
+        double Raise=0.;
+        for(TActorIterator<ARidgeStation> It(World);It;++It)
+        {
+            if(!It->HasReader())continue;
+            const FVector Cap=It->GetActorTransform().TransformPosition(FVector(15.,0.,160.53))-Target;
+            const double Along=FVector::DotProduct(Cap,Outward);
+            if(Along<=0.||Along>=Span+68.)continue;
+            const double Side=FMath::Abs(FVector::DotProduct(Cap,Across));
+            if(Side>127.)continue;
+            const double Mask=(1.-FMath::SmoothStep(58.,127.,Side))*FMath::SmoothStep(0.,46.,Along)*
+                (1.-FMath::SmoothStep(Span,Span+68.,Along));
+            const double Lift=Cap.Z+19.-Ray.Z*FMath::Clamp((Along-12.)/Span,0.,1.);
+            Raise=FMath::Max(Raise,FMath::Min(Lift,80.)*Mask);
+        }
+        if(Raise>0.)
+        {
+            Target.Z+=Raise*.57;
+            Eye.Z+=Raise*2.4;
+            Boom.Pitch=-FMath::RadiansToDegrees(FMath::Atan2(Eye.Z-Target.Z,Span));
+        }
+    }
+}
+
 void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)
 {
     const auto Right=GetActorRightVector();
@@ -693,6 +727,8 @@ void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)
         {
             Boom.Pitch=FMath::Clamp(Heading.Pitch-8.,-68.,38.);
             Eye=Target-Boom.Vector()*(bClose?232:353)+Right*(bClose?54:35);
+            if(!bFieldRunner&&!bFitting&&GetWorld()->GetMapName().EndsWith(TEXT("Ridge06")))
+                ClearStationCanopy(GetWorld(),Target,Eye,Boom);
         }
         FHitResult Hit;
         if(GetWorld()->SweepSingleByChannel(Hit,Target,Eye,FQuat::Identity,ECC_Camera,FCollisionShape::MakeSphere(11),FCollisionQueryParams(SCENE_QUERY_STAT(RidgeCamera),false,this)))

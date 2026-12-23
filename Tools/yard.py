@@ -5,6 +5,8 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from field_mesh import *
 from industrial import apron,compound
 from watershed import basin,skyvault
+from Finish.court import lane_kit,stair,pallet
+sign=functools.partial(sign,typeface='BarlowCondensed-Bold')
 ink='282d2c';iron='535852';storm='707368';paper='d2c9ac';sage='737963';sun='ba7439'
 # The playable apron. Expansion joints are gaps between slabs, not collision edges.
 box((0,0,-13),(2890,2590,24),'505b5d','Concrete')
@@ -64,6 +66,7 @@ for i,(x,y,h,dep,w,c) in enumerate([(52,-424,48,45,148,'747564'),(24,0,95,72,185
     if h>70:sign(str(h)+' CM',(x-dep*.5-.44,y+w*.234,h*.66),w*.26,9,'ede1bf')
     sign(lane,(-655 if i<3 else 165,y,.68),69,57,paper,Y,X)
     box((x-dep*.5-44,y,.32),(5,w+44,.4),sun,'RoadPaint')
+    lane_kit(x,y,h,dep,w,i)
 # Long side course rising in 40 cm increments, with a descent on the east.
 for i in range(5):
     x=-672+i*216;y=811;h=(i+1)*40
@@ -76,6 +79,7 @@ for i in range(5):
     box((x-90,y,h-6),(2.8,224,4),sun)
     sign(str(h),(x,y-117.3,h*.57),min(h*.6,51),min(30,h*.28),paper,-X,Z)
     box((x,y-117.3,6),(172,1.2,6),iron)
+    stair(x,y,h,i)
 apron(True)
 # Test actual generated geometry, not just the nominal collider dimensions.
 # Catch any second top face close to a landing, including on partial rebuilds.
@@ -120,7 +124,9 @@ def console(name,pos,yaw,colour,title):
     item((15.5,0,142.25),(.39,101.92,28.94),tint)
     item((15.16,-36.83,142.25),(.41,23.1,24.3),'d5c8a7')
     sign(number,at(14.86,-36.9,142.4),17.4,11.25,'263334',r,Z)
-    sign(title,at(15.11,12.8,143.),61.5 if len(title)>4 else 46.4,11.65,'ede8cf',r,Z)
+    purpose={'Supply':'补给','Recorder':'中继','Return':'交还','Locker':'负重'}[name]
+    sign(purpose,at(15.11,12.8,145.7),33.,14.4,'ede8cf',r,Z)
+    sign(title,at(15.11,12.8,134.78),24.8 if len(title)>4 else 19.4,4.17,'e5d7b1',r,Z)
     for ss in (-1,1):
         for z in (129.85,154.65):pipe(at(14.86,ss*49.31,z),at(15.6,ss*49.31,z),.717,'9b987e',n=8)
         item((20,ss*52.6,142.25),(6.95,1.6,32.82),iron)
@@ -328,17 +334,11 @@ for xx,yy in [(-1400,-1140),(1060,1305),(1180,-1300),(-735,1310)]:
 cable((-1400,-1140,676),(1180,-1300,676),153,1.4,ink)
 cable((1060,1305,704),(-735,1310,704),94,1.3,ink)
 # Corrugated transport cases and individual timber pallets.
-for xx,yy in [(1120,-622),(-978,-862),(710,1080),(1359,270),(-1124,655)]:
+for index,(xx,yy) in enumerate([(1120,-622),(-978,-862),(710,1080),(1359,270),(-1124,655)]):
     for j in range(3):
-        a=Vector((xx+102*(j%2),yy,119*(j//2)))
-        for s in [-1,1]:
-            box(a+Vector((0,s*47,6)),(99,15,12),'8d6a48','Wood')
-        for k in range(6):box(a+Vector((k*16-40,0,14)),(15,119,6),'c59c6e','Wood')
-        box(a+Z*67,(94,113,98),'726f56','Wood')
-        for k in [-1,1]:
-            box(a+Y*(k*39)+Z*67,(98,7,99),ink)
-            box(a+Z*(67+k*44),(97,116,9),'a18c66','Wood')
-        box(a-X*48+Z*65,(2,32,19),paper)
+        # The spare bay east of the court stands behind the fence at z=-4.
+        origin=(xx+102*(j%2)+(51 if xx>1300 else 0),yy,105*(j//2)-(4 if xx>1300 else 0))
+        pallet(origin,index,j)
     if abs(xx)<1300:collision((xx+48,yy,105),(208,133,210),'Cases')
 compound()
 export('SM_Depot')

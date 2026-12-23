@@ -320,6 +320,20 @@ void ARidgeController::RouteBench(bool Profile)
         SetControlRotation(FRotator(0,180*FMath::SmoothStep(0.f,.85f,Elapsed),0));
         if(Elapsed>1.04)
         {
+            if(ShowDesk)
+            {
+                if(auto* Place=Ch->Nearest())
+                {
+                    // Chest-to-eye ray across the front edge of the canopy.
+                    const FTransform Frame=Place->GetActorTransform();
+                    const auto Eye=Frame.InverseTransformPosition(Ch->LastCam);
+                    const auto Aim=Frame.InverseTransformPosition(Ch->FootPoint()+FVector::UpVector*127.);
+                    const double Cross=FMath::Lerp(Aim.Z,Eye.Z,(5.5-Aim.X)/FMath::Max(1.,Eye.X-Aim.X));
+                    Require(Eye.X>22.&&Cross>163.&&FMath::Abs(GetControlRotation().Pitch)<.05,
+                        FString::Printf(TEXT("QUAY_CAMERA clear=%.2f pitch=%.2f"),Cross-160.53,Ch->LastHeading.Pitch));
+                }
+                else Require(false,TEXT("return view by the relay"));
+            }
             Mark(TEXT("tour-06-return"));Inject(EKeys::W,true);Advance();
         }break;
     case 10:
