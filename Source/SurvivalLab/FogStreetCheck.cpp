@@ -6,6 +6,8 @@
 #include "FogOrigin.h"
 #include "Components/SpotLightComponent.h"
 #include "RidgeSession.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 
 #if !UE_BUILD_SHIPPING
 void ARidgeController::StreetTest()
@@ -102,6 +104,44 @@ void ARidgeController::StreetTest()
     auto& S=Run->R();
     auto& W=Run->Player();
     const FVector Here=Runner()->FootPoint();
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeSitePrint")))
+    {
+        // Offline departure artwork. The editor runs a separate isolated case.
+        // No lens, UI state, staging actor or capture code enters a player's run.
+        struct FShot { FVector Eye; FVector Aim; float Angle; };
+        const FShot Plates[][3]={
+            { {{-4720,1720,338},{-2020,-1220,874},57}, {{-498,715,517},{-3290,-1230,1020},56}, {{-4568,-290,851},{-2450,-1290,1211},66} },
+            { {{-1940,-734,193},{-310,58,270},67}, {{-1100,116,134},{-405,15,194},72}, {{-154,70,164},{1700,-164,179},67} },
+            { {{-620,-104,149},{313,28,201},64}, {{-260,-59,143},{324,15,189},74}, {{4667,-158,146},{5600,64,183},72} },
+            { {{-2880,195,171},{-2100,-1116,203},70}, {{-1640,2140,223},{280,-1041,203},73}, {{3022,108,184},{4600,-69,237},67} }
+        };
+        static_assert(UE_ARRAY_COUNT(Plates)==Fog::FieldCount-Fog::Tiger);
+        if(!Stage)
+        {
+            if(!Proof(S.MapId==Map&&S.City()&&!S.bEnded&&Fog::DistrictRaid(Map)&&
+                !FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames")),TEXT("editor card view in chosen street")))return;
+            ACameraActor* Cam=GetWorld()->SpawnActor<ACameraActor>();
+            if(!Proof(Cam!=nullptr,TEXT("created site artwork lens")))return;
+            if(auto* Hud=GetHUD())Hud->bShowHUD=false;
+            for(auto& Guest:S.Runners)if(Guest.Id>0)Guest.NextSignal=S.Limit;
+            Cam->GetCameraComponent()->bConstrainAspectRatio=false;
+            SetViewTarget(Cam);
+            Advance();return;
+        }
+        if(Stage>6){EndBench();return;}
+        auto* Cam=Cast<ACameraActor>(GetViewTarget());
+        if(Stage%2==0&&Elapsed<1.35f)return;
+        if(!Proof(Cam!=nullptr&&!S.bEnded,TEXT("site view holds for exposure")))return;
+        const auto& Shot=Plates[Map-Fog::Tiger][(Stage-1)/2];
+        if(Stage%2)
+        {
+            Cam->SetActorLocationAndRotation(Shot.Eye,(Shot.Aim-Shot.Eye).Rotation());
+            Cam->GetCameraComponent()->SetFieldOfView(Shot.Angle);
+            Advance();return;
+        }
+        TakeFrame(FString::Printf(TEXT("card-%d-%d"),Map,Stage/2));
+        Advance();return;
+    }
     // A route-only fixture isolates geometry, packaging and receipts from a firefight.
     // TigerA, TigerB, HallA and LabA retain live opponent attacks.
     // Both clearance comparisons need a living evacuee, with and without the proof.

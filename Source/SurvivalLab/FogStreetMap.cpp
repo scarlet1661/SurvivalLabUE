@@ -2,59 +2,34 @@
 #include "RidgeCharacter.h"
 #include "FogRun.h"
 #include "FogStyle.h"
+#include "Engine/Texture2D.h"
+
+UTexture2D* ARidgeHUD::SiteImage(int32 Map,bool Floor)
+{
+    if(!Fog::DistrictRaid(Map))return nullptr;
+    if(Map!=ImageSite||Floor!=bFloorImage)
+    {
+        constexpr const TCHAR* Sites[]={TEXT("Tiger"),TEXT("Hall"),TEXT("Lab"),TEXT("Campus")};
+        static_assert(UE_ARRAY_COUNT(Sites)==Fog::FieldCount-Fog::Tiger);
+        const FString Key=FString(TEXT("T_"))+Sites[Map-Fog::Tiger]+(Floor?TEXT("Plan"):TEXT("Card"));
+        DistrictImage=LoadObject<UTexture2D>(nullptr,*(FString(TEXT("/Game/Ridge/Dispatch/"))+Key+TEXT(".")+Key));
+        ImageSite=Map;
+        bFloorImage=Floor;
+        ensureMsgf(DistrictImage,TEXT("Missing district artwork %s"),*Key);
+    }
+    return DistrictImage.Get();
+}
 
 void ARidgeHUD::StreetCard(int Map,float X,float Y,float W,float H)
 {
-    using namespace FogStyle;
-    Panel(X,Y,W,H,Carbon);
-    const float K=W/368.f;
-    auto Block=[&](float A,float B,float C,float D,FLinearColor Color){Panel(X+A*K,Y+B*H/233.f,C*K,D*H/233.f,Color);};
-    const auto Road=Opacity(Steel,.24f);
-    for(int I=0;I<9;++I)
-    {
-        Block(13+I*39,12,33,49,Road);
-        Block(11+I*39,175,32,51,Road);
-    }
-    for(float A:{17.f,102.f,218.f,336.f})Block(A,61,9,111,Road);
-    for(float B:{64.f,111.f,162.f})Block(0,B,368,8,Road);
-    if(Map==Fog::Campus)
-    {
-        Block(78,69,92,35,Opacity(Moss,.48f));
-        Block(86,129,83,31,Opacity(Road,.86f));
-        Block(128,129,1,31,Opacity(Paper,.6f));
-        for(int I=0;I<3;++I)for(int J=0;J<2;++J)Block(232+I*34,75+J*62,26,11,Opacity(Warm,.56f));
-        Type(TEXT("06"),X+114*K,Y+86*H/233,24*K,14,Ivory,Dial,.5f);
-        Type(TEXT("18"),X+265*K,Y+96*H/233,24*K,14,Warm,Dial,.5f);
-    }
-    else if(Map==Fog::Lab)
-    {
-        Block(103,60,6,115,Opacity(Moss,.91f));
-        Block(250,60,6,115,Opacity(Brass,.84f));
-        for(int I=0;I<5;++I)for(float B:{73.f,128.f})Block(132+I*23,B,9,25,Opacity(Ash,.61f));
-        Type(TEXT("06"),X+78*K,Y+90*H/233,24*K,14,Moss,Dial,.5f);
-        Type(TEXT("18"),X+263*K,Y+90*H/233,24*K,14,Warm,Dial,.5f);
-    }
-    else if(Map==Fog::Hall)
-    {
-        Block(102,77,152,73,Opacity(Brass,.36f));
-        Block(108,108,127,12,Carbon);
-        for(int I=0;I<8;++I)Block(175+I*3,109,1,10,Ivory);
-        Type(TEXT("B1"),X+209*K,Y+114*H/233,38*K,14,Warm,Dial,.5f);
-    }
-    else
-    {
-        Block(52,83,37,23,Opacity(Brass,.42f));
-        Block(126,77,79,25,Opacity(Alert,.27f));
-        for(int I=0;I<4;++I)Block(239+I*23,130,17,19,Opacity(Warm,.34f));
-    }
-    Block(27,112,94,2,Moss);Block(118,112,3,4,Moss);
-    Block(121,114,102,2,Paper);Block(221,115,3,51,Warm);Block(222,164,121,2,Warm);
-    for(int I=0;I<2;++I)
-    {
-        const float U=X+(I?337:24)*K,V=Y+(I?166:112)*H/233;
-        Panel(U-11,V-11,22,22,I?Warm:Moss);
-        Type(I?TEXT("B"):TEXT("A"),U-11,V,22,16,Dark,Dial,.5f);
-    }
+    if(W<=0||H<=0)return;
+    auto* Photo=SiteImage(Map,false);
+    if(!Photo){Panel(X,Y,W,H,FogStyle::Shade);return;}
+    const float U=FMath::Min(1.f,W/H*9.f/16.f),V=FMath::Min(1.f,H/W*16.f/9.f);
+    // Preserve the clock faces and entrance lintels in the wide contract strip.
+    const float Bias=Map==Fog::Tiger?.07f:Map==Fog::Hall?.26f:Map==Fog::Lab?.33f:.46f;
+    DrawTexture(Photo,Left+X*Scale,Top+Y*Scale,W*Scale,H*Scale,.5f-.5f*U,(1.f-V)*Bias,U,V,
+                FLinearColor::White,BLEND_Opaque);
 }
 
 void ARidgeHUD::StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,float W,float H,bool Full)
@@ -68,29 +43,55 @@ void ARidgeHUD::StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,flo
     const FVector2D Origin(X+W*.5f-2500*K,Y+H*.5f);
     auto At=[&](FVector P){return Origin+FVector2D(P)*K;};
     const bool Live=Full&&!S.bEnded;
-    Panel(X,Y,W,H,Carbon);
-    const auto Road=Opacity(Steel,.20f);
-    for(int I=-5;I<11;++I)Panel(Origin.X+I*1000*K,Y,1,H,Opacity(Rule,.3f));
-    for(int I=-3;I<4;++I)Panel(X,Origin.Y+I*1000*K,W,1,Opacity(Rule,.3f));
-    if(S.MapId==Fog::Tiger)
+    const float L=Origin.X-5500*K,T=Origin.Y-4050*K,U=16000*K,V=8100*K;
+    Panel(X,Y,W,H,Shade);
+    auto* Survey=SiteImage(S.MapId,true);
+    if(Survey)
     {
-        for(int Lane:{-2360,0,2430})Panel(Origin.X-4900*K,Origin.Y+(Lane-293)*K,14720*K,586*K,Road);
-        Panel(Origin.X+860*K,Origin.Y-1830*K,2980*K,1090*K,Opacity(Alert,.26f));
+        DrawTexture(Survey,Left+L*Scale,Top+T*Scale,U*Scale,V*Scale,0,0,1,1,
+                    Full?FLinearColor(.38f,.58f,.63f):FLinearColor(.27f,.42f,.45f),BLEND_Opaque);
+        Panel(L,T,U,V,Opacity(SteelPlate,Full?.29f:.42f));
     }
+    if(Full)
+    {
+        for(int I=-5;I<11;++I)Panel(Origin.X+I*1000*K,T,.9f,V,Opacity(Paper,.135f));
+        for(int I=-4;I<=4;++I)Panel(L,Origin.Y+I*1000*K,U,.9f,Opacity(Paper,.135f));
+    }
+    if(S.MapId==Fog::Tiger)
+        Panel(Origin.X+860*K,Origin.Y-1830*K,2980*K,1090*K,Opacity(Alert,.22f));
     // Project the same obstacles that the crew navigate. Do not use a survey of another level.
     for(const auto& B:Run->Path.Blocks)
     {
         if(B.Half.X<52&&B.Half.Y<52)continue;
         const auto TL=Origin+K*(B.Centre-B.Half);
-        Panel(TL.X,TL.Y,FMath::Max(1.,2*K*B.Half.X),FMath::Max(1.,2*K*B.Half.Y),Opacity(B.bVault?Brass:Steel,.58f));
+        Panel(TL.X,TL.Y,FMath::Max(1.,2*K*B.Half.X),FMath::Max(1.,2*K*B.Half.Y),B.bVault?Opacity(Brass,.53f):Opacity(SteelPlate,Survey?.49f:.81f));
     }
     if(Full&&S.City())
     {
+        // Keep type clear of real, visible markers. Do not consult unopened
+        // contents or uncharted drops when positioning landmark names.
         auto Name=[&](float A,float B,const TCHAR* Caption,FLinearColor Color)
         {
-            const auto P=At({A,B,0});
-            Plate(P.X-46,P.Y-12,92,24,Veil,4);
-            Type(Caption,P.X-44,P.Y,88,15,Color,Heavy,.5f);
+            const auto Centre=At({A,B,0});
+            const float Half=FMath::Clamp(FCString::Strlen(Caption)*7.5f+9,29.f,47.f);
+            const FVector2D Choices[]={{0,0},{0,-22},{0,22},{-22,0},{22,0},
+                {-24,-20},{24,-20},{-24,20},{24,20},{0,-38},{0,38},{-43,0},{43,0}};
+            for(auto Delta:Choices)
+            {
+                const auto P=Centre+Delta;
+                if(P.X-Half<L||P.X+Half>L+U||P.Y-12<T||P.Y+12>T+V)continue;
+                bool Covered=false;
+                for(const auto& Bin:S.Caches)
+                {
+                    if(Bin.Serial>=Fog::FirstDrop||!Bin.ChartedFor(Me))continue;
+                    const auto Q=At(Bin.Position);
+                    if(FMath::Abs(Q.X-P.X)<Half+8&&FMath::Abs(Q.Y-P.Y)<20){Covered=true;break;}
+                }
+                if(Covered)continue;
+                Plate(P.X-Half,P.Y-12,Half*2,24,Veil,4);
+                Type(Caption,P.X-Half+2,P.Y,Half*2-4,15,Color,Heavy,.5f);
+                break;
+            }
         };
         if(S.MapId==Fog::Campus)
         {
@@ -103,7 +104,7 @@ void ARidgeHUD::StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,flo
         else if(S.MapId==Fog::Lab)
         {
             Name(-3420,-1550,TEXT("返回通道"),Moss);
-            Name(-920,-473,TEXT("06 门禁"),S.bLabAdmit?Moss:Warm);
+            Name(-552,-650,TEXT("06 门禁"),S.bLabAdmit?Moss:Warm);
             Name(2230,-1720,TEXT("档案机房"),Ivory);
             Name(2940,1680,TEXT("资料室"),Ivory);
             Name(7010,-554,TEXT("核心区"),Warm);
@@ -113,7 +114,7 @@ void ARidgeHUD::StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,flo
             Name(-1580,-579,TEXT("主楼正门"),Ivory);
             Name(1270,-553,TEXT("1F  值班"),Ivory);
             Name(1270,553,TEXT("1F  档案"),Ivory);
-            Name(3870,-448,TEXT("B1 入口"),Warm);
+            Name(3680,-471,TEXT("B1 入口"),Warm);
         }
         else
         {
@@ -123,27 +124,16 @@ void ARidgeHUD::StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,flo
             Name(5860,1410,TEXT("货运站"),Ivory);
         }
     }
-    auto DrawWalk=[&](const TArray<FVector>& Points,bool Planned)
-    {
-        auto A=At(Planned?Here:Points.Num()?Points[0]:Here);
-        for(const FVector& P:Points)
-        {
-            const auto B=At(P);
-            if(!Planned&&(A-B).SizeSquared()<1.)continue;
-            Ink(A.X,A.Y,B.X,B.Y,Planned?Moss:Warm,Full?(Planned?3:2):1.3f);
-            A=B;
-        }
-    };
-    DrawWalk(S.Trail,false);
-    if(!S.bEnded)DrawWalk(Run->Hint,true);
+    ChartPath(S.Trail,Origin,K,Here,false,Full);
+    if(!S.bEnded)ChartPath(Run->Hint,Origin,K,Here,true,Full);
     int Hover=-1;
     for(const auto& C:S.Caches)
     {
         if(!C.ChartedFor(Me)||C.Serial>=Fog::FirstDrop)continue;
         const auto P=At(C.Position);
-        const float R=Full?5.f:1.5f;
-        if(C.Serial==Goal)Panel(P.X-R-3,P.Y-R-3,R*2+6,R*2+6,Brass);
-        Panel(P.X-R,P.Y-R,R*2,R*2,Me.Visited.Contains(C.Serial)?Ash:Paper);
+        const float R=Full?4.f:1.9f;
+        Panel(P.X-R-1.7f,P.Y-R-1.7f,R*2+3.4f,R*2+3.4f,Dark);
+        Panel(P.X-R,P.Y-R,R*2,R*2,C.Serial==Goal?Brass:Me.Visited.Contains(C.Serial)?Moss:Paper);
         if(C.bSearched)Panel(P.X-R+1,P.Y-R+1,R*2-2,R*2-2,Carbon);
         if(Live)
         {
@@ -170,15 +160,12 @@ void ARidgeHUD::StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,flo
         if(Full)Type(Gate==Fog::West?TEXT("A"):TEXT("B"),P.X-R,P.Y,R*2,17,Carbon,Dial,.5f);
         if(Live)Buttons.Add({P-FVector2D(16,16),{32,32},EKeys::F8,Gate});
     }
-    const auto P=At(Here);const float R=Full?6:3;
-    const auto D=FVector2D(FRotator(0,Me.Body->AimHeading().Yaw,0).Vector());
-    Ink(P.X,P.Y,P.X+3*R*D.X,P.Y+3*R*D.Y,Ivory,R*.7f);
-    Panel(P.X-R,P.Y-R,2*R,2*R,Carbon);
-    Panel(P.X-R+1,P.Y-R+1,2*R-2,2*R-2,Moss);
+    const auto P=At(Here);
+    if(Goal>=0)ChartBeacon(At(Run->Spot(Goal)),Full,S.bEnded);
+    if(!S.bEnded||Me.Outcome!=EFogOutcome::Evacuated)
+        ChartArrow(P,Me.Body->AimHeading().Yaw,Full,S.bEnded);
     if(!Full)return;
-    Type(TEXT("N"),X+14,Y+19,20,16,Paper,Dial);
-    Ink(X+14,Y+H-18,X+14+K*1000,Y+H-18,Paper,2);
-    Type(TEXT("10 m"),X+22+K*1000,Y+H-18,64,14,Paper);
+    ChartMargin(Run,L,Y,U,T-Y,T+V,K);
     if(Hover>=0)
     {
         const auto HPos=At(Run->Spot(Hover));
@@ -195,10 +182,11 @@ void ARidgeHUD::StreetMap(ARidgeController* PC,AFogRun* Run)
     const bool Orders=PC->Page==EFogPage::FieldOrders;
     const float X=(Width-1296)*.5f,Y=(Height-712)*.5f,A=X+906;
     PaperWindow(X,Y,1296,712,Orders?TEXT("行动路线"):TEXT("行动地图"),FString());
-    Type(Fog::FieldName(S.MapId),X+230,Y+32,134,23,Ivory,Heavy);
-    Type(Fog::FStreet::Sector(S.MapId,Run->Player().Body->FootPoint()),X+333,Y+32,201,18,Paper);
-    Type(Fog::Time(Run->TimeLeft()),X+923,Y+32,148,25,Moss,Dial,1);
-    Box(X+1110,Y+14,162,39,TEXT("Enter   继续"),EKeys::Enter);
+    Type(FString::Printf(TEXT("%02d   /   %s"),S.MapId+1,Fog::FieldName(S.MapId)),X+256,Y+27,228,18,Ivory,Heavy);
+    Type(Fog::FStreet::Sector(S.MapId,Run->Player().Body->FootPoint()),X+256,Y+52,315,16,Steel);
+    Glyph(Icon::Clock,X+952,Y+26,24,Paper);
+    Type(Fog::Time(Run->TimeLeft()),X+983,Y+38,88,25,Run->TimeLeft()<60?Alert:Moss,Dial,1);
+    Box(X+1110,Y+17,162,42,TEXT("Enter   继续"),EKeys::Enter);
     StreetPlan(PC,Run,X+22,Y+95,859,514,true);
     Type(TEXT("点击箱子或出口标记     ·     空心为已搜索"),X+22,Y+654,423,16,Paper);
     for(int I=0;I<2;++I)
@@ -208,19 +196,22 @@ void ARidgeHUD::StreetMap(ARidgeController* PC,AFogRun* Run)
         Type(I?TEXT("已走过"):TEXT("导航"),U+39,Y+654,85,16,Paper);
     }
     const int Goal=Run->Objective();
-    Type(TEXT("正在追踪"),A,Y+110,324,16,Ash);
-    Type(Run->PlaceName(Goal),A,Y+152,333,24,Ivory,Heavy);
-    Type(Run->HasLoad(Run->Player())?TEXT("已携带物资，可以撤离"):TEXT("先搜箱取货，再到出口停留"),A,Y+190,359,17,Moss);
+    LedgerLeaf(A,Y+95,365,123,SeaInk,Moss,.084f);
+    Glyph(Icon::Pin,A+14,Y+103,22,Moss);
+    Type(TEXT("正在追踪"),A+43,Y+114,248,16,Moss,Heavy);
+    Type(Run->PlaceName(Goal),A+17,Y+150,331,24,Ivory,Heavy);
+    Type(Run->HasLoad(Run->Player())?TEXT("已携带物资，可以撤离"):TEXT("先搜箱取货，再到出口停留"),A+17,Y+191,331,16,Paper);
     for(int I=0;I<2;++I)
     {
         const int Gate=Fog::West+I;
         const float T=Y+238+123*I;
         const auto Accent=I?Warm:Moss;
         const bool Hover=Over(A,T,365,110);
-        Plate(A,T,365,110,Hover?TabFill:Shade,5);
-        Panel(A,T,3,110,Accent);
-        KeyTag(A+18,T+26,26,I?TEXT("2"):TEXT("1"),Hover);
-        Type(Run->PlaceName(Gate),A+59,T+26,220,18,Ivory,Heavy);
+        const bool Selected=Goal==Gate;
+        const float Light=Highlight(A,T,Hover);
+        LedgerLeaf(A,T,365,110,Selected?TabFill:Shade,Accent,(Selected?.14f:.042f)+Light*.12f);
+        KeyTag(A+18,T+26,26,I?TEXT("2"):TEXT("1"),Hover||Selected);
+        Type(Run->PlaceName(Gate),A+59,T+26,190,18,Selected?Accent:Ivory,Heavy);
         Type(FString::Printf(TEXT("%.0f m"),.01*FVector::Dist2D(Run->Player().Body->FootPoint(),Run->Spot(Gate))),A+254,T+26,96,18,Accent,Dial,1);
         Type(Fog::FStreet::Advice(S.MapId,I!=0),A+17,T+61,332,15,Paper);
         Type(Run->GateNote(Gate,Run->Player()),A+17,T+87,322,15,Accent);

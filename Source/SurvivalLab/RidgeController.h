@@ -615,6 +615,15 @@ public:
     void DistrictMap(ARidgeController* PC,AFogRun* Run);
     void StreetMap(ARidgeController* PC,AFogRun* Run);
     void StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,float W,float H,bool Full);
+    // The photo is only used in the depot. A raid retains only its own floor plan.
+    UPROPERTY(Transient) TObjectPtr<class UTexture2D> DistrictImage;
+    int32 ImageSite=INDEX_NONE;
+    bool bFloorImage=false;
+    UTexture2D* SiteImage(int32 Map,bool Floor);
+    void ChartMargin(AFogRun* Run,float X,float Y,float W,float Gap,float Bottom,float K);
+    void ChartArrow(FVector2D P,float Heading,bool Full,bool Lost);
+    void ChartPath(const TArray<FVector>& Path,FVector2D Centre,float K,FVector Here,bool Planned,bool Full);
+    void ChartBeacon(FVector2D P,bool Full,bool Arrived);
     void StreetCard(int Map,float X,float Y,float W,float H);
     void LossTransition(AFogRun* Run);
     void ReturnBook(ARidgeController* PC,AFogRun* Run);

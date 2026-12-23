@@ -330,6 +330,12 @@ for name in ("T_Signals","T_RidgePlan","T_BasinPlan"):
     assert tex.get_editor_property("lod_group")==u.TextureGroup.TEXTUREGROUP_UI
     w,h=tex.blueprint_get_size_x(),tex.blueprint_get_size_y()
     assert min(w,h)>=800 and ((w,h)==((2739,1251) if name=="T_RidgePlan" else (1713,1251)) if name!="T_Signals" else w==h),(w,h)
+for site in ("Tiger","Hall","Lab","Campus"):
+    for kind,size in (("Plan",(1600,810)),("Card",(1280,720))):
+        art=assets[f"Dispatch/T_{site}{kind}"]
+        assert isinstance(art,u.Texture2D) and art.get_editor_property("srgb")
+        assert art.get_editor_property("never_stream") and art.get_editor_property("lod_group")==u.TextureGroup.TEXTUREGROUP_UI
+        assert (art.blueprint_get_size_x(),art.blueprint_get_size_y())==size,(site,kind)
 chart=assets["Dispatch/T_TideChart"]
 assert isinstance(chart,u.Texture2D) and chart.get_editor_property('srgb') and chart.get_editor_property('never_stream')
 assert chart.get_editor_property('lod_group')==u.TextureGroup.TEXTUREGROUP_UI

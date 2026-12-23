@@ -12,6 +12,9 @@ if not editor.does_directory_exist(folder):
     editor.make_directory(folder)
 tasks = []
 names = ["T_Signals", "T_RidgePlan", "T_BasinPlan", "T_TideChart"]
+district_plates = {f"T_{site}{side}":size for site in ("Tiger", "Hall", "Lab", "Campus")
+                   for side,size in (("Plan",(1600,810)),("Card",(1280,720)))}
+names.extend(district_plates)
 for name in names:
     if editor.does_asset_exist(folder + "/" + name) and os.getenv("FOGLINE_REIMPORT") != name:
         continue
@@ -19,6 +22,8 @@ for name in names:
     if name=="T_TideChart":
         source = Path(os.getenv("FOGLINE_CHART_ART",root.parent/"FoglineArt/T0008-Interface"))/(name+".png")
         assert hashlib.sha256(source.read_bytes()).hexdigest()=="cec6fc177785ab55a8c3e80407fb55c563af6b3b574a84119549dfe6cce9e4df",source
+    if name in district_plates:
+        source = Path(os.getenv("FOGLINE_CHART_ART",root.parent/"FoglineArt/T0008-Interface"))/(name+".png")
     assert source.is_file(), source
     task = u.AssetImportTask()
     for prop, value in dict(automated=True, save=False, replace_existing=True, filename=str(source),
@@ -42,6 +47,10 @@ for name in names:
     world = u.get_editor_subsystem(u.UnrealEditorSubsystem).get_editor_world()
     u.SystemLibrary.execute_console_command(world,"Editor.AsyncTextureCompilationFinishAll")
     w, h = obj.blueprint_get_size_x(), obj.blueprint_get_size_y()
+    if name in district_plates:
+        assert (w,h)==district_plates[name],(name,w,h)
+        u.log(f"[Ridge] SITE_ART {name} {w}x{h}")
+        continue
     assert min(w, h) >= 800, (name,w,h)
     if name=="T_TideChart":
         assert (w,h)==(1774,887)

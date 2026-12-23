@@ -14,6 +14,153 @@
 #include "FogStyle.h"
 #include "Engine/Texture2D.h"
 
+// North is the top of the survey. The game compass points east at UE yaw 0.
+void ARidgeHUD::ChartMargin(AFogRun* Run,float X,float Y,float W,float Gap,float Bottom,float K)
+{
+    using namespace FogStyle;
+    const auto& S=Run->R();
+    const auto* Walker=Run->Player().Body.Get();
+    const bool Space=Gap>=36.f;
+    const float Ruler=1000*K;
+    const float A=Space?Y+Gap*.50f:Y+21;
+    const float B=Space?Bottom+Gap*.50f:Bottom-21;
+    if(Space)
+    {
+        Wash(X,Y,W,Gap,SeaInk,Carbon);
+        Wash(X,Bottom,W,Gap,Shade,SeaInk);
+        Panel(X,Y+Gap-1,W,1,Faint);
+        Panel(X,Bottom,W,1,Faint);
+        if(!S.bEnded)
+        {
+            auto Degrees=[](float Yaw)
+            {
+                return FMath::RoundToInt(FRotator::ClampAxis(Yaw+90.f))%360;
+            };
+            const float Mid=X+W*.5f;
+            const int32 Facing=Degrees(Walker->AimHeading().Yaw);
+            Type(FString::Printf(TEXT("朝向   %03d°"),Facing),X+72,A,135,16,Ivory,Heavy);
+            float PathLength=0.f;
+            auto Prev=Walker->FootPoint();
+            int32 To=INDEX_NONE;
+            // Sample only the displayed route. A short snap to the centre
+            // of the first nav cell must not turn the compass by 90 degrees.
+            FVector Look=Prev;
+            for(const auto& Bend:Run->Hint)
+            {
+                const float Span=FVector::Dist2D(Prev,Bend);
+                if(PathLength<3.f&&Span>0.f)
+                    Look=FMath::Lerp(Prev,Bend,FMath::Min(1.f,(3.f-PathLength)*100.f/Span));
+                PathLength+=Span*.01f;
+                Prev=Bend;
+            }
+            if(FVector::DistSquared2D(Look,Walker->FootPoint())>FMath::Square(35.))
+                To=Degrees((Look-Walker->FootPoint()).Rotation().Yaw);
+            if(To>=0)
+            {
+                Glyph(Icon::Pin,X+W-163,A-10,20,Moss);
+                Type(FString::Printf(TEXT("前往   %03d°"),To),X+W-136,A,118,16,Moss,Heavy,1);
+                Type(FString::Printf(TEXT("沿路线约   %.0f m"),PathLength),X+W-212,B,194,16,Moss,Heavy,1);
+            }
+            // A full turn, always north up. The lower tick is the next segment
+            // of the traced path. It can point away from the final destination.
+            const float Tick=(W-416)/360.f;
+            for(int I=0;I<=36;++I)
+            {
+                const float P=X+208+I*Tick*10;
+                const float R=I%9==0?7:I%3==0?5:2;
+                Panel(P,A-R,1,2*R,I%9==0?Paper:Faint);
+            }
+            Panel(X+208+Facing*Tick-1.5f,A-11,3,14,Ivory);
+            if(To>=0)Panel(X+208+To*Tick-2,A+3,4,9,Moss);
+            if(Gap>80)
+            {
+                for(int I=0;I<=4;++I)
+                {
+                    const TCHAR* Names[]={TEXT("N"),TEXT("E"),TEXT("S"),TEXT("W"),TEXT("N")};
+                    Type(Names[I],Mid+(I-2)*90*Tick-13,A-24,26,14,Paper,Dial,.5f);
+                }
+            }
+        }
+        else
+        {
+            Type(Fog::FieldName(S.MapId),X+65,A,W-90,17,Ivory,Heavy);
+        }
+        Type(FString::Printf(TEXT("已行   %.0f m"),S.Trip),X+W*.5f-84,B,168,16,Warm,Heavy,.5f);
+    }
+    else
+    {
+        Panel(X+6,A-15,43,30,Veil);
+        Panel(X+6,B-13,Ruler+70,27,Veil);
+    }
+    Glyph(Icon::Up,X+9,A-10,19,Ivory);
+    Type(TEXT("N"),X+29,A,18,18,Ivory,Dial);
+    Panel(X+14,B-1,Ruler,2,Paper);
+    for(int I=0;I<=4;++I)Panel(X+14+I*Ruler*.25f,B-(I%2==0?5:3),1.3f,I%2==0?8:5,Paper);
+    Type(TEXT("10 m"),X+24+Ruler,B,46,15,Paper);
+}
+
+void ARidgeHUD::ChartPath(const TArray<FVector>& Path,FVector2D Centre,float K,FVector Here,bool Planned,bool Full)
+{
+    using namespace FogStyle;
+    if(Path.IsEmpty())return;
+    const auto At=[&](const FVector& P){return Centre+K*FVector2D(P);};
+    const float Stroke=Full?(Planned?3.1f:1.85f):1.55f;
+    auto Prev=At(Planned?Here:Path[0]);
+    // Render the underlay in one pass. Separate outlining of every tiny
+    // segment used to puncture the already painted trail on the next step.
+    for(const auto& Point:Path)
+    {
+        const auto P=At(Point);
+        if((P-Prev).SizeSquared()>.25)Ink(Prev.X,Prev.Y,P.X,P.Y,Dark,Stroke+2);
+        Prev=P;
+    }
+    Prev=At(Planned?Here:Path[0]);
+    float Station=30.f;
+    for(const auto& Point:Path)
+    {
+        const auto P=At(Point);
+        const float Span=(P-Prev).Size();
+        if(Span>.5f)
+        {
+            Ink(Prev.X,Prev.Y,P.X,P.Y,Planned?Moss:Warm,Stroke);
+            // Repeated arrowheads distinguish the forecast from the recorded
+            // trail even on a monochrome display. Continue across short legs.
+            if(Full&&Planned)
+            {
+                const auto D=(P-Prev)/Span;
+                const FVector2D N(-D.Y,D.X);
+                while(Station<Span)
+                {
+                    const auto Nose=Prev+D*Station;
+                    for(int Sign:{-1,1})
+                    {
+                        const auto Tail=Nose-D*6.+N*(4.5*Sign);
+                        Ink(Tail.X,Tail.Y,Nose.X,Nose.Y,Dark,4);
+                        Ink(Tail.X,Tail.Y,Nose.X,Nose.Y,Ivory,2);
+                    }
+                    Station+=51;
+                }
+                Station-=Span;
+            }
+        }
+        Prev=P;
+    }
+}
+
+void ARidgeHUD::ChartBeacon(FVector2D P,bool Full,bool Arrived)
+{
+    using namespace FogStyle;
+    const float Radius=Full?22.f:8.f;
+    const auto Tone=Arrived?Moss:Brass;
+    for(int I=0;I<32;++I)
+    {
+        if(Full&&I%8==4)continue;
+        auto Offset=[&](float Rad){return P+FVector2D(FMath::Cos(Rad),FMath::Sin(Rad))*Radius;};
+        const auto A=Offset(PI*I/16),B=Offset(PI*(I+1)/16);
+        Ink(A.X,A.Y,B.X,B.Y,Tone,Full?2.1f:1.35f);
+    }
+}
+
 void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W,float H,bool Full)
 {
     using namespace FogStyle;
@@ -33,17 +180,6 @@ void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W
     {
         Ink(A.X,A.Y,B.X,B.Y,Opacity(Dark,.74f),D+2);
         Ink(A.X,A.Y,B.X,B.Y,Tint,D);
-    };
-    auto Route=[&](const TArray<FVector>& Points,FLinearColor Color,bool Connect)
-    {
-        if(Points.IsEmpty())return;
-        auto Prev=Connect?At(Here):At(Points[0]);
-        for(const auto& Point:Points)
-        {
-            const auto P=At(Point);
-            if((P-Prev).Size()>.5)Stroke(Prev,P,Color,Full?(Connect?3.1f:1.85f):1.55f);
-            Prev=P;
-        }
     };
     Panel(X,Y,W,H,Shade);
     auto* Survey=S.MapId==1?BasinPlan.Get():RidgePlan.Get();
@@ -115,11 +251,11 @@ void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W
             Panel(P.X-29,P.Y-10,58,20,Opacity(Carbon,.90f));
             Type(TEXT("武器库"),P.X-29,P.Y,58,14,Brass,Heavy,.5f);
         }
-        Route(S.Trail,Warm,false);
+        ChartPath(S.Trail,C,K,Here,false,Full);
         if(Live)
         {
             // Label permanent boards, never the randomized landing location.
-            static const FVector2D Offset[]={{26,-14},{-13,21},{-11,16},{-7,-18},{5,-23},{15,-13}};
+            static const FVector2D Offset[]={{26,-14},{-13,21},{-23,27},{-7,-18},{5,-23},{15,-13}};
             for(int I=0;I<3;++I)
             {
                 const auto& Stop=FogWatch::Stop(S.MapId,I);
@@ -130,7 +266,7 @@ void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W
             }
         }
     }
-    if(!S.bEnded)Route(Run->Hint,Moss,true);
+    if(!S.bEnded)ChartPath(Run->Hint,C,K,Here,true,Full);
     double Best=1.e12;
     int Hover=-1;
     auto SpotHit=[&](const FVector2D& P,float R,int Id)
@@ -173,10 +309,20 @@ void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W
     for(int I=Fog::Relay;I<=Fog::Air;++I)
     {
         if(I==39)continue;
-        const auto P=At(Run->Spot(I));
+        const auto Anchor=At(Run->Spot(I));
+        auto P=Anchor;
         const bool Gate=I>=Fog::West,Open=Gate&&Run->Open(I,Me);
         const float D=Full?(Gate?28:23):7;
         const auto Color=Gate?(Open?Moss:Ash):Steel;
+        if(Full&&Gate&&(!S.bEnded||Me.Outcome!=EFogOutcome::Evacuated)&&
+            (Anchor-At(Here)).SizeSquared()<FMath::Square(32.))
+        {
+            // Fan the numbered placard away from the player. The physical
+            // gate and its original click target never move.
+            P.Y+=Anchor.Y<T+70||((Anchor.Y<T+V-70)&&Anchor.Y>At(Here).Y)?39:-39;
+            Stroke(P,Anchor,Color,1.5f);
+            SpotHit(Anchor,15,I);
+        }
         Panel(P.X-D*.5-2,P.Y-D*.5-2,D+4,D+4,Dark);
         Panel(P.X-D*.5,P.Y-D*.5,D,D,Color);
         if(Full)
@@ -201,43 +347,11 @@ void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W
         for(float D:{-1.f,1.f})for(float E:{-1.f,1.f})
             Stroke(Z+FVector2D(D*R,0),Z+FVector2D(0,R*E),Brass,Full?2.7f:1.4f);
     }
-    if(Target>=0)
-    {
-        auto Z=At(Run->Spot(Target));const float Radius=Full?22.f:8.f;
-        const auto Tone=S.bEnded?Moss:Brass;
-        for(int I=0;I<32;++I)
-        {
-            const float A=PI*I/16,B=PI*(I+1)/16;
-            auto End=[&](float Rad){return Z+FVector2D(FMath::Cos(Rad),FMath::Sin(Rad))*Radius;};
-            const auto P=End(A),Q=End(B);
-            Ink(P.X,P.Y,Q.X,Q.Y,Tone,Full?2.1f:1.3f);
-        }
-    }
-    if(!(S.bEnded&&Me.Outcome==EFogOutcome::Evacuated))
-    {
-        const auto Pos=At(Here);
-        const double Theta=FMath::DegreesToRadians(PC->GetControlRotation().Yaw);
-        const FVector2D D(FMath::Cos(Theta),FMath::Sin(Theta)),Side(-D.Y,D.X);
-        const double R=Full?12.:7.;
-        for(int I=0;I<=R*1.42;++I)
-        {
-            const auto A=Pos+D*(R-I)+Side*((I+1)*.48),B=A-Side*((I+1)*.96);
-            Ink(A.X,A.Y,B.X,B.Y,Dark,5.f);
-        }
-        for(int I=0;I<=R*1.42;++I)
-        {
-            const auto A=Pos+D*(R-I)+Side*((I+1)*.48),B=A-Side*((I+1)*.96);
-            Ink(A.X,A.Y,B.X,B.Y,S.bEnded?Alert:Ivory,1.85f);
-        }
-    }
+    if(Target>=0)ChartBeacon(At(Run->Spot(Target)),Full,S.bEnded);
+    if(!S.bEnded||Me.Outcome!=EFogOutcome::Evacuated)
+        ChartArrow(At(Here),Me.Body->AimHeading().Yaw,Full,S.bEnded);
     if(!Full)return;
-    Panel(L+6,T+6,43,30,Veil);Glyph(Icon::Up,L+8,T+11,19,Ivory);
-    Type(TEXT("N"),L+28,T+21,18,18,Ivory,Dial);
-    const float Bar=1000*K;
-    Panel(L+6,T+V-34,Bar+70,27,Veil);
-    Ink(L+14,T+V-18,L+14+Bar,T+V-18,Paper,2.f);
-    for(int I:{0,1})Ink(L+14+I*Bar,T+V-23,L+14+I*Bar,T+V-17,Paper,2.f);
-    Type(TEXT("10 m"),L+24+Bar,T+V-21,46,15,Paper);
+    ChartMargin(Run,L,Y,U,T-Y,T+V,K);
     if(Hover>=0)
     {
         const auto P=At(Run->Spot(Hover));

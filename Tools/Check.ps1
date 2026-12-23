@@ -67,6 +67,7 @@ param(
     [ValidateSet('Drawer','Gun','Index','Watch','Recipe','Sale','Personal')][string]$Bookmark,
     [switch]$ImpactView,
     [switch]$TypeAudit,
+    [switch]$SitePrint,
     [switch]$FileCache,
     [switch]$ColdCache,
     [switch]$PreviousClips,
@@ -116,6 +117,7 @@ if($LaneCheck -and ($Case -ne 'Cabin' -or $Bookmark -or $BerthView -or $Mix -or 
 if($SightLight -and ($Case -ne 'Visor' -or !$Suffix -or !$ProofGroup -or $NoFrames -or $MotionClip)){throw 'SightLight requires a dedicated rendered Visor test'}
 if($PistolFit -and !$FieldFit){throw 'PistolFit requires FieldFit'}
 if($FieldFit -and ($Case -notin 'Service','ServiceRead' -or !$Suffix -or !$ProofGroup -or $NoFrames)){throw 'FieldFit requires isolated Service or ServiceRead with an offscreen viewport'}
+if($SitePrint -and ($Case -ne 'Cabin' -or $Street -notin 'TigerA','HallA','LabA','CampusA' -or $NoFrames -or $Game -or $Width*9 -ne $Height*16)){throw 'Field card export needs a 16:9 isolated editor street and frames'}
 if($Street -and ($Case -notin 'Cabin','CabinRead' -or !$Suffix -or !$ProofGroup -or $Mix -or $Bookmark -or $Duty -or $Origin -or $Bulletin -or $LaneCheck -or $BerthView -or $ReadyView)){throw 'Use Street by itself on an isolated Cabin slot'}
 if($Duty -and ($Case -notin 'Cabin','CabinRead' -or !$Suffix -or !$ProofGroup -or $Mix -or $Bookmark -or $Origin -or $Bulletin -or $LaneCheck -or $BerthView -or $ReadyView)){throw 'Use Duty by itself on an isolated Cabin slot'}
 if($Origin){
@@ -480,6 +482,7 @@ try {
         if($MotionClip){$paramsList+='-RidgeMotionClip'}
         if($ActionClip){$paramsList+='-RidgeActionClip'}
         if($PackingView){$paramsList+='-RidgePackingView'}
+        if($SitePrint){$paramsList+='-RidgeSitePrint'}
         if($Street){$paramsList+=@('-RidgeStreet',"-Street=$Street");if($Street -like 'LabMove*'){$paramsList+='-RidgeDuty'}}
         if($Duty){$paramsList+=@('-RidgeDuty',"-Ridge$Duty");if($Duty -like 'Shore*'){$paramsList+='-RidgeShore'};if($Duty -like 'Land*'){$paramsList+='-RidgeReach'}}
         if($Bulletin){$paramsList+='-RidgeBulletin'}

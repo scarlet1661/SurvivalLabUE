@@ -213,6 +213,35 @@ void ARidgeHUD::KeyTag(float X,float MidY,float W,const FString& Text,bool Brigh
     Type(Text,X+Inset,MidY-.5f,W-2*Inset,14,Bright?Dark:Ivory,Heavy,.5f);
 }
 
+void ARidgeHUD::ChartArrow(FVector2D P,float Heading,bool Full,bool Lost)
+{
+    using namespace FogStyle;
+    if(!Canvas||!GWhiteTexture)return;
+    const double A=FMath::DegreesToRadians(Heading);
+    const FVector2D D(FMath::Cos(A),FMath::Sin(A)),N(-D.Y,D.X);
+    const double Radius=Full?13.:7.;
+    auto Local=[&](double Forward,double Cross)
+    {
+        return FVector2D(Left,Top)+(P+D*Forward+N*Cross)*Scale;
+    };
+    // A dark keyline behind the two vanes keeps the nose off white lane paint.
+    for(bool Outline:{true,false})
+    {
+        const double Rim=Outline?(Full?2.5:1.6):0.;
+        FCanvasUVTri L{},R{};
+        L.V0_Pos=R.V0_Pos=Local(Radius+Rim*1.55,0);
+        L.V1_Pos=Local(-.64*Radius-Rim,-.7*Radius-Rim);
+        L.V2_Pos=R.V1_Pos=Local(-.36*Radius-Rim,0);
+        R.V2_Pos=Local(-.64*Radius-Rim,.7*Radius+Rim);
+        L.V0_Color=L.V1_Color=L.V2_Color=Outline?Dark:Lost?Alert:Ivory;
+        R.V0_Color=R.V1_Color=R.V2_Color=Outline?Dark:Lost?RareTint:Moss;
+        FCanvasTriangleItem Vanes(L,GWhiteTexture);
+        Vanes.TriangleList.Add(R);
+        Vanes.BlendMode=SE_BLEND_Translucent;
+        Canvas->DrawItem(Vanes);
+    }
+}
+
 void ARidgeHUD::Plate(float X,float Y,float W,float H,FLinearColor Tint,float Cut)
 {
     // One clipped lower corner. The edge and the face meet without alpha overlap.

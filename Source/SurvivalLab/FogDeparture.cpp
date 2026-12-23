@@ -78,8 +78,8 @@ void ARidgeHUD::Departure(ARidgeController* PC)
     else Scenic(Map,X,T,W,Photo,Map?.61f:.57f);
     const float Hour=V->CoastHour();
     const bool Evening=Hour<5.25f||Hour>=18.75f;
-    if(Evening)Panel(X,T,W,Photo,FLinearColor(.011f,.034f,.078f,.49f));
-    Wash(X,T,W,82,Opacity(Carbon,.98f),Ghost,true);
+    if(Evening)Panel(X,T,W,Photo,FLinearColor(.011f,.034f,.078f,City?.32f:.49f));
+    Wash(X,T,W,City?65:82,Opacity(Carbon,.98f),Ghost,true);
     Wash(X,T+Photo-93,W,93,Ghost,FogBlack,true);
     const float Reveal=FMath::SmoothStep(0.f,1.f,OpenPaper);
     Panel(X,T,W,1,Faint);
