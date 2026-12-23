@@ -1,4 +1,7 @@
 #include "RidgeCharacter.h"
+#include "FogRun.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Engine/GameInstance.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -180,6 +183,15 @@ void ARidgeCharacter::UpdateGlass(const FVector& Eye)
     SightMaterial->SetVectorParameterValue(TEXT("Aim"),FLinearColor(Y,Z,Far?1.f:0.f,0.f));
     SightMaterial->SetVectorParameterValue(TEXT("EyeBox"),
         FLinearColor(FMath::Clamp(-LocalEye.Y/Width*.65,-2.,2.),FMath::Clamp((LocalEye.Z-14.85)/Height*.65,-2.,2.),Brightness,0.f));
+    // Draw the coating in the lens' local sky direction. Use the actual
+    // fill, including dark rooms and weather, rather than a constant glint.
+    const auto* Session=GetGameInstance();
+    const auto* Voyage=Session?Session->GetSubsystem<UFogVoyage>():nullptr;
+    const auto* Run=Voyage?Voyage->ActiveRun.Get():nullptr;
+    const auto* Ambient=Run&&Run->GetWorld()==GetWorld()?Run->Fill.Get():nullptr;
+    const float Energy=Ambient?FMath::Clamp(.06f+Ambient->Intensity, .06f,1.f):.55f;
+    const FVector Up=Mount.InverseTransformVectorNoScale(FVector::UpVector);
+    SightMaterial->SetVectorParameterValue(TEXT("Coating"),FLinearColor(float(Up.Y),float(Up.X),Energy));
     SightGlass->SetWorldTransform(FTransform(FQuat::Identity,FVector(X,0.,14.85),FVector(1.,Width,Height))*Mount);
     SightGlass->SetVisibility(true);
 }

@@ -1,7 +1,7 @@
 """Original stylised Bay sight silhouettes for the Fogline game meshes.
 The open iron sights stay physical. Glass and collimated marks use the live eye and optic frame.
 """
-from field_mesh import box, chamfer, pipe, face, beam, obox, Vector, X, Y, Z, dye
+from field_mesh import box, chamfer, pipe, face, beam, obox, Vector, X, Y, Z, dye, planes
 from math import pi, sin, cos
 
 axis=18.5
@@ -182,6 +182,17 @@ def window():
         _post(F,(-1.77,y,13.38),(-1.83,y,13.38),.108,lip,'Rubber',14)
         _post(F,(-1.82,y,13.38),(-1.855,y,13.38),.069,rim,'Enamel',10)
         _post(F,(-1.85,y,13.38),(-1.86,y,13.38),.036,deep,'Enamel',6)
+        for x in (-1.,.58):
+            d=2.46+.44*((x+1.66)/2.88)
+            _post(F,(x,s2*d,14.85),(x,s2*(d+.122),14.85),.164,'4b5250','Enamel',16)
+            _post(F,(x,s2*(d+.121),14.85),(x,s2*(d+.131),14.85),.083,deep,'Rubber',6)
+    _lathe(F,[(-1.819,2.184,1.907,1.907,*E,'35403f','Enamel'),
+              (-1.848,2.226,1.943,1.943,*E,'21282a','Rubber'),
+              (-1.825,2.302,2.021,2.021,*E,'535851','Enamel'),
+              (-1.760,2.281,1.990,1.990,*E,cap,'Rubber')],60)
+    for x in (-1.05,-.2):
+        _block(F,(x,0,17.56),(.077,.298,.025),'817f6a','Rubber',.012)
+    _block(F,(-.2,0,17.562),(.294,.077,.025),'817f6a','Rubber',.012)
     # The pod sits on the shoe through a short neck, below the floor of the bore.
     _block(F,(-.25,0,12.74),(2.9,2.3,.42),base,'Enamel',.14)
 
@@ -199,6 +210,25 @@ def far_view():
               C(1.96,3.34,edge,'Enamel'),C(f,3.27,lip,'Rubber'),C(f,r(f),tint,'Rubber'),
               C(1.6,r(1.6),deep,'Rubber'),C(-2.78,r(-2.78),lip,'Rubber'),C(-2.78,2.385,lip,'Rubber'),C(-3.02,2.385,deep,'Rubber'),
               C(-3.52,2.46,lip,'Rubber')],64)
+    # Separate the rolled rim, rubber eyecup, knurled focus ring and
+    # metal witness mark. Nothing extends into the live view aperture.
+    _lathe(F,[C(-3.536,2.456,'394342','Enamel'),C(-3.581,2.509,'252d2d','Rubber'),
+              C(-3.553,2.582,'414847','Rubber'),C(-3.425,2.633,'252c2c','Rubber'),
+              C(-3.407,2.527,'15191a','Rubber')],80)
+    _lathe(F,[C(-3.21,2.633,lip,'Rubber'),C(-3.19,2.67,key,'Rubber'),
+              C(-2.82,2.67,'252c2c','Rubber'),C(-2.79,2.633,lip,'Rubber')],72)
+    _lathe(F,[C(-3.047,2.392,'262d2d','Enamel'),C(-3.078,2.413,'6b705e','Enamel'),
+              C(-3.051,2.454,deep,'Rubber'),C(-2.99,2.419,deep,'Rubber')],80)
+    for j in range(44):
+        a=(j+.5)*pi/22
+        d=Vector((0,cos(a),sin(a)))
+        center=Vector((-3.01,0,14.85))+2.67*d
+        _post(F,center-.172*X,center+.172*X,.039,'343b3b','Rubber',6)
+    for j in range(9):
+        a=(j-4)*.096
+        d=Vector((0,sin(a),cos(a)))
+        c=Vector((-2.045,0,14.85))+2.83*d
+        _post(F,c-.122*X,c+(.143 if j==4 else -.015)*X,.022,amber if j==4 else steel,'Enamel',6)
     # Two low rings clamp the tube; the mount follows its underside and runs out ahead below the sight lines.
     out=lambda x:2.72+(3.10-2.72)*(x+1.70)/2.50
     under=lambda x:14.85-(2.62 if x<-1.7 else out(x) if x<.8 else 3.10+(3.34-3.10)*(x-.8)/1.16)+.08
@@ -221,3 +251,21 @@ def far_view():
     for s in (-1,1):
         for x in (-.95,1.2):_post(F,(x,s*1.3,11.72),(x,s*1.4,11.72),.14,lip,'Enamel',10)
 styles=(('',open_view),('Window',window),('Far',far_view))
+
+# Space the marks in proportion to the revised courier mesh. Keep the small
+# highlights, inner rim and outer shell together when baking the silhouette.
+def draw_fitted(draw):
+    start=len(planes)
+    draw()
+    for pts,*_ in planes[start:]:
+        for v in pts:
+            if draw==open_view:
+                v.x=(v.x-23.4)*.73+31. if v.x>12 else (v.x+5.8)*.74-6.1
+                v.y*=.58
+            elif draw==far_view:
+                v.x=v.x*.58+.73
+                v.y*=.514
+            else:
+                v.x=v.x*.66+.57
+                v.y*=.53
+            v.z=14.85+(v.z-18.5)*.514

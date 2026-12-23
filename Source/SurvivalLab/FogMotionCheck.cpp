@@ -576,6 +576,22 @@ void ARidgeController::MotionBench()
         Slab(Ground-FVector(0,0,20),{4200,1500,40},0);
         for(int N=1;N<=2;++N)Slab(Ground+FVector(0,1300*N,-20),{3600,780,40},N==1?-16:16);
         Stand(Ground-FVector(1300,0,0));
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFormView")))
+        {
+            if(!Check(S.Runners.Num()>1&&S.Runners[1].Body.IsValid()&&S.Runners[1].Pilot.IsValid(),
+                TEXT("primary form observer has a second field rig")))return;
+            if(auto* Hud=GetHUD())Hud->bShowHUD=false;
+            auto& Peer=S.Runners[1];
+            Run->Abort(Peer);Peer.Target=INDEX_NONE;
+            auto* Subject=Peer.Body.Get();
+            Subject->GetCharacterMovement()->StopMovementImmediately();
+            Subject->SetActorLocationAndRotation(Ground+FVector(0,0,95),FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
+            Peer.Pilot->SetControlRotation(FRotator::ZeroRotator);
+            Subject->bClose=true;
+            Subject->Modifiers(false,false,0,0,false);
+            Subject->GetMesh()->SetForcedLOD(1);
+            Subtest=0;Advance(320);return;
+        }
         if(FParse::Param(FCommandLine::Get(),TEXT("RidgeSingleArm")))
         {
             auto* Lens=GetWorld()->SpawnActor<ACameraActor>();
@@ -623,6 +639,79 @@ void ARidgeController::MotionBench()
             Subtest=0;Advance(ReviewRig?180:ReviewCollar?190:80);break;
         }
         Advance();break;
+    }
+    // Inspect the same actual field assembly at eye, shoulder and glove distance.
+    // One relief rifle and three primary families with factory and two accessory sets.
+    case 320: case 321: case 322: case 323: case 324: case 325: case 326:
+    {
+        const int Family=Subtest?(Subtest-1)%3+1:0;
+        const int Kit=Subtest?(Subtest-1)/3:0;
+        auto& Peer=S.Runners[1];
+        auto* Subject=Peer.Body.Get();
+        if(!Subject||!Subject->LinkProp){Check(false,TEXT("field model subject lost"));return;}
+        if(Stage==320)
+        {
+            W.Worn.Rank[Primary]=Family?Family:-1;
+            auto& Part=W.Worn.Details[Primary];
+            Part.Mod=Part.Sight=Part.Guard=Part.Butt=Part.Grip=Kit;
+            Ch->DressOutfit(W.Worn,false,W.OtherMagazine);
+            Run->ApplyCargo(W);
+            Peer.Worn=W.Worn;
+            Subject->DressOutfit(Peer.Worn,false,Peer.OtherMagazine);
+            Advance();return;
+        }
+        if(Stage==321)
+        {
+            if(Elapsed<.85)return;
+            static const TCHAR* BodyNames[]={TEXT("SM_FieldLoan"),TEXT("SM_LineLink"),TEXT("SM_HillShade"),TEXT("SM_TideStone")};
+            UStaticMesh* Model=Ch->LinkProp->GetStaticMesh();
+            if(!Check(Model&&Model->GetName().StartsWith(BodyNames[Family])&&Subject->LinkProp->GetStaticMesh()==Model&&
+                GetViewTarget()==Ch&&P.bFirst&&Ch->LinkProp->IsVisible()&&Subject->LinkProp->IsVisible(),
+                FString::Printf(TEXT("matched primary %d kit %d player %s peer %s"),Family,Kit,*GetNameSafe(Model),
+                    *GetNameSafe(Subject->LinkProp->GetStaticMesh()))))return;
+            const FVector Size=Model->GetBoundingBox().GetSize();
+            if(!Check(Size.X>50&&Size.X<145&&Size.Y<25&&Size.Z<55&&Ch->LinkProp->GetNumMaterials()>1,
+                FString::Printf(TEXT("body span %.2f x %.2f x %.2f cm materials %d"),Size.X,Size.Y,Size.Z,Ch->LinkProp->GetNumMaterials())))return;
+            if(!Check(Ch->HeldLayers.Num()==(Kit?FogStore::Mounts:0)&&Ch->HeldLayers.Num()==Subject->HeldLayers.Num(),
+                TEXT("same set of fitted parts on both rigs")))return;
+            for(int I=0;I<Ch->HeldLayers.Num();++I)
+            {
+                const auto* Local=Ch->HeldLayers[I].Get();
+                const auto* External=Subject->HeldLayers[I].Get();
+                if(!Check(Local&&External&&Local->GetStaticMesh()&&External->GetStaticMesh()==Local->GetStaticMesh()&&
+                    Local->IsVisible()&&External->IsVisible()&&Local->GetAttachParent()==Ch->LinkProp&&External->GetAttachParent()==Subject->LinkProp,
+                    FString::Printf(TEXT("matching visible attachment %d"),I)))return;
+            }
+            TakeFrame(FString::Printf(TEXT("form-eye-%02d"),Subtest));
+            Advance();return;
+        }
+        if(Elapsed<.15)return;
+        auto* Lens=Cast<ACameraActor>(GetViewTarget());
+        if(Stage==322)
+        {
+            Lens=GetWorld()->SpawnActor<ACameraActor>();
+            if(!Check(Lens!=nullptr,TEXT("primary form lens")))return;
+            Lens->GetCameraComponent()->bConstrainAspectRatio=false;
+            Lens->GetCameraComponent()->SetFieldOfView(45);
+            SetViewTarget(Lens);
+        }
+        if(!Lens){Check(false,TEXT("lost primary inspection lens"));return;}
+        if(Stage==322||Stage==324)
+        {
+            const auto Model=Subject->LinkProp->GetComponentTransform();
+            const FVector Point=Model.TransformPosition(Stage==322?FVector(12,0,3):FVector(26,0,3));
+            const FVector Orbit=Model.TransformVectorNoScale(Stage==322?FVector(5,145,12):FVector(25,-64,13));
+            Lens->SetActorLocationAndRotation(Point+Orbit,(-Orbit).Rotation());
+        }
+        if(Stage==323)TakeFrame(FString::Printf(TEXT("form-side-%02d"),Subtest));
+        if(Stage==325)TakeFrame(FString::Printf(TEXT("form-detail-%02d"),Subtest));
+        if(Stage==326)
+        {
+            SetViewTarget(Ch);Lens->Destroy();
+            if(++Subtest<10){Advance(320);return;}
+            Check(true,TEXT("completed four primary close views"));EndBench();return;
+        }
+        Advance();return;
     }
     case 290:
         if(Elapsed<.95)return;

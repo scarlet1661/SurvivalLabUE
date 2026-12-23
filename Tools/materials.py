@@ -301,6 +301,52 @@ return Surface.rgb+float3(.84,.161,.022)*heat*(1.-.72*Haze.y);
 """
     return shader('Shore fire spill',-95,690,3,code,Surface=base,**inputs)
 
+# A hand-held item has different grain and response from a building with
+# the same slot name. The main fibre layer is stable under magnification.
+# A second sample breaks broad areas of uniform finish. Mips follow the
+# projected footprint so fine detail rolls off with distance.
+for key,steel in (('KitSteel',True),('KitGrip',False)):
+    if selected and key not in only:continue
+    m=mat('M_'+key)
+    layer='Coat' if steel else 'Seal'
+    tint=node('VertexColor',-1300,-440)
+    uv=node('TextureCoordinate',-1500,-120,u_tiling=4.3 if steel else 6.75,v_tiling=4.3 if steel else 6.75)
+    macro=node('TextureCoordinate',-1500,160,u_tiling=1.72,v_tiling=.83)
+    grain=masked(layer,-1070,-160,uv=uv)
+    brushed=masked('Coat',-1070,171,uv=macro)
+    fibre=masked(layer,-840,642,normal=True,uv=uv)
+    paint=shader(key+' / phosphate and handled edges' if steel else key+' / moulded composite',
+        -660,-350,4,('const float steel='+('1.' if steel else '0.')+';\n')+"""
+float3 rgb=saturate(Pigment.rgb);
+float L=dot(rgb,float3(.23,.67,.10));
+// Recover the shadows in the colour coating from the FBX vertex swatches.
+// Keep pale fabric ID tabs legible without making the whole item glow.
+float3 dye=pow(max(.0006,rgb),lerp(1.71,1.55,steel));
+float roll=saturate((Groove.g-.45)*6.);
+float sheen=saturate((BaseCoat.r-.51)*3.6+.177*roll);
+float dust=saturate((BaseCoat.g-.585)*8.);
+float spot=saturate((1.-BaseCoat.b)*.72+(1.-Groove.b)*.44)*steel;
+float3 chip=float3(.212,.217,.211)*(.52+.46*sheen);
+float3 body=dye*(.59+.43*Groove.r+.23*(sheen-.43));
+body=lerp(body,chip,spot*.69);
+body+=float3(.023,.018,.011)*dust*(.26+.74*L);
+float rough=lerp(.70,.448,steel)+.26*(Groove.g-.59)+.116*(roll-.41)-.125*spot-.095*sheen;
+return float4(max(float3(.0026,.0032,.0033),body),clamp(rough,.24,.89));
+""",Pigment=tint,Groove=grain,BaseCoat=brushed)
+    def mask4(name,which,row):
+        v=node('ComponentMask',-325,row,r=which,g=which,b=which,a=not which)
+        wire(name,v,'')
+        return v
+    albedo=mask4(paint,True,-363)
+    output(albedo,p.MP_BASE_COLOR)
+    output(mask4(paint,False,-24),p.MP_ROUGHNESS)
+    output(fibre,p.MP_NORMAL,'RGB')
+    output(node('Constant',-242,422,r=.39 if steel else .245),p.MP_SPECULAR)
+    if steel:
+        output(amount(brushed,.68,.315,-261,147,'B'),p.MP_METALLIC)
+    output(scale(albedo,.028 if steel else .019,-151,-160),p.MP_EMISSIVE_COLOR)
+    finish()
+
 for key in list(surface_sets)+list(cutouts)+['Glass','Peak','Glow','Sky','Leaf','CoastSky','CoastPeak','CoastWater','SolarPeak']:
     if selected and key not in only:continue
     coastal=key.startswith('Coast')

@@ -1,7 +1,7 @@
 """Run in a fresh UE 5.9 editor with -ExecutePythonScript (Tools/Trail/README.md). Read-only by default."""
 import unreal as u
 from pathlib import Path
-import os,re
+import os,re,runpy
 
 version=u.SystemLibrary.get_engine_version()
 if not version.startswith("5.9."):
@@ -32,6 +32,7 @@ wearable={"Field/SM_"+x for x in pieces}
 # Mirror import_field.py. FactoryStock names a swappable section, not a material.
 stock_bodies={"SM_FieldLoan"} | {"SM_"+k+s+t for k in ("HillShade","LineLink","TideStone")
                                   for s in ("","Window","Far") for t in ("","Echo","Fog")}
+finish_slot=runpy.run_path(str(content.parents[1]/'Tools/Finish/coats.py'))['finish']
 assets={}
 meshes=u.get_editor_subsystem(u.StaticMeshEditorSubsystem)
 for source in sorted(content.rglob("*.uasset")):
@@ -48,13 +49,19 @@ for source in sorted(content.rglob("*.uasset")):
         assert names.count("FactoryStock")==int(primary),(short,names)
         for index,name in enumerate(names):
             mat=obj.get_material(index)
-            if name=="FactoryStock":name="Rubber"
+            if name=="FactoryStock":name="BridgePlate" if "BridgePlate" in names else "Rubber"
+            if short.startswith("Field/"):name=finish_slot(source.stem,name)
             prefix="Trail/M_Trail_" if short in wearable else "Materials/M_"
             assert mat and mat.get_path_name().split(".")[0]==base+prefix+name,(short,name,mat)
         used=[meshes.get_lod_material_slot(obj,0,i) for i in range(obj.get_num_sections(0))]
         assert used and all(0<=i<len(names) for i in used),short
         sections={names[i] for i in used}
         if primary:assert "FactoryStock" in sections,short
+        if primary and source.stem.startswith("SM_LineLink"):
+            assert "BridgePlate" in sections and meshes.get_lod_count(obj)>=3,short
+            assert obj.get_num_triangles(0)>obj.get_num_triangles(1)>obj.get_num_triangles(2)>0,short
+            assert all("FactoryStock" in {names[meshes.get_lod_material_slot(obj,level,i)]
+                for i in range(obj.get_num_sections(level))} for level in (1,2)),short
         if source.stem in watch_sections:
             assert {s[5:] for s in sections if s.startswith("Watch")}==watch_sections[source.stem],(short,sections)
         if source.stem=="SM_BasinSheet":

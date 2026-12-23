@@ -1,8 +1,9 @@
 """Import the measured field; geometry and collision are separate, and all share scene zero."""
 import unreal as u
-import json,os
+import json,os,runpy
 from pathlib import Path
 root=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))
+fit=runpy.run_path(str(root/'Tools/Finish/coats.py'))['finish']
 src=root/'Import'
 layout=src/os.environ.get('RIDGE_SCENE','layout.json')
 data=json.loads(layout.read_text(encoding='utf-8-sig'))
@@ -46,6 +47,11 @@ changed=set()
 for name in names:
     here=base+'/Field/'+name
     if lib.does_asset_exist(here) and os.environ.get('RIDGE_REIMPORT')!='1':continue
+    if name.startswith('SM_LineLink') and lib.does_asset_exist(here) and not data.get('fitted_bridge'):
+        prior=lib.load_asset(here).get_editor_property('static_materials')
+        if any(str(m.get_editor_property('material_slot_name'))=='BridgePlate' for m in prior):
+            log('Keeping fitted model. Rebuild using Tools/Finish/import_bridge.py:',name)
+            continue
     task=put(u.AssetImportTask(),automated=True,save=True,replace_existing=True,
            filename=str(src/(name+'.fbx')),destination_name=name,destination_path=base+'/Field')
     ui=put(u.FbxImportUI(),automated_import_should_detect_type=False,mesh_type_to_import=u.FBXImportType.FBXIT_STATIC_MESH,
@@ -76,8 +82,11 @@ for name in names:
         key=str(i.get_editor_property('material_slot_name'))
         if key=='FactoryStock':
             ensure_hidden_stock()
-            key='Rubber'
-        mat='Trail/M_Trail_'+key if data.get('layers') else 'Materials/M_'+key
+            # The scanned stock shares its baked UV atlas with the receiver.
+            # Its section must still be replaceable in inventory and in play.
+            key='BridgePlate' if any(str(j.get_editor_property('material_slot_name'))=='BridgePlate'
+                                     for j in slots) else 'Rubber'
+        mat='Trail/M_Trail_'+key if data.get('layers') else 'Materials/M_'+fit(name,key)
         asset.set_material(idx,load(mat))
     if name in case_parts:
         # Repeated 35 times on both maps. Preserve the real handle at arm's length.

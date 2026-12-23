@@ -39,7 +39,8 @@ def glass():
     uv = node(mat, 'TextureCoordinate', -980, -300)
     aim = node(mat, 'VectorParameter', -980, -130, parameter_name='Aim', default_value=u.LinearColor(0, 0, 0, 0))
     eye = node(mat, 'VectorParameter', -980, 130, parameter_name='EyeBox', default_value=u.LinearColor(0, 0, 1, 0))
-    links = dict(Tex=uv, Mark=aim, EyePos=eye)
+    film = node(mat, 'VectorParameter', -980, 310, parameter_name='Coating', default_value=u.LinearColor(0, 0, .55, 0))
+    links = dict(Tex=uv, Mark=aim, EyePos=eye, Film=film)
     pins = []
     for key in links:
         pin = u.CustomInput()
@@ -59,20 +60,33 @@ float window = 1.0-smoothstep(.986-px,1.003,radius);
 float edge = smoothstep(.71,1.,radius);
 float shade = smoothstep(.84,1.01,length(p-EyePos.xy));
 float shadow = scope*shade*window;
-// Two quiet coating reflections move in the opposite direction to the
-// emitter. Leave the centre nearly clear against light and dark scenery.
-float2 coat=p+clamp(EyePos.xy,-1.,1.)*.27;
-float shine=pow(saturate(.54-coat.y*.42+coat.x*.24),5.);
-float glint=pow(saturate(.29+coat.y*.49-coat.x*.34),6.);
-float3 col=lerp(float3(.009,.037,.046),float3(.018,.03,.026),scope);
-col+=float3(.038,.106,.136)*shine+float3(.143,.073,.025)*glint;
-float alpha=(.045+.2*edge+.14*shine+.12*glint)*window;
-col = lerp(col,float3(.001,.002,.002),shadow);
-alpha = max(alpha,shadow*.982);
+// A thin blue-green reflective layer lies on the outside of the glass,
+// ahead of the dark pupil. Bend the skyline across the convex surface,
+// roll with the mount and slide a dim second reflection on the inner face.
+float2 pupil=clamp(EyePos.xy,-1.8,1.8);
+float energy=Film.b;
+float off=smoothstep(.42,1.48,length(pupil));
+float2 sky=float2(Film.r,-sqrt(saturate(1.-dot(Film.rg,Film.rg))));
+float h=dot(p,sky)+.19*dot(pupil,sky)-.58*Film.g-.28*dot(p,p)+.10*p.x;
+float upper=smoothstep(-.21,.12,h);
+float stripe=exp2(-66.*(h-.17)*(h-.17));
+float twin=exp2(-290.*(h-.31)*(h-.31));
+float rim=1.-smoothstep(.012,.034+px,abs(radius-.933));
+float glancing=saturate(.12+off*.56+edge*.38);
+float glint=pow(saturate(.42+.59*dot(p-float2(.1,.09)*pupil,float2(-.67,-.74))),10.);
+float cool=pow(saturate(.34+.68*dot(p+.12*pupil,float2(.77,.64))),7.);
+float3 skyTone=lerp(float3(.004,.010,.016),float3(.036,.108,.139),upper);
+float3 reflection=(skyTone+float3(.092,.171,.196)*stripe+float3(.044,.026,.079)*twin)*glancing;
+reflection+=glint*float3(.21,.32,.37)+cool*float3(.135,.055,.024);
+reflection+=rim*(.035+.28*upper)*float3(.12,.19,.21);
+float3 col=lerp(float3(.003,.017,.020),float3(.007,.014,.024),scope)*energy;
+float alpha=(.039+.16*edge+.076*upper+.22*glint+.15*cool+.08*rim)*window;
+col=lerp(col,float3(.0014,.0027,.004),shadow)+reflection*energy;
+alpha=max(alpha,shadow*.994);
 float2 q = p-Mark.xy;
 float mask = window*(1.-shadow)*saturate(EyePos.z);
 float d = length(q*float2(1,lerp(.87,1.,scope)));
-float rad=clamp(.026,1.72*px,2.9*px);
+float rad=clamp(.021,1.68*px,2.68*px);
 float dotMark=1.-smoothstep(rad-.55*px,rad+.52*px,d);
 float glow=exp2(-d*d/max(.0001,rad*rad*4.1));
 float lit=mask*(1.-scope)*saturate(dotMark+.23*glow);
@@ -111,8 +125,8 @@ if(scope>.5) {
     alpha=max(alpha,ink);
     lit=mask*chevron;
 }
-// Keep the centre below the film curve's white shoulder in bright haze.
-col=lerp(col,float3(.68,.0018,.0004),lit);
+// Balance the tiny red emitter against the same ambient light as the lens.
+col=lerp(col,float3(lerp(.88,2.18,energy),.006,.0008),lit);
 alpha=max(alpha,lit);
 return float4(col,saturate(alpha));
 """)

@@ -173,7 +173,7 @@ def body_style(index):
     assert abs(max(v.x for ps,*_ in planes for v in ps)-tip)<.001
     return stock
 
-from field_optics import styles, open_view, far_view
+from field_optics import styles, draw_fitted
 from field_variants import model_character,stock_character
 
 # ---- Close finish of the four primaries. M_Enamel and M_Rubber multiply the vertex colour by the Coat and Seal
@@ -273,24 +273,6 @@ def finish(name,index,stock):
         bake_anim=False,apply_unit_scale=True,apply_scale_options='FBX_SCALE_UNITS',
         mesh_smooth_type='FACE',use_tspace=False,colors_type='SRGB',axis_forward='-Y',axis_up='Z')
     print('FORM16 FINISH',name,len(me.vertices),count,[i.name for i in me.materials],'lift %.3f'%gain,flush=True)
-# Space the marks in proportion to the revised courier mesh. Keep the small
-# highlights, inner rim and outer shell together when baking the silhouette.
-def draw_fitted(draw):
-    start=len(planes)
-    draw()
-    for pts,*_ in planes[start:]:
-        for v in pts:
-            if draw==open_view:
-                v.x=(v.x-23.4)*.73+31. if v.x>12 else (v.x+5.8)*.74-6.1
-                v.y*=.58
-            elif draw==far_view:
-                v.x=v.x*.58+.73
-                v.y*=.514
-            else:
-                v.x=v.x*.66+.57
-                v.y*=.53
-            v.z=14.85+(v.z-18.5)*.514
-
 for suffix,draw in styles:
     draw_fitted(draw)
     export('SM_Visor'+(suffix or 'Open'))

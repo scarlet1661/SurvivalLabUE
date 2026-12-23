@@ -38,6 +38,7 @@ param(
     [switch]$CycleView,
     [switch]$CycleLowLight,
     [switch]$BladeView,
+    [switch]$FormView,
     [switch]$ShoulderView,
     [switch]$CollarView,
     [switch]$CrowdProfile,
@@ -90,6 +91,7 @@ if($CrowdProfile -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or !$S
 if($SlotView -and ($Case -ne 'Kit' -or $NoFrames -or !$ProofGroup -or !$Suffix)){throw 'SlotView requires a separate Kit render with Suffix and ProofGroup'}
 if($CollarView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip -or $RigView -or $ShoulderView -or $RampView)){throw 'CollarView requires its own Motion render'}
 if($RigView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip -or $ShoulderView -or $RampView)){throw 'RigView requires its own Motion render'}
+if($FormView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or !$Suffix -or $MotionClip -or $ActionClip -or $RigView -or $ShoulderView -or $RampView -or $CollarView -or $CrowdProfile -or $SingleArm -or $HandMotion)){throw 'FormView requires an isolated Motion render with Suffix and ProofGroup'}
 if($ShoulderView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip)){throw 'ShoulderView requires an isolated Motion render'}
 if($RampView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or $ActionClip -or $ShoulderView)){throw 'RampView requires an isolated Motion render'}
 if($RunView -and ($Case -ne 'Motion' -or $NoFrames -or !$ProofGroup -or !$Suffix -or $MotionClip -or $ActionClip -or $RampView -or $ShoulderView -or $RigView -or $CollarView -or $CrowdProfile)){throw 'RunView needs a separate Motion render'}
@@ -325,6 +327,9 @@ function Wait-RidgeProcess($Job) {
     if($RigView -and !($record -match 'RIDGE_CHECK PASS\s+completed empty and equipped webbing review')){
         throw "Incomplete idle webbing review. Inspect $($Job.File)"
     }
+    if($FormView -and !($record -match 'RIDGE_CHECK PASS\s+completed four primary close views')){
+        throw "Incomplete primary form review. Inspect $($Job.File)"
+    }
     if($ShoulderView -and !($record -match 'RIDGE_CHECK PASS\s+both shoulders and sight alignment verified')){
         throw "Incomplete shoulder review. Inspect $($Job.File)"
     }
@@ -455,6 +460,7 @@ try {
         if($CrowdProfile){$paramsList+='-RidgeCrowdProfile'}
         if($SlotView){$paramsList+='-RidgeSlotView'}
         if($RigView){$paramsList+='-RidgeRigView'}
+        if($FormView){$paramsList+='-RidgeFormView'}
         if($ShoulderView){$paramsList+='-RidgeShoulderView'}
         if($RampView){$paramsList+='-RidgeRampView'}
         if($HandMotion){$paramsList+='-RidgeHandMotion'}
