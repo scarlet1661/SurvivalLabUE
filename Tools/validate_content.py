@@ -151,7 +151,7 @@ for name in ["PatrolBase"]+pieces:
 catalogue=(content.parents[1]/"Source"/"SurvivalLab"/"FogStockModels.h").read_text(encoding="utf-8")
 goods=re.findall(r'TEXT\("([A-Za-z0-9]+)"\)',catalogue)
 assert len(goods)==len(set(goods))==110 and set(pieces)<=set(goods)
-for spec in ["Watch"+k for k in sorted(set().union(*watch_sections.values()))]+["FreightYard","HarbourTug","HarbourSilica"]:
+for spec in ["Watch"+k for k in sorted(set().union(*watch_sections.values()))]+["FreightYard","HarbourTug","HarbourSilica","CoastEscort","CoastTank"]:
     for suffix, fmt in (("Base", u.TextureCompressionSettings.TC_DEFAULT),
                         ("Normal", u.TextureCompressionSettings.TC_NORMALMAP),
                         ("ORM", u.TextureCompressionSettings.TC_MASKS)):
@@ -175,6 +175,32 @@ for part,skin,side in (("Hauler","Tug",2048),("DawnQuartz","Silica",1024)):
     for suffix in ("Base","Normal","ORM"):
         tex=assets["Field/T_Harbour"+skin+"_"+suffix]
         assert tex.blueprint_get_size_x()==side and tex.blueprint_get_size_y()==side, (skin,suffix)
+for kind,size,foot,top,cm in (("Escort",2048,-75,2725,9600),("Tank",1024,0,675,1128)):
+    obj=assets["Field/SM_Cabin"+kind+"06"]
+    required={"Escort","Bridge","Lens"} if kind=="Escort" else {"Tank"}
+    assert obj.get_num_sections(0)==len(required) and {obj.get_material(i) for i in range(len(required))}=={
+        assets["Materials/M_Coast"+part] for part in required},kind
+    for part in required-{"Escort","Tank"}:
+        mat=assets["Materials/M_Coast"+part]
+        assert "WindowLight" in {str(k) for k in u.MaterialEditingLibrary.get_vector_parameter_names(mat)}
+        assert set(u.MaterialEditingLibrary.get_used_textures(mat))=={
+            assets["Field/T_CoastEscort_"+k] for k in ("Base","ORM","Normal")}
+    box=obj.get_bounding_box()
+    assert abs(box.min.z-foot)<1 and abs(box.max.z-top)<1 and abs(box.max.x-box.min.x-cm)<2,(kind,box)
+    for suffix in ("Base","Normal","ORM"):
+        tex=assets["Field/T_Coast"+kind+"_"+suffix]
+        assert (tex.blueprint_get_size_x(),tex.blueprint_get_size_y())==(size,size),(kind,suffix)
+for kind in ("Sky","Peak","Water","Fire","Smoke"):
+    mat=assets["Materials/M_Coast"+kind]
+    parameters={str(key) for key in u.MaterialEditingLibrary.get_vector_parameter_names(mat)}
+    if kind in ("Fire","Smoke"):
+        assert "CoastState" in parameters and mat.get_editor_property("blend_mode")==u.BlendMode.BLEND_TRANSLUCENT
+        assert not mat.get_editor_property("disable_depth_test") and mat.get_editor_property("two_sided"),kind
+        assert assets["Field/SM_Cabin"+kind+"06"].get_material(0)==mat,kind
+    else:
+        assert "CoastalLight" in parameters and (kind!="Water" or "Canal" in parameters),kind
+assert assets["Field/SM_CabinCoast06"].get_material(0)==assets["Materials/M_Peak"]
+u.log("[Ridge] COAST_READ two PBR assets, anchored layers and depth-tested smoke and fire")
 for part,depth,width in (("Shell",611,250),("Left",11,126),("Right",11,127)):
     obj=assets["Field/SM_Freight"+part]
     assert obj.get_num_sections(0)==1 and obj.get_material(0)==assets["Materials/M_FreightYard"],part

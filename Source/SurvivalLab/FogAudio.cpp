@@ -204,6 +204,7 @@ void AFogCabin::WheelAudio(bool On)
 
 void AFogCabin::EndPlay(const EEndPlayReason::Type Reason)
 {
+    BoardCoast(false);
     BoardSound(false);
     Super::EndPlay(Reason);
 }

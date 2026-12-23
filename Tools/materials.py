@@ -226,9 +226,61 @@ return lerp(dye,float3(.49,.61,.58),saturate(WakeField.z*(.94+.38*Mask.r)));""",
     output(bent,p.MP_NORMAL)
     output(sheen,p.MP_ROUGHNESS)
     return tint
-for name in list(surface_sets)+list(cutouts)+['Glass','Peak','Glow','Sky','Leaf']:
-    if selected and name not in only:continue
-    m=mat('M_'+name)
+# Dedicated cabin variants. A shared range or raid surface must not inherit the port's night state.
+def coast_light(base):
+    light=node('VectorParameter',-773,-758,parameter_name=u.Name('CoastalLight'),default_value=u.LinearColor(1,1,1,1))
+    return mul(base,light,-406,-506)
+
+def shore_glow(base,water=False):
+    # The same three sources as the lit wrecks in Cabin/coast.py. Light is
+    # attached to the water and land themselves, so real geometry occludes it.
+    pos=node('WorldPosition',-1600,1174)
+    loc=node('VectorParameter',-1600,950,parameter_name=u.Name('HarbourOrigin'),default_value=u.LinearColor(0,0,0,1))
+    state=node('VectorParameter',-1600,1390,parameter_name=u.Name('CoastState'),default_value=u.LinearColor(0,1,0,1))
+    inputs=dict(P0=pos,Port0=loc,Haze=state)
+    if water:
+        uv=node('TextureCoordinate',-2060,1702)
+        waves=shader('Reflection ripples',-1660,1734,2,
+            'return RippleUV*float2(.94,1.82)+float2(.021,-.084)*Haze.x;',RippleUV=uv,Haze=state)
+        inputs['Chop']=masked('Wash',-1220,1712,True,waves)
+    else:
+        inputs['N']=node('PixelNormalWS',-1250,1593)
+    code="""
+float2 d=P0.xy-Port0.xy;
+float3 fires[3]={float3(-3050,-28492,1.),float3(-8752,-27783,.67),float3(-12500,-27377,.36)};
+float heat=0;
+[unroll] for(int i=0;i<3;i++)
+{
+    float flicker=.90+.086*sin(Haze.x*7.+i)+.066*cos(Haze.x*11.6-i*2.);
+    float2 r=d-fires[i].xy;
+"""
+    if water:
+        code+="""
+    float ripple=sin(.025*d.y+.003*d.x+1.1*Haze.x+Chop.x*10.)*.46+
+        sin(.009*d.y-.002*d.x-.84*Haze.x+Chop.y*8.)*.54;
+    float x=r.x-r.y*fires[i].x/fires[i].y+Chop.x*560.+ripple*330.;
+    float streak=smoothstep(.04,.88,.20+abs(Chop.y)*.9+.95*ripple);
+    float falloff=exp2(-abs(x)*.0032-max(0.,r.y)*.000116);
+    heat+=fires[i].z*flicker*saturate(falloff)*streak*smoothstep(-140.,1300.,r.y);
+"""
+    else:
+        code+="""
+    float3 ray=float3(-r,-418.-(P0.z-Port0.z));
+    float facing=saturate(dot(N.xyz,normalize(ray))*.86+.14);
+    float lit=clamp(36.*Surface.r+.035,.035,.41);
+    heat+=fires[i].z*flicker*exp2(-.00000082*dot(ray,ray))*lit*(.35+facing);
+"""
+    code+="""
+}
+return Surface.rgb+float3(.84,.161,.022)*heat*(1.-.72*Haze.y);
+"""
+    return shader('Shore fire spill',-95,690,3,code,Surface=base,**inputs)
+
+for key in list(surface_sets)+list(cutouts)+['Glass','Peak','Glow','Sky','Leaf','CoastSky','CoastPeak','CoastWater']:
+    if selected and key not in only:continue
+    coastal=key.startswith('Coast')
+    name=key.removeprefix('Coast')
+    m=mat('M_'+key)
     v=node('VertexColor',-1250,-420)
     base=v
     if name in ('Sky','Glow','Peak'):
@@ -239,11 +291,14 @@ for name in list(surface_sets)+list(cutouts)+['Glass','Peak','Glow','Sky','Leaf'
             base=mul(v,veil,-540,-294)
         if name=='Peak':
             base=mul(v,amount(masked('Quarry',-1225,-115),.60,1.18,-832,-143),-543,-277)
+        if coastal:base=coast_light(base)
+        if coastal and name=='Peak':base=shore_glow(base)
         output(scale(base,1.42 if name=='Sky' else .89 if name=='Peak' else 2.45,-265,-143),p.MP_EMISSIVE_COLOR)
     else:
         rough=None
         if name=='Water':
             base=water_graph(v)
+            if coastal:base=coast_light(base)
             rough=True
         elif name in surface_sets:
             key=surface_sets[name]
@@ -279,7 +334,8 @@ for name in list(surface_sets)+list(cutouts)+['Glass','Peak','Glow','Sky','Leaf'
                 base=mul(v,mix,-473,-249)
         output(scale(base,{'Concrete':.81,'Water':.64,'Glass':.83,'Asphalt':.83}.get(name,.91),-211,-201),p.MP_BASE_COLOR)
         ambient={'Glass':.28,'Peak':.34,'Water':.17,'Leaf':.15,'Needles':.14,'Fir':.138,'Rush':.088}.get(name,.039)
-        output(scale(base,ambient,-215,-41),p.MP_EMISSIVE_COLOR)
+        emitted=scale(base,ambient,-215,-41)
+        output(shore_glow(emitted,True) if coastal and name=='Water' else emitted,p.MP_EMISSIVE_COLOR)
         if not rough:
             output(node('Constant',-219,129,r={'Glass':.225,'Leaf':.84,'Peak':1.}.get(name,.89)),p.MP_ROUGHNESS)
         output(node('Constant',-217,242,r={'Glass':.51,'Concrete':.18,'Enamel':.32,'Asphalt':.22,'Water':.28}.get(name,.16)),p.MP_SPECULAR)

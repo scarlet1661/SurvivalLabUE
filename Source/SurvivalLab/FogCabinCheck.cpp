@@ -17,6 +17,8 @@
 #include "Components/BoxComponent.h"
 #include "EngineUtils.h"
 #include "Engine/StaticMesh.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "AudioDevice.h"
 #include "Components/AudioComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -1165,7 +1167,19 @@ void ARidgeController::CabinBench()
             Ch->GetMesh()->GetRelativeLocation().Equals(KitOrigin,.05)&&Ch->GetActorLocation().Equals(ProbeOrigin,.05)&&
             FMath::Abs(FRotator::NormalizeAxis(GetControlRotation().Yaw-ClockProbe))<.05,
             TEXT("return from the depot to the original body, heading and first-person position")))return;
-        Hotkey(EKeys::F6);Advance(9);return;
+        Room->PreviewHour=1.f;
+        Room->UpdateCoast();
+        auto* Sky=Room->SkyPanel.Get();
+        auto* Before=Room->OriginalSky.Get();
+        const auto SavedLights=Room->SeaLights;
+        Hotkey(EKeys::F6);
+        if(!Check(Sky&&Before&&Sky->GetMaterial(0)==Before&&Room->Daylight<0.f&&SavedLights.Num()==2,
+            TEXT("F6 restores the range sky material and clears the cabin clock")))return;
+        for(const auto& Entry:SavedLights)
+            if(!Check(Entry.Key.IsValid()&&FMath::IsNearlyEqual(Entry.Key->Intensity,Entry.Value),
+                TEXT("no night dimming left on range lights after leaving the cabin")))return;
+        Room->PreviewHour=-1.f;
+        Advance(9);return;
     }
     if(Stage==9)
     {
@@ -1487,7 +1501,55 @@ void ARidgeController::CabinBench()
         }
         if(!Check(Room->Panel==ECabinPage::Window&&Room->CloseLook>.99f&&Room->SeaSurface&&Room->PortLight&&
             FVector::Dist(Ch->LastCam,Base+FVector(240,-186,157))<3.,TEXT("window inspection stays inside the rim and moves to a live sea surface")))return;
-        Shot(TEXT("cabin-sea"));Advance(28);return;
+        if(!Check(HasLayer(Room,TEXT("SM_CabinCoast06"),FVector::ZeroVector)&&
+            HasLayer(Room,TEXT("SM_CabinFire06"),FVector::ZeroVector)&&
+            HasLayer(Room,TEXT("SM_CabinSmoke06"),FVector::ZeroVector)&&
+            Room->CoastFire&&Room->CoastSmoke&&Room->SkyPanel.IsValid()&&
+            Room->SkyPanel->GetMaterial(0)==Room->CoastSky,
+            TEXT("one shared shore with rooted fire and smoke visible from ship and deck")))return;
+        int Tanks=0;
+        for(auto* Item:Room->GetComponents())
+        {
+            auto* M=Cast<UStaticMeshComponent>(Item);
+            if(!M||!M->GetStaticMesh()||M->GetStaticMesh()->GetFName()!=TEXT("SM_CabinTank06"))continue;
+            const bool West=M->GetRelativeLocation().X<-3000;
+            if(!Check(M->IsRegistered()&&M->IsVisible()&&!M->IsCollisionEnabled()&&
+                M->GetRelativeLocation().Equals(West?FVector(-4300,-28396.91,-871.38):FVector(-1950,-28522.41,-1100),.1)&&
+                FMath::Abs(M->GetRelativeScale3D().X-(West?1.:400./520.))<.001,
+                TEXT("sized fuel tanks stay anchored to the two foundations without phantom collisions")))return;
+            Tanks+=West?1:3;
+        }
+        if(!Check(Tanks==4&&Room->Escort&&!Room->Escort->IsCollisionEnabled()&&Room->Escort->IsVisible()&&
+            Room->Escort->GetStaticMesh()->GetFName()==TEXT("SM_CabinEscort06")&&
+            FMath::Abs(Room->Escort->GetStaticMesh()->GetBounds().BoxExtent.X-4800)<2,
+            TEXT("one tank each side of the wreck and a full 96 m escort beyond the porthole")))return;
+        Room->PreviewHour=12.f;
+        Advance(2710);return;
+    }
+    if(Stage==2710||Stage==2711)
+    {
+        if(Elapsed<.7f)return;
+        const bool Day=Stage==2710;
+        const auto State=Room->CoastFire->K2_GetVectorParameterValue(TEXT("CoastState"));
+        const auto Hull=Room->Escort->GetRelativeLocation();
+        if(!Check(State.Equals(Room->CoastSmoke->K2_GetVectorParameterValue(TEXT("CoastState")),.001f)&&
+            State.R>0&&State.G==(Day?1.f:0.f)&&FMath::Abs(Hull.Z+1150.)<14&&Room->CloseLook>.99f&&
+            Room->CoastSky->K2_GetVectorParameterValue(TEXT("CoastalLight")).R==(Day?1.f:.024f),
+            TEXT("port sky, rising smoke and shore fires agree on day and night and keep a wet waterline")))return;
+        if(!Check(Room->BridgeGlass&&Room->MastLamps&&Room->BridgeGlass!=Room->MastLamps&&
+            Room->Escort->GetMaterial(Room->Escort->GetMaterialIndex(TEXT("CoastBridge")))==Room->BridgeGlass&&
+            Room->Escort->GetMaterial(Room->Escort->GetMaterialIndex(TEXT("CoastLens")))==Room->MastLamps&&
+            (Room->BridgeGlass->K2_GetVectorParameterValue(TEXT("WindowLight")).R>.5f)==!Day&&
+            (Room->MastLamps->K2_GetVectorParameterValue(TEXT("WindowLight")).R>2.f)==!Day&&
+            Room->SeaSurface->K2_GetVectorParameterValue(TEXT("CoastState")).Equals(State,.001f)&&
+            Room->CoastLand->K2_GetVectorParameterValue(TEXT("CoastState")).Equals(State,.001f),
+            TEXT("ship glass and mast lamps on separate hull sections with shore and water lighting in sync")))return;
+        if(!Day&&!Check(State.R>ClockProbe&&!ProbeOrigin.Equals(Hull,.0001),TEXT("independent heave and advancing plume time at the window")))return;
+        ProbeOrigin=Hull;
+        ClockProbe=State.R;
+        Shot(Day?TEXT("cabin-sea"):TEXT("cabin-sea-night"));
+        Room->PreviewHour=Day?1.f:-1.f;
+        Advance(Day?2711:28);return;
     }
     if(Stage==28)
     {
@@ -1584,7 +1646,25 @@ void ARidgeController::CabinBench()
                 Hit.GetActor()==Room&&FMath::Abs(Hit.ImpactPoint.Z-DeckBase.Z-55.)<.2,
                 TEXT("raised mooring posts have a real 55 cm player barrier")))return;
         }
-        Shot(TEXT("cabin-deck"));Advance(230);return;
+        Shot(TEXT("cabin-deck"));Advance(2010);return;
+    }
+    if(Stage==2010)
+    {
+        Room->PreviewHour=12.f;
+        SetControlRotation(FRotator(-3,-90,0));
+        Ch->ResetCamera();
+        Advance(2011);return;
+    }
+    if(Stage==2011||Stage==2012)
+    {
+        if(Elapsed<.75f)return;
+        const bool Day=Stage==2011;
+        if(!Check(Room->DeckShift==0&&Room->Daylight==(Day?1.f:0.f)&&Room->CloseLook<.01f&&
+            FMath::Abs(Ch->LastCam.Z-DeckBase.Z-157.)<30.&&Move->IsMovingOnGround(),
+            TEXT("maintenance deck sees the same horizon at actual player eye height without window zoom")))return;
+        Shot(Day?TEXT("deck-sea"):TEXT("deck-sea-night"));
+        Room->PreviewHour=Day?1.f:-1.f;
+        Advance(Day?2012:230);return;
     }
     if(Stage==230)
     {

@@ -59,11 +59,7 @@ bool AFogCabin::Open(ARidgeController* Controller)
         Part->SetRelativeLocationAndRotation(FVector(199,-183,89),FRotator(0,-90,0));
     RadioScale->SetCastShadow(false);
     RadioScale->SetVisibility(PC->Voyage()&&PC->Voyage()->Ledger.HasNote(FogWatch::Radio));
-    const int WaterSlot=WaterView->GetMaterialIndex(TEXT("Water"));
-    if(WaterSlot==INDEX_NONE)return false;
-    SeaSurface=WaterView->CreateDynamicMaterialInstance(WaterSlot);
-    if(!SeaSurface)return false;
-    WaterView->SetCastShadow(false);
+    if(!OpenCoast(WaterView,Mesh))return false;
     auto AddBlock=[&](const Cabin06::FBlock& Box,USceneComponent* Parent)
     {
         auto* Part=NewObject<UBoxComponent>(this,FName(Box.Name));
@@ -145,6 +141,7 @@ void AFogCabin::Board(bool On)
     bAboard=On;
     PassTime=HallFocus=CounterFocus=0;
     CrossingStep(0);
+    BoardCoast(On);
     BoardSound(On);
     CloseLook=0;
     Panel=ECabinPage::Room;
@@ -251,7 +248,7 @@ void AFogCabin::Coast(float Delta)
     CloseLook=FMath::FInterpConstantTo(CloseLook,Panel==ECabinPage::Window?1.f:0.f,Delta,2.3f);
     SeaTime+=Delta*(.56f+1.75f*Swell);
     if(SeaSurface)SeaSurface->SetVectorParameterValue(TEXT("Canal"),FLinearColor(.42f+.47f*Swell,SeaTime,1.f));
-    if(PortLight)PortLight->SetIntensity((3.f-1.15f*Swell)*(1.f+.045f*FMath::Sin(SeaTime*.7f)));
+    UpdateCoast();
 }
 
 void AFogCabin::Porthole(FMinimalViewInfo& Out)const

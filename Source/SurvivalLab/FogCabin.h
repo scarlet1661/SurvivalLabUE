@@ -110,6 +110,26 @@ public:
     UPROPERTY(Transient) TObjectPtr<class ULocalLightComponent> PortLight;
     float CloseLook=0.f,SeaTime=0.f,Swell=0.f;
     void Coast(float Delta);
+    bool OpenCoast(UStaticMeshComponent* Sea,TFunctionRef<UStaticMeshComponent*(const TCHAR*)> Mesh);
+    void BoardCoast(bool On);
+    void UpdateCoast();
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Escort;
+    UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> BridgeGlass;
+    UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> MastLamps;
+    UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> CoastFire;
+    UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> CoastSmoke;
+    UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> CoastLand;
+    UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> CoastSky;
+    UPROPERTY(Transient) TObjectPtr<class UMaterialInterface> OriginalSky;
+    TWeakObjectPtr<UStaticMeshComponent> SkyPanel;
+    TWeakObjectPtr<class UExponentialHeightFogComponent> SeaMist;
+    TWeakObjectPtr<class USkyLightComponent> SkyFill;
+    TArray<TPair<TWeakObjectPtr<class UDirectionalLightComponent>,float>> SeaLights;
+    FLinearColor SavedAir;
+    float SavedFill=0,Daylight=-1.f;
+#if !UE_BUILD_SHIPPING
+    float PreviewHour=-1.f;
+#endif
     void Porthole(struct FMinimalViewInfo& Out)const;
     UPROPERTY(Transient) TArray<TObjectPtr<class USkeletalMeshComponent>> Crew;
     float HallFocus=0,CounterFocus=0,CrewRate=1;

@@ -20,6 +20,8 @@ if sys.argv[3:] == ['--freight']:
     prefix, label, sizes = 'O08-', 'Freight', dict(Yard=4096)
 if sys.argv[3:] == ['--harbour']:
     prefix, label, sizes = 'O11-', 'Harbour', dict(Silica=1024, Tug=2048)
+if sys.argv[3:] == ['--coast']:
+    prefix, label, sizes = 'O12-', 'Coast', dict(Escort=2048, Tank=1024)
 for name, size in sizes.items():
     stem = prefix + name
     data = (root / stem / (stem + '.glb')).read_bytes()
