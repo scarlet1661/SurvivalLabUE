@@ -1,5 +1,6 @@
 #include "FogService.h"
 #include "RidgeController.h"
+#include "FogOrigin.h"
 #include "FogWorkshop.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
@@ -33,7 +34,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
     if(Health){HealthView(PC,Run,X,T);return;}
     Buttons.Add({{X+140,T},{356.,442.},EKeys::F12});
     Wash(A,T,1260,580,Shade,Carbon,true);
-    Type(Ch->IsSilver()?TEXT("SILVER H"):TEXT("行动员    /    06"),StandX+33,T+20,164,16,Paper,Heavy);
+    Type((Ch==PC->Runner()?UFogOrigin::Badge(*PC,Ch->IsSilver()?TEXT("SILVER H"):TEXT("行动员    /    06")):FString(Ch->IsSilver()?TEXT("SILVER H"):TEXT("行动员    /    06"))),StandX+33,T+20,164,16,Paper,Heavy);
     Type(FString::Printf(TEXT("%.1f kg"),W.WornMass()),StandX+228,T+20,124,17,Ash,Dial,1);
     FVector2D Anchor[FogStore::WearSlots]{};
     OutfitSubject(PC,Centre,T+224,465,Anchor);

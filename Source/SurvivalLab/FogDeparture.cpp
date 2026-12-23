@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogOrigin.h"
 #include "FogWorkshop.h"
 #include "RidgeCharacter.h"
 #include "FogRun.h"
@@ -223,7 +224,9 @@ void ARidgeHUD::Departure(ARidgeController* PC)
     }
     if(!Saved)Box(Mid-240,Card,132,42,PC->bDepartureHints?
         (Refused?TEXT("H  不再提示"):TEXT("H  出击提示开")):TEXT("H  恢复提示"),EKeys::H);
-    Box(Mid-98,Card,196,42,Silver?TEXT("V  Silver H"):TEXT("V  06  行动员"),EKeys::V);
+    if(PC->PersonalStory&&PC->PersonalStory->Fixed())
+        Type(TEXT("面容已固定"),Mid-98,Card+21,196,17,Paper,Heavy,.5f);
+    else Box(Mid-98,Card,196,42,Silver?TEXT("V  Silver H"):TEXT("V  06  行动员"),EKeys::V);
     Glyph(Icon::Next,Mid+67,Card+12,18,Ash);
 }
 

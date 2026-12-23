@@ -4,6 +4,7 @@
 #include "FogRecord.h"
 #include "FogRun.h"
 #include "RidgeController.h"
+#include "FogOrigin.h"
 #include "RidgeCharacter.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
@@ -93,6 +94,7 @@ bool AFogCabin::Route(FKey K)
         if(Panel==ECabinPage::Drawer&&DrawerKey(K))return true;
         return MenuKey(K);
     }
+    if(K==EKeys::K){UFogOrigin::Invite(*PC);return true;}
     if(K==EKeys::Y){PC->PlayNews(true);return true;}
     if(K==EKeys::LeftMouseButton)PC->SetCapture(true);
     else if(K==EKeys::L)PC->SetCapture(!PC->bCaptured);

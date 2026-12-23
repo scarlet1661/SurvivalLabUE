@@ -1,6 +1,7 @@
 #include "FogOrigin.h"
 #include "RidgeController.h"
 #include "FogRecord.h"
+#include "FogCabin.h"
 #include "Kismet/GameplayStatics.h"
 #include "HAL/CriticalSection.h"
 
@@ -31,52 +32,125 @@ bool UFogOrigin::ValidRoute()const
     return Path==Technician?Port>0&&Port<UE_ARRAY_COUNT(Ports):Port==0;
 }
 
+bool UFogOrigin::Bound()const
+{
+    if(!Identity.IsValid()||Alias.IsEmpty()||Alias.Len()>12)return false;
+    for(int I=0;I<Alias.Len();++I)
+        if(!(Alias[I]>='A'&&Alias[I]<='Z')&&!(I>0&&Alias[I]>='0'&&Alias[I]<='9'))return false;
+    return true;
+}
+
+FString UFogOrigin::Signal()const
+{
+    if(!Signed())return {};
+    // Both names bind to the same local record. No online account or global rank is implied.
+    static const TCHAR* Tides[]={TEXT("双环"),TEXT("归帆"),TEXT("沉星")};
+    return Fixed()?FString::Printf(TEXT("%s-%04u"),Tides[Identity.B%3],Identity.C%10000)
+        :FString::Printf(TEXT("%c-%04u"),Alias[0],Identity.A%10000);
+}
+FString UFogOrigin::Badge(const ARidgeController& PC,const TCHAR* Fallback)
+{
+    return PC.PersonalStory&&PC.PersonalStory->Signed()?PC.PersonalStory->Signal():FString(Fallback);
+}
+
+namespace
+{
+    FString BadgeSlot(const UFogVoyage& V){return V.SlotName(0)+TEXT("_Badge");}
+    UFogOrigin* ReadBadge(const UFogVoyage& V)
+    {
+        auto* S=Cast<UFogOrigin>(UGameplayStatics::LoadGameFromSlot(BadgeSlot(V),0));
+        return S&&S->Bound()&&S->ValidRoute()?S:nullptr;
+    }
+}
+
 bool UFogOrigin::Store(ARidgeController& PC,bool Start)
 {
     auto* V=PC.Voyage();
-    if(!V||V->bWriteBlocked||!UseStory(PC)||!ValidRoute()||Start!=(Path==0))return false;
+    if(!V||V->bWriteBlocked||V->Suspended()||!UseStory(PC)||!ValidRoute()||!Bound())return false;
     const auto Slot=StorySlot(*V);
     FSystemWideCriticalSection Guard(TEXT("SurvivalLab_")+Slot);
     if(!Guard.IsValid())return false;
+    // The registration is written once. A pre-existing path can gain a badge, never a new path.
+    uint8 OldPath=0,OldPort=0;
     if(UGameplayStatics::DoesSaveGameExist(Slot,0))
     {
         auto* Current=ReadStory(*V);
-        if(!Current||Current->Path||Start)return false;
+        if(!Current||Current->Identity.IsValid()||!Current->Alias.IsEmpty())return false;
+        OldPath=Current->Path;OldPort=Current->Port;
     }
+    if(Start)
+    {
+        if(Path!=OldPath||Port!=OldPort||UGameplayStatics::DoesSaveGameExist(BadgeSlot(*V),0))return false;
+        if(!UGameplayStatics::SaveGameToSlot(this,BadgeSlot(*V),0))return false;
+        auto* Stored=ReadBadge(*V);
+        return Stored&&Stored->Identity==Identity&&Stored->Alias==Alias;
+    }
+    auto* ID=ReadBadge(*V);
+    if(!ID||ID->Identity!=Identity||ID->Alias!=Alias||ID->Path||OldPath||!Path)return false;
     if(!UGameplayStatics::SaveGameToSlot(this,Slot,0))return false;
     auto* Stored=ReadStory(*V);
-    return Stored&&Stored->Path==Path&&Stored->Port==Port;
+    return Stored&&Stored->Path==Path&&Stored->Port==Port&&Stored->Identity==Identity&&Stored->Alias==Alias;
 }
 
 void UFogOrigin::Restore(ARidgeController& PC)
 {
     if(!UseStory(PC))return;
     auto* V=PC.Voyage();
-    if(!V||!UGameplayStatics::DoesSaveGameExist(StorySlot(*V),0))return;
-    PC.PersonalStory=ReadStory(*V);
-    if(!PC.PersonalStory)
+    if(!V)return;
+    const bool Old=UGameplayStatics::DoesSaveGameExist(StorySlot(*V),0);
+    const bool Registered=UGameplayStatics::DoesSaveGameExist(BadgeSlot(*V),0);
+    auto* Story=Old?ReadStory(*V):nullptr;
+    auto* ID=Registered?ReadBadge(*V):nullptr;
+    if((Old&&!Story)||(Registered&&!ID)||
+        (Story&&(Story->Identity.IsValid()||!Story->Alias.IsEmpty())&&(!ID||ID->Identity!=Story->Identity||ID->Alias!=Story->Alias))||
+        (ID&&ID->Path&&(!Story||Story->Path!=ID->Path||Story->Port!=ID->Port)))
     {
         V->Report=TEXT("经历档案无法读取，已保留原件。");
         return;
     }
-    if(PC.bStartDepot&&PC.PersonalStory->Path==0&&!V->bWriteBlocked&&!V->Suspended()&&V->Slot<0)
-        PC.PersonalStory->Move(EBeat::Notice);
+    auto* Record=Story?Story:ID?ID:NewObject<UFogOrigin>();
+    if(ID){Record->Identity=ID->Identity;Record->Alias=ID->Alias;Record->bJoinedLate=ID->bJoinedLate;}
+    PC.PersonalStory=Record;
+    if(!PC.bStartDepot||V->bWriteBlocked||V->Suspended()||V->Slot>=0||Record->bJoinedLate||Record->Path)return;
+    if(PC.FirstReel())
+    {
+        if(!Record->Bound())Record->Move(EBeat::Enroll);
+    }
+    else if(Old||Registered)Record->Move(Record->Bound()?EBeat::Notice:EBeat::Enroll);
 }
 
 void UFogOrigin::AfterNews(ARidgeController& PC)
 {
-    if(!UseStory(PC)||PC.PersonalStory)return;
+    if(!UseStory(PC)||!PC.PersonalStory||PC.PersonalStory->Path)return;
+    PC.PersonalStory->Move(PC.PersonalStory->Bound()?EBeat::Notice:EBeat::Enroll);
+}
+
+bool UFogOrigin::CanInvite(const ARidgeController& PC)
+{
     auto* V=PC.Voyage();
-    if(!V||UGameplayStatics::DoesSaveGameExist(StorySlot(*V),0))return;
-    PC.PersonalStory=NewObject<UFogOrigin>();
-    PC.PersonalStory->Move(EBeat::Notice);
-    if(!PC.PersonalStory->Store(PC,true))
-        PC.PersonalStory->Trouble=TEXT("暂时不能保存进度。报到时可重试。");
+    auto* S=PC.PersonalStory.Get();
+    return V&&S&&!S->Active()&&!S->Signed()&&!V->bWriteBlocked&&!V->Suspended()&&
+        PC.NewsAt<0&&!PC.bChangingWorld&&PC.Quarters&&PC.Quarters->Inside()&&PC.Quarters->Panel==ECabinPage::Room;
+}
+void UFogOrigin::Invite(ARidgeController& PC)
+{
+    if(!CanInvite(PC))return;
+    auto* S=PC.PersonalStory.Get();
+    S->bOptional=true;S->bOldCapture=PC.bCaptured;
+    PC.ResetHeld();PC.SetCapture(false);
+    S->Move(S->Bound()?EBeat::Notice:EBeat::Enroll);
+}
+void UFogOrigin::Leave(ARidgeController& PC)
+{
+    Move(EBeat::Off);
+    if(bOptional)PC.SetCapture(bOldCapture);
+    if(Fixed())PC.RestoreAppearance();
+    bOptional=false;
 }
 
 void UFogOrigin::Move(EBeat Next)
 {
-    Beat=Next;Age=0;Targets.Reset();bReading=bSettings=false;
+    Trouble.Reset();Beat=Next;Age=0;Targets.Reset();bReading=bSettings=false;
     if(Beat==EBeat::Notice||Beat==EBeat::Shift)
     {
         Proposed=Selected=0;Scene=0;Sheet=0;bAcknowledged=false;
@@ -126,6 +200,12 @@ void UFogOrigin::Key(ARidgeController& PC,FKey Button)
         if(PC.GetMousePosition(X,Y))Click(PC,{X,Y});
         return;
     }
+    if(!bReading&&!bSettings&&Button==EKeys::End&&bOptional)
+    {
+        if(!Bound()){Alias.Reset();Identity.Invalidate();}
+        Leave(PC);return;
+    }
+    if(Enrolling()){EnrollKey(PC,Button);return;}
     if(Button==EKeys::Escape)
     {
         if(bReading)bReading=false;
@@ -188,7 +268,7 @@ void UFogOrigin::Key(ARidgeController& PC,FKey Button)
             Path=Port=0;Trouble=TEXT("档案未保存。确认存档可写，关闭其他窗口后重试。");
             return;
         }
-        Move(EBeat::Off);
+        Leave(PC);
         return;
     default:return;
     }

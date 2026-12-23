@@ -1,6 +1,7 @@
 #include "FogCabin.h"
 #include "FogRecord.h"
 #include "RidgeController.h"
+#include "FogOrigin.h"
 #include "Engine/World.h"
 
 void ARidgeHUD::CabinUI(AFogCabin* Space)
@@ -39,6 +40,8 @@ void ARidgeHUD::CabinUI(AFogCabin* Space)
     if(Screen==ECabinPage::Drawer){DrawerUI(Space);return;}
     if(Screen==ECabinPage::Room)
     {
+        if(UFogOrigin::CanInvite(*PC))
+            Type(PC->PersonalStory->Path?TEXT("K    补录呼号"):TEXT("K    补录当班经历"),Width-300,Height-74,258,17,Warm,Heavy,1.f);
         Type(TEXT("Y    回看开场新闻"),Width-260,Height-40,218,16,Opacity(Paper,.88f),Body,1.f);
         // No permanent reticle or health strip in quarters.
         const float Intro=1.f-FMath::SmoothStep(4.f,6.f,Space->GetGameTimeSinceCreation());
@@ -46,7 +49,7 @@ void ARidgeHUD::CabinUI(AFogCabin* Space)
         {
             Panel(42,Height-123,291,80,Opacity(Shade,.84f*Intro));
             Panel(42,Height-123,3,80,Opacity(Brass,Intro));
-            Type(TEXT("泊灯号   /   06  个人舱"),61,Height-96,260,21,Opacity(Ivory,Intro),Heavy);
+            Type(FString(TEXT("泊灯号   /   "))+UFogOrigin::Badge(*PC,TEXT("06"))+TEXT("  个人舱"),61,Height-96,260,21,Opacity(Ivory,Intro),Heavy);
             Type(TEXT("Esc 行动台   Tab 储物柜   F3 个人"),61,Height-66,260,15,Opacity(Paper,Intro));
         }
         Type(Space->Hint,Width*.5f-240,Height-83,480,17,Ivory,Heavy,.5f);

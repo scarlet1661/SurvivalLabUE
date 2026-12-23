@@ -10,7 +10,7 @@ class ARidgeHUD;
 namespace FogOrigin
 {
     enum EPath : uint8 { Unknown, Technician, Leaver, Office };
-    enum class EBeat : uint8 { Off, Notice, Shift, LastCall, Home, Late, Outcome };
+    enum class EBeat : uint8 { Off, Enroll, Approve, Notice, Shift, LastCall, Home, Late, Outcome };
     inline constexpr float Decision=20,Watch=40;
     inline constexpr const TCHAR* Ports[]={TEXT(""),TEXT("榆灯港"),TEXT("远岬港"),TEXT("白沙港")};
     inline constexpr const TCHAR* Names[]={TEXT(""),TEXT("特遣"),TEXT("离岗员工"),TEXT("公司")};
@@ -27,6 +27,21 @@ public:
     UPROPERTY() uint8 Path=0;
     UPROPERTY() uint8 Port=0;
 
+    UPROPERTY() FGuid Identity;
+    UPROPERTY() FString Alias;
+    UPROPERTY() bool bJoinedLate=false;
+    bool bOptional=false,bOldCapture=false;
+    bool Enrolling()const{return Beat==FogOrigin::EBeat::Enroll||Beat==FogOrigin::EBeat::Approve;}
+    bool Bound()const;
+    bool Signed()const{return Bound()&&Path>0&&ValidRoute();}
+    bool Fixed()const{return Path==FogOrigin::Office&&ValidRoute();}
+    FString Signal()const;
+    static FString Badge(const ARidgeController& PC,const TCHAR* Fallback);
+    static bool CanInvite(const ARidgeController& PC);
+    static void Invite(ARidgeController& PC);
+    void Leave(ARidgeController& PC);
+    void EnrollKey(ARidgeController& PC,FKey Button);
+    void DrawEnrollment(ARidgeHUD& H,ARidgeController& PC);
     FogOrigin::EBeat Beat=FogOrigin::EBeat::Off;
     float Age=0,Scene=0;
     int32 Sheet=0;

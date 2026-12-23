@@ -128,8 +128,8 @@ void ARidgeController::Bench(float Dt)
     }
     if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeOrigin")))
     {
-        if(PersonalStory)PersonalStory->Test(*this);
-        else if(Elapsed>.45f&&NewsAt>=0){Inject(EKeys::Escape,true);Inject(EKeys::Escape,false);}
+        if(NewsAt>=0){if(NewsAt>.45f){Inject(EKeys::Escape,true);Inject(EKeys::Escape,false);}}
+        else if(PersonalStory)PersonalStory->Test(*this);
         else if(Elapsed>2){Require(false,TEXT("personal shift did not open"));EndBench();}
     }
     else if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeBulletin")))NewsBench();

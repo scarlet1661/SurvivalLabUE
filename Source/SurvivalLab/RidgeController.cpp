@@ -44,7 +44,6 @@ void ARidgeController::BeginPlay()
     FocusLost=FCoreDelegates::ApplicationWillDeactivateDelegate.AddUObject(this,&ARidgeController::LostFocus);
     Reactivate=FCoreDelegates::ApplicationHasReactivatedDelegate.AddUObject(this,&ARidgeController::RegainFocus);
     SetCapture(false);
-    RestoreAppearance();
     LoadBindings();
     if(auto* V=Voyage())
     {
@@ -54,10 +53,12 @@ void ARidgeController::BeginPlay()
             V->Load();
             bStartDepot=V->bBackToCamp;
             UFogOrigin::Restore(*this);
-            if(bStartDepot&&FirstReel())PlayNews(false);
+            if(bStartDepot&&FirstReel()&&(!PersonalStory||(!PersonalStory->Active()&&!PersonalStory->Path)))PlayNews(false);
             V->bBackToCamp=true;
         }
+        else if(GetNetMode()==NM_Standalone)UFogOrigin::Restore(*this);
     }
+    RestoreAppearance();
     CompassSetting(false);
     SetMix(Volume);
     if(!InFog()&&Page==EFogPage::Field)Notice(TEXT("基地 06     /     空格跳跃，长按攀爬，F1 查看操作"));
@@ -207,6 +208,7 @@ float ARidgeController::LensDegrees(float AtDefault)const
 void ARidgeController::RestoreAppearance()
 {
     if(GetNetMode()!=NM_Standalone||!IsLocalController()||!Runner())return;
+    if(PersonalStory&&PersonalStory->Fixed()){Runner()->SetSilverLook(false);return;}
     const FString Path=AppearanceFile();
     if(Path.IsEmpty()||!FPaths::FileExists(Path))return;
     FConfigFile ChoiceFile;
@@ -222,6 +224,7 @@ void ARidgeController::CycleAppearance()
 {
     auto* Ch=Runner();
     if(GetNetMode()!=NM_Standalone||Page!=EFogPage::Depot||!Ch)return;
+    if(PersonalStory&&PersonalStory->Fixed()){Notice(TEXT("面容已随工牌固定"));return;}
     if(!Ch->SetSilverLook(!Ch->IsSilver())){Notice(TEXT("外观未载入，保留当前造型"));return;}
     Ch->Cue(TEXT("button"),.15f);
     const FString Path=AppearanceFile();
@@ -677,7 +680,7 @@ void ARidgeController::ApplyLook(float Dt)
 void ARidgeController::TickActor(float Dt,ELevelTick Kind,FActorTickFunction& Fn)
 {
     Super::TickActor(Dt,Kind,Fn);
-    if(NewsAt<0&&Quarters&&IsLocalController()&&!bChangingWorld)Quarters->TrackPage();
+    if(NewsAt<0&&(!PersonalStory||!PersonalStory->Active())&&Quarters&&IsLocalController()&&!bChangingWorld)Quarters->TrackPage();
     if(IsLocalController()&&!bChangingWorld&&AtFittingDesk())
     {
         if(auto* V=Voyage();V&&V->DeskPack.Goal)

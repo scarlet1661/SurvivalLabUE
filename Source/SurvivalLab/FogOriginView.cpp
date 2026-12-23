@@ -7,6 +7,7 @@ void UFogOrigin::Draw(ARidgeHUD& H,ARidgeController& PC)
     using namespace FogOrigin;
     if(!H.DispatchFont)H.SetupArtwork();
     Targets.Reset();
+    if(Enrolling()){DrawEnrollment(H,PC);return;}
     const bool Early=Beat==EBeat::Notice||Beat==EBeat::Home;
     const bool OnDuty=Beat==EBeat::Notice||Beat==EBeat::Shift;
     const bool OnHold=PC.bAway||bReading||bSettings;
@@ -173,6 +174,7 @@ void UFogOrigin::Draw(ARidgeHUD& H,ARidgeController& PC)
     if(Beat==EBeat::Outcome||Beat==EBeat::Home||Beat==EBeat::LastCall)
         Act(80,660,256,EKeys::BackSpace,TEXT("退格"),Beat==EBeat::LastCall?TEXT("返回记录"):TEXT("重新考虑"));
     if(Beat==EBeat::Late)Act(80,660,250,EKeys::SpaceBar,TEXT("空格"),TEXT("跳过演出"));
+    if(bOptional)Act(741,660,255,EKeys::End,TEXT("End"),TEXT("稍后补录"));
     Act(1014,660,266,EKeys::Escape,TEXT("Esc"),TEXT("暂停与音量"));
     if(!Trouble.IsEmpty())H.Type(Trouble,138,639,1060,18,Alert,Heavy,.5f);
     if(!OnHold)return;

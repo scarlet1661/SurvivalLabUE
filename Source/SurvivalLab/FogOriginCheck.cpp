@@ -1,6 +1,7 @@
 #include "FogOrigin.h"
 #include "RidgeController.h"
 #include "FogRecord.h"
+#include "RidgeCharacter.h"
 #include "FogCabin.h"
 #include "Kismet/GameplayStatics.h"
 
@@ -16,7 +17,7 @@ void UFogOrigin::Test(ARidgeController& PC)
     const bool Timed=Route==TEXT("Timed");
     const bool Read=FParse::Param(FCommandLine::Get(),TEXT("RidgeCabinRead"));
     const bool Render=!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames"));
-    const int Want=Route==TEXT("Tech")?Technician:Route==TEXT("Records")?Office:Leaver;
+    const int Want=(Route==TEXT("Tech")||Route==TEXT("OldPath"))?Technician:Route==TEXT("Records")?Office:Leaver;
     auto Tap=[&](FKey K){PC.Inject(K,true);PC.Inject(K,false);};
     auto Proof=[&](bool Success,const FString& Caption){PC.Require(Success,Caption);};
     auto Frame=[&](const TCHAR* Name)
@@ -27,12 +28,116 @@ void UFogOrigin::Test(ARidgeController& PC)
     };
     auto Plain=[&](){return !V->bWriteBlocked&&V->Slot<0&&!V->Suspended()&&!UGameplayStatics::DoesSaveGameExist(V->SlotName(0),0)&&
         !UGameplayStatics::DoesSaveGameExist(V->SlotName(1),0);};
-    if(Read)
+    const bool OldPath=Route==TEXT("OldPath");
+    const bool Legacy=Route==TEXT("Legacy");
+    static FString OldLedger;
+    static TArray<uint8> Original;
+    auto Snapshot=[&](TArray<uint8>& Bytes)
+    {
+        return V->Slot>=0&&UGameplayStatics::LoadDataFromSlot(Bytes,V->SlotName(V->Slot),0)&&Bytes.Num()>0;
+    };
+    auto IDFile=[&](){return Cast<UFogOrigin>(UGameplayStatics::LoadGameFromSlot(V->SlotName(0)+TEXT("_Badge"),0));};
+    auto Stable=[&]()
+    {
+        auto* ID=IDFile();
+        Proof(ID&&ID->Identity==Identity&&ID->Alias==TEXT("SHORE7")&&ID->Bound(),TEXT("registration and alias bound before disclosure"));
+        if(!ID)return;
+        const FString Ordinary=FString::Printf(TEXT("S-%04u"),Identity.A%10000);
+        const FString Mark=FString::Printf(TEXT("%s-%04u"),Identity.B%3==0?TEXT("双环"):Identity.B%3==1?TEXT("归帆"):TEXT("沉星"),Identity.C%10000);
+        Proof(Signal()==(Want==Office?Mark:Ordinary)&&Fixed()==(Want==Office)&&
+            Badge(PC,TEXT("fallback"))==Signal()&&Signed(),TEXT("only matching personal callsign on operator card"));
+        Proof(!CanInvite(PC)&&!Store(PC,true)&&!Store(PC,false),TEXT("no second registration or route replacement"));
+        if(Want==Office&&PC.Runner())
+        {
+            TGuardValue<EFogPage> Screen(PC.Page,EFogPage::Depot);
+            PC.CycleAppearance();
+            Proof(!PC.Runner()->IsSilver(),TEXT("office portrait stays on duty face"));
+        }
+    };
+    if(PC.Elapsed<.45f)return;
+    if((Legacy||OldPath)&&!PC.Stage&&!Bound()&&!Active())
+    {
+        if(!PC.Quarters||!PC.Quarters->Inside())return;
+        if(Frame(TEXT("invitation")))return;
+        Proof(PC.NewsAt<0&&CanInvite(PC)&&!IDFile()&&Signal().IsEmpty(),TEXT("legacy returns to quarters without a forced choice"));
+        if(Legacy)
+        {
+            OldLedger=V->Ledger.Key();
+            Proof(V->Ledger.Revision==1&&V->Ledger.Valid()&&Snapshot(Original),TEXT("legacy loaded an existing committed inventory"));
+        }
+        if(OldPath)Proof(Path==Technician&&Port==2,TEXT("existing path recognized before registering"));
+        if(PC.Fails){PC.EndBench();return;}
+        Tap(EKeys::K);PC.Advance(30);return;
+    }
+    if(PC.Stage==30)
+    {
+        Proof(Beat==EBeat::Enroll&&bOptional,TEXT("K in quarters opens registration"));
+        Tap(EKeys::U);Tap(EKeys::End);
+        Proof(!Active()&&Alias.IsEmpty()&&!IDFile(),TEXT("postpone before registration writes nothing"));
+        Tap(EKeys::K);PC.Advance(31);return;
+    }
+    if(PC.Stage==31)
+    {
+        Proof(Beat==EBeat::Enroll&&bOptional,TEXT("second invitation still available"));
+        PC.Advance(0);
+        if(PC.Fails){PC.EndBench();return;}
+        return;
+    }
+    if(Enrolling())
+    {
+        if(Beat==EBeat::Enroll)
+        {
+            if(Alias.IsEmpty())
+            {
+                Tap(EKeys::One);Tap(EKeys::Enter);
+                Proof(Alias.IsEmpty()&&Beat==EBeat::Enroll&&!IDFile(),TEXT("reject numeric first letter and empty name"));
+                Tap(EKeys::S);Tap(EKeys::H);Tap(EKeys::O);Tap(EKeys::R);Tap(EKeys::E);
+                Tap(EKeys::X);Tap(EKeys::BackSpace);Tap(EKeys::NumPadSeven);
+                for(int I=0;I<10;++I)Tap(EKeys::Q);
+                Proof(Alias==TEXT("SHORE7QQQQQQ"),TEXT("keyboard entry and length limit"));
+                for(int I=0;I<6;++I)Tap(EKeys::BackSpace);
+                if(PC.Fails){PC.EndBench();return;}
+                return;
+            }
+            if(Frame(TEXT("register")))return;
+            Tap(EKeys::Enter);Tap(EKeys::Enter);
+            Proof(Beat==EBeat::Approve&&!Bound()&&!IDFile(),TEXT("separate name confirmation and duplicate key guard"));
+            Tap(EKeys::Escape);Tap(EKeys::Enter);
+            PC.bObserved=false;return;
+        }
+        if(Age<.36f)return;
+        if(Frame(TEXT("approve")))return;
+        Tap(EKeys::Enter);
+        Proof(Bound()&&IDFile()&&!Store(PC,true),TEXT("immutable registration persisted once"));
+        if(OldPath)
+        {
+            Proof(Path==Technician&&Port==2&&!Active(),TEXT("old path unchanged by badge-only upgrade"));
+            Stable();PC.EndBench();return;
+        }
+        Proof(Signal().IsEmpty()&&Badge(PC,TEXT("fallback"))==TEXT("fallback"),TEXT("no callsign before branch confirmation"));
+        if(Legacy)
+        {
+            Tap(EKeys::End);
+            Proof(!Active()&&CanInvite(PC)&&Bound()&&PC.NewsAt<0,TEXT("defer after registration and keep assigned identifier"));
+            Tap(EKeys::K);PC.Advance(32);return;
+        }
+        else Proof(PC.NewsAt>=0&&!Active(),TEXT("first registration leads to bulletin"));
+        if(PC.Fails){PC.EndBench();return;}
+        PC.bObserved=false;return;
+    }
+    if(PC.Stage==32)
+    {
+        Proof(Beat==EBeat::Notice&&bOptional,TEXT("return to voluntary shift without duplicate registration"));
+        PC.Advance(0);
+    }
+    if(Read&&!Legacy&&!OldPath)
     {
         if(PC.Elapsed<1.f)return;
         Proof(Path==Want&&Port==(Want==Technician?2:0)&&ValidRoute(),TEXT("process restart kept the selected personal path and port"));
         Proof(!Active()&&PC.NewsAt<0&&PC.Quarters&&PC.Quarters->Inside(),TEXT("return to cabin without intro or rechoice"));
-        Proof(Plain(),TEXT("old inventory stays unopened on return"));
+        if(Route==TEXT("Revisit"))Proof(V->Slot>=0&&V->Ledger.Revision==1&&V->Ledger.Valid()&&bJoinedLate,TEXT("reopened old equipment ledger still at its original revision"));
+        else Proof(Plain(),TEXT("old inventory stays unopened on return"));
+        Stable();
         PC.EndBench();return;
     }
     if(PC.Elapsed<.45f)return;
@@ -42,7 +147,14 @@ void UFogOrigin::Test(ARidgeController& PC)
     {
     case 0:
         Proof(Beat==EBeat::Notice&&!Proposed&&!Selected&&!Path&&!Port&&PC.NewsAt<0,TEXT("news skip leaves first personal decision untouched"));
-        Proof(Plain()&&PC.bStartDepot&&!PC.Quarters,TEXT("no loadout mutation before report"));
+        Proof(Legacy?PC.Quarters&&OldLedger==V->Ledger.Key():Plain()&&PC.bStartDepot&&!PC.Quarters,TEXT("no loadout mutation before report"));
+        if(!Legacy)
+        {
+            const auto Initial=Identity;
+            Identity=FGuid::NewGuid();Path=Leaver;
+            Proof(!Store(PC,false),TEXT("mismatched identity cannot bind a path"));
+            Path=0;Identity=Initial;
+        }
         if(PC.Fails){PC.EndBench();return;}
         Tap(EKeys::Tab);PauseAt=Scene;PC.Advance();return;
     case 1:
@@ -111,7 +223,7 @@ void UFogOrigin::Test(ARidgeController& PC)
         if(Frame(TEXT("identity")))return;
         Proof(Proposed==Want&&!Path&&Beat==EBeat::Outcome,TEXT("correct result shown prior to saving"));
         Proof((Want==Technician&&Selected==2)||(Want!=Technician&&Selected==0),TEXT("only technician has a home port"));
-        Proof(Plain()&&ValidRoute(),TEXT("no equipment bonus at result"));
+        Proof((Legacy?OldLedger==V->Ledger.Key():Plain())&&ValidRoute(),TEXT("no equipment bonus at result"));
         if(Render)
         {
             auto* H=Cast<ARidgeHUD>(PC.GetHUD());
@@ -131,10 +243,28 @@ void UFogOrigin::Test(ARidgeController& PC)
         Proof(Beat==EBeat::Outcome&&Proposed==Leaver&&!Selected,TEXT("second decision permits immediate pickup with no port"));
         Tap(EKeys::Enter);PC.Advance(12);return;
     case 12:
+    {
         Proof(Path==Want&&ValidRoute()&&!Active()&&Trouble.IsEmpty(),TEXT("personal route saved"));
-        Proof(PC.Quarters&&PC.Quarters->Inside()&&Plain(),TEXT("enters same physical cabin with no ledger write"));
+        Proof(PC.Quarters&&PC.Quarters->Inside()&&(Legacy||Plain()),TEXT("enters same physical cabin with no ledger write"));
         auto* Stored=Cast<UFogOrigin>(UGameplayStatics::LoadGameFromSlot(V->SlotName(0)+TEXT("_Origin"),0));
         Proof(Stored&&Stored->Path==Path&&Stored->Port==Port&&Stored->ValidRoute(),TEXT("read back stable route and harbor"));
+        Stable();
+        if(Legacy)
+        {
+            TArray<uint8> After;
+            Proof(Snapshot(After)&&Original==After&&OldLedger==V->Ledger.Key(),TEXT("identical inventory bytes and loadout after optional choice"));
+        }
+        Tap(EKeys::F3);PC.Advance(16);return;
+    }
+    case 16:
+        if(Frame(TEXT("badge")))return;
+        Proof(PC.PersonalVitals.IsValid(),TEXT("F3 personal record visible in room"));
+        Tap(EKeys::F3);PC.Advance(17);return;
+    case 17:
+        Proof(!PC.PersonalVitals,TEXT("second F3 closes the operator card"));
+        Tap(EKeys::K);PC.Advance(18);return;
+    case 18:
+        Proof(!Active()&&Signed()&&!PC.PersonalVitals,TEXT("K cannot reopen signed choices"));
         PC.EndBench();return;
     }
 }

@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogOrigin.h"
 #include "RidgeCharacter.h"
 #include "FogRecord.h"
 #include "FogCabin.h"
@@ -131,7 +132,10 @@ void ARidgeHUD::PersonalCard(ARidgeController* PC)
         if(Bag.Capacity&&Bag.Restore(Packed))DrawGrid(PC,Bag,C-15*BagWidth,T+234,30,INDEX_NONE,Steel,false);
         else Type(Packed.IsEmpty()?TEXT("空"):TEXT("返回行动查看"),C-160,T+310,320,16,Ash,Body,.5f);
     }
-    Type(PC->Runner()->IsSilver()?TEXT("SILVER H"):TEXT("06    /    行动员"),C-156,T+552,312,17,Paper,Heavy,.5f);
+    Type(PC->PersonalStory&&PC->PersonalStory->Signed()?
+        PC->PersonalStory->Signal()+TEXT("    /    ")+FogOrigin::Names[PC->PersonalStory->Path]+
+        (PC->PersonalStory->Port?FString(TEXT("  "))+FogOrigin::Ports[PC->PersonalStory->Port]:FString()):
+        FString(PC->Runner()->IsSilver()?TEXT("SILVER H"):TEXT("06    /    行动员")),C-156,T+552,312,17,Paper,Heavy,.5f);
 
     Glyph(Icon::Pulse,R,T,23,Moss);
     Type(TEXT("健康"),R+33,T+11,130,21,Ivory,Heavy);

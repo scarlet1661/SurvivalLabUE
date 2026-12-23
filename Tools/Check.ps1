@@ -23,7 +23,7 @@ param(
     [switch]$Appearance,
     [switch]$KitBasin,
     [switch]$NightWatch,
-    [ValidateSet('Tech','Boat','Records','Timed')][string]$Origin,
+    [ValidateSet('Tech','Boat','Records','Timed','Legacy','Revisit','OldPath')][string]$Origin,
     [switch]$Bulletin,
     [switch]$Rescue,
     [switch]$RescueDrop,

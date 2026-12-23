@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogOrigin.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "FogRun.h"
@@ -93,7 +94,7 @@ void ARidgeHUD::HealthView(ARidgeController* PC,AFogRun* Run,float X,float T)
         }
         else Panel(PX,PY,1.5f,1.5f,Opacity(Dry,.059f));
     }
-    Type(W.Body->IsSilver()?TEXT("SILVER H"):TEXT("行动员    /    06"),A+12,T+20,172,16,Paper,Heavy);
+    Type((W.Body.Get()==PC->Runner()?UFogOrigin::Badge(*PC,W.Body->IsSilver()?TEXT("SILVER H"):TEXT("行动员    /    06")):FString(W.Body->IsSilver()?TEXT("SILVER H"):TEXT("行动员    /    06"))),A+12,T+20,172,16,Paper,Heavy);
     Type(FString::Printf(TEXT("%.1f kg"),W.WornMass()),A+141,T+20,88,17,Ash,Dial);
     const auto& Record=State.Sim.S;
     const bool Hidden=State.Obscured();
