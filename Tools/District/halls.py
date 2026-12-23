@@ -1,5 +1,6 @@
 """Interior layout using the quay, clinic and repair-room building kit, in cm."""
 from blocks import *
+import decor
 
 pale='bbb6a9'; bottom='788680'; trim='303939'; on='fff1cc'
 
@@ -21,9 +22,10 @@ def paving(x0,x1,y0,y1,z=0,colour='9b9c96',pitch=97):
     for x in range(x0,x1,pitch):
         for y in range(y0,y1,pitch):
             w=min(pitch,x1-x);h=min(pitch,y1-y)
-            if w>1 and h>1:box((x+w/2,y+h/2,z+.48),(w-.8,h-.8,.29),dye(colour,rng.uniform(.90,1.05)),'Concrete')
+            if w>1 and h>1:box((x+w/2,y+h/2,z+.48),(w-.8,h-.8,.29),dye(colour,rng.uniform(.90,1.05)),'Terrazzo')
 
 def strip(x,y,z,span=147):
+    decor.diffuser(x,y,z,span)
     box((x,y,z),(span+9,32,11),trim)
     box((x,y,z-6),(span,26,4),on,'Glow')
     for q in (-1,1):box((x+q*(span*.5-11),y,z-8),(3,30,4),trim)
@@ -42,12 +44,10 @@ def hall_roof(x0,x1,y0,y1,h=392):
             box((a,q-12,h-20),(4,3,53),trim)
 
 def placard(x,y,z,label,colour=tide,view=1,span=260):
-    # Match the reversible freight lintels. view=1 is read facing east.
-    box((x,y,z),(9,span,64),colour)
-    sign(label,(x-view*5,y,z),span*.9,31,chalk,Y*view,Z)
-    box((x-view*5,y,z+31),(8,span,4),trim)
+    decor.panel(x,y,z,label,colour,view,span)
 
 def shelf(x,y,angle=0):
+    decor.rack(x,y,angle)
     instance('RepairRoom/SM_GearRack',x,y,angle)
     collision((x,y,94),(49,121,188),'Service shelf',yaw=angle)
 
@@ -56,6 +56,7 @@ def seat(x,y,angle):
     collision((x,y,41),(51,189,82),'Lobby seat',yaw=angle)
 
 def desk(x,y,angle):
+    decor.worktop(x,y,angle)
     instance('RepairRoom/SM_RepairBench',x,y,angle)
     collision((x,y,48),(80,196,96),'Service desk',yaw=angle)
 

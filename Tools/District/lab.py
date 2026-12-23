@@ -59,7 +59,6 @@ for x in (-180,6100,6670,8410):
 for x,y,label in [(-310,570,'06   /   ACCESS'),(2040,-570,'10   /   RECORDS'),(7330,-570,'18   /   LOG')]:
     side=1 if y>0 else -1
     box((x,y-side*21,205),(343,9,61),slate)
-    sign(label,(x,y-side*27,205),282,32,chalk,-X*side,Z)
 for x,y in ((-3350,-1630),(-1030,-1640),(-4050,1650),(-710,1500),(1020,930),(6750,1780),(8000,-2050),(8870,-1230)):
     chest(x,y)
 # Two recessed filing bays with labelled archival stations. The player can still
@@ -68,7 +67,6 @@ for x,y,index,name,c in ((1990,-1140,10,'ARCHIVE',tide),(6770,-1180,18,'RECORDER
     half=184 if index==10 else 379
     wall(x-half,y-166,x+half,y-166,colour=c)
     box((x,y-146,238),(half*1.91,9,73),c)
-    sign('%02d   /   %s'%(index,name),(x,y-140,238),305,41,chalk,-X,Z)
     strip(x,y-119,286,275)
     instance('Field/SM_WatchCounter',x,y-150,-90)
     places.append(dict(mesh='Field/SM_WatchSlip',at=[x,y-114,120],yaw=-90))
@@ -87,6 +85,7 @@ for x,y,tint in ((-3390,-1,tide),(-1580,1,slate),(1360,-1,ochre),(6760,-1,oxide)
     box((x,1090*y,.87),(14,2180,.29),tint,'RoadPaint')
     for i in range(240,1960,330):
         for d in (-1,1):beam((x,i*y,1.21),(x+20*d,(i-29)*y,1.21),6,.46,tint,'RoadPaint')
+decor.lab_interior()
 gates=[exit_pad(-4590,-2080,40,'A   /   RETURN',tide),exit_pad(8770,2020,41,'B   /   FREIGHT',oxide)]
 stock=[(-4310,0,0,'更衣室'),(-3090,360,0,'走廊药箱'),(-1220,-390,0,'检验台'),(-3420,-1040,0,'返回通道'),
        (-1660,1030,0,'访客室'),(-300,357,0,'门禁台'),(763,407,0,'接收台'),(1820,-390,0,'档案接收柜'),

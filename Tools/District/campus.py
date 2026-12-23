@@ -50,7 +50,8 @@ for x in (-2260,1530):
     for y in (-994,-1498):wall(x,y,x,y-65 if y<-1200 else y+65)
 for x in (-1350,513):
     box((x,-524,324),(602,42,125),tide)
-    sign('RELIEF   /   06' if x<0 else 'CLAIMS   /   08',(x,-500,326),419,51,chalk,-X,Z)
+    decor.enamel(Vector((x,-502,324)),Y,'救济点' if x<0 else '失物招领',
+                  'RELIEF' if x<0 else 'CLAIMS',357,89,tide,'06' if x<0 else '08',False)
     for d in (-1,1):
         box((x+d*226,-499,329),(64,9,19),chalk)
         box((x+d*226,-498,329),(19,9,64),chalk)
@@ -63,7 +64,8 @@ for x in (-1340,882):
     instance('Field/SM_WatchCounter',x,-2273,-90)
     collision((x,-2252,83),(168,51,166),'Register')
     box((x,-2268,234),(358,17,77),slate)
-    sign('06   /   INTAKE' if x<0 else '08   /   LOST',(x,-2257,238),275,43,chalk,-X,Z)
+    decor.enamel(Vector((x,-2259,234)),Y,'领取登记' if x<0 else '物资登记',
+                  'INTAKE' if x<0 else 'LOST PROPERTY',337,74,slate,'06' if x<0 else '08',False)
 for x in (-110,-50):
     for y in (-2140,-1970,-1800,-840,-670):shelf(x,y,180 if x< -60 else 0)
 for x in (1100,1200):
@@ -103,6 +105,7 @@ for x in (4680,4980,5280,5580,5880):
 for y in (gy-274,gy+274):box((5570,y,.56),(1550,8,.45),ochre,'RoadPaint')
 for x in (2000,3220,5370,7700,8250,8930):stripes(x,1780,5)
 
+decor.schoolyard()
 gates=[exit_pad(-4570,-2210,40,'A   /   SCHOOL',tide),exit_pad(9320,2230,41,'B   /   DOCK',oxide)]
 stock=[(-4310,0,0,'西门值守'),(-3920,975,0,'招领箱'),(-3040,-960,0,'停车棚'),(-2790,1220,0,'器材室'),
        (-1990,-914,0,'领药台'),(-1340,-1220,0,'临时救济点'),(-655,-838,0,'分诊点'),(851,-1250,0,'过期领取袋'),

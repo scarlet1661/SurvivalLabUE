@@ -52,7 +52,6 @@ for s in (-1,1):
         wall(a,s*564,b,s*564,colour=tide if s<0 else slate)
     for x in (475,1970):
         box((x,564*s,330),(456,31,124),tide if s<0 else slate)
-        sign('01   /   DUTY' if s<0 else '02   /   ARCHIVE',(x,545*s,329),323,39,chalk,-X*s,Z)
     for x in (1030,1230,1430):counter(x,648*s)
     desk(1280,1250*s,90*s)
     for x in (3020,3760,4490):
@@ -96,10 +95,15 @@ for x in (3720,4380,4940):
 return_line(3320,5020,95,tide,-320)
 sign('RETURN   /   1F',(4010,0,-318),277,46,tide,-Y,-X,'RoadPaint')
 placard(5110,0,-102,'B1   LABORATORY',slate,1,397)
-placard(3347,0,-38,'1F   /   EXIT',tide,-1,271)
+placard(3347,0,-57,'1F   /   EXIT',tide,-1,271)
+decor.enamel(Vector((3342.4,0,-57)),-X,'实验室','LABORATORY',271,64,slate,'B1',False)
+for s in (-1,1):
+    box((3368,s*103,-25),(55,6,10),trim)
+    box((3378,s*103,-19),(16,12,12),trim)
 wicket(5160,0,2,445,1,base_z=-320)
 # Reuse the existing shutter/wicket module on its basement footing.
 wall(5200,-220,5200,220,z=-337,top=-21)
+decor.public_hall()
 gates=[exit_pad(-4590,-2280,40,'A   /   QUAY',tide),exit_pad(9390,2260,41,'B   /   COURT',oxide)]
 stock=[(-4310,0,0,'广场物资'),(-3810,-820,0,'候车亭'),(-1930,860,0,'报刊亭'),(-630,980,0,'门诊旧址'),
        (550,-909,0,'值班原表柜'),(553,928,0,'档案柜'),(2103,-1390,0,'值班间'),(2060,1425,0,'复印台'),

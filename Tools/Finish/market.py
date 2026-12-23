@@ -53,7 +53,7 @@ SHOPS=[
 ]
 
 
-def placard(p,r,n,w,cell,frame=True,age=1.):
+def placard(p,r,n,w,cell,frame=True,age=1.,stock='PassagePaper'):
     # Folded metal lip, backing and a slightly lifted worn corner. Bend
     # the paper without disturbing the neighbouring cell at lower mips.
     h=w*1.5
@@ -73,7 +73,7 @@ def placard(p,r,n,w,cell,frame=True,age=1.):
     for i in range(4):
         for j in range(4):
             pts,uv,col=zip(*(make((x+i)*.25,(z+j)*.25) for x,z in ((0,0),(0,1),(1,1),(1,0))))
-            face(pts,list(col),'PassagePaper',list(uv))
+            face(pts,list(col),stock,list(uv))
 
 
 def heading(p,r,n,key,tone):

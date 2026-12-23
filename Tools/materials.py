@@ -167,6 +167,8 @@ u.log('[Ridge] SURFACES_OK '+str(len(all_names)))
 # Three measured colour layers. Detail normals, open pores and water films
 # are still driven by the local packed masks, never baked into a second light.
 plates={
+    'CivicPrint':('T_CivicPrint','be7dd900899cd296716820ad23424444a8165f6dabfca64bbb3ebca3099d426a'),
+    'Terrazzo':('T_StationChips','e06d47fef2f36052c5d0f916eff7093dab9a14159f9d122b5f171ca4abfbf3f9'),
     'Port':('T_PortBitumen','29048e24e2607db57550e4bb60963c4cddd1916506c441e7322473315e68cd2f'),
     'PassagePaper':('T_PassagePaper','5b92b17c99a4bbc8eaab3283aecc9590f2dec4562ef41be8b39f9a7433cbca99'),
     'Reflection':('T_CoastReflection','dbee7609e27d191b1f0f1c68069b0f0e2b83c404853b81982b60479b3da2f29b'),
@@ -617,9 +619,36 @@ return float4(max(.003,col)*dirt,rough);
     output(node('Constant',-243,398,r=.238),p.MP_SPECULAR)
     finish()
 
-if not selected or 'PassagePaper' in only:
-    m=mat('M_PassagePaper')
-    art=lib.load_asset(root+'/Field/T_PassagePaper')
+if not selected or 'Terrazzo' in only:
+    m=mat('M_Terrazzo')
+    art=lib.load_asset(root+'/Field/T_StationChips')
+    assert art and art.get_editor_property('srgb')
+    chips=node('TextureSample',-1405,-759,texture=art,sampler_type=u.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    wear=masked('YardWear',-1410,245,uv=node('TextureCoordinate',-1664,160,u_tiling=.253,v_tiling=.253))
+    dust=masked('Quarry',-1405,-151,uv=node('TextureCoordinate',-1696,-200,u_tiling=.59,v_tiling=.59))
+    normal=masked('Quarry',-1005,580,normal=True,uv=node('TextureCoordinate',-1358,549,u_tiling=.59,v_tiling=.59))
+    base=shader('Inlaid stone / worn wax',-703,-537,3,"""
+float3 rock=clamp(Chips.rgb*float3(2.22,2.50,2.80),.17,1.95);
+float undercoat=.78+.21*Wear.r+.17*Dust.r;
+return Tint.rgb*lerp(1.,rock,.77)*undercoat;
+""",Chips=chips,Tint=node('VertexColor',-1570,-954),Wear=wear,Dust=dust)
+    polished=shader('Inlaid stone / polish',-501,-55,1,"""
+float silica=smoothstep(.23,.51,Chips.g);
+float scuff=smoothstep(.34,.73,Wear.r);
+return clamp(.29+.28*scuff-.111*silica+.168*(Dust.r-.5),.21,.68);
+""",Chips=chips,Wear=wear,Dust=dust)
+    relief=shader('Inlaid stone / polished aggregate',-572,465,3,
+        'return normalize(float3(Pitting.xy*.21,1.));',Pitting=normal)
+    output(base,p.MP_BASE_COLOR)
+    output(polished,p.MP_ROUGHNESS)
+    output(relief,p.MP_NORMAL)
+    output(node('Constant',-222,146,r=.39),p.MP_SPECULAR)
+    finish()
+
+for poster in ('PassagePaper','CivicPrint'):
+    if selected and poster not in only:continue
+    m=mat('M_'+poster)
+    art=lib.load_asset(root+'/Field/T_'+poster)
     assert art and art.get_editor_property('srgb')
     print_rgb=node('TextureSample',-1424,-328,texture=art,sampler_type=u.MaterialSamplerType.SAMPLERTYPE_COLOR)
     col=node('VertexColor',-1280,-558)
