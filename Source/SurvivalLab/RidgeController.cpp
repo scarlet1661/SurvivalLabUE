@@ -52,6 +52,7 @@ void ARidgeController::BeginPlay()
         {
             V->Load();
             bStartDepot=V->bBackToCamp;
+            if(bStartDepot&&FirstReel())PlayNews(false);
             V->bBackToCamp=true;
         }
     }
@@ -61,6 +62,7 @@ void ARidgeController::BeginPlay()
 }
 void ARidgeController::EndPlay(const EEndPlayReason::Type Why)
 {
+    CloseNews(false);
     StopPlayback();
     if(IsValid(Quarters)&&!bChangingWorld&&Why!=EEndPlayReason::LevelTransition)Quarters->TrackPage(true);
     if(FocusLost.IsValid())FCoreDelegates::ApplicationWillDeactivateDelegate.Remove(FocusLost);
@@ -241,13 +243,14 @@ void ARidgeController::OnUnPossess(){ResetHeld();Super::OnUnPossess();}
 void ARidgeController::LostFocus()
 {
     if(bTesting)return;
+    NewsFocus(true);
     Bay->TrackFocus(false);
     PressedBindings.Reset();
     AwaitingKey=EKeys::Invalid;
     ResetHeld();SetCapture(false);
     if(auto* Run=Fog();Run&&Run->bReady&&Page==EFogPage::Field&&!bChangingWorld)ViewPage(EFogPage::Pause);
 }
-void ARidgeController::RegainFocus(){Bay->TrackFocus(true);MouseAccum=RemainingLook=FVector2D::ZeroVector;CaptureTime=GetWorld()->GetTimeSeconds();}
+void ARidgeController::RegainFocus(){NewsFocus(false);Bay->TrackFocus(true);MouseAccum=RemainingLook=FVector2D::ZeroVector;CaptureTime=GetWorld()->GetTimeSeconds();}
 void ARidgeController::SetCapture(bool On)
 {
     MouseAccum=RemainingLook=FVector2D::ZeroVector;CaptureTime=GetWorld()->GetTimeSeconds();
@@ -344,6 +347,11 @@ void ARidgeController::ViewCycle()
 }
 bool ARidgeController::InputKey(const FInputKeyEventArgs& Params)
 {
+    if(NewsAt>=0&&Params.Event!=IE_Released)
+    {
+        if(Params.Event==IE_Pressed)NewsKey(Params.Key);
+        return true;
+    }
     if(Params.Event!=IE_Axis)
     {
         FKey Mapped=Params.Key;
@@ -392,6 +400,7 @@ void ARidgeController::OnClick()
 void ARidgeController::Hotkey(FKey K){Key(K);KeyUp(K);}
 void ARidgeController::Key(FKey K)
 {
+    if(NewsAt>=0){NewsKey(K);return;}
     auto* Ch=Runner();
     if(!Ch||bStartDepot)return;
     if(GetNetMode()!=NM_Standalone&&InFog())
@@ -477,6 +486,7 @@ void ARidgeController::Key(FKey K)
 }
 void ARidgeController::KeyUp(FKey K)
 {
+    if(NewsAt>=0)return;
     if(K==EKeys::Four&&RemedyDown>=0.){EndRemedy(true);return;}
     if((K==EKeys::J||K==EKeys::LeftMouseButton)&&!Held.Contains(K==EKeys::J?EKeys::LeftMouseButton:EKeys::J))bLiveTrigger=false;
     if(K==EKeys::V)if(auto* Run=Fog())Run->EndHaul();
@@ -659,7 +669,7 @@ void ARidgeController::ApplyLook(float Dt)
 void ARidgeController::TickActor(float Dt,ELevelTick Kind,FActorTickFunction& Fn)
 {
     Super::TickActor(Dt,Kind,Fn);
-    if(Quarters&&IsLocalController()&&!bChangingWorld)Quarters->TrackPage();
+    if(NewsAt<0&&Quarters&&IsLocalController()&&!bChangingWorld)Quarters->TrackPage();
     if(IsLocalController()&&!bChangingWorld&&AtFittingDesk())
     {
         if(auto* V=Voyage();V&&V->DeskPack.Goal)
@@ -723,6 +733,17 @@ void ARidgeController::PlayerTick(float Dt)
     Super::PlayerTick(Dt);
     if(!IsLocalController())return;
     Bay->SyncPage();
+    if(NewsAt>=0)
+    {
+        StepNews(Dt);
+        if(NewsAt>=0)
+        {
+#if !UE_BUILD_SHIPPING
+            if(bTesting)Bench(Dt);
+#endif
+            return;
+        }
+    }
     // Let the character settle and evaluate its pose before pausing the base.
     if(bStartDepot)
     {

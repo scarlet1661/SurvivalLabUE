@@ -39,8 +39,9 @@ void ARidgeHUD::CabinUI(AFogCabin* Space)
     if(Screen==ECabinPage::Drawer){DrawerUI(Space);return;}
     if(Screen==ECabinPage::Room)
     {
+        Type(TEXT("Y    回看开场新闻"),Width-260,Height-40,218,16,Opacity(Paper,.88f),Body,1.f);
         // No permanent reticle or health strip in quarters.
-        const float Intro=1.f-FMath::SmoothStep(4.f,6.f,float(GetWorld()->GetTimeSeconds()));
+        const float Intro=1.f-FMath::SmoothStep(4.f,6.f,Space->GetGameTimeSinceCreation());
         if(Intro>0.f)
         {
             Panel(42,Height-123,291,80,Opacity(Shade,.84f*Intro));
@@ -59,6 +60,10 @@ void ARidgeHUD::CabinUI(AFogCabin* Space)
         }
         if(!PC->bCaptured&&!PC->bTesting)
             Type(TEXT("单击进入视角"),Width*.5f-140,Height-78,280,17,Ivory,Heavy,.5f);
+        // The very first world view is still at the training spawn. Blend only
+        // after the newly boarded pawn has supplied its first eye transform.
+        const float Age=Space->GetGameTimeSinceCreation();
+        if(Age<.5f)Panel(0,0,Width,Height,Opacity(Dark,1.f-FMath::SmoothStep(.14f,.5f,Age)));
         return;
     }
     FString Caption,Info;

@@ -93,6 +93,7 @@ bool AFogCabin::Route(FKey K)
         if(Panel==ECabinPage::Drawer&&DrawerKey(K))return true;
         return MenuKey(K);
     }
+    if(K==EKeys::Y){PC->PlayNews(true);return true;}
     if(K==EKeys::LeftMouseButton)PC->SetCapture(true);
     else if(K==EKeys::L)PC->SetCapture(!PC->bCaptured);
     else if(K==EKeys::Escape||K==EKeys::Enter)Go({});

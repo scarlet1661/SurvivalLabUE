@@ -1,6 +1,6 @@
 # Windows PowerShell 5.1. Offline scratch dialogue for the private listening test.
 # WinRT renders to a memory stream. No speakers, registry changes or network.
-param([Parameter(Mandatory=$true)][string]$Destination)
+param([Parameter(Mandatory=$true)][string]$Destination,[switch]$Bulletin)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $tts=[Windows.Media.SpeechSynthesis.SpeechSynthesizer,Windows.Media.SpeechSynthesis,ContentType=WindowsRuntime]
@@ -32,6 +32,15 @@ function Write-WatchLine([string]$Id,[string]$Actor,[string]$Words){
             finally{$dst.Dispose()}
         }finally{$bytes.Dispose();$rendered.Dispose()}
     }finally{$v.Dispose()}
+}
+if($Bulletin){
+    $scriptText=Get-Content -LiteralPath "$root/Source/SurvivalLab/FogBulletin.h" -Encoding UTF8 -Raw
+    $news=[regex]::Matches($scriptText,'TEXT\("(\w+)"\),TEXT\("([^"]+)"\)')
+    if($news.Count -ne 8){throw 'Check FogBulletin.h'}
+    for($i=0;$i -lt $news.Count;$i++){
+        Write-WatchLine "line$i" $news[$i].Groups[1].Value $news[$i].Groups[2].Value
+    }
+    return
 }
 Write-WatchLine 'call' 'Kangkang' $lines[0].Groups[1].Value
 Write-WatchLine 'answer' 'Yaoyao' $lines[1].Groups[1].Value

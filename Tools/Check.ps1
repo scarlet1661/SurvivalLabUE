@@ -23,6 +23,7 @@ param(
     [switch]$Appearance,
     [switch]$KitBasin,
     [switch]$NightWatch,
+    [switch]$Bulletin,
     [switch]$Rescue,
     [switch]$RescueDrop,
     [int]$YardSeed=0,
@@ -101,6 +102,7 @@ if($LaneCheck -and ($Case -ne 'Cabin' -or $Bookmark -or $BerthView -or $Mix -or 
 if($SightLight -and ($Case -ne 'Visor' -or !$Suffix -or !$ProofGroup -or $NoFrames -or $MotionClip)){throw 'SightLight requires a dedicated rendered Visor test'}
 if($PistolFit -and !$FieldFit){throw 'PistolFit requires FieldFit'}
 if($FieldFit -and ($Case -notin 'Service','ServiceRead' -or !$Suffix -or !$ProofGroup -or $NoFrames)){throw 'FieldFit requires isolated Service or ServiceRead with an offscreen viewport'}
+if($Bulletin -and ($Case -notin 'Cabin','CabinRead' -or !$Suffix -or !$ProofGroup -or $Mix -or $Bookmark -or $BerthView -or $ReadyView -or $LaneCheck)){throw 'Bulletin requires its own Cabin or CabinRead suffix'}
 if($Bookmark -and ($Case -notin 'Cabin','CabinRead' -or !$Suffix -or !$ProofGroup -or $Mix -or $BerthView)){throw 'Bookmark requires an isolated Cabin writer or reader'}
 if($DelayedDrop -and ($Case -ne 'Visitor' -or $Rank -ne 0 -or $FixedRate -ne 30)){throw 'DelayedDrop replays the rank zero Visitor scenario at 30 Hz'}
 if($ReadyView -and ($Case -ne 'Cabin' -or $NoFrames -or !$ProofGroup -or !$Suffix -or $Mix -or $LaneCheck -or $Bookmark -or $BerthView)){throw 'ReadyView requires its own Cabin render'}
@@ -155,7 +157,7 @@ $script:running=[Collections.Generic.List[object]]::new()
 function Start-RidgeProcess([string]$Name,[string[]]$Extra,[bool]$Render=$false) {
     $log=Join-Path $logs ($Name+$Suffix+'.log')
     $paramsList=@($project)+$Extra+@('-unattended','-NoSplash','-NoSound','-NoLiveCoding','-NoLogWindow','-NoScreenMessages','-nosourcecontrol','-nop4','-NoSteam','-NoPause','-NoVSync','-NoLoadingScreen','-NoMovies','-Multiprocess','-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False',('-abslog="'+$log+'"'))
-    if($Case -in 'Audio','CallMix','Acoustics' -or $Mix -or $CycleView){
+    if($Case -in 'Audio','CallMix','Acoustics' -or $Mix -or $CycleView -or $Bulletin){
         $paramsList=@($paramsList | Where-Object {$_ -ne '-NoSound'})+@('-DeterministicAudio','-AudioMixer','-AllowAudioInCommandlet','-NoAudioThread','-ini:Engine:[Audio]:UnfocusedVolumeMultiplier=1.0')
     }
     if($FileCache -and !$Game){
@@ -431,6 +433,7 @@ try {
         if($MotionClip){$paramsList+='-RidgeMotionClip'}
         if($ActionClip){$paramsList+='-RidgeActionClip'}
         if($PackingView){$paramsList+='-RidgePackingView'}
+        if($Bulletin){$paramsList+='-RidgeBulletin'}
         if($CycleView){$paramsList+='-RidgeCycleView'}
         if($CycleLowLight){$paramsList+='-RidgeCycleLowLight'}
         if($BladeView){$paramsList+='-RidgeBladeView'}

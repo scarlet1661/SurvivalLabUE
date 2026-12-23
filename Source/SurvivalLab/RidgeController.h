@@ -97,6 +97,16 @@ public:
     bool bChangingWorld=false;
     bool bStartDepot=false;
     UPROPERTY(Transient) TObjectPtr<AFogCabin> Quarters;
+    UPROPERTY(Transient) TObjectPtr<class UAudioComponent> NewsAudio;
+    float NewsAt=-1;
+    bool bNewsPaused=false,bAway=false,bReplaying=false,bNewsCapture=false;
+    bool FirstReel()const;
+    void PlayNews(bool Replay);
+    void StepNews(float Dt);
+    void CloseNews(bool Mark);
+    void NewsFocus(bool Away);
+    void NewsKey(FKey K);
+    void NewsBench();
     void CabinBench();
     void LaneBench();
     void LaneSample(const FVector& Start,const FVector& Axis,const FVector& Shot);
@@ -552,6 +562,7 @@ public:
     void Label(const FString& Text,float X,float Y,float Size,FLinearColor Color,bool Centre=false);
     void Ink(float X1,float Y1,float X2,float Y2,FLinearColor Color,float Thick=1.f);
     void Box(float X,float Y,float W,float H,const FString& Text,FKey Key,bool Active=false);
+    void DrawNews(ARidgeController* PC);
     void CabinUI(AFogCabin* Space);
     void PersonalCard(ARidgeController* PC);
     void DrawerUI(AFogCabin* Space);
