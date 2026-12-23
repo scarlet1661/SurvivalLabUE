@@ -1503,7 +1503,9 @@ void ARidgeController::MotionBench()
         {
             FString Report;
             const bool Valid=Headroom(Subject->Wearables[Helmet],Subject->Wearables[FogStore::Pack],Report);
-            if(!Check(Valid,FString::Printf(TEXT("pack fit %d tier %d hat %d %s"),Subtest,WebTier,ShellTier,*Report)))return;
+            // Keep all clearances as hard failures but sample every side,
+            // pose and loadout so a single miss cannot hide the other arm.
+            Require(Valid,FString::Printf(TEXT("pack fit %d tier %d hat %d %s"),Subtest,WebTier,ShellTier,*Report));
             FString EarReport;
             const bool Cups=Headroom(Subject->Wearables[Headset],Subject->Wearables[FogStore::Pack],EarReport);
             Require(Cups,FString::Printf(TEXT("ear fit %d tier %d %s"),Subtest,WebTier,*EarReport));
@@ -1522,6 +1524,7 @@ void ARidgeController::MotionBench()
         const FStockShell Shell(Subject->LinkProp);
         if(!Check(!Shell.Pad.IsEmpty()&&Shell.Bounds.Min.X< -30.,TEXT("rendered stock shell is available")))return;
         double ShoulderGap=100.,Intrusion=0.,Cheek=0.;
+        FVector PadNear(0),PadHere(0);
         FVector BindDeep=FVector::ZeroVector;
         const FVector Iris(6.81,GripSign*3.23,159.87);
         double Match=100.;
@@ -1537,7 +1540,10 @@ void ARidgeController::MotionBench()
             const double Across=FMath::Abs(At.Y);
             if(Across>12.)continue;
             if(RestPoint.Z<145.f&&RestPoint.Y*GripSign>2.)
-                ShoulderGap=Shell.PadDistance(At,ShoulderGap);
+            {
+                const double Gap=Shell.PadDistance(At,ShoulderGap);
+                if(Gap<ShoulderGap){ShoulderGap=Gap;PadNear=FVector(RestPoint);PadHere=At;}
+            }
             const double Depth=Shell.Inset(At);
             if(Depth>Intrusion)
             {
@@ -1548,6 +1554,8 @@ void ARidgeController::MotionBench()
         }
         const auto Neck=Local(TEXT("Neck"));
         const double Length=FVector::Distance(Neck,Face);
+        if(Sight&&ShoulderGap>=1.)
+            UE_LOG(LogTemp,Display,TEXT("PAD_NEAR %d bind=%s live=%s"),Subtest,*PadNear.ToCompactString(),*PadHere.ToCompactString());
         UE_LOG(LogTemp,Display,TEXT("PAD sample=%d shoulder=%.2f depth=%.2f cheek=%.2f rest=%s"),
             Subtest,ShoulderGap,Intrusion,Cheek,*BindDeep.ToCompactString());
         UE_LOG(LogTemp,Display,TEXT("IRIS sample=%d bind=%.2f neck=%.2f eye=%s root=%s"),
@@ -1556,8 +1564,8 @@ void ARidgeController::MotionBench()
         {
             // Allow for the thickness of the fabric. Neither the cheek nor
             // the eye can be substituted for the padded shoulder.
-            if(!Check(ShoulderGap<1.&&Intrusion<.70&&Cheek<.08,
-                FString::Printf(TEXT("rendered pad %d gap %.2f jacket %.2f cheek %.2f"),Subtest,ShoulderGap,Intrusion,Cheek)))return;
+            Require(ShoulderGap<1.&&Intrusion<.70&&Cheek<.08,
+                FString::Printf(TEXT("rendered pad %d gap %.2f jacket %.2f cheek %.2f"),Subtest,ShoulderGap,Intrusion,Cheek));
             if(!Check(Match<.04&&FMath::Abs(Length-12.03)<.08&&FMath::Abs(Cornea.Y)<.7&&
                 FMath::Abs(Cornea.Z-FRidgePose::DisplayHeight)<.5,
                 FString::Printf(TEXT("sighting eye %d offset %.2f %.2f neck %.2f"),Subtest,Cornea.Y,Cornea.Z-FRidgePose::DisplayHeight,Length)))return;

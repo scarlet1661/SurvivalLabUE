@@ -87,7 +87,11 @@ FVector FRidgePose::LocalEye(FVector Head)const
     const float Tucked=Low+(1.f-Low)*FMath::SmoothStep(0.f,1.f,Crouch);
     const float PitchDown=FMath::SmoothStep(0.f,34.f,-WorkPitch);
     const float Steep=FMath::SmoothStep(32.f,67.f,-PackPitch);
-    const double Relief=8.0+StockClearance(Low,Tucked-Low)+1.39*Tucked+.6*Low+PitchDown*(1.65+.23*Low)+2.14*Steep*(1.-Low);
+    // Keep the shoulder span through a cross-body transfer. The cheek moves
+    // in towards the comb but the clavicles retain their anatomical reach.
+    const float Seating=1.f-(1.f-Low)*FMath::SmoothStep(18.f,46.f,-PackPitch);
+    const float Pull=.54f+.43f*Low*FMath::SmoothStep(3.f,17.f,-PackPitch);
+    const double Relief=8.0-Seating*Pull+StockClearance(Low,Tucked-Low)+1.39*Tucked+.6*Low+PitchDown*(1.65+.23*Low)+2.14*Steep*(1.-Low);
     const float Bend=TorsoPitch(Low,Tucked-Low);
     // Keep a steady cheek distance on the selected side of the comb.
     // When looking up the eye arcs with the head, even if the belly is

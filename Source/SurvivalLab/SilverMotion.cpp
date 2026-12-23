@@ -471,8 +471,9 @@ namespace
                 // farther down the spine as the elbows lift the prone torso.
                 // It must not bob independently each time the head turns.
                 const double RollSettle=P.PackTier==3?Low*FMath::SmoothStep(8.f,39.f,P.WorkPitch):0.;
-                const double Drop=(P.PackTier==1?6.:8.6)*Low+4.6*Tip+2.4*RollSettle;
-                World[PackBone].AddToTranslation(Torso.RotateVector(FVector(-Low-1.4*Tip-1.6*RollSettle,0.,-Drop)));
+                const double Drop=(P.PackTier==1?6.:8.6)*Low+4.6*Tip+2.4*RollSettle+
+                    (P.PackTier<3?1.7*Low:0.);
+                World[PackBone].AddToTranslation(Torso.RotateVector(FVector(-(P.PackTier<3?1.45:1.)*Low-1.4*Tip-1.6*RollSettle,0.,-Drop)));
             }
             Carry(Joints.Crest,Turn(-Step*K));
             Carry(Joints.Tail_01,Turn(3*Breath+3.4f*Flutter-9*Run-8*Fast-10*P.Airborne-4*Low-.44f*BendUp,5*S*Step+4*P.Lean));

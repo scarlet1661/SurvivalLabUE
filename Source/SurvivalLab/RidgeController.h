@@ -437,6 +437,7 @@ public:
     void OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVector2D* Anchor);
     void HealthModel(ARidgeCharacter* Body,float X,float Y,float H);
     bool bRackFramed=false;
+    TArray<TWeakObjectPtr<class UTexture2D>> RackRequests;
     void BuildDisplays();
     void FinishDisplays();
     void Model(int32 Index,float X,float Y,float D);

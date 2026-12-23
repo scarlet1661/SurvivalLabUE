@@ -9,9 +9,9 @@ skin_color='b78569'
 # Height, widest station, reach to the front and back, half breadth, squareness.
 # The vault is the widest part. Cheekbones, jaw and chin step in below it.
 rough=Profile([
-    (148.70,-.40,4.75,7.30,4.55,2.),(149.20,-.20,5.55,7.60,4.95,2.),(149.75,.00,6.80,7.90,4.90,1.84),
-    (150.40,.00,7.46,8.00,5.20,1.80),(151.30,-.05,7.88,8.10,5.56,1.80),(152.50,-.15,8.00,8.20,5.96,1.86),
-    (154.00,-.35,8.30,8.25,6.42,1.98),(155.60,-.60,8.62,8.40,6.78,2.),(157.20,-.80,8.62,8.55,7.04,2.04),
+    (148.70,-.40,4.75,7.30,4.55,2.),(149.20,-.20,5.55,7.60,4.95,2.),(149.75,.00,6.65,7.90,4.48,1.79),
+    (150.40,.00,7.60,8.00,4.85,1.72),(151.30,-.05,7.91,8.10,5.32,1.79),(152.50,-.15,7.98,8.20,5.94,1.91),
+    (154.00,-.35,8.32,8.25,6.59,2.05),(155.60,-.60,8.62,8.40,6.87,2.06),(157.20,-.80,8.62,8.55,7.04,2.07),
     (158.80,-.90,8.60,8.70,7.18,2.1),(160.40,-1.00,8.78,8.85,7.30,2.16),(162.20,-1.15,9.28,8.95,7.50,2.2),
     (164.00,-1.28,9.28,8.86,7.66,2.14),(165.80,-1.36,8.78,8.46,7.60,2.06),(167.50,-1.40,7.80,7.62,7.06,2.),
     (169.00,-1.42,6.36,6.36,5.98,2.),(170.20,-1.42,4.62,4.70,4.44,2.),(171.00,-1.42,2.76,2.82,2.70,2.),
@@ -36,26 +36,26 @@ def relief(y,z):
     a=abs(y)
     def bump(c,d,w,k):return gauss((a-c)/w)*gauss((z-d)/k)
     # Brow ridge and glabella over paired sockets. The nasion dips below both.
-    x=.50*bump(2.6,161.35+.04*a,2.2,.74)+.18*bump(0,161.85,1.1,.95)-.34*bump(0,160.55,1.05,.72)
+    x=.245*bump(2.6,161.35+.04*a,2.26,.84)+.18*bump(0,161.85,1.1,.95)-.34*bump(0,160.55,1.05,.72)
     # The old stern set: two short folds between the brows.
-    x-=.11*bump(.52+.10*(162.2-z),162.0,.17,.85)
-    x-=.98*bump(3.05,159.85,1.62,1.16)+.30*bump(1.72,159.85,.62,.85)
+    x-=.026*bump(.52+.10*(162.2-z),162.0,.17,.85)
+    x-=.94*bump(3.05,159.85,1.76,1.36)+.20*bump(1.72,159.85,.73,.99)
     # Cheekbone, soft cheek, the hollow beneath it and the tear trough.
-    x+=.62*bump(4.7,158.0,1.45,.98)+.16*bump(3.1,156.6,1.2,1.1)-.46*bump(4.5,154.95,1.35,1.5)
+    x+=.32*bump(4.55,157.95,1.85,1.23)+.25*bump(3.1,156.6,1.72,1.76)-.12*bump(4.5,154.95,1.86,1.74)
     x-=.06*bump(2.5,158.6,.9,.4)
     if 155.35<z<161.4:
         n,w=nose(z)
         x+=n*exp(-(a/w)**2.5)
-    x+=1.16*bump(1.26,156.52,.50,.56)-.18*bump(1.98,156.75,.28,.66)
+    x+=.83*bump(1.23,156.45,.62,.62)-.09*bump(1.98,156.75,.30,.68)
     # Dental arch, philtrum, both lips and the crease above the chin.
     ml=mouth(y);t=lip_taper(a);w=max(.35,t)
     x+=.30*bump(0,154.2,2.5,1.5)+.06*bump(.40,155.02,.2,.5)-.09*bump(0,155.02,.22,.5)
     # A rounded upper lip under a rolled border. The lower lip is fuller and
     # throws its own shadow into the crease above the chin.
-    x+=.40*t*gauss((z-ml-.33*w)/(.30*w))+.06*t*gauss((z-lip_top(y))/.07)
-    x+=.50*t*gauss((z-ml+.43*w)/(.37*w))
-    x-=.30*(.35+.65*t)*gauss((z-ml)/.12)*gauss(a/2.9)+.16*bump(2.6,153.85,.40,.5)-.06*bump(3.0,153.9,.45,.7)
-    x-=.26*bump(0,152.5,1.8,.45)-.36*bump(0,151.0,1.35,.85)-.05*bump(.75,151.1,.5,.6)
+    x+=.26*t*gauss((z-ml-.33*w)/(.30*w))+.06*t*gauss((z-lip_top(y))/.07)
+    x+=.34*t*gauss((z-ml+.43*w)/(.37*w))
+    x-=.18*(.35+.65*t)*gauss((z-ml)/.12)*gauss(a/2.9)+.16*bump(2.6,153.85,.40,.5)-.06*bump(3.0,153.9,.45,.7)
+    x-=.16*bump(0,152.5,1.95,.60)-.29*bump(0,151.0,1.62,.92)-.05*bump(.75,151.1,.5,.6)
     fold=1.78+.38*(156.7-z)
     x-=.07*gauss((a-fold)/.34)*smooth(153.2,154.4,z)*(1-smooth(156.2,157.1,z))
     return x
@@ -75,9 +75,9 @@ def breadth(p):
     x,y,z=p
     side=smooth(3.6,6.2,abs(y))
     k=-.055*gauss((z-162.2)/2.1)*smooth(1.5,5.5,x)
-    k+=.042*gauss((z-157.8)/1.15)*gauss((x-3.1)/2.6)
-    k-=.058*gauss((z-154.9)/1.6)*gauss((x-3.2)/2.5)
-    k+=.044*gauss((z-152.6)/1.36)*gauss((x-.8)/2.5)
+    k+=.024*gauss((z-157.8)/1.15)*gauss((x-3.1)/2.6)
+    k-=.015*gauss((z-154.9)/1.6)*gauss((x-3.2)/2.5)
+    k+=.022*gauss((z-152.6)/1.36)*gauss((x-.8)/2.5)
     return Vector((x,y*(1+k*side),z))
 def face(z,t):
     c,f,b,w,e=skull(z)
@@ -156,9 +156,9 @@ def eye(s,detail=0):
     def ball(q,z):
         return 6.81+.5*(outer-inner)*q+(.5*(outer+inner)-6.81)*q*q-.40*(z-cz)**2*(1-q*q)
     def margin(q,v):
-        top=.40*max(0,1-abs(q+.06)**2.5)**.74 if abs(q+.06)<1 else 0
-        low=-.39*max(0,1-abs(q-.08)**2.2)**.85 if abs(q-.08)<1 else 0
-        return cz+.085*q+mix(low,top,v)
+        top=.335*max(0,1-q*q)**.77*(1-.12*q)
+        low=-.294*max(0,1-q*q)**.94*(1+.14*q)
+        return cz+.085*q-.038*(1-q*q)+mix(low,top,v)
     def lid(u,v,lift=0.):
         q=2*u-1;z=margin(q,v)
         return Vector((ball(q,z)+lift,s*(cy+1.47*q),z))
@@ -177,12 +177,12 @@ def eye(s,detail=0):
     def iris(u,v,p):
         dy=abs(p.y)-cy+.02;dz=p.z-cz-.03
         d=hypot(dy,dz)
-        white=lum(grad('a99c90','945f51',.75*abs(2*u-1)**5),.89-.16*(1-v)**4)
-        ring=grad('5f4a33','2a211b',smooth(.40,.57,d))
+        white=lum(grad('8e8681','814e41',.75*abs(2*u-1)**5),.89-.16*(1-v)**4)
+        ring=grad('423226','1b1512',smooth(.40,.57,d))
         ring=lum(ring,1.05-.45*smooth(-.1,.5,dz)+.14*sin(17*atan2(dz,dy)))
         ring=grad(ring,'0f0e0e',1-smooth(.205,.255,d))
         # The upper lid and lashes shade the top of the eye.
-        return lum(grad(ring,white,smooth(.555,.625,d)),1-.44*smooth(.32,1,v)**1.6-.12*smooth(.85,1,v))
+        return lum(grad(ring,white,smooth(.573,.635,d)),1-.49*smooth(.24,1,v)**1.58-.13*smooth(.85,1,v))
     # The cornea stands a little proud of the white, over the iris.
     def cornea(p):
         return .045*(1-smooth(.25,.70,hypot(abs(p.y)-cy+.02,p.z-cz-.03)))
@@ -200,19 +200,19 @@ def eye(s,detail=0):
         u=(i%(cols+1))/cols;v=(i//(cols+1))/rows
         k.co=lid(u+s*.075*sin(pi*u),v)+Vector((cornea(basis[i].co),0,0))
     gq,gz=-s*.17/1.47,cz+.17
-    glint=oval('Eye glint',h,Vector((max(6.865,ball(gq,gz)+.069),s*cy-.17,gz)),(.018,.055,.055),'f5dac4',shell,9,6)
+    glint=oval('Eye glint',h,Vector((max(6.865,ball(gq,gz)+.069),s*cy-.17,gz)),(.019,.054,.043),'f5dac4',shell,9,6)
     fold(glint,lambda i,p:p+Vector((-.74,0,-.28)))
     for v in (0,1):
         # The outer edge dissolves into the socket, so no almond outline shows.
         def rim(u,l):
             p=lid(u,v)
             q=2*u-1
-            reach=(.90 if v else -.70)*(.22+.78*max(0,1-q*q)**.5)
-            y=s*(cy+(1.47+.26*l)*q)
+            reach=(.78 if v else -.7)*(.44+.56*max(0,1-q*q)**.54)
+            y=s*(cy+(1.47+.29*l)*q)
             edge=plane(y,p.z+reach*l,.008 if l>.99 else .012)
-            f=smooth(.05,1,l)
+            f=smooth(-.09,1.21,l) if l<.78 else mix(smooth(-.09,1.21,.78),1.,(l-.78)/.22)
             out=p.lerp(edge,f);out.y=edge.y*l+p.y*(1-l);out.z=p.z+reach*l
-            out.x+=(1-q**4)*(.09*gauss((l-.16)/.2)+(.12*gauss((l-.34)/.2)-.10*gauss((l-.60)/.13))*(1 if v else .25))
+            out.x+=(1-q**4)*(.032*gauss((l-.13)/.2)+(.043*gauss((l-.30)/.22)-.031*gauss((l-.59)/.13))*(1 if v else .22))
             return out
         def flesh(u,l,p):
             c=grad(hue(p),'8d5243',.55*gauss(l/.16))
@@ -222,18 +222,11 @@ def eye(s,detail=0):
             u=(i%(span+1))/span;l=(i//(span+1))/rings
             return shut(u).lerp(rim(u,1),l)+Vector((.16*sin(pi*l)*(1-(2*u-1)**2),0,0))
         fold(lid_skin,cover)
-        rim_line=cord('Lid edge',h,[lid(u,v,.05) for u in seq(0,1,span)],[(.034 if v else .017)*(.45+.55*sin(pi*u)) for u in seq(0,1,span)],
-                  '35261f' if v else '8d5646',shell,6,finish=0)
+        rim_line=cord('Lid edge',h,[lid(u,v,.05) for u in seq(0,1,span)],[(.043 if v else .013)*(.45+.55*sin(pi*u)) for u in seq(0,1,span)],
+                  '211c19' if v else '7e5443',shell,6,finish=0)
         fold(rim_line,lambda i,p:p+shut((i//6)/span)-lid((i//6)/span,v,.05))
     # Brow hair follows the ridge and thins towards the temple.
-    def arch(u):return 1.12+3.95*u,160.86+.56*sin(2.1*u)-.34*u**3
-    def brow(u,v):
-        y,z=arch(u)
-        return plane(s*y,z+(v-.5)*(1.08-.50*u),.012+.02*sin(pi*v)*sin(pi*min(1,u*1.02)))
-    def density(u,v,p):
-        body=sin(pi*v)**.8*smooth(0,.12,u)*(1-smooth(.80,1,u))
-        return grad(hue(p),'4a3528',.92*body*(.86+.14*sin(61*u+5*v)))
-    skin_patch('Brow',h,brow,(44,24,16)[detail],(8,5,4)[detail],'4a3528',shell,s<0,density)
+    def arch(u):return 1.25+4.10*u,161.10+.32*sin(2.5*u)-.16*u**3
     for j in range(0 if detail else 64):
         u=.02+.93*j/63;v=.22+.56*((j*.618)%1)
         lean=mix(1.35,.22,smooth(0,.55,u))
@@ -242,7 +235,7 @@ def eye(s,detail=0):
         for t in (0,.5,1):
             y,z=arch(u)
             pts.append(plane(s*(y+run*t*cos(lean)),z+(v-.5)*(.90-.46*u)+run*t*sin(lean)*(.75-.35*t)*(1 if v<.62 else .25),.018+.035*sin(pi*t)))
-        cord('Brow hair',h,pts,[.014,.012,.003],'463226',shell,4,0)
+        cord('Brow hair',h,pts,[.010,.009,.003],'36271e',shell,4,0)
     def nostril(u,v):
         q=2*u-1
         y=s*(.80+.36*q)
@@ -294,7 +287,7 @@ def make(detail=0):
     # Retain the collar opening. Taper towards the underside of the jaw
     # so the throat and nape remain distinct from the skull in profile.
     throat=pattern([(138,-1.35,0,7.4,7.9),(144,-1.22,0,5.82,6.35),
-                    (147.3,-1.15,0,5.17,5.39),(149.6,-1.08,0,5.19,5.23),
+                    (147.3,-1.15,0,4.86,5.24),(149.6,-1.08,0,4.74,4.97),
                     (153.2,-.95,0,6.38,5.85),(157,-1.2,0,7.5,6.5)],.97)
     def joined(z,t):
         if z>=157.2:return face(z,t)

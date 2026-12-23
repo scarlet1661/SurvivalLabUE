@@ -93,7 +93,30 @@ def daypack_support(tier):
               (-2.11,s*12.95,145.3),(3.4,s*12.58,144.06),(9.12,s*12.84,139.56),
               (10.55,s*13.31,132.19),(10.57,s*14.,126.1),(8.5,s*15.96,119.6),
               (1.72,s*17.04,115.64),(-8.1,s*16.04,110.87),(-15.55,s*13.16,108.76)]
-        bound_tape('Shoulder pad',yoke,pathfn(path[:7],3),4.33,'535141',(0,1,0),thick=1.37,stitch=-1)
+        if tier==2:
+            from field_pack import sockets
+            upper,foot=sockets(s)
+            path[0]=upper
+            path[1]=(-11.92,s*10.76,141.4)
+            path[-1]=foot
+        bound_tape('Shoulder pad',yoke,pathfn(path[:7],4),4.33,'535141',(0,1,0),thick=1.37,stitch=-1)
+        # Narrow load lifters lie on the curved pads. Their bar tacks follow
+        # the same chest and pack weights, including the rear anchor.
+        rails=pathfn(path[:7],6)
+        take=[]
+        for i,q in enumerate(rails):
+            dx=rails[min(i+1,len(rails)-1)]-rails[max(0,i-1)]
+            offset=Vector((-dx.z,0,dx.x)).normalized()
+            take.append(q+offset*.75)
+        bound_tape('Load lifter',yoke,take[2:-1],2.33,'77745a',(0,1,0),thick=.253)
+        for k in (3,13,22,27,33):
+            q=take[k]
+            dx=take[k+1]-take[k-1]
+            normal=Vector((-dx.z,0,dx.x)).normalized()
+            stripe=[q+normal*.203+Vector((0,offset,0)) for offset in (-1.33,1.33)]
+            cord('Bar tack',yoke,stripe,.114,'403e32',cloth,6)
+        for d in (-1,1):
+            cord('Buckle wall','Chest',[(11.52,s*14.07+1.36*d,129.02),(11.79,s*14.13+1.36*d,131.52)],.179,coal,shell,6)
         bound_tape('Pack return',lower,pathfn(path[5:],3),2.37,'4f4f43',(0,1,.77),thick=.49)
         case('Length adjuster','Chest',(10.95,s*13.97,130.35),(1.34,3.2,3.6),coal,.34,shell,(0,-8,13*s))
         case('Buckle bridge','Chest',(11.68,s*14.11,130.35),(.29,2.67,1.7),'7a775f',.11,cloth,(0,-8,13*s))
@@ -107,11 +130,7 @@ def daypack_support(tier):
                 pts.append(p)
                 case('Cord loop',pack.b,p,(.53,1.06,1.24),black,.19,shell)
             cord('Elastic lacing',pack.b,pts,.122,'333131',shell)
-    elif tier==2:
-        for y in (-10.5,10.5):
-            case('Flank zipper',pack.b,(-27.03,y,124.74),(.87,.89,20.43),'393833',.35,shell)
-            case('Puller',pack.b,(-27.63,y,133.81),(1.11,.94,3.76),tin,.37,hardware,(0,12,0))
-    else:
+    elif tier==3:
         # Lash the bivouac roll across the outside of the storm flap, below
         # the lid. A crown-mounted roll obstructs the neck in prone sighting.
         b=pack.b
@@ -140,7 +159,11 @@ def daypack_support(tier):
                 case('Side clip',b,(-22.58,s*20.69,z),(3.83,.89,2.91),coal,.41,shell)
 
 def knapsack(tier):
-    items=batch(pack.make)
+    if tier==2:
+        from field_pack import make
+        items=batch(make)
+    else:
+        items=batch(pack.make)
     more=batch(daypack_support,tier)
     if tier==1:
         # The compact cut trims the pleated wings down to the backing panel.
@@ -247,9 +270,11 @@ def helmets(tier):
     section('03 / Protective shell')
     if tier==1:
         hood.helmet()
+    elif tier==2:
+        from field_crown import make
+        make()
     else:
-        # The light open-edge shell and the deep winter shell have different
-        # openings and skirts. Neither includes the optional radio cups.
+        # Deeper cheek cut and skirt of the winter cover.
         dome=pattern([(158.,-1.19,0,12.49,10.49),(162.,-1.15,0,12.14,10.54),
            (167.,-1.29,0,11.66,10.23),(170.,-1.31,0,10.86,9.81),
            (172.,-1.51,0,9.46,8.54),(174.,-1.74,0,6.94,6.04),
@@ -257,11 +282,10 @@ def helmets(tier):
         def shell_at(z,t,off=0):
             p=dome(z,t,off)
             side=gauss((abs(arc(t,0))-1.52)/.64)
-            p.z+=((1 if tier==2 else 2.65)*cos(t)+(2.23 if tier==2 else 1.21)*side
-                  -(1.14 if tier==3 else 0))* (1-smooth(161.,171.,z))
-            p.x+=(.43 if tier==2 else 1.91)*gauss(arc(t,0)/.65)*gauss((z-162.)/1.36)
+            p.z+=(2.65*cos(t)+1.21*side-1.14)*(1-smooth(161.,171.,z))
+            p.x+=1.91*gauss(arc(t,0)/.65)*gauss((z-162.)/1.36)
             return p
-        tone='596151' if tier==2 else '4a5052'
+        tone='4a5052'
         tube('Crown',h,shell_at,seq(161.32,176.11,28),64,tone,shell)
         wrap('Rubber edge',h,shell_at,161.96,1.46,.11,'2c302d',n=64,thick=.29,slot=shell)
         for s in (-1,1):
@@ -285,11 +309,31 @@ def helmets(tier):
                 case('Inset tab',h,(11.73,y,165.08),(1.22,1.25,3.73),'666b67',.37,shell,(0,-17,y*4))
             case('Brow band',h,(11.63,0,165.91),(2.31,5.39,4.76),dark,.63,shell,(0,-13,0))
             case('Brow insert',h,(12.81,0,165.97),(.86,4.01,3.09),'878778',.39,shell,(0,-13,0))
+    # The guard tapers under the chin. Its return passes above the radio
+    # strap, which may be present even when no helmet is worn.
+    half=[(5.41,8.67,162.68) if tier==2 else (6.26,8.84,164.22),
+          (4.71,8.43,160.83),(3.78,8.38,159.35),(3.65,8.02,156.46),(3.71,7.52,154.11),
+          (4.36,7.19,152.56),(5.06,6.67,151.46),(5.55,5.28,150.38),
+          (5.72,3.54,149.67),(5.86,1.84,149.36),(5.88,0.,149.21)]
+    path=half+[(x,-y,z) for x,y,z in half[-2::-1]]
+    bound_tape('Guard strap',h,pathfn(path,4),1.43,'444439',(1,0,0),thick=.27)
+    def cup(u,v):
+        angle=(2*u-1)*1.105
+        rim=sin(pi*u)
+        return Vector((5.83+1.20*(v-.44)-.72*angle*angle+.34*rim,
+                       5.68*sin(angle),149.04+1.18*angle*angle+1.13*v*v*rim))
+    patch('Guard cradle',h,cup,26,9,'333530',shell)
+    patch('Cradle facing',h,lambda a,b:cup(a,b)+Vector((-.04,0,.08)),26,9,'292c28',cloth,reverse=True)
+    welt('Rolled binding',h,cup,'3e4038',.105,19,slot=cloth)
     for s in (-1,1):
-        path=[(6.26,s*8.84,164.22),(3.78,s*8.38,159.35),(3.71,s*7.52,154.11),
-              (5.06,s*6.67,151.46),(5.72,s*3.54,149.67),(5.72,0,149.16)]
-        bound_tape('Guard strap',h,path,1.49,'45443a',(1,0,0),thick=.31)
-        case('Guard loop',h,(3.95,s*7.88,155.04),(1.93,.59,2.23),coal,.25,shell)
+        case('Guard loop',h,(3.77,s*7.88,155.04),(2.02,.62,2.41),coal,.25,shell)
+        case('Loop webbing',h,(3.74,s*8.23,155.04),(1.36,.16,1.59),'545344',.12,cloth)
+        for z in [154.38,155.69]:
+            cord('Tension gate',h,[(2.86,s*8.37,z),(4.59,s*8.37,z)],.111,'4c504e',hardware,8)
+        stud('Chin fastener',h,(3.73,s*8.31,155.04),(0,s,0),.31,'585a51')
+        case('Return',h,(3.78,s*8.26,156.91),(1.02,.24,1.43),'444635',.11,cloth,(-s*8,0,0))
+        for z in (156.45,156.64):
+            cord('Bar tack',h,[(3.44,s*8.421,z),(4.15,s*8.421,z)],.045,'737261',cloth,5)
 
 def comms(tier):
     section('04 / Audio')
@@ -297,12 +341,30 @@ def comms(tier):
     cups=batch(hood.headset,nape)
     # The shells, bails and leads are shared. The parts that touch the wearer are
     # cut here for the bare head, so one mesh serves with and without a helmet.
-    for ob in [o for o in cups if o.name.startswith(('Chin ','Soft padded rim'))]:
+    for ob in [o for o in cups if o.name.startswith(('Chin ','Soft padded rim','Rear elastic','Comms lead'))]:
         cups.remove(ob);objects.remove(ob);bpy.data.objects.remove(ob,do_unlink=True)
     def fit(p):
         if tier>1:return p
         return Vector((p.x,(7.1+(abs(p.y)-7.1)*.77)*copysign(1,p.y),158.72+(p.z-158.72)*.86))
     if tier==1:transform(cups,fit)
+    # One continuous return around the occiput. The old elastic stopped
+    # partway down each cheek and disappeared into the skin.
+    half=[fit(Vector((-5.27,9.44,157.77))),(-6.68,8.16,156.56),(-8.43,5.74,155.96),
+          (-9.05,3.37,155.66),(-9.52,1.84,155.52),(-9.72,0.,155.50)]
+    path=[tuple(v) for v in half]+[(x,-y,z) for x,y,z in half[-2::-1]]
+    bound_tape('Rear spring sleeve',h,pathfn(path,3),.98,'34332c',(0,0,1),thick=.23)
+    case('Nape clip',h,(-9.78,0.,155.51),(.43,2.77,1.32),'45453c',.15,shell)
+    case('Nape clip return',h,(-10.,0.,155.51),(.18,1.16,.99),'2e302d',.09,cloth)
+    # Both cable ends plug into the equipment, including the loose
+    # inventory mesh, rather than terminating halfway down a bare neck.
+    route=[fit(Vector((-5.17,9.61,157.36))),(-6.11,9.26,155.41),(-7.01,8.36,154.88),
+           (-8.78,5.81,154.96),(-9.42,3.47,154.68),(-9.90,2.02,154.92),(-9.94,1.15,155.26)]
+    wire=pathfn(route,4)
+    cord('Patch lead',h,wire,.126,'232524',shell,8)
+    for start in (1,19):
+        cord('Plug sleeve',h,wire[start:start+5],.237,'373832',shell,9)
+    for p in (wire[3],wire[20]):
+        case('Cord keeper',h,p,(.58,.46,.65),'2b2c26',.085,shell,(0,0,-15))
     for s in (-1,1):
         # A wedge of foam follows the temple and the jaw hinge at one edge and
         # the flat shell at the other. The middle stays open around the ear.
@@ -337,12 +399,37 @@ def comms(tier):
     if tier>1:
         for s in (-1,1):
             case('Outer cup',h,(-2.41,12.06*s,158.39),(6.27,2.01,6.93),'576057' if tier==2 else '585e65',.97,shell,(0,-8,0),5)
-            case('Soft key',h,(-2.39,13.11*s,158.11),(4.46,.32,3.82),'313530',.65,shell,(0,-10,0),3)
-            for i in range(3):
-                case('Acoustic slot',h,(-3.11+i*.84,13.29*s,158.42),(.43,.27,1.67),'80836e',.14,shell,(0,-11,0))
+            base=Vector((-2.42,s*13.08,158.44))
+            def on_cup(x,y,z):return base+Matrix.Rotation(radians(-8),3,'Y')@Vector((x,y*s,z))
+            def tab(label,p,size,color,slot=shell):
+                case(label,h,on_cup(*p),size,color,.145,slot,(0,-8,0),3)
+            # A sealed rim, raised controls and inset grilles sit on the
+            # ABS housing. Avoid a texture-only pattern on the flat cup.
+            for a,b,depth,r,c in [(2.73,3.14,-.12,.109,'252823'),(2.37,2.78,.01,.054,'747668')]:
+                cord('Gasket',h,[on_cup(x,depth,z) for x,z in oval_path(a,b,39,.48)],r,c,shell,6)
+            tab('Sealed lid',(0,.015,.24),(3.56,.34,3.31),'313733')
+            tab('Wind screen',(0,.19,.55),(2.89,.084,1.81),'1c201e',cloth)
+            for j in range(7):
+                tab('Sound port',((j-3)*.404,.265,.51),(.143,.117,1.39-abs(j-3)*.111),'696c5e')
+            for dx in (-1.89,1.88):
+                for dz in (-2.23,2.25):
+                    stud('Cup screw',h,on_cup(dx,-.018,dz),(0,s,0),.217,'747873')
+            for j in range(3):
+                tab('Weather key',((j-1)*1.02,.112,-1.91),(.83,.35,.72),'242622')
+                tab('Key ridge',((j-1)*1.02,.303,-1.91),(.406,.074,.084),'a49976' if j!=1 else 'b77b46')
+            tab('Volume notch',(1.02,.303,-1.91),(.084,.073,.41),'a49976')
+            tab('Return catch',(0,.154,2.48),(1.57,.45,.43),'545a52')
+            tab('Pivot',(-2.82,-.17,-.27),(.51,.78,1.39),'30342f')
+            stud('Pivot cap',h,on_cup(-2.82,.227,-.27),(0,s,0),.24,'716c58')
         path=[(-3.17,-12.92,155.93),(2.71,-12.28,153.63),(8.88,-10.68,151.57),
               (12.83,-6.33,151.23),(14.66,-2.75,151.05)]
-        longline('Microphone boom',h,path,.237,'262a29',shell,9,6)
+        longline('Microphone boom',h,path,.169,'252927',shell,9,6)
+        wire=pathfn(path,8)
+        cord('Flexible sleeve',h,wire[2:11],.247,'292d2b',shell,10)
+        for at in (2,4,6,8,10):
+            cord('Sleeve ring',h,wire[at:at+2],.296,'454945',shell,8)
+        cord('Collar',h,wire[-9:-6],.32,'606359',hardware,11)
+        stud('Boom swivel',h,(-3.22,-12.86,155.96),(0,-1,0),.55,'454a48')
         case('Foam boom cover',h,(14.72,-2.71,151.05),(2.41,3.84,2.12),dark,1.,cloth,(0,0,-20),5)
         if tier==3:
             for s in (-1,1):
@@ -360,22 +447,40 @@ def filters(tier):
         a=1.-s*s
         return Vector((7.23+(4.07+.45*tier)*a-.81*(1-v)+pad,
                        s*(5.53+.78*v+.46*sin(v*pi)),149.32+1.42*s*s+v*(7.69-.44*s*s)+1.1*a*v*v))
-    patch('Filter shell',h,facepiece,28,19,tone,shell)
+    patch('Filter shell',h,facepiece,28,19,tone,cloth if tier==1 else shell)
+    patch('Face lining',h,lambda u,v:facepiece(u,v,-.236),28,19,'262a28',cloth,reverse=True)
     welt('Foam rim',h,facepiece,'282923',.33,18,slot=shell)
+    outer=lambda u,v:facepiece(.029+.942*u,.064+.877*v,.092)
+    welt('Bonded return',h,outer,lum(tone,1.31),.087,18,slot=shell)
+    for v in (.18,.86):
+        # Close the band around the hairline; the two independent ends
+        # were particularly obvious in the loose-item turntable.
+        z=facepiece(1.,v).z-.57
+        half=[(-3.85,7.42,z+.13),(-6.31,6.82,z+.52),(-8.58,5.18,z+1.16),
+              (-9.72,2.72,z+1.27),(-9.96,0.,z+1.23)]
+        path=half+[(x,-y,z0) for x,y,z0 in half[-2::-1]]
+        bound_tape('Return band',h,pathfn(path),.92,'353632',(0,0,1),thick=.204)
     for right in (0,1):
         s=1 if right else -1
         for v in (.18,.86):
             p=facepiece(right,v)
-            bound_tape('Elastic',h,[p,(4.7,s*7.53,p.z-.27),(1.8,s*7.96,p.z-.69),(-4.3,s*7.1,p.z-.19)],
-                       .96,'373732',(0,0,1),thick=.25)
+            path=[p,(4.7,s*7.53,p.z-.27),(1.8,s*7.96,p.z-.69),(-3.85,s*7.42,p.z-.44)]
+            bound_tape('Elastic',h,pathfn(path,4),.96,'373732',(0,0,1),thick=.25)
+            case('Elastic clip',h,(5.43,7.22*s,p.z-.19),(1.12,.61,1.39),'30332f',.19,shell,(0,0,-23*s))
+            stud('Elastic pin',h,(5.56,7.52*s,p.z-.19),(.37,s,0),.23,'545446')
         pos=Vector((9.64,s*4.62,152.33))
         if tier==1:
             for v in (.32,.51,.71):
                 cord('Pleat',h,[facepiece(t,v,.14) for t in seq(.5,right,16)],.086,'4e493d')
         if tier==2:
             case('Side pad',h,pos,(2.06,4.02,4.53),'444d44',.67,shell,(0,-6,39*s))
-            for z in (-1,-.52,-.04,.44,.92):
-                case('Louvre',h,pos+Vector((.88,s*.73,z)),(.22,2.65,.26),'252827',.08,shell,(0,-6,39*s))
+            face=Vector((.772,.632*s,.104))
+            side=Vector((-.632*s,.772,0))
+            case('Carbon window',h,pos+face*1.041,(.16,3.21,3.28),'1c201f',.124,cloth,(0,-6,39*s))
+            for z in (-1.11,-.665,-.22,.22,.665,1.11):
+                case('Louvre',h,pos+face*1.195+Vector((-.093*z,0,z)),(.361,2.74,.189),'424943',.057,shell,(0,17,39*s))
+            for sign in (-1,1):
+                stud('Grille pin',h,pos+face*1.02+side*sign*1.31+Vector((0,0,1.742*sign)),face,.167,'757568')
         if tier==3:
             d=Vector((.77,.59*s,-.25)).normalized()
             vertical=d.cross(Vector((0,0,1))).normalized()
@@ -387,11 +492,22 @@ def filters(tier):
                  [lum('444845',1.+.15*sin(i//28*2)) for i in range(28*len(rings))],shell)
             for r,c in ((2.61,'242923'),(1.98,'6e7469'),(1.21,'333937')):
                 cord('Filter ribs',h,[ring(a,r,3.63) for a in seq(0,tau,32)],.21,c,shell)
+            for j in range(-5,6):
+                r=.428*j
+                reach=sqrt(2.54**2-r*r)
+                cord('Intake slat',h,[pos+d*3.642+vertical*r+perp*a for a in (-reach,reach)],.095,'323836',shell,6)
+            for j in range(26):
+                a=(j/26)*tau
+                cord('Filter knurl',h,[ring(a,3.153,z) for z in (2.39,2.971)],.087,'5e645d',shell,5)
     if tier>1:hood.goggles()
     x=11.01+.54*tier
     case('Front seal',h,(x,0,153.03),(1.67,4.11,3.93),'292d2c',.68,shell)
-    for y in (-.92,-.48,0,.48,.92):
-        case('Grille',h,(x+.89,y,152.99),(.18,.18,2.21),'7b7b69',.05,shell)
+    case('Valve fabric',h,(x+.827,0.,153.026),(.16,3.24,3.052),'151c1a',.14,cloth)
+    for y in (-1.18,-.79,-.395,0,.395,.79,1.18):
+        case('Grille',h,(x+.982,y,152.99),(.20,.124,2.61-.37*y*y),'65695e',.059,shell)
+    for y in (-1.43,1.43):
+        for dz in (-1.31,1.31):
+            stud('Rim inset',h,(x+.821,y,153.03+dz),(1,0,0),.14,'545c54')
 
 def strongbox(tier):
     section('15 / Belt vault')

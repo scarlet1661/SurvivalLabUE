@@ -18,7 +18,12 @@ if source.stem=='Patrol-Pack-01':
     key='Pack06'
 output.mkdir(parents=True, exist_ok=True)
 digest = hashlib.sha256(source.read_bytes()).hexdigest()
-assert digest == json.loads((source.parent / 'receipt.json').read_text('utf8'))['glb_hash']
+receipt = json.loads((source.parent / 'receipt.json').read_text('utf8'))
+if source.stem=='T0008-Helmet02':
+    key='HighCut'
+    assert receipt['original']==[source.name,source.stat().st_size,digest]
+else:
+    assert digest == receipt['glb_hash']
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=str(source), merge_vertices=False)
 obj, = (o for o in bpy.context.scene.objects if o.type == 'MESH')
@@ -56,7 +61,7 @@ reduce.argtypes = [ptr, ptr, size, ptr, size, size, ptr, size, ptr, size,
 reduce.restype = size
 result = np.empty_like(idx)
 error = ct.c_float()
-limit = {'Radio': 60000, 'Recorder': 78000, 'Board': 17000, 'Flip': 26000, 'Pump': 90000, 'Clip': 13500, 'Row': 140000, 'Clock': 112000, 'Yard': 164000, 'Silica': 15500, 'Tug': 71000, 'Escort': 120000, 'Tank': 21000, 'Pack06': 156000, 'WallTent': 215000}[key]
+limit = {'Radio': 60000, 'Recorder': 78000, 'Board': 17000, 'Flip': 26000, 'Pump': 90000, 'Clip': 13500, 'Row': 140000, 'Clock': 112000, 'Yard': 164000, 'Silica': 15500, 'Tug': 71000, 'Escort': 120000, 'Tank': 21000, 'Pack06': 156000, 'WallTent': 215000, 'HighCut': 88000}[key]
 count = reduce(result.ctypes.data, idx.ctypes.data, ni, p.ctypes.data, nv, p.strides[0],
                a.ctypes.data, a.strides[0], scale.ctypes.data, len(scale), None,
                limit * 3, .0021, 0, ct.byref(error))

@@ -14,6 +14,10 @@ PLATES.mkdir(parents=True,exist_ok=True)
 
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    return lights()
+
+
+def lights():
     sc=bpy.context.scene
     sc.render.engine='CYCLES'
     sc.cycles.samples=14

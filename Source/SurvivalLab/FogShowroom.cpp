@@ -18,6 +18,8 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "Engine/Texture.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "Engine/StaticMeshActor.h"
 #include "EngineUtils.h"
@@ -421,14 +423,31 @@ void ARidgeHUD::BuildDisplays()
 // display. Inspect only the parts that will actually be photographed.
 static bool CanExpose(const USceneCaptureComponent2D& Lens)
 {
+#if WITH_EDITOR
+    TSet<const UMaterialInterface*> Seen;
+    TArray<UTexture*> Maps;
+#endif
     for(const auto& Ref:Lens.ShowOnlyComponents)
     {
         auto* Part=Ref.Get();
-        if(!Part||!Part->GetSceneProxy())return false;
+        if(!Part||!Part->GetSceneProxy()||Part->IsRenderStateDirty()||
+           Part->GetPSOPrecacheComponentData().UsePSOPrecacheFallbackMaterial())return false;
 #if WITH_EDITOR
         if(auto* Mesh=Cast<UMeshComponent>(Part))
             for(int Index=0;Index<Mesh->GetNumMaterials();++Index)
-                if(const auto* Material=Mesh->GetMaterial(Index);Material&&Material->IsCompiling())return false;
+            {
+                const auto* Material=Mesh->GetMaterial(Index);
+                if(!Material||Seen.Contains(Material))continue;
+                Seen.Add(Material);
+                if(Material->IsCompiling())return false;
+                // At cold start even a complete shader can still bind
+                // the transient 32 px swatch from an async texture build.
+                // Defer this one-shot exposure without blocking the game.
+                Maps.Reset();
+                Material->GetUsedTextures(Maps);
+                for(const UTexture* Map:Maps)
+                    if(Map&&Map->IsDefaultTexture())return false;
+            }
 #endif
     }
     return true;
@@ -442,9 +461,36 @@ void ARidgeHUD::FinishDisplays()
         // The first HUD tick after travel can precede the scene update for
         // registered lights and final transforms. Give it a render boundary.
         for(int I=0;I<Samples.Num();++I)Dispatch::Frame(Samples[I],I,0);
+        // A one-shot, distant capture does not look like a player camera
+        // to texture streaming. Request a 1K sheet for the 320px cells,
+        // not a permanent load of the entire collection of 4K originals.
+        TSet<const UMaterialInterface*> Seen;
+        TSet<UTexture2D*> Sheets;
+        TArray<UTexture*> Textures;
+        for(const auto& Sample:Samples)if(Sample)
+            for(int Slot=0;Slot<Sample->GetNumMaterials();++Slot)
+            {
+                const auto* Surface=Sample->GetMaterial(Slot);
+                if(!Surface||Seen.Contains(Surface))continue;
+                Seen.Add(Surface);
+                Textures.Reset();
+                Surface->GetUsedTextures(Textures);
+                for(UTexture* Tex:Textures)
+                    if(auto* Map=Cast<UTexture2D>(Tex);Map&&Map->RenderResourceSupportsStreaming())
+                        Sheets.Add(Map);
+            }
+        for(UTexture2D* Map:Sheets)
+        {
+            const int Goal=FMath::Min<int>(11,Map->GetStreamableResourceState().MaxNumLODs);
+            if(Map->GetNumResidentMips()<Goal&&(Map->HasPendingInitOrStreaming()||Map->StreamIn(Goal,true)))
+                RackRequests.Add(Map);
+        }
         bRackFramed=true;
         return;
     }
+    for(const auto& Ref:RackRequests)
+        if(const UTexture2D* Map=Ref.Get();Map&&Map->HasPendingInitOrStreaming())return;
+    RackRequests.Reset();
     for(auto& Lens:PendingDisplays)Lens->CaptureScene();
     for(auto& Lens:PendingDisplays)
         if(auto* CaptureHost=Lens->GetOwner();IsValid(CaptureHost)&&CaptureHost!=Studio)CaptureHost->Destroy();

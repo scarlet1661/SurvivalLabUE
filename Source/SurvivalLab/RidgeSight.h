@@ -74,6 +74,9 @@ struct FPatrolMount
         Shoulder=(Tilted-Initial)*.82f;
         Head=Neck+Tilted;
         const auto Residual=Head-Pivot-Offset*Blend;
-        Eye+=(Residual-DirectionOfLoad*(Residual|DirectionOfLoad))*Blend;
+        // Bring the sight and both grips back together along the view ray.
+        // The prone torso has less give. Its rolled shoulder travels less.
+        const double Draw=FMath::Lerp(.56,.29,double(Low));
+        Eye+=(Residual-DirectionOfLoad*((Residual|DirectionOfLoad)+Draw))*Blend;
     }
 };

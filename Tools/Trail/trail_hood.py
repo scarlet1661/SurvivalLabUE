@@ -100,11 +100,24 @@ def goggles():
                     cord('Rubber gasket',h,[glass(u,v,off,sx,sz) for u in seq(-1,1,48)],rad,col,shell)
         cord('Goggle outer',h,[glass(s,v,-.43,1.12,1.21) for v in seq(-1,1,10)],.28,black,shell,8)
         cord('Goggle seal',h,[glass(s,v,.015) for v in seq(-1,1,9)],.119,coal,shell)
-        bound_tape('Elastic temple',h,[(5.22,s*8.15,160.34),(3.27,s*8.93,160.4),
-            (1.35,s*9.18,160.55),(-3.68,s*8.93,160.65),(-7.35,s*7.02,160.53)],3.45,shadow,(0,0,1))
         case('Temple clamp',h,(4.29,s*8.85,160.2),(2.92,1.01,3.87),seal,.45,shell,(s*-3,0,s*-14))
         for x in (3.58,5.07):
             case('Seal lip',h,(x,s*(10.24-x*.223),160.2),(.28,.42,3.31),basalt,.13,shell,(0,0,s*-14))
+
+    # This is one closed goggle strap, also when viewed as a loose item.
+    # Leave space below it for the two narrower bands of the respirator.
+    side=[(5.22,8.15,160.34),(3.27,8.93,160.4),(1.35,9.18,160.55),
+          (-3.68,8.93,160.65),(-7.35,7.02,160.53),(-9.49,4.36,160.59),
+          (-10.52,2.0,160.49),(-10.72,0,160.46)]
+    loop=pathfn(side+[(x,-y,z) for x,y,z in side[-2::-1]],4)
+    bound_tape('Elastic temple',h,loop,3.45,shadow,(0,0,1),thick=.287)
+    # End of adjustment webbing returns through a rectangular keeper.
+    for y in (-1.12,1.12):
+        case('Headband lock',h,(-10.83,y,160.46),(.56,.417,3.77),seal,.146,shell)
+    for z in (158.71,162.21):
+        case('Return crossbar',h,(-10.89,0,z),(.434,2.48,.379),basalt,.139,shell)
+    bound_tape('Woven return',h,[(-10.73,-1.28,160.46),(-11.03,-.63,160.46),
+        (-11.04,.61,160.46),(-10.73,1.28,160.46)],3.03,shadow,(0,0,1),thick=.195)
 
 def helmet():
     section('03 / Six gore helmet cover')

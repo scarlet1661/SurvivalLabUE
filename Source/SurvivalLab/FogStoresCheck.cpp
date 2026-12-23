@@ -86,6 +86,20 @@ void ARidgeController::StoresBench()
             }
             if(Edges<40){UE_LOG(LogTemp,Error,TEXT("Missing shelf %d (%s): %d edges"),I,Dispatch::Names[I],Edges);Complete=false;}
         }
+        // A neutral fallback shader can pass the edge check on all 110
+        // silhouettes. The printed red stripe on the IC box must survive
+        // every level travel, not just the cold start in Display.
+        int Red=0;
+        for(int Y=N/4;Y<3*N/4;++Y)for(int X=N/4;X<3*N/4;++X)
+        {
+            const auto& C=P[Y*Wd+6*N+X];
+            Red+=int(C.R)>int(C.G)+32&&int(C.R)>int(C.B)+32;
+        }
+        if(Red<=6)
+        {
+            UE_LOG(LogTemp,Error,TEXT("Missing colour on shelf after travel, IC stripe has %d samples"),Red);
+            Complete=false;
+        }
         // Retain a diagnostic readback only for an isolated proof. The
         // render target uses inverse alpha for compositing inside the game.
         FString Group;

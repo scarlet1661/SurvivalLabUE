@@ -7,7 +7,7 @@ import sys
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parent/'Trail'))
 from trail_fit import *
-import trail_head,trail_jacket,trail_legs,trail_harness,trail_pack,trail_surface
+import field_uniform,field_skin,trail_head,trail_jacket,trail_legs,trail_harness,trail_pack,trail_surface
 
 import field_grip, articulation
 import trail_layers as layers
@@ -23,9 +23,10 @@ def category(ob):return int(ob.users_collection[0].name[:2])
 # Rebuild the fitted headset and its matching inventory meshes in one pass.
 base_only='--base-only' in args
 head_fit='--head-fit' in args
-if sum(flag in args for flag in ('--base-only','--head-fit','--web-fit','--pack-fit'))>1:
+if sum(flag in args for flag in ('--base-only','--head-fit','--web-fit','--pack-fit','--crown-fit'))>1:
     raise ValueError('Select one wardrobe export')
-web_layers=('PatrolVest','Rig') if '--web-fit' in args else ('RoadPack',) if '--pack-fit' in args else ()
+web_layers=(('PatrolVest','Rig') if '--web-fit' in args else ('RoadPack',) if '--pack-fit' in args else
+            ('Helmet','EarSet','Mask') if '--crown-fit' in args else ())
 trail_head.make()
 head_parts=len(objects)
 trail_jacket.make(field_grip)
@@ -60,8 +61,29 @@ for key,items in layers_by_name.items():
     if not draft:
         tree=trail_surface.surface_tree(items)
         if key=='PatrolBase':tree_body=tree
-        for i,o in enumerate(items):trail_surface.dye(o,tree,i,20)
+        for i,o in enumerate(items):
+            if o.data.materials[0].name not in ('HighCut','TrailPack06'):
+                trail_surface.dye(o,tree,i,20)
+    if key=='PatrolBase':
+        field_skin.mount(items[:head_parts],0)
+        field_uniform.panels(items[head_parts:])
     print('SURFACE',key,len(items),sum(len(o.data.vertices) for o in items),flush=True)
+# The soft backpack rests with its straps cinched when off the body.
+# Store that pose in the same editable source. It shares the four master
+# pieces, atlas and exact sockets, but does not contain the torso webbing.
+rest={}
+if 'RoadPack2' in layers_by_name:
+    from field_pack import make
+    pieces=batch(make,True)
+    rest['RoadPack2']=pieces
+    layers.pigment(pieces,'6a725a')
+    if not draft:
+        tree=trail_surface.surface_tree(pieces)
+        for i,o in enumerate(pieces):
+            if o.data.materials[0].name!='TrailPack06':trail_surface.dye(o,tree,i,20)
+    group=pieces[0].users_collection[0]
+    group.name='RoadPack2 / on shelf'
+    group.hide_render=True
 for group in list(sc.collection.children):
     if not len(group.objects):bpy.data.collections.remove(group)
 bpy.ops.object.select_all(action='DESELECT')
@@ -136,6 +158,14 @@ def export(key,pieces,level=0,head_count=0):
             'materials':[m.name for m in out.data.materials]}
     if key!='PatrolBase':
         rig.select_set(False)
+        if key in rest:
+            bpy.data.objects.remove(out,do_unlink=True)
+            copies=[]
+            for original in rest[key]:
+                ob=original.copy();ob.data=original.data.copy()
+                sc.collection.objects.link(ob);copies.append(ob)
+            out=join_parts(copies)
+            assert set(record['materials'])=={m.name for m in out.data.materials},(record,[m.name for m in out.data.materials])
         out.name=out.data.name='SM_'+key
         out.parent=None;out.modifiers.clear();out.vertex_groups.clear()
         center=sum((Vector(v) for v in out.bound_box),Vector())/8
@@ -159,6 +189,7 @@ for level in (1,2):
     face=objects[start:]
     if not draft:
         for i,o in enumerate(face):trail_surface.dye(o,tree_body,i,20)
+    field_skin.mount(face,level)
     smaller=export('PatrolBase',face+layers_by_name['PatrolBase'][head_parts:],level,len(face))
     assert set(smaller['materials'])==set(near['materials'])
     near['lods'].append(smaller['vertices'])

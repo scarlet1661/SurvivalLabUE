@@ -220,7 +220,7 @@ void ARidgeCharacter::DressOutfit(const FFogEquipment& Outfit,bool Preview,int32
         return Result;
     };
     const FVector Chest=Reference(TEXT("Chest")).GetTranslation();
-    const double Rear=PackRank==3?42.65:PackRank==2?33.2:PackRank==1?30.:Outfit.Rank[Vest]?21.:16.;
+    const double Rear=PackRank==3?42.65:PackRank==2?36.0:PackRank==1?30.:Outfit.Rank[Vest]?21.:16.;
     // Follow the tangent between the large pack's bedroll and lower pouch.
     const FQuat Tilt=FQuat(FVector::RightVector,FMath::DegreesToRadians(PackRank==3?-20.5:0.));
     // Without a pack the sling rides lower so a turned helmet can clear it.

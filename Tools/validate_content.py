@@ -50,7 +50,7 @@ for source in sorted(content.rglob("*.uasset")):
         for index,name in enumerate(names):
             mat=obj.get_material(index)
             if name=="FactoryStock":name="BridgePlate" if "BridgePlate" in names else "Rubber"
-            if short.startswith("Field/"):name=finish_slot(source.stem,name)
+            if short.startswith(("Field/","Holster32/")):name=finish_slot(source.stem,name)
             prefix="Trail/M_Trail_" if short in wearable else "Materials/M_"
             assert mat and mat.get_path_name().split(".")[0]==base+prefix+name,(short,name,mat)
         used=[meshes.get_lod_material_slot(obj,0,i) for i in range(obj.get_num_sections(0))]
@@ -149,13 +149,45 @@ for name in ["PatrolBase"]+pieces:
     assert vertices[0]>vertices[1]>vertices[2]>0,(name,vertices)
     assert sk.get_num_sections(body,0)==len(slots) and all(sk.get_num_sections(body,i)>0 for i in (1,2)),name
     if name=="PatrolBase":
-        assert {"Blink","Grip_L","Grip_R","Cup_L","Cup_R","Gather_L","Gather_R","ThumbPress_L","ThumbPress_R","Cradle_L","Cradle_R"} <= set(map(str,body.get_all_morph_target_names())),name
+        assert {"Skin06","PatrolDye"}<=slots,slots
+        dyed=assets["Trail/M_Trail_PatrolDye"]
+        weave=assets["Trail/T_AshCloth"]
+        assert {weave,assets["Trail/T_FieldCloth"],assets["Trail/T_FieldThread_N"]}<=set(u.MaterialEditingLibrary.get_used_textures(dyed))
+        assert weave.get_editor_property('srgb') and weave.get_editor_property('address_x')==u.TextureAddress.TA_MIRROR
+        assert weave.get_editor_property('power_of_two_mode')==u.TexturePowerOfTwoSetting.STRETCH_TO_POWER_OF_TWO
+        portrait=assets["Trail/T_PatrolFace"]
+        face_mat=assets["Trail/M_Trail_Skin06"]
+        assert {portrait,assets["Trail/T_FieldThread_N"]}<=set(u.MaterialEditingLibrary.get_used_textures(face_mat))
+        assert portrait.get_editor_property("srgb") and face_mat.get_editor_property("used_with_skeletal_mesh")
+        dims=str(lib.get_tag_values(portrait.get_path_name()).get(u.Name('Dimensions'),""))
+        assert re.fullmatch(r'4096\s*[xX]\s*2048',dims),dims
+        assert {"Glance","Strain","Blink","Grip_L","Grip_R","Cup_L","Cup_R","Gather_L","Gather_R","ThumbPress_L","ThumbPress_R","Cradle_L","Cradle_R"} <= set(map(str,body.get_all_morph_target_names())),name
         for label in slots:
             assert assets["Trail/M_Trail_"+label].get_editor_property('used_with_morph_targets'),label
     else:
         preview=assets["Field/SM_"+name]
         shown={str(m.get_editor_property("material_slot_name")) for m in preview.get_editor_property("static_materials")}
         assert slots==shown,(name,slots,shown)
+        assert ('HighCut' in slots)==(name=='Helmet2'),(name,slots)
+        assert ('TrailPack06' in slots)==(name=='RoadPack2'),(name,slots)
+field_garments={'HighCut':True,'TrailPack06':False}
+for spec,flip_y in field_garments.items():
+    surface=assets['Trail/M_Trail_'+spec]
+    assert surface.get_editor_property('used_with_skeletal_mesh'),spec
+    samples=u.MaterialEditingLibrary.get_used_textures(surface)
+    for suffix,fmt in (('Base',u.TextureCompressionSettings.TC_DEFAULT),
+                       ('Normal',u.TextureCompressionSettings.TC_NORMALMAP),
+                       ('ORM',u.TextureCompressionSettings.TC_MASKS)):
+        image=assets['Field/T_'+spec+'_'+suffix]
+        assert image in samples and image.get_editor_property('compression_settings')==fmt,(spec,suffix)
+        assert image.get_editor_property('srgb')==(suffix=='Base'),(spec,suffix)
+        assert image.get_editor_property('flip_green_channel')==(flip_y and suffix=='Normal'),(spec,suffix)
+        # At cold editor startup the async compilation placeholder can
+        # still be bound. Query the saved texture's own registry record.
+        dims=str(lib.get_tag_values(image.get_path_name()).get(u.Name('Dimensions'),''))
+        view=(image.blueprint_get_size_x(),image.blueprint_get_size_y())
+        u.log(f'[Ridge] GARMENT_MAP {spec} {suffix} {dims} current={view}')
+        assert re.fullmatch(r'4096\s*[xX]\s*4096',dims),(spec,suffix,dims,view)
 catalogue=(content.parents[1]/"Source"/"SurvivalLab"/"FogStockModels.h").read_text(encoding="utf-8")
 goods=re.findall(r'TEXT\("([A-Za-z0-9]+)"\)',catalogue)
 assert len(goods)==len(set(goods))==110 and set(pieces)<=set(goods)

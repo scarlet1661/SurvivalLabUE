@@ -20,30 +20,33 @@ def put(obj, **attrs):
     return obj
 
 
-def texture(src, label, suffix, fmt):
+def texture(src, label, suffix, fmt, gltf=False):
     key = 'T_' + label + '_' + suffix
-    task = put(u.AssetImportTask(), filename=str(src / (key + '.png')), destination_path=base+'/Field',
+    task = put(u.AssetImportTask(), filename=str(src / (key + ('.jpg' if gltf else '.png'))), destination_path=base+'/Field',
                destination_name=key, automated=True, replace_existing=True, save=True)
     tools.import_asset_tasks([task])
     assert task.get_editor_property('imported_object_paths'), key
     img = lib.load_asset(base + '/Field/' + key)
-    put(img, compression_settings=fmt, srgb=(suffix == 'Base'), flip_green_channel=False)
+    put(img, compression_settings=fmt, srgb=(suffix == 'Base'), flip_green_channel=(gltf and suffix=='Normal'))
     assert lib.save_loaded_asset(img, False)
     return img
 
 
-def material(src, name, finish=None):
-    label = 'M_' + name
-    path = base + '/Materials/' + label
+def material(src, name, finish=None, *, garment=False, gltf=False):
+    label = ('M_Trail_' if garment else 'M_') + name
+    folder = base + ('/Trail' if garment else '/Materials')
+    path = folder + '/' + label
     if lib.does_asset_exist(path):
         mat = lib.load_asset(path)
         edit.delete_all_material_expressions(mat)
     else:
-        mat = tools.create_asset(label, base + '/Materials', u.Material, u.MaterialFactoryNew())
+        mat = tools.create_asset(label, folder, u.Material, u.MaterialFactoryNew())
     assert mat
+    if garment:
+        put(mat,used_with_skeletal_mesh=True)
 
     def node(index, suffix, compression, sampler):
-        img = texture(src, name, suffix, compression)
+        img = texture(src, name, suffix, compression, gltf)
         return put(edit.create_material_expression(mat, u.MaterialExpressionTextureSample, -450, index * 324),
                    texture=img, sampler_type=sampler)
 

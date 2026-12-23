@@ -30,7 +30,7 @@ items=wardrobe['layers']
 if head_fit:
     names=['EarSet'+str(t) for t in (1,2,3)]
 elif web_fit:
-    layers=('RoadPack',) if len(items)==4 else ('PatrolVest','Rig')
+    layers=(('Helmet','EarSet','Mask') if len(items)==10 else ('RoadPack',) if len(items)==4 else ('PatrolVest','Rig'))
     names=[k+str(t) for t in (1,2,3) for k in layers]
 if head_fit or web_fit:
     assert [entry['name'] for entry in items]==['PatrolBase',*names]

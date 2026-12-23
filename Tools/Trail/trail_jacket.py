@@ -1,6 +1,7 @@
 """Split collar shell, set-in sleeves and fitted leather gloves."""
 from trail_fit import *
 import field_finish as detail
+import field_uniform
 
 jacket_folds=[
   (96.7,.46,1.02,.15,2.11,1.62,.4),(98.9,-.73,1.45,-.8,.95,2.9,1.2),
@@ -48,6 +49,7 @@ def shirt():
     for z in seq(94.88,145,59):
         row=[coat(z,tau*i/54) for i in range(54)];rows.append(row);tones+=[tint(z,tau*i/54,v) for i,v in enumerate(row)]
     skin('Bloused jacket',trunk,rows,tones)
+    field_uniform.pockets(coat)
     for s in (-1,1):
         seam('Raglan seam',trunk,coat,125,143,.92*s,.49*s,.06,'55513e',.126,18)
         seam('Raglan stitch',trunk,coat,125,143,.938*s,.52*s,.092,web,.057,18)
@@ -185,6 +187,7 @@ def sleeve(s,tag,poses=None):
         a=sleeve_bag(.055+.89*u,.514+.452*v)
         return a+Vector((.016,s*(.158+.035*cos(8*u)),0))
     patch('Arm hook fastener',binding,flap,12,7,'403f34',reverse=s<0)
+    field_uniform.tag(binding,flap,s)
     welt('Arm hook hem',binding,flap,'73684e',.065,9)
     # Zipper inset follows the sleeve pattern.
     track=[sleeve_bag(.046,v)+Vector((0,s*.12,0)) for v in seq(.02,.967,15)]
