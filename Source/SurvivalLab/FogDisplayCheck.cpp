@@ -335,15 +335,22 @@ void ARidgeController::DisplayBench()
             Frame(Page==EFogPage::Market&&V->Ledger.Credits==1800,Care?TEXT("ui-23-care"):TEXT("ui-23-market"),Care?1063:1060);
             break;
         }
-        case 1060:case 1063:
+        case 1060:
+            if(Click(EKeys::Three))Advance(4068);
+            break;
+        case 4068:
+            Frame(Page==EFogPage::Market&&CompareTier==3&&Choice==FogStore::Primary&&V->Ledger.Credits==1800&&
+                H->DeskId==FogStore::Model(FogStore::Kind(FogStore::Primary,3)),TEXT("ui-23-weigh"),4069);
+            break;
+        case 4069:case 1063:
         {
-            const int Last=Stage==1060?FogStore::Slots+1:FogStore::CounterRow(FogStore::CareTobacco);
+            const int Last=Stage==4069?FogStore::Slots+1:FogStore::CounterRow(FogStore::CareTobacco);
             const auto* Edge=H->Buttons.FindByPredicate([&](const auto& B){return B.Key==EKeys::F9&&B.Index==Last;});
             if(!Check(Edge!=nullptr,TEXT("rightmost counter item exists")))return;
             const auto P=Physical(Edge->P+Edge->Size)-FVector2D(1,1);
             const bool Down=ProbePointer(GetWorld(),P,EProbe::Down,P);
             const bool Up=ProbePointer(GetWorld(),P,EProbe::Up,P);
-            if(Check(Down&&Up,TEXT("physical down/up one pixel inside lower right")))Advance();
+            if(Check(Down&&Up,TEXT("physical down/up one pixel inside lower right")))Advance(Stage==4069?1061:1064);
             break;
         }
         case 1061:
@@ -434,7 +441,17 @@ void ARidgeController::DisplayBench()
         case 4: Frame(Page==EFogPage::Workshop,TEXT("ui-02-shop"));break;
         case 5:
             if(!Check(Choice==Fog::Carrier&&V->Module<0,TEXT("browse devices from unequipped workshop")))return;
-            if(Click(EKeys::F10,0))Advance(980);break;
+            if(Click(EKeys::F10,1))Advance(4982);break;
+        case 4982:
+        {
+            const auto P=Physical({H->Width*.5-648.+464.+217.+433.,H->Height*.5-384.+165.+309.});
+            if(Check(WorkMaterial==1&&ProbePointer(GetWorld(),P,EProbe::Hover,P),TEXT("point at the basin fixture pair")))Advance();
+            break;
+        }
+        case 4983:
+            Frame(Page==EFogPage::Workshop&&Choice==Fog::Carrier&&WorkMaterial==1&&V->Ledger.Revision==0,
+                TEXT("ui-02-map-pair"));break;
+        case 4984:if(Click(EKeys::F10,0))Advance(980);break;
         case 980:
             if(Check(WorkMaterial==0&&WorkMore==0,TEXT("focus cloth in component needs"))&&Click(EKeys::F8,3))Advance();break;
         case 981:
@@ -463,7 +480,22 @@ void ARidgeController::DisplayBench()
         case 975:Press(EKeys::Up);Advance();break;
         case 976:
             Frame(Page==EFogPage::Workshop&&Choice==Fog::Coupler&&Fog::Recipe(Choice).A==5,TEXT("ui-02-coils"));break;
-        case 977:Press(EKeys::Down);Advance();break;
+        case 977:case 4979:
+        {
+            const auto P=Physical({H->Width*.5-648.+464.+217.+(Stage==977?142.:433.),H->Height*.5-384.+165.+309.});
+            if(Check(ProbePointer(GetWorld(),P,EProbe::Hover,P),TEXT("read printed supply location without clicking")))
+                Advance(Stage==977?4978:4980);
+            break;
+        }
+        case 4978:case 4980:
+        {
+            const bool Second=Stage==4980;
+            const float X=H->Width*.5f-648.f+464.f+217.f+(Second?292.5f:0.f),Y=H->Height*.5f-384.f+165.f+280.f;
+            Frame(Page==EFogPage::Workshop&&Choice==Fog::Coupler&&H->RidgePlan&&H->BasinPlan&&
+                  H->Over(X,Y,288.f,58.f)&&V->Ledger.Revision==0,Second?TEXT("ui-02-map-bay"):TEXT("ui-02-map-ridge"),Second?4981:4979);
+            break;
+        }
+        case 4981:Press(EKeys::Down);Advance(978);break;
         case 978:
             if(Check(Choice==Fog::Carrier&&V->Module<0&&V->Ledger.Revision==0,TEXT("browsing components did not equip, craft or save"))&&
                Click(EKeys::Q,-1,true))Advance(6);break;

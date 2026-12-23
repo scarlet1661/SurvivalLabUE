@@ -548,6 +548,16 @@ for name in levels:
             assert len({str(a.get_editor_property("caption")) for a in nodes})==37,name
         else:
             assert sorted(ids)==list(range(39))+list(range(40,45))+[50],ids
+            survey=(content.parent.parent/"Source/SurvivalLab/FogSupplySurvey.inl").read_text("utf8")
+            rows=re.findall(r"\{(-?\d+),(-?\d+),(-?\d+),(-?\d+)\}",survey)
+            assert len(rows)==35,name
+            axis=0 if name=="NorthRidge" else 2
+            for n,row in enumerate(rows):
+                actor=nodes[ids.index(n)]
+                at=actor.get_actor_location()
+                assert abs(at.x-int(row[axis]))+abs(at.y-int(row[axis+1]))<.1,(name,n,at)
+                assert str(actor.get_editor_property("caption"))==("C" if axis==0 else "B")+f"{n+1:02d}",(name,n)
+            u.log(f"[Ridge] SUPPLY_SURVEY {name} markers={len(rows)}")
         for node,index in zip(nodes,ids):
             if index<35:
                 assert node.get_editor_property("bundle_asset")==assets["Field/SM_FreightBundle"],index

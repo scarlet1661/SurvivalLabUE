@@ -112,7 +112,7 @@ namespace FogWorks
             case First+7:Make(Kind(Mask,2),90,{{Cloth,1},{Optics,1}});break;
             case First+8:Make(Kind(Safe,2),470,{{Regulator,1},{Clasps,2},{6,1}});break;
             case First+9:
-                J.Name=TEXT("舱壁防潮架");J.Effect=TEXT("永久增加 16 格储物柜，独立于原扩建");
+                J.Name=TEXT("舱壁防潮架");J.Effect=TEXT("储物柜额外永久增加 16 格");
                 J.Improvement=Rack;J.Inputs={{Cloth,1},{Optics,1},{6,1}};J.Cost=280;break;
             case First+10:
                 J.Name=TEXT("甲板织机");J.Effect=TEXT("每卷布只需 1 个线轴，永久有效");

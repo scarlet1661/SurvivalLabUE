@@ -113,7 +113,9 @@ void ARidgeHUD::Depot(ARidgeController* PC)
             }
             const int Active=PC->WorkMaterial==Device.A||PC->WorkMaterial==Device.B?PC->WorkMaterial:
                 L.Stock[Device.A]>=Device.Qty&&!L.Stock[Device.B]?Device.B:Device.A;
-            Wash(B,T,832,148,SteelPlate,Ghost);
+            ChartPrint(B,T,832,148,.54f,.31f);
+            Wash(B,T,832,148,SteelPlate,Opacity(SeaInk,.14f));
+            Vignette(B+678,T+74,147,74,Opacity(SeaGlass,.19f));
             GearArt(Pick,B+603,T+2,148);
             Glyph(Icon::Module,B+28,T+15,22,Brass);
             const FString Rank=Qualified?FString(Materials?TEXT("材料已齐"):TEXT("已解锁")):
@@ -130,11 +132,13 @@ void ARidgeHUD::Depot(ARidgeController* PC)
                 const bool Ready=L.Stock[Item]>=Need,Focus=Item==Active;
                 const bool Hover=Over(A,T+174,379,89);
                 const auto Accent=Focus?Brass:Hover?Paper:Rule;
-                Panel(A,T+174,379,89,Hover?TabFill:Focus?SelectedInk:SteelPlate);
+                const float Light=Highlight(A,T+174,Hover);
+                Wash(A,T+174,379,89,Focus?SelectedInk:FMath::Lerp(SteelPlate,TabFill,Light),Shade);
                 Panel(A,T+174,3,89,Accent);
                 StockArt(Item,A+8,T+179,78);
                 Type(Fog::Goods(Item).Title,A+99,T+201,177,19,Ivory,Heavy);
                 Type(FString::Printf(TEXT("持有 %d     /     需要 %d"),L.Stock[Item],Need),A+99,T+237,188,16,Ready?Moss:Warm);
+                Meter(A+99,T+251,173,3,float(L.Stock[Item])/FMath::Max(Need,1),Ready?Moss:Brass,Need);
                 if(Ready)Glyph(Icon::Check,A+328,T+206,25,Moss);
                 else Type(FString::Printf(TEXT("缺 %d"),Need-L.Stock[Item]),A+291,T+218,66,17,Warm,Heavy,1);
                 Buttons.Add({{A,T+174},{379,89},EKeys::F10,Item});
@@ -148,8 +152,7 @@ void ARidgeHUD::Depot(ARidgeController* PC)
             Type(Fog::Goods(Active).Title,B+43,T+299,158,17,Ivory,Heavy);
             Type(TEXT("补给箱位置"),B+43,T+324,150,15,Ash);
             Panel(B+209,T+288,1,42,Rule);
-            Type(FogWorks::Supply(Active,0),B+234,T+296,553,16,Paper,Heavy);
-            Type(FogWorks::Supply(Active,1),B+234,T+322,553,16,Paper,Heavy);
+            SupplyPlates(Active,B+217,T+280,585,B,T,832);
             MaterialUses(PC,B+16,T+357,Active,FogStore::Device+Pick);
             Panel(B+30,T+408,771,1,Rule);
             if(Materials&&Qualified)ActionButton(B+30,T+425,323,54,TEXT("X    制作并装配"),EKeys::X);

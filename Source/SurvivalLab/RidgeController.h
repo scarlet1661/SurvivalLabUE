@@ -602,6 +602,7 @@ public:
     void Departure(ARidgeController* PC);
     void WorkDesk(ARidgeController* PC);
     void RecipeLink(float X,float Y,float W,int32 Id,const FString& Name);
+    void SupplyPlates(int Item,float X,float Y,float W,float AreaX,float AreaY,float AreaWidth);
     void MaterialUses(ARidgeController* PC,float X,float Y,int32 Material,int32 Current);
     void DutyDesk(ARidgeController* PC);
     void NightDesk(ARidgeController* PC);

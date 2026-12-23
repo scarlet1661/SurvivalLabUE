@@ -2,6 +2,96 @@
 #include "FogWorkshop.h"
 #include "FogCareer.h"
 #include "FogStyle.h"
+#include "Engine/Texture2D.h"
+
+// Printed before departure. No match state, randomised stops or rival visits.
+void ARidgeHUD::SupplyPlates(int Item,float X,float Y,float W,float AreaX,float AreaY,float AreaWidth)
+{
+    using namespace FogStyle;
+    using namespace FogWorks;
+    static constexpr int Spots[][4]={
+#include "FogSupplySurvey.inl"
+    };
+    static_assert(UE_ARRAY_COUNT(Spots)==Fog::Relay);
+    if(Item<0||Item>=6)
+    {
+        Type(Supply(Item,0),X+6,Y+29,W-10,16,Paper,Heavy);
+        return;
+    }
+    auto Print=[&](int Region,float L,float T,float H,bool Full)
+    {
+        const float Span=H*11420.f/8340.f;
+        auto* Sheet=Region?BasinPlan.Get():RidgePlan.Get();
+        if(Sheet)DrawTexture(Sheet,Left+L*Scale,Top+T*Scale,Span*Scale,H*Scale,0,0,
+            Region?1.f:11420.f/18260.f,1,FLinearColor(.74f,.83f,.82f));
+        Panel(L,T,Span,H,Opacity(SeaInk,Full?.13f:.21f));
+        for(int I=0;I<Fog::Relay;++I)
+        {
+            if(Rotating(I)||Specialty(I)!=Item)continue;
+            const float A=L+Span*.5f+H*Spots[I][Region*2]/8340.f;
+            const float B=T+H*.5f+H*Spots[I][Region*2+1]/8340.f;
+            const float D=Full?9:5;
+            Panel(A-D*.5f-1,B-D*.5f-1,D+2,D+2,Carbon);
+            Panel(A-D*.5f,B-D*.5f,D,D,Brass);
+            if(!Full)continue;
+            // B25 and B26 stand alongside one another. Put the label
+            // outside such a pair, leaving room at the edge of the sheet.
+            bool LeftOfSpot=A+53>L+Span;
+            for(int J=0;J<Fog::Relay&&!LeftOfSpot;++J)
+            {
+                if(Rotating(J)||Specialty(J)!=Item)continue;
+                const float DX=H*(Spots[J][Region*2]-Spots[I][Region*2])/8340.f;
+                const float DY=H*(Spots[J][Region*2+1]-Spots[I][Region*2+1])/8340.f;
+                LeftOfSpot=DX>0&&DX<61&&FMath::Abs(DY)<23;
+            }
+            const float TagX=A+(LeftOfSpot?-49:11);
+            Panel(TagX,B-11,38,22,Carbon);
+            Type(FString::Printf(TEXT("%s%02d"),Region?TEXT("B"):TEXT("C"),I+1),TagX,B,38,15,Warm,Dial,.5f);
+        }
+    };
+    FString Markers;
+    int Hover=INDEX_NONE;
+    const float Slot=W*.5f;
+    for(int Map=0;Map<2;++Map)
+    {
+        const float U=X+Slot*Map;
+        const bool Hot=Over(U,Y,Slot-4,58);
+        if(Hot)Hover=Map;
+        const float Light=Highlight(U,Y,Hot);
+        Wash(U,Y,Slot-4,58,SteelPlate,FMath::Lerp(Shade,TabFill,Light));
+        Print(Map,U+4,Y+4,50,false);
+        FString Index;
+        for(int I=0;I<Fog::Relay;++I)
+            if(!Rotating(I)&&Specialty(I)==Item)Index+=FString::Printf(TEXT("%s%02d  "),Map?TEXT("B"):TEXT("C"),I+1);
+        Type(Map?TEXT("沉泵湾"):TEXT("北岭"),U+83,Y+16,Slot-122,16,Hot?Warm:Ivory,Heavy);
+        Glyph(Icon::Eye,U+Slot-32,Y+7,18,Hot?Warm:Ash);
+        if(Hot)Markers=Index;
+        Type(Index,U+83,Y+40,Slot-93,16,Hot?Ivory:Paper,Dial);
+        if(Hot)Panel(U,Y+56,Slot-4,2,Brass);
+    }
+    // Keep all cursor targets in place. The larger map is transient and
+    // never covers the source strip or takes focus away from the recipe.
+    if(Hover>=0)
+    {
+        // Replace the whole diagram while the pointer is on the source.
+        // Cropping across an ingredient name made it look like missing text.
+        Panel(AreaX,AreaY,AreaWidth,270,Carbon);
+        ChartPrint(AreaX,AreaY,AreaWidth-368,270,.37f,.64f);
+        Wash(AreaX,AreaY,AreaWidth-368,270,SteelPlate,Opacity(SeaInk,.41f));
+        Panel(AreaX,AreaY,AreaWidth,2,Brass);
+        const float Border=AreaX+AreaWidth-368;
+        Panel(Border,AreaY+13,1,244,Rule);
+        Print(Hover,Border+14,AreaY+11,248,true);
+        Glyph(Icon::Pin,AreaX+24,AreaY+23,21,Brass);
+        Type(Hover?TEXT("沉泵湾    /    补给箱"):TEXT("北岭    /    补给箱"),AreaX+55,AreaY+34,349,17,Warm,Heavy);
+        Vignette(AreaX+86,AreaY+121,77,65,Opacity(SeaGlass,.19f));
+        Model(FogStore::Model(Item),AreaX+33,AreaY+68,106);
+        Type(Fog::Goods(Item).Title,AreaX+161,AreaY+97,267,31,Ivory,Heavy);
+        Type(Markers,AreaX+162,AreaY+144,268,22,Warm,Dial);
+        Panel(AreaX+24,AreaY+189,AreaWidth-417,1,Rule);
+        Type(TEXT("这些箱子可能存放该材料，实际物资以开箱为准。"),AreaX+24,AreaY+222,AreaWidth-415,16,Paper);
+    }
+}
 
 void ARidgeHUD::RecipeLink(float X,float Y,float W,int32 Id,const FString& Name)
 {
@@ -282,13 +372,7 @@ void ARidgeHUD::WorkDesk(ARidgeController* PC)
         }
         else
         {
-            Type(Active<6?TEXT("补给箱"):TEXT("搜寻地点"),A+251,T+307,100,16,Ash);
-            if(Active<6)
-            {
-                Type(Supply(Active,0),A+354,T+296,460,17,Paper,Heavy);
-                Type(Supply(Active,1),A+354,T+322,460,17,Paper,Heavy);
-            }
-            else Type(Supply(Active,0),A+354,T+307,460,17,Paper,Heavy);
+            SupplyPlates(Active,A+241,T+278,585,A+12,T,820);
         }
         MaterialUses(PC,A+21,T+346,Active,Job.Id);
         Type(Expanded?TEXT("合并工费"):TEXT("工费"),A+21,T+410,81,15,Ash);
