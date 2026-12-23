@@ -31,12 +31,19 @@ if os.getenv('RIDGE_BRIDGE_MESH_ONLY')!='1':
         tex=lib.load_asset('/Game/Ridge/Field/T_BridgePlate_'+suffix)
         assert tex.blueprint_get_size_x()==4096 and tex.blueprint_get_size_y()==4096,suffix
 
+# The three open variants share the cast iron pair. Preserve all other
+# edited assets (including imported LODs) on an iron-only material pass.
+updated=expected
+if os.getenv('RIDGE_BRIDGE_OPEN_ONLY')=='1':
+    assert os.getenv('RIDGE_BRIDGE_MESH_ONLY')=='1'
+    updated={'SM_LineLink'+coat for coat in ('','Echo','Fog')}
+    assert updated < expected
 staged=source/'fitted.json'
-staged.write_text(json.dumps({'meshes':sorted(expected),'fitted_bridge':True}),'utf-8')
+staged.write_text(json.dumps({'meshes':sorted(updated),'fitted_bridge':True}),'utf-8')
 os.environ['RIDGE_SCENE']=str(staged)
 os.environ['RIDGE_REIMPORT']='1'
 runpy.run_path(str(root/'Tools/import_field.py'))
-for name in sorted(expected):
+for name in sorted(updated):
     mesh=lib.load_asset('/Game/Ridge/Field/'+name)
     source_info=checks['variants'][name]
     slots=[str(s.get_editor_property('material_slot_name')) for s in mesh.get_editor_property('static_materials')]
@@ -63,4 +70,4 @@ for name in sorted(expected):
         assert used<=painted and stock in used and slots.index('BridgePlate') in used,(name,level,used)
     assert lib.save_loaded_asset(mesh,False)
     u.log('ART_BRIDGE '+name+' '+str(tris)+' '+str(slots))
-u.log('ART_BRIDGE_OK 9')
+u.log('ART_BRIDGE_OK '+str(len(updated)))

@@ -165,7 +165,7 @@ void AFogRun::SetUpScene()
         const bool Kit=FParse::Param(Args,TEXT("RidgeKit"));
         if(Kit)PreviewHour=9.f;
         int32 Hour=-1;
-        if((Kit||FParse::Param(Args,TEXT("RidgeFieldFit"))||FParse::Param(Args,TEXT("RidgeStreet")))&&
+        if((Kit||FParse::Param(Args,TEXT("RidgeVisor"))||FParse::Param(Args,TEXT("RidgeFieldFit"))||FParse::Param(Args,TEXT("RidgeStreet")))&&
             FParse::Param(Args,TEXT("RenderOffscreen"))&&FParse::Value(Args,TEXT("RidgeLightHour="),Hour)&&Hour>=0&&Hour<24)
         {
             PreviewHour=float(Hour);

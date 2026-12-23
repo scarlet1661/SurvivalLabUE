@@ -102,8 +102,17 @@ void ARidgeCharacter::UpdateSkyReturn()
     const auto* Voyage=Session?Session->GetSubsystem<UFogVoyage>():nullptr;
     const auto* Run=Voyage?Voyage->ActiveRun.Get():nullptr;
     float Strength=0.f;
+    FLinearColor Tint(.52f,.714f,1.f);
     if(Run&&Run->GetWorld()==GetWorld()&&Run->SolarHour>=0.f)
-        Strength=1.f-FMath::SmoothStep(.055f,.69f,FFogSun(Run->SolarHour).Day);
+    {
+        const FFogSun Sky(Run->SolarHour);
+        // The back of the near sight receives the sky behind the player
+        // after the hard key disappears into the horizon. The level fill
+        // still supplies the day exposure. Do not change target lighting.
+        const float Night=1.f-FMath::SmoothStep(.055f,.69f,Sky.Day);
+        Strength=FMath::Lerp(.56f*Sky.Dusk,1.f,Night);
+        Tint=FMath::Lerp(Tint,FLinearColor(.77f,.78f,.83f),Sky.Dusk);
+    }
     if(Strength<=0.f)
     {
         if(SkyReturn&&SkyReturn->IsVisible())SkyReturn->SetVisibility(false);
@@ -126,7 +135,6 @@ void ARidgeCharacter::UpdateSkyReturn()
         SkyReturn->SetSourceRadius(16.f);
         SkyReturn->SetSoftSourceRadius(24.f);
         SkyReturn->SetSpecularScale(.66f);
-        SkyReturn->SetLightColor(FLinearColor(.52f,.714f,1.f));
         SkyReturn->SetIntensity(0.f);
         SkyReturn->RegisterComponent();
     }
@@ -146,9 +154,13 @@ void ARidgeCharacter::UpdateSkyReturn()
     for(auto& Item:PalmUnits)Reflect(Item);
     const auto Rotation=Pilot->GetControlRotation();
     const auto Cradle=GetMesh()->GetSocketLocation(TEXT("Head"));
-    const auto Offset=Rotation.RotateVector(FVector(9.,-29.*Pose.GripSide(),21.));
+    // The short arm sits farther from the eye. Carry the same bounce
+    // forward through the draw so the glove does not fall to black.
+    const float Draw=FMath::SmoothStep(.18f,1.f,Pose.SideDraw);
+    const auto Offset=Rotation.RotateVector(FVector(-10.+22.*Draw,-(25.+6.*Draw)*Pose.GripSide(),19.+2.*Draw));
     SkyReturn->SetWorldLocation(Cradle+Offset);
-    SkyReturn->SetIntensity(1.21f*Strength);
+    SkyReturn->SetLightColor(Tint);
+    SkyReturn->SetIntensity((1.21f+.57f*Draw)*Strength);
     if(!SkyReturn->IsVisible())SkyReturn->SetVisibility(true);
 }
 

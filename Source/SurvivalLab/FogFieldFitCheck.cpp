@@ -570,6 +570,15 @@ void FieldFit(ARidgeController& PC,ARidgeHUD& H,AFogRun& Run)
                 W.Body->SideFrame->LightingChannels.bChannel2&&W.Body->SideSlide->LightingChannels.bChannel2)
                 :(!Near||!Near->IsVisible()),TEXT("near-hand bounce is isolated at night and absent at noon")))return;
         }
+        if(Run.PreviewHour==17.f||Run.PreviewHour==18.f||Run.PreviewHour==6.f||Run.PreviewHour==7.f)
+        {
+            const auto* Fill=W.Body->SkyReturn.Get();
+            if(!Check(Fill&&Fill->IsVisible()&&Fill->Intensity>.09f&&Fill->Intensity<1.21f&&
+                !Fill->LightingChannels.bChannel0&&!Fill->LightingChannels.bChannel1&&Fill->LightingChannels.bChannel2&&
+                Fill->VolumetricScatteringIntensity==0.f&&!Fill->CastShadows&&
+                W.Body->HandMagazine->LightingChannels.bChannel2&&W.Body->SideSlide->LightingChannels.bChannel2,
+                TEXT("soft twilight on the hand and slide only, without fog or world lighting")))return;
+        }
         Shot(TEXT("12-reload"));Advance();return;
     case 101:
         if(PC.Elapsed<1.18f)return;

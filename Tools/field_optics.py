@@ -38,31 +38,86 @@ def shoe(x,w,h=2.43):
         for j in (-1,1):
             pipe((x+j*w*.235,2.69*s,12.87),(x+j*w*.235,2.97*s,12.87),.36,dark,n=8)
 
+def _cheek(x0,x1,profile,colour,edgecolour,bevel=.09):
+    # Cross sections of the cast sides, seen from the eye. Keep broad flats
+    # flat and give the worn bevel its own varying normal, even on the rear.
+    p=list(profile)
+    if sum(y0*z1-y1*z0 for (y0,z0),(y1,z1) in zip(p,p[1:]+p[:1]))<0:p.reverse()
+    for i,b in enumerate(p):
+        a=p[i-1];c=p[(i+1)%len(p)]
+        assert (b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0])>0,(a,b,c)
+    y0=sum(y for y,z in p)/len(p);z0=sum(z for y,z in p)/len(p)
+    def contour(x,d):
+        return [Vector((x,y+(y0-y)*d,z+(z0-z)*d)) for y,z in p]
+    rim=min(.45*(x1-x0),.08)
+    shapes=[contour(x0,bevel),contour(x0+rim,0),contour(x1-rim,0),contour(x1,bevel)]
+    face(shapes[0][::-1],colour,'Enamel')
+    face(shapes[-1],dye(colour,.9),'Enamel')
+    for i,(a,b) in enumerate(zip(shapes,shapes[1:])):
+        for j in range(len(a)):
+            rise=(a[j-1].y-a[j].y)/(a[j]-a[j-1]).length
+            col=edgecolour if i==0 else colour
+            face([a[j-1],a[j],b[j],b[j-1]],dye(col,.79+rise*.25),'Enamel')
+
+def _witness(x,y,z,sign):
+    # Blackened recess around an alloy insert. A narrow interrupt in the
+    # face catches the light at inspection scale; no extra emissive marks.
+    xcylinder(x,y,z,.367,.31,'141919','Rubber',20)
+    pipe((x-.041,y,z),(x+.025,y,z),.28,'68706d',n=20,r2=.317)
+    xcylinder(x-.05,y,z,.235,.054,'383e40',n=16)
+    xcylinder(x-.057,y,z,.133,.03,'1d2123','Rubber',6)
+    beam((x-.061,y+sign*.125,z+.112),(x-.061,y+sign*.24,z+.207),.064,.026,'b49866')
+
 def open_view():
-    # A broken arch and two pale enamel insets form an open central gap.
+    # Preserve the centre gap, the luminous insets and the two registration
+    # planes. Cambered shoulders and a fluted back break up the old flat bar.
     x=-5.8
     shoe(x,3.8,3.2)
-    chamfer((x,0,16.2),(2.32,5.87,1.82),rubber,cut=.33)
-    chamfer((x-.35,0,17.16),(1.5,4.8,.56),metal,cut=.15)
+    _cheek(x-1.68,x-1.45,[(-1.58,13.47),(1.58,13.47),(1.68,13.62),(1.42,15.42),
+                            (1.16,15.69),(-1.16,15.69),(-1.42,15.42),(-1.68,13.62)],
+           '3c4342','747973')
+    _cheek(x-1.744,x-1.64,[(-1.41,13.68),(1.41,13.68),(1.21,15.33),(-1.21,15.33)],
+           '222829','4c5250',.073)
+    for i in range(5):
+        z=13.841+i*.306
+        chamfer((x-1.78,0,z),(.148,2.45-i*.064,.197),'464b49',cut=.052)
+    _cheek(x-1.16,x+1.16,[(-2.29,15.29),(2.29,15.29),(2.935,15.94),(2.935,16.65),
+                            (2.5,17.11),(-2.5,17.11),(-2.935,16.65),(-2.935,15.94)],
+           '262d2d','565d5a')
+    chamfer((x-.35,0,17.16),(1.5,4.8,.56),'464b4b',cut=.15)
     for side in (-1,1):
-        y=side*1.52
-        chamfer((x,y,17.62),(2.19,2.05,1.84),metal,cut=.26)
-        box((x-.6,side*.68,18.04),(.97,.34,.94),rubber)
-        box((x-1.11,y,18.32),(.065,1.52,.053),steel)
-        xcylinder(x-1.18,side*.981,18.14,.158,.12,dark)
-        xcylinder(x-1.21,side*.981,18.14,.089,.064,'b9c8ae','Glow')
-        xcylinder(x-1.29,side*2.26,16.57,.372,.32,dark)
-        xcylinder(x-1.32,side*2.26,16.57,.233,.12,rim,'Enamel',8)
+        panel=[(.495,16.9),(2.4,16.86),(2.545,17.11),(2.545,17.76),
+               (2.024,18.428),(1.71,18.54),(.572,18.54),(.495,18.44)]
+        _cheek(x-1.095,x+1.095,[(side*y,z) for y,z in panel],metal,'767d79',.087)
         for i in range(4):
-            box((x-1.181,side*.98,15.88+.16*i),(.07,1.18,.068),dark)
+            z=17.23+i*.247
+            start=.775 if i<3 else 1.309
+            end=2.317-i*.13
+            beam((x-1.118,side*start,z),(x-1.118,side*end,z),.114,.085,'232a2a','Rubber')
+        xcylinder(x-1.18,side*.981,18.14,.194,.134,'676e69',n=16)
+        xcylinder(x-1.192,side*.981,18.14,.158,.094,dark,'Rubber',16)
+        xcylinder(x-1.21,side*.981,18.14,.089,.064,'b9c8ae','Glow',16)
+        _witness(x-1.32,side*2.26,16.48,side)
+        for i in range(4):
+            z=15.84+.24*i
+            chamfer((x-1.188,side*.96,z),(.15,1.25,.128),'4b5150',cut=.048)
+        pipe((x-.32,side*2.45,17.24),(x-.32,side*2.602,17.24),.323,'151a1a','Rubber',14)
+        pipe((x-.32,side*2.59,17.24),(x-.32,side*2.65,17.24),.24,'656b67',n=14,r2=.21)
     x=23.4
     chamfer((x,0,13.25),(2.5,3.51,5.46),metal,cut=.47)
-    chamfer((x,0,15.74),(2.04,4.26,1.57),dark,cut=.3)
+    _cheek(x-1.02,x+1.02,[(-1.63,14.955),(1.63,14.955),(2.13,15.974),(2.13,16.525),
+                            (-2.13,16.525),(-2.13,15.974)],'292e2e','565d5d')
     for s in (-1,1):
-        beam((x,s*1.62,16.23),(x,s*2.05,18.94),.43,1.08,rubber)
-        beam((x,s*2.05,18.94),(x,s*1.81,19.54),.4,1.03,metal)
+        profile=[(1.35,16.23),(1.823,16.19),(2.267,18.91),(2.004,19.54),(1.624,19.54),
+                 (1.85,18.89)]
+        # The inner return is concave. Two adjoining convex castings put the
+        # highlight on the outside of each ear, clear of the white centre.
+        for taper in (profile[:3]+profile[-1:],profile[2:]):
+            _cheek(x-.533,x+.533,[(s*y,z) for y,z in taper],rubber,'636862',.086)
+        xcylinder(x-1.072,s*1.43,15.91,.236,.157,dark,n=12)
+        xcylinder(x-1.111,s*1.43,15.91,.15,.146,'626967',n=8)
     chamfer((x,0,16.74),(1.58,1.46,1.25),rubber,cut=.2)
-    box((x,0,17.832),(.88,.454,1.336),dark)
+    chamfer((x,0,17.832),(.88,.454,1.336),dark,cut=.045)
     box((x-.461,0,18.22),(.062,.26,.551),light,'Glow')
 
 # The two glass sights are drawn in the rifle's own centimetres and handed to draw_fitted() in link_prop.py
