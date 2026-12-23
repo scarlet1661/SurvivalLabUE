@@ -38,8 +38,8 @@ def body_style(index):
     # These are only surface and silhouette variations of the fictional
     # on-screen device. Narrow highlights come directly from edge faces.
     dark=('262e29','282f30','3b3c33','202729')[index]
-    body=('524f3f','404a47','665741','333d3f')[index]
-    coat=('645c4b','525951','856d50','424e50')[index]
+    body=('484639','404a47','514b40','333d3f')[index]
+    coat=('5e5548','525951','776851','434d4c')[index]
     glint=('95835e','a2a286','c39c66','899b96')[index]
     tip=46.
     # Keep one shoulder contact across the four bodies. The whole authored
@@ -69,8 +69,8 @@ def body_style(index):
             chamfer((e+6.3+3.7*i,0,7.41),(1.34,4.81,7.68),'66533f','Rubber',.4)
     if index==3:
         for s in (-1,1):
-            chamfer((e+10.51,s*2.44,8.54),(9.33,.43,2.21),'353f40','Rubber',.16)
-            for n in range(2):box((e+7.03+n*.8,s*2.69,8.57),(.38,.12,1.16),glint)
+            chamfer((e+10.51,s*2.44,8.54),(7.49,.43,1.46),'353f40','Rubber',.16)
+            for n in range(2):box((e+7.8+n*.54,s*2.67,8.57),(.27,.079,.78),glint)
     stock_character(index,solid)
     stock=range(rear,len(planes))
     chamfer((-7.7,0,7.99),(5.7,3.94,3.62),dark,cut=.43)
@@ -95,21 +95,17 @@ def body_style(index):
     for s in (-1,1):
         solid([(-6.73,8.91),(-6.2,5.48),(-3.59,3.83),(4.01,3.81),(6.77,5.71),(12.9,6.03),
                (13.,9.22),(8.8,10.12),(-3.9,10.15)],.17,coat,'Enamel',s*2.355)
-        chamfer((4.81,s*2.48,8.26),(10.11,.32,1.95),dark,cut=.25)
-        chamfer((5.28,s*2.64,8.34),(7.68,.11,1.33),black,cut=.15)
-        box((5.28,s*2.711,8.86),(7.22,.06,.068),edge)
-        box((7.47,s*2.73,8.32),(.69,.1,.96),slate)
+        if s>0:
+            chamfer((4.81,s*2.48,8.26),(10.11,.32,1.95),dark,cut=.25)
+            chamfer((5.28,s*2.64,8.34),(7.68,.11,1.33),black,cut=.15)
+            box((5.28,s*2.711,8.86),(7.22,.06,.068),edge)
+            box((7.47,s*2.73,8.32),(.69,.1,.96),slate)
         chamfer((-3.55,2.47*s,8.15),(4.,.14,1.5),dark,cut=.21)
         for i in range(7):
             box((-5.01+i*.38,s*2.56,8.48),(.18 if i%2 else .28,.05,.26),glint)
         for i,u in enumerate((2.22,1.77,1.39)):box((-3.72,2.56*s,8.13-.25*i),(u,.07,.096),edge)
         for x,z in ((-5.55,6.36),(-2.78,4.72),(.83,6.52),(4.63,5.98),(10.89,4.13),(12.56,7.64)):
             stud(x,z,s*2.45,.275)
-        solid([(4.56,3.97),(5.39,1.55),(11.48,1.22),(12.19,4.12),(7.31,5.16)],.25,dark,'Rubber',s*2.33)
-        for n in range(5):
-            chamfer((6.19+1.05*n,2.47*s,2.82),(.49,.18,1.88),body,cut=.1)
-        for i in range(4):
-            box((-.49+i*.35,2.52*s,5.38),(.205,.19,.77),dark)
     # Longer, narrower forward profile, with separate shade and edge surfaces.
     length=(14.8,18.81,19.24,22.48)[index]
     x0=13.16;x1=x0+length
@@ -170,6 +166,7 @@ def body_style(index):
         # A clamp and tower carry the open front post, which starts at 10.75, down to the barrel.
         pipe((30.3,0,8),(31.7,0,8),1.34,'2b2f2c',n=16)
         chamfer((31.,0,9.85),(1.46,1.7,2.3),'34372f',cut=.3)
+    skin_panels(index,solid,x0,x1)
     assert abs(max(v.x for ps,*_ in planes for v in ps)-tip)<.001
     return stock
 
@@ -273,9 +270,24 @@ def finish(name,index,stock):
         bake_anim=False,apply_unit_scale=True,apply_scale_options='FBX_SCALE_UNITS',
         mesh_smooth_type='FACE',use_tspace=False,colors_type='SRGB',axis_forward='-Y',axis_up='Z')
     print('FORM16 FINISH',name,len(me.vertices),count,[i.name for i in me.materials],'lift %.3f'%gain,flush=True)
+from field_craft import fitting,skin_panels
 for suffix,draw in styles:
     draw_fitted(draw)
-    export('SM_Visor'+(suffix or 'Open'))
+    if not suffix:
+        # Loose iron pair on the work mat. Use the same parts and finish,
+        # but set them side by side, bottoms level. The mounted versions
+        # below and in the bridge source still use the rig's two sockets.
+        front=[p for p,*_ in planes if p[0].x>12.]
+        rear=[p for p,*_ in planes if p[0].x<=12.]
+        for group,x,y in ((rear,-6.1,2.03),(front,31.,-2.03)):
+            floor=min(v.z for tri in group for v in tri)
+            for tri in group:
+                for v in tri:
+                    v.x-=x+y*.16
+                    v.y+=y
+                    v.z-=floor
+        assert min(p.y for tri in rear for p in tri) > max(p.y for tri in front for p in tri)
+    fitting('SM_Visor'+(suffix or 'Open'))
 for index,label in enumerate(('FieldLoan','LineLink','HillShade','TideStone')):
     for suffix,draw in (styles if index else styles[:1]):
         stock=body_style(index)
@@ -283,7 +295,7 @@ for index,label in enumerate(('FieldLoan','LineLink','HillShade','TideStone')):
         draw_fitted(draw)
         finish('SM_'+label+suffix,index,stock)
 clipblock(1)
-export('SM_Magazine')
+fitting('SM_Magazine')
 chamfer((0,0,3.18),(8.91,13.5,6.36),palm,'Rubber',.36)
 chamfer((0,0,5.54),(9.24,13.81,1.98),tan,'Rubber',.32)
 box((0,-2.25,3.21),(9.36,3.98,6.55),paper,'Rubber')

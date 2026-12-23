@@ -136,13 +136,19 @@ cutouts={'Needles':'Sprig','Fir':'Fir','Rush':'Rush','RoadPaint':'RoadWear','Dir
 masks=set(surface_sets.values())|set(cutouts.values())|{'Cirrus'}
 all_names=sorted(['T_'+n for n in masks]+['T_'+n+'_N' for n in surface_sets.values()])
 folder=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))/'Import'
+fitting_names={'T_'+layer+suffix for layer in ('Burnish','Tactile') for suffix in ('','_N')}
+if not selected or {'KitSteel','KitGrip'}.intersection(only):
+    all_names.extend(sorted(fitting_names))
+near_maps=Path(os.environ.get('RIDGE_FITTING_MAPS',str(folder)))
 jobs=[]
 for key in all_names:
     dest=root+'/Field/'+key
-    if lib.does_asset_exist(dest) and os.environ.get('RIDGE_SURFACES')!='1':continue
-    if not (folder/(key+'.png')).is_file():raise RuntimeError('Run Tools/surfaces.py for '+key)
+    refresh=os.environ.get('RIDGE_SURFACES')=='1' or (key in fitting_names and 'RIDGE_FITTING_MAPS' in os.environ)
+    if lib.does_asset_exist(dest) and not refresh:continue
+    asset_path=(near_maps if key in fitting_names else folder)/(key+'.png')
+    if not asset_path.is_file():raise RuntimeError('Run Tools/surfaces.py for '+key)
     job=u.AssetImportTask()
-    job.filename=str(folder/(key+'.png'))
+    job.filename=str(asset_path)
     job.destination_path=root+'/Field'
     job.automated=job.replace_existing=job.save=True
     jobs.append(job)
@@ -308,12 +314,12 @@ return Surface.rgb+float3(.84,.161,.022)*heat*(1.-.72*Haze.y);
 for key,steel in (('KitSteel',True),('KitGrip',False)):
     if selected and key not in only:continue
     m=mat('M_'+key)
-    layer='Coat' if steel else 'Seal'
+    layer='Burnish' if steel else 'Tactile'
     tint=node('VertexColor',-1300,-440)
     uv=node('TextureCoordinate',-1500,-120,u_tiling=4.3 if steel else 6.75,v_tiling=4.3 if steel else 6.75)
-    macro=node('TextureCoordinate',-1500,160,u_tiling=1.72,v_tiling=.83)
+    macro=node('TextureCoordinate',-1500,160,u_tiling=.83,v_tiling=1.24)
     grain=masked(layer,-1070,-160,uv=uv)
-    brushed=masked('Coat',-1070,171,uv=macro)
+    brushed=masked(layer,-1070,171,uv=macro)
     fibre=masked(layer,-840,642,normal=True,uv=uv)
     paint=shader(key+' / phosphate and handled edges' if steel else key+' / moulded composite',
         -660,-350,4,('const float steel='+('1.' if steel else '0.')+';\n')+"""
@@ -321,17 +327,19 @@ float3 rgb=saturate(Pigment.rgb);
 float L=dot(rgb,float3(.23,.67,.10));
 // Recover the shadows in the colour coating from the FBX vertex swatches.
 // Keep pale fabric ID tabs legible without making the whole item glow.
-float3 dye=pow(max(.0006,rgb),lerp(1.71,1.55,steel));
-float roll=saturate((Groove.g-.45)*6.);
-float sheen=saturate((BaseCoat.r-.51)*3.6+.177*roll);
-float dust=saturate((BaseCoat.g-.585)*8.);
-float spot=saturate((1.-BaseCoat.b)*.72+(1.-Groove.b)*.44)*steel;
-float3 chip=float3(.212,.217,.211)*(.52+.46*sheen);
-float3 body=dye*(.59+.43*Groove.r+.23*(sheen-.43));
-body=lerp(body,chip,spot*.69);
-body+=float3(.023,.018,.011)*dust*(.26+.74*L);
-float rough=lerp(.70,.448,steel)+.26*(Groove.g-.59)+.116*(roll-.41)-.125*spot-.095*sheen;
-return float4(max(float3(.0026,.0032,.0033),body),clamp(rough,.24,.89));
+float3 dye=pow(max(.0006,rgb),lerp(1.79,1.635,steel));
+float exposed=saturate(Groove.b-.12)*steel;
+float burnish=lerp(BaseCoat.b,Groove.b,.38);
+float coating=saturate((BaseCoat.r-.58)*3.41);
+float grainTone=clamp((Groove.r-.52)*1.41+(BaseCoat.r-.52)*.91,-.32,.29);
+float lightMark=smoothstep(.36,.7,L);
+float3 body=dye*(.89+grainTone*.82);
+float3 chip=float3(.231,.227,.212)*(.78+.18*coating);
+body=lerp(body,chip,exposed*.73);
+body=lerp(body,pow(rgb,1.49)*.91,lightMark*.58);
+float rough=lerp(.72,.475,steel)+.86*(Groove.g-.614)+.195*(BaseCoat.g-.61);
+rough-=.132*exposed+.074*burnish;
+return float4(max(float3(.0037,.0041,.0038),body),clamp(rough,.275,.88));
 """,Pigment=tint,Groove=grain,BaseCoat=brushed)
     def mask4(name,which,row):
         v=node('ComponentMask',-325,row,r=which,g=which,b=which,a=not which)
@@ -343,7 +351,7 @@ return float4(max(float3(.0026,.0032,.0033),body),clamp(rough,.24,.89));
     output(fibre,p.MP_NORMAL,'RGB')
     output(node('Constant',-242,422,r=.39 if steel else .245),p.MP_SPECULAR)
     if steel:
-        output(amount(brushed,.68,.315,-261,147,'B'),p.MP_METALLIC)
+        output(amount(grain,.365,.88,-261,147,'B'),p.MP_METALLIC)
     output(scale(albedo,.028 if steel else .019,-151,-160),p.MP_EMISSIVE_COLOR)
     finish()
 

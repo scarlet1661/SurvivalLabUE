@@ -213,6 +213,56 @@ def foliage():
     a=np.asarray(im.resize((N,N),Image.Resampling.LANCZOS),'f4')/255.
     write('T_Fir',*a.transpose(2,0,1))
 
+def fittings():
+    # Separate physical swatches for the near-camera exhibits. No colour
+    # grade, markings or baked light here. B is exposed material, not depth.
+    global g
+    g=np.random.default_rng(604212)
+    rng_local=np.random.default_rng(316)
+    bloom=field(5)*.5+field(17)*.35+field(71)*.17
+    stroke=field(335,9)*.67+field(480,27)*.33
+    pits=sat((field(220)+field(20)*.37+white()*.13-1.71)*1.65)
+    rub=sat((field(28)*.57+field(9)*.43+stroke*.16+.37)*.65)
+    scar=np.zeros((N,N),'f4')
+    # Signed distances to short, broken motion traces on a torus. No
+    # seams at the join, and no hairlines running across a whole item.
+    for i in range(270):
+        angle=rng_local.normal(1.42,.23) if i%4 else rng_local.uniform(0,math.pi)
+        a,b=math.cos(angle),math.sin(angle)
+        center=rng_local.integers(0,N,2)
+        half=int(7+88*rng_local.uniform()**2)
+        width=rng_local.uniform(.48,1.86)
+        intensity=rng_local.uniform(.38,1.)
+        w,h=int(abs(a)*half)+5,int(abs(b)*half)+5
+        U=np.arange(-w,w+1,dtype='f4')[None,:]
+        V=np.arange(-h,h+1,dtype='f4')[:,None]
+        along=(U*a+V*b)/half
+        dist=abs(U*b-V*a+.35*np.sin(along*4.6))
+        mark=sat((width-dist+.49)*.85)*sat((1.-along**2)*2.)*intensity
+        ix=np.ix_((np.arange(-h,h+1)+center[1])%N,(np.arange(-w,w+1)+center[0])%N)
+        scar[ix]=np.maximum(scar[ix],mark)
+    scar*=sat(.78+.35*field(62))
+    bloom*=.91
+    speckle=white()
+    pack('Burnish',.52+.083*bloom+.031*stroke+.027*speckle+.17*scar-.146*pits,
+        .61+.061*bloom-.14*rub+.05*stroke+.11*pits-.22*scar,
+        .042*bloom+.036*stroke+.017*speckle-.165*scar-.144*pits,.83,
+        sat(.01+.15*rub+.92*scar-.35*pits))
+    # Independent injection texture. Cell size approximately half a
+    # millimetre at hand distance, soft seams and burnished high spots.
+    m=field(8)*.49+field(23)*.32+field(64)*.17
+    stain=sat(m*.58+.28)
+    nx=x*56+.07*field(32);ny=y*56+.085*field(39)
+    diagonal=np.sin((nx-ny)*math.pi*2)*np.sin((nx+ny)*math.pi*2)
+    pores=field(161)*.19+field(265)*.27+white()*.153
+    grip=sat(.24+diagonal*.49+pores*.375)
+    pack('Tactile',.51+.074*m+pores*.09-.079*grip+.031*stain,
+        .702+.035*m-.139*stain+.043*grip+pores*.036,
+        .143*grip+.066*pores+.034*m-.047*pits,.91,sat(.32+.45*m+.21*grip))
+
+
 if __name__=='__main__':
-    if '--foliage' not in sys.argv:hard_surfaces()
-    foliage()
+    if '--fittings' not in sys.argv:
+        if '--foliage' not in sys.argv:hard_surfaces()
+        foliage()
+    if '--foliage' not in sys.argv:fittings()

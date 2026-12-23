@@ -147,7 +147,19 @@ void AFogRun::SetUpScene()
 #if !UE_BUILD_SHIPPING
     // Camera comparison fixtures share one sun angle. Normal travel and F6
     // resume tests use the live world clock on both sides of the transition.
-    if(Local&&Local->bTesting&&FParse::Param(FCommandLine::Get(),TEXT("RidgeKit")))PreviewHour=9.f;
+    if(Local&&Local->bTesting)
+    {
+        const TCHAR* Args=FCommandLine::Get();
+        const bool Kit=FParse::Param(Args,TEXT("RidgeKit"));
+        if(Kit)PreviewHour=9.f;
+        int32 Hour=-1;
+        if((Kit||FParse::Param(Args,TEXT("RidgeFieldFit")))&&
+            FParse::Param(Args,TEXT("RenderOffscreen"))&&FParse::Value(Args,TEXT("RidgeLightHour="),Hour)&&Hour>=0&&Hour<24)
+        {
+            PreviewHour=float(Hour);
+            UE_LOG(LogTemp,Display,TEXT("FOG_LIGHT_MATCH map=%d hour=%d"),R().MapId,Hour);
+        }
+    }
 #endif
     MountStations();
     LoadFieldSounds();

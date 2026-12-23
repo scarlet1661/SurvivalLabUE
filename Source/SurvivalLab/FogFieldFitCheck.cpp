@@ -2,6 +2,7 @@
 #include "RidgeCharacter.h"
 #include "RidgeRival.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "FogPointerCheck.h"
 #include "FogService.h"
@@ -558,6 +559,17 @@ void FieldFit(ARidgeController& PC,ARidgeHUD& H,AFogRun& Run)
             Outfit.Details[SideSlot].Plain()&&Outfit.Pouches.Num()==1,
             TEXT("short magazine follows the support hand before ownership changes")))return;
         if(!ProbeGrip(true,TEXT("12-reload")))return;
+        if(Run.PreviewHour==1.f||Run.PreviewHour==12.f)
+        {
+            const auto* Near=W.Body->SkyReturn.Get();
+            const bool Night=Run.PreviewHour==1.f;
+            if(!Check(Night?(Near&&Near->IsVisible()&&Near->Intensity>0.f&&
+                !Near->LightingChannels.bChannel0&&!Near->LightingChannels.bChannel1&&Near->LightingChannels.bChannel2&&
+                !Near->CastShadows&&Near->VolumetricScatteringIntensity==0.f&&
+                W.Body->GetMesh()->LightingChannels.bChannel2&&W.Body->HandMagazine->LightingChannels.bChannel2&&
+                W.Body->SideFrame->LightingChannels.bChannel2&&W.Body->SideSlide->LightingChannels.bChannel2)
+                :(!Near||!Near->IsVisible()),TEXT("near-hand bounce is isolated at night and absent at noon")))return;
+        }
         Shot(TEXT("12-reload"));Advance();return;
     case 101:
         if(PC.Elapsed<1.18f)return;

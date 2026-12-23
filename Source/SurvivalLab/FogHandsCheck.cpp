@@ -710,6 +710,9 @@ void ARidgeController::HandsBench()
         Inject(EKeys::RightMouseButton,false);
         Subtest=0;Advance();break;
     case 16:
+        // The basin's starter crate is centered at (-4170,0). Walk a clear
+        // lane alongside it, with the normal collision and gait checks active.
+        if(Subtest==0&&Run->R().MapId==1)SetControlRotation(FRotator(0,-14.,0));
         W.Worn.Details[0].Guard=Subtest/2;
         Ch->DressOutfit(W.Worn,false,W.OtherMagazine);
         Inject(EKeys::W,true);
@@ -719,6 +722,9 @@ void ARidgeController::HandsBench()
     {
         if(Elapsed<.58f)return;
         const int Guard=Subtest/2;
+        UE_LOG(LogTemp,Display,TEXT("HAND_LANE index=%d map=%d p=%s speed=%.1f clearance=%.3f focus=%.3f left=%d grip=%d"),
+            Subtest,Run->R().MapId,*Ch->GetActorLocation().ToCompactString(),Ch->GetVelocity().Size2D(),
+            double(P.Crowded),double(P.Focus),int(IsLeft),int(P.bFrontGrip));
         if(!Check(Ch->GetVelocity().Size2D()>15.&&P.Crowded<.02f&&IsLeft==(Subtest%2==0)&&
            (P.Focus>.95f)==bool(Subtest%2)&&P.bFrontGrip==(Guard==2),TEXT("walking with matching support and shoulder")))return;
         FString Probe=TEXT("missing guard surface");

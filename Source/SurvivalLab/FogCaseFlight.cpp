@@ -1,6 +1,8 @@
 #include "RidgeCharacter.h"
 #include "RidgeController.h"
 #include "FogRun.h"
+#include "FogSun.h"
+#include "Engine/GameInstance.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -88,8 +90,71 @@ void ARidgeCharacter::CycleAction(int32 Family,float Interval,float Seed)
     UpdateWake();
 }
 
+// Simulate cool skylight reflected from the foreground into the near
+// hand. Restrict both ends to the local view. The transient bolt highlight
+// keeps its own envelope, and a spectated or remote body has no return.
+void ARidgeCharacter::UpdateSkyReturn()
+{
+    const auto* Pilot=Cast<APlayerController>(GetController());
+    const bool Near=bFieldRunner&&!IsHidden()&&!bFitting&&View==ERidgeCamera::Eye&&
+        Pilot&&Pilot->IsLocalPlayerController()&&Pilot->GetViewTarget()==this;
+    const auto* Session=Near?GetGameInstance():nullptr;
+    const auto* Voyage=Session?Session->GetSubsystem<UFogVoyage>():nullptr;
+    const auto* Run=Voyage?Voyage->ActiveRun.Get():nullptr;
+    float Strength=0.f;
+    if(Run&&Run->GetWorld()==GetWorld()&&Run->SolarHour>=0.f)
+        Strength=1.f-FMath::SmoothStep(.055f,.69f,FFogSun(Run->SolarHour).Day);
+    if(Strength<=0.f)
+    {
+        if(SkyReturn&&SkyReturn->IsVisible())SkyReturn->SetVisibility(false);
+        return;
+    }
+    if(!SkyReturn)
+    {
+        SkyReturn=NewObject<UPointLightComponent>(this,NAME_None,RF_Transient);
+        SkyReturn->SetupAttachment(GetRootComponent());
+        SkyReturn->SetMobility(EComponentMobility::Movable);
+        SkyReturn->SetLightingChannels(false,false,true);
+        SkyReturn->SetCastShadows(false);
+        SkyReturn->SetAffectReflection(false);
+        SkyReturn->SetAffectGlobalIllumination(false);
+        SkyReturn->SetAffectTranslucentLighting(false);
+        SkyReturn->SetVolumetricScatteringIntensity(0.f);
+        SkyReturn->SetUseInverseSquaredFalloff(false);
+        SkyReturn->SetLightFalloffExponent(2.f);
+        SkyReturn->SetAttenuationRadius(124.f);
+        SkyReturn->SetSourceRadius(16.f);
+        SkyReturn->SetSoftSourceRadius(24.f);
+        SkyReturn->SetSpecularScale(.66f);
+        SkyReturn->SetLightColor(FLinearColor(.52f,.714f,1.f));
+        SkyReturn->SetIntensity(0.f);
+        SkyReturn->RegisterComponent();
+    }
+    // Newly fitted or drawn parts can be created after the initial draw.
+    // Avoid re-registering a component whose channels are already correct.
+    auto Reflect=[](UPrimitiveComponent* Piece)
+    {
+        if(Piece&&Piece->IsVisible()&&!Piece->LightingChannels.bChannel2)
+            Piece->SetLightingChannels(true,false,true);
+    };
+    Reflect(GetMesh());
+    Reflect(SideFrame);Reflect(SideSlide);Reflect(SideBase);
+    Reflect(LinkProp);Reflect(SlideProp);Reflect(MagazineProp);
+    Reflect(HandMagazine);Reflect(LooseUnit);Reflect(KnifeProp);
+    Reflect(AidProp);Reflect(AidDetail);
+    for(auto& Item:HeldLayers)Reflect(Item);
+    for(auto& Item:PalmUnits)Reflect(Item);
+    const auto Rotation=Pilot->GetControlRotation();
+    const auto Cradle=GetMesh()->GetSocketLocation(TEXT("Head"));
+    const auto Offset=Rotation.RotateVector(FVector(9.,-29.*Pose.GripSide(),21.));
+    SkyReturn->SetWorldLocation(Cradle+Offset);
+    SkyReturn->SetIntensity(1.21f*Strength);
+    if(!SkyReturn->IsVisible())SkyReturn->SetVisibility(true);
+}
+
 void ARidgeCharacter::AdvanceAction(float Dt)
 {
+    if(bFieldRunner||SkyReturn)UpdateSkyReturn();
     if(!bFieldRunner&&!SlideProp)return;
     if(!FlameMesh&&bFieldRunner&&LinkProp)PrepareFlame();
     if(!SlideProp)return;

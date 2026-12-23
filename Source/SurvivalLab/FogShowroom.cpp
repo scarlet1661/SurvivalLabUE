@@ -25,6 +25,15 @@
 
 namespace Dispatch
 {
+    // Keep catalog IDs and mount pivots stable. Present the complete
+    // sidearm assembled from the same source as the hip and hand pieces.
+    FString ExhibitPath(const TCHAR* Key)
+    {
+        if(!FCString::Strcmp(Key,TEXT("BellShort"))||!FCString::Strcmp(Key,TEXT("PierShort")))
+            return FString::Printf(TEXT("/Game/Ridge/Holster32/SM_%s32.SM_%s32"),Key,Key);
+        return FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Key,Key);
+    }
+
     constexpr double Pitch=-21., Yaw=26., Cell=120.;
     const FVector RackCentre(0,0,41000);
     const FRotator RackView(Pitch,Yaw,0);
@@ -105,7 +114,7 @@ namespace Dispatch
     UStaticMeshComponent* Piece(AActor* Host,USceneCaptureComponent2D* View,const TCHAR* Name,
                                 FVector At,FRotator Rotation=FRotator::ZeroRotator,bool Shelf=false)
     {
-        auto* Asset=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Name,Name));
+        auto* Asset=LoadObject<UStaticMesh>(nullptr,*Dispatch::ExhibitPath(Name));
         if(!ensureMsgf(Asset,TEXT("Missing display mesh %s"),Name))return nullptr;
         auto* Part=NewObject<UStaticMeshComponent>(Host);
         Part->SetupAttachment(Host->GetRootComponent());
@@ -157,7 +166,11 @@ namespace Dispatch
             if(Item&&Item->GetStaticMesh())
                 Bounds=Bounds+Item->GetStaticMesh()->GetBounds().TransformBy(Child->GetRelativeTransform());
         }
-        const FQuat Q=FRotator(0,(I==6||IsPrimary(I)||(I>=83&&I<=90)||I>=94?90.:0.)+Degrees,0).Quaternion();
+        const bool Magazine=I==22||I==58||I==60||(I>=91&&I<=93);
+        // Face the ribbed broad side towards the player. Keep all load
+        // counts aligned even as short and extended magazines are mixed.
+        const double Turn=Magazine?98.:(I==6||IsPrimary(I)||(I>=83&&I<=90)||I>=94?90.:0.);
+        const FQuat Q=FRotator(0,Turn+Degrees,0).Quaternion();
         const auto Cam=RackView.Quaternion();
         auto Project=[&](FVector Axis)
         {
@@ -314,9 +327,24 @@ void ARidgeHUD::BuildDisplays()
     auto* Group=Camera(Studio,Rack,true);
     Group->OrthoWidth=Cell*Side;
     Group->SetWorldLocationAndRotation(RackCentre-RackView.Vector()*700,RackView);
-    Lamp(Studio,FVector(-430,-620,690),9.1f,FLinearColor(1,.9f,.75f));
-    Lamp(Studio,FVector(-405,690,186),4.2f,FLinearColor(.71f,.84f,1));
-    Lamp(Studio,FVector(337,240,680),12.f,FLinearColor(.87f,.95f,1));
+    // The rack is 13.2 m wide. Small lamps at arm's length used to sit
+    // behind the top cells, and glance off the lowest rows. Broad, distant
+    // sources keep the same modelling across all 110 cells and the bench.
+    // Confine them to the channel-1 rig below the night cabin.
+    auto Softbox=[this](const FVector& From,float Power,FLinearColor Color)
+    {
+        auto* Key=Dispatch::Lamp(Studio,From,Power,Color);
+        Key->SetAttenuationRadius(7080.f);
+        Key->SetSourceRadius(460.f);
+        Key->SetSoftSourceRadius(720.f);
+        Key->SetSpecularScale(.61f);
+        Key->SetAffectReflection(false);
+        Key->SetAffectGlobalIllumination(false);
+    };
+    Softbox({-2230,-1920,2180},10.3f,{1.f,.92f,.79f});
+    Softbox({-2280,2030,460},4.5f,{.74f,.87f,1.f});
+    Softbox({1860,1550,2320},10.8f,{.86f,.93f,1.f});
+    Softbox({-1290,-930,-2750},1.8f,{.70f,.83f,.91f});
     for(int I=0;I<UE_ARRAY_COUNT(Names);++I)
     {
         auto* Part=Piece(Studio,Group,Names[I],Position(I),FRotator::ZeroRotator,true);
@@ -389,23 +417,26 @@ void ARidgeHUD::BuildDisplays()
     }
 }
 
+// A half-loaded capture would bake the default grey checker into the
+// display. Inspect only the parts that will actually be photographed.
+static bool CanExpose(const USceneCaptureComponent2D& Lens)
+{
+    for(const auto& Ref:Lens.ShowOnlyComponents)
+    {
+        auto* Part=Ref.Get();
+        if(!Part||!Part->GetSceneProxy())return false;
+#if WITH_EDITOR
+        if(auto* Mesh=Cast<UMeshComponent>(Part))
+            for(int Index=0;Index<Mesh->GetNumMaterials();++Index)
+                if(const auto* Material=Mesh->GetMaterial(Index);Material&&Material->IsCompiling())return false;
+#endif
+    }
+    return true;
+}
+
 void ARidgeHUD::FinishDisplays()
 {
-    // Assets requested from BeginPlay can still be compiling or waiting for
-    // a render proxy. A single capture of a half-loaded set would freeze it.
-    for(auto& Lens:PendingDisplays)
-        for(auto& Ref:Lens->ShowOnlyComponents)
-        {
-            auto* Part=Ref.Get();
-            if(!Part||!Part->GetSceneProxy())return;
-#if WITH_EDITOR
-            // Scene proxies become valid before asynchronous shader compilation
-            // finishes. Do not bake the editor's checker material into the atlas.
-            if(auto* Mesh=Cast<UMeshComponent>(Part))
-                for(int Index=0;Index<Mesh->GetNumMaterials();++Index)
-                    if(const auto* Material=Mesh->GetMaterial(Index);Material&&Material->IsCompiling())return;
-#endif
-        }
+    for(const auto& Lens:PendingDisplays)if(!CanExpose(*Lens))return;
     if(!bRackFramed)
     {
         // The first HUD tick after travel can precede the scene update for
@@ -432,7 +463,9 @@ void ARidgeHUD::DeskModel(int32 Id,const FFogSpec& Spec,int Load,float X,float Y
     using namespace Dispatch;
     const bool Armor=Id==FogStore::OutfitModel(FogStore::Vest,1)||Id==FogStore::OutfitModel(FogStore::Vest,2)||
         Id==FogStore::OutfitModel(FogStore::Vest,3);
-    if(!Studio||!PendingDisplays.IsEmpty()||!Samples.IsValidIndex(Id)||(!Armor&&!IsPrimary(Id))||W<=0||H<=0)return;
+    // The full rack also waits for map scenery. A single prop has a
+    // dedicated capture and should respond even on a cold first visit.
+    if(!Studio||!Samples.IsValidIndex(Id)||!Samples[Id]||(!Armor&&!IsPrimary(Id))||W<=0||H<=0)return;
     const FVector Origin=RackCentre+FVector(0,0,-295);
     if(!BenchLens)
     {
@@ -460,6 +493,7 @@ void ARidgeHUD::DeskModel(int32 Id,const FFogSpec& Spec,int Load,float X,float Y
     const int Extra=!Armor&&FogStore::IsMag(Load)?FogStore::Model(Load):INDEX_NONE;
     if(DeskId!=Id||DeskYaw!=Turn||DeskTilt!=PitchStep||bDeskPinned!=Pinned||DeskCode!=Code||DeskLoad!=Extra)
     {
+        if(!Samples[Id]->GetStaticMesh()||(Extra>=0&&(!Samples.IsValidIndex(Extra)||!Samples[Extra]||!Samples[Extra]->GetStaticMesh())))return;
         DeskId=Id;DeskYaw=Turn;DeskTilt=PitchStep;bDeskPinned=Pinned;DeskCode=Code;DeskLoad=Extra;
         BenchProp->SetStaticMesh(Samples[Id]->GetStaticMesh());
         BenchMag->SetVisibility(Extra>=0);
@@ -486,7 +520,17 @@ void ARidgeHUD::DeskModel(int32 Id,const FFogSpec& Spec,int Load,float X,float Y
         const float Zoom=94.f/FMath::Max(Armor?1.:80.,Required);
         BenchProp->SetWorldTransform(FTransform(Q,Origin-Q.RotateVector(Bounds.Origin)*Zoom,FVector(Zoom)));
         BenchLens->OrthoWidth=100.f;
+        bDeskCapturePending=true;
+    }
+    if(bDeskCapturePending)
+    {
+        if(!CanExpose(*BenchLens))
+        {
+            Type(TEXT("载入中"),X,Y+H*.5f,W,15,FLinearColor(.78f,.73f,.56f),EFogFace::Text,.5f);
+            return;
+        }
         BenchLens->CaptureScene();
+        bDeskCapturePending=false;
     }
     DrawMaterial(BenchSurface,Left+X*Scale,Top+Y*Scale,W*Scale,H*Scale,Armor?260.f/1120.f:0,0,Armor?600.f/1120.f:1,1);
 }

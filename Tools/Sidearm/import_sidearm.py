@@ -4,7 +4,8 @@ before running beltlab.py with --exec Tools/Sidearm/belt.py --export Import/Side
 Re-import requires an explicit RIDGE_REIMPORT=1. Check every material and bound.
 """
 from pathlib import Path
-import os, json
+import os, json, runpy
+coating=runpy.run_path(str(Path(__file__).resolve().parents[1]/'Finish/coats.py'))['finish']
 import unreal as u
 
 assert u.SystemLibrary.get_engine_version().startswith('5.9.')
@@ -45,7 +46,7 @@ for name, entry in names:
     slots = mesh.get_editor_property('static_materials')
     labels = [str(s.get_editor_property('material_slot_name')) for s in slots]
     assert set(labels) == set(entry['materials']), (name, labels)
-    for i, label in enumerate(labels): mesh.set_material(i, load('Materials/M_' + label))
+    for i, label in enumerate(labels): mesh.set_material(i, load('Materials/M_' + coating(name,label)))
     box = mesh.get_bounding_box(); lo, hi = entry['bounds']['min'], entry['bounds']['max']
     assert all(abs(a - b) < .05 for a, b in zip((box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z), lo + hi)), (name, box)
     u.log('[Ridge] HOLSTER32_MESH %s %s' % (name, labels))

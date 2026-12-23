@@ -32,8 +32,8 @@ with tempfile.TemporaryDirectory(prefix="suit_paint_",dir=dst) as scratch:
         rgb=rgb.reshape((-1,4))
         lum=rgb[:,:3] @ np.asarray([.25,.6,.15])
         for idx,paint in enumerate(('Fog','Echo') if name in scopes else ('Blue','Red')):
-            shade=('525f54','76513b')[idx] if name in scopes else ('537c92','b1553f')[idx]
-            accent=('ada885','ca9f68')[idx] if name in scopes else ('d7e1d9','f0d4a3')[idx]
+            shade=('50594f','644d40')[idx] if name in scopes else ('537c92','b1553f')[idx]
+            accent=('928f76','a4835e')[idx] if name in scopes else ('d7e1d9','f0d4a3')[idx]
             # Muted painted faces, with contrasting markings legible in the grid.
             colored=rgb.copy()
             front=lum>.042

@@ -10,8 +10,10 @@ FURNITURE = {'SM_'+item for item in (
     'Magazine','MagazineBlue','MagazineRed','LongCase','LongCaseBlue','LongCaseRed',
     'FieldSlide','DockKnife')}
 EQUIPMENT = PRIMARIES | FURNITURE
+SHORTS = {'SM_'+key+'32'+part for key in ('BellShort','PierShort')
+          for part in ('','_Frame','_Slide','_Base')}
 
 def finish(mesh,slot):
-    if mesh not in EQUIPMENT:
+    if mesh not in EQUIPMENT and mesh not in SHORTS:
         return slot
     return {'Enamel':'KitSteel','Rubber':'KitGrip'}.get(slot,slot)

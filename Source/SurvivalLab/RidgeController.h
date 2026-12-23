@@ -382,7 +382,7 @@ public:
     UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMeshComponent>> BenchLayers;
     UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMeshComponent>> StandFrontPieces;
     UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMeshComponent>> StandRearPieces;
-    bool bDeskPinned=false;
+    bool bDeskPinned=false,bDeskCapturePending=false;
     int32 DeskId=-1,DeskCode=-1,DeskLoad=-1,DeskYaw=0,DeskTilt=0,StandStamp=-1,FitStamp=-1;
     int32 OnscreenCount=INDEX_NONE,OnscreenModel=INDEX_NONE,OnscreenTicks=0;
     FString OnscreenFeed;

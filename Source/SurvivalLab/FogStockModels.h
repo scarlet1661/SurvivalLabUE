@@ -5,6 +5,7 @@ class UStaticMeshComponent;
 class UMaterialInterface;
 namespace Dispatch
 {
+    FString ExhibitPath(const TCHAR* Key);
     UMaterialInterface* StockMask();
     void StyleLayers(UStaticMeshComponent* Parent,int Code,TArray<TObjectPtr<UStaticMeshComponent>>& Layers,bool Exhibit);
     inline constexpr int32 Side=11;

@@ -24,7 +24,7 @@ void AFogCabin::RefreshContents()
     }
     auto Model=[this](const TCHAR* Id)->UStaticMeshComponent*
     {
-        auto* Asset=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Id,Id));
+        auto* Asset=LoadObject<UStaticMesh>(nullptr,*Dispatch::ExhibitPath(Id));
         if(!Asset){UE_LOG(LogTemp,Error,TEXT("Missing shelf model %s"),Id);return nullptr;}
         auto* Piece=NewObject<UStaticMeshComponent>(this);
         Piece->SetupAttachment(GetRootComponent());

@@ -229,6 +229,10 @@ bool UClinicBoard::Handle(FKey Key,bool Down,ARidgeController& PC)
     {
         const auto* At=Find(Cursor);
         const int Step=Key==EKeys::MouseScrollUp?1:-1;
+#if !UE_BUILD_SHIPPING
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeClinicUI")))
+            UE_LOG(LogTemp,Display,TEXT("CLINIC_SCROLL pos=%s over=%d step=%d"),*Cursor.ToString(),At?int(At->Tap):-1,Step);
+#endif
         if(At&&At->Tap==EClinicTap::Orbit)Zoom=FMath::Clamp(Zoom+Step*.13f,.72f,3.8f);
         else Scroll=FMath::Clamp(Scroll-Step,0,500);
         return true;

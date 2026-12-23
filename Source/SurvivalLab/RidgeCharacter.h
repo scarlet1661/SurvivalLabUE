@@ -250,6 +250,8 @@ public:
     UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> FlameMaterial;
     UPROPERTY(Transient) TObjectPtr<class UPointLightComponent> FlameLight;
     UPROPERTY(Transient) TObjectPtr<class UPointLightComponent> ActionFill;
+    UPROPERTY(Transient) TObjectPtr<class UPointLightComponent> SkyReturn;
+    void UpdateSkyReturn();
     void UpdateGlass(const FVector& Eye);
     void PrepareFlame();
     void FlashShot(int32 Tip,int32 Family,float Interval);

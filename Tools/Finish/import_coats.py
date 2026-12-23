@@ -12,12 +12,15 @@ registry=runpy.run_path(str(root/'Tools/Finish/coats.py'))
 mapping=registry['finish']
 pieces=registry['EQUIPMENT']
 assert len(pieces)==49
+shorts=registry['SHORTS']
+assert len(shorts)==8
 mat={key:lib.load_asset('/Game/Ridge/Materials/M_'+key) for key in ('KitGrip','KitSteel')}
 assert all(mat.values())
 changed=[]
-for key in sorted(pieces):
+for key in sorted(pieces | shorts):
     if os.getenv('RIDGE_BRIDGE_ONLY')=='1' and not key.startswith('SM_LineLink'):continue
-    mesh=lib.load_asset('/Game/Ridge/Field/'+key)
+    path='Holster32' if key in shorts else 'Field'
+    mesh=lib.load_asset('/Game/Ridge/'+path+'/'+key)
     assert mesh,key
     slots=mesh.get_editor_property('static_materials')
     ids=[str(v.get_editor_property('material_slot_name')) for v in slots]

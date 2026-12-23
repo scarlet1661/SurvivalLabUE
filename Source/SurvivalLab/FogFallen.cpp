@@ -363,7 +363,7 @@ void AFogPoint::ShowRemains(const FFogCache& C)
     const int Type=FogService::CurrentModel(Kind(Primary,C.Rank(Primary)),C.Rating.Details[Primary]);
     if(Type<0||Type>=int(UE_ARRAY_COUNT(Dispatch::Names)))return;
     const auto* Key=Dispatch::Names[Type];
-    auto* Model=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Key,Key));
+    auto* Model=LoadObject<UStaticMesh>(nullptr,*Dispatch::ExhibitPath(Key));
     if(!ensure(Model))return;
     FallenProp->SetStaticMesh(Model);
     SetFallenProp(Leader,C);

@@ -6,7 +6,9 @@
 #include "FogStockModels.h"
 #include "FogPointerCheck.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "ImageUtils.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -58,9 +60,22 @@ void ARidgeController::StoresBench()
         if(!Render)return true;
         TArray<FColor> P;
         if(!H||!H->Rack||!H->RackSurface||H->PendingDisplays.Num()||
-           !H->Rack->GameThread_GetRenderTargetResource()->ReadPixels(P))return false;
+           !H->Rack->GameThread_GetRenderTargetResource()->ReadPixels(P))
+        {
+            UE_LOG(LogTemp,Error,TEXT("Rack not ready phase=%d remaining=%d"),int(V->Phase),H?H->PendingDisplays.Num():-1);
+            return false;
+        }
+        const TCHAR* Expected[]={TEXT("SM_BellShort32"),TEXT("SM_PierShort32")};
+        for(int J=0;J<2;++J)
+        {
+            const int Id=FogStore::Model(FogStore::Sidearms+J);
+            if(!H->Samples.IsValidIndex(Id)||!H->Samples[Id])return false;
+            const UStaticMesh* Piece=H->Samples[Id]->GetStaticMesh();
+            if(!Piece||Piece->GetName()!=Expected[J])return false;
+        }
         const int Wd=H->Rack->SizeX,N=Wd/Dispatch::Side;
         if(P.Num()!=Wd*Wd||N<32)return false;
+        bool Complete=true;
         for(int I=0;I<UE_ARRAY_COUNT(Dispatch::Names);++I)
         {
             int Edges=0;
@@ -69,9 +84,27 @@ void ARidgeController::StoresBench()
                 const int J=(Y+N*(I/Dispatch::Side))*Wd+X+N*(I%Dispatch::Side);
                 Edges+=FMath::Abs(int(P[J].G)-int(P[J-3].G))>12;
             }
-            if(Edges<40){UE_LOG(LogTemp,Error,TEXT("Missing shelf %d (%s): %d edges"),I,Dispatch::Names[I],Edges);return false;}
+            if(Edges<40){UE_LOG(LogTemp,Error,TEXT("Missing shelf %d (%s): %d edges"),I,Dispatch::Names[I],Edges);Complete=false;}
         }
-        return true;
+        // Retain a diagnostic readback only for an isolated proof. The
+        // render target uses inverse alpha for compositing inside the game.
+        FString Group;
+        if(FParse::Value(FCommandLine::Get(),TEXT("RidgeProofGroup="),Group)&&!Group.IsEmpty())
+        {
+            for(TCHAR C:Group)if(!FChar::IsAlnum(C)&&C!='-'&&C!='_')return false;
+            const auto Folder=FPaths::ProjectSavedDir()/TEXT("RidgeProof")/Group.Left(48);
+            IFileManager::Get().MakeDirectory(*Folder,true);
+            for(FColor& C:P)C.A=255;
+            TArray64<uint8> Encoded;
+            FImageUtils::PNGCompressImageArray(Wd,Wd,TArrayView64<const FColor>(P.GetData(),P.Num()),Encoded);
+            const FString Plate=Folder/FString::Printf(TEXT("worktop-atlas-%02d.png"),int(V->Phase));
+            if(Encoded.IsEmpty()||!FFileHelper::SaveArrayToFile(Encoded,*Plate))
+            {
+                UE_LOG(LogTemp,Error,TEXT("Could not write rack evidence %s"),*Plate);
+                return false;
+            }
+        }
+        return Complete;
     };
     auto Outfit=[&](const FFogEquipment& GearSet)
     {

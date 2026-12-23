@@ -99,7 +99,7 @@ namespace FogRoom
         const int Id=FogService::CurrentModel(Kind,State);
         if(Id<0||Id>=int(UE_ARRAY_COUNT(Dispatch::Names)))return false;
         const auto* Name=Dispatch::Names[Id];
-        auto* Mesh=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Name,Name));
+        auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Dispatch::ExhibitPath(Name));
         if(!Mesh)return false;
         FRotator Facing(Site.Angles.X,Site.Angles.Y,Site.Angles.Z);
         // Use the actual mesh origin and dimensions. Do not shrink supplies

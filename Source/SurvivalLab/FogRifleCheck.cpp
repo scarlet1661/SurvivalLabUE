@@ -103,6 +103,7 @@ void ARidgeController::RifleBenchCheck()
         ViewPage(EFogPage::Warehouse);
         Advance();return;
     }
+    if(Stage==303&&H&&H->bDeskCapturePending&&Elapsed<6.f)return;
     if(!Test(H&&H->Scale>0,TEXT("warehouse viewport active")))return;
     auto Screen=[&](FVector2D Pt){return Pt*H->Scale+FVector2D(H->Left,H->Top);};
     auto Grid=[&](int Cell)
@@ -148,9 +149,29 @@ void ARidgeController::RifleBenchCheck()
         if(!Test(GunOpen()&&Page==EFogPage::Service&&GunTarget.Piece.Cell==Cell&&GunTarget.Piece.Kind==K&&
             GunStock.Num()==3&&H->BenchProp&&H->BenchMag&&!H->BenchMag->IsVisible()&&GunChoice<0,
             TEXT("double click opens the actual rifle with an empty well")))return;
+        if(H->bDeskCapturePending)TakeFrame(TEXT("rifle-opening"));
+        Advance(303);return;
+    }
+    if(Stage==303)
+    {
+        auto* Target=H->BenchLens?H->BenchLens->TextureTarget.Get():nullptr;
+        TArray<FColor> Picture;
+        if(!Test(GunOpen()&&!H->bDeskCapturePending&&GunChoice<0&&L.Revision==V->Expected&&
+            Target&&Target->GameThread_GetRenderTargetResource()->ReadPixels(Picture)&&
+            Picture.Num()==Target->SizeX*Target->SizeY,TEXT("first preview resolves with no second input")))return;
+        int Visible=0,Clear=0;
+        for(const FColor C:Picture)
+        {
+            if(C.A<90&&FMath::Max3(C.R,C.G,C.B)>15)++Visible;
+            else if(C.A>200)++Clear;
+        }
+        UE_LOG(LogTemp,Display,TEXT("FIRST_EXHIBIT pixels=%d clear=%d"),Visible,Clear);
+        if(!Test(Visible>Picture.Num()/50&&Clear>Picture.Num()/3,
+            TEXT("first preview has a lit silhouette on a transparent background")))return;
         TakeFrame(TEXT("rifle-00-empty"));
         const int Id=GunStock.IndexOfByPredicate([&](const auto& T){return T.Kind==Mixed;});
         if(!Test(Id>=0&&Hit(EKeys::F9,Id),TEXT("select a mixed magazine from the compatible shelf")))return;
+        Advance(4);return;
     }
     if(Stage==4)
     {

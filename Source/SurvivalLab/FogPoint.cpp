@@ -65,7 +65,7 @@ void AFogPoint::ShowStock(const FFogCache& C,bool Loose,bool Reveal)
         SeenPrimary|=Primary;
         const int Id=FogService::CurrentModel(K,State);if(Id<0||Id>=int(UE_ARRAY_COUNT(Dispatch::Names)))return;
         const auto* Name=Dispatch::Names[Id];
-        auto* Mesh=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Name,Name));
+        auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Dispatch::ExhibitPath(Name));
         if(!ensure(Mesh))return;
         auto* Part=Next();Part->SetStaticMesh(Mesh);
         const auto Bounds=Mesh->GetBounds().TransformBy(FTransform(Rot));

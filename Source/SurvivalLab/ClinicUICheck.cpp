@@ -288,7 +288,8 @@ void ARidgeController::ClinicUIBench()
         FogProbe::ProbePointer(GetWorld(),From,EProbe::Down,From);
         FogProbe::ProbePointer(GetWorld(),To,EProbe::Move,From);
         FogProbe::ProbePointer(GetWorld(),To,EProbe::Up,To);
-        BenchTaps.Add(EKeys::MouseScrollUp);break;
+        Require(FogProbe::ProbePointer(GetWorld(),To,EProbe::WheelUp,To),TEXT("mouse wheel routed through the captured viewport"));
+        break;
     }
     case 44:
         Require(FMath::Abs(Ui->Orbit-135.27f)<2.f&&FMath::Abs(Ui->Pitch-15.68f)<2.f&&Sim.Marks.IsEmpty(),

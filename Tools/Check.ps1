@@ -23,6 +23,7 @@ param(
     [switch]$Appearance,
     [switch]$KitBasin,
     [switch]$NightWatch,
+    [ValidateRange(-1,23)][int]$LightHour=-1,
     [ValidateSet('Tech','Boat','Records','Timed','Legacy','Revisit','OldPath')][string]$Origin,
     [ValidateSet('Keep','Hide','Poor','ShoreTech','ShoreLeave','ShoreOffice','LandWalk','LandPair','Camp','MoveAir','MoveSelf','MoveAwait','MoveHome','Visit','Party','PartyFull','Loot','Brief')][string]$Duty,
     [ValidateSet('TigerA','TigerB','TigerRouteB','HallA','HallB','LabA','LabB','LabMoveA','LabMoveB','CampusA','CampusB','HallPassB','HallFailB','HallPowerB','HallLossB')][string]$Street,
@@ -67,6 +68,7 @@ param(
     [switch]$ImpactView,
     [switch]$TypeAudit,
     [switch]$FileCache,
+    [switch]$ColdCache,
     [switch]$PreviousClips,
     [switch]$ReopenClips,
     [int]$MaxSeconds=420,
@@ -81,6 +83,7 @@ if(($Case -eq 'Acoustics' -or $CycleView) -and !$PSBoundParameters.ContainsKey('
 if($PackingFov -and !$PackingView){throw 'PackingFov requires PackingView'}
 if(($Rescue -and ($Case -ne 'Pair' -or !$Suffix -or !$ProofGroup)) -or ($RescueDrop -and !$Rescue)){throw 'Rescue requires an isolated Pair run'}
 if($Case -eq 'Pair' -and $KitBasin -and !$Rescue){throw 'Pair needs a field exercise to use KitBasin'}
+if($LightHour -ge 0 -and (!$ProofGroup -or !$Suffix -or $NoFrames -or !(($Case -eq 'Service' -and $FieldFit) -or $Case -in 'Motion','Ammo','Hands','Kit','Fallen','PilotAid','Toss','Repair'))){throw 'LightHour requires an isolated kit or field-fit rendering'}
 if($NightWatch -and ($Case -ne 'Basin' -or !$Suffix -or !$ProofGroup)){throw 'NightWatch requires an isolated Basin run'}
 if($EndView -and ($Case -ne 'Fog' -or !$Suffix -or !$ProofGroup -or $NoFrames)){throw 'EndView requires an isolated rendered Fog case'}
 if($PackingView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip)){throw 'PackingView requires an isolated Ammo render'}
@@ -133,11 +136,19 @@ if(!$Game){& "$PSScriptRoot\CheckType.ps1"}
 $logs=Join-Path $root 'Saved\RidgeTests'
 $plotSignals=@()
 $visitFiles=@()
+$coldOwner=$null
+if($ColdCache -and (!$FileCache -or $Game -or $Suffix -notmatch '^[a-zA-Z0-9_]{1,16}$')){
+    throw 'ColdCache requires a separate FileCache suffix on the editor target'
+}
 if($FileCache -and !$Game){
     # UE 5.9 FileSystemCacheStore on Windows aborts at 119 characters.
     # Keep the existing warm cache for short checkouts.
     $cachePath=Join-Path $logs 'AssetCache'
     if($cachePath.Length -ge 119){$cachePath=Join-Path $root 'Saved\DDC'}
+    if($ColdCache){
+        $cachePath=Join-Path $logs ('Cold_'+$Suffix)
+        if(Test-Path -LiteralPath $cachePath){throw 'ColdCache cannot reuse an existing directory'}
+    }
     if($cachePath.Length -ge 119){
         throw "UE 5.9 needs a file cache path under 119 characters. Omit -FileCache for normal Zen or shorten the checkout path: $cachePath"
     }
@@ -386,6 +397,10 @@ function Wait-RidgeProcess($Job) {
     if($Job.Process.ExitCode -ne 0 -or !($record -match 'RIDGE_END checks=[0-9]+ failed=0 ') -or ($record -match 'Ensure condition failed|RIDGE_CHECK FAIL|Fatal error|LogTemp: Error:')){throw "Validation failed: $($Job.File)"}
 }
 try {
+    if($ColdCache){
+        $privateCache=New-Item -ItemType Directory -Path $cachePath -ErrorAction Stop
+        $coldOwner=$privateCache.CreationTimeUtc
+    }
     if ($Case -eq 'Pair') {
         if($Game){throw 'Run the dedicated editor server from an editor build.'}
         $fieldMap=if(!$Rescue){'/Game/Ridge/Maps/Ridge06'}elseif($KitBasin){'/Game/Ridge/Maps/TidalBasin'}else{'/Game/Ridge/Maps/NorthRidge'}
@@ -436,6 +451,7 @@ try {
         if($Case -in 'Fallen','Repair','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion'){$paramsList+='-RidgeKit'}
         if($KitBasin){$paramsList+='-RidgeKitBasin'}
         if($NightWatch){$paramsList+='-RidgeNightWatch'}
+        if($LightHour -ge 0){$paramsList+="-RidgeLightHour=$LightHour"}
         if($YardSeed -and $Case -eq 'Repair'){$paramsList+="-RidgeYardSeed=$YardSeed"}
         if($PackingFov){$paramsList+="-RidgePackingFov=$PackingFov"}
         if($MedStock){
@@ -627,9 +643,21 @@ try {
         Wait-RidgeProcess $single
     }
 } finally {
+    $cleanCache=$true
     foreach($j in $script:running) {
         if(!$j.Process.HasExited){$j.Process.Kill();$null=$j.Process.WaitForExit(12000)}
+        if(!$j.Process.HasExited){$cleanCache=$false}
         $j.Process.Dispose()
+    }
+    if($coldOwner -and $cleanCache -and (Test-Path -LiteralPath $cachePath -PathType Container)){
+        $item=Get-Item -LiteralPath $cachePath -Force
+        $expected=Join-Path $root "Saved\RidgeTests\Cold_$Suffix"
+        if($item.FullName -ne $expected -or $item.CreationTimeUtc -ne $coldOwner -or
+           (($item.Attributes -bor $item.Parent.Attributes -bor $item.Parent.Parent.Attributes) -band [IO.FileAttributes]::ReparsePoint) -or
+           (Get-ChildItem -LiteralPath $expected -Recurse -Force -Attributes ReparsePoint | Select-Object -First 1)){
+            throw "Cannot verify isolated cold cache ownership: $cachePath"
+        }
+        Remove-Item -LiteralPath $item.FullName -Recurse -Force -ErrorAction Stop
     }
     foreach($signal in $visitFiles){
         if(Test-Path -LiteralPath $signal -PathType Leaf){
