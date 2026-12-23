@@ -1,4 +1,5 @@
 #include "FogRecord.h"
+#include "FogSun.h"
 #include "FogCabinStores.h"
 #include "FogCareer.h"
 #include "Kismet/GameplayStatics.h"
@@ -74,6 +75,16 @@ namespace Fog
     {
         return Level==0?TEXT("常规"):Level==1?TEXT("警戒"):TEXT("风暴");
     }
+}
+float UFogVoyage::CoastHour()const
+{
+    return FMath::Fmod(FFogSun::Now()+ShiftHours,24.f);
+}
+void UFogVoyage::CycleShift()
+{
+    if(Round.bStarted&&!Round.bEnded)return;
+    Shift=Shift==EFogShift::Live?EFogShift::Night:Shift==EFogShift::Night?EFogShift::Day:EFogShift::Live;
+    ShiftHours=Shift==EFogShift::Live?0.f:(Shift==EFogShift::Night?22.f:9.f)+24.f-FFogSun::Now();
 }
 int32 FFogLedger::Value()const
 {

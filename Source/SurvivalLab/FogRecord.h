@@ -12,6 +12,7 @@ class ARidgeCharacter;
 class ARidgeRivalController;
 enum class EFogPage : uint8 { Field, Depot, Warehouse, District, Inventory, Pause, Resolve, Confirm, Instructions, Contracts, Workshop, Transfer, Settings, SellConfirm, ExitGame, LinePlan, Loadout, Market, Bench, Health, Watch, Fabricate, Service, FieldOrders, Presets };
 enum class EFogActivity : uint8 { None, Search, Mend, Charge, Transcribe, SwitchPrimary, PackRounds, Toss, PickShelf };
+enum class EFogShift : uint8 { Live, Night, Day };
 enum class EFogOutcome : uint8 { Active, Evacuated, Lost, Expired, Abandoned };
 namespace Fog
 {
@@ -447,6 +448,11 @@ struct FFogRunner
         return Missing;
     }
     int32 Id=0,Charge=12,Tags=0,Collected=0,Saves=0;
+    int32 CrewId=INDEX_NONE;
+    bool Together(const FFogRunner& Other)const
+    {
+        return Id!=Other.Id&&CrewId>=0&&CrewId==Other.CrewId;
+    }
     int32 LastSole=0;
     float FootstepAt=-100;
     float FootstepDistance=0;
@@ -649,6 +655,11 @@ public:
     bool bWakeInBerth=false;
     bool NeedsReport()const{return bCabinFlow&&!bPractice&&!Suspended()&&Ledger.Cabin.Issued!=Ledger.Expeditions;}
     int32 Level=0,Kit=0,MapId=0,Slot=-1;
+    // A watch belongs to the voyage, never to a specific level or a save item.
+    EFogShift Shift=EFogShift::Live;
+    float ShiftHours=0;
+    float CoastHour()const;
+    void CycleShift();
     int32 Contract=0,Module=-1;
     float Volume=1,Sensitivity=1;
     FString Report;

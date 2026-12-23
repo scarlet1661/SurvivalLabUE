@@ -22,6 +22,7 @@ param(
     [switch]$Fit,
     [switch]$Appearance,
     [switch]$KitBasin,
+    [switch]$NightWatch,
     [int]$YardSeed=0,
     [switch]$MedStock,
     [switch]$BakeDummy,
@@ -71,6 +72,7 @@ $ErrorActionPreference='Stop'
 # before the game's fixed rate takes effect. Match it for listening captures.
 if(($Case -eq 'Acoustics' -or $CycleView) -and !$PSBoundParameters.ContainsKey('FixedRate')){$FixedRate=30}
 if($PackingFov -and !$PackingView){throw 'PackingFov requires PackingView'}
+if($NightWatch -and ($Case -ne 'Basin' -or !$Suffix -or !$ProofGroup)){throw 'NightWatch requires an isolated Basin run'}
 if($EndView -and ($Case -ne 'Fog' -or !$Suffix -or !$ProofGroup -or $NoFrames)){throw 'EndView requires an isolated rendered Fog case'}
 if($PackingView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip)){throw 'PackingView requires an isolated Ammo render'}
 if($CycleView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip -or $PackingView)){throw 'CycleView requires an isolated Ammo render'}
@@ -405,6 +407,7 @@ try {
         }
         if($Case -in 'Fallen','Repair','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion'){$paramsList+='-RidgeKit'}
         if($KitBasin){$paramsList+='-RidgeKitBasin'}
+        if($NightWatch){$paramsList+='-RidgeNightWatch'}
         if($YardSeed -and $Case -eq 'Repair'){$paramsList+="-RidgeYardSeed=$YardSeed"}
         if($PackingFov){$paramsList+="-RidgePackingFov=$PackingFov"}
         if($MedStock){

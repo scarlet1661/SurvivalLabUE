@@ -581,6 +581,12 @@ bool ARidgeController::FogKey(FKey K)
             return true;
         }
         if(V->Suspended())return true;
+        if(Page==EFogPage::Depot&&K==EKeys::T)
+        {
+            V->CycleShift();
+            if(Quarters&&Quarters->Inside())Quarters->UpdateCoast();
+            return true;
+        }
         if(Prev||Next||Up||Down||K==EKeys::G||K==EKeys::D)DepartureReason.Reset();
         if(K==EKeys::M){ViewPage(EFogPage::LinePlan);return true;}
         if(K==EKeys::D)

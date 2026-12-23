@@ -205,6 +205,12 @@ public:
     UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> FieldSky;
     UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> FarLand;
     TWeakObjectPtr<UStaticMeshComponent> Dome;
+    UPROPERTY(Transient) TArray<TObjectPtr<class USpotLightComponent>> YardLamps;
+    UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> ShoreParts;
+    UPROPERTY(Transient) TArray<TObjectPtr<class UMaterialInstanceDynamic>> ShoreEffects;
+    void PrepareNight(TFunctionRef<UStaticMeshComponent*(const TCHAR*)> Make);
+    void LightWatch(float Day);
+    bool CrewMarker(const FFogRunner& Observer,const FFogRunner& Subject,const FVector& Eye,FVector& Out)const;
     float SolarHour=-1.f;
 #if !UE_BUILD_SHIPPING
     float PreviewHour=-1.f;

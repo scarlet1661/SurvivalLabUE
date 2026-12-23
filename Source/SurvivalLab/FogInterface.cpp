@@ -110,6 +110,21 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         return !GetWorld()->LineTraceSingleByChannel(O,View,Point,ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FogHud),false,Ch))
             ||O.GetActor()==Subject;
     };
+    // A paired tick is only for a visible crewmate. Ordinary opponents rely
+    // on their actual silhouette in the light and never get a HUD marker.
+    if(Me.CrewId>=0)for(const auto& Mate:S.Runners)
+    {
+        FVector Mark;
+        if(!Run->CrewMarker(Me,Mate,View,Mark)||(Shoulder&&!PC->ActionSight(Mate.Body.Get(),View)))continue;
+        const auto P=Project(Mark);
+        if(P.Z<=0||P.X<=0||P.Y<=0||P.X>=Width*Scale||P.Y>=Height*Scale)continue;
+        const float X=P.X/Scale,Y=P.Y/Scale;
+        for(int Side:{-1,1})
+        {
+            Ink(X+Side*7,Y-4,X,Y,Carbon,5.f);
+            Ink(X+Side*7,Y-4,X,Y,Moss,2.5f);
+        }
+    }
     if(Debug)
     {
         for(const auto& T:S.Trails)

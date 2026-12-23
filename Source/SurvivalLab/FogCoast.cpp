@@ -1,5 +1,7 @@
 #include "FogCabin.h"
 #include "FogSun.h"
+#include "RidgeController.h"
+#include "FogRecord.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/LocalLightComponent.h"
@@ -117,7 +119,8 @@ void AFogCabin::BoardCoast(bool On)
 
 void AFogCabin::UpdateCoast()
 {
-    float Hour=FFogSun::Now();
+    const auto* Voyage=PC?PC->Voyage():nullptr;
+    float Hour=Voyage?Voyage->CoastHour():FFogSun::Now();
 #if !UE_BUILD_SHIPPING
     if(PreviewHour>=0)Hour=PreviewHour;
 #endif

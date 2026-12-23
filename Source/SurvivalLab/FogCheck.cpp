@@ -5,6 +5,7 @@
 #include "RidgeRival.h"
 #include "FogRun.h"
 #include "FogSun.h"
+#include "Components/SpotLightComponent.h"
 #include "FogPoint.h"
 #include "EngineUtils.h"
 #include "Engine/StaticMeshActor.h"
@@ -557,6 +558,7 @@ void ARidgeController::FogBench()
 // between trials, then cross both surfaces using normal movement and collision.
 void ARidgeController::BasinBench()
 {
+    const bool Night=FParse::Param(FCommandLine::Get(),TEXT("RidgeNightWatch"));
     auto* V=Voyage();
     auto* Ch=Runner();
     if(!V||!Ch||bChangingWorld||Stage==9999||Elapsed<.2f)return;
@@ -583,7 +585,25 @@ void ARidgeController::BasinBench()
         {
             if(!Verify(Page==EFogPage::Depot&&V->Slot<0&&V->SlotName(0).StartsWith(TEXT("Test_Fog_"))&&
                 V->MapId==0&&!V->bPractice,TEXT("isolated depot defaults to North Ridge")))return;
-            Press(EKeys::D);Press(EKeys::G);Advance();return;
+            Press(EKeys::T);Advance(70);return;
+        }
+        if(V->Phase==0&&Stage==70)
+        {
+            if(!Verify(V->Shift==EFogShift::Night&&FMath::IsNearlyEqual(V->CoastHour(),22.f,.05f)&&
+                V->MapId==0&&V->Ledger.Revision==0,TEXT("book a night departure without a trip, payment or write")))return;
+            Press(EKeys::T);Advance();return;
+        }
+        if(V->Phase==0&&Stage==71)
+        {
+            if(!Verify(V->Shift==EFogShift::Day&&FMath::IsNearlyEqual(V->CoastHour(),9.f,.05f),
+                TEXT("day watch advances the same shared coastal clock")))return;
+            Press(EKeys::T);Advance();return;
+        }
+        if(V->Phase==0&&Stage==72)
+        {
+            if(!Verify(V->Shift==EFogShift::Live&&V->ShiftHours==0,TEXT("return to UTC without changing the machine clock")))return;
+            if(Night)Press(EKeys::T);
+            Press(EKeys::D);Press(EKeys::G);Advance(1);return;
         }
         if(V->Phase==0&&Stage==1)
         {
@@ -595,11 +615,12 @@ void ARidgeController::BasinBench()
         {
             if(!Verify(Page==EFogPage::Field&&Ch->Partner()&&V->Suspended()&&S.MapId==1,
                 TEXT("return to training floor keeps basin round")))return;
-            Press(EKeys::F6);Press(EKeys::D);Press(EKeys::Right);Advance();return;
+            Press(EKeys::F6);Press(EKeys::D);Press(EKeys::Right);Press(EKeys::T);Advance();return;
         }
         if(V->Phase==2&&Stage==1)
         {
-            if(!Verify(Page==EFogPage::Depot&&V->Suspended()&&V->MapId==1&&V->Level==0&&S.Elapsed==V->CheckClock,
+            if(!Verify(V->Shift==(Night?EFogShift::Night:EFogShift::Live)&&
+                Page==EFogPage::Depot&&V->Suspended()&&V->MapId==1&&V->Level==0&&S.Elapsed==V->CheckClock,
                 TEXT("suspended map, clock and difficulty cannot be changed")))return;
             V->Phase=3;Press(EKeys::Enter);Advance();return;
         }
@@ -654,6 +675,21 @@ void ARidgeController::BasinBench()
             const auto Route=Run->Path.To(From,To,false,false);
             Require(Route.Num()>1&&Route.ContainsByPredicate([](const FVector& P){return FMath::Abs(P.Y)<=161;}),
                 TEXT("high water sends competitors and hint route to bridge"));
+            if(!Verify(Run->ShoreParts.Num()==5&&Run->ShoreEffects.Num()==2&&Run->YardLamps.Num()==13&&
+                S.Limit==Fog::RaidLimit(1)&&V->Shift==(Night?EFogShift::Night:EFogShift::Live),
+                TEXT("lit gates, pump bays and the same active fuel shore keep the ordinary raid length")))return;
+            if(Night)
+            {
+                for(const auto& Light:Run->YardLamps)
+                    if(!Verify(Light->IsVisible()&&Light->Intensity>0.f&&Light->GetForwardVector().Z<-.75,
+                        TEXT("night watch turns on the downlights over the walkway")))return;
+                for(const auto& Part:Run->ShoreParts)
+                    if(!Verify(!Part->IsCollisionEnabled()&&!Part->CanEverAffectNavigation()&&Part->Bounds.Origin.X>6000,
+                        TEXT("burning shoreline is clear of the playable route")))return;
+                const auto Fire=Run->ShoreEffects[0]->K2_GetVectorParameterValue(TEXT("CoastState"));
+                if(!Verify(Fire.G==0.f&&Fire.R>0&&Fire.Equals(Run->ShoreEffects[1]->K2_GetVectorParameterValue(TEXT("CoastState")),.001f),
+                    TEXT("moving smoke and flame at full night intensity")))return;
+            }
             Frame(TEXT("basin-01-entry"));Advance();return;
         }
         if(Stage==1){Press(EKeys::M);Advance();return;}
@@ -722,7 +758,8 @@ void ARidgeController::BasinBench()
         if(!Verify(S.MapId==1&&Me.Count(1)>0&&S.Caches[0].Contents.IsEmpty()&&S.Seed==V->Expected&&S.Visitor==V->SampleCount&&S.Elapsed>=V->CheckClock&&
             S.Elapsed-V->CheckClock<1.2f&&FVector::Dist2D(V->Sample,Ch->FootPoint())<3&&Ch->WadeDrag>.43f&&
             AtHeight(0,16)&&AtHeight(1,.7f),TEXT("resume restores wet surface, position, time, rivals and seed")))return;
-        if(!Verify(Run->SolarHour>=0.f&&FFogSun(Run->SolarHour).Ray.Equals(FFogSun(FFogSun::Now()).Ray,.002),
+        if(!Verify(Run->SolarHour>=0.f&&FFogSun(Run->SolarHour).Ray.Equals(FFogSun(Night?V->CoastHour():FFogSun::Now()).Ray,.002)&&
+            (!Night||(Run->SolarHour>=22.f-.01f&&Run->SolarHour<23.f&&Run->YardLamps.Num()==13&&Run->YardLamps[0]->IsVisible())),
             TEXT("Tidal Basin resumes with the current sun, independently of the saved countdown")))return;
         Mark(FVector(-2304,0,0));Inject(EKeys::W,true);Advance();return;
     }

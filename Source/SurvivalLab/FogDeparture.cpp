@@ -70,6 +70,8 @@ void ARidgeHUD::Departure(ARidgeController* PC)
     const float T=Y+104;
     // Destination, risk, and the return rule are a single decision.
     Scenic(Map,X,T,W,233,Map?.61f:.57f);
+    const float Hour=V->CoastHour();
+    if(Hour<5.25f||Hour>=18.75f)Panel(X,T,W,233,FLinearColor(.015f,.037f,.079f,.56f));
     Wash(X,T,W,65,Opacity(Carbon,.79f),Ghost,true);
     Wash(X,T+80,W,154,Ghost,FogBlack,true);
     Plate(X+15,T+15,58,30,Brass,8);
@@ -77,7 +79,12 @@ void ARidgeHUD::Departure(ARidgeController* PC)
     Type(Map?TEXT("TIDAL BASIN"):TEXT("NORTH RIDGE"),X+85,T+30,142,18,Ivory,Dial);
     if(!Saved)Box(X+W-116,T+12,103,37,TEXT("D  换区"),EKeys::D);
     Type(Map?TEXT("沉泵湾"):TEXT("北岭转运站"),X+16,T+192,W-30,36,Ivory,Heavy);
-    Type(FFogSun::Readout(FFogSun::Now()),X+217,T+195,W-234,17,Ivory,Heavy,1);
+    if(!Saved)
+    {
+        const auto Next=V->Shift==EFogShift::Live?TEXT("T  转夜班"):V->Shift==EFogShift::Night?TEXT("T  转日班"):TEXT("T  同步");
+        Box(X+W-116,T+56,103,37,Next,EKeys::T,V->Shift!=EFogShift::Live);
+    }
+    Type(FFogSun::Readout(Hour),X+217,T+195,W-234,17,Ivory,Heavy,1);
     Panel(X,T+233,W,118,Shade);
     const auto Risk=Rank==0?Moss:Rank==1?Warm:Alert;
     Glyph(Rank==0?Icon::Shield:Rank==1?Icon::Alert:Icon::Rain,X+16,T+249,28,Risk);

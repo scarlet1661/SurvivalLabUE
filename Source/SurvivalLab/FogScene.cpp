@@ -143,6 +143,7 @@ void AFogRun::SetUpScene()
     // resume tests use the live world clock on both sides of the transition.
     if(Local&&Local->bTesting&&FParse::Param(FCommandLine::Get(),TEXT("RidgeKit")))PreviewHour=9.f;
 #endif
+    PrepareNight([&](const TCHAR* Name){return Mesh(Name);});
     LoadFieldSounds();
     UE_LOG(LogTemp,Display,TEXT("FOG_LINE field=%d leg=%d station=%d fans=%d cues=%d lights=%d%d%d fog=%d"),
         R().MapId,R().Line.Leg,R().Line.CacheId,Fans.Num(),FieldSounds.Num(),
@@ -342,16 +343,23 @@ void AFogRun::AnimateScene(float Dt)
         if(S.Elapsed<S.TrainAt)FieldCue(TEXT("rail"),.25f);
     }
     const float Blend=Fog::FogFront(S);
-    for(const auto& Entry:S.Runners)
-        if(auto* AI=Entry.Pilot.Get();AI&&Entry.IsActive())
-            AI->SightRadius=(2200+AI->SkillRank*260)*(1.f-.46f*Blend);
-    float Hour=FFogSun::Now();
+    float Hour=Voyage->CoastHour();
 #if !UE_BUILD_SHIPPING
     if(PreviewHour>=0.f)Hour=PreviewHour;
 #endif
+    const FFogSun Tide(Hour);
+    // Darkness and incoming fog affect acquisition and firing by the same measure.
+    for(const auto& Entry:S.Runners)
+        if(auto* AI=Entry.Pilot.Get();AI&&Entry.IsActive())
+            AI->SightRadius=(2200+AI->SkillRank*260)*(1.f-.46f*Blend)*FMath::Lerp(.72f,1.f,Tide.Day);
+    if(!ShoreEffects.IsEmpty())
+    {
+        const FLinearColor CoastState(S.Elapsed,Tide.Day,Blend);
+        for(const auto& Effect:ShoreEffects)Effect->SetVectorParameterValue(TEXT("CoastState"),CoastState);
+    }
     if(Hour==SolarHour&&FMath::Abs(SceneBlend-Blend)<.022f)return;
     SolarHour=Hour;
-    const FFogSun Tide(Hour);
+    LightWatch(Tide.Day);
     SceneBlend=Blend;
     const bool Wet=S.MapId==1;
     const float Grey=FMath::Min(.98f,(Wet?.29f:0.f)+.28f*S.Level+.89f*Blend);
@@ -370,10 +378,10 @@ void AFogRun::AnimateScene(float Dt)
     }
     if(auto* Light=Fill.Get())
     {
-        Light->SetIntensity((.95f-.44f*Grey)*FMath::Lerp(.19f,1.f,Tide.Day));
+        Light->SetIntensity((.95f-.44f*Grey)*FMath::Lerp(Wet?.29f:.19f,1.f,Tide.Day));
         Light->SetLightColor(FLinearColor(.49f,.69f,.92f));
     }
-    if(auto* Sky=Horizon.Get())Sky->SetIntensity((.64f+.16f*Grey)*FMath::Lerp(.27f,1.f,Tide.Day));
+    if(auto* Sky=Horizon.Get())Sky->SetIntensity((.64f+.16f*Grey)*FMath::Lerp(Wet?.36f:.27f,1.f,Tide.Day));
     if(auto* Air=Valley.Get())
     {
         Air->SetFogDensity(.021f+Grey*.017f+Blend*.224f);

@@ -9,6 +9,7 @@
 #include "FogCareer.h"
 #include "FogRun.h"
 #include "FogSun.h"
+#include "Components/SpotLightComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "FogInjuryView.h"
 #include "FogPoint.h"
@@ -280,6 +281,71 @@ void ARidgeController::FieldKitBench()
             if(!Test(Lights==2&&Breakers==2,TEXT("both approaches issue finite castables")))return;
         }
         if(!Mesh||!Mesh->GetStaticMesh()){Test(false,TEXT("weathered mesh present"));return;}
+        if(Stage>=22)
+        {
+            auto& Observer=Run->Player();
+            auto& Mate=Run->R().Runners[1];
+            auto* Peer=Mate.Body.Get();
+            if(Stage!=22&&Elapsed<.4f)return;
+            if(!Peer||!Mate.IsActive()||Run->SolarHour!=1.f)
+            { Test(false,TEXT("night visibility comparison needs a live pair in the loaded world"));return; }
+            if(Stage==22)
+            {
+                for(auto It:{Ch,Peer})
+                {
+                    It->GetCharacterMovement()->StopMovementImmediately();
+                    It->GetCharacterMovement()->DisableMovement();
+                    const FVector At(It==Ch?-4610.:-3780.,It==Ch?-95.:-164.,
+                        It->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+1.);
+                    It->SetActorLocation(At,false,nullptr,ETeleportType::TeleportPhysics);
+                }
+                SetControlRotation(FRotator(1.,-4.,0.));Ch->ResetCamera();
+                Advance();return;
+            }
+            FVector Badge;
+            const auto Eye=Ch->FieldEye();
+            const bool Visible=Run->CrewMarker(Observer,Mate,Eye,Badge);
+            if(Stage==23)
+            {
+                if(!Test(!Visible&&Observer.CrewId<0&&Mate.CrewId<0&&Mate.Pilot.IsValid()&&
+                    Mate.Pilot->SightRadius<.8f*(2200+Mate.Pilot->SkillRank*260),
+                    TEXT("no enemy marker and reduced night acquisition range")))return;
+                TakeFrame(TEXT("night-silhouette"));Advance();return;
+            }
+            if(Stage==24)
+            {
+                Observer.CrewId=Mate.CrewId=4;
+                Advance();return;
+            }
+            if(Stage==25)
+            {
+                if(!Test(Visible&&FVector::Dist(Badge,Peer->FieldEye())<31.,TEXT("teammate tick attached to visible head only")))return;
+                if(!Test(!Run->CrewMarker(Observer,Observer,Eye,Badge)&&
+                    !Run->CrewMarker(Observer,Mate,Peer->FieldEye()-FVector(1901,0,0),Badge),
+                    TEXT("self and out of range never receive the crew marker")))return;
+                TakeFrame(TEXT("night-crew"));Advance();return;
+            }
+            if(Stage==26)
+            {
+                KitBlock=TestBlock(Run,(Eye+Peer->FieldEye())*.5,FVector(30,300,330));
+                Advance();return;
+            }
+            if(Stage==27)
+            {
+                if(!Test(!Visible,TEXT("solid obstruction hides the crew identifier")))return;
+                TakeFrame(TEXT("night-cover"));Advance();return;
+            }
+            if(Stage==28)
+            {
+                KitBlock->DestroyComponent();
+                Observer.CrewId=Mate.CrewId=INDEX_NONE;
+                Ch->SetActorLocation(FVector(2600,27,94),false,nullptr,ETeleportType::TeleportPhysics);
+                SetControlRotation(FRotator(9,0,0));Ch->ResetCamera();
+                Advance();return;
+            }
+            if(Stage==29){TakeFrame(TEXT("night-horizon"));Advance();return;}
+            EndBench();return;
+        }
         if(Stage>=14)
         {
             static constexpr float Hours[]={6.5f,12.f,17.75f,1.f};
@@ -315,8 +381,11 @@ void ARidgeController::FieldKitBench()
                 (Index!=1||Run->Sun->Intensity>1.f)&&(Index!=3||Run->Sun->Intensity<.5f),
                 FString::Printf(TEXT("solar alignment %s hour %.2f ray %s light %.3f"),Names[Index],
                     Run->SolarHour,*Run->Sun->GetForwardVector().ToCompactString(),Run->Sun->Intensity)))return;
+            if(!Test(Run->YardLamps.Num()==(Basin?13:5)&&
+                (Index!=1||!Run->YardLamps[0]->IsVisible())&&(Index!=3||Run->YardLamps[0]->IsVisible()),
+                TEXT("physical exit lighting follows the sky on each route")))return;
             TakeFrame(FString(TEXT("solar-"))+Names[Index]);
-            if(Index==3){EndBench();return;}
+            if(Index==3&&!Basin){EndBench();return;}
             Advance();return;
         }
         const int View=Stage/7;
