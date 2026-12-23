@@ -92,16 +92,20 @@ void ARidgeController::TakeFrame(const FString& Stem)
         int32 Target=-1;
         if(FParse::Value(FCommandLine::Get(),TEXT("RidgeVisualTier="),Target))
         {
-            bool bMatch=Target==0||Target==3;
+            bool bMatch=Target>=0&&Target<=3;
             FString Applied;
             for(const TCHAR* Option:{TEXT("sg.ViewDistanceQuality"),TEXT("sg.AntiAliasingQuality"),TEXT("sg.ShadowQuality"),
                 TEXT("sg.GlobalIlluminationQuality"),TEXT("sg.ReflectionQuality"),TEXT("sg.PostProcessQuality"),
                 TEXT("sg.TextureQuality"),TEXT("sg.EffectsQuality"),TEXT("sg.FoliageQuality"),TEXT("sg.ShadingQuality"),
-                TEXT("r.ShadowQuality"),TEXT("r.AntiAliasingMethod"),TEXT("r.TemporalAA.Quality"),TEXT("r.FXAA.Quality"),TEXT("r.MaxAnisotropy")})
+                TEXT("r.ShadowQuality"),TEXT("r.AntiAliasingMethod"),TEXT("r.TemporalAA.Quality"),TEXT("r.FXAA.Quality"),TEXT("r.MaxAnisotropy"),
+                TEXT("r.SSR.Quality"),TEXT("r.SSGI.Quality"),TEXT("r.Streaming.PoolSize"),TEXT("r.ContactShadows"),TEXT("r.AmbientOcclusionLevels")})
             {
                 const IConsoleVariable* Entry=IConsoleManager::Get().FindConsoleVariable(Option);
                 const int32 Value=Entry?Entry->GetInt():-1;
                 if(Option[0]=='s'&&Value!=Target)bMatch=false;
+                if(!FCString::Strcmp(Option,TEXT("r.AmbientOcclusionLevels"))&&(Target==0?Value!=0:Value==0))bMatch=false;
+                if(!FCString::Strcmp(Option,TEXT("r.SSR.Quality"))&&(Target==0?Value!=0:Value<=0))bMatch=false;
+                if(!FCString::Strcmp(Option,TEXT("r.ContactShadows"))&&Value!=int32(Target>=2))bMatch=false;
                 Applied+=FString::Printf(TEXT(" %s:%d"),Option,Value);
             }
             Require(bMatch,FString::Printf(TEXT("ART_TIER %d %s%s"),Target,*Stem,*Applied));

@@ -4,6 +4,7 @@
 #include "FogRun.h"
 #include "FogCabin.h"
 #include "FogOrigin.h"
+#include "Components/SpotLightComponent.h"
 #include "RidgeSession.h"
 
 #if !UE_BUILD_SHIPPING
@@ -129,8 +130,15 @@ void ARidgeController::StreetTest()
         }
         if(Frame(TEXT("street-02-entry")))return;
         if(!Proof(S.MapId==Map&&S.City()&&!S.bPractice&&Run->Points.Num()==37&&S.Caches.Num()==35&&
-            Run->YardLamps.Num()==(Campus?37:Lab?47:Hall?51:18)&&Run->IndoorPower.Num()==Run->YardLamps.Num()&&S.Limit==(Campus?930:Lab?780:Hall?960:870)&&S.Contract<0&&S.Line.bGone&&!S.Line.bScheduled&&S.Runners.Num()>1,
+            Run->YardLamps.Num()==(Campus?37:Lab?49:Hall?56:18)&&Run->IndoorPower.Num()==Run->YardLamps.Num()&&
+            Run->NightPower.Num()==Run->YardLamps.Num()&&S.Limit==(Campus?930:Lab?780:Hall?960:870)&&S.Contract<0&&S.Line.bGone&&!S.Line.bScheduled&&S.Runners.Num()>1,
             TEXT("fixed 35 district cases, two gates, timed free raid with rivals, no trial schedule")))return;
+        int32 KeyFixtures=0;
+        for(const auto& Lamp:Run->YardLamps)KeyFixtures+=Lamp&&Lamp->CastShadows?1:0;
+        if(!Proof(KeyFixtures==((Lab||Hall)?3:2),TEXT("district uses shadow-casting pools at the intended fittings")))return;
+        int32 FixedHour=0;
+        if(FParse::Value(FCommandLine::Get(),TEXT("RidgeLightHour="),FixedHour)&&
+            !Proof(Run->SolarHour==FixedHour,TEXT("district camera samples requested local hour")))return;
         for(int I=0;I<Fog::Relay;++I)
         {
             auto* Bin=Run->Node(I);auto* Cache=S.Cache(I);
@@ -250,7 +258,14 @@ void ARidgeController::StreetTest()
                 Hotkey(EKeys::G);Hotkey(EKeys::U);Hotkey(EKeys::Six);Hotkey(EKeys::Enter);
                 if(!Proof(S.MarkNode==7&&W.AvailableCare(FogStore::CareGauze)>0,TEXT("medical supplies usable and lost property selected")))return;
                 Approach(7,63);return;
-            case 63:Stand(7);return;
+            case 63:
+                if(Option==TEXT("CampusTourB")&&Elapsed<1.1f)
+                {
+                    SetControlRotation((FVector(-1340,-2210,202)-Runner()->FieldEye()).Rotation());
+                    if(Elapsed>.72f)Frame(TEXT("campus-06-register"));
+                    return;
+                }
+                Stand(7);return;
             case 64:Search(7);return;
             case 65:
                 if(!S.Cache(7)->bSearched&&Elapsed<16)return;
@@ -262,9 +277,22 @@ void ARidgeController::StreetTest()
                 if(!Proof(Page==EFogPage::District&&S.MarkNode==(East?17:Gate),TEXT("east to cargo or return with relief")))return;
                 if(Frame(TEXT("campus-03-claim")))return;
                 Hotkey(EKeys::Enter);
-                if(East)Navigate({5500,-1420,0},71);
+                if(Option==TEXT("CampusTourB"))Navigate({-1590,1665,0},73);
+                else if(East)Navigate({5500,-1420,0},71);
                 else Run->SendHome(true);
                 return;
+            case 73:
+                if(!Walk())return;
+                SetControlRotation(FRotator(-8,3,0));Advance();return;
+            case 74:
+                if(Elapsed<.75f||Frame(TEXT("campus-07-court")))return;
+                Navigate({-480,112,0},75);return;
+            case 75:
+                if(!Walk())return;
+                SetControlRotation(FRotator(3,-90,0));Advance();return;
+            case 76:
+                if(Elapsed<.75f||Frame(TEXT("campus-08-notice")))return;
+                Navigate({5500,-1420,0},71);return;
             case 71:
                 if(!Walk())return;
                 SetControlRotation(FRotator::ZeroRotator);Advance();return;
@@ -586,8 +614,14 @@ void ARidgeController::StreetTest()
         Inject(EKeys::CapsLock,true);Inject(EKeys::CapsLock,false);
         Advance(20);return;
     }
+    int32 WalkHour=-1;
+    const bool bShopWalk=Option==TEXT("TigerRouteB")&&
+        FParse::Value(FCommandLine::Get(),TEXT("RidgeLightHour="),WalkHour)&&
+        FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"))&&!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames"));
     if(Stage==7)
     {
+        StreetLook=0;
+        StreetLookTime=-1.f;
         // Crossing the open freight straight is optional. A longer north arc uses the bonded wall as cover.
         if(Option==TEXT("TigerB"))
         {
@@ -597,6 +631,18 @@ void ARidgeController::StreetTest()
             {
                 auto Leg=Run->Path.To(StreetSteps.IsEmpty()?Here:StreetSteps.Last(),Stop,false,false);
                 if(!Proof(!Leg.IsEmpty(),TEXT("north loop open on foot")))return;
+                StreetSteps.Append(Leg);
+            }
+        }
+        else if(bShopWalk)
+        {
+            StreetSteps.Reset();
+            // The shortest path runs behind the post office. Only the isolated
+            // lighting pass takes the public side of the same street.
+            for(FVector Stop:{FVector(-2740,-120,0),FVector(-810,87,0),FVector(1520,47,0),Run->Spot(Gate)})
+            {
+                auto Leg=Run->Path.To(StreetSteps.IsEmpty()?Here:StreetSteps.Last(),Stop,false,false);
+                if(!Proof(!Leg.IsEmpty(),TEXT("public frontage walk available")))return;
                 StreetSteps.Append(Leg);
             }
         }
@@ -633,6 +679,30 @@ void ARidgeController::StreetTest()
                 *StreetSteps[0].ToCompactString(),*Runner()->GetVelocity().ToCompactString());
             Proof(false,TEXT("exit approach blocked"));return;
         }
+        // Stop and turn on the existing non-combat route without resetting
+        // its traversal clock, teleporting the player or advancing a mark.
+        if(bShopWalk)
+        {
+            struct FLook{float Pass;FVector Target;const TCHAR* Name;};
+            static const FLook Looks[]={
+                {-2950,{-2720,-1180,505},TEXT("street-clock-walk")},
+                {-1120,{-800,985,208},TEXT("street-post-walk")},
+                {1180,{1320,-695,236},TEXT("street-customs-walk")}};
+            if(StreetLook<UE_ARRAY_COUNT(Looks)&&Here.X>=Looks[StreetLook].Pass)
+            {
+                const auto& View=Looks[StreetLook];
+                if(StreetLookTime<0)StreetLookTime=Elapsed;
+                Forward=Side=0;
+                SetControlRotation((View.Target-Runner()->FieldEye()).Rotation());
+                if(Elapsed-StreetLookTime>.67f)
+                {
+                    TakeFrame(View.Name);
+                    ++StreetLook;
+                    StreetLookTime=-1.f;
+                }
+                return;
+            }
+        }
         if(East&&Here.X>4900&&Frame(TEXT("street-04b-yard")))return;
         // Do not drop a bend a full grid cell early when sprinting past crates.
         const double ReachCorner=(Hall&&East)||Lab||Campus?16.:45.;
@@ -656,6 +726,7 @@ void ARidgeController::StreetTest()
     if(Stage==9&&Elapsed>1)
     {
         if(!Proof(W.Exit==Gate&&W.Waiting>0,TEXT("countdown begins on foot with retrieved items")))return;
+        if(bShopWalk&&!Proof(StreetLook==3,TEXT("observed the clock, post office and customs windows on foot")))return;
         if(Frame(TEXT("street-05-exit")))return;
         Advance();return;
     }

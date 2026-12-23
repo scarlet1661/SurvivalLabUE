@@ -36,15 +36,12 @@ for x in (860,3840):screen(x,-1285,1080,377,facing=1)
 for x in (1260,1980,2700,3420):
     wicket(x,-716,1,704,2)
     instance('Field/SM_StreetRow',x+(x-2310)*.26,-1285,-90)
-for x in (1380,2370,3320):
-    sign('BONDED   /   07',(x,-1855,186),248,36,chalk,-X,Z)
-for x in (1270,3290):
-    sign('CUSTOMS',(x,-677,326),247,33,ochre,X,Z)
 # South receiving shed. The open service window faces the public pavement.
 shed(-1060,1315)
 counter(-800,910)
 box((-802,991,295),(254,18,56),tide)
-sign('17:40   /   POST',(-802,979,295),210,28,chalk,-X,Z)
+from trim import harbour
+harbour()
 # The freight yard, working covered entrance and separate passage out to the ramp.
 for x,y,col in [(1740,1300,oxide),(2520,1020,slate),(5730,-1380,tide),(6400,-930,oxide),
                 (7350,1450,oxide),(7710,1770,tide),(9160,-1470,slate),(9390,-800,oxide)]:

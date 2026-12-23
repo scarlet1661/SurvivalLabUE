@@ -11,6 +11,9 @@
 #include "Components/InputComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
+#include "Engine/DirectionalLight.h"
+#include "Components/DirectionalLightComponent.h"
+#include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -35,6 +38,23 @@ void ARidgeController::BeginPlay()
 {
     Super::BeginPlay();
     if(!IsLocalController())return;
+    // Set up each world's authored key, never the shadowless ambient fill.
+    // Contact length is measured in cm, not a percentage of the viewport.
+    for(TActorIterator<ADirectionalLight> It(GetWorld());It;++It)
+    {
+        auto* Key=It->FindComponentByClass<UDirectionalLightComponent>();
+        if(!Key||!Key->CastShadows||Key->Mobility!=EComponentMobility::Movable)continue;
+        Key->ContactShadowLengthInWS=true;
+        Key->ContactShadowLength=5.6f;
+        Key->ContactShadowCastingIntensity=.52f;
+        Key->ContactShadowNonCastingIntensity=0.f;
+        Key->SetShadowBias(.414f);
+        Key->SetShadowSlopeBias(.52f);
+        Key->SetCascadeDistributionExponent(3.47f);
+        Key->SetCascadeTransitionFraction(.18f);
+        Key->SetShadowDistanceFadeoutFraction(.15f);
+        Key->MarkRenderStateDirty();
+    }
 #if !UE_BUILD_SHIPPING
     for(auto Param:{TEXT("RidgeClinic"),TEXT("RidgeClinicUI"),TEXT("RidgeCheck"),TEXT("RidgeStride"),TEXT("RidgeClimb"),TEXT("RidgeReel"),TEXT("RidgeNet"),TEXT("RidgeRoute"),TEXT("RidgeInput"),TEXT("RidgeProfile"),TEXT("RidgeAudio"),TEXT("RidgeRival"),TEXT("RidgeFog"),TEXT("RidgeRecover"),TEXT("RidgeContest"),TEXT("RidgeGates")})
         bTesting|=FParse::Param(FCommandLine::Get(),Param);

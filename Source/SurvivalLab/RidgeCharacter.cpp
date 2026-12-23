@@ -742,6 +742,20 @@ void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)
     Grade.ColorSaturation=FVector4(1.f,.98f,.95f,.64f);
     Grade.bOverride_ColorContrast=true;
     Grade.ColorContrast=FVector4(1.f,1.f,1.f,1.037f);
+    // The player camera owns these passes. Inventory thumbnails have no
+    // history; using screen rays there would make identical cards disagree.
+    // SM5 uses world-radius occlusion and the physical lamps for diffuse light.
+    // Only smooth patches return screen reflections. Both respect the tier.
+    Grade.bOverride_ReflectionMethod=true;
+    Grade.ReflectionMethod=EReflectionMethod::ScreenSpace;
+    Grade.bOverride_ScreenSpaceReflectionMaxRoughness=true;Grade.ScreenSpaceReflectionMaxRoughness=.51f;
+    Grade.bOverride_ScreenSpaceReflectionQuality=true;Grade.ScreenSpaceReflectionQuality=78.f;
+    Grade.bOverride_ScreenSpaceReflectionIntensity=true;Grade.ScreenSpaceReflectionIntensity=71.f;
+    Grade.bOverride_AmbientOcclusionIntensity=true;Grade.AmbientOcclusionIntensity=.74f;
+    Grade.bOverride_AmbientOcclusionRadiusInWS=true;Grade.AmbientOcclusionRadiusInWS=true;
+    Grade.bOverride_AmbientOcclusionRadius=true;Grade.AmbientOcclusionRadius=36.f;
+    Grade.bOverride_AmbientOcclusionBias=true;Grade.AmbientOcclusionBias=1.62f;
+    Grade.bOverride_AmbientOcclusionQuality=true;Grade.AmbientOcclusionQuality=81.f;
     Grade.bOverride_BloomIntensity=true;Grade.BloomIntensity=.13f;
     Grade.bOverride_VignetteIntensity=true;Grade.VignetteIntensity=.22f;
     if(bFieldRunner&&!bFitting&&OwnerPC&&OwnerPC->LiveExpedition())

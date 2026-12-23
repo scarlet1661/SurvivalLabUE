@@ -465,6 +465,15 @@ void ARidgeController::FieldKitBench()
             }
             if(Elapsed<.85f)return;
             const FFogSun SunPath(Hours[Index]);
+            const auto& Grade=PlayerCameraManager->GetCameraCacheView().PostProcessSettings;
+            if(!Test(Run->Sun->ContactShadowLengthInWS&&Run->Sun->ContactShadowLength>0.f&&
+                Run->Sun->ContactShadowLength<8.f&&Run->Fill->ContactShadowLength==0.f&&
+                Grade.bOverride_AmbientOcclusionRadiusInWS&&Grade.AmbientOcclusionRadiusInWS&&
+                Grade.AmbientOcclusionRadius==36.f&&Grade.bOverride_ReflectionMethod&&
+                Grade.ReflectionMethod==EReflectionMethod::ScreenSpace&&Grade.ScreenSpaceReflectionMaxRoughness<.65f,
+                FString::Printf(TEXT("field light %s key %.1f fill %.1f GI %d reflection %d"),
+                    Names[Index],Run->Sun->ContactShadowLength,Run->Fill->ContactShadowLength,
+                    int(Grade.DynamicGlobalIlluminationMethod),int(Grade.ReflectionMethod))))return;
             if(FParse::Param(FCommandLine::Get(),TEXT("RidgeGateView"))&&
                 !Test(FVector::Dist2D(ProbeOrigin,Ch->LastCam)<41.,TEXT("gate trip returns to solar reference")))return;
             if(!Test(Run->FieldGlazing&&Run->FieldSky&&
@@ -486,7 +495,14 @@ void ARidgeController::FieldKitBench()
                 (Index!=1||Run->Sun->Intensity>1.f)&&(Index!=3||Run->Sun->Intensity<.5f),
                 FString::Printf(TEXT("solar alignment %s hour %.2f ray %s light %.3f"),Names[Index],
                     Run->SolarHour,*Run->Sun->GetForwardVector().ToCompactString(),Run->Sun->Intensity)))return;
-            if(!Test(Run->YardLamps.Num()==(Basin?13:5)&&
+            int32 Keys=0;
+            for(const auto& Lamp:Run->YardLamps)
+            {
+                if(!Test(Lamp&&Lamp->IsVisible()==Run->YardLamps[0]->IsVisible()&&
+                    Lamp->IsVisible()==(Lamp->Intensity>.001f),TEXT("all fitted exterior pools track the exit daylight state")))return;
+                Keys+=Lamp->CastShadows?1:0;
+            }
+            if(!Test(Run->YardLamps.Num()==(Basin?13:14)&&Keys==(Basin?2:3)&&
                 (Index!=1||!Run->YardLamps[0]->IsVisible())&&(Index!=3||Run->YardLamps[0]->IsVisible()),
                 TEXT("physical exit lighting follows the sky on each route")))return;
             TakeFrame(FString(TEXT("solar-"))+Names[Index]);

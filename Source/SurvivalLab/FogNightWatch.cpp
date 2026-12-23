@@ -8,12 +8,20 @@
 
 void AFogRun::PrepareNight(TFunctionRef<UStaticMeshComponent*(const TCHAR*)> Make)
 {
-    auto Lamp=[this](FVector At,FVector Aim,FLinearColor Colour,float Interior=0.f)
+    auto Lamp=[this](FVector At,FVector Aim,FLinearColor Colour,float Interior=0.f,bool bKey=false,float Exterior=0.f)
     {
         auto* Part=NewObject<USpotLightComponent>(this,NAME_None,RF_Transient);
         Part->SetMobility(EComponentMobility::Movable);
         Part->SetWorldLocationAndRotation(At,Aim.Rotation());
-        Part->SetCastShadows(false);
+        // A small number of key fittings can cast full moving shadows.
+        // Keep the rows of tube fills cheap and reserve the focused pools
+        // for doorways, desk work and the crossing under the lamps.
+        Part->SetCastShadows(bKey);
+        if(bKey)
+        {
+            Part->SetShadowBias(.43f);
+            Part->ShadowResolutionScale=.71f;
+        }
         Part->SetSourceRadius(9.f);
         Part->SetOuterConeAngle(53.f);
         Part->SetInnerConeAngle(21.f);
@@ -25,12 +33,13 @@ void AFogRun::PrepareNight(TFunctionRef<UStaticMeshComponent*(const TCHAR*)> Mak
         Part->RegisterComponent();
         YardLamps.Add(Part);
         IndoorPower.Add(Interior);
+        NightPower.Add(Exterior>0.f?Exterior:(R().City()?145.f:36.f));
     };
     if(R().City())
     {
         for(int Gate=Fog::West;Gate<=Fog::East;++Gate)
             Lamp(Spot(Gate)+FVector(0,0,274),-FVector::UpVector,
-                Gate==Fog::West?FLinearColor(.49f,1.f,.84f):FLinearColor(1.f,.68f,.36f));
+                Gate==Fog::West?FLinearColor(.49f,1.f,.84f):FLinearColor(1.f,.68f,.36f),0.f,false,114.f);
         if(R().MapId==Fog::Campus)
         {
             auto Road=[&](double X,double Y){Lamp({X,Y,534},{0,0,-1},{1.f,.8f,.62f});};
@@ -41,7 +50,7 @@ void AFogRun::PrepareNight(TFunctionRef<UStaticMeshComponent*(const TCHAR*)> Mak
                 if(X>3800||X< -2500)Road(X,-2312);
             }
             for(double X:{-2000.,-1330.,-510.,268.,955.,1380.})for(double Y:{-940.,-1810.})
-                Lamp({X,Y,363},{0,0,-1},{.92f,1.f,.91f},49);
+                Lamp({X,Y,363},{0,0,-1},{.92f,1.f,.91f},49,Y==-940.&&(X==-1330.||X==955.));
             Lamp({6020,-1420,255},{1,0,-.22},{1.f,.82f,.57f},127);
             Lamp({6540,-1420,230},{1,0,-.8},{1.f,.88f,.76f},31);
             Lamp({-2740,-1245,363},{1,0,-.26},{.84f,1.f,.94f},85);
@@ -54,7 +63,7 @@ void AFogRun::PrepareNight(TFunctionRef<UStaticMeshComponent*(const TCHAR*)> Mak
                 for(int Y:{-1720,0,1720})
                 {
                     Lamp({double(X),double(Y),363},{0,0,-1},X<320?FLinearColor(1,.91f,.79f):
-                        X<5580?FLinearColor(.82f,.96f,1):FLinearColor(1,.84f,.72f),Y?96.f:78.f);
+                        X<5580?FLinearColor(.82f,.96f,1):FLinearColor(1,.84f,.72f),Y?96.f:78.f,!Y&&(X==-3170||X==790||X==6190));
                     YardLamps.Last()->SetOuterConeAngle(69);
                     YardLamps.Last()->SetInnerConeAngle(45);
                 }
@@ -65,14 +74,36 @@ void AFogRun::PrepareNight(TFunctionRef<UStaticMeshComponent*(const TCHAR*)> Mak
                 Lamp(Bay+FVector(0,120,301),{0,-1,-.55},{1,.92f,.78f},18);
                 YardLamps.Last()->SetAttenuationRadius(417);
             }
-            for(double Sign:{-1.,1.})Lamp({320.+Sign*380.,0,332},{-Sign,0,-.33},{.82f,.97f,1},66);
+            // Oblique light on the door leaves. Keep the reflected tube
+            // from turning the teal nameplate white at reading distance.
+            for(double Sign:{-1.,1.})
+            {
+                Lamp({320.+Sign*380.,0,332},{-Sign,0,-.48},{.82f,.97f,1},44);
+                YardLamps.Last()->SetSpecularScale(.18f);
+                YardLamps.Last()->SetAttenuationRadius(594.f);
+            }
+            // Raking light at either end of the transverse archive aisle.
+            for(double Side:{-1.,1.})
+            {
+                Lamp({4990.,0,354.},{.77,Side,-.52},{.91f,.96f,1.f},41);
+                YardLamps.Last()->SetInnerConeAngle(36.f);
+                YardLamps.Last()->SetOuterConeAngle(63.f);
+                YardLamps.Last()->SetSourceLength(97.f);
+                YardLamps.Last()->SetSpecularScale(.45f);
+            }
         }
         if(R().MapId==Fog::Hall)
         {
             auto In=[&](double X,double Y,double Z)
             {
-                Lamp({X,Y,Z},{0,0,-1},{1.f,.92f,.79f},Z<0?39.f:78.f);
-                YardLamps.Last()->SetAttenuationRadius(Z<0?487.f:674.f);
+                const bool Wing=Y!=0.;
+                Lamp({X,Y,Z},{0,Wing?.24*FMath::Sign(Y):0.,-1},{1.f,.92f,.79f},
+                    Z<0?32.f:Wing?44.f:65.f,Y==0.&&(X==132.||X==2280.||X==4380.));
+                auto* Tube=YardLamps.Last().Get();
+                Tube->SetSourceLength(84.f);
+                Tube->SetOuterConeAngle(Wing?71.f:61.f);
+                Tube->SetInnerConeAngle(Wing?39.f:27.f);
+                Tube->SetAttenuationRadius(Z<0?502.f:Wing?934.f:724.f);
             };
             In(-660,0,363);
             for(int X:{132,940,1670,2280})In(X,0,360);
@@ -88,7 +119,13 @@ void AFogRun::PrepareNight(TFunctionRef<UStaticMeshComponent*(const TCHAR*)> Mak
             Guide({-660,0,360},{-381,0,301},24,465);
             Guide({2280,0,355},{2503,0,293},16,371);
             Guide({2970,0,244},{2990,0,-165},64,642);
-            Guide({3720,0,-52},{3347,0,-49},30,540);
+            Guide({3720,0,-52},{3347,0,-57},30,540);
+            Guide({2970,0,235},{3347,0,-57},22,616);
+            for(double Side:{-1.,1.})
+            {
+                Guide({240.,1130.*Side,352.},{236.,1784.*Side,209.},54,983);
+                Guide({1150.,1130.*Side,352.},{1270.,1784.*Side,189.},48,959);
+            }
             Guide({4850,0,-59},{5110,0,-108},21,460);
             for(int Side:{-1,1})Guide({334,0,369},{475.,542.*Side,319.},71,816);
             auto Street=[&](double X,double Y,int Side){Lamp({X,Y-108.*Side,534.},{0,-.34*Side,-1.},{1.f,.78f,.53f});};
@@ -103,7 +140,7 @@ void AFogRun::PrepareNight(TFunctionRef<UStaticMeshComponent*(const TCHAR*)> Mak
             // Correspond to the undersides of the road fixtures in District/tiger.py.
             auto Street=[&](double X,double Y,int Side)
             {
-                Lamp({X,Y+108.*Side,534.},{0,.35*Side,-1.},{1.f,.78f,.53f});
+                Lamp({X,Y+108.*Side,534.},{0,.35*Side,-1.},{1.f,.78f,.53f},0.f,X==-4000.||X==5100.);
             };
             for(int X:{-3370,192,4670,8450}){Street(X,-2770,1);Street(X,2850,-1);}
             for(int X:{-4000,-1440,5100,7770}){Street(X,-525,1);Street(X+170,490,-1);}
@@ -115,13 +152,38 @@ void AFogRun::PrepareNight(TFunctionRef<UStaticMeshComponent*(const TCHAR*)> Mak
     {
         const FVector Back=Gate==Fog::West?FVector(1,0,0):Gate==Fog::North?FVector(0,1,0):
             Gate==Fog::Train?FVector(0,-1,0):FVector(-1,0,0);
-        Lamp(Spot(Gate)+FVector(0,0,367)+Back*7.,Back*.42-FVector::UpVector,{.57f,.93f,1.f});
+        Lamp(Spot(Gate)+FVector(0,0,367)+Back*7.,Back*.42-FVector::UpVector,{.57f,.93f,1.f},0.f,false,96.f);
+    }
+    if(R().MapId==0)
+    {
+        // North Ridge's east extension used to have luminous fixtures without
+        // any spill. Follow the existing E1/E2 hoods and pole offsets in cm.
+        for(double Side:{-1.,1.})
+        {
+            Lamp({5360.,920.*Side,275.},{-.24,0,-1},Side<0?FLinearColor(.69f,.91f,1.f):
+                FLinearColor(1.f,.75f,.48f),0.f,true,48.f);
+            YardLamps.Last()->SetAttenuationRadius(640);
+            for(double X:{8110.,12070.})
+            {
+                Lamp({X,1152.*Side,534.},{0,-.32*Side,-1.},{1.f,.72f,.43f},0.f,X==8110.&&Side<0.,158.f);
+                YardLamps.Last()->SetAttenuationRadius(1150);
+            }
+        }
+        // Concealed bottom edge of the corrugated valances. The shutter and
+        // exposed pavement can catch the beam, the floors above cannot.
+        for(double X:{8520.,9430.,10340.})
+        {
+            Lamp({X-61.,-2181.,287.},{0,.16,-1.},{1.f,.78f,.56f},0.f,false,23.f);
+            YardLamps.Last()->SetOuterConeAngle(61);
+            YardLamps.Last()->SetAttenuationRadius(476);
+        }
+        return;
     }
     if(R().MapId!=1)return;
     // Positions correspond to the existing luminaires in Tools/basin.py.
     for(double Y:{-1330.,1340.})
         for(int Side:{-1,1})
-            Lamp({3480.+194*Side,Y,483},{0.,0.,-1.},{1.f,.72f,.45f});
+            Lamp({3480.+194*Side,Y,483},{0.,0.,-1.},{1.f,.72f,.45f},0.f,Side<0);
     for(int X:{-1,1})for(int Y:{-1,1})
         Lamp({820.*X,1010.*Y,408},{-.23*X,-.50*Y,-1.},{1.f,.68f,.37f});
 
@@ -158,9 +220,8 @@ void AFogRun::LightWatch(float Day)
     for(int32 Idx=0;Idx<YardLamps.Num();++Idx)
     {
         auto* Lamp=YardLamps[Idx].Get();
-        const float Strength=R().City()?(Idx<2?114.f:145.f):(Idx<=Fog::Air-Fog::West?96.f:36.f);
-        const float Power=IndoorPower[Idx]>0.f?IndoorPower[Idx]:Night*Strength;
-        Lamp->SetIntensity(Power);
+        const float Power=IndoorPower[Idx]>0.f?IndoorPower[Idx]:Night*NightPower[Idx];
+        if(!FMath::IsNearlyEqual(Lamp->Intensity,Power))Lamp->SetIntensity(Power);
         if(Lamp->IsVisible()!=(Power>.001f))Lamp->SetVisibility(Power>.001f);
     }
 }

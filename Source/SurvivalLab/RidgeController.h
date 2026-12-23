@@ -159,6 +159,10 @@ public:
     void StreetTest();
     bool PassageTest(const FString& Route);
     TArray<FVector> StreetSteps;
+#if !UE_BUILD_SHIPPING
+    int32 StreetLook=0;
+    float StreetLookTime=-1.f;
+#endif
     bool NightKey(FKey K);
     void TickPlayback();
     void DeskSound(const FName Id);

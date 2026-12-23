@@ -26,7 +26,7 @@ param(
     [ValidateRange(-1,23)][int]$LightHour=-1,
     [ValidateSet('Tech','Boat','Records','Timed','Legacy','Revisit','OldPath')][string]$Origin,
     [ValidateSet('Keep','Hide','Poor','ShoreTech','ShoreLeave','ShoreOffice','LandWalk','LandPair','Camp','MoveAir','MoveSelf','MoveAwait','MoveHome','Visit','Party','PartyFull','Loot','Brief')][string]$Duty,
-    [ValidateSet('TigerA','TigerB','TigerRouteB','HallA','HallB','LabA','LabB','LabMoveA','LabMoveB','CampusA','CampusB','HallPassB','HallFailB','HallPowerB','HallLossB')][string]$Street,
+    [ValidateSet('TigerA','TigerB','TigerRouteB','HallA','HallB','LabA','LabB','LabMoveA','LabMoveB','CampusA','CampusB','CampusTourB','HallPassB','HallFailB','HallPowerB','HallLossB')][string]$Street,
     [switch]$Bulletin,
     [switch]$Rescue,
     [switch]$RescueDrop,
@@ -73,7 +73,7 @@ param(
     [switch]$ReopenClips,
     [int]$MaxSeconds=420,
     [ValidatePattern('^[a-zA-Z0-9_-]{0,48}$')][string]$ProofGroup='',
-    [ValidateSet(-1,0,3)][int]$VisualTier=-1,
+    [ValidateSet(-1,0,1,2,3)][int]$VisualTier=-1,
     [switch]$QuayView,
     [switch]$GateView,
     [string]$Suffix='',
@@ -89,7 +89,7 @@ if($Case -eq 'Pair' -and $KitBasin -and !$Rescue){throw 'Pair needs a field exer
 if($GateView -and ($Case -ne 'Weather' -or $NoFrames -or !$ProofGroup -or !$Suffix)){throw 'GateView requires an isolated offscreen route'}
 if($QuayView -and ($Case -ne 'Route' -or $NoFrames -or !$ProofGroup -or !$Suffix)){throw 'QuayView requires an isolated offscreen route'}
 if($VisualTier -ge 0 -and (!$ProofGroup -or !$Suffix -or $NoFrames -or $Game)){throw 'VisualTier requires an isolated editor render'}
-if($LightHour -ge 0 -and (!$ProofGroup -or !$Suffix -or $NoFrames -or !(($Case -eq 'Service' -and $FieldFit) -or $Case -in 'Motion','Ammo','Hands','Kit','Fallen','PilotAid','Toss','Repair'))){throw 'LightHour requires an isolated kit or field-fit rendering'}
+if($LightHour -ge 0 -and (!$ProofGroup -or !$Suffix -or $NoFrames -or !(($Case -eq 'Service' -and $FieldFit) -or ($Case -eq 'Cabin' -and $Street) -or $Case -in 'Motion','Ammo','Hands','Kit','Fallen','PilotAid','Toss','Repair'))){throw 'LightHour requires an isolated kit, district or field-fit rendering'}
 if($NightWatch -and ($Case -ne 'Basin' -or !$Suffix -or !$ProofGroup)){throw 'NightWatch requires an isolated Basin run'}
 if($EndView -and ($Case -ne 'Fog' -or !$Suffix -or !$ProofGroup -or $NoFrames)){throw 'EndView requires an isolated rendered Fog case'}
 if($PackingView -and ($Case -ne 'Ammo' -or $NoFrames -or !$ProofGroup -or $MotionClip -or $ActionClip)){throw 'PackingView requires an isolated Ammo render'}

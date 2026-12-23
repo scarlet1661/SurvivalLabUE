@@ -165,7 +165,7 @@ void AFogRun::SetUpScene()
         const bool Kit=FParse::Param(Args,TEXT("RidgeKit"));
         if(Kit)PreviewHour=9.f;
         int32 Hour=-1;
-        if((Kit||FParse::Param(Args,TEXT("RidgeFieldFit")))&&
+        if((Kit||FParse::Param(Args,TEXT("RidgeFieldFit"))||FParse::Param(Args,TEXT("RidgeStreet")))&&
             FParse::Param(Args,TEXT("RenderOffscreen"))&&FParse::Value(Args,TEXT("RidgeLightHour="),Hour)&&Hour>=0&&Hour<24)
         {
             PreviewHour=float(Hour);
@@ -413,6 +413,18 @@ void AFogRun::AnimateScene(float Dt)
         FieldGlazing->SetScalarParameterValue(TEXT("CoastCloud"),Grey);
     }
     if(FarLand)FarLand->SetVectorParameterValue(TEXT("CoastalLight"),Tide.LandColor());
+    // The non-shadowing sky fill represents open air. Attenuate that bounce
+    // inside the roof perimeter, with a continuous falloff through the lobby.
+    // Leave sunlight entering through the actual door and AI sight unchanged.
+    float Shelter=S.MapId==Fog::Lab?1.f:0.f;
+    if(S.MapId==Fog::Hall&&Player().Body.IsValid())
+    {
+        const FVector Eye=Player().Body->GetActorLocation();
+        const double Depth=FMath::Min3(Eye.X+370.,5260.-Eye.X,1800.-FMath::Abs(Eye.Y));
+        Shelter=FMath::SmoothStep(-92.,795.,Depth);
+        if(Eye.Z<-60.&&Eye.X>2500.&&Eye.X<5200.&&FMath::Abs(Eye.Y)<250.)Shelter=1.f;
+    }
+    const float Bounce=1.f-Shelter*FMath::Lerp(.37f,.83f,Tide.Day);
     if(auto* Key=Sun.Get())
     {
         Key->SetWorldRotation(Tide.LightRotation());
@@ -422,11 +434,11 @@ void AFogRun::AnimateScene(float Dt)
     }
     if(auto* Light=Fill.Get())
     {
-        Light->SetIntensity((.95f-.44f*Grey)*FMath::Lerp(S.City()?.36f:Wet?.32f:.281f,1.f,Tide.Day));
+        Light->SetIntensity(Bounce*(.95f-.44f*Grey)*FMath::Lerp(S.City()?.36f:Wet?.32f:.281f,1.f,Tide.Day));
         const auto Ambient=FMath::Lerp(FLinearColor(.41f,.67f,.90f),FLinearColor(.42f,.72f,.78f),Grey);
         Light->SetLightColor(FMath::Lerp(Ambient,Tide.Twilight({.41f,.58f,.76f},{.49f,.43f,.61f}),Tide.Dusk));
     }
-    if(auto* Sky=Horizon.Get())Sky->SetIntensity((.64f+.16f*Grey)*FMath::Lerp(S.City()?.46f:Wet?.395f:.36f,1.f,Tide.Day));
+    if(auto* Sky=Horizon.Get())Sky->SetIntensity(Bounce*(.64f+.16f*Grey)*FMath::Lerp(S.City()?.46f:Wet?.395f:.36f,1.f,Tide.Day));
     if(auto* Air=Valley.Get())
     {
         Air->SetFogDensity(.021f+Grey*.017f+Blend*.224f);
