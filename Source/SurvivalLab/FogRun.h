@@ -111,6 +111,9 @@ public:
     TArray<FVector> Hint;
     float NextHint=0;
     bool bReady=false;
+    bool bLabChoice=false;
+    bool AtLabAccess()const;
+    bool PassageKey(FKey Key);
     bool bMapFault=false;
     static bool EnterSighting(ARidgeController* PC);
     // Per visit, never carried over to a live raid.

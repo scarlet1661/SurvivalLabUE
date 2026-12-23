@@ -65,7 +65,12 @@ void AFogRun::BeginPlay()
         Session.Random.Initialize(Session.Seed=FMath::Rand());
         Session.bStarted=true;
     }
-    else Voyage->Load();
+    else
+    {
+        Voyage->Load();
+        if(Voyage->CrossingReady()&&(Field!=Fog::Lab||!Voyage->RecoverPassage()))
+        {bMapFault=true;return;}
+    }
     if(!R().bStarted||R().bEnded)
     {
         // Opening this map directly from the editor is a practice session.
@@ -338,9 +343,19 @@ void AFogRun::Prepare()
         Path.Gather(GetWorld(),Round.MapId==1);
         Round.News(TEXT("继续行动。"));
     }
-    SetUp(Player(),Local->Runner(),Restore);
+    const bool Landing=Round.bIncoming;
+    if(Landing)
+    {
+        auto& W=Player();W.LastSafe=Local->Runner()->FootPoint();W.Watched=W.LastSafe;
+        W.Rotation=FRotator(-2,0,0);
+    }
+    SetUp(Player(),Local->Runner(),Restore||Landing);
     for(int32 Id=1;Id<Round.Runners.Num();++Id)
         if(Round.Runners[Id].IsActive())RestorePilot(Id,Restore);
+    if(Landing&&(bMapFault||!Voyage->AcceptPassage()))
+    {
+        bMapFault=true;Local->Notice(TEXT("交接尚未完成，按 F6 返回后重试。"));return;
+    }
     Round.bAway=false;
     PrepareShotFX();
     bReady=true;
@@ -350,7 +365,8 @@ void AFogRun::Prepare()
     if(Restore&&Round.bAnnounced)TickSupply();
     AnimateScene(0.f);
     RefreshRoute();
-    Local->Notice(Restore?TEXT("已恢复本局    /    L  控制视角"):Round.Focus==7?
+    Local->Notice(Landing?TEXT("已到实验室，物资与伤情保留。撤出后统一结算。"):
+        Restore?TEXT("已恢复本局    /    L  控制视角"):Round.Focus==7?
         TEXT("中转箱    /    F 搜索"):Player().Worn.Empty()?TEXT("空手入场    /    靠近 01 号箱按 F 搜索"):
         Player().Worn.Borrowed()?TEXT("借用装备出发    /    撤离后归还"):TEXT("配装已就绪    /    M 查看撤离点"));
     UE_LOG(LogTemp,Display,TEXT("FOG_READY restored=%d actors=%d cases=%d points=%d solids=%d seed=%d visitor=%d"),
@@ -687,6 +703,7 @@ void AFogRun::Tick(float Dt)
         if(!bReady)return;
     }
     if(!Local||Local->bChangingWorld||R().bAway||Dt<=0)return;
+    if(bLabChoice&&(!AtLabAccess()||Local->Page!=EFogPage::Field))bLabChoice=false;
     if(R().bEnded){TickLoss(Dt);return;}
     if(!Local->LiveExpedition())return;
     for(auto& W:R().Runners)if(W.IsActive())
@@ -734,6 +751,7 @@ void AFogRun::SendHome(bool Keep)
         Round.bAway=true;
     }
     else if(!Round.bEnded&&bReady)return;
+    if(!bReady&&Voyage->CrossingReady()&&!Voyage->RecoverPassage())Voyage->bWriteBlocked=true;
     Voyage->bBackToCamp=!Keep;
     Voyage->bWakeInBerth=!Keep&&bReady&&Round.bEnded&&Round.bSaved&&!Round.bPractice&&
         Player().Outcome==EFogOutcome::Lost;

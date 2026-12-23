@@ -100,7 +100,7 @@ void ARidgeHUD::Departure(ARidgeController* PC)
         Box(X+W-112,T+244,44,38,TEXT("<"),EKeys::Left);
         Box(X+W-60,T+244,44,38,TEXT(">"),EKeys::Right);
     }
-    else Type(TEXT("暂存中"),X+255,T+264,118,17,Warm,Heavy,1);
+    else Type(S.bIncoming?TEXT("转场中"):TEXT("暂存中"),X+255,T+264,118,17,Warm,Heavy,1);
     Panel(X+16,T+294,W-32,1,Rule);
     const EFogGlyph Stats[]={Icon::Clock,Icon::People,Icon::Visitor};
     const TCHAR* Names[]={Saved?TEXT("剩余"):TEXT("时限"),TEXT("对手"),TEXT("夜渡")};
@@ -208,12 +208,12 @@ void ARidgeHUD::Departure(ARidgeController* PC)
     if(StoredRounds)Type(TEXT("储物柜抽查 25%    ")+CabinStock::RiskText(StoredRounds,L.Credits-Due),B,G+284,W,15,Warm,Heavy,1);
     if(Saved||Practice||Device>=0||Kit||L.Duty.ExtraKit()||Over(B,G+48,W,70))
     {
-        const FString Note=Saved?FString(TEXT("退出游戏将丢失暂存")):Practice?FString(TEXT("演练不计入进度")):
+        const FString Note=S.bIncoming&&!Practice?FString(TEXT("随身物资已封存，抵达前可重试")):Saved?FString(TEXT("退出游戏将丢失暂存")):Practice?FString(TEXT("演练不计入进度")):
             FString::Printf(TEXT("急救包 %d    插板 ×%d%s"),L.IssuePatches(Kit,Device)+int(L.Duty.ExtraKit()),
             int(Kit==2)+int(Device==Fog::Spare),Device>=0?TEXT("    出发消耗 1 组件"):TEXT(""));
         Type(Note,B,G+(StoredRounds?265:275),W,15,Paper,Body,1);
     }
-    ActionButton(B,Y+655,W,62,Saved?TEXT("Enter  继续行动"):Practice?TEXT("Enter  开始演练"):V->NeedsReport()?TEXT("Enter  枪匠报到"):TEXT("Enter  出击"),EKeys::Enter);
+    ActionButton(B,Y+655,W,62,S.bIncoming?TEXT("Enter  继续前往实验室"):Saved?TEXT("Enter  继续行动"):Practice?TEXT("Enter  开始演练"):V->NeedsReport()?TEXT("Enter  枪匠报到"):TEXT("Enter  出击"),EKeys::Enter);
     const bool Refused=!PC->DepartureReason.IsEmpty();
     if(Refused)
     {

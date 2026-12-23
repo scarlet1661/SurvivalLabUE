@@ -257,8 +257,8 @@ void ARidgeHUD::StreetMap(ARidgeController* PC,AFogRun* Run)
         Box(A,Y+500,153,46,TEXT("3   寻找物资"),EKeys::Three);
         Box(A+164,Y+500,201,46,TEXT("4   实验室入口"),EKeys::Four,Goal==Fog::LabAccess);
         const bool Down=Run->Player().Body->FootPoint().Z< -120;
-        Type(Down?TEXT("B1   沿绿线返回 1F"):TEXT("1F   穿过值班厅可下楼"),A,Y+591,360,19,Warm,Heavy);
-        Type(Down?TEXT("向西上楼，穿过大厅回到前街。"):TEXT("地下入口不结算物资，回程请选 A 或 B。"),A,Y+627,361,16,Paper);
+        Type(Down?TEXT("B1   在尽头按 F 选择去向"):TEXT("1F   穿过值班厅可下楼"),A,Y+591,360,19,Warm,Heavy);
+        Type(Down?TEXT("折返须到地面撤离，深入会带上随身物资。"):TEXT("地下可带货前往实验室，回程请选 A 或 B。"),A,Y+627,361,16,Paper);
     }
     else Box(A,Y+500,365,46,TEXT("3   寻找物资"),EKeys::Three);
     if(S.MapId==Fog::Tiger)

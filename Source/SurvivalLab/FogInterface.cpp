@@ -379,6 +379,19 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         Plate(31,100,311,34,Veil,5);
         Type(Room+TEXT("   /   ")+Advice,42,117,289,16,S.bLabAdmit?Moss:Warm,Heavy);
     }
+    if(Run->bLabChoice&&Run->AtLabAccess()&&PC->Page==EFogPage::Field)
+    {
+        const float X=CX-211,Y=Height*.61f;
+        Plate(X,Y,422,118,Opacity(Carbon,.94f),6);
+        Panel(X,Y,4,118,Warm);
+        Type(TEXT("B1    /    主楼下层"),X+20,Y+18,219,18,Paper,Heavy);
+        Type(FString::Printf(TEXT("随身货值  %d CR"),Me.Value()),X+241,Y+18,161,16,Warm,Dial,1);
+        Type(TEXT("1   折返撤离"),X+20,Y+50,171,19,Moss,Heavy);
+        Type(TEXT("2   深入实验室"),X+207,Y+50,195,19,Warm,Heavy);
+        Type(TEXT("标记地面出口"),X+20,Y+77,171,15,Paper);
+        Type(TEXT("物资和伤情随行，仍有风险"),X+207,Y+77,199,15,Paper);
+        Type(TEXT("F  取消     ·     行动仍在继续"),X+20,Y+101,382,14,Ash);
+    }
     if(S.MapId==Fog::Hall&&!FocusedView&&!Ch->bClose&&Me.Exit<0&&PC->Page==EFogPage::Field)
     {
         const FVector Foot=Ch->FootPoint();
@@ -386,7 +399,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         {
             const bool Low=Foot.Z< -140;
             const bool Arrival=Fog::FStreet::InsideLabDoor(Foot);
-            const FString LabelText=Arrival?TEXT("B1  实验室入口    /    向西上楼返回"):
+            const FString LabelText=Arrival?TEXT("B1    F   选择折返或深入实验室"):
                 Low?TEXT("B1   东侧实验室    /    西侧回大厅"):
                 FString(Fog::FStreet::Sector(S.MapId,Foot))+(Focus==Fog::LabAccess?TEXT("    /    沿黄线下楼"):TEXT("    /    M 路线"));
             Plate(31,100,311,34,Veil,5);

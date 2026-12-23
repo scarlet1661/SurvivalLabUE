@@ -832,6 +832,7 @@ bool ARidgeController::FogKey(FKey K)
         if(Ok){ViewPage(EFogPage::Field);if(bWasActive)SetCapture(true);}
         return true;
     }
+    if(Run->PassageKey(K))return true;
     if(K==EKeys::O){MapDoubleTap();return true;}
     if(K==EKeys::U){ViewPage(EFogPage::FieldOrders);return true;}
     if(Back||K==EKeys::P){ViewPage(EFogPage::Pause);return true;}

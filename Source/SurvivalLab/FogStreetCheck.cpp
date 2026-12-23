@@ -14,8 +14,11 @@ void ARidgeController::StreetTest()
     {Require(false,TEXT("street tests require their own cabin"));EndBench();return;}
     FString Option;
     FParse::Value(FCommandLine::Get(),TEXT("Street="),Option);
-    const bool East=Option.EndsWith(TEXT("B"));
-    const bool Hall=Option.StartsWith(TEXT("Hall"));
+    const bool Cross=Option.StartsWith(TEXT("Hall"))&&Option.Len()>5;
+    if(Cross&&PassageTest(Option))return;
+    const bool Landing=Cross&&V->Round.bFromHall;
+    const bool East=!Landing&&Option.EndsWith(TEXT("B"));
+    const bool Hall=!Landing&&Option.StartsWith(TEXT("Hall"));
     const bool Lab=Option.StartsWith(TEXT("Lab"));
     const bool Campus=Option.StartsWith(TEXT("Campus"));
     const int Map=Campus?Fog::Campus:Lab?Fog::Lab:Hall?Fog::Hall:Fog::Tiger;
@@ -46,7 +49,7 @@ void ARidgeController::StreetTest()
             TEXT("one settled street run with recovered kit, balanced storage and no duplicate"));
         EndBench();
     };
-    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeCabinRead"))){Home();return;}
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeCabinRead"))&&(!Cross||!InFog())){Home();return;}
     if(!InFog())
     {
         if(Elapsed<.5f)return;
@@ -62,7 +65,9 @@ void ARidgeController::StreetTest()
         {
             auto Seed=L;Seed.Cabin.Issued=Seed.Expeditions;
             if(!Proof(!L.Expeditions&&V->Commit(Seed),TEXT("fresh isolated ledger with departure allowance")))return;
-            V->Kit=Hall&&!East?1:0;V->Contract=-1;V->Module=-1;V->Level=0;V->MapId=0;V->bPractice=false;
+            V->Kit=(Hall&&!East)||Cross?1:0;V->Contract=-1;V->Module=-1;V->Level=0;V->MapId=0;V->bPractice=false;
+            if(Cross&&!Proof(V->Choose(FogStore::Vest,1)&&V->Choose(FogStore::Safe,1),
+                TEXT("reserve a real stored vest and personal safe before deployment")))return;
             V->Shift=EFogShift::Live;V->CycleShift();if(!East)V->CycleShift();
             ViewPage(EFogPage::Depot);Hotkey(EKeys::PageDown);
             if(!Proof(V->MapId==Fog::Tiger&&Page==EFogPage::Depot,TEXT("PgDn selects Tiger Mouth from depot")))return;
@@ -82,7 +87,7 @@ void ARidgeController::StreetTest()
     const FVector Here=Runner()->FootPoint();
     // A route-only fixture isolates geometry, packaging and receipts from a firefight.
     // TigerA, TigerB, HallA and LabA retain live opponent attacks.
-    if((Campus&&East)||(Lab&&East)||Option==TEXT("TigerRouteB")||Option==TEXT("HallB"))
+    if(Cross||(Campus&&East)||(Lab&&East)||Option==TEXT("TigerRouteB")||Option==TEXT("HallB"))
         for(auto& Rival:S.Runners)if(Rival.Id>0)Rival.NextSignal=S.Limit;
     if(S.bEnded)
     {
@@ -95,6 +100,10 @@ void ARidgeController::StreetTest()
     if(Stage==0)
     {
         if(Elapsed<.55f)return;
+        if(Landing)
+        {
+            Hotkey(EKeys::M);Hotkey(EKeys::One);Hotkey(EKeys::M);Advance(7);return;
+        }
         if(Phase==2)
         {
             if(!Proof(S.City()&&S.MapId==Map&&S.Cache(0)->bSearched&&S.Cache(0)->Contents.IsEmpty()&&
@@ -489,6 +498,12 @@ void ARidgeController::StreetTest()
              W.Cargo.Num()==V->SampleCount,TEXT("actual B1 threshold at -320, no invisible gate or payment")))return;
         if(Frame(TEXT("hall-05-threshold")))return;
         UE_LOG(LogTemp,Display,TEXT("HALL_THRESHOLD %.1f %.1f %.1f trip=%.2f shot=%d aid=%d link=%.1f"),Here.X,Here.Y,Here.Z,S.Trip,S.Sent,W.Saves,W.Link);
+        if(Cross)
+        {
+            Hotkey(EKeys::F);
+            if(!Proof(Run->bLabChoice,TEXT("physical B1 entry offers the choice before spending anything")))return;
+            Advance(85);return;
+        }
         Run->SendHome(true);return;
     }
     if(Stage==29)

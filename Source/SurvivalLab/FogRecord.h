@@ -135,6 +135,10 @@ struct FFogLedger
     GENERATED_BODY()
     UPROPERTY(SaveGame) FFogCabinSave Cabin;
     UPROPERTY(SaveGame) FFogDuty Duty;
+    // Held by the same double-buffered ledger as the departure debit.
+    // Only a live, unconsumed ticket may create an inbound runner.
+    UPROPERTY(SaveGame) int32 LastPassage=0;
+    UPROPERTY(SaveGame) TArray<uint8> Crossing;
     UPROPERTY(SaveGame) FFogLoadout Wearing;
     bool HasStored(int32 K,const FFogSpec& State)const;
     void Unwear();
@@ -172,7 +176,7 @@ struct FFogLedger
     bool LastPart(int32 K)const;
     FFogLedger(){Stock.Init(0,Fog::Slots);Completed.Init(0,Fog::Guilds);Modules.Init(0,Fog::Devices);Equipment.Init(0,FogStore::Parts-FogStore::Gear);Parts.Init(0,FogStore::Plates-FogStore::Parts);Supplies.Init(0,FogStore::Owned-FogStore::Plates);}
     int32 Standing()const;
-    int32 SaveFormat()const{return Duty.Met()?15:14;}
+    int32 SaveFormat()const{return LastPassage?16:Duty.Met()?15:14;}
     FString V5Key()const;
     bool HasPiece(int32 K,const FFogSpec& State)const;
     bool Withdraw(int32 K,const FFogSpec& State=FFogSpec{});
@@ -572,6 +576,7 @@ struct FFogRound
     bool City()const{return Fog::DistrictRaid(MapId);}
     bool bIntroduction=true;
     int32 RelayBy=-1,EchoBy=-1,Decoder=-1,Hits=0,Sent=0,Blocks=0,AIHits=0,AILoot=0,Actions=0,Escaped=0;
+    bool bIncoming=false,bFromHall=false;
     bool bLabAdmit=false;
     float LabTravel=0;
     int32 NextSerial=Fog::FirstDrop,NextFocus=-1,Visitor=-1;
@@ -689,7 +694,13 @@ public:
     bool Deliver();
     bool Start(FString* Refusal=nullptr);
     int32 Fee()const;
-    bool Suspended()const{return Round.bStarted&&Round.bAway&&!Round.bEnded;}
+    bool Suspended()const{return Round.bStarted&&(Round.bAway||Round.bIncoming)&&!Round.bEnded;}
+    bool SealPassage(const FFogRunner& Traveller);
+    bool RecoverPassage();
+    bool AcceptPassage();
+    bool CrossingReady()const{return !Ledger.Crossing.IsEmpty()||!PracticePassage.IsEmpty();}
+    void TravelFailed(UWorld* World,ETravelFailure::Type Why,const FString& Reason);
+    TArray<uint8> PracticePassage;
     // Bench state survives the same non-seamless travel boundaries as a normal session.
 #if !UE_BUILD_SHIPPING
     int32 Phase=0,CheckTotal=0,Rejected=0,Expected=0,SampleCount=0;

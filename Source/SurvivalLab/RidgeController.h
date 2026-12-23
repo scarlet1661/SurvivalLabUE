@@ -155,6 +155,7 @@ public:
     bool DutyKey(FKey K);
     void DutyTest();
     void StreetTest();
+    bool PassageTest(const FString& Route);
     TArray<FVector> StreetSteps;
     bool NightKey(FKey K);
     void TickPlayback();
