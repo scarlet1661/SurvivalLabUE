@@ -7,9 +7,9 @@
 
 namespace
 {
-    using namespace FogStyle;
     void Sheet(ARidgeHUD& H,const FString& Title,const FString& Detail)
     {
+        using namespace FogStyle;
         const float X=(H.Width-860)*.5f,Y=(H.Height-490)*.5f;
         H.Panel(0,0,H.Width,H.Height,Veil);
         H.Plate(X,Y,860,490,Shade,14);

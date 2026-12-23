@@ -1,5 +1,6 @@
 #include "FogRun.h"
 #include "FogRoom.h"
+#include "FogBuddy.h"
 #include "FogShotFX.h"
 #include "FogCareer.h"
 #include "FogWorkshop.h"
@@ -405,7 +406,7 @@ void AFogRun::TickPulses(float Dt)
         if(Touch&&Hit.GetActor())
             for(const auto& Candidate:S.Runners)
                 if(Candidate.Id!=P.Source&&Candidate.IsActive()&&Candidate.Body.Get()==Hit.GetActor()){Victim=Candidate.Id;break;}
-        if(P.Source!=0&&Victim!=0&&!P.bNearPlayer&&Player().IsActive()&&Player().Body.IsValid())
+        if(!SharedRound&&P.Source!=0&&Victim!=0&&!P.bNearPlayer&&Player().IsActive()&&Player().Body.IsValid())
         {
             const auto* Me=Player().Body.Get();
             const FVector Centre=Me->GetActorLocation();
@@ -433,7 +434,7 @@ void AFogRun::TickPulses(float Dt)
             if(Victim>=0)
             {
                 // Tag can retire the struck pawn. Check the physical viewpoint first.
-                const bool Visible=Victim!=0&&ShotFX&&ShotFX->CanSeeStrike(Hit);
+                const bool Visible=Victim!=0&&ShotFX&&(!SharedRound||!S.Runners[SourceIndex].Together(S.Runners[Victim]))&&ShotFX->CanSeeStrike(Hit);
                 Tag(Victim,SourceIndex,Zone,Family,Rating,Style,Site,TravelDirection);
                 if(Visible&&!S.bEnded&&S.Runners.IsValidIndex(Victim))
                 {
@@ -483,7 +484,7 @@ void AFogRun::Tag(int32 Victim,int32 From,EFogZone Zone,int32 Family,int32 Ratin
     if(Victim==From||!S.Runners.IsValidIndex(Victim)||!S.Runners.IsValidIndex(From)||S.bEnded)return;
     auto& Target=S.Runners[Victim];
     auto& Author=S.Runners[From];
-    if(!Target.IsActive())return;
+    if(!Target.IsActive()||(SharedRound&&Author.Together(Target)))return;
     EndHaul(Victim);
     const bool Blade=Family==Fog::KnifeHit;
     const auto Result=Blade?FogStore::Absorb(Target.Worn,Zone,21,0):
@@ -496,6 +497,17 @@ void AFogRun::Tag(int32 Victim,int32 From,EFogZone Zone,int32 Family,int32 Ratin
     if(Result.Damage>0)Target.Condition.LastSource=From;
     Target.Link=Target.Condition.Sim.S.bDead?0.f:float(Target.Condition.Sim.S.HP);
     Target.LastHit=S.Elapsed;
+    if(SharedRound)
+    {
+        if(Target.Body.IsValid())
+        {
+            auto& Aid=*Target.Body->Buddy;
+            Aid.Struck(Incoming.GetSafeNormal(),Site,Result.Damage,Result.Stopped);
+            if(Aid.Busy())Aid.Release(*this);
+        }
+        if(Target.Link<=0.f){++Author.Tags;LeaveCrew(Target,EFogOutcome::Lost);}
+        return;
+    }
     if(Victim&&Target.Link>0.f&&Target.Body.IsValid())
     {
         if(Incoming.IsNearlyZero())

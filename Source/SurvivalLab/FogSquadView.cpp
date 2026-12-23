@@ -1,4 +1,5 @@
 #include "FogBuddy.h"
+#include "FogParty.h"
 #include "FogRun.h"
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
@@ -23,6 +24,22 @@ bool ARidgeController::CrewKey(FKey K)
     auto* Ch=Runner();
     auto* Aid=Ch->Buddy.Get();
     if(Aid->Mark.Id<0||Aid->Mark.Outcome)return true;
+    if(Aid->Mark.bArmed)
+    {
+        if(!Aid->Info.bLive)return true;
+        const bool Press=K==EKeys::LeftMouseButton||K==EKeys::J;
+        const bool Aim=K==EKeys::RightMouseButton||K==EKeys::K;
+        if(Press||Aim||K==EKeys::R)
+        {
+            if(!bCaptured&&!bTesting){SetCapture(true);return true;}
+            if(!Held.Contains(K))
+            {
+                Held.Add(K);
+                Aid->Control(Press?EFogFireKey::Press:Aim?EFogFireKey::Aim:EFogFireKey::Reload);
+            }
+            return true;
+        }
+    }
     if(K==EKeys::H)Aid->Order(EFogAidOrder::Permit,-1);
     else if(K==EKeys::X)Aid->Order(EFogAidOrder::Stop,-1);
     else if(K==EKeys::G)Aid->Order(EFogAidOrder::Assist,UFogBuddy::Nearest(*Ch));
@@ -51,6 +68,25 @@ void ARidgeHUD::SquadView(ARidgeController* PC,ARidgeCharacter* Ch)
     if(Here.bDown||Here.Outcome)Panel(0,0,Width,Height,Veil);
     if(!Here.Outcome)
     {
+        const auto* Party=UFogParty::Get(GetWorld());
+        const bool Solo=Party&&Party->bOpposed;
+        if(Here.bArmed)
+        {
+            const bool Host=Party&&Party->Role==UFogParty::Owner;
+            Panel(Width-317,30,285,44,Veil);
+            Type(FString::Printf(TEXT("%s    /    %d 人    %s"),Solo?TEXT("自由对抗"):TEXT("同队行动"),
+                Info.Present,Host?TEXT("房主"):TEXT("成员")),Width-298,52,248,17,Paper,Heavy,1);
+            Panel(Width-282,Height-112,250,82,Veil);
+            Type(FString::Printf(TEXT("%02d  /  30"),Info.Ammo),Width-264,Height-83,137,27,Info.Ammo?Ivory:Alert,Dial);
+            Type(FString::Printf(TEXT("备匣  %d"),Info.Spares),Width-131,Height-83,81,16,Paper,Heavy,1);
+            Type(Here.ReloadAt?TEXT("换弹中"):TEXT("R  换弹"),Width-264,Height-52,113,16,Moss,Heavy);
+            Type(FString::Printf(TEXT("击倒  %d"),Info.Defeats),Width-148,Height-52,98,16,Paper,Heavy,1);
+            if(!Here.bDown&&!Here.ReloadAt&&!Ch->Buddy->Busy())
+            {
+                const float Cy=Height*.5f;
+                Panel(Mid-1.5f,Cy-1.5f,3,3,Here.bAiming?Alert:Ivory);
+            }
+        }
         const auto Near=UFogBuddy::Nearest(*Ch);
         for(TActorIterator<ARidgeCharacter> It(GetWorld());It;++It)
         {
@@ -76,13 +112,14 @@ void ARidgeHUD::SquadView(ARidgeController* PC,ARidgeCharacter* Ch)
         Glyph(Icon::Pulse,46,Y+16,24,Info.bBleed?Alert:Moss);
         Type(FString::Printf(TEXT("%d"),Info.HP),82,Y+28,62,28,Ivory,Dial);
         Type(FString::Printf(TEXT("意识 %d   /   敷料 %d"),Info.Awareness,Info.Supplies),145,Y+27,196,16,Paper,Heavy);
-        Type(Here.bAsking?(Info.bBleed?TEXT("出血    已呼叫支援    H  取消"):TEXT("已呼叫支援    H  取消")):Info.bBleed?TEXT("出血    B  自救    H  呼叫支援"):TEXT("H  呼叫支援    B  自救"),48,Y+60,290,15,Info.bBleed?Alert:Steel,Heavy);
+        Type(Solo?(Info.bBleed?TEXT("出血    B  自救"):TEXT("B  自救")):
+            Here.bAsking?(Info.bBleed?TEXT("出血    已呼叫支援    H  取消"):TEXT("已呼叫支援    H  取消")):Info.bBleed?TEXT("出血    B  自救    H  呼叫支援"):TEXT("H  呼叫支援    B  自救"),48,Y+60,290,15,Info.bBleed?Alert:Steel,Heavy);
         const FString Tip=Here.bLeaving?FString::Printf(TEXT("正在撤离    %.1f s    X  中止"),UFogBuddy::EvacSeconds*(1.-Info.Phase*.01)):
             Here.CarriedBy>=0?TEXT("队友正在转运你    X  停止"):
             Here.Pulling>=0?(Metres<=2?TEXT("F  一起撤离    V  放下"):TEXT("转运队友    V  放下")):
             Here.Helping>=0?(Here.Helping==Here.Id?TEXT("正在自救    X  停止"):TEXT("正在协助队友    X  停止")):
             Info.Bandager>=0?TEXT("队友正在救治你    X  停止"):
-            Here.bDown?(Info.bWake?TEXT("等待队友唤醒"):TEXT("失去意识")):
+            Here.bDown?(Info.bWake&&!Solo?TEXT("等待队友唤醒"):TEXT("失去意识")):
             Near>=0?FString::Printf(TEXT("队友 %02d    G  救治    V  转运%s"),Near+1,Metres<2?TEXT("    F  撤离"):TEXT("")):
             Metres<=2?TEXT("F  撤离"):TEXT("");
         if(!Tip.IsEmpty())

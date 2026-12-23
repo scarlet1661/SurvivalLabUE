@@ -1,6 +1,8 @@
 #include "RidgeController.h"
 #include "FogOrigin.h"
 #include "FogVisit.h"
+#include "FogParty.h"
+#include "FogBuddy.h"
 #include "FogCabin.h"
 #include "ClinicControl.h"
 #include "FogRun.h"
@@ -53,6 +55,7 @@ void ARidgeController::BeginPlay()
         {
             V->Load();
             if(auto* Call=UFogVisit::Get(GetWorld()))Call->OnShip(*this);
+            if(auto* Room=UFogParty::Get(GetWorld()))Room->Clear();
             bStartDepot=V->bBackToCamp;
             UFogOrigin::Restore(*this);
             if(bStartDepot&&FirstReel()&&(!PersonalStory||(!PersonalStory->Active()&&!PersonalStory->Path)))PlayNews(false);
@@ -314,6 +317,11 @@ void ARidgeController::YawInput(float A){if(FMath::IsFinite(A))MouseAccum.X+=A;}
 void ARidgeController::PitchInput(float A){if(FMath::IsFinite(A))MouseAccum.Y+=A;}
 void ARidgeController::ResetHeld()
 {
+    if(auto* Body=Runner();Body&&Body->Buddy&&Body->Buddy->Mark.bArmed&&IsLocalController())
+    {
+        if(Held.Contains(EKeys::LeftMouseButton)||Held.Contains(EKeys::J))Body->Buddy->Control(EFogFireKey::Release);
+        if(Held.Contains(EKeys::RightMouseButton)||Held.Contains(EKeys::K))Body->Buddy->Control(EFogFireKey::Lower);
+    }
     if(auto* Run=Fog())
     {
         Run->EndHaul();
@@ -416,6 +424,7 @@ void ARidgeController::Key(FKey K)
     if(NewsAt>=0){NewsKey(K);return;}
     auto* Ch=Runner();
     if(!Ch||bStartDepot)return;
+    if(auto* Room=UFogParty::Get(GetWorld());Room&&Room->Input(*this,K))return;
     if(auto* Call=UFogVisit::Get(GetWorld());Call&&Call->Together(GetWorld())&&Call->Key(*this,K))return;
     if(GetNetMode()!=NM_Standalone&&InFog())
     {
@@ -501,6 +510,14 @@ void ARidgeController::Key(FKey K)
 void ARidgeController::KeyUp(FKey K)
 {
     if(NewsAt>=0||(PersonalStory&&PersonalStory->Active()))return;
+    if(auto* Ch=Runner();Ch&&Ch->Buddy&&Ch->Buddy->Mark.bArmed&&
+        (K==EKeys::LeftMouseButton||K==EKeys::J||K==EKeys::RightMouseButton||K==EKeys::K||K==EKeys::R)&&Held.Remove(K))
+    {
+        if((K==EKeys::LeftMouseButton||K==EKeys::J)&&!Held.Contains(EKeys::LeftMouseButton)&&!Held.Contains(EKeys::J))
+            Ch->Buddy->Control(EFogFireKey::Release);
+        if((K==EKeys::RightMouseButton||K==EKeys::K)&&!Held.Contains(EKeys::RightMouseButton)&&!Held.Contains(EKeys::K))
+            Ch->Buddy->Control(EFogFireKey::Lower);
+    }
     if(K==EKeys::Four&&RemedyDown>=0.){EndRemedy(true);return;}
     if((K==EKeys::J||K==EKeys::LeftMouseButton)&&!Held.Contains(K==EKeys::J?EKeys::LeftMouseButton:EKeys::J))bLiveTrigger=false;
     if(K==EKeys::V)if(auto* Run=Fog())Run->EndHaul();
@@ -746,6 +763,7 @@ void ARidgeController::PlayerTick(float Dt)
 #endif
     Super::PlayerTick(Dt);
     if(!IsLocalController())return;
+    if(auto* Party=UFogParty::Get(GetWorld());Party&&Party->Active())Party->Update(*this);
     if(auto* Call=UFogVisit::Get(GetWorld());Call&&Call->Together(GetWorld()))
     {
         Call->Step(*this);

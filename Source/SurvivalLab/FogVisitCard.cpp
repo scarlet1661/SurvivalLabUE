@@ -1,4 +1,5 @@
 #include "FogVisit.h"
+#include "FogParty.h"
 #include "FogCabin.h"
 #include "FogRecord.h"
 #include "FogOrigin.h"
@@ -184,6 +185,8 @@ void ARidgeGymMode::PreLogin(const FString& Options,const FString& Address,const
 {
     Super::PreLogin(Options,Address,UniqueId,Error);
     auto* Session=UFogVisit::Get(GetWorld());
+    if(auto* Raid=UFogParty::Get(GetWorld());Raid&&Raid->Role==UFogParty::Owner&&!Raid->Allows(Options))
+        Error=TEXT("This raid is no longer accepting players");
     if(Session&&Session->Side==UFogVisit::Resident&&!Session->Allows(Options))
         Error=TEXT("Invitation expired or already in use");
 }
@@ -195,11 +198,20 @@ APlayerController* ARidgeGymMode::Login(UPlayer* Connecting,ENetRole Remote,cons
     const bool Hosting=Session&&Session->Side==UFogVisit::Resident;
     const bool Peer=Hosting&&Cast<UNetConnection>(Connecting)!=nullptr;
     if(Peer&&!Session->Allows(Options)){Error=TEXT("Invitation unavailable");return nullptr;}
+    auto* Raid=UFogParty::Get(GetWorld());
+    const bool IsRaid=Raid&&Raid->Role==UFogParty::Owner;
+    const bool Join=IsRaid&&Cast<UNetConnection>(Connecting)!=nullptr;
+    if(Join&&!Raid->Allows(Options)){Error=TEXT("Raid unavailable");return nullptr;}
     auto* NewPC=Super::Login(Connecting,Remote,Portal,Options,UniqueId,Error);
     if(Hosting&&NewPC)
     {
         ChangeName(NewPC,Peer?TEXT("Visitor"):TEXT("Resident"),false);
         if(Peer)Session->Arrived(*CastChecked<ARidgeController>(NewPC),Options);
+    }
+    if(IsRaid&&NewPC)
+    {
+        ChangeName(NewPC,Join?TEXT("Member"):TEXT("Host"),false);
+        if(Join)Raid->Admitted(*CastChecked<ARidgeController>(NewPC));
     }
     return NewPC;
 }
@@ -207,6 +219,7 @@ APlayerController* ARidgeGymMode::Login(UPlayer* Connecting,ENetRole Remote,cons
 void ARidgeGymMode::Logout(AController* Exiting)
 {
     if(auto* Session=UFogVisit::Get(GetWorld()))Session->Gone(Exiting);
+    if(auto* Raid=UFogParty::Get(GetWorld()))Raid->Left(Exiting);
     Super::Logout(Exiting);
 }
 

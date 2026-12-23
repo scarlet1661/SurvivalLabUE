@@ -1,5 +1,6 @@
 #include "FogBuddy.h"
 #include "FogRun.h"
+#include "FogParty.h"
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
@@ -73,7 +74,7 @@ int32 UFogBuddy::Nearest(ARidgeCharacter& Body)
 void UFogBuddy::Order_Implementation(EFogAidOrder Action,int32 Target)
 {
     auto* Run=Field(this);
-    if(!Run||!Run->HasAuthority()||!Run->bReady||Run->R().bEnded)return;
+    if(!Run||!Run->HasAuthority()||!Run->bReady||Run->R().bEnded||(Mark.bArmed&&!Info.bLive))return;
     if(auto* Me=Member(*Run,Mark.Id);Me&&Me->Body.Get()==GetOwner()&&Me->Body->IsPlayerControlled())
     {
         if(Action!=EFogAidOrder::Stop&&Run->R().Elapsed-LastRequest<.12f)return;
@@ -95,6 +96,7 @@ void UFogBuddy::Request(AFogRun& Run,EFogAidOrder Action,int32 Target)
     }
     if(Action==EFogAidOrder::Permit&&Self.Alive())
     {
+        if(const auto* Party=UFogParty::Get(GetWorld());Party&&Party->bOpposed)return;
         Mark.bAsking=!Mark.bAsking;
         if(!Mark.bAsking)Release(Run);
         Deny(Mark.bAsking?TEXT("已呼叫队友协助"):TEXT("已取消协助"));
@@ -311,6 +313,13 @@ void UFogBuddy::Report(const AFogRun& Run,const FFogRunner& W)
     auto& S=W.Condition.Sim.S;
     Mark.bDown=!S.Abilities().bAwake;
     Mark.Outcome=uint8(W.Outcome);
+    if(Mark.bArmed)
+    {
+        Info.Ammo=W.Charge;
+        Info.Spares=0;
+        for(int K:W.Worn.Pouches)if(FogStore::IsMag(K)&&FogStore::Rounds(K)>0)++Info.Spares;
+        Info.Defeats=FMath::Min(W.Tags,255);
+    }
     Info.Tick=FMath::FloorToInt(Run.R().Elapsed*10.f);
     Info.HP=FMath::CeilToInt(S.HP);
     Info.Awareness=FMath::RoundToInt(S.Awareness);

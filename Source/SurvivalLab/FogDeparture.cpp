@@ -230,10 +230,12 @@ void ARidgeHUD::Departure(ARidgeController* PC)
     else if(!V->Report.IsEmpty())StatusBand(Mid-226,Y+87,452,V->Report,Warm);
     Buttons.Add({{Mid-223.,Y+92.},{446.,576.},EKeys::F12});
     const float Card=Y+675;
+    if(!Saved&&!PC->bFitDrag)Box(Mid+108,Card,150,42,TEXT("I  局域网"),EKeys::I);
     if(PC->bFitDrag||Over(Mid-223,Y+92,446,576))
     {
-        Glyph(Icon::Mouse,Mid+110,Card+11,19,PC->bFitDrag?Warm:Paper);
-        Type(TEXT("拖动旋转"),Mid+137,Card+22,94,15,Paper);
+        const float Tip=Saved||PC->bFitDrag?Card:Card-43;
+        Glyph(Icon::Mouse,Mid+110,Tip+11,19,PC->bFitDrag?Warm:Paper);
+        Type(TEXT("拖动旋转"),Mid+137,Tip+22,94,15,Paper);
     }
     if(!Saved)Box(Mid-240,Card,132,42,PC->bDepartureHints?
         (Refused?TEXT("H  不再提示"):TEXT("H  出击提示开")):TEXT("H  恢复提示"),EKeys::H);

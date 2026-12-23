@@ -1,5 +1,6 @@
 #include "RidgeController.h"
 #include "FogVisit.h"
+#include "FogParty.h"
 #include "FogOrigin.h"
 #include "FogCabin.h"
 #include "ClinicBoard.h"
@@ -343,6 +344,7 @@ void ARidgeHUD::DrawHUD()
     if(PC->PersonalStory&&PC->PersonalStory->Active()){PC->PersonalStory->Draw(*this,*PC);return;}
     if(PC->bStartDepot){Panel(0,0,Width,Height,FLinearColor::Black);return;}
     if(auto* Call=UFogVisit::Get(GetWorld());Call&&Call->Together(GetWorld())){Call->Draw(*this,*PC);return;}
+    if(auto* Room=UFogParty::Get(GetWorld());Room&&Room->Screen(*this,*PC))return;
     if(GetNetMode()!=NM_Standalone&&PC->InFog()){SquadView(PC,Ch);return;}
     if(PC->Page==EFogPage::Resolve)
         if(auto* Match=PC->Fog();Match&&Match->ShowingLoss())

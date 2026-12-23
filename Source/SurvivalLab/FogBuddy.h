@@ -11,6 +11,9 @@ struct FFogRunner;
 UENUM()
 enum class EFogAidOrder : uint8 { Assist, Tow, Stop, Permit, Self, Evacuate };
 
+UENUM()
+enum class EFogFireKey : uint8 { Press, Release, Aim, Lower, Reload };
+
 // Only the physical action is public. Health, inventory and progress are sent
 // to the owning machine. A request never contains an amount or a result.
 USTRUCT()
@@ -28,6 +31,13 @@ struct FFogPresence
     UPROPERTY() bool bAsking=false;
     UPROPERTY() bool bDown=false;
     UPROPERTY() bool bLeaving=false;
+    UPROPERTY() bool bReady=false;
+    UPROPERTY() bool bArmed=false;
+    UPROPERTY() bool bAiming=false;
+    UPROPERTY() uint8 BoltAt=0;
+    UPROPERTY() FVector_NetQuantize10 Stow=FVector::ZeroVector;
+    UPROPERTY() FVector_NetQuantize10 Take=FVector::ZeroVector;
+    UPROPERTY() uint8 ReloadAt=0;
 };
 
 USTRUCT()
@@ -44,6 +54,12 @@ struct FFogBuddyReport
     UPROPERTY() int32 Gate=-1;
     UPROPERTY() int32 Phase=0;
     UPROPERTY() int32 Bonus=0;
+    UPROPERTY() uint8 Ammo=0;
+    UPROPERTY() uint8 Spares=0;
+    UPROPERTY() uint8 ReadyCount=0;
+    UPROPERTY() uint8 Present=0;
+    UPROPERTY() bool bLive=false;
+    UPROPERTY() uint8 Defeats=0;
     UPROPERTY() uint8 Step=0;
     UPROPERTY() bool bBleed=false;
     UPROPERTY() bool bWake=false;
@@ -60,6 +76,14 @@ public:
     UPROPERTY(Replicated) FFogPresence Mark;
     UPROPERTY(Replicated) FFogBuddyReport Info;
     UPROPERTY(Replicated) FVector_NetQuantize10 TowLocation;
+    UFUNCTION(Server,Reliable) void Ready(bool Prepared);
+    UFUNCTION(Server,Reliable) void Control(EFogFireKey Key);
+    UFUNCTION(NetMulticast,Unreliable) void Discharge(FVector_NetQuantize10 Origin,FVector_NetQuantizeNormal Direction);
+    UFUNCTION(NetMulticast,Unreliable) void Struck(FVector_NetQuantizeNormal Direction,int32 RegionIndex,int32 Damage,int32 Stopped);
+    void StepWeapon(AFogRun& Run,FFogRunner& W,float Dt);
+    void Swap(AFogRun& Run,FFogRunner& W);
+    bool bTrigger=false,bAim=false;
+    float LastFireCommand=-1.f;
     UFUNCTION(Server,Reliable) void Order(EFogAidOrder Action,int32 Target);
     static AFogRun* Field(const UObject* World);
     static int32 Nearest(ARidgeCharacter& Body);

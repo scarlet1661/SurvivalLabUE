@@ -1,4 +1,6 @@
 #include "FogBuddy.h"
+#include "FogParty.h"
+#include "FogShotFX.h"
 #include "FogRun.h"
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
@@ -8,13 +10,19 @@
 
 namespace
 {
-    FFogEquipment RescueKit()
+    FFogEquipment RescueKit(bool Armed=false)
     {
         FFogEquipment Out;
         Out.Rank[FogStore::Pack]=1;
         Out.Rank[FogStore::Rig]=2;
         Out.Rank[FogStore::Vest]=1;
         Out.Rank[FogStore::Helmet]=1;
+        if(Armed)
+        {
+            Out.Rank[FogStore::Primary]=1;
+            Out.Rank[FogStore::Rig]=3;
+            for(int I=0;I<2;++I)verify(Out.PutPocket(FogStore::Rifle(0)));
+        }
         for(int K:{FogStore::Patch,FogStore::Patch,FogStore::CareBrace})verify(Out.PutPocket(K));
         return Out;
     }
@@ -42,10 +50,34 @@ void AFogRun::RegisterCrew(ARidgeCharacter* Body)
     Body->bFieldRunner=Body->bWearingPack=true;
     Body->Buddy->Mark.Id=Index;
     Body->Buddy->Mark.Crew=W.CrewId;
+    if(auto* Party=UFogParty::Get(GetWorld());Party&&Party->Role==UFogParty::Owner)
+    {
+        Party->Arm(W);
+        if(Body->IsLocallyControlled())
+        {
+            Local=CastChecked<ARidgeController>(Body->GetController());
+            SetUpScene();PrepareShotFX();
+        }
+    }
     ApplyCargo(W);
     Body->Buddy->Report(*this,W);
     Body->ForceNetUpdate();
     UE_LOG(LogTemp,Display,TEXT("FOG_CREW join=%d field=%d practice=%d human=%d"),Index,S.MapId,S.bPractice,Body->IsPlayerControlled());
+}
+
+void UFogParty::Arm(FFogRunner& W)
+{
+    auto& Ch=*W.Body.Get();
+    auto& Mark=Ch.Buddy->Mark;
+    Mark.bReady=Ch.IsLocallyControlled();
+    Mark.bArmed=true;
+    W.CrewId=bOpposed?W.Id+1:1;
+    Mark.Crew=W.CrewId;
+    W.Worn=RescueKit(true);
+    W.ActiveCapacity=W.Charge=FogStore::RifleSize;
+    W.bEquipped=W.bMagazine=true;
+    if(!Ch.Pack()->Pieces(ERidgeItem::Scanner))verify(Ch.Pack()->Change(ERidgeItem::Scanner,1));
+    Ch.Pack()->bScanner=true;
 }
 
 void AFogRun::LeaveCrew(FFogRunner& W,EFogOutcome Outcome)
@@ -76,6 +108,8 @@ void AFogRun::StepCrew(float Dt)
         if(auto* PC=Cast<ARidgeController>(It->Get());PC&&PC->Runner())RegisterCrew(PC->Runner());
     if(S.Runners.IsEmpty()||S.bEnded)return;
     bReady=true;
+    auto* Party=UFogParty::Get(GetWorld());
+    if(Party&&Party->Assemble(*this))return;
     S.Elapsed+=Dt;
     if(S.MapId==1)TickTide();
     TickTransport();
@@ -95,6 +129,11 @@ void AFogRun::StepCrew(float Dt)
         if(W.Link<=0.f){LeaveCrew(W,EFogOutcome::Lost);continue;}
         if(!Sim.S.Abilities().bAwake&&Ch->Stance!=ERidgeStance::Prone&&!Ch->Transit.IsBusy())
         { Ch->Stance=ERidgeStance::Prone;Ch->OnRep_Stance(); }
+    }
+    if(Party&&Party->Role==UFogParty::Owner)
+    {
+        for(auto& W:S.Runners)if(W.IsActive())W.Body->Buddy->StepWeapon(*this,W,Dt);
+        TickPulses(Dt);
     }
     for(auto& W:S.Runners)if(W.IsActive())W.Body->Buddy->Step(*this,W,Dt);
     for(auto& W:S.Runners)if(W.IsActive())
@@ -125,9 +164,20 @@ void UFogBuddy::Show(ARidgeCharacter& Body)
         Body.IdleOffset=.4f+Mark.Id*1.819f;
         Body.View=ERidgeCamera::Eye;
         Body.BindFieldProp();
-        Body.DressOutfit(RescueKit(),false);
+        if(Mark.bArmed)Body.WornMagazine=FogStore::MagazineStyle(FogStore::Rifle(0));
+        Body.DressOutfit(RescueKit(Mark.bArmed),false);
         Body.RefreshFieldProp();Body.ResetCamera();
         bDressed=true;
+    }
+    if(Mark.bArmed&&!Body.HasAuthority())
+    {
+        Body.bClose=Mark.bAiming&&!Busy();
+        auto& P=Body.Pose;
+        P.ReloadPhase=Mark.ReloadAt?(Mark.ReloadAt-1)/200.f:-1.f;
+        P.BoltPhase=Mark.BoltAt?(Mark.BoltAt-1)/200.f:-1.f;
+        P.ExchangeOld=P.ExchangeNew=FogStore::MagazineStyle(FogStore::Rifle(0));
+        P.KeepPoint=Mark.Stow;P.TakePoint=Mark.Take;
+        Body.IncomingMagazine=P.ExchangeNew;
     }
     const bool Dragged=Mark.CarriedBy>=0;
     if(Body.IsLocallyControlled()&&!Body.HasAuthority())
@@ -170,17 +220,18 @@ void AFogRun::DrawCrew(float Dt)
         It->Buddy->Show(**It);
         It->Buddy->Towing(**It,Dt);
     }
-    if(GetNetMode()!=NM_Client)return;
+    if(GetNetMode()!=NM_Client){if(Local)AnimateScene(Dt);return;}
     auto& S=R();
     if(!Local)
     {
         Local=PC;
         S.Runners.AddDefaulted();
         Player().Body=Ch;
-        Player().Worn=RescueKit();
+        Player().Worn=RescueKit(Ch->Buddy->Mark.bArmed);
+        if(Ch->Buddy->Mark.bArmed)PrepareShotFX();
         SetUpScene();
         TickTransport();
-        if(!Local->bTesting)Local->SetCapture(true);
+        if(!Local->bTesting&&!Ch->Buddy->Mark.bArmed)Local->SetCapture(true);
     }
     auto& Me=Player();
     Me.Body=Ch;
@@ -189,6 +240,7 @@ void AFogRun::DrawCrew(float Dt)
     Me.Exit=Ch->Buddy->Info.Gate;
     Me.Waiting=Ch->Buddy->Info.Phase*.01f*GateTime(Me.Exit);
     S.Elapsed=Ch->Buddy->Info.Tick*.1f;
+    if(ShotFX)TickPulses(Dt);
     if(S.MapId==1)TickTide();
     AnimateScene(Dt);
 }
