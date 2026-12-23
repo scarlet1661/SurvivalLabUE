@@ -164,6 +164,75 @@ for key in all_names:
         assert lib.save_loaded_asset(t,False)
 u.log('[Ridge] SURFACES_OK '+str(len(all_names)))
 
+# Three measured colour layers. Detail normals, open pores and water films
+# are still driven by the local packed masks, never baked into a second light.
+plates={
+    'Concrete':('T_CoastCement','d22d95563c3bba64d708d15c7cc77fdffed9f869d46e746c0a5f20ca601eff92'),
+    'Asphalt':('T_CoastAggregate','88322b04506b9204ad828006b55aaea23a7f64d9d00c8ce5a1fffd7281f63da6'),
+    'Enamel':('T_CoastPaint','54a59eb58fe2dbfda6c388a55372aec6bd08679f51308bb24ebba03bb11f88f1'),
+}
+for kind,(art,digest) in plates.items():
+    if selected and kind not in only:continue
+    dest=root+'/Field/'+art
+    if lib.does_asset_exist(dest) and 'RIDGE_COAST_PLATES' not in os.environ:continue
+    import hashlib
+    source=Path(os.environ.get('RIDGE_COAST_PLATES',folder.parents[1]/'FoglineArt'/'T0008-Ground'))/(art+'.png')
+    if hashlib.sha256(source.read_bytes()).hexdigest()!=digest:raise ValueError('Unexpected source '+str(source))
+    job=u.AssetImportTask()
+    job.filename=str(source)
+    job.destination_path=root+'/Field'
+    job.automated=job.replace_existing=job.save=True
+    tools.import_asset_tasks([job])
+    assert job.get_editor_property('imported_object_paths'),dest
+    t=lib.load_asset(dest)
+    t.set_editor_property('srgb',True)
+    t.set_editor_property('power_of_two_mode',u.TexturePowerOfTwoSetting.STRETCH_TO_POWER_OF_TWO)
+    for axis in ('address_x','address_y'):t.set_editor_property(axis,u.TextureAddress.TA_MIRROR)
+    t.set_editor_property('compression_settings',u.TextureCompressionSettings.TC_DEFAULT)
+    assert lib.save_loaded_asset(t,False)
+
+def coast_finish(name,base,detail,patch):
+    # Offset mineral and paint grain from the repeat of the normal map.
+    grade={'Concrete':1.32,'Asphalt':2.07,'Enamel':.91}[name]
+    uv=node('TextureCoordinate',-1840,-974,u_tiling=grade,v_tiling=grade)
+    art=lib.load_asset(root+'/Field/'+plates[name][0])
+    assert art and art.get_editor_property('srgb')
+    plate=node('TextureSample',-1530,-925,texture=art,sampler_type=u.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    wire(uv,plate,'UVs')
+    # Broad salt stains under the runoff. At the tide line the wet dust cools
+    # and roughness drops. Underlying markings, signs and road lines stay intact.
+    if name=='Enamel':
+        color="""
+float3 eggshell=clamp((Grain.rgb-.5)*1.59+1.,.38,1.28);
+float salt=smoothstep(.49,.83,Weather.r);
+float3 steel=lerp(float3(.226,.20,.152),float3(.09,.048,.023),salt);
+float3 worn=lerp(Dye.rgb*.67, steel, .36);
+float3 paint=Dye.rgb*eggshell*lerp(float3(.82,.89,.91),float3(1.03,1.,.95),salt);
+return lerp(worn,paint,Cut.b);
+"""
+        rough='return clamp(lerp(.49,Cut.g+.29*(Grain.g-.5),Cut.b)+.14*(Weather.r-.57),.28,.89);'
+    elif name=='Asphalt':
+        color="""
+float wet=smoothstep(.23,.76,1.-Cut.g);
+float3 stone=clamp(sqrt(max(0.,Grain.rgb*11.5)),.48,1.84);
+float3 mixgrain=lerp(1.,stone,.79-.28*wet);
+float3 binder=lerp(float3(.46,.59,.67),float3(.83,.85,.86),Weather.r);
+return Dye.rgb*mixgrain*binder*lerp(1.,.74,wet);
+"""
+        rough='return clamp(Cut.g+.17*(max(0.,Grain.g)-.089)+.14*(Weather.r-.56),.19,.91);'
+    else:
+        color="""
+float wet=1.-Cut.b;
+float3 pebble=clamp(Grain.rgb*float3(2.83,2.88,3.11),.46,1.48);
+float3 lime=lerp(float3(.73,.81,.85),float3(1.08,1.025,.98),Weather.r);
+float3 wash=lerp(lime,float3(.68,.81,.87),wet);
+return Dye.rgb*wash*lerp(1.,pebble,.84);
+"""
+        rough='return clamp(Cut.g+.36*(Grain.g-.34)+.08*(Weather.r-.56),.37,.97);'
+    f=shader(name+' / salt and rain',-115,361,1,rough,Grain=plate,Cut=detail,Weather=patch)
+    output(f,p.MP_ROUGHNESS)
+    return shader(name+' / finish',-103,-561,3,color,Dye=base,Grain=plate,Cut=detail,Weather=patch)
+
 def masked(key,x,y,normal=False,uv=None):
     t=lib.load_asset(root+'/Field/T_'+key+('_N' if normal else ''))
     sample=node('TextureSample',x,y,texture=t,
@@ -241,26 +310,38 @@ def solar_sky(cloud):
     # Discard the sunrise baked into the old dome. Derive the apparent position
     # from the world-space camera ray, even away from the centre of the dome.
     direction=node('VectorParameter',-1390,-740,parameter_name=u.Name('SolarVector'),default_value=u.LinearColor(0,.60,.80,1))
-    return shader('Shared coastal ephemeris',-903,-960,3,"""
+    # Cooler windward blue and late red glow have different light paths.
+    # Light still comes from the compass ray used for the actual shadows.
+    cover=node('ScalarParameter',-1350,-1290,parameter_name=u.Name('CoastCloud'),default_value=.12)
+    return shader('Coast / sun, cloud banks, extinction',-903,-960,3,"""
 float3 ray=-normalize(ViewRay);
 float3 sun=normalize(Solar.xyz);
 float rise=smoothstep(-.21,.20,sun.z);
-float dusk=1.-smoothstep(.015,.34,abs(sun.z));
-float h=saturate(max(0.,ray.z)*1.2);
-float veil=saturate(Clouds.r*1.32-.15);
-float3 base=lerp(float3(.71,.70,.65),float3(.108,.171,.247),sqrt(h));
+float dusk=1.-smoothstep(.018,.385,abs(sun.z));
+float west=smoothstep(-.82,.82,-sun.x);
+float h=saturate(max(0.,ray.z)*1.26);
 float side=saturate(dot(ray,sun));
-float3 amber=float3(1.,.405,.139);
-base=lerp(base,lerp(float3(.46,.31,.29),amber,.83*side*side),dusk*(1.-h)*.86);
-base*=.72+.53*veil;
-float3 disc=lerp(amber,float3(1.,.89,.72),smoothstep(0.,.45,sun.z));
-base+=disc*(.19*pow(side,8.)+.42*pow(side,47.)+.51*pow(side,230.)+
-        3.7*smoothstep(.99991,.99998,side))*(1.-.82*veil)*rise;
+float3 horizon=lerp(float3(.55,.697,.752),float3(.49,.553,.56),Overcast);
+float3 blue=lerp(float3(.034,.134,.24),float3(.147,.201,.267),Overcast);
+float3 sky=lerp(horizon,blue,sqrt(h));
+float3 amber=lerp(float3(1.13,.53,.25),float3(1.26,.324,.095),west);
+float3 twilight=lerp(float3(.51,.40,.439),float3(.38,.189,.249),west);
+float3 rim=lerp(twilight,amber,.17+.73*side*side);
+sky=lerp(sky,lerp(rim,blue,saturate(h*1.94)),dusk);
+float veil=smoothstep(.27,.81,Clouds.r+.23*Overcast);
+float shelf=smoothstep(.08,.9,Clouds.r);
+float3 shadow=lerp(float3(.37,.47,.512),float3(.094,.112,.165),dusk);
+float3 crest=lerp(float3(.917,.88,.78),amber,dusk);
+float3 bank=lerp(shadow,crest,saturate(.24+.76*side+.43*shelf-.41*Overcast));
+sky=lerp(sky,bank,(.23+.61*veil)*(.51+.49*smoothstep(.0,.15,h)));
+float3 disc=lerp(amber,float3(1.,.91,.75),smoothstep(0.,.45,sun.z));
+sky+=disc*(.19*pow(side,8.)+.41*pow(side,47.)+.61*pow(side,230.)+
+        4.4*smoothstep(.99991,.99998,side))*(1.-.78*veil)*rise;
 float moon=saturate(dot(ray,-sun));
-base+=float3(.66,.78,.92)*(.27*pow(moon,38.)+1.6*pow(moon,450.)+
+sky+=float3(.66,.78,.92)*(.27*pow(moon,38.)+1.6*pow(moon,450.)+
         17.*smoothstep(.99989,.99996,moon))*(1.-.81*veil)*(1.-rise);
-return base;
-""",Clouds=cloud,Solar=direction,ViewRay=node('CameraVectorWS',-1370,-990))
+return sky;
+""",Clouds=cloud,Solar=direction,ViewRay=node('CameraVectorWS',-1370,-990),Overcast=cover)
 
 def shore_glow(base,water=False):
     # The same three sources as the lit wrecks in Cabin/coast.py. Light is
@@ -366,7 +447,11 @@ for key in list(surface_sets)+list(cutouts)+['Glass','Peak','Glow','Sky','Leaf',
         m.set_editor_property('shading_model',u.MaterialShadingModel.MSM_UNLIT)
         if name=='Sky':
             cloud=masked('Cirrus',-1220,-83)
-            base=solar_sky(cloud) if coastal else mul(v,amount(cloud,.72,1.33,-835,-110),-540,-294)
+            base=solar_sky(cloud) if coastal else shader('High yard / broken cloud',-726,-462,3,'''
+float h=saturate(-HighRay.z*1.43);
+float3 tint=lerp(float3(.705,.89,1.08),float3(.44,.74,1.16),sqrt(h));
+return Sky.rgb*lerp(tint,float3(1.02,.99,.94),smoothstep(.19,.94,Sheet.r))*(.77+.38*Sheet.r);
+''',HighRay=node('CameraVectorWS',-1350,-879),Sky=v,Sheet=cloud)
         if name=='Peak':
             base=mul(v,amount(masked('Quarry',-1225,-115),.60,1.18,-832,-143),-543,-277)
         if coastal or key=='SolarPeak':base=coast_light(base)
@@ -385,7 +470,7 @@ for key in list(surface_sets)+list(cutouts)+['Glass','Peak','Glow','Sky','Leaf',
             strength=amount(tex,.31,1.42,-921,-237)
             base=mul(v,strength,-668,-390)
             output(ns,p.MP_NORMAL,'RGB')
-            output(tex,p.MP_ROUGHNESS,'G')
+            if name not in plates:output(tex,p.MP_ROUGHNESS,'G')
             rough=True
             if name in ('Concrete','Asphalt','Enamel','Wood'):
                 # Separate broad moisture and oxidation from the packed close surface.
@@ -393,8 +478,9 @@ for key in list(surface_sets)+list(cutouts)+['Glass','Peak','Glow','Sky','Leaf',
                 patch=masked('YardWear',-1250,194,uv=phase)
                 variation=amount(patch,.57 if name in ('Concrete','Asphalt') else .74,1.26,-847,151)
                 base=mul(base,variation,-419,-244)
+                if name in plates:base=coast_finish(name,base,tex,patch)
             if name=='Enamel':
-                output(amount(tex,.22,.085,-481,289,'B'),p.MP_METALLIC)
+                output(amount(tex,.41,.045,-481,289,'B'),p.MP_METALLIC)
         elif name in cutouts:
             m.set_editor_property('blend_mode',u.BlendMode.BLEND_MASKED)
             m.set_editor_property('opacity_mask_clip_value',.24 if name in ('Rush','Needles','Fir') else .43)

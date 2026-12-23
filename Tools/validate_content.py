@@ -262,6 +262,7 @@ for kind in ("Sky","Peak","Water","Fire","Smoke"):
         assert assets["Field/SM_Cabin"+kind+"06"].get_material(0)==mat,kind
     else:
         assert "CoastalLight" in parameters and (kind!="Water" or "Canal" in parameters),kind
+assert "CoastCloud" in set(map(str,u.MaterialEditingLibrary.get_scalar_parameter_names(assets["Materials/M_CoastSky"])))
 assert {"SolarVector","CoastalLight"}<=set(map(str,u.MaterialEditingLibrary.get_vector_parameter_names(assets["Materials/M_CoastSky"])))
 assert "CoastalLight" in set(map(str,u.MaterialEditingLibrary.get_vector_parameter_names(assets["Materials/M_SolarPeak"])))
 assert assets["Field/SM_CabinCoast06"].get_material(0)==assets["Materials/M_Peak"]
@@ -300,6 +301,12 @@ for name,body in (("BP_PlayerCharacter","Trail/SK_Trail06"),("BP_TrainingDummy",
     assert all(wave for wave in sounds.values())
     for i in range(4):
         assert sounds[u.Name("wade%d"%i)]==assets["Audio/S_wade%d"%i],name
+for key,plate,packed in (('Concrete','Cement','Quarry'),('Enamel','Paint','Coat'),('Asphalt','Aggregate','Chipseal')):
+    art=assets['Field/T_Coast'+plate]
+    assert art.get_editor_property('srgb') and art.get_editor_property('power_of_two_mode')==u.TexturePowerOfTwoSetting.STRETCH_TO_POWER_OF_TWO
+    assert all(art.get_editor_property(axis)==u.TextureAddress.TA_MIRROR for axis in ('address_x','address_y'))
+    used=set(u.MaterialEditingLibrary.get_used_textures(assets['Materials/M_'+key]))
+    assert {art,assets['Field/T_'+packed],assets['Field/T_'+packed+'_N'],assets['Field/T_YardWear']}<=used,key
 for name in ("Field/SM_FreightBundle","Field/T_Quarry_N","Field/T_Fir","Field/T_RoadWear"):
     assert name in assets,name
 for name in "Hauler Impeller Winch Spreader PostPack Checkpoint Hold LineClasp LineCradle Pass RailLeaf ReturnCar ScanFrame ServiceFill ServiceShell".split():

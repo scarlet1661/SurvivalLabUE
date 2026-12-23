@@ -384,30 +384,32 @@ void AFogRun::AnimateScene(float Dt)
     if(FieldSky)
     {
         FieldSky->SetVectorParameterValue(TEXT("SolarVector"),Tide.Direction());
+        FieldSky->SetScalarParameterValue(TEXT("CoastCloud"),Grey);
         FieldSky->SetVectorParameterValue(TEXT("CoastalLight"),Tide.SkyColor()*(1.f-.42f*Grey));
     }
     if(FarLand)FarLand->SetVectorParameterValue(TEXT("CoastalLight"),Tide.LandColor());
     if(auto* Key=Sun.Get())
     {
         Key->SetWorldRotation(Tide.LightRotation());
-        const auto SunTint=FMath::Lerp(FLinearColor(1,.806f,.608f),FLinearColor(.75f,.84f,.96f),Grey);
+        const auto SunTint=FMath::Lerp(FLinearColor(1,.865f,.69f),FLinearColor(.69f,.84f,.96f),Grey);
         Key->SetLightColor(Tide.KeyColor(SunTint));
-        Key->SetIntensity((5.91f-4.64f*Grey)*Tide.Direct);
+        Key->SetIntensity((5.21f-3.98f*Grey)*Tide.Direct);
     }
     if(auto* Light=Fill.Get())
     {
         Light->SetIntensity((.95f-.44f*Grey)*FMath::Lerp(S.City()?.36f:Wet?.29f:.19f,1.f,Tide.Day));
-        Light->SetLightColor(FLinearColor(.49f,.69f,.92f));
+        const auto Ambient=FMath::Lerp(FLinearColor(.41f,.67f,.90f),FLinearColor(.42f,.72f,.78f),Grey);
+        Light->SetLightColor(FMath::Lerp(Ambient,Tide.Twilight({.41f,.58f,.76f},{.49f,.43f,.61f}),Tide.Dusk));
     }
     if(auto* Sky=Horizon.Get())Sky->SetIntensity((.64f+.16f*Grey)*FMath::Lerp(S.City()?.46f:Wet?.36f:.27f,1.f,Tide.Day));
     if(auto* Air=Valley.Get())
     {
         Air->SetFogDensity(.021f+Grey*.017f+Blend*.224f);
-        Air->SetFogInscatteringColor(Tide.MistColor()*FMath::Lerp(FLinearColor(.717f,.514f,.347f),FLinearColor(.223f,.305f,.337f),Grey));
+        Air->SetFogInscatteringColor(Tide.MistColor()*FMath::Lerp(FLinearColor(.417f,.524f,.58f),FLinearColor(.192f,.31f,.345f),Grey));
         Air->SetStartDistance(1230.f-875.f*Blend);
         Air->SetFogMaxOpacity(.92f);
         Air->SetDirectionalInscatteringExponent(12.f);
-        Air->SetDirectionalInscatteringColor(Tide.MistColor()*FMath::Lerp(FLinearColor(.38f,.175f,.067f),FLinearColor(.024f,.056f,.065f),Grey));
+        Air->SetDirectionalInscatteringColor(Tide.MistColor()*FMath::Lerp(FLinearColor(.29f,.165f,.10f),FLinearColor(.027f,.06f,.068f),Grey));
     }
     if(IsValid(AirSound))AirSound->SetVolumeMultiplier(.044f+Grey*.07f+Blend*.052f);
 }

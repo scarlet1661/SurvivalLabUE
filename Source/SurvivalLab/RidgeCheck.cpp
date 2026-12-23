@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "HAL/IConsoleManager.h"
 #include "FogOrigin.h"
 #include "FogShore.h"
 #include "FogReach.h"
@@ -88,6 +89,23 @@ void ARidgeController::TakeFrame(const FString& Stem)
     {
         for(TCHAR Letter:Group)if(!FChar::IsAlnum(Letter)&&Letter!='-'&&Letter!='_')return;
         Folder/=Group.Left(48);
+        int32 Target=-1;
+        if(FParse::Value(FCommandLine::Get(),TEXT("RidgeVisualTier="),Target))
+        {
+            bool bMatch=Target==0||Target==3;
+            FString Applied;
+            for(const TCHAR* Option:{TEXT("sg.ViewDistanceQuality"),TEXT("sg.AntiAliasingQuality"),TEXT("sg.ShadowQuality"),
+                TEXT("sg.GlobalIlluminationQuality"),TEXT("sg.ReflectionQuality"),TEXT("sg.PostProcessQuality"),
+                TEXT("sg.TextureQuality"),TEXT("sg.EffectsQuality"),TEXT("sg.FoliageQuality"),TEXT("sg.ShadingQuality"),
+                TEXT("r.ShadowQuality"),TEXT("r.AntiAliasingMethod"),TEXT("r.TemporalAA.Quality"),TEXT("r.FXAA.Quality"),TEXT("r.MaxAnisotropy")})
+            {
+                const IConsoleVariable* Entry=IConsoleManager::Get().FindConsoleVariable(Option);
+                const int32 Value=Entry?Entry->GetInt():-1;
+                if(Option[0]=='s'&&Value!=Target)bMatch=false;
+                Applied+=FString::Printf(TEXT(" %s:%d"),Option,Value);
+            }
+            Require(bMatch,FString::Printf(TEXT("ART_TIER %d %s%s"),Target,*Stem,*Applied));
+        }
     }
     const auto File=FPaths::ConvertRelativePathToFull(Folder/(Stem+TEXT(".png")));
     IFileManager::Get().MakeDirectory(*FPaths::GetPath(File),true);

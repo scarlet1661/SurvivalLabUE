@@ -33,11 +33,23 @@ struct FFogSun
     FRotator LightRotation()const{return (Ray.Z<0.?Ray:-Ray).Rotation();}
     FLinearColor Direction()const{return FLinearColor(float(Ray.X),float(Ray.Y),float(Ray.Z));}
     FLinearColor Lit(FLinearColor Night)const{return FMath::Lerp(Night,FLinearColor::White,Day);}
-    FLinearColor SkyColor()const{return Lit({.024f,.044f,.084f});}
-    FLinearColor LandColor()const{return Lit({.044f,.074f,.11f});}
-    FLinearColor MistColor()const{return Lit({.019f,.036f,.066f});}
+    FLinearColor Twilight(FLinearColor Dawn,FLinearColor Sunset)const
+    {
+        return FMath::Lerp(Dawn,Sunset,FMath::SmoothStep(-.82f,.82f,float(-Ray.X)));
+    }
+    FLinearColor SkyColor()const{return Lit({.033f,.056f,.101f});}
+    FLinearColor LandColor()const
+    {
+        return Lit({.057f,.093f,.135f})*FMath::Lerp(FLinearColor(.82f,.92f,.99f),
+            Twilight({.87f,.78f,.85f},{.91f,.59f,.56f}),Dusk);
+    }
+    FLinearColor MistColor()const
+    {
+        return Lit({.022f,.047f,.082f})*FMath::Lerp(FLinearColor::White,
+            Twilight({1.17f,.93f,.87f},{1.44f,.62f,.42f}),Dusk);
+    }
     FLinearColor KeyColor(FLinearColor Noon)const
     {
-        return Ray.Z<0.?FLinearColor(.42f,.60f,1.f):FMath::Lerp(Noon,FLinearColor(1.f,.46f,.22f),Dusk);
+        return Ray.Z<0.?FLinearColor(.42f,.60f,1.f):FMath::Lerp(Noon,Twilight({1.f,.615f,.39f},{1.f,.36f,.14f}),Dusk);
     }
 };
