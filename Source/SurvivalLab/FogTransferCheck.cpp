@@ -65,7 +65,7 @@ void FFogReach::TestTransfer(ARidgeController& PC)
             Stage,L.SaveFormat(),L.Revision,L.Camp.Lot,L.Credits,L.Shelves.Num(),L.Camp.Cargo.Num(),Pass.Freight.Num(),Pass.Delivered);
         PC.EndBench();
     };
-    auto Finish=[&]()
+    auto FinishMove=[&]()
     {
         if(!Check(L.Placed()&&L.SaveFormat()==18&&Pass.Member==Me&&L.Camp.Home(Me,Plot)&&Pass.Delivered>0&&
             !Pass.Flying()&&!Pass.Fund&&D.CanShip()==(Plot==4),TEXT("permanent independent route and receipt")))return;
@@ -86,7 +86,7 @@ void FFogReach::TestTransfer(ARidgeController& PC)
     {
     case 0:
     {
-        if(Final){Finish();return;}
+        if(Final){FinishMove();return;}
         if(Await)
         {
             if(!Check(L.SaveFormat()==18&&Pass.Flying()&&Pass.Delivered==0&&L.Camp.Cargo.IsEmpty()&&
@@ -159,7 +159,7 @@ void FFogReach::TestTransfer(ARidgeController& PC)
             auto Copy=L;FString Problem;
             if(!Check(!Prepare(Copy,Me,Plot,Order::Fly,0,1000,Problem)&&L.Revision==Prev&&
                 FFogTransfer::Manifest(L).IsEmpty(),TEXT("self settlement can never call aircraft or recover a second fund")))return;
-            Finish();return;
+            FinishMove();return;
         }
         if(Await)
         {
@@ -176,7 +176,7 @@ void FFogReach::TestTransfer(ARidgeController& PC)
             if(!Check(!Prepare(Clone,Me,Plot,Order::Sign,0,1900000000,Why)&&
                 !Prepare(Clone,Me,Plot,Order::Recall,0,1900000000,Why)&&L.Revision==Prev+1,
                 TEXT("duplicate confirmation and recall rejected")))return;
-            Finish();return;
+            FinishMove();return;
         }
         const auto Before=L.Contents();
         const auto First=L.Shelves[Field.Manifest[0]];

@@ -61,6 +61,8 @@ class SURVIVALLAB_API ARidgeController : public APlayerController
     GENERATED_BODY()
 public:
     ARidgeController();
+    UFUNCTION(Client,Reliable) void ClientVisitSite(int32 Spot,uint8 Fixtures,bool Lamp,bool South);
+    UFUNCTION(Client,Reliable) void ClientEndVisit();
     UPROPERTY(VisibleAnywhere,BlueprintReadOnly,Category=Training) TObjectPtr<class UClinicControl> Bay;
     virtual void BeginPlay()override;
     virtual void SetupInputComponent()override;

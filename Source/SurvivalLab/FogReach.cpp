@@ -1,5 +1,6 @@
 #include "FogReach.h"
 #include "FogCabin.h"
+#include "FogVisit.h"
 #include "FogCamp.h"
 #include "FogRecord.h"
 #include "RidgeCharacter.h"
@@ -64,7 +65,10 @@ bool FFogReach::Build(AActor& Anchor,FVector Offset)
     {Clear();return false;}
     for(const auto& Wall:FogReach::Walls)
     {
-        auto* Hit=NewObject<UBoxComponent>(&Anchor);
+        const bool Shared=Anchor.GetNetMode()!=NM_Standalone;
+        auto* Hit=NewObject<UBoxComponent>(&Anchor,Shared?FName(TEXT("FlatsWall"),Parts.Num()+1):NAME_None);
+        if(Shared)Hit->SetNetAddressable();
+        Hit->SetMobility(Anchor.GetRootComponent()->Mobility);
         Hit->SetupAttachment(Anchor.GetRootComponent());
         Hit->InitBoxExtent(Wall.Half);
         Hit->SetCollisionProfileName(TEXT("BlockAll"));
@@ -161,6 +165,7 @@ bool FFogReach::Key(AFogCabin& Cabin,FKey K)
     auto* V=PC.Voyage();
     if(!V)return true;
     if(Page>=0)return CampKey(Cabin,K);
+    if(auto* Call=UFogVisit::Get(Cabin.GetWorld());Call&&Call->OfferKey(Cabin,K))return true;
     const int At=Here(Cabin);
     const auto Owner=Member(PC);
     const int Mine=Book.Mine(Owner);

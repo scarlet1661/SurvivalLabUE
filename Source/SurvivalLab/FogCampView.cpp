@@ -3,7 +3,7 @@
 #include "FogRecord.h"
 #include "RidgeController.h"
 
-namespace
+namespace FogCampLayout
 {
     constexpr float Start=174,Stride=521,Span=497,ListTop=234,Line=49,Card=72;
     int UsedCells(const TArray<FFogTile>& Items)
@@ -27,6 +27,7 @@ void FFogReach::Prompt(ARidgeHUD& H,const AFogCabin& Cabin)const
 
 bool FFogReach::SelectCampRow(const AFogCabin& Cabin,float X,float Y)
 {
+    using namespace FogCampLayout;
     if(Page==Transit||Y<ListTop||X<Start||X>=Start+Stride+Span)return false;
     if(Page==Chest)
     {
@@ -51,6 +52,7 @@ bool FFogReach::SelectCampRow(const AFogCabin& Cabin,float X,float Y)
 
 void FFogReach::CampView(ARidgeHUD& H,const AFogCabin& Cabin)const
 {
+    using namespace FogCampLayout;
     using namespace FogStyle;
     using namespace FogCamp;
     if(Page==Transit){TransitView(H,Cabin);return;}

@@ -1,5 +1,6 @@
 #include "RidgeCharacter.h"
 #include "FogBuddy.h"
+#include "FogVisit.h"
 #include "ClinicBody.h"
 #include "RidgeController.h"
 #include "FogCabin.h"
@@ -215,6 +216,7 @@ void ARidgeCharacter::UseLocal(){if(!Transit.IsBusy())ServerUse();}
 void ARidgeCharacter::ServerUse_Implementation()
 {
     if(UFogBuddy::Field(this))return;
+    if(auto* Visit=UFogVisit::Get(GetWorld());Visit&&Visit->Together(GetWorld()))return;
     if(Clock()-LastUse<.24f||bMannequin||Transit.IsBusy())return;
     LastUse=Clock();
     if(auto* S=Nearest())
@@ -225,6 +227,7 @@ void ARidgeCharacter::ServerUse_Implementation()
 void ARidgeCharacter::ServerItem_Implementation(ERidgeItem I,bool Drop)
 {
     if(UFogBuddy::Field(this))return;
+    if(auto* Visit=UFogVisit::Get(GetWorld());Visit&&Visit->Together(GetWorld()))return;
     URidgePack* B=Pack();
     if(!B||!B->Pieces(I)||Transit.IsBusy()||bMannequin)return;
     if(Drop)
@@ -256,6 +259,7 @@ void ARidgeCharacter::ServerItem_Implementation(ERidgeItem I,bool Drop)
 void ARidgeCharacter::ServerCameraRig_Implementation(bool Equip)
 {
     if(UFogBuddy::Field(this))return;
+    if(auto* Visit=UFogVisit::Get(GetWorld());Visit&&Visit->Together(GetWorld()))return;
     if(!Pack()||Transit.IsBusy())return;
     if(Equip&&!Pack()->Pieces(ERidgeItem::Scanner)){Say(TEXT("先领取训练包"));return;}
     if(Clinical->Operational()&&Clinical->Drive.Slot>=0)
@@ -273,6 +277,7 @@ void ARidgeCharacter::ServerCameraRig_Implementation(bool Equip)
 void ARidgeCharacter::ServerHand_Implementation()
 {
     if(UFogBuddy::Field(this))return;
+    if(auto* Visit=UFogVisit::Get(GetWorld());Visit&&Visit->Together(GetWorld()))return;
     if(!Pack()||Transit.IsClimb())return;
     Pack()->bLeftHand=!Pack()->bLeftHand;
     if(bFieldRunner)Cue(TEXT("fold1"),.18f);
@@ -282,6 +287,7 @@ void ARidgeCharacter::ServerHand_Implementation()
 void ARidgeCharacter::ServerMirror_Implementation()
 {
     if(UFogBuddy::Field(this))return;
+    if(auto* Visit=UFogVisit::Get(GetWorld());Visit&&Visit->Together(GetWorld()))return;
     if(auto* D=Partner())
     {
         D->Mirrored=D->Mirrored==this?nullptr:this;D->ForceNetUpdate();
@@ -291,6 +297,7 @@ void ARidgeCharacter::ServerMirror_Implementation()
 void ARidgeCharacter::ServerResetLane_Implementation(int32 Lane)
 {
     if(UFogBuddy::Field(this))return;
+    if(auto* Visit=UFogVisit::Get(GetWorld());Visit&&Visit->Together(GetWorld()))return;
     if(Lane< -1||Lane>3||bMannequin||Transit.IsBusy()||Clock()-LastLaneReset<.23)return;
     FVector Dest(-845,0,93);FRotator Angle(0,0,0);
     if(Lane>=0)

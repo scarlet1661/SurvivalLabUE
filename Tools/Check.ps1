@@ -24,7 +24,7 @@ param(
     [switch]$KitBasin,
     [switch]$NightWatch,
     [ValidateSet('Tech','Boat','Records','Timed','Legacy','Revisit','OldPath')][string]$Origin,
-    [ValidateSet('Keep','Hide','Poor','ShoreTech','ShoreLeave','ShoreOffice','LandWalk','LandPair','Camp','MoveAir','MoveSelf','MoveAwait','MoveHome')][string]$Duty,
+    [ValidateSet('Keep','Hide','Poor','ShoreTech','ShoreLeave','ShoreOffice','LandWalk','LandPair','Camp','MoveAir','MoveSelf','MoveAwait','MoveHome','Visit')][string]$Duty,
     [ValidateSet('TigerA','TigerB','TigerRouteB','HallA','HallB','LabA','LabB','LabMoveA','LabMoveB','CampusA','CampusB','HallPassB','HallFailB','HallPowerB','HallLossB')][string]$Street,
     [switch]$Bulletin,
     [switch]$Rescue,
@@ -130,6 +130,7 @@ if(!$Game){& "$PSScriptRoot\CheckType.ps1"}
 . "$PSScriptRoot\Engine59.ps1"
 $logs=Join-Path $root 'Saved\RidgeTests'
 $plotSignals=@()
+$visitFiles=@()
 if($FileCache -and !$Game){
     # UE 5.9 FileSystemCacheStore on Windows aborts at 119 characters.
     # Keep the existing warm cache for short checkouts.
@@ -559,6 +560,25 @@ try {
         if($CrossStride){$paramsList+='-RidgeCrossStride'}
         if($BootView){$paramsList+='-RidgeBootView'}
         if($Case -ne 'Profile' -and !$CrowdProfile){$paramsList+=@('-UseFixedTimeStep',"-FPS=$FixedRate")}
+        if($Duty -eq 'Visit'){
+            if($testSlot -notmatch '^Cabin_[a-zA-Z0-9_]+$' -or $testSlot.Length -gt 41 -or $Port -lt 1024 -or $Port -gt 65534){throw 'Use isolated short visit profiles and a local game port.'}
+            $tag=if($Case -eq 'CabinRead'){'Return'}else{'Visit'}
+            $visitFiles=@(foreach($kind in 'card1','card2','walked','observed','viewed'){
+                $path=Join-Path $logs "Test_Fog_${testSlot}_Flats$tag$kind.ready"
+                if(Test-Path -LiteralPath $path){throw 'A previous visit signal exists; use a fresh suffix'}
+                $path
+            })
+            $jobs=foreach($side in 'West','East'){
+                $options=@($paramsList | Where-Object {$_ -notlike '-RidgeSlot=*' -and $_ -ne '-UseFixedTimeStep' -and $_ -notlike '-FPS=*'})
+                $localPort=if($side -eq 'West'){$Port}else{$Port+1}
+                Start-RidgeProcess ($tag+$side) ($options+@("-RidgeSlot=${testSlot}_$side","-Reach$side",'-MULTIHOME=127.0.0.1',"-port=$localPort",'-ExecCmds="t.MaxFPS 40"')) (!$NoFrames)
+            }
+            foreach($job in $jobs){
+                Wait-RidgeProcess $job
+                if(!(Select-String -LiteralPath $job.File -Pattern 'VISIT_OK .*plot=13 shared=1 private=1' -Quiet)){throw "Missing paired visit proof $($job.Name)"}
+            }
+            return
+        }
         if($Duty -eq 'LandPair'){
             if($testSlot.Length -gt 43 -or !$NoFrames){throw 'LandPair uses two isolated no-frame profiles with short suffixes.'}
             $tag=if($Case -eq 'CabinRead'){'PlotRead'}else{'Plot'}
@@ -594,6 +614,14 @@ try {
     foreach($j in $script:running) {
         if(!$j.Process.HasExited){$j.Process.Kill();$null=$j.Process.WaitForExit(12000)}
         $j.Process.Dispose()
+    }
+    foreach($signal in $visitFiles){
+        if(Test-Path -LiteralPath $signal -PathType Leaf){
+            $file=Get-Item -LiteralPath $signal
+            if(!($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -and $file.DirectoryName -eq (Get-Item -LiteralPath $logs).FullName -and $file.Length -le 100 -and [IO.File]::ReadAllText($signal) -cmatch '^(ok|FOG1\|127\.0\.0\.1:[0-9]+\|[0-9A-Fa-f]{32})$'){
+                Remove-Item -LiteralPath $signal -ErrorAction Stop
+            }
+        }
     }
     foreach($signal in $plotSignals){
         if(Test-Path -LiteralPath $signal -PathType Leaf){

@@ -1,5 +1,6 @@
 #include "RidgeController.h"
 #include "FogOrigin.h"
+#include "FogVisit.h"
 #include "FogCabin.h"
 #include "ClinicControl.h"
 #include "FogRun.h"
@@ -51,6 +52,7 @@ void ARidgeController::BeginPlay()
         if(GetNetMode()==NM_Standalone&&GetWorld()->GetMapName().EndsWith(TEXT("Fogline")))
         {
             V->Load();
+            if(auto* Call=UFogVisit::Get(GetWorld()))Call->OnShip(*this);
             bStartDepot=V->bBackToCamp;
             UFogOrigin::Restore(*this);
             if(bStartDepot&&FirstReel()&&(!PersonalStory||(!PersonalStory->Active()&&!PersonalStory->Path)))PlayNews(false);
@@ -414,6 +416,7 @@ void ARidgeController::Key(FKey K)
     if(NewsAt>=0){NewsKey(K);return;}
     auto* Ch=Runner();
     if(!Ch||bStartDepot)return;
+    if(auto* Call=UFogVisit::Get(GetWorld());Call&&Call->Together(GetWorld())&&Call->Key(*this,K))return;
     if(GetNetMode()!=NM_Standalone&&InFog())
     {
         if(CrewKey(K))return;
@@ -743,6 +746,15 @@ void ARidgeController::PlayerTick(float Dt)
 #endif
     Super::PlayerTick(Dt);
     if(!IsLocalController())return;
+    if(auto* Call=UFogVisit::Get(GetWorld());Call&&Call->Together(GetWorld()))
+    {
+        Call->Step(*this);
+#if !UE_BUILD_SHIPPING
+        if(bTesting)Bench(Dt);
+#endif
+        if(Call->bEntered)ApplyAxes(Dt);
+        return;
+    }
     Bay->SyncPage();
     if(NewsAt>=0)
     {

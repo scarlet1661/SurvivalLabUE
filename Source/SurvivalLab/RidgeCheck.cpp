@@ -2,6 +2,7 @@
 #include "FogOrigin.h"
 #include "FogShore.h"
 #include "FogReach.h"
+#include "FogVisit.h"
 #include "RidgeArticulation.h"
 #include "ClinicControl.h"
 #include "FogRecord.h"
@@ -129,6 +130,7 @@ void ARidgeController::Bench(float Dt)
         return;
     }
     if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeStreet"))){StreetTest();return;}
+    if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeVisit"))){UFogVisit::Get(GetWorld())->Test(*this);return;}
     if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeReach"))){FFogReach::Test(*this);return;}
     if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeShore"))){FFogShore::Test(*this);return;}
     if(bFogCheck&&(FParse::Param(FCommandLine::Get(),TEXT("RidgeMoveAir"))||

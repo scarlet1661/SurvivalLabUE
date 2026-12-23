@@ -84,6 +84,10 @@ class SURVIVALLAB_API ARidgeGymMode : public AGameModeBase
     GENERATED_BODY()
 public:
     ARidgeGymMode();
+    virtual void PreLogin(const FString& Options,const FString& Address,const FUniqueNetIdRepl& UniqueId,FString& Error) override;
+    virtual APlayerController* Login(UPlayer* Connecting,ENetRole Remote,const FString& Portal,
+        const FString& Options,const FUniqueNetIdRepl& UniqueId,FString& Error) override;
+    virtual void Logout(AController* Exiting) override;
     UPROPERTY(EditDefaultsOnly,BlueprintReadOnly,Category=Ridge) TSubclassOf<ARidgeCharacter> TrainingPartner;
     virtual void BeginPlay() override;
     virtual void RestartPlayer(AController* NewPlayer) override;

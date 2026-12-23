@@ -19,7 +19,7 @@ bool FFogCampScene::Build(AActor& Anchor,FVector At,uint8 Built)
     auto Put=[&](USceneComponent* C,FVector P,FRotator R)
     {
         C->SetupAttachment(Anchor.GetRootComponent());
-        C->SetMobility(EComponentMobility::Movable);
+        C->SetMobility(C->IsA<UBoxComponent>()?Anchor.GetRootComponent()->Mobility.GetValue():EComponentMobility::Movable);
         C->SetRelativeLocationAndRotation(At+P,R);
         C->SetCanEverAffectNavigation(false);
         C->RegisterComponent();
@@ -39,7 +39,9 @@ bool FFogCampScene::Build(AActor& Anchor,FVector At,uint8 Built)
     };
     auto Wall=[&](FVector P,FVector Half,double Roll=0)
     {
-        auto* C=NewObject<UBoxComponent>(&Anchor);
+        const bool Shared=Anchor.GetNetMode()!=NM_Standalone;
+        auto* C=NewObject<UBoxComponent>(&Anchor,Shared?FName(TEXT("CampWall"),Parts.Num()+1):NAME_None);
+        if(Shared)C->SetNetAddressable();
         C->InitBoxExtent(Half);
         C->SetCollisionProfileName(TEXT("BlockAll"));
         C->SetGenerateOverlapEvents(false);
