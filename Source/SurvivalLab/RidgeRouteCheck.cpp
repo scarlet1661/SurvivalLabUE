@@ -1,8 +1,13 @@
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
+#include "RidgeGloveCheck.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Engine/World.h"
 #include "Engine/GameViewportClient.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "InputKeyEventArgs.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Misc/CommandLine.h"
@@ -177,6 +182,34 @@ void ARidgeController::RouteBench(bool Profile)
     if(Profile&&Stage>0&&ClockProbe>0)FrameTimes.Add(float(1000*(Now-ClockProbe)));
     ClockProbe=Now;
     auto* Ch=Runner();const auto P=Ch->GetActorLocation();auto* R=Ch->Record();
+    const bool ShowDesk=!Profile&&FParse::Param(FCommandLine::Get(),TEXT("RidgeQuay"));
+    auto CheckDesk=[&](bool bOpen)
+    {
+        auto* Place=Ch->Nearest();
+        if(!Place||Place->Kind!=ERidgeStation::Recorder){Require(false,TEXT("relay cabinet within reach"));return;}
+        int32 Pieces=0;
+        TInlineComponentArray<UStaticMeshComponent*> Parts(Place);
+        for(auto* Part:Parts)
+        {
+            const FString Name=Part->GetName();
+            if(!Name.StartsWith(TEXT("SM_Quay")))continue;
+            const bool Right=Name.EndsWith(TEXT("R"));
+            const FRotator Move=Part->GetRelativeRotation();
+            const bool Door=Name.Contains(TEXT("Leaf")),Lever=Name.Contains(TEXT("Turn"));
+            const int32 Side=Right?1:-1;
+            const float Depth=Place->GetActorTransform().InverseTransformPosition(Ch->FootPoint()).X;
+            const float Reach=FMath::Clamp(float((-Depth-Ch->GetCapsuleComponent()->GetScaledCapsuleRadius()-38.1)/48.),0.f,1.f);
+            const bool Seat=Door?Part->GetRelativeLocation().Equals(FVector(-32.46,Side*48.1,48.19),.01):
+                Lever?Part->GetAttachParent()->GetName().Contains(TEXT("Leaf")):Part->GetRelativeLocation().IsNearlyZero();
+            const double Angle=FMath::Abs(Move.Yaw);
+            const bool Motion=bOpen?Door?(-Side*Move.Yaw>5.&&Angle<=76.1&&FMath::Sin(FMath::DegreesToRadians(Angle))<=Reach+.004):
+                Lever?FMath::Abs(Side*Move.Roll-78.)<.5:Move.IsNearlyZero():Move.IsNearlyZero(.2);
+            Require(Part->GetStaticMesh()&&Part->IsVisible()&&!Part->IsCollisionEnabled()&&Seat&&Motion,
+                FString::Printf(TEXT("QUAY %s open=%d gap=%.1f yaw=%.1f roll=%.1f"),*Name,bOpen,-Depth,Move.Yaw,Move.Roll));
+            ++Pieces;
+        }
+        Require(Pieces==5,bOpen?TEXT("two moving leaves plus two catches"):TEXT("station returned to rest"));
+    };
     auto Mark=[&](const TCHAR* S)
     {
         UE_LOG(LogTemp,Display,TEXT("RIDGE_ROUTE %d %s t=%.2f at=%s"),Stage,S,Overall,*P.ToString());
@@ -191,8 +224,11 @@ void ARidgeController::RouteBench(bool Profile)
     case 0:
         if(Elapsed<3.4f)break;
         Require(R->Finishes==0&&Ch->Pack()->Occupied()==0&&P.X< -780,TEXT("start from default entry, empty"));
-        Mark(TEXT("tour-01-start"));Inject(EKeys::W,true);Inject(EKeys::SpaceBar,true);Advance();break;
+        Mark(TEXT("tour-01-start"));Inject(EKeys::W,true);Advance();break;
     case 1:
+        // An ordinary jump from spawn is not a buffered grip eight metres
+        // later. Approach the actual 95 cm face before holding Space.
+        if(P.X>=-78.&&!bObserved){Inject(EKeys::SpaceBar,true);bObserved=true;}
         if(Ch->Transit.IsClimb()){Inject(EKeys::SpaceBar,false);Advance();}
         break;
     case 2:
@@ -209,10 +245,57 @@ void ARidgeController::RouteBench(bool Profile)
         {
             Require(Ch->Nearest()&&Ch->Nearest()->Kind==ERidgeStation::Recorder,TEXT("approach relay"));
             Mark(TEXT("tour-04-interact"));Inject(EKeys::F,true);Advance();
+            if(ShowDesk)
+            {
+                Subtest=0;
+                auto* Lens=GetWorld()->SpawnActor<ACameraActor>();
+                if(!Lens){Require(false,TEXT("kiosk observer"));EndBench();return;}
+                Lens->GetCameraComponent()->bConstrainAspectRatio=false;
+                Lens->GetCameraComponent()->SetFieldOfView(48);
+                const FVector Aim=Ch->FootPoint()+FVector(49.,0.,100.);
+                const FVector Eye=Aim+FVector(27.,223.,37.);
+                Lens->SetActorLocationAndRotation(Eye,(Aim-Eye).Rotation());
+                SetViewTarget(Lens);
+            }
         }break;
     case 5:
-        if(Elapsed>.24)
+        if(ShowDesk&&Elapsed>.3f&&Subtest==0)
         {
+            Mark(TEXT("tour-04-touch"));++Subtest;
+#if WITH_EDITOR
+            // The reader senses the hand above the glass. Use the animated
+            // glove, not a target position from the pose solver.
+            auto* Place=Ch->Nearest();auto* Body=Ch->GetMesh();
+            TArray<FVector3f> Vertices;
+            TArray<int8> Labels;
+            if(Place&&RidgeTest::GloveSurface(Body,false,Vertices,Labels))
+            {
+                const FTransform Frame=Body->GetComponentTransform().GetRelativeTransform(Place->GetActorTransform());
+                int32 Seen=0;
+                double Gap=1.e6,Low=1.e6,Far=-1.e6;
+                for(int J=0;J<Labels.Num();++J)
+                {
+                    const int D=Labels[J];if(D<0||D>5)continue;
+                    const auto V=Frame.TransformPosition(FVector(Vertices[J]));
+                    Far=FMath::Max(Far,V.X);
+                    Low=FMath::Min(Low,V.Z);
+                    if(FMath::Abs(V.X+27.39)>4.75||FMath::Abs(V.Y-11.)>9.57)continue;
+                    Gap=FMath::Min(Gap,V.Z-93.78);
+                    Seen|=1<<D;
+                }
+                Require((Seen&12)==12&&Low>93.94&&Gap>=.16&&Gap<6.&&Far< -21.4,
+                    FString::Printf(TEXT("QUAY_SCAN digits=%d gap=%.2f cm clear=%.2f edge=%.2f"),Seen,Gap,Low-93.94,-21.4-Far));
+            }
+            else Require(false,TEXT("unavailable reader glove"));
+#endif
+        }
+        if(ShowDesk&&Elapsed>.6f&&!bObserved)
+        {
+            CheckDesk(true);Mark(TEXT("tour-04-drawer"));bObserved=true;
+        }
+        if(Elapsed>(ShowDesk?.73:.24))
+        {
+            if(ShowDesk)if(auto* Lens=Cast<ACameraActor>(GetViewTarget())){SetViewTarget(Ch);Lens->Destroy();}
             Inject(EKeys::F,false);
             Require(Ch->Pack()->Pieces(ERidgeItem::Relay)==1,TEXT("F collects measured relay"));
             Inject(EKeys::Tab,true);Advance();
@@ -226,16 +309,21 @@ void ARidgeController::RouteBench(bool Profile)
         if(Elapsed>.69){Inject(EKeys::Tab,true);Advance();}
         break;
     case 8:
-        if(Elapsed>.23){Inject(EKeys::Tab,false);MaxZ=0;Advance();}
+        if(Elapsed>.23)
+        {
+            if(ShowDesk)CheckDesk(false);
+            Inject(EKeys::Tab,false);MaxZ=0;Advance();
+        }
         break;
     case 9:
         // Set view only, like a 180-degree turn. All travel goes through real key bindings and collision.
         SetControlRotation(FRotator(0,180*FMath::SmoothStep(0.f,.85f,Elapsed),0));
         if(Elapsed>1.04)
         {
-            Mark(TEXT("tour-06-return"));Inject(EKeys::W,true);Inject(EKeys::SpaceBar,true);Advance();
+            Mark(TEXT("tour-06-return"));Inject(EKeys::W,true);Advance();
         }break;
     case 10:
+        if(P.X<=126.&&!bObserved){Inject(EKeys::SpaceBar,true);bObserved=true;}
         if(Ch->Transit.IsClimb()){Mark(TEXT("tour-07-west"));Inject(EKeys::SpaceBar,false);Advance();}
         break;
     case 11:

@@ -211,7 +211,12 @@ void ARidgeCharacter::Cue(FName Name,float Gain,float Rate)const
         if(D<1600)UGameplayStatics::PlaySoundAtLocation(this,Wave,GetActorLocation(),Gain*.6f*FMath::Square(1-D/1600),Rate);
     }
 }
-void ARidgeCharacter::MulticastCollect_Implementation(){ LastInteract=Clock();Cue(TEXT("snap"),.24f); }
+void ARidgeCharacter::MulticastCollect_Implementation(ARidgeStation* UsedStation)
+{
+    LastInteract=Clock();Cue(TEXT("snap"),.24f);
+    LastReader=IsValid(UsedStation)&&UsedStation->HasReader()?UsedStation:nullptr;
+    if(IsValid(UsedStation))UsedStation->CollectVisual();
+}
 void ARidgeCharacter::UseLocal(){if(!Transit.IsBusy())ServerUse();}
 void ARidgeCharacter::ServerUse_Implementation()
 {
@@ -221,7 +226,7 @@ void ARidgeCharacter::ServerUse_Implementation()
     LastUse=Clock();
     if(auto* S=Nearest())
     {
-        if(S->Activate(this))MulticastCollect();
+        if(S->Activate(this))MulticastCollect(S);
     }else Say(TEXT("靠近设施后再互动"));
 }
 void ARidgeCharacter::ServerItem_Implementation(ERidgeItem I,bool Drop)

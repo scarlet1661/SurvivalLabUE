@@ -9,6 +9,9 @@
 #include "Net/UnrealNetwork.h"
 #include "Components/SceneComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 
 ARidgeBarrier::ARidgeBarrier()
 {
@@ -146,6 +149,78 @@ ARidgeStation::ARidgeStation()
 {
     SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Station")));
     bReplicates=false;
+    PrimaryActorTick.bCanEverTick=true;
+    PrimaryActorTick.bStartWithTickEnabled=false;
+}
+void ARidgeStation::BeginPlay()
+{
+    Super::BeginPlay();
+    if(GetNetMode()==NM_DedicatedServer||!FApp::CanEverRender()||
+        !GetWorld()->GetMapName().EndsWith(TEXT("Ridge06"))||
+        Kind==ERidgeStation::Mannequin||Kind==ERidgeStation::Depot)return;
+    // The authored barriers still own traversal, use and visibility queries.
+    auto Part=[this](USceneComponent* Parent,const TCHAR* Name,const FVector& Pivot)
+    {
+        if(!Parent)return static_cast<UStaticMeshComponent*>(nullptr);
+        const FString Path=FString::Printf(TEXT("/Game/Ridge/Field/%s.%s"),Name,Name);
+        auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Path);
+        if(!ensureMsgf(Mesh,TEXT("Missing station mesh %s"),*Path))return static_cast<UStaticMeshComponent*>(nullptr);
+        auto* Panel=NewObject<UStaticMeshComponent>(this,Name);
+        Panel->SetupAttachment(Parent);
+        Panel->SetCanEverAffectNavigation(false);
+        Panel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Panel->SetGenerateOverlapEvents(false);
+        Panel->SetStaticMesh(Mesh);
+        Panel->SetRelativeLocation(Pivot);
+        Panel->RegisterComponent();
+        return Panel;
+    };
+    auto* Body=Part(GetRootComponent(),TEXT("SM_QuayFrame"),FVector::ZeroVector);
+    for(int32 I=0;I!=2;++I)
+    {
+        const double Side=I?1.:-1.;
+        Leaves[I]=Part(Body,I?TEXT("SM_QuayLeafR"):TEXT("SM_QuayLeafL"),{-32.46,Side*48.1,48.19});
+        Catches[I]=Part(Leaves[I],I?TEXT("SM_QuayTurnR"):TEXT("SM_QuayTurnL"),{3.12,.28-Side*40.48,5.35});
+    }
+}
+
+void ARidgeStation::CollectVisual()
+{
+    if(!Leaves[0]||!Leaves[1]||!Catches[0]||!Catches[1])return;
+    // A second successful hand-off extends the dwell without jumping back to shut.
+    if(!IsActorTickEnabled())CabinetTime=0.f;
+    else if(CabinetTime>1.15f)CabinetTime=.14f+FMath::Max(0.f,(1.31f-CabinetTime)*(.135f/.16f));
+    else if(CabinetTime>.78f)CabinetTime=.295f+.27f*FMath::Clamp((1.137f-CabinetTime)/.357f,0.f,1.f);
+    else CabinetTime=FMath::Min(.58f,CabinetTime);
+    SetActorTickEnabled(true);
+}
+
+void ARidgeStation::Tick(float Dt)
+{
+    Super::Tick(Dt);
+    if(!Leaves[0]||!Leaves[1]||!Catches[0]||!Catches[1]){SetActorTickEnabled(false);return;}
+    CabinetTime+=Dt;
+    const float Release=FMath::SmoothStep(.14f,.275f,CabinetTime)*(1.f-FMath::SmoothStep(1.15f,1.31f,CabinetTime));
+    float Angle=76.f*FMath::SmoothStep(.295f,.565f,CabinetTime)*(1.f-FMath::SmoothStep(.78f,1.137f,CabinetTime));
+    // Sweep the 48 cm door at most as far as the nearest free boot space.
+    // Exceptionally close visitors just see both handles turn, never a push.
+    if(Angle>0.f)
+    {
+        for(TActorIterator<ARidgeCharacter> It(GetWorld());It;++It)
+        {
+            const FVector Local=GetActorTransform().InverseTransformPosition(It->FootPoint());
+            const double Radius=It->GetCapsuleComponent()->GetScaledCapsuleRadius()+4.;
+            if(Local.Z>=92.||Local.Z< -173.||Local.X>=0.||FMath::Abs(Local.Y)>Radius+50.)continue;
+            const float Free=FMath::Clamp(float((-Local.X-Radius-34.1)/48.),0.f,1.f);
+            Angle=FMath::Min(Angle,FMath::RadiansToDegrees(FMath::Asin(Free)));
+        }
+    }
+    for(int32 I=0;I!=2;++I)
+    {
+        Leaves[I]->SetRelativeRotation(FRotator(0,I?-Angle:Angle,0));
+        Catches[I]->SetRelativeRotation(FRotator(0,0,(I?78.:-78.)*Release));
+    }
+    if(CabinetTime>=1.31f)SetActorTickEnabled(false);
 }
 FString ARidgeStation::Prompt(const ARidgeCharacter* V)const
 {

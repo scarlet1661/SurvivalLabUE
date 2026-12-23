@@ -396,9 +396,11 @@ namespace
             // The seated shelf and floor require different amounts of flexion.
             // The operator shifts weight over the feet, then bends from the
             // hips for the outer part of the desk. Never stretch the arm bones.
-            const float OverDesk=P.bWatchReach?P.DeskReach*FMath::SmoothStep(41.f,69.f,float(P.DeskPalm.Size2D())):0.f;
+            const float Scan=P.bReader?P.DeskReach:0.f;
+            const float OverDesk=P.bReader?Scan:P.bWatchReach?P.DeskReach*FMath::SmoothStep(41.f,69.f,float(P.DeskPalm.Size2D())):0.f;
             const float FarReach=OverDesk*FMath::SmoothStep(62.f,81.f,float(P.DeskPalm.Size2D()));
             Hip+=P.DeskPalm.GetSafeNormal2D()*(8.f*OverDesk+4.f*FarReach);
+            Hip.Z-=4.2f*Scan;
             const float DipToShelf=P.bShelfReach?Crouch*P.DeskReach*(1.f-FMath::SmoothStep(69.f,83.f,float(P.DeskPalm.Z))):0.f;
             const float Deep=DipToShelf*(1.f-FMath::SmoothStep(12.f,51.f,float(P.DeskPalm.Z)));
             Hip+=FVector(3.5f*DipToShelf,0.,-4.f*DipToShelf-8.5f*Deep);
@@ -1054,7 +1056,7 @@ namespace
                     Palm=FVector(ForwardCm,Side*(L?23:15+3*Wipe),L?99.6f:99.8f+.2f*Breath);
                     Wrist=Turn(0,-Side*(L?14:22+4*Wipe),-Side*83.f)*Turn(86,Side*4);
                 }
-                if(P.Reaching()>0.f)
+                if(P.Reaching()>0.f&&(!P.bReader||!L))
                 {
                     // Leave the load low in the carrying hand. Only the free hand
                     // reaches the knob or moves over the receipt, in body space.
@@ -1063,7 +1065,7 @@ namespace
                     const auto To=Work?P.DeskPalm:LowHand;
                     // After the webbing is let go the hand goes back as fast as the glove opens.
                     Palm=FMath::Lerp(Palm,To,P.Reaching());
-                    const FQuat PoseAt=Work?Turn(85,Side*-4,Side*(-18+P.DeskTurn)):Turn(27,Side*12,-Side*16);
+                    const FQuat PoseAt=P.bReader&&Work?Turn(0,0,-77)*Turn(78,-3,-18):Work?Turn(85,Side*-4,Side*(-18+P.DeskTurn)):Turn(27,Side*12,-Side*16);
                     Wrist=FQuat::Slerp(Wrist,PoseAt,P.Reaching());
                 }
                 if(!Device&&P.PocketReach()>.0f)
@@ -1618,7 +1620,30 @@ void ARidgeCharacter::UpdatePose(float Dt)
     P.WorkPitch=FMath::Clamp(P.PackPitch,-46.f,43.f);
     P.LookYaw=FMath::Clamp(FreeYaw+Lead,-HeadTurn,HeadTurn);
     P.bFirst=P.Recline<0.f&&IsLocallyControlled()&&View==ERidgeCamera::Eye&&(!P.bEyePose||ActionDistance<27.f);
-    P.Interact=FMath::Max(P.Reaching(),Bell((Clock()-LastInteract)/.61f));
+    // This short, local palm scan owns only the unarmed training pose.
+    const float ContactTime=Clock()-LastInteract;
+    if(P.bReader){P.bReader=false;P.bWatchReach=false;P.DeskReach=0.f;}
+    if(!bFieldRunner&&!bFitting&&LastReader.IsValid())
+    {
+        const auto* Reader=LastReader.Get();
+        const auto Local=Reader->GetActorTransform().InverseTransformPosition(FootPoint());
+        const float Facing=FVector::DotProduct(Reader->GetActorForwardVector(),GetActorForwardVector());
+        const float Weight=FMath::SmoothStep(.01f,.26f,ContactTime)*(1.f-FMath::SmoothStep(.38f,.71f,ContactTime));
+        const bool Clear=!Armed&&!bKnifeOut&&!bSideOut&&P.Carry<.02f&&P.Prone<.02f&&P.Crouch<.02f;
+        P.DeskReach=Clear?Weight*FMath::SmoothStep(.64f,.95f,Facing)*
+            (1.f-FMath::SmoothStep(101.f,123.f,float(-Local.X)))*FMath::SmoothStep(55.f,72.f,float(-Local.X))*
+            (1.f-FMath::SmoothStep(22.f,47.f,float(FMath::Abs(Local.Y)))):0.f;
+        P.bReader=P.bWatchReach=P.DeskReach>0.f;
+        P.LookPitch=FMath::Lerp(P.LookPitch,-31.f,P.DeskReach*.89f);
+        if(P.bWatchReach)
+        {
+            const FVector Goal=Reader->GetActorTransform().TransformPosition(FVector(-39.,11.,96.98+11.*(1.-Weight)));
+            P.DeskPalm=GetActorQuat().UnrotateVector(Goal-FootPoint());
+            P.DeskTurn=0.f;
+        }
+        if(Weight<=0.f&&ContactTime>.38f)LastReader.Reset();
+    }
+    P.Interact=FMath::Max(P.Reaching(),Bell(ContactTime/.61f));
     P.Guard=FMath::SmoothStep(0.f,.18f,FMath::Min(RushRemaining,2.4f-RushRemaining));
     P.Emit=bFieldRunner?Recoil.Stock:Bell((Clock()-LastFieldSend)/.188f)*FieldMotionScale;
     P.Cast=Bell((Clock()-LastCast)/.68f);

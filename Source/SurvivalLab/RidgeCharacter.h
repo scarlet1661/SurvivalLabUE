@@ -158,7 +158,7 @@ public:
     UFUNCTION(Server,Reliable) void ServerBurst(ERidgeAction Kind);
     UFUNCTION(Client,Reliable) void ClientNotice(const FString& Text);
     UFUNCTION(Client,Reliable) void ClientSetPosture(ERidgeStance Value);
-    UFUNCTION(NetMulticast,Unreliable) void MulticastCollect();
+    UFUNCTION(NetMulticast,Unreliable) void MulticastCollect(ARidgeStation* UsedStation=nullptr);
     UFUNCTION() void OnRep_Stance();
     UFUNCTION() void OnRep_Transit();
     UFUNCTION(BlueprintImplementableEvent,Category=Motion) void OnLaneComplete(int32 CourseLane);
@@ -189,6 +189,7 @@ public:
     float LastLaneReset=-1.f;
     float LastLand=-1.f;
     float LastJump=-1.f;
+    TWeakObjectPtr<ARidgeStation> LastReader;
     float LastInteract=-1.f;
     // Match-only appearance. The training inventory and the mannequin are independent.
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> LinkProp;

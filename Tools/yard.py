@@ -93,30 +93,78 @@ def console(name,pos,yaw,colour,title):
     def item(o,sz,c,m='Enamel'):obox(p+f*o[0]+r*o[1]+Z*o[2],f*sz[0],r*sz[1],Z*sz[2],c,m)
     station(name,pos,yaw,171)
     collision((p.x,p.y,46),(69,116,92),name,-1,yaw)
-    item((0,0,44),(66,112,85),iron)
+    # The cabinet itself is attached to the BP_FieldStation actor, with two
+    # independent leaves and rotating catches. Keep all interaction volumes.
+    def at(x,y,z):return p+f*x+r*y+Z*z
+    def rim(x,y,z,d,w,h,c,m='Enamel',k=1.):
+        chamfer(at(x,y,z),(d,w,h),c,m,k,yaw)
+    # Bolted plinth, set into the concrete expansion slab by 4 mm.
+    rim(0,0,.06,66.95,112.98,.92,'252723','Rubber',.31)
     for side in (-1,1):
-        item((0,side*55,44),(71,5,88),ink,'Rubber')
-        item((0,side*54,56),(71,5,6),colour)
-        item((0,side*39,6),(72,19,12),ink)
-    item((-33,0,38),(3,104,55),colour)
-    item((-36,0,61),(4,33,4),ink)
-    item((-36,0,23),(1,80,19),ink)
-    sign(title,p-f*36.9+Z*23,68,10,paper,r,Z)
-    item((0,0,87),(72,120,9),ink)
-    item((0,0,91),(67,113,3),colour)
-    item((-6,19,97),(38,42,9),ink)
-    item((-8,19,102),(27,32,1.9),'b7cb9b','Glow')
+        for spot in (-26.,25.):
+            rim(spot,side*56.4,.53,11,6.3,.94,'48463c')
+            pipe(at(spot,side*58.25,1),at(spot,side*58.25,1.68),1.12,'625f51',n=6)
+    # Profiled uprights, recessed stove enamel and a working-height terminal.
+    tint=colour
+    number={'Supply':'01','Recorder':'02','Return':'03','Locker':'04'}[name]
     for side in (-1,1):
-        item((6,side*35,105),(11,16,25),iron,'Rubber')
-        item((6,side*35,118),(11.2,16.3,4),paper)
-    item((24,0,127),(6,98,72),ink)
-    item((19,0,144),(6,107,30),colour)
-    sign(title,p+f*15.4+Z*144,82,13,paper,r,Z)
-    item((15,0,161),(7,99,1.6),'dcd6ac','Glow')
-console('Supply',(-717,-256,0),-62,'57624b','SUPPLY')
-console('Recorder',(764,0,0),0,'566051','RELAY')
-console('Return',(-1088,212,0),158,'91573a','RETURN')
-console('Locker',(-467,-879,0),-90,'7f6952','LOAD')
+        y=side*39
+        rim(22,y,89.7,17,14,1.75,ink)
+        rim(24,y,119.5,6,6,59,'444943',k=.58)
+        item((20.9,y,115),(.41,3.55,42),tint)
+        beam(at(15,y,90),at(24,y,109),2.8,2.48,'646760')
+        for x in (16,28):
+            for b in (-1,1):pipe(at(x,y+b*4,90.6),at(x,y+b*4,91.34),.84,'8a8475',n=6)
+    item((20,0,142.25),(6.1,105,31.45),'262e2c','Rubber')
+    item((16.34,0,142.25),(1.42,103.3,30.28),'a9a38b')
+    item((15.5,0,142.25),(.39,101.92,28.94),tint)
+    item((15.16,-36.83,142.25),(.41,23.1,24.3),'d5c8a7')
+    sign(number,at(14.86,-36.9,142.4),17.4,11.25,'263334',r,Z)
+    sign(title,at(15.11,12.8,143.),61.5 if len(title)>4 else 46.4,11.65,'ede8cf',r,Z)
+    for ss in (-1,1):
+        for z in (129.85,154.65):pipe(at(14.86,ss*49.31,z),at(15.6,ss*49.31,z),.717,'9b987e',n=8)
+        item((20,ss*52.6,142.25),(6.95,1.6,32.82),iron)
+    item((15,0,159.26),(19,107,2.54),'38443f')
+    item((8.76,0,157.),(5.7,95.,2.15),'16231f','Rubber')
+    item((7.83,0,155.8),(3.27,91.2,.78),'b5b189','Glow')
+    for j in (-36,-16,17,36):item((7.53,j,155.69),(4.62,.88,.96),'737767')
+    # Two shallow trays. Bezel and keys are on the same tilted die casting.
+    rim(-3.2,-14.8,91.12,39.5,57.84,4.53,ink,'Rubber',1.49)
+    rise=.255
+    u=f*cos(rise)+Z*sin(rise);v=Z*cos(rise)-f*sin(rise)
+    origin=at(-4.22,-14.8,97.56)
+    def key(x,y,z,a,b,h,c,m='Enamel'):
+        obox(origin+u*x+r*y+v*z,u*a,r*b,v*h,c,m)
+    key(0,0,-1.4,33.82,53.3,6.26,'39443f')
+    key(0,0,1.98,32.24,51.3,.69,'182422','Rubber')
+    key(0,-6.75,2.42,27.1,33.45,.34,'263b36','Glass')
+    for i,width in enumerate((19,23,11,27,16)):
+        key(7.35-i*2.21,-21+width*.5,2.66,.71,width,.13,'79a59a' if i else 'dfd2a3','Glow')
+    key(-8.76,-6.7,2.68,2.29,28.33,.15,'487967','Glow')
+    for i in range(4):
+        for j in range(3):
+            key(7.8-i*5.4,13.2+j*4.67,3.14,4.16,3.83,1.37,'8d6543' if i==3 and j==2 else '777668')
+    rim(-6.5,32.58,90.15,33.06,30.58,2.35,'30342e','Rubber',.76)
+    rim(-6.5,32.58,91.8,31.39,28.95,1.36,'6e7568')
+    for i in range(7):
+        item((-17+i*3.48,32.58,92.56),(1.45,24.67,.31),'464941','Rubber')
+    rim(6.26,32.58,93.95,6,29.46,6.39,tint)
+    item((3.13,32.58,94.57),(.51,23.8,2.32),'171e1b','Rubber')
+    for j in (-1,1):item((2.74,32.58+8.2*j,94.66),(.33,1.42,.68),'acc98b','Glow')
+    # Flush proximity reader at the leading lip. Its long side deliberately
+    # crosses the space below the two trays so a hand can clear the keypad.
+    rim(-27.32,11.,90.38,11.24,21.3,3.39,'252a26','Rubber',1.38)
+    rim(-27.39,11.,92.48,10.59,20.55,1.46,'646e5e','Enamel',1.31)
+    rim(-27.39,11.,93.45,9.51,19.15,.66,'203c35','Glass',1.04)
+    for end in (-1,1):
+        item((-27.3,11.+end*8.24,93.84),(6.24,.41,.16),'b1c38f','Glow')
+        for b in (-1,1):item((-27.3+b*3,11.+end*7.14,93.84),(.43,2.35,.165),'b1c38f','Glow')
+    cable(at(12.,-31.,96.5),at(23,-39,107),9.,.672,'201f1c')
+    cable(at(12.,-21.,95.6),at(25,-35,91),4.,.67,'262921')
+console('Supply',(-717,-256,0),-62,'41665b','SUPPLY')
+console('Recorder',(764,0,0),0,'436178','RELAY')
+console('Return',(-1088,212,0),158,'a34f2e','RETURN')
+console('Locker',(-467,-879,0),-90,'927344','LOAD')
 station('Mannequin',(-370,344,0),-20,174)
 for i in range(22):
     a=i*pi/11

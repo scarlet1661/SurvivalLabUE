@@ -19,8 +19,8 @@ if source.stem=='Patrol-Pack-01':
 output.mkdir(parents=True, exist_ok=True)
 digest = hashlib.sha256(source.read_bytes()).hexdigest()
 receipt = json.loads((source.parent / 'receipt.json').read_text('utf8'))
-if source.stem in ('T0008-Helmet02','T0008-Pouch'):
-    key={'T0008-Helmet02':'HighCut','T0008-Pouch':'RailPouch'}[source.stem]
+if source.stem in ('T0008-Helmet02','T0008-Pouch','T0008-Quay'):
+    key={'T0008-Helmet02':'HighCut','T0008-Pouch':'RailPouch','T0008-Quay':'QuayDesk'}[source.stem]
     assert receipt['original']==[source.name,source.stat().st_size,digest]
 else:
     assert digest == receipt['glb_hash']
@@ -61,7 +61,7 @@ reduce.argtypes = [ptr, ptr, size, ptr, size, size, ptr, size, ptr, size,
 reduce.restype = size
 result = np.empty_like(idx)
 error = ct.c_float()
-limit = {'Radio': 60000, 'Recorder': 78000, 'Board': 17000, 'Flip': 26000, 'Pump': 90000, 'Clip': 13500, 'Row': 140000, 'Clock': 112000, 'Yard': 164000, 'Silica': 15500, 'Tug': 71000, 'Escort': 120000, 'Tank': 21000, 'Pack06': 156000, 'WallTent': 215000, 'HighCut': 88000, 'RailPouch': 16500}[key]
+limit = {'Radio': 60000, 'Recorder': 78000, 'Board': 17000, 'Flip': 26000, 'Pump': 90000, 'Clip': 13500, 'Row': 140000, 'Clock': 112000, 'Yard': 164000, 'Silica': 15500, 'Tug': 71000, 'Escort': 120000, 'Tank': 21000, 'Pack06': 156000, 'WallTent': 215000, 'HighCut': 88000, 'RailPouch': 16500, 'QuayDesk': 54000}[key]
 count = reduce(result.ctypes.data, idx.ctypes.data, ni, p.ctypes.data, nv, p.strides[0],
                a.ctypes.data, a.strides[0], scale.ctypes.data, len(scale), None,
                limit * 3, .0021, 0, ct.byref(error))

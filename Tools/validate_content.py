@@ -173,6 +173,33 @@ for name in ["PatrolBase"]+pieces:
         assert ('HighCut' in slots)==(name=='Helmet2'),(name,slots)
         assert ('TrailPack06' in slots)==(name=='RoadPack2'),(name,slots)
         assert ('RailPouch' in slots)==(name in {'Rig1','Rig2','Rig3'}),(name,slots)
+# The source is articulated. The five game pieces must retain the same station,
+# hinge and latch origins, and no near or far variant can silently lose its skin.
+quay={
+    "Frame":((-.19,0,44.5),{"QuayDesk","Rubber","Enamel"}),
+    "LeafL":((2.265,23.27,.06),{"QuayDesk","Enamel"}),
+    "LeafR":((2.265,-23.05,.06),{"QuayDesk","Enamel"}),
+    "TurnL":((-.326,0,-1.355),{"Enamel"}),
+    "TurnR":((-.326,0,-1.355),{"Enamel"}),
+}
+for part,(expected,slots) in quay.items():
+    piece=assets['Field/SM_Quay'+part]
+    b=piece.get_bounds()
+    assert max(abs(x-y) for x,y in zip((b.origin.x,b.origin.y,b.origin.z),expected))<.025,(part,b)
+    if part=='Frame':assert abs(b.box_extent.z-44.5)<.01 and abs(b.box_extent.y-56)<.02,b
+    assert meshes.get_lod_count(piece)==3,part
+    counts=[piece.get_num_triangles(i) for i in range(3)]
+    assert counts[0]>counts[1]>counts[2]>0,(part,counts)
+    for level in range(3):
+        actual={piece.get_material(meshes.get_lod_material_slot(piece,level,j)).get_name()
+                for j in range(piece.get_num_sections(level))}
+        assert actual=={'M_'+s for s in slots},(part,level,actual)
+for kind,fmt in (('Base','TC_DEFAULT'),('Normal','TC_NORMALMAP'),('ORM','TC_MASKS')):
+    image=assets['Field/T_QuayDesk_'+kind]
+    assert image in u.MaterialEditingLibrary.get_used_textures(assets['Materials/M_QuayDesk'])
+    assert image.get_editor_property('srgb')==(kind=='Base')
+    assert image.get_editor_property('compression_settings')==getattr(u.TextureCompressionSettings,fmt)
+    assert image.get_editor_property('flip_green_channel')==(kind=='Normal')
 field_garments={'HighCut':True,'TrailPack06':False,'RailPouch':True}
 for spec,flip_y in field_garments.items():
     surface=assets['Trail/M_Trail_'+spec]

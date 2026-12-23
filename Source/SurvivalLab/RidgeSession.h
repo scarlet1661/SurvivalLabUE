@@ -72,6 +72,15 @@ class SURVIVALLAB_API ARidgeStation : public AActor
     GENERATED_BODY()
 public:
     ARidgeStation();
+    virtual void BeginPlay() override;
+    virtual void Tick(float Dt) override;
+    void CollectVisual();
+    bool HasReader()const{return Leaves[0]&&Leaves[1];}
+private:
+    UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Leaves[2];
+    UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Catches[2];
+    float CabinetTime=0.f;
+public:
     UPROPERTY(EditInstanceOnly,BlueprintReadOnly,Category=Station) ERidgeStation Kind=ERidgeStation::Supply;
     UPROPERTY(EditAnywhere,BlueprintReadOnly,Category=Station) float Range=165;
     UFUNCTION(BlueprintPure,Category=Station) FString Prompt(const ARidgeCharacter* Visitor)const;
