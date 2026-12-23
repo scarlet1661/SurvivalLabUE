@@ -578,19 +578,23 @@ void ARidgeController::ServiceBench()
                 HeldPistol.Seated==Supply(2,2)&&Ch->SideFrame&&Ch->Pose.Pistol&&!Ch->bSideOut,
                 TEXT("solo return starts without either primary and retains the sidearm on the belt")))return;
             const int ShortId=Sidearms+int(Basin);
-            int Found=0,Spare=0;
+            int Found=0,Spare=0,FullShorts=0;
             for(const auto& C:S.Caches)
             {
                 const int Count=C.StockCount(ShortId);
                 Found+=Count;
+                FullShorts+=C.StockCount(Full);
                 if(Count)Spare+=C.StockCount(Supply(0,6));
             }
             if(!Done(Found==1&&Spare>=1,TEXT("route offers one sidearm and a compatible spare magazine")))return;
-            Tap(EKeys::Nine);Advance();return;
+            if(!Done(FullShorts==3,TEXT("three full short magazines on the fresh solo return route")))return;
+            Photo(TEXT("solo-key"));
+            Inject(EKeys::Nine,true);Advance();return;
         }
         if(Stage==1)
         {
             if(Elapsed<.75f)return;
+            Inject(EKeys::Nine,false);
             if(!Done(Ch->UsingSidearm()&&Ch->Pose.SideDraw>.99f&&Ch->bSideMag,TEXT("solo sidearm can be drawn")))return;
             Inject(EKeys::RightMouseButton,true);Advance();return;
         }

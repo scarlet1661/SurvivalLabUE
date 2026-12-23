@@ -101,12 +101,18 @@ void ARidgeController::LaneBench()
                 W.bEquipped==Pair&&Ch->bSideOut!=Pair&&W.Charge==(Pair?30:0)&&
                 (!Pair||(W.OtherMagazine==Rifle(1)&&Kit.Assigned(RifleFull)==1)),
                 TEXT("borrow one full short plus spare without changing either primary")))return;
-            if(Pair)Hotkey(EKeys::Nine);
+            if(Pair)
+            {
+                TakeFrame(TEXT("lane-rifle-side-key"));
+                Inject(EKeys::Nine,true);
+            }
             Advance();return;
         }
         if(Stage==32)
         {
             if(Elapsed<1.21f)return;
+            if(Pair)Inject(EKeys::Nine,false);
+            TakeFrame(Pair?TEXT("lane-side-drawn"):TEXT("lane-side-solo"));
             UE_LOG(LogTemp,Display,TEXT("LANE_SIDE pair=%d out=%d kind=%d draw=%.3f frame=%d packing=%d carry=%.2f sling=%.2f aim=%d fit=%d"),
                 int(Pair),int(Ch->bSideOut),int(Ch->Pose.Pistol),Ch->Pose.SideDraw,int(Ch->SideFrame!=nullptr),
                 int(Ch->Pose.PackStyle),Ch->Pose.Carry,Ch->Pose.Sling,int(Ch->Pack()->bScanner),int(Ch->bFitting));

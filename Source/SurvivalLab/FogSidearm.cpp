@@ -27,7 +27,9 @@ void AFogRun::ToggleSidearm(int32 Id)
         return;
     }
     if(!W.Worn.Rank[FogStore::SideSlot]){Notify(Id,TEXT("请先穿戴手枪。"));return;}
-    if(!KnifeReady(Id)||Ch->Pose.BladeSwing>=0.f||Ch->bRangeSafe)return;
+    if(Ch->bRangeSafe){Notify(Id,TEXT("进入射区再取出手枪。"));return;}
+    if(!KnifeReady(Id)||Ch->Pose.BladeSwing>=0.f)
+    {Notify(Id,TEXT("当前动作中无法拔枪。"));return;}
     if(!Ch->SideFrame||!Ch->Pose.Pistol){Notify(Id,TEXT("手枪模型未就绪。"));return;}
     Ch->StowKnife();
     Ch->bSideOut=true;

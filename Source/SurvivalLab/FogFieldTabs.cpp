@@ -213,6 +213,17 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
     OnscreenCount=OnscreenModel=INDEX_NONE;
     OnscreenTicks=0;
     OnscreenFeed.Reset();
+    // A sidearm may be the only weapon. Keep its binding visible even before
+    // the first draw, when there are no rifle/ammo figures on screen.
+    if(Me.Worn.Rank[FogStore::SideSlot]&&Me.Activity==EFogActivity::None)
+    {
+        const bool Out=Me.Body->bSideOut;
+        const bool Safe=Me.Body->bRangeSafe&&!Out;
+        const FString Key=PC->KeyName(EKeys::Nine);
+        const FString Hint=Safe?TEXT("进入射区可拔枪"):Key+(Out?TEXT("   收起手枪"):TEXT("   取出手枪"));
+        Vignette(Width-103,H+5,181,51,Opacity(Carbon,.56f));
+        Type(Hint,Width-245,H+5,201,15,Safe?Stone:Paper,Heavy,1);
+    }
     if(Me.Body->HandlingKnife())
     {
         const auto& P=Me.Body->Pose;

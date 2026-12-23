@@ -138,6 +138,7 @@ void AFogRun::MakeCache(int32 Id,const FVector& At)
         {
             C.Extras.Add(FogStore::ShoreSidearm(Round.MapId));
             C.Extras.Add(FogStore::Supply(0,6));
+            C.Extras.Add(FogStore::Full);
         }
         // A pair on separate approach lanes and a pair further inland.
         // No auto-credit, story cache or additional roll on a resumed trip.
@@ -254,6 +255,21 @@ void AFogRun::Prepare()
     }
     if(!Restore)
     {
+        // Seven optional cases have just been removed. Choose two surviving
+        // stops away from the pistol and story cargo, without advancing the
+        // round stream or creating replacement ammunition on resume.
+        TArray<FFogCache*,TInlineAllocator<Fog::Relay>> Spares;
+        for(auto& C:Round.Caches)
+            if(C.Serial>=14&&C.Serial<Fog::Relay&&C.Serial!=Round.Line.CacheId&&
+               !C.Extras.Contains(FogStore::ShoreSidearm(Round.MapId)))
+                Spares.Add(&C);
+        FRandomStream ShortStock(int32(uint32(Round.Seed)^0x51de4c9bu^(uint32(Round.MapId)<<16)));
+        for(int I=0;I<2&&Spares.Num();++I)
+        {
+            const int Pick=ShortStock.RandRange(0,Spares.Num()-1);
+            Spares[Pick]->Extras.Add(FogStore::Full);
+            Spares.RemoveAtSwap(Pick,1,EAllowShrinking::No);
+        }
         Path.Gather(GetWorld(),Round.MapId==1);
         StockRepairRoom();
         if(bMapFault)return;

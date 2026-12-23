@@ -48,7 +48,7 @@ void ARidgeHUD::FogMenu(ARidgeController* PC,AFogRun* Run)
             {Keys({EKeys::Q,EKeys::E}),TEXT("探身    Alt + 左右移动可跨步")},
             {Keys({EKeys::MiddleMouseButton}),TEXT("自由观察    配合瞄准可单手指向")},
             {Keys({EKeys::LeftMouseButton,EKeys::RightMouseButton}),TEXT("射击、瞄准    也可用 J 和 K")},
-            {Keys({EKeys::H,EKeys::One,EKeys::Three,EKeys::Zero}),TEXT("换手、切射击模式、换主武器、拔刀或收刀")},
+            {Keys({EKeys::H,EKeys::One,EKeys::Three,EKeys::Nine,EKeys::Zero}),TEXT("换手、射击模式、主武器、手枪、刀")},
             {Keys({EKeys::R}),TEXT("换匣    打空且无备用实弹匣时可逐发压弹")},
             {Keys({EKeys::Five,EKeys::Six}),TEXT("取出手雷或闪光弹    交互键收回")},
             {TEXT("按住射击"),TEXT("拔环，松开投出    按住瞄准低抛")}};

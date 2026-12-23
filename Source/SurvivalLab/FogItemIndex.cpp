@@ -178,8 +178,8 @@ namespace FogIndex
         if(K==Echo)return {TEXT("行动区"),TEXT("回声记录点")};
         if(K==Belt)return {TEXT("仅在行动中使用"),FString()};
         if(IsSidearm(K))return {K==ShoreSidearm(0)?TEXT("北岭转运站    /    货箱搜取"):TEXT("沉泵湾    /    货箱搜取"),
-            TEXT("同箱有备用短弹匣，行动中注意检查余弹。")};
-        if(IsMag(K)&&!LongShell(K))return {TEXT("手枪货箱搜取"),TEXT("两处行动区都有机会获得。")};
+            TEXT("同箱有满装和半装短匣，放入快取区再换弹。")};
+        if(IsMag(K)&&!LongShell(K))return {TEXT("行动区货箱搜取"),TEXT("每张图三处满装短匣，其中一处与手枪同箱。")};
         if(IsWide(K))return {TEXT("原有库存    /    无固定售卖"),TEXT("可从已安装的步枪上卸下。")};
         if(K==CareTonic)return {TEXT("公共空投    /    无固定售卖"),FString()};
         if(IsCast(K))return {TEXT("行动区搜取"),FString()};

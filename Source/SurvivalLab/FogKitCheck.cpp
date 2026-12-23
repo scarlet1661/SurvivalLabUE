@@ -222,6 +222,32 @@ void ARidgeController::FieldKitBench()
                     ++Finds;
                 }
             if(!Test(Finds==1,TEXT("one shelf collectible on this route")))return;
+            int LoadedCases=0,WithSidearm=0;
+            for(const auto& Crate:Run->R().Caches)
+            {
+                if(!Crate.StockCount(FogStore::Full))continue;
+                auto Trial=Crate;
+                const auto HasShort=[](const FFogGrid& G)
+                {
+                    return G.Tiles.ContainsByPredicate([](const FFogTile& Piece)
+                    {
+                        return Piece.Kind==FogStore::Full&&FogStore::IsMag(Piece.Kind)&&
+                            !FogStore::LongShell(Piece.Kind)&&FogStore::Rounds(Piece.Kind)==12;
+                    });
+                };
+                Trial.BeginSearch(false,false);
+                const bool Concealed=!HasShort(Trial.SeenShelf(false));
+                Trial.Discover(1.f);
+                if(!Test(Crate.Serial>0&&Crate.Serial<Fog::Relay&&Crate.Serial!=Run->R().Line.CacheId&&
+                    Crate.StockCount(FogStore::Full)==1&&Concealed&&HasShort(Trial.SeenShelf(false)),
+                    TEXT("a full twelve-round magazine is a real searchable tile outside contract cargo")))return;
+                Trial.RemoveExtra(FogStore::Full);
+                if(!Test(!Trial.StockCount(FogStore::Full)&&!HasShort(Trial.SeenShelf(false)),
+                    TEXT("a removed short magazine cannot respawn by reopening the cache")))return;
+                ++LoadedCases;
+                WithSidearm+=Crate.StockCount(FogStore::ShoreSidearm(Run->R().MapId));
+            }
+            if(!Test(LoadedCases==3&&WithSidearm==1,FString::Printf(TEXT("full short magazines in three distinct cases, one with sidearm: %d / %d"),LoadedCases,WithSidearm)))return;
             int Lights=0,Breakers=0;
             for(const auto& Crate:Run->R().Caches)
                 for(const int Id:Crate.Extras)if(FogStore::IsCast(Id))
