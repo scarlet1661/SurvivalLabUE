@@ -22,8 +22,10 @@ if sys.argv[3:] == ['--harbour']:
     prefix, label, sizes = 'O11-', 'Harbour', dict(Silica=1024, Tug=2048)
 if sys.argv[3:] == ['--coast']:
     prefix, label, sizes = 'O12-', 'Coast', dict(Escort=2048, Tank=1024)
+if sys.argv[3:] == ['--pack06']:
+    prefix, label, sizes = '', 'Trail', dict(Pack06=4096)
 for name, size in sizes.items():
-    stem = prefix + name
+    stem = 'Patrol-Pack-01' if name == 'Pack06' else prefix + name
     data = (root / stem / (stem + '.glb')).read_bytes()
     book = json.loads((root / stem / 'receipt.json').read_text('utf8'))
     assert book['glb_hash'] == sha256(data).hexdigest()

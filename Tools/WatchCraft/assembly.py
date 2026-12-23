@@ -26,7 +26,8 @@ def geometry(folder, key):
 def prop(folder, name, size, at, *, spindle=False):
     unit, uv, normals, faces = geometry(folder, name)
     p = unit * size
-    n = normals / size
+    from Finish.support import polish
+    p,n,faces = polish(name,p,normals / size,faces)
     p[:, 0] -= size[0] * .5
     if name == 'Recorder':
         # One continuous scan. Split at the shaft shoulder, not the front lip.
@@ -45,8 +46,14 @@ def prop(folder, name, size, at, *, spindle=False):
             p[ring, 0] *= 4.94 / radius[ring]
             p[ring, 2] *= 4.94 / radius[ring]
             p[p[:, 1] > 2.05, 1] = 2.32
+            from Finish.support import knurled_skirt
+            p,n,uv,faces=knurled_skirt(p,n,uv,faces)
         else:
-            p[knob, 1] = 2.29
+            # The bearing belongs behind the swept ring. The centre is
+            # covered by a separate dark seat in watch_mesh.
+            shoulder=(radius<5.40)&(p[:,1]<2.49)
+            p[shoulder,1]=2.46+.012*p[shoulder,1]
+            p[knob, 1]=2.455
     rot = np.array([[0, -1., 0], [1., 0, 0], [0, 0, 1.]])
     # +X along the pump with +Y receding in Blender, observer south in UE.
     if name == 'Pump':

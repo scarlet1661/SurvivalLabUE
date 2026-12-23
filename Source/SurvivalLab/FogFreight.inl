@@ -8,8 +8,8 @@ FTransform FreightFrame(int Map)
 }
 const FRoomMesh FreightModels[]={
     {TEXT("SM_FreightShell"),{0,0,0},0,true},
-    {TEXT("SM_FreightLeft"),{-303,-117,0},0,true},
-    {TEXT("SM_FreightRight"),{-303,117,0},0,true},
+    {TEXT("SM_FreightLeft"),{-309,-117,0},0,true},
+    {TEXT("SM_FreightRight"),{-309,117,0},0,true},
     {TEXT("SM_RepairBench"),{244,0,15},180}
 };
 TArray<FRoomBox,TInlineAllocator<40>> FreightSolids()
@@ -24,7 +24,8 @@ TArray<FRoomBox,TInlineAllocator<40>> FreightSolids()
     {
         Bounds.Add({{0,117*Side,131},{303,5,116},111});
         Bounds.Add({{-297,108*Side,131},{6,4,116},111});
-        Bounds.Add({{-303,176*Side,130},{5,59,119},111});
+        // Fixed-open leaves sit on the projected hinge line, clear of the jamb.
+        Bounds.Add({{-309.5,174.3*Side,129.5},{4.4,59.3,122.5},111});
     }
     // The workbench is the identical independent mesh, including its lower
     // shelf, drawer and uprights. Move the measured bounds to the plywood.

@@ -23,4 +23,8 @@ def fitting(dst, key):
     q = (p-p.min(0))*scale+[-size[0]*.5, -size[1]*.5, floor]
     assert np.isfinite(q).all()
     # A normal is transformed by the inverse transpose under unequal axis scales.
-    return piece(key, 'Harbour'+key, q, n @ turn / scale, uv, f, .01)
+    from Finish.support import polish
+    q,normal,f=polish(key,q,n @ turn / scale,f)
+    # Drop vertices of the just removed sliver before exporting.
+    use,inv=np.unique(f,return_inverse=True)
+    return piece(key, 'Harbour'+key, q[use], normal[use], uv[use], inv.reshape(-1,3), .01)

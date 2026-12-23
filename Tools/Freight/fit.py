@@ -86,6 +86,7 @@ if __name__=='__main__':
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
     from field_mesh import dst,export
     from WatchCraft.assembly import piece
+    from Freight.hinges import square_up, hardware
     with np.load(dst/'Yard.npz') as original:
         assert str(original['sha256'])=='2a9f661c46b592640d01bfec9cb9c9e7e8b6b81678aaf16324ccf4d03e7807d1'
         p=original['p'].astype(float)
@@ -93,12 +94,14 @@ if __name__=='__main__':
         uv=original['uv']
     for name,coords,faces in adjust(p,f):
         q,ix,used=measured(name,coords,faces)
+        q=square_up(name,q)
         if name=='Shell':
             for check in (q,q[ix].mean(1)):
                 x,y,z=check.T
                 assert not ((abs(y)<96.)&(x<285.)&(z>24.)&(z<228.)).any()
-            assert np.allclose(np.ptp(q,axis=0),[606.,244.,259.],atol=9.)
+            assert np.allclose(np.ptp(q,axis=0),[606.,244.,259.],atol=.05)
         else:
-            assert np.max(abs(q[:,0]))<7 and np.ptp(q[:,1])<130 and q[:,2].max()<257
+            assert np.max(abs(q[:,0]))<4 and np.ptp(q[:,1])<115 and q[:,2].max()<=252
         body=piece(name,'FreightYard',q,normals(q,ix),uv[used],ix,.03)
-        export('SM_Freight'+name,[body])
+        rods=piece(name+'Hinges','FreightYard',*hardware(name),.01)
+        export('SM_Freight'+name,[body,rods])

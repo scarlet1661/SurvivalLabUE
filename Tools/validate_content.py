@@ -201,11 +201,12 @@ for kind in ("Sky","Peak","Water","Fire","Smoke"):
         assert "CoastalLight" in parameters and (kind!="Water" or "Canal" in parameters),kind
 assert assets["Field/SM_CabinCoast06"].get_material(0)==assets["Materials/M_Peak"]
 u.log("[Ridge] COAST_READ two PBR assets, anchored layers and depth-tested smoke and fire")
-for part,depth,width in (("Shell",611,250),("Left",11,126),("Right",11,127)):
+# O08. The 606 cm shell has three pairs of 8 cm hinge projections.
+for part,depth,width,height in (("Shell",614,244,259),("Left",8.69,118.47,245),("Right",8.69,118.47,245)):
     obj=assets["Field/SM_Freight"+part]
     assert obj.get_num_sections(0)==1 and obj.get_material(0)==assets["Materials/M_FreightYard"],part
     extent=obj.get_bounds().box_extent
-    assert abs(2*extent.x-depth)<3 and abs(2*extent.y-width)<3 and 243<2*extent.z<261,(part,extent)
+    assert abs(2*extent.x-depth)<.25 and abs(2*extent.y-width)<.25 and abs(2*extent.z-height)<.25,(part,extent)
 for suffix in ("Base","Normal","ORM"):
     tex=assets["Field/T_FreightYard_"+suffix]
     assert (tex.blueprint_get_size_x(),tex.blueprint_get_size_y())==(4096,4096),suffix

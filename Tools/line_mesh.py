@@ -49,7 +49,10 @@ def nacelle(centre,s):
         d=X*cos(i*pi/2)+Y*sin(i*pi/2)
         beam(centre-Z*15+d*66,centre-Z*10+d*11,6,5,char)
         box(centre+d*79-Z*5,(12,12,22),metal)
-    pipe(centre-Z*21,centre-Z*4,14,char,n=16,r2=17)
+    # The fixed bearing ends below the rotor's rotating hub. The smaller
+    # crown supports the shaft without clipping the six blades or caps.
+    pipe(centre-Z*21,centre-Z*8,14,char,n=16,r2=16)
+    pipe(centre-Z*8,centre-Z*6.16,9,metal,n=16,r2=8)
     pipe(centre-Z*23,centre-Z*21,8,metal,n=12,r2=11)
     pipe(centre-Z*25,centre-Z*23,4.6,jade if s>0 else hot,'Glow',n=10)
     # Curved lip clearance stripes and an outboard navigation light.
@@ -126,7 +129,7 @@ for i in range(6):
     a=pi*i/3
     d=Vector((cos(a),sin(a),0));v=Z.cross(d)
     def pt(x,y,z):return x*d+y*v+z*Z
-    profile=[(11,-4,5,-2),(33,-5,11,2),(57,-16,1,4),(64,-18,-4,5)]
+    profile=[(11,-4,5,-2),(33,-5,11,2),(57,-16,1,4),(62,-17,-4,5)]
     for j in range(3):
         x,l,r,z=profile[j];q,m,n,t=profile[j+1]
         poly=[pt(x,l,z),pt(q,m,t),pt(q,n,t-3),pt(x,r,z-3)]
