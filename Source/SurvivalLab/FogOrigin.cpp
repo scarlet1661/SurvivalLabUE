@@ -18,7 +18,8 @@ namespace
     bool UseStory(const ARidgeController& PC)
     {
 #if !UE_BUILD_SHIPPING
-        if(PC.bTesting)return PC.bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeOrigin"));
+        if(PC.bTesting)return PC.bFogCheck&&(FParse::Param(FCommandLine::Get(),TEXT("RidgeOrigin"))||
+            FParse::Param(FCommandLine::Get(),TEXT("RidgeDuty")));
 #endif
         return PC.GetNetMode()==NM_Standalone;
     }

@@ -126,6 +126,7 @@ void ARidgeController::Bench(float Dt)
         }
         return;
     }
+    if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeDuty"))){DutyTest();return;}
     if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeOrigin")))
     {
         if(NewsAt>=0){if(NewsAt>.45f){Inject(EKeys::Escape,true);Inject(EKeys::Escape,false);}}

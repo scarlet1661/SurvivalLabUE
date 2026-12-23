@@ -71,7 +71,7 @@ void ARidgeController::ViewPage(EFogPage NewPage)
     if(NewPage!=Page&&AtFittingDesk())
         if(auto* V=Voyage();V&&V->DeskPack.Goal)V->AdvanceDeskPack(0.f,true);
     if(NewPage!=Page)if(auto* Run=Fog())Run->EndHaul();
-    if(Page==EFogPage::Watch)StopPlayback();
+    if(Page==EFogPage::Watch){StopPlayback();DutyPage={};}
     if(NewPage!=EFogPage::SellConfirm){bSelling=bConsigning=false;OfferRow=OfferRevision=INDEX_NONE;}
     if(NewPage!=EFogPage::SellConfirm)SaleRevision=SaleItem=SaleRow=INDEX_NONE;
     OverviewFirst=OverviewEnd=-1.;

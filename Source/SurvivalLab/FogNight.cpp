@@ -47,6 +47,12 @@ bool ARidgeController::NightKey(FKey K)
     auto* V=Voyage();
     const auto& L=V->Ledger;
     const bool Active=ReplyLine>=0;
+    if(DutyPage.Screen)return DutyKey(K);
+    if(K==EKeys::G&&!Active&&WorkPending<0)
+    {
+        DutyPage={FogDuty::Duty,-1,L.Revision};V->Report.Reset();
+        return true;
+    }
     if(K==EKeys::Escape||K==EKeys::J)
     {
         if(Active||WorkPending>=0)
@@ -98,6 +104,7 @@ void ARidgeHUD::NightDesk(ARidgeController* PC)
     using namespace FogStyle;
     using namespace FogWatch;
     const auto* V=PC->Voyage();const auto& L=V->Ledger;
+    if(PC->DutyPage.Screen){DutyDesk(PC);return;}
     const bool Ready=L.HasNote(Both),Heard=L.HasNote(Reply),Working=L.HasNote(Radio);
     const bool On=PC->ReplyLine>=0&&PC->ReplyLine<UE_ARRAY_COUNT(Playback);
     const bool Confirm=PC->WorkPending==Radio;
@@ -107,6 +114,7 @@ void ARidgeHUD::NightDesk(ARidgeController* PC)
     NavBar(PC,X,0,1296);
     Type(TEXT("泊灯号"),X,Y+113,129,35,Ivory,Heavy);
     Type(TEXT("值班角    /    十七码头"),X+139,Y+116,393,18,Paper);
+    if(!On&&!Confirm)Box(X+458,Y+90,192,43,TEXT("G   联系班长"),EKeys::G,true);
     Type(TEXT("17:40"),X+672,Y+111,155,38,Brass,Dial,1);
     Box(B,Y+90,136,43,TEXT("N  制造"),EKeys::N);
     Box(B+147,Y+90,143,43,TEXT("Tab  储物柜"),EKeys::Tab);

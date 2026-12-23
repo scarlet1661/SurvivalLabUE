@@ -24,6 +24,7 @@ param(
     [switch]$KitBasin,
     [switch]$NightWatch,
     [ValidateSet('Tech','Boat','Records','Timed','Legacy','Revisit','OldPath')][string]$Origin,
+    [ValidateSet('Keep','Hide','Poor')][string]$Duty,
     [switch]$Bulletin,
     [switch]$Rescue,
     [switch]$RescueDrop,
@@ -103,6 +104,7 @@ if($LaneCheck -and ($Case -ne 'Cabin' -or $Bookmark -or $BerthView -or $Mix -or 
 if($SightLight -and ($Case -ne 'Visor' -or !$Suffix -or !$ProofGroup -or $NoFrames -or $MotionClip)){throw 'SightLight requires a dedicated rendered Visor test'}
 if($PistolFit -and !$FieldFit){throw 'PistolFit requires FieldFit'}
 if($FieldFit -and ($Case -notin 'Service','ServiceRead' -or !$Suffix -or !$ProofGroup -or $NoFrames)){throw 'FieldFit requires isolated Service or ServiceRead with an offscreen viewport'}
+if($Duty -and ($Case -notin 'Cabin','CabinRead' -or !$Suffix -or !$ProofGroup -or $Mix -or $Bookmark -or $Origin -or $Bulletin -or $LaneCheck -or $BerthView -or $ReadyView)){throw 'Use Duty by itself on an isolated Cabin slot'}
 if($Origin){
     if($Bulletin){throw 'Use either Origin or Bulletin'}
     $Bulletin=$true
@@ -438,6 +440,7 @@ try {
         if($MotionClip){$paramsList+='-RidgeMotionClip'}
         if($ActionClip){$paramsList+='-RidgeActionClip'}
         if($PackingView){$paramsList+='-RidgePackingView'}
+        if($Duty){$paramsList+=@('-RidgeDuty',"-Ridge$Duty")}
         if($Bulletin){$paramsList+='-RidgeBulletin'}
         if($Origin){$paramsList+=@('-RidgeOrigin',"-StoryRoute=$Origin")}
         if($CycleView){$paramsList+='-RidgeCycleView'}
@@ -552,7 +555,9 @@ try {
         if($CrossStride){$paramsList+='-RidgeCrossStride'}
         if($BootView){$paramsList+='-RidgeBootView'}
         if($Case -ne 'Profile' -and !$CrowdProfile){$paramsList+=@('-UseFixedTimeStep',"-FPS=$FixedRate")}
-        $single=Start-RidgeProcess $Case $paramsList (!$NoFrames -and ($watchCase -or $Case -in 'ClinicUI','Apron','Steps','Display','Kit','Fallen','Repair','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Stores','Staging','StagingRead','GunDesk','Reel','Portrait','Profile','Route','Rival','Climb','Terrain','BasinClimb','Stride','Fog','Basin','Career','Gates','Contest','Signal','Visitor','VisitorPlay','Line','LineRead','LineWalk','LineContest'))
+        # Cabin samples both skinned gloves. CabinRead clicks rendered slots even when captures are disabled.
+        $drawCabin=$Case -in 'Cabin','CabinRead' -and !$Duty -and !$Bulletin -and !$Origin -and !$Bookmark -and !$Mix
+        $single=Start-RidgeProcess $Case $paramsList (($drawCabin -or !$NoFrames) -and ($watchCase -or $Case -in 'ClinicUI','Apron','Steps','Display','Kit','Fallen','Repair','Weather','Acoustics','Hands','Ammo','PilotAid','Toss','Motion','Stores','Staging','StagingRead','GunDesk','Reel','Portrait','Profile','Route','Rival','Climb','Terrain','BasinClimb','Stride','Fog','Basin','Career','Gates','Contest','Signal','Visitor','VisitorPlay','Line','LineRead','LineWalk','LineContest'))
         Wait-RidgeProcess $single
     }
 } finally {

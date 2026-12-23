@@ -4,6 +4,7 @@
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "RidgeTypes.h"
 #include "FogStorage.h"
+#include "FogDuty.h"
 #include "ClinicSim.h"
 #include "FogRecord.generated.h"
 
@@ -127,6 +128,7 @@ struct FFogLedger
 {
     GENERATED_BODY()
     UPROPERTY(SaveGame) FFogCabinSave Cabin;
+    UPROPERTY(SaveGame) FFogDuty Duty;
     UPROPERTY(SaveGame) FFogLoadout Wearing;
     bool HasStored(int32 K,const FFogSpec& State)const;
     void Unwear();
@@ -164,7 +166,7 @@ struct FFogLedger
     bool LastPart(int32 K)const;
     FFogLedger(){Stock.Init(0,Fog::Slots);Completed.Init(0,Fog::Guilds);Modules.Init(0,Fog::Devices);Equipment.Init(0,FogStore::Parts-FogStore::Gear);Parts.Init(0,FogStore::Plates-FogStore::Parts);Supplies.Init(0,FogStore::Owned-FogStore::Plates);}
     int32 Standing()const;
-    int32 SaveFormat()const{return 14;}
+    int32 SaveFormat()const{return Duty.Met()?15:14;}
     FString V5Key()const;
     bool HasPiece(int32 K,const FFogSpec& State)const;
     bool Withdraw(int32 K,const FFogSpec& State=FFogSpec{});
@@ -193,7 +195,7 @@ struct FFogLedger
     int32 SparePatch()const{return LineRuns>=3?1:0;}
     FString OldKey()const;
     bool Valid()const;
-    FString Key(int32 Version=14)const;
+    FString Key(int32 Version=0)const;
     int32 Value()const;
     int32 Quantity()const;
 };
@@ -670,6 +672,7 @@ public:
     bool Fabricate(int32 Key,int32 ExpectedRevision,bool IncludeProcessing=false);
     bool RepairRadio();
     bool AcknowledgeReply();
+    bool VisitLeader(const class UFogOrigin* Member,int Revision,FogDuty::EAction Action,int Value=-1);
     bool PinRecipe(int32 Kind);
     bool Sell(int32 Idx);
     bool Upgrade(bool bSafe);

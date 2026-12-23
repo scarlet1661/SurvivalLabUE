@@ -96,7 +96,7 @@ int32 FFogLedger::Quantity()const
 }
 bool FFogLedger::Valid()const
 {
-    if(Listings.Num()>ListingLimit)return false;
+    if(!Duty.Valid(Returns)||Listings.Num()>ListingLimit)return false;
     for(const auto& T:Listings)
         if(T.Kind<0||T.Kind>=FogStore::Owned||T.Cell!=INDEX_NONE||T.bTurned||!T.State.Valid(T.Kind)||
             T.State.Seated>=0||T.State.Sight||T.State.HasFittings()||T.State.Loaded()||FogStore::Resale(T.Kind,T.State)<=0)return false;
@@ -188,8 +188,10 @@ FString UFogVoyage::SlotName(int32 Idx)const
 static UFogSave* ReadLedger(const FString& Path)
 {
     auto* Data=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(Path,0));
-    if(!Data||Data->Format<1||Data->Format>14)return nullptr;
+    if(!Data||Data->Format<1||Data->Format>15)return nullptr;
     auto& L=Data->Ledger;
+    if(Data->Format==15)return L.Duty.Met()&&L.Duty.Valid(L.Returns)&&Data->Stamp==L.Key(15)&&L.Placed()?Data:nullptr;
+    if(!L.Duty.Empty())return nullptr;
     if(Data->Format<10&&!L.Listings.IsEmpty())return nullptr;
     if(Data->Format==14)return Data->Stamp==L.Key()&&L.Placed()?Data:nullptr;
     if(Data->Format==13)return Data->Stamp==L.Key(13)&&L.Placed(true)?Data:nullptr;
@@ -325,7 +327,7 @@ static UFogSave* ReadFogSlot(const FString& Path)
 {
     using namespace FogStore;
     auto* Data=ReadLedger(Path);
-    if(!Data||Data->Format==14)return Data;
+    if(!Data||Data->Format>=14)return Data;
     auto& L=Data->Ledger;
     FFogGrid Shared(DepotWidth,L.Capacity());
     for(auto T:L.Shelves)

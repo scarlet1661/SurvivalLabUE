@@ -509,7 +509,9 @@ void AFogRun::StockPack(FFogRunner& Who)
     Who.bStockIssued=true;
     const int Kit=!Who.Id?R().Kit:Who.Id==R().Visitor?2:(Who.Id+R().Level)%3;
     auto* Carry=Who.Body->Pack();
-    const int Patches=Who.Id?(Kit==1?3:1)+(Who.Module==Fog::Spare?1:0):Voyage->Ledger.IssuePatches(Kit,Who.Module);
+    const bool Extra=!Who.Id&&!R().bPractice&&GetNetMode()==NM_Standalone&&Voyage->Ledger.Duty.ExtraKit();
+    const int Patches=Who.Id?(Kit==1?3:1)+(Who.Module==Fog::Spare?1:0):
+        Voyage->Ledger.IssuePatches(Kit,Who.Module)+int(Extra);
     // The player's chosen positions take priority. Issue only into cells
     // that actually fit, keeping the remainder together at the entry.
     TArray<int32> Excess;

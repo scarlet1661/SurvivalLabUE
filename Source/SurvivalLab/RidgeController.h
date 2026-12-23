@@ -5,6 +5,7 @@
 #include "RidgeTypes.h"
 #include "FogStyle.h"
 #include "FogStorage.h"
+#include "FogDuty.h"
 #include "RidgeController.generated.h"
 class ARidgeCharacter;
 class AFogRun;
@@ -150,6 +151,9 @@ public:
     bool WorkKey(FKey K);
     void CancelReview();
     void StopPlayback();
+    FFogDutyPage DutyPage;
+    bool DutyKey(FKey K);
+    void DutyTest();
     bool NightKey(FKey K);
     void TickPlayback();
     void DeskSound(const FName Id);
@@ -576,6 +580,7 @@ public:
     void WorkDesk(ARidgeController* PC);
     void RecipeLink(float X,float Y,float W,int32 Id,const FString& Name);
     void MaterialUses(ARidgeController* PC,float X,float Y,int32 Material,int32 Current);
+    void DutyDesk(ARidgeController* PC);
     void NightDesk(ARidgeController* PC);
     void TryView(int32 SampleId,int32 VariantId,float X,float Y,float W,float H);
     void NightScene(int32 Bits,float X,float Y,float W,float H);

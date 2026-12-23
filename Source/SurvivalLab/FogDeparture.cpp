@@ -193,10 +193,10 @@ void ARidgeHUD::Departure(ARidgeController* PC)
     // fee comes out first and an inspection can only use the balance left.
     const int StoredRounds=Saved||Practice?0:CabinStock::Contraband(L,V->LockerItems());
     if(StoredRounds)Type(TEXT("储物柜抽查 25%    ")+CabinStock::RiskText(StoredRounds,L.Credits-Due),B,G+284,W,15,Warm,Heavy,1);
-    if(Saved||Practice||Device>=0||Kit||Over(B,G+48,W,70))
+    if(Saved||Practice||Device>=0||Kit||L.Duty.ExtraKit()||Over(B,G+48,W,70))
     {
         const FString Note=Saved?FString(TEXT("退出游戏将丢失暂存")):Practice?FString(TEXT("演练不计入进度")):
-            FString::Printf(TEXT("急救包 %d    插板 ×%d%s"),(Kit==1?3:1)+(Device==Fog::Spare?1:0)+L.SparePatch(),
+            FString::Printf(TEXT("急救包 %d    插板 ×%d%s"),L.IssuePatches(Kit,Device)+int(L.Duty.ExtraKit()),
             int(Kit==2)+int(Device==Fog::Spare),Device>=0?TEXT("    出发消耗 1 组件"):TEXT(""));
         Type(Note,B,G+(StoredRounds?265:275),W,15,Paper,Body,1);
     }
