@@ -99,7 +99,11 @@ for entry in items[1:] if web_fit else items:
         assert sk.get_lod_count(mesh)==3
     elif sk.get_lod_count(mesh)<3 or importing:
         assert sk.regenerate_lod(mesh,3,False,False)
-    for index,threshold in ((1,.174),(2,.078)):
+    # The body has a ~192 cm bounds radius with the outstretched arms.
+    # Attached clothing inherits its leader's index. Retain close inspection,
+    # including narrowed FOV, without drawing each strap at portrait density.
+    screens=((1,.475),(2,.195)) if name=='SK_PatrolBase' else ((1,.174),(2,.078))
+    for index,threshold in screens:
         sk.set_lod_properties(mesh,index,{'ScreenSize':f'(Default={threshold:.6f})','LODHysteresis':'0.011000'})
         values=sk.get_lod_properties(mesh,index)
         assert f'{threshold:.6f}' in values['ScreenSize'],values

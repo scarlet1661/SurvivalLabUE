@@ -1152,6 +1152,27 @@ void ARidgeController::MotionBench()
         if(Stage==201)
         {
             if(Elapsed<1.f)return;
+            // Read the actual mesh decisions before the timing window. Do not force a level here.
+            if(Subtest==1)
+            {
+                for(int I=1;I<=Visible;++I)
+                {
+                    const auto* Actor=S.Runners[I].Body.Get();
+                    if(!Actor)continue;
+                    FString LODTrace;
+                    for(const auto& Layer:Actor->Wearables)
+                    {
+                        if(!Layer||!Layer->GetSkeletalMeshAsset())continue;
+                        LODTrace+=FString::Printf(TEXT(" %s=%d"),*Layer->GetSkeletalMeshAsset()->GetName(),Layer->GetPredictedLODLevel());
+                    }
+                    const auto* ObservedMesh=Actor->GetMesh();
+                    const auto& View=PlayerCameraManager->GetCameraLocation();
+                    const auto Radius=ObservedMesh->Bounds.SphereRadius;
+                    const double Distance=FVector::Distance(View,ObservedMesh->Bounds.Origin);
+                    UE_LOG(LogTemp,Display,TEXT("CROWD_LOD i=%d dist=%.1f r=%.1f projected=%.3f body=%d%s"),
+                        I,Distance,Radius,Radius/FMath::Max(Distance,1.),ObservedMesh->GetPredictedLODLevel(),*LODTrace);
+                }
+            }
             TakeFrame(FString::Printf(TEXT("crowd-%d-%d"),Subtest,Visible));
             Advance();break;
         }
@@ -1194,7 +1215,29 @@ void ARidgeController::MotionBench()
             TEXT("all measured frames have the requested visible equipped opponents")))return;
         if(++Subtest<UE_ARRAY_COUNT(Counts)){Advance(200);break;}
         Require(Subtest==UE_ARRAY_COUNT(Counts),TEXT("completed live crowd frame profile"));
-        EndBench();return;
+        // The timing window is closed. Use the actual player's optic, with no
+        // forced level on the opponent, to test the return to close detail.
+        W.Worn.Rank[Primary]=2;
+        W.Worn.Details[Primary].Sight=2;
+        Ch->DressOutfit(W.Worn,false,W.OtherMagazine);
+        Run->ApplyCargo(W);Advance(204);return;
+    }
+    case 204:case 205:case 206:
+    {
+        if(Elapsed<1.1f)return;
+        const auto* Actor=S.Runners[1].Body.Get();
+        if(!Check(Actor&&Actor->GetMesh(),TEXT("central opponent retained")))return;
+        const int Level=Actor->GetMesh()->GetPredictedLODLevel();
+        const bool Scoped=Stage==205;
+        if(!Check(Scoped?Ch->ScopeBlend()>.95f&&Level==0:Ch->ScopeBlend()<.05f&&Level>=1,
+            FString::Printf(TEXT("crowd optic stage %d FOV %.1f opponent LOD %d"),Stage,PlayerCameraManager->GetFOVAngle(),Level)))return;
+        for(const auto& Layer:Actor->Wearables)
+            if(Layer&&Layer->GetSkeletalMeshAsset()&&!Check(Layer->GetPredictedLODLevel()==Level,
+                FString::Printf(TEXT("%s follows LOD %d"),*Layer->GetSkeletalMeshAsset()->GetName(),Level)))return;
+        TakeFrame(FString::Printf(TEXT("crowd-optic-%d"),Stage));
+        if(Stage==206){EndBench();return;}
+        Inject(EKeys::RightMouseButton,!Scoped);
+        Advance();return;
     }
     case 180: case 181: case 182: case 183: case 184:
     case 186: case 187: case 188:

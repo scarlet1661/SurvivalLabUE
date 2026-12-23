@@ -150,6 +150,8 @@ for name in ["PatrolBase"]+pieces:
     assert sk.get_num_sections(body,0)==len(slots) and all(sk.get_num_sections(body,i)>0 for i in (1,2)),name
     if name=="PatrolBase":
         assert {"Skin06","PatrolDye"}<=slots,slots
+        for i,t in ((1,.475),(2,.195)):
+            assert f'{t:.6f}' in sk.get_lod_properties(body,i)['ScreenSize'],(name,i)
         dyed=assets["Trail/M_Trail_PatrolDye"]
         weave=assets["Trail/T_AshCloth"]
         assert {weave,assets["Trail/T_FieldCloth"],assets["Trail/T_FieldThread_N"]}<=set(u.MaterialEditingLibrary.get_used_textures(dyed))
