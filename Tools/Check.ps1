@@ -194,10 +194,11 @@ function Wait-RidgeProcess($Job) {
         $map=if($KitBasin){1}else{0}
         foreach($proof in @("repair room on live map $map",'both doorways clear','rival navigation connects',
             'FREIGHT sides','FREIGHT rear','FREIGHT roof','FREIGHT table','FREIGHT doorway',
+            'ARMOURY doors','ARMOURY rear wall','ARMOURY walk through','ARMOURY walk out',
             'FREIGHT walk in','FREIGHT walk out','cannot reach the worktop','rival walks inside and loots only one item','F6 restores the picked item','repair room re-entry does not respawn')){
             if(!($record -match ('RIDGE_CHECK PASS\s+'+[regex]::Escape($proof)))){throw "Missing Repair check '$proof'. Inspect $($Job.File)"}
         }
-        $fixtures=if($KitBasin){11}else{14}
+        $fixtures=if($KitBasin){14}else{17}
         foreach($proof in @('F opens only the visible object','taking article clears the 3D shelf','F6 shelf position')){
             if([regex]::Matches(($record -join "`n"),('RIDGE_CHECK PASS\s+'+[regex]::Escape($proof))).Count -ne $fixtures){
                 throw "Missing repair room item checks '$proof'. Inspect $($Job.File)"

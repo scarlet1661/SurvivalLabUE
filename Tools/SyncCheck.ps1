@@ -153,7 +153,7 @@ foreach($face in 'DispatchMedium.ttf','DispatchHeavy.ttf','BarlowCondensed-Bold.
 foreach($license in 'Barlow-OFL.txt','Noto-OFL.txt','Rajdhani-OFL.txt'){
     if(!(Test-Path -LiteralPath "$root\Content\FogFonts\$license" -PathType Leaf)){throw "Missing $license"}
 }
-foreach($model in 'RepairShed','CrewTools06','RepairBench','GearRack','WaitingBench'){
+foreach($model in 'RepairShed','CrewTools06','RepairBench','GearRack','WaitingBench','ArmsLockers06','ArmsSign06'){
     $lineRequired+="RepairRoom\SM_$model.uasset"
 }
 foreach ($name in $lineRequired) {

@@ -69,7 +69,7 @@ def plinth(x0, x1, y0, y1, s, h=9):
     case(((x0 + x1) / 2, (y0 + y1) / 2 + s * 2, h / 2), (x1 - x0 - 2, y1 - y0 - 4, h), '262e2e', b=.5, wear=.5, cell=20, skip=('+z', '-z'))
 
 
-def arms():
+def arms(field=False):
     """Two open long racks. Muzzle up, sights turned towards the room, one pistol drawer drawn."""
     for n, x0 in enumerate((88, 188)):
         x1 = x0 + 98; y0, y1 = 157, 200; cx = (x0 + x1) / 2; key = 'AB'[n]
@@ -105,14 +105,22 @@ def arms():
             anchor('long_%s%d' % (key, i + 1), 'weapon_long', o, (0, 0, 1), up, note='长枪原点。枪口 +Z，瞄具朝室内偏 +X。', cabinet=key, slot=i, envelope='X -32..47, Y ±3.5, Z -21..15')
         # Lock bar parked upright at the hinge side.
         case((x1 - 5.4, y0 + 1.2, 118), (2.6, 2, 70), '7a8178', b=.4, wear=.9); padlock((x1 - 5.4, y0 - .6, 94), -Y)
-        open_ = 17 if n == 0 else 0
+        # A deeper pull and a raised insert expose the handgrip over the lip
+        # when looking down from a field crouch. Keep the cabin survey intact.
+        open_ = (26 if field else 17) if n == 0 else 0
+        fz = 71 if field and open_ else 64
         y = y0 + 1 - open_
         drawer(x0 + 3, x1 - 3, 44, 73, y, 1, GUN, key + '-1')
         if open_:
-            for x in (x0 + 5, x1 - 5): box((x, y0 - 8 + 9, 57), (1.2, 36, 20), '5c6762')
-            box((cx, y0 + 1, 47.4), (87, 36, .8), '3a4443')
+            if field:
+                for x in (x0 + 5, x1 - 5): box((x, y + 18, 59), (2, 36, 24), '5c6762')
+                box((cx, y + 18, 47.4), (87, 36, .8), '3a4443')
+                box((cx, y + 18, 57.35), (86, 35, 18.9), FELT, 'Rubber')
+            else:
+                for x in (x0 + 5, x1 - 5): box((x, y0 - 8 + 9, 57), (1.2, 36, 20), '5c6762')
+                box((cx, y0 + 1, 47.4), (87, 36, .8), '3a4443')
             # Foam is built around three real wells.
-            fz = 64; wells = [(cx - 29, 23), (cx, 23), (cx + 29, 23)]; ya, yb = y + 1, y0 + 19; wa, wb = y + 2.6, y + 19.4
+            wells = [(cx - 29, 23), (cx, 23), (cx + 29, 23)]; ya, yb = y + 1, y + 35; wa, wb = y + 2.6, y + 19.4
             for a, b in ((ya, wa), (wb, yb)): panel((x0 + 6, a, fz), X * (x1 - x0 - 12), Y * (b - a), FELT, 'Rubber', 12)
             edges = [x0 + 6] + [e for wx, ww in wells for e in (wx - ww / 2, wx + ww / 2)] + [x1 - 6]
             for a, b in zip(edges[::2], edges[1::2]): panel((a, wa, fz), X * (b - a), Y * (wb - wa), FELT, 'Rubber', 12)
@@ -123,8 +131,8 @@ def arms():
                 panel((a, wa, zz), Y * (wb - wa), Z * 4, d, 'Rubber', 20); panel((b, wb, zz), Y * -(wb - wa), Z * 4, d, 'Rubber', 20)
         for j in range(3):
             yy = y + 11
-            anchor('pistol_%s%d' % (key, j + 1), 'weapon_short', (cx - 29 + 29 * j, yy, 62.4), (-1, 0, 0), (0, -1, 0), cabinet=key, slot=j,
-                   note='手枪侧躺入海绵槽，枪口 -X，握把朝柜内。' + ('抽屉已拉出 17。' if open_ else '抽屉闭合，拉开时随抽屉 -Y 平移。'), envelope='X ±10, Y ±2, Z ±7')
+            anchor('pistol_%s%d' % (key, j + 1), 'weapon_short', (cx - 29 + 29 * j, yy, fz - 1.6), (-1, 0, 0), (0, -1, 0), cabinet=key, slot=j,
+                   note='手枪侧躺入海绵槽，枪口 -X，握把朝柜内。' + (f'抽屉已拉出 {open_}。' if open_ else '抽屉闭合，拉开时随抽屉 -Y 平移。'), envelope='X ±10, Y ±2, Z ±7')
         solid('ArmsRack' + key, x0, x1, y0 - 2, y1, 0, 215)
         if open_: solid('ArmsDrawerA', x0 + 3, x1 - 3, y - 4, y0, 43, 74)
         anchor('weapon_cabinet_%s' % key.lower(), 'interact', (cx, y0, 125), (0, -1, 0), note='武器柜 %s，五把长枪加手枪抽屉。' % key, stand=[min(cx, 226), 92, 0])

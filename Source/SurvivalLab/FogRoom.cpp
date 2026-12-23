@@ -1,5 +1,7 @@
 #include "FogRoom.h"
 #include "FogWorkshop.h"
+#include "FogCabinLayout.h"
+#include "Components/RectLightComponent.h"
 #include "FogPoint.h"
 #include "FogRun.h"
 #include "FogService.h"
@@ -13,7 +15,7 @@
 
 namespace FogRoom
 {
-    enum class EPlace : uint8 {Counter,Lower,Rail,Long,Base,Upper,Seat,Under,Passage,Market,Office};
+    enum class EPlace : uint8 {Counter,Lower,Rail,Long,Base,Upper,Seat,Under,Passage,Market,Office,Cabinet,Drawer,TableGun};
     struct FRoomMap
     {
         FVector Origin;
@@ -38,27 +40,40 @@ namespace FogRoom
     #include "FogRoomLayout.inl"
     #include "FogYardLayout.inl"
     #include "FogFreight.inl"
+    #include "FogLockup.inl"
     constexpr int FirstNorth=UE_ARRAY_COUNT(Slots);
     constexpr int FirstBasin=FirstNorth+UE_ARRAY_COUNT(YardNorthSlots);
     constexpr int FirstFreight=FirstBasin+UE_ARRAY_COUNT(YardBasinSlots);
-    constexpr int EndSlots=FirstFreight+UE_ARRAY_COUNT(FreightSlots);
+    constexpr int FirstArm=FirstFreight+UE_ARRAY_COUNT(FreightSlots);
+    constexpr int EndSlots=FirstArm+UE_ARRAY_COUNT(ArmsSlots);
     const FRoomSlot& SlotAt(int Index)
     {
+        if(Index>=FirstArm)return ArmsSlots[Index-FirstArm];
         if(Index>=FirstFreight)return FreightSlots[Index-FirstFreight];
         if(Index<FirstNorth)return Slots[Index];
         return Index<FirstBasin?YardNorthSlots[Index-FirstNorth]:YardBasinSlots[Index-FirstBasin];
     }
     FTransform SlotFrame(int Map,int Slot)
     {
+        if(Slot>=FirstArm)return LockupFrame(Map);
         if(Slot>=FirstFreight)return FreightFrame(Map);
         return Slot<FirstNorth?Places[Map].Frame():FTransform::Identity;
     }
 
     // The rack has a single 4x2 footprint. Each small display surface takes
     // one article, not a hidden forty-two-cell container below the model.
-    int Width(int Slot){return SlotAt(Slot).Area==EPlace::Long?4:2;}
+    bool RifleMount(EPlace Area)
+    {
+        return Area==EPlace::Long||Area==EPlace::Cabinet||Area==EPlace::TableGun;
+    }
+    int Width(int Slot){return RifleMount(SlotAt(Slot).Area)?4:2;}
     const TCHAR* Source(int Slot)
     {
+        if(Slot>=FirstArm)
+        {
+            const auto Area=SlotAt(Slot).Area;
+            return Area==EPlace::Drawer?TEXT("武器库抽屉"):Area==EPlace::Cabinet?TEXT("武器库枪柜"):TEXT("武器库整备台");
+        }
         if(Slot>=FirstFreight)return TEXT("货箱工作台");
         if(Slot>=FirstNorth)return SlotAt(Slot).Area==EPlace::Seat?TEXT("候车区"):TEXT("库区工作台");
         switch(SlotAt(Slot).Area)
@@ -76,7 +91,8 @@ namespace FogRoom
     {
         if(Slot<0||Slot>=EndSlots||Kind<0||Kind>=FogStore::Owned)return false;
         const auto& Site=SlotAt(Slot);
-        const bool Long=Site.Area==EPlace::Long;
+        const bool Long=RifleMount(Site.Area);
+        if(Site.Area==EPlace::Drawer&&!FogStore::IsSidearm(Kind))return false;
         if(Long!=(FogStore::IsGear(Kind)&&FogStore::SlotOf(Kind)==FogStore::Primary))return false;
         const auto Tile=FogStore::Shape(Kind);
         if(!Long&&(Tile.X>2||Tile.Y>2))return false;
@@ -88,11 +104,11 @@ namespace FogRoom
         FRotator Facing(Site.Angles.X,Site.Angles.Y,Site.Angles.Z);
         // Use the actual mesh origin and dimensions. Do not shrink supplies
         // to fit inside a support; turn them on the shelf or reject them.
-        for(int Turn=0;Turn<(Long?1:2);++Turn,Facing.Yaw+=90.)
+        for(int Turn=0;Turn<(Long||Site.Area==EPlace::Drawer?1:2);++Turn,Facing.Yaw+=90.)
         {
             const auto Box=Mesh->GetBoundingBox().TransformBy(FTransform(Facing));
             FVector Offset=FVector::ZeroVector;
-            if(Long)
+            if(Long&&Site.Area!=EPlace::TableGun)
             {
                 // The cup supports the butt below the lip; its front is open.
                 Offset.Z=Site.Min.Z-Box.Min.Z-Site.At.Z;
@@ -206,6 +222,9 @@ void AFogRun::BuildRepairRoom(int Map)
     if(Map==0)Build(FTransform::Identity,FogRoom::YardNorthModels,FogRoom::YardNorthSolids);
     else Build(FTransform::Identity,FogRoom::YardBasinModels,FogRoom::YardBasinSolids);
     if(!bMapFault)Build(FogRoom::FreightFrame(Map),FogRoom::FreightModels,FogRoom::FreightSolids());
+    const auto Lockup=FogRoom::LockupFrame(Map);
+    if(!bMapFault)Build(Lockup,FogRoom::LockupModels,FogRoom::LockupSolids());
+    if(!bMapFault)FogRoom::LightLockers(*this,Lockup);
 }
 
 bool FogRoom::ArrangeCases(AFogRun& Run,bool Restore)
@@ -305,6 +324,20 @@ void AFogRun::StockRepairRoom()
             return Pick(7,4,{4,5,Optics,6})&&Pick(11,4,{1,2,4,5,7});
         return Pick(7,3,{4,5,Optics,6})&&Pick(12,3,{1,2,4,5,7});
     };
+    // Append to the original serials with a separate stream. Restoring
+    // an old round therefore never recasts a previous find as a new gun.
+    auto Armory=[&]()
+    {
+        FRandomStream Arms(int32(uint32(Round.Seed)^0x69de84a3u^(uint32(Round.MapId)<<21)));
+        const int Barrel=Arms.RandRange(0,5);
+        const int Drawer=Arms.RandRange(6,8);
+        const int Table=Arms.RandRange(9,10);
+        const int Stored=Arms.RandRange(0,5)<Round.Level+1?2:1;
+        const int Loose=Arms.RandRange(0,4)==0?2:1;
+        return Put(FogRoom::FirstArm+Barrel,{Kind(Primary,Stored)},Arms)&&
+            Put(FogRoom::FirstArm+Drawer,{ShoreSidearm(Round.MapId)},Arms)&&
+            Put(FogRoom::FirstArm+Table,{Kind(Primary,Loose)},Arms);
+    };
     const int Grade=Rng.RandRange(0,5)<Round.Level+1?2:1;
     const bool Ready=Stock(EPlace::Counter,{Clasps,Regulator,Optics,Cloth})&&
         Stock(EPlace::Lower,{0,2,3,CareGauze,Cloth})&&
@@ -316,7 +349,7 @@ void AFogRun::StockRepairRoom()
             Stock(EPlace::Market,{CareGauze,CareRelief,CareSeal})&&
             Stock(EPlace::Office,{Clasps,Regulator,Lenses})))&&Yard()&&
         Put(FogRoom::FirstFreight+Outside.RandRange(0,int(UE_ARRAY_COUNT(FogRoom::FreightSlots))-1),
-            {0,1,2,Cloth,Clasps,Regulator},Outside);
+            {0,1,2,Cloth,Clasps,Regulator},Outside)&&Armory();
     if(!Ready)
     {
         bMapFault=true;

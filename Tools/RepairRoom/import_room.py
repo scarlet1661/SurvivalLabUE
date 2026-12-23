@@ -24,11 +24,17 @@ def read(folder, filename='layout.json'):
     return json.loads((staging / folder / filename).read_text(encoding='utf-8'))
 
 jobs, names = [], []
-tools06 = read('Tools', 'crew_tools06.json')
-entries = [('Shed', 'SM_RepairShed', read('Shed')['mesh']),
-           ('Tools', 'SM_CrewTools06', tools06)]
-entries += [('Fixtures', name, data) for name, data in read('Fixtures')['fixtures'].items()]
-assert len(entries) == 5
+if '-RidgeLockers' in u.SystemLibrary.get_command_line().split():
+    # Independent build, does not resave the existing room or ship.
+    staging = Path(__file__).resolve().parents[2] / 'Saved/ArmsLockers'
+    entries = [('', data['name'], data) for data in read('', 'lockers.json')]
+    assert [name for _, name, _ in entries] == ['SM_ArmsLockers06', 'SM_ArmsSign06']
+else:
+    tools06 = read('Tools', 'crew_tools06.json')
+    entries = [('Shed', 'SM_RepairShed', read('Shed')['mesh']),
+               ('Tools', 'SM_CrewTools06', tools06)]
+    entries += [('Fixtures', name, data) for name, data in read('Fixtures')['fixtures'].items()]
+    assert len(entries) == 5
 for sub, name, entry in entries:
     names.append((name, entry))
     folder = staging / sub

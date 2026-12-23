@@ -1,4 +1,5 @@
 #include "FogService.h"
+#include "FogRoom.h"
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
@@ -105,6 +106,13 @@ void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W
                 Panel(AX-38,AY-11,76,22,Carbon);
                 Type(Sign<0?TEXT("E1 市场"):TEXT("E2 货场"),AX-38,AY,76,15,Sign<0?Moss:Brass,Heavy,.5f);
             }
+        }
+        // A permanent landmark. Do not reveal the seed, stock or the looter.
+        if(Live)
+        {
+            const auto P=At(FogRoom::LockupFrame(S.MapId).TransformPosition({0,-180,0}));
+            Panel(P.X-29,P.Y-10,58,20,Opacity(Carbon,.90f));
+            Type(TEXT("武器库"),P.X-29,P.Y,58,14,Brass,Heavy,.5f);
         }
         Route(S.Trail,Warm,false);
         if(Live)

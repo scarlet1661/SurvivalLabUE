@@ -18,7 +18,8 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
     auto Visible=[](const AFogPoint* Spot)
     {return Spot&&Spot->Inserts.Num()==1&&Spot->Inserts[0]->IsVisible();};
     const int First=Fog::FirstDrop;
-    const int CargoId=First+FogRoom::Stocked(S.MapId)-FogRoom::FreightCount;
+    const int ArmId=First+FogRoom::Stocked(S.MapId)-FogRoom::ArmCount;
+    const int CargoId=ArmId-FogRoom::FreightCount;
     const int YardStart=CargoId-FogRoom::YardCount;
     auto CheckYard=[&](bool Restored)
     {
@@ -55,6 +56,23 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
             if(Path.IsEmpty()||FVector::Dist2D(Stand,Path.Last())>30.)return false;
             Key+=FString::Printf(TEXT(" / %d %.0f %.0f %.1f"),Y->RoomSlot,Y->Position.X,Y->Position.Y,Y->Position.Z);
         }
+        for(int N=0;N<FogRoom::ArmCount;++N)
+        {
+            const auto* C=S.Cache(ArmId+N);
+            const bool Removed=Restored&&N==2;
+            if(!C||C->RoomSlot<0||C->Extras.Num()!=(Removed?0:1))return false;
+            Key+=FString::Printf(TEXT(" / A%d %s"),C->RoomSlot,*C->Position.ToString());
+            if(N!=2){Key+=FString::Printf(TEXT(" k%d"),C->Extras[0]);continue;}
+            // The loose rifle is taken. Require exactly the original number
+            // of each grade, measured across this support plus the pack.
+            for(int Grade=1;Grade<=3;++Grade)
+            {
+                const int K=Kind(Primary,Grade);
+                int Total=C->StockCount(K);
+                for(const auto& T:W.Layout)Total+=int(T.Kind==K);
+                Key+=FString::Printf(TEXT(" g%d:%d"),Grade,Total);
+            }
+        }
         UE_LOG(LogTemp,Display,TEXT("YARD seed=%d map=%d restore=%d empty=%s"),S.Seed,S.MapId,int(Restored),*Key);
         if(!Restored)V->YardWitness=Key;
         return Key==V->YardWitness;
@@ -70,7 +88,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
         {
             auto* Bin=S.Cache(First+I);
             const auto* Stand=Run->Node(First+I);
-            const bool Occupied=I!=0&&First+I!=YardStart&&First+I!=CargoId;
+            const bool Occupied=I!=0&&First+I!=YardStart&&First+I!=CargoId&&First+I!=ArmId+2;
             if(!Test(Bin&&Stand&&Bin->RoomSlot>=0&&!Sites.Contains(Bin->RoomSlot)&&
                 Stand->GetActorLocation().Equals(Bin->Position,.1)&&Bin->Shelf(false).Tiles.Num()==int(Occupied)&&
                 Visible(Stand)==Occupied,TEXT("F6 shelf position and content agree after leaving")))return;
@@ -253,6 +271,10 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
     {
         #include "FogFreightCheck.inl"
     }
+    if(Stage>=410&&Stage<=415)
+    {
+        #include "FogLockupCheck.inl"
+    }
     const int I=Stage/10-1,Step=Stage%10;
     if(I>=FogRoom::Stocked(S.MapId))
     {
@@ -344,7 +366,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
             !Visible(Stand)&&W.Layout.Num()==V->SampleCount+1&&H->Board.Tiles.IsValidIndex(Item)&&
             H->Board.Tiles[Item].Kind==Subtest,TEXT("taking article clears the 3D shelf and adds one piece")))return;
         if(Id==First){Tap(EKeys::G);Advance((FogRoom::Stocked(S.MapId)+1)*10);return;}
-        if(Id==YardStart||Id==CargoId){Tap(EKeys::G);Advance((I+2)*10);return;}
+        if(Id==YardStart||Id==CargoId||Id==ArmId+2){Tap(EKeys::G);Advance((I+2)*10);return;}
         if(!Test(Drag(Cell(V->Expected),ShelfCell(0)),TEXT("drag article from pack back to support")))return;
         Advance();return;
     }

@@ -55,4 +55,4 @@ if(Feet.X>-480&&Elapsed<9.f)return;
 Inject(EKeys::S,false);
 if(!Test(Feet.X<=-480&&Feet.Z<6&&Move->IsMovingOnGround(),
     FString::Printf(TEXT("FREIGHT walk out without vault feet=%s"),*Feet.ToString())))return;
-Advance(10);return;
+Advance(410);return;
