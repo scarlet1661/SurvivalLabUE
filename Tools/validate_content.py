@@ -152,7 +152,7 @@ for name in ["PatrolBase"]+pieces:
 catalogue=(content.parents[1]/"Source"/"SurvivalLab"/"FogStockModels.h").read_text(encoding="utf-8")
 goods=re.findall(r'TEXT\("([A-Za-z0-9]+)"\)',catalogue)
 assert len(goods)==len(set(goods))==110 and set(pieces)<=set(goods)
-for spec in ["Watch"+k for k in sorted(set().union(*watch_sections.values()))]+["FreightYard","HarbourTug","HarbourSilica","CoastEscort","CoastTank"]:
+for spec in ["Watch"+k for k in sorted(set().union(*watch_sections.values()))]+["CampWallTent","FreightYard","HarbourTug","HarbourSilica","CoastEscort","CoastTank"]:
     for suffix, fmt in (("Base", u.TextureCompressionSettings.TC_DEFAULT),
                         ("Normal", u.TextureCompressionSettings.TC_NORMALMAP),
                         ("ORM", u.TextureCompressionSettings.TC_MASKS)):
@@ -176,6 +176,18 @@ for part,skin,side in (("Hauler","Tug",2048),("DawnQuartz","Silica",1024)):
     for suffix in ("Base","Normal","ORM"):
         tex=assets["Field/T_Harbour"+skin+"_"+suffix]
         assert tex.blueprint_get_size_x()==side and tex.blueprint_get_size_y()==side, (skin,suffix)
+for piece,triangles,origin,half in [
+    ("Canvas",142918,(6.15,0,167.56),(199.61,183.19,167.37)),
+    ("Fly",37864,(.07,-.02,261.39),(188.00,176.85,73.61)),
+    ("Ground",12178,(-.04,-.07,1.72),(191.4,171.69,1.72)),
+    ("Flap",15270,(2.09,-.11,-3.25),(10.56,108.66,26.05))]:
+    obj=assets["Field/SM_Camp"+piece]
+    assert obj.get_num_sections(0)==1 and obj.get_material(0)==assets["Materials/M_CampWallTent"],piece
+    assert obj.get_num_triangles(0)==triangles,piece
+    bounds=obj.get_bounds()
+    for point,target in [(bounds.origin,origin),(bounds.box_extent,half)]:
+        assert all(abs(v-t)<.04 for v,t in zip((point.x,point.y,point.z),target)),(piece,bounds)
+u.log("[Ridge] CAMP_READ four pieces, 208230 triangles, hinge and material")
 reach=assets["Field/SM_Reaches"]
 assert meshes.get_number_verts(reach,0)>50000
 pump=assets["Field/SM_ReachPump"]

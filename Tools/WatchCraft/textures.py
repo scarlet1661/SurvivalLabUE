@@ -22,6 +22,8 @@ if sys.argv[3:] == ['--harbour']:
     prefix, label, sizes = 'O11-', 'Harbour', dict(Silica=1024, Tug=2048)
 if sys.argv[3:] == ['--coast']:
     prefix, label, sizes = 'O12-', 'Coast', dict(Escort=2048, Tank=1024)
+if sys.argv[3:] == ['--tent']:
+    prefix, label, sizes = 'Q12-', 'Camp', dict(WallTent=4096)
 if sys.argv[3:] == ['--pack06']:
     prefix, label, sizes = '', 'Trail', dict(Pack06=4096)
 for name, size in sizes.items():

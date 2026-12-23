@@ -6,6 +6,7 @@
 void FFogReach::Draw(ARidgeHUD& H,const AFogCabin& Cabin)const
 {
     using namespace FogStyle;
+    if(Page>=0){CampView(H,Cabin);return;}
     const auto P=Local(Cabin);
     const int Id=FogReach::Locate(P);
     const auto Who=FogReach::Member(*Cabin.PC);
@@ -31,9 +32,13 @@ void FFogReach::Draw(ARidgeHUD& H,const AFogCabin& Cabin)const
         H.Type(Id<0?FString(TEXT("沿白色地标进入地块")):FogReach::Name(Id)+TEXT("     ")+Status(Id),
             46,77,300,21,Id==My&&My>=0?Moss:Warm,Heavy);
         const float A=H.Height-82;
-        H.Plate(H.Width-422,A,390,47,Opacity(Carbon,.84f));
-        H.Type(Ready?TEXT("F  选址      M  地图      G  回舰"):TEXT("F  地界      M  地图      G  回舰"),
-            H.Width-408,A+23,356,18,Ivory,Heavy,.5f);
+        if(My==Id&&My>=0)Prompt(H,Cabin);
+        else
+        {
+            H.Plate(H.Width-422,A,390,47,Opacity(Carbon,.84f));
+            H.Type(Ready?TEXT("F  选址      M  地图      G  回舰"):TEXT("F  地界      M  地图      G  回舰"),
+                H.Width-408,A+23,356,18,Ivory,Heavy,.5f);
+        }
         if(My>=0&&My!=Id)
         {
             const FVector D=FogReach::Center(My)-P;

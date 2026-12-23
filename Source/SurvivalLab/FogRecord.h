@@ -5,6 +5,7 @@
 #include "RidgeTypes.h"
 #include "FogStorage.h"
 #include "FogDuty.h"
+#include "FogCamp.h"
 #include "FogDistrict.h"
 #include "ClinicSim.h"
 #include "FogRecord.generated.h"
@@ -135,6 +136,7 @@ struct FFogLedger
     GENERATED_BODY()
     UPROPERTY(SaveGame) FFogCabinSave Cabin;
     UPROPERTY(SaveGame) FFogDuty Duty;
+    UPROPERTY(SaveGame) FFogCamp Camp;
     // Held by the same double-buffered ledger as the departure debit.
     // Only a live, unconsumed ticket may create an inbound runner.
     UPROPERTY(SaveGame) int32 LastPassage=0;
@@ -176,7 +178,7 @@ struct FFogLedger
     bool LastPart(int32 K)const;
     FFogLedger(){Stock.Init(0,Fog::Slots);Completed.Init(0,Fog::Guilds);Modules.Init(0,Fog::Devices);Equipment.Init(0,FogStore::Parts-FogStore::Gear);Parts.Init(0,FogStore::Plates-FogStore::Parts);Supplies.Init(0,FogStore::Owned-FogStore::Plates);}
     int32 Standing()const;
-    int32 SaveFormat()const{return LastPassage?16:Duty.Met()?15:14;}
+    int32 SaveFormat()const{return Camp.Pitched()?17:LastPassage?16:Duty.Met()?15:14;}
     FString V5Key()const;
     bool HasPiece(int32 K,const FFogSpec& State)const;
     bool Withdraw(int32 K,const FFogSpec& State=FFogSpec{});

@@ -98,6 +98,7 @@ bool FFogLedger::Valid()const
 {
     if(LastPassage<0||LastPassage>Expeditions||Crossing.Num()>512*1024||
         (!Crossing.IsEmpty()&&(!LastPassage||LastPassage!=Expeditions||Returns>=Expeditions)))return false;
+    if(!Camp.Valid()||(Camp.Pitched()&&Duty.Met()&&Duty.Member!=Camp.Member))return false;
     if(!Duty.Valid(Returns)||Listings.Num()>ListingLimit)return false;
     for(const auto& T:Listings)
         if(T.Kind<0||T.Kind>=FogStore::Owned||T.Cell!=INDEX_NONE||T.bTurned||!T.State.Valid(T.Kind)||
@@ -190,8 +191,10 @@ FString UFogVoyage::SlotName(int32 Idx)const
 static UFogSave* ReadLedger(const FString& Path)
 {
     auto* Data=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(Path,0));
-    if(!Data||Data->Format<1||Data->Format>16)return nullptr;
+    if(!Data||Data->Format<1||Data->Format>17)return nullptr;
     auto& L=Data->Ledger;
+    if(Data->Format==17)return L.Camp.Pitched()&&L.Placed()&&Data->Stamp==L.Key(17)?Data:nullptr;
+    if(L.Camp.Pitched()||!L.Camp.Valid())return nullptr;
     if(Data->Format==16)return L.LastPassage>0&&Data->Stamp==L.Key(16)&&L.Placed()?Data:nullptr;
     if(L.LastPassage||!L.Crossing.IsEmpty())return nullptr;
     if(Data->Format==15)return L.Duty.Met()&&L.Duty.Valid(L.Returns)&&Data->Stamp==L.Key(15)&&L.Placed()?Data:nullptr;
@@ -404,6 +407,9 @@ bool UFogVoyage::Commit(FFogLedger Next)
     Load();
     if(!Ledger.Crossing.IsEmpty()&&(!Next.Crossing.IsEmpty()||Next.LastPassage!=Ledger.LastPassage))
     {Report=TEXT("正在交接随身物资，请先继续行动。");return false;}
+    if(Ledger.Camp.Pitched()&&(!Next.Camp.Home(Ledger.Camp.Member,Ledger.Camp.Lot)||
+        (Next.Camp.Built&Ledger.Camp.Built)!=Ledger.Camp.Built))
+    {Report=TEXT("营地与当前地契不符，已保留原档。");return false;}
     if(bWriteBlocked||Next.Revision!=Ledger.Revision||!Next.Valid())
     {
         Report=TEXT("仓库版本或数据异常，已停止写入。");return false;

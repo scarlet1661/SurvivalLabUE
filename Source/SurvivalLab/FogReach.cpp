@@ -1,5 +1,6 @@
 #include "FogReach.h"
 #include "FogCabin.h"
+#include "FogCamp.h"
 #include "FogRecord.h"
 #include "RidgeCharacter.h"
 #include "RidgeController.h"
@@ -18,7 +19,7 @@ namespace FogReach
 #include "FogReachLayout.inl"
     };
 
-    static void Move(ARidgeController& PC,FVector To,float Yaw)
+    void Move(ARidgeController& PC,FVector To,float Yaw)
     {
         auto* Ch=PC.Runner();
         auto* Motion=Ch->GetCharacterMovement();
@@ -30,7 +31,7 @@ namespace FogReach
         Ch->ResetCamera();
     }
 
-    static void Menu(ARidgeController& PC,bool Open)
+    void Menu(ARidgeController& PC,bool Open)
     {
         PC.SetMenu(Open);
         if(Open)PC.Runner()->GetCharacterMovement()->StopMovementImmediately();
@@ -102,6 +103,10 @@ void FFogReach::Visit(AFogCabin& Cabin)
     Cabin.HallFocus=Cabin.CounterFocus=Cabin.CloseLook=0;
     bValid=Book.Read(FogReach::Area(*V));
     const int Id=bValid?Book.Mine(FogReach::Member(PC)):INDEX_NONE;
+    const auto& Camp=V->Ledger.Camp;
+    const bool Home=Id>=0&&Camp.Home(FogReach::Member(PC),Id);
+    if(Home&&!Site.Build(Cabin,FogReach::Flats+FogReach::Center(Id),Camp.Built))
+    {Clear();Cabin.Tell(TEXT("营地设施未能载入，原物资仍保留"));return;}
     const FVector To=Id<0?Cabin.GetActorLocation()+FogReach::Flats:CenterWorld(Cabin,Id)-FVector(480,0,0);
     FogReach::Move(PC,To,Id<0?-13:0);
     Cabin.Tell(Id<0?FString(TEXT("沿公路看旧站，绕过高坎去干河床")):FString(TEXT("回到地块   "))+FogReach::Name(Id));
@@ -111,6 +116,8 @@ void FFogReach::Clear()
 {
     for(auto& Part:Parts)if(Part.IsValid())Part->DestroyComponent();
     Parts.Reset();
+    Site.Clear();
+    Page=Rev=INDEX_NONE;Column=Row=0;
     Book={};bValid=bMap=false;Poll=0;Selected=INDEX_NONE;
 }
 
@@ -131,7 +138,20 @@ void FFogReach::Step(AFogCabin& Cabin)
         Poll=Now+2.;
         if(auto* V=Cabin.PC->Voyage())bValid=Book.Read(FogReach::Area(*V));
     }
-    if(Local(Cabin).Z< -100.)Leave(Cabin);
+    if(Local(Cabin).Z< -100.){Leave(Cabin);return;}
+    if(Page>=0&&Nearby(Cabin)!=(Page==Upgrades?Chest:Page))
+    {
+        OpenCamp(Cabin,INDEX_NONE);
+        Cabin.Tell(TEXT("已离开操作范围，请重新靠近"));
+    }
+    if(Site.Active())
+    {
+        const auto& C=Cabin.PC->Voyage()->Ledger.Camp;
+        FFogCamp Preview;
+        Preview.Built=C.Built;Preview.LastRelay=C.LastRelay;Preview.Power=C.Power;Preview.Pending=C.Pending;
+        Preview.Receive(FDateTime::UtcNow().ToUnixTimestamp());
+        Site.Step(Cabin.GetWorld()->GetDeltaSeconds(),Page==Chest||Page==Upgrades,Preview.Power>0);
+    }
 }
 
 bool FFogReach::Key(AFogCabin& Cabin,FKey K)
@@ -140,6 +160,7 @@ bool FFogReach::Key(AFogCabin& Cabin,FKey K)
     auto& PC=*Cabin.PC;
     auto* V=PC.Voyage();
     if(!V)return true;
+    if(Page>=0)return CampKey(Cabin,K);
     const int At=Here(Cabin);
     const auto Owner=Member(PC);
     const int Mine=Book.Mine(Owner);
@@ -176,6 +197,9 @@ bool FFogReach::Key(AFogCabin& Cabin,FKey K)
     if(K==EKeys::F||K==EKeys::M||K==EKeys::Escape)
     {
         bValid=Book.Read(Area(*V));
+        const int Place=Nearby(Cabin);
+        if(K==EKeys::F&&Place>=0)
+        {OpenCamp(Cabin,Place);return true;}
         Selected=K==EKeys::F&&bValid&&Owner.IsValid()&&Mine<0&&Book.Free(At)&&
             !V->bWriteBlocked&&!V->Suspended()?At:INDEX_NONE;
         bMap=true;Menu(PC,true);

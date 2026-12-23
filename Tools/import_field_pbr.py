@@ -32,7 +32,7 @@ def texture(src, label, suffix, fmt):
     return img
 
 
-def material(src, name):
+def material(src, name, finish=None):
     label = 'M_' + name
     path = base + '/Materials/' + label
     if lib.does_asset_exist(path):
@@ -55,12 +55,14 @@ def material(src, name):
     assert edit.connect_material_property(orm, 'G', prop.MP_ROUGHNESS)
     assert edit.connect_material_property(orm, 'B', prop.MP_METALLIC)
     assert edit.connect_material_property(normal, 'RGB', prop.MP_NORMAL)
+    if finish:
+        finish(mat, color, orm)
     edit.recompile_material(mat)
     assert lib.save_loaded_asset(mat, False)
     u.log('FIELD_PBR ' + name)
 
 
-def import_props(src, family, props, expected):
+def import_props(src, family, props, expected, finish=None):
     assert all((src / (k + '.fbx')).is_file() for k in expected)
     parts = os.getenv('RIDGE_WATCH_MESHES', '').split()
     if parts:
@@ -70,7 +72,7 @@ def import_props(src, family, props, expected):
 
     if not parts:
         for name in props:
-            material(src, family + name)
+            material(src, family + name, finish)
     path = src / 'retained.json'
     path.write_text(json.dumps({'meshes': list(expected), 'source_tangents': [k for k, v in expected.items() if v]}), 'utf8')
     os.environ['RIDGE_SCENE'] = str(path)

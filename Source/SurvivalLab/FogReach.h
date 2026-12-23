@@ -8,6 +8,24 @@ class AFogCabin;
 class ARidgeController;
 class ARidgeHUD;
 class UFogVoyage;
+struct FFogCamp;
+class UStaticMeshComponent;
+class UPointLightComponent;
+namespace FogCamp { enum class Order : uint8; }
+
+struct FFogCampScene
+{
+    TArray<TWeakObjectPtr<USceneComponent>> Parts;
+    TArray<TWeakObjectPtr<UStaticMeshComponent>> Lids;
+    TWeakObjectPtr<UStaticMeshComponent> Display;
+    TWeakObjectPtr<UPointLightComponent> Indicator;
+    bool bLit=false;
+    float Open=0;
+    bool Active()const{return !Parts.IsEmpty();}
+    bool Build(AActor& Anchor,FVector At,uint8 Built);
+    void Step(float Delta,bool LidOpen,bool RelayLit);
+    void Clear();
+};
 
 // A deed is permanent. A write to a new lot must never overwrite an older deed.
 UCLASS()
@@ -21,6 +39,8 @@ public:
 
 namespace FogReach
 {
+    void Move(ARidgeController& PC,FVector To,float Yaw);
+    void Menu(ARidgeController& PC,bool Open);
     constexpr int Plots=18;
     constexpr double Side=1600.;
     FVector Center(int Id);
@@ -44,6 +64,19 @@ namespace FogReach
 struct FFogReach
 {
     FogReach::FBook Book;
+    FFogCampScene Site;
+    enum EPlace { Clearing, Chest, Upgrades, Bench, Beacon };
+    int Page=INDEX_NONE,Rev=INDEX_NONE,Column=0,Row=0;
+    int Nearby(const AFogCabin& Cabin)const;
+    void OpenCamp(AFogCabin& Cabin,int Tab);
+    static constexpr int Rows=6;
+    int FirstRow(int Lane,int Count)const
+    {return Lane==Column?FMath::Clamp(Row-Rows/2,0,FMath::Max(0,Count-Rows)):0;}
+    bool SelectCampRow(const AFogCabin& Cabin,float X,float Y);
+    bool CampKey(AFogCabin& Cabin,FKey K);
+    bool RunOrder(AFogCabin& Cabin,FogCamp::Order Action);
+    void CampView(ARidgeHUD& H,const AFogCabin& Cabin)const;
+    void Prompt(ARidgeHUD& H,const AFogCabin& Cabin)const;
     TArray<TWeakObjectPtr<USceneComponent>> Parts;
     bool Active()const{return !Parts.IsEmpty();}
     bool bValid=false,bMap=false;
@@ -61,5 +94,6 @@ struct FFogReach
     void Draw(ARidgeHUD& H,const AFogCabin& Cabin)const;
 #if !UE_BUILD_SHIPPING
     static void Test(ARidgeController& PC);
+    static void TestCamp(ARidgeController& PC);
 #endif
 };

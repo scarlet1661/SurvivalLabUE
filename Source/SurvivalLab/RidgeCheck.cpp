@@ -131,6 +131,7 @@ void ARidgeController::Bench(float Dt)
     if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeStreet"))){StreetTest();return;}
     if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeReach"))){FFogReach::Test(*this);return;}
     if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeShore"))){FFogShore::Test(*this);return;}
+    if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeCamp"))){FFogReach::TestCamp(*this);return;}
     if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeDuty"))){DutyTest();return;}
     if(bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeOrigin")))
     {
