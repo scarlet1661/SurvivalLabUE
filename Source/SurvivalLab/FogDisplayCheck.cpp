@@ -346,19 +346,32 @@ void ARidgeController::DisplayBench()
             if(Check(Down&&Up,TEXT("physical down/up one pixel inside lower right")))Advance();
             break;
         }
-        case 1061:case 1064:
+        case 1061:
         {
-            const int Last=Stage==1061?FogStore::Slots+1:FogStore::CounterRow(FogStore::CareTobacco);
+            const auto Start=Physical(H->RoundAt+H->RoundSize*.5);
+            V->Sample.Y=H->RoundAngle.X;
+            if(!Check(H->RoundSize.X>0&&H->RoundProp&&H->RoundKind==0,TEXT("one standard cartridge on the counter")))return;
+            if(Check(Drag(Start,Start+FVector2D(.25*H->Scale*H->RoundSize.X,0)),TEXT("rotate real counter model without a purchase")))Advance(1067);
+            break;
+        }
+        case 1067:
+            if(!Check(!H->bRoundGrab&&FMath::Abs(FMath::FindDeltaAngleDegrees(V->Sample.Y,H->RoundAngle.X)-60.)<1.5,
+                    TEXT("market completes quarter-width drag of projectile")))return;
+            Frame(!bSelling&&Choice==FogStore::Slots+1&&V->Ledger.Credits==1800,TEXT("ui-23-round"),1068);
+            break;
+        case 1068:case 1064:
+        {
+            const int Last=Stage==1068?FogStore::Slots+1:FogStore::CounterRow(FogStore::CareTobacco);
             if(!Check(!bSelling&&Choice==Last&&V->Ledger.Credits==1800,FString::Printf(
                 TEXT("edge selects last item without spending got %d expected %d"),Choice,Last)))return;
-            const int First=Stage==1061?1:FogStore::CounterStart;
-            const auto Key=Stage==1061?EKeys::F10:EKeys::F9;
+            const int First=Stage==1068?1:FogStore::CounterStart;
+            const auto Key=Stage==1068?EKeys::F10:EKeys::F9;
             const auto* Tag=H->Buttons.FindByPredicate([&](const auto& B){return B.Key==Key&&B.Index==First&&B.Size.Y==38;});
             if(!Check(Tag!=nullptr,TEXT("counter caption is selectable")))return;
             const auto P=Physical(Tag->P+Tag->Size*.5);
             const bool Down=ProbePointer(GetWorld(),P,EProbe::Down,P);
             const bool Up=ProbePointer(GetWorld(),P,EProbe::Up,P);
-            if(Check(Down&&Up,TEXT("single caption press and release")))Advance(Stage==1061?1065:1066);
+            if(Check(Down&&Up,TEXT("single caption press and release")))Advance(Stage==1068?1065:1066);
             break;
         }
         case 1065:case 1066:

@@ -192,9 +192,8 @@ namespace FogSection
 {
     constexpr float Width=50.f, Height=30.f;
     constexpr float DetailZ(int I){return 4.f-I*4.5f;}
-    constexpr float FrontZ(int I){return 7.f-I*7.f;}
     constexpr float StackX(int I){return 7.f+I*3.f;}
-    constexpr float StackZ=10.5f,DetailX=12.f,FrontX=21.f,FeedX=-17.5f;
+    constexpr float StackZ=10.5f,DetailX=12.f,FeedX=-17.5f;
     constexpr float Midline(bool Long){return Long?-9.65f:6.45f;}
 }
 
@@ -220,8 +219,7 @@ void ARidgeHUD::PrepareSections()
     {
         const auto* Prop=FogStore::RoundProps[I];
         if(!Place(Prop,FogSection::StackX(I),FogSection::StackZ,FRotator(74,90,0))||
-            !Place(Prop,FogSection::DetailX,FogSection::DetailZ(I),FRotator(15,36,0))||
-            !Place(Prop,FogSection::FrontX,FogSection::FrontZ(I),FRotator(0,90,0),4.f))return;
+            !Place(Prop,FogSection::DetailX,FogSection::DetailZ(I),FRotator(15,36,0)))return;
     }
     PendingDisplays.Add(Lens);
 }
@@ -277,12 +275,11 @@ void ARidgeHUD::InspectRound(int32 Family,float X,float Y,float W,float H)
         Span*Scale,Span*.5f*Scale,0,0,1,1);
 }
 
-void ARidgeHUD::RoundDetail(int32 Family,float X,float Y,float W,float H,bool FaceOn)
+void ARidgeHUD::RoundDetail(int32 Family,float X,float Y,float W,float H)
 {
     if(Family<0||Family>=FogStore::Families||!SectionSurface||PendingDisplays.Num()||W<=0||H<=0)return;
-    const float U=FaceOn?FogSection::FrontX:FogSection::DetailX;
-    const float V=FaceOn?FogSection::FrontZ(Family):FogSection::DetailZ(Family);
-    const float Size=FaceOn?5.6f:6.4f,Tall=FaceOn?5.6f:3.55f;
+    const float U=FogSection::DetailX,V=FogSection::DetailZ(Family);
+    constexpr float Size=6.4f,Tall=3.55f;
     const float Unit=FMath::Min(W/Size,H/Tall);
     DrawMaterial(SectionSurface,Left+(X+(W-Size*Unit)*.5f)*Scale,Top+(Y+(H-Tall*Unit)*.5f)*Scale,
         Size*Unit*Scale,Tall*Unit*Scale,.5f+(U-Size*.5f)/FogSection::Width,.5f-(V+Tall*.5f)/FogSection::Height,

@@ -158,6 +158,13 @@ void ARidgeHUD::Market(ARidgeController* PC)
             Buttons.Add({{U,B},{W,H},Button,Pick});
             if(!Personal)
             {
+                const float Lit=Highlight(TagX,Tag,Hot);
+                const bool Current=I==Focus;
+                if(Current||Lit>.01f)
+                {
+                    Wash(TagX+1,Tag-10,Bay*Cell-2,39,Current?Opacity(SelectedInk,.88f):Opacity(TabFill,Lit),Opacity(Carbon,.22f),true);
+                    Panel(TagX+1,Tag+27,Bay*Cell-2,2,Current?Brass:Opacity(Steel,Lit));
+                }
                 const auto Name=IsMag(T.Kind)?FString(TEXT("弹匣")):IsBox(T.Kind)?FString(TEXT("标准弹")):FogStore::Label(T.Kind);
                 const int Ask=ShopCost(T.Kind);
                 Type(Name,TagX+2,Tag,Bay*Cell-4,14,I==Focus||Hot?Warm:Ivory,Heavy,.5f);
@@ -205,7 +212,7 @@ void ARidgeHUD::Market(ARidgeController* PC)
     Box(Mid+221,Y+91,133,35,TEXT("K   穿戴升级"),EKeys::K);
     Box(Mid+362,Y+91,152,35,TEXT("L   枪匠与弹药"),EKeys::L);
     const float U=Mid+16,F=Y+140;
-    Panel(Mid,F,Center,512,Shade);
+    LedgerLeaf(Mid,F,Center,512,Shade,Selling?Steel:Brass,.17f);
     Panel(Mid,F,Center,2,Selling?Steel:Brass);
     if(Id>=0)
     {
@@ -216,7 +223,16 @@ void ARidgeHUD::Market(ARidgeController* PC)
         Type(FString::Printf(TEXT("拥有  %d"),L.Count(Id)),U+322,F+33,160,17,Ash,Body,1);
         Panel(U,F+60,482,1,Rule);
         const int Art=FogService::CurrentModel(Id,Spec);
-        if(IsGear(Id)&&SlotOf(Id)==Primary)TileModel(Art,U+12,F+82,458,144,false);
+        const bool LongGun=IsGear(Id)&&SlotOf(Id)==Primary;
+        if(LongGun||IsBox(Id))BenchCloth(U,F+62,482,192);
+        else Vignette(U+241,F+159,238,97,Opacity(Medicine?Moss:Steel,.11f));
+        if(LongGun)
+        {
+            // The purchased and listed models share a real-scale lens with
+            // the armourer. Do not put a planned magazine into an empty well.
+            DeskModel(Art,Spec,Spec.Seated,U+73,F+68,336,180);
+            if(Over(U+73,F+68,336,180))Glyph(Icon::Mouse,U+449,F+72,22,Ash);
+        }
         else if(IsMag(Id))
         {
             Model(Art,U+7,F+64,142);
@@ -226,17 +242,42 @@ void ARidgeHUD::Market(ARidgeController* PC)
         }
         else if(IsBox(Id))
         {
-            RoundDetail(Family(Id),U+55,F+78,247,146);
-            RoundDetail(Family(Id),U+319,F+98,100,100,true);
+            InspectRound(Family(Id),U+69,F+69,344,172);
+            Glyph(Icon::Mouse,U+12,F+76,17,Paper);
+            Type(TEXT("拖动旋转"),U+35,F+84,105,15,bRoundGrab?Warm:Paper);
         }
         else Model(Art,U+147,F+68,188);
-        Type(FString::Printf(TEXT("%d × %d 格"),Dim.X,Dim.Y),U,F+234,121,16,Paper);
-        Type(FString::Printf(TEXT("%.2f kg"),Mass(Id)+Spec.MassDelta()),U+355,F+234,127,16,Paper,Body,1);
+        Type(FString::Printf(TEXT("%d × %d 格"),Dim.X,Dim.Y),U+9,F+235,108,16,Paper);
+        Type(FString::Printf(TEXT("%.2f kg"),Mass(Id)+Spec.MassDelta()),U+346,F+235,127,16,Paper,Body,1);
         FString Info=Status(Id,Spec);
-        if(IsGear(Id)&&SlotOf(Id)==Primary&&!Selling)Info=Readout(GradeOf(Id),Spec);
         if(Info.IsEmpty()&&IsGear(Id))Info=Effect(SlotOf(Id),GradeOf(Id));
         if(Info.IsEmpty())Info=FogWorks::Uses(Id);
-        if(IsMag(Id)&&Rounds(Id))
+        if(LongGun&&!Selling)
+        {
+            const auto Specs=Balance(GradeOf(Id),Spec);
+            const auto& Active=V->Selected;
+            const auto Comparison=Balance(Active.Rank[Primary],Active.Details[Primary]);
+            const bool Compare=Active.Rank[Primary]>0;
+            auto Stat=[&](int I,const TCHAR* Title,int Value,int Base)
+            {
+                const float Col=U+124.f*I;
+                const int Delta=Compare?Value-Base:0;
+                if(I)Panel(Col-8,F+263,1,31,Rule);
+                Type(Title,Col,F+273,48,15,Ash);
+                Type(LexToString(Value),Col+45,F+273,40,18,Ivory,Dial);
+                if(Delta)Type(FString::Printf(TEXT("%+d"),Delta),Col+76,F+273,34,14,Delta>0?Moss:Alert,Dial,1);
+                Meter(Col,F+289,108,3,Value/150.f,Delta<0?Alert:Delta>0?Moss:Steel);
+                if(Compare)Panel(Col+108*FMath::Clamp(Base/150.f,0.f,1.f)-1,F+287,2,7,Ivory);
+            };
+            Stat(0,TEXT("射速"),Specs.Pace,Comparison.Pace);
+            Stat(1,TEXT("控制"),Specs.Control,Comparison.Control);
+            Stat(2,TEXT("举起"),Specs.Focus,Comparison.Focus);
+            Stat(3,TEXT("威力"),Specs.Power,Comparison.Power);
+            Type(Compare?TEXT("对比主武器    /    ")+Variant(Primary,Active.Rank[Primary]):TEXT("武器性能"),
+                U+4,F+392,275,16,Ash);
+            Type(FString::Printf(TEXT("%d RPM    /    %.2f MOA"),Specs.RPM(),Specs.MOA),U+282,F+392,196,16,Paper,Body,1);
+        }
+        else if(IsMag(Id)&&Rounds(Id))
         {
             RoundDetail(Family(Id),U+144,F+254,78,40);
             Type(FString(TEXT("下一发    "))+Series(Family(Id)).Name,U+239,F+277,184,17,Paper,Heavy);

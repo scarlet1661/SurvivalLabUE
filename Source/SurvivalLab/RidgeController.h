@@ -499,7 +499,7 @@ public:
     int32 AmmoTrack(int32 Shell,const FFogSpec& Spec,float X,float Y,float W,float H,bool Inspect=false);
     void MagazineCard(int K,const FFogSpec& Spec,const FString& Parent,float X,float Y,bool Turned);
     void MagazineSample(int32 Family,float X,float Y,float W,float H);
-    void RoundDetail(int32 Family,float X,float Y,float W,float H,bool FaceOn=false);
+    void RoundDetail(int32 Family,float X,float Y,float W,float H);
     void PrepareSections();
     void RenderItemMenu(ARidgeController* PC);
     bool ItemMenuKey(ARidgeController* PC,FKey Key);

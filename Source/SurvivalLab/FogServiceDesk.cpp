@@ -290,9 +290,12 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
     else
     {
         const auto Tint=SupplyTint(C);
-        MagazineSample(C,M+12,T+49,316,191);
-        RoundDetail(C,M+362,T+70,165,103);
-        RoundDetail(C,M+400,T+166,78,78,true);
+        BenchCloth(M+12,T+58,MW-24,181);
+        MagazineSample(C,M+19,T+58,303,181);
+        Panel(M+334,T+74,1,147,Opacity(Ash,.35f));
+        InspectRound(C,M+341,T+82,203,109);
+        Glyph(Icon::Mouse,M+379,T+197,17,Paper);
+        Type(TEXT("拖动旋转"),M+401,T+206,102,15,bRoundGrab?Warm:Paper);
         Type(TEXT("30 发弹匣   /   剖面样件"),M+12,T+262,316,17,Paper,Body,.5f);
         Type(FString(SeriesRow.Name)+TEXT("弹"),M+350,T+262,187,17,Tint,Body,.5f);
         Panel(M+18,T+289,525,1,Rule);

@@ -303,7 +303,8 @@ void ARidgeHUD::DrawIndex(ARidgeController* PC)
     Buttons.Reset();
     Panel(0,0,Width,Height,Veil);
     Plate(X,Y,1298,706,Carbon,14);
-    Panel(X,Y,1298,77,Shade);
+    Wash(X,Y,1298,77,Shade,Carbon);
+    ChartPrint(X,Y+1,1298,75,.27f,.65f);
     Panel(X,Y,5,77,Brass);
     Mark(A,Y+16,44,Brass);
     Type(TEXT("物品图鉴"),A+60,Y+39,149,30,Ivory,Heavy);
@@ -312,7 +313,9 @@ void ARidgeHUD::DrawIndex(ARidgeController* PC)
         const bool Focus=Tab==I;
         const float L=B+I*165;
         const bool Hover=Over(L,Y+1,161,75);
-        if(Focus||Hover)Panel(L,Y+1,161,74,Focus?SelectedInk:SteelPlate);
+        const float Light=Highlight(L,Y,Hover);
+        if(Focus||Light>.01f)
+            Wash(L,Y+1,161,74,Focus?SelectedInk:Opacity(SteelPlate,Light),Opacity(Carbon,.025f),true);
         KeyTag(L+14,Y+39,23,LexToString(I+1),Focus||Hover);
         Type(Chapters[I].Name,L+45,Y+39,107,18,Focus?Warm:Hover?Ivory:Paper,Heavy,.5f);
         if(Focus)Panel(L,Y+74,161,3,Brass);
@@ -329,7 +332,8 @@ void ARidgeHUD::DrawIndex(ARidgeController* PC)
         if(List(I).IsEmpty())continue;
         const float H=T+Row++*Step,SizeY=Step-3;
         const bool On=Group==I,Hover=Over(A,H,188,SizeY);
-        if(On||Hover)Panel(A,H,188,SizeY,On?TabFill:SteelPlate);
+        const float Light=Highlight(A,H,Hover);
+        if(On||Light>.01f)Wash(A,H,188,SizeY,On?TabFill:Opacity(SteelPlate,Light),Carbon);
         if(On)Panel(A,H,3,SizeY,Moss);
         Type(Sections[I],A+14,H+SizeY*.5f,135,18,On?Ivory:Paper,On?Heavy:Body);
         Type(LexToString(List(I).Num()),A+140,H+SizeY*.5f,32,16,On?Moss:Ash,Dial,1);
@@ -342,8 +346,9 @@ void ARidgeHUD::DrawIndex(ARidgeController* PC)
         const int Kind=Items[I];
         const float L=B+(Single?0:(I%2)*280),H=T+(Single?I:I/2)*110;
         const bool Focus=K==Kind,Hover=Over(L,H,Span,102);
-        Wash(L,H,Span,102,Focus?SelectedInk:Hover?TabFill:SteelPlate,Focus?SelectedInk:Shade);
-        if(Focus)Panel(L,H,3,102,Brass);
+        const float Light=Highlight(L,H,Hover);
+        Wash(L,H,Span,102,Focus?SelectedInk:FMath::Lerp(SteelPlate,TabFill,Light),Shade);
+        if(Focus||Light>.01f)Panel(L,H,3,102,Focus?Brass:Opacity(Moss,Light));
         Model(FogStore::Model(Kind),L+9,H+5,92);
         Type(Title(Kind),L+110,H+34,Span-123,19,Focus?Warm:Ivory,Heavy);
         const auto Size=FogStore::Shape(Kind);
@@ -375,13 +380,15 @@ void ARidgeHUD::DrawIndex(ARidgeController* PC)
         }
     }
     const auto Size=FogStore::Shape(K);
-    Wash(C,T,458,267,SteelPlate,Shade,true);
-    for(int J=0;J<6;++J)
+    const bool Rifle=FogStore::IsGear(K)&&FogStore::SlotOf(K)==FogStore::Primary;
+    if(Rifle||FogStore::IsBox(K)||Group==Attachments||Group==InsertsGroup)BenchCloth(C,T,458,267);
+    else
     {
-        const auto D=Opacity(Rule,.36f);
-        Panel(C+18,T+26+J*43,422,1,D);
+        Wash(C,T,458,267,SteelPlate,Shade,true);
+        Vignette(C+229,T+134,226,130,Opacity(SeaGlass,.15f));
     }
     if(FogStore::IsBox(K))InspectRound(FogStore::Family(K),C+12,T+34,434,218);
+    else if(Rifle)DeskModel(FogStore::Model(K),FFogSpec{},INDEX_NONE,C+19,T+35,420,225);
     else Model(FogStore::Model(K),C+102,T+6,255);
     Type(Sections[Group],C+15,T+24,132,15,Moss,Heavy);
     Type(FString::Printf(TEXT("%d × %d"),Size.X,Size.Y),C+355,T+24,84,17,Paper,Heavy,1);
@@ -391,7 +398,8 @@ void ARidgeHUD::DrawIndex(ARidgeController* PC)
     FogText::Note(*this,How(K),C+3,T+383,454,16,Paper,Body);
     Panel(C,T+408,458,1,Rule);
     const auto Source=Sources(Book,K);
-    Type(TEXT("获得途径"),C+3,T+437,190,16,Moss,Heavy);
+    Panel(C+3,T+428,3,18,SeaGlass);
+    Type(TEXT("获得途径"),C+16,T+437,190,16,Moss,Heavy);
     Type(Source.Key,C+3,T+474,454,17,Ivory,Heavy);
     FogText::Note(*this,Source.Value,C+3,T+516,454,16,Paper,Body);
     Panel(A,Y+658,1253,1,Rule);
