@@ -4,6 +4,7 @@
 #include "RidgeSession.h"
 #include "RidgeRival.h"
 #include "FogRun.h"
+#include "FogSun.h"
 #include "FogPoint.h"
 #include "EngineUtils.h"
 #include "Engine/StaticMeshActor.h"
@@ -478,6 +479,8 @@ void ARidgeController::FogBench()
             Require(Me.Cargo.Num()==V->SampleCount&&S.Caches[0].Contents.Num()==0&&Ch->Pack()->CargoCells>=2,TEXT("return resumes the cargo, contested cache and pack mass"));
             Require(S.Elapsed-V->CheckClock<1.2f&&FVector::Dist2D(V->Sample,Ch->FootPoint())<2&&S.Visitor==V->Expected,TEXT("position, clock and rare roll retained"));
             Require(V->Ledger.Expeditions==1&&V->Ledger.Revision==1,TEXT("resume does not bill twice"));
+            Require(Run->SolarHour>=0.f&&FFogSun(Run->SolarHour).Ray.Equals(FFogSun(FFogSun::Now()).Ray,.002),
+                TEXT("North Ridge resumes with the current sun, independently of the saved countdown"));
             if(Grade)
             {
                 Require(Ch->Stance==ERidgeStance::Prone,TEXT("resume restores prone stance"));
@@ -719,6 +722,8 @@ void ARidgeController::BasinBench()
         if(!Verify(S.MapId==1&&Me.Count(1)>0&&S.Caches[0].Contents.IsEmpty()&&S.Seed==V->Expected&&S.Visitor==V->SampleCount&&S.Elapsed>=V->CheckClock&&
             S.Elapsed-V->CheckClock<1.2f&&FVector::Dist2D(V->Sample,Ch->FootPoint())<3&&Ch->WadeDrag>.43f&&
             AtHeight(0,16)&&AtHeight(1,.7f),TEXT("resume restores wet surface, position, time, rivals and seed")))return;
+        if(!Verify(Run->SolarHour>=0.f&&FFogSun(Run->SolarHour).Ray.Equals(FFogSun(FFogSun::Now()).Ray,.002),
+            TEXT("Tidal Basin resumes with the current sun, independently of the saved countdown")))return;
         Mark(FVector(-2304,0,0));Inject(EKeys::W,true);Advance();return;
     }
     if(Stage==1&&Ch->FootPoint().X>=-1870)

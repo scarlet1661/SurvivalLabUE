@@ -199,6 +199,8 @@ for kind in ("Sky","Peak","Water","Fire","Smoke"):
         assert assets["Field/SM_Cabin"+kind+"06"].get_material(0)==mat,kind
     else:
         assert "CoastalLight" in parameters and (kind!="Water" or "Canal" in parameters),kind
+assert {"SolarVector","CoastalLight"}<=set(map(str,u.MaterialEditingLibrary.get_vector_parameter_names(assets["Materials/M_CoastSky"])))
+assert "CoastalLight" in set(map(str,u.MaterialEditingLibrary.get_vector_parameter_names(assets["Materials/M_SolarPeak"])))
 assert assets["Field/SM_CabinCoast06"].get_material(0)==assets["Materials/M_Peak"]
 u.log("[Ridge] COAST_READ two PBR assets, anchored layers and depth-tested smoke and fire")
 # O08. The 606 cm shell has three pairs of 8 cm hinge projections.

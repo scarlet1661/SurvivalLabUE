@@ -1,4 +1,8 @@
 #include "FogRun.h"
+#include "FogSun.h"
+#include "RidgeController.h"
+#include "Engine/StaticMeshActor.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "FogCareer.h"
 #include "FogPoint.h"
 #include "RidgeCharacter.h"
@@ -115,6 +119,30 @@ void AFogRun::SetUpScene()
         else Fill=Light;
     }
     for(TActorIterator<ASkyLight> It(GetWorld());It;++It)Horizon=It->FindComponentByClass<USkyLightComponent>();
+    // Swap only the local world's instances. The practice range keeps its authored sky.
+    for(TActorIterator<AStaticMeshActor> It(GetWorld());It;++It)
+    {
+        auto* Part=It->GetStaticMeshComponent();
+        if(!Part||!Part->GetStaticMesh())continue;
+        if(Part->GetStaticMesh()->GetFName()==TEXT("SM_AlpineSky"))
+        {
+            auto* Mat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Ridge/Materials/M_CoastSky.M_CoastSky"));
+            if(ensure(Mat)){Dome=Part;FieldSky=Part->CreateDynamicMaterialInstance(0,Mat);}
+        }
+        const int32 Rock=Part->GetMaterialIndex(TEXT("Peak"));
+        if(Rock==INDEX_NONE)continue;
+        if(!FarLand)
+        {
+            auto* Mat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Ridge/Materials/M_SolarPeak.M_SolarPeak"));
+            if(ensure(Mat))FarLand=UMaterialInstanceDynamic::Create(Mat,this);
+        }
+        if(FarLand)Part->SetMaterial(Rock,FarLand);
+    }
+#if !UE_BUILD_SHIPPING
+    // Camera comparison fixtures share one sun angle. Normal travel and F6
+    // resume tests use the live world clock on both sides of the transition.
+    if(Local&&Local->bTesting&&FParse::Param(FCommandLine::Get(),TEXT("RidgeKit")))PreviewHour=9.f;
+#endif
     LoadFieldSounds();
     UE_LOG(LogTemp,Display,TEXT("FOG_LINE field=%d leg=%d station=%d fans=%d cues=%d lights=%d%d%d fog=%d"),
         R().MapId,R().Line.Leg,R().Line.CacheId,Fans.Num(),FieldSounds.Num(),
@@ -317,29 +345,43 @@ void AFogRun::AnimateScene(float Dt)
     for(const auto& Entry:S.Runners)
         if(auto* AI=Entry.Pilot.Get();AI&&Entry.IsActive())
             AI->SightRadius=(2200+AI->SkillRank*260)*(1.f-.46f*Blend);
-    if(FMath::Abs(SceneBlend-Blend)<.022f)return;
+    float Hour=FFogSun::Now();
+#if !UE_BUILD_SHIPPING
+    if(PreviewHour>=0.f)Hour=PreviewHour;
+#endif
+    if(Hour==SolarHour&&FMath::Abs(SceneBlend-Blend)<.022f)return;
+    SolarHour=Hour;
+    const FFogSun Tide(Hour);
     SceneBlend=Blend;
     const bool Wet=S.MapId==1;
     const float Grey=FMath::Min(.98f,(Wet?.29f:0.f)+.28f*S.Level+.89f*Blend);
+    if(FieldSky)
+    {
+        FieldSky->SetVectorParameterValue(TEXT("SolarVector"),Tide.Direction());
+        FieldSky->SetVectorParameterValue(TEXT("CoastalLight"),Tide.SkyColor()*(1.f-.42f*Grey));
+    }
+    if(FarLand)FarLand->SetVectorParameterValue(TEXT("CoastalLight"),Tide.LandColor());
     if(auto* Key=Sun.Get())
     {
-        Key->SetLightColor(FMath::Lerp(FLinearColor(1,.706f,.426f),FLinearColor(.75f,.84f,.96f),Grey));
-        Key->SetIntensity(5.91f-4.64f*Grey);
+        Key->SetWorldRotation(Tide.LightRotation());
+        const auto SunTint=FMath::Lerp(FLinearColor(1,.806f,.608f),FLinearColor(.75f,.84f,.96f),Grey);
+        Key->SetLightColor(Tide.KeyColor(SunTint));
+        Key->SetIntensity((5.91f-4.64f*Grey)*Tide.Direct);
     }
     if(auto* Light=Fill.Get())
     {
-        Light->SetIntensity(.95f-.44f*Grey);
+        Light->SetIntensity((.95f-.44f*Grey)*FMath::Lerp(.19f,1.f,Tide.Day));
         Light->SetLightColor(FLinearColor(.49f,.69f,.92f));
     }
-    if(auto* Sky=Horizon.Get())Sky->SetIntensity(.64f+.16f*Grey);
+    if(auto* Sky=Horizon.Get())Sky->SetIntensity((.64f+.16f*Grey)*FMath::Lerp(.27f,1.f,Tide.Day));
     if(auto* Air=Valley.Get())
     {
         Air->SetFogDensity(.021f+Grey*.017f+Blend*.224f);
-        Air->SetFogInscatteringColor(FMath::Lerp(FLinearColor(.717f,.514f,.347f),FLinearColor(.223f,.305f,.337f),Grey));
+        Air->SetFogInscatteringColor(Tide.MistColor()*FMath::Lerp(FLinearColor(.717f,.514f,.347f),FLinearColor(.223f,.305f,.337f),Grey));
         Air->SetStartDistance(1230.f-875.f*Blend);
         Air->SetFogMaxOpacity(.92f);
         Air->SetDirectionalInscatteringExponent(12.f);
-        Air->SetDirectionalInscatteringColor(FMath::Lerp(FLinearColor(.38f,.175f,.067f),FLinearColor(.024f,.056f,.065f),Grey));
+        Air->SetDirectionalInscatteringColor(Tide.MistColor()*FMath::Lerp(FLinearColor(.38f,.175f,.067f),FLinearColor(.024f,.056f,.065f),Grey));
     }
     if(IsValid(AirSound))AirSound->SetVolumeMultiplier(.044f+Grey*.07f+Blend*.052f);
 }

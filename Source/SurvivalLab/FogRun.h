@@ -202,6 +202,13 @@ public:
     TWeakObjectPtr<class UDirectionalLightComponent> Sun;
     TWeakObjectPtr<class UDirectionalLightComponent> Fill;
     TWeakObjectPtr<class USkyLightComponent> Horizon;
+    UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> FieldSky;
+    UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> FarLand;
+    TWeakObjectPtr<UStaticMeshComponent> Dome;
+    float SolarHour=-1.f;
+#if !UE_BUILD_SHIPPING
+    float PreviewHour=-1.f;
+#endif
     float BladeAngle=0,SceneBlend=-1;
     int32 SealMount=-999;
     bool bArrivalSound=false;

@@ -4,6 +4,7 @@
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "FogRun.h"
+#include "FogSun.h"
 #include "FogWatch.h"
 #include "FogCareer.h"
 #include "FogBasin.h"
@@ -19,7 +20,8 @@ void ARidgeHUD::DistrictMap(ARidgeController* PC,AFogRun* Run)
     const auto& W=Run->Player();
     const float A=X+854;
     PaperWindow(X,Y,1300,722,TEXT("行动地图"),FString());
-    Type(S.MapId==0?TEXT("01   /   北岭转运站"):TEXT("02   /   沉泵湾"),X+258,Y+40,202,17,Ash);
+    Type(S.MapId==0?TEXT("01   /   北岭转运站"):TEXT("02   /   沉泵湾"),X+258,Y+27,168,17,Paper);
+    Type(FFogSun::Readout(Run->SolarHour),X+258,Y+52,168,15,Steel);
     const auto& Book=PC->Voyage()->Ledger;
     const auto Here=W.Body->FootPoint();
     const FString Goal=FogWorks::ShortGoal(Book,&W,INDEX_NONE,S.bPractice);

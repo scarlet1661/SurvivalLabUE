@@ -2,6 +2,7 @@
 #include "FogWorkshop.h"
 #include "RidgeCharacter.h"
 #include "FogRun.h"
+#include "FogSun.h"
 #include "FogCabin.h"
 #include "FogCabinStores.h"
 #include "FogCareer.h"
@@ -76,9 +77,10 @@ void ARidgeHUD::Departure(ARidgeController* PC)
     Type(Map?TEXT("TIDAL BASIN"):TEXT("NORTH RIDGE"),X+85,T+30,142,18,Ivory,Dial);
     if(!Saved)Box(X+W-116,T+12,103,37,TEXT("D  换区"),EKeys::D);
     Type(Map?TEXT("沉泵湾"):TEXT("北岭转运站"),X+16,T+192,W-30,36,Ivory,Heavy);
+    Type(FFogSun::Readout(FFogSun::Now()),X+217,T+195,W-234,17,Ivory,Heavy,1);
     Panel(X,T+233,W,118,Shade);
     const auto Risk=Rank==0?Moss:Rank==1?Warm:Alert;
-    Glyph(Rank==0?Icon::Sun:Rank==1?Icon::Cloud:Icon::Rain,X+16,T+249,28,Risk);
+    Glyph(Rank==0?Icon::Shield:Rank==1?Icon::Alert:Icon::Rain,X+16,T+249,28,Risk);
     Type(Fog::Grade(Rank),X+54,T+263,72,23,Ivory,Heavy);
     Meter(X+128,T+260,69,6,(Rank+1)/3.f,Risk,3);
     if(!Saved)

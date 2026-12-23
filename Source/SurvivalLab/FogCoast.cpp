@@ -1,4 +1,5 @@
 #include "FogCabin.h"
+#include "FogSun.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/LocalLightComponent.h"
@@ -67,7 +68,12 @@ void AFogCabin::BoardCoast(bool On)
         if(auto* PanelMesh=SkyPanel.Get();PanelMesh&&PanelMesh->GetMaterial(0)==CoastSky)
             PanelMesh->SetMaterial(0,OriginalSky);
         for(const auto& Entry:SeaLights)
-            if(auto* Sun=Entry.Key.Get())Sun->SetIntensity(Entry.Value);
+            if(auto* Sun=Entry.Light.Get())
+            {
+                Sun->SetIntensity(Entry.Intensity);
+                Sun->SetWorldRotation(Entry.Rotation);
+                Sun->SetLightColor(FLinearColor::FromSRGBColor(Entry.Color));
+            }
         if(auto* Light=SkyFill.Get())Light->SetIntensity(SavedFill);
         if(auto* Air=SeaMist.Get())Air->SetFogInscatteringColor(SavedAir);
         SeaLights.Reset();
@@ -75,7 +81,7 @@ void AFogCabin::BoardCoast(bool On)
         SkyFill.Reset();
         SkyPanel.Reset();
         OriginalSky=nullptr;
-        Daylight=-1.f;
+        SolarHour=Daylight=-1.f;
         return;
     }
     for(TActorIterator<AStaticMeshActor> It(GetWorld());It;++It)
@@ -90,7 +96,8 @@ void AFogCabin::BoardCoast(bool On)
         }
     }
     for(TActorIterator<ADirectionalLight> It(GetWorld());It;++It)
-        if(auto* Sun=It->FindComponentByClass<UDirectionalLightComponent>())SeaLights.Emplace(Sun,Sun->Intensity);
+        if(auto* Sun=It->FindComponentByClass<UDirectionalLightComponent>())
+            SeaLights.Add(FPortLamp{Sun,Sun->Intensity,Sun->GetComponentRotation(),Sun->LightColor});
     for(TActorIterator<ASkyLight> It(GetWorld());It;++It)
         if(auto* Light=It->FindComponentByClass<USkyLightComponent>())
         {
@@ -110,28 +117,34 @@ void AFogCabin::BoardCoast(bool On)
 
 void AFogCabin::UpdateCoast()
 {
-    float Hour=float(FDateTime::Now().GetTimeOfDay().GetTotalHours());
+    float Hour=FFogSun::Now();
 #if !UE_BUILD_SHIPPING
     if(PreviewHour>=0)Hour=PreviewHour;
 #endif
-    const float Sunlight=1.f-FMath::SmoothStep(5.f,7.25f,FMath::Abs(Hour-12.f));
-    if(FMath::Abs(Sunlight-Daylight)>.0005f)
+    if(Hour!=SolarHour)
     {
-        Daylight=Sunlight;
-        const auto Lit=[Sunlight](FLinearColor Night)
-        {
-            return FMath::Lerp(Night,FLinearColor::White,Sunlight);
-        };
-        CoastSky->SetVectorParameterValue(TEXT("CoastalLight"),Lit({.024f,.044f,.084f}));
-        CoastLand->SetVectorParameterValue(TEXT("CoastalLight"),Lit({.044f,.074f,.11f}));
-        SeaSurface->SetVectorParameterValue(TEXT("CoastalLight"),Lit({.34f,.57f,.88f}));
+        SolarHour=Hour;
+        const FFogSun Tide(Hour);
+        Daylight=Tide.Day;
+        CoastSky->SetVectorParameterValue(TEXT("SolarVector"),Tide.Direction());
+        CoastSky->SetVectorParameterValue(TEXT("CoastalLight"),Tide.SkyColor());
+        CoastLand->SetVectorParameterValue(TEXT("CoastalLight"),Tide.LandColor());
+        SeaSurface->SetVectorParameterValue(TEXT("CoastalLight"),Tide.Lit({.34f,.57f,.88f}));
         const float Dusk=1.f-FMath::SmoothStep(.04f,.56f,Daylight);
         BridgeGlass->SetVectorParameterValue(TEXT("WindowLight"),FLinearColor(.68f,.33f,.099f)*Dusk);
         MastLamps->SetVectorParameterValue(TEXT("WindowLight"),FLinearColor(2.85f,1.93f,1.4f)*Dusk);
         for(const auto& Entry:SeaLights)
-            if(auto* Sun=Entry.Key.Get())Sun->SetIntensity(Entry.Value*FMath::Lerp(.079f,1.f,Daylight));
+            if(auto* Sun=Entry.Light.Get())
+            {
+                if(Sun->CastShadows)
+                {
+                    Sun->SetWorldRotation(Tide.LightRotation());
+                    Sun->SetLightColor(Tide.KeyColor(FLinearColor::FromSRGBColor(Entry.Color)));
+                }
+                Sun->SetIntensity(Entry.Intensity*(Sun->CastShadows?Tide.Direct:FMath::Lerp(.079f,1.f,Daylight)));
+            }
         if(auto* Light=SkyFill.Get())Light->SetIntensity(SavedFill*FMath::Lerp(.175f,1.f,Daylight));
-        if(auto* Air=SeaMist.Get())Air->SetFogInscatteringColor(SavedAir*Lit({.019f,.036f,.066f}));
+        if(auto* Air=SeaMist.Get())Air->SetFogInscatteringColor(SavedAir*Tide.MistColor());
     }
     // Keep the waterline immersed even at full travel. Do not move the shore,
     // tanks, cabin, collision volumes or the player's camera with the escort.

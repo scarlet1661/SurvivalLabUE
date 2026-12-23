@@ -72,7 +72,7 @@ namespace Fog
     }
     FString Grade(int32 Level)
     {
-        return Level==0?TEXT("清晨"):Level==1?TEXT("警戒"):TEXT("风暴");
+        return Level==0?TEXT("常规"):Level==1?TEXT("警戒"):TEXT("风暴");
     }
 }
 int32 FFogLedger::Value()const

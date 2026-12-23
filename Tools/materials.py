@@ -231,6 +231,31 @@ def coast_light(base):
     light=node('VectorParameter',-773,-758,parameter_name=u.Name('CoastalLight'),default_value=u.LinearColor(1,1,1,1))
     return mul(base,light,-406,-506)
 
+def solar_sky(cloud):
+    # Discard the sunrise baked into the old dome. Derive the apparent position
+    # from the world-space camera ray, even away from the centre of the dome.
+    direction=node('VectorParameter',-1390,-740,parameter_name=u.Name('SolarVector'),default_value=u.LinearColor(0,.60,.80,1))
+    return shader('Shared coastal ephemeris',-903,-960,3,"""
+float3 ray=-normalize(ViewRay);
+float3 sun=normalize(Solar.xyz);
+float rise=smoothstep(-.21,.20,sun.z);
+float dusk=1.-smoothstep(.015,.34,abs(sun.z));
+float h=saturate(max(0.,ray.z)*1.2);
+float veil=saturate(Clouds.r*1.32-.15);
+float3 base=lerp(float3(.71,.70,.65),float3(.108,.171,.247),sqrt(h));
+float side=saturate(dot(ray,sun));
+float3 amber=float3(1.,.405,.139);
+base=lerp(base,lerp(float3(.46,.31,.29),amber,.83*side*side),dusk*(1.-h)*.86);
+base*=.72+.53*veil;
+float3 disc=lerp(amber,float3(1.,.89,.72),smoothstep(0.,.45,sun.z));
+base+=disc*(.19*pow(side,8.)+.42*pow(side,47.)+.51*pow(side,230.)+
+        3.7*smoothstep(.99991,.99998,side))*(1.-.82*veil)*rise;
+float moon=saturate(dot(ray,-sun));
+base+=float3(.66,.78,.92)*(.27*pow(moon,38.)+1.6*pow(moon,450.)+
+        17.*smoothstep(.99989,.99996,moon))*(1.-.81*veil)*(1.-rise);
+return base;
+""",Clouds=cloud,Solar=direction,ViewRay=node('CameraVectorWS',-1370,-990))
+
 def shore_glow(base,water=False):
     # The same three sources as the lit wrecks in Cabin/coast.py. Light is
     # attached to the water and land themselves, so real geometry occludes it.
@@ -276,10 +301,10 @@ return Surface.rgb+float3(.84,.161,.022)*heat*(1.-.72*Haze.y);
 """
     return shader('Shore fire spill',-95,690,3,code,Surface=base,**inputs)
 
-for key in list(surface_sets)+list(cutouts)+['Glass','Peak','Glow','Sky','Leaf','CoastSky','CoastPeak','CoastWater']:
+for key in list(surface_sets)+list(cutouts)+['Glass','Peak','Glow','Sky','Leaf','CoastSky','CoastPeak','CoastWater','SolarPeak']:
     if selected and key not in only:continue
     coastal=key.startswith('Coast')
-    name=key.removeprefix('Coast')
+    name=key.removeprefix('Coast').removeprefix('Solar')
     m=mat('M_'+key)
     v=node('VertexColor',-1250,-420)
     base=v
@@ -287,11 +312,10 @@ for key in list(surface_sets)+list(cutouts)+['Glass','Peak','Glow','Sky','Leaf',
         m.set_editor_property('shading_model',u.MaterialShadingModel.MSM_UNLIT)
         if name=='Sky':
             cloud=masked('Cirrus',-1220,-83)
-            veil=amount(cloud,.72,1.33,-835,-110)
-            base=mul(v,veil,-540,-294)
+            base=solar_sky(cloud) if coastal else mul(v,amount(cloud,.72,1.33,-835,-110),-540,-294)
         if name=='Peak':
             base=mul(v,amount(masked('Quarry',-1225,-115),.60,1.18,-832,-143),-543,-277)
-        if coastal:base=coast_light(base)
+        if coastal or key=='SolarPeak':base=coast_light(base)
         if coastal and name=='Peak':base=shore_glow(base)
         output(scale(base,1.42 if name=='Sky' else .89 if name=='Peak' else 2.45,-265,-143),p.MP_EMISSIVE_COLOR)
     else:

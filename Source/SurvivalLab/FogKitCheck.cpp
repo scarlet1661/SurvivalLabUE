@@ -8,6 +8,8 @@
 #include "RidgeSession.h"
 #include "FogCareer.h"
 #include "FogRun.h"
+#include "FogSun.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "FogInjuryView.h"
 #include "FogPoint.h"
 #include "FogPointerCheck.h"
@@ -212,16 +214,33 @@ void ARidgeController::FieldKitBench()
         const bool Basin=Run->R().MapId==1;
         if(Stage==0&&Elapsed>=.35f)
         {
-            int Finds=0;
+            // A hit would tint the image and mask the color change being compared.
+            for(auto& Other:Run->R().Runners)if(Other.Id&&Other.Pilot.IsValid())
+            {
+                Other.Pilot->StopRace();
+                Other.Pilot->SetActorTickEnabled(false);
+                Other.NextPlan=1.e5f;
+            }
+            int Finds=0,Drawers=0;
             for(const auto& Crate:Run->R().Caches)for(int Kind:Crate.Extras)
                 if(FogStore::IsSidearm(Kind))
                 {
+                    // The independent armory is a loose drawer find. It must
+                    // never count as the one paired supply cache on the route.
+                    if(Crate.RoomSlot>=0)
+                    {
+                        if(!Test(Kind==FogStore::Sidearms+int(Basin)&&Crate.bSearched&&Crate.Extras.Num()==1&&
+                            FString(FogRoom::Source(Crate.RoomSlot))==TEXT("武器库抽屉"),
+                            TEXT("one local sidearm sits alone in the separate armory drawer")))return;
+                        ++Drawers;
+                        continue;
+                    }
                     if(!Test(Kind==FogStore::Sidearms+int(Basin)&&Crate.Serial>=14&&
                         Crate.Serial<Fog::Relay&&Crate.Serial!=Run->R().Line.CacheId&&Crate.StockCount(FogStore::Supply(0,6))>=1,
                         TEXT("local sidearm and a compatible magazine share a cache off the entry and contract route")))return;
                     ++Finds;
                 }
-            if(!Test(Finds==1,TEXT("one shelf collectible on this route")))return;
+            if(!Test(Finds==1&&Drawers==1,TEXT("one paired collectible on the route and one independent drawer")))return;
             int LoadedCases=0,WithSidearm=0;
             for(const auto& Crate:Run->R().Caches)
             {
@@ -261,6 +280,45 @@ void ARidgeController::FieldKitBench()
             if(!Test(Lights==2&&Breakers==2,TEXT("both approaches issue finite castables")))return;
         }
         if(!Mesh||!Mesh->GetStaticMesh()){Test(false,TEXT("weathered mesh present"));return;}
+        if(Stage>=14)
+        {
+            static constexpr float Hours[]={6.5f,12.f,17.75f,1.f};
+            static const TCHAR* Names[]={TEXT("dawn"),TEXT("noon"),TEXT("dusk"),TEXT("night")};
+            const int Index=(Stage-14)/2;
+            if(Stage%2==0)
+            {
+                if(Index==0)
+                {
+                    const FDateTime StartUTC(2026,12,23,20,0,0);
+                    if(!Test(FFogSun::HourUTC(StartUTC)==0&&FFogSun::HourUTC(StartUTC+FTimespan::FromHours(2))==12.f&&
+                        FFogSun::HourUTC(StartUTC+FTimespan::FromHours(4))==0.f&&
+                        FFogSun::Readout(FFogSun::HourUTC(StartUTC+FTimespan::FromSeconds(14399))).EndsWith(TEXT("23:59")),
+                        TEXT("UTC coastal day is independent of travel and the raid counter and wraps across midnight")))return;
+                    if(!Test(FFogSun(6).Ray.X>.999&&FFogSun(18).Ray.X<-.999&&FFogSun(12).Ray.Y>.6&&
+                        FFogSun(12).Ray.Z>.79&&FFogSun(0).Ray.Z<-.79&&FFogSun(24).Ray.Equals(FFogSun(0).Ray,.001),
+                        TEXT("sunrise east, noon south, sunset west and midnight below the map horizon")))return;
+                    if(!Test(Run->Dome.IsValid()&&Run->FieldSky&&Run->Dome->GetMaterial(0)==Run->FieldSky&&
+                        Run->Sun.IsValid()&&Run->Fill.IsValid()&&Run->FarLand,
+                        FString::Printf(TEXT("runtime sky and rock surfaces, key and fill %d%d%d%d%d"),Run->Dome.IsValid(),
+                        Run->FieldSky!=nullptr,Run->FarLand!=nullptr,Run->Sun.IsValid(),Run->Fill.IsValid())))return;
+                    SetControlRotation(FRotator(2.5,Basin?-140:22.9,0));
+                    Ch->ResetCamera();
+                }
+                Run->PreviewHour=Hours[Index];
+                Advance();return;
+            }
+            if(Elapsed<.85f)return;
+            const FFogSun SunPath(Hours[Index]);
+            if(!Test(Run->SolarHour==Hours[Index]&&Run->Sun->GetForwardVector().Equals(SunPath.LightRotation().Vector(),.0001)&&
+                Run->FieldSky->K2_GetVectorParameterValue(TEXT("SolarVector")).Equals(SunPath.Direction(),.0001f)&&
+                Run->FarLand->K2_GetVectorParameterValue(TEXT("CoastalLight")).Equals(SunPath.LandColor(),.0001f)&&
+                (Index!=1||Run->Sun->Intensity>1.f)&&(Index!=3||Run->Sun->Intensity<.5f),
+                FString::Printf(TEXT("solar alignment %s hour %.2f ray %s light %.3f"),Names[Index],
+                    Run->SolarHour,*Run->Sun->GetForwardVector().ToCompactString(),Run->Sun->Intensity)))return;
+            TakeFrame(FString(TEXT("solar-"))+Names[Index]);
+            if(Index==3){EndBench();return;}
+            Advance();return;
+        }
         const int View=Stage/7;
         const int Phase=Stage%7;
         const FVector Start(-4440,-60,160);
@@ -331,7 +389,6 @@ void ARidgeController::FieldKitBench()
                 FString::Printf(TEXT("hinged field parts with four LODs %d/70 forced=%d"),Valid,int(Phase==4))))return;
             Advance();return;
         }
-        if(View==1){EndBench();return;}
         Advance();return;
     }
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFallen"))){FallenBench();return;}

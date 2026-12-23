@@ -1,4 +1,5 @@
 #include "FogCabin.h"
+#include "FogSun.h"
 #include "FogPoint.h"
 #include "FogRun.h"
 #include "FogCabinStores.h"
@@ -1176,7 +1177,8 @@ void ARidgeController::CabinBench()
         if(!Check(Sky&&Before&&Sky->GetMaterial(0)==Before&&Room->Daylight<0.f&&SavedLights.Num()==2,
             TEXT("F6 restores the range sky material and clears the cabin clock")))return;
         for(const auto& Entry:SavedLights)
-            if(!Check(Entry.Key.IsValid()&&FMath::IsNearlyEqual(Entry.Key->Intensity,Entry.Value),
+            if(!Check(Entry.Light.IsValid()&&FMath::IsNearlyEqual(Entry.Light->Intensity,Entry.Intensity)&&
+                Entry.Light->LightColor==Entry.Color&&Entry.Light->GetComponentRotation().Equals(Entry.Rotation,.01),
                 TEXT("no night dimming left on range lights after leaving the cabin")))return;
         Room->PreviewHour=-1.f;
         Advance(9);return;
@@ -1533,6 +1535,7 @@ void ARidgeController::CabinBench()
         const auto State=Room->CoastFire->K2_GetVectorParameterValue(TEXT("CoastState"));
         const auto Hull=Room->Escort->GetRelativeLocation();
         if(!Check(State.Equals(Room->CoastSmoke->K2_GetVectorParameterValue(TEXT("CoastState")),.001f)&&
+            Room->CoastSky->K2_GetVectorParameterValue(TEXT("SolarVector")).Equals(FFogSun(Day?12.f:1.f).Direction(),.0001f)&&
             State.R>0&&State.G==(Day?1.f:0.f)&&FMath::Abs(Hull.Z+1150.)<14&&Room->CloseLook>.99f&&
             Room->CoastSky->K2_GetVectorParameterValue(TEXT("CoastalLight")).R==(Day?1.f:.024f),
             TEXT("port sky, rising smoke and shore fires agree on day and night and keep a wet waterline")))return;

@@ -124,7 +124,15 @@ public:
     TWeakObjectPtr<UStaticMeshComponent> SkyPanel;
     TWeakObjectPtr<class UExponentialHeightFogComponent> SeaMist;
     TWeakObjectPtr<class USkyLightComponent> SkyFill;
-    TArray<TPair<TWeakObjectPtr<class UDirectionalLightComponent>,float>> SeaLights;
+    struct FPortLamp
+    {
+        TWeakObjectPtr<class UDirectionalLightComponent> Light;
+        float Intensity;
+        FRotator Rotation;
+        FColor Color;
+    };
+    TArray<FPortLamp> SeaLights;
+    float SolarHour=-1.f;
     FLinearColor SavedAir;
     float SavedFill=0,Daylight=-1.f;
 #if !UE_BUILD_SHIPPING
