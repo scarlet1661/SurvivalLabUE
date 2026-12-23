@@ -167,6 +167,7 @@ u.log('[Ridge] SURFACES_OK '+str(len(all_names)))
 # Three measured colour layers. Detail normals, open pores and water films
 # are still driven by the local packed masks, never baked into a second light.
 plates={
+    'PassagePaper':('T_PassagePaper','5b92b17c99a4bbc8eaab3283aecc9590f2dec4562ef41be8b39f9a7433cbca99'),
     'Reflection':('T_CoastReflection','dbee7609e27d191b1f0f1c68069b0f0e2b83c404853b81982b60479b3da2f29b'),
     'SaltGlass':('T_CoastPane','29e1914c31e1a603421e9ad826c8160662cc26af7ec1a07bea7eb51cabb368eb'),
     'Wood':('T_CoastFirwood','5ba56a98e4cc9424a9de42e5bd500358eea6a35c0f0e8606772006dd8e4b548c'),
@@ -598,6 +599,24 @@ return float4(max(.003,col)*dirt,rough);
     output(rough,p.MP_ROUGHNESS)
     output(scale(rgb,.039,-142,-236),p.MP_EMISSIVE_COLOR)
     output(node('Constant',-243,398,r=.238),p.MP_SPECULAR)
+    finish()
+
+if not selected or 'PassagePaper' in only:
+    m=mat('M_PassagePaper')
+    art=lib.load_asset(root+'/Field/T_PassagePaper')
+    assert art and art.get_editor_property('srgb')
+    print_rgb=node('TextureSample',-1424,-328,texture=art,sampler_type=u.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    col=node('VertexColor',-1280,-558)
+    grain=masked('YardWear',-1371,116,uv=node('TextureCoordinate',-1763,111,u_tiling=1.11,v_tiling=1.54))
+    base=shader('Newsprint / rubbed fibres',-766,-304,3,"""
+float age=saturate(2.*Wear.g-.77);
+float3 ink=Pigment.rgb*(.75+.21*Wear.r);
+return Dye.rgb*lerp(ink,float3(.52,.47,.39),age*.21+.045);
+""",Dye=col,Pigment=print_rgb,Wear=grain)
+    output(base,p.MP_BASE_COLOR)
+    output(scale(base,.029,-183,-47),p.MP_EMISSIVE_COLOR)
+    output(amount(grain,.76,.94,-637,118),p.MP_ROUGHNESS)
+    output(node('Constant',-269,351,r=.23),p.MP_SPECULAR)
     finish()
 
 if not selected or 'RouteInk' in only:

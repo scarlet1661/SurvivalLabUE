@@ -13,7 +13,7 @@ sc.unit_settings.length_unit='CENTIMETERS'
 rng=random.Random(160519)
 Y=Vector((0,1,0));X=Vector((1,0,0));Z=Vector((0,0,1))
 planes=[];colliders=[];stations=[];files=[]
-MATS=('Concrete','Enamel','Wood','Leaf','Glass','Peak','Glow','Sky','Rubber','Asphalt','RoadPaint','Needles','Rush','Dirt','Water','Fir','FactoryStock','Windsock','Panel','RouteInk')
+MATS=('Concrete','Enamel','Wood','Leaf','Glass','Peak','Glow','Sky','Rubber','Asphalt','RoadPaint','Needles','Rush','Dirt','Water','Fir','FactoryStock','Windsock','Panel','RouteInk','PassagePaper')
 M={n:bpy.data.materials.new(n) for n in MATS}
 @functools.lru_cache(None)
 def linear(s):

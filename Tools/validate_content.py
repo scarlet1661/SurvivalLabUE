@@ -66,6 +66,8 @@ for source in sorted(content.rglob("*.uasset")):
             assert {s[5:] for s in sections if s.startswith("Watch")}==watch_sections[source.stem],(short,sections)
         if source.stem in ("SM_BasinWorks","SM_NorthTransit"):
             assert {"Panel","Glass","RouteInk"}<=sections,(short,sections)
+        if source.stem=="SM_EastStreet":
+            assert {"PassagePaper","RouteInk"} <= sections,sections
         if source.stem=="SM_BasinSheet":
             assert sections=={"Water"},sections
         if source.stem in ("SM_Forest","SM_EastForest"):
@@ -336,6 +338,9 @@ for name,body in (("BP_PlayerCharacter","Trail/SK_Trail06"),("BP_TrainingDummy",
     assert all(wave for wave in sounds.values())
     for i in range(4):
         assert sounds[u.Name("wade%d"%i)]==assets["Audio/S_wade%d"%i],name
+paper=assets['Field/T_PassagePaper']
+assert paper.get_editor_property('srgb')
+assert set(u.MaterialEditingLibrary.get_used_textures(assets['Materials/M_PassagePaper']))=={paper,assets['Field/T_YardWear']}
 for key,plate,packed in (('Concrete','Cement','Quarry'),('Enamel','Paint','Coat'),('Asphalt','Aggregate','Chipseal'),('Wood','Firwood','Ashwood')):
     art=assets['Field/T_Coast'+plate]
     assert art.get_editor_property('srgb') and art.get_editor_property('power_of_two_mode')==u.TexturePowerOfTwoSetting.STRETCH_TO_POWER_OF_TWO

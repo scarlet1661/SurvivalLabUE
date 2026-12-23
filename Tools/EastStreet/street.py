@@ -2,6 +2,7 @@
 from field_mesh import *
 from industrial import drain, residue, splash, track
 from WatchCraft.assembly import prop
+from Finish.market import clock_annex,finish_front,heading,viaduct_trim
 
 ink='282f31'; zinc='6e7978'; ivory='e8dec0'; teal='285953'; orange='a9512e'
 yellow='d1a152'; stone='918e82'; indigo='465865'
@@ -17,6 +18,7 @@ def frontage(x,y,angle):
     # Ground floor depth, offset toward the back wall. The awning projects
     # 51 cm beyond the shutters and should never block a passing capsule.
     axis=Vector((cos(math.radians(angle)),sin(math.radians(angle)),0))
+    finish_front(x,y,axis)
     for offset,w,z,h in [(22,792,560,1120),(-393,62,278,60)]:
         p=Vector((x,y,z))+axis*offset
         collision(tuple(p),(w,881 if offset>0 else 730,h),'Shops',yaw=angle)
@@ -41,7 +43,7 @@ def lintel(y,key,tint,x0=5390,reverse='02   /   EAST'):
     box(head,(54,462,74),tint)
     collision(head,(54,462,74),'Passage beam')
     for s in [-1,1]:
-        sign(reverse if s>0 else key,(x0+28*s,y,319),328,34,ivory,-Y*s,Z)
+        heading(Vector((x0+28*s,y,319)),-Y*s,X*s,reverse if s>0 else key,tint)
         box((x0+23*s,y,357),(29,465,8),ink)
         box((x0+33*s,y,352),(10,192,4),'ffefd0','Glow')
     for x in range(x0-180,x0+160,50):
@@ -174,6 +176,7 @@ def yard(freight,guard,lamp):
         collision((x,y,62),(w,120,124),'Loading screen')
         box((x,y,113),(w+3,122,9),yellow)
     viaduct(guard)
+    viaduct_trim(260,306)
     instance('RepairRoom/SM_RepairShed',9870,1790,0)
     # Reuse the same measured shed shell (no rack, bench or other stock).
     import re
@@ -189,6 +192,7 @@ def yard(freight,guard,lamp):
         walls+=1
     assert walls>=30
     instance('Field/SM_StreetClock',11015,-557,0)
+    clock_annex(11015,-557)
     collision((11015,-562,900),(686,684,1800),'Clock house')
 
 

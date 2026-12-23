@@ -50,7 +50,22 @@ if(Stage==4)
         if(!Test(C&&!Way.IsEmpty()&&FVector::Dist2D(C->Position,Way.Last())<88,
                  TEXT("STREET approaching a real counter from the apron")))return;
     }
-    Place({4980,-920,0},{6490,-785,202});Advance(300);return;
+    Place({6180,302,0},{6304,302,141});Advance(297);return;
+}
+if(Stage>=297&&Stage<=299)
+{
+    if(!bObserved)
+    {
+        if(Elapsed<.63f)return;
+        const TCHAR* Name=Stage==297?TEXT("station-paper"):Stage==298?TEXT("clock-passage"):TEXT("bridge-girder");
+        if(!Test(Move->IsMovingOnGround()&&FMath::Abs(Ch->FootPoint().Z)<4.,
+            FString::Printf(TEXT("STREET standing eye at %s"),Name)))return;
+        MessageEnd=0;TakeFrame(Name);bObserved=true;return;
+    }
+    if(Stage==297)Place({10450,-756,0},{10670,-762,192});
+    else if(Stage==298)Place({9520,-280,0},{9480,240,271});
+    else Place({4980,-920,0},{6490,-785,202});
+    Advance();return;
 }
 if(Stage>=300&&Stage<=308)
 {
