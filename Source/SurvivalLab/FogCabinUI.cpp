@@ -12,6 +12,7 @@ void ARidgeHUD::CabinUI(AFogCabin* Space)
     if(!V)return;
     Left=Top=0;
     if(!DispatchFont)SetupArtwork();
+    if(Space->Shore.Active()){Space->Shore.Draw(*this,Canvas);return;}
     if(Space->DeckShift>=0){DeckUI(Space);return;}
     if(Space->Resting())
     {
@@ -110,6 +111,7 @@ void ARidgeHUD::CabinUI(AFogCabin* Space)
         Row(0,TEXT("搭机"),TEXT("沉泵湾   /   高风险"),Icon::Air);
         Row(1,TEXT("乘车"),TEXT("北岭转运站   /   常规"),Icon::Freight);
         Row(2,TEXT("维护甲板"),TEXT("无风险    /    190 CR"),Icon::Repair);
+        Row(3,TEXT("上岸访问"),TEXT("十七码头   /   电视台"),Icon::Radio);
     }
     else if(Screen==ECabinPage::Mess)
     {

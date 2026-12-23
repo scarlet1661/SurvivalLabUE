@@ -4,6 +4,7 @@
 #include "GameFramework/SaveGame.h"
 #include "InputCoreTypes.h"
 #include "FogStorage.h"
+#include "FogShore.h"
 #include "FogCabin.generated.h"
 
 class ARidgeController;
@@ -102,6 +103,7 @@ public:
     int32 Target()const;
     const TCHAR* Title(int32 Index)const;
     bool Inside()const{return bAboard;}
+    FFogShore Shore;
     ECabinPage Panel=ECabinPage::Room;
     float Aperture=0.f;
     bool bOpening=false,bAboard=false,bReady=false;

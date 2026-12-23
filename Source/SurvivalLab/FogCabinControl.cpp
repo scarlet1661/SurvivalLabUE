@@ -12,6 +12,7 @@ void AFogCabin::Show(ECabinPage Next)
 {
     CancelCarry();
     DrawerTop=DepotTop=0;
+    Shore={};
     Panel=Next;
     bEntering=false;
     Hint.Reset();
@@ -107,6 +108,7 @@ bool AFogCabin::Route(FKey K)
 
 bool AFogCabin::MenuKey(FKey K)
 {
+    if(Shore.Active()){Shore.Key(*PC,K);return true;}
     auto* V=PC->Voyage();
     if(!V)return true;
     if(K==EKeys::Escape||K==EKeys::BackSpace||K==EKeys::G||K==EKeys::RightMouseButton)
@@ -130,6 +132,7 @@ bool AFogCabin::MenuKey(FKey K)
     }
     else if(Panel==ECabinPage::Deck)
     {
+        if(K==EKeys::Four){Shore.Visit(*PC);return true;}
         if(K==EKeys::Three){BeginShift();return true;}
         if(K==EKeys::One||K==EKeys::Two)
         {

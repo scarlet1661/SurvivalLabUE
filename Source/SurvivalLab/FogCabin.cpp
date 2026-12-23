@@ -120,6 +120,7 @@ void AFogCabin::Board(bool On)
 {
     auto* Ch=PC?PC->Runner():nullptr;
     if(!Ch||!bReady||bAboard==On)return;
+    Shore={};
     if(!On)ClearPage();
     if(Resting())LeaveBerth();
     PC->ResetHeld();
@@ -229,6 +230,7 @@ void AFogCabin::Step(float Delta)
     if(!bAboard||!PC||!PC->Runner()||PC->Page!=EFogPage::Field)return;
     Coast(Delta);
     SoundStep(Delta);
+    if(Shore.Active()){Shore.Tick(*PC,Delta);return;}
     if(Resting()){RestStep(Delta);return;}
     if(DeckShift>=0)DeckStep(Delta);
     else DoorStep(Delta);

@@ -24,7 +24,7 @@ param(
     [switch]$KitBasin,
     [switch]$NightWatch,
     [ValidateSet('Tech','Boat','Records','Timed','Legacy','Revisit','OldPath')][string]$Origin,
-    [ValidateSet('Keep','Hide','Poor')][string]$Duty,
+    [ValidateSet('Keep','Hide','Poor','ShoreTech','ShoreLeave','ShoreOffice')][string]$Duty,
     [ValidateSet('TigerA','TigerB','TigerRouteB','HallA','HallB','LabA','LabB','CampusA','CampusB','HallPassB','HallFailB','HallPowerB','HallLossB')][string]$Street,
     [switch]$Bulletin,
     [switch]$Rescue,
@@ -443,7 +443,7 @@ try {
         if($ActionClip){$paramsList+='-RidgeActionClip'}
         if($PackingView){$paramsList+='-RidgePackingView'}
         if($Street){$paramsList+=@('-RidgeStreet',"-Street=$Street")}
-        if($Duty){$paramsList+=@('-RidgeDuty',"-Ridge$Duty")}
+        if($Duty){$paramsList+=@('-RidgeDuty',"-Ridge$Duty");if($Duty -like 'Shore*'){$paramsList+='-RidgeShore'}}
         if($Bulletin){$paramsList+='-RidgeBulletin'}
         if($Origin){$paramsList+=@('-RidgeOrigin',"-StoryRoute=$Origin")}
         if($CycleView){$paramsList+='-RidgeCycleView'}

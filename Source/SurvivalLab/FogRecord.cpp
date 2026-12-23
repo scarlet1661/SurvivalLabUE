@@ -46,10 +46,10 @@ namespace Fog
     }
     FString Call(int32 Id)
     {
-        static const TCHAR* Names[]={TEXT("你"),TEXT("夜航"),TEXT("白鹭"),TEXT("遥灯"),TEXT("陆桥"),TEXT("冬青"),TEXT("鸢尾"),TEXT("青岚"),TEXT("折光"),
+        static const TCHAR* CrewCalls[]={TEXT("你"),TEXT("夜航"),TEXT("白鹭"),TEXT("遥灯"),TEXT("陆桥"),TEXT("冬青"),TEXT("鸢尾"),TEXT("青岚"),TEXT("折光"),
             TEXT("南风"),TEXT("松柏"),TEXT("灰鲸"),TEXT("寒川"),TEXT("雨燕"),TEXT("陨星"),TEXT("灯塔"),TEXT("电台"),TEXT("黑潮")};
-        static_assert(UE_ARRAY_COUNT(Names)>=1+8+3*3);
-        return Names[FMath::Clamp(Id,0,int32(UE_ARRAY_COUNT(Names))-1)];
+        static_assert(UE_ARRAY_COUNT(CrewCalls)>=1+8+3*3);
+        return CrewCalls[FMath::Clamp(Id,0,int32(UE_ARRAY_COUNT(CrewCalls))-1)];
     }
     FString Site(int32 Id)
     {
