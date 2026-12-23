@@ -64,13 +64,14 @@ namespace Dispatch
         Out->UpdateResourceImmediate(true);
         return Out;
     }
-    UMaterialInstanceDynamic* Composite(UObject* Outer,UTextureRenderTarget2D* Target,float Exposure)
+    UMaterialInstanceDynamic* Composite(UObject* Outer,UTextureRenderTarget2D* Target,float Exposure,bool Shadow=false)
     {
-        auto* Template=LoadObject<UMaterial>(nullptr,TEXT("/Game/Ridge/Dispatch/M_Exhibit.M_Exhibit"));
+        auto* Template=LoadObject<UMaterial>(nullptr,Shadow?TEXT("/Game/Ridge/Dispatch/M_BenchShade.M_BenchShade"):
+            TEXT("/Game/Ridge/Dispatch/M_Exhibit.M_Exhibit"));
         if(!ensure(Template))return nullptr;
         auto* Instance=UMaterialInstanceDynamic::Create(Template,Outer);
         Instance->SetTextureParameterValue(TEXT("Capture"),Target);
-        Instance->SetScalarParameterValue(TEXT("Exposure"),Exposure);
+        if(!Shadow)Instance->SetScalarParameterValue(TEXT("Exposure"),Exposure);
         return Instance;
     }
     USceneCaptureComponent2D* Camera(AActor* Host,UTextureRenderTarget2D* Image,bool Shelf)
@@ -516,7 +517,8 @@ void ARidgeHUD::DeskModel(int32 Id,const FFogSpec& Spec,int Load,float X,float Y
     if(!BenchLens)
     {
         auto* Image=Screen(this,1120,600,true);
-        BenchSurface=Composite(this,Image,.95f);
+        BenchSurface=Composite(this,Image,1.32f);
+        BenchShade=Composite(this,Image,0.f,true);
         BenchLens=Camera(Studio,Image,true);
         BenchProp=Piece(Studio,BenchLens,Names[Id],Origin,FRotator::ZeroRotator,true);
         BenchMag=Piece(Studio,BenchLens,TEXT("Magazine"),Origin,FRotator::ZeroRotator,true);
@@ -531,10 +533,18 @@ void ARidgeHUD::DeskModel(int32 Id,const FFogSpec& Spec,int Load,float X,float Y
     const bool Pinned=!Armor&&OperatorPC&&OperatorPC->GunOpen();
     // patrol06 exports the carrier facing the display camera at yaw 0.
     // Limit hover to the selected face.
-    const int Turn=Armor?((OperatorPC&&OperatorPC->bRearPlate?180:0)+
+    int Turn=Armor?((OperatorPC&&OperatorPC->bRearPlate?180:0)+
         (Over(X,Y,W,H)?FMath::RoundToInt(((CursorPos.X-X)/W-.5f)*64.f):0)):
         Pinned?FMath::RoundToInt(OperatorPC->GunYaw):
-        Over(X,Y,W,H)?FMath::RoundToInt(((CursorPos.X-X)/W-.5f)*90.f)*4:0;
+        Over(X,Y,W,H)?FMath::RoundToInt(((CursorPos.X-X)/W-.5f)*360.f):0;
+    // Direct manipulation on the parts bench stays 1:1. Only the free hover
+    // preview eases to its next view, then settles exactly to stop captures.
+    if(!Armor&&!Pinned&&!bDeskPinned&&DeskId==Id&&Turn!=DeskYaw)
+    {
+        const float Ease=1.f-FMath::Exp(-19.f*GetWorld()->GetDeltaSeconds());
+        const int Delta=Turn-DeskYaw;
+        Turn=DeskYaw+FMath::Sign(Delta)*FMath::CeilToInt(FMath::Abs(Delta)*Ease);
+    }
     const int PitchStep=Pinned?FMath::RoundToInt(OperatorPC->GunTilt):0;
     const int Extra=!Armor&&FogStore::IsMag(Load)?FogStore::Model(Load):INDEX_NONE;
     if(DeskId!=Id||DeskYaw!=Turn||DeskTilt!=PitchStep||bDeskPinned!=Pinned||DeskCode!=Code||DeskLoad!=Extra)
@@ -557,7 +567,7 @@ void ARidgeHUD::DeskModel(int32 Id,const FFogSpec& Spec,int Load,float X,float Y
             }
         const auto LensAxis=RackView.Quaternion();
         const FQuat Q=Pinned?LensAxis*FRotator(0.,90.+Turn,PitchStep).Quaternion():
-            FRotator(0.,(Armor?0.:90.)+Turn,0.).Quaternion();
+            Armor?FRotator(0.,Turn,0.).Quaternion():LensAxis*FRotator(4.,79.+Turn,-10.).Quaternion();
         auto Span=[&](FVector Axis){return 2.*FVector::DotProduct(Bounds.BoxExtent,Q.UnrotateVector(Axis).GetAbs());};
         // Reserve the two socket rows and the space for their short leaders.
         // Fit the actual visible attachments, including extended magazines.
@@ -578,7 +588,13 @@ void ARidgeHUD::DeskModel(int32 Id,const FFogSpec& Spec,int Load,float X,float Y
         BenchLens->CaptureScene();
         bDeskCapturePending=false;
     }
-    DrawMaterial(BenchSurface,Left+X*Scale,Top+Y*Scale,W*Scale,H*Scale,Armor?260.f/1120.f:0,0,Armor?600.f/1120.f:1,1);
+    auto Layer=[&](UMaterialInstanceDynamic* Material)
+    {
+        if(Material)DrawMaterial(Material,Left+X*Scale,Top+Y*Scale,W*Scale,H*Scale,
+                                 Armor?260.f/1120.f:0,0,Armor?600.f/1120.f:1,1);
+    };
+    Layer(BenchShade);
+    Layer(BenchSurface);
 }
 
 void ARidgeHUD::TryView(int32 SampleId,int32 VariantId,float X,float Y,float W,float H)

@@ -136,6 +136,20 @@ void ARidgeHUD::Glyph(EFogGlyph Id,float X,float Y,float D,FLinearColor Tint)
 
 // The cropped survey print is only ever a paper texture. Navigation and
 // location pins keep using the live, calibrated plans.
+void ARidgeHUD::BenchCloth(float X,float Y,float W,float H)
+{
+    using namespace FogStyle;
+    if(W<1||H<1)return;
+    if(!ServiceMat)ServiceMat=LoadObject<UTexture2D>(nullptr,TEXT("/Game/Ridge/Dispatch/T_ServiceMat.T_ServiceMat"));
+    if(!ServiceMat){Wash(X,Y,W,H,SteelPlate,Shade,true);return;}
+    const float U=FMath::Min(1.f,W/(2.f*H)),V=FMath::Min(1.f,H*2.f/W);
+    DrawTexture(ServiceMat,Left+X*Scale,Top+Y*Scale,W*Scale,H*Scale,
+        (1.f-U)*.5f,(1.f-V)*.5f,U,V,FLinearColor(1.43f,1.37f,1.33f));
+    Vignette(X+.5f*W,Y+.46f*H,W*.5f,H*.46f,FLinearColor(.49f,.59f,.54f,.17f));
+    Wash(X,Y,W,H*.22f,Opacity(Carbon,.52f),Opacity(Carbon,0.f),true);
+    Wash(X,Y+H*.78f,W,H*.22f,Opacity(Carbon,0.f),Opacity(Carbon,.54f),true);
+}
+
 void ARidgeHUD::ChartPrint(float X,float Y,float W,float H,float Alpha,float Row,float Column)
 {
     if(!TideChart||W<1||H<1||Alpha<=0.f)return;

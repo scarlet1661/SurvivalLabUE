@@ -50,3 +50,60 @@ return saturate((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14));
     assert editor.save_loaded_asset(lens,False)
 assert isinstance(editor.load_asset(path),u.Material)
 u.log("[Ridge] DISPATCH_COMPOSITE_OK")
+
+# Read the same reverse-coverage channel as M_Exhibit. The texture is updated
+# only when the model changes. No second scene capture or baked silhouette.
+shade_name="M_BenchShade"
+shade_path=folder+"/"+shade_name
+if not editor.does_asset_exist(shade_path) or os.getenv("FOGLINE_REIMPORT")==shade_name:
+    ed=u.MaterialEditingLibrary
+    if editor.does_asset_exist(shade_path):
+        shade=editor.load_asset(shade_path)
+        ed.delete_all_material_expressions(shade)
+    else:
+        shade=u.AssetToolsHelpers.get_asset_tools().create_asset(shade_name,folder,u.Material,u.MaterialFactoryNew())
+    shade.set_editor_property("shading_model",u.MaterialShadingModel.MSM_UNLIT)
+    shade.set_editor_property("blend_mode",u.BlendMode.BLEND_TRANSLUCENT)
+    target=ed.create_material_expression(shade,u.MaterialExpressionTextureObjectParameter,-726,0)
+    target.set_editor_property("texture",editor.load_asset(folder+"/T_Signals"))
+    target.set_editor_property("sampler_type",u.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    target.set_editor_property("parameter_name","Capture")
+    uv=ed.create_material_expression(shade,u.MaterialExpressionTextureCoordinate,-726,172)
+    softness=ed.create_material_expression(shade,u.MaterialExpressionCustom,-360,82)
+    pins=[]
+    for key in ("Sil","Coord"):
+        field=u.CustomInput()
+        field.set_editor_property("input_name",u.Name(key))
+        pins.append(field)
+    softness.set_editor_property("inputs",pins)
+    softness.set_editor_property("output_type",u.CustomMaterialOutputType.CMOT_FLOAT1)
+    softness.set_editor_property("description","Contact and penumbra from live prop")
+    softness.set_editor_property("code","""
+const float2 texel=float2(1.0/1120.0,1.0/600.0);
+const float2 p=Coord-texel*float2(3.,7.);
+float contact=0.;
+[unroll] for(int y=-1;y<=1;y++)
+{
+    [unroll] for(int x=-1;x<=1;x++)
+    {
+        float2 q=p+float2(x,y)*texel*3.;
+        contact+=(x==0?2.:1.)*(y==0?2.:1.)*(1.-Texture2DSampleLevel(Sil,SilSampler,q,0).a);
+    }
+}
+const float2 farUV=Coord-texel*float2(7.,15.);
+float wide=0.;
+[unroll] for(int n=0;n<8;n++)
+{
+    float a=2.3999632*n;
+    float2 q=farUV+texel*(sqrt(n+.5)*3.6)*float2(cos(a),sin(a));
+    wide+=1.-Texture2DSampleLevel(Sil,SilSampler,q,0).a;
+}
+return saturate(.46*contact/16.+.22*wide/8.);
+""")
+    assert ed.connect_material_expressions(target,"",softness,"Sil")
+    assert ed.connect_material_expressions(uv,"",softness,"Coord")
+    assert ed.connect_material_property(softness,"",u.MaterialProperty.MP_OPACITY)
+    ed.recompile_material(shade)
+    assert editor.save_loaded_asset(shade,False)
+assert isinstance(editor.load_asset(shade_path),u.Material)
+u.log("[Ridge] DISPATCH_SHADOW_OK")

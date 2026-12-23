@@ -14,6 +14,7 @@ tasks = []
 names = ["T_Signals", "T_RidgePlan", "T_BasinPlan", "T_TideChart"]
 district_plates = {f"T_{site}{side}":size for site in ("Tiger", "Hall", "Lab", "Campus")
                    for side,size in (("Plan",(1600,810)),("Card",(1280,720)))}
+district_plates["T_ServiceMat"]=(1774,887)
 names.extend(district_plates)
 for name in names:
     if editor.does_asset_exist(folder + "/" + name) and os.getenv("FOGLINE_REIMPORT") != name:

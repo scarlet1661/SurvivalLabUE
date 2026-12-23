@@ -105,8 +105,9 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
     else Type(TEXT("上下键切换备选物品"),A+3,T+551,220,15,Ash);
 
     Wash(M,T,MW,477,Shade,Carbon,true);
-    for(int P=0;P<20;++P)for(int J=0;J<11;++J)
-        Panel(M+22+P*27,T+65+J*23,1.6f,1.6f,Rule);
+    if(G==2)BenchCloth(M+12,T+104,MW-24,247);
+    else if(G==1)BenchCloth(M+12,T+53,MW-24,302);
+    else Vignette(M+MW*.5f,T+191,MW*.48f,157,Opacity(SeaGlass,.09f));
     const bool Preview=G==2&&Rank>0&&(OpticTab?Spec.Sight:Spec.Part(Mount))!=C;
     const auto& SeriesRow=Series(C);
     const FString Title=G==3?FString(SeriesRow.Name)+TEXT("弹"):Rank?Variant(Slot,Rank):FString(TEXT("未穿戴"))+FogService::Section(G);
@@ -242,7 +243,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
         const bool Trial=!W&&OpticTab&&PC->bTrySight;
         const int PreviewLoad=W?W->MountedSupply(Slot):GearSet.PlannedMagazine(Slot);
         if(Trial)TryView(Exhibit,C,M+66,T+108,429,241);
-        else DeskModel(Exhibit,After,PreviewLoad,M+18,T+100,525,268);
+        else DeskModel(Exhibit,After,PreviewLoad,M+56.5f,T+107,448,240);
         Type(OpticTab?SightName(C):PieceLabel(Mount,C),M+17,T+368,269,24,Ivory,Heavy);
         Type(FString::Printf(TEXT("%.2f kg"),Mass(Kind(Primary,Tier))+After.MassDelta()),M+313,T+368,224,19,Paper,Body,1);
         Panel(M+19,T+392,523,1,Rule);
@@ -252,7 +253,9 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
             const float U=M+17+(I%4)*135,V=T+406+42*(I/4);
             const float Diff=Value-Before;
             const auto DeltaTone=(Diff<0)==Lower?Moss:Warm;
-            Type(Key,U,V,123,14,Ash);
+            if(I%4)Panel(U-7,V-5,1,31,Rule);
+            if(FMath::Abs(Diff)>.004f)Wash(U-3,V-8,127,38,Opacity(DeltaTone,.12f),Opacity(DeltaTone,.02f));
+            Type(Key,U,V,119,14,FMath::Abs(Diff)>.004f?Paper:Ash);
             Type(Decimal?FString::Printf(TEXT("%.2f"),Value):LexToString(FMath::RoundToInt(Value)),
                 U,V+19,60,20,Ivory,Dial);
             if(FMath::Abs(Diff)>.004f)

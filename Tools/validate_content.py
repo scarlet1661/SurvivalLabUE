@@ -336,6 +336,11 @@ for site in ("Tiger","Hall","Lab","Campus"):
         assert isinstance(art,u.Texture2D) and art.get_editor_property("srgb")
         assert art.get_editor_property("never_stream") and art.get_editor_property("lod_group")==u.TextureGroup.TEXTUREGROUP_UI
         assert (art.blueprint_get_size_x(),art.blueprint_get_size_y())==size,(site,kind)
+mat=assets["Dispatch/T_ServiceMat"]
+assert isinstance(mat,u.Texture2D) and mat.get_editor_property("srgb") and mat.get_editor_property("never_stream")
+assert mat.get_editor_property("lod_group")==u.TextureGroup.TEXTUREGROUP_UI
+assert (mat.blueprint_get_size_x(),mat.blueprint_get_size_y())==(1774,887)
+assert isinstance(assets["Dispatch/M_BenchShade"],u.Material)
 chart=assets["Dispatch/T_TideChart"]
 assert isinstance(chart,u.Texture2D) and chart.get_editor_property('srgb') and chart.get_editor_property('never_stream')
 assert chart.get_editor_property('lod_group')==u.TextureGroup.TEXTUREGROUP_UI

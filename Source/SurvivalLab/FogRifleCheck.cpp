@@ -157,7 +157,7 @@ void ARidgeController::RifleBenchCheck()
         auto* Target=H->BenchLens?H->BenchLens->TextureTarget.Get():nullptr;
         TArray<FColor> Picture;
         if(!Test(GunOpen()&&!H->bDeskCapturePending&&GunChoice<0&&L.Revision==V->Expected&&
-            Target&&Target->GameThread_GetRenderTargetResource()->ReadPixels(Picture)&&
+            H->ServiceMat&&H->BenchShade&&Target&&Target->GameThread_GetRenderTargetResource()->ReadPixels(Picture)&&
             Picture.Num()==Target->SizeX*Target->SizeY,TEXT("first preview resolves with no second input")))return;
         int Visible=0,Clear=0;
         for(const FColor C:Picture)

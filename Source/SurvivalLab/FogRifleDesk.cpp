@@ -143,9 +143,7 @@ void ARidgeHUD::RifleDesk(ARidgeController* PC)
     // Project the part anchors through the same orthographic capture as the
     // live rifle. They stay attached when the weapon is turned or refitted.
     constexpr float Span=848,Depth=Span*600/1120;
-    Wash(L,T,Span,Depth,SteelPlate,Shade,true);
-    for(int I=0;I<34;++I)for(int J=0;J<12;++J)
-        Panel(L+12+25*I,T+90+25*J,1.35f,1.35f,Opacity(Ash,.21f));
+    BenchCloth(L,T,Span,Depth);
     if(PC->bGunDrag&&CursorPos.X>=0)PC->MoveRifle(CursorPos);
     const int GunId=OutfitModel(Primary,Grade,After.Mod,After.Sight);
     DeskModel(GunId,After,Look.Shell,L,T,Span,Depth);
@@ -173,14 +171,28 @@ void ARidgeHUD::RifleDesk(ARidgeController* PC)
             const FVector2D Pin(L+Span*.5+ViewPin.Y*Span/100.,T+Depth*.5-ViewPin.Z*Span/100.);
             const FVector2D Edge(U+Card*.5,Above?V+High:V);
             const FVector2D Elbow(Edge.X,Edge.Y+(Above?17.:-17.));
-            const auto Hue=Opacity(Accent,On?.98f:.44f);
+            const auto Hue=On?Accent:FLinearColor(.177f,.257f,.255f);
             if(On){Wire(Edge,Elbow,Carbon,4.f);Wire(Elbow,Pin,Carbon,4.f);}
             Wire(Edge,Elbow,Hue,On?2.f:1.f);Wire(Elbow,Pin,Hue,On?2.f:1.f);
-            const float Dot=On?8:5;
+            if(On)
+            {
+                const float R0=9.f+.65f*FMath::Sin(GetWorld()->GetRealTimeSeconds()*4.0);
+                Vignette(Pin.X,Pin.Y,19,19,Opacity(Carbon,.95f));
+                FVector2D Last=Pin+FVector2D(R0,0);
+                for(int N=1;N<=20;++N)
+                {
+                    const float A=N*PI*.1f;
+                    const FVector2D Next=Pin+FVector2D(FMath::Cos(A)*R0,FMath::Sin(A)*R0);
+                    Wire(Last,Next,Hue,1.6f);
+                    Last=Next;
+                }
+            }
+            const float Dot=On?6:4;
             Panel(Pin.X-Dot/2-1,Pin.Y-Dot/2-1,Dot+2,Dot+2,Carbon);
             Panel(Pin.X-Dot/2,Pin.Y-Dot/2,Dot,Dot,Hue);
         }
-        Panel(U,V,Card,High,Chosen?SelectedInk:Hot?TabFill:SteelPlate);
+        Wash(U,V,Card,High,Chosen?SelectedInk:Hot?TabFill:SteelPlate,Chosen?SelectedInk:Shade);
+        if(On)Panel(U,V,3,High,Accent);
         Panel(U,V+(Above?High-2:0),Card,2,On?Accent:Rule);
         if(K>=0)Model(FogStore::Model(K),U+3,V+5,57);
         else Glyph(S==Target::Glass?Icon::Target:S==Target::Well?Icon::Layers:Icon::Tune,U+16,V+20,27,On?Accent:Ash);
@@ -193,12 +205,16 @@ void ARidgeHUD::RifleDesk(ARidgeController* PC)
     auto Stat=[&](int I,const TCHAR* Tag,double Base,double Value,bool Higher=true,bool Decimal=false)
     {
         const float U=L+I*142.f,V=T+Depth+37;
-        Type(Tag,U,V,133,16,Ash);
+        if(I)Panel(U-12,V-11,1,55,Rule);
         const float Delta=Value-Base;
+        const auto DeltaTint=(Delta>0)==Higher?Moss:Alert;
+        const bool Changed=FMath::Abs(Delta)>.002f;
+        if(Changed)Wash(U-5,V-16,123,59,Opacity(DeltaTint,.102f),Opacity(DeltaTint,.012f),true);
+        Type(Tag,U,V,125,16,Changed?Paper:Ash);
         Type(Decimal?FString::Printf(TEXT("%.2f"),Value):FString::FromInt(FMath::RoundToInt(Value)),U,V+30,74,26,Ivory,Dial);
-        if(FMath::Abs(Delta)>.002f)
+        if(Changed)
             Type(Decimal?FString::Printf(TEXT("%+.2f"),Delta):FString::Printf(TEXT("%+d"),FMath::RoundToInt(Delta)),
-                U+64,V+32,65,17,(Delta>0)==Higher?Moss:Alert,Dial);
+                U+64,V+32,61,17,DeltaTint,Dial);
     };
     Stat(0,TEXT("人机工效"),Before.Ergonomics,Now.Ergonomics);
     Stat(1,TEXT("垂直后坐"),Before.Vertical,Now.Vertical,false);

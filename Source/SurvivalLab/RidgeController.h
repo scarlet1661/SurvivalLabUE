@@ -380,6 +380,9 @@ public:
     int32 TrySample=-1;
     UPROPERTY(Transient) TObjectPtr<class USceneCaptureComponent2D> BenchLens;
     UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> BenchSurface;
+    UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> BenchShade;
+    UPROPERTY(Transient) TObjectPtr<class UTexture2D> ServiceMat;
+    void BenchCloth(float X,float Y,float W,float H);
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> BenchProp;
     UPROPERTY(Transient) TObjectPtr<class UMaterialInterface> BenchStockMask;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> BenchMag;
