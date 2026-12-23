@@ -167,6 +167,7 @@ u.log('[Ridge] SURFACES_OK '+str(len(all_names)))
 # Three measured colour layers. Detail normals, open pores and water films
 # are still driven by the local packed masks, never baked into a second light.
 plates={
+    'Port':('T_PortBitumen','29048e24e2607db57550e4bb60963c4cddd1916506c441e7322473315e68cd2f'),
     'PassagePaper':('T_PassagePaper','5b92b17c99a4bbc8eaab3283aecc9590f2dec4562ef41be8b39f9a7433cbca99'),
     'Reflection':('T_CoastReflection','dbee7609e27d191b1f0f1c68069b0f0e2b83c404853b81982b60479b3da2f29b'),
     'SaltGlass':('T_CoastPane','29e1914c31e1a603421e9ad826c8160662cc26af7ec1a07bea7eb51cabb368eb'),
@@ -182,7 +183,7 @@ botany={
 }
 blade_cut={'Fir':.38,'Needles':.34,'Rush':.365}
 for kind,(art,digest) in {**plates,**botany}.items():
-    if selected and ('SaltGlass' if kind=='Reflection' else kind) not in only:continue
+    if selected and {'Reflection':'SaltGlass','Port':'Asphalt'}.get(kind,kind) not in only:continue
     dest=root+'/Field/'+art
     if lib.does_asset_exist(dest) and 'RIDGE_COAST_PLATES' not in os.environ:continue
     import hashlib
@@ -235,14 +236,29 @@ return Dye.rgb*lerp(1.,grain,.87)*salt;
 """
         rough='return clamp(.74*Cut.g+.18+.34*(Grain.g-.3)+.12*(Weather.r-.56),.44,.98);'
     elif name=='Asphalt':
+        # A second scale for metre-long cracks and darker repairs. The grain
+        # should stay visible through damp tar but the cut edges catch no sky.
+        seam=lib.load_asset(root+'/Field/'+plates['Port'][0])
+        assert seam and seam.get_editor_property('srgb')
+        repair=node('TextureSample',-1510,522,texture=seam,sampler_type=u.MaterialSamplerType.SAMPLERTYPE_COLOR)
+        wire(node('TextureCoordinate',-1810,522,u_tiling=.477,v_tiling=.477),repair,'UVs')
+        layers=dict(Grain=plate,Cut=detail,Weather=patch,Repair=repair)
         color="""
-float wet=smoothstep(.23,.76,1.-Cut.g);
+float wet=smoothstep(.24,.78,1.-Cut.g);
 float3 stone=clamp(sqrt(max(0.,Grain.rgb*11.5)),.48,1.84);
-float3 mixgrain=lerp(1.,stone,.79-.28*wet);
-float3 binder=lerp(float3(.46,.59,.67),float3(.83,.85,.86),Weather.r);
-return Dye.rgb*mixgrain*binder*lerp(1.,.74,wet);
+float3 mixgrain=lerp(1.,stone,.56-.23*wet);
+float3 binder=lerp(float3(.56,.66,.72),float3(.88,.88,.85),Weather.r);
+float3 seal=clamp((Repair.rgb-.145)*float3(3.88,4.28,4.61)+1.,.37,1.67);
+float crack=1.-smoothstep(.02,.085,Repair.g);
+return Dye.rgb*mixgrain*binder*lerp(1.,.69,wet)*seal*(1.-.53*crack);
 """
-        rough='return clamp(Cut.g+.17*(max(0.,Grain.g)-.089)+.14*(Weather.r-.56),.19,.91);'
+        rough="""
+float edge=1.-smoothstep(.023,.072,Repair.g);
+float wet=1.-smoothstep(.26,.62,Cut.g);
+return clamp(Cut.g+.18*(Grain.g-.089)+.39*(Repair.g-.144)+.16*(Weather.r-.56)+.34*edge-.084*wet,.135,.94);
+"""
+        output(shader('Asphalt / pooled rain',-115,347,1,rough,**layers),p.MP_ROUGHNESS)
+        return shader('Asphalt / patched bitumen',-103,-561,3,color,Dye=base,**layers)
     else:
         color="""
 float wet=1.-Cut.b;

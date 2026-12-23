@@ -338,6 +338,8 @@ for name,body in (("BP_PlayerCharacter","Trail/SK_Trail06"),("BP_TrainingDummy",
     assert all(wave for wave in sounds.values())
     for i in range(4):
         assert sounds[u.Name("wade%d"%i)]==assets["Audio/S_wade%d"%i],name
+repair=assets['Field/T_PortBitumen']
+assert repair.get_editor_property('srgb') and repair in u.MaterialEditingLibrary.get_used_textures(assets['Materials/M_Asphalt'])
 paper=assets['Field/T_PassagePaper']
 assert paper.get_editor_property('srgb')
 assert set(u.MaterialEditingLibrary.get_used_textures(assets['Materials/M_PassagePaper']))=={paper,assets['Field/T_YardWear']}
