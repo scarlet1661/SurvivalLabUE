@@ -5,7 +5,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from field_mesh import *
 from industrial import apron,compound
 from watershed import basin,skyvault
-from Finish.court import lane_kit,stair,pallet
+from Finish.court import lane_kit,stair,pallet,watch_house,yard_fascia,west_elevation
 sign=functools.partial(sign,typeface='BarlowCondensed-Bold')
 ink='282d2c';iron='535852';storm='707368';paper='d2c9ac';sage='737963';sun='ba7439'
 # The playable apron. Expansion joints are gaps between slabs, not collision edges.
@@ -238,8 +238,7 @@ def hangar(x,y,w,h,d,number):
         box((x-104,y+s*w*.241,69),(21,36,24),'e7af45')
     box((x-91,y,438),(142,w*.53,24),iron)
     box((x-176,y,440),(42,w*.55,17),sun)
-    box((x-56,y+410,292),(22,156,211),'807f6f','Concrete')
-    sign(number,(x-69,y+410,292),84,104,paper)
+    yard_fascia(x,y,w,h,d,number)
     for j in range(13):
         yy=y+(j-6)*w*.063
         box((x-34,yy,h-51),(26,w*.061,75),ink)
@@ -278,8 +277,7 @@ def tower(cx,cy):
         for s in [-1,1]:
             box((cx+s*199,cy+(k-3)*60,825),(8,56,143),dye('72919e',1.2 if k%5==1 else .8),'Glass')
             box((cx+(k-3)*55,cy+s*216,825),(52,8,143),'77a1ad','Glass')
-    box((cx-159,cy,507),(18,278,305),'56676d')
-    sign('R6',(cx-170,cy,497),149,95,paper)
+    watch_house(cx,cy)
     for i in range(2):
         box((cx+(-1 if i==0 else 1)*180,cy-334,331*(i+1)),(108,202,13),iron)
         o=Vector((cx+182,cy-373,20+332*i))
@@ -341,6 +339,7 @@ for index,(xx,yy) in enumerate([(1120,-622),(-978,-862),(710,1080),(1359,270),(-
         pallet(origin,index,j)
     if abs(xx)<1300:collision((xx+48,yy,105),(208,133,210),'Cases')
 compound()
+west_elevation()
 export('SM_Depot')
 basin()
 skyvault()

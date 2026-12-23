@@ -531,6 +531,34 @@ return float4(max(.003,col)*dirt,rough);
     output(node('Constant',-243,398,r=.238),p.MP_SPECULAR)
     finish()
 
+if not selected or "Windsock" in only:
+    # One UV channel along the sleeve and round the seam. Physical root follows
+    # the wire hoop. Wind pulses lift the low end and travel to the outlet.
+    m=mat('M_Windsock')
+    uvs=node('TextureCoordinate',-1470,252)
+    tint=node('VertexColor',-1210,-715)
+    stitch=masked('Tactile',-1155,-233,uv=uvs)
+    pigment=shader('Sun faded nylon',-655,-415,3,"""
+return Dye.rgb*(.834+.34*Band.r);
+""",Dye=tint,Band=stitch)
+    whip=shader('Flexible sleeve and hem',-636,439,3,"""
+float u=saturate(Uv0.x);
+float theta=6.283185*Uv0.y;
+float gust=sin(1.66*Clock-9.47-1.71*u);
+float curl=sin(3.47*Clock-5.2*u);
+float puff=sin(theta*3.+4.25*Clock-7.87*u);
+float rise=gust*16.+curl*4.7;
+float whip=(curl+.35*gust)*9.8;
+float3 across=float3(.80,-.60,0.);
+return (float3(.60,.80,0.)*rise*.22+across*whip+float3(0.,0.,rise))*u*u
+ + (across*cos(theta)-float3(0.,0.,sin(theta)))*puff*(2.1*u);
+""",Uv0=uvs,Clock=node('Time',-1208,647))
+    output(pigment,p.MP_BASE_COLOR)
+    output(whip,p.MP_WORLD_POSITION_OFFSET)
+    output(scale(pigment,.19,-314,-168),p.MP_EMISSIVE_COLOR)
+    output(node('Constant',-290,154,r=.69),p.MP_ROUGHNESS)
+    finish()
+
 if not selected or 'YardRubber' in only:
     # 38 mm moulded ribs. Let the profile fade below two pixels instead of
     # aliasing the high contrast diamonds as the camera tracks a moving foot.
