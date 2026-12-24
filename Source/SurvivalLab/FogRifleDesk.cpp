@@ -252,7 +252,7 @@ void ARidgeHUD::RifleDesk(ARidgeController* PC)
             Slot==Target::Glass?SightDetail(After.Sight):PieceEffect(Slot,After.Part(Slot));
         Type(Hint,R+123,T+107,W-131,16,Paper);
     }
-    Type(TEXT("仓库可用"),R,T+193,182,19,Ivory,Heavy);
+    Type(Slot==Target::Well?TEXT("适配弹匣"):TEXT("仓库可用"),R,T+193,182,19,Ivory,Heavy);
     const int N=Stock.Num(),Start=FMath::Clamp(Pick-2,0,FMath::Max(N-5,0));
     Type(N>5?FString::Printf(TEXT("滚轮    %d - %d  /  %d"),Start+1,Start+5,N):FString::Printf(TEXT("%d 件"),N),
         R+158,T+193,W-158,16,Ash,Body,1);
@@ -261,7 +261,7 @@ void ARidgeHUD::RifleDesk(ARidgeController* PC)
         Panel(R,T+217,W,158,Shade);
         Glyph(Icon::Crate,R+W*.5-15,T+245,30,Ash);
         Type(TEXT("仓库没有适配物品"),R,T+302,W,18,Paper,Heavy,.5f);
-        Type(TEXT("可在舰上枪匠处补给"),R,T+334,W,16,Ash,Body,.5f);
+        Type(Slot==Target::Well?TEXT("步枪适配 12、20、30 发弹匣"):TEXT("可在舰上枪匠处补给"),R,T+334,W,16,Ash,Body,.5f);
     }
     for(int I=Start;I<FMath::Min(N,Start+5);++I)
     {

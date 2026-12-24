@@ -140,9 +140,9 @@ bool FFogSpec::Valid(int32 K)const
     {
         // The side magazine is embedded in the exact item. An empty well is
         // plain so an unloaded sidearm still fits the original drawer stack.
-        if(Seated!=UnsetWell&&(!IsMag(Seated)||LongShell(Seated)))return false;
+        if(Seated!=UnsetWell&&!FitsWell(K,Seated))return false;
     }
-    else if(Seated!=UnsetWell&&(!IsGear(K)||SlotOf(K)!=Primary||(Seated!=INDEX_NONE&&!IsMag(Seated))))return false;
+    else if(Seated!=UnsetWell&&(Seated==INDEX_NONE?!RifleGun(K):!FitsWell(K,Seated)))return false;
     if(!ValidLayers(Seated,SeatedLayers))return false;
     if((HasFittings()||Sight)&&(!IsGear(K)||SlotOf(K)!=Primary))return false;
     return !Loaded()||(IsGear(K)&&SlotOf(K)==Vest);

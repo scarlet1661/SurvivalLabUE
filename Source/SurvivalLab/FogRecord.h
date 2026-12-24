@@ -340,6 +340,7 @@ struct FFogCountView
     bool Unknown(float Now,int32 Loaded)const{return Loaded>0&&Now<UncertainUntil;}
 };
 
+enum class EFogMagOrigin : uint8 { Shelf, Pocket, Bag };
 struct FFogMagPass
 {
     // Before stow this is a reservation. After draw Source is in hand and
@@ -348,6 +349,7 @@ struct FFogMagPass
     TArray<int64> Layers;
     int64 OldLayers=0,NewLayers=0;
     int32 Was=-1,Source=-1,Take=-1,FromCell=-1,SpareCell=-1;
+    FFogTile PackSource; // A manual bag swap only changes ownership on the seat frame.
     bool bLoan=false,bStored=false,bInPouch=false,bDrawn=false,bSeated=false;
     bool bFromEmpty=false;
     float RackTime()const{return bFromEmpty?.54f:0.f;}
@@ -415,6 +417,7 @@ struct FFogRunner
     bool bSemi=false,bOtherSemi=false;
     int32 SidePocket=INDEX_NONE,SideSupply=INDEX_NONE,SideCell=INDEX_NONE;
     int64 SideOrder=0;
+    FFogTile SidePackSource;
     TWeakObjectPtr<ARidgeCharacter> Body;
     TWeakObjectPtr<ARidgeRivalController> Pilot;
     FVector LastSafe=FVector::ZeroVector;
@@ -458,7 +461,7 @@ struct FFogRunner
     int32 SavedValue()const;
     int32 SafeCount()const;
     int32 Bullets()const;
-    int32 ReadyMag()const;
+    int32 ReadyMag(int32 Mount=FogStore::Primary)const;
     bool bLeft=false,bEquipped=false,bHasPack=false,bStockIssued=false;
     uint8 MissingGear() const
     {
@@ -645,7 +648,8 @@ public:
     TArray<FFogTile> LockerItems()const;
     void RefreshClaims(int32 Preferred=INDEX_NONE);
     bool InspectRifle(int32 Row,int32 Mount,FFogGunTarget& Out)const;
-    bool RefitRifle(FFogGunTarget& Target,int32 Socket,const FFogTile* Incoming);
+    bool RefitRifle(FFogGunTarget& Target,int32 Socket,const FFogTile* Incoming,
+        EFogMagOrigin Origin=EFogMagOrigin::Shelf);
     bool ChangeAmmo(const FFogTile& Object,bool bFromPocket,bool bStrip,int32 Preferred=INDEX_NONE);
     bool TransferRounds(const FFogTile* Object,bool bFromPocket,bool bStrip,int32 Preferred,
         const FFogTile* ExactPacket=nullptr,bool FromQuick=false,int32 Limit=FogStore::RifleSize,bool Split=false);

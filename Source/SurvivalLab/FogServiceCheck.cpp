@@ -3,6 +3,7 @@
 #include "RidgeSession.h"
 #include "FogRun.h"
 #include "FogService.h"
+#include "FogRoom.h"
 #include "FogWorkshop.h"
 #include "FogStockModels.h"
 #include "FogPointerCheck.h"
@@ -578,15 +579,24 @@ void ARidgeController::ServiceBench()
                 HeldPistol.Seated==Supply(2,2)&&Ch->SideFrame&&Ch->Pose.Pistol&&!Ch->bSideOut,
                 TEXT("solo return starts without either primary and retains the sidearm on the belt")))return;
             const int ShortId=Sidearms+int(Basin);
-            int Found=0,Spare=0,FullShorts=0;
+            int Found=0,Spare=0,FullShorts=0,Drawer=0;
             for(const auto& C:S.Caches)
             {
                 const int Count=C.StockCount(ShortId);
-                Found+=Count;
+                // A guaranteed loose pistol was added to the separate armory.
+                // It must not mask a missing route case or its spare magazine.
+                if(Count&&C.RoomSlot>=0)
+                {
+                    if(!Done(C.bSearched&&Count==1&&FCString::Strcmp(FogRoom::Source(C.RoomSlot),TEXT("武器库抽屉"))==0&&
+                        C.StockCount(Supply(0,6))==0,TEXT("one exposed sidearm in its own armory drawer")))return;
+                    Drawer+=Count;
+                }
+                else Found+=Count;
                 FullShorts+=C.StockCount(Full);
-                if(Count)Spare+=C.StockCount(Supply(0,6));
+                if(Count&&C.RoomSlot<0)Spare+=C.StockCount(Supply(0,6));
             }
             if(!Done(Found==1&&Spare>=1,TEXT("route offers one sidearm and a compatible spare magazine")))return;
+            if(!Done(Drawer==1&&Found+Drawer==2,TEXT("exactly two independent sources for the route pistol")))return;
             if(!Done(FullShorts==3,TEXT("three full short magazines on the fresh solo return route")))return;
             Photo(TEXT("solo-key"));
             Inject(EKeys::Nine,true);Advance();return;

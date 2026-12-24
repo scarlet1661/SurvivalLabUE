@@ -286,6 +286,9 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
                 {
                     const auto& Fit=PC->Voyage()->Selected;
                     if(!Fit.Pouches.IsValidIndex(B.Index)||Fit.Borrowed())return true;
+                    const auto Ready=Fit.PocketGrid();
+                    if(!Ready.Tiles.IsValidIndex(B.Index))return true;
+                    DragPart=Ready.Tiles[B.Index];bPartOnSecond=Fit.bSecondActive;
                     DragKind=Fit.Pouches[B.Index];DragSpec=FFogSpec::Magazine(Fit.LayersAt(B.Index));
                     DragQuick=B.Index;GrabCell=FIntPoint::ZeroValue;bTurnTile=false;
                     if(PC->Runner())PC->Runner()->ItemCue(DragKind);
@@ -294,6 +297,9 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
                 {
                     auto* Run=PC->Fog();
                     if(!Run||!Run->bReady||!Run->Player().Worn.Pouches.IsValidIndex(B.Index))return true;
+                    const auto Ready=Run->Player().Worn.PocketGrid();
+                    if(!Ready.Tiles.IsValidIndex(B.Index))return true;
+                    DragPart=Ready.Tiles[B.Index];bPartOnSecond=Run->Player().Worn.bSecondActive;
                     DragKind=Run->Player().Worn.Pouches[B.Index];
                     DragSpec=FFogSpec::Magazine(Run->Player().Worn.LayersAt(B.Index));
                     PC->PickRow(DragKind);

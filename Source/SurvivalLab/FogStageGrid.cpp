@@ -54,6 +54,8 @@ bool ARidgeHUD::StageDrag(ARidgeController* PC,FVector2D Point,bool Preview)
     const bool OverBag=Local.X>=0&&Local.X<StagedBag.Width&&Local.Y>=0&&
         Local.Y<(StagedBag.Capacity+StagedBag.Width-1)/StagedBag.Width;
     if(!OverBag&&DragPacked<0)return false;
+    if(!OverBag&&DragPacked>=0&&IsMag(DragKind)&&
+        (WearSlotAt(Point,Kind(Primary,1))>=0||WearSlotAt(Point,Sidearms)>=0))return false;
     auto* V=PC->Voyage();
     if(!V||V->Suspended()||V->DeskPack.Goal||V->LockerItems()!=Board.Tiles||V->Selected.Packed!=StagedBag.Tiles)return true;
     const auto& Fit=V->Selected;

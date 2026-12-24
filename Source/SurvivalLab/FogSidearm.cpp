@@ -9,7 +9,7 @@
 
 namespace
 {
-    bool ShortMag(int K){return FogStore::IsMag(K)&&!FogStore::LongShell(K);}
+    bool ShortMag(int K){return FogStore::FitsWell(FogStore::Sidearms,K);}
 }
 
 void AFogRun::ToggleSidearm(int32 Id)
@@ -38,7 +38,7 @@ void AFogRun::ToggleSidearm(int32 Id)
     Ch->Cue(TEXT("fasten"),.16f,1.22f);
 }
 
-bool AFogRun::ExchangeSideMag(int32 Pocket,bool Remove,int32 Id)
+bool AFogRun::ExchangeSideMag(int32 Pocket,bool Remove,int32 Id,const FFogTile* PackSource)
 {
     using namespace FogStore;
     if(!HasAuthority()||!bReady||R().bAway||R().bEnded||!R().Runners.IsValidIndex(Id))return false;
@@ -60,26 +60,27 @@ bool AFogRun::ExchangeSideMag(int32 Pocket,bool Remove,int32 Id)
     }
     if(!Ch->bSideOut||Ch->Pose.SideDraw<.99f||Ch->Pose.PassingPistol()||!KnifeReady(Id))return false;
     const auto Grid=Suit.PocketGrid();
-    if(Pocket==INDEX_NONE)
+    if(!PackSource&&Pocket==INDEX_NONE)
     {
         int Best=0;
         for(int I=0;I<Suit.Pouches.Num();++I)
         {
             const int K=Suit.Pouches[I];
-            if(ShortMag(K)&&Rounds(K)>Best){Best=Rounds(K);Pocket=I;}
+            if(FitsWell(Suit.GunAt(SideSlot),K)&&Rounds(K)>Best){Best=Rounds(K);Pocket=I;}
         }
     }
-    if(!Grid.Tiles.IsValidIndex(Pocket)||!Suit.Pouches.IsValidIndex(Pocket)||!ShortMag(Suit.Pouches[Pocket])||
-        !Rounds(Suit.Pouches[Pocket])||Grid.Tiles[Pocket].Kind!=Suit.Pouches[Pocket])
+    if(!PackSource&&(!Grid.Tiles.IsValidIndex(Pocket)||!Suit.Pouches.IsValidIndex(Pocket)||
+        Grid.Tiles[Pocket].Kind!=Suit.Pouches[Pocket]))
     {Notify(Id,TEXT("快取区没有装弹的 12 发弹匣。"));return false;}
-    // Reserve the exact physical slot. Nothing leaves the rig until the seat
-    // event. Dragging, damage or a cancelled animation cannot duplicate it.
-    W.SidePocket=Pocket;W.SideSupply=Suit.Pouches[Pocket];W.SideOrder=Suit.LayersAt(Pocket);
-    W.SideCell=Grid.Tiles[Pocket].Cell;
+    const auto& Src=PackSource?*PackSource:Grid.Tiles[Pocket];
+    if(const TCHAR* Why=WellIssue(Suit.GunAt(SideSlot),Src.Kind)){Notify(Id,Why);return false;}
+    W.SidePackSource=PackSource?Src:FFogTile{};
+    W.SidePocket=Pocket;W.SideSupply=Src.Kind;W.SideOrder=Src.State.Layers;
+    W.SideCell=Src.Cell;
     auto& Pose=Ch->Pose;
     Pose.ExchangeOld=Well.Seated>=0?0:INDEX_NONE;
     Pose.ExchangeNew=0;
-    Pose.TakePoint=Pouch(Suit.Rank[Rig],W.SideCell,false,Pose.HandSide);
+    Pose.TakePoint=Pouch(Suit.Rank[Rig],PackSource?INDEX_NONE:W.SideCell,PackSource!=nullptr,Pose.HandSide);
     Pose.KeepPoint=Pouch(Suit.Rank[Rig],INDEX_NONE,true,Pose.HandSide);
     Ch->Pose.PistolReload=0.f;Ch->Cue(TEXT("loosen"),.21f);
     return true;
@@ -108,11 +109,18 @@ void AFogRun::TickSidearm(float Dt,int32 Id)
     {
         const int I=W.SidePocket;
         const auto Grid=Kit.PocketGrid();
-        if(!Kit.Pouches.IsValidIndex(I)||Kit.Pouches[I]!=W.SideSupply||Kit.LayersAt(I)!=W.SideOrder||
-            !Grid.Tiles.IsValidIndex(I)||Grid.Tiles[I].Cell!=W.SideCell||!ShortMag(W.SideSupply))
+        const bool FromBag=W.SidePackSource.Kind>=0;
+        if(!FromBag&&(!Kit.Pouches.IsValidIndex(I)||Kit.Pouches[I]!=W.SideSupply||Kit.LayersAt(I)!=W.SideOrder||
+            !Grid.Tiles.IsValidIndex(I)||Grid.Tiles[I].Cell!=W.SideCell||!ShortMag(W.SideSupply)))
         {P.PistolReload=-1.f;Notify(Id,TEXT("弹匣已移动。"));return;}
         auto& Well=Kit.Details[SideSlot];
-        if(ShortMag(Well.Seated))
+        if(FromBag)
+        {
+            FString Why;
+            if(!TradePackMag(W,W.SidePackSource,Well.Seated,Well.SeatedLayers,Why,false))
+            {P.PistolReload=-1.f;Notify(Id,Why);return;}
+        }
+        else if(ShortMag(Well.Seated))
         {
             Kit.Pouches[I]=Well.Seated;
             Kit.SetLayers(I,Well.SeatedLayers);
@@ -120,6 +128,7 @@ void AFogRun::TickSidearm(float Dt,int32 Id)
         else Kit.RemovePocket(I);
         Well.Seated=W.SideSupply;Well.SeatedLayers=W.SideOrder;
         if(W.NextSupply>=0&&!Kit.Pouches.Contains(W.NextSupply))W.NextSupply=INDEX_NONE;
+        ApplyCargo(W);
         Ch->bSideMag=true;
         Ch->Cue(TEXT("clasp"),.23f,1.08f);
     }

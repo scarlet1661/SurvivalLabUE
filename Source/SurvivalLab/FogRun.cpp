@@ -477,7 +477,7 @@ void AFogRun::SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool Restore)
                 if(Main==FFogEquipment::AutoLoad)
                 {
                     if(!Who.Id)for(int K:Who.Worn.Pouches)
-                        if(FogStore::IsMag(K)&&FogStore::Rounds(K)){Who.NextSupply=K;break;}
+                        if(FogStore::FitsWell(Who.Worn.GunAt(FogStore::Primary),K)&&FogStore::Rounds(K)){Who.NextSupply=K;break;}
                     LoadMag(Who);
                 }
                 else

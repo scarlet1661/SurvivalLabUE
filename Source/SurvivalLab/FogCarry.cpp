@@ -127,18 +127,19 @@ int32 FFogRunner::Bullets()const
     for(int K:Worn.Pouches)N+=FogStore::Rounds(K);
     return N;
 }
-int32 FFogRunner::ReadyMag()const
+int32 FFogRunner::ReadyMag(int32 Mount)const
 {
-    if(NextSupply>=0)
+    const int Gun=Worn.GunAt(Mount);
+    if(Mount==FogStore::Primary&&NextSupply>=0)
     {
         const int Chosen=Worn.Pouches.IndexOfByKey(NextSupply);
-        if(Chosen>=0&&FogStore::IsMag(NextSupply)&&FogStore::Rounds(NextSupply))return Chosen;
+        if(Chosen>=0&&FogStore::FitsWell(Gun,NextSupply)&&FogStore::Rounds(NextSupply))return Chosen;
     }
     int Best=-1;
     for(int I=0;I<Worn.Pouches.Num();++I)
     {
         const int K=Worn.Pouches[I];
-        if(FogStore::IsMag(K)&&FogStore::Rounds(K)&&(Best<0||FogStore::Rounds(K)>FogStore::Rounds(Worn.Pouches[Best])))Best=I;
+        if(FogStore::FitsWell(Gun,K)&&FogStore::Rounds(K)&&(Best<0||FogStore::Rounds(K)>FogStore::Rounds(Worn.Pouches[Best])))Best=I;
     }
     return Best;
 }

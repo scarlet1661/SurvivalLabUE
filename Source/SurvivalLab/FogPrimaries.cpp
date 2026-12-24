@@ -66,7 +66,7 @@ bool FFogRunner::AdoptWell(int32 Slot)
 void FFogRunner::LoadOther()
 {
     if(!Worn.Rank[FogStore::OtherPrimary]||OtherMagazine!=INDEX_NONE)return;
-    const int Pick=ReadyMag();
+    const int Pick=ReadyMag(FogStore::OtherPrimary);
     if(Pick==INDEX_NONE)return;
     OtherMagazine=Worn.Pouches[Pick];OtherLayers=Worn.LayersAt(Pick);
     Worn.RemovePocket(Pick);

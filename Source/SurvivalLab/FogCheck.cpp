@@ -19,6 +19,7 @@
 
 #if !UE_BUILD_SHIPPING
 #include "FogCareer.h"
+#include "FogPointerCheck.h"
 #include "Components/BoxComponent.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -56,6 +57,7 @@ void ARidgeController::FogBench()
     };
     auto& S=V->Round;
     #include "FogVisionCheck.inl"
+    #include "FogMagazineCheck.inl"
     #include "FogPickupCheck.inl"
     #include "FogOrderStepCheck.inl"
 #include "FogFreightProbe.inl"

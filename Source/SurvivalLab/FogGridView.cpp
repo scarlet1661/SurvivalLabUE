@@ -53,6 +53,7 @@ bool ARidgeHUD::BeginDrag(ARidgeController* PC,FVector2D Point)
             const auto T=StagedBag.Tiles[Pick];
             PC->FocusFitting(false);PC->PickRow(FogStore::Pack);PC->BagPick=Pick;
             LastRifleClick=-10.;
+            DragPart=T;bPartOnSecond=V->Selected.bSecondActive;
             DragPacked=Pick;DragKind=T.Kind;DragSpec=T.State;bTurnTile=T.bTurned;
             GrabCell={Hit%StagedBag.Width-T.Cell%StagedBag.Width,Hit/StagedBag.Width-T.Cell/StagedBag.Width};
             if(auto* Ch=PC->Runner())Ch->ItemCue(T.Kind);
@@ -96,7 +97,7 @@ bool ARidgeHUD::BeginDrag(ARidgeController* PC,FVector2D Point)
         auto* Run=PC->Fog();
         if(!Run||!Run->bReady||Run->R().bEnded||Run->Player().Layout!=Board.Tiles)return false;
         PC->MessageEnd=0;PC->PickRow(T.Kind);PC->BagPick=Item;
-        if(FogStore::IsInsert(T.Kind)){DragPart=T;bPartOnSecond=Run->Player().Worn.bSecondActive;}
+        if(FogStore::IsInsert(T.Kind)||FogStore::IsMag(T.Kind)){DragPart=T;bPartOnSecond=Run->Player().Worn.bSecondActive;}
     }
     DragIndex=Item;bTurnTile=T.bTurned;
     if(PC->Runner())PC->Runner()->ItemCue(T.Kind);
@@ -194,10 +195,11 @@ bool ARidgeHUD::PackDrag(ARidgeController* PC,FVector2D Point,bool Preview)
 {
     using namespace FogStore;
     using Place=EFogItemPlace;
-    if(!PC||BoardPage!=PC->Page||DragWear>=0||(DragIndex<0&&DragQuick<0&&DragSearch<0))return false;
+    if(!PC||BoardPage!=PC->Page||DragWear>=0||(DragIndex<0&&DragQuick<0&&DragSearch<0&&DragPacked<0))return false;
     const bool Home=PC->AtFittingDesk(),Trade=PC->Page==EFogPage::Transfer;
     const bool Found=DragSearch>=0,FromBag=DragIndex>=0;
-    const int Source=Found?DragSearch:FromBag?DragIndex:DragQuick;
+    const bool Packed=Home&&DragPacked>=0;
+    const int Source=Found?DragSearch:FromBag?DragIndex:Packed?DragPacked:DragQuick;
     if(!Home&&PC->Page!=EFogPage::Inventory&&!Trade)return false;
     auto* Run=Home?nullptr:PC->Fog();
     auto* V=Home?PC->Voyage():nullptr;
@@ -208,11 +210,63 @@ bool ARidgeHUD::PackDrag(ARidgeController* PC,FVector2D Point,bool Preview)
     else if(!Run||!Run->bReady||Run->R().bEnded||Run->R().Runners.IsEmpty()||
         Board.Tiles!=Run->Player().Layout||(Trade&&PC->SearchId!=SearchSerial))return false;
     const auto Ready=(Home?V->Selected:Run->Player().Worn).PocketGrid();
-    const auto& Sources=Found?SearchItems:FromBag?Board.Tiles:Ready.Tiles;
+    const auto& Sources=Found?SearchItems:FromBag?Board.Tiles:Packed?V->Selected.Packed:Ready.Tiles;
     if(!Sources.IsValidIndex(Source))return false;
+    const auto& Part=Sources[Source];
+    if(!Found&&IsMag(Part.Kind)&&(!Home||Packed||DragQuick>=0))
+    {
+        int Slot=WearSlotAt(Point,Kind(Primary,1));
+        if(Slot<0)Slot=WearSlotAt(Point,Sidearms);
+        if(Slot<0)return false;
+        const bool Quick=DragQuick>=0;
+        const auto& Fit=Home?V->Selected:Run->Player().Worn;
+        FString Hint;
+        bool Fits=false;
+        if((Quick?PC->ReservePick:PC->BagPick)!=Source||Part!=DragPart||Fit.bSecondActive!=bPartOnSecond)
+            Hint=TEXT("物品已移动，请重新选择");
+        else if(const TCHAR* Why=WellIssue(Fit.GunAt(Slot),Part.Kind))Hint=Why;
+        else if(Home)
+        {
+            FFogGunTarget Gun;
+            Fits=V->InspectRifle(INDEX_NONE,Slot,Gun);
+            if(Preview)Hint=Fits?(Gun.Shell>=0?TEXT("替换弹匣"):TEXT("装入弹匣")):TEXT("这把枪暂不能装配");
+            else if(!Fits)Hint=TEXT("这把枪暂不能装配");
+            else
+            {
+                Fits=V->RefitRifle(Gun,FFogGunTarget::Well,&Part,Quick?EFogMagOrigin::Pocket:EFogMagOrigin::Bag);
+                Hint=V->Report;
+            }
+        }
+        else Fits=Run->RefitMagazine(Slot,&Part,Quick,Hint,Preview);
+        if(Preview)
+        {
+            const float X=FMath::Clamp(float(Point.X)-105.f,6.f,FMath::Max(6.f,float(Width)-216.f));
+            const float Y=FMath::Max(6.f,float(Point.Y)-42.f);
+            Panel(X,Y,210,32,FogStyle::Carbon);
+            Type(Hint,X+4,Y+16,202,15,Fits?FogStyle::Warm:FogStyle::Alert,FogStyle::Heavy,.5f);
+        }
+        else if(Home)
+        {
+            V->Report=Hint;
+            if(Fits)
+            {
+                PC->BagPick=PC->ReservePick=INDEX_NONE;
+                PC->FocusFitting(false);PC->Choice=FamilySlot(Slot);
+                PC->bEditOther=Slot==OtherPrimary;PC->SyncFitting();
+                if(auto* Ch=PC->Runner())Ch->ItemCue(DragKind,true);
+            }
+        }
+        else if(!Fits)PC->Notice(Hint);
+        else if(Run->Player().Activity==EFogActivity::Charge||(Slot==SideSlot&&PC->Runner()&&PC->Runner()->bSideOut))
+        {
+            PC->ViewPage(EFogPage::Field);
+            if(PC->bWasActive)PC->SetCapture(true);
+        }
+        else {PC->PickRow(INDEX_NONE);PC->Notice(Hint);}
+        return true;
+    }
     if(Home&&FromBag&&(IsMag(Sources[Source].Kind)||IsFitting(Sources[Source].Kind)||IsLens(Sources[Source].Kind)))
     {
-        const auto& Part=Sources[Source];
         if(PC->Choice!=V->Ledger.Shelves.IndexOfByKey(Part))return false;
         int Slot=WearSlotAt(Point,Kind(Primary,1));
         if(Slot<0)Slot=WearSlotAt(Point,Sidearms);
@@ -226,14 +280,17 @@ bool ARidgeHUD::PackDrag(ARidgeController* PC,FVector2D Point,bool Preview)
         const int Row=Shelf?V->Ledger.Shelves.IndexOfByKey(Board.Tiles[Hover]):INDEX_NONE;
         const int Socket=IsMag(Part.Kind)?FFogGunTarget::Well:IsLens(Part.Kind)?FFogGunTarget::Glass:(Part.Kind-Fittings)/2;
         FFogGunTarget Gun;
-        const bool Valid=V->InspectRifle(Row,Slot,Gun)&&Gun.Matches(Socket,Part.Kind);
+        const bool FoundGun=V->InspectRifle(Row,Slot,Gun);
+        const bool Valid=FoundGun&&Gun.Matches(Socket,Part.Kind);
+        const TCHAR* Why=FoundGun&&IsMag(Part.Kind)?WellIssue(Gun.Piece.Kind,Part.Kind):nullptr;
         if(Preview)
         {
-            const auto Hint=!Valid?TEXT("不可装配"):Gun.Installed(Socket)>=0?TEXT("替换"):TEXT("装入");
-            Panel(Point.X-40,Point.Y-41,80,32,FogStyle::Carbon);
-            Type(Hint,Point.X-40,Point.Y-25,80,15,Valid?FogStyle::Warm:FogStyle::Alert,FogStyle::Heavy,.5f);
+            const auto Hint=Why?Why:!Valid?TEXT("不可装配"):Gun.Installed(Socket)>=0?TEXT("替换"):TEXT("装入");
+            const float Span=Why?190.f:80.f;
+            Panel(Point.X-Span*.5f,Point.Y-41,Span,32,FogStyle::Carbon);
+            Type(Hint,Point.X-Span*.5f,Point.Y-25,Span,15,Valid?FogStyle::Warm:FogStyle::Alert,FogStyle::Heavy,.5f);
         }
-        else if(!Valid)V->Report=TEXT("这把枪暂不能装配。");
+        else if(!Valid)V->Report=Why?Why:TEXT("这把枪暂不能装配。");
         else if(V->RefitRifle(Gun,Socket,&Part))
         {
             LastRifleClick=-10.;

@@ -798,8 +798,7 @@ void AFogRun::Action(int32 Id,EFogActivity Kind,int32 ExactMag)
         if(!Who.Condition.Sim.S.Abilities().bReload){Notify(Id,TEXT("手臂受限，无法换匣。"));return;}
         if(!Who.bEquipped){Notify(Id,TEXT("请先在箱内装备步枪。"));return;}
         const bool Explicit=ExactMag!=INDEX_NONE;
-        if(Explicit&&(!Who.Worn.Pouches.IsValidIndex(ExactMag)||!FogStore::IsMag(Who.Worn.Pouches[ExactMag])||
-            !FogStore::Rounds(Who.Worn.Pouches[ExactMag])||Who.bLoanMagazine))
+        if(Explicit&&(!Who.Worn.Pouches.IsValidIndex(ExactMag)||!FogStore::FitsWell(Who.Worn.GunAt(FogStore::Primary),Who.Worn.Pouches[ExactMag])||Who.bLoanMagazine))
         {Notify(Id,TEXT("这个弹匣暂时不能换入。"));return;}
         if(!Explicit&&Who.NextSupply>=0&&!Who.Worn.Pouches.Contains(Who.NextSupply))
         {Who.NextSupply=INDEX_NONE;Notify(Id,TEXT("所选备用匣已移动，请重新选择。"));return;}
@@ -808,13 +807,8 @@ void AFogRun::Action(int32 Id,EFogActivity Kind,int32 ExactMag)
         if(!Explicit&&Who.NextSupply<0&&Spare<=Who.Charge)
         {Notify(Id,TEXT("没有可替换的弹匣。备有散弹时按 R 压弹。"));return;}
         if(M<0||(!Explicit&&Who.NextSupply>=0&&(Who.bLoanMagazine||Who.Worn.Pouches[M]!=Who.NextSupply))||
-           !PrepareSwap(Who,M)){Notify(Id,TEXT("快取区没有可用弹药。按 G 搜取补给。"));return;}
-        if(Id==0&&Local)Local->MessageEnd=0;
-        Who.ActivityLeft=Who.ActivityTime=(Who.Module==Fog::Coupler?1.20f:1.55f)*(Who.bMagazine?1.f:.55f)+Who.MagPass.RackTime();
-        Ch->Cue(TEXT("links"),.32f);
+           !StartMagazine(Who,M))Notify(Id,TEXT("快取区没有适配的已装弹弹匣。"));
     }
-    else return;
-    Who.Activity=Kind;
 }
 void AFogRun::Tool(int32 Id)
 {

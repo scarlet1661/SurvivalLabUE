@@ -434,7 +434,7 @@ namespace FogService
         auto& Rack=W.Worn.Pouches;
         int Chosen=INDEX_NONE;
         for(int I=0;I<Rack.Num();++I)
-            if(IsMag(Rack[I])&&Rounds(Rack[I])&&Family(Rack[I])==Type&&
+            if(FitsWell(W.Worn.GunAt(Primary),Rack[I])&&Rounds(Rack[I])&&Family(Rack[I])==Type&&
                 (Chosen<0||Rounds(Rack[I])>Rounds(Rack[Chosen])))Chosen=I;
         if(Chosen<0){Result=TEXT("快取区没有首发为该弹种的弹匣。");return false;}
         if(W.bLoanMagazine){Result=TEXT("救济配装不支持更换方案。");return false;}

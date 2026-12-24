@@ -11,11 +11,11 @@ int32 FFogEquipment::PlannedMagazine(int32 Mount)const
     // Match LoadMag (first prepared mag) then LoadOther (fullest remaining).
     int Skip=INDEX_NONE;
     if(Attached(Primary)==AutoLoad)
-        Skip=Pouches.IndexOfByPredicate([](int K){return IsMag(K)&&Rounds(K)>0;});
+        Skip=Pouches.IndexOfByPredicate([this](int K){return FitsWell(GunAt(Primary),K)&&Rounds(K)>0;});
     if(Mount==Primary)return Skip>=0?Pouches[Skip]:INDEX_NONE;
     int Best=INDEX_NONE;
     for(int I=0;I<Pouches.Num();++I)
-        if(I!=Skip&&IsMag(Pouches[I])&&Rounds(Pouches[I])>Rounds(Best))Best=Pouches[I];
+        if(I!=Skip&&FitsWell(GunAt(Mount),Pouches[I])&&Rounds(Pouches[I])>Rounds(Best))Best=Pouches[I];
     return Best;
 }
 
@@ -82,7 +82,7 @@ bool FFogLoadout::Restore(FFogEquipment& Out,const FFogLedger& Ledger)const
     }
     auto ValidMagazine=[](int Rank,int K)
     {
-        return K==FFogEquipment::AutoLoad||(Rank>0&&(K==INDEX_NONE||IsMag(K)));
+        return K==FFogEquipment::AutoLoad||(Rank>0&&(K==INDEX_NONE||FitsWell(Kind(Primary,Rank),K)));
     };
     if(!ValidMagazine(Loaded.Rank[Primary],Hand)||!ValidMagazine(Loaded.Rank[OtherPrimary],Back)||
        (!Loaded.Rank[Primary]&&(Loaded.Rank[OtherPrimary]||bSecondActive)))return false;

@@ -349,7 +349,7 @@ bool AFogRun::BeginPacking(FFogRunner& W,bool Auto,int32 Target,int32 Source,boo
     {
         int K=Shell.Kind;
         int64 RoundOrder=Shell.State.Layers;
-        if(!IsMag(K)||Rounds(K)>=ClipSize(K)||!Shell.State.Valid(K))return false;
+        if(!IsMag(K)||(Auto&&!FitsWell(W.Worn.GunAt(Primary),K))||Rounds(K)>=ClipSize(K)||!Shell.State.Valid(K))return false;
         for(int I=0;I<Loose.Num();++I)
         {
             if(Source>=0&&I!=Source)continue;

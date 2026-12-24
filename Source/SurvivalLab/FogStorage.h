@@ -178,6 +178,17 @@ namespace FogStore
     constexpr bool LongShell(int32 Id){return IsWide(Id)||IsRifleMag(Id);}
     constexpr bool IsMag(int32 Id){return (Id>=Mag&&Id<=Full)||LongShell(Id)||(IsAlternate(Id)&&(Id-Special)%FamilySize<12);}
     constexpr bool IsBox(int32 Id){return IsLargePacket(Id)||(Id>=Ammo&&Id<=Box)||(IsAlternate(Id)&&(Id-Special)%FamilySize>=12);}
+    // The original three rifles share one feed. Their 12-round adapter also
+    // fits sidearms. Family() describes the next round, never the interface.
+    constexpr bool RifleGun(int32 K){return IsGear(K)&&SlotOf(K)==Primary;}
+    constexpr const TCHAR* WellIssue(int32 Gun,int32 Shell)
+    {
+        if(!RifleGun(Gun)&&!IsSidearm(Gun))return TEXT("请先装备武器");
+        if(!IsMag(Shell))return TEXT("请选择弹匣");
+        if(IsSidearm(Gun)&&LongShell(Shell))return TEXT("手枪仅适配 12 发短匣");
+        return nullptr;
+    }
+    constexpr bool FitsWell(int32 Gun,int32 Shell){return WellIssue(Gun,Shell)==nullptr;}
     constexpr bool PocketItem(int32 K){return IsMag(K)||IsBox(K)||IsCare(K)||IsCast(K);}
     constexpr int32 ClipSize(int32 Id){return IsRifleMag(Id)?RifleSize:IsWide(Id)?WideSize:12;}
     constexpr int32 Family(int32 Id){return IsLargePacket(Id)?(Id-LargePacket)/ExtraCounts:IsRifleMag(Id)&&Id>RifleMag?(Id-RifleMag-1)/RifleSize:
@@ -330,8 +341,8 @@ struct FFogGunTarget
     bool Matches(int32 Socket,int32 K)const
     {
         using namespace FogStore;
-        if(IsSidearm(Piece.Kind))return Socket==Well&&IsMag(K)&&!LongShell(K);
-        if(Socket==Well)return IsMag(K);
+        if(Socket==Well)return FitsWell(Piece.Kind,K);
+        if(!RifleGun(Piece.Kind))return false;
         if(Socket==Glass)return IsLens(K);
         return IsFitting(K)&&Socket==(K-Fittings)/2;
     }
@@ -349,6 +360,13 @@ struct FFogGunTarget
 struct FFogEquipment
 {
     int32 Rank[FogStore::WearSlots]={};
+    int32 GunAt(int32 Slot)const
+    {
+        using namespace FogStore;
+        if(Slot!=Primary&&Slot!=OtherPrimary&&Slot!=SideSlot)return INDEX_NONE;
+        if(Slot==Primary&&Rank[Slot]==-1)return Kind(Primary,1);
+        return Rank[Slot]>0&&Rank[Slot]<=Levels(Slot)?Kind(Slot,Rank[Slot]):INDEX_NONE;
+    }
     FFogSpec Details[FogStore::WearSlots];
     // Primary always refers to the item in hand for the field simulation.
     // The two physical cards keep their positions when the player switches.

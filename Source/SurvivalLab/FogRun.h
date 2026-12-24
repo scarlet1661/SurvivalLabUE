@@ -188,7 +188,10 @@ public:
         bool BagTarget=false,bool BagSource=false,int32 Preferred=INDEX_NONE);
     void StopPacking(FFogRunner& W);
     void ProgressPacking(FFogRunner& W,float Dt);
-    bool PrepareSwap(FFogRunner& W,int Index);
+    bool PrepareSwap(FFogRunner& W,int Index,const FFogTile* PackSource=nullptr);
+    bool RefitMagazine(int32 Slot,const FFogTile* Source,bool Pocket,FString& Result,bool Preview=false);
+    bool TradePackMag(FFogRunner& W,const FFogTile& T,int32 Old,int64 Order,FString& Result,bool Preview);
+    bool StartMagazine(FFogRunner& W,int32 Pocket,const FFogTile* PackSource=nullptr);
     bool StepSwap(FFogRunner& W,float Phase);
     void RestoreSwap(FFogRunner& W);
     bool ReadyAmmo(FFogRunner& Who,int32 K,int32 Pocket=INDEX_NONE);
@@ -285,7 +288,7 @@ public:
     bool Pulse(int32 Id,bool bFollowing=false);
     void ToggleKnife(int32 Id=0);
     void ToggleSidearm(int32 Id=0);
-    bool ExchangeSideMag(int32 Pocket=INDEX_NONE,bool Remove=false,int32 Id=0);
+    bool ExchangeSideMag(int32 Pocket=INDEX_NONE,bool Remove=false,int32 Id=0,const FFogTile* PackSource=nullptr);
     void TickSidearm(float Dt,int32 Id=0);
     void SwingKnife(int32 Id=0);
     void Tool(int32 Id);

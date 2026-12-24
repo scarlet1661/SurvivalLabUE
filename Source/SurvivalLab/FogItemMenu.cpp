@@ -85,8 +85,12 @@ namespace
             if(PocketItem(K))Add(EOp::MoveQuick,EIcon::Grid,W.Worn.Rank[Rig]?TEXT("移入胸挂"):TEXT("放入口袋"));
         }
         const bool Side=W.Body.IsValid()&&W.Body->bSideOut;
-        if(Ready&&IsMag(K)&&Rounds(K)&&(Side?!LongShell(K):W.bEquipped&&!W.bLoanMagazine))
-            Add(EOp::Reload,EIcon::Target,TEXT("装入当前武器"));
+        if((Ready||Bag)&&IsMag(K))
+        {
+            const auto* Why=WellIssue(W.Worn.GunAt(Side?SideSlot:Primary),K);
+            if(!Side&&W.bLoanMagazine)Why=TEXT("救济匣不可拆");
+            Add(EOp::Reload,EIcon::Target,Why?Why:TEXT("装入当前武器"),{},!Why);
+        }
         if((Bag||Ready)&&IsMag(K))AddStrip(M);
         if((Bag||Ready)&&IsBox(K))AddSplit(M);
         if((Bag||Ready)&&(IsCare(K)||K==Patch||K==Water))
@@ -97,6 +101,8 @@ namespace
             const int Slot=SlotOf(K);
             if(Worn)
             {
+                if(Slot==Primary&&W.MountedSupply(M.Index)>=0&&!(M.Index==Primary?W.bLoanMagazine:W.bOtherLoan))
+                    Add(EOp::Unseat,EIcon::Down,TEXT("卸下弹匣"),TEXT("放入快取"));
                 if(M.Index==OtherPrimary)Add(EOp::Switch,EIcon::Target,TEXT("切换至此武器"));
                 if(M.Index==SideSlot)
                 {
@@ -236,6 +242,8 @@ bool ARidgeHUD::OpenLockerMenu(ARidgeController* PC,FVector2D Point)
         if(Ready)Add(EOp::ToPack,EIcon::Bag,TEXT("放入背包"),TEXT("Ctrl"));
         Add(EOp::Stow,EIcon::Crate,TEXT("卸回仓库"));
     }
+    if(IsMag(K)&&!Fit.Borrowed()&&Fit.Rank[Primary])
+        Add(EOp::Reload,EIcon::Target,Fit.bSecondActive?TEXT("装入主武器 02"):TEXT("装入主武器 01"));
     if(((Ready&&!Fit.Borrowed())||Shelf)&&IsMag(K))AddStrip(M);
     if(((Ready&&!Fit.Borrowed())||Shelf)&&IsBox(K))AddSplit(M);
     if(!Bag&&(IsSidearm(K)||(IsGear(K)&&SlotOf(K)==Primary))&&(Shelf||!Fit.Borrowed()))
@@ -406,6 +414,14 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
         bool Changed=false;
         switch(Op)
         {
+        case EOp::Reload:
+        {
+            FFogGunTarget Gun;
+            const auto Origin=Pick.Place==EPlace::Pocket?EFogMagOrigin::Pocket:
+                Pick.Place==EPlace::Pack?EFogMagOrigin::Bag:EFogMagOrigin::Shelf;
+            Changed=V->InspectRifle(INDEX_NONE,Primary,Gun)&&V->RefitRifle(Gun,FFogGunTarget::Well,&T,Origin);
+            break;
+        }
         case EOp::Split:
             Changed=V->TransferRounds(&T,Pick.Place==EPlace::Pocket,false,INDEX_NONE,nullptr,false,0,true);break;
         case EOp::Strip:
@@ -536,20 +552,19 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
     else switch(Op)
     {
         case EOp::Reload:
-            if(W.Body.IsValid()&&W.Body->bSideOut)
-            {
-                Done=Run->ExchangeSideMag(Ready);
-                if(Done)PC->ViewPage(EFogPage::Field);
-                break;
-            }
-            Run->Action(W.Id,EFogActivity::Charge,Ready);
-            if(W.Activity==EFogActivity::Charge)
+        case EOp::Unseat:
+        {
+            FString Result;
+            const int Mount=Op==EOp::Unseat?Equipped:W.Body.IsValid()&&W.Body->bSideOut?SideSlot:Primary;
+            Done=Run->RefitMagazine(Mount,Op==EOp::Unseat?nullptr:&Item,Ready>=0,Result);
+            if(Done&&(W.Activity==EFogActivity::Charge||(W.Body.IsValid()&&W.Body->Pose.PistolReload>=0.f)))
             {
                 PC->ViewPage(EFogPage::Field);
                 if(PC->bWasActive)PC->SetCapture(true);
-                Done=true;
             }
+            else PC->Notice(Result);
             break;
+        }
         case EOp::Split:
             Done=Run->SplitPacket(Item,Bag>=0);
             if(!Done)PC->Notice(TEXT("请在同一容器留一个空格。"));
@@ -561,7 +576,6 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
         case EOp::Stow:
             Done=Ready>=0?Run->MoveReserve(K,Ready):
                 Run->ChangeWear(K,INDEX_NONE,true,INDEX_NONE,nullptr,false,nullptr,Equipped);break;
-        case EOp::Unseat:Done=Equipped==SideSlot&&Run->ExchangeSideMag(INDEX_NONE,true);break;
         case EOp::Switch:
             if(Equipped==SideSlot&&W.Body.IsValid())
             {
