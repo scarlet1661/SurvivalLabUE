@@ -199,14 +199,28 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
     const bool Waiting=L.Waiting()>0;
     const bool Overflow=Stock&&Waiting&&PC->Choice==L.Shelves.Num();
     Wash(X,Y+86,Span,36,Opacity(Stock?SelectedInk:ChannelBlue,.5f),Ghost);
-    Glyph(Icon::Crate,X,Y+93,22,Stock?Brass:Ash);
-    Type(TEXT("船舱储物柜"),X+32,Y+104,112,20,Ivory,Heavy);
-    if(Waiting)
+    // The header doubles as a fixed magnifier. Never cover a cell or move
+    // the selection/overflow action just because the pointer is passing by.
+    const FVector2D At=(CursorPos-FVector2D(X,Y+136))/ShelfCell;
+    const int Hover=!Dragging()&&!V->DeskPack.Goal&&!Waiting&&At.X>=0&&At.X<Grid.Width&&At.Y>=0&&At.Y<ShelfPage?
+        Grid.At(int(At.X)+(PC->ShelfTop+int(At.Y))*Grid.Width):INDEX_NONE;
+    if(Grid.Tiles.IsValidIndex(Hover))
     {
-        Box(X+143,Y+87,110,35,FString::Printf(TEXT("待入库 %d"),L.Waiting()),EKeys::F9,true);
-        Buttons.Last().Index=L.Shelves.Num();
+        const auto& Peek=Grid.Tiles[Hover];
+        // Ammo labels already include remaining rounds and capacity.
+        Type(FogStore::Label(Peek.Kind),X+3,Y+104,234,19,Ivory,Heavy);
     }
-    else Type(FString::Printf(TEXT("%d–%d 行"),PC->ShelfTop+1,PC->ShelfTop+ShelfPage),X+147,Y+105,91,15,Ash);
+    else
+    {
+        Glyph(Icon::Crate,X,Y+93,22,Stock?Brass:Ash);
+        Type(TEXT("船舱储物柜"),X+32,Y+104,112,20,Ivory,Heavy);
+        if(Waiting)
+        {
+            Box(X+143,Y+87,110,35,FString::Printf(TEXT("待入库 %d"),L.Waiting()),EKeys::F9,true);
+            Buttons.Last().Index=L.Shelves.Num();
+        }
+        else Type(FString::Printf(TEXT("%d–%d 行"),PC->ShelfTop+1,PC->ShelfTop+ShelfPage),X+147,Y+105,91,15,Ash);
+    }
     Type(FString::Printf(TEXT("%d / %d 格"),Used,Grid.Capacity),X+249,Y+105,Span-249,18,Used==Grid.Capacity?Warm:Ivory,Heavy,1);
     Meter(X,Y+126,Span,4,float(Used)/Grid.Capacity,Used==Grid.Capacity?Brass:SeaGlass);
     DrawShelf(PC,Grid,X,Y+136,Row,true);

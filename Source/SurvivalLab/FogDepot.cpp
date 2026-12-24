@@ -238,13 +238,14 @@ void ARidgeHUD::Depot(ARidgeController* PC)
     }());
     const float A=(Width-736)*.5f,U=(Height-(Settings?447:326))*.5f;
     PaperWindow(A,U,736,Settings?447:326,Settings?TEXT("行动设置"):Single?TEXT("备料提醒"):Sale?TEXT("出售全部原料"):TEXT("退出游戏"),
-        Settings?TEXT("操作与声音"):TEXT("请确认操作"));
+        Settings?TEXT("显示与操作"):TEXT("请确认操作"));
     if(Settings)
     {
         Controls(A+34,U+103,668,PC);
         Panel(A+35,U+265,665,1,Rule);
         Box(A+35,U+282,248,44,PC->bCompass?TEXT("O  指南针    开"):TEXT("O  指南针    关"),EKeys::O,PC->bCompass);
-        Box(A+294,U+282,406,44,TEXT("K   按键设置"),EKeys::K);
+        Box(A+294,U+282,200,44,PC->bLargePrint?TEXT("T  文字    加大"):TEXT("T  文字    标准"),EKeys::T,PC->bLargePrint);
+        Box(A+505,U+282,195,44,TEXT("K   按键设置"),EKeys::K);
         Box(A+35,U+359,272,53,TEXT("Home  退出游戏"),EKeys::Home);
         ActionButton(A+320,U+359,380,53,TEXT("Enter  返回"),EKeys::Enter);
         return;

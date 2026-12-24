@@ -150,6 +150,7 @@ void ARidgeController::CompassSetting(bool Toggle)
     FConfigFile File;
     File.Read(Path);
     File.GetBool(TEXT("Display"),TEXT("Compass"),bCompass);
+    File.GetBool(TEXT("Display"),TEXT("LargePrint"),bLargePrint);
     File.GetBool(TEXT("Display"),TEXT("DepartureHints"),bDepartureHints);
     int32 Loaded=0;
     if(File.GetInt(TEXT("Display"),TEXT("HorizontalFOV"),Loaded)&&Loaded>=70&&Loaded<=110&&Loaded%5==0)
@@ -181,20 +182,22 @@ void ARidgeController::SaveDisplay()
     FConfigFile File,ReadBack;
     if(FPaths::FileExists(Path))File.Read(Path);
     File.SetBool(TEXT("Display"),TEXT("Compass"),bCompass);
+    File.SetBool(TEXT("Display"),TEXT("LargePrint"),bLargePrint);
     File.SetBool(TEXT("Display"),TEXT("DepartureHints"),bDepartureHints);
     File.SetInt64(TEXT("Display"),TEXT("HorizontalFOV"),ViewDegrees);
     const int32 Tick=FMath::RoundToInt(Sensitivity*10.f);
     File.SetInt64(TEXT("Display"),TEXT("MouseTenths"),Tick);
     FString Contents;
     File.WriteToString(Contents);
-    bool Check=!bCompass,Show=!bDepartureHints;
+    bool Check=!bCompass,Show=!bDepartureHints,Large=!bLargePrint;
     int32 Lens=0,Mouse=0;
     const FString Temp=Path+TEXT(".tmp");
     auto& Files=IFileManager::Get();
     const bool Saved=!Contents.IsEmpty()&&FFileHelper::SaveStringToFile(Contents,*Temp,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
     if(Saved)ReadBack.Read(Temp);
     if(!Saved||!ReadBack.GetBool(TEXT("Display"),TEXT("Compass"),Check)||Check!=bCompass||
-       !ReadBack.GetBool(TEXT("Display"),TEXT("DepartureHints"),Show)||Show!=bDepartureHints||
+       !ReadBack.GetBool(TEXT("Display"),TEXT("LargePrint"),Large)||Large!=bLargePrint||
+        !ReadBack.GetBool(TEXT("Display"),TEXT("DepartureHints"),Show)||Show!=bDepartureHints||
        !ReadBack.GetInt(TEXT("Display"),TEXT("HorizontalFOV"),Lens)||Lens!=ViewDegrees||
        !ReadBack.GetInt(TEXT("Display"),TEXT("MouseTenths"),Mouse)||Mouse!=Tick||
        !Files.Move(*Path,*Temp,true))
@@ -216,6 +219,12 @@ void ARidgeController::SetViewDegrees(int32 Angle)
 
 bool ARidgeController::ViewKey(FKey K)
 {
+    if(K==EKeys::T)
+    {
+        bLargePrint=!bLargePrint;
+        SaveDisplay();
+        return true;
+    }
     if(K!=EKeys::Hyphen&&K!=EKeys::Equals)return false;
     SetViewDegrees(ViewDegrees+(K==EKeys::Equals?5:-5));
     return true;

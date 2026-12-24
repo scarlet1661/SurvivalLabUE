@@ -14,6 +14,14 @@ namespace FogText
             case CareRelief:return TEXT("止痛片");
             case CareTonic:return TEXT("强化剂");
             case CareFlush:return TEXT("清洁液");
+        // Selected supplies retain the full catalogue name above the small tiles.
+        case CareBrace:return TEXT("夹板");
+        case CareGauze:return TEXT("敷带");
+        case CareSeal:return TEXT("绷带");
+        case CareAntibiotic:return TEXT("抗菌药");
+        case CareRation:return TEXT("口粮");
+        case CareSpirit:return TEXT("烈饮");
+        case CareTobacco:return TEXT("烟盒");
             default:return Label(K);
         }
     }

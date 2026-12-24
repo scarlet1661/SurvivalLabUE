@@ -86,6 +86,7 @@ static FSlateFontInfo DispatchFace(UFont* Font,float Scale,float Size,EFogFace F
 double ARidgeHUD::TypeWidth(const FString& Text,float Size,EFogFace Face)const
 {
     if(Text.IsEmpty())return 0.;
+    Size=ReadSize(Size);
     const auto Info=DispatchFace(DispatchFont.Get(),Scale,Size,Face);
     FDispatchLine Line(FVector2D::ZeroVector,FStringView(Text),Info,FLinearColor::White);
     return Line.GetTextSize(1.f).X/Scale;
@@ -94,6 +95,7 @@ double ARidgeHUD::TypeWidth(const FString& Text,float Size,EFogFace Face)const
 void ARidgeHUD::Type(const FString& Text,float X,float MidY,float W,float Size,FLinearColor Tint,EFogFace Face,float Align)
 {
     if(Text.IsEmpty()||!Canvas||W<=0.f)return;
+    Size=ReadSize(Size);
     const auto Info=DispatchFace(DispatchFont.Get(),Scale,Size,Face);
     FDispatchLine Line(FVector2D::ZeroVector,FStringView(Text),Info,Tint);
     const FVector2D Extent=Line.GetTextSize(1.f);

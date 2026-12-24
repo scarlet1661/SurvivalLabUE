@@ -243,6 +243,7 @@ public:
     FString AppearanceFile()const;
     bool DebugField()const;
     bool bCompass=true;
+    bool bLargePrint=false;
     bool bDepartureHints=true;
     int32 PreviewField=0;
     FString DepartureReason;
@@ -690,5 +691,11 @@ public:
     bool bHintJump=false;
     float HintUntil=-1;
     float Scale=1,Width=0,Height=0,Left=0,Top=0;
+    bool bReadLarge=false;
+    float ReadSize(float Size)const
+    {
+        // Enlarge captions and body copy without growing titles or moving controls.
+        return bReadLarge&&Size>=13.f&&Size<22.f?FMath::Min(22.f,Size+2.f):Size;
+    }
     FVector2D CursorPos=FVector2D(-1,-1);
 };

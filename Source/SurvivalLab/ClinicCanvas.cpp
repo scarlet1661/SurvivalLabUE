@@ -1,4 +1,5 @@
 #include "ClinicCanvas.h"
+#include "RidgeController.h"
 #include "FogCopyAudit.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Fonts/FontMeasure.h"
@@ -71,6 +72,7 @@ void FClinicCanvas::Write(const FString& Label,float X,float Mid,float W,float S
 {
     if(Label.IsEmpty()||W<2)return;
     UI.Labels.Add(Label);
+    if(const auto* HUD=UI.Screen.Get())Size=HUD->ReadSize(Size);
     const auto Measure=FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
     const float Unit=Font[0]=='N'?.812f:.693f;
     FSlateFontInfo Info(UI.Typeface.Get(),Size*Unit,FName(Font));

@@ -37,6 +37,8 @@ void ARidgeController::DisplayBench()
         return OK;
     };
     auto Press=[&](FKey K){Inject(K,true);Inject(K,false);};
+    const bool ReadCheck=FParse::Param(FCommandLine::Get(),TEXT("RidgeReadCheck"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"))&&V->SlotName(0).StartsWith(TEXT("Test_Fog_"));
     auto Physical=[&](FVector2D Point){return Point*H->Scale+FVector2D(H->Left,H->Top);};
     auto Click=[&](FKey K,int Item=-1,bool Nav=false)
     {
@@ -90,6 +92,7 @@ void ARidgeController::DisplayBench()
             return;
         }
         #include "FogHomeCheck.inl"
+#include "FogReadCheck.inl"
         switch(Stage)
         {
         case 0:
@@ -206,6 +209,7 @@ void ARidgeController::DisplayBench()
         case 972:
             if(Elapsed<.32f)break;
             if(!Check(FMath::Abs(FitYaw)<.01f&&Ch->LastCam.Equals(ProbeOrigin,.05)&&KitOrigin.Equals(Ch->GetMesh()->GetForwardVector(),.01)&&V->Ledger.Revision==0,TEXT("home restores the original view and leaves the outfit untouched")))return;
+            if(ReadCheck){Press(EKeys::P);Advance(4920);break;}
             if(Click(EKeys::F3))Advance(1250);
             break;
         case 1250:
@@ -418,6 +422,7 @@ void ARidgeController::DisplayBench()
             if(Click(EKeys::Y))Advance(1810);break;
         case 1810:
             if(!Check(Page==EFogPage::Service&&ServicePage==2,TEXT("weapon shortcut goes to real fittings")))return;
+            if(ReadCheck)TakeFrame(TEXT("read-gunsmith"));
             Press(EKeys::Escape);Advance();break;
         case 1811:
             if(!Check(Page==EFogPage::Bench&&Choice==FogStore::Pack,TEXT("return to chosen wearable without a purchase")))return;
@@ -426,7 +431,7 @@ void ARidgeController::DisplayBench()
         case 111:
             if(!Check(V->Selected.Empty()&&!Ch->bPreviewPrimary&&!Ch->bWearingPack&&V->Ledger.Revision==0,TEXT("fitting is reversible before deployment")))return;
             if(Click(EKeys::Tab,-1,true))Advance(2);break;
-        case 2: Frame(Page==EFogPage::Warehouse,TEXT("ui-01-stores"));break;
+        case 2: Frame(Page==EFogPage::Warehouse,TEXT("ui-01-stores"),ReadCheck?4930:3);break;
         case 3:
         {
             if(!Check(H->Board.Tiles.Num()>=2&&H->CellSide>0&&H->DragIndex<0,TEXT("first stash selection starts idle")))return;
@@ -1103,7 +1108,10 @@ void ARidgeController::DisplayBench()
         if(!Check(Page==EFogPage::Field&&!S.bEnded,TEXT("closing the guide cannot abandon")))return;
         FieldBindings.Reset();
         Press(EKeys::P);Advance(39);break;
-    case 39:if(Click(EKeys::Home))Advance();break;
+    case 39:
+            if(ReadCheck&&!Check(bLargePrint&&H->bReadLarge&&Page==EFogPage::Pause,TEXT("large labels survived field travel and guide hotkeys")))return;
+            if(ReadCheck)TakeFrame(TEXT("read-pause"));
+            if(Click(EKeys::Home))Advance();break;
     case 40:Frame(Page==EFogPage::Confirm,TEXT("ui-22-abandon"));break;
     case 41:Press(EKeys::Escape);Advance();break;
     case 42:if(!Check(Page==EFogPage::Pause&&!S.bEnded,TEXT("back cancels abandon")))return;

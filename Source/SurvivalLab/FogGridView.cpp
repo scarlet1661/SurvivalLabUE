@@ -704,12 +704,6 @@ void ARidgeHUD::DrawTile(const FFogTile& T,int Cols,float X,float Y,float Side,b
     Wash(A,B,W,H,Surface,FMath::Lerp(Surface,Dark,.54f),true);
     if(FogStore::IsBox(T.Kind))Panel(A,B,W,3,RoundTint(FogStore::Family(T.Kind)));
     else Panel(A,B,W,2,Hue);
-    if(Marked||Light>0.f)
-    {
-        const auto Border=Marked?Warm:Opacity(SeaGlass,Light);
-        Panel(A,B,1.5,H,Border);Panel(A+W-1.5f,B,1.5,H,Border);Panel(A,B+H-1.5,W,1.5,Border);
-        if(Marked){Panel(A,B+H-3,9,3,Border);Panel(A,B+H-10,3,10,Border);}
-    }
     float D=FMath::Min(W,H)-2;
     const float Shift=H>W*1.25f?6.f:0.f;
     if(T.bTurned||(Gear&&(FogStore::IsSidearm(T.Kind)||FogStore::SlotOf(T.Kind)==FogStore::Primary)))
@@ -734,16 +728,33 @@ void ARidgeHUD::DrawTile(const FFogTile& T,int Cols,float X,float Y,float Side,b
     }
     if(Stock||Gear||FogStore::IsInsert(T.Kind))
     {
-        const auto S=Stock?LexToString(FogStore::Rounds(T.Kind))+TEXT("发"):Max?LexToString(FogStore::Effective(T.Kind,T.State.Wear)):FString::ChrN(FogStore::GradeOf(T.Kind),'I');
-        const float Bar=FMath::Min(W,Stock?(FogStore::Rounds(T.Kind)>9?34.f:27.f):(Side<41?22.f:28.f));
-        Panel(A+W-Bar,B+H-17,Bar,17,Opacity(Dark,.93f));
-        Type(S,A+W-Bar+1,B+H-8.5f,Bar-2,SizePx,Stock?Ivory:Warm,Stock?Body:Dial,.5f);
+        // A shelf column is 22.5 units. Keep a two-digit amount legible
+        // there and put its unit on the fixed shelf readout instead.
+        const bool Compact=Stock&&W<36.f;
+        const FString S=Stock?LexToString(FogStore::Rounds(T.Kind))+(Compact?TEXT(""):TEXT("发")):Max?LexToString(FogStore::Effective(T.Kind,T.State.Wear)):FString::ChrN(FogStore::GradeOf(T.Kind),'I');
+        const float Bar=FMath::Min(W,Stock?36.f:(Side<41?22.f:28.f));
+        const float Cap=FMath::Min(H,Compact?(H<22?13.f:15.f):17.f);
+        Panel(A+W-Bar,B+H-Cap,Bar,Cap,Opacity(Dark,.96f));
+        Type(S,A+W-Bar+.5f,B+H-Cap*.5f,Bar-1,SizePx,Stock?Ivory:Warm,Stock&&!Compact?Body:Dial,.5f);
     }
     if((W>94&&H>60)||(W>88&&H>=37&&!Stock))
     {
         const float Span=W-(Gear||Max||Stock?33:8);
         Panel(A+1,B+H-19,Span+4,19,Opacity(Dark,.79f));
         Type(FogStore::Label(T.Kind),A+4,B+H-10,Span,14,Paper,Body);
+    }
+    if(Marked||Light>0.f)
+    {
+        // Draw outside the model and counter, in the gutter between cells.
+        const auto Border=Marked?Warm:Opacity(SeaGlass,Light);
+        const float Dp=Marked?2.f:1.f,L=A-1.f,V=B-1.f;
+        Panel(L,V,W+2,Dp,Border);Panel(L,V,Dp,H+2,Border);
+        Panel(L+W+2-Dp,V,Dp,H+2,Border);Panel(L,V+H+2-Dp,W+2,Dp,Border);
+        if(Marked)
+        {
+            Panel(L,V,9,4,Border);
+            Panel(L,V,4,FMath::Min(H,9.f),Border);
+        }
     }
 }
 void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float Y,float Side,int Chosen,

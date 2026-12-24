@@ -355,6 +355,7 @@ void ARidgeHUD::DrawHUD()
     if(!CanInspect||RoundSize.X<=0||!PC->bShowMouseCursor)bRoundGrab=false;
     RoundSize=FVector2D::ZeroVector;
     Buttons.Reset();PocketSites.Reset();CellSide=QuickSide=QuickWidth=SafeSide=SearchSide=StagedSide=0;
+    bReadLarge=PC->bLargePrint;
     Scale=FMath::Max(.35f,FMath::Min(Canvas->SizeX/1366.f,Canvas->SizeY/768.f));
     Width=Canvas->SizeX/Scale;Height=Canvas->SizeY/Scale;
     float X,Y;
@@ -639,7 +640,8 @@ void ARidgeHUD::Guide(ARidgeController* PC,ARidgeCharacter* Ch)
         PaperWindow(X,Y,718,443,TEXT("基地设置"),TEXT("训练计时继续"));
         Controls(X+38,Y+96,642,PC);
         Panel(X+38,Y+249,642,1,Rule);
-        Box(X+38,Y+270,642,52,TEXT("Esc  继续训练并释放鼠标"),EKeys::Escape,true);
+        Box(X+38,Y+270,409,52,TEXT("Esc  继续训练并释放鼠标"),EKeys::Escape,true);
+        Box(X+457,Y+270,223,52,PC->bLargePrint?TEXT("T  文字    加大"):TEXT("T  文字    标准"),EKeys::T,PC->bLargePrint);
         Box(X+38,Y+333,315,45,TEXT("Home  重置本圈"),EKeys::Home);
         Box(X+365,Y+333,315,45,TEXT("F  退出游戏"),EKeys::F);
         Type(TEXT("点击空地或按 L 再次控制视角。"),X+39,Y+409,607,16,Ash);
