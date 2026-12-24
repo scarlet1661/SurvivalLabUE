@@ -3,6 +3,7 @@
 #include "RidgeSession.h"
 #include "FogRun.h"
 #include "FogService.h"
+#include "FogAmmoReadout.h"
 #include "FogRoom.h"
 #include "FogWorkshop.h"
 #include "FogStockModels.h"
@@ -142,6 +143,31 @@ namespace
     }
     Test(Packets&&Keys.Num()==367&&Supply(1,61,true)==INDEX_NONE&&Supply(1,-1,true)==INDEX_NONE,
         TEXT("three loose families stack to sixty per cell without losses, aliasing, mixed stacks or larger magazines"));
+    {
+        FogAmmo::FStock Shelves;
+        Shelves.Add(RifleMag);Shelves.Add(Mag);Shelves.Add(WideMag);
+        Shelves.Add(Supply(1,60,true));Shelves.Add(Supply(0,5,true));
+        Shelves.Add(Supply(2,20,false,20));
+        int Mixed=Rifle(1,15),LooseRed=Supply(2,15,true);
+        int64 Layers=0;
+        Test(Feed(Mixed,Layers,LooseRed,15)==15&&FogAmmo::Magazine(Mixed)==TEXT("弹匣 30/30 发 · 下一发 陶红"),
+            TEXT("full mixed rifle magazine identifies the next actual round"));
+        auto Total=Shelves;
+        Total.Add(Mixed);
+        Test(Total.Empty==3&&Total.ByType[0].Magazines==0&&Total.ByType[0].Loose==5&&
+            Total.ByType[1].Text()==TEXT("下一发匹配 0 匣   散装 60 发")&&
+            Total.ByType[2].Magazines==2&&Shelves.ByType[2].Magazines==1,
+            TEXT("locker and quick slots counted separately, no empty shells or buried rounds in first round totals"));
+        bool SequenceOK=true;
+        for(int N=0;N<15;++N)SequenceOK&=Unseat(Mixed,Layers)==2;
+        auto Half=Shelves;Half.Add(Mixed);
+        Test(SequenceOK&&Half.ByType[2].Magazines==1&&Half.ByType[1].Magazines==1&&
+            Half.ByType[1].Loose==60&&FogAmmo::Magazine(Mixed)==TEXT("弹匣 15/30 发 · 下一发 霜蓝"),
+            TEXT("unloading halfway changes only the top round count, not loose stack size"));
+        Test(FogAmmo::Magazine(INDEX_NONE)==TEXT("未装弹匣")&&FogAmmo::Magazine(RifleMag)==TEXT("空匣 0/30 发")&&
+            FogAmmo::Magazine(Mag)==TEXT("空匣 0/12 发")&&FogAmmo::Magazine(WideMag)==TEXT("空匣 0/20 发"),
+            TEXT("absent and empty wells never invent a default round"));
+    }
     for(int Phase=0;Phase<Families;++Phase)
     {
         int Shell=RifleMag;
@@ -516,6 +542,13 @@ void ARidgeController::ServiceBench()
             if(!Done(Fit.Pouches==TArray<int32>{Blue,RifleFull,Red}&&!L.Count(RifleMag)&&L.Count(Red)==1&&
                 !L.Count(Supply(2,12,true))&&L.Credits==6530&&V->FitReady(),
                 TEXT("boxed alternative family, empty magazine, refill and issue all balance")))return;
+            FogAmmo::FStock Stored;
+            for(const auto& Tile:V->LockerItems())Stored.Add(Tile.Kind);
+            auto WithRack=Stored;
+            for(int K:Fit.Pouches)WithRack.Add(K);
+            if(!Done(!Stored.ByType[2].Magazines&&WithRack.ByType[2].Magazines==1&&
+                WithRack.ByType[0].Loose==24&&WithRack.ByType[0].Magazines==3&&Fit.PlannedMagazine(Primary)==Blue,
+                TEXT("actual service shows rack once and plans the same departure magazine")))return;
             Photo(TEXT("ammo"));Advance();return;
         }
         if(Stage==19)
@@ -799,6 +832,8 @@ void ARidgeController::ServiceBench()
     {
         if(!Done(W.LoadedType==1&&W.Charge==30&&W.NextSupply==Red&&W.Worn.Pouches.Contains(Red),
             TEXT("selection is not a free change and reserves nothing twice")))return;
+        if(!Done(FogAmmo::Magazine(W.MountedSupply(Primary)).Contains(TEXT("下一发 霜蓝"))&&
+            FogAmmo::Magazine(W.NextSupply).Contains(TEXT("下一发 陶红")),TEXT("current and pending magazine are distinct")))return;
         Photo(TEXT("choose"));Tap(EKeys::Tab);Tap(EKeys::Tab);Tap(EKeys::R);Advance();return;
     }
     if(Stage==13)
@@ -807,6 +842,8 @@ void ARidgeController::ServiceBench()
         if(!Done(Page==EFogPage::Field&&W.LoadedType==2&&W.Charge==12&&W.ActiveCapacity==30&&W.Worn.Pouches.Contains(Blue)&&
             !W.Worn.Pouches.Contains(Red)&&W.NextSupply==INDEX_NONE&&W.Activity==EFogActivity::None,
             TEXT("same-fill family switch completes through the normal timed action")))return;
+        if(!Done(FogAmmo::Magazine(W.MountedSupply(Primary))==TEXT("弹匣 12/30 发 · 下一发 陶红"),
+            TEXT("real reload updates magazine count, capacity and the first type")))return;
         const auto Old=Suit;
         const auto Guard=Head;
         if(!Done(!FogService::InField(*Run,true,999,ServiceNote)&&Suit==Old&&Head==Guard,

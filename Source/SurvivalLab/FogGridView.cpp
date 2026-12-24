@@ -342,7 +342,7 @@ bool ARidgeHUD::PackDrag(ARidgeController* PC,FVector2D Point,bool Preview)
     else if(!Accept)
     {
         if(Joining)PC->Notice(Family(End.Kind)!=Family(PacketTile.Kind)?TEXT("不同弹种不能合并。"):TEXT("这一格已满。"));
-        else PC->Notice(Rounds(End.Kind)==ClipSize(End.Kind)?TEXT("弹匣已满。"):TEXT("请把散弹放到未满弹匣上。"));
+        else PC->Notice(Rounds(End.Kind)==ClipSize(End.Kind)?TEXT("弹匣已满。"):TEXT("请把散装弹放到未满弹匣上。"));
     }
     else if(Joining)
     {
@@ -606,10 +606,11 @@ void ARidgeHUD::DrawTile(const FFogTile& T,int Cols,float X,float Y,float Side,b
     if(Gear&&(FogStore::IsSidearm(T.Kind)||FogStore::SlotOf(T.Kind)==FogStore::Primary)&&T.State.Seated>=0&&W>=54&&H>=42)
     {
         const int N=FogStore::Rounds(T.State.Seated);
-        const auto Ammo=FString::Printf(TEXT("%d/%d"),N,FogStore::ClipSize(T.State.Seated));
+        const auto Ammo=FString::Printf(TEXT("%d/%d发"),N,FogStore::ClipSize(T.State.Seated));
+        const float ReadWidth=FMath::Min(W-2,65.f);
         const float LabelY=B+(FogStore::Endurance(T.Kind)?8:4);
-        Panel(A+W-48,LabelY,46,16,Opacity(Dark,.91f));
-        Type(Ammo,A+W-47,LabelY+8,44,15,N?Ivory:Warm,Dial,.5f);
+        Panel(A+W-ReadWidth-1,LabelY,ReadWidth,16,Opacity(Dark,.91f));
+        Type(Ammo,A+W-ReadWidth,LabelY+8,ReadWidth-2,14,N?Ivory:Warm,Body,.5f);
     }
     const int Max=FogStore::Endurance(T.Kind);
     if(Max)
@@ -619,10 +620,10 @@ void ARidgeHUD::DrawTile(const FFogTile& T,int Cols,float X,float Y,float Side,b
     }
     if(Stock||Gear||FogStore::IsInsert(T.Kind))
     {
-        const auto S=Stock?LexToString(FogStore::Rounds(T.Kind)):Max?LexToString(FogStore::Effective(T.Kind,T.State.Wear)):FString::ChrN(FogStore::GradeOf(T.Kind),'I');
-        const float Bar=FMath::Min(W,Side<41?22.f:28.f);
+        const auto S=Stock?LexToString(FogStore::Rounds(T.Kind))+TEXT("发"):Max?LexToString(FogStore::Effective(T.Kind,T.State.Wear)):FString::ChrN(FogStore::GradeOf(T.Kind),'I');
+        const float Bar=FMath::Min(W,Stock?(FogStore::Rounds(T.Kind)>9?34.f:27.f):(Side<41?22.f:28.f));
         Panel(A+W-Bar,B+H-17,Bar,17,Opacity(Dark,.93f));
-        Type(S,A+W-Bar+1,B+H-8.5f,Bar-2,SizePx,Stock?Ivory:Warm,Dial,.5f);
+        Type(S,A+W-Bar+1,B+H-8.5f,Bar-2,SizePx,Stock?Ivory:Warm,Stock?Body:Dial,.5f);
     }
     if((W>94&&H>60)||(W>88&&H>=37&&!Stock))
     {

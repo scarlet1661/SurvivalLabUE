@@ -239,9 +239,9 @@ bool AFogRun::SplitPacket(FFogTile From,bool Bag)
 
 FString FFogPacking::Prompt()const
 {
-    if(bMounted&&Done>0&&Done==Goal)return FString::Printf(TEXT("装回弹匣    %d / %d"),FogStore::Rounds(Mag.Kind),FogStore::ClipSize(Mag.Kind));
-    if(bUnload)return FString::Printf(TEXT("卸弹    %d / %d    ·    F  停止"),Done,Goal);
-    return FString::Printf(TEXT("%s    %d / %d    ·    F  停止"),
+    if(bMounted&&Done>0&&Done==Goal)return FString::Printf(TEXT("装回弹匣    %d/%d 发"),FogStore::Rounds(Mag.Kind),FogStore::ClipSize(Mag.Kind));
+    if(bUnload)return FString::Printf(TEXT("已卸  %d/%d 发   ·   F 停止"),Done,Goal);
+    return FString::Printf(TEXT("%s  %d/%d 发   ·   F 停止"),
         bAuto&&Done==Goal?TEXT("装回弹匣"):TEXT("压弹"),FogStore::Rounds(Mag.Kind),FogStore::ClipSize(Mag.Kind));
 }
 
@@ -285,7 +285,7 @@ bool AFogRun::UnloadMag(FFogRunner& W,int32 Pocket,int32 Bag)
     Trial.Pressing=Job;
     float Room=Body->Pack()->MaxKg-Body->Pack()->Kg();
     for(int I=0;I<Job.Goal;++I)if(!UnseatRound(Trial,Room))
-    {Notify(W.Id,TEXT("散弹放不下，请腾出格位或减轻负重。"));return false;}
+    {Notify(W.Id,TEXT("散装弹放不下，请腾出格位或减轻负重。"));return false;}
     W.Worn.PocketCells.Reset();
     for(const auto& T:Rack.Tiles)W.Worn.PocketCells.Add(T.Cell);
     W.Pressing=MoveTemp(Job);
@@ -318,7 +318,7 @@ bool AFogRun::FillMag(FFogRunner& W,int32 Pocket,int32 Bag,int32 Preferred)
                 return Packet?BeginPacking(W,false,INDEX_NONE,Pick,InBag,!OnBelt):
                     BeginPacking(W,false,Pick,INDEX_NONE,!OnBelt,InBag,Preferred);
             }
-            Notify(W.Id,TEXT("需要未满的弹匣和散弹。"));
+            Notify(W.Id,TEXT("需要未满的弹匣和散装弹。"));
             return false;
         }
     }
@@ -372,7 +372,7 @@ bool AFogRun::BeginPacking(FFogRunner& W,bool Auto,int32 Target,int32 Source,boo
         Job.bMounted=Plan({W.MountedSupply(Primary),INDEX_NONE,false,FFogSpec::Magazine(W.LoadedLayers)});
     if(!Job.Goal)
     {
-        Notify(W.Id,Auto?TEXT("口袋或胸挂需要空弹匣和散弹。"):TEXT("需要未满的弹匣与散弹。"));
+        Notify(W.Id,Auto?TEXT("口袋或胸挂需要空弹匣和散装弹。"):TEXT("需要未满的弹匣与散装弹。"));
         return false;
     }
     if(Auto&&TooFast)
@@ -500,7 +500,7 @@ void AFogRun::ProgressPacking(FFogRunner& W,float Dt)
         if(!(Removing?UnseatRound(W,FreeKg):Deposit(W)))
         {
             Abort(W);
-            Notify(W.Id,Removing?TEXT("物品位置或负重已变，已卸出的散弹保留。"):TEXT("物品位置或负重已变，已压入的子弹保留。"));
+            Notify(W.Id,Removing?TEXT("物品位置或负重已变，已卸出的散装弹保留。"):TEXT("物品位置或负重已变，已压入的子弹保留。"));
             return;
         }
         ApplyCargo(W);

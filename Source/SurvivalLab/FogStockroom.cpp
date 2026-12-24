@@ -107,14 +107,14 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
         FString Effect=FogStore::Status(Id,State);
         if(Rifle||Short)
         {
-            const FString Load=Fitted>=0?FString::Printf(TEXT("弹匣  %d / %d"),FogStore::Rounds(Fitted),FogStore::ClipSize(Fitted)):FString(TEXT("未装弹匣"));
+            const FString Load=Fitted>=0?FString::Printf(TEXT("弹匣  %d/%d 发"),FogStore::Rounds(Fitted),FogStore::ClipSize(Fitted)):FString(TEXT("未装弹匣"));
             Effect=Short?Load+TEXT("    /    单发"):Load+TEXT("    /    ")+FogStore::SightName(State.Sight);
         }
         if(Effect.IsEmpty()&&FogStore::IsGear(Id))Effect=FogStore::Effect(FogStore::SlotOf(Id),FogStore::GradeOf(Id));
         if(Effect.IsEmpty())Effect=FogWorks::Uses(Id);
         if(Section)
         {
-            const FString Round=FogStore::Rounds(Id)?FString(TEXT("下一发   "))+FogStore::Series(FogStore::Family(Id)).Name:TEXT("拖入散弹");
+            const FString Round=FogStore::Rounds(Id)?FString(TEXT("下一发   "))+FogStore::Series(FogStore::Family(Id)).Name:TEXT("拖入散装弹");
             Type(Round,X+Pad,CaptionY+25,Span-Pad,15,Paper);
         }
         else if(Room>48)Type(Effect,X+Pad,CaptionY+25,Span-Pad,15,Ash);

@@ -537,7 +537,7 @@ bool UFogVoyage::TransferRounds(const FFogTile* Object,bool bFromPocket,bool bSt
             if(Target&&IsBox(Target->Original)&&Count)break;
         }
         if(ExactPacket&&Count!=Limit)return false;
-        if(!Count){Report=TEXT("需要未满的弹匣和可用散弹。");return false;}
+        if(!Count){Report=TEXT("需要未满的弹匣和可用散装弹。");return false;}
     }
     auto UpdatedClaims=FitClaims;
     for(const auto& P:Items)

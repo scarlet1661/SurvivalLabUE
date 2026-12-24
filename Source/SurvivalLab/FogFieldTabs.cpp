@@ -319,7 +319,11 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
             Panel(BeginX,Row+6,21,4,Orange);
             Panel(BeginX+26,Row+6,21,4,Orange);
         }
-        else Type(Current,BeginX-4,Row-4,73,69,Active,Font);
+        else
+    {
+        Type(Current,BeginX-18,Row-4,73,69,Active,Font);
+        if(Seated&&!Uncertain)Type(TEXT("发"),BeginX+56,Row+9,17,14,Pearl,Body);
+    }
         Type(Title,X-132,Row-15,133,20,Pearl,Heavy,1);
         const auto FeedInk=Stroke?Warm:RoundsLeft?Pearl:Alert;
         Type(OnscreenFeed,X-61,Row+11,62,15,FeedInk,Body,1);

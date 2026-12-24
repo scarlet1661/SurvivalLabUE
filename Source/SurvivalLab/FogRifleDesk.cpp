@@ -127,7 +127,7 @@ void ARidgeHUD::RifleDesk(ARidgeController* PC)
     auto NameOf=[](int S,int Item)->FString
     {
         if(S==Target::Well)return Item<0?FString(TEXT("未装弹匣")):
-            FString::Printf(TEXT("%s    %d / %d"),Rounds(Item)?TEXT("弹匣"):TEXT("空匣"),Rounds(Item),ClipSize(Item));
+            FogStore::Label(Item);
         if(S==Target::Glass)return FString(SightName(Item<0?0:Item-Lenses+1));
         return FString(PieceLabel(S,Item<0?0:1+(Item-Fittings)%2));
     };
@@ -241,7 +241,7 @@ void ARidgeHUD::RifleDesk(ARidgeController* PC)
         int Peek=Sample;
         int64 AmmoOrder=Look.Order;
         for(int I=0;I<Read;++I)Unseat(Peek,AmmoOrder);
-        const auto Info=Read>=0?FString::Printf(TEXT("第 %d 发    %s"),Read+1,Series(Family(Peek)).Name):
+        const auto Info=Read>0?FString::Printf(TEXT("第 %d 发    %s"),Read+1,Series(Family(Peek)).Name):
             Rounds(Sample)>0?FString(TEXT("下一发    "))+Series(Family(Sample)).Name:FString(TEXT("空匣"));
         Type(Info,R+123,T+147,W-131,15,Paper);
     }
@@ -254,7 +254,8 @@ void ARidgeHUD::RifleDesk(ARidgeController* PC)
     }
     Type(Slot==Target::Well?TEXT("适配弹匣"):TEXT("储物柜可用"),R,T+193,182,19,Ivory,Heavy);
     const int N=Stock.Num(),Start=FMath::Clamp(Pick-2,0,FMath::Max(N-5,0));
-    Type(N>5?FString::Printf(TEXT("滚轮    %d - %d  /  %d"),Start+1,Start+5,N):FString::Printf(TEXT("%d 件"),N),
+    const TCHAR* Unit=Slot==Target::Well?TEXT("匣"):TEXT("件");
+    Type(N>5?FString::Printf(TEXT("滚轮    %d - %d  /  %d %s"),Start+1,Start+5,N,Unit):FString::Printf(TEXT("%d %s"),N,Unit),
         R+158,T+193,W-158,16,Ash,Body,1);
     if(!N)
     {

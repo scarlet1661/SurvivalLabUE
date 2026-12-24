@@ -808,7 +808,7 @@ void AFogRun::Action(int32 Id,EFogActivity Kind,int32 ExactMag)
         const int M=Explicit?ExactMag:Who.ReadyMag();
         const int Spare=M<0?0:FogStore::Rounds(Who.Worn.Pouches[M]);
         if(!Explicit&&Who.NextSupply<0&&Spare<=Who.Charge)
-        {Notify(Id,TEXT("没有可替换的弹匣。备有散弹时按 R 压弹。"));return;}
+        {Notify(Id,TEXT("没有可替换的弹匣。备有散装弹时按 R 压弹。"));return;}
         if(M<0||(!Explicit&&Who.NextSupply>=0&&(Who.bLoanMagazine||Who.Worn.Pouches[M]!=Who.NextSupply))||
            !StartMagazine(Who,M))Notify(Id,TEXT("快取区没有适配的已装弹弹匣。"));
     }

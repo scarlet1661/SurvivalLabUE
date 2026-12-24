@@ -165,7 +165,7 @@ void ARidgeHUD::Market(ARidgeController* PC)
                     Wash(TagX+1,Tag-10,Bay*Cell-2,39,Current?Opacity(SelectedInk,.88f):Opacity(TabFill,Lit),Opacity(Carbon,.22f),true);
                     Panel(TagX+1,Tag+27,Bay*Cell-2,2,Current?Brass:Opacity(Steel,Lit));
                 }
-                const auto Name=IsMag(T.Kind)?FString(TEXT("弹匣")):IsBox(T.Kind)?FString(TEXT("标准弹")):FogStore::Label(T.Kind);
+                const auto Name=IsMag(T.Kind)?FString(TEXT("弹匣")):IsBox(T.Kind)?FString(Series(Family(T.Kind)).Name)+TEXT("弹"):FogStore::Label(T.Kind);
                 const int Ask=ShopCost(T.Kind);
                 Type(Name,TagX+2,Tag,Bay*Cell-4,14,I==Focus||Hot?Warm:Ivory,Heavy,.5f);
                 Type(Ask?Credit(Ask):FString(TEXT("行动带出")),TagX+2,Tag+18,Bay*Cell-4,14,Ask?Paper:Ash,Ask?Dial:Body,.5f);
@@ -224,7 +224,16 @@ void ARidgeHUD::Market(ARidgeController* PC)
         const auto Dim=Shape(Id,Piece&&Piece->bTurned);
         const int Price=Selling?Resale(Id,Spec):ShopCost(Id);
         Type(FogStore::Label(Id),U,F+33,320,24,Ivory,Heavy);
-        Type(FString::Printf(TEXT("拥有  %d"),L.Count(Id)),U+322,F+33,160,17,Ash,Body,1);
+        FString OwnedText;
+        if(IsBox(Id))
+        {
+            int Total=0;
+            for(int N=1;N<=LooseMax;++N)Total+=N*L.Count(Supply(Family(Id),N,true));
+            OwnedText=FString::Printf(TEXT("同种散装  %d 发"),Total);
+        }
+        else if(IsMag(Id))OwnedText=FString::Printf(TEXT("同款  %d 匣"),L.Count(Id));
+        else OwnedText=FString::Printf(TEXT("拥有  %d"),L.Count(Id));
+        Type(OwnedText,U+322,F+33,160,17,Ash,Body,1);
         Panel(U,F+60,482,1,Rule);
         const int Art=FogService::CurrentModel(Id,Spec);
         const bool LongGun=IsGear(Id)&&SlotOf(Id)==Primary;
@@ -241,7 +250,7 @@ void ARidgeHUD::Market(ARidgeController* PC)
         {
             Model(Art,U+7,F+64,142);
             Type(TEXT("弹序"),U+161,F+97,90,18,Paper,Heavy);
-            Type(FString::Printf(TEXT("%d / %d"),Rounds(Id),ClipSize(Id)),U+343,F+97,120,22,Ivory,Dial,1);
+            Type(FString::Printf(TEXT("%d/%d 发"),Rounds(Id),ClipSize(Id)),U+343,F+97,120,22,Ivory,Body,1);
             AmmoTrack(Id,Spec,U+161,F+124,302,65);
         }
         else if(IsBox(Id))
@@ -312,7 +321,7 @@ void ARidgeHUD::Market(ARidgeController* PC)
                     Box(U+164*I,F+321,154,39,LexToString(I+1)+TEXT("   ")+GearLabel(Primary,I+1),Keys[I],GradeOf(Id)==I+1);
             }
             else
-                Type(IsMag(Id)?TEXT("装有标准弹，右键可卸弹。"):IsBox(Id)?TEXT("将散弹拖至未满的弹匣上。"):
+                Type(IsMag(Id)?(Rounds(Id)?TEXT("右键可卸出子弹"):TEXT("拖入散装弹即可装填")):IsBox(Id)?TEXT("将散装弹拖至未满的弹匣上。"):
                     Row==Safe?TEXT("撤离失败仍保留。"):TEXT("买入后存入储物柜，按 E 配装"),U,F+340,482,16,Moss);
             if(!Medicine)
             {

@@ -124,8 +124,8 @@ namespace FogStore
             static const TCHAR* Models[]={TEXT("港勤插板"),TEXT("巡行插板"),TEXT("岩灰插板")};
             return Models[Id-Plates];
         }
-        if(IsMag(Id))return FString::Printf(TEXT("弹匣  %d/%d"),Rounds(Id),ClipSize(Id));
-        if(IsBox(Id))return FString::Printf(TEXT("%s弹  × %d"),Series(Family(Id)).Name,Rounds(Id));
+        if(IsMag(Id))return FString::Printf(TEXT("%s %d/%d 发"),Rounds(Id)?(LongShell(Id)?TEXT("弹匣"):TEXT("短匣")):TEXT("空匣"),Rounds(Id),ClipSize(Id));
+        if(IsBox(Id))return FString::Printf(TEXT("%s弹  %d 发"),Series(Family(Id)).Name,Rounds(Id));
         return Id==Belt?TEXT("随身弹袋"):
             Id==Echo?TEXT("回声匣"):Id==Mail?TEXT("中转箱"):TEXT("");
     }

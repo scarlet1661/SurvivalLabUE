@@ -43,7 +43,7 @@ void ARidgeHUD::PrimaryCard(const FFogEquipment& Outfit,const FFogRunner* W,int3
             Type(FogStore::Variant(FogStore::Primary,Tier),X+11,Y+H-16,86,16,Ivory,Heavy);
             if(Spec.Sight)Type(Spec.Sight==1?TEXT("点镜"):TEXT("低倍"),X+94,Y+H-16,D-175,14,Moss,Body,.5f);
         }
-        const auto Readout=Ammo<0?FString(TEXT("无匣")):FString::Printf(TEXT("%d / %d"),FogStore::Rounds(Ammo),FogStore::ClipSize(Ammo));
+        const auto Readout=Ammo<0?FString(TEXT("无匣")):FString::Printf(TEXT("%d/%d 发"),FogStore::Rounds(Ammo),FogStore::ClipSize(Ammo));
         FogSheet::FScope CountLayer(Canvas,FogSheet::Badge);
         if(Small&&ShowLoad)Panel(X+D-72,Y+H-20,71,19,Opacity(Dark,.92f));
         if(ShowLoad)Type(Readout,X+D-84,Y+H-(Small?11:16),Small?78:73,Small?14:16,Ammo<0||!FogStore::Rounds(Ammo)?Warm:Paper,Body,1);
@@ -424,13 +424,13 @@ void ARidgeHUD::DrawPockets(ARidgeController* PC,const FFogEquipment& Rig,float 
         else Panel(A,B,QuickSide,2,Ink);
         if(Pick){Panel(A,B,2,D,Ink);Panel(A+QuickSide-2,B,2,D,Ink);Panel(A,B+D-2,QuickSide,2,Ink);}
         TileModel(FogStore::Model(K),A+1,B+2,QuickSide-2,D-4,Tile.bTurned);
-        if(!FogStore::IsCare(K))
+        if(FogStore::IsMag(K)||FogStore::IsBox(K))
         {
             const int N=FogStore::Rounds(K);
             FogSheet::FScope CountLayer(Canvas,FogSheet::Badge);
-            const float Badge=N>9?19:14;
+            const float Badge=N>9?33:27;
             Panel(A+QuickSide-Badge,B+D-16,Badge,16,Veil);
-            Type(LexToString(N),A+QuickSide-Badge,B+D-8,Badge,14,N?Ivory:Warm,Dial,.5f);
+            Type(LexToString(N)+TEXT("发"),A+QuickSide-Badge,B+D-8,Badge,14,N?Ivory:Warm,Body,.5f);
         }
         Buttons.Add({{A,B},{QuickSide,D},EKeys::F7,I});
     }

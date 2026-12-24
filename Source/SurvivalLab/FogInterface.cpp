@@ -418,10 +418,13 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
             Model(FogStore::OutfitModel(FogStore::Primary,Me.Worn.Rank[FogStore::Primary],Me.Worn.RifleStyle(),Me.Worn.ViewStyle()),Right-67,B-13,55);
             Type(Quiet?FString(TEXT("静默")):Me.ToolReady<=S.Elapsed?TEXT("Y  扫描"):Fog::Time(Me.ToolReady-S.Elapsed),Right+167,B-18,124,15,Paper,Body,1);
             Type(FogStore::Variant(FogStore::Primary,Me.Worn.Rank[0]),Right,B+15,79,19,Ivory,Heavy);
-            Type(FString::Printf(TEXT("%02d  /  %02d"),Me.Charge,Me.Bullets()),Right+84,B+14,122,29,Me.Charge>3?Ivory:Warm,Dial);
-            KeyTag(Right+215,B+15,21,TEXT("R"));Type(TEXT("换弹"),Right+246,B+15,44,15,Paper);
-            Meter(Right,B+44,292,5,Me.Charge/float(Me.ActiveCapacity),Brass,Me.ActiveCapacity);
-            Type(Me.Charge>0?FString(FogStore::Series(Me.LoadedType).Name)+TEXT("弹"):TEXT("空匣"),Right+126,B-18,78,14,Me.Charge>0?Paper:Warm,Body,.5f);
+            const bool Seated=Me.bMagazine;
+            const auto Count=Seated?FString::Printf(TEXT("%d/%d 发"),Me.Charge,Me.ActiveCapacity):FString(TEXT("未装匣"));
+            Type(Count,Right+84,B+14,119,23,Me.Charge>3?Ivory:Warm,Heavy);
+            KeyTag(Right+215,B+15,21,*PC->KeyName(EKeys::R));Type(TEXT("换弹"),Right+246,B+15,44,15,Paper);
+            Meter(Right,B+44,292,5,Seated?Me.Charge/float(Me.ActiveCapacity):0.f,Brass,Me.ActiveCapacity);
+            Type(FString::Printf(TEXT("快取 %d 发"),Me.Bullets()),Right+203,B+55,88,13,Paper,Body,1);
+            if(Seated)Type(Me.Charge>0?FString(FogStore::Series(Me.LoadedType).Name)+TEXT("弹"):TEXT("空匣"),Right+126,B-18,78,14,Me.Charge>0?Paper:Warm,Body,.5f);
             if(Me.Worn.Rank[FogStore::OtherPrimary])
             {
                 KeyTag(Right-64,B+82,20,TEXT("3"));

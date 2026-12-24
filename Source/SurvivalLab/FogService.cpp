@@ -436,10 +436,10 @@ namespace FogService
         for(int I=0;I<Rack.Num();++I)
             if(FitsWell(W.Worn.GunAt(Primary),Rack[I])&&Rounds(Rack[I])&&Family(Rack[I])==Type&&
                 (Chosen<0||Rounds(Rack[I])>Rounds(Rack[Chosen])))Chosen=I;
-        if(Chosen<0){Result=TEXT("快取区没有首发为该弹种的弹匣。");return false;}
+        if(Chosen<0){Result=TEXT("快取区无匹配备用匣，请核对下一发弹种。");return false;}
         if(W.bLoanMagazine){Result=TEXT("救济配装不支持更换方案。");return false;}
         W.NextSupply=Rack[Chosen];
-        Result=FString(Series(Type).Name)+TEXT("   ·   回到行动后按 R 切换");
+        Result=FString(TEXT("已选备用匣 · 下一发 "))+Series(Type).Name+TEXT("弹");
         return true;
     }
 }

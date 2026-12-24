@@ -71,7 +71,7 @@ namespace FogStore
         if(K==Whitecap)return TEXT("强光致盲   ·   转身或找掩体");
         if(IsCare(K))return Product(K).Effect;
         if(IsFitting(K))return PieceEffect((K-Fittings)/2,(K-Fittings)%2+1);
-        if(IsSidearm(K))return Spec.Seated>=0?FString::Printf(TEXT("单发   /   弹匣 %d / 12"),Rounds(Spec.Seated)):
+        if(IsSidearm(K))return Spec.Seated>=0?FString::Printf(TEXT("单发   /   短匣 %d/12 发"),Rounds(Spec.Seated)):
             FString(TEXT("单发   /   需要 12 发弹匣"));
         if(IsLens(K))return SightDetail(K-Lenses+1);
         if(IsGear(K)&&SlotOf(K)==Primary)return FString::Printf(TEXT("%s   /   %s    ·    改件 %d"),*GearLabel(Primary,GradeOf(K)),SightName(Spec.Sight),int(!!Spec.Mod)+int(!!Spec.Grip)+int(!!Spec.Guard)+int(!!Spec.Butt));

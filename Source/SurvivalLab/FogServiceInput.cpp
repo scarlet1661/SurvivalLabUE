@@ -218,11 +218,11 @@ bool ARidgeController::ServiceKey(FKey Op)
             ServiceNote=Changed?TEXT("已更换头盔。"):ServiceTile<0?TEXT("背包内没有这件头盔。"):TEXT("需要留出换装空间，或该款状态相同。");
         }
         else if(G==3&&Apply)Changed=FogService::PickSupply(*Run,C,ServiceNote);
-        else if(G==3&&Remove){RunnerState.NextSupply=INDEX_NONE;ServiceNote=TEXT("已取消弹种选择。");}
+        else if(G==3&&Remove){RunnerState.NextSupply=INDEX_NONE;ServiceNote=TEXT("已取消备用匣选择。");}
         else if(G==3&&Op==EKeys::I)
         {
             Changed=Run->FillMag(RunnerState);
-            ServiceNote=Changed?TEXT("正在逐发压弹。按 F 停止。"):TEXT("需要散弹与未满弹匣。");
+            ServiceNote=Changed?TEXT("正在逐发压弹。按 F 停止。"):TEXT("需要散装弹与未满弹匣。");
         }
         else if(Apply||Op==EKeys::B||Op==EKeys::C||Op==EKeys::R||Op==EKeys::Y)
             ServiceNote=TEXT("回到泊灯号后可采购、制造和维护。");
@@ -315,7 +315,7 @@ bool ARidgeController::ServiceKey(FKey Op)
                     Rack.Swap(0,Index);Anchors.Swap(0,Index);
                     }
                     Changed=V->SetFit(Fit);
-                    if(Changed)ServiceNote=Remove?TEXT("已卸回储物柜。"):TEXT("出击将优先使用所选弹种。");
+                    if(Changed)ServiceNote=Remove?TEXT("已卸回储物柜。"):TEXT("已将所选弹匣移到快取首位。");
                 }
             }
         }

@@ -729,7 +729,7 @@ void ARidgeHUD::MagazineCard(int K,const FFogSpec& Spec,const FString& Parent,fl
     const int Focus=FMath::Max(0,Hit);
     const int Round=TypeAt(K,Spec,Focus);
     Type(FString::Printf(TEXT("%02d"),N),X-1,Y+77,64,48,N?Ivory:Alert,Dial);
-    Type(FString::Printf(TEXT("/ %d"),Capacity),X+63,Y+86,63,20,Ash,Dial);
+    Type(FString::Printf(TEXT("/ %d 发"),Capacity),X+63,Y+86,70,18,Ash,Body);
     if(Round>=0)
     {
         InspectRound(Round,X+110,Y+45,116,63);
@@ -747,9 +747,10 @@ void ARidgeHUD::MagazineCard(int K,const FFogSpec& Spec,const FString& Parent,fl
                 const int FamilyId=(Family(K)+I)%Families;
                 const int Total=CountOf(K,Spec.Layers,FamilyId);
                 if(!Total)continue;
-                const float A=X+Position++*77.f;
+                const float LegendW=W/Families;
+                const float A=X+Position++*LegendW;
                 Panel(A,Y+246,5,13,SeriesInk(FamilyId));
-                Type(FString::Printf(TEXT("%s %d"),Series(FamilyId).Name,Total),A+10,Y+252,64,14,Paper,Heavy);
+                Type(FString::Printf(TEXT("%s%d发"),Series(FamilyId).Name,Total),A+8,Y+252,LegendW-9,14,Paper,Heavy);
             }
         }
         else Type(TEXT("回收   ")+Credit(Resale(K,Spec)),X,Y+251,W,14,Ash);
@@ -758,7 +759,7 @@ void ARidgeHUD::MagazineCard(int K,const FFogSpec& Spec,const FString& Parent,fl
     {
         Model(FogStore::Model(K),X+135,Y+41,70);
         Type(TEXT("空弹匣"),X,Y+191,W,19,Ivory,Heavy);
-        Type(TEXT("把散弹拖到弹匣上逐发压入"),X,Y+223,W,15,Paper);
+        Type(TEXT("把散装弹拖到弹匣上逐发压入"),X,Y+223,W,15,Paper);
     }
 }
 
@@ -775,7 +776,7 @@ void ARidgeHUD::PackingBar(const FFogPacking& Work,float Progress,float X,float 
     if(Room>95)
     {
         Type(FString::Printf(TEXT("%02d"),FogStore::Rounds(Work.Mag.Kind)),X+12,Y+34,55,43,Ivory,Dial);
-        Type(FString::Printf(TEXT("/ %d"),FogStore::ClipSize(Work.Mag.Kind)),X+69,Y+40,58,20,Ash,Dial);
+        Type(FString::Printf(TEXT("/ %d 发"),FogStore::ClipSize(Work.Mag.Kind)),X+69,Y+40,58,17,Ash,Body);
         Type(Work.bUnload?TEXT("卸弹"):TEXT("压入"),X+129,Y+36,W-142,17,Moss,Heavy,1);
     }
     AmmoTrack(Work.Mag.Kind,Work.Mag.State,X+6,Start,Compact?W*.52f-12:W-12,TrackH);
@@ -817,7 +818,7 @@ void ARidgeHUD::RenderItemMenu(ARidgeController* PC)
     {
         const int Index=AmmoTrack(K,M.Tile.State,X+11,Y+M.Header+28,D-22,47,true);
         const int Round=TypeAt(K,M.Tile.State,FMath::Max(Index,0));
-        const FString What=Round<0?FString(TEXT("空匣    拖入散弹")):
+        const FString What=Round<0?FString(TEXT("空匣    拖入散装弹")):
             (Index>0?FString::Printf(TEXT("第 %d 发    "),Index+1):FString(TEXT("下一发    ")))+
             FogStore::Series(Round).Name+TEXT("弹");
         Type(What,X+13,Y+M.Header+14,D-79,15,Round<0?Ash:Paper,Heavy);
