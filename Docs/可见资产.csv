@@ -1,0 +1,294 @@
+﻿网格包,类型,本地包围盒 XYZ 厘米,资产族,调整,复验位置,建议观察距离 米,交互和改善目标,关卡静态放置,近帧候选及相机到世界包围盒下界,绑定材质
+/Game/Ridge/Belt38/SK_BeltHanger38,骨骼,15.81 × 10.5 × 22.13,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,Display/ui-12a-turn · 1件 · 2128.1cm,M_Trail_Hardware M_Trail_Shell
+/Game/Ridge/Crew/SK_CrewDeck,骨骼,34.29 × 27.38 × 67.3,角色与动作,修整,整备、受伤、奔跑与倒地,0.2–6,检查颈肩、腋下、手腕和靴口连续性，侧身与趴下不露空,无静态记录,Cabin/cabin-crossing · 1件 · 171.3cm,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Crew/SK_CrewSmith,骨骼,30.62 × 34.83 × 115.05,角色与动作,修整,整备、受伤、奔跑与倒地,0.2–6,检查颈肩、腋下、手腕和靴口连续性，侧身与趴下不露空,无静态记录,Cabin/cabin-armourer · 1件 · 118.8cm,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell M_Trail_Visor
+/Game/Ridge/Field/SM_AidRoll,静态,7.83 × 15.49 × 11.78,药品与补给,修整,治疗、饮用、图鉴和战利品,0.15–1.5,瓶盖与液位变化跟手，避免相似包装误认,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_AlpineSky,静态,165999.91 × 165999.91 × 96139.55,海岸与天空,保留,甲板、舷窗、六区远景,15–350,保持地平线、舰艇和远岸辨识度，修重复岸罐及烟柱穿帮,Campus、CoreLab、MainHall、NorthRidge、TidalBasin、TigerMouth,Cabin/cabin-armourer · 1件 · 0cm,M_Sky
+/Game/Ridge/Field/SM_AmmoCarton,静态,9.53 × 13.81 × 6.68,弹药与弹匣,修整,压弹、换弹、改装台、物资格,0.15–1,插口、握持与口径统一，远近状态下用轮廓区分弹种,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_AmmoCartonBlue,静态,9.53 × 13.81 × 6.68,弹药与弹匣,修整,压弹、换弹、改装台、物资格,0.15–1,插口、握持与口径统一，远近状态下用轮廓区分弹种,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_AmmoCartonRed,静态,9.53 × 13.81 × 6.68,弹药与弹匣,修整,压弹、换弹、改装台、物资格,0.15–1,插口、握持与口径统一，远近状态下用轮廓区分弹种,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_Ampoule,静态,3.58 × 17.02 × 4.14,药品与补给,修整,治疗、饮用、图鉴和战利品,0.15–1.5,瓶盖与液位变化跟手，避免相似包装误认,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_Apron,静态,2890.0 × 2590.0 × 225.0,训练设施,修整,训练场靶位、整备台与后勤台,0.4–25,拉手和可用物件分明，区分可开柜与台面背景,无静态记录,Quay/tour-06-return · 1件 · 89.2cm,M_Concrete M_Dirt M_Enamel M_RoadPaint M_Rush M_Wood M_YardRubber
+/Game/Ridge/Field/SM_BasinCargo,静态,9842.0 × 6956.2 × 160.09,湾区工业,试换,沉泵湾、泵房、码头,1–85,管线有进出，工作面与装卸面可辨，主要泵体保留,TidalBasin,KitWeatherKitBasin/night-horizon · 1件 · 0.9cm,M_Enamel M_RoadPaint M_Rubber M_Wood
+/Game/Ridge/Field/SM_BasinControl,静态,9604.0 × 5571.0 × 959.53,湾区工业,试换,沉泵湾、泵房、码头,1–85,管线有进出，工作面与装卸面可辨，主要泵体保留,TidalBasin,CallEast/route-landing · 1件 · 7cm,M_Concrete M_Enamel M_Glow M_RoadPaint M_RouteInk M_SaltGlass M_Wood
+/Game/Ridge/Field/SM_BasinPumps,静态,10533.5 × 5124.13 × 1727.0,湾区工业,试换,沉泵湾、泵房、码头,1–85,管线有进出，工作面与装卸面可辨，主要泵体保留,TidalBasin,CallEast/route-home · 1件 · 107cm,M_Concrete M_Enamel M_Glow M_RouteInk M_SaltGlass M_WatchPump M_Wood
+/Game/Ridge/Field/SM_BasinQuay,静态,11200.0 × 8460.0 × 370.5,湾区工业,试换,沉泵湾、泵房、码头,1–85,管线有进出，工作面与装卸面可辨，主要泵体保留,TidalBasin,CallEast/route-approach · 1件 · 0cm,M_Asphalt M_Concrete M_Dirt M_Enamel M_RoadPaint M_Rubber M_SaltGlass M_Water M_Wood
+/Game/Ridge/Field/SM_BasinSheet,静态,520.0 × 5500.0 × 0.08,湾区工业,试换,沉泵湾、泵房、码头,1–85,管线有进出，工作面与装卸面可辨，主要泵体保留,TidalBasin,KitWeatherKitBasin/solar-dawn · 1件 · 1408.9cm,M_Water
+/Game/Ridge/Field/SM_BasinWorks,静态,23350.0 × 15200.0 × 1417.0,湾区工业,试换,沉泵湾、泵房、码头,1–85,管线有进出，工作面与装卸面可辨，主要泵体保留,TidalBasin,CallEast/route-approach · 1件 · 0cm,M_Asphalt M_Concrete M_Enamel M_Glass M_Glow M_RoadPaint M_RouteInk M_Rubber M_SaltGlass M_Water M_Wood
+/Game/Ridge/Field/SM_BayTail,静态,20.93 × 5.23 × 12.39,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,本批未捕获,M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_BellShort,静态,18.92 × 4.12 × 13.92,短枪与工具,修整,训练、腰侧与展示架,0.2–2,静态整件与拉套、抓握件同形同色，切刀不穿手,无静态记录,本批未捕获,M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_Cabin06,静态,1279.0 × 980.0 × 269.0,船舱与陈列,修整,船舱、甲板、储物柜、展品,0.4–12,门和抽屉可见开合，操作物与背景分层，避免柜角重复,无静态记录,Cabin/cabin-deck · 1件 · 742.2cm,M_Enamel M_Glow M_PortRecords M_Rubber M_Twill M_Wood
+/Game/Ridge/Field/SM_CabinCoast06,静态,14200.0 × 5995.36 × 1393.07,海岸与天空,保留,甲板、舷窗、六区远景,15–350,保持地平线、舰艇和远岸辨识度，修重复岸罐及烟柱穿帮,无静态记录,KitWeatherKitBasin/night-horizon · 1件 · 37.8cm,M_Peak
+/Game/Ridge/Field/SM_CabinDoor06,静态,13.7 × 124.0 × 214.85,船舱与陈列,修整,船舱、甲板、储物柜、展品,0.4–12,门和抽屉可见开合，操作物与背景分层，避免柜角重复,无静态记录,Cabin/cabin-key-combat · 1件 · 11.1cm,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_CabinEscort06,静态,9600.0 × 1113.12 × 2800.0,海岸与天空,保留,甲板、舷窗、六区远景,15–350,保持地平线、舰艇和远岸辨识度，修重复岸罐及烟柱穿帮,无静态记录,Cabin/cabin-moor · 1件 · 26361.3cm,M_CoastBridge M_CoastEscort M_CoastLens
+/Game/Ridge/Field/SM_CabinFire06,静态,12262.5 × 1881.62 × 1559.43,海岸与天空,保留,甲板、舷窗、六区远景,15–350,保持地平线、舰艇和远岸辨识度，修重复岸罐及烟柱穿帮,无静态记录,CallEast/route-home · 1件 · 3156.7cm,M_CoastFire
+/Game/Ridge/Field/SM_CabinSea06,静态,141580.0 × 141580.0 × 3668.51,海岸与天空,保留,甲板、舷窗、六区远景,15–350,保持地平线、舰艇和远岸辨识度，修重复岸罐及烟柱穿帮,无静态记录,Cabin/cabin-armourer · 1件 · 0cm,M_Enamel M_Glow M_Peak M_Sky M_Water
+/Game/Ridge/Field/SM_CabinSmoke06,静态,23935.33 × 4311.4 × 8621.43,海岸与天空,保留,甲板、舷窗、六区远景,15–350,保持地平线、舰艇和远岸辨识度，修重复岸罐及烟柱穿帮,无静态记录,CallEast/route-earned · 1件 · 3479cm,M_CoastSmoke
+/Game/Ridge/Field/SM_CabinTank06,静态,1128.29 × 1063.05 × 675.0,海岸与天空,保留,甲板、舷窗、六区远景,15–350,保持地平线、舰艇和远岸辨识度，修重复岸罐及烟柱穿帮,无静态记录,CallEast/route-home · 1件 · 4824.3cm,M_CoastTank
+/Game/Ridge/Field/SM_CacheMarks,静态,8482.0 × 6953.0 × 0.66,货场与搜寻,修整,北岭、湾区、校园地面与货柜,0.4–15,保留货柜开口、双门和净宽，按区域改箱型，散物看见即可取,NorthRidge,LineWalk/walk-06-gate · 1件 · 35.9cm,M_Enamel
+/Game/Ridge/Field/SM_CampCanvas,静态,399.23 × 366.38 × 334.75,营地与地块,修整,地契、营地内外、扩建,0.5–18,帐门收起后能通过，地布贴地，工具和箱子在臂长内,无静态记录,Camp/CampPay · 1件 · 170.8cm,M_CampWallTent
+/Game/Ridge/Field/SM_CampFlap,静态,21.13 × 217.31 × 52.1,营地与地块,修整,地契、营地内外、扩建,0.5–18,帐门收起后能通过，地布贴地，工具和箱子在臂长内,无静态记录,Camp/CampEntry · 1件 · 272.2cm,M_CampWallTent
+/Game/Ridge/Field/SM_CampFly,静态,376.01 × 353.71 × 147.23,营地与地块,修整,地契、营地内外、扩建,0.5–18,帐门收起后能通过，地布贴地，工具和箱子在臂长内,无静态记录,Camp/CampPay · 1件 · 179.5cm,M_CampWallTent
+/Game/Ridge/Field/SM_CampGround,静态,382.79 × 343.38 × 3.44,营地与地块,修整,地契、营地内外、扩建,0.5–18,帐门收起后能通过，地布贴地，工具和箱子在臂长内,无静态记录,Camp/CampChest · 1件 · 156.7cm,M_CampWallTent
+/Game/Ridge/Field/SM_Campus,静态,41000.0 × 35000.0 × 1201.36,后四区建筑,试换,虎口、主楼、实验室、校园,0.5–65,从空间用途配置门、扶手、灯、教室与检验设备，入口与背景分开,Campus,CampusA/campus-01-approach · 1件 · 0cm,M_Asphalt M_CivicPrint M_Concrete M_Dirt M_Enamel M_Glow M_PassagePaper M_RoadPaint M_RouteInk M_Rubber M_Terrazzo M_Wood
+/Game/Ridge/Field/SM_Checkpoint,静态,460.0 × 525.0 × 381.04,接送与交通,修整,行动区、接送点、换乘站,1–80,接应载具到站有方向，门后有去处，吊装避开建筑,无静态记录,CallEast/route-landing · 3件 · 56cm,M_Enamel M_Glass M_Glow M_RoadPaint
+/Game/Ridge/Field/SM_ChipConcrete01,静态,0.74 × 0.88 × 0.66,弹痕与碎屑,修整,训练靶、室内墙面和户外,0.5–12,按混凝土、金属、木面区分命中，斜角贴面不闪烁,无静态记录,本批未捕获,M_Concrete
+/Game/Ridge/Field/SM_ChipConcrete02,静态,0.47 × 0.48 × 0.43,弹痕与碎屑,修整,训练靶、室内墙面和户外,0.5–12,按混凝土、金属、木面区分命中，斜角贴面不闪烁,无静态记录,本批未捕获,M_Concrete
+/Game/Ridge/Field/SM_ChipConcrete03,静态,1.17 × 0.95 × 1.16,弹痕与碎屑,修整,训练靶、室内墙面和户外,0.5–12,按混凝土、金属、木面区分命中，斜角贴面不闪烁,无静态记录,本批未捕获,M_Concrete
+/Game/Ridge/Field/SM_ChipMetal01,静态,0.47 × 0.49 × 0.58,弹痕与碎屑,修整,训练靶、室内墙面和户外,0.5–12,按混凝土、金属、木面区分命中，斜角贴面不闪烁,无静态记录,本批未捕获,M_Enamel
+/Game/Ridge/Field/SM_ChipMetal02,静态,0.38 × 0.34 × 0.44,弹痕与碎屑,修整,训练靶、室内墙面和户外,0.5–12,按混凝土、金属、木面区分命中，斜角贴面不闪烁,无静态记录,本批未捕获,M_Enamel
+/Game/Ridge/Field/SM_ChipWood01,静态,1.15 × 2.2 × 1.59,弹痕与碎屑,修整,训练靶、室内墙面和户外,0.5–12,按混凝土、金属、木面区分命中，斜角贴面不闪烁,无静态记录,本批未捕获,M_Wood
+/Game/Ridge/Field/SM_ChipWood02,静态,0.86 × 1.61 × 0.94,弹痕与碎屑,修整,训练靶、室内墙面和户外,0.5–12,按混凝土、金属、木面区分命中，斜角贴面不闪烁,无静态记录,本批未捕获,M_Wood
+/Game/Ridge/Field/SM_ChipWood03,静态,0.48 × 2.85 × 2.4,弹痕与碎屑,修整,训练靶、室内墙面和户外,0.5–12,按混凝土、金属、木面区分命中，斜角贴面不闪烁,无静态记录,本批未捕获,M_Wood
+/Game/Ridge/Field/SM_CoreLab,静态,14640.0 × 5461.0 × 454.0,后四区建筑,试换,虎口、主楼、实验室、校园,0.5–65,从空间用途配置门、扶手、灯、教室与检验设备，入口与背景分开,CoreLab,LabA/street-02-entry · 1件 · 0cm,M_Asphalt M_CivicPrint M_Concrete M_Enamel M_Glow M_RoadPaint M_RouteInk M_Rubber M_Terrazzo M_Wood
+/Game/Ridge/Field/SM_Coupler,静态,17.59 × 17.97 × 14.19,任务物资与工料,修整,散物、交接、展台与图鉴,0.2–4,重点物品有特征轮廓、落在真实支撑面，图鉴留比例参照,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_DawnQuartz,静态,22.3 × 7.85 × 4.94,任务物资与工料,修整,散物、交接、展台与图鉴,0.2–4,重点物品有特征轮廓、落在真实支撑面，图鉴留比例参照,无静态记录,Cabin/cabin-showcase · 1件 · 74.3cm,M_Enamel M_Glass M_HarbourSilica
+/Game/Ridge/Field/SM_DeckPalm,静态,7.19 × 5.09 × 11.71,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,Cabin/locker-risk-shared · 1件 · 31.5cm,M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_Depot,静态,13840.0 × 12760.0 × 1420.0,训练设施,修整,训练场靶位、整备台与后勤台,0.4–25,拉手和可用物件分明，区分可开柜与台面背景,无静态记录,CallEast/route-plan · 1件 · 0cm,M_Concrete M_Enamel M_Glow M_Rubber M_Rush M_SaltGlass M_Windsock M_Wood
+/Game/Ridge/Field/SM_DockKnife,静态,25.95 × 2.71 × 4.5,短枪与工具,修整,训练、腰侧与展示架,0.2–2,静态整件与拉套、抓握件同形同色，切刀不穿手,无静态记录,本批未捕获,M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_DryCell,静态,10.97 × 15.87 × 16.25,任务物资与工料,修整,散物、交接、展台与图鉴,0.2–4,重点物品有特征轮廓、落在真实支撑面，图鉴留比例参照,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_EarSet1,静态,16.25 × 21.95 × 23.63,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,TigerA/street-06-receipt · 1件 · 10701.7cm,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Field/SM_EarSet2,静态,26.44 × 26.92 × 23.63,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,本批未捕获,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Field/SM_EarSet3,静态,26.64 × 27.0 × 23.63,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,本批未捕获,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Field/SM_EastForest,静态,71430.98 × 68616.87 × 8959.71,植被与林缘,试换,北岭和其余区外围,3–100,变换树龄、树组与林下层次，保留出口视线和外圈碰撞,NorthRidge,CallWalk/route-approach · 1件 · 0cm,M_Fir M_Needles M_Peak M_Rush M_Wood
+/Game/Ridge/Field/SM_EastStreet,静态,7194.95 × 6270.2 × 1279.0,北岭街市,试换,北岭转运站、东街与其他城市街口,2–90,以钟楼定向，分开店铺入口和封闭橱窗，街边补层次,NorthRidge,Kit/kit09-health · 1件 · 5074.3cm,M_Asphalt M_Concrete M_Dirt M_Enamel M_Glow M_PassagePaper M_RoadPaint M_RouteInk M_Rubber M_Wood
+/Game/Ridge/Field/SM_EchoTrim,静态,6.97 × 5.45 × 5.44,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,Kit/kit09-corner · 1件 · 46cm,M_KitSteel
+/Game/Ridge/Field/SM_ExchangeHalls,静态,7072.0 × 5906.0 × 1050.5,北岭街市,试换,北岭转运站、东街与其他城市街口,2–90,以钟楼定向，分开店铺入口和封闭橱窗，街边补层次,NorthRidge,CallWalk/route-approach · 1件 · 386.2cm,M_Concrete M_Enamel M_Glow M_RouteInk M_SaltGlass M_Wood
+/Game/Ridge/Field/SM_ExhibitHead06,静态,18.0 × 15.0 × 26.5,船舱与陈列,修整,船舱、甲板、储物柜、展品,0.4–12,门和抽屉可见开合，操作物与背景分层，避免柜角重复,无静态记录,Cabin/cabin-showcase · 1件 · 66.9cm,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_ExhibitPrism06,静态,17.0 × 14.0 × 12.0,船舱与陈列,修整,船舱、甲板、储物柜、展品,0.4–12,门和抽屉可见开合，操作物与背景分层，避免柜角重复,无静态记录,Cabin/cabin-showcase · 1件 · 69.6cm,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_ExhibitTray06,静态,27.6 × 15.8 × 12.0,船舱与陈列,修整,船舱、甲板、储物柜、展品,0.4–12,门和抽屉可见开合，操作物与背景分层，避免柜角重复,无静态记录,Cabin/cabin-showcase · 2件 · 67cm,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_FieldLiner,静态,7.92 × 20.19 × 22.21,任务物资与工料,修整,散物、交接、展台与图鉴,0.2–4,重点物品有特征轮廓、落在真实支撑面，图鉴留比例参照,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_FieldLoan,静态,76.57 × 5.52 × 23.68,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,本批未捕获,M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_FieldSlide,静态,5.96 × 10.77 × 1.26,短枪与工具,修整,训练、腰侧与展示架,0.2–2,静态整件与拉套、抓握件同形同色，切刀不穿手,无静态记录,Kit/kit09-shadow-prone · 1件 · 13.8cm,M_KitSteel
+/Game/Ridge/Field/SM_FogDesk,静态,238.5 × 333.0 × 287.0,训练设施,修整,训练场靶位、整备台与后勤台,0.4–25,拉手和可用物件分明，区分可开柜与台面背景,无静态记录,Display/ui-06-court · 1件 · 217.5cm,M_Enamel M_Glass M_Glow M_Rubber M_Wood
+/Game/Ridge/Field/SM_FoldKit,静态,9.23 × 13.02 × 13.49,药品与补给,修整,治疗、饮用、图鉴和战利品,0.15–1.5,瓶盖与液位变化跟手，避免相似包装误认,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_Forest,静态,68685.07 × 68616.87 × 9004.99,植被与林缘,试换,北岭和其余区外围,3–100,变换树龄、树组与林下层次，保留出口视线和外圈碰撞,Campus、CoreLab、MainHall、TidalBasin、TigerMouth,Cabin/cabin-armourer · 1件 · 0cm,M_Fir M_Leaf M_Needles M_Peak M_Rush M_Wood
+/Game/Ridge/Field/SM_FreightBundle,静态,47.0 × 22.0 × 6.65,货场与搜寻,修整,北岭、湾区、校园地面与货柜,0.4–15,保留货柜开口、双门和净宽，按区域改箱型，散物看见即可取,无静态记录,本批未捕获,M_Enamel M_Rubber M_Wood
+/Game/Ridge/Field/SM_FreightLeft,静态,8.69 × 118.47 × 245.0,货场与搜寻,修整,北岭、湾区、校园地面与货柜,0.4–15,保留货柜开口、双门和净宽，按区域改箱型，散物看见即可取,Campus,KitWeather/solar-dawn · 1件 · 4830.2cm,M_FreightYard
+/Game/Ridge/Field/SM_FreightRight,静态,8.69 × 118.47 × 245.0,货场与搜寻,修整,北岭、湾区、校园地面与货柜,0.4–15,保留货柜开口、双门和净宽，按区域改箱型，散物看见即可取,Campus,本批未捕获,M_FreightYard
+/Game/Ridge/Field/SM_FreightShell,静态,614.0 × 244.0 × 259.01,货场与搜寻,修整,北岭、湾区、校园地面与货柜,0.4–15,保留货柜开口、双门和净宽，按区域改箱型，散物看见即可取,Campus,Kit/kit09-vault · 1件 · 3037.7cm,M_FreightYard
+/Game/Ridge/Field/SM_Gauze,静态,6.94 × 9.79 × 7.58,药品与补给,修整,治疗、饮用、图鉴和战利品,0.15–1.5,瓶盖与液位变化跟手，避免相似包装误认,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_GullGuard,静态,16.78 × 6.6 × 5.35,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,本批未捕获,M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_HandSupply,静态,6.19 × 1.28 × 1.28,弹药与弹匣,修整,压弹、换弹、改装台、物资格,0.15–1,插口、握持与口径统一，远近状态下用轮廓区分弹种,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_HaulHook,静态,15.09 × 4.6 × 6.1,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_HaulWeb,静态,100.0 × 3.58 × 0.55,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,Kit/kit09-corner · 6件 · 39.8cm,M_Rubber
+/Game/Ridge/Field/SM_Hauler,静态,366.0 × 483.0 × 185.5,接送与交通,修整,行动区、接送点、换乘站,1–80,接应载具到站有方向，门后有去处，吊装避开建筑,无静态记录,CallEast/route-landing · 1件 · 3063.2cm,M_Enamel M_Glass M_Glow M_HarbourTug M_Rubber
+/Game/Ridge/Field/SM_Helmet1,静态,25.29 × 21.99 × 26.45,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,本批未捕获,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Field/SM_Helmet2,静态,25.16 × 21.42 × 26.72,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,Cabin/cabin-showcase · 1件 · 62.9cm,M_Trail_Hardware M_Trail_HighCut M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Field/SM_Helmet3,静态,29.58 × 22.65 × 27.16,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,本批未捕获,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Field/SM_HillShade,静态,76.57 × 5.52 × 23.68,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,Kit/kit09-shadow-low · 1件 · 2.3cm,M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_HillShadeEcho,静态,76.57 × 5.52 × 23.68,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,本批未捕获,M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_HillShadeFar,静态,76.57 × 6.68 × 26.5,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,本批未捕获,M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_HillShadeFarEcho,静态,76.57 × 6.68 × 26.5,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,本批未捕获,M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_HillShadeFarFog,静态,76.57 × 6.68 × 26.5,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,本批未捕获,M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_HillShadeFog,静态,76.57 × 5.52 × 23.68,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,本批未捕获,M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_HillShadeWindow,静态,76.57 × 5.87 × 25.87,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,本批未捕获,M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_HillShadeWindowEcho,静态,76.57 × 5.87 × 25.87,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,Kit/kit09-counter-2 · 1件 · 7.1cm,M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_HillShadeWindowFog,静态,76.57 × 5.87 × 25.87,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,本批未捕获,M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_HitConcrete01,静态,9.76 × 10.25 × 0.44,弹痕与碎屑,修整,训练靶、室内墙面和户外,0.5–12,按混凝土、金属、木面区分命中，斜角贴面不闪烁,无静态记录,本批未捕获,M_Concrete
+/Game/Ridge/Field/SM_HitConcrete02,静态,9.47 × 9.33 × 0.44,弹痕与碎屑,修整,训练靶、室内墙面和户外,0.5–12,按混凝土、金属、木面区分命中，斜角贴面不闪烁,无静态记录,本批未捕获,M_Concrete
+/Game/Ridge/Field/SM_HitConcrete03,静态,10.12 × 13.06 × 0.44,弹痕与碎屑,修整,训练靶、室内墙面和户外,0.5–12,按混凝土、金属、木面区分命中，斜角贴面不闪烁,无静态记录,本批未捕获,M_Concrete
+/Game/Ridge/Field/SM_HitConcreteGraze,静态,18.01 × 5.5 × 0.44,弹痕与碎屑,修整,训练靶、室内墙面和户外,0.5–12,按混凝土、金属、木面区分命中，斜角贴面不闪烁,无静态记录,本批未捕获,M_Concrete
+/Game/Ridge/Field/SM_HitMetal01,静态,6.07 × 6.57 × 0.21,弹痕与碎屑,修整,训练靶、室内墙面和户外,0.5–12,按混凝土、金属、木面区分命中，斜角贴面不闪烁,无静态记录,本批未捕获,M_Enamel
+/Game/Ridge/Field/SM_HitMetal02,静态,5.31 × 6.19 × 0.21,弹痕与碎屑,修整,训练靶、室内墙面和户外,0.5–12,按混凝土、金属、木面区分命中，斜角贴面不闪烁,无静态记录,本批未捕获,M_Enamel
+/Game/Ridge/Field/SM_HitMetal03,静态,6.84 × 7.68 × 0.21,弹痕与碎屑,修整,训练靶、室内墙面和户外,0.5–12,按混凝土、金属、木面区分命中，斜角贴面不闪烁,无静态记录,本批未捕获,M_Enamel
+/Game/Ridge/Field/SM_HitMetalGraze,静态,14.42 × 3.57 × 0.21,弹痕与碎屑,修整,训练靶、室内墙面和户外,0.5–12,按混凝土、金属、木面区分命中，斜角贴面不闪烁,无静态记录,本批未捕获,M_Enamel
+/Game/Ridge/Field/SM_HitWood01,静态,14.8 × 6.21 × 0.29,弹痕与碎屑,修整,训练靶、室内墙面和户外,0.5–12,按混凝土、金属、木面区分命中，斜角贴面不闪烁,无静态记录,Display/ui-17-low · 1件 · 2583.7cm,M_Wood
+/Game/Ridge/Field/SM_HitWood02,静态,11.82 × 5.52 × 0.29,弹痕与碎屑,修整,训练靶、室内墙面和户外,0.5–12,按混凝土、金属、木面区分命中，斜角贴面不闪烁,无静态记录,本批未捕获,M_Wood
+/Game/Ridge/Field/SM_HitWood03,静态,13.39 × 6.33 × 0.29,弹痕与碎屑,修整,训练靶、室内墙面和户外,0.5–12,按混凝土、金属、木面区分命中，斜角贴面不闪烁,无静态记录,本批未捕获,M_Wood
+/Game/Ridge/Field/SM_HitWoodGraze,静态,17.64 × 3.98 × 0.29,弹痕与碎屑,修整,训练靶、室内墙面和户外,0.5–12,按混凝土、金属、木面区分命中，斜角贴面不闪烁,无静态记录,本批未捕获,M_Wood
+/Game/Ridge/Field/SM_Hold,静态,314.39 × 469.0 × 358.12,接送与交通,修整,行动区、接送点、换乘站,1–80,接应载具到站有方向，门后有去处，吊装避开建筑,无静态记录,CallEast/route-landing · 3件 · 43.8cm,M_Glow
+/Game/Ridge/Field/SM_Impeller,静态,124.0 × 124.39 × 17.0,接送与交通,修整,行动区、接送点、换乘站,1–80,接应载具到站有方向，门后有去处，吊装避开建筑,无静态记录,CallEast/route-landing · 4件 · 3156.3cm,M_Enamel
+/Game/Ridge/Field/SM_LineClasp,静态,66.5 × 82.0 × 19.1,接送与交通,修整,行动区、接送点、换乘站,1–80,接应载具到站有方向，门后有去处，吊装避开建筑,无静态记录,CallWalk/route-record · 1件 · 119cm,M_Enamel M_Glow
+/Game/Ridge/Field/SM_LineCradle,静态,81.5 × 99.0 × 21.5,接送与交通,修整,行动区、接送点、换乘站,1–80,接应载具到站有方向，门后有去处，吊装避开建筑,无静态记录,CallWalk/route-approach · 1件 · 1080.1cm,M_Enamel
+/Game/Ridge/Field/SM_LineLink,静态,76.57 × 6.25 × 23.74,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,CallWalk/route-earned · 1件 · 1.6cm,M_BridgePlate M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_LineLinkEcho,静态,76.57 × 6.25 × 23.74,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,本批未捕获,M_BridgePlate M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_LineLinkFar,静态,76.57 × 6.68 × 26.56,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,本批未捕获,M_BridgePlate M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_LineLinkFarEcho,静态,76.57 × 6.68 × 26.56,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,本批未捕获,M_BridgePlate M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_LineLinkFarFog,静态,76.57 × 6.68 × 26.56,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,本批未捕获,M_BridgePlate M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_LineLinkFog,静态,76.57 × 6.25 × 23.74,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,LineWalk/walk-04-route · 1件 · 7206.3cm,M_BridgePlate M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_LineLinkWindow,静态,76.57 × 6.25 × 25.93,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,Cabin/locker-risk-shared · 1件 · 17.8cm,M_BridgePlate M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_LineLinkWindowEcho,静态,76.57 × 6.25 × 25.93,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,本批未捕获,M_BridgePlate M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_LineLinkWindowFog,静态,76.57 × 6.25 × 25.93,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,本批未捕获,M_BridgePlate M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_LivedIn06,静态,591.1 × 402.82 × 254.8,船舱与陈列,修整,船舱、甲板、储物柜、展品,0.4–12,门和抽屉可见开合，操作物与背景分层，避免柜角重复,无静态记录,Cabin/cabin-berth · 1件 · 0cm,M_Enamel M_PortRecords M_Rubber M_Twill M_Wood
+/Game/Ridge/Field/SM_LongCase,静态,11.55 × 3.57 × 27.07,弹药与弹匣,修整,压弹、换弹、改装台、物资格,0.15–1,插口、握持与口径统一，远近状态下用轮廓区分弹种,无静态记录,CallWalk/route-written · 1件 · 14.8cm,M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_LongCaseBlue,静态,11.55 × 3.57 × 27.07,弹药与弹匣,修整,压弹、换弹、改装台、物资格,0.15–1,插口、握持与口径统一，远近状态下用轮廓区分弹种,无静态记录,本批未捕获,M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_LongCaseRed,静态,11.55 × 3.57 × 27.07,弹药与弹匣,修整,压弹、换弹、改装台、物资格,0.15–1,插口、握持与口径统一，远近状态下用轮廓区分弹种,无静态记录,本批未捕获,M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_Lozenge,静态,1.26 × 6.46 × 10.31,药品与补给,修整,治疗、饮用、图鉴和战利品,0.15–1.5,瓶盖与液位变化跟手，避免相似包装误认,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_LozengeOpen,静态,1.26 × 6.46 × 10.31,药品与补给,修整,治疗、饮用、图鉴和战利品,0.15–1.5,瓶盖与液位变化跟手，避免相似包装误认,无静态记录,本批未捕获,M_Enamel
+/Game/Ridge/Field/SM_LozengePart,静态,0.55 × 1.6 × 1.6,药品与补给,修整,治疗、饮用、图鉴和战利品,0.15–1.5,瓶盖与液位变化跟手，避免相似包装误认,无静态记录,本批未捕获,M_Enamel
+/Game/Ridge/Field/SM_Magazine,静态,9.26 × 3.54 × 20.95,弹药与弹匣,修整,压弹、换弹、改装台、物资格,0.15–1,插口、握持与口径统一，远近状态下用轮廓区分弹种,无静态记录,CallEast/route-station · 1件 · 2313.3cm,M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_MagazineBlue,静态,9.26 × 3.54 × 20.95,弹药与弹匣,修整,压弹、换弹、改装台、物资格,0.15–1,插口、握持与口径统一，远近状态下用轮廓区分弹种,无静态记录,本批未捕获,M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_MagazineRed,静态,9.26 × 3.54 × 20.95,弹药与弹匣,修整,压弹、换弹、改装台、物资格,0.15–1,插口、握持与口径统一，远近状态下用轮廓区分弹种,无静态记录,本批未捕获,M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_MainHall,静态,41000.0 × 35000.0 × 1620.36,后四区建筑,试换,虎口、主楼、实验室、校园,0.5–65,从空间用途配置门、扶手、灯、教室与检验设备，入口与背景分开,MainHall,HallA/hall-01-canopy · 1件 · 0cm,M_Asphalt M_CivicPrint M_Concrete M_Dirt M_Enamel M_Glow M_PassagePaper M_RoadPaint M_RouteInk M_Rubber M_SaltGlass M_Terrazzo M_Wood
+/Game/Ridge/Field/SM_Mask1,静态,22.74 × 16.22 × 9.41,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,本批未捕获,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Field/SM_Mask2,静态,24.31 × 19.32 × 14.85,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,本批未捕获,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell M_Trail_Visor
+/Game/Ridge/Field/SM_Mask3,静态,25.44 × 19.32 × 15.39,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,本批未捕获,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell M_Trail_Visor
+/Game/Ridge/Field/SM_MistTrim,静态,6.97 × 4.57 × 4.56,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,LineWalk/walk-04-route · 1件 · 7214.4cm,M_KitSteel
+/Game/Ridge/Field/SM_NavyFlask,静态,7.92 × 11.26 × 21.37,药品与补给,修整,治疗、饮用、图鉴和战利品,0.15–1.5,瓶盖与液位变化跟手，避免相似包装误认,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_NavyFlaskOpen,静态,7.92 × 11.26 × 19.41,药品与补给,修整,治疗、饮用、图鉴和战利品,0.15–1.5,瓶盖与液位变化跟手，避免相似包装误认,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_NavyFlaskPart,静态,4.87 × 4.86 × 3.08,药品与补给,修整,治疗、饮用、图鉴和战利品,0.15–1.5,瓶盖与液位变化跟手，避免相似包装误认,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_NorthCase,静态,67.9 × 93.9 × 58.91,货场与搜寻,修整,北岭、湾区、校园地面与货柜,0.4–15,保留货柜开口、双门和净宽，按区域改箱型，散物看见即可取,无静态记录,CampusA/campus-02-aid · 2件 · 116.7cm,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_NorthFreight,静态,9716.0 × 6867.39 × 532.0,北岭街市,试换,北岭转运站、东街与其他城市街口,2–90,以钟楼定向，分开店铺入口和封闭橱窗，街边补层次,NorthRidge,LineWalk/walk-06-gate · 1件 · 54.9cm,M_Concrete M_Enamel M_RouteInk M_Rubber M_SaltGlass M_Wood
+/Game/Ridge/Field/SM_NorthLid,静态,67.43 × 93.96 × 19.45,货场与搜寻,修整,北岭、湾区、校园地面与货柜,0.4–15,保留货柜开口、双门和净宽，按区域改箱型，散物看见即可取,无静态记录,CampusA/campus-02-aid · 2件 · 106.4cm,M_Enamel M_Glow M_Rubber
+/Game/Ridge/Field/SM_NorthRail,静态,20500.0 × 10453.0 × 2345.5,北岭街市,试换,北岭转运站、东街与其他城市街口,2–90,以钟楼定向，分开店铺入口和封闭橱窗，街边补层次,NorthRidge,CallWalk/route-approach · 1件 · 0cm,M_Concrete M_Enamel M_Glow M_RouteInk M_SaltGlass M_Wood
+/Game/Ridge/Field/SM_NorthRecorder,静态,18.14 × 27.08 × 22.39,值班设备,保留,船舱值班角、北调度与泵房,0.3–5,保留手指、拨盘、翻页和灯光联系，补按钮与背景明度差,无静态记录,Camp/CampPay · 1件 · 281.1cm,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_NorthShuttle,静态,4779.0 × 337.0 × 356.0,接送与交通,修整,行动区、接送点、换乘站,1–80,接应载具到站有方向，门后有去处，吊装避开建筑,无静态记录,本批未捕获,M_Enamel M_Glass M_Glow M_Rubber
+/Game/Ridge/Field/SM_NorthTransit,静态,10367.0 × 7487.0 × 476.0,北岭街市,试换,北岭转运站、东街与其他城市街口,2–90,以钟楼定向，分开店铺入口和封闭橱窗，街边补层次,NorthRidge,Kit/kit09-chest · 1件 · 1459.2cm,M_Concrete M_Enamel M_Glass M_Glow M_RoadPaint M_RouteInk M_Rubber M_SaltGlass
+/Game/Ridge/Field/SM_PaperPack,静态,3.05 × 6.1 × 9.62,任务物资与工料,修整,散物、交接、展台与图鉴,0.2–4,重点物品有特征轮廓、落在真实支撑面，图鉴留比例参照,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_Pass,静态,314.39 × 470.21 × 358.12,接送与交通,修整,行动区、接送点、换乘站,1–80,接应载具到站有方向，门后有去处，吊装避开建筑,无静态记录,CallEast/route-home · 1件 · 798.8cm,M_Glow
+/Game/Ridge/Field/SM_PatrolVest1,静态,30.61 × 34.1 × 37.68,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,Cabin/locker-risk-shared · 1件 · 118.6cm,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Field/SM_PatrolVest2,静态,30.61 × 37.29 × 42.15,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,本批未捕获,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Field/SM_PatrolVest3,静态,30.61 × 56.73 × 46.69,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,本批未捕获,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Field/SM_PierShort,静态,20.18 × 4.12 × 13.92,短枪与工具,修整,训练、腰侧与展示架,0.2–2,静态整件与拉套、抓握件同形同色，切刀不穿手,无静态记录,本批未捕获,M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_Porcelain,静态,9.29 × 23.0 × 16.6,任务物资与工料,修整,散物、交接、展台与图鉴,0.2–4,重点物品有特征轮廓、落在真实支撑面，图鉴留比例参照,无静态记录,Cabin/cabin-showcase · 1件 · 73.6cm,M_Enamel
+/Game/Ridge/Field/SM_PostPack,静态,11.34 × 28.75 × 23.41,接送与交通,修整,行动区、接送点、换乘站,1–80,接应载具到站有方向，门后有去处，吊装避开建筑,无静态记录,CallWalk/route-approach · 1件 · 1082.2cm,M_Enamel M_Glow M_Rubber
+/Game/Ridge/Field/SM_PostSeal,静态,11.3 × 14.79 × 12.04,任务物资与工料,修整,散物、交接、展台与图鉴,0.2–4,重点物品有特征轮廓、落在真实支撑面，图鉴留比例参照,无静态记录,CampusA/campus-03-claim · 1件 · 153.1cm,M_Enamel M_Rubber M_Wood
+/Game/Ridge/Field/SM_PrismCell,静态,7.0 × 11.48 × 11.62,任务物资与工料,修整,散物、交接、展台与图鉴,0.2–4,重点物品有特征轮廓、落在真实支撑面，图鉴留比例参照,无静态记录,Cabin/cabin-showcase · 1件 · 71.8cm,M_Enamel M_Glass
+/Game/Ridge/Field/SM_PullTab06,静态,1.48 × 2.44 × 2.44,船舱与陈列,修整,船舱、甲板、储物柜、展品,0.4–12,门和抽屉可见开合，操作物与背景分层，避免柜角重复,无静态记录,本批未捕获,M_Enamel
+/Game/Ridge/Field/SM_QuayFrame,静态,66.39 × 112.0 × 89.0,训练设施,修整,训练场靶位、整备台与后勤台,0.4–25,拉手和可用物件分明，区分可开柜与台面背景,无静态记录,Quay/tour-01-start · 4件 · 144.8cm,M_Enamel M_QuayDesk M_Rubber
+/Game/Ridge/Field/SM_QuayLeafL,静态,6.61 × 48.62 × 68.24,训练设施,修整,训练场靶位、整备台与后勤台,0.4–25,拉手和可用物件分明，区分可开柜与台面背景,无静态记录,Quay/tour-01-start · 3件 · 225.4cm,M_Enamel M_QuayDesk
+/Game/Ridge/Field/SM_QuayLeafR,静态,6.61 × 48.18 × 68.24,训练设施,修整,训练场靶位、整备台与后勤台,0.4–25,拉手和可用物件分明，区分可开柜与台面背景,无静态记录,Quay/tour-04-drawer · 1件 · 182cm,M_Enamel M_QuayDesk
+/Game/Ridge/Field/SM_QuayTurnL,静态,8.15 × 3.28 × 11.18,训练设施,修整,训练场靶位、整备台与后勤台,0.4–25,拉手和可用物件分明，区分可开柜与台面背景,无静态记录,Quay/tour-04-drawer · 1件 · 241.9cm,M_Enamel
+/Game/Ridge/Field/SM_QuayTurnR,静态,8.15 × 3.28 × 11.18,训练设施,修整,训练场靶位、整备台与后勤台,0.4–25,拉手和可用物件分明，区分可开柜与台面背景,无静态记录,Quay/tour-04-drawer · 1件 · 221.6cm,M_Enamel
+/Game/Ridge/Field/SM_RailLeaf,静态,27.59 × 111.0 × 259.0,接送与交通,修整,行动区、接送点、换乘站,1–80,接应载具到站有方向，门后有去处，吊装避开建筑,无静态记录,CallEast/route-earned · 2件 · 215.1cm,M_Enamel M_Glass M_Rubber
+/Game/Ridge/Field/SM_ReachPump,静态,290.0 × 146.0 × 182.0,营地与地块,修整,地契、营地内外、扩建,0.5–18,帐门收起后能通过，地布贴地，工具和箱子在臂长内,无静态记录,本批未捕获,M_Concrete M_Enamel M_WatchPump
+/Game/Ridge/Field/SM_Reaches,静态,59004.38 × 50058.63 × 7650.68,营地与地块,修整,地契、营地内外、扩建,0.5–18,帐门收起后能通过，地布贴地，工具和箱子在臂长内,无静态记录,Camp/CampChest · 1件 · 0cm,M_Asphalt M_Concrete M_Dirt M_Enamel M_Fir M_FlatsSilt M_Glow M_Needles M_Peak M_RoadPaint M_RouteInk M_Rubber M_Rush M_Wood
+/Game/Ridge/Field/SM_ReturnCar,静态,153.0 × 564.0 × 439.5,接送与交通,修整,行动区、接送点、换乘站,1–80,接应载具到站有方向，门后有去处，吊装避开建筑,无静态记录,CallEast/route-earned · 1件 · 152.7cm,M_Enamel M_Glass M_Glow
+/Game/Ridge/Field/SM_Rig1,静态,35.06 × 35.99 × 36.12,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,本批未捕获,M_Trail_Hardware M_Trail_RailPouch M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Field/SM_Rig2,静态,34.94 × 40.3 × 36.19,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,本批未捕获,M_Trail_Hardware M_Trail_RailPouch M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Field/SM_Rig3,静态,34.94 × 40.3 × 37.84,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,本批未捕获,M_Trail_Hardware M_Trail_RailPouch M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Field/SM_RoadPack1,静态,39.93 × 36.21 × 41.8,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,LabA/street-03-case · 1件 · 4213.7cm,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Field/SM_RoadPack2,静态,27.45 × 32.68 × 42.32,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,本批未捕获,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell M_Trail_TrailPack06
+/Game/Ridge/Field/SM_RoadPack3,静态,54.33 × 42.71 × 46.9,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,本批未捕获,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Field/SM_RopePalm,静态,6.39 × 5.09 × 11.71,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,本批未捕获,M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_RoundClay,静态,5.97 × 1.28 × 1.28,弹药与弹匣,修整,压弹、换弹、改装台、物资格,0.15–1,插口、握持与口径统一，远近状态下用轮廓区分弹种,无静态记录,本批未捕获,M_Rubber
+/Game/Ridge/Field/SM_RoundFrost,静态,6.5 × 1.28 × 1.28,弹药与弹匣,修整,压弹、换弹、改装台、物资格,0.15–1,插口、握持与口径统一，远近状态下用轮廓区分弹种,无静态记录,本批未捕获,M_Rubber
+/Game/Ridge/Field/SM_SailTail,静态,20.93 × 5.23 × 11.95,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,Cabin/locker-risk-shared · 1件 · 31.8cm,M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_ScanFrame,静态,32.0 × 431.0 × 342.42,训练设施,修整,训练场靶位、整备台与后勤台,0.4–25,拉手和可用物件分明，区分可开柜与台面背景,无静态记录,LineWalk/walk-06-gate · 1件 · 17.2cm,M_Enamel M_Glow
+/Game/Ridge/Field/SM_SeaRation,静态,4.6 × 17.92 × 11.06,药品与补给,修整,治疗、饮用、图鉴和战利品,0.15–1.5,瓶盖与液位变化跟手，避免相似包装误认,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_SectionClip,静态,9.47 × 3.52 × 21.01,弹药与弹匣,修整,压弹、换弹、改装台、物资格,0.15–1,插口、握持与口径统一，远近状态下用轮廓区分弹种,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_SectionLong,静态,11.76 × 3.52 × 27.13,弹药与弹匣,修整,压弹、换弹、改装台、物资格,0.15–1,插口、握持与口径统一，远近状态下用轮廓区分弹种,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_ServiceDeck06,静态,2580.0 × 1325.5 × 716.0,值班设备,保留,船舱值班角、北调度与泵房,0.3–5,保留手指、拨盘、翻页和灯光联系，补按钮与背景明度差,无静态记录,Cabin/cabin-deck · 1件 · 0cm,M_DeckCoat M_Enamel M_Glass M_Glow M_Rubber
+/Game/Ridge/Field/SM_ServiceFill,静态,83.5 × 100.0 × 4.7,值班设备,保留,船舱值班角、北调度与泵房,0.3–5,保留手指、拨盘、翻页和灯光联系，补按钮与背景明度差,无静态记录,CallWalk/route-home · 1件 · 2108.9cm,M_Glow
+/Game/Ridge/Field/SM_ServiceNeedle06,静态,0.74 × 1.66 × 7.29,值班设备,保留,船舱值班角、北调度与泵房,0.3–5,保留手指、拨盘、翻页和灯光联系，补按钮与背景明度差,无静态记录,Cabin/cabin-pump-night · 2件 · 143.6cm,M_Enamel
+/Game/Ridge/Field/SM_ServiceShell,静态,106.0 × 150.0 × 233.0,值班设备,保留,船舱值班角、北调度与泵房,0.3–5,保留手指、拨盘、翻页和灯光联系，补按钮与背景明度差,无静态记录,CallWalk/route-home · 1件 · 2090.9cm,M_Enamel M_Glass M_Glow M_Rubber
+/Game/Ridge/Field/SM_ServiceValve06,静态,7.39 × 43.8 × 43.61,值班设备,保留,船舱值班角、北调度与泵房,0.3–5,保留手指、拨盘、翻页和灯光联系，补按钮与背景明度差,无静态记录,Cabin/cabin-pump-night · 1件 · 117.4cm,M_Enamel
+/Game/Ridge/Field/SM_ServiceWitness06,静态,0.22 × 4.96 × 4.96,值班设备,保留,船舱值班角、北调度与泵房,0.3–5,保留手指、拨盘、翻页和灯光联系，补按钮与背景明度差,无静态记录,Cabin/cabin-pump-checked · 1件 · 191.1cm,M_Glow
+/Game/Ridge/Field/SM_ShorePlate1,静态,4.63 × 22.66 × 28.95,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_ShorePlate2,静态,5.2 × 24.12 × 29.98,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_ShorePlate3,静态,5.78 × 25.85 × 30.98,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_SightingDeck06,静态,6000.0 × 1450.0 × 460.0,训练设施,修整,训练场靶位、整备台与后勤台,0.4–25,拉手和可用物件分明，区分可开柜与台面背景,无静态记录,本批未捕获,M_DeckCoat M_Enamel M_Rubber
+/Game/Ridge/Field/SM_SightingPlate06,静态,10.2 × 76.0 × 108.1,训练设施,修整,训练场靶位、整备台与后勤台,0.4–25,拉手和可用物件分明，区分可开柜与台面背景,无静态记录,本批未捕获,M_Enamel
+/Game/Ridge/Field/SM_SpentClay,静态,5.06 × 1.28 × 1.28,弹药与弹匣,修整,压弹、换弹、改装台、物资格,0.15–1,插口、握持与口径统一，远近状态下用轮廓区分弹种,无静态记录,本批未捕获,M_Rubber
+/Game/Ridge/Field/SM_SpentFrost,静态,5.06 × 1.28 × 1.28,弹药与弹匣,修整,压弹、换弹、改装台、物资格,0.15–1,插口、握持与口径统一，远近状态下用轮廓区分弹种,无静态记录,本批未捕获,M_Rubber
+/Game/Ridge/Field/SM_SpentStandard,静态,5.06 × 1.28 × 1.28,弹药与弹匣,修整,压弹、换弹、改装台、物资格,0.15–1,插口、握持与口径统一，远近状态下用轮廓区分弹种,无静态记录,Kit/kit09-eject-three · 4件 · 32.9cm,M_Rubber
+/Game/Ridge/Field/SM_Spirits,静态,7.07 × 6.94 × 18.94,药品与补给,修整,治疗、饮用、图鉴和战利品,0.15–1.5,瓶盖与液位变化跟手，避免相似包装误认,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_SpiritsOpen,静态,7.07 × 6.94 × 18.74,药品与补给,修整,治疗、饮用、图鉴和战利品,0.15–1.5,瓶盖与液位变化跟手，避免相似包装误认,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_SpiritsPart,静态,2.69 × 2.68 × 2.07,药品与补给,修整,治疗、饮用、图鉴和战利品,0.15–1.5,瓶盖与液位变化跟手，避免相似包装误认,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_SplintRoll,静态,5.23 × 8.42 × 18.2,药品与补给,修整,治疗、饮用、图鉴和战利品,0.15–1.5,瓶盖与液位变化跟手，避免相似包装误认,无静态记录,Kit/kit09-field-aid-brace · 1件 · 9.1cm,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_Spreader,静态,64.4 × 87.0 × 58.5,接送与交通,修整,行动区、接送点、换乘站,1–80,接应载具到站有方向，门后有去处，吊装避开建筑,无静态记录,本批未捕获,M_Enamel
+/Game/Ridge/Field/SM_Stations,静态,1987.47 × 1333.66 × 315.5,接送与交通,修整,行动区、接送点、换乘站,1–80,接应载具到站有方向，门后有去处，吊装避开建筑,无静态记录,Display/ui-06-court · 1件 · 4.6cm,M_Enamel M_Glass M_Glow M_Rubber
+/Game/Ridge/Field/SM_StockCarrier,静态,50.38 × 76.23 × 6.3,货场与搜寻,修整,北岭、湾区、校园地面与货柜,0.4–15,保留货柜开口、双门和净宽，按区域改箱型，散物看见即可取,无静态记录,CampusA/campus-03-claim · 1件 · 156.2cm,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_StopCase,静态,4.41 × 11.4 × 13.15,货场与搜寻,修整,北岭、湾区、校园地面与货柜,0.4–15,保留货柜开口、双门和净宽，按区域改箱型，散物看见即可取,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_StreetClock,静态,700.0 × 700.0 × 1900.0,北岭街市,试换,北岭转运站、东街与其他城市街口,2–90,以钟楼定向，分开店铺入口和封闭橱窗，街边补层次,NorthRidge、TigerMouth,TigerA/street-03-case · 1件 · 1564.2cm,M_Concrete M_StreetClock
+/Game/Ridge/Field/SM_StreetRow,静态,850.0 × 900.0 × 1150.0,北岭街市,试换,北岭转运站、东街与其他城市街口,2–90,以钟楼定向，分开店铺入口和封闭橱窗，街边补层次,Campus、MainHall、NorthRidge、TigerMouth,TigerA/street-05-exit · 16件 · 563.7cm,M_Concrete M_StreetRow
+/Game/Ridge/Field/SM_TideStone,静态,76.57 × 5.62 × 23.68,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,Cabin/locker-risk-shared · 1件 · 46.7cm,M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_TideStoneEcho,静态,76.57 × 5.62 × 23.68,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,本批未捕获,M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_TideStoneFar,静态,76.57 × 6.68 × 26.5,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,本批未捕获,M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_TideStoneFarEcho,静态,76.57 × 6.68 × 26.5,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,本批未捕获,M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_TideStoneFarFog,静态,76.57 × 6.68 × 26.5,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,本批未捕获,M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_TideStoneFog,静态,76.57 × 5.62 × 23.68,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,本批未捕获,M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_TideStoneWindow,静态,76.57 × 5.87 × 25.87,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,本批未捕获,M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_TideStoneWindowEcho,静态,76.57 × 5.87 × 25.87,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,本批未捕获,M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_TideStoneWindowFog,静态,76.57 × 5.87 × 25.87,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,本批未捕获,M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_TigerMouth,静态,41000.0 × 35000.0 × 1336.0,后四区建筑,试换,虎口、主楼、实验室、校园,0.5–65,从空间用途配置门、扶手、灯、教室与检验设备，入口与背景分开,TigerMouth,TigerA/street-02-entry · 1件 · 0cm,M_Asphalt M_Concrete M_Dirt M_Enamel M_Glow M_PassagePaper M_RoadPaint M_RouteInk M_Rubber M_SaltGlass M_Wood
+/Game/Ridge/Field/SM_TransferGround,静态,21640.0 × 20100.0 × 616.0,北岭街市,试换,北岭转运站、东街与其他城市街口,2–90,以钟楼定向，分开店铺入口和封闭橱窗，街边补层次,NorthRidge,Kit/kit09-chest · 1件 · 1386.7cm,M_Asphalt M_Concrete M_Dirt M_Enamel M_Glow M_RoadPaint M_RouteInk M_Rubber M_Rush M_Water M_Wood
+/Game/Ridge/Field/SM_Vault1,静态,10.68 × 15.02 × 16.65,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,本批未捕获,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Field/SM_Vault2,静态,10.68 × 18.62 × 18.39,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,本批未捕获,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Field/SM_Vault3,静态,10.68 × 22.22 × 20.12,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,本批未捕获,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Field/SM_VialSet,静态,4.35 × 9.82 × 7.95,药品与补给,修整,治疗、饮用、图鉴和战利品,0.15–1.5,瓶盖与液位变化跟手，避免相似包装误认,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_VialSetOpen,静态,4.35 × 9.82 × 7.95,药品与补给,修整,治疗、饮用、图鉴和战利品,0.15–1.5,瓶盖与液位变化跟手，避免相似包装误认,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_VialSetPart,静态,1.08 × 2.14 × 1.05,药品与补给,修整,治疗、饮用、图鉴和战利品,0.15–1.5,瓶盖与液位变化跟手，避免相似包装误认,无静态记录,本批未捕获,M_Enamel
+/Game/Ridge/Field/SM_VisorFar,静态,7.79 × 6.68 × 6.9,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,本批未捕获,M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_VisorOpen,静态,3.03 × 7.1 × 4.64,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,本批未捕获,M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_VisorWindow,静态,6.06 × 5.87 × 6.27,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,本批未捕获,M_Glow M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_WakeCast,静态,5.82 × 6.4 × 9.63,任务物资与工料,修整,散物、交接、展台与图鉴,0.2–4,重点物品有特征轮廓、落在真实支撑面，图鉴留比例参照,无静态记录,本批未捕获,M_Enamel
+/Game/Ridge/Field/SM_WashFlask,静态,5.21 × 7.81 × 18.12,药品与补给,修整,治疗、饮用、图鉴和战利品,0.15–1.5,瓶盖与液位变化跟手，避免相似包装误认,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_WatchBuckles,静态,7.32 × 20.26 × 18.1,任务物资与工料,修整,散物、交接、展台与图鉴,0.2–4,重点物品有特征轮廓、落在真实支撑面，图鉴留比例参照,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_WatchCabin,静态,206.0 × 480.0 × 166.5,值班设备,保留,船舱值班角、北调度与泵房,0.3–5,保留手指、拨盘、翻页和灯光联系，补按钮与背景明度差,无静态记录,本批未捕获,M_Enamel M_Glow M_Rubber M_WatchClip M_WatchRadio M_Wood
+/Game/Ridge/Field/SM_WatchCounter,静态,54.0 × 185.0 × 221.35,值班设备,保留,船舱值班角、北调度与泵房,0.3–5,保留手指、拨盘、翻页和灯光联系，补按钮与背景明度差,Campus、CoreLab,CallEast/route-contact · 1件 · 23.2cm,M_Enamel M_Glow M_WatchBoard M_WatchClip M_Wood
+/Game/Ridge/Field/SM_WatchDeck06,静态,2319.3 × 1291.96 × 320.31,值班设备,保留,船舱值班角、北调度与泵房,0.3–5,保留手指、拨盘、翻页和灯光联系，补按钮与背景明度差,无静态记录,Cabin/cabin-deck · 1件 · 0cm,M_Enamel M_Rubber M_Wood
+/Game/Ridge/Field/SM_WatchE1,静态,11.69 × 183.0 × 66.42,值班设备,保留,船舱值班角、北调度与泵房,0.3–5,保留手指、拨盘、翻页和灯光联系，补按钮与背景明度差,无静态记录,CallEast/route-approach · 1件 · 1783.1cm,M_Enamel
+/Game/Ridge/Field/SM_WatchE2,静态,11.69 × 183.0 × 66.42,值班设备,保留,船舱值班角、北调度与泵房,0.3–5,保留手指、拨盘、翻页和灯光联系，补按钮与背景明度差,无静态记录,CallEast/route-first-case · 1件 · 6921.1cm,M_Enamel
+/Game/Ridge/Field/SM_WatchE3,静态,11.69 × 183.0 × 66.42,值班设备,保留,船舱值班角、北调度与泵房,0.3–5,保留手指、拨盘、翻页和灯光联系，补按钮与背景明度差,无静态记录,CallEast/route-approach · 1件 · 5179.3cm,M_Enamel
+/Game/Ridge/Field/SM_WatchFabric,静态,10.77 × 31.02 × 17.22,任务物资与工料,修整,散物、交接、展台与图鉴,0.2–4,重点物品有特征轮廓、落在真实支撑面，图鉴留比例参照,无静态记录,本批未捕获,M_Enamel M_Rubber M_Wood
+/Game/Ridge/Field/SM_WatchFloat,静态,10.15 × 12.24 × 2.7,值班设备,保留,船舱值班角、北调度与泵房,0.3–5,保留手指、拨盘、翻页和灯光联系，补按钮与背景明度差,无静态记录,CallEast/route-written · 1件 · 69.4cm,M_Enamel
+/Game/Ridge/Field/SM_WatchIllum,静态,0.07 × 23.36 × 7.03,任务物资与工料,修整,散物、交接、展台与图鉴,0.2–4,重点物品有特征轮廓、落在真实支撑面，图鉴留比例参照,无静态记录,Camp/CampPay · 1件 · 107.5cm,M_Glow
+/Game/Ridge/Field/SM_WatchLoom,静态,28.0 × 54.0 × 38.0,任务物资与工料,修整,散物、交接、展台与图鉴,0.2–4,重点物品有特征轮廓、落在真实支撑面，图鉴留比例参照,无静态记录,本批未捕获,M_Enamel M_Wood
+/Game/Ridge/Field/SM_WatchMemo,静态,0.97 × 19.0 × 23.8,任务物资与工料,修整,散物、交接、展台与图鉴,0.2–4,重点物品有特征轮廓、落在真实支撑面，图鉴留比例参照,无静态记录,本批未捕获,M_Enamel
+/Game/Ridge/Field/SM_WatchN1,静态,11.69 × 183.0 × 66.42,值班设备,保留,船舱值班角、北调度与泵房,0.3–5,保留手指、拨盘、翻页和灯光联系，补按钮与背景明度差,无静态记录,KitWeather/solar-dawn · 1件 · 3090.5cm,M_Enamel
+/Game/Ridge/Field/SM_WatchN2,静态,11.69 × 183.0 × 66.42,值班设备,保留,船舱值班角、北调度与泵房,0.3–5,保留手指、拨盘、翻页和灯光联系，补按钮与背景明度差,无静态记录,本批未捕获,M_Enamel
+/Game/Ridge/Field/SM_WatchN3,静态,11.69 × 183.0 × 66.42,值班设备,保留,船舱值班角、北调度与泵房,0.3–5,保留手指、拨盘、翻页和灯光联系，补按钮与背景明度差,无静态记录,本批未捕获,M_Enamel
+/Game/Ridge/Field/SM_WatchOptics,静态,10.97 × 22.82 × 11.75,任务物资与工料,修整,散物、交接、展台与图鉴,0.2–4,重点物品有特征轮廓、落在真实支撑面，图鉴留比例参照,无静态记录,CallWalk/route-station · 1件 · 2372.4cm,M_Enamel
+/Game/Ridge/Field/SM_WatchRack,静态,34.67 × 67.4 × 68.25,任务物资与工料,修整,散物、交接、展台与图鉴,0.2–4,重点物品有特征轮廓、落在真实支撑面，图鉴留比例参照,无静态记录,Camp/CampPay · 1件 · 267.7cm,M_Enamel M_Wood
+/Game/Ridge/Field/SM_WatchRange06,静态,5567.1 × 1397.97 × 286.45,值班设备,保留,船舱值班角、北调度与泵房,0.3–5,保留手指、拨盘、翻页和灯光联系，补按钮与背景明度差,无静态记录,本批未捕获,M_Enamel M_Glow M_Rubber M_Wood
+/Game/Ridge/Field/SM_WatchRecorder,静态,54.0 × 185.0 × 221.35,值班设备,保留,船舱值班角、北调度与泵房,0.3–5,保留手指、拨盘、翻页和灯光联系，补按钮与背景明度差,无静态记录,CallWalk/route-contact · 1件 · 21.4cm,M_Enamel M_Glow M_Rubber M_WatchFlip M_WatchRecorder M_Wood
+/Game/Ridge/Field/SM_WatchRegulator,静态,15.34 × 26.0 × 19.74,任务物资与工料,修整,散物、交接、展台与图鉴,0.2–4,重点物品有特征轮廓、落在真实支撑面，图鉴留比例参照,无静态记录,Kit/kit09-lookout · 1件 · 7565cm,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_WatchSeal,静态,0.01 × 10.8 × 10.8,任务物资与工料,修整,散物、交接、展台与图鉴,0.2–4,重点物品有特征轮廓、落在真实支撑面，图鉴留比例参照,无静态记录,CallEast/route-contact · 1件 · 51.1cm,M_Enamel
+/Game/Ridge/Field/SM_WatchSet,静态,26.0 × 55.0 × 32.0,值班设备,保留,船舱值班角、北调度与泵房,0.3–5,保留手指、拨盘、翻页和灯光联系，补按钮与背景明度差,无静态记录,Cabin/cabin-duty-empty · 1件 · 22cm,M_Rubber M_WatchRadio
+/Game/Ridge/Field/SM_WatchSlip,静态,0.76 × 27.0 × 16.0,值班设备,保留,船舱值班角、北调度与泵房,0.3–5,保留手指、拨盘、翻页和灯光联系，补按钮与背景明度差,CoreLab,CallEast/route-contact · 1件 · 47.8cm,M_Enamel
+/Game/Ridge/Field/SM_WatchTicket,静态,1.01 × 19.0 × 23.8,任务物资与工料,修整,散物、交接、展台与图鉴,0.2–4,重点物品有特征轮廓、落在真实支撑面，图鉴留比例参照,无静态记录,本批未捕获,M_Enamel
+/Game/Ridge/Field/SM_WatchTuner,静态,2.38 × 10.12 × 10.12,值班设备,保留,船舱值班角、北调度与泵房,0.3–5,保留手指、拨盘、翻页和灯光联系，补按钮与背景明度差,无静态记录,CallWalk/route-contact · 1件 · 49cm,M_Enamel M_Glow M_WatchRecorder
+/Game/Ridge/Field/SM_WatchTurn,静态,0.5 × 29.2 × 7.1,任务物资与工料,修整,散物、交接、展台与图鉴,0.2–4,重点物品有特征轮廓、落在真实支撑面，图鉴留比例参照,无静态记录,CallWalk/route-contact · 1件 · 44.7cm,M_Enamel
+/Game/Ridge/Field/SM_WaterBag,静态,7.94 × 13.58 × 20.77,药品与补给,修整,治疗、饮用、图鉴和战利品,0.15–1.5,瓶盖与液位变化跟手，避免相似包装误认,无静态记录,本批未捕获,M_Rubber
+/Game/Ridge/Field/SM_WaveProbe,静态,8.79 × 16.85 × 29.33,任务物资与工料,修整,散物、交接、展台与图鉴,0.2–4,重点物品有特征轮廓、落在真实支撑面，图鉴留比例参照,无静态记录,本批未捕获,M_Enamel
+/Game/Ridge/Field/SM_WaxedFlax,静态,12.51 × 10.18 × 14.83,任务物资与工料,修整,散物、交接、展台与图鉴,0.2–4,重点物品有特征轮廓、落在真实支撑面，图鉴留比例参照,无静态记录,本批未捕获,M_Enamel M_Rubber M_Wood
+/Game/Ridge/Field/SM_WearBasin,静态,11663.32 × 10532.14 × 1562.0,任务物资与工料,修整,散物、交接、展台与图鉴,0.2–4,重点物品有特征轮廓、落在真实支撑面，图鉴留比例参照,无静态记录,CallEast/route-approach · 1件 · 0cm,M_Asphalt M_Concrete M_Dirt M_Enamel M_Rubber M_Rush M_Wood
+/Game/Ridge/Field/SM_WearNorth,静态,11199.3 × 9676.75 × 1758.5,任务物资与工料,修整,散物、交接、展台与图鉴,0.2–4,重点物品有特征轮廓、落在真实支撑面，图鉴留比例参照,无静态记录,Kit/kit09-chest · 1件 · 186.7cm,M_Asphalt M_Concrete M_Dirt M_Enamel M_RoadPaint M_Rubber M_Rush M_Water M_Wood
+/Game/Ridge/Field/SM_WebPouch,静态,11.98 × 19.19 × 16.21,任务物资与工料,修整,散物、交接、展台与图鉴,0.2–4,重点物品有特征轮廓、落在真实支撑面，图鉴留比例参照,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_WheelGuard,静态,16.78 × 6.77 × 15.69,长枪与改装,修整,整备、图鉴、训练与战斗,0.15–1,核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型,无静态记录,CampusA/campus-03-claim · 1件 · 174.4cm,M_KitGrip M_KitSteel
+/Game/Ridge/Field/SM_WhiteCast,静态,5.49 × 6.26 × 12.4,任务物资与工料,修整,散物、交接、展台与图鉴,0.2–4,重点物品有特征轮廓、落在真实支撑面，图鉴留比例参照,无静态记录,本批未捕获,M_Enamel M_Rubber
+/Game/Ridge/Field/SM_Winch,静态,2.7 × 2.7 × 100.0,接送与交通,修整,行动区、接送点、换乘站,1–80,接应载具到站有方向，门后有去处，吊装避开建筑,无静态记录,本批未捕获,M_Enamel
+/Game/Ridge/Field/SM_WindMeter,静态,12.44 × 13.38 × 24.45,任务物资与工料,修整,散物、交接、展台与图鉴,0.2–4,重点物品有特征轮廓、落在真实支撑面，图鉴留比例参照,无静态记录,CampusA/campus-03-claim · 1件 · 145.9cm,M_Enamel M_Glass M_Rubber
+/Game/Ridge/Holster32/SK_BeltHolster,骨骼,18.2 × 12.07 × 17.63,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,Display/ui-12a-turn · 1件 · 2122.4cm,M_Trail_Hardware M_Trail_Shell
+/Game/Ridge/Holster32/SM_BellShort32,静态,18.86 × 3.73 × 13.91,短枪与工具,修整,训练、腰侧与展示架,0.2–2,静态整件与拉套、抓握件同形同色，切刀不穿手,无静态记录,Cabin/locker-risk-shared · 2件 · 63.2cm,M_KitGrip M_KitSteel
+/Game/Ridge/Holster32/SM_BellShort32_Base,静态,6.28 × 3.7 × 0.91,短枪与工具,修整,训练、腰侧与展示架,0.2–2,静态整件与拉套、抓握件同形同色，切刀不穿手,无静态记录,Display/ui-12a-turn · 1件 · 2133.8cm,M_KitGrip
+/Game/Ridge/Holster32/SM_BellShort32_Frame,静态,15.93 × 3.73 × 8.95,短枪与工具,修整,训练、腰侧与展示架,0.2–2,静态整件与拉套、抓握件同形同色，切刀不穿手,无静态记录,Display/ui-12a-turn · 1件 · 2128.4cm,M_KitGrip
+/Game/Ridge/Holster32/SM_BellShort32_Slide,静态,17.99 × 3.49 × 3.95,短枪与工具,修整,训练、腰侧与展示架,0.2–2,静态整件与拉套、抓握件同形同色，切刀不穿手,无静态记录,Display/ui-12a-turn · 1件 · 2127.5cm,M_KitSteel
+/Game/Ridge/Holster32/SM_PierShort32,静态,19.88 × 3.73 × 13.91,短枪与工具,修整,训练、腰侧与展示架,0.2–2,静态整件与拉套、抓握件同形同色，切刀不穿手,无静态记录,Cabin/locker-risk-shared · 1件 · 71.7cm,M_KitGrip M_KitSteel
+/Game/Ridge/Holster32/SM_PierShort32_Base,静态,6.28 × 3.7 × 0.91,短枪与工具,修整,训练、腰侧与展示架,0.2–2,静态整件与拉套、抓握件同形同色，切刀不穿手,无静态记录,本批未捕获,M_KitGrip
+/Game/Ridge/Holster32/SM_PierShort32_Frame,静态,16.73 × 3.73 × 8.95,短枪与工具,修整,训练、腰侧与展示架,0.2–2,静态整件与拉套、抓握件同形同色，切刀不穿手,无静态记录,本批未捕获,M_KitGrip
+/Game/Ridge/Holster32/SM_PierShort32_Slide,静态,19.88 × 3.49 × 3.95,短枪与工具,修整,训练、腰侧与展示架,0.2–2,静态整件与拉套、抓握件同形同色，切刀不穿手,无静态记录,本批未捕获,M_KitSteel
+/Game/Ridge/RepairRoom/SM_ArmsLockers06,静态,198.0 × 72.55 × 215.0,船舱与陈列,修整,船舱、甲板、储物柜、展品,0.4–12,门和抽屉可见开合，操作物与背景分层，避免柜角重复,无静态记录,本批未捕获,M_Enamel M_Glow M_Rubber M_Wood
+/Game/Ridge/RepairRoom/SM_ArmsSign06,静态,4.26 × 202.0 × 45.0,船舱与陈列,修整,船舱、甲板、储物柜、展品,0.4–12,门和抽屉可见开合，操作物与背景分层，避免柜角重复,无静态记录,CallWalk/route-home · 1件 · 340.4cm,M_Enamel
+/Game/Ridge/RepairRoom/SM_CrewTools06,静态,38.29 × 171.99 × 12.6,船舱与陈列,修整,船舱、甲板、储物柜、展品,0.4–12,门和抽屉可见开合，操作物与背景分层，避免柜角重复,无静态记录,CallWalk/route-approach · 1件 · 4466.5cm,M_Enamel M_Rubber M_Wood
+/Game/Ridge/RepairRoom/SM_GearRack,静态,49.5 × 121.5 × 186.0,生活道具,试换,候车厅、维修点、装备架,0.5–8,分摊重复台架，增加真实使用痕迹和可搜层次，避开通路,Campus、CoreLab、MainHall,HallA/hall-02-duty · 1件 · 427.8cm,M_Enamel M_Rubber
+/Game/Ridge/RepairRoom/SM_RepairBench,静态,76.5 × 180.0 × 136.0,生活道具,试换,候车厅、维修点、装备架,0.5–8,分摊重复台架，增加真实使用痕迹和可搜层次，避开通路,Campus、CoreLab、MainHall,Camp/CampPay · 1件 · 73.3cm,M_Enamel M_Rubber
+/Game/Ridge/RepairRoom/SM_RepairShed,静态,838.0 × 642.61 × 536.0,生活道具,试换,候车厅、维修点、装备架,0.5–8,分摊重复台架，增加真实使用痕迹和可搜层次，避开通路,NorthRidge、TigerMouth,CallWalk/route-home · 1件 · 303.9cm,M_Concrete M_Enamel M_Rubber M_Wood
+/Game/Ridge/RepairRoom/SM_WaitingBench,静态,53.68 × 186.0 × 85.47,生活道具,试换,候车厅、维修点、装备架,0.5–8,分摊重复台架，增加真实使用痕迹和可搜层次，避开通路,Campus、CoreLab、MainHall,LabA/street-03-case · 2件 · 621.7cm,M_Enamel M_Wood
+/Game/Ridge/Silver/SK_PracticeDummy,骨骼,27.77 × 49.6 × 172.78,角色与动作,修整,整备、受伤、奔跑与倒地,0.2–6,检查颈肩、腋下、手腕和靴口连续性，侧身与趴下不露空,无静态记录,CallEast/route-plan · 1件 · 165.1cm,M_PracticeShell M_ServiceIndicator
+/Game/Ridge/Silver/SK_SilverH,骨骼,45.7 × 50.24 × 178.15,角色与动作,修整,整备、受伤、奔跑与倒地,0.2–6,检查颈肩、腋下、手腕和靴口连续性，侧身与趴下不露空,无静态记录,本批未捕获,M_Silver_Body M_Silver_Hair M_Silver_Iris M_Silver_Metal M_Silver_Skin M_Silver_Textile
+/Game/Ridge/Trail/SK_EarSet1,骨骼,16.25 × 21.95 × 23.63,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,Cabin/cabin-crossing · 1件 · 299.3cm,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Trail/SK_EarSet2,骨骼,26.44 × 26.92 × 23.63,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,Kit/kit09-corner · 1件 · 41.3cm,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Trail/SK_EarSet3,骨骼,26.64 × 27.0 × 23.63,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,本批未捕获,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Trail/SK_Helmet1,骨骼,25.29 × 21.99 × 26.45,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,Display/ui-20-pause · 1件 · 1790.2cm,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Trail/SK_Helmet2,骨骼,25.16 × 21.42 × 26.72,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,Kit/kit09-corner · 1件 · 41.3cm,M_Trail_Hardware M_Trail_HighCut M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Trail/SK_Helmet3,骨骼,29.58 × 22.65 × 27.16,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,本批未捕获,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Trail/SK_Mask1,骨骼,22.74 × 16.22 × 9.41,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,Display/ui-12a-turn · 1件 · 2070.3cm,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Trail/SK_Mask2,骨骼,24.31 × 19.32 × 14.85,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,Kit/kit09-corner · 1件 · 41.3cm,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell M_Trail_Visor
+/Game/Ridge/Trail/SK_Mask3,骨骼,25.44 × 19.32 × 15.39,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,本批未捕获,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell M_Trail_Visor
+/Game/Ridge/Trail/SK_PatrolBase,骨骼,31.42 × 54.48 × 171.44,角色与动作,修整,整备、受伤、奔跑与倒地,0.2–6,检查颈肩、腋下、手腕和靴口连续性，侧身与趴下不露空,无静态记录,Cabin/cabin-duty-empty · 1件 · 21.1cm,M_Trail_Hardware M_Trail_PatrolDye M_Trail_Ripstop M_Trail_Shell M_Trail_Skin06
+/Game/Ridge/Trail/SK_PatrolVest1,骨骼,30.61 × 34.1 × 37.68,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,Display/personal-market · 1件 · 301.8cm,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Trail/SK_PatrolVest2,骨骼,30.61 × 37.29 × 42.15,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,Kit/kit09-corner · 1件 · 41.3cm,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Trail/SK_PatrolVest3,骨骼,30.61 × 56.73 × 46.69,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,本批未捕获,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Trail/SK_Rig1,骨骼,35.06 × 35.99 × 36.12,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,Display/personal-market · 1件 · 301.8cm,M_Trail_Hardware M_Trail_RailPouch M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Trail/SK_Rig2,骨骼,34.94 × 40.3 × 36.19,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,Kit/kit09-corner · 1件 · 41.3cm,M_Trail_Hardware M_Trail_RailPouch M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Trail/SK_Rig3,骨骼,34.94 × 40.3 × 37.84,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,本批未捕获,M_Trail_Hardware M_Trail_RailPouch M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Trail/SK_RoadPack1,骨骼,39.93 × 36.21 × 41.8,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,CallWalk/earned-review · 1件 · 301.8cm,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Trail/SK_RoadPack2,骨骼,45.56 × 36.21 × 45.18,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,Kit/kit09-corner · 1件 · 41.3cm,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell M_Trail_TrailPack06
+/Game/Ridge/Trail/SK_RoadPack3,骨骼,54.33 × 42.71 × 46.9,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,本批未捕获,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Trail/SK_Trail06,骨骼,50.46 × 54.48 × 174.42,角色与动作,修整,整备、受伤、奔跑与倒地,0.2–6,检查颈肩、腋下、手腕和靴口连续性，侧身与趴下不露空,无静态记录,本批未捕获,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell M_Trail_Visor
+/Game/Ridge/Trail/SK_Vault1,骨骼,10.68 × 15.02 × 16.65,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,Display/personal-market · 1件 · 301.8cm,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Trail/SK_Vault2,骨骼,10.68 × 18.62 × 18.39,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,Kit/kit09-corner · 1件 · 41.3cm,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell
+/Game/Ridge/Trail/SK_Vault3,骨骼,10.68 × 22.22 × 20.12,贴身装备,修整,整备与图鉴、手持和第三人称,0.3–2,分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态,无静态记录,本批未捕获,M_Trail_Hardware M_Trail_Ripstop M_Trail_Shell

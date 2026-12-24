@@ -1,0 +1,26 @@
+﻿原模,核对 SHA256 前12位,名称,处理,精修或搁置依据,材质关联的包内网格,近帧渲染候选,正常路径或限制,复核入口,待复验重点,0.12.0 对照镜头观察（仅历史）
+G02-LineLink,097187a8a8c4,灰桥,包内有对应件,桥接原壳与可更换附件，三种涂装和瞄具组合,SM_LineLink SM_LineLinkEcho SM_LineLinkFar SM_LineLinkFarEcho SM_LineLinkFarFog SM_LineLinkFog SM_LineLinkWindow SM_LineLinkWindowEcho SM_LineLinkWindowFog,CallWalk/route-earned · 1件 · 1.6cm,改装台选灰桥侧转，训练场贴腮,Tools/Finish/import_bridge.py,握持与托口在侧视要扎实，收回新口径装配时复验,枪架和手持能取到外壳，九种组合没有逐款复拍
+H17-Clay,84d02d16666d,陶红弹,样件未替换,有拟合样件，当前 RoundClay 仍为 Rubber,无,本批未捕获,压弹可见旧模型,Tools/Finish/candidates.py,不能把旧弹的同名文件当作换装,不归入游戏画面
+H17-Frost,2f46f3aa19f2,霜蓝弹,样件未替换,有拟合样件，当前 RoundFrost 仍为 Rubber,无,本批未捕获,压弹可见旧模型,Tools/Finish/candidates.py,同上,不归入游戏画面
+O03-Clock,5b8c0330b0f5,街钟,包内有对应件,校正塔基和檐缘，静态路标,SM_StreetClock,TigerA/street-03-case · 1件 · 1564.2cm,北岭东街、虎口过街,Tools/transfer.py,保持远距导向，底座别挡通路,虎口主街有近帧信号，未独立认出钟面
+O03-Row,13ea6ecaad3a,店铺,包内有对应件,校正地脚与雨棚，临街合批,SM_StreetRow,TigerA/street-05-exit · 16件 · 563.7cm,东街市场、校园外立面,Tools/transfer.py,并非所有门能开，先区分营业和封闭门,虎口西侧卷帘和临街立面可辨
+O08-Yard,2a9f661c46b5,开放货柜,包内有对应件,箱身、左右门拆件，常开无开门操作,SM_FreightLeft SM_FreightRight SM_FreightShell,Kit/kit09-vault · 1件 · 3037.7cm,北岭或湾区走进货柜、校园,Tools/Freight/fit.py,保留双门净空，避免端面透视误判,北岭主路有货柜轮廓，双扇内壁需专门走近
+O11-Silica,4b02da1fd997,隔热材料,包内有对应件,校平捆扎材料底面，整捆移动,SM_DawnQuartz,Cabin/cabin-showcase · 1件 · 74.3cm,拿到后在船舱展架陈列,FogCabinExhibits.cpp,支撑面与陈列尺度,展柜记录到物体，远观难以确认具体捆材
+O11-Tug,7693d83ef5cb,接送机,包内有对应件,机身与独立叶轮、吊具协同,SM_Hauler,CallEast/route-landing · 1件 · 3063.2cm,空投接近时抬头,FogScene.cpp,旋转时不能穿插,北岭起步抬头可见接送机，叶轮细节需近看
+O12-Escort,7f64a46ebf17,护航舰,包内有对应件,船体与灯区分开,SM_CabinEscort06,Cabin/cabin-moor · 1件 · 26361.3cm,甲板向外、舷窗远望,FogCoast.cpp,保远景轮廓，非玩家载具,舷窗可辨船身
+O12-Tank,ba7a565e4b3c,岸罐,包内有对应件,远岸合批，破罐另做,SM_CabinTank06,CallEast/route-home · 1件 · 4824.3cm,甲板向岸、营地外围,FogCoast.cpp,相邻多罐避免尺寸与污迹重复,岸线和远火可辨，单个储罐较难分开
+P08-Board,f0f3afc221ed,记录板,包内有对应件,板体合批，活动条带独立,SM_WatchCounter,CallEast/route-contact · 1件 · 23.2cm,东泵房写入、柜台,Tools/watch_mesh.py,提示和活动件位置对应,泵房抄录时看板背
+P08-Clip,c923ee71e420,夹子,包内有对应件,校正厚度并入支架，无开夹动作,SM_WatchCabin SM_WatchCounter,CallEast/route-contact · 1件 · 23.2cm,船舱值班角与泵房近看,Tools/watch_mesh.py,小件不当整台设备计数,泵房记录板上沿黄铜夹可辨
+P08-Flip,33abe7bd5431,翻牌,包内有对应件,翻面组随录音机，留活动轴,SM_WatchRecorder,CallWalk/route-contact · 1件 · 21.4cm,北调度操作,Tools/watch_mesh.py,复位时无反穿,北岭操作前后翻牌改变，画面右侧被截
+P08-Pump,d2f39bceb6d1,泵,包内有对应件,泵体静止、管线独立,SM_BasinPumps SM_ReachPump,CallEast/route-home · 1件 · 107cm,沉泵湾泵站、营地泵,FogReach.cpp,壳体不等于运转部件,东泵房外可见机身与底座
+P08-Radio,fe6bc5f60be8,收音机,包内有对应件,底座校平并留刻度灯,SM_WatchCabin SM_WatchSet,Cabin/cabin-duty-empty · 1件 · 22cm,船舱值班角,Tools/watch_mesh.py,刻度亮度与状态相符,船舱值班角机身正面可辨
+P08-Recorder,0698a9cdfeab,录音机,包内有对应件,旋钮独立，按键可编辑不等于有玩法,SM_WatchRecorder SM_WatchTuner,CallWalk/route-contact · 1件 · 21.4cm,北岭调度台,Tools/watch_mesh.py,手指与调谐轴同步,调度台可见旋钮与手掌接触
+Patrol-Pack-01,1e2c3fc5de82,巡行包,包内有对应件,包体、肩带、提手精修，静放与穿戴两态,SM_RoadPack2 SK_RoadPack2,Kit/kit09-corner · 1件 · 41.3cm,装备二级巡行背包，转至侧后,Tools/Finish/pack.py,只有 RoadPack2，负重弯腰时复核,装备页可看包体和肩带，折返段需侧后复验
+Q12-WallTent,e293978c1318,帐篷,包内有对应件,帐面、地布、外篷与卷帘分开,SM_CampCanvas SM_CampFlap SM_CampFly SM_CampGround,Camp/CampChest · 1件 · 156.7cm,取得地契扎营后，入口与室内,FogCampSite.cpp,空地界面没有免费帐篷，主箱与扩建箱过于相似,营地卷帘、地布和内壁可辨
+Shanying-Tripo-01,42d35328d374,山影,搁置,原件保留，未采纳,无,本批未捕获,原有游戏枪不算本件,Docs/模型制作与验收.md,不以细分或重新出图冒充接入,不归入游戏画面
+Shanying-Tripo-02,edfc56648b43,山影,搁置,原件保留，未采纳,无,本批未捕获,原有游戏枪不算本件,Docs/模型制作与验收.md,不以细分或重新出图冒充接入,不归入游戏画面
+Shanying-Tripo-03,ddbbb0ed42c7,山影,搁置,原件保留，未采纳,无,本批未捕获,原有游戏枪不算本件,Docs/模型制作与验收.md,不以细分或重新出图冒充接入,不归入游戏画面
+Shanying-Tripo-04,d9f04804882d,山影,搁置,原件保留，未采纳,无,本批未捕获,原有游戏枪不算本件,Docs/模型制作与验收.md,不以细分或重新出图冒充接入,不归入游戏画面
+T0008-Helmet02,56760ac080df,高切头盔,包内有对应件,帽壳与内衬校形，骨骼和陈列态,SM_Helmet2 SK_Helmet2,Kit/kit09-corner · 1件 · 41.3cm,整备戴二级头盔并检查侧面,Tools/Trail/field_crown.py,仅 Helmet2，未替换全系列,装备页二级头盔图案偏暗
+T0008-Pouch,a5b5ce372790,挂袋,包内有对应件,袋体并入三档胸挂，静态与骨骼配对,SM_Rig1 SM_Rig2 SM_Rig3 SK_Rig1 SK_Rig2 SK_Rig3,Kit/kit09-corner · 1件 · 41.3cm,图鉴选胸挂，装备后侧转,Tools/Trail/field_pocket.py,只改挂袋，整套胸挂不算新模型,图鉴大图能看清前挂袋
+T0008-Quay,2139abeea7d8,后勤柜,包内有对应件,框与双门用柜材，手柄为独立辅件,SM_QuayFrame SM_QuayLeafL SM_QuayLeafR,Quay/tour-01-start · 4件 · 144.8cm,基础训练台靠近，观察开合,Tools/Finish/quay.py,手柄不应与柜门脱节,训练台开门时柜体与门可辨，手柄面积小

@@ -1,5 +1,6 @@
 #include "RidgeController.h"
 #include "HAL/IConsoleManager.h"
+#include "FogViewSurvey.h"
 #include "FogOrigin.h"
 #include "FogShore.h"
 #include "FogReach.h"
@@ -111,6 +112,9 @@ void ARidgeController::TakeFrame(const FString& Stem)
             Require(bMatch,FString::Printf(TEXT("ART_TIER %d %s%s"),Target,*Stem,*Applied));
         }
     }
+#if WITH_EDITOR
+    FogViewSurvey::Record(*this, Stem);
+#endif
     const auto File=FPaths::ConvertRelativePathToFull(Folder/(Stem+TEXT(".png")));
     IFileManager::Get().MakeDirectory(*FPaths::GetPath(File),true);
     FScreenshotRequest::RequestScreenshot(File,false,false);
