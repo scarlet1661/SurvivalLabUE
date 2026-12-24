@@ -412,7 +412,12 @@ void AFogRun::AnimateScene(float Dt)
         FieldGlazing->SetVectorParameterValue(TEXT("SolarVector"),Tide.Direction());
         FieldGlazing->SetScalarParameterValue(TEXT("CoastCloud"),Grey);
     }
-    if(FarLand)FarLand->SetVectorParameterValue(TEXT("CoastalLight"),Tide.LandColor());
+    if(FarLand)
+    {
+        FarLand->SetVectorParameterValue(TEXT("CoastalLight"),Tide.LandColor());
+        FarLand->SetVectorParameterValue(TEXT("SolarVector"),Tide.Direction());
+        FarLand->SetScalarParameterValue(TEXT("CoastCloud"),Grey);
+    }
     // The non-shadowing sky fill represents open air. Attenuate that bounce
     // inside the roof perimeter, with a continuous falloff through the lobby.
     // Leave sunlight entering through the actual door and AI sight unchanged.

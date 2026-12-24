@@ -418,6 +418,41 @@ def coast_light(base):
     light=node('VectorParameter',-773,-758,parameter_name=u.Name('CoastalLight'),default_value=u.LinearColor(1,1,1,1))
     return mul(base,light,-406,-506)
 
+def escarpment(col):
+    # Unlit relief is beyond the local shadow frustum. Its smooth, exported
+    # slopes use the same compass direction and cloud strength as the live sky.
+    # Use local UV for bedding so moving between the quay and the flats never
+    # reprojects the rock. Only air thickness depends on camera distance.
+    stria=node('TextureCoordinate',-1740,257,u_tiling=3.315,v_tiling=1.485)
+    depth=node('Distance',-1180,738)
+    wire(node('WorldPosition',-1710,640),depth,'A')
+    wire(node('CameraPositionWS',-1710,830),depth,'B')
+    return shader('Pass / backlight and shaded gullies',-525,-148,3,"""
+float3 slope=normalize(Side.xyz);
+slope=slope.z<0.?-slope:slope;
+float3 sun=normalize(RayIn.xyz);
+float direct=smoothstep(-.11,.16,sun.z)*(1.-.81*Cloud);
+float stripe=Layer.r*.54+Quarry.r*.46;
+float seams=smoothstep(.27,.725,stripe);
+float nearest=saturate((RangeCM-3900.)/25500.);
+float3 mineral=lerp(float3(.65,.723,.779),float3(1.179,1.119,1.038),seams);
+float3 earth=Dye.rgb*mineral*(.78+.436*Quarry.r);
+float facet=dot(slope,sun)+.115*(seams-.5);
+float key=smoothstep(-.11,.97,facet);
+float warm=1.-smoothstep(.045,.5,sun.z);
+float3 spill=float3(.495,.584,.7)+.14*slope.z;
+float3 sunlit=spill+key*lerp(float3(.87,.776,.662),float3(1.19,.65,.328),warm);
+float3 diffuse=float3(.875,.915,.95)*(.75+.25*slope.z);
+float3 lit=lerp(diffuse,sunlit,direct*(.97-.46*nearest)*(.86+.23*seams));
+float3 air=float3(.325,.399,.455)*(1.-.36*Cloud);
+float farMix=nearest*(.127+.141*Cloud);
+return lerp(earth*lit,air,farMix);
+""",Quarry=masked('Quarry',-1290,-120),Layer=masked('Quarry',-1280,263,uv=stria),Dye=col,
+        Side=node('PixelNormalWS',-1250,555),
+        RangeCM=depth,
+        RayIn=node('VectorParameter',-1270,849,parameter_name=u.Name('SolarVector'),default_value=u.LinearColor(0,.60,.80,1)),
+        Cloud=node('ScalarParameter',-1270,1062,parameter_name=u.Name('CoastCloud'),default_value=.12))
+
 def solar_sky(cloud):
     # Discard the sunrise baked into the old dome. Derive the apparent position
     # from the world-space camera ray, even away from the centre of the dome.
@@ -938,7 +973,8 @@ float h=saturate(-HighRay.z*1.43);
 float3 tint=lerp(float3(.705,.89,1.08),float3(.44,.74,1.16),sqrt(h));
 return Sky.rgb*lerp(tint,float3(1.02,.99,.94),smoothstep(.19,.94,Sheet.r))*(.77+.38*Sheet.r);
 ''',HighRay=node('CameraVectorWS',-1350,-879),Sky=v,Sheet=cloud)
-        if name=='Peak':
+        if key=='SolarPeak':base=escarpment(v)
+        elif name=='Peak':
             # Alternate cool clefts with long illuminated ribs. Use the shared
             # terrain UV and two scales so the ridge does not tile in squares.
             stria=node('TextureCoordinate',-1740,257,u_tiling=4.57,v_tiling=1.615)

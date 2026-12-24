@@ -492,6 +492,9 @@ void ARidgeController::FieldKitBench()
             if(!Test(Run->SolarHour==Hours[Index]&&Run->Sun->GetForwardVector().Equals(SunPath.LightRotation().Vector(),.0001)&&
                 Run->FieldSky->K2_GetVectorParameterValue(TEXT("SolarVector")).Equals(SunPath.Direction(),.0001f)&&
                 Run->FarLand->K2_GetVectorParameterValue(TEXT("CoastalLight")).Equals(SunPath.LandColor(),.0001f)&&
+                Run->FarLand->K2_GetVectorParameterValue(TEXT("SolarVector")).Equals(SunPath.Direction(),.0001f)&&
+                FMath::IsNearlyEqual(Run->FarLand->K2_GetScalarParameterValue(TEXT("CoastCloud")),
+                    Run->FieldSky->K2_GetScalarParameterValue(TEXT("CoastCloud")))&&
                 (Index!=1||Run->Sun->Intensity>1.f)&&(Index!=3||Run->Sun->Intensity<.5f),
                 FString::Printf(TEXT("solar alignment %s hour %.2f ray %s light %.3f"),Names[Index],
                     Run->SolarHour,*Run->Sun->GetForwardVector().ToCompactString(),Run->Sun->Intensity)))return;

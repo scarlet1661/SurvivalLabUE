@@ -102,7 +102,8 @@ def wheel_marks(coords):
 
 wheel_marks(trail)
 
-def bank(a,b,h,out,barrier=True):
+bank_sites=[]
+def bank(a,b,h,out,barrier=True,*,outside=False):
     a,b=Vector((*a,0)),Vector((*b,0))
     d=b-a
     n=math.ceil(d.length/185)
@@ -120,6 +121,8 @@ def bank(a,b,h,out,barrier=True):
                     normal=(pts[1]-pts[0]).cross(pts[2]-pts[0])
                     if normal.z<0:pts=tuple(reversed(pts))
                     face(pts,dye(['786745','77664e','938065','9b9069','887f5d','766c52'][k],r.uniform(.78,1.15)),'Concrete')
+        if outside and last:
+            bank_sites.append((i,last[4:7],curr[4:7]))
         if i%2==0:tufts(*curr[4],r.randint(59,105),True)
         if i%7==1:evergreen(curr[4]-Z*37,r.randint(620,1170),r.uniform(.19,.32),far=True)
         if i%3==1:tufts(*(p-flat*39),r.randint(39,87),True)
@@ -127,25 +130,77 @@ def bank(a,b,h,out,barrier=True):
 
 for a,b,normal,h in [((lo-55,bottom),(lo-55,top),(-1,0),415),((hi+55,bottom),(hi+55,top),(1,0),489),
                      ((lo-210,bottom-40),(hi+200,bottom-40),(0,-1),360),((lo-100,top+40),(hi+130,top+40),(0,1),410)]:
-    bank(a,b,h,normal)
+    bank(a,b,h,normal,outside=True)
 bank((6930,-1710),(6930,top+314),646,(1,0))
 bank((9020,-1710),(9020,top+314),688,(-1,0))
 bank((6930,-1710),(9020,-1710),554,(0,1))
 collision((7975,2105,334),(2090,7630,668),'High ground')
-# Outer relief reuses the glacial valley palette. Close the ends beyond the blocking slopes.
-for layer in range(3):
-    n=284
-    cap=[]
+# A broken crest, washed shoulders and shadowed ravines around the existing valley.
+# Keep the 284 old bearings as the large-scale envelope. The same three samples
+# per bearing ensure the depot and neighbouring plots retain their seeded layout.
+def relief(layer):
+    poles=284
+    n=poles*6
+    extent=13000+layer*5800
+    height=1960+layer*1940
+    coarse=[r.uniform(-.065,.085) for _ in range(poles)]
+    bedding=[(r.uniform(.87,1.07),r.uniform(.87,1.07)) for _ in range(poles)]
+    strata=random.Random(93542+layer)
+    ripples=[[strata.uniform(-1,1) for _ in range(k)] for k in (32,74,163,329,783,1499)]
+    def noise(values,t):
+        turn=(t%1)*len(values)
+        i=math.floor(turn)
+        f=turn-i
+        return values[i]+(values[(i+1)%len(values)]-values[i])*f*f*(3-2*f)
+    cap=[];tones=[]
+    # Each spur starts high on the ridge and splits gradually towards the floor.
+    sections=(0.,.215,.388,.544,.687,.79,.881,.947,1.)
+    foot,high=[(linear(a),linear(b)) for a,b in (
+        ('414937','6b704e'),('47534d','888577'),('596869','a1a094'))][layer]
     for j in range(n):
-        a=2*pi*j/n
-        d=13000+layer*5800+sin(12*a)*600
-        ht=(1960+layer*1940)*(.89+.17*sin(7*a+layer)+.08*sin(20*a)+r.uniform(-.065,.085))
-        base=Vector((7700+cos(a)*(d*.82+4500),905+sin(a)*d*.82,-140))
-        assert not (lo-1000<=base.x<=hi+1000 and bottom-1000<=base.y<=top+1000)
-        cap.append([base]+[Vector((7700+cos(a)*(d*k+4500),905+sin(a)*d*k,z)) for k,z in [(1.,ht), (1.14,ht*.61)]])
+        turn=j/n
+        a=2*pi*turn
+        row=[];colors=[]
+        range_height=.87+.176*sin(7*a+layer)+.084*sin(20*a)
+        # Bend the entire contour with elevation. The far rim stays locked.
+        # An offset in texture alone would leave vertical bands under low sun.
+        bend=.082*sin(4*a+layer*1.27)+.025*cos(10*a-.7*layer)
+        scar=.037*sin(a*5+layer*1.78)
+        for f in sections:
+            t=turn+(.0032*sin(11*a+layer)+.0013*sin(23*a))*(1-f)
+            fold=abs(noise(ripples[0],t))
+            channel=abs(noise(ripples[1],t+.0011*sin(151*a+f)))
+            spur=.65-fold+.33*(.4-channel)
+            scale=1-f
+            chips=(.043*noise(ripples[2],t)+.019*noise(ripples[3],t)
+                   +.011*noise(ripples[4],t)+.006*noise(ripples[5],t))
+            # Narrow cuts at the crown spread into a talus apron below.
+            shoulder=.034*noise(ripples[2],turn+.011*scale)*sin(f*pi)
+            # A narrow broken rim spreads into broader, softer folds below.
+            z=height*(range_height+.6*noise(coarse,turn)*f**3+shoulder+
+                      (.054+.136*f*f)*spur+chips*f*f-.094*channel)
+            z=-140+(z+140)*f*(1-.41*scale)
+            theta=a+bend*scale+scar*f*scale*3.4
+            rho=sin(f*pi)*(.012*spur+.024*sin(8*a+f*3+layer))
+            radius=(extent+600*sin(12*theta))*(.82+.18*f-rho-.015*chips*f)
+            row.append(Vector((7700+cos(theta)*(radius+4500),905+sin(theta)*radius,z)))
+            tint=bedding[j//6]
+            v=max(0,min(1,.47*f+.42*spur+.165-.18*channel+.12*sin(42*a+f*11)))
+            gain=(.78+.22*f)*(.48+.52*(tint[0]*scale+tint[1]*f))
+            colors.append(tuple((l+(h-l)*v)*gain for l,h in zip(foot,high)))
+        assert all(b.z>a.z for a,b in zip(row,row[1:]))
+        assert all(not (lo-1000<=p.x<=hi+1000 and bottom-1000<=p.y<=top+1000) for p in row)
+        cap.append(row);tones.append(colors)
+    # Continue the UV across the closing edge, rather than streaking it over the last column.
+    repeats=round(2*pi*extent/2250)
     for j in range(n):
-        for i in range(2):
-            face([cap[j-1][i],cap[j][i],cap[j][i+1],cap[j-1][i+1]],dye(['54584a','737768','878880'][layer],r.uniform(.87,1.07)),'Peak',600)
+        for k in range(len(sections)-1):
+            for ix in (((j-1,k),(j-1,k+1),(j,k)),((j-1,k+1),(j,k+1),(j,k))):
+                pts=[cap[q][w] for q,w in ix]
+                assert (pts[1]-pts[0]).cross(pts[2]-pts[0]).z>0
+                face(pts,[tones[q][w] for q,w in ix],'Peak',
+                     [(q*repeats/n+.14*sections[w],cap[q][w].z/1720+q*2/n) for q,w in ix])
+for layer in range(3):relief(layer)
 # Retired refuelling stop. The full-scale tank is an independently placeable UE mesh.
 solid((3510,-2650,16),(1204,1174,32),'808079','Concrete','Tank bed')
 # Real footprint of the finished 11.28 x 10.63 m tank, circumscribed by a 16-sided curb.
@@ -289,6 +344,25 @@ for origin in (1200,10800):
             pipe(p+Z*.52,p+Z*1.57,11,trim,n=10)
             pipe(p+Z*1.57,p+Z*1.92,7,ochre,n=8)
             for d in (X,Y):beam(p+Z*2-d*4,p+Z*2+d*4,.22,1.46,trim)
+# Irregular groups behind the cut, rooted in its actual outer shoulder.
+# Keep existing trees, gameplay bounds and all other random streams intact.
+grove=random.Random(95792)
+roots=[]
+for i,left,right in bank_sites:
+    t=left[0].x*.0007+left[0].y*.00034
+    shelter=.32+.33*sin(i*.45+t)+.23*sin(i*.89+t*2.1)
+    if grove.random()>shelter:continue
+    for k in range(1+int(grove.random()<shelter*.82)):
+        u,v=grove.uniform(.1,.9),grove.uniform(.51,.96) if k==0 else grove.uniform(.12,.52)
+        # Barycentric sample using the same diagonal as bank().
+        rootpoint=left[k]*(1-max(u,v))+right[k+1]*min(u,v)
+        rootpoint+=(right[k] if u>v else left[k+1])*abs(u-v)
+        if any((q-rootpoint).to_2d().length<208 for q in roots):continue
+        assert not (lo-380<=rootpoint.x<=hi+380 and bottom-380<=rootpoint.y<=top+380)
+        h=grove.uniform(296,728) if k==0 else grove.uniform(734,1240)
+        evergreen(rootpoint-Z*17,h,grove.uniform(.133,.256),far=True,r=grove)
+        roots.append(rootpoint)
+print('GROVE_HINTERLAND',len(roots))
 export('SM_Reaches')
 if '--landscape' not in sys.argv:
     # Read the retained refined mesh directly, with no new reduction or texture bake.

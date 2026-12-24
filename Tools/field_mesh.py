@@ -114,6 +114,34 @@ def card(p,d,up,bottom,top,mat='Rush'):
     p=Vector(p)
     face((p-d*.5,p+d*.5,p+d*.5+up,p-d*.5+up),[dye(bottom,.78),bottom,top,dye(top,.91)],mat,
          [(0.,0.),(1.,0.),(1.,1.),(0.,1.)])
+def smooth_rock(mesh,peak):
+    # FBX keeps separate vertices for each UV and albedo corner. Smooth only
+    # exact shared positions on the distant rock, never the nearby props.
+    slots=np.empty(len(mesh.polygons),'i4')
+    count=np.empty_like(slots)
+    mesh.polygons.foreach_get('material_index',slots)
+    mesh.polygons.foreach_get('loop_total',count)
+    ix=np.flatnonzero(np.repeat(slots==peak,count))
+    if not len(ix):return
+    positions=np.empty((len(mesh.vertices),3),'f4')
+    mesh.vertices.foreach_get('co',positions.ravel())
+    assert len(mesh.loops)==len(positions)
+    normals=np.empty((len(count),3),'f4')
+    mesh.polygons.foreach_get('normal',normals.ravel())
+    flat=np.repeat(normals,count,axis=0)[ix]
+    coords,ids=np.unique(positions[ix],axis=0,return_inverse=True)
+    sums=np.zeros_like(coords)
+    ids=ids.ravel()
+    np.add.at(sums,ids,flat)
+    n=sums[ids]+.48*flat
+    length=np.linalg.norm(n,axis=1)
+    assert np.all(length>1e-6)
+    custom=np.zeros_like(positions)
+    custom[ix]=n/length[:,None]
+    mesh.polygons.foreach_set('use_smooth',slots==peak)
+    mesh.normals_split_custom_set_from_vertices(custom.tolist())
+    print('ROCK_SMOOTH',mesh.name,len(ix),len(coords))
+
 def export(name, details=()):
     pieces=list(details)
     used=[i for i in MATS if any(p[2]==i for p in planes)]
@@ -152,6 +180,7 @@ def export(name, details=()):
     for k in used:mesh.materials.append(M[k])
     mesh.polygons.foreach_set('material_index',np.asarray(slots,'i4'))
     mesh.update()
+    if name in ('SM_Reaches','SM_EastForest','SM_Forest'):smooth_rock(mesh,used.index('Peak'))
     ob=bpy.data.objects.new(name,mesh);sc.collection.objects.link(ob)
     for i in sc.objects:i.select_set(False)
     ob.select_set(True);bpy.context.view_layer.objects.active=ob

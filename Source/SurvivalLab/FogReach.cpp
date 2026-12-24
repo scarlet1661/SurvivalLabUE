@@ -131,6 +131,7 @@ void FFogReach::Solar(float Hour)
     LitHour=Hour;
     const FFogSun Sun(Hour);
     Ridge->SetVectorParameterValue(TEXT("CoastalLight"),Sun.LandColor());
+    Ridge->SetVectorParameterValue(TEXT("SolarVector"),Sun.Direction());
     const float Dark=1.f-FMath::SmoothStep(.08f,.94f,Sun.Day);
     for(const auto& Handle:Forecourt)
     {

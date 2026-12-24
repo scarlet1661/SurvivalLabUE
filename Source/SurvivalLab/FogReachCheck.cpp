@@ -125,7 +125,8 @@ void FFogReach::Test(ARidgeController& PC)
     {
         if(!Check(Body->GetCharacterMovement()->IsMovingOnGround(),TEXT("landed on firm ground")))return;
         const FFogSun Sun(Cabin->SolarHour);
-        bool Lit=Field.Ridge.IsValid()&&Field.Ridge->K2_GetVectorParameterValue(TEXT("CoastalLight")).Equals(Sun.LandColor(),.001f);
+        bool Lit=Field.Ridge.IsValid()&&Field.Ridge->K2_GetVectorParameterValue(TEXT("CoastalLight")).Equals(Sun.LandColor(),.001f)&&
+            Field.Ridge->K2_GetVectorParameterValue(TEXT("SolarVector")).Equals(Sun.Direction(),.0001f);
         int ShadowCasters=0;
         for(const auto& Handle:Field.Forecourt)
         {

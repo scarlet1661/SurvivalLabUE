@@ -12,8 +12,7 @@ def tufts(x,y,z,size,dry=False,count=4):
             a=r.random()*.36+math.pi*j/3.
             across=X*cos(a)+Y*sin(a)
             card(p,across*h*.84,Z*h+across.cross(Z)*.06*h,dye(b,1),dye(tip,.91))
-def evergreen(origin,H,ratio,old=False,far=False):
-    r=forest
+def evergreen(origin,H,ratio,old=False,far=False,*,r=forest):
     p=Vector(origin);R=H*ratio
     lean=Vector((r.uniform(-.053,.041),r.uniform(-.023,.035),0))*H
     trunk=p+Z*H+lean
@@ -105,11 +104,31 @@ def basin(east=False):
                 haze=min(.52,j*.083+.075*(1-k/8))
                 row.append(tuple(((1-snow)*u+snow*w)* (1-haze)+haze*air for u,w,air in zip(rock,linear('d6d6ce'),linear('9fa6a5'))))
             colors.append(row)
+        def rock(points,tint):
+            face(points,tint,'Peak',[(v.x/2200.+v.y*.00015,v.z/2400.+v.y/4541.) for v in points])
+        # Split only the skyline. Keep every existing bearing and every tree
+        # root. The shared triangle below forms a continuous shoulder, with
+        # no T-junction or disconnected edge at the lip.
+        fissure=random.Random(71023+j)
         for i in range(n):
-            for k in range(8):
+            for k in range(7):
                 for indices in (((i-1,k),(i-1,k+1),(i,k)),((i-1,k+1),(i,k+1),(i,k))):
-                    pts=[arr[a][b] for a,b in indices]
-                    face(pts,[colors[a][b] for a,b in indices],'Peak',[(v.x/2200.+v.y*.00015,v.z/2400.+v.y/4541.) for v in pts])
+                    rock([arr[a][b] for a,b in indices],[colors[a][b] for a,b in indices])
+            approach,crest=arr[i-1][-2:]
+            base_c,crest_c=colors[i-1][-2:]
+            foot,end=arr[i][-2:]
+            toe_c,end_c=colors[i][-2:]
+            rock([approach,crest,foot],[base_c,crest_c,toe_c])
+            last,shade=crest,crest_c
+            length=(end-crest).length
+            for t in (.25,.5,.75,1.):
+                if t==1.:p,paint=end,end_c
+                else:
+                    width=min(high*.012,length*.21)
+                    p=crest.lerp(end,t)+Z*(width*fissure.uniform(-1,1))
+                    paint=tuple(a+(b-a)*t for a,b in zip(crest_c,end_c))
+                rock([last,p,foot],[shade,paint,toe_c])
+                last,shade=p,paint
     for j in range(276):
         a=2*pi*(j*.61803398875%1)
         distance=r.uniform(2440,5340)
