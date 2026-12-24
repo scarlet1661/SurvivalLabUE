@@ -8,6 +8,8 @@
 #include "DynamicRHI.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 #if !UE_BUILD_SHIPPING
 void ARidgeController::SandboxBench()
@@ -82,7 +84,8 @@ void ARidgeController::SandboxBench()
                 UE_LOG(LogTemp,Display,TEXT("SANDBOX_CVAR %s=%s"),Name,*Value);
             }
         }
-        if(auto* H=GetHUD())H->bShowHUD=false;
+        // Keep HUD hidden for clean captures; -RidgeHudView keeps it for HUD/FPS checks.
+        if(auto* H=GetHUD())H->bShowHUD=FParse::Param(FCommandLine::Get(),TEXT("RidgeHudView"));
         if(Ch){Ch->View=ERidgeCamera::Eye;Ch->ResetCamera();SetControlRotation(FRotator(-3.,18.,0.));}
         Advance();
         return;

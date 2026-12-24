@@ -125,7 +125,8 @@ void ARidgeController::Bench(float Dt)
         }
         return;
     }
-    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeSandbox")))SandboxBench();
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRange")))RangeBench();
+    else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeSandbox")))SandboxBench();
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeClinicUI")))ClinicUIBench();
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeClinic")))ClinicBench();
     else if(FParse::Param(FCommandLine::Get(),TEXT("RidgeTerrain")))ClimbBench();

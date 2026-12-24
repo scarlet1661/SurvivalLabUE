@@ -292,6 +292,7 @@ public:
     void CareerBench();
     void DisplayBench();
     void SandboxBench();
+    void RangeBench();
     void FieldKitBench();
     void FallenBench();
     void AcousticBench();
@@ -332,7 +333,11 @@ class SURVIVALLAB_API ARidgeHUD : public AHUD
     GENERATED_BODY()
 public:
     virtual void DrawHUD()override;
+    virtual void PostRender()override;
     virtual void BeginPlay()override;
+    // Sandbox-only FPS overlay (PostRender draws after the regular HUD).
+    double SandboxFpsLast=0.0;
+    float SandboxFpsMs=0.f;
     virtual void EndPlay(const EEndPlayReason::Type Reason)override;
     // Runtime captures of native meshes only. The rack is independent of field physics.
     UPROPERTY(Transient) TObjectPtr<class UTextureRenderTarget2D> Rack;

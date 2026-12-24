@@ -25,7 +25,9 @@ function Restore-FogLfsPointers([string[]]$Listing) {
         # Only hydrate existing, unchanged pointers. Do not undo deletions or pass globs to LFS.
         if($name -notmatch '^Content/(?:[a-z0-9_-]+/)*[a-z0-9_.-]+\.(uasset|umap)$'){throw "Check LFS path manually: $name"}
         $item=Get-Item -LiteralPath (Join-Path $root $name) -ErrorAction Stop
-        if($item.Length -gt 1024 -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw "Inspect LFS item: $name"}
+        # A locally edited LFS asset is already hydrated content, not a pointer.
+        # Leave it in place; the hash check below reports it as a local change.
+        if($item.Length -gt 1024 -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)){continue}
         $pointer=[IO.File]::ReadAllText($item.FullName)
         if($pointer -cnotmatch "\Aversion https://git-lfs\.github\.com/spec/v1\r?\noid sha256:$oid\r?\nsize [0-9]+\r?\n?\z"){
             throw "Modified LFS pointer: $name"
@@ -92,7 +94,7 @@ if(Test-Path -LiteralPath (Join-Path $root '.git')) {
         $wasPointer=$Matches[2] -eq '-'
         if(!(Test-Path -LiteralPath $path -PathType Leaf)){throw "Missing LFS asset: $path"}
         if((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $expected){
-            if(!$wasPointer -and $changes -and !$RequireClean){Write-Warning "LFS changed: $path"}
+            if($changes -and !$RequireClean){Write-Warning "LFS changed: $path"}
             else{throw "LFS content differs: $path"}
         }
     }
