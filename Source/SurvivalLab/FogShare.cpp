@@ -96,13 +96,8 @@ int32 FFogStock::Nearby(const AFogRun& Run,const ARidgeCharacter& Ch)
 
 int32 FFogStock::Gate(const AFogRun& Run,const ARidgeCharacter& Ch,bool West)
 {
-    const FVector Feet=Ch.FootPoint();
-    for(int32 Id:{Fog::East,Fog::West})
-    {
-        if((Id==Fog::West&&!West)||!Run.Node(Id))continue;
-        const auto D=Run.Spot(Id)-Feet;
-        if(D.Size2D()<168.&&FMath::Abs(D.Z)<65.)return Id;
-    }
+    if(Run.OnBoardingPad(Fog::East,Ch))return Fog::East;
+    if(West&&Run.OnBoardingPad(Fog::West,Ch))return Fog::West;
     return INDEX_NONE;
 }
 

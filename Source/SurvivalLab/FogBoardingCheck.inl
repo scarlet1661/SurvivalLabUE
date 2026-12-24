@@ -36,6 +36,55 @@ if(FParse::Value(FCommandLine::Get(),TEXT("RidgeBoarding="),BoardMap))
         Run->UpdateCapacity(W);Run->ApplyCargo(W);Ch->DressOutfit(W.Worn,false,W.OtherMagazine);
         Stand(FVector(0,0,120));
         Require(!Run->OnBoardingPad(Gate,W)&&Run->Near(W)!=Gate,TEXT("same floor plan on a higher level does not qualify"));
+        // Probe both production entry points at all of the actual level anchors, with
+        // the live collision scene and a runner whose feet follow the capsule size.
+        for(int Site=Fog::West;Site<=(S.City()?Fog::East:Fog::Air);++Site)
+        {
+            const FVector Base=Run->Spot(Site)-Centre;
+            const FVector Inside=Site==Fog::West?FVector(1,0,0):Site==Fog::North?FVector(0,1,0):
+                Site==Fog::Train?FVector(0,-1,0):FVector(-1,0,0);
+            const FVector Cross(-Inside.Y,Inside.X,0);
+            auto CheckFoot=[&](FVector Offset,bool Expected,const TCHAR* Case)
+            {
+                Stand(Base+Offset);
+                const bool Solo=Run->OnBoardingPad(Site,W);
+                const bool Crew=Site>Fog::East?Solo:FFogStock::Gate(*Run,*Ch)==Site;
+                if(Solo!=Expected||Crew!=Expected)
+                    UE_LOG(LogTemp,Warning,TEXT("PAD_CASE %d gate=%d %s solo=%d crew=%d expected=%d feet=%s"),BoardMap,Site,
+                        Case,Solo,Crew,Expected,*Ch->FootPoint().ToCompactString());
+                Require(Solo==Expected&&Crew==Expected,Case);
+            };
+            CheckFoot(Inside*120.,true,TEXT("front approach reaches pad"));
+            CheckFoot(Inside*96.+Cross*129.,true,TEXT("approach corner inside paint"));
+            CheckFoot(Inside*96.-Cross*129.,true,TEXT("opposite approach corner inside paint"));
+            CheckFoot(Inside*170.,false,TEXT("outside paint"));
+            CheckFoot(Inside*-115.,Site==Fog::Air,TEXT("far side of frame excluded except open apron"));
+            CheckFoot(FVector(0,0,54),false,TEXT("higher ledge above pad"));
+            CheckFoot(FVector(0,0,-54),false,TEXT("lower path below pad"));
+            CheckFoot(FVector::ZeroVector,true,TEXT("centre of boarding pad"));
+        }
+        Stand(Inward*124.);
+        for(auto Pose:{ERidgeStance::Low,ERidgeStance::Prone,ERidgeStance::Standing})
+            Require(Ch->SetPosture(Pose,false)&&Run->OnBoardingPad(Gate,W)&&FFogStock::Gate(*Run,*Ch)==Gate,
+                TEXT("crouch, prone and recovery retain the same feet"));
+        auto Obstacle=[&](FVector Here,FVector Size,FRotator Tilt)
+        {
+            auto* Box=NewObject<UBoxComponent>(Run);
+            Box->SetBoxExtent(Size);
+            Box->SetWorldLocationAndRotation(Centre+Here,Tilt);
+            Box->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+            Box->SetCollisionResponseToAllChannels(ECR_Ignore);
+            Box->SetCollisionResponseToChannel(ECC_Pawn,ECR_Block);
+            Box->SetGenerateOverlapEvents(false);
+            Box->RegisterComponent();return Box;
+        };
+        auto* Edge=Obstacle(Inward*62.+FVector(0,29,80),FVector(4,5,80),FRotator::ZeroRotator);
+        Require(!Run->OnBoardingPad(Gate,W)&&FFogStock::Gate(*Run,*Ch)<0,TEXT("too narrow for the body even when centre ray is clear"));
+        Edge->DestroyComponent();
+        auto* Ramp=Obstacle(Inward*68.+FVector(0,0,13),FVector(76,85,4),FRotator(14.*Inward.X,0,0));
+        Stand(Inward*124.+FVector(0,0,31));
+        Require(Run->OnBoardingPad(Gate,W)&&FFogStock::Gate(*Run,*Ch)==Gate,TEXT("walkable slope rising into the lane"));
+        Ramp->DestroyComponent();
         Stand(Inward*124.);
         Message.Reset();MessageEnd=0.f;
         Advance();return;
@@ -69,7 +118,7 @@ if(FParse::Value(FCommandLine::Get(),TEXT("RidgeBoarding="),BoardMap))
     if(Stage==2)
     {
         Require(Rail.IsValid()&&Run->GateReady(Gate,W)&&FVector::Dist2D(Ch->FootPoint(),Centre)<168.&&
-            Clear()&&Run->Near(W)!=Gate,TEXT("blocked inside radius cannot trigger or prompt through a rail"));
+            Clear()&&Run->Near(W)!=Gate&&FFogStock::Gate(*Run,*Ch)==INDEX_NONE,TEXT("blocked inside radius cannot trigger or prompt through a rail"));
         if(Rail.IsValid())Rail->DestroyComponent();
         Stand(Inward*116.);
         Advance();return;
@@ -83,7 +132,26 @@ if(FParse::Value(FCommandLine::Get(),TEXT("RidgeBoarding="),BoardMap))
             Require(Run->Passes.IsValidIndex(I)&&Run->Passes[I]&&Run->Holds[I]&&
                 Run->Passes[I]->IsVisible()&&!Run->Holds[I]->IsVisible(),TEXT("clear gate and loaded bag light up together"));
         }
-        W.Cargo.Reset();Run->ApplyCargo(W);Advance();return;
+        auto* Shutter=NewObject<UBoxComponent>(Run);
+        Shutter->SetBoxExtent(FVector(6,105,87));
+        Shutter->SetWorldLocation(Centre+Inward*58.+FVector(0,0,85));
+        Shutter->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+        Shutter->SetCollisionResponseToAllChannels(ECR_Ignore);
+        Shutter->SetCollisionResponseToChannel(ECC_Pawn,ECR_Block);
+        Shutter->SetGenerateOverlapEvents(false);
+        Shutter->RegisterComponent();Rail=Shutter;Advance(28);return;
+    }
+    if(Stage==28)
+    {
+        Require(Clear()&&Run->Near(W)!=Gate&&FFogStock::Gate(*Run,*Ch)<0&&Run->BoardingInterruption().Contains(TEXT("中断")),
+            TEXT("closing door during boarding cancels progress for both routes"));
+        if(Rail.IsValid())Rail->DestroyComponent();
+        Advance(29);return;
+    }
+    if(Stage==29)
+    {
+        Require(W.Exit==Gate&&W.Waiting>.1f&&W.Waiting<.6f,TEXT("reopening after shutter loss starts a fresh dwell"));
+        W.Cargo.Reset();Run->ApplyCargo(W);Advance(4);return;
     }
     if(Stage==4)
     {

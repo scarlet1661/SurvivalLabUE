@@ -9,6 +9,7 @@
 #include "RidgeSession.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/CapsuleComponent.h"
 
 int32 AFogRun::Near(const FFogRunner& Who,bool bIncludeExits)const
 {
@@ -116,17 +117,47 @@ static float BoardingLeft(const AFogRun& Run,int32 Gate,const FFogRunner& W)
 }
 bool AFogRun::OnBoardingPad(int32 Gate,const FFogRunner& Who)const
 {
+    return Who.Body.IsValid()&&OnBoardingPad(Gate,*Who.Body.Get());
+}
+bool AFogRun::OnBoardingPad(int32 Gate,const ARidgeCharacter& Body)const
+{
     const auto* Point=Node(Gate);
-    if(!Who.Body.IsValid()||!Point||Point->IsHidden())return false;
-    const FVector Feet=Who.Body->FootPoint(),At=Point->GetActorLocation();
-    if(FVector::DistSquared2D(Feet,At)>168.*168.||FMath::Abs(Feet.Z-At.Z)>45.)return false;
-    // A nearby point on another floor or across a fence isn't a place to board.
-    // Check pawn-blocking scenery, not other people waiting in the same lane.
-    FCollisionQueryParams Query(SCENE_QUERY_STAT(FogBoarding),false,Who.Body.Get());
+    if(Gate<Fog::West||Gate>Fog::Air||!Point||Point->IsHidden())return false;
+    const FVector Feet=Body.FootPoint(),At=Point->GetActorLocation(),Offset=Feet-At;
+    if(Offset.SizeSquared2D()>168.*168.||FMath::Abs(Offset.Z)>45.)return false;
+    // The paint reaches under the lintel. Stop at its outer edge, not in the road
+    // behind it. City A/B arches share yaw zero, even when the exit faces west.
+    if(Gate!=Fog::Air)
+    {
+        const double Out=Gate==Fog::West?-Offset.X:Gate==Fog::North?-Offset.Y:Gate==Fog::Train?Offset.Y:Offset.X;
+        if(Out>(R().City()?39.5:81.5))return false;
+    }
+
+    // Keep the line of travel wide enough for this stance. The movement component
+    // still owns walkability; carried patients can be grounded with movement disabled.
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(FogBoarding),false,&Body);
     for(const auto& Other:R().Runners)if(Other.Body.IsValid())Query.AddIgnoredActor(Other.Body.Get());
-    const FVector Rise(0,0,76);
-    return !GetWorld()->SweepTestByChannel(Feet+Rise,At+Rise,FQuat::Identity,ECC_Pawn,
-        FCollisionShape::MakeCapsule(12.f,53.f),Query);
+    FCollisionResponseParams Blockers;
+    Blockers.CollisionResponse.SetResponse(ECC_Pawn,ECR_Ignore);
+    const auto* Motion=Body.GetCharacterMovement();
+    const auto* Capsule=Body.GetCapsuleComponent();
+    const float Half=Capsule->GetScaledCapsuleHalfHeight();
+    const float Radius=Capsule->GetScaledCapsuleRadius();
+    const FVector Rise(0,0,Half);
+    const auto Hull=FCollisionShape::MakeCapsule(Radius-.5f,FMath::Max(Radius,Half-5.f));
+    if(GetWorld()->SweepTestByChannel(Feet+Rise,At+Rise,FQuat::Identity,ECC_Pawn,Hull,Query,Blockers))return false;
+    // A straight, clear sweep alone can cross a pit or an unsupported ledge.
+    // Sample the walking surface at intervals of at most one capsule width.
+    const int Steps=FMath::Max(1,FMath::CeilToInt(Offset.Size2D()/(Radius*2.)));
+    for(int I=0;I<=Steps;++I)
+    {
+        const FVector Sample=Feet-Offset*(double(I)/Steps);
+        const FVector Height(0,0,12.);
+        FHitResult Floor;
+        if(!GetWorld()->LineTraceSingleByChannel(Floor,Sample+Height,Sample-Height,ECC_Pawn,Query,Blockers)||
+            !Motion->IsWalkable(Floor))return false;
+    }
+    return true;
 }
 FString AFogRun::BoardingInterruption()const
 {

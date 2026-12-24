@@ -253,6 +253,7 @@ public:
     bool CanLeaveHome(const FFogRunner& Who)const;
     FString Prompt()const;
     bool OnBoardingPad(int32 Gate,const FFogRunner& Who)const;
+    bool OnBoardingPad(int32 Gate,const ARidgeCharacter& Body)const;
     FString BoardingInterruption()const;
     bool GateReady(int32 Gate,const FFogRunner& Who)const;
     FString GateNote(int32 Gate,const FFogRunner& Who,bool Nearby=false)const;
