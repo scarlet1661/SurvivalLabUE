@@ -113,6 +113,7 @@ public:
     bool AttendGoal(FFogRunner& Who);
     bool SwapItem(FFogRunner& Who,FFogCache& Bin,int32 Index);
     TArray<FVector> Hint;
+    TOptional<FVector> NextTurn;
     float NextHint=0;
     bool bReady=false;
     bool bLabChoice=false;

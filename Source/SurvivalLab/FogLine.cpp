@@ -1,4 +1,5 @@
 #include "FogCareer.h"
+#include "Engine/World.h"
 #include "FogRun.h"
 #include "FogWatch.h"
 #include "FogPoint.h"
@@ -269,10 +270,58 @@ int32 AFogRun::CourierBid(FFogRunner& W,float Reserve)const
     return -1;
 }
 
+// Follow only the first walkable leg. The map may show the whole route,
+// but a marker in the world may not jump a turn or pierce another floor.
+static TOptional<FVector> WalkCue(const AFogRun& Run,const FVector& Feet,int Map)
+{
+    auto* World=Run.GetWorld();
+    const auto* Body=Run.Player().Body.Get();
+    if(!World||!Body||Run.Hint.IsEmpty())return {};
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(FogNextTurn),false,Body);
+    for(const FVector& Way:Run.Hint)
+    {
+        const double Size=FVector::Dist2D(Feet,Way);
+        if(Size<36.)continue;
+        double Span=FMath::Min(Size,650.);
+        const auto Delta=(Way-Feet).GetSafeNormal2D();
+        // A long simplified segment can run all the way down the stair.
+        // Stop at its lip before directing the next step through the well.
+        if(Map==Fog::Hall&&FMath::Abs(Delta.X)>.01)
+        {
+            for(double Edge:{2500.,3260.})
+            {
+                const double Reach=(Edge-Feet.X)/Delta.X;
+                if(Reach>70.&&Reach<Span&&FMath::Abs(Feet.Y+Reach*Delta.Y)<235.)Span=Reach;
+            }
+        }
+        for(;Span>=36.;Span-=75.)
+        {
+            FVector Ground=Feet+Delta*Span;
+            if(Map==Fog::Hall)Ground.Z=Fog::FStreet::Floor(Ground);
+            FHitResult Support;
+            if(!World->LineTraceSingleByChannel(Support,Ground+FVector(0,0,62),Ground-FVector(0,0,88),
+                ECC_Pawn,Query)||Support.ImpactNormal.Z<.68)continue;
+            Ground.Z=Support.ImpactPoint.Z;
+            const FVector Lift(0,0,76);
+            if(World->SweepTestByChannel(Feet+Lift,Ground+Lift,FQuat::Identity,ECC_Pawn,
+                FCollisionShape::MakeSphere(29.f),Query))continue;
+            return Ground;
+        }
+        // The next segment is around an unverified corner. Never skip to it.
+        break;
+    }
+    return {};
+}
+
 void AFogRun::RefreshRoute()
 {
+    NextTurn.Reset();
+    Hint.Reset();
     if(!bReady||!Player().Body.IsValid())return;
+    NextHint=R().Elapsed+.42f;
+    if(R().bRouteMuted)return;
     const int Id=Objective();
+    if(Id<0)return;
     const auto& Desk=FogWatch::Desk(R().MapId);
     if(Id==Desk.Node)
     {
@@ -284,19 +333,25 @@ void AFogRun::RefreshRoute()
     else Hint=Path.To(Player().Body->FootPoint(),Spot(Id),Id<Fog::West||Id>=Fog::FirstDrop,false);
     if(R().MapId==Fog::Hall)
         for(auto& P:Hint)P.Z=Fog::FStreet::Floor(P);
-    NextHint=R().Elapsed+.42f;
+    NextTurn=WalkCue(*this,Player().Body->FootPoint(),R().MapId);
 }
 void AFogRun::Track(int32 Mode,int32 Mark,bool Manual)
 {
-    if(!bReady||R().bEnded||Mode<0||Mode>7)return;
+    if(!bReady||R().bEnded||Mode<0||Mode>7||(R().bRouteMuted&&!Manual))return;
     if(R().City()&&Mode>1)return;
     const bool IsWatch=Mark==FogWatch::Desk(R().MapId).Node;
     if(IsWatch&&!FogWatch::CanMark(R(),Voyage->Ledger))return;
-    if(R().MapId==Fog::Lab&&R().LabTravel<1.f&&Node(Mark)&&Spot(Mark).X>320)Mark=Fog::AccessDesk;
     const bool Access=R().MapId==Fog::Hall&&Mark==Fog::LabAccess;
     if(Mark!=-1&&!Access&&!IsWatch&&(!Node(Mark)||Mark==Fog::Shuttle))return;
     auto& S=R();
     if(const auto* C=S.Cache(Mark);C&&!C->ChartedFor(Player())&&(!Local||!Local->DebugField()))return;
+    S.BeyondLabGate=INDEX_NONE;
+    if(S.MapId==Fog::Lab&&S.LabTravel<1.f&&Node(Mark)&&Spot(Mark).X>320)
+    {
+        S.BeyondLabGate=Mark;
+        Mark=Fog::AccessDesk;
+    }
+    S.bRouteMuted=false;
     S.MarkNode=Mark;S.bManualTrack=Manual;S.bFork=false;
     S.Focus=Mode;RefreshRoute();
 }

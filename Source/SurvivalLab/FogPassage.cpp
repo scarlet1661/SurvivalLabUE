@@ -30,9 +30,12 @@ namespace
     {
         FObjectAndNameAsStringProxyArchive Ar(Bytes,false);
         Ar.ArNoDelta=true;
-        int32 Schema=3,Serial=Trip,From=Fog::Hall,To=Fog::Lab;
+        // Write the original format unless a player explicitly turned guidance off.
+        int32 Schema=S.bRouteMuted?4:3,Serial=Trip,From=Fog::Hall,To=Fog::Lab;
         Ar<<Schema<<Serial<<From<<To;
-        if(Schema!=3||Serial!=Trip||From!=Fog::Hall||To!=Fog::Lab)return false;
+        if((Schema!=3&&Schema!=4)||Serial!=Trip||From!=Fog::Hall||To!=Fog::Lab)return false;
+        if(Schema==4)Ar<<S.bRouteMuted;
+        if(Ar.IsLoading())S.bManualTrack=S.bRouteMuted;
         Ar<<Clock.Mode<<Clock.Offset;
         if(Clock.Mode<0||Clock.Mode>int(EFogShift::Day)||!FMath::IsFinite(Clock.Offset)||
             Clock.Offset<0||Clock.Offset>48)return false;
@@ -98,6 +101,7 @@ bool UFogVoyage::SealPassage(const FFogRunner& Traveller)
     if(!Round.bPractice&&(Trip<=0||Trip<Ledger.LastPassage||bWriteBlocked))return false;
     FFogRound Next;
     Next.bPractice=Round.bPractice;Next.Level=Round.Level;Next.Kit=Round.Kit;Next.Paid=Round.Paid;
+    Next.bRouteMuted=Round.bRouteMuted;
     Next.Outfit=Round.Outfit;Next.Freight=Round.Freight;Next.Seed=Round.Seed^0x3be4a77f;
     Next.Hits=Round.Hits;Next.Sent=Round.Sent;Next.Blocks=Round.Blocks;
     Next.AIHits=Round.AIHits;Next.Actions=Round.Actions;Next.Trip=Round.Trip;
@@ -108,7 +112,7 @@ bool UFogVoyage::SealPassage(const FFogRunner& Traveller)
     FFogRound Check;
     FCoastShift Clock{int(Shift),ShiftHours},Read;
     if(!Passage(Writer,Next,Trip,Clock)||!UnpackCrossing(Bytes,Trip,Check,Read)||
-        Clock.Mode!=Read.Mode||Clock.Offset!=Read.Offset)
+        Clock.Mode!=Read.Mode||Clock.Offset!=Read.Offset||Check.bRouteMuted!=Round.bRouteMuted)
     {Report=TEXT("未能核对随身物资和伤情，仍在主楼。");return false;}
     if(Round.bPractice){PracticePassage=MoveTemp(Bytes);return true;}
     auto Held=Ledger;

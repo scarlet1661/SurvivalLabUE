@@ -161,6 +161,20 @@ void ARidgeController::StreetTest()
         UE_LOG(LogTemp,Display,TEXT("STREET_SETTLED %s gate=%d walked=%.1f cargo=%d returns=%d"),*Option,Gate,S.Trip,V->SampleCount,L.Returns);
         Phase=3;Run->SendHome(false);return;
     }
+    const bool CheckTurns=FParse::Param(FCommandLine::Get(),TEXT("RidgeTurnCheck"));
+    if(Stage==430||Stage==431||Stage==432)
+    {
+        if(Elapsed<.4f)return;
+        if(!Proof(Page==EFogPage::Field&&!S.bRouteMuted&&Run->NextTurn.IsSet(),
+            TEXT("world marker survives turning away from the selected route")))return;
+        const double Heading=(Run->NextTurn.GetValue()-Here).Rotation().Yaw;
+        const double Error=FMath::Abs(FMath::FindDeltaAngleDegrees(GetControlRotation().Yaw,Heading));
+        if(!Proof(Stage==430?Error>150.:Error<25.,TEXT("wrong turn and facing the first leg are distinguishable")))return;
+        if(Frame(Stage==430?TEXT("turn-back"):Stage==431?TEXT("turn-forward"):TEXT("turn-ground")))return;
+        const double Pitch=Stage==431?(Run->NextTurn.GetValue()-Runner()->FieldEye()).Rotation().Pitch+6.:-15.;
+        SetControlRotation(FRotator(Pitch,Heading,0));
+        Advance(Stage==432?6:Stage+1);return;
+    }
     const bool bVerifyFloors=FParse::Param(FCommandLine::Get(),TEXT("RidgeLayerCheck"));
     if(Stage==420||Stage==421||Stage==422)
     {
@@ -178,7 +192,9 @@ void ARidgeController::StreetTest()
         if(Elapsed<.55f)return;
         if(Landing)
         {
+            if(CheckTurns&&!Proof(S.bRouteMuted&&Run->Hint.IsEmpty()&&!Run->NextTurn.IsSet(),TEXT("no forced guidance on the other side of the passage")))return;
             Hotkey(EKeys::M);Hotkey(EKeys::One);
+            if(CheckTurns&&!Proof(!S.bRouteMuted&&!Run->Hint.IsEmpty()&&Run->Objective()==Fog::West,TEXT("selecting the new local gate resumes guidance")))return;
             if(bVerifyFloors){Advance(421);return;}
             Hotkey(EKeys::M);Advance(7);return;
         }
@@ -281,6 +297,28 @@ void ARidgeController::StreetTest()
             HasPin(Fog::LabAccess)==Hall&&(!Lab||!East||Run->LabGateBlocker()),
             TEXT("street floor exposes actual surface gates and only the local connection")))return;
         if(Frame(TEXT("street-04-map")))return;
+        if(CheckTurns)
+        {
+            if(!Proof(Run->NextTurn.IsSet()&&FVector::Dist2D(Here,Run->NextTurn.GetValue())<=650.1&&
+                FMath::Abs(Run->NextTurn.GetValue().Z-Here.Z)<45.,TEXT("the first turn is near, supported, and on this floor")))return;
+            Hotkey(EKeys::BackSpace);
+            Run->Track(1);Run->RefreshRoute();
+            if(!Proof(S.bRouteMuted&&Run->Hint.IsEmpty()&&!Run->NextTurn.IsSet()&&Run->Objective()==Mark,
+                TEXT("cancel keeps the pin, suppresses passive selection and clears every arrow")))return;
+            Hotkey(EKeys::BackSpace);
+            if(!Proof(!S.bRouteMuted&&Run->NextTurn.IsSet()&&Run->Objective()==Mark,TEXT("restore route from the same map")))return;
+            if(Lab&&East)
+            {
+                Hotkey(EKeys::Six);
+                if(!Proof(Run->NextTurn.IsSet()&&Run->Objective()==Fog::AccessDesk&&S.BeyondLabGate==Fog::CoreCase,
+                    TEXT("locked target points to the desk and remembers the selected cabinet")))return;
+            }
+            Hotkey(EKeys::M);
+            UE_LOG(LogTemp,Display,TEXT("TURN_TRACE origin=%s marker=%s bend=%s goal=%s count=%d"),*Here.ToString(),*Run->NextTurn.GetValue().ToString(),
+                *Run->Hint[0].ToString(),*Run->Spot(Run->Objective()).ToString(),Run->Hint.Num());
+            SetControlRotation(FRotator(0,(Run->NextTurn.GetValue()-Here).Rotation().Yaw+180.,0));
+            Advance(430);return;
+        }
         Hotkey(EKeys::M);Advance();return;
     }
     auto Navigate=[&](FVector Goal,int Next)
@@ -481,7 +519,9 @@ void ARidgeController::StreetTest()
                     if(Way.IsEmpty())UE_LOG(LogTemp,Error,TEXT("LAB_BLOCKED %d"),I);
                     if(!Proof(!Way.IsEmpty()&&FVector::Dist2D(Way.Last(),Run->Spot(I))<=145,TEXT("unlocked cabinet reachable")))return;
                 }
-                Hotkey(EKeys::M);Hotkey(EKeys::Five);Advance();return;
+                if(CheckTurns&&!Proof(S.BeyondLabGate==INDEX_NONE&&Run->Objective()==Fog::CoreCase&&!Run->Hint.IsEmpty(),
+                TEXT("after clearance the original destination resumes, not the default records desk")))return;
+            Hotkey(EKeys::M);Hotkey(EKeys::Five);Advance();return;
             case 47:
                 if(Elapsed<.35f)return;
                 if(!Proof(Run->Objective()==9&&Page==EFogPage::District&&!Run->Hint.IsEmpty(),TEXT("map offers records after admission")))return;
@@ -639,6 +679,11 @@ void ARidgeController::StreetTest()
         UE_LOG(LogTemp,Display,TEXT("HALL_THRESHOLD %.1f %.1f %.1f trip=%.2f shot=%d aid=%d link=%.1f"),Here.X,Here.Y,Here.Z,S.Trip,S.Sent,W.Saves,W.Link);
         if(Cross)
         {
+            if(CheckTurns)
+            {
+                Hotkey(EKeys::M);Hotkey(EKeys::BackSpace);Hotkey(EKeys::M);
+                if(!Proof(S.bRouteMuted&&!Run->NextTurn.IsSet(),TEXT("cancel before crossing B1")))return;
+            }
             Hotkey(EKeys::F);
             if(!Proof(Run->bLabChoice,TEXT("physical B1 entry offers the choice before spending anything")))return;
             Advance(85);return;
@@ -663,6 +708,9 @@ void ARidgeController::StreetTest()
             HasPin(Fog::LabAccess)&&!FogMarks::Below(Fog::Lab,Here)&&
             !FogMarks::Below(Map,FVector(4890,0,0))&&!FogMarks::Below(Map,FVector(4890,324,-320)),
             TEXT("B1 offers the passage, not an exit, a case or a stale map")))return;
+        if(CheckTurns&&!Proof(Run->NextTurn.IsSet()&&Run->NextTurn.GetValue().X<Here.X&&
+            Run->NextTurn.GetValue().X>=3259.&&Run->NextTurn.GetValue().Z< -280.&&FMath::Abs(Run->NextTurn.GetValue().Y)<235.,
+            TEXT("underground return marker leads to the stairs, not a point on the roof")))return;
         if(Frame(TEXT("hall-07-return-map")))return;
         Hotkey(EKeys::Enter);
         if(!East){Inject(EKeys::CapsLock,true);Inject(EKeys::CapsLock,false);}

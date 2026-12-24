@@ -872,6 +872,19 @@ bool ARidgeController::FogKey(FKey K)
         if(Page==EFogPage::District||Page==EFogPage::FieldOrders)
         {
             auto& S=Run->R();
+            if(K==EKeys::BackSpace)
+            {
+                if(S.bRouteMuted)
+                {
+                    Run->Track(S.Focus,S.BeyondLabGate>=0?S.BeyondLabGate:S.MarkNode,true);
+                }
+                else
+                {
+                    S.bRouteMuted=true;S.bManualTrack=true;S.bFork=false;
+                    Run->RefreshRoute();
+                }
+                return true;
+            }
             if(S.City())
             {
                 if(Prev||Next||Up||Down||K==EKeys::One||K==EKeys::Two)
@@ -881,7 +894,7 @@ bool ARidgeController::FogKey(FKey K)
                     Run->Track(0,K==EKeys::Four?Fog::AidHall:K==EKeys::Five?Fog::Maize:Fog::LostAndFound,true);
                 if(S.MapId==Fog::Lab&&(K==EKeys::Four||K==EKeys::Five||K==EKeys::Six))
                 {
-                    const int Target=(S.LabTravel<1.f||K==EKeys::Four)?Fog::AccessDesk:K==EKeys::Five?Fog::RecordsCase:Fog::CoreCase;
+                    const int Target=K==EKeys::Four?Fog::AccessDesk:K==EKeys::Five?Fog::RecordsCase:Fog::CoreCase;
                     Run->Track(0,Target,true);
                 }
                 if(K==EKeys::Four&&S.MapId==Fog::Hall)Run->Track(0,Fog::LabAccess,true);

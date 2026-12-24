@@ -144,7 +144,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     const bool FocusedView=Me.bEquipped&&Ch->bClose&&!Ch->bSingleAim;
     const float Edge=29.f,CentreBottom=Height-122.f;
     const bool Debug=PC->DebugField();
-    const int32 Focus=Run->Objective();
+    const int32 Focus=S.bRouteMuted?INDEX_NONE:Run->Objective();
     const bool Scope=Me.Module==Fog::Scope;
     const bool Scanning=!Fog::Quiet(S)&&S.LastPing>=0&&S.Elapsed-S.LastPing<(Scope?14.f:8.f);
     const auto CanSee=[&](const FVector& Point,const AActor* Subject)
@@ -260,7 +260,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
             if(!Ping&&!Run->MailAt(C.Serial)&&Distance>(S.bPractice?1180:520)&&C.Serial!=Focus)continue;
             const FVector Above=C.Position+FVector(0,0,C.bSearched?145:107);
             const auto P=Project(Above);
-            if(P.Z<=0||(!Ping&&C.Serial!=Focus&&!CanSee(Above,nullptr)))continue;
+            if(P.Z<=0||(!Ping&&!CanSee(Above,nullptr)))continue;
             const float X=P.X/Scale,Y=P.Y/Scale;
             if(X<35||X>Width-35||Y<95||Y>Height-154)continue;
             // Keep the action silhouette and central view clear of pickup labels.
@@ -280,26 +280,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     if(Debug)
     {
         const float Kick=FMath::Clamp((Me.NextSignal-S.Elapsed)*5.f,0.f,1.f);
-        const FVector Aim=Run->Spot(Focus);
-        const auto Goal=Project(Aim+FVector(0,0,177));
-        const float D=FVector::Dist2D(Here,Aim)*.01f;
-        if(D>3&&!Ch->bClose)
-        {
-            const float A=FMath::FindDeltaAngleDegrees(float(Ch->AimHeading().Yaw),float((Aim-Here).Rotation().Yaw));
-            const bool Inside=Goal.Z>0&&Goal.X/Scale>355&&Goal.X/Scale<Width-355;
-            const float X=Inside?Goal.X/Scale:A>0?Width-446:446;
-            float Y=Inside?FMath::Clamp(float(Goal.Y/Scale)-39,120.f,Height-222):CY-35;
-            if(FMath::Abs(X-CX)<137&&FMath::Abs(Y-CY)<72)Y=CY-88;
-            if(Shoulder)Y=116;
-            if(FMath::Abs(X-CX)<320&&Y<190&&(S.Elapsed-S.Watch.CalledAt<FogWatch::CallSeconds||
-                S.Elapsed-S.Watch.PreviewAt<FogWatch::PreviewSeconds))Y=196;
-            const FString Name=Run->MailAt(Focus)?FString(TEXT("中转箱")):S.Cache(Focus)&&S.Cache(Focus)->bSupply?FString(TEXT("到站补给")):Run->PlaceName(Focus);
-            Plate(X-99,Y,198,32,Veil,7);
-            Glyph(Inside?Icon::Pin:A>0?Icon::Next:Icon::Prev,X-90,Y+7,18,Moss);
-            Type(Name,X-64,Y+16,105,15,Ivory,Heavy);
-            Type(FString::Printf(TEXT("%.0f m"),D),X+41,Y+16,46,15,Moss,Body,1);
-            if(Inside){Ink(X-5,Y+33,X,Y+38,Moss,2);Ink(X,Y+38,X+5,Y+33,Moss,2);}
-        }
+        const float D=Run->NextTurn.IsSet()?FVector::Dist2D(Here,Run->NextTurn.GetValue())*.01f:0.f;
         const float Ring=(Ch->bSingleAim?9:Ch->bClose?5:8)+Kick*(7+Ch->Pose.Single*6)+(Ch->GetCharacterMovement()->IsFalling()?10:0);
         if(S.Elapsed-S.LastTag<.16f)
         {
@@ -374,8 +355,8 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         const bool HoverMap=Over(Right,89,292,39);
         Plate(Right,89,292,39,HoverMap?TabFill:Veil,6);
         KeyTag(Right+8,108,41,PC->KeyName(EKeys::M),HoverMap);
-        Type(S.MarkNode>=0?FString(TEXT("地图标记")):Track(S.Focus),Right+55,108,153,16,Ivory);
-        Type(FString::Printf(TEXT("%.0f m"),D),Right+209,108,68,16,Moss,Heavy,1);
+        Type(S.bRouteMuted?FString(TEXT("已取消追踪")):S.MarkNode>=0?FString(TEXT("地图标记")):Track(S.Focus),Right+55,108,153,16,Ivory);
+        if(Run->NextTurn.IsSet())Type(FString::Printf(TEXT("%.0f m"),D),Right+209,108,68,16,Moss,Heavy,1);
         Buttons.Add({{Right,89},{292,39},EKeys::M});
         if(Scanning||S.bPractice)
         {
@@ -453,7 +434,12 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         DirectionCue(PC,Run);
         LineDisplay(PC,Run);
     }
-    else FieldVitals(PC,Run);
+    else
+    {
+        FieldVitals(PC,Run);
+        if(PC->Page==EFogPage::Field&&S.bManualTrack&&!S.bRouteMuted&&!PC->RemedyOpen()&&!Run->bLabChoice)
+            DirectionCue(PC,Run);
+    }
     if(S.MapId==Fog::Campus&&!FocusedView&&!Ch->bClose&&Me.Exit<0&&PC->Page==EFogPage::Field)
     {
         const auto At=Ch->FootPoint();

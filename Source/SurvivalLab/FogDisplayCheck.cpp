@@ -584,7 +584,20 @@ void ARidgeController::DisplayBench()
     case 4:if(Click(EKeys::F8,Fog::East))Advance();break;
     case 5:
         if(!Check(S.MarkNode==Fog::East&&Run->Objective()==Fog::East,TEXT("explicit gate click on the plan")))return;
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeTurnCheck")))
+        {
+            if(Click(EKeys::BackSpace))Advance(4301);
+            break;
+        }
         if(Click(EKeys::F8,0))Advance();break;
+    case 4301:
+        if(!Check(Page==EFogPage::District&&S.bRouteMuted&&Run->Hint.IsEmpty()&&!Run->NextTurn.IsSet()&&Run->Objective()==Fog::East,
+            TEXT("mouse cancel keeps the gate on the plan, without a route")))return;
+        if(Click(EKeys::BackSpace))Advance(4302);break;
+    case 4302:
+        if(!Check(Page==EFogPage::District&&!S.bRouteMuted&&Run->NextTurn.IsSet()&&Run->Objective()==Fog::East,
+            TEXT("mouse restore keeps the same gate and brings back a real first step")))return;
+        if(Click(EKeys::F8,0))Advance(6);break;
     case 6:
         if(!Check(S.MarkNode==0&&Run->Objective()==0,TEXT("clicking the entry crate replaces the gate")))return;
         if(Click(EKeys::M))Advance();break;

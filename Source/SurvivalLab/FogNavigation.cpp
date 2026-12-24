@@ -10,6 +10,7 @@
 #include "FogBasin.h"
 #include "FogStyle.h"
 #include "FogChartMarks.h"
+#include "Engine/World.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
@@ -50,12 +51,13 @@ void ARidgeHUD::DistrictMap(ARidgeController* PC,AFogRun* Run)
     FogMarks::Legend(*this,X+22,Y+702,false);
     if(S.MapId==1)Type(Fog::Basin::State(S.Elapsed),X+554,Y+702,276,15,Steel,Heavy,1);
     else Type(TEXT("空心箱已搜索   /   四角标记中转箱"),X+557,Y+702,273,15,Paper,Body,1);
-    Type(TEXT("追踪目标"),A,Y+114,243,22,Ivory,Heavy);
+    Type(S.bRouteMuted?TEXT("可选目标"):TEXT("追踪目标"),A,Y+114,101,22,Ivory,Heavy);
+    Box(A+105,Y+94,182,36,S.bRouteMuted?TEXT("Backspace  恢复追踪"):TEXT("Backspace  取消追踪"),EKeys::BackSpace);
     Glyph(Icon::Clock,A+301,Y+101,24,Ash);
     Type(Fog::Time(Run->TimeLeft()),A+330,Y+113,91,29,Run->TimeLeft()<60?Alert:Ivory,Dial,1);
     const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight};
     for(int I=0;I<8;++I)
-        Box(A+215*(I%2),Y+134+36*(I/2),206,32,FString::FromInt(I+1)+TEXT("   ")+Track(I),Keys[I],S.MarkNode<0&&S.Focus==I);
+        Box(A+215*(I%2),Y+134+36*(I/2),206,32,FString::FromInt(I+1)+TEXT("   ")+Track(I),Keys[I],!S.bRouteMuted&&S.MarkNode<0&&S.Focus==I);
     const int Target=Run->Objective();
     const auto* Cache=S.Cache(Target);
     const FString Name=Cache&&Cache->bSupply?FString(TEXT("到站补给")):Fog::Site(Target);
@@ -214,7 +216,7 @@ void ARidgeHUD::DirectionCue(ARidgeController* PC,AFogRun* Run)
     const FVector Foot=Ch->FootPoint();
     const float X=Width*.5f,Y=Height*.5f;
     const float Yaw=PC->PlayerCameraManager?PC->PlayerCameraManager->GetCameraRotation().Yaw:Ch->AimHeading().Yaw;
-    if(S.Elapsed-S.RecentLoss<1.4f)
+    if(PC->DebugField()&&S.Elapsed-S.RecentLoss<1.4f)
     {
         const float Alpha=FMath::Clamp(1.f-(S.Elapsed-S.RecentLoss)/1.4f,0.f,1.f);
         const double A=FMath::DegreesToRadians((S.LossAt-Foot).Rotation().Yaw-Yaw);
@@ -225,30 +227,60 @@ void ARidgeHUD::DirectionCue(ARidgeController* PC,AFogRun* Run)
             Ink(X+88*FMath::Sin(U),Y-88*FMath::Cos(U),X+88*FMath::Sin(V),Y-88*FMath::Cos(V),C,2+5*(1-FMath::Abs(I)/9.f));
         }
     }
-    if(S.Elapsed-S.RecentBreak<.97f)
+    if(PC->DebugField()&&S.Elapsed-S.RecentBreak<.97f)
     {
         Label(TEXT("对手已倒下"),X,Y-61,17,Warm,true);
         for(float D:{-1.f,1.f})Ink(X+D*54,Y-51,X+D*72,Y-51,Brass,2);
     }
-    if(!Ch->bClose&&W.Exit<0&&Run->Hint.Num()>1)
+    if(!Ch->bClose&&W.Exit<0&&!S.bRouteMuted&&Run->NextTurn.IsSet())
     {
-        const FVector Bend=Run->Hint[0];
-        const float D=FVector::Dist2D(Foot,Bend)*.01f;
-        const auto World=Project(Bend+FVector(0,0,48));
-        if(D>1.5f&&World.Z>0&&World.X/Scale>158&&World.X/Scale<Width-330&&World.Y/Scale>155&&World.Y/Scale<Height-180)
+        const FVector Bend=Run->NextTurn.GetValue();
+        const auto Step=Bend+FVector(0,0,4);
+        const float Turn=FMath::FindDeltaAngleDegrees(Yaw,float((Bend-Foot).Rotation().Yaw));
+        const auto P=Project(Step);
+        const float Ax=P.X/Scale,Ay=P.Y/Scale;
+        const auto Eye=PC->PlayerCameraManager?PC->PlayerCameraManager->GetCameraLocation():Ch->FieldEye();
+        const bool Visible=P.Z>0&&Ax>100&&Ax<Width-100&&Ay>130&&Ay<Height-129&&
+            !GetWorld()->LineTraceTestByChannel(Eye,Step,ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FogCueView),false,Ch));
+        const auto Tint=S.Focus==7?Warm:Moss;
+        if(Visible)
         {
-            const float Ax=World.X/Scale,Ay=World.Y/Scale;
-            if(FMath::Abs(Ax-X)>72||FMath::Abs(Ay-Y)>90)
+            // Leave the reticle clear while still pointing to the same floor position.
+            const bool Centre=FMath::Abs(Ax-X)<31&&FMath::Abs(Ay-Y)<31;
+            const int OffsetY=Centre?(Ay>=Y?28:-24):0;
+            for(int Offset:{OffsetY,OffsetY-8})
             {
-                const auto Tint=S.Focus==7?Warm:Moss;
-                Ink(Ax-8,Ay-6,Ax,Ay+1,Tint,3);
-                Ink(Ax,Ay+1,Ax+8,Ay-6,Tint,3);
-                Ink(Ax-8,Ay-13,Ax,Ay-6,Tint,2);
-                Ink(Ax,Ay-6,Ax+8,Ay-13,Tint,2);
+                Ink(Ax-9,Ay+Offset-7,Ax,Ay+Offset,Carbon,5);
+                Ink(Ax,Ay+Offset,Ax+9,Ay+Offset-7,Carbon,5);
+                Ink(Ax-9,Ay+Offset-7,Ax,Ay+Offset,Tint,3);
+                Ink(Ax,Ay+Offset,Ax+9,Ay+Offset-7,Tint,3);
             }
         }
+        const bool Downstairs=S.MapId==Fog::Hall&&Run->Objective()==Fog::LabAccess;
+        const bool Stairs=S.MapId==Fog::Hall&&(Fog::FStreet::InWell(Foot)||Fog::FStreet::InWell(Bend))&&
+            (Downstairs?Foot.X<3260.:Foot.X>=2500.);
+        const auto* Gate=S.MapId==Fog::Lab&&S.MarkNode==Fog::AccessDesk?Run->LabGateBlocker():nullptr;
+        const float Angle=FMath::Abs(Turn);
+        if(Angle>40.f||Stairs||Gate||!Visible)
+        {
+            const float Metres=FVector::Dist2D(Foot,Bend)*.01f;
+            FString HintText;
+            if(Angle>40.f)HintText=Angle>142.f?TEXT("回头"):Turn>0?TEXT("向右转"):TEXT("向左转");
+            else if(Stairs)HintText=Downstairs?TEXT("下楼至 B1"):TEXT("上楼至 1F");
+            else if(!Visible&&Run->Hint.Num()>1&&FVector::Dist2D(Bend,Run->Hint[0])<2.)
+            {
+                const double NextYaw=(Run->Hint[1]-Run->Hint[0]).Rotation().Yaw;
+                const double Corner=FMath::FindDeltaAngleDegrees((Bend-Foot).Rotation().Yaw,NextYaw);
+                HintText=FString::Printf(TEXT("%.1f m %s"),Metres,FMath::Abs(Corner)<25.?TEXT("直行"):
+                    FMath::Abs(Corner)>150.?TEXT("回头"):Corner>0?TEXT("后右转"):TEXT("后左转"));
+            }
+            else HintText=Gate?FString(Gate):FString::Printf(TEXT("前行  %.1f m"),Metres);
+            Plate(X-101,88,202,32,Veil,7);
+            if(Angle>40.f)Glyph(Turn>0?Icon::Next:Icon::Prev,X+(Turn>0?73:-91),95,18,Tint);
+            Type(HintText,X-72,104,144,16,Ivory,Heavy,.5f);
+        }
     }
-    if(!Ch->bClose&&W.Exit<0&&S.bFork&&!S.Line.bGone&&S.Line.CacheId==1&&Run->Objective()!=1&&Run->Near(W)<0)
+    if(PC->DebugField()&&!S.bRouteMuted&&!Ch->bClose&&W.Exit<0&&S.bFork&&!S.Line.bGone&&S.Line.CacheId==1&&Run->Objective()!=1&&Run->Near(W)<0)
     {
         const auto P=Project(Run->Spot(S.Line.CacheId)+FVector(0,0,135));
         if(P.Z>0&&P.X/Scale>280&&P.X/Scale<Width-333)

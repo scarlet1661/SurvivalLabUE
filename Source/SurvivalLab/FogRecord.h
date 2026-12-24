@@ -593,7 +593,8 @@ struct FFogRound
     FString NameOf(int32 Id)const{return Visitor>0&&Id==Visitor?TEXT("夜渡 · DUSK"):Fog::Call(Id);}
     float Elapsed=0,Limit=Fog::RaidLimit(0),Decode=0,TrainAt=-1,AirAt=-1,SupplyAt=80,LastTag=-10,LastPing=-10,Trip=0;
     float AgeOnContact=0;
-    bool bManualTrack=false,bFork=false;
+    bool bManualTrack=false,bFork=false,bRouteMuted=false;
+    int32 BeyondLabGate=INDEX_NONE;
     int32 MarkNode=-1;
     float RecentLoot=-100,RecentLoss=-100,RecentBreak=-100;
     int32 LastCache=-1,LastGain=0,LastOpponent=-1;

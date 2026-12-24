@@ -40,7 +40,7 @@ void ARidgeHUD::StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,flo
     const auto& S=Run->R();
     const auto& Me=Run->Player();
     const auto Here=Me.Body->FootPoint();
-    const int Goal=S.bEnded?S.ExitUsed:Run->Objective();
+    const int Goal=S.bEnded?S.ExitUsed:S.bRouteMuted?INDEX_NONE:Run->Objective();
     const bool Live=Full&&!S.bEnded;
     if(FogMarks::Below(S.MapId,Here))
     {
@@ -299,7 +299,8 @@ void ARidgeHUD::StreetMap(ARidgeController* PC,AFogRun* Run)
     const float X=(Width-1296)*.5f,Y=(Height-712)*.5f,A=X+906;
     PaperWindow(X,Y,1296,712,Orders?TEXT("行动路线"):TEXT("行动地图"),FString());
     Type(FString::Printf(TEXT("%02d   /   %s"),S.MapId+1,Fog::FieldName(S.MapId)),X+256,Y+27,228,18,Ivory,Heavy);
-    Type(Fog::FStreet::Sector(S.MapId,Run->Player().Body->FootPoint()),X+256,Y+52,315,16,Steel);
+    Type(Fog::FStreet::Sector(S.MapId,Run->Player().Body->FootPoint()),X+256,Y+52,224,16,Steel);
+    Box(X+494,Y+17,199,42,S.bRouteMuted?TEXT("Backspace  恢复追踪"):TEXT("Backspace  取消追踪"),EKeys::BackSpace);
     Glyph(Icon::Clock,X+952,Y+26,24,Paper);
     Type(Fog::Time(Run->TimeLeft()),X+983,Y+38,88,25,Run->TimeLeft()<60?Alert:Moss,Dial,1);
     if(Orders)Box(X+706,Y+17,186,42,PC->KeyName(EKeys::M)+TEXT("   查看地图"),EKeys::M);
@@ -317,12 +318,15 @@ void ARidgeHUD::StreetMap(ARidgeController* PC,AFogRun* Run)
         if(!I)for(int Sign:{-1,1})Ink(U+14,Y+649+10*(Sign>0),U+21,Y+654,Ivory,2);
         Type(I?TEXT("已走过"):TEXT("导航"),U+39,Y+654,85,16,Paper);
     }
-    const int Goal=Run->Objective();
+    const int Goal=S.bRouteMuted?INDEX_NONE:Run->Objective();
     LedgerLeaf(A,Y+95,365,123,SeaInk,Moss,.084f);
     Glyph(Icon::Pin,A+14,Y+103,22,Moss);
-    Type(TEXT("正在追踪"),A+43,Y+114,248,16,Moss,Heavy);
-    Type(Run->PlaceName(Goal),A+17,Y+150,331,24,Ivory,Heavy);
-    Type(Fog::Condition(S),A+17,Y+191,331,16,Paper);
+    Type(S.bRouteMuted?TEXT("已取消追踪"):TEXT("正在追踪"),A+43,Y+114,248,16,Moss,Heavy);
+    Type(Run->PlaceName(S.bRouteMuted?Run->Objective():Goal),A+17,Y+150,331,24,Ivory,Heavy);
+    const bool Waiting=S.MapId==Fog::Lab&&Goal==Fog::AccessDesk&&S.BeyondLabGate>=0;
+    const bool ChangeLevel=S.MapId==Fog::Hall&&!S.bRouteMuted&&Below!=(Goal==Fog::LabAccess);
+    Type(Waiting?FString(TEXT("核验后前往  "))+Run->PlaceName(S.BeyondLabGate):
+        ChangeLevel?FString(Below?TEXT("走楼梯上到 1F"):TEXT("走楼梯下到 B1")):Fog::Condition(S),A+17,Y+191,331,16,Paper);
     for(int I=0;I<2;++I)
     {
         const int Gate=Fog::West+I;
@@ -352,16 +356,16 @@ void ARidgeHUD::StreetMap(ARidgeController* PC,AFogRun* Run)
     {
         Box(A,Y+500,115,46,TEXT("3  物资"),EKeys::Three);
         Box(A+123,Y+500,116,46,TEXT("4  门禁台"),EKeys::Four,Goal==Fog::AccessDesk);
+        Box(A+248,Y+500,117,46,TEXT("5  档案机房"),EKeys::Five,Goal==Fog::RecordsCase||(Waiting&&S.BeyondLabGate==Fog::RecordsCase));
+        Box(A,Y+562,170,46,TEXT("6   核心机柜"),EKeys::Six,Goal==Fog::CoreCase||(Waiting&&S.BeyondLabGate==Fog::CoreCase));
         if(!Run->LabGateBlocker())
         {
-            Box(A+248,Y+500,117,46,TEXT("5  档案机房"),EKeys::Five,Goal==Fog::RecordsCase);
-            Box(A,Y+562,170,46,TEXT("6   核心机柜"),EKeys::Six,Goal==Fog::CoreCase);
             Type(Run->Player().Count(7)?TEXT("黑匣已在背包内"):TEXT("18 核心机柜 · 黑匣"),A+185,Y+586,179,17,Warm,Heavy);
             Type(TEXT("10 档案机房有保温片 · A 口无需黑匣"),A,Y+639,361,16,Paper);
         }
         else
         {
-            Type(Run->LabGateBlocker(),A,Y+590,345,19,Warm,Heavy);
+            Type(Run->LabGateBlocker(),A+185,Y+586,179,17,Warm,Heavy);
             Type(S.bLabAdmit?TEXT("门开后向东进入档案走廊"):TEXT("完成搜索后，06 号门会自动开启"),A,Y+628,361,16,Paper);
         }
     }

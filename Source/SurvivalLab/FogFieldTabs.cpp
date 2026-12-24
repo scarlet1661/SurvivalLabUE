@@ -67,7 +67,7 @@ void ARidgeHUD::FieldOrders(ARidgeController* PC,AFogRun* Run)
     Row(0,Icon::File,Signed?Fog::Sponsor(S.Contract):TEXT("行动"),
         Signed?FString(Fog::ContractInfo(S.Contract,S.Chapter).Name):FString(TEXT("自由行动")),
         Signed?Run->OrderBrief():Run->HasLoad(W)?FString(TEXT("携带物资撤离")):FString(TEXT("收集物资，选择撤离口")),
-        Signed?(S.MarkNode<0&&S.Focus==6?TEXT("7  追踪中"):TEXT("7  追踪委托")):TEXT("2  撤离口"),Signed?EKeys::Seven:EKeys::Two);
+        Signed?(!S.bRouteMuted&&S.MarkNode<0&&S.Focus==6?TEXT("7  追踪中"):TEXT("7  追踪委托")):TEXT("2  撤离口"),Signed?EKeys::Seven:EKeys::Two);
     Row(1,Icon::Radio,TEXT("泊灯号   /   17:40"),
         Filed?FString(TEXT("档案已收录")):S.Watch.bCopied?FString(TEXT("笔记已收好")):FString(Desk.Name),
         S.Watch.bCalled?FString(Desk.Recording):Filed?FString(FogWatch::Note(S.MapId)):FString(TEXT("等待船上联络")),
@@ -82,7 +82,8 @@ void ARidgeHUD::FieldOrders(ARidgeController* PC,AFogRun* Run)
     Wash(A,Y+101,433,557,SeaInk,Shade,true);
     ChartPrint(A,Y+101,433,63,.61f,.71f);
     Panel(A,Y+101,121,2,SeaGlass);
-    Type(TEXT("行动路线"),A+23,Y+137,320,21,Ivory,Heavy);
+    Type(S.bRouteMuted?TEXT("已取消追踪"):TEXT("行动路线"),A+23,Y+137,192,21,Ivory,Heavy);
+    Box(A+222,Y+115,197,40,S.bRouteMuted?TEXT("Backspace  恢复追踪"):TEXT("Backspace  取消追踪"),EKeys::BackSpace);
     FogMap(PC,Run,A+17,Y+173,399,292,false);
     const int Target=Run->Objective();
     const auto* Bin=S.Cache(Target);

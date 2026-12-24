@@ -43,19 +43,13 @@ void ARidgeHUD::ChartMargin(AFogRun* Run,float X,float Y,float W,float Gap,float
             float PathLength=0.f;
             auto Prev=Walker->FootPoint();
             int32 To=INDEX_NONE;
-            // Sample only the displayed route. A short snap to the centre
-            // of the first nav cell must not turn the compass by 90 degrees.
-            FVector Look=Prev;
             for(const auto& Bend:Run->Hint)
             {
-                const float Span=FVector::Dist2D(Prev,Bend);
-                if(PathLength<3.f&&Span>0.f)
-                    Look=FMath::Lerp(Prev,Bend,FMath::Min(1.f,(3.f-PathLength)*100.f/Span));
-                PathLength+=Span*.01f;
+                PathLength+=FVector::Dist2D(Prev,Bend)*.01f;
                 Prev=Bend;
             }
-            if(FVector::DistSquared2D(Look,Walker->FootPoint())>FMath::Square(35.))
-                To=Degrees((Look-Walker->FootPoint()).Rotation().Yaw);
+            if(!Run->R().bRouteMuted&&Run->NextTurn.IsSet())
+                To=Degrees((Run->NextTurn.GetValue()-Walker->FootPoint()).Rotation().Yaw);
             if(To>=0)
             {
                 Glyph(Icon::Pin,X+W-163,A-10,20,Moss);
@@ -175,7 +169,7 @@ void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W
     const float U=K*WorldSpan,V=K*8340.f,L=X+(W-U)*.5f,T=Y+(H-V)*.5f;
     const FVector2D C(L+K*5710.f,T+K*4170.f);
     const bool Live=Full&&!S.bEnded&&PC->Page==EFogPage::District;
-    const int32 Target=S.bEnded?S.ExitUsed:Run->Objective();
+    const int32 Target=S.bEnded?S.ExitUsed:S.bRouteMuted?INDEX_NONE:Run->Objective();
     auto At=[&](const FVector& P){return C+FVector2D(P)*K;};
     auto Stroke=[&](const FVector2D& A,const FVector2D& B,FLinearColor Tint,float D)
     {

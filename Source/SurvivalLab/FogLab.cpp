@@ -59,7 +59,7 @@ void AFogRun::TickLab(float Dt)
     {
         Notify(0,TEXT("06 号门已开 · 沿档案走廊向东"));
         Path.Gather(GetWorld(),false);
-        if(S.MarkNode==Fog::AccessDesk)Track(0,Fog::RecordsCase,true);
+        if(S.MarkNode==Fog::AccessDesk&&!S.bRouteMuted)Track(0,S.BeyondLabGate>=0?S.BeyondLabGate:Fog::RecordsCase,true);
         else RefreshRoute();
     }
 }

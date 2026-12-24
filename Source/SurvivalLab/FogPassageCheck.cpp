@@ -161,12 +161,18 @@ bool ARidgeController::PassageTest(const FString& Route)
         Plate.Wear,W.Condition.Sim.S.Clock,W.Condition.Sim.S.Water);
     Verify(W);
     const auto Stock=L.Stock;
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeTurnCheck")))
+    {
+        if(!Test(!S.bRouteMuted,TEXT("explicit surface choice overrides previous cancellation")))return true;
+        Hotkey(EKeys::M);Hotkey(EKeys::BackSpace);Hotkey(EKeys::M);
+        if(!Test(S.bRouteMuted&&Run->Hint.IsEmpty()&&!Run->NextTurn.IsSet(),TEXT("cancel the new surface choice before sealing")))return true;
+    }
     Hotkey(EKeys::F);Hotkey(EKeys::Two);
     if(!Test(bChangingWorld&&V->CrossingReady()&&L.Revision==Rev+1&&L.LastPassage==1&&
         L.Stock==Stock&&L.Returns==0&&!V->SealPassage(W),TEXT("one durable in-transit copy, no premature deposit or second departure")))return true;
     auto* Shadow=NewObject<UFogVoyage>(GetGameInstance());
     Shadow->Load();
-    if(!Test(Shadow->Suspended()&&Shadow->Round.Runners.Num()==1&&Shadow->Ledger.Key()==L.Key(),
+    if(!Test(Shadow->Suspended()&&Shadow->Round.Runners.Num()==1&&Shadow->Round.bRouteMuted==S.bRouteMuted&&Shadow->Ledger.Key()==L.Key(),
         TEXT("new ledger reader sees same manifest")))return true;
     auto& Copy=Shadow->Round.Runners[0];
     if(!Test(Copy.Cargo==W.Cargo&&Copy.Worn.Pouches==W.Worn.Pouches&&Copy.Worn.PocketCells==W.Worn.PocketCells&&
