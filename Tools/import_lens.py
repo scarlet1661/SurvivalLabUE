@@ -25,27 +25,66 @@ if not editor.does_asset_exist(path) or os.getenv("FOGLINE_REIMPORT")==lens_name
         for key,val in values.items():
             result.set_editor_property(key,val)
         return result
-    target=shader("TextureSampleParameter2D",-942,0,texture=editor.load_asset(folder+"/T_Signals"),
+    # The live captures are already high resolution. At HUD size one output
+    # pixel may cover several texels. Integrate linear colour and silhouette
+    # over the same footprint, then tone map the visible surface once.
+    target=shader("TextureObjectParameter",-942,0,texture=editor.load_asset(folder+"/T_Signals"),
                   parameter_name="Capture",sampler_type=u.MaterialSamplerType.SAMPLERTYPE_COLOR)
-    inv=shader("OneMinus",-283,199)
-    assert ed.connect_material_expressions(target,"A",inv,"")
-    assert ed.connect_material_property(inv,"",u.MaterialProperty.MP_OPACITY)
+    uv=shader("TextureCoordinate",-872,156)
     intensity=shader("ScalarParameter",-726,-152,parameter_name="Exposure",default_value=1.0)
     inputs=[]
-    for key in ("Paint","Gain"):
+    for key in ("Plate","Coord","Gain"):
         inp=u.CustomInput()
         inp.set_editor_property("input_name",u.Name(key))
         inputs.append(inp)
-    film=shader("Custom",-380,-121,inputs=inputs,description="Neutral display curve",
-                output_type=u.CustomMaterialOutputType.CMOT_FLOAT3,code="""
-float3 c = max(Paint.rgb*Gain,0.0);
-float lum = dot(c,float3(.2126,.7152,.0722));
-c = lerp(lum.xxx,c,.82);
-return saturate((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14));
+    film=shader("Custom",-380,-121,inputs=inputs,description="Live previews / linear area and coverage",
+                output_type=u.CustomMaterialOutputType.CMOT_FLOAT4,code="""
+uint width,height;
+Plate.GetDimensions(width,height);
+float2 stepX=ddx(Coord),stepY=ddy(Coord);
+float2 extent=float2(width,height);
+float span=max(length(stepX*extent),length(stepY*extent));
+float4 sampleSum=0.;
+[branch] if(span<=1.28)
+{
+    sampleSum=Texture2DSampleLevel(Plate,PlateSampler,Coord,0);
+}
+else if(span<=4.10)
+{
+    [unroll] for(int y=-1;y<=1;y+=2)
+    {
+        [unroll] for(int x=-1;x<=1;x+=2)
+            sampleSum+=Texture2DSampleLevel(Plate,PlateSampler,Coord+.235*(x*stepX+y*stepY),0);
+    }
+    sampleSum*=.25;
+}
+else
+{
+    [unroll] for(int y=-1;y<=1;y++)
+    {
+        [unroll] for(int x=-1;x<=1;x++)
+            sampleSum+=Texture2DSampleLevel(Plate,PlateSampler,Coord+.331*(x*stepX+y*stepY),0);
+    }
+    sampleSum/=9.;
+}
+float coverage=saturate(1.-sampleSum.a);
+float3 c=max(sampleSum.rgb*Gain/max(.018,coverage),0.);
+float lum=dot(c,float3(.2126,.7152,.0722));
+c=lerp(lum.xxx,c,.82);
+// Lift the shoulder straps and dark metal but leave bright fabric and glass alone.
+c*=1.+.27*(1.-smoothstep(.015,.24,lum));
+c=saturate((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14));
+return float4(c,coverage);
 """)
-    assert ed.connect_material_expressions(target,"RGB",film,"Paint")
+    assert ed.connect_material_expressions(target,"",film,"Plate")
+    assert ed.connect_material_expressions(uv,"",film,"Coord")
     assert ed.connect_material_expressions(intensity,"",film,"Gain")
-    assert ed.connect_material_property(film,"",u.MaterialProperty.MP_EMISSIVE_COLOR)
+    colour=shader("ComponentMask",-28,-80,r=True,g=True,b=True,a=False)
+    alpha=shader("ComponentMask",-28,115,r=False,g=False,b=False,a=True)
+    assert ed.connect_material_expressions(film,"",colour,"")
+    assert ed.connect_material_expressions(film,"",alpha,"")
+    assert ed.connect_material_property(colour,"",u.MaterialProperty.MP_EMISSIVE_COLOR)
+    assert ed.connect_material_property(alpha,"",u.MaterialProperty.MP_OPACITY)
     ed.recompile_material(lens)
     assert editor.save_loaded_asset(lens,False)
 assert isinstance(editor.load_asset(path),u.Material)
