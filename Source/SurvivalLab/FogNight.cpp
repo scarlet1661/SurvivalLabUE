@@ -118,7 +118,7 @@ void ARidgeHUD::NightDesk(ARidgeController* PC)
     Type(TEXT("17:40"),X+672,Y+111,155,38,Brass,Dial,1);
     Box(B,Y+90,136,43,TEXT("N  制造"),EKeys::N);
     Box(B+147,Y+90,143,43,TEXT("Tab  储物柜"),EKeys::Tab);
-    Box(B+301,Y+90,143,43,On?TEXT("Esc  停止"):Confirm?TEXT("Esc  取消"):TEXT("Esc  返回"),EKeys::Escape);
+    Box(B+301,Y+90,143,43,On?TEXT("Esc  停止"):Confirm?TEXT("Esc  取消"):TEXT("Esc  行动台"),EKeys::Escape);
     Panel(X,T,828,465,Shade);
     NightScene(L.Journal|(On?16:0),X,T,828,465.75f);
     Wash(X,T+342,828,124,Ghost,Carbon,true);

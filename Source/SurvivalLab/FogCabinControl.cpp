@@ -23,6 +23,11 @@ void AFogCabin::Show(ECabinPage Next)
 
 void AFogCabin::Go(FKey Shortcut)
 {
+    if(Shortcut.IsValid()&&PC->Voyage()&&PC->Voyage()->Suspended()&&Shortcut!=EKeys::P&&Shortcut!=EKeys::F1)
+    {
+        Tell(TEXT("行动暂存中，请先回行动台继续"));
+        return;
+    }
     Show(ECabinPage::Room);
     PC->ViewPage(EFogPage::Depot);
     if(Shortcut.IsValid())PC->Hotkey(Shortcut);
@@ -104,6 +109,12 @@ bool AFogCabin::Route(FKey K)
         return true;
     }
     if(PC->Page!=EFogPage::Field)return false;
+    if(K==EKeys::F4&&DeckShift<0&&!Shore.Active())
+    {
+        if(CarryFrom>=0||bPressed){Tell(TEXT("请先放下物品或按 Esc 取消"));return true;}
+        Go({});
+        return true;
+    }
     if(Panel!=ECabinPage::Room)
     {
         if(K==EKeys::LeftMouseButton)

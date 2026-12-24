@@ -214,7 +214,16 @@ bool AFogCabin::DeckKey(FKey K)
 {
     if(Panel==ECabinPage::Maintenance)
     {
-        if(K==EKeys::Enter)LeaveDeck();
+        if(K==EKeys::Enter||K==EKeys::F4)
+        {
+            LeaveDeck();
+            if(K==EKeys::F4&&DeckShift<0)
+            {
+                const FString Summary=Hint;
+                Go({});
+                PC->Voyage()->Report=Summary;
+            }
+        }
         if(K==EKeys::G||K==EKeys::Escape||K==EKeys::RightMouseButton)Show(ECabinPage::Room);
         return true;
     }
@@ -299,14 +308,15 @@ void ARidgeHUD::DeckUI(AFogCabin* Space)
         Type(TEXT("维护甲板"),A+21,B+34,298,26,Ivory,Heavy);
         Type(Cards==7?FString::Printf(TEXT("巡检完成    /    + %d CR"),ServiceDeck::Pay):FString(TEXT("已完成的检查将保留")),A+21,B+81,342,17,Moss,Heavy);
         Box(A+20,B+113,346,48,Cards==7?TEXT("Enter    结算并回舱"):TEXT("Enter    先回舱"),EKeys::Enter,true);
-        Box(A+20,B+170,346,48,TEXT("Esc    留在甲板"),EKeys::Escape);
+        Box(A+20,B+170,169,48,TEXT("F4  回行动台"),EKeys::F4);
+        Box(A+197,B+170,169,48,TEXT("Esc  留在甲板"),EKeys::Escape);
         return;
     }
     const float A=43,B=Height-126;
     Panel(A,B,297,81,Opacity(Carbon,.85f));
     Panel(A,B,3,81,Brass);
     Type(TEXT("维护甲板"),A+17,B+22,141,18,Ivory,Heavy);
-    Type(TEXT("Esc   回舱"),A+183,B+22,99,14,Paper,Heavy,1);
+    Type(TEXT("Esc   回舱选项"),A+183,B+22,99,14,Paper,Heavy,1);
     const TCHAR* Names[]={TEXT("01  排水"),TEXT("02  水泵"),TEXT("03  回流")};
     for(int I=0;I<3;++I)
     {

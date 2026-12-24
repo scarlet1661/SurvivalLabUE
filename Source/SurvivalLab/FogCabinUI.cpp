@@ -70,25 +70,38 @@ void ARidgeHUD::CabinUI(AFogCabin* Space)
         Type(Weather==2?TEXT("栖潮湾    /    风暴预警"):Weather==1?TEXT("栖潮湾    /    涌浪"):TEXT("栖潮湾    /    轻浪"),60,B+22,276,19,Ivory,Heavy);
         const FString Signal=Fog::FieldName(Route);
         Type(Signal+(Fog::DistrictRaid(Route)?TEXT("    外围行动"):Known?TEXT("    电台已抄收"):TEXT("    等待回电")),60,B+55,290,15,Paper);
+        Box(Width-338,B+39,142,41,TEXT("F4  行动台"),EKeys::F4);
         Box(Width-186,B+39,142,41,TEXT("Esc  离开"),EKeys::Escape);
         return;
     }
     if(Screen==ECabinPage::Drawer){DrawerUI(Space);return;}
     if(Screen==ECabinPage::Room)
     {
-        Space->DrawDestinations(*this,42,32,438);
+        // Fade the scene, not the controls. Esc and the clickable compass use the
+        // same route whether the operator is beside the radio or across the room.
+        const float Age=Space->GetGameTimeSinceCreation();
+        if(Age<.5f)Panel(0,0,Width,Height,Opacity(Dark,1.f-FMath::SmoothStep(.14f,.5f,Age)));
+        const bool Lit=Over(42,28,171,54);
+        Plate(42,28,171,54,Lit?SelectedInk:Opacity(Carbon,.96f),6);
+        Panel(42,29,3,52,Brass);
+        Glyph(Icon::Compass,55,42,26,Brass);
+        Type(TEXT("行动台"),90,45,72,20,Lit?Ivory:Warm,Heavy);
+        Type(TEXT("整备与出击"),90,67,93,14,Paper);
+        KeyTag(169,55,33,TEXT("Esc"),true);
+        Buttons.Add({{42,28},{171,54},EKeys::Escape});
+        Box(221,28,126,54,TEXT("Tab  储物柜"),EKeys::Tab);
+        Box(355,28,125,54,TEXT("F3  个人状态"),EKeys::F3);
+        Space->DrawDestinations(*this,42,90,438);
         if(UFogOrigin::CanInvite(*PC))
-            Type(PC->PersonalStory->Path?TEXT("K    补录呼号"):TEXT("K    补录当班经历"),Width-300,Height-74,258,17,Warm,Heavy,1.f);
-        Type(TEXT("Y    回看开场新闻"),Width-260,Height-40,218,16,Opacity(Paper,.88f),Body,1.f);
-        // No permanent reticle or health strip in quarters.
-        const float Intro=1.f-FMath::SmoothStep(4.f,6.f,Space->GetGameTimeSinceCreation());
+            Box(Width-219,Height-114,177,37,PC->PersonalStory->Path?TEXT("K  补录呼号"):TEXT("K  补录当班经历"),EKeys::K);
+        Box(Width-219,Height-70,177,37,TEXT("Y  回看开场新闻"),EKeys::Y);
+        const float Intro=1.f-FMath::SmoothStep(4.f,6.f,Age);
         if(Intro>0.f)
         {
-            Panel(42,Height-123,291,80,Opacity(Shade,.84f*Intro));
-            Panel(42,Height-123,3,80,Opacity(Brass,Intro));
-            Type(FString(TEXT("泊灯号   /   "))+UFogOrigin::Badge(*PC,TEXT("06"))+TEXT("  个人舱"),61,Height-96,260,21,Opacity(Ivory,Intro),Heavy);
-            Type(TEXT("Esc 行动台   Tab 储物柜   F3 个人"),61,Height-66,260,15,Opacity(Paper,Intro));
+            Panel(42,Height-118,275,41,Opacity(Shade,.84f*Intro));
+            Type(FString(TEXT("泊灯号   /   "))+UFogOrigin::Badge(*PC,TEXT("06"))+TEXT("  个人舱"),55,Height-98,247,18,Opacity(Ivory,Intro),Heavy);
         }
+        Box(42,Height-70,PC->bCaptured?151:187,37,PC->bCaptured?TEXT("L  显示鼠标"):TEXT("L  返回视角"),EKeys::L);
         Type(Space->Hint,Width*.5f-240,Height-83,480,17,Ivory,Heavy,.5f);
         int I=Space->Target();
         if(I>=0)
@@ -96,14 +109,10 @@ void ARidgeHUD::CabinUI(AFogCabin* Space)
             const float A=Width*.5f-90,B=Height*.61f;
             Plate(A,B,180,42,Opacity(Carbon,.87f),6);
             KeyTag(A+11,B+21,26,TEXT("F"),true);
-            Type(Space->Title(I),A+48,B+21,122,17,Ivory,Heavy);
+            Type(I==4?TEXT("电台 · 值班角"):Space->Title(I),A+48,B+21,122,17,Ivory,Heavy);
         }
-        if(!PC->bCaptured&&!PC->bTesting)
-            Type(TEXT("单击空白处进入视角"),Width*.5f-140,Height-78,280,17,Ivory,Heavy,.5f);
-        // The very first world view is still at the training spawn. Blend only
-        // after the newly boarded pawn has supplied its first eye transform.
-        const float Age=Space->GetGameTimeSinceCreation();
-        if(Age<.5f)Panel(0,0,Width,Height,Opacity(Dark,1.f-FMath::SmoothStep(.14f,.5f,Age)));
+        if(!PC->bCaptured)
+            Type(TEXT("单击空白处进入视角"),240,Height-51,186,15,Ivory,Heavy);
         return;
     }
     FString Caption,Info;
@@ -165,5 +174,6 @@ void ARidgeHUD::CabinUI(AFogCabin* Space)
     else if(Screen==ECabinPage::Berth)
         Box(X+18,Y+120,W-36,49,TEXT("Enter  休息"),EKeys::Enter,true);
     Type(Space->Hint,X+21,Y+376,W-44,15,Warm);
-    Box(X+18,Y+396,W-36,38,TEXT("Esc  返回"),EKeys::Escape);
+    Box(X+18,Y+396,156,38,TEXT("F4  行动台"),EKeys::F4);
+    Box(X+182,Y+396,157,38,TEXT("Esc  返回"),EKeys::Escape);
 }

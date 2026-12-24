@@ -1,5 +1,6 @@
 #include "FogCabin.h"
 #include "FogParty.h"
+#include "FogOrigin.h"
 #include "FogSun.h"
 #include "ClinicBody.h"
 #include "Components/SpotLightComponent.h"
@@ -211,12 +212,82 @@ void ARidgeController::CabinBench()
             return Field.Active()&&Field.bValid&&Field.Site.Active()==Reading&&
                 (Reading?Field.Here(*Room)==L.Camp.Lot:Field.Book.Mine(FogReach::Member(*this))<0);
         };
+        auto Dock=[&]()
+        {
+            for(FKey Key:{EKeys::Escape,EKeys::Tab,EKeys::F3,EKeys::L,EKeys::Y,EKeys::Five,EKeys::I})
+                if(!H->Buttons.ContainsByPredicate([&](const auto& B){return B.Key==Key&&B.Size.X>110&&B.Size.Y>34;}))return false;
+            return true;
+        };
         switch(Stage)
         {
+        case 4000:
+            if(Elapsed<10.1f)return;
+            if(!Check(Here()&&Dock()&&Room->Target()!=4,TEXT("persistent shortcuts away from radio after ten seconds")))return;
+            Shot(TEXT("room-idle"));break;
+        case 4001:
+            // The bench normally disables capture. Exercise the routed captured
+            // branch without grabbing the desktop cursor or changing window focus.
+            bCaptured=true;
+            Hotkey(EKeys::LeftMouseButton);
+            if(!Check(Here(),TEXT("captured click never activates a stale destination")))return;
+            bCaptured=true;
+            Hotkey(EKeys::Escape);break;
+        case 4002:
+            if(!Check(Page==EFogPage::Depot&&!bCaptured,TEXT("one Escape opens the desk from free look")))return;
+            Hotkey(EKeys::Escape);break;
+        case 4003:
+            if(!Check(Here()&&Dock()&&FVector::Dist(ProbeOrigin,Ch->GetActorLocation())<2.,TEXT("return to same bunk without walking")))return;
+            if(!Tap(EKeys::Escape))return;break;
+        case 4004:
+            if(!Check(Page==EFogPage::Depot,TEXT("compass click lands on preparation")))return;
+            Hotkey(EKeys::Escape);break;
+        case 4005:if(!Tap(EKeys::F3))return;break;
+        case 4006:
+            if(!Check(PersonalVitals&&Page==EFogPage::Field,TEXT("personal button opens only the personal card")))return;
+            Hotkey(EKeys::Escape);break;
+        case 4007:
+            if(!Check(!PersonalVitals&&Here(),TEXT("back from card does not open the desk")))return;
+            if(!Tap(EKeys::Tab))return;break;
+        case 4008:
+            if(!Check(Room->Panel==ECabinPage::Drawer&&Room->Site==Locker,TEXT("locker button reaches the physical locker")))return;
+            Shot(TEXT("dock-locker"));break;
+        case 4009:if(!Tap(EKeys::F4))return;break;
+        case 4010:
+            if(!Check(Page==EFogPage::Depot,TEXT("single click from locker to preparation")))return;
+            Hotkey(EKeys::Escape);
+            Room->Show(ECabinPage::Passage);Hotkey(EKeys::One);break;
+        case 4011:
+            if(!Check(Room->Panel==ECabinPage::Deck,TEXT("passage leads to embarkation choices")))return;
+            Shot(TEXT("dock-passage"));break;
+        case 4012:if(!Tap(EKeys::F4))return;break;
+        case 4013:
+            if(!Check(Page==EFogPage::Depot&&L.Revision==V->Expected&&L.Credits==V->SampleCount,
+                TEXT("deck shortcut never buys a ride or updates storage")))return;
+            Hotkey(EKeys::Escape);break;
+        case 4014:if(!Tap(EKeys::K))return;break;
+        case 4015:
+            if(!Check(PersonalStory&&PersonalStory->Active(),TEXT("optional identity entry opens from the room")))return;
+            Hotkey(EKeys::End);break;
+        case 4016:
+            if(!Check(!PersonalStory->Active()&&Here(),TEXT("postponing optional history returns to the same room")))return;
+            if(!Tap(EKeys::Y))return;break;
+        case 4017:
+            if(!Check(NewsAt>=0&&bReplaying,TEXT("room news button replays the bulletin")))return;
+            Hotkey(EKeys::Escape);break;
+        case 4018:
+            if(!Check(NewsAt<0&&Here()&&Dock()&&L.Revision==V->Expected,TEXT("replay leaves all navigation and inventory intact")))return;
+            Advance(1);return;
         case 0:
             if(Elapsed<1.f)return;
+            if(!Check(Here()&&Dock(),TEXT("all room shortcuts present at first rendered entry")))return;
             if(!Check(Here()&&L.Camp.Pitched()==Reading&&!V->Suspended(),TEXT("matching cabin, tent and isolated profile")))return;
-            V->Expected=L.Revision;V->SampleCount=L.Credits;Hotkey(EKeys::L);break;
+            V->Expected=L.Revision;V->SampleCount=L.Credits;Hotkey(EKeys::L);
+            if(!Reading)
+            {
+                ProbeOrigin=Ch->GetActorLocation();
+                Shot(TEXT("room-arrival"));Advance(4000);return;
+            }
+            break;
         case 1:Shot(TEXT("cabin"));break;
         case 2:if(!Tap(EKeys::I))return;break;
         case 3:
@@ -264,6 +335,8 @@ void ARidgeController::CabinBench()
                 TEXT("a suspended run explains why LAN is unavailable")))return;
             Hotkey(EKeys::Escape);Hotkey(EKeys::I);Hotkey(EKeys::Five);
             if(!Check(Here()&&Room->Hint.Contains(TEXT("暂存"))&&V->Suspended(),TEXT("both cabin shortcuts guard a suspended run")))return;
+            Hotkey(EKeys::E);
+            if(!Check(Here()&&Room->Hint.Contains(TEXT("暂存"))&&V->Suspended(),TEXT("suspended equipment stays locked in quarters")))return;
             V->Round.bStarted=V->Round.bAway=false;
             if(!Check(L.Credits==V->SampleCount&&L.Revision==V->Expected&&L.Camp.Pitched()==Reading&&
                 !Team->Active()&&!bChangingWorld,TEXT("no fee, save, camp, network or deployment side effects")))return;
@@ -1134,6 +1207,9 @@ void ARidgeController::CabinBench()
             const int Cell=L.Shelves[I].Cell;
             Drag(Ready(Cell+16),Ready(Cell+16));
             if(!Check(Room->InHand.Kind==Mag&&V->Selected.Packed.IsEmpty(),TEXT("simple click in drawer only selects")))return;
+            Hotkey(EKeys::F4);
+            if(!Check(Room->Panel==ECabinPage::Drawer&&Room->InHand.Kind==Mag&&V->Selected.Packed.IsEmpty(),
+                TEXT("desk shortcut cannot drop a selected magazine")))return;
             Drag(Ready(Cell+16),Bag);
             if(!Check(V->Selected.Packed.Contains(FFogTile{Mag,8,false})&&V->LockerItems().Num()==8&&
                 V->FitReady(),TEXT("lower half of a magazine lands at the exact cell in the travel bag")))return;
@@ -1463,7 +1539,9 @@ void ARidgeController::CabinBench()
     }
     if(Stage==8132)
     {
-        Hotkey(EKeys::Escape);Hotkey(EKeys::Escape);Advance(8131);return;
+        Hotkey(EKeys::Escape);
+        if(!Check(Page==EFogPage::Depot,TEXT("watch returns to preparation in one step")))return;
+        Hotkey(EKeys::Escape);Advance(8131);return;
     }
     if(Stage==8131)
     {
@@ -1786,6 +1864,11 @@ void ARidgeController::CabinBench()
         Hotkey(EKeys::F3);
         Hotkey(EKeys::Escape);Hotkey(EKeys::One);Hotkey(EKeys::Three);
         if(!Check(Room->DeckShift==0&&Room->Wheels.Num()==3&&Room->Panel==ECabinPage::Room,TEXT("maintenance uses real deck assets, independent of live inventory")))return;
+        Hotkey(EKeys::Escape);Hotkey(EKeys::F4);
+        if(!Check(Page==EFogPage::Depot&&Room->DeckShift<0&&LockerSave.Cards==0&&L.Credits==1800,
+            TEXT("maintenance reaches preparation in two inputs without awarding unfinished work")))return;
+        Hotkey(EKeys::Escape);Room->Show(ECabinPage::Deck);Hotkey(EKeys::Three);
+        if(!Check(Room->DeckShift==0&&Room->Panel==ECabinPage::Room,TEXT("may resume the same inspection")))return;
         Subtest=0;Advance(20);return;
     }
     const FVector DeckBase=Base+FVector(0,-1000,525);
