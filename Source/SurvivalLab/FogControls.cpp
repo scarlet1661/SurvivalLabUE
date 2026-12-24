@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogFitNote.h"
 #include "FogCabin.h"
 #include "FogWatch.h"
 #include "FogWorkshop.h"
@@ -283,7 +284,7 @@ bool ARidgeController::FieldBagKey(FKey K)
         else if(Choice==FogStore::Mail)Run->LeaveMail(W);
         else if(Choice==FogStore::Echo)Notice(TEXT("回声档案在交付前需随身携带。"));
         else if(!Run->ReleaseExtra(Choice,INDEX_NONE,INDEX_NONE,BagPick))
-        {Notice(TEXT("暂时无法放下，已保留原物品。"));return true;}
+        {Notice(TEXT("物品仍在背包，请移到空地再放下"));return true;}
         PickRow(0);return true;
     }
     if(Ok&&FogStore::IsWearable(Choice))
@@ -435,6 +436,12 @@ bool ARidgeController::FogKey(FKey K)
         if(auto* H=Cast<ARidgeHUD>(GetHUD());H&&PointerDownAt.X>=0)
             if(H->DispatchClick(PointerDownAt.X,PointerDownAt.Y,true))return true;
         bItemInfo=false;return true;
+    }
+    if(Run&&!Run->bReady)
+    {
+        if(F6)Run->SendHome(false);
+        else if(Run->bMapFault&&K==EKeys::LeftMouseButton)OnClick();
+        return true;
     }
     if(K==EKeys::LeftMouseButton)
     {
@@ -643,11 +650,8 @@ bool ARidgeController::FogKey(FKey K)
         }
         return true;
     }
-    if(!Run||!Run->bReady)
-    {
-        if(F6&&Run)Run->SendHome(false);
-        return true;
-    }
+
+    if(!Run)return true;
     if(Page==EFogPage::Resolve)
     {
         if(Run->ShowingLoss())return true;
@@ -800,8 +804,9 @@ bool ARidgeController::FogKey(FKey K)
             FFogGrid Bag(FogStore::BagWidth,Ch->Pack()->Capacity);
             if(!Wear&&!ToRig)
             {
-                if(!W.bHasPack||!Bag.Restore(W.Layout)||!Bag.Insert(Choice))
-                {Notice(W.bHasPack?TEXT("背包里没有足够的连续空格。"):TEXT("先将背包拖到穿戴栏。"));return true;}
+                if(!W.bHasPack){Notice(TEXT("先将背包拖到穿戴栏"));return true;}
+                if(!Bag.Restore(W.Layout)){Notice(TEXT("格位已变，请重开背包再取"));return true;}
+                if(!Bag.Insert(Choice)){Notice(FogFitNote::NoRoom(Bag,Choice));return true;}
                 Bag.Tiles.Last().State=Piece.State;
             }
             const int PreviousCount=W.Worn.Pouches.Num();

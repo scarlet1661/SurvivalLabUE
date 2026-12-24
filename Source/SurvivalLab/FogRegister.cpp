@@ -21,7 +21,7 @@ void UFogOrigin::EnrollKey(ARidgeController& PC,FKey Button)
         if(!Store(PC,true))
         {
             Identity.Invalidate();
-            Trouble=TEXT("未能核对登记记录，请检查本机存档或重开游戏。");
+            Trouble=TEXT("登记未确认，请检查存档权限后重试");
             return;
         }
         if(Path){Leave(PC);return;}
@@ -89,7 +89,7 @@ void UFogOrigin::DrawEnrollment(ARidgeHUD& H,ARidgeController& PC)
     H.Type(TEXT("泊灯号    /    档案室留存"),X+35,Y+432,370,17,Ink,Heavy);
     const float L=609;
     H.Type(Check?TEXT("核对登记名"):TEXT("你希望怎么署名？"),L,182,645,33,Ivory,Heavy);
-    H.Type(Check?TEXT("确认后登记名与编号将固定。"):TEXT("用英文字母开头，可加数字。键盘输入或点选下方按键。"),L,240,655,19,Paper);
+    H.Type(Check?TEXT("确认后登记名与编号不可更改"):TEXT("用英文字母开头，可加数字。键盘输入或点选下方按键。"),L,240,655,19,Paper);
     if(!Check)
     {
         constexpr auto Layout=TEXT("QWERTYUIOPASDFGHJKLZXCVBNM");
@@ -108,7 +108,7 @@ void UFogOrigin::DrawEnrollment(ARidgeHUD& H,ARidgeController& PC)
         H.Type(TEXT("报到后只显示你的当班呼号。"),L+25,396,604,20,Ivory);
         H.Type(bOptional?TEXT("保留现有经历、财物、装备和设置。"):TEXT("不影响配装，也不需要填写真实姓名。"),L+25,438,604,19,Paper);
     }
-    Keycap(L,559,244,58,EKeys::BackSpace,Check?TEXT("退格    修改"):TEXT("退格    删除"));
+    Keycap(L,559,244,58,EKeys::BackSpace,Check?TEXT("退格    返回修改"):TEXT("退格    删一字"));
     Keycap(L+259,559,384,58,EKeys::Enter,Check?TEXT("Enter    确认登记"):TEXT("Enter    核对登记名"),true,Alias.IsEmpty());
     if(bOptional)Keycap(X,650,229,47,EKeys::End,TEXT("End    稍后补录"));
     H.Type(Trouble,L,674,650,18,Alert,Heavy);

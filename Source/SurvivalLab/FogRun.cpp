@@ -360,7 +360,7 @@ void AFogRun::Prepare()
         if(Round.Runners[Id].IsActive())RestorePilot(Id,Restore);
     if(Landing&&(bMapFault||!Voyage->AcceptPassage()))
     {
-        bMapFault=true;Local->Notice(TEXT("交接尚未完成，按 F6 返回后重试。"));return;
+        bMapFault=true;return;
     }
     Round.bAway=false;
     PrepareShotFX();
@@ -703,7 +703,13 @@ void AFogRun::Tick(float Dt)
         if(!Local||!Local->Runner()||!Local->Runner()->Pack())return;
         if(bMapFault)
         {
-            Local->Notice(TEXT("关卡资源不完整，按 F6 返回训练场。"));
+            if(!bFaultShown)
+            {
+                bFaultShown=true;
+                UE_LOG(LogTemp,Warning,TEXT("FOG_FIELD_LOAD_STOP map=%s field=%d slot=%d passage=%d"),
+                    *GetWorld()->GetMapName(),R().MapId,Voyage?Voyage->Slot:INDEX_NONE,Voyage&&Voyage->CrossingReady());
+                Local->SetCapture(false);
+            }
             return;
         }
         Prepare();

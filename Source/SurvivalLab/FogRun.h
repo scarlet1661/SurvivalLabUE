@@ -124,7 +124,7 @@ public:
 #endif
     bool AtLabAccess()const;
     bool PassageKey(FKey Key);
-    bool bMapFault=false;
+    bool bMapFault=false,bFaultShown=false;
     static bool EnterSighting(ARidgeController* PC);
     // Per visit, never carried over to a live raid.
     int32 LaneZero=25;

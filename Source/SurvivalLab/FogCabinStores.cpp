@@ -229,12 +229,15 @@ namespace CabinStock
         auto R=Request;
         if(R.From==Locker)R.From=Depot;
         if(R.To==Locker)R.To=Depot;
-        if(V.Suspended()||V.bWriteBlocked||V.DeskPack.Goal||R.Revision!=V.Ledger.Revision||R.Cell<INDEX_NONE)
-        {V.Report=TEXT("物资状态已变化，请重新选择");return false;}
+        if(V.Suspended()){V.Report=TEXT("行动暂存中，先继续行动再转移");return false;}
+        if(V.bWriteBlocked){V.Report=TEXT("存档只读，未转移，请重开游戏");return false;}
+        if(V.DeskPack.Goal){V.Report=TEXT("正在装卸弹药，完成后再转移");return false;}
+        if(R.Revision!=V.Ledger.Revision||R.Cell<INDEX_NONE)
+        {V.Report=TEXT("库存已变，未转移，请重新选择");return false;}
         if(!R.Wear&&R.Mount!=INDEX_NONE)return false;
         if(!R.Wear&&R.From==R.To&&R.Item.Cell==R.Cell&&R.Item.bTurned==R.Turn)return false;
         if(R.From==Depot&&!V.LockerItems().Contains(R.Item))
-        {V.Report=TEXT("物资状态已变化，请重新选择");return false;}
+        {V.Report=TEXT("物品已变，未转移，请重新选择");return false;}
         if(!R.Wear&&!Accepts(R.To,R.Item.Kind))
         {
             V.Report=R.To==TravelBag?TEXT("原料与预设组件留在舰上，请选随身物品。"):
@@ -248,14 +251,14 @@ namespace CabinStock
         {
             if(R.Cell<0)return false;
             if(V.ShiftStock(R.Item,{R.Item.Kind,R.Cell,R.Turn,R.Item.State}))return true;
-            V.Report=TEXT("位置已占用或超出柜格");return false;
+            V.Report=TEXT("此处放不下，请换柜内空格");return false;
         }
         // All checks run against a copy. From either direction a bad drop
         // must leave the exact variant, its original cell and the save intact.
         auto Next=V.Ledger;
-        if(!Remove(Next,R.From,R.Item)){V.Report=TEXT("物品已移动");return false;}
+        if(!Remove(Next,R.From,R.Item)){V.Report=TEXT("物品已移动，请重新选择");return false;}
         const FFogTile To(R.Item.Kind,R.Cell,R.Turn,R.Item.State);
-        if(!Insert(Next,R.To,To)){V.Report=TEXT("位置已占用或空间不足");return false;}
+        if(!Insert(Next,R.To,To)){V.Report=TEXT("格位不足或被占用，请换位置。物品未动");return false;}
         if(!V.Ledger.Returns&&!V.Selected.Borrowed()&&!V.Selected.Empty())
         {
             auto Fit=Next;

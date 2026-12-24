@@ -21,13 +21,14 @@ bool ARidgeHUD::ReleaseSearch(ARidgeController* PC,FVector2D Point)
     if(BoardPage!=PC->Page||!Run||!Run->bReady||Run->R().bEnded||SearchSerial<0||SearchSerial!=PC->SearchId)return true;
     auto& W=Run->Player();
     auto* Bin=Run->R().Cache(SearchSerial);
-    if(!Bin||!Bin->Readable(W)||Run->Near(W)!=SearchSerial||W.Layout!=Board.Tiles)
+    if(!Bin||!Bin->Readable(W)||Run->Near(W)!=SearchSerial)
     {
-        PC->Notice(TEXT("物品已移动，请重新选择。"));return true;
+        PC->Notice(TEXT("已离开容器，靠近重开。物品未转移"));return true;
     }
+    if(W.Layout!=Board.Tiles){PC->Notice(TEXT("背包格位已变，请重新拖动"));return true;}
     const auto Live=Bin->SearchList(Bin->SeenShelf(Run->MailAt(SearchSerial)));
     if(DragSearch>=0&&(!SearchItems.IsValidIndex(DragSearch)||!Live.Contains(SearchItems[DragSearch])))
-    {PC->Notice(TEXT("物品已移动，请重新选择。"));return true;}
+    {PC->Notice(TEXT("物品已移动，请重新选择。未转移"));return true;}
     const int ToRig=FallenPocketAt(Point);
     if(!Bin->bSearched&&(ToRig>=0||SearchCellAt(Point)>=0))
     {

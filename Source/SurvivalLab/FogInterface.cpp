@@ -44,7 +44,16 @@ bool ARidgeHUD::DrawFog(ARidgeController* PC,ARidgeCharacter* Ch)
     if(!Run)return false;
     if(!Run->bReady)
     {
-        Label(Run->bMapFault?TEXT("场景加载失败    /    F6 返回行动基地"):FString(Fog::FieldName(Run->R().MapId))+TEXT("    /    连接中"),Width*.5f,Height*.5f,22,Ivory,true);
+        if(Run->bMapFault)
+        {
+            const auto* Voyage=PC->Voyage();
+            const bool Pending=Voyage&&Voyage->CrossingReady();
+            Panel(0,0,Width,Height,Carbon);
+            Label(Pending?TEXT("跨区交接未完成"):TEXT("场景未能载入"),Width*.5f,Height*.5f-36,25,Ivory,true);
+            Label(Pending?TEXT("物资仍在途中，回基地核对"):TEXT("回基地重试，仍无法进入请检查游戏文件"),Width*.5f,Height*.5f+3,18,Paper,true);
+            ActionButton(Width*.5f-148,Height*.5f+39,296,50,TEXT("F6   返回行动基地"),EKeys::F6);
+        }
+        else Label(FString(Fog::FieldName(Run->R().MapId))+TEXT("    /    连接中"),Width*.5f,Height*.5f,22,Ivory,true);
         return true;
     }
     if(IndexItem>=0)DrawIndex(PC);

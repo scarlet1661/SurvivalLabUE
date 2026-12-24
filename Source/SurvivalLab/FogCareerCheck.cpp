@@ -157,12 +157,13 @@ void ARidgeController::CareerBench()
             // Deliberately keep the previous stamp. The container is valid but the ledger has changed.
             if(!Guard(UGameplayStatics::SaveGameToSlot(Fixture,V->SlotName(1),0),TEXT("wrote mismatched stamp")))return;
             Reopen();
-            Require(L.Revision==1&&L.Credits==1946&&!V->bWriteBlocked&&V->Slot==0,
+            Require(V->Report.Contains(TEXT("恢复"))&&L.Revision==1&&L.Credits==1946&&!V->bWriteBlocked&&V->Slot==0,
                     TEXT("bad newest record falls back to previous verified balance"));
             Fixture->Format=99;Fixture->Stamp=Fixture->Ledger.Key();
             if(!Guard(UGameplayStatics::SaveGameToSlot(Fixture,V->SlotName(0),0),TEXT("wrote unknown future format")))return;
             Reopen();
-            Require(V->bWriteBlocked&&V->Slot<0&&V->bPractice&&!V->Commit(L)&&V->Start()&&S.bPractice,
+            Require(V->bWriteBlocked&&V->Slot<0&&V->bPractice&&V->Report.Contains(TEXT("原档保留"))&&
+                V->Report.Contains(TEXT("演练"))&&!V->Commit(L)&&V->Report.Contains(TEXT("只读"))&&V->Start()&&S.bPractice,
                     TEXT("two invalid records block all writes but still allow rehearsal"));
             for(int I=0;I<2;++I)
             {

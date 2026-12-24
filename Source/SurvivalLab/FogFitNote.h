@@ -37,6 +37,13 @@ namespace FogFitNote
         return FString::Printf(TEXT("缺 %d×%d 连续空格"),Size.X,Size.Y);
     }
 
+    inline FString NoRoom(const FFogGrid& Grid,int32 Kind)
+    {
+        const bool Short=FogStore::Area(Kind)>Grid.Capacity-Grid.Used();
+        return TEXT("背包")+Space(Grid,{Kind,INDEX_NONE})+
+            (Short?TEXT("，先腾出空间。物品在原处"):TEXT("，整理后再取。物品在原处"));
+    }
+
     FString LockerSpace(const FFogLedger& Candidate);
     FString PackProblem(const FFogEquipment& Fit,const FFogLedger& Ledger);
     FString FieldSpace(const FFogRunner& W,int32 Capacity);

@@ -1,4 +1,5 @@
 #include "FogRun.h"
+#include "FogFitNote.h"
 #include "FogPoint.h"
 #include "FogRoom.h"
 #include "RidgeCharacter.h"
@@ -104,10 +105,10 @@ void AFogRun::Pickup(int32 Id)
     {
         auto* Bag=W.Body->Pack();
         if(Bag->Kg()+Mass(K)+Tile->State.MassDelta()>Bag->MaxKg+.0001f)
-        {Notify(0,TEXT("超过背包负重，物品留在原地。"));return;}
+        {Notify(0,TEXT("超过背包负重，请先减重。物品在原地"));return;}
         FFogGrid Free(BagWidth,Bag->Capacity);
-        if(!Free.Restore(W.Layout)||!Free.Insert(K))
-        {Notify(0,TEXT("背包没有足够的连续空格。"));return;}
+        if(!Free.Restore(W.Layout)){Notify(0,TEXT("格位已变，请重开背包再取"));return;}
+        if(!Free.Insert(K)){Notify(0,FogFitNote::NoRoom(Free,K));return;}
         Free.Tiles.Last().State=Tile->State;
         Transferred=TakeTile(Id,*Tile,&Free.Tiles.Last(),false,false);
         if(Transferred)Notify(0,FString(TEXT("已拾取  "))+Label(K));

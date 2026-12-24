@@ -71,6 +71,13 @@ void ARidgeController::DisplayBench()
     if(!InFog())
     {
         if(Stage==0&&Elapsed<.69f)return;
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFaultAudit"))&&V->Expected==3047)
+        {
+            if(!Check(Page==EFogPage::Depot&&!bStartDepot&&V->Ledger.Revision==0&&V->Slot<0&&
+                GetWorld()->GetMapName().EndsWith(TEXT("Fogline")),TEXT("fault return reached action base without changing rehearsal stock")))return;
+            TakeFrame(TEXT("ui-25-recovered-base"));Advance(3048);V->Expected=0;return;
+        }
+        if(Stage==3048){EndBench();return;}
         if(Stage==0&&H->PendingDisplays.Num())
         {
             if(Elapsed>6.f)
@@ -531,6 +538,20 @@ void ARidgeController::DisplayBench()
         return;
     }
     auto* Run=Fog();
+    // Simulate the fault only after the isolated rehearsal has ended. No assets or profile files are removed.
+    if(Run&&Stage==3046)
+    {
+        if(!Check(!Run->bReady&&Run->bMapFault&&!bCaptured&&H->Buttons.ContainsByPredicate(
+            [](const auto& B){return B.Key==EKeys::F6;}),TEXT("unavailable field offers an actionable uncaptured return")))return;
+        TakeFrame(TEXT("ui-24-missing-map"));Advance(3047);return;
+    }
+    if(Run&&Stage==3047)
+    {
+        // Pointer events dispatch on the next input tick. Check the actual destination after travel.
+        if(Click(EKeys::F6)){V->Expected=3047;Advance(3048);}
+        return;
+    }
+    if(Stage==3048){Check(false,TEXT("fault action did not start level travel"));return;}
     if(!Run||!Run->bReady)return;
     auto& S=Run->R();auto& Me=Run->Player();
     auto* Bag=Ch->Pack();
@@ -1013,7 +1034,14 @@ void ARidgeController::DisplayBench()
         Press(EKeys::Home);Advance();break;
     case 43:if(Click(EKeys::Enter))Advance();break;
     case 44:if(Elapsed<.49f)return;Frame(S.bEnded&&Me.Outcome==EFogOutcome::Abandoned&&V->Ledger.Revision==0,TEXT("ui-23-report"));break;
-    case 45:EndBench();break;
+    case 45:
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFaultAudit")))
+        {
+            if(!Check(S.bEnded&&S.bPractice&&V->Slot<0,TEXT("inject field fault in an empty isolated rehearsal only")))return;
+            UGameplayStatics::SetGamePaused(this,false);
+            Run->bMapFault=true;Run->bReady=false;Advance(3046);break;
+        }
+        EndBench();break;
     default:Check(false,FString::Printf(TEXT("unexpected UI test stage %d"),Stage));break;
     }
 }

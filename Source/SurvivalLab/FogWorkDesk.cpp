@@ -354,7 +354,7 @@ void ARidgeHUD::WorkDesk(ARidgeController* PC)
             Fact(3,TEXT("占用格数"),FString::Printf(TEXT("%d × %d"),Med.Size.X,Med.Size.Y));
         }
         if(Upgrade)RecipeLink(EndX+6,T+211,224,Job.Output+1,FString(TEXT("升级   "))+FogStore::Label(Job.Output+1));
-        else if(Install)Type(TEXT("永久生效"),EndX+10,T+222,216,16,Moss,Heavy,.5f);
+        else if(Install)Type(TEXT("安装于船舱"),EndX+10,T+222,216,16,Moss,Heavy,.5f);
         else Type(FString::Printf(TEXT("储物柜已有  %d"),L.Count(Job.Output)),EndX+10,T+222,216,16,Moss,Heavy,.5f);
         Panel(A+18,T+270,808,1,Rule);
         Model(FogStore::Model(Active),A+18,T+278,60);
@@ -389,7 +389,7 @@ void ARidgeHUD::WorkDesk(ARidgeController* PC)
     {
         Wash(A,T,844,182,SteelPlate,Ghost);
         Model(Job.Model(),A+11,T+2,174);
-        Type(Install?TEXT("永久设施"):Scrap?TEXT("拆解原件"):Group?TEXT("成品装备"):TEXT("加工件"),A+205,T+32,427,15,Brass,Heavy);
+        Type(Install?TEXT("船舱设施"):Scrap?TEXT("拆解原件"):Group?TEXT("成品装备"):TEXT("加工件"),A+205,T+32,427,15,Brass,Heavy);
         Type(Job.Name,A+203,T+77,405,32,Ivory,Heavy);
         Type(Job.Effect,A+205,T+122,Combined.Usable()?421:597,17,Paper);
         if(Combined.Usable())
@@ -440,22 +440,22 @@ void ARidgeHUD::WorkDesk(ARidgeController* PC)
         Type(Credit(Job.ValueIn()-Job.Cost),A+25,T+405,148,20,Paper,Dial);
         Type(Scrap&&Job.Cost?(Job.Output==0?TEXT("拆线费"):Job.Output==FogStore::Regulator?TEXT("校准费"):TEXT("研磨费")):Expanded?TEXT("工费合计"):TEXT("工费"),A+193,T+374,120,15,Ash);
         Type(Credit(Job.Cost),A+193,T+405,130,20,L.Credits>=Job.Cost?Paper:Warm,Dial);
-        Type(Install?TEXT("设施"):Scrap?TEXT("材料售价"):TEXT("成品售价"),A+335,T+374,142,15,Ash);
-        Type(Install?FString(TEXT("永久")):Credit(Job.ValueOut()),A+335,T+405,151,19,Paper,Install?Body:Dial);
+        Type(Install?TEXT("安装数量"):Scrap?TEXT("材料售价"):TEXT("成品售价"),A+335,T+374,142,15,Ash);
+        Type(Install?FString(TEXT("1 件")):Credit(Job.ValueOut()),A+335,T+405,151,19,Paper,Install?Body:Dial);
         Type(TEXT("占用格数"),A+497,T+374,275,15,Ash);
         Type(Space(L)+(Ready?TEXT("    >    ")+Space(Next):FString()),A+497,T+405,306,20,Paper,Dial);
     }
     Panel(A+24,T+433,796,1,Rule);
     const FString Balance=Ready?Credit(Next.Credits):Credit(L.Credits);
-    Type(!Ready?Block:Review?(Scrap?TEXT("确认拆毁原件，无法还原"):Install?TEXT("消耗所列材料并永久安装"):Expanded?TEXT("含缺件加工费，所列材料只扣一次，制成后不可撤销"):TEXT("消耗所列材料，制成后不可撤销")):
-         !V->Report.IsEmpty()?V->Report:Scrap?TEXT("拆解后材料入库，不获得现金"):TEXT("制造后入库，标价仅作比较"),
+    Type(!Ready?Block:Review?(Scrap?TEXT("拆解会销毁原件，无法撤销"):Install?TEXT("扣除所列材料并永久安装，无法撤销"):Expanded?TEXT("含缺件加工费，扣除所列材料，制作不可撤销"):TEXT("消耗所列材料，制成后不可撤销")):
+         !V->Report.IsEmpty()?V->Report:Install?TEXT("安装后永久生效"):Scrap?TEXT("拆解后材料入库，不获得现金"):TEXT("制造后入库，标价仅作比较"),
          A+24,T+462,797,17,Review||!Ready?Warm:Paper,Heavy);
     Type(Ready?TEXT("完成后余额"):TEXT("可用余额"),A+25,T+496,265,14,Ash);
     Type(Balance,A+25,T+524,251,23,Ivory,Dial);
     if(Review&&Ready)
     {
-        Box(A+286,T+487,197,54,TEXT("Esc  取消"),EKeys::Escape);
-        ActionButton(A+496,T+487,320,54,Scrap?TEXT("Enter   确认拆解"):Install?TEXT("Enter   安装"):TEXT("Enter   确认制作"),EKeys::Enter);
+        Box(A+286,T+487,197,54,TEXT("Esc  取消加工"),EKeys::Escape);
+        ActionButton(A+496,T+487,320,54,Scrap?TEXT("Enter   确认拆解"):Install?TEXT("Enter   确认安装"):TEXT("Enter   确认制作"),EKeys::Enter);
     }
     else if(Ready)ActionButton(A+486,T+487,330,54,Scrap?TEXT("X    核对拆解"):TEXT("X    核对工单"),EKeys::X);
     else Box(A+486,T+487,330,54,TEXT("Tab    储物柜"),EKeys::Tab);

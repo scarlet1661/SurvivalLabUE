@@ -395,13 +395,17 @@ void UFogVoyage::Load()
     bWriteBlocked=Unreadable>0&&Slot==-1;
     Selected=Ledger.Outfit();
     if(!bWriteBlocked&&Slot<0)Ledger.GrantStock();
-    if(Unreadable)Report=bWriteBlocked?TEXT("仓库文件异常，已保留原件。可用练习模式。"):TEXT("已从有效的上一份仓库记录恢复。");
+    if(Unreadable)
+    {
+        UE_LOG(LogTemp,Warning,TEXT("FOG_SAVE_LOAD rejected=%d valid_slot=%d rev=%d read_only=%d"),Unreadable,Slot,Ledger.Revision,bWriteBlocked);
+        Report=bWriteBlocked?TEXT("读档异常，原档保留。可演练或重开游戏"):TEXT("一份存档异常，已恢复可用记录");
+    }
     if(Slot>=0)bPractice=false;
     if(bWriteBlocked)bPractice=true;
     bLoaded=true;
     if(!Ledger.Crossing.IsEmpty()&&!RecoverPassage())
     {
-        Report=TEXT("转场记录异常，物资仍在途中。已保护原档。");bWriteBlocked=true;
+        Report=TEXT("交接异常，物资仍在途中，请重开游戏");bWriteBlocked=true;
     }
 }
 bool UFogVoyage::Commit(FFogLedger Next)
@@ -411,17 +415,18 @@ bool UFogVoyage::Commit(FFogLedger Next)
     {Report=TEXT("正在交接随身物资，请先继续行动。");return false;}
     if(Ledger.Transfer.Issued()&&(Ledger.Transfer.Member!=Next.Transfer.Member||
         Next.Duty.Way!=Ledger.Duty.Way||Next.Transfer.Delivered<Ledger.Transfer.Delivered))
-    {Report=TEXT("搬家记录已改变，已保留原档。");return false;}
+    {Report=TEXT("搬家记录已变，原档保留，请重开游戏");return false;}
     if(Ledger.Camp.Pitched()&&(!Next.Camp.Home(Ledger.Camp.Member,Ledger.Camp.Lot)||
         (Next.Camp.Built&Ledger.Camp.Built)!=Ledger.Camp.Built))
-    {Report=TEXT("营地与当前地契不符，已保留原档。");return false;}
+    {Report=TEXT("营地与地契不符，原档保留，请重开游戏");return false;}
     if(bWriteBlocked||Next.Revision!=Ledger.Revision||!Next.Valid())
     {
-        Report=TEXT("存档版本或数据异常，已停止写入");return false;
+        UE_LOG(LogTemp,Warning,TEXT("FOG_SAVE_BLOCK readonly=%d active_rev=%d candidate_rev=%d"),bWriteBlocked,Ledger.Revision,Next.Revision);
+        Report=bWriteBlocked?TEXT("存档只读，原档保留，请重开游戏"):TEXT("存档有变化，未写入，请重开游戏");return false;
     }
     Next.Arrange();
     if(Next.Waiting()>Ledger.Waiting())Next.Arrange(true);
-    if(!Next.Placed()){Report=TEXT("储物柜格位无效，未保存");return false;}
+    if(!Next.Placed()){Report=TEXT("格位冲突，未保存，请整理储物柜再试");return false;}
     // Pair the revision check with the write, even if two clients open the same depot.
     FSystemWideCriticalSection WriteLock(TEXT("SurvivalLab_")+SlotName(0));
     if(!WriteLock.IsValid()){Report=TEXT("其他窗口正在保存，请稍后重试");return false;}
@@ -430,7 +435,7 @@ bool UFogVoyage::Commit(FFogLedger Next)
     {
         auto* Existing=ReadFogSlot(SlotName(Slot));
         bLegacy=Existing&&Existing->Format<Next.SaveFormat();
-        if(!Existing||Existing->Stamp!=Ledger.Key()){Report=TEXT("其他窗口已更新存档，已保留现有记录");return false;}
+        if(!Existing||Existing->Stamp!=Ledger.Key()){Report=TEXT("存档已变化，未覆盖，请重开游戏");return false;}
     }
     else if(UGameplayStatics::DoesSaveGameExist(SlotName(0),0)||UGameplayStatics::DoesSaveGameExist(SlotName(1),0))
     {
@@ -456,7 +461,7 @@ bool UFogVoyage::Commit(FFogLedger Next)
     Out->Format=Next.SaveFormat();Out->Ledger=Next;Out->Stamp=Next.Key();
     if(!UGameplayStatics::SaveGameToSlot(Out,NewSlot,0)){Report=TEXT("存档写入失败，请检查磁盘空间后重试");return false;}
     auto* ReadBack=ReadFogSlot(NewSlot);
-    if(!ReadBack||ReadBack->Format!=Next.SaveFormat()||ReadBack->Stamp!=Next.Key()){Report=TEXT("存档写入后校验失败，请重试");return false;}
+    if(!ReadBack||ReadBack->Format!=Next.SaveFormat()||ReadBack->Stamp!=Next.Key()){Report=TEXT("新档校验失败，请检查磁盘后重试");return false;}
     Ledger=Next;Slot=Other;RefreshClaims();
     if(Selected.Borrowed()&&!CanBorrow())Selected=FFogEquipment{};
     Report.Reset();return true;

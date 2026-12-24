@@ -84,7 +84,7 @@ namespace FogWorks
             const int Output=Fabric?(R==1?0:Cloth):S==Headset?Regulator:S==Mask?Optics:Clasps;
             // Even the best rotating order buys two spools for only 780 CR.
             const int Fee=R!=1?0:Fabric?20:S==Headset?480:S==Mask?420:0;
-            Make(Output,Fee,{{K,1}},!Fee?TEXT("拆下可用材料，原件消耗"):
+            Make(Output,Fee,{{K,1}},!Fee?TEXT("回收可用材料，免加工费"):
                 Fabric?TEXT("拆下织带并重新绕线，原件消耗"):
                 S==Headset?TEXT("取出旧电路重新校准，原件消耗"):
                 TEXT("回收视窗并重新研磨，原件消耗"));
@@ -112,10 +112,10 @@ namespace FogWorks
             case First+7:Make(Kind(Mask,2),90,{{Cloth,1},{Optics,1}});break;
             case First+8:Make(Kind(Safe,2),470,{{Regulator,1},{Clasps,2},{6,1}});break;
             case First+9:
-                J.Name=TEXT("舱壁防潮架");J.Effect=TEXT("储物柜额外永久增加 16 格");
+                J.Name=TEXT("舱壁防潮架");J.Effect=TEXT("储物柜容量增加 16 格");
                 J.Improvement=Rack;J.Inputs={{Cloth,1},{Optics,1},{6,1}};J.Cost=280;break;
             case First+10:
-                J.Name=TEXT("甲板织机");J.Effect=TEXT("每卷布只需 1 个线轴，永久有效");
+                J.Name=TEXT("甲板织机");J.Effect=TEXT("每卷布只需 1 个线轴");
                 J.Improvement=Loom;J.Inputs={{Regulator,1},{Clasps,1},{7,1}};J.Cost=360;break;
             default:return J;
         }

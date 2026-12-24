@@ -16,18 +16,17 @@ void ARidgeHUD::FogMenu(ARidgeController* PC,AFogRun* Run)
     if(PC->Page==EFogPage::Confirm)
     {
         const float X=(Width-704)*.5f,Y=(Height-369)*.5f;
-        PaperWindow(X,Y,704,369,TEXT("放弃行动？"),Location);
-        const bool Safe=W.SafeCount()>0;
+        PaperWindow(X,Y,704,369,S.bPractice?TEXT("结束演练？"):TEXT("放弃行动？"),Location);
         Glyph(Icon::Alert,X+37,Y+114,47,Alert);
-        Type(S.bPractice?TEXT("结束演练，储物柜不变"):Safe?TEXT("放弃将损失身上的装备和未保管物资。"):
-            TEXT("放弃将损失装备和物资，个人保险箱保留。"),X+106,Y+125,566,22,Ivory,Heavy);
-        Type(!S.bPractice&&Safe?FString::Printf(TEXT("已保管   %d 件    /    估值 %d CR"),W.SafeCount(),W.SavedValue()):
-            TEXT("按 F6 可暂存本局并回训练场，退出游戏后失效。"),X+106,Y+165,564,17,Paper);
+        Type(S.bPractice?TEXT("本次演练结束，储物柜不变"):TEXT("随身装备和未保管的物资将丢失"),X+106,Y+125,566,22,Ivory,Heavy);
+        if(!S.bPractice&&W.SafeCount())
+            Type(FString::Printf(TEXT("保留已保管的 %d 件物资   ·   %d CR"),W.SafeCount(),W.SavedValue()),X+106,Y+165,564,17,Paper);
+        else Type(S.bPractice?TEXT("下次演练将重新开始"):TEXT("本局没有已保管的物资"),X+106,Y+165,564,17,Paper);
         Panel(X+36,Y+208,632,1,Rule);
-        Box(X+36,Y+234,311,54,TEXT("Esc  返回暂停菜单"),EKeys::Escape,true);
-        Box(X+357,Y+234,311,54,TEXT("Enter  确认放弃"),EKeys::Enter);
+        Box(X+36,Y+234,311,54,TEXT("Esc  取消，回暂停菜单"),EKeys::Escape,true);
+        Box(X+357,Y+234,311,54,S.bPractice?TEXT("Enter  结束演练"):TEXT("Enter  确认放弃"),EKeys::Enter);
         Panel(X+357,Y+286,311,2,Alert);
-        Box(X+36,Y+302,632,41,TEXT("F6  暂存并回训练场"),EKeys::F6);
+        Box(X+36,Y+302,632,41,TEXT("F6  暂存并回训练场    ·    退出游戏后暂存失效"),EKeys::F6);
         return;
     }
     if(PC->Page==EFogPage::Instructions)

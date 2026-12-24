@@ -246,11 +246,11 @@ bool AFogRun::TakeTile(int32 Id,const FFogTile& From,const FFogTile* Destination
     {
         if(!W.bHasPack){Notify(0,TEXT("先将背包拖到穿戴栏。"));return false;}
         if(Destination->Kind!=K||Destination->State!=From.State||!Next.Restore(W.Layout)||!Next.Place(*Destination))
-        {Notify(0,TEXT("背包这里放不下，物品仍在原位。"));return false;}
+        {Notify(0,TEXT("此处放不下，请换空格。物品未移动"));return false;}
         if(W.Body->Pack()->Kg()+Mass(K)+From.State.MassDelta()>W.Body->Pack()->MaxKg+.0001f)
-        {Notify(0,TEXT("超过背包负重，物品仍在原位。"));return false;}
+        {Notify(0,TEXT("超过背包负重，请先减重。物品在原地"));return false;}
     }
-    else if(Wear&&!IsWearable(K)){Notify(0,TEXT("不匹配的穿戴栏位。"));return false;}
+    else if(Wear&&!IsWearable(K)){Notify(0,TEXT("栏位不匹配，请拖到对应装备栏"));return false;}
     else if(Quick&&(!PocketItem(K)||(Pocket>=0?!W.Worn.PocketFits(K,Pocket):!FFogEquipment(W.Worn).PutPocket(K))))
     {Notify(0,TEXT("快取区放不下，物品仍在原位。"));return false;}
     bool Taken=false;

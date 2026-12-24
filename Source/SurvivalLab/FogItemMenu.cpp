@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogFitNote.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "FogRun.h"
@@ -390,7 +391,7 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
     if(!M.Lines.IsValidIndex(Row))return;
     if(!ItemValid(*PC,M))
     {
-        M={};PC->PickRow(INDEX_NONE);PC->Notice(TEXT("位置或物品已变化，请重新选择。"));return;
+        M={};PC->PickRow(INDEX_NONE);PC->Notice(TEXT("物品位置已变，未操作，请重新选择"));return;
     }
     const auto& Line=M.Lines[Row];
     if(!Line.Enabled)return;
@@ -510,14 +511,14 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
                 else Ch->ItemCue(K,true);
             }
         }
-        else if(V->Report.IsEmpty())V->Report=TEXT("暂时无法操作，物品仍在原位。");
+        else if(V->Report.IsEmpty())V->Report=TEXT("物品未动，请重新选择后再试");
         return;
     }
     if(Op==EOp::Discard&&M.Place==EPlace::Outfit&&M.Index==Pack)
     {
         M.Lines.Reset();M.Active=INDEX_NONE;
-        M.Lines.Add({EOp::Back,EIcon::Return,TEXT("保留背包"),{}});
-        M.Lines.Add({EOp::DiscardPack,EIcon::Down,TEXT("连同包内物资放下"),TEXT("确认")});
+        M.Lines.Add({EOp::Back,EIcon::Return,TEXT("取消，保留背包"),{}});
+        M.Lines.Add({EOp::DiscardPack,EIcon::Down,TEXT("放下整包和包内物资"),TEXT("确认")});
         return;
     }
     auto* Run=PC->Fog();
@@ -540,8 +541,9 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
         else if(Op==EOp::Take)
         {
             FFogGrid To(BagWidth,W.Body->Pack()->Capacity);
-            if(!W.bHasPack||!To.Restore(W.Layout)||!To.Insert(K))
-            {PC->Notice(W.bHasPack?TEXT("背包里没有足够的连续空格。"):TEXT("请先穿戴背包。"));return;}
+            if(!W.bHasPack){PC->Notice(TEXT("先穿戴背包再取"));return;}
+            if(!To.Restore(W.Layout)){PC->Notice(TEXT("格位已变，请重开背包再取"));return;}
+            if(!To.Insert(K)){PC->Notice(FogFitNote::NoRoom(To,K));return;}
             To.Tiles.Last().State=Item.State;
             Done=Run->TakeTile(Serial,Item,&To.Tiles.Last(),false,false);
         }
@@ -631,7 +633,7 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
         default:break;
     }
     if(Done){if(PC->Page==PageBefore)PC->PickRow(INDEX_NONE);}
-    else if(PC->MessageEnd<=0.)PC->Notice(TEXT("暂时无法操作，物品仍在原位。"));
+    else if(PC->MessageEnd<=0.)PC->Notice(TEXT("物品未动，请重新选择后再试"));
 }
 
 // Walk a copy in feed order. The magazine body always keeps its original capacity.

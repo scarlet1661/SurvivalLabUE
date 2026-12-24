@@ -685,7 +685,7 @@ void AFogRun::FinishSearch(FFogRunner& Who,int32 Single)
         Who.NextPlan=0;
         UE_LOG(LogTemp,Display,TEXT("FOG_RESTOCK runner=%d wanted=%d source=%d remaining=%d t=%.2f"),Who.Id,Needed,Id,C->Contents.Num(),R().Elapsed);
     }
-    if(!Taken){Notify(Who.Id,TEXT("背包空间不足，按 Tab 整理。"));return;}
+    if(!Taken){Notify(Who.Id,TEXT("背包装不下，请整理或减重后再取"));return;}
     if(auto* P=Node(Id))P->ShowStock(*C,Id>=Fog::FirstDrop&&!C->bSupply);
     if(Discovered)Stamp(Who,*C);
     Who.Body->Cue(TEXT("bag"),.36f);
@@ -725,7 +725,7 @@ void AFogRun::Remove(int32 Item,int32 BagTile)
     if(!PlaceDrop(C))
     {
         R().Caches.Pop();--R().NextSerial;
-        Notify(0,TEXT("无法放下物资，物品仍在背包。"));return;
+        Notify(0,TEXT("物资仍在背包，请移到空地再放下"));return;
     }
     if(BagTile!=INDEX_NONE)Me.Layout.RemoveAt(BagTile);
     Me.Cargo.RemoveSingle(Item);ApplyCargo(Me);Me.Body->ItemCue(Item,true);
