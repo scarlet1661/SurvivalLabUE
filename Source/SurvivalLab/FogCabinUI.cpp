@@ -162,7 +162,7 @@ void ARidgeHUD::CabinUI(AFogCabin* Space)
     }
     else if(Screen==ECabinPage::Mess)
     {
-        Row(0,TEXT("接取委托"),TEXT("行动任务"),Icon::File);
+        Row(0,TEXT("行动委托"),TEXT("查看与改接"),Icon::File);
         Row(1,TEXT("值班角"),TEXT("电台与记录"),Icon::Radio);
         Row(2,TEXT("用餐"),Save.Fed?TEXT("已补充"):TEXT("免费餐食与饮水"),Icon::Crate);
     }

@@ -4,7 +4,7 @@
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "FogRun.h"
-#include "FogCareer.h"
+#include "FogContractChoice.h"
 #include "FogPoint.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"

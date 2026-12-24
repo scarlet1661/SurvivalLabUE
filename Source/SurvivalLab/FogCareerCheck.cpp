@@ -1,7 +1,7 @@
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
-#include "FogCareer.h"
+#include "FogContractChoice.h"
 #include "FogRun.h"
 #include "FogPoint.h"
 #include "Components/StaticMeshComponent.h"
@@ -319,6 +319,20 @@ void ARidgeController::CareerBench()
             Require(L.Count(FogStore::Supply(2,6,true))==1,TEXT("postmark packet remains in locker after coming home"));
             if(!Guard(L.Standing()==1&&L.Credits==7840&&L.Revision==6&&L.Streak==1&&L.HighStreak==1&&
                 L.Completed[0]==1&&L.Returns==1&&L.Expeditions==1&&V->Module==-1,TEXT("first completed contract stored exactly once")))return;
+            Press(EKeys::Q);Advance(405);return;
+        }
+        if(V->Phase==4&&Stage==405)
+        {
+            const Fog::FContractPick Pick(*V,Choice);
+            if(!Guard(Page==EFogPage::Contracts&&Pick.Current&&Pick.Guild==0&&Pick.Done==1&&
+                FString(Pick.Job().Name)==TEXT("最后一班")&&Pick.Action()==TEXT("Enter  返回整备"),
+                TEXT("paid chapter shows next job immediately, no claim-again action")))return;
+            Snapshot(TEXT("career-08-next"));Press(EKeys::Enter);Advance(406);return;
+        }
+        if(V->Phase==4&&Stage==406)
+        {
+            if(!Guard(Page==EFogPage::Depot&&L.Standing()==1&&L.Credits==7840&&L.Revision==6&&L.Completed[0]==1&&
+                L.Count(FogStore::Supply(2,6,true))==1,TEXT("return after payout cannot grant again")))return;
             V->SampleCount=L.Stock[3];V->Expected=L.Stock[2];
             OpenOrder(FogStore::Device+Fog::Carrier);Press(EKeys::Down);Press(EKeys::X);Advance(1);return;
         }

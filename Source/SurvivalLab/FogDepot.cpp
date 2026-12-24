@@ -1,7 +1,7 @@
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
 #include "FogRun.h"
-#include "FogCareer.h"
+#include "FogContractChoice.h"
 #include "FogStyle.h"
 #include "FogWorkshop.h"
 #include "Misc/EngineVersion.h"
@@ -66,7 +66,8 @@ void ARidgeHUD::Depot(ARidgeController* PC)
                 Wash(X+72,A+3,60,113,Ghost,Shade);
             }
             Type(Workshop?Fog::Recipe(I).Name:Fog::Sponsor(Id),X+149,A+40,192,22,I==Pick?Ivory:Paper,Heavy);
-            if(Equipped)Type(Workshop?TEXT("已装配"):Id<0?TEXT("当前"):TEXT("已接取"),X+336,A+40,84,15,Moss,Heavy,1);
+            if(Equipped)Type(Workshop?TEXT("已装配"):Id<0?TEXT("当前"):
+                Fog::DistrictRaid(V->MapId)?TEXT("保留中"):TEXT("已接取"),X+336,A+40,84,15,Moss,Heavy,1);
             if(Workshop)
             {
                 const int Need=Fog::Recipe(I).Level;
@@ -167,9 +168,10 @@ void ARidgeHUD::Depot(ARidgeController* PC)
         }
         else
         {
-            const int Guild=Pick==Fog::Guilds?-1:Pick;
-            const int Done=Guild>=0?L.Completed[Guild]:0;
-            const auto& Job=Fog::ContractInfo(Guild,Done);
+            const Fog::FContractPick OrderPick(*V,Pick);
+            const int Guild=OrderPick.Guild,Done=OrderPick.Done;
+            const auto& Job=OrderPick.Job();
+            const bool Street=Fog::DistrictRaid(V->MapId);
             if(Pick==3&&Fog::DistrictRaid(V->MapId))StreetCard(V->MapId,B,T,832,212);
             else if(Pick==3)Scenic(V->MapId,B,T,832,212);
             else Scenic(Pick==0?0:Pick==1?2:3,B,T,832,212,Pick==1?.28f:.54f);
@@ -178,6 +180,9 @@ void ARidgeHUD::Depot(ARidgeController* PC)
             Panel(B,T,4,212,Brass);
             Wash(B,T+55,832,158,Ghost,Shade,true);
             Type(Fog::Sponsor(Guild),B+30,T+48,331,19,Warm,Heavy);
+            const TCHAR* State=OrderPick.Current?(Guild>=0?(Street?TEXT("保留中"):TEXT("已接取")):TEXT("当前")):
+                Guild<0?TEXT("预览"):OrderPick.Replacing?TEXT("可改接"):TEXT("可接取");
+            Type(State,B+560,T+48,238,18,OrderPick.Current?Moss:Warm,Heavy,1);
             Type(Job.Name,B+28,T+118,656,42,Ivory,Heavy);
             Type(Job.Text,B+31,T+176,765,19,Ivory);
             if(Guild>=0)
@@ -204,10 +209,12 @@ void ARidgeHUD::Depot(ARidgeController* PC)
                     if(Required>V->Level)DeliveryTerms+=TEXT("  ·  回整备调难度");
                 }
                 if(!DeliveryTerms.IsEmpty())Type(DeliveryTerms,B+33,T+355,472,17,Required>V->Level?Warm:Paper);
-                Type(FString(TEXT("行动中  "))+PC->KeyName(EKeys::Seven)+TEXT("  追踪委托"),B+509,T+355,290,16,Ash,Body,1);
+                if(Street)Type(TEXT("行程图换至北岭或沉泵湾"),B+509,T+355,290,16,Warm,Heavy,1);
+                else if(OrderPick.Current)Type(FString(TEXT("行动中  "))+PC->KeyName(EKeys::Seven)+TEXT("  追踪委托"),B+509,T+355,290,16,Ash,Body,1);
+                else if(OrderPick.Replacing)Type(FString(TEXT("将替换  "))+Fog::ContractInfo(V->Contract,L.Completed[V->Contract]).Name,B+509,T+355,290,16,Warm,Body,1);
                 Wash(B+18,T+405,389,83,Opacity(Moss,.078f),Ghost);
                 Panel(B+18,T+405,2,83,Moss);
-                Type(V->bPractice?TEXT("演练预估"):TEXT("撤离时自动交付"),B+30,T+424,238,16,Paper);
+                Type(Street?TEXT("其他地区报酬"):V->bPractice?TEXT("演练预估"):TEXT("达标撤离时自动交付"),B+30,T+424,238,16,Paper);
                 if(!V->bPractice&&Job.Ammo!=INDEX_NONE)Type(TEXT("+ ")+FogStore::Label(Job.Ammo),B+247,T+461,164,18,Moss);
                 Type(TEXT("+ ")+Credit(Job.Reward+240*V->Level),B+30,T+461,248,29,Moss,Dial);
             }
@@ -216,9 +223,7 @@ void ARidgeHUD::Depot(ARidgeController* PC)
                 Type(TEXT("无委托奖金"),B+29,T+271,680,25,Ivory,Heavy);
                 Type(TEXT("物资、复线交件和撤离照常结算"),B+30,T+330,745,17,Paper);
             }
-            const TCHAR* Action=Guild==V->Contract?TEXT("Enter  返回整备"):Guild<0?TEXT("Enter  改为自由行动"):
-                V->Contract<0?TEXT("Enter  接取委托"):TEXT("Enter  改接委托");
-            ActionButton(B+421,T+416,377,63,Action,EKeys::Enter);
+            ActionButton(B+421,T+416,377,63,OrderPick.Action(),EKeys::Enter);
             if(V->bPractice)Type(TEXT("演练不保存进度，不发报酬"),B,T+541,814,16,Warm);
         }
         return;

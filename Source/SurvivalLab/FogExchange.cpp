@@ -12,6 +12,21 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/BoxComponent.h"
+
+namespace
+{
+    // station_hardware.terminal gives each service desk a separate 61 x 125 x 198
+    // blocker. Its face is the interaction surface. Keep other walls opaque.
+    bool TerminalFace(int32 Site,const FVector& Anchor,const FHitResult& Hit)
+    {
+        if(Site<Fog::Relay||Site>Fog::Echo)return false;
+        const auto* Shell=Cast<ARidgeBarrier>(Hit.GetActor());
+        if(!Shell||Hit.GetComponent()!=Shell->Shape.Get())return false;
+        const auto& B=Shell->Shape->Bounds;
+        return B.Origin.Equals(Anchor+FVector(0,0,99),1.)&&B.BoxExtent.Equals(FVector(30.5,62.5,99),1.);
+    }
+}
 
 int32 AFogRun::Near(const FFogRunner& Who,bool bIncludeExits,bool Inspect)const
 {
@@ -84,6 +99,7 @@ int32 AFogRun::Near(const FFogRunner& Who,bool bIncludeExits,bool Inspect)const
             if(GetWorld()->LineTraceSingleByChannel(Occlusion,Feet+FVector(0,0,Body?63:90),At+FVector(0,0,Body?19:94),
                 ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FogReach),false,Who.Body.Get()))&&
                 Occlusion.GetActor()!=Pair.Value.Get()&&Occlusion.GetActor()!=Pair.Value->CaseWall.Get()&&
+                !TerminalFace(I,At,Occlusion)&&
                 (Looking||Pinned>=0||FVector::Dist2D(Occlusion.ImpactPoint,At)>(Body?10.:82.)))continue;
         }
         Best=Score;Result=I;

@@ -64,7 +64,10 @@ void ARidgeHUD::FieldOrders(ARidgeController* PC,AFogRun* Run)
         if(Active)Box(L+574,H+42,188,47,Action,Key);
         else Type(Action,L+566,H+65,185,16,Ash,Heavy,1);
     };
-    Row(0,Icon::File,Signed?Fog::Sponsor(S.Contract):TEXT("行动"),
+    const int Gate=Signed&&W.Body.IsValid()&&W.IsActive()?Run->ParcelGate(W):INDEX_NONE;
+    const bool Ready=Signed&&Gate>=0&&Run->Open(Gate,W)&&Fog::Fulfilled(S.Contract,S.Chapter,W,S.Level,Gate);
+    const FString Status=Ready?(S.bPractice?TEXT("演练达标"):TEXT("可撤离交付")):TEXT("进行中");
+    Row(0,Icon::File,Signed?FString(Fog::Sponsor(S.Contract))+TEXT("   /   ")+Status:FString(TEXT("行动")),
         Signed?FString(Fog::ContractInfo(S.Contract,S.Chapter).Name):FString(TEXT("自由行动")),
         Signed?Run->OrderBrief():Run->HasLoad(W)?FString(TEXT("携带物资撤离")):FString(TEXT("收集物资，选择撤离口")),
         Signed?(!S.bRouteMuted&&S.MarkNode<0&&S.Focus==6?TEXT("7  追踪中"):TEXT("7  追踪委托")):TEXT("2  撤离口"),Signed?EKeys::Seven:EKeys::Two);

@@ -129,7 +129,34 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeOrderStep")))
     if(Stage==12)
     {
         Require(Run->OrderReceipt==8&&Run->ParcelBrief().Contains(TEXT("中继台"))&&Run->LineTarget(W)==Fog::Relay,TEXT("parcel relay is a separate objective"));
-        MoveToSite(Fog::Relay);Run->RegisterLine(W,Fog::Relay);
+        SetControlRotation(FRotator(-9,0,0));
+        for(int Id:{Fog::Dispatch,Fog::Receipt,Fog::Echo,Fog::Relay})
+        {
+            MoveToSite(Id);
+            if(!Guard(Run->Near(W)==Id,*FString::Printf(TEXT("console %d accepts its own front panel"),Id)))return;
+        }
+        // Even a partition 62 cm from the interaction origin blocks use.
+        const FTransform Location(Run->Spot(Fog::Relay)+FVector(-62,0,99));
+        auto* Partition=GetWorld()->SpawnActorDeferred<ARidgeBarrier>(ARidgeBarrier::StaticClass(),Location,
+            nullptr,nullptr,ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+        if(!Guard(Partition!=nullptr,TEXT("isolate relay with thin wall")))return;
+        Partition->HalfSize=FVector(3,62.5,99);Partition->FinishSpawning(Location);
+        Run->RegisterLine(W,Fog::Relay);
+        const bool Blocked=Run->Near(W)!=Fog::Relay&&!S.Line.bCheckIn;
+        Partition->SetActorEnableCollision(false);Partition->Destroy();
+        if(!Guard(Blocked,TEXT("a real partition still blocks relay registration")))return;
+        Run->RegisterLine(W,Fog::Relay);
+        if(!S.Line.bCheckIn)
+        {
+            FHitResult Hit;
+            const auto Foot=Ch->FootPoint();
+            const auto Goal=Run->Spot(Fog::Relay);
+            GetWorld()->LineTraceSingleByChannel(Hit,Foot+FVector(0,0,90),Goal+FVector(0,0,94),
+                ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FogTestRelay),false,Ch));
+            UE_LOG(LogTemp,Error,TEXT("RELAY_PROBE near=%d want=%d mail=%d page=%d hit=%s %s at=%s foot=%s goal=%s"),
+                Run->Near(W),Fog::NextDesk(S,W),int(W.bMail),int(Page),*GetNameSafe(Hit.GetActor()),*GetNameSafe(Hit.GetComponent()),
+                *Hit.ImpactPoint.ToString(),*Foot.ToString(),*Goal.ToString());
+        }
         if(!Guard(S.Line.bCheckIn,TEXT("register parcel at real desk")))return;
         Advance();return;
     }

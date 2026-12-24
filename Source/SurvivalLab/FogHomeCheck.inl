@@ -29,7 +29,41 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeTripTest")))
         case 17:Press(EKeys::Right);Press(EKeys::Enter);Advance();break;
         case 18:Press(EKeys::Q);Advance();break;
         case 19:Frame(Page==EFogPage::Contracts&&Choice==1&&V->Contract==1,TEXT("trip-accepted"));break;
-        case 20:if(Click(EKeys::O))Advance();break;
+        case 20:
+        if(!Check(Fog::FContractPick(*V,Choice).Action()==TEXT("Enter  返回整备")&&
+            H->Buttons.FilterByPredicate([](const auto& B){return B.Key==EKeys::Enter;}).Num()==1,
+            TEXT("accepted job has one return button and no sign-again action")))return;
+        if(Click(EKeys::F9,3))Advance(190);break;
+    case 190:
+        if(!Check(Choice==3&&V->Contract==1&&Fog::FContractPick(*V,Choice).Action()==TEXT("Enter  改为自由行动"),
+            TEXT("mouse selects free preview only")))return;
+        if(Click(EKeys::Enter))Advance();break;
+    case 191:
+        if(!Check(Page==EFogPage::Depot&&V->Contract==-1,TEXT("clicked action changes to free deployment")))return;
+        Press(EKeys::Q);Advance();break;
+    case 192:
+        if(!Check(Choice==Fog::Guilds&&Fog::FContractPick(*V,Choice).Current,TEXT("free row current on reopen")))return;
+        if(Click(EKeys::F9,1))Advance();break;
+    case 193:Frame(Choice==1&&V->Contract==-1&&Fog::FContractPick(*V,Choice).Action()==TEXT("Enter  接取 · 北线来电"),
+        TEXT("trip-available"));break;
+    case 194:if(Click(EKeys::Enter))Advance();break;
+    case 195:
+        if(!Check(Page==EFogPage::Depot&&V->Contract==1,TEXT("mouse signs named job once")))return;
+        Press(EKeys::Q);Advance();break;
+    case 196:if(Click(EKeys::F9,0))Advance();break;
+    case 197:Frame(Choice==0&&V->Contract==1&&Fog::FContractPick(*V,Choice).Action()==TEXT("Enter  改接 · 两地邮戳"),
+        TEXT("trip-change"));break;
+    case 198:if(Click(EKeys::Escape))Advance();break;
+    case 199:
+        if(!Check(Page==EFogPage::Depot&&V->Contract==1,TEXT("escape discards click preview")))return;
+        Press(EKeys::Q);Advance();break;
+    case 200:
+        if(!Check(Choice==1&&V->Contract==1,TEXT("back to accepted row")))return;
+        if(Click(EKeys::Enter))Advance();break;
+    case 201:
+        if(!Check(Page==EFogPage::Depot&&V->Contract==1&&!V->Ledger.Standing(),TEXT("click on current returns without reward")))return;
+        Press(EKeys::Q);Advance();break;
+    case 202:if(Click(EKeys::O))Advance(21);break;
         case 21:Press(EKeys::Right);Advance();break;
         case 22:Frame(Page==EFogPage::Itinerary&&PanelReturn==EFogPage::Contracts&&Choice==1&&
             V->MapId==0&&PreviewField==1&&V->Contract==1,TEXT("trip-commission"));break;
@@ -43,7 +77,9 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeTripTest")))
         case 28:Frame(Page==EFogPage::Depot&&V->MapId==Fog::Hall&&V->Contract==1&&V->Selected.Pouches.Num()==3&&
             V->Selected.Rank[FogStore::Primary]==1&&V->Selected.Rank[FogStore::Pack]==1&&
             FogStore::Rounds(V->Selected.PlannedMagazine(FogStore::Primary))==FogStore::RifleSize,TEXT("trip-ready"));break;
-        case 29:Press(EKeys::E);Advance();break;
+        case 29:Press(EKeys::Q);Advance(203);break;
+    case 203:Frame(Choice==1&&V->Contract==1&&V->MapId==Fog::Hall,TEXT("trip-away"));break;
+    case 204:Press(EKeys::Escape);Press(EKeys::E);Advance(30);break;
         case 30:Frame(Page==EFogPage::Loadout&&V->MapId==Fog::Hall,TEXT("trip-check-kit"));break;
         default:EndBench();break;
     }

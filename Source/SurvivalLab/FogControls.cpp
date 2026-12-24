@@ -6,7 +6,7 @@
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "FogRun.h"
-#include "FogCareer.h"
+#include "FogContractChoice.h"
 #include "FogBasin.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Kismet/GameplayStatics.h"
@@ -603,9 +603,10 @@ bool ARidgeController::FogKey(FKey K)
             if(Prev||Up||Next||Down)Choice=(Choice+(Prev||Up?Fog::Guilds:1))%(Fog::Guilds+1);
             if(Ok||Back||K==EKeys::Q)
             {
-                if(Ok)
+                const Fog::FContractPick OrderPick(*V,Choice);
+                if(Ok&&!OrderPick.Current)
                 {
-                    V->Contract=Choice==Fog::Guilds?-1:Choice;
+                    V->Contract=OrderPick.Guild;
                     V->Report.Reset();
                     Ch->Cue(TEXT("paper"),.23f);
                 }
@@ -667,7 +668,7 @@ bool ARidgeController::FogKey(FKey K)
             V->Report.Reset();DepartureReason.Reset();
             return true;
         }
-        if(Fog::DistrictRaid(V->MapId)&&(K==EKeys::M||K==EKeys::Q))
+        if(Fog::DistrictRaid(V->MapId)&&K==EKeys::M)
         {
             V->Report=TEXT("街区自由出击，原委托保留。按 D 返回试验区。");
             return true;
