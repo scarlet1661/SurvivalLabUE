@@ -46,7 +46,11 @@ def material(src, name, finish=None, *, garment=False, gltf=False):
         put(mat,used_with_skeletal_mesh=True)
 
     def node(index, suffix, compression, sampler):
-        img = texture(src, name, suffix, compression, gltf)
+        if src is None:
+            img = lib.load_asset(base + '/Field/T_' + name + '_' + suffix)
+            assert img and img.get_editor_property('compression_settings') == compression, (name, suffix)
+        else:
+            img = texture(src, name, suffix, compression, gltf)
         return put(edit.create_material_expression(mat, u.MaterialExpressionTextureSample, -450, index * 324),
                    texture=img, sampler_type=sampler)
 
