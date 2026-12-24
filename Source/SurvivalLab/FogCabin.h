@@ -170,6 +170,7 @@ public:
     void BerthCamera(struct FMinimalViewInfo& Out)const;
     float BerthFade()const;
     FString Hint;
+    void Tell(const FString& Text);
     float MessageUntil=0;
     UPROPERTY() TObjectPtr<ARidgeController> PC;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Door;
@@ -214,7 +215,6 @@ private:
     bool bTrackPage=false,bPagePending=false;
     void Use(int32 Index);
     void Go(FKey Shortcut);
-    void Tell(const FString& Text);
     void DoorStep(float Dt);
     bool MenuKey(FKey K);
     bool bEntering=false;

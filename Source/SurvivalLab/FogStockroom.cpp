@@ -4,6 +4,133 @@
 #include "FogWorkshop.h"
 #include "FogCabinStores.h"
 
+// Filters are a visual lens over real cells. They never repack the ledger.
+namespace
+{
+    const TCHAR* const Groups[]={TEXT("全部"),TEXT("武器"),TEXT("穿戴"),TEXT("弹药"),TEXT("配件"),TEXT("补给"),TEXT("其他")};
+    int LockerFamily(int Id)
+    {
+        using namespace FogStore;
+        if(RifleGun(Id)||IsSidearm(Id))return 1;
+        if(IsWearable(Id))return 2;
+        if(IsBox(Id)||IsMag(Id))return 3;
+        if(IsInsert(Id))return 4;
+        return PocketItem(Id)||Id==Water||Id==Patch?5:6;
+    }
+
+    // Simulate each return in pack order so a large piece that won't fit
+    // does not block smaller pieces. Persist just once, via the fitting path.
+    int UnpackToShelf(UFogVoyage& V,FFogTile& Last)
+    {
+        auto Fit=V.Selected;
+        const auto& L=V.Ledger;
+        const int Total=Fit.Packed.Num();
+        if(!Total||Fit.Borrowed()){V.Report=TEXT("背包没有可转移的物品");return 0;}
+        const auto Before=V.LockerItems();
+        int Free=L.Capacity();
+        if(L.Returns)for(const auto& T:Before)Free-=FogStore::Area(T.Kind);
+        FFogTile Moved;
+        for(int I=0;I<Fit.Packed.Num();)
+        {
+            const int Area=FogStore::Area(Fit.Packed[I].Kind);
+            if(L.Returns&&Area>Free){++I;continue;}
+            auto Next=Fit;
+            Next.Packed.RemoveAt(I);
+            if(L.Returns)
+            {
+                auto Trial=L;
+                if(!Trial.Dress(Next)){V.Report=TEXT("库存有变，背包未动");return 0;}
+                Trial.Arrange();
+                if(Trial.Waiting()>L.Waiting())Trial.Arrange(true);
+                if(Trial.Waiting()>L.Waiting()){++I;continue;}
+            }
+            if(L.Returns)Free-=Area;
+            Moved=Fit.Packed[I];
+            Fit=MoveTemp(Next);
+        }
+        const int Left=Fit.Packed.Num(),Done=Total-Left;
+        if(Done)
+        {
+            if(!V.SetFit(MoveTemp(Fit)))return 0;
+            const auto After=V.LockerItems();
+            for(const auto& T:After)if(T.Kind==Moved.Kind&&T.State==Moved.State)
+            {
+                Last=T;
+                if(!Before.Contains(T))break;
+            }
+        }
+        V.Report=FString::Printf(TEXT("背包 → 储物柜    已移 %d 件    未移 %d 件"),Done,Left);
+        if(Left)V.Report+=TEXT("    /    柜内空间不足");
+        return Done;
+    }
+}
+
+FString ARidgeController::ShelfLabel()const
+{
+    return FString::Printf(TEXT("7  筛选 · %s"),Groups[ShelfGroup]);
+}
+bool ARidgeController::ShelfMatches(int32 Kind)const
+{
+    return !ShelfGroup||LockerFamily(Kind)==ShelfGroup;
+}
+void ARidgeController::RestoreShelf(int32& Top,int32 Lines,bool Select)
+{
+    auto* V=Voyage();
+    if(!V)return;
+    // A commit alternates between two backup slots for the same player.
+    const FString ProfileName=V->SlotName(0);
+    if(ShelfProfile!=ProfileName)
+    {
+        ShelfProfile=ProfileName;ShelfGroup=0;ShelfMark={};
+    }
+    if(ShelfMark.Kind>=0&&!V->LockerItems().Contains(ShelfMark))ShelfMark={};
+    if(Select&&ShelfGroup)Choice=INDEX_NONE;
+    if(ShelfMark.Kind>=0)
+    {
+        const int Start=ShelfMark.Cell/FogStore::DepotWidth;
+        Top=FMath::Clamp(Top,Start+FogStore::Shape(ShelfMark.Kind,ShelfMark.bTurned).Y-Lines,Start);
+        if(Select)Choice=V->Ledger.Shelves.IndexOfByKey(ShelfMark);
+    }
+    Top=FMath::Clamp(Top,0,FMath::Max(0,V->Ledger.Capacity()/FogStore::DepotWidth-Lines));
+}
+
+bool ARidgeController::ShelfKey(FKey K,int32& Top,int32 Lines,bool Drawer)
+{
+    if(K!=EKeys::Seven&&K!=EKeys::Eight&&K!=EKeys::Nine)return false;
+    auto* V=Voyage();
+    if(!V||V->DeskPack.Goal||bFitDrag)return true;
+    if(auto* H=Cast<ARidgeHUD>(GetHUD());H&&(H->DragIndex>=0||H->DragQuick>=0||H->DragWear>=0||H->DragPacked>=0))return true;
+    RestoreShelf(Top,Lines,false);
+    if(K==EKeys::Nine)
+    {
+        if(V->Suspended()||V->bWriteBlocked){V->Report=TEXT("暂时无法改动库存，背包未动");return true;}
+        FFogTile Item;
+        if(!UnpackToShelf(*V,Item))return true;
+        ShelfMark=Item;
+        SyncFitting();
+    }
+    else
+    {
+        const bool Cycle=K==EKeys::Seven;
+        if(Cycle)ShelfGroup=(ShelfGroup+1)%UE_ARRAY_COUNT(Groups);
+        const auto All=V->LockerItems();
+        const int After=Cycle?INDEX_NONE:ShelfMark.Cell;
+        ShelfMark={};
+        int Count=0;
+        for(const auto& T:All)if(ShelfMatches(T.Kind))
+        {
+            ++Count;
+            if(ShelfMark.Kind<0||(T.Cell>After&&ShelfMark.Cell<=After)||
+               ((T.Cell>After)==(ShelfMark.Cell>After)&&T.Cell<ShelfMark.Cell))ShelfMark=T;
+        }
+        V->Report=FString::Printf(TEXT("%s    %d 件"),Groups[ShelfGroup],Count);
+        if(Count)V->Report+=FString::Printf(TEXT("    /    %s    第 %d 行"),*FogStore::Label(ShelfMark.Kind),ShelfMark.Cell/FogStore::DepotWidth+1);
+    }
+    if(!Drawer){FocusFitting(true);Choice=INDEX_NONE;}
+    RestoreShelf(Top,Lines,!Drawer);
+    return true;
+}
+
 bool ARidgeHUD::ScrollShelf(ARidgeController* PC,FKey K)
 {
     const bool Leaf=K==EKeys::PageUp||K==EKeys::PageDown;
@@ -34,11 +161,23 @@ void ARidgeHUD::DrawShelf(ARidgeController* PC,const FFogGrid& Grid,float X,floa
     if(Interactive&&!PC->Voyage()->DeskPack.Goal)for(int I=0;I<Grid.Tiles.Num();++I)
     {
         const auto& T=Grid.Tiles[I];
-        if(I==DragIndex||!CabinStock::AtRisk(L,T))continue;
+        if(I==DragIndex)continue;
         const int FirstTileRow=T.Cell/Grid.Width-First;
         const int Bottom=FMath::Min(ShelfPage,FirstTileRow+FogStore::Shape(T.Kind,T.bTurned).Y);
         const int RowStart=FMath::Max(0,FirstTileRow);
-        if(Bottom>RowStart)Panel(X+(T.Cell%Grid.Width)*ShelfCell+1,Y+RowStart*ShelfCell+1,3,(Bottom-RowStart)*ShelfCell-2,Alert);
+        if(Bottom<=RowStart)continue;
+        const float A=X+(T.Cell%Grid.Width)*ShelfCell,B=Y+RowStart*ShelfCell;
+        const float W=FogStore::Shape(T.Kind,T.bTurned).X*ShelfCell,H=(Bottom-RowStart)*ShelfCell;
+        if(!PC->ShelfMatches(T.Kind)&&I!=Row&&!Over(A,B,W,H))Panel(A,B,W-1,H-1,Opacity(Carbon,.75f));
+        if(CabinStock::AtRisk(L,T))Panel(A+1,B+1,3,H-2,Alert);
+    }
+    if(Interactive)
+    {
+        const bool Ready=!PC->Voyage()->DeskPack.Goal;
+        Box(X,Y+Tall+2,121,28,PC->ShelfLabel(),EKeys::Seven,Ready);
+        Box(X+126,Y+Tall+2,92,28,TEXT("8 下一件"),EKeys::Eight,Ready);
+        Box(X+223,Y+Tall+2,137,28,TEXT("9 背包全入柜"),EKeys::Nine,Ready&&!PC->Voyage()->Selected.Packed.IsEmpty());
+        return;
     }
     Type(FString::Printf(TEXT("%02d – %02d / %d 行"),First+1,First+ShelfPage,Lines),X,Y+Tall+15,120,14,Paper,Heavy);
     Type(FString::Printf(TEXT("前 %d 行免检"),L.ReadyRows()),X+121,Y+Tall+15,104,14,Moss,Body,.5f);
@@ -61,13 +200,13 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
     const bool Overflow=Stock&&Waiting&&PC->Choice==L.Shelves.Num();
     Wash(X,Y+86,Span,36,Opacity(Stock?SelectedInk:ChannelBlue,.5f),Ghost);
     Glyph(Icon::Crate,X,Y+93,22,Stock?Brass:Ash);
-    Type(TEXT("储物柜"),X+32,Y+104,112,21,Ivory,Heavy);
+    Type(TEXT("船舱储物柜"),X+32,Y+104,112,20,Ivory,Heavy);
     if(Waiting)
     {
         Box(X+143,Y+87,110,35,FString::Printf(TEXT("待入库 %d"),L.Waiting()),EKeys::F9,true);
         Buttons.Last().Index=L.Shelves.Num();
     }
-    else Type(FString::Printf(TEXT("等级 %d"),L.Tier+1),X+147,Y+105,91,15,Ash);
+    else Type(FString::Printf(TEXT("%d–%d 行"),PC->ShelfTop+1,PC->ShelfTop+ShelfPage),X+147,Y+105,91,15,Ash);
     Type(FString::Printf(TEXT("%d / %d 格"),Used,Grid.Capacity),X+249,Y+105,Span-249,18,Used==Grid.Capacity?Warm:Ivory,Heavy,1);
     Meter(X,Y+126,Span,4,float(Used)/Grid.Capacity,Used==Grid.Capacity?Brass:SeaGlass);
     DrawShelf(PC,Grid,X,Y+136,Row,true);
@@ -139,6 +278,8 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
             RuleColor=Outside?Warm:Moss;
         }
     }
+    if(!Risk&&DragIndex<0&&DragQuick<0&&DragWear<0&&DragPacked<0)
+        RuleText=FString::Printf(TEXT("滚轮翻行    /    前 %d 行免检    /    与船舱同步"),L.ReadyRows());
     Type(RuleText,X,End-11,Span,14,RuleColor,Heavy);
     if(Room>=149)
     {

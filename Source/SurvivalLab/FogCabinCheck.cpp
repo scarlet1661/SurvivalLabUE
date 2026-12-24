@@ -1834,6 +1834,16 @@ void ARidgeController::CabinBench()
     {
         Hotkey(EKeys::RightMouseButton);
         if(!Check(Room->InHand.Kind<0&&Room->Panel==ECabinPage::Drawer,TEXT("right-click cancels item without closing the locker")))return;
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeShelfCheck")))
+        {
+            const auto Key=L.Key();
+            for(int I=0;I<3;++I)Hotkey(EKeys::Seven);
+            if(!Check(ShelfGroup==3&&ShelfMark.Kind>=0&&ShelfMatches(ShelfMark.Kind),
+                TEXT("drawer filter picks a matching item at its physical cell")))return;
+            for(int I=0;I<L.Shelves.Num()&&ShelfMark.Cell!=1263;++I)Hotkey(EKeys::Eight);
+            if(!Check(ShelfMark.Cell==1263&&L.Key()==Key&&Room->DrawerTop==65,
+                TEXT("next matching item wraps and locates the lower half of the last magazine")))return;
+        }
         Hotkey(EKeys::One);Advance(1901);return;
     }
     if(Stage==1901)
@@ -1848,11 +1858,24 @@ void ARidgeController::CabinBench()
         if(!Check(H&&Page==EFogPage::Warehouse&&H->BoardPage==Page&&ShelfTop==61&&
             H->Board.Tiles.Contains(Last)&&H->Board.Tiles==V->LockerItems()&&H->Board.At(1279)==H->Board.At(1263),
             TEXT("fitting desk opens at the shared bottom row and shows both cells of the same magazine")))return;
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeShelfCheck"))&&
+           !Check(ShelfGroup==3&&L.Shelves.IsValidIndex(Choice)&&L.Shelves[Choice]==Last&&ShelfMark==Last,
+                TEXT("desk restores drawer category, exact item, condition and cell")))return;
         const auto Point=H->BoardAt+FVector2D(15.5,79.5)*H->CellSide;
         const int Revision=L.Revision;
         if(!Check(H->DropAt(Point)==1279&&H->DropAt(Point+FVector2D(0,H->CellSide))<0&&H->BeginDrag(this,Point),
             TEXT("last visible cell hit-tests and the row beyond it does not")))return;
         H->ReleaseDrag(this,Point-FVector2D(H->CellSide,0));
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeShelfCheck")))
+        {
+            if(!Check(ShelfMark==Near,TEXT("moving a real tile also moves its focus")))return;
+            Hotkey(EKeys::Tab);Hotkey(EKeys::Tab);
+            if(!Check(Room->Panel==ECabinPage::Drawer&&Room->Site==Locker&&Room->DrawerTop==65&&ShelfMark==Near&&ShelfGroup==3,
+                TEXT("cabin reopens on the same moved tile without resetting the filter")))return;
+            Hotkey(EKeys::One);
+            if(!Check(Page==EFogPage::Warehouse&&L.Shelves.IsValidIndex(Choice)&&L.Shelves[Choice]==Near,
+                TEXT("both entry points still refer to the single moved item")))return;
+        }
         if(!Check(L.Revision==Revision+1&&V->LockerItems().Contains(Near)&&!L.Shelves.Contains(Last)&&L.Placed(),
             TEXT("dragging by the lower cell on the fitting desk moves the same physical magazine")))return;
         Hotkey(EKeys::Escape);Hotkey(EKeys::Tab);

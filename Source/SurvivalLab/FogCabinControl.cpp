@@ -10,8 +10,14 @@
 
 void AFogCabin::Show(ECabinPage Next)
 {
+    if(Panel==ECabinPage::Drawer&&Site==CabinStock::Locker)PC->ShelfTop=DrawerTop;
     CancelCarry();
     DrawerTop=DepotTop=0;
+    if(Next==ECabinPage::Drawer&&Site==CabinStock::Locker)
+    {
+        DrawerTop=PC->ShelfTop;
+        PC->RestoreShelf(DrawerTop,CabinStock::PageRows,false);
+    }
     Shore={};
     Panel=Next;
     bEntering=false;

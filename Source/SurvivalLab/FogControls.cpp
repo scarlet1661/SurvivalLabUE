@@ -141,6 +141,8 @@ void ARidgeController::ViewPage(EFogPage NewPage)
             if(!Run->Player().Condition.Obscured())MarkCare(Run->Player().QuickCareSite());
         }
     if(NewPage!=EFogPage::SellConfirm)Choice=NewPage==EFogPage::Transfer?INDEX_NONE:0;
+    if(!InFog()&&(NewPage==EFogPage::Warehouse||NewPage==EFogPage::Loadout))
+        RestoreShelf(ShelfTop,ARidgeHUD::ShelfPage,NewPage==EFogPage::Warehouse);
     BagPick=ReservePick=WearPick=SearchPick=INDEX_NONE;VaultPick={};bItemInfo=false;UpgradeTo=2;
     MessageEnd=0;
     auto* Match=NewPage==EFogPage::Resolve?Fog():nullptr;

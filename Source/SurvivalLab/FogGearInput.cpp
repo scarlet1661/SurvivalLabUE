@@ -23,6 +23,7 @@ void ARidgeController::FocusFitting(bool Stock)
     bInspectFit=bEditOther=false;
     BagPick=ReservePick=INDEX_NONE;
     Choice=0;CompareTier=0;
+    if(Stock)RestoreShelf(ShelfTop,ARidgeHUD::ShelfPage,true);
     if(auto* HUD=Cast<ARidgeHUD>(GetHUD()))HUD->BoardPage=Page;
 }
 void ARidgeController::PickRow(int32 I)
@@ -81,6 +82,8 @@ void ARidgeController::PickRow(int32 I)
         auto* V=Voyage();
         if(!V)return;
         V->Report.Reset();
+        if(Page==EFogPage::Warehouse)
+            ShelfMark=V->Ledger.Shelves.IsValidIndex(I)?V->Ledger.Shelves[I]:FFogTile{};
         if(Page==EFogPage::Bench)UpgradeTo=V->BestRank(I)>=2?3:2;
     }
 }
@@ -283,6 +286,7 @@ bool ARidgeController::OutfitKey(FKey K)
         if(Page==EFogPage::Presets)Choice=FMath::Max(0,V->Module);
         return true;
     }
+    if((Plan||Store)&&ShelfKey(K,ShelfTop,ARidgeHUD::ShelfPage,false))return true;
     if((Plan||Store)&&InspectOutfit(K))return true;
     const bool Up=K==EKeys::Up||K==EKeys::MouseScrollUp,Down=K==EKeys::Down||K==EKeys::MouseScrollDown;
     const bool Left=K==EKeys::Left,Right=K==EKeys::Right;
@@ -332,7 +336,7 @@ bool ARidgeController::OutfitKey(FKey K)
             for(int I=0;I<N;++I)
             {
                 Row=(Row+N+((Up||Left)?-1:1))%N;
-                if(Row==Shelf.Num()||List.Contains(Shelf[Row]))
+                if(Row==Shelf.Num()||(ShelfMatches(Shelf[Row].Kind)&&List.Contains(Shelf[Row])))
                 {
                     if(Shelf.IsValidIndex(Row))
                     {
@@ -372,7 +376,7 @@ bool ARidgeController::OutfitKey(FKey K)
             else if(Id>=Device&&Id<Gear&&V->Selected.Borrowed())V->Report=TEXT("救济装不能搭配个人组件。");
             else if(Id>=Device&&Id<Gear){V->Module=V->Module==Id-Device?-1:Id-Device;Changed=true;}
         }
-        if(Changed)Choice=INDEX_NONE;
+        if(Changed){Choice=INDEX_NONE;ShelfMark={};}
     }
     else if(Plan)
     {

@@ -411,6 +411,7 @@ void ARidgeHUD::ReleaseDrag(ARidgeController* PC,FVector2D Point)
                 if(!V->StowQuick(Quick,Drop))return;
                 PC->FocusFitting(true);
                 PC->Choice=V->Ledger.Shelves.IndexOfByKey(Drop);
+                PC->ShelfMark=Drop;
             }
             PC->SyncFitting();
             if(auto* Ch=PC->Runner())Ch->ItemCue(SourceKind,true);
@@ -560,6 +561,8 @@ void ARidgeHUD::ReleaseDrag(ARidgeController* PC,FVector2D Point)
         auto* V=PC->Voyage();
         if(!V||V->LockerItems()!=Board.Tiles||!V->ShiftStock(Board.Tiles[Item],Candidate.Tiles[Item]))return;
         PC->Choice=V->Ledger.Shelves.IndexOfByKey(Candidate.Tiles[Item]);
+        PC->ShelfMark=Candidate.Tiles[Item];
+        V->Report=FString::Printf(TEXT("储物柜    第 %d 行 · 第 %d 列"),At/FogStore::DepotWidth+1,At%FogStore::DepotWidth+1);
     }
     else
     {

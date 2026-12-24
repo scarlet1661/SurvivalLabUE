@@ -115,6 +115,13 @@ public:
     void LaneBench();
     void LaneSample(const FVector& Start,const FVector& Axis,const FVector& Shot);
     int32 Choice=0,ShelfTop=0;
+    int32 ShelfGroup=0;
+    FString ShelfProfile;
+    FFogTile ShelfMark;
+    FString ShelfLabel()const;
+    bool ShelfMatches(int32 Kind)const;
+    void RestoreShelf(int32& Top,int32 Lines,bool Select);
+    bool ShelfKey(FKey K,int32& Top,int32 Lines,bool Drawer);
     EFogPage ServiceReturn{},PanelReturn{};
     int32 ServiceRow=0,ServiceTier=2,ServicePage=0,ServicePick=0,ServiceTile=INDEX_NONE;
     int32 ServiceRevision=INDEX_NONE,ServiceCount=0,ServiceIndex=0;

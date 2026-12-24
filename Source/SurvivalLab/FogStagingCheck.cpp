@@ -105,6 +105,15 @@ void ARidgeController::StagingBench()
         }
         return;
     }
+    const bool Bulk=FParse::Param(FCommandLine::Get(),TEXT("RidgeShelfCheck"));
+    if(Reopen&&Bulk)
+    {
+        if(!Test(V->Slot>=0&&L.Placed()&&!L.Waiting()&&L.Count(K)==2&&Q.Packed.Num()==2&&Q.Packed.Contains(Mixed)&&
+            Q.Packed.Contains(FFogTile(CareBrace,0))&&L.Wearing.Packed==Q.Packed&&FindPiece(L.Shelves,K,B)>=0&&
+            FindPiece(L.Shelves,K,A)<0&&Q.Rank[Pack]==1&&V->FitReady(),
+            TEXT("partial transfer survived a process restart with the other two pieces untouched")))return;
+        EndBench();return;
+    }
     if(Reopen)
     {
         if(!Test(Stage==0&&V->Phase==0&&V->Slot>=0&&Kept(),TEXT("real writable ledger reopens packed bag unchanged")))return;
@@ -222,7 +231,43 @@ void ARidgeController::StagingBench()
             if(!Test(Transfer(*V,{Rev+1,Locker,TravelBag,Stored,7,false})&&L.Revision==Rev+2&&L.Cabin.Locker.IsEmpty()&&!L.Shelves.Contains(Stored)&&
                 L.Shelves.Contains(Twin)&&Kept(),TEXT("restore from personal locker without exposing a duplicate on the ready shelf")))return;
         }
-        Require(Kept(),TEXT("staged bag verified with reversible fitting, v12 restore and v14 commit"));EndBench();break;
+        if(!Test(Kept(),TEXT("staged bag verified with reversible fitting, v12 restore and v14 commit")))return;
+        if(!Bulk){EndBench();return;}
+        H->ItemMenu={};
+        if(!Test(V->PackPiece(FindPiece(L.Shelves,CareGauze,{}))&&Q.Packed.Num()==3&&Area(CareGauze)==1&&
+            Area(CareBrace)>1&&Area(K)>1,TEXT("two large pieces followed by a single-cell piece")))return;
+        {
+            auto Filled=L;
+            FFogGrid OccupiedShelf(DepotWidth,L.Capacity());
+            if(!Test(OccupiedShelf.Restore(L.Shelves),TEXT("valid shelf before fill")))return;
+            Filled.Units(CareGauze)+=L.Capacity()-OccupiedShelf.Used()-1;
+            if(!Test(V->Commit(Filled)&&!L.Waiting()&&V->FitReady(),TEXT("leave exactly one empty cell in an isolated locker")))return;
+            Advance();break;
+        }
+    case 15:
+    {
+        V->Expected=L.Revision;Subtest=L.Total();
+        const auto* Button=H->Buttons.FindByPredicate([](const auto& P){return P.Key==EKeys::Nine;});
+        if(!Test(Button!=nullptr,TEXT("visible pack-only bulk return button")))return;
+        const auto P=Physical(Button->P+Button->Size*.5);
+        if(Click(P))Advance(4601);
+        break;
+    }
+    case 4601:
+    {
+        const int Rev=V->Expected,Total=Subtest;
+        if(!Test(L.Revision==Rev+1&&L.Total()==Total&&Kept()&&ShelfMark.Kind==CareGauze&&
+            V->LockerItems().Contains(ShelfMark)&&V->Report.Contains(TEXT("已移 1 件"))&&V->Report.Contains(TEXT("未移 2 件")),
+            TEXT("one commit, skip large pieces, move one small piece and identify the destination")))return;
+        Hotkey(EKeys::Nine);
+        if(!Test(L.Revision==Rev+1&&L.Total()==Total&&Kept()&&V->Report.Contains(TEXT("已移 0 件"))&&
+            V->Report.Contains(TEXT("未移 2 件")),TEXT("full retry leaves exact remaining items and revision untouched")))return;
+        Advance(16);break;
+    }
+    case 16:
+        TakeFrame(TEXT("shelf-full"));Advance();break;
+    case 17:
+        EndBench();break;
     default:Test(false,TEXT("unexpected staging stage"));break;
     }
 }

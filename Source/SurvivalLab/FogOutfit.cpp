@@ -141,7 +141,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         const float Attention=Highlight(A,B,Hover);
         const auto Frame=Pick?Honey:FMath::Lerp(Q?Opacity(Mint,.55f):Rule,SeaGlass,Attention);
         Glyph(At.Mark,A+1,B-22,17,Q||Pick?Tone:Ash);
-        Type(FogStore::Name(J),A+23,B-13,95,15,Q||Pick?Ivory:Paper,Heavy);
+        Type(J==FogStore::Safe?TEXT("安全箱"):FogStore::Name(J),A+23,B-13,95,15,J==FogStore::Safe?Moss:Q||Pick?Ivory:Paper,Heavy);
         Wash(A,B,106,98,Pick?SelectedInk:FMath::Lerp(Q?SteelPlate:Shade,TabFill,Attention),Carbon,true);
         Panel(A,B,106,Pick||Q?2:1,Frame);
         Panel(A,B+97,106,1,Frame);
@@ -160,7 +160,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         {
             Glyph(At.Mark,A+31,B+14,44,Opacity(Tone,Pick||Hover?.43f:.23f));
             Panel(A+79,B+43,12,1.5f,Tone);Panel(A+84.25f,B+37.75f,1.5f,12,Tone);
-            Type(PC->BestOutfit(J)?TEXT("可穿戴"):TEXT("空位"),A+5,B+81,96,14,Pick?Warm:Ash,Body,.5f);
+            Type(PC->BestOutfit(J)?TEXT("可穿戴"):J==FogStore::Safe?TEXT("未装备"):TEXT("空位"),A+5,B+81,96,14,Pick?Warm:Ash,Body,.5f);
         }
         if(Pick)
         {
@@ -205,7 +205,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         Stat(0,Icon::Weight,TEXT("穿戴重量"),FString::Printf(TEXT("%.1f kg"),Run?Player->WornMass():S.Load()));
         Stat(1,Icon::Shield,TEXT("防弹衣耐久"),FString::Printf(TEXT("%d / %d"),S.Shell(FogStore::Vest),S.Rank[FogStore::Vest]*25));
         Stat(2,Icon::Bag,TEXT("背包容量"),FString::Printf(TEXT("%d 格"),Room));
-        Stat(3,Icon::BoxLock,TEXT("保险空间"),FString::Printf(TEXT("%d 格"),FogStore::SafeCells(S.Rank[7])));
+        Stat(3,Icon::BoxLock,TEXT("安全箱"),FString::Printf(TEXT("%d 格"),FogStore::SafeCells(S.Rank[FogStore::Safe])));
         if(!Run&&!S.Rank[1])Type(TEXT("穿上背包后可拖入物品"),X,Y+315,L,15,Warm);
         else Stat(4,Icon::Bolt,TEXT("总弹量"),FString::Printf(TEXT("%d 发"),Rounds));
     }
