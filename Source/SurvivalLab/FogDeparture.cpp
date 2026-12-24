@@ -176,36 +176,46 @@ void ARidgeHUD::Departure(ARidgeController* PC)
                 Wash(B+3,RowY+1,W-3,75,Opacity(SeaInk,.74f),Opacity(Carbon,.29f));
             }
             Panel(B,RowY,3,76,Opacity(Tag,Lit?1.f:.55f+FocusLight*.45f));
-            KeyTag(B+15,RowY+24,24,Row?TEXT("N"):TEXT("J"),Hover);
-            Type(Row?TEXT("制造与回收"):TEXT("泊灯号  ·  值班角"),B+53,RowY+24,228,19,Hover?Warm:Ivory,Heavy);
-            if(!Row)Type(TEXT("17:40"),B+255,RowY+24,74,21,Lit?Brass:Ash,Dial,1);
-            Glyph(Icon::Next,B+W-32+4*FocusLight,RowY+17,17,Hover?Brass:Paper);
-            const FString Detail=Row?(L.Recipe>=0?FogWorks::ShortGoal(L):FString(TEXT("加工材料    /    装备    /    船舱改造"))):
+            const FString Detail=Row?(L.Recipe>=0?FogWorks::ShortGoal(L):FString()):
                 MessageReady?TEXT("公用机有一条未接回电"):Tune?TEXT("个人机可维修    /    旧式电芯 × 1"):
-                L.HasNote(FogWatch::Both)?TEXT("回电已收录"):L.HasNote(FogWatch::North)?TEXT("频段已记录    /    还缺交班回执"):
-                L.HasNote(FogWatch::East)?TEXT("回执已记录    /    还缺北调度频段"):TEXT("十七码头的晚班");
-            Type(Detail,B+16,RowY+54,W-32,16,Lit?Warm:Paper);
+                L.HasNote(FogWatch::Both)?TEXT("回电已收录"):L.HasNote(FogWatch::North)?TEXT("待收交班回执"):
+                L.HasNote(FogWatch::East)?TEXT("待收北调度频段"):TEXT("");
+            const float TitleY=RowY+(Detail.IsEmpty()?38:24);
+            KeyTag(B+15,TitleY,24,Row?TEXT("N"):TEXT("J"),Hover);
+            Type(Row?TEXT("制造与回收"):TEXT("值班角"),B+53,TitleY,228,19,Hover?Warm:Ivory,Heavy);
+            if(!Row)Type(TEXT("17:40"),B+255,TitleY,74,21,Lit?Brass:Ash,Dial,1);
+            Glyph(Icon::Next,B+W-32+4*FocusLight,TitleY-7,17,Hover?Brass:Paper);
+            if(!Detail.IsEmpty())Type(Detail,B+16,RowY+54,W-32,16,Lit?Warm:Paper);
             Buttons.Add({{B,RowY},{W,76},Row?EKeys::N:EKeys::J});
         }
     }
     const auto StateInk=Short?Warm:HaveLink&&HaveBag?Moss:Ash;
     const float GearY=Y+104;
     LedgerLeaf(B,GearY,W,228,SeaInk,StateInk,.054f);
-    Glyph(Short?Icon::Alert:Icon::Kit,B+15,GearY+19,24,StateInk);
+    const bool Refused=!PC->DepartureReason.IsEmpty();
+    const bool Register=V->NeedsReport();
+    const FString Reason=Refused?PC->DepartureReason:Register?FString(TEXT("领取出击配给")):V->DepartureBlock(false);
     const FString Weapon=Gear.Borrowed()?FString(TEXT("救济套装")):
         Gear.Rank[FogStore::Primary]>0?FogStore::Label(FogStore::Kind(FogStore::Primary,Gear.Rank[FogStore::Primary])):
-        Gear.Rank[FogStore::SideSlot]>0?FString(TEXT("手枪")):FString(TEXT("未带主武器"));
-    Type(Weapon,B+52,GearY+31,171,22,Ivory,Heavy);
+        Gear.Rank[FogStore::SideSlot]>0?FString(TEXT("手枪")):
+        Gear.Empty()?FString(!Saved&&Reason.IsEmpty()?TEXT("可空手出发"):TEXT("空手")):FString(TEXT("无主武器"));
+    const bool EmptyPlan=!Saved&&Gear.Empty();
+    const bool Offer=EmptyPlan&&V->CanBorrow();
+    const float HeadY=GearY+(EmptyPlan&&!Offer?43:31);
+    Glyph(Short?Icon::Alert:Icon::Kit,B+15,HeadY-12,24,StateInk);
+    Type(Weapon,B+52,HeadY,171,22,Ivory,Heavy);
     if(HaveLink)
         Type(Short?(Clip?FString(TEXT("缺弹药")):FString(TEXT("缺弹匣"))):FString::Printf(TEXT("%d 发"),Ammo),
-            B+224,GearY+31,W-240,17,Short?Warm:Paper,Heavy,1);
-    else if(!Saved&&Gear.Empty())Type(TEXT("可空手出发"),B+224,GearY+31,W-240,17,Paper,Heavy,1);
-    Type(Saved?TEXT("行动中，配装已锁定"):Gear.Empty()?V->CanBorrow()?TEXT("配装可领免费套装"):TEXT("可从储物柜选取装备"):
-        HaveBag?TEXT("已带背包"):TEXT("未带背包"),B+52,GearY+62,W-68,16,Paper);
+            B+224,HeadY,W-240,17,Short?Warm:Paper,Heavy,1);
+    const FString KitState=Gear.Borrowed()?(Practice?FString(TEXT("借用旧步枪和小背包")):FString(TEXT("撤离时归还装备，保留战利品"))):
+        Saved?FString(TEXT("配装已锁定")):EmptyPlan?FString(Offer?TEXT("配装页可借救济装"):TEXT("")):
+        HaveBag?FogStore::Label(FogStore::Kind(FogStore::Pack,Gear.Rank[FogStore::Pack])):FString(TEXT("未带背包"));
+    if(!KitState.IsEmpty())Type(KitState,B+52,GearY+62,W-68,16,Gear.Borrowed()?Warm:Paper);
     Panel(B+16,G+13,W-32,1,Rule);
     Glyph(Icon::Bag,B+15,G+33,24,HaveBag?SeaGlass:Ash);
-    Type(Saved?TEXT("出发时补给"):HaveBag?TEXT("补给方案"):TEXT("首次装备背包后领取"),B+52,G+40,201,15,Ash);
-    Type(Kit==0?TEXT("基础补给"):Loadout(Kit),B+52,G+68,198,20,Ivory,Heavy);
+    const bool Deferred=!Saved&&!HaveBag;
+    if(Deferred||Saved)Type(Saved?TEXT("出发时补给"):TEXT("首次装备背包时发放"),B+52,G+40,201,15,Ash);
+    Type(Loadout(Kit),B+52,G+(Deferred||Saved?68:55),198,20,Ivory,Heavy);
     if(!Saved&&!Gear.Borrowed())
     {
         Box(B+261,G+39,42,42,TEXT("<"),EKeys::Up);
@@ -214,7 +224,7 @@ void ARidgeHUD::Departure(ARidgeController* PC)
     Panel(B+16,G+95,W-32,1,Rule);
     if(Device>=0)GearArt(Device,B+10,G+105,41);
     else Glyph(Icon::Module,B+16,G+113,23,Ash);
-    Type(Device>=0?Fog::Recipe(Device).Name:TEXT("无附加组件"),B+52,G+125,W-68,17,Device>=0?Moss:Ash);
+    Type(Device>=0?Fog::Recipe(Device).Name:TEXT("无组件"),B+52,G+125,W-68,17,Device>=0?Moss:Ash);
     const float PayY=Y+528;
     if(!Saved)Box(B,PayY,156,43,Practice?TEXT("G  无损演练"):TEXT("G  正式行动"),EKeys::G,Practice);
     else Type(Practice?TEXT("演练暂存"):TEXT("行动暂存"),B,PayY+21,150,19,Warm,Heavy);
@@ -226,7 +236,7 @@ void ARidgeHUD::Departure(ARidgeController* PC)
     if(StoredRounds)Type(TEXT("储物柜抽查 25%    ")+CabinStock::RiskText(StoredRounds,L.Credits-Due),B,PayY+79,W,15,Warm,Heavy,1);
     FString Note;
     if(Saved)Note=S.bIncoming&&!Practice?TEXT("随身物资已封存，抵达前可重试"):TEXT("退出游戏将丢失暂存");
-    else if(Practice)Note=TEXT("演练不计入进度");
+    else if(Practice)Note=TEXT("演练不计进度，不保留战利品");
     else if(Device>=0||Kit||L.Duty.ExtraKit()||Over(B,G+13,W,80))
     {
         Note=FString::Printf(TEXT("急救包 ×%d"),L.IssuePatches(Kit,Device)+int(L.Duty.ExtraKit()));
@@ -235,16 +245,13 @@ void ARidgeHUD::Departure(ARidgeController* PC)
         if(Device>=0)Note+=TEXT("    出发消耗 1 组件");
     }
     if(!Note.IsEmpty())Type(Note,B,PayY+57,W,16,Paper,Body,1);
-    const bool Refused=!PC->DepartureReason.IsEmpty();
-    const bool Register=V->NeedsReport();
-    const FString Reason=Refused?PC->DepartureReason:Register?FString(TEXT("领取本次出击配给")):V->DepartureBlock(false);
     if(!Reason.IsEmpty())
     {
         const bool Detail=PC->bDepartureHints||Register||Over(B,Y+620,W,32);
         Glyph(Icon::Alert,B,Y+624,20,Warm);
         Type(Detail?Reason:FString(TEXT("查看出击条件")),B+29,Y+634,W-29,17,Warm,Heavy);
     }
-    ActionButton(B,Y+655,W,62,S.bIncoming?TEXT("Enter  继续前往实验室"):Saved?TEXT("Enter  继续行动"):Practice?TEXT("Enter  开始演练"):Register?TEXT("Enter  枪匠报到"):TEXT("Enter  出击"),EKeys::Enter);
+    ActionButton(B,Y+655,W,62,S.bIncoming?TEXT("Enter  继续前往实验室"):Saved?TEXT("Enter  继续行动"):Practice?TEXT("Enter  开始演练"):Register?TEXT("Enter  去枪匠报到"):TEXT("Enter  出击"),EKeys::Enter);
     if(!V->Report.IsEmpty())StatusBand(Mid-226,Y+87,452,V->Report,Warm);
     const bool InCabin=PC->Quarters&&PC->Quarters->Inside();
     const float Bottom=InCabin?Y+594:Y+668;
@@ -259,7 +266,7 @@ void ARidgeHUD::Departure(ARidgeController* PC)
         Type(TEXT("拖动旋转"),Mid+137,Tip+22,94,15,Paper);
     }
     if(!Saved)Box(InCabin?Mid-246:Mid-240,Card,InCabin?164:132,42,PC->bDepartureHints?
-        (Refused?TEXT("H  收起提示"):TEXT("H  出击提示")):TEXT("H  恢复提示"),EKeys::H);
+        TEXT("H  隐藏提示"):TEXT("H  恢复提示"),EKeys::H);
     const float ActorX=InCabin?Mid+82:Mid-98,ActorW=InCabin?164:196;
     if(PC->PersonalStory&&PC->PersonalStory->Fixed())
         Type(TEXT("面容已固定"),ActorX,Card+21,ActorW,17,Paper,Heavy,.5f);

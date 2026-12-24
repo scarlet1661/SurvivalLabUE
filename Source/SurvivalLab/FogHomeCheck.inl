@@ -1,3 +1,59 @@
+// Sample fixed states of the real departure page without starting a raid.
+if(FParse::Param(FCommandLine::Get(),TEXT("RidgePrepAudit")))
+{
+    if(!Check(V->Slot<0&&V->Ledger.Revision==0&&V->SlotName(0).StartsWith(TEXT("Test_Fog_"))&&
+        !V->Ledger.Returns&&!V->Ledger.Expeditions,TEXT("disposable first fitting, no bill or departure")))return;
+    auto DepotFrame=[&](bool State,const TCHAR* Title)
+    {
+        int Actions=0;
+        for(const auto& Button:H->Buttons)if(Button.Key==EKeys::Enter)++Actions;
+        Frame(State&&Page==EFogPage::Depot&&Actions==1,Title);
+    };
+    switch(Stage)
+    {
+    case 0:
+        if(!Check(Page==EFogPage::Depot&&V->Selected.Empty(),TEXT("original empty plan")))return;
+        V->bPractice=false;V->bCabinFlow=true;V->Ledger.Cabin.Issued=-1;
+        Advance();break;
+    case 1:DepotFrame(V->NeedsReport(),TEXT("prep-register"));break;
+    case 2:V->Ledger.Cabin.Issued=0;Advance();break;
+    case 3:DepotFrame(!V->NeedsReport()&&V->DepartureBlock(true).IsEmpty()&&!V->CanBorrow(),TEXT("prep-empty"));break;
+    case 4:Press(EKeys::E);Press(EKeys::X);Press(EKeys::Escape);Advance();break;
+    case 5:DepotFrame(V->Selected.Rank[FogStore::Primary]==1&&V->Selected.Rank[FogStore::Pack]==1&&
+            V->Selected.Pouches.Num()==3&&FogStore::Rounds(V->Selected.PlannedMagazine(FogStore::Primary))==FogStore::RifleSize&&V->FitReady(),TEXT("prep-ready"));break;
+    case 6:V->Kit=1;V->Ledger.Credits=230;Advance();break;
+    case 7:DepotFrame(V->DepartureBlock(false).Contains(TEXT("10 CR")),TEXT("prep-due"));break;
+    case 8:Press(EKeys::Enter);Advance();break;
+    case 9:DepotFrame(DepartureReason.Contains(TEXT("10 CR"))&&V->Ledger.Credits==230,TEXT("prep-refused"));break;
+    case 10:
+        Press(EKeys::Up);Press(EKeys::E);Advance(100);break;
+    case 100:
+        if(!Check(Page==EFogPage::Loadout&&V->Kit==0,TEXT("entered fitting with base kit after shortage")))return;
+        if(Click(EKeys::N))Advance(101);
+        break;
+    case 101:
+        if(!Check(Page==EFogPage::Loadout&&V->Selected.Empty(),FString::Printf(TEXT("remove through controls page %d slot %d report %s"),int(Page),Choice,*V->Report)))return;
+        if(!Check(!V->Choose(FogStore::Primary,3)&&!V->Report.IsEmpty()&&V->Selected.Empty(),
+            TEXT("unavailable selection still explains failure")))return;
+        if(!Check(V->Choose(FogStore::Rig,1)&&V->Report.IsEmpty()&&V->Selected.Rank[FogStore::Rig]==1&&
+            V->AddSupply(FogStore::RifleFull)&&V->Report.IsEmpty()&&V->Selected.Pouches.Num()==1,
+            TEXT("slot and supply display changes without stale success text")))return;
+        Press(EKeys::N);Advance(102);break;
+    case 102:
+        if(!Check(Page==EFogPage::Loadout&&V->Selected.Empty(),TEXT("N clears the isolated selection")))return;
+        Press(EKeys::Escape);
+        V->Ledger=FFogLedger{};V->Ledger.Credits=0;V->Ledger.Cabin.Issued=0;Advance(11);break;
+    case 11:DepotFrame(V->CanBorrow()&&!V->NeedsReport(),TEXT("prep-poor"));break;
+    case 12:Press(EKeys::E);Press(EKeys::F);Press(EKeys::Escape);Advance();break;
+    case 13:DepotFrame(V->Selected.Borrowed()&&V->FitReady()&&V->DepartureBlock(true).IsEmpty(),TEXT("prep-loan"));break;
+    case 14:Press(EKeys::G);Advance();break;
+    case 15:DepotFrame(V->bPractice&&V->Selected.Borrowed()&&!V->NeedsReport(),TEXT("prep-practice"));break;
+    case 16:EndBench();break;
+    default:Check(false,TEXT("unexpected preparation state"));break;
+    }
+    return;
+}
+
 // Dedicated -RidgeDisplay -RidgeHomeRoutes regression. Exercise the same viewport
 // dispatch as a player. Never start, bill or save a run from the artificial states.
 if(FParse::Param(FCommandLine::Get(),TEXT("RidgeHomeRoutes")))

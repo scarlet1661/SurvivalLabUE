@@ -23,6 +23,10 @@ namespace FogCopy
     {
         if(!IsInGameThread())return;
         static TSet<FString> Seen;
+        // The preparation comparison measures the whole page in each state.
+        static const bool PerFrame=FParse::Param(FCommandLine::Get(),TEXT("RidgePrepAudit"));
+        static uint64 LastFrame=0;
+        if(PerFrame&&LastFrame!=GFrameCounter){Seen.Reset();LastFrame=GFrameCounter;}
         const FString Row=FString::Printf(TEXT("%s %d %.0f %.0f %.0f %.1f %.3f %s"),
             Layer,Page,X,Y,W,Size,Fit,*Label.ReplaceCharWithEscapedChar());
         if(!Seen.Contains(Row))

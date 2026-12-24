@@ -105,7 +105,7 @@ bool UFogVoyage::Borrow()
     Loan.Rank[FogStore::Primary]=Loan.Rank[FogStore::Pack]=-1;
     if(!SetFit(Loan))return false;
     Kit=0;Module=-1;
-    Report=TEXT("已借用旧步枪、6 发弹药和小背包。归还时保留战利品。");
+    Report=bPractice?TEXT("演练结束不保留战利品"):TEXT("撤离时归还装备，保留战利品");
     return true;
 }
 bool UFogVoyage::Choose(int32 I,int32 Rank,int32 Tile)
@@ -143,7 +143,7 @@ bool UFogVoyage::Choose(int32 I,int32 Rank,int32 Tile)
         if(!Next.OwnsPair(Ledger))return false;
     }
     if(!SetFit(Next,Tile))return false;
-    Report=FString(Rank?TEXT("已选  "):TEXT("已卸下  "))+Name(I);
+    Report.Reset();
     return true;
 }
 bool UFogVoyage::AddSupply(int32 K,int32 Tile,int32 Cell)
@@ -166,7 +166,7 @@ bool UFogVoyage::AddSupply(int32 K,int32 Tile,int32 Cell)
     if(!Next.PutPocket(K,Cell,State.Layers))
     {Report=TEXT("快取空间不足，先装备更大的胸挂。");return false;}
     if(!SetFit(Next,Tile))return false;
-    Report=TEXT("已选择  ")+Label(K);return true;
+    Report.Reset();return true;
 }
 bool UFogVoyage::ChooseSet()
 {
