@@ -653,6 +653,20 @@ namespace
 
 void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)
 {
+    // The camera manager normally gives us a fresh view. Reused views (e.g.
+    // switching to a menu, a different body or the loss camera) must release
+    // the clinical pass too. Leave the level's own lens settings in control.
+    auto& Prior=Out.PostProcessSettings;
+    if(Prior.bOverride_DepthOfFieldFocalDistance||Prior.bOverride_DepthOfFieldFstop||
+        Prior.bOverride_DepthOfFieldDepthBlurAmount||Prior.bOverride_DepthOfFieldDepthBlurRadius||Prior.bOverride_ColorGain)
+    {
+        static const FPostProcessSettings DefaultLens;
+        Prior.bOverride_DepthOfFieldFocalDistance=false;Prior.DepthOfFieldFocalDistance=DefaultLens.DepthOfFieldFocalDistance;
+        Prior.bOverride_DepthOfFieldFstop=false;Prior.DepthOfFieldFstop=DefaultLens.DepthOfFieldFstop;
+        Prior.bOverride_DepthOfFieldDepthBlurRadius=false;Prior.DepthOfFieldDepthBlurRadius=DefaultLens.DepthOfFieldDepthBlurRadius;
+        Prior.bOverride_DepthOfFieldDepthBlurAmount=false;Prior.DepthOfFieldDepthBlurAmount=DefaultLens.DepthOfFieldDepthBlurAmount;
+        Prior.bOverride_ColorGain=false;Prior.ColorGain=DefaultLens.ColorGain;
+    }
     const auto Right=GetActorRightVector();
     const auto Front=GetActorForwardVector();
     const auto Heading=AimHeading();
@@ -774,7 +788,8 @@ void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)
         const float Blur=Effects.Blur+FMath::Min(Effects.Dazzle*3.f,4.f);
         if(Blur>.035f)
         {
-            Grade.bOverride_DepthOfFieldFocalDistance=true;Grade.DepthOfFieldFocalDistance=9.f;
+            Grade.bOverride_DepthOfFieldFocalDistance=true;Grade.DepthOfFieldFocalDistance=
+                bFieldRunner?FMath::Lerp(85.f,9.f,FMath::SmoothStep(.035f,.6f,Blur)):9.f;
             Grade.bOverride_DepthOfFieldFstop=true;Grade.DepthOfFieldFstop=FMath::Clamp(19.f/Blur,.8f,64.f);
             Grade.bOverride_DepthOfFieldDepthBlurRadius=true;Grade.DepthOfFieldDepthBlurRadius=Blur*2.f;
             Grade.bOverride_DepthOfFieldDepthBlurAmount=true;Grade.DepthOfFieldDepthBlurAmount=.00035f;

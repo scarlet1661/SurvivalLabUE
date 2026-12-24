@@ -327,7 +327,10 @@ void ARidgeHUD::HealthSupply(ARidgeController* PC,AFogRun* Run,float R,float T)
         if(Seconds>0)Timers+=FString::Printf(TEXT("%s %ds    "),Word,FMath::CeilToInt(Seconds));
     };
     Append(TEXT("镇痛"),State.Analgesia);Append(TEXT("强化"),State.Boost);
-    Append(TEXT("饮剂"),State.Nausea);Append(TEXT("缓压"),State.Smoke);
+    const FString Vision=State.VisionHint();
+    if(!Vision.IsEmpty())Timers+=Vision+TEXT("  ");
+    if(State.Nausea>0&&!Vision.StartsWith(TEXT("饮剂")))Append(TEXT("饮剂"),State.Nausea);
+    Append(TEXT("缓压"),State.Smoke);
     Type(Timers.IsEmpty()?FString::Printf(TEXT("心率   %d BPM      持枪耐力   %d"),FMath::RoundToInt(State.Beat),FMath::RoundToInt(State.Hold)):Timers,
         R+3,T+174,391,15,Timers.IsEmpty()?Ash:Moss);
     Type(TEXT("随身补给"),R+3,T+209,170,18,Ivory,Heavy);

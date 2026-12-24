@@ -156,6 +156,13 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
             for(int I=1;I<4;++I)Panel(L+I*.25f*Span-.75f,Y,1.5f,Size,Opacity(Dark,.59f));
     };
     const auto Trace=Hidden?Stone:Me.Link<30?Alert:FLinearColor(.388f,.88f,.717f);
+    const FString Vision=State.VisionHint();
+    if(!Vision.IsEmpty()&&PC->Page==EFogPage::Field&&!PC->RemedyOpen())
+    {
+        Wash(A-3,H-38,224,31,Opacity(Carbon,.84f),Ghost);
+        Panel(A-3,H-36,3,27,Orange);
+        Type(Vision,A+7,H-23,210,17,Warm,Heavy);
+    }
     const float Centre=H+22;
     const int Begin=B::Points-State.Recorded;
     Type(Hidden?FString(TEXT("—")):FString::FromInt(FMath::CeilToInt(Me.Link)),A-4,H+16,71,46,Health,EFogFace::Watch);

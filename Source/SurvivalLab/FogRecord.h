@@ -303,6 +303,7 @@ struct FFogBodyState
     FClinicSim Sim;
     double LastReal=-1.;
     bool Obscured()const{return Sim.RevealAt>=0.&&Sim.S.Alive();}
+    FString VisionHint()const;
     void Bind(const FClinicTuning& Rules,int32 Seed,double Limit,bool Restore,double Now);
     void ApplyDeparture(bool Meal,int32 CarryStress);
     void Project();

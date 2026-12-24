@@ -199,7 +199,14 @@ struct SURVIVALLAB_API FClinicRecord
     double Pain(int I)const;
     double Function(int I)const;
     double Oxygen()const;
-    double Blur()const{return .035*Dizziness+.015*(100.-Awareness)+(Alcohol>0.?1.5:0.);}
+    double Blur()const
+    {
+        // In the field even a healthy sustained run lowers awareness a little.
+        // Only loss of clarity severe enough to dim the view should defocus it.
+        if(!bRaid)return .035*Dizziness+.015*(100.-Awareness)+(Alcohol>0.?1.5:0.);
+        const double Faint=.035*FMath::Max(0.,70.-Awareness);
+        return .035*Dizziness+Faint+1.5*FMath::SmoothStep(0.,1.,Alcohol);
+    }
     double WorkSpeed()const{return FMath::Clamp(1.-.004*Confusion-.003*Dizziness,.25,1.);}
     FClinicAbility Abilities()const;
     FString Status()const;

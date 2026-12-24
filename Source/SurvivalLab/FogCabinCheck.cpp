@@ -1,5 +1,6 @@
 #include "FogCabin.h"
 #include "FogSun.h"
+#include "ClinicBody.h"
 #include "Components/SpotLightComponent.h"
 #include "FogPoint.h"
 #include "FogRun.h"
@@ -75,6 +76,17 @@ void ARidgeController::CabinBench()
         if(!Check(W.bEquipped&&W.Charge==30&&W.Worn.Assigned(FogStore::Box)==1&&W.Condition.Food>98&&
            W.Condition.Sim.S.Water>98&&!V->Round.bPractice,TEXT("same actor in live raid receives one ration and one ammo packet with chosen rifle")))return;
         if(!Check(W.Worn.Rank[FogStore::OtherPrimary]!=0,TEXT("second primary actually entered the same raid")))return;
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeBlurryLoss")))
+        {
+            auto& Condition=Session->Player().Condition;
+            if(!Check(Condition.Sim.S.Blur()==0.,TEXT("new raid after training starts clear")))return;
+            Condition.Hit(FFogBodyState::Head,18,false);
+            Ch->Clinical->ProjectMobility(Condition.Sim.S);
+            FMinimalViewInfo Injured;
+            Ch->CalcCamera(0.f,Injured);
+            if(!Check(Injured.PostProcessSettings.bOverride_DepthOfFieldFocalDistance&&
+                Condition.Sim.S.Alive(),TEXT("loss starts with a blurred lens")))return;
+        }
         Session->EndRound(EFogOutcome::Lost);
         if(!Check(V->Round.bSaved&&V->Round.bEnded&&Session->ShowingLoss(),TEXT("death settles before the fall")))return;
         V->Expected=V->Ledger.Revision;V->SampleCount=V->Ledger.Credits;
@@ -105,6 +117,10 @@ void ARidgeController::CabinBench()
             Shot(TEXT("cabin-wake"));bObserved=true;
         }
         if(Room->Resting()&&Elapsed<4.f)return;
+        const auto& WakeLens=PlayerCameraManager->GetCameraCacheView().PostProcessSettings;
+        if(!Check(!WakeLens.bOverride_DepthOfFieldFocalDistance&&!WakeLens.bOverride_DepthOfFieldFstop&&
+            !WakeLens.bOverride_DepthOfFieldDepthBlurAmount&&!WakeLens.bOverride_DepthOfFieldDepthBlurRadius,
+            TEXT("cabin wake releases the previous raid lens")))return;
         if(!Check(bObserved&&!Room->Resting()&&Room->Panel==ECabinPage::Room&&Ch->Pose.Recline<0.f&&
             !bMenu&&!V->bWakeInBerth&&V->Ledger.Revision==V->Expected&&V->Ledger.Credits==V->SampleCount&&
             V->Ledger.Cabin.Stress>0&&!V->Selected.Rank[FogStore::Primary]&&!V->Selected.Rank[FogStore::OtherPrimary],
@@ -599,6 +615,10 @@ void ARidgeController::CabinBench()
                 IsValid(Range->AirSound),TEXT("range replaces the cabin and training loops")))return;
             if(!Check(HasLayer(Range,TEXT("SM_WatchRange06"),FVector::ZeroVector),
                 TEXT("range fittings share the shooting bay origin, clear of the projectile channel")))return;
+            const auto& RangeLens=PlayerCameraManager->GetCameraCacheView().PostProcessSettings;
+            if(!Check(!RangeLens.bOverride_DepthOfFieldFocalDistance&&!RangeLens.bOverride_DepthOfFieldFstop&&
+                !RangeLens.bOverride_DepthOfFieldDepthBlurRadius&&!RangeLens.bOverride_DepthOfFieldDepthBlurAmount&&
+                W.Condition.Sim.S.Blur()==0.,TEXT("training starts with a clear clinical lens")))return;
             Shot(TEXT("cabin-lanes"));
             if(!Check(FieldBindings.FindRef(EKeys::Zero)==EKeys::Z&&FieldBindings.FindRef(EKeys::Z)==EKeys::Zero,
                 TEXT("fresh process reads the exchanged knife and prone keys from the isolated profile")))return;

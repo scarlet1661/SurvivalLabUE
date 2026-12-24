@@ -24,6 +24,9 @@
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/HUD.h"
+#include "ClinicBody.h"
+#include "SceneView.h"
+#include "SceneViewExtension.h"
 
 void ARidgeController::FogBench()
 {
@@ -52,6 +55,7 @@ void ARidgeController::FogBench()
         return Condition;
     };
     auto& S=V->Round;
+    #include "FogVisionCheck.inl"
     #include "FogPickupCheck.inl"
     #include "FogOrderStepCheck.inl"
 #include "FogFreightProbe.inl"

@@ -7,6 +7,17 @@ const TCHAR* FFogBodyState::Name(int32 Site)
     return Site>=0&&Site<Count?Names[Site]:TEXT("全身");
 }
 
+FString FFogBodyState::VisionHint()const
+{
+    const auto& S=Sim.S;
+    if(!S.Ready()||!S.Alive()||S.Blur()+3.*S.Dazzle<=.035)return {};
+    if(S.Dazzle>.01)return FString::Printf(TEXT("闪光  %d 秒"),FMath::CeilToInt32(S.Dazzle));
+    if(S.Alcohol>0.)return FString::Printf(TEXT("饮剂影响视力  %d 秒"),FMath::CeilToInt32(S.Alcohol));
+    if(Obscured())return TEXT("视野发虚");
+    if(S.Dizziness>1.)return TEXT("眩晕中");
+    return TEXT("清醒度低");
+}
+
 int32 FFogBodyState::Lost(int32 First,int32 Last)const
 {
     int32 N=0;
