@@ -15,13 +15,15 @@ void FClinicCanvas::Tabs()const
     Box(40,32,27,7,.118f);Box(50,22,7,27,.118f);
     Box(199,23,1,25,.38f);
     Text(TEXT("训练医疗"),85,35,168,26,.98f,0,true);
-    Text(TEXT("06   /   北岭"),212,36,120,15,.635f);
+    const bool Personal=Control.Page==Page::Self;
+    const bool Storage=Control.Page==Page::Gear||Control.Page==Page::Course;
+    Text(Personal?TEXT("本人 · 仅检查"):Storage?TEXT("独立训练物资"):TEXT("目标 · 人偶"),212,36,130,15,.82f,0,true);
     SetPage(350,18,120,TEXT("训练背包"),Page::Gear);
     SetPage(477,18,136,TEXT("本人检查"),Page::Self);
     SetPage(620,18,161,TEXT("B    人偶用药"),Page::Care);
     Button(788,18,170,36,TEXT("F7   医疗实验"),Act::Page,int(Page::Range),0,
         Control.Page==Page::Range||Control.Page==Page::Armor||Control.Page==Page::Recovery||Control.Page==Page::Lab||Control.Page==Page::History);
-    SetPage(965,18,122,TEXT("课程道具"),Page::Course);
+    SetPage(965,18,122,TEXT("C   课程道具"),Page::Course);
     SetPage(1200,18,132,TEXT("Tab    关闭"),Page::Closed);
     const bool Desk=Control.Page!=Page::Self&&Control.Page!=Page::Gear&&Control.Page!=Page::Course;
     if(Desk)

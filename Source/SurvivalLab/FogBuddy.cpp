@@ -1,4 +1,5 @@
 #include "FogBuddy.h"
+#include "Algo/Count.h"
 #include "FogRun.h"
 #include "FogParty.h"
 #include "FogWatch.h"
@@ -121,7 +122,53 @@ FogFieldFocus::FFocus FogFieldFocus::Crew(const AFogRun& Run,ARidgeCharacter& Bo
     return Selected;
 }
 
+namespace
+{
+    FFogAidPreview PlanAid(const FFogRunner& Medic,FFogRunner& Patient)
+    {
+        FFogAidPreview Result;
+        const bool Own=&Medic==&Patient;
+        auto& S=Patient.Condition.Sim.S;
+        const auto Hands=Medic.Condition.Sim.S.Abilities();
+        if(!Hands.bActive||(Own?(!Hands.bLeft&&!Hands.bRight):!Hands.bReload)||!S.Alive()||S.Busy())return Result;
+        if(!Own&&S.Abilities().bAwake&&!Patient.Body->Buddy->Mark.bAsking)return Result;
+        TGuardValue<bool> Assist(S.bHelp,!Own);
+        // Same choice for the hint and for the authoritative, revalidated action.
+        for(int32 Item:{FogStore::Patch,FogStore::CareBrace})
+        {
+            if(Item==FogStore::CareBrace&&!Own&&!S.Abilities().bAwake)break;
+            if(!Medic.Worn.Pouches.Contains(Item))continue;
+            int32 Score=-1;
+            for(int32 Part=0;Part<FFogBodyState::Count;++Part)
+            {
+                int32 Found=INDEX_NONE;
+                const int32 Danger=Patient.Condition.Danger(Part);
+                if(Danger<=Score||Patient.Condition.Treatment(Item,Part,Found)<0)continue;
+                Result.Patient=Patient.Id;Result.Item=Item;Result.Region=Part;Score=Danger;
+            }
+            if(Score>=0)return Result;
+        }
+        if(!Own&&!S.Abilities().bAwake&&S.HP>=20.)
+        {
+            Result.Patient=Patient.Id;
+            if(S.Blackout<=0.)Result.Item=FFogAidPreview::Wake;
+        }
+        return Result;
+    }
+}
+
 void UFogBuddy::Order_Implementation(EFogAidOrder Action,int32 Target)
+{
+    if(Action==EFogAidOrder::Assist||Action==EFogAidOrder::Self)return;
+    ReceiveOrder(Action,Target,-1,-1);
+}
+
+void UFogBuddy::ConfirmAid_Implementation(int32 Target,int32 PreviewItem,int32 PreviewRegion)
+{
+    ReceiveOrder(Target==INDEX_NONE?EFogAidOrder::Self:EFogAidOrder::Assist,Target,PreviewItem,PreviewRegion);
+}
+
+void UFogBuddy::ReceiveOrder(EFogAidOrder Action,int32 Target,int32 PreviewItem,int32 PreviewRegion)
 {
     auto* Run=Field(this);
     if(!Run||!Run->HasAuthority()||!Run->bReady||Run->R().bEnded||(Mark.bArmed&&!Info.bLive))return;
@@ -129,11 +176,11 @@ void UFogBuddy::Order_Implementation(EFogAidOrder Action,int32 Target)
     {
         if(Action!=EFogAidOrder::Stop&&Run->R().Elapsed-LastRequest<.12f)return;
         LastRequest=Run->R().Elapsed;
-        Request(*Run,Action,Target);
+        Request(*Run,Action,Target,PreviewItem,PreviewRegion);
     }
 }
 
-void UFogBuddy::Request(AFogRun& Run,EFogAidOrder Action,int32 Target)
+void UFogBuddy::Request(AFogRun& Run,EFogAidOrder Action,int32 Target,int32 PreviewItem,int32 PreviewRegion)
 {
     auto& Me=Run.R().Runners[Mark.Id];
     auto* Ch=Me.Body.Get();
@@ -209,38 +256,25 @@ void UFogBuddy::Request(AFogRun& Run,EFogAidOrder Action,int32 Target)
         return;
     }
     if(!Own&&Action!=EFogAidOrder::Assist)return;
+    const auto Plan=PlanAid(Me,*Patient);
+    if(!Plan.For(Patient->Id))
+    {
+        if(Plan.Patient==Patient->Id)return; // A live wake timer replaces stale notices.
+        return Deny(TEXT("没有适用的急救操作"));
+    }
+    if(Plan.Item!=PreviewItem||Plan.Region!=PreviewRegion)
+        return Deny(TEXT("伤势或快取已变化，请核对后重试"));
     S.bHelp=!Own;
-    // First control any bleeding, then wake up if eligible, then splint.
-    for(int32 Item:{FogStore::Patch,FogStore::CareBrace})
+    if(Plan.Item==FFogAidPreview::Wake)WakeTime=1.6f;
+    else
     {
-        if(Item==FogStore::CareBrace&&!Own&&!S.Abilities().bAwake)break;
-        const int32 Pocket=Me.Worn.Pouches.IndexOfByKey(Item);
-        if(Pocket<0)continue;
-        int32 Score=-1;
-        for(int32 Part=0;Part<FFogBodyState::Count;++Part)
-        {
-            int32 Found=INDEX_NONE;
-            const int32 Use=Patient->Condition.Treatment(Item,Part,Found);
-            const int32 Danger=Patient->Condition.Danger(Part);
-            if(Use<0||Danger<=Score)continue;
-            Treatment=Item;Cell=Pocket;Site=Part;Wound=Found;Score=Danger;
-        }
-        if(Score<0)continue;
+        Treatment=Plan.Item;Site=Plan.Region;Cell=Me.Worn.Pouches.IndexOfByKey(Treatment);
         auto& Job=S.Job;
-        Job.Item=Patient->Condition.Treatment(Item,Site,Wound);
+        Job.Item=Patient->Condition.Treatment(Treatment,Site,Wound);
         Job.Region=Site;Job.WoundId=Wound;
-        Job.Total=Job.Remaining=FogStore::Product(Item).Time*.83;
-        break;
+        Job.Total=Job.Remaining=FogStore::Product(Treatment).Time*.83;
     }
-    if(!S.Job.Active())
-    {
-        if(Own||S.Abilities().bAwake||S.Blackout>0.||S.HP<20.)
-        {
-            S.bHelp=false;
-            return Deny(S.Blackout>0.?TEXT("暂时无法唤醒"):TEXT("没有适用的急救操作"));
-        }
-        WakeTime=1.6f;
-    }
+    AidStoppedUntil=Other->AidStoppedUntil=-1.;
     Ch->bClose=false;
     Mark.Helping=Patient->Id;Other->Bandager=Me.Id;
     Ch->ForceNetUpdate();Patient->Body->ForceNetUpdate();
@@ -254,7 +288,12 @@ void UFogBuddy::Release(AFogRun& Run)
     auto& W=Rows[Mark.Id];
     if(W.Body.Get()!=GetOwner())return;
     auto& Sim=W.Condition.Sim;
-    if(Bandager>=0&&Sim.S.Job.Active())Sim.Interrupt(nullptr,TEXT("协助中断"));
+    if(Bandager>=0&&Sim.S.Job.Active())
+    {
+        Sim.Interrupt(nullptr,TEXT("协助中断"));
+        AidStoppedUntil=Run.R().Elapsed+1.8;
+        if(auto* Helper=Member(Run,Bandager))Helper->Body->Buddy->AidStoppedUntil=AidStoppedUntil;
+    }
     if(Sim.S.bCarried)Sim.Carry(false);
     if(Mark.CarriedBy>=0)
     {
@@ -361,7 +400,7 @@ void UFogBuddy::Step(AFogRun& Run,FFogRunner& W,float Dt)
     if(Rider){++W.Saves;Run.LeaveCrew(*Rider,EFogOutcome::Evacuated);}
     Run.LeaveCrew(W,EFogOutcome::Evacuated);
 }
-void UFogBuddy::Report(const AFogRun& Run,const FFogRunner& W)
+void UFogBuddy::Report(AFogRun& Run,FFogRunner& W)
 {
     auto& S=W.Condition.Sim.S;
     Mark.bDown=!S.Abilities().bAwake;
@@ -373,10 +412,24 @@ void UFogBuddy::Report(const AFogRun& Run,const FFogRunner& W)
         for(int K:W.Worn.Pouches)if(FogStore::IsMag(K)&&FogStore::Rounds(K)>0)++Info.Spares;
         Info.Defeats=FMath::Min(W.Tags,255);
     }
-    Info.Tick=FMath::FloorToInt(Run.R().Elapsed*10.f);
+    const int32 Tick=FMath::FloorToInt(Run.R().Elapsed*10.f);
+    Info.bUnexamined=W.Condition.Obscured()||S.bUnknown;
+    Info.bAidStopped=AidStoppedUntil>Run.R().Elapsed&&!Busy();
+    if(Busy()||W.Activity!=EFogActivity::None)
+    {
+        Info.Personal={};Info.Assistance={};
+    }
+    else if(Tick!=Info.Tick)
+    {
+        Info.Personal=PlanAid(W,W);
+        Info.Assistance={};
+        if(auto* Mate=Member(Run,Nearest(*W.Body.Get()));Mate&&W.Together(*Mate)&&Mate->Body->Buddy->Bandager<0&&!Mate->Body->Buddy->Mark.bLeaving)
+            Info.Assistance=PlanAid(W,*Mate);
+    }
+    Info.Tick=Tick;
     Info.HP=FMath::CeilToInt(S.HP);
     Info.Awareness=FMath::RoundToInt(S.Awareness);
-    Info.Supplies=W.AvailableCare(FogStore::Patch);
+    Info.Supplies=Algo::Count(W.Worn.Pouches,FogStore::Patch);
     Info.bBleed=S.Bleeding();
     Info.bWake=S.Blackout<=0.&&S.HP>=20.&&Mark.bDown&&!Mark.Outcome;
     Info.bMove=S.Abilities().bMove;
@@ -386,6 +439,8 @@ void UFogBuddy::Report(const AFogRun& Run,const FFogRunner& W)
     Info.Bonus=S.bExtracted?int32(S.Credit):0;
     const auto& Care=Mark.Helping>=0?Run.R().Runners[Mark.Helping].Condition.Sim.S.Job:S.Job;
     Info.Region=Care.Active()?Care.Region:-1;
+    const auto* Medic=Member(Run,Mark.Helping>=0?W.Id:Bandager);
+    Info.ActiveItem=Medic?Medic->Body->Buddy->Treatment:INDEX_NONE;
     const float Progress=Mark.bLeaving?W.Waiting/EvacSeconds:WakeTime>0.f?1.f-WakeTime/1.6f:
         Care.Active()?float(1.-Care.Remaining/FMath::Max(.01,Care.Total)):0.f;
     Info.Phase=FMath::Clamp(FMath::RoundToInt(100*Progress),0,100);

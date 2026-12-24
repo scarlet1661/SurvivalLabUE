@@ -93,8 +93,9 @@ void ARidgeHUD::HealthView(ARidgeController* PC,AFogRun* Run,float X,float T)
         Panel(PX,PY-3,1,7,Opacity(Dry,.16f));
     }
     Wash(R-12,T,417,576,Opacity(SeaInk,.74f),Opacity(Carbon,.12f),true);
-    Type((W.Body.Get()==PC->Runner()?UFogOrigin::Badge(*PC,W.Body->IsSilver()?TEXT("SILVER H"):TEXT("行动员    /    06")):FString(W.Body->IsSilver()?TEXT("SILVER H"):TEXT("行动员    /    06"))),A+12,T+20,172,16,Paper,Heavy);
-    Type(FString::Printf(TEXT("%.1f kg"),W.WornMass()),A+141,T+20,88,17,Ash,Dial);
+    const auto Call=W.Body.Get()==PC->Runner()?UFogOrigin::Badge(*PC,W.Body->IsSilver()?TEXT("SILVER H"):TEXT("行动员 06")):FString(TEXT("行动员"));
+    Type(TEXT("本人  /  ")+Call,A+12,T+20,184,16,Paper,Heavy);
+    Type(FString::Printf(TEXT("%.1f kg"),W.WornMass()),A+204,T+20,88,17,Ash,Dial);
     const auto& Record=State.Sim.S;
     const bool Hidden=State.Obscured();
     const float Loss=Hidden?0.f:float(Record.Drain()/60.);
@@ -111,7 +112,7 @@ void ARidgeHUD::HealthView(ARidgeController* PC,AFogRun* Run,float X,float T)
     {
         Panel(R-15,T+4,1,574,Rule);
         Glyph(Icon::Pulse,R+2,T+179,26,Brass);
-        Type(TEXT("检查伤势"),R+42,T+192,220,27,Paper,Heavy);
+        Type(TEXT("本人 · 伤情待查"),R+42,T+192,220,27,Paper,Heavy);
         Meter(R+2,T+226,390,5,float(Record.Inspection),Brass);
         Type(TEXT("保持检查    /    离开中断"),R+2,T+263,385,17,Ash);
         return;
@@ -333,7 +334,7 @@ void ARidgeHUD::HealthSupply(ARidgeController* PC,AFogRun* Run,float R,float T)
     Append(TEXT("缓压"),State.Smoke);
     Type(Timers.IsEmpty()?FString::Printf(TEXT("心率   %d BPM      持枪耐力   %d"),FMath::RoundToInt(State.Beat),FMath::RoundToInt(State.Hold)):Timers,
         R+3,T+174,391,15,Timers.IsEmpty()?Ash:Moss);
-    Type(TEXT("随身补给"),R+3,T+209,170,18,Ivory,Heavy);
+    Type(TEXT("本人补给"),R+3,T+209,87,18,Ivory,Heavy);
     const bool Ready=W.Count(0)>W.ProtectedCount(0)&&W.Count(2)>W.ProtectedCount(2);
     Box(R+239,T+191,157,35,TEXT("X    制急救包"),EKeys::X,Ready);
     constexpr int Items[]={Patch,FogStore::Water,CareGauze,CareSeal,CareBrace,CareRelief,CareAntibiotic,CareTonic,CareRation,CareSpirit,CareTobacco,CareFlush};
@@ -378,8 +379,19 @@ void ARidgeHUD::HealthSupply(ARidgeController* PC,AFogRun* Run,float R,float T)
     const auto& Dose=Product(IsCare(Selected)?Selected:Patch);
     FogText::Note(*this,Dose.Effect,R+3,T+411,394,16,Paper,Heavy);
     const float Took=Dose.Time*(Uniform.Pouches.Contains(Selected)?.83f:1.f);
+    if(W.Activity==EFogActivity::Mend)
+    {
+        const FString Current=FString::Printf(TEXT("本人 · %s   /   %s · %s ×1"),
+            B::Name(W.DressingSite),W.bFromPocket?TEXT("快取"):TEXT("背包"),*FogStore::Label(W.DressingItem));
+        Wash(R,T+432,396,136,SteelPlate,Carbon,true);
+        Type(Current,R+8,T+460,380,17,Moss,Heavy);
+        Type(FString::Printf(TEXT("正在处理    %.1f s    ·    完成后消耗"),W.ActivityLeft),R+8,T+503,380,16,Paper);
+        Meter(R+8,T+533,380,4,1.f-W.ActivityLeft/FMath::Max(.01f,W.ActivityTime),Moss);
+        return;
+    }
     const FString Info=!Has?TEXT("未携带"):!Can?TEXT("当前状态不适用"):
-        FString::Printf(TEXT("%s    %.1f s    受击中断"),Uniform.Pouches.Contains(Selected)?TEXT("快取"):TEXT("背包"),Took);
+        FString::Printf(TEXT("本人 · %s    /    %s ×1    /    %.1f s  受击中断"),B::Name(Site),
+            Uniform.Pouches.Contains(Selected)?TEXT("快取"):TEXT("背包"),Took);
     Type(Info,R+3,T+444,394,15,Can?Moss:Ash);
     const bool Clean=W.CanUseCare(CareFlush,Site)&&Selected!=CareFlush;
     Box(R,T+463,Clean?240:396,45,FString(TEXT("Enter   "))+Dose.Action,EKeys::Enter,Can);

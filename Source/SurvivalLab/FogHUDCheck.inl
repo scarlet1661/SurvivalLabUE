@@ -142,6 +142,26 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeHudPriority")))
     case 22:
         if(!Guard(Page==EFogPage::Health&&V->Ledger.Revision==0&&W.Exit==Fog::East,*FString::Printf(TEXT("treatment keys and remaining time available (page=%d work=%d exit=%d prompt=%s)"),int(Page),int(W.Activity),int(W.Exit),*Run->Prompt())))return;
         Snap(TEXT("hud-care"));return;
+    case 23:
+        Key(EKeys::Enter);KeyUp(EKeys::Enter);
+        if(!Guard(Page==EFogPage::Field&&W.Activity==EFogActivity::Mend&&!W.bFromPocket&&
+            W.DressingItem==Patch&&W.DressingSite==FFogBodyState::ShinL&&Run->Prompt().Contains(TEXT("本人"))&&
+            Run->Prompt().Contains(TEXT("背包")),TEXT("care confirmation matches the actual bag, remedy and injured limb")))return;
+        Advance();return;
+    case 24:
+        if(!Guard(W.AvailableCare(Patch)==1,TEXT("actual bag held until completion")))return;
+        UE_LOG(LogTemp,Display,TEXT("HUD_CAPTURE %d hud-treating"),Stage);
+        Capture(TEXT("hud-treating"));Advance(124);return;
+    case 124:
+        Run->Abort(W);Advance(25);return;
+    case 25:
+        if(!Guard(W.Activity==EFogActivity::None&&!W.Condition.Sim.S.Job.Active()&&W.AvailableCare(Patch)==1&&
+            !Run->Prompt().Contains(TEXT("急救包")),TEXT("only this treatment stopped, one kit retained")))return;
+        Key(EKeys::B);KeyUp(EKeys::B);Advance();return;
+    case 26:
+        if(!Guard(Page==EFogPage::Health&&CarePick==Patch&&MessageEnd<=GetWorld()->GetRealTimeSeconds(),
+            TEXT("reopen injury has no old stop notice")))return;
+        Advance();return;
     default:EndBench();return;
     }
 }

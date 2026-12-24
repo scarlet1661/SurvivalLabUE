@@ -44,13 +44,16 @@ def check(path):
             if snap == "hud-aim":
                 assert "车站邮戳" not in labels and "配装已就绪" not in labels
             assert ("F 停止" in labels) == (snap in {"hud-pack", "hud-bag"}), snap
-            if snap in {"hud-exit", "hud-exit-bag", "hud-care"}:
+            if snap == "hud-treating":
+                assert "本人 · 左小腿" in labels and "背包 · 随身急救包 ×1" in labels, snap
+                assert len(re.findall(r"\d+\.\d s\b", labels)) >= 2, snap
+            if snap in {"hud-exit", "hud-exit-bag", "hud-care", "hud-treating"}:
                 assert "F 取消" in labels and "东门 02" in labels and re.search(r"\d\.\d (秒|s)", labels), snap
             if snap == "hud-care":
                 assert "\nEnter\n急救" in labels
     assert seen == {"hud-" + s for s in ("healthy", "injured", "aim", "pack", "bag", "stopped-bag",
-                                         "cancel", "cover", "exit", "exit-bag", "care")}, seen
-    print(path.stem, rx, ry, "11 layers verified, 7 field frames: center label overlap 0 / 21328")
+                                         "cancel", "cover", "exit", "exit-bag", "care", "treating")}, seen
+    print(path.stem, rx, ry, "12 layers verified, 8 field frames: center label overlap 0 / 21328")
 
 
 if __name__ == "__main__":

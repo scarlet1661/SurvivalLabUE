@@ -602,6 +602,13 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
             }
         }
     }
+    if(Me.Exit>=0&&Me.Activity==EFogActivity::Mend)
+    {
+        Plate(CX-222,B-34,444,38,Veil,7);
+        Type(Prompt,CX-211,B-16,337,16,Ivory,Heavy);
+        Type(FString::Printf(TEXT("%.1f s"),Me.ActivityLeft),CX+129,B-16,81,17,Brass,Dial,1);
+        Meter(CX-222,B+1,444,3,1.f-Me.ActivityLeft/FMath::Max(.01f,Me.ActivityTime),Brass);
+    }
     const FString Stop=Run->BoardingInterruption();
     if(!Stop.IsEmpty()&&!Prompt.StartsWith(TEXT("F  "))&&Me.Activity==EFogActivity::None)
     {

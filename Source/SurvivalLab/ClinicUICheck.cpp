@@ -176,13 +176,36 @@ void ARidgeController::ClinicUIBench()
         BenchTaps.Add(EKeys::Down);Advance(110);return;
     case 11:
         Require(Carry.Num()&&Ui->Item==Carry[0].Serial,TEXT("patient page selects the owned stack"));
-        TakeFrame(TEXT("care-07-selected"));Click(Op::Packed,Ui->Item);break;
+        Require(Ui->Labels.ContainsByPredicate([](const FString& Label)
+            {return Label.Contains(TEXT("人偶 · "))&&Label.Contains(TEXT("训练"))&&Label.Contains(TEXT("×1"));}),
+            TEXT("training patient, item and supply before confirmation"));
+        TakeFrame(TEXT("care-07-selected"));TabTo(Panel::Gear);Advance(131);return;
+    case 131:
+        Check(Panel::Gear);
+        Require(!Sim.Job.Active()&&Carry.Num()&&Ui->Item==Carry[0].Serial,TEXT("selected stack retained across targets"));
+        BenchTaps.Add(EKeys::Enter);Advance(132);return;
+    case 132:
+        Check(Panel::Care);
+        Require(!Sim.Job.Active()&&Carry.Num()&&!Carry[0].bReserved&&Carry[0].Count==2,TEXT("gear Enter previews without using"));
+        Click(Op::Packed,Ui->Item);Advance(12);return;
     case 12:
         Require(Sim.Job.Active()&&Carry.Num()&&Carry[0].bReserved&&Carry[0].Count==2,TEXT("in treatment, reserved and not spent"));
+        Require(Ui->Labels.ContainsByPredicate([](const FString& Label){return Label.Contains(TEXT("训练药品 ×1 · 已预留"));}),
+            TEXT("treatment shows reserved training stack"));
         TakeFrame(TEXT("care-08-treat"));Click(Op::Cancel);break;
     case 13:
         Require(!Sim.Job.Active()&&Carry.Num()&&!Carry[0].bReserved&&Carry[0].Count==2,TEXT("cancel without consuming"));
-        Click(Op::Packed,Ui->Item);break;
+        Require(Bay->Feedback.Contains(TEXT("训练药品未扣")),TEXT("cancel receipt only for this training stack"));
+        BenchTaps.Add(EKeys::Tilde);Advance(133);return;
+    case 133:
+        Check(Panel::Self);
+        Require(Bay->Feedback.IsEmpty()&&!Ui->Find(Op::Packed,Ui->Item)&&!Sim.Job.Active(),
+            TEXT("no stale treatment receipt or dose on self"));
+        BenchTaps.Add(EKeys::B);Advance(134);return;
+    case 134:
+        Check(Panel::Care);
+        Require(Ui->Item==Carry[0].Serial&&!Carry[0].bReserved&&Bay->Feedback.IsEmpty(),TEXT("reopen same stack after stop"));
+        Click(Op::Packed,Ui->Item);Advance(14);return;
     case 14:
         if(Sim.Job.Active()&&Elapsed<9.f)return;
         Require(!Sim.Bleeding()&&Carry.Num()&&Carry[0].Count==1&&!Carry[0].bReserved,TEXT("completed treatment consumes exactly one"));
@@ -190,7 +213,9 @@ void ARidgeController::ClinicUIBench()
     case 15:
         Check(Panel::Recovery);TakeFrame(TEXT("care-09-recovery"));TabTo(Panel::Supply);break;
     case 16:
-        Check(Panel::Supply);TakeFrame(TEXT("care-10-supply"));TabTo(Panel::History);break;
+        Check(Panel::Supply);
+        Require(Ui->Labels.Contains(TEXT("仅扣训练 CR · 开始即扣费，手动取消不退")),TEXT("no field wallet on service page"));
+        TakeFrame(TEXT("care-10-supply"));TabTo(Panel::History);break;
     case 17:
         Check(Panel::History);TakeFrame(TEXT("care-11-log"));
         Require(Sim.Treated.Num()&&Sim.Events.Contains(Sim.Treated[0])&&Ui->Labels.Contains(Sim.Treated[0]),

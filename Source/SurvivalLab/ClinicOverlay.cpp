@@ -32,7 +32,7 @@ void FClinicCanvas::Overlay()const
             UI.Controls.Reset();
             Box(X,Y,193,231,.065f);Edge(X,Y,193,231,.549f);
             Text(Tables.Remedies[Item->Kind].Label,X+13,Y+21,168,16,.98f,0,true);
-            const TCHAR* Names[]={TEXT("对人偶使用"),TEXT("转移"),TEXT("拆分"),TEXT("旋转"),TEXT("丢弃")};
+            const TCHAR* Names[]={Control.Page==Page::Gear?TEXT("核对人偶用药"):TEXT("对人偶使用"),TEXT("转移"),TEXT("拆分"),TEXT("旋转"),TEXT("丢弃")};
             const Act Commands[]={Act::Packed,Act::Transfer,Act::Split,Act::Move,Act::Discard};
             for(int I=0;I<5;I++)
                 Button(X+8,Y+41+I*36,177,32,Names[I],Commands[I],Item->Serial,0,false,{},!Item->bReserved&&(I!=2||Item->Count>1),Tap::Menu);
@@ -60,12 +60,14 @@ void FClinicCanvas::Overlay()const
         else Note=TEXT("H 重出血     B 轻出血     F 骨折     S 肿胀     × 缺失     /     上下选择   Enter 确认");
     }
     Text(Note,34,735,933,16,Noted?.99f:.77f);
-    if(S.Job.Active()&&Control.Page!=Page::Self)
+    if(S.Job.Active()&&Control.Page!=Page::Self&&Control.Page!=Page::Course&&Control.Page!=Page::Care&&Control.Page!=Page::Supply)
     {
-        Text(Tables.Remedies[S.Job.Item].Label+FString::Printf(TEXT("    %.1f s"),S.Job.Remaining/S.WorkSpeed()),982,733,197,16,.94f,1);
+        Text(TEXT("人偶 · ")+Tables.Remedies[S.Job.Item].Label+FString::Printf(TEXT("  %.1f s"),S.Job.Remaining/S.WorkSpeed()),982,733,197,16,.94f,1);
         Meter(985,751,194,1.-S.Job.Remaining/S.Job.Total,.91f,2);
         if(UI.Confirm<0&&!UI.bMenu)Button(1201,716,131,37,TEXT("停止处置"),Act::Cancel);
     }
+    else if(Control.Page==Page::Care)
+        Text(TEXT("仅用训练药品   /   不扣 CR"),980,735,352,16,.84f,1,true);
     else if(Control.Page!=Page::Self&&Control.Page!=Page::Gear&&Control.Page!=Page::Course)
-        Text(FString::Printf(TEXT("人偶    %d CR      /     无限 PTS"),S.Credit),980,735,352,16,.84f,1,true);
+        Text(FString::Printf(TEXT("人偶诊疗    %d 训练 CR"),S.Credit),980,735,352,16,.84f,1,true);
 }

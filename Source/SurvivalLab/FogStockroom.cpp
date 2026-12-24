@@ -67,7 +67,7 @@ namespace
 
 FString ARidgeController::ShelfLabel()const
 {
-    return FString::Printf(TEXT("7  筛选 · %s"),Groups[ShelfGroup]);
+    return FString::Printf(TEXT("7  分类 · %s"),Groups[ShelfGroup]);
 }
 bool ARidgeController::ShelfMatches(int32 Kind)const
 {

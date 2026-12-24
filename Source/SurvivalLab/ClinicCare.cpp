@@ -5,6 +5,7 @@
 
 void FClinicCanvas::Wounds(float X,float Y,float W,int Count)const
 {
+    if(S.bUnknown){Group(X,Y,W,TEXT("人偶伤情"),TEXT("待检查"));return;}
     TArray<const FClinicWound*> Rows;
     for(auto& Part:S.Parts)for(auto& Wound:Part.Wounds)Rows.Add(&Wound);
     Rows.Sort([](const FClinicWound& A,const FClinicWound& B){return A.Id>B.Id;});
@@ -35,7 +36,7 @@ void FClinicCanvas::Therapy(bool Packed)const
     if(Packed)
     {
         Wounds(844,149,488,3);
-        Group(844,335,488,TEXT("背包药品"),TEXT("拖至左侧身体部位"));
+        Group(844,335,488,TEXT("我的训练药品"),TEXT("拖给人偶 · 完成后扣 1 件"));
         // Physical stacks keep their own serial even when their kind matches.
         int I=0;
         const int First=FMath::Clamp(UI.Tab*12,0,FMath::Max(0,(Bag.Items.Num()-1)/12*12));
@@ -55,7 +56,7 @@ void FClinicCanvas::Therapy(bool Packed)const
         }
         if(!I)
         {
-            Text(TEXT("随身未携带药品"),844,421,488,18,.746f,.5f);
+            Text(TEXT("训练背包没有药品"),844,421,488,18,.746f,.5f);
             SetPage(953,454,270,TEXT("到训练背包领取"),Page::Gear);
         }
         if(Bag.Items.Num()>12)
@@ -69,7 +70,7 @@ void FClinicCanvas::Therapy(bool Packed)const
         Wounds(420,149,392,7);
         Group(420,510,392,TEXT("最近处置"),FString::Printf(TEXT("%d 条"),S.Treated.Num()));
         for(int I=0;I<FMath::Min(4,S.Treated.Num());I++)Text(S.Treated[I],420,563+I*32,390,15,.82f);
-        Group(844,149,488,TEXT("诊疗服务"),FString::Printf(TEXT("%d CR   /   无限 PTS"),S.Credit));
+        Group(844,149,488,TEXT("人偶诊疗"),FString::Printf(TEXT("余额 %d 训练 CR"),S.Credit));
         for(int I=0;I<Tables.Remedies.Num();I++)
         {
             const auto& R=Tables.Remedies[I];
@@ -84,30 +85,34 @@ void FClinicCanvas::Therapy(bool Packed)const
             if(Why.IsEmpty()&&S.Credit>=R.Cost)Box(X+220,Y+13,8,8,.95f);
             Register(X,Y,241,58,Tap::Supply,Act::None,I,0,0,0,Why);
         }
-        Text(TEXT("开始时扣费，取消不返还"),844,591,488,15,.69f);
+        Text(TEXT("仅扣训练 CR · 开始即扣费，手动取消不退"),844,591,488,15,.69f);
     }
     const FClinicStack* Stack=Packed?Bag.Find(UI.Item):nullptr;
     const int Kind=Packed?(Stack?Stack->Kind:-1):UI.Supply;
     if(Job.Active())
     {
         const float Left=Job.Remaining/S.WorkSpeed();
-        Text(Tables.Regions[Job.Region].Label+TEXT("    /    ")+Tables.Remedies[Job.Item].Label,844,614,360,17,.92f,0,true);
-        Text(FString::Printf(TEXT("%.1f s"),Left),1210,614,122,16,.94f,1);
+        const FString Source=Job.Stack?FString(TEXT("训练药品 ×1 · 已预留")):FString::Printf(TEXT("已扣 %d 训练 CR"),Job.Paid);
+        Text(TEXT("人偶 · ")+Tables.Regions[Job.Region].Label+TEXT(" / ")+Tables.Remedies[Job.Item].Label+TEXT(" / ")+Source,
+            844,614,408,16,.92f,0,true);
+        Text(FString::Printf(TEXT("%.1f s"),Left),1258,614,74,16,.94f,1);
         Meter(844,631,488,1.-Job.Remaining/Job.Total,.93f,4);
         Button(844,650,488,41,TEXT("停止处置"),Act::Cancel);
     }
     else if(Tables.Remedies.IsValidIndex(Kind))
     {
         int Region=S.Selection,Id=S.WoundId;
-        auto Why=S.Reject(Kind,Region,Id,Packed);
+        auto Why=S.bUnknown?FString(TEXT("人偶伤情待查")):S.Reject(Kind,Region,Id,Packed);
         if(Why.IsEmpty()&&!Packed&&Tables.Remedies[Kind].Cost>S.Credit)Why=TEXT("余额不足");
         if(Stack&&Stack->bReserved)Why=TEXT("已预留");
         if(Why.IsEmpty())S.Match(Kind,Region,Id,!Packed);
-        const FString Name=Tables.Remedies[Kind].Label;
-        const auto Label=Why.IsEmpty()?Tables.Regions[Region].Label+(Id>0?FString::Printf(TEXT("   #%d"),Id):FString())+TEXT("    /    ")+Name:Why;
-        Text(Label,844,621,488,16,.82f);
-        Button(844,650,488,41,Packed?TEXT("使用背包药品"):TEXT("开始诊疗"),Packed?Act::Packed:Act::Buy,
-            Packed?UI.Item:Kind,S.Selection,Why.IsEmpty(),Why,Why.IsEmpty(),Tap::Order,S.WoundId);
+        const TCHAR* Cases[]={TEXT("口袋"),TEXT("背包"),TEXT("胸挂"),TEXT("保险箱")};
+        const FString Source=Stack?FString::Printf(TEXT("训练%s ×1"),Stack->CaseId>=0&&Stack->CaseId<4?Cases[Stack->CaseId]:TEXT("物资")):
+            FString::Printf(TEXT("%d 训练 CR"),Tables.Remedies[Kind].Cost);
+        const FString Where=Tables.Regions[Region].Label+(Id>0?FString::Printf(TEXT(" #%d"),Id):FString());
+        Text(TEXT("人偶 · ")+Where+TEXT("   /   ")+Tables.Remedies[Kind].Label+TEXT("   /   ")+Source,844,621,488,16,.88f,0,true);
+        Button(844,650,488,41,Why.IsEmpty()?FString(Packed?TEXT("给人偶用药"):TEXT("确认诊疗")):Why,Packed?Act::Packed:Act::Buy,
+            Packed?UI.Item:Kind,Region,Why.IsEmpty(),Why,Why.IsEmpty(),Tap::Order,Id);
     }
     else if(Packed)
     {

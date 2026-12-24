@@ -629,6 +629,16 @@ void ARidgeController::FieldKitBench()
         for(const auto& Button:H->Buttons)if(Button.Key==Key&&Button.Index==Index)return Button.P+Button.Size*.5;
         return FVector2D(-100,-100);
     };
+    auto ClickSwap=[&]()
+    {
+        for(const auto& Button:H->Buttons)
+            if(Button.Key==EKeys::BackSpace&&Button.Index==OtherPrimary&&!Button.bPin)
+            {
+                const auto Corner=Button.P+FVector2D(Button.Size.X-28,16);
+                return Drag(Corner,Corner);
+            }
+        return false;
+    };
     auto DistinctLeaders=[&]()
     {
         // Test the clickable pins after collision resolution, including both
@@ -1438,8 +1448,21 @@ void ARidgeController::FieldKitBench()
     }
     case 718:
     {
-        const auto Second=Point(EKeys::BackSpace,OtherPrimary);
-        if(Test(Drag(Second,Second),TEXT("one click selects the second mount")))Advance();
+        for(const auto& B:H->Buttons)if(B.Key==EKeys::BackSpace&&B.Index==OtherPrimary&&!B.bPin)
+        {
+            const auto Second=B.P+B.Size*.5;
+            if(Test(Drag(Second,Second),TEXT("one click selects the second mount")))Advance(1718);
+            return;
+        }
+        Test(false,TEXT("second rifle card is visible"));
+        break;
+    }
+    case 1718:
+    {
+        if(!Test(WearPick==OtherPrimary&&!W.Worn.bSecondActive&&W.Charge==29,
+            *FString::Printf(TEXT("preview keeps both loads in place, selected=%d expected=%d active=%d rounds=%d page=%d"),
+                WearPick,OtherPrimary,int(W.Worn.bSecondActive),W.Charge,int(Page))))return;
+        if(Test(ClickSwap(),TEXT("one click on the switch label draws the second mount")))Advance(719);
         break;
     }
     case 719:
@@ -1451,7 +1474,7 @@ void ARidgeController::FieldKitBench()
         Tap(EKeys::Tab);Advance();break;
     case 720:
         if(!Test(H->OnscreenCount==30&&H->OnscreenModel==OutfitModel(Primary,2,2,1)&&H->Samples.IsValidIndex(H->OnscreenModel)&&H->Samples[H->OnscreenModel]&&H->Samples[H->OnscreenModel]->GetStaticMesh()==Ch->LinkProp->GetStaticMesh(),
-           TEXT("HUD uses the other fitted body and its independent twelve")))return;
+           TEXT("HUD uses the other fitted body and its independent thirty")))return;
         Shot(TEXT("counter-2"));
         Tap(EKeys::Three);Advance();break;
     case 721:
@@ -1467,7 +1490,7 @@ void ARidgeController::FieldKitBench()
         if(!Test(W.Activity==EFogActivity::None&&P.DrawPhase<0.f&&P.Prone>.99f&&!W.Worn.bSecondActive&&
             W.Charge==29&&W.OtherMagazine==RifleFull,TEXT("field switch finishes with original posture and exact independent loads")))return;
         if(!Test(H->OnscreenCount==29&&H->OnscreenModel==OutfitModel(Primary,2)&&H->Samples.IsValidIndex(H->OnscreenModel)&&H->Samples[H->OnscreenModel]&&H->Samples[H->OnscreenModel]->GetStaticMesh()==Ch->LinkProp->GetStaticMesh(),
-            TEXT("timed switch restores first model and eleven")))return;
+            TEXT("timed switch restores first model and twenty-nine")))return;
         Tap(EKeys::G);Advance();break;
     case 724:
         if(!Test(Page==EFogPage::Transfer&&H->SearchSerial==SearchId,TEXT("return to the original ground grid")))return;
@@ -1610,8 +1633,7 @@ void ARidgeController::FieldKitBench()
         if(!Test(W.Worn.bSecondActive&&W.Worn.Rank[OtherPrimary]==2&&W.OtherMagazine==Rifle(0,29)&&
             W.Charge==30&&H->Board.At(15)<0&&W.Worn.Used()==1&&W.Worn.Details[OtherPrimary].Plain()&&
             H->StandSlung&&MatchesField(),TEXT("bag to vacant mount retains charges and selected hand")))return;
-        const auto Left=Point(EKeys::BackSpace,OtherPrimary);
-        if(Test(Drag(Left,Left),TEXT("click the restored left card")))Advance();
+        if(Test(ClickSwap(),TEXT("click the switch label of the restored left card")))Advance();
         break;
     }
     case 759:

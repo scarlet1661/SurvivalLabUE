@@ -323,7 +323,10 @@ FString AFogRun::Prompt()const
     if(Hauling())return Tethers.FindChecked(0).TowBone.IsNone()?TEXT("拖动补给箱    /    松开 V 放下"):TEXT("拖动行动员    /    松开 V 放下");
     if(Ch.Activity==EFogActivity::Transcribe)return R().MapId?TEXT("拓印回执     F  取消"):TEXT("抄录频段     F  取消");
     if(Ch.Activity==EFogActivity::Search)return TEXT("正在搜索");
-    if(Ch.Activity==EFogActivity::Mend)return FogStore::Label(Ch.DressingItem)+TEXT("    /    ")+FFogBodyState::Name(Ch.DressingSite);
+    if(Ch.Activity==EFogActivity::Mend)
+        return FString::Printf(TEXT("本人 · %s   /   %s · %s ×1"),
+            Ch.Condition.Obscured()?TEXT("伤情待查"):FFogBodyState::Name(Ch.DressingSite),
+            Ch.bFromPocket?TEXT("快取"):TEXT("背包"),*FogStore::Label(Ch.DressingItem));
     if(Ch.Activity==EFogActivity::SwitchPrimary)return TEXT("切换主武器");
     if(Ch.Chambering())return TEXT("拉栓上膛");
     if(Ch.Activity==EFogActivity::Charge)return TEXT("更换弹匣");
@@ -391,7 +394,11 @@ void AFogRun::Abort(FFogRunner& Who)
 {
     if(auto* C=R().Cache(Who.ActivityNode);C&&C->ClaimedBy==Who.Id)C->ClaimedBy=-1;
     if(Who.Activity==EFogActivity::Toss)StopToss(Who);
-    if(Who.Activity==EFogActivity::Mend&&Who.Body.IsValid())Who.Body->Pose.Aid.bActive=false;
+    if(Who.Activity==EFogActivity::Mend)
+    {
+        if(Who.Body.IsValid())Who.Body->Pose.Aid.bActive=false;
+        if(!Who.Id)Notify(0,FogStore::Label(Who.DressingItem)+TEXT(" · 本次处理已中断，未消耗"));
+    }
     if(Who.Activity==EFogActivity::Transcribe)
     {
         if(Who.Body.IsValid()){Who.Body->Pose.DeskReach=0;Who.Body->Pose.bWatchReach=false;}

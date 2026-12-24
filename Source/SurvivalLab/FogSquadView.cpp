@@ -54,9 +54,18 @@ bool ARidgeController::CrewKey(FKey K)
         {
             if(Target.Mate<0&&Target.Crate<0&&!Target.bDesk)Aid->Order(EFogAidOrder::Evacuate,-1);
         }
-        else if(Target.Mate>=0)Aid->Order(K==EKeys::G?EFogAidOrder::Assist:EFogAidOrder::Tow,Target.Mate);
+        else if(Target.Mate>=0)
+        {
+            const auto& Plan=Aid->Info.Assistance;
+            if(K==EKeys::V)Aid->Order(EFogAidOrder::Tow,Target.Mate);
+            else Aid->ConfirmAid(Target.Mate,Plan.For(Target.Mate)?Plan.Item:-1,Plan.Region);
+        }
     }
-    else if(K==EKeys::B)Aid->Order(EFogAidOrder::Self,-1);
+    else if(K==EKeys::B)
+    {
+        const auto& Plan=Aid->Info.Personal;
+        Aid->ConfirmAid(-1,Plan.Item,Plan.Region);
+    }
     else return K!=EKeys::W&&K!=EKeys::A&&K!=EKeys::S&&K!=EKeys::D&&K!=EKeys::L&&K!=EKeys::Q&&K!=EKeys::E&&
         K!=EKeys::LeftAlt&&K!=EKeys::RightAlt&&K!=EKeys::LeftControl&&K!=EKeys::RightControl&&K!=EKeys::MiddleMouseButton&&
         (Aid->Busy()||(K!=EKeys::LeftShift&&K!=EKeys::RightShift&&K!=EKeys::CapsLock&&K!=EKeys::Z&&K!=EKeys::SpaceBar));
@@ -128,30 +137,70 @@ void ARidgeHUD::SquadView(ARidgeController* PC,ARidgeCharacter* Ch)
         Type(Fog::Time(S.Limit-S.Elapsed),235,52,84,20,Warm,Dial,1);
         if(Here.bArmed&&Party&&!Here.bDown)Party->Brief.Field(*this,*PC,*Match);
         const float Y=Height-112;
+    auto CareLine=[](int Item,int Region,bool Hidden)
+    {
+        if(Item<0)return FString(TEXT("唤醒 · 不耗物资"));
+        return FogStore::Label(Item)+TEXT(" ×1 · ")+(Hidden?TEXT("伤情待查"):FFogBodyState::Name(Region));
+    };
+    if(Info.Personal.For(Here.Id)&&!Ch->Buddy->Busy())
+    {
+        Panel(32,Y-34,330,32,Veil);
+        Type(TEXT("B  自救 · 我的快取 · ")+CareLine(Info.Personal.Item,Info.Personal.Region,Info.bUnexamined),
+            43,Y-18,308,15,Moss,Heavy);
+    }
         Panel(32,Y,330,82,Veil);
         Glyph(Icon::Pulse,46,Y+16,24,Info.bBleed?Alert:Moss);
-        Type(FString::Printf(TEXT("%d"),Info.HP),82,Y+28,62,28,Ivory,Dial);
-        Type(FString::Printf(TEXT("意识 %d   /   敷料 %d"),Info.Awareness,Info.Supplies),145,Y+27,196,16,Paper,Heavy);
+        Type(Info.bUnexamined?FString(TEXT("—")):FString::Printf(TEXT("%d"),Info.HP),82,Y+28,62,28,Ivory,Dial);
+        Type(Info.bUnexamined?FString(TEXT("本人 · 伤情待查")):
+            FString::Printf(TEXT("意识 %d  /  快取急救包 %d"),Info.Awareness,Info.Supplies),145,Y+27,206,16,Paper,Heavy);
         Type(Solo?(Info.bBleed?TEXT("出血    B  自救"):TEXT("B  自救")):
             Here.bAsking?(Info.bBleed?TEXT("出血    已呼叫支援    H  取消"):TEXT("已呼叫支援    H  取消")):Info.bBleed?TEXT("出血    B  自救    H  呼叫支援"):TEXT("H  呼叫支援    B  自救"),48,Y+60,290,15,Info.bBleed?Alert:Steel,Heavy);
         const int Crate=Target.Crate;
         const bool Copying=Ch->Buddy->Cargo.Copy>0&&Ch->Buddy->Cargo.Copy<100;
-        const FString Tip=Copying?TEXT(""):Here.bLeaving?FString::Printf(TEXT("正在撤离    %.1f s    X  中止"),UFogBuddy::EvacSeconds*(1.-Info.Phase*.01)):
+        const bool Offering=Info.Assistance.For(Near)&&!Ch->Buddy->Busy();
+        FString Tip=Copying?TEXT(""):Here.bLeaving?FString::Printf(TEXT("正在撤离    %.1f s    X  中止"),UFogBuddy::EvacSeconds*(1.-Info.Phase*.01)):
             Here.CarriedBy>=0?TEXT("队友正在转运你    X  停止"):
             Here.Pulling>=0?(AtExit?TEXT("F  一起撤离    V  放下"):TEXT("转运队友    V  放下")):
-            Here.Helping>=0?(Here.Helping==Here.Id?TEXT("正在自救    X  停止"):TEXT("正在协助队友    X  停止")):
-            Info.Bandager>=0?TEXT("队友正在救治你    X  停止"):
+            Here.Helping>=0||Info.Bandager>=0?FString():
             Here.bDown?(Info.bWake&&!Solo?TEXT("等待队友唤醒"):TEXT("失去意识")):
             Crate>=0?FString::Printf(TEXT("F  搜索物资箱    %02d"),Crate+1):
             Near>=0?FString::Printf(TEXT("队友 %02d    G  救治    V  转运"),Near+1):
             AtExit?TEXT("F  撤离"):TEXT("");
+        FString Detail;
+        if(!Copying&&!Here.bLeaving)
+        {
+            if(Here.Helping>=0||Info.Bandager>=0)
+            {
+                const bool Giving=Here.Helping>=0;
+                Tip=Giving?(Here.Helping==Here.Id?FString(TEXT("本人自救")):FString::Printf(TEXT("救治队友 %02d"),Here.Helping+1)):
+                    FString::Printf(TEXT("队友 %02d 正在救治你"),Info.Bandager+1);
+                Tip+=TEXT("    ·    X 停止");
+                Detail=CareLine(Info.ActiveItem,Info.Region,Info.bUnexamined&&(!Giving||Here.Helping==Here.Id));
+                if(Info.ActiveItem>=0)Detail+=Giving?TEXT(" · 我的快取"):TEXT(" · 队友的快取");
+            }
+            else if(Offering)Detail=CareLine(Info.Assistance.Item,Info.Assistance.Region,false)+
+                (Info.Assistance.Item>=0?TEXT(" · 我的快取"):TEXT(""));
+            else if(Near>=0&&!Ch->Buddy->Busy())
+                Tip=FString::Printf(TEXT("队友 %02d   ·   %s    V 转运"),Near+1,
+                    Info.Assistance.Patient==Near?TEXT("暂时无法唤醒"):TEXT("等待求助"));
+        }
         if(!Tip.IsEmpty())
         {
+            if(!Detail.IsEmpty())
+            {
+                Panel(Mid-212,Y-12,424,30,Veil);
+                Type(Detail,Mid-200,Y+4,400,16,Moss,Heavy,.5f);
+            }
             Panel(Mid-212,Y+18,424,48,Carbon);
             Type(Tip,Mid-200,Y+41,400,18,Ivory,Heavy,.5f);
             if(Info.Phase>0)Panel(Mid-212,Y+63,4.24f*Info.Phase,3,Moss);
         }
-        if(!Ch->Buddy->Busy()&&PC->MessageEnd>GetWorld()->GetRealTimeSeconds())Type(PC->Message,Mid-300,Y-14,600,16,Warm,Heavy,.5f);
+        if(!Ch->Buddy->Busy())
+        {
+            const float At=Y-(Detail.IsEmpty()?14:32);
+            if(Info.bAidStopped)Type(TEXT("本次救治中断 · 未扣物资"),Mid-220,At,440,16,Warm,Heavy,.5f);
+            else if(PC->MessageEnd>GetWorld()->GetRealTimeSeconds())Type(PC->Message,Mid-300,At,600,16,Warm,Heavy,.5f);
+        }
     }
     if(PC->bLeaveCrew||Here.Outcome)
     {

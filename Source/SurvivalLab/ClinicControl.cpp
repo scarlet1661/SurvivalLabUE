@@ -351,11 +351,12 @@ bool UClinicControl::Process(const FClinicOrder& O,ARidgeCharacter& Self,ARidgeC
             if(!Unit||Unit->bReserved)return false;
             Item=Unit->Kind;
         }
-        if(!S.Match(Item,Region,Id,!Stock||D!=0))return false;
+        if(S.bUnknown||!S.Match(Item,Region,Id,!Stock||D!=0))return false;
         return Patient.UseItem(&Shelf,Item,Region,Id,Stock?A:0);
     }
     case Act::Cancel:
         if(!S.Job.Active()||Patient.Medic!=Self.Record())return false;
+        Answer(S.Job.Stack?TEXT("人偶用药已停止 · 训练药品未扣"):TEXT("人偶诊疗已停止 · 训练 CR 不退"));
         Sim.Interrupt(Patient.ReservedBag(),TEXT("手动停止"));break;
     case Act::Pause:S.bPaused=!S.bPaused;break;
     case Act::Speed:

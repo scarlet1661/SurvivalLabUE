@@ -148,7 +148,7 @@ void FClinicCanvas::Gear()const
         Text(FString::Printf(TEXT("× %d    ·    %d g"),Unit->Count,Row.Grams*Unit->Count),380,683,152,15,.69f);
         Button(559,649,103,42,TEXT("转移"),Act::Transfer,Unit->Serial,0,false,{},!Unit->bReserved);
         Button(669,649,103,42,TEXT("拆分"),Act::Split,Unit->Serial,0,false,{},!Unit->bReserved&&Unit->Count>1);
-        Button(779,649,139,42,TEXT("治疗人偶"),Act::Packed,Unit->Serial,S.Selection,false,{},!Unit->bReserved,Tap::Order,S.WoundId);
+        Button(779,649,139,42,TEXT("核对用药"),Act::Page,int(Page::Care),0,false,TEXT("查看人偶伤情后确认，暂不消耗"),!Unit->bReserved);
     }
 }
 void FClinicCanvas::Course()const
@@ -156,7 +156,7 @@ void FClinicCanvas::Course()const
     auto* PC=CastChecked<ARidgeController>(Control.GetOwner());
     auto* Actor=PC->Runner();
     auto* Pack=Actor->Pack();
-    Group(34,109,697,TEXT("障碍课程"),FString::Printf(TEXT("%d / %d 格     %.1f kg"),Pack->Occupied(),Pack->Capacity,Pack->Kg()));
+    Group(34,109,697,TEXT("课程背包"),FString::Printf(TEXT("%d / %d 格     %.1f kg"),Pack->Occupied(),Pack->Capacity,Pack->Kg()));
     for(int I=0;I<int(ERidgeItem::Count);I++)
     {
         const auto Key=ERidgeItem(I);
@@ -169,7 +169,7 @@ void FClinicCanvas::Course()const
         Button(489,Y+11,107,43,TEXT("使用"),Act::None,I,1,false,{},N>0,Tap::Course);
         Button(607,Y+11,109,43,TEXT("放下"),Act::None,I,2,false,{},N>0,Tap::Course);
     }
-    Group(789,109,543,TEXT("基础包扎练习"),TEXT("独立课程"));
+    Group(789,109,543,TEXT("课程人偶 · 识别带"),TEXT("仅扣课程道具"));
     const auto* Dummy=Actor->Partner();
     if(Dummy)
     {

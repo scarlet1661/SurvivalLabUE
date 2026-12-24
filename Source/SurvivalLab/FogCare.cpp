@@ -131,5 +131,5 @@ void AFogRun::FinishCare(FFogRunner& W)
     Ch->Vitals->Status.Hydration=S.Water;
     if(K==Patch||K==CareSeal||K==CareGauze||K==CareBrace)++W.Saves;
     ApplyCargo(W);Ch->ItemCue(K,true);
-    Notify(W.Id,Label(K)+TEXT("    已使用"));
+    Notify(W.Id,FString(W.bFromPocket?TEXT("本人快取 · "):TEXT("本人背包 · "))+Label(K)+TEXT(" −1"));
 }

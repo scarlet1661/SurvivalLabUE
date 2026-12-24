@@ -380,7 +380,9 @@ void ARidgeController::MovementBench()
     case 21:
         if(Elapsed>.39)
         {
-            Hotkey(EKeys::F);Hotkey(EKeys::B);Selected=1;Hotkey(EKeys::Enter);Selected=2;Hotkey(EKeys::Enter);Hotkey(EKeys::Tab);
+            Hotkey(EKeys::F);Hotkey(EKeys::B);Selected=1;Hotkey(EKeys::Enter);
+            Require(B->Pieces(ERidgeItem::Wrap)==1,TEXT("empty dummy medication selection never uses the course wrap"));
+            Hotkey(EKeys::C);Hotkey(EKeys::Enter);Selected=2;Hotkey(EKeys::Enter);Hotkey(EKeys::Tab);
             Require(D&&!D->Mirrored&&D->Vitals->Status.bAssisted&&Ch->Vitals->Status.Zones[2]==100&&!B->Pieces(ERidgeItem::Wrap),TEXT("pack to dummy only"));
             Near(ERidgeStation::Recorder);Advance();
         }break;

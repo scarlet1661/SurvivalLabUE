@@ -65,7 +65,11 @@ void ARidgeController::EndRemedy(bool Use)
     auto* Run=Fog();
     if(!Use||Page!=EFogPage::Field||bChangingWorld||!HasTarget(Run))return;
     if(!HeldOpen)Run->Action(0,EFogActivity::Mend);
-    else if(Item>=0)Run->BeginCare(0,INDEX_NONE,Item);
+    else if(Item>=0)
+    {
+        if(Run->Player().Condition.Obscured()){Notice(KeyName(EKeys::B)+TEXT("  检查伤势"));return;}
+        Run->BeginCare(0,INDEX_NONE,Item);
+    }
 }
 
 void ARidgeHUD::DrawRemedies(ARidgeController* PC,AFogRun* Run)
@@ -175,6 +179,8 @@ void ARidgeHUD::DrawRemedies(ARidgeController* PC,AFogRun* Run)
     Type(Headline,X-97,Y+84,194,21,K>=0?Ivory:Hurt?Warm:Paper,Heavy,.5f);
     Type(Detail,X-82,Y+109,164,16,Site>=0?Moss:Hurt?Warm:Ash,Body,.5f);
     Vignette(X,Y+302,307,32,Opacity(Dark,.88f));
-    Type(TEXT("鼠标或滚轮选择     /     松开 ")+PC->KeyName(EKeys::Four)+TEXT(" 使用     /     ")+PC->KeyName(EKeys::RightMouseButton)+TEXT("取消"),
-        X-228,Y+302,456,17,Ivory,Body,.5f);
+    const FString Source=Site<0?FString(TEXT("本人  ·  选择补给")):
+        FString(W.Worn.Pouches.Contains(K)?TEXT("本人  ·  快取 ×1"):TEXT("本人  ·  背包 ×1"));
+    Type(Source+(Site<0?FString():TEXT("    /    松开 ")+PC->KeyName(EKeys::Four)+TEXT(" 使用"))+
+        TEXT("    /    ")+PC->KeyName(EKeys::RightMouseButton)+TEXT(" 取消"),X-248,Y+302,496,17,Ivory,Body,.5f);
 }

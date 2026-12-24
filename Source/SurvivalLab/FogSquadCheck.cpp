@@ -91,7 +91,12 @@ void AFogRun::RescueProbe(float Dt)
         if(Help.Busy()||Hurt.Busy()||Patient.bCarried||!Patient.Bleeding())return Fail(TEXT("missing consent"));
         Next(3);break;
     case 3:
-        if(Hurt.Mark.bAsking)Next(4);
+        if(Hurt.Mark.bAsking)
+        {
+            Help.Request(*this,EFogAidOrder::Assist,Mate.Id,FogStore::CareBrace,Clinic::LeftArm);
+            if(Patient.Job.Active()||Help.Busy()||Help.Info.Supplies!=2)return Fail(TEXT("stale remedy consumed stock"));
+            Next(4);
+        }
         break;
     case 4:
         if(Help.Mark.Helping==Mate.Id&&Hurt.Bandager==Lead.Id&&Patient.Job.Active()&&Help.Info.Phase>=34)Next(5);
@@ -101,6 +106,16 @@ void AFogRun::RescueProbe(float Dt)
         if(!Patient.Bleeding()||Help.Info.Supplies!=2||Hurt.Info.Supplies!=2||Lead.Saves!=0)return Fail(TEXT("interrupted treatment charged"));
         Next(6);break;
     case 6:
+        // Observe the interruption on BOTH machines before retrying. Each sends
+        // an idempotent stop after its checks, so a fast helper can't race the patient.
+        if(Help.LastRequest<=ProbeStamp||Hurt.LastRequest<=ProbeStamp)return;
+        if(Help.Info.Step!=21)
+        {
+            if(Help.Busy()||Hurt.Busy()||!Patient.Bleeding()||Help.Info.Supplies!=2||Hurt.Info.Supplies!=2)
+                return Fail(TEXT("interruption acknowledgement changed treatment"));
+            Help.Info.Step=21;
+            A->ForceNetUpdate();
+        }
         if(Lead.Saves<1)return;
         if(Patient.Bleeding()||Help.Info.Supplies!=1||Hurt.Info.Supplies!=2||Patient.Job.Active()||Help.Busy())return Fail(TEXT("wrong wound or stock"));
         Hurt.Mark.bAsking=false;
@@ -216,7 +231,13 @@ void ARidgeController::RescueBench()
         SetControlRotation(FRotator(-22.,Lead?180.:0.,0.));
         break;
     case 18:
-        if(!Lead)Hotkey(EKeys::B);
+        if(!Lead)
+        {
+            Require(Report.Personal.For(Me.Id)&&Report.Personal.Item==FogStore::Patch&&Report.Personal.Region==Clinic::LeftArm,
+                TEXT("self preview shows own kit and actual arm"));
+            Capture(TEXT("self"));Hotkey(EKeys::B);
+        }
+        else Require(!Report.Assistance.For(Peer.Id),TEXT("no treatment details before consent"));
         break;
     case 19:
         Require((Lead?Peer.Helping:Me.Helping)==1&&Report.Supplies==2,TEXT("one good arm can start personal aid"));
@@ -227,8 +248,17 @@ void ARidgeController::RescueBench()
         if(Lead)Hotkey(EKeys::V);
         break;
     case 3:if(!Lead)Hotkey(EKeys::H);break;
-    case 4:if(Lead)Hotkey(EKeys::G);break;
+    case 4:
+        if(Lead)
+        {
+            Require(Report.Assistance.For(Peer.Id)&&Report.Assistance.Item==FogStore::Patch&&Report.Assistance.Region==Clinic::LeftArm,
+                TEXT("correct consenting patient, item and region before G"));
+            Capture(TEXT("offer"));Hotkey(EKeys::G);
+        }
+        break;
     case 5:
+        Require(Report.Region==Clinic::LeftArm&&Report.ActiveItem==FogStore::Patch&&!Report.bAidStopped,
+            TEXT("both players identify the same active remedy without an old warning"));
         Require(Report.Bandager==(Lead?-1:0)&&Report.Phase>0&&Report.Supplies==2,TEXT("care started with no early charge"));
         if(Render)
         {
@@ -244,13 +274,23 @@ void ARidgeController::RescueBench()
         if(!Lead)Hotkey(EKeys::X);
         break;
     case 6:
+        Require(Report.bAidStopped&&Report.ActiveItem<0&&Report.Phase==0,
+            TEXT("interruption clears progress and never leaves a current item"));
         Require(Report.Supplies==2&&Report.Bandager<0&&(Lead||Report.bBleed),TEXT("interruption preserves wound and resources"));
+        Hotkey(EKeys::X);
+        break;
+    case 21:
+        Require(Lead&&Report.Assistance.For(Peer.Id),TEXT("helper can retry after both clients acknowledged stop"));
         if(Lead){Hotkey(EKeys::G);Hotkey(EKeys::G);}
         break;
     case 7:if(Lead)Hotkey(EKeys::G);break;
     case 8:
         Require(!Report.bBleed&&Report.Supplies==(Lead?1:2)&&(Lead?Peer.bDown:Me.bDown),TEXT("only the rescuer spent one dressing before wake"));
-        if(Lead)Hotkey(EKeys::G);
+        if(Lead)
+        {
+            Require(Report.Assistance.For(Peer.Id)&&Report.Assistance.Item==FFogAidPreview::Wake,TEXT("wake explicitly costs no supply"));
+            Capture(TEXT("wake"));Hotkey(EKeys::G);
+        }
         break;
     case 9:
         Require(!(Lead?Peer.bDown:Me.bDown)&&(Lead||Report.Awareness>=30),TEXT("recover consciousness without dummy"));

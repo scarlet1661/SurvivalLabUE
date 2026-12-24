@@ -41,6 +41,18 @@ struct FFogPresence
     UPROPERTY() uint8 ReloadAt=0;
 };
 
+// Owner-only preview, never a client choice of patient state or inventory slot.
+USTRUCT()
+struct FFogAidPreview
+{
+    GENERATED_BODY()
+    UPROPERTY() int32 Patient=-1;
+    UPROPERTY() int32 Item=-1;
+    UPROPERTY() int32 Region=-1;
+    static constexpr int32 Wake=-2;
+    bool For(int32 Id)const{return Id>=0&&Id==Patient&&(Item==Wake||Item>=0);}
+};
+
 USTRUCT()
 struct FFogBuddyReport
 {
@@ -50,6 +62,11 @@ struct FFogBuddyReport
     UPROPERTY() int32 Awareness=100;
     UPROPERTY() int32 Supplies=0;
     UPROPERTY() int32 Rescues=0;
+    UPROPERTY() FFogAidPreview Personal;
+    UPROPERTY() FFogAidPreview Assistance;
+    UPROPERTY() int32 ActiveItem=-1;
+    UPROPERTY() bool bUnexamined=false;
+    UPROPERTY() bool bAidStopped=false;
     UPROPERTY() int32 Region=-1;
     UPROPERTY() int32 Bandager=-1;
     UPROPERTY() int32 Gate=-1;
@@ -93,9 +110,11 @@ public:
     UFUNCTION(Server,Reliable) void Order(EFogAidOrder Action,int32 Target);
     static AFogRun* Field(const UObject* World);
     static int32 Nearest(ARidgeCharacter& Body);
-    void Request(AFogRun& Run,EFogAidOrder Action,int32 Target);
+    UFUNCTION(Server,Reliable) void ConfirmAid(int32 Target,int32 PreviewItem,int32 PreviewRegion);
+    void ReceiveOrder(EFogAidOrder Action,int32 Target,int32 PreviewItem,int32 PreviewRegion);
+    void Request(AFogRun& Run,EFogAidOrder Action,int32 Target,int32 PreviewItem=-1,int32 PreviewRegion=-1);
     void Step(AFogRun& Run,FFogRunner& W,float Dt);
-    void Report(const AFogRun& Run,const FFogRunner& W);
+    void Report(AFogRun& Run,FFogRunner& W);
     void Release(AFogRun& Run);
     void Show(ARidgeCharacter& Body);
     UPROPERTY(Transient) FFogTether Strap;
@@ -109,5 +128,6 @@ public:
     int32 Bandager=-1;
     int32 Treatment=-1,Site=-1,Wound=-1,Cell=-1;
     float WakeTime=0.f;
+    double AidStoppedUntil=-1.;
     bool bDressed=false;
 };

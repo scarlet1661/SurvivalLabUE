@@ -115,9 +115,23 @@ void UClinicBoard::Drop(FVector2D At)
 void UClinicBoard::Use(int Serial,int Part)
 {
     const auto* Actor=Input->Target(false);
-    if(!Actor||!Input->Locker()->Kit.Find(Serial))return;
+    const auto* Stack=Input->Locker()->Kit.Find(Serial);
+    if(!Actor||!Stack||Stack->bReserved)return;
+    if(Input->Page==EClinicPage::Gear)
+    {
+        Item=Serial;Input->Open(EClinicPage::Care);return;
+    }
+    if(Input->Page!=EClinicPage::Care)return;
     const auto& S=Actor->Exam;
-    Input->Send(EClinicAction::Packed,Serial,Part<0?S.Selection:Part,Part<0?S.WoundId:-1,Part>=0?1:0);
+    int TargetPart=Part<0?S.Selection:Part,Id=Part<0?S.WoundId:-1;
+    // Keep the region and wound from the preview. Never switch limbs in transit.
+    if(S.bUnknown||!S.Match(Stack->Kind,TargetPart,Id,Part>=0))
+    {
+        Input->Feedback=TEXT("请核对人偶的伤口与训练药品");
+        Input->NoteUntil=GetWorld()->GetRealTimeSeconds()+2.1;return;
+    }
+    Input->Feedback.Reset();
+    Input->Send(EClinicAction::Packed,Serial,TargetPart,Id,1);
 }
 void UClinicBoard::ReadRay(FVector2D At)
 {
@@ -144,7 +158,12 @@ void UClinicBoard::Activate(const FClinicHot& H)
     {
     case Tap::Order:
         if(H.Action==Act::Page){Input->Open(EClinicPage(H.A));return;}
-        if(H.Action!=Act::None)Input->Send(H.Action,H.A,H.B,H.C,H.D);
+        if(H.Action==Act::Packed||H.Action==Act::Buy)
+        {
+            Input->Feedback.Reset();
+            Input->Send(H.Action,H.A,H.B,H.C,1);
+        }
+        else if(H.Action!=Act::None)Input->Send(H.Action,H.A,H.B,H.C,H.D);
         break;
     case Tap::Part:
         Input->FocusedPart=H.A;
@@ -207,6 +226,7 @@ bool UClinicBoard::Handle(FKey Key,bool Down,ARidgeController& PC)
     const auto Current=Input->Page;
     if(Key==EKeys::Tab||Key==EKeys::Escape){Input->Open(Page::Closed);return true;}
     if(Key==EKeys::B){Input->Open(Page::Care);return true;}
+    if(Key==EKeys::C){Input->Open(Page::Course);return true;}
     if(Key==EKeys::Tilde){Input->Open(Page::Self);return true;}
     if(Key==EKeys::F7){Input->Open(Page::Range);return true;}
     if(Key==EKeys::H||Key==EKeys::Left||Key==EKeys::Right)
@@ -261,9 +281,7 @@ bool UClinicBoard::Handle(FKey Key,bool Down,ARidgeController& PC)
         {
             if(Delete)Input->Send(Act::Discard,Item);else Use(Item);
         }
-        else if(Practice||(Current==Page::Care&&Tip<0&&Key==EKeys::Enter&&
-            (PC.Selected==int(ERidgeItem::Wrap)||PC.Selected==int(ERidgeItem::Patch))&&
-            PC.Runner()->Nearest()&&PC.Runner()->Nearest()->Kind==ERidgeStation::Mannequin))
+        else if(Practice)
             PC.Runner()->ServerItem(ERidgeItem(PC.Selected),Delete);
     }
     return true;
