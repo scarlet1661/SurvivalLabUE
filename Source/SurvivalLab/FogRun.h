@@ -116,6 +116,12 @@ public:
     float NextHint=0;
     bool bReady=false;
     bool bLabChoice=false;
+    bool bLabUnavailable=false;
+    const TCHAR* PassageBlocker()const;
+    const TCHAR* LabGateBlocker()const;
+#if !UE_BUILD_SHIPPING
+    bool CheckPassageBlocks();
+#endif
     bool AtLabAccess()const;
     bool PassageKey(FKey Key);
     bool bMapFault=false;

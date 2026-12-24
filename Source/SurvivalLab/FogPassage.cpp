@@ -153,14 +153,42 @@ bool AFogRun::AtLabAccess()const
         Player().IsActive()&&Player().Body.IsValid()&&Fog::FStreet::InsideLabDoor(Player().Body->FootPoint());
 }
 
+// The card and the actual transition evaluate the same, live condition.
+const TCHAR* AFogRun::PassageBlocker()const
+{
+    if(bLabChoice&&bLabUnavailable)return TEXT("实验室未就绪 · 向西上楼撤离");
+    const auto& W=Player();
+    auto* Ch=W.Body.Get();
+    if(!Ch)return TEXT("位置未就绪");
+    if(Ch->Transit.IsBusy())return TEXT("等翻越结束");
+    if(!Ch->GetCharacterMovement()->IsMovingOnGround())return TEXT("先落地");
+    if(Hauling())return TEXT("先放下拖带物");
+    if(W.Exit>=0)return TEXT("先取消撤离");
+    switch(W.Activity)
+    {
+        case EFogActivity::None:return nullptr;
+        case EFogActivity::Mend:return TEXT("等治疗结束");
+        case EFogActivity::Search:return TEXT("等搜索结束");
+        case EFogActivity::Charge:return TEXT("等换弹结束");
+        case EFogActivity::PackRounds:return TEXT("等装卸弹结束");
+        default:return TEXT("等当前动作结束");
+    }
+}
+
 bool AFogRun::PassageKey(FKey Key)
 {
     if(!AtLabAccess()){bLabChoice=false;return false;}
     if(!bLabChoice)
     {
         if(Key!=EKeys::F||Player().Activity!=EFogActivity::None)return false;
+        bLabUnavailable=!FPackageName::DoesPackageExist(Fog::FieldLevel(Fog::Lab));
         bLabChoice=true;
         return true;
+    }
+    if(Key==EKeys::Two)
+    {
+        if(PassageBlocker())return true;
+        if(!FPackageName::DoesPackageExist(Fog::FieldLevel(Fog::Lab))){bLabUnavailable=true;return true;}
     }
     bLabChoice=false;
     if(Key==EKeys::Escape||Key==EKeys::F)return true;
@@ -172,18 +200,14 @@ bool AFogRun::PassageKey(FKey Key)
     }
     if(Key!=EKeys::Two)return false;
     auto* Ch=Player().Body.Get();
-    if(Ch->Transit.IsBusy()||!Ch->GetCharacterMovement()->IsMovingOnGround()||Hauling()||
-        Player().Activity!=EFogActivity::None||Player().Exit>=0)
-    {Local->Notice(TEXT("落地、放下拖带物并完成当前动作后再转场。"));return true;}
-    if(!FPackageName::DoesPackageExist(Fog::FieldLevel(Fog::Lab)))
-    {Local->Notice(TEXT("未找到实验室，仍可从主楼撤离。"));return true;}
     FFogRunner Carry=Player();
     Carry.Gear=Ch->Pack()->Items;Carry.bLeft=Ch->Pack()->bLeftHand;
     Carry.bEquipped=Ch->Pack()->bScanner;Carry.Fitness=Ch->Vitals->Status;
     Carry.Condition.Sim.Inspect(false);
+    Voyage->Report.Reset();
     if(!Voyage->SealPassage(Carry))
     {
-        Local->Notice(Voyage->Report.IsEmpty()?TEXT("随身物资未完成交接，仍在主楼。"):Voyage->Report);
+        Local->Notice((Voyage->Report.IsEmpty()?FString(TEXT("交接失败，物资仍随身携带。")):Voyage->Report)+TEXT("向西上楼撤离。"));
         return true;
     }
     Voyage->Volume=Local->Volume;Voyage->Sensitivity=Local->Sensitivity;

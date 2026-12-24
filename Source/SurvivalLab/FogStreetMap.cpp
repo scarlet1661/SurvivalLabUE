@@ -130,7 +130,7 @@ void ARidgeHUD::StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,flo
         else if(S.MapId==Fog::Lab)
         {
             Name(-3420,-1550,TEXT("返回通道"),Moss);
-            Name(-552,-650,TEXT("06 号门"),S.bLabAdmit?Moss:Warm);
+            Name(-552,-650,TEXT("06 号门"),Run->LabGateBlocker()?Warm:Moss);
             Name(2230,-1720,TEXT("10 档案机房"),Ivory);
             Name(2940,1680,TEXT("资料室"),Ivory);
             Name(7010,-554,TEXT("核心区"),Warm);
@@ -256,7 +256,7 @@ void ARidgeHUD::StreetMap(ARidgeController* PC,AFogRun* Run)
     {
         Box(A,Y+500,115,46,TEXT("3  物资"),EKeys::Three);
         Box(A+123,Y+500,116,46,TEXT("4  门禁台"),EKeys::Four,Goal==Fog::AccessDesk);
-        if(S.LabTravel>=1.f)
+        if(!Run->LabGateBlocker())
         {
             Box(A+248,Y+500,117,46,TEXT("5  档案机房"),EKeys::Five,Goal==Fog::RecordsCase);
             Box(A,Y+562,170,46,TEXT("6   核心机柜"),EKeys::Six,Goal==Fog::CoreCase);
@@ -265,8 +265,8 @@ void ARidgeHUD::StreetMap(ARidgeController* PC,AFogRun* Run)
         }
         else
         {
-            Type(TEXT("06 号门   /   受限区域"),A,Y+590,345,19,Warm,Heavy);
-            Type(TEXT("搜完 06 门禁台，穿过 06 号门进档案走廊"),A,Y+628,361,16,Paper);
+            Type(Run->LabGateBlocker(),A,Y+590,345,19,Warm,Heavy);
+            Type(S.bLabAdmit?TEXT("门开后向东进入档案走廊"):TEXT("完成搜索后，06 号门会自动开启"),A,Y+628,361,16,Paper);
         }
     }
     else if(S.MapId==Fog::Hall)

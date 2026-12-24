@@ -33,6 +33,12 @@ void AFogRun::BuildLab()
         LabDoors[I]=Door;
     }
 }
+const TCHAR* AFogRun::LabGateBlocker()const
+{
+    if(!R().bLabAdmit)return TEXT("先搜索 06 门禁台");
+    return R().LabTravel<1.f?TEXT("06 号门开启中"):nullptr;
+}
+
 void AFogRun::ReadAccess(int Id,int Serial)
 {
     auto& S=R();
@@ -40,8 +46,7 @@ void AFogRun::ReadAccess(int Id,int Serial)
     const auto* C=S.Cache(Serial);
     if(!C||!C->bSearched||Near(Player())!=Serial)return;
     S.bLabAdmit=true;
-    S.News(TEXT("06 号门开启中 · 沿档案走廊向东到核心区"));
-    Notify(0,TEXT("门禁已核验    /    06 号门开启中"));
+    S.News(TEXT("06 门禁已核验"));
     if(auto* Body=Player().Body.Get())Body->Cue(TEXT("box"),.38f,.68f);
 }
 void AFogRun::TickLab(float Dt)
@@ -52,6 +57,7 @@ void AFogRun::TickLab(float Dt)
     for(int I=0;I<2;++I)LabDoors[I]->SetActorLocation(Fog::FStreet::Leaf(I,S.LabTravel));
     if(S.LabTravel>=1.f)
     {
+        Notify(0,TEXT("06 号门已开 · 沿档案走廊向东"));
         Path.Gather(GetWorld(),false);
         if(S.MarkNode==Fog::AccessDesk)Track(0,Fog::RecordsCase,true);
         else RefreshRoute();

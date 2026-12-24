@@ -201,8 +201,7 @@ FString AFogRun::GateNote(int32 Gate,const FFogRunner& Who,bool Nearby)const
     if(TimeLeft()<=Need)return TEXT("来不及完成撤离");
     if(S.MapId==Fog::Lab&&Gate==Fog::East)
     {
-        if(S.LabTravel<1.f&&!S.bLabAdmit)return TEXT("先搜索 06 门禁台");
-        if(S.LabTravel<1.f)return TEXT("06 号门开启中");
+        if(const TCHAR* Reason=LabGateBlocker())return Reason;
         if(!Who.Count(7))return TEXT("把核心区黑匣装进背包");
     }
     if(TimedService(Gate))
@@ -325,7 +324,11 @@ FString AFogRun::Prompt()const
     if(auto* Case=R().Cache(Id))
     {
         if(Case->ClaimedBy>0)return TEXT("其他行动员正在搜索");
-        if(R().MapId==Fog::Lab&&Id==Fog::AccessDesk)return R().bLabAdmit?TEXT("F   查看门禁台    /    已核验"):TEXT("F   搜索门禁台    /    开启 06 号门");
+        if(R().MapId==Fog::Lab&&Id==Fog::AccessDesk)
+        {
+            if(!R().bLabAdmit)return TEXT("F   搜索 06 门禁台");
+            return TEXT("F   查看 06 门禁台");
+        }
         const bool ParcelHere=MailAt(Id);
         const auto Place=Case->FallenId>=0?FString(TEXT("行动员遗留装备")):ParcelHere?FString(TEXT("中转箱")):
             Case->RoomSlot>=0?FString(FogRoom::Source(Case->RoomSlot)):

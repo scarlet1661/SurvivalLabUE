@@ -4,8 +4,50 @@
 #include "RidgeSession.h"
 #include "Engine/World.h"
 #include "Engine/Engine.h"
+#include "GameFramework/CharacterMovementComponent.h"
 
 #if !UE_BUILD_SHIPPING
+// Exercise the actual field key path at the threshold, before the real handoff.
+bool AFogRun::CheckPassageBlocks()
+{
+    auto& W=Player();
+    auto* Move=W.Body->GetCharacterMovement();
+    auto& L=Voyage->Ledger;
+    const auto Stamp=L.Key();
+    const auto Cargo=W.Cargo;
+    if(Hauling()||!Move->IsMovingOnGround()||bLabChoice)return false;
+    auto Blocked=[&](const TCHAR* Expected)
+    {
+        Local->Hotkey(EKeys::Two);
+        const TCHAR* Reason=PassageBlocker();
+        const bool OK=bLabChoice&&Reason&&FCString::Strcmp(Reason,Expected)==0&&!Local->bChangingWorld&&
+            !Voyage->CrossingReady()&&L.Key()==Stamp&&W.Cargo==Cargo;
+        Local->Require(OK,FString(TEXT("B1 no transfer / "))+Expected);
+        return OK;
+    };
+    Tethers.FindOrAdd(0).TowId=Fog::LabAccess;
+    Local->Hotkey(EKeys::F);
+    bool OK=Hauling()&&Blocked(TEXT("先放下拖带物"));
+    Move->SetMovementMode(MOVE_Falling);
+    OK=OK&&Blocked(TEXT("先落地"))&&Hauling();
+    Move->SetMovementMode(MOVE_Walking);
+    OK=OK&&Blocked(TEXT("先放下拖带物"));
+    Tethers.FindChecked(0).TowId=INDEX_NONE;
+    W.Activity=EFogActivity::Mend;
+    OK=OK&&Blocked(TEXT("等治疗结束"));
+    W.Activity=EFogActivity::None;
+    W.Exit=Fog::West;
+    OK=OK&&Blocked(TEXT("先取消撤离"));
+    W.Exit=INDEX_NONE;
+    bLabUnavailable=true;
+    OK=OK&&Blocked(TEXT("实验室未就绪 · 向西上楼撤离"));
+    Local->Hotkey(EKeys::F);
+    Local->Hotkey(EKeys::F);
+    OK=OK&&bLabChoice&&!PassageBlocker();
+    Local->Hotkey(EKeys::F);
+    return OK&&!bLabChoice&&L.Key()==Stamp&&!Voyage->CrossingReady();
+}
+
 // Only called from StreetTest after validating the isolated Cabin_ slot.
 bool ARidgeController::PassageTest(const FString& Route)
 {
@@ -105,6 +147,7 @@ bool ARidgeController::PassageTest(const FString& Route)
     Hotkey(EKeys::F);Hotkey(EKeys::One);
     if(!Test(!Run->bLabChoice&&!bChangingWorld&&L.Revision==Rev&&!Run->Hint.IsEmpty()&&
         (S.MarkNode==Fog::West||S.MarkNode==Fog::East),TEXT("choose a real surface exit without immediate payout")))return true;
+    if(!Test(Run->CheckPassageBlocks(),TEXT("live B1 blockers clear in place, retry after asset fault")))return true;
     // Synthetic wear and mixed order on the real field inventory, not freshly fitted equipment.
     if(!Test(W.Charge>=3&&W.Worn.Rank[FogStore::Vest]>0,TEXT("loaded kit for transit fixture")))return true;
     if(!Test(W.Cargo.Num()>=2&&Run->Protect(W.Cargo[0])&&W.Vault.Num()==1,

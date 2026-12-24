@@ -397,6 +397,9 @@ bool ARidgeController::FogKey(FKey K)
     {
         if(K==EKeys::V)return true;
         if(K==EKeys::W||K==EKeys::A||K==EKeys::S||K==EKeys::D)return false;
+        // At B1, checking the destination must not silently drop the load.
+        if(Page==EFogPage::Field&&(K==EKeys::F||(Run->bLabChoice&&(K==EKeys::Two||K==EKeys::Escape)))&&
+            Run->AtLabAccess()&&Run->PassageKey(K))return true;
         Run->EndHaul();
         if(K==EKeys::LeftMouseButton||K==EKeys::J||K==EKeys::Escape)return true;
     }

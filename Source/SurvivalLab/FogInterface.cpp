@@ -44,7 +44,7 @@ bool ARidgeHUD::DrawFog(ARidgeController* PC,ARidgeCharacter* Ch)
     if(!Run)return false;
     if(!Run->bReady)
     {
-        Label(Run->bMapFault?TEXT("缺少场景资源    /    F6 返回"):FString(Fog::FieldName(Run->R().MapId))+TEXT("    /    连接中"),Width*.5f,Height*.5f,22,Ivory,true);
+        Label(Run->bMapFault?TEXT("场景加载失败    /    F6 返回行动基地"):FString(Fog::FieldName(Run->R().MapId))+TEXT("    /    连接中"),Width*.5f,Height*.5f,22,Ivory,true);
         return true;
     }
     if(IndexItem>=0)DrawIndex(PC);
@@ -450,10 +450,12 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     if(S.MapId==Fog::Lab&&!FocusedView&&!Ch->bClose&&Me.Exit<0&&PC->Page==EFogPage::Field)
     {
         const FString Room=Fog::FStreet::Sector(S.MapId,Ch->FootPoint());
-        const TCHAR* Advice=!S.bLabAdmit?TEXT("M  4   搜索门禁台"):S.LabTravel<1.f?TEXT("06 号门开启中"):
-            Me.Count(7)?TEXT("黑匣在包   B 口可用"):TEXT("M  5 档案   6 核心");
+        const TCHAR* GateHold=Run->LabGateBlocker();
+        const FString Advice=!S.bLabAdmit?PC->KeyName(EKeys::M)+TEXT("  4   定位门禁台"):
+            Me.Count(7)?FString(TEXT("黑匣在包   B 口可用")):PC->KeyName(EKeys::M)+TEXT("  5 档案   6 核心");
+        const FString RouteHint=S.bLabAdmit&&GateHold?FString(GateHold):Room+TEXT("   /   ")+Advice;
         Plate(31,100,311,34,Veil,5);
-        Type(Room+TEXT("   /   ")+Advice,42,117,289,16,S.bLabAdmit?Moss:Warm,Heavy);
+        Type(RouteHint,42,117,289,16,GateHold?Warm:Moss,Heavy);
     }
     if(Run->bLabChoice&&Run->AtLabAccess()&&PC->Page==EFogPage::Field)
     {
@@ -463,19 +465,21 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         Type(TEXT("主楼 B1  实验室入口"),X+20,Y+18,219,18,Paper,Heavy);
         Type(FString::Printf(TEXT("随身货值  %d CR"),Me.Value()),X+241,Y+18,161,16,Warm,Dial,1);
         Type(TEXT("1    标记撤离口"),X+20,Y+50,171,19,Moss,Heavy);
-        Type(TEXT("2    前往实验室"),X+207,Y+50,195,19,Warm,Heavy);
+        const TCHAR* Blocker=Run->PassageBlocker();
+        Type(TEXT("2    前往实验室"),X+207,Y+50,195,19,Blocker?Ash:Warm,Heavy);
         Type(TEXT("上楼到 A 或 B 口撤离"),X+20,Y+77,171,15,Paper);
-        Type(TEXT("继续探索，保留物资和伤情"),X+207,Y+77,199,15,Paper);
-        Type(TEXT("F  取消     ·     行动仍在继续"),X+20,Y+101,382,14,Ash);
+        Type(Blocker?Blocker:TEXT("继续探索，保留物资和伤情"),X+207,Y+77,199,15,Blocker?Warm:Paper);
+        Type(PC->KeyName(EKeys::F)+TEXT("  取消     ·     行动仍在继续"),X+20,Y+101,382,14,Ash);
     }
-    if(S.MapId==Fog::Hall&&!FocusedView&&!Ch->bClose&&Me.Exit<0&&PC->Page==EFogPage::Field)
+    if(S.MapId==Fog::Hall&&!Run->bLabChoice&&!FocusedView&&!Ch->bClose&&Me.Exit<0&&PC->Page==EFogPage::Field)
     {
         const FVector Foot=Ch->FootPoint();
         if(Fog::FStreet::InWell(Foot)||Focus==Fog::LabAccess||(FMath::Abs(Foot.Y)<1775&&Foot.X> -375&&Foot.X<5200))
         {
             const bool Low=Foot.Z< -140;
             const bool Arrival=Fog::FStreet::InsideLabDoor(Foot);
-            const FString LabelText=Arrival?TEXT("B1  实验室入口  ")+PC->KeyName(EKeys::F)+TEXT("   选择去向"):
+            const TCHAR* Blocker=Arrival&&Run->AtLabAccess()?Run->PassageBlocker():nullptr;
+            const FString LabelText=Arrival?TEXT("B1  实验室入口  ")+(Blocker?FString(Blocker):PC->KeyName(EKeys::F)+TEXT("   选择去向")):
                 Low?TEXT("B1   向东去实验室 · 向西回值班厅"):
                 FString(Fog::FStreet::Sector(S.MapId,Foot))+(Focus==Fog::LabAccess?TEXT("    /    沿黄线下楼"):TEXT("    /    M 路线"));
             Plate(31,100,311,34,Veil,5);

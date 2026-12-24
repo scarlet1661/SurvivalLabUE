@@ -428,7 +428,8 @@ void ARidgeController::StreetTest()
                 Hotkey(EKeys::G);Advance();return;
             case 43:
                 if(Elapsed<.31f)return;
-                if(!Proof(!S.bLabAdmit&&Page==EFogPage::Field&&W.Activity==EFogActivity::None,TEXT("abandoned access search is locked")))return;
+                if(!Proof(!S.bLabAdmit&&Page==EFogPage::Field&&W.Activity==EFogActivity::None&&
+                    Run->GateNote(Fog::East,W)==TEXT("先搜索 06 门禁台"),TEXT("abandoned access search is locked")))return;
                 SetControlRotation(FRotator(4,(FVector(300,0,0)-Here).Rotation().Yaw,0));
                 if(Frame(TEXT("lab-01-door")))return;
                 Hotkey(EKeys::F);Advance();return;
@@ -440,13 +441,15 @@ void ARidgeController::StreetTest()
                 Advance();return;
             case 45:
                 if(S.LabTravel<.4f&&Elapsed<2)return;
-                if(!Proof(S.LabTravel>.38f&&S.LabTravel<.76f&&Run->LabDoors[0]->GetActorLocation().Y< -100&&
+                if(!Proof(Run->GateNote(Fog::East,W)==TEXT("06 号门开启中")&&Run->Prompt()==TEXT("F   查看 06 门禁台")&&
+                    S.LabTravel>.38f&&S.LabTravel<.76f&&Run->LabDoors[0]->GetActorLocation().Y< -100&&
                     Run->LabDoors[1]->GetActorLocation().Y>100,TEXT("two separate collision bodies slide into opposite pockets")))return;
                 if(Frame(TEXT("lab-02-opening")))return;
                 Advance();return;
             case 46:
                 if(S.LabTravel<1&&Elapsed<3)return;
                 if(!Proof(S.LabTravel==1&&!Run->Open(Fog::East,W)&&Run->Open(Fog::West,W)&&
+                    !Run->LabGateBlocker()&&Run->GateNote(Fog::East,W)==TEXT("把核心区黑匣装进背包")&&
                     !GetWorld()->LineTraceTestByChannel({160,0,142},{501,0,142},ECC_Visibility,FCollisionQueryParams(NAME_None,false,Runner())),
                     TEXT("opening physically cleared, fast return still locked")))return;
                 for(int I=0;I<35;++I)
