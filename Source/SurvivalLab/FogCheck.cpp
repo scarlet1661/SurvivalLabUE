@@ -56,6 +56,7 @@ void ARidgeController::FogBench()
         return Condition;
     };
     auto& S=V->Round;
+    #include "FogHUDCheck.inl"
     #include "FogVisionCheck.inl"
     #include "FogMagazineCheck.inl"
     #include "FogPickupCheck.inl"

@@ -111,7 +111,6 @@ void AFogRun::Pickup(int32 Id)
         if(!Free.Insert(K)){Notify(0,FogFitNote::NoRoom(Free,K));return;}
         Free.Tiles.Last().State=Tile->State;
         Transferred=TakeTile(Id,*Tile,&Free.Tiles.Last(),false,false);
-        if(Transferred)Notify(0,FString(TEXT("已拾取  "))+Label(K));
     }
     // A newly equipped pack can spill other supplies and reallocate Caches.
     if(!Transferred)return;

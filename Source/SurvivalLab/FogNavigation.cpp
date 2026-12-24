@@ -246,8 +246,8 @@ void ARidgeHUD::DirectionCue(ARidgeController* PC,AFogRun* Run)
         if(Visible)
         {
             // Leave the reticle clear while still pointing to the same floor position.
-            const bool Centre=FMath::Abs(Ax-X)<31&&FMath::Abs(Ay-Y)<31;
-            const int OffsetY=Centre?(Ay>=Y?28:-24):0;
+            const bool Centre=FFogFieldFeed::NearSight(Ax,Ay,Width,Height,14,20);
+            const int OffsetY=Centre?FMath::CeilToInt(Y+84-Ay):0;
             for(int Offset:{OffsetY,OffsetY-8})
             {
                 Ink(Ax-9,Ay+Offset-7,Ax,Ay+Offset,Carbon,5);

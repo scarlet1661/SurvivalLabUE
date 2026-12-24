@@ -26,8 +26,11 @@ void ARidgeHUD::KitTabs(ARidgeController* PC,float X,float Y)
     const auto* Run=PC->Fog();
     const auto* Patient=Run&&Run->bReady&&!Run->R().Runners.IsEmpty()?&Run->Player().Condition:nullptr;
     if(Patient)
-        Type(FString::Printf(TEXT("%s    /    %s"),Fog::FieldName(Run->R().MapId),*Fog::Time(Run->TimeLeft())),
-             X+248,Y+41,225,16,FogStyle::Ash,FogStyle::Body,1);
+    {
+        const FString Risk=FFogFieldFeed::Danger(Run->Player());
+        Type((Risk.IsEmpty()?FString(Fog::FieldName(Run->R().MapId)):Risk)+TEXT("    /    ")+Fog::Time(Run->TimeLeft()),
+            X+248,Y+41,225,16,Risk.IsEmpty()?FogStyle::Ash:FogStyle::Alert,FogStyle::Heavy,1);
+    }
     const bool Pending=Patient&&Patient->Obscured();
     Box(X+980,Y+18,151,42,Pending&&!Body?PC->KeyName(EKeys::B)+TEXT("  检查伤势"):PC->KeyName(EKeys::B)+TEXT("  健康"),EKeys::B,Body);
     if(Pending||(!Body&&Patient&&Patient->Sim.S.Bleeding()))
@@ -160,12 +163,27 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
             for(int I=1;I<4;++I)Panel(L+I*.25f*Span-.75f,Y,1.5f,Size,Opacity(Dark,.59f));
     };
     const auto Trace=Hidden?Stone:Me.Link<30?Alert:FLinearColor(.388f,.88f,.717f);
-    const FString Vision=State.VisionHint();
-    if(!Vision.IsEmpty()&&PC->Page==EFogPage::Field&&!PC->RemedyOpen())
+    if(PC->Page==EFogPage::Field&&!PC->RemedyOpen())
     {
-        Wash(A-3,H-38,224,31,Opacity(Carbon,.84f),Ghost);
-        Panel(A-3,H-36,3,27,Orange);
-        Type(Vision,A+7,H-23,210,17,Warm,Heavy);
+        const FString Risk=FFogFieldFeed::Danger(Me);
+        const FString Vision=State.VisionHint();
+        const bool Warning=!Risk.IsEmpty();
+        if(Warning)
+        {
+            const auto Tint=Hidden?Orange:Alert;
+            Plate(A-3,H-41,245,34,Opacity(Carbon,.91f),5);
+            Panel(A-3,H-41,3,34,Tint);
+            Type(Risk,A+9,H-24,111,18,Tint,Heavy);
+            KeyTag(A+123,H-24,36,PC->KeyName(EKeys::B));
+            Type(Hidden?TEXT("检查伤势"):TEXT("处理伤势"),A+166,H-24,76,16,Pearl,Heavy);
+        }
+        if(!Vision.IsEmpty())
+        {
+            const float At=H-(Warning?78.f:38.f);
+            Wash(A-3,At,224,31,Opacity(Carbon,.84f),Ghost);
+            Panel(A-3,At+2,3,27,Orange);
+            Type(Vision,A+7,At+15,210,17,Warm,Heavy);
+        }
     }
     const float Centre=H+22;
     const int Begin=B::Points-State.Recorded;

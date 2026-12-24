@@ -408,22 +408,32 @@ void ARidgeHUD::DrawHUD()
             return;
         }
     }
-    if(PC->MessageEnd<=GetWorld()->GetRealTimeSeconds()||PC->bHelp||PC->bMenu||PC->Message.IsEmpty())return;
+    if(PC->bHelp||PC->bMenu)return;
     const auto* Run=PC->Fog();
     if(PC->Page==EFogPage::Field&&Run&&Run->bReady&&Run->Player().Exit>=0)return;
     const bool Carry=PC->LiveKit()||PC->Page==EFogPage::Transfer;
+    const bool HasNotice=PC->MessageEnd>GetWorld()->GetRealTimeSeconds()&&!PC->Message.IsEmpty();
+    FString Receipt;
+    if(!HasNotice&&Carry&&Run&&Run->bReady&&!Run->R().bEnded)
+    {
+        const auto& Feed=Run->FieldFeed;
+        Receipt=Feed.ShowingOrder(Run->R().Elapsed)?Feed.Order:Feed.Loot(Run->R().Elapsed);
+    }
+    if(!HasNotice&&Receipt.IsEmpty())return;
+    const FString& Banner=HasNotice?PC->Message:Receipt;
     if(PC->Page!=EFogPage::Field&&!Carry&&PC->Page!=EFogPage::District)return;
     // During a stroke the lower notice band crosses the magazine lip,
     // especially at 70 degrees. Keep the timer and stop key at the bottom.
     const bool Feeding=PC->Page==EFogPage::Field&&!PC->bBag&&Run&&
         (Ch->Pose.PackStyle>=0||Ch->Pose.PressHold>0.f);
+    if(Run&&PC->Page==EFogPage::Field&&!Run->Sighting()&&(Ch->bClose||PC->RemedyOpen()))return;
     const float At=Carry?Height*.5f+306:PC->Page==EFogPage::District?Height*.5f-342:
-        PC->bBag?Height-57:Feeding?84.f:Run?Height-153:Height-142;
-    const float W=FMath::Clamp(PC->Message.Len()*16.f+62.f,274.f,Carry?705.f:508.f);
+        PC->bBag?Height-57:Feeding?198.f:Run?Height-153:Height-142;
+    const float W=FMath::Clamp(Banner.Len()*16.f+62.f,274.f,Carry?705.f:508.f);
     const float Start=Width*.5f-W*.5f;
     Plate(Start,At,W,33,FogStyle::Carbon,5);
     Panel(Start,At,3,33,FogStyle::Brass);
-    Type(PC->Message,Start+15,At+16.5f,W-30,16,FogStyle::Paper,FogStyle::Body,.5f);
+    Type(Banner,Start+15,At+16.5f,W-30,16,FogStyle::Paper,FogStyle::Body,.5f);
 }
 bool ARidgeHUD::ShowLedge(ARidgeCharacter* Ch,float Y)
 {

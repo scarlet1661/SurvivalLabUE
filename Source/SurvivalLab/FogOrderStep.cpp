@@ -148,6 +148,6 @@ void AFogRun::SyncOrderStep()
 #if !UE_BUILD_SHIPPING
     ++OrderReceipt;
 #endif
-    Local->Notice(Line);
+    FieldFeed.Objective(Line,S.Elapsed);
     UE_LOG(LogTemp,Verbose,TEXT("Order step %d stage=%d parcel=%d"),Job,Current,Delivery);
 }

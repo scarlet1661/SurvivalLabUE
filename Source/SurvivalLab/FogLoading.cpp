@@ -209,7 +209,10 @@ bool AFogRun::StackPacket(int32 Id,EFogItemPlace Src,FFogTile From,EFogItemPlace
     ApplyCargo(W);
     if(Bin)if(auto* P=Node(Id))P->ShowStock(*Bin,Id>=Fog::FirstDrop&&!Bin->bSupply);
     W.Body->ItemCue(From.Kind,true);
-    Notify(0,Remains<0?FString::Printf(TEXT("已移动 %d 发"),Moved):
+    if(!Sighting()&&Src==Place::Cache)
+        FieldFeed.Collect(R().Elapsed,Supply(Family(From.Kind),1,true),
+            FString(Series(Family(From.Kind)).Name)+TEXT("弹"),Moved,0,TEXT("发"));
+    if(Sighting()||Src!=Place::Cache||Remains>=0)Notify(0,Remains<0?FString::Printf(TEXT("已移动 %d 发"),Moved):
         FString::Printf(TEXT("已移动 %d 发，原位剩余 %d 发"),Moved,Rounds(Remains)));
     return true;
 }

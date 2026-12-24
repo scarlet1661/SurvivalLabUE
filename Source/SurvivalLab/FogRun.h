@@ -4,6 +4,7 @@
 #include "FogPath.h"
 #include "FogRecord.h"
 #include "FogShare.h"
+#include "FogFieldFeed.h"
 #include "FogRun.generated.h"
 
 class ARidgeController;
@@ -171,6 +172,7 @@ public:
     int32 ParcelGate(const FFogRunner& W)const;
     void SyncOrderStep();
     // Local transition history only. A reconstructed round starts fresh.
+    FFogFieldFeed FieldFeed;
     int32 LastOrder=INDEX_NONE,LastOrderStep=0,LastParcel=INDEX_NONE;
     bool HadOrderItem=false;
 #if !UE_BUILD_SHIPPING

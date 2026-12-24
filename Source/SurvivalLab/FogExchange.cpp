@@ -696,6 +696,7 @@ void AFogRun::FinishSearch(FFogRunner& Who,int32 Single)
             ++I;continue;
         }
         Who.Cargo.Add(Item);
+        if(!Who.Id)FieldFeed.Collect(R().Elapsed,Item,Fog::Goods(Item).Title,1,Fog::Goods(Item).Value);
         if(!C->Returned.RemoveSingle(Item))Discovered=true;
         C->Contents.RemoveAt(I);
         ApplyCargo(Who);++Taken;
@@ -713,7 +714,6 @@ void AFogRun::FinishSearch(FFogRunner& Who,int32 Single)
     Who.Body->Cue(TEXT("bag"),.36f);
     if(Who.Id==0)
     {
-        Notify(0,FString::Printf(TEXT("已装入 %d 件    /    估值 %d CR，撤离后入库"),Taken,Who.Value()-Initial));
         auto& S=R();
         S.LastCache=Id;S.LastGain=Who.Value()-Initial;S.RecentLoot=S.Elapsed;
         if(S.MarkNode==Id&&C->Contents.IsEmpty())Track(S.Contract>=0?6:1);

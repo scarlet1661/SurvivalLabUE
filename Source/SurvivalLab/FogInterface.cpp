@@ -58,6 +58,10 @@ bool ARidgeHUD::DrawFog(ARidgeController* PC,ARidgeCharacter* Ch)
         else Label(FString(Fog::FieldName(Run->R().MapId))+TEXT("    /    连接中"),Width*.5f,Height*.5f,22,Ivory,true);
         return true;
     }
+    // Tint the scene first. Care controls, vital signs and timers must remain legible.
+    const bool Playing=PC->LiveExpedition()&&!Run->R().Runners.IsEmpty()&&!Run->R().bEnded;
+    const bool Reading=PC->Page!=EFogPage::Field||PC->RemedyOpen()||IndexItem>=0;
+    if(Playing)FFogInjuryView::Local(Run).Draw(*this,*Canvas,Reading);
     if(IndexItem>=0)DrawIndex(PC);
     else switch(PC->Page)
     {
@@ -75,10 +79,8 @@ bool ARidgeHUD::DrawFog(ARidgeController* PC,ARidgeCharacter* Ch)
         default:FogMenu(PC,Run);break;
     }
     if(PC->Page==EFogPage::Inventory||PC->Page==EFogPage::Transfer)RenderItemMenu(PC);
-    if(PC->LiveExpedition()&&!Run->R().Runners.IsEmpty()&&!Run->R().bEnded)
+    if(Playing)
     {
-        const bool Reading=PC->Page!=EFogPage::Field||PC->RemedyOpen()||IndexItem>=0;
-        FFogInjuryView::Local(Run).Draw(*this,*Canvas,Reading);
         if(Reading)
         {
             const auto& Rider=Run->Player();
@@ -177,6 +179,8 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
                         const auto Tail=Tip+FVector(-33.*Sign,Side*42.,0);
                         const auto Q=Project(Tail);
                         if(Q.Z<=0||!CanSee(Tail,Run))continue;
+                if(FFogFieldFeed::NearSight((P.X+Q.X)*.5f/Scale,(P.Y+Q.Y)*.5f/Scale,Width,Height,
+                    FMath::Abs(P.X-Q.X)*.5f/Scale+3,FMath::Abs(P.Y-Q.Y)*.5f/Scale+3))continue;
                         Ink(P.X/Scale,P.Y/Scale,Q.X/Scale,Q.Y/Scale,Opacity(Carbon,.75f),6);
                         Ink(P.X/Scale,P.Y/Scale,Q.X/Scale,Q.Y/Scale,Color,3);
                     }
@@ -185,7 +189,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
                 const auto Tag=Project(SignAt);
                 const float TX=Tag.X/Scale,TY=Tag.Y/Scale;
                 if(Tag.Z<=0||TX<100||TX>Width-100||TY<152||TY>Height-162||
-                    (FMath::Abs(TX-CX)<80&&FMath::Abs(TY-Height*.5f)<26)||
+                    FFogFieldFeed::NearSight(TX,TY,Width,Height,65,14)||
                     FVector::Dist2D(Here,SignAt)<210.||!CanSee(SignAt,Run)||
                     (Return&&Here.X>Fork.X))continue;
                 const TCHAR* Caption=Return?TEXT("02   登乘返航"):Sign<0?TEXT("返回转运站"):
@@ -262,7 +266,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
             const auto P=Project(Above);
             if(P.Z<=0||(!Ping&&!CanSee(Above,nullptr)))continue;
             const float X=P.X/Scale,Y=P.Y/Scale;
-            if(X<35||X>Width-35||Y<95||Y>Height-154)continue;
+            if(X<35||X>Width-35||Y<95||Y>Height-154||FFogFieldFeed::NearSight(X,Y,Width,Height,26,34))continue;
             // Keep the action silhouette and central view clear of pickup labels.
             if(Shoulder&&(!CanSee(Above,nullptr)||FMath::Abs(X-CX)<73||((X-CX)*Ch->Pose.Lean<0&&Y>CY*.54f)))continue;
             const auto Tint=Run->MailAt(C.Serial)?Brass:C.bSearched?Moss:C.Serial==S.NextFocus?RareTint:Warm;
@@ -544,6 +548,37 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         Type(S.RadioLog,Edge+38,110,287,16,Opacity(Ivory,Alpha));
         if(Trackable)Type(PC->KeyName(EKeys::Eight)+TEXT("  追踪"),Edge+332,110,68,15,Opacity(Warm,Alpha),Heavy,1);
     }
+    // Keep live navigation in the compass lane. Short receipts occupy the
+    // right margin only. Never cross a held magazine, exit timer or sight.
+    if(!Debug&&!Run->bLabChoice&&PC->Page==EFogPage::Field)
+    {
+        const auto& Feed=Run->FieldFeed;
+        const float RailX=Width-436;
+        float RailY=19;
+        if(Feed.ShowingOrder(S.Elapsed))
+        {
+            Wash(RailX,RailY,407,38,Opacity(Carbon,.91f),Opacity(Carbon,.66f));
+            Panel(RailX,RailY,3,38,Brass);
+            Glyph(Icon::File,RailX+10,RailY+9,20,Brass);
+            Type(Feed.Order,RailX+37,RailY+19,359,16,Ivory,Heavy);
+            RailY+=43;
+        }
+        if(!Ch->bClose&&Me.Exit<0&&!Me.Condition.Obscured())
+        {
+            int Shown=0;
+            for(int I=Feed.Items.Num()-1;I>=0&&Shown<2;--I)
+            {
+                const auto& Item=Feed.Items[I];
+                if(Item.Until<=S.Elapsed)break;
+                const auto A=FMath::Min(1.f,float(Item.Until-S.Elapsed)*4.f);
+                const float X=RailX+85;
+                Wash(X,RailY,322,30,Opacity(Carbon,.71f*A),Opacity(Carbon,.46f*A));
+                Type(TEXT("+  ")+Item.Name,X+10,RailY+15,198,16,Opacity(Moss,A),Heavy);
+                Type(FString::Printf(TEXT("× %d %s"),Item.Count,*Item.Unit),X+210,RailY+15,101,16,Opacity(Paper,A),Body,1);
+                RailY+=33;++Shown;
+            }
+        }
+    }
     const float B=CentreBottom;
     const FString Prompt=Run->Prompt();
     if(Run->PreviewSite>=0&&Run->PreviewFrame==GFrameCounter&&Me.Exit<0&&Me.Activity==EFogActivity::None)
@@ -554,7 +589,8 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         {
             const auto Target=Project(Site->Inserts[Slot]->Bounds.Origin);
             const float X=Target.X/Scale,Y=Target.Y/Scale;
-            if(Target.Z>0&&X>22&&X<Width-22&&Y>38&&Y<B+16)
+            if(Target.Z>0&&X>22&&X<Width-22&&Y>38&&Y<B+16&&
+                !FFogFieldFeed::NearSight(X,Y,Width,Height,17,8))
             {
                 for(float Dir:{-1.f,1.f})
                 {

@@ -267,7 +267,8 @@ bool AFogRun::CollectExtra(int32 NodeId,int32 K,bool Wear,const FFogTile* Select
     if(Quick&&W.bEquipped&&!W.bMagazine)LoadMag(W);
     ApplyCargo(W);
     if(auto* P=Node(NodeId))P->ShowStock(*C,NodeId>=Fog::FirstDrop&&!C->bSupply);
-    Notify(0,FString(Quick?TEXT("已放进快取区    "):TEXT("已放进背包    "))+Label(K));
+    if(Sighting())Notify(0,FString(Quick?TEXT("已放进快取区    "):TEXT("已放进背包    "))+Label(K));
+    else FieldFeed.Collect(R().Elapsed,K,FString(Quick?TEXT("快取 · "):TEXT("背包 · "))+Label(K));
     W.Body->ItemCue(K,true);return true;
 }
 bool AFogRun::ReleaseExtra(int32 K,int32 Container,int32 QuickSlot,int32 BagTile,const FFogTile* Place)
