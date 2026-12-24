@@ -9,6 +9,7 @@
 #include "FogCareer.h"
 #include "FogBasin.h"
 #include "FogStyle.h"
+#include "FogChartMarks.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
@@ -46,16 +47,9 @@ void ARidgeHUD::DistrictMap(ARidgeController* PC,AFogRun* Run)
     Type((Fog::Quiet(S)?TEXT("静默结束    "):TEXT("浓雾到来    "))+Fog::Time(Fog::WeatherChange(S)),X+875,Y+39,195,16,Steel);
     Box(X+1110,Y+17,165,43,PC->KeyName(EKeys::M)+(PC->PanelReturn==EFogPage::FieldOrders?TEXT("    返回任务"):TEXT("    关闭地图")),EKeys::M);
     FogMap(PC,Run,X+22,Y+94,808,590,true);
-    Glyph(Icon::Pin,X+24,Y+692,19,Brass);
-    Type(TEXT("点击站点或箱子标记"),X+50,Y+702,162,15,Paper);
-    Ink(X+227,Y+702,X+251,Y+702,Moss,3);
-    Type(TEXT("路线"),X+260,Y+702,50,15,Paper);
-    Ink(X+320,Y+702,X+344,Y+702,Warm,2);
-    Type(TEXT("足迹"),X+353,Y+702,51,15,Paper);
-    Glyph(Icon::Diamond,X+404,Y+692,19,Brass);
-    Type(TEXT("中转箱"),X+431,Y+702,74,15,Paper);
-    if(S.MapId==1)Type(Fog::Basin::State(S.Elapsed),X+514,Y+702,316,15,Steel,Heavy,1);
-    else Type(TEXT("空心方块   /   已搜索"),X+521,Y+702,309,15,Ash,Body,1);
+    FogMarks::Legend(*this,X+22,Y+702,false);
+    if(S.MapId==1)Type(Fog::Basin::State(S.Elapsed),X+554,Y+702,276,15,Steel,Heavy,1);
+    else Type(TEXT("空心箱已搜索   /   四角标记中转箱"),X+557,Y+702,273,15,Paper,Body,1);
     Type(TEXT("追踪目标"),A,Y+114,243,22,Ivory,Heavy);
     Glyph(Icon::Clock,A+301,Y+101,24,Ash);
     Type(Fog::Time(Run->TimeLeft()),A+330,Y+113,91,29,Run->TimeLeft()<60?Alert:Ivory,Dial,1);

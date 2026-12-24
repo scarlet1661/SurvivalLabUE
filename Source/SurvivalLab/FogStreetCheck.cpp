@@ -1,6 +1,7 @@
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
 #include "FogPoint.h"
+#include "FogChartMarks.h"
 #include "FogRun.h"
 #include "FogCabin.h"
 #include "FogOrigin.h"
@@ -104,6 +105,11 @@ void ARidgeController::StreetTest()
     auto& S=Run->R();
     auto& W=Run->Player();
     const FVector Here=Runner()->FootPoint();
+    auto HasPin=[&](int Id)
+    {
+        auto* UI=Cast<ARidgeHUD>(GetHUD());
+        return UI&&UI->Buttons.ContainsByPredicate([&](const auto& B){return B.Key==EKeys::F8&&B.Index==Id;});
+    };
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeSitePrint")))
     {
         // Offline departure artwork. The editor runs a separate isolated case.
@@ -155,12 +161,26 @@ void ARidgeController::StreetTest()
         UE_LOG(LogTemp,Display,TEXT("STREET_SETTLED %s gate=%d walked=%.1f cargo=%d returns=%d"),*Option,Gate,S.Trip,V->SampleCount,L.Returns);
         Phase=3;Run->SendHome(false);return;
     }
+    const bool bVerifyFloors=FParse::Param(FCommandLine::Get(),TEXT("RidgeLayerCheck"));
+    if(Stage==420||Stage==421||Stage==422)
+    {
+        if(Elapsed<.33f)return;
+        auto* HUD=Cast<ARidgeHUD>(GetHUD());
+        if(!Proof(Page==EFogPage::District&&HUD&&HUD->ImageSite==S.MapId&&HUD->bFloorImage&&
+            HasPin(Fog::West)&&HasPin(Fog::East)&&HasPin(Fog::LabAccess)==Hall&&
+            !FogMarks::Below(Map,Here),TEXT("actual floor slate, exits and local marks on return")))return;
+        if(Stage==422&&!Proof(W.Exit==Gate&&W.Waiting>1.f,TEXT("opening the map does not restart the actual countdown")))return;
+        if(Frame(Stage==420?TEXT("return-surface"):Stage==421?TEXT("lab-after-crossing"):TEXT("active-evacuation")))return;
+        Hotkey(EKeys::M);Advance(Stage==422?10:7);return;
+    }
     if(Stage==0)
     {
         if(Elapsed<.55f)return;
         if(Landing)
         {
-            Hotkey(EKeys::M);Hotkey(EKeys::One);Hotkey(EKeys::M);Advance(7);return;
+            Hotkey(EKeys::M);Hotkey(EKeys::One);
+            if(bVerifyFloors){Advance(421);return;}
+            Hotkey(EKeys::M);Advance(7);return;
         }
         if(Phase==2)
         {
@@ -257,6 +277,9 @@ void ARidgeController::StreetTest()
         if(!Proof(Page==EFogPage::District&&S.MarkNode==Mark&&Run->Objective()==Mark&&!Run->Hint.IsEmpty()&&
             FVector::Dist2D(Run->Hint.Last(),Run->Spot(Mark))<=(Campus||(Lab&&East)?145:48)&&(!Hall||Run->Hint.Last().Z== -320),
             TEXT("map response and an obstacle-aware route to selected destination")))return;
+        if(!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames"))&&!Proof(!FogMarks::Below(Map,Here)&&HasPin(Fog::West)&&HasPin(Fog::East)&&
+            HasPin(Fog::LabAccess)==Hall&&(!Lab||!East||Run->LabGateBlocker()),
+            TEXT("street floor exposes actual surface gates and only the local connection")))return;
         if(Frame(TEXT("street-04-map")))return;
         Hotkey(EKeys::M);Advance();return;
     }
@@ -462,7 +485,9 @@ void ARidgeController::StreetTest()
             case 47:
                 if(Elapsed<.35f)return;
                 if(!Proof(Run->Objective()==9&&Page==EFogPage::District&&!Run->Hint.IsEmpty(),TEXT("map offers records after admission")))return;
-                if(Frame(TEXT("lab-03-map")))return;
+                if(!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames"))&&!Proof(!Run->LabGateBlocker()&&!Run->Open(Fog::East,W)&&HasPin(Fog::East)&&!HasPin(Fog::LabAccess),
+            TEXT("06 passage open, B still locked and no main hall passage")))return;
+        if(Frame(TEXT("lab-03-map")))return;
                 Hotkey(EKeys::Enter);Approach(9,48);return;
             case 48:AtCase(9);return;
             case 49:
@@ -634,6 +659,10 @@ void ARidgeController::StreetTest()
     if(Stage==31&&Elapsed>.38f)
     {
         if(!Proof(Page==EFogPage::FieldOrders&&S.MarkNode==Gate&&!Run->Hint.IsEmpty(),TEXT("return map routes up to the selected surface exit")))return;
+        if(!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames"))&&!Proof(FogMarks::Below(Map,Here)&&!HasPin(Fog::West)&&!HasPin(Fog::East)&&!HasPin(0)&&
+            HasPin(Fog::LabAccess)&&!FogMarks::Below(Fog::Lab,Here)&&
+            !FogMarks::Below(Map,FVector(4890,0,0))&&!FogMarks::Below(Map,FVector(4890,324,-320)),
+            TEXT("B1 offers the passage, not an exit, a case or a stale map")))return;
         if(Frame(TEXT("hall-07-return-map")))return;
         Hotkey(EKeys::Enter);
         if(!East){Inject(EKeys::CapsLock,true);Inject(EKeys::CapsLock,false);}
@@ -644,6 +673,7 @@ void ARidgeController::StreetTest()
         if(!Walk())return;
         if(!Proof(FMath::Abs(Here.Z)<4&&S.Trip>103,TEXT("back to 1F on foot, still carrying the haul")))return;
         UE_LOG(LogTemp,Display,TEXT("HALL_RETURN floor=%.1f cargo=%d trip=%.2f"),Here.Z,W.Cargo.Num(),S.Trip);
+        if(bVerifyFloors){Hotkey(EKeys::M);Advance(420);return;}
         Advance(7);return;
     }
     if(Stage==6&&Elapsed>.32f)
@@ -797,6 +827,7 @@ void ARidgeController::StreetTest()
         if(!Proof(W.Exit==Gate&&W.Waiting>0,TEXT("countdown begins on foot with retrieved items")))return;
         if(bShopWalk&&!Proof(StreetLook==3,TEXT("observed the clock, post office and customs windows on foot")))return;
         if(Frame(TEXT("street-05-exit")))return;
+        if(bVerifyFloors){Hotkey(EKeys::M);Advance(422);return;}
         Advance();return;
     }
     if(Stage==10&&Elapsed>10)Proof(false,TEXT("gate did not settle"));

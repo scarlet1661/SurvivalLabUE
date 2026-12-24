@@ -1,5 +1,6 @@
 #include "RidgeController.h"
 #include "FogKeyHints.h"
+#include "FogChartMarks.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "FogRun.h"
@@ -468,7 +469,8 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
             Me.Count(7)?FString(TEXT("黑匣在包   B 口可用")):PC->KeyName(EKeys::M)+TEXT("  5 档案   6 核心");
         const FString RouteHint=S.bLabAdmit&&GateHold?FString(GateHold):Room+TEXT("   /   ")+Advice;
         Plate(31,100,311,34,Veil,5);
-        Type(RouteHint,42,117,289,16,GateHold?Warm:Moss,Heavy);
+        FogMarks::Passage(*this,{49,117},GateHold!=nullptr,true);
+        Type(RouteHint,71,117,262,16,GateHold?Warm:Moss,Heavy);
     }
     if(Run->bLabChoice&&Run->AtLabAccess()&&PC->Page==EFogPage::Field)
     {
@@ -489,14 +491,15 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         const FVector Foot=Ch->FootPoint();
         if(Fog::FStreet::InWell(Foot)||Focus==Fog::LabAccess||(FMath::Abs(Foot.Y)<1775&&Foot.X> -375&&Foot.X<5200))
         {
-            const bool Low=Foot.Z< -140;
+            const bool Low=FogMarks::Below(S.MapId,Foot);
             const bool Arrival=Fog::FStreet::InsideLabDoor(Foot);
             const TCHAR* Blocker=Arrival&&Run->AtLabAccess()?Run->PassageBlocker():nullptr;
             const FString LabelText=Arrival?TEXT("B1  实验室入口  ")+(Blocker?FString(Blocker):PC->KeyName(EKeys::F)+TEXT("   选择去向")):
                 Low?TEXT("B1   向东去实验室 · 向西回值班厅"):
                 FString(Fog::FStreet::Sector(S.MapId,Foot))+(Focus==Fog::LabAccess?TEXT("    /    沿黄线下楼"):TEXT("    /    ")+PC->KeyName(EKeys::M)+TEXT(" 路线"));
             Plate(31,100,311,34,Veil,5);
-            Type(LabelText,42,117,288,16,Low?Warm:Paper,Heavy);
+            FogMarks::Passage(*this,{49,117},Blocker!=nullptr,true);
+            Type(LabelText,71,117,262,16,Low?Warm:Paper,Heavy);
         }
     }
     if(PC->bCompass)
@@ -592,7 +595,9 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     {
         const float Need=Run->GateTime(Me.Exit);
         LedgerLeaf(CX-222,B+9,444,67,SeaInk,Moss,.10f);
-        Glyph(Icon::Gate,CX-199,B+27,25,Moss);
+        const FString Code=S.City()?FString(Me.Exit==Fog::West?TEXT("A"):TEXT("B")):
+            FString::Printf(TEXT("%02d"),Me.Exit-Fog::West+1);
+        FogMarks::Exit(*this,{CX-187,B+41},*Code,Moss,false,true,true);
         Type(Run->PlaceName(Me.Exit)+FString(TEXT("   撤离中")),CX-159,B+29,243,20,Ivory,Heavy);
         Type(PC->KeyName(EKeys::F)+TEXT(" 取消   ·   离开候乘区也会取消"),CX-159,B+55,243,15,Paper);
         Type(FString::Printf(TEXT("%.1f s"),FMath::Max(.1f,Need-Me.Waiting)),CX+95,B+39,103,26,Moss,Dial,1);

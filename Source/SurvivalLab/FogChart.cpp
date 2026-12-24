@@ -12,6 +12,7 @@
 #include "Engine/World.h"
 
 #include "FogStyle.h"
+#include "FogChartMarks.h"
 #include "Engine/Texture2D.h"
 
 // North is the top of the survey. The game compass points east at UE yaw 0.
@@ -323,14 +324,27 @@ void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W
             Stroke(P,Anchor,Color,1.5f);
             SpotHit(Anchor,15,I);
         }
+        if(Gate)
+        {
+            FogMarks::Exit(*this,P,IDs[I-Fog::Relay],Color,!Open,Me.Exit==I&&Me.Waiting>0,Full);
+            SpotHit(P,15,I);
+            continue;
+        }
         Panel(P.X-D*.5-2,P.Y-D*.5-2,D+4,D+4,Dark);
         Panel(P.X-D*.5,P.Y-D*.5,D,D,Color);
         if(Full)
         {
-            if(Gate&&!Open)Panel(P.X-D*.5+1,P.Y-D*.5+1,D-2,D-2,SteelPlate);
-            Type(IDs[I-Fog::Relay],P.X-D*.5,P.Y,D,Gate?20:16,Gate&&!Open?Paper:Dark,Gate?Dial:Heavy,.5f);
+            Type(IDs[I-Fog::Relay],P.X-D*.5,P.Y,D,16,Dark,Heavy,.5f);
         }
         SpotHit(P,15,I);
+    }
+    if(Street&&Full)
+    {
+        for(int Sign:{-1,1})
+        {
+            const auto Link=At(FVector(6640,Sign*920,0));
+            FogMarks::Passage(*this,Link,false,true);
+        }
     }
     if(Live&&FogWatch::CanMark(S,PC->Voyage()->Ledger))
     {
@@ -345,7 +359,11 @@ void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W
         const auto Z=At(Run->Spot(Run->LineTarget(Me)));
         const float R=Full?15:6;
         for(float D:{-1.f,1.f})for(float E:{-1.f,1.f})
-            Stroke(Z+FVector2D(D*R,0),Z+FVector2D(0,R*E),Brass,Full?2.7f:1.4f);
+        {
+            const FVector2D Corner=Z+FVector2D(D*R,E*R);
+            Stroke(Corner,Corner-FVector2D(D*R*.72,0),Brass,Full?2.7f:1.4f);
+            Stroke(Corner,Corner-FVector2D(0,E*R*.72),Brass,Full?2.7f:1.4f);
+        }
     }
     if(Target>=0)ChartBeacon(At(Run->Spot(Target)),Full,S.bEnded);
     if(!S.bEnded||Me.Outcome!=EFogOutcome::Evacuated)
