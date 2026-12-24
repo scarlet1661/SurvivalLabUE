@@ -1,0 +1,64 @@
+﻿键,入口,出现条件,源码范围,中文候选,表格与场景,绘制记录,样例或候选,核实程度
+Fog.Field,行动视野,行动中与标记提示,FogInterface FogRound FogEvents FogExchange FogNavigation FogAssignment* FogCondition FogFieldTabs FogDistrict FogContest FogSun FogLine FogRun FogCare FogStageGrid FogShell FogLab FogArrivals FogStation,541,114,172,基地训练场,已采底层页，叠层及分支待核
+Fog.Depot,行动基地,打开整备主页、选择落点与时段,FogDeparture FogStaging FogBasin FogDeparture:Departure FogStreetMap:StreetCard FogBrief*,130,9,151,F2   物品图鉴,已采底层页，叠层及分支待核
+Fog.Warehouse,储物柜,打开库格、选取或移动物品,FogStockroom FogCabinStorage FogStorage FogMarket FogGridView FogRegister FogLoadout,227,0,110,F2   物品图鉴,已采底层页，叠层及分支待核
+Fog.District,行动地图,局内展开地图、选目标,FogChart FogNavigation FogStreetMap FogMarkers FogDistrict FogContest,186,9,92,行动地图,已采底层页，叠层及分支待核
+Fog.Inventory,随身装备,背包页选中物品或胸挂,FogKit FogGridView FogDress* FogInventory FogContainer FogFieldTabs FogBodyState FogPockets FogGearInput FogCarry FogToss FogSidearm FogKnife,377,0,460,随身装备,已采底层页，叠层及分支待核
+Fog.Pause,暂停,行动中打开暂停页,FogMenu FogShell FogBindings,118,0,30,行动暂停,已采底层页，叠层及分支待核
+Fog.Resolve,撤离结算,撤离成功、超时、阵亡或中止,FogDebrief FogLoss FogBalance FogDuty FogPersonal FogCareer,242,0,96,放弃行动,已采底层页，叠层及分支待核
+Fog.Confirm,放弃行动,暂停选择放弃，确认或取消,FogMenu FogControls,84,0,10,放弃行动？,已采底层页，叠层及分支待核
+Fog.Instructions,行动说明,暂停中展开说明,FogMenu,49,0,47,行动指南,已采底层页，叠层及分支待核
+Fog.Contracts,委托,佣金、条件与接取,FogDepot FogCareer FogOrders,166,0,53,整备,已采底层页，叠层及分支待核
+Fog.Workshop,工坊旧页,保留代码，常规入口隐藏，待核旧路径,FogWorkshop FogDepot FogOrders,114,0,129,整备,已采底层页，叠层及分支待核
+Fog.Transfer,搜索与转移,开箱、搜身、移物,FogInventory FogBodySearch FogSearchDrag FogContainer FogGridView FogTransferView,186,0,175,搜取物资,已采底层页，叠层及分支待核
+Fog.Settings,行动设置,进入设置、改键与调节,FogDepot FogBindings FogShell FogControls,184,0,24,行动设置,已采底层页，叠层及分支待核
+Fog.SellConfirm,回收确认,单件备料警告或整批出售,FogDepot FogStockroom FogMarket,173,0,0,行动预设,待核入口与分支
+Fog.ExitGame,退出游戏,基地退出前确认,FogDepot,80,0,0,行动预设,待核入口与分支
+Fog.LinePlan,货线计划,整备中选货运路线,FogDeparture:LinePlan FogLine,77,0,63,整备,已采底层页，叠层及分支待核
+Fog.Loadout,行动配装,穿戴、试装、收纳,FogOutfit FogBodyState FogLoadout FogStaging FogDress* FogStageGrid FogPersonal,226,0,306,F2   物品图鉴,已采底层页，叠层及分支待核
+Fog.Market,市场,购买、回收与库存不足,FogMarket FogRemedies FogMedicineStock FogStockroom,142,0,251,整备,已采底层页，叠层及分支待核
+Fog.Bench,武器整备,选武器、改装与弹匣,FogArmory FogOutfit FogRifleDesk FogGunBench FogShowroom FogPrimaries,190,0,85,整备,已采底层页，叠层及分支待核
+Fog.Health,行动健康,部位详情、用药、状态,FogHealth FogCare FogFieldTabs FogCoverage FogInjuryView FogMedicineStock FogSelfAid,119,0,64,健康,已采底层页，叠层及分支待核
+Fog.Watch,值夜记录,选择和回看记录,FogNight FogWatch FogNightWatch,74,2,0,回电已收录    /    可重听,待核入口与分支
+Fog.Fabricate,制作路径,从配方或材料展开详情,FogWorkDesk FogWorkshop FogOrders,163,0,105,整备,已采底层页，叠层及分支待核
+Fog.Service,维修服务,查看、交付与取回,FogService*,285,0,67,舰上枪匠,已采底层页，叠层及分支待核
+Fog.FieldOrders,行动任务,局内任务页分支,FogFieldTabs FogAssignments FogOrders,62,0,0,请先取消保险仓保护。,待核入口与分支
+Fog.Presets,配装预设,取用或覆盖预设,FogDepot FogWorkshop FogLoadout,143,0,40,整备,已采底层页，叠层及分支待核
+Cabin.Room,船舱,进入舱室、热点与返回,FogCabin FogCabinUI FogCabinControl FogRoom FogBerth,87,20,0,已休息,待核入口与分支
+Cabin.Passage,公共区,打开公共区设施,FogCabinUI FogCabinControl FogPassage,72,0,0,请先结束暂存的行动，F6 可独立训练,待核入口与分支
+Cabin.Deck,甲板调度,选择出发与活动,FogCabinUI FogCabinDeck FogCabinControl,90,2,0,请先结束暂存的行动，F6 可独立训练,待核入口与分支
+Cabin.Smith,枪匠,查看整备服务,FogCabinUI FogCabinControl FogServiceDesk,241,0,0,请先结束暂存的行动，F6 可独立训练,待核入口与分支
+Cabin.Mess,军营,查看值班与补给,FogCabinUI FogCabinStores FogCabinControl FogDuty*,205,0,0,请先结束暂存的行动，F6 可独立训练,待核入口与分支
+Cabin.Berth,下铺,休息、压力与跳过,FogCabinUI FogCabinControl FogBerth,65,0,0,已休息,待核入口与分支
+Cabin.Drawer,随身抽屉,舱内转移物品,FogCabinDrawer FogCabinStorage,51,0,0,超出柜格,待核入口与分支
+Cabin.Inspection,检查旧枚举,待核。未发现独立绘制分支,FogCabinUI,51,0,0,5  荒地选址,待核入口与分支
+Cabin.Maintenance,甲板检修,轮班时操作阀门,FogCabinDeck,26,0,0,打开排水阀,待核入口与分支
+Cabin.Window,舷窗,查看气象与记录,FogCabinUI FogSun FogWatch,78,0,0,5  荒地选址,待核入口与分支
+Cabin.Receipt,回执旧枚举,待核。未发现独立绘制分支,FogCabinUI,51,0,0,5  荒地选址,待核入口与分支
+Clinic.Closed,训练场视野,关闭训练面板,RidgeHUD RidgeController RidgeCharacter RidgeSession RidgeTraversal ClinicOverlay FogSighting,186,0,0,对人偶使用,待核入口与分支
+Clinic.Gear,训练装备,训练包与拖放,ClinicGear ClinicBag ClinicOverlay ClinicInput,64,0,199,06   /   北岭,已采底层页，叠层及分支待核
+Clinic.Self,本人检查,检查自身部位,ClinicVitals ClinicBody ClinicInspect ClinicOverlay,180,0,145,06   /   北岭,已采底层页，叠层及分支待核
+Clinic.Care,现场治疗,治疗面板,ClinicTreatment ClinicCare ClinicVitals ClinicInspect ClinicBody ClinicOverlay,261,0,272,06   /   北岭,已采底层页，叠层及分支待核
+Clinic.Range,训练靶台,训练伤情与射击,ClinicRange ClinicVitals ClinicInspect ClinicOverlay,178,0,202,06   /   北岭,已采底层页，叠层及分支待核
+Clinic.Armor,护甲实验,护甲与毁伤面板,ClinicLab ClinicGear ClinicImpact ClinicRange,129,0,175,06   /   北岭,已采底层页，叠层及分支待核
+Clinic.Recovery,康复,推进与恢复,ClinicRecovery ClinicVitals ClinicOverlay,154,0,82,06   /   北岭,已采底层页，叠层及分支待核
+Clinic.Supply,医疗补给,治疗物品与购买,ClinicTreatment ClinicCare ClinicGear,128,0,91,06   /   北岭,已采底层页，叠层及分支待核
+Clinic.Lab,实验面板,调整参数并测试,ClinicLab ClinicVitals ClinicControl ClinicImpact,214,0,306,06   /   北岭,已采底层页，叠层及分支待核
+Clinic.History,伤情记录,历史与检查记录,ClinicOverview ClinicVitals ClinicInspect ClinicState,243,0,101,06   /   北岭,已采底层页，叠层及分支待核
+Clinic.Course,训练课程,项目步骤、操作与撤离,ClinicOverview ClinicControl ClinicRecovery ClinicGear ClinicOverlay,148,0,0,物品状态已更新，请重新选择,待核入口与分支
+Extra.Training,训练说明与背包,训练菜单、教学、物品栏,RidgeHUD RidgeSession RidgeController RidgeCharacter RidgeTraversal,167,3,0,靠近设施后再互动,待核入口与分支
+Extra.Clinic,训练共用弹窗,页签、提示、模态框与模拟反馈,ClinicOverview ClinicCanvas ClinicOverlay ClinicInspect ClinicControl ClinicSim ClinicState ClinicAudit ClinicRules ClinicForm ClinicImpact ClinicBody ClinicBoard,181,36,0,训练结束,待核入口与分支
+Extra.Index,图鉴,展开条目、详情与来源,FogItemIndex FogRecord FogStorage,250,36,0,装备,待核入口与分支
+Extra.Item,物品右键与装卸,右键、装填或卸弹进度,FogItemMenu FogShowroom FogCarry FogGearInput,148,0,0,请先完成当前动作。,待核入口与分支
+Extra.Aid,快捷药轮,局内选择药品,FogRemedyWheel FogRemedies FogCare,53,0,0,请先完成当前动作。,待核入口与分支
+Extra.Origin,出身,初次身份与档案,FogOrigin*,102,0,0,双环,待核入口与分支
+Extra.News,归帆节与靠泊册,打开活动、奖励和记录,FogBulletin*,61,0,0,这里是榆灯港。第一艘返航的船，进港了！,待核入口与分支
+Extra.Visit,往来,访客、拜访、卡片与提示,FogVisit*,65,0,0,来访结束，已回到自己的泊灯号,待核入口与分支
+Extra.Gift,随行物资与交接,搜索、撤离清单和队友转交,FogTransfer* FogShare*,92,0,0,靠近物资箱，放下瞄准再搜索,待核入口与分支
+Extra.Camp,营地,进入户外基地、建造与管理,FogCamp*,101,0,0,扎营,待核入口与分支
+Extra.Shore,岸线与选址,甲板目的地、荒地选址、岸线,FogShore* FogReach* FogDeeds,95,0,0,界外,待核入口与分支
+Extra.Duty,值班,值班任务与交付,FogDuty*,117,0,0,孩子，把工牌翻过来吧。这里用不上它。,待核入口与分支
+Extra.Squad,队伍,队员状态、局域网与协作,FogSquad* FogParty* FogBuddy FogLink,112,0,0,已呼叫队友协助,待核入口与分支
+Extra.Mail,信件与账本,载荷、信件、委托与档案,FogJournal FogRegister FogLine FogStorage FogCareer FogWatch FogVisit* FogPersonal,364,0,0,西货场,待核入口与分支
+Extra.Brief,个人来电,接听、回看与个人记录,FogBrief*,42,0,0,个人记录无法核对，已保留原件。仍可协助队友。,待核入口与分支
+Extra.Common,共用名称与提示,跨页渲染、数据表或通知的调用位置,FogRecord FogText FogStyle FogPrint FogControls FogLoading FogStorage FogSupplySurvey FogLoss FogShell,228,35,0,按 4 报到，领取本次出击配给,待核入口与分支

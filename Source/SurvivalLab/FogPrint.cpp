@@ -11,6 +11,7 @@
 #include "Fonts/SlateFontInfo.h"
 #include "Misc/Paths.h"
 #include "Misc/App.h"
+#include "FogCopyAudit.h"
 #if WITH_EDITOR
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -99,6 +100,11 @@ void ARidgeHUD::Type(const FString& Text,float X,float MidY,float W,float Size,F
     const double MaxPx=W*Scale;
     const double Fit=FMath::Min(1.,MaxPx/FMath::Max(Extent.X,1.));
 #if WITH_EDITOR
+    if(FogCopy::Enabled())
+    {
+        if(const auto* OwnerPC=Cast<ARidgeController>(PlayerOwner))
+            FogCopy::Record(TEXT("Fog"),int32(OwnerPC->Page),OwnerPC->Stage,Text,X,MidY,W,Size,Fit);
+    }
     // Only the isolated UI checks opt in. Measure the real composed string,
     // including suffixes, with the same font fallback that will draw it.
     static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("RidgeTypeAudit"));

@@ -1,4 +1,5 @@
 #include "ClinicCanvas.h"
+#include "FogCopyAudit.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Fonts/FontMeasure.h"
 #include "Rendering/DrawElements.h"
@@ -75,6 +76,9 @@ void FClinicCanvas::Write(const FString& Label,float X,float Mid,float W,float S
     FSlateFontInfo Info(UI.Typeface.Get(),Size*Unit,FName(Font));
     auto Extent=Measure->Measure(Label,Info);
     float Fit=FMath::Min(1.f,W/FMath::Max(1.f,float(Extent.X)));
+#if WITH_EDITOR
+    if(FogCopy::Enabled())FogCopy::Record(TEXT("Clinic"),int32(Control.Page),-1,Label,X,Mid,W,Size,Fit);
+#endif
     const auto ScreenPoint=FVector2f(X+(W-float(Extent.X)*Fit)*Align,Mid-float(Extent.Y)*Fit*.5f);
     FSlateDrawElement::MakeText(List,Base++,Geo.ToPaintGeometry(FVector2f(Extent),FSlateLayoutTransform(Fit,ScreenPoint)),
         Label,Info,ESlateDrawEffect::None,Gray(Ink));

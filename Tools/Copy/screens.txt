@@ -1,0 +1,63 @@
+Fog.Field|行动视野|行动中与标记提示|FogInterface FogRound FogEvents FogExchange FogNavigation FogAssignment* FogCondition FogFieldTabs FogDistrict FogContest FogSun FogLine FogRun FogCare FogStageGrid FogShell FogLab FogArrivals FogStation
+Fog.Depot|行动基地|打开整备主页、选择落点与时段|FogDeparture FogStaging FogBasin FogDeparture:Departure FogStreetMap:StreetCard FogBrief*
+Fog.Warehouse|储物柜|打开库格、选取或移动物品|FogStockroom FogCabinStorage FogStorage FogMarket FogGridView FogRegister FogLoadout
+Fog.District|行动地图|局内展开地图、选目标|FogChart FogNavigation FogStreetMap FogMarkers FogDistrict FogContest
+Fog.Inventory|随身装备|背包页选中物品或胸挂|FogKit FogGridView FogDress* FogInventory FogContainer FogFieldTabs FogBodyState FogPockets FogGearInput FogCarry FogToss FogSidearm FogKnife
+Fog.Pause|暂停|行动中打开暂停页|FogMenu FogShell FogBindings
+Fog.Resolve|撤离结算|撤离成功、超时、阵亡或中止|FogDebrief FogLoss FogBalance FogDuty FogPersonal FogCareer
+Fog.Confirm|放弃行动|暂停选择放弃，确认或取消|FogMenu FogControls
+Fog.Instructions|行动说明|暂停中展开说明|FogMenu
+Fog.Contracts|委托|佣金、条件与接取|FogDepot FogCareer FogOrders
+Fog.Workshop|工坊旧页|保留代码，常规入口隐藏，待核旧路径|FogWorkshop FogDepot FogOrders
+Fog.Transfer|搜索与转移|开箱、搜身、移物|FogInventory FogBodySearch FogSearchDrag FogContainer FogGridView FogTransferView
+Fog.Settings|行动设置|进入设置、改键与调节|FogDepot FogBindings FogShell FogControls
+Fog.SellConfirm|回收确认|单件备料警告或整批出售|FogDepot FogStockroom FogMarket
+Fog.ExitGame|退出游戏|基地退出前确认|FogDepot
+Fog.LinePlan|货线计划|整备中选货运路线|FogDeparture:LinePlan FogLine
+Fog.Loadout|行动配装|穿戴、试装、收纳|FogOutfit FogBodyState FogLoadout FogStaging FogDress* FogStageGrid FogPersonal
+Fog.Market|市场|购买、回收与库存不足|FogMarket FogRemedies FogMedicineStock FogStockroom
+Fog.Bench|武器整备|选武器、改装与弹匣|FogArmory FogOutfit FogRifleDesk FogGunBench FogShowroom FogPrimaries
+Fog.Health|行动健康|部位详情、用药、状态|FogHealth FogCare FogFieldTabs FogCoverage FogInjuryView FogMedicineStock FogSelfAid
+Fog.Watch|值夜记录|选择和回看记录|FogNight FogWatch FogNightWatch
+Fog.Fabricate|制作路径|从配方或材料展开详情|FogWorkDesk FogWorkshop FogOrders
+Fog.Service|维修服务|查看、交付与取回|FogService*
+Fog.FieldOrders|行动任务|局内任务页分支|FogFieldTabs FogAssignments FogOrders
+Fog.Presets|配装预设|取用或覆盖预设|FogDepot FogWorkshop FogLoadout
+Cabin.Room|船舱|进入舱室、热点与返回|FogCabin FogCabinUI FogCabinControl FogRoom FogBerth
+Cabin.Passage|公共区|打开公共区设施|FogCabinUI FogCabinControl FogPassage
+Cabin.Deck|甲板调度|选择出发与活动|FogCabinUI FogCabinDeck FogCabinControl
+Cabin.Smith|枪匠|查看整备服务|FogCabinUI FogCabinControl FogServiceDesk
+Cabin.Mess|军营|查看值班与补给|FogCabinUI FogCabinStores FogCabinControl FogDuty*
+Cabin.Berth|下铺|休息、压力与跳过|FogCabinUI FogCabinControl FogBerth
+Cabin.Drawer|随身抽屉|舱内转移物品|FogCabinDrawer FogCabinStorage
+Cabin.Inspection|检查旧枚举|待核。未发现独立绘制分支|FogCabinUI
+Cabin.Maintenance|甲板检修|轮班时操作阀门|FogCabinDeck
+Cabin.Window|舷窗|查看气象与记录|FogCabinUI FogSun FogWatch
+Cabin.Receipt|回执旧枚举|待核。未发现独立绘制分支|FogCabinUI
+Clinic.Closed|训练场视野|关闭训练面板|RidgeHUD RidgeController RidgeCharacter RidgeSession RidgeTraversal ClinicOverlay FogSighting
+Clinic.Gear|训练装备|训练包与拖放|ClinicGear ClinicBag ClinicOverlay ClinicInput
+Clinic.Self|本人检查|检查自身部位|ClinicVitals ClinicBody ClinicInspect ClinicOverlay
+Clinic.Care|现场治疗|治疗面板|ClinicTreatment ClinicCare ClinicVitals ClinicInspect ClinicBody ClinicOverlay
+Clinic.Range|训练靶台|训练伤情与射击|ClinicRange ClinicVitals ClinicInspect ClinicOverlay
+Clinic.Armor|护甲实验|护甲与毁伤面板|ClinicLab ClinicGear ClinicImpact ClinicRange
+Clinic.Recovery|康复|推进与恢复|ClinicRecovery ClinicVitals ClinicOverlay
+Clinic.Supply|医疗补给|治疗物品与购买|ClinicTreatment ClinicCare ClinicGear
+Clinic.Lab|实验面板|调整参数并测试|ClinicLab ClinicVitals ClinicControl ClinicImpact
+Clinic.History|伤情记录|历史与检查记录|ClinicOverview ClinicVitals ClinicInspect ClinicState
+Clinic.Course|训练课程|项目步骤、操作与撤离|ClinicOverview ClinicControl ClinicRecovery ClinicGear ClinicOverlay
+Extra.Training|训练说明与背包|训练菜单、教学、物品栏|RidgeHUD RidgeSession RidgeController RidgeCharacter RidgeTraversal
+Extra.Clinic|训练共用弹窗|页签、提示、模态框与模拟反馈|ClinicOverview ClinicCanvas ClinicOverlay ClinicInspect ClinicControl ClinicSim ClinicState ClinicAudit ClinicRules ClinicForm ClinicImpact ClinicBody ClinicBoard
+Extra.Index|图鉴|展开条目、详情与来源|FogItemIndex FogRecord FogStorage
+Extra.Item|物品右键与装卸|右键、装填或卸弹进度|FogItemMenu FogShowroom FogCarry FogGearInput
+Extra.Aid|快捷药轮|局内选择药品|FogRemedyWheel FogRemedies FogCare
+Extra.Origin|出身|初次身份与档案|FogOrigin*
+Extra.News|归帆节与靠泊册|打开活动、奖励和记录|FogBulletin*
+Extra.Visit|往来|访客、拜访、卡片与提示|FogVisit*
+Extra.Gift|随行物资与交接|搜索、撤离清单和队友转交|FogTransfer* FogShare*
+Extra.Camp|营地|进入户外基地、建造与管理|FogCamp*
+Extra.Shore|岸线与选址|甲板目的地、荒地选址、岸线|FogShore* FogReach* FogDeeds
+Extra.Duty|值班|值班任务与交付|FogDuty*
+Extra.Squad|队伍|队员状态、局域网与协作|FogSquad* FogParty* FogBuddy FogLink
+Extra.Mail|信件与账本|载荷、信件、委托与档案|FogJournal FogRegister FogLine FogStorage FogCareer FogWatch FogVisit* FogPersonal
+Extra.Brief|个人来电|接听、回看与个人记录|FogBrief*
+Extra.Common|共用名称与提示|跨页渲染、数据表或通知的调用位置|FogRecord FogText FogStyle FogPrint FogControls FogLoading FogStorage FogSupplySurvey FogLoss FogShell
