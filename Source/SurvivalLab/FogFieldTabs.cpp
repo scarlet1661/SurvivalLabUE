@@ -113,11 +113,12 @@ void ARidgeHUD::FieldOverview(ARidgeController* PC,AFogRun* Run)
     for(int I=0;I<(S.City()?2:5);++I)
     {
         const int Gate=I+Fog::West;
-        const auto Color=Run->Open(Gate,W)?Moss:Ash;
+        const bool Open=Run->Open(Gate,W);
+        const auto Color=Run->GateReady(Gate,W)?Moss:Open?Brass:Ash;
         const float H=T+101+I*31;
-        Glyph(Run->Open(Gate,W)?Icon::Gate:Icon::BoxLock,A+18,H-8,16,Color);
-        Type(Run->PlaceName(Gate),A+51,H,123,17,Color,Heavy);
-        Type(Run->GateNote(Gate,W),A+177,H,Span-196,15,Paper,Body,1);
+        Glyph(Open?Icon::Gate:Icon::BoxLock,A+18,H-8,16,Color);
+        Type(Run->PlaceName(Gate),A+42,H,116,17,Color,Heavy);
+        Type(Run->GateNote(Gate,W),A+163,H,Span-178,15,Paper,Body,1);
     }
     Panel(A+17,T+246,Span-34,1,Rule);
     Type(Fog::Quiet(S)?FString(TEXT("静默中")):S.MapId==1?Fog::Basin::State(S.Elapsed):FString(TEXT("距浓雾")),

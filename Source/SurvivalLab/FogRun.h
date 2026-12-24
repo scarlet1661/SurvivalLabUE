@@ -252,7 +252,8 @@ public:
     bool Stow(int32 Item,int32 BagTile=INDEX_NONE,const FFogTile* Place=nullptr);
     bool CanLeaveHome(const FFogRunner& Who)const;
     FString Prompt()const;
-    FString GateNote(int32 Gate,const FFogRunner& Who)const;
+    bool GateReady(int32 Gate,const FFogRunner& Who)const;
+    FString GateNote(int32 Gate,const FFogRunner& Who,bool Nearby=false)const;
     float GateTime(int32 Id)const;
     bool Open(int32 Gate,const FFogRunner& Who)const;
     void Use(int32 Id);

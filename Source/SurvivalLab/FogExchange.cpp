@@ -70,6 +70,11 @@ int32 AFogRun::Near(const FFogRunner& Who,bool bIncludeExits)const
     }
     return Result;
 }
+static bool TimedService(int32 Gate){return Gate==Fog::Train||Gate==Fog::Air;}
+static float DepartureTime(const FFogRound& S,int32 Gate)
+{
+    return Gate==Fog::Train?S.TrainAt+60.f:S.AirAt+38.f;
+}
 int32 AFogRun::NearestGate(const FFogRunner& Who)const
 {
     int32 Best=Fog::West;float Score=FLT_MAX;
@@ -77,8 +82,7 @@ int32 AFogRun::NearestGate(const FFogRunner& Who)const
     {
         if(!Open(I,Who))continue;
         const float Cost=FVector::Dist2D(Who.Body->GetActorLocation(),Spot(I))/370.f+GateTime(I);
-        if(I==Fog::Train&&R().Elapsed+Cost>=R().TrainAt+60.f)continue;
-        if(I==Fog::Air&&R().Elapsed+Cost>=R().AirAt+38.f)continue;
+        if(TimedService(I)&&R().Elapsed+Cost>=DepartureTime(R(),I))continue;
         if(Cost<Score){Score=Cost;Best=I;}
     }
     return Best;
@@ -98,40 +102,84 @@ bool AFogRun::Open(int32 Gate,const FFogRunner& Who)const
         case Fog::West:return CanLeaveHome(Who);
         case Fog::East:return true;
         case Fog::North:return S.RelayBy>=0;
-        case Fog::Train:return Who.Order==2&&S.TrainAt>=0&&S.Elapsed>=S.TrainAt&&S.Elapsed<S.TrainAt+60;
-        case Fog::Air:return Who.bEcho&&S.AirAt>=0&&S.Elapsed>=S.AirAt&&S.Elapsed<S.AirAt+38;
+        case Fog::Train:return Who.Order==2&&S.TrainAt>=0&&S.Elapsed>=S.TrainAt&&S.Elapsed<DepartureTime(S,Gate);
+        case Fog::Air:return Who.bEcho&&S.AirAt>=0&&S.Elapsed>=S.AirAt&&S.Elapsed<DepartureTime(S,Gate);
     }
     return false;
 }
-FString AFogRun::GateNote(int32 Gate,const FFogRunner& Who)const
+// A service being open does not guarantee that this runner can finish boarding.
+// The match and the vehicle both close *before* the dwell update on their final tick.
+static float BoardingLeft(const AFogRun& Run,int32 Gate,const FFogRunner& W)
+{
+    return FMath::Max(0.f,Run.GateTime(Gate)-(W.Exit==Gate?W.Waiting:0.f));
+}
+bool AFogRun::GateReady(int32 Gate,const FFogRunner& W)const
+{
+    if(!Open(Gate,W)||!HasLoad(W))return false;
+    const float Need=BoardingLeft(*this,Gate,W);
+    return TimeLeft()>Need&&(!TimedService(Gate)||DepartureTime(R(),Gate)-R().Elapsed>Need);
+}
+FString AFogRun::GateNote(int32 Gate,const FFogRunner& Who,bool Nearby)const
 {
     const auto& S=R();
-    if(S.MapId==Fog::Lab&&Gate==Fog::East&&!Open(Gate,Who))
-        return S.LabTravel<1.f?TEXT("先搜索 06 门禁台"):TEXT("需将黑匣放在背包内");
-    if(S.City())return Open(Gate,Who)?(Gate==Fog::East?TEXT("携物停留 4 秒"):TEXT("携物停留 7 秒")):TEXT("不在此区");
-    if(Open(Gate,Who))
+    if(Gate<Fog::West||Gate>Fog::Air||(S.City()&&(!Node(Gate)||Gate>Fog::East)))return TEXT("不在此区");
+    const float Need=BoardingLeft(*this,Gate,Who);
+    const int Seconds=FMath::CeilToInt(Need);
+    if(TimeLeft()<=Need)return TEXT("来不及完成撤离");
+    if(S.MapId==Fog::Lab&&Gate==Fog::East)
     {
-        if(Gate==Fog::Train)return TEXT("停靠中  ")+Fog::Time(S.TrainAt+60-S.Elapsed);
-        if(Gate==Fog::Air)return TEXT("停留中  ")+Fog::Time(S.AirAt+38-S.Elapsed);
-        if(Gate==Fog::West&&!S.bIntroduction)return TimeLeft()<=90.f?TEXT("应急放行"):TEXT("已满足条件");
-        return Gate==Fog::North?TEXT("中继已连接"):TEXT("常开");
+        if(S.LabTravel<1.f&&!S.bLabAdmit)return TEXT("先搜索 06 门禁台");
+        if(S.LabTravel<1.f)return TEXT("06 正在开门");
+        if(!Who.Count(7))return TEXT("把核心区黑匣装进背包");
     }
-    if(Gate==Fog::North)return TEXT("需开启中继台");
-    if(Gate==Fog::West)
-        return S.Freight==0?TEXT("需在两区取货"):S.Freight==1?TEXT("需南线回执 B"):TEXT("北线登记且货物 ≤ 8 kg");
-    if(Gate==Fog::Train)
+    if(TimedService(Gate))
     {
-        if(Who.Order<2)return Who.Order==0?TEXT("先登记南线货单 A"):TEXT("需登记回执 B");
-        if(S.TrainAt>S.Elapsed)return TEXT("到站  ")+Fog::Time(S.TrainAt-S.Elapsed);
-        return TEXT("列车已离站");
+        const bool Train=Gate==Fog::Train;
+        const float Arrival=Train?S.TrainAt:S.AirAt;
+        const float Remaining=DepartureTime(S,Gate)-S.Elapsed;
+        // Do not promise the permanent east gate if even its dwell cannot fit.
+        auto Alternative=[&](const TCHAR* Reason)
+        {
+            return TimeLeft()>GateTime(Fog::East)?FString(Reason)+TEXT(" · 可选 02"):FString(Reason);
+        };
+        if(Arrival>=0.f&&Remaining<=0.f)return Alternative(Train?TEXT("已离站"):TEXT("已离场"));
+        if(Arrival>=0.f&&Remaining<=Need)return Alternative(TEXT("来不及登乘"));
+        const float Delay=Arrival>=0.f?Arrival-S.Elapsed:Train?24.f:14.f;
+        if(TimeLeft()<=Delay+Need)return Alternative(TEXT("来不及等候"));
+        if(!Train)
+        {
+            if(!Who.bEcho)
+                return S.EchoReportedTaken()?Alternative(TEXT("匣已被取走")):FString(TEXT("去 E 回声舱解码取匣"));
+            if(Arrival<0.f)return Nearby?TEXT("F  呼叫空运 · 14 秒后抵达"):TEXT("到坪内呼叫空运");
+        }
+        if(!Train||Who.Order==2)
+        {
+            if(Arrival<0.f)return TEXT("列车尚未安排");
+            if(Delay>0.f)return FString::Printf(TEXT("%d 秒后%s"),FMath::CeilToInt(Delay),Train?TEXT("到站"):TEXT("抵达"));
+            return FString::Printf(TEXT("余 %d 秒 · 需 %d 秒"),FMath::CeilToInt(Remaining),Seconds);
+        }
     }
-    if(Gate==Fog::Air)
+    if(!Open(Gate,Who))
     {
-        if(!Who.bEcho)return TEXT("需携带回声匣");
-        if(S.AirAt<0)return TEXT("F  呼叫空运");
-        return S.AirAt>S.Elapsed?TEXT("抵达  ")+Fog::Time(S.AirAt-S.Elapsed):TEXT("空运已离场");
+        if(Gate==Fog::North)return TEXT("去 R 开启中继台");
+        if(Gate==Fog::Train||(Gate==Fog::West&&S.Freight==1))
+            return Who.Order==0?TEXT("先登记南线货单 A"):TEXT("去编组站签回执 B");
+        if(Gate==Fog::West)
+        {
+            if(S.Freight==0)return Who.CountAreas()?TEXT("再去另一区取货"):TEXT("在两区各取一件物资");
+            if(!Who.bRelayRead)return TEXT("到 R 登记中继 · ≤8 kg");
+            return FString::Printf(TEXT("卸重至 8 kg · 现 %.1f"),Who.KgTenths()*.1);
+        }
+        return TEXT("未开放");
     }
-    return TEXT("未开放");
+    if(!HasLoad(Who))
+    {
+        if(Nearby&&!Who.bHasPack)return TEXT("先穿背包，再装入物资");
+        return TEXT("开放 · 把物资装进背包");
+    }
+    if(Who.Exit==Gate)return FString::Printf(TEXT("撤离中 · 还需 %d 秒"),Seconds);
+    const bool Emergency=!S.City()&&Gate==Fog::West&&!S.bIntroduction&&TimeLeft()<=90.f;
+    return FString::Printf(TEXT("%s · 停留 %d 秒"),Emergency?TEXT("应急放行"):TEXT("可撤离"),Seconds);
 }
 int32 AFogRun::Objective()const
 {
@@ -237,8 +285,9 @@ FString AFogRun::Prompt()const
         if(R().Decoder<0)return TEXT("F    解码回声舱");
         return R().Decode<12?TEXT("解码中     留在 14 m 内"):TEXT("F    取回回声匣");
     }
-    if(Open(Id,Ch)&&!HasLoad(Ch))return TEXT("先取一件物资或完成委托");
-    return PlaceName(Id)+TEXT("   /   ")+GateNote(Id,Ch);
+    const auto Detail=GateNote(Id,Ch,true);
+    if(Detail.StartsWith(TEXT("F  ")))return Detail;
+    return PlaceName(Id)+TEXT("   /   ")+Detail;
 }
 void AFogRun::Abort(FFogRunner& Who)
 {
@@ -433,6 +482,9 @@ void AFogRun::Use(int32 Id)
             return;
         }
     }
+    // At a gate the live prompt already explains why boarding is blocked.
+    // Pressing interact should not play a loot animation or repeat the line as a toast.
+    if(Id==0&&Index>=Fog::West&&Index<=Fog::Air&&!(Index==Fog::Air&&Who.bEcho&&S.AirAt<0))return;
     Ch->MulticastCollect();
     if(auto* C=S.Cache(Index))
     {
@@ -491,7 +543,7 @@ void AFogRun::Use(int32 Id)
     }
     else if(Index==Fog::Air&&Who.bEcho&&S.AirAt<0)
     {
-        S.AirAt=S.Elapsed+14;S.News(TEXT("空运已受理，14 秒后抵达。"));Notify(Id,TEXT("接驳机停留 38 秒，请留在圈内。"));
+        S.AirAt=S.Elapsed+14;S.News(TEXT("空运已受理，14 秒后抵达。"));Notify(Id,TEXT("接驳停靠 38 秒 · 登机需 3 秒"));
     }
     else if(Id==0)Notify(0,Prompt());
     Who.Visited.Add(Index);NextHint=0;

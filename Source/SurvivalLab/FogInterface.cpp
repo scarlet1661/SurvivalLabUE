@@ -280,7 +280,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         const auto& Desk=FogWatch::Desk(S.MapId);
         const bool Optional=FogWatch::CanMark(S,PC->Voyage()->Ledger);
         Type(HasTask?Fog::Status(S,Me):Call.bCopied?FString(TEXT("笔记已收好    /    "))+FogWatch::Note(S.MapId):
-            Optional?FString(TEXT("可选    /    "))+Desk.Name:Run->HasLoad(Me)?FString(TEXT("已可撤离")):FString(TEXT("搜索物资    /    自选路线")),
+            Optional?FString(TEXT("可选    /    "))+Desk.Name:Run->HasLoad(Me)?FString(TEXT("已带回程物资 · 查看撤离口")):FString(TEXT("搜索物资    /    自选路线")),
             Right+1,68,291,16,Paper);
         if(FogWatch::Early(S)&&S.Elapsed-Call.PreviewAt>=FogWatch::PreviewSeconds)
             Event(Icon::Radio,FogWatch::Forecast(S),Warm);
@@ -464,7 +464,12 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     }
     const float B=CentreBottom;
     const FString Prompt=Run->Prompt();
-    if(Me.Exit>=0)
+    if(Me.Exit>=0&&!Run->GateReady(Me.Exit,Me))
+    {
+        Plate(CX-224,B+40,448,46,Veil,8);
+        Type(Run->PlaceName(Me.Exit)+TEXT("   /   ")+Run->GateNote(Me.Exit,Me,true),CX-214,B+63,428,17,Warm,Heavy,.5f);
+    }
+    else if(Me.Exit>=0)
     {
         const float Need=Run->GateTime(Me.Exit);
         LedgerLeaf(CX-222,B+9,444,67,SeaInk,Moss,.10f);
@@ -476,7 +481,10 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     else if(!Prompt.IsEmpty()&&Prompt!=TEXT("已取空"))
     {
         if(Prompt.StartsWith(TEXT("F"))||Me.Activity==EFogActivity::Search||Me.Activity==EFogActivity::Transcribe)
-            Box(CX-224,B+40,448,46,Prompt,EKeys::F,true);
+        {
+            const FString Action=Prompt.StartsWith(TEXT("F  "))?PC->KeyName(EKeys::F)+Prompt.Mid(1):Prompt;
+            Box(CX-224,B+40,448,46,Action,EKeys::F,true);
+        }
         else
         {
             Plate(CX-224,B+40,448,46,Veil,8);

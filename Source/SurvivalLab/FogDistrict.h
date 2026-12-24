@@ -94,7 +94,7 @@ namespace Fog
         static const TCHAR* Advice(int Map,bool East)
         {
             if(Map==Campus)return East?TEXT("远岬站玉米货柜往东，穿过南货场。"):TEXT("沿救济点北侧回到西校门。");
-            if(Map==Lab)return East?TEXT("须携带核心区黑匣，货运井缺少掩护。"):TEXT("门禁外沿绿线返回，普通物资也能带走。");
+            if(Map==Lab)return East?TEXT("从核心区前往货运井，注意沿途掩护。"):TEXT("门禁外沿绿线返回，普通物资也能带走。");
             if(Map==Hall)return East?TEXT("绕过档案室外墙，沿南街向东。"):TEXT("原路出大厅，沿绿线回西堤。");
             return East?TEXT("穿过货运站，沿橙线走到铁道口。"):TEXT("钟楼背面有绿线，两侧有挡墙。");
         }

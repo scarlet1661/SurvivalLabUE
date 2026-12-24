@@ -313,7 +313,7 @@ void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W
         auto P=Anchor;
         const bool Gate=I>=Fog::West,Open=Gate&&Run->Open(I,Me);
         const float D=Full?(Gate?28:23):7;
-        const auto Color=Gate?(Open?Moss:Ash):Steel;
+        const auto Color=Gate?(Run->GateReady(I,Me)?Moss:Open?Brass:Ash):Steel;
         if(Full&&Gate&&(!S.bEnded||Me.Outcome!=EFogOutcome::Evacuated)&&
             (Anchor-At(Here)).SizeSquared()<FMath::Square(32.))
         {

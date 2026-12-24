@@ -92,12 +92,14 @@ void ARidgeHUD::DistrictMap(ARidgeController* PC,AFogRun* Run)
         const int Gate=I+Fog::West;
         const float T=Y+432+I*GateHeight;
         const bool Open=Run->Open(Gate,W),Hover=Over(A,T,421,GateHeight-1);
-        const auto Color=Open?Moss:Ash;
+        const auto Color=Run->GateReady(Gate,W)?Moss:Open?Brass:Ash;
         Panel(A,T,421,GateHeight-1,Hover?TabFill:Target==Gate?SelectedInk:Shade);
         Type(FString::Printf(TEXT("0%d"),I+1),A+9,T+18,23,18,Target==Gate?Brass:Color,Dial);
         Glyph(Open?Icon::Gate:Icon::BoxLock,A+38,T+8,20,Color);
-        Type(Fog::Site(Gate),A+66,T+18,144,16,Target==Gate?Warm:Ivory,Heavy);
-        Type(Run->GateNote(Gate,W),A+211,T+18,197,15,Color,Body,1);
+        FString GateName=Fog::Site(Gate);
+        GateName.RemoveFromEnd(FString::Printf(TEXT(" %02d"),I+1));
+        Type(GateName,A+66,T+18,114,16,Target==Gate?Warm:Ivory,Heavy);
+        Type(Run->GateNote(Gate,W),A+181,T+18,227,15,Color,Body,1);
         Buttons.Add({{A,T},{421,GateHeight-1},EKeys::F8,Gate});
     }
     Glyph(Icon::Radio,A+7,Y+603,19,Steel);

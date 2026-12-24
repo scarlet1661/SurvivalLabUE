@@ -1,6 +1,7 @@
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
 #include "FogRun.h"
+#include "FogCareer.h"
 #include "FogStyle.h"
 #include "Engine/Texture2D.h"
 
@@ -200,7 +201,7 @@ void ARidgeHUD::StreetMap(ARidgeController* PC,AFogRun* Run)
     Glyph(Icon::Pin,A+14,Y+103,22,Moss);
     Type(TEXT("正在追踪"),A+43,Y+114,248,16,Moss,Heavy);
     Type(Run->PlaceName(Goal),A+17,Y+150,331,24,Ivory,Heavy);
-    Type(Run->HasLoad(Run->Player())?TEXT("已携带物资，可以撤离"):TEXT("先搜箱取货，再到出口停留"),A+17,Y+191,331,16,Paper);
+    Type(Fog::Condition(S),A+17,Y+191,331,16,Paper);
     for(int I=0;I<2;++I)
     {
         const int Gate=Fog::West+I;

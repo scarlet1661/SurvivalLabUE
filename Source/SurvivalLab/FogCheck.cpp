@@ -50,6 +50,7 @@ void ARidgeController::FogBench()
     };
     auto& S=V->Round;
     #include "FogExitSurvey.inl"
+    #include "FogGateTextCheck.inl"
     if(!InFog())
     {
         if(V->Phase==0)

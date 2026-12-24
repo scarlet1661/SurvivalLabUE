@@ -138,8 +138,16 @@ namespace Fog
     }
     FString Condition(const FFogRound& S)
     {
-        if(S.bIntroduction)return TEXT("首程    西门开放");
-        return S.Freight==0?TEXT("西门验两区    东门常开"):S.Freight==1?TEXT("西门查回执    东门常开"):TEXT("西门限轻装    东门常开");
+        if(S.Runners.IsEmpty())return {};
+        const auto& W=S.Runners[0];
+        if(W.bEcho)return TEXT("已带回声匣");
+        if(S.MapId==Lab&&W.Count(7))return TEXT("已带北岭黑匣");
+        if(W.bMail)return TEXT("已带中转箱");
+        if(W.Order==2)return TEXT("已签回执 B · 满足携物要求");
+        if(S.Watch.bCopied)return TEXT("已抄录笔记 · 满足携物要求");
+        if(!W.Cargo.IsEmpty())return FString::Printf(TEXT("已带物资 · %s"),Goods(W.Cargo[0]).Title);
+        if(!W.Spares.IsEmpty())return TEXT("已带备用装备");
+        return W.bHasPack?TEXT("暂未带物资 · 只搜索不算取走"):TEXT("先穿上背包，再取物资");
     }
     int32 EarnedAmmo(const FFogRound& S)
     {
