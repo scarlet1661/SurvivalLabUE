@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogFitNote.h"
 #include "FogWorkshop.h"
 #include "RidgeCharacter.h"
 #include "FogCareer.h"
@@ -212,7 +213,7 @@ bool ARidgeController::FieldOutfitKey(FKey K)
     if(!Want||!OutfitCount(Kind(Choice,Want)))
     {
         CompareTier=Want;
-        Notice(TEXT("背包中没有这件装备。"));return true;
+        Notice(FogFitNote::Reject(FogStore::Name(Mount),Want>0?TEXT("背包缺")+Label(Kind(Choice,Want)):TEXT("背包无备件")));return true;
     }
     CompareTier=0;
     if(Run->ChangeWear(Kind(Choice,Want),INDEX_NONE,false,INDEX_NONE,nullptr,false,nullptr,Mount))bEditOther=false;

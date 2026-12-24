@@ -1,4 +1,5 @@
 #include "FogCabinStores.h"
+#include "FogFitNote.h"
 
 namespace CabinStock
 {
@@ -190,7 +191,7 @@ namespace CabinStock
             {
                 if(Fit.Borrowed())Fit={};
                 if(!Fit.WearTile(To,Mount,V.Report))return false;
-                if(!Fit.CanPack(Next)){V.Report=TEXT("背包放不下当前物品，请先取出或整理。");return false;}
+                if(const FString Issue=FogFitNote::PackProblem(Fit,Next);!Issue.IsEmpty()){V.Report=Issue;return false;}
             }
             else if(!Fit.PackTile(Next,To,V.Report))return false;
             if(Next.Returns)

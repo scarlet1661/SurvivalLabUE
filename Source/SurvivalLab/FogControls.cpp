@@ -576,7 +576,7 @@ bool ARidgeController::FogKey(FKey K)
                     V->Module=Choice;
                     V->Report=V->bPractice?TEXT("已装配试用件，本局不消耗库存。"):TEXT("已装配，下次正式行动扣除一件。");
                 }
-                else V->Report=Page==EFogPage::Presets?TEXT("没有可用组件，演练时可试用。"):TEXT("库存不足，按 X 制作组件。");
+                else V->Report=Page==EFogPage::Presets?FString::Printf(TEXT("%s 缺 1 件，预设未变"),Fog::Recipe(Choice).Name):TEXT("库存不足，按 X 制作组件。");
             }
             return true;
         }

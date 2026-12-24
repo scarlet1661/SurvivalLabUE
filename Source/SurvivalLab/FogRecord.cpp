@@ -509,7 +509,7 @@ FString UFogVoyage::DepartureBlock(bool ValidateFit)const
     {
         if(Ledger.Waiting())return TEXT("有物资待入库，请整理或出售后出击。");
         if(Ledger.Credits<Fee())return FString::Printf(TEXT("还差 %d CR，可改选基础补给"),Fee()-Ledger.Credits);
-        if(Module>=0&&Ledger.Modules[Module]<1)return TEXT("该组件已用完，请在预设中卸下。");
+        if(Module>=0&&Ledger.Modules[Module]<1)return FString::Printf(TEXT("%s 缺 1 件，请在预设卸下"),Fog::Recipe(Module).Name);
     }
     return {};
 }

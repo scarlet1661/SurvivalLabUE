@@ -1,4 +1,5 @@
 #include "FogRecord.h"
+#include "FogFitNote.h"
 
 bool FFogGunTarget::Preview(int32 Socket,const FFogTile* Incoming,FFogGunTarget& Result)const
 {
@@ -138,7 +139,7 @@ bool UFogVoyage::RefitRifle(FFogGunTarget& Target,int32 Socket,const FFogTile* I
         {
             if(Old<0)Fit.Packed.RemoveAt(At);
             else {Fit.Packed[At].Kind=Old;Fit.Packed[At].State=Returned;}
-            if(!Fit.CanPack(Next))return Reject(TEXT("收回原匣会超出背包负重。"));
+            if(const FString Issue=FogFitNote::PackProblem(Fit,Next);!Issue.IsEmpty()){Report=Issue;return false;}
         }
     }
     if(Incoming)

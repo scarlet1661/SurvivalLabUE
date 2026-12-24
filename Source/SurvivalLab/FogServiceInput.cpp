@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogFitNote.h"
 #include "RidgeCharacter.h"
 #include "FogRun.h"
 #include "FogService.h"
@@ -204,7 +205,7 @@ bool ARidgeController::ServiceKey(FKey Op)
         {
             const bool Stow=Remove||(G==2&&C==0);
             const int Socket=G==0?int(bRearPlate):bSightPage?FFogGunTarget::Glass:ServiceMount;
-            if(!Stow&&ServiceTile<0)ServiceNote=G==0?TEXT("背包内没有该款插板。"):TEXT("背包内没有这件配件。");
+            if(!Stow&&ServiceTile<0)ServiceNote=FogFitNote::Reject(FogFitNote::Target(Slot,Socket,RunnerState.Worn),TEXT("背包缺")+Label(Piece));
             else if(!Stow&&(!List.IsValidIndex(ServiceTile)||List[ServiceTile]!=ServicePiece||ServicePiece.Kind!=Piece))
             {
                 SelectService(G,C);
@@ -214,8 +215,13 @@ bool ARidgeController::ServiceKey(FKey Op)
         }
         else if(G==1&&Apply)
         {
-            if(ServiceTile>=0)Changed=Run->ChangeWear(Piece,INDEX_NONE,false,ServiceTile);
-            ServiceNote=Changed?TEXT("已更换头盔。"):ServiceTile<0?TEXT("背包内没有这件头盔。"):TEXT("需要留出换装空间，或该款状态相同。");
+            if(ServiceTile<0)ServiceNote=FogFitNote::Reject(TEXT("头盔"),TEXT("背包缺")+Label(Piece));
+            else
+            {
+                Message.Reset();
+                Changed=Run->ChangeWear(Piece,INDEX_NONE,false,ServiceTile);
+                ServiceNote=Changed?TEXT("已更换头盔"):Message.IsEmpty()?TEXT("头盔位置已变，配装未变"):Message;
+            }
         }
         else if(G==3&&Apply)Changed=FogService::PickSupply(*Run,C,ServiceNote);
         else if(G==3&&Remove){RunnerState.NextSupply=INDEX_NONE;ServiceNote=TEXT("已取消备用匣选择。");}
@@ -260,12 +266,12 @@ bool ARidgeController::ServiceKey(FKey Op)
         else if(Op==EKeys::Y&&G==0)Changed=Submit(bRearPlate?ETask::FixBack:ETask::FixFront);
         else if(G==0&&(Apply||Remove))
         {
-            if(Apply&&ServiceTile<0)ServiceNote=TEXT("请先获得这款插板。");
+            if(Apply&&ServiceTile<0)ServiceNote=FogFitNote::Reject(bRearPlate?TEXT("后背插板"):TEXT("前胸插板"),TEXT("储物柜缺")+Label(Piece));
             else Changed=Submit(bRearPlate?ETask::SetBack:ETask::SetFront,Remove?INDEX_NONE:ServiceTile);
         }
         else if(G==1&&Apply)
         {
-            if(ServiceTile<0)ServiceNote=TEXT("储物柜没有这件头盔");
+            if(ServiceTile<0)ServiceNote=FogFitNote::Reject(TEXT("头盔"),TEXT("储物柜缺")+Label(Piece));
             else Changed=V->Choose(Helmet,C+1,ServiceTile);
         }
         else if(G==1&&Remove)Changed=V->Choose(Helmet,0);

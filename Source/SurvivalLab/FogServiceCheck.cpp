@@ -1,4 +1,6 @@
 #include "RidgeController.h"
+#include "FogFitNote.h"
+#include "FogCareer.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "FogRun.h"
@@ -27,6 +29,31 @@ namespace
         using namespace FogStore;
         const int Before=PC.Fails;
         auto Test=[&](bool OK,const TCHAR* Msg){PC.Require(OK,Msg);};
+        {
+            FFogLedger Ledger;
+            FFogEquipment Kit;
+            Kit.Rank[Pack]=1;
+            FString Info;
+            const int Cells=Ledger.BagSpace(1);
+            for(int C=0;C<Cells;C+=2)Kit.Packed.Emplace(Lenses,C);
+            const auto Split=Kit.Packed;
+            Test(!Kit.PackTile(Ledger,{Plates,INDEX_NONE},Info)&&Info.Contains(TEXT("2×2 连续空格"))&&
+                Info.Contains(TEXT("配装未变"))&&Kit.Packed==Split,TEXT("fragmented cells need a clear plate footprint"));
+            Test(!Kit.PackTile(Ledger,{Lenses,0},Info)&&Info.Contains(TEXT("已占用"))&&Kit.Packed==Split&&
+                Kit.PackTile(Ledger,{Lenses,1},Info),TEXT("occupied cell explains relocation and adjacent free slot works"));
+            for(int C=0;C<Kit.Packed.Num();++C)Kit.Packed[C].Cell=C;
+            Test(Kit.PackTile(Ledger,{Plates,INDEX_NONE},Info),TEXT("repacking the same contents creates a contiguous space"));
+            Kit.Packed.Reset();
+            for(int C=0;C<Cells-2;++C)Kit.Packed.Emplace(Lenses,C);
+            Test(!Kit.PackTile(Ledger,{Plates,INDEX_NONE},Info)&&Info.Contains(TEXT("缺 2 格"))&&
+                !Info.Contains(TEXT("连续"))&&Kit.Packed.Num()==Cells-2,TEXT("real cell deficit cannot be fixed by sorting"));
+            Kit.Rank[Pack]=3;
+            Kit.Packed.Reset();
+            for(int C=0;C<Ledger.BagSpace(3)-1;++C)Kit.Packed.Emplace(Supply(0,60,true),C);
+            const auto Loaded=Kit.Packed;
+            Test(Kit.CanPack(Ledger)&&!Kit.PackTile(Ledger,{Supply(0,60,true),INDEX_NONE},Info)&&
+                Info.Contains(TEXT("超重"))&&Info.Contains(TEXT("kg"))&&Kit.Packed==Loaded,TEXT("overweight restores pack and quantifies mass"));
+        }
         Test(GuardClass(Plates)==2&&GuardClass(Plates+1)==3&&GuardClass(Plates+2)==4&&
             Endurance(Plates)==40&&Endurance(Plates+1)==80&&Endurance(Plates+2)==120,
             TEXT("three insert classes, capacities and inventory identities"));
@@ -403,6 +430,8 @@ void ARidgeController::ServiceBench()
             const int Which=FindPiece(L.Shelves,Plates,L.PreferredPiece(Plates));
             if(!Done(!FogService::Submit(*V,ETask::SetBack,Vest,0,-1,L.Revision)&&Stamp==L.Key()&&Coat.Back.Rank==2,
                 TEXT("removing a plate with no free space preserves the warehouse and both slots")))return;
+            if(!Done(V->Report.Contains(TEXT("后背"))&&V->Report.Contains(TEXT("储物柜缺 4 格"))&&V->Report.Contains(TEXT("配装未变")),
+                TEXT("full locker explains rear insert footprint without suggesting sorting")))return;
             if(!Done(Which>=0&&FogService::Submit(*V,ETask::SetBack,Vest,0,Which,L.Revision)&&
                 UsedSpace(L)==L.Capacity()&&!L.Waiting()&&L.Count(Plates+1)==1&&L.Count(Plates)==0&&
                 Coat.Back.Wear==11&&Coat.Back.Rank==1&&L.Shelves[Which].Kind==Plates+1,
@@ -440,6 +469,12 @@ void ARidgeController::ServiceBench()
             if(!Done(V->Commit(Seed)&&V->Choose(Pack,1)&&V->Choose(Rig,1)&&V->AddSupply(RifleFull),
                 TEXT("isolate materials, reserve a normal magazine and prepare a bag and rig")))return;
             V->Contract=-1;V->bPractice=false;V->MapId=int(Basin);V->Kit=0;V->Level=0;V->Module=-1;
+            const auto PresetStamp=L.Key();
+            FogKey(EKeys::R);FogKey(EKeys::Enter);
+            if(!Done(Page==EFogPage::Presets&&V->Module==-1&&V->Report.Contains(Fog::Recipe(0).Name)&&
+                V->Report.Contains(TEXT("缺 1 件"))&&V->Report.Contains(TEXT("预设未变"))&&L.Key()==PresetStamp,
+                TEXT("empty preset names the missing device without charging or equipping it")))return;
+            FogKey(EKeys::R);
             Tap(EKeys::E);Advance();return;
         }
         if(Stage==1)
@@ -459,8 +494,16 @@ void ARidgeController::ServiceBench()
         }
         if(Stage==4)
         {
+            const auto StockStamp=L.Key();
+            if(!Done(ServiceTile<0&&ServiceKey(EKeys::Enter)&&ServiceNote.Contains(TEXT("前胸"))&&
+                ServiceNote.Contains(Label(Plates))&&ServiceNote.Contains(TEXT("配装未变"))&&L.Key()==StockStamp,
+                TEXT("missing front plate names the actual piece, preserving inventory and armor")))return;
+            Photo(TEXT("missing-plate"));Advance(104);return;
+        }
+        if(Stage==104)
+        {
             if(!Done(Fit.Rank[Vest]==1&&!Coat.Loaded()&&Click(EKeys::C),TEXT("manufacture first insert via real service button")))return;
-            Advance();return;
+            Advance(5);return;
         }
         if(Stage==5)
         {
@@ -803,7 +846,10 @@ void ARidgeController::ServiceBench()
         int At=FindPiece(W.Layout,PlateKind(3),{});
         const auto Old=W.Layout;
         FString Feedback;
-        if(!Done(At>=0&&!FogService::InField(*Run,false,INDEX_NONE,Feedback)&&W.Layout==Old&&Suit.Front.Left()==29,
+        if(!Done(At>=0&&!FogService::Refit(*Run,Primary,FFogGunTarget::Glass,&Old[At],Feedback)&&
+            Feedback.Contains(TEXT("瞄具槽"))&&Feedback.Contains(TEXT("不兼容"))&&Feedback.Contains(TEXT("配装未变"))&&W.Layout==Old,
+            TEXT("a plate cannot enter the sight socket and feedback identifies that socket")))return;
+        if(!Done(At>=0&&!FogService::InField(*Run,false,INDEX_NONE,Feedback)&&Feedback.Contains(TEXT("前胸"))&&Feedback.Contains(TEXT("背包"))&&W.Layout==Old&&Suit.Front.Left()==29,
             TEXT("full bag refuses removal, retaining all cells and equipped state")))return;
         if(!Done(FogService::InField(*Run,false,At,Feedback)&&Suit.Front.Left()==120&&
             W.Layout[At].Kind==Plates&&W.Layout[At].State.Wear==11&&W.Layout[At].Cell==Old[At].Cell&&

@@ -1,4 +1,5 @@
 #include "FogRoom.h"
+#include "FogFitNote.h"
 #include "FogRun.h"
 #include "FogPoint.h"
 #include "RidgeCharacter.h"
@@ -13,14 +14,18 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
     if(!HasAuthority()||!bReady||R().bEnded||R().bAway||R().Runners.IsEmpty()||!IsWearable(K))return false;
     auto& W=Player();
     auto* Ch=W.Body.Get();
-    auto Fail=[&](const TCHAR* Why){Notify(0,Why);return false;};
+    auto Fail=[&](const FString& Why)
+    {
+        Notify(0,FogFitNote::Reject(FogStore::Name(Mount==INDEX_NONE?SlotOf(K):Mount),Why));
+        return false;
+    };
     if(!Ch||!Ch->Pack()||!W.IsActive())return false;
     const bool Finding=Container>=0&&!Stow&&Selected&&W.Activity==EFogActivity::Search;
     if(Ch->Transit.IsBusy()||(!Finding&&W.Activity!=EFogActivity::None)||!Ch->GetCharacterMovement()->IsMovingOnGround())
-        return Fail(TEXT("请在站稳并结束当前动作后换装。"));
+        return Fail(TEXT("请站稳，结束当前动作"));
     auto* Bag=Ch->Pack();
     const int Category=SlotOf(K);
-    if(Mount!=INDEX_NONE&&(!FMath::IsWithin(Mount,0,WearSlots)||FamilySlot(Mount)!=Category))return false;
+    if(Mount!=INDEX_NONE&&(!FMath::IsWithin(Mount,0,WearSlots)||FamilySlot(Mount)!=Category))return Fail(TEXT("装备不兼容"));
     // An unspecified pickup fills the empty card. A drop on a specific card
     // always addresses that physical slot, even when both items are identical.
     if(Mount==INDEX_NONE)Mount=Category==Primary&&!Stow&&W.bEquipped&&!W.Worn.Rank[OtherPrimary]?OtherPrimary:Category;
@@ -39,25 +44,25 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
         if(Old!=GradeOf(K))return false;
         if(I==Pack)
         {
-            if(!Leaving)return Fail(TEXT("背包不能收进自身。选另一只背包直接更换。"));
-            if(W.bMail||W.bEcho||W.SafeCount())return Fail(TEXT("请先交付任务物品、取出保险物资。"));
+            if(!Leaving)return Fail(TEXT("不能收进自身，请直接换包"));
+            if(W.bMail||W.bEcho||W.SafeCount())return Fail(TEXT("先交付任务物品、取出保险物资"));
         }
     }
-    else if(Cache?Cache->StockCount(K)<1:!W.Spares.Contains(K))return Fail(TEXT("物品已不在原位。"));
+    else if(Cache?Cache->StockCount(K)<1:!W.Spares.Contains(K))return Fail(TEXT("物品已移动"));
     if(I==Safe&&(Old||W.Protected>=0))
-        return Fail(Old?TEXT("保险箱出发后锁定，请在基地更换。"):TEXT("先取消基地保险仓标记。"));
+        return Fail(Old?TEXT("已锁定，请回基地更换"):TEXT("先取消基地保险仓标记"));
     if(!Cache&&!Stow&&BagTile==INDEX_NONE)
         BagTile=W.Layout.IndexOfByPredicate([K](const auto& T){return T.Kind==K;});
     const bool Mounted=Category<Slots&&Cache&&!Stow&&(!Selected||Cache->FallenId<0||Selected->Cell==INDEX_NONE)&&
         Cache->Rank(Category)==Tier&&(!Selected||Selected->State==Cache->Rating.Details[Category]);
-    if(Selected&&!Mounted&&!Cache->HasExtra(K,Selected->State))return Fail(TEXT("物品已移动，请重新选择。"));
+    if(Selected&&!Mounted&&!Cache->HasExtra(K,Selected->State))return Fail(TEXT("物品已移动"));
     const auto Prior=W.Worn.Details[I];
     if(Cache&&Cache->RoomSlot>=0&&!Stow&&Old&&!FogRoom::Fit(Cache->RoomSlot,Kind(I,Old),Prior))
-        return Fail(TEXT("容器这里放不下。"));
+        return Fail(TEXT("容器空间不足"));
     const auto Incoming=Stow?FFogSpec{}:Selected?Selected->State:Mounted?Cache->Rating.Details[Category]:Cache?Cache->PeekExtra(K):
         W.Layout.IsValidIndex(BagTile)?W.Layout[BagTile].State:FFogSpec{};
-    if(Tier==Old&&Incoming==Prior)return Fail(TEXT("已穿戴相同状态的同款装备。"));
-    if(I==Rig&&!W.Worn.CanWearRig(Tier))return Fail(TEXT("新快取区装不下，先把备用物品转至背包。"));
+    if(Tier==Old&&Incoming==Prior)return Fail(TEXT("已穿戴同款"));
+    if(I==Rig&&!W.Worn.CanWearRig(Tier))return Fail(TEXT("快取区已满，先移物品到背包"));
 
     if(!Old&&Mounted&&I!=OtherPrimary)
     {
@@ -152,18 +157,19 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
     CarryLimit(Next,Space,Kg);
     if(Target&&!ToContainer)
     {
-        if(!Next.bHasPack||K!=Target->Kind)return Fail(TEXT("需要可用背包。"));
+        if(!Next.bHasPack||K!=Target->Kind)return Fail(TEXT("需要可用背包"));
         FFogGrid Exact(BagWidth,Space);
-        if(!Exact.Restore(Next.Layout)||!Exact.Place(*Target))
-            return Fail(TEXT("目标位置放不下，原装备保留。"));
+        if(!Exact.Restore(Next.Layout))return Fail(TEXT("背包格位已变"));
+        if(!Exact.Place(*Target))return Fail(TEXT("背包")+FogFitNote::Space(Exact,*Target));
         Next.Layout=MoveTemp(Exact.Tiles);
     }
     if(LooseShell.State.Layers)Next.Layout.Add(LooseShell);
     const float Predicted=Leaving&&I==Pack?0.f:Bag->Kg()-Bag->CargoKg+Next.KgTenths()*.1f;
     FFogGrid Packed(BagWidth,Space);
-    if(Predicted>Kg+.0001f)return Fail(TEXT("更换后超重，原配装已保留。"));
-    if((!FitBag(Next,Packed)&&(Target||!FitBag(Next,Packed,true)))||(Target&&!ToContainer&&!Packed.Tiles.Contains(*Target)))
-        return Fail(TEXT("背包内没有足够的连续空格，保留原配装。"));
+    if(Predicted>Kg+.0001f)return Fail(TEXT("背包")+FogFitNote::Weight(Predicted-Kg));
+    if(!FitBag(Next,Packed)&&(Target||!FitBag(Next,Packed,true)))
+        return Fail(FogFitNote::FieldSpace(Next,Space));
+    if(Target&&!ToContainer&&!Packed.Tiles.Contains(*Target))return Fail(TEXT("背包格位已变"));
     Next.Layout=MoveTemp(Packed.Tiles);
 
     // No player or cache mutation above this line. Publish a ground container
@@ -172,7 +178,7 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
     {
         Placed.Serial=R().NextSerial;
         auto& Drop=R().Caches.Add_GetRef(MoveTemp(Placed));
-        if(!PlaceDrop(Drop)){R().Caches.Pop();return Fail(TEXT("地面无法放置，原装备保留。"));}
+        if(!PlaceDrop(Drop)){R().Caches.Pop();return Fail(TEXT("地面无法放置"));}
         ++R().NextSerial;
     }
     if(ToContainer)
@@ -181,13 +187,13 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
         // Never partially empty a player into a crowded storage grid.
         FFogGrid Room(1,0);
         if(!Target||Target->Kind!=K||Target->State!=Prior||Target->Cell<0||
-            !Cache->CanReceive(*Target,MailAt(Container),Room))return Fail(TEXT("容器这里放不下。"));
+            !Cache->CanReceive(*Target,MailAt(Container),Room))return Fail(TEXT("容器空间不足"));
         Placed.Equipment=0; // The selected piece already occupies Target.
         const auto Bundle=Placed.Shelf(false);
-        if(Cache->RoomSlot>=0&&!Bundle.Tiles.IsEmpty())return Fail(TEXT("容器装不下全部物品，原装备和内容都已保留。"));
+        if(Cache->RoomSlot>=0&&!Bundle.Tiles.IsEmpty())return Fail(TEXT("容器空间不足"));
         for(const auto& T:Bundle.Tiles)
         {
-            if(!Room.Insert(T.Kind))return Fail(TEXT("容器装不下全部物品，原装备和内容都已保留。"));
+            if(!Room.Insert(T.Kind))return Fail(TEXT("容器空间不足"));
             Room.Tiles.Last().State=T.State;
         }
         Cache->Placement=MoveTemp(Room.Tiles);

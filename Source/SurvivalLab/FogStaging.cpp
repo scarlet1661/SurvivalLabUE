@@ -1,4 +1,5 @@
 #include "FogRecord.h"
+#include "FogFitNote.h"
 #include "FogCareer.h"
 #include "RidgeSession.h"
 
@@ -22,17 +23,42 @@ float FFogEquipment::PackedKg()const
     return Loose+FMath::RoundToInt((Stored+CarryMass(Packed))*10.f)*.1f;
 }
 
-bool FFogEquipment::CanPack(const FFogLedger& Ledger)const
+FString FogFitNote::LockerSpace(const FFogLedger& Candidate)
+{
+    const auto Counts=Candidate.Contents();
+    int32 Required=0;
+    for(int32 K=0;K<Counts.Num();++K)if(Counts[K]>0)Required+=Counts[K]*FogStore::Area(K);
+    const int32 Missing=Required-Candidate.Capacity();
+    if(Missing>0)return FString::Printf(TEXT("储物柜缺 %d 格"),Missing);
+    return Candidate.Waiting()?TEXT("储物柜缺连续空格"):TEXT("储物柜格位已变");
+}
+
+FString FogFitNote::PackProblem(const FFogEquipment& Fit,const FFogLedger& Ledger)
 {
     using namespace FogStore;
-    if(Packed.IsEmpty())return true;
-    const int Level=Rank[Pack];
-    if(Level<1||Level>3||Borrowed())return false;
+    if(Fit.Packed.IsEmpty())return {};
+    const int Level=Fit.Rank[Pack];
+    if(Level<1||Level>3||Fit.Borrowed())return Reject(TEXT("背包"),TEXT("请先装备自有背包"));
     FFogGrid Grid(BagWidth,Ledger.BagSpace(Level));
-    if(Packed.Num()>Grid.Capacity)return false;
-    for(const auto& T:Packed)
-        if(T.Kind<Gear||T.Kind>=Owned||!T.State.Valid(T.Kind)||!Grid.Place(T))return false;
-    return PackedKg()<=Ledger.BagKg(Level)+.0001f;
+    int32 Need=0;
+    for(const auto& T:Fit.Packed)
+    {
+        if(T.Kind<Gear||T.Kind>=Owned||!T.State.Valid(T.Kind))return Reject(TEXT("背包"),TEXT("物品状态已变"));
+        Need+=Area(T.Kind);
+    }
+    if(Need>Grid.Capacity)return Reject(TEXT("背包"),FString::Printf(TEXT("缺 %d 格"),Need-Grid.Capacity));
+    for(const auto& T:Fit.Packed)
+    {
+        if(T.Cell==INDEX_NONE)return Reject(TEXT("背包"),TEXT("请先整理格位"));
+        if(!Grid.Place(T))return Reject(TEXT("背包"),Space(Grid,T));
+    }
+    const float Excess=Fit.PackedKg()-Ledger.BagKg(Level);
+    return Excess>.0001f?Reject(TEXT("背包"),Weight(Excess)):FString();
+}
+
+bool FFogEquipment::CanPack(const FFogLedger& Ledger)const
+{
+    return FogFitNote::PackProblem(*this,Ledger).IsEmpty();
 }
 
 bool UFogVoyage::PackPiece(int32 Row,int32 Cell,bool Turned,bool FromPocket)
@@ -68,15 +94,16 @@ bool FFogEquipment::PackTile(const FFogLedger& Ledger,FFogTile Item,FString& Rep
     if(Item.Kind<Gear||Item.Kind>=Owned||!Item.State.Valid(Item.Kind))
     {Report=TEXT("原料与预设组件留在舰上，请选随身物品。");return false;}
     FFogGrid Grid(BagWidth,Ledger.BagSpace(Rank[Pack]));
-    if(!Grid.Restore(Packed))return false;
+    if(!Grid.Restore(Packed)){Report=FogFitNote::Reject(TEXT("背包"),TEXT("格位已变"));return false;}
     if(!(Item.Cell==INDEX_NONE?Grid.Insert(Item.Kind):Grid.Place(Item)))
-    {Report=TEXT("背包没有合适的空格，物品仍在原位。");return false;}
+    {Report=FogFitNote::Reject(TEXT("背包"),FogFitNote::Space(Grid,Item));return false;}
     Grid.Tiles.Last().State=Item.State;
     Swap(Packed,Grid.Tiles);
-    if(PackedKg()>Ledger.BagKg(Rank[Pack])+.0001f)
+    const float Excess=PackedKg()-Ledger.BagKg(Rank[Pack]);
+    if(Excess>.0001f)
     {
         Swap(Packed,Grid.Tiles);
-        Report=TEXT("超出背包负重，物品仍在原位。");return false;
+        Report=FogFitNote::Reject(TEXT("背包"),FogFitNote::Weight(Excess));return false;
     }
     return true;
 }

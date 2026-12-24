@@ -1,4 +1,5 @@
 #include "FogRecord.h"
+#include "FogFitNote.h"
 
 int32 FFogEquipment::PlannedMagazine(int32 Mount)const
 {
@@ -175,8 +176,7 @@ bool UFogVoyage::SetFit(FFogEquipment Next,int32 Preferred)
         !LockerItems().Contains(Ledger.Shelves[Preferred])))return false;
     // A new profile still has a reversible, unsaved first fitting. Once an
     // extraction has produced a carried outfit, manual changes persist too.
-    if(!Next.CanPack(Ledger))
-    {Report=TEXT("背包放不下当前物品，请先取出或整理。");return false;}
+    if(const FString Issue=FogFitNote::PackProblem(Next,Ledger);!Issue.IsEmpty()){Report=Issue;return false;}
     if(!Ledger.Returns&&!Next.Packed.IsEmpty())
     {
         auto Trial=Ledger;
@@ -205,7 +205,7 @@ bool UFogVoyage::SetFit(FFogEquipment Next,int32 Preferred)
             Candidate.Arrange();
             if(Candidate.Waiting()>Ledger.Waiting())Candidate.Arrange(true);
             if(Candidate.Waiting()>Ledger.Waiting())
-            {Report=TEXT("储物柜放不下卸下的装备，请先腾出空间");return false;}
+            {Report=FogFitNote::LockerSpace(Candidate)+TEXT("，配装未变");return false;}
             if(!Commit(Candidate))return false;
         }
         if(!Next.Borrowed())Next=Ledger.Outfit();

@@ -1,4 +1,5 @@
 #include "FogRun.h"
+#include "FogFitNote.h"
 #include "RidgeController.h"
 #include "Algo/Count.h"
 #include "FogPoint.h"
@@ -174,19 +175,37 @@ bool AFogRun::ReadyAmmo(FFogRunner& W,int32 K,int32 Pocket)
     return W.Worn.PutPocket(K,Pocket);
 }
 
-bool AFogRun::FitBag(const FFogRunner& W,FFogGrid& Grid,bool Sort)const
+static bool ReadBagCounts(const FFogRunner& W,TArray<int32>& Counts)
 {
     using namespace FogStore;
-    if(!W.bHasPack)return W.Cargo.IsEmpty()&&W.Spares.IsEmpty()&&!W.bMail&&!W.bEcho;
     const auto* Bag=W.Body.IsValid()?W.Body->Pack():nullptr;
     if(!Bag)return false;
-    TArray<int32> Counts;Counts.Init(0,Kinds);
+    Counts.Init(0,Kinds);
     for(int K:W.Cargo)++Counts[K];
     for(int K:W.Spares)++Counts[K];
     for(const auto& T:W.Vault)if(--Counts[T.Kind]<0)return false;
     Counts[FogStore::Water]=Bag->Pieces(ERidgeItem::Canteen);
     Counts[Patch]=Bag->Pieces(ERidgeItem::Patch);
     Counts[Echo]=W.bEcho;Counts[Mail]=W.bMail;
+    return true;
+}
+
+FString FogFitNote::FieldSpace(const FFogRunner& W,int32 Capacity)
+{
+    if(!W.bHasPack)return TEXT("需先装备背包");
+    TArray<int32> Counts;
+    if(!ReadBagCounts(W,Counts))return TEXT("背包格位已变");
+    int32 Need=0;
+    for(int32 K=0;K<Counts.Num();++K)if(Counts[K])Need+=Counts[K]*FogStore::Area(K);
+    return Need>Capacity?FString::Printf(TEXT("背包缺 %d 格"),Need-Capacity):TEXT("背包缺连续空格");
+}
+
+bool AFogRun::FitBag(const FFogRunner& W,FFogGrid& Grid,bool Sort)const
+{
+    using namespace FogStore;
+    if(!W.bHasPack)return W.Cargo.IsEmpty()&&W.Spares.IsEmpty()&&!W.bMail&&!W.bEcho;
+    TArray<int32> Counts;
+    if(!ReadBagCounts(W,Counts))return false;
     if((Sort?Grid.Arrange(Counts,{}):Grid.Arrange(Counts,W.Layout))!=0)return false;
     return RestoreSpecs(W.Layout,Grid.Tiles);
 }

@@ -108,7 +108,7 @@ void ARidgeHUD::Depot(ARidgeController* PC)
                 Panel(B+35,T+370,Entry*122,2,Ready?SeaGlass:Brass);
                 Type(Trial?TEXT("本局可免费试用"):TEXT("正式出击消耗一件，可随时卸下。"),B+38,T+435,402,16,Paper);
                 if(Ready)ActionButton(B+485,T+404,310,60,On?TEXT("Enter  卸下"):Trial?TEXT("Enter  试用"):TEXT("Enter  装配"),EKeys::Enter);
-                else Type(TEXT("暂无库存"),B+485,T+435,310,18,Ash,Heavy,1);
+                else Type(TEXT("缺 1 件，演练可试用"),B+485,T+435,310,18,Ash,Heavy,1);
                 if(!V->Report.IsEmpty())Type(V->Report,B,T+541,820,17,Warm);
                 return;
             }
