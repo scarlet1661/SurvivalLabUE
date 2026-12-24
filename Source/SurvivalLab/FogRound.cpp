@@ -353,6 +353,7 @@ void AFogRun::EndRound(EFogOutcome Outcome)
     }
     for(auto& Rival:S.Runners)if(auto* Ctrl=Rival.Pilot.Get())Ctrl->StopRace();
     S.Pending=Voyage->Ledger;
+    if(!S.bPractice)S.Receipt.Begin(Voyage->Ledger);
     const bool Won=Outcome==EFogOutcome::Evacuated;
     if(!S.bPractice)
     {
@@ -453,7 +454,11 @@ bool AFogRun::Settle()
     if(S.bSaved)return true;
     if(!S.bReceiptValid){Voyage->Report=TEXT("有一件物资无法入账，未覆盖原存档");return false;}
     S.bSaved=S.bPractice||Voyage->Commit(S.Pending);
-    if(S.bSaved&&!S.bPractice)Voyage->Selected=Voyage->Ledger.Outfit();
+    if(S.bSaved&&!S.bPractice)
+    {
+        S.Receipt.Seal(Voyage->Ledger,Player());
+        Voyage->Selected=Voyage->Ledger.Outfit();
+    }
     if(S.bSaved&&!S.bPractice&&S.Outfit>=0&&Voyage->Ledger.Modules[S.Outfit]==0)Voyage->Module=-1;
     return S.bSaved;
 }

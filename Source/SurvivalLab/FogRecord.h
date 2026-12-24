@@ -571,8 +571,28 @@ struct FFogWatch
     int32 LastPump=-1;
     FVector StartedAt=FVector::ZeroVector;
 };
+// The report is a read-only snapshot of a successful post-raid commit.
+// Its counts, cursor and return destination never enter the save format.
+struct FFogReceipt
+{
+    struct FRow
+    {
+        int32 Kind=INDEX_NONE,Received=0,Lost=0,Shelf=0,Worn=0,Waiting=0,Safe=0;
+    };
+    TArray<FRow> Rows;
+    TArray<int32> Before;
+    int32 Received=0,Lost=0,Shelf=0,Worn=0,Waiting=0,Borrowed=0;
+    static constexpr int32 PageSize=7;
+    int32 Page=0;
+    int32 Pages()const{return FMath::Max(1,FMath::DivideAndRoundUp(Rows.Num(),PageSize));}
+    bool bMap=false;
+    EFogPage Destination=EFogPage::Field;
+    void Begin(const FFogLedger& L);
+    void Seal(const FFogLedger& L,const FFogRunner& W);
+};
 struct FFogRound
 {
+    FFogReceipt Receipt;
     FFogWatch Watch;
     bool bStarted=false,bAway=false,bPractice=true,bEnded=false,bSaved=false;
     FFogLine Line;

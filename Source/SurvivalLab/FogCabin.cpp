@@ -192,7 +192,7 @@ bool AFogCabin::Open(ARidgeController* Controller)
     bReady=true;
     if(auto* V=PC->Voyage())V->bCabinFlow=true;
     Board(true);
-    ResumePage();
+    if(!PC->Voyage()||PC->Voyage()->Round.Receipt.Destination==EFogPage::Field)ResumePage();
     if(auto* V=PC->Voyage();V&&V->bWakeInBerth)
     {
         V->bWakeInBerth=false;
@@ -319,6 +319,27 @@ void AFogCabin::Step(float Delta)
     if(Reach.Active()){Reach.Step(*this);return;}
     if(Shore.Active()){Shore.Tick(*PC,Delta);return;}
     if(Resting()){RestStep(Delta);return;}
+    if(auto* V=PC->Voyage();V&&V->Round.Receipt.Destination!=EFogPage::Field)
+    {
+        // Apply only after the normal infirmary wake. Consume once so Esc
+        // actually returns the player to the cabin.
+        auto& Book=V->Round.Receipt;
+        const auto Destination=Book.Destination;
+        Book.Destination=EFogPage::Field;
+        if(V->Round.bEnded&&V->Round.bSaved&&V->CanEditWatch())
+        {
+            V->Report.Reset();
+            Show(ECabinPage::Room);
+            PC->ViewPage(Destination);
+            if(Destination==EFogPage::Warehouse&&V->Ledger.Waiting())
+            {
+                PC->Choice=V->Ledger.Shelves.Num();
+                PC->ShelfMark={};
+            }
+            if(Destination==EFogPage::Contracts)PC->Choice=V->Contract<0?Fog::Guilds:V->Contract;
+            return;
+        }
+    }
     if(DeckShift>=0)DeckStep(Delta);
     else DoorStep(Delta);
     CrossingStep(Delta);

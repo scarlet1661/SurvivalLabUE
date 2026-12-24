@@ -6,6 +6,56 @@
 #include "FogStyle.h"
 #include "Engine/World.h"
 
+void FFogReceipt::Begin(const FFogLedger& L)
+{
+    Before.SetNumUninitialized(FogStore::Owned);
+    for(int K=0;K<Before.Num();++K)Before[K]=L.Count(K);
+}
+
+void FFogReceipt::Seal(const FFogLedger& L,const FFogRunner& W)
+{
+    // Count what was actually credited after the departure debit. Do not
+    // attribute an old unit to this trip when identical items share a stack.
+    if(Before.Num()!=FogStore::Owned)return;
+    TArray<int32> Placed,Missing;
+    Placed.Init(0,Before.Num());
+    Missing.Init(0,Before.Num());
+    for(const auto& T:L.Shelves)++Placed[T.Kind];
+    const bool Failed=W.Outcome!=EFogOutcome::Evacuated;
+    for(int I=0;I<FogStore::WearSlots;++I)
+    {
+        const int Rank=W.Worn.Rank[I];
+        if(Rank<0)++Borrowed;
+        else if(Failed&&Rank&&I!=FogStore::Safe)++Missing[FogStore::Kind(I,Rank)];
+    }
+    Borrowed+=int(W.bMagazine&&W.bLoanMagazine)+int(W.OtherMagazine>=0&&W.bOtherLoan);
+    if(Failed)
+    {
+        for(int K=0;K<Fog::Slots;++K)Missing[K]=FMath::Max(0,W.Count(K)-W.ProtectedCount(K));
+        for(const auto& T:W.Unissued)++Missing[T.Kind];
+        for(const auto& T:W.Worn.PocketGrid().Tiles)++Missing[T.Kind];
+        for(int K:{FogStore::Water,FogStore::Patch})Missing[K]+=W.BagPieces(K);
+        for(int K:W.Spares)++Missing[K];
+        if(W.bMagazine&&!W.bLoanMagazine)++Missing[W.MountedSupply(FogStore::Primary)];
+        if(W.OtherMagazine>=0&&!W.bOtherLoan)++Missing[W.OtherMagazine];
+    }
+    const auto Storage=L.Contents();
+    for(int K=0;K<Before.Num();++K)
+    {
+        const int All=L.Count(K);
+        const int Incoming=All-Before[K],OnBody=All-Storage[K],Unplaced=Storage[K]-Placed[K];
+        Received+=Incoming;Lost+=Missing[K];Worn+=OnBody;Shelf+=Placed[K];Waiting+=Unplaced;
+        if(All||Missing[K])
+            Rows.Add(FRow{K,Incoming,Missing[K],Placed[K],OnBody,Unplaced,K<Fog::Slots?W.ProtectedCount(K):0});
+    }
+    Rows.StableSort([](const FRow& A,const FRow& B)
+    {
+        auto Rank=[](const FRow& R){return R.Waiting?0:R.Safe?1:R.Lost?2:R.Received?3:R.Worn?4:5;};
+        return Rank(A)<Rank(B);
+    });
+    Before.Empty();
+}
+
 float AFogRun::ReportAge()const
 {
     return BookStart<0.?0.f:FMath::Max(0.f,float(GetWorld()->GetRealTimeSeconds()-BookStart));
@@ -21,7 +71,8 @@ void ARidgeHUD::ReturnBook(ARidgeController* PC,AFogRun* Run)
     const bool Paid=S.bSaved&&!S.bPractice;
     const bool Job=Won&&Fog::Fulfilled(S.Contract,S.Chapter,W,S.Level,S.ExitUsed);
     const bool Forward=Won&&W.bMail&&S.Line.bVerified&&S.Line.bScheduled;
-    const int Saved=Paid?(Won?W.Cargo.Num():W.SafeCount()):0;
+    const auto& Receipt=S.Receipt;
+    const int Saved=Receipt.Received;
     const int Fine=!S.bPractice&&L.Expeditions>0&&L.Cabin.LastInspection==L.Expeditions?L.Cabin.LastFine:0;
     const int Profit=S.Bonus-S.Paid-Fine+S.MarketIncome;
     const float Age=Run->ReportAge();
@@ -56,19 +107,20 @@ void ARidgeHUD::ReturnBook(ARidgeController* PC,AFogRun* Run)
         Type(Findings[I],InfoX,Y+114+6*(1-In),87,16,Opacity(Paper,In),Heavy,.5f);
     }
     const int Val=Won||!Paid?W.Value():W.SavedValue();
-    for(int I=0;I<2;++I)
+    auto Total=[&](float LeftX,float Span,const FString& TitleText,const FString& Value,FLinearColor Tone)
     {
-        const float P=A+I*284;
-        const auto Tone=I?(Profit<0?Alert:Accent):Steel;
-        LedgerLeaf(P,Y+145,273,88,Shade,Tone,.102f);
-        Glyph(I?Icon::Wallet:Icon::Crate,P+13,Y+156,20,Tone);
-        const FString LabelText=I?(S.bPractice?TEXT("演练净额"):!S.bSaved?TEXT("待到账净额"):TEXT("净收入")):
-            Paid?FString::Printf(TEXT("入库 %d 件  ·  估值"),Saved):FString(TEXT("随身物资估值"));
-        Type(LabelText,P+42,Y+167,213,16,Paper);
-        const float In=Reveal(I?.36f:.25f);
-        Type(I?(Profit>0?TEXT("+ "):TEXT(""))+Credit(Profit):Credit(Val),P+16,Y+207+4*(1-In),242,31,
-            Opacity(I?Profit<0?Alert:Accent:Ivory,In),Dial);
+        LedgerLeaf(LeftX,Y+145,Span,86,Shade,Tone,.102f);
+        Type(TitleText,LeftX+13,Y+166,Span-26,16,Paper,Heavy);
+        Type(Value,LeftX+13,Y+205,Span-26,30,Tone,Dial);
+    };
+    if(Paid)
+    {
+        Total(A,148,TEXT("本次带回"),FString::FromInt(Saved),Saved?Moss:Ash);
+        Total(A+157,145,TEXT("遗失"),FString::FromInt(Receipt.Lost),Receipt.Lost?Alert:Ash);
     }
+    else Total(A,302,S.bPractice?TEXT("演练估值"):TEXT("随身估值 · 未保存"),Credit(Val),Steel);
+    Total(A+311,246,S.bPractice?TEXT("演练净额"):Paid?TEXT("本次净额"):TEXT("待保存净额"),
+        (Profit>0?TEXT("+ "):TEXT(""))+Credit(Profit),Profit<0?Alert:Profit>0?Moss:Paper);
     int N=0;
     for(int I=0;I<Fog::Slots;++I)
     {
@@ -79,7 +131,9 @@ void ARidgeHUD::ReturnBook(ARidgeController* PC,AFogRun* Run)
         StockArt(I,At,Y+242,63);
         const int Remain=!Won&&Paid?W.ProtectedCount(I):Count;
         if(!Remain)Panel(At,Y+242,63,63,Veil);
-        Type(Remain?FString::Printf(TEXT("×%d"),Remain):FString(TEXT("丢失")),At,Y+319,63,15,Remain?Paper:Alert,Body,.5f);
+        const FString CountText=Remain!=Count?Remain?FString::Printf(TEXT("保 %d/%d"),Remain,Count):FString(TEXT("遗失")):
+            FString::Printf(TEXT("×%d"),Remain);
+        Type(CountText,At,Y+319,63,15,Remain?Paper:Alert,Body,.5f);
         if(Remain&&Paid&&W.ProtectedCount(I)>0)Glyph(Icon::BoxLock,At+45,Y+245,16,Warm);
     }
     if(!N)
@@ -127,23 +181,96 @@ void ARidgeHUD::ReturnBook(ARidgeController* PC,AFogRun* Run)
             S.MapId?TEXT("已归档    /    北调度查找原频段"):
             L.HasNote(FogWatch::Radio)?TEXT("已归档    /    个人机已接通"):
             L.Count(FogWatch::Cell)?TEXT("已归档    /    泊灯号可修个人机"):TEXT("已归档    /    修复收音机还缺 1 枚旧式电芯")):
-        S.Watch.bCopied&&!Won&&!Saved?TEXT("本局笔记未带回，下次可回窗台重新记录。"):
+        S.Watch.bCopied&&!Won?TEXT("本局笔记未带回，下次可回窗台重新记录。"):
         Forward?L.LineRuns<=3?TEXT("已解锁    /    ")+FString(Fog::LineJob(S.Line.Leg).Unlock):TEXT("复线交件已记入履历"):
-        !Won?Saved?FString::Printf(TEXT("已保管 %d 件物资，其余随身物资丢失。"),Saved):FString(TEXT("本次没有带回物资，可回基地重新配装。")):
-        !Job&&S.Contract>=0?TEXT("下次委托    /    ")+FString(Fog::ContractInfo(S.Contract,S.Chapter).Name):
-        TEXT("物资已存入储物柜，穿戴装备随身保留。"),A,Y+546,557,17,!S.bSaved?Alert:Accent,Heavy);
+         Receipt.Waiting?FString::Printf(TEXT("有 %d 件待入库 · 在储物柜整理或腾出空间"),Receipt.Waiting):
+         !Won?Saved?FString::Printf(TEXT("保险保留 %d 件 · 其余损失请查看清单"),W.SafeCount()):FString(TEXT("未带回物资 · 可重新配装")):
+         !Job&&S.Contract>=0?TEXT("下次委托    /    ")+FString(Fog::ContractInfo(S.Contract,S.Chapter).Name):
+         Saved?TEXT("物资已保存 · 委托达标自动结算"):TEXT("本次空手撤离"),A,Y+546,557,17,!S.bSaved?Alert:Receipt.Waiting?Warm:Accent,Heavy);
     Type(FString::Printf(TEXT("余额   %s     连续撤离  %d     最佳  %d     声望  %d"),*Credit(L.Credits),L.Streak,L.HighStreak,L.Standing()),A,Y+583,557,16,Ash);
-    ActionButton(A,Y+617,S.bSaved?356:556,56,S.bSaved?TEXT("Enter  返回基地"):TEXT("Enter  重试保存"),EKeys::Enter);
-    if(S.bSaved)Box(A+370,Y+617,187,56,TEXT("F6  训练场"),EKeys::F6);
+    if(!S.bSaved)ActionButton(A,Y+617,556,56,TEXT("Enter  重试保存"),EKeys::Enter);
+    else
+    {
+        const FString Home=Won?FString(TEXT("Enter   返回基地")):FString(TEXT("Enter   返回船舱"));
+        if(Won&&!Receipt.Waiting)ActionButton(A,Y+617,218,56,Home,EKeys::Enter);
+        else Box(A,Y+617,218,56,Home,EKeys::Enter);
+        Box(A+227,Y+617,164,56,TEXT("F6  训练场"),EKeys::F6);
+        Box(A+400,Y+617,157,56,TEXT("Q  委托"),EKeys::Q);
+    }
     Panel(B-23,Y+97,1,577,Rule);
-    FogMap(PC,Run,B,Y+100,590,420,true);
-    Glyph(Icon::File,B,Y+542,22,Brass);
-    Type(TEXT("现场记录"),B+31,Y+554,91,17,Paper,Heavy);
+    if(Paid)
+    {
+        Glyph(Receipt.bMap?Icon::Gate:Icon::Crate,B,Y+101,24,Brass);
+        Type(Receipt.bMap?TEXT("行动路线"):TEXT("物资去向"),B+36,Y+114,143,21,Ivory,Heavy);
+        Box(B+424,Y+96,166,36,Receipt.bMap?TEXT("M   物资清单"):TEXT("M   现场地图"),EKeys::M);
+        if(!Receipt.bMap)
+        {
+            if(Receipt.Pages()>1)
+            {
+                Box(B+187,Y+96,70,36,TEXT("上一页"),EKeys::Left);
+                Type(FString::Printf(TEXT("%d / %d"),Receipt.Page+1,Receipt.Pages()),B+259,Y+114,74,18,Paper,Dial,.5f);
+                Box(B+336,Y+96,70,36,TEXT("下一页"),EKeys::Right);
+            }
+            const int Offset=Receipt.Page*FFogReceipt::PageSize;
+            Panel(B,Y+148,319,33,SteelPlate);
+            Panel(B+321,Y+148,269,33,SeaInk);
+            Type(TEXT("物资清单"),B+10,Y+164,115,15,Paper,Heavy);
+            Type(TEXT("带回"),B+178,Y+164,68,15,Moss,Heavy,.5f);
+            Type(TEXT("遗失"),B+249,Y+164,68,15,Warm,Heavy,.5f);
+            Type(TEXT("柜内"),B+322,Y+164,84,15,Paper,Heavy,.5f);
+            Type(TEXT("随身"),B+410,Y+164,84,15,Paper,Heavy,.5f);
+            Type(TEXT("待入库"),B+500,Y+164,90,15,Brass,Heavy,.5f);
+            for(int I=0;I<FFogReceipt::PageSize&&Receipt.Rows.IsValidIndex(Offset+I);++I)
+            {
+                const auto& Row=Receipt.Rows[Offset+I];
+                const float TopY=Y+184+I*40;
+                if(I%2==0)Panel(B,TopY,590,40,Opacity(TabFill,.52f));
+                if(Row.Safe)Glyph(Icon::BoxLock,B+6,TopY+10,19,Warm);
+                Type(FogStore::Label(Row.Kind),B+(Row.Safe?31:10),TopY+20,Row.Safe?141:162,16,Ivory,Heavy);
+                auto CellValue=[&](int Amount,int Centre,FLinearColor Tone)
+                {
+                    Type(Amount?FString::FromInt(Amount):FString(TEXT("—")),B+Centre-34,TopY+20,68,18,
+                        Amount?Tone:Ash,Amount?Dial:Body,.5f);
+                };
+                CellValue(Row.Received,212,Moss); CellValue(Row.Lost,283,Alert);
+                CellValue(Row.Shelf,364,Paper); CellValue(Row.Worn,452,Paper); CellValue(Row.Waiting,545,Brass);
+            }
+            if(Receipt.Rows.IsEmpty())
+            {
+                Glyph(Icon::Bag,B+273,Y+266,44,Ash);
+                Type(TEXT("暂无物资"),B,Y+340,590,19,Ash,Heavy,.5f);
+            }
+            Panel(B,Y+470,590,1,Rule);
+            LedgerLeaf(B,Y+479,590,47,SeaInk,Receipt.Waiting?Warm:Moss,.1f);
+            Type(FString::Printf(TEXT("现有库存  %d 件   /   含原有"),Receipt.Shelf+Receipt.Worn+Receipt.Waiting),B+10,Y+502,302,16,Paper,Heavy);
+            Type(FString::FromInt(Receipt.Shelf),B+324,Y+502,80,20,Ivory,Dial,.5f);
+            Type(FString::FromInt(Receipt.Worn),B+412,Y+502,80,20,Ivory,Dial,.5f);
+            Type(FString::FromInt(Receipt.Waiting),B+505,Y+502,80,20,Receipt.Waiting?Warm:Ash,Dial,.5f);
+            const int Ask=Fog::Requested(L);
+            const bool Offer=L.Delivery!=L.Returns&&L.Stock[Ask]>=2;
+            Type(FString::Printf(TEXT("保险保留 %d 件     /     借用归还 %d 件     /     普通物资估值  %s"),
+                W.SafeCount(),Receipt.Borrowed,*Credit(Val)),B,Y+551,590,16,Ash);
+            Type(Offer?FString::Printf(TEXT("可交付收购   %s ×2     +%d CR"),Fog::Goods(Ask).Title,Fog::Offer(L)):
+                L.Delivery==L.Returns?FString(TEXT("本期收购已交付")):
+                FString::Printf(TEXT("本期收购   %s ×2    还缺 %d 件"),Fog::Goods(Ask).Title,2-L.Stock[Ask]),
+                B,Y+583,590,17,Offer?Moss:Paper,Heavy);
+        }
+        if(Receipt.Waiting)ActionButton(B,Y+617,204,56,TEXT("Tab   整理待入库"),EKeys::Tab);
+        else Box(B,Y+617,204,56,TEXT("Tab   储物柜"),EKeys::Tab);
+        Box(B+213,Y+617,174,56,TEXT("B   收购交付"),EKeys::B);
+        if(Won)Box(B+396,Y+617,194,56,TEXT("N   出发准备"),EKeys::N);
+        else Box(B+396,Y+617,194,56,TEXT("E   重新配装"),EKeys::E);
+        if(!Receipt.bMap)return;
+    }
+    FogMap(PC,Run,B,Y+(Paid?145:100),590,Paid?302:420,true);
+    const float LogTop=Y-(Paid?76.f:0.f);
+    Glyph(Icon::File,B,LogTop+542,22,Brass);
+    Type(TEXT("现场记录"),B+31,LogTop+554,91,17,Paper,Heavy);
     const bool HasReserveGun=W.Worn.Rank[FogStore::OtherPrimary]!=0;
     const bool ShowKit=HasReserveGun||W.Worn.Wardrobe()!=0;
     if(ShowKit)
     {
-        Type(!Paid?TEXT("行动配装"):Won?TEXT("带回装备"):TEXT("装备去向"),B,Y+632,99,17,Paper,Heavy);
+        Type(!Paid?TEXT("行动配装"):Won?TEXT("带回装备"):TEXT("装备去向"),B,LogTop+632,99,17,Paper,Heavy);
         const int CoreSlots=FogStore::Slots+int(HasReserveGun);
         const int VisibleSlots=CoreSlots+int(W.Worn.Rank[FogStore::SideSlot]>0);
         const float Cell=480.f/VisibleSlots;
@@ -153,21 +280,21 @@ void ARidgeHUD::ReturnBook(ARidgeController* PC,AFogRun* Run)
             const int Kind=I==FogStore::OtherPrimary?FogStore::Primary:I;
             const int Q=W.Worn.Rank[I];
             const float At=B+112+Cell*J;
-            Panel(At,Y+601,Cell-4,56,Q?TabFill:Shade);
+            Panel(At,LogTop+601,Cell-4,56,Q?TabFill:Shade);
             if(!Q)continue;
             const bool Kept=Won||I==FogStore::Safe;
-            const auto Tone=!Paid||Q<0?Ash:Kept?Accent:Alert;
+            const auto Tone=!Paid||Q<0?Ash:Kept?Moss:Alert;
             const auto& Item=W.Worn.Details[I];
-            Model(FogStore::OutfitModel(Kind,Q,Item.Mod,Item.Sight),At+1,Y+601+(60-Cell)*.5f,Cell-6);
-            Panel(At,Y+656,Cell-4,2,Tone);
+            Model(FogStore::OutfitModel(Kind,Q,Item.Mod,Item.Sight),At+1,LogTop+601+(60-Cell)*.5f,Cell-6);
+            Panel(At,LogTop+656,Cell-4,2,Tone);
             const TCHAR* Caption=Kind==FogStore::Vest?TEXT("背心"):Kind==FogStore::Rig?TEXT("胸挂"):FogStore::Name(Kind);
             Type(!Paid?Caption:Q<0?TEXT("归还"):Kept?TEXT("保留"):TEXT("损失"),
-                At,Y+669,Cell-4,14,Tone,Body,.5f);
+                At,LogTop+669,Cell-4,14,Tone,Body,.5f);
         }
     }
     for(int I=0;I<FMath::Min(S.Events.Num(),ShowKit?2:4);++I)
     {
-        const float T=Y+554+I*32;
+        const float T=LogTop+554+I*32;
         const float In=Reveal(.47f+I*.125f);
         Panel(B+136,T-3,6,6,Opacity(I?Ash:Accent,In));
         Type(S.Events[I],B+158,T+5*(1-In),434,16,Opacity(I==0?Accent:Paper,In));

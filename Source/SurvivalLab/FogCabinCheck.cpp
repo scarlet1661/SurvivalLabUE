@@ -50,6 +50,11 @@ void ARidgeController::CabinBench()
         return Pass;
     };
     auto Shot=[&](const TCHAR* File){if(!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames")))TakeFrame(File);};
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeReceiptCheck")))
+    {
+#include "FogReceiptCheck.inl"
+        return;
+    }
     auto HasLayer=[](const AActor* HostActor,FName ModelName,const FVector& Offset)
     {
         int Found=0;

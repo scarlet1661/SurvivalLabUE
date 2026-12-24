@@ -706,7 +706,30 @@ bool ARidgeController::FogKey(FKey K)
             if(Ok&&!Run->Settle())Notice(V->Report);
             return true;
         }
-        if(Ok||Back||F6)Run->SendHome(F6);
+        auto& Book=Run->R().Receipt;
+        if(!Run->R().bPractice&&(K==EKeys::M||(Back&&Book.bMap)))
+        {
+            Book.bMap=!Book.bMap;return true;
+        }
+        if(!Book.bMap&&(Up||Down||Prev||Next))
+        {
+            Book.Page=FMath::Clamp(Book.Page+(Up||Prev?-1:1),0,Book.Pages()-1);
+            return true;
+        }
+        // Only navigate. Inventory, the trade and the next raid still require
+        // their normal confirmations after the map change.
+        EFogPage To=EFogPage::Field;
+        if(Run->R().bPractice&&K!=EKeys::Q&&!Ok&&!Back&&!F6)return true;
+        if(K==EKeys::Tab)To=EFogPage::Warehouse;
+        else if(K==EKeys::Q)To=EFogPage::Contracts;
+        else if(K==EKeys::B)To=EFogPage::Market;
+        else if(K==EKeys::E)To=EFogPage::Loadout;
+        else if(K==EKeys::N)To=EFogPage::Depot;
+        if(Ok||Back||F6||To!=EFogPage::Field)
+        {
+            Book.Destination=To;
+            Run->SendHome(F6);
+        }
         return true;
     }
     if(F6)
