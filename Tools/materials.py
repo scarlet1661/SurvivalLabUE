@@ -310,6 +310,19 @@ def water_graph(v,canal):
     wind=shader('Cross wind',-2000,-678,2,
         'return float2(UV0.x*1.22+UV0.y*.91,UV0.y*1.22-UV0.x*.91)+float2(.018,.026)*Pump.y;',
         UV0=uv,Pump=tide)
+    if canal:
+        # The narrow axis of Wash carries the long crests. Reorient both
+        # samples across the playable trench, advect them in scene cm,
+        # and use opposite slants to break up long, head-on streaks.
+        current=shader('Cross chop / head race',-1884,-1416,2,"""
+float2 p=P0.xy-float2(0.,Pump.y*Pump.z*28.);
+float warp=sin(p.y*.038+p.x*.021)*.008;
+float2 uv=float2(p.y*.00343-p.x*.00136,p.x*.00295+p.y*.00077+warp);
+return lerp(StaticUV,uv,abs(Pump.z));""",StaticUV=current,P0=pos,Pump=tide)
+        wind=shader('Wind caplets',-1884,-1060,2,"""
+float2 p=P0.xy-float2(Pump.y*5.,-Pump.y*Pump.z*12.);
+return lerp(StaticUV,float2(p.y*.0054+p.x*.0027,p.x*.00515-p.y*.0026),abs(Pump.z));
+""",StaticUV=wind,P0=pos,Pump=tide)
     wash=masked('Wash',-1575,-1210,uv=current)
     slope=masked('Wash',-1575,-767,True,current)
     detail=masked('Wash',-1575,-392,True,wind)
@@ -364,22 +377,54 @@ float rim=saturate(foam+curl*.42)*h;
 float depth=smoothstep(-8.,72.,edge)*smoothstep(-34.,26.,deck);
 return float3(rim,depth,chop);
 """,P0=pos,Pump=tide,Noise=wash,Slope=slope,Helix=detail)
+        # Expose the fixed bed as the pump drains. The expansion joints
+        # follow the 4 x 22 bays in SM_BasinSheet. Filter at pixel width.
+        strata=shader('Fixed sediment coordinates',-2012,1997,2,
+            'return float2(P0.x*.0032+P0.y*.0013,P0.y*.0032-P0.x*.0013);',P0=pos)
+        floor_tex=masked('Quarry',-1688,2157,uv=strata)
+        exposed=masked('Quarry',-1590,2509,True,strata)
+        grit_uv=shader('Coarse aggregate / lateral scour',-1990,2820,2,
+            'return float2(P0.y*.0056-P0.x*.0022,P0.x*.0089+P0.y*.0021);',P0=pos)
+        grit=masked('Chipseal',-1640,2813,uv=grit_uv)
+        bed=shader('Scoured concrete / wet silt',-1291,1881,3,"""
+float2 p=float2(abs(P0.x)-1800.,P0.y);
+float2 stepCM=float2(130.,250.);
+float2 d=abs(frac(p/stepCM+.5)-.5)*stepCM;
+float px=max(.42,max(length(ddx(p)),length(ddy(p))));
+float nearest=min(d.x,d.y);
+float cut=(1.-smoothstep(.44,.52+px,nearest))*min(1.,1.5/px);
+float spread=saturate(.47+(Grit.r-.51)*1.8+(Grain.r-.54)*1.64);
+float lift=.42+spread*.77;
+float drain=(1.-smoothstep(.5,14.*lift,nearest))*(.15+.71*spread);
+float lip=1.-smoothstep(2.,46.*lift,260.-abs(p.x));
+float silt=saturate((1.-Grain.b)*.71+(1.-Grit.b)*.43+lip*.72+drain*.62);
+float damp=smoothstep(.22,.69,silt+.13*Grain.r+.24*drain+.21*lip);
+float chalk=saturate((1.-abs(silt-.24)*10.)*(.37+.63*spread));
+float shade=(.24+.92*Grain.r+.47*Grit.r)*(1.-.61*cut-.15*drain+.112*chalk);
+return float3(shade,damp,silt);
+""",P0=pos,Grain=floor_tex,Grit=grit)
         bent=shader('Surface drift / bank eddies',-902,655,3,"""
-float2 whirl=(Spin.b-.5)*float2(.135,.16);
-float2 n=Axis.xy*(1.04+Spin.r*.71)+whirl*(Pump.x+.17);
-return lerp(Axis,normalize(float3(n,1.)),abs(Pump.z));
-""",Axis=bent,Spin=bank,Pump=tide)
+float2 whirl=(Spin.b-.5)*float2(.102,.083);
+float2 a=float2(A.y-.39*A.x,-A.x-.26*A.y);
+float2 b=float2(B.y+.5*B.x,-B.x+.5*B.y);
+float2 n=(a*.58+b*.32)*(.77+Spin.r*.63)+whirl+Wake.xy*.87;
+float2 bedding=float2(Substrate.x+.406*Substrate.y,-Substrate.y+.406*Substrate.x)*(.44-.36*Bed.g);
+float2 slope=lerp(bedding,n,smoothstep(.0,.44,Pump.x));
+return lerp(Axis,normalize(float3(slope,1.)),abs(Pump.z));
+""",Axis=bent,Spin=bank,Pump=tide,A=slope,B=detail,Wake=field,Substrate=exposed,Bed=bed)
         tint=shader('Silt flats and tidal undertow',-835,1024,3,"""
-float3 mud=lerp(float3(.087,.079,.054),float3(.161,.169,.123),Mask.r);
-float3 channel=lerp(float3(.029,.079,.073),float3(.05,.152,.163),Spin.g);
-float3 dye=lerp(mud,channel,saturate(Pump.x))*(.63+.6*Mask.r+.12*(Spin.b-.5));
+float3 mud=lerp(float3(.163,.153,.126),float3(.07,.068,.042),Bed.b)*Bed.r;
+float3 channel=lerp(float3(.028,.063,.061),float3(.033,.097,.103),Spin.g);
+float3 dye=lerp(mud,channel*(.69+.46*Mask.r+.11*(Spin.b-.5)),smoothstep(.02,.89,Pump.x));
 float white=saturate(Wake.z*1.44+Spin.r*Spin.r*.72);
 float3 foam=lerp(dye,float3(.41,.456,.395),white);
 return lerp(Original,foam,abs(Pump.z));
-""",Original=tint,Mask=wash,Spin=bank,Pump=tide,Wake=field)
+""",Original=tint,Mask=wash,Spin=bank,Pump=tide,Wake=field,Bed=bed)
         sheen=shader('Wet or drained / exposed scum',-644,1228,1,"""
-return lerp(Old,clamp(.392+Mask.g*.214-Pump.x*.245+Spin.r*.119+Wake.z*.18,.169,.72),abs(Pump.z));
-""",Old=sheen,Mask=wash,Spin=bank,Pump=tide,Wake=field)
+float openWater=clamp(.164+Mask.g*.15+Spin.r*.13+Wake.z*.18,.17,.62);
+float rough=lerp(.714-.498*Bed.g,openWater,smoothstep(.0,.4,Pump.x));
+return lerp(Old,rough,abs(Pump.z));
+""",Old=sheen,Mask=wash,Spin=bank,Pump=tide,Wake=field,Bed=bed)
         view=node('CameraVectorWS',-1692,1419)
         sky=param('SolarVector',1706,(.53,.58,.616))
         cloud=node('ScalarParameter',-1641,1908,parameter_name=u.Name('CoastCloud'),default_value=.35)
@@ -395,19 +440,19 @@ float angle=1.-saturate(dot(n,eye));
 float fres=.034+.806*angle*angle*angle;
 float3 skyTint=lerp(float3(.012,.022,.056),float3(.376,.538,.619),day);
 skyTint=lerp(skyTint,float3(.64,.339,.224),dusk*(1.-Cloud*.61));
-float3 horizon=skyTint*(.56+.29*Spin.b+.26*Mask.r);
+float3 horizon=skyTint*lerp(.742,.56+.29*Spin.b+.26*Mask.r,h);
 float bentY=P0.y+reflected.y*246./max(.3,reflected.z);
 float frame=smoothstep(83.,168.,abs(abs(bentY)-538.));
-float bend=smoothstep(.08,.234,reflected.z+.032*Spin.b);
+float bend=smoothstep(.08,.234,reflected.z+.032*Spin.b*h);
 float window=lerp(.135,1.,frame*bend);
 float3 gloss=fres*horizon*window;
 float star=saturate(dot(reflected,s.z<0.?-s:s));
 float glare=.081*pow(star,14.)+.69*pow(star,117.);
 gloss+=glare*lerp(float3(.052,.133,.206),float3(1.,.802,.555),day)*window*(1.-Cloud*.82);
 float3 fill=BaseTint.rgb*lerp(.073,.13,day)*(1.-Spin.r*.62);
-float3 outLight=fill+gloss*(.066+.914*h)*(.22+Spin.g*.78)*(1.-Spin.r*.95);
+float3 outLight=fill+gloss*lerp(.011+.62*Bed.g,.806,h)*(.22+Spin.g*.78)*(1.-Spin.r*.95);
 return lerp(BaseTint.rgb*.17,outLight,abs(Pump.z));
-""",Viewer=view,Axis=bent,Mask=wash,Pump=tide,Spin=bank,Sun=sky,Cloud=cloud,BaseTint=tint,P0=pos)
+""",Viewer=view,Axis=bent,Mask=wash,Pump=tide,Spin=bank,Sun=sky,Cloud=cloud,BaseTint=tint,P0=pos,Bed=bed)
     else:
         glint=None
     output(bent,p.MP_NORMAL)
