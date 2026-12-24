@@ -237,7 +237,7 @@ void ARidgeHUD::Depot(ARidgeController* PC)
         Sale?FString::Printf(TEXT("卖出全部 %d 件原料，预计收入 %s"),L.Quantity(),*Credit(L.Value())):
         Dormant?TEXT("退出会丢失尚未结算的暂存行动。"):TEXT("确认退出雾线撤离？"),A+97,U+136,606,21,Ivory,Heavy);
     Type(Protected?FString::Printf(TEXT("将动用「%s」所需材料，出售后需要重新收集。"),*FogWorks::Plan(L,L.Recipe).Name):
-        Sale?TEXT("仅出售原料，保留加工件、组件与装备。"):TEXT("已结算的仓库与委托进度会保留。"),A+97,U+185,603,17,Ash);
+        Sale?TEXT("仅出售原料，保留加工件、组件与装备。"):TEXT("已结算的物资和委托进度会保留"),A+97,U+185,603,17,Ash);
     Box(A+34,U+238,265,53,TEXT("Esc  取消"),EKeys::Escape);
     ActionButton(A+313,U+238,389,53,Single?(PC->bConsigning?TEXT("Enter  仍然寄售"):TEXT("Enter  仍然出售")):Sale?TEXT("Enter  确认全部出售"):TEXT("Enter  确认退出"),EKeys::Enter);
 }

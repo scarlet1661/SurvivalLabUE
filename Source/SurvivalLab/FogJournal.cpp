@@ -28,7 +28,7 @@ bool UFogVoyage::RepairRadio()
     if(!CanEditWatch()){Report=TEXT("返回泊灯号后再维修。");return false;}
     if(Ledger.HasNote(Radio)){Report=TEXT("个人机已接通。");return false;}
     if(!Ledger.HasNote(North)){Report=TEXT("先从北调度带回频段。");return false;}
-    if(Ledger.Stock[Cell]<1){Report=TEXT("仓库还缺一枚旧式电芯。");return false;}
+    if(Ledger.Stock[Cell]<1){Report=TEXT("储物柜还缺一枚旧式电芯");return false;}
     FFogLedger Next=Ledger;
     --Next.Stock[Cell];Next.Journal|=Radio;
     if(!Commit(Next))return false;

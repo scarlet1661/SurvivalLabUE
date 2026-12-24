@@ -213,7 +213,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
                 Box(M+12,T+488,245,44,TEXT("R    维护头盔"),EKeys::R);
                 Type(Bill(ETask::FixShell),M+273,T+510,282,16,Warm);
             }
-            if(!W)Box(M+12,T+541,245,41,TEXT("X    卸回仓库"),EKeys::X);
+            if(!W)Box(M+12,T+541,245,41,TEXT("X    卸回储物柜"),EKeys::X);
         }
         else
         {
@@ -275,7 +275,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
         {
             Type(FString(TEXT("现装   "))+ (OpticTab?SightName(Spec.Sight):PieceLabel(Mount,Spec.Part(Mount))),
                 M+196,T+515,358,18,Paper,Heavy,1);
-            Type(W?TEXT("替换时旧件回到原格，卸下需背包空间"):Preview?TEXT("替换后，原有配件回到仓库"):TEXT("在模型上左右移动鼠标查看细节"),
+            Type(W?TEXT("替换时旧件回到原格，卸下需背包空间"):Preview?TEXT("原配件将放回储物柜"):TEXT("在模型上左右移动鼠标查看细节"),
                 M+5,T+564,548,16,Ash);
         }
         else if(!W)
@@ -326,20 +326,20 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
         {
             Box(M,T+487,176,42,TEXT("Y   出击优先"),EKeys::Y);
             Box(M+185,T+487,187,42,TEXT("G   盒装放快取"),EKeys::G);
-            Box(M+381,T+487,180,42,TEXT("X   移回仓库"),EKeys::X);
-            Type(FString::Printf(TEXT("仓库空匣    %d"),Qty(RifleMag)),M+6,T+561,191,16,Ash);
+            Box(M+381,T+487,180,42,TEXT("X   移回储物柜"),EKeys::X);
+            Type(FString::Printf(TEXT("储物柜空匣    %d"),Qty(RifleMag)),M+6,T+561,191,16,Ash);
             int First=INDEX_NONE;
             for(int K:GearSet.Pouches)if(IsMag(K)&&Rounds(K)){First=K;break;}
             if(First>=0)Type(FString(TEXT("出击优先    "))+FogStore::Label(First),M+211,T+561,344,16,Moss,Body,1);
         }
     }
 
-    Type(OpticTab?TEXT("瞄具"):G==2?SocketLabel(Mount):W?G==3?TEXT("随身弹种"):TEXT("背包备用件"):TEXT("仓库与采购"),R,T+17,258,19,Paper,Heavy);
+    Type(OpticTab?TEXT("瞄具"):G==2?SocketLabel(Mount):W?G==3?TEXT("随身弹种"):TEXT("背包备用件"):TEXT("储物柜与采购"),R,T+17,258,19,Paper,Heavy);
     if(G==2)
         Box(R+220,T-3,219,40,OpticTab?TEXT("D    返回配件"):TEXT("D    瞄具"),EKeys::D,true);
     else if(PC->ServiceCount>1)
         Box(R+252,T,187,35,FString::Printf(TEXT("Q   同款  %d / %d"),PC->ServiceIndex+1,PC->ServiceCount),EKeys::Q);
-    else if(G!=2)Type(W?G==3?TEXT("背包 + 快取"):TEXT("件数"):G==3?TEXT("库存含快取"):TEXT("仓库格内"),R+316,T+18,110,15,Ash,Body,1);
+    else if(G!=2)Type(W?G==3?TEXT("背包 + 快取"):TEXT("件数"):G==3?TEXT("库存含快取"):TEXT("储物柜内"),R+316,T+18,110,15,Ash,Body,1);
 
     for(int J=0;J<3;++J)
     {
@@ -372,13 +372,13 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
         {
             Type(SightDetail(J),R+106,H+62,314,16,Ash);
             const bool Mounted=Rank&&J==Spec.Sight;
-            const auto Tag=Mounted?FString(TEXT("当前")):J?FString::Printf(TEXT("%s × %d"),W?TEXT("背包"):TEXT("仓库"),Qty(LensKind(J))):FString(TEXT("随枪"));
+            const auto Tag=Mounted?FString(TEXT("当前")):J?FString::Printf(TEXT("%s × %d"),W?TEXT("背包"):TEXT("储物柜"),Qty(LensKind(J))):FString(TEXT("随枪"));
             Type(Tag,R+293,H+28,125,16,Mounted?Moss:Paper,Body,1);
         }
         else if(G==2)
         {
             const bool Mounted=Rank&&J==Spec.Part(Mount);
-            const auto Tag=Mounted?FString(TEXT("当前")):J?FString::Printf(TEXT("%s × %d"),W?TEXT("背包"):TEXT("仓库"),Qty(Fitting(Mount,J))):FString(TEXT("随枪"));
+            const auto Tag=Mounted?FString(TEXT("当前")):J?FString::Printf(TEXT("%s × %d"),W?TEXT("背包"):TEXT("储物柜"),Qty(Fitting(Mount,J))):FString(TEXT("随枪"));
             Type(Tag,R+291,H+28,127,16,Mounted?Moss:Paper,Body,1);
             Type(PieceEffect(Mount,J),R+106,H+62,314,15,Ash);
         }
@@ -415,7 +415,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
         else if(!Rank)Type(TEXT("未穿戴防弹衣"),R,H+122,RW,17,Ash);
         else if(Insert.Rank)Type(FString(Back?TEXT("后板    "):TEXT("前板    "))+FogStore::Label(PlateKind(Insert.Rank))+
             FString::Printf(TEXT("    %d / %d"),Insert.Left(),Insert.Max()),R,H+122,RW,17,Paper);
-        else Type(W?TEXT("尚未装入    /    背包缺少该款插板"):TEXT("仓库内没有该款备用插板"),R,H+122,RW,16,Ash);
+        else Type(W?TEXT("尚未装入    /    背包缺少该款插板"):TEXT("储物柜没有这款备用插板"),R,H+122,RW,16,Ash);
         Box(R,H+154,265,48,Back?TEXT("Enter    装入后板"):TEXT("Enter    装入前板"),EKeys::Enter,Fits);
         Box(R+275,H+154,164,48,TEXT("X   取下"),EKeys::X,Insert.Rank!=0);
     }
@@ -463,10 +463,10 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
         const bool Present=!C||SelectedPiece;
         if(Rank>0&&Spec.Sight!=C&&Present)
         {
-            if(Spec.Sight)Type(TEXT("原瞄具放回仓库"),R,H+119,RW,16,Ash);
+            if(Spec.Sight)Type(TEXT("原瞄具放回储物柜"),R,H+119,RW,16,Ash);
             Box(R,H+154,RW,48,C?TEXT("Enter    装上瞄具"):TEXT("Enter    换回机瞄"),EKeys::Enter,true);
         }
-        else Type(Rank<=0?TEXT("需穿戴自有步枪"):Spec.Sight==C?TEXT("当前已选用"):W?TEXT("背包内没有这款瞄具"):TEXT("仓库格内没有这款瞄具"),
+        else Type(Rank<=0?TEXT("需穿戴自有步枪"):Spec.Sight==C?TEXT("当前已选用"):W?TEXT("背包内没有这款瞄具"):TEXT("储物柜没有这款瞄具"),
             R,H+173,RW,17,Present?Moss:Ash);
     }
     else if(G==2)
@@ -477,7 +477,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
         {
             if(C)Box(R,H+4,RW,45,FString(TEXT("B    购入配件    "))+Credit(ShopCost(K)),EKeys::B);
             if(Order)Type(FString(TEXT("也可委托制作    "))+Bill(ETask::Finish),R,H+83,RW,16,Warm);
-            else Type(C?(Ready?TEXT("使用仓库中的一件库存"):TEXT("仓库暂无此件")):TEXT("保留随装备的原件"),R,H+87,RW,16,Ash);
+            else Type(C?(Ready?TEXT("取用储物柜中的配件"):TEXT("储物柜暂无此件")):TEXT("保留随装备的原件"),R,H+87,RW,16,Ash);
             if(Rank>0&&Preview&&(Ready||Order))
                 Box(R,H+154,RW,48,Order?TEXT("Enter    委托制作并装配"):C?TEXT("Enter    请枪匠装配"):TEXT("Enter    卸下并入库"),EKeys::Enter,true);
             else Type(Rank<=0?TEXT("请先穿戴自有装备"):Preview?TEXT("购入配件后可装配"):TEXT("当前已装配"),R,H+174,RW,17,Ready?Moss:Ash);
@@ -494,7 +494,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
                 Box(R+225,H,214,42,FString(TEXT("T   弹盒    "))+Credit(ShopCost(FogStore::Box)),EKeys::T);
             }
             Box(R,H+53,215,42,FString(TEXT("O   空匣    "))+Credit(ShopCost(RifleMag)),EKeys::O);
-            Type(TEXT("整备页拖动散弹装填"),R+225,H+74,214,15,Moss,Body,.5f);
+            Type(TEXT("在储物柜将子弹拖入弹匣"),R+225,H+74,214,15,Moss,Body,.5f);
             Type(FString::Printf(TEXT("首发为该弹种   %d 匣    /    散弹 %d 发"),Stock(C,false),Stock(C,true)),R,H+124,RW,16,Ash);
         }
         else

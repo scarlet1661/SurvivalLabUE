@@ -229,7 +229,7 @@ bool ARidgeController::ServiceKey(FKey Op)
     }
     else
     {
-        if(!V->CanEditWatch()||V->Suspended()){ServiceNote=TEXT("当前无法更改仓库。");return true;}
+        if(!V->CanEditWatch()||V->Suspended()){ServiceNote=TEXT("暂时无法更改储物柜");return true;}
         auto Submit=[&](ETask Job,int Row=INDEX_NONE)
         {
             return FogService::Submit(*V,Job,Slot,C,Row,ServiceRevision);
@@ -252,7 +252,7 @@ bool ARidgeController::ServiceKey(FKey Op)
         {
             const int Rank=V->BestRank(FamilySlot(Slot));
             if(Rank>0)Changed=V->Choose(Slot,Rank);
-            else ServiceNote=TEXT("请先把装备放入仓库。");
+            else ServiceNote=TEXT("请先将装备放入储物柜");
         }
         else if(Op==EKeys::T&&G==0&&V->Selected.Rank[Vest]<=0)Changed=V->Buy(Kind(Vest,1));
         else if(Op==EKeys::C&&G==0)Changed=Submit(ETask::Make);
@@ -265,7 +265,7 @@ bool ARidgeController::ServiceKey(FKey Op)
         }
         else if(G==1&&Apply)
         {
-            if(ServiceTile<0)ServiceNote=TEXT("仓库格内没有这件头盔。");
+            if(ServiceTile<0)ServiceNote=TEXT("储物柜没有这件头盔");
             else Changed=V->Choose(Helmet,C+1,ServiceTile);
         }
         else if(G==1&&Remove)Changed=V->Choose(Helmet,0);
@@ -315,7 +315,7 @@ bool ARidgeController::ServiceKey(FKey Op)
                     Rack.Swap(0,Index);Anchors.Swap(0,Index);
                     }
                     Changed=V->SetFit(Fit);
-                    if(Changed)ServiceNote=Remove?TEXT("已从配装移回仓库。"):TEXT("出击将优先使用所选弹种。");
+                    if(Changed)ServiceNote=Remove?TEXT("已卸回储物柜。"):TEXT("出击将优先使用所选弹种。");
                 }
             }
         }

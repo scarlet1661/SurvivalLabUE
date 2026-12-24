@@ -66,7 +66,7 @@ namespace FogStore
         if(Slot==SideSlot)return Tier>=1&&Tier<=2?Label(Kind(Slot,Tier)):FString(Name(Slot));
         static const TCHAR* Items[Slots][3]={
             {TEXT("灰桥步枪"),TEXT("山影步枪"),TEXT("潮石步枪")},
-            {TEXT("轻便日行包"),TEXT("巡行背包"),TEXT("长途背囊")},
+            {TEXT("轻便日行包"),TEXT("巡行背包"),TEXT("长途背包")},
             {TEXT("轻型背心"),TEXT("围护背心"),TEXT("重型护甲")},
             {TEXT("三联胸挂"),TEXT("侧扩胸挂"),TEXT("勤务胸挂")},
             {TEXT("覆布头盔"),TEXT("高切头盔"),TEXT("护颈重盔")},

@@ -417,24 +417,24 @@ bool UFogVoyage::Commit(FFogLedger Next)
     {Report=TEXT("营地与当前地契不符，已保留原档。");return false;}
     if(bWriteBlocked||Next.Revision!=Ledger.Revision||!Next.Valid())
     {
-        Report=TEXT("仓库版本或数据异常，已停止写入。");return false;
+        Report=TEXT("存档版本或数据异常，已停止写入");return false;
     }
     Next.Arrange();
     if(Next.Waiting()>Ledger.Waiting())Next.Arrange(true);
-    if(!Next.Placed()){Report=TEXT("仓库格位无效，未保存。");return false;}
+    if(!Next.Placed()){Report=TEXT("储物柜格位无效，未保存");return false;}
     // Pair the revision check with the write, even if two clients open the same depot.
     FSystemWideCriticalSection WriteLock(TEXT("SurvivalLab_")+SlotName(0));
-    if(!WriteLock.IsValid()){Report=TEXT("其他窗口正在保存仓库，请稍后再试。");return false;}
+    if(!WriteLock.IsValid()){Report=TEXT("其他窗口正在保存，请稍后重试");return false;}
     bool bLegacy=false;
     if(Slot>=0)
     {
         auto* Existing=ReadFogSlot(SlotName(Slot));
         bLegacy=Existing&&Existing->Format<Next.SaveFormat();
-        if(!Existing||Existing->Stamp!=Ledger.Key()){Report=TEXT("仓库已在其他窗口改变，已保留现有记录。");return false;}
+        if(!Existing||Existing->Stamp!=Ledger.Key()){Report=TEXT("其他窗口已更新存档，已保留现有记录");return false;}
     }
     else if(UGameplayStatics::DoesSaveGameExist(SlotName(0),0)||UGameplayStatics::DoesSaveGameExist(SlotName(1),0))
     {
-        Report=TEXT("其他窗口已新建仓库，请重新打开游戏。");return false;
+        Report=TEXT("其他窗口已新建存档，请重开游戏");return false;
     }
     const int32 Other=Slot==0?1:0;
     const FString NewSlot=SlotName(Other);
@@ -444,7 +444,7 @@ bool UFogVoyage::Commit(FFogLedger Next)
         if(Old&&(Old->Ledger.Revision>Ledger.Revision||
             (Old->Ledger.Revision==Ledger.Revision&&Old->Stamp!=Ledger.Key())))
         {
-            Report=TEXT("仓库记录发生冲突，请重新打开游戏。");return false;
+            Report=TEXT("存档冲突，请重开游戏");return false;
         }
     }
     if(bLegacy&&(!KeepLegacySlot(SlotName(0))||!KeepLegacySlot(SlotName(1))))
@@ -454,9 +454,9 @@ bool UFogVoyage::Commit(FFogLedger Next)
     Next.Revision++;
     auto* Out=CastChecked<UFogSave>(UGameplayStatics::CreateSaveGameObject(UFogSave::StaticClass()));
     Out->Format=Next.SaveFormat();Out->Ledger=Next;Out->Stamp=Next.Key();
-    if(!UGameplayStatics::SaveGameToSlot(Out,NewSlot,0)){Report=TEXT("未能写入仓库，请检查磁盘空间后重试。");return false;}
+    if(!UGameplayStatics::SaveGameToSlot(Out,NewSlot,0)){Report=TEXT("存档写入失败，请检查磁盘空间后重试");return false;}
     auto* ReadBack=ReadFogSlot(NewSlot);
-    if(!ReadBack||ReadBack->Format!=Next.SaveFormat()||ReadBack->Stamp!=Next.Key()){Report=TEXT("仓库写入后校验失败，请重试。");return false;}
+    if(!ReadBack||ReadBack->Format!=Next.SaveFormat()||ReadBack->Stamp!=Next.Key()){Report=TEXT("存档写入后校验失败，请重试");return false;}
     Ledger=Next;Slot=Other;RefreshClaims();
     if(Selected.Borrowed()&&!CanBorrow())Selected=FFogEquipment{};
     Report.Reset();return true;
@@ -554,7 +554,7 @@ bool UFogVoyage::Start(FString* Refusal)
         for(int I=0;I<FogStore::WearSlots;++I)
             if(I!=FogStore::Safe&&Selected.Rank[I]>0&&
                 !Take(FogStore::Kind(I,Selected.Rank[I]),Selected.Details[I]))
-            return Block(TEXT("选中的实物不在仓库中。"));
+            return Block(TEXT("所选物品不在储物柜"));
         const auto Prepared=Selected.PocketGrid();
         for(const auto& T:Prepared.Tiles)if(!Take(T.Kind,T.State))return Block(TEXT("随身物资已变化，请重新整备。"));
         for(const auto& T:Selected.Packed)if(!Take(T.Kind,T.State))return Block(TEXT("背包物资已变化，请重新整备。"));

@@ -24,7 +24,7 @@ namespace FogWorks
     FString Supply(int K,int Map)
     {
         if(IsPart(K))return TEXT("泊灯号    /    加工或回收");
-        if(IsGear(K))return GradeOf(K)==1?TEXT("商店或行动区"):TEXT("升级或回收战利品");
+        if(IsGear(K))return GradeOf(K)==1?TEXT("市场或行动区"):TEXT("升级或回收战利品");
         if(K<0||K>=Device)return {};
         if(K==7)return TEXT("公开补给站    /    高危区也有机会");
         if(K==6)return TEXT("中心货区或公开补给    /    随机");
@@ -347,7 +347,7 @@ namespace FogWorks
         if(!Next.Valid()){Reason=TEXT("数量超过工坊上限");return false;}
         Next.Arrange();if(Next.Waiting()>L.Waiting())Next.Arrange(true);
         if(Next.Waiting()>L.Waiting()||!Next.Placed())
-        {Reason=TEXT("仓库放不下成品，请整理后再试");return false;}
+        {Reason=TEXT("储物柜放不下成品，请先整理");return false;}
         return true;
     }
 }

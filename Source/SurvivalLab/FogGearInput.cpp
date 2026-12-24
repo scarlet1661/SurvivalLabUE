@@ -379,7 +379,7 @@ bool ARidgeController::OutfitKey(FKey K)
         if(K==EKeys::X||K==EKeys::N||K==EKeys::F){CompareTier=0;bEditOther=false;}
         if(K==EKeys::X)Changed=V->ChooseSet();
         if(K==EKeys::F)Changed=V->Borrow();
-        if(K==EKeys::N){Changed=V->SetFit({});if(Changed)V->Report=TEXT("已卸回仓库。");}
+        if(K==EKeys::N){Changed=V->SetFit({});if(Changed)V->Report=TEXT("已卸回储物柜。");}
         if(Confirm||K==EKeys::One||K==EKeys::Two||K==EKeys::Three||K==EKeys::Z)
         {
             int Tier=K==EKeys::One?1:K==EKeys::Two?2:K==EKeys::Three?3:0;
@@ -389,7 +389,7 @@ bool ARidgeController::OutfitKey(FKey K)
             {
                 // Keep browsing missing stock separate from actual selection and billing.
                 CompareTier=Tier;
-                V->Report=Choice==SideSlot?TEXT("可在行动区寻找手枪。"):Tier==1||Choice==Primary?TEXT("仓库暂无此款，可按 B 前往商店。"):TEXT("仓库暂无此款，可按 K 查看升级材料。");
+                V->Report=Choice==SideSlot?TEXT("可在行动区寻找手枪。"):Tier==1||Choice==Primary?TEXT("储物柜暂无此款，按 B 去市场"):TEXT("储物柜暂无此款，按 K 查看升级材料");
                 return true;
             }
             CompareTier=0;
@@ -402,7 +402,7 @@ bool ARidgeController::OutfitKey(FKey K)
         {
             if(V->Selected.Borrowed()){V->Report=TEXT("救济套装不搭配自有物品。");return true;}
             const bool Loose=K==EKeys::T;
-            V->Report=TEXT("库存不足，前往商店补充。");
+            V->Report=TEXT("库存不足，按 B 去市场");
             for(int Fill=Loose?12:RifleSize;Fill>=int(Loose)&&!Changed;--Fill)
             for(int Shell:{RifleSize,WideSize,12})
             for(int Type=0;Type<Families;++Type)

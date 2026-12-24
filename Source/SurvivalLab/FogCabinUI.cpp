@@ -158,8 +158,8 @@ void ARidgeHUD::CabinUI(AFogCabin* Space)
     else if(Screen==ECabinPage::Smith)
     {
         Row(0,TEXT("装配"),TEXT("武器与防具"),Icon::Bench);
-        Row(1,TEXT("采购"),TEXT("零件和物资"),Icon::Wallet);
-        Row(2,TEXT("整备"),TEXT("穿戴与弹药"),Icon::Kit);
+        Row(1,TEXT("市场"),TEXT("零件和物资"),Icon::Wallet);
+        Row(2,TEXT("配装"),TEXT("穿戴与弹药"),Icon::Kit);
         Row(3,TEXT("报到"),Save.Issued==V->Ledger.Expeditions?TEXT("本次已登记"):TEXT("出击配给"),Icon::File);
     }
     else if(Screen==ECabinPage::Berth)

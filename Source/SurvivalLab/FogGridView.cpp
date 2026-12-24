@@ -424,7 +424,7 @@ void ARidgeHUD::ReleaseDrag(ARidgeController* PC,FVector2D Point)
         {
             const int Anchor=Fit.PocketAnchor(Src.Kind,Pocket);
             if(!PocketItem(Src.Kind)||Anchor<0||!Fit.PocketFits(Src.Kind,Anchor))
-            {V->Report=TEXT("袋位不合适，物品仍在仓库。");return;}
+            {V->Report=TEXT("位置不合适，物品仍在储物柜");return;}
             if(!V->AddSupply(Src.Kind,Row,Anchor))return;
             PC->FocusFitting(false);PC->ReservePick=Fit.PocketGrid().At(Anchor);
             PC->SyncFitting();

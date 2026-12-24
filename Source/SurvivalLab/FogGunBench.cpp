@@ -161,9 +161,9 @@ bool UFogVoyage::RefitRifle(FFogGunTarget& Target,int32 Socket,const FFogTile* I
         }
         else Next.Shelves.RemoveAt(Row);
     }
-    else if(Old<0||!Next.Deposit(Old,Returned))return Reject(TEXT("仓库装不下卸下的物品。"));
+    else if(Old<0||!Next.Deposit(Old,Returned))return Reject(TEXT("储物柜放不下卸下的物品"));
     Next.Arrange();
-    if(Next.Waiting()>Ledger.Waiting()||!Next.Placed())return Reject(TEXT("仓库空间不足，已保留原装配。"));
+    if(Next.Waiting()>Ledger.Waiting()||!Next.Placed())return Reject(TEXT("储物柜空间不足，已保留原装配"));
     if(!Worn&&!Next.Shelves.Contains(After.Piece))return Reject(TEXT("原格位被占用，已保留原装配。"));
     if(!Commit(Next))return false;
     if(Carried)
@@ -183,6 +183,6 @@ bool UFogVoyage::RefitRifle(FFogGunTarget& Target,int32 Socket,const FFogTile* I
     }
     After.Revision=Ledger.Revision;
     Target=After;
-    Report=Incoming?(Old>=0?Staged?TEXT("原匣已放回原位。"):TEXT("替换完成，原件放回仓库。"):TEXT("已装入。")):TEXT("已卸回仓库。");
+    Report=Incoming?(Old>=0?Staged?TEXT("原匣已放回原位。"):TEXT("原件已放回储物柜"):TEXT("已装入。")):TEXT("已卸回储物柜。");
     return true;
 }

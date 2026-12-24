@@ -185,7 +185,7 @@ void ARidgeHUD::Market(ARidgeController* PC)
     Type(FString::Printf(TEXT("%d / %d 格"),Stock.Used(),Stock.Capacity),Right+254,Y+109,106,16,Ash,Body,1);
     Show(Stock,Right,true,Shelf);
     Box(Right,Y+701,174,38,TEXT("Y   回收全部原料"),EKeys::Y);
-    Box(Right+182,Y+701,178,38,TEXT("E   前往整备"),EKeys::E);
+    Box(Right+182,Y+701,178,38,TEXT("E   配装"),EKeys::E);
     const float OrderY=Y+484;
     Panel(X,OrderY,Span,1,Rule);
     Type(TEXT("本期收购"),X,OrderY+26,180,18,Paper,Heavy);
@@ -309,7 +309,7 @@ void ARidgeHUD::Market(ARidgeController* PC)
             }
             else
                 Type(IsMag(Id)?TEXT("装有标准弹，右键可卸弹。"):IsBox(Id)?TEXT("将散弹拖至未满的弹匣上。"):
-                    Row==Safe?TEXT("撤离失败仍保留。"):TEXT("购买后入库，在整备台穿戴。"),U,F+340,482,16,Moss);
+                    Row==Safe?TEXT("撤离失败仍保留。"):TEXT("买入后存入储物柜，按 E 配装"),U,F+340,482,16,Moss);
             if(!Medicine)
             {
                 Type(TEXT("购后余额"),U,F+446,206,15,Ash);

@@ -451,7 +451,7 @@ bool AFogRun::Settle()
     auto& S=R();
     if(!S.bEnded)return false;
     if(S.bSaved)return true;
-    if(!S.bReceiptValid){Voyage->Report=TEXT("有一件物资无法入账，未覆盖已保存的仓库。");return false;}
+    if(!S.bReceiptValid){Voyage->Report=TEXT("有一件物资无法入账，未覆盖原存档");return false;}
     S.bSaved=S.bPractice||Voyage->Commit(S.Pending);
     if(S.bSaved&&!S.bPractice)Voyage->Selected=Voyage->Ledger.Outfit();
     if(S.bSaved&&!S.bPractice&&S.Outfit>=0&&Voyage->Ledger.Modules[S.Outfit]==0)Voyage->Module=-1;

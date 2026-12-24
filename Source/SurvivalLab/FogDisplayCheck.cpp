@@ -217,7 +217,7 @@ void ARidgeController::DisplayBench()
             Press(EKeys::C);
             if(!Check(!bInspectFit&&H->FitDetail<0,TEXT("empty primary inspection keeps full-body framing")))return;
             if(Click(EKeys::X))Advance();break;
-        case 102:Frame(Page==EFogPage::Loadout&&V->Selected.Rank[0]==1&&V->Selected.Rank[1]==1&&
+        case 102:Frame(Page==EFogPage::Loadout&&V->Report.IsEmpty()&&V->Selected.Rank[0]==1&&V->Selected.Rank[1]==1&&
             V->Selected.Rank[2]==1&&V->Selected.Rank[3]==1&&V->Selected.Rank[7]==1&&
             FMath::IsNearlyEqual(H->StagedSide,22.5f)&&FMath::IsNearlyEqual(H->QuickSide,H->StagedSide)&&
             FMath::IsNearlyEqual(H->CellSide,H->StagedSide)&&V->Selected.Pouches.Num()==3&&Ch->bPreviewPrimary&&Ch->LinkProp&&Ch->LinkProp->IsVisible()&&Ch->bWearingPack&&

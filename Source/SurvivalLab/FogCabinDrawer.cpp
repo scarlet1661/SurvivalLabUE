@@ -234,8 +234,8 @@ void ARidgeHUD::DrawerUI(AFogCabin* Space)
         Type(FString::Printf(TEXT("上次出击罚金   −%d CR"),Save.LastFine),X+395,Y+32,232,15,Warm);
     else Type(TEXT("泊灯号     /     06"),X+395,Y+32,232,15,Paper);
     Type(Format(L.Credits)+TEXT("  CR"),X+657,Y+33,187,17,Ivory,Heavy,1);
-    Box(X+885,Y+13,116,39,TEXT("1  整备"),EKeys::One);
-    Box(X+1008,Y+13,116,39,TEXT("2  穿戴"),EKeys::Two);
+    Box(X+885,Y+13,116,39,TEXT("1  储物柜"),EKeys::One);
+    Box(X+1008,Y+13,116,39,TEXT("2  配装"),EKeys::Two);
     Box(X+1131,Y+13,116,39,TEXT("Esc  返回"),EKeys::Escape);
     const auto Available=Space->PC->Voyage()->LockerItems();
     const auto Stores=Site==Locker?Available:Items(L,Site);

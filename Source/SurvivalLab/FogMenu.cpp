@@ -19,7 +19,7 @@ void ARidgeHUD::FogMenu(ARidgeController* PC,AFogRun* Run)
         PaperWindow(X,Y,704,369,TEXT("放弃行动？"),Location);
         const bool Safe=W.SafeCount()>0;
         Glyph(Icon::Alert,X+37,Y+114,47,Alert);
-        Type(S.bPractice?TEXT("本次演练将结束，仓库保持原状。"):Safe?TEXT("放弃将损失身上的装备和未保管物资。"):
+        Type(S.bPractice?TEXT("结束演练，储物柜不变"):Safe?TEXT("放弃将损失身上的装备和未保管物资。"):
             TEXT("放弃将损失装备和物资，个人保险箱保留。"),X+106,Y+125,566,22,Ivory,Heavy);
         Type(!S.bPractice&&Safe?FString::Printf(TEXT("已保管   %d 件    /    估值 %d CR"),W.SafeCount(),W.SavedValue()):
             TEXT("按 F6 可暂存本局并回训练场，退出游戏后失效。"),X+106,Y+165,564,17,Paper);

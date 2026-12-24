@@ -162,7 +162,7 @@ void ARidgeHUD::WorkDesk(ARidgeController* PC)
     else Type(TEXT("Z   固定工单，行动中核对缺件"),X+238,Y+114,450,17,Ash);
     Box(X+716,Y+91,134,44,TEXT("K  穿戴升级"),EKeys::K);
     Box(X+860,Y+91,134,44,TEXT("R  组件"),EKeys::R);
-    Box(X+1004,Y+91,134,44,TEXT("Tab  仓库"),EKeys::Tab);
+    Box(X+1004,Y+91,134,44,TEXT("Tab  储物柜"),EKeys::Tab);
     Box(X+1148,Y+91,148,44,Review?TEXT("Esc  取消"):TEXT("Esc  返回"),EKeys::Escape);
 
     const FKey Tabs[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five};
@@ -200,7 +200,7 @@ void ARidgeHUD::WorkDesk(ARidgeController* PC)
         Glyph(Icon::Bag,A+389,T+159,66,Ash);
         Type(TEXT("没有可拆解的库存装备"),A+90,T+279,664,27,Ivory,Heavy,.5f);
         Type(TEXT("带回多余的护具或背包，可拆成下次制造用的材料。"),A+84,T+321,676,17,Paper,Body,.5f);
-        Box(A+322,T+380,200,46,TEXT("Tab   打开仓库"),EKeys::Tab);
+        Box(A+322,T+380,200,46,TEXT("Tab   储物柜"),EKeys::Tab);
         if(!V->Report.IsEmpty())Type(V->Report,A,T+530,844,17,Warm,Heavy,.5f);
         return;
     }
@@ -355,7 +355,7 @@ void ARidgeHUD::WorkDesk(ARidgeController* PC)
         }
         if(Upgrade)RecipeLink(EndX+6,T+211,224,Job.Output+1,FString(TEXT("升级   "))+FogStore::Label(Job.Output+1));
         else if(Install)Type(TEXT("永久生效"),EndX+10,T+222,216,16,Moss,Heavy,.5f);
-        else Type(FString::Printf(TEXT("仓库已有  %d"),L.Count(Job.Output)),EndX+10,T+222,216,16,Moss,Heavy,.5f);
+        else Type(FString::Printf(TEXT("储物柜已有  %d"),L.Count(Job.Output)),EndX+10,T+222,216,16,Moss,Heavy,.5f);
         Panel(A+18,T+270,808,1,Rule);
         Model(FogStore::Model(Active),A+18,T+278,60);
         Type(FogStore::Label(Active),A+88,T+294,165,20,Ivory,Heavy);
@@ -401,7 +401,7 @@ void ARidgeHUD::WorkDesk(ARidgeController* PC)
         else if(Done)Type(TEXT("已安装"),A+620,T+45,188,19,Moss,Heavy,1);
         Type(Scrap?TEXT("拆解所得"):Expanded?TEXT("合并用料"):TEXT("需要材料"),A+24,T+189,115,17,Paper,Heavy);
         Panel(A+120,T+188,471,1,Rule);
-        Type(Scrap?TEXT("回收数量"):TEXT("仓库持有  /  需要"),A+605,T+188,212,15,Ash,Body,1);
+        Type(Scrap?TEXT("回收数量"):TEXT("储物柜  /  所需"),A+605,T+188,212,15,Ash,Body,1);
         const int Size=Scrap?1:Job.Inputs.Num();
         const float Pitch=797.f/Size;
         for(int I=0;I<Size;++I)
@@ -458,6 +458,6 @@ void ARidgeHUD::WorkDesk(ARidgeController* PC)
         ActionButton(A+496,T+487,320,54,Scrap?TEXT("Enter   确认拆解"):Install?TEXT("Enter   安装"):TEXT("Enter   确认制作"),EKeys::Enter);
     }
     else if(Ready)ActionButton(A+486,T+487,330,54,Scrap?TEXT("X    核对拆解"):TEXT("X    核对工单"),EKeys::X);
-    else Box(A+486,T+487,330,54,TEXT("Tab    查看仓库"),EKeys::Tab);
+    else Box(A+486,T+487,330,54,TEXT("Tab    储物柜"),EKeys::Tab);
     if(!V->Report.IsEmpty()&&(!Ready||Review)&&Block!=V->Report)Type(V->Report,A,Y+745,842,16,Warm);
 }

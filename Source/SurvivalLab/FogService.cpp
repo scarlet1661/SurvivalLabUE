@@ -264,7 +264,7 @@ namespace FogService
                     if(FamilySlot(Slot)!=Primary||Tile!=INDEX_NONE)return false;
                     if(Option==Prior.Mod)return Reject(TEXT("已采用这一方案。"));
                     // The ship can commission one of the legacy designs. The previous insert goes back to stock.
-                    if(Prior.Mod&&!Next.Deposit(Fitting(FrontEnd,Prior.Mod)))return Reject(TEXT("仓库放不下原配件。"));
+                    if(Prior.Mod&&!Next.Deposit(Fitting(FrontEnd,Prior.Mod)))return Reject(TEXT("储物柜放不下原配件"));
                     After.Mod=Option;
                 }
                 else if(Task==ETask::FixShell&&(Slot==Vest||Slot==Helmet))After.Wear=0;
@@ -281,9 +281,9 @@ namespace FogService
         if(Next.Waiting()>L.Waiting()||!Next.Placed())return Reject(TEXT("没有连续空格，原物件和材料已保留。"));
         if(!V.Commit(Next))return false;
         if(!Make)V.Selected.Details[Slot]=After;
-        V.Report=Part?(Option?TEXT("已替换配件。"):TEXT("已卸回仓库。")):Task==ETask::MakeLens?TEXT("瞄具已入库。"):Lens?
+        V.Report=Part?(Option?TEXT("已替换配件。"):TEXT("已卸回储物柜。")):Task==ETask::MakeLens?TEXT("瞄具已入库。"):Lens?
             (Option?TEXT("瞄具已装好。"):TEXT("瞄具已入库，恢复机瞄。")):Task==ETask::Make?TEXT("插板已入库。"):Task==ETask::Finish?TEXT("已保存改装方案。"):
-            Task==ETask::SetFront||Task==ETask::SetBack?Tile<0?TEXT("插板已收回仓库。"):TEXT("插板已装好。"):TEXT("已恢复所选部件的耐久。");
+            Task==ETask::SetFront||Task==ETask::SetBack?Tile<0?TEXT("插板已收回储物柜"):TEXT("插板已装好。"):TEXT("已恢复所选部件的耐久。");
         return true;
     }
 

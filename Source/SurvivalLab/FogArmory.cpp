@@ -113,7 +113,7 @@ bool UFogVoyage::Choose(int32 I,int32 Rank,int32 Tile)
     Load();
     using namespace FogStore;
     if(Suspended()||I<0||I>=WearSlots||Rank<0||Rank>Levels(I))return false;
-    if(Rank&&!Ledger.Count(Kind(I,Rank))){Report=TEXT("仓库没有这一档装备。");return false;}
+    if(Rank&&!Ledger.Count(Kind(I,Rank))){Report=TEXT("储物柜没有这档装备");return false;}
     if(Rank&&Tile!=INDEX_NONE&&(!Ledger.Shelves.IsValidIndex(Tile)||Ledger.Shelves[Tile].Kind!=Kind(I,Rank)))return false;
     auto Next=Selected.Borrowed()?FFogEquipment{}:Selected;
     if(I==Rig&&!Next.CanWearRig(Rank))
@@ -138,7 +138,7 @@ bool UFogVoyage::Choose(int32 I,int32 Rank,int32 Tile)
         auto Free=Ledger;Free.Unwear();
         const int Other=I==Primary?OtherPrimary:Primary;
         if(!Free.Withdraw(Kind(Primary,Next.Rank[Other]),Next.Details[Other])||!Free.Count(Kind(Primary,Rank)))
-        {Report=TEXT("仓库中没有第二件该档装备。");return false;}
+        {Report=TEXT("储物柜没有第二件同档装备");return false;}
         Next.Details[I]=Free.PreferredPiece(Kind(Primary,Rank));
         if(!Next.OwnsPair(Ledger))return false;
     }
@@ -206,8 +206,9 @@ bool UFogVoyage::ChooseSet()
         {Added=Chosen.PutPocket(K);if(Added)break;}
     }
     if(!SetFit(Chosen))return false;
-    Report=Chosen.Empty()?TEXT("仓库中没有可用装备。"):TEXT("已选仓库配装，可逐件更换。");
-    return !Chosen.Empty();
+    if(Chosen.Empty()){Report=TEXT("储物柜没有可用装备");return false;}
+    Report.Reset();
+    return true;
 }
 bool UFogVoyage::FitReady()const
 {
@@ -253,9 +254,9 @@ bool UFogVoyage::Buy(int32 K)
     if(Incoming>=0&&!Next.Deposit(Incoming))return false;
     Next.Credits-=Cost;Next.Arrange();
     if(Next.Waiting())Next.Arrange(true);
-    if(Next.Waiting()){Report=TEXT("仓库装不下，请先整理或扩容。");return false;}
+    if(Next.Waiting()){Report=TEXT("储物柜已满，请先整理或扩容");return false;}
     if(!Commit(Next))return false;
-    Report=FString::Printf(TEXT("%s 已入库    −%d CR"),*Label(K),Cost);
+    Report=FString::Printf(TEXT("%s 已存入储物柜    −%d CR"),*Label(K),Cost);
     return true;
 }
 bool UFogVoyage::Forge(int32 SlotId,int32 To)
@@ -313,9 +314,9 @@ bool UFogVoyage::RecallListing(int32 Index,int32 Revision)
     Next.Arrange();
     if(Next.Waiting()>Ledger.Waiting())Next.Arrange(true);
     if(Next.Waiting()>Ledger.Waiting())
-    {Report=TEXT("仓库没有空位，寄售保留。");return false;}
+    {Report=TEXT("储物柜已满，物品仍在寄售");return false;}
     if(!Commit(Next))return false;
-    Report=TEXT("已撤回寄售，物品回到仓库。");
+    Report=TEXT("已撤回寄售，物品已放回储物柜");
     return true;
 }
 bool UFogVoyage::Trade(int32 K,int32 Index,bool bList)
@@ -336,7 +337,7 @@ bool UFogVoyage::Trade(int32 K,int32 Index,bool bList)
     if(Spec.Seated>=0){Report=TEXT("请先卸下枪上的弹匣。");return false;}
     if(Spec.Loaded()){Report=TEXT("请先取下防弹衣中的插板。");return false;}
     if(Ledger.Count(K)==Ledger.Wearing.Count(K))
-    {Report=TEXT("物品还在身上，请先卸回仓库。");return false;}
+    {Report=TEXT("请先卸回储物柜");return false;}
     if(PocketItem(K)&&(Selected.Assigned(K)>=Ledger.Count(K)||(Index>=0&&FitClaims.Contains(Ledger.Shelves[Index]))))
     {Report=TEXT("弹药已选入配装，请先卸下。");return false;}
     auto Next=Ledger;

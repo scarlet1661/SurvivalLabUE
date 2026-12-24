@@ -240,7 +240,7 @@ bool ARidgeHUD::OpenLockerMenu(ARidgeController* PC,FVector2D Point)
     {
         if(!Ready&&M.Index==OtherPrimary)Add(EOp::Switch,EIcon::Target,TEXT("切换至此武器"));
         if(Ready)Add(EOp::ToPack,EIcon::Bag,TEXT("放入背包"),TEXT("Ctrl"));
-        Add(EOp::Stow,EIcon::Crate,TEXT("卸回仓库"));
+        Add(EOp::Stow,EIcon::Crate,TEXT("卸回储物柜"));
     }
     if(IsMag(K)&&!Fit.Borrowed()&&Fit.Rank[Primary])
         Add(EOp::Reload,EIcon::Target,Fit.bSecondActive?TEXT("装入主武器 02"):TEXT("装入主武器 01"));
@@ -250,7 +250,7 @@ bool ARidgeHUD::OpenLockerMenu(ARidgeController* PC,FVector2D Point)
     {
         if(!IsSidearm(K))Add(EOp::Service,EIcon::Bench,TEXT("枪械改装"));
         if((Shelf?M.Tile.State.Seated:Fit.Attached(M.Index))>=0)
-            Add(EOp::Unseat,EIcon::Down,TEXT("卸下弹匣"),TEXT("放回仓库"));
+            Add(EOp::Unseat,EIcon::Down,TEXT("卸下弹匣"),TEXT("放回储物柜"));
     }
     else if(!Bag&&(IsPlate(K)||IsFitting(K)||IsLens(K)||(!Shelf&&IsGear(K)&&
         (SlotOf(K)==Helmet||SlotOf(K)==Vest)&&!Fit.Borrowed())))
@@ -463,7 +463,7 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
                 Changed=V->SetFit(Next);
             }
             else Changed=V->Choose(Index,0);
-            if(Changed)V->Report=TEXT("已卸回仓库。");
+            if(Changed)V->Report=TEXT("已卸回储物柜。");
             break;
         case EOp::Recipe:PC->Hotkey(EKeys::N);return;
         case EOp::Unseat:
@@ -806,7 +806,7 @@ void ARidgeHUD::RenderItemMenu(ARidgeController* PC)
     const auto& Clothes=M.bHome?PC->Voyage()->Selected:W->Worn;
     const TCHAR* Source=M.Place==EPlace::Pack?TEXT("背包"):M.Place==EPlace::Vault?TEXT("保险"):
         M.Place==EPlace::Outfit?TEXT("穿戴"):M.Place==EPlace::Cache?TEXT("搜取"):
-        M.Place==EPlace::Locker?TEXT("仓库"):Clothes.Rank[FogStore::Rig]?TEXT("胸挂"):TEXT("口袋");
+        M.Place==EPlace::Locker?TEXT("储物柜"):Clothes.Rank[FogStore::Rig]?TEXT("胸挂"):TEXT("口袋");
     Panel(X-4,Y-1,D+8,H+8,Opacity(Dark,.35f));
     Panel(X-1,Y-1,D+2,H+2,Rule);
     Panel(X,Y,D,H,FogBlack);

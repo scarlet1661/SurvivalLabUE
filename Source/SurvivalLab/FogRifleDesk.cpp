@@ -131,7 +131,7 @@ void ARidgeHUD::RifleDesk(ARidgeController* PC)
         if(S==Target::Glass)return FString(SightName(Item<0?0:Item-Lenses+1));
         return FString(PieceLabel(S,Item<0?0:1+(Item-Fittings)%2));
     };
-    auto Location=Gun.Mount<0?FString(TEXT("仓库    /    "))+AtCell(Gun.Piece.Cell):
+    auto Location=Gun.Mount<0?FString(TEXT("储物柜    /    "))+AtCell(Gun.Piece.Cell):
         PC->Voyage()->Selected.PrimaryAt(0)==Gun.Mount?FString(TEXT("主武器    /    01")):FString(TEXT("主武器    /    02"));
     PaperWindow(X,Y,1298,706,TEXT("枪械改装"),Location);
     Type(FogStore::Label(Gun.Piece.Kind),L+459,Y+38,225,25,Ivory,Heavy,1);
@@ -252,7 +252,7 @@ void ARidgeHUD::RifleDesk(ARidgeController* PC)
             Slot==Target::Glass?SightDetail(After.Sight):PieceEffect(Slot,After.Part(Slot));
         Type(Hint,R+123,T+107,W-131,16,Paper);
     }
-    Type(Slot==Target::Well?TEXT("适配弹匣"):TEXT("仓库可用"),R,T+193,182,19,Ivory,Heavy);
+    Type(Slot==Target::Well?TEXT("适配弹匣"):TEXT("储物柜可用"),R,T+193,182,19,Ivory,Heavy);
     const int N=Stock.Num(),Start=FMath::Clamp(Pick-2,0,FMath::Max(N-5,0));
     Type(N>5?FString::Printf(TEXT("滚轮    %d - %d  /  %d"),Start+1,Start+5,N):FString::Printf(TEXT("%d 件"),N),
         R+158,T+193,W-158,16,Ash,Body,1);
@@ -260,7 +260,7 @@ void ARidgeHUD::RifleDesk(ARidgeController* PC)
     {
         Panel(R,T+217,W,158,Shade);
         Glyph(Icon::Crate,R+W*.5-15,T+245,30,Ash);
-        Type(TEXT("仓库没有适配物品"),R,T+302,W,18,Paper,Heavy,.5f);
+        Type(TEXT("储物柜无适配物品"),R,T+302,W,18,Paper,Heavy,.5f);
         Type(Slot==Target::Well?TEXT("步枪适配 12、20、30 发弹匣"):TEXT("可在舰上枪匠处补给"),R,T+334,W,16,Ash,Body,.5f);
     }
     for(int I=Start;I<FMath::Min(N,Start+5);++I)
@@ -284,7 +284,7 @@ void ARidgeHUD::RifleDesk(ARidgeController* PC)
         Type(TEXT("取消预览"),R+W-110,T+511,108,16,Over(R+W-112,T+492,112,38)?Ivory:Warm,Heavy,1);
         Buttons.Add({{R+W-112,T+492},{112,38},EKeys::F9,INDEX_NONE});
     }
-    else if(Old>=0)Type(TEXT("卸下后将放回仓库"),R,T+511,W,16,Ash);
+    else if(Old>=0)Type(TEXT("卸下后放回储物柜"),R,T+511,W,16,Ash);
     auto Act=[&](float U,float D,FKey KeyCode,const FString& Title,bool Enabled)
     {
         if(Enabled)Box(U,T+540,D,49,Title,KeyCode,KeyCode==EKeys::Enter);
@@ -294,6 +294,6 @@ void ARidgeHUD::RifleDesk(ARidgeController* PC)
             Type(Title,U,T+564,D,17,Ash,Heavy,.5f);
         }
     };
-    Act(R,190,EKeys::Delete,TEXT("Del    卸回仓库"),Old>=0);
+    Act(R,190,EKeys::Delete,TEXT("Del    卸回储物柜"),Old>=0);
     Act(R+199,W-199,EKeys::Enter,Old>=0?TEXT("Enter    替换"):TEXT("Enter    装入"),Trial);
 }

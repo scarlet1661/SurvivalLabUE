@@ -270,7 +270,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         Box(X,Y+519,109,35,TEXT("Del  取下"),EKeys::Delete);
         Box(X+115,Y+519,109,35,TEXT("O  补满"),EKeys::O);
         const bool Warn=S.Rank[0]&&(!Magazine||!Rounds);
-        Type(Warn?TEXT("缺弹匣或弹药"):S.Rank[0]?TEXT("右键快取物品可卸回仓库"):TEXT("可空手进场"),X,Y+574,L,15,Warn?Warm:Ash);
+        Type(Warn?TEXT("缺弹匣或弹药"):S.Rank[0]?TEXT("右键卸回储物柜"):TEXT("可空手进场"),X,Y+574,L,15,Warn?Warm:Ash);
         Box(X,Y+598,L,40,TEXT("X  一键配装"),EKeys::X,true);
         Box(X,Y+645,L,40,TEXT("N  清空穿戴"),EKeys::N);
         Box(X,Y+695,L,44,V->CanBorrow()?TEXT("F  领取救济装"):TEXT("F  救济装  /  未达条件"),EKeys::F,V->CanBorrow());
@@ -303,7 +303,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         const auto PreviewPiece=Piece(Preview);
         const float Weight=Mass(Preview),Diff=Weight-Mass(Rank);
         const bool Compare=Rank&&!Worn;
-        Type(Worn?(Rank<0?TEXT("借用"):TEXT("已穿戴")):Owned?(Run?TEXT("在包"):TEXT("在库")):Run?TEXT("未携带"):TEXT("未持有"),
+        Type(Worn?(Rank<0?TEXT("借用"):TEXT("已穿戴")):Owned?(Run?TEXT("在包"):TEXT("柜内")):Run?TEXT("未携带"):TEXT("未持有"),
             R,Y+164,52,15,Worn?Mint:Owned?Paper:Ash,Heavy);
         Type(FogStore::Grade(Preview),R+196,Y+164,56,15,Ash,Body,1);
         if(I==FogStore::Primary)TileModel(FogStore::OutfitModel(I,Preview,PreviewPiece.Mod,PreviewPiece.Sight),R+7,Y+177,238,102,false);
@@ -318,7 +318,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         }
         else if(I==FogStore::Primary)Type(TEXT("Y   选择另一主武器槽"),R,Y+339,L,14,Ash);
         else if(I==FogStore::Vest&&Preview>0)Type(FogStore::Inserts(PreviewPiece),R,Y+339,L,14,PreviewPiece.Loaded()?Mint:Ash);
-        else Type(Worn?TEXT("移到其他档位可比较"):Owned?TEXT("点档位穿戴"):Run?TEXT("可在行动区寻找"):Preview==1||PC->Choice==FogStore::Primary?TEXT("商店可购入"):TEXT("升级可获得"),
+        else Type(Worn?TEXT("移到其他档位可比较"):Owned?TEXT("点档位穿戴"):Run?TEXT("可在行动区寻找"):Preview==1||PC->Choice==FogStore::Primary?TEXT("市场可购入"):TEXT("升级可获得"),
             R,Y+339,L,14,Ash);
         const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three};
         for(int J=1;J<=FogStore::Levels(I);++J)

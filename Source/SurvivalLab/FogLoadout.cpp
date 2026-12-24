@@ -205,7 +205,7 @@ bool UFogVoyage::SetFit(FFogEquipment Next,int32 Preferred)
             Candidate.Arrange();
             if(Candidate.Waiting()>Ledger.Waiting())Candidate.Arrange(true);
             if(Candidate.Waiting()>Ledger.Waiting())
-            {Report=TEXT("仓库放不下卸下的装备，请先腾出空间。");return false;}
+            {Report=TEXT("储物柜放不下卸下的装备，请先腾出空间");return false;}
             if(!Commit(Candidate))return false;
         }
         if(!Next.Borrowed())Next=Ledger.Outfit();
@@ -305,7 +305,7 @@ bool UFogVoyage::StowQuick(int32 Index,const FFogTile& Drop,bool FromBag)
         for(const auto& T:Ledger.Shelves)
             if(T.Kind==Drop.Kind&&T.State==Drop.State&&!FitClaims.Contains(T))
             {FitClaims[FitClaims.IndexOfByKey(Drop)]=T;break;}
-    Report=TEXT("已收回仓库。");
+    Report=TEXT("已收回储物柜");
     return true;
 }
 
@@ -567,7 +567,7 @@ bool UFogVoyage::TransferRounds(const FFogTile* Object,bool bFromPocket,bool bSt
     }
     Next.Arrange();
     if(Next.Waiting()>Ledger.Waiting())
-    {Report=TEXT("仓库没有足够的格位，未变更弹药。");return false;}
+    {Report=TEXT("储物柜空间不足，弹药未变");return false;}
     if(!Commit(Next))return false;
     if(!Out.Borrowed())
     {
@@ -575,7 +575,7 @@ bool UFogVoyage::TransferRounds(const FFogTile* Object,bool bFromPocket,bool bSt
         RefreshClaims();
     }
     if(Stack)Report=FString::Printf(TEXT("已合并 %d 发。"),Count);
-    else if(Split)Report=FString::Printf(TEXT("已拆出 %d 发至仓库。"),Count);
+    else if(Split)Report=FString::Printf(TEXT("拆出的 %d 发已存入储物柜"),Count);
     else Report=bStrip?FString::Printf(TEXT("已卸出 %d 发。"),Count):FString::Printf(TEXT("已压入 %d 发。"),Count);
     return true;
 }
