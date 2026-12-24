@@ -181,7 +181,7 @@ void ARidgeHUD::LineDisplay(ARidgeController* PC,AFogRun* Run)
         Label(Progress,CX,Height*.5f+94,18,Ivory,true);
         Panel(CX-142,Height*.5f+127,284*F,3,Brass);
     }
-    if(W.Exit>=0)
+    if(W.Exit>=0&&Run->GateReady(W.Exit,W))
     {
         FString Desc;
         if(W.bMail&&!L.bVerified)Desc=TEXT("提前撤离    /    保底 280 CR，不推进复线");

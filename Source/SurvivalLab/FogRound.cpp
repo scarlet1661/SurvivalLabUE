@@ -187,19 +187,34 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
         }
     }
     if(Sighting())return;
-    int32 Gate=-1;
+    int32 Gate=INDEX_NONE;
     if(Walkable&&HasLoad(Who))
     {
         for(int I=Fog::West;I<=Fog::Air;++I)
         {
-            if(FVector::Dist2D(Here,Spot(I))<=168&&Open(I,Who)){Gate=I;break;}
+            if(Open(I,Who)&&OnBoardingPad(I,Who)){Gate=I;break;}
         }
     }
-    if(Who.Exit!=Gate){Who.Exit=Gate;Who.Waiting=0;}
-    if(Gate!=-1)
+    const int32 LastGate=Who.Exit;
+    const bool WasBoarding=Who.Waiting>0&&LastGate!=INDEX_NONE;
+    if(LastGate!=Gate){Who.Exit=Gate;Who.Waiting=0;}
+    // Advance dwell and the world clock together before checking the departure deadline.
+    if(Gate!=INDEX_NONE)Who.Waiting+=Dt;
+    if(Gate!=INDEX_NONE&&GateReady(Gate,Who))
     {
-        Who.Waiting+=Dt;
+        if(!Who.Id)BoardingStopUntil=-1.f;
         if(Who.Waiting>=GateTime(Gate)){Resolve(Who,EFogOutcome::Evacuated);return;}
+    }
+    else
+    {
+        Who.Waiting=0.f;
+        if(!Who.Id&&WasBoarding)
+        {
+            const FString Reason=!Walkable?FString(TEXT("请站稳后重新候乘")):
+                !OnBoardingPad(LastGate,Who)?FString(TEXT("已离开候乘区")):GateNote(LastGate,Who,true);
+            BoardingStop=FString(TEXT("撤离中断  ·  "))+Reason;
+            BoardingStopUntil=S.Elapsed+2.f;
+        }
     }
     if(Who.Id>0)
     {

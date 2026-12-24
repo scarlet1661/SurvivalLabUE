@@ -328,7 +328,7 @@ void AFogRun::UpdateStations(float Dt)
     for(int I=0;I<Passes.Num();++I)
     {
         const int Gate=Fog::West+I;
-        const bool Pass=Open(Gate,W);
+        const bool Pass=GateReady(Gate,W);
         const bool Waiting=W.Exit==Gate&&Pass;
         const float Fraction=Waiting?FMath::Clamp(W.Waiting/GateTime(Gate),0.f,1.f):0.f;
         if(auto* Part=Passes[I].Get();Part&&Part->IsVisible()!=Pass)Part->SetVisibility(Pass);

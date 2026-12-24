@@ -66,6 +66,30 @@ bool ARidgeHUD::DrawFog(ARidgeController* PC,ARidgeCharacter* Ch)
     {
         const bool Reading=PC->Page!=EFogPage::Field||PC->RemedyOpen()||IndexItem>=0;
         FFogInjuryView::Local(Run).Draw(*this,*Canvas,Reading);
+        if(Reading)
+        {
+            const auto& Rider=Run->Player();
+            const int Exit=Rider.Exit;
+            FString Status=Run->BoardingInterruption();
+            const bool Moving=Exit>=0&&Run->GateReady(Exit,Rider);
+            if(Moving)
+            {
+                const float Remaining=FMath::Max(.1f,Run->GateTime(Exit)-Rider.Waiting);
+                Status=Run->PlaceName(Exit)+FString::Printf(TEXT("   撤离 %.1f 秒   ·   离开即取消"),Remaining);
+            }
+            else if(Status.IsEmpty())
+            {
+                const int At=Exit>=0?Exit:Run->Near(Rider);
+                if(At>=Fog::West&&At<=Fog::Air)Status=Run->PlaceName(At)+TEXT("   ·   ")+Run->GateNote(At,Rider);
+            }
+            if(!Status.IsEmpty())
+            {
+                const float Span=FMath::Min(488.f,Width-32.f),X=(Width-Span)*.5f;
+                Panel(X,Height-28,Span,28,Carbon);
+                Type(Status,X+9,Height-15,Span-18,16,Moving?Moss:Warm,Heavy,.5f);
+                if(Moving)Meter(X,Height-3,Span,3,Rider.Waiting/Run->GateTime(Exit),Moss);
+            }
+        }
         const float Exposure=Run->Player().Condition.Sim.S.Dazzle;
         // One smooth wash that clears with the actual clinical timer. Do not strobe.
         if(Exposure>.001f)Panel(0,0,Width,Height,FLinearColor(.78f,.80f,.77f,FMath::SmoothStep(0.f,1.25f,Exposure)));
@@ -464,7 +488,13 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     }
     const float B=CentreBottom;
     const FString Prompt=Run->Prompt();
-    if(Me.Exit>=0&&!Run->GateReady(Me.Exit,Me))
+    const FString Stop=Run->BoardingInterruption();
+    if(!Stop.IsEmpty()&&!Prompt.StartsWith(TEXT("F  "))&&Me.Activity==EFogActivity::None)
+    {
+        Plate(CX-224,B+40,448,46,Veil,8);
+        Type(Stop,CX-214,B+63,428,17,Warm,Heavy,.5f);
+    }
+    else if(Me.Exit>=0&&!Run->GateReady(Me.Exit,Me))
     {
         Plate(CX-224,B+40,448,46,Veil,8);
         Type(Run->PlaceName(Me.Exit)+TEXT("   /   ")+Run->GateNote(Me.Exit,Me,true),CX-214,B+63,428,17,Warm,Heavy,.5f);
@@ -474,8 +504,9 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         const float Need=Run->GateTime(Me.Exit);
         LedgerLeaf(CX-222,B+9,444,67,SeaInk,Moss,.10f);
         Glyph(Icon::Gate,CX-199,B+27,25,Moss);
-        Type(Run->PlaceName(Me.Exit)+FString(TEXT("   撤离中")),CX-159,B+39,243,21,Ivory,Heavy);
-        Type(FString::Printf(TEXT("%.1f s"),FMath::Max(.0f,Need-Me.Waiting)),CX+95,B+39,103,26,Moss,Dial,1);
+        Type(Run->PlaceName(Me.Exit)+FString(TEXT("   撤离中")),CX-159,B+29,243,20,Ivory,Heavy);
+        Type(TEXT("离开候乘区即取消"),CX-159,B+55,243,15,Paper);
+        Type(FString::Printf(TEXT("%.1f s"),FMath::Max(.1f,Need-Me.Waiting)),CX+95,B+39,103,26,Moss,Dial,1);
         Meter(CX-222,B+72,444,5,Me.Waiting/Need,Moss);
     }
     else if(!Prompt.IsEmpty()&&Prompt!=TEXT("已取空"))

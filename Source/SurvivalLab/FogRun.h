@@ -252,6 +252,8 @@ public:
     bool Stow(int32 Item,int32 BagTile=INDEX_NONE,const FFogTile* Place=nullptr);
     bool CanLeaveHome(const FFogRunner& Who)const;
     FString Prompt()const;
+    bool OnBoardingPad(int32 Gate,const FFogRunner& Who)const;
+    FString BoardingInterruption()const;
     bool GateReady(int32 Gate,const FFogRunner& Who)const;
     FString GateNote(int32 Gate,const FFogRunner& Who,bool Nearby=false)const;
     float GateTime(int32 Id)const;
@@ -285,6 +287,9 @@ public:
     float TimeLeft()const{return R().Limit-R().Elapsed;}
 
 private:
+    // UI only, never carried to another raid.
+    FString BoardingStop;
+    float BoardingStopUntil=-1.f;
     void ProgressToss(FFogRunner& Who,float Dt);
     void StopToss(FFogRunner& Who);
     void TickFlights(float Dt);

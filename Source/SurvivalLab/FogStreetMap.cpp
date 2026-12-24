@@ -206,7 +206,7 @@ void ARidgeHUD::StreetMap(ARidgeController* PC,AFogRun* Run)
     {
         const int Gate=Fog::West+I;
         const float T=Y+238+123*I;
-        const auto Accent=I?Warm:Moss;
+        const auto Accent=Run->GateReady(Gate,Run->Player())?Moss:Run->Open(Gate,Run->Player())?Brass:Ash;
         const bool Hover=Over(A,T,365,110);
         const bool Selected=Goal==Gate;
         const float Light=Highlight(A,T,Hover);

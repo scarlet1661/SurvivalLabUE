@@ -17,6 +17,7 @@
 #include "Misc/CommandLine.h"
 
 #if !UE_BUILD_SHIPPING
+#include "Components/BoxComponent.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
@@ -51,6 +52,7 @@ void ARidgeController::FogBench()
     auto& S=V->Round;
     #include "FogExitSurvey.inl"
     #include "FogGateTextCheck.inl"
+#include "FogBoardingCheck.inl"
     if(!InFog())
     {
         if(V->Phase==0)

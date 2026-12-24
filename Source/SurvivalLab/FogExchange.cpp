@@ -1,4 +1,5 @@
 #include "FogRoom.h"
+#include "Engine/World.h"
 #include "FogRun.h"
 #include "FogCareer.h"
 #include "FogPoint.h"
@@ -49,7 +50,7 @@ int32 AFogRun::Near(const FFogRunner& Who,bool bIncludeExits)const
         if(Body&&Pair.Value->Falling&&Pair.Value->FallAge<.65f)continue;
         FVector At=Pair.Value->GetActorLocation();
         const double Range=FVector::Dist2D(Feet,At);
-        if(Range>(Exit?168.:181.)||FMath::Abs(At.Z-Feet.Z)>84)continue;
+        if(Exit?!OnBoardingPad(I,Who):(Range>181.||FMath::Abs(At.Z-Feet.Z)>84))continue;
         const double Alignment=Looking?(At-Feet).Dot(Facing)/FMath::Max(Range,1.):1.;
         // The reach stays a hard limit. Prefer the central 36 degrees,
         // then fall back to proximity for targets off to the sides.
@@ -113,6 +114,24 @@ static float BoardingLeft(const AFogRun& Run,int32 Gate,const FFogRunner& W)
 {
     return FMath::Max(0.f,Run.GateTime(Gate)-(W.Exit==Gate?W.Waiting:0.f));
 }
+bool AFogRun::OnBoardingPad(int32 Gate,const FFogRunner& Who)const
+{
+    const auto* Point=Node(Gate);
+    if(!Who.Body.IsValid()||!Point||Point->IsHidden())return false;
+    const FVector Feet=Who.Body->FootPoint(),At=Point->GetActorLocation();
+    if(FVector::DistSquared2D(Feet,At)>168.*168.||FMath::Abs(Feet.Z-At.Z)>45.)return false;
+    // A nearby point on another floor or across a fence isn't a place to board.
+    // Check pawn-blocking scenery, not other people waiting in the same lane.
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(FogBoarding),false,Who.Body.Get());
+    for(const auto& Other:R().Runners)if(Other.Body.IsValid())Query.AddIgnoredActor(Other.Body.Get());
+    const FVector Rise(0,0,76);
+    return !GetWorld()->SweepTestByChannel(Feet+Rise,At+Rise,FQuat::Identity,ECC_Pawn,
+        FCollisionShape::MakeCapsule(12.f,53.f),Query);
+}
+FString AFogRun::BoardingInterruption()const
+{
+    return !R().bEnded&&R().Elapsed<BoardingStopUntil?BoardingStop:FString();
+}
 bool AFogRun::GateReady(int32 Gate,const FFogRunner& W)const
 {
     if(!Open(Gate,W)||!HasLoad(W))return false;
@@ -175,7 +194,7 @@ FString AFogRun::GateNote(int32 Gate,const FFogRunner& Who,bool Nearby)const
     if(!HasLoad(Who))
     {
         if(Nearby&&!Who.bHasPack)return TEXT("先穿背包，再装入物资");
-        return TEXT("开放 · 把物资装进背包");
+        return TEXT("把本局拾取的物资装进背包");
     }
     if(Who.Exit==Gate)return FString::Printf(TEXT("撤离中 · 还需 %d 秒"),Seconds);
     const bool Emergency=!S.City()&&Gate==Fog::West&&!S.bIntroduction&&TimeLeft()<=90.f;
