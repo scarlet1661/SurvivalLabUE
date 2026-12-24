@@ -8,22 +8,22 @@ Fog.Pause,快捷键,战局 Esc 或 P,K 改键、F1 说明、Home 放弃确认,En
 Fog.Resolve,自动,撤离、超时、阵亡或放弃后,结算，写入失败 Enter 重试,存好后 Enter/Esc 回舰或 F6 训练,失败时不允许关闭，不能当死页,FogDebrief
 Fog.Confirm,确认,暂停 → Home,Enter 放弃当前行动,Esc 返回暂停,破坏性操作须保留二次确认,FogControls
 Fog.Instructions,重复,战局 F1 或暂停 → F1,查操作,Esc 返回战局,暂停进入后返回目标不同，配枪靶场屏蔽,FogControls
-Fog.Contracts,条件,基地 Q 或公共区 → 4 → 1,选委托并确认,Q 或 Esc,街区选择时只给拒绝提示，需先 D 换区,FogControls
+Fog.Contracts,条件,基地顶栏 Q 或公共区 → 4 → 1,选委托并确认,Q 或 Esc,街区选择时只给拒绝提示，需先 D 换区,FogControls
 Fog.Workshop,隐藏,不设主入口，设备配方仍可间接跳转,仅保留旧组件逻辑,Esc 或 R，配方栈优先,J18 刻意隐藏，勿与制造或预设合并,FogOrders
 Fog.Transfer,条件,靠近箱、掉落或遗体 → F,按物品状态搜索、查看和转移,G 或 Esc,散落物与箱子入口混同，另单拆分,FogControls
 Fog.Settings,重复,行动台右上 P 或舱内 P,改键、声音、视野、罗盘、退出,P 或 Esc 回行动台,战局 P 是暂停,FogShell
 Fog.SellConfirm,确认,市场中选择需要确认的回收,Enter 确认出售,Esc 返回市场,备料警告与整批售卖需区分,FogControls
 Fog.ExitGame,确认,设置 → Home,确认退出游戏,Esc 返回设置,主页 Home 仅重置展示，勿混淆,FogControls
-Fog.LinePlan,条件,非街区整备顶栏或卡片 M,追踪中转箱,M、Enter 或 Esc,复线二字不说明用途，局内 M 是地图,FogDeparture
-Fog.Loadout,重复,E 配装或枪匠 3，行动中随身页 E,试穿、收纳、选择装备,舰上 Esc，行动中返回随身或现场,行动与舰上可做动作不相同,FogGearInput
-Fog.Market,重复,基地 B 商店或枪匠 2,采购、回收,Esc 或 B,顶栏市场与商店重名，行动 B 健康,FogGearInput
+Fog.LinePlan,条件,非街区整备顶栏 M,追踪中转箱,M、Enter 或 Esc,复线二字不说明用途，局内 M 是地图,FogDeparture
+Fog.Loadout,重复,顶栏 E 配装或枪匠 3，行动中随身页 E,试穿、收纳、选择装备,舰上 Esc，行动中返回随身或现场,行动与舰上可做动作不相同,FogGearInput
+Fog.Market,重复,基地顶栏 B 市场或枪匠 2,采购、回收,Esc 或 B,首页仅保留顶栏市场，行动 B 健康,FogGearInput
 Fog.Bench,多跳,配装或库格 K，装备配方跳转,选升级等级，进入改装,Esc，有配方路径则先退一级,K 也可能直达改装，依所选槽位,FogGearInput
 Fog.Health,快捷键,战局 B 或随身页健康,按部位查看伤势并用药,B 或 Esc,与训练人偶治疗分开,FogControls
 Fog.Watch,多跳,行动台 J 或值班角或军营 2,听回电、维修个人机、联系班长,Esc 先停止或取消，再返回,条件回电和常驻值班共用一页,FogNight
 Fog.Fabricate,多跳,行动台 N、舱内制造点或固定配方,选材料、查看来源、逐级制作,退格溯源，Esc 先取消确认再返回,旧工坊隐藏不等于停用制造,FogOrders
 Fog.Service,重复,配装 L 防具与改装、枪匠 1 或物品菜单,配件、护甲前后板、维护、弹药和主副选择,Esc、右键、Tab 或 L 回来源,与穿戴升级、双击改枪不同,FogServiceInput
 Fog.FieldOrders,快捷键,战局 U 或随身任务页签,看任务、选择追踪,U 或 Esc,进局才出现，靶场不可用,FogControls
-Fog.Presets,重复,行动台 R 或顶栏预设,挑选携行组件,R 或 Esc,复用旧组件处理，保留独立可见入口,FogControls
+Fog.Presets,重复,行动台顶栏 R 预设,挑选携行组件,R 或 Esc,复用旧组件处理，保留独立可见入口,FogControls
 Cabin.Room,视野,完成初始流程或结算回舰,朝设施 F，单击进入视角，L 松开,Esc 或 Enter 到行动台,开头的 Tab、F3、Esc 提示会淡出,FogCabinUI
 Cabin.Passage,多跳,朝舱门 F 等门打开,1 调度、2 靶场、3 枪匠、4 军营,Esc、退格、G 或右键,需先找到门，菜单本身无常驻入口,FogCabinControl
 Cabin.Deck,多跳,公共区 1,1/2 选区，3 检修，4 上岸,Esc 回公共区,基地入口藏在上岸之后,FogCabinControl

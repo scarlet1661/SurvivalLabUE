@@ -491,6 +491,28 @@ bool UFogVoyage::Upgrade(bool bSafe)
     Report=bSafe?TEXT("保险仓已经启用。"):TEXT("储物柜增加 32 格，背包增加 3 格和 2 kg 负重。");return true;
 }
 int32 UFogVoyage::Fee()const{return bPractice||Kit==0?0:Kit==1?240:490;}
+FString UFogVoyage::DepartureBlock(bool ValidateFit)const
+{
+    if(Suspended())
+        return Round.bIncoming&&!CrossingReady()?TEXT("转场物资已接收。"):FString();
+    if(CrossingReady())return TEXT("请先继续实验室转场。");
+    if(Round.bStarted&&!Round.bEnded)return TEXT("行动已出发。");
+    if(Contract< -1||Contract>=Fog::Guilds||Module< -1||Module>=Fog::Devices||Kit<0||Kit>2||
+       Level<0||Level>2||MapId<0||MapId>=Fog::FieldCount)return TEXT("请重新选择行动方案。");
+    const bool City=Fog::DistrictRaid(MapId);
+    if(!City&&Contract==1&&Ledger.Completed[1]>=3&&Level<1)return TEXT("高空测绘需警戒以上，或改选自由行动");
+    if(!City&&Contract==2&&Ledger.Completed[2]>=3&&Level<2)return TEXT("请选择风暴难度，或改选自由行动");
+    if(NeedsReport())return TEXT("请先到枪匠处报到");
+    // The HUD reads only cheap plan conditions. Reconcile exact inventory cells on submit.
+    if(ValidateFit&&!FitReady())return TEXT("配装已变化，请重新选择。");
+    if(!bPractice)
+    {
+        if(Ledger.Waiting())return TEXT("有物资待入库，请整理或出售后出击。");
+        if(Ledger.Credits<Fee())return FString::Printf(TEXT("还差 %d CR，可改选基础补给"),Fee()-Ledger.Credits);
+        if(Module>=0&&Ledger.Modules[Module]<1)return TEXT("该组件已用完，请在预设中卸下。");
+    }
+    return {};
+}
 bool UFogVoyage::Start(FString* Refusal)
 {
     Load();
@@ -502,19 +524,10 @@ bool UFogVoyage::Start(FString* Refusal)
         if(Refusal)*Refusal=Reason;
         return false;
     };
-    if(Suspended())
-    {
-        if(Round.bIncoming&&!CrossingReady())return Block(TEXT("转场物资已接收。"));
-        return true;
-    }
-    if(CrossingReady())return Block(TEXT("请先继续实验室转场。"));
-    if(Round.bStarted&&!Round.bEnded)return Block(TEXT("行动已出发。"));
-    if(Contract< -1||Contract>=Fog::Guilds||Module< -1||Module>=Fog::Devices||Kit<0||Kit>2||
-       Level<0||Level>2||MapId<0||MapId>=Fog::FieldCount)return Block(TEXT("请重新选择行动方案。"));
+    const FString Issue=DepartureBlock(true);
+    if(!Issue.IsEmpty())return Block(Issue);
+    if(Suspended())return true;
     const bool City=Fog::DistrictRaid(MapId);
-    if(!City&&Contract==1&&Ledger.Completed[1]>=3&&Level<1)return Block(TEXT("高空测绘需警戒或风暴，按 Q 可改为自由行动。"));
-    if(!City&&Contract==2&&Ledger.Completed[2]>=3&&Level<2)return Block(TEXT("穿越风暴需风暴难度，按 Q 可改为自由行动。"));
-    if(NeedsReport())return Block(TEXT("请先到枪匠处报到"));
     auto Departure=Selected;
     const bool Meal=!bPractice&&Ledger.Cabin.Fed;
     const int PreviousStress=bPractice?0:Ledger.Cabin.Stress;
@@ -522,12 +535,8 @@ bool UFogVoyage::Start(FString* Refusal)
     const int32 Payment=Fee();
     const bool First=Fog::Intro(Ledger,MapId);
     const int32 Schedule=Ledger.Returns%3;
-    if(!FitReady())return Block(TEXT("配装已变化，请重新选择。"));
     if(!bPractice)
     {
-        if(Ledger.Waiting())return Block(TEXT("有物资待入库，请整理或出售后出击。"));
-        if(Ledger.Credits<Payment)return Block(FString::Printf(TEXT("还差 %d CR，可切换为免费轻装。"),Payment-Ledger.Credits));
-        if(Module>=0&&Ledger.Modules[Module]<1)return Block(TEXT("该组件已用完，请在预设中卸下。"));
         auto Next=Ledger;Next.Unwear();++Next.Expeditions;Next.Credits-=Payment;
         if(Module>=0)--Next.Modules[Module];
         // Before the first return, fitting only hides reserved tiles. Debit

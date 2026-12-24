@@ -134,27 +134,27 @@ void ARidgeHUD::Departure(ARidgeController* PC)
             Type(Fog::FStreet::Advice(Map,I!=0),X+55,Y0+46,W-67,15,Paper);
             continue;
         }
-        const bool Hover=!Saved&&Over(X,Y0,W,68);
-        const float Light=Highlight(X,Y0,Hover);
+        // Read-only itinerary. Navigation lives in the same top strip as every other desk.
         const auto Tag=I&&V->bTrackLine?Warm:I?Steel:SeaGlass;
-        LedgerLeaf(X,Y0,W,68,Shade,Tag,.052f+Light*.13f);
-        Glyph(I?Icon::Route:Icon::File,X+15,Y0+20,26,Tag);
-        Type(I?TEXT("复线"):TEXT("委托"),X+55,Y0+17,99,14,Ash);
-        if(!I&&Job.Ammo!=INDEX_NONE&&!Practice)
-            Type(TEXT("+ ")+FogStore::Label(Job.Ammo),X+121,Y0+17,186,14,Moss,Body,1);
-        Type(I?Task.Title:Job.Name,X+55,Y0+43,154,19,Ivory,Heavy);
-        if(I||Guild>=0)Type(TEXT("+ ")+Credit(I?Task.Price+Rank*320:Job.Reward+Rank*240),X+209,Y0+38,100,18,Paper,Dial,1);
-        if(!Saved)
+        if(!I)
         {
-            KeyTag(X+328,Y0+34,25,I?TEXT("M"):TEXT("Q"),Hover);
-            Buttons.Add({{X,Y0},{W,68},I?EKeys::M:EKeys::Q});
+            Type(TEXT("本次目标"),X+1,Tasks+10,106,17,Paper,Heavy);
+            Panel(X+96,Tasks+10,W-96,1,Rule);
         }
-        if(Hover)Type(I?Task.Unlock:Job.Text,X+2,Tasks+165,W,15,Paper);
+        const float Base=Tasks+50+54*I;
+        Glyph(I?Icon::Route:Icon::File,X+2,Base-11,22,Tag);
+        Type(I?Task.Title:Job.Name,X+37,Base,!I&&Job.Ammo!=INDEX_NONE&&!Practice?109:198,20,Ivory,Heavy);
+        if(I||Guild>=0)
+            Type(TEXT("+ ")+Credit(I?Task.Price+Rank*320:Job.Reward+Rank*240),X+250,Base,116,19,Tag,Dial,1);
+        if(!I&&Job.Ammo!=INDEX_NONE&&!Practice)
+            Type(TEXT("+ ")+FogStore::Label(Job.Ammo),X+150,Base,98,15,Moss,Body,1);
+        if(!I)Panel(X+35,Base+27,W-36,1,Faint);
+        if(!Saved&&Over(X,Base-24,W,48))Type(I?Task.Unlock:Job.Text,X+1,Tasks+163,W,15,Paper);
     }
     const auto* Me=Saved&&!S.Runners.IsEmpty()?&S.Runners[0]:nullptr;
-    const auto& Gear=Me?Me->Worn:V->Selected;
+    const auto& Gear=Me?Me->Worn:Saved?S.Fitted:V->Selected;
     const bool HaveBag=Gear.Rank[1]!=0,HaveLink=Gear.Rank[0]!=0;
-    const float G=Y+358;
+    const float G=Y+177;
     int Ammo=Me?Me->Charge+FogStore::Rounds(Me->OtherMagazine):Gear.Borrowed()?6:Gear.LoadedRounds();
     bool Clip=Me?(Me->bMagazine||Me->OtherMagazine>=0):Gear.Borrowed()||Gear.HasMountedMagazine();
     for(int K:Gear.Pouches){Ammo+=FogStore::Rounds(K);Clip|=FogStore::IsMag(K);}
@@ -165,7 +165,7 @@ void ARidgeHUD::Departure(ARidgeController* PC)
         const bool Tune=L.HasNote(FogWatch::North)&&!L.HasNote(FogWatch::Radio);
         for(int Row=0;Row<2;++Row)
         {
-            const float RowY=Y+102+Row*86;
+            const float RowY=Y+346+Row*86;
             const bool Hover=Over(B,RowY,W,76),Lit=Row?L.Recipe>=0:MessageReady||Tune;
             const float FocusLight=Highlight(B,RowY,Hover);
             const auto Tag=Lit?Brass:SeaGlass;
@@ -187,68 +187,65 @@ void ARidgeHUD::Departure(ARidgeController* PC)
             Type(Detail,B+16,RowY+54,W-32,16,Lit?Warm:Paper);
             Buttons.Add({{B,RowY},{W,76},Row?EKeys::N:EKeys::J});
         }
-        Box(B,G-75,175,47,TEXT("E   配装"),EKeys::E,true);
-        Box(B+185,G-75,183,47,TEXT("B   商店"),EKeys::B);
     }
-    const auto StateInk=Short?Alert:HaveLink&&HaveBag?Moss:Warm;
-    Glyph(Short?Icon::Alert:HaveLink&&HaveBag?Icon::Check:Icon::Kit,B,G,26,StateInk);
-    Type(Gear.Empty()?TEXT("未装备"):Gear.Borrowed()?TEXT("救济套装"):HaveLink&&HaveBag?TEXT("已整备"):TEXT("轻装"),
-        B+33,G+12,117,24,Ivory,Heavy);
-    Type(Gear.Empty()?V->CanBorrow()?TEXT("配装可领免费套装"):TEXT("从储物柜选择装备"):
-        Short?TEXT("缺弹匣或弹药"):HaveLink?FString::Printf(TEXT("%d 发   /   %s"),Ammo,HaveBag?TEXT("有背包"):TEXT("无背包")):
-        FString(TEXT("未带主武器")),B+147,G+15,W-147,16,Short?Warm:Paper,Body,1);
-    LedgerLeaf(B,G+48,W,134,SeaInk,HaveBag?SeaGlass:Ash,.041f);
-    Glyph(Icon::Bag,B+15,G+65,24,HaveBag?SeaGlass:Ash);
-    Type(HaveBag?TEXT("补给方案"):TEXT("装备背包后生效"),B+51,G+68,199,14,Ash);
-    Type(Kit==0?TEXT("基础补给"):Loadout(Kit),B+51,G+98,161,20,Ivory,Heavy);
+    const auto StateInk=Short?Warm:HaveLink&&HaveBag?Moss:Ash;
+    const float GearY=Y+104;
+    LedgerLeaf(B,GearY,W,228,SeaInk,StateInk,.054f);
+    Glyph(Short?Icon::Alert:Icon::Kit,B+15,GearY+19,24,StateInk);
+    const FString Weapon=Gear.Borrowed()?FString(TEXT("救济套装")):
+        Gear.Rank[FogStore::Primary]>0?FogStore::Label(FogStore::Kind(FogStore::Primary,Gear.Rank[FogStore::Primary])):
+        Gear.Rank[FogStore::SideSlot]>0?FString(TEXT("手枪")):FString(TEXT("未带主武器"));
+    Type(Weapon,B+52,GearY+31,171,22,Ivory,Heavy);
+    if(HaveLink)
+        Type(Short?(Clip?FString(TEXT("缺弹药")):FString(TEXT("缺弹匣"))):FString::Printf(TEXT("%d 发"),Ammo),
+            B+224,GearY+31,W-240,17,Short?Warm:Paper,Heavy,1);
+    else if(!Saved&&Gear.Empty())Type(TEXT("可空手出发"),B+224,GearY+31,W-240,17,Paper,Heavy,1);
+    Type(Saved?TEXT("行动中，配装已锁定"):Gear.Empty()?V->CanBorrow()?TEXT("配装可领免费套装"):TEXT("可从储物柜选取装备"):
+        HaveBag?TEXT("已带背包"):TEXT("未带背包"),B+52,GearY+62,W-68,16,Paper);
+    Panel(B+16,G+13,W-32,1,Rule);
+    Glyph(Icon::Bag,B+15,G+33,24,HaveBag?SeaGlass:Ash);
+    Type(Saved?TEXT("出发时补给"):HaveBag?TEXT("补给方案"):TEXT("首次装备背包后领取"),B+52,G+40,201,15,Ash);
+    Type(Kit==0?TEXT("基础补给"):Loadout(Kit),B+52,G+68,198,20,Ivory,Heavy);
     if(!Saved&&!Gear.Borrowed())
     {
-        Box(B+266,G+66,38,33,TEXT("<"),EKeys::Up);
-        Box(B+312,G+66,38,33,TEXT(">"),EKeys::Down);
+        Box(B+261,G+39,42,42,TEXT("<"),EKeys::Up);
+        Box(B+310,G+39,42,42,TEXT(">"),EKeys::Down);
     }
-    Panel(B+16,G+120,W-32,1,Rule);
-    if(Device>=0)GearArt(Device,B+10,G+130,41);
-    else Glyph(Icon::Module,B+16,G+139,23,Ash);
-    Type(Device>=0?Fog::Recipe(Device).Name:TEXT("无附加组件"),B+52,G+150,180,16,Device>=0?Moss:Ash);
-    if(!Saved)
-    {
-        const bool Hover=Over(B,G+122,W,58);
-        const float Light=Highlight(B,G+122,Hover);
-        if(Light>0.f)Wash(B+226,G+122,W-226,58,Ghost,Opacity(SeaGlass,.21f*Light));
-        KeyTag(B+270,G+151,24,TEXT("R"),Hover);
-        Type(TEXT("预设"),B+306,G+151,58,16,Hover?Brass:Ivory);
-        Buttons.Add({{B,G+122},{W,58},EKeys::R});
-    }
-    if(!Saved)Box(B,G+209,156,44,Practice?TEXT("G  无损演练"):TEXT("G  正式行动"),EKeys::G,Practice);
-    else Type(Practice?TEXT("演练暂存"):TEXT("行动暂存"),B,G+231,150,19,Warm,Heavy);
-    Type(Saved?TEXT("已付"):TEXT("携行费"),B+190,G+231,68,16,Ash,Body,1);
-    Type(Credit(Due),B+262,G+231,106,22,!Saved&&L.Credits<Due?Alert:Paper,Dial,1);
+    Panel(B+16,G+95,W-32,1,Rule);
+    if(Device>=0)GearArt(Device,B+10,G+105,41);
+    else Glyph(Icon::Module,B+16,G+113,23,Ash);
+    Type(Device>=0?Fog::Recipe(Device).Name:TEXT("无附加组件"),B+52,G+125,W-68,17,Device>=0?Moss:Ash);
+    const float PayY=Y+528;
+    if(!Saved)Box(B,PayY,156,43,Practice?TEXT("G  无损演练"):TEXT("G  正式行动"),EKeys::G,Practice);
+    else Type(Practice?TEXT("演练暂存"):TEXT("行动暂存"),B,PayY+21,150,19,Warm,Heavy);
+    Type(Saved?TEXT("已付"):TEXT("携行费"),B+190,PayY+21,68,16,Ash,Body,1);
+    Type(Credit(Due),B+262,PayY+21,106,22,!Saved&&L.Credits<Due?Alert:Paper,Dial,1);
     // Exclude exact cells already assigned to the departure. The carry
     // fee comes out first and an inspection can only use the balance left.
     const int StoredRounds=Saved||Practice?0:CabinStock::Contraband(L,V->LockerItems());
-    if(StoredRounds)Type(TEXT("储物柜抽查 25%    ")+CabinStock::RiskText(StoredRounds,L.Credits-Due),B,G+284,W,15,Warm,Heavy,1);
-    if(Saved||Practice||Device>=0||Kit||L.Duty.ExtraKit()||Over(B,G+48,W,70))
+    if(StoredRounds)Type(TEXT("储物柜抽查 25%    ")+CabinStock::RiskText(StoredRounds,L.Credits-Due),B,PayY+79,W,15,Warm,Heavy,1);
+    FString Note;
+    if(Saved)Note=S.bIncoming&&!Practice?TEXT("随身物资已封存，抵达前可重试"):TEXT("退出游戏将丢失暂存");
+    else if(Practice)Note=TEXT("演练不计入进度");
+    else if(Device>=0||Kit||L.Duty.ExtraKit()||Over(B,G+13,W,80))
     {
-        const FString Note=S.bIncoming&&!Practice?FString(TEXT("随身物资已封存，抵达前可重试")):Saved?FString(TEXT("退出游戏将丢失暂存")):Practice?FString(TEXT("演练不计入进度")):
-            FString::Printf(TEXT("急救包 %d    插板 ×%d%s"),L.IssuePatches(Kit,Device)+int(L.Duty.ExtraKit()),
-            int(Kit==2)+int(Device==Fog::Spare),Device>=0?TEXT("    出发消耗 1 组件"):TEXT(""));
-        Type(Note,B,G+(StoredRounds?265:275),W,15,Paper,Body,1);
+        Note=FString::Printf(TEXT("急救包 ×%d"),L.IssuePatches(Kit,Device)+int(L.Duty.ExtraKit()));
+        const int Plates=int(Kit==2)+int(Device==Fog::Spare);
+        if(Plates)Note+=FString::Printf(TEXT("    插板 ×%d"),Plates);
+        if(Device>=0)Note+=TEXT("    出发消耗 1 组件");
     }
-    ActionButton(B,Y+655,W,62,S.bIncoming?TEXT("Enter  继续前往实验室"):Saved?TEXT("Enter  继续行动"):Practice?TEXT("Enter  开始演练"):V->NeedsReport()?TEXT("Enter  枪匠报到"):TEXT("Enter  出击"),EKeys::Enter);
+    if(!Note.IsEmpty())Type(Note,B,PayY+57,W,16,Paper,Body,1);
     const bool Refused=!PC->DepartureReason.IsEmpty();
-    if(Refused)
+    const bool Register=V->NeedsReport();
+    const FString Reason=Refused?PC->DepartureReason:Register?FString(TEXT("领取本次出击配给")):V->DepartureBlock(false);
+    if(!Reason.IsEmpty())
     {
-        // Keep the preview away from both click targets so a stationary pointer
-        // cannot undo the player's choice to collapse repeat explanations.
-        if(PC->bDepartureHints||Over(Mid-226,Y+87,150,40))
-            StatusBand(Mid-226,Y+87,452,PC->DepartureReason,Warm);
-        else
-        {
-            Glyph(Icon::Mouse,Mid-222,Y+98,18,Ash);
-            Type(TEXT("查看出击条件"),Mid-196,Y+107,110,15,Paper);
-        }
+        const bool Detail=PC->bDepartureHints||Register||Over(B,Y+620,W,32);
+        Glyph(Icon::Alert,B,Y+624,20,Warm);
+        Type(Detail?Reason:FString(TEXT("查看出击条件")),B+29,Y+634,W-29,17,Warm,Heavy);
     }
-    else if(!V->Report.IsEmpty())StatusBand(Mid-226,Y+87,452,V->Report,Warm);
+    ActionButton(B,Y+655,W,62,S.bIncoming?TEXT("Enter  继续前往实验室"):Saved?TEXT("Enter  继续行动"):Practice?TEXT("Enter  开始演练"):Register?TEXT("Enter  枪匠报到"):TEXT("Enter  出击"),EKeys::Enter);
+    if(!V->Report.IsEmpty())StatusBand(Mid-226,Y+87,452,V->Report,Warm);
     Buttons.Add({{Mid-223.,Y+92.},{446.,576.},EKeys::F12});
     const float Card=Y+675;
     if(!Saved&&!PC->bFitDrag)Box(Mid+108,Card,150,42,TEXT("I  局域网"),EKeys::I);
@@ -259,7 +256,7 @@ void ARidgeHUD::Departure(ARidgeController* PC)
         Type(TEXT("拖动旋转"),Mid+137,Tip+22,94,15,Paper);
     }
     if(!Saved)Box(Mid-240,Card,132,42,PC->bDepartureHints?
-        (Refused?TEXT("H  不再提示"):TEXT("H  出击提示开")):TEXT("H  恢复提示"),EKeys::H);
+        (Refused?TEXT("H  收起提示"):TEXT("H  出击提示")):TEXT("H  恢复提示"),EKeys::H);
     if(PC->PersonalStory&&PC->PersonalStory->Fixed())
         Type(TEXT("面容已固定"),Mid-98,Card+21,196,17,Paper,Heavy,.5f);
     else Box(Mid-98,Card,196,42,Silver?TEXT("V  Silver H"):TEXT("V  06  行动员"),EKeys::V);

@@ -695,6 +695,7 @@ public:
     bool Upgrade(bool bSafe);
     bool Craft(int32 Id);
     bool Deliver();
+    FString DepartureBlock(bool ValidateFit)const;
     bool Start(FString* Refusal=nullptr);
     int32 Fee()const;
     bool Suspended()const{return Round.bStarted&&(Round.bAway||Round.bIncoming)&&!Round.bEnded;}

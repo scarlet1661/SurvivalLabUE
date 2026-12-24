@@ -81,6 +81,7 @@ void ARidgeController::DisplayBench()
             }
             return;
         }
+        #include "FogHomeCheck.inl"
         switch(Stage)
         {
         case 0:

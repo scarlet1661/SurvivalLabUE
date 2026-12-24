@@ -54,6 +54,7 @@ void ARidgeHUD::NavBar(ARidgeController* PC,float X,float Y,float W)
             Wash(A,Y,Span,69,Ghost,Opacity(Seen?SelectedInk:TabFill,.94f*Show),true);
             Panel(A+.5f*Span*(1-Show),Y+66,Span*Show,4,Opacity(Hue,Seen?1.f:Light));
         }
+        if(I==1||I==5||I==7)Panel(A-2,Y+23,1,24,Rule);
         if(I==0)
         {
             Glyph(It.Sign,A+16,Y+23,24,C);
