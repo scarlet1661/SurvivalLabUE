@@ -508,6 +508,9 @@ void ARidgeController::FallenBench()
             Menu.Lines.ContainsByPredicate([](const auto& L){return L.Op==EFogItemOp::Equip;})&&
             !Menu.Lines.ContainsByPredicate([](const auto& L){return L.Op==EFogItemOp::Discard;}),
             TEXT("worn source at the right margin offers equip without personal discard")))return;
+        if(!Check(Menu.Extent.X>0&&Menu.Extent.Y>0&&
+            (Menu.At.X+Menu.Width<=Menu.Origin.X||Menu.Origin.X+Menu.Extent.X<=Menu.At.X),
+            TEXT("context avoids the full searched equipment hit box even without a grid cell")))return;
         TakeFrame(TEXT("fallen-menu-rig"));Tap(EKeys::Escape);Advance();return;
     }
     if(Stage==759)

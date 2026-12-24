@@ -21,7 +21,7 @@ enum class EFogItemPlace : uint8 { None, Pack, Pocket, Outfit, Vault, Cache, Loc
 enum class EFogItemOp : uint8
 {
     Inspect, Strip, Reload, Equip, First, Second, Take, MoveQuick, Stow, Use, Ready, Protect, Unprotect,
-    Switch, Service, Return, Discard, DiscardPack, Back, Recipe, Split, Unseat, ToPack
+    Switch, Service, Return, Discard, DiscardPack, Back, Recipe, Split, Unseat, ToPack, Offer
 };
 struct FFogItemLine
 {
@@ -30,6 +30,8 @@ struct FFogItemLine
     FString Label;
     FString Hint;
     bool Enabled=true;
+    bool Risk()const{return Op==EFogItemOp::Discard||Op==EFogItemOp::DiscardPack||Op==EFogItemOp::Offer;}
+    bool Separate()const{return Risk()||Op==EFogItemOp::Unseat||Op==EFogItemOp::Strip;}
 };
 struct FFogItemMenu
 {
@@ -39,7 +41,15 @@ struct FFogItemMenu
     FVector2D At=FVector2D::ZeroVector;
     TArray<FFogItemLine> Lines;
     bool Expanded=false,bHome=false,bSide=false;
-    static constexpr float Width=254.f, Header=63.f, Step=37.f;
+    static constexpr float Width=236.f, Header=56.f, Step=35.f;
+    FVector2D Origin=FVector2D::ZeroVector,Extent=FVector2D::ZeroVector;
+    void PlaceNear(float ScreenWidth,float ScreenHeight)
+    {
+        const double End=bSide?FMath::Min(ScreenWidth-10.,(ScreenWidth-1298.)*.5+1022.):ScreenWidth-10.;
+        const double Right=Origin.X+Extent.X+8.;
+        At.X=FMath::Clamp(Right+Width<=End?Right:Origin.X-Width-8.,10.,FMath::Max(10.,End-Width));
+        At.Y=FMath::Clamp(Origin.Y,10.,FMath::Max(10.,ScreenHeight-Height()-10.));
+    }
     bool Open()const{return Place!=EFogItemPlace::None;}
     float Top()const{return Header+(!Expanded||bSide?0.f:FogStore::IsMag(Tile.Kind)?85.f:73.f);}
     float Height()const{return Top()+Lines.Num()*Step+6.f;}
@@ -51,7 +61,10 @@ struct FFogItemMenu
     int32 Row(FVector2D P)const
     {
         const int32 I=FMath::FloorToInt((P.Y-At.Y-Top())/Step);
-        return Inside(P)&&Lines.IsValidIndex(I)?I:INDEX_NONE;
+        if(!Inside(P)||!Lines.IsValidIndex(I))return INDEX_NONE;
+        // The separator itself is a dead strip, even when clicking quickly.
+        if(Lines[I].Separate()&&P.Y-At.Y-Top()-I*Step<5.)return INDEX_NONE;
+        return I;
     }
 };
 

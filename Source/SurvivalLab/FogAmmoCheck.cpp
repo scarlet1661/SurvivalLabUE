@@ -1411,6 +1411,29 @@ void ARidgeController::AmmoBench()
         {
             int First=-1,Second=-1;
             for(const auto& T:W.Layout)if(T.Kind==Twin){if(First<0)First=T.Cell;else Second=T.Cell;}
+            if(!Check(First>=0,TEXT("bag anchor exists for the isolated quest menu")))return;
+            {
+                const int Anchor=H->Board.At(First);
+                if(!Check(W.Layout.IsValidIndex(Anchor)&&H->Board.Tiles==W.Layout,TEXT("quest menu fixture uses the live visible grid")))return;
+                for(int Quest:{FogStore::Echo,FogStore::Mail})
+                {
+                    const FFogTile Parcel(Quest,First);
+                    TGuardValue<FFogTile> ModelSlot(W.Layout[Anchor],Parcel);
+                    TGuardValue<FFogTile> VisibleSlot(H->Board.Tiles[Anchor],Parcel);
+                    if(!Check(H->OpenItemMenu(this,H->BoardAt+H->CellSide*FVector2D(First%BagWidth+.5,First/BagWidth+.5))&&
+                        Fits()&&Menu.Tile==Parcel&&Find(Action::Inspect)>=0&&Find(Action::Offer)<0&&
+                        Find(Action::Reload)<0&&Find(Action::Use)<0&&Find(Action::Strip)<0&&
+                        (Quest==FogStore::Mail||Find(Action::Discard)<0),TEXT("quest item menu excludes trade, weapon, care and protected discard actions")))return;
+                    H->ItemMenuKey(this,EKeys::Escape);
+                }
+                const FFogTile Dressing(FogStore::FirstCare,First);
+                TGuardValue<FFogTile> MedicalSlot(W.Layout[Anchor],Dressing);
+                TGuardValue<FFogTile> MedicalView(H->Board.Tiles[Anchor],Dressing);
+                if(!Check(H->OpenItemMenu(this,H->BoardAt+H->CellSide*FVector2D(First%BagWidth+.5,First/BagWidth+.5))&&
+                    Fits()&&Menu.Tile==Dressing&&Find(Action::Use)==0&&Find(Action::Reload)<0&&
+                    Find(Action::Strip)<0&&Find(Action::Offer)<0,TEXT("first aid item starts with use and has no firearm or market commands")))return;
+                H->ItemMenuKey(this,EKeys::Escape);
+            }
             KitOrigin.X=First;KitOrigin.Y=Second;KitOrigin.Z=Run->R().Elapsed;
             if(!Check(First>=0&&Second>=0&&Open(Second,true),TEXT("open lower cell of second identical magazine through viewport")))return;
         }
@@ -1418,6 +1441,9 @@ void ARidgeController::AmmoBench()
         {
             if(!Check(Fits()&&Menu.Place==EFogItemPlace::Pack&&Menu.Tile.Cell==B&&Find(Action::Strip)>=0&&
                 Menu.Expanded&&NoLoad()&&Find(Action::Discard)>=0&&!H->Dragging(),TEXT("magazine diagram, strip and discard on the exact cell")))return;
+            const int Risk=Find(Action::Discard);
+            if(!Check(Risk==Menu.Lines.Num()-1&&Menu.Row(Menu.At+FVector2D(44,Menu.Top()+Risk*Menu.Step+1))<0&&
+                Menu.Width<=236&&(Menu.Origin.X+Menu.Extent.X<=Menu.At.X||Menu.At.X+Menu.Width<=Menu.Origin.X),TEXT("compact menu clear of magazine with a protected last row")))return;
             Photo(TEXT("ammo-menu-pack"));
             KitMin=-1.f;
             if(!Check(Choose(Action::Inspect),TEXT("collapse inline diagram")))return;
@@ -1426,6 +1452,8 @@ void ARidgeController::AmmoBench()
         {
             if(KitMin<0.f)
             {
+                if(!Check(Menu.Active==INDEX_NONE&&Menu.Tile.Cell==B&&BagPick==Menu.Index&&H->Board.Tiles.IsValidIndex(BagPick)&&H->Board.Tiles[BagPick]==Menu.Tile,
+                    TEXT("collapse keeps the same physical bag tile selected with no armed action")))return;
                 if(!Check(Fits()&&!Menu.Expanded&&Choose(Action::Inspect),TEXT("reopen inline diagram")))return;
                 KitMin=0;
                 return;
@@ -1595,6 +1623,7 @@ void ARidgeController::AmmoBench()
         }
         if(Stage==232)
         {
+            if(!Check(Menu.Lines.Num()&&Menu.Lines[0].Op==Action::Use,TEXT("drink is the first command on a water bottle")))return;
             if(!Check(Menu.Tile.Kind==Water&&NoLoad()&&Find(Action::Strip)==INDEX_NONE&&
                 Choose(Action::Use),TEXT("medical actions replace ammunition commands")))return;
         }

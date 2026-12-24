@@ -296,6 +296,10 @@ void ARidgeController::RifleBenchCheck()
     {
         const auto& M=H->ItemMenu;
         const int I=M.Lines.IndexOfByPredicate([](const auto& Entry){return Entry.Op==EFogItemOp::Unseat;});
+        if(!Test(M.Open()&&I>0&&M.Lines[I].Separate()&&M.Lines[0].Op==EFogItemOp::First&&
+            !M.Lines.ContainsByPredicate([](const auto& Entry){return Entry.Op==EFogItemOp::Offer;})&&
+            M.Row(M.At+FVector2D(72,M.Top()+I*M.Step+1))<0,
+            TEXT("use before inspection, no sale while loaded and no clicks in the unseat divider")))return;
         if(!Test(M.Open()&&I>=0&&Press(M.At+FVector2D(M.Width*.5,M.Top()+(I+.5)*M.Step)),
             TEXT("use unload command without opening the game map")))return;
     }

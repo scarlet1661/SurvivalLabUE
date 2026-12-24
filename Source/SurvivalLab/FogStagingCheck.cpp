@@ -211,10 +211,46 @@ void ARidgeController::StagingBench()
     }
     case 13:
         if(Click(Staged(12),EKeys::RightMouseButton))Advance();break;
+    case 480:
+        H->ItemMenuKey(this,EKeys::Escape);
+        if(Click(Shelf(K,B),EKeys::RightMouseButton))Advance();return;
+    case 481:
+    {
+        const auto& M=H->ItemMenu;
+        const int Last=M.Lines.Num()-1;
+        if(!Test(M.Open()&&Last>0&&M.Lines[Last].Op==EFogItemOp::Offer&&M.Tile.State==B&&
+            M.Row(M.At+FVector2D(40,M.Top()+Last*M.Step+1))<0,TEXT("separate final offer on the other exact magazine")))return;
+        TakeFrame(TEXT("staging-offer"));
+        if(Click(Physical(M.At+FVector2D(62,M.Top()+(Last+.5)*M.Step))))Advance();
+        return;
+    }
+    case 482:
+        if(Test(Page==EFogPage::Market&&bSelling&&OfferRow==FindPiece(L.Shelves,K,B)&&V->Expected==L.Revision&&
+            Kept(),TEXT("market opened on the right physical twin without selling or moving anything")))EndBench();
+        return;
     case 14:
         if(!Test(H->ItemMenu.Open()&&H->ItemMenu.Place==EFogItemPlace::Pack&&H->ItemMenu.Tile==Mixed,
             TEXT("right-click inspects the exact staged item")))return;
         TakeFrame(TEXT("staging-menu"));
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeMenuCheck")))
+        {
+            const auto& Menu=H->ItemMenu;
+            if(!Test(!Menu.Lines.ContainsByPredicate([](const auto& Line){return Line.Risk();}),
+                TEXT("carried mixed magazine is not a market offer")))return;
+            for(int I=0;I<8;++I)
+            {
+                auto Copy=Menu;
+                Copy.Expanded=(I&4)!=0;
+                Copy.Extent={42,84};Copy.Origin={(I&1)?H->Width-42.:0.,(I&2)?H->Height-84.:0.};
+                Copy.PlaceNear(H->Width,H->Height);
+                if(!Test(Copy.At.X>=10&&Copy.At.Y>=10&&Copy.At.X+Copy.Width<=H->Width-10&&
+                    Copy.At.Y+Copy.Height()<=H->Height-10&&
+                    (Copy.At.X+Copy.Width<=Copy.Origin.X||Copy.At.X>=Copy.Origin.X+42),
+                    TEXT("expanded and collapsed corners keep the entire tile and panel on screen")))return;
+            }
+            V->Expected=L.Revision;
+            Advance(480);return;
+        }
         if(!Test(!V->Choose(Pack,0)&&Kept(),TEXT("cannot detach nonempty pack")))return;
         {
             using namespace CabinStock;
