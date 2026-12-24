@@ -202,7 +202,7 @@ FString AFogRun::GateNote(int32 Gate,const FFogRunner& Who,bool Nearby)const
     if(S.MapId==Fog::Lab&&Gate==Fog::East)
     {
         if(S.LabTravel<1.f&&!S.bLabAdmit)return TEXT("先搜索 06 门禁台");
-        if(S.LabTravel<1.f)return TEXT("06 正在开门");
+        if(S.LabTravel<1.f)return TEXT("06 号门开启中");
         if(!Who.Count(7))return TEXT("把核心区黑匣装进背包");
     }
     if(TimedService(Gate))
@@ -534,7 +534,7 @@ void AFogRun::Use(int32 Id,bool Inspect)
     if(!Id&&!SharedRound&&Who.Exit>=0&&Who.IsActive())
     {
         Who.Exit=INDEX_NONE;Who.Waiting=0.f;
-        BoardingStop=TEXT("已取消返航");BoardingStopUntil=R().Elapsed+1.2f;
+        BoardingStop=TEXT("已取消撤离");BoardingStopUntil=R().Elapsed+1.2f;
         return;
     }
     if(!Who.IsActive()||!Ch||Ch->Transit.IsBusy()||Ch->bHauling||

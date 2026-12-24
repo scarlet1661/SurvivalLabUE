@@ -201,6 +201,32 @@ void ARidgeController::StreetTest()
              Hall?!Run->Path.To(Here,Fog::FStreet::Lower(),false,false).IsEmpty():Run->Path.To(Here,FVector(2200,-1240,0),false,true).IsEmpty())&&
             Run->GateTime(Fog::West)==7&&Run->GateTime(Fog::East)==4&&
             !Run->Open(Fog::Train,W)&&!Run->Open(Fog::Air,W),TEXT("perimeter connected with the expected interior access restrictions")))return;
+        // Compare live gate actors and the player-facing route titles, not
+        // just the catalogue. West is north-west on each of these four maps.
+        static const TCHAR* ALabels[]={TEXT("货站栈桥"),TEXT("主楼渡口"),TEXT("后勤出口"),TEXT("校区西门")};
+        static const TCHAR* BLabels[]={TEXT("南线接驳"),TEXT("后院车道"),TEXT("货运井"),TEXT("装卸站")};
+        for(int32 PortIndex=0;PortIndex<2;++PortIndex)
+        {
+            const int32 Port=Fog::West+PortIndex;
+            const FVector Location=Run->Spot(Port);
+            const FString Display=Run->PlaceName(Port);
+            if(!Proof(Display.StartsWith(PortIndex?TEXT("B "):TEXT("A "))&&
+                Display.Contains((PortIndex?BLabels:ALabels)[Map-Fog::Tiger])&&
+                Display==Fog::FStreet::Sector(Map,Location)&&
+                (PortIndex?(Location.X>8000&&Location.Y>1700):(Location.X< -3650&&Location.Y< -1650)),
+                TEXT("physical gate, route title and near-location banner agree")))return;
+        }
+        if(Campus&&!Proof(Run->PlaceName(5)==TEXT("06  救济点")&&Run->PlaceName(7)==TEXT("08  失物招领")&&
+            Run->PlaceName(17)==TEXT("18  远岬站玉米货柜")&&Run->Spot(5).X<0&&Run->Spot(7).X>0&&
+            Run->Spot(17).X>6300&&Run->Spot(17).Y<0&&Run->PlaceName(17)==Fog::FStreet::Sector(Map,Run->Spot(17)),
+            TEXT("relief, lost property and grain names agree with painted numbers and entrance side")))return;
+        if(Lab&&!Proof(Run->PlaceName(5)==TEXT("06  门禁台")&&Run->Spot(5).X<320&&
+            Run->PlaceName(9)==TEXT("10  档案机房")&&Run->Spot(9).X>320&&
+            Run->PlaceName(17)==TEXT("18  核心机柜")&&Run->Spot(17).X>5580,
+            TEXT("06 desk before the locked door, 10 and 18 behind it")))return;
+        if(Hall&&!Proof(Run->PlaceName(Fog::LabAccess)==TEXT("B1  实验室入口")&&
+            Run->PlaceName(Fog::LabAccess)==Fog::FStreet::Sector(Map,Run->Spot(Fog::LabAccess))&&
+            Run->Spot(Fog::LabAccess).Z== -320,TEXT("B1 passage is separate from ground-floor exits")))return;
         UE_LOG(LogTemp,Display,TEXT("STREET_ROUTES %s cases=35 gates=2 walls=%d actors=%d"),*Option,Run->Path.Blocks.Num(),S.Runners.Num());
         SetControlRotation(FRotator::ZeroRotator);Inject(EKeys::W,true);Advance();return;
     }

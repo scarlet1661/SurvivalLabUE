@@ -133,7 +133,7 @@ void ARidgeHUD::LineDisplay(ARidgeController* PC,AFogRun* Run)
         const bool Stamp=W.Count(1)>0;
         Label(Stamp?TEXT("邮戳到手    /    选择路线"):TEXT("已收货    /    还缺车站邮戳"),X+13,Y+9,17,Ivory);
         Label(Stamp?FString(TEXT("再取一区    委托 + "))+Credit(800+240*S.Level):TEXT("7    追踪委托所需物资"),X+13,Y+43,16,Warm);
-        Label(TEXT("2    标记返航口，携带物资登乘"),X+13,Y+79,16,Moss);
+        Label(TEXT("2    标记撤离口，携货登乘"),X+13,Y+79,16,Moss);
     }
     else if((S.Focus==7||AtBox||W.bMail||S.Elapsed-L.LastPing<3.f)&&W.Exit<0&&!L.bGone)
     {

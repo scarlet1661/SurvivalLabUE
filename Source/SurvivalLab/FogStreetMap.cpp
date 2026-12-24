@@ -69,26 +69,51 @@ void ARidgeHUD::StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,flo
     }
     if(Full&&S.City())
     {
-        // Keep type clear of real, visible markers. Do not consult unopened
-        // contents or uncharted drops when positioning landmark names.
+        // Reserve only public or already discovered markers. A closed crate's
+        // contents must never influence what the player can see on the map.
+        TArray<FBox2D,TInlineAllocator<48>> Occupied;
+        auto Reserve=[&](FVector2D P,double Radius)
+        {
+            const FVector2D Extent(Radius,Radius);
+            Occupied.Emplace(P-Extent,P+Extent);
+        };
+        for(const auto& Bin:S.Caches)
+            if(Bin.Serial<Fog::FirstDrop&&Bin.ChartedFor(Me))Reserve(At(Bin.Position),6);
+        Reserve(At(Here),14);
+        for(int Gate:{Fog::West,Fog::East})Reserve(At(Run->Spot(Gate)),15);
+        if(S.MapId==Fog::Hall)Reserve(At(Fog::FStreet::Lower()),10);
+        if(Goal>=0)Reserve(At(Run->Spot(Goal)),24);
+        // A route can cross a word even if both endpoints are far from it.
+        auto Crosses=[&](const TArray<FVector>& Path,bool Planned,FVector2D P,FVector2D Extent)
+        {
+            if(Path.IsEmpty())return false;
+            FVector2D Prev=At(Planned?Here:Path[0]);
+            for(const FVector& Point:Path)
+            {
+                const auto Next=At(Point),D=(Next-Prev)*.5,M=(Prev+Next)*.5-P;
+                Prev=Next;
+                if(FMath::Abs(M.X)>Extent.X+FMath::Abs(D.X)||FMath::Abs(M.Y)>Extent.Y+FMath::Abs(D.Y))continue;
+                if(FMath::Abs(M.X*D.Y-M.Y*D.X)<=Extent.X*FMath::Abs(D.Y)+Extent.Y*FMath::Abs(D.X))return true;
+            }
+            return false;
+        };
         auto Name=[&](float A,float B,const TCHAR* Caption,FLinearColor Color)
         {
             const auto Centre=At({A,B,0});
-            const float Half=FMath::Clamp(FCString::Strlen(Caption)*7.5f+9,29.f,47.f);
-            const FVector2D Choices[]={{0,0},{0,-22},{0,22},{-22,0},{22,0},
-                {-24,-20},{24,-20},{-24,20},{24,20},{0,-38},{0,38},{-43,0},{43,0}};
+            const float Half=FMath::Clamp(FCString::Strlen(Caption)*7.5f+9,29.f,64.f);
+            const FVector2D Extent(Half+2,14);
+            const FVector2D Choices[]={{0,0},{0,-23},{0,23},{-22,0},{22,0},
+                {-24,-23},{24,-23},{-24,23},{24,23},{0,-40},{0,40},{-43,0},{43,0},
+                {-36,-36},{36,-36},{-36,36},{36,36},{0,-56},{0,56},{-58,0},{58,0},
+                {-25,-56},{25,-56},{-25,56},{25,56},{-56,-25},{56,-25},{-56,25},{56,25}};
             for(auto Delta:Choices)
             {
                 const auto P=Centre+Delta;
                 if(P.X-Half<L||P.X+Half>L+U||P.Y-12<T||P.Y+12>T+V)continue;
-                bool Covered=false;
-                for(const auto& Bin:S.Caches)
-                {
-                    if(Bin.Serial>=Fog::FirstDrop||!Bin.ChartedFor(Me))continue;
-                    const auto Q=At(Bin.Position);
-                    if(FMath::Abs(Q.X-P.X)<Half+8&&FMath::Abs(Q.Y-P.Y)<20){Covered=true;break;}
-                }
-                if(Covered)continue;
+                const FBox2D Bounds(P-Extent,P+Extent);
+                if(Occupied.ContainsByPredicate([&](const FBox2D& Area){return Area.Intersect(Bounds);}))continue;
+                if((!S.bEnded&&Crosses(Run->Hint,true,P,Extent+FVector2D(6,6)))||Crosses(S.Trail,false,P,Extent+FVector2D(2,2)))continue;
+                Occupied.Add(Bounds);
                 Plate(P.X-Half,P.Y-12,Half*2,24,Veil,4);
                 Type(Caption,P.X-Half+2,P.Y,Half*2-4,15,Color,Heavy,.5f);
                 break;
@@ -96,32 +121,32 @@ void ARidgeHUD::StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,flo
         };
         if(S.MapId==Fog::Campus)
         {
-            Name(-1370,-755,TEXT("救济点"),Moss);
-            Name(783,-1630,TEXT("招领处"),Moss);
+            Name(-1370,-755,TEXT("06 救济点"),Moss);
+            Name(783,-1630,TEXT("08 失物招领"),Moss);
             Name(-500,1920,TEXT("操场"),Ivory);
-            Name(4460,-594,TEXT("远岬货场"),Warm);
-            Name(6650,-1840,TEXT("玉米货柜"),Warm);
+            Name(4460,-594,TEXT("远岬站"),Warm);
+            Name(6650,-2350,TEXT("18 玉米货柜"),Warm);
         }
         else if(S.MapId==Fog::Lab)
         {
             Name(-3420,-1550,TEXT("返回通道"),Moss);
-            Name(-552,-650,TEXT("06 门禁"),S.bLabAdmit?Moss:Warm);
-            Name(2230,-1720,TEXT("档案机房"),Ivory);
+            Name(-552,-650,TEXT("06 号门"),S.bLabAdmit?Moss:Warm);
+            Name(2230,-1720,TEXT("10 档案机房"),Ivory);
             Name(2940,1680,TEXT("资料室"),Ivory);
             Name(7010,-554,TEXT("核心区"),Warm);
         }
         else if(S.MapId==Fog::Hall)
         {
             Name(-1580,-579,TEXT("主楼正门"),Ivory);
-            Name(1270,-553,TEXT("1F  值班"),Ivory);
-            Name(1270,553,TEXT("1F  档案"),Ivory);
-            Name(3680,-471,TEXT("B1 入口"),Warm);
+            Name(1270,-976,TEXT("1F 值班厅"),Ivory);
+            Name(1270,976,TEXT("1F 档案室"),Ivory);
+            Name(3680,-471,TEXT("B1 实验室入口"),Warm);
         }
         else
         {
-            Name(-2750,-1190,TEXT("钟楼"),Ivory);
-            Name(-1180,1380,TEXT("接头窗"),Ivory);
-            Name(2350,-1310,TEXT("监管封存"),Alert);
+            Name(-2750,-1190,TEXT("海关钟楼"),Ivory);
+            Name(-1180,1380,TEXT("接头窗口"),Ivory);
+            Name(2350,-1310,TEXT("监管仓库"),Alert);
             Name(5860,1410,TEXT("货运站"),Ivory);
         }
     }
@@ -189,7 +214,7 @@ void ARidgeHUD::StreetMap(ARidgeController* PC,AFogRun* Run)
     Type(Fog::Time(Run->TimeLeft()),X+983,Y+38,88,25,Run->TimeLeft()<60?Alert:Moss,Dial,1);
     Box(X+1110,Y+17,162,42,TEXT("Enter   继续"),EKeys::Enter);
     StreetPlan(PC,Run,X+22,Y+95,859,514,true);
-    Type(TEXT("点击箱子或出口标记     ·     空心为已搜索"),X+22,Y+654,423,16,Paper);
+    Type(TEXT("点击箱子或撤离口标记     ·     空心为已搜索"),X+22,Y+654,423,16,Paper);
     for(int I=0;I<2;++I)
     {
         const float U=X+561+152*I;
@@ -221,41 +246,41 @@ void ARidgeHUD::StreetMap(ARidgeController* PC,AFogRun* Run)
     if(S.MapId==Fog::Campus)
     {
         Box(A,Y+500,108,46,TEXT("3  物资"),EKeys::Three);
-        Box(A+116,Y+500,117,46,TEXT("4  救济"),EKeys::Four,Goal==Fog::AidHall);
+        Box(A+116,Y+500,117,46,TEXT("4   救济点"),EKeys::Four,Goal==Fog::AidHall);
         Box(A+241,Y+500,124,46,TEXT("5  货柜"),EKeys::Five,Goal==Fog::Maize);
-        Box(A,Y+560,148,43,TEXT("6   招领处"),EKeys::Six,Goal==Fog::LostAndFound);
-        Type(Run->Player().Visited.Contains(Fog::LostAndFound)?TEXT("半张复写回执"):TEXT("06 号有药品和水"),A+162,Y+583,202,16,Moss,Heavy);
-        Type(Run->Player().Visited.Contains(Fog::Maize)?TEXT("玉米入库单内夹着退出申请。"):TEXT("18 号柜开口朝西，沿黄线进箱取货。"),A,Y+639,361,16,Paper);
+        Box(A,Y+560,148,43,TEXT("6   失物招领"),EKeys::Six,Goal==Fog::LostAndFound);
+        Type(Run->Player().Visited.Contains(Fog::LostAndFound)?TEXT("半张复写回执"):TEXT("06 救济点有药品和水"),A+162,Y+583,202,16,Moss,Heavy);
+        Type(Run->Player().Visited.Contains(Fog::Maize)?TEXT("玉米入库单内夹着退出申请。"):TEXT("远岬站 18 玉米货柜 · 从西侧进入"),A,Y+639,361,16,Paper);
     }
     else if(S.MapId==Fog::Lab)
     {
         Box(A,Y+500,115,46,TEXT("3  物资"),EKeys::Three);
-        Box(A+123,Y+500,116,46,TEXT("4  门禁"),EKeys::Four,Goal==Fog::AccessDesk);
+        Box(A+123,Y+500,116,46,TEXT("4  门禁台"),EKeys::Four,Goal==Fog::AccessDesk);
         if(S.LabTravel>=1.f)
         {
-            Box(A+248,Y+500,117,46,TEXT("5  档案"),EKeys::Five,Goal==Fog::RecordsCase);
+            Box(A+248,Y+500,117,46,TEXT("5  档案机房"),EKeys::Five,Goal==Fog::RecordsCase);
             Box(A,Y+562,170,46,TEXT("6   核心机柜"),EKeys::Six,Goal==Fog::CoreCase);
-            Type(Run->Player().Count(7)?TEXT("黑匣已在背包内"):TEXT("18 号柜 · 黑匣"),A+185,Y+586,179,17,Warm,Heavy);
-            Type(TEXT("10 号柜有保温片。回 A 口无需黑匣。"),A,Y+639,361,16,Paper);
+            Type(Run->Player().Count(7)?TEXT("黑匣已在背包内"):TEXT("18 核心机柜 · 黑匣"),A+185,Y+586,179,17,Warm,Heavy);
+            Type(TEXT("10 档案机房有保温片 · A 口无需黑匣"),A,Y+639,361,16,Paper);
         }
         else
         {
             Type(TEXT("06 号门   /   受限区域"),A,Y+590,345,19,Warm,Heavy);
-            Type(TEXT("完整搜完门禁台，再到资料室和核心区。"),A,Y+628,361,16,Paper);
+            Type(TEXT("搜完 06 门禁台，穿过 06 号门进档案走廊"),A,Y+628,361,16,Paper);
         }
     }
     else if(S.MapId==Fog::Hall)
     {
         Box(A,Y+500,153,46,TEXT("3   寻找物资"),EKeys::Three);
-        Box(A+164,Y+500,201,46,TEXT("4   实验室入口"),EKeys::Four,Goal==Fog::LabAccess);
+        Box(A+164,Y+500,201,46,TEXT("4   B1 实验室入口"),EKeys::Four,Goal==Fog::LabAccess);
         const bool Down=Run->Player().Body->FootPoint().Z< -120;
-        Type(Down?TEXT("B1   在尽头按 F 选择去向"):TEXT("1F   穿过值班厅可下楼"),A,Y+591,360,19,Warm,Heavy);
-        Type(Down?TEXT("折返须到地面撤离，深入会带上随身物资。"):TEXT("地下可带货前往实验室，回程请选 A 或 B。"),A,Y+627,361,16,Paper);
+        Type(Down?TEXT("B1   在实验室入口按 F 选去向"):TEXT("1F   穿过值班厅下到 B1"),A,Y+591,360,19,Warm,Heavy);
+        Type(Down?TEXT("去实验室会保留物资和伤情，上楼可撤离"):TEXT("B1 通往实验室 · 撤离请走地面 A 或 B 口"),A,Y+627,361,16,Paper);
     }
     else Box(A,Y+500,365,46,TEXT("3   寻找物资"),EKeys::Three);
     if(S.MapId==Fog::Tiger)
     {
-        Type(TEXT("封存库暂停通行"),A,Y+593,345,18,Warm,Heavy);
-        Type(TEXT("走钟楼后街或南侧货道都能回船。"),A,Y+629,350,16,Paper);
+        Type(TEXT("监管仓库暂停通行"),A,Y+593,345,18,Warm,Heavy);
+        Type(TEXT("海关钟楼往西北到 A · 货运站往东南到 B"),A,Y+629,350,16,Paper);
     }
 }

@@ -27,6 +27,14 @@ if(FParse::Value(FCommandLine::Get(),TEXT("RidgeBoarding="),BoardMap))
     {
         if(Elapsed<.4f)return;
         if(!Guard(S.MapId==BoardMap&&S.bPractice&&!S.bEnded,TEXT("gate map loaded")))return;
+        if(!S.City())
+        {
+            static const TCHAR* Plates[]={TEXT("西门 01"),TEXT("东门 02"),TEXT("北线应急口 03"),TEXT("南线列车 04"),TEXT("空运坪 05")};
+            for(int32 I=Fog::West;I<=Fog::Air;++I)
+                Require(Run->Node(I)&&Run->PlaceName(I)==Plates[I-Fog::West],TEXT("numbered exit agrees with installed signal plate"));
+            Require(Run->PlaceName(Fog::Dispatch)==TEXT("南线货单 A")&&Run->PlaceName(Fog::Receipt)==TEXT("编组回执 B"),
+                TEXT("trial consignment A and B are stops, not district exits"));
+        }
         for(auto& Other:S.Runners)if(Other.Id&&Other.Pilot.IsValid())
         {
             Other.Pilot->StopRace();Other.Pilot->SetActorTickEnabled(false);Other.NextPlan=1.e5f;

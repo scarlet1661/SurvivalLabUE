@@ -40,7 +40,7 @@ void AFogRun::ReadAccess(int Id,int Serial)
     const auto* C=S.Cache(Serial);
     if(!C||!C->bSearched||Near(Player())!=Serial)return;
     S.bLabAdmit=true;
-    S.News(TEXT("06 门禁核验完毕。资料室开放，往东可到核心区。"));
+    S.News(TEXT("06 号门开启中 · 沿档案走廊向东到核心区"));
     Notify(0,TEXT("门禁已核验    /    06 号门开启中"));
     if(auto* Body=Player().Body.Get())Body->Cue(TEXT("box"),.38f,.68f);
 }

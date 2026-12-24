@@ -33,7 +33,7 @@ FString AFogRun::PlaceName(int32 Id)const
 {
     if(R().City())
     {
-        if(R().MapId==Fog::Hall&&Id==Fog::LabAccess)return TEXT("B1  实验室入口");
+        if(const TCHAR* Sign=Fog::FStreet::Landmark(R().MapId,Id))return Sign;
         if(Id==Fog::West||Id==Fog::East)return Fog::FStreet::Exit(R().MapId,Id==Fog::East);
         if(Id>=0&&Id<Fog::Relay)if(const auto* P=Node(Id))return FString::Printf(TEXT("%02d    %s"),Id+1,*P->Caption);
     }
@@ -330,7 +330,7 @@ void AFogRun::Prepare()
         Round.Trail.Add(Round.Previous);
         Round.Runners.SetNum(1+Fog::Skill(Round.Level).Count);
         for(int32 I=0;I<Round.Runners.Num();++I)Round.Runners[I].Id=I;
-        if(Round.City())Round.News(FString(TEXT("到达"))+Fog::FieldName(Round.MapId)+TEXT("。按 M 查看外围回程。"));
+        if(Round.City())Round.News(FString(TEXT("到达"))+Fog::FieldName(Round.MapId)+TEXT(" · M 查看撤离口"));
         else Round.News(Round.MapId==1?TEXT("到达沉泵湾。泵站轮换水位，走桥可避开深水。"):TEXT("到达北岭转运站。"));
     }
     else

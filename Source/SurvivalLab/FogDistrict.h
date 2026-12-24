@@ -20,7 +20,7 @@ namespace Fog
     inline const TCHAR* FieldCode(int32 Id)
     {
         if(Id==Hall)return TEXT("MAIN HALL");
-        if(Id==Lab)return TEXT("ARCHIVE");
+        if(Id==Lab)return TEXT("LABORATORY");
         if(Id==Campus)return TEXT("CAMPUS");
         return Id==Tiger?TEXT("TIGER MOUTH"):Id==1?TEXT("TIDAL BASIN"):TEXT("NORTH RIDGE");
     }
@@ -48,55 +48,78 @@ namespace Fog
         {
             return InWell(P)?-16.*FMath::Clamp(FMath::FloorToInt((P.X-2500.)/38.)+1,1,20):0.;
         }
+        // Keep the public number and sign in the name, even before a case
+        // has been opened. Private contents never supply a destination.
+        static const TCHAR* Landmark(int Map,int Id)
+        {
+            if(Map==Hall&&Id==LabAccess)return TEXT("B1  实验室入口");
+            if(Map==Campus)
+            {
+                if(Id==AidHall)return TEXT("06  救济点");
+                if(Id==LostAndFound)return TEXT("08  失物招领");
+                if(Id==Maize)return TEXT("18  远岬站玉米货柜");
+            }
+            if(Map==Lab)
+            {
+                if(Id==AccessDesk)return TEXT("06  门禁台");
+                if(Id==RecordsCase)return TEXT("10  档案机房");
+                if(Id==CoreCase)return TEXT("18  核心机柜");
+            }
+            return nullptr;
+        }
         static const TCHAR* Sector(int Map,const FVector& P)
         {
             if(Map==Campus)
             {
                 if(P.X>=4230)
                 {
-                    if(P.X>=6347&&P.X<6953&&FMath::Abs(P.Y+1420)<122)return TEXT("远岬站   /   玉米货柜");
-                    return P.Y<0?TEXT("北货场"):TEXT("南货运站");
+                    if(P.X>=6347&&P.X<6953&&FMath::Abs(P.Y+1420)<122)return Landmark(Campus,Maize);
+                    if(P.X>8500&&P.Y>1700)return Exit(Campus,true);
+                    return P.Y<0?TEXT("远岬站北货场"):TEXT("远岬站南货场");
                 }
-                if(P.X< -2260)return TEXT("校区西门");
-                if(P.Y< -510&&P.X<1530)return P.X< -80?TEXT("临时救济点"):TEXT("遗失物招领处");
+                if(P.X< -2260)return P.Y< -1650&&P.X< -3650?Exit(Campus,false):TEXT("校区西门");
+                if(P.Y< -510&&P.X<1530)return P.X< -80?Landmark(Campus,AidHall):Landmark(Campus,LostAndFound);
                 return P.Y>520?TEXT("操场"):TEXT("校园大道");
             }
             if(Map==Lab)
             {
-                if(P.X<300)return P.Y< -570?TEXT("返回通道"):P.X< -2340?TEXT("更衣区"):TEXT("06 门禁厅");
+                if(P.X<320)return P.Y< -570?(P.X< -3600?Exit(Lab,false):TEXT("返回通道")):
+                    P.X< -2340?TEXT("更衣室"):TEXT("06 号门外");
                 if(P.X<5580)return FMath::Abs(P.Y)<570?TEXT("档案走廊"):P.Y<0?TEXT("档案机房"):TEXT("资料室");
+                if(P.X>8100&&P.Y>1480)return Exit(Lab,true);
                 return P.Y>570?TEXT("货运通道"):TEXT("核心区");
             }
             if(Map==Hall)
             {
-                if(InWell(P))return InsideLabDoor(P)?TEXT("B1  实验室入口"):P.X<3260?TEXT("1F / B1  楼梯"):TEXT("B1  地下连廊");
-                if(P.X< -370)return P.Y< -1800?TEXT("西堤渡口"):TEXT("主楼前街");
-                if(P.X>5260)return TEXT("后院车道");
+                if(InWell(P))return InsideLabDoor(P)?Landmark(Hall,LabAccess):P.X<3260?TEXT("1F / B1  楼梯"):TEXT("B1  地下连廊");
+                if(P.X< -370)return P.Y< -1800&&P.X< -3400?Exit(Hall,false):TEXT("主楼前街");
+                if(P.X>5260)return P.X>8500&&P.Y>1700?Exit(Hall,true):TEXT("后院车道");
                 if(FMath::Abs(P.Y)>1800)return P.Y<0?TEXT("北通道"):TEXT("南通道");
                 if(P.Y< -560)return TEXT("1F  值班室");
                 if(P.Y>560)return TEXT("1F  档案室");
                 return TEXT("1F  值班厅");
             }
-            if(P.X>8250&&P.Y>950)return TEXT("南线接驳");
+            if(P.X>8250&&P.Y>950)return Exit(Tiger,true);
             if(P.X>4780)return TEXT("货运站");
-            if(P.X<-3380&&P.Y< -1410)return TEXT("西堤渡口");
-            if(P.X<0)return P.Y<385?TEXT("钟楼街"):TEXT("接头窗口");
-            if(P.Y>570)return TEXT("二号栈台");
-            return P.Y< -1890?TEXT("海关后街"):TEXT("封存库外街");
+            if(P.X<-3380&&P.Y< -1410)return Exit(Tiger,false);
+            if(P.X<0)return P.Y<385?TEXT("海关钟楼街"):TEXT("接头窗口");
+            if(P.Y>570)return TEXT("二号站台");
+            return P.Y< -1890?TEXT("海关后街"):TEXT("监管仓库外街");
         }
         static const TCHAR* Exit(int Map,bool East)
         {
-            if(Map==Campus)return East?TEXT("B   装卸站"):TEXT("A   西校门");
-            if(Map==Lab)return East?TEXT("B   货运井"):TEXT("A   返回通道");
-            if(Map==Hall)return East?TEXT("B   后院车道"):TEXT("A   西堤渡口");
-            return East?TEXT("B   南线接驳"):TEXT("A   西堤渡口");
+            if(Map==Campus)return East?TEXT("B   装卸站"):TEXT("A   校区西门");
+            if(Map==Lab)return East?TEXT("B   货运井"):TEXT("A   后勤出口");
+            if(Map==Hall)return East?TEXT("B   后院车道"):TEXT("A   主楼渡口");
+            return East?TEXT("B   南线接驳"):TEXT("A   货站栈桥");
         }
         static const TCHAR* Advice(int Map,bool East)
         {
-            if(Map==Campus)return East?TEXT("远岬站玉米货柜往东，穿过南货场。"):TEXT("沿救济点北侧回到西校门。");
-            if(Map==Lab)return East?TEXT("从核心区前往货运井，注意沿途掩护。"):TEXT("门禁外沿绿线返回，普通物资也能带走。");
-            if(Map==Hall)return East?TEXT("绕过档案室外墙，沿南街向东。"):TEXT("原路出大厅，沿绿线回西堤。");
-            return East?TEXT("穿过货运站，沿橙线走到铁道口。"):TEXT("钟楼背面有绿线，两侧有挡墙。");
+            // The short English words are painted on the physical gates.
+            if(Map==Campus)return East?TEXT("DOCK · 沿远岬站南货场向东"):TEXT("SCHOOL · 从救济点向西北");
+            if(Map==Lab)return East?TEXT("FREIGHT · 带黑匣从核心区往东南"):TEXT("RETURN · 走 06 号门外的返回通道");
+            if(Map==Hall)return East?TEXT("COURT · 绕过档案室沿南街向东"):TEXT("QUAY · 值班厅向西北到西堤渡口");
+            return East?TEXT("RAIL · 穿过货运站往东南"):TEXT("QUAY · 海关钟楼西北的西堤渡口");
         }
         static FVector Entry(int32 Map,int32 Id)
         {

@@ -77,7 +77,7 @@ bool ARidgeHUD::DrawFog(ARidgeController* PC,ARidgeCharacter* Ch)
             if(Moving)
             {
                 const float Remaining=FMath::Max(.1f,Run->GateTime(Exit)-Rider.Waiting);
-                Status=Run->PlaceName(Exit)+FString::Printf(TEXT("   返航 %.1f 秒   ·   %s 取消"),Remaining,*PC->KeyName(EKeys::F));
+                Status=Run->PlaceName(Exit)+FString::Printf(TEXT("   撤离 %.1f 秒   ·   %s 取消"),Remaining,*PC->KeyName(EKeys::F));
             }
             else if(Status.IsEmpty())
             {
@@ -450,7 +450,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     if(S.MapId==Fog::Lab&&!FocusedView&&!Ch->bClose&&Me.Exit<0&&PC->Page==EFogPage::Field)
     {
         const FString Room=Fog::FStreet::Sector(S.MapId,Ch->FootPoint());
-        const TCHAR* Advice=!S.bLabAdmit?TEXT("M  4   搜索门禁台"):S.LabTravel<1.f?TEXT("06  开门中"):
+        const TCHAR* Advice=!S.bLabAdmit?TEXT("M  4   搜索门禁台"):S.LabTravel<1.f?TEXT("06 号门开启中"):
             Me.Count(7)?TEXT("黑匣在包   B 口可用"):TEXT("M  5 档案   6 核心");
         Plate(31,100,311,34,Veil,5);
         Type(Room+TEXT("   /   ")+Advice,42,117,289,16,S.bLabAdmit?Moss:Warm,Heavy);
@@ -460,11 +460,11 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         const float X=CX-211,Y=Height*.61f;
         Plate(X,Y,422,118,Opacity(Carbon,.94f),6);
         Panel(X,Y,4,118,Warm);
-        Type(TEXT("B1    /    主楼下层"),X+20,Y+18,219,18,Paper,Heavy);
+        Type(TEXT("主楼 B1  实验室入口"),X+20,Y+18,219,18,Paper,Heavy);
         Type(FString::Printf(TEXT("随身货值  %d CR"),Me.Value()),X+241,Y+18,161,16,Warm,Dial,1);
-        Type(TEXT("1    标记出口"),X+20,Y+50,171,19,Moss,Heavy);
+        Type(TEXT("1    标记撤离口"),X+20,Y+50,171,19,Moss,Heavy);
         Type(TEXT("2    前往实验室"),X+207,Y+50,195,19,Warm,Heavy);
-        Type(TEXT("上楼后可登乘返航"),X+20,Y+77,171,15,Paper);
+        Type(TEXT("上楼到 A 或 B 口撤离"),X+20,Y+77,171,15,Paper);
         Type(TEXT("继续探索，保留物资和伤情"),X+207,Y+77,199,15,Paper);
         Type(TEXT("F  取消     ·     行动仍在继续"),X+20,Y+101,382,14,Ash);
     }
@@ -475,8 +475,8 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         {
             const bool Low=Foot.Z< -140;
             const bool Arrival=Fog::FStreet::InsideLabDoor(Foot);
-            const FString LabelText=Arrival?TEXT("B1    ")+PC->KeyName(EKeys::F)+TEXT("   选择去向"):
-                Low?TEXT("B1   东侧实验室    /    西侧回大厅"):
+            const FString LabelText=Arrival?TEXT("B1  实验室入口  ")+PC->KeyName(EKeys::F)+TEXT("   选择去向"):
+                Low?TEXT("B1   向东去实验室 · 向西回值班厅"):
                 FString(Fog::FStreet::Sector(S.MapId,Foot))+(Focus==Fog::LabAccess?TEXT("    /    沿黄线下楼"):TEXT("    /    M 路线"));
             Plate(31,100,311,34,Veil,5);
             Type(LabelText,42,117,288,16,Low?Warm:Paper,Heavy);
@@ -576,7 +576,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         const float Need=Run->GateTime(Me.Exit);
         LedgerLeaf(CX-222,B+9,444,67,SeaInk,Moss,.10f);
         Glyph(Icon::Gate,CX-199,B+27,25,Moss);
-        Type(Run->PlaceName(Me.Exit)+FString(TEXT("   返航中")),CX-159,B+29,243,20,Ivory,Heavy);
+        Type(Run->PlaceName(Me.Exit)+FString(TEXT("   撤离中")),CX-159,B+29,243,20,Ivory,Heavy);
         Type(PC->KeyName(EKeys::F)+TEXT(" 取消   ·   离开候乘区也会取消"),CX-159,B+55,243,15,Paper);
         Type(FString::Printf(TEXT("%.1f s"),FMath::Max(.1f,Need-Me.Waiting)),CX+95,B+39,103,26,Moss,Dial,1);
         Meter(CX-222,B+72,444,5,Me.Waiting/Need,Moss);
