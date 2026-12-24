@@ -4,6 +4,30 @@
 #include "FogOrigin.h"
 #include "Engine/World.h"
 
+void AFogCabin::DrawDestinations(ARidgeHUD& H,float X,float Y,float Span)const
+{
+    using namespace FogStyle;
+    const auto* V=PC->Voyage();
+    const float W=(Span-10.f)*.5f;
+    const bool Locked=V->Suspended();
+    const bool HasTent=V->Ledger.Camp.Pitched();
+    for(int Slot=0;Slot<2;++Slot)
+    {
+        const float A=X+Slot*(W+10.f);
+        const bool Hover=H.Over(A,Y,W,62);
+        const auto Accent=Locked?Ash:Slot?SeaGlass:Brass;
+        H.Plate(A,Y,W,62,Hover?SelectedInk:Opacity(Carbon,.92f),6);
+        H.Panel(A,Y+1,3,60,Accent);
+        H.Glyph(Locked?Icon::Pause:Slot?Icon::People:Icon::Hill,A+13,Y+19,24,Accent);
+        H.Type(Slot?TEXT("多人联机"):TEXT("野外基地"),A+48,Y+19,W-92,19,Hover?Warm:Ivory,Heavy);
+        H.Type(Locked?TEXT("先结束暂存行动"):Slot?TEXT("局域网 · 2 至 4 人"):
+            HasTent?TEXT("返回帐篷"):FogReach::Member(*PC).IsValid()?TEXT("选址与扎营"):V->bWriteBlocked?TEXT("仅可勘察"):TEXT("勘察 · 船舱 K 登记"),
+            A+48,Y+43,W-55,15,Locked?Warm:Paper);
+        H.KeyTag(A+W-38,Y+19,26,Slot?TEXT("I"):TEXT("5"),Hover);
+        H.Buttons.Add({{A,Y},{W,62},Slot?EKeys::I:EKeys::Five});
+    }
+}
+
 void ARidgeHUD::CabinUI(AFogCabin* Space)
 {
     using namespace FogStyle;
@@ -16,7 +40,7 @@ void ARidgeHUD::CabinUI(AFogCabin* Space)
     if(Space->Shore.Active())
     {
         Space->Shore.Draw(*this,Canvas);
-        Box(Width*.5f-15,(Height-768)*.5f+18,162,46,TEXT("5  荒地选址"),EKeys::Five);
+        Box(Width*.5f-15,(Height-768)*.5f+18,162,46,V->Ledger.Camp.Pitched()?TEXT("5  返回基地"):TEXT("5  基地选址"),EKeys::Five);
         if(GetWorld()->GetTimeSeconds()<Space->MessageUntil&&!Space->Hint.IsEmpty())
         {
             Panel(Width*.5f-230,Height*.5f-32,460,64,Shade);
@@ -52,6 +76,7 @@ void ARidgeHUD::CabinUI(AFogCabin* Space)
     if(Screen==ECabinPage::Drawer){DrawerUI(Space);return;}
     if(Screen==ECabinPage::Room)
     {
+        Space->DrawDestinations(*this,42,32,438);
         if(UFogOrigin::CanInvite(*PC))
             Type(PC->PersonalStory->Path?TEXT("K    补录呼号"):TEXT("K    补录当班经历"),Width-300,Height-74,258,17,Warm,Heavy,1.f);
         Type(TEXT("Y    回看开场新闻"),Width-260,Height-40,218,16,Opacity(Paper,.88f),Body,1.f);
@@ -74,7 +99,7 @@ void ARidgeHUD::CabinUI(AFogCabin* Space)
             Type(Space->Title(I),A+48,B+21,122,17,Ivory,Heavy);
         }
         if(!PC->bCaptured&&!PC->bTesting)
-            Type(TEXT("单击进入视角"),Width*.5f-140,Height-78,280,17,Ivory,Heavy,.5f);
+            Type(TEXT("单击空白处进入视角"),Width*.5f-140,Height-78,280,17,Ivory,Heavy,.5f);
         // The very first world view is still at the training spawn. Blend only
         // after the newly boarded pawn has supplied its first eye transform.
         const float Age=Space->GetGameTimeSinceCreation();

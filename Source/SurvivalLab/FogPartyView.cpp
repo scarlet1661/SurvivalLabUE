@@ -1,4 +1,5 @@
 #include "FogParty.h"
+#include "FogCabin.h"
 #include "FogBuddy.h"
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
@@ -49,6 +50,11 @@ bool UFogParty::Input(ARidgeController& PC,FKey K)
         else if(K==EKeys::D&&!bPasted)Field=1-Field;
         else if(K==EKeys::T&&!bPasted)bOpposed=!bOpposed;
         else if(K==EKeys::Enter)Open(PC);
+        if(!bChoose&&!Active()&&!PC.bChangingWorld&&PC.Quarters&&PC.Quarters->bPartyFromCabin)
+        {
+            PC.Quarters->bPartyFromCabin=false;
+            PC.ViewPage(EFogPage::Field);
+        }
         return true;
     }
     if(K==EKeys::Escape)

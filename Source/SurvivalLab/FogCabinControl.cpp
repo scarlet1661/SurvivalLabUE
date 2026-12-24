@@ -80,6 +80,29 @@ bool AFogCabin::Route(FKey K)
         Board(false);
         return true;
     }
+    // Use the normal destination handlers so a shortcut can never create
+    // a room, register a lot or consume supplies on behalf of the player.
+    const bool Depot=PC->Page==EFogPage::Depot;
+    if((Depot||PC->Page==EFogPage::Field)&&Panel==ECabinPage::Room&&DeckShift<0&&
+       !Shore.Active()&&(K==EKeys::Five||K==EKeys::I))
+    {
+        auto* V=PC->Voyage();
+        if(!V||PC->bFitDrag)return true;
+        if(V->Suspended())
+        {
+            if(Depot)V->Report=TEXT("先继续并结束暂存行动");
+            else Tell(TEXT("按 Esc 继续并结束暂存行动"));
+            return true;
+        }
+        if(K==EKeys::Five)Reach.Visit(*this);
+        else if(!Depot)
+        {
+            bPartyFromCabin=true;
+            Go(EKeys::I);
+        }
+        else return false;
+        return true;
+    }
     if(PC->Page!=EFogPage::Field)return false;
     if(Panel!=ECabinPage::Room)
     {
@@ -98,7 +121,12 @@ bool AFogCabin::Route(FKey K)
     }
     if(K==EKeys::K){UFogOrigin::Invite(*PC);return true;}
     if(K==EKeys::Y){PC->PlayNews(true);return true;}
-    if(K==EKeys::LeftMouseButton)PC->SetCapture(true);
+    if(K==EKeys::LeftMouseButton)
+    {
+        if(!PC->bCaptured&&PC->PointerDownAt.X>=0)
+            if(auto* HUD=Cast<ARidgeHUD>(PC->GetHUD());HUD&&HUD->DispatchClick(PC->PointerDownAt.X,PC->PointerDownAt.Y))return true;
+        PC->SetCapture(true);
+    }
     else if(K==EKeys::L)PC->SetCapture(!PC->bCaptured);
     else if(K==EKeys::Escape||K==EKeys::Enter)Go({});
     else if(K==EKeys::F)Use(Target());

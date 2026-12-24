@@ -109,6 +109,8 @@ public:
     bool Inside()const{return bAboard;}
     friend struct FFogReach;
     FFogReach Reach;
+    bool bPartyFromCabin=false;
+    void DrawDestinations(ARidgeHUD& H,float X,float Y,float Span)const;
     FFogShore Shore;
     ECabinPage Panel=ECabinPage::Room;
     float Aperture=0.f;

@@ -82,7 +82,7 @@ struct FFogReach
     void Prompt(ARidgeHUD& H,const AFogCabin& Cabin)const;
     TArray<TWeakObjectPtr<USceneComponent>> Parts;
     bool Active()const{return !Parts.IsEmpty();}
-    bool bValid=false,bMap=false;
+    bool bValid=false,bMap=false,bFromDepot=false;
     double Poll=0;
     int Selected=INDEX_NONE;
     int Here(const AFogCabin& Cabin)const;

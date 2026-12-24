@@ -110,5 +110,5 @@ void FFogReach::Draw(ARidgeHUD& H,const AFogCabin& Cabin)const
     if(Confirm)H.Box(X+944,B+349,294,56,TEXT("Enter  确认登记 ")+FogReach::Name(Id),EKeys::Enter,true);
     H.Box(X+116,Y+624,201,51,TEXT("Esc  继续查看现场"),EKeys::Escape);
     if(Selected<0)H.Box(X+363,Y+624,222,51,TEXT("I  邀请与回访"),EKeys::I);
-    H.Box(X+1050,Y+624,187,51,TEXT("G  返回泊灯号"),EKeys::G);
+    H.Box(X+1050,Y+624,187,51,bFromDepot?TEXT("G  返回行动台"):TEXT("G  返回泊灯号"),EKeys::G);
 }

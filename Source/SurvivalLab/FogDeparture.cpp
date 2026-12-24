@@ -246,21 +246,28 @@ void ARidgeHUD::Departure(ARidgeController* PC)
     }
     ActionButton(B,Y+655,W,62,S.bIncoming?TEXT("Enter  继续前往实验室"):Saved?TEXT("Enter  继续行动"):Practice?TEXT("Enter  开始演练"):Register?TEXT("Enter  枪匠报到"):TEXT("Enter  出击"),EKeys::Enter);
     if(!V->Report.IsEmpty())StatusBand(Mid-226,Y+87,452,V->Report,Warm);
-    Buttons.Add({{Mid-223.,Y+92.},{446.,576.},EKeys::F12});
-    const float Card=Y+675;
-    if(!Saved&&!PC->bFitDrag)Box(Mid+108,Card,150,42,TEXT("I  局域网"),EKeys::I);
-    if(PC->bFitDrag||Over(Mid-223,Y+92,446,576))
+    const bool InCabin=PC->Quarters&&PC->Quarters->Inside();
+    const float Bottom=InCabin?Y+594:Y+668;
+    Buttons.Add({{Mid-223.,Y+92.},{446.,Bottom-Y-92.},EKeys::F12});
+    const float Card=InCabin?Y+603:Y+675;
+    if(InCabin)PC->Quarters->DrawDestinations(*this,Mid-246,Y+655,492);
+    else if(!Saved&&!PC->bFitDrag)Box(Mid+108,Card,150,42,TEXT("I  局域网"),EKeys::I);
+    if(PC->bFitDrag||Over(Mid-223,Y+92,446,Bottom-Y-92))
     {
-        const float Tip=Saved||PC->bFitDrag?Card:Card-43;
+        const float Tip=InCabin?Card-44:Saved||PC->bFitDrag?Card:Card-43;
         Glyph(Icon::Mouse,Mid+110,Tip+11,19,PC->bFitDrag?Warm:Paper);
         Type(TEXT("拖动旋转"),Mid+137,Tip+22,94,15,Paper);
     }
-    if(!Saved)Box(Mid-240,Card,132,42,PC->bDepartureHints?
+    if(!Saved)Box(InCabin?Mid-246:Mid-240,Card,InCabin?164:132,42,PC->bDepartureHints?
         (Refused?TEXT("H  收起提示"):TEXT("H  出击提示")):TEXT("H  恢复提示"),EKeys::H);
+    const float ActorX=InCabin?Mid+82:Mid-98,ActorW=InCabin?164:196;
     if(PC->PersonalStory&&PC->PersonalStory->Fixed())
-        Type(TEXT("面容已固定"),Mid-98,Card+21,196,17,Paper,Heavy,.5f);
-    else Box(Mid-98,Card,196,42,Silver?TEXT("V  Silver H"):TEXT("V  06  行动员"),EKeys::V);
-    Glyph(Icon::Next,Mid+67,Card+12,18,Ash);
+        Type(TEXT("面容已固定"),ActorX,Card+21,ActorW,17,Paper,Heavy,.5f);
+    else
+    {
+        Box(ActorX,Card,ActorW,42,Silver?TEXT("V  Silver H"):TEXT("V  06  行动员"),EKeys::V);
+        Glyph(Icon::Next,ActorX+ActorW-31,Card+12,18,Ash);
+    }
 }
 
 void ARidgeHUD::LinePlan(ARidgeController* PC)

@@ -163,21 +163,26 @@ void FFogReach::Visit(AFogCabin& Cabin)
 {
     auto& PC=*Cabin.PC;
     auto* V=PC.Voyage();
-    if(!V||V->Suspended()||!Cabin.Inside()||Cabin.DeckShift>=0||!Cabin.Shore.Active()||Active())
-    {Cabin.Tell(TEXT("请先结束暂存行动"));return;}
-    if(!Build(Cabin,FogReach::Flats)){Cabin.Tell(TEXT("荒地场景未能加载"));return;}
+    const bool Depot=PC.Page==EFogPage::Depot;
+    if(!V||!Cabin.Inside()||Cabin.DeckShift>=0||Active()||PC.bChangingWorld||
+       (!Depot&&PC.Page!=EFogPage::Field)||(!Cabin.Shore.Active()&&Cabin.Panel!=ECabinPage::Room))return;
+    auto Deny=[&](const TCHAR* Reason){if(Depot)V->Report=Reason;else Cabin.Tell(Reason);};
+    if(V->Suspended()){Deny(TEXT("请先结束暂存行动"));return;}
+    if(!Build(Cabin,FogReach::Flats)){Deny(TEXT("荒地场景未能加载"));return;}
     Solar(Cabin.SolarHour);
-    Cabin.Show(ECabinPage::Room);
-    Cabin.HallFocus=Cabin.CounterFocus=Cabin.CloseLook=0;
     bValid=Book.Read(FogReach::Area(*V));
     const int Id=bValid?Book.Mine(FogReach::Member(PC)):INDEX_NONE;
     const auto& Camp=V->Ledger.Camp;
     const bool Home=Id>=0&&Camp.Home(FogReach::Member(PC),Id);
     if(Home&&!Site.Build(Cabin,FogReach::Flats+FogReach::Center(Id),Camp.Built))
-    {Clear();Cabin.Tell(TEXT("营地设施未能载入，原物资仍保留"));return;}
+    {Clear();Deny(TEXT("营地设施未能载入，原物资仍保留"));return;}
+    bFromDepot=Depot;
+    if(Depot)PC.ViewPage(EFogPage::Field);
+    Cabin.Show(ECabinPage::Room);
+    Cabin.HallFocus=Cabin.CounterFocus=Cabin.CloseLook=0;
     const FVector To=Id<0?Cabin.GetActorLocation()+FogReach::Flats:CenterWorld(Cabin,Id)-FVector(480,0,0);
     FogReach::Move(PC,To,Id<0?-13:0);
-    Cabin.Tell(Id<0?FString(TEXT("沿公路看旧站，绕过高坎去干河床")):FString(TEXT("回到地块   "))+FogReach::Name(Id));
+    Cabin.Tell(Id<0?FString(FogReach::Member(PC).IsValid()?TEXT("沿公路到白色地标，进入地块按 F 选址"):TEXT("可先勘察地形，回舱按 K 登记身份后选址")):FString(TEXT("回到地块   "))+FogReach::Name(Id));
 }
 
 void FFogReach::Clear()
@@ -189,15 +194,17 @@ void FFogReach::Clear()
     LitHour=-1.f;
     Site.Clear();
     Page=Rev=INDEX_NONE;Column=Row=0;Manifest.Reset();
-    Book={};bValid=bMap=false;Poll=0;Selected=INDEX_NONE;
+    Book={};bValid=bMap=bFromDepot=false;Poll=0;Selected=INDEX_NONE;
 }
 
 void FFogReach::Leave(AFogCabin& Cabin)
 {
+    const bool Depot=bFromDepot;
     Clear();
     FogReach::Move(*Cabin.PC,Cabin.GetActorLocation()+FVector(188,0,0),180);
     Cabin.Show(ECabinPage::Room);
-    Cabin.Tell(TEXT("已返回泊灯号"));
+    if(Depot)Cabin.PC->ViewPage(EFogPage::Depot);
+    else Cabin.Tell(TEXT("已返回泊灯号"));
 }
 
 void FFogReach::Step(AFogCabin& Cabin)

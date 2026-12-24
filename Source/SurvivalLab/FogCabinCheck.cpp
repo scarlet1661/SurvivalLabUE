@@ -1,4 +1,5 @@
 #include "FogCabin.h"
+#include "FogParty.h"
 #include "FogSun.h"
 #include "ClinicBody.h"
 #include "Components/SpotLightComponent.h"
@@ -185,6 +186,91 @@ void ARidgeController::CabinBench()
     auto& L=V->Ledger;
     auto& LockerSave=L.Cabin;
     const bool Reading=FParse::Param(FCommandLine::Get(),TEXT("RidgeCabinRead"));
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeDestinations")))
+    {
+        using namespace FogProbe;
+        if(Elapsed<.32f)return;
+        auto* H=Cast<ARidgeHUD>(GetHUD());
+        auto* Team=UFogParty::Get(GetWorld());
+        if(!H||!Team||!V->SlotName(0).StartsWith(TEXT("Test_Fog_Cabin_"))||
+           !FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")))
+        {Check(false,TEXT("isolated destination preview only"));return;}
+        auto& Field=Room->Reach;
+        auto Tap=[&](FKey K)
+        {
+            const auto* B=H->Buttons.FindByPredicate([&](const auto& A){return A.Key==K;});
+            if(!Check(B&&B->Size.X>110&&B->Size.Y>34,TEXT("destination or exit has a public target")))return false;
+            const auto P=FVector2D(H->Left,H->Top)+(B->P+B->Size*.5)*H->Scale;
+            return Check(ProbePointer(GetWorld(),P,EProbe::Down,P)&&ProbePointer(GetWorld(),P,EProbe::Up,P),
+                TEXT("scene viewport consumes actual press and release"));
+        };
+        auto Here=[&](){return Page==EFogPage::Field&&Room->Inside()&&Room->Panel==ECabinPage::Room&&
+            !Field.Active()&&!Team->bChoose&&!bMenu;};
+        auto LiveBase=[&]()
+        {
+            return Field.Active()&&Field.bValid&&Field.Site.Active()==Reading&&
+                (Reading?Field.Here(*Room)==L.Camp.Lot:Field.Book.Mine(FogReach::Member(*this))<0);
+        };
+        switch(Stage)
+        {
+        case 0:
+            if(Elapsed<1.f)return;
+            if(!Check(Here()&&L.Camp.Pitched()==Reading&&!V->Suspended(),TEXT("matching cabin, tent and isolated profile")))return;
+            V->Expected=L.Revision;V->SampleCount=L.Credits;Hotkey(EKeys::L);break;
+        case 1:Shot(TEXT("cabin"));break;
+        case 2:if(!Tap(EKeys::I))return;break;
+        case 3:
+            if(!Check(Team->bChoose&&!Team->Active()&&Page==EFogPage::Depot&&Room->bPartyFromCabin,
+                TEXT("from room to existing LAN chooser with no host launched")))return;
+            Shot(TEXT("party"));break;
+        case 4:if(!Tap(EKeys::Escape))return;break;
+        case 5:
+            if(!Check(Here()&&!Room->bPartyFromCabin,TEXT("back to the same quarters")))return;
+            Hotkey(EKeys::L);break;
+        case 6:if(!Tap(EKeys::Five))return;break;
+        case 7:
+            if(!Check(LiveBase()&&!Field.bFromDepot,TEXT("direct cabin visit, no extra claim or tent")))return;
+            Shot(TEXT("land"));break;
+        case 8:Hotkey(EKeys::G);
+            if(!Check(Here(),TEXT("G returns cabin shortcut to cabin")))return;
+            Hotkey(EKeys::Escape);break;
+        case 9:Shot(TEXT("departure"));break;
+        case 10:if(!Tap(EKeys::Five))return;break;
+        case 11:
+            if(!Check(LiveBase()&&Field.bFromDepot&&Page==EFogPage::Field&&!bFitDrag,
+                TEXT("direct departure view to outdoor lot without spinning the preview")))return;
+            Hotkey(EKeys::M);break;
+        case 12:if(!Tap(EKeys::G))return;break;
+        case 13:
+            if(!Check(!Field.Active()&&Page==EFogPage::Depot,TEXT("map return goes back to action desk")))return;
+            if(!Tap(EKeys::I))return;
+            break;
+        case 14:
+            if(!Check(Team->bChoose&&!Team->Active()&&!Room->bPartyFromCabin,TEXT("party from departure is selection only")))return;
+            Hotkey(EKeys::Escape);
+            if(!Check(!Team->bChoose&&Page==EFogPage::Depot,TEXT("escape returns to action desk")))return;
+            V->Round.bStarted=V->Round.bAway=true;V->Round.bEnded=false;
+            break;
+        case 15:Shot(TEXT("suspended"));break;
+        case 16:if(!Tap(EKeys::Five))return;break;
+        case 17:
+            if(!Check(!Field.Active()&&V->Report.Contains(TEXT("暂存"))&&V->Suspended(),
+                TEXT("a suspended run explains why the camp is unavailable")))return;
+            V->Report.Reset();
+            if(!Tap(EKeys::I))return;
+            break;
+        case 18:
+            if(!Check(!Team->bChoose&&Page==EFogPage::Depot&&V->Report.Contains(TEXT("暂存")),
+                TEXT("a suspended run explains why LAN is unavailable")))return;
+            Hotkey(EKeys::Escape);Hotkey(EKeys::I);Hotkey(EKeys::Five);
+            if(!Check(Here()&&Room->Hint.Contains(TEXT("暂存"))&&V->Suspended(),TEXT("both cabin shortcuts guard a suspended run")))return;
+            V->Round.bStarted=V->Round.bAway=false;
+            if(!Check(L.Credits==V->SampleCount&&L.Revision==V->Expected&&L.Camp.Pitched()==Reading&&
+                !Team->Active()&&!bChangingWorld,TEXT("no fee, save, camp, network or deployment side effects")))return;
+            EndBench();return;
+        }
+        Advance();return;
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeEscapeView")))
     {
         auto* Client=GetWorld()->GetGameViewport();
