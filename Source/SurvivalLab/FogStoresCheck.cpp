@@ -909,7 +909,15 @@ void ARidgeController::StoresBench()
             if(!Test(L.Revision==V->Expected+1&&Outfit(W.Worn)&&W.Worn.Rank[Pack]==3&&W.Vault.Num()==1&&
                 W.Spares.Num()==1&&W.Bullets()==41&&W.Charge==30&&S.Cache(0)->StockCount(RifleFull)==1,
                 TEXT("F6 resume restores every wearable, remaining rounds, vault and changed case")))return;
-            Place(Fog::West);Advance();return;
+            Place(Fog::West);Advance(1901);return;
+        }
+        if(Stage==1901)
+        {
+            // Standing at the pier is no longer consent to leave. Use the
+            // field binding and still require exactly one ledger settlement.
+            if(!Test(!S.bEnded&&W.Exit<0&&W.Waiting==0&&Run->Near(W)==Fog::West,
+                TEXT("unpacking beside the west exit does not board the player")))return;
+            KeyPress(EKeys::F);Advance(1);return;
         }
         if(Stage==1)
         {

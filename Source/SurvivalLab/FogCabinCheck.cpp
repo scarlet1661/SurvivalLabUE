@@ -746,6 +746,24 @@ void ARidgeController::CabinBench()
             Hotkey(EKeys::G);
             if(!Check(Page==EFogPage::Field&&Range->Points.IsEmpty()&&Range->R().Caches.IsEmpty()&&L.Revision==V->Expected,
                 TEXT("closing the empty drop cleans it without touching the ledger")))return;
+            const int Partial=FogStore::Rifle(0,29);
+            if(!Check(Range->ReleaseExtra(Partial,INDEX_NONE,W.Worn.Pouches.IndexOfByKey(Partial))&&Range->R().Caches.Num()==1,
+                TEXT("second drop for aimed pickup on deck")))return;
+            const auto* Drop=Range->Node(Range->R().Caches[0].Serial);
+            if(!Check(Drop&&Drop->Inserts.Num()==1,TEXT("deck drop has a single visual")))return;
+            SetControlRotation((Drop->Inserts[0]->Bounds.Origin-Ch->FieldEye()).Rotation());
+            Advance(218);return;
+        }
+        if(Stage==218)
+        {
+            if(Elapsed<.3f)return;
+            if(!Check(Range->PickupPrompt(Range->Near(W)).Contains(TEXT("拾取")),TEXT("aimed deck prompt is pickup")))return;
+            const auto Previous=W.Worn.Pouches.Num();
+            Key(EKeys::F);Key(EKeys::F);KeyUp(EKeys::F);
+            if(!Check(Page==EFogPage::Field&&W.Worn.Pouches.Num()==Previous+1&&
+                W.Worn.Assigned(FogStore::Rifle(0,29))==1&&W.Charge==30&&Range->Points.IsEmpty()&&
+                Range->R().Caches.IsEmpty()&&L.Revision==V->Expected,TEXT("aimed F recovers one deck mag without issuing, opening or saving")))return;
+            SetControlRotation(FRotator(-.3,0,0));
             Hotkey(EKeys::Three);Advance(67);return;
         }
         if(Stage==67)

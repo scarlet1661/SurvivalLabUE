@@ -52,6 +52,7 @@ void ARidgeController::FogBench()
         return Condition;
     };
     auto& S=V->Round;
+    #include "FogPickupCheck.inl"
     #include "FogOrderStepCheck.inl"
 #include "FogFreightProbe.inl"
     #include "FogExitSurvey.inl"

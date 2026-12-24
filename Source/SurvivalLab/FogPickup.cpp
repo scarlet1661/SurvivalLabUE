@@ -1,0 +1,121 @@
+#include "FogRun.h"
+#include "FogPoint.h"
+#include "FogRoom.h"
+#include "RidgeCharacter.h"
+#include "RidgeSession.h"
+#include "RidgeController.h"
+#include "Components/StaticMeshComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
+
+// Score actual exposed meshes and keep inspection of sealed cases separate.
+// The only obstruction exception is a shelf's own lip, resolved by FogRoom.
+int32 AFogRun::AimPiece(const AFogPoint& Site,const FFogCache& Bin,double& Score)const
+{
+    const auto& W=Player();
+    if(!W.Body.IsValid()||!Bin.Exposed()||Site.IsHidden()||Site.ExposedItems.IsEmpty())return INDEX_NONE;
+    const auto Feet=W.Body->FootPoint();
+    if(FVector::DistSquared2D(Feet,Bin.Position)>181.*181.)return INDEX_NONE;
+    const auto Eye=W.Body->FieldEye();
+    const auto View=W.Body->AimHeading();
+    const auto Axis=View.Vector();
+    double ShelfScore=0.;
+    const bool Fixture=Bin.RoomSlot>=0;
+    if(Fixture&&!FogRoom::Target(W,Site,Bin,Feet,View,true,ShelfScore))return INDEX_NONE;
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(FogLooseReach),false,W.Body.Get());
+    int32 Match=INDEX_NONE;
+    for(int32 I=0;I<Site.ExposedItems.Num()&&Site.Inserts.IsValidIndex(I);++I)
+    {
+        const auto* Piece=Site.Inserts[I].Get();
+        if(!Piece||!Piece->IsVisible()||!Piece->GetStaticMesh())continue;
+        const auto Centre=Piece->Bounds.Origin;
+        const auto Ray=Centre-Eye;
+        const double Forward=Axis.Dot(Ray);
+        const double Radius=FVector::Dist2D(Centre,Feet);
+        if(Forward<1.||Radius>181.||(!Fixture&&FMath::Abs(Centre.Z-Feet.Z)>90.))continue;
+        const auto Bounds=Piece->Bounds.GetBox();
+        const auto Nearest=Bounds.GetClosestPointTo(Eye+Axis*Forward);
+        const double Miss=FVector::Distance(Nearest,Eye+Axis*Forward);
+        // The head stops at -76 degrees. Allow a deliberate downward look
+        // to reach an item resting right underneath the character.
+        const bool AtFeet=!Fixture&&Radius<=32.&&View.Pitch<=-63.;
+        if(!AtFeet&&Miss>FMath::Max(6.,Forward*.095))continue;
+        if(!Fixture&&GetWorld()->LineTraceTestByChannel(Eye,Centre,ECC_Visibility,Query))continue;
+        const double Cost=-400.+Miss+30.*(1.-Axis.Dot(Ray.GetSafeNormal()))+.03*Radius;
+        if(Match<0||Cost<Score){Score=Cost;Match=I;}
+    }
+    return Match;
+}
+
+FString AFogRun::PickupPrompt(int32 Id)const
+{
+    const auto* Stand=Node(Id);
+    const auto* Bin=R().Cache(Id);
+    if(!Stand||!Bin||!Local)return {};
+    if(Bin->ClaimedBy>=0)return TEXT("已有行动员正在拿取");
+    double Score=0.;
+    const int32 At=AimPiece(*Stand,*Bin,Score);
+    if(At<0)return {};
+    PreviewItem=Stand->ExposedItems[At];
+    PreviewItem.Cell=At; // Display index, never a storage address.
+    PreviewSite=Id;PreviewFrame=GFrameCounter;
+    const int32 K=PreviewItem.Kind;
+    const bool Equip=!Player().bHasPack&&FogStore::IsGear(K)&&FogStore::SlotOf(K)==FogStore::Pack;
+    const FString Units=FogStore::IsBox(K)?TEXT(" 发"):TEXT(" ×1");
+    return FString(Equip?TEXT("F   穿上  "):TEXT("F   拾取  "))+FogStore::Label(K)+Units+
+        TEXT("    ·    ")+Local->KeyName(EKeys::G)+TEXT(" 摆放");
+}
+
+void AFogRun::Pickup(int32 Id)
+{
+    using namespace FogStore;
+    auto& W=Player();
+    auto* Stand=Node(Id);
+    auto* Bin=R().Cache(Id);
+    if(!HasAuthority()||!Local||!Stand||!Bin||Local->Page!=EFogPage::Field||R().bAway||
+        !W.Body.IsValid()||!W.Body->Pack()||!W.IsActive())return;
+    if(!W.Body->GetCharacterMovement()->IsMovingOnGround()){Notify(0,TEXT("落地后再拾取。"));return;}
+    if(!Bin->Readable(W)){Notify(0,TEXT("目标暂不可取。"));return;}
+    double Score=0.;
+    const int32 At=AimPiece(*Stand,*Bin,Score);
+    if(At<0){Notify(0,TEXT("请重新对准物品。"));return;}
+    auto Actual=Stand->ExposedItems[At];Actual.Cell=At;
+    if(PreviewSite==Id&&GFrameCounter-PreviewFrame<=2&&!(PreviewItem==Actual))
+    {PreviewSite=INDEX_NONE;Notify(0,TEXT("物品已变化，请重新对准。"));return;}
+    PreviewSite=INDEX_NONE;
+    const auto List=Bin->Shelf(false);
+    const auto* Tile=List.Tiles.FindByPredicate([&](const FFogTile& T)
+    {return T.Kind==Actual.Kind&&T.State==Actual.State;});
+    if(!Tile){Notify(0,TEXT("物品已被取走。"));return;}
+    const int32 K=Tile->Kind;
+    bool Transferred=false;
+    if(Sighting()&&PocketItem(K))
+    {
+        // The range lends ammunition to the belt, even without a backpack.
+        Transferred=IsBox(K)?StackPacket(Id,EFogItemPlace::Cache,*Tile,EFogItemPlace::Pocket):
+            TakeTile(Id,*Tile,nullptr,false,true);
+    }
+    else if(!W.bHasPack)
+    {
+        if(!IsGear(K)||SlotOf(K)!=Pack){Notify(0,TEXT("尚未穿背包，可手动摆放。"));return;}
+        Transferred=TakeTile(Id,*Tile,nullptr,true,false);
+    }
+    else if(IsBox(K))Transferred=StackPacket(Id,EFogItemPlace::Cache,*Tile,EFogItemPlace::Pack);
+    else
+    {
+        auto* Bag=W.Body->Pack();
+        if(Bag->Kg()+Mass(K)+Tile->State.MassDelta()>Bag->MaxKg+.0001f)
+        {Notify(0,TEXT("超过背包负重，物品留在原地。"));return;}
+        FFogGrid Free(BagWidth,Bag->Capacity);
+        if(!Free.Restore(W.Layout)||!Free.Insert(K))
+        {Notify(0,TEXT("背包没有足够的连续空格。"));return;}
+        Free.Tiles.Last().State=Tile->State;
+        Transferred=TakeTile(Id,*Tile,&Free.Tiles.Last(),false,false);
+        if(Transferred)Notify(0,FString(TEXT("已拾取  "))+Label(K));
+    }
+    // A newly equipped pack can spill other supplies and reallocate Caches.
+    if(!Transferred)return;
+    if(Sighting())LeaveSearch(Id);
+    else W.Visited.Add(Id);
+    W.Body->MulticastCollect();
+    NextHint=0;
+}

@@ -93,7 +93,7 @@ void ARidgeController::ViewPage(EFogPage NewPage)
     if(WasField&&!GoingBack&&InFog())FitYaw=0;
     SearchId=INDEX_NONE;
     if(NewPage==EFogPage::Transfer)
-        if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().Runners.IsEmpty())SearchId=Run->Near(Run->Player());
+        if(auto* Run=Fog();Run&&Run->bReady&&!Run->R().Runners.IsEmpty())SearchId=Run->Near(Run->Player(),true,true);
     if(NewPage!=EFogPage::Fabricate)
     {
         WorkMaterial=INDEX_NONE;WorkMore=0;WorkTrail.Reset();
@@ -461,7 +461,16 @@ bool ARidgeController::FogKey(FKey K)
         }
         if(Page==EFogPage::Field&&K==EKeys::F)
         {
-            if(Run->Near(Run->Player())>=Fog::FirstDrop)Run->Use(0);
+            if(Held.Contains(K))return true;
+            Held.Add(K);
+            const int Target=Run->Near(Run->Player());
+            if(Target>=Fog::FirstDrop)
+            {
+                const auto* Site=Run->Node(Target);
+                const auto* Bin=Run->R().Cache(Target);
+                double Score=0.;
+                Run->Use(0,!Site||!Bin||Run->AimPiece(*Site,*Bin,Score)<0);
+            }
             else Run->SupplySighting();
             return true;
         }
@@ -849,7 +858,7 @@ bool ARidgeController::FogKey(FKey K)
     if(K==EKeys::G)
     {
         const auto& W=Run->Player();
-        if(Run->R().Cache(Run->Near(W))&&W.Activity==EFogActivity::None)Run->Use(0);
+        if(Run->R().Cache(Run->Near(W,true,true))&&W.Activity==EFogActivity::None)Run->Use(0,true);
         else Notice(TEXT("请靠近可搜索的容器。"));
         return true;
     }
@@ -870,7 +879,11 @@ bool ARidgeController::FogKey(FKey K)
         Ch->Cue(TEXT("button"),.18f);
         return true;
     }
-    if(K==EKeys::F){Run->Use(0);return true;}
+    if(K==EKeys::F)
+    {
+        if(Held.Contains(K))return true;
+        Held.Add(K);Run->Use(0);return true;
+    }
     if(K==EKeys::One)
     {
         auto& Shooter=Run->Player();

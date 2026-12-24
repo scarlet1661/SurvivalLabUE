@@ -19,7 +19,7 @@ namespace
             {EKeys::Five,TEXT("破片手雷"),0},{EKeys::Six,TEXT("闪光弹"),0},
             {EKeys::Four,TEXT("急救 / 长按轮盘"),0},{EKeys::T,TEXT("补水"),0},
             {EKeys::F,TEXT("交互 / 搜索"),0},{EKeys::V,TEXT("按住拖拽"),0},
-            {EKeys::Y,TEXT("使用工具"),0},{EKeys::G,TEXT("检查容器"),0},
+            {EKeys::Y,TEXT("使用工具"),0},{EKeys::G,TEXT("检查 / 手动摆放"),0},
             {EKeys::W,TEXT("前进"),1},{EKeys::S,TEXT("后退"),1},
             {EKeys::A,TEXT("向左"),1},{EKeys::D,TEXT("向右"),1},
             {EKeys::Z,TEXT("趴下 / 起身"),1},{EKeys::LeftShift,TEXT("蹲伏 / 滑跪"),1},

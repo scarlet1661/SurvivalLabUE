@@ -2,6 +2,8 @@
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "FogRun.h"
+#include "FogPoint.h"
+#include "Components/StaticMeshComponent.h"
 #include "FogInjuryView.h"
 #include "FogWatch.h"
 #include "FogCareer.h"
@@ -113,13 +115,17 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         const bool Safe=Ch->bRangeSafe;
         Vignette(190,51,488,157,Opacity(Carbon,.84f));
         Type(Safe?FString(TEXT("非射区    /    收枪")):FString::Printf(TEXT("试射   %02d 命中   /   %02d 发"),S.Hits,S.Sent),44,34,220,19,Safe?Warm:Ivory,Heavy);
-        const bool Dropped=Run->Near(Me)>=Fog::FirstDrop;
+        const auto Drop=Run->Near(Me);
+        Run->PreviewSite=INDEX_NONE;
+        const FString Take=Drop>=Fog::FirstDrop&&PC->Page==EFogPage::Field?Run->PickupPrompt(Drop):FString();
         Panel(321,21,1,56,Opacity(Paper,.38f));
         Type(FString::Printf(TEXT("归零   %d m"),Run->LaneZero),342,34,112,18,Brass,Heavy);
         Type(TEXT("PgUp  /  PgDn"),342,64,112,15,Paper);
-        const FString Refill=Dropped?TEXT("  查看地面物品"):Ch->bSideOut?TEXT("  补 12 发"):TEXT("  补 30 发");
+        const FString Refill=Drop>=Fog::FirstDrop?TEXT("  查看地面物品"):Ch->bSideOut?TEXT("  补 12 发"):TEXT("  补 30 发");
         const FString PrimaryKey=Me.bEquipped?PC->KeyName(EKeys::Three)+TEXT("  主武器    "):FString();
-        Type(PC->KeyName(EKeys::F)+Refill+TEXT("    ")+PrimaryKey+PC->KeyName(EKeys::Zero)+TEXT("  切刀    Esc  回舱"),44,64,269,15,Paper);
+        const FString Hint=Take.StartsWith(TEXT("F "))?Take.Mid(1):
+            Refill+TEXT("    ")+PrimaryKey+PC->KeyName(EKeys::Zero)+TEXT("  切刀    Esc  回舱");
+        Type(PC->KeyName(EKeys::F)+Hint,44,64,269,15,Paper);
         return;
     }
     const auto View=Ch->FieldEye();
@@ -534,6 +540,26 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     }
     const float B=CentreBottom;
     const FString Prompt=Run->Prompt();
+    if(Run->PreviewSite>=0&&Run->PreviewFrame==GFrameCounter&&Me.Exit<0&&Me.Activity==EFogActivity::None)
+    {
+        const auto* Site=Run->Node(Run->PreviewSite);
+        const int Slot=Run->PreviewItem.Cell;
+        if(Site&&Site->Inserts.IsValidIndex(Slot)&&Site->Inserts[Slot]->IsVisible())
+        {
+            const auto Target=Project(Site->Inserts[Slot]->Bounds.Origin);
+            const float X=Target.X/Scale,Y=Target.Y/Scale;
+            if(Target.Z>0&&X>22&&X<Width-22&&Y>38&&Y<B+16)
+            {
+                for(float Dir:{-1.f,1.f})
+                {
+                    const float Side=X+Dir*15.f;
+                    Ink(Side,Y-6,Side,Y+6,Opacity(Carbon,.78f),4.f);
+                    Ink(Side,Y-6,Side,Y+6,Warm,2.f);
+                    for(float Tip:{Y-6,Y+6})Ink(Side,Tip,Side-Dir*4,Tip,Warm,2.f);
+                }
+            }
+        }
+    }
     const FString Stop=Run->BoardingInterruption();
     if(!Stop.IsEmpty()&&!Prompt.StartsWith(TEXT("F  "))&&Me.Activity==EFogActivity::None)
     {

@@ -29,6 +29,7 @@ void AFogPoint::CopyCase(const AFogPoint& Other)
 }
 void AFogPoint::ShowStock(const FFogCache& C,bool Loose,bool Reveal)
 {
+    ExposedItems.Reset();
     if(C.FallenId>=0){ShowRemains(C);return;}
     Frame->SetVisibility(!Loose);
     Lid->SetVisibility(!Loose);
@@ -57,10 +58,10 @@ void AFogPoint::ShowStock(const FFogCache& C,bool Loose,bool Reveal)
         Part->SetVisibility(true);return Part;
     };
     bool SeenPrimary=false;
-    auto Fit=[&](int K,double X,double Y,double SX,double SY,FRotator Rot=FRotator::ZeroRotator)
+    auto Fit=[&](int K,double X,double Y,double SX,double SY,FRotator Rot=FRotator::ZeroRotator,const FFogTile* Display=nullptr)
     {
         const bool Primary=FogStore::IsGear(K)&&FogStore::SlotOf(K)==FogStore::Primary;
-        const auto State=Primary&&!SeenPrimary&&C.Rank(FogStore::Primary)==FogStore::GradeOf(K)?
+        const auto State=Display?Display->State:Primary&&!SeenPrimary&&C.Rank(FogStore::Primary)==FogStore::GradeOf(K)?
             C.Rating.Details[FogStore::Primary]:C.PeekExtra(K);
         SeenPrimary|=Primary;
         const int Id=FogService::CurrentModel(K,State);if(Id<0||Id>=int(UE_ARRAY_COUNT(Dispatch::Names)))return;
@@ -68,6 +69,7 @@ void AFogPoint::ShowStock(const FFogCache& C,bool Loose,bool Reveal)
         auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Dispatch::ExhibitPath(Name));
         if(!ensure(Mesh))return;
         auto* Part=Next();Part->SetStaticMesh(Mesh);
+        if(Display)ExposedItems.Add(*Display);
         const auto Bounds=Mesh->GetBounds().TransformBy(FTransform(Rot));
         auto Extent=Bounds.BoxExtent.ComponentMax(FVector(.1));
         double Scale=FMath::Min(1.0,FMath::Min(SX/(2*Extent.X),SY/(2*Extent.Y)));
@@ -87,24 +89,19 @@ void AFogPoint::ShowStock(const FFogCache& C,bool Loose,bool Reveal)
                 C.Rating.Details[FogStore::SlotOf(K)]:C.PeekExtra(K);
             auto* Part=Next();
             if(!ensure(FogRoom::Fit(C.RoomSlot,K,Spec,Part)))Part->SetVisibility(false);
+            else ExposedItems.Emplace(K,INDEX_NONE,false,Spec);
         }
     }
     else if(Loose)
     {
-        // A training deck has no freight case or bundle template.
-        if(!BundleAsset)Gear.Append(C.Contents);
-        // Keep the waybill mount over its low central pile. Salvage sits beside it.
-        for(int I=0;BundleAsset&&I<FMath::Min(C.Contents.Num(),3);++I)
+        const auto Stock=C.StockPieces(false);
+        for(int I=0;I<Stock.Num()&&I<12;++I)
         {
-            auto* Part=Next();Part->SetStaticMesh(BundleAsset);
-            Part->SetRelativeTransform(FTransform(FRotator(0,13*I-8,0),FVector(0,0,I*6.35)));
-        }
-        for(int I=0;I<Gear.Num()&&I<12;++I)
-        {
-            int K=Gear[I];bool Flat=FogStore::IsGear(K)&&(FogStore::SlotOf(K)==1||FogStore::SlotOf(K)==2);
-            if(!BundleAsset&&Gear.Num()==1)
-                Fit(K,0.,0.,88.,62.,Flat?FRotator(-90,0,0):FRotator::ZeroRotator);
-            else Fit(K,(I%2?1:-1)*(38.+(I/6)*33),((I/2)%3-1)*34.,31,31,Flat?FRotator(-90,0,0):FRotator::ZeroRotator);
+            const int K=Stock[I].Kind;
+            const bool Flat=FogStore::IsGear(K)&&(FogStore::SlotOf(K)==1||FogStore::SlotOf(K)==2);
+            const auto Rot=Flat?FRotator(-90,0,0):FRotator::ZeroRotator;
+            if(Stock.Num()==1)Fit(K,0.,0.,88.,62.,Rot,&Stock[I]);
+            else Fit(K,(I%2?1:-1)*(38.+(I/6)*33),((I/2)%3-1)*34.,31,31,Rot,&Stock[I]);
         }
     }
     else

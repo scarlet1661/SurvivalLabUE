@@ -361,14 +361,27 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
     }
     if(Step==3)
     {
-        Tap(EKeys::F);Advance();return;
+        if(Id==First&&FParse::Param(FCommandLine::Get(),TEXT("RidgePickupReturn")))
+        {
+            if(!Test(Stand->ExposedItems.Num()==1&&Run->Prompt().Contains(TEXT("拾取")),TEXT("item prompt at workbench")))return;
+            V->SampleCount=W.Layout.Num();Subtest=Stand->ExposedItems[0].Kind;
+            Tap(EKeys::F);Advance(Stage+5);return;
+        }
+        Tap(EKeys::G);Advance();return;
+    }
+    if(Step==8)
+    {
+        if(!Test(Page==EFogPage::Field&&W.Activity==EFogActivity::None&&W.Layout.Num()==V->SampleCount+1&&
+            Bin->StockCount(Subtest)==0&&!Visible(Stand)&&W.Layout.ContainsByPredicate([&](const FFogTile& T){return T.Kind==Subtest;}),
+            TEXT("F takes exactly one exposed counter object with no transfer screen")))return;
+        Advance((FogRoom::Stocked(S.MapId)+1)*10);return;
     }
     if(Step==4)
     {
         if(!Test(Page==EFogPage::Transfer&&SearchId==Id&&H->SearchBoard.Tiles.Num()==1&&
             H->SearchBoard.Width==FogRoom::Width(Bin->RoomSlot)&&
             H->SearchBoard.Capacity==2*H->SearchBoard.Width&&Visible(Stand),
-            TEXT("F opens only the visible object and does not take it")))return;
+            TEXT("G opens only the visible object and does not take it")))return;
         Subtest=H->SearchBoard.Tiles[0].Kind;V->SampleCount=W.Layout.Num();
         if(I<2)TakeFrame(FString::Printf(TEXT("room-grid-%d"),I));
         Advance();return;

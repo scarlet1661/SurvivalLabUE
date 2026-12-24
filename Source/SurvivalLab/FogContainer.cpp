@@ -132,10 +132,9 @@ float FFogCache::SearchSeconds(bool WithMail,bool Fast)const
     return float(.35*Left*(Fast?.65:1.));
 }
 
-FFogGrid FFogCache::Shelf(bool WithMail)
+TArray<FFogTile> FFogCache::StockPieces(bool WithMail)const
 {
     using namespace FogStore;
-    const int32 Width=RoomSlot>=0?FogRoom::Width(RoomSlot):FallenId>=0?FogStore::BagWidth:7;
     TArray<FFogTile> Loose;
     for(int K:Contents)Loose.Emplace(K,INDEX_NONE);
     if(FallenId<0)for(int I=0;I<FogStore::Slots;++I)
@@ -145,6 +144,14 @@ FFogGrid FFogCache::Shelf(bool WithMail)
         if(Others.RemoveSingle(T.Kind))Loose.Emplace(T.Kind,INDEX_NONE,false,T.State);
     for(int K:Others)Loose.Emplace(K,INDEX_NONE);
     if(WithMail)Loose.Emplace(Mail,INDEX_NONE);
+    return Loose;
+}
+
+FFogGrid FFogCache::Shelf(bool WithMail)
+{
+    using namespace FogStore;
+    const int32 Width=RoomSlot>=0?FogRoom::Width(RoomSlot):FallenId>=0?FogStore::BagWidth:7;
+    auto Loose=StockPieces(WithMail);
     // A drop may contain an entire outfit. Allocate enough rows when it spawns.
     // Player deposits always have to fit the existing cells, including rotation.
     if(RoomSlot>=0)ShelfLimit=Width*2;

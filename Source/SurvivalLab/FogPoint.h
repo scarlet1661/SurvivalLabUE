@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "FogStorage.h"
 #include "FogPoint.generated.h"
 
 class UStaticMeshComponent;
@@ -21,6 +22,8 @@ public:
     UPROPERTY(VisibleAnywhere,BlueprintReadOnly,Category=Fog) TObjectPtr<UStaticMeshComponent> Lid;
     UPROPERTY(EditInstanceOnly,BlueprintReadOnly,Category=Fog) TObjectPtr<UStaticMesh> BundleAsset;
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Inserts;
+    // Same order as the visible meshes. Grid cells can move after a transfer.
+    TArray<FFogTile> ExposedItems;
     void SetOpening(float Fraction);
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Tray;
     float LidOpen=0;

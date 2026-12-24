@@ -147,7 +147,7 @@ public:
     AFogPoint* Node(int32 Id)const;
     FVector Spot(int32 Id)const;
     FString PlaceName(int32 Id)const;
-    int32 Near(const FFogRunner& Who,bool bIncludeExits=true)const;
+    int32 Near(const FFogRunner& Who,bool bIncludeExits=true,bool Inspect=false)const;
     int32 NearestGate(const FFogRunner& Who)const;
     int32 Objective()const;
     int32 Assignment()const;
@@ -269,7 +269,13 @@ public:
     FString GateNote(int32 Gate,const FFogRunner& Who,bool Nearby=false)const;
     float GateTime(int32 Id)const;
     bool Open(int32 Gate,const FFogRunner& Who)const;
-    void Use(int32 Id);
+    void Use(int32 Id,bool Inspect=false);
+    int32 AimPiece(const AFogPoint& Site,const FFogCache& Bin,double& Score)const;
+    FString PickupPrompt(int32 Id)const;
+    void Pickup(int32 Id);
+    mutable int32 PreviewSite=INDEX_NONE;
+    mutable FFogTile PreviewItem;
+    mutable uint64 PreviewFrame=0;
     void Action(int32 Id,EFogActivity Kind,int32 ExactMag=INDEX_NONE);
     bool BeginCare(int32 Id,int32 Site=INDEX_NONE,int32 Item=INDEX_NONE,int32 Index=INDEX_NONE,bool Pocket=false);
     void FinishCare(FFogRunner& W);

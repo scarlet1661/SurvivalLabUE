@@ -11,11 +11,11 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/CapsuleComponent.h"
 
-int32 AFogRun::Near(const FFogRunner& Who,bool bIncludeExits)const
+int32 AFogRun::Near(const FFogRunner& Who,bool bIncludeExits,bool Inspect)const
 {
     if(!Who.Body.IsValid())return -1;
     const FVector Feet=Who.Body->FootPoint();
-    int32 Result=-1;double Best=DBL_MAX;
+    int32 Result=-1,FootDrop=INDEX_NONE;double Best=DBL_MAX,FootDistance=DBL_MAX;
     const int Pinned=Who.Id==0&&Local&&Local->Page==EFogPage::Transfer?Local->SearchId:INDEX_NONE;
     // Look at a case to choose it over another at your heels. Use head
     // yaw so looking down at the handle or free-looking both work. AI
@@ -37,6 +37,29 @@ int32 AFogRun::Near(const FFogRunner& Who,bool bIncludeExits)const
             if(!Bin||(Bin->FallenId<0&&Bin->Contents.IsEmpty()&&!Bin->Equipment&&Bin->Extras.IsEmpty()&&!MailAt(I)))continue;
         }
         const auto* Remains=I>=Fog::FirstDrop?R().Cache(I):nullptr;
+        if(Remains&&Remains->Exposed()&&!MailAt(I)&&Looking&&!SharedRound&&Local&&Local->Page==EFogPage::Field)
+        {
+            double PickScore=0.;
+            if(AimPiece(*Pair.Value,*Remains,PickScore)>=0&&
+                (PickScore<Best||(PickScore==Best&&I<Result)))
+            {Best=PickScore;Result=I;}
+            // On the training deck F also issues ammunition. A nearby drop
+            // that is not under the reticle must still open for inspection.
+            if(!Sighting())
+            {
+                // A discarded pack may be below the camera's downward limit.
+                // G can inspect it when there is no other target. Never let
+                // this fallback award the first item on an unaimed F press.
+                const double Distance=FVector::Dist2D(Feet,Remains->Position);
+                if(Inspect&&Remains->RoomSlot<0&&Distance<=32.&&Distance<FootDistance&&
+                    FMath::Abs(Feet.Z-Remains->Position.Z)<32.&&
+                    !GetWorld()->LineTraceTestByChannel(Who.Body->FieldEye(),Remains->Position+FVector(0,0,8),
+                        ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FogGroundBag),false,Who.Body.Get())))
+                {FootDrop=I;FootDistance=Distance;}
+                continue;
+            }
+            if(Result==I)continue;
+        }
         if(Remains&&Remains->RoomSlot>=0)
         {
             double RoomScore=0.;
@@ -70,7 +93,7 @@ int32 AFogRun::Near(const FFogRunner& Who,bool bIncludeExits)const
         }
         Best=Score;Result=I;
     }
-    return Result;
+    return Result>=0?Result:FootDrop;
 }
 static bool TimedService(int32 Gate){return Gate==Fog::Train||Gate==Fog::Air;}
 static float DepartureTime(const FFogRound& S,int32 Gate)
@@ -286,6 +309,9 @@ FString AFogRun::Prompt()const
     if(Ch.Activity==EFogActivity::Charge)return TEXT("更换弹匣");
     if(Ch.Activity==EFogActivity::PackRounds)return Ch.Pressing.Prompt();
     const int32 Id=Near(Ch);
+    PreviewSite=INDEX_NONE;
+    if(const auto* Bin=R().Cache(Id);!SharedRound&&Bin&&Bin->Exposed()&&!MailAt(Id))
+        return PickupPrompt(Id);
     FVector GripAt;FName GripBone;
     const int Tow=FindGrip(GripAt,GripBone);
     if(Tow>=0)
@@ -300,11 +326,6 @@ FString AFogRun::Prompt()const
     {
         if(Case->ClaimedBy>0)return TEXT("其他行动员正在搜索");
         if(R().MapId==Fog::Lab&&Id==Fog::AccessDesk)return R().bLabAdmit?TEXT("F   查看门禁台    /    已核验"):TEXT("F   搜索门禁台    /    开启 06 号门");
-        if(Case->RoomSlot>=0&&(!Case->Contents.IsEmpty()||!Case->Extras.IsEmpty()))
-        {
-            const int K=Case->Contents.Num()?Case->Contents[0]:Case->Extras[0];
-            return FString::Printf(TEXT("F    查看    /    %s    %s"),FogRoom::Source(Case->RoomSlot),*FogStore::Label(K));
-        }
         const bool ParcelHere=MailAt(Id);
         const auto Place=Case->FallenId>=0?FString(TEXT("行动员遗留装备")):ParcelHere?FString(TEXT("中转箱")):
             Case->RoomSlot>=0?FString(FogRoom::Source(Case->RoomSlot)):
@@ -505,7 +526,7 @@ void AFogRun::GatherAtCase(FFogRunner& Who,int32 Index)
     else Who.Visited.Add(Index);
 }
 
-void AFogRun::Use(int32 Id)
+void AFogRun::Use(int32 Id,bool Inspect)
 {
     if(!bReady||R().bEnded||!R().Runners.IsValidIndex(Id))return;
     auto& Who=R().Runners[Id];
@@ -520,8 +541,17 @@ void AFogRun::Use(int32 Id)
         (Id&&(Ch->HandlingKnife()||Ch->UsingSidearm())))return;
     if((Id==0&&Who.Activity==EFogActivity::Search)||Who.Activity==EFogActivity::PickShelf)return;
     if(Who.Activity!=EFogActivity::None){Abort(Who);Notify(Id,TEXT("操作已取消。"));return;}
-    const int32 Index=Near(Who);
+    const int32 Index=Near(Who,true,Inspect);
     auto& S=R();
+    if(Id==0&&!Inspect&&!SharedRound)
+    {
+        // If a shelf was emptied since the last rendered prompt, never
+        // reinterpret the same press as a nearby case, gate or terminal.
+        if(PreviewSite>=0&&GFrameCounter-PreviewFrame<=2&&PreviewSite!=Index)
+        {PreviewSite=INDEX_NONE;Notify(0,TEXT("目标已变化，请重新对准。"));return;}
+        if(const auto* Bin=S.Cache(Index);Bin&&Bin->Exposed()&&!MailAt(Index))
+        {Pickup(Index);return;}
+    }
     if(Id==0&&Index<0&&Transcribe())return;
     if(Index<0){Notify(Id,TEXT("靠近物资箱或终端再按 F。"));return;}
     if(Id>0)
@@ -697,7 +727,7 @@ void AFogRun::Remove(int32 Item,int32 BagTile)
     if(BagTile!=INDEX_NONE)Me.Layout.RemoveAt(BagTile);
     Me.Cargo.RemoveSingle(Item);ApplyCargo(Me);Me.Body->ItemCue(Item,true);
     if(!HasLoad(Me)&&R().Focus==1)Track(0);
-    Notify(0,TEXT("物资放回脚边，可按 F 查看。"));
+    Notify(0,TEXT("物资已放在脚边，对准即可拾取。"));
 }
 void AFogRun::Drop(FFogRunner& Who)
 {

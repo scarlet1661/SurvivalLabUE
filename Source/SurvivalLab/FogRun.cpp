@@ -676,7 +676,7 @@ void AFogRun::RestorePilot(int32 Id,bool Restore)
     AI->TurnDegreesPerSecond=Brain.TurnRate;
     AI->StopSeconds=Brain.StopTime;
     AI->StopRadius=25.f;
-    AI->OnInteract.BindUObject(this,&AFogRun::Use,Id);
+    AI->OnInteract.BindUObject(this,&AFogRun::Use,Id,false);
     AI->OnSignal.BindWeakLambda(this,[this,Id](){
         if(!R().Runners.IsValidIndex(Id))return;
         auto* Subject=R().Runners[Id].Body.Get();

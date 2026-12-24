@@ -243,6 +243,9 @@ struct FFogCache
     // Positions survive closing the box, other runners and a return to this round.
     TArray<FFogTile> Placement;
     int32 ShelfLimit=0;
+    // A single remaining tile does not turn a container into an exposed object.
+    bool Exposed()const{return Serial>=Fog::FirstDrop&&FallenId<0&&!bSupply&&bSearched;}
+    TArray<FFogTile> StockPieces(bool WithMail)const;
     FFogGrid Shelf(bool WithMail);
     struct FFind{FFogTile Tile;float End=0.f;};
     TArray<FFind> PendingFinds;
