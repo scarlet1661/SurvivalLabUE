@@ -332,6 +332,13 @@ void ARidgeController::RifleBenchCheck()
             Find(Alt)>=0,TEXT("fill storage with no spare magazine footprint")))return;
         const auto Before=L.Key();
         const auto Replacement=L.Shelves[Find(Alt)];
+        FString Reason;
+        const auto SavedReport=V->Report;
+        const auto SameGun=A;
+        if(!Test(!V->RefitRifle(A,Gun::Well,nullptr,EFogMagOrigin::Shelf,&Reason)&&!Reason.IsEmpty()&&
+            V->RefitRifle(A,Gun::Well,&Replacement,EFogMagOrigin::Shelf,&Reason)&&Reason.IsEmpty()&&
+            A==SameGun&&L.Key()==Before&&V->Report==SavedReport,
+            TEXT("preview rejects full-shelf removal, permits a swap and never saves or changes the selected gun")))return;
         if(!Test(!V->RefitRifle(A,Gun::Well,nullptr)&&L.Key()==Before&&A.Shell==Mixed&&L.Shelves.Contains(Replacement),
             TEXT("full warehouse keeps mounted magazine and entire inventory intact on a failed removal")))return;
         if(!Test(V->RefitRifle(A,Gun::Well,&Replacement)&&A.Shell==Alt&&Find(Mixed)>=0&&

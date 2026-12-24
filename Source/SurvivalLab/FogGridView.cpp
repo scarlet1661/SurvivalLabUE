@@ -1,6 +1,7 @@
 #include "FogService.h"
 #include "RidgeController.h"
 #include "FogGridLayers.h"
+#include "FogDropNote.h"
 #include "FogRun.h"
 #include "FogCareer.h"
 #include "RidgeCharacter.h"
@@ -172,6 +173,20 @@ bool ARidgeHUD::RefitDrag(ARidgeController* PC,FVector2D Point,bool Preview)
         PC->Notice(Hint);
         return true;
     }
+    if(Fits)
+    {
+        const auto& Spec=GearSet.Details[Slot];
+        const int Socket=FogService::FieldSocket(DragPart.Kind,Spec);
+        const int Old=Plate?PlateKind((Socket?Spec.Back:Spec.Front).Rank):
+            IsLens(DragPart.Kind)?LensKind(Spec.Sight):Fitting(Socket,Spec.Part(Socket));
+        if(Old>=0)
+        {
+            FogDrop::Target(*this,*Hit,true);
+            FogDrop::Hint(*this,Point,true,FogDrop::Action(FogFitNote::Target(Slot,Socket,GearSet),DragPart.Kind,Old),
+                FogDrop::Route(Old,Search?TEXT("背包"):TEXT("背包原格")));
+            return true;
+        }
+    }
     const auto Hue=Fits?Moss:Alert;
     const auto A=Hit->P,D=Hit->Size;
     Panel(A.X,A.Y,D.X,D.Y,Opacity(Hue,.19f));
@@ -228,22 +243,22 @@ bool ARidgeHUD::PackDrag(ARidgeController* PC,FVector2D Point,bool Preview)
         else if(Home)
         {
             FFogGunTarget Gun;
-            Fits=V->InspectRifle(INDEX_NONE,Slot,Gun);
-            if(Preview)Hint=Fits?(Gun.Shell>=0?TEXT("替换弹匣"):TEXT("装入弹匣")):TEXT("这把枪暂不能装配");
-            else if(!Fits)Hint=TEXT("这把枪暂不能装配");
+            if(!V->InspectRifle(INDEX_NONE,Slot,Gun))Hint=TEXT("这把枪暂不能装配");
             else
             {
-                Fits=V->RefitRifle(Gun,FFogGunTarget::Well,&Part,Quick?EFogMagOrigin::Pocket:EFogMagOrigin::Bag);
-                Hint=V->Report;
+                Fits=V->RefitRifle(Gun,FFogGunTarget::Well,&Part,Quick?EFogMagOrigin::Pocket:EFogMagOrigin::Bag,
+                    Preview?&Hint:nullptr);
+                if(!Preview)Hint=V->Report;
             }
         }
         else Fits=Run->RefitMagazine(Slot,&Part,Quick,Hint,Preview);
         if(Preview)
         {
-            const float X=FMath::Clamp(float(Point.X)-105.f,6.f,FMath::Max(6.f,float(Width)-216.f));
-            const float Y=FMath::Max(6.f,float(Point.Y)-42.f);
-            Panel(X,Y,210,32,FogStyle::Carbon);
-            Type(Hint,X+4,Y+16,202,15,Fits?FogStyle::Warm:FogStyle::Alert,FogStyle::Heavy,.5f);
+            const int Old=Home?Fit.Attached(Slot):Slot==SideSlot?Fit.Details[Slot].Seated:Run->Player().MountedSupply(Slot);
+            const auto Dest=Slot==SideSlot?TEXT("手枪"):Slot==Fit.PrimaryAt(0)?TEXT("主武器 01"):TEXT("主武器 02");
+            if(Fits)FogDrop::Hint(*this,Point,true,FogDrop::Action(Dest,Part.Kind,Old),
+                FogDrop::Route(Old,Quick?TEXT("快取原位"):TEXT("背包原格")));
+            else FogDrop::Hint(*this,Point,false,Hint,TEXT("松开不更改装配"));
         }
         else if(Home)
         {
@@ -265,35 +280,78 @@ bool ARidgeHUD::PackDrag(ARidgeController* PC,FVector2D Point,bool Preview)
         else {PC->PickRow(INDEX_NONE);PC->Notice(Hint);}
         return true;
     }
-    if(Home&&FromBag&&(IsMag(Sources[Source].Kind)||IsFitting(Sources[Source].Kind)||IsLens(Sources[Source].Kind)))
+    if(Home&&FromBag&&(IsMag(Part.Kind)||IsInsert(Part.Kind)))
     {
-        if(PC->Choice!=V->Ledger.Shelves.IndexOfByKey(Part))return false;
-        int Slot=WearSlotAt(Point,Kind(Primary,1));
-        if(Slot<0)Slot=WearSlotAt(Point,Sidearms);
-        // Find the object under the cursor, even if the lower half of a mag
-        // was grabbed. Empty cells still use the normal grid move offset.
+        const int StockRow=V->Ledger.Shelves.IndexOfByKey(Part);
+        if(StockRow<0||PC->Choice!=StockRow)return false;
+        const bool Plate=IsPlate(Part.Kind);
+        const auto& Fit=V->Selected;
+        const FHotspot* Card=nullptr;
+        for(const auto& B:Buttons)
+        {
+            if(B.Key!=EKeys::F9||B.P.X>=BoardAt.X||!FMath::IsWithin(B.Index,0,WearSlots))continue;
+            const auto D=Point-B.P;
+            if(D.X>=0&&D.Y>=0&&D.X<B.Size.X&&D.Y<B.Size.Y)Card=&B;
+            else if(Preview&&!B.bPin&&Fit.Rank[B.Index]&&
+                (FamilySlot(B.Index)==(Plate?Vest:Primary)||(B.Index==SideSlot&&IsMag(Part.Kind)))&&
+                (!IsMag(Part.Kind)||FitsWell(Fit.GunAt(B.Index),Part.Kind)))
+                Panel(B.P.X,B.P.Y,B.Size.X,2,FogStyle::Moss);
+        }
+        const int Slot=Card?Card->Index:INDEX_NONE;
         const int Hover=Board.At(DropAt(Point+FVector2D(GrabCell)*CellSide));
-        const bool Shelf=Slot<0&&Board.Tiles.IsValidIndex(Hover)&&
-            (IsSidearm(Board.Tiles[Hover].Kind)||(IsGear(Board.Tiles[Hover].Kind)&&SlotOf(Board.Tiles[Hover].Kind)==Primary));
-        if(Slot<0&&!Shelf)return false;
-        if(!Shelf&&!V->Selected.Rank[Slot])return false;
-        const int Row=Shelf?V->Ledger.Shelves.IndexOfByKey(Board.Tiles[Hover]):INDEX_NONE;
-        const int Socket=IsMag(Part.Kind)?FFogGunTarget::Well:IsLens(Part.Kind)?FFogGunTarget::Glass:(Part.Kind-Fittings)/2;
+        const bool Shelf=!Card&&!Plate&&Board.Tiles.IsValidIndex(Hover)&&
+            (IsSidearm(Board.Tiles[Hover].Kind)||RifleGun(Board.Tiles[Hover].Kind));
+        if(!Card&&!Shelf)return false;
+        FString Reason,Destination;
+        int Previous=INDEX_NONE;
+        bool Fits=false;
         FFogGunTarget Gun;
-        const bool FoundGun=V->InspectRifle(Row,Slot,Gun);
-        const bool Valid=FoundGun&&Gun.Matches(Socket,Part.Kind);
-        const TCHAR* Why=FoundGun&&IsMag(Part.Kind)?WellIssue(Gun.Piece.Kind,Part.Kind):nullptr;
+        if(Card&&FamilySlot(Slot)!=(Plate?Vest:Primary)&&!(Slot==SideSlot&&IsMag(Part.Kind)))
+            Reason=Plate?TEXT("插板需要防弹衣"):IsMag(Part.Kind)?TEXT("请拖到匹配的枪械"):TEXT("请拖到主武器");
+        else if(Card&&!Fit.Rank[Slot])Reason=Plate?TEXT("先穿上防弹衣"):TEXT("先装备武器");
+        else if(Plate)
+        {
+            const auto& Armor=Fit.Details[Slot];
+            const int At=FogService::FieldSocket(Part.Kind,Armor);
+            Previous=PlateKind((At?Armor.Back:Armor.Front).Rank);
+            Destination=FogFitNote::Target(Slot,At,Fit);
+            Fits=FogService::Submit(*V,At?FogService::ETask::SetBack:FogService::ETask::SetFront,
+                Slot,Part.Kind-Plates,StockRow,V->Ledger.Revision,Preview?&Reason:nullptr);
+        }
+        else
+        {
+            const int Row=Shelf?V->Ledger.Shelves.IndexOfByKey(Board.Tiles[Hover]):INDEX_NONE;
+            const int At=IsMag(Part.Kind)?FFogGunTarget::Well:IsLens(Part.Kind)?FFogGunTarget::Glass:(Part.Kind-Fittings)/2;
+            if(!V->InspectRifle(Row,Slot,Gun))Reason=TEXT("这把枪暂不能装配");
+            else
+            {
+                Previous=Gun.Installed(At);
+                Destination=Shelf?FogStore::Label(Gun.Piece.Kind):Slot==SideSlot?FString(TEXT("手枪")):
+                    FString::Printf(TEXT("主武器 %02d"),Slot==Fit.PrimaryAt(0)?1:2);
+                Fits=V->RefitRifle(Gun,At,&Part,EFogMagOrigin::Shelf,Preview?&Reason:nullptr);
+            }
+        }
         if(Preview)
         {
-            const auto Hint=Why?Why:!Valid?TEXT("不可装配"):Gun.Installed(Socket)>=0?TEXT("替换"):TEXT("装入");
-            const float Span=Why?190.f:80.f;
-            Panel(Point.X-Span*.5f,Point.Y-41,Span,32,FogStyle::Carbon);
-            Type(Hint,Point.X-Span*.5f,Point.Y-25,Span,15,Valid?FogStyle::Warm:FogStyle::Alert,FogStyle::Heavy,.5f);
+            if(Card)FogDrop::Target(*this,*Card,Fits);
+            else
+            {
+                const auto& Target=Board.Tiles[Hover];
+                const auto Size=Shape(Target.Kind,Target.bTurned);
+                const float A=BoardAt.X+CellSide*(Target.Cell%Board.Width);
+                const float B=BoardAt.Y+CellSide*(Target.Cell/Board.Width);
+                const float VisibleY=FMath::Max(BoardMinY,B),Bottom=FMath::Min(BoardMaxY,B+Size.Y*CellSide);
+                if(Bottom>VisibleY)Panel(A,VisibleY,Size.X*CellSide,Bottom-VisibleY,FogStyle::Opacity(Fits?FogStyle::Moss:FogStyle::Alert,.24f));
+            }
+            if(Fits)FogDrop::Hint(*this,Point,true,FogDrop::Action(Destination,Part.Kind,Previous),
+                FogDrop::Route(Previous,TEXT("储物柜")));
+            else FogDrop::Hint(*this,Point,false,Reason.IsEmpty()?TEXT("无法装配"):Reason,TEXT("松开不更改装配"));
         }
-        else if(!Valid)V->Report=Why?Why:TEXT("这把枪暂不能装配。");
-        else if(V->RefitRifle(Gun,Socket,&Part))
+        else if(!Reason.IsEmpty())V->Report=Reason;
+        else if(Fits)
         {
             LastRifleClick=-10.;
+            if(Shelf)PC->ShelfMark=Gun.Piece;
             PC->FocusFitting(Shelf);
             PC->Choice=Shelf?V->Ledger.Shelves.IndexOfByKey(Gun.Piece):FamilySlot(Slot);
             PC->bEditOther=Slot==OtherPrimary;PC->SyncFitting();
@@ -329,6 +387,8 @@ bool ARidgeHUD::PackDrag(ARidgeController* PC,FVector2D Point,bool Preview)
     const int Added=StackRounds(Next,LeftOver);
     const bool Accept=(Joining?Added>0:CanTopUp(End.Kind,PacketTile.Kind))&&
         !(Home&&V->Selected.Borrowed()&&(!IntoBag||!FromBag));
+    const auto Why=Joining?(Family(End.Kind)!=Family(PacketTile.Kind)?TEXT("不同弹种不能合并"):TEXT("无法继续堆叠")):
+        Rounds(End.Kind)==ClipSize(End.Kind)?TEXT("弹匣已满"):TEXT("无法装入该弹匣");
     if(Preview)
     {
         const float D=ToCache?SearchSide:IntoBag?CellSide:QuickSide;
@@ -338,11 +398,19 @@ bool ARidgeHUD::PackDrag(ARidgeController* PC,FVector2D Point,bool Preview)
         Panel(Start.X,Start.Y,Dim.X*D,Dim.Y*D,FogStyle::Opacity(Ink,.46f));
         const FString Title=!Accept?FString(TEXT("×")):Joining?FString::Printf(TEXT("+%d"),Added):FString(TEXT("压弹"));
         Type(Title,Start.X,Start.Y+D*Dim.Y*.5,D*Dim.X,14,FogStyle::Ivory,FogStyle::Heavy,.5f);
+        if(Accept)
+        {
+            const int Count=Joining?Added:FMath::Min(Rounds(PacketTile.Kind),ClipSize(End.Kind)-Rounds(End.Kind));
+            const auto To=ToCache?TEXT("容器"):!IntoBag?TEXT("快取"):Home?TEXT("储物柜"):TEXT("背包");
+            FogDrop::Hint(*this,Point,true,FString::Printf(TEXT("%s  ·  %s %d 发"),To,Joining?TEXT("合并"):TEXT("可压入"),Count),
+                FString::Printf(TEXT("%d → %d 发    /    原堆余 %d 发"),Rounds(End.Kind),Rounds(End.Kind)+Count,Rounds(PacketTile.Kind)-Count));
+        }
+        else FogDrop::Hint(*this,Point,false,Why,TEXT("松开不移动"));
     }
     else if(!Accept)
     {
-        if(Joining)PC->Notice(Family(End.Kind)!=Family(PacketTile.Kind)?TEXT("不同弹种不能合并。"):TEXT("这一格已满。"));
-        else PC->Notice(Rounds(End.Kind)==ClipSize(End.Kind)?TEXT("弹匣已满。"):TEXT("请把散装弹放到未满弹匣上。"));
+        if(Home)V->Report=Why;
+        else PC->Notice(Why);
     }
     else if(Joining)
     {
@@ -734,9 +802,13 @@ void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float
         const bool Fits=Grid.Fits(T,DragIndex)&&DragWear!=FogStore::Pack&&DragWear!=FogStore::Safe;
         const float U=FMath::GridSnap(float(CursorPos.X-X-.5*Side),Side)+X-GrabCell.X*Side;
         const float V=FMath::GridSnap(float(CursorPos.Y-Y-.5*Side),Side)+Y-GrabCell.Y*Side;
+        const auto Location=T;
         T.Cell=0;
         DrawTile(T,Grid.Width,U,V,Side,false,false,true);
         Panel(U+1,V+1,Side*Dim.X-2,Side*Dim.Y-2,Opacity(Fits?Moss:Alert,Fits?.19f:.42f));
         Panel(U,V,Dim.X*Side,3,Fits?Moss:Alert);
+        if(Location.Cell>=0)FogDrop::Tile(*this,CursorPos,Grid,Location,DragIndex,Fits,
+            PC->AtFittingDesk()?TEXT("储物柜"):TEXT("背包"),DragWear==FogStore::Pack||DragWear==FogStore::Safe?
+                TEXT("不能放入背包"):TEXT(""));
     }
 }

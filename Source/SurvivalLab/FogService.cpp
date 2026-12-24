@@ -198,11 +198,12 @@ namespace FogService
         Out.State.Wear=Previous.Wear;
         return Out;
     }
-    bool Submit(UFogVoyage& V,ETask Task,int32 Slot,int32 Option,int32 Tile,int32 Revision)
+    bool Submit(UFogVoyage& V,ETask Task,int32 Slot,int32 Option,int32 Tile,int32 Revision,FString* PreviewIssue)
     {
-        V.Load();
+        if(!PreviewIssue)V.Load();
+        FString& Feedback=PreviewIssue?*PreviewIssue:V.Report;
         const auto& L=V.Ledger;
-        auto Reject=[&](const TCHAR* Text){V.Report=Text;return false;};
+        auto Reject=[&](const TCHAR* Text){Feedback=Text;return false;};
         if(!V.CanEditWatch()||V.Suspended()||Revision!=L.Revision)
             return Reject(TEXT("库存已变化，请重新选择。"));
         if(Option<0||Option>2)return false;
@@ -231,7 +232,7 @@ namespace FogService
         {
             if(Rank<=0||V.Selected.Borrowed())
             {
-                V.Report=FogFitNote::Reject(Position(),TEXT("先装备自有")+FString(FogStore::Name(Slot)));return false;
+                Feedback=FogFitNote::Reject(Position(),TEXT("先装备自有")+FString(FogStore::Name(Slot)));return false;
             }
             const int Worn=FindPiece(Next.Shelves,K,Prior);
             auto* Target=Next.Wearing.At(Slot);
@@ -241,7 +242,7 @@ namespace FogService
             if(Task==ETask::SetFront||Task==ETask::SetBack||Personal)
             {
                 const FString Site=Position();
-                auto Block=[&](const FString& Cause){V.Report=FogFitNote::Reject(Site,Cause);return false;};
+                auto Block=[&](const FString& Cause){Feedback=FogFitNote::Reject(Site,Cause);return false;};
                 if(FamilySlot(Slot)!=(Personal?Primary:Vest))return Block(TEXT("部件不匹配"));
                 const int Incoming=Part?Fitting(Mount,Option):Lens?LensKind(Option):PlateKind(Option+1);
                 if(Personal&&bool(Option)!=(Tile>=0))return Block(Option?TEXT("储物柜缺")+Label(Incoming):TEXT("请先取消选择"));
@@ -285,15 +286,16 @@ namespace FogService
                 Target->State=After;
             }
         }
-        if(!Price(Task,K,Prior,Option).Pay(Next,V.Report))return false;
+        if(!Price(Task,K,Prior,Option).Pay(Next,Feedback))return false;
         Next.Arrange();
         if(Next.Waiting()>L.Waiting())Next.Arrange(true);
         if(Next.Waiting()>L.Waiting()||!Next.Placed())
         {
             const FString Why=FogFitNote::LockerSpace(Next);
-            V.Report=Make?Why+TEXT("，材料未扣"):FogFitNote::Reject(Position(),Why);
+            Feedback=Make?Why+TEXT("，材料未扣"):FogFitNote::Reject(Position(),Why);
             return false;
         }
+        if(PreviewIssue){PreviewIssue->Reset();return true;}
         if(!V.Commit(Next))return false;
         if(!Make)V.Selected.Details[Slot]=After;
         V.Report=Part?(Option?TEXT("已替换配件。"):TEXT("已卸回储物柜。")):Task==ETask::MakeLens?TEXT("瞄具已入库。"):Lens?

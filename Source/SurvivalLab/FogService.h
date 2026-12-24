@@ -26,7 +26,7 @@ namespace FogService
     const TCHAR* Section(int32 Page);
     bool Match(int32 K,int32 Page,int32 Choice);
     // A change always targets the worn instance and the displayed physical tile.
-    bool Submit(UFogVoyage& Voyage,ETask Task,int32 Slot,int32 Option,int32 Tile,int32 Revision);
+    bool Submit(UFogVoyage& Voyage,ETask Task,int32 Slot,int32 Option,int32 Tile,int32 Revision,FString* PreviewIssue=nullptr);
     int32 FieldSocket(int32 Kind,const FFogSpec& Target);
     bool Refit(AFogRun& Run,int32 Slot,int32 Socket,const FFogTile* Incoming,FString& Result,
         int32 CacheId=INDEX_NONE,bool Preview=false,int32 RunnerId=0);

@@ -457,6 +457,13 @@ void AFogRun::StopPacking(FFogRunner& W)
 {
     if(W.Activity!=EFogActivity::PackRounds)return;
     auto& Job=W.Pressing;
+    if(Job.Done<Job.Goal)
+    {
+        using namespace FogStore;
+        const int K=Job.Mag.Kind;
+        Notify(W.Id,FString::Printf(TEXT("已停    弹匣 %d / %d 发    已%s %d 发"),
+            Rounds(K),ClipSize(K),Job.bUnload?TEXT("卸出"):TEXT("压入"),Job.Done));
+    }
     if(!Job.bAuto||!Job.bMounted||Job.Done==0){Abort(W);return;}
     // With no spare, the only magazine is in the glove. Stop spending rounds
     // immediately, but finish returning this magazine and working the action.

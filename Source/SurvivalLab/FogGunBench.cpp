@@ -61,10 +61,11 @@ bool UFogVoyage::InspectRifle(int32 Row,int32 Mount,FFogGunTarget& Out)const
     return true;
 }
 
-bool UFogVoyage::RefitRifle(FFogGunTarget& Target,int32 Socket,const FFogTile* Incoming,EFogMagOrigin Origin)
+bool UFogVoyage::RefitRifle(FFogGunTarget& Target,int32 Socket,const FFogTile* Incoming,EFogMagOrigin Origin,FString* PreviewIssue)
 {
     using namespace FogStore;
-    auto Reject=[&](const TCHAR* Why){Report=Why;return false;};
+    FString& Feedback=PreviewIssue?*PreviewIssue:Report;
+    auto Reject=[&](const TCHAR* Why){Feedback=Why;return false;};
     FFogGunTarget Current,After;
     if(Target.Revision!=Ledger.Revision||
         !InspectRifle(Ledger.Shelves.IndexOfByKey(Target.Piece),Target.Mount,Current)||!(Target==Current))
@@ -139,7 +140,7 @@ bool UFogVoyage::RefitRifle(FFogGunTarget& Target,int32 Socket,const FFogTile* I
         {
             if(Old<0)Fit.Packed.RemoveAt(At);
             else {Fit.Packed[At].Kind=Old;Fit.Packed[At].State=Returned;}
-            if(const FString Issue=FogFitNote::PackProblem(Fit,Next);!Issue.IsEmpty()){Report=Issue;return false;}
+            if(const FString Issue=FogFitNote::PackProblem(Fit,Next);!Issue.IsEmpty()){Feedback=Issue;return false;}
         }
     }
     if(Incoming)
@@ -166,6 +167,12 @@ bool UFogVoyage::RefitRifle(FFogGunTarget& Target,int32 Socket,const FFogTile* I
     Next.Arrange();
     if(Next.Waiting()>Ledger.Waiting()||!Next.Placed())return Reject(TEXT("储物柜空间不足，已保留原装配"));
     if(!Worn&&!Next.Shelves.Contains(After.Piece))return Reject(TEXT("原格位被占用，已保留原装配。"));
+    if(PreviewIssue)
+    {
+        if(bWriteBlocked)return Reject(TEXT("库存暂不可改动"));
+        PreviewIssue->Reset();
+        return true;
+    }
     if(!Commit(Next))return false;
     if(Carried)
     {

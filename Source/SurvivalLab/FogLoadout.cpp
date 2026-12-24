@@ -382,13 +382,19 @@ bool UFogVoyage::AdvanceDeskPack(float Delta,bool Stop)
     if(!Stop&&DeskElapsed<DeskPack.Duration())return false;
     const auto Job=MoveTemp(DeskPack);
     DeskPack={};
-    if(!Job.Done){Report=TEXT("压弹已停止。");return false;}
+    auto Remainder=[&]()
+    {
+        Report=FString::Printf(TEXT("已停    弹匣 %d / %d 发    散弹余 %d 发"),Rounds(Job.Mag.Kind),ClipSize(Job.Mag.Kind),
+            Rounds(Job.Packets[0].Kind)-Job.Done);
+    };
+    if(!Job.Done){Remainder();return false;}
     const auto& Source=Job.Packets[0];
     if(!TransferRounds(&DeskTarget,!Job.bBagTarget,false,Family(Source.Kind),&Source,!Job.bBagSource,Job.Done))
     {
         if(Report.IsEmpty())Report=TEXT("物品已变化，压弹未保存。");
         return false;
     }
+    if(Stop&&Job.Done<Job.Goal)Remainder();
     return true;
 }
 

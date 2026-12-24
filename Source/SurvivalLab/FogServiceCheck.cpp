@@ -322,6 +322,97 @@ void ARidgeController::ServiceBench()
     {
         auto& Fit=V->Selected;
         const auto& Coat=Fit.Details[Vest];
+        if(FParse::Param(Cmd,TEXT("RidgeDropCheck")))
+        {
+            using namespace FogProbe;
+            if(!Done(H&&Render,TEXT("inventory drag test needs a real viewport")))return;
+            FFogSpec Used,Spare;
+            Used.Wear=7;Spare.Wear=15;
+            const int Plate=PlateKind(2);
+            const auto Verified=[&]()
+            {
+                return Coat.Front.Rank==2&&Coat.Front.Wear==7&&Coat.Back.Rank==1&&Coat.Back.Wear==0&&
+                    L.HasPiece(Plate,Spare)&&L.HasPiece(Plates,{})&&L.Placed()&&V->FitReady();
+            };
+            if(FParse::Param(Cmd,TEXT("RidgeServiceRead")))
+            {
+                if(Done(Verified()&&L.Count(Rifle(0,1))==1&&L.Count(Supply(0,4,true))==1,
+                    TEXT("replacement, spare plate and interrupted single stroke survive restart")))EndBench();
+                return;
+            }
+            auto Pixel=[&](FVector2D P){return FVector2D(H->Left,H->Top)+P*H->Scale;};
+            auto Card=[&](int Slot)
+            {
+                for(const auto& B:H->Buttons)if(!B.bPin&&B.Key==EKeys::F9&&B.Index==Slot)return Pixel(B.P+B.Size*.5);
+                return FVector2D(-100,-100);
+            };
+            auto StartDrag=[&](int Slot,bool Release)
+            {
+                const auto Index=FindPiece(H->Board.Tiles,Plate,Used);
+                if(Index<0)return false;
+                const int At=H->Board.Tiles[Index].Cell;
+                const auto A=Pixel(H->BoardAt+FVector2D(At%H->Board.Width+.4,At/H->Board.Width+.4)*H->CellSide);
+                const auto B=Card(Slot);
+                return B.X>=0&&ProbePointer(GetWorld(),A,EProbe::Down,A)&&ProbePointer(GetWorld(),B,EProbe::Move,A)&&
+                    (!Release||ProbePointer(GetWorld(),B,EProbe::Up,A));
+            };
+            if(Stage==0)
+            {
+                auto Seed=L;Seed.Expeditions=Seed.Returns=1;
+                if(!Done(L.Revision==0&&Seed.Deposit(Plates)&&Seed.Deposit(Plates)&&Seed.Deposit(Plate,Spare)&&
+                    Seed.Deposit(Plate,Used)&&Seed.Deposit(RifleMag)&&Seed.Deposit(Supply(0,5,true))&&
+                    V->Commit(Seed)&&V->Choose(Vest,1)&&V->Choose(Primary,1)&&
+                    FogService::Submit(*V,ETask::SetFront,Vest,0,FindPiece(L.Shelves,Plates,{}),L.Revision)&&
+                    FogService::Submit(*V,ETask::SetBack,Vest,0,FindPiece(L.Shelves,Plates,{}),L.Revision),
+                    TEXT("seed occupied front and back with two same-rank spare plates in different condition")))return;
+                V->Expected=L.Revision;
+                Tap(EKeys::Tab);Advance();return;
+            }
+            if(Stage==1)
+            {
+                FString Issue;
+                const auto Stamp=L.Key(),MessageBefore=V->Report;
+                const int Row=FindPiece(L.Shelves,Plate,Used);
+                if(!Done(Row>=0&&!FogService::Submit(*V,ETask::SetFront,Vest,1,Row,L.Revision-1,&Issue)&&!Issue.IsEmpty()&&
+                    FogService::Submit(*V,ETask::SetFront,Vest,1,Row,L.Revision,&Issue)&&Issue.IsEmpty()&&
+                    L.Key()==Stamp&&V->Report==MessageBefore&&Coat.Front.Rank==1&&StartDrag(Primary,true),
+                    TEXT("dry run checks for stale stock without a save or message, then reject plate over rifle")))return;
+                Advance();return;
+            }
+            if(Stage==2)
+            {
+                if(!Done(!H->Dragging()&&L.Revision==V->Expected&&L.HasPiece(Plate,Used)&&
+                    V->Report.Contains(TEXT("防弹衣"))&&StartDrag(Vest,false),TEXT("wrong slot keeps both spares, hover over vest")))return;
+                Advance();return;
+            }
+            if(Stage==3)
+            {
+                if(!Done(H->Dragging()&&L.Revision==V->Expected&&Coat.Front.Rank==1,TEXT("plate hover is not a transaction")))return;
+                Photo(TEXT("swap"));Advance();return;
+            }
+            if(Stage==4)
+            {
+                H->CancelDrag();
+                const auto P=Card(Vest);
+                if(!Done(ProbePointer(GetWorld(),P,EProbe::Up,P),TEXT("cancel and release without a transfer")))return;
+                Advance();return;
+            }
+            if(Stage==5)
+            {
+                if(!Done(!H->Dragging()&&L.Revision==V->Expected&&Coat.Front.Rank==1&&StartDrag(Vest,true),
+                    TEXT("cancelled preview left both old plates in place, release a new drag")))return;
+                Advance();return;
+            }
+            if(!Done(Verified()&&L.Revision==V->Expected+1,TEXT("one save, exact spare on front and old plate back in locker")))return;
+            const int MagRow=FindPiece(L.Shelves,RifleMag,{}),AmmoRow=FindPiece(L.Shelves,Supply(0,5,true),{});
+            if(!Done(MagRow>=0&&AmmoRow>=0&&V->BeginDeskPack(L.Shelves[MagRow],true,L.Shelves[AmmoRow],true),
+                TEXT("begin loading a known stack of five")))return;
+            const auto& Job=V->DeskPack;
+            if(!Done(V->AdvanceDeskPack(Job.BeginBeat(0)+Job.BeatLength(0)+.001f,true)&&
+                V->Report.Contains(TEXT("1 / 30"))&&V->Report.Contains(TEXT("余 4 发"))&&
+                L.Count(Rifle(0,1))==1&&L.Count(Supply(0,4,true))==1,TEXT("stop after one round reports actual counts")))return;
+            EndBench();return;
+        }
         if(FParse::Param(Cmd,TEXT("RidgeServiceRead")))
         {
             if(PistolFit&&Stage>=130)return;

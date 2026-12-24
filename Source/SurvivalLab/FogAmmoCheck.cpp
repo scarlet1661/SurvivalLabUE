@@ -689,6 +689,8 @@ void ARidgeController::AmmoBench()
             !Job.Mag.State.Layers&&Job.Packets.Num()==2&&Job.Packets[0].Kind==Supply(2,3,true)&&Job.Packets[1].Kind==Supply(1,9,true),
             TEXT("legacy shell can accept both families in order without spending the second packet early")))return;
         Tap(EKeys::F);
+        if(!Check(Message.Contains(TEXT("3 / 20 发"))&&Message.Contains(TEXT("已压入 3 发")),
+            TEXT("stop notice reports the actual shell instead of a forecast")))return;
         if(!Check(W.Activity==EFogActivity::None&&Webbing.Pouches[0]==Supply(2,3,false,WideSize)&&Webbing.Pouches[1]==Supply(2,3,true)&&W.Bullets()==15,
             TEXT("interruption retains three loaded and three loose, without repeating the last step")))return;
         Tap(EKeys::R);

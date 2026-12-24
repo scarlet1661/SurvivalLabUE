@@ -650,7 +650,7 @@ public:
     void RefreshClaims(int32 Preferred=INDEX_NONE);
     bool InspectRifle(int32 Row,int32 Mount,FFogGunTarget& Out)const;
     bool RefitRifle(FFogGunTarget& Target,int32 Socket,const FFogTile* Incoming,
-        EFogMagOrigin Origin=EFogMagOrigin::Shelf);
+        EFogMagOrigin Origin=EFogMagOrigin::Shelf,FString* PreviewIssue=nullptr);
     bool ChangeAmmo(const FFogTile& Object,bool bFromPocket,bool bStrip,int32 Preferred=INDEX_NONE);
     bool TransferRounds(const FFogTile* Object,bool bFromPocket,bool bStrip,int32 Preferred,
         const FFogTile* ExactPacket=nullptr,bool FromQuick=false,int32 Limit=FogStore::RifleSize,bool Split=false);

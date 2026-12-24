@@ -4,6 +4,7 @@
 #include "FogRun.h"
 #include "FogStyle.h"
 #include "FogService.h"
+#include "FogDropNote.h"
 
 int32 ARidgeHUD::SearchCellAt(FVector2D Point)const
 {
@@ -131,20 +132,27 @@ void ARidgeHUD::DrawSearchDrag(ARidgeController* PC)
     const auto Local=(CursorPos-Base)/Side;
     const int X=FMath::FloorToInt(Local.X)-GrabCell.X,Y=FMath::FloorToInt(Local.Y)-GrabCell.Y;
     const float A=Base.X+X*Side,B=Base.Y+Y*Side;
-    Piece.Cell=Y*Grid.Width+X;
-    int Skip=ToBox?DragSearch:DragIndex;
-    bool Fits=X>=0&&Y>=0&&Grid.Fits(Piece,Skip)&&DragWear!=FogStore::Safe;
-    if(ToBox&&!FromBox)
-        Fits&=Piece.Kind!=FogStore::Echo;
+    Piece.Cell=X<0||Y<0||X>=Grid.Width?INDEX_NONE:Y*Grid.Width+X;
+    const int Skip=ToBox?DragSearch:DragIndex;
+    FString Problem;
+    if(DragWear==FogStore::Safe||(!ToBox&&DragWear==FogStore::Pack))Problem=TEXT("此处无法放下该装备");
+    else if(ToBox&&!FromBox&&Piece.Kind==FogStore::Echo)Problem=TEXT("此物品不能存入容器");
     else if(!ToBox&&FromBox)
     {
         const auto* Bag=W.Body->Pack();
-        Fits&=Bag->Kg()+FogStore::Mass(Piece.Kind)+Piece.State.MassDelta()<=Bag->MaxKg+.0001f;
+        if(!Bag||!W.bHasPack)Problem=TEXT("需要背包");
+        else
+        {
+            const float Extra=Bag->Kg()+FogStore::Mass(Piece.Kind)+Piece.State.MassDelta()-Bag->MaxKg;
+            if(Extra>.0001f)Problem=FogFitNote::Weight(Extra);
+        }
     }
-    else if(!ToBox&&DragWear==FogStore::Pack)Fits=false;
+    const bool Fits=Problem.IsEmpty()&&Piece.Cell>=0&&Grid.Fits(Piece,Skip);
+    const auto Location=Piece;
     const auto Hue=Fits?Moss:Alert;
     Piece.Cell=0;
     DrawTile(Piece,Grid.Width,A,B,Side,false,false,true);
     Panel(A+1,B+1,Side*Dim.X-2,Side*Dim.Y-2,Opacity(Hue,Fits?.19f:.43f));
     Panel(A,B,Dim.X*Side,3,Hue);
+    FogDrop::Tile(*this,CursorPos,Grid,Location,Skip,Fits,ToBox?TEXT("容器"):TEXT("背包"),Problem);
 }

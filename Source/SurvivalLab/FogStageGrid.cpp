@@ -2,6 +2,7 @@
 #include "RidgeCharacter.h"
 #include "FogCareer.h"
 #include "FogService.h"
+#include "FogDropNote.h"
 
 int32 ARidgeHUD::StagedCell(FVector2D P)const
 {
@@ -80,15 +81,21 @@ bool ARidgeHUD::StageDrag(ARidgeController* PC,FVector2D Point,bool Preview)
         const auto Dim=Shape(T.Kind,bTurnTile);
         const float U=At.X+(FMath::FloorToInt((Point.X-At.X)/Side)-GrabCell.X)*Side;
         const float B=At.Y+(FMath::FloorToInt((Point.Y-At.Y)/Side)-GrabCell.Y)*Side;
-        bool Fits=T.Kind>=Gear&&T.Kind<Owned&&Grid.Fits(Drop,OverBag?DragPacked:INDEX_NONE);
+        FString Problem;
+        if(T.Kind<Gear||T.Kind>=Owned)Problem=TEXT("该物品不能随身携带");
+        bool Fits=Problem.IsEmpty()&&Drop.Cell>=0&&Grid.Fits(Drop,OverBag?DragPacked:INDEX_NONE);
         if(Fits&&OverBag&&!Origin)
         {
             auto Trial=Fit;Trial.Packed.Add(Drop);
-            Fits=Trial.PackedKg()<=V->Ledger.BagKg(Fit.Rank[Pack])+.0001f;
+            const float Extra=Trial.PackedKg()-V->Ledger.BagKg(Fit.Rank[Pack]);
+            Fits=Extra<=.0001f;
+            if(!Fits)Problem=FogFitNote::Weight(Extra);
         }
         DrawTile(FFogTile(T.Kind,0,bTurnTile,T.State),Grid.Width,U,B,Side,false,false,true);
         Panel(U+1,B+1,Side*Dim.X-2,Side*Dim.Y-2,Opacity(Fits?Moss:Alert,Fits?.19f:.42f));
         Panel(U,B,Dim.X*Side,3,Fits?Moss:Alert);
+        if(OverBag||Target>=0)FogDrop::Tile(*this,Point,Grid,Drop,OverBag?DragPacked:INDEX_NONE,Fits,
+            OverBag?TEXT("背包"):TEXT("储物柜"),Problem);
         return true;
     }
     const int Before=Fit.Appearance();
