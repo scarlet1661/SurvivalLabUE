@@ -105,6 +105,10 @@ for key in ("Field/SM_FieldReader","Field/T_Grain"):
     assert key not in assets,key
 assert {"Field/"+key for key in stock_bodies}<=assets.keys()
 assert assets["Materials/M_StockHidden"].get_editor_property("blend_mode")==u.BlendMode.BLEND_MASKED
+indicator=assets["Materials/M_ServiceIndicator"]
+assert indicator.get_editor_property("used_with_skeletal_mesh"),"Missing mannequin status-band variant"
+assert indicator.get_editor_property("used_with_instanced_static_meshes"),"Missing ClinicRig impact and particle variant"
+assert indicator.get_editor_property("shading_model")==u.MaterialShadingModel.MSM_UNLIT
 dummy=assets["Silver/SK_PracticeDummy"]
 coating={str(i.get_editor_property('material_slot_name')):i.get_editor_property('material_interface')
          for i in dummy.get_editor_property('materials')}

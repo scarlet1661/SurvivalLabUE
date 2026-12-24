@@ -1,4 +1,4 @@
-"""Import the independent exercise mannequin and bind its two status bands."""
+"""Bind the two skeletal bands and the instanced marks to the same unlit indicator."""
 import unreal as u, os
 from pathlib import Path
 base='/Game/Ridge'
@@ -27,10 +27,11 @@ if not lib.does_asset_exist(path) or os.environ.get('RIDGE_REIMPORT')=='1':
 mesh=lib.load_asset(path)
 assert mesh and mesh.get_editor_property('skeleton')==skeleton
 folder=base+'/Materials';name='M_ServiceIndicator'
+e=u.MaterialEditingLibrary
+usage={'used_with_skeletal_mesh':True,'used_with_instanced_static_meshes':True}
 if not lib.does_asset_exist(folder+'/'+name):
     m=tools.create_asset(name,folder,u.Material,u.MaterialFactoryNew())
-    e=u.MaterialEditingLibrary
-    put(m,used_with_skeletal_mesh=True,two_sided=True,shading_model=u.MaterialShadingModel.MSM_UNLIT)
+    put(m,**usage,two_sided=True,shading_model=u.MaterialShadingModel.MSM_UNLIT)
     colour=put(e.create_material_expression(m,u.MaterialExpressionVectorParameter,-390,-120),
         parameter_name='Condition',default_value=u.LinearColor(1.,.21,.03,1))
     assert e.connect_material_property(colour,'',u.MaterialProperty.MP_EMISSIVE_COLOR)
@@ -39,17 +40,29 @@ if not lib.does_asset_exist(folder+'/'+name):
 light=lib.load_asset(folder+'/'+name)
 shell=lib.load_asset(folder+'/M_PracticeShell')
 assert light and shell
+# Older assets were saved for mannequin skin only. ClinicRig also uses
+# these shaders for the instanced impact marks and treatment particles.
+if not all(light.get_editor_property(k) for k in usage):
+    put(light,**usage)
+    e.recompile_material(light)
+    assert lib.save_loaded_asset(light,False)
+assert all(light.get_editor_property(k) for k in usage)
 slots=mesh.get_editor_property('materials')
+changed=False
 assert len(slots)==3
 seen=[]
 for i,slot in enumerate(slots):
     key=str(slot.get_editor_property('material_slot_name'))
     seen.append(key)
-    slot.set_editor_property('material_interface',shell if key=='Shell' else light)
-    slots[i]=slot
+    target=shell if key=='Shell' else light
+    if slot.get_editor_property('material_interface')!=target:
+        slot.set_editor_property('material_interface',target)
+        slots[i]=slot
+        changed=True
 assert set(seen)=={'Shell','Zone_2','Zone_5'},str(seen)
-mesh.set_editor_property('materials',slots)
-assert lib.save_loaded_asset(mesh,False)
+if changed:
+    mesh.set_editor_property('materials',slots)
+    assert lib.save_loaded_asset(mesh,False)
 if lib.does_asset_exist(base+'/Blueprints/BP_TrainingDummy') and not os.getenv('RIDGE_SHELL_ONLY'):
     bp=lib.load_asset(base+'/Blueprints/BP_TrainingDummy')
     cdo=u.get_default_object(bp.generated_class())

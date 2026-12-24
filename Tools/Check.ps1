@@ -223,6 +223,9 @@ function Wait-RidgeProcess($Job) {
     if (!$Job.Process.WaitForExit($MaxSeconds*1000)){throw "Timeout $($Job.Name)"}
     if(!(Test-Path -LiteralPath $Job.File)){throw "No runtime log for $($Job.Name)"}
     $record=Get-Content -LiteralPath $Job.File
+    # UE can substitute its default grid even when every gameplay assertion passed.
+    $missingUsage = @($record -match 'LogMaterial: Warning: Material /Game/Ridge/.* missing usage flag ')
+    if($missingUsage.Count){throw "Fallback material in $($Job.File) - $($missingUsage[0])"}
     if(!($record -match 'FOGLINE_ENGINE ')){throw "Game stopped before reporting the engine version (exit $($Job.Process.ExitCode)). See $($Job.File)"}
     if(!($record -match 'FOGLINE_ENGINE 5\.9\.\d+\s')){throw "Game was not running under UE 5.9. See $($Job.File)"}
     $record | Select-String -Pattern 'FOGLINE_ENGINE|RIDGE_END|RIDGE_CHECK|RIDGE_FRAME|RIDGE_PERF|RIDGE_RIVAL|RIDGE_AUDIO|FOG_|Ridge mesh bones|Fatal error|Assertion failed|Ensure condition failed|LogWindows: Error: Error' | ForEach-Object {Write-Host $_.Line}
