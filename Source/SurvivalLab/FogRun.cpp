@@ -6,6 +6,7 @@
 #include "FogWorkshop.h"
 #include "FogCareer.h"
 #include "FogBasin.h"
+#include "FogFreightSpan.h"
 #include "Engine/StaticMeshActor.h"
 #include "FogPoint.h"
 #include "RidgeCharacter.h"
@@ -118,6 +119,11 @@ void AFogRun::BeginPlay()
     if(!bMapFault&&!R().City())BuildRepairRoom(Field);
     if(bMapFault){UE_LOG(LogTemp,Error,TEXT("Invalid field, stations or meshes for %s."),*GetWorld()->GetMapName());return;}
     Path.Gather(GetWorld(),Field==1);
+#if WITH_EDITOR
+    if(!Field&&!SharedRound&&R().bPractice&&GetNetMode()==NM_Standalone&&
+        FParse::Param(FCommandLine::Get(),TEXT("RidgeFreightPilot")))
+        GetWorld()->SpawnActor<AFogFreightSpan>();
+#endif
 }
 void AFogRun::EndPlay(const EEndPlayReason::Type Why)
 {

@@ -1,0 +1,149 @@
+// One isolated placement before the first sample. All subsequent travel uses
+// ordinary movement, floor checks, sprint input and the local player camera.
+if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFreightProbe")))
+{
+    const auto* Cmd=FCommandLine::Get();
+    const bool Whole=FParse::Param(Cmd,TEXT("FreightWhole"));
+    const bool Sprint=FParse::Param(Cmd,TEXT("FreightSprint"));
+    const bool Delay=FParse::Param(Cmd,TEXT("FreightSlow"));
+    const bool AbortLoad=FParse::Param(Cmd,TEXT("FreightNoPackage"))||FParse::Param(Cmd,TEXT("FreightNoFloor"));
+    const bool Turn=FParse::Param(Cmd,TEXT("FreightTurn"));
+    static double Began=0.;
+    static uint64 BaseMemory=0;
+    if(!InFog())
+    {
+        if(bStartDepot||Elapsed<.69f||Stage)return;
+        if(!Guard(V->SlotName(0).StartsWith(TEXT("Test_Fog_Span"))&&Page==EFogPage::Depot&&
+            V->Slot<0&&V->Ledger.Revision==0&&V->Selected.Empty()&&
+            FParse::Param(Cmd,TEXT("RenderOffscreen"))&&FParse::Param(Cmd,TEXT("RidgeFreightPilot")),
+            TEXT("fresh freight rehearsal, editor only")))return;
+        V->bPractice=true;V->Contract=-1;V->Module=-1;V->Kit=0;V->MapId=Whole?2:0;
+        if(V->Shift==EFogShift::Live)V->CycleShift();
+        if(V->Shift==EFogShift::Night)V->CycleShift();
+        BaseMemory=FPlatformMemory::GetStats().UsedPhysical;
+        Began=FPlatformTime::Seconds();
+        Advance();Deploy();return;
+    }
+    if(!Run||!Run->bReady)return;
+    struct FProbe
+    {
+        TWeakObjectPtr<ARidgeCharacter> Pawn;
+        TWeakObjectPtr<AFogFreightSpan> Span;
+        TWeakObjectPtr<UWorld> World;
+        FVector Last=FVector::ZeroVector;
+        double Clock=0.,Worst=0.,PeakSpeed=0.,MaxGap=0.,LoadFrame=0.;
+        uint64 Idle=0,Peak=0;
+        float Round=0.f;
+        int Frames=0,Leg=0;
+        bool WasLoading=false,Blocked=false,SawLock=false;
+    };
+    static FProbe P;
+    if(!Stage)
+    {
+        if(!Guard(S.MapId==(Whole?2:0)&&S.bPractice&&!S.bEnded&&Began>0.,TEXT("correct rehearsal round")))return;
+        const auto Mem=FPlatformMemory::GetStats();
+        UE_LOG(LogTemp,Display,TEXT("FREIGHT_TRAVEL map=%d elapsed_ms=%.1f rss_delta_mb=%.1f"),
+            S.MapId,(FPlatformTime::Seconds()-Began)*1000.,(double(Mem.UsedPhysical)-BaseMemory)/1048576.);
+        if(Whole){EndBench();return;}
+        P=FProbe{};
+        P.Pawn=Ch;P.World=GetWorld();
+        for(TActorIterator<AFogFreightSpan> It(GetWorld());It;++It)P.Span=*It;
+        if(!Guard(P.Span.IsValid()&&P.Span->IsActorTickEnabled(),TEXT("prepared bridge installed in the persistent level")))return;
+        for(auto& Other:S.Runners)if(Other.Id&&Other.Pilot.IsValid())
+        {
+            Other.Pilot->StopRace();Other.Pilot->SetActorTickEnabled(false);Other.NextPlan=1.e5f;
+        }
+        Ch->GetCharacterMovement()->StopMovementImmediately();
+        Ch->SetActorLocation({11400.,0.,92.},false,nullptr,ETeleportType::TeleportPhysics);
+        Ch->View=ERidgeCamera::Eye;
+        SetControlRotation(FRotator(-4.,0.,0.));
+        Advance();return;
+    }
+    if(!(P.Span.IsValid()&&P.World==GetWorld()&&P.Pawn==Ch&&S.MapId==0&&
+        !S.bEnded&&Run->Player().Body==Ch&&S.Elapsed>=P.Round&&Page==EFogPage::Field&&
+        !bChangingWorld&&PlayerCameraManager&&PlayerCameraManager->FadeAmount<.98f))
+    {
+        Require(false,TEXT("one pawn, field, clock and uninterrupted camera"));EndBench();return;
+    }
+    P.Round=S.Elapsed;
+    auto& Bridge=*P.Span.Get();
+    const auto Feet=Ch->FootPoint();
+    const double Now=FPlatformTime::Seconds();
+    const bool Out=(P.Leg%2)==0;
+    const int Total=Turn||Delay||AbortLoad||FParse::Param(Cmd,TEXT("FreightOnce"))?2:10;
+    if(Stage==1)
+    {
+        if(Elapsed<.55f)return;
+        if(!Guard(Feet.X>11360.&&Feet.X<11440.&&FMath::Abs(Feet.Z)<4.&&
+            !Bridge.IsOpen()&&Bridge.Requests==0,TEXT("standing on source street before request")))return;
+        P.Last=Feet;P.Clock=Now;P.Idle=P.Peak=FPlatformMemory::GetStats().UsedPhysical;
+        Capture(TEXT("departure"));Advance();return;
+    }
+    const double Frame=(Now-P.Clock)*1000.;
+    P.Clock=Now;
+    P.Worst=FMath::Max(P.Worst,Frame);
+    if(Bridge.IsPending()||P.WasLoading)P.LoadFrame=FMath::Max(P.LoadFrame,Frame);
+    P.WasLoading=Bridge.IsPending();
+    ++P.Frames;
+    if(P.Frames%5==1||P.WasLoading)P.Peak=FMath::Max(P.Peak,FPlatformMemory::GetStats().UsedPhysical);
+    P.MaxGap=FMath::Max(P.MaxGap,FVector::Dist(P.Last,Feet));
+    if(!Ch->GetCharacterMovement()->IsMovingOnGround()||FMath::Abs(Feet.Z)>4.||P.MaxGap>36.||
+        FMath::Abs(Feet.Y)>115.||(Feet.X>=14901.&&!Bridge.IsOpen())||Run->Player().Exit!=INDEX_NONE)
+    {
+        UE_LOG(LogTemp,Display,TEXT("FREIGHT_BREAK feet=%s last=%s gap=%.1f"),*Feet.ToString(),*P.Last.ToString(),P.MaxGap);
+        Require(false,TEXT("ground, contiguous position, open path and no evacuation"));EndBench();return;
+    }
+    P.Last=Feet;
+    if(Stage==2)
+    {
+        SetControlRotation(FRotator(-4.,Out?0.:180.,0.));
+        if(Elapsed<.42f)return;
+        if(Sprint!=bSprintLock)Press(EKeys::CapsLock);
+        Inject(EKeys::W,true);
+        P.PeakSpeed=0.;
+        Advance();return;
+    }
+    if(Stage==3)
+    {
+        P.PeakSpeed=FMath::Max(P.PeakSpeed,Ch->GetVelocity().Size2D());
+        if(Elapsed>28.f)
+        {
+            UE_LOG(LogTemp,Display,TEXT("FREIGHT_STUCK foot=%s open=%d failed=%d count=%d"),
+                *Feet.ToString(),Bridge.IsOpen(),Bridge.IsFailed(),Bridge.Requests);
+            Capture(TEXT("stuck"));Require(false,TEXT("cross in the movement budget"));EndBench();return;
+        }
+        const double X=Feet.X;
+        if(!bObserved&&X>13000.&&X<13200.&&P.Leg<2)
+        {
+            Capture(Out?TEXT("route"):TEXT("return"));bObserved=true;
+        }
+        if(X>14750.&&!Bridge.IsOpen())
+        {
+            if(!P.SawLock)Capture(TEXT("waiting"));
+            P.SawLock=true;
+            if(Ch->GetVelocity().Size2D()<5.)P.Blocked=true;
+        }
+        if(Out)
+        {
+            if(Turn){if(X<13600.)return;}
+            else if(AbortLoad){if(!Bridge.IsFailed()||!P.Blocked)return;}
+            else if(X<15850.)return;
+        }
+        else if(X>(Turn?7950.:11400.))return;
+        Inject(EKeys::W,false);
+        UE_LOG(LogTemp,Display,TEXT("FREIGHT_LEG n=%d out=%d x=%.1f speed=%.1f t=%.2f"),
+            P.Leg+1,int(Out),Feet.X,P.PeakSpeed,Elapsed);
+        if(!Guard(P.PeakSpeed>(Sprint?410.:200.)&&(Sprint||P.PeakSpeed<390.)&&
+            (Turn||AbortLoad||Bridge.IsOpen()),TEXT("requested gait, continuous road and successful turnaround")))return;
+        if(!P.Leg)Capture(TEXT("west"));
+        if(++P.Leg==Total)Advance(4);else Advance(2);
+        return;
+    }
+    if(Elapsed<.6f)return;
+    if(!Guard(Bridge.Requests==(Turn?0:1)&&(!Delay||Turn||P.Blocked)&&(!AbortLoad||(P.Blocked&&Bridge.IsFailed()))&&
+        (!Turn||(!Bridge.IsPending()&&!Bridge.HasChunk()))&&Feet.X<=11402&&
+        P.Leg==Total&&P.Frames>300,TEXT("single instance or safe cancellation, returned to source")))return;
+    UE_LOG(LogTemp,Display,TEXT("FREIGHT_END legs=%d frames=%d max_step=%.2f worst_ms=%.2f stream_frame_ms=%.2f peak_mb=%.2f delta_mb=%.2f blocked=%d"),
+        P.Leg,P.Frames,P.MaxGap,P.Worst,P.LoadFrame,P.Peak/1048576.,(double(P.Peak)-P.Idle)/1048576.,int(P.Blocked));
+    EndBench();return;
+}

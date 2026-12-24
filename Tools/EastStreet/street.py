@@ -140,8 +140,9 @@ def yard(freight,guard,lamp):
             for n in range(2):
                 freight(x,3010*s,(teal,orange,zinc,indigo)[(x//560+s*n)%4],560,239,265,n)
         for px in (7930,12270):
-            y0=-3040 if px>11000 else 1320
-            if px>11000 and s<0:continue
+            opening='--freight-pilot' in sys.argv
+            y0=(320 if opening else -3040) if px>11000 else 1320
+            if px>11000 and s<0 and not opening:continue
             cy=(y0+3040)/2*s
             box((px,cy,285),(56,3040-y0,570),zinc,'Concrete')
             collision((px,cy,285),(56,3040-y0,570),'Line retaining wall')
@@ -201,7 +202,15 @@ def street(freight,guard,lamp):
     cut_through(freight)
     if '--measure-only' in sys.argv:return
     yard(freight,guard,lamp)
+    if '--freight-pilot' in sys.argv:
+        from World.span import crossing
+        crossing()
     export('SM_EastStreet')
+    if '--freight-pilot' in sys.argv:
+        from World.span import shutter
+        shutter()
+        export('SM_FreightShutter')
+        return  # Reuse the installed shop and clock models without reimporting.
     # A single origin-centred instance is shared by all the frontages.
     box((20,0,6),(800,884,15),ink,'Concrete')
     export('SM_StreetRow',[prop(dst,'Row',(900,850,1150),(-425,0,-5))])

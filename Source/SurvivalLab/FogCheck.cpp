@@ -4,6 +4,7 @@
 #include "RidgeSession.h"
 #include "RidgeRival.h"
 #include "FogRun.h"
+#include "FogFreightSpan.h"
 #include "FogSun.h"
 #include "Components/SpotLightComponent.h"
 #include "FogPoint.h"
@@ -50,6 +51,7 @@ void ARidgeController::FogBench()
         return Condition;
     };
     auto& S=V->Round;
+    #include "FogFreightProbe.inl"
     #include "FogExitSurvey.inl"
     #include "FogGateTextCheck.inl"
 #include "FogBoardingCheck.inl"

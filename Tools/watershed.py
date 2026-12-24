@@ -70,6 +70,11 @@ def basin(east=False):
         if east and p.x>0:
             v=min(1.,p.x/1870.)*min(1.,max(0.,(3380.-abs(p.y))/1420.))
             p.x+=2770.*v
+            if '--freight-pilot' in sys.argv:
+                # The ring is placed at scale 2.8. Carry the roots and foothills
+                # past the far side of the yard. Do not stretch individual trees.
+                f=min(1.,max(0.,(3400.-abs(p.y))/1480.))
+                p.x+=6870.*min(1.,p.x/1700.)*f*f*(3.-2.*f)
         return p
     r=forest
     # Split ridges across a snow line. The side bearing the valley pass stays low.

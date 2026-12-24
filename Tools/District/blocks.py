@@ -46,7 +46,12 @@ def yard(x0=-5100,x1=10100,y0=-3680,y1=3680,well=None):
             road(*clip)
         box((0,0,-470),(41000,35000,68),'747365','Concrete')
     for x in (x0,x1):
-        screen(x,(y1+y0)//2,y1-y0,369,facing=1)
+        if x==x0 and '--freight-pilot' in sys.argv:
+            assert x0==-5100 and y1==-y0
+            for side in (-1,1):
+                screen(x,side*(y1+320)/2,y1-320,369,facing=1)
+        else:
+            screen(x,(y1+y0)//2,y1-y0,369,facing=1)
     for y in (y0,y1):
         screen((x0+x1)//2,y,x1-x0,366)
     # Compact background blocks outside the player enclosure.
@@ -56,6 +61,7 @@ def yard(x0=-5100,x1=10100,y0=-3680,y1=3680,well=None):
             instance('Field/SM_StreetRow',x,(y1 if s>0 else y0)+s*rng.randint(680,1890),s*90)
     for x in (x0-1130,x1+920):
         for y in range(y0,y1,1760):
+            if '--freight-pilot' in sys.argv and x<x0 and abs(y)<900:continue
             instance('Field/SM_StreetRow',x,y,180 if x<0 else 0)
 
 def lane(x0,x1,y,w,col):
