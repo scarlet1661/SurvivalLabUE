@@ -1,0 +1,74 @@
+﻿状态或功能,入口类型,路径与条件（默认键）,动作,退出与返回,可发现性问题或限制,核对源码
+Fog.Field,视野,舱内 Esc → 行动台 Enter,出击后 F 交互，M 看图,Esc 或 P 暂停,同一状态还承载船舱和训练，非独立菜单,FogControls
+Fog.Depot,主页,舱内 Esc 或 Enter，训练场 F6,选地区、难度、时段和演练，Enter 按按钮文案执行,Esc 回视野,挂起档改为续局，枪匠报到需先读下一步,FogDeparture
+Fog.Warehouse,多跳,顶栏储物柜 Tab → 舱内柜页 1,选择库格，穿戴或转移,Esc 收起，Tab 依所在层返回,同一库存有抽屉与仓储两种布局，挂起禁整备,FogCabinControl
+Fog.District,快捷键,行动中 M，任务页亦可追踪,数字键选路线或物资,M 或 Esc 回现场,街区和两片试验区的目标集不同,FogControls
+Fog.Inventory,快捷键,行动中 Tab,选择格子、拖放、右键操作,Tab 或 Esc,随身页不暂停，和舰上 Tab 意义不同,FogControls
+Fog.Pause,快捷键,战局 Esc 或 P,K 改键、F1 说明、Home 放弃确认,Enter、P 或 Esc,与松开指针、打开背包有别,FogControls
+Fog.Resolve,自动,撤离、超时、阵亡或放弃后,结算，写入失败 Enter 重试,存好后 Enter/Esc 回舰或 F6 训练,失败时不允许关闭，不能当死页,FogDebrief
+Fog.Confirm,确认,暂停 → Home,Enter 放弃当前行动,Esc 返回暂停,破坏性操作须保留二次确认,FogControls
+Fog.Instructions,重复,战局 F1 或暂停 → F1,查操作,Esc 返回战局,暂停进入后返回目标不同，配枪靶场屏蔽,FogControls
+Fog.Contracts,条件,基地 Q 或公共区 → 4 → 1,选委托并确认,Q 或 Esc,街区选择时只给拒绝提示，需先 D 换区,FogControls
+Fog.Workshop,隐藏,不设主入口，设备配方仍可间接跳转,仅保留旧组件逻辑,Esc 或 R，配方栈优先,J18 刻意隐藏，勿与制造或预设合并,FogOrders
+Fog.Transfer,条件,靠近箱、掉落或遗体 → F,按物品状态搜索、查看和转移,G 或 Esc,散落物与箱子入口混同，另单拆分,FogControls
+Fog.Settings,重复,行动台右上 P 或舱内 P,改键、声音、视野、罗盘、退出,P 或 Esc 回行动台,战局 P 是暂停,FogShell
+Fog.SellConfirm,确认,市场中选择需要确认的回收,Enter 确认出售,Esc 返回市场,备料警告与整批售卖需区分,FogControls
+Fog.ExitGame,确认,设置 → Home,确认退出游戏,Esc 返回设置,主页 Home 仅重置展示，勿混淆,FogControls
+Fog.LinePlan,条件,非街区整备顶栏或卡片 M,追踪中转箱,M、Enter 或 Esc,复线二字不说明用途，局内 M 是地图,FogDeparture
+Fog.Loadout,重复,E 配装或枪匠 3，行动中随身页 E,试穿、收纳、选择装备,舰上 Esc，行动中返回随身或现场,行动与舰上可做动作不相同,FogGearInput
+Fog.Market,重复,基地 B 商店或枪匠 2,采购、回收,Esc 或 B,顶栏市场与商店重名，行动 B 健康,FogGearInput
+Fog.Bench,多跳,配装或库格 K，装备配方跳转,选升级等级，进入改装,Esc，有配方路径则先退一级,K 也可能直达改装，依所选槽位,FogGearInput
+Fog.Health,快捷键,战局 B 或随身页健康,按部位查看伤势并用药,B 或 Esc,与训练人偶治疗分开,FogControls
+Fog.Watch,多跳,行动台 J 或值班角或军营 2,听回电、维修个人机、联系班长,Esc 先停止或取消，再返回,条件回电和常驻值班共用一页,FogNight
+Fog.Fabricate,多跳,行动台 N、舱内制造点或固定配方,选材料、查看来源、逐级制作,退格溯源，Esc 先取消确认再返回,旧工坊隐藏不等于停用制造,FogOrders
+Fog.Service,重复,配装 L 防具与改装、枪匠 1 或物品菜单,配件、护甲前后板、维护、弹药和主副选择,Esc、右键、Tab 或 L 回来源,与穿戴升级、双击改枪不同,FogServiceInput
+Fog.FieldOrders,快捷键,战局 U 或随身任务页签,看任务、选择追踪,U 或 Esc,进局才出现，靶场不可用,FogControls
+Fog.Presets,重复,行动台 R 或顶栏预设,挑选携行组件,R 或 Esc,复用旧组件处理，保留独立可见入口,FogControls
+Cabin.Room,视野,完成初始流程或结算回舰,朝设施 F，单击进入视角，L 松开,Esc 或 Enter 到行动台,开头的 Tab、F3、Esc 提示会淡出,FogCabinUI
+Cabin.Passage,多跳,朝舱门 F 等门打开,1 调度、2 靶场、3 枪匠、4 军营,Esc、退格、G 或右键,需先找到门，菜单本身无常驻入口,FogCabinControl
+Cabin.Deck,多跳,公共区 1,1/2 选区，3 检修，4 上岸,Esc 回公共区,基地入口藏在上岸之后,FogCabinControl
+Cabin.Smith,多跳,公共区 3,1 改装、2 采购、3 整备、4 报到,Esc 回公共区,报到与普通整备不同，按行动状态开放,FogCabinControl
+Cabin.Mess,多跳,公共区 4,1 委托、2 值班、3 用餐,Esc 回公共区,用餐有次数条件,FogCabinControl
+Cabin.Berth,条件,床铺 F,Enter 休息,Esc 返回或在过渡后跳过,跳过与取消语义不同,FogCabinUI
+Cabin.Drawer,重复,柜体 F 或舰上 Tab,选格转移，1 开整柜、2 配装,Tab 或 Esc 回舱,挂起时不能整备，Tab 在此处变为关闭,FogCabinControl
+Cabin.Inspection,孤立,无,旧枚举,无,未找到独立调用与绘制，不算玩家页,FogCabin
+Cabin.Maintenance,确认,甲板 3 进入检修，Esc 或 F6,确认离开检修，工作时 F 操作阀门,Enter 离开，Esc/G/右键续做,枚举表示退出确认，工作本身处于 Room,FogCabinDeck
+Cabin.Window,条件,舷窗 F,看天气和电台状态,Esc 离开,仅靠近才出现,FogCabinUI
+Cabin.Receipt,孤立,无,旧枚举,无,未找到独立调用与绘制，勿等同联机清单,FogCabin
+Clinic.Closed,视野,船舱或整备 F6 → 训练,开放操作，Tab 背包、B 人偶、F7 实验,F6 返回,非图形面板，不和射击校准场等同,RidgeController
+Clinic.Gear,重复,训练 Tab 或训练背包页签,切换装备和搬动物品,Tab 或 Esc,与战局包互不写入,ClinicGear
+Clinic.Self,页签,训练菜单 → 本人检查,看自己的身体部位,Tab 或 Esc,二级实验导航收起,ClinicOverview
+Clinic.Care,重复,训练 B 或人偶用药,对人偶部位用药,Tab 或 Esc,勿误当本人治疗,ClinicInput
+Clinic.Range,重复,训练 F7 或医疗实验 → 命中模拟,模拟受伤和射击,Tab 或 Esc,两层页签名称不同,ClinicOverview
+Clinic.Armor,多跳,医疗实验 → 防具与弹种,选装甲、调整弹种,Tab 或 Esc,只在实验类页显示二级入口,ClinicOverview
+Clinic.Recovery,多跳,医疗实验 → 输注与撤离,检查输注、恢复与模拟撤离,Tab 或 Esc,在本人检查中看不到,ClinicOverview
+Clinic.Supply,多跳,医疗实验 → 诊疗,检查治疗物品与处置,Tab 或 Esc,名称容易与人偶用药混淆,ClinicOverview
+Clinic.Lab,多跳,医疗实验 → 测试台,调整实验条件,Tab 或 Esc,人偶死亡影响推进键,ClinicOverview
+Clinic.History,多跳,医疗实验 → 事件记录,核实伤情变化,Tab 或 Esc,实验记录非档案,ClinicOverview
+Clinic.Course,页签,训练菜单 → 课程道具,查看训练道具与操作,Tab 或 Esc,离开二级实验页签,ClinicOverview
+Extra.Training,重复,整备或船舱 F6,训练说明、靶台和背包,F6 返回,与校准、正式行动需分名,RidgeController
+Extra.Clinic,条件,人偶面板 → 顶部控制条,暂停、推进 5 秒、切速度,先 Esc 消确认或菜单再退出,非独立页，存活状态决定操作,ClinicOverview
+Extra.Index,重复,F2 图鉴或支持的物品 Alt 点选,查类目与详情,Esc 退回,图鉴与物品菜单互斥,FogItemIndex
+Extra.Item,条件,物品格右键,按实际容器和物品给出装卸、拆分等,Esc 或点击外侧,不同位置菜单不同，操作易被遮盖,FogItemMenu
+Extra.Aid,长按,行动中长按 4,选急救品,松开或取消,短按与长按含义不同，设置可查,FogRemedyWheel
+Extra.Origin,条件,新档新闻后，回流待补档在舱内 K,确认身份与呼号,完成后入舱，补录按界面返回,已有记录不重新创建身份,FogOrigin
+Extra.News,条件,新档自动播放，舱内 Y 回看,浏览靠泊册和新闻,Esc 跳过或返回,回看不能重写初次选择,FogBulletin
+Extra.Visit,条件,选址地图未选地时 I 营地来访,H 邀请或 V 粘贴，Enter 请求,Esc 返回地图,邀请有营地条件，局域网限定,FogVisitView
+Extra.Gift,条件,局域网靠箱 F，Tab 随行物资，撤离后 L,Enter 收入或放回原箱，L 查清单,Esc 或右键,只在对应联机阶段出现,FogShareView
+Extra.Camp,多跳,荒地选址 → 已领地块 → 主箱 F,扎营、扩建、加工、潮标、签收,Esc 退出面板，G 返回,需先选址并满足材料，T0010 单独保留,FogCampControl
+Extra.Shore,多跳,公共区 1 → 调度 4 上岸,1/2 地点，3/4 公开与个人，5 荒地选址,Esc 或 G,个人内容需身份与前序，挂起时受限,FogShore
+Extra.Duty,条件,行动台 J → 空闲时 G 联系班长,Enter 办理，T 查看计划，条件允许 B 借用,Esc、退格或 G,回电或维修中暂不显示,FogDuty
+Extra.Squad,条件,整备 I 局域网,选择同行或加入,Esc 退回,拖动、挂起时隐藏，公网 T0009 暂停,FogDeparture
+Extra.Mail,嵌入,J 值班记录、委托和撤离结算,查看各自的账目与信件,依所在页面退出,没有统一的独立邮箱页,FogJournal
+Extra.Brief,条件,局域网收到个人来电 → U,接听或回看个人记录,Esc 或右键,限本人接听，勿与行动 U 混淆,FogBrief
+Extra.Common,嵌入,任意对应操作后的状态条,显示操作结果,随父页面或计时消失,跨页提示不算独立功能,FogPrint
+Extra.Personal,条件,舱内或整备 F3 个人,查本人状态，挂起时按当前行动读取,F3、Esc 或右键,战局中用 B，拖动时不可开启,FogPersonal
+Extra.Bindings,重复,行动台设置 P → K，或暂停 K,选择操作并改键,Esc 先退出录入再退页,战局键可重绑，表中均为默认值,FogBindings
+Extra.Rifle,条件,储物柜或装备页双击长枪,选择兼容配件和弹匣,Esc、右键、Tab 或 L,不含手枪，右键先取消选中,FogRifleDesk
+Extra.Pack,条件,背包弹药拖到弹匣，右键弹匣可卸弹,逐发压入或卸出,F 中止,动作中限制其他输入,FogControls
+Extra.Reach,多跳,已上岸 5 → 地块 F 或 M 地图,符合资格时选地 Enter,M 或 Esc 收图，G 或 F6 离开,不可绕过暂存行动，已领地直接回地块,FogReach
+Extra.Network,暂停,无公网入口,不部署、不开放公网,无,仅保留 T0009；不把 I 局域网算公网,FogDeparture
+Extra.Calibration,条件,公共区 2 靶场，未挂起且已配枪,PgUp/PgDn 调整归零，F 补给,Esc 或 F6 回舰,校准场屏蔽 M、U、O、F1、P,FogControls
+Extra.Tracking,快捷键,行动设置 K 可查默认键,2 撤离、7 委托、8 中转、双击 O 定位,依目标状态变更,目标前置不同，地图不能代替动作验证,FogBindings
+Extra.Hands,快捷键,行动设置 K 可查默认键,0 刀、9 手枪、3 主武器、1 火力模式,再按对应键或换回主武器,Z 是趴下，不能误标切刀,FogBindings
+Extra.Photo,快捷键,战局设置 K 可查 N,动作镜头,按场景返回视野,N 在基地开制造,FogBindings
