@@ -87,6 +87,10 @@ def trace_doors(name, data):
         loops = doors["walks"](name, items, routes, results, hit)
         (out / (name+".trace.json")).write_text(json.dumps(
             {"inputs": doors["inputs"](name), "routes": routes, "trace": results, "walks": loops}, separators=(",", ":")), "utf8")
+        if "-FogRoads" in ue.SystemLibrary.get_command_line():
+            atlas = runpy.run_path(str(root / "Tools/World/atlas.py"))
+            count, blocked = atlas["test_segments"](name, hit)
+            ue.log("SURVEY_ROADS %s segments=%d blocked=%d" % (name, count, blocked))
         ue.log("SURVEY_DOORS %s %d" % (name, len(results)))
     finally:
         if spawned:
