@@ -296,8 +296,10 @@ FString AFogRun::Prompt()const
     {
         const auto& Job=Ch.Toss;
         if(Job.bFlying||Job.bReleased)return {};
-        return FString(Job.bStarted?TEXT("松开左键投出"):TEXT("按住左键拔环"))+
-            (Job.bLow?TEXT("    松开右键高抛"):TEXT("    按住右键低抛"))+TEXT("    F 收回");
+        const FString Fire=Local?Local->KeyName(EKeys::LeftMouseButton):TEXT("左键");
+        const FString Aim=Local?Local->KeyName(EKeys::RightMouseButton):TEXT("右键");
+        return (Job.bStarted?TEXT("松开")+Fire+TEXT("投出"):TEXT("按住")+Fire+TEXT("拔环"))+
+            (Job.bLow?TEXT("    松开")+Aim+TEXT("高抛"):TEXT("    按住")+Aim+TEXT("低抛"))+TEXT("    F 收回");
     }
     if(Hauling())return Tethers.FindChecked(0).TowBone.IsNone()?TEXT("拖动补给箱    /    松开 V 放下"):TEXT("拖动行动员    /    松开 V 放下");
     if(Ch.Activity==EFogActivity::Transcribe)return R().MapId?TEXT("拓印回执     F  取消"):TEXT("抄录频段     F  取消");

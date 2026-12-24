@@ -31,7 +31,8 @@ namespace
             {EKeys::O,TEXT("双击查看区域"),2},{EKeys::P,TEXT("暂停"),2},
             {EKeys::N,TEXT("动作镜头"),2},{EKeys::Two,TEXT("追踪撤离点"),2},
             {EKeys::Seven,TEXT("追踪委托"),2},{EKeys::Eight,TEXT("追踪中转箱"),2},
-            {EKeys::Nine,TEXT("取出 / 收起手枪"),0}
+            {EKeys::Nine,TEXT("取出 / 收起手枪"),0},
+        {EKeys::Escape,TEXT("返回 / 取消    Esc 保留"),2}
         };
         return MakeArrayView(Keys);
     }
@@ -55,7 +56,18 @@ namespace
         if(K==EKeys::LeftShift)return TEXT("Shift");
         if(K==EKeys::SpaceBar)return TEXT("空格");
         if(K==EKeys::CapsLock)return TEXT("Caps");
-        return K.GetDisplayName(false).ToString();
+        if(K==EKeys::Escape)return TEXT("Esc");
+    if(K==EKeys::Tab)return TEXT("Tab");
+    if(K==EKeys::Semicolon)return TEXT(";");
+    if(K==EKeys::Comma)return TEXT(",");
+    if(K==EKeys::Period)return TEXT(".");
+    if(K==EKeys::Slash)return TEXT("/");
+    if(K==EKeys::Quote)return TEXT("'");
+    if(K==EKeys::Backslash)return TEXT("\\");
+    static const FKey NumberPad[]={EKeys::NumPadZero,EKeys::NumPadOne,EKeys::NumPadTwo,EKeys::NumPadThree,
+        EKeys::NumPadFour,EKeys::NumPadFive,EKeys::NumPadSix,EKeys::NumPadSeven,EKeys::NumPadEight,EKeys::NumPadNine};
+    for(int32 I=0;I<UE_ARRAY_COUNT(NumberPad);++I)if(K==NumberPad[I])return FString::Printf(TEXT("Num%d"),I);
+    return K.GetDisplayName(false).ToString();
     }
     FKey Assigned(const TMap<FKey,FKey>& Map,FKey A)
     {
@@ -79,14 +91,16 @@ namespace
             const FKey Physical=Custom?FKey(FName(*Value)):Entry.Action;
             // Older saves allowed 9 as an otherwise free physical key. Keep
             // the complete original mapping, assigning only the new action.
-            if(!Custom&&Entry.Action==EKeys::Nine&&Used.Contains(Physical))
+            if((Physical==EKeys::Escape&&Entry.Action!=EKeys::Escape)||
+            (Entry.Action==EKeys::Escape&&Custom&&Definition(Physical)))return false;
+        if(!Custom&&Entry.Action==EKeys::Nine&&Used.Contains(Physical))
             {
                 for(auto Spare:{EKeys::Semicolon,EKeys::Comma,EKeys::Period,EKeys::Slash,EKeys::Quote,EKeys::Backslash,
                     EKeys::NumPadZero,EKeys::NumPadOne,EKeys::NumPadTwo,EKeys::NumPadThree,EKeys::NumPadFour,
                     EKeys::NumPadFive,EKeys::NumPadSix,EKeys::NumPadSeven,EKeys::NumPadEight,EKeys::NumPadNine})
                     if(!Used.Contains(Spare)){Fallback=Spare;break;}
                 if(!Fallback.IsValid())for(const auto& Old:FieldKeys())
-                    if(!Used.Contains(Old.Action)){Fallback=Old.Action;break;}
+                    if(Old.Action!=EKeys::Escape&&!Used.Contains(Old.Action)){Fallback=Old.Action;break;}
                 if(!Fallback.IsValid())return false;
                 continue;
             }
@@ -94,7 +108,7 @@ namespace
             Used.Add(Physical);
             if(Physical!=Entry.Action)Map.Add(Entry.Action,Physical);
         }
-        if(Map.Num()!=Count)return false;
+        if(Map.Num()!=Count||(Fallback.IsValid()&&Used.Contains(Fallback)))return false;
         if(Fallback.IsValid())Map.Add(EKeys::Nine,Fallback);
         Out=MoveTemp(Map);
         return true;
@@ -183,6 +197,14 @@ bool ARidgeController::BindingEvent(const FInputKeyEventArgs& Event,FKey& Out)
         TMap<FKey,FKey> Next=FieldBindings;
         const FKey Old=Assigned(Next,AwaitingKey);
         const auto* Other=FieldKeys().FindByPredicate([&](const FBinding& B){return Assigned(Next,B.Action)==NewKey;});
+        // Esc remains an unconditional way out. The extra back key must not displace
+        // another action or leak a global Escape into a combat binding.
+        if((AwaitingKey==EKeys::Escape&&NewKey!=EKeys::Escape&&(Definition(NewKey)||(Other&&Other->Action!=AwaitingKey)))||
+           (Other&&Other->Action==EKeys::Escape&&AwaitingKey!=EKeys::Escape))
+        {
+            KeyFeedback=TEXT("请使用未占用的小键盘数字或标点。Esc 保留。");
+            return true;
+        }
         auto Set=[&](FKey Action,FKey Physical)
         {
             if(Action==Physical)Next.Remove(Action);
@@ -200,16 +222,27 @@ bool ARidgeController::BindingEvent(const FInputKeyEventArgs& Event,FKey& Out)
         AwaitingKey=EKeys::Invalid;
         return true;
     }
-    if(FieldBindings.IsEmpty()||!Fog()||Event.Event==IE_Released)return false;
-    const bool World=Page==EFogPage::Field&&!bBag&&!bHelp&&!bMenu;
-    const bool Tabs=LiveKit()||Page==EFogPage::FieldOrders||Page==EFogPage::District;
-    if(!World&&!Tabs)return false;
+    if(FieldBindings.IsEmpty()||Event.Event==IE_Released||K==EKeys::Escape)return false;
+    const auto* Run=Fog();
+    const bool World=Run&&Page==EFogPage::Field&&!bBag&&!bHelp&&!bMenu&&!PersonalVitals;
+    const bool Tabs=Run&&(LiveKit()||Page==EFogPage::Transfer||Page==EFogPage::FieldOrders||
+        Page==EFogPage::District||Page==EFogPage::Instructions);
     if(K.IsMouseButton()&&(!World||(!bCaptured&&K==EKeys::LeftMouseButton)))return false;
     const FKey* Action=FieldBindings.FindKey(K);
-    auto IsTab=[](FKey A){return A==EKeys::Tab||A==EKeys::B||A==EKeys::U||A==EKeys::M;};
-    if(!World&&(!Action||!IsTab(*Action)))return false;
-    if(Action)Out=*Action;
-    else if(FieldBindings.Contains(K))Out=EKeys::Invalid;
+    auto Active=[&](FKey A)
+    {
+        if(A==EKeys::Escape)return World||Page!=EFogPage::Field||PersonalVitals||bMenu||bBag||bHelp;
+        if(World)return true;
+        if(!Tabs||PersonalVitals)return false;
+        if(A==EKeys::F)return Run->bReady&&!Run->R().Runners.IsEmpty()&&
+            (Run->Player().Exit>=0||Run->Player().Activity==EFogActivity::PackRounds);
+        if(A==EKeys::G)return Page==EFogPage::Transfer;
+        return A==EKeys::Tab||A==EKeys::B||A==EKeys::U||A==EKeys::M||A==EKeys::P;
+    };
+    // Suppress a vacated tab key as well as routing its replacement. Local grid
+    // shortcuts (sort, rotate, etc.) stay local and clicks send the logical action.
+    if(Action&&Active(*Action))Out=*Action;
+    else if(FieldBindings.Contains(K)&&Active(K))Out=EKeys::Invalid;
     if(Out!=K&&(Event.Event==IE_Pressed||Event.Event==IE_DoubleClick))PressedBindings.Add(K,Out);
     return !Out.IsValid();
 }

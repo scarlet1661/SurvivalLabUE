@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogKeyHints.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "FogRun.h"
@@ -126,15 +127,15 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         Type(Safe?FString(TEXT("非射区    /    收枪")):FString::Printf(TEXT("试射   %02d 命中   /   %02d 发"),S.Hits,S.Sent),44,34,220,19,Safe?Warm:Ivory,Heavy);
         const auto Drop=Run->Near(Me);
         Run->PreviewSite=INDEX_NONE;
-        const FString Take=Drop>=Fog::FirstDrop&&PC->Page==EFogPage::Field?Run->PickupPrompt(Drop):FString();
+        const FString Take=Drop>=Fog::FirstDrop&&PC->Page==EFogPage::Field?FogKeys::Prompt(PC,Run->PickupPrompt(Drop)):FString();
         Panel(321,21,1,56,Opacity(Paper,.38f));
         Type(FString::Printf(TEXT("归零   %d m"),Run->LaneZero),342,34,112,18,Brass,Heavy);
         Type(TEXT("PgUp  /  PgDn"),342,64,112,15,Paper);
         const FString Refill=Drop>=Fog::FirstDrop?TEXT("  查看地面物品"):Ch->bSideOut?TEXT("  补 12 发"):TEXT("  补 30 发");
         const FString PrimaryKey=Me.bEquipped?PC->KeyName(EKeys::Three)+TEXT("  主武器    "):FString();
-        const FString Hint=Take.StartsWith(TEXT("F "))?Take.Mid(1):
-            Refill+TEXT("    ")+PrimaryKey+PC->KeyName(EKeys::Zero)+TEXT("  切刀    Esc  回舱");
-        Type(PC->KeyName(EKeys::F)+Hint,44,64,269,15,Paper);
+        const FString Hint=!Take.IsEmpty()?Take:PC->KeyName(EKeys::F)+
+            Refill+TEXT("    ")+PrimaryKey+PC->KeyName(EKeys::Zero)+TEXT("  切刀    ")+PC->KeyName(EKeys::Escape)+TEXT("  回舱");
+        Type(Hint,44,64,269,15,Paper);
         return;
     }
     const auto View=Ch->FieldEye();
@@ -371,8 +372,8 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
             Event(Icon::Radio,FogWatch::Forecast(S),Warm);
         const bool HoverMap=Over(Right,89,292,39);
         Plate(Right,89,292,39,HoverMap?TabFill:Veil,6);
-        KeyTag(Right+10,108,24,TEXT("M"),HoverMap);
-        Type(S.MarkNode>=0?FString(TEXT("地图标记")):Track(S.Focus),Right+47,108,162,16,Ivory);
+        KeyTag(Right+8,108,41,PC->KeyName(EKeys::M),HoverMap);
+        Type(S.MarkNode>=0?FString(TEXT("地图标记")):Track(S.Focus),Right+55,108,153,16,Ivory);
         Type(FString::Printf(TEXT("%.0f m"),D),Right+209,108,68,16,Moss,Heavy,1);
         Buttons.Add({{Right,89},{292,39},EKeys::M});
         if(Scanning||S.bPractice)
@@ -403,7 +404,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         {
             Glyph(Icon::Patch,Edge+215,B+6,19,Paper);
             Type(FString::Printf(TEXT("× %d"),Patches),Edge+239,B+14,41,16,Paper);
-            KeyTag(Edge+281,B+14,22,TEXT("4"));
+            KeyTag(Edge+277,B+14,39,PC->KeyName(EKeys::Four));
         }
         Meter(Edge,B+36,303,6,Me.Link*.01f,Health,10);
         Meter(Edge,B+48,303,3,Ch->Vitals->Status.Stamina*.01f,Moss);
@@ -420,23 +421,23 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
             const auto Tint=On?Moss:Cooling||Tired?Ash:Paper;
             Glyph(Icon::Bolt,Right,B-27,18,Tint);
             Type(On?FString::Printf(TEXT("急行   %.1f s"),Me.RushUntil-S.Elapsed):Cooling?TEXT("急行  ")+Fog::Time(Me.RushReady-S.Elapsed):
-                Tired?FString(TEXT("体力不足")):FString(TEXT("X  急行")),Right+26,B-18,130,15,Tint);
+                Tired?FString(TEXT("体力不足")):PC->KeyName(EKeys::X)+TEXT("  急行"),Right+26,B-18,130,15,Tint);
         }
         if(Me.bEquipped)
         {
             Model(FogStore::OutfitModel(FogStore::Primary,Me.Worn.Rank[FogStore::Primary],Me.Worn.RifleStyle(),Me.Worn.ViewStyle()),Right-67,B-13,55);
-            Type(Quiet?FString(TEXT("静默")):Me.ToolReady<=S.Elapsed?TEXT("Y  扫描"):Fog::Time(Me.ToolReady-S.Elapsed),Right+167,B-18,124,15,Paper,Body,1);
+            Type(Quiet?FString(TEXT("静默")):Me.ToolReady<=S.Elapsed?PC->KeyName(EKeys::Y)+TEXT("  扫描"):Fog::Time(Me.ToolReady-S.Elapsed),Right+167,B-18,124,15,Paper,Body,1);
             Type(FogStore::Variant(FogStore::Primary,Me.Worn.Rank[0]),Right,B+15,79,19,Ivory,Heavy);
             const bool Seated=Me.bMagazine;
             const auto Count=Seated?FString::Printf(TEXT("%d/%d 发"),Me.Charge,Me.ActiveCapacity):FString(TEXT("未装匣"));
             Type(Count,Right+84,B+14,119,23,Me.Charge>3?Ivory:Warm,Heavy);
-            KeyTag(Right+215,B+15,21,*PC->KeyName(EKeys::R));Type(TEXT("换弹"),Right+246,B+15,44,15,Paper);
+            KeyTag(Right+202,B+15,39,PC->KeyName(EKeys::R));Type(TEXT("换弹"),Right+246,B+15,44,15,Paper);
             Meter(Right,B+44,292,5,Seated?Me.Charge/float(Me.ActiveCapacity):0.f,Brass,Me.ActiveCapacity);
             Type(FString::Printf(TEXT("快取 %d 发"),Me.Bullets()),Right+203,B+55,88,13,Paper,Body,1);
             if(Seated)Type(Me.Charge>0?FString(FogStore::Series(Me.LoadedType).Name)+TEXT("弹"):TEXT("空匣"),Right+126,B-18,78,14,Me.Charge>0?Paper:Warm,Body,.5f);
             if(Me.Worn.Rank[FogStore::OtherPrimary])
             {
-                KeyTag(Right-64,B+82,20,TEXT("3"));
+                KeyTag(Right-84,B+82,40,PC->KeyName(EKeys::Three));
                 Type(TEXT("切换"),Right-39,B+82,37,14,Paper);
             }
         }
@@ -446,8 +447,8 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
             Type(TEXT("空手"),Right+34,B+17,75,19,Ivory,Heavy);
             Type(TEXT("未装备主武器"),Right+108,B+17,183,15,Paper,Body,1);
         }
-        Box(Right,B+65,187,35,TEXT("Tab    ")+Credit(Me.Value()),EKeys::Tab);
-        Box(Right+197,B+65,95,35,TEXT("P   暂停"),EKeys::P);
+        Box(Right,B+65,187,35,PC->KeyName(EKeys::Tab)+TEXT("    ")+Credit(Me.Value()),EKeys::Tab);
+        Box(Right+197,B+65,95,35,PC->KeyName(EKeys::P)+TEXT("   暂停"),EKeys::P);
         DirectionCue(PC,Run);
         LineDisplay(PC,Run);
     }
@@ -476,9 +477,9 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         Panel(X,Y,4,118,Warm);
         Type(TEXT("主楼 B1  实验室入口"),X+20,Y+18,219,18,Paper,Heavy);
         Type(FString::Printf(TEXT("随身货值  %d CR"),Me.Value()),X+241,Y+18,161,16,Warm,Dial,1);
-        Type(TEXT("1    标记撤离口"),X+20,Y+50,171,19,Moss,Heavy);
+        Type(PC->KeyName(EKeys::One)+TEXT("    标记撤离口"),X+20,Y+50,171,19,Moss,Heavy);
         const TCHAR* Blocker=Run->PassageBlocker();
-        Type(TEXT("2    前往实验室"),X+207,Y+50,195,19,Blocker?Ash:Warm,Heavy);
+        Type(PC->KeyName(EKeys::Two)+TEXT("    前往实验室"),X+207,Y+50,195,19,Blocker?Ash:Warm,Heavy);
         Type(TEXT("上楼到 A 或 B 口撤离"),X+20,Y+77,171,15,Paper);
         Type(Blocker?Blocker:TEXT("继续探索，保留物资和伤情"),X+207,Y+77,199,15,Blocker?Warm:Paper);
         Type(PC->KeyName(EKeys::F)+TEXT("  取消     ·     行动仍在继续"),X+20,Y+101,382,14,Ash);
@@ -493,7 +494,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
             const TCHAR* Blocker=Arrival&&Run->AtLabAccess()?Run->PassageBlocker():nullptr;
             const FString LabelText=Arrival?TEXT("B1  实验室入口  ")+(Blocker?FString(Blocker):PC->KeyName(EKeys::F)+TEXT("   选择去向")):
                 Low?TEXT("B1   向东去实验室 · 向西回值班厅"):
-                FString(Fog::FStreet::Sector(S.MapId,Foot))+(Focus==Fog::LabAccess?TEXT("    /    沿黄线下楼"):TEXT("    /    M 路线"));
+                FString(Fog::FStreet::Sector(S.MapId,Foot))+(Focus==Fog::LabAccess?TEXT("    /    沿黄线下楼"):TEXT("    /    ")+PC->KeyName(EKeys::M)+TEXT(" 路线"));
             Plate(31,100,311,34,Veil,5);
             Type(LabelText,42,117,288,16,Low?Warm:Paper,Heavy);
         }
@@ -534,7 +535,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         const float Pad=FocusedView?13.f:61.f;
         Type(FString(Desk.Label)+TEXT("    /    17:40"),Start+Pad,P+16,Span-Pad-104,15,Warm,Heavy);
         Type(Desk.Recording,Start+Pad,P+41,Span-Pad-15,FocusedView?16:19,Ivory,Heavy);
-        Type(TEXT("U   任务"),Start+Span-112,P+16,94,14,Paper,Body,1);
+        Type(PC->KeyName(EKeys::U)+TEXT("   任务"),Start+Span-112,P+16,94,14,Paper,Body,1);
     }
     else if(FogWatch::Early(S)&&S.Elapsed-Call.PreviewAt<FogWatch::PreviewSeconds)
     {
@@ -552,7 +553,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         Wash(Edge,92,Span,37,Opacity(Carbon,.88f*Alpha),Opacity(Carbon,.63f*Alpha));
         Glyph(Icon::Radio,Edge+10,101,19,Opacity(Brass,Alpha));
         Type(S.RadioLog,Edge+38,110,287,16,Opacity(Ivory,Alpha));
-        if(Trackable)Type(TEXT("8  追踪"),Edge+332,110,68,15,Opacity(Warm,Alpha),Heavy,1);
+        if(Trackable)Type(PC->KeyName(EKeys::Eight)+TEXT("  追踪"),Edge+332,110,68,15,Opacity(Warm,Alpha),Heavy,1);
     }
     const float B=CentreBottom;
     const FString Prompt=Run->Prompt();
@@ -601,13 +602,13 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     {
         if(Prompt.StartsWith(TEXT("F"))||Me.Activity==EFogActivity::Search||Me.Activity==EFogActivity::Transcribe)
         {
-            const FString Action=Prompt.StartsWith(TEXT("F  "))?PC->KeyName(EKeys::F)+Prompt.Mid(1):Prompt;
+            const FString Action=FogKeys::Prompt(PC,Prompt);
             Box(CX-224,B+40,448,46,Action,EKeys::F,true);
         }
         else
         {
             Plate(CX-224,B+40,448,46,Veil,8);
-            Type(Prompt,CX-214,B+63,428,17,Paper,Heavy,.5f);
+            Type(FogKeys::Prompt(PC,Prompt),CX-214,B+63,428,17,Paper,Heavy,.5f);
         }
         if(Me.Activity!=EFogActivity::None&&Me.Activity!=EFogActivity::Toss)Meter(CX-224,B+83,448,3,1-Me.ActivityLeft/FMath::Max(Me.ActivityTime,.001f),Brass);
     }

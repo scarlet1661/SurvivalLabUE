@@ -372,8 +372,8 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
             else if(IsBox(K))Note=FString::Printf(TEXT("每格 %d 发    /    拖动旋转"),LooseMax);
             else if(IsLens(K)||IsFitting(K))Note=TEXT("拖到主武器    /    L 改装");
             else if(IsPlate(K))Note=TEXT("拖到防弹衣    /    L 选前后板");
-            else if(IsCast(K))Note=Quick?K==Wake?TEXT("侧键 1   /   5   准备手雷"):TEXT("侧键 2   /   6   准备闪光弹"):TEXT("移入胸挂或口袋后可用");
-            else if(IsCare(K))Note=TEXT("B   查看适用部位");
+            else if(IsCast(K))Note=Quick?K==Wake?TEXT("侧键 1 / ")+PC->KeyName(EKeys::Five)+TEXT("   准备手雷"):TEXT("侧键 2 / ")+PC->KeyName(EKeys::Six)+TEXT("   准备闪光弹"):TEXT("移入胸挂或口袋后可用");
+            else if(IsCare(K))Note=PC->KeyName(EKeys::B)+TEXT("   查看适用部位");
             else if(Info&&Goods)Note=FogWorks::Uses(K);
             else if(Info)Note=Gear&&!Worn?FString(TEXT("当前    "))+Variant(Slot,Rig.Rank[Slot]):
                 K>=0&&K<Owned?FString(TEXT("回收    "))+Credit(Resale(K,Spec)):FString(TEXT("不可出售"));

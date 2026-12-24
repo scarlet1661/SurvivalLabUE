@@ -22,17 +22,17 @@ void ARidgeHUD::KitTabs(ARidgeController* PC,float X,float Y)
     Box(X+490,Y+18,114,42,TEXT("F2  图鉴"),EKeys::F2);
     if(Kit)Box(X+612,Y+18,106,42,TEXT("E  配装"),EKeys::E);
     if(!Orders)Box(X+726,Y+18,108,42,TEXT("L  防具"),EKeys::L);
-    Box(X+842,Y+18,130,42,TEXT("Tab  背包"),EKeys::Tab,Kit);
+    Box(X+842,Y+18,130,42,PC->KeyName(EKeys::Tab)+TEXT("  背包"),EKeys::Tab,Kit);
     const auto* Run=PC->Fog();
     const auto* Patient=Run&&Run->bReady&&!Run->R().Runners.IsEmpty()?&Run->Player().Condition:nullptr;
     if(Patient)
         Type(FString::Printf(TEXT("%s    /    %s"),Fog::FieldName(Run->R().MapId),*Fog::Time(Run->TimeLeft())),
              X+248,Y+41,225,16,FogStyle::Ash,FogStyle::Body,1);
     const bool Pending=Patient&&Patient->Obscured();
-    Box(X+980,Y+18,151,42,Pending&&!Body?TEXT("B  检查伤势"):TEXT("B  健康"),EKeys::B,Body);
+    Box(X+980,Y+18,151,42,Pending&&!Body?PC->KeyName(EKeys::B)+TEXT("  检查伤势"):PC->KeyName(EKeys::B)+TEXT("  健康"),EKeys::B,Body);
     if(Pending||(!Body&&Patient&&Patient->Sim.S.Bleeding()))
         Panel(X+980,Y+58,151,2,Pending?FogStyle::Brass:FogStyle::Alert);
-    Box(X+1139,Y+18,135,42,TEXT("U  任务"),EKeys::U,Orders);
+    Box(X+1139,Y+18,135,42,PC->KeyName(EKeys::U)+TEXT("  任务"),EKeys::U,Orders);
 }
 
 void ARidgeHUD::FieldOrders(ARidgeController* PC,AFogRun* Run)
@@ -90,7 +90,7 @@ void ARidgeHUD::FieldOrders(ARidgeController* PC,AFogRun* Run)
     Type(Bin&&Bin->bSupply?TEXT("到站补给"):Fog::Site(Target),A+59,Y+509,224,19,Moss,Heavy);
     Type(FString::Printf(TEXT("%.0f m"),.01*FVector::Dist2D(W.Body->FootPoint(),Run->Spot(Target))),A+285,Y+509,121,16,Paper,Dial,1);
     Type(Fog::Condition(S),A+24,Y+552,386,17,Ash);
-    Box(A+22,Y+587,389,49,TEXT("M  查看地图与撤离条件"),EKeys::M,true);
+    Box(A+22,Y+587,389,49,PC->KeyName(EKeys::M)+TEXT("  查看地图与撤离条件"),EKeys::M,true);
 }
 
 void ARidgeHUD::FieldOverview(ARidgeController* PC,AFogRun* Run)
@@ -178,7 +178,7 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
         const float Last=Centre-State.Sample(B::Points-1)*15.5f;
         Panel(A+166,Last-2,4,4,Trace);
     }
-    if(Hidden)Type(TEXT("B    检查伤势"),A+87,H+18,172,18,Pearl,Heavy);
+    if(Hidden)Type(PC->KeyName(EKeys::B)+TEXT("    检查伤势"),A+87,H+18,172,18,Pearl,Heavy);
     else Type(FString::FromInt(FMath::RoundToInt(State.Beat)),A+170,H+18,40,24,Trace,EFogFace::Watch,1);
     if(!Hidden)Type(TEXT("BPM"),A+216,H+20,37,15,Opacity(Trace,.95f),EFogFace::Watch);
     const float K0=A+2;

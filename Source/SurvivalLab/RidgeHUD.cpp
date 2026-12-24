@@ -443,7 +443,9 @@ bool ARidgeHUD::ShowLedge(ARidgeCharacter* Ch,float Y)
     if(!bHintJump&&!HintLedge.IsClimb())return false;
     const TCHAR* Text=bHintJump?TEXT("空格    跳上平台"):HintLedge.bAirCatch?TEXT("再按住空格    空中抓边"):
         HintLedge.Kind==ERidgeAction::Vault?TEXT("按住空格    翻越"):TEXT("按住空格    攀上平台");
-    Box(Width*.5f-116,Y,232,39,Text,EKeys::SpaceBar,true);
+    const auto* OwnerPC=Cast<ARidgeController>(PlayerOwner);
+    const FString Title=OwnerPC&&OwnerPC->Fog()?FString(Text).Replace(TEXT("空格"),*OwnerPC->KeyName(EKeys::SpaceBar)):FString(Text);
+    Box(Width*.5f-116,Y,232,39,Title,EKeys::SpaceBar,true);
     return true;
 }
 void ARidgeHUD::InField(ARidgeController* PC,ARidgeCharacter* Ch)

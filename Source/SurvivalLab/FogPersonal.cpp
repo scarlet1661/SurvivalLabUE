@@ -174,5 +174,5 @@ void ARidgeHUD::PersonalCard(ARidgeController* PC)
         Type(Part.StateText(),R+87,B,232,16,Part.Present()?Tone:Ash);
         Meter(R+329,B-2,91,4,1.f-.01f*Part.LocalHarm,Tone,5);
     }
-    Type(Away?TEXT("返回行动后按 B 查看伤情和治疗"):TEXT("行动中     Tab  背包    /    B  健康"),R,T+572,421,15,Ash);
+    Type(Away?TEXT("返回行动后按 ")+PC->KeyName(EKeys::B)+TEXT(" 查看伤情和治疗"):TEXT("行动中     ")+PC->KeyName(EKeys::Tab)+TEXT("  背包    /    ")+PC->KeyName(EKeys::B)+TEXT("  健康"),R,T+572,421,15,Ash);
 }

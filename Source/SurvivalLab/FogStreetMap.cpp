@@ -212,7 +212,7 @@ void ARidgeHUD::StreetMap(ARidgeController* PC,AFogRun* Run)
     Type(Fog::FStreet::Sector(S.MapId,Run->Player().Body->FootPoint()),X+256,Y+52,315,16,Steel);
     Glyph(Icon::Clock,X+952,Y+26,24,Paper);
     Type(Fog::Time(Run->TimeLeft()),X+983,Y+38,88,25,Run->TimeLeft()<60?Alert:Moss,Dial,1);
-    if(Orders)Box(X+706,Y+17,186,42,TEXT("M   查看地图"),EKeys::M);
+    if(Orders)Box(X+706,Y+17,186,42,PC->KeyName(EKeys::M)+TEXT("   查看地图"),EKeys::M);
     if(!Orders&&PC->PanelReturn==EFogPage::FieldOrders)
         Box(X+1110,Y+17,162,42,TEXT("Esc   返回任务"),EKeys::Escape);
     else Box(X+1110,Y+17,162,42,TEXT("Enter   继续"),EKeys::Enter);
@@ -277,7 +277,7 @@ void ARidgeHUD::StreetMap(ARidgeController* PC,AFogRun* Run)
         Box(A,Y+500,153,46,TEXT("3   寻找物资"),EKeys::Three);
         Box(A+164,Y+500,201,46,TEXT("4   B1 实验室入口"),EKeys::Four,Goal==Fog::LabAccess);
         const bool Down=Run->Player().Body->FootPoint().Z< -120;
-        Type(Down?TEXT("B1   在实验室入口按 F 选去向"):TEXT("1F   穿过值班厅下到 B1"),A,Y+591,360,19,Warm,Heavy);
+        Type(Down?TEXT("B1   在实验室入口按 ")+PC->KeyName(EKeys::F)+TEXT(" 选去向"):TEXT("1F   穿过值班厅下到 B1"),A,Y+591,360,19,Warm,Heavy);
         Type(Down?TEXT("去实验室会保留物资和伤情，上楼可撤离"):TEXT("B1 通往实验室 · 撤离请走地面 A 或 B 口"),A,Y+627,361,16,Paper);
     }
     else Box(A,Y+500,365,46,TEXT("3   寻找物资"),EKeys::Three);

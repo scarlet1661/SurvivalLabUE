@@ -63,7 +63,7 @@ FString AFogRun::PickupPrompt(int32 Id)const
     const bool Equip=!Player().bHasPack&&FogStore::IsGear(K)&&FogStore::SlotOf(K)==FogStore::Pack;
     const FString Units=FogStore::IsBox(K)?TEXT(" 发"):TEXT(" ×1");
     return FString(Equip?TEXT("F   穿上  "):TEXT("F   拾取  "))+FogStore::Label(K)+Units+
-        TEXT("    ·    ")+Local->KeyName(EKeys::G)+TEXT(" 摆放");
+        TEXT("    ·    G 摆放");
 }
 
 void AFogRun::Pickup(int32 Id)

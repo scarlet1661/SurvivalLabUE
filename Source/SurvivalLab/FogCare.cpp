@@ -66,7 +66,7 @@ bool AFogRun::BeginCare(int32 Id,int32 Site,int32 Item,int32 Index,bool Pocket)
     if(Use==INDEX_NONE||!W.AvailableCare(Item))
     {
         Notify(Id,Item==FogStore::Water?W.AvailableCare(Item)?TEXT("水分充足。"):TEXT("没有饮水。"):
-            W.Condition.Obscured()?TEXT("按 B 检查伤势。"):TEXT("无适用的补给。B 查看伤情。"));
+            W.Condition.Obscured()?TEXT("按 B 检查伤势。"):TEXT("无适用的补给。按 B 查看伤情。"));
         return false;
     }
     if(Index==INDEX_NONE)

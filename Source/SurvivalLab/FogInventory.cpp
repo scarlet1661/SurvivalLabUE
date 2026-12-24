@@ -108,7 +108,7 @@ void ARidgeHUD::FogInventory(ARidgeController* PC,AFogRun* Run)
     Glyph(Icon::Wallet,C+10,Y+29,23,Ash);
     Type(TEXT("物资估值"),C+41,Y+40,81,16,Paper);
     Type(Credit(W.Value()),C+122,Y+40,142,22,Ivory,Dial,1);
-    Box(C+304,Y+18,147,42,TEXT("G    关闭"),EKeys::G);
+    Box(C+304,Y+18,147,42,PC->KeyName(EKeys::G)+TEXT("    关闭"),EKeys::G);
     Panel(B-19,T+8,1,563,Rule);Panel(C-20,T+8,1,563,Rule);
     Type(TEXT("背包"),A,T+19,82,21,Ivory,Heavy);
     FFogGrid Grid(FogStore::BagWidth,W.bHasPack?Bag->Capacity:0);

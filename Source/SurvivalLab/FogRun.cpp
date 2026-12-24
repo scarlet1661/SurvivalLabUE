@@ -11,6 +11,7 @@
 #include "FogPoint.h"
 #include "RidgeCharacter.h"
 #include "RidgeController.h"
+#include "FogKeyHints.h"
 #include "RidgeRival.h"
 #include "RidgeSession.h"
 #include "Components/StaticMeshComponent.h"
@@ -330,7 +331,7 @@ void AFogRun::Prepare()
         Round.Trail.Add(Round.Previous);
         Round.Runners.SetNum(1+Fog::Skill(Round.Level).Count);
         for(int32 I=0;I<Round.Runners.Num();++I)Round.Runners[I].Id=I;
-        if(Round.City())Round.News(FString(TEXT("到达"))+Fog::FieldName(Round.MapId)+TEXT(" · M 查看撤离口"));
+        if(Round.City())Round.News(FString(TEXT("到达"))+Fog::FieldName(Round.MapId)+TEXT(" · ")+Local->KeyName(EKeys::M)+TEXT(" 查看撤离口"));
         else Round.News(Round.MapId==1?TEXT("到达沉泵湾。泵站轮换水位，走桥可避开深水。"):TEXT("到达北岭转运站。"));
     }
     else
@@ -372,10 +373,10 @@ void AFogRun::Prepare()
     AnimateScene(0.f);
     SyncOrderStep();
     RefreshRoute();
-    Local->Notice(Landing?TEXT("已到实验室，物资与伤情保留。撤出后统一结算。"):
+    Local->Notice(FogKeys::Prompt(Local,Landing?TEXT("已到实验室，物资与伤情保留。撤出后统一结算。"):
         Restore?TEXT("已恢复本局    /    L  控制视角"):Round.Focus==7?
         TEXT("中转箱    /    F 搜索"):Player().Worn.Empty()?TEXT("空手入场    /    靠近 01 号箱按 F 搜索"):
-        Player().Worn.Borrowed()?TEXT("借用装备出发    /    撤离后归还"):TEXT("配装已就绪    /    M 查看撤离点"));
+        Player().Worn.Borrowed()?TEXT("借用装备出发    /    撤离后归还"):TEXT("配装已就绪    /    M 查看撤离点")));
     UE_LOG(LogTemp,Display,TEXT("FOG_READY restored=%d actors=%d cases=%d points=%d solids=%d seed=%d visitor=%d"),
         Restore,Round.Runners.Num(),Round.Caches.Num(),Points.Num(),Path.Blocks.Num(),Round.Seed,Round.Visitor);
 }
@@ -777,7 +778,7 @@ void AFogRun::SendHome(bool Keep)
 }
 void AFogRun::Notify(int32 Id,const FString& Text)
 {
-    if(Id==0&&Local)Local->Notice(Text);
+    if(Id==0&&Local)Local->Notice(FogKeys::Prompt(Local,Text));
 }
 void AFogRun::ApplyCargo(FFogRunner& Who)
 {

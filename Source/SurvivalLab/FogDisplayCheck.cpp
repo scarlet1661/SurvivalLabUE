@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogKeyHints.h"
 #include "FogStockModels.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
@@ -597,9 +598,19 @@ void ARidgeController::DisplayBench()
     case 9:
         if(Elapsed<.39f)return;
         if(!Check(Run->Near(Me)==0&&Empty()&&!Run->EquipFound(0,Fog::FieldSet),TEXT("an unopened crate grants nothing")))return;
-        Press(EKeys::F);Advance();break;
+        if(!Check(FieldBindings.IsEmpty()&&V->SlotName(0).StartsWith(TEXT("Test_Fog_")),TEXT("isolated interaction keys")))return;
+        FieldBindings.Add(EKeys::F,EKeys::NumPadZero);
+        Press(EKeys::F);Advance(3900);break;
+    case 3900:
+        if(!Check(Page==EFogPage::Field&&Me.Activity==EFogActivity::None&&!S.Caches[0].bSearched&&
+            FogKeys::Prompt(this,Run->Prompt()).StartsWith(TEXT("Num0 ")),TEXT("vacated interact does nothing at a sealed cache")))return;
+        Inject(EKeys::NumPadZero,true);Advance(10);break;
     case 10:
         if(Elapsed<.18f)return;
+        Inject(EKeys::NumPadZero,false);
+        FieldBindings.Remove(EKeys::F);
+        if(!Check(!PressedBindings.Contains(EKeys::NumPadZero)&&!Held.Contains(EKeys::F),
+            TEXT("releasing after switching to the loot panel clears the original logical key")))return;
         if(!Check(Page==EFogPage::Transfer&&Me.Activity==EFogActivity::Search&&!S.Caches[0].bSearched&&
             !H->SearchBoard.Tiles.Num()&&H->SearchSide==0,TEXT("first F opens a sealed panel immediately")))return;
         {
@@ -1048,6 +1059,36 @@ void ARidgeController::DisplayBench()
         Press(EKeys::Escape);Advance();break;
     case 3808:
         if(!Check(Page==EFogPage::Field&&!S.bEnded,TEXT("last layer resumes the live field")))return;
+        if(!Check(FieldBindings.IsEmpty()&&V->SlotName(0).StartsWith(TEXT("Test_Fog_")),
+            TEXT("use remapped input in an isolated clean profile only")))return;
+        FieldBindings={{EKeys::M,EKeys::NumPadTwo},{EKeys::Tab,EKeys::NumPadOne},{EKeys::U,EKeys::NumPadThree},
+            {EKeys::Escape,EKeys::NumPadFour},{EKeys::F,EKeys::V},{EKeys::V,EKeys::F},
+            {EKeys::R,EKeys::NumPadFive},{EKeys::B,EKeys::NumPadSix}};
+        if(!Check(FogKeys::Prompt(this,TEXT("F   搜索    /    按住 V 拖动箱子"))==TEXT("V   搜索    /    按住 F 拖动箱子")&&
+            FogKeys::Prompt(this,TEXT("B 站 · 06 门禁台"))==TEXT("B 站 · 06 门禁台")&&
+            FogKeys::Prompt(this,TEXT("去 R 开启中继台，按 R 压弹，按 B 检查伤势"))==TEXT("去 R 开启中继台，按 Num5 压弹，按 Num6 检查伤势"),
+            TEXT("remap composite prompt once, preserving names and numbers")))return;
+        Press(EKeys::NumPadOne);Advance(3901);break;
+    case 3901:Frame(Page==EFogPage::Inventory,TEXT("bindings-pack"));break;
+    case 3902:Press(EKeys::Tab);Advance();break;
+    case 3903:
+        if(!Check(Page==EFogPage::Inventory,TEXT("vacated tab cannot close a rebound pack")))return;
+        Press(EKeys::NumPadThree);Advance();break;
+    case 3904:Frame(Page==EFogPage::FieldOrders,TEXT("bindings-orders"));break;
+    case 3905:Press(EKeys::NumPadTwo);Advance();break;
+    case 3906:Frame(Page==EFogPage::District,TEXT("bindings-chart"));break;
+    case 3907:Press(EKeys::NumPadFour);Advance();break;
+    case 3908:
+        if(!Check(Page==EFogPage::FieldOrders,TEXT("extra back key returns exactly one layer")))return;
+        Press(EKeys::Escape);Advance();break;
+    case 3909:
+        if(!Check(Page==EFogPage::Field&&!S.bEnded&&PressedBindings.IsEmpty(),TEXT("bare Escape stays available")))return;
+        Press(EKeys::F1);Advance();break;
+    case 3910:Frame(Page==EFogPage::Instructions,TEXT("bindings-guide"));break;
+    case 3911:Press(EKeys::Escape);Advance();break;
+    case 3912:
+        if(!Check(Page==EFogPage::Field&&!S.bEnded,TEXT("closing the guide cannot abandon")))return;
+        FieldBindings.Reset();
         Press(EKeys::P);Advance(39);break;
     case 39:if(Click(EKeys::Home))Advance();break;
     case 40:Frame(Page==EFogPage::Confirm,TEXT("ui-22-abandon"));break;

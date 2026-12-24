@@ -708,7 +708,18 @@ void ARidgeController::CabinBench()
             Shot(TEXT("cabin-lanes"));
             if(!Check(FieldBindings.FindRef(EKeys::Zero)==EKeys::Z&&FieldBindings.FindRef(EKeys::Z)==EKeys::Zero,
                 TEXT("fresh process reads the exchanged knife and prone keys from the isolated profile")))return;
-            Inject(EKeys::Zero,true);Inject(EKeys::Zero,false);Advance(216);return;
+            if(!Check(KeyName(EKeys::F)==TEXT("Num0")&&KeyName(EKeys::Tab)==TEXT("Num1")&&
+            KeyName(EKeys::M)==TEXT("Num2")&&KeyName(EKeys::U)==TEXT("Num3")&&KeyName(EKeys::Escape)==TEXT("Num4"),
+            TEXT("extra back key, tab, map, orders and interact round-trip with the exact captions")))return;
+        Advance(3915);return;
+    }
+    if(Stage==3915)
+    {
+        if(Elapsed<.18f)return;
+        auto Pair=FieldBindings;
+        for(const FKey Action:{EKeys::F,EKeys::Tab,EKeys::U,EKeys::M,EKeys::Escape})Pair.Remove(Action);
+        if(!Check(SaveBindings(Pair)&&FieldBindings.Num()==2,TEXT("restore ordinary interface keys before range drill")))return;
+        Inject(EKeys::Zero,true);Inject(EKeys::Zero,false);Advance(216);return;
         }
         if(Stage==216)
         {
@@ -1212,11 +1223,32 @@ void ARidgeController::CabinBench()
             if(!Check(Ch->Stance==ERidgeStance::Standing&&!Ch->HandlingKnife(),TEXT("rebinding never triggers the action")))return;
             Hotkey(EKeys::Tab);
             if(!Check(KeyGroup==1,TEXT("move to the movement category")))return;
-        KeyPanelAction(-2);
-        if(!Check(bRestoreKeys,TEXT("reset waits for a separate confirmation")))return;
-        Hotkey(EKeys::ThumbMouseButton);
-        if(!Check(!bRestoreKeys&&KeyGroup==1&&FieldBindings.FindRef(EKeys::Zero)==EKeys::Z,
-            TEXT("Mouse Back only cancels the reset request and keeps the new binding")))return;
+            KeyPanelAction(-2);
+            if(!Check(bRestoreKeys,TEXT("reset waits for a separate confirmation")))return;
+            Hotkey(EKeys::ThumbMouseButton);
+            if(!Check(!bRestoreKeys&&KeyGroup==1&&FieldBindings.FindRef(EKeys::Zero)==EKeys::Z,
+                TEXT("Mouse Back only cancels the reset request and keeps the new binding")))return;
+            KeyPanelAction(-12);
+            KeyPanelAction(30); // field orders
+            if(!Check(AwaitingKey==EKeys::U,TEXT("listen only to the indicated tab")))return;
+            Inject(EKeys::NumPadThree,true);Inject(EKeys::NumPadThree,false);
+            KeyPanelAction(31); // map
+            Inject(EKeys::NumPadTwo,true);Inject(EKeys::NumPadTwo,false);
+            KeyPanelAction(28); // inventory
+            Inject(EKeys::NumPadOne,true);Inject(EKeys::NumPadOne,false);
+            KeyPanelAction(39); // optional return key
+            if(!Check(AwaitingKey==EKeys::Escape,TEXT("listen for an extra back key")))return;
+            Inject(EKeys::M,true);Inject(EKeys::M,false);
+            if(!Check(AwaitingKey==EKeys::Escape&&FieldBindings.FindRef(EKeys::M)==EKeys::NumPadTwo,
+                TEXT("combat or tab keys cannot displace Escape")))return;
+            Inject(EKeys::NumPadFour,true);Inject(EKeys::NumPadFour,false);
+            KeyPanelAction(-10);KeyPanelAction(12);
+            if(!Check(AwaitingKey==EKeys::F,TEXT("listen for interact")))return;
+            Inject(EKeys::NumPadZero,true);Inject(EKeys::NumPadZero,false);
+            if(!Check(KeyName(EKeys::F)==TEXT("Num0")&&KeyName(EKeys::Tab)==TEXT("Num1")&&
+                KeyName(EKeys::M)==TEXT("Num2")&&KeyName(EKeys::U)==TEXT("Num3")&&KeyName(EKeys::Escape)==TEXT("Num4")&&
+                PressedBindings.IsEmpty()&&!Held.Num(),TEXT("new hints visible immediately without firing or moving")))return;
+            KeyPanelAction(-11);
             Advance();return;
         }
         Shot(TEXT("cabin-key-move"));

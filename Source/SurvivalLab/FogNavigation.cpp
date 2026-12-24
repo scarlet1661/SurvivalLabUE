@@ -44,7 +44,7 @@ void ARidgeHUD::DistrictMap(ARidgeController* PC,AFogRun* Run)
     }
     Glyph(Icon::Cloud,X+838,Y+26,24,Steel);
     Type((Fog::Quiet(S)?TEXT("静默结束    "):TEXT("浓雾到来    "))+Fog::Time(Fog::WeatherChange(S)),X+875,Y+39,195,16,Steel);
-    Box(X+1110,Y+17,165,43,PC->PanelReturn==EFogPage::FieldOrders?TEXT("M    返回任务"):TEXT("M    关闭地图"),EKeys::M);
+    Box(X+1110,Y+17,165,43,PC->KeyName(EKeys::M)+(PC->PanelReturn==EFogPage::FieldOrders?TEXT("    返回任务"):TEXT("    关闭地图")),EKeys::M);
     FogMap(PC,Run,X+22,Y+94,808,590,true);
     Glyph(Icon::Pin,X+24,Y+692,19,Brass);
     Type(TEXT("点击站点或箱子标记"),X+50,Y+702,162,15,Paper);
@@ -144,7 +144,7 @@ void ARidgeHUD::LineDisplay(ARidgeController* PC,AFogRun* Run)
         Panel(X,Y,3,H,Accent);
         Label(FString(TEXT("08   "))+Fog::LineJob(L.Leg).Title,X+14,Y+9,17,Accent);
         const bool Ready=AtBox&&S.Cache(Nearby)&&S.Cache(Nearby)->bSearched;
-        Label(Ready?TEXT("橙箱    2 格    /    1.4 kg"):Fog::LineHint(S,W),X+14,Y+43,18,Ivory);
+        Label(Ready?TEXT("橙箱    2 格    /    1.4 kg"):Run->ParcelBrief(),X+14,Y+43,18,Ivory);
         if(W.bMail)
         {
             Label(Fast?TEXT("速递   ")+Fog::Time(L.Deadline-S.Elapsed):TEXT("普通件"),X+14,Y+79,16,Fast?Warm:Ash);
@@ -156,19 +156,21 @@ void ARidgeHUD::LineDisplay(ARidgeController* PC,AFogRun* Run)
     else if(W.bHasPack&&W.Exit<0&&!W.bMail&&!L.bGone&&!S.bPractice&&!Scanning&&S.Elapsed<32.f)
     {
         Panel(X,Y,294,35,Shade);
-        Label(TEXT("8    追踪橙箱     /     ")+FString(Fog::LineJob(L.Leg).Title),X+13,Y+7,16,Warm);
+        Label(PC->KeyName(EKeys::Eight)+TEXT("    追踪橙箱     /     ")+FString(Fog::LineJob(L.Leg).Title),X+13,Y+7,16,Warm);
     }
     // Individual contents and transfer actions belong only to the search page.
     if(AtBox&&W.Activity==EFogActivity::None)
     {
+        const FString ParcelAction=Run->HasCargoSpace(W)?PC->KeyName(EKeys::Eight)+TEXT("   接单   /   每 12 秒广播"):
+            TEXT("需 2 格、1.4 kg    ")+PC->KeyName(EKeys::G)+TEXT("  整理");
         const auto* C=S.Cache(Nearby);
         if(C&&C->bSearched)
         {
-            if(!PC->bCaptured)Box(X,Height-215,290,42,Run->HasCargoSpace(W)?TEXT("8    接单   /   每 12 秒广播"):TEXT("需 2 格、1.4 kg    G  整理"),Run->HasCargoSpace(W)?EKeys::Eight:EKeys::G,true);
+            if(!PC->bCaptured)Box(X,Height-215,290,42,ParcelAction,Run->HasCargoSpace(W)?EKeys::Eight:EKeys::G,true);
             else
             {
                 Panel(X,Height-215,290,42,Shade);
-                Label(Run->HasCargoSpace(W)?TEXT("8   接单   /   每 12 秒广播"):TEXT("需 2 格、1.4 kg    G  整理"),X+14,Height-204,16,Warm);
+                Label(ParcelAction,X+14,Height-204,16,Warm);
             }
         }
     }

@@ -892,7 +892,7 @@ bool ARidgeController::FogKey(FKey K)
         {
             const auto* Bin=Run->R().Cache(Id);
             if(Bin&&Bin->bSearched)Run->TakeMail(W,Id);
-            else Notice(TEXT("先按 F 搜索，打开后按 8 接单。"));
+            else Notice(TEXT("先按 ")+KeyName(EKeys::F)+TEXT(" 搜索，打开后按 ")+KeyName(EKeys::Eight)+TEXT(" 接单。"));
             return true;
         }
         if(K==EKeys::Eight&&Run->R().Line.bGone){Notice(Run->R().Contract>=0?TEXT("对手已交件 · ")+KeyName(EKeys::Seven)+TEXT(" 追踪委托"):FString(TEXT("对手已交件")));return true;}
