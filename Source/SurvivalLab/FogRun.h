@@ -151,6 +151,16 @@ public:
     int32 NearestGate(const FFogRunner& Who)const;
     int32 Objective()const;
     int32 Assignment()const;
+    FString OrderBrief()const;
+    FString ParcelBrief()const;
+    int32 ParcelGate(const FFogRunner& W)const;
+    void SyncOrderStep();
+    // Local transition history only. A reconstructed round starts fresh.
+    int32 LastOrder=INDEX_NONE,LastOrderStep=0,LastParcel=INDEX_NONE;
+    bool HadOrderItem=false;
+#if !UE_BUILD_SHIPPING
+    int32 OrderReceipt=0;
+#endif
     int32 LineTarget(const FFogRunner& W)const;
     bool MailAt(int32 Id)const;
     bool TakeTile(int32 Id,const FFogTile& From,const FFogTile* Destination,bool Wear,bool Quick,int32 Mount=INDEX_NONE,int32 Pocket=INDEX_NONE);

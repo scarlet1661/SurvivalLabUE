@@ -370,6 +370,7 @@ void AFogRun::Prepare()
     SetUpScene();
     if(Restore&&Round.bAnnounced)TickSupply();
     AnimateScene(0.f);
+    SyncOrderStep();
     RefreshRoute();
     Local->Notice(Landing?TEXT("已到实验室，物资与伤情保留。撤出后统一结算。"):
         Restore?TEXT("已恢复本局    /    L  控制视角"):Round.Focus==7?
@@ -723,6 +724,7 @@ void AFogRun::Tick(float Dt)
     for(auto& C:R().Caches)
         if(C.FallenId>=0)if(auto* Point=Node(C.Serial);Point&&Point->Falling)Point->FollowFall(C,Dt);
     TickRound(Dt);
+    SyncOrderStep();
 }
 void AFogRun::SendHome(bool Keep)
 {

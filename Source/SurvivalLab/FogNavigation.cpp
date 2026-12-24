@@ -70,7 +70,9 @@ void ARidgeHUD::DistrictMap(ARidgeController* PC,AFogRun* Run)
     Type((S.MarkNode<0?FString():FString(TEXT("标记    ")))+Name,A+42,Y+298,276,18,Moss,Heavy);
     Type(FString::Printf(TEXT("%.0f m"),.01*FVector::Dist2D(W.Body->FootPoint(),Run->Spot(Target))),A+319,Y+298,89,17,Moss,Heavy,1);
     const auto Manifest=S.MarkNode>=0&&!W.Visited.Contains(Target)?FogService::Listing(S,Target):FString();
-    Type(Manifest.IsEmpty()?Fog::Condition(S):FString(TEXT("常备    "))+Manifest+TEXT("    /    余量未知"),A+14,Y+322,392,15,Paper);
+    const bool ShowOrder=S.MarkNode<0&&S.Focus==6&&S.Contract>=0;
+    const bool ShowParcel=S.MarkNode<0&&S.Focus==7&&!S.Line.bGone;
+    Type(ShowOrder?Run->OrderBrief():ShowParcel?Run->ParcelBrief():Manifest.IsEmpty()?Fog::Condition(S):FString(TEXT("常备    "))+Manifest+TEXT("    /    余量未知"),A+14,Y+322,392,15,Paper);
     const auto& D=FogWatch::Desk(S.MapId);
     const auto& L=PC->Voyage()->Ledger;
     const bool Mark=FogWatch::CanMark(S,L);
@@ -108,7 +110,7 @@ void ARidgeHUD::DistrictMap(ARidgeController* PC,AFogRun* Run)
         A+82,Y+613,329,16,S.HeardStation()?Paper:Ash,Body,1);
     Plate(A,Y+635,421,69,SelectedInk);
     Glyph(Icon::Route,A+10,Y+646,21,Brass);
-    Type(FString(Fog::LineJob(S.Line.Leg).Title)+TEXT("   /   ")+Fog::LineHint(S,W),A+39,Y+657,370,16,Warm,Heavy);
+    Type(FString(Fog::LineJob(S.Line.Leg).Title)+TEXT("   /   ")+Run->ParcelBrief(),A+39,Y+657,370,16,Warm,Heavy);
     Type(Fog::LineDetail(S,W),A+12,Y+685,397,15,Paper);
 }
 void ARidgeHUD::LineDisplay(ARidgeController* PC,AFogRun* Run)
@@ -184,10 +186,15 @@ void ARidgeHUD::LineDisplay(ARidgeController* PC,AFogRun* Run)
     if(W.Exit>=0&&Run->GateReady(W.Exit,W))
     {
         FString Desc;
-        if(W.bMail&&!L.bVerified)Desc=TEXT("提前撤离    /    保底 280 CR，不推进复线");
-        else if(W.bMail&&L.bVerified)Desc=TEXT("核验通过    /    撤离交件");
-        else if(S.Contract>=0)Desc=Fog::Fulfilled(S.Contract,S.Chapter,W,S.Level,W.Exit)?
-            FString(TEXT("委托完成    /    "))+Fog::ContractInfo(S.Contract,S.Chapter).Name:TEXT("委托未达成，已拿到的物资仍会入库");
+        const bool Delivery=S.Contract>=0&&Fog::Fulfilled(S.Contract,S.Chapter,W,S.Level,W.Exit);
+        if(W.bMail&&S.Contract>=0)
+        {
+            Desc=L.bVerified?TEXT("中转箱已核验 · "):TEXT("中转箱仅保底 · ");
+            Desc+=Delivery?TEXT("撤离可交委托"):TEXT("此处不交委托");
+        }
+        else if(W.bMail)Desc=L.bVerified?TEXT("核验通过 · 撤离交件"):TEXT("提前撤离 · 保底 280 CR，不推进复线");
+        else if(S.Contract>=0)Desc=Delivery?
+            FString(TEXT("撤离后交付 · "))+Fog::ContractInfo(S.Contract,S.Chapter).Name:FString(TEXT("本次不交付 · "))+Run->OrderBrief();
         if(S.bPractice)Desc=TEXT("无损演练    /    不改变正式进度");
         if(Desc.Len())
         {

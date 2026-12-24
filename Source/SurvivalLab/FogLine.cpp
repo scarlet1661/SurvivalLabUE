@@ -110,7 +110,7 @@ int32 AFogRun::LineTarget(const FFogRunner& W)const
 {
     const auto& S=R();
     if(S.Line.bGone)return HasLoad(W)?NearestGate(W):Assignment();
-    if(W.bMail)return S.Line.bVerified?NearestGate(W):Fog::NextDesk(S,W);
+    if(W.bMail)return S.Line.bVerified?ParcelGate(W):Fog::NextDesk(S,W);
     if(const auto* C=S.Cache(S.Line.CacheId);C&&C->ChartedFor(W))return C->Serial;
     return Fog::Broadcast;
 }

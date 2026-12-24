@@ -343,12 +343,13 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
             Type(FString(Label)+TEXT("   ·   脚步"),U-62,100,124,16,Paper,Body,.5f);
         }
         const bool HasTask=S.Contract>=0;
-        Glyph(Icon::File,Right,24,22,Paper);
-        Type(S.City()?Fog::FieldName(S.MapId):HasTask?Fog::ContractInfo(S.Contract,S.Chapter).Name:TEXT("自由行动"),Right+31,36,260,20,Ivory,Heavy);
+        const bool Parcel=!S.City()&&S.Focus==7&&Me.bMail;
+        Glyph(Parcel?Icon::Route:Icon::File,Right,24,22,Paper);
+        Type(S.City()?Fog::FieldName(S.MapId):Parcel?Fog::LineJob(S.Line.Leg).Title:HasTask?Fog::ContractInfo(S.Contract,S.Chapter).Name:TEXT("自由行动"),Right+31,36,260,20,Ivory,Heavy);
         const auto& Call=S.Watch;
         const auto& Desk=FogWatch::Desk(S.MapId);
         const bool Optional=FogWatch::CanMark(S,PC->Voyage()->Ledger);
-        Type(HasTask?Fog::Status(S,Me):Call.bCopied?FString(TEXT("笔记已收好    /    "))+FogWatch::Note(S.MapId):
+        Type(Parcel?Run->ParcelBrief():HasTask?Run->OrderBrief():Call.bCopied?FString(TEXT("笔记已收好    /    "))+FogWatch::Note(S.MapId):
             Optional?FString(TEXT("可选    /    "))+Desk.Name:Run->HasLoad(Me)?FString(TEXT("已带回程物资 · 查看撤离口")):FString(TEXT("搜索物资    /    自选路线")),
             Right+1,68,291,16,Paper);
         if(FogWatch::Early(S)&&S.Elapsed-Call.PreviewAt>=FogWatch::PreviewSeconds)

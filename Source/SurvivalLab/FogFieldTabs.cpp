@@ -66,13 +66,13 @@ void ARidgeHUD::FieldOrders(ARidgeController* PC,AFogRun* Run)
     };
     Row(0,Icon::File,Signed?Fog::Sponsor(S.Contract):TEXT("行动"),
         Signed?FString(Fog::ContractInfo(S.Contract,S.Chapter).Name):FString(TEXT("自由行动")),
-        Signed?Fog::Status(S,W):Run->HasLoad(W)?FString(TEXT("携带物资撤离")):FString(TEXT("收集物资，选择撤离口")),
+        Signed?Run->OrderBrief():Run->HasLoad(W)?FString(TEXT("携带物资撤离")):FString(TEXT("收集物资，选择撤离口")),
         Signed?TEXT("7  追踪委托"):TEXT("2  撤离口"),Signed?EKeys::Seven:EKeys::Two);
     Row(1,Icon::Radio,TEXT("泊灯号   /   17:40"),
         Filed?FString(TEXT("档案已收录")):S.Watch.bCopied?FString(TEXT("笔记已收好")):FString(Desk.Name),
         S.Watch.bCalled?FString(Desk.Recording):Filed?FString(FogWatch::Note(S.MapId)):FString(TEXT("等待船上联络")),
         Note?TEXT("J  追踪记录"):S.Watch.bCopied?TEXT("待带回"):Filed?TEXT("已归档"):TEXT("可选"),Note?EKeys::J:EKeys::Invalid);
-    Row(2,Icon::Route,Fog::LineHint(S,W),Fog::LineJob(S.Line.Leg).Title,Fog::LineDetail(S,W),
+    Row(2,Icon::Route,Run->ParcelBrief(),Fog::LineJob(S.Line.Leg).Title,Fog::LineDetail(S,W),
         S.Line.bGone?TEXT("已结束"):TEXT("8  追踪中转箱"),S.Line.bGone?EKeys::Invalid:EKeys::Eight);
     const auto Goal=FogWorks::ShortGoal(Book,&W,INDEX_NONE,S.bPractice);
     const auto Next=FogWorks::NextLead(Book,S,W,W.Body->FootPoint());
