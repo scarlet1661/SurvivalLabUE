@@ -156,6 +156,27 @@ void AFogRun::PrepareNight(TFunctionRef<UStaticMeshComponent*(const TCHAR*)> Mak
     }
     if(R().MapId==0)
     {
+        // The two exit boards in transfer.py hang below the row of tubes.
+        // Put the light on the underside of each actual fitting. The two
+        // entrances cast moving shadows onto the loading boxes. The short
+        // inner fills stay inside the open centre aisle and off the stalls.
+        for(double X:{-1180.,1180.})
+        {
+            Lamp({X,0.,505.},{X>0. ? .16 : -.16,0.,-1.},{1.f,.76f,.48f},0.f,true,52.f);
+            auto* Hood=YardLamps.Last().Get();
+            Hood->SetSourceRadius(24.f);
+            Hood->SetInnerConeAngle(19.f);
+            Hood->SetOuterConeAngle(46.f);
+            Hood->SetAttenuationRadius(805.f);
+        }
+        for(double X:{-611.,0.,611.})
+        {
+            Lamp({X,0.,614.},-FVector::UpVector,{.77f,.87f,1.f},0.f,false,47.f);
+            auto* Tube=YardLamps.Last().Get();
+            Tube->SetSourceRadius(19.f);
+            Tube->SetOuterConeAngle(37.f);
+            Tube->SetAttenuationRadius(807.f);
+        }
         // North Ridge's east extension used to have luminous fixtures without
         // any spill. Follow the existing E1/E2 hoods and pole offsets in cm.
         for(double Side:{-1.,1.})

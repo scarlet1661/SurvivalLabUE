@@ -505,7 +505,24 @@ void ARidgeController::FieldKitBench()
                     Lamp->IsVisible()==(Lamp->Intensity>.001f),TEXT("all fitted exterior pools track the exit daylight state")))return;
                 Keys+=Lamp->CastShadows?1:0;
             }
-            if(!Test(Run->YardLamps.Num()==(Basin?13:14)&&Keys==(Basin?2:3)&&
+            if(!Basin)
+            {
+                for(const double X:{-1180.,-611.,0.,611.,1180.})
+                {
+                    const bool Portal=FMath::Abs(X)>1000.;
+                    const FVector Underside(X,0.,Portal?505.:614.);
+                    int Fits=0;
+                    for(const auto& Part:Run->YardLamps)
+                    {
+                        if(!Part->GetComponentLocation().Equals(Underside,.1))continue;
+                        Fits+=Part->CastShadows==Portal&&Part->GetForwardVector().Z<-.95&&
+                            Part->AttenuationRadius>Underside.Z+90.&&
+                            (Index!=3||Part->Intensity>20.f)?1:0;
+                    }
+                    if(!Test(Fits==1,FString::Printf(TEXT("one downward concourse fitting %.0f reaches the aisle"),X)))return;
+                }
+            }
+            if(!Test(Run->YardLamps.Num()==(Basin?13:19)&&Keys==(Basin?2:5)&&
                 (Index!=1||!Run->YardLamps[0]->IsVisible())&&(Index!=3||Run->YardLamps[0]->IsVisible()),
                 TEXT("physical exit lighting follows the sky on each route")))return;
             TakeFrame(FString(TEXT("solar-"))+Names[Index]);
