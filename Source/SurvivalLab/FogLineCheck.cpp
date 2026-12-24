@@ -290,7 +290,7 @@ void ARidgeController::LineBench()
         if(!M.bVerified&&Elapsed<18)return;
         if(!Check(W.bMail&&M.bVerified&&!M.bCheckIn&&M.Charge==4&&(!Leg||Leg==1||S.Decode>=12)&&
             Run->Open(Gate,W)&&L.LineRuns==Leg&&!M.bDelivered,TEXT("verified, still must extract to collect credit")))return;
-        Place(Gate,20);Advance();return;
+        Place(Gate,20);Tap(EKeys::F);Advance();return;
     }
     if(Stage==15)
     {

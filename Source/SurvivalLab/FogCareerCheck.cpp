@@ -506,7 +506,7 @@ void ARidgeController::CareerBench()
         {
             if(!Guard(W.CountAreas()==2&&W.Count(1)>0&&W.Count(0)>0,TEXT("two distinct zones and stamp before leaving")))return;
             V->SampleCount=L.Quantity()+W.Cargo.Num();
-            Place(Fog::West,22);Advance(7);return;
+            Place(Fog::West,22);Press(EKeys::F);Advance(7);return;
         }
         if(Stage==7)
         {

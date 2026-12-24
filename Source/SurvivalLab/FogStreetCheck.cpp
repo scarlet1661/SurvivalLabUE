@@ -747,10 +747,10 @@ void ARidgeController::StreetTest()
         // Do not drop a bend a full grid cell early when sprinting past crates.
         const double ReachCorner=(Hall&&East)||Lab||Campus?16.:45.;
         while(!StreetSteps.IsEmpty()&&FVector::Dist2D(Here,StreetSteps[0])<ReachCorner)StreetSteps.RemoveAt(0);
-        if(W.Exit==Gate||StreetSteps.IsEmpty())
+        if((Run->Near(W)==Gate&&Run->GateReady(Gate,W))||StreetSteps.IsEmpty())
         {
             if(bSprintLock){Inject(EKeys::CapsLock,true);Inject(EKeys::CapsLock,false);}
-            Forward=Side=0;Advance();return;
+            Forward=Side=0;Hotkey(EKeys::F);Advance();return;
         }
         auto Turn=(StreetSteps[0]-Here).Rotation();Turn.Pitch=0;SetControlRotation(Turn);
         Forward=1;Side=0;

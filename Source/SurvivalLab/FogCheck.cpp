@@ -279,7 +279,8 @@ void ARidgeController::FogBench()
             Ch->SetActorLocation(At+FVector(0,0,92),false,nullptr,ETeleportType::TeleportPhysics);
             SetControlRotation(FRotator::ZeroRotator);
             if(Low||Prone)Ch->SetPosture(Low?ERidgeStance::Low:ERidgeStance::Prone,false);
-            KitMin=S.Caches.Num();MaxZ=S.NextSerial;Advance(1);return;
+            if(Won)Press(EKeys::F);
+        KitMin=S.Caches.Num();MaxZ=S.NextSerial;Advance(1);return;
         }
         if(Stage==1&&Elapsed>.95f)
         {
@@ -504,11 +505,11 @@ void ARidgeController::FogBench()
         {
             Inject(HomeKey,false);
             if(Grade)Press(EKeys::CapsLock);
-            Advance();
+            Press(EKeys::F);Advance();
         }
         else if(Stage==2&&Elapsed>.5f)
         {
-            Require(Me.Exit==Fog::West&&Me.Waiting>0,TEXT("enter the west gate to start hold"));
+            Require(Me.Exit==Fog::West&&Me.Waiting>0,TEXT("explicitly board at the west gate"));
             Inject(AwayKey,true);Advance();
         }
         else if(Stage==3&&Ch->GetActorLocation().X>-4790)
@@ -524,7 +525,7 @@ void ARidgeController::FogBench()
         {
             Inject(HomeKey,false);
             if(Grade)Press(EKeys::Z);
-            Advance();
+            Press(EKeys::F);Advance();
         }
         else if(Stage==6&&Elapsed>4)
         {
@@ -810,7 +811,7 @@ void ARidgeController::BasinBench()
             TEXT("AI on identical terrain receives same drag"));
         Rival->SetActorTransform(Saved,false,nullptr,ETeleportType::TeleportPhysics);
         Motion->SetMovementMode(Mode);Motion->Velocity=Speed;
-        Mark(Run->Spot(Fog::East)+FVector(-25,0,0));Advance(4);return;
+        Mark(Run->Spot(Fog::East)+FVector(-25,0,0));Press(EKeys::F);Advance(4);return;
     }
     if(Stage==4&&Elapsed>.63f)
     {

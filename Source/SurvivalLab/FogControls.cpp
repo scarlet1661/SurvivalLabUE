@@ -318,6 +318,13 @@ bool ARidgeController::FogKey(FKey K)
     auto* V=Voyage();
     if(!V)return false;
     auto* Run=Fog();
+    // The cancellation key remains usable over a live inventory or map. It can
+    // never arm boarding from a menu or also apply the selected inventory action.
+    if(K==EKeys::F&&Run&&Run->bReady&&!Run->SharedRound&&!Run->Sighting()&&!Run->R().bEnded&&
+        !Run->R().Runners.IsEmpty()&&Run->Player().Exit>=0&&LiveExpedition())
+    {
+        Run->Use(0);return true;
+    }
     if(RemedyDown>=0.)
     {
         if(K==EKeys::Escape||K==EKeys::RightMouseButton){EndRemedy(false);return true;}

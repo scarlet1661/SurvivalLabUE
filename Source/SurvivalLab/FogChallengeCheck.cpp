@@ -155,7 +155,7 @@ void ARidgeController::GateBench()
     }
     else if(Stage==62&&Elapsed>.15f)
     {
-        At(44);Advance(7);
+        At(44);Hotkey(EKeys::F);Advance(7);
     }
     else if(Stage==7&&Elapsed>1.1f)
     {
@@ -193,7 +193,7 @@ void ARidgeController::GateBench()
         Require(S.Active()==1,TEXT("isolated gate clock also excludes the incoming rivals"));
         Require(!Run->AirTaxi->IsVisible(),TEXT("transport departure follows the expired air ticket"));
         Require(S.bSupply&&S.Cache(S.NextFocus)&&S.Cache(S.NextFocus)->Contents.Contains(7),TEXT("supply event creates loot in the world"));
-        At(42);Advance();
+        At(42);Hotkey(EKeys::F);Advance();
     }
     else if(Stage==10&&Elapsed>4.12f)
     {

@@ -115,6 +115,7 @@ void ARidgeController::WatchRouteBench()
         if((ToDesk?Distance<39.&&FVector::Dist2D(Here,Desk.Dial())<86.:Distance<(ToGate?104.:146.)))
         {
             Inject(EKeys::W,false);
+            if(ToGate)Tap(EKeys::F);
             Go(Stage==1?2:Stage==6?7:Stage==12?13:16);return;
         }
         FVector Aim=Target;

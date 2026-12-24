@@ -121,7 +121,46 @@ if(FParse::Value(FCommandLine::Get(),TEXT("RidgeBoarding="),BoardMap))
             Clear()&&Run->Near(W)!=Gate&&FFogStock::Gate(*Run,*Ch)==INDEX_NONE,TEXT("blocked inside radius cannot trigger or prompt through a rail"));
         if(Rail.IsValid())Rail->DestroyComponent();
         Stand(Inward*116.);
-        Advance();return;
+        Advance(30);return;
+    }
+    if(Stage==30)
+    {
+        Require(Clear()&&Run->Near(W)==Gate&&Run->Prompt().Contains(TEXT("登乘返航")),
+            TEXT("an open pad offers a choice without auto boarding"));
+        Capture(TEXT("offer"));Press(EKeys::Tab);Advance();return;
+    }
+    if(Stage==31)
+    {
+        if(Elapsed<Run->GateTime(Gate)+.35f)return;
+        Require(!S.bEnded&&Clear()&&Page==EFogPage::Inventory,TEXT("opening inventory for longer than a full dwell never extracts"));
+        Capture(TEXT("rest"));Press(EKeys::Tab);Press(EKeys::M);Advance();return;
+    }
+    if(Stage==32)
+    {
+        if(Elapsed<Run->GateTime(Gate)+.35f)return;
+        Require(!S.bEnded&&Clear()&&Page==EFogPage::District,TEXT("map reading is not consent to leave"));
+        Press(EKeys::M);Press(EKeys::F);Advance();return;
+    }
+    if(Stage==33)
+    {
+        Require(W.Exit==Gate&&W.Waiting>0,TEXT("interact deliberately starts boarding"));
+        Press(EKeys::Tab);Advance(41);return;
+    }
+    if(Stage==41)
+    {
+        Require(Page==EFogPage::Inventory&&W.Exit==Gate&&W.Waiting>.3f,TEXT("open pack while a return is armed"));
+        Press(EKeys::F);Advance(42);return;
+    }
+    if(Stage==42)
+    {
+        Require(Clear()&&Page==EFogPage::Inventory&&Run->BoardingInterruption().Contains(TEXT("已取消")),
+            TEXT("cancel while reading pack stays on that page"));
+        Press(EKeys::Tab);Advance(34);return;
+    }
+    if(Stage==34)
+    {
+        Require(Clear(),TEXT("the pad cannot rearm after cancellation"));
+        Press(EKeys::F);Advance(3);return;
     }
     if(Stage==3)
     {
@@ -146,7 +185,12 @@ if(FParse::Value(FCommandLine::Get(),TEXT("RidgeBoarding="),BoardMap))
         Require(Clear()&&Run->Near(W)!=Gate&&FFogStock::Gate(*Run,*Ch)<0&&Run->BoardingInterruption().Contains(TEXT("中断")),
             TEXT("closing door during boarding cancels progress for both routes"));
         if(Rail.IsValid())Rail->DestroyComponent();
-        Advance(29);return;
+        Advance(35);return;
+    }
+    if(Stage==35)
+    {
+        Require(Clear(),TEXT("reopening the lane cannot renew consent"));
+        Press(EKeys::F);Advance(29);return;
     }
     if(Stage==29)
     {
@@ -160,7 +204,12 @@ if(FParse::Value(FCommandLine::Get(),TEXT("RidgeBoarding="),BoardMap))
     }
     if(Stage==22)
     {
-        W.Cargo.Add(0);Run->ApplyCargo(W);Advance(5);return;
+        W.Cargo.Add(0);Run->ApplyCargo(W);Advance(36);return;
+    }
+    if(Stage==36)
+    {
+        Require(Clear(),TEXT("gaining freight while standing still never extracts"));
+        Press(EKeys::F);Advance(5);return;
     }
     if(Stage==5)
     {
@@ -174,9 +223,17 @@ if(FParse::Value(FCommandLine::Get(),TEXT("RidgeBoarding="),BoardMap))
     }
     if(Stage==23)
     {
-        if(BoardMap==0){Stand(FVector(-100,-920,0));Advance(7);return;}
+        if(BoardMap==0)
+        {
+            Stand(FVector(-1320,0,0));SetControlRotation(FRotator(-6,0,0));Advance(37);return;
+        }
         Advance(9);return;
     }
+    if(Stage==37)
+    {
+        Capture(TEXT("fork"));Advance(38);return;
+    }
+    if(Stage==38){Stand(FVector(-100,-920,0));Advance(7);return;}
     if(Stage==7||Stage==8)
     {
         Require(Clear(),TEXT("through road does not start extraction"));
@@ -193,7 +250,12 @@ if(FParse::Value(FCommandLine::Get(),TEXT("RidgeBoarding="),BoardMap))
     if(Stage==25)
     {
         Require(Clear()&&Run->GateNote(Fog::Train,W,true).Contains(TEXT("到站")),TEXT("signed, no boarding before arrival"));
-        S.TrainAt=S.Elapsed;Advance();return;
+        S.TrainAt=S.Elapsed;Advance(39);return;
+    }
+    if(Stage==39)
+    {
+        Require(Clear()&&Run->GateReady(Fog::Train,W),TEXT("arrival does not extract a bystander"));
+        Press(EKeys::F);Advance(26);return;
     }
     if(Stage==26)
     {
@@ -206,7 +268,12 @@ if(FParse::Value(FCommandLine::Get(),TEXT("RidgeBoarding="),BoardMap))
             TEXT("a shortened service window stops the progress immediately"));
         W.Order=0;S.TrainAt=-1;Advance(9);return;
     }
-    if(Stage==9){Stand(Inward*98.);Advance();return;}
+    if(Stage==9){Stand(Inward*98.);Advance(40);return;}
+    if(Stage==40)
+    {
+        Require(Clear(),TEXT("returning from another route requires consent"));
+        Press(EKeys::F);Advance(10);return;
+    }
     if(Stage==10)
     {
         Require(W.Exit==Gate&&W.Waiting>.1f&&W.Waiting<.6f&&Run->BoardingInterruption().IsEmpty(),TEXT("returning starts over without stale notice"));

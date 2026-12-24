@@ -229,7 +229,7 @@ FString AFogRun::GateNote(int32 Gate,const FFogRunner& Who,bool Nearby)const
     }
     if(Who.Exit==Gate)return FString::Printf(TEXT("撤离中 · 还需 %d 秒"),Seconds);
     const bool Emergency=!S.City()&&Gate==Fog::West&&!S.bIntroduction&&TimeLeft()<=90.f;
-    return FString::Printf(TEXT("%s · 停留 %d 秒"),Emergency?TEXT("应急放行"):TEXT("可撤离"),Seconds);
+    return FString::Printf(TEXT("%s · 登乘 %d 秒"),Emergency?TEXT("应急放行"):TEXT("可撤离"),Seconds);
 }
 int32 AFogRun::Objective()const
 {
@@ -335,6 +335,8 @@ FString AFogRun::Prompt()const
         if(R().Decoder<0)return TEXT("F    解码回声舱");
         return R().Decode<12?TEXT("解码中     留在 14 m 内"):TEXT("F    取回回声匣");
     }
+    if(Id>=Fog::West&&Id<=Fog::Air&&Ch.Exit<0&&GateReady(Id,Ch))
+        return FString::Printf(TEXT("F  登乘返航   /   %s   ·   %d 秒"),*PlaceName(Id),FMath::CeilToInt(GateTime(Id)));
     const auto Detail=GateNote(Id,Ch,true);
     if(Detail.StartsWith(TEXT("F  ")))return Detail;
     return PlaceName(Id)+TEXT("   /   ")+Detail;
@@ -508,6 +510,12 @@ void AFogRun::Use(int32 Id)
     if(!bReady||R().bEnded||!R().Runners.IsValidIndex(Id))return;
     auto& Who=R().Runners[Id];
     auto* Ch=Who.Body.Get();
+    if(!Id&&!SharedRound&&Who.Exit>=0&&Who.IsActive())
+    {
+        Who.Exit=INDEX_NONE;Who.Waiting=0.f;
+        BoardingStop=TEXT("已取消返航");BoardingStopUntil=R().Elapsed+1.2f;
+        return;
+    }
     if(!Who.IsActive()||!Ch||Ch->Transit.IsBusy()||Ch->bHauling||
         (Id&&(Ch->HandlingKnife()||Ch->UsingSidearm())))return;
     if((Id==0&&Who.Activity==EFogActivity::Search)||Who.Activity==EFogActivity::PickShelf)return;
@@ -532,9 +540,16 @@ void AFogRun::Use(int32 Id)
             return;
         }
     }
-    // At a gate the live prompt already explains why boarding is blocked.
-    // Pressing interact should not play a loot animation or repeat the line as a toast.
-    if(Id==0&&Index>=Fog::West&&Index<=Fog::Air&&!(Index==Fog::Air&&Who.bEcho&&S.AirAt<0))return;
+    // Calling the aircraft is separate from boarding it once it arrives.
+    if(Id==0&&Index>=Fog::West&&Index<=Fog::Air&&!(Index==Fog::Air&&Who.bEcho&&S.AirAt<0))
+    {
+        if(!SharedRound&&Local&&Local->Page==EFogPage::Field&&Ch->GetCharacterMovement()->IsMovingOnGround()&&
+            GateReady(Index,Who)&&OnBoardingPad(Index,Who))
+        {
+            Who.Exit=Index;Who.Waiting=0.f;BoardingStopUntil=-1.f;
+        }
+        return;
+    }
     Ch->MulticastCollect();
     if(auto* C=S.Cache(Index))
     {

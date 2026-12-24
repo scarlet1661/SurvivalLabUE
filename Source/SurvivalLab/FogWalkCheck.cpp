@@ -111,16 +111,16 @@ void ARidgeController::LineWalkBench()
         // In the open, repeated dressing inputs between incoming hits pin the
         // runner at the terminal. Cross first, then use the same quiet window
         // as the other on-foot legs. The relay's emergency action is still tested.
-        if(Stage==11&&Distance<410&&W.Link<=76&&S.Elapsed-W.LastHit>2.6f&&W.Activity==EFogActivity::None&&
-            Ch->Pack()->Pieces(ERidgeItem::Patch)>0)Tap(EKeys::Four);
+        // Commit to boarding before starting a further dressing at the exit.
         if(Target!=Want&&!(Stage==5&&Here.X< -3778&&S.bFork))
         {
             Check(false,TEXT("the HUD suggests the correct next stop"));return;
         }
-        if(Stage==11?(W.Exit==42&&Distance<158):Distance<147)
+        if(Stage==11?(Run->Near(W)==42&&W.Activity==EFogActivity::None&&Distance<158):Distance<147)
         {
             Inject(EKeys::W,false);
             if(Stage==11&&Ch->Stance==ERidgeStance::Standing)Tap(EKeys::Z);
+            if(Stage==11)Tap(EKeys::F);
             Next();return;
         }
         FVector Aim=Spot;
@@ -178,19 +178,25 @@ void ARidgeController::LineWalkBench()
     }
     if(Stage==10)
     {
-        // Guard the north side of the marked four-metre handover circle.
-        // Standing on the terminal itself leaves the runner in the centre lane.
-        if(Elapsed<1.65f)
+        // Circle the north edge of the terminal. The panel itself shields
+        // the check-in from the west approach; the open lane beyond does not.
+        const auto Panel=Run->Spot(35);
+        if(Elapsed<3.2f)
         {
             auto View=GetControlRotation();
             View.Yaw+=FMath::Clamp(FMath::FindDeltaAngleDegrees(View.Yaw,-90.),-4.2,4.2);
             SetControlRotation(View);
-            const bool Step=Elapsed<1.45f&&FVector::Dist2D(Here,Run->Spot(35))<238;
+            const bool Step=Elapsed<1.4f&&Here.Y>Panel.Y-123;
             if(bWDown!=Step)Inject(EKeys::W,Step);
+            const bool Cross=!Step&&Here.X<Panel.X+106&&Elapsed<2.25f;
+            if(Held.Contains(EKeys::D)!=Cross)Inject(EKeys::D,Cross);
+            const bool Tuck=Here.X>=Panel.X+106&&Here.Y<Panel.Y-97&&Elapsed<3.f;
+            if(Held.Contains(EKeys::S)!=Tuck)Inject(EKeys::S,Tuck);
         }
-        // InputKey is consumed on the subsequent controller tick. Give each key
-        // a separate frame, then check the effects without moving the round clock.
-        if(V->Phase==0&&W.Link<=76&&W.Activity==EFogActivity::None&&W.RushReady<=S.Elapsed)
+        // InputKey is consumed on the subsequent controller tick. Take
+        // cover before dressing without moving the round clock.
+        if(V->Phase==0&&Here.X>=Panel.X+106&&Here.Y>=Panel.Y-97&&
+            W.Link<=76&&W.Activity==EFogActivity::None&&W.RushReady<=S.Elapsed)
         {
             Tap(EKeys::X);V->Phase=1;return;
         }
@@ -207,19 +213,21 @@ void ARidgeController::LineWalkBench()
                 TEXT("emergency pace and treatment can coexist but a hit still interrupts")))return;
             Log(TEXT("protect"));
         }
-        if(Elapsed<4.3f)
+        if(!M.bVerified&&Elapsed<4.3f)
         {
             if(!bObserved&&Elapsed>1.6f){Show(TEXT("walk-05-check"));bObserved=true;}
             return;
         }
         if(!Mix(TEXT("interception"),true))return;
-        if(!Check(M.bVerified&&Target==42&&W.bMail,TEXT("a standing player can check in and is sent north")))return;
+        if(!Check(M.bVerified&&Target==42&&W.bMail&&V->Phase!=1,TEXT("a standing player can check in and is sent north")))return;
         Inject(EKeys::W,true);Next();return;
     }
     if(Stage==12)
     {
         if(!S.bEnded&&Elapsed<6.f)
         {
+            if(W.Exit==42&&W.Link<=76&&S.Elapsed-W.LastHit>2.6f&&W.Activity==EFogActivity::None&&
+                Ch->Pack()->Pieces(ERidgeItem::Patch)>0)Tap(EKeys::Four);
             if(!bObserved&&Elapsed>1.f){Show(TEXT("walk-06-gate"));bObserved=true;}
             return;
         }

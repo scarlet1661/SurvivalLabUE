@@ -475,7 +475,7 @@ void ARidgeController::WatchBench()
         const int32 Gate=HomeGate?Fog::West:Fog::East;
         if(!Check(Run->Open(Gate,Me)&&Run->GateTime(Gate)==7.f,TEXT("a live freight gate is available for the full hold")))return;
         Place(Run->Spot(Gate)+(HomeGate?FVector(-74,-103,0):FVector(74,-103,0)),FRotator(0,HomeGate?0:180,0));
-        Ch->PressProne();
+        Ch->PressProne();Tap(EKeys::F);
         Advance(15);return;
     }
     if(Stage==18)

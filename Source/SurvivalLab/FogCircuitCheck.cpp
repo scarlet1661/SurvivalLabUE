@@ -216,18 +216,19 @@ void ARidgeController::LineCircuitBench()
         const bool OpenDeck=Crossing&&Here.X>-2560&&Here.X<-580;
         if(W.RushReady<=S.Elapsed&&Ch->Vitals->Status.Stamina>=FFogRunner::RushCost&&
             ((OpenDeck&&W.Charge<=0)||(W.Link<=60&&((S.Elapsed-W.LastHit<.9f&&Aim<Fog::West)||W.Exit>=0))))Tap(EKeys::X);
-        else if(!OpenDeck&&W.Link<=76&&S.Elapsed-W.LastHit>2.6f&&Ch->Pack()->Pieces(ERidgeItem::Patch))Tap(EKeys::Four);
+        else if(!(Stage==1&&Aim>=Fog::West&&Aim<=Fog::Air)&&!OpenDeck&&W.Link<=76&&S.Elapsed-W.LastHit>2.6f&&Ch->Pack()->Pieces(ERidgeItem::Patch))Tap(EKeys::Four);
     }
     if(Stage==1)
     {
         const auto Destination=Run->Spot(Aim);
         const bool Gate=Aim>=Fog::West&&Aim<=Fog::Air;
         const float Range=FVector::Dist2D(Here,Destination);
-        if((Gate&&W.Exit==Aim)||(!Gate&&Run->Near(W)==Aim&&Range<156))
+        if((Gate&&Run->Near(W)==Aim&&Run->GateReady(Aim,W)&&W.Activity==EFogActivity::None)||(!Gate&&Run->Near(W)==Aim&&Range<156))
         {
             Inject(EKeys::W,false);
             if(bSprintLock)Tap(EKeys::CapsLock);
             Report(TEXT("near"));
+            if(Gate)Tap(EKeys::F);
             Advance(Gate?7:2);return;
         }
         FVector Step=Destination;

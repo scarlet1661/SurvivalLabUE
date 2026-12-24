@@ -118,7 +118,8 @@ if(FParse::Value(FCommandLine::Get(),TEXT("RidgeGateText="),CopyMap))
     }
     if(Stage==5)
     {
-        Require(W.Exit==Fog::Air&&!Run->GateReady(Fog::Air,W)&&Run->GateNote(W.Exit,W).Contains(TEXT("来不及")),
+        Press(EKeys::F);
+        Require(W.Exit<0&&W.Waiting==0&&Run->Near(W)==Fog::Air&&!Run->GateReady(Fog::Air,W)&&Run->GateNote(Fog::Air,W).Contains(TEXT("来不及")),
             TEXT("cannot complete a new three second dwell in the last two seconds"));
         Capture(TEXT("too-late"));
     }

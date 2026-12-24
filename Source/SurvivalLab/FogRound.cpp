@@ -192,6 +192,9 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
     {
         for(int I=Fog::West;I<=Fog::Air;++I)
         {
+            // Only an explicit boarding action may arm the local runner. Opponents
+            // arrive here after choosing an exit in their own movement plan.
+            if(!Who.Id&&Who.Exit!=I)continue;
             if(Open(I,Who)&&OnBoardingPad(I,Who)){Gate=I;break;}
         }
     }
@@ -208,6 +211,7 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
     else
     {
         Who.Waiting=0.f;
+        if(!Who.Id)Who.Exit=INDEX_NONE;
         if(!Who.Id&&WasBoarding)
         {
             const FString Reason=!Walkable?FString(TEXT("请站稳后重新候乘")):

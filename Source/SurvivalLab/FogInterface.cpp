@@ -75,12 +75,14 @@ bool ARidgeHUD::DrawFog(ARidgeController* PC,ARidgeCharacter* Ch)
             if(Moving)
             {
                 const float Remaining=FMath::Max(.1f,Run->GateTime(Exit)-Rider.Waiting);
-                Status=Run->PlaceName(Exit)+FString::Printf(TEXT("   撤离 %.1f 秒   ·   离开即取消"),Remaining);
+                Status=Run->PlaceName(Exit)+FString::Printf(TEXT("   返航 %.1f 秒   ·   %s 取消"),Remaining,*PC->KeyName(EKeys::F));
             }
             else if(Status.IsEmpty())
             {
                 const int At=Exit>=0?Exit:Run->Near(Rider);
-                if(At>=Fog::West&&At<=Fog::Air)Status=Run->PlaceName(At)+TEXT("   ·   ")+Run->GateNote(At,Rider);
+                if(At>=Fog::West&&At<=Fog::Air)
+                    Status=Run->PlaceName(At)+(Run->GateReady(At,Rider)?FString(TEXT("   ·   尚未登乘")):
+                        TEXT("   ·   ")+Run->GateNote(At,Rider));
             }
             if(!Status.IsEmpty())
             {
@@ -134,6 +136,49 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         return !GetWorld()->LineTraceSingleByChannel(O,View,Point,ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FogHud),false,Ch))
             ||O.GetActor()==Subject;
     };
+    // World-anchored pavement marks distinguish the two East Street through lanes
+    // from the centre return lane. Only draw on visible ground near the fork.
+    if(!FocusedView&&!Ch->bClose&&!S.City()&&PC->Page==EFogPage::Field&&Me.Exit<0)
+    {
+        const FVector Fork=Run->Spot(Fog::East);
+        if(S.MapId==0&&FVector::DistSquared2D(Here,Fork)<1800.*1800.&&FMath::Abs(Here.Z-Fork.Z)<130.)
+        {
+            for(int Lane:{-1,0,1})
+            {
+                const FVector Base=Fork+FVector(Lane?0.:-290.,Lane*920,4);
+                const double Sign=Lane&&Here.X>Base.X?-1.:1.;
+                const bool Return=Lane==0;
+                const auto Color=Return?Warm:Moss;
+                for(int I=0;I<3;++I)
+                {
+                    const FVector Tip=Base+FVector((I-1)*65.*Sign,0,0);
+                    const auto P=Project(Tip);
+                    if(P.Z<=0||P.X<75*Scale||P.X>(Width-75)*Scale||
+                        P.Y<140*Scale||P.Y>(Height-128)*Scale||!CanSee(Tip,Run))continue;
+                    for(double Side:{-1.,1.})
+                    {
+                        const auto Tail=Tip+FVector(-33.*Sign,Side*42.,0);
+                        const auto Q=Project(Tail);
+                        if(Q.Z<=0||!CanSee(Tail,Run))continue;
+                        Ink(P.X/Scale,P.Y/Scale,Q.X/Scale,Q.Y/Scale,Opacity(Carbon,.75f),6);
+                        Ink(P.X/Scale,P.Y/Scale,Q.X/Scale,Q.Y/Scale,Color,3);
+                    }
+                }
+                const FVector SignAt=Base+FVector(Return?-180.:200.*Sign,0,Return?232.:96.);
+                const auto Tag=Project(SignAt);
+                const float TX=Tag.X/Scale,TY=Tag.Y/Scale;
+                if(Tag.Z<=0||TX<100||TX>Width-100||TY<152||TY>Height-162||
+                    (FMath::Abs(TX-CX)<80&&FMath::Abs(TY-Height*.5f)<26)||
+                    FVector::Dist2D(Here,SignAt)<210.||!CanSee(SignAt,Run)||
+                    (Return&&Here.X>Fork.X))continue;
+                const TCHAR* Caption=Return?TEXT("02   登乘返航"):Sign<0?TEXT("返回转运站"):
+                    Lane<0?TEXT("E1   东街市场"):TEXT("E2   东街码头");
+                Panel(TX-65,TY-14,130,28,Opacity(Carbon,.88f));
+                Panel(TX-65,TY-14,3,28,Color);
+                Type(Caption,TX-58,TY,116,16,Color,Heavy,.5f);
+            }
+        }
+    }
     // A paired tick is only for a visible crewmate. Ordinary opponents rely
     // on their actual silhouette in the light and never get a HUD marker.
     if(Me.CrewId>=0)for(const auto& Mate:S.Runners)
@@ -410,10 +455,10 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         Panel(X,Y,4,118,Warm);
         Type(TEXT("B1    /    主楼下层"),X+20,Y+18,219,18,Paper,Heavy);
         Type(FString::Printf(TEXT("随身货值  %d CR"),Me.Value()),X+241,Y+18,161,16,Warm,Dial,1);
-        Type(TEXT("1   折返撤离"),X+20,Y+50,171,19,Moss,Heavy);
-        Type(TEXT("2   深入实验室"),X+207,Y+50,195,19,Warm,Heavy);
-        Type(TEXT("标记地面出口"),X+20,Y+77,171,15,Paper);
-        Type(TEXT("物资和伤情随行，仍有风险"),X+207,Y+77,199,15,Paper);
+        Type(TEXT("1    标记出口"),X+20,Y+50,171,19,Moss,Heavy);
+        Type(TEXT("2    前往实验室"),X+207,Y+50,195,19,Warm,Heavy);
+        Type(TEXT("上楼后可登乘返航"),X+20,Y+77,171,15,Paper);
+        Type(TEXT("继续探索，保留物资和伤情"),X+207,Y+77,199,15,Paper);
         Type(TEXT("F  取消     ·     行动仍在继续"),X+20,Y+101,382,14,Ash);
     }
     if(S.MapId==Fog::Hall&&!FocusedView&&!Ch->bClose&&Me.Exit<0&&PC->Page==EFogPage::Field)
@@ -423,7 +468,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         {
             const bool Low=Foot.Z< -140;
             const bool Arrival=Fog::FStreet::InsideLabDoor(Foot);
-            const FString LabelText=Arrival?TEXT("B1    F   选择折返或深入实验室"):
+            const FString LabelText=Arrival?TEXT("B1    ")+PC->KeyName(EKeys::F)+TEXT("   选择去向"):
                 Low?TEXT("B1   东侧实验室    /    西侧回大厅"):
                 FString(Fog::FStreet::Sector(S.MapId,Foot))+(Focus==Fog::LabAccess?TEXT("    /    沿黄线下楼"):TEXT("    /    M 路线"));
             Plate(31,100,311,34,Veil,5);
@@ -504,8 +549,8 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         const float Need=Run->GateTime(Me.Exit);
         LedgerLeaf(CX-222,B+9,444,67,SeaInk,Moss,.10f);
         Glyph(Icon::Gate,CX-199,B+27,25,Moss);
-        Type(Run->PlaceName(Me.Exit)+FString(TEXT("   撤离中")),CX-159,B+29,243,20,Ivory,Heavy);
-        Type(TEXT("离开候乘区即取消"),CX-159,B+55,243,15,Paper);
+        Type(Run->PlaceName(Me.Exit)+FString(TEXT("   返航中")),CX-159,B+29,243,20,Ivory,Heavy);
+        Type(PC->KeyName(EKeys::F)+TEXT(" 取消   ·   离开候乘区也会取消"),CX-159,B+55,243,15,Paper);
         Type(FString::Printf(TEXT("%.1f s"),FMath::Max(.1f,Need-Me.Waiting)),CX+95,B+39,103,26,Moss,Dial,1);
         Meter(CX-222,B+72,444,5,Me.Waiting/Need,Moss);
     }
