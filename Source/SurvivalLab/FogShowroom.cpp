@@ -884,6 +884,11 @@ bool ARidgeHUD::PrepareStand(ARidgeCharacter* Ch)
         Out->SetRelativeTransform(Source->GetRelativeTransform());
     };
     if(!Ch->Slung)Dispatch::StyleLayers(nullptr,0,StandRearPieces,true);
+    while(StandBands.Num()>Ch->CarryBands.Num())
+    {
+        auto* Old=StandBands.Pop().Get();
+        if(IsValid(Old))Old->DestroyComponent();
+    }
     Mirror(StandSlung,Ch->Slung,Stand,Ch->Slung?Ch->Slung->GetAttachSocketName():NAME_None);
     auto* Blade=Ch->KnifeProp&&Ch->KnifeProp->IsVisible()?Ch->KnifeProp.Get():nullptr;
     Mirror(StandKnife,Blade,Stand,Blade?Blade->GetAttachSocketName():NAME_None);
@@ -893,6 +898,9 @@ bool ARidgeHUD::PrepareStand(ARidgeCharacter* Ch)
     Mirror(StandBase,Short&&Ch->SideBase&&Ch->SideBase->IsVisible()?Ch->SideBase.Get():nullptr,StandSide,NAME_None);
     StandShort=SideMark;
     Mirror(StandSlungMagazine,Ch->SlungMagazine,StandSlung,NAME_None);
+    StandBands.SetNum(Ch->CarryBands.Num());
+    for(int I=0;I<StandBands.Num();++I)
+        Mirror(StandBands[I],Ch->CarryBands[I],StandSlung,NAME_None);
     // Preserve hand-local contact when converting the first person pose for the inventory camera.
     if(Ch->HandMagazine||StandPacking.Num())
     {
@@ -960,7 +968,7 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
     auto* Other=Field?StandSlung.Get():Ch->Slung.Get();
     auto* OtherLoad=Field?StandSlungMagazine.Get():Ch->SlungMagazine.Get();
     auto* Short=Field?StandSide.Get():Ch->SideFrame.Get();
-    TArray<UStaticMeshComponent*,TInlineAllocator<12>> ExhibitParts={Prop,Extra,Other,OtherLoad};
+    TArray<UStaticMeshComponent*,TInlineAllocator<20>> ExhibitParts={Prop,Extra,Other,OtherLoad};
     if(Short&&Short->IsVisible())
     {
         ExhibitParts.Add(Short);
@@ -980,6 +988,7 @@ void ARidgeHUD::OutfitSubject(ARidgeController* PC,float CX,float CY,float D,FVe
     }
     for(auto& P:Field?StandFrontPieces:Ch->HeldLayers)if(P)ExhibitParts.Add(P);
     for(auto& P:Field?StandRearPieces:Ch->OtherLayers)if(P)ExhibitParts.Add(P);
+    for(auto& P:Field?StandBands:Ch->CarryBands)if(P)ExhibitParts.Add(P);
     for(auto* Part:ExhibitParts)
         if(Part&&Part->IsVisible()&&!Part->GetSceneProxy()){KeepLastFrame();return;}
     if(!Body->GetSceneProxy()||(Prop&&Prop->IsVisible()&&!Prop->GetSceneProxy())){KeepLastFrame();return;}

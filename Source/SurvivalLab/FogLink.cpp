@@ -155,6 +155,51 @@ void ARidgeCharacter::GearCue(int32 PreviousAppearance)const
 }
 
 // The field and inventory actors share the same sling socket and transform.
+
+// Reuse the hemmed strip from haul.py. Only the spare has these two keepers.
+// Transforms are in its local frame so the same bands follow either socket,
+// including the backpack's independent motion when going prone.
+static void DressKeepers(UStaticMeshComponent* Spare,TArray<TObjectPtr<UStaticMeshComponent>>& Strips)
+{
+    if(Spare&&Strips.Num()==8&&IsValid(Strips[0])&&Strips[0]->GetAttachParent()==Spare)return;
+    for(auto& Part:Strips)if(IsValid(Part))Part->DestroyComponent();
+    Strips.Reset();
+    if(!Spare)return;
+    auto* Web=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/SM_HaulWeb.SM_HaulWeb"));
+    if(!ensure(Web))return;
+    Strips.Reserve(8);
+    auto Join=[&](const FVector& A,const FVector& B)
+    {
+        auto* Part=NewObject<UStaticMeshComponent>(Spare->GetOwner());
+        Part->SetupAttachment(Spare);
+        Part->SetMobility(EComponentMobility::Movable);
+        Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Part->SetGenerateOverlapEvents(false);
+        Part->SetCanEverAffectNavigation(false);
+        Part->SetCastShadow(false);
+        Part->SetVisibility(Spare->IsVisible());
+        Part->SetCullDistance(1520.f);
+        Part->SetStaticMesh(Web);
+        const FVector Delta=B-A;
+        const FQuat R=FRotationMatrix::MakeFromXY(Delta,FVector::ForwardVector).ToQuat();
+        Part->SetRelativeTransform(FTransform(R,A,FVector(Delta.Size()*.01,.83,.88)));
+        Part->RegisterComponent();
+        Strips.Add(Part);
+    };
+    // The upper end of the rear keeper angles inboard around the curved
+    // side pocket. Keep both ends within the original soft surface.
+    Join({-8.85,2.63,4.13},{-8.85,2.63,11.00});
+    Join({-8.85,2.74,10.88},{-5.75,-17.5,10.88});
+    Join({-8.85,2.74,4.25},{-8.85,-15.5,4.25});
+    Join({15.34,2.99,4.11},{15.34,2.99,11.88});
+    Join({15.34,3.10,11.76},{15.34,-3.42,11.76});
+    Join({15.34,3.10, 4.23},{15.34,-3.42, 4.23});
+    // Return from the inside of the forward wrap to the two web rows.
+    // Continuing straight down here would miss the sloping top of the pack.
+    Join({15.34,-3.23,11.76},{-2.2,-17.5,4.7});
+    Join({15.34,-3.23, 4.23},{ 5.2,-17.5,-.8});
+}
+
 void ARidgeCharacter::DressOutfit(const FFogEquipment& Outfit,bool Preview,int32 OtherSupply,int32 HeldSupply)
 {
     const auto Scores=FogStore::Balance(Outfit.Rank[0],Outfit.Details[0]);
@@ -244,11 +289,13 @@ void ARidgeCharacter::DressOutfit(const FFogEquipment& Outfit,bool Preview,int32
     }
     else if(SlungMagazine){SlungMagazine->DestroyComponent();SlungMagazine=nullptr;}
     Dispatch::StyleLayers(Slung,LayerStamp>>8,OtherLayers,false);
+    DressKeepers(Slung,CarryBands);
     SlungModel=Model;SlungLoad=Sleeve;
 }
 
 void ARidgeCharacter::ClearSlung()
 {
+    DressKeepers(nullptr,CarryBands);
     Dispatch::StyleLayers(nullptr,0,OtherLayers,false);
     if(SlungMagazine){SlungMagazine->DestroyComponent();SlungMagazine=nullptr;}
     if(Slung){Slung->DestroyComponent();Slung=nullptr;}

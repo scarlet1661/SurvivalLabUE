@@ -744,6 +744,20 @@ void ARidgeController::FieldKitBench()
         return true;
     };
     auto MatchesField=[&](){return PreviewInside()&&MatchesSkeleton();};
+    auto MountedBands=[&]()
+    {
+        if(Ch->CarryBands.Num()!=8||H->StandBands.Num()!=8)return false;
+        for(int I=0;I<Ch->CarryBands.Num();++I)
+        {
+            auto* A=Ch->CarryBands[I].Get();
+            auto* B=H->StandBands[I].Get();
+            if(!A||!B||A->GetAttachParent()!=Ch->Slung||B->GetAttachParent()!=H->StandSlung||
+               !A->GetStaticMesh()||A->GetStaticMesh()!=B->GetStaticMesh()||
+               !A->GetRelativeTransform().Equals(B->GetRelativeTransform(),.01)||
+               A->IsCollisionEnabled()||B->IsCollisionEnabled()||!A->IsVisible()||!B->IsVisible())return false;
+        }
+        return true;
+    };
     auto RememberPose=[&]()
     {
         KitReference.Reset();
@@ -1417,7 +1431,7 @@ void ARidgeController::FieldKitBench()
         if(!Test(Page==EFogPage::Inventory&&MatchesField()&&P.Prone>.99f&&H->StandSlung&&
            Ch->Slung&&Ch->Slung->GetAttachSocketName()==TEXT("Chest")&&H->StandSlung->GetAttachSocketName()==TEXT("Chest")&&
            H->StandSlung->GetRelativeTransform().Equals(Ch->Slung->GetRelativeTransform(),.01)&&
-           H->StandSlung->GetStaticMesh()==Ch->Slung->GetStaticMesh()&&H->StandSlungMagazine&&
+           H->StandSlung->GetStaticMesh()==Ch->Slung->GetStaticMesh()&&H->StandSlungMagazine&&MountedBands()&&
            Point(EKeys::BackSpace,Primary).X<Point(EKeys::BackSpace,OtherPrimary).X,
            TEXT("both equipped models follow prone body in separate large mounts")))return;
         Shot(TEXT("dual-prone"));Advance();break;
@@ -1481,7 +1495,7 @@ void ARidgeController::FieldKitBench()
     {
         const auto* C=S.Cache(SearchId);
         if(!Test(C&&C->StockCount(Kind(Primary,2))==2&&C->StockCount(RifleFull)==1&&W.Charge==29&&
-            !W.Worn.Rank[OtherPrimary]&&!Ch->Slung&&!Ch->SlungMagazine&&W.OtherMagazine<0&&
+            !W.Worn.Rank[OtherPrimary]&&!Ch->Slung&&!Ch->SlungMagazine&&Ch->CarryBands.IsEmpty()&&W.OtherMagazine<0&&
             H->SearchBoard.At(14)>=0&&H->SearchBoard.Tiles[H->SearchBoard.At(14)].bTurned&&
             H->SearchBoard.Tiles[H->SearchBoard.At(14)].State.Sight==1,
             TEXT("removed second object, specific parts and magazine returned exactly once")))return;
@@ -1515,7 +1529,7 @@ void ARidgeController::FieldKitBench()
         Tap(EKeys::Home);Advance(740);break;
     }
     case 740:
-        if(!Test(W.bHasPack&&H->StandLayers[Pack]&&H->StandSlung&&H->StandSlungMagazine&&MatchesField()&&
+        if(!Test(W.bHasPack&&H->StandLayers[Pack]&&H->StandSlung&&H->StandSlungMagazine&&MountedBands()&&MatchesField()&&
             Ch->Slung&&Ch->Slung->GetAttachSocketName()==TEXT("Pack")&&H->StandSlung->GetAttachSocketName()==TEXT("Pack")&&
             H->StandSlung->GetRelativeTransform().Equals(Ch->Slung->GetRelativeTransform(),.01)&&
             H->StandItem&&P.Prone>.99f&&H->Board.Capacity==25&&FitYaw==0,

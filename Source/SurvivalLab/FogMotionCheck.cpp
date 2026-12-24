@@ -159,12 +159,29 @@ namespace
     // of the bag must be in front of the carrier plane, including the harness.
     bool CarryFit(USkeletalMeshComponent* Body,const TArray<FVector3f>& Skin,
         const TArray<TObjectPtr<USkeletalMeshComponent>>& Layers,UStaticMeshComponent* Spare,
-        UStaticMeshComponent* Sleeve,bool Bag,FString& Report)
+        UStaticMeshComponent* Sleeve,const TArray<TObjectPtr<UStaticMeshComponent>>& Bands,bool Bag,FString& Report)
     {
         using namespace FogStore;
         if(!Spare||!Sleeve||!Spare->GetStaticMesh()||!Sleeve->GetStaticMesh()||
             Spare->GetAttachSocketName()!=(Bag?FName(TEXT("Pack")):FName(TEXT("Chest")))||
             Sleeve->GetAttachParent()!=Spare)return false;
+        if(Bands.Num()!=8)return false;
+        FVector Start[8],End[8];
+        double Seat[8]={1000.,1000.,1000.,1000.,1000.,1000.,1000.,1000.};
+        for(int I=0;I<Bands.Num();++I)
+        {
+            auto* Strip=Bands[I].Get();
+            if(!Strip||!Strip->GetStaticMesh()||Strip->GetAttachParent()!=Spare||
+               Strip->IsCollisionEnabled()||!Strip->IsVisible())return false;
+            auto T=Strip->GetRelativeTransform();
+            Start[I]=T.GetTranslation();
+            End[I]=T.TransformPosition(FVector(100.,0.,0.));
+        }
+        for(int I:{0,3})
+        {
+            if(!End[I].Equals(Start[I+1],.24)||!Start[I].Equals(Start[I+2],.24))return false;
+        }
+        if(!End[4].Equals(Start[6],.21)||!End[5].Equals(Start[7],.21))return false;
         double ShellGap=1000.,Deep=0.;
         int Worst=-1;
         for(auto* Prop:{Spare,Sleeve})
@@ -182,6 +199,11 @@ namespace
                 for(const auto& P:Slot?Points:Skin)
                 {
                     const FVector V=ToPart.TransformPosition(FVector(P));
+                    if(Prop==Spare&&(Bag?Slot==Pack:(!Slot||Slot==Vest)))
+                    {
+                        for(int I:{1,2,6,7})
+                            Seat[I]=FMath::Min(Seat[I],FMath::PointDistToSegment(V,Start[I],End[I]));
+                    }
                     if(Slot==Pack)ShellGap=FMath::Min(ShellGap,Shape.Bounds.Min.Y-V.Y);
                     const double D=Shape.Inset(V);
                     if(D>Deep){Deep=D;Worst=Slot;}
@@ -189,6 +211,11 @@ namespace
             }
         }
         Report=FString::Printf(TEXT("packClear=%.3f burial=%.3f layer=%d"),Bag?ShellGap:-1.,Deep,Worst);
+        Report+=FString::Printf(TEXT(" keeper=%.2f,%.2f,%.2f,%.2f"),Seat[1],Seat[2],Seat[6],Seat[7]);
+        // Check the centreline of each return against the deformed surface.
+        // A line farther than one centimetre from all points can leave an
+        // exposed end even when the rifle itself clears the bag.
+        for(int I:{1,2,6,7})if(Seat[I]>1.)return false;
         return (!Bag||(ShellGap>.02&&ShellGap<2.))&&Deep<.05;
     }
 
@@ -1559,7 +1586,7 @@ void ARidgeController::MotionBench()
         if(WebTier||Turning)
         {
             FString CarryReport;
-            const bool Clear=CarryFit(Body,Skin,Subject->Wearables,Subject->Slung,Subject->SlungMagazine,WebTier!=0,CarryReport);
+            const bool Clear=CarryFit(Body,Skin,Subject->Wearables,Subject->Slung,Subject->SlungMagazine,Subject->CarryBands,WebTier!=0,CarryReport);
             double SoleLeft=0.,SoleRight=0.,Knees[2]{};
             const bool Pads=RidgeArticulation::BootHeights(Body,FPlane(Ground,FVector::UpVector),SoleLeft,SoleRight,Knees);
             Require(Pads&&FMath::Min(Knees[0],Knees[1])>-.15&&FMath::Max(Knees[0],Knees[1])<150.,

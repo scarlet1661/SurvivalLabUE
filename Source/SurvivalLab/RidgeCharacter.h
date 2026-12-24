@@ -237,6 +237,7 @@ public:
     int32 LayerStamp=0;
     UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMeshComponent>> HeldLayers;
     UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMeshComponent>> OtherLayers;
+    UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMeshComponent>> CarryBands;
     void DressOutfit(const struct FFogEquipment& Outfit,bool Preview=false,int32 OtherSupply=-2,int32 HeldSupply=-2);
     void ClearSlung();
     void Dress(int32 Code,bool Preview=false);
