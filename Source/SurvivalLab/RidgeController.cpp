@@ -424,7 +424,8 @@ bool ARidgeController::InputKey(const FInputKeyEventArgs& Params)
     }
     // Some platforms deliver a second press as a double-click. Consume it
     // through the regular mouse binding so drag and single click still work.
-    if(AtFittingDesk()&&Params.Key==EKeys::LeftMouseButton&&Params.Event==IE_DoubleClick)
+    if((AtFittingDesk()||Page==EFogPage::Inventory||Page==EFogPage::Transfer)&&
+        Params.Key==EKeys::LeftMouseButton&&Params.Event==IE_DoubleClick)
     {
         auto Down=Params;Down.Event=IE_Pressed;
         return Super::InputKey(Down);

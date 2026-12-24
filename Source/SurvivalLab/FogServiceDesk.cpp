@@ -14,7 +14,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
     using FogService::ETask;
     const auto* V=PC->Voyage();
     if(!V||(Run&&(!Run->bReady||Run->R().Runners.IsEmpty())))return;
-    if(!Run&&PC->GunOpen()){RifleDesk(PC);return;}
+    if(PC->GunOpen()){RifleDesk(PC);return;}
     const auto& L=V->Ledger;
     const auto* W=Run?&Run->Player():nullptr;
     const auto& GearSet=W?W->Worn:V->Selected;

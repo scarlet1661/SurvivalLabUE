@@ -28,6 +28,8 @@ void ARidgeHUD::PrimaryCard(const FFogEquipment& Outfit,const FFogRunner* W,int3
     if(Held||Target)Wash(X,Y,D*.6f,H,Opacity(Tone,.087f),Ghost);
     Panel(X,Y,D,2,Held||Hot||Target?Tone:Rule);
     Panel(X,Y+H-1,D,1,Hot?Tone:Rule);
+    if(W&&Mount==FogStore::OtherPrimary&&Tier>0&&!Dragging()&&!Target)
+        Panel(X+D-55,Y+4,52,26,Over(X+D-56,Y,56,32)?SelectedInk:SteelPlate);
     Panel(X+8,Y+8,24,18,Held?Warm:Rule);
     Type(Card?TEXT("02"):TEXT("01"),X+8,Y+17,24,14,Held?Carbon:Paper,Dial,.5f);
     Type(Small&&Tier?FogStore::Variant(FogStore::Primary,Tier):FString(TEXT("主武器")),X+39,Y+17,D-99,Small?15:16,Paper,Heavy);
@@ -159,7 +161,8 @@ void ARidgeHUD::FogInventory(ARidgeController* PC,AFogRun* Run)
     Type(TEXT("穿戴"),B,T+19,80,21,Ivory,Heavy);
     const bool FittingNow=(FromBag||FromBox)&&FogStore::IsInsert(Chosen);
     Type(FittingNow?(FogStore::IsPlate(Chosen)?TEXT("拖到防弹衣加装"):TEXT("拖到指定主武器改装")):
-        Ready?TEXT("拖到对应位置换装"):W.Module<0?FString(TEXT("拖入穿戴    /    拖出卸下")):FString(Fog::Recipe(W.Module).Name),
+        FromBag&&FogStore::IsGear(Chosen)&&(FogStore::SlotOf(Chosen)==FogStore::Vest||FogStore::RifleGun(Chosen))?
+        TEXT("双击改装    /    拖动换装"):Ready?TEXT("拖到对应位置换装"):W.Module<0?FString(TEXT("拖入穿戴    /    拖出卸下")):FString(Fog::Recipe(W.Module).Name),
         B+98,T+20,286,15,Ready||FittingNow?Moss:Ash,Body,1);
     for(int Card=0;Card<2;++Card)
     {

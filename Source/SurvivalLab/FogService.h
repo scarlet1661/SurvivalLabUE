@@ -31,6 +31,7 @@ namespace FogService
     bool Refit(AFogRun& Run,int32 Slot,int32 Socket,const FFogTile* Incoming,FString& Result,
         int32 CacheId=INDEX_NONE,bool Preview=false,int32 RunnerId=0);
     bool ReversePlates(AFogRun& Run,FString& Result);
+    bool RefitPack(AFogRun& Run,FFogGunTarget& Target,int32 Socket,const FFogTile* Incoming,FString& Result,bool Preview=false);
     bool InField(AFogRun& Run,bool Back,int32 Tile,FString& Result,bool Lens=false);
     bool PickSupply(AFogRun& Run,int32 Type,FString& Result);
     int32 CurrentModel(int32 K,const FFogSpec& State);

@@ -218,7 +218,8 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
                     else LastRifleClick=-10.;
                     return true;
                 }
-                if(B.Key==EKeys::F9&&ShelfClick)
+                if(B.Key==EKeys::F9&&!ShelfClick&&B.Index==FogStore::Vest&&RifleTap(PC,Point,INDEX_NONE,B.Index))return true;
+            if(B.Key==EKeys::F9&&ShelfClick)
                 {
                     PC->FocusFitting(true);
                     PC->PickRow(B.Index);
@@ -264,6 +265,7 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
                     PC->MessageEnd=0;
                     PC->PickRow(Tier>0?FogStore::Kind(B.Index,Tier):INDEX_NONE);
                     PC->WearPick=B.Index;PC->bItemInfo=false;
+                if(Tier>0&&RifleTap(PC,Point,INDEX_NONE,B.Index))return true;
                     if(Tier>0&&PC->Runner())PC->Runner()->ItemCue(PC->Choice);
                     if(Tier>0)
                     {

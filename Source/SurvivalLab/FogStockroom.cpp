@@ -259,11 +259,11 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
         else if(Room>48)Type(Effect,X+Pad,CaptionY+25,Span-Pad,15,Ash);
         if(Large)
         {
-            const auto Note=Rifle?FString(TEXT("双击改装    /    拖入弹匣或配件")):Short?FString(TEXT("右键卸匣    /    拖入短弹匣")):State.Loaded()?FogStore::Inserts(State):FogWorks::ShortGoal(L,nullptr,Id);
+            const auto Note=Rifle?FString(TEXT("双击改装    /    拖入弹匣或配件")):Short?FString(TEXT("右键卸匣    /    拖入短弹匣")):FogStore::IsGear(Id)&&FogStore::SlotOf(Id)==FogStore::Vest?FString(TEXT("双击管理前后插板")):State.Loaded()?FogStore::Inserts(State):FogWorks::ShortGoal(L,nullptr,Id);
             Type(Note.IsEmpty()?Stock?TEXT("右键操作    /    拖动时 R 旋转"):TEXT("已穿戴  /  右键卸回储物柜"):Note,X+Pad,CaptionY+51,Span-Pad,14,Moss);
         }
     }
-    else if(Room>=40)Type(Waiting?TEXT("储物柜已满，物资等待入库"):TEXT("双击枪械改装    /    右键操作"),X,CaptionY,Span,16,Ash);
+    else if(Room>=40)Type(Waiting?TEXT("储物柜已满，物资等待入库"):TEXT("双击枪械、防弹衣改装    /    右键操作"),X,CaptionY,Span,16,Ash);
     const int Risk=CabinStock::Contraband(L,Grid.Tiles);
     FString RuleText=Risk?TEXT("出击抽查 25%    ")+CabinStock::RiskText(Risk,L.Credits):FString(TEXT("弹药整件在免检线内可寄存，含枪内弹匣"));
     auto RuleColor=Risk?Warm:Ash;

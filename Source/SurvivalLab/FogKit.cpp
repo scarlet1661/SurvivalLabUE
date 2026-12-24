@@ -367,8 +367,9 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
                 K==FogStore::Echo?TEXT("需携带至交付点"):TEXT("中转箱可交接或放下");
             Type(Effect,C,T+222,222,15,Info?Warm:Moss,Heavy,.5f);
             FString Note=K>=0?FogWorks::ShortGoal(PC->Voyage()->Ledger,&W,K):FString();
-            if(Worn&&Slot==Primary&&Rig.Rank[OtherPrimary])Note=PC->WearPick==OtherPrimary?TEXT("单击切换    /    拖动移位"):TEXT("3    切换主武器");
-            else if(Gear&&Slot==Vest)Note=FString::Printf(TEXT("前板 %d    后板 %d    L 整备"),Spec.Front.Left(),Spec.Back.Left());
+            if((Worn||InBag)&&Slot==Primary&&Rank>0)Note=Worn&&Rig.Rank[OtherPrimary]?
+                TEXT("双击改装    /    3 切换"):TEXT("双击或按 L 改装");
+            else if(Gear&&Slot==Vest)Note=FString::Printf(TEXT("前 %d    后 %d    双击改装"),Spec.Front.Left(),Spec.Back.Left());
             else if(IsBox(K))Note=FString::Printf(TEXT("每格 %d 发    /    拖动旋转"),LooseMax);
             else if(IsLens(K)||IsFitting(K))Note=TEXT("拖到主武器    /    L 改装");
             else if(IsPlate(K))Note=TEXT("拖到防弹衣    /    L 选前后板");

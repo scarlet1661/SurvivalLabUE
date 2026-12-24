@@ -317,6 +317,59 @@ namespace FogService
         return true;
     }
 
+    // A loose gun or carrier stays in its own cell. Never equip it even
+    // temporarily: the worn item and its live magazine have a separate owner.
+    bool RefitPack(AFogRun& Run,FFogGunTarget& Target,int32 Socket,const FFogTile* Incoming,FString& Result,bool Preview)
+    {
+        if(!FieldReady(Run,Result))return false;
+        auto& W=Run.Player();
+        auto Reject=[&](const TCHAR* Why){Result=Why;return false;};
+        const auto* Bag=W.Body->Pack();
+        const int Row=W.Layout.IndexOfByKey(Target.Piece);
+        const int At=Incoming?W.Layout.IndexOfByKey(*Incoming):INDEX_NONE;
+        if(!Target.bInPack||Target.Mount>=0||!Bag||!W.bHasPack||Row<0||(Incoming&&(At<0||Row==At))||
+            !W.Spares.Contains(Target.Piece.Kind)||(!Target.Carrier()&&!RifleGun(Target.Piece.Kind))||
+            Target.Shell!=Target.Piece.State.Seated||Target.Order!=Target.Piece.State.SeatedLayers)
+            return Reject(TEXT("背包物品已变，请重新选择"));
+        FFogGunTarget After;
+        if(!Target.Preview(Socket,Incoming,After))return Reject(TEXT("配件不匹配或插槽为空"));
+        if(After.Piece==Target.Piece)return Reject(TEXT("装配相同"));
+        const int Old=Target.Installed(Socket);
+        const auto State=Target.Removed(Socket);
+        const int Sound=Incoming?Incoming->Kind:Old>=0?Old:Target.Piece.Kind;
+        auto Next=W;
+        Next.Layout[Row]=After.Piece;
+        if(Incoming)
+        {
+            if(!Next.Spares.RemoveSingle(Incoming->Kind))return Reject(TEXT("原物品已移动"));
+            if(Old<0)Next.Layout.RemoveAt(At);
+            else Next.Layout[At]=FFogTile(Old,Incoming->Cell,Incoming->bTurned,State);
+        }
+        if(Old>=0)
+        {
+            Next.Spares.Add(Old);
+            if(!Incoming)
+            {
+                FFogGrid Space(BagWidth,Bag->Capacity);
+                if(!Space.Restore(Next.Layout)||!Space.Insert(Old))return Reject(TEXT("背包空间不足，保留原装配"));
+                Space.Tiles.Last().State=State;
+                Next.Layout=MoveTemp(Space.Tiles);
+            }
+        }
+        FFogGrid Cells(BagWidth,Bag->Capacity);
+        if(!Run.FitBag(Next,Cells)||Cells.Tiles!=Next.Layout||!Next.Layout.Contains(After.Piece))
+            return Reject(TEXT("背包格位已变，保留原装配"));
+        if(Bag->Kg()-Bag->CargoKg+.1f*Next.KgTenths()>Bag->MaxKg+.0001f)
+            return Reject(TEXT("超过背包负重"));
+        Result=Socket==FFogGunTarget::Count?TEXT("前后插板已对调"):!Incoming?TEXT("已卸回背包"):
+            Old>=0?TEXT("已替换，旧件放回原格"):TEXT("已装入");
+        if(Preview)return true;
+        W=MoveTemp(Next);
+        Target=After;
+        Run.ApplyCargo(W);
+        W.Body->ItemCue(Sound,true);
+        return true;
+    }
     bool ReversePlates(AFogRun& Run,FString& Result)
     {
         if(!FieldReady(Run,Result))return false;

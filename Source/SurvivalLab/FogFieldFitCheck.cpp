@@ -250,6 +250,144 @@ void FieldFit(ARidgeController& PC,ARidgeHUD& H,AFogRun& Run)
     auto Tap=[&](FKey Key){PC.Inject(Key,true);PC.Inject(Key,false);};
     FFogSpec WornPlate;WornPlate.Wear=7;
     FFogSpec SecondPlate;SecondPlate.Wear=39;
+    // Each branch below owns an isolated test slot, never the live character.
+    const bool Exact=FParse::Param(FCommandLine::Get(),TEXT("RidgeExactBench"));
+    const int SpareVest=Kind(Vest,2);
+    auto Again=[&](FVector2D Pt)
+    {
+        H.LastRifleClick=-10.;
+        if(!Press(Pt))return false;
+        const auto P=Pixel(Pt);
+        return ProbePointer(PC.GetWorld(),P,EProbe::DoubleDown,P)&&ProbePointer(PC.GetWorld(),P,EProbe::Up,P);
+    };
+    if(Exact&&PC.Stage>=140)
+    {
+        const int Slot=FFogGunTarget::Glass;
+        const int Mixed=Supply(1,7,false,30);
+        auto Find=[&](int K){return W.Layout.FindByPredicate([&](const FFogTile& T){return T.Kind==K;});};
+        const auto* RifleTile=Find(Gun);
+        const auto* VestTile=Find(SpareVest);
+        if(PC.Stage==163)
+        {
+            if(Check(Outfit.bSecondActive&&Active.Sight==1&&Spare.Sight==2&&PC.WearPick==Primary,
+                TEXT("explicit switch changes to the intended card without changing either sight")))PC.EndBench();
+            return;
+        }
+        if(!Check(RifleTile&&VestTile&&Active.Sight==2&&Spare.Sight==1&&Coat.Front.Left()==113&&Coat.Back.Left()==69,
+            TEXT("pack work never touches active rifle, slung twin or worn inserts")))return;
+        switch(PC.Stage)
+        {
+        case 140:
+            if(!Check(PC.Page==EFogPage::Inventory&&H.Board.Tiles==W.Layout&&Again(Item(Gun,false)),TEXT("double click the loose rifle, not its worn twin")))return;
+            break;
+        case 141:
+            if(!Check(PC.GunOpen()&&PC.GunTarget.Piece==*RifleTile&&PC.GunTarget.bInPack&&PC.GunTarget.Order==37&&
+                PC.GunStock.IsEmpty()&&Press(Button(EKeys::F8,Slot)),TEXT("real mixed well and empty local stocks, click glass")))return;
+            break;
+        case 142:
+            if(!Check(PC.GunSocket==Slot&&PC.GunStock.Num()==1&&PC.GunStock[0].Kind==Dot&&Press(Button(EKeys::F9,0)),
+                TEXT("only compatible bag sight offered")))return;
+            break;
+        case 143:
+            if(!Check(PC.GunChoice==0&&!RifleTile->State.Sight&&Find(Dot),TEXT("bag preview not applied yet")))return;
+            Shot(TEXT("bag-trial"));break;
+        case 144:
+            if(!Check(Press(Button(EKeys::Enter)),TEXT("fit bag sight from actual button")))return;
+            break;
+        case 145:
+            if(!Check(RifleTile->State.Sight==1&&!Find(Dot)&&PC.GunTarget.Piece==*RifleTile&&Press(Button(EKeys::F8,FFogGunTarget::Well)),
+                TEXT("sight on correct physical rifle, choose well")))return;
+            break;
+        case 146:
+        {
+            auto* Bag=W.Body->Pack();
+            FFogGrid FilledGrid(BagWidth,Bag->Capacity);
+            if(!Check(FilledGrid.Restore(W.Layout),TEXT("build full bag from current load")))return;
+            auto Extra=W.Spares;
+            while(FilledGrid.Insert(Dot))Extra.Add(Dot);
+            TGuardValue<TArray<FFogTile>> LimitCells(W.Layout,FilledGrid.Tiles);
+            TGuardValue<TArray<int32>> LimitStock(W.Spares,Extra);
+            auto Target=PC.GunTarget;
+            FString Reason;
+            if(!Check(!FogService::RefitPack(Run,Target,FFogGunTarget::Well,nullptr,Reason)&&Reason.Contains(TEXT("空间不足"))&&
+                W.Layout==FilledGrid.Tiles&&W.Spares==Extra&&Target==PC.GunTarget,TEXT("no space, full pack and exact magazine unchanged")))return;
+            break;
+        }
+        case 147:
+            if(!Check(Press(Button(EKeys::Delete)),TEXT("unseat the magazine into the pack")))return;
+            break;
+        case 148:
+            if(!Check(RifleTile->State.Seated==INDEX_NONE&&Find(Mixed)&&Find(Mixed)->State.Layers==37&&Press(Button(EKeys::Escape)),
+                TEXT("unloaded magazine retains exact count and order")))return;
+            break;
+        case 149:
+            if(!Check(PC.Page==EFogPage::Inventory&&PC.BagPick==W.Layout.IndexOfByKey(*RifleTile)&&
+                Drag(Item(Mixed,false),Item(Gun,false)),TEXT("return to actual rifle, drag mixed magazine onto it")))return;
+            break;
+        case 150:
+            if(!Check(RifleTile->State.Seated==Mixed&&RifleTile->State.SeatedLayers==37&&!Find(Mixed)&&
+                Press(Item(SpareVest,false),EKeys::RightMouseButton),TEXT("magazine reseated exactly, open loose vest context")))return;
+            break;
+        case 151:
+            if(!Check(Inspect(),TEXT("inspect vest in bag through its context menu")))return;
+            break;
+        case 152:
+        {
+            const auto Options=W.Layout.FilterByPredicate([](const auto& T){return IsPlate(T.Kind);});
+            const int Candidate=PC.GunStock.IndexOfByPredicate([&](const auto& T){return T.Kind==Hard&&T.State==WornPlate;});
+            if(!Check(PC.GunOpen()&&PC.GunTarget.Carrier()&&PC.GunTarget.Piece==*VestTile&&PC.GunSocket==1&&
+                PC.GunStock.Num()==Options.Num()&&Options.Num()>0&&
+                !PC.GunStock.ContainsByPredicate([&](const auto& T){return !Options.Contains(T);})&&
+                !Options.ContainsByPredicate([&](const auto& T){return !PC.GunStock.Contains(T);})&&
+                Candidate>=0&&Press(Button(EKeys::F9,Candidate)),*FString::Printf(TEXT("empty rear; every carried plate only, stock %d expected %d candidate %d slot %d"),
+                PC.GunStock.Num(),Options.Num(),Candidate,PC.GunSocket)))return;
+            break;
+        }
+        case 153:
+            if(!Check(PC.GunStock.IsValidIndex(PC.GunChoice)&&PC.GunStock[PC.GunChoice].Kind==Hard&&
+                PC.GunStock[PC.GunChoice].State==WornPlate&&!VestTile->State.Back.Rank,
+                TEXT("preview selected worn insert without applying")))return;
+            Shot(TEXT("bag-plate"));break;
+        case 154:
+            if(!Check(PC.GunInput(EKeys::Escape)&&PC.GunOpen()&&Press(Button(EKeys::Escape)),TEXT("cancel and return to original bag tile")))return;
+            break;
+        case 155:
+            if(!Check(PC.Page==EFogPage::Inventory&&PC.BagPick==W.Layout.IndexOfByKey(*VestTile)&&!VestTile->State.Back.Rank&&
+                Drag(Item(Hard,false,7),Item(SpareVest,false)),TEXT("drag insert onto unequipped armor")))return;
+            break;
+        case 156:
+            if(!Check(VestTile->State.Front.Left()==41&&VestTile->State.Back.Left()==113&&Again(Card(OtherPrimary)),
+                TEXT("unequipped plate installed with wear intact, double click slung rifle")))return;
+            break;
+        case 157:
+            if(!Check(PC.Page==EFogPage::Service&&!PC.GunOpen()&&PC.bOtherService&&PC.ServicePage==2&&PC.ServiceKey(EKeys::Escape),
+                TEXT("slung rifle service follows exact mount")))return;
+            break;
+        case 158:
+            if(!Check(PC.WearPick==OtherPrimary&&Again(Card(Vest)),TEXT("focus returns to sling, double click worn vest without removing it")))return;
+            break;
+        case 159:
+            if(!Check(PC.Page==EFogPage::Service&&PC.ServicePage==0&&!PC.GunOpen()&&Coat.Front.Left()==113&&Active.Sight==2&&
+                PC.ServiceKey(EKeys::Escape),TEXT("original equipped vest opened after editing both loose pieces")))return;
+            break;
+        case 160:
+            if(!Check(PC.WearPick==Vest&&Press(Item(Gun,false)),TEXT("escape returns to the worn vest, single select loose rifle")))return;
+            break;
+        case 161:
+            if(!Check(PC.ServiceKey(EKeys::L)&&PC.GunOpen()&&PC.GunTarget.Piece==*RifleTile&&PC.GunInput(EKeys::Escape),
+                TEXT("L shortcut lands on the same rifle and comes back")))return;
+            break;
+        case 162:
+            for(const auto& B:H.Buttons)if(B.Key==EKeys::BackSpace&&B.Index==OtherPrimary&&!B.bPin)
+            {
+                if(Check(Press(B.P+FVector2D(B.Size.X-30,17)),TEXT("single press on labelled switch corner")))Advance();
+                return;
+            }
+            Check(false,TEXT("missing slung card switch"));return;
+        default:Check(false,TEXT("unexpected exact trial step"));return;
+        }
+        Advance();return;
+    }
     switch(PC.Stage)
     {
     case 50:
@@ -406,6 +544,32 @@ void FieldFit(ARidgeController& PC,ARidgeHUD& H,AFogRun& Run)
             TEXT("inspect the actual active rifle and its optics")))return;
         Advance();return;
     case 75:
+        if(Exact)
+        {
+            PC.ServiceKey(EKeys::Tab);
+            Outfit.Rank[Pack]=3;
+            W.Body->Pack()->Capacity=PackSize(3);W.Body->Pack()->MaxKg=LoadKg(3);
+            FFogGrid Grid(BagWidth,W.Body->Pack()->Capacity);
+            const auto Issued=W.Layout;
+            auto Add=[&](int K,const FFogSpec& Data)
+            {
+                if(!Grid.Insert(K))return false;
+                W.Spares.Add(K);
+                Grid.Tiles.Last().State=Data;
+                return true;
+            };
+            FFogSpec ExtraGun;ExtraGun.Seated=Supply(1,7,false,30);ExtraGun.SeatedLayers=37;
+            FFogSpec ExtraVest;ExtraVest.Front.Rank=2;ExtraVest.Front.Wear=39;
+            if(!Check(Add(Gun,ExtraGun)&&Add(SpareVest,ExtraVest)&&Add(Hard,WornPlate)&&Add(Dot,{}),
+                *FString::Printf(TEXT("matching spare gun, armor, plate and lens in live backpack, capacity %d"),Grid.Capacity)))return;
+            for(const auto& T:Issued)
+            {
+                if(!Check(Grid.Insert(T.Kind),TEXT("preserve all issued stock while staging large items first")))return;
+                Grid.Tiles.Last().State=T.State;
+            }
+            W.Layout=Grid.Tiles;Run.ApplyCargo(W);
+            PC.Advance(140);return;
+        }
         PC.ServiceKey(EKeys::Tab);PC.ViewPage(EFogPage::Field);
         if(!Check(Run.SelectPrimary(false),TEXT("begin timed real weapon switch")))return;
         Advance();return;

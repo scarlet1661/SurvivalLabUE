@@ -186,8 +186,8 @@ namespace
             }
             else if(Slot!=Safe||!W.Worn.Rank[Safe])Add(EOp::Equip,EIcon::Kit,W.Worn.Rank[Slot]?TEXT("替换穿戴"):TEXT("穿戴"));
         }
-        if((Bag&&IsInsert(K))||(Worn&&(SlotOf(K)==Vest||SlotOf(K)==Helmet||SlotOf(K)==Primary)))
-            Add(EOp::Service,EIcon::Bench,IsPlate(K)?TEXT("选取插板位"):Worn&&SlotOf(K)==Vest?TEXT("前后插板管理"):
+        if((Bag&&(IsInsert(K)||RifleGun(K)||(IsGear(K)&&SlotOf(K)==Vest)))||(Worn&&(SlotOf(K)==Vest||SlotOf(K)==Helmet||SlotOf(K)==Primary)))
+            Add(EOp::Service,EIcon::Bench,IsPlate(K)?TEXT("选取插板位"):IsGear(K)&&SlotOf(K)==Vest?TEXT("前后插板管理"):
                 Worn&&SlotOf(K)==Helmet?TEXT("查看防护"):TEXT("枪械改装"));
         if(Bag&&PocketItem(K))Add(EOp::MoveQuick,EIcon::Grid,W.Worn.Rank[Rig]?TEXT("移入胸挂"):TEXT("放入口袋"));
         if(Ready&&W.bHasPack)Add(EOp::Stow,EIcon::Bag,TEXT("放回背包"));
@@ -324,6 +324,7 @@ bool ARidgeHUD::OpenLockerMenu(ARidgeController* PC,FVector2D Point)
         if((Shelf?M.Tile.State.Seated:Fit.Attached(M.Index))>=0)
             Add(EOp::Unseat,EIcon::Down,TEXT("卸下弹匣"),TEXT("放回储物柜"));
     }
+    else if(Shelf&&IsGear(K)&&SlotOf(K)==Vest)Add(EOp::Service,EIcon::Bench,TEXT("前后插板管理"));
     else if(!Bag&&(IsPlate(K)||IsFitting(K)||IsLens(K)||(!Shelf&&IsGear(K)&&
         (SlotOf(K)==Helmet||SlotOf(K)==Vest)&&!Fit.Borrowed())))
         Add(EOp::Service,EIcon::Bench,IsPlate(K)?TEXT("选择插板位置"):TEXT("查看装配"));
@@ -564,7 +565,7 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
             break;
         }
         case EOp::Service:
-            if(IsGear(K)&&SlotOf(K)==Primary)
+            if(IsGear(K)&&(SlotOf(K)==Primary||(Pick.Place==EPlace::Locker&&SlotOf(K)==Vest)))
             {
                 const bool Worn=Pick.Place==EPlace::Outfit;
                 PC->OpenRifle(Worn?INDEX_NONE:Index,Worn?Index:INDEX_NONE);
@@ -695,6 +696,7 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
         case EOp::Protect:Done=Run->Protect(K,false,Bag);break;
         case EOp::Unprotect:Done=Run->Protect(K,true,INDEX_NONE,nullptr,Chosen.Index);break;
         case EOp::Service:
+            if(Bag>=0&&IsGear(K)&&(SlotOf(K)==Primary||SlotOf(K)==Vest)){PC->OpenRifle(Bag);return;}
             PC->WearPick=Equipped;
             PC->OpenService(K,Bag);return;
         case EOp::Return:

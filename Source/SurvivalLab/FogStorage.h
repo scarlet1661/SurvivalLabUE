@@ -338,9 +338,19 @@ struct FFogGunTarget
     int32 Shell=FFogSpec::UnsetWell;
     int64 Order=0;
     bool operator==(const FFogGunTarget&)const=default;
+    bool bInPack=false;
+    bool Carrier()const{return FogStore::IsGear(Piece.Kind)&&FogStore::SlotOf(Piece.Kind)==FogStore::Vest;}
+    FFogSpec Removed(int32 Socket)const
+    {
+        if(!Carrier())return FFogSpec::Magazine(Socket==Well?Order:0);
+        FFogSpec Spec;
+        Spec.Wear=(Socket?Piece.State.Back:Piece.State.Front).Wear;
+        return Spec;
+    }
     bool Matches(int32 Socket,int32 K)const
     {
         using namespace FogStore;
+        if(Carrier())return (Socket==0||Socket==1)&&IsPlate(K);
         if(Socket==Well)return FitsWell(Piece.Kind,K);
         if(!RifleGun(Piece.Kind))return false;
         if(Socket==Glass)return IsLens(K);
@@ -349,6 +359,7 @@ struct FFogGunTarget
     int32 Installed(int32 Socket)const
     {
         using namespace FogStore;
+        if(Carrier())return Socket==0?PlateKind(Piece.State.Front.Rank):Socket==1?PlateKind(Piece.State.Back.Rank):INDEX_NONE;
         if(Socket==Well)return Shell<0?INDEX_NONE:Shell;
         if(Socket==Glass)return LensKind(Piece.State.Sight);
         return Fitting(Socket,Piece.State.Part(Socket));

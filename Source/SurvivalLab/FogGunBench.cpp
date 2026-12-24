@@ -4,6 +4,20 @@
 bool FFogGunTarget::Preview(int32 Socket,const FFogTile* Incoming,FFogGunTarget& Result)const
 {
     using namespace FogStore;
+    if(Carrier())
+    {
+        Result=*this;
+        auto& Armor=Result.Piece.State;
+        if(Socket==Count&&!Incoming)Swap(Armor.Front,Armor.Back);
+        else
+        {
+            if(Socket<0||Socket>1||(Incoming?(!Matches(Socket,Incoming->Kind)||!Incoming->State.Valid(Incoming->Kind)):Installed(Socket)<0))return false;
+            auto& Insert=Socket?Armor.Back:Armor.Front;
+            Insert={};
+            if(Incoming){Insert.Rank=Incoming->Kind-Plates+1;Insert.Wear=Incoming->State.Wear;}
+        }
+        return Armor.Valid(Piece.Kind);
+    }
     const bool Short=IsSidearm(Piece.Kind);
     if(Socket<0||Socket>=Count||(Short?Socket!=Well:!IsGear(Piece.Kind)||SlotOf(Piece.Kind)!=Primary)||
         (Incoming?(!Matches(Socket,Incoming->Kind)||!Incoming->State.Valid(Incoming->Kind)):Installed(Socket)<0))return false;
@@ -28,7 +42,7 @@ bool UFogVoyage::InspectRifle(int32 Row,int32 Mount,FFogGunTarget& Out)const
     {
         if(!Ledger.Shelves.IsValidIndex(Row))return false;
         const auto& Tile=Ledger.Shelves[Row];
-        if((!IsSidearm(Tile.Kind)&&(!IsGear(Tile.Kind)||SlotOf(Tile.Kind)!=Primary))||!LockerItems().Contains(Tile))return false;
+        if((!IsSidearm(Tile.Kind)&&(!IsGear(Tile.Kind)||(SlotOf(Tile.Kind)!=Primary&&SlotOf(Tile.Kind)!=Vest)))||!LockerItems().Contains(Tile))return false;
         Source.Piece=Tile;
         Source.Shell=Tile.State.Seated;Source.Order=Tile.State.SeatedLayers;
     }
@@ -67,9 +81,9 @@ bool UFogVoyage::RefitRifle(FFogGunTarget& Target,int32 Socket,const FFogTile* I
     FString& Feedback=PreviewIssue?*PreviewIssue:Report;
     auto Reject=[&](const TCHAR* Why){Feedback=Why;return false;};
     FFogGunTarget Current,After;
-    if(Target.Revision!=Ledger.Revision||
+    if(Target.bInPack||Target.Revision!=Ledger.Revision||
         !InspectRifle(Ledger.Shelves.IndexOfByKey(Target.Piece),Target.Mount,Current)||!(Target==Current))
-        return Reject(TEXT("枪械已移动，请重新打开。"));
+        return Reject(TEXT("装备已移动，请重新打开。"));
     const bool Staged=Origin!=EFogMagOrigin::Shelf;
     const bool Pocket=Origin==EFogMagOrigin::Pocket;
     if(Suspended()||DeskPack.Goal)return Reject(TEXT("请先结束当前动作。"));
@@ -99,8 +113,10 @@ bool UFogVoyage::RefitRifle(FFogGunTarget& Target,int32 Socket,const FFogTile* I
         if(const TCHAR* Why=WellIssue(Current.Piece.Kind,Incoming->Kind))return Reject(Why);
     if(!Current.Preview(Socket,Incoming,After))return Reject(TEXT("无法装入此栏。"));
     const int Old=Current.Installed(Socket);
-    const int64 Order=Socket==FFogGunTarget::Well?Current.Order:0;
-    if(Incoming&&Incoming->Kind==Old&&Incoming->State.Layers==Order)
+    const bool Reverse=Current.Carrier()&&Socket==FFogGunTarget::Count;
+    const auto Returned=Current.Removed(Socket);
+    const int64 Order=Returned.Layers;
+    if(Current.Carrier()?After.Piece==Current.Piece:Incoming&&Incoming->Kind==Old&&Incoming->State.Layers==Order)
         return Reject(TEXT("已经装有相同物品。"));
 
     auto Next=Ledger;
@@ -108,7 +124,7 @@ bool UFogVoyage::RefitRifle(FFogGunTarget& Target,int32 Socket,const FFogTile* I
     const bool Worn=Carried&&Ledger.Returns>0;
     const int Shelf=Ledger.Shelves.IndexOfByKey(Current.Piece);
     auto* Gun=Worn?Next.Wearing.At(Target.Mount):Next.Shelves.IsValidIndex(Shelf)?&Next.Shelves[Shelf]:nullptr;
-    if(!Gun||*Gun!=Current.Piece)return Reject(TEXT("原枪已移位。"));
+    if(!Gun||*Gun!=Current.Piece)return Reject(TEXT("装备已移位。"));
     Gun->State=After.Piece.State;
     // Returned weapons may still own the separate v9+ hand/back magazine.
     // Move it out exactly once when changing to a self-contained weapon.
@@ -127,7 +143,6 @@ bool UFogVoyage::RefitRifle(FFogGunTarget& Target,int32 Socket,const FFogTile* I
             (Main?Next.Wearing.HandLayers:Next.Wearing.BackLayers)=0;
         }
     }
-    const auto Returned=FFogSpec::Magazine(Order);
     auto Fit=Selected;
     if(Staged)
     {
@@ -163,7 +178,7 @@ bool UFogVoyage::RefitRifle(FFogGunTarget& Target,int32 Socket,const FFogTile* I
         }
         else Next.Shelves.RemoveAt(Row);
     }
-    else if(Old<0||!Next.Deposit(Old,Returned))return Reject(TEXT("储物柜放不下卸下的物品"));
+    else if(!Reverse&&(Old<0||!Next.Deposit(Old,Returned)))return Reject(TEXT("储物柜放不下卸下的物品"));
     Next.Arrange();
     if(Next.Waiting()>Ledger.Waiting()||!Next.Placed())return Reject(TEXT("储物柜空间不足，已保留原装配"));
     if(!Worn&&!Next.Shelves.Contains(After.Piece))return Reject(TEXT("原格位被占用，已保留原装配。"));
@@ -191,6 +206,6 @@ bool UFogVoyage::RefitRifle(FFogGunTarget& Target,int32 Socket,const FFogTile* I
     }
     After.Revision=Ledger.Revision;
     Target=After;
-    Report=Incoming?(Old>=0?Staged?TEXT("原匣已放回原位。"):TEXT("原件已放回储物柜"):TEXT("已装入。")):TEXT("已卸回储物柜。");
+    Report=Reverse?TEXT("前后插板已对调"):Incoming?(Old>=0?Staged?TEXT("原匣已放回原位。"):TEXT("原件已放回储物柜"):TEXT("已装入。")):TEXT("已卸回储物柜。");
     return true;
 }

@@ -86,9 +86,24 @@ void ARidgeController::RifleBenchCheck()
         ViewPage(EFogPage::Depot);BenchTaps.Add(EKeys::Enter);
         Advance();return;
     }
+    const bool Exact=FParse::Param(FCommandLine::Get(),TEXT("RidgeExactBench"));
+    const int VestKind=Kind(Vest,2);
     if(Stage==0)
     {
         FFogLedger Fixture;
+        if(Exact)
+        {
+            FFogSpec Plate;Plate.Wear=7;
+            FFogSpec Spare;Spare.Front.Rank=2;Spare.Front.Wear=11;
+            if(!Test(V->Slot<0&&L.Revision==0&&Fixture.Deposit(VestKind)&&Fixture.Deposit(VestKind,Spare)&&
+                Fixture.Deposit(PlateKind(3),Plate)&&Fixture.Deposit(Kind(Primary,1))&&Fixture.Deposit(LensKind(1)),
+                TEXT("two stored carriers, one damaged front plate and separate candidate")))return;
+            Fixture.Arrange();
+            if(!Test(V->Commit(Fixture)&&L.Placed(),TEXT("isolated carriers stored")))return;
+            for(const auto& T:L.Shelves)if(T.Kind==VestKind&&T.State.Loaded())V->SampleCount=T.Cell;
+            V->Expected=L.Revision;
+            ViewPage(EFogPage::Warehouse);Advance();return;
+        }
         if(!Test(V->Slot<0&&L.Revision==0&&!V->bWriteBlocked&&Fixture.Deposit(K)&&Fixture.Deposit(K)&&
             Fixture.Deposit(Mixed,Twist)&&Fixture.Deposit(RifleMag)&&Fixture.Deposit(Alt)&&
             Fixture.Deposit(LensKind(1))&&Fixture.Deposit(LensKind(2))&&Fixture.Deposit(Kind(Primary,1)),
@@ -134,6 +149,55 @@ void ARidgeController::RifleBenchCheck()
         return At.X>=0&&Press(At);
     };
     const int Cell=V->SampleCount;
+    if(Exact)
+    {
+        auto Row=[&](){return L.Shelves.IndexOfByPredicate([&](const auto& T){return T.Kind==VestKind&&T.Cell==Cell;});};
+        if(!Test(Row()>=0&&L.Shelves.ContainsByPredicate([&](const auto& T){return T.Kind==VestKind&&T.Cell!=Cell&&T.State.Plain();}),
+            TEXT("original and unmodified twin both in place")))return;
+        const auto& Suit=L.Shelves[Row()].State;
+        if(Stage==1)
+        {
+            Gun Origin;
+            if(!Test(V->InspectRifle(Row(),INDEX_NONE,Origin)&&Origin.Carrier(),TEXT("carrier source available from exact ledger row")))return;
+            if(!Test(Press(Grid(Cell)),TEXT("press second stored carrier")))return;
+        }
+        if(Stage==2&&!Test(Choice==Row()&&H->LastRifle==L.Shelves[Row()]&&GetWorld()->GetRealTimeSeconds()-H->LastRifleClick<=.42&&DoublePress(Grid(Cell)),
+            TEXT("double click stored carrier within the real input window")))return;
+        if(Stage==3&&!Test(GunOpen()&&GunTarget.Carrier()&&GunTarget.Piece.Cell==Cell&&GunSocket==1&&
+            GunStock.Num()==1&&Hit(EKeys::F9,0),TEXT("vacant back auto-selected and only actual plates offered")))return;
+        if(Stage==4)
+        {
+            Gun Look;
+            if(!Test(GunChoice==0&&GunTarget.Preview(1,&GunStock[0],Look)&&Look.Piece.State.Back.Left()==113&&
+                !Suit.Back.Rank&&L.Revision==V->Expected,TEXT("plate preview knows real wear before committing")))return;
+            TakeFrame(TEXT("stored-plate-trial"));
+        }
+        if(Stage==5&&!Test(GunInput(EKeys::Escape)&&GunOpen()&&GunChoice<0&&L.Revision==V->Expected&&Hit(EKeys::Escape),
+            TEXT("escape cancels preview then returns without touching either suit")))return;
+        if(Stage==6&&!Test(Page==EFogPage::Warehouse&&Choice==Row()&&Find(PlateKind(3))>=0&&
+            Drag(Grid(L.Shelves[Find(PlateKind(3))].Cell),Grid(Cell)),TEXT("drop hard plate on the same stored carrier")))return;
+        if(Stage==7&&!Test(Suit.Front.Left()==69&&Suit.Back.Left()==113&&!L.Count(PlateKind(3))&&
+            Press(Grid(Cell),EKeys::RightMouseButton),TEXT("drop exactly matches preview, right click modified piece")))return;
+        if(Stage==8)
+        {
+            const auto& M=H->ItemMenu;
+            int I=M.Lines.IndexOfByPredicate([](const auto& E){return E.Op==EFogItemOp::Service;});
+            if(!Test(M.Open()&&I>=0&&Press(M.At+FVector2D(M.Width*.5,M.Top()+(I+.5)*M.Step)),
+                TEXT("context opens the same plate detail")))return;
+        }
+        if(Stage==9&&!Test(GunOpen()&&GunTarget.Piece.Cell==Cell&&GunSocket==0&&Hit(EKeys::Y),
+            TEXT("reverse front and back on stored item")))return;
+        if(Stage==10&&!Test(Suit.Front.Left()==113&&Suit.Back.Left()==69&&Hit(EKeys::Delete),
+            TEXT("both worn inserts reversed, remove front plate")))return;
+        if(Stage==11)
+        {
+            if(!Test(!Suit.Front.Rank&&Suit.Back.Left()==69&&L.Count(PlateKind(3))==1&&Find(PlateKind(3))>=0&&
+                L.Shelves[Find(PlateKind(3))].State.Wear==7&&L.Placed()&&GunInput(EKeys::Escape)&&Choice==Row(),
+                TEXT("single worn plate returned and focus restored to exact carrier")))return;
+            Finish();return;
+        }
+        Advance();if(Stage==2)Elapsed=.34f;return;
+    }
     if(Stage==1)
     {
         if(!Test(Page==EFogPage::Warehouse&&H->Board.Tiles==V->LockerItems()&&H->CellSide>0&&Press(Grid(Cell)),

@@ -98,6 +98,7 @@ bool ARidgeHUD::BeginDrag(ARidgeController* PC,FVector2D Point)
         auto* Run=PC->Fog();
         if(!Run||!Run->bReady||Run->R().bEnded||Run->Player().Layout!=Board.Tiles)return false;
         PC->MessageEnd=0;PC->PickRow(T.Kind);PC->BagPick=Item;
+        if(RifleTap(PC,Point,Item))return true;
         if(FogStore::IsInsert(T.Kind)||FogStore::IsMag(T.Kind)){DragPart=T;bPartOnSecond=Run->Player().Worn.bSecondActive;}
     }
     DragIndex=Item;bTurnTile=T.bTurned;
@@ -228,6 +229,32 @@ bool ARidgeHUD::PackDrag(ARidgeController* PC,FVector2D Point,bool Preview)
     const auto& Sources=Found?SearchItems:FromBag?Board.Tiles:Packed?V->Selected.Packed:Ready.Tiles;
     if(!Sources.IsValidIndex(Source))return false;
     const auto& Part=Sources[Source];
+    if(!Home&&FromBag&&(IsInsert(Part.Kind)||IsMag(Part.Kind)))
+    {
+        const int Over=Board.At(DropAt(Point+FVector2D(GrabCell)*CellSide));
+        if(Board.Tiles.IsValidIndex(Over)&&Over!=Source)
+        {
+            FFogGunTarget Target;
+            Target.Piece=Board.Tiles[Over];Target.bInPack=true;
+            Target.Shell=Target.Piece.State.Seated;Target.Order=Target.Piece.State.SeatedLayers;
+            if(Target.Carrier()||RifleGun(Target.Piece.Kind))
+            {
+                const int At=IsMag(Part.Kind)?FFogGunTarget::Well:FogService::FieldSocket(Part.Kind,Target.Piece.State);
+                FString Note;
+                const bool Fits=PC->BagPick==Source&&Part==DragPart&&Target.Carrier()==IsPlate(Part.Kind)&&
+                    FogService::RefitPack(*Run,Target,At,&Part,Note,Preview);
+                if(Note.IsEmpty())Note=TEXT("配件或位置不匹配");
+                if(Preview)FogDrop::Hint(*this,Point,Fits,Fits?FogDrop::Action(FogStore::Label(Target.Piece.Kind),Part.Kind,Target.Installed(At)):Note,
+                    Fits?FogDrop::Route(Target.Installed(At),TEXT("背包")):FString(TEXT("松开不更改装配")));
+                else
+                {
+                    if(Fits){PC->PickRow(Target.Piece.Kind);PC->BagPick=Run->Player().Layout.IndexOfByKey(Target.Piece);}
+                    PC->Notice(Note);
+                }
+                return true;
+            }
+        }
+    }
     if(!Found&&IsMag(Part.Kind)&&(!Home||Packed||DragQuick>=0))
     {
         int Slot=WearSlotAt(Point,Kind(Primary,1));
@@ -299,8 +326,9 @@ bool ARidgeHUD::PackDrag(ARidgeController* PC,FVector2D Point,bool Preview)
         }
         const int Slot=Card?Card->Index:INDEX_NONE;
         const int Hover=Board.At(DropAt(Point+FVector2D(GrabCell)*CellSide));
-        const bool Shelf=!Card&&!Plate&&Board.Tiles.IsValidIndex(Hover)&&
-            (IsSidearm(Board.Tiles[Hover].Kind)||RifleGun(Board.Tiles[Hover].Kind));
+        const bool Shelf=!Card&&Board.Tiles.IsValidIndex(Hover)&&
+            (Plate?IsGear(Board.Tiles[Hover].Kind)&&SlotOf(Board.Tiles[Hover].Kind)==Vest:
+                IsSidearm(Board.Tiles[Hover].Kind)||RifleGun(Board.Tiles[Hover].Kind));
         if(!Card&&!Shelf)return false;
         FString Reason,Destination;
         int Previous=INDEX_NONE;
@@ -309,7 +337,7 @@ bool ARidgeHUD::PackDrag(ARidgeController* PC,FVector2D Point,bool Preview)
         if(Card&&FamilySlot(Slot)!=(Plate?Vest:Primary)&&!(Slot==SideSlot&&IsMag(Part.Kind)))
             Reason=Plate?TEXT("插板需要防弹衣"):IsMag(Part.Kind)?TEXT("请拖到匹配的枪械"):TEXT("请拖到主武器");
         else if(Card&&!Fit.Rank[Slot])Reason=Plate?TEXT("先穿上防弹衣"):TEXT("先装备武器");
-        else if(Plate)
+        else if(Plate&&!Shelf)
         {
             const auto& Armor=Fit.Details[Slot];
             const int At=FogService::FieldSocket(Part.Kind,Armor);
@@ -321,7 +349,8 @@ bool ARidgeHUD::PackDrag(ARidgeController* PC,FVector2D Point,bool Preview)
         else
         {
             const int Row=Shelf?V->Ledger.Shelves.IndexOfByKey(Board.Tiles[Hover]):INDEX_NONE;
-            const int At=IsMag(Part.Kind)?FFogGunTarget::Well:IsLens(Part.Kind)?FFogGunTarget::Glass:(Part.Kind-Fittings)/2;
+            const int At=Plate?FogService::FieldSocket(Part.Kind,Board.Tiles[Hover].State):
+                IsMag(Part.Kind)?FFogGunTarget::Well:IsLens(Part.Kind)?FFogGunTarget::Glass:(Part.Kind-Fittings)/2;
             if(!V->InspectRifle(Row,Slot,Gun))Reason=TEXT("这把枪暂不能装配");
             else
             {
@@ -442,7 +471,7 @@ bool ARidgeHUD::PackDrag(ARidgeController* PC,FVector2D Point,bool Preview)
 void ARidgeHUD::ReleaseDrag(ARidgeController* PC,FVector2D Point)
 {
     // A rejected move is still a drag, never the first click on a rifle.
-    if(DragIndex>=0&&PC&&PC->AtFittingDesk()&&
+    if((DragIndex>=0||DragWear>=0)&&PC&&
         ((Point-LastRiflePoint).SizeSquared()>16.||bTurnTile!=LastRifle.bTurned))LastRifleClick=-10.;
     if(StageDrag(PC,Point,false)||RefitDrag(PC,Point,false)||PackDrag(PC,Point,false)){CancelDrag();return;}
     if(PC&&PC->Page==EFogPage::Transfer&&ReleaseSearch(PC,Point)){CancelDrag();return;}
@@ -534,13 +563,27 @@ void ARidgeHUD::ReleaseDrag(ARidgeController* PC,FVector2D Point)
                     Run->Player().Worn.bSecondActive=!W.Worn.bSecondActive;
                     PC->PickRow(INDEX_NONE);
                 }
-                else if(Wear==FogStore::OtherPrimary&&Run->SelectPrimary(true))
+                else if(Wear==FogStore::OtherPrimary)
                 {
-                    PC->PickRow(SourceKind);
-                    PC->WearPick=FogStore::Primary;
+                    // Reserve the labelled corner for swapping. A click on the
+                    // preview must keep the physical rifle stable for double-click.
+                    for(const auto& B:Buttons)if(B.Key==EKeys::BackSpace&&B.Index==Wear&&!B.bPin)
+                    {
+                        const auto InSwitch=[&](FVector2D P)
+                        {
+                            const auto D=P-B.P;
+                            return D.X>=B.Size.X-56&&D.X<B.Size.X&&D.Y>=0&&D.Y<32;
+                        };
+                        if(InSwitch(Point)&&InSwitch(LastRiflePoint)&&Run->SelectPrimary(true))
+                        {
+                            LastRifleClick=-10.;PC->PickRow(SourceKind);PC->WearPick=FogStore::Primary;
+                        }
+                        break;
+                    }
                 }
                 return;
             }
+            if(PC->Page==EFogPage::Transfer&&Over==Wear&&Wear==FogStore::Vest)return;
             if(PC->Page==EFogPage::Transfer&&Over==Wear)
             {
                 if(Run->ChangeWear(SourceKind,INDEX_NONE,true,INDEX_NONE,nullptr,false,nullptr,Wear))PC->PickRow(INDEX_NONE);

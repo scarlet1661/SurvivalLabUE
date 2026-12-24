@@ -78,6 +78,7 @@ void ARidgeController::OpenService(int32 Item,int32 Target)
     // A vacant second mount is still an explicit selection. Do not turn
     // it into the active weapon when the swivel view closes.
     ServiceRow=Page==EFogPage::Loadout&&Choice==Primary&&bEditOther?OtherPrimary:Choice;
+    if(Run&&(Page==EFogPage::Inventory||Page==EFogPage::Transfer))ServiceRow=WearPick;
     const auto& Coat=(Run?Run->Player().Worn:V->Selected).Details[Vest];
     bRearPlate=Coat.Front.Rank&&!Coat.Back.Rank;
     ViewPage(EFogPage::Service);
@@ -112,6 +113,15 @@ bool ARidgeController::ServiceKey(FKey Op)
         {Item=V->Ledger.Shelves[Choice].Kind;Tile=Choice;}
         if(Page==EFogPage::Market||Page==EFogPage::Bench)
             Item=Choice<Slots?Kind(Choice,1):RifleFull;
+        if(Op==EKeys::L&&Tile>=0&&(Page==EFogPage::Inventory||Page==EFogPage::Warehouse)&&
+            IsGear(Item)&&(SlotOf(Item)==Primary||SlotOf(Item)==Vest))
+        {
+            const auto& Items=Run?Run->Player().Layout:V->Ledger.Shelves;
+            if(Items.IsValidIndex(Tile)&&Items[Tile].Kind==Item&&OpenRifle(Tile))return true;
+            if(Run)Notice(TEXT("装备已移位，请重新选择"));
+            else V->Report=TEXT("请重新选择可用装备");
+            return true;
+        }
         OpenService(Item,Tile);return true;
     }
     if(GunOpen())return GunInput(Op);
@@ -128,7 +138,16 @@ bool ARidgeController::ServiceKey(FKey Op)
         const int PreviousSite=CareSite;
         ViewPage(Return);FitYaw=Yaw;
         if(Return==EFogPage::Health)MarkCare(PreviousSite);
-        if(Return==ServiceReturn&&Return!=EFogPage::Inventory&&Return!=EFogPage::Health)
+        if(Run&&(Return==EFogPage::Inventory||Return==EFogPage::Transfer)&&
+            (ServiceReturn==EFogPage::Inventory||ServiceReturn==EFogPage::Transfer))
+        {
+            if(FMath::IsWithin(ServiceRow,0,WearSlots)&&Run->bReady&&!Run->R().Runners.IsEmpty())
+            {
+                const int Rank=Run->Player().Worn.Rank[ServiceRow];
+                if(Rank>0){PickRow(Kind(ServiceRow,Rank));WearPick=ServiceRow;}
+            }
+        }
+        else if(Return==ServiceReturn&&Return!=EFogPage::Inventory&&Return!=EFogPage::Health)
         {
             bEditOther=Return==EFogPage::Loadout&&ServiceRow==OtherPrimary;
             Choice=bEditOther?Primary:ServiceRow;UpgradeTo=ServiceTier;
