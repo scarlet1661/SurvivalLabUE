@@ -32,7 +32,8 @@ void ARidgeHUD::Depot(ARidgeController* PC)
         ChartPrint(X,Y+88,1054,58,.57f,.55f,.46f);
         Wash(X,Y+88,1054,58,Opacity(Carbon,.77f),Ghost);
         Type(Preset?TEXT("行动预设"):Workshop?TEXT("组件配方"):TEXT("行动委托"),X+9,Y+118,181,35,Ivory,Heavy);
-        Type(FString::Printf(TEXT("行动声望   %d      /      %s"),L.Standing(),Workshop?TEXT("携行组件"):TEXT("成功撤离后结算")),
+        Type(Workshop?FString::Printf(TEXT("行动声望   %d      /      携行组件"),L.Standing()):
+            FString::Printf(TEXT("行动声望   %d      /      当前  %s"),L.Standing(),Fog::Sponsor(V->Contract)),
             X+197,Y+122,533,17,Paper);
         if(Workshop&&!Preset)
         {
@@ -63,7 +64,7 @@ void ARidgeHUD::Depot(ARidgeController* PC)
                 Wash(X+72,A+3,60,113,Ghost,Shade);
             }
             Type(Workshop?Fog::Recipe(I).Name:Fog::Sponsor(Id),X+149,A+40,192,22,I==Pick?Ivory:Paper,Heavy);
-            if(Equipped)Type(Workshop?TEXT("已装配"):TEXT("已接取"),X+336,A+40,84,15,Moss,Heavy,1);
+            if(Equipped)Type(Workshop?TEXT("已装配"):Id<0?TEXT("当前"):TEXT("已接取"),X+336,A+40,84,15,Moss,Heavy,1);
             if(Workshop)
             {
                 const int Need=Fog::Recipe(I).Level;
@@ -192,21 +193,31 @@ void ARidgeHUD::Depot(ARidgeController* PC)
                     Type(Fog::ContractInfo(Guild,I).Name,A+37,T+285,143,18,Current?Ivory:Tone,Current?Heavy:Body);
                 }
                 const int Required=Done<3?0:Guild==1?1:Guild==2?2:0;
-                Type(Required>V->Level?FString(TEXT("仅限 "))+Fog::Grade(Required)+TEXT(" 及以上难度，请在整备页调整。"):
-                    FString(TEXT("行动中按 7 追踪委托。重复取同一区的货物只计一次。")),B+33,T+355,767,16,Required>V->Level?Warm:Paper);
+                const bool MultiArea=(Guild==0&&Done!=1)||(Guild==2&&Done>=3);
+                FString DeliveryTerms=MultiArea?TEXT("同区只计一次"):TEXT("");
+                if(Required)
+                {
+                    if(!DeliveryTerms.IsEmpty())DeliveryTerms+=TEXT("  ·  ");
+                    DeliveryTerms+=Required==1?TEXT("警戒或风暴"):TEXT("仅风暴");
+                    if(Required>V->Level)DeliveryTerms+=TEXT("  ·  回整备调难度");
+                }
+                if(!DeliveryTerms.IsEmpty())Type(DeliveryTerms,B+33,T+355,472,17,Required>V->Level?Warm:Paper);
+                Type(FString(TEXT("行动中  "))+PC->KeyName(EKeys::Seven)+TEXT("  追踪委托"),B+509,T+355,290,16,Ash,Body,1);
                 Wash(B+18,T+405,389,83,Opacity(Moss,.078f),Ghost);
                 Panel(B+18,T+405,2,83,Moss);
-                Type(TEXT("委托报酬"),B+30,T+424,177,16,Paper);
+                Type(V->bPractice?TEXT("演练预估"):TEXT("撤离时自动交付"),B+30,T+424,238,16,Paper);
                 if(!V->bPractice&&Job.Ammo!=INDEX_NONE)Type(TEXT("+ ")+FogStore::Label(Job.Ammo),B+247,T+461,164,18,Moss);
                 Type(TEXT("+ ")+Credit(Job.Reward+240*V->Level),B+30,T+461,248,29,Moss,Dial);
             }
             else
             {
-                Type(TEXT("按自己的路线行动"),B+29,T+271,680,25,Ivory,Heavy);
-                Type(TEXT("不领取委托奖金。物资、复线交件和成功撤离照常结算。"),B+30,T+330,745,17,Paper);
+                Type(TEXT("无委托奖金"),B+29,T+271,680,25,Ivory,Heavy);
+                Type(TEXT("物资、复线交件和撤离照常结算"),B+30,T+330,745,17,Paper);
             }
-            ActionButton(B+421,T+416,377,63,Guild<0?TEXT("Enter  自由行动"):TEXT("Enter  接取委托"),EKeys::Enter);
-            if(V->bPractice)Type(TEXT("当前为演练，任务进度不保存。"),B,T+541,814,16,Warm);
+            const TCHAR* Action=Guild==V->Contract?TEXT("Enter  返回整备"):Guild<0?TEXT("Enter  改为自由行动"):
+                V->Contract<0?TEXT("Enter  接取委托"):TEXT("Enter  改接委托");
+            ActionButton(B+421,T+416,377,63,Action,EKeys::Enter);
+            if(V->bPractice)Type(TEXT("演练不保存进度，不发报酬"),B,T+541,814,16,Warm);
         }
         return;
     }

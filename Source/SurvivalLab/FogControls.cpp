@@ -873,7 +873,7 @@ bool ARidgeController::FogKey(FKey K)
             else Notice(TEXT("先按 F 搜索，打开后按 8 接单。"));
             return true;
         }
-        if(K==EKeys::Eight&&Run->R().Line.bGone){Notice(TEXT("对手已交件。按 7 追踪委托。"));return true;}
+        if(K==EKeys::Eight&&Run->R().Line.bGone){Notice(Run->R().Contract>=0?TEXT("对手已交件 · ")+KeyName(EKeys::Seven)+TEXT(" 追踪委托"):FString(TEXT("对手已交件")));return true;}
         if(K==EKeys::Two&&!Run->HasLoad(W)){Notice(TEXT("先取得物资或中转箱再撤离。"));return true;}
         Run->Track(K==EKeys::Eight?7:K==EKeys::Two?1:6,-1,true);
         Ch->Cue(TEXT("button"),.18f);

@@ -61,6 +61,21 @@ namespace
         }
         FFogRunner Free;
         PC.Require(!Fog::Fulfilled(-1,0,Free,0,40),TEXT("free run has no employer bonus"));
+        FFogRound View;FFogRunner Partial;
+        View.Contract=0;View.Chapter=2;Partial.AreaMask=3;Partial.Cargo={0};
+        FString Hint=Fog::Status(View,Partial);
+        PC.Require(Hint.Contains(TEXT("3 区"))&&Hint.Contains(TEXT("3380 CR")),TEXT("five-zone brief subtracts both earned areas and cargo value"));
+        Partial.AreaMask=31;Hint=Fog::Status(View,Partial);
+        PC.Require(!Hint.Contains(TEXT("区"))&&Hint.Contains(TEXT("3380 CR")),TEXT("completed regions drop off the brief"));
+        View.Contract=2;View.Chapter=0;
+        Partial.Cargo={0,0,1};Hint=Fog::Status(View,Partial);
+        PC.Require(Hint.Contains(TEXT("差 1 种"))&&Hint.Contains(TEXT("镜片")),TEXT("duplicates do not fill the variety goal"));
+        Partial.Cargo={0,3};Hint=Fog::Status(View,Partial);
+        PC.Require(Hint.Contains(TEXT("差 1 种"))&&!Hint.Contains(TEXT("镜片")),TEXT("held lens no longer requested"));
+        View.Chapter=2;Partial.bRecycled=true;Hint=Fog::Status(View,Partial);
+        PC.Require(Hint.Contains(TEXT("差 2 种"))&&!Hint.Contains(TEXT("合成")),TEXT("do not repeat completed craft"));
+        View.Chapter=3;View.Level=2;Hint=Fog::Status(View,Partial);
+        PC.Require(Hint.Contains(TEXT("黑匣"))&&!Hint.Contains(TEXT("区")),TEXT("storm shipment only needs the missing case"));
     }
 }
 
@@ -202,7 +217,22 @@ void ARidgeController::CareerBench()
             }
             if(Stage==202)
             {
-                Press(EKeys::Enter);
+                Press(EKeys::Enter);Press(EKeys::Q);Advance(203);return;
+            }
+            if(Stage==203)
+            {
+                if(!Guard(Page==EFogPage::Contracts&&Choice==V->Contract&&V->Contract==0,TEXT("reopened contract highlights active employer")))return;
+                Snapshot(TEXT("career-active"));Press(EKeys::Enter);Press(EKeys::B);Advance(204);return;
+            }
+            if(Stage==204)
+            {
+                if(!Guard(Page==EFogPage::Market&&L.Stock[1]==0&&L.Revision==0,TEXT("empty inventory request cannot pay")))return;
+                Snapshot(TEXT("career-insufficient"));Press(EKeys::P);Advance(205);return;
+            }
+            if(Stage==205)
+            {
+                if(!Guard(L.Revision==0&&L.Delivery!=L.Returns&&V->Report.Contains(TEXT("×2")),TEXT("missing units shown without committing")))return;
+                Press(EKeys::Escape);
                 Press(EKeys::G);Press(EKeys::R);Press(EKeys::Down);Press(EKeys::Enter);Advance(21);return;
             }
             if(Stage==21)
@@ -233,12 +263,23 @@ void ARidgeController::CareerBench()
                 if(!Guard(V->Commit(SampleLedger)&&L.Revision==1,TEXT("test inventory persisted with readback")))return;
                 Require(!V->Commit(SampleLedger)&&L.Revision==1,TEXT("stale revision cannot pay twice"));
                 Require(!V->Craft(1)&&L.Revision==1,TEXT("locked recipe does not spend materials"));
-                Press(EKeys::B);Press(EKeys::P);Press(EKeys::P);Advance(210);return;
+                Press(EKeys::J);Advance(1620);return;
+            }
+            if(Stage==1620)
+            {
+                if(!Guard(Page==EFogPage::Watch&&L.Revision==1,TEXT("watch offers the current market request without spending")))return;
+                Snapshot(TEXT("career-watch"));Press(EKeys::B);Advance(1621);return;
+            }
+            if(Stage==1621)
+            {
+                if(!Guard(Page==EFogPage::Market&&L.Stock[1]==3&&L.Revision==1,TEXT("watch links to the actual delivery action")))return;
+                Snapshot(TEXT("career-request"));Press(EKeys::P);Press(EKeys::P);Advance(210);return;
             }
             if(Stage==210)
             {
                 if(!Guard(Page==EFogPage::Market&&L.Revision==2&&L.Stock[1]==1&&L.Delivery==0,
                     TEXT("the market order key accepts the two stamps once")))return;
+                Snapshot(TEXT("career-delivered"));
                 Press(EKeys::Tab);Press(EKeys::I);Press(EKeys::I);Advance(11);return;
             }
             if(Stage==11)

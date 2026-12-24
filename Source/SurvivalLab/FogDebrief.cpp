@@ -101,7 +101,13 @@ void ARidgeHUD::ReturnBook(ARidgeController* PC,AFogRun* Run)
     Line(0,Won&&Paid&&W.MarkedTags?FString::Printf(TEXT("撤离与探索    含留声 +%d CR"),90*W.MarkedTags):
         FString(TEXT("撤离、联运与探索")),S.Bonus-S.TaskReward-Fee,Paper);
     const int Gift=Paid&&Job?Fog::EarnedAmmo(S):INDEX_NONE;
-    FString JobLine=FString(Fog::ContractInfo(S.Contract,S.Chapter).Name)+(Job?TEXT("    已完成"):S.Contract<0?TEXT(""):TEXT("    未完成"));
+    FString JobLine=Fog::ContractInfo(S.Contract,S.Chapter).Name;
+    if(S.Contract>=0)
+    {
+        JobLine+=TEXT(" · ");
+        JobLine+=Fog::Sponsor(S.Contract);
+        JobLine+=!Job?TEXT(" 未完成"):S.bPractice?TEXT(" 演练达标"):Paid?TEXT(" 已结算"):TEXT(" 待保存");
+    }
     if(Gift!=INDEX_NONE)JobLine+=TEXT("    + ")+FogStore::Label(Gift);
     Line(1,JobLine,S.TaskReward,Job?Moss:Ash);
     Line(2,Forward?TEXT("复线交件"):W.bMail&&S.Line.bVerified&&Won?TEXT("本地加单"):Won&&W.bMail?TEXT("提前交件"):TEXT("未交件"),S.Line.Credit,Fee?Warm:Ash);

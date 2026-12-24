@@ -55,6 +55,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeOrderStep")))
     }
     if(Stage==2)
     {
+        Require(Run->OrderBrief().Contains(TEXT("再取 1 件"))&&!Run->OrderBrief().Contains(TEXT("找邮戳")),TEXT("stamp collected, one cross-zone pickup remains"));
         Require(Run->OrderReceipt==1&&Run->OrderBrief().Contains(TEXT("换区"))&&CheckPay(Fog::North,0),TEXT("first stamp during transfer requests another region without reward"));
         if(!Guard(Run->Stow(1),TEXT("return stamp")))return;
         Advance();return;
@@ -76,6 +77,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeOrderStep")))
     }
     if(Stage==5)
     {
+        Require(!Run->OrderBrief().Contains(TEXT("再取"))&&!Run->OrderBrief().Contains(TEXT("找邮戳")),TEXT("no stale pickup after both targets complete"));
         Require(Run->OrderReceipt==4&&W.CountAreas()==2&&Run->OrderBrief().Contains(TEXT("撤离"))&&
             CheckPay(Fog::East,800)&&CheckPay(Fog::North,800)&&S.MarkNode==Fog::East&&Page==EFogPage::Inventory,TEXT("two stamps, two valid payout simulations, live reward still zero"));
         ViewPage(EFogPage::Field);Run->Track(6);Press(EKeys::M);Advance();return;

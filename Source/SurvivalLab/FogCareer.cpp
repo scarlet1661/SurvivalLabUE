@@ -56,20 +56,20 @@ namespace Fog
         static const FContract Open={TEXT("自由行动"),TEXT("自选路线，带回物资。"),0};
         static const FContract Jobs[][4]={
             {
-                {TEXT("两地邮戳"),TEXT("在两个区域取货，带一枚车站邮戳撤离。"),800,FogStore::Supply(2,6,true)},
-                {TEXT("最后一班"),TEXT("登记货单 A 和回执 B，搭乘南线列车。"),1560},
-                {TEXT("五区巡回"),TEXT("在五个区域取货，带回价值 3600 的物资。"),2300},
-                {TEXT("特急专列"),TEXT("在三个区域取货，列车带回至少四种物资。"),2650}
+                {TEXT("两地邮戳"),TEXT("在 2 个区取货，携车站邮戳 ×1 撤离"),800,FogStore::Supply(2,6,true)},
+                {TEXT("最后一班"),TEXT("登记货单 A、签回执 B，搭 04 列车撤离"),1560},
+                {TEXT("五区巡回"),TEXT("在 5 个区取货，带回至少 3600 CR 物资"),2300},
+                {TEXT("特急专列"),TEXT("3 区取货，登记 A、B，携 4 种物资搭 04 列车"),2650}
             },{
-                {TEXT("北线来电"),TEXT("在中继台确认信号，携货从北门离开。"),980},
-                {TEXT("回声采样"),TEXT("留在舱边解码，取得回声匣并撤离。"),1640},
-                {TEXT("空中接力"),TEXT("确认中继，携回声匣从空运坪离开。"),2620},
-                {TEXT("高空测绘"),TEXT("警戒以上，携气象模块及回声匣空运撤离。"),3040}
+                {TEXT("北线来电"),TEXT("确认中继，携 1 件物资从北线 03 撤离"),980},
+                {TEXT("回声采样"),TEXT("在回声舱解码，带回声匣撤离"),1640},
+                {TEXT("空中接力"),TEXT("确认中继，携回声匣从 05 空运撤离"),2620},
+                {TEXT("高空测绘"),TEXT("携气象模块 ×1 和回声匣从 05 空运撤离"),3040}
             },{
-                {TEXT("分类回收"),TEXT("携三种不同物资撤离，其中包括棱镜镜片。"),890},
-                {TEXT("到站通知"),TEXT("从到站补给中收取物资，带北岭黑匣撤离。"),1980,FogStore::Supply(1,6,true)},
-                {TEXT("自给自足"),TEXT("现场合成一次，携至少四种物资撤离。"),2240},
-                {TEXT("穿越风暴"),TEXT("风暴难度，在三区取货并带回北岭黑匣。"),3350}
+                {TEXT("分类回收"),TEXT("带回 3 种物资，含棱镜镜片 ×1"),890},
+                {TEXT("到站通知"),TEXT("从到站补给取货，携北岭黑匣 ×1 撤离"),1980,FogStore::Supply(1,6,true)},
+                {TEXT("自给自足"),TEXT("现场合成 1 次，带回 4 种物资"),2240},
+                {TEXT("穿越风暴"),TEXT("在 3 个区取货，携北岭黑匣 ×1 撤离"),3350}
             }
         };
         if(Line<0||Line>=Guilds)return Open;
@@ -117,22 +117,31 @@ namespace Fog
     }
     FString Status(const FFogRound& S,const FFogRunner& W)
     {
-        auto Done=[](bool B){return B?TEXT("已完成"):TEXT("待办");};
+        // Only name unfinished requirements. Physical exits are resolved by OrderBrief.
         const int32 N=W.CountAreas();
+        auto Missing=[](FString First,const FString& Second)
+        {
+            if(First.IsEmpty())return Second;
+            return Second.IsEmpty()?First:First+TEXT(" · ")+Second;
+        };
+        auto Regions=[N](int Target)
+        {return N<Target?FString::Printf(TEXT("再取货 %d 区"),Target-N):FString();};
+        auto Variety=[&](int Target)
+        {return W.Variety()<Target?FString::Printf(TEXT("还差 %d 种物资"),Target-W.Variety()):FString();};
         switch(S.Contract*4+FMath::Min(S.Chapter,3))
         {
-            case 0:return FString::Printf(TEXT("取货区 %d/2    邮戳 %d/1"),FMath::Min(N,2),FMath::Min(W.Count(1),1));
-            case 1:return W.Order==0?TEXT("先去货单 A"):W.Order==1?TEXT("去回执 B"):TEXT("搭乘 04 列车");
-            case 2:return FString::Printf(TEXT("区域 %d/5    价值 %d/3600"),N,W.Value());
-            case 3:return FString::Printf(TEXT("区域 %d/3    种类 %d/4    乘车"),N,W.Variety());
-            case 4:return !W.bRelayRead?TEXT("前往中继台确认"):W.Cargo.IsEmpty()?TEXT("再收取一件物资"):TEXT("经北门撤离");
-            case 5:return W.bEcho?TEXT("携回声匣撤离"):TEXT("前往回声舱");
-            case 6:return !W.bRelayRead?TEXT("到中继台确认"):W.bEcho?TEXT("呼叫空运撤离"):TEXT("取回声匣");
-            case 7:return S.Level<1?TEXT("需警戒或风暴难度"):!W.Count(4)?TEXT("缺气象模块"):!W.bEcho?TEXT("取回声匣"):TEXT("空运撤离");
-            case 8:return FString::Printf(TEXT("种类 %d/3    镜片 %d/1"),W.Variety(),FMath::Min(1,W.Count(3)));
-            case 9:return !W.bSpecial?TEXT("等待并搜取到站补给"):W.Count(7)?TEXT("携黑匣撤离"):TEXT("寻找黑匣");
-            case 10:return FString::Printf(TEXT("合成 %s    种类 %d/4"),Done(W.bRecycled),W.Variety());
-            case 11:return S.Level<2?TEXT("需要风暴难度"):FString::Printf(TEXT("区域 %d/3    黑匣 %d/1"),N,FMath::Min(W.Count(7),1));
+            case 0:return Missing(Regions(2),W.Count(1)?TEXT(""):TEXT("找邮戳 ×1"));
+            case 1:return W.Order==0?TEXT("登记货单 A"):W.Order==1?TEXT("签回执 B"):TEXT("搭 04 列车");
+            case 2:return Missing(Regions(5),W.Value()<3600?FString::Printf(TEXT("还差 %d CR"),3600-W.Value()):FString());
+            case 3:return Missing(Regions(3),Variety(4));
+            case 4:return !W.bRelayRead?TEXT("确认中继"):W.Cargo.IsEmpty()?TEXT("再取 1 件物资"):TEXT("从北线 03 撤离");
+            case 5:return W.bEcho?TEXT("携回声匣撤离"):TEXT("去回声舱解码");
+            case 6:return !W.bRelayRead?TEXT("确认中继"):W.bEcho?TEXT("去 05 呼叫空运"):TEXT("去回声舱解码");
+            case 7:return S.Level<1?TEXT("需警戒或风暴难度"):!W.Count(4)?TEXT("取气象模块 ×1"):!W.bEcho?TEXT("去回声舱解码"):TEXT("去 05 呼叫空运");
+            case 8:return Missing(Variety(3),W.Count(3)?TEXT(""):TEXT("需棱镜镜片 ×1"));
+            case 9:return !W.bSpecial?TEXT("从到站补给取 1 件物资"):W.Count(7)?TEXT("携黑匣撤离"):TEXT("取北岭黑匣 ×1");
+            case 10:return Missing(W.bRecycled?TEXT(""):TEXT("现场合成 1 次"),Variety(4));
+            case 11:return S.Level<2?FString(TEXT("需要风暴难度")):Missing(Regions(3),W.Count(7)?TEXT(""):TEXT("需北岭黑匣 ×1"));
             default:return TEXT("自由行动");
         }
     }
@@ -197,9 +206,10 @@ bool UFogVoyage::Deliver()
 {
     Load();
     if(Suspended())return false;
-    if(Ledger.Delivery==Ledger.Returns){Report=TEXT("本期订单已交付。下次成功撤离后更新。");return false;}
+    if(Ledger.Delivery==Ledger.Returns){Report=TEXT("已交付，成功撤离后更新");return false;}
     const int32 Kind=Fog::Requested(Ledger);
-    if(Ledger.Stock[Kind]<2){Report=TEXT("交付需要两件指定物资。");return false;}
+    if(Ledger.Stock[Kind]<2)
+    {Report=FString::Printf(TEXT("还缺%s ×%d"),Fog::Goods(Kind).Title,2-Ledger.Stock[Kind]);return false;}
     auto Next=Ledger;
     const int32 Reward=Fog::Offer(Ledger);
     Next.Stock[Kind]-=2;Next.Credits+=Reward;Next.Delivery=Next.Returns;

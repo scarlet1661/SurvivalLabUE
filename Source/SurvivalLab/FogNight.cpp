@@ -59,7 +59,7 @@ bool ARidgeController::NightKey(FKey K)
         {StopPlayback();CancelReview();V->Report.Reset();return true;}
         ViewPage(EFogPage::Depot);V->Report.Reset();return true;
     }
-    if(K==EKeys::Tab||K==EKeys::N||K==EKeys::Q||K==EKeys::One||K==EKeys::Two)
+    if(K==EKeys::Tab||K==EKeys::B||K==EKeys::N||K==EKeys::Q||K==EKeys::One||K==EKeys::Two)
     {
         ViewPage(EFogPage::Depot);V->Report.Reset();
         if(K==EKeys::One||K==EKeys::Two)
@@ -169,14 +169,14 @@ void ARidgeHUD::NightDesk(ARidgeController* PC)
         const bool Pin=L.Recipe>=0;
         const bool Hover=Over(A,T+483,640,67);
         Panel(A,T+483,640,67,Hover?TabFill:Shade);
-        KeyTag(A+15,T+516,36,I?(Pin?TEXT("V"):TEXT("N")):TEXT("Tab"),Hover);
+        KeyTag(A+15,T+516,36,I?(Pin?TEXT("V"):TEXT("N")):TEXT("B"),Hover);
         Type(I?TEXT("备料"):TEXT("本期收购"),A+67,T+517,99,17,Ash,Heavy);
-        const FString RequestInfo=L.Delivery==L.Returns?FString(TEXT("已交付，撤离后更新")):
-            FString::Printf(TEXT("%s   %d / 2       + %s"),*FogStore::Label(Request),L.Stock[Request],*Credit(Fog::Offer(L)));
+        const FString RequestInfo=L.Delivery==L.Returns?FString(TEXT("已交付，成功撤离后更新")):
+            FString::Printf(TEXT("市场  ·  %s   %d/2    +%s"),*FogStore::Label(Request),FMath::Min(2,L.Stock[Request]),*Credit(Fog::Offer(L)));
         Type(I?(Pin?FogWorks::ShortGoal(L):FString(TEXT("到制造间选择工单"))):RequestInfo,
              A+172,T+517,417,17,I&&Pin?Warm:Ivory,Heavy);
         Glyph(Icon::Next,A+600,T+507,18,Hover?Brass:Ash);
-        Buttons.Add({{A,T+483},{640,67},I?(Pin?EKeys::V:EKeys::N):EKeys::Tab});
+        Buttons.Add({{A,T+483},{640,67},I?(Pin?EKeys::V:EKeys::N):EKeys::B});
     }
     if(!V->Report.IsEmpty())Type(V->Report,X,Y+736,1296,16,Warm,Heavy,.5f);
 }

@@ -71,18 +71,19 @@ FString AFogRun::OrderBrief()const
     }
     if(Job==0)
     {
-        if(!W.bHasPack&&W.Cargo.IsEmpty())return TEXT("先穿背包 · 取邮戳并跨区取货");
-        if(W.Count(1))return W.CountAreas()?TEXT("已取邮戳 · 换区再取一件"):TEXT("已取邮戳 · 在两区取货");
-        return W.CountAreas()>=2?TEXT("已跨区取货 · 还缺车站邮戳"):
-            W.CountAreas()?TEXT("已取货 1/2 区 · 换区找邮戳"):TEXT("搜取车站邮戳 · 在两区取货");
+        if(!W.bHasPack&&W.Cargo.IsEmpty())return TEXT("先穿背包 · 找邮戳 ×1");
+        if(W.Count(1))return W.CountAreas()?TEXT("已取邮戳 · 换区再取 1 件"):TEXT("已取邮戳 · 再取货 2 区");
+        return W.CountAreas()>=2?TEXT("还缺车站邮戳 ×1"):
+            W.CountAreas()?TEXT("取货 1/2 区 · 换区找邮戳 ×1"):TEXT("取货 2 区 · 找邮戳 ×1");
     }
     if(Job==4)
     {
-        if(W.bRelayRead)return TEXT("中继已确认 · 再取一件物资");
+        if(W.bRelayRead)return TEXT("中继已确认 · 再取 1 件物资");
         return W.Cargo.IsEmpty()?TEXT("确认中继 · 取一件物资"):TEXT("已带货 · 去中继台确认");
     }
     if(Job==3&&W.CountAreas()>=3&&W.Variety()>=4)
         return W.Order==0?TEXT("物资已齐 · 去南线 A 登记"):TEXT("物资已齐 · 去 B 站取回执");
+    if((Job==5||(Job==6&&W.bRelayRead)||(Job==7&&W.Count(4)))&&!W.bEcho&&S.EchoReportedTaken())return TEXT("回声匣暂不可取 · 等待站台更新");
     return Fog::Status(S,W);
 }
 
