@@ -108,16 +108,23 @@ void FClinicCanvas::Button(float X,float Y,float W,float H,const FString& Label,
     const FString& Hint,bool Enabled,Tap What,int C,int D)const
 {
     const bool Hover=Over(X,Y,W,H)&&Enabled;
-    Box(X,Y,W,H,Active&&Enabled?.88f:Hover?.286f:Enabled?.187f:.124f);
-    if(Hover)Edge(X,Y,W,H,.86f);
+    const bool Picked=Active&&Enabled;
+    Box(X,Y,W,H,Picked?.897f:Hover?.326f:Enabled?.194f:.136f);
+    if(Enabled&&W>38.f)
+    {
+        Box(X,Y,W,1,Picked?1.f:Hover?.635f:.296f);
+        if(Picked)Box(X+4,Y+5,2,H-10,.18f);
+    }
+    if(Hover)Edge(X,Y,W,H,Picked?.34f:.86f);
     Text(Label,X+5,Y+H*.5f,W-10,H>36?17:15,Active&&Enabled?.065f:Enabled?.932f:.465f,.5f,true);
     Register(X,Y,W,H,What,Op,A,B,C,D,Hint,Enabled);
 }
 void FClinicCanvas::Group(float X,float Y,float W,const FString& Label,const FString& Extra)const
 {
-    Box(X,Y+25,W,1,.283f);
+    Box(X,Y+25,W,1,.31f);
+    Box(X,Y+24,FMath::Min(W*.19f,40.f),2,.78f);
     Text(Label,X,Y+9,W*.55f,18,.96f,0,true);
-    Text(Extra,X+W*.55f,Y+10,W*.45f,15,.72f,1);
+    Text(Extra,X+W*.55f,Y+10,W*.45f,15,.796f,1);
 }
 void FClinicCanvas::Numeric(float X,float Y,float W,const FString& Label,double Value,int Max)const
 {

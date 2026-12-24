@@ -7,9 +7,13 @@
 
 void FClinicCanvas::Tabs()const
 {
-    Box(0,0,1366,768,.079f);
-    Box(0,0,1366,72,.133f);
-    Box(36,31,32,9,.93f);Box(47,19,10,33,.93f);
+    Box(0,0,1366,768,.091f);
+    Box(0,0,1366,72,.151f);
+    Box(0,71,1366,1,.296f);
+    Box(0,0,6,71,.87f);
+    Box(34,16,39,39,.912f);
+    Box(40,32,27,7,.118f);Box(50,22,7,27,.118f);
+    Box(199,23,1,25,.38f);
     Text(TEXT("训练医疗"),85,35,168,26,.98f,0,true);
     Text(TEXT("06   /   北岭"),212,36,120,15,.635f);
     SetPage(350,18,120,TEXT("训练背包"),Page::Gear);
@@ -63,8 +67,29 @@ void FClinicCanvas::Body()const
     const bool Self=Control.Page==Page::Self;
     const auto& Data=Self?Player:S;
     const int Pick=Self?Control.FocusedPart:S.Selection;
+    // Monochrome training sheet. Keep the diagram, camera and treatment
+    // columns separate, including when no injury is disclosed yet.
+    Box(20,137,386,562,.117f);
+    Box(34,136,358,1,.237f);
+    if(!Self && (Control.Page==Page::Care || Control.Page==Page::Range ||
+        Control.Page==Page::Recovery || Control.Page==Page::Lab))
+    {
+        Box(409,137,414,562,.119f);
+        Box(420,136,392,1,.237f);
+        Box(829,137,517,562,.112f);
+        Box(844,136,488,1,.237f);
+    }
     Group(34,149,358,Self?TEXT("行动员   /   本人"):TEXT("训练人偶"),Data.bUnknown?TEXT("伤情未知"):FString::Printf(TEXT("生命  %.0f  /  100"),Data.HP));
-    Box(34,183,358,405,.107f);
+    Box(34,183,358,405,.092f);
+    // The lit centre is one Slate batch, not a tiled pattern of widgets.
+    const V Field[]={{126,183},{213,183},{300,183},{126,588},{213,588},{300,588}};
+    const int32 Cells[]={0,1,4,0,4,3,1,2,5,1,5,4};
+    const auto EdgeTone=Gray(.092f).ToFColorSRGB();
+    const FColor Values[]={EdgeTone,Gray(.21f).ToFColorSRGB(),EdgeTone,
+        EdgeTone,Gray(.134f).ToFColorSRGB(),EdgeTone};
+    Vertices(Field,Cells,Values);
+    for(int Row=0;Row<7;++Row)Box(132,199+Row*60,162,1,.39f,.09f);
+    if(!Data.bUnknown)Meter(34,178,358,FMath::Clamp(float(Data.HP)*.01f,0.f,1.f),.81f,2.5f,10);
     for(int J=0;J<=18;J++)
     {
         const float Y=199+J*20;
@@ -96,7 +121,14 @@ void FClinicCanvas::Body()const
             const V A(X+Dir*Cut.Inner,Y+Cut.H),B(X+Dir*Cut.Outer,Y+Cut.H);
             if(!L.IsEmpty())
             {
-                Fill({L.Last(),R.Last(),B,A},Tone);
+                // Relief across the silhouette, with a constant transfer
+                // for unknown parts. Hatching stays above this neutral pass.
+                const V Ribbon[]={L.Last(),L.Last()*.55+R.Last()*.45,R.Last(),A,A*.55+B*.45,B};
+                const auto SideA=Gray(Tone*.795f).ToFColorSRGB();
+                const auto Ridge=Gray(Tone*1.07f).ToFColorSRGB();
+                const auto SideB=Gray(Tone*.679f).ToFColorSRGB();
+                const FColor Wash[]={SideA,Ridge,SideB,SideA,Ridge,SideB};
+                Vertices(Ribbon,Cells,Wash);
                 const double Low=FMath::Min(FMath::Min(A.X,B.X),FMath::Min(L.Last().X,R.Last().X));
                 const double High=FMath::Max(FMath::Max(A.X,B.X),FMath::Max(L.Last().X,R.Last().X));
                 Register(Low,L.Last().Y,High-Low+1.,A.Y-L.Last().Y,Tap::Part,Act::SelectPart,Region,0,0,0,Info[Region]);
@@ -134,8 +166,10 @@ void FClinicCanvas::Body()const
     }
     Line(X,Y+66,X,Y+90,.17f,1.3f);
     struct Tag{int Side,Mid,DX,DY;};
-    static const Tag Tags[]={{-1,238,-14,18},{1,238,28,76},{-1,342,-24,130},{1,315,56,104},{-1,291,-51,91},
-        {1,435,28,224},{-1,435,-28,224},{1,519,28,314},{-1,519,-28,314}};
+    // Reserve a separate line for stacked region flags, even at the three
+    // close upper readouts. The buttons use exactly the same positions.
+    static const Tag Tags[]={{-1,236,-14,18},{1,236,28,76},{-1,371,-24,130},{1,314,56,104},{-1,303,-51,91},
+        {1,441,28,224},{-1,441,-28,224},{1,522,28,314},{-1,522,-28,314}};
     for(int I=0;I<9;I++)
     {
         const auto& Tag=Tags[I];const int Side=Tag.Side;
@@ -148,10 +182,17 @@ void FClinicCanvas::Body()const
         const float End=Side<0?At+82:At;
         Path({V(End,Mid),V(End-Side*8,Mid),V(X+Tag.DX,Y+Tag.DY)},Alpha,Focus?1.8f:1.f);
         Box(X+Tag.DX-2,Y+Tag.DY-2,4,4,Focus?.15f:.8f);
+        Box(At-1,Mid-21,84,44,Focus?.223f:.123f);
+        if(!Data.bUnknown)
+        {
+            const float Ratio=Part.Maximum>0?FMath::Clamp(float(Part.Health)/float(Part.Maximum),0.f,1.f):0.f;
+            Box(At+4,Mid+19,74,2,.26f);
+            Box(At+4+(Side<0?0:74*(1-Ratio)),Mid+19,74*Ratio,2,Focus?.945f:.583f);
+        }
         if(Focus)Edge(At-2,Mid-22,86,47,UI.Tip==I?1.f:.76f);
         if(UI.Tip==I)Box(At+(Side<0?-4:82),Mid-22,4,47,1.f);
         Text(Tables.Regions[I].Label,At+4,Mid-10,74,15,.98f,Side<0?0:1,true);
-        Text(Health,At+4,Mid+9,74,14,.812f,Side<0?0:1);
+        Text(Health,At+4,Mid+8,74,14,Focus?.98f:.858f,Side<0?0:1);
         if(!Data.bUnknown&&!Flags.IsEmpty())Text(Flags,At,Mid+31,82,13,.96f,Side<0?0:1,true);
         Register(At,Mid-22,82,46,Tap::Part,Act::SelectPart,I,0,0,0,Info[I]);
     }
@@ -187,7 +228,13 @@ void FClinicCanvas::Live()const
         {
             const float X=425+I*382;
             Line(X,185,X,199,.45f);Line(X,185,X+(I?-14:14),185,.45f);
-            Line(X,613,X,599,.45f);Line(X,613,X+(I?-14:14),613,.45f);
+            Line(X,613,X,599,.53f);Line(X,613,X+(I?-14:14),613,.53f);
+            for(int Tick=-4;Tick<=4;++Tick)
+            {
+                const int Reach=Tick==0?10:(Tick%2==0?6:3);
+                const float Centre=394+Tick*36;
+                Line(X,Centre,X+(I?-Reach:Reach),Centre,Tick==0?.765f:.491f);
+            }
         }
         if(S.bDead)
         {
