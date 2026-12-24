@@ -142,7 +142,7 @@ bool AFogCabin::Route(FKey K)
     else if(K==EKeys::Escape||K==EKeys::Enter)Go({});
     else if(K==EKeys::F)Use(Target());
     else if(K==EKeys::Tab)PC->OpenLocker();
-    else if(K==EKeys::E||K==EKeys::P||K==EKeys::F1)Go(K);
+    else if(K==EKeys::E||K==EKeys::P||K==EKeys::F1||K==EKeys::O)Go(K);
     return true;
 }
 

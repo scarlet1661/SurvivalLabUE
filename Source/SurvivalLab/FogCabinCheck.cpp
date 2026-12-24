@@ -276,6 +276,18 @@ void ARidgeController::CabinBench()
             Hotkey(EKeys::Escape);break;
         case 4018:
             if(!Check(NewsAt<0&&Here()&&Dock()&&L.Revision==V->Expected,TEXT("replay leaves all navigation and inventory intact")))return;
+            if(!Tap(EKeys::O))return;break;
+        case 4019:
+            if(!Check(Page==EFogPage::Itinerary&&PanelReturn==EFogPage::Depot&&PreviewField==V->MapId,
+                TEXT("first trip can be previewed from the bunk")))return;
+            Hotkey(EKeys::Right);Hotkey(EKeys::Escape);break;
+        case 4020:
+            if(!Check(Page==EFogPage::Depot&&V->MapId==0&&L.Credits==V->SampleCount&&L.Revision==V->Expected,
+                TEXT("return to fitting without changing the expedition")))return;
+            Hotkey(EKeys::Escape);break;
+        case 4021:
+            if(!Check(Here()&&Room->Target()!=4&&FVector::Dist(ProbeOrigin,Ch->GetActorLocation())<2.,
+                TEXT("trip cancel stays in the same room without radio interaction")))return;
             Advance(1);return;
         case 0:
             if(Elapsed<1.f)return;

@@ -95,6 +95,8 @@ void ARidgeHUD::CabinUI(AFogCabin* Space)
         if(UFogOrigin::CanInvite(*PC))
             Box(Width-219,Height-114,177,37,PC->PersonalStory->Path?TEXT("K  补录呼号"):TEXT("K  补录当班经历"),EKeys::K);
         Box(Width-219,Height-70,177,37,TEXT("Y  回看开场新闻"),EKeys::Y);
+        if(!V->Suspended()&&PC->bDepartureHints&&!V->Ledger.Expeditions)
+            Box(488,28,131,54,TEXT("O  行程图"),EKeys::O);
         const float Intro=1.f-FMath::SmoothStep(4.f,6.f,Age);
         if(Intro>0.f)
         {

@@ -16,6 +16,7 @@ void ARidgeHUD::Depot(ARidgeController* PC)
     if(PC->Page==EFogPage::Fabricate){WorkDesk(PC);return;}
     if(PC->Page==EFogPage::Watch){NightDesk(PC);return;}
     if(PC->Page==EFogPage::Depot){Departure(PC);return;}
+    if(PC->Page==EFogPage::Itinerary){Itinerary(PC);return;}
     if(PC->Page==EFogPage::LinePlan){LinePlan(PC);return;}
     const float X=Width*.5f-648,Y=(Height-768)*.5f;
     const bool Preset=PC->Page==EFogPage::Presets;
@@ -35,6 +36,7 @@ void ARidgeHUD::Depot(ARidgeController* PC)
         Type(Workshop?FString::Printf(TEXT("行动声望   %d      /      携行组件"),L.Standing()):
             FString::Printf(TEXT("行动声望   %d      /      当前  %s"),L.Standing(),Fog::Sponsor(V->Contract)),
             X+197,Y+122,533,17,Paper);
+        if(Contract&&!Dormant)Box(X+925,Y+96,209,42,TEXT("O  行程图"),EKeys::O);
         if(Workshop&&!Preset)
         {
             const bool Pin=L.Recipe==FogStore::Device+PC->Choice;

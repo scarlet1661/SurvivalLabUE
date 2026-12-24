@@ -1,3 +1,54 @@
+if(FParse::Param(FCommandLine::Get(),TEXT("RidgeTripTest")))
+{
+    if(!Check(V->Slot<0&&V->Ledger.Revision==0&&V->SlotName(0).StartsWith(TEXT("Test_Fog_"))&&
+        !V->Ledger.Expeditions&&V->Ledger.Credits==1800&&!V->Round.bStarted,TEXT("no launch, transaction or stock change")))return;
+    const FKey Keys[]={EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six};
+    if(Stage>=3&&Stage<13)
+    {
+        const int Step=(Stage-3)/2;
+        if(Stage%2){if(Click(Keys[Step]))Advance();}
+        else Frame(Page==EFogPage::Itinerary&&V->MapId==0&&PreviewField==Step+1&&
+            (!Fog::DistrictRaid(PreviewField)||(H->ImageSite==PreviewField&&H->bFloorImage&&H->DistrictImage)),
+            *FString::Printf(TEXT("trip-%d"),Step+1));
+        return;
+    }
+    switch(Stage)
+    {
+        case 0:Frame(Page==EFogPage::Depot&&V->MapId==0,TEXT("trip-intro"));break;
+        case 1:if(Click(EKeys::O))Advance();break;
+        case 2:Frame(Page==EFogPage::Itinerary&&PanelReturn==EFogPage::Depot&&PreviewField==0,TEXT("trip-0"));break;
+        case 13:Press(EKeys::Right);Advance();break;
+        case 14:
+            if(!Check(PreviewField==0&&V->MapId==0,TEXT("cycle to first starting point")))return;
+            Press(EKeys::Left);Advance();break;
+        case 15:
+            if(!Check(PreviewField==Fog::Campus&&V->MapId==0,TEXT("wrap to last without applying")))return;
+            if(Click(EKeys::Escape))Advance();break;
+        case 16:if(!Check(Page==EFogPage::Depot&&V->MapId==0&&V->Selected.Empty(),TEXT("preview canceled")))return;
+            Press(EKeys::E);Press(EKeys::X);Press(EKeys::Escape);Press(EKeys::Q);Advance();break;
+        case 17:Press(EKeys::Right);Press(EKeys::Enter);Advance();break;
+        case 18:Press(EKeys::Q);Advance();break;
+        case 19:Frame(Page==EFogPage::Contracts&&Choice==1&&V->Contract==1,TEXT("trip-accepted"));break;
+        case 20:if(Click(EKeys::O))Advance();break;
+        case 21:Press(EKeys::Right);Advance();break;
+        case 22:Frame(Page==EFogPage::Itinerary&&PanelReturn==EFogPage::Contracts&&Choice==1&&
+            V->MapId==0&&PreviewField==1&&V->Contract==1,TEXT("trip-commission"));break;
+        case 23:if(Click(EKeys::Enter))Advance();break;
+        case 24:if(!Check(Page==EFogPage::Contracts&&Choice==1&&V->MapId==1&&V->Contract==1,TEXT("selected origin, same job row")))return;
+            Press(EKeys::Left);Press(EKeys::O);Press(EKeys::Four);Press(EKeys::Escape);Advance();break;
+        case 25:if(!Check(Page==EFogPage::Contracts&&Choice==0&&V->MapId==1&&V->Contract==1,TEXT("browsing cannot accept another order")))return;
+            Press(EKeys::Escape);Press(EKeys::O);Press(EKeys::Four);Advance();break;
+        case 26:Frame(Page==EFogPage::Itinerary&&PreviewField==Fog::Hall&&V->MapId==1,TEXT("trip-hall"));break;
+        case 27:Press(EKeys::Enter);Advance();break;
+        case 28:Frame(Page==EFogPage::Depot&&V->MapId==Fog::Hall&&V->Contract==1&&V->Selected.Pouches.Num()==3&&
+            V->Selected.Rank[FogStore::Primary]==1&&V->Selected.Rank[FogStore::Pack]==1&&
+            FogStore::Rounds(V->Selected.PlannedMagazine(FogStore::Primary))==FogStore::RifleSize,TEXT("trip-ready"));break;
+        case 29:Press(EKeys::E);Advance();break;
+        case 30:Frame(Page==EFogPage::Loadout&&V->MapId==Fog::Hall,TEXT("trip-check-kit"));break;
+        default:EndBench();break;
+    }
+    return;
+}
 // Sample fixed states of the real departure page without starting a raid.
 if(FParse::Param(FCommandLine::Get(),TEXT("RidgePrepAudit")))
 {

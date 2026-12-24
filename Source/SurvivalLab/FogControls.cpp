@@ -57,7 +57,7 @@ void ARidgeController::ViewPage(EFogPage NewPage)
 {
     // Only drill-down links have parents. Switching peer tabs never builds a history loop.
     if(Page!=NewPage)
-        PanelReturn=((Page==EFogPage::FieldOrders&&NewPage==EFogPage::District)||
+        PanelReturn=(NewPage==EFogPage::Itinerary||(Page==EFogPage::FieldOrders&&NewPage==EFogPage::District)||
             (Page==EFogPage::Pause&&NewPage==EFogPage::Instructions))?Page:EFogPage::Field;
     PersonalVitals.Reset();
     CancelReview();
@@ -490,6 +490,40 @@ bool ARidgeController::FogKey(FKey K)
         }
         if(K==EKeys::M||K==EKeys::U||K==EKeys::O||K==EKeys::F1||K==EKeys::P)return true;
         if(Page==EFogPage::Field&&(K==EKeys::Two||K==EKeys::Seven||K==EKeys::Eight||K==EKeys::Y||K==EKeys::Home))return true;
+    }
+    // Inspect a route without touching the departure, accepting a job or billing the locker.
+    if(!Run&&!InFog()&&Page==EFogPage::Itinerary)
+    {
+        if(Back||K==EKeys::O||Ok||V->Suspended())
+        {
+            if(Ok&&!V->Suspended()&&PreviewField!=V->MapId)
+            {
+                V->MapId=PreviewField;
+                V->bTrackLine=false;
+                V->Report.Reset();
+            }
+            const int Row=Choice;
+            ViewPage(PanelReturn);
+            Choice=Row;
+        }
+        else
+        {
+            if(Next||Down||Prev||Up)
+                PreviewField=(PreviewField+(Next||Down?1:Fog::FieldCount-1))%Fog::FieldCount;
+            const FKey Fields[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six};
+            static_assert(UE_ARRAY_COUNT(Fields)==Fog::FieldCount);
+            for(int I=0;I<Fog::FieldCount;++I)if(Fields[I]==K)PreviewField=I;
+        }
+        return true;
+    }
+    if(!Run&&!InFog()&&!V->Suspended()&&!bFitDrag&&K==EKeys::O&&
+       (Page==EFogPage::Depot||Page==EFogPage::Contracts))
+    {
+        const int Row=Choice;
+        PreviewField=V->MapId;
+        ViewPage(EFogPage::Itinerary);
+        Choice=Row;
+        return true;
     }
     if(!F6&&ServiceKey(K))return true;
     if(!Run&&!InFog())

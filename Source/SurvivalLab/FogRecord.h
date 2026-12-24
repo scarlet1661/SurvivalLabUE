@@ -13,7 +13,7 @@
 class AFogRun;
 class ARidgeCharacter;
 class ARidgeRivalController;
-enum class EFogPage : uint8 { Field, Depot, Warehouse, District, Inventory, Pause, Resolve, Confirm, Instructions, Contracts, Workshop, Transfer, Settings, SellConfirm, ExitGame, LinePlan, Loadout, Market, Bench, Health, Watch, Fabricate, Service, FieldOrders, Presets };
+enum class EFogPage : uint8 { Field, Depot, Warehouse, District, Inventory, Pause, Resolve, Confirm, Instructions, Contracts, Workshop, Transfer, Settings, SellConfirm, ExitGame, LinePlan, Loadout, Market, Bench, Health, Watch, Fabricate, Service, FieldOrders, Presets, Itinerary };
 enum class EFogActivity : uint8 { None, Search, Mend, Charge, Transcribe, SwitchPrimary, PackRounds, Toss, PickShelf };
 enum class EFogShift : uint8 { Live, Night, Day };
 enum class EFogOutcome : uint8 { Active, Evacuated, Lost, Expired, Abandoned };

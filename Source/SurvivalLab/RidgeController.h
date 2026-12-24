@@ -224,6 +224,7 @@ public:
     bool DebugField()const;
     bool bCompass=true;
     bool bDepartureHints=true;
+    int32 PreviewField=0;
     FString DepartureReason;
     void CompassSetting(bool Toggle);
     UPROPERTY(BlueprintReadOnly,Category=Ridge) int32 ViewDegrees=80;
@@ -601,6 +602,7 @@ public:
     void EnterFog(ARidgeController* PC);
     void Depot(ARidgeController* PC);
     void Departure(ARidgeController* PC);
+    void Itinerary(ARidgeController* PC);
     void WorkDesk(ARidgeController* PC);
     void RecipeLink(float X,float Y,float W,int32 Id,const FString& Name);
     void SupplyPlates(int Item,float X,float Y,float W,float AreaX,float AreaY,float AreaWidth);

@@ -9,6 +9,7 @@
 #include "FogCareer.h"
 #include "FogStyle.h"
 #include "Misc/App.h"
+#include "Engine/Texture2D.h"
 #include "Misc/EngineVersion.h"
 
 void ARidgeHUD::BeginPlay()
@@ -94,7 +95,7 @@ void ARidgeHUD::Departure(ARidgeController* PC)
     {
         const int Street=City?(Map+1<Fog::FieldCount?Map+1:0):Fog::Tiger;
         const auto Next=V->Shift==EFogShift::Live?TEXT("T  转夜班"):V->Shift==EFogShift::Night?TEXT("T  转日班"):TEXT("T  同步");
-        Box(X,T+187,90,40,TEXT("D  换区"),EKeys::D);
+        Box(X,T+187,90,40,TEXT("D  起点"),EKeys::D);
         Box(X+94,T+187,162,40,FString(TEXT("PgDn  "))+Fog::FieldName(Street),EKeys::PageDown,City);
         Box(X+260,T+187,108,40,Next,EKeys::T,V->Shift!=EFogShift::Live);
     }
@@ -252,6 +253,16 @@ void ARidgeHUD::Departure(ARidgeController* PC)
         Type(Detail?Reason:FString(TEXT("查看出击条件")),B+29,Y+634,W-29,17,Warm,Heavy);
     }
     ActionButton(B,Y+655,W,62,S.bIncoming?TEXT("Enter  继续前往实验室"):Saved?TEXT("Enter  继续行动"):Practice?TEXT("Enter  开始演练"):Register?TEXT("Enter  去枪匠报到"):TEXT("Enter  出击"),EKeys::Enter);
+    if(!Saved)
+    {
+        const float Base=Y+655;
+        const bool Hot=Over(X,Base,W,62);
+        LedgerLeaf(X,Base,W,62,Hot?SelectedInk:SeaInk,SeaGlass,Hot?.18f:.06f);
+        KeyTag(X+16,Base+31,32,TEXT("O"),Hot);
+        Type(TEXT("行程图"),X+64,Base+31,93,22,Hot?Warm:Ivory,Heavy);
+        Type(PC->bDepartureHints&&!L.Expeditions?TEXT("先看起点与返航口"):TEXT("选择起点"),X+151,Base+31,W-171,16,Paper,Body,1);
+        Buttons.Add({{X,Base},{W,62},EKeys::O});
+    }
     if(!V->Report.IsEmpty())StatusBand(Mid-226,Y+87,452,V->Report,Warm);
     const bool InCabin=PC->Quarters&&PC->Quarters->Inside();
     const float Bottom=InCabin?Y+594:Y+668;
@@ -275,6 +286,107 @@ void ARidgeHUD::Departure(ARidgeController* PC)
         Box(ActorX,Card,ActorW,42,Silver?TEXT("V  Silver H"):TEXT("V  06  行动员"),EKeys::V);
         Glyph(Icon::Next,ActorX+ActorW-31,Card+12,18,Ash);
     }
+}
+
+void ARidgeHUD::Itinerary(ARidgeController* PC)
+{
+    using namespace FogStyle;
+    const auto* V=PC->Voyage();
+    const int Map=PC->PreviewField;
+    const bool Street=Fog::DistrictRaid(Map);
+    const int Guild=PC->PanelReturn==EFogPage::Contracts?PC->Choice:V->Contract;
+    const bool Commission=Guild>=0&&Guild<Fog::Guilds;
+    const auto& Job=Fog::ContractInfo(Guild,Commission?V->Ledger.Completed[Guild]:0);
+    // West arrival, nearest return and a named next stop on each survey.
+    // A landmark is a direction, never a path through a wall.
+    struct FLeg { FVector2D Gate;const TCHAR* First;const TCHAR* Beyond; };
+    static const FLeg Legs[]={
+        {{-5010,0},TEXT("向东到中庭"),TEXT("沿东街去市场与货场")},
+        {{-5010,0},TEXT("向东到闸心"),TEXT("沿南堤岸去东泵房")},
+        {{-4530,-2360},TEXT("向东到监管仓库外街"),TEXT("穿过货运站去南线接驳")},
+        {{-4590,-2280},TEXT("向东进 1F 值班厅"),TEXT("从楼梯下到 B1 可进实验室")},
+        {{-4590,-2080},TEXT("向东到 06 门禁台"),TEXT("过档案机房去核心区")},
+        {{-4570,-2210},TEXT("沿校园大道去救济点"),TEXT("过失物招领去远岬站")}
+    };
+    const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six};
+    static_assert(UE_ARRAY_COUNT(Legs)==Fog::FieldCount&&UE_ARRAY_COUNT(Keys)==Fog::FieldCount);
+    const auto& Leg=Legs[Map];
+    const FVector Start(Street?-4640:-4820,0,0);
+    const TCHAR* Place=Fog::DistrictAt(Start,Map);
+    const TCHAR* Gate=Street?Fog::FStreet::Exit(Map,false):TEXT("01  西门");
+    const float X=(Width-1296)*.5f,Y=(Height-768)*.5f;
+    Panel(0,0,Width,Height,FogBlack);
+    Wash(0,0,Width,Height,SeaInk,Carbon,true);
+    Glyph(Icon::Route,X,Y+43,35,Brass);
+    Type(TEXT("行程图"),X+50,Y+60,161,35,Ivory,Heavy);
+    Type(FString(TEXT("当前起点    /    "))+Fog::FieldName(V->MapId),X+209,Y+64,437,18,Paper);
+    Type(TEXT("1 - 6    /    左右切换"),X+954,Y+63,342,17,Paper,Body,1);
+    for(int I=0;I<Fog::FieldCount;++I)
+    {
+        const float A=X+I*218;
+        const bool Hot=Over(A,Y+108,206,56);
+        LedgerLeaf(A,Y+108,206,56,Map==I?SelectedInk:Shade,Map==I?Warm:Ash,Hot?.26f:.08f);
+        KeyTag(A+13,Y+136,27,FString::FromInt(I+1),Hot||Map==I);
+        Type(Fog::FieldName(I),A+53,Y+136,145,21,Map==I?Warm:Ivory,Heavy);
+        if(Map==I)Panel(A,Y+161,206,3,Brass);
+        Buttons.Add({{A,Y+108},{206,56},Keys[I]});
+    }
+    const float A=X+872,T=Y+188,W=848,H=454;
+    const float Span=Street?16000.f:Map==1?11420.f:18260.f,High=Street?8100.f:8340.f;
+    const float K=FMath::Min(W/Span,H/High),L=X+(W-Span*K)*.5f,B=T+(H-High*K)*.5f;
+    auto At=[&](FVector2D P){return FVector2D(L+K*((Street?5500:5710)+P.X),T+H*.5f+K*P.Y);};
+    Panel(X,T,W,H,Shade);
+    auto* Survey=Street?SiteImage(Map,true):Map==1?BasinPlan.Get():RidgePlan.Get();
+    if(Survey)DrawTexture(Survey,Left+L*Scale,Top+B*Scale,Span*K*Scale,High*K*Scale,
+        0,0,1,1,FLinearColor(.45f,.62f,.65f),BLEND_Opaque);
+    Panel(X,T,W,H,Opacity(Carbon,.18f));
+    auto Flag=[&](FVector2D P,EFogGlyph IconId,FString Name,FLinearColor Color,float Dy)
+    {
+        const float Base=P.Y+Dy;
+        Ink(P.X,P.Y,P.X,Base,Dark,4);
+        Ink(P.X,P.Y,P.X,Base,Color,2);
+        Plate(P.X-13,P.Y-13,26,26,Carbon,6);
+        Glyph(IconId,P.X-10,P.Y-10,20,Color);
+        Plate(P.X-7,Base-18,198,36,Carbon,5);
+        Panel(P.X-7,Base-17,4,34,Color);
+        Type(Name,P.X+10,Base,172,17,Color,Heavy);
+    };
+    // North Ridge and the basin start less than two metres east of the west gate.
+    // Offset the label instead of covering both symbols at survey scale.
+    if(Street)Flag(At(Leg.Gate),Icon::Gate,Gate,SeaGlass,-47);
+    else
+    {
+        const auto P=At(Leg.Gate);
+        Ink(P.X,P.Y,P.X,P.Y-51,SeaGlass,2);
+        Plate(P.X-8,P.Y-69,135,36,Carbon,5);
+        Glyph(Icon::Gate,P.X+2,P.Y-61,20,SeaGlass);
+        Type(Gate,P.X+34,P.Y-51,92,17,SeaGlass,Heavy);
+    }
+    Flag(At(FVector2D(Start)),Icon::Compass,FString(TEXT("起点    "))+Place,Warm,53);
+    if(Map==Fog::Hall)Flag(At(FVector2D(Fog::FStreet::Lower())),Icon::Route,TEXT("B1    去实验室"),Ivory,-47);
+    Plate(X+W-71,T+10,59,59,Carbon,6);
+    Type(TEXT("N"),X+W-68,T+27,53,16,Ivory,Heavy,.5f);
+    Ink(X+W-49,T+54,X+W-41,T+39,Brass,3);
+    Ink(X+W-41,T+39,X+W-33,T+54,Brass,3);
+    LedgerLeaf(A,T,424,H,Shade,SeaGlass,.045f);
+    Type(Fog::FieldName(Map),A+20,T+38,383,29,Ivory,Heavy);
+    Panel(A+20,T+70,384,1,Rule);
+    Glyph(Icon::Compass,A+21,T+89,23,Brass);
+    Type(Place,A+58,T+100,334,21,Warm,Heavy);
+    Type(Leg.First,A+58,T+134,334,20,Ivory,Heavy);
+    Type(Leg.Beyond,A+58,T+166,344,17,Paper);
+    Panel(A+20,T+197,384,1,Rule);
+    Glyph(Icon::Gate,A+21,T+220,23,SeaGlass);
+    Type(FString(TEXT("最近返航    /    "))+Gate,A+58,T+232,354,20,SeaGlass,Heavy);
+    Type(Street?TEXT("向北走，带物资停留 7 秒"):TEXT("向西走，带物资停留 7 秒"),A+58,T+265,355,17,Paper);
+    Type(Street?Fog::FStreet::Advice(Map,false):TEXT("首次、最后 90 秒或达成货运条件开放"),A+58,T+296,348,16,Paper);
+    Panel(A+20,T+325,384,1,Rule);
+    Glyph(Icon::File,A+21,T+352,23,Ash);
+    Type(Job.Name,A+58,T+364,344,21,Ivory,Heavy);
+    Type(Street&&Commission?TEXT("本区自由行动，保留原委托"):Job.Text,A+58,T+404,346,17,Street&&Commission?Warm:Paper);
+    Box(X,Y+669,186,52,TEXT("Esc  返回"),EKeys::Escape);
+    Type(TEXT("仅选择起点，回到整备后出击"),X+221,Y+695,553,17,Paper);
+    ActionButton(X+946,Y+665,350,60,TEXT("Enter  选为起点"),EKeys::Enter);
 }
 
 void ARidgeHUD::LinePlan(ARidgeController* PC)
