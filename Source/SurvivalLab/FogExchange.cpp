@@ -1,4 +1,6 @@
 #include "FogRoom.h"
+#include "FogFieldFocus.h"
+#include "FogWatch.h"
 #include "Engine/World.h"
 #include "FogRun.h"
 #include "FogCareer.h"
@@ -22,8 +24,6 @@ int32 AFogRun::Near(const FFogRunner& Who,bool bIncludeExits,bool Inspect)const
     // and an already open transfer keep their existing target rules.
     const bool Looking=Who.Id==0&&Pinned<0;
     const auto View=Looking?Who.Body->AimHeading():FRotator::ZeroRotator;
-    const FVector Facing=Looking?FRotator(0,View.Yaw,0).Vector():FVector::ZeroVector;
-    const double Down=Looking?FMath::SmoothStep(46.,69.,-double(View.Pitch)):0.;
     for(const auto& Pair:Points)
     {
         const int32 I=Pair.Key;
@@ -75,23 +75,24 @@ int32 AFogRun::Near(const FFogRunner& Who,bool bIncludeExits,bool Inspect)const
         FVector At=Pair.Value->GetActorLocation();
         const double Range=FVector::Dist2D(Feet,At);
         if(Exit?!OnBoardingPad(I,Who):(Range>181.||FMath::Abs(At.Z-Feet.Z)>84))continue;
-        const double Alignment=Looking?(At-Feet).Dot(Facing)/FMath::Max(Range,1.):1.;
-        // The reach stays a hard limit. Prefer the central 36 degrees,
-        // then fall back to proximity for targets off to the sides.
-        // At the player's feet yaw has no meaningful direction. A deliberate
-        // look down can recover a dropped item beside a taller supply case.
-        const double FootFocus=Down*(1.-FMath::SmoothStep(16.,64.,Range));
-        const double Score=Range+181.*FMath::SmoothStep(0.,.95,.95-Alignment)*(1.-FootFocus)-FootFocus*38.;
-        if(Score>=Best)continue;
+        const double Score=Looking?FogFieldFocus::Rank(Feet,View,At):Range;
+        if(Score>Best||(Score==Best&&I>=Result))continue;
         if(!Exit)
         {
             // Stop a prompt from reaching through a solid partition.
             FHitResult Occlusion;
             if(GetWorld()->LineTraceSingleByChannel(Occlusion,Feet+FVector(0,0,Body?63:90),At+FVector(0,0,Body?19:94),
                 ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FogReach),false,Who.Body.Get()))&&
-                FVector::Dist2D(Occlusion.ImpactPoint,At)>(Body?10.:82.))continue;
+                Occlusion.GetActor()!=Pair.Value.Get()&&Occlusion.GetActor()!=Pair.Value->CaseWall.Get()&&
+                (Looking||Pinned>=0||FVector::Dist2D(Occlusion.ImpactPoint,At)>(Body?10.:82.)))continue;
         }
         Best=Score;Result=I;
+    }
+    if(Looking&&Result>=0&&!SharedRound&&!Sighting()&&CanReachWatch()&&
+        !R().Watch.bCopied&&Voyage&&!Voyage->Ledger.HasNote(FogWatch::Site(R().MapId)))
+    {
+        const auto Dial=FogWatch::Desk(R().MapId).Dial();
+        if(FVector::Dist2D(Feet,Dial)<=88.&&FogFieldFocus::Rank(Feet,View,Dial)<Best)return INDEX_NONE;
     }
     return Result>=0?Result:FootDrop;
 }
@@ -301,6 +302,8 @@ FString AFogRun::Prompt()const
         return (Job.bStarted?TEXT("松开")+Fire+TEXT("投出"):TEXT("按住")+Fire+TEXT("拔环"))+
             (Job.bLow?TEXT("    松开")+Aim+TEXT("高抛"):TEXT("    按住")+Aim+TEXT("低抛"))+TEXT("    F 收回");
     }
+    if(bLabChoice)return {};
+    if(GripSite>=0)return GripJoint.IsNone()?TEXT("按住 V 抓紧箱子    /    松开取消"):TEXT("按住 V 抓紧行动员    /    松开取消");
     if(Hauling())return Tethers.FindChecked(0).TowBone.IsNone()?TEXT("拖动补给箱    /    松开 V 放下"):TEXT("拖动行动员    /    松开 V 放下");
     if(Ch.Activity==EFogActivity::Transcribe)return R().MapId?TEXT("拓印回执     F  取消"):TEXT("抄录频段     F  取消");
     if(Ch.Activity==EFogActivity::Search)return TEXT("正在搜索");
@@ -311,13 +314,14 @@ FString AFogRun::Prompt()const
     if(Ch.Activity==EFogActivity::PackRounds)return Ch.Pressing.Prompt();
     const int32 Id=Near(Ch);
     PreviewSite=INDEX_NONE;
+    if(PassageFocused())return TEXT("F   选择去向    /    B1 实验室入口");
     if(const auto* Bin=R().Cache(Id);!SharedRound&&Bin&&Bin->Exposed()&&!MailAt(Id))
         return PickupPrompt(Id);
     FVector GripAt;FName GripBone;
     const int Tow=FindGrip(GripAt,GripBone);
-    if(Tow>=0)
+    if(Tow>=0&&(Tow==Id||(Id<0&&!CanReachWatch())))
     {
-        if(Tow!=Id)return TEXT("按住 V 拖动");
+        if(Tow!=Id)return GripBone.IsNone()?TEXT("按住 V 拖动箱子"):TEXT("按住 V 拖动行动员");
         if(!GripBone.IsNone())return TEXT("F   搜身    /    按住 V 拖动行动员");
         const auto* Bin=R().Cache(Id);
         if(!Bin||!Bin->bSearched||Bin->ClaimedBy>=0)return TEXT("F   搜索    /    按住 V 拖动箱子");

@@ -727,6 +727,7 @@ void AFogRun::Tick(float Dt)
         TickSidearm(Dt,W.Id);
     }
     if(Sighting()){TickSighting(Dt);return;}
+    if(GripSite>=0)UpdateGrip(Dt);
     for(const auto& W:R().Runners)if(Hauling(W.Id))TickHaul(Dt,W.Id);
     for(auto& C:R().Caches)
         if(C.FallenId>=0)if(auto* Point=Node(C.Serial);Point&&Point->Falling)Point->FollowFall(C,Dt);

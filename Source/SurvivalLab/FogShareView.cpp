@@ -3,6 +3,7 @@
 #include "FogPoint.h"
 #include "FogRun.h"
 #include "FogStyle.h"
+#include "FogFieldFocus.h"
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
 
@@ -105,15 +106,17 @@ bool FFogPouchView::Input(ARidgeController& PC,FKey K)
             return true;
         }
         if(K!=EKeys::F)return false;
+        if(View.Copy>0&&View.Copy<100)return true;
         const auto* M=UFogBuddy::Field(&PC);
         if(!M||FFogStock::Gate(*M,*Ch)>=0)return false;
-        if(Room->Brief.CanFile()&&!Room->Brief.Log.Pending()&&Room->Brief.Log.Target()==Room->Field&&
-           View.Copy<100&&M->NearWatch(*Ch))
+        const auto Focus=FogFieldFocus::Crew(*M,*Ch);
+        if(Focus.bDesk)
         {
-            if(!View.Copy)Aid.Trade(EFogTrade::Copy,0,View.Visit);
+            Aid.Trade(EFogTrade::Copy,0,View.Visit);
             return true;
         }
-        const int Site=FFogStock::Nearby(*M,*Ch);
+        if(Focus.Mate>=0)return true;
+        const int Site=Focus.Crate;
         if(Site<0)return false;
         Aid.Trade(EFogTrade::Inspect,Site,View.Visit);
         return true;

@@ -398,6 +398,7 @@ bool ARidgeController::FogKey(FKey K)
     }
     if(Run&&Run->bReady&&Page==EFogPage::Field&&!Run->R().bEnded&&!Run->Sighting()&&
         !Run->R().Runners.IsEmpty()&&TossKey(*Run,K))return true;
+    if(Run&&Run->GripSite>=0&&K!=EKeys::V&&K!=EKeys::W&&K!=EKeys::A&&K!=EKeys::S&&K!=EKeys::D)Run->EndHaul();
     if(Run&&Run->Hauling())
     {
         if(K==EKeys::V)return true;
@@ -989,7 +990,11 @@ bool ARidgeController::FogKey(FKey K)
         Held.Add(K);SyncFieldAim();return true;
     }
     // V still belongs to quick access in panels. In the field it is hold-to-tow.
-    if(K==EKeys::V){Run->BeginHaul();return true;}
+    if(K==EKeys::V)
+    {
+        if(!Held.Contains(K)){Held.Add(K);Run->ArmGrip();}
+        return true;
+    }
     if(K==EKeys::N)
     {
         Ch->bActionView=!Ch->bActionView;

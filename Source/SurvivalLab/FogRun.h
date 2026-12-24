@@ -124,6 +124,7 @@ public:
     bool CheckPassageBlocks();
 #endif
     bool AtLabAccess()const;
+    bool PassageFocused()const;
     bool PassageKey(FKey Key);
     bool bMapFault=false,bFaultShown=false;
     static bool EnterSighting(ARidgeController* PC);
@@ -134,6 +135,13 @@ public:
     void SupplySighting();
     bool Hauling(int32 RunnerId=0)const{const auto* T=Tethers.Find(RunnerId);return T&&T->TowId!=INDEX_NONE;}
     int32 FindGrip(FVector& At,FName& Bone,int32 RunnerId=0)const;
+    // A pending grip owns no physics handle, item, or hand.
+    int32 GripSite=INDEX_NONE;
+    FName GripJoint=NAME_None;
+    float GripTime=0.f;
+    static constexpr float GripDelay=.23f;
+    void ArmGrip();
+    void UpdateGrip(float Dt);
     void BeginHaul(int32 RunnerId=0,int32 Expected=INDEX_NONE);
     void EndHaul(int32 RunnerId=0);
     FFogRound& R()const{return SharedRound?*SharedRound:Sighting()?*SightingRound:Voyage->Round;}

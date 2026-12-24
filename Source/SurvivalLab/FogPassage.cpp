@@ -179,12 +179,18 @@ const TCHAR* AFogRun::PassageBlocker()const
     }
 }
 
+bool AFogRun::PassageFocused()const
+{
+    // A targeted object at the threshold takes precedence over the zone.
+    return AtLabAccess()&&(bLabChoice||Hauling()||Near(Player(),false)<0);
+}
+
 bool AFogRun::PassageKey(FKey Key)
 {
     if(!AtLabAccess()){bLabChoice=false;return false;}
     if(!bLabChoice)
     {
-        if(Key!=EKeys::F||Player().Activity!=EFogActivity::None)return false;
+        if(Key!=EKeys::F||Player().Activity!=EFogActivity::None||!PassageFocused())return false;
         bLabUnavailable=!FPackageName::DoesPackageExist(Fog::FieldLevel(Fog::Lab));
         bLabChoice=true;
         return true;

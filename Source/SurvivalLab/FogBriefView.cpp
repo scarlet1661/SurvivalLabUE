@@ -3,6 +3,7 @@
 #include "FogOrigin.h"
 #include "FogParty.h"
 #include "FogStyle.h"
+#include "FogFieldFocus.h"
 #include "FogWatch.h"
 #include "RidgeCharacter.h"
 #include "RidgeController.h"
@@ -25,7 +26,7 @@ void FFogBrief::Field(ARidgeHUD& H,ARidgeController& PC,AFogRun& Run)const
     const auto& Aid=*Ch.Buddy;
     const int Target=Log.Target();
     const bool Active=CanFile()&&Target==Run.R().MapId&&!Log.Pending()&&Target>=0;
-    const bool Near=Active&&Run.NearWatch(Ch)&&!Aid.Busy();
+    const bool Near=Active&&FogFieldFocus::Crew(Run,*PC.Runner()).bDesk;
     const bool Progress=Aid.Cargo.Copy>0&&Aid.Cargo.Copy<100;
     const bool Done=Aid.Cargo.Copy==100;
     if(Aid.Mark.bAiming&&!Near)return;

@@ -49,6 +49,7 @@ void ARidgeController::FallenBench()
         Pad->SetCollisionProfileName(TEXT("BlockAll"));
         Pad->SetCanEverAffectNavigation(false);
         Pad->RegisterComponent();
+        return Pad;
     };
     if(auto* Trip=Voyage();Trip&&Trip->Phase==782)
     {
@@ -94,6 +95,13 @@ void ARidgeController::FallenBench()
         Make(ProbeOrigin+FVector(0,265,76),{530,380,42},-15.f);
         Make(ProbeOrigin+FVector(-119,-265,19),{270,380,38});
         SetControlRotation(FRotator(-18,0,0));
+        // Keep stray fire from later spawns out of a measured pull. The
+        // first three actors still take the scripted impacts below.
+        for(auto& Other:S.Runners)if(Other.Id>3)
+        {
+            if(auto* AI=Other.Pilot.Get()){AI->StopRace();AI->SetActorTickEnabled(false);}
+            Other.NextSignal=Other.NextPlan=1.e5f;
+        }
         for(int Id=1;Id<=3;++Id)
         {
             auto& R=S.Runners[Id];
@@ -757,8 +765,54 @@ void ARidgeController::FallenBench()
         if(Stage==771)
         {
             if(Elapsed<.34f)return;
+            if(!FParse::Param(FCommandLine::Get(),TEXT("RidgeGripCheck")))
+            {
+                if(!Press(0,false))return;
+                Advance();return;
+            }
+            if(!Check(Run->Near(W)==0&&Run->FindGrip(Grip,Joint)==0,TEXT("same case for interaction and grip")))return;
+            Tap(EKeys::V);
+            if(!Check(!Run->Hauling()&&Run->GripSite<0&&Entry->ClaimedBy<0&&Entry->Position.Equals(ProbeOrigin),
+                TEXT("tap never reserves or moves the crate")))return;
             if(!Press(0,false))return;
+            Advance(4501);return;
+        }
+        if(Stage==4501)
+        {
+            if(Elapsed<.09f)return;
+            if(!Check(Run->GripSite==0&&Run->GripTime>0.f&&!Run->Hauling()&&Entry->ClaimedBy<0,
+                TEXT("pending grip has feedback but no claim")))return;
+            SetControlRotation(FRotator(0,180,0));
             Advance();return;
+        }
+        if(Stage==4502)
+        {
+            if(Elapsed<.31f)return;
+            if(!Check(Run->GripSite<0&&!Run->Hauling()&&Run->GripTime==0.f&&Entry->ClaimedBy<0,
+                TEXT("looking away while held cancels without claiming another object")))return;
+            Inject(EKeys::V,false);
+            SetControlRotation((ProbeOrigin+FVector(-34,0,30)-Ch->FieldEye()).Rotation());
+            Advance();return;
+        }
+        if(Stage==4503)
+        {
+            // As with the pelvic grip, update the ray while the shoulder settles.
+            SetControlRotation((ProbeOrigin+FVector(-34,0,30)-Ch->FieldEye()).Rotation());
+            if(Elapsed<.48f)return;
+            if(!Press(0,false))return;
+            auto* Screen=Make(ProbeOrigin+FVector(-61,0,97),{4,167,194});
+            Run->UpdateGrip(.32f);
+            const bool Blocked=Run->Near(W)!=0&&Run->GripSite<0&&!Run->Hauling()&&Entry->ClaimedBy<0;
+            Inject(EKeys::V,false);Screen->DestroyComponent();
+            if(!Check(Blocked,TEXT("intervening partition inside the old 82 cm tolerance blocks both actions")))return;
+            Advance();return;
+        }
+        if(Stage==4504)
+        {
+            SetControlRotation((ProbeOrigin+FVector(-34,0,30)-Ch->FieldEye()).Rotation());
+            if(Elapsed<.29f)return;
+            if(!Press(0,false))return;
+            Advance(772);return;
         }
         if(Stage==772)
         {
@@ -877,6 +931,12 @@ void ARidgeController::FallenBench()
             const auto NowHand=Ch->GetMesh()->GetSocketTransform(Ch->Pose.Carry>.1f&&Ch->Pose.HandSide>0.f?TEXT("Hand_L"):TEXT("Hand_R"));
             const double Shake=FMath::RadiansToDegrees(NowHand.GetRotation().AngularDistance(KitHand.GetRotation()));
             if(!Check(Shake<3.,FString::Printf(TEXT("quiet wrist during a stationary haul %.2f degrees"),Shake)))return;
+            if(FParse::Param(FCommandLine::Get(),TEXT("RidgeGripCheck")))
+            {
+                Run->Tag(0,S.Runners.Num()-1,EFogZone::Front,0,1);
+                if(!Check(!Run->Hauling()&&!Ch->bHauling&&Entry->ClaimedBy<0,
+                    TEXT("a controlled impact releases the clasp even before key-up")))return;
+            }
             Inject(EKeys::V,false);
             Advance(799);return;
         }

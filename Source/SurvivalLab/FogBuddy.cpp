@@ -1,6 +1,8 @@
 #include "FogBuddy.h"
 #include "FogRun.h"
 #include "FogParty.h"
+#include "FogWatch.h"
+#include "FogFieldFocus.h"
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
@@ -55,22 +57,68 @@ namespace
         return Armed||Id==INDEX_NONE||Match.Open(Id,W)?Id:INDEX_NONE;
     }
 }
+namespace
+{
+    int32 ReachableMate(ARidgeCharacter& Body,double& Best,bool& InNeed)
+    {
+        const auto& Me=Body.Buddy->Mark;
+        const auto Feet=Body.FootPoint();
+        const auto View=Body.AimHeading();
+        int32 Target=INDEX_NONE;
+        for(TActorIterator<ARidgeCharacter> It(Body.GetWorld());It;++It)
+        {
+            auto* Mate=*It;
+            if(!Mate->Buddy||!Mate->Record()||Mate==&Body)continue;
+            const auto& Peer=Mate->Buddy->Mark;
+            if(Peer.Crew<0||Peer.Crew!=Me.Crew||Peer.Id<0||Peer.Outcome||!Reachable(Body,*Mate))continue;
+            const bool Hurt=Peer.bDown||Peer.bAsking;
+            const double Cost=FogFieldFocus::Rank(Feet,View,Mate->FootPoint())-(Hurt?38.:0.);
+            if(Cost<Best||(Cost==Best&&Peer.Id<Target)){Best=Cost;Target=Peer.Id;InNeed=Hurt;}
+        }
+        return Target;
+    }
+}
+
 int32 UFogBuddy::Nearest(ARidgeCharacter& Body)
 {
-    const auto& Me=Body.Buddy->Mark;
     double Best=MAX_dbl;
-    int32 Target=INDEX_NONE;
-    for(TActorIterator<ARidgeCharacter> It(Body.GetWorld());It;++It)
+    bool InNeed=false;
+    return ReachableMate(Body,Best,InNeed);
+}
+
+FogFieldFocus::FFocus FogFieldFocus::Crew(const AFogRun& Run,ARidgeCharacter& Body)
+{
+    FFocus Selected;
+    const auto& Aid=*Body.Buddy;
+    const auto& Me=Aid.Mark;
+    if(Aid.Busy()||(Aid.Cargo.Copy>0&&Aid.Cargo.Copy<100))return Selected;
+    double Best=MAX_dbl;
+    bool Urgent=false;
+    Selected.Mate=ReachableMate(Body,Best,Urgent);
+    // A boarding pad stays usable in a group. Looking at a teammate who
+    // needs help takes priority over it. An active tow is handled above.
+    if(FFogStock::Gate(Run,Body,Me.bArmed)>=0)
     {
-        auto* Mate=*It;
-        if(!Mate->Buddy||!Mate->Record()||Mate==&Body)continue;
-        const auto& Peer=Mate->Buddy->Mark;
-        if(Peer.Crew<0||Peer.Crew!=Me.Crew||Peer.Id<0||Peer.Outcome||!Reachable(Body,*Mate))continue;
-        const auto Delta=Mate->GetActorLocation()-Body.GetActorLocation();
-        const double Cost=Delta.Size2D()-FVector::DotProduct(Delta.GetSafeNormal2D(),Body.GetActorForwardVector())*55.;
-        if(Cost<Best){Best=Cost;Target=Peer.Id;}
+        if(!Urgent||(Me.bArmed&&Best>145.))Selected.Mate=INDEX_NONE;
+        return Selected;
     }
-    return Target;
+    if(!Me.bArmed)return Selected;
+    const auto Feet=Body.FootPoint();
+    const auto View=Body.AimHeading();
+    const int Site=FFogStock::Nearby(Run,Body);
+    if(Site>=0)
+    {
+        const double Price=Rank(Feet,View,Run.Spot(Site));
+        if(Price<Best){Best=Price;Selected.Mate=INDEX_NONE;Selected.Crate=Site;}
+    }
+    const auto* Room=UFogParty::Get(Body.GetWorld());
+    if(Room&&Room->Brief.CanFile()&&!Room->Brief.Log.Pending()&&Room->Brief.Log.Target()==Room->Field&&
+        Aid.Cargo.Copy==0&&Run.NearWatch(Body)&&Rank(Feet,View,FogWatch::Desk(Room->Field).Dial())<Best)
+    {
+        Selected.Mate=Selected.Crate=INDEX_NONE;
+        Selected.bDesk=true;
+    }
+    return Selected;
 }
 
 void UFogBuddy::Order_Implementation(EFogAidOrder Action,int32 Target)

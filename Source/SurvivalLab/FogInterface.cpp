@@ -480,7 +480,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
             const bool Low=FogMarks::Below(S.MapId,Foot);
             const bool Arrival=Fog::FStreet::InsideLabDoor(Foot);
             const TCHAR* Blocker=Arrival&&Run->AtLabAccess()?Run->PassageBlocker():nullptr;
-            const FString LabelText=Arrival?TEXT("B1  实验室入口  ")+(Blocker?FString(Blocker):PC->KeyName(EKeys::F)+TEXT("   选择去向")):
+            const FString LabelText=Arrival?FString(TEXT("B1  实验室入口")):
                 Low?TEXT("B1   向东去实验室 · 向西回值班厅"):
                 FString(Fog::FStreet::Sector(S.MapId,Foot))+(Focus==Fog::LabAccess?TEXT("    /    沿黄线下楼"):TEXT("    /    ")+PC->KeyName(EKeys::M)+TEXT(" 路线"));
             Plate(31,100,311,34,Veil,5);
@@ -588,6 +588,12 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         Type(PC->KeyName(EKeys::F)+TEXT(" 取消   ·   离开候乘区也会取消"),CX-159,B+55,243,15,Paper);
         Type(FString::Printf(TEXT("%.1f s"),FMath::Max(.1f,Need-Me.Waiting)),CX+95,B+39,103,26,Moss,Dial,1);
         Meter(CX-222,B+72,444,5,Me.Waiting/Need,Moss);
+    }
+    else if(Run->GripSite>=0)
+    {
+        Plate(CX-224,B+40,448,46,Veil,8);
+        Type(FogKeys::Prompt(PC,Prompt),CX-214,B+62,428,17,Paper,Heavy,.5f);
+        Meter(CX-224,B+82,448,4,FMath::Clamp(Run->GripTime/Run->GripDelay,0.f,1.f),Warm);
     }
     else if(!Prompt.IsEmpty()&&Prompt!=TEXT("已取空"))
     {

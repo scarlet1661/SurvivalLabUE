@@ -419,6 +419,20 @@ void ARidgeController::WatchBench()
     {
         if(!Check(Run->CanReachWatch()&&Run->Near(Me)==-1&&Run->Prompt().StartsWith(TEXT("F"))&&!Me.bHasPack,
             TEXT("unarmed access, no collision with an existing station prompt")))return;
+        if(FParse::Param(Cmd,TEXT("RidgeFocusCheck")))
+        {
+            auto* Bin=Run->Node(0);
+            if(!Check(Bin&&!Bin->IsHidden(),TEXT("physical case available for device overlap")))return;
+            const FVector Old=Bin->GetActorLocation();
+            const auto View=GetControlRotation();
+            Bin->SetActorLocation(Ch->FootPoint()+D.Front()*98.);
+            const bool Read=Run->Near(Me)<0&&Run->Prompt()==Run->WatchPrompt();
+            SetControlRotation(D.Front().Rotation());
+            const bool Inspect=Run->Near(Me)==0&&Run->Prompt()!=Run->WatchPrompt();
+            SetControlRotation(View);
+            Bin->SetActorLocation(Old);
+            if(!Check(Read&&Inspect&&Run->Near(Me)<0,TEXT("looking from a reachable device to a case and back selects one action")))return;
+        }
         Shot(District+TEXT("device"));Tap(EKeys::F);Advance();return;
     }
     if(Stage==12)

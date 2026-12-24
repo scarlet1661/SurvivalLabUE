@@ -1,6 +1,7 @@
 #include "FogBuddy.h"
 #include "FogParty.h"
 #include "FogRun.h"
+#include "FogFieldFocus.h"
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
 #include "FogStyle.h"
@@ -42,9 +43,19 @@ bool ARidgeController::CrewKey(FKey K)
     }
     if(K==EKeys::H)Aid->Order(EFogAidOrder::Permit,-1);
     else if(K==EKeys::X)Aid->Order(EFogAidOrder::Stop,-1);
-    else if(K==EKeys::G)Aid->Order(EFogAidOrder::Assist,UFogBuddy::Nearest(*Ch));
-    else if(K==EKeys::V)Aid->Order(Aid->Mark.Pulling>=0?EFogAidOrder::Stop:EFogAidOrder::Tow,UFogBuddy::Nearest(*Ch));
-    else if(K==EKeys::F)Aid->Order(EFogAidOrder::Evacuate,-1);
+    else if(K==EKeys::V&&Aid->Mark.Pulling>=0)Aid->Order(EFogAidOrder::Stop,-1);
+    else if(K==EKeys::G||K==EKeys::V||K==EKeys::F)
+    {
+        if(Aid->Cargo.Copy>0&&Aid->Cargo.Copy<100)return true;
+        auto* Run=UFogBuddy::Field(this);
+        if(!Run)return true;
+        const auto Target=FogFieldFocus::Crew(*Run,*Ch);
+        if(K==EKeys::F)
+        {
+            if(Target.Mate<0&&Target.Crate<0&&!Target.bDesk)Aid->Order(EFogAidOrder::Evacuate,-1);
+        }
+        else if(Target.Mate>=0)Aid->Order(K==EKeys::G?EFogAidOrder::Assist:EFogAidOrder::Tow,Target.Mate);
+    }
     else if(K==EKeys::B)Aid->Order(EFogAidOrder::Self,-1);
     else return K!=EKeys::W&&K!=EKeys::A&&K!=EKeys::S&&K!=EKeys::D&&K!=EKeys::L&&K!=EKeys::Q&&K!=EKeys::E&&
         K!=EKeys::LeftAlt&&K!=EKeys::RightAlt&&K!=EKeys::LeftControl&&K!=EKeys::RightControl&&K!=EKeys::MiddleMouseButton&&
@@ -94,7 +105,8 @@ void ARidgeHUD::SquadView(ARidgeController* PC,ARidgeCharacter* Ch)
                 Panel(Mid-1.5f,Cy-1.5f,3,3,Here.bAiming?Alert:Ivory);
             }
         }
-        const auto Near=UFogBuddy::Nearest(*Ch);
+        const auto Target=FogFieldFocus::Crew(*Match,*Ch);
+        const auto Near=Target.Mate;
         for(TActorIterator<ARidgeCharacter> It(GetWorld());It;++It)
         {
             const auto& Other=It->Buddy->Mark;
@@ -122,7 +134,7 @@ void ARidgeHUD::SquadView(ARidgeController* PC,ARidgeCharacter* Ch)
         Type(FString::Printf(TEXT("意识 %d   /   敷料 %d"),Info.Awareness,Info.Supplies),145,Y+27,196,16,Paper,Heavy);
         Type(Solo?(Info.bBleed?TEXT("出血    B  自救"):TEXT("B  自救")):
             Here.bAsking?(Info.bBleed?TEXT("出血    已呼叫支援    H  取消"):TEXT("已呼叫支援    H  取消")):Info.bBleed?TEXT("出血    B  自救    H  呼叫支援"):TEXT("H  呼叫支援    B  自救"),48,Y+60,290,15,Info.bBleed?Alert:Steel,Heavy);
-        const int Crate=Here.bArmed&&!Ch->Buddy->Busy()&&!AtExit?FFogStock::Nearby(*Match,*Ch):INDEX_NONE;
+        const int Crate=Target.Crate;
         const bool Copying=Ch->Buddy->Cargo.Copy>0&&Ch->Buddy->Cargo.Copy<100;
         const FString Tip=Copying?TEXT(""):Here.bLeaving?FString::Printf(TEXT("正在撤离    %.1f s    X  中止"),UFogBuddy::EvacSeconds*(1.-Info.Phase*.01)):
             Here.CarriedBy>=0?TEXT("队友正在转运你    X  停止"):
@@ -130,8 +142,8 @@ void ARidgeHUD::SquadView(ARidgeController* PC,ARidgeCharacter* Ch)
             Here.Helping>=0?(Here.Helping==Here.Id?TEXT("正在自救    X  停止"):TEXT("正在协助队友    X  停止")):
             Info.Bandager>=0?TEXT("队友正在救治你    X  停止"):
             Here.bDown?(Info.bWake&&!Solo?TEXT("等待队友唤醒"):TEXT("失去意识")):
-            Crate>=0?FString::Printf(TEXT("F  搜索物资箱    %02d%s"),Crate+1,Near>=0?TEXT("    G  救治    V  转运"):TEXT("")):
-            Near>=0?FString::Printf(TEXT("队友 %02d    G  救治    V  转运%s"),Near+1,AtExit?TEXT("    F  撤离"):TEXT("")):
+            Crate>=0?FString::Printf(TEXT("F  搜索物资箱    %02d"),Crate+1):
+            Near>=0?FString::Printf(TEXT("队友 %02d    G  救治    V  转运"),Near+1):
             AtExit?TEXT("F  撤离"):TEXT("");
         if(!Tip.IsEmpty())
         {

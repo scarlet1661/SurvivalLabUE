@@ -281,6 +281,53 @@ void UFogBuddy::Towing(ARidgeCharacter& Ch,float Dt)
     }
 }
 
+static bool ReachForGrip(ARidgeCharacter& Body,float Age)
+{
+    auto& Pose=Body.Pose;
+    Pose.DeskReach=FMath::SmoothStep(.03f,.26f,Age);
+    // The wrist gives a little with each step that drags the load; standing, it holds still.
+    Pose.DeskTurn=-12.f+4.f*Pose.Stride*FMath::Sin(Pose.Phase*2*PI);
+    const bool Left=Pose.Carry>.1f&&Pose.HandSide>0;
+    const float Waist=86.f-33.f*Pose.Crouch;
+    const float Sign=Left?-1.f:1.f;
+    Pose.DeskPalm=FVector(47.f+2.5f*Pose.Stride,Sign*14.f,Waist+4.f*Pose.Stride);
+    return Left;
+}
+
+void AFogRun::ArmGrip()
+{
+    if(!Local||Local->Page!=EFogPage::Field||Hauling()||bLabChoice||GripSite>=0||!bReady||Player().Exit>=0)return;
+    FVector At;
+    FName Joint;
+    const int Id=FindGrip(At,Joint);
+    if(Id<0)return;
+    const int Focus=Near(Player());
+    if((Focus>=0&&Focus!=Id)||(Focus<0&&(PassageFocused()||CanReachWatch())))return;
+    GripSite=Id;GripJoint=Joint;GripTime=0.f;
+}
+
+void AFogRun::UpdateGrip(float Dt)
+{
+    FVector At;
+    FName Joint;
+    const int Focus=Near(Player());
+    if(!Local||Local->Page!=EFogPage::Field||bLabChoice||Player().Exit>=0||
+        FindGrip(At,Joint)!=GripSite||Joint!=GripJoint||(Focus>=0&&Focus!=GripSite)||
+        (Focus<0&&(PassageFocused()||CanReachWatch())))
+    {
+        EndHaul();return;
+    }
+    GripTime+=Dt;
+    if(GripTime<GripDelay)
+    {
+        ReachForGrip(*Player().Body.Get(),GripTime);
+        return;
+    }
+    const int Expected=GripSite;
+    EndHaul();
+    BeginHaul(0,Expected);
+}
+
 void AFogRun::BeginHaul(int32 RunnerId,int32 Expected)
 {
     if(Hauling(RunnerId)||!Local||(!RunnerId&&Local->Page!=EFogPage::Field))return;
@@ -304,7 +351,8 @@ void AFogRun::BeginHaul(int32 RunnerId,int32 Expected)
     Rope.TowBone=Joint;
     Rope.TowPoint=Site->GetActorTransform().InverseTransformPosition(At);
     Rope.TowLength=FMath::Clamp(FVector::Dist2D(Ch->FootPoint(),At),68.,119.);
-    Rope.TowAge=0.f;
+    // The held interval already played the reach. Do not delay tension twice.
+    Rope.TowAge=!RunnerId&&Expected>=0?GripDelay:0.f;
     Rope.TowProgress=0;
     C->ClaimedBy=RunnerId;
     Site->bTowed=true;
@@ -315,6 +363,11 @@ void AFogRun::BeginHaul(int32 RunnerId,int32 Expected)
 
 void AFogRun::EndHaul(int32 RunnerId)
 {
+    if(!RunnerId&&GripSite>=0)
+    {
+        if(Player().Body.IsValid()&&Player().Activity==EFogActivity::None)Player().Body->Pose.DeskReach=0;
+        GripSite=INDEX_NONE;GripJoint=NAME_None;GripTime=0.f;
+    }
     if(!Hauling(RunnerId))return;
     auto& Rope=Tethers.FindChecked(RunnerId);
     auto* C=R().Cache(Rope.TowId);
@@ -421,14 +474,7 @@ void AFogRun::TickHaul(float Dt,int32 RunnerId)
         }
     }
     End=Anchor();
-    auto& Pose=Ch->Pose;
-    Pose.DeskReach=FMath::SmoothStep(.03f,.26f,Rope.TowAge);
-    // The wrist gives a little with each step that drags the load; standing, it holds still.
-    Pose.DeskTurn=-12.f+4.f*Pose.Stride*FMath::Sin(Pose.Phase*2*PI);
-    const bool Left=Pose.Carry>.1f&&Pose.HandSide>0;
-    const float Waist=86.f-33.f*Pose.Crouch;
-    const float Sign=Left?-1.f:1.f;
-    Pose.DeskPalm=FVector(47.f+2.5f*Pose.Stride,Sign*14.f,Waist+4.f*Pose.Stride);
+    const bool Left=ReachForGrip(*Ch,Rope.TowAge);
     if(!Haul::Connect(Rope,Ch,Left,End,Person?nullptr:Site)){EndHaul(RunnerId);return;}
     Rope.TowProgress+=Person?float(Ch->GetVelocity().Size2D())*Dt:float(FVector::Dist(Previous,C->Position));
     if(Rope.TowProgress>72.f)

@@ -3,6 +3,7 @@
 #include "FogCareer.h"
 #include "FogRun.h"
 #include "FogBuddy.h"
+#include "FogFieldFocus.h"
 #include "FogPoint.h"
 #include "RidgeCharacter.h"
 #include "RidgeController.h"
@@ -81,14 +82,13 @@ void AFogRun::StockField()
 int32 FFogStock::Nearby(const AFogRun& Run,const ARidgeCharacter& Ch)
 {
     const auto Feet=Ch.FootPoint();
-    const auto Heading=FRotator(0,Ch.AimHeading().Yaw,0).Vector();
+    const auto Heading=Ch.AimHeading();
     int32 Closest=INDEX_NONE;
     double Best=DBL_MAX;
     for(int Site=0;Site<Fog::Relay;++Site)
     {
         if(!InReach(Run,Ch,Site))continue;
-        const FVector Delta=Run.Spot(Site)-Feet;
-        const double Cost=Delta.Size2D()-95.*Heading.Dot(Delta.GetSafeNormal2D());
+        const double Cost=FogFieldFocus::Rank(Feet,Heading,Run.Spot(Site));
         if(Cost<Best){Best=Cost;Closest=Site;}
     }
     return Closest;

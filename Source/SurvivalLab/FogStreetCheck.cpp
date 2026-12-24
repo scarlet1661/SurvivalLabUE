@@ -684,6 +684,16 @@ void ARidgeController::StreetTest()
                 Hotkey(EKeys::M);Hotkey(EKeys::BackSpace);Hotkey(EKeys::M);
                 if(!Proof(S.bRouteMuted&&!Run->NextTurn.IsSet(),TEXT("cancel before crossing B1")))return;
             }
+            if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFocusCheck")))
+            {
+                auto* Probe=Run->Node(0);
+                if(!Proof(Probe&&Run->PassageFocused(),TEXT("clear entrance owns F")))return;
+                const FVector Old=Probe->GetActorLocation();
+                Probe->SetActorLocation(Here+FVector(67,0,0));
+                const bool CaseFirst=Run->Near(W)==0&&!Run->PassageFocused();
+                Probe->SetActorLocation(Old);
+                if(!Proof(CaseFirst&&Run->PassageFocused(),TEXT("a case by the B1 door takes focus and gives it back when removed")))return;
+            }
             Hotkey(EKeys::F);
             if(!Proof(Run->bLabChoice,TEXT("physical B1 entry offers the choice before spending anything")))return;
             Advance(85);return;
