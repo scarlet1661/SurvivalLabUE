@@ -21,7 +21,7 @@ void AFogCabin::DrawDestinations(ARidgeHUD& H,float X,float Y,float Span)const
         H.Glyph(Locked?Icon::Pause:Slot?Icon::People:Icon::Hill,A+13,Y+19,24,Accent);
         H.Type(Slot?TEXT("多人联机"):TEXT("野外基地"),A+48,Y+19,W-92,19,Hover?Warm:Ivory,Heavy);
         H.Type(Locked?TEXT("先结束暂存行动"):Slot?TEXT("局域网 · 2 至 4 人"):
-            HasTent?TEXT("返回帐篷"):FogReach::Member(*PC).IsValid()?TEXT("选址与扎营"):V->bWriteBlocked?TEXT("仅可勘察"):TEXT("勘察 · 船舱 K 登记"),
+            HasTent?TEXT("返回帐篷"):FogReach::Member(*PC).IsValid()?TEXT("选址与扎营"):V->bWriteBlocked?TEXT("仅可查看地形"):TEXT("查看地形 · 船舱 K 登记"),
             A+48,Y+43,W-55,15,Locked?Warm:Paper);
         H.KeyTag(A+W-38,Y+19,26,Slot?TEXT("I"):TEXT("5"),Hover);
         H.Buttons.Add({{A,Y},{W,62},Slot?EKeys::I:EKeys::Five});

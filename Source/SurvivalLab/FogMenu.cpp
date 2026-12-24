@@ -80,7 +80,9 @@ void ARidgeHUD::FogMenu(ARidgeController* PC,AFogRun* Run)
         Panel(X+34,Y+557,1083,1,Rule);
         Glyph(Icon::Pin,X+37,Y+589,23,Moss);
         Type(TEXT("双击 O  查看区域与撤离口      L  锁定视角      N  动作镜头"),X+72,Y+601,686,18,Ivory);
-        ActionButton(X+791,Y+576,325,51,TEXT("Enter  返回行动"),EKeys::Enter);
+        if(PC->PanelReturn==EFogPage::Pause)
+            ActionButton(X+791,Y+576,325,51,TEXT("Esc  返回暂停菜单"),EKeys::Escape);
+        else ActionButton(X+791,Y+576,325,51,TEXT("Enter  返回行动"),EKeys::Enter);
         return;
     }
     const float X=(Width-756)*.5f,Y=(Height-590)*.5f;

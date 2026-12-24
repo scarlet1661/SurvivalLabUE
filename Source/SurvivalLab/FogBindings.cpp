@@ -154,7 +154,7 @@ void ARidgeController::KeyPanelAction(int32 Command)
         if(!bRestoreKeys){bRestoreKeys=true;KeyFeedback=TEXT("再次点恢复默认，重置全部操作。");return;}
         KeyFeedback=SaveBindings({})?TEXT("已恢复默认按键。"):TEXT("保存失败，保留原按键。");
     }
-    else if(Command==-1)KeyGroup=INDEX_NONE;
+    else if(Command==-1){if(!bRestoreKeys)KeyGroup=INDEX_NONE;}
     else if(Command<=-10&&Command>=-13)KeyGroup=-10-Command;
     else if(FieldKeys().IsValidIndex(Command)&&FieldKeys()[Command].Group==KeyGroup)
         AwaitingKey=FieldKeys()[Command].Action;
@@ -253,6 +253,6 @@ void ARidgeHUD::KeyPanel(ARidgeController* PC)
     Type(PC->KeyFeedback.IsEmpty()?Help:PC->KeyFeedback,X+34,Y+576,862,16,PC->KeyFeedback.IsEmpty()?Paper:Warm);
     Box(X+32,Y+599,380,42,PC->bRestoreKeys?TEXT("确认恢复全部默认按键"):TEXT("恢复默认按键"),EKeys::F10,PC->bRestoreKeys);
     Buttons.Last().Index=-2;
-    Box(X+429,Y+599,471,42,TEXT("Esc   返回设置"),EKeys::F10);
+    Box(X+429,Y+599,471,42,PC->bRestoreKeys?TEXT("Esc   取消恢复"):TEXT("Esc   返回设置"),EKeys::F10);
     Buttons.Last().Index=-1;
 }

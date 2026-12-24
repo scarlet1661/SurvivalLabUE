@@ -55,6 +55,10 @@ bool ARidgeController::LiveExpedition()const
 }
 void ARidgeController::ViewPage(EFogPage NewPage)
 {
+    // Only drill-down links have parents. Switching peer tabs never builds a history loop.
+    if(Page!=NewPage)
+        PanelReturn=((Page==EFogPage::FieldOrders&&NewPage==EFogPage::District)||
+            (Page==EFogPage::Pause&&NewPage==EFogPage::Instructions))?Page:EFogPage::Field;
     PersonalVitals.Reset();
     CancelReview();
     if(NewPage!=Page)
@@ -136,7 +140,7 @@ void ARidgeController::ViewPage(EFogPage NewPage)
             Run->ApplyCargo(Run->Player());
             if(!Run->Player().Condition.Obscured())MarkCare(Run->Player().QuickCareSite());
         }
-    Choice=NewPage==EFogPage::Transfer?INDEX_NONE:0;
+    if(NewPage!=EFogPage::SellConfirm)Choice=NewPage==EFogPage::Transfer?INDEX_NONE:0;
     BagPick=ReservePick=WearPick=SearchPick=INDEX_NONE;VaultPick={};bItemInfo=false;UpgradeTo=2;
     MessageEnd=0;
     auto* Match=NewPage==EFogPage::Resolve?Fog():nullptr;
@@ -420,7 +424,7 @@ bool ARidgeController::FogKey(FKey K)
     if(auto* H=Cast<ARidgeHUD>(GetHUD());H&&H->ItemMenu.Open()&&H->ItemMenuKey(this,K))return true;
     if(AtFittingDesk()||Page==EFogPage::Market)
         if(auto* H=Cast<ARidgeHUD>(GetHUD());H&&H->ScrollShelf(this,K))return true;
-    if(bFitDrag&&K==EKeys::RightMouseButton){FitYaw=FitGrabYaw;bFitDrag=false;return true;}
+    if(bFitDrag&&(Back||K==EKeys::RightMouseButton)){FitYaw=FitGrabYaw;bFitDrag=false;return true;}
     if(auto* HUD=Cast<ARidgeHUD>(GetHUD());HUD&&HUD->Dragging()&&K!=EKeys::LeftMouseButton)
     {
         if(K==EKeys::R)
@@ -522,7 +526,10 @@ bool ARidgeController::FogKey(FKey K)
         {
             if(Back||Ok)
             {
-                const int Row=SaleRow;
+                const bool Restore=Back&&V->Ledger.Revision==SaleRevision;
+                const bool Seller=bSelling;
+                const int Row=OfferRevision==SaleRevision?OfferRow:INDEX_NONE;
+                const int PreviousOfferChoice=Choice;
                 if(Ok)
                 {
                     if(V->Ledger.Revision!=SaleRevision)V->Report=TEXT("库存已变，请重新选择。");
@@ -531,7 +538,8 @@ bool ARidgeController::FogKey(FKey K)
                 }
                 ViewPage(EFogPage::Market);
                 const FString NoticeText=V->Report;
-                SelectOffer(!Ok&&Row>=0?Row:INDEX_NONE);
+                if(Restore)Choice=PreviousOfferChoice;
+                if(!Restore||Seller)SelectOffer(Restore?Row:INDEX_NONE);
                 if(Ok)V->Report=NoticeText;
             }
             return true;
@@ -697,9 +705,15 @@ bool ARidgeController::FogKey(FKey K)
             return true;
         }
         if(Back&&bItemInfo){bItemInfo=false;return true;}
+        if((Page==EFogPage::District&&PanelReturn==EFogPage::FieldOrders&&(Back||K==EKeys::M))||
+            (Page==EFogPage::Instructions&&PanelReturn==EFogPage::Pause&&(Back||K==EKeys::F1)))
+        {ViewPage(PanelReturn);return true;}
         if(Back||K==EKeys::P)
         {
-            const bool LiveReturn=LiveKit()||Page==EFogPage::FieldOrders||Page==EFogPage::Transfer;ViewPage(EFogPage::Field);if(bWasActive&&LiveReturn)SetCapture(true);return true;
+            const bool Recapture=bWasActive&&LiveExpedition();
+            ViewPage(EFogPage::Field);
+            if(Recapture)SetCapture(true);
+            return true;
         }
         if(Page==EFogPage::Pause)
         {

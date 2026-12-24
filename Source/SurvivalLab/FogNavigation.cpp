@@ -44,7 +44,7 @@ void ARidgeHUD::DistrictMap(ARidgeController* PC,AFogRun* Run)
     }
     Glyph(Icon::Cloud,X+838,Y+26,24,Steel);
     Type((Fog::Quiet(S)?TEXT("静默结束    "):TEXT("浓雾到来    "))+Fog::Time(Fog::WeatherChange(S)),X+875,Y+39,195,16,Steel);
-    Box(X+1110,Y+17,165,43,TEXT("M    关闭地图"),EKeys::M);
+    Box(X+1110,Y+17,165,43,PC->PanelReturn==EFogPage::FieldOrders?TEXT("M    返回任务"):TEXT("M    关闭地图"),EKeys::M);
     FogMap(PC,Run,X+22,Y+94,808,590,true);
     Glyph(Icon::Pin,X+24,Y+692,19,Brass);
     Type(TEXT("点击站点或箱子标记"),X+50,Y+702,162,15,Paper);

@@ -453,11 +453,21 @@ void ARidgeController::FabricationBench()
             Tap(EKeys::Enter);Advance(5);return;
         case 5:
             if(!Check(Page==EFogPage::SellConfirm&&SaleItem==0&&L.Revision==V->Expected,TEXT("selling needed spool requires review")))return;
-            Pic(TEXT("part-guard"));Tap(EKeys::Escape);Tap(EKeys::Y);Advance();return;
+            Pic(TEXT("part-guard"));Tap(EKeys::ThumbMouseButton);Advance(405);return;
+        case 405:
+            if(!Check(Page==EFogPage::Market&&bSelling&&L.Shelves.IsValidIndex(OfferRow)&&
+                L.Shelves[OfferRow].Kind==0&&L.Revision==V->Expected,TEXT("seller highlight restored on mouse back")))return;
+            ShelfTop=3;Tap(EKeys::Y);Advance(6);return;
         case 6:
             if(!Check(Page==EFogPage::SellConfirm&&SaleItem<0&&L.Stock[0]==3&&L.Revision==V->Expected,
                 TEXT("cancel single sale then review bulk sale without losing stock")))return;
-            Tap(EKeys::Escape);Tap(EKeys::N);Tap(EKeys::V);Advance();return;
+            if(!Check(Input(EKeys::Escape),TEXT("use the on-screen sale cancel action")))return;
+            Advance(406);return;
+        case 406:
+            if(!Check(Page==EFogPage::Market&&bSelling&&L.Shelves.IsValidIndex(OfferRow)&&
+                L.Shelves[OfferRow].Kind==0&&ShelfTop==3&&L.Stock[0]==3&&L.Revision==V->Expected,
+                TEXT("bulk cancellation preserves stock, scroll and selection")))return;
+            ShelfTop=0;Tap(EKeys::N);Tap(EKeys::V);Advance(7);return;
         case 7:
             if(!Check(WorkGroup==1&&WorkOrders()[Choice]==104&&Input(EKeys::F),
                 TEXT("use missing part shortcut from pinned order")))return;

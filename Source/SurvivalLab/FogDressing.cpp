@@ -25,7 +25,7 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
         return Fail(TEXT("请站稳，结束当前动作"));
     auto* Bag=Ch->Pack();
     const int Category=SlotOf(K);
-    if(Mount!=INDEX_NONE&&(!FMath::IsWithin(Mount,0,WearSlots)||FamilySlot(Mount)!=Category))return Fail(TEXT("装备不兼容"));
+    if(Mount!=INDEX_NONE&&(!FMath::IsWithin(Mount,0,WearSlots)||FamilySlot(Mount)!=Category))return Fail(TEXT("装备不匹配"));
     // An unspecified pickup fills the empty card. A drop on a specific card
     // always addresses that physical slot, even when both items are identical.
     if(Mount==INDEX_NONE)Mount=Category==Primary&&!Stow&&W.bEquipped&&!W.Worn.Rank[OtherPrimary]?OtherPrimary:Category;

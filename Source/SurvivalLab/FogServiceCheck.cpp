@@ -847,7 +847,7 @@ void ARidgeController::ServiceBench()
         const auto Old=W.Layout;
         FString Feedback;
         if(!Done(At>=0&&!FogService::Refit(*Run,Primary,FFogGunTarget::Glass,&Old[At],Feedback)&&
-            Feedback.Contains(TEXT("瞄具槽"))&&Feedback.Contains(TEXT("不兼容"))&&Feedback.Contains(TEXT("配装未变"))&&W.Layout==Old,
+            Feedback.Contains(TEXT("瞄具槽"))&&Feedback.Contains(TEXT("不匹配"))&&Feedback.Contains(TEXT("配装未变"))&&W.Layout==Old,
             TEXT("a plate cannot enter the sight socket and feedback identifies that socket")))return;
         if(!Done(At>=0&&!FogService::InField(*Run,false,INDEX_NONE,Feedback)&&Feedback.Contains(TEXT("前胸"))&&Feedback.Contains(TEXT("背包"))&&W.Layout==Old&&Suit.Front.Left()==29,
             TEXT("full bag refuses removal, retaining all cells and equipped state")))return;

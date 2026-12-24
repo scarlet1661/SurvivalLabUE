@@ -212,7 +212,10 @@ void ARidgeHUD::StreetMap(ARidgeController* PC,AFogRun* Run)
     Type(Fog::FStreet::Sector(S.MapId,Run->Player().Body->FootPoint()),X+256,Y+52,315,16,Steel);
     Glyph(Icon::Clock,X+952,Y+26,24,Paper);
     Type(Fog::Time(Run->TimeLeft()),X+983,Y+38,88,25,Run->TimeLeft()<60?Alert:Moss,Dial,1);
-    Box(X+1110,Y+17,162,42,TEXT("Enter   继续"),EKeys::Enter);
+    if(Orders)Box(X+706,Y+17,186,42,TEXT("M   查看地图"),EKeys::M);
+    if(!Orders&&PC->PanelReturn==EFogPage::FieldOrders)
+        Box(X+1110,Y+17,162,42,TEXT("Esc   返回任务"),EKeys::Escape);
+    else Box(X+1110,Y+17,162,42,TEXT("Enter   继续"),EKeys::Enter);
     StreetPlan(PC,Run,X+22,Y+95,859,514,true);
     Type(TEXT("点击箱子或撤离口标记     ·     空心为已搜索"),X+22,Y+654,423,16,Paper);
     for(int I=0;I<2;++I)

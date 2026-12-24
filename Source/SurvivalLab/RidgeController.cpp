@@ -384,12 +384,12 @@ bool ARidgeController::InputKey(const FInputKeyEventArgs& Params)
 {
     if(PersonalStory&&PersonalStory->Active()&&Params.Event!=IE_Released)
     {
-        if(Params.Event==IE_Pressed)PersonalStory->Key(*this,Params.Key);
+        if(Params.Event==IE_Pressed)PersonalStory->Key(*this,Params.Key==EKeys::ThumbMouseButton?EKeys::Escape:Params.Key);
         return true;
     }
     if(NewsAt>=0&&Params.Event!=IE_Released)
     {
-        if(Params.Event==IE_Pressed)NewsKey(Params.Key);
+        if(Params.Event==IE_Pressed)NewsKey(Params.Key==EKeys::ThumbMouseButton?EKeys::Escape:Params.Key);
         return true;
     }
     if(Params.Event!=IE_Axis)
@@ -440,6 +440,9 @@ void ARidgeController::OnClick()
 void ARidgeController::Hotkey(FKey K){Key(K);KeyUp(K);}
 void ARidgeController::Key(FKey K)
 {
+    // Mouse Back belongs to the top panel. Bare field input still equips a grenade.
+    if(K==EKeys::ThumbMouseButton&&(Page!=EFogPage::Field||PersonalVitals||bMenu||bHelp||bBag||
+        bLeaveCrew||(Quarters&&Quarters->Inside()&&Quarters->Panel!=ECabinPage::Room)))K=EKeys::Escape;
     if(PersonalStory&&PersonalStory->Active()){PersonalStory->Key(*this,K);return;}
     if(NewsAt>=0){NewsKey(K);return;}
     auto* Ch=Runner();

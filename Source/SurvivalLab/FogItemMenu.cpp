@@ -340,7 +340,12 @@ bool ARidgeHUD::ItemMenuKey(ARidgeController* PC,FKey Key)
 {
     auto& M=ItemMenu;
     if(Key==EKeys::LeftMouseButton||Key==EKeys::RightMouseButton)return false;
-    if(Key==EKeys::Escape){M={};PC->bItemInfo=false;return true;}
+    if(Key==EKeys::Escape)
+    {
+        if(!M.Lines.IsEmpty()&&M.Lines[0].Op==EOp::Back)ChooseItemAction(PC,0);
+        else{M={};PC->bItemInfo=false;}
+        return true;
+    }
     if(Key==EKeys::Tab||Key==EKeys::G||Key==EKeys::B||Key==EKeys::U||Key==EKeys::E)
     {M={};PC->bItemInfo=false;return false;}
     if(Key==EKeys::Enter)
@@ -368,7 +373,7 @@ bool ARidgeHUD::ItemMenuClick(ARidgeController* PC,FVector2D Point)
     {
         const int Row=M.Row(Point);
         if(Row>=0)ChooseItemAction(PC,Row);
-        else if(Point.Y<M.At.Y+M.Header&&Point.X>M.At.X+M.Width-36){M={};PC->bItemInfo=false;}
+        else if(Point.Y<M.At.Y+M.Header&&Point.X>M.At.X+M.Width-36)ItemMenuKey(PC,EKeys::Escape);
         return true;
     }
     M={};

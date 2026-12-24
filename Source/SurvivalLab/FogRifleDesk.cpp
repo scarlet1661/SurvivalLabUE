@@ -67,7 +67,10 @@ bool ARidgeController::GunInput(FKey KeyCode,int32 Hit)
     if(!GunOpen()||!V)return false;
     if(KeyCode==EKeys::RightMouseButton||KeyCode==EKeys::Escape||KeyCode==EKeys::Tab||KeyCode==EKeys::L)
     {
-        if(KeyCode==EKeys::RightMouseButton&&GunChoice>=0)
+        const bool Cancel=KeyCode==EKeys::RightMouseButton||KeyCode==EKeys::Escape;
+        if(Cancel&&bGunDrag)
+        {GunYaw=GunOrigin.X;GunTilt=GunOrigin.Y;bGunDrag=false;return true;}
+        if(Cancel&&GunChoice>=0)
         {GunChoice=INDEX_NONE;ServiceNote.Reset();return true;}
         const int Mount=GunTarget.Mount;
         const int Where=Mount<0?V->Ledger.Shelves.IndexOfByKey(GunTarget.Piece):FamilySlot(Mount);
@@ -138,7 +141,7 @@ void ARidgeHUD::RifleDesk(ARidgeController* PC)
     const float Kg=Mass(Gun.Piece.Kind)+After.MassDelta()+
         (After.Seated<0&&Look.Shell>=0?Mass(Look.Shell):0.f);
     Type(FString::Printf(TEXT("%.2f kg"),Kg),L+698,Y+40,112,20,Paper,Dial,1);
-    Box(X+1080,Y+17,198,44,TEXT("Esc    返回"),EKeys::Escape);
+    Box(X+1080,Y+17,198,44,PC->GunChoice>=0?TEXT("Esc    取消预览"):TEXT("Esc    返回"),EKeys::Escape);
 
     // Project the part anchors through the same orthographic capture as the
     // live rifle. They stay attached when the weapon is turned or refitted.

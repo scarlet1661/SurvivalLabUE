@@ -1212,6 +1212,11 @@ void ARidgeController::CabinBench()
             if(!Check(Ch->Stance==ERidgeStance::Standing&&!Ch->HandlingKnife(),TEXT("rebinding never triggers the action")))return;
             Hotkey(EKeys::Tab);
             if(!Check(KeyGroup==1,TEXT("move to the movement category")))return;
+        KeyPanelAction(-2);
+        if(!Check(bRestoreKeys,TEXT("reset waits for a separate confirmation")))return;
+        Hotkey(EKeys::ThumbMouseButton);
+        if(!Check(!bRestoreKeys&&KeyGroup==1&&FieldBindings.FindRef(EKeys::Zero)==EKeys::Z,
+            TEXT("Mouse Back only cancels the reset request and keeps the new binding")))return;
             Advance();return;
         }
         Shot(TEXT("cabin-key-move"));

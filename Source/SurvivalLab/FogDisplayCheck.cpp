@@ -1026,7 +1026,29 @@ void ARidgeController::DisplayBench()
     case 35:if(Click(EKeys::F1))Advance();break;
     case 36:Frame(Page==EFogPage::Instructions,TEXT("ui-21-guide"));break;
     case 37:Press(EKeys::Escape);Advance();break;
-    case 38:Press(EKeys::P);Advance();break;
+    case 38:
+        if(!Check(Page==EFogPage::Pause&&!S.bEnded&&UGameplayStatics::IsGamePaused(this),
+            TEXT("Esc from the pause guide keeps the parent and the world paused")))return;
+        Press(EKeys::P);Advance(3801);break;
+    case 3801:
+        if(!Check(Page==EFogPage::Field,TEXT("resume from parent")))return;
+        Press(EKeys::U);Advance();break;
+    case 3802:
+        if(!Check(Page==EFogPage::FieldOrders,TEXT("field orders before chart drilldown")))return;
+        V->SampleCount=S.MarkNode;
+        if(Click(EKeys::M))Advance();break;
+    case 3803:Frame(Page==EFogPage::District&&PanelReturn==EFogPage::FieldOrders,TEXT("map-from-orders"));break;
+    case 3804:if(Click(EKeys::M))Advance();break;
+    case 3805:
+        if(!Check(Page==EFogPage::FieldOrders&&V->SampleCount==S.MarkNode,TEXT("map corner returns to orders and keeps the mark")))return;
+        Press(EKeys::M);Advance();break;
+    case 3806:Press(EKeys::ThumbMouseButton);Advance();break;
+    case 3807:
+        if(!Check(Page==EFogPage::FieldOrders&&V->SampleCount==S.MarkNode,TEXT("Mouse Back returns to orders")))return;
+        Press(EKeys::Escape);Advance();break;
+    case 3808:
+        if(!Check(Page==EFogPage::Field&&!S.bEnded,TEXT("last layer resumes the live field")))return;
+        Press(EKeys::P);Advance(39);break;
     case 39:if(Click(EKeys::Home))Advance();break;
     case 40:Frame(Page==EFogPage::Confirm,TEXT("ui-22-abandon"));break;
     case 41:Press(EKeys::Escape);Advance();break;

@@ -115,7 +115,7 @@ public:
     void LaneBench();
     void LaneSample(const FVector& Start,const FVector& Axis,const FVector& Shot);
     int32 Choice=0,ShelfTop=0;
-    EFogPage ServiceReturn{};
+    EFogPage ServiceReturn{},PanelReturn{};
     int32 ServiceRow=0,ServiceTier=2,ServicePage=0,ServicePick=0,ServiceTile=INDEX_NONE;
     int32 ServiceRevision=INDEX_NONE,ServiceCount=0,ServiceIndex=0;
     FFogTile ServicePiece;

@@ -182,7 +182,7 @@ void FFogReach::Visit(AFogCabin& Cabin)
     Cabin.HallFocus=Cabin.CounterFocus=Cabin.CloseLook=0;
     const FVector To=Id<0?Cabin.GetActorLocation()+FogReach::Flats:CenterWorld(Cabin,Id)-FVector(480,0,0);
     FogReach::Move(PC,To,Id<0?-13:0);
-    Cabin.Tell(Id<0?FString(FogReach::Member(PC).IsValid()?TEXT("沿公路到白色地标，进入地块按 F 选址"):TEXT("可先勘察地形，回舱按 K 登记身份后选址")):FString(TEXT("回到地块   "))+FogReach::Name(Id));
+    Cabin.Tell(Id<0?FString(FogReach::Member(PC).IsValid()?TEXT("沿公路到白色地标，进入地块按 F 选址"):TEXT("可先查看地形，回舱按 K 登记身份后选址")):FString(TEXT("回到地块   "))+FogReach::Name(Id));
 }
 
 void FFogReach::Clear()

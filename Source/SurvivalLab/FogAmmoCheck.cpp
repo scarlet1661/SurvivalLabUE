@@ -1559,6 +1559,9 @@ void ARidgeController::AmmoBench()
         {
             if(!Check(Menu.Open()&&Find(Action::DiscardPack)>=0&&W.bHasPack,TEXT("dangerous action did not drop on first click")))return;
             Tap(EKeys::Escape);
+            if(!Check(Menu.Open()&&Find(Action::DiscardPack)<0&&Find(Action::Discard)>=0&&W.bHasPack,
+                TEXT("Escape cancels only the drop confirmation and leaves the backpack selected")))return;
+            Tap(EKeys::Escape);
         }
         if(Stage==224)
         {

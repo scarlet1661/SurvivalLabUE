@@ -32,7 +32,7 @@ namespace FogFitNote
         const int32 Missing=FogStore::Area(Item.Kind)+Grid.Used()-Grid.Capacity;
         if(Missing>0)return FString::Printf(TEXT("缺 %d 格"),Missing);
         if(Item.Cell!=INDEX_NONE)
-            return FFogGrid(Grid.Width,Grid.Capacity).Fits(Item)?TEXT("位置已占用，请挪位"):TEXT("放置越界，请挪位");
+            return FFogGrid(Grid.Width,Grid.Capacity).Fits(Item)?TEXT("位置已占用，请换位置"):TEXT("放置越界，请换位置");
         const auto Size=FogStore::Shape(Item.Kind,Item.bTurned);
         return FString::Printf(TEXT("缺 %d×%d 连续空格"),Size.X,Size.Y);
     }

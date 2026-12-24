@@ -178,7 +178,27 @@ void ARidgeController::RifleBenchCheck()
         if(!Test(H->BenchMag->IsVisible()&&L.Revision==V->Expected&&L.Count(Mixed)==1&&First()>=0&&Modified()<0,
             TEXT("preview model shows a magazine without actually taking it")))return;
         TakeFrame(TEXT("rifle-01-preview"));
-        if(!Test(Hit(EKeys::Enter),TEXT("seat the previewed physical magazine")))return;
+        const int Pick=GunChoice;
+        GunOrigin=FVector2D(GunYaw,GunTilt);bGunDrag=true;GunYaw+=21.f;
+        Hotkey(EKeys::Escape);
+        if(!Test(GunOpen()&&!bGunDrag&&GunYaw==float(GunOrigin.X)&&GunChoice==Pick,
+            TEXT("cancel the active drag before the uncommitted preview")))return;
+        if(!Test(Hit(EKeys::Escape),TEXT("cancel preview with the upper right button")))return;
+        Advance(304);return;
+    }
+    if(Stage==304)
+    {
+        if(!Test(GunOpen()&&GunChoice<0&&GunTarget.Piece.Cell==Cell&&L.Revision==V->Expected&&
+            L.Count(Mixed)==1&&!H->BenchMag->IsVisible(),TEXT("preview cancel keeps rifle and loose mag untouched")))return;
+        const int Pick=GunStock.IndexOfByPredicate([&](const auto& T){return T.Kind==Mixed;});
+        if(!Test(Pick>=0&&Hit(EKeys::F9,Pick),TEXT("pick the same magazine again")))return;
+        Advance(305);return;
+    }
+    if(Stage==305)
+    {
+        if(!Test(GunStock.IsValidIndex(GunChoice)&&GunStock[GunChoice].Kind==Mixed&&Hit(EKeys::Enter),
+            TEXT("seat the previewed physical magazine")))return;
+        Advance(5);return;
     }
     if(Stage==5)
     {

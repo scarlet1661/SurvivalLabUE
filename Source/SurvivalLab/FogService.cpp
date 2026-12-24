@@ -242,7 +242,7 @@ namespace FogService
             {
                 const FString Site=Position();
                 auto Block=[&](const FString& Cause){V.Report=FogFitNote::Reject(Site,Cause);return false;};
-                if(FamilySlot(Slot)!=(Personal?Primary:Vest))return Block(TEXT("部件不兼容"));
+                if(FamilySlot(Slot)!=(Personal?Primary:Vest))return Block(TEXT("部件不匹配"));
                 const int Incoming=Part?Fitting(Mount,Option):Lens?LensKind(Option):PlateKind(Option+1);
                 if(Personal&&bool(Option)!=(Tile>=0))return Block(Option?TEXT("储物柜缺")+Label(Incoming):TEXT("请先取消选择"));
                 if(Tile!=INDEX_NONE&&(!L.Shelves.IsValidIndex(Tile)||L.Shelves[Tile].Kind!=Incoming))
@@ -353,7 +353,7 @@ namespace FogService
         }
         else if((Slot!=Primary&&Slot!=OtherPrimary)||Socket<0||Socket>FFogGunTarget::Glass||
             (Incoming&&(Lens?!IsLens(Incoming->Kind):!IsFitting(Incoming->Kind)||(Incoming->Kind-Fittings)/2!=Socket)))
-            return Reject(TEXT("配件不兼容"));
+            return Reject(TEXT("配件不匹配"));
         if(W.Worn.Rank[Slot]<=0)return Reject(Armor?TEXT("先穿上防弹衣"):TEXT("先装备主武器"));
         if(Incoming&&!Incoming->State.Valid(Incoming->Kind))return Reject(TEXT("零件状态异常"));
         const bool Search=CacheId!=INDEX_NONE;
@@ -387,7 +387,7 @@ namespace FogService
         }
         if(Spec==W.Worn.Details[Slot])return Reject(!Incoming?TEXT("插槽为空"):Armor?
             TEXT("等级与耐久相同"):TEXT("已装同款"));
-        if(!Spec.Valid(Kind(Slot,W.Worn.Rank[Slot])))return Reject(TEXT("配件不兼容"));
+        if(!Spec.Valid(Kind(Slot,W.Worn.Rank[Slot])))return Reject(TEXT("配件不匹配"));
         if(At>=0)
         {
             if(!Next.Spares.RemoveSingle(Incoming->Kind))return Reject(TEXT("背包缺少此件"));
