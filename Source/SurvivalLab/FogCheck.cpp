@@ -17,6 +17,11 @@
 #include "Misc/CommandLine.h"
 
 #if !UE_BUILD_SHIPPING
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/HUD.h"
+
 void ARidgeController::FogBench()
 {
     auto* V=Voyage();
@@ -44,6 +49,7 @@ void ARidgeController::FogBench()
         return Condition;
     };
     auto& S=V->Round;
+    #include "FogExitSurvey.inl"
     if(!InFog())
     {
         if(V->Phase==0)
