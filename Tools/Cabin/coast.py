@@ -170,16 +170,9 @@ def pier(x):
 
 
 def hull(at, yaw, L, B, H, col, rake=0.):
-    """Small open boat from three sections, stern transom to a fine bow."""
-    a = math.radians(yaw); f = Vector((cos(a), sin(a), 0)); r = Vector((-sin(a), cos(a), 0)); at = Vector(at)
-    P, C = [], []
-    for v in (0., .5, 1.):
-        row, cs = [], []
-        for i in range(13):
-            s = 1 if i <= 6 else -1; t = (i if i <= 6 else 12 - i) / 6.
-            b = B / 2 * sin(pi * min(1., .25 + t * .75)) ** .6 * (.15 + .85 * v)
-            row.append(at + f * (L * (t - .5)) + r * s * b + Z * (H * (v - .35) + rake * (t - .5) * v)); cs.append(dye(col, .7 + .4 * v))
-        P.append(row); C.append(cs)
+    from launch import sections
+    P = sections(at, yaw, L, B, H, rake)
+    C = [[dye(col, .7 + .4*v) for _ in row] for v,row in zip((0.,.5,1.),P)]
     grid(P, C, 'Peak', wrap=True)
 
 

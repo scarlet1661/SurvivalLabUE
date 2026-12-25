@@ -12,7 +12,7 @@ green='234544'; step='666d6c'; gold='d9a753'
 def text(t,p,w,h,c=light,m='Glow'):
     sign(t,p,w,h,c,-X,Z,m,'DispatchHeavy')
 
-def middle_bay():
+def middle_bay(city=False):
     # Original profile, but cut the saloon around the central double doors.
     for d in (-1,1):
         for z,w,b,h,c in ((157,1493,319,134,'d2d6ca'),(239,1497,310,80,tar),
@@ -27,24 +27,24 @@ def middle_bay():
         box((d*128,-160,213),(35,4,71),tar,'Glass')
     box((0,149,193),(280,22,215),'ced0bf')
     box((0,132,188),(144,14,116),green)
-    text('04',(0,123,218),74,40)
+    text('B' if city else '04',(0,123,218),74,40)
     text('南线',(0,123,171),64,27)
     box((0,0,101),(294,327,6),step)
     box((0,-155,104),(147,15,3),gold)
     box((0,0,309),(1481,296,33),'d5dad2')
     box((0,-30,291),(113,209,5),light,'Glow')
     box((0,-161,308),(226,9,22),teal)
-    text('04   南线',(0,-167,308),119,16)
+    text('B   接驳' if city else '04   南线',(0,-167,308),119,16)
 
-def shuttle():
-    for i in range(-1,2):
+def shuttle(city=False):
+    for i in ((0,) if city else range(-1,2)):
         cx=i*1560
         box((cx,0,71),(1484,280,55),ink)
         if i:
             box((cx,0,157),(1493,319,134),'d2d6ca')
             box((cx,0,239),(1497,310,80),tar)
             box((cx,0,300),(1481,296,51),'d5dad2')
-        else:middle_bay()
+        else:middle_bay(city)
         box((cx,0,332),(1278,244,24),grey)
         for j in [-1,1]:
             box((cx+j*680,0,343),(83,214,28),ink)
@@ -69,13 +69,13 @@ def shuttle():
                     pipe((x,116*j,45),(x,153*j,45),44,tar,'Rubber',12)
                     pipe((x,153*j,45),(x,157*j,45),20,iron,n=9)
             if i:sign('NORTH  09',(cx,162*j,172),190,20,ink,X*j,Z)
-        if i!=1:box((cx+780,0,181),(75,280,255),iron,'Rubber')
-        if i:
-            x=cx+746*i
-            slab((x,147,316),(x,-147,316),(x+i*73,147,148),navy,'Glass',11)
-            box((x+i*34,0,132),(89,276,62),teal)
-            for j in (-1,1):box((x+i*78,101*j,144),(11,37,18),'fff1b7','Glow')
-    export('SM_NorthShuttle')
+        if not city and i!=1:box((cx+780,0,181),(75,280,255),iron,'Rubber')
+        for end in ((-1,1) if city else ((i,) if i else ())):
+            x=cx+746*end
+            slab((x,147,316),(x,-147,316),(x+end*73,147,148),navy,'Glass',11)
+            box((x+end*34,0,132),(89,276,62),teal)
+            for j in (-1,1):box((x+end*78,101*j,144),(11,37,18),'fff1b7','Glow')
+    export('SM_SouthSingle' if city else 'SM_NorthShuttle')
 
 def portal():
     # From 04 to the board edge: the old concrete railway plinth is 94 cm high.

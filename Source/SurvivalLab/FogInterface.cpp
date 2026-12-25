@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogDistrict.h"
 #include "FogKeyHints.h"
 #include "FogChartMarks.h"
 #include "RidgeCharacter.h"
@@ -670,7 +671,9 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         const FString Code=S.City()?FString(Me.Exit==Fog::West?TEXT("A"):TEXT("B")):
             FString::Printf(TEXT("%02d"),Me.Exit-Fog::West+1);
         FogMarks::Exit(*this,{CX-187,B+41},*Code,Moss,false,true,true);
-        Type(Run->PlaceName(Me.Exit)+FString(TEXT("   撤离中")),CX-159,B+29,243,20,Ivory,Heavy);
+        const bool Street=S.MapId==Fog::Tiger||S.MapId==Fog::Hall;
+        const TCHAR* Ride=Street?(Me.Exit==Fog::West?TEXT("   候船中"):TEXT("   候车中")):TEXT("   撤离中");
+        Type(Run->PlaceName(Me.Exit)+FString(Ride),CX-159,B+29,243,20,Ivory,Heavy);
         Type(PC->KeyName(EKeys::F)+TEXT(" 取消   ·   离开候乘区也会取消"),CX-159,B+55,243,15,Paper);
         Type(FString::Printf(TEXT("%.1f s"),FMath::Max(.1f,Need-Me.Waiting)),CX+95,B+39,103,26,Moss,Dial,1);
         Meter(CX-222,B+72,444,5,Me.Waiting/Need,Moss);

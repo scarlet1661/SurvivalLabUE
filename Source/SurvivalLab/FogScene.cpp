@@ -1,4 +1,5 @@
 #include "FogRun.h"
+#include "FogDistrict.h"
 #include "FogSun.h"
 #include "RidgeController.h"
 #include "Engine/StaticMeshActor.h"
@@ -55,11 +56,13 @@ void AFogRun::MountStations()
         return Part;
     };
     PrepareNight([&](const TCHAR* Name){return Mesh(Name);});
-    if(R().City())return;
-    // Environmental repairs follow the source level's world origin and
-    // deliberately add no collision, navigation, cover or searchable stock.
-    Weathering=Mesh(R().MapId==1?TEXT("WearBasin"):TEXT("WearNorth"));
-    if(Weathering)Weathering->SetCastShadow(false);
+    if(!R().City())
+    {
+        // Environmental repairs follow the source level's world origin and
+        // deliberately add no collision, navigation, cover or searchable stock.
+        Weathering=Mesh(R().MapId==1?TEXT("WearBasin"):TEXT("WearNorth"));
+        if(Weathering)Weathering->SetCastShadow(false);
+    }
     // Mechanical parts use each real site's pivot. The mesh for the return
     // car sits over the existing boundary, beyond the player trigger.
     auto Mount=[&](const TCHAR* Name,int Id)
@@ -84,6 +87,49 @@ void AFogRun::MountStations()
         Box->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
         Box->RegisterComponent();
     };
+    if(R().City())
+    {
+        const bool Hall=R().MapId==Fog::Hall;
+        if(!Hall&&R().MapId!=Fog::Tiger)return;
+        // The two landings belong to the West Walk, even when viewed from
+        // the adjoining bank. Neither adds a second gate or an interaction.
+        if(GetNetMode()==NM_Standalone)for(double Y:{-2360.,8520.})
+        {
+            if(auto* Hull=Mesh(TEXT("BayFerry")))
+            {
+                Hull->SetWorldLocation(FVector(-6665,Y,0)-Fog::FStreet::QuayDelta(R().MapId));
+                if(auto* Saloon=Mesh(TEXT("ReturnCabin"),Hull))
+                    Saloon->SetRelativeLocationAndRotation(FVector(218,0,-7.6),FRotator(0,180,0));
+            }
+        }
+        auto* Pier=Mount(Hall?TEXT("HallDock"):TEXT("TigerDock"),Fog::West);
+        const double End=Hall?510.:570.;
+        for(double D:{-1.,1.})Bumper(Pier,{End*.5+25,D*156,56},{End*.5-98,5,56});
+        auto* Stand=Mount(Hall?TEXT("HallCourt"):TEXT("TigerRail"),Fog::East);
+        // First riser is outside the last admissible capsule. Nothing on
+        // the through street or the adjacent service walk acquires a gate.
+        const int Count=Hall?3:6;
+        for(int Step=0;Step<Count;++Step)
+        {
+            const double H=(Step+1)*(Hall?21.5:104./6.);
+            Bumper(Stand,{Hall?90.+37*Step:85.+23*Step,0,H*.5},{Hall?18.5:11.5,92,H*.5});
+        }
+        for(double D:{-1.,1.})Bumper(Stand,{138,D*97,53},{60,4,53});
+        if(Hall)
+        {
+            auto* Wheels=Mount(TEXT("YardLane"),Fog::East);
+            if(auto* Bus=Mesh(TEXT("ReturnCabin"),Wheels))
+                Bus->SetRelativeLocation(FVector(113,0,63));
+            Bumper(Wheels,{350,0,166},{120,317,167});
+        }
+        else if(auto* Train=Mesh(TEXT("SouthSingle")))
+        {
+            Train->SetWorldLocationAndRotation(Spot(Fog::East)+FVector(375,0,1),FRotator(0,-90,0));
+            Bumper(Train,{0,0,160},{742,167,161});
+            for(double D:{-1.,1.})Bumper(Train,{D*777,0,180},{36,143,78});
+        }
+        return;
+    }
     for(int Gate=Fog::West;Gate<=Fog::Air;++Gate)
     {
         Mount(TEXT("Checkpoint"),Gate);
