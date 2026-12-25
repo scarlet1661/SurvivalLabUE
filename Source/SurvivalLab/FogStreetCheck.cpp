@@ -361,6 +361,7 @@ void ARidgeController::StreetTest()
         const auto Angle=(StreetSteps[0]-Here).Rotation();
         SetControlRotation(FRotator(0,Angle.Yaw,0));return false;
     };
+#include "FogLabFlow.inl"
     if(Campus&&(Stage==6||Stage>=60))
     {
         auto Approach=[&](int Id,int Step)
@@ -533,6 +534,7 @@ void ARidgeController::StreetTest()
                     !Run->LabGateBlocker()&&Run->GateNote(Fog::East,W)==TEXT("把核心区黑匣装进背包")&&
                     !GetWorld()->LineTraceTestByChannel({160,0,142},{501,0,142},ECC_Visibility,FCollisionQueryParams(NAME_None,false,Runner())),
                     TEXT("opening physically cleared, fast return still locked")))return;
+                if(LabFlow&&!Proof(CartRoute(true),TEXT("cart clears both workbenches and turns toward the lift")))return;
                 for(int I=0;I<35;++I)
                 {
                     const auto Way=Run->Path.To(Here,Run->Spot(I),true,false);
@@ -558,6 +560,7 @@ void ARidgeController::StreetTest()
                 if(!Proof(!Run->Open(Fog::East,W),TEXT("records-room reward alone cannot operate freight lift")))return;
                 Hotkey(EKeys::U);Hotkey(EKeys::Six);Hotkey(EKeys::Enter);
                 if(!Proof(S.MarkNode==17&&Run->Objective()==17,TEXT("secondary map key for core cabinet")))return;
+                if(LabFlow){Navigate({6940,-1150,0},720);return;}
                 Approach(17,51);return;
             case 51:
                 if(Here.X>4250&&Frame(TEXT("lab-04-aisle")))return;
@@ -756,6 +759,7 @@ void ARidgeController::StreetTest()
     }
     if(Stage==6&&Elapsed>.32f)
     {
+        if(LabFlow){Navigate({-3320,833,0},710);return;}
         if(Lab&&East){Navigate({-300,224,0},40);return;}
         if(!Hall)
         {
@@ -852,6 +856,7 @@ void ARidgeController::StreetTest()
     }
     if(Stage==8)
     {
+        if(LabFlow&&Here.X>7700&&Here.Y>640&&Frame(TEXT("work-06-turn")))return;
         if(Elapsed>85)
         {
             if(!StreetSteps.IsEmpty())UE_LOG(LogTemp,Error,TEXT("STREET_BLOCK aiming for %s v=%s"),
@@ -882,7 +887,7 @@ void ARidgeController::StreetTest()
                 return;
             }
         }
-        if(East&&Here.X>4900&&Frame(TEXT("street-04b-yard")))return;
+        if(East&&!LabFlow&&Here.X>4900&&Frame(TEXT("street-04b-yard")))return;
         // Do not drop a bend a full grid cell early when sprinting past crates.
         const double ReachCorner=(Hall&&East)||Lab||Campus?16.:45.;
         while(!StreetSteps.IsEmpty()&&FVector::Dist2D(Here,StreetSteps[0])<ReachCorner)

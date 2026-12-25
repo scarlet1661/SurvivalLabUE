@@ -6,6 +6,14 @@
 #include "Engine/StaticMesh.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
+
+namespace LabFit
+{
+    struct FPart{FVector At,Half;};
+    #include "FogLabFit.inl"
+}
+
 
 // Each leaf shares its actor with the blocking volume. The 06 pivot is 304 cm
 // behind the face in the original cabin authoring frame. Opening never sweeps
@@ -37,6 +45,38 @@ void AFogRun::BuildLab()
     // The same laboratory shell can be at the level origin or streamed under
     // the hall. Resolve the laboratory datum even when the hall owns Points.
     const auto Origin=R().StreetBase(Fog::Lab);
+    // Same datum for direct deployment and walking through the hall link.
+    auto* Dressing=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/SM_LabRooms.SM_LabRooms"));
+    if(!Dressing){bMapFault=true;return;}
+    auto* Rooms=NewObject<UStaticMeshComponent>(this,NAME_None,RF_Transient);
+    Rooms->SetMobility(EComponentMobility::Movable);
+    Rooms->SetStaticMesh(Dressing);
+    Rooms->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Rooms->SetCanEverAffectNavigation(false);
+    Rooms->SetWorldLocation(Origin);
+    Rooms->RegisterComponent();
+    for(const auto& Part:LabFit::Parts)
+    {
+        const FTransform Pose(Origin+Part.At);
+        auto* Wall=GetWorld()->SpawnActorDeferred<ARidgeBarrier>(ARidgeBarrier::StaticClass(),Pose,nullptr,nullptr,
+            ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+        if(!Wall){bMapFault=true;return;}
+        Wall->HalfSize=Part.Half;Wall->Lane=INDEX_NONE;
+        Wall->Tags.Add(TEXT("LabDivider"));
+        Wall->FinishSpawning(Pose);
+    }
+    for(const FVector& P:LabFit::Lamps)
+    {
+        auto* Lamp=NewObject<UPointLightComponent>(this,NAME_None,RF_Transient);
+        Lamp->SetMobility(EComponentMobility::Movable);
+        Lamp->SetWorldLocation(Origin+P);
+        Lamp->SetLightColor(FLinearColor(.81f,.94f,1.f));
+        Lamp->SetSourceRadius(18.f);
+        Lamp->SetIntensity(P.X>6200&&P.X<7300?2450.f:5310.f);
+        Lamp->SetAttenuationRadius(640.f);
+        Lamp->SetCastShadows(false);
+        Lamp->RegisterComponent();
+    }
     auto Fixture=[&](const TCHAR* Key,bool Freight,USceneComponent* Parent=nullptr)
     {
         auto* AssetPart=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Key,Key));
