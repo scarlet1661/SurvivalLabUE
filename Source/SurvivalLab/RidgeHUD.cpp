@@ -426,14 +426,15 @@ void ARidgeHUD::DrawHUD()
     if(PC->Page==EFogPage::Field&&Run&&Run->bReady&&Run->Player().Exit>=0)return;
     const bool Carry=PC->LiveKit()||PC->Page==EFogPage::Transfer;
     const bool HasNotice=PC->MessageEnd>GetWorld()->GetRealTimeSeconds()&&!PC->Message.IsEmpty();
-    FString Receipt;
-    if(!HasNotice&&Carry&&Run&&Run->bReady&&!Run->R().bEnded)
+    FString Banner=HasNotice?PC->Message:FString();
+    if(Run&&Run->bReady&&!Run->R().bEnded&&!Run->R().Runners.IsEmpty()&&
+        (Carry||PC->Page==EFogPage::Field)&&!Run->Sighting())
     {
-        const auto& Feed=Run->FieldFeed;
-        Receipt=Feed.ShowingOrder(Run->R().Elapsed)?Feed.Order:Feed.Loot(Run->R().Elapsed);
+        const auto& Self=Run->Player();
+        Banner=Run->FieldFeed.Banner(Run->R().Elapsed,Banner,Carry,
+            Self.Activity!=EFogActivity::None||!FFogFieldFeed::Danger(Self).IsEmpty());
     }
-    if(!HasNotice&&Receipt.IsEmpty())return;
-    const FString& Banner=HasNotice?PC->Message:Receipt;
+    if(Banner.IsEmpty())return;
     if(PC->Page!=EFogPage::Field&&!Carry&&PC->Page!=EFogPage::District)return;
     // During a stroke the lower notice band crosses the magazine lip,
     // especially at 70 degrees. Keep the timer and stop key at the bottom.

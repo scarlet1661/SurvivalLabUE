@@ -145,6 +145,8 @@ void ARidgeController::ViewPage(EFogPage NewPage)
         RestoreShelf(ShelfTop,ARidgeHUD::ShelfPage,NewPage==EFogPage::Warehouse);
     BagPick=ReservePick=WearPick=SearchPick=INDEX_NONE;VaultPick={};bItemInfo=false;UpgradeTo=2;
     MessageEnd=0;
+    if(NewPage==EFogPage::Pause)
+        if(auto* Run=Fog())Run->FieldFeed={};
     auto* Match=NewPage==EFogPage::Resolve?Fog():nullptr;
     const bool Falling=Match&&(Match->ShowingLoss()||Match->Ride.Showing());
     if(Match&&!Falling&&Match->BookStart<0.)Match->BookStart=GetWorld()->GetRealTimeSeconds();

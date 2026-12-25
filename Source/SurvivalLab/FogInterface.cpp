@@ -636,7 +636,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         }
         // Inline progress already gives the next action. Keep unrelated events
         // and inventory receipts below it, never in front of a step or an optic.
-        if(!Ch->bClose&&Feed.ShowingOrder(S.Elapsed)&&(!HasCard||
+        if((!Ch->bClose||Feed.bOrderLoss)&&Feed.ShowingOrder(S.Elapsed)&&(!HasCard||
             !(Feed.Order.EndsWith(FogGoal::Following(S,7)?Run->ParcelBrief():Run->OrderBrief()))))
         {
             Wash(RailX,RailY,407,38,Opacity(Carbon,.91f),Opacity(Carbon,.66f));
@@ -645,19 +645,23 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
             Type(Feed.Order,RailX+37,RailY+19,359,16,Ivory,Heavy);
             RailY+=43;
         }
-        if(!Ch->bClose&&Me.Exit<0&&!Me.Condition.Obscured())
+        if(Me.Exit<0&&!PC->RemedyOpen())
         {
-            int Shown=0;
-            for(int I=Feed.Items.Num()-1;I>=0&&Shown<2;--I)
+            const auto* Row=Feed.Latest(S.Elapsed);
+            for(int I=0;I<2&&Row;++I)
             {
-                const auto& Item=Feed.Items[I];
-                if(Item.Until<=S.Elapsed)break;
-                const auto A=FMath::Min(1.f,float(Item.Until-S.Elapsed)*4.f);
+                if(!Row->bOut&&(Ch->bClose||Me.Condition.Obscured()))break;
+                const float A=FMath::Min(1.f,float(Row->Until-S.Elapsed)*4.f);
                 const float X=RailX+85;
-                Wash(X,RailY,322,30,Opacity(Carbon,.71f*A),Opacity(Carbon,.46f*A));
-                Type(TEXT("+  ")+Item.Name,X+10,RailY+15,198,16,Opacity(Moss,A),Heavy);
-                Type(FString::Printf(TEXT("× %d %s"),Item.Count,*Item.Unit),X+210,RailY+15,101,16,Opacity(Paper,A),Body,1);
-                RailY+=33;++Shown;
+                const auto Hue=Row->bOut?Warm:Moss;
+                Wash(X,RailY,322,30,Opacity(Carbon,.78f*A),Opacity(Carbon,.60f*A));
+                Panel(X,RailY,3,30,Opacity(Hue,A));
+                const auto ItemText=Row->Action.IsEmpty()?Row->Name:Row->Action+TEXT(" · ")+Row->Name;
+                Type(ItemText,X+11,RailY+15,184,16,Opacity(Hue,A),Heavy);
+                const FString Net=Row->bOut?TEXT("合计 ")+Row->Amount():Row->Amount();
+                Type(Net,X+198,RailY+15,113,16,Opacity(Paper,A),Body,1);
+                RailY+=33;
+                Row=Feed.Latest(S.Elapsed,Row);
             }
         }
     }

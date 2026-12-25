@@ -433,6 +433,7 @@ void AFogRun::Prepare()
         TEXT("中转箱    /    F 搜索"):Round.MapId==Fog::Lab?
         TEXT("候检座椅旁有物资    /    F 拾取    G 摆放"):Player().Worn.Empty()?TEXT("空手入场    /    靠近 01 号箱按 F 搜索"):
         Player().Worn.Borrowed()?TEXT("借用装备出发    /    撤离后归还"):TEXT("配装已就绪    /    M 查看撤离点")));
+    FieldFeed.Welcome=Local->Message;
     UE_LOG(LogTemp,Display,TEXT("FOG_READY restored=%d actors=%d cases=%d points=%d solids=%d seed=%d visitor=%d"),
         Restore,Round.Runners.Num(),Round.Caches.Num(),Points.Num(),Path.Blocks.Num(),Round.Seed,Round.Visitor);
 }

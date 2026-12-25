@@ -55,7 +55,7 @@ bool AFogRun::Stow(int32 Item,int32 BagTile,const FFogTile* Place)
     if(!HasLoad(W)&&R().Focus==1)Track(0);
     W.Body->ItemCue(Item,true);
     NextHint=0;
-    Notify(0,TEXT("已放回箱内，其他行动员也能取走。"));
+    FieldFeed.Collect(R().Elapsed,Item,Fog::Goods(Item).Title,-1,-Fog::Goods(Item).Value,TEXT("件"),TEXT("放回箱内"));
     return true;
 }
 void AFogRun::Recycle(int32 Id)
@@ -80,7 +80,9 @@ void AFogRun::Recycle(int32 Id)
     }
     ApplyCargo(W);W.bRecycled=true;
     W.Body->Cue(TEXT("zip"),.23f);
-    Notify(Id,TEXT("已消耗线轴和电芯，补充一个急救包。"));
+    if(!Id)for(const int32 K:{0,2})
+        FieldFeed.Collect(R().Elapsed,K,Fog::Goods(K).Title,-1,-Fog::Goods(K).Value,TEXT("件"),TEXT("已消耗"));
+    Notify(Id,TEXT("急救包 +1"));
 }
 int32 AFogRun::Assignment()const
 {

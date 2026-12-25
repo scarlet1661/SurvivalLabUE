@@ -268,7 +268,8 @@ bool AFogRun::CollectExtra(int32 NodeId,int32 K,bool Wear,const FFogTile* Select
     ApplyCargo(W);
     if(auto* P=Node(NodeId))P->ShowStock(*C,NodeId>=Fog::FirstDrop&&!C->bSupply);
     if(Sighting())Notify(0,FString(Quick?TEXT("已放进快取区    "):TEXT("已放进背包    "))+Label(K));
-    else FieldFeed.Collect(R().Elapsed,K,FString(Quick?TEXT("快取 · "):TEXT("背包 · "))+Label(K));
+    else if(IsBox(K))FieldFeed.Collect(R().Elapsed,PacketLike(K,1),FString(Series(Family(K)).Name)+TEXT("弹"),Rounds(K),0,TEXT("发"));
+    else FieldFeed.Collect(R().Elapsed,K,Label(K),1,0,TEXT("件"),Quick?TEXT("快取"):TEXT("背包"));
     W.Body->ItemCue(K,true);return true;
 }
 bool AFogRun::ReleaseExtra(int32 K,int32 Container,int32 QuickSlot,int32 BagTile,const FFogTile* Place)
@@ -309,6 +310,13 @@ bool AFogRun::ReleaseExtra(int32 K,int32 Container,int32 QuickSlot,int32 BagTile
         }
         ApplyCargo(W);W.Body->ItemCue(K,true);
     };
+    auto ReturnNotice=[&](const TCHAR* Where)
+    {
+        using namespace FogStore;
+        if(Sighting()){Notify(0,Where);return;}
+        if(IsBox(K))FieldFeed.Collect(R().Elapsed,PacketLike(K,1),FString(Series(Family(K)).Name)+TEXT("弹"),-Rounds(K),0,TEXT("发"),Where);
+        else FieldFeed.Collect(R().Elapsed,K,Label(K),-1,0,TEXT("件"),Where);
+    };
     if(Container>=0)
     {
         auto* Bin=R().Cache(Container);
@@ -321,7 +329,7 @@ bool AFogRun::ReleaseExtra(int32 K,int32 Container,int32 QuickSlot,int32 BagTile
         Bin->Placement=MoveTemp(Trial.Tiles);
         Commit();
         if(auto* Point=Node(Container))Point->ShowStock(*Bin,Container>=Fog::FirstDrop&&!Bin->bSupply);
-        Notify(0,TEXT("已放回容器。"));return true;
+        ReturnNotice(TEXT("放回容器"));return true;
     }
     auto& C=R().Caches.AddDefaulted_GetRef();
     C.Position=W.Body->FootPoint();
@@ -332,7 +340,7 @@ bool AFogRun::ReleaseExtra(int32 K,int32 Container,int32 QuickSlot,int32 BagTile
         Notify(0,TEXT("无法放下，装备已保留。"));return false;
     }
     Commit();
-    Notify(0,TEXT("已放在脚边，可重新拾取。"));return true;
+    ReturnNotice(TEXT("放在脚边"));return true;
 }
 
 bool AFogRun::Protect(int32 Item,bool RemoveOnly,int32 BagTile,const FFogTile* Place,int32 VaultTile)

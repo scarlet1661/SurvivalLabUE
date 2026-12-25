@@ -1,6 +1,6 @@
 // Isolated field HUD rehearsal. Seed a visible case and wounds, then use
 // real collection, packing, sights, inventory and boarding state machines.
-if(FParse::Param(FCommandLine::Get(),TEXT("RidgeHudPriority")))
+
 {
     using namespace FogStore;
     if(!InFog())
@@ -50,6 +50,23 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeHudPriority")))
         Require(Example.Items.Num()==1&&Example.Items[0].Count==1,TEXT("expired stack starts at one"));
         Require(FFogFieldFeed::NearSight(683,384,1366,768,0,0)&&
             !FFogFieldFeed::NearSight(683,468,1366,768,14,20),TEXT("centre suppressed, shifted navigation visible"));
+        Example.Collect(7.1,1,TEXT("甲"),-1,0,TEXT("件"),TEXT("放回"));
+        Require(Example.Items.Num()==1&&Example.Items.Last().Count==0&&Example.Loot(7.1).Contains(TEXT("合计 0 件")),TEXT("return cancels gain"));
+        Example.Collect(7.2,80,TEXT("弹"),17,0,TEXT("发"));
+        Example.Collect(7.3,80,TEXT("弹"),-5,0,TEXT("发"),TEXT("放回"),12);
+        Example.Collect(7.4,81,TEXT("弹"),4,0,TEXT("发"));
+        Require(Example.Items.Num()==3&&Example.Latest(7.5)&&Example.Latest(7.5)->Kind==80&&
+            Example.Loot(7.5).Contains(TEXT("合计 +12 发"))&&Example.Loot(7.5).Contains(TEXT("原位剩 12 发")),
+            TEXT("round change, last remainder and different calibres are independent"));
+        Example.Collect(7.6,2,TEXT("乙"),-1,-300,TEXT("件"),TEXT("放下"));
+        Example.Collect(7.7,3,TEXT("材料"));
+        Require(Example.Banner(7.8,TEXT("已完成"),true,false).Contains(TEXT("−1 件")),TEXT("loss survives other gains"));
+        Example.Objective(TEXT("缺少物资"),7.9,true);
+        Require(Example.Banner(8.,TEXT("已完成"),true,false)==TEXT("缺少物资"),TEXT("eligibility loss takes priority over success"));
+        Example.Interrupted(8.,TEXT("中断"));
+        Require(Example.Banner(8.1,TEXT("已完成"),false,true)==TEXT("中断")&&
+            Example.Banner(8.1,TEXT("已完成"),true,true)==TEXT("中断")&&
+            Example.Banner(13.,FString(),true,false).IsEmpty(),TEXT("interruption beats success in play and panels and expires"));
         W.Cargo.Reset();W.Layout.Reset();W.Spares.Reset();W.AreaMask=0;
         W.Worn.Pouches={Mag,Supply(0,10,true)};W.Worn.PocketCells={0,3};W.Worn.PocketLayers.Reset();
         Run->ApplyCargo(W);
@@ -75,7 +92,19 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeHudPriority")))
     case 3:
         if(!Guard(!Ch->bClose&&S.bManualTrack&&Feed.ShowingOrder(S.Elapsed)&&
             !Feed.Loot(S.Elapsed).IsEmpty()&&!FFogFieldFeed::Danger(W).IsEmpty(),TEXT("simultaneous field layers")))return;
-        Snap(TEXT("hud-injured"));return;
+        Require(Feed.Banner(S.Elapsed,Feed.Welcome,false,true).IsEmpty(),TEXT("no obsolete entry notice under urgent wound"));
+        Capture(TEXT("hud-injured"));Advance(203);return;
+    case 203:
+        if(!Guard(Run->Stow(1)&&W.Count(1)==1&&Feed.Items.Num()==1&&Feed.Items[0].Count==1&&
+            Feed.Items[0].Value==Fog::Goods(1).Value&&Feed.Loot(S.Elapsed).Contains(TEXT("合计 +1 件")),
+            TEXT("two items in, one back to the case leaves exactly one")))return;
+        Advance(204);return;
+    case 204:
+        Capture(TEXT("hud-return"));Advance(205);return;
+    case 205:
+        if(!Guard(Run->TakeOne(W,1)&&W.Count(1)==2&&Feed.Items.Num()==1&&Feed.Items[0].Count==2&&!Feed.Items[0].bOut,
+           TEXT("retrieving the returned item restores the net count")))return;
+        Advance(4);return;
     case 4:
         Key(EKeys::RightMouseButton);Advance();return;
     case 5:
@@ -108,7 +137,10 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeHudPriority")))
         Key(EKeys::F);KeyUp(EKeys::F);
         if(!Guard(W.Activity==EFogActivity::None&&!Run->Prompt().Contains(TEXT("压弹")),*FString::Printf(TEXT("cancel clears action in same input (page=%d work=%d exit=%d prompt=%s)"),int(Page),int(W.Activity),int(W.Exit),*Run->Prompt())))return;
         Advance(102);return;
-    case 102:Snap(TEXT("hud-stopped-bag"));return;
+    case 102:
+        Require(Feed.Stopped(S.Elapsed)&&Feed.Banner(S.Elapsed,TEXT("已完成"),true,true).Contains(TEXT("已停")),
+            TEXT("cancel result still present after next frame"));
+        Snap(TEXT("hud-stopped-bag"));return;
     case 103:Press(EKeys::Tab);Advance(12);return;
     case 12:
         if(!Guard(Page==EFogPage::Field&&W.Activity==EFogActivity::None,TEXT("returned from bag")))return;
@@ -161,6 +193,18 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeHudPriority")))
     case 26:
         if(!Guard(Page==EFogPage::Health&&CarePick==Patch&&MessageEnd<=GetWorld()->GetRealTimeSeconds(),
             TEXT("reopen injury has no old stop notice")))return;
+        ViewPage(EFogPage::Field);
+        Feed.Interrupted(S.Elapsed,TEXT("已停止"));
+        Feed.Collect(S.Elapsed,1,TEXT("材料"));
+        Feed.Objective(TEXT("条件已满足"),S.Elapsed);
+        Press(EKeys::P);Advance();return;
+    case 27:
+        if(!Guard(Page==EFogPage::Pause&&Feed.Banner(S.Elapsed,FString(),true,false).IsEmpty()&&
+            Feed.Items.IsEmpty()&&!Feed.ShowingOrder(S.Elapsed)&&!Feed.Stopped(S.Elapsed),*FString::Printf(TEXT("pause clears all transient receipts page=%d pause=%d items=%d order=%d stop=%d"),int(Page),int(EFogPage::Pause),Feed.Items.Num(),int(Feed.ShowingOrder(S.Elapsed)),int(Feed.Stopped(S.Elapsed)))))return;
+        Press(EKeys::Escape);Advance();return;
+    case 28:
+        Require(Page==EFogPage::Field&&Feed.Banner(S.Elapsed,FString(),false,true).IsEmpty()&&
+            !FFogFieldFeed::Danger(W).IsEmpty(),TEXT("resume keeps injury but cannot replay frozen popups"));
         Advance();return;
     default:EndBench();return;
     }

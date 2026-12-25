@@ -102,7 +102,7 @@ bool AFogRun::BeginCare(int32 Id,int32 Site,int32 Item,int32 Index,bool Pocket)
     Job.Total=Job.Remaining=W.ActivityTime;
     Ch->BeginFieldAid(Item,Site);
     Ch->Cue(TEXT("unzip"),.22f);
-    if(!Id&&Local)Local->MessageEnd=0;
+    if(!Id&&Local){Local->MessageEnd=0;FieldFeed.StopUntil=-1.;}
     return true;
 }
 

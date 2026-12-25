@@ -12,19 +12,46 @@ struct FFogFieldFeed
         int32 Count;
         int32 Value;
         double Until;
+        FString Action;
+        int32 Left;
+        bool bOut;
+        FString Amount()const
+        {
+            return FString::Printf(TEXT("%s%d %s"),Count>0?TEXT("+"):Count<0?TEXT("−"):TEXT(""),FMath::Abs(Count),*Unit);
+        }
+        FString Line()const
+        {
+            FString Text=Action.IsEmpty()?Name:Action+TEXT(" · ")+Name;
+            Text+=(bOut?TEXT("    合计 "):TEXT("    "))+Amount();
+            if(Left>0)Text+=FString::Printf(TEXT("    原位剩 %d 发"),Left);
+            else if(Value>0)Text+=FString::Printf(TEXT("    估值 %d CR"),Value);
+            return Text;
+        }
     };
     TArray<FReceipt> Items;
-    FString Order;
-    double OrderUntil=-1.;
-    void Objective(const FString& Detail,double Now)
+    FString Order,Stop,Welcome;
+    double OrderUntil=-1.,StopUntil=-1.;
+    bool bOrderLoss=false;
+    void Objective(const FString& Detail,double Now,bool Loss=false)
     {
         Order=Detail;
         OrderUntil=Now+4.2;
+        bOrderLoss=Loss;
     }
     bool ShowingOrder(double Now)const{return Now<OrderUntil&&!Order.IsEmpty();}
-    void Collect(double Now,int32 Kind,const FString& Name,int32 Count=1,int32 Value=0,const TCHAR* Unit=TEXT("件"))
+    void Interrupted(double Now,const FString& Text){Stop=Text;StopUntil=Now+2.;}
+    void PackingStopped(double Now,const FFogPacking& Job)
     {
-        if(Count<=0)return;
+        Interrupted(Now,FString::Printf(TEXT("%s已停 · 已%s %d 发 · 弹匣 %d / %d 发"),
+            Job.bUnload?TEXT("卸弹"):TEXT("压弹"),Job.bUnload?TEXT("卸出"):TEXT("压入"),Job.Done,
+            FogStore::Rounds(Job.Mag.Kind),FogStore::ClipSize(Job.Mag.Kind)));
+    }
+    bool Stopped(double Now)const{return Now<StopUntil&&!Stop.IsEmpty();}
+    void Collect(double Now,int32 Kind,const FString& Name,int32 Count=1,int32 Value=0,const TCHAR* Unit=TEXT("件"),
+        const FString& Action={},int32 Left=0)
+    {
+        if(!Count)return;
+        const bool Out=Count<0;
         Items.RemoveAll([Now](const auto& It){return Now>=It.Until;});
         const int32 Earlier=Items.IndexOfByPredicate([&](const auto& It){return It.Kind==Kind&&It.Name==Name&&It.Unit==Unit;});
         if(Earlier>=0)
@@ -33,16 +60,36 @@ struct FFogFieldFeed
             Value+=Items[Earlier].Value;
             Items.RemoveAt(Earlier);
         }
-        if(Items.Num()==3)Items.RemoveAt(0);
-        Items.Add(FReceipt{Kind,Name,Unit,Count,Value,Now+2.7});
+        // Keep one short-lived total per actual stock type. Only two rows are painted.
+        Items.Add(FReceipt{Kind,Name,Unit,Count,Value,Now+2.7,Action,Left,Out||Count<0});
+    }
+    const FReceipt* Latest(double Now,const FReceipt* Skip=nullptr)const
+    {
+        const FReceipt* Found=nullptr;
+        for(int I=Items.Num()-1;I>=0;--I)
+        {
+            const auto& It=Items[I];
+            if(It.Until<=Now)break;
+            if(&It==Skip)continue;
+            if(It.bOut)return &It;
+            if(!Found)Found=&It;
+        }
+        return Found;
     }
     FString Loot(double Now)const
     {
-        if(Items.IsEmpty()||Now>=Items.Last().Until)return {};
-        const auto& It=Items.Last();
-        FString Text=FString::Printf(TEXT("%s  × %d %s"),*It.Name,It.Count,*It.Unit);
-        if(It.Value>0)Text+=FString::Printf(TEXT("    估值 %d CR"),It.Value);
-        return Text;
+        const auto* Last=Latest(Now);
+        return Last?Last->Line():FString();
+    }
+    FString Banner(double Now,const FString& Notice,bool Bag,bool Danger)const
+    {
+        if(Stopped(Now))return Stop;
+        const auto* Delta=Latest(Now);
+        if(Bag&&bOrderLoss&&ShowingOrder(Now))return Order;
+        if(Bag&&Delta&&Delta->bOut)return Delta->Line();
+        if(!Notice.IsEmpty()&&(Notice!=Welcome||(!Danger&&Items.IsEmpty()&&Order.IsEmpty())))return Notice;
+        if(!Bag)return {};
+        return ShowingOrder(Now)?Order:Loot(Now);
     }
     static FString Danger(const FFogRunner& W)
     {

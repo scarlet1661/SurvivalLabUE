@@ -157,6 +157,6 @@ void AFogRun::SyncOrderStep()
 #if !UE_BUILD_SHIPPING
     ++OrderReceipt;
 #endif
-    FieldFeed.Objective(Line,S.Elapsed);
+    FieldFeed.Objective(Line,S.Elapsed,ParcelChanged?!Delivery:LeftCargo||(Dropped&&Kind>=0));
     UE_LOG(LogTemp,Verbose,TEXT("Order step %d stage=%d parcel=%d"),Job,Current,Delivery);
 }

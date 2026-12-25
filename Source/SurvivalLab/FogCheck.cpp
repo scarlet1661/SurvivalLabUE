@@ -62,7 +62,14 @@ void ARidgeController::FogBench()
         return Condition;
     };
     auto& S=V->Round;
-    #include "FogHUDCheck.inl"
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeHudPriority")))
+    {
+        const TFunction<void()> InspectFieldFeed=[&]()
+        {
+#include "FogHUDCheck.inl"
+        };
+        InspectFieldFeed();return;
+    }
     #include "FogVisionCheck.inl"
     #include "FogMagazineCheck.inl"
     #include "FogPickupCheck.inl"

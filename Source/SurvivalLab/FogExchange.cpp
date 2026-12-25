@@ -433,8 +433,13 @@ void AFogRun::Abort(FFogRunner& Who)
     if(Who.Activity==EFogActivity::Mend)
     {
         if(Who.Body.IsValid())Who.Body->Pose.Aid.bActive=false;
-        if(!Who.Id)Notify(0,FString::Printf(TEXT("本人 · %s · %s    已中断 · 未消耗"),
-            Who.Condition.Obscured()?TEXT("伤情待查"):FFogBodyState::Name(Who.DressingSite),*FogStore::Label(Who.DressingItem)));
+        if(!Who.Id)
+        {
+            const FString Result=FString::Printf(TEXT("本人 · %s · %s    已中断 · 未消耗"),
+                Who.Condition.Obscured()?TEXT("伤情待查"):FFogBodyState::Name(Who.DressingSite),*FogStore::Label(Who.DressingItem));
+            Notify(0,Result);
+            FieldFeed.Interrupted(R().Elapsed,Result);
+        }
     }
     if(Who.Activity==EFogActivity::Transcribe)
     {
@@ -451,6 +456,9 @@ void AFogRun::Abort(FFogRunner& Who)
     if(Who.Activity==EFogActivity::SwitchPrimary&&Who.Body.IsValid())Who.Body->Pose.DrawPhase=-1.f;
     if(Who.Activity==EFogActivity::PackRounds||Who.Activity==EFogActivity::Charge)
     {
+        const auto& Job=Who.Pressing;
+        if(!Who.Id&&Who.Activity==EFogActivity::PackRounds&&Job.Done<Job.Goal)
+            FieldFeed.PackingStopped(R().Elapsed,Job);
         RestoreSwap(Who);
         if(auto* Ch=Who.Body.Get())
         {
@@ -609,7 +617,13 @@ void AFogRun::Use(int32 Id,bool Inspect)
     if(!Who.IsActive()||!Ch||Ch->Transit.IsBusy()||Ch->bHauling||
         (Id&&(Ch->HandlingKnife()||Ch->UsingSidearm())))return;
     if((Id==0&&Who.Activity==EFogActivity::Search)||Who.Activity==EFogActivity::PickShelf)return;
-    if(Who.Activity!=EFogActivity::None){Abort(Who);Notify(Id,TEXT("操作已取消。"));return;}
+    if(Who.Activity!=EFogActivity::None)
+    {
+        const bool Receipt=Who.Activity==EFogActivity::Mend||Who.Activity==EFogActivity::PackRounds;
+        Abort(Who);
+        if(!Receipt)Notify(Id,TEXT("操作已取消。"));
+        return;
+    }
     const int32 Index=Near(Who,true,Inspect);
     auto& S=R();
     if(Id==0&&!Inspect&&!SharedRound)
@@ -827,7 +841,7 @@ void AFogRun::Remove(int32 Item,int32 BagTile)
     if(BagTile!=INDEX_NONE)Me.Layout.RemoveAt(BagTile);
     Me.Cargo.RemoveSingle(Item);ApplyCargo(Me);Me.Body->ItemCue(Item,true);
     if(!HasLoad(Me)&&R().Focus==1)Track(0);
-    Notify(0,TEXT("物资已放在脚边，对准即可拾取。"));
+    FieldFeed.Collect(R().Elapsed,Item,Fog::Goods(Item).Title,-1,-Fog::Goods(Item).Value,TEXT("件"),TEXT("放在脚边"));
 }
 void AFogRun::Drop(FFogRunner& Who)
 {

@@ -209,10 +209,13 @@ bool AFogRun::StackPacket(int32 Id,EFogItemPlace Src,FFogTile From,EFogItemPlace
     ApplyCargo(W);
     if(Bin)if(auto* P=Node(Id))P->ShowStock(*Bin,Id>=Fog::FirstDrop&&!Bin->bSupply);
     W.Body->ItemCue(From.Kind,true);
-    if(!Sighting()&&Src==Place::Cache)
-        FieldFeed.Collect(R().Elapsed,PacketLike(From.Kind,1),
-            FString(Series(Family(From.Kind)).Name)+TEXT("弹"),Moved,0,TEXT("发"));
-    if(Sighting()||Src!=Place::Cache||Remains>=0)Notify(0,Remains<0?FString::Printf(TEXT("已移动 %d 发"),Moved):
+    if(!Sighting()&&Remote&&Src!=Dest)
+    {
+        const bool In=Src==Place::Cache;
+        FieldFeed.Collect(R().Elapsed,PacketLike(From.Kind,1),FString(Series(Family(From.Kind)).Name)+TEXT("弹"),
+            In?Moved:-Moved,0,TEXT("发"),In?TEXT(""):TEXT("放回容器"),Remains<0?0:Rounds(Remains));
+    }
+    else Notify(0,Remains<0?FString::Printf(TEXT("已移动 %d 发"),Moved):
         FString::Printf(TEXT("已移动 %d 发，原位剩余 %d 发"),Moved,Rounds(Remains)));
     return true;
 }
@@ -295,7 +298,7 @@ bool AFogRun::UnloadMag(FFogRunner& W,int32 Pocket,int32 Bag)
     W.Activity=EFogActivity::PackRounds;
     W.NextSupply=INDEX_NONE;
     W.ActivityLeft=W.ActivityTime=W.Pressing.Duration();
-    if(!W.Id&&Local)Local->MessageEnd=0;
+    if(!W.Id&&Local){Local->MessageEnd=0;FieldFeed.StopUntil=-1.;}
     Body->Cue(TEXT("links"),.24f,.89f);
     return true;
 }
@@ -404,7 +407,7 @@ bool AFogRun::BeginPacking(FFogRunner& W,bool Auto,int32 Target,int32 Source,boo
     Ch->bReturningMagazine=false;
     Ch->Pose.ReloadPhase=-1.f;
     Ch->Cue(TEXT("links"),.27f);
-    if(!W.Id&&Local)Local->MessageEnd=0;
+    if(!W.Id&&Local){Local->MessageEnd=0;FieldFeed.StopUntil=-1.;}
     return true;
 }
 
@@ -460,12 +463,10 @@ void AFogRun::StopPacking(FFogRunner& W)
 {
     if(W.Activity!=EFogActivity::PackRounds)return;
     auto& Job=W.Pressing;
-    if(Job.Done<Job.Goal)
+    if(!W.Id&&Job.Done<Job.Goal)
     {
-        using namespace FogStore;
-        const int K=Job.Mag.Kind;
-        Notify(W.Id,FString::Printf(TEXT("已停    弹匣 %d / %d 发    已%s %d 发"),
-            Rounds(K),ClipSize(K),Job.bUnload?TEXT("卸出"):TEXT("压入"),Job.Done));
+        FieldFeed.PackingStopped(R().Elapsed,Job);
+        Notify(W.Id,FieldFeed.Stop);
     }
     if(!Job.bAuto||!Job.bMounted||Job.Done==0){Abort(W);return;}
     // With no spare, the only magazine is in the glove. Stop spending rounds

@@ -105,6 +105,9 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeOrderStep")))
         ViewPage(EFogPage::Field);S.Contract=1;S.Chapter=0;S.RelayBy=INDEX_NONE;W.bRelayRead=false;
         Run->SyncOrderStep();
         Require(Run->OrderBrief().Contains(TEXT("中继"))&&CheckPay(Fog::North,0),TEXT("must read relay before carrying cargo to north"));
+        // Return to the original, still-open case for both deposits.
+        // The second pickup can be an emptied loose display.
+        MoveToSite(0);SetControlRotation(FRotator(-12,0,0));
         W.LastHit=S.Elapsed;S.RelayBy=0;W.bRelayRead=true;Advance();return;
     }
     if(Stage==10)
@@ -116,12 +119,16 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeOrderStep")))
     if(Stage==11)
     {
         const int Prior=Run->OrderReceipt;
+        if(!Guard(Run->Near(W)==0,TEXT("back in reach of the original open case")))return;
         const bool ReturnAll=Run->Stow(1)&&Run->Stow(0);
         Run->SyncOrderStep();
-        if(!Guard(ReturnAll&&Run->OrderReceipt==Prior+1&&Run->OrderBrief().Contains(TEXT("再取"))&&CheckPay(Fog::North,0),TEXT("losing last cargo removes north eligibility")))return;
+        if(!Guard(ReturnAll&&Run->OrderReceipt==Prior+1&&Run->OrderBrief().Contains(TEXT("再取"))&&
+            CheckPay(Fog::North,0)&&Run->FieldFeed.bOrderLoss&&
+            Run->FieldFeed.Banner(S.Elapsed,TEXT("已完成"),true,false).Contains(TEXT("重新取货")),
+            TEXT("losing last cargo removes north eligibility and takes priority over success")))return;
         if(!Guard(Run->TakeOne(W,0),TEXT("reacquire required cargo")))return;
         Run->SyncOrderStep();
-        Require(Run->OrderReceipt==Prior+2&&Run->OrderBrief().Contains(TEXT("03")),TEXT("retaking restores only one north prompt"));
+        Require(Run->OrderReceipt==Prior+2&&!Run->FieldFeed.bOrderLoss&&CheckPay(Fog::North,980)&&Run->OrderBrief().Contains(TEXT("03")),TEXT("retaking restores only one north prompt"));
         S.Line.Leg=0;S.Line.bGone=S.Line.bVerified=S.Line.bCheckIn=false;S.Line.CacheId=5;
         if(!Guard(StockSite(5,2)&&Run->TakeMail(W,5),TEXT("take north relay parcel")))return;
         Advance();return;
