@@ -5,6 +5,9 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from blocks import *
 yard()
 lane(-4810,9650,0,374,canvas)
+if '--freight-pilot' in sys.argv:
+    from World.span import apron
+    apron()
 lane(-4680,9620,-2360,294,tide)
 lane(-4230,9620,2430,316,oxide)
 for x in (-3370,192,4670,8450):

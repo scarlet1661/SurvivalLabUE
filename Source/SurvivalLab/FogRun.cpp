@@ -121,14 +121,17 @@ void AFogRun::BeginPlay()
     if(!bMapFault&&!R().City())BuildFreightDoors(Field);
     if(bMapFault){UE_LOG(LogTemp,Error,TEXT("Invalid field, stations or meshes for %s."),*GetWorld()->GetMapName());return;}
     Path.Gather(GetWorld(),Field==1);
-#if WITH_EDITOR
-    if(!Field&&!SharedRound&&R().bPractice&&GetNetMode()==NM_Standalone&&
-        FParse::Param(FCommandLine::Get(),TEXT("RidgeFreightPilot")))
+    if((Field==0||Field==Fog::Tiger)&&!SharedRound&&GetNetMode()==NM_Standalone)
     {
-        if(auto* Span=GetWorld()->SpawnActor<AFogFreightSpan>())Span->SetOwner(this);
-        else bMapFault=true;
+        FActorSpawnParameters Params;
+        Params.Owner=this;
+        const double Shift=Field==Fog::Tiger?-AFogFreightSpan::TigerX:0.;
+        auto* Span=GetWorld()->SpawnActor<AFogFreightSpan>(AFogFreightSpan::StaticClass(),FVector(Shift,0,0),FRotator::ZeroRotator,Params);
+        // A missing road can keep the old wall for a new departure, but
+        // cannot receive a suspended runner whose floor lies beyond it.
+        if((!Span||!Span->IsActorTickEnabled())&&R().bAway&&!R().Runners.IsEmpty()&&
+            (Field==0?Player().LastSafe.X>=12240.:Player().LastSafe.X<=-5070.))bMapFault=true;
     }
-#endif
 }
 void AFogRun::EndPlay(const EEndPlayReason::Type Why)
 {
@@ -720,15 +723,15 @@ void AFogRun::Tick(float Dt)
             }
             return;
         }
-#if WITH_EDITOR
-        if(R().bAway&&R().bPractice&&!R().Runners.IsEmpty()&&Player().LastSafe.X>AFogFreightSpan::GateX-90.)
+        if(R().bAway&&!R().Runners.IsEmpty()&&
+            ((R().MapId==0&&Player().LastSafe.X>AFogFreightSpan::GateX-90.)||
+             (R().MapId==Fog::Tiger&&Player().LastSafe.X<AFogFreightSpan::GateX+90.-AFogFreightSpan::TigerX)))
             for(TActorIterator<AFogFreightSpan> It(GetWorld());It;++It)
                 if(!It->IsOpen())
                 {
                     if(It->IsFailed())bMapFault=true;
                     return;
                 }
-#endif
         Prepare();
         if(!bReady)return;
     }

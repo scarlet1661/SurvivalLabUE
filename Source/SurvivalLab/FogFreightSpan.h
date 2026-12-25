@@ -7,7 +7,7 @@ class ULevelStreamingDynamic;
 struct FStreamableHandle;
 class UBoxComponent;
 
-// Opt-in editor pilot. Only the persistent level owns the runner and round.
+// Only the persistent level owns the runner and round, even across the freight gate.
 UCLASS(NotPlaceable,Transient)
 class AFogFreightSpan final : public AActor
 {
@@ -15,6 +15,9 @@ class AFogFreightSpan final : public AActor
 public:
     AFogFreightSpan();
     static constexpr double GateX=14900.;
+    static constexpr double TigerX=20500.;
+    // The span's transform is the North Ridge datum in either source map.
+    bool FromTiger() const { return GetActorLocation().X< -1.; }
     virtual void BeginPlay() override;
     virtual void Tick(float DeltaSeconds) override;
     bool IsOpen() const;

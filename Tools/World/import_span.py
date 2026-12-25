@@ -1,12 +1,12 @@
-"""Build the opt-in freight pilot. No source map, blueprint or material is resaved."""
+"""Build the live single-player connection without touching the original maps."""
 from pathlib import Path
 import json
 import runpy
 import unreal as u
 
 ROOT=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))
-SRC=ROOT/'Saved/T0096'
-DEST='/Game/Developers/FoglineFreight'
+SRC=ROOT/'Saved/FreightRoad'
+DEST='/Game/Ridge/Field/Freight'
 FIELD='/Game/Ridge/'
 lib=u.EditorAssetLibrary
 tools=u.AssetToolsHelpers.get_asset_tools()
@@ -76,14 +76,13 @@ def place(obj,pos,yaw):
     a.set_actor_enable_collision(False)
     return a
 
-# Only the architecture, measured barriers and western street furniture.
+# Import the complete road and its physical cover, not half a playable street.
 # No world lighting, spawns, AI, session, loot or extraction points.
 set_props(place(west,[0,0,0],0),tags=['FreightSurface'])
 for p in data['places']:
-    if p['at'][0]<0:
-        place(load(FIELD+p['mesh']),p['at'],p['yaw'])
+    place(load(FIELD+p['mesh']),p['at'],p['yaw'])
 for b in data['colliders']:
-    if b['at'][0]-max(b['size'][:2])/2>0 or b['name'].startswith('Field case'):continue
+    if b['name'].startswith('Field case'):continue
     a=spawn(barrier,b['at'],b['yaw'],b['name'])
     half=u.Vector(*(v*.5 for v in b['size']))
     set_props(a,half_size=half,lane=-1)

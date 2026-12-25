@@ -17,12 +17,16 @@
 
 namespace
 {
-    constexpr double OffsetX=20500.;
-    constexpr auto WestPackage=TEXT("/Game/Developers/FoglineFreight/TigerWest");
+    constexpr auto WestPackage=TEXT("/Game/Ridge/Field/Freight/TigerWest");
+    constexpr auto EastPackage=TEXT("/Game/Ridge/Field/Freight/NorthEast");
     bool Probe(const TCHAR* Option)
     {
+#if WITH_EDITOR
         const auto* Args=FCommandLine::Get();
         return FParse::Param(Args,TEXT("RidgeFreightProbe"))&&FParse::Param(Args,Option);
+#else
+        return false;
+#endif
     }
 }
 
@@ -37,24 +41,54 @@ void AFogFreightSpan::BeginPlay()
 {
     Super::BeginPlay();
     SetActorTickEnabled(false);
+    // Keep the original whole-map deployment available to the editor benchmark.
+    if(Probe(TEXT("FreightWhole")))return;
     AStaticMeshActor* Street=nullptr;
     AStaticMeshActor* TreeLine=nullptr;
     ARidgeBarrier* EndWall=nullptr;
+    const bool Back=FromTiger();
+    AStaticMeshActor* FalseFront=nullptr;
     for(TActorIterator<AStaticMeshActor> A(GetWorld());A;++A)
     {
         UStaticMesh* Asset=A->GetStaticMeshComponent()->GetStaticMesh();
-        if(Asset&&Asset->GetPathName()==TEXT("/Game/Ridge/Field/SM_EastStreet.SM_EastStreet"))Street=*A;
-        if(Asset&&Asset->GetPathName()==TEXT("/Game/Ridge/Field/SM_EastForest.SM_EastForest"))TreeLine=*A;
+        if(!Asset)continue;
+        const FString Path=Asset->GetPathName();
+        if(Path==(Back?TEXT("/Game/Ridge/Field/SM_TigerMouth.SM_TigerMouth"):TEXT("/Game/Ridge/Field/SM_EastStreet.SM_EastStreet")))Street=*A;
+        if(Path==(Back?TEXT("/Game/Ridge/Field/SM_Forest.SM_Forest"):TEXT("/Game/Ridge/Field/SM_EastForest.SM_EastForest")))TreeLine=*A;
+        if(Back&&Path==TEXT("/Game/Ridge/Field/SM_StreetRow.SM_StreetRow")&&
+            A->GetActorLocation().Equals(FVector(-6230,-160,0),1.))FalseFront=*A;
     }
+    const FVector WallAt=Back?FVector(-5100,0,184.5):FVector(12270,0,285);
+    const FVector WallSize=Back?FVector(20,3680,184.5):FVector(28,3040,285);
     for(TActorIterator<ARidgeBarrier> A(GetWorld());A;++A)
-        if(A->GetActorLocation().Equals(FVector(12270,0,285),1.)&&A->HalfSize.Equals(FVector(28,3040,285),1.))EndWall=*A;
-    // No opening in the normal maps if the isolated kit has not been prepared.
-    UStaticMesh* Road=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Developers/FoglineFreight/SM_EastStreet.SM_EastStreet"));
-    UStaticMesh* Slats=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Developers/FoglineFreight/SM_FreightShutter.SM_FreightShutter"));
-    auto* Valley=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Developers/FoglineFreight/SM_EastForest.SM_EastForest"));
-    if(!Street||!TreeLine||!EndWall||!Road||!Slats||!Valley)
+        if(A->GetActorLocation().Equals(WallAt,1.)&&A->HalfSize.Equals(WallSize,1.))EndWall=*A;
+    // Fail closed if the road kit or the expected original end wall is missing.
+    UStaticMesh* Road=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/Freight/SM_EastStreet.SM_EastStreet"));
+    UStaticMesh* Slats=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/Freight/SM_FreightShutter.SM_FreightShutter"));
+    auto* Valley=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/Freight/SM_EastForest.SM_EastForest"));
+    auto* Opening=Back?LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/Freight/SM_TigerMouth.SM_TigerMouth")):Road;
+    if(!Street||!TreeLine||!EndWall||!Road||!Slats||!Valley||!Opening||(Back&&!FalseFront))
     {
-        UE_LOG(LogTemp,Warning,TEXT("FREIGHT_CLOSED missing pilot assets or architecture"));return;
+        UE_LOG(LogTemp,Warning,TEXT("FREIGHT_CLOSED missing freight assets or architecture"));return;
+    }
+    auto Replace=[](AStaticMeshActor* A,UStaticMesh* M,FVector Location)
+    {
+        auto* Existing=A->GetStaticMeshComponent();
+        Existing->UnregisterComponent();
+        const bool Swapped=Existing->SetStaticMesh(M);
+        Existing->SetWorldLocation(Location);
+        Existing->RegisterComponent();
+        return Swapped;
+    };
+    if(!Replace(TreeLine,Valley,GetActorLocation())||!Replace(Street,Opening,Street->GetActorLocation()))return;
+    if(Back)
+    {
+        FalseFront->SetActorHiddenInGame(true);
+        auto* RoadView=NewObject<UStaticMeshComponent>(this);
+        RoadView->SetupAttachment(GetRootComponent());
+        RoadView->SetStaticMesh(Road);
+        RoadView->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        RoadView->RegisterComponent();
     }
     // The deck permanently overlaps the lips of BOTH street beds. Never
     // depend on a streamed component to hold the player up near the lock.
@@ -74,6 +108,7 @@ void AFogFreightSpan::BeginPlay()
     {
         Solid({12270,S*1680,285},{28,1360,285});
         Solid({13835,S*338,210},{1565,36,210});
+        if(Back)Solid({15400,S*2000,184.5},{20,1680,184.5});
     }
     Solid({13835,0,424},{1565,320,22});
     Block=Solid({GateX,0,170},{18,320,170});
@@ -82,19 +117,11 @@ void AFogFreightSpan::BeginPlay()
     Door->SetStaticMesh(Slats);
     Door->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Door->SetRelativeLocation({GateX,0,0});
+    if(Back)Door->SetRelativeRotation(FRotator(0.,180.,0.));
     Door->RegisterComponent();
-    auto Replace=[](AStaticMeshActor* A,UStaticMesh* M)
-    {
-        auto* Existing=A->GetStaticMeshComponent();
-        Existing->UnregisterComponent();
-        const bool Swapped=Existing->SetStaticMesh(M);
-        Existing->RegisterComponent();
-        return Swapped;
-    };
-    if(!Replace(TreeLine,Valley)||!Replace(Street,Road))return;
     EndWall->SetActorEnableCollision(false);
     SetActorTickEnabled(true);
-    UE_LOG(LogTemp,Display,TEXT("FREIGHT_PILOT persistent deck=12270..15380 lock=14900"));
+    UE_LOG(LogTemp,Display,TEXT("FREIGHT_ROAD persistent deck=12270..15380 lock=14900 source=%s"),Back?TEXT("Tiger"):TEXT("North"));
 }
 
 void AFogFreightSpan::StartStream()
@@ -103,7 +130,7 @@ void AFogFreightSpan::StartStream()
     LoadMs=ReadyMs=0.;
     StartSeconds=FPlatformTime::Seconds();
     Pending=true;
-    if(Probe(TEXT("FreightNoPackage"))||!FPackageName::DoesPackageExist(WestPackage))
+    if(Probe(TEXT("FreightNoPackage"))||!FPackageName::DoesPackageExist(FromTiger()?EastPackage:WestPackage))
     {
         Failed=true;Pending=false;return;
     }
@@ -111,7 +138,8 @@ void AFogFreightSpan::StartStream()
     // mesh forces a blocking FinishCompilation. Prepare the mesh without a
     // world owner and keep it alive until the level takes over.
     Preload=UAssetManager::GetStreamableManager().RequestAsyncLoad(
-        FSoftObjectPath(TEXT("/Game/Developers/FoglineFreight/SM_TigerMouth.SM_TigerMouth")));
+        FSoftObjectPath(FromTiger()?TEXT("/Game/Ridge/Field/SM_NorthTransit.SM_NorthTransit"):
+            TEXT("/Game/Ridge/Field/Freight/SM_TigerMouth.SM_TigerMouth")));
     if(!Preload){Failed=true;Pending=false;}
 }
 
@@ -122,7 +150,8 @@ void AFogFreightSpan::AdmitLevel()
     if(!Mesh){Failed=true;Pending=false;Preload.Reset();return;}
     if(Mesh->IsCompiling())return;
     bool Ok=false;
-    ULevelStreamingDynamic::FLoadLevelInstanceParams Params(GetWorld(),WestPackage,FTransform(FVector(OffsetX,0,0)));
+    ULevelStreamingDynamic::FLoadLevelInstanceParams Params(GetWorld(),FromTiger()?EastPackage:WestPackage,
+        FTransform(FVector(FromTiger()?-TigerX:TigerX,0,0)));
     Params.bInitiallyVisible=false;
     West=ULevelStreamingDynamic::LoadLevelInstance(Params,Ok);
     if(!Ok||!West.IsValid()){Failed=true;Pending=false;return;}
@@ -139,7 +168,7 @@ bool AFogFreightSpan::CanEnter() const
         {
             auto* C=A->GetStaticMeshComponent();
             Surface=C&&C->IsRegistered()&&C->IsVisible()&&C->GetStaticMesh()&&
-                C->GetComponentLocation().Equals(FVector(OffsetX,0,0),1.);
+                C->GetComponentLocation().Equals(FromTiger()?FVector(11015.-TigerX,-557,0):FVector(TigerX,0,0),1.);
             break;
         }
     if(!Surface)return false;
@@ -147,10 +176,11 @@ bool AFogFreightSpan::CanEnter() const
     // instance's own floor, not background terrain, a crate or the old deck.
     FCollisionQueryParams Query(SCENE_QUERY_STAT(FogSpanBed),false,this);
     Query.AddIgnoredActor(UGameplayStatics::GetPlayerPawn(this,0));
-    for(double X:{15385.,15430.,15600.,15900.})
+    for(double Step:{5.,50.,220.,520.})
         for(double Y:{-224.,0.,224.})
         {
             FHitResult Hit;
+            const double X=FromTiger()?12270.-TigerX-Step:15380.+Step;
             if(!GetWorld()->LineTraceSingleByChannel(Hit,{X,Y,50},{X,Y,-50},ECC_Pawn,Query)||
                 !Hit.GetActor()||Hit.GetActor()->GetLevel()!=Level||!Hit.GetActor()->ActorHasTag(TEXT("FreightBed"))||
                 FMath::Abs(Hit.ImpactPoint.Z)>1.||Hit.ImpactNormal.Z<.96)return false;
@@ -189,9 +219,12 @@ void AFogFreightSpan::Tick(float Dt)
     // saved landing before restoring the pawn, never the unsupported reverse.
     const auto* OwnerRun=Cast<AFogRun>(GetOwner());
     const bool Resuming=OwnerRun&&!OwnerRun->bReady&&OwnerRun->R().bAway&&!OwnerRun->R().Runners.IsEmpty();
-    const double X=Resuming?OwnerRun->R().Runners[0].LastSafe.X:Pawn->GetActorLocation().X;
-    // Hysteresis keeps one instance alive for U-turns in and near the tunnel.
-    const double Lead=FMath::Clamp(Pawn->GetVelocity().X*8.,2750.,5900.);
+    const bool Back=FromTiger();
+    const double Along=(Resuming?OwnerRun->R().Runners[0].LastSafe.X:Pawn->GetActorLocation().X)-GetActorLocation().X;
+    // Reflect only the approach distance about the shutter. The actual pawn,
+    // camera, hit tests and simulation remain in the original world.
+    const double X=Back?2.*GateX-Along:Along;
+    const double Lead=FMath::Clamp((Back?-1.:1.)*Pawn->GetVelocity().X*8.,2750.,5900.);
     if(X<8100.&&(West.IsValid()||Pending||Failed))LockBack();
     if(!West.IsValid()&&!Pending&&!Failed&&X>GateX-Lead-730.)
     {
@@ -218,7 +251,7 @@ void AFogFreightSpan::Tick(float Dt)
                 if(CanEnter())
                 {
                     auto* Run=Cast<AFogRun>(GetOwner());
-                    if(!Run||!Run->EnterFreightYard(*West->GetLoadedLevel()))
+                    if(!Run||(!Back&&!Run->EnterFreightYard(*West->GetLoadedLevel())))
                     {
                         Failed=true;Pending=false;return;
                     }
@@ -240,14 +273,16 @@ void AFogFreightSpan::Tick(float Dt)
     if(!Warned&&X>14100.&&Failed)
     {
         if(auto* PC=Cast<ARidgeController>(Pawn->GetController()))
-            PC->Notice(TEXT("虎口货运道未开放，原路返回东街。"));
+            PC->Notice(Back?TEXT("东街货运道未开放，原路返回虎口。"):TEXT("虎口货运道未开放，原路返回东街。"));
         Warned=true;
     }
     const float Next=FMath::FInterpConstantTo(Lift,Admitted?1.f:0.f,Dt,1.4f);
     if(Next!=Lift)
     {
         Lift=Next;
-        Door->SetRelativeLocation({GateX,0,340.*Lift});
+        // Wind into the overhead housing. No rigid leaf sticking out through the roof.
+        Door->SetRelativeScale3D({1.,1.,1.-.96*Lift});
+        Door->SetRelativeLocation({GateX,0,333.*Lift});
         if(Lift>=1.f)Block->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     }
 }

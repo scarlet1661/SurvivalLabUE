@@ -79,7 +79,7 @@ def wires(beams,span=68):
             cable(a+Y*39*k,b+Y*39*k,span+8*k,1.37 if k<0 else 1.1,coal)
 
 
-def crossing(a,b,major,minor,number,tone):
+def crossing(a,b,major,minor,number,tone,return_east=False):
     # Hangs off the two existing uprights. Stay below the hoods but
     # well above a loaded player, and keep the lamps pointed at the road.
     railA=a-Z*44
@@ -96,7 +96,8 @@ def crossing(a,b,major,minor,number,tone):
         bracket(off-Z*49,r,n,13,126,metal,10)
         pipe(off+Z*9-r*11,off+Z*9+r*11,5.1,lead,n=7)
     enamel(mid-Z*69+n*6,n,major,minor,403,88,tone,number)
-    enamel(mid-Z*69-n*6,-n,'钟楼街','CLOCK STREET',403,88,tide,'03')
+    if return_east:enamel(mid-Z*69-n*6,-n,'北岭东街','NORTH RIDGE',403,88,tide,'01')
+    else:enamel(mid-Z*69-n*6,-n,'钟楼街','CLOCK STREET',403,88,tide,'03')
 
 
 def scupper(start,end,y,side):
@@ -151,7 +152,8 @@ def harbour():
     # No line through the closed customs yard: follow both road verges.
     wires(A,87)
     wires(B,71)
-    crossing(A[0],B[0],'虎口','TIGER MOUTH','03',rust)
+    if '--freight-pilot' in sys.argv:crossing(A[0],B[0],'货运栈台','FREIGHT YARD','03',rust,True)
+    else:crossing(A[0],B[0],'虎口','TIGER MOUTH','03',rust)
     crossing(A[3],B[3],'南线接驳','SOUTH RAIL','B',rust)
     for s,y in ((1,-2770),(-1,2850)):
         for x in (-3370,192,4670,8450):fixture((x,y,0),s)

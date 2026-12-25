@@ -5,6 +5,8 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFreightProbe")))
     const auto* Cmd=FCommandLine::Get();
     const bool Whole=FParse::Param(Cmd,TEXT("FreightWhole"));
     const bool Sprint=FParse::Param(Cmd,TEXT("FreightSprint"));
+    const bool Through=FParse::Param(Cmd,TEXT("FreightRoute"));
+    const bool FromYard=Through&&FParse::Param(Cmd,TEXT("FreightWestbound"));
     const bool CarryAcross=FParse::Param(Cmd,TEXT("FreightCarry"));
     const bool Delay=FParse::Param(Cmd,TEXT("FreightSlow"));
     const bool AbortLoad=FParse::Param(Cmd,TEXT("FreightNoPackage"))||FParse::Param(Cmd,TEXT("FreightNoFloor"));
@@ -22,9 +24,16 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFreightProbe")))
         }
         if(!Guard(V->SlotName(0).StartsWith(TEXT("Test_Fog_Span"))&&Page==EFogPage::Depot&&
             V->Slot<0&&V->Ledger.Revision==0&&V->Selected.Empty()&&
-            FParse::Param(Cmd,TEXT("RenderOffscreen"))&&FParse::Param(Cmd,TEXT("RidgeFreightPilot")),
-            TEXT("fresh freight rehearsal, editor only")))return;
-        V->bPractice=true;V->Contract=-1;V->Module=-1;V->Kit=0;V->MapId=Whole?2:0;
+            FParse::Param(Cmd,TEXT("RenderOffscreen"))&&
+            (!Through||!FParse::Param(Cmd,TEXT("RidgeFreightPilot"))),
+            TEXT("fresh isolated freight run, regular route without pilot flag")))return;
+        V->bPractice=!Through;V->Contract=-1;V->Module=-1;V->Kit=0;V->MapId=(Whole||FromYard)?Fog::Tiger:0;
+        if(Through)
+        {
+            FFogLedger Fixture;
+            Fixture.Stock[0]=1;Fixture.Cabin.Issued=0;
+            if(!Guard(V->Commit(Fixture)&&V->DepartureBlock(true).IsEmpty(),TEXT("normal field departure accepted")))return;
+        }
         if(V->Shift==EFogShift::Live)V->CycleShift();
         if(V->Shift==EFogShift::Night)V->CycleShift();
         BaseMemory=FPlatformMemory::GetStats().UsedPhysical;
@@ -51,7 +60,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFreightProbe")))
     const bool Timeline=FParse::Value(Cmd,TEXT("FreightSchedule="),ClockCase);
     if(!Stage)
     {
-        if(!Guard(S.MapId==(Whole?2:0)&&S.bPractice&&!S.bEnded&&Began>0.,TEXT("correct rehearsal round")))return;
+        if(!Guard(S.MapId==((Whole||FromYard)?Fog::Tiger:0)&&S.bPractice==!Through&&!S.bEnded&&Began>0.,TEXT("correct expedition mode")))return;
         const auto Mem=FPlatformMemory::GetStats();
         UE_LOG(LogTemp,Display,TEXT("FREIGHT_TRAVEL map=%d elapsed_ms=%.1f rss_delta_mb=%.1f"),
             S.MapId,(FPlatformTime::Seconds()-Began)*1000.,(double(Mem.UsedPhysical)-BaseMemory)/1048576.);
@@ -71,9 +80,9 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFreightProbe")))
             P.Last=Ch->FootPoint();Advance(38);return;
         }
         Ch->GetCharacterMovement()->StopMovementImmediately();
-        Ch->SetActorLocation({11400.,0.,92.},false,nullptr,ETeleportType::TeleportPhysics);
+        Ch->SetActorLocation(FromYard?FVector(730.,179.,92.):Through?FVector(9600.,-1880.,92.):FVector(11400.,0.,92.),false,nullptr,ETeleportType::TeleportPhysics);
         Ch->View=ERidgeCamera::Eye;
-        SetControlRotation(FRotator(-4.,0.,0.));
+        SetControlRotation(FRotator(-4.,Through?89.:0.,0.));
         Advance();return;
     }
     if(Timeline&&S.bEnded)
@@ -86,7 +95,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFreightProbe")))
     const bool Searching=ReturnCase&&(Stage==12||Stage==13);
     const bool ExpectedPage=Searching?(Page==EFogPage::Transfer&&S.Cache(SearchId)&&
         S.Districts.FindChecked(Fog::Tiger).Cases.FindChecked(1)==SearchId):Page==EFogPage::Field;
-    if(!(P.Span.IsValid()&&P.World==GetWorld()&&P.Pawn==Ch&&S.MapId==0&&
+    if(!(P.Span.IsValid()&&P.World==GetWorld()&&P.Pawn==Ch&&S.MapId==(FromYard?Fog::Tiger:0)&&
         !S.bEnded&&Run->Player().Body==Ch&&S.Elapsed>=P.Round&&ExpectedPage&&
         !bChangingWorld&&PlayerCameraManager&&PlayerCameraManager->FadeAmount<.98f))
     {
@@ -98,6 +107,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFreightProbe")))
     const double Now=FPlatformTime::Seconds();
     const bool Out=(P.Leg%2)==0;
     const int Total=Turn||Delay||AbortLoad||FParse::Param(Cmd,TEXT("FreightOnce"))?2:10;
+    #include "FogFreightRoute.inl"
     if(Stage==1)
     {
         if(Elapsed<.55f)return;

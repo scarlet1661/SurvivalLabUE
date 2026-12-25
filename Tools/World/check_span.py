@@ -44,11 +44,11 @@ def check(files):
                                           'FREIGHT_CLOSED', 'Fatal error:', 'Ensure condition failed'])
         travel = one(raw, 'FREIGHT_TRAVEL')
         if '-FreightWhole' in cmd:
-            assert travel['map'] == '2' and 'FREIGHT_PILOT' not in raw
+            assert travel['map'] == '2' and 'FREIGHT_PILOT' not in raw and 'FREIGHT_ROAD' not in raw
             print(key, 'whole map from depot (ms)', travel['elapsed_ms'], 'RSS delta MiB', travel['rss_delta_mb'])
             cases.add('Whole')
             continue
-        assert travel['map'] == '0' and raw.count('FREIGHT_PILOT persistent') == 1
+        assert travel['map'] == '0' and raw.count('FREIGHT_PILOT persistent') + raw.count('FREIGHT_ROAD persistent') == 1
         summary = one(raw, 'FREIGHT_END')
         legs = records(raw, 'FREIGHT_LEG')
         assert int(summary['legs']) == len(legs) and int(summary['frames']) > 300
