@@ -51,7 +51,7 @@ int32 AFogRun::Near(const FFogRunner& Who,bool bIncludeExits,bool Inspect)const
         if(Pair.Value->IsHidden()||(Pinned>=0&&I!=Pinned))continue;
         const bool Exit=I>=Fog::West&&I<=Fog::Air;
         if(I==Fog::Shuttle||(Exit&&!bIncludeExits))continue;
-        const auto* Remains=(I>=Fog::FirstDrop||(R().MapId==Fog::Lab&&I<Fog::Relay))?R().Cache(I):nullptr;
+        const auto* Remains=(I>=Fog::FirstDrop||Pair.Value->DisplayShelf)?R().Cache(I):nullptr;
         const bool Display=Remains&&Remains->bLabDisplay;
         if((I>=Fog::FirstDrop||Display)&&I!=Pinned)
         {

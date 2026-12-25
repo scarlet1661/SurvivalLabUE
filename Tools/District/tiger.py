@@ -14,7 +14,9 @@ for x in (-3370,192,4670,8450):
     stripes(x,-214,6)
     stripes(x,214,6)
     for y in (-2770,2850):lamp((x,y,0),-1 if y>0 else 1)
-for x,y,v in [(-3120,-2050,'A   /   PIER'),(5230,-2030,'A   /   PIER'),(-1740,2030,'B   /   RAIL'),(8190,2010,'B   /   RAIL')]:
+# Retain the original quay lettering when removing only the obsolete case stencils.
+quay_label='QUAY' if '--original-quay' in sys.argv else 'PIER'
+for x,y,v in [(-3120,-2050,'A   /   '+quay_label),(5230,-2030,'A   /   '+quay_label),(-1740,2030,'B   /   RAIL'),(8190,2010,'B   /   RAIL')]:
     for s in (-1,1):sign(v,(x+300*s,y,.64),266,44,chalk,Y*s,X*s,'RoadPaint')
 # Low-rise arcade, clock & checkpoint before the first fork.
 for x in (-3910,-2992,-2074,-1156,-238,680,1598,6450,7368,8286):
@@ -57,10 +59,10 @@ wicket(8950,457,3,545,1)
 for s in (-1,1):
     for x in (-2790,930,4850,8000):
         box((x,420*s,.39),(432,64,.47),tide if s<0 else oxide,'RoadPaint')
-        sign('A   PIER' if s<0 else 'B   RAIL',(x,420*s,.81),269,37,chalk,-X*s,Y*s,'RoadPaint')
+        sign('A   '+quay_label if s<0 else 'B   RAIL',(x,420*s,.81),269,37,chalk,-X*s,Y*s,'RoadPaint')
 # A has protection on both sides. B is faster but faces a long sightline.
 for y in (-2750,-1960):screen(-4450,y,874,212,'595d5c')
-gates=[exit_pad(-4530,-2360,40,'A   /   PIER',tide),exit_pad(9530,2430,41,'B   /   RAIL',oxide)]
+gates=[exit_pad(-4530,-2360,40,'A   /   '+quay_label,tide),exit_pad(9530,2430,41,'B   /   RAIL',oxide)]
 stock=[
  (-4310,0,0,'到站补给'),(-3720,-1200,90,'钟楼西侧'),(-1250,680,90,'接头窗口'),
  (-2340,-2030,90,'巷口药品'),(-3790,1390,0,'路工班'),(-940,1880,90,'南窗背巷'),

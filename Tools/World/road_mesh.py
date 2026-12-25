@@ -19,7 +19,7 @@ def set_props(a,**params):
     for n,v in params.items():a.set_editor_property(n,v)
     return a
 
-def native(SRC,DEST,folder,name):
+def native(SRC,DEST,folder,name,save=True):
     source=SRC/folder/(name+'.fbx')
     assert source.is_file()
     task=set_props(u.AssetImportTask(),automated=True,save=False,replace_existing=True,
@@ -40,6 +40,6 @@ def native(SRC,DEST,folder,name):
     for index,slot in enumerate(slots):
         key=str(slot.get_editor_property('material_slot_name'))
         obj.set_material(index,load(FIELD+'Materials/M_'+finish(name,key)))
-    assert lib.save_loaded_asset(obj,False)
+    if save:assert lib.save_loaded_asset(obj,False)
     u.log('ROAD_MESH '+name+' '+str(obj.get_bounds()))
     return obj

@@ -2,6 +2,7 @@
 #include "FogWorkshop.h"
 #include "FogCareer.h"
 #include "FogStyle.h"
+#include "FogStockSites.h"
 #include "Engine/Texture2D.h"
 
 // Printed before departure. No match state, randomised stops or rival visits.
@@ -9,10 +10,7 @@ void ARidgeHUD::SupplyPlates(int Item,float X,float Y,float W,float AreaX,float 
 {
     using namespace FogStyle;
     using namespace FogWorks;
-    static constexpr int Spots[][4]={
-#include "FogSupplySurvey.inl"
-    };
-    static_assert(UE_ARRAY_COUNT(Spots)==Fog::Relay);
+    static_assert(UE_ARRAY_COUNT(FogStock::Sites[0])==Fog::Relay);
     if(Item<0||Item>=6)
     {
         Type(Supply(Item,0),X+6,Y+29,W-10,16,Paper,Heavy);
@@ -20,6 +18,7 @@ void ARidgeHUD::SupplyPlates(int Item,float X,float Y,float W,float AreaX,float 
     }
     auto Print=[&](int Region,float L,float T,float H,bool Full)
     {
+        const auto& Spots=FogStock::Sites[Region];
         const float Span=H*11420.f/8340.f;
         auto* Sheet=Region?BasinPlan.Get():RidgePlan.Get();
         if(Sheet)DrawTexture(Sheet,Left+L*Scale,Top+T*Scale,Span*Scale,H*Scale,0,0,
@@ -28,8 +27,8 @@ void ARidgeHUD::SupplyPlates(int Item,float X,float Y,float W,float AreaX,float 
         for(int I=0;I<Fog::Relay;++I)
         {
             if(Rotating(I)||Specialty(I)!=Item)continue;
-            const float A=L+Span*.5f+H*Spots[I][Region*2]/8340.f;
-            const float B=T+H*.5f+H*Spots[I][Region*2+1]/8340.f;
+            const float A=L+Span*.5f+H*Spots[I].X/8340.f;
+            const float B=T+H*.5f+H*Spots[I].Y/8340.f;
             const float D=Full?9:5;
             Panel(A-D*.5f-1,B-D*.5f-1,D+2,D+2,Carbon);
             Panel(A-D*.5f,B-D*.5f,D,D,Brass);
@@ -40,8 +39,8 @@ void ARidgeHUD::SupplyPlates(int Item,float X,float Y,float W,float AreaX,float 
             for(int J=0;J<Fog::Relay&&!LeftOfSpot;++J)
             {
                 if(Rotating(J)||Specialty(J)!=Item)continue;
-                const float DX=H*(Spots[J][Region*2]-Spots[I][Region*2])/8340.f;
-                const float DY=H*(Spots[J][Region*2+1]-Spots[I][Region*2+1])/8340.f;
+                const float DX=H*(Spots[J].X-Spots[I].X)/8340.f;
+                const float DY=H*(Spots[J].Y-Spots[I].Y)/8340.f;
                 LeftOfSpot=DX>0&&DX<61&&FMath::Abs(DY)<23;
             }
             const float TagX=A+(LeftOfSpot?-49:11);

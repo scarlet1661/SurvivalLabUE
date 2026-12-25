@@ -710,8 +710,8 @@ void ARidgeController::HandsBench()
         Inject(EKeys::RightMouseButton,false);
         Subtest=0;Advance();break;
     case 16:
-        // The basin's starter crate is centered at (-4170,0). Walk a clear
-        // lane alongside it, with the normal collision and gait checks active.
+        // Follow the straight approach beside the new waiting-bench stop.
+        // Retain the reference bearing for gait and equipment comparisons.
         if(Subtest==0&&Run->R().MapId==1)SetControlRotation(FRotator(0,-14.,0));
         W.Worn.Details[0].Guard=Subtest/2;
         Ch->DressOutfit(W.Worn,false,W.OtherMagazine);

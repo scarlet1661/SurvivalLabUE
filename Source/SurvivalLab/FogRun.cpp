@@ -11,6 +11,7 @@
 #include "FogBasin.h"
 #include "FogFreightSpan.h"
 #include "Engine/StaticMeshActor.h"
+#include "Engine/StaticMesh.h"
 #include "FogPoint.h"
 #include "RidgeCharacter.h"
 #include "RidgeController.h"
@@ -62,6 +63,16 @@ void AFogRun::BeginPlay()
     Voyage->ActiveRun=this;
     if(Sighting())return;
     const int32 Field=Fog::FieldId(GetWorld()->GetMapName());
+    // Legacy floor numbers are a separate mesh only in the north station.
+    if(Field==0)for(TActorIterator<AStaticMeshActor> It(GetWorld());It;++It)
+    {
+        auto* Panel=It->GetStaticMeshComponent();
+        if(Panel&&Panel->GetStaticMesh()&&Panel->GetStaticMesh()->GetFName()==TEXT("SM_CacheMarks"))
+        {
+            It->SetActorHiddenInGame(true);
+            It->SetActorEnableCollision(false);
+        }
+    }
     if(GetNetMode()!=NM_Standalone)
     {
         // A shared sortie is never loaded from or reconciled to a solo slot.
@@ -311,7 +322,7 @@ void AFogRun::Prepare()
         if(Local->bTesting)
         {
             int32 Seed=44131;
-            if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRivalKit"))||FParse::Param(FCommandLine::Get(),TEXT("RidgeLabSupply"))||FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair"))||FParse::Param(FCommandLine::Get(),TEXT("RidgeLabPace")))
+            if(FParse::Param(FCommandLine::Get(),TEXT("StockSurvey"))||FParse::Param(FCommandLine::Get(),TEXT("RidgeRivalKit"))||FParse::Param(FCommandLine::Get(),TEXT("RidgeLabSupply"))||FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair"))||FParse::Param(FCommandLine::Get(),TEXT("RidgeLabPace")))
                 FParse::Value(FCommandLine::Get(),TEXT("RidgeYardSeed="),Seed);
             if(FParse::Param(FCommandLine::Get(),TEXT("RidgeVisitor")))
             {
@@ -357,11 +368,8 @@ void AFogRun::Prepare()
             Spares.RemoveAtSwap(Pick,1,EAllowShrinking::No);
         }
         for(auto& C:Round.Caches)
-            if(!Node(C.Serial)||!Node(C.Serial)->FitHousing(C,Round.MapId,Round.Line.CacheId))
+            if(!Node(C.Serial)||!Node(C.Serial)->FitHousing(C,Round.MapId,Round.Line.CacheId,Round.StreetBase()))
             {bMapFault=true;UE_LOG(LogTemp,Error,TEXT("Invalid field fixture %d"),C.Serial);return;}
-        if(Round.MapId==Fog::Lab)for(auto& C:Round.Caches)
-            if(!Node(C.Serial)||!Node(C.Serial)->DisplayLab(C,Round.StreetBase(),true))
-            {bMapFault=true;UE_LOG(LogTemp,Error,TEXT("Invalid B1 stock %d"),C.Serial);return;}
         Path.Gather(GetWorld(),Round.MapId==1);
         if(!Round.City())StockRepairRoom();
         if(bMapFault)return;
@@ -380,10 +388,8 @@ void AFogRun::Prepare()
             if(auto* P=Node(Cache.Serial))
             {
                 // The package travels. The fixture stays where it was built.
-                if(!P->FitHousing(Cache,Round.MapId,Round.City()?INDEX_NONE:Fog::LineNode(Round)))
+                if(!P->FitHousing(Cache,Round.MapId,Round.City()?INDEX_NONE:Fog::LineNode(Round),Round.StreetBase()))
                 {bMapFault=true;UE_LOG(LogTemp,Error,TEXT("Cannot restore field fixture %d"),Cache.Serial);return;}
-                if(Cache.bLabDisplay&&!P->DisplayLab(Cache,Round.StreetBase(),false))
-                {bMapFault=true;UE_LOG(LogTemp,Error,TEXT("Invalid B1 restore %d"),Cache.Serial);return;}
                 if(Cache.bRelocated&&!P->MoveCase(Cache,Cache.Position,Cache.CaseRotation))
                     UE_LOG(LogTemp,Error,TEXT("FOG_CASE_RESTORE_FAILED id=%d"),Cache.Serial);
                 P->SetOpening(Cache.Opening);

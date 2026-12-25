@@ -7,7 +7,7 @@
     if(!InFog())
     {
         if(bStartDepot||Elapsed<.6f||Stage)return;
-        if(!Guard(V->SlotName(0).StartsWith(TEXT("Test_Fog_Bank139"))&&Page==EFogPage::Depot&&
+        if(!Guard(V->SlotName(0).StartsWith(FParse::Param(FCommandLine::Get(),TEXT("StockSurvey"))?TEXT("Test_Fog_Aisle140"):TEXT("Test_Fog_Bank139"))&&Page==EFogPage::Depot&&
            V->Slot<0&&!V->Ledger.Revision&&V->Selected.Empty()&&Sector>=0&&Sector<Fog::FieldCount&&
            FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")),TEXT("isolated fixture inspection")))return;
         V->bPractice=true;V->Contract=-1;V->Module=-1;V->Kit=0;V->Level=Grade;V->MapId=Sector;
@@ -16,6 +16,10 @@
     }
     if(!Run||!Run->bReady||Elapsed<.24f)return;
     auto& W=Run->Player();
+    if(FParse::Param(FCommandLine::Get(),TEXT("StockSurvey")))
+    {
+#include "FogGoodsSurvey.inl"
+    }
     if(!Stage)
     {
         if(!Guard(S.bPractice&&S.MapId==Sector&&!S.bEnded,TEXT("expected map")))return;
@@ -28,7 +32,7 @@
             if(!Guard(P&&P->GetActorLocation().Equals(C.Position,.2),TEXT("stock anchor retained")))return;
             if(C.bLabDisplay)
             {
-                if(!Guard(C.Exposed()&&!P->Frame->IsVisible()&&!P->Lid->IsVisible(),TEXT("B1 direct pickup stays direct")))return;
+                if(!Guard(C.Exposed()&&!P->Frame->IsVisible()&&!P->Lid->IsVisible(),TEXT("public display stays direct")))return;
                 continue;
             }
             if(!Guard(!C.Exposed()&&!C.bSearched&&P->Frame->IsVisible()&&P->Lid->IsVisible()&&P->LidOpen==0&&
@@ -81,7 +85,7 @@
             UE_LOG(LogTemp,Display,TEXT("FITTING_SPOT id=%d type=%d tiles=%d at=%s yaw=%.0f"),C.Serial,int(P->Fixture),OnView,*C.Position.ToString(),P->GetActorRotation().Yaw);
         }
         UE_LOG(LogTemp,Display,TEXT("FITTING_MAP id=%d night=%d sealed=%d types=%d"),Sector,int(Night),N,Kinds);
-        if(!Guard(Kinds==(Sector==Fog::Lab?1:31),TEXT("five uses across districts, dedicated laboratory unchanged")))return;
+        if(!Guard(Kinds==(Sector==Fog::Lab?29:31),TEXT("dedicated B1 archive, locker, luggage and freight, five uses elsewhere")))return;
         if(Sector==Fog::Lab){EndBench();return;}
         if(Photo)
         {

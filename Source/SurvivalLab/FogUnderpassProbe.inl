@@ -104,7 +104,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeB1Walk")))
         if(Mark>Last)
         {
             if(!Guard(S.MapId==(East?Fog::Lab:Fog::Hall)&&S.EntryMap()==Home&&
-                Run->Spot(0).Equals(Offset+(East?FVector(11210,454,-416):FVector(-4310,0,0)),1.)&&
+                Run->Spot(0).Equals(Offset+(East?FVector(11210,454,-416):FVector(-4306,345,0)),1.)&&
                 (!East||(S.Cache(0)&&S.Cache(0)->bLabDisplay&&Run->Node(0)->LabFixture.IsValid()))&&
                 ((!East&&FMath::Abs(Here.Z)<5)||(East&&FMath::Abs(Here.Z+416)<5)),TEXT("correct district, layer and cases at the actual door")))return;
             UE_LOG(LogTemp,Display,TEXT("B1_TRIP pass=%d frames=%d step=%.2f time=%.2f case=%d cargo=%d"),Trips,Frames,Gap,S.Elapsed,S.Cache(5)->bSearched,W.Count(7));

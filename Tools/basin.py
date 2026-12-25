@@ -11,6 +11,31 @@ from Finish import tidal
 from WatchCraft.assembly import prop
 iron='49504c';ink='242927';rust='854934';mud='565047';cream='d2c7a6'
 marine='325350';moss='5f674b';straw='b68a4b';mint='9db19b';galv='80867e';clay='ad633c'
+
+def pump_spares():
+    # No fixed case outline here: a free approach stays clear even after hauling.
+    # Route barriers alternate direct vaults with wide, load-bearing platforms.
+    barriers=[
+        (-3560,460,92,338,119),(-2780,-181,73,367,58),(-2820,1069,375,114,123),
+        (-2770,-1490,362,85,94),(-3580,-2860,122,351,145),(-4270,2460,291,75,79),
+        (-4220,-612,339,134,129),(-2550,-3250,81,397,95),(-2440,2190,111,343,112),
+        (-1140,1800,98,375,95),(-646,-493,242,77,58),(730,406,233,114,112),
+        (533,1510,312,150,145),(833,-1960,149,391,160),(-625,2290,295,109,94),
+        (2760,509,369,88,79),(2700,-498,355,137,119),(4311,502,110,359,129),
+        (2694,2340,142,370,145),(4240,-2500,362,133,95),(2974,-3275,102,366,123),
+        (3948,3108,317,123,112)]
+    for i,(x,y,w,d,h) in enumerate(barriers):
+        collision((x,y,h*.5),(w,d,h),'Pump spares',5+i)
+        measured(x,y,w,d,h,[marine,iron,clay,moss][i%4],0,5+i)
+    export('SM_BasinCargo')
+
+
+if '--spares-only' in sys.argv:
+    pump_spares()
+    assert len(colliders)==22
+    print('BASIN_SPARES_READY')
+    sys.exit(0)
+
 nodes=[]
 def mark(i,p,kind,caption,yaw):
     assert all(n['id']!=i for n in nodes)
@@ -452,19 +477,7 @@ for s in (-1,1):
     else:box((s*8700,0,-34),(5950,15200,30),'3b504e','Water')
 export('SM_BasinWorks')
 if levee:sys.exit(0)
-# Route barriers alternate direct vaults with wide, load-bearing platforms.
-barriers=[
-    (-3560,460,92,338,119),(-2780,-181,73,367,58),(-2820,1069,375,114,123),
-    (-2770,-1490,362,85,94),(-3580,-2860,122,351,145),(-4270,2460,291,75,79),
-    (-4220,-612,339,134,129),(-2550,-3250,81,397,95),(-2440,2190,111,343,112),
-    (-1140,1800,98,375,95),(-646,-493,242,77,58),(730,406,233,114,112),
-    (533,1510,312,150,145),(833,-1960,149,391,160),(-625,2290,295,109,94),
-    (2760,509,369,88,79),(2700,-498,355,137,119),(4311,502,110,359,129),
-    (2694,2340,142,370,145),(4240,-2500,362,133,95),(2974,-3275,102,366,123),
-    (3948,3108,317,123,112)]
-for i,(x,y,w,d,h) in enumerate(barriers):
-    collision((x,y,h*.5),(w,d,h),'Pump spares',5+i)
-    measured(x,y,w,d,h,[marine,iron,clay,moss][i%4],0,5+i)
+pump_spares()
 # Items share the freight model and opening logic, not the layout, of North Ridge.
 locations=[(-4170,0),(-5060,-777),(-3170,-753),(-3610,-2110),(-4760,-3080),(-2670,-2375),
     (-3700,775),(-4230,2070),(-4710,3220),(-2870,3100),(-2660,1550),(-2400,-888),
@@ -475,11 +488,7 @@ locations=[(-4170,0),(-5060,-777),(-3170,-753),(-3610,-2110),(-4760,-3080),(-267
 for i,(x,y) in enumerate(locations):
     mark(i,(x,y,0),'cache','B%02d'%(i+1),180 if i%3 else 0)
     collision((x,y,33),(68,94,66),'Basin case %02d'%i)
-    for k in (-1,1):
-        for t in (-1,1):
-            box((x+47*k,y+46*t,.65),(6,41,.62),cream,'RoadPaint')
-            box((x+34*k,y+63*t,.65),(34,6,.6),cream,'RoadPaint')
-export('SM_BasinCargo')
+    # Mobile cases no longer have painted parking rectangles.
 assert len(locations)==35 and len(nodes)==44
 waters=[(-1800,0,16),(1800,0,.7)]
 def place(name,p,yaw=0,clone=True):

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "FogDistrict.h"
 
 // Coordinates in the B1 floor frame (District/lab.py). X points INTO the
 // aisle. The interaction anchor stays on the floor, in front of the fixture.
@@ -31,10 +32,39 @@ namespace LabStock
         {30,-4780,-2570,90,Counter}, {31,-4780,2570,-90,Counter},
         {33,-1470,2570,-90,Counter}, {34,-1150,2570,-90,Counter}
     };
-    inline const FBay* Find(int Id)
+    inline constexpr FBay TigerBays[]={
+        {5,-830,1710,90,Floor},
+        {12,3200,1520,180,Floor},
+        {16,6070,840,-90,Floor},
+    };
+    inline constexpr FBay HallBays[]={
+        // Upper decks without the fixed cartons from District/decor.py.
+        {10,3076,-873,0,Rack},
+        {12,4546,-1167,0,Rack},
+        {16,4546,-873,0,Rack},
+        {17,4490,1167,180,Rack},
+    };
+    inline constexpr FBay CampusBays[]={
+        {10,2370,-1730,-90,Seat},
+        {29,2360,2560,-90,Seat},
+        {30,460,2560,-90,Seat},
+        {32,-2360,2560,-90,Seat},
+    };
+    inline const FBay* Find(int Id,int Map=Fog::Lab)
     {
-        for(const auto& B:Bays)if(B.Id==Id)return &B;
-        return nullptr;
+        const auto Lookup=[Id](const auto& Row)->const FBay*
+        {
+            for(const auto& B:Row)if(B.Id==Id)return &B;
+            return nullptr;
+        };
+        switch(Map)
+        {
+            case Fog::Tiger:return Lookup(TigerBays);
+            case Fog::Hall:return Lookup(HallBays);
+            case Fog::Lab:return Lookup(Bays);
+            case Fog::Campus:return Lookup(CampusBays);
+            default:return nullptr;
+        }
     }
     struct FSlot
     {

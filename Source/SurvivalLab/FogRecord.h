@@ -243,6 +243,7 @@ struct FFogCache
     // Positions survive closing the box, other runners and a return to this round.
     TArray<FFogTile> Placement;
     int32 ShelfLimit=0;
+    // Shared direct-pickup flag for B1, waiting benches, public shelves and yard deliveries.
     bool bLabDisplay=false;
     // A single remaining tile does not turn a container into an exposed object.
     bool Exposed()const{return (bLabDisplay||Serial>=Fog::FirstDrop)&&FallenId<0&&!bSupply&&bSearched;}

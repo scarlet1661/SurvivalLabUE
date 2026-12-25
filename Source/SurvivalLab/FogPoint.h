@@ -7,6 +7,7 @@
 class UStaticMeshComponent;
 class UStaticMesh;
 struct FFogCache;
+namespace LabStock {struct FBay;}
 enum class EFogFixture : uint8 { Freight, Clinic, Archive, Luggage, Workshop };
 
 // Stable indices are also used by the map, the objectives and same-session suspension.
@@ -31,7 +32,7 @@ public:
     EFogFixture Fixture=EFogFixture::Freight;
     const TCHAR* FixtureName()const;
     FVector ShellHalf()const;
-    bool FitHousing(FFogCache& Cache,int Map,int Delivery);
+    bool FitHousing(FFogCache& Cache,int Map,int Delivery,const FVector& Base);
     float LidOpen=0;
     void ShowStock(const FFogCache& Cache,bool Loose,bool Reveal=true);
     void CopyCase(const AFogPoint& Other);
@@ -48,6 +49,7 @@ public:
     bool FindCaseWall(const FFogCache& C);
     TWeakObjectPtr<class ARidgeBarrier> LabFixture;
     int32 PickingCell=INDEX_NONE;
+    const LabStock::FBay* DisplayShelf=nullptr;
     bool DisplayLab(FFogCache& Cache,const FVector& Floor,bool Fresh);
     bool MoveCase(FFogCache& C,FVector At,FQuat Rotation);
     bool TowStep(FFogCache& C,FVector Delta);

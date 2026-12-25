@@ -239,7 +239,7 @@ void ARidgeController::StreetTest()
         {
             auto* Bin=Run->Node(I);auto* Cache=S.Cache(I);
             if(!Proof(Bin&&Cache&&Bin->FindCaseWall(*Cache),TEXT("one paired physical case wall")))return;
-            if(Cache->bLabDisplay&&!Proof(Lab&&!Bin->CaseWall->GetActorEnableCollision()&&
+            if(Cache->bLabDisplay&&!Proof(Bin->DisplayShelf&&Cache->Exposed()&&!Bin->CaseWall->GetActorEnableCollision()&&
                 Bin->ExposedItems.Num()==Cache->StockPieces(false).Num(),TEXT("instead of a blocker every item is shown")))return;
             const auto Way=Run->Path.To(Here,Run->Spot(I),true,false);
             if(Lab&&Run->Spot(I).X>320)
@@ -297,7 +297,13 @@ void ARidgeController::StreetTest()
             Advance(781);return;
         }
         if(Here.X< -4455&&Elapsed<1.8f)return;
-        Inject(EKeys::W,false);Advance();return;
+        Inject(EKeys::W,false);SetControlRotation(FRotator(0,90,0));Inject(EKeys::W,true);
+        Advance(782);return;
+    }
+    if(Stage==782)
+    {
+        if(Here.Y<294&&Elapsed<2.5f)return;
+        Inject(EKeys::W,false);SetControlRotation(FRotator::ZeroRotator);Advance(2);return;
     }
     if(Stage==781)
     {
@@ -653,7 +659,7 @@ void ARidgeController::StreetTest()
         if(!East&&Here.X> -340&&bSprintLock){Inject(EKeys::CapsLock,true);Inject(EKeys::CapsLock,false);}
         if(Here.X> -1880&&Frame(TEXT("hall-01-canopy")))return;
         if(!Walk())return;
-        SetControlRotation(FRotator(-16,-90,0));Advance();return;
+        SetControlRotation((Run->Spot(4)+FVector(0,0,51)-Runner()->FieldEye()).Rotation());Advance();return;
     }
     if(Stage==21&&Elapsed>.45f)
     {
@@ -788,13 +794,18 @@ void ARidgeController::StreetTest()
     if(Stage==6&&Elapsed>.32f)
     {
         if(LabFlow){Navigate({-3320,833,0},710);return;}
-        if(Lab&&East){Navigate({-300,224,0},40);return;}
+        if(Lab&&East)
+        {
+            auto* Desk=Run->Node(Fog::AccessDesk);
+            if(!Proof(Desk!=nullptr,TEXT("registration counter present")))return;
+            Navigate(Run->Spot(Fog::AccessDesk)-Desk->GetActorForwardVector()*121.,40);return;
+        }
         if(!Hall)
         {
             if(!East){Run->SendHome(true);return;}
             Advance(7);return;
         }
-        if(East){Navigate({550,-785,0},20);return;}
+        if(East){Navigate(Run->Spot(4)-Run->Node(4)->GetActorForwardVector()*121.,20);return;}
         Navigate({-3610,-1280,0},34);return;
     }
     if(Stage==34)
@@ -811,10 +822,11 @@ void ARidgeController::StreetTest()
     }
     if(Stage==36)
     {
-        // Approach along the line of chests, breaking sight before entering the canopy.
+        // Approach through the freight aprons, breaking sight before entering the canopy.
         StreetSteps.Reset();
         for(FVector Stop:{FVector(-3160,-416,0),FVector(-2370,-471,0),FVector(-1450,-385,0),
-            FVector(-684,-96,0),FVector(35,-192,0),FVector(550,-785,0)})
+            FVector(-684,-96,0),FVector(35,-192,0),FVector(550,-785,0),
+            Run->Spot(4)-Run->Node(4)->GetActorForwardVector()*121.})
         {
             auto Leg=Run->Path.To(StreetSteps.IsEmpty()?Here:StreetSteps.Last(),Stop,false,false);
             if(!Proof(!Leg.IsEmpty(),TEXT("covered path to the duty hall")))return;

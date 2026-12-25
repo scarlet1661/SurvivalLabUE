@@ -3,6 +3,7 @@
 #include "FogService.h"
 #include "FogRecord.h"
 #include "FogStockModels.h"
+#include "FogStockSites.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "FogLabStock.h"
@@ -13,7 +14,7 @@
 
 bool AFogPoint::DisplayLab(FFogCache& C,const FVector& Floor,bool Fresh)
 {
-    const auto* Bay=LabStock::Find(C.Serial);
+    const auto* Bay=DisplayShelf;
     if(Fresh&&!Bay)return true;
     if(!Bay||C.bSupply||C.FallenId>=0||C.bRelocated||!FindCaseWall(C))return false;
     const FQuat Facing=FRotator(0,Bay->Yaw,0).Quaternion();
@@ -35,7 +36,7 @@ bool AFogPoint::DisplayLab(FFogCache& C,const FVector& Floor,bool Fresh)
         }
         if(!LabFixture.IsValid())
         {
-            UE_LOG(LogTemp,Error,TEXT("B1 display %d missing support at %s"),C.Serial,*Base.ToString());
+            UE_LOG(LogTemp,Error,TEXT("Stock display %d missing support at %s"),C.Serial,*Base.ToString());
             return false;
         }
     }
@@ -71,22 +72,26 @@ namespace
     {
         return LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Part,Part));
     }
-    // Only permanent stations define the fixture. Never infer it from what's
-    // left in the drawer, or entering the same district would reroll appearances.
-    EFogFixture FixtureFor(int Map,int Id,int Delivery)
+    // An arrival case is beside the waiting bench, clear of the through road.
+    // The bench belongs to the district, not the case (the latter can be towed).
+    bool ArrivalBench(AFogPoint& Point,const FVector& Seat)
     {
-        using enum EFogFixture;
-        if(Id<0||Id>=Fog::Relay||Id==Delivery)return Freight;
-        if(Map==Fog::Lab)return Freight;
-        if((Map==Fog::Campus&&Id==Fog::AidHall)||Id==6)return Clinic;
-        switch(Id)
-        {
-            case 25:return Archive;
-            case 10:case 14:case 30:case 34:return Luggage;
-            case 17:return Map==Fog::Campus?Freight:Workshop;
-            case 20:case 21:case 29:case 32:return Workshop;
-            default:return Freight;
-        }
+        auto* Mesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/RepairRoom/SM_WaitingBench.SM_WaitingBench"));
+        if(!Mesh)return false;
+        const FTransform Pose(FRotator(0,-90,0),Seat+FVector(0,0,41));
+        auto* Stand=Point.GetWorld()->SpawnActorDeferred<ARidgeBarrier>(ARidgeBarrier::StaticClass(),
+            Pose,&Point,nullptr,ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+        if(!Stand)return false;
+        Stand->HalfSize=FVector(25.5,94.5,41);
+        Stand->FinishSpawning(Pose);
+        auto* Bench=NewObject<UStaticMeshComponent>(Stand,NAME_None,RF_Transient);
+        Bench->SetupAttachment(Stand->Shape);
+        Bench->SetRelativeLocation(FVector(0,0,-41));
+        Bench->SetStaticMesh(Mesh);
+        Bench->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Bench->SetCanEverAffectNavigation(false);
+        Bench->RegisterComponent();
+        return Bench->IsRegistered();
     }
 }
 const TCHAR* AFogPoint::FixtureName()const
@@ -111,66 +116,67 @@ FVector AFogPoint::ShellHalf()const
         default:return CaseHalf();
     }
 }
-bool AFogPoint::FitHousing(FFogCache& C,int Map,int Delivery)
+bool AFogPoint::FitHousing(FFogCache& C,int Map,int Delivery,const FVector& Base)
 {
-    if(C.bLabDisplay||C.bSupply||C.RoomSlot>=0||C.FallenId>=0)return true;
-    const auto Style=FixtureFor(Map,C.Serial,Delivery);
-    if(Style==Fixture)return true;
-    if(Fixture!=EFogFixture::Freight||!FindCaseWall(C))return false;
-    UStaticMesh* Shell=nullptr;
-    UStaticMesh* Leaf=nullptr;
-    UStaticMesh* Second=nullptr;
-    switch(Style)
+    if(C.bSupply||C.RoomSlot>=0||C.FallenId>=0||C.Serial>=Fog::Relay)return true;
+    static_assert(UE_ARRAY_COUNT(FogStock::Sites[0])==Fog::Relay);
+    if(C.Serial<0||Map<0||Map>=Fog::FieldCount)return false;
+    DisplayShelf=LabStock::Find(C.Serial,Map);
+    if(DisplayShelf)return DisplayLab(C,Base,!C.bLabDisplay);
+    if(C.bLabDisplay||!FindCaseWall(C))return false;
+    const auto& Site=FogStock::Sites[Map][C.Serial];
+    const auto Style=C.Serial==Delivery?EFogFixture::Freight:Site.Kind;
+    const FVector At(Base.X+Site.X,Base.Y+Site.Y,GetActorLocation().Z);
+    if(C.Serial==0&&!ArrivalBench(*this,At+FVector(156,0,0)))return false;
+    if(Style!=Fixture)
     {
-        case EFogFixture::Clinic:
-            Shell=StockShell(TEXT("AidStand"));Leaf=StockShell(TEXT("AidLeft"));Second=StockShell(TEXT("AidRight"));break;
-        case EFogFixture::Archive:
-            Shell=StockShell(TEXT("FileStand"));Leaf=StockShell(TEXT("FileTray"));break;
-        case EFogFixture::Luggage:
-            Shell=StockShell(TEXT("FieldSatchel"));Leaf=StockShell(TEXT("SatchelCap"));break;
-        case EFogFixture::Workshop:
-            Shell=StockShell(TEXT("SpareBench"));Leaf=StockShell(TEXT("BenchPull"));Second=StockShell(TEXT("RollSlat"));break;
-        default:return false;
-    }
-    if(!Shell||!Leaf||(!Second&&(Style==EFogFixture::Clinic||Style==EFogFixture::Workshop)))return false;
-    Fixture=Style;
-    if(!C.ShelfLimit)C.ShelfLimit=(Style==EFogFixture::Workshop?4:Style==EFogFixture::Clinic?3:2)*7;
-    Frame->SetStaticMesh(Shell);
-    Lid->SetStaticMesh(Leaf);
-    if(Second)
-    {
-        const int Count=Style==EFogFixture::Clinic?1:8;
-        for(int I=0;I<Count;++I)
+        if(Fixture!=EFogFixture::Freight)return false;
+        UStaticMesh* Shell=nullptr;
+        UStaticMesh* Leaf=nullptr;
+        UStaticMesh* Second=nullptr;
+        switch(Style)
         {
-            auto* Panel=NewObject<UStaticMeshComponent>(this,NAME_None,RF_Transient);
-            Panel->SetupAttachment(Frame);
-            Panel->SetMobility(EComponentMobility::Movable);
-            Panel->SetStaticMesh(Second);
-            Panel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-            Panel->SetGenerateOverlapEvents(false);Panel->SetCanEverAffectNavigation(false);
-            Panel->RegisterComponent();
-            Panels.Add(Panel);
+            case EFogFixture::Clinic:
+                Shell=StockShell(TEXT("AidStand"));Leaf=StockShell(TEXT("AidLeft"));Second=StockShell(TEXT("AidRight"));break;
+            case EFogFixture::Archive:
+                Shell=StockShell(TEXT("FileStand"));Leaf=StockShell(TEXT("FileTray"));break;
+            case EFogFixture::Luggage:
+                Shell=StockShell(TEXT("FieldSatchel"));Leaf=StockShell(TEXT("SatchelCap"));break;
+            case EFogFixture::Workshop:
+                Shell=StockShell(TEXT("SpareBench"));Leaf=StockShell(TEXT("BenchPull"));Second=StockShell(TEXT("RollSlat"));break;
+            default:return false;
+        }
+        if(!Shell||!Leaf||(!Second&&(Style==EFogFixture::Clinic||Style==EFogFixture::Workshop)))return false;
+        Fixture=Style;
+        if(!C.ShelfLimit)C.ShelfLimit=(Style==EFogFixture::Workshop?4:Style==EFogFixture::Clinic?3:2)*7;
+        Frame->SetStaticMesh(Shell);
+        Lid->SetStaticMesh(Leaf);
+        if(Second)
+        {
+            const int Count=Style==EFogFixture::Clinic?1:8;
+            for(int I=0;I<Count;++I)
+            {
+                auto* Panel=NewObject<UStaticMeshComponent>(this,NAME_None,RF_Transient);
+                Panel->SetupAttachment(Frame);
+                Panel->SetMobility(EComponentMobility::Movable);
+                Panel->SetStaticMesh(Second);
+                Panel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                Panel->SetGenerateOverlapEvents(false);Panel->SetCanEverAffectNavigation(false);
+                Panel->RegisterComponent();
+                Panels.Add(Panel);
+            }
         }
     }
+    // Bind the original wall before moving either actor. Use the same rigid
+    // transform as towing, but a first placement is not a player relocation.
     auto* Wall=CaseWall.Get();
-    const FVector Half=ShellHalf();
-    // The store faces the open lane, not the wall. Ignore pawns and the old
-    // crate's own blocker. The saved rotation of a towed object takes precedence.
-    FCollisionQueryParams Q(SCENE_QUERY_STAT(FogStockApproach),false,Wall);
-    const auto Rot=GetActorQuat();
-    auto Clear=[&](FQuat Facing)
+    Wall->HalfSize=ShellHalf();
+    Wall->Shape->SetBoxExtent(Wall->HalfSize);
+    if(!C.bRelocated)
     {
-        return !GetWorld()->OverlapAnyTestByObjectType(GetActorLocation()+Facing.RotateVector(FVector(-Half.X-43,0,60)),
-            Facing,FCollisionObjectQueryParams(ECC_WorldStatic),FCollisionShape::MakeBox(FVector(42,27,50)),Q);
-    };
-    if(!C.bRelocated&&!Clear(Rot))
-    {
-        const FQuat Back=Rot*FQuat(FVector::UpVector,PI);
-        if(Clear(Back))SetActorRotation(Back);
+        if(!MoveCase(C,At,FRotator(0,Site.Yaw,0).Quaternion()))return false;
+        C.bRelocated=false;
     }
-    Wall->HalfSize=Half;
-    Wall->Shape->SetBoxExtent(Half);
-    Wall->SetActorLocationAndRotation(GetActorLocation()+GetActorUpVector()*Half.Z,GetActorQuat());
     SetOpening(C.Opening);
     return true;
 }
@@ -255,7 +261,7 @@ void AFogPoint::ShowStock(const FFogCache& C,bool Loose,bool Reveal)
     }
     else if(C.bLabDisplay)
     {
-        const auto& Bay=*LabStock::Find(C.Serial);
+        const auto& Bay=*DisplayShelf;
         auto Stock=C.StockPieces(false);
         // Keep each surviving object in its slot, including identical stacks.
         // A look-alike must not jump into the slot just cleared by F.

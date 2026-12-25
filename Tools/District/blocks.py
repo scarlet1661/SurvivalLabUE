@@ -111,11 +111,8 @@ def pack(name,cache,gates,start):
         yaw=0 if -90<=yaw<90 else 180
         collision((x,y,33+floor),(68,94,66),'Field case %02d'%i)
         nodes.append(dict(id=i,p=[x,y,floor],kind='cache',label=label,yaw=yaw))
-        for t in (-1,1):
-            for v in (-1,1):
-                box((x+t*50,y+v*54,floor+.81),(21,4,.48),ochre,'RoadPaint')
-                box((x+t*59,y+v*46,floor+.81),(4,18,.48),ochre,'RoadPaint')
-            sign('%02d'%(i+1),(x+76*t,y,floor+1.1),26,14,chalk,-Y*t,-X*t,'RoadPaint')
+        # Author the logical spawn and its blocker only. A permanent stencil
+        # under a movable prop leaves a false search target after relocation.
     export('SM_'+name)
     data=dict(district=name,meshes=files,colliders=colliders,stations=[],nodes=nodes+gates,
         places=places,starts=[[x,y,96] for x,y in start])
