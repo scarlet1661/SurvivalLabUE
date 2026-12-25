@@ -76,6 +76,11 @@ void ARidgeController::FogBench()
 #include "FogTerminalProbe.inl"
 #include "FogLabLiftProbe.inl"
 #include "FogHingeProbe.inl"
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRollCheck")))
+    {
+        extern void FogRollCheck(ARidgeController& PC);
+        FogRollCheck(*this);return;
+    }
     #include "FogExitSurvey.inl"
     #include "FogGateTextCheck.inl"
 #include "FogBoardingCheck.inl"

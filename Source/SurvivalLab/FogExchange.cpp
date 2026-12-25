@@ -355,6 +355,7 @@ FString AFogRun::Prompt()const
     }
     if(Id<0)
     {
+        if(int Control=FacingGateControl();Control>=0)return GateControlText(Control);
         if(FacingReceiver())
         {
             const auto& Relay=R().Districts.FindChecked(Fog::Tiger);
@@ -612,6 +613,7 @@ void AFogRun::Use(int32 Id,bool Inspect)
     }
     if(Id==0&&Index<0&&!Inspect)
     {
+        if(int Control=FacingGateControl();Control>=0){GateControlKey(Control);return;}
         if(FacingReceiver())
         {
             auto& Relay=S.Districts.FindChecked(Fog::Tiger);

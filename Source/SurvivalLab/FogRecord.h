@@ -605,6 +605,7 @@ struct FFogDistrictVisit
     FFogDoorPose Wings[2];
     // Only geometry persists across a district return, never a held input.
     double ShopTravel[2]={1.,1.};
+    double ParcelShutter=235.;
     TMap<int32,int32> Cases;
     TArray<FFogCache> Away;
     bool bReceiverOn=false,bReceiverBroken=false;

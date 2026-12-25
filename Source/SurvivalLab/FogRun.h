@@ -101,6 +101,23 @@ public:
     void TickUnderpass();
     bool HasWalkHistory()const{return R().Districts.Contains(Fog::Lab)||R().Districts.Contains(Fog::Hall)||R().bFromHall;}
     UPROPERTY(Transient) TObjectPtr<class ARidgeBarrier> LabDoors[2];
+    struct FStoreGate
+    {
+        FVector Origin=FVector::ZeroVector;
+        TWeakObjectPtr<class UBoxComponent> Curtain;
+        TArray<TWeakObjectPtr<class UBoxComponent>> Buttons;
+        TArray<TWeakObjectPtr<UStaticMeshComponent>> Slats;
+        TWeakObjectPtr<UStaticMeshComponent> Edge;
+        double Gap=235.;
+        bool Moving=false,Rising=false;
+        void Apply(double Height);
+    };
+    FStoreGate SouthCurtain;
+    bool MountStore(ULevel& Level,double Shift);
+    void TickStore(float Dt);
+    int FacingGateControl()const;
+    FString GateControlText(int Control)const;
+    void GateControlKey(int Control);
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> ShaftDoors[2];
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> ShaftSignals[4];
     int32 ShaftSignal=0;

@@ -251,7 +251,7 @@ void AFogFreightSpan::Tick(float Dt)
                 if(CanEnter())
                 {
                     auto* Run=Cast<AFogRun>(GetOwner());
-                    if(!Run||(!Back&&!Run->EnterFreightYard(*West->GetLoadedLevel())))
+                    if(!Run||(Back?!Run->MountStore(*West->GetLoadedLevel(),-TigerX):!Run->EnterFreightYard(*West->GetLoadedLevel())))
                     {
                         Failed=true;Pending=false;return;
                     }
