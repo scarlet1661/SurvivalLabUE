@@ -1,6 +1,7 @@
 #include "RidgeController.h"
 #include "FogOrigin.h"
 #include "FogRecord.h"
+#include "FogPitch.h"
 #include "FogStyle.h"
 
 void ARidgeHUD::DutyDesk(ARidgeController* PC)
@@ -93,16 +94,14 @@ void ARidgeHUD::DutyDesk(ARidgeController* PC)
         Title(D.Way==Aboard?TEXT("离舰前    /    转运条件"):Cut?TEXT("离舰后    /    自建"):TEXT("离舰后    /    转运"));
         if(!D.Way)
         {
-            Say(214,TEXT("上交    保留联络，建立信任后可申请转运。"));
-            Say(265,TEXT("私藏    失去信任、编制和空运，凭埋下的凭据自建。"));
-            Say(331,D.Cleared()?TEXT("已达到转运所需的信任。"):TEXT("离舰前后均可核对回执，补足调查权限。"),Moss);
-            if(!D.bWarrant)
+            Say(214,TEXT("上交 · 保留联络，建立信任后可申请空运"));
+            Say(265,TEXT("私藏 · 除名并失去空运，凭埋藏凭据自建"));
+            if(!D.Checked)Say(399,D.CanCheck(L.Returns)?TEXT("返回班长处核对第一张回执"):TEXT("先成功撤离 1 次，再回来核对回执"),Warm);
+            else if(!D.bWarrant)
             {
-                Say(399,TEXT("尚缺实验室带回的复电款凭据。"),Warm);
-                Say(445,TEXT("先核一张回执，再去实验室搜索档案和核心机柜。"));
-                Say(482,TEXT("带着保温片与黑匣一起撤离，回来选择钱款去向。"));
+                Say(375,TEXT("缺复电款凭据 · 前往实验室"),Warm);
+                Say(429,TEXT("搜索档案和核心机柜，带保温片与黑匣一起撤离"));
             }
-            else if(!D.Checked)Say(399,TEXT("先和班长核完第一张回执。"),Warm);
             else
             {
                 Box(R+30,Y+394,295,52,TEXT("1   查看上交后果"),EKeys::One);
@@ -111,26 +110,50 @@ void ARidgeHUD::DutyDesk(ARidgeController* PC)
         }
         else
         {
-            Say(230,Cut?TEXT("凭埋藏凭据自行安家。调查队已除名，不能申请空运。"):
-                D.CanShip()?TEXT("转运权限已保留，备齐物资并登记地块后办理。"):TEXT("已保留联络，和班长再核回执即可取得转运权限。"),Warm);
-            Say(295,D.Cleared()?TEXT("可联络档案室。"):TEXT("回到上一页接受善后委托。"));
-            if(L.Transfer.Issued())
+            const auto& Pass=L.Transfer;
+            const bool Built=L.Camp.Pitched();
+            const int Fee=FogCamp::Offer(FogCamp::Order::Pitch).Fee;
+            const auto Next=[&](float Top)
             {
-                const TCHAR* Status=Cut?(L.Transfer.Fund?TEXT("安家款已封存，请带一只纤维线轴到地块扎营。"):
-                    L.Transfer.Delivered?TEXT("已自行安家，原储物柜保留。"):TEXT("请回主箱按 P 确认自建。")):
-                    L.Transfer.Flying()?TEXT("空运艇已出发，请到主箱按 P 签收或退回。"):TEXT("转运牌已领取。在主箱按 P 查看装运清单。");
-                Say(374,Status,Moss);
+                if(Pass.Flying())Say(Top,TEXT("营地主箱 · P 签收或退回"),Moss);
+                else if(Built)Say(Top,Cut?Pass.Delivered?TEXT("营地主箱 · 可存取物资"):TEXT("营地主箱 · P 确认安家"):
+                    TEXT("营地主箱 · P 预览货单"),Moss);
+                else
+                {
+                    const auto Need=FogCamp::PitchBlock(L,D.Member);
+                    Say(Top,Need.IsEmpty()?TEXT("荒地 · 在自己的地块按 F 扎营"):Need,Need.IsEmpty()?Moss:Warm);
+                }
+            };
+            if(Pass.Issued())
+            {
+                Say(223,Cut?Pass.Fund?FString::Printf(TEXT("已封存 %d CR · 扎营不再扣款"),Pass.Fund):
+                    FString(TEXT("自建款已结清")):FString(Pass.Flying()?TEXT("货物已启运"):TEXT("已领转运牌")),Moss);
+                Next(289);
+                Say(370,Cut?TEXT("舰上物资保留 · 自行搬运"):TEXT("装备、寄售和待入库物品留在舰上"),Ash);
             }
-            else if(Cut||D.CanShip())
+            else if(!Cut&&!D.CanShip())
             {
-                Say(362,Cut?(L.Camp.Pitched()?TEXT("已扎营，无需再次扣款。"):TEXT("从现有余额封存 200 CR 用于扎营，旧仓物资保留。")):
-                    TEXT("只运寄存货物。装备、待入库物资和挂售物品留在原处。"));
-                Box(R+30,Y+411,612,53,Cut?(L.Camp.Pitched()?TEXT("Enter  核对埋藏凭据"):TEXT("Enter  封存自建款")):
-                    TEXT("Enter  领取转运牌"),EKeys::Enter,true);
+                Say(220,FString::Printf(TEXT("信任 %d / %d · 暂不能领牌"),D.Trust(),FogDuty::Access),Warm);
+                Say(285,D.CanCheck(L.Returns)?TEXT("返回班长处核对回执"):TEXT("先成功撤离，再回来核对回执"));
+            }
+            else if(L.Returns<1)Say(230,TEXT("先成功撤离 1 次"),Warm);
+            else if(Cut&&!Built)
+            {
+                const bool Enough=L.Credits>=Fee;
+                Say(217,FString::Printf(TEXT("安家款 %d CR · 尚未扣款"),Fee),Warm);
+                Say(278,Enough?FString::Printf(TEXT("封存后余额 %d CR · 扎营不再扣款"),L.Credits-Fee):
+                    FString::Printf(TEXT("还差 %d CR"),Fee-L.Credits));
+                Say(338,TEXT("保留舰上物资 · 自行搬运"),Ash);
+                if(Enough)Box(R+30,Y+405,612,53,TEXT("Enter  封存安家款"),EKeys::Enter,true);
+            }
+            else
+            {
+                Say(225,Cut?TEXT("已有帐篷 · 无需再付款"):TEXT("领牌免费 · 货物仍留在舰上"),Moss);
+                Say(288,Cut?TEXT("核对后到营地主箱确认安家"):TEXT("只运储物柜上架的物品 · 先预览再装运"));
+                Box(R+30,Y+374,612,53,Cut?TEXT("Enter  核对埋藏凭据"):TEXT("Enter  领取转运牌"),EKeys::Enter,true);
             }
         }
-        Say(546,TEXT("关系只影响取证过程。"));
-        Say(584,FString::Printf(TEXT("调查完成后，%d 项最终委托都可选择。"),FFogDuty::AvailableEndings(true)),Ash);
+        Say(567,FString::Printf(TEXT("调查完成后，%d 项最终委托均可选"),FFogDuty::AvailableEndings(true)),Ash);
     }
     else
     {

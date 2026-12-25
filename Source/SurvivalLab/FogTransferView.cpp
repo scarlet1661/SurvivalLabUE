@@ -47,36 +47,40 @@ void FFogReach::TransitView(ARidgeHUD& H,const AFogCabin& Cabin)const
         if(!Fresh)Line(316,TEXT("清单已变化，请返回主箱再打开。"));
         else if(Self)
         {
-            Line(299,TEXT("调查队已除名，空运不再开放。"));
-            Line(348,TEXT("旧仓和装备仍归你所有，可逐件自行搬运。"));
-            Line(397,T.Delivered?TEXT("已在此地安家，回到主箱可扩建。"):
-                T.Issued()?TEXT("这顶帐篷已经搭好，不再扣安家款。"):TEXT("先到值班角核对埋藏凭据。"));
+            Line(299,T.Delivered?TEXT("已安家 · 可在主箱扩建"):
+                T.Issued()?TEXT("帐篷已建好 · 确认不扣款"):TEXT("值班角 · 找班长核对埋藏凭据"));
+            Line(348,TEXT("舰上储物柜和装备保留"));
+            Line(397,TEXT("此路线不提供空运 · 在主箱逐件搬运"));
         }
         else if(!Allowed)
         {
-            Line(299,TEXT("回舰到值班角，按 G 联系班长，再按 T 了解手续。"));
-            Line(348,TEXT("上交凭据并建立信任后可领取个人转运牌。"));
-            Line(397,TEXT("选择私藏将失去空运，可另行安家。"));
+            Line(299,!L.Duty.Met()?TEXT("值班角 · 找班长登记"):
+                !L.Duty.Way?TEXT("值班角 · 找班长按 T 查看离舰条件"):
+                !L.Duty.CanShip()?TEXT("值班角 · 与班长再核回执"):TEXT("值班角 · 找班长按 T 领转运牌"));
         }
         else
         {
-            Line(299,TEXT("本次没有能装入主箱的货物。"));
-            Line(348,TEXT("检查空余格位，或按 U 扩建主箱。"));
+            Line(299,L.Shelves.IsEmpty()?TEXT("舰上没有上架物资"):TEXT("主箱剩余空间放不下货物"));
+            if(!L.Shelves.IsEmpty())Line(348,TEXT("返回主箱腾出空间，或按 U 扩建"));
         }
     }
     const auto Heading=!Fresh?FString(TEXT("已过期")):Self?(T.Delivered?FString(TEXT("自建完成")):FString(TEXT("自行安家"))):
         !T.Issued()?FString(TEXT("尚未领牌")):Moving?(Remaining?FString::Printf(TEXT("预计 %lld 秒抵达"),Remaining):FString(TEXT("已到达 · 待签收"))):
-        FString::Printf(TEXT("已交付 %d 件"),T.Delivered);
+        Allowed&&N?FString::Printf(TEXT("本次可运 %d 件"),N):FString::Printf(TEXT("已交付 %d 件"),T.Delivered);
     H.Type(Heading,B,Y+228,374,24,Warm,Heavy);
     H.Panel(B,Y+267,374,1,Rule);
-    if(!Self)
+    if(!Self&&Fresh)
     {
-        H.Type(Moving?TEXT("本批已移出舰上储物柜。"):TEXT("依货架顺序装入能放下的物品。"),B,Y+307,374,18,Paper);
-        H.Type(Moving?TEXT("离开后可继续签收或退回舰上。"):TEXT("装备、挂售与待入库物品留在舰上。"),B,Y+353,374,18,Paper);
-        H.Type(Moving?TEXT("主箱预留货位，签收后可用。"):TEXT("舱外无需等待，回主箱确认签收。"),B,Y+399,374,18,Moss);
-        if(Fresh&&Moving)H.Box(B,Y+469,261,48,TEXT("R  退回整批货物"),EKeys::R);
+        H.Type(Moving?TEXT("已装运 · 签收后存入主箱"):TEXT("装备、寄售和待入库物品留在舰上"),B,Y+307,374,18,Paper);
+        if(Moving)
+        {
+            H.Type(TEXT("可先离开 · 回主箱按 P 继续"),B,Y+358,374,18,Moss);
+            H.Box(B,Y+469,261,48,TEXT("R  退回整批货物"),EKeys::R);
+        }
+        else if(Allowed&&N)
+            H.Type(TEXT("按货架顺序装货 · 确认后启运"),B,Y+358,374,18,Moss);
     }
-    else H.Type(TEXT("个人地契    /    ")+Lot,B,Y+307,374,18,Moss);
+    else if(Self&&Fresh)H.Type(TEXT("个人地契    /    ")+Lot,B,Y+307,374,18,Moss);
     H.Type(Cabin.Hint,X+174,Y+571,1018,17,Warm);
     H.Panel(X+174,Y+595,1018,1,Rule);
     H.Box(X+174,Y+614,169,48,TEXT("Esc  返回主箱"),EKeys::Escape);

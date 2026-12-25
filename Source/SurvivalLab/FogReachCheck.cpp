@@ -172,7 +172,12 @@ void FFogReach::Test(ARidgeController& PC)
         {
             Press(EKeys::Escape);
             if(!Check(Field.Book.Mine(Me)<0&&!Field.bMap,TEXT("cancel does not allocate a deed")))return;
-            PC.Advance(8);return;
+            FBook Peer;
+            if(!Check(Peer.Reserve(Group,0,FGuid::NewGuid()),TEXT("second resident registers A1")))return;
+            Press(EKeys::F);
+            if(!Check(Field.bMap&&!Field.Book.Free(4)&&Field.Selected==INDEX_NONE,
+                TEXT("standing on diagonal neighbour A5 cannot open confirmation")))return;
+            PC.Advance(60);return;
         }
         Press(EKeys::Enter);
         if(!Check(!Field.bMap,TEXT("confirmation returns to field")))return;
@@ -189,6 +194,11 @@ void FFogReach::Test(ARidgeController& PC)
         if(!Check(Field.Book.Mine(Me)<0&&!Field.Book.Reserve(Group,4,Me)&&!Field.Book.Reserve(Group,8,Me),
             TEXT("stale attempt and adjacent parcel both denied")))return;
         PC.Advance();return;
+    case 60:
+        if(Proof(TEXT("FlatsNeighbour")))return;
+        Press(EKeys::Enter);Press(EKeys::Escape);
+        if(!Check(!Field.bMap&&Field.Book.Mine(Me)<0,TEXT("blocked land key cannot claim")))return;
+        PC.Advance(8);return;
     case 8:Walk({5700,0,0},9,38);return;
     case 9:Walk({6210,-1810,0},10);return;
     case 10:Walk({6780,-2680,0},11);return;

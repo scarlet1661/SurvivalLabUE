@@ -266,7 +266,7 @@ bool FFogReach::Key(AFogCabin& Cabin,FKey K)
             else
             {
                 bValid=Book.Read(Area(*V));
-                Cabin.Tell(!bValid||Book.Free(At)?TEXT("登记未确认，请重新查看地契"):TEXT("地块已被登记或相邻，请另选"));
+                Cabin.Tell(!bValid||Book.Free(At)?TEXT("登记未确认，请重新查看地契"):TEXT("已登记地块和邻地不能选"));
             }
         }
         else if(K!=EKeys::Escape&&K!=EKeys::M&&K!=EKeys::RightMouseButton)return true;

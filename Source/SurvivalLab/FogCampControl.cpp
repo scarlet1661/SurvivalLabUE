@@ -90,7 +90,7 @@ bool FFogReach::RunOrder(AFogCabin& Cabin,FogCamp::Order Action)
     else if(Action>=Order::Fly)
     {
         OpenCamp(Cabin,Action==Order::Fly?Transit:Chest);
-        Cabin.Tell(Action==Order::Fly?TEXT("已启运，离开后可在主箱继续签收"):Action==Order::Sign?
+        Cabin.Tell(Action==Order::Fly?TEXT("已启运 · 整批货位已保留"):Action==Order::Sign?
             TEXT("已签收，本批物资已存入主箱"):Action==Order::Settle?TEXT("已在自己的地块安家，舰上旧物资保留"):
             V->Ledger.Waiting()?TEXT("已退回，部分物资在舰上待入库"):TEXT("货物已退回舰上储物柜"));
     }

@@ -111,15 +111,25 @@ void FFogReach::TestCamp(ARidgeController& PC)
         if(Frame(TEXT("CampCost")))return;
         auto Seed=L;Seed.Expeditions=Seed.Returns=1;Seed.Credits=5000;
         FString Why;
-        if(!Check(!Prepare(Seed,Me,Plot,Order::Pitch,0,10000,Why)&&!Seed.Camp.Pitched(),TEXT("spool required")))return;
-        Seed.Stock[0]=2;Seed.Stock[2]=1;
+        if(!Check(!Prepare(Seed,Me,Plot,Order::Pitch,0,10000,Why)&&!Seed.Camp.Pitched()&&
+            Why.Contains(TEXT("纤维线轴"))&&Seed.Credits==5000,TEXT("spool required")))return;
+        if(!Check(V->Commit(Seed),TEXT("record first return without a spool")))return;
+        Press(EKeys::Escape);Press(EKeys::F);Press(EKeys::Enter);
+        if(!Check(Field.Page==Clearing&&Cabin->Hint.Contains(TEXT("纤维线轴"))&&L.Credits==5000&&
+            !C.Pitched(),TEXT("no spool, no debit, still on lot")))return;
+        PC.Advance(101);return;
+    }
+    case 101:
+    {
+        if(Frame(TEXT("CampMissing")))return;
+        auto Seed=L;Seed.Stock[0]=2;Seed.Stock[2]=1;
         if(!Check(Seed.Deposit(Mag,Mix)&&Seed.Deposit(Rifle,Gun)&&V->Commit(Seed),TEXT("seed equipment after first return")))return;
         Press(EKeys::Enter);
         if(!Check(Field.Page<0&&!C.Pitched()&&L.Count(0)==2&&L.Credits==5000,TEXT("stale menu has no effect")))return;
         Press(EKeys::F);Press(EKeys::Enter);
         if(!Check(C.Home(Me,Plot)&&!C.Built&&Field.Page<0&&C.Cargo.IsEmpty()&&C.Capacity()==15&&
             L.Credits==4800&&L.Count(0)==1&&Field.Site.Lids.Num()==1,TEXT("one locked chest at startup")))return;
-        PC.Advance();return;
+        PC.Advance(2);return;
     }
     case 2:
         if(PC.Elapsed<.75f||Frame(TEXT("CampEntry")))return;

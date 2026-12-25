@@ -21,7 +21,7 @@ void FFogReach::Draw(ARidgeHUD& H,const AFogCabin& Cabin)const
         if(I<0)return TEXT("界外");
         if(My==I)return TEXT("我的地");
         if(Book.Owners[I].IsValid())return TEXT("已登记");
-        if(!Book.Free(I))return TEXT("留空");
+        if(!Book.Free(I))return TEXT("邻地");
         return TEXT("空地");
     };
     const FString Zone=River?TEXT("干河床"):P.X<6560?TEXT("旧加油站"):TEXT("南侧便道");
@@ -98,15 +98,19 @@ void FFogReach::Draw(ARidgeHUD& H,const AFogCabin& Cabin)const
     H.Type(Zone,X+944,B+26,291,24,Ivory,Heavy);
     H.Type(Id<0?TEXT("目前在地界外"):FogReach::Name(Id)+TEXT("   /   ")+Status(Id),X+944,B+69,300,21,Warm,Heavy);
     H.Panel(X+944,B+106,290,1,Rule);
-    H.Type(TEXT("旧站沿路好找，过往的人也多。"),X+944,B+145,308,18,Paper);
-    H.Type(TEXT("干河床背靠高坎，需向南绕行。"),X+944,B+178,308,18,Paper);
-    H.Type(My<0?TEXT("每人可登记一块地。"):TEXT("我的住地    ")+FogReach::Name(My),X+944,B+245,308,18,Moss,Heavy);
     const bool Confirm=Ready&&Selected==Id;
-    const TCHAR* Tip=!bValid?TEXT("地契暂时无法核对，登记已锁定。"):!Who.IsValid()?TEXT("先回舱按 K 登记出身。"):
-        My>=0?TEXT("下次到访时将从自己的住地出发。"):Confirm?TEXT("确认后固定位置，当前无法改选。"):
-        Id<0?TEXT("请先步行到白色地标以内。"):!Book.Free(Id)?TEXT("请避开已有地契和相邻地块。"):
-        !Ready?TEXT("存档只读，无法登记。"):TEXT("关闭地图，站在地块内按 F 选址。");
-    H.Type(Tip,X+944,B+282,308,17,Paper);
+    const bool Taken=Id>=0&&Book.Owners[Id].IsValid();
+    const bool NextTo=Id>=0&&bValid&&!Taken&&!Book.Free(Id);
+    const auto* Tip=!bValid?TEXT("地契无法核对 · 暂停登记"):!Who.IsValid()?TEXT("回舱按 K 登记身份"):
+        My>=0?Id!=My?TEXT("按方位提示返回住地"):Cabin.PC->Voyage()->Ledger.Camp.Pitched()?
+            TEXT("到帐内按 F 打开主箱"):TEXT("关闭地图，按 F 查看扎营"):
+        Id<0?TEXT("走进白色地标内"):Taken?TEXT("已有人登记 · 另选空地"):
+        NextTo?TEXT("邻地不可登记 · 另选空地"):!Ready?TEXT("存档只读 · 不能登记"):
+        Confirm?TEXT("确认后不能改选"):TEXT("关图后按 F 选址");
+    H.Type(My>=0?TEXT("我的住地    ")+FogReach::Name(My):FString(TEXT("每人限一块地")),X+944,B+143,296,19,Moss,Heavy);
+    H.Type(Tip,X+944,B+187,304,17,NextTo||(Taken&&My!=Id)||!bValid?Warm:Paper,Heavy);
+    H.Type(TEXT("旧站沿路可达"),X+944,B+262,295,16,Ash);
+    H.Type(TEXT("去干河床需向南绕行"),X+944,B+293,295,16,Ash);
     if(Confirm)H.Box(X+944,B+349,294,56,TEXT("Enter  确认登记 ")+FogReach::Name(Id),EKeys::Enter,true);
     H.Box(X+116,Y+624,201,51,TEXT("Esc  继续查看现场"),EKeys::Escape);
     if(Selected<0)H.Box(X+363,Y+624,222,51,TEXT("I  邀请与回访"),EKeys::I);

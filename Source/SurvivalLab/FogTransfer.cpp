@@ -45,12 +45,12 @@ bool FFogTransfer::Issue(FFogLedger& L,FString& Why)
     if(!D.Met()||(!Self&&!D.CanShip())||Ticket.Issued()||!L.Crossing.IsEmpty()||L.Returns<1)
     {Why=TEXT("请先核对离舰条件，已办的手续无需重复。");return false;}
     const int Reserve=Self&&!L.Camp.Pitched()?FogCamp::Offer(FogCamp::Order::Pitch).Fee:0;
-    if(L.Credits<Reserve){Why=TEXT("安家款不足，未扣除余额。");return false;}
+    if(L.Credits<Reserve){Why=FString::Printf(TEXT("还差 %d CR · 未扣款"),Reserve-L.Credits);return false;}
     Ticket.Member=D.Member;
     Ticket.Fund=Reserve;
     L.Credits-=Reserve;
-    Why=Self?Reserve?TEXT("安家款已单独封存。在自己的地块取回扎营。"):TEXT("已登记原有帐篷。回主箱确认落脚。"):
-        TEXT("转运牌已记入个人档案。在营地主箱按 P 查看清单。");
+    Why=Self?Reserve?FString::Printf(TEXT("已封存 %d CR · 荒地扎营不再扣款"),Reserve):FString(TEXT("已核对 · 到营地主箱按 P 确认")):
+        FString(TEXT("已领转运牌 · 到营地主箱按 P 查看货单"));
     return true;
 }
 

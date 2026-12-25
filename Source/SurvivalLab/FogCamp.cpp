@@ -1,5 +1,6 @@
 #include "FogCamp.h"
 #include "FogRecord.h"
+#include "FogPitch.h"
 #include "FogReach.h"
 
 bool FFogCamp::Valid()const
@@ -114,14 +115,12 @@ namespace FogCamp
         if(int(Action)>int(Order::Service))return Deny(TEXT("未知营地操作"));
         const auto& Job=Offer(Action);
         const bool FromFund=Action==Order::Pitch&&Draft.Duty.Way==FogDuty::Buried;
-        if(FromFund&&(!Draft.Transfer.Issued()||Draft.Transfer.Fund!=Job.Fee||Draft.Transfer.Member!=Owner))
-            return Deny(TEXT("请先回值班角按 G 再按 T 封存自建款"));
-        if(!FromFund&&Draft.Credits<Job.Fee)return Deny(TEXT("余额不足"));
+        if(Action!=Order::Pitch&&Draft.Credits<Job.Fee)return Deny(TEXT("余额不足"));
         if(Action==Order::Pitch)
         {
-            if(C.Pitched())return Deny(TEXT("营地已建好"));
-            if(Draft.Returns<1)return Deny(TEXT("至少成功撤离一次再来扎营"));
-            if(!Draft.Withdraw(Job.Input))return Deny(TEXT("储物柜还缺一个纤维线轴"));
+            Problem=PitchBlock(Draft,Owner);
+            if(!Problem.IsEmpty())return false;
+            if(!Draft.Withdraw(Job.Input))return Deny(TEXT("线轴已变化，请重开储物柜"));
             C.Member=Owner;C.Lot=Lot;
         }
         else if(Job.Add)

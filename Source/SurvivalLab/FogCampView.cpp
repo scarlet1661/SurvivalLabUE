@@ -1,6 +1,7 @@
 #include "FogReach.h"
 #include "FogCabin.h"
 #include "FogRecord.h"
+#include "FogPitch.h"
 #include "RidgeController.h"
 
 namespace FogCampLayout
@@ -69,6 +70,7 @@ void FFogReach::CampView(ARidgeHUD& H,const AFogCabin& Cabin)const
     H.Panel(X+Start,Y+162,1018,1,Rule);
     FString Button,Help;
     bool Enabled=true;
+    const FString Missing=Page==Clearing?PitchBlock(D,FogReach::Member(*Cabin.PC)):FString();
     if(Page==Chest)
     {
         for(int I=0;I<2;++I)
@@ -101,8 +103,8 @@ void FFogReach::CampView(ARidgeHUD& H,const AFogCabin& Cabin)const
         }
         Button=Column?TEXT("Enter  取回储物柜"):TEXT("Enter  存入主箱");
         Enabled=Column?!C.Cargo.IsEmpty():!D.Shelves.IsEmpty();
-        Help=D.Transfer.Flying()?TEXT("主箱已预留货位，按 P 签收或退回。"):
-            TEXT("点击物品或用方向键选择，滚轮翻找。主箱里的物品会留在营地。");
+        Help=D.Transfer.Flying()?TEXT("主箱已预留货位 · P 查看货单"):
+            TEXT("左右切换 · 上下选择 · 存入主箱的物品留在营地");
     }
     else
     {
@@ -128,16 +130,18 @@ void FFogReach::CampView(ARidgeHUD& H,const AFogCabin& Cabin)const
         }
         else if(Page==Clearing)
         {
-            Status=D.Transfer.Fund?FString(TEXT("取回埋藏凭据   ·   200 CR 已封存，不再扣款。还需一个纤维线轴。")):
-                FString::Printf(TEXT("成功撤离   %d 次     ·     使用舰上储物柜的材料"),D.Returns);
-            Help=TEXT("需要至少撤离成功一次。地契和主箱常保，之后可以在主箱处扩建。");
+            const auto& Cost=Offer(Order::Pitch);
+            const bool Self=D.Duty.Way==FogDuty::Buried;
+            Status=D.Transfer.Fund?FString::Printf(TEXT("已封存 %d CR · 扎营不再扣款"),D.Transfer.Fund):
+                Self?FString(TEXT("安家款未封存")):FString::Printf(TEXT("确认扎营扣 %d CR"),Cost.Fee);
+            Help=Missing.IsEmpty()?TEXT("材料从舰上储物柜取用，其他物资留在舰上"):TEXT("离开后按 G 返回，可随时再来");
         }
         else
         {
             Status=TEXT("选择要增建的设施");
             Help=TEXT("面向帐篷入口，左边是潮标，右边是加工台。靠近设施按 F 使用。");
         }
-        H.Type(Status,X+Start,Y+200,1018,19,Moss,Heavy);
+        H.Type(Status,X+Start,Y+200,1018,19,Missing.IsEmpty()?Moss:Warm,Heavy);
         for(int I=0;I<Count;++I)
         {
             const auto Job=Order(int(First)+I);
@@ -148,18 +152,21 @@ void FFogReach::CampView(ARidgeHUD& H,const AFogCabin& Cabin)const
             if(Row==I)H.Panel(A,B,3,Card-5,Brass);
             H.Type(O.Title,A+17,B+33,170,21,Done?Moss:Row==I?Warm:Ivory,Heavy);
             H.Type(O.Benefit,A+183,B+33,498,17,Paper);
-            H.Type(Done?FString(TEXT("已建好")):Job==Order::Redeem?FString(TEXT("结算全部")):Price(Job),
-                A+688,B+33,310,17,Done?Moss:D.Credits<O.Fee?Warm:Ivory,Heavy,1);
-            if(Row==I){Button=FString(TEXT("Enter  "))+O.Title;Enabled=!Done;}
+            const bool Pitch=Job==Order::Pitch;
+            H.Type(Pitch?FogStore::Label(O.Input)+TEXT(" ×1"):Done?FString(TEXT("已建好")):
+                Job==Order::Redeem?FString(TEXT("结算全部")):Price(Job),
+                A+688,B+33,310,17,Done?Moss:Pitch?(D.HasStored(O.Input,{})?Moss:Warm):D.Credits<O.Fee?Warm:Ivory,Heavy,1);
+            if(Row==I){Button=FString(TEXT("Enter  "))+O.Title;Enabled=!Done&&Missing.IsEmpty();}
         }
         if(Page==Clearing)
         {
-            H.Type(TEXT("安顿下来以后"),X+Start,Y+364,460,20,Warm,Heavy);
-            H.Type(TEXT("靠近带锁主箱存取物品，增设值守哨、扩仓、加工台和潮标。"),X+Start,Y+410,992,18,Paper);
-            H.Type(TEXT("再次上岸前往荒地时，你会回到这块地。"),X+Start,Y+447,992,18,Paper);
+            H.Type(Missing.IsEmpty()?TEXT("已备齐"):*Missing,X+Start,Y+364,970,21,Missing.IsEmpty()?Moss:Warm,Heavy);
+            H.Type(TEXT("地契已保留 · 再到荒地会回到这里"),X+Start,Y+410,992,17,Paper);
+            H.Type(TEXT("扎营后在主箱存取物资或扩建"),X+Start,Y+447,992,17,Paper);
         }
     }
-    H.Type(Cabin.Hint.IsEmpty()?Help:Cabin.Hint,X+Start,Y+566,1018,17,Cabin.Hint.IsEmpty()?Paper:Warm);
+    const bool Hint=!Cabin.Hint.IsEmpty()&&Cabin.Hint!=Missing;
+    H.Type(Hint?Cabin.Hint:Help,X+Start,Y+566,1018,17,Hint?Warm:Paper);
     H.Panel(X+Start,Y+595,1018,1,Rule);
     H.Box(X+Start,Y+614,165,48,Page==Upgrades?TEXT("Esc  返回主箱"):TEXT("Esc  离开"),EKeys::Escape);
     if(Page==Chest)
@@ -173,5 +180,5 @@ void FFogReach::CampView(ARidgeHUD& H,const AFogCabin& Cabin)const
         H.Box(X+718,Y+614,48,48,TEXT("↓"),EKeys::Down);
     }
     if(Enabled)H.Box(X+803,Y+614,389,48,Button,EKeys::Enter,true);
-    else H.Type(Page==Chest?TEXT("请先选择物品"):TEXT("已建好"),X+803,Y+638,389,18,Ash,Heavy,.5f);
+    else H.Type(Page==Clearing?TEXT("暂不能扎营"):Page==Chest?TEXT("请先选择物品"):TEXT("已建好"),X+803,Y+638,389,18,Ash,Heavy,.5f);
 }

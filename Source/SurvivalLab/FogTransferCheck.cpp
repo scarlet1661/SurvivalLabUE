@@ -119,6 +119,12 @@ void FFogReach::TestTransfer(ARidgeController& PC)
         const int Money=L.Credits;
         const int Revision=L.Revision;
         const auto Units=L.Contents();
+        if(Own)
+        {
+            auto Poor=L;Poor.Credits=199;FString Message;
+            if(!Check(!FFogTransfer::Issue(Poor,Message)&&Message.Contains(TEXT("还差 1 CR"))&&
+                Poor.Credits==199&&!Poor.Transfer.Issued(),TEXT("one credit short cannot reserve or deduct")))return;
+        }
         K(EKeys::Enter);
         if(!Check(Pass.Issued()&&Pass.Fund==(Own?200:0)&&L.Credits==Money-Pass.Fund&&L.SaveFormat()==18&&
             !V->VisitLeader(S,Revision,FogDuty::IssuePass)&&!V->VisitLeader(S,L.Revision,FogDuty::IssuePass)&&
@@ -131,12 +137,29 @@ void FFogReach::TestTransfer(ARidgeController& PC)
         Land();return;
     case 4:
     {
+        K(EKeys::F);
+        if(!Check(Field.Page==Clearing,TEXT("price review before accepting")))return;
+        PC.Advance(40);return;
+    }
+    case 40:
+    {
+        if(Shot(TEXT("RelocationPitch")))return;
+        const int RevBefore=L.Revision,Money=L.Credits;
+        K(EKeys::Escape);K(EKeys::G);
+        if(!Check(!Field.Active()&&!L.Camp.Pitched()&&L.Revision==RevBefore&&Money==L.Credits&&
+            Pass.Fund==(Own?200:0),TEXT("leaving before pitching preserves cash, escrow and property")))return;
+        Cabin->Show(ECabinPage::Passage);K(EKeys::One);K(EKeys::Four);K(EKeys::Five);
+        if(!Check(Field.Active()&&Field.Here(*Cabin)==Plot,TEXT("return to the same lot")))return;
+        PC.Advance(41);return;
+    }
+    case 41:
+    {
         const int Start=L.Credits;
         const int Spools=L.Count(0);
         K(EKeys::F);K(EKeys::Enter);
         if(!Check(L.Camp.Home(Me,Plot)&&L.Credits==Start-(Own?0:200)&&L.Count(0)==Spools-1&&Pass.Fund==0&&
             Pass.Delivered==(Own?1:0),TEXT("use either reserved or current money once")))return;
-        PC.Advance();return;
+        PC.Advance(5);return;
     }
     case 5:
     {
