@@ -143,6 +143,7 @@ bool AFogRun::AdmitCourt(ULevel* Level)
            FMath::Abs(Hit.ImpactPoint.Z)>.9||Hit.ImpactNormal.Z<.98)return false;
     }
     if(!Hall&&!FogHall::Fit(*Level,Anchor))return false;
+    if(Hall&&!FitSchool(*Level,Anchor+Fog::FStreet::CourtDelta(Fog::Campus)))return false;
     for(auto* A:Hide)
     {
         A->SetActorHiddenInGame(true);

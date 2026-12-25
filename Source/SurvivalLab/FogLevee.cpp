@@ -143,6 +143,7 @@ bool AFogRun::AdmitLevee(ULevel* Level)
            !Hit.GetActor()||Hit.GetActor()->GetLevel()!=Level||!Hit.GetActor()->ActorHasTag(Sample.X>Base.X?TEXT("SouthFloor"):TEXT("LeveeFloor"))||
            FMath::Abs(Hit.ImpactPoint.Z-Sample.Z)>1.||Hit.ImpactNormal.Z<.96)return false;
     }
+    if(!Campus&&!FitSchool(*Level,Base+CampusAt()))return false;
     for(int I=Bay?2:0;I<3;++I)
     {
         auto* Sheet=Sheets[I]?Sheets[I]->GetStaticMeshComponent():nullptr;

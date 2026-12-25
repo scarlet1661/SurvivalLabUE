@@ -404,7 +404,9 @@ public:
         bool Opening=false,Moving=false,Holding=false;
     };
     // 0/1 service shed, 2/3 shopfronts, 4..7 Tiger receiving, sorting and customs.
-    FShopDoor ShopDoors[8];
+    static constexpr int SchoolDoor=8;
+    FShopDoor ShopDoors[SchoolDoor+1];
+    bool FitSchool(ULevel& Chunk,FVector Origin);
     void FitShopDoor(AActor& DoorHost,const FTransform& Frame,int Slot,int Map,bool Single);
     bool FitTiger(ULevel& Chunk,FVector Offset);
     int FacingShopDoor() const;

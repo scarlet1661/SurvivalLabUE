@@ -122,6 +122,7 @@ void AFogRun::BeginPlay()
     if(!bMapFault&&!R().City()&&!Sighting()&&!SharedRound)BuildShopDoors(Field);
     if(!bMapFault&&Field==Fog::Tiger&&!SharedRound&&!FitTiger(*GetWorld()->PersistentLevel,FVector::ZeroVector))bMapFault=true;
     if(!bMapFault&&Field==Fog::Hall&&!FogHall::Fit(*GetWorld()->PersistentLevel,FVector::ZeroVector))bMapFault=true;
+    if(!bMapFault&&Field==Fog::Campus&&!FitSchool(*GetWorld()->PersistentLevel,FVector::ZeroVector))bMapFault=true;
     if(!bMapFault&&Field==0&&!Sighting()&&!SharedRound&&!MountStore(*GetWorld()->PersistentLevel,0.))bMapFault=true;
     if(!bMapFault&&!R().City())BuildFreightDoors(Field);
     if(bMapFault){UE_LOG(LogTemp,Error,TEXT("Invalid field, stations or meshes for %s."),*GetWorld()->GetMapName());return;}

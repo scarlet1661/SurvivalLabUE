@@ -57,7 +57,7 @@ void AFogRun::FitShopDoor(AActor& DoorHost,const FTransform& Frame,int Slot,int 
     };
     auto& Bay=ShopDoors[Slot];
     Bay=FShopDoor{};
-    Bay.Fraction=R().Districts.FindOrAdd(Map).ShopTravel[Slot%4];
+    Bay.Fraction=R().Districts.FindOrAdd(Map).ShopTravel[Slot==SchoolDoor?2:Slot%4];
     Bay.Opening=Bay.Fraction<.5;
     if(Single)
     {
@@ -179,8 +179,8 @@ void AFogRun::TickShopDoors(float Dt)
             Bay.Fraction=Next;
         }
         for(const auto& Leaf:Bay.Leaves)Leaf.Face->SetWorldTransform(Leaf.Pose(Bay.Fraction));
-        const int Area=I>=4?Fog::Tiger:(I>=2?0:R().EntryMap());
-        R().Districts.FindChecked(Area).ShopTravel[I%4]=Bay.Fraction;
+        const int Area=I==SchoolDoor?Fog::Campus:I>=4?Fog::Tiger:(I>=2?0:R().EntryMap());
+        R().Districts.FindChecked(Area).ShopTravel[I==SchoolDoor?2:I%4]=Bay.Fraction;
         if(Bay.Moving&&FMath::IsNearlyEqual(Bay.Fraction,Goal,1.e-8))
         {
             Bay.Opening=!Bay.Opening;

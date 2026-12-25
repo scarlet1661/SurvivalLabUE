@@ -111,6 +111,12 @@ namespace Fog
                 }
                 if(P.X< -2260)return P.Y< -1650&&P.X< -3650?Exit(Campus,false):TEXT("校区西门");
                 if(P.Y< -510&&P.X<1530)return P.X< -80?Landmark(Campus,AidHall):Landmark(Campus,LostAndFound);
+                if(P.X>=1550&&P.X<=4010&&P.Y<= -930&&P.Y>= -2600)
+                {
+                    if(P.X<2150&&P.Y< -1680)return TEXT("东楼楼梯");
+                    if(P.Z>350)return P.Y< -1600&&P.X>2350?TEXT("二楼课室"):TEXT("二楼连廊");
+                    return P.Y< -1600&&P.X>2700?TEXT("校区物资库"):TEXT("东楼一层");
+                }
                 return P.Y>520?TEXT("操场"):TEXT("校园大道");
             }
             if(Map==Lab)
