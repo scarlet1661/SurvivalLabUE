@@ -32,6 +32,73 @@ void AFogRun::BuildLab()
         Panel->RegisterComponent();
         LabDoors[I]=Door;
     }
+    // The same laboratory shell can be at the level origin or streamed under
+    // the hall. Resolve the laboratory datum even when the hall owns Points.
+    const auto Origin=R().StreetBase(Fog::Lab);
+    auto Fixture=[&](const TCHAR* Key,bool Freight,USceneComponent* Parent=nullptr)
+    {
+        auto* AssetPart=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Key,Key));
+        if(!AssetPart){bMapFault=true;return static_cast<UStaticMeshComponent*>(nullptr);}
+        auto* Part=NewObject<UStaticMeshComponent>(this,NAME_None,RF_Transient);
+        Part->SetMobility(EComponentMobility::Movable);
+        Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Part->SetCanEverAffectNavigation(false);Part->SetGenerateOverlapEvents(false);
+        Part->SetStaticMesh(AssetPart);
+        if(Parent)Part->SetupAttachment(Parent);
+        else Part->SetWorldLocationAndRotation(Origin+(Freight?FVector(8770,2020,0):FVector(-4590,-2080,0)),
+            FRotator(0,Freight?0:180,0));
+        Part->RegisterComponent();return Part;
+    };
+    // The stairs and lift are beyond the waiting line. Keep the through road,
+    // the adjacent B1 walk and the original arrival capsule unobstructed.
+    auto Barrier=[&](USceneComponent* Parent,FVector At,FVector Size)
+    {
+        auto* Box=NewObject<UBoxComponent>(this,NAME_None,RF_Transient);
+        Box->SetupAttachment(Parent);Box->SetRelativeLocation(At);Box->SetBoxExtent(Size);
+        Box->SetCanEverAffectNavigation(false);Box->SetGenerateOverlapEvents(false);
+        Box->CanCharacterStepUpOn=ECB_No;Box->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+        Box->SetCollisionEnabled(ECollisionEnabled::QueryOnly);Box->RegisterComponent();
+    };
+    auto* Stair=Fixture(TEXT("LabCorridor"),false);
+    auto* Cab=Fixture(TEXT("LabCage"),true);
+    if(!Stair||!Cab)return;
+    for(double D:{-1.,1.})
+    {
+        Barrier(Stair,{230,153*D,175},{171,9,175});
+        Barrier(Cab,{345,179*D,148},{267,10,148});
+    }
+    for(int I=0;I<8;++I)Barrier(Stair,{98.+I*37.,0,8.*(I+1)},{18.5,140,8.*(I+1)});
+    Barrier(Stair,{392,0,229},{11,145,116});
+    Barrier(Cab,{365,0,10},{232,167,11});
+    Barrier(Cab,{592,0,155},{9,177,146});
+    ShaftDoors[0]=Fixture(TEXT("CageLower"),true,Cab);
+    ShaftDoors[1]=Fixture(TEXT("CageUpper"),true,Cab);
+    if(!ShaftDoors[0]||!ShaftDoors[1])return;
+    for(int I=0;I<2;++I)Barrier(ShaftDoors[I],{119,0,66.+I*103.},{9,153,51.5});
+    const TCHAR* Keys[]={TEXT("CageLock"),TEXT("CageBag"),TEXT("CageReady"),TEXT("CageLast")};
+    for(int I=0;I<4;++I)
+        if(auto* Panel=Fixture(Keys[I],true,Cab))
+        {
+            ShaftSignals[I]=Panel;
+            Panel->SetVisibility(I==0);Panel->SetCastShadow(false);
+        }
+}
+
+void AFogRun::ShowLabLift(float Dt)
+{
+    if(!ShaftDoors[0]||!ShaftDoors[1]||bMapFault)return;
+    const auto& Me=Player();
+    const int Desired=LabGateBlocker()?0:!Open(Fog::East,Me)?1:GateReady(Fog::East,Me)?2:3;
+    if(Desired!=ShaftSignal)
+    {
+        ShaftSignal=Desired;
+        for(int I=0;I<4;++I)ShaftSignals[I]->SetVisibility(I==Desired);
+    }
+    const float Next=FMath::FInterpConstantTo(ShaftGap,Desired==2?1.f:0.f,Dt,1.32f);
+    if(Next==ShaftGap)return;
+    ShaftGap=Next;
+    const double Travel=110.*FMath::SmoothStep(0.f,1.f,ShaftGap);
+    for(int I=0;I<2;++I)ShaftDoors[I]->SetRelativeLocation(FVector(0,0,I?Travel:-Travel));
 }
 const TCHAR* AFogRun::LabGateBlocker()const
 {
@@ -52,6 +119,7 @@ void AFogRun::ReadAccess(int Id,int Serial)
 void AFogRun::TickLab(float Dt)
 {
     auto& S=R();
+    ShowLabLift(Dt);
     if(!S.bLabAdmit||S.LabTravel>=1.f)return;
     S.LabTravel=FMath::Min(1.f,S.LabTravel+Dt/1.65f);
     for(int I=0;I<2;++I)LabDoors[I]->SetActorLocation(S.StreetBase(Fog::Lab)+Fog::FStreet::Leaf(I,S.LabTravel));

@@ -673,7 +673,8 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         FogMarks::Exit(*this,{CX-187,B+41},*Code,Moss,false,true,true);
         const bool Street=S.MapId==Fog::Tiger||S.MapId==Fog::Hall;
         const TCHAR* Ride=Street&&Me.Exit==Fog::West?TEXT("   候船中"):
-            (Street||S.MapId==Fog::Campus)?TEXT("   候车中"):TEXT("   撤离中");
+            (Street||S.MapId==Fog::Campus)?TEXT("   候车中"):
+            S.MapId==Fog::Lab?(Me.Exit==Fog::East?TEXT("   候梯中"):TEXT("   接引中")):TEXT("   撤离中");
         Type(Run->PlaceName(Me.Exit)+FString(Ride),CX-159,B+29,243,20,Ivory,Heavy);
         Type(PC->KeyName(EKeys::F)+TEXT(" 取消   ·   离开候乘区也会取消"),CX-159,B+55,243,15,Paper);
         Type(FString::Printf(TEXT("%.1f s"),FMath::Max(.1f,Need-Me.Waiting)),CX+95,B+39,103,26,Moss,Dial,1);

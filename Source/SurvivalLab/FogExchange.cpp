@@ -16,6 +16,11 @@
 
 namespace
 {
+    // Cargo includes sealed cases in the safe as well as loose tiles in the pack.
+    bool PackedRecorder(const FFogRunner& W)
+    {
+        return W.bHasPack&&W.Count(7)>0&&W.Layout.ContainsByPredicate([](const FFogTile& Tile){return Tile.Kind==7;});
+    }
     // station_hardware.terminal gives each service desk a separate 61 x 125 x 198
     // blocker. Its face is the interaction surface. Keep other walls opaque.
     bool TerminalFace(int32 Site,const FVector& Anchor,const FHitResult& Hit)
@@ -137,7 +142,7 @@ float AFogRun::GateTime(int32 Gate)const
 bool AFogRun::Open(int32 Gate,const FFogRunner& Who)const
 {
     const auto& S=R();
-    if(S.MapId==Fog::Lab&&Gate==Fog::East)return S.LabTravel>=1.f&&Who.Count(7)>0&&Node(Gate);
+    if(S.MapId==Fog::Lab&&Gate==Fog::East)return !LabGateBlocker()&&PackedRecorder(Who)&&Node(Gate);
     if(S.City())return (Gate==Fog::West||Gate==Fog::East)&&Node(Gate);
     switch(Gate)
     {
@@ -221,7 +226,7 @@ FString AFogRun::GateNote(int32 Gate,const FFogRunner& Who,bool Nearby)const
     if(S.MapId==Fog::Lab&&Gate==Fog::East)
     {
         if(const TCHAR* Reason=LabGateBlocker())return Reason;
-        if(!Who.Count(7))return TEXT("把核心区黑匣装进背包");
+        if(!PackedRecorder(Who))return TEXT("把核心区黑匣装进背包");
     }
     if(TimedService(Gate))
     {

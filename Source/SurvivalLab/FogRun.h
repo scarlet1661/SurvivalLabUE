@@ -101,6 +101,11 @@ public:
     void TickUnderpass();
     bool HasWalkHistory()const{return R().Districts.Contains(Fog::Lab)||R().Districts.Contains(Fog::Hall)||R().bFromHall;}
     UPROPERTY(Transient) TObjectPtr<class ARidgeBarrier> LabDoors[2];
+    UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> ShaftDoors[2];
+    UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> ShaftSignals[4];
+    int32 ShaftSignal=0;
+    float ShaftGap=0.f;
+    void ShowLabLift(float Dt);
     void BuildLab();
     void ReadAccess(int Id,int Serial);
     void TickLab(float Dt);
