@@ -273,6 +273,7 @@ public:
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Holds;
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Frames;
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Leaves;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> RelaySigns[2];
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Meters;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Cradle;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Clasp;

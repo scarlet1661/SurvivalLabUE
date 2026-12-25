@@ -93,7 +93,35 @@ void AFogRun::MountStations()
         Frames.Add(Mount(TEXT("ScanFrame"),Gate));
         if(Gate<=Fog::North)
         {
-            auto* Car=Mount(Cabin?TEXT("ReturnCabin"):TEXT("ReturnCar"),Gate);
+            const bool Relay=Gate==Fog::North&&!SharedRound;
+            auto* Car=Mount(Cabin?TEXT("ReturnCabin"):Relay?TEXT("RelayWalk"):TEXT("ReturnCar"),Gate);
+            if(Relay)
+            {
+                // A turning walkway within the yard rail. No change to the through
+                // train line, harbour wall or the painted side of the boarding pad.
+                Bumper(Car,{278,280,139},{9,500,143});
+                Bumper(Car,{179,-216,139},{107,8,144});
+                Bumper(Car,{110,478,139},{9,302,144});
+                Bumper(Car,{191,762,140},{97,20,144});
+                Bumper(Car,{193,280,293},{99,500,22});
+                for(int Sign:{-1,1})Bumper(Car,{109,Sign*169.,135},{36,55,138});
+                for(int State=0;State<2;++State)
+                {
+                    const TCHAR* Aspect=State?TEXT("RelayLive"):TEXT("RelayOff");
+                    auto* Sign=Mount(Aspect,Gate);
+                    RelaySigns[State]=Sign;
+                    if(!Sign)continue;
+                    Sign->SetWorldLocation(Spot(Gate)+FVector(0,-34,556));
+                    // Repeat the actual gate signal at the power cabinet, even if
+                    // a crane or spray hides the approach. The pad reports load.
+                    for(double Face:{-32.,32.})if(auto* Copy=Mesh(Aspect,Sign))
+                    {
+                        Copy->SetWorldTransform(FTransform(FRotator::ZeroRotator,
+                            Spot(Fog::Relay)+FVector(Face,0,257),FVector(.29)));
+                    }
+                    Sign->SetVisibility(State==int(R().RelayBy>=0),true);
+                }
+            }
             if(Cabin)
             {
                 // The rear remains inside even the easternmost 339 cm rail. Close
@@ -108,9 +136,9 @@ void AFogRun::MountStations()
             }
             for(int Leaf=0;Leaf<2;++Leaf)
             {
-                auto* Door=Mount(Cabin?TEXT("CabinLeaf"):TEXT("RailLeaf"),Gate);
+                auto* Door=Mount(Cabin||Relay?TEXT("CabinLeaf"):TEXT("RailLeaf"),Gate);
                 Leaves.Add(Door);
-                if(Cabin)Bumper(Door,{-79,0,133},{13,55.5,130});
+                if(Cabin||Relay)Bumper(Door,{-79,0,133},{13,55.5,130});
             }
         }
     }
@@ -373,7 +401,17 @@ void AFogRun::UpdateStations(float Dt)
         }
         if(Gate>Fog::North)continue;
         const bool Cabin=Gate<=Fog::East&&!SharedRound;
-        float Gap=(Cabin?FMath::SmoothStep(.12f,.36f,Fraction):FMath::SmoothStep(.58f,.978f,Fraction))*85.f;
+        const bool Relay=Gate==Fog::North&&!SharedRound;
+        // The relay powers the gate for everyone. Cargo and consent govern
+        // only the individual departure ring and never close the passage.
+        if(Relay)for(int State=0;State<2;++State)
+        {
+            auto* Sign=RelaySigns[State].Get();
+            const bool Live=State==int(S.RelayBy>=0);
+            if(Sign&&Sign->IsVisible()!=Live)Sign->SetVisibility(Live,true);
+        }
+        float Gap=Relay?(S.RelayBy>=0?85.f:0.f):
+            (Cabin?FMath::SmoothStep(.12f,.36f,Fraction):FMath::SmoothStep(.58f,.978f,Fraction))*85.f;
         const float Previous=DoorGap[I];
         if(Cabin&&Gap<Previous)
         {
@@ -396,7 +434,7 @@ void AFogRun::UpdateStations(float Dt)
         for(int Index=0;Index<2;++Index)if(auto* Part=Leaves[2*I+Index].Get())
         {
             const float Side=(Index==0?-1.f:1.f)*(55.8f+DoorGap[I]);
-            Part->SetWorldLocation(Spot(Gate)+Part->GetForwardVector()*260.f+Part->GetRightVector()*Side);
+            Part->SetWorldLocation(Spot(Gate)+Part->GetForwardVector()*(Relay?213.f:260.f)+Part->GetRightVector()*Side);
         }
     }
     for(int I=0;I<Meters.Num();++I)if(auto* Meter=Meters[I].Get())
