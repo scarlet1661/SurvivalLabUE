@@ -129,6 +129,7 @@ bool AFogRun::CheckUnderpass(ULevel* Link)
             {
                 auto* N=Parked==Peer?Remote.FindRef(C.Serial).Get():Node(C.Serial);
                 if(!N||(C.bRelocated&&!N->MoveCase(C,C.Position,C.CaseRotation)))return false;
+                if(C.bLabDisplay&&!N->DisplayLab(C,S.StreetBase(Parked),false))return false;
                 N->SetOpening(C.Opening);
                 N->ShowStock(C,false,C.bSearched);
             }
@@ -222,8 +223,14 @@ void AFogRun::TickUnderpass()
                 Node(i)->SetOpening(1.f);
                 Node(i)->ShowStock(Empty,false,true);
             }
-            else MakeCache(i,Spot(i));
+            else
+            {
+                MakeCache(i,Spot(i));
+                if(Target==Fog::Lab&&(!Node(i)||!Node(i)->DisplayLab(S.Caches.Last(),S.StreetBase(),true)))
+                {bMapFault=true;UE_LOG(LogTemp,Error,TEXT("Invalid B1 arrival %d"),i);return;}
+            }
         }
+        if(Target==Fog::Lab)Path.Gather(GetWorld(),false);
     }
     else
     {

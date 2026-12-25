@@ -239,6 +239,8 @@ void ARidgeController::StreetTest()
         {
             auto* Bin=Run->Node(I);auto* Cache=S.Cache(I);
             if(!Proof(Bin&&Cache&&Bin->FindCaseWall(*Cache),TEXT("one paired physical case wall")))return;
+            if(Cache->bLabDisplay&&!Proof(Lab&&!Bin->CaseWall->GetActorEnableCollision()&&
+                Bin->ExposedItems.Num()==Cache->StockPieces(false).Num(),TEXT("instead of a blocker every item is shown")))return;
             const auto Way=Run->Path.To(Here,Run->Spot(I),true,false);
             if(Lab&&Run->Spot(I).X>320)
             {
@@ -288,17 +290,43 @@ void ARidgeController::StreetTest()
     }
     if(Stage==1)
     {
+        if(Lab)
+        {
+            if(Here.X< -4485&&Elapsed<2.f)return;
+            Inject(EKeys::W,false);SetControlRotation(FRotator(0,90,0));Inject(EKeys::W,true);
+            Advance(781);return;
+        }
         if(Here.X< -4455&&Elapsed<1.8f)return;
         Inject(EKeys::W,false);Advance();return;
     }
+    if(Stage==781)
+    {
+        if(Here.Y<325&&Elapsed<2.5f)return;
+        Inject(EKeys::W,false);Advance(2);return;
+    }
     if(Stage==2&&Elapsed>.5f)
     {
+        if(Lab)
+        {
+            const auto* P=Run->Node(0);
+            if(!Proof(P&&P->ExposedItems.Num()>0,TEXT("open seat instead of entry case")))return;
+            const int Pick=P->ExposedItems.IndexOfByPredicate([](const FFogTile& T)
+                {return FogStore::IsGear(T.Kind)&&FogStore::SlotOf(T.Kind)==FogStore::Pack;});
+            if(!Proof(Pick>=0,TEXT("starter bag is a visible piece")))return;
+            SetControlRotation((P->Inserts[Pick]->Bounds.Origin-Runner()->FieldEye()).Rotation());
+            if(!Proof(Run->Near(W)==0&&Run->Prompt().Contains(W.bHasPack?TEXT("拾取"):TEXT("穿上")),TEXT("walk from landing to real exposed item")))return;
+            Hotkey(EKeys::G);Advance();return;
+        }
         if(!Proof(Run->Near(W)==0,TEXT("walk from landing to first case through visible space")))return;
         Hotkey(EKeys::F);Advance();return;
     }
     if(Stage==3&&Elapsed>.25f)
     {
-        if(!Proof(Page==EFogPage::Transfer&&W.Activity==EFogActivity::Search,TEXT("ordinary F starts gradual street search")))return;
+        if(Lab)
+        {
+            if(!Proof(Page==EFogPage::Transfer&&SearchId==0&&W.Activity==EFogActivity::None,TEXT("G opens only the items in reach without a search timer")))return;
+        }
+        else if(!Proof(Page==EFogPage::Transfer&&W.Activity==EFogActivity::Search,TEXT("ordinary F starts gradual street search")))return;
         Advance();return;
     }
     if(Stage==4&&(S.Cache(0)->bSearched||Elapsed>11))

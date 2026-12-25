@@ -23,6 +23,7 @@ int32 AFogRun::AimPiece(const AFogPoint& Site,const FFogCache& Bin,double& Score
     const bool Fixture=Bin.RoomSlot>=0;
     if(Fixture&&!FogRoom::Target(W,Site,Bin,Feet,View,true,ShelfScore))return INDEX_NONE;
     FCollisionQueryParams Query(SCENE_QUERY_STAT(FogLooseReach),false,W.Body.Get());
+    if(Bin.bLabDisplay&&Site.LabFixture.IsValid())Query.AddIgnoredActor(Site.LabFixture.Get());
     int32 Match=INDEX_NONE;
     for(int32 I=0;I<Site.ExposedItems.Num()&&Site.Inserts.IsValidIndex(I);++I)
     {
@@ -32,7 +33,7 @@ int32 AFogRun::AimPiece(const AFogPoint& Site,const FFogCache& Bin,double& Score
         const auto Ray=Centre-Eye;
         const double Forward=Axis.Dot(Ray);
         const double Radius=FVector::Dist2D(Centre,Feet);
-        if(Forward<1.||Radius>181.||(!Fixture&&FMath::Abs(Centre.Z-Feet.Z)>90.))continue;
+        if(Forward<1.||Radius>181.||(!Fixture&&FMath::Abs(Centre.Z-Feet.Z)>(Bin.bLabDisplay?184.:90.)))continue;
         const auto Bounds=Piece->Bounds.GetBox();
         const auto Nearest=Bounds.GetClosestPointTo(Eye+Axis*Forward);
         const double Miss=FVector::Distance(Nearest,Eye+Axis*Forward);
@@ -41,7 +42,7 @@ int32 AFogRun::AimPiece(const AFogPoint& Site,const FFogCache& Bin,double& Score
         const bool AtFeet=!Fixture&&Radius<=32.&&View.Pitch<=-63.;
         if(!AtFeet&&Miss>FMath::Max(6.,Forward*.095))continue;
         if(!Fixture&&GetWorld()->LineTraceTestByChannel(Eye,Centre,ECC_Visibility,Query))continue;
-        const double Cost=-400.+Miss+30.*(1.-Axis.Dot(Ray.GetSafeNormal()))+.03*Radius;
+        const double Cost=-400.+Miss+30.*(1.-Axis.Dot(Ray.GetSafeNormal()))+(Bin.bLabDisplay?.001:.03)*Radius;
         if(Match<0||Cost<Score){Score=Cost;Match=I;}
     }
     return Match;
@@ -89,6 +90,10 @@ void AFogRun::Pickup(int32 Id)
     if(!Tile){Notify(0,TEXT("物品已被取走。"));return;}
     const int32 K=Tile->Kind;
     bool Transferred=false;
+    // Only retire the targeted slot during the synchronous inventory refresh.
+    // A failed fit or cancelled transfer must leave the display unchanged.
+    TGuardValue<int32> Pending(Stand->PickingCell,
+        Bin->bLabDisplay?Stand->ExposedItems[At].Cell:INDEX_NONE);
     if(Sighting()&&PocketItem(K))
     {
         // The range lends ammunition to the belt, even without a backpack.

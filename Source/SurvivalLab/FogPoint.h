@@ -40,6 +40,9 @@ public:
     bool WakeFall(const FFogCache& C);
     TWeakObjectPtr<class ARidgeBarrier> CaseWall;
     bool FindCaseWall(const FFogCache& C);
+    TWeakObjectPtr<class ARidgeBarrier> LabFixture;
+    int32 PickingCell=INDEX_NONE;
+    bool DisplayLab(FFogCache& Cache,const FVector& Floor,bool Fresh);
     bool MoveCase(FFogCache& C,FVector At,FQuat Rotation);
     bool TowStep(FFogCache& C,FVector Delta);
     void SetFallenProp(class USkinnedMeshComponent* Leader,const FFogCache& C);

@@ -66,6 +66,28 @@ void AFogRun::BuildLab()
         Wall->Tags.Add(TEXT("LabDivider"));
         Wall->FinishSpawning(Pose);
     }
+    // Practical fill beside work surfaces. Keep the sealed rooms separate
+    // and the centre run in shadow between existing ceiling fixtures.
+    const FVector WorkLights[]={
+        {-4370,342,222},{-3900,-350,232},{-2080,-275,228},{-165,-280,227},
+        {1940,1120,238},{2480,-1190,222},{3930,1090,232},{4640,1130,229},
+        {6100,300,226},{6950,-2380,224},{7840,1040,238},{8440,-286,233},{8420,275,236},
+        {8810,2340,236},{940,-2350,234},{-1180,-2350,237},{-1290,2360,229},
+        {-4660,-2370,240},{-4660,2360,240}
+    };
+    for(const FVector& P:WorkLights)
+    {
+        auto* TaskLamp=NewObject<UPointLightComponent>(this,NAME_None,RF_Transient);
+        TaskLamp->SetMobility(EComponentMobility::Movable);
+        TaskLamp->SetWorldLocation(Origin+P);
+        TaskLamp->SetLightColor(FLinearColor(.92f,.97f,1.f));
+        TaskLamp->SetIntensity(2880.f);
+        TaskLamp->SetSourceRadius(25.f);
+        TaskLamp->SetAttenuationRadius(413.f);
+        TaskLamp->SetCastShadows(false);
+        TaskLamp->SetMaxDrawDistance(2200.f);
+        TaskLamp->RegisterComponent();
+    }
     for(const FVector& P:LabFit::Lamps)
     {
         auto* Lamp=NewObject<UPointLightComponent>(this,NAME_None,RF_Transient);

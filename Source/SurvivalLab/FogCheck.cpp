@@ -32,6 +32,7 @@
 #include "SceneViewExtension.h"
 #include "FogFreightCarry.h"
 #include "FogFreightClock.h"
+#include "FogLabStock.h"
 
 void ARidgeController::FogBench()
 {
@@ -75,6 +76,14 @@ void ARidgeController::FogBench()
 #include "FogAirProbe.inl"
 #include "FogTerminalProbe.inl"
 #include "FogLabLiftProbe.inl"
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeLabSupply")))
+    {
+        const TFunction<void()> InspectLab=[&]()
+        {
+#include "FogLabStockProbe.inl"
+        };
+        InspectLab();return;
+    }
 #include "FogPaceProbe.inl"
 #include "FogHingeProbe.inl"
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeSixRoads")))

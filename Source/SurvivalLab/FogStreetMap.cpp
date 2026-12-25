@@ -321,7 +321,7 @@ void ARidgeHUD::StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,flo
         const float R=Full?4.f:1.9f;
         Panel(P.X-R-1.7f,P.Y-R-1.7f,R*2+3.4f,R*2+3.4f,Dark);
         Panel(P.X-R,P.Y-R,R*2,R*2,C.Serial==Goal?Brass:Me.Visited.Contains(C.Serial)?Moss:Paper);
-        if(C.bSearched)Panel(P.X-R+1,P.Y-R+1,R*2-2,R*2-2,Carbon);
+        if(C.bSearched&&(!C.bLabDisplay||Me.Visited.Contains(C.Serial)))Panel(P.X-R+1,P.Y-R+1,R*2-2,R*2-2,Carbon);
         if(Live)
         {
             Buttons.Add({P-FVector2D(9,9),{18,18},EKeys::F8,C.Serial});

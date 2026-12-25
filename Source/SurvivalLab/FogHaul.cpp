@@ -143,7 +143,7 @@ int32 AFogRun::FindGrip(FVector& At,FName& Bone,int32 RunnerId)const
     double Best=1.e9;
     for(const auto& C:R().Caches)
     {
-        if(R().MapId==Fog::Lab&&C.Serial==Fog::AccessDesk)continue;
+        if(C.bLabDisplay||(R().MapId==Fog::Lab&&C.Serial==Fog::AccessDesk))continue;
         const bool Remains=C.FallenId>=0;
         if(C.ClaimedBy>=0||(!Remains&&!C.bSupply&&C.Serial>=Fog::FirstDrop)||
             FVector::DistSquared(Feet,C.Position)>275.*275.)continue;

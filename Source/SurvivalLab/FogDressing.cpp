@@ -1,4 +1,5 @@
 #include "FogRoom.h"
+#include "FogLabStock.h"
 #include "FogFitNote.h"
 #include "FogRun.h"
 #include "FogPoint.h"
@@ -191,6 +192,7 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
         Placed.Equipment=0; // The selected piece already occupies Target.
         const auto Bundle=Placed.Shelf(false);
         if(Cache->RoomSlot>=0&&!Bundle.Tiles.IsEmpty())return Fail(TEXT("容器空间不足"));
+        if(Cache->bLabDisplay&&Room.Tiles.Num()+Bundle.Tiles.Num()>LabStock::MaxItems)return Fail(TEXT("容器空间不足"));
         for(const auto& T:Bundle.Tiles)
         {
             if(!Room.Insert(T.Kind))return Fail(TEXT("容器空间不足"));

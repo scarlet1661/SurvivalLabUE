@@ -294,7 +294,7 @@ void AFogRun::Prepare()
         if(Local->bTesting)
         {
             int32 Seed=44131;
-            if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair"))||FParse::Param(FCommandLine::Get(),TEXT("RidgeLabPace")))
+            if(FParse::Param(FCommandLine::Get(),TEXT("RidgeLabSupply"))||FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair"))||FParse::Param(FCommandLine::Get(),TEXT("RidgeLabPace")))
                 FParse::Value(FCommandLine::Get(),TEXT("RidgeYardSeed="),Seed);
             if(FParse::Param(FCommandLine::Get(),TEXT("RidgeVisitor")))
             {
@@ -339,6 +339,9 @@ void AFogRun::Prepare()
             Spares[Pick]->Extras.Add(FogStore::Full);
             Spares.RemoveAtSwap(Pick,1,EAllowShrinking::No);
         }
+        if(Round.MapId==Fog::Lab)for(auto& C:Round.Caches)
+            if(!Node(C.Serial)||!Node(C.Serial)->DisplayLab(C,Round.StreetBase(),true))
+            {bMapFault=true;UE_LOG(LogTemp,Error,TEXT("Invalid B1 stock %d"),C.Serial);return;}
         Path.Gather(GetWorld(),Round.MapId==1);
         if(!Round.City())StockRepairRoom();
         if(bMapFault)return;
@@ -356,6 +359,8 @@ void AFogRun::Prepare()
             if(Cache.Serial>=Fog::FirstDrop)PlaceDrop(Cache);
             if(auto* P=Node(Cache.Serial))
             {
+                if(Cache.bLabDisplay&&!P->DisplayLab(Cache,Round.StreetBase(),false))
+                {bMapFault=true;UE_LOG(LogTemp,Error,TEXT("Invalid B1 restore %d"),Cache.Serial);return;}
                 if(Cache.bRelocated&&!P->MoveCase(Cache,Cache.Position,Cache.CaseRotation))
                     UE_LOG(LogTemp,Error,TEXT("FOG_CASE_RESTORE_FAILED id=%d"),Cache.Serial);
                 P->SetOpening(Cache.Opening);
@@ -393,7 +398,8 @@ void AFogRun::Prepare()
     RefreshRoute();
     Local->Notice(FogKeys::Prompt(Local,Landing?TEXT("已到实验室，物资与伤情保留。撤出后统一结算。"):
         Restore?TEXT("已恢复本局    /    L  控制视角"):Round.Focus==7?
-        TEXT("中转箱    /    F 搜索"):Player().Worn.Empty()?TEXT("空手入场    /    靠近 01 号箱按 F 搜索"):
+        TEXT("中转箱    /    F 搜索"):Round.MapId==Fog::Lab?
+        TEXT("候检座椅旁有物资    /    F 拾取    G 摆放"):Player().Worn.Empty()?TEXT("空手入场    /    靠近 01 号箱按 F 搜索"):
         Player().Worn.Borrowed()?TEXT("借用装备出发    /    撤离后归还"):TEXT("配装已就绪    /    M 查看撤离点")));
     UE_LOG(LogTemp,Display,TEXT("FOG_READY restored=%d actors=%d cases=%d points=%d solids=%d seed=%d visitor=%d"),
         Restore,Round.Runners.Num(),Round.Caches.Num(),Points.Num(),Path.Blocks.Num(),Round.Seed,Round.Visitor);

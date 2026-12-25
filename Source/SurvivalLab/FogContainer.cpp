@@ -1,4 +1,5 @@
 #include "FogRoom.h"
+#include "FogLabStock.h"
 #include "FogRun.h"
 #include "FogPoint.h"
 #include "RidgeCharacter.h"
@@ -187,6 +188,7 @@ FFogGrid FFogCache::Shelf(bool WithMail)
 bool FFogCache::CanReceive(const FFogTile& Unit,bool WithMail,FFogGrid& Trial)
 {
     Trial=Shelf(WithMail);
+    if(bLabDisplay&&Trial.Tiles.Num()>=LabStock::MaxItems)return false;
     if(RoomSlot>=0&&(!Trial.Tiles.IsEmpty()||!FogRoom::Fit(RoomSlot,Unit.Kind,Unit.State)))return false;
     if(Unit.Cell!=INDEX_NONE)return Trial.Place(Unit);
     if(!Trial.Insert(Unit.Kind))return false;

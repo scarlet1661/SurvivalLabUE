@@ -249,7 +249,7 @@ void ARidgeHUD::SearchPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
     const int Hot=SearchBoard.At(SearchCellAt(CursorPos));
     const int Inspect=Hot>=0&&!Dragging()?Hot:Pick;
     const bool Dropped=Bin->Serial>=Fog::FirstDrop&&!Bin->bSupply;
-    Type(Bin->RoomSlot>=0?FogRoom::Source(Bin->RoomSlot):Bin->FallenId>=0?TEXT("遗留物品"):Dropped?TEXT("掉落物"):Bin->bSupply?TEXT("到站补给"):TEXT("容器"),X,Y+19,124,21,Ivory,Heavy);
+    Type(Bin->bLabDisplay?TEXT("散放物资"):Bin->RoomSlot>=0?FogRoom::Source(Bin->RoomSlot):Bin->FallenId>=0?TEXT("遗留物品"):Dropped?TEXT("掉落物"):Bin->bSupply?TEXT("到站补给"):TEXT("容器"),X,Y+19,124,21,Ivory,Heavy);
     Type(Relay?TEXT("8    中转箱"):FString::Printf(TEXT("%d 件"),SearchBoard.Tiles.Num()),X+120,Y+19,151,16,Relay?Warm:Ash);
     if(Relay)Buttons.Add({{X+116,Y+2},{152,35},EKeys::Eight});
     Type(Reading?FString::Printf(TEXT("搜索中    %.1f s"),FMath::Max(.1f,W.ActivityLeft)):

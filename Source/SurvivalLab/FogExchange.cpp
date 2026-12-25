@@ -51,12 +51,14 @@ int32 AFogRun::Near(const FFogRunner& Who,bool bIncludeExits,bool Inspect)const
         if(Pair.Value->IsHidden()||(Pinned>=0&&I!=Pinned))continue;
         const bool Exit=I>=Fog::West&&I<=Fog::Air;
         if(I==Fog::Shuttle||(Exit&&!bIncludeExits))continue;
-        if(I>=Fog::FirstDrop&&I!=Pinned)
+        const auto* Remains=(I>=Fog::FirstDrop||(R().MapId==Fog::Lab&&I<Fog::Relay))?R().Cache(I):nullptr;
+        const bool Display=Remains&&Remains->bLabDisplay;
+        if((I>=Fog::FirstDrop||Display)&&I!=Pinned)
         {
-            const auto* Bin=R().Cache(I);
-            if(!Bin||(Bin->FallenId<0&&Bin->Contents.IsEmpty()&&!Bin->Equipment&&Bin->Extras.IsEmpty()&&!MailAt(I)))continue;
+            if(!Remains||(Remains->FallenId<0&&Remains->Contents.IsEmpty()&&!Remains->Equipment&&Remains->Extras.IsEmpty()&&!MailAt(I)))continue;
         }
-        const auto* Remains=I>=Fog::FirstDrop?R().Cache(I):nullptr;
+        if(Display&&Pair.Value->LabFixture.IsValid()&&
+           (Feet-Remains->Position).Dot(Pair.Value->GetActorForwardVector())<-18.)continue;
         if(Remains&&Remains->Exposed()&&!MailAt(I)&&Looking&&!SharedRound&&Local&&Local->Page==EFogPage::Field)
         {
             double PickScore=0.;
@@ -387,7 +389,7 @@ FString AFogRun::Prompt()const
             Case->bSupply?FString(TEXT("到站补给")):Id>=Fog::FirstDrop?FString(TEXT("地面物资")):PlaceName(Id);
         // Near already enforces reach and line of sight. Never infer a
         // sealed case's contents or identify the person who searched it.
-        if(Case->bSearched&&Case->FallenId<0&&Case->RoomSlot<0&&(Id<Fog::FirstDrop||Case->bSupply))
+        if(Case->bSearched&&!Case->bLabDisplay&&Case->FallenId<0&&Case->RoomSlot<0&&(Id<Fog::FirstDrop||Case->bSupply))
         {
             const int Types=Case->Picks().Num()+int(ParcelHere);
             const FString Status=Types?FString::Printf(TEXT("剩 %d 种"),Types):TEXT("已取空");
@@ -578,7 +580,7 @@ void AFogRun::GatherAtCase(FFogRunner& Who,int32 Index)
         if(!Supplied&&!FitFind(Who,*C)&&!Pockets.ContainsByPredicate(IsCast))TakeOne(IsCast);
         // An exposed object can also be ordinary salvage. The same fit,
         // ownership and capacity checks still apply. TakeOne requires a plain item.
-        if(C->RoomSlot>=0&&!C->Extras.IsEmpty()&&TakeOne([](int K){return K>=Gear&&K<Owned;},true))
+        if((C->RoomSlot>=0||C->bLabDisplay)&&!C->Extras.IsEmpty()&&TakeOne([](int K){return K>=Gear&&K<Owned;},true))
             ++Who.Collected;
     }
     if(C->Contents.Num()>0)FinishSearch(Who);
@@ -641,7 +643,7 @@ void AFogRun::Use(int32 Id,bool Inspect)
     {
         // A loose item has no lid timer. Leave it available to other runners
         // until the pickup hand actually reaches the shelf.
-        if(const auto* Bin=S.Cache(Index);Bin&&Bin->RoomSlot>=0)
+        if(const auto* Bin=S.Cache(Index);Bin&&(Bin->RoomSlot>=0||Bin->bLabDisplay))
         {
             auto* Driver=Who.Pilot.Get();
             if(!Driver||Who.Target!=Index||!Who.bHasPack||Who.Visited.Contains(Index)||
