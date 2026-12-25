@@ -791,6 +791,7 @@ void ARidgeController::StreetTest()
         Inject(EKeys::CapsLock,true);Inject(EKeys::CapsLock,false);
         Advance(20);return;
     }
+    static FVector HallLegStart;
     int32 WalkHour=-1;
     const bool bShopWalk=Option==TEXT("TigerRouteB")&&
         FParse::Value(FCommandLine::Get(),TEXT("RidgeLightHour="),WalkHour)&&
@@ -829,6 +830,7 @@ void ARidgeController::StreetTest()
         {
             // Compare the continuous route against actual level geometry independently of the grid.
             auto Prev=Here+FVector(0,0,55);
+            HallLegStart=Here;
             for(auto Bend:StreetSteps)
             {
                 Bend.Z=55;
@@ -883,13 +885,27 @@ void ARidgeController::StreetTest()
         if(East&&Here.X>4900&&Frame(TEXT("street-04b-yard")))return;
         // Do not drop a bend a full grid cell early when sprinting past crates.
         const double ReachCorner=(Hall&&East)||Lab||Campus?16.:45.;
-        while(!StreetSteps.IsEmpty()&&FVector::Dist2D(Here,StreetSteps[0])<ReachCorner)StreetSteps.RemoveAt(0);
+        while(!StreetSteps.IsEmpty()&&FVector::Dist2D(Here,StreetSteps[0])<ReachCorner)
+        {
+            if(Hall&&East)HallLegStart=StreetSteps[0];
+            StreetSteps.RemoveAt(0);
+        }
         if((Run->Near(W)==Gate&&Run->GateReady(Gate,W))||StreetSteps.IsEmpty())
         {
             if(bSprintLock){Inject(EKeys::CapsLock,true);Inject(EKeys::CapsLock,false);}
             Forward=Side=0;Hotkey(EKeys::F);Advance();return;
         }
-        auto Turn=(StreetSteps[0]-Here).Rotation();Turn.Pitch=0;SetControlRotation(Turn);
+        FVector Aim=StreetSteps[0];
+        if(Hall&&East)
+        {
+            // Follow the swept line even after being nudged by passing runners.
+            // Aiming directly at the 98 m endpoint used to preserve lateral
+            // drift all the way to the case. Keep sprint speed and every bend.
+            const FVector Axis=(Aim-HallLegStart).GetSafeNormal2D();
+            const double Ahead=FVector::DotProduct(Here-HallLegStart,Axis)+315.;
+            if(Ahead>0.&&Ahead<FVector::Dist2D(HallLegStart,Aim))Aim=HallLegStart+Axis*Ahead;
+        }
+        auto Turn=(Aim-Here).Rotation();Turn.Pitch=0;SetControlRotation(Turn);
         Forward=1;Side=0;
         if((Hall&&East)||Lab||Campus)
         {

@@ -523,12 +523,15 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     if(!OnLink&&S.MapId==Fog::Hall&&!Run->bLabChoice&&!FocusedView&&!Ch->bClose&&Me.Exit<0&&PC->Page==EFogPage::Field)
     {
         const FVector Foot=Ch->FootPoint()-S.StreetBase();
-        if(Fog::FStreet::InWell(Foot)||Focus==Fog::LabAccess||(FMath::Abs(Foot.Y)<1775&&Foot.X> -375&&Foot.X<5200))
+        const bool Stair=Fog::FStreet::WestFlight(Foot),Upper=Fog::FStreet::UpperHall(Foot);
+        if(Stair||Upper||Fog::FStreet::InWell(Foot)||Focus==Fog::LabAccess||(FMath::Abs(Foot.Y)<1775&&Foot.X> -375&&Foot.X<5200))
         {
             const bool Low=FogMarks::Below(S.MapId,Foot);
             const bool Arrival=Fog::FStreet::InsideLabDoor(Foot);
             const TCHAR* Blocker=Arrival&&Run->AtLabAccess()?Run->PassageBlocker():nullptr;
-            const FString LabelText=Arrival?FString(Run->bWalkOpen?TEXT("B1   直行去实验室 · 可原路返回"):TEXT("B1  实验室入口")):
+            const FString LabelText=Upper?TEXT("2F   向西下楼回值班厅"):
+                Stair?TEXT("西梯   1F 值班厅  /  2F 调度室"):
+                Arrival?FString(Run->bWalkOpen?TEXT("B1   直行去实验室 · 可原路返回"):TEXT("B1  实验室入口")):
                 Low?TEXT("B1   向东去实验室 · 向西回值班厅"):
                 FString(Fog::FStreet::Sector(S.MapId,Foot))+(Focus==Fog::LabAccess?TEXT("    /    沿黄线下楼"):TEXT("    /    ")+PC->KeyName(EKeys::M)+TEXT(" 路线"));
             Plate(31,100,311,34,Veil,5);

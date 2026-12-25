@@ -76,6 +76,11 @@ void ARidgeController::FogBench()
 #include "FogTerminalProbe.inl"
 #include "FogLabLiftProbe.inl"
 #include "FogHingeProbe.inl"
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeHallDeck")))
+    {
+        extern void FogHallSurvey(ARidgeController& PC);
+        FogHallSurvey(*this);return;
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeTigerWork")))
     {
         extern void FogTigerWork(ARidgeController& PC);

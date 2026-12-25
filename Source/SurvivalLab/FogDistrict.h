@@ -40,9 +40,17 @@ namespace Fog
         {
             return FMath::Abs(P.Z+320)<45&&FVector::Dist2D(P,Lower())<211;
         }
+        static bool WestFlight(const FVector& P)
+        {
+            return P.X>=-845&&P.X< -386&&P.Y>=-1700&&P.Y<=-575;
+        }
+        static bool UpperHall(const FVector& P)
+        {
+            return P.Z>431&&P.X>=-388&&P.X<5290&&FMath::Abs(P.Y)<1830;
+        }
         static bool InWell(const FVector& P)
         {
-            return P.X>=2500&&P.X<5170&&FMath::Abs(P.Y)<235;
+            return P.Z<390&&P.X>=2500&&P.X<5170&&FMath::Abs(P.Y)<235;
         }
         static double Floor(const FVector& P)
         {
@@ -115,6 +123,8 @@ namespace Fog
             }
             if(Map==Hall)
             {
+                if(WestFlight(P))return TEXT("1F / 2F  西梯");
+                if(UpperHall(P))return TEXT("2F  调度室");
                 if(InWell(P))return InsideLabDoor(P)?Landmark(Hall,LabAccess):P.X<3260?TEXT("1F / B1  楼梯"):TEXT("B1  地下连廊");
                 if(P.X< -370)return P.Y< -1800&&P.X< -3400?Exit(Hall,false):TEXT("主楼前街");
                 if(P.X>5260)return P.X>8500&&P.Y>1700?Exit(Hall,true):TEXT("后院车道");

@@ -1,5 +1,6 @@
 #include "FogRun.h"
 #include "FogBasin.h"
+#include "FogHallDeck.h"
 #include "FogDistrict.h"
 #include "FogShotFX.h"
 #include "RidgeSession.h"
@@ -141,6 +142,7 @@ bool AFogRun::AdmitCourt(ULevel* Level)
            !Hit.GetActor()||Hit.GetActor()->GetLevel()!=Level||!Hit.GetActor()->ActorHasTag(TEXT("CourtFloor"))||
            FMath::Abs(Hit.ImpactPoint.Z)>.9||Hit.ImpactNormal.Z<.98)return false;
     }
+    if(!Hall&&!FogHall::Fit(*Level,Anchor))return false;
     for(auto* A:Hide)
     {
         A->SetActorHiddenInGame(true);
@@ -216,6 +218,7 @@ bool AFogRun::AdmitWharf(ULevel* Level)
            FMath::Abs(Hit.ImpactPoint.Z)>.9||Hit.ImpactNormal.Z<.98)return false;
     }
     if(Hall&&!FitTiger(*Level,Anchor))return false;
+    if(!Hall&&!FogHall::Fit(*Level,Anchor+Fog::FStreet::QuayDelta(Fog::Hall)))return false;
     // Remove old static proxies from offscreen captures and surface tests too.
     for(auto* A:Old)
     {
