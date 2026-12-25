@@ -84,6 +84,14 @@ void ARidgeController::FogBench()
         };
         InspectLab();return;
     }
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgePulseRead")))
+    {
+        const TFunction<void()> InspectRate=[&]()
+        {
+#include "FogRateProbe.inl"
+        };
+        InspectRate();return;
+    }
 #include "FogPaceProbe.inl"
 #include "FogHingeProbe.inl"
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeSixRoads")))

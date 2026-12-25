@@ -185,16 +185,20 @@ void FFogBodyState::Update(float Dt,float Stamina,float Speed,float Lift,float S
     const float Gain=(16.f-7.f*Spent-5.f*Pace)/Arms*(Smoke>0?.65f:1.f);
     const float HoldCost=(5.7f+PainLevel()*.025f+4.8f*Pace+5.9f*Single)*Effort*Arms;
     Hold=FMath::Clamp(Hold+Dt*FMath::Lerp(Gain,-HoldCost,Load),0.f,100.f);
-    const float Shock=FMath::Clamp(1.f-HitAge*.24f,0.f,1.f);
-    // Short input taps shouldn't immediately change the pulse. Workload has
-    // an onset delay and a longer release. Trauma still has its own channel.
-    const float Drive=FMath::Clamp((43.f*Pace+36.f*Spent+5.f*Load)*Effort,0.f,91.f);
-    EffortTime=Drive>1.f?FMath::Min(.22f,EffortTime+Dt):0.f;
-    const float Desired=EffortTime>=.18f?Drive:0.f;
-    Workload=Desired+(Workload-Desired)*FMath::Exp(-Dt*(Desired>Workload?1.56f:.38f));
-    const float Target=FMath::Clamp(71.f+Workload+23.f*Injury+24.f*Shock+Stress*.1f+PainLevel()*.095f,54.f,180.f);
-    const float Decay=Target>Beat?.86f:.27f;
-    Beat=Target+(Beat-Target)*FMath::Exp(-Decay*Dt);
+    const float Shock=FMath::Clamp(1.f-HitAge/4.2f,0.f,1.f);
+    // Ramp up sustained work, letting a single footstep pass. Resting fatigue
+    // remains visible without a second full effort multiplier on the pack.
+    const float Move=42.f*Pace*(.8f+.2f*Pace)*FMath::Min(Effort,1.35f);
+    const float Drive=FMath::Clamp(Move+29.f*Spent*(.42f+.58f*Pace)+4.f*Load,0.f,91.f);
+    EffortTime=Pace>.04f||Load>.1f?FMath::Min(1.f,EffortTime+Dt):0.f;
+    const float Onset=FMath::Clamp((EffortTime-.28f)/.46f,0.f,1.f);
+    const float Desired=FMath::Lerp(11.f*Spent,Drive,Onset);
+    Workload=Desired+(Workload-Desired)*FMath::Exp(-Dt*(Desired>Workload?1.08f:.36f));
+    // Shock bypasses the running ramp. Health, pain and the injury display
+    // still come from the wound system, independently of recovery here.
+    const float Target=FMath::Clamp(71.f+Workload+23.f*Injury+25.f*Shock+Stress*.1f+PainLevel()*.095f,54.f,180.f);
+    const float Decay=Target>Beat?(Shock>0.f?1.35f:.90f):.26f;
+    Beat+=FMath::Min((14.5f+24.f*Shock)*Dt,(Target-Beat)*(1.f-FMath::Exp(-Decay*Dt)));
     // Stylised pulse trace. Record each point once as time passes rather than
     // stretching older beats when the runner changes pace.
     Pending+=Dt*Rate;
