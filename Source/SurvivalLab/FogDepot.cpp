@@ -32,6 +32,8 @@ void ARidgeHUD::Depot(ARidgeController* PC)
         NavBar(PC,X,0,1296);
         ChartPrint(X,Y+88,1054,58,.57f,.55f,.46f);
         Wash(X,Y+88,1054,58,Opacity(Carbon,.77f),Ghost);
+        if(Preset&&V->PresetPane.Open){V->PresetPane.Draw(*this,X,Y);return;}
+        if(Preset)Box(X+882,Y+96,228,42,TEXT("G  配装方案"),EKeys::G,true);
         Type(Preset?TEXT("行动预设"):Workshop?TEXT("组件配方"):TEXT("行动委托"),X+9,Y+118,181,35,Ivory,Heavy);
         Type(Workshop?FString::Printf(TEXT("行动声望   %d      /      携行组件"),L.Standing()):
             FString::Printf(TEXT("行动声望   %d      /      当前  %s"),L.Standing(),Fog::Sponsor(V->Contract)),

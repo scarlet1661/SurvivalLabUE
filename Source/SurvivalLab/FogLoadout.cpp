@@ -169,22 +169,22 @@ bool FFogLedger::Dress(const FFogEquipment& Clothes)
     return true;
 }
 
-bool UFogVoyage::SetFit(FFogEquipment Next,int32 Preferred)
+bool UFogVoyage::PlanFit(const FFogEquipment& Next,FFogLedger& Candidate,FString& Failure,int32 Preferred)const
 {
     if(Suspended())return false;
     if(Preferred>=0&&(!Ledger.Shelves.IsValidIndex(Preferred)||
         !LockerItems().Contains(Ledger.Shelves[Preferred])))return false;
     // A new profile still has a reversible, unsaved first fitting. Once an
     // extraction has produced a carried outfit, manual changes persist too.
-    if(const FString Issue=FogFitNote::PackProblem(Next,Ledger);!Issue.IsEmpty()){Report=Issue;return false;}
+    if(const FString Issue=FogFitNote::PackProblem(Next,Ledger);!Issue.IsEmpty()){Failure=Issue;return false;}
     if(!Ledger.Returns&&!Next.Packed.IsEmpty())
     {
         auto Trial=Ledger;
-        if(!Trial.Dress(Next)){Report=TEXT("物品已在其他位置，请重新选择。");return false;}
+        if(!Trial.Dress(Next)){Failure=TEXT("物品已在其他位置，请重新选择。");return false;}
     }
     if(Ledger.Returns>0)
     {
-        auto Candidate=Ledger;
+        Candidate=Ledger;
         const auto Personal=Next.Borrowed()?FFogEquipment{}:Next;
         // Hand the chosen instance to Dress first, even when a twin of the
         // same grade, condition and load is earlier in the shelf array.
@@ -199,15 +199,25 @@ bool UFogVoyage::SetFit(FFogEquipment Next,int32 Preferred)
             }
         }
         if(!Candidate.Dress(Personal))
-        {Report=TEXT("实物数量或状态已变化，请重新配装。");return false;}
+        {Failure=TEXT("实物数量或状态已变化，请重新配装。");return false;}
         if(Candidate.Wearing.Digest()!=Ledger.Wearing.Digest())
         {
             Candidate.Arrange();
             if(Candidate.Waiting()>Ledger.Waiting())Candidate.Arrange(true);
             if(Candidate.Waiting()>Ledger.Waiting())
-            {Report=FogFitNote::LockerSpace(Candidate)+TEXT("，配装未变");return false;}
-            if(!Commit(Candidate))return false;
+            {Failure=FogFitNote::LockerSpace(Candidate)+TEXT("，配装未变");return false;}
         }
+    }
+    return true;
+}
+
+bool UFogVoyage::SetFit(FFogEquipment Next,int32 Preferred)
+{
+    FFogLedger Candidate;
+    if(!PlanFit(Next,Candidate,Report,Preferred))return false;
+    if(Ledger.Returns>0)
+    {
+        if(Candidate.Wearing.Digest()!=Ledger.Wearing.Digest()&&!Commit(Candidate))return false;
         if(!Next.Borrowed())Next=Ledger.Outfit();
     }
     Selected=MoveTemp(Next);

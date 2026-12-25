@@ -355,6 +355,10 @@ void ARidgeController::ServiceBench()
     {
 #include "FogBoreCheck.inl"
     }
+    if(FParse::Param(Cmd,TEXT("RidgePreset")))
+    {
+#include "FogPresetCheck.inl"
+    }
     if(!V->SlotName(0).StartsWith(TEXT("Test_Fog_Service_"))||V->bWriteBlocked)
     {Done(false,TEXT("only a writable playtest slot"));return;}
     if(!InFog())

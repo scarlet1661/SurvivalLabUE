@@ -4,6 +4,7 @@
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "RidgeTypes.h"
 #include "FogStorage.h"
+#include "FogPreset.h"
 #include "FogDuty.h"
 #include "FogCamp.h"
 #include "FogDistrict.h"
@@ -703,6 +704,8 @@ public:
     FFogLedger Ledger;
     FFogRound Round;
     FFogEquipment Selected;
+    FFogPresetPane PresetPane;
+    bool PlanFit(const FFogEquipment& Next,FFogLedger& Candidate,FString& Failure,int32 Preferred=INDEX_NONE)const;
     bool CanBorrow()const;
     bool Borrow();
     int32 BestRank(int32 I)const;

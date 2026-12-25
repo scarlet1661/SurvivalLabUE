@@ -63,6 +63,7 @@ void ARidgeController::ViewPage(EFogPage NewPage)
     CancelReview();
     if(NewPage!=Page)
     {
+        if(Page==EFogPage::Presets)if(auto* V=Voyage())V->PresetPane.Open=false;
         DepartureReason.Reset();
         AwaitingKey=EKeys::Invalid;KeyGroup=INDEX_NONE;bRestoreKeys=false;KeyFeedback.Reset();
         GunTarget={};GunStock.Reset();GunChoice=INDEX_NONE;bGunDrag=false;
@@ -538,6 +539,7 @@ bool ARidgeController::FogKey(FKey K)
         Choice=Row;
         return true;
     }
+    if(!Run&&!InFog()&&Page==EFogPage::Presets&&V->PresetPane.Handle(*this,K))return true;
     if(!F6&&ServiceKey(K))return true;
     if(!Run&&!InFog())
     {
