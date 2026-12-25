@@ -122,6 +122,9 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     auto* Ch=Me.Body.Get();
     const auto* Bag=Ch->Pack();
     const auto Here=Ch->FootPoint();
+    const FVector Location=Here+FFogCircuit::Origin(S.EntryMap());
+    const int FieldNow=Run->Circuit.Ready?FFogCircuit::Region(Location):S.MapId;
+    const bool Touring=FieldNow!=S.MapId&&!S.BetweenWards(Here);
     const float CX=Width*.5f,CY=Height*.5f;
     if(Run->Sighting())
     {
@@ -304,7 +307,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         const bool Quiet=Fog::Quiet(S);
         // Upper-left: the time limit and the room the player is actually in.
         Panel(Edge,25,3,53,Remaining<60?Alert:Paper);
-        Type(Fog::DistrictAt(Here,S.MapId),Edge+15,38,156,23,Ivory,Heavy);
+        Type(Touring?(FieldNow<0?TEXT("连接通道"):Fog::FieldName(FieldNow)):Fog::DistrictAt(Here,S.MapId),Edge+15,38,156,23,Ivory,Heavy);
         Glyph(Icon::Clock,Edge+185,25,21,Ash);
         Type(Fog::Time(Remaining),Edge+214,36,82,26,Remaining<60?Alert:Ivory,Dial,1);
         Type((S.bPractice?FString(TEXT("演练")):Fog::Grade(S.Level))+
@@ -453,7 +456,9 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         const bool OnSouth=Run->bLeveeOpen&&WorldAt.X>=5370.&&WorldAt.X<=12800.&&
             FMath::Abs(WorldAt.Y-21100.)<322.;
         FString AreaText;
-        if(Run->bCourtOpen&&Fog::FStreet::BeyondCourt(S.MapId,Here))
+        if(Touring)AreaText=PC->KeyName(EKeys::M)+TEXT("  ")+(FieldNow<0?TEXT("六区路线"):Fog::FieldName(FieldNow))+
+            TEXT("    /    出发区  ")+Fog::FieldName(S.EntryMap());
+        else if(Run->bCourtOpen&&Fog::FStreet::BeyondCourt(S.MapId,Here))
         {
             const auto YardHere=Here+Fog::FStreet::CourtDelta(S.MapId);
             AreaText=(YardHere.Y>=3630.&&YardHere.Y<=6670.)?
@@ -493,7 +498,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         FogMarks::Passage(*this,{49,117},false,true);
         Type(TEXT("西  主楼 1F    /    东  06 门禁台"),71,117,262,16,Moss,Heavy);
     }
-    else if(S.MapId==Fog::Lab&&!FocusedView&&!Ch->bClose&&Me.Exit<0&&PC->Page==EFogPage::Field)
+    else if(!Touring&&S.MapId==Fog::Lab&&!FocusedView&&!Ch->bClose&&Me.Exit<0&&PC->Page==EFogPage::Field)
     {
         const FString Room=Fog::FStreet::Sector(S.MapId,Ch->FootPoint()-S.StreetBase());
         const TCHAR* GateHold=Run->LabGateBlocker();
@@ -520,7 +525,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         Type(PC->KeyName(EKeys::F)+TEXT("  取消     ·     剩余 ")+Fog::Time(RaidRemaining)+TEXT("，换区不重置"),
             X+20,Y+101,382,14,RaidRemaining<90.f?Warm:Ash);
     }
-    if(!OnLink&&S.MapId==Fog::Hall&&!Run->bLabChoice&&!FocusedView&&!Ch->bClose&&Me.Exit<0&&PC->Page==EFogPage::Field)
+    if(!Touring&&!OnLink&&S.MapId==Fog::Hall&&!Run->bLabChoice&&!FocusedView&&!Ch->bClose&&Me.Exit<0&&PC->Page==EFogPage::Field)
     {
         const FVector Foot=Ch->FootPoint()-S.StreetBase();
         const bool Stair=Fog::FStreet::WestFlight(Foot),Upper=Fog::FStreet::UpperHall(Foot);

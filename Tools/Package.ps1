@@ -16,14 +16,23 @@ $project=Join-Path $root 'SurvivalLab.uproject'
 if (!$Destination) { $Destination=Join-Path $root 'Package59' }
 if($Compiled){Write-Output '-Compiled still checks for changes before cooking.'}
 & "$PSScriptRoot\BuildEditor.ps1" -Engine $Engine -IncludeGame
-if (!(Test-Path -LiteralPath (Join-Path $root 'Content\Ridge\Maps\Fogline.umap'))) {throw 'Fogline missing. Check Git LFS.'}
-if (!(Test-Path -LiteralPath (Join-Path $root 'Content\Ridge\Maps\Ridge06.umap'))) {throw 'Ridge06 missing. Check Git LFS.'}
-if (!(Test-Path -LiteralPath (Join-Path $root 'Content\Ridge\Maps\NorthRidge.umap'))) {throw 'NorthRidge missing. Check Git LFS.'}
-if (!(Test-Path -LiteralPath (Join-Path $root 'Content\Ridge\Maps\TidalBasin.umap'))) {throw 'TidalBasin missing. Check Git LFS.'}
-if (!(Test-Path -LiteralPath (Join-Path $root 'Content\Ridge\Maps\TigerMouth.umap'))) {throw 'TigerMouth missing. Check Git LFS.'}
-if (!(Test-Path -LiteralPath (Join-Path $root 'Content\Ridge\Maps\MainHall.umap'))) {throw 'MainHall missing. Check Git LFS.'}
-if (!(Test-Path -LiteralPath (Join-Path $root 'Content\Ridge\Maps\CoreLab.umap'))) {throw 'CoreLab missing. Check Git LFS.'}
-if (!(Test-Path -LiteralPath (Join-Path $root 'Content\Ridge\Maps\Campus.umap'))) {throw 'Campus missing. Check Git LFS.'}
+# The connector maps are opened by name. Directory cooking alone only found
+# the assets, not the sublevels, in a packaged Windows build.
+$levels=@(
+    'Maps/Fogline','Maps/Ridge06','Maps/NorthRidge','Maps/TidalBasin',
+    'Maps/TigerMouth','Maps/MainHall','Maps/CoreLab','Maps/Campus',
+    'Field/Freight/NorthEast','Field/Freight/TigerWest',
+    'Field/Levee/LeveeFromNorth','Field/Levee/LeveeFromBay','Field/Levee/LeveeFromCampus',
+    'Field/Wharf/WharfFromHall','Field/Wharf/WharfFromTiger',
+    'Field/Court/CourtFromHall','Field/Court/CourtFromCampus',
+    'Field/Underpass/WalkFromHall','Field/Underpass/WalkFromLab'
+)
+$mapList=foreach($level in $levels){
+    if(!(Test-Path -LiteralPath (Join-Path $root "Content/Ridge/$level.umap") -PathType Leaf)){
+        throw "Missing required level /Game/Ridge/$level"
+    }
+    "/Game/Ridge/$level"
+}
 if ((Get-Item -LiteralPath (Join-Path $root 'Content\Ridge\Silver\SK_SilverH.uasset')).Length -lt 1000000) {throw 'Run git lfs pull before cooking.'}
 if ((Get-Item -LiteralPath (Join-Path $root 'Content\Ridge\Trail\SK_Trail06.uasset')).Length -lt 1000000) {throw 'Run git lfs pull before cooking Trail 06.'}
 $uat=Join-Path $Engine 'Build\BatchFiles\RunUAT.bat'
@@ -37,7 +46,7 @@ if($FileCache){
     $cookFlags+=' -SkipZenStore -NoZenAutoLaunch -DDC=(ProjectPak,InstalledProjectPak,EnginePak=InstalledEnginePak,Local) -LocalDataCachePath="'+$cache+'"'
 }
 $paramsList=@('BuildCookRun','-WaitForUATMutex',"-project=$project",'-utf8output','-noP4','-NoCompileEditor','-skipbuild',
-    '-platform=Win64','-clientconfig=Development','-unattended','-cook','-map=/Game/Ridge/Maps/Fogline+/Game/Ridge/Maps/Ridge06+/Game/Ridge/Maps/NorthRidge+/Game/Ridge/Maps/TidalBasin+/Game/Ridge/Maps/TigerMouth+/Game/Ridge/Maps/MainHall+/Game/Ridge/Maps/CoreLab+/Game/Ridge/Maps/Campus',
+    '-platform=Win64','-clientconfig=Development','-unattended','-cook',("-map="+($mapList -join '+')),
     '-stage',"-stagingdirectory=$Destination",'-pak','-iostore','-compressed','-nodebuginfo','-nocrashreporter',
     "-additionalcookeroptions=$cookFlags")
 if($LocalFabTrial){
@@ -53,6 +62,15 @@ if($FileCache){$paramsList+="-CookOutputDir=$Destination-Cooked\Windows"}
 if($Iterate){$paramsList+='-iterate'}
 & $uat @paramsList
 if ($LASTEXITCODE){throw "UAT failed ($LASTEXITCODE)"}
+if($FileCache){
+    foreach($level in $levels){
+        $output=Join-Path "$Destination-Cooked" "Windows/SurvivalLab/Content/Ridge/$level.umap"
+        if(!(Test-Path -LiteralPath $output -PathType Leaf) -or (Get-Item -LiteralPath $output).Length -le 0){
+            throw "Level missing from cooked content: $level"
+        }
+    }
+    Write-Output "RIDGE_COOKED_MAPS $($levels.Count)"
+}
 $binary=Join-Path $Destination 'Windows\SurvivalLab\Binaries\Win64\SurvivalLab.exe'
 if(!(Test-Path -LiteralPath $binary)){throw 'No packaged executable'}
 Test-FogBinary $binary

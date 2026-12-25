@@ -731,6 +731,12 @@ void AFogRun::Tick(float Dt)
             }
             return;
         }
+        if(!Sighting()&&!SharedRound&&R().bAway&&!R().Runners.IsEmpty()&&GetNetMode()==NM_Standalone&&
+            Circuit.Needs(R().EntryMap(),Player().LastSafe)&&!Circuit.Advance(*this))
+        {
+            if(Circuit.Failed)bMapFault=true;
+            return;
+        }
         if(R().bAway&&R().PassageHome!=INDEX_NONE&&!OpenUnderpass())
         {
             if(bWalkFault)bMapFault=true;
@@ -787,6 +793,8 @@ void AFogRun::Tick(float Dt)
         if(!bWalkOpen&&!bWalkFault)OpenUnderpass();
         if(bWalkOpen)TickUnderpass();
     }
+    if(!Circuit.Ready&&!Circuit.Failed&&!SharedRound&&!Sighting()&&GetNetMode()==NM_Standalone&&
+        Player().Body.IsValid()&&Circuit.Needs(R().EntryMap(),Player().Body->FootPoint()))Circuit.Advance(*this);
     TickFreightDoors(Dt);
     TickShopDoors(Dt);
     TickStore(Dt);

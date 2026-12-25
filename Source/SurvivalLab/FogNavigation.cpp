@@ -23,7 +23,7 @@ void ARidgeHUD::DistrictMap(ARidgeController* PC,AFogRun* Run)
     if(S.City()){StreetMap(PC,Run);return;}
     const float A=X+854;
     PaperWindow(X,Y,1300,722,TEXT("行动地图"),FString());
-    Type(S.MapId==0?TEXT("01   /   北岭转运站"):TEXT("02   /   沉泵湾"),X+258,Y+27,168,17,Paper);
+    Type(S.MapId==0?TEXT("出发区   /   北岭"):TEXT("出发区   /   沉泵湾"),X+258,Y+27,168,17,Paper);
     Type(FFogSun::Readout(Run->SolarHour),X+258,Y+52,168,15,Steel);
     const auto& Book=PC->Voyage()->Ledger;
     const auto Here=W.Body->FootPoint();
@@ -48,9 +48,14 @@ void ARidgeHUD::DistrictMap(ARidgeController* PC,AFogRun* Run)
     Type((Fog::Quiet(S)?TEXT("静默结束    "):TEXT("浓雾到来    "))+Fog::Time(Fog::WeatherChange(S)),X+875,Y+39,195,16,Steel);
     Box(X+1110,Y+17,165,43,PC->KeyName(EKeys::M)+(PC->PanelReturn==EFogPage::FieldOrders?TEXT("    返回任务"):TEXT("    关闭地图")),EKeys::M);
     FogMap(PC,Run,X+22,Y+94,808,590,true);
-    FogMarks::Legend(*this,X+22,Y+702,false);
-    if(S.MapId==1)Type(Fog::Basin::State(S.Elapsed),X+554,Y+702,276,15,Steel,Heavy,1);
-    else Type(TEXT("空心箱已搜索   /   四角标记中转箱"),X+557,Y+702,273,15,Paper,Body,1);
+    if(Run->Circuit.Ready&&FFogCircuit::Region(Here+FFogCircuit::Origin(S.EntryMap()))!=S.MapId)
+        Type(TEXT("沿路返回出发区    /    地下通道在主楼"),X+22,Y+702,590,17,Paper);
+    else
+    {
+        FogMarks::Legend(*this,X+22,Y+702,false);
+        if(S.MapId==1)Type(Fog::Basin::State(S.Elapsed),X+554,Y+702,276,15,Steel,Heavy,1);
+        else Type(TEXT("空心箱已搜索   /   四角标记中转箱"),X+557,Y+702,273,15,Paper,Body,1);
+    }
     Type(S.bRouteMuted?TEXT("可选目标"):TEXT("追踪目标"),A,Y+114,101,22,Ivory,Heavy);
     Box(A+105,Y+94,182,36,S.bRouteMuted?TEXT("Backspace  恢复追踪"):TEXT("Backspace  取消追踪"),EKeys::BackSpace);
     Glyph(Icon::Clock,A+301,Y+101,24,Ash);

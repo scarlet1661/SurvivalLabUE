@@ -5,6 +5,7 @@
 #include "FogRecord.h"
 #include "FogShare.h"
 #include "FogFieldFeed.h"
+#include "FogCircuit.h"
 #include "FogRun.generated.h"
 
 class ARidgeController;
@@ -62,6 +63,7 @@ public:
     void TickLoss(float Dt);
     void LossCamera(struct FMinimalViewInfo& Shot)const;
     FFogPath Path;
+    FFogCircuit Circuit;
     TWeakObjectPtr<class AStaticMeshActor> Water[2];
     TWeakObjectPtr<class UMaterialInstanceDynamic> WaterSkin[2];
     int32 WakeCursor[2]={};

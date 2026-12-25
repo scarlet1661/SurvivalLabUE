@@ -20,11 +20,12 @@ namespace LabFit
 // towards a player and the 28 cm pockets in District/lab.py are closed.
 void AFogRun::BuildLab()
 {
+    const FVector Origin=FFogCircuit::Origin(Fog::Lab)-FFogCircuit::Origin(R().EntryMap());
     auto* Asset=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/SM_CabinDoor06.SM_CabinDoor06"));
     if(!Asset){bMapFault=true;return;}
     for(int I=0;I<2;++I)
     {
-        const FTransform Pose(R().StreetBase(Fog::Lab)+Fog::FStreet::Leaf(I,R().LabTravel));
+        const FTransform Pose(Origin+Fog::FStreet::Leaf(I,R().LabTravel));
         auto* Door=GetWorld()->SpawnActorDeferred<ARidgeBarrier>(ARidgeBarrier::StaticClass(),Pose,
             nullptr,nullptr,ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
         if(!Door){bMapFault=true;return;}
@@ -44,7 +45,7 @@ void AFogRun::BuildLab()
     }
     // The same laboratory shell can be at the level origin or streamed under
     // the hall. Resolve the laboratory datum even when the hall owns Points.
-    const auto Origin=R().StreetBase(Fog::Lab);
+    // Offset from the persistent map also when approached from either coast.
     // Same datum for direct deployment and walking through the hall link.
     auto* Dressing=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/SM_LabRooms.SM_LabRooms"));
     if(!Dressing){bMapFault=true;return;}

@@ -224,7 +224,10 @@ void AFogFreightSpan::Tick(float Dt)
     const double Along=(Resuming?OwnerRun->R().Runners[0].LastSafe.X:Pawn->GetActorLocation().X)-GetActorLocation().X;
     // Reflect only the approach distance about the shutter. The actual pawn,
     // camera, hit tests and simulation remain in the original world.
-    const double X=Back?2.*GateX-Along:Along;
+    // A runner approaching the lock via the opposite shore still needs
+    // the far bank while travelling perpendicular to the original trigger.
+    const bool Ring=OwnerRun&&OwnerRun->Circuit.Requested&&!OwnerRun->Circuit.Failed;
+    const double X=Ring?GateX+1.:(Back?2.*GateX-Along:Along);
     const double Lead=FMath::Clamp((Back?-1.:1.)*Pawn->GetVelocity().X*8.,2750.,5900.);
     if(X<8100.&&(West.IsValid()||Pending||Failed))LockBack();
     if(!West.IsValid()&&!Pending&&!Failed&&X>GateX-Lead-730.)

@@ -377,12 +377,16 @@ void ARidgeHUD::StreetMap(ARidgeController* PC,AFogRun* Run)
     const bool Orders=PC->Page==EFogPage::FieldOrders;
     const float X=(Width-1296)*.5f,Y=(Height-712)*.5f,A=X+906;
     PaperWindow(X,Y,1296,712,Orders?TEXT("行动路线"):TEXT("行动地图"),FString());
-    if(Run->bCourtOpen&&Fog::FStreet::BeyondCourt(S.MapId,Run->Player().Body->FootPoint()))
+    const FVector Foot=Run->Player().Body->FootPoint();
+    const int Place=Run->Circuit.Ready?FFogCircuit::Region(Foot+FFogCircuit::Origin(S.EntryMap())):S.MapId;
+    const bool Across=Place!=S.MapId&&!S.BetweenWards(Foot);
+    if(Across)Type(Place<0?TEXT("连接通道"):Fog::FieldName(Place),X+256,Y+27,228,18,Ivory,Heavy);
+    else if(Run->bCourtOpen&&Fog::FStreet::BeyondCourt(S.MapId,Run->Player().Body->FootPoint()))
         Type(TEXT("主楼   /   校区"),X+256,Y+27,228,18,Ivory,Heavy);
     else if(Run->bWharfOpen&&Fog::FStreet::BeyondQuay(S.MapId,Run->Player().Body->FootPoint()))
         Type(TEXT("虎口   /   主楼"),X+256,Y+27,228,18,Ivory,Heavy);
     else Type(FString::Printf(TEXT("%02d   /   %s"),S.MapId+1,Fog::FieldName(S.MapId)),X+256,Y+27,228,18,Ivory,Heavy);
-    Type(S.BetweenWards(Run->Player().Body->FootPoint())?TEXT("B1  /  换气缓冲间"):Fog::FStreet::Sector(S.MapId,Run->Player().Body->FootPoint()-S.StreetBase()),X+256,Y+52,224,16,Steel);
+    Type(Across?TEXT("六区路线"):S.BetweenWards(Run->Player().Body->FootPoint())?TEXT("B1  /  换气缓冲间"):Fog::FStreet::Sector(S.MapId,Run->Player().Body->FootPoint()-S.StreetBase()),X+256,Y+52,224,16,Steel);
     Box(X+494,Y+17,199,42,S.bRouteMuted?TEXT("Backspace  恢复追踪"):TEXT("Backspace  取消追踪"),EKeys::BackSpace);
     Glyph(Icon::Clock,X+952,Y+26,24,Paper);
     Type(Fog::Time(Run->TimeLeft()),X+983,Y+38,88,25,Run->TimeLeft()<60?Alert:Moss,Dial,1);
@@ -390,10 +394,14 @@ void ARidgeHUD::StreetMap(ARidgeController* PC,AFogRun* Run)
     if(!Orders&&PC->PanelReturn==EFogPage::FieldOrders)
         Box(X+1110,Y+17,162,42,TEXT("Esc   返回任务"),EKeys::Escape);
     else Box(X+1110,Y+17,162,42,TEXT("Enter   继续"),EKeys::Enter);
-    StreetPlan(PC,Run,X+22,Y+95,859,514,true);
+    FogMap(PC,Run,X+22,Y+95,859,514,true);
     const bool Below=FogMarks::Below(S.MapId,Run->Player().Body->FootPoint()-S.StreetBase());
-    FogMarks::Legend(*this,X+22,Y+642,true);
-    Type(Below?TEXT("地面撤离口在 1F"):TEXT("点击标记导航    /    空心箱已搜索"),X+22,Y+677,498,16,Paper);
+    if(Across)Type(TEXT("沿路返回出发区    /    地下通道在主楼"),X+22,Y+642,530,17,Paper);
+    else
+    {
+        FogMarks::Legend(*this,X+22,Y+642,true);
+        Type(Below?TEXT("地面撤离口在 1F"):TEXT("点击标记导航    /    空心箱已搜索"),X+22,Y+677,498,16,Paper);
+    }
     for(int I=0;I<2;++I)
     {
         const float U=X+590+145*I;

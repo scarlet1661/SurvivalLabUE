@@ -162,6 +162,51 @@ void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W
     const auto& S=Run->R();
     const auto& Me=Run->Player();
     const FVector Here=Me.Body->FootPoint();
+    // All six districts share a survey datum, including the B1 spur. Never
+    // clamp an out-of-bounds player to a fabricated point on the home map.
+    if(Run->Circuit.Ready&&!S.bEnded)
+    {
+        const int Home=S.EntryMap();
+        const FVector Location=Here+FFogCircuit::Origin(Home);
+        const int Area=FFogCircuit::Region(Location);
+        if(Area!=S.MapId&&!S.BetweenWards(Here))
+        {
+            Panel(X,Y,W,H,Shade);
+            const float K0=FMath::Min(W/58700.f,(H-(Full?78:24))/32500.f);
+            auto Point=[&](double U,double V){return FVector2D(X+W*.5+(U-18100.)*K0,Y+H*.5+(V-10550.)*K0);};
+            const FVector2D Centres[]={{3450,0},{0,18700},{23000,0},{23000,10800},{38100,10800},{20400,21100}};
+            auto Road=[&](FVector2D A,FVector2D B,bool Below=false)
+            {
+                const auto U=Point(A.X,A.Y),V=Point(B.X,B.Y);
+                Ink(U.X,U.Y,V.X,V.Y,Below?Brass:Steel,Full?4.f:2.f);
+            };
+            Road({-7660,2140},{-7660,17030});Road({-7660,2140},{0,2140});Road({-7660,17030},{0,17030});
+            Road({11970,0},{16150,0});Road({16150,3300},{18260,7600});Road({27152,14000},{27152,17900});
+            Road({26600,10800},{31400,10800},true);Road({4900,20916},{13300,20916});
+            for(int I=0;I<6;++I)
+            {
+                FVector2D C0=Point(Centres[I].X,Centres[I].Y);
+                const double J=(I==0?8820:I==1?5370:7500)*K0,L0=(I==4?2700:3650)*K0;
+                const auto Col=I==Home?Brass:I==Area?Moss:Steel;
+                Panel(C0.X-J,C0.Y-L0,2*J,2*L0,Opacity(Col,I==Area?.46f:.18f));
+                Panel(C0.X-J,C0.Y-L0,2*J,Full?3:1.5,Col);
+                if(Full||W>310)
+                {
+                    const float TY=C0.Y+(I==0||I==2?-L0-13:L0+13);
+                    Type(Fog::FieldName(I),C0.X-70,TY,140,Full?18:14,Ivory,Heavy,.5f);
+                }
+                else Type(FString::FromInt(I+1),C0.X-10,C0.Y,20,13,Ivory,Dial,.5f);
+            }
+            if(Full)
+            {
+                Type(FString(TEXT("六区路线    /    "))+ (Area<0?TEXT("连接通道"):Fog::FieldName(Area)),X+20,Y+25,W-40,19,Ivory,Heavy);
+                Type(FString(TEXT("出发区    /    "))+Fog::FieldName(Home),X+20,Y+H-24,W-40,17,Brass,Heavy);
+                Type(TEXT("B1   地下通道"),X+W-198,Y+H-24,178,16,Brass,Heavy,1);
+            }
+            ChartArrow(Point(Location.X,Location.Y),Me.Body->AimHeading().Yaw,Full,false);
+            return;
+        }
+    }
     if(S.City()){StreetPlan(PC,Run,X,Y,W,H,Full);return;}
     const bool Street=S.MapId==0;
     const float WorldSpan=Street?18260.f:11420.f;

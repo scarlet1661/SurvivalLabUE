@@ -76,6 +76,11 @@ void ARidgeController::FogBench()
 #include "FogTerminalProbe.inl"
 #include "FogLabLiftProbe.inl"
 #include "FogHingeProbe.inl"
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeSixRoads")))
+    {
+        extern void FogCircuitSurvey(ARidgeController& PC);
+        FogCircuitSurvey(*this);return;
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeEdges")))
     {
         extern void FogEdgeSurvey(ARidgeController& PC);

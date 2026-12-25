@@ -134,10 +134,10 @@ void ARidgeController::Bench(float Dt)
 {
     if(Stage==9999)return;
     Overall+=Dt;Elapsed+=Dt;
-    // The third delivery is scheduled at second 282. All other checks keep
-    // their existing budget. The observer still checks all three deadlines.
+    // The full six-district walk covers about 1 km. Keep the third delivery at 282 s.
     const bool ObserveThree=bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeLineContest"));
-    if(Overall>(ObserveThree?300.f:bFogCheck?225.f:90.f)){Require(false,FString::Printf(TEXT("timeout stage %d"),Stage));EndBench();return;}
+    const bool SixRoads=bFogCheck&&FParse::Param(FCommandLine::Get(),TEXT("RidgeSixRoads"));
+    if(Overall>(SixRoads?540.f:ObserveThree?300.f:bFogCheck?225.f:90.f)){Require(false,FString::Printf(TEXT("timeout stage %d"),Stage));EndBench();return;}
     auto* Ch=Runner();if(!Ch||!Ch->Record()||!Ch->Pack())return;
 #if WITH_EDITOR
     RecordTrailFit(Ch->GetMesh(),Stage,Subtest,Overall);
