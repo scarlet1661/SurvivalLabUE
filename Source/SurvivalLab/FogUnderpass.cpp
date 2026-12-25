@@ -1,4 +1,5 @@
 #include "FogRun.h"
+#include "FogEdge.h"
 #include "Algo/Reverse.h"
 #include "FogHallDeck.h"
 #include "FogPoint.h"
@@ -117,6 +118,7 @@ bool AFogRun::CheckUnderpass(ULevel* Link)
     }
     if(!Old||Cut.Num()!=(Lab?1:3))return false;
     if(Lab&&!FogHall::Fit(*Link,S.StreetBase(Fog::Hall)))return false;
+    if(!FogEdge::Fit(*Link))return false;
     // Restore the opposite district's actual opened and hauled cases before making it accessible.
     if(S.bAway||S.bFromHall)
     {

@@ -1,4 +1,5 @@
 #include "FogRun.h"
+#include "FogEdge.h"
 #include "FogBasin.h"
 #include "FogDistrict.h"
 #include "FogShotFX.h"
@@ -144,6 +145,7 @@ bool AFogRun::AdmitLevee(ULevel* Level)
            FMath::Abs(Hit.ImpactPoint.Z-Sample.Z)>1.||Hit.ImpactNormal.Z<.96)return false;
     }
     if(!Campus&&!FitSchool(*Level,Base+CampusAt()))return false;
+    if(!FogEdge::Fit(*Level))return false;
     for(int I=Bay?2:0;I<3;++I)
     {
         auto* Sheet=Sheets[I]?Sheets[I]->GetStaticMeshComponent():nullptr;

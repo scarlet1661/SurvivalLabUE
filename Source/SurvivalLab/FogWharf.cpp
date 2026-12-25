@@ -1,4 +1,5 @@
 #include "FogRun.h"
+#include "FogEdge.h"
 #include "FogBasin.h"
 #include "FogHallDeck.h"
 #include "FogDistrict.h"
@@ -144,6 +145,7 @@ bool AFogRun::AdmitCourt(ULevel* Level)
     }
     if(!Hall&&!FogHall::Fit(*Level,Anchor))return false;
     if(Hall&&!FitSchool(*Level,Anchor+Fog::FStreet::CourtDelta(Fog::Campus)))return false;
+    if(!FogEdge::Fit(*Level))return false;
     for(auto* A:Hide)
     {
         A->SetActorHiddenInGame(true);
@@ -220,6 +222,7 @@ bool AFogRun::AdmitWharf(ULevel* Level)
     }
     if(Hall&&!FitTiger(*Level,Anchor))return false;
     if(!Hall&&!FogHall::Fit(*Level,Anchor+Fog::FStreet::QuayDelta(Fog::Hall)))return false;
+    if(!FogEdge::Fit(*Level))return false;
     // Remove old static proxies from offscreen captures and surface tests too.
     for(auto* A:Old)
     {

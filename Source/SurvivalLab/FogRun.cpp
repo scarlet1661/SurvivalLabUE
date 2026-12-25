@@ -1,4 +1,5 @@
 #include "FogRun.h"
+#include "FogEdge.h"
 #include "FogRoom.h"
 #include "FogHallDeck.h"
 #include "ClinicBody.h"
@@ -125,6 +126,7 @@ void AFogRun::BeginPlay()
     if(!bMapFault&&Field==Fog::Campus&&!FitSchool(*GetWorld()->PersistentLevel,FVector::ZeroVector))bMapFault=true;
     if(!bMapFault&&Field==0&&!Sighting()&&!SharedRound&&!MountStore(*GetWorld()->PersistentLevel,0.))bMapFault=true;
     if(!bMapFault&&!R().City())BuildFreightDoors(Field);
+    if(!bMapFault&&!FogEdge::Fit(*GetWorld()->PersistentLevel))bMapFault=true;
     if(bMapFault){UE_LOG(LogTemp,Error,TEXT("Invalid field, stations or meshes for %s."),*GetWorld()->GetMapName());return;}
     Path.Gather(GetWorld(),Field==1);
     if((Field==0||Field==Fog::Tiger)&&!SharedRound&&GetNetMode()==NM_Standalone)

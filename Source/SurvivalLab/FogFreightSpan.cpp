@@ -1,4 +1,5 @@
 #include "FogFreightSpan.h"
+#include "FogEdge.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Level.h"
@@ -185,7 +186,7 @@ bool AFogFreightSpan::CanEnter() const
                 !Hit.GetActor()||Hit.GetActor()->GetLevel()!=Level||!Hit.GetActor()->ActorHasTag(TEXT("FreightBed"))||
                 FMath::Abs(Hit.ImpactPoint.Z)>1.||Hit.ImpactNormal.Z<.96)return false;
         }
-    return true;
+    return FogEdge::Fit(*Level);
 }
 
 bool AFogFreightSpan::IsOpen() const
