@@ -6,14 +6,19 @@
 #include "Engine/Texture2D.h"
 
 // Printed before departure. No match state, randomised stops or rival visits.
-void ARidgeHUD::SupplyPlates(int Item,float X,float Y,float W,float AreaX,float AreaY,float AreaWidth)
+void ARidgeHUD::SupplyPlates(int Item,int Have,int Need,float X,float Y,float W,float AreaX,float AreaY,float AreaWidth)
 {
     using namespace FogStyle;
     using namespace FogWorks;
     static_assert(UE_ARRAY_COUNT(FogStock::Sites[0])==Fog::Relay);
     if(Item<0||Item>=6)
     {
-        Type(Supply(Item,0),X+6,Y+29,W-10,16,Paper,Heavy);
+        if(Item==6||Item==7)
+        {
+            Type(Supply(Item,Fog::Lab),X+6,Y+16,W-10,16,Paper,Heavy);
+            Type(Supply(Item,0),X+6,Y+42,W-10,16,Ash);
+        }
+        else Type(Supply(Item,0),X+6,Y+29,W-10,16,Paper,Heavy);
         return;
     }
     auto Print=[&](int Region,float L,float T,float H,bool Full)
@@ -59,9 +64,7 @@ void ARidgeHUD::SupplyPlates(int Item,float X,float Y,float W,float AreaX,float 
         const float Light=Highlight(U,Y,Hot);
         Wash(U,Y,Slot-4,58,SteelPlate,FMath::Lerp(Shade,TabFill,Light));
         Print(Map,U+4,Y+4,50,false);
-        FString Index;
-        for(int I=0;I<Fog::Relay;++I)
-            if(!Rotating(I)&&Specialty(I)==Item)Index+=FString::Printf(TEXT("%s%02d  "),Map?TEXT("B"):TEXT("C"),I+1);
+        const auto Index=SiteCodes(Item,Map);
         Type(Map?TEXT("沉泵湾"):TEXT("北岭"),U+83,Y+16,Slot-122,16,Hot?Warm:Ivory,Heavy);
         Glyph(Icon::Eye,U+Slot-32,Y+7,18,Hot?Warm:Ash);
         if(Hot)Markers=Index;
@@ -88,7 +91,10 @@ void ARidgeHUD::SupplyPlates(int Item,float X,float Y,float W,float AreaX,float 
         Type(Fog::Goods(Item).Title,AreaX+161,AreaY+97,267,31,Ivory,Heavy);
         Type(Markers,AreaX+162,AreaY+144,268,22,Warm,Dial);
         Panel(AreaX+24,AreaY+189,AreaWidth-417,1,Rule);
-        Type(TEXT("这些箱子可能存放该材料，实际物资以开箱为准。"),AreaX+24,AreaY+222,AreaWidth-415,16,Paper);
+        Type(FString::Printf(TEXT("持有 %d     /     需要 %d"),Have,Need),AreaX+24,AreaY+222,221,18,Paper);
+        const int Missing=FMath::Max(0,Need-Have);
+        Type(Missing?FString::Printf(TEXT("还缺 %d 件"),Missing):FString(TEXT("已备齐")),
+            AreaX+258,AreaY+222,AreaWidth-652,19,Missing?Warm:Moss,Heavy,1);
     }
 }
 
@@ -358,7 +364,9 @@ void ARidgeHUD::WorkDesk(ARidgeController* PC)
         Panel(A+18,T+270,808,1,Rule);
         Model(FogStore::Model(Active),A+18,T+278,60);
         Type(FogStore::Label(Active),A+88,T+294,165,20,Ivory,Heavy);
-        Type(Short?FString::Printf(TEXT("还缺 %d 件"),Short):FString(TEXT("已备齐")),A+88,T+322,154,16,Short?Warm:Moss,Heavy);
+        const bool HasMap=Active>=0&&Active<6;
+        const FString Availability=Short?FString::Printf(TEXT("缺 %d 件"),Short):FString(TEXT("已备齐"));
+        Type(HasMap?FString(TEXT("可能出产   "))+Availability:Availability,A+88,T+322,140,15,Short?Warm:Moss,Heavy);
         Panel(A+230,T+285,1,47,Rule);
         if(Part)
         {
@@ -371,7 +379,7 @@ void ARidgeHUD::WorkDesk(ARidgeController* PC)
         }
         else
         {
-            SupplyPlates(Active,A+241,T+278,585,A+12,T,820);
+            SupplyPlates(Active,L.Count(Active),NeedNow,A+241,T+278,585,A+12,T,820);
         }
         MaterialUses(PC,A+21,T+346,Active,Job.Id);
         Type(Expanded?TEXT("合并工费"):TEXT("工费"),A+21,T+410,81,15,Ash);

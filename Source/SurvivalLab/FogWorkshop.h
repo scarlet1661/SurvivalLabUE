@@ -51,6 +51,7 @@ namespace FogWorks
     int Held(const FFogLedger& L,int Kind,const FFogRunner* Bag=nullptr);
     FString ShortGoal(const FFogLedger& L,const FFogRunner* Bag=nullptr,int Match=INDEX_NONE,bool Practice=false);
     int NextLead(const FFogLedger& L,const FFogRound& S,const FFogRunner& W,const FVector& Here);
+    FString SiteCodes(int K,int Map);
     FString Supply(int K,int Map);
     FString Uses(int K);
     // Optional overflow stacks never carry the guaranteed clinical, fitting,

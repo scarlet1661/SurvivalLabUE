@@ -158,9 +158,9 @@ void ARidgeHUD::Depot(ARidgeController* PC)
             }
             Panel(B+29,T+277,773,64,Opacity(SelectedInk,.48f));
             Type(Fog::Goods(Active).Title,B+43,T+299,158,17,Ivory,Heavy);
-            Type(TEXT("补给箱位置"),B+43,T+324,150,15,Ash);
+            Type(TEXT("可能出产"),B+43,T+324,150,15,Ash);
             Panel(B+209,T+288,1,42,Rule);
-            SupplyPlates(Active,B+217,T+280,585,B,T,832);
+            SupplyPlates(Active,L.Stock[Active],Active==Device.A?Device.Qty:1,B+217,T+280,585,B,T,832);
             MaterialUses(PC,B+16,T+357,Active,FogStore::Device+Pick);
             Panel(B+30,T+408,771,1,Rule);
             if(Materials&&Qualified)ActionButton(B+30,T+425,323,54,TEXT("X    制作并装配"),EKeys::X);

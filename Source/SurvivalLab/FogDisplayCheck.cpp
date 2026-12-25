@@ -1073,7 +1073,9 @@ void ARidgeController::DisplayBench()
         }
         Press(EKeys::Three);Advance(45581);break;
     case 455801:Frame(H->IndexItem==7,TEXT("ui-purpose-rare"));break;
-    case 455802:if(H->OpenIndex(this,FogStore::Kind(FogStore::Safe,2)))Advance();break;
+    case 455802:if(H->OpenIndex(this,FogStore::Clasps))Advance(455811);break;
+    case 455811:Frame(H->IndexItem==FogStore::Clasps,TEXT("ui-purpose-clasps"));break;
+    case 455812:if(H->OpenIndex(this,FogStore::Kind(FogStore::Safe,2)))Advance(455803);break;
     case 455803:Frame(H->IndexItem==FogStore::Kind(FogStore::Safe,2),TEXT("ui-purpose-safe"));break;
     case 455804:if(H->OpenIndex(this,FogStore::HeavyEmpty))Advance();break;
     case 455805:Frame(H->IndexItem==FogStore::HeavyEmpty,TEXT("ui-purpose-heavy"));break;

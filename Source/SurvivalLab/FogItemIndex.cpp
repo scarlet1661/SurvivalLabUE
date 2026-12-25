@@ -236,11 +236,11 @@ namespace FogIndex
     }
     TPair<FString,FString> Sources(const FFogLedger& L,int K)
     {
-        if(Section(K)==INDEX_NONE)return {TEXT("暂无来源"),FString()};
+        if(Section(K)==INDEX_NONE)return {TEXT("暂无已知来源"),FString()};
         if(K<Device)
         {
-            const FString North=FogWorks::Supply(K,0),Bay=FogWorks::Supply(K,1);
-            return {North,North==Bay?FString():Bay};
+            if(K>=6)return {FogWorks::Supply(K,Fog::Lab),FogWorks::Supply(K,0)};
+            return {FogWorks::Supply(K,0),FogWorks::Supply(K,1)};
         }
         if(K<Gear)
         {
@@ -261,7 +261,8 @@ namespace FogIndex
         if(IsCast(K))return {TEXT("行动区搜取"),FString()};
         if(IsBox(K))
         {
-            return {Fog::AmmoSource(Family(K)),Family(K)==1?TEXT("搜取的霜蓝弹在弹匣中，右键可卸出。"):TEXT("也可右键弹匣卸出子弹。")};
+            return {Fog::AmmoSource(Family(K)),Family(K)==1?TEXT("可能出产    快递货箱、到站补给，右键弹匣卸出。"):
+                Family(K)==2?TEXT("可能出产    邮运箱，也可从弹匣卸出。"):TEXT("也可右键弹匣卸出子弹。")};
         }
         const int Cost=ShopCost(K);
         const FString Shop=Cost>0?FString::Printf(TEXT("舰上购买 %s"),*FogStyle::Credit(Cost)):FString();
@@ -283,8 +284,8 @@ namespace FogIndex
             {
                 TArray<FString> Lines;
                 for(const auto& I:Job.Inputs)Lines.Add(FString::Printf(TEXT("%s × %d"),*Label(I.Kind),I.Count));
-                Lines.Add(FogStyle::Credit(Job.Cost));
-                const FString Source=IsPart(K)?FString(TEXT("舰上加工或回收")):
+                Lines.Add(FString(TEXT("工费 "))+FogStyle::Credit(Job.Cost));
+                const FString Source=IsPart(K)?FString::Printf(TEXT("船上加工 ×%d    /    拆解装备"),Job.Amount):
                     Origin+FString::Printf(TEXT("    /    制作 ×%d"),Job.Amount);
                 return {Source,FString::Join(Lines,TEXT("    "))};
             }
@@ -584,7 +585,7 @@ bool ARidgeHUD::AuditIndex(const ARidgeController* PC)const
     constexpr int UnknownIds[]={INDEX_NONE,Kinds,Kinds+73};
     for(const int Unknown:UnknownIds)
         if(Section(Unknown)!=INDEX_NONE||Design(Unknown)!=INDEX_NONE||Compare(Unknown)!=TEXT("物品未识别")||
-            Trade(Unknown)!=TEXT("不可出售")||Sources(Ledger,Unknown).Key!=TEXT("暂无来源"))return false;
+            Trade(Unknown)!=TEXT("不可出售")||Sources(Ledger,Unknown).Key!=TEXT("暂无已知来源"))return false;
     // Check all advertised pairs against the actual loadout decoder. A plate
     // is an insert, never a separately wearable face or quick-access item.
     int Links=0,Supported=0;
@@ -629,6 +630,19 @@ bool ARidgeHUD::AuditIndex(const ARidgeController* PC)const
         Upgraded.Workshop|=FogWorks::Loom;
         UE_LOG(LogTemp,Display,TEXT("INDEX_LOOM %s"),*Sources(Upgraded,Cloth).Value);
     }
+    // The map is a packing list, never an assurance that a box remains unclaimed.
+    const auto Coil=Sources(Ledger,5),Rare=Sources(Ledger,7),Clasp=Sources(Ledger,Clasps);
+    const auto Blue=Sources(Ledger,Supply(1,1,true)),Red=Sources(Ledger,Supply(2,1,true));
+    if(!Coil.Key.Contains(TEXT("可能出产"))||!Coil.Key.Contains(TEXT("C29  C30"))||
+        !Coil.Value.Contains(TEXT("B29  B30"))||Coil.Key.Contains(TEXT("C32"))||
+        !Rare.Key.Contains(TEXT("开局放置"))||!Rare.Key.Contains(TEXT("18 核心机柜"))||
+        !Rare.Value.Contains(TEXT("可能出产"))||!Sources(Ledger,6).Key.Contains(TEXT("10 档案机房"))||
+        !Clasp.Value.Contains(TEXT("车站邮戳"))||!Clasp.Value.Contains(TEXT("工费 55 CR"))||
+        !Blue.Key.Contains(TEXT("到站通知"))||!Blue.Key.Contains(TEXT("撤离得 6 发"))||
+        !Red.Key.Contains(TEXT("两地邮戳"))||!Red.Value.Contains(TEXT("可能出产"))||
+        !FogWorks::Supply(5,Fog::Campus).Contains(TEXT("校区 18"))||
+        !FogWorks::SiteCodes(5,5).IsEmpty()||!FogWorks::SiteCodes(INDEX_NONE,0).IsEmpty()||
+        FogWorks::Supply(INDEX_NONE,0)!=TEXT("暂无已知来源"))return false;
     UE_LOG(LogTemp,Display,TEXT("INDEX_WIDTH designs=%d fields=%d tight=%d scale=%.3f"),Seen.Num(),Fields,TooTight,Scale);
     return TooTight==0&&Seen.Num()==Expected&&List(Magazines).Num()==4&&List(Ball).Num()==RoundKinds&&
         Design(BattleMag(2,6))==HeavyEmpty&&Design(KeyPacket(4,60))==KeyPacket(4,1)&&

@@ -62,6 +62,8 @@
             }
         }
         UE_LOG(LogTemp,Display,TEXT("B1_STOCK seed=%d grade=%d sites=%d sealed=%d count=%d value=%d"),S.Seed,Grade,Shown,Sealed,Goods,Value);
+        if(!Guard(S.Cache(Fog::RecordsCase)&&S.Cache(Fog::RecordsCase)->Contents.Contains(6)&&S.Cache(Fog::CoreCase),
+            TEXT("material guide laboratory room 10 starts with insulation and room 18 exists")))return;
         if(!Guard(Shown==N&&Shown+Sealed==Fog::Relay&&S.Cache(Fog::CoreCase)->Contents.Contains(7),TEXT("preserve all sites and recorder")))return;
         W.Worn.Rank[FogStore::Pack]=1;W.bHasPack=true;
         Run->UpdateCapacity(W);Run->ApplyCargo(W);

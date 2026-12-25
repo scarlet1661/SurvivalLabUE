@@ -167,7 +167,7 @@ namespace Fog
     {
         if(!Family)return TEXT("枪匠补给或行动搜取");
         const auto& Job=Family==1?ContractInfo(2,1):ContractInfo(0,0);
-        return FString(Family==1?TEXT("快递货箱、到站补给"):TEXT("邮运箱"))+TEXT("    /    委托  ")+Job.Name;
+        return FString::Printf(TEXT("正式委托「%s」    完成并撤离得 %d 发"),Job.Name,FogStore::Rounds(Job.Ammo));
     }
     void Award(FFogRound& S,const FFogRunner& Who)
     {

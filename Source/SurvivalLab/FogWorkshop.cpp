@@ -21,17 +21,31 @@ namespace FogWorks
             default:return INDEX_NONE;
         }
     }
+    FString SiteCodes(int K,int Map)
+    {
+        if(K<0||K>=6||(Map!=0&&Map!=1))return {};
+        FString Codes;
+        for(int I=0;I<Fog::Relay;++I)
+        {
+            if(Rotating(I)||Specialty(I)!=K)continue;
+            if(!Codes.IsEmpty())Codes+=TEXT("  ");
+            Codes+=FString::Printf(TEXT("%c%02d"),Map?TCHAR('B'):TCHAR('C'),I+1);
+        }
+        return Codes;
+    }
     FString Supply(int K,int Map)
     {
-        if(IsPart(K))return TEXT("泊灯号    /    加工或回收");
-        if(IsGear(K))return GradeOf(K)==1?TEXT("市场或行动区"):TEXT("升级或回收战利品");
-        if(K<0||K>=Device)return {};
-        if(K==7)return TEXT("公开补给站    /    高危区也有机会");
-        if(K==6)return TEXT("中心货区或公开补给    /    随机");
-        FString Numbers;
-        for(int Index=0;Index<Fog::Relay;++Index)
-            if(!Rotating(Index)&&Specialty(Index)==K)Numbers+=FString::Printf(TEXT("  %02d"),Index+1);
-        return (Map==1?FString(TEXT("沉泵湾   B")):FString(TEXT("北岭   C")))+Numbers;
+        if(IsPart(K))return TEXT("船上加工或拆解装备");
+        if(IsGear(K))return GradeOf(K)==1?TEXT("市场购买或行动搜取"):TEXT("穿戴升级或行动搜取");
+        if(K<0||K>=Device)return TEXT("暂无已知来源");
+        if(Map==Fog::Lab&&K==6)return TEXT("开局放置    实验室 10 档案机房");
+        if(Map==Fog::Lab&&K==7)return TEXT("开局放置    实验室 18 核心机柜");
+        if(Map==Fog::Campus&&K==5)return TEXT("开局放置    校区 18 远岬站玉米货柜");
+        if(K==7)return TEXT("可能出产    到站补给、高危区");
+        if(K==6)return TEXT("可能出产    中心货区、到站补给");
+        const auto Sites=SiteCodes(K,Map);
+        if(Sites.IsEmpty())return TEXT("本区暂无标记");
+        return (Map?FString(TEXT("沉泵湾  可能出产  ")):FString(TEXT("北岭  可能出产  ")))+Sites;
     }
     FString Uses(int K)
     {
