@@ -528,6 +528,7 @@ bool UFogVoyage::Sell(int32 Idx)
     Load();
     if(Suspended()||Idx>=Fog::Slots||Idx< -1)return false;
     auto Next=Ledger;
+    const int Sold=Idx==-1?Ledger.Quantity():1;
     int32 Amount=0;
     for(int I=0;I<Fog::Slots;++I)
     {
@@ -538,7 +539,7 @@ bool UFogVoyage::Sell(int32 Idx)
     if(!Amount){Report=TEXT("没有可出售的库存。");return false;}
     Next.Credits+=Amount;
     if(!Commit(Next))return false;
-    Report=FString::Printf(TEXT("出售成功    + %d CR"),Amount);return true;
+    Report=FString::Printf(TEXT("已回收原料 ×%d   +%d CR   余额 %d CR"),Sold,Amount,Ledger.Credits);return true;
 }
 bool UFogVoyage::Upgrade(bool bSafe)
 {

@@ -58,7 +58,7 @@ bool ARidgeController::MerchantKey(FKey K)
     const int Index=L.Shelves.IsValidIndex(OfferRow)?OfferRow:INDEX_NONE;
     const int Id=Index>=0&&V->LockerItems().Contains(L.Shelves[Index])?L.Shelves[Index].Kind:
         OfferRow==L.Shelves.Num()?L.OverflowKind():INDEX_NONE;
-    if(Id<0){V->Report=TEXT("从右侧储物柜选择一件物品。");return true;}
+    if(Id<0){V->Report=TEXT("请先选择待售物品");return true;}
     const bool List=K==EKeys::H;
     if(L.LastPart(Id))
     {
@@ -96,7 +96,7 @@ void ARidgeHUD::Market(ARidgeController* PC)
     Panel(Mid-16,Y+92,1,648,Rule);
     Panel(Right-16,Y+92,1,648,Rule);
     Glyph(Icon::Freight,X,Y+96,24,Brass);
-    Type(Medicine?TEXT("医务补给"):TEXT("商人库存"),X+34,Y+108,170,23,Ivory,Heavy);
+    Type(Medicine?TEXT("医疗 · 买入"):TEXT("商人 · 买入"),X+34,Y+108,170,23,Ivory,Heavy);
     Box(X+221,Y+91,139,35,Medicine?TEXT("J    装备"):TEXT("J    医疗补给"),EKeys::J,Medicine);
 
     // The merchant and the player's stock are separate hit lists. Neither is a drag board.
@@ -179,7 +179,7 @@ void ARidgeHUD::Market(ARidgeController* PC)
     };
     Show(GoodsGrid,X,false,Catalog);
     Glyph(Icon::Crate,Right,Y+96,24,Steel);
-    Type(TEXT("储物柜"),Right+34,Y+108,125,23,Ivory,Heavy);
+    Type(TEXT("库存 · 卖出"),Right+34,Y+108,106,19,Ivory,Heavy);
     if(L.Waiting())
     {
         Box(Right+143,Y+91,111,35,FString::Printf(TEXT("待入库 %d"),L.Waiting()),EKeys::F8,Overflow);
@@ -202,8 +202,10 @@ void ARidgeHUD::Market(ARidgeController* PC)
     else if(Missing)Type(FString::Printf(TEXT("还差 %d 件"),Missing),X+228,OrderY+69,132,16,Warm,Heavy,.5f);
     else Box(X+228,OrderY+50,132,37,TEXT("F4   交付"),EKeys::F4,true);
     Panel(X,OrderY+110,Span,1,Rule);
-    Type(TEXT("跳蚤市场"),X,OrderY+135,134,18,Paper,Heavy);
-    Type(TEXT("寄售   /   下次行动后到账"),X+120,OrderY+135,240,15,Ash,Body,1);
+    int Pending=0;
+    for(const auto& T:L.Listings)Pending+=ConsignValue(T.Kind,T.State);
+    Type(Pending?TEXT("寄售 · 正式行动后到账"):TEXT("寄售"),X,OrderY+135,200,17,Paper,Heavy);
+    Type(Pending?Credit(Pending):FString(TEXT("下场正式行动结束后到账")),X+(Pending?202:112),OrderY+135,Pending?158:248,17,Pending?Warm:Ash,Body,1);
     for(int I=0;I<FFogLedger::ListingLimit;++I)
     {
         const float A=X+I*122,T=OrderY+157;
@@ -215,7 +217,7 @@ void ARidgeHUD::Market(ARidgeController* PC)
         Box(A,T+69,116,29,TEXT("撤回"),EKeys::F11);
         Buttons.Last().Index=I;
     }
-    Type(Selling?TEXT("出售物品"):TEXT("选购"),Mid,Y+108,202,23,Ivory,Heavy);
+    Type(Id<0?TEXT("交易明细"):Selling?TEXT("卖出   × 1"):TEXT("买入   × 1"),Mid,Y+108,202,23,Ivory,Heavy);
     Box(Mid+221,Y+91,133,35,TEXT("K   穿戴升级"),EKeys::K);
     Box(Mid+362,Y+91,152,35,TEXT("L   枪匠与弹药"),EKeys::L);
     const float U=Mid+16,F=Y+140;
@@ -305,14 +307,16 @@ void ARidgeHUD::Market(ARidgeController* PC)
             const bool Can=Price>0&&Spec.Seated<0&&!Spec.HasFittings()&&!Spec.Sight&&!Spec.Loaded();
             const FString Hint=Spec.Seated>=0?TEXT("请先卸下弹匣"):Spec.Loaded()?TEXT("请先取下插板"):Spec.HasFittings()||Spec.Sight?
                 TEXT("请先由枪匠取下瞄具和改件"):!Price?TEXT("此物品暂不收购"):
-                L.LastPart(Id)?TEXT("此件用于固定配方，出售前会再次确认。"):TEXT("回收立即到账，寄售在下一场正式行动后结算。");
-            Type(Hint,U,F+333,482,16,Can?Paper:Warm);
-            Type(TEXT("回收商"),U,F+388,228,16,Ash,Heavy);
-            Type(TEXT("跳蚤市场"),U+248,F+388,233,16,Ash,Heavy);
-            Box(U,F+419,218,40,FString(TEXT("Enter   回收  "))+Credit(Price),EKeys::Enter,Can);
+                L.LastPart(Id)?TEXT("固定配方需要此物品，卖出前需确认"):TEXT("");
+            if(!Hint.IsEmpty())Type(Hint,U,F+333,482,16,Warm);
             const bool FullBoard=L.Listings.Num()>=FFogLedger::ListingLimit;
-            Box(U+248,F+419,218,40,FullBoard?FString(TEXT("寄售位已满")):
-                FString(TEXT("H   寄售  "))+Credit(ConsignValue(Id,Spec)),EKeys::H,Can&&!FullBoard);
+            Type(TEXT("立即到账 · 无法撤销"),U,F+387,233,16,Ash,Heavy);
+            Type(TEXT("下场正式行动结束后到账"),U+248,F+387,234,16,Ash,Heavy);
+            Box(U,F+419,234,40,Can?FString(TEXT("Enter   回收  +"))+Credit(Price):FString(TEXT("暂不可回收")),EKeys::Enter,Can);
+            Box(U+248,F+419,234,40,FullBoard?FString(TEXT("寄售位已满")):!Can?FString(TEXT("暂不可寄售")):
+                FString(TEXT("H   寄售  +"))+Credit(ConsignValue(Id,Spec)),EKeys::H,Can&&!FullBoard);
+            if(Can)Type(TEXT("回收后余额  ")+Credit(L.Credits+Price),U,F+483,234,16,Moss);
+            if(Can&&!FullBoard)Type(TEXT("到账前可撤回"),U+248,F+483,234,16,Moss);
         }
         else
         {
@@ -324,13 +328,20 @@ void ARidgeHUD::Market(ARidgeController* PC)
                     Box(U+97*I,F+321,92,39,LexToString(I+1)+TEXT(" ")+FogStore::Label(Kind(Primary,I+1)).Left(2)+(I==3?TEXT("轻"):I==4?TEXT("重"):TEXT("")),Keys[I],GradeOf(Id)==I+1);
                 Type(GaugeName(Calibre(Id)),U+179,F+235,124,16,Paper,Heavy,.5f);
             }
-            else
-                Type(IsMag(Id)?(Rounds(Id)?TEXT("右键可卸出子弹"):TEXT("拖入散装弹即可装填")):IsBox(Id)?TEXT("将散装弹拖至未满的弹匣上。"):
-                    Row==Safe?TEXT("撤离失败仍保留。"):TEXT("买入后存入储物柜，按 E 配装"),U,F+340,482,16,Moss);
-            if(!Medicine)
+            else if(IsMag(Id)||IsBox(Id)||Row==Safe)
+                Type(IsMag(Id)?(Rounds(Id)?TEXT("右键可卸出子弹"):TEXT("拖入散装弹即可装填")):IsBox(Id)?TEXT("可装入同口径弹匣"):
+                    TEXT("撤离失败仍保留"),U,F+340,482,16,Moss);
+            if(Price>0)
             {
-                Type(TEXT("购后余额"),U,F+446,206,15,Ash);
-                Type(Credit(L.Credits-Price),U,F+471,206,20,L.Credits>=Price?Paper:Alert,Dial);
+                const bool Enough=L.Credits>=Price;
+                const auto Amount=Credit(FMath::Abs(L.Credits-Price));
+                const FString Projection=L.Count(Id)>0?TEXT("再买一件后余额"):TEXT("购后余额");
+                if(Medicine)Type((Enough?Projection:TEXT("还缺"))+TEXT("  ")+Amount,U+222,F+425,260,15,Enough?Paper:Alert,Body,.5f);
+                else
+                {
+                    Type(Enough?Projection:TEXT("余额不足 · 还缺"),U,F+446,206,15,Enough?Ash:Alert);
+                    Type(Amount,U,F+471,206,20,Enough?Paper:Alert,Dial);
+                }
             }
             if(Price)ActionButton(U+222,F+441,260,40,TEXT("Enter   购买    ")+Credit(Price),EKeys::Enter);
             else Type(TEXT("需在行动中带出"),U+211,F+463,271,17,Warm,Body,.5f);
@@ -338,11 +349,17 @@ void ARidgeHUD::Market(ARidgeController* PC)
     }
     else
     {
-        Glyph(Icon::Wallet,Mid+224,F+139,66,Ash);
-        Type(TEXT("选择右侧储物柜中的物品"),U,F+265,482,20,Paper,Heavy,.5f);
-        Type(TEXT("回收或寄售    /    选择左侧商品继续购买"),U,F+303,482,16,Ash,Body,.5f);
+        Glyph(Icon::Wallet,Mid+231,F+102,52,Pending?Brass:Steel);
+        Type(Pending?TEXT("寄售待收"):TEXT("可用余额"),U,F+202,482,19,Paper,Heavy,.5f);
+        Type(Credit(Pending?Pending:L.Credits),U,F+250,482,37,Pending?Warm:Ivory,Dial,.5f);
+        if(Pending)
+        {
+            Type(TEXT("下场正式行动结束后到账"),U,F+297,482,17,Paper,Body,.5f);
+            Panel(U+68,F+334,346,1,Rule);
+            Type(TEXT("可用余额   ")+Credit(L.Credits),U,F+374,482,19,Moss,Heavy,.5f);
+        }
     }
-    Type(!V->Report.IsEmpty()?V->Report:TEXT("左侧选购     /     右侧出售     /     Esc 返回"),Mid,Y+680,Center,16,V->Report.IsEmpty()?Ash:Warm,Body,.5f);
+    if(!V->Report.IsEmpty())Type(V->Report,Mid,Y+680,Center,16,Warm,Body,.5f);
     Box(Mid,Y+701,151,38,TEXT("N    制造"),EKeys::N);
     Box(Mid+160,Y+701,173,38,TEXT("Tab    储物柜"),EKeys::Tab);
     Box(Mid+342,Y+701,172,38,TEXT("Esc    返回"),EKeys::Escape);

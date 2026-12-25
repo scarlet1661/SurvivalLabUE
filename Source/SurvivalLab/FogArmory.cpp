@@ -260,7 +260,7 @@ static bool StoreShipment(UFogVoyage& Voyage,FFogLedger& Next,int32 K,int32 Cost
             if(Incoming<0)break;
         }
     }
-    if(Incoming>=0&&!Next.Deposit(Incoming))return false;
+    if(Incoming>=0&&!Next.Deposit(Incoming)){Voyage.Report=TEXT("库存已满，未入库");return false;}
     Next.Credits-=Cost;Next.Arrange();
     if(Next.Waiting())Next.Arrange(true);
     if(Next.Waiting()){Voyage.Report=TEXT("储物柜已满，请先整理或扩容");return false;}
@@ -300,11 +300,12 @@ bool UFogVoyage::Buy(int32 K)
     using namespace FogStore;
     Load();
     const int Cost=ShopCost(K);
-    if(Suspended()||Cost<=0||IsWide(K))return false;
-    if(Ledger.Credits<Cost){Report=TEXT("余额不足。出售库存或检查救济资格。");return false;}
+    if(Suspended())return false;
+    if(Cost<=0||IsWide(K)){Report=TEXT("此物品暂不出售");return false;}
+    if(Ledger.Credits<Cost){Report=FString::Printf(TEXT("余额不足，还缺 %d CR"),Cost-Ledger.Credits);return false;}
     auto Next=Ledger;
     if(!StoreShipment(*this,Next,K,Cost))return false;
-    Report=FString::Printf(TEXT("%s 已存入储物柜    −%d CR"),*Label(K),Cost);
+    Report=FString::Printf(TEXT("已买入 %s ×1   −%d CR   余额 %d CR"),*Label(K),Cost,Ledger.Credits);
     return true;
 }
 bool UFogVoyage::Forge(int32 SlotId,int32 To)
@@ -354,24 +355,27 @@ int32 FFogLedger::SettleListings()
 bool UFogVoyage::RecallListing(int32 Index,int32 Revision)
 {
     Load();
-    if(Suspended()||Revision!=Ledger.Revision||!Ledger.Listings.IsValidIndex(Index))return false;
+    if(Suspended())return false;
+    if(Revision!=Ledger.Revision||!Ledger.Listings.IsValidIndex(Index))
+    {Report=TEXT("寄售单已变，请重新选择");return false;}
     auto Next=Ledger;
     const auto Item=Next.Listings[Index];
     Next.Listings.RemoveAt(Index);
-    if(!Next.Deposit(Item.Kind,Item.State))return false;
+    if(!Next.Deposit(Item.Kind,Item.State)){Report=TEXT("库存已满，物品仍在寄售");return false;}
     Next.Arrange();
     if(Next.Waiting()>Ledger.Waiting())Next.Arrange(true);
     if(Next.Waiting()>Ledger.Waiting())
     {Report=TEXT("储物柜已满，物品仍在寄售");return false;}
     if(!Commit(Next))return false;
-    Report=TEXT("已撤回寄售，物品已放回储物柜");
+    Report=FString::Printf(TEXT("已撤回 %s ×1   已入库   余额 %d CR"),*FogStore::Label(Item.Kind),Ledger.Credits);
     return true;
 }
 bool UFogVoyage::Trade(int32 K,int32 Index,bool bList)
 {
     using namespace FogStore;
-    Load();if(Suspended()||K<0||K>=Owned||!Ledger.Count(K))return false;
-    if(Index>=0&&(!Ledger.Shelves.IsValidIndex(Index)||Ledger.Shelves[Index].Kind!=K))return false;
+    Load();if(Suspended())return false;
+    if(K<0||K>=Owned||!Ledger.Count(K)||(Index>=0&&(!Ledger.Shelves.IsValidIndex(Index)||Ledger.Shelves[Index].Kind!=K)))
+    {Report=TEXT("库存已变，请重新选择");return false;}
     FFogSpec Spec;
     if(Index>=0)Spec=Ledger.Shelves[Index].State;
     else if(IsGear(K)||IsPlate(K)||IsMag(K))
@@ -390,7 +394,7 @@ bool UFogVoyage::Trade(int32 K,int32 Index,bool bList)
     {Report=TEXT("弹药已选入配装，请先卸下。");return false;}
     auto Next=Ledger;
     if(Index>=0){Next.Shelves.RemoveAt(Index);--Next.Units(K);}
-    else if(!Next.Withdraw(K,Spec))return false;
+    else if(!Next.Withdraw(K,Spec)){Report=TEXT("库存已变，请重新选择");return false;}
     if(IsGear(K)&&((Selected.Rank[SlotOf(K)]==GradeOf(K)&&!Next.HasPiece(K,Selected.Details[SlotOf(K)]))||
         (SlotOf(K)==Primary&&!Selected.OwnsPair(Next))))
     {Report=TEXT("这件装备已选入配装，请先卸下。");return false;}
@@ -408,8 +412,8 @@ bool UFogVoyage::Trade(int32 K,int32 Index,bool bList)
     else Next.Credits+=Resale(K,Spec);
     if(!Commit(Next))return false;
     if(K>=Device&&K<Gear&&Module==K-Device&&!Ledger.Count(K))Module=-1;
-    Report=bList?FString::Printf(TEXT("已寄售  %s    行动结束后 +%d CR"),*Label(K),ConsignValue(K,Spec)):
-        FString::Printf(TEXT("已售出  %s    +%d CR"),*Label(K),Resale(K,Spec));
+    Report=bList?FString::Printf(TEXT("已寄售 %s ×1   待收 %d CR"),*Label(K),ConsignValue(K,Spec)):
+        FString::Printf(TEXT("已回收 %s ×1   +%d CR   余额 %d CR"),*Label(K),Resale(K,Spec),Ledger.Credits);
     return true;
 }
 bool UFogVoyage::Sort()

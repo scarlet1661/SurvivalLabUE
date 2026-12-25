@@ -600,7 +600,7 @@ bool ARidgeController::FogKey(FKey K)
                 const FString NoticeText=V->Report;
                 if(Restore)Choice=PreviousOfferChoice;
                 if(!Restore||Seller)SelectOffer(Restore?Row:INDEX_NONE);
-                if(Ok)V->Report=NoticeText;
+                if(Ok)V->Report=NoticeText;else V->Report.Reset();
             }
             return true;
         }

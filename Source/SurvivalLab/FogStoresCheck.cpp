@@ -145,6 +145,67 @@ void ARidgeController::StoresBench()
     {
         if(Stage==0&&!Test(V->SlotName(0).StartsWith(TEXT("Test_Fog_Stores_"))&&!V->bWriteBlocked,
                    TEXT("only isolated gear slots are accessible")))return;
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeReceipt")))
+        {
+            const int K=Kind(Helmet,1);
+            auto Select=[&](){return Hit(EKeys::F8,L.Shelves.IndexOfByPredicate([&](const auto& T){return T.Kind==K;}));};
+            const int AfterBuy=1800-ShopCost(K),Payout=ConsignValue(K,FFogSpec{});
+            switch(Stage)
+            {
+                case 0:
+                    ViewPage(EFogPage::Market);PickRow(Helmet);
+                    if(!Test(L.Credits==1800&&!L.Count(K)&&Choice==Helmet,TEXT("new customer starts with no helmet")))return;
+                    break;
+                case 1: KeyPress(EKeys::Enter);break;
+                case 2:
+                    if(!Test(L.Count(K)==1&&L.Credits==AfterBuy&&V->Report.Contains(TEXT("已买入"))&&
+                        V->Report.Contains(FString::Printf(TEXT("余额 %d CR"),AfterBuy)),TEXT("purchase receipt shows actual post debit balance")))return;
+                    Pic(TEXT("receipt-buy"));break;
+                case 3:
+                    if(!Test(Select()&&bSelling&&V->Report.IsEmpty(),TEXT("select the purchased item to view competing offers")))return;
+                    break;
+                case 4: Pic(TEXT("receipt-sell"));break;
+                case 5:
+                    if(!Test(Hit(EKeys::H,-1)&&L.Listings.Num()==1&&L.Credits==AfterBuy&&!L.Count(K)&&
+                        V->Report.Contains(FString::Printf(TEXT("待收 %d CR"),Payout)),TEXT("consignment is pending until settlement")))return;
+                    V->Expected=L.Revision;break;
+                case 6:
+                {
+                    Pic(TEXT("receipt-listed"));
+                    auto Paid=L;
+                    if(!Test(Paid.SettleListings()==Payout&&Paid.SettleListings()==0&&Paid.Credits==AfterBuy+Payout&&L.Credits==AfterBuy,
+                       TEXT("the shown amount can only be collected once, original listing still pending")))return;
+                    break;
+                }
+                case 7:
+                    if(!Test(Hit(EKeys::F11,0)&&L.Count(K)==1&&L.Listings.IsEmpty()&&L.Credits==AfterBuy&&
+                        V->Report.Contains(TEXT("已撤回")),TEXT("recalling returns one item and pays nothing")))return;
+                    break;
+                case 8: Pic(TEXT("receipt-recall"));break;
+                case 9:
+                    if(!Test(!V->RecallListing(0,V->Expected)&&!V->Report.Contains(TEXT("已撤回"))&&L.Credits==AfterBuy&&
+                        L.Revision==V->Expected+1&&Select(),TEXT("a stale recall cannot show success twice")))return;
+                    break;
+                case 10: KeyPress(EKeys::Enter);break;
+                case 11:
+                    if(!Test(L.Count(K)==0&&L.Credits==AfterBuy+Resale(K,FFogSpec{})&&
+                        V->Report.Contains(TEXT("已回收"))&&V->Report.Contains(FString::Printf(TEXT("余额 %d CR"),L.Credits)),
+                        TEXT("immediate sale has the exact balance now")))return;
+                    Pic(TEXT("receipt-cash"));break;
+                case 12:
+                {
+                    auto Poor=L;Poor.Credits=1;
+                    if(!Test(V->Commit(Poor),TEXT("one credit fixture for refusal")))return;
+                    PickRow(Helmet);KeyPress(EKeys::Enter);break;
+                }
+                case 13:
+                    if(!Test(!L.Count(K)&&L.Credits==1&&V->Report.Contains(FString::Printf(TEXT("还缺 %d CR"),ShopCost(K)-1))&&
+                        !V->Report.Contains(TEXT("已买入")),TEXT("insufficient funds show real shortage without an old success")))return;
+                    Pic(TEXT("receipt-short"));break;
+                default: EndBench();return;
+            }
+            Advance();return;
+        }
         if(FParse::Param(FCommandLine::Get(),TEXT("RidgeDeskNumbers")))
         {
 #include "FogDeskNumbers.inl"

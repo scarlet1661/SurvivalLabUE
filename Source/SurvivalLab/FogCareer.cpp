@@ -214,6 +214,6 @@ bool UFogVoyage::Deliver()
     const int32 Reward=Fog::Offer(Ledger);
     Next.Stock[Kind]-=2;Next.Credits+=Reward;Next.Delivery=Next.Returns;
     if(!Commit(Next))return false;
-    Report=FString::Printf(TEXT("交付完成     +%d CR"),Reward);
+    Report=FString::Printf(TEXT("已交付 %s ×2   +%d CR   余额 %d CR"),Fog::Goods(Kind).Title,Reward,Ledger.Credits);
     return true;
 }

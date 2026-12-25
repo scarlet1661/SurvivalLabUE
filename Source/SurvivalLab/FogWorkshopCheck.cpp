@@ -450,22 +450,26 @@ void ARidgeController::FabricationBench()
         case 401:
             if(!Check(Page==EFogPage::Market&&Input(EKeys::F8,L.Shelves.IndexOfByPredicate([](const auto& T){return T.Kind==0;})),
                 TEXT("click the real spool on the seller side of the market")))return;
-            Tap(EKeys::Enter);Advance(5);return;
+            V->Report=TEXT("已买入");Tap(EKeys::Enter);Advance(5);return;
         case 5:
             if(!Check(Page==EFogPage::SellConfirm&&SaleItem==0&&L.Revision==V->Expected,TEXT("selling needed spool requires review")))return;
-            Pic(TEXT("part-guard"));Tap(EKeys::ThumbMouseButton);Advance(405);return;
+            Pic(TEXT("part-guard"));Advance(450);return;
+        case 450:
+            Tap(EKeys::ThumbMouseButton);Advance(405);return;
         case 405:
             if(!Check(Page==EFogPage::Market&&bSelling&&L.Shelves.IsValidIndex(OfferRow)&&
-                L.Shelves[OfferRow].Kind==0&&L.Revision==V->Expected,TEXT("seller highlight restored on mouse back")))return;
-            ShelfTop=3;Tap(EKeys::Y);Advance(6);return;
+                L.Shelves[OfferRow].Kind==0&&V->Report.IsEmpty()&&L.Revision==V->Expected,TEXT("seller highlight restored on mouse back")))return;
+            ShelfTop=3;V->Report=TEXT("已买入");Tap(EKeys::Y);Advance(6);return;
         case 6:
             if(!Check(Page==EFogPage::SellConfirm&&SaleItem<0&&L.Stock[0]==3&&L.Revision==V->Expected,
                 TEXT("cancel single sale then review bulk sale without losing stock")))return;
+            Pic(TEXT("batch-guard"));Advance(460);return;
+        case 460:
             if(!Check(Input(EKeys::Escape),TEXT("use the on-screen sale cancel action")))return;
             Advance(406);return;
         case 406:
             if(!Check(Page==EFogPage::Market&&bSelling&&L.Shelves.IsValidIndex(OfferRow)&&
-                L.Shelves[OfferRow].Kind==0&&ShelfTop==3&&L.Stock[0]==3&&L.Revision==V->Expected,
+                L.Shelves[OfferRow].Kind==0&&V->Report.IsEmpty()&&ShelfTop==3&&L.Stock[0]==3&&L.Revision==V->Expected,
                 TEXT("bulk cancellation preserves stock, scroll and selection")))return;
             ShelfTop=0;Tap(EKeys::N);Tap(EKeys::V);Advance(7);return;
         case 7:

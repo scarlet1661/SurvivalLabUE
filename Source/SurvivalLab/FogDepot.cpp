@@ -242,7 +242,7 @@ void ARidgeHUD::Depot(ARidgeController* PC)
     }());
     const float A=(Width-736)*.5f,U=(Height-(Settings?447:326))*.5f;
     PaperWindow(A,U,736,Settings?447:326,Settings?TEXT("行动设置"):Single?TEXT("备料提醒"):Sale?TEXT("出售全部原料"):TEXT("退出游戏"),
-        Settings?TEXT("显示与操作"):TEXT("请确认操作"));
+        Settings?TEXT("显示与操作"):Sale?(PC->bConsigning?TEXT("寄售"):TEXT("回收")):TEXT("请确认操作"));
     if(Settings)
     {
         Controls(A+34,U+103,668,PC);
@@ -255,12 +255,23 @@ void ARidgeHUD::Depot(ARidgeController* PC)
         return;
     }
     Glyph(Sale?Icon::Wallet:Icon::Alert,A+34,U+113,43,Warm);
-    const auto SaleState=L.Shelves.IsValidIndex(PC->SaleRow)?L.Shelves[PC->SaleRow].State:L.OverflowPiece(PC->SaleItem);
-    Type(Single?FString::Printf(TEXT("%s %s × 1    %s+ %s"),PC->bConsigning?TEXT("寄售"):TEXT("出售"),*FogStore::Label(PC->SaleItem),PC->bConsigning?TEXT("行动后 "):TEXT(""),*Credit(PC->bConsigning?FogStore::ConsignValue(PC->SaleItem,SaleState):FogStore::Resale(PC->SaleItem,SaleState))):
-        Sale?FString::Printf(TEXT("卖出全部 %d 件原料，预计收入 %s"),L.Quantity(),*Credit(L.Value())):
-        Dormant?TEXT("退出会丢失尚未结算的暂存行动。"):TEXT("确认退出雾线撤离？"),A+97,U+136,606,21,Ivory,Heavy);
-    Type(Protected?FString::Printf(TEXT("将动用「%s」所需材料，出售后需要重新收集。"),*FogWorks::Plan(L,L.Recipe).Name):
-        Sale?TEXT("仅出售原料，保留加工件、组件与装备。"):TEXT("已结算的物资和委托进度会保留"),A+97,U+185,603,17,Ash);
+    if(Sale)
+    {
+        const bool Listing=Single&&PC->bConsigning;
+        const auto State=L.Shelves.IsValidIndex(PC->SaleRow)?L.Shelves[PC->SaleRow].State:L.OverflowPiece(PC->SaleItem);
+        const int Total=!Single?L.Value():Listing?FogStore::ConsignValue(PC->SaleItem,State):FogStore::Resale(PC->SaleItem,State);
+        Type(FString::Printf(TEXT("%s ×%d     +%s"),Single?*FogStore::Label(PC->SaleItem):TEXT("全部原料"),
+            Single?1:L.Quantity(),*Credit(Total)),A+97,U+119,606,21,Ivory,Heavy);
+        Type(Listing?TEXT("下场正式行动结束后到账    当前余额 ")+Credit(L.Credits):
+            TEXT("立即到账 · 无法撤销    回收后余额 ")+Credit(L.Credits+Total),A+97,U+157,606,17,Warm);
+        Type(Protected?FString::Printf(TEXT("「%s」仍需这批材料"),*FogWorks::Plan(L,L.Recipe).Name):
+            TEXT("保留加工件、组件与装备"),A+97,U+197,603,17,Ash);
+    }
+    else
+    {
+        Type(Dormant?TEXT("退出会丢失尚未结算的暂存行动。"):TEXT("确认退出雾线撤离？"),A+97,U+136,606,21,Ivory,Heavy);
+        Type(TEXT("已结算的物资和委托进度会保留"),A+97,U+185,603,17,Ash);
+    }
     Box(A+34,U+238,265,53,TEXT("Esc  取消"),EKeys::Escape);
-    ActionButton(A+313,U+238,389,53,Single?(PC->bConsigning?TEXT("Enter  仍然寄售"):TEXT("Enter  仍然出售")):Sale?TEXT("Enter  确认全部出售"):TEXT("Enter  确认退出"),EKeys::Enter);
+    ActionButton(A+313,U+238,389,53,Single?(PC->bConsigning?TEXT("Enter  仍然寄售"):TEXT("Enter  仍然回收")):Sale?TEXT("Enter  确认全部回收"):TEXT("Enter  确认退出"),EKeys::Enter);
 }

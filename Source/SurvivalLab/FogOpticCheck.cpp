@@ -12,6 +12,7 @@
 #include "FogRun.h"
 #include "FogService.h"
 #include "FogStockModels.h"
+#include "FogStockSites.h"
 #include "FogWatch.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/StaticMeshComponent.h"
@@ -360,6 +361,14 @@ void ARidgeController::VisorBench()
         Ch->SetActorRotation(FRotator::ZeroRotator);SetControlRotation(FRotator::ZeroRotator);
         Motion->SetMovementMode(MOVE_Walking);
     };
+    // Approach the actual opening. On the basin route the motor blocks
+    // the old world-X offset behind the consignment test's source case.
+    auto ApproachCase=[&](int SourceId)
+    {
+        const FRotator Face(0,FogStock::Sites[S.MapId][SourceId].Yaw,0);
+        Move(Run->Spot(SourceId)+Face.RotateVector(FVector(-124,0,92)));
+        Ch->SetActorRotation(Face);SetControlRotation(Face);
+    };
     auto Look=[&](int Glass,const TCHAR* Label,double Expected=0.)
     {
         const double Fov=PlayerCameraManager->GetFOVAngle();
@@ -479,7 +488,7 @@ void ARidgeController::VisorBench()
     if(Stage==5||Stage==7)
     {
         if(Elapsed<.59f)return;
-        Move(Run->Spot(Id)+FVector(-124,0,92));
+        ApproachCase(Id);
         if(!OK(!S.Cache(Id)->bSearched&&Run->Near(W)==Id,FString::Printf(TEXT("the source box %d is physically reachable"),Id)))return;
         Hotkey(EKeys::F);
         if(!OK(W.Activity==EFogActivity::Search,TEXT("a source requires a timed search")))return;
@@ -527,7 +536,7 @@ void ARidgeController::VisorBench()
         const auto Prior=W.Worn.Details[Primary];
         FFogSpec Found;Found.Mod=1;Found.Sight=Second?2:1;
         const FFogTile Whole(Tool,INDEX_NONE,false,Found);
-        Move(Run->Spot(27)+FVector(-124,0,92));
+        ApproachCase(27);
         auto* Source=S.Cache(27);
         Source->AddExtra(Tool,Found);
         if(!OK(Run->Near(W)==27&&Run->ChangeWear(Tool,27,false,INDEX_NONE,nullptr,false,&Whole,Primary)&&
