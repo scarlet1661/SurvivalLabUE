@@ -110,6 +110,7 @@ void ARidgeController::DisplayBench()
             }
             return;
         }
+        #include "FogTabsCheck.inl"
         #include "FogSurfaceCheck.inl"
         #include "FogFabCheck.inl"
         #include "FogHomeCheck.inl"

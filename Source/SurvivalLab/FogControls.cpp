@@ -539,6 +539,21 @@ bool ARidgeController::FogKey(FKey K)
     if(!F6&&ServiceKey(K))return true;
     if(!Run&&!InFog())
     {
+        // Match the strip buttons before a peer page can consume another
+        // tab's shortcut. The original handlers own toggles, item context,
+        // confirmations and all explicit accept / consume actions.
+        const bool Fitting=AtFittingDesk()||Page==EFogPage::Market||Page==EFogPage::Bench;
+        const bool Strip=Fitting||Page==EFogPage::Contracts||Page==EFogPage::LinePlan||
+            Page==EFogPage::Presets||Page==EFogPage::Workshop||Page==EFogPage::Fabricate||
+            (Page==EFogPage::Watch&&!DutyPage.Screen);
+        const bool ToPeer=(K==EKeys::M&&Page!=EFogPage::LinePlan)||(K==EKeys::Q&&Page!=EFogPage::Contracts)||
+            (K==EKeys::R&&Page!=EFogPage::Presets)||K==EKeys::P||
+            (!Fitting&&(K==EKeys::Tab||K==EKeys::E||K==EKeys::B));
+        if(Strip&&ToPeer)
+        {
+            if(bFitDrag||WorkPending>=0||V->Suspended())return true;
+            ViewPage(EFogPage::Depot);
+        }
         if(F6)
         {
             if(GetNetMode()!=NM_Standalone){Notice(TEXT("联机训练时不切换单人行动。"));return true;}

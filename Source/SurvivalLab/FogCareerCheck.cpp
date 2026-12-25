@@ -228,7 +228,7 @@ void ARidgeController::CareerBench()
             if(Stage==204)
             {
                 if(!Guard(Page==EFogPage::Market&&L.Stock[1]==0&&L.Revision==0,TEXT("empty inventory request cannot pay")))return;
-                Snapshot(TEXT("career-insufficient"));Press(EKeys::P);Advance(205);return;
+                Snapshot(TEXT("career-insufficient"));Press(EKeys::F4);Advance(205);return;
             }
             if(Stage==205)
             {
@@ -274,7 +274,17 @@ void ARidgeController::CareerBench()
             if(Stage==1621)
             {
                 if(!Guard(Page==EFogPage::Market&&L.Stock[1]==3&&L.Revision==1,TEXT("watch links to the actual delivery action")))return;
-                Snapshot(TEXT("career-request"));Press(EKeys::P);Press(EKeys::P);Advance(210);return;
+                Snapshot(TEXT("career-request"));Press(EKeys::P);Advance(2091);return;
+            }
+            if(Stage==2091)
+            {
+                if(!Guard(Page==EFogPage::Settings&&L.Stock[1]==3&&L.Revision==1,TEXT("settings key cannot sell requested goods")))return;
+                Press(EKeys::P);Press(EKeys::B);Advance(2092);return;
+            }
+            if(Stage==2092)
+            {
+                if(!Guard(Page==EFogPage::Market&&L.Stock[1]==3&&L.Revision==1,TEXT("return to market preserves sellable stock")))return;
+                Press(EKeys::F4);Press(EKeys::F4);Advance(210);return;
             }
             if(Stage==210)
             {

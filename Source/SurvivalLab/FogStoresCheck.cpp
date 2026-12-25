@@ -918,7 +918,7 @@ void ARidgeController::StoresBench()
             if(!Test(CheckShelf(),FString::Printf(TEXT("all %d native preview cells rendered after resume and settlement"),int(UE_ARRAY_COUNT(Dispatch::Names)))))return;
             Pic(TEXT("kit-11-onset"));Advance();return;
         }
-        if(Stage==2){Pic(TEXT("kit-11-return"));Advance();return;}
+        if(Stage==2&&!Run->Ride.Showing()){Pic(TEXT("kit-11-return"));Advance();return;}
         if(Stage==3){V->Phase=4;KeyPress(EKeys::Enter);Advance();return;}
     }
     if(V->Phase==5||V->Phase==7)

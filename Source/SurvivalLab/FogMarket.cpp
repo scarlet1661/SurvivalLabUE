@@ -31,7 +31,7 @@ bool ARidgeController::MerchantKey(FKey K)
         bConsigning=false;
         return true;
     }
-    if(K==EKeys::P)
+    if(K==EKeys::F4)
     {
         if(V->Deliver()){OfferRevision=L.Revision;OfferRow=INDEX_NONE;}
         return true;
@@ -200,7 +200,7 @@ void ARidgeHUD::Market(ARidgeController* PC)
     Type(FString::Printf(TEXT("%s ×2"),Fog::Goods(Ask).Title),X+54,OrderY+69,172,16,Ivory);
     if(Delivered)Type(TEXT("本期已交付"),X+228,OrderY+69,132,16,Moss,Heavy,.5f);
     else if(Missing)Type(FString::Printf(TEXT("还差 %d 件"),Missing),X+228,OrderY+69,132,16,Warm,Heavy,.5f);
-    else Box(X+228,OrderY+50,132,37,TEXT("P    交付"),EKeys::P,true);
+    else Box(X+228,OrderY+50,132,37,TEXT("F4   交付"),EKeys::F4,true);
     Panel(X,OrderY+110,Span,1,Rule);
     Type(TEXT("跳蚤市场"),X,OrderY+135,134,18,Paper,Heavy);
     Type(TEXT("寄售   /   下次行动后到账"),X+120,OrderY+135,240,15,Ash,Body,1);
