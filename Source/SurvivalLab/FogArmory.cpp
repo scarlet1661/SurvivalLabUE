@@ -366,10 +366,29 @@ bool UFogVoyage::Trade(int32 K,int32 Index,bool bList)
 }
 bool UFogVoyage::Sort()
 {
-    Load();if(Suspended())return false;
-    auto Next=Ledger;Next.Arrange(true);
-    if(Next.Shelves!=Ledger.Shelves&&!Commit(Next))return false;
-    Report=Ledger.Waiting()?FString::Printf(TEXT("已整理，仍有 %d 件待入库。"),Ledger.Waiting()):FString(TEXT("已整理，全部入库。"));return true;
+    using namespace FogStore;
+    Load();
+    if(Suspended()||bWriteBlocked||DeskPack.Goal){Report=TEXT("库存暂不可改动");return false;}
+    auto Next=Ledger;
+    if(Next.Waiting())Next.Arrange(true);
+    if(Next.Waiting()){Report=TEXT("空间不足，保留原位");return false;}
+    // Move whole pieces, including fittings, layer order and wear, as a unit.
+    Next.Shelves.StableSort([](const FFogTile& A,const FFogTile& B)
+    {
+        const int M=Area(A.Kind),N=Area(B.Kind);
+        return M!=N?M>N:A.Kind<B.Kind;
+    });
+    FFogGrid Sorted(DepotWidth,Next.Capacity());
+    for(const auto& Piece:Next.Shelves)
+    {
+        if(!Sorted.Insert(Piece.Kind,Piece.bTurned)){Report=TEXT("空间不足，保留原位");return false;}
+        Sorted.Tiles.Last().State=Piece.State;
+    }
+    Next.Shelves=MoveTemp(Sorted.Tiles);
+    const bool Moved=Next.Shelves!=Ledger.Shelves;
+    if(Moved&&!Commit(MoveTemp(Next)))return false;
+    Report=Ledger.Shelves.IsEmpty()?TEXT("储物柜为空"):Moved?TEXT("已整理全柜"):TEXT("全柜已整齐");
+    return true;
 }
 bool UFogVoyage::Refill(int32 Preferred)
 {

@@ -1,5 +1,7 @@
 #include "RidgeController.h"
 #include "FogRun.h"
+#include "FogCabin.h"
+#include "FogCabinStores.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -32,7 +34,8 @@ namespace
             {EKeys::N,TEXT("动作镜头"),2},{EKeys::Two,TEXT("追踪撤离点"),2},
             {EKeys::Seven,TEXT("追踪委托"),2},{EKeys::Eight,TEXT("追踪中转箱"),2},
             {EKeys::Nine,TEXT("取出 / 收起手枪"),0},
-        {EKeys::Escape,TEXT("返回 / 取消    Esc 保留"),2}
+        {EKeys::Escape,TEXT("返回 / 取消    Esc 保留"),2},
+            {EKeys::J,TEXT("整理全柜"),2}
         };
         return MakeArrayView(Keys);
     }
@@ -93,6 +96,9 @@ namespace
             // the complete original mapping, assigning only the new action.
             if((Physical==EKeys::Escape&&Entry.Action!=EKeys::Escape)||
             (Entry.Action==EKeys::Escape&&Custom&&Definition(Physical)))return false;
+            // Locker actions must not steal a menu shortcut (including refill).
+            if((Entry.Action==EKeys::J&&Physical!=EKeys::J&&Definition(Physical))||
+               (Entry.Action!=EKeys::J&&Physical==EKeys::J))return false;
         if(!Custom&&Entry.Action==EKeys::Nine&&Used.Contains(Physical))
             {
                 for(auto Spare:{EKeys::Semicolon,EKeys::Comma,EKeys::Period,EKeys::Slash,EKeys::Quote,EKeys::Backslash,
@@ -197,6 +203,12 @@ bool ARidgeController::BindingEvent(const FInputKeyEventArgs& Event,FKey& Out)
         TMap<FKey,FKey> Next=FieldBindings;
         const FKey Old=Assigned(Next,AwaitingKey);
         const auto* Other=FieldKeys().FindByPredicate([&](const FBinding& B){return Assigned(Next,B.Action)==NewKey;});
+        if((AwaitingKey==EKeys::J&&NewKey!=EKeys::J&&(Definition(NewKey)||(Other&&Other->Action!=EKeys::J)))||
+           (AwaitingKey!=EKeys::J&&(NewKey==EKeys::J||(Other&&Other->Action==EKeys::J))))
+        {
+            KeyFeedback=TEXT("整理全柜可用 J、空闲小键盘数字或标点。");
+            return true;
+        }
         // Esc remains an unconditional way out. The extra back key must not displace
         // another action or leak a global Escape into a combat binding.
         if((AwaitingKey==EKeys::Escape&&NewKey!=EKeys::Escape&&(Definition(NewKey)||(Other&&Other->Action!=AwaitingKey)))||
@@ -231,6 +243,8 @@ bool ARidgeController::BindingEvent(const FInputKeyEventArgs& Event,FKey& Out)
     const FKey* Action=FieldBindings.FindKey(K);
     auto Active=[&](FKey A)
     {
+        if(A==EKeys::J)return !Run&&(AtFittingDesk()||(Page==EFogPage::Field&&Quarters&&
+            Quarters->Panel==ECabinPage::Drawer&&Quarters->Site==CabinStock::Locker));
         if(A==EKeys::Escape)return World||Page!=EFogPage::Field||PersonalVitals||bMenu||bBag||bHelp;
         if(World)return true;
         if(!Tabs||PersonalVitals)return false;

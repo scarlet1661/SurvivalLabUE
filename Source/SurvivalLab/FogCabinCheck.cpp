@@ -192,6 +192,7 @@ void ARidgeController::CabinBench()
     auto& L=V->Ledger;
     auto& LockerSave=L.Cabin;
     const bool Reading=FParse::Param(FCommandLine::Get(),TEXT("RidgeCabinRead"));
+#include "FogSortProbe.inl"
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeDestinations")))
     {
         using namespace FogProbe;

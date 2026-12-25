@@ -464,7 +464,7 @@ struct FFogGrid
     int32 Used()const;
     bool Place(const FFogTile& T);
     bool Move(int32 Index,int32 Cell,bool Turn);
-    bool Insert(int32 Kind);
+    bool Insert(int32 Kind,bool PreferTurn=false);
     bool Restore(const TArray<FFogTile>& Saved);
     // First keep surviving pieces in place. Only an explicit sort may move them.
     int32 Arrange(const TArray<int32>& Wanted,const TArray<FFogTile>& Saved);

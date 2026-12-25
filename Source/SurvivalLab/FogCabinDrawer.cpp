@@ -137,6 +137,16 @@ void AFogCabin::CancelCarry()
 bool AFogCabin::DrawerKey(FKey K)
 {
     using namespace CabinStock;
+    if(Site==Locker&&(K==EKeys::J||K==EKeys::O))
+    {
+        if(bPressed||(InHand.Kind>=0&&(CarryFrom!=Locker||bTurning!=InHand.bTurned)))
+        {Tell(TEXT("请先放下物品或按 Esc 取消"));return true;}
+        const int Revision=PC->Voyage()->Ledger.Revision;
+        PC->ShelfKey(K,DrawerTop,PageRows,true);
+        if(Revision!=PC->Voyage()->Ledger.Revision)CancelCarry();
+        Tell(PC->Voyage()->Report);
+        return true;
+    }
     if(Site==Locker&&(K==EKeys::Seven||K==EKeys::Eight||K==EKeys::Nine))
     {
         if(bPressed){Tell(TEXT("先放下手中的物品"));return true;}
@@ -471,8 +481,12 @@ void ARidgeHUD::DrawerUI(AFogCabin* Space)
     const auto Action=Site==Locker&&Picked?
         (Space->CarryFrom==TravelBag?TEXT("背包 → 储物柜   /   R 旋转"):TEXT("储物柜 → 穿戴或背包   /   R 旋转")):
         TEXT("R 旋转    /    右键取消");
-    Type(Space->Hint.IsEmpty()?Action:Space->Hint,M,Y+666,Site==Locker?463:481,16,Space->Hint.IsEmpty()?Paper:Warm,Heavy);
-    if(Site==Locker)Type(FString::Printf(TEXT("%d–%d / %d 行"),Layout.Top+1,Layout.Top+PageRows,TotalRows),X+865,Y+667,128,15,Ash,Body,1);
+    Type(Space->Hint.IsEmpty()?Action:Space->Hint,M,Y+666,Site==Locker?273:481,16,Space->Hint.IsEmpty()?Paper:Warm,Heavy);
+    if(Site==Locker)
+    {
+        Box(X+677,Y+648,169,38,Space->PC->KeyName(EKeys::J)+TEXT("  整理全柜"),EKeys::J,true);
+        Type(FString::Printf(TEXT("%d–%d / %d 行"),Layout.Top+1,Layout.Top+PageRows,TotalRows),X+865,Y+667,128,15,Ash,Body,1);
+    }
     else if(!Shelf)Type(TEXT("滚轮  翻行"),X+888,Y+667,105,15,Ash);
     if(Picked&&Space->bPressed&&OverCell>=0)
     {

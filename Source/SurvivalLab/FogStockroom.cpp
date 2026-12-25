@@ -96,10 +96,34 @@ void ARidgeController::RestoreShelf(int32& Top,int32 Lines,bool Select)
 
 bool ARidgeController::ShelfKey(FKey K,int32& Top,int32 Lines,bool Drawer)
 {
-    if(K!=EKeys::Seven&&K!=EKeys::Eight&&K!=EKeys::Nine)return false;
+    const bool Tidy=K==EKeys::J||(K==EKeys::O&&(Drawer||Page==EFogPage::Warehouse));
+    if(!Tidy&&K!=EKeys::Seven&&K!=EKeys::Eight&&K!=EKeys::Nine)return false;
     auto* V=Voyage();
     if(!V||V->DeskPack.Goal||bFitDrag)return true;
     if(auto* H=Cast<ARidgeHUD>(GetHUD());H&&(H->DragIndex>=0||H->DragQuick>=0||H->DragWear>=0||H->DragPacked>=0))return true;
+    if(Tidy)
+    {
+        const auto& Old=V->Ledger.Shelves;
+        const FFogTile Kept=!Drawer&&Page==EFogPage::Warehouse&&Old.IsValidIndex(Choice)?Old[Choice]:ShelfMark;
+        const auto Before=V->LockerItems();
+        const int Seen=Before.IndexOfByKey(Kept);
+        if(!V->Sort())return true;
+        // The player may own multiple visually identical pieces. Keep the same
+        // visible occurrence, even when a pre-raid outfit reserves other copies.
+        ShelfMark={};
+        if(Seen>=0)
+        {
+            auto Same=[&](const FFogTile& T){return T.Kind==Kept.Kind&&T.State==Kept.State;};
+            int Number=0;
+            for(int I=0;I<Seen;++I)if(Same(Before[I]))++Number;
+            for(const auto& T:V->LockerItems())if(Same(T)&&Number--==0){ShelfMark=T;break;}
+        }
+        if(!Drawer){FocusFitting(true);Choice=INDEX_NONE;}
+        if(ShelfMark.Kind<0)Top=0;
+        RestoreShelf(Top,Lines,!Drawer);
+        if(ShelfMark.Kind>=0)V->Report+=FString::Printf(TEXT(" · 第 %d 行"),ShelfMark.Cell/FogStore::DepotWidth+1);
+        return true;
+    }
     RestoreShelf(Top,Lines,false);
     if(K==EKeys::Nine)
     {
@@ -321,7 +345,7 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
         Type(TEXT("整理与收纳"),X,Start+119,160,16,Paper,Heavy);
         Type(TEXT("拖至胸挂或装备位穿戴"),X+148,Start+119,Span-148,14,Ash,Body,1);
     }
-    Box(X,Y+703,83,38,TEXT("整理"),EKeys::O);
-    Box(X+89,Y+703,129,38,L.Tier==3?FString(TEXT("已满级")):TEXT("U 扩建 ")+Credit(1600+1100*L.Tier),EKeys::U,L.Tier<3);
-    Box(X+224,Y+703,136,38,L.Locker?TEXT("已开保险仓"):TEXT("I 保险仓 2500"),EKeys::I,!L.Locker);
+    Box(X,Y+703,127,38,PC->KeyName(EKeys::J)+TEXT("  整理全柜"),EKeys::J,true);
+    Box(X+133,Y+703,106,38,L.Tier==3?FString(TEXT("已满级")):TEXT("U 扩建 ")+Credit(1600+1100*L.Tier),EKeys::U,L.Tier<3);
+    Box(X+245,Y+703,115,38,L.Locker?TEXT("已开保险仓"):TEXT("I 保险仓 2500"),EKeys::I,!L.Locker);
 }

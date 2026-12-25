@@ -360,7 +360,6 @@ bool ARidgeController::OutfitKey(FKey K)
         const bool Overflow=Choice==Shelf.Num()&&V->Ledger.Waiting();
         const bool OnShelf=Shelf.IsValidIndex(Choice)&&V->LockerItems().Contains(Shelf[Choice]);
         const int Id=OnShelf?Shelf[Choice].Kind:Overflow?V->Ledger.OverflowKind():INDEX_NONE;
-        if(K==EKeys::O){Changed=V->Sort();Choice=INDEX_NONE;if(Changed)ShelfTop=0;}
         if(K==EKeys::U)Changed=V->Upgrade(false);
         if(K==EKeys::I)Changed=V->Upgrade(true);
         if(K==EKeys::F||Confirm)

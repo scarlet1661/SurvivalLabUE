@@ -242,12 +242,12 @@ bool FFogGrid::Move(int32 Index,int32 Cell,bool Turn)
     Paint(Tiles[Index],INDEX_NONE);Tiles[Index]=Next;Paint(Next,Index);
     return true;
 }
-bool FFogGrid::Insert(int32 Kind)
+bool FFogGrid::Insert(int32 Kind,bool PreferTurn)
 {
     const auto Size=FogStore::Shape(Kind);
     if(!Size.X)return false;
     for(int32 C=0;C<Capacity;++C)
-        if(Cells[C]==INDEX_NONE&&(Place({Kind,C})||(Size.X!=Size.Y&&Place({Kind,C,true}))))return true;
+        if(Cells[C]==INDEX_NONE&&(Place({Kind,C,PreferTurn})||(Size.X!=Size.Y&&Place({Kind,C,!PreferTurn}))))return true;
     return false;
 }
 bool FFogGrid::Restore(const TArray<FFogTile>& Saved)
