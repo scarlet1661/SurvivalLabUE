@@ -6,6 +6,9 @@
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
@@ -111,6 +114,7 @@ void ARidgeController::StrideBench()
     const bool Draw=!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames"));
     const bool Review=FParse::Param(FCommandLine::Get(),TEXT("RidgeGaitView"));
     const bool WalkView=Review&&FParse::Param(FCommandLine::Get(),TEXT("RidgeWalkView"));
+    const bool Grid=WalkView&&FParse::Param(FCommandLine::Get(),TEXT("RidgeStepGrid"));
     const bool Wide=Review&&FParse::Param(FCommandLine::Get(),TEXT("RidgeFullStride"));
     const bool Cross=Review&&FParse::Param(FCommandLine::Get(),TEXT("RidgeCrossStride"));
     const bool Boots=Cross&&FParse::Param(FCommandLine::Get(),TEXT("RidgeBootView"));
@@ -158,6 +162,7 @@ void ARidgeController::StrideBench()
             StrideData+=TEXT(",rollL,rollR,heelL,heelR,ballL,ballR,toeL,toeR,bendL,bendR,indexL,indexR,pinkyL,pinkyR,wristL,wristR,cuffL,cuffR,outerL,outerR,meshL,meshR,kneeL,kneeR,virtualTipL,virtualTipR");
         }
         if(WalkView)StrideData+=TEXT(",plantL,plantR,ankleL,ankleR");
+        if(Grid)StrideData+=TEXT(",kg,slope,load,forward,right,pivot,soleLx,soleLy,soleRx,soleRy,yawL,yawR");
         StrideData+=TEXT("\n");
         Advance();return;
     }
@@ -189,9 +194,13 @@ void ARidgeController::StrideBench()
     if(Review)
     {
         double Contact[26]{};
+        FVector Sole[2];
+        double Heading[2]{};
         Contact[20]=Contact[21]=Contact[22]=Contact[23]=100.;
 #if WITH_EDITOR
-        if(!RidgeArticulation::BootHeights(Body,FPlane(Feet,FVector::UpVector),Contact[20],Contact[21],Contact+22,Contact+6))
+        const auto& Floor=M->CurrentFloor;
+        const FPlane Ground=Grid&&Floor.IsWalkableFloor()?FPlane(Floor.HitResult.ImpactPoint,Floor.HitResult.ImpactNormal):FPlane(Feet,FVector::UpVector);
+        if(!RidgeArticulation::BootHeights(Body,Ground,Contact[20],Contact[21],Contact+22,Contact+6))
         {
             Require(false,TEXT("editor LOD0 foot samples unavailable"));EndBench();return;
         }
@@ -208,6 +217,11 @@ void ARidgeController::StrideBench()
             Contact[I]=Axis.Rotation().Pitch;
             const auto Shin=Body->GetSocketLocation(I?TEXT("Shin_R"):TEXT("Shin_L"));
             const FQuat Shoe=Actual.GetRotation()*Bind.GetRotation().Inverse();
+            if(Grid)
+            {
+                Sole[I]=Actual.TransformPosition(Bind.InverseTransformPosition(FVector(0.,Bind.GetLocation().Y,0.)));
+                Heading[I]=Shoe.GetForwardVector().Rotation().Yaw;
+            }
             Contact[I+16]=FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(
                 (Shin-Actual.GetLocation()).GetSafeNormal()|Shoe.GetUpVector(),-1.,1.)));
             Contact[I+18]=(I?1.:-1.)*Axis.Y;
@@ -248,6 +262,11 @@ void ARidgeController::StrideBench()
                 StrideData+=FString::Printf(TEXT(",%.4f"),FVector::Dist2D(Foot,Ch->Contact[I].World));
             }
         }
+        if(Grid)
+            StrideData+=FString::Printf(TEXT(",%.3f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.3f,%.3f"),
+                Ch->Pack()?Ch->Pack()->Kg():-1.f,M->CurrentFloor.HitResult.ImpactNormal.X,
+                Ch->Pose.GearLoad,Ch->Pose.Forward,Ch->Pose.Right,Ch->Pose.Pivot,
+                Sole[0].X,Sole[0].Y,Sole[1].X,Sole[1].Y,Heading[0],Heading[1]);
     }
     StrideData+=TEXT("\n");
     auto Shot=[&](int When,int Index,float At)
@@ -267,6 +286,7 @@ void ARidgeController::StrideBench()
     auto Down=[&](FKey Key){Inject(Key,true);};
     auto Up=[&](FKey Key){Inject(Key,false);};
     auto Tap=[&](FKey Key){Down(Key);Up(Key);};
+#include "RidgeStepGrid.inl"
     if(WalkView&&Stage<50)
     {
         // Keep the observer world-aligned so a turn cannot be masked by orbiting the camera.

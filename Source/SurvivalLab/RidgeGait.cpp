@@ -38,7 +38,13 @@ namespace RidgeGait
 
         float ContactPoint(const FRidgePose& P,float Duty)
         {
-            return Duty*(.413f+.008f*P.Run+.011f*P.Pace);
+            // On an ascent the rear foot is below the hip. Move touchdown
+            // up the slope before it takes weight, rather than dragging the
+            // planted shoe uphill or forcing a late dip to reach it.
+            const FVector Normal=P.TreadTilt.GetUpVector();
+            const float Grade=FMath::Clamp(-float(Normal.X),-.085f,.195f);
+            const float Advance=Grade*Smooth(P.Forward)*(1.f-.62f*P.Run);
+            return Duty*(.413f+.008f*P.Run+.011f*P.Pace+Advance);
         }
     }
 
@@ -72,7 +78,10 @@ namespace RidgeGait
     float Stance(const FRidgePose& P,float Low)
     {
         const float Along=FMath::Lerp(.551f-.254f*P.Run-.073f*P.Pace,.624f,Low);
-        return FMath::Lerp(Along,.421f-.17f*P.Run-.056f*P.Pace+.022f*Low,Smooth(FMath::Abs(P.Right)));
+        // Leave a short transfer of weight between the two supports at
+        // walking speed. Flight belongs to a running shuffle only.
+        const float Lateral=FMath::Lerp(.524f,.251f,P.Run)-.056f*P.Pace+.022f*Low;
+        return FMath::Lerp(Along,Lateral,Smooth(FMath::Abs(P.Right)));
     }
 
     FVector Path(const FRidgePose& P,float Side,float Length,float Low,float Phase,float Duty,float T)
@@ -100,7 +109,9 @@ namespace RidgeGait
         const float SideStep=FMath::Abs(P.Right);
         const float Across=Length*(Smooth(T)-Phase+Lead*.5f);
         const float Width=12.4f+Low*1.1f-(4.8f+2.3f*P.Run+.9f*P.Pace)*Forward+Swing*1.18f;
-        const float Lane=FMath::Lerp(Width,11.8f+Low+.5f*Length*Lead*SideStep,Smooth(SideStep));
+        // Longer double support should not widen the lateral footprint.
+        const float Open=FMath::Lerp(.405f,.5f,P.Run);
+        const float Lane=FMath::Lerp(Width,11.8f+Low+Open*Length*Lead*SideStep,Smooth(SideStep));
         FVector Local(P.Forward*Along+Side*Low*4.,Side*Lane+P.Right*Across,Ankle+Height*(1.f-.39f*SideStep));
         Local.Y=Side*FMath::Max(4.,Side*Local.Y);
         return Local;

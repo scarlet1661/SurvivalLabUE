@@ -284,7 +284,8 @@ namespace
                 }
                 World[C]=FTransform((Rotation*Rest[C].GetRotation()).GetNormalized(),To);
             };
-            const float Cycle=P.Phase*2*PI;
+            const float BodyPhase=P.Phase+P.SwingLag;
+            const float Cycle=BodyPhase*2*PI;
             const float S=FMath::Sin(Cycle),K=FMath::Cos(Cycle);
             const float Resp=P.IdleTime*1.71f+.35f*FMath::Sin(P.IdleTime*.63f);
             const float Breath=FMath::Sin(Resp)*.87f+.13f*FMath::Sin(2*Resp-.63f);
@@ -303,8 +304,8 @@ namespace
             const float CounterBeat=FMath::Cos(Cycle+.46f);
             const float Run=P.Run*Step*(1-Crouch)*(1-Low);
             const float Fast=P.Pace*Run;
-            const auto StepR=RidgeGait::Sample(P.Phase,P.Run,P.Pace);
-            const auto StepL=RidgeGait::Sample(P.Phase+.5f,P.Run,P.Pace);
+            const auto StepR=RidgeGait::Sample(BodyPhase,P.Run,P.Pace);
+            const auto StepL=RidgeGait::Sample(BodyPhase+.5f,P.Run,P.Pace);
             const float Upright=(1.f-Low)*(1.f-Crouch)*(1.f-Up)*(1.f-P.Seat);
             const float Moving=Upright*Step;
             const float ForwardStride=Moving*Forward;
@@ -709,7 +710,9 @@ namespace
                 }
                 const float Toe=FMath::Lerp(P.FootPitch[I]-P.Airborne*(L?9:25),Wall.Pitch[I],Up);
                 Pole=FMath::Lerp(Pole,FVector(.24,Side*.42,1.),P.Seat);
-                const auto Level=P.TreadTilt*Turn(Toe+P.Seat*28,P.FootYaw[I]+Side*(4.5f+4*Crouch-3*Run)+Stood*(Side*3.f-2.f*Rested));
+                // Resting weight shifts belong to the pelvis. Applying
+                // them to the shoe twisted a planted tread on every stop.
+                const auto Level=P.TreadTilt*Turn(Toe+P.Seat*28,P.FootYaw[I]+Side*(4.5f+4*Crouch-3*Run));
                 // Drop onto the rear knee while the other foot still has a
                 // purchase, then hand the weight over to both knees and palms.
                 const float KneeDown=Ease((P.Prone-(L?.44f:.195f)-HighDrop*(L?.05f:.19f))/(L?.255f:.17f));
@@ -800,7 +803,9 @@ namespace
                 const float WristLag=Walking*Side*FMath::Sin(Cycle+.12f);
                 const float ForwardArm=FMath::Lerp(BraceAngle,FoldArm,Driving)-BackSwing
                     +1.7f*WristLag-1.54f*Walking*(1.f-Diagonal)+FreeStride*P.ForwardLoad*2.6f;
-                const FVector Humerus=Link(SweepArm-BackSwing,5.2f+.58f*PoseSample.ElbowWide+3.4f*Shuffle,
+                // The reference already captures upper-arm extension.
+                // Keep wrist clearance at the elbow, not a second full backswing.
+                const FVector Humerus=Link(SweepArm-.45f*BackSwing,5.2f+.58f*PoseSample.ElbowWide+3.4f*Shuffle,
                     FVector::Dist(Rest[Arm].GetLocation(),Rest[Elbow].GetLocation()));
                 const FVector Ulna=Link(ForwardArm,.88f*PoseSample.WristWide-1.7f*P.Run-CurveIn+.47f*WristLag,
                     FVector::Dist(Rest[Elbow].GetLocation(),Rest[Hand].GetLocation()));
@@ -1537,6 +1542,7 @@ void ARidgeCharacter::UpdatePose(float Dt)
     const bool bStep=Ground&&!Transit.IsBusy()&&D>0.01f&&D<60.f&&Speed>5;
     const auto Move=GetActorTransform().InverseTransformVectorNoScale(GetVelocity().GetSafeNormal2D());
     P.Stride=FMath::FInterpTo(P.Stride,bStep?FMath::Clamp(Speed/108.f,.3f,1.f):0.f,Dt,14.f);
+    const float LastForward=P.Forward,LastRight=P.Right;
     if(bStep){P.Forward=Move.X;P.Right=Move.Y;}
     // Keep the original knee bend during a low-to-prone transfer.
     if(Stance!=ERidgeStance::Prone)
@@ -1591,7 +1597,25 @@ void ARidgeCharacter::UpdatePose(float Dt)
     P.Pivot=TurnOffset;
     const float TurnRate=TurnDistance/FMath::Max(.005f,Dt);
     P.Turn=FMath::FInterpTo(P.Turn,bStep?0.f:FMath::Clamp(TurnRate/173.f,-1.f,1.f),Dt,10.f);
+    const float PreviousCycle=P.Phase+P.SwingLag;
     UpdateFootwork(Dt,Delta,bStep,Ground,TurnRate);
+    P.SwingLag*=FMath::Exp(-9.f*Dt);
+    if(bStep&&Stance!=ERidgeStance::Prone&&LastForward*P.Forward+LastRight*P.Right<-.1f)
+    {
+        // The legs may need to change support immediately; the shoulders
+        // finish their existing swing and settle into the new step.
+        const float Gap=PreviousCycle-P.Phase;
+        P.SwingLag=Gap-FMath::RoundToFloat(Gap);
+    }
+    if(!Ground||P.Stride<.04f||Stance==ERidgeStance::Prone)P.SwingLag=0.f;
+    // Foot targets use the actual travel above. Let the upper body and
+    // arm swing pass through neutral on a reversal, independently of input.
+    if(bStep&&Stance!=ERidgeStance::Prone)
+    {
+        const float Follow=1.f-FMath::Exp(-(18.f-5.f*P.GearLoad)*Dt);
+        P.Forward=FMath::Lerp(LastForward,P.Forward,Follow);
+        P.Right=FMath::Lerp(LastRight,P.Right,Follow);
+    }
     // Hands and stock settle together after the feet brake. This lag
     // belongs to the carry pose only, never to the movement input.
     P.GearLoad=FMath::Lerp(P.GearLoad,LoadFraction(),1.f-FMath::Exp(-7.f*Dt));

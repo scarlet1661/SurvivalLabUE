@@ -185,7 +185,11 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
     if(bRestart)
     {
         const bool Lateral=FMath::Abs(P.Right)>.56f&&!Crawl;
-        P.Phase=Lateral?(P.Right<0.f?.008f:.508f):(NextSupport==1?.221f:.721f);
+        // A standing start has no uphill lead yet. Place the first support
+        // later in its arc to keep it under the body until the other lands.
+        const float Climb=FMath::Clamp(-float(P.TreadTilt.GetUpVector().X),0.f,.2f)*FMath::Max(0.f,P.Forward);
+        const float Start=.221f+.35f*Climb;
+        P.Phase=Lateral?(P.Right<0.f?.008f:.508f):(NextSupport==1?Start:Start+.5f);
         // A reversal passes through zero with a boot still in the air. Join the
         // new stride where that boot already is, so it finishes its own swing
         // and the planted partner keeps the weight.
@@ -231,6 +235,12 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
     const double Plane=Graded?-Surface.PlaneDot(Base):0.;
     P.TreadTilt=Graded?FQuat::FindBetweenNormals(FVector::UpVector,Normal):FQuat::Identity;
     P.TreadZero=FMath::Clamp(Plane/Normal.Z,-8.,8.);
+    // On a pivot the advancing shoe opens into the turn before the hip
+    // catches up. Predict a small part of the turn only during the step.
+    // The partner keeps its original world heading through weight transfer.
+    const float LeadYaw=Regular&&!bMoving&&!Reach?
+        FMath::Clamp(TurnRate*.039f,-13.f,13.f):0.f;
+    const FQuat LandingFacing=FRotator(0,Yaw+LeadYaw,0).Quaternion();
     FVector Targets[2];
     float Needs[2]{};
     bool InStep=false;
@@ -249,14 +259,14 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
             FMath::SmoothStep(0.f,.65f,P.Crouch):float(Brace);
         const float Along=FMath::Lerp(Side*Low*4.f,I?-18.f:14.f,Stagger);
         const float Width=FMath::Lerp(12.4f+1.1f*Low,16.f,Stagger);
-        Targets[I]=Base+Facing.RotateVector(FVector(Along+7.5f*Open,Side*(Width+62*Open),AnkleHeight));
+        Targets[I]=Base+LandingFacing.RotateVector(FVector(Along+7.5f*Open,Side*(Width+62*Open),AnkleHeight));
         if(Gliding){C.World=Targets[I];C.Heading=Yaw;}
         else if(Reset||(!Regular&&!Descending))
         {
             C=FFootContact{};
             C.World=Targets[I];C.Heading=Yaw;
         }
-        const float YawError=FMath::Abs(FMath::FindDeltaAngleDegrees(C.Heading,Yaw));
+        const float YawError=FMath::Abs(FMath::FindDeltaAngleDegrees(C.Heading,Yaw+LeadYaw));
         const float Gap=FVector::Dist2D(Targets[I],C.World);
         Needs[I]=FMath::Max(Gap/5.2f,YawError/19.f);
         if(!C.bPlanted&&C.Duration==0)Needs[I]+=50;
@@ -264,7 +274,9 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
     }
     // At rest, one foot follows the turn while its partner stays planted.
     // Finish any airborne recovery first when braking in the middle of a stride.
-    const int Pick=Needs[0]>Needs[1]?0:Needs[1]>Needs[0]?1:NextSupport;
+    const bool OpenTurn=FMath::Abs(LeadYaw)>2.f&&Contact[0].bPlanted&&Contact[1].bPlanted&&
+        FMath::Abs(Needs[0]-Needs[1])<.35f;
+    const int Pick=OpenTurn?int(LeadYaw>0.f):Needs[0]>Needs[1]?0:Needs[1]>Needs[0]?1:NextSupport;
     for(int I=0;I<2;++I)
     {
         const float Side=I?1.f:-1.f;
@@ -345,7 +357,7 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
             }
             if(!C.bPlanted)
             {
-                if(C.Land(Dt,Targets[I],Yaw,TurnRate))
+                if(C.Land(Dt,Targets[I],Yaw+LeadYaw,TurnRate))
                 {
                     NextSupport=1-I;Strike=true;Shuffle=true;
                 }

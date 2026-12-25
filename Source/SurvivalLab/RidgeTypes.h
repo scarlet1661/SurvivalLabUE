@@ -135,6 +135,7 @@ struct FRidgePose
 {
     GENERATED_BODY()
     UPROPERTY(BlueprintReadOnly) float Phase=0;
+    float SwingLag=0.f; // fractional cycle retained by the torso on a change of support
     UPROPERTY(BlueprintReadOnly) float Stride=0;
     UPROPERTY(BlueprintReadOnly) float Pace=0;
     FSilverLedge Ledge;
