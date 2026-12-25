@@ -214,7 +214,18 @@ for kind,(art,digest) in {**plates,**botany}.items():
     t.set_editor_property('compression_settings',u.TextureCompressionSettings.TC_DEFAULT)
     assert lib.save_loaded_asset(t,False)
 
-def coast_finish(name,base,detail,patch):
+def finish_control(name,x,y,value=1.):
+    return node('ScalarParameter',x,y,parameter_name=name,default_value=value,group='Surface')
+
+def finish_normal(nrm,depth,water=None):
+    # surfaces.pack encodes +Y (OpenGL) whereas this project's tangent V increases down the image.
+    # Invert once on the generated layers, never on unrelated source textures.
+    return shader('Pore depth / water fill',-431,716,3,"""
+float2 slope=Relief.xy*float2(1.,-1.)*clamp(Depth,0.,1.5)*lerp(1.,.34,Film);
+return normalize(float3(slope,max(.25,Relief.z)));
+""",Relief=nrm,Depth=depth,Film=water if water is not None else node('Constant',-831,893,r=0.))
+
+def coast_finish(name,base,detail,patch,water=None):
     # Offset mineral and paint grain from the repeat of the normal map.
     grade={'Concrete':1.32,'Asphalt':2.07,'Enamel':.91,'Wood':1.38}[name]
     uv=node('TextureCoordinate',-1840,-974,u_tiling=grade,v_tiling=grade)
@@ -228,12 +239,19 @@ def coast_finish(name,base,detail,patch):
         color="""
 float3 eggshell=clamp((Grain.rgb-.5)*1.59+1.,.38,1.28);
 float salt=smoothstep(.49,.83,Weather.r);
-float3 steel=lerp(float3(.226,.20,.152),float3(.09,.048,.023),salt);
-float3 worn=lerp(Dye.rgb*.67, steel, .36);
+float bare=smoothstep(.52,.89,1.-Cut.b)*(1.-salt);
+float3 oxide=lerp(float3(.16,.081,.035),float3(.058,.036,.024),salt);
+float3 worn=lerp(oxide,float3(.49,.46,.41),bare);
 float3 paint=Dye.rgb*eggshell*lerp(float3(.82,.89,.91),float3(1.03,1.,.95),salt);
-return lerp(worn,paint,Cut.b);
+return lerp(paint,worn,smoothstep(.14,.86,1.-Cut.b));
 """
-        rough='return clamp(lerp(.49,Cut.g+.29*(Grain.g-.5),Cut.b)+.14*(Weather.r-.57),.28,.89);'
+        rough="""
+float salt=smoothstep(.49,.83,Weather.r);
+return clamp(lerp(.51+.12*(Grain.g-.5)+.08*(Weather.r-.57),.32+.42*salt,smoothstep(.23,.86,1.-Cut.b)),.3,.8);
+"""
+        output(shader('Enamel / only clean exposed steel',-226,521,1,
+            'return smoothstep(.52,.89,1.-Cut.b)*(1.-smoothstep(.49,.83,Weather.r));',
+            Cut=detail,Weather=patch),p.MP_METALLIC)
     elif name=='Wood':
         color="""
 float3 grain=clamp(Grain.rgb*float3(2.74,3.37,4.15),.29,1.63);
@@ -248,9 +266,9 @@ return Dye.rgb*lerp(1.,grain,.87)*salt;
         assert seam and seam.get_editor_property('srgb')
         repair=node('TextureSample',-1510,522,texture=seam,sampler_type=u.MaterialSamplerType.SAMPLERTYPE_COLOR)
         wire(node('TextureCoordinate',-1810,522,u_tiling=.477,v_tiling=.477),repair,'UVs')
-        layers=dict(Grain=plate,Cut=detail,Weather=patch,Repair=repair)
+        layers=dict(Grain=plate,Cut=detail,Weather=patch,Repair=repair,Film=water)
         color="""
-float wet=smoothstep(.24,.78,1.-Cut.g);
+float wet=Film;
 float3 stone=clamp(sqrt(max(0.,Grain.rgb*11.5)),.48,1.84);
 float3 mixgrain=lerp(1.,stone,.56-.23*wet);
 float3 binder=lerp(float3(.56,.66,.72),float3(.88,.88,.85),Weather.r);
@@ -260,23 +278,29 @@ return Dye.rgb*mixgrain*binder*lerp(1.,.69,wet)*seal*(1.-.53*crack);
 """
         rough="""
 float edge=1.-smoothstep(.023,.072,Repair.g);
-float wet=1.-smoothstep(.26,.62,Cut.g);
-return clamp(Cut.g+.18*(Grain.g-.089)+.39*(Repair.g-.144)+.16*(Weather.r-.56)+.34*edge-.084*wet,.135,.94);
+float dry=Cut.g+.52*saturate((1.-Cut.b)/.89);
+float grain=.18*(Grain.g-.089)+.30*(Repair.g-.144)+.10*(Weather.r-.56);
+return clamp(lerp(dry+grain,.245+grain*.37,Film)+.32*edge,.21,.94);
 """
         output(shader('Asphalt / pooled rain',-115,347,1,rough,**layers),p.MP_ROUGHNESS)
         return shader('Asphalt / patched bitumen',-103,-561,3,color,Dye=base,**layers)
     else:
         color="""
-float wet=1.-Cut.b;
+float wet=Film;
 float3 pebble=clamp(Grain.rgb*float3(2.83,2.88,3.11),.46,1.48);
 float3 lime=lerp(float3(.73,.81,.85),float3(1.08,1.025,.98),Weather.r);
-float3 wash=lerp(lime,float3(.68,.81,.87),wet);
-return Dye.rgb*wash*lerp(1.,pebble,.84);
+float3 wash=lerp(lime,float3(.57,.63,.64),wet);
+return Dye.rgb*wash*lerp(1.,pebble,.74-.29*wet);
 """
-        rough='return clamp(Cut.g+.36*(Grain.g-.34)+.08*(Weather.r-.56),.37,.97);'
-    f=shader(name+' / salt and rain',-115,361,1,rough,Grain=plate,Cut=detail,Weather=patch)
-    output(f,p.MP_ROUGHNESS)
-    return shader(name+' / finish',-103,-561,3,color,Dye=base,Grain=plate,Cut=detail,Weather=patch)
+        rough="""
+float dry=Cut.g+.29*saturate((1.-Cut.b)/.70);
+float aggregate=.26*(Grain.g-.34)+.08*(Weather.r-.56);
+return clamp(lerp(dry+aggregate,.436+.60*aggregate,Film),.35,.97);
+"""
+    layers=dict(Grain=plate,Cut=detail,Weather=patch)
+    if water is not None:layers['Film']=water
+    output(shader(name+' / salt and rain',-115,361,1,rough,**layers),p.MP_ROUGHNESS)
+    return shader(name+' / finish',-103,-561,3,color,Dye=base,**layers)
 
 def masked(key,x,y,normal=False,uv=None):
     t=lib.load_asset(root+'/Field/T_'+key+('_N' if normal else ''))
@@ -594,6 +618,8 @@ for key,steel in (('KitSteel',True),('KitGrip',False)):
     grain=masked(layer,-1070,-160,uv=uv)
     brushed=masked(layer,-1070,171,uv=macro)
     fibre=masked(layer,-840,642,normal=True,uv=uv)
+    bare=shader('Steel / breaks in the phosphate',-889,412,1,
+                'return smoothstep(.16,.54,Groove.b);',Groove=grain) if steel else node('Constant',-891,411,r=0.)
     paint=shader(key+' / phosphate and handled edges' if steel else key+' / moulded composite',
         -660,-350,4,('const float steel='+('1.' if steel else '0.')+';\n')+"""
 float3 rgb=saturate(Pigment.rgb);
@@ -601,19 +627,19 @@ float L=dot(rgb,float3(.23,.67,.10));
 // Recover the shadows in the colour coating from the FBX vertex swatches.
 // Keep pale fabric ID tabs legible without making the whole item glow.
 float3 dye=pow(max(.0006,rgb),lerp(1.79,1.635,steel));
-float exposed=saturate(Groove.b-.12)*steel;
+float exposed=Bare;
 float burnish=lerp(BaseCoat.b,Groove.b,.38);
 float coating=saturate((BaseCoat.r-.58)*3.41);
 float grainTone=clamp((Groove.r-.52)*1.41+(BaseCoat.r-.52)*.91,-.32,.29);
 float lightMark=smoothstep(.36,.7,L);
 float3 body=dye*(.89+grainTone*.82);
-float3 chip=float3(.231,.227,.212)*(.78+.18*coating);
-body=lerp(body,chip,exposed*.73);
+float3 chip=float3(.47,.455,.422)*(.87+.13*coating);
+body=lerp(body,chip,exposed);
 body=lerp(body,pow(rgb,1.49)*.91,lightMark*.58);
-float rough=lerp(.72,.475,steel)+.86*(Groove.g-.614)+.195*(BaseCoat.g-.61);
-rough-=.132*exposed+.074*burnish;
-return float4(max(float3(.0037,.0041,.0038),body),clamp(rough,.275,.88));
-""",Pigment=tint,Groove=grain,BaseCoat=brushed)
+float rough=lerp(.72,.54,steel)+lerp(.86,.67,steel)*(Groove.g-.614)+lerp(.195,.155,steel)*(BaseCoat.g-.61);
+rough=lerp(rough-lerp(.074,.048,steel)*burnish,.33+.06*coating,exposed);
+return float4(max(float3(.0037,.0041,.0038),body),clamp(rough,lerp(.275,.295,steel),.88));
+""",Pigment=tint,Groove=grain,BaseCoat=brushed,Bare=bare)
     def mask4(name,which,row):
         v=node('ComponentMask',-325,row,r=which,g=which,b=which,a=not which)
         wire(name,v,'')
@@ -621,11 +647,13 @@ return float4(max(float3(.0037,.0041,.0038),body),clamp(rough,.275,.88));
     albedo=mask4(paint,True,-363)
     output(albedo,p.MP_BASE_COLOR)
     output(mask4(paint,False,-24),p.MP_ROUGHNESS)
-    output(fibre,p.MP_NORMAL,'RGB')
-    output(node('Constant',-242,422,r=.39 if steel else .245),p.MP_SPECULAR)
     if steel:
-        output(amount(grain,.365,.88,-261,147,'B'),p.MP_METALLIC)
-    output(scale(albedo,.028 if steel else .019,-151,-160),p.MP_EMISSIVE_COLOR)
+        output(finish_normal(fibre,finish_control('ReliefScale',-1104,873,.90)),p.MP_NORMAL)
+        output(bare,p.MP_METALLIC)
+    else:
+        output(fibre,p.MP_NORMAL,'RGB')
+        output(scale(albedo,.019,-151,-160),p.MP_EMISSIVE_COLOR)
+    output(node('Constant',-242,422,r=.47 if steel else .245),p.MP_SPECULAR)
     finish()
 
 if not selected or 'PracticeShell' in only:
@@ -784,25 +812,24 @@ return float2(.904*UV.x+.427*UV.y,-.427*UV.x+.904*UV.y)+(.054*Patch.r);
     ridges=masked('Coat',-1267,962,normal=True,uv=rot)
     pond=shader('Thin films / islands',-1036,149,1,"""
 float surface=Brine.r*.65+Brine.g*.35+.075*(Iron.g-.5);
-return 1.-smoothstep(.385,.482,surface);
-""",Brine=salts,Iron=sand)
+return (1.-smoothstep(.386,.507,surface))*saturate(Moisture);
+""",Brine=salts,Iron=sand,Moisture=finish_control('Wetness',-1423,395))
     base=shader('Maritime enamel / salt and iron oxide',-569,-610,3,"""
 float3 enamel=clamp(Layer.rgb*float3(9.2,5.0,5.52),.19,2.14);
 float3 dry=Dye.rgb*lerp(1.,enamel,.91)*(.64+.51*Iron.r+.17*Air.r);
 return min(.67,dry*lerp(1.,.62,Wet));
 """,Layer=pigment,Iron=sand,Dye=node('VertexColor',-1208,-1046),Wet=pond,Air=salts)
     relief=shader('Trowelled grit / filled depressions',-496,482,3,"""
-float2 d=Flake.xy*.64+Grit.xy*.49;
-return normalize(float3(d*lerp(1.,.135,Wet),1.));
-""",Flake=ridges,Grit=grains,Wet=pond)
+float2 d=(Flake.xy*.64+Grit.xy*.49)*float2(1.,-1.);
+return normalize(float3(d*lerp(1.,.22,Wet)*clamp(Depth,0.,1.5),1.));
+""",Flake=ridges,Grit=grains,Wet=pond,Depth=finish_control('ReliefScale',-989,1071))
     film=shader('Specular lobe / salt water',-518,-42,1,"""
-return lerp(.47+.34*Iron.g,.112+.14*Iron.r,Wet);
+return lerp(.49+.32*Iron.g,.19+.10*Iron.r,Wet);
 """,Iron=sand,Wet=pond)
     output(base,p.MP_BASE_COLOR)
     output(relief,p.MP_NORMAL)
     output(film,p.MP_ROUGHNESS)
-    output(node('Constant',-245,363,r=.46),p.MP_SPECULAR)
-    output(amount(sand,.154,.011,-641,877,'B'),p.MP_METALLIC)
+    output(shader('Salt water / Fresnel',-257,311,1,'return lerp(.45,.255,Wet);',Wet=pond),p.MP_SPECULAR)
     finish()
 
 if not selected or 'Twill' in only:
@@ -828,12 +855,12 @@ return min(.78,Tint.rgb*grain*fade);
 """,Tint=node('VertexColor',-1310,-795),Thread=warp,Wash=roll)
     pile=shader('Twill / warp and weft',-710,208,3,"""
 float2 d=Core.gg-float2(Dx.g,Dy.g);
-return normalize(float3(d*1.22,1.));
-""",Core=warp,Dx=weft,Dy=diag)
+return normalize(float3(d*clamp(Depth,0.,1.5),1.));
+""",Core=warp,Dx=weft,Dy=diag,Depth=finish_control('ReliefScale',-1046,625,.91))
     output(base,p.MP_BASE_COLOR)
     output(pile,p.MP_NORMAL)
-    output(amount(warp,.96,.72,-674,580,'G'),p.MP_ROUGHNESS)
-    output(node('Constant',-235,108,r=.19),p.MP_SPECULAR)
+    output(amount(warp,.94,.74,-674,580,'G'),p.MP_ROUGHNESS)
+    output(node('Constant',-235,108,r=.28),p.MP_SPECULAR)
     finish()
 
 for poster in ('PassagePaper','CivicPrint','PortRecords'):
@@ -1043,7 +1070,15 @@ return Dye.rgb*(.69+.61*Quarry.r)*rock;
             ns=masked(key,-724,398,normal=True)
             strength=amount(tex,.31,1.42,-921,-237)
             base=mul(v,strength,-668,-390)
-            output(ns,p.MP_NORMAL,'RGB')
+            water=None
+            if name in ('Concrete','Asphalt'):
+                depth='.70' if name=='Concrete' else '.89'
+                water=shader('Moisture from packed pores',-868,644,1,
+                    'return saturate((1.-Cut.b)/'+depth+')*saturate(Moisture);',
+                    Cut=tex,Moisture=finish_control('Wetness',-1202,721))
+            if name in ('Concrete','Asphalt','Enamel'):
+                output(finish_normal(ns,finish_control('ReliefScale',-837,1063),water),p.MP_NORMAL)
+            else:output(ns,p.MP_NORMAL,'RGB')
             if name not in plates:output(tex,p.MP_ROUGHNESS,'G')
             rough=True
             if name in ('Concrete','Asphalt','Enamel','Wood'):
@@ -1052,9 +1087,7 @@ return Dye.rgb*(.69+.61*Quarry.r)*rock;
                 patch=masked('YardWear',-1250,194,uv=phase)
                 variation=amount(patch,.57 if name in ('Concrete','Asphalt') else .74,1.26,-847,151)
                 base=mul(base,variation,-419,-244)
-                if name in plates:base=coast_finish(name,base,tex,patch)
-            if name=='Enamel':
-                output(amount(tex,.41,.045,-481,289,'B'),p.MP_METALLIC)
+                if name in plates:base=coast_finish(name,base,tex,patch,water)
         elif name in botany:
             m.set_editor_property('blend_mode',u.BlendMode.BLEND_MASKED)
             m.set_editor_property('opacity_mask_clip_value',blade_cut[name])
@@ -1096,10 +1129,13 @@ return float3(1.,.28,-.08)*f*(.65*wave+.23*flutter+.12)*%.3f;
                 base=mul(v,mix,-473,-249)
         output(scale(base,{'Concrete':.81,'Water':.64,'Glass':.83,'Asphalt':.83}.get(name,.91),-211,-201),p.MP_BASE_COLOR)
         ambient={'Glass':.28,'Peak':.34,'Water':.17,'Leaf':.15,'Needles':.14,'Fir':.138,'Rush':.088}.get(name,.039)
-        emitted=glint if name=='Water' and not coastal else scale(base,ambient,-215,-41)
-        output(shore_glow(emitted,True) if coastal and name=='Water' else emitted,p.MP_EMISSIVE_COLOR)
+        if name not in ('Concrete','Asphalt','Enamel'):
+            emitted=glint if name=='Water' and not coastal else scale(base,ambient,-215,-41)
+            output(shore_glow(emitted,True) if coastal and name=='Water' else emitted,p.MP_EMISSIVE_COLOR)
         if not rough:
             output(node('Constant',-219,129,r={'Glass':.225,'Leaf':.84,'Peak':1.}.get(name,.89)),p.MP_ROUGHNESS)
-        output(node('Constant',-217,242,r={'Glass':.51,'Concrete':.18,'Enamel':.32,'Asphalt':.22,'Water':.28}.get(name,.16)),p.MP_SPECULAR)
+        if name in ('Concrete','Asphalt'):
+            output(shader('Wet surface / Fresnel',-170,247,1,'return lerp(.42,.255,Film);',Film=water),p.MP_SPECULAR)
+        else:output(node('Constant',-217,242,r={'Glass':.51,'Enamel':.46,'Water':.28}.get(name,.16)),p.MP_SPECULAR)
     finish()
 u.log('[Ridge] MATERIALS_OK '+str(len(slots)))
