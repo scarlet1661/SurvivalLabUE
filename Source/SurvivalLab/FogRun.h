@@ -285,6 +285,9 @@ public:
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Waybill;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Lift;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> AirTaxi;
+    UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> TaxiLine;
+    UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> TaxiHoist;
+    UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> AirSignals[2];
     UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMeshComponent>> TaxiFans;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Sling;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Hook;

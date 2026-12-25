@@ -184,6 +184,8 @@ bool AFogRun::OnBoardingPad(int32 Gate,const ARidgeCharacter& Body)const
     const float Half=Capsule->GetScaledCapsuleHalfHeight();
     const float Radius=Capsule->GetScaledCapsuleRadius();
     const FVector Rise(0,0,Half);
+    // Visibility-only glazing can block a pickup even when it has no pawn response.
+    if(Gate==Fog::Air&&GetWorld()->LineTraceTestByChannel(Feet+Rise,At+Rise,ECC_Visibility,Query))return false;
     const auto Hull=FCollisionShape::MakeCapsule(Radius-.5f,FMath::Max(Radius,Half-5.f));
     if(GetWorld()->SweepTestByChannel(Feet+Rise,At+Rise,FQuat::Identity,ECC_Pawn,Hull,Query,Blockers))return false;
     // A straight, clear sweep alone can cross a pit or an unsupported ledge.
@@ -230,7 +232,7 @@ FString AFogRun::GateNote(int32 Gate,const FFogRunner& Who,bool Nearby)const
         auto Alternative=[&](const TCHAR* Reason)
         {
             if(TimeLeft()<=GateTime(Fog::East))return FString(Reason);
-            return FString(Reason)+(Train?TEXT(" · 可选 02 东门"):TEXT(" · 可选 02"));
+            return FString(Reason)+TEXT(" · 可选 02 东门");
         };
         if(Arrival>=0.f&&Remaining<=0.f)return Alternative(Train?TEXT("已离站"):TEXT("已离场"));
         if(Arrival>=0.f&&Remaining<=Need)return Alternative(TEXT("来不及登乘"));
@@ -647,6 +649,7 @@ void AFogRun::Use(int32 Id,bool Inspect)
         }
         return;
     }
+    if(Index==Fog::Air&&(!Ch->GetCharacterMovement()->IsMovingOnGround()||!OnBoardingPad(Index,Who)))return;
     Ch->MulticastCollect();
     if(auto* C=S.Cache(Index))
     {

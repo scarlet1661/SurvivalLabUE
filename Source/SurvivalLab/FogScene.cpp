@@ -90,7 +90,12 @@ void AFogRun::MountStations()
         const bool Cabin=Gate<=Fog::East&&!SharedRound;
         Passes.Add(Mount(Cabin?TEXT("CabinPass"):TEXT("Pass"),Gate));
         Holds.Add(Mount(Cabin?TEXT("CabinHold"):TEXT("Hold"),Gate));
-        Frames.Add(Mount(TEXT("ScanFrame"),Gate));
+        Frames.Add(Mount(Gate==Fog::Air?TEXT("AirLift"):TEXT("ScanFrame"),Gate));
+        if(Gate==Fog::Air)
+        {
+            AirSignals[0]=Mount(TEXT("AirCall"),Gate);
+            AirSignals[1]=Mount(TEXT("AirReady"),Gate);
+        }
         if(Gate==Fog::Train)
         {
             // The check line is on solid ground. Never arm boarding on the tracks.
@@ -175,6 +180,8 @@ void AFogRun::MountStations()
     Sling=Mesh(TEXT("Winch"));
     Hook=Mesh(TEXT("Spreader"));
     AirTaxi=Mesh(TEXT("Hauler"));
+    TaxiLine=Mesh(TEXT("Winch"));
+    TaxiHoist=Mesh(TEXT("Spreader"));
     auto Assemble=[&](UStaticMeshComponent* Frame,TArray<TObjectPtr<UStaticMeshComponent>>& Blades)
     {
         if(!Frame)return;
@@ -330,7 +337,14 @@ void AFogRun::SkyTravel(float Dt)
     const bool Depart=T>=Arrival&&T<Arrival+11.f;
     const float Remaining=S.SupplyAt-T;
     const bool Approach=S.SupplyWave<3&&Remaining>0&&Remaining<=13;
-    const bool Pickup=S.AirAt>0&&T>S.AirAt-11&&T<S.AirAt+47;
+    const float Offset=T-S.AirAt;
+    const bool Called=S.AirAt>=0;
+    const bool Pickup=Called&&Offset>=-11.f&&Offset<47.f;
+    const bool InPosition=Called&&Offset>=0.f&&Offset<38.f;
+    if(AirSignals[0])AirSignals[0]->SetVisibility(Called&&Offset<0.f);
+    if(AirSignals[1])AirSignals[1]->SetVisibility(InPosition);
+    if(TaxiLine)TaxiLine->SetVisibility(Pickup);
+    if(TaxiHoist)TaxiHoist->SetVisibility(Pickup);
     const bool Fly=Approach||Depart||T<12;
     if(!AirTaxi)return;
     if(AirTaxi->IsVisible()!=Pickup)AirTaxi->SetVisibility(Pickup,true);
@@ -348,9 +362,22 @@ void AFogRun::SkyTravel(float Dt)
     {
         // Arrival windows are independent. Never move a pickup away to serve a drop.
         const auto Dock=Spot(Fog::Air);
-        const float In=FMath::SmoothStep(0.f,11.f,S.AirAt-T),Out=FMath::SmoothStep(0.f,9.f,T-S.AirAt-38);
-        const FVector Taxi=Dock+FVector(7100*In-4600*Out,5510*(Out+In),760+930*(Out+In)+6*FMath::Sin(T*1.73f));
+        // Come to a stop before paying out. Cross the beam only after reeling in.
+        const float In=FMath::SmoothStep(3.f,11.f,-Offset),Out=FMath::SmoothStep(40.6f,47.f,Offset);
+        const FVector Taxi=Dock+FVector(7100*In-4600*Out,5510*(Out+In),760+1510*(Out+In)+6*FMath::Sin(T*1.73f));
         AirTaxi->SetWorldLocationAndRotation(Taxi,FRotator(0,180,8*FMath::Sin(PI*In)));
+        if(TaxiLine&&TaxiHoist)
+        {
+            // The forward lug is over the open apron, clear of the scanner at X=-69.
+            const FVector Lug=AirTaxi->GetComponentTransform().TransformPosition(FVector(108,0,-47));
+            const float Feed=FMath::SmoothStep(-3.f,0.f,Offset)*(1.f-FMath::SmoothStep(38.f,40.6f,Offset));
+            const FVector Rest=Dock+FVector(-123,2.2*FMath::Sin(T*1.25f),246+1.4*FMath::Sin(T*1.73f));
+            const FVector Hoist=FMath::Lerp(Lug-FVector(0,0,55),Rest,Feed);
+            const FVector Cable=Lug-Hoist-FVector(0,0,24);
+            TaxiHoist->SetWorldLocationAndRotation(Hoist,FRotator(0,180,0));
+            TaxiLine->SetWorldLocationAndRotation(Lug,FRotationMatrix::MakeFromZ(Cable).ToQuat());
+            TaxiLine->SetWorldScale3D(FVector(1,1,Cable.Size()/100.));
+        }
     }
     float Heading=0;
     if(Approach||Depart)
@@ -414,7 +441,7 @@ void AFogRun::UpdateStations(float Dt)
         if(auto* Part=Frames[I].Get())
         {
             if(Part->IsVisible()!=Waiting)Part->SetVisibility(Waiting);
-            if(Waiting)Part->SetWorldLocation(Spot(Gate)+Part->GetForwardVector()*FMath::Lerp(-132.f,182.f,Fraction));
+            if(Waiting)Part->SetWorldLocation(Spot(Gate)+Part->GetForwardVector()*FMath::Lerp(-132.f,Gate==Fog::Air?96.f:182.f,Fraction));
         }
         if(Gate>Fog::North)continue;
         const bool Cabin=Gate<=Fog::East&&!SharedRound;
