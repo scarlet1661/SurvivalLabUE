@@ -22,6 +22,8 @@ NAMES={
   "DOCK": "装卸站",
   "FREIGHT": "货运站",
   "QUAY": "西堤渡口",
+  "PIER": "货站栈桥",
+  "FERRY": "主楼渡口",
   "RAIL": "南线接驳",
   "DISPATCH": "值班厅",
   "EXIT": "主楼前街",

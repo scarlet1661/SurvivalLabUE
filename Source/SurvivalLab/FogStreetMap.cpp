@@ -42,6 +42,36 @@ void ARidgeHUD::StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,flo
     const auto Here=Me.Body->FootPoint();
     const int Goal=S.bEnded?S.ExitUsed:S.bRouteMuted?INDEX_NONE:Run->Objective();
     const bool Live=Full&&!S.bEnded;
+    if(Run->bWharfOpen&&Fog::FStreet::BeyondQuay(S.MapId,Here))
+    {
+        // Both shores on one north-up sheet. The far pier is a landmark, not a second extraction.
+        Panel(X,Y,W,H,Shade);
+        const float Unit=FMath::Min(W/20800.f,H/19800.f);
+        auto Quay=[&](FVector2D Q){return FVector2D(X+W*.5f,Y+H*.5f)+(Q-FVector2D(2500,5400))*Unit;};
+        for(int Bank=0;Bank<2;++Bank)
+        {
+            const auto Edge=Quay({-5100.,Bank*10800.-3680.});
+            Panel(Edge.X,Edge.Y,15200*Unit,7360*Unit,SteelPlate);
+            const auto Pier=Quay({-4530.,Bank*10800.-2320.});
+            const auto Door=Quay({Bank?-2240.:-4350.,Bank?7120.:3680.});
+            const auto Centre=Quay({Bank?1100.:-2740.,Bank?10800.:0.});
+            if(Full)
+            {
+                Type(Bank?TEXT("主楼渡口"):TEXT("货站栈桥"),Pier.X+8,Pier.Y,167,17,Warm,Heavy);
+                Type(Bank?TEXT("主楼   /   值班厅"):TEXT("虎口   /   海关钟楼"),Centre.X+18,Centre.Y,224,18,Ivory,Heavy);
+            }
+            for(auto Marker:{Pier,Centre,Door})Panel(Marker.X-3,Marker.Y-3,6,6,Marker==Pier?Warm:Moss);
+        }
+        const FVector2D Path[]={{-4350,3680},{-4350,4260},{-3360,5510},{-2240,6470},{-2240,7120}};
+        for(int J=1;J<UE_ARRAY_COUNT(Path);++J)
+        {
+            const auto From=Quay(Path[J-1]),To=Quay(Path[J]);
+            Ink(From.X,From.Y,To.X,To.Y,Moss,Full?7.f:2.f);
+        }
+        if(Full)Type(TEXT("西堤步道"),X+W*.5f-55,Y+H*.5f,212,19,Moss,Heavy);
+        ChartArrow(Quay(FVector2D(Here+Fog::FStreet::QuayDelta(S.MapId))),Me.Body->AimHeading().Yaw,Full,S.bEnded);
+        return;
+    }
     if(FogMarks::Below(S.MapId,Here))
     {
         // The stairwell lies directly underneath other 1F rooms. Switch the
@@ -194,6 +224,7 @@ void ARidgeHUD::StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,flo
         }
         else if(S.MapId==Fog::Hall)
         {
+            if(Run->bWharfOpen)Name(-2240,-3400,TEXT("西堤 · 虎口"),Moss);
             Name(-1580,-579,TEXT("主楼正门"),Ivory);
             Name(1270,-976,TEXT("1F 值班厅"),Ivory);
             Name(1270,976,TEXT("1F 档案室"),Ivory);
@@ -201,6 +232,7 @@ void ARidgeHUD::StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,flo
         }
         else
         {
+            if(Run->bWharfOpen)Name(-4350,3370,TEXT("西堤 · 主楼"),Moss);
             Name(-2750,-1190,TEXT("海关钟楼"),Ivory);
             Name(-1180,1380,TEXT("接头窗口"),Ivory);
             Name(2350,-1310,TEXT("监管仓库"),Alert);
@@ -298,7 +330,9 @@ void ARidgeHUD::StreetMap(ARidgeController* PC,AFogRun* Run)
     const bool Orders=PC->Page==EFogPage::FieldOrders;
     const float X=(Width-1296)*.5f,Y=(Height-712)*.5f,A=X+906;
     PaperWindow(X,Y,1296,712,Orders?TEXT("行动路线"):TEXT("行动地图"),FString());
-    Type(FString::Printf(TEXT("%02d   /   %s"),S.MapId+1,Fog::FieldName(S.MapId)),X+256,Y+27,228,18,Ivory,Heavy);
+    if(Run->bWharfOpen&&Fog::FStreet::BeyondQuay(S.MapId,Run->Player().Body->FootPoint()))
+        Type(TEXT("虎口   /   主楼"),X+256,Y+27,228,18,Ivory,Heavy);
+    else Type(FString::Printf(TEXT("%02d   /   %s"),S.MapId+1,Fog::FieldName(S.MapId)),X+256,Y+27,228,18,Ivory,Heavy);
     Type(Fog::FStreet::Sector(S.MapId,Run->Player().Body->FootPoint()),X+256,Y+52,224,16,Steel);
     Box(X+494,Y+17,199,42,S.bRouteMuted?TEXT("Backspace  恢复追踪"):TEXT("Backspace  取消追踪"),EKeys::BackSpace);
     Glyph(Icon::Clock,X+952,Y+26,24,Paper);

@@ -65,6 +65,7 @@ void ARidgeController::FogBench()
     #include "FogOrderStepCheck.inl"
 #include "FogFreightProbe.inl"
 #include "FogLeveeProbe.inl"
+#include "FogWharfProbe.inl"
     #include "FogExitSurvey.inl"
     #include "FogGateTextCheck.inl"
 #include "FogBoardingCheck.inl"

@@ -452,7 +452,14 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         const bool OnSouth=Run->bLeveeOpen&&WorldAt.X>=5370.&&WorldAt.X<=12800.&&
             FMath::Abs(WorldAt.Y-21100.)<322.;
         FString AreaText;
-        if(OnSouth)
+        if(Run->bWharfOpen&&Fog::FStreet::BeyondQuay(S.MapId,Here))
+        {
+            const auto Yards=Here+Fog::FStreet::QuayDelta(S.MapId);
+            if(Yards.Y>=3630.&&Yards.Y<=7170.)AreaText=PC->GetControlRotation().Vector().Y>=0.?
+                TEXT("西堤步道   /   前往主楼"):TEXT("西堤步道   /   前往虎口");
+            else AreaText=Fog::FStreet::Sector(S.MapId,Here);
+        }
+        else if(OnSouth)
         {
             const bool Eastbound=PC->GetControlRotation().Vector().X>=0.;
             const int Metres=FMath::CeilToInt((Eastbound?12800.-WorldAt.X:WorldAt.X-5370.)*.01);

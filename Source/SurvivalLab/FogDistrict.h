@@ -67,8 +67,20 @@ namespace Fog
             }
             return nullptr;
         }
+        static bool BeyondQuay(int Map,const FVector& P)
+        {
+            return (Map==Tiger&&P.Y>3630.)||(Map==Hall&&P.Y< -3630.);
+        }
+        static FVector QuayDelta(int Map){return FVector(0,Map==Hall?10800.:0.,0);}
         static const TCHAR* Sector(int Map,const FVector& P)
         {
+            if(BeyondQuay(Map,P))
+            {
+                const FVector Q=P+QuayDelta(Map);
+                if(Q.Y<3630.)return Sector(Tiger,Q);
+                if(Q.Y>7170.)return Sector(Hall,Q-QuayDelta(Hall));
+                return TEXT("西堤步道");
+            }
             if(Map==Campus)
             {
                 if(P.X>=4230)
@@ -118,8 +130,8 @@ namespace Fog
             // The short English words are painted on the physical gates.
             if(Map==Campus)return East?TEXT("DOCK · 沿远岬站南货场向东"):TEXT("SCHOOL · 从救济点向西北");
             if(Map==Lab)return East?TEXT("FREIGHT · 带黑匣从核心区往东南"):TEXT("RETURN · 走 06 号门外的返回通道");
-            if(Map==Hall)return East?TEXT("COURT · 绕过档案室沿南街向东"):TEXT("QUAY · 值班厅向西北到西堤渡口");
-            return East?TEXT("RAIL · 穿过货运站往东南"):TEXT("QUAY · 海关钟楼西北的西堤渡口");
+            if(Map==Hall)return East?TEXT("COURT · 绕过档案室沿南街向东"):TEXT("FERRY · 值班厅西北的主楼渡口");
+            return East?TEXT("RAIL · 穿过货运站往东南"):TEXT("PIER · 海关钟楼西北的货站栈桥");
         }
         static FVector Entry(int32 Map,int32 Id)
         {

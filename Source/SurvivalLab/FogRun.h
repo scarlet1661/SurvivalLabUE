@@ -79,6 +79,11 @@ public:
     bool OpenLevee();
     bool AdmitLevee(ULevel* Level);
     bool WaterCover(const FVector& At,float& OutHeight)const;
+    TWeakObjectPtr<class ULevelStreamingDynamic> Wharf;
+    bool bWharfOpen=false,bWharfFailed=false;
+    double WharfStarted=0;
+    bool OpenWharf();
+    bool AdmitWharf(ULevel* Level);
     void TickSupply();
     UPROPERTY(Transient) TObjectPtr<class ARidgeBarrier> LabDoors[2];
     void BuildLab();
