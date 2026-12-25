@@ -72,11 +72,12 @@ namespace Fog
         if(L.bGone)return TEXT("改走委托或带货撤离");
         if(W.bMail)
         {
+            if(L.bVerified&&S.bPractice)return TEXT("可带箱撤离，演练不结算");
             if(L.bVerified&&L.bScheduled)return TEXT("任一开放出口均可交件");
             if(L.bVerified)return TEXT("本区加单，仅结算酬金");
             if(L.Leg==2&&L.bCheckIn&&S.Decode<12.f)return TEXT("解码完成后回到 4 米内核验");
             if(L.bCheckIn)return TEXT("离开会中断，本次进度重置");
-            return TEXT("未核验直接撤离仅得 280 CR");
+            return S.bPractice?TEXT("核验后带箱撤离，演练不结算"):TEXT("未核验直接撤离仅得 280 CR");
         }
         const auto* C=S.Cache(L.CacheId);
         if(!C||!C->ChartedFor(W))return TEXT("标记为上次广播位置");

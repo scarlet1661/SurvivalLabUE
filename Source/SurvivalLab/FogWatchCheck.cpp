@@ -187,7 +187,9 @@ void ARidgeController::LineContestBench()
     if(Stage==2&&S.Elapsed>76.8f)
     {
         if(!Check(Run->Parcel&&Run->Hook->IsVisible()&&Run->Lift->GetComponentLocation().Z>1290&&
-            FVector::Dist(Run->Hook->GetComponentLocation(),Run->Parcel->GetActorLocation()+FVector(0,0,102))<2&&
+            // Compare the feet of the new lifting shoes to the 71.6 cm case rim.
+            FVector::Dist(Run->Hook->GetComponentLocation()-FVector(0,0,32.5),
+                Run->Parcel->GetActorLocation()+FVector(0,0,71.6))<2&&
             S.SupplyWave==0&&!S.bSupply,TEXT("spreader remains attached during descent, no duplicate stock")))return;
         Shot(TEXT("zone-03-landing"));Advance();return;
     }

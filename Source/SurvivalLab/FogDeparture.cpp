@@ -140,17 +140,20 @@ void ARidgeHUD::Departure(ARidgeController* PC)
         if(!I)
         {
             Type(TEXT("本次目标"),X+1,Tasks+10,106,17,Paper,Heavy);
-            Panel(X+96,Tasks+10,W-96,1,Rule);
+            Type(Practice?TEXT("演练不计进度"):Guild>=0?TEXT("委托与复线可同局完成"):TEXT("自由行动 · 复线可选"),X+114,Tasks+10,W-114,15,Ash,Body,1);
         }
-        const float Base=Tasks+50+54*I;
+        const float Base=Tasks+45+67*I;
         Glyph(I?Icon::Route:Icon::File,X+2,Base-11,22,Tag);
         Type(I?Task.Title:Job.Name,X+37,Base,!I&&Job.Ammo!=INDEX_NONE&&!Practice?109:198,20,Ivory,Heavy);
         if(I||Guild>=0)
             Type(TEXT("+ ")+Credit(I?Task.Price+Rank*320:Job.Reward+Rank*240),X+250,Base,116,19,Tag,Dial,1);
         if(!I&&Job.Ammo!=INDEX_NONE&&!Practice)
             Type(TEXT("+ ")+FogStore::Label(Job.Ammo),X+150,Base,98,15,Moss,Body,1);
-        if(!I)Panel(X+35,Base+27,W-36,1,Faint);
-        if(!Saved&&Over(X,Base-24,W,48))Type(I?Task.Unlock:Job.Text,X+1,Tasks+163,W,15,Paper);
+        const bool Scheduled=Saved?S.Line.bScheduled:Leg==L.LineRuns%3;
+        const auto About=I?(Scheduled?TEXT("复线   /   取橙箱 · 到站核验 · 撤离"):TEXT("复线   /   本区加单 · 只结酬金")):
+            Guild<0?TEXT("未接委托 · 自选撤离口"):TEXT("委托   /   达标后撤离交付");
+        Type(!Saved&&Over(X,Base-18,W,60)?(I?Task.Unlock:Job.Text):About,X+37,Base+25,W-38,15,Tag);
+        if(!I)Panel(X+35,Base+45,W-36,1,Faint);
     }
     const auto* Me=Saved&&!S.Runners.IsEmpty()?&S.Runners[0]:nullptr;
     const auto& Gear=Me?Me->Worn:Saved?S.Fitted:V->Selected;
@@ -402,6 +405,7 @@ void ARidgeHUD::LinePlan(ARidgeController* PC)
     Wash(X,Y+88,1054,58,Opacity(Carbon,.77f),Ghost);
     Type(TEXT("复线行动"),X+9,Y+116,192,35,Ivory,Heavy);
     Type(FString::Printf(TEXT("正式交件 %d 次    /    完成 %d 轮"),Completed,Completed/3),X+208,Y+121,433,17,Paper);
+    Type(TEXT("橙箱接力 · 可与委托同局完成"),X+652,Y+121,375,17,SeaGlass);
     Box(X+1152,Y+96,144,42,TEXT("Esc  返回"),EKeys::Escape);
     for(int I=0;I<3;++I)
     {
@@ -417,7 +421,7 @@ void ARidgeHUD::LinePlan(ARidgeController* PC)
         Plate(A+16,B+17,113,33,Current?Brass:Carbon,7);
         Type(I==0?TEXT("01   北岭"):I==1?TEXT("02   沉泵湾"):TEXT("03   两区"),A+21,B+33,101,16,Current?Dark:Ivory,Heavy,.5f);
         Type(Task.Title,A+19,B+169,235,32,Ivory,Heavy);
-        Type(Current?TEXT("进行中"):Done?TEXT("已送达"):TEXT("待接力"),A+283,B+171,115,17,Tint,Heavy,1);
+        Type(Current?V->bTrackLine?TEXT("已追踪"):TEXT("当前一段"):Done?TEXT("已送达"):TEXT("待接力"),A+283,B+171,115,17,Tint,Heavy,1);
         Type(Task.Brief,A+20,B+222,W-40,17,Paper);
         const int BoxId=I==0?2:I==1?11:V->MapId?13:3;
         Type(FString::Printf(TEXT("%02d 号箱"),BoxId),A+20,B+266,97,18,Ivory,Heavy);
@@ -434,8 +438,8 @@ void ARidgeHUD::LinePlan(ARidgeController* PC)
     }
     const auto& Active=Fog::LineJob(Now);
     GearArt(7,X+5,Y+616,102);
-    Type(TEXT("搜索橙箱、装备背包后按 8 接单，持箱期间每 12 秒广播位置，途中失联会掉箱。"),X+127,Y+637,678,17,Ivory);
-    Type(TEXT("带箱直接撤离可领 280 CR。核验后撤离才推进复线。"),X+127,Y+674,663,16,Paper);
+    Type(FString(TEXT("装备背包，按 "))+PC->KeyName(EKeys::F)+TEXT(" 搜橙箱，再按 ")+PC->KeyName(EKeys::Eight)+TEXT(" 接单。每 12 秒广播位置，失联掉箱。"),X+127,Y+637,678,17,Ivory);
+    Type(TEXT("按当前路线核验并撤离才推进复线。未核验带箱撤离只领 280 CR。"),X+127,Y+674,663,16,Paper);
     Type(V->bPractice?TEXT("演练不保存进度"):TEXT("按顺序完成三段任务后可再次接力，解锁效果只生效一次。"),X+127,Y+707,672,15,V->bPractice?Warm:Ash);
     ActionButton(X+876,Y+644,420,70,Active.Field==0?TEXT("Enter  追踪北岭中转箱"):
         Active.Field==1?TEXT("Enter  追踪沉泵湾中转箱"):TEXT("Enter  追踪当前区中转箱"),EKeys::Enter);

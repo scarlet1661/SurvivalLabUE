@@ -121,7 +121,17 @@ void ARidgeController::LineBench()
             L.Revision==2*Leg+1&&L.LineRuns==Leg&&W.bEquipped==(Leg>0)&&W.bHasPack==(Leg>0)&&
             Ch->Pack()->Capacity==(Leg?22:0)&&(!Leg||(S.Fitted.Rank[FogStore::Primary]&&S.Fitted.Rank[FogStore::Pack])),
             TEXT("fresh contract, one unpaid parcel and one deployment")))return;
-        Place(Site);Tap(EKeys::Eight);Advance();return;
+        // Stand on the open aisle used by the walking test; the west wall
+        // streams in after spawn and blocks interaction from the old fixture.
+        if(!Leg)
+        {
+            Ch->GetCharacterMovement()->StopMovementImmediately();
+            Ch->SetActorLocation(Run->Spot(Site)+FVector(27,111,92),false,nullptr,ETeleportType::TeleportPhysics);
+            Ch->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+            SetControlRotation(FRotator(-19,-104,0));
+        }
+        else Place(Site);
+        Tap(EKeys::Eight);Advance();return;
     }
     if(Stage==23)
     {
@@ -170,6 +180,8 @@ void ARidgeController::LineBench()
     if(Stage==24){V->Phase=2;Tap(EKeys::Enter);Advance();return;}
     if(Stage==1)
     {
+        UE_LOG(LogTemp,Display,TEXT("RELAY_APPROACH case=%d focus=%d cache=%d carried=%d player=%s box=%s"),Site,Run->Near(W),M.CacheId,
+            int(W.bMail),*Ch->FootPoint().ToString(),*Run->Spot(Site).ToString());
         if(!Check(!W.bMail&&M.CacheId==Site&&Run->Near(W)==Site,TEXT("8 cannot bypass an unopened case")))return;
         Tap(EKeys::F);Advance();return;
     }
@@ -306,6 +318,6 @@ void ARidgeController::LineBench()
             TEXT("settlement retries cannot duplicate rewards")))return;
         Shot(FString::Printf(TEXT("line-0%d-award"),4+Leg*2));Advance();return;
     }
-    if(Stage==16){V->Phase=Leg+1;Tap(EKeys::Enter);Advance();return;}
+    if(Stage==16&&!Run->Ride.Showing()){V->Phase=Leg+1;Tap(EKeys::Enter);Advance();return;}
 }
 #endif

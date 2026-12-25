@@ -4,6 +4,7 @@
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "FogRun.h"
+#include "FogGoal.h"
 #include "FogContractChoice.h"
 #include "FogPoint.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -1138,7 +1139,40 @@ void ARidgeController::DisplayBench()
     case 3903:
         if(!Check(Page==EFogPage::Inventory,TEXT("vacated tab cannot close a rebound pack")))return;
         Press(EKeys::NumPadThree);Advance();break;
-    case 3904:Frame(Page==EFogPage::FieldOrders,TEXT("bindings-orders"));break;
+    case 3904:Frame(Page==EFogPage::FieldOrders,TEXT("bindings-orders"),
+        FParse::Param(FCommandLine::Get(),TEXT("RidgeGoalSwitch"))?3880:3905);break;
+    case 3880:
+        if(!Check(!Me.bMail&&S.Contract>=0&&!S.Line.bGone,TEXT("independent commission and unclaimed parcel")))return;
+        if(Click(EKeys::Eight))Advance();break;
+    case 3881:
+        Frame(Page==EFogPage::FieldOrders&&FogGoal::Following(S,7)&&!Me.bMail&&
+            FogGoal::Title(S).StartsWith(TEXT("复线"))&&FogGoal::Next(*Run)==Run->ParcelBrief()&&
+            Run->Objective()==Run->LineTarget(Me),TEXT("goals-01-relay"));break;
+    case 3882:Press(EKeys::NumPadTwo);Advance();break;
+    case 3883:Frame(Page==EFogPage::District&&FogGoal::Following(S,7),TEXT("goals-02-chart"));break;
+    case 3884:Press(EKeys::BackSpace);Advance();break;
+    case 3885:
+        if(!Check(S.bRouteMuted&&FogGoal::Title(S).IsEmpty()&&FogGoal::Next(*Run).IsEmpty()&&!Run->NextTurn.IsSet(),
+            TEXT("cancel removes both directions and task highlight")))return;
+        Press(EKeys::BackSpace);Advance();break;
+    case 3886:
+        if(!Check(FogGoal::Following(S,7),TEXT("restore the chosen parcel")))return;
+        Run->Track(7,Fog::West,true);Advance();break;
+    case 3887:
+        if(!Check(S.MarkNode==Fog::West&&Run->Objective()==Fog::West&&FogGoal::Title(S).IsEmpty(),TEXT("custom pin overrides task")))return;
+        Press(EKeys::Eight);Advance();break;
+    case 3888:Press(EKeys::Enter);Advance();break;
+    case 3889:Frame(Page==EFogPage::Field&&!Me.bMail&&FogGoal::Following(S,7),TEXT("goals-03-before-box"));break;
+    case 3890:Press(EKeys::NumPadThree);Advance();break;
+    case 3891:if(Click(EKeys::Seven))Advance();break;
+    case 3892:Frame(Page==EFogPage::FieldOrders&&FogGoal::Following(S,6)&&!Me.bMail&&
+        FogGoal::Title(S).StartsWith(TEXT("委托"))&&FogGoal::Next(*Run)==Run->OrderBrief()&&
+        Run->Objective()==Run->Assignment(),TEXT("goals-04-contract"));break;
+    case 3893:Press(EKeys::NumPadTwo);Advance();break;
+    case 3894:Frame(Page==EFogPage::District&&FogGoal::Following(S,6),TEXT("goals-05-contract-chart"));break;
+    case 3895:Press(EKeys::Enter);Advance();break;
+    case 3896:Frame(Page==EFogPage::Field&&FogGoal::Following(S,6),TEXT("goals-06-live"));break;
+    case 3897:Press(EKeys::NumPadThree);Advance(3905);break;
     case 3905:Press(EKeys::NumPadTwo);Advance();break;
     case 3906:Frame(Page==EFogPage::District,TEXT("bindings-chart"));break;
     case 3907:Press(EKeys::NumPadFour);Advance();break;

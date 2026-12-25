@@ -4,6 +4,7 @@
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "FogRun.h"
+#include "FogGoal.h"
 #include "FogSun.h"
 #include "FogWatch.h"
 #include "FogCareer.h"
@@ -62,18 +63,23 @@ void ARidgeHUD::DistrictMap(ARidgeController* PC,AFogRun* Run)
     Type(Fog::Time(Run->TimeLeft()),A+330,Y+113,91,29,Run->TimeLeft()<60?Alert:Ivory,Dial,1);
     const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight};
     for(int I=0;I<8;++I)
-        Box(A+215*(I%2),Y+134+36*(I/2),206,32,FString::FromInt(I+1)+TEXT("   ")+Track(I),Keys[I],!S.bRouteMuted&&S.MarkNode<0&&S.Focus==I);
+    {
+        const float X0=A+215*(I%2),Y0=Y+134+36*(I/2);
+        if((I==6&&!FogGoal::Contract(S))||(I==7&&S.Line.bGone))
+            Type(I==6?TEXT("委托未接取"):TEXT("复线已结束"),X0,Y0+16,206,15,Ash,Body,.5f);
+        else Box(X0,Y0,206,32,PC->KeyName(Keys[I])+TEXT("   ")+Track(I),Keys[I],!S.bRouteMuted&&S.MarkNode<0&&S.Focus==I);
+    }
     const int Target=Run->Objective();
     const auto* Cache=S.Cache(Target);
     const FString Name=Cache&&Cache->bSupply?FString(TEXT("到站补给")):Run->PlaceName(Target);
     Plate(A,Y+281,421,55,Shade);
     Glyph(Icon::Target,A+12,Y+287,21,Moss);
-    Type((S.MarkNode<0?FString():FString(TEXT("标记    ")))+Name,A+42,Y+298,276,18,Moss,Heavy);
-    Type(FString::Printf(TEXT("%.0f m"),.01*FVector::Dist2D(W.Body->FootPoint(),Run->Spot(Target))),A+319,Y+298,89,17,Moss,Heavy,1);
+    Type(S.bRouteMuted?FString(TEXT("已取消追踪")):(S.MarkNode<0?FString():FString(TEXT("标记    ")))+Name,A+42,Y+298,276,18,Moss,Heavy);
+    if(!S.bRouteMuted)Type(FString::Printf(TEXT("%.0f m"),.01*FVector::Dist2D(W.Body->FootPoint(),Run->Spot(Target))),A+319,Y+298,89,17,Moss,Heavy,1);
     const auto Manifest=S.MarkNode>=0&&!W.Visited.Contains(Target)?FogService::Listing(S,Target):FString();
-    const bool ShowOrder=S.MarkNode<0&&S.Focus==6&&S.Contract>=0;
-    const bool ShowParcel=S.MarkNode<0&&S.Focus==7&&!S.Line.bGone;
-    Type(ShowOrder?Run->OrderBrief():ShowParcel?Run->ParcelBrief():Manifest.IsEmpty()?Fog::Condition(S):FString(TEXT("常备    "))+Manifest+TEXT("    /    余量未知"),A+14,Y+322,392,15,Paper);
+    const bool ShowOrder=FogGoal::Following(S,6);
+    const bool ShowParcel=FogGoal::Following(S,7);
+    Type(S.bRouteMuted?FString(TEXT("选择目标可重新追踪")):ShowOrder||ShowParcel?FogGoal::Next(*Run):Manifest.IsEmpty()?Fog::Condition(S):FString(TEXT("常备    "))+Manifest+TEXT("    /    余量未知"),A+14,Y+322,392,15,Paper);
     const auto& D=FogWatch::Desk(S.MapId);
     const auto& L=PC->Voyage()->Ledger;
     const bool Mark=FogWatch::CanMark(S,L);
@@ -110,9 +116,21 @@ void ARidgeHUD::DistrictMap(ARidgeController* PC,AFogRun* Run)
     Type(S.HeardStation()?S.RadioLog:Fog::Quiet(S)?TEXT("浓雾静默"):TEXT("暂无消息"),
         A+82,Y+613,329,16,S.HeardStation()?Paper:Ash,Body,1);
     Plate(A,Y+635,421,69,SelectedInk);
-    Glyph(Icon::Route,A+10,Y+646,21,Brass);
-    Type(FString(Fog::LineJob(S.Line.Leg).Title)+TEXT("   /   ")+Run->ParcelBrief(),A+39,Y+657,370,16,Warm,Heavy);
-    Type(Fog::LineDetail(S,W),A+12,Y+685,397,15,Paper);
+    if(ShowOrder||ShowParcel)
+    {
+        Glyph(ShowOrder?Icon::File:Icon::Route,A+10,Y+646,21,ShowOrder?SeaGlass:Brass);
+        const auto Status=S.bPractice?TEXT("演练不计进度"):ShowOrder?TEXT("达标后撤离交付"):FogGoal::Relay(S);
+        Type(FogGoal::Title(S)+TEXT("    /    ")+Status,A+39,Y+657,370,16,ShowOrder?SeaGlass:Warm,Heavy);
+        Type(ShowOrder?FString(Fog::ContractInfo(S.Contract,S.Chapter).Text):Fog::LineDetail(S,W),A+12,Y+685,397,15,Paper);
+    }
+    else
+    {
+        Glyph(Icon::File,A+10,Y+645,20,SeaGlass);
+        Glyph(Icon::Route,A+10,Y+675,20,Brass);
+        Type(FogGoal::Contract(S)?FString(TEXT("行动委托    /    "))+Fog::ContractInfo(S.Contract,S.Chapter).Name+TEXT(" · 达标后撤离"):
+            FString(TEXT("行动委托    /    未接取 · 自由行动")),A+39,Y+655,370,16,SeaGlass,Heavy);
+        Type(FString(TEXT("复线行动    /    "))+FogGoal::Relay(S),A+39,Y+685,370,16,Warm,Heavy);
+    }
 }
 void ARidgeHUD::LineDisplay(ARidgeController* PC,AFogRun* Run)
 {
@@ -133,19 +151,19 @@ void ARidgeHUD::LineDisplay(ARidgeController* PC,AFogRun* Run)
         Panel(X,Y,3,117,Brass);
         const bool Stamp=W.Count(1)>0;
         Label(Stamp?TEXT("邮戳到手    /    选择路线"):TEXT("已收货    /    还缺车站邮戳"),X+13,Y+9,17,Ivory);
-        Label(Stamp?FString(TEXT("再取一区    委托 + "))+Credit(800+240*S.Level):TEXT("7    追踪委托所需物资"),X+13,Y+43,16,Warm);
-        Label(TEXT("2    标记撤离口，携货登乘"),X+13,Y+79,16,Moss);
+        Label(Stamp?FString(TEXT("再取一区    委托 + "))+Credit(800+240*S.Level):PC->KeyName(EKeys::Seven)+TEXT("    追踪委托所需物资"),X+13,Y+43,16,Warm);
+        Label(PC->KeyName(EKeys::Two)+TEXT("    标记撤离口，携货登乘"),X+13,Y+79,16,Moss);
     }
-    else if((S.Focus==7||AtBox||W.bMail||S.Elapsed-L.LastPing<3.f)&&W.Exit<0&&!L.bGone)
+    else if((FogGoal::Following(S,7)||AtBox||W.bMail||S.Elapsed-L.LastPing<3.f)&&W.Exit<0&&!L.bGone)
     {
         const bool Fast=L.Deadline>=S.Elapsed;
         const auto Accent=L.bVerified?Moss:Warm;
         const float H=W.bMail?136.f:87.f;
         Wash(X,Y,294,H,Carbon,Shade);
         Panel(X,Y,3,H,Accent);
-        Label(FString(TEXT("08   "))+Fog::LineJob(L.Leg).Title,X+14,Y+9,17,Accent);
+        Label(FogGoal::Following(S,7)?FString(FogGoal::Relay(S)):FString(TEXT("复线 · "))+Fog::LineJob(L.Leg).Title,X+14,Y+9,17,Accent);
         const bool Ready=AtBox&&S.Cache(Nearby)&&S.Cache(Nearby)->bSearched;
-        Label(Ready?TEXT("橙箱    2 格    /    1.4 kg"):Run->ParcelBrief(),X+14,Y+43,18,Ivory);
+        Label(Ready?FString(TEXT("橙箱    2 格    /    1.4 kg")):FogGoal::Following(S,7)?Fog::LineDetail(S,W):Run->ParcelBrief(),X+14,Y+43,17,Ivory);
         if(W.bMail)
         {
             Label(Fast?TEXT("速递   ")+Fog::Time(L.Deadline-S.Elapsed):TEXT("普通件"),X+14,Y+79,16,Fast?Warm:Ash);
@@ -154,10 +172,10 @@ void ARidgeHUD::LineDisplay(ARidgeController* PC,AFogRun* Run)
             Label((L.bVerified?TEXT("带箱撤离    + "):TEXT("核验并撤离    + "))+Credit(Reward),X+14,Y+107,16,Accent);
         }
     }
-    else if(W.bHasPack&&W.Exit<0&&!W.bMail&&!L.bGone&&!S.bPractice&&!Scanning&&S.Elapsed<32.f)
+    else if(W.bHasPack&&W.Exit<0&&!W.bMail&&!L.bGone&&!S.bPractice&&!Scanning&&!S.bRouteMuted&&!S.bManualTrack&&S.Elapsed<32.f)
     {
         Panel(X,Y,294,35,Shade);
-        Label(PC->KeyName(EKeys::Eight)+TEXT("    追踪橙箱     /     ")+FString(Fog::LineJob(L.Leg).Title),X+13,Y+7,16,Warm);
+        Label(PC->KeyName(EKeys::Eight)+TEXT("    复线 · 追踪橙箱    ")+FString(Fog::LineJob(L.Leg).Title),X+13,Y+7,16,Warm);
     }
     // Individual contents and transfer actions belong only to the search page.
     if(AtBox&&W.Activity==EFogActivity::None)
@@ -247,7 +265,7 @@ void ARidgeHUD::DirectionCue(ARidgeController* PC,AFogRun* Run)
         const auto Eye=PC->PlayerCameraManager?PC->PlayerCameraManager->GetCameraLocation():Ch->FieldEye();
         const bool Visible=P.Z>0&&Ax>100&&Ax<Width-100&&Ay>130&&Ay<Height-129&&
             !GetWorld()->LineTraceTestByChannel(Eye,Step,ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FogCueView),false,Ch));
-        const auto Tint=S.Focus==7?Warm:Moss;
+        const auto Tint=FogGoal::Following(S,7)?Warm:Moss;
         if(Visible)
         {
             // Leave the reticle clear while still pointing to the same floor position.

@@ -4,6 +4,7 @@
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "FogRun.h"
+#include "FogGoal.h"
 #include "FogWatch.h"
 #include "FogCareer.h"
 #include "FogBasin.h"
@@ -50,7 +51,8 @@ void ARidgeHUD::FieldOrders(ARidgeController* PC,AFogRun* Run)
     const auto& Desk=FogWatch::Desk(S.MapId);
     const bool Filed=Book.HasNote(FogWatch::Site(S.MapId));
     const bool Note=FogWatch::CanMark(S,Book);
-    const bool Signed=S.Contract>=0;
+    const bool Signed=FogGoal::Contract(S);
+    const bool OnJob=FogGoal::Following(S,6),OnLine=FogGoal::Following(S,7);
     PaperWindow(X,Y,1298,706,TEXT("任务"),FString());
     KitTabs(PC,X,Y);
     auto Row=[&](int Index,EFogGlyph Pic,const FString& Category,const FString& Title,const FString& Detail,
@@ -58,28 +60,29 @@ void ARidgeHUD::FieldOrders(ARidgeController* PC,AFogRun* Run)
     {
         const float H=Y+101+Index*143;
         const bool Active=Key!=EKeys::Invalid;
-        const auto Tint=Index==0?Brass:Index==1?SeaGlass:Index==2?Steel:Moss;
-        LedgerLeaf(L,H,784,129,Index?Shade:SelectedInk,Tint,Active?.095f:.033f);
+        const bool Lit=(Index==0&&OnJob)||(Index==1&&OnLine);
+        const auto Tint=Index==0?SeaGlass:Index==1?Brass:Index==2?Steel:Moss;
+        LedgerLeaf(L,H,784,129,Lit?SelectedInk:Shade,Tint,Lit?.14f:Active?.065f:.033f);
         Glyph(Pic,L+22,H+21,24,Tint);
-        Type(Category,L+60,H+33,496,17,Index?Paper:Warm,Heavy);
+        Type(Category,L+60,H+33,496,17,Index<2?Tint:Paper,Heavy);
         Type(Title,L+22,H+67,539,23,Ivory,Heavy);
         Type(Detail,L+22,H+103,539,17,Paper);
-        if(Active)Box(L+574,H+42,188,47,Action,Key);
+        if(Active)Box(L+574,H+42,188,47,Action,Key,Lit);
         else Type(Action,L+566,H+65,185,16,Ash,Heavy,1);
     };
     const int Gate=Signed&&W.Body.IsValid()&&W.IsActive()?Run->ParcelGate(W):INDEX_NONE;
     const bool Ready=Signed&&Gate>=0&&Run->Open(Gate,W)&&Fog::Fulfilled(S.Contract,S.Chapter,W,S.Level,Gate);
-    const FString Status=Ready?(S.bPractice?TEXT("演练达标"):TEXT("可撤离交付")):TEXT("进行中");
-    Row(0,Icon::File,Signed?FString(Fog::Sponsor(S.Contract))+TEXT("   /   ")+Status:FString(TEXT("行动")),
+    const FString Status=S.bPractice?TEXT("演练不计进度"):Ready?TEXT("可以撤离交付"):TEXT("达标后撤离交付");
+    Row(0,Icon::File,Signed?FString(TEXT("行动委托   /   "))+Status:FString(TEXT("行动委托   /   未接取")),
         Signed?FString(Fog::ContractInfo(S.Contract,S.Chapter).Name):FString(TEXT("自由行动")),
         Signed?Run->OrderBrief():Run->HasLoad(W)?FString(TEXT("携带物资撤离")):FString(TEXT("收集物资，选择撤离口")),
-        Signed?(!S.bRouteMuted&&S.MarkNode<0&&S.Focus==6?TEXT("7  追踪中"):TEXT("7  追踪委托")):TEXT("2  撤离口"),Signed?EKeys::Seven:EKeys::Two);
-    Row(1,Icon::Radio,TEXT("泊灯号   /   17:40"),
+        Signed?PC->KeyName(EKeys::Seven)+(OnJob?TEXT("  追踪中"):TEXT("  追踪委托")):PC->KeyName(EKeys::Two)+TEXT("  撤离口"),Signed?EKeys::Seven:EKeys::Two);
+    Row(1,Icon::Route,FString(TEXT("复线行动   /   "))+FogGoal::Relay(S),Fog::LineJob(S.Line.Leg).Title,Run->ParcelBrief(),
+        S.Line.bGone?FString(TEXT("已结束")):PC->KeyName(EKeys::Eight)+(OnLine?TEXT("  追踪中"):TEXT("  追踪复线")),S.Line.bGone?EKeys::Invalid:EKeys::Eight);
+    Row(2,Icon::Radio,TEXT("泊灯号   /   17:40"),
         Filed?FString(TEXT("档案已收录")):S.Watch.bCopied?FString(TEXT("笔记已收好")):FString(Desk.Name),
         S.Watch.bCalled?FString(Desk.Recording):Filed?FString(FogWatch::Note(S.MapId)):FString(TEXT("等待船上联络")),
         Note?TEXT("J  追踪记录"):S.Watch.bCopied?TEXT("待带回"):Filed?TEXT("已归档"):TEXT("可选"),Note?EKeys::J:EKeys::Invalid);
-    Row(2,Icon::Route,Run->ParcelBrief(),Fog::LineJob(S.Line.Leg).Title,Fog::LineDetail(S,W),
-        S.Line.bGone?TEXT("已结束"):TEXT("8  追踪中转箱"),S.Line.bGone?EKeys::Invalid:EKeys::Eight);
     const auto Goal=FogWorks::ShortGoal(Book,&W,INDEX_NONE,S.bPractice);
     const auto Next=FogWorks::NextLead(Book,S,W,W.Body->FootPoint());
     Row(3,Icon::Module,TEXT("船上制造"),Goal.IsEmpty()?FString(TEXT("未指定备料")):Goal,
@@ -88,15 +91,16 @@ void ARidgeHUD::FieldOrders(ARidgeController* PC,AFogRun* Run)
     Wash(A,Y+101,433,557,SeaInk,Shade,true);
     ChartPrint(A,Y+101,433,63,.61f,.71f);
     Panel(A,Y+101,121,2,SeaGlass);
-    Type(S.bRouteMuted?TEXT("已取消追踪"):TEXT("行动路线"),A+23,Y+137,192,21,Ivory,Heavy);
+    Type(S.bRouteMuted?TEXT("已取消追踪"):OnJob?TEXT("委托路线"):OnLine?TEXT("复线接力"):S.MarkNode>=0?TEXT("地图标记"):TEXT("行动路线"),A+23,Y+137,192,21,Ivory,Heavy);
     Box(A+222,Y+115,197,40,S.bRouteMuted?TEXT("Backspace  恢复追踪"):TEXT("Backspace  取消追踪"),EKeys::BackSpace);
     FogMap(PC,Run,A+17,Y+173,399,292,false);
     const int Target=Run->Objective();
     const auto* Bin=S.Cache(Target);
     Glyph(Icon::Pin,A+22,Y+499,20,Moss);
-    Type(Bin&&Bin->bSupply?TEXT("到站补给"):Run->PlaceName(Target),A+59,Y+509,224,19,Moss,Heavy);
-    Type(FString::Printf(TEXT("%.0f m"),.01*FVector::Dist2D(W.Body->FootPoint(),Run->Spot(Target))),A+285,Y+509,121,16,Paper,Dial,1);
-    Type(Fog::Condition(S),A+24,Y+552,386,17,Ash);
+    Type(S.bRouteMuted?FString(TEXT("选择任务可重新追踪")):Bin&&Bin->bSupply?FString(TEXT("到站补给")):Run->PlaceName(Target),A+59,Y+509,224,19,Moss,Heavy);
+    if(!S.bRouteMuted)Type(FString::Printf(TEXT("%.0f m"),.01*FVector::Dist2D(W.Body->FootPoint(),Run->Spot(Target))),A+285,Y+509,121,16,Paper,Dial,1);
+    Type(OnLine?Fog::LineDetail(S,W):OnJob?FString(Fog::ContractInfo(S.Contract,S.Chapter).Text):
+        Signed?FString(TEXT("委托和复线可在同一局完成")):Fog::Condition(S),A+24,Y+552,386,17,Paper);
     Box(A+22,Y+587,389,49,PC->KeyName(EKeys::M)+TEXT("  查看地图与撤离条件"),EKeys::M,true);
 }
 

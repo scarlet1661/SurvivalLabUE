@@ -580,7 +580,7 @@ void ARidgeController::CareerBench()
             if(!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames"))&&Run->ReportAge()<1.1f&&Elapsed<2.f)return;
             Snapshot(TEXT("career-08-return"));Advance(8);return;
         }
-        if(Stage==8){V->Phase=4;Press(EKeys::Enter);Advance();return;}
+        if(Stage==8&&!Run->Ride.Showing()){V->Phase=4;Press(EKeys::Enter);Advance();return;}
     }
     if(V->Phase==5)
     {

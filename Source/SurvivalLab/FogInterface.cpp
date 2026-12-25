@@ -5,6 +5,7 @@
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "FogRun.h"
+#include "FogGoal.h"
 #include "FogPoint.h"
 #include "Components/StaticMeshComponent.h"
 #include "FogInjuryView.h"
@@ -348,14 +349,19 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
             Panel(U-70,85,140,29,Veil);
             Type(FString(Label)+TEXT("   ·   脚步"),U-62,100,124,16,Paper,Body,.5f);
         }
-        const bool HasTask=S.Contract>=0;
-        const bool Parcel=!S.City()&&S.Focus==7&&Me.bMail;
+        const FString GoalTitle=FogGoal::Title(S);
+        const bool Parcel=FogGoal::Following(S,7);
+        const bool DefaultJob=FogGoal::Contract(S)&&!S.bRouteMuted&&S.MarkNode<0&&S.Focus==0;
         Glyph(Parcel?Icon::Route:Icon::File,Right,24,22,Paper);
-        Type(S.City()?Fog::FieldName(S.MapId):Parcel?Fog::LineJob(S.Line.Leg).Title:HasTask?Fog::ContractInfo(S.Contract,S.Chapter).Name:TEXT("自由行动"),Right+31,36,260,20,Ivory,Heavy);
+        Type(S.City()?Fog::FieldName(S.MapId):!GoalTitle.IsEmpty()?GoalTitle:
+            S.bRouteMuted?FString(TEXT("自由行动")):S.MarkNode>=0?Run->PlaceName(S.MarkNode):
+            DefaultJob?FString(TEXT("委托 · "))+Fog::ContractInfo(S.Contract,S.Chapter).Name:Track(S.Focus),Right+31,36,260,20,Ivory,Heavy);
         const auto& Call=S.Watch;
         const auto& Desk=FogWatch::Desk(S.MapId);
         const bool Optional=FogWatch::CanMark(S,PC->Voyage()->Ledger);
-        Type(Parcel?Run->ParcelBrief():HasTask?Run->OrderBrief():Call.bCopied?FString(TEXT("笔记已收好    /    "))+FogWatch::Note(S.MapId):
+        Type(!GoalTitle.IsEmpty()?FogGoal::Next(*Run):DefaultJob?Run->OrderBrief():
+            !S.City()&&S.MarkNode>=0?FString(TEXT("已标记 · "))+PC->KeyName(EKeys::U)+TEXT(" 切换任务"):
+            !S.City()&&S.Focus!=0&&!S.bRouteMuted?FString(TEXT("前往 "))+Run->PlaceName(Run->Objective()):Call.bCopied?FString(TEXT("笔记已收好    /    "))+FogWatch::Note(S.MapId):
             Optional?FString(TEXT("可选    /    "))+Desk.Name:Run->HasLoad(Me)?FString(TEXT("已带回程物资 · 查看撤离口")):FString(TEXT("搜索物资    /    自选路线")),
             Right+1,68,291,16,Paper);
         if(FogWatch::Early(S)&&S.Elapsed-Call.PreviewAt>=FogWatch::PreviewSeconds)
@@ -607,7 +613,31 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         const auto& Feed=Run->FieldFeed;
         const float RailX=Width-436;
         float RailY=19;
-        if(Feed.ShowingOrder(S.Elapsed))
+        bool HasCard=false;
+        if(!PC->RemedyOpen()&&!S.bRouteMuted&&!Ch->bClose&&Me.Exit<0&&!S.City()&&S.MarkNode<0)
+        {
+            const FString GoalTitle=FogGoal::Title(S);
+            const bool Parcel=FogGoal::Following(S,7);
+            const bool Intro=GoalTitle.IsEmpty()&&!S.bManualTrack&&S.Elapsed<12.f&&FogGoal::Contract(S);
+            HasCard=!GoalTitle.IsEmpty()||Intro;
+            if(HasCard)
+            {
+                const float LeftEdge=RailX+85;
+                const auto Tint=Parcel?Warm:SeaGlass;
+                Plate(LeftEdge,RailY,322,68,Opacity(Carbon,.81f),5);
+                Panel(LeftEdge,RailY,3,68,Tint);
+                Glyph(Parcel?Icon::Route:Icon::File,LeftEdge+14,RailY+9,19,Tint);
+                Type(Intro?FString(TEXT("委托 · "))+Fog::ContractInfo(S.Contract,S.Chapter).Name:GoalTitle,
+                    LeftEdge+42,RailY+19,182,17,Tint,Heavy);
+                Type(PC->KeyName(EKeys::U)+TEXT("  任务"),LeftEdge+232,RailY+19,75,15,Paper,Heavy,1);
+                Type(Intro?Run->OrderBrief():FogGoal::Next(*Run),LeftEdge+15,RailY+48,293,17,Ivory);
+                RailY+=73;
+            }
+        }
+        // Inline progress already gives the next action. Keep unrelated events
+        // and inventory receipts below it, never in front of a step or an optic.
+        if(!Ch->bClose&&Feed.ShowingOrder(S.Elapsed)&&(!HasCard||
+            !(Feed.Order.EndsWith(FogGoal::Following(S,7)?Run->ParcelBrief():Run->OrderBrief()))))
         {
             Wash(RailX,RailY,407,38,Opacity(Carbon,.91f),Opacity(Carbon,.66f));
             Panel(RailX,RailY,3,38,Brass);

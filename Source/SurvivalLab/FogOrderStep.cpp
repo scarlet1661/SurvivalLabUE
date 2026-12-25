@@ -94,6 +94,15 @@ FString AFogRun::ParcelBrief()const
     if(!W.bMail||!S.Line.bVerified||!W.Body.IsValid())
     {
         FString Task=Fog::LineHint(S,W);
+        if(!W.bMail&&!S.Line.bGone&&!Fog::Quiet(S))
+        {
+            const auto* Pickup=S.Cache(S.Line.CacheId);
+            if(Pickup&&Pickup->ChartedFor(W)&&Pickup->bSearched)
+            {
+                if(!W.bHasPack)return TEXT("先穿背包，再接橙箱");
+                if(!HasCargoSpace(W))return TEXT("先腾出 2 格和 1.4 kg 余量");
+            }
+        }
         if(Local)
         {
             Task.ReplaceInline(TEXT("按 F "),*FString::Printf(TEXT("按 %s "),*Local->KeyName(EKeys::F)));

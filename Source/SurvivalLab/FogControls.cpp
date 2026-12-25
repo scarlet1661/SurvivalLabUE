@@ -948,9 +948,15 @@ bool ARidgeController::FogKey(FKey K)
                 return true;
             }
             if(K==EKeys::J&&FogWatch::CanMark(S,V->Ledger))Run->Track(0,FogWatch::Desk(S.MapId).Node,true);
-            if(Prev||Next||Up||Down)Run->Track((S.Focus+(Prev||Up?7:1))%8,-1,true);
+            auto Available=[&](int I){return !(I==6&&S.Contract<0)&&!(I==7&&S.Line.bGone);};
+            if(Prev||Next||Up||Down)
+            {
+                int I=S.Focus;
+                do { I=(I+(Prev||Up?7:1))%8; } while(!Available(I));
+                Run->Track(I,-1,true);
+            }
             const FKey Goals[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight};
-            for(int I=0;I<8;++I)if(K==Goals[I])Run->Track(I,-1,true);
+            for(int I=0;I<8;++I)if(K==Goals[I]&&Available(I))Run->Track(I,-1,true);
             if(Ok){ViewPage(EFogPage::Field);if(bWasActive)SetCapture(true);}
             return true;
         }
@@ -975,6 +981,7 @@ bool ARidgeController::FogKey(FKey K)
     {
         auto& W=Run->Player();
         const int Id=Run->Near(W);
+        if(K==EKeys::Seven&&Run->R().Contract<0){Notice(TEXT("本局未接委托 · 回舱后可接取"));return true;}
         if(K==EKeys::Eight&&Run->MailAt(Id))
         {
             const auto* Bin=Run->R().Cache(Id);
