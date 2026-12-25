@@ -395,8 +395,6 @@ void ARidgeCharacter::TickFitting()
     Show.FittingPose(bPreviewPrimary,bWearingPack);
     const auto* V=GetGameInstance()->GetSubsystem<UFogVoyage>();
     const bool Packing=V&&V->DeskPack.Goal;
-    if(Packing)
-        V->DeskPack.HandPose(Show,V->DeskElapsed,V->Selected.Rank[FogStore::Rig],bPreviewPrimary);
     Show.bRig=bWearingRig;
     Show.PackTier=Pose.PackTier;
     Show.bFrontGrip=bFrontGrip;

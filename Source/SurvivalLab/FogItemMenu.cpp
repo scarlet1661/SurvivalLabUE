@@ -126,7 +126,7 @@ namespace
     void AddStrip(FFogItemMenu& M)
     {
         const int Left=FogStore::Rounds(M.Tile.Kind);
-        M.Lines.Add({EOp::Strip,EIcon::Down,TEXT("卸出子弹"),Left?FString::Printf(TEXT("%d 发"),Left):FString(TEXT("空匣")),Left>0});
+        M.Lines.Add({EOp::Strip,EIcon::Down,M.bHome?TEXT("卸弹  Shift 选数量"):TEXT("卸出子弹"),Left?FString::Printf(TEXT("%d 发"),Left):FString(TEXT("空匣")),Left>0});
     }
 
     void BuildLines(FFogItemMenu& M,const FFogRunner& W)
@@ -506,6 +506,11 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
         case EOp::Split:
             Changed=V->TransferRounds(&T,Pick.Place==EPlace::Pocket,false,INDEX_NONE,nullptr,false,0,true);break;
         case EOp::Strip:
+            if(PC->IsInputKeyDown(EKeys::LeftShift)||PC->IsInputKeyDown(EKeys::RightShift))
+            {
+                if(!V->BeginDeskStrip(T,Pick.Place==EPlace::Locker))V->Report=TEXT("请重新选择弹匣");
+                return;
+            }
             Changed=V->ChangeAmmo(T,Pick.Place==EPlace::Pocket,true);break;
         case EOp::ToPack:
             Changed=V->PackPiece(Index,INDEX_NONE,false,Pick.Place==EPlace::Pocket);
@@ -850,7 +855,7 @@ void ARidgeHUD::MagazineCard(int K,const FFogSpec& Spec,const FString& Parent,fl
     {
         Model(FogStore::Model(K),X+135,Y+41,70);
         Type(TEXT("空弹匣"),X,Y+191,W,19,Ivory,Heavy);
-        Type(TEXT("把散装弹拖到弹匣上逐发压入"),X,Y+223,W,15,Paper);
+        Type(TEXT("拖入散装弹装填"),X,Y+223,W,15,Paper);
     }
 }
 

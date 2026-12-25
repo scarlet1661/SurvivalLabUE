@@ -734,21 +734,6 @@ void ARidgeController::TickActor(float Dt,ELevelTick Kind,FActorTickFunction& Fn
 {
     Super::TickActor(Dt,Kind,Fn);
     if(NewsAt<0&&(!PersonalStory||!PersonalStory->Active())&&Quarters&&IsLocalController()&&!bChangingWorld)Quarters->TrackPage();
-    if(IsLocalController()&&!bChangingWorld&&AtFittingDesk())
-    {
-        if(auto* V=Voyage();V&&V->DeskPack.Goal)
-        {
-            const double Now=GetWorld()->GetRealTimeSeconds();
-            const int Previous=V->DeskPack.Done;
-            if(V->AdvanceDeskPack(float(Now-V->DeskLastTick)))
-            {
-                ReservePick=INDEX_NONE;
-                SyncFitting();
-            }
-            else if(V->DeskPack.Done>Previous&&Runner())Runner()->ItemCue(V->DeskPack.Mag.Kind);
-            V->DeskLastTick=Now;
-        }
-    }
     if(Kind==LEVELTICK_PauseTick&&IsLocalController()&&!bChangingWorld&&!InFog()&&
         (Page==EFogPage::Depot||Page==EFogPage::Loadout||Page==EFogPage::Warehouse))
     {

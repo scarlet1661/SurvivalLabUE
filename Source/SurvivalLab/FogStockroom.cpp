@@ -173,10 +173,14 @@ void ARidgeHUD::DrawShelf(ARidgeController* PC,const FFogGrid& Grid,float X,floa
     }
     if(Interactive)
     {
-        const bool Ready=!PC->Voyage()->DeskPack.Goal;
-        Box(X,Y+Tall+2,121,28,PC->ShelfLabel(),EKeys::Seven,Ready);
-        Box(X+126,Y+Tall+2,92,28,TEXT("8 下一件"),EKeys::Eight,Ready);
-        Box(X+223,Y+Tall+2,137,28,TEXT("9 背包全入柜"),EKeys::Nine,Ready&&!PC->Voyage()->Selected.Packed.IsEmpty());
+        if(PC->Voyage()->DeskPack.Goal)
+        {
+            Type(TEXT("滚轮  /  方向键    调整数量"),X,Y+Tall+16,ShelfSpan,15,Paper,Body,.5f);
+            return;
+        }
+        Box(X,Y+Tall+2,121,28,PC->ShelfLabel(),EKeys::Seven,true);
+        Box(X+126,Y+Tall+2,92,28,TEXT("8 下一件"),EKeys::Eight,true);
+        Box(X+223,Y+Tall+2,137,28,TEXT("9 背包全入柜"),EKeys::Nine,!PC->Voyage()->Selected.Packed.IsEmpty());
         return;
     }
     Type(FString::Printf(TEXT("%02d – %02d / %d 行"),First+1,First+ShelfPage,Lines),X,Y+Tall+15,120,14,Paper,Heavy);
@@ -235,8 +239,24 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
     const float Room=End-Start;
     if(V->DeskPack.Goal)
     {
-        const float High=FMath::Min(110.f,Y+741-Start);
-        PackingBar(V->DeskPack,V->DeskElapsed/V->DeskPack.Duration(),X,Start,Span,High);
+        const auto& Job=V->DeskPack;
+        const int After=FogStore::Rounds(Job.Mag.Kind);
+        const int Before=FogStore::Rounds(V->DeskTarget.Kind);
+        Panel(X,Start,Span,129,Shade);
+        Type(Job.bUnload?TEXT("卸出子弹"):TEXT("压入子弹"),X+9,Start+18,110,17,Ivory,Heavy);
+        Type(FString::Printf(TEXT("弹匣   %d → %d / %d"),Before,After,FogStore::ClipSize(Job.Mag.Kind)),X+123,Start+18,226,16,Moss,Heavy,1);
+        auto Press=[&](float Offset,float Top,float W,const FString& T,FKey Key,bool Active=false)
+        {
+            Box(X+Offset,Start+Top,W,36,T,Key,Active);
+            Buttons.Last().Index=-128;
+        };
+        Press(0,37,64,TEXT("1 发"),EKeys::Home);
+        Press(69,37,44,TEXT("−"),EKeys::Left);
+        Type(FString::Printf(TEXT("%d 发"),Job.Done),X+114,Start+55,132,21,Ivory,Heavy,.5f);
+        Press(247,37,44,TEXT("+"),EKeys::Right);
+        Press(296,37,64,TEXT("全部"),EKeys::End);
+        Press(0,81,147,TEXT("Esc  取消"),EKeys::Escape);
+        Press(153,81,207,TEXT("Enter  确认"),EKeys::Enter,true);
         return;
     }
     const bool Large=Room>=94;

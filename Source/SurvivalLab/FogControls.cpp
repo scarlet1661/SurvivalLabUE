@@ -74,7 +74,7 @@ void ARidgeController::ViewPage(EFogPage NewPage)
         if(Page!=NewPage){HUD->bShelteredFit=false;HUD->LastRifleClick=-10.;}
     }
     if(NewPage!=Page&&AtFittingDesk())
-        if(auto* V=Voyage();V&&V->DeskPack.Goal)V->AdvanceDeskPack(0.f,true);
+        if(auto* V=Voyage();V&&V->DeskPack.Goal)V->DeskPack={};
     if(NewPage!=Page)if(auto* Run=Fog())Run->EndHaul();
     if(Page==EFogPage::Watch){StopPlayback();DutyPage={};}
     if(NewPage!=EFogPage::SellConfirm){bSelling=bConsigning=false;OfferRow=OfferRevision=INDEX_NONE;}
@@ -352,10 +352,18 @@ bool ARidgeController::FogKey(FKey K)
     }
     if(V->DeskPack.Goal&&AtFittingDesk())
     {
-        if(K==EKeys::F||K==EKeys::Escape||K==EKeys::Tab)
+        const auto& Job=V->DeskPack;
+        if(K==EKeys::F||K==EKeys::Escape||K==EKeys::Tab||K==EKeys::RightMouseButton)
+        {V->DeskPack={};V->Report=TEXT("已取消，弹药未变");}
+        else if(K==EKeys::Enter)
         {
-            if(V->AdvanceDeskPack(0.f,true)){ReservePick=INDEX_NONE;SyncFitting();}
+            const int Cue=Job.Mag.Kind;
+            if(V->ConfirmDeskPack()){ReservePick=INDEX_NONE;SyncFitting();Ch->ItemCue(Cue,true);}
         }
+        else if(K==EKeys::Home)V->SetDeskRounds(1);
+        else if(K==EKeys::End)V->SetDeskRounds(Job.Goal);
+        else if(K==EKeys::Left||K==EKeys::Down||K==EKeys::MouseScrollDown)V->SetDeskRounds(Job.Done-1);
+        else if(K==EKeys::Right||K==EKeys::Up||K==EKeys::MouseScrollUp)V->SetDeskRounds(Job.Done+1);
         return K!=EKeys::LeftMouseButton;
     }
     if(Run&&Run->bReady&&Page==EFogPage::Field&&!Run->R().bEnded&&!Run->R().Runners.IsEmpty())

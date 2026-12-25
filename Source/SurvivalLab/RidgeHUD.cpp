@@ -111,8 +111,9 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
         {
             for(const auto& Button:Buttons)
             {
-                if(Button.Key!=EKeys::Tab&&Button.Key!=EKeys::G&&Button.Key!=EKeys::Escape&&
-                   !(Button.Key==EKeys::F&&Button.Index==-40))continue;
+                if(Desk?Button.Index!=-128:
+                   (Button.Key!=EKeys::Tab&&Button.Key!=EKeys::G&&Button.Key!=EKeys::Escape&&
+                    !(Button.Key==EKeys::F&&Button.Index==-40)))continue;
                 const auto D=Point-Button.P;
                 if(D.X>=0&&D.Y>=0&&D.X<Button.Size.X&&D.Y<Button.Size.Y){OwnerPC->FogKey(Button.Key);return true;}
             }

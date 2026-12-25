@@ -714,10 +714,10 @@ public:
     FFogPacking DeskPack;
     FFogTile DeskTarget;
     int32 DeskRevision=INDEX_NONE;
-    float DeskElapsed=0;
-    double DeskLastTick=0;
     bool BeginDeskPack(const FFogTile& Shell,bool ShelfTarget,const FFogTile& PacketTile,bool ShelfSource);
-    bool AdvanceDeskPack(float Delta,bool Stop=false);
+    bool BeginDeskStrip(const FFogTile& Shell,bool Shelf);
+    bool SetDeskRounds(int32 Count);
+    bool ConfirmDeskPack();
     FFogTile DeskTile(FFogTile Tile,bool Shelf)const;
     bool ShiftStock(const FFogTile& Before,const FFogTile& After);
     bool StowQuick(int32 Index,const FFogTile& Drop,bool FromBag=false);

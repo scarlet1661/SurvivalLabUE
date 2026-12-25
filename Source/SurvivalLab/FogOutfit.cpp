@@ -246,7 +246,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
             Meter(X,Y+732,L,3,Bag->Kg()/FMath::Max(1.f,Bag->MaxKg),Mint);
         }
     }
-    else if(Staging)
+    else if(!V->DeskPack.Goal&&Staging)
     {
         const float A=TopY+80;
         const bool Pick=S.Packed.IsValidIndex(PC->BagPick);
@@ -263,7 +263,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         Box(X,Y+704,109,35,TEXT("X  一键配装"),EKeys::X);
         Box(X+115,Y+704,109,35,TEXT("N  全卸"),EKeys::N);
     }
-    else
+    else if(!V->DeskPack.Goal)
     {
         Box(X,Y+478,109,35,TEXT("G  弹匣"),EKeys::G);
         Box(X+115,Y+478,109,35,TEXT("T  弹药"),EKeys::T);
@@ -344,6 +344,26 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         Type(TEXT("可从背包更换装备"),R,Y+636,L,16,Paper);
         Type(I==FogStore::Safe?TEXT("佩戴后本局锁定"):TEXT("换下的自有装备放回背包"),R,Y+662,L,15,Ash);
         ActionButton(R,Y+695,L,44,TEXT("E   返回背包"),EKeys::E);
+    }
+    if(!Run&&V->DeskPack.Goal)
+    {
+        // Both diagrams read copies in firing order. The preview never edits the chamber.
+        Panel(0,0,Width,69,Opacity(Carbon,.58f));
+        Wash(TableLeft,Y+618,TableW,129,Ghost,Carbon,true);
+        const float W=(TableW-104)*.5f;
+        auto Track=[&](const FFogTile& T,float A,const TCHAR* LabelText,FLinearColor Ink)
+        {
+            const int N=FogStore::Rounds(T.Kind);
+            Panel(A,Y+646,W,98,Opacity(Carbon,.94f));
+            Panel(A,Y+646,W,2,Ink);
+            Type(FString::Printf(TEXT("%s   %d 发"),LabelText,N),A+12,Y+665,118,16,Ink,Heavy);
+            if(N)Type(FString(TEXT("下一发  "))+FogStore::Series(FogStore::Family(T.Kind)).Name,A+125,Y+665,W-137,15,Paper,Body,1);
+            AmmoTrack(T.Kind,T.State,A+10,Y+681,W-20,58);
+        };
+        Track(V->DeskTarget,TableLeft+20,TEXT("当前"),Paper);
+        Track(V->DeskPack.Mag,TableRight-W-20,TEXT("确认后"),Mint);
+        Type(TEXT("→"),(TableRight+TableLeft)*.5f-27,Y+696,54,24,Mint,Heavy,.5f);
+        return;
     }
     const auto& Report=Run?PC->Message:V->Report;
     const bool Turning=PC->bFitDrag&&PC->bFitMoved;

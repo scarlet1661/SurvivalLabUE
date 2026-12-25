@@ -576,11 +576,11 @@ void ARidgeController::CabinBench()
             Ch->TickFitting();
             Require(!Ch->Pose.SideDraw&&Ch->SideFrame&&Ch->SideFrame->GetAttachSocketName()==TEXT("Pelvis"),
                 TEXT("stow the preview pistol before handling loose rounds"));
-            V->AdvanceDeskPack(0.f,true);
+            V->DeskPack={};
             Ch->TickFitting();
             Require(!V->DeskPack.Goal&&Ch->Pose.SideDraw==1.f&&Ch->SideFrame&&
                 Ch->SideFrame->GetAttachSocketName()==TEXT("Hand_R")&&V->Selected.Pouches[1]==FogStore::Supply(0,4,true),
-                TEXT("interrupt before the first round and resume the low hold without inventory changes"));
+                TEXT("cancel quantity preview and resume the low hold without inventory changes"));
         }
         Advance(++Subtest<UE_ARRAY_COUNT(Kits)?1:6);return;
     }

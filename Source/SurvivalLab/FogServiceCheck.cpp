@@ -407,10 +407,9 @@ void ARidgeController::ServiceBench()
             const int MagRow=FindPiece(L.Shelves,RifleMag,{}),AmmoRow=FindPiece(L.Shelves,Supply(0,5,true),{});
             if(!Done(MagRow>=0&&AmmoRow>=0&&V->BeginDeskPack(L.Shelves[MagRow],true,L.Shelves[AmmoRow],true),
                 TEXT("begin loading a known stack of five")))return;
-            const auto& Job=V->DeskPack;
-            if(!Done(V->AdvanceDeskPack(Job.BeginBeat(0)+Job.BeatLength(0)+.001f,true)&&
+            if(!Done(V->SetDeskRounds(1)&&V->ConfirmDeskPack()&&
                 V->Report.Contains(TEXT("1 / 30"))&&V->Report.Contains(TEXT("余 4 发"))&&
-                L.Count(Rifle(0,1))==1&&L.Count(Supply(0,4,true))==1,TEXT("stop after one round reports actual counts")))return;
+                L.Count(Rifle(0,1))==1&&L.Count(Supply(0,4,true))==1,TEXT("confirm one round immediately, receipt reports actual counts")))return;
             EndBench();return;
         }
         if(FParse::Param(Cmd,TEXT("RidgeServiceRead")))

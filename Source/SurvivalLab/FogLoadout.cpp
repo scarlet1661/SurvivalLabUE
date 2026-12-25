@@ -334,67 +334,77 @@ bool UFogVoyage::ShiftStock(const FFogTile& Before,const FFogTile& After)
     return true;
 }
 
-// Bench actions are atomic. In the field the timed equivalent is handled by
-// AFogRun. Here both the selected outfit and ledger must survive a reload.
+// On the boat, a quantity is a preview. No frame or animation can change
+// inventory. The normal drag accepts the largest legal transfer immediately.
 bool UFogVoyage::BeginDeskPack(const FFogTile& Shell,bool ShelfTarget,const FFogTile& PacketTile,bool ShelfSource)
 {
     using namespace FogStore;
-    if(DeskPack.Goal||Suspended()||((!ShelfTarget||!ShelfSource)&&Selected.Borrowed())||
-        !Shell.State.Valid(Shell.Kind)||!PacketTile.State.Plain()||!CanTopUp(Shell.Kind,PacketTile.Kind))return false;
+    if(DeskPack.Goal||!CanEditWatch()||Suspended()||((!ShelfTarget||!ShelfSource)&&Selected.Borrowed())||
+       !Shell.State.Valid(Shell.Kind)||!PacketTile.State.Plain()||!CanTopUp(Shell.Kind,PacketTile.Kind))return false;
     const auto Quick=Selected.PocketGrid().Tiles;
     const auto Stock=LockerItems();
     if(!(ShelfTarget?Stock:Quick).Contains(Shell)||!(ShelfSource?Stock:Quick).Contains(PacketTile))return false;
     DeskTarget=Shell;
     DeskRevision=Ledger.Revision;
-    DeskElapsed=0;
-    DeskLastTick=GetWorld()->GetRealTimeSeconds();
-    DeskPack=FFogPacking{};
-    DeskPack.Mag=Shell;
+    DeskPack={};
     DeskPack.Packets.Add(PacketTile);
-    DeskPack.Style=MagazineStyle(Shell.Kind);
     DeskPack.Goal=FMath::Min(Rounds(PacketTile.Kind),ClipSize(Shell.Kind)-Rounds(Shell.Kind));
     DeskPack.bBagTarget=ShelfTarget;
     DeskPack.bBagSource=ShelfSource;
     Report.Reset();
-    return DeskPack.Goal>0;
+    if(SetDeskRounds(DeskPack.Goal))return true;
+    DeskPack={};return false;
 }
 
-// The fitting desk has no running match. Preview each stroke and save only the
-// completed strokes in one ledger transaction, including on early release.
-bool UFogVoyage::AdvanceDeskPack(float Delta,bool Stop)
+bool UFogVoyage::BeginDeskStrip(const FFogTile& Shell,bool Shelf)
+{
+    using namespace FogStore;
+    if(DeskPack.Goal||!CanEditWatch()||Suspended()||(!Shelf&&Selected.Borrowed())||!IsMag(Shell.Kind)||
+       !Rounds(Shell.Kind)||!Shell.State.Valid(Shell.Kind)||
+       !(Shelf?LockerItems():Selected.PocketGrid().Tiles).Contains(Shell))return false;
+    DeskTarget=Shell;
+    DeskRevision=Ledger.Revision;
+    DeskPack={};
+    DeskPack.bBagTarget=Shelf;
+    DeskPack.bUnload=true;
+    DeskPack.Goal=Rounds(Shell.Kind);
+    Report.Reset();
+    if(SetDeskRounds(DeskPack.Goal))return true;
+    DeskPack={};return false;
+}
+
+bool UFogVoyage::SetDeskRounds(int32 Count)
+{
+    using namespace FogStore;
+    if(Count<1||Count>DeskPack.Goal)return false;
+    auto Preview=DeskTarget;
+    if(DeskPack.bUnload)
+    {
+        for(int I=0;I<Count;++I)if(Unseat(Preview.Kind,Preview.State.Layers)==INDEX_NONE)return false;
+    }
+    else
+    {
+        int Packet=DeskPack.Packets[0].Kind;
+        if(Feed(Preview.Kind,Preview.State.Layers,Packet,Count)!=Count)return false;
+    }
+    DeskPack.Mag=Preview;
+    DeskPack.Done=Count;
+    return true;
+}
+
+bool UFogVoyage::ConfirmDeskPack()
 {
     using namespace FogStore;
     if(!DeskPack.Goal)return false;
-    if(DeskRevision!=Ledger.Revision||Suspended())
-    {
-        Report=TEXT("物品已变化，压弹未保存。");
-        DeskPack={};
-        return false;
-    }
-    const auto& PacketTile=DeskPack.Packets[0];
-    DeskElapsed+=FMath::Max(0.f,Delta);
-    while(DeskPack.Done<DeskPack.Goal&&DeskElapsed>=DeskPack.BeginBeat(DeskPack.Done)+DeskPack.BeatLength(DeskPack.Done))
-    {
-        int Packet=Supply(Family(PacketTile.Kind),Rounds(PacketTile.Kind)-DeskPack.Done,true);
-        if(!ensure(Feed(DeskPack.Mag.Kind,DeskPack.Mag.State.Layers,Packet))){Stop=true;break;}
-        ++DeskPack.Done;
-    }
-    if(!Stop&&DeskElapsed<DeskPack.Duration())return false;
     const auto Job=MoveTemp(DeskPack);
     DeskPack={};
-    auto Remainder=[&]()
-    {
-        Report=FString::Printf(TEXT("已停    弹匣 %d / %d 发    散弹余 %d 发"),Rounds(Job.Mag.Kind),ClipSize(Job.Mag.Kind),
-            Rounds(Job.Packets[0].Kind)-Job.Done);
-    };
-    if(!Job.Done){Remainder();return false;}
-    const auto& Source=Job.Packets[0];
-    if(!TransferRounds(&DeskTarget,!Job.bBagTarget,false,Family(Source.Kind),&Source,!Job.bBagSource,Job.Done))
-    {
-        if(Report.IsEmpty())Report=TEXT("物品已变化，压弹未保存。");
-        return false;
-    }
-    if(Stop&&Job.Done<Job.Goal)Remainder();
+    if(DeskRevision!=Ledger.Revision||!CanEditWatch()||Suspended()||Job.Done<1||Job.Done>Job.Goal)
+    {Report=TEXT("物品已变化，请重新选择。");return false;}
+    if(Job.bUnload)return TransferRounds(&DeskTarget,!Job.bBagTarget,true,INDEX_NONE,nullptr,false,Job.Done);
+    const FFogTile& Source=Job.Packets[0];
+    if(!TransferRounds(&DeskTarget,!Job.bBagTarget,false,Family(Source.Kind),&Source,!Job.bBagSource,Job.Done))return false;
+    Report=FString::Printf(TEXT("弹匣 %d / %d 发    散弹余 %d 发"),Rounds(Job.Mag.Kind),
+        ClipSize(Job.Mag.Kind),Rounds(Source.Kind)-Job.Done);
     return true;
 }
 
@@ -403,7 +413,7 @@ FFogTile UFogVoyage::DeskTile(FFogTile Tile,bool Shelf)const
     using namespace FogStore;
     if(!DeskPack.Goal||!DeskPack.Done)return Tile;
     if(Shelf==DeskPack.bBagTarget&&Tile==DeskTarget)return DeskPack.Mag;
-    if(Shelf==DeskPack.bBagSource&&Tile==DeskPack.Packets[0])
+    if(!DeskPack.bUnload&&Shelf==DeskPack.bBagSource&&Tile==DeskPack.Packets[0])
         Tile.Kind=Supply(Family(Tile.Kind),Rounds(Tile.Kind)-DeskPack.Done,true);
     return Tile;
 }
@@ -425,10 +435,10 @@ bool UFogVoyage::TransferRounds(const FFogTile* Object,bool bFromPocket,bool bSt
 {
     using namespace FogStore;
     const bool Stack=Object&&ExactPacket&&IsBox(Object->Kind);
-    if(Preferred<INDEX_NONE||Preferred>=Families||(!Object&&bStrip))return false;
+    if(!CanEditWatch()||Suspended()||DeskPack.Goal||Preferred<INDEX_NONE||Preferred>=Families||(!Object&&bStrip))return false;
     if(Stack||Split)
     {
-        if(DeskPack.Goal||Suspended()||bStrip||!Object||!IsBox(Object->Kind)||!Object->State.Plain()||
+        if(bStrip||!Object||!IsBox(Object->Kind)||!Object->State.Plain()||
             ((bFromPocket||FromQuick)&&Selected.Borrowed()))return false;
         if(Split&&(ExactPacket||Rounds(Object->Kind)<2))return false;
     }
@@ -497,7 +507,8 @@ bool UFogVoyage::TransferRounds(const FFogTile* Object,bool bFromPocket,bool bSt
     }
     else if(bStrip)
     {
-        Count=Rounds(Target->K);
+        if(Limit<=0)return false;
+        Count=FMath::Min(Limit,Rounds(Target->K));
         int Remaining[Families]={};
         for(int I=0;I<Count;++I)
         {

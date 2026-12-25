@@ -432,7 +432,7 @@ bool ARidgeHUD::PackDrag(ARidgeController* PC,FVector2D Point,bool Preview)
             const int Count=Joining?Added:FMath::Min(Rounds(PacketTile.Kind),ClipSize(End.Kind)-Rounds(End.Kind));
             const auto To=ToCache?TEXT("容器"):!IntoBag?TEXT("快取"):Home?TEXT("储物柜"):TEXT("背包");
             FogDrop::Hint(*this,Point,true,FString::Printf(TEXT("%s  ·  %s %d 发"),To,Joining?TEXT("合并"):TEXT("可压入"),Count),
-                FString::Printf(TEXT("%d → %d 发    /    原堆余 %d 发"),Rounds(End.Kind),Rounds(End.Kind)+Count,Rounds(PacketTile.Kind)-Count));
+                Home&&!Joining?FString(TEXT("松开装入    /    Shift 选数量")):FString::Printf(TEXT("%d → %d 发    /    原堆余 %d 发"),Rounds(End.Kind),Rounds(End.Kind)+Count,Rounds(PacketTile.Kind)-Count));
         }
         else FogDrop::Hint(*this,Point,false,Why,TEXT("松开不移动"));
     }
@@ -457,12 +457,15 @@ bool ARidgeHUD::PackDrag(ARidgeController* PC,FVector2D Point,bool Preview)
     }
     else if(Home)
     {
-        if(V->BeginDeskPack(End,IntoBag,PacketTile,FromBag))
+        const bool Choose=PC->IsInputKeyDown(EKeys::LeftShift)||PC->IsInputKeyDown(EKeys::RightShift);
+        if(!V->BeginDeskPack(End,IntoBag,PacketTile,FromBag))
+            V->Report=TEXT("物品已变化，请重新选择。");
+        else if(Choose)PC->PickRow(INDEX_NONE);
+        else if(V->ConfirmDeskPack())
         {
-            PC->PickRow(INDEX_NONE);
-            if(PC->Runner())PC->Runner()->ItemCue(End.Kind);
+            PC->PickRow(INDEX_NONE);PC->ReservePick=INDEX_NONE;PC->SyncFitting();
+            if(PC->Runner())PC->Runner()->ItemCue(End.Kind,true);
         }
-        else V->Report=TEXT("物品已变化，请重新选择。");
     }
     else if(Run->BeginPacking(Run->Player(),false,Index,Source,IntoBag,FromBag))PC->PickRow(INDEX_NONE);
     return true;

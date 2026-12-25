@@ -145,6 +145,11 @@ void ARidgeController::StoresBench()
     {
         if(Stage==0&&!Test(V->SlotName(0).StartsWith(TEXT("Test_Fog_Stores_"))&&!V->bWriteBlocked,
                    TEXT("only isolated gear slots are accessible")))return;
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeDeskNumbers")))
+        {
+#include "FogDeskNumbers.inl"
+            return;
+        }
         const int MixedKey=Supply(2,4);
         const FFogSpec OrderA=FFogSpec::Magazine(6),OrderB=FFogSpec::Magazine(3);
         auto TwoOrders=[&]()
@@ -460,7 +465,7 @@ void ARidgeController::StoresBench()
             // Slate dispatches release on the next tick, and the ledger commit occurs
         // before that tick's HUD paint. Read the visible board after its paint.
         if(Stage==854&&H&&!V->DeskPack.Goal&&L.Revision==V->Expected+2&&
-            H->Board.Tiles!=V->LockerItems()&&Elapsed<15.f)return;
+            H->Board.Tiles!=V->LockerItems()&&Elapsed<1.f)return;
         if(!Test(H&&(Stage>=857||(H->BoardPage==Page&&H->CellSide>0&&H->Board.Tiles==V->LockerItems())),
                 TEXT("check personal shelf after a successful return")))return;
             auto Press=[&](FVector2D Where,FKey K)
@@ -516,7 +521,7 @@ void ARidgeController::StoresBench()
                 };
                 if(!Test(Menu.Expanded&&Source&&!Menu.Lines.ContainsByPredicate([](const auto& A){return A.Label.Contains(TEXT("压入"));})&&
                     H->ItemMenuKey(this,EKeys::Escape),TEXT("empty magazine diagram with no direct load action")))return;
-                KitMin=-1.f;
+                KitMin=GetWorld()->GetRealTimeSeconds();
                 const auto From=Point(Source->Cell),To=Point(Second);
                 if(!Test(ProbePointer(GetWorld(),From,EProbe::Down,From)&&ProbePointer(GetWorld(),To,EProbe::Move,From)&&
                     ProbePointer(GetWorld(),To,EProbe::Up,From),
@@ -532,27 +537,12 @@ void ARidgeController::StoresBench()
             }
             if(Stage==854)
             {
-                if(KitMin<0.f&&V->DeskPack.Done<2)
-            {
-                if(!Test(V->DeskPack.Goal==30&&V->DeskTarget.Cell==Second&&V->DeskPack.Packets.Num()==1&&
-                    V->DeskPack.Packets[0].Kind==Supply(0,41,true),TEXT("viewport release selects only the stocked twin and loose box")))return;
-                if(Elapsed<15.f)return;
-            }
-            if(V->DeskPack.Goal&&Elapsed<15.f) // 30 beats and nine hand regroups take about 12.6 seconds.
-            {
-                if(V->DeskPack.Done>=2&&V->Sample.Z>0&&KitMin<0.f)
-                {
-                    if(!Test(V->DeskPack.Done<V->DeskPack.Goal&&V->DeskTile(V->DeskTarget,true).Kind==Rifle(0,V->DeskPack.Done)&&
-                        L.Revision==V->Expected+1&&Ch->HandMagazine&&Ch->HandMagazine->IsVisible(),
-                        TEXT("fitting hands and tile advance before a single atomic save")))return;
-                    Pic(TEXT("kit-desk-live"));KitMin=0;
-                }
-                return;
-            }
-            // The 30 stripped rounds joined the original 11. One drag reloads
-            // the exact shell and must leave precisely 11 in the supply stack.
-            if(!Test(KitMin==0&&!Menu.Open()&&At(Second,RifleFull)&&L.Count(Box-1)==1&&!L.Count(Supply(0,41,true))&&L.Revision==V->Expected+2&&Open(Second),
-                    TEXT("press back into the exact empty shell using stored ammunition")))return;
+                if(!Test(!V->DeskPack.Goal&&!Menu.Open()&&At(Second,RifleFull)&&
+                    L.Count(Box-1)==1&&!L.Count(Supply(0,41,true))&&L.Revision==V->Expected+2&&
+                    L.Count(RifleFull)==2&&GetWorld()->GetRealTimeSeconds()-KitMin<1.f,
+                    TEXT("release fills the selected twin immediately in one ledger transaction")))return;
+                Pic(TEXT("kit-desk-live"));
+                if(!Test(Open(Second),TEXT("press back into the exact empty shell using stored ammunition")))return;
             }
             if(Stage==856)
             {
