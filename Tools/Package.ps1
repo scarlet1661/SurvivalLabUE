@@ -4,7 +4,8 @@ param(
     [string]$Destination='',
     [switch]$Compiled,
     [switch]$Iterate,
-    [switch]$FileCache
+    [switch]$FileCache,
+    [switch]$LocalFabTrial
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
@@ -39,6 +40,15 @@ $paramsList=@('BuildCookRun','-WaitForUATMutex',"-project=$project",'-utf8output
     '-platform=Win64','-clientconfig=Development','-unattended','-cook','-map=/Game/Ridge/Maps/Fogline+/Game/Ridge/Maps/Ridge06+/Game/Ridge/Maps/NorthRidge+/Game/Ridge/Maps/TidalBasin+/Game/Ridge/Maps/TigerMouth+/Game/Ridge/Maps/MainHall+/Game/Ridge/Maps/CoreLab+/Game/Ridge/Maps/Campus',
     '-stage',"-stagingdirectory=$Destination",'-pak','-iostore','-compressed','-nodebuginfo','-nocrashreporter',
     "-additionalcookeroptions=$cookFlags")
+if($LocalFabTrial){
+    $trial=Join-Path $root 'Saved\FabTrial\Sample'
+    if([IO.Path]::GetFullPath($Destination) -ne [IO.Path]::GetFullPath($trial)){
+        throw 'Fab trial is for the isolated Saved/FabTrial/Sample directory only.'
+    }
+    $dir=Join-Path $root 'Content\FoglineLocalFab\Relay'
+    if(!(Test-Path -LiteralPath (Join-Path $dir 'SM_Relay_Breaker.uasset'))){throw 'Import the trial before cooking.'}
+    $paramsList+="-CookDir=$dir"
+}
 if($FileCache){$paramsList+="-CookOutputDir=$Destination-Cooked\Windows"}
 if($Iterate){$paramsList+='-iterate'}
 & $uat @paramsList

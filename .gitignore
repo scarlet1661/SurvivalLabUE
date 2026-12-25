@@ -21,3 +21,5 @@
 *.blend1
 /Content/Developers/
 /Content/Collections/
+# Fab source assets must stay local, outside the normal cooked Ridge tree.
+/Content/FoglineLocalFab/

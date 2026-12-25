@@ -18,6 +18,15 @@
 #include "FogPointerCheck.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/PointLight.h"
+#include "Engine/Texture2D.h"
+#include "Components/LightComponent.h"
+#include "EngineUtils.h"
+#include "PhysicsEngine/BodySetup.h"
+#include "Misc/PackageName.h"
 
 #if !UE_BUILD_SHIPPING
 // Uses normal input routing into the Canvas hotspots. No desktop input,
@@ -91,6 +100,7 @@ void ARidgeController::DisplayBench()
             }
             return;
         }
+        #include "FogFabCheck.inl"
         #include "FogHomeCheck.inl"
 #include "FogReadCheck.inl"
         switch(Stage)
