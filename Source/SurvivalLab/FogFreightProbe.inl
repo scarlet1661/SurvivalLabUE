@@ -40,6 +40,9 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFreightProbe")))
     };
     static FProbe P;
     static FFogCarryProbe Manifest;
+    static FFogClockProbe Schedule;
+    FString ClockCase;
+    const bool Timeline=FParse::Value(Cmd,TEXT("FreightSchedule="),ClockCase);
     if(!Stage)
     {
         if(!Guard(S.MapId==(Whole?2:0)&&S.bPractice&&!S.bEnded&&Began>0.,TEXT("correct rehearsal round")))return;
@@ -61,6 +64,12 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFreightProbe")))
         SetControlRotation(FRotator(-4.,0.,0.));
         Advance();return;
     }
+    if(Timeline&&S.bEnded)
+    {
+        Require(Schedule.Due&&P.World==GetWorld()&&P.Pawn==Ch&&Schedule.Complete(*Run),
+            TEXT("deadline expires through the return crossing with no extra settlement"));
+        EndBench();return;
+    }
     if(!(P.Span.IsValid()&&P.World==GetWorld()&&P.Pawn==Ch&&S.MapId==0&&
         !S.bEnded&&Run->Player().Body==Ch&&S.Elapsed>=P.Round&&Page==EFogPage::Field&&
         !bChangingWorld&&PlayerCameraManager&&PlayerCameraManager->FadeAmount<.98f))
@@ -79,6 +88,8 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFreightProbe")))
         if(!Guard(Feet.X>11360.&&Feet.X<11440.&&FMath::Abs(Feet.Z)<4.&&
             !Bridge.IsOpen()&&Bridge.Requests==0,TEXT("standing on source street before request")))return;
         if(CarryAcross&&!Guard(Manifest.Prepare(*Run)&&Total==2,TEXT("task items, mixed feeds, damaged plate, secure grid, clinical and excess load fixture")))return;
+        if(Timeline&&!Guard(Total==2&&!CarryAcross&&Schedule.Prepare(*Run,ClockCase),
+            TEXT("dispatch, receipt and air requests register once in the correct order")))return;
         P.Last=Feet;P.Clock=Now;P.Idle=P.Peak=FPlatformMemory::GetStats().UsedPhysical;
         Capture(TEXT("departure"));Advance();return;
     }
@@ -96,6 +107,10 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFreightProbe")))
         UE_LOG(LogTemp,Display,TEXT("FREIGHT_BREAK feet=%s last=%s gap=%.1f"),*Feet.ToString(),*P.Last.ToString(),P.MaxGap);
         Require(false,TEXT("ground, contiguous position, open path and no evacuation"));EndBench();return;
     }
+    if(Timeline&&!Schedule.Tick(*Run))
+    {
+        Require(false,TEXT("absolute appointments and progress through the actual floor change"));EndBench();return;
+    }
     if(CarryAcross&&!Manifest.Sample(*Run,P.Leg))
     {
         Require(false,TEXT("no loss or resets, one continuous action at the real floor seam"));EndBench();return;
@@ -105,6 +120,9 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFreightProbe")))
     {
         SetControlRotation(FRotator(-4.,Out?0.:180.,0.));
         if(Elapsed<.42f)return;
+        // Cross during the aircraft stop, after also sampling the inbound countdown.
+        if(Timeline&&Schedule.Order==2&&Out&&Elapsed<3.f)return;
+        if(Timeline&&Schedule.Order==2&&!Out&&S.Elapsed<Schedule.Air+39.f)return;
         if(Sprint!=bSprintLock)Press(EKeys::CapsLock);
         Inject(EKeys::W,true);
         P.PeakSpeed=0.;
@@ -148,6 +166,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFreightProbe")))
     }
     if(Elapsed<.6f)return;
     if(CarryAcross&&!Guard(Manifest.Complete(),TEXT("both floors crossed mid-action, one swapped pair and one spent dressing")))return;
+    if(Timeline&&!Guard(Schedule.Complete(*Run),TEXT("return board reports the original remaining time and completion")))return;
     if(!Guard(Bridge.Requests==(Turn?0:1)&&(!Delay||Turn||P.Blocked)&&(!AbortLoad||(P.Blocked&&Bridge.IsFailed()))&&
         (!Turn||(!Bridge.IsPending()&&!Bridge.HasChunk()))&&Feet.X<=11402&&
         P.Leg==Total&&P.Frames>300,TEXT("single instance or safe cancellation, returned to source")))return;

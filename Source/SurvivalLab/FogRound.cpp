@@ -35,10 +35,10 @@ void FFogRound::CarrierLeft(int32 Id)
 void AFogRun::TickRound(float Dt)
 {
     auto& S=R();
-    S.Elapsed+=Dt;
+    S.Elapsed=FMath::Min(S.Limit,S.Elapsed+Dt);
+    if(S.Elapsed>=S.Limit){EndRound(EFogOutcome::Expired);return;}
     if(S.MapId==1)TickTide();
     if(S.MapId==Fog::Lab)TickLab(Dt);
-    if(S.Elapsed>=S.Limit){EndRound(EFogOutcome::Expired);return;}
     TickFlights(Dt);
     if(S.bEnded)return;
     const FVector Here=Player().Body->FootPoint();

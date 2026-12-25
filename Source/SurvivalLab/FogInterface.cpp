@@ -474,7 +474,9 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         Type(PC->KeyName(EKeys::Two)+TEXT("    前往实验室"),X+207,Y+50,195,19,Blocker?Ash:Warm,Heavy);
         Type(TEXT("上楼到 A 或 B 口撤离"),X+20,Y+77,171,15,Paper);
         Type(Blocker?Blocker:TEXT("继续探索，保留物资和伤情"),X+207,Y+77,199,15,Blocker?Warm:Paper);
-        Type(PC->KeyName(EKeys::F)+TEXT("  取消     ·     行动仍在继续"),X+20,Y+101,382,14,Ash);
+        const float RaidRemaining=Run->TimeLeft();
+        Type(PC->KeyName(EKeys::F)+TEXT("  取消     ·     剩余 ")+Fog::Time(RaidRemaining)+TEXT("，换区不重置"),
+            X+20,Y+101,382,14,RaidRemaining<90.f?Warm:Ash);
     }
     if(S.MapId==Fog::Hall&&!Run->bLabChoice&&!FocusedView&&!Ch->bClose&&Me.Exit<0&&PC->Page==EFogPage::Field)
     {

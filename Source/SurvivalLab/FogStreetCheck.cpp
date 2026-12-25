@@ -225,7 +225,7 @@ void ARidgeController::StreetTest()
         if(Frame(TEXT("street-02-entry")))return;
         if(!Proof(S.MapId==Map&&S.City()&&!S.bPractice&&Run->Points.Num()==37&&S.Caches.Num()==35&&
             Run->YardLamps.Num()==(Campus?37:Lab?49:Hall?56:18)&&Run->IndoorPower.Num()==Run->YardLamps.Num()&&
-            Run->NightPower.Num()==Run->YardLamps.Num()&&S.Limit==(Campus?930:Lab?780:Hall?960:870)&&S.Contract<0&&S.Line.bGone&&!S.Line.bScheduled&&S.Runners.Num()>1,
+            Run->NightPower.Num()==Run->YardLamps.Num()&&S.Limit==(Campus?930:Landing?960:Lab?780:Hall?960:870)&&S.Contract<0&&S.Line.bGone&&!S.Line.bScheduled&&S.Runners.Num()>1,
             TEXT("fixed 35 district cases, two gates, timed free raid with rivals, no trial schedule")))return;
         int32 KeyFixtures=0;
         for(const auto& Lamp:Run->YardLamps)KeyFixtures+=Lamp&&Lamp->CastShadows?1:0;

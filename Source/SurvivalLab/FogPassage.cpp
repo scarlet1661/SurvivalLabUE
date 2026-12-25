@@ -30,15 +30,11 @@ namespace
     {
         FObjectAndNameAsStringProxyArchive Ar(Bytes,false);
         Ar.ArNoDelta=true;
-        // Keep reading 3/4 and keep writing them for unchanged manifests.
-        // Mission items are physical tiles. Only the facts not represented
-        // by those tiles and a selected reload need the extended record.
-        const bool Extended=Ar.IsSaving()&&S.Runners.ContainsByPredicate([](const FFogRunner& P){
-            return P.bRelayRead||P.bSpecial||P.bRecycled||P.AreaMask||P.NextSupply>=0;
-        });
-        int32 Schema=Extended?5:S.bRouteMuted?4:3,Serial=Trip,From=Fog::Hall,To=Fog::Lab;
+        // Only the visit changes on travel. New receipts carry one raid
+        // clock and absolute appointments, never new relative countdowns.
+        int32 Schema=6,Serial=Trip,From=Fog::Hall,To=Fog::Lab;
         Ar<<Schema<<Serial<<From<<To;
-        if(Schema<3||Schema>5||Serial!=Trip||From!=Fog::Hall||To!=Fog::Lab)return false;
+        if(Schema<3||Schema>6||Serial!=Trip||From!=Fog::Hall||To!=Fog::Lab)return false;
         if(Schema>=4)Ar<<S.bRouteMuted;
         if(Ar.IsLoading())S.bManualTrack=S.bRouteMuted;
         Ar<<Clock.Mode<<Clock.Offset;
@@ -84,6 +80,21 @@ namespace
         Ar<<Stream<<M.NextWound<<M.NextMark<<M.Debt<<M.Manual<<M.RealNow<<M.RevealAt<<M.LastHitReal;
         Ar<<C.Hold<<C.Beat<<C.Phase<<C.Pending<<C.Workload<<C.EffortTime;
         if(Ar.IsLoading())M.Stream.Initialize(Stream);
+        if(Schema>=6)
+        {
+            Ar<<S.Elapsed<<S.Limit<<S.Contract<<S.Chapter<<S.TrainAt<<S.AirAt<<W.Order;
+        }
+        else
+        {
+            // The old receipt has no event schedule. The clinical clock
+            // ticks from deployment in the original hall, including stops.
+            S.Elapsed=float(M.S.Clock);
+            S.Limit=Fog::RaidLimit(Fog::Hall);
+        }
+        const auto ValidTime=[](float T){return T==-1.f||(FMath::IsFinite(T)&&T>=0.f);};
+        if(S.Limit!=Fog::RaidLimit(Fog::Hall)||!FMath::IsFinite(S.Elapsed)||S.Elapsed<0.f||S.Elapsed>=S.Limit||
+            !ValidTime(S.TrainAt)||!ValidTime(S.AirAt)||W.Order<0||W.Order>2||
+            S.Contract<INDEX_NONE||S.Contract>=Fog::Guilds||S.Chapter<0)return false;
         if(Ar.IsError()||Bytes.IsError()||S.Level<0||S.Level>2||S.Kit<0||S.Kit>2||
             W.Gear.Num()!=int(ERidgeItem::Count)||!M.S.Ready()||!M.S.Alive()||M.S.Job.Active()||
             W.Link<=0||!FMath::IsFinite(W.Link)||W.Charge<0||W.Charge>W.ActiveCapacity||
@@ -100,7 +111,7 @@ namespace
         if(!Passage(Reader,Next,Trip,Clock)||Reader.Tell()!=Data.Num()||Next.bPractice!=(Trip==0))return false;
         Next.bStarted=Next.bIncoming=Next.bFromHall=true;
         Next.MapId=Fog::Lab;
-        Next.Limit=Fog::RaidLimit(Fog::Lab);
+        // Do not copy the old point ids. The lab owns its own doors and containers.
         Next.bIntroduction=false;
         Next.Random.Initialize(Next.Seed);
         Next.Line.bGone=true;
@@ -117,6 +128,9 @@ bool UFogVoyage::SealPassage(const FFogRunner& Traveller)
     FFogRound Next;
     Next.bPractice=Round.bPractice;Next.Level=Round.Level;Next.Kit=Round.Kit;Next.Paid=Round.Paid;
     Next.bRouteMuted=Round.bRouteMuted;
+    Next.Elapsed=Round.Elapsed;Next.Limit=Round.Limit;
+    Next.Contract=Round.Contract;Next.Chapter=Round.Chapter;
+    Next.TrainAt=Round.TrainAt;Next.AirAt=Round.AirAt;
     Next.Outfit=Round.Outfit;Next.Freight=Round.Freight;Next.Seed=Round.Seed^0x3be4a77f;
     Next.Hits=Round.Hits;Next.Sent=Round.Sent;Next.Blocks=Round.Blocks;
     Next.AIHits=Round.AIHits;Next.Actions=Round.Actions;Next.Trip=Round.Trip;

@@ -382,7 +382,7 @@ FString AFogRun::Prompt()const
             TEXT("F    提交回执并核验"):Id==Fog::Echo?TEXT("F    同步回声记录"):TEXT("F    给中继台接电");
     }
     if(Id==Fog::Relay)return R().RelayBy<0?TEXT("F    开启中继台"):!Ch.bRelayRead?TEXT("F    确认北线中继"):TEXT("北线已登记");
-    if(Id==Fog::Dispatch)return Ch.Order==0?TEXT("F    登记南线货单 A"):TEXT("货单已登记");
+    if(Id==Fog::Dispatch)return Ch.Order==0?TEXT("F    登记南线货单 A"):Ch.Order==1?TEXT("货单已登记"):TEXT("回执 B 已签收");
     if(Id==Fog::Receipt)return Ch.Order==1?TEXT("F    提交回执 B"):Ch.Order==0?TEXT("先在 A 站登记"):TEXT("联运已登记");
     if(Id==Fog::Echo)
     {
@@ -664,12 +664,18 @@ void AFogRun::Use(int32 Id,bool Inspect)
     }
     else if(Index==Fog::Dispatch)
     {
-        Who.Order=FMath::Max(Who.Order,1);Notify(Id,TEXT("货单已收好，接下来前往 B 站登记。"));
+        if(Who.Order>0)
+        {
+            Notify(Id,Who.Order==1?TEXT("货单已登记 · 去 B 站"):TEXT("回执 B 已签收"));
+            return;
+        }
+        Who.Order=1;Notify(Id,TEXT("货单已收好，接下来前往 B 站登记。"));
         Ch->Cue(TEXT("paper"),.39f);
     }
     else if(Index==Fog::Receipt)
     {
         if(Who.Order==0){Notify(Id,TEXT("需要先在南线 A 站登记。"));return;}
+        if(Who.Order==2){Notify(Id,GateNote(Fog::Train,Who));return;}
         Who.Order=2;
         if(S.TrainAt<0){S.TrainAt=S.Elapsed+24;S.News(TEXT("南线列车 24 秒后抵达。"));}
         Notify(Id,TEXT("回执已登记。成功撤离可得额外报酬。"));

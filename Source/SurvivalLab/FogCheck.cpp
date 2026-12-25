@@ -29,6 +29,7 @@
 #include "SceneView.h"
 #include "SceneViewExtension.h"
 #include "FogFreightCarry.h"
+#include "FogFreightClock.h"
 
 void ARidgeController::FogBench()
 {

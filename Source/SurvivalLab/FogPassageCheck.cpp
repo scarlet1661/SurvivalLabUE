@@ -56,6 +56,7 @@ bool ARidgeController::PassageTest(const FString& Route)
     const bool Power=Route==TEXT("HallPowerB"),Loss=Route==TEXT("HallLossB");
     const bool Parcel=FParse::Param(FCommandLine::Get(),TEXT("RidgeCrossLoad"));
     const bool Legacy=FParse::Param(FCommandLine::Get(),TEXT("RidgeLegacyCase"));
+    const bool LastSeconds=Loss&&FParse::Param(FCommandLine::Get(),TEXT("RidgeLastSeconds"));
     const bool Read=FParse::Param(FCommandLine::Get(),TEXT("RidgeCabinRead"));
     auto Test=[&](bool OK,const TCHAR* Label)
     {
@@ -125,7 +126,7 @@ bool ARidgeController::PassageTest(const FString& Route)
     }
     if(S.bFromHall&&Stage==0&&Elapsed>=.55f)
     {
-        if(!Test(V->Shift==EFogShift::Night&&V->ShiftHours>0&&L.Credits==1560&&S.Paid==240&&W.Vault.Num()==1&&!S.bIncoming&&S.MapId==Fog::Lab&&!S.bAway&&S.Limit==780&&!L.Returns&&L.Expeditions==1&&
+        if(!Test(V->Shift==EFogShift::Night&&V->ShiftHours>0&&L.Credits==1560&&S.Paid==240&&W.Vault.Num()==1&&!S.bIncoming&&S.MapId==Fog::Lab&&!S.bAway&&S.Limit==960&&S.Elapsed>15.f&&Fog::RaidLimit(Fog::Lab)==780&&!L.Returns&&L.Expeditions==1&&
             W.bHasPack&&W.Cargo.Num()==V->SampleCount&&W.Visited.IsEmpty()&&!S.Cache(0)->bSearched&&
             S.Trip>85&&!S.bLabAdmit&&!V->CrossingReady()&&!V->AcceptPassage()&&!V->RecoverPassage(),
             TEXT("real lab arrival keeps prior loot, resets map and consumes one ticket")))return true;
@@ -137,6 +138,14 @@ bool ARidgeController::PassageTest(const FString& Route)
         if((Parcel||Legacy)&&!Test(W.bEcho&&W.bRelayRead==Parcel&&W.Layout.FilterByPredicate([](const FFogTile& T){return T.Kind==FogStore::Echo;}).Num()==1&&
             FMath::IsNearlyEqual(Runner()->Pack()->CargoKg,.1f*W.KgTenths()),
             TEXT("one task case reaches the laboratory with correct weight")))return true;
+        if(LastSeconds)
+        {
+            if(!Test(W.Order==2&&S.TrainAt==962.f&&S.AirAt==956.f&&Run->TimeLeft()>0.f&&Run->TimeLeft()<2.f&&
+                !Run->Open(Fog::Train,W)&&!Run->Open(Fog::Air,W),TEXT("the regional lab has no outdoor exits or extra time")))return true;
+            if(!bObserved)
+                UE_LOG(LogTemp,Display,TEXT("REGION_LAST order=%d remaining=%.3f train=%.2f air=%.2f"),W.Order,Run->TimeLeft(),S.TrainAt,S.AirAt);
+            bObserved=true;return true;
+        }
         if(Frames&&!bObserved){TakeFrame(TEXT("passage-04-landing"));bObserved=true;return true;}
         UE_LOG(LogTemp,Display,TEXT("PASSAGE_IN shift=night trip=%d cargo=%d seconds=%.2f water=%.2f rev=%d"),L.Expeditions,
             W.Cargo.Num(),W.Condition.Sim.S.Clock,W.Condition.Sim.S.Water,L.Revision);
@@ -164,6 +173,11 @@ bool ARidgeController::PassageTest(const FString& Route)
         if(!Test(W.Layout.ContainsByPredicate([](const FFogTile& T){return T.Kind==FogStore::Echo;}),
             TEXT("task case occupies one actual bag cell before sealing")))return true;
     }
+    if(LastSeconds)
+    {
+        S.Elapsed=958.25f;S.TrainAt=962.f;S.AirAt=956.f;W.Order=2;
+        if(!Test(Run->TimeLeft()==1.75f,TEXT("leave B1 with 1.75 seconds remaining")))return true;
+    }
     W.LoadedLayers=5;
     auto& Plate=W.Worn.Details[FogStore::Vest].Front;Plate.Rank=1;Plate.Wear=9;
     W.Condition.Sim.S.Water=Runner()->Vitals->Status.Hydration=78.25f;
@@ -187,6 +201,9 @@ bool ARidgeController::PassageTest(const FString& Route)
     if(!Test(Shadow->Suspended()&&Shadow->Round.Runners.Num()==1&&Shadow->Round.bRouteMuted==S.bRouteMuted&&Shadow->Ledger.Key()==L.Key(),
         TEXT("new ledger reader sees same manifest")))return true;
     auto& Copy=Shadow->Round.Runners[0];
+    if(!Test(Shadow->Round.Elapsed==S.Elapsed&&Shadow->Round.Limit==S.Limit&&Copy.Order==W.Order&&
+        Shadow->Round.TrainAt==S.TrainAt&&Shadow->Round.AirAt==S.AirAt&&Shadow->Round.Contract==S.Contract&&
+        Shadow->Round.Chapter==S.Chapter,TEXT("same expedition clock, passenger receipt and arrivals on readback")))return true;
     if(!Test(Copy.bEcho==W.bEcho&&Copy.bMail==W.bMail&&Copy.bRelayRead==W.bRelayRead&&
         Copy.KgTenths()==W.KgTenths()&&Copy.Fitness.Stamina==Runner()->Vitals->Status.Stamina,
         TEXT("manifest preserves mission goods, mass and stamina before unloading the origin")))return true;
