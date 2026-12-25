@@ -1,4 +1,5 @@
 #include "FogService.h"
+#include "FogExitRows.h"
 #include "RidgeController.h"
 #include "FogWorkshop.h"
 #include "RidgeCharacter.h"
@@ -121,6 +122,7 @@ void ARidgeHUD::FieldOverview(ARidgeController* PC,AFogRun* Run)
     Type(Fog::DistrictAt(W.Body->FootPoint(),S.MapId),A+17,T+60,155,16,Paper);
     Type(S.bPractice?FString(TEXT("无损演练")):Fog::Grade(S.Level),A+171,T+60,Span-189,15,Ash,Body,1);
     Panel(A+17,T+79,Span-34,1,Rule);
+    FFogExitRows ExitRows;
     for(int I=0;I<(S.City()?2:5);++I)
     {
         const int Gate=I+Fog::West;
@@ -129,8 +131,9 @@ void ARidgeHUD::FieldOverview(ARidgeController* PC,AFogRun* Run)
         const float H=T+101+I*31;
         Glyph(Open?Icon::Gate:Icon::BoxLock,A+18,H-8,16,Color);
         Type(Run->PlaceName(Gate),A+42,H,116,17,Color,Heavy);
-        Type(Run->GateNote(Gate,W),A+163,H,Span-178,15,Paper,Body,1);
+        ExitRows.Rows.Add({Run->GateNote(Gate,W),Color});
     }
+    ExitRows.Draw(*this,A+168,T+101,Span-183,31);
     Panel(A+17,T+246,Span-34,1,Rule);
     Type(Fog::Quiet(S)?FString(TEXT("静默中")):S.MapId==1?Fog::Basin::State(S.Elapsed):FString(TEXT("距浓雾")),
         A+17,T+271,216,16,Steel);

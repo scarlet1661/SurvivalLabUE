@@ -286,6 +286,10 @@ void ARidgeController::CabinBench()
         case 4019:
             if(!Check(Page==EFogPage::Itinerary&&PanelReturn==EFogPage::Depot&&PreviewField==V->MapId,
                 TEXT("first trip can be previewed from the bunk")))return;
+            if(!bObserved&&FParse::Param(FCommandLine::Get(),TEXT("RidgeSheet")))
+            {
+                Shot(TEXT("itinerary"));bObserved=true;return;
+            }
             Hotkey(EKeys::Right);Hotkey(EKeys::Escape);break;
         case 4020:
             if(!Check(Page==EFogPage::Depot&&V->MapId==0&&L.Credits==V->SampleCount&&L.Revision==V->Expected,
@@ -294,6 +298,19 @@ void ARidgeController::CabinBench()
         case 4021:
             if(!Check(Here()&&Room->Target()!=4&&FVector::Dist(ProbeOrigin,Ch->GetActorLocation())<2.,
                 TEXT("trip cancel stays in the same room without radio interaction")))return;
+            if(!FParse::Param(FCommandLine::Get(),TEXT("RidgeSheet"))){Advance(1);return;}
+            Room->Show(ECabinPage::Passage);Hotkey(EKeys::Four);break;
+        case 4022:
+            if(!Check(Room->Panel==ECabinPage::Mess,TEXT("barracks sheet from passage")))return;
+            Shot(TEXT("barracks"));break;
+        case 4023:
+            Hotkey(EKeys::Escape);Room->Show(ECabinPage::Berth);break;
+        case 4024:
+            if(!Check(Room->Panel==ECabinPage::Berth,TEXT("rest sheet ready before confirmation")))return;
+            Shot(TEXT("berth"));break;
+        case 4025:
+            Hotkey(EKeys::Escape);
+            if(!Check(Here()&&L.Revision==V->Expected,TEXT("no rest or meal confirmed when inspecting")))return;
             Advance(1);return;
         case 0:
             if(Elapsed<1.f)return;
@@ -1905,7 +1922,17 @@ void ARidgeController::CabinBench()
         Hotkey(EKeys::F3);
         Hotkey(EKeys::Escape);Hotkey(EKeys::One);Hotkey(EKeys::Three);
         if(!Check(Room->DeckShift==0&&Room->Wheels.Num()==3&&Room->Panel==ECabinPage::Room,TEXT("maintenance uses real deck assets, independent of live inventory")))return;
-        Hotkey(EKeys::Escape);Hotkey(EKeys::F4);
+        Hotkey(EKeys::Escape);
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeSheet"))){Advance(1991);return;}
+    }
+    if(Stage==1991||Stage==1902)
+    {
+        if(Stage==1991)
+        {
+            if(!Check(Room->Panel==ECabinPage::Maintenance,TEXT("interrupted valve task has a return choice")))return;
+            if(!bObserved){Shot(TEXT("deck-pause"));bObserved=true;return;}
+        }
+        Hotkey(EKeys::F4);
         if(!Check(Page==EFogPage::Depot&&Room->DeckShift<0&&LockerSave.Cards==0&&L.Credits==1800,
             TEXT("maintenance reaches preparation in two inputs without awarding unfinished work")))return;
         Hotkey(EKeys::Escape);Room->Show(ECabinPage::Deck);Hotkey(EKeys::Three);

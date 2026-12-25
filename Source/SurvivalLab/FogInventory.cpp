@@ -416,6 +416,8 @@ void ARidgeHUD::DrawPockets(ARidgeController* PC,const FFogEquipment& Rig,float 
         Type(TEXT("小袋"),Small,Y+QuickSide*1.5f+10,X+QuickWidth-Small,14,Ash,Body,.5f);
     }
     const int Hover=PocketCellAt(CursorPos);
+    const bool CountOnly=QuickSide<29.f&&(Home||Length-QuickWidth>=79.f);
+    bool CountShown=false;
     const int Anchor=Rig.PocketAnchor(Kind,Hover);
     const bool Fits=Active&&Anchor>=0&&Rig.PocketFits(Kind,Anchor,DragQuick);
     for(int I=0;I<Grid.Tiles.Num();++I)
@@ -444,11 +446,20 @@ void ARidgeHUD::DrawPockets(ARidgeController* PC,const FFogEquipment& Rig,float 
             }
             const bool FullReadout=FogStore::IsMag(K)&&QuickSide>=36.f;
             const float Badge=FMath::Min(QuickSide,FullReadout?43.f:N>9?33.f:27.f);
-            const FString Amount=FullReadout?FString::Printf(TEXT("%d/%d"),N,FogStore::ClipSize(K)):LexToString(N)+TEXT("发");
+            const FString Amount=FullReadout?FString::Printf(TEXT("%d/%d"),N,FogStore::ClipSize(K)):
+                CountOnly?LexToString(N):LexToString(N)+TEXT("发");
+            CountShown|=CountOnly;
             Panel(A+QuickSide-Badge,B+D-16,Badge,16,Veil);
-            Type(Amount,A+QuickSide-Badge,B+D-8,Badge,14,N?Ivory:Warm,Body,.5f);
+            Type(Amount,A+QuickSide-Badge,B+D-8,Badge,CountOnly?16:14,N?Ivory:Warm,CountOnly?Dial:Body,.5f);
         }
         Buttons.Add({{A,B},{QuickSide,D},EKeys::F7,I});
+    }
+    if(CountShown)
+    {
+        // Keep the same pitch as the pack and locker when dragging between grids.
+        const bool Beside=Length-QuickWidth>=79;
+        Type(TEXT("弹量 / 发"),Beside?X+QuickWidth+7:X,Beside?Y+QuickSide:Y+RowsHeight+12,
+            Beside?Length-QuickWidth-7:Length,15,Paper);
     }
     if(Active&&Hover>=0&&PackDrag(PC,CursorPos,true))return;
     if(Active&&Anchor>=0)

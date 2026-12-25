@@ -82,6 +82,11 @@ void FClinicCanvas::Write(const FString& Label,float X,float Mid,float W,float S
     if(FogCopy::Enabled())FogCopy::Record(TEXT("Clinic"),int32(Control.Page),-1,Label,X,Mid,W,Size,Fit);
 #endif
     const auto ScreenPoint=FVector2f(X+(W-float(Extent.X)*Fit)*Align,Mid-float(Extent.Y)*Fit*.5f);
+#if WITH_EDITOR
+    if(FogCopy::Requested==GFrameCounter)
+        FogCopy::LineBox(TEXT("Clinic"),int32(Control.Page),Label,UI.Absolute(FVector2D(ScreenPoint)),
+            FVector2D(Extent)*double(Fit*UI.Scale),Fit,Size*Fit*UI.Scale);
+#endif
     FSlateDrawElement::MakeText(List,Base++,Geo.ToPaintGeometry(FVector2f(Extent),FSlateLayoutTransform(Fit,ScreenPoint)),
         Label,Info,ESlateDrawEffect::None,Gray(Ink));
 }

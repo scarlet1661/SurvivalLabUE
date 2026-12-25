@@ -1,4 +1,5 @@
 #include "FogService.h"
+#include "FogExitRows.h"
 #include "FogAmounts.h"
 #include "RidgeController.h"
 #include "FogWorkshop.h"
@@ -97,6 +98,7 @@ void ARidgeHUD::DistrictMap(ARidgeController* PC,AFogRun* Run)
     Type(TEXT("撤离口"),A,Y+410,145,20,Ivory,Heavy);
     Type(TEXT("选择一行可直接标记"),A+154,Y+411,267,14,Ash,Body,1);
     const float GateHeight=32.f;
+    FFogExitRows ExitRows;
     for(int I=0;I<5;++I)
     {
         const int Gate=I+Fog::West;
@@ -109,9 +111,10 @@ void ARidgeHUD::DistrictMap(ARidgeController* PC,AFogRun* Run)
         FString GateName=Fog::Site(Gate);
         GateName.RemoveFromEnd(FString::Printf(TEXT(" %02d"),I+1));
         Type(GateName,A+66,T+18,114,16,Target==Gate?Warm:Ivory,Heavy);
-        Type(Run->GateNote(Gate,W),A+181,T+18,227,15,Color,Body,1);
+        ExitRows.Rows.Add({Run->GateNote(Gate,W),Color});
         Buttons.Add({{A,T},{421,GateHeight-1},EKeys::F8,Gate});
     }
+    ExitRows.Draw(*this,A+184,Y+450,224,GateHeight);
     Glyph(Icon::Radio,A+7,Y+603,19,Steel);
     Type(TEXT("广播"),A+34,Y+613,46,15,Steel,Heavy);
     Type(S.HeardStation()?S.RadioLog:Fog::Quiet(S)?TEXT("浓雾静默"):TEXT("暂无消息"),

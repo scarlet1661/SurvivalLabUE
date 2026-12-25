@@ -1,5 +1,9 @@
 #include "RidgeController.h"
 #include "FogGridLayers.h"
+#if WITH_EDITOR
+#include "FogCabin.h"
+#include "FogRecord.h"
+#endif
 #include "FogStyle.h"
 #include "Engine/Canvas.h"
 #include "CanvasItem.h"
@@ -125,6 +129,16 @@ void ARidgeHUD::Type(const FString& Text,float X,float MidY,float W,float Size,F
     Line.Scale=FVector2D(Fit,Fit);
     Line.Position=FVector2D(FMath::RoundToDouble(Left+X*Scale+(MaxPx-Extent.X*Fit)*Align),
         FMath::RoundToDouble(Top+MidY*Scale-Extent.Y*Fit*.5));
+#if WITH_EDITOR
+    if(FogCopy::Requested==GFrameCounter)
+        if(const auto* OwnerPC=Cast<ARidgeController>(PlayerOwner))
+        {
+            const AFogCabin* Cabin=OwnerPC->Quarters.Get();
+            const bool Inside=OwnerPC->Page==EFogPage::Field&&Cabin&&Cabin->Inside();
+            FogCopy::LineBox(Inside?TEXT("Cabin"):TEXT("Fog"),Inside?int32(Cabin->Panel):int32(OwnerPC->Page),
+                Text,Line.Position,Extent*Fit,Fit,Size*Scale*Fit);
+        }
+#endif
     FogSheet::FScope Words(Canvas,FogSheet::Text);
     Canvas->DrawItem(Line);
 }

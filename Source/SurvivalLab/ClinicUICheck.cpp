@@ -269,7 +269,16 @@ void ARidgeController::ClinicUIBench()
     case 25:
         Require(FVector::Dist2D(Runner()->GetActorLocation(),Patient->GetOwner()->GetActorLocation())<310.,TEXT("place the actual patient ahead"));
         TabTo(Panel::Gear);break;
-    case 26:Click(Op::Slot,0);break;
+    case 26:
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeSheet")))
+        {
+            Check(Panel::Gear);TabTo(Panel::Course);Advance(96);return;
+        }
+        Click(Op::Slot,0);break;
+    case 96:
+        Check(Panel::Course);TakeFrame(TEXT("care-course-items"));TabTo(Panel::Gear);Advance(97);return;
+    case 97:
+        Check(Panel::Gear);Click(Op::Slot,0);Advance(27);return;
     case 27:
         Require(Person->Drive.Slot==0&&Store->Kit.Loaded[0]==30,TEXT("equip from the gear panel"));
         BenchTaps.Add(EKeys::Tab);break;

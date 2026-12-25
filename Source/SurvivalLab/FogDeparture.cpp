@@ -144,11 +144,16 @@ void ARidgeHUD::Departure(ARidgeController* PC)
         }
         const float Base=Tasks+45+67*I;
         Glyph(I?Icon::Route:Icon::File,X+2,Base-11,22,Tag);
-        Type(I?Task.Title:Job.Name,X+37,Base,!I&&Job.Ammo!=INDEX_NONE&&!Practice?109:198,20,Ivory,Heavy);
+        const bool AmmoBonus=!I&&Job.Ammo!=INDEX_NONE&&!Practice;
+        Type(I?Task.Title:Job.Name,X+37,Base,AmmoBonus?109:198,20,Ivory,Heavy);
         if(I||Guild>=0)
-            Type(TEXT("+ ")+Credit(I?Task.Price+Rank*320:Job.Reward+Rank*240),X+250,Base,116,19,Tag,Dial,1);
-        if(!I&&Job.Ammo!=INDEX_NONE&&!Practice)
-            Type(TEXT("+ ")+FogStore::Label(Job.Ammo),X+150,Base,98,15,Moss,Body,1);
+        {
+            const FString Payout=TEXT("+ ")+Credit(I?Task.Price+Rank*320:Job.Reward+Rank*240);
+            const float AmountWidth=AmmoBonus?FMath::Min(116.f,FMath::CeilToFloat(TypeWidth(Payout,19,Dial))+2.f):116.f;
+            Type(Payout,X+366-AmountWidth,Base,AmountWidth,19,Tag,Dial,1);
+            if(AmmoBonus)Type(TEXT("+ ")+FogStore::Label(Job.Ammo),X+150,Base,210-AmountWidth,15,Moss,Body,1);
+        }
+        else if(AmmoBonus)Type(TEXT("+ ")+FogStore::Label(Job.Ammo),X+150,Base,216,15,Moss,Body,1);
         const bool Scheduled=Saved?S.Line.bScheduled:Leg==L.LineRuns%3;
         const auto About=I?(Scheduled?TEXT("复线   /   取橙箱 · 到站核验 · 撤离"):TEXT("复线   /   本区加单 · 只结酬金")):
             Guild<0?TEXT("未接委托 · 自选撤离口"):TEXT("委托   /   达标后撤离交付");

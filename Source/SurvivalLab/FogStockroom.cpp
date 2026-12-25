@@ -365,6 +365,13 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
         Type(TEXT("拖至胸挂或装备位穿戴"),X+148,Start+119,Span-148,14,Ash,Body,1);
     }
     Box(X,Y+703,127,38,PC->KeyName(EKeys::J)+TEXT("  整理全柜"),EKeys::J,true);
-    Box(X+133,Y+703,106,38,L.Tier==3?FString(TEXT("已满级")):TEXT("U 扩建 ")+Credit(1600+1100*L.Tier),EKeys::U,L.Tier<3);
-    Box(X+245,Y+703,115,38,L.Locker?TEXT("已开保险仓"):TEXT("I 保险仓 2500"),EKeys::I,!L.Locker);
+    auto Upgrade=[&](float LeftX,float Width,FKey Key,const TCHAR* Action,const TCHAR* Owned,bool CanBuy,int Cost)
+    {
+        Box(LeftX,Y+703,Width,38,CanBuy?FString():FString(Owned),Key,CanBuy);
+        if(!CanBuy)return;
+        Type(PC->KeyName(Key)+TEXT("  ")+Action,LeftX+5,Y+713,Width-10,15,Ivory,Heavy,.5f);
+        Type(Credit(Cost),LeftX+5,Y+731,Width-10,15,Warm,Dial,.5f);
+    };
+    Upgrade(X+133,106,EKeys::U,TEXT("扩建"),TEXT("已满级"),L.Tier<3,1600+1100*L.Tier);
+    Upgrade(X+245,115,EKeys::I,TEXT("保险仓"),TEXT("已开保险仓"),!L.Locker,2500);
 }

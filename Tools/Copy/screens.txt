@@ -23,6 +23,7 @@ Fog.Fabricate|制作路径|从配方或材料展开详情|FogWorkDesk FogWorksho
 Fog.Service|维修服务|查看、交付与取回|FogService*
 Fog.FieldOrders|行动任务|局内任务页分支|FogFieldTabs FogAssignments FogOrders
 Fog.Presets|配装预设|取用或覆盖预设|FogDepot FogWorkshop FogLoadout
+Fog.Itinerary|行程图|整备首页查看各区目标、路线与撤离条件|FogDeparture:Itinerary FogControls:Hotkey
 Cabin.Room|船舱|进入舱室、热点与返回|FogCabin FogCabinUI FogCabinControl FogRoom FogBerth
 Cabin.Passage|公共区|打开公共区设施|FogCabinUI FogCabinControl FogPassage
 Cabin.Deck|甲板调度|选择出发与活动|FogCabinUI FogCabinDeck FogCabinControl

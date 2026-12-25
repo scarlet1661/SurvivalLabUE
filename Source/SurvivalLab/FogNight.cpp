@@ -145,7 +145,7 @@ void ARidgeHUD::NightDesk(ARidgeController* PC)
         Type(Filed?Ready?SiteId?TEXT("昨日  17:40    已签收"):TEXT("昨日  17:40    无人接班"):
              SiteId?TEXT("17:40    交班回执"):TEXT("17:40    十七码头频段"):
              SiteId?TEXT("在东窗台拓印回执"):TEXT("在旧录音机抄下频段"),B+18,A+61,408,22,Filed?Ivory:Paper,Heavy);
-        Type(Filed?Desk(SiteId).Recording:TEXT("选择行动区    /    成功撤离后带回"),B+19,A+90,397,15,Ash);
+        Type(Filed?Desk(SiteId).Recording:SiteId?TEXT("选择沉泵湾    /    带着回执撤离"):TEXT("选择北岭    /    抄录后撤离"),B+19,A+90,397,15,Ash);
         Buttons.Add({{B,A},{444,111},SiteId?EKeys::Two:EKeys::One});
     }
     Panel(B,T+240,444,152,Shade);

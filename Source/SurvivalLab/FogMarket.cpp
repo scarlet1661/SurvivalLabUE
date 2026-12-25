@@ -205,7 +205,9 @@ void ARidgeHUD::Market(ARidgeController* PC)
     int Pending=0;
     for(const auto& T:L.Listings)Pending+=ConsignValue(T.Kind,T.State);
     Type(Pending?TEXT("寄售 · 正式行动后到账"):TEXT("寄售"),X,OrderY+135,200,17,Paper,Heavy);
-    Type(Pending?Credit(Pending):FString(TEXT("下场正式行动结束后到账")),X+(Pending?202:112),OrderY+135,Pending?158:248,17,Pending?Warm:Ash,Body,1);
+    const FString EmptyBoard=Selling?FString::Printf(TEXT("可用 %d 格"),FFogLedger::ListingLimit-L.Listings.Num()):
+        FString(TEXT("下场正式行动结束后到账"));
+    Type(Pending?Credit(Pending):EmptyBoard,X+(Pending?202:112),OrderY+135,Pending?158:248,17,Pending?Warm:Ash,Body,1);
     for(int I=0;I<FFogLedger::ListingLimit;++I)
     {
         const float A=X+I*122,T=OrderY+157;
