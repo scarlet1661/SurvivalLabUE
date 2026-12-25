@@ -95,8 +95,12 @@ bool UFogVisit::Preview(const FString& Text)
 {
     bHostChoice=false;
     if(!FFogCard::Decode(Text,Card))
-    {Notice=TEXT("没找到有效的局域网邀请，请向主人索取新邀请。");return false;}
-    Notice=TEXT("请核对下方地址，只加入认识的队友。");
+    {
+        Notice=Text.TrimStartAndEnd().StartsWith(TEXT("RAID1|"))?TEXT("这是组队邀请 · 去出击页按 I 再按 V"):
+            TEXT("营地邀请无效 · 请主人按 R 换新后重发");
+        return false;
+    }
+    Notice=TEXT("核对地址后申请 · 还需主人确认你的呼号");
     return true;
 }
 
@@ -122,7 +126,7 @@ bool UFogVisit::OfferKey(AFogCabin& Cabin,FKey K)
     {
         Card={};
         bHostChoice=Eligible(PC);
-        Notice=bHostChoice?TEXT("确认后开启局域网来访，离开后邀请失效。"):TEXT("需本人在登记地块搭好帐篷才能邀请。");
+        Notice=bHostChoice?TEXT("开启后再复制邀请 · 离开后邀请失效"):TEXT("需本人在登记地块搭好帐篷才能邀请。");
     }
     else if(K==EKeys::V)
     {

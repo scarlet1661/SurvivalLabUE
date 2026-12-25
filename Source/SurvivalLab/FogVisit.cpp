@@ -44,7 +44,7 @@ void UFogVisit::Invite()
     if(Side!=Resident||Guest.IsValid()||!Addresses.IsValidIndex(Adapter))return;
     Card={Addresses[Adapter],FGuid::NewGuid()};
     Expires=FPlatformTime::Seconds()+300.;
-    Notice=TEXT("复制后私下发给队友，五分钟内可申请一次。");
+    Notice=TEXT("只发给队友 · 5 分钟内可申请一次");
 }
 
 bool UFogVisit::Assemble(ARidgeController& PC)
@@ -92,7 +92,7 @@ void UFogVisit::Receive(ARidgeController& PC,int32 Spot,uint8 Fixtures,bool Lamp
     if(Side!=Visitor||PC.GetNetMode()!=NM_Client||bLeaving||Lot>=0||bEntered)return;
     if(Spot<0||Spot>=FogReach::Plots||Fixtures>15){Home(PC);return;}
     Lot=Spot;Built=Fixtures;bLit=Lamp;bSouth=South;
-    Notice=TEXT("已获准来访。箱子、设施和个人档案仅主人可管理。");
+    Notice=TEXT("主人已确认 · 可参观营地，主箱和设施上锁");
     HintUntil=FPlatformTime::Seconds()+5.;
 }
 
@@ -182,7 +182,7 @@ void UFogVisit::Step(ARidgeController& PC)
     if(Side!=Resident)return;
     const double Now=FPlatformTime::Seconds();
     if(Card.Token.IsValid()&&Now>=Expires)
-    {Card={};Notice=TEXT("上次邀请已过期。按 R 重新邀请。");}
+    {Card={};Notice=TEXT("旧邀请已过期 · 请把新邀请发给队友");}
     if(Guest.IsValid())
     {
         if(RefusedAt&&Now-RefusedAt>1.5)
@@ -235,7 +235,7 @@ bool UFogVisit::Key(ARidgeController& PC,FKey K)
         if(K==EKeys::C&&Card.Token.IsValid()&&FPlatformTime::Seconds()<Expires)
         {
             FPlatformApplicationMisc::ClipboardCopy(*Card.Encode());
-            Notice=TEXT("邀请已复制。提醒队友从荒地地图按 I 再按 V。");
+            Notice=TEXT("已复制营地邀请 · 队友在荒地地图按 I 再按 V");
         }
         if(K==EKeys::N&&bGranted)EndGuest(PC);
         return true;

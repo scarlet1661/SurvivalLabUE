@@ -38,12 +38,13 @@ bool UFogParty::Preview(const FString& Text)
     if(P.Num()!=5||P[0]!=TEXT("RAID1")||(P[1]!=TEXT("0")&&P[1]!=TEXT("1"))||
         (P[2]!=TEXT("0")&&P[2]!=TEXT("1"))||!FFogCard::Decode(TEXT("FOG1|")+P[3]+TEXT("|")+P[4],Card))
     {
-        Hint=TEXT("请复制有效的局域网行动邀请。营地邀请不能用于行动。");
+        Hint=P.Num()&&P[0]==TEXT("FOG1")?TEXT("这是营地邀请 · 去荒地地图按 I 再按 V"):
+            TEXT("组队邀请无效 · 请房主按 R 换新后重发");
         return false;
     }
     Field=P[1]==TEXT("1")?1:0;
     bOpposed=P[2]==TEXT("1");
-    Hint=TEXT("请和队友核对地址、地图和玩法。按 Enter 加入。");
+    Hint=TEXT("尚未加入 · 请与房主核对地址、地图和玩法");
     return true;
 }
 
@@ -52,7 +53,7 @@ void UFogParty::Renew()
     if(Role!=Owner||bLive||bClosing||!Addresses.IsValidIndex(Adapter))return;
     Card={Addresses[Adapter],FGuid::NewGuid()};
     Expires=FPlatformTime::Seconds()+300.;
-    Hint=TEXT("将邀请私下发给队友。开局后停止接收新成员。");
+    Hint=TEXT("邀请只发给队友 · 开局后不能加入");
 }
 
 int UFogParty::Seats()const
@@ -76,7 +77,7 @@ bool UFogParty::Allows(const FString& Options)const
 
 void UFogParty::Admitted(ARidgeController& PC)
 {
-    if(Role==Owner)Hint=TEXT("新成员正在进入。全员准备后由房主开始。");
+    if(Role==Owner)Hint=TEXT("成员正在进入 · 全员准备后由房主开始");
 }
 
 void UFogParty::Left(AController* PC)
@@ -127,7 +128,7 @@ bool UFogParty::Assemble(AFogRun& Match)
         Renew();
     }
     if(!bLive&&Card.Token.IsValid()&&FPlatformTime::Seconds()>=Expires)
-    {Card={};Hint=TEXT("邀请已过期，按 R 获取新邀请。");}
+    {Card={};Hint=TEXT("旧邀请已过期 · 请把新邀请发给队友");}
     int Count=0,Ready=0;
     for(auto& W:Match.R().Runners)if(W.IsActive())
     {
@@ -158,7 +159,7 @@ void UFogParty::Start(ARidgeController& PC)
         All.Add(W.Body.Get());
     }
     if(All.Num()<2||All.Num()!=Seats()||All.Num()>Limit)
-    {Hint=TEXT("至少需要两名到场并准备好的成员。");return;}
+    {Hint=TEXT("至少 2 人 · 全员到齐并准备后才能开始");return;}
     // Rival insertions use the established field entry points. A party stays together.
     static const FVector Starts[]={{4820,100,93},{-3750,-2450,93},{3760,2420,93}};
     FVector Landing[Limit];

@@ -28,13 +28,13 @@ void UFogVisit::DrawOffer(ARidgeHUD& H,const AFogCabin& Cabin)const
     const auto& Camp=Cabin.PC->Voyage()->Ledger.Camp;
     const bool Ready=Camp.Home(FogReach::Member(*Cabin.PC),Camp.Lot);
     const bool Joining=Card.Token.IsValid();
-    Sheet(H,TEXT("营地来访"),TEXT("局域网   /   两人同行"));
+    Sheet(H,TEXT("营地来访"),TEXT("可信局域网 · 仅 1 名访客 · 主人须在线"));
     H.Box(X+35,Y+120,383,59,TEXT("H  邀请队友"),EKeys::H,bHostChoice);
-    H.Box(X+442,Y+120,383,59,TEXT("V  粘贴邀请"),EKeys::V,Joining);
+    H.Box(X+442,Y+120,383,59,TEXT("V  粘贴营地邀请"),EKeys::V,Joining);
     H.Type(Ready?TEXT("我的营地   /   ")+FogReach::Name(Camp.Lot):FString(TEXT("扎营后可邀请队友。")),X+36,Y+211,380,18,Moss);
     H.Type(Joining?Card.Address:FString(TEXT("未扎营也可以去做客。")),X+443,Y+211,381,18,Joining?Warm:Moss);
-    H.Type(TEXT("两人可以一起走动。来访期间，主箱、物资和操作权限均不开放。"),X+35,Y+273,788,18,Paper);
-    H.Type(TEXT("彼此的出身、委托、回执和储物柜不会随邀请分享。"),X+35,Y+305,788,18,Paper);
+    H.Type(TEXT("来访期间仅可参观 · 主箱、物资和设施上锁"),X+35,Y+273,788,18,Paper);
+    H.Type(TEXT("个人档案、委托、回执和储物柜互不可见"),X+35,Y+305,788,18,Paper);
     H.Type(Notice,X+35,Y+352,788,19,Warm,Heavy);
     H.Box(X+35,Y+415,190,49,TEXT("Esc  返回地图"),EKeys::Escape);
     if(Joining||bHostChoice)
@@ -49,12 +49,12 @@ void UFogVisit::Draw(ARidgeHUD& H,const ARidgeController& PC)const
     if(bLeaving||!bEntered)
     {
         H.Panel(0,0,H.Width,H.Height,Carbon);
-        H.Type(bLeaving?TEXT("正在回舰"):Side==Visitor?TEXT("等候主人确认"):TEXT("正在前往营地"),
+        H.Type(bLeaving?TEXT("正在回舰"):Side==Visitor?TEXT("等候主人确认呼号"):TEXT("正在前往营地"),
             X+40,Y+146,780,31,Ivory,Heavy,.5f);
         if(Side==Visitor&&!bLeaving)
         {
             H.Type(TEXT("本次呼号    ")+Caller,X+40,Y+231,780,28,Moss,Heavy,.5f);
-            H.Type(TEXT("请将这个临时呼号告诉队友。"),X+40,Y+293,780,19,Paper,Body,.5f);
+            H.Type(TEXT("请把本次呼号告诉主人。"),X+40,Y+293,780,19,Paper,Body,.5f);
             H.Box(X+324,Y+370,212,51,TEXT("G  取消并回舰"),EKeys::G);
         }
         return;
@@ -92,14 +92,15 @@ void UFogVisit::Draw(ARidgeHUD& H,const ARidgeController& PC)const
     }
     else
     {
-        H.Type(Card.Token.IsValid()?Card.Address:FString(TEXT("未发出有效邀请")),X+35,Y+144,490,24,Ivory,Heavy);
-        if(Card.Token.IsValid())
+        const bool Valid=Card.Token.IsValid()&&Now<Expires;
+        H.Type(Valid?Card.Address:FString(TEXT("邀请失效 · 按 R 换新")),X+35,Y+144,490,24,Ivory,Heavy);
+        if(Valid)
             H.Type(FString::Printf(TEXT("邀请有效   %d 秒"),FMath::Max(0,FMath::CeilToInt32(Expires-Now))),
                 X+555,Y+144,270,18,Moss,Heavy,1);
-        H.Type(TEXT("一次只邀请一位队友。对方请求来访后，你还需要核对呼号。"),X+35,Y+205,790,18,Paper);
+        H.Type(TEXT("只接待 1 名访客 · 核对呼号后再允许来访"),X+35,Y+205,790,18,Paper);
         if(!RefusedAt)
         {
-            if(Card.Token.IsValid())H.Box(X+35,Y+254,243,52,TEXT("C  复制邀请"),EKeys::C,true);
+            if(Valid)H.Box(X+35,Y+254,243,52,TEXT("C  复制营地邀请"),EKeys::C,true);
             H.Box(X+307,Y+254,243,52,TEXT("R  换新邀请"),EKeys::R);
             if(Addresses.Num()>1)H.Box(X+580,Y+254,245,52,TEXT("T  切换地址"),EKeys::T);
         }

@@ -79,6 +79,37 @@ void UFogVisit::Test(ARidgeController& PC)
         return L.Key()==Prior&&L.Placed()&&L.Credits==(Host?4381:813)&&L.Returns==(Host?4:0)&&
             (Host?(L.Camp.Home(Member,Plot)&&L.Camp.Cargo.Num()==1&&L.Camp.Cargo[0].State.Layers==37):!L.Camp.Pitched());
     };
+    if(Phase!=0&&FParse::Param(FCommandLine::Get(),TEXT("RidgeInvitePreview")))
+    {
+        if(Age<.2||!Check(PC.GetNetMode()==NM_Standalone&&Side==Off&&!PC.bChangingWorld&&Stable()&&bOffer,
+            TEXT("visit offer stays offline with independent records")))return;
+        switch(Phase)
+        {
+        case 1:
+            if(Frame(1,TEXT("Offer")))return;
+            if(!Check(!Preview(TEXT("RAID1|1|0|127.0.0.1:7777|1234567890ABCDEF1234567890ABCDEF"))&&
+                Notice.Contains(TEXT("出击页"))&&!bHostChoice&&!Card.Token.IsValid(),
+                TEXT("room invitation points to departure and clears host option")))return;
+            Next(701);return;
+        case 701:
+            if(Frame(2,TEXT("RoomInstead")))return;
+            if(!Check(Preview(TEXT("FOG1|127.0.0.1:7777|1234567890ABCDEF1234567890ABCDEF"))&&
+                Card.Token.IsValid()&&Notice.Contains(TEXT("确认"))&&!bGranted&&!bEntered,
+                TEXT("camp preview needs confirmation and no admission")))return;
+            Next(702);return;
+        case 702:
+            if(Frame(3,TEXT("Request")))return;
+            if(!Check(!Preview(TEXT("FOG1|127.0.0.1:7777|001"))&&!Card.Token.IsValid()&&Notice.Contains(TEXT("按 R")),
+                TEXT("broken invitation clears old address and explains renewal")))return;
+            Next(703);return;
+        case 703:
+            if(Frame(4,TEXT("Invalid")))return;
+            K(EKeys::Escape);
+            if(!Check(!bOffer&&Cabin->Reach.bMap&&Stable(),TEXT("visit cancel leaves the user on the map")))return;
+            PC.EndBench();return;
+        default:Check(false,TEXT("unexpected offline visit sample"));return;
+        }
+    }
     switch(Phase)
     {
     case 0:

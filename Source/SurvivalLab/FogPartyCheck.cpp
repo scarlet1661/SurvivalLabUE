@@ -106,6 +106,80 @@ void UFogParty::Test(ARidgeController& PC)
     };
     auto Options=[&](){return TEXT("?RaidInvite=")+Card.Token.ToString(EGuidFormats::Digits)+
         TEXT("?RaidMap=")+FString::FromInt(Field)+TEXT("?RaidRule=")+FString::FromInt(int(bOpposed));};
+    if(Phase!=0&&FParse::Param(FCommandLine::Get(),TEXT("RidgeInvitePreview")))
+    {
+        // UI samples stay in the cabin. Do not open a socket, travel or use the system clipboard.
+        if(Age<.2||!Check(PC.GetNetMode()==NM_Standalone&&!PC.InFog()&&!PC.bChangingWorld&&Stable(),
+            TEXT("invitation sample stays offline with original progress")))return;
+        auto Has=[&](FKey Key)
+        {
+            const auto* H=Cast<ARidgeHUD>(PC.GetHUD());
+            return H&&H->Buttons.ContainsByPredicate([&](const auto& B){return B.Key==Key;});
+        };
+        switch(Phase)
+        {
+        case 15:
+            if(!Check(Click(EKeys::I)&&bChoose&&!Active(),TEXT("open real room chooser without hosting")))return;
+            Next(701);return;
+        case 701:
+            if(Frame(1,TEXT("Choose")))return;
+            if(!Check(Has(EKeys::H)&&Has(EKeys::Enter)&&Has(EKeys::V)&&Has(EKeys::D)&&Has(EKeys::T),
+                TEXT("host and paste accessible with map and mode controls")))return;
+            if(!Check(!Preview(TEXT("FOG1|127.0.0.1:7777|1234567890ABCDEF1234567890ABCDEF"))&&
+                Hint.Contains(TEXT("荒地地图"))&&!Card.Token.IsValid(),TEXT("camp invite points back to the map")))return;
+            Next(702);return;
+        case 702:
+            if(Frame(2,TEXT("CampInstead")))return;
+            if(!Check(!Has(EKeys::Enter)&&!Has(EKeys::T)&&Has(EKeys::V)&&Has(EKeys::H)&&
+                !Preview(TEXT("RAID1|0|0|198.51.100.32:7777|1234567890ABCDEF1234567890ABCDEF"))&&
+                !Preview(TEXT("RAID1|0|0|127.0.0.1:7777|12"))&&Hint.Contains(TEXT("按 R"))&&!Active(),
+                TEXT("no join on invalid or public address and clear renewal action")))return;
+            Next(703);return;
+        case 703:
+            if(Frame(3,TEXT("BadInvite")))return;
+            if(!Check(Preview(TEXT("RAID1|1|1|127.0.0.1:7777|1234567890ABCDEF1234567890ABCDEF"))&&
+                Card.Token.IsValid()&&Field==1&&bOpposed&&!Active()&&bPasted&&Hint.Contains(TEXT("尚未加入")),
+                TEXT("paste shows selected conditions but is not admission")))return;
+            Next(704);return;
+        case 704:
+            if(Frame(4,TEXT("Preview")))return;
+            if(!Check(Has(EKeys::Enter)&&!Has(EKeys::Y)&&!Has(EKeys::D)&&!Active()&&
+                !Preview(TEXT("bad"))&&!Card.Token.IsValid(),TEXT("bad second paste clears prior invitation")))return;
+            Next(705);return;
+        case 705:
+            if(!Check(!Has(EKeys::Enter)&&Click(EKeys::H)&&!bPasted&&!Active(),TEXT("host selection does not start a room")))return;
+            bChoose=false;Role=Owner;Aid.Mark.Id=0;Aid.Info.Present=1;
+            Addresses={TEXT("127.0.0.1:7777")};Renew();Next(706);return;
+        case 706:
+            if(Frame(5,TEXT("Room")))return;
+            if(!Check(Has(EKeys::C)&&Has(EKeys::R)&&Has(EKeys::Y)&&Encode().StartsWith(TEXT("RAID1|1|1|127.0.0.1:7777|")),
+                TEXT("copy available for fresh team invitation")))return;
+            Hint=TEXT("已复制组队邀请 · 队友在出击页按 I 再按 V");Next(707);return;
+        case 707:
+            if(Frame(6,TEXT("CopiedSample")))return;
+            if(!Check(I.Present==1&&!bLive,TEXT("copy result sample cannot count as join")))return;
+            Hint.Reset();Expires=FPlatformTime::Seconds()-.01;Next(708);return;
+        case 708:
+            if(Frame(7,TEXT("Expired")))return;
+            if(!Check(!Has(EKeys::C)&&Has(EKeys::R)&&Click(EKeys::R)&&Expires>FPlatformTime::Seconds(),
+                TEXT("expired copy hidden and renewal usable")))return;
+            if(!Check(Click(EKeys::Escape)&&PC.bLeaveCrew,TEXT("host exit requires confirmation")))return;
+            Next(709);return;
+        case 709:
+            if(Frame(8,TEXT("CloseRoom")))return;
+            if(!Check(Has(EKeys::Enter)&&Click(EKeys::Escape)&&!PC.bLeaveCrew,TEXT("cancel close without travel")))return;
+            Clear();Role=Guest;Aid.Mark.Id=-1;Next(710);return;
+        case 710:
+            if(Frame(9,TEXT("Connecting")))return;
+            if(!Check(!Has(EKeys::Y)&&!Has(EKeys::C),TEXT("no ready or copy until admission")))return;
+            Aid.Mark.Id=1;Aid.Info.Present=2;Next(711);return;
+        case 711:
+            if(Frame(10,TEXT("Member")))return;
+            if(!Check(Has(EKeys::Y)&&!Has(EKeys::C)&&!Has(EKeys::R),TEXT("member ready after admission only")))return;
+            Clear();Aid.Mark.Id=-1;Aid.Info.Present=0;PC.EndBench();return;
+        default:Check(false,TEXT("unexpected offline party sample"));return;
+        }
+    }
     if(Phase>=3&&Phase<=9&&(!M||M->Local!=&PC||Mark.Id<0))return;
     switch(Phase)
     {
