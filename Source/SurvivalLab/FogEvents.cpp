@@ -17,6 +17,7 @@ void AFogRun::TickTide()
 {
     const auto& S=R();
     float Level[3]={};
+    const FVector Origin=BayOrigin();
     for(int I=0;I<2;++I)
     {
         Level[I+1]=Fog::Basin::Flow(I,S.Elapsed);
@@ -27,7 +28,7 @@ void AFogRun::TickTide()
         if(auto* Actor=Water[I].Get())
         {
             auto P=Actor->GetActorLocation();
-            const float Z=Fog::Basin::Height(Level[I+1]);
+            const float Z=float(Origin.Z)+Fog::Basin::Height(Level[I+1]);
             if(!FMath::IsNearlyEqual(float(P.Z),Z,.001f))
             {
                 P.Z=Z;
@@ -35,14 +36,22 @@ void AFogRun::TickTide()
             }
         }
     }
-    Path.SetWater(Fog::Basin::Drag(Level[1]),Fog::Basin::Drag(Level[2]));
+    if(auto* Canal=LeveeCanal.Get())
+    {
+        if(auto* Skin=CanalSkin.Get())
+            Skin->SetVectorParameterValue(TEXT("Canal"),FLinearColor(Level[1],S.Elapsed,1.f));
+        auto P=Canal->GetActorLocation();
+        P.Z=Origin.Z-342.+Fog::Basin::Height(Level[1]);
+        Canal->SetActorLocation(P);
+    }
+    if(S.MapId==1)Path.SetWater(Fog::Basin::Drag(Level[1]),Fog::Basin::Drag(Level[2]));
     LastFootfall.SetNumZeroed(S.Runners.Num());
     for(int32 I=0;I<S.Runners.Num();++I)
     {
         const auto& Who=S.Runners[I];
         auto* Ch=Who.Body.Get();
         if(!Ch)continue;
-        const auto Foot=Ch->FootPoint();
+        const auto Foot=Ch->FootPoint()-Origin;
         const int32 Side=Fog::Basin::Channel(Foot);
         const float Flow=Level[Side];
         const bool Wet=Side&&Who.IsActive()&&!Ch->Transit.IsBusy()&&Ch->GetCharacterMovement()->IsMovingOnGround()
@@ -54,7 +63,7 @@ void AFogRun::TickTide()
         LastFootfall[I]=Ch->Sole;
         if(!Wet||Flow<=.025f||Ch->Stance==ERidgeStance::Prone)continue;
         const auto& Ankle=Ch->Contact[1-Ch->NextSupport];
-        if(!Ankle.bPlanted||Fog::Basin::Channel(Ankle.World)!=Side)continue;
+        if(!Ankle.bPlanted||Fog::Basin::Channel(Ankle.World-Origin)!=Side)continue;
         if(auto* Surface=WaterSkin[Side-1].Get())
         {
             static const FName Waves[]={TEXT("Wake0"),TEXT("Wake1"),TEXT("Wake2"),TEXT("Wake3")};

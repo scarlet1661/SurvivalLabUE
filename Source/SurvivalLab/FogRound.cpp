@@ -37,7 +37,7 @@ void AFogRun::TickRound(float Dt)
     auto& S=R();
     S.Elapsed=FMath::Min(S.Limit,S.Elapsed+Dt);
     if(S.Elapsed>=S.Limit){EndRound(EFogOutcome::Expired);return;}
-    if(S.MapId==1)TickTide();
+    if(S.MapId==1||bLeveeOpen)TickTide();
     if(S.MapId==Fog::Lab)TickLab(Dt);
     TickFlights(Dt);
     if(S.bEnded)return;

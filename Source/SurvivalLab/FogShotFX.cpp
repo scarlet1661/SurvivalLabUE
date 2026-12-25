@@ -39,7 +39,7 @@ namespace FogStrike
     // only around the contact, without enabling collision on the scenery.
     bool FaceAt(UStaticMeshComponent* Part,FVector Point,FVector In,double Range,FFace& Found)
     {
-        if(!Part||!Part->IsVisible()||!Part->GetStaticMesh()||
+        if(!Part||!Part->IsRegistered()||!Part->IsVisible()||!Part->GetStaticMesh()||
            !Part->Bounds.GetBox().ExpandBy(Range).IsInsideOrOn(Point))return false;
         UStaticMesh* Shape=Part->GetStaticMesh();
         const UBodySetup* Body=Shape->GetBodySetup();
@@ -98,11 +98,42 @@ namespace FogStrike
     }
 }
 
+#if !UE_BUILD_SHIPPING
+bool CheckLeveeSightline(UWorld* InWorld,FVector Mid,FVector Forward,double Range)
+{
+    bool Clear=true;
+    for(TActorIterator<AStaticMeshActor> It(InWorld);It;++It)
+    {
+        auto* Part=It->GetStaticMeshComponent();
+        if(!Part||!Part->GetStaticMesh()||It->IsHidden()||!Part->IsVisible())continue;
+        auto* Body=Part->GetStaticMesh()->GetBodySetup();
+        if(!Body)continue;
+        if(Body->TriMeshGeometries.IsEmpty())Body->CreatePhysicsMeshes();
+        FogStrike::FFace Surface;
+        if(FogStrike::FaceAt(Part,Mid,Forward,Range,Surface)||FogStrike::FaceAt(Part,Mid,-Forward,Range,Surface))
+        {
+            UE_LOG(LogTemp,Display,TEXT("LEVEE_OBSTACLE mesh=%s at=%s"),*Part->GetStaticMesh()->GetPathName(),*Surface.Point.ToString());
+            Clear=false;
+        }
+    }
+    return Clear;
+}
+#endif
+
 void AFogRun::PrepareShotFX()
 {
     if(ShotFX||GetNetMode()==NM_DedicatedServer)return;
     ShotFX=NewObject<UFogShotFX>(this);
     ShotFX->Prepare(*this);
+}
+
+void UFogShotFX::RegisterSurface(UStaticMeshComponent* Part)
+{
+    if(!Part||!Part->IsRegistered()||!Part->GetStaticMesh())return;
+    auto* Body=Part->GetStaticMesh()->GetBodySetup();
+    if(!Body)return;
+    if(Body->TriMeshGeometries.IsEmpty())Body->CreatePhysicsMeshes();
+    if(!Body->TriMeshGeometries.IsEmpty())Surfaces.AddUnique(Part);
 }
 
 void UFogShotFX::Prepare(AFogRun& Host)
@@ -129,14 +160,7 @@ void UFogShotFX::Prepare(AFogRun& Host)
     Light->SetScalarParameterValue(TEXT("Gain"),19.f);
     Glints=FogStrike::Visual<UProceduralMeshComponent>(Run);Glints->SetMaterial(0,Light);
 
-    auto RegisterSurface=[&](UStaticMeshComponent* Part)
-    {
-        if(!Part||!Part->GetStaticMesh())return;
-        auto* Body=Part->GetStaticMesh()->GetBodySetup();
-        if(!Body)return;
-        if(Body->TriMeshGeometries.IsEmpty())Body->CreatePhysicsMeshes();
-        if(!Body->TriMeshGeometries.IsEmpty())Surfaces.Add(Part);
-    };
+
     if(Host.Sighting())
     {
         TInlineComponentArray<UStaticMeshComponent*> Deck(&Host);
@@ -149,7 +173,8 @@ void UFogShotFX::Prepare(AFogRun& Host)
             auto* Part=It->GetStaticMeshComponent();
             if(!Part||!Part->GetStaticMesh())continue;
             const auto Name=Part->GetStaticMesh()->GetName();
-            if(It->ActorHasTag(TEXT("EastStreet"))||Name==TEXT("SM_TransferGround")||Name==TEXT("SM_ExchangeHalls")||
+            if(It->ActorHasTag(TEXT("EastStreet"))||It->ActorHasTag(TEXT("LeveeSpan"))||
+               Name==TEXT("SM_TransferGround")||Name==TEXT("SM_ExchangeHalls")||
                Name.StartsWith(TEXT("SM_North"))||(Name.StartsWith(TEXT("SM_Basin"))&&
                Name!=TEXT("SM_BasinSheet")))RegisterSurface(Part);
         }
@@ -201,15 +226,8 @@ void UFogShotFX::Contact(const FHitResult& Hit,FVector Direction)
     auto Type=Kind(Surface.Slot);
     FVector At=Surface.Point;
     FVector Normal=Surface.Normal;
-    if(!Run->Sighting()&&Run->R().MapId==1)
-    {
-        const int Lane=Fog::Basin::Channel(At);
-        if(Lane)
-        {
-            const float Z=Fog::Basin::Height(Fog::Basin::Flow(Lane-1,Run->R().Elapsed));
-            if(At.Z<Z){At.Z=Z;Type=Water;Normal=FVector::UpVector;}
-        }
-    }
+    float SurfaceZ=0;
+    if(Run->WaterCover(At,SurfaceZ)){At.Z=SurfaceZ;Type=Water;Normal=FVector::UpVector;}
     // Both aprons carry very thin dirt stains over the pavement. Leave the
     // scar on top of the stain only when the same receiver backs it with stone.
     if(Type==Soil&&Surface.Slot==TEXT("Dirt")&&Normal.Z>.97)

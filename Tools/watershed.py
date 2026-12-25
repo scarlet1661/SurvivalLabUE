@@ -75,6 +75,12 @@ def basin(east=False):
                 # past the far side of the yard. Do not stretch individual trees.
                 f=min(1.,max(0.,(3400.-abs(p.y))/1480.))
                 p.x+=6870.*min(1.,p.x/1700.)*f*f*(3.-2.*f)
+        if east and '--levee' in sys.argv:
+            # Move intact roots beyond the south pumping apron and the western spillway.
+            if p.x<0:p.x-=1620.*min(1.,-p.x/1930.)
+            if p.y>0:
+                f=max(0.,min(1.,(5560.-abs(p.x))/1670.))
+                p.y+=7080.*min(1.,p.y/1650.)*f*f*(3.-2.*f)
         return p
     r=forest
     # Split ridges across a snow line. The side bearing the valley pass stays low.

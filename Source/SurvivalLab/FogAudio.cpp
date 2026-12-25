@@ -63,11 +63,8 @@ bool AFogRun::CaseSound(const FHitResult& Hit,float Speed,uint32 Take)const
     const FVector Point=Hit.ImpactPoint;
     const float Distance=FVector::Dist(Point,Player().Body->FieldEye());
     if(Distance>=1450.f||Cast<APawn>(Hit.GetActor()))return false;
-    if(!Sighting()&&R().MapId==1)
-    {
-        const int Channel=Fog::Basin::Channel(Point);
-        if(Channel&&Point.Z<Fog::Basin::Height(Fog::Basin::Flow(Channel-1,R().Elapsed)))return false;
-    }
+    float SurfaceZ=0;
+    if(WaterCover(Point,SurfaceZ))return false;
     float Surface=1.f;
     if(auto* Part=Cast<UStaticMeshComponent>(Hit.GetComponent()))
     {

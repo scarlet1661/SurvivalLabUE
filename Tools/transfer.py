@@ -33,7 +33,11 @@ for i in range(-14,14):
         box((x,y,-3),(399.3,399.3,6),dye(c,rng.uniform(.90,1.07)),'Asphalt' if road else 'Concrete')
         for k in [-1,1]:
             if (i+j)%3==0:box((x+k*183,y-185,.16),(13,2,.17),iron)
-box((0,0,-38),(21640,20100,59),'757b6b','Concrete')
+levee='--levee' in sys.argv
+if levee:
+    # End the backdrop at the west lip. The passage runs below the original sheet.
+    box((2610,0,-38),(16420,20100,59),'757b6b','Concrete')
+else:box((0,0,-38),(21640,20100,59),'757b6b','Concrete')
 for s in (-1,1):
     for y in [374,1539,3013]:
         box((0,y*s,.11),(10380,7,.14),white if y!=1539 else amber,'RoadPaint')
@@ -54,15 +58,23 @@ for s in (-1,1):
     collision((0,s*3925,175),(10950,15,350),'Platform rail')
     # The eastern perimeter has two service passages. Keep the same cuts
     # through all three rails, their concrete feet and the movement shell.
-    opened=s>0 and '--east-street' in sys.argv
+    opened=s>0 and ('--east-street' in sys.argv or levee)
     sections=[(-3950,3950)] if not opened else [(-3950,-1150),(-690,690),(1150,3950)]
+    if levee and s<0:sections=[(-3950,1950),(2330,3950)]
     for a,b in sections:
         collision((5390 if opened else s*5370,(a+b)/2,207),(82 if opened else 18,b-a,414),'Security rail')
     for j in range(-8,9):
         if opened and abs(j)==2:continue
         y=j*460
-        box((s*5390,y,70),(82,448,141),stone,'Concrete')
-        for i in (-1,1):box((s*5365,y+119*i,171),(10,11,337),iron)
+        lo=j*460-224;hi=j*460+224
+        if levee and s<0:
+            if j==4:hi=1950
+            if j==5:lo=2330
+        box((s*5390,(lo+hi)*.5,70),(82,hi-lo,141),stone,'Concrete')
+        for i in (-1,1):
+            y=j*460+119*i
+            if not lo<y<hi:continue
+            box((s*5365,y,171),(10,11,337),iron)
     for a,b in sections:
         for z in [180,232,328]:pipe((s*5366,max(-3880,a),z),(s*5366,min(3880,b),z),4,iron,n=8)
     for x in [-5060,-2750,-590,2750,5060]:lamp((x,3480*s,0),-s)  # clear both entry circles
@@ -312,6 +324,8 @@ for j in [-1,1]:
         for i in range(5):beam((x,y-89,1894+61*i),(x,y+89,1894+61*i),9,9,grey)
         pipe((x,y,2280),(x,y,2312),13,sun,'Glow')
         for k2 in (-1,0,1):
+            # Leave the west underpass clear of the non-playable freight sheds.
+            if levee and j<0 and k>0:continue
             box((x+j*1078,y+k2*963,244),(1324,931,520),dye(grey,rng.uniform(.62,1.1)),'Concrete')
 # Cargo transshipment gantry against the ridge line.
 for x in [-3100,2860]:
@@ -339,6 +353,7 @@ for x in [-3100,2860]:
             box((x-1080+700*i,y+129*t,48),(636,6,15),ink)
             for r in range(12):box((x-1360+700*i+r*52,y+130*t,126),(24,6,217),iron)
 export('SM_NorthRail')
+if levee:sys.exit(0)
 # The preview is physically assembled. Each FBX retains an origin useful for the game.
 def place(n,p,yaw=0,clone=True):
     ob=bpy.data.objects[n]

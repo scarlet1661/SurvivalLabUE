@@ -158,6 +158,9 @@ def build():
     def pick(f):
         pts,cols,uvs,mat,mesh,n,mid=f;x,y,z=mid;flat=abs(n.z)>.6
         if mesh=='SM_TransferGround':
+            # The measured western gate removes both facing plates. Leaving
+            # the old stain film would create a visible, walk-through wall.
+            if x<-5330 and z>1 and 1616<=y<=2524:return
             # No film on the concrete blocks removed at E1 and E2.
             if x>5330 and z>1 and abs(abs(y)-920)<230:return
             if n.z>.9:

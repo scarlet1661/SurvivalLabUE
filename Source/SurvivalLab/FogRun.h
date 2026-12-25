@@ -67,6 +67,17 @@ public:
     int32 WakeCursor[2]={};
     TArray<int32> LastFootfall;
     void TickTide();
+    // One round, one tide clock. Road 05 uses the North Ridge datum.
+    TWeakObjectPtr<class ULevelStreamingDynamic> Levee;
+    TWeakObjectPtr<class AStaticMeshActor> LeveeCanal;
+    TWeakObjectPtr<class UMaterialInstanceDynamic> CanalSkin;
+    bool bLeveeOpen=false,bLeveeFailed=false;
+    double LeveeStarted=0;
+    static FVector BayAt(){return FVector(0,18700,-128);}
+    FVector BayOrigin()const{return R().MapId==1?FVector::ZeroVector:BayAt();}
+    bool OpenLevee();
+    bool AdmitLevee(ULevel* Level);
+    bool WaterCover(const FVector& At,float& OutHeight)const;
     void TickSupply();
     UPROPERTY(Transient) TObjectPtr<class ARidgeBarrier> LabDoors[2];
     void BuildLab();

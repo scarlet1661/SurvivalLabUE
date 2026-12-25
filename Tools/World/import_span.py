@@ -8,9 +8,10 @@ ROOT=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))
 SRC=ROOT/'Saved/FreightRoad'
 DEST='/Game/Ridge/Field/Freight'
 FIELD='/Game/Ridge/'
-lib=u.EditorAssetLibrary
-tools=u.AssetToolsHelpers.get_asset_tools()
-finish=runpy.run_path(str(ROOT/'Tools/Finish/coats.py'))['finish']
+from functools import partial
+road=runpy.run_path(str(ROOT/'Tools/World/road_mesh.py'))
+lib,load,set_props=[road[i] for i in ('lib','load','set_props')]
+native=partial(road['native'],SRC,DEST)
 level=DEST+'/TigerWest'
 data=json.loads((SRC/'tiger/layout.json').read_text('utf8'))
 assert data['district']=='TigerMouth'
@@ -18,39 +19,7 @@ assert not any(x['at'][0]==-6230 and abs(x['at'][1])<900 for x in data['places']
 assert sum(x['name']=='Yard screen' and x['at'][0]==-5100 and
            abs(x['at'][1])-x['size'][1]/2==320 for x in data['colliders'])==2
 
-def load(key):
-    a=lib.load_asset(key)
-    if not a:raise ValueError(key)
-    return a
 
-def set_props(a,**params):
-    for n,v in params.items():a.set_editor_property(n,v)
-    return a
-
-def native(folder,name):
-    source=SRC/folder/(name+'.fbx')
-    assert source.is_file()
-    task=set_props(u.AssetImportTask(),automated=True,save=False,replace_existing=True,
-                   filename=str(source),destination_name=name,destination_path=DEST)
-    ui=set_props(u.FbxImportUI(),automated_import_should_detect_type=False,
-                 mesh_type_to_import=u.FBXImportType.FBXIT_STATIC_MESH,import_as_skeletal=False,
-                 import_mesh=True,import_materials=False,import_textures=False,import_animations=False)
-    set_props(ui.get_editor_property('static_mesh_import_data'),combine_meshes=True,
-              auto_generate_collision=False,generate_lightmap_u_vs=False,import_uniform_scale=1.,
-              convert_scene=True,convert_scene_unit=False,vertex_color_import_option=u.VertexColorImportOption.REPLACE,
-              normal_import_method=u.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS)
-    set_props(task,options=ui,factory=u.FbxFactory())
-    tools.import_asset_tasks([task])
-    [obj]=task.get_objects()
-    assert obj.get_path_name()==DEST+'/'+name+'.'+name
-    slots=obj.get_editor_property('static_materials')
-    assert len(slots)>0
-    for index,slot in enumerate(slots):
-        key=str(slot.get_editor_property('material_slot_name'))
-        obj.set_material(index,load(FIELD+'Materials/M_'+finish(name,key)))
-    assert lib.save_loaded_asset(obj,False)
-    u.log('FREIGHT_MESH '+name+' '+str(obj.get_bounds()))
-    return obj
 
 native('background','SM_EastForest')
 native('transfer','SM_EastStreet')

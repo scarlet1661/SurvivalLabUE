@@ -15,6 +15,7 @@ class UFogShotFX final : public UObject
 public:
     static constexpr float TraceLife=.086f;
     void Prepare(AFogRun& Host);
+    void RegisterSurface(UStaticMeshComponent* Part);
     bool CanSeeStrike(const FHitResult& Hit)const;
     void Contact(const FHitResult& Hit,FVector Direction);
     void Clothing(FVector Point,FVector Direction,bool Protected,bool Through);
