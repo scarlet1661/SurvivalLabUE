@@ -361,6 +361,12 @@ FString AFogRun::Prompt()const
             if(Relay.bReceiverBroken)return TEXT("货场电台已损坏");
             return Relay.bReceiverOn?TEXT("F   关闭货场电台"):TEXT("F   接通货场电台");
         }
+        if(const int Bay=FacingShopDoor();Bay>=0)
+        {
+            const auto& Gate=ShopDoors[Bay];
+            if(Gate.Moving)return Gate.Holding?TEXT("松开 F   停住门"):TEXT("F   反向");
+            return Gate.Opening?TEXT("F   开门"):TEXT("F   关门");
+        }
         const int Door=FacingFreightDoor();
         if(Door>=0)
             return FreightDoors[Door].Fold?TEXT("F   展开货柜门"):TEXT("F   半掩货柜门");
@@ -617,6 +623,7 @@ void AFogRun::Use(int32 Id,bool Inspect)
             }
             return;
         }
+        if(const int Bay=FacingShopDoor();Bay>=0){TouchShopDoor(Bay);return;}
         const int Door=FacingFreightDoor();
         if(Door>=0)
         {

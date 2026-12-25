@@ -118,6 +118,7 @@ void AFogRun::BeginPlay()
     }
     if(!bMapFault&&!R().City())BuildWatch(Field);
     if(!bMapFault&&!R().City())BuildRepairRoom(Field);
+    if(!bMapFault&&!R().City()&&!Sighting()&&!SharedRound)BuildShopDoors(Field);
     if(!bMapFault&&!R().City())BuildFreightDoors(Field);
     if(bMapFault){UE_LOG(LogTemp,Error,TEXT("Invalid field, stations or meshes for %s."),*GetWorld()->GetMapName());return;}
     Path.Gather(GetWorld(),Field==1);
@@ -780,6 +781,7 @@ void AFogRun::Tick(float Dt)
         if(bWalkOpen)TickUnderpass();
     }
     TickFreightDoors(Dt);
+    TickShopDoors(Dt);
     for(auto& W:R().Runners)if(W.IsActive())
     {
         TickKnife(Dt,W.Id);

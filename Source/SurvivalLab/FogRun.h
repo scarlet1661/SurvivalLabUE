@@ -370,8 +370,27 @@ public:
     bool InFreightYard()const{return FreightRoom.IsValid();}
     bool FacingReceiver()const;
     void StrikeReceiver(const FHitResult& Hit);
+    struct FShopLeaf
+    {
+        TWeakObjectPtr<UStaticMeshComponent> Face,Lever;
+        TWeakObjectPtr<class UBoxComponent> Panel,Grip;
+        FTransform Pin;
+        double Hand=1;
+        FTransform Pose(double Fraction) const;
+    };
+    struct FShopDoor
+    {
+        TArray<FShopLeaf> Leaves;
+        double Fraction=1.,Age=0.;
+        bool Opening=false,Moving=false,Holding=false;
+    };
+    FShopDoor ShopDoors[2];
+    int FacingShopDoor() const;
 
 private:
+    void BuildShopDoors(int Map);
+    void TickShopDoors(float Dt);
+    void TouchShopDoor(int Index);
     struct FFreightDoor
     {
         TWeakObjectPtr<UStaticMeshComponent> Leaf;
