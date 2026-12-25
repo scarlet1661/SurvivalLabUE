@@ -61,9 +61,10 @@ void ARidgeHUD::DutyDesk(ARidgeController* PC)
         Say(222,!D.Met()?TEXT("班长把船员合照翻过来，写下你上船的日期。"):
             !D.Checked?TEXT("失联班员留下半张回执。你来认票，班长对底联。"):
             D.CanCheck(L.Returns)?TEXT("岸上又送来一沓船票，里面有一份待核的回执。"):
-            TEXT("这班的票已经核完。成功撤离一次，再来取下一份。"));
-        Say(269,!D.Met()?TEXT("以后手头紧，旧包和旧步枪可以在这里借用。"):Cut?
-            TEXT("善后可以恢复调查权限，无法撤销除名。"):TEXT("每次撤离可再核一张。两份可调阅档案，并获得额外补给。"),Ash);
+            TEXT("这班的票已经核完。"));
+        if(!D.Met())Say(269,TEXT("以后手头紧，旧包和旧步枪可以在这里借用。"),Ash);
+        else if(Cut)Say(269,D.Cleared()?TEXT("除名决定仍然有效。"):TEXT("善后可恢复调查权限，无法撤销除名。"),Ash);
+        else if(!D.Cleared())Say(269,TEXT("核对两份可调阅档案，并获得额外补给。"),Ash);
         if(D.Met())
         {
             Box(R+30,Y+329,612,55,Cut?TEXT("T    自建与调查权限"):TEXT("T    离舰与转运条件"),EKeys::T);
@@ -74,7 +75,7 @@ void ARidgeHUD::DutyDesk(ARidgeController* PC)
         }
         if(!D.Met())Main(TEXT("Enter    搬把椅子，留下来帮忙"));
         else if(D.CanCheck(L.Returns))Main(Cut?TEXT("Enter    协助善后"):TEXT("Enter    一起核对回执"));
-        else Say(574,TEXT("下一份回执    /    等待撤离"),Warm);
+        else Say(574,TEXT("成功撤离一次，再来取下一份回执"),Warm);
     }
     else if(P.Screen==Match)
     {
@@ -160,7 +161,7 @@ void ARidgeHUD::DutyDesk(ARidgeController* PC)
         Title(P.Row==Buried?TEXT("确认私藏凭据？"):TEXT("确认上交凭据？"));
         Say(230,P.Row==Buried?TEXT("信任归零，调查队除名，永久失去空运和额外补给。"):TEXT("保留与班长联络的方式，取得信任后可以申请转运。"),Warm);
         Say(283,TEXT("此决定无法重选。个人仓储和随身装备保留。"));
-        Say(344,TEXT("以后仍可通过善后委托补足调查权限。"));
+        if(P.Row==Buried)Say(344,TEXT("以后仍可通过善后委托补足调查权限。"));
         Say(438,TEXT("Esc    先不决定"),Ash);
         Main(P.Row==Buried?TEXT("Enter    确认私藏"):TEXT("Enter    确认上交"));
     }

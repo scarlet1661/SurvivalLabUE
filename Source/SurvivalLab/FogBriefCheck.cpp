@@ -191,7 +191,8 @@ bool UFogParty::BriefTest(ARidgeController& PC)
         }
         break;
     case 8:
-        if(!Loot.bReceipt||!Aid.Mark.Outcome)return false;
+        if(!Loot.bReceipt||!Aid.Mark.Outcome||Match->Ride.Index==INDEX_NONE||Match->Ride.Showing())return false;
+        if(!Verify(Match->Ride.Index==Gate-Fog::West&&Aid.Info.Gate==Gate,TEXT("task receipt follows the correct departure")))return false;
         if(!Verify(Loot.bSaved&&Loot.Last.Gate==Gate&&Loot.Last.Witness==(Works?Aid.Mark.Id:-1)&&
             Brief.Log.Step==Start+int(Works)&&Brief.Log.Pending()==Works&&!Brief.bHearing&&
             Brief.Caller().IsEmpty(),TEXT("own exit only stages own evidence for explicit submission")))return false;

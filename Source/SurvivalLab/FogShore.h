@@ -33,6 +33,7 @@ struct FFogShore
     bool Complete()const{return Time>=Duration;}
     const TCHAR* Title()const;
     const TCHAR* Line()const;
+    const TCHAR* Guidance()const;
     void Visit(ARidgeController& PC);
     void Key(ARidgeController& PC,FKey K);
     void Tick(ARidgeController& PC,float Delta);

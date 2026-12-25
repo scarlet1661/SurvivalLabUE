@@ -39,7 +39,7 @@ void ARidgeController::TickPlayback()
     }
     StopPlayback();
     auto* V=Voyage();
-    if(V&&V->AcknowledgeReply())V->Report=TEXT("回电已收录    /    可重听");
+    if(V&&V->AcknowledgeReply())V->Report=TEXT("回电已收录");
 }
 bool ARidgeController::NightKey(FKey K)
 {
@@ -156,10 +156,9 @@ void ARidgeHUD::NightDesk(ARidgeController* PC)
     Type(Confirm?FString::Printf(TEXT("消耗 1 枚电芯，放弃 %d CR 售价%s"),FogStore::Resale(Cell),L.LastPart(Cell)?TEXT("，会动用备料"):TEXT("")):
         TEXT("每次出发，提前听到首批补给的站名。"),B+18,T+306,405,16,Confirm?Warm:Paper);
     if(Confirm)ActionButton(B+18,T+330,408,45,TEXT("Enter   确认维修"),EKeys::Enter);
-    else if(Working)Type(TEXT("首批货运    /    已调谐"),B+19,T+353,405,18,Moss,Heavy);
-    else if(!L.HasNote(North))Type(TEXT("等待北调度频段"),B+19,T+353,405,17,Ash);
-    else if(!Stock)Type(FogWorks::Supply(Cell,V->MapId),B+19,T+353,409,17,Warm);
-    else if(!On)Box(B+18,T+330,408,45,TEXT("X  维修个人机"),EKeys::X,true);
+    else if(!Working&&!L.HasNote(North))Type(TEXT("等待北调度频段"),B+19,T+353,405,17,Ash);
+    else if(!Working&&!Stock)Type(FogWorks::Supply(Cell,V->MapId),B+19,T+353,409,17,Warm);
+    else if(!Working&&!On)Box(B+18,T+330,408,45,TEXT("X  维修个人机"),EKeys::X,true);
     if(Ready&&!Confirm)ActionButton(B,T+405,444,61,On?TEXT("Enter   停止回电"):Heard?TEXT("Enter   重听回电"):TEXT("Enter   接听公用机"),EKeys::Enter);
     else Type(Confirm?TEXT("Esc   暂缓维修"):TEXT("两份记录齐全后，可用公用机接听。"),B,T+434,444,16,Ash,Body,.5f);
     const int Request=Fog::Requested(L);

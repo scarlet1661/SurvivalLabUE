@@ -99,9 +99,9 @@ void UFogOrigin::Draw(ARidgeHUD& H,ARidgeController& PC)
             for(int I=0;I<Rows;++I)
             {
                 H.Type(FString::Printf(TEXT("07.%d    23:45     工位自动上传"),I+14),140,319+I*47,440,21,Black);
-                H.Type(TEXT("试验记录"),522,319+I*47,157,18,Rust,Heavy,1);
             }
-            H.Type(TEXT("退出后还有四天的数据。"),140,532,531,23,Rust,Heavy);
+            H.Panel(140,503,527,1,Rust);
+            H.Type(TEXT("试验记录    /    退出后还有四天的数据。"),140,534,531,21,Rust,Heavy);
         }
         else H.Type(TEXT("背面还有一页。"),140,363,524,23,Black);
     }
@@ -158,10 +158,10 @@ void UFogOrigin::Draw(ARidgeHUD& H,ARidgeController& PC)
     }
     else if(Beat==EBeat::Outcome)
     {
-        H.Type(TEXT("确认这段经历"),X,178,475,30,Ivory,Heavy);
+        H.Type(TEXT("报到前核对"),X,178,475,30,Ivory,Heavy);
         H.Type(Proposed==Technician?TEXT("调令到了，技术组在船上等你。"):
             Proposed==Leaver?TEXT("你赶上了接应，工牌还挂在颈上。"):TEXT("错过接应后，你在病床上醒来。"),X,254,478,22,Ivory);
-        H.Type(Proposed==Office?TEXT("此后使用固定面容和潮标呼号。"):TEXT("你将从泊灯号开始第一次行动。"),X,307,475,20,Paper);
+        if(Proposed==Office)H.Type(TEXT("此后使用固定面容和潮标呼号。"),X,307,475,20,Paper);
         H.Type(TEXT("报到后无法更改经历"),X,374,474,19,Gold,Heavy);
         Act(X,516,476,EKeys::Enter,TEXT("Enter"),TEXT("确认报到"),true);
     }

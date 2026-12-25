@@ -78,6 +78,17 @@ bool UFogShoreStamp::Matches(const UFogOrigin& Story,uint8 Expected)const
     return Story.Signed()&&Owner==Story.Identity&&Route==Story.Path&&Port==Story.Port&&Site==Expected;
 }
 
+const TCHAR* FFogShore::Guidance()const
+{
+    if(bFailed)return TEXT("保存失败 · 原记录保留，存档可写后重播");
+    if(bReadOnly)return TEXT("存档只读 · 本次不记进度");
+    if(!Open())return Route?TEXT("先到十七码头听完个人对话"):TEXT("登记出身后可听个人对话");
+    if(Heard>=2)return TEXT("两地对话已记录");
+    if(bPersonal&&Heard<Site)return TEXT("听完自动记录 · 中途离开需从头再听");
+    if(Site==1&&Heard==1)return TEXT("按 2 去电视台找值班员");
+    return TEXT("按 4 与值班员交谈");
+}
+
 const TCHAR* FFogShore::Title()const
 {
     return Active()?Stories[bPersonal&&Open()?Route:0][Site-1].Title:TEXT("");

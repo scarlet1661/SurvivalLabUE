@@ -65,12 +65,12 @@ void FFogBrief::View(ARidgeHUD& H,ARidgeController& PC)const
     {
         Title=TEXT("协同行动");
         Line1=TEXT("你仍可以协助队友搜索、救援和撤离。");
-        Line2=TEXT("回到船舱登记呼号和出身后，可以领取个人任务。");
+        Line2=TEXT("回舱登记呼号和出身后可领取任务。");
     }
     else if(Log.Step>=4)
     {
         Title=Caller();
-        Line1=bHearing?Message():Log.Step==4?TEXT("有一通未接来电。"):TEXT("来电已接听，可再次收听。");
+        Line1=bHearing?Message():Log.Step==4?TEXT("有一通未接来电。"):TEXT("已接听");
         Line2=TEXT("北调度频段与东泵房回执均已交回。");
         Action=bHearing?TEXT("结束通话"):Log.Step==4?TEXT("接听"):TEXT("回放");
     }
@@ -84,7 +84,7 @@ void FFogBrief::View(ARidgeHUD& H,ARidgeController& PC)const
         if(Retry.IsValid())Action=TEXT("重试保存");
         else if(Log.Pending())
         {
-            Line2=FString(TEXT("已带回    /    "))+FogWatch::Note(Target)+TEXT("。请亲自交给值班室。");
+            Line2=TEXT("已带回 · 请亲自交给值班室");
             Action=TEXT("提交证据");
         }
         else if(Live&&Room->Field==Target&&Aid.Cargo.Copy==100)
@@ -93,7 +93,7 @@ void FFogBrief::View(ARidgeHUD& H,ARidgeController& PC)const
         {
             Line2=Fog::FieldName(Target)+FString(TEXT("    /    "))+Desk.Name+TEXT("    /    F  ")+Desk.Action;
             if(Live)Footer=Room->Field==Target?Bearing(PC,Target)+TEXT("    /    取证后安全撤离"):
-                FString(TEXT("本场可协助队友。你的任务在"))+Fog::FieldName(Target)+TEXT("。");
+                FString(TEXT("目标不在本区 · 本场可协助队友"));
         }
     }
     if(!Alert.IsEmpty())Line2=Alert;

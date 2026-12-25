@@ -280,7 +280,7 @@ void ARidgeHUD::DrawNews(ARidgeController* PC)
         if(Night&&T<33.35f)
         {
             Type(T<26.6f?TEXT("一年后"):TEXT("全湾停电"),82,240,550,58,Milk,Heavy);
-            Type(T<26.6f?TEXT("雾季     /     榆灯港"):TEXT("各码头自行排班"),86,296,452,23,Milk,Heavy);
+            if(T<26.6f)Type(TEXT("榆灯港"),86,296,452,23,Milk,Heavy);
         }
         if(T>=23.4f&&T<27.48f)
         {
@@ -315,7 +315,7 @@ void ARidgeHUD::DrawNews(ARidgeController* PC)
     Panel(0,639,1366,129,Tone(0x080e14));
     Panel(44,29,10,10,Static?Ash:Coral);
     Type(Static?TEXT("信号中断"):Night?TEXT("汛声社    /    特别快讯"):Record?TEXT("汛声社    /    港务档案"):TEXT("汛声社    /    现场连线"),70,34,400,19,Milk,Heavy);
-    Type(Night?TEXT("潮历四十八年    /    雾季"):TEXT("潮历四十七年    /    归帆节"),823,34,503,18,Paper,Body,1);
+    Type(Night?TEXT("潮历四十八年    /    雾季"):T<5.1f?TEXT("潮历四十七年"):TEXT("潮历四十七年    /    归帆节"),823,34,503,18,Paper,Body,1);
     for(const auto& Cue:FogBulletin::Script)
         if(T>=Cue.In&&T<Cue.Out)Type(Cue.Text,125,670,1116,26,Milk,Heavy,.5f);
     const float Dissolve=FMath::Max(1-FMath::SmoothStep(0.f,.48f,T),FMath::SmoothStep(39.75f,41.f,T));
@@ -408,9 +408,8 @@ void FFogShore::Draw(ARidgeHUD& H,UCanvas* Surface)const
     H.Box(X+494,Y+18,163,46,TEXT("2  电视台"),EKeys::Two,Studio);
     H.Type(TEXT("无需出击    ·    不消耗物资"),X+776,Y+41,362,16,Ash,Body,1);
     H.Box(X+1160,Y+18,157,46,TEXT("Esc  返回甲板"),EKeys::Escape);
-    H.Type(Studio?TEXT("电视台    /    晚班录音室"):TEXT("十七码头    /    候船室"),X+59,Y+223,485,18,Accent,Heavy);
+    H.Type(Studio?TEXT("晚班录音室"):TEXT("候船室"),X+59,Y+223,485,18,Accent,Heavy);
     H.Type(Title(),X+57,Y+272,542,45,Light,Heavy);
-    H.Type(bPersonal?TEXT("个人对话"):TEXT("公开记录"),X+59,Y+323,258,17,Light);
     H.Type(Line(),X+57,Y+578,1180,27,Light,Heavy);
     H.Type(FString::Printf(TEXT("%02d   /   04"),FMath::Min(4,1+int(Time/Sentence))),X+1201,Y+579,109,17,Accent,Heavy,1);
     for(int I=0;I<4;++I)
@@ -421,14 +420,7 @@ void FFogShore::Draw(ARidgeHUD& H,UCanvas* Surface)const
     }
     H.Box(X+57,Y+645,152,49,TEXT("3  公开记录"),EKeys::Three,!bPersonal);
     if(Open())H.Box(X+220,Y+645,172,49,Heard>=Site?TEXT("4  对话回放"):TEXT("4  个人对话"),EKeys::Four,bPersonal);
-    else H.Type(Route?TEXT("先听完码头的个人对话"):TEXT("登记出身后开放个人对话"),X+231,Y+669,360,17,Ash);
     H.Box(X+967,Y+645,178,49,Complete()?TEXT("空格  重播"):bPaused?TEXT("空格  继续"):TEXT("空格  暂停"),EKeys::SpaceBar);
-    H.Box(X+1156,Y+645,153,49,TEXT("R  从头播放"),EKeys::R);
-    const TCHAR* Note=bFailed?TEXT("无法保存，原记录保留。请确认存档可写后重播。"):
-        bReadOnly?TEXT("存档只读，本次到访不记进度。"):
-        bPersonal&&Heard<Site?TEXT("听完自动记录进度。提前离开可从头再听。"):
-        Heard==1?TEXT("码头对话已记录，按 2 去电视台找值班员。"):
-        Heard==2?TEXT("两地对话已记录，随时可以回放。"):
-        Open()?TEXT("按 4 与值班员交谈，沿个人线索继续。"):TEXT("公开记录可随时回放。");
-    H.Type(Note,X+57,Y+729,1210,16,bFailed?Honey:Ash);
+    if(!Complete())H.Box(X+1156,Y+645,153,49,TEXT("R  从头播放"),EKeys::R);
+    H.Type(Guidance(),X+57,Y+729,1210,16,bFailed?Honey:Ash);
 }

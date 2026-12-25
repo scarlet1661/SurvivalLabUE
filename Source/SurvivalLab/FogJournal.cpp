@@ -32,7 +32,7 @@ bool UFogVoyage::RepairRadio()
     FFogLedger Next=Ledger;
     --Next.Stock[Cell];Next.Journal|=Radio;
     if(!Commit(Next))return false;
-    Report=TEXT("个人机已接通    下趟出发时收听首批货运站名");return true;
+    Report=TEXT("维修完成 · 已用 1 枚旧式电芯");return true;
 }
 bool UFogVoyage::AcknowledgeReply()
 {

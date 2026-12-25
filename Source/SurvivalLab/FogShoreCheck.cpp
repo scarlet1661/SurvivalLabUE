@@ -72,7 +72,7 @@ void FFogShore::Test(ARidgeController& PC)
         Press(EKeys::One);Press(EKeys::Four);
         if(!Check(Tape.bPersonal&&FString(Tape.Title())==Titles[Path][0],TEXT("own pier branch only")))return;
         Tape.Tick(PC,Duration-.15f);Press(EKeys::Escape);Press(EKeys::Four);
-        if(!Check(!Tape.Heard,TEXT("leaving midway writes nothing")))return;
+        if(!Check(!Tape.Heard&&FString(Tape.Guidance()).Contains(TEXT("按 4")),TEXT("leaving midway writes nothing")))return;
         Press(EKeys::Four);Tape.Tick(PC,3.f);Press(EKeys::SpaceBar);
         PC.Advance();return;
     case 2:
@@ -84,10 +84,13 @@ void FFogShore::Test(ARidgeController& PC)
         if(Proof(TEXT("VisitPier")))return;
         Tape.Tick(PC,Duration);
         if(!Check(Tape.Heard==1&&!Tape.bFailed&&Tape.Complete(),TEXT("first full conversation unlocks studio")))return;
+        if(!Check(FString(Tape.Guidance()).Contains(TEXT("按 2")),TEXT("pier points to studio only after last line")))return;
         Press(EKeys::Two);
+        if(!Check(FString(Tape.Guidance()).Contains(TEXT("按 4")),TEXT("studio points to conversation instead of travel")))return;
         if(!Check(Tape.Open()&&!Tape.bPersonal,TEXT("changing location resets track")))return;
         PC.Advance();return;
     case 4:
+        if(Proof(TEXT("VisitNext")))return;
         if(Render)
         {
             auto* H=Cast<ARidgeHUD>(PC.GetHUD());
@@ -99,11 +102,13 @@ void FFogShore::Test(ARidgeController& PC)
         Tape.Tick(PC,11.f);PC.Advance();return;
     case 5:
         if(Proof(TEXT("VisitStudio")))return;
+        if(!Check(FString(Tape.Guidance()).Contains(TEXT("中途")),TEXT("incomplete conversation is not a receipt")))return;
         Tape.Tick(PC,Duration);
-        if(!Check(Tape.Heard==2&&!Tape.bFailed,TEXT("second conversation saved independently")))return;
+        if(!Check(Tape.Heard==2&&!Tape.bFailed&&FString(Tape.Guidance()).Contains(TEXT("已记录")),TEXT("second conversation saved independently")))return;
         PC.Advance();return;
     case 6:
     {
+        if(Proof(TEXT("VisitReplay")))return;
         Press(EKeys::SpaceBar);Press(EKeys::R);Tape.Tick(PC,Duration);
         if(!Check(Tape.Heard==2&&!Tape.bFailed&&Tape.Complete(),TEXT("replay is repeatable")))return;
         const FGuid Real=Story->Identity;

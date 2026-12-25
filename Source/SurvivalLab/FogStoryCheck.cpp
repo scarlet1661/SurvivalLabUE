@@ -325,7 +325,7 @@ void ARidgeController::WatchBench()
         if(!S.MapId)
         {
             // Deliberately leave 01 untouched. Any other marked cache works.
-            Place(Run->Spot(1)+FVector(-117,0,0),FRotator(-23,0,0));Advance(3);return;
+            Place(Run->Spot(1)+FVector(-10,92,0),FRotator(-22,-84,0));Advance(3);return;
         }
         ToDesk(268);Advance(6);return;
     }
@@ -488,6 +488,21 @@ void ARidgeController::WatchBench()
         const bool HomeGate=Run->Open(Fog::West,Me);
         const int32 Gate=HomeGate?Fog::West:Fog::East;
         if(!Check(Run->Open(Gate,Me)&&Run->GateTime(Gate)==7.f,TEXT("a live freight gate is available for the full hold")))return;
+        if(!S.MapId&&!HomeGate)
+        {
+            // Let the patrol at the coach clear before this unarmed transfer.
+            // Leave the clock, agents, routes and required seven-second hold live.
+            for(const auto& Rider:S.Runners)
+            {
+                if(!Rider.Id||!Rider.IsActive()||!Rider.Body.IsValid())continue;
+                const auto Foot=Rider.Body->FootPoint();
+                if(FVector::Dist2D(Foot,Run->Spot(Gate))<1750.)
+                {
+                    if(Elapsed>62.f)Check(false,TEXT("freight lane did not clear for the unarmed passenger"));
+                    return;
+                }
+            }
+        }
         Place(Run->Spot(Gate)+(HomeGate?FVector(-74,-103,0):FVector(74,-103,0)),FRotator(0,HomeGate?0:180,0));
         Ch->PressProne();Tap(EKeys::F);
         Advance(15);return;
@@ -506,7 +521,10 @@ void ARidgeController::WatchBench()
     if(Stage==15)
     {
         if(Run->ShowingLoss()&&Elapsed<6.f)return;
+        if(Run->Ride.Showing()){if(Elapsed>25.f)Check(false,TEXT("departure returns to the result"));return;}
         if(!S.bEnded){if(Elapsed>12)Check(false,TEXT("normal extraction timer resolves the sortie"));return;}
+        if(Phase!=3&&Me.Outcome!=EFogOutcome::Evacuated)
+            UE_LOG(LogTemp,Display,TEXT("WATCH_LOSS hits=%d opponent=%d loss=%s"),S.AIHits,S.LastOpponent,*S.LossAt.ToString());
         const auto Digest=L.Key();
         if(!Check(Page==EFogPage::Resolve&&S.bSaved&&Log.bCopied&&L.HasNote(Site(S.MapId))==(Phase!=3)&&
             Me.Outcome==(Phase==3?EFogOutcome::Lost:EFogOutcome::Evacuated)&&Run->Settle()&&Digest==L.Key(),
