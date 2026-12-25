@@ -112,11 +112,12 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
     {
         Next.bEquipped=Tier!=0;
         Next.bSemi=false;
-        if(Stow||Next.bLoanMagazine||Incoming.Seated!=FFogSpec::UnsetWell)
+        if(Stow||Next.bLoanMagazine||Incoming.Seated!=FFogSpec::UnsetWell||
+            (Next.bMagazine&&!FitsWell(K,W.MountedSupply(Primary))))
         {
             if(Next.bMagazine&&!Next.bLoanMagazine)
             {
-                const int Remaining=Next.MountedSupply(Primary);
+                const int Remaining=W.MountedSupply(Primary);
                 const auto Load=FFogSpec::Magazine(Next.LoadedLayers);
                 if(Leaving)Placed.AddExtra(Remaining,Load);
                 else if(!Next.Worn.PutPocket(Remaining,INDEX_NONE,Load.Layers))
@@ -136,7 +137,8 @@ bool AFogRun::ChangeWear(int32 K,int32 Container,bool Stow,int32 BagTile,const F
     else if(I==OtherPrimary)
     {
         Next.bOtherSemi=false;
-        if(Stow||Next.bOtherLoan||Incoming.Seated!=FFogSpec::UnsetWell)
+        if(Stow||Next.bOtherLoan||Incoming.Seated!=FFogSpec::UnsetWell||
+            (Next.OtherMagazine>=0&&!FitsWell(K,Next.OtherMagazine)))
         {
             if(Next.OtherMagazine>=0&&!Next.bOtherLoan)
             {

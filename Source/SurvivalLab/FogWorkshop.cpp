@@ -309,7 +309,7 @@ namespace FogWorks
             if(IsCare(K))Next.Units(K)+=Delta;
             else if(K<Device)Next.Stock[K]+=Delta;
             else if(IsPart(K))Next.Parts[K-Parts]+=Delta;
-            else if(IsGear(K))Next.Equipment[K-Gear]+=Delta;
+            else if(IsGear(K))Next.Units(K)+=Delta;
         };
         for(auto I:Job.Inputs)
         {

@@ -180,7 +180,7 @@ namespace Dispatch
             if(Item&&Item->GetStaticMesh())
                 Bounds=Bounds+Item->GetStaticMesh()->GetBounds().TransformBy(Child->GetRelativeTransform());
         }
-        const bool Magazine=I==22||I==58||I==60||(I>=91&&I<=93);
+        const bool Magazine=I==22||I==58||I==60||(I>=91&&I<=93)||I==116;
         // Face the ribbed broad side towards the player. Keep all load
         // counts aligned even as short and extended magazines are mixed.
         const double Turn=Magazine?98.:(I==6||IsPrimary(I)||(I>=83&&I<=90)||I>=94?90.:0.);
@@ -333,7 +333,7 @@ void ARidgeHUD::BuildDisplays()
     BenchStockMask=StockMask();
     // One projection for all small cells. No per-frame capture is enabled.
     Studio=Stage(GetWorld());
-    Rack=Screen(this,Side*280,Side*280,true);
+    Rack=Screen(this,Side*260,Side*260,true);
     RackSurface=Composite(this,Rack,.84f);
     auto* Group=Camera(Studio,Rack,true);
     Group->OrthoWidth=Cell*Side;
@@ -363,7 +363,7 @@ void ARidgeHUD::BuildDisplays()
         if(!Part)return;
         if(I>=SourceCells)
         {
-            const TCHAR* Key=(I-SourceCells)%2?TEXT("LongCase"):TEXT("Magazine");
+            const TCHAR* Key=Base>=113&&Base<=115?TEXT("GaleCase"):(I-SourceCells)%2?TEXT("LongCase"):TEXT("Magazine");
             auto* Extra=Piece(Studio,Group,Key,Position(I),FRotator::ZeroRotator,true);
             if(!Extra)return;
             Extra->AttachToComponent(Part,FAttachmentTransformRules::SnapToTargetIncludingScale);
@@ -719,7 +719,7 @@ void ARidgeHUD::TileModel(int32 I,float X,float Y,float W,float H,bool Turned,bo
     if(!PendingDisplays.IsEmpty()||!RackSurface||!Samples.IsValidIndex(I)||W<=0||H<=0)return;
     FogSheet::FScope Image(Canvas,FogSheet::Icon);
     const float A=Turned?H:W,B=Turned?W:H;
-    const float Aspect=Dispatch::IsPrimary(I)?1.85f:I==22||I==58||I==60?.70f:I>=91&&I<=93?.55f:1.f;
+    const float Aspect=Dispatch::IsPrimary(I)?1.85f:I==22||I==58||I==60?.70f:(I>=91&&I<=93)||I==116?.55f:1.f;
     const float Span=FMath::Min(A,B*Aspect);
     const float Tall=Span/Aspect;
     constexpr float Tile=1.f/Dispatch::Side;

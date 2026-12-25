@@ -281,9 +281,11 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         Type(I==FogStore::Primary?FString::Printf(TEXT("主武器  0%d"),Edit==S.PrimaryAt(0)?1:2):FString(FogStore::Name(I)),R,Y+112,159,26,Ivory,Heavy);
         Box(R+162,Y+94,90,36,TEXT("Esc  返回"),EKeys::Escape);
         Panel(R,Y+140,L,1,Rule);
+        const bool Rifles=I==FogStore::Primary;
+        const float Step=Rifles?39.f:63.f,H=Step-5.f;
         int Preview=PC->CompareTier?PC->CompareTier:Rank?Rank:FMath::Max(1,PC->BestOutfit(I));
         for(int J=1;J<=FogStore::Levels(I);++J)
-            if(!PC->bFitDrag&&Over(R,Y+359+(J-1)*63,L,58))Preview=J;
+            if(!PC->bFitDrag&&Over(R,Y+359+(J-1)*Step,L,H))Preview=J;
         const bool Worn=Preview==Rank;
         const bool Owned=Preview>0&&PC->OutfitCount(FogStore::Kind(I,Preview))>0;
         auto Piece=[&](int Tier)->FFogSpec
@@ -320,22 +322,23 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         else if(I==FogStore::Vest&&Preview>0)Type(FogStore::Inserts(PreviewPiece),R,Y+339,L,14,PreviewPiece.Loaded()?Mint:Ash);
         else Type(Worn?TEXT("移到其他档位可比较"):Owned?TEXT("点档位穿戴"):Run?TEXT("可在行动区寻找"):Preview==1||PC->Choice==FogStore::Primary?TEXT("市场可购入"):TEXT("升级可获得"),
             R,Y+339,L,14,Ash);
-        const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three};
+        const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five};
         for(int J=1;J<=FogStore::Levels(I);++J)
         {
             const int K=FogStore::Kind(I,J),N=PC->OutfitCount(K);
-            const float B=Y+359+(J-1)*63;
-            const bool Active=Rank==J,Hover=Over(R,B,L,58);
+            const float B=Y+359+(J-1)*Step;
+            const bool Active=Rank==J,Hover=Over(R,B,L,H);
             const bool Comparing=!Worn&&J==Preview;
-            Panel(R,B,L,58,Active?SelectedInk:Hover||Comparing?TabFill:Slate);
-            Panel(R,B,2,58,Active?Honey:Comparing?Paper:N?Mint:Rule);
-            KeyTag(R+8,B+29,20,LexToString(J),Active);
-            Model(FogStore::OutfitModel(I,J,Piece(J).Mod,Piece(J).Sight),R+30,B+2,54,Piece(J).Seated);
+            Panel(R,B,L,H,Active?SelectedInk:Hover||Comparing?TabFill:Slate);
+            Panel(R,B,2,H,Active?Honey:Comparing?Paper:N?Mint:Rule);
+            KeyTag(R+8,B+H*.5f,20,LexToString(J),Active);
+            Model(FogStore::OutfitModel(I,J,Piece(J).Mod,Piece(J).Sight),R+30,B+(H-54)*.5f,54,Piece(J).Seated);
             Type(FogStore::Label(K),R+89,B+17,120,16,Active?Warm:N?Ivory:Ash,Heavy);
-            Type(Detail(J),R+89,B+40,156,14,N||Active?Paper:Ash);
+            if(Rifles)Type(FogStore::ShortGauge(K),R+166,B+17,41,13,N||Active?Paper:Ash);
+            else Type(Detail(J),R+89,B+40,156,14,N||Active?Paper:Ash);
             if(Active)Glyph(Icon::Check,R+226,B+9,16,Warm);
             else Type(FString::Printf(TEXT("×%d"),N),R+205,B+17,38,14,N?Paper:Ash,Body,1);
-            Buttons.Add({{R,B},{L,58},Keys[J-1]});
+            Buttons.Add({{R,B},{L,H},Keys[J-1]});
         }
         const bool Locked=Rank&&(I==FogStore::Pack||I==FogStore::Safe||Rank<0);
         Box(R,Y+557,L,44,PC->CompareTier?TEXT("Enter  结束比较"):Locked?

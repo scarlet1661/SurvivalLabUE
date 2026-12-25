@@ -316,6 +316,10 @@ void ARidgeController::ServiceBench()
             L.Count(Cap)==1&&L.PreferredPiece(Cap).Wear==14&&L.Count(Unit)==1&&L.PreferredPiece(Unit).Mod==2&&
             L.Count(Blue)==1&&L.Count(Red)==1&&L.Count(RifleFull)==3;
     };
+    if(FParse::Param(Cmd,TEXT("RidgeGale"))||FParse::Param(Cmd,TEXT("RidgeGaleUpgrade")))
+    {
+#include "FogGaleCheck.inl"
+    }
     if(FParse::Param(Cmd,TEXT("RidgeBoreSeed"))||FParse::Param(Cmd,TEXT("RidgeBoreRead"))||
        FParse::Param(Cmd,TEXT("RidgeBoreTest"))||FParse::Param(Cmd,TEXT("RidgeBoreDesk"))||FParse::Param(Cmd,TEXT("RidgeBoreField")))
     {

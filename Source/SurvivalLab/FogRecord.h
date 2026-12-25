@@ -447,7 +447,8 @@ struct FFogRunner
     int32 MountedSupply(int32 Slot)const
     {
         return Slot==FogStore::OtherPrimary?OtherMagazine:
-            Slot==FogStore::Primary&&bMagazine?FogStore::Supply(LoadedType,Charge,false,ActiveCapacity):INDEX_NONE;
+            Slot==FogStore::Primary&&bMagazine?FogStore::Supply(LoadedType,Charge,false,ActiveCapacity,
+                Worn.GunAt(FogStore::Primary)==FogStore::GaleH?FogStore::ECalibre::Heavy:FogStore::ECalibre::Light):INDEX_NONE;
     }
     uint32 AudioIndex=0;
     int32 ActiveCapacity=12,LoadedType=0,NextSupply=INDEX_NONE,MarkedTags=0;

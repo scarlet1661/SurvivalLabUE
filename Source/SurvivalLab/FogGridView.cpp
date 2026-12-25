@@ -744,15 +744,16 @@ void ARidgeHUD::DrawTile(const FFogTile& T,int Cols,float X,float Y,float Side,b
         }
         const FString S=ShowCapacity?FString::Printf(TEXT("%d/%d"),FogStore::Rounds(T.Kind),FogStore::ClipSize(T.Kind)):
             Stock?LexToString(FogStore::Rounds(T.Kind))+(Compact?TEXT(""):TEXT("发")):
-            Max?LexToString(FogStore::Effective(T.Kind,T.State.Wear)):FString::ChrN(FogStore::GradeOf(T.Kind),'I');
-        const float Bar=FMath::Min(W,ShowCapacity?43.f:Stock?36.f:(Side<41?22.f:28.f));
+            Max?LexToString(FogStore::Effective(T.Kind,T.State.Wear)):
+            FogStore::RifleGun(T.Kind)?FString(FogStore::ShortGauge(T.Kind)):FString::ChrN(FogStore::GradeOf(T.Kind),'I');
+        const float Bar=FMath::Min(W,ShowCapacity?43.f:Stock||FogStore::RifleGun(T.Kind)?36.f:(Side<41?22.f:28.f));
         const float Cap=FMath::Min(H,Compact?(H<22?13.f:15.f):17.f);
         Panel(A+W-Bar,B+H-Cap,Bar,Cap,Opacity(Dark,.96f));
         Type(S,A+W-Bar+.5f,B+H-Cap*.5f,Bar-1,SizePx,Stock?Ivory:Warm,Stock&&!Compact?Body:Dial,.5f);
     }
     if(!Stock&&W>88&&H>=37)
     {
-        const float Span=W-(Gear||Max?33:8);
+        const float Span=W-(FogStore::RifleGun(T.Kind)?41:Gear||Max?33:8);
         Panel(A+1,B+H-19,Span+4,19,Opacity(Dark,.79f));
         Type(FogStore::Label(T.Kind),A+4,B+H-10,Span,14,Paper,Body);
     }

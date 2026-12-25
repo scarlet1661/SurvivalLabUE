@@ -33,9 +33,10 @@ namespace FogStore
     }
     FBalance Balance(int32 Rank,const FFogSpec& Spec)
     {
-        // The three serial families deliberately overlap rather than forming an upgrade ladder.
-        static constexpr FBalance Types[]={{78,78,81,60},{0,0,0,0},{114,89,113,100},{100,112,100,108},{85,94,90,125}};
-        FBalance Scores=Types[FMath::Clamp(Rank+1,0,4)];
+        // Rifle handling profiles deliberately overlap rather than forming an upgrade ladder.
+        static constexpr FBalance Types[]={{78,78,81,60},{0,0,0,0},{114,89,113,100},{100,112,100,108},{85,94,90,125},
+            {121,92,119,95},{79,87,82,138}};
+        FBalance Scores=Types[FMath::Clamp(Rank+1,0,6)];
         if(Rank>0)for(int I=0;I<Mounts;++I)
         {
             const int N=Spec.Part(I);
@@ -50,9 +51,10 @@ namespace FogStore
         struct FHandling { int Lift,Up,Side,Hold;float Group;int Speed; };
         static constexpr FHandling Guns[]={
             {39,101,74,32,6.4f,525},{78,76,47,63,2.55f,805},
-            {64,61,32,78,1.90f,845},{46,93,43,72,1.25f,910}};
-        const auto& Base=Guns[FMath::Clamp(Rank,0,3)];
-        const auto& Reference=Types[FMath::Clamp(Rank+1,0,4)];
+            {64,61,32,78,1.90f,845},{46,93,43,72,1.25f,910},
+            {85,66,42,66,2.3f,805},{43,99,44,78,1.53f,890}};
+        const auto& Base=Guns[FMath::Clamp(Rank,0,5)];
+        const auto& Reference=Types[FMath::Clamp(Rank+1,0,6)];
         const int Handling=Scores.Focus-Reference.Focus;
         const int Damping=Scores.Control-Reference.Control;
         const bool Firm=Spec.Butt==2,Brace=Spec.Guard==2;
@@ -74,6 +76,7 @@ namespace FogStore
     {
         if(Slot==SideSlot&&Rank>0)return TEXT("单发");
         if(FamilySlot(Slot)!=Primary||Rank<=0)return Grade(Rank);
+        if(Rank==4||Rank==5)return Rank==4?TEXT("5.56 轻型"):TEXT("7.62 重型");
         return Rank==1?TEXT("轻捷型"):Rank==2?TEXT("全能型"):TEXT("重型");
     }
 }

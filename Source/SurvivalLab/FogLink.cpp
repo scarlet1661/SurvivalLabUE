@@ -321,7 +321,7 @@ void ARidgeCharacter::Dress(int32 Code,bool Preview)
             auto* Clip=LoadObject<USoundWave>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Line/S_%s.S_%s"),Key,Key));
             if(ensure(Clip))Sounds.Add(Key,Clip);
         }
-    const auto Tier=[Code](int I){int Q=Code<0?0:(Code>>(3*I))&7;return Q==4?-1:Q;};
+    const auto Tier=[Code](int I){int Q=Code<0?0:(Code>>(3*I))&7;return Q==4?-1:Q>=5?Q-1:Q;};
     bFitting=Preview&&!Training;
     bPreviewPrimary=bFitting&&Tier(FogStore::Primary)!=0;
     bWearingPack=Tier(FogStore::Pack)!=0;
@@ -436,7 +436,7 @@ void ARidgeCharacter::BindFieldProp()
     LinkProp->SetVisibility(false);
     LinkProp->RegisterComponent();
     PrepareFlame();
-    for(const auto* Id:{TEXT("Magazine"),TEXT("MagazineBlue"),TEXT("MagazineRed"),TEXT("LongCase"),TEXT("LongCaseBlue"),TEXT("LongCaseRed")})
+    for(const auto* Id:{TEXT("Magazine"),TEXT("MagazineBlue"),TEXT("MagazineRed"),TEXT("LongCase"),TEXT("LongCaseBlue"),TEXT("LongCaseRed"),TEXT("GaleCase")})
     {
         auto* Art=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Id,Id));
         if(!ensureMsgf(Art,TEXT("Missing display model %s"),Id))return;

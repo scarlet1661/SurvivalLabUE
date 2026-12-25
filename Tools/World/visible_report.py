@@ -16,9 +16,9 @@ MAPS = ["NorthRidge", "TidalBasin", "TigerMouth", "MainHall", "CoreLab", "Campus
 FAMILIES = r"""
 角色与动作|整备、受伤、奔跑与倒地|0.2–6|修整|检查颈肩、腋下、手腕和靴口连续性，侧身与趴下不露空|Trail06 PatrolBase CrewDeck CrewSmith PracticeDummy SilverH
 贴身装备|整备与图鉴、手持和第三人称|0.3–2|修整|分辨不同档次，包带贴肩、面罩避开镜片；保留静放与穿戴两态|EarSet[123] Helmet[123] Rig[123] RoadPack[123] PatrolVest[123] Vault[123] Mask[123] ShorePlate[123] HaulHook HaulWeb BeltHanger38 BeltHolster
-长枪与改装|整备、图鉴、训练与战斗|0.15–1|修整|核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型|(?:TideStone|HillShade|LineLink)(?:Window|Far)?(?:Echo|Fog)? SailTail BayTail RopePalm DeckPalm MistTrim EchoTrim Visor(?:Window|Far|Open) GullGuard WheelGuard FieldLoan
+长枪与改装|整备、图鉴、训练与战斗|0.15–1|修整|核对外壳与拆装件尺度，消除开孔和枪托接缝；不沿用被否决造型|(?:TideStone|HillShade|LineLink)(?:Window|Far)?(?:Echo|Fog)? Gale[HL](?:Window|Far)? SailTail BayTail RopePalm DeckPalm MistTrim EchoTrim Visor(?:Window|Far|Open) GullGuard WheelGuard FieldLoan
 短枪与工具|训练、腰侧与展示架|0.2–2|修整|静态整件与拉套、抓握件同形同色，切刀不穿手|(?:Pier|Bell)Short(?:32(?:_Base|_Slide|_Frame)?)? FieldSlide DockKnife
-弹药与弹匣|压弹、换弹、改装台、物资格|0.15–1|修整|插口、握持与口径统一，远近状态下用轮廓区分弹种|(?:Magazine|LongCase|AmmoCarton)(?:Blue|Red)? (?:Round|Spent)(?:Frost|Clay|Standard) SectionLong SectionClip HandSupply
+弹药与弹匣|压弹、换弹、改装台、物资格|0.15–1|修整|插口、握持与口径统一，远近状态下用轮廓区分弹种|(?:Magazine|LongCase|AmmoCarton)(?:Blue|Red)? GaleCase (?:Round|Spent)(?:Frost|Clay|Standard) SectionLong SectionClip HandSupply
 弹痕与碎屑|训练靶、室内墙面和户外|0.5–12|修整|按混凝土、金属、木面区分命中，斜角贴面不闪烁|(?:Chip|Hit)(?:Concrete|Metal|Wood)(?:0[123]|Graze)
 船舱与陈列|船舱、甲板、储物柜、展品|0.4–12|修整|门和抽屉可见开合，操作物与背景分层，避免柜角重复|Cabin(?:Door)?06 LivedIn06 Exhibit(?:Head|Prism|Tray)06 PullTab06 ArmsLockers06 ArmsSign06 CrewTools06
 海岸与天空|甲板、舷窗、六区远景|15–350|保留|保持地平线、舰艇和远岸辨识度，修重复岸罐及烟柱穿帮|Cabin(?:Coast|Escort|Fire|Sea|Smoke|Tank)06 AlpineSky

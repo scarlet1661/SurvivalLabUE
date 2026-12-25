@@ -26,6 +26,7 @@ namespace FogStore
     {
         static const float Kg[]={3.1f,1.3f,3.5f,1.2f,1.1f,.4f,.5f,.9f};
         if(Id>=0&&Id<Device)return Fog::Goods(Id).Kg;
+        if(Gale(Id))return Id==GaleL?3.25f:4.38f;
         if(IsGear(Id))
         {
             static constexpr float Extra[]={.43f,.72f,1.55f,.59f,.39f,.11f,.18f,.36f};
@@ -58,6 +59,8 @@ namespace FogStore
         static constexpr int32 Models[]={13,12,16,17,18,19,20,21};
         if(Slot<0||Slot>=Slots)return INDEX_NONE;
         if(Tier<0&&Slot==Primary)return 42;
+        // The front fitting is a separate mesh. Never recolour the whole rifle on a swap.
+        if(Slot==Primary&&(Tier==4||Tier==5))return 110+(Tier-4)*3+FMath::Clamp(Sight,0,2);
         if(Slot==Primary&&Tier>0&&Tier<=3&&Sight>0&&Sight<=2&&Mod>=0&&Mod<=2)return 65+(Sight-1)*9+Mod*3+Tier-1;
         if(Slot==Primary&&Tier>0&&Tier<=3&&Mod>0&&Mod<=2)return 52+(Mod-1)*3+Tier-1;
         return Tier==3?34+Slot:Tier==2?26+Slot:Models[Slot];
@@ -65,6 +68,7 @@ namespace FogStore
     FString Variant(int32 Slot,int32 Tier)
     {
         if(Slot==SideSlot)return Tier>=1&&Tier<=2?Label(Kind(Slot,Tier)):FString(Name(Slot));
+        if(FamilySlot(Slot)==Primary&&(Tier==4||Tier==5))return WeaponLine(Kind(Slot,Tier)).ModelName;
         static const TCHAR* Items[Slots][3]={
             {TEXT("灰桥步枪"),TEXT("山影步枪"),TEXT("潮石步枪")},
             {TEXT("轻便日行包"),TEXT("巡行背包"),TEXT("长途背包")},
@@ -85,7 +89,7 @@ namespace FogStore
         if(IsGear(Id))return OutfitModel(SlotOf(Id),GradeOf(Id));
         if(IsPart(Id))return 43+Id-Parts;
         if(IsFitting(Id))return 83+Id-Fittings;
-        if(IsMag(Id))return LongShell(Id)?91:22;
+        if(IsMag(Id))return HeavyShell(Id)?116:LongShell(Id)?91:22;
         if(IsCast(Id))return 108+Id-Wake;
         if(IsCare(Id))return Product(Id).Model;
         if(IsSidearm(Id))return 94+Id-Sidearms;
@@ -161,6 +165,7 @@ namespace FogStore
     }
     int32 ShopCost(int32 Id)
     {
+        if(Gale(Id))return Id==GaleL?1370:1560;
         if(IsGear(Id)&&SlotOf(Id)==Primary)return GradeOf(Id)==1?820:GradeOf(Id)==2?1140:1290;
         if(IsGear(Id)&&SlotOf(Id)==Vest&&GradeOf(Id)>1)return GradeOf(Id)==2?1250:2150;
         if(IsFitting(Id))

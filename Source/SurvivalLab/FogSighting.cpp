@@ -160,7 +160,7 @@ bool AFogRun::EnterSighting(ARidgeController* PC)
         if(!Trial.Fitted.Rank[Mount])continue;
         int& Cartridge=Mount==FogStore::Primary?Trial.Fitted.MainShell:Trial.Fitted.ReserveShell;
         const int Plan=V->Selected.PlannedMagazine(Mount);
-        Cartridge=FogStore::Rifle(FogStore::Family(Plan));
+        Cartridge=Trial.Fitted.GunAt(Mount)==FogStore::GaleH?FogStore::BattleMag(FogStore::Family(Plan)):FogStore::Rifle(FogStore::Family(Plan));
         (Mount==FogStore::Primary?Trial.Fitted.MainLayers:Trial.Fitted.ReserveLayers)=0;
     }
     Trial.Fitted.Pouches.Reset();Trial.Fitted.PocketCells.Reset();Trial.Fitted.PocketLayers.Reset();
@@ -170,7 +170,7 @@ bool AFogRun::EnterSighting(ARidgeController* PC)
     if(HasRifle)
     {
         verify(Trial.Fitted.PutPocket(Trial.Fitted.MainShell));
-        verify(Trial.Fitted.PutPocket(FogStore::Supply(FogStore::Family(Trial.Fitted.MainShell),FogStore::RifleSize,true)));
+        verify(Trial.Fitted.PutPocket(FogStore::PacketLike(Trial.Fitted.MainShell,FogStore::ClipSize(Trial.Fitted.MainShell))));
     }
     if(HasSidearm)
     {
@@ -295,12 +295,12 @@ void AFogRun::SupplySighting()
     const bool Pistol=W.Body->bSideOut;
     if(Pistol?!W.Worn.Rank[FogStore::SideSlot]:!W.bEquipped)return;
     const auto Shell=Pistol?FogStore::Supply(FogStore::Family(W.Worn.Details[FogStore::SideSlot].Seated),12):
-        FogStore::Rifle(W.LoadedType);
+        W.Worn.GunAt(FogStore::Primary)==FogStore::GaleH?FogStore::BattleMag(W.LoadedType):FogStore::Rifle(W.LoadedType);
     if(!W.Worn.PutPocket(Shell))
     {
-        const int Empty=W.Worn.Pouches.IndexOfByPredicate([Pistol](int K)
+        const int Empty=W.Worn.Pouches.IndexOfByPredicate([Pistol,Shell](int K)
         {
-            return FogStore::IsMag(K)&&FogStore::Rounds(K)==0&&FogStore::LongShell(K)!=Pistol;
+            return FogStore::IsMag(K)&&FogStore::Rounds(K)==0&&FogStore::LongShell(K)!=Pistol&&FogStore::Calibre(K)==FogStore::Calibre(Shell);
         });
         if(Empty<0){Notify(0,TEXT("快取已满"));return;}
         W.Worn.Pouches[Empty]=Shell;W.Worn.SetLayers(Empty,0);

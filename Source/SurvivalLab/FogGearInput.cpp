@@ -202,7 +202,7 @@ bool ARidgeController::FieldOutfitKey(FKey K)
     const int Mount=bEditOther&&Choice==Primary?OtherPrimary:Choice;
     const int Current=Run->Player().Worn.Rank[Mount];
     const bool Confirm=K==EKeys::Enter;
-    const int Tier=K==EKeys::One?1:K==EKeys::Two?2:K==EKeys::Three?3:0;
+    const int Tier=K==EKeys::One?1:K==EKeys::Two?2:K==EKeys::Three?3:K==EKeys::Four?4:K==EKeys::Five?5:0;
     if(Tier>Levels(Choice)||(!Tier&&!Confirm))return true;
     if(Confirm&&CompareTier){CompareTier=0;MessageEnd=0;return true;}
     if(Confirm&&Current)
@@ -316,7 +316,7 @@ bool ARidgeController::OutfitKey(FKey K)
             return true;
         }
     }
-    int N=Store?Shelf.Num()+int(V->Ledger.Waiting()>0):Shop?Slots+2:Slots;
+    int N=Store?Shelf.Num()+int(V->Ledger.Waiting()>0):Shop?CounterStart:Slots;
     if(Up||Down||(!Work&&(Left||Right)))
     {
         if(Work)
@@ -384,9 +384,9 @@ bool ARidgeController::OutfitKey(FKey K)
         if(K==EKeys::X)Changed=V->ChooseSet();
         if(K==EKeys::F)Changed=V->Borrow();
         if(K==EKeys::N){Changed=V->SetFit({});if(Changed)V->Report=TEXT("已卸回储物柜。");}
-        if(Confirm||K==EKeys::One||K==EKeys::Two||K==EKeys::Three||K==EKeys::Z)
+        if(Confirm||K==EKeys::One||K==EKeys::Two||K==EKeys::Three||K==EKeys::Four||K==EKeys::Five||K==EKeys::Z)
         {
-            int Tier=K==EKeys::One?1:K==EKeys::Two?2:K==EKeys::Three?3:0;
+            int Tier=K==EKeys::One?1:K==EKeys::Two?2:K==EKeys::Three?3:K==EKeys::Four?4:K==EKeys::Five?5:0;
             if(Confirm&&CompareTier){CompareTier=0;V->Report.Reset();return true;}
             if(Tier>Levels(Choice))return true;
             if(Tier&&!V->Ledger.Count(Kind(Choice,Tier)))
@@ -407,12 +407,14 @@ bool ARidgeController::OutfitKey(FKey K)
             if(V->Selected.Borrowed()){V->Report=TEXT("救济套装不搭配自有物品。");return true;}
             const bool Loose=K==EKeys::T;
             V->Report=TEXT("库存不足，按 B 去市场");
-            for(int Fill=Loose?12:RifleSize;Fill>=int(Loose)&&!Changed;--Fill)
+            const auto Gauge=V->Selected.GunAt(bEditOther?OtherPrimary:Primary)==GaleH?ECalibre::Heavy:ECalibre::Light;
+            for(int Fill=Loose?LooseMax:RifleSize;Fill>=int(Loose)&&!Changed;--Fill)
             for(int Shell:{RifleSize,WideSize,12})
             for(int Type=0;Type<Families;++Type)
             {
                 if(Changed||Fill>Shell||(Loose&&Shell!=12))continue;
-                const int Id=Supply(Type,Fill,Loose,Shell);
+                const int Id=Supply(Type,Fill,Loose,Shell,Gauge);
+                if(Id<0)continue;
                 const int Reserved=V->Selected.Assigned(Id);
                 if(V->Ledger.Count(Id)>Reserved){Changed=V->AddSupply(Id);break;}
             }
@@ -430,13 +432,13 @@ bool ARidgeController::OutfitKey(FKey K)
     }
     else if(Shop)
     {
-        if(Choice==Primary&&(K==EKeys::One||K==EKeys::Two||K==EKeys::Three))
+        if(Choice==Primary&&(K==EKeys::One||K==EKeys::Two||K==EKeys::Three||K==EKeys::Four||K==EKeys::Five))
         {
-            CompareTier=K==EKeys::One?1:K==EKeys::Two?2:3;
+            CompareTier=K==EKeys::One?1:K==EKeys::Two?2:K==EKeys::Three?3:K==EKeys::Four?4:5;
             V->Report.Reset();return true;
         }
         if(Confirm&&FMath::IsWithin(Choice,0,N))
-            Changed=V->Buy(Choice==Slots?RifleFull:Choice==Slots+1?Box:Kind(Choice,Choice==Primary?FMath::Clamp(CompareTier,1,3):1));
+            Changed=V->Buy(EquipmentOffer(Choice,CompareTier));
     }
     else if(Work)
     {

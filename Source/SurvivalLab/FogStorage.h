@@ -94,7 +94,8 @@ namespace FogStore
     // Every existing saved item (including the old 20-round well) keeps its id.
     inline constexpr int32 LargePacket=RifleMag+1+Families*RifleSize,LegacyOwned=LargePacket+Families*ExtraCounts;
     inline constexpr int32 HeavySize=20,HeavyEmpty=LegacyOwned,HeavyPacket=HeavyEmpty+1+Families*HeavySize;
-    inline constexpr int32 Owned=HeavyPacket+Families*LooseMax;
+    // Existing item identifiers are part of save data. New rifles follow the last packet.
+    inline constexpr int32 GaleL=HeavyPacket+Families*LooseMax,GaleH=GaleL+1,Owned=GaleH+1;
     enum class ECalibre : uint8 { None, Light, Heavy };
     enum class EFeed : uint8 { None, Compact, Standard, Heavy };
     struct FWeaponLine
@@ -159,7 +160,7 @@ namespace FogStore
     const TCHAR* SightName(int32 Sight);
     const TCHAR* SightDetail(int32 Sight);
     inline constexpr int32 Primary=0, Pack=1, Vest=2, Rig=3, Helmet=4, Headset=5, Mask=6, Safe=7, Slots=8;
-    inline constexpr int32 CounterStart=Slots+2;
+    inline constexpr int32 CounterStart=Slots+4;
     inline constexpr int32 CounterGoods[]={Patch,CareGauze,CareSeal,CareFlush,
         CareBrace,CareRelief,CareAntibiotic,CareTonic,CareRation,Water,CareSpirit,CareTobacco};
     static_assert(UE_ARRAY_COUNT(CounterGoods)==EndCare-FirstCare);
@@ -177,24 +178,31 @@ namespace FogStore
     // categories and the cache bit mask unchanged.
     inline constexpr int32 OtherPrimary=Slots, SideSlot=Slots+1, WearSlots=Slots+2;
     constexpr int32 FamilySlot(int32 Mount){return Mount==OtherPrimary?Primary:Mount;}
-    constexpr int32 Kind(int32 Slot,int32 Grade){return Slot==SideSlot?Sidearms+Grade-1:Gear+FamilySlot(Slot)*3+Grade-1;}
-    constexpr int32 SlotOf(int32 Id){return IsSidearm(Id)?SideSlot:(Id-Gear)/3;}
-    constexpr int32 GradeOf(int32 Id){return IsSidearm(Id)?Id-Sidearms+1:(Id-Gear)%3+1;}
-    constexpr bool IsGear(int32 Id){return Id>=Gear&&Id<Mag;}
+    constexpr bool Gale(int32 Id){return Id==GaleL||Id==GaleH;}
+    constexpr int32 Kind(int32 Slot,int32 Grade)
+    {
+        if(FamilySlot(Slot)==Primary&&(Grade==4||Grade==5))return Grade==4?GaleL:GaleH;
+        return Slot==SideSlot?Sidearms+Grade-1:Gear+FamilySlot(Slot)*3+Grade-1;
+    }
+    constexpr int32 SlotOf(int32 Id){return Gale(Id)?Primary:IsSidearm(Id)?SideSlot:(Id-Gear)/3;}
+    constexpr int32 GradeOf(int32 Id){return Gale(Id)?4+(Id-GaleL):IsSidearm(Id)?Id-Sidearms+1:(Id-Gear)%3+1;}
+    constexpr bool IsGear(int32 Id){return (Id>=Gear&&Id<Mag)||Gale(Id);}
     // Sidearms travel as individual items, outside the eight cache mask bits.
     constexpr bool IsWearable(int32 Id){return IsGear(Id)||IsSidearm(Id);}
-    constexpr int32 Levels(int32 Mount){return Mount==SideSlot?2:3;}
+    constexpr int32 Levels(int32 Mount){return Mount==SideSlot?2:FamilySlot(Mount)==Primary?5:3;}
     constexpr bool IsWide(int32 Id){return Id>=WideMag&&Id<Sidearms;}
     constexpr bool IsRifleMag(int32 Id){return Id>=RifleMag&&Id<LargePacket;}
     constexpr bool IsLargePacket(int32 Id){return Id>=LargePacket&&Id<LegacyOwned;}
     constexpr bool HeavyShell(int32 Id){return Id>=HeavyEmpty&&Id<HeavyPacket;}
-    constexpr bool HeavyLoose(int32 Id){return Id>=HeavyPacket&&Id<Owned;}
+    constexpr bool HeavyLoose(int32 Id){return Id>=HeavyPacket&&Id<GaleL;}
     constexpr bool LongShell(int32 Id){return IsWide(Id)||IsRifleMag(Id)||HeavyShell(Id);}
     constexpr bool IsMag(int32 Id){return (Id>=Mag&&Id<=Full)||LongShell(Id)||(IsAlternate(Id)&&(Id-Special)%FamilySize<12);}
     constexpr bool IsBox(int32 Id){return HeavyLoose(Id)||IsLargePacket(Id)||(Id>=Ammo&&Id<=Box)||(IsAlternate(Id)&&(Id-Special)%FamilySize>=12);}
     constexpr bool RifleGun(int32 K){return IsGear(K)&&SlotOf(K)==Primary;}
     constexpr FWeaponLine WeaponLine(int32 Gun)
     {
+        if(Gun==GaleL)return {TEXT("岬风"),TEXT("岬风轻型"),ECalibre::Light,EFeed::Standard};
+        if(Gun==GaleH)return {TEXT("岬风"),TEXT("岬风重型"),ECalibre::Heavy,EFeed::Heavy};
         if(RifleGun(Gun))
         {
             const auto Name=Gun==Gear?TEXT("灰桥"):Gun==Gear+1?TEXT("山影"):TEXT("潮石");
@@ -246,7 +254,7 @@ namespace FogStore
     constexpr int32 RoundKinds=Families*2;
     constexpr int32 AmmoKey(int32 Id){return Family(Id)+(Calibre(Id)==ECalibre::Heavy?Families:0);}
     constexpr bool SameRounds(int32 A,int32 B){return IsBox(A)&&IsBox(B)&&AmmoKey(A)==AmmoKey(B);}
-    constexpr int32 MagazineStyle(int32 Id){return IsMag(Id)?(LongShell(Id)?Families:0):INDEX_NONE;}
+    constexpr int32 MagazineStyle(int32 Id){return HeavyShell(Id)?2*Families:IsMag(Id)?(LongShell(Id)?Families:0):INDEX_NONE;}
     constexpr int32 Rounds(int32 Id)
     {
         if(HeavyLoose(Id))return 1+(Id-HeavyPacket)%LooseMax;
@@ -283,6 +291,12 @@ namespace FogStore
     static_assert(Rifle(0)==RifleFull&&Rifle(1,0)==RifleMag&&Rifle(2)==LargePacket-1);
     constexpr int32 BattleMag(int32 Type,int32 Count=HeavySize){return Supply(Type,Count,false,HeavySize,ECalibre::Heavy);}
     constexpr int32 LooseRoundsFor(int32 Type,int32 Count,ECalibre C){return Supply(Type,Count,true,12,C);}
+    constexpr int32 EquipmentOffer(int32 Row,int32 Tier)
+    {
+        if(Row==Slots||Row==Slots+1)return Row==Slots?RifleFull:Box;
+        if(Row==Slots+2||Row==Slots+3)return Row==Slots+2?BattleMag(0):LooseRoundsFor(0,12,ECalibre::Heavy);
+        return Row>=0&&Row<Slots?Kind(Row,Row==Primary&&Tier>0&&Tier<=Levels(Row)?Tier:1):INDEX_NONE;
+    }
     constexpr int32 PacketLike(int32 K,int32 Count){return LooseRoundsFor(Family(K),Count,Calibre(K));}
     constexpr int32 ShellLike(int32 K,int32 Type,int32 Count){return Supply(Type,Count,false,ClipSize(K),Calibre(K));}
     constexpr int32 KeyPacket(int32 Key,int32 Count)
@@ -293,7 +307,8 @@ namespace FogStore
     {
         return C==ECalibre::Heavy?BattleMag(Type,Count):C==ECalibre::Light?Rifle(Type,Count):INDEX_NONE;
     }
-    static_assert(BattleMag(2,0)==HeavyEmpty&&BattleMag(2)==HeavyPacket-1&&LooseRoundsFor(2,60,ECalibre::Heavy)==Owned-1);
+    static_assert(BattleMag(2,0)==HeavyEmpty&&BattleMag(2)==HeavyPacket-1&&LooseRoundsFor(2,60,ECalibre::Heavy)==GaleL-1);
+    static_assert(FitsWell(GaleH,BattleMag(0))&&!FitsWell(GaleL,BattleMag(0))&&FitsWell(GaleL,RifleFull)&&!FitsWell(GaleH,RifleFull));
     static_assert(!FitsWell(Gear,HeavyEmpty)&&FitsWell(Gear,WideMag)&&!FitsWell(Sidearms,WideMag));
     static_assert(Supply(0,12,true)==Box&&Supply(0,13,true)==LargePacket&&Supply(2,60,true)==LegacyOwned-1);
     static_assert(Supply(0,61,true)==INDEX_NONE&&Supply(0,0,true)==INDEX_NONE);
@@ -522,7 +537,7 @@ struct FFogEquipment
     int32 Appearance()const
     {
         int32 Bits=0;
-        for(int I=0;I<FogStore::Slots;++I)Bits|=(Rank[I]<0?4:Rank[I])<<(3*I);
+        for(int I=0;I<FogStore::Slots;++I)Bits|=(Rank[I]<0?4:Rank[I]>=4?Rank[I]+1:Rank[I])<<(3*I);
         return Bits|((Rank[0]>0?RifleStyle():0)<<24)|((Rank[0]>0?ViewStyle():0)<<26);
     }
     float Load()const;

@@ -43,7 +43,11 @@ void ARidgeController::DisplayBench()
     auto* V=Voyage();
     auto* H=Cast<ARidgeHUD>(GetHUD());
     auto* Ch=Runner();
-    if(!V||!H||!Ch||bChangingWorld||Stage==9999||Elapsed<.18f)return;
+    // In the live key-binding drill, waiting 180 ms after every key made the
+    // result depend on surviving a second ambush. Still allow >=2 UI frames,
+    // and keep all damage, navigation, visibility and end-state checks live.
+    const bool KeyDrill=Stage>=3801&&Stage<=3912;
+    if(!V||!H||!Ch||bChangingWorld||Stage==9999||Elapsed<(KeyDrill?.066f:.18f))return;
     auto Check=[&](bool OK,const FString& What)
     {
         Require(OK,What);
@@ -113,7 +117,7 @@ void ARidgeController::DisplayBench()
         {
         case 0:
             if(!Check(Page==EFogPage::Depot&&V->Slot<0&&V->Ledger.Revision==0&&!bCaptured,TEXT("fresh isolated desktop-free display proof")))return;
-            if(!Check(H->DispatchFont&&H->Symbols&&H->TideChart&&H->ReadoutFalloff&&H->RidgePlan&&H->BasinPlan&&H->RackSurface&&H->CloseSurface&&H->Rack&&H->Samples.Num()==166&&Dispatch::SourceCells==110&&UE_ARRAY_COUNT(Dispatch::Names)==110&&H->Views.Num()==4&&H->DetailLens,TEXT("all cooked display assets resolved")))return;
+            if(!Check(H->DispatchFont&&H->Symbols&&H->TideChart&&H->ReadoutFalloff&&H->RidgePlan&&H->BasinPlan&&H->RackSurface&&H->CloseSurface&&H->Rack&&H->Samples.Num()==185&&Dispatch::SourceCells==117&&UE_ARRAY_COUNT(Dispatch::Names)==117&&H->Views.Num()==4&&H->DetailLens,TEXT("all cooked display assets resolved")))return;
             for(int J=0;J<UE_ARRAY_COUNT(Dispatch::PrimaryCells);++J)
             {
                 const int Source=Dispatch::PrimaryCells[J];
@@ -121,11 +125,11 @@ void ARidgeController::DisplayBench()
                 if(!Check(Bare&&Bare->GetAttachChildren().IsEmpty(),FString::Printf(TEXT("bare rack %d has no phantom magazine"),Source)))return;
                 for(int Form=0;Form<2;++Form)
                 {
-                    const auto* Loaded=H->Samples[110+2*J+Form].Get();
+                    const auto* Loaded=H->Samples[117+2*J+Form].Get();
                     const auto* Shell=Loaded&&Loaded->GetAttachChildren().Num()==1?
                         Cast<UStaticMeshComponent>(Loaded->GetAttachChildren()[0]):nullptr;
                     if(!Check(Shell&&Loaded->GetStaticMesh()==Bare->GetStaticMesh()&&
-                        Shell->GetStaticMesh()==H->Samples[Form?91:22]->GetStaticMesh()&&
+                        Shell->GetStaticMesh()==H->Samples[Source>=113&&Source<=115?116:Form?91:22]->GetStaticMesh()&&
                         Shell->GetRelativeLocation().Equals(FRidgePose::MagazineHome(),.01),
                         FString::Printf(TEXT("one matched magazine rack %d form %d"),Source,Form)))return;
                 }
@@ -364,19 +368,20 @@ void ARidgeController::DisplayBench()
             {
                 const bool Personal=B.Key==EKeys::F8&&V->Ledger.Shelves.IsValidIndex(B.Index);
                 if(!Personal&&B.Key!=EKeys::F10&&B.Key!=EKeys::F9)continue;
-                if(!Personal&&B.Size.Equals(FVector2D(86,38),.01))
+                if(!Personal&&B.Size.Equals(FVector2D(86,34),.01))
                 {
                     ++PriceTagCount;
                     continue;
                 }
                 const int K=Personal?V->Ledger.Shelves[B.Index].Kind:Care?CounterProduct(B.Index):
-                    B.Key==EKeys::F10?Kind(Primary,B.Index):B.Index==Slots?RifleFull:B.Index==Slots+1?FogStore::Box:Kind(B.Index,1);
+                    B.Key==EKeys::F10?Kind(Primary,B.Index):B.Index==Slots?RifleFull:B.Index==Slots+1?FogStore::Box:
+                    B.Index==Slots+2?BattleMag(0):B.Index==Slots+3?KeyPacket(3,12):Kind(B.Index,1);
                 const auto Size=Shape(K,Personal&&V->Ledger.Shelves[B.Index].bTurned);
                 if(!Check(B.Size.Equals(FVector2D(Size.X,Size.Y)*22.5,.01),
                     FString::Printf(TEXT("shop physical cell %.2f px kind %d matches locker and loadout"),22.5*H->Scale,K)))return;
                 if(Personal)++StockCount;else ++Shown;
             }
-            if(!Check(Shown==12&&PriceTagCount==12&&StockCount==2,TEXT("all twelve offers and both owned items keep their own hit boxes")))return;
+            if(!Check(Shown==(Care?12:16)&&PriceTagCount==(Care?12:16)&&StockCount==2,TEXT("all offers and both owned items keep their own hit boxes")))return;
             Frame(Page==EFogPage::Market&&V->Ledger.Credits==1800,Care?TEXT("ui-23-care"):TEXT("ui-23-market"),Care?1063:1060);
             break;
         }
@@ -418,7 +423,7 @@ void ARidgeController::DisplayBench()
                 TEXT("edge selects last item without spending got %d expected %d"),Choice,Last)))return;
             const int First=Stage==1068?1:FogStore::CounterStart;
             const auto Key=Stage==1068?EKeys::F10:EKeys::F9;
-            const auto* Tag=H->Buttons.FindByPredicate([&](const auto& B){return B.Key==Key&&B.Index==First&&B.Size.Y==38;});
+            const auto* Tag=H->Buttons.FindByPredicate([&](const auto& B){return B.Key==Key&&B.Index==First&&B.Size.Y==34;});
             if(!Check(Tag!=nullptr,TEXT("counter caption is selectable")))return;
             const auto P=Physical(Tag->P+Tag->Size*.5);
             const bool Down=ProbePointer(GetWorld(),P,EProbe::Down,P);

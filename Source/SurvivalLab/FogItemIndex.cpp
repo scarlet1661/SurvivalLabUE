@@ -120,6 +120,7 @@ namespace FogIndex
         if(K==Belt)return TEXT("行动内的随身弹药记录");
         if(K<Device||IsPart(K))return FogWorks::Uses(K);
         if(K<Gear)return Fog::Recipe(K-Device).Effect;
+        if(Gale(K))return K==GaleH?TEXT("7.62×51   /   20 发    威力高，举枪较慢"):TEXT("5.56×45   /   30 发    举枪快，可用 12 和 20 发轻匣");
         if(IsGear(K))return Effect(SlotOf(K),GradeOf(K));
         if(IsMag(K))return FString::Printf(TEXT("%s    /    %d 发    /    同口径可混装"),GaugeName(K),ClipSize(K));
         if(IsBox(K))
@@ -132,8 +133,9 @@ namespace FogIndex
     FString How(int K)
     {
         if(IsBox(K))return TEXT("拖到弹匣上逐发压入，最后压入的先发射。");
-        if(IsMag(K))return LongShell(K)?TEXT("步枪用，放入胸挂长格可换弹。右键可卸弹。"):
-            TEXT("步枪与手枪通用。放入快取区可换弹，右键可卸弹。");
+        if(HeavyShell(K))return TEXT("岬风重型专用，放在胸挂长格。右键可卸弹。");
+        if(IsMag(K))return LongShell(K)?TEXT("适配 5.56 步枪，放在胸挂长格。右键可卸弹。"):
+            TEXT("5.56 步枪和手枪通用。右键可卸弹。");
         if(IsCast(K))return TEXT("放入胸挂或口袋，取出后投掷。");
         if(IsCare(K))return FString::Printf(TEXT("%s    /    基础用时 %.1f 秒"),Product(K).Action,Product(K).Time);
         if(IsPlate(K))return TEXT("拖到防护背心安装，防具页可选择前板或后板。");
@@ -180,6 +182,7 @@ namespace FogIndex
         if(IsSidearm(K))return {K==ShoreSidearm(0)?TEXT("北岭转运站    /    货箱搜取"):TEXT("沉泵湾    /    货箱搜取"),
             TEXT("同箱有满装和半装短匣，放入快取区再换弹。")};
         if(IsMag(K)&&!LongShell(K))return {TEXT("行动区货箱搜取"),TEXT("每张图三处满装短匣，其中一处与手枪同箱。")};
+        if(Gale(K))return {TEXT("市场    /    商人库存"),TEXT("第二排选购，弹匣和散装弹分开出售。")};
         if(HeavyShell(K)||HeavyLoose(K))return {TEXT("枪匠    /    弹药    /    7.62×51"),
             TEXT("标准弹和空匣可购买，霜蓝、陶红可委托制弹。")};
         if(IsWide(K))return {TEXT("原有库存    /    无固定售卖"),TEXT("可从已安装的步枪上卸下。")};

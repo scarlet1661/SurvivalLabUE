@@ -3,12 +3,12 @@ PRIMARIES = {'SM_FieldLoan'} | {
     'SM_'+body+scope+paint
     for body in ('LineLink','HillShade','TideStone')
     for scope in ('','Window','Far')
-    for paint in ('','Echo','Fog')}
+    for paint in ('','Echo','Fog')} | {'SM_Gale'+form+optic for form in ('L','H') for optic in ('','Window','Far')}
 FURNITURE = {'SM_'+item for item in (
     'BellShort','PierShort','VisorOpen','VisorWindow','VisorFar','SailTail','BayTail',
     'RopePalm','DeckPalm','GullGuard','WheelGuard','MistTrim','EchoTrim',
     'Magazine','MagazineBlue','MagazineRed','LongCase','LongCaseBlue','LongCaseRed',
-    'FieldSlide','DockKnife')}
+    'FieldSlide','DockKnife','GaleCase')}
 EQUIPMENT = PRIMARIES | FURNITURE
 SHORTS = {'SM_'+key+'32'+part for key in ('BellShort','PierShort')
           for part in ('','_Frame','_Slide','_Base')}

@@ -271,67 +271,68 @@ def finish(name,index,stock):
         mesh_smooth_type='FACE',use_tspace=False,colors_type='SRGB',axis_forward='-Y',axis_up='Z')
     print('FORM16 FINISH',name,len(me.vertices),count,[i.name for i in me.materials],'lift %.3f'%gain,flush=True)
 from field_craft import fitting,skin_panels
-for suffix,draw in styles:
-    draw_fitted(draw)
-    if not suffix:
-        # Loose iron pair on the work mat. Use the same parts and finish,
-        # but set them side by side, bottoms level. The mounted versions
-        # below and in the bridge source still use the rig's two sockets.
-        front=[p for p,*_ in planes if p[0].x>12.]
-        rear=[p for p,*_ in planes if p[0].x<=12.]
-        for group,x,y in ((rear,-6.1,2.03),(front,31.,-2.03)):
-            floor=min(v.z for tri in group for v in tri)
-            for tri in group:
-                for v in tri:
-                    v.x-=x+y*.16
-                    v.y+=y
-                    v.z-=floor
-        assert min(p.y for tri in rear for p in tri) > max(p.y for tri in front for p in tri)
-    fitting('SM_Visor'+(suffix or 'Open'))
-for index,label in enumerate(('FieldLoan','LineLink','HillShade','TideStone')):
-    for suffix,draw in (styles if index else styles[:1]):
-        stock=body_style(index)
-        model_character(index,solid)
+if __name__ == "__main__":
+    for suffix,draw in styles:
         draw_fitted(draw)
-        finish('SM_'+label+suffix,index,stock)
-clipblock(1)
-fitting('SM_Magazine')
-chamfer((0,0,3.18),(8.91,13.5,6.36),palm,'Rubber',.36)
-chamfer((0,0,5.54),(9.24,13.81,1.98),tan,'Rubber',.32)
-box((0,-2.25,3.21),(9.36,3.98,6.55),paper,'Rubber')
-for i in (-1,1):
-    box((0,-2.25+1.88*i,3.22),(9.49,.25,6.61),charcoal)
-    box((0,1.62+1.39*i,6.55),(8.02,1.31,.08),black)
-for j in range(8):box((-4.73,-3.41+j*.3,3.48),(.1,.17,.7+.33*(j%2)),olive)
-export('SM_AmmoCarton')
-# Personal vaults share the wearable source.
-def filled(w,d,h,c):
-    last=[]
-    for z,r in ((0,.69),(.056,.91),(.22,1.),(.63,1.01),(.84,.97),(.94,.82),(1,.5)):
-        def soft(t):return math.copysign(abs(t)**.59,t)
-        row=[Vector((d*r*soft(cos(t))+.104*sin(6*t+z),w*r*soft(sin(t)),h*z+.073*cos(8*t))) for t in (j*pi/18 for j in range(36))]
-        if not last:face(row[::-1],charcoal,'Rubber')
-        else:
-            for j in range(36):face([last[j-1],last[j],row[j],row[j-1]],dye(c,rng.uniform(.88,1.04)),'Rubber')
-        last=row
-    face(row,c,'Rubber')
-filled(6.6,3.84,16.51,'667166')
-for z,r,h,c in ((16.,2.88,1.91,charcoal),(17.7,3.04,2.71,slate),(20.36,2.51,.34,palm)):
-    pipe((0,0,z),(0,0,z+h),r,c,'Rubber',24)
-for i in range(24):
-    t=i*pi/12;box((3*cos(t),3*sin(t),19.07),(.34,.37,2.08),edge,'Rubber',math.degrees(t))
-for z in (3.7,12.06):chamfer((0,0,z),(7.94,13.58,1.57),olive,'Rubber',.68)
-export('SM_WaterBag')
-filled(7.67,3.46,11.44,'827e60')
-for y in (-5.41,5.41):
-    chamfer((0,y,5.58),(7.41,2.48,11.69),olive,'Rubber',.89)
-    chamfer((-3.74,y,6.39),(.76,2.84,2.91),charcoal,'Rubber',.36)
-chamfer((-3.46,0,5.92),(.61,7.41,7.26),'37473b','Rubber',.52)
-for w,h in ((5.66,1.91),(1.92,5.66)):box((-3.82,0,5.97),(.17,w,h),paper)
-export('SM_AidRoll')
-assert len(files)==17
-for j,name in enumerate(files):
-    sc.objects[name].location=(0,(j-2)*-38,0)
-(dst/'patrol_items.json').write_text(json.dumps({'meshes':files},indent=2)+'\n',encoding='utf-8')
-bpy.ops.wm.save_as_mainfile(filepath=str(dst/'LineLink.blend'),compress=True)
-print('PATROL_ITEMS_OK',len(files))
+        if not suffix:
+            # Loose iron pair on the work mat. Use the same parts and finish,
+            # but set them side by side, bottoms level. The mounted versions
+            # below and in the bridge source still use the rig's two sockets.
+            front=[p for p,*_ in planes if p[0].x>12.]
+            rear=[p for p,*_ in planes if p[0].x<=12.]
+            for group,x,y in ((rear,-6.1,2.03),(front,31.,-2.03)):
+                floor=min(v.z for tri in group for v in tri)
+                for tri in group:
+                    for v in tri:
+                        v.x-=x+y*.16
+                        v.y+=y
+                        v.z-=floor
+            assert min(p.y for tri in rear for p in tri) > max(p.y for tri in front for p in tri)
+        fitting('SM_Visor'+(suffix or 'Open'))
+    for index,label in enumerate(('FieldLoan','LineLink','HillShade','TideStone')):
+        for suffix,draw in (styles if index else styles[:1]):
+            stock=body_style(index)
+            model_character(index,solid)
+            draw_fitted(draw)
+            finish('SM_'+label+suffix,index,stock)
+    clipblock(1)
+    fitting('SM_Magazine')
+    chamfer((0,0,3.18),(8.91,13.5,6.36),palm,'Rubber',.36)
+    chamfer((0,0,5.54),(9.24,13.81,1.98),tan,'Rubber',.32)
+    box((0,-2.25,3.21),(9.36,3.98,6.55),paper,'Rubber')
+    for i in (-1,1):
+        box((0,-2.25+1.88*i,3.22),(9.49,.25,6.61),charcoal)
+        box((0,1.62+1.39*i,6.55),(8.02,1.31,.08),black)
+    for j in range(8):box((-4.73,-3.41+j*.3,3.48),(.1,.17,.7+.33*(j%2)),olive)
+    export('SM_AmmoCarton')
+    # Personal vaults share the wearable source.
+    def filled(w,d,h,c):
+        last=[]
+        for z,r in ((0,.69),(.056,.91),(.22,1.),(.63,1.01),(.84,.97),(.94,.82),(1,.5)):
+            def soft(t):return math.copysign(abs(t)**.59,t)
+            row=[Vector((d*r*soft(cos(t))+.104*sin(6*t+z),w*r*soft(sin(t)),h*z+.073*cos(8*t))) for t in (j*pi/18 for j in range(36))]
+            if not last:face(row[::-1],charcoal,'Rubber')
+            else:
+                for j in range(36):face([last[j-1],last[j],row[j],row[j-1]],dye(c,rng.uniform(.88,1.04)),'Rubber')
+            last=row
+        face(row,c,'Rubber')
+    filled(6.6,3.84,16.51,'667166')
+    for z,r,h,c in ((16.,2.88,1.91,charcoal),(17.7,3.04,2.71,slate),(20.36,2.51,.34,palm)):
+        pipe((0,0,z),(0,0,z+h),r,c,'Rubber',24)
+    for i in range(24):
+        t=i*pi/12;box((3*cos(t),3*sin(t),19.07),(.34,.37,2.08),edge,'Rubber',math.degrees(t))
+    for z in (3.7,12.06):chamfer((0,0,z),(7.94,13.58,1.57),olive,'Rubber',.68)
+    export('SM_WaterBag')
+    filled(7.67,3.46,11.44,'827e60')
+    for y in (-5.41,5.41):
+        chamfer((0,y,5.58),(7.41,2.48,11.69),olive,'Rubber',.89)
+        chamfer((-3.74,y,6.39),(.76,2.84,2.91),charcoal,'Rubber',.36)
+    chamfer((-3.46,0,5.92),(.61,7.41,7.26),'37473b','Rubber',.52)
+    for w,h in ((5.66,1.91),(1.92,5.66)):box((-3.82,0,5.97),(.17,w,h),paper)
+    export('SM_AidRoll')
+    assert len(files)==17
+    for j,name in enumerate(files):
+        sc.objects[name].location=(0,(j-2)*-38,0)
+    (dst/'patrol_items.json').write_text(json.dumps({'meshes':files},indent=2)+'\n',encoding='utf-8')
+    bpy.ops.wm.save_as_mainfile(filepath=str(dst/'LineLink.blend'),compress=True)
+    print('PATROL_ITEMS_OK',len(files))

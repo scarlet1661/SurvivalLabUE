@@ -198,12 +198,20 @@ static UFogSave* ReadLedger(const FString& Path)
     if(Data->Format>=12)
     {
         constexpr int32 OldCount=FogStore::LegacyOwned-FogStore::Plates;
+        constexpr int32 PriorCount=FogStore::GaleL-FogStore::Plates;
         constexpr int32 CurrentCount=FogStore::Owned-FogStore::Plates;
         const bool Omitted=L.Supplies.Num()==CurrentCount&&!L.Supplies.ContainsByPredicate([](int N){return N!=0;});
-        if(L.Supplies.Num()==OldCount||(Omitted&&Data->Stamp!=L.Key(Data->Format)))
+        const int32 Present=L.Supplies.Num();
+        if(Present==OldCount||Present==PriorCount||(Omitted&&Data->Stamp!=L.Key(Data->Format)))
         {
-            L.Supplies.SetNum(OldCount);
-            if(Data->Stamp!=L.Key(Data->Format))return nullptr;
+            bool Matched=false;
+            for(int32 Width:{OldCount,PriorCount})
+            {
+                if(Present!=Width&&!Omitted)continue;
+                L.Supplies.SetNumZeroed(Width);
+                if(Data->Stamp==L.Key(Data->Format)){Matched=true;break;}
+            }
+            if(!Matched)return nullptr;
             L.Supplies.SetNumZeroed(CurrentCount);
             Data->Stamp=L.Key(Data->Format);
             Data->bExtendedAmmoTable=true;

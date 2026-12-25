@@ -244,7 +244,7 @@ for spec,flip_y in field_garments.items():
         assert re.fullmatch(r'4096\s*[xX]\s*4096',dims),(spec,suffix,dims,view)
 catalogue=(content.parents[1]/"Source"/"SurvivalLab"/"FogStockModels.h").read_text(encoding="utf-8")
 goods=re.findall(r'TEXT\("([A-Za-z0-9]+)"\)',catalogue)
-assert len(goods)==len(set(goods))==110 and set(pieces)<=set(goods)
+assert len(goods)==len(set(goods))==117 and set(pieces)<=set(goods)
 for spec in ["Watch"+k for k in sorted(set().union(*watch_sections.values()))]+["CampWallTent","FreightYard","HarbourTug","HarbourSilica","CoastEscort","CoastTank"]:
     for suffix, fmt in (("Base", u.TextureCompressionSettings.TC_DEFAULT),
                         ("Normal", u.TextureCompressionSettings.TC_NORMALMAP),
@@ -354,7 +354,7 @@ assert (chart.blueprint_get_size_x(),chart.blueprint_get_size_y())==(1774,887)
 assert isinstance(assets["Dispatch/M_Exhibit"],u.Material)
 for prop in ('HandSupply','RoundFrost','RoundClay','SectionClip','SectionLong','DockKnife'):
     assert isinstance(assets["Field/SM_"+prop],u.StaticMesh),prop
-u.log("[Ridge] OUTFIT_READ 22 skeletal sets, 110 physical previews, display material, HUD symbols and maps")
+u.log("[Ridge] OUTFIT_READ 22 skeletal sets, 117 physical previews, display material, HUD symbols and maps")
 for name,body in (("BP_PlayerCharacter","Trail/SK_Trail06"),("BP_TrainingDummy","Silver/SK_PracticeDummy")):
     cdo=u.get_default_object(assets["Blueprints/"+name].generated_class())
     assert cdo.get_editor_property("body_asset")==assets[body],name

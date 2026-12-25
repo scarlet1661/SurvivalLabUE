@@ -8,7 +8,7 @@ namespace Dispatch
     FString ExhibitPath(const TCHAR* Key);
     UMaterialInterface* StockMask();
     void StyleLayers(UStaticMeshComponent* Parent,int Code,TArray<TObjectPtr<UStaticMeshComponent>>& Layers,bool Exhibit);
-    inline constexpr int32 Side=13;
+    inline constexpr int32 Side=14;
     inline constexpr const TCHAR* Names[]={
         TEXT("WaxedFlax"), TEXT("PostSeal"), TEXT("DryCell"), TEXT("PrismCell"),
         TEXT("WindMeter"), TEXT("Porcelain"), TEXT("DawnQuartz"), TEXT("NorthRecorder"),
@@ -38,10 +38,13 @@ namespace Dispatch
         TEXT("LongCase"),TEXT("LongCaseBlue"),TEXT("LongCaseRed"),
         TEXT("BellShort"),TEXT("PierShort"),
         TEXT("SplintRoll"),TEXT("Gauze"),TEXT("StopCase"),TEXT("Lozenge"),TEXT("SeaRation"),TEXT("PaperPack"),TEXT("Spirits"),TEXT("VialSet"),TEXT("Ampoule"),TEXT("WashFlask"),TEXT("NavyFlask"),TEXT("FoldKit"),
-        TEXT("WakeCast"),TEXT("WhiteCast")
+        TEXT("WakeCast"),TEXT("WhiteCast"),
+        TEXT("GaleL"),TEXT("GaleLWindow"),TEXT("GaleLFar"),
+        TEXT("GaleH"),TEXT("GaleHWindow"),TEXT("GaleHFar"),TEXT("GaleCase")
     };
     inline constexpr int32 SourceCells=UE_ARRAY_COUNT(Names);
-    inline constexpr int32 PrimaryCells[]={13,26,34,42,52,53,54,55,56,57,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82};
+    inline constexpr int32 PrimaryCells[]={13,26,34,42,52,53,54,55,56,57,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,
+        110,111,112,113,114,115};
     inline constexpr int32 RackCells=SourceCells+2*UE_ARRAY_COUNT(PrimaryCells);
     static_assert(RackCells<=Side*Side);
 }

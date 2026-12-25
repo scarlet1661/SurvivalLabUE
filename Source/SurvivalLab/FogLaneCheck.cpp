@@ -64,6 +64,7 @@ void ARidgeController::LaneBench()
         Subtest==3?Mag:Subtest==4?Rifle(2,7):Subtest==5?INDEX_NONE:FFogEquipment::AutoLoad;
     const int Expected=Rifle(Family(Original));
     auto Test=[&](bool OK,const TCHAR* Label){Require(OK,Label);if(!OK)EndBench();return OK;};
+#include "FogGaleLane.inl"
     // Exercise the same cabin menu and F/R inputs with no personal rig.
     // The first twelve visits below are still exclusively rifle sight tests.
     if(Stage>=30)

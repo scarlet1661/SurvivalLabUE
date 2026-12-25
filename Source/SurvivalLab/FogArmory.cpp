@@ -92,9 +92,21 @@ bool UFogVoyage::CanBorrow()const
 {
     using namespace FogStore;
     int Need=(BestRank(Primary)?0:Price(Primary))+(BestRank(Pack)?0:Price(Pack));
-    bool Magazine=false,Supply=false;
-    for(int K=Mag;K<Owned;++K)if((IsMag(K)||IsBox(K))&&Calibre(K)==ECalibre::Light&&Ledger.Count(K)){Magazine|=IsMag(K);Supply|=Rounds(K)>0;}
-    Need+=!Magazine?(Supply?ShopCost(RifleMag):ShopCost(RifleFull)):!Supply?ShopCost(Box):0;
+    const auto SupplyCost=[&](ECalibre C)
+    {
+        bool Magazine=false,Supply=false;
+        for(int K=Mag;K<Owned;++K)if((IsMag(K)||IsBox(K))&&Calibre(K)==C&&Ledger.Count(K)){Magazine|=IsMag(K);Supply|=Rounds(K)>0;}
+        const bool H=C==ECalibre::Heavy;
+        return !Magazine?(Supply?ShopCost(H?HeavyEmpty:RifleMag):ShopCost(H?BattleMag(0):RifleFull)):!Supply?ShopCost(H?LooseRoundsFor(0,12,C):Box):0;
+    };
+    int Cost=SupplyCost(ECalibre::Light);
+    if(Ledger.Count(GaleH))
+    {
+        bool Light=false;
+        for(int R=1;R<=Levels(Primary);++R)Light|=Calibre(Kind(Primary,R))==ECalibre::Light&&Ledger.Count(Kind(Primary,R))>0;
+        Cost=FMath::Min(Cost+(Light?0:Price(Primary)),SupplyCost(ECalibre::Heavy));
+    }
+    Need+=Cost;
     return Ledger.Credits<Need;
 }
 bool UFogVoyage::Borrow()
@@ -185,10 +197,12 @@ bool UFogVoyage::ChooseSet()
     if(IsMag(Ledger.Wearing.Hand))Available.Emplace(Ledger.Wearing.Hand,INDEX_NONE,false,FFogSpec::Magazine(Ledger.Wearing.HandLayers));
     if(IsMag(Ledger.Wearing.Back))Available.Emplace(Ledger.Wearing.Back,INDEX_NONE,false,FFogSpec::Magazine(Ledger.Wearing.BackLayers));
     Available.Append(Ledger.WaitingDetails);
+    const auto Gauge=Chosen.GunAt(Primary)==GaleH?ECalibre::Heavy:ECalibre::Light;
     for(int Count=RifleSize;Count>0;--Count)for(const int Capacity:{RifleSize,WideSize,12})for(int Type=0;Type<Families;++Type)
     {
         if(Count>Capacity)continue;
-        const int K=Supply(Type,Count,false,Capacity);
+        const int K=Supply(Type,Count,false,Capacity,Gauge);
+        if(K<0)continue;
         for(int N=Ledger.Count(K);N>0&&Chosen.Used()+2<=Limit&&Chosen.Pouches.Num()<FMath::Min(2,DeepPockets(Chosen.Rank[Rig]));--N)
         {
             const int Index=Available.IndexOfByPredicate([K](const auto& T){return T.Kind==K;});
@@ -201,7 +215,7 @@ bool UFogVoyage::ChooseSet()
     bool Added=false;
     for(int J=0;J<Families&&!Added;++J)for(int N=LooseMax;N>0;--N)
     {
-        const int K=Supply((Wanted+J)%Families,N,true);
+        const int K=LooseRoundsFor((Wanted+J)%Families,N,Gauge);
         if(Ledger.Count(K)&&Chosen.Used()+1<=Limit)
         {Added=Chosen.PutPocket(K);if(Added)break;}
     }
