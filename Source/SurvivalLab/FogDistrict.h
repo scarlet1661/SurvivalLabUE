@@ -172,8 +172,10 @@ namespace Fog
             }
             if(Map==Lab)
             {
-                static const FVector LabStarts[]={{-950,2050,93},{-1820,-2110,93},{-4250,1870,93},{-630,-910,93},
-                    {-3260,2350,93},{-370,1970,93},{-2160,1250,93},{-2900,-1790,93}};
+                // Intake and washroom, archive and core. Additional pairs
+                // enter from different rooms as the difficulty rises.
+                static const FVector LabStarts[]={{-950,2050,93},{-1820,-2110,93},{3760,1800,93},{8920,-1870,93},
+                    {-4250,1870,93},{1100,-1710,93},{-3090,-2010,93},{7170,2160,93}};
                 check(Id>0&&Id<=UE_ARRAY_COUNT(LabStarts));
                 return LabStarts[Id-1];
             }

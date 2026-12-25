@@ -294,7 +294,7 @@ void AFogRun::Prepare()
         if(Local->bTesting)
         {
             int32 Seed=44131;
-            if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
+            if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair"))||FParse::Param(FCommandLine::Get(),TEXT("RidgeLabPace")))
                 FParse::Value(FCommandLine::Get(),TEXT("RidgeYardSeed="),Seed);
             if(FParse::Param(FCommandLine::Get(),TEXT("RidgeVisitor")))
             {

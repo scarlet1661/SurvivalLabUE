@@ -75,6 +75,7 @@ void ARidgeController::FogBench()
 #include "FogAirProbe.inl"
 #include "FogTerminalProbe.inl"
 #include "FogLabLiftProbe.inl"
+#include "FogPaceProbe.inl"
 #include "FogHingeProbe.inl"
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeSixRoads")))
     {

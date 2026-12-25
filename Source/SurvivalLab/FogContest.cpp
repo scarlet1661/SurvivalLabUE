@@ -13,6 +13,34 @@
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/World.h"
+// Stock is local knowledge. Split the regular roster across intake, archives
+// and machinery. The sealed side can patrol, but needs the real 06 opening
+// before it can return to the west exit. The patrol skips the two story items.
+namespace
+{
+    int LabCircuit(const FFogRound& S,const FFogRunner& W,bool Bank)
+    {
+        if(S.MapId!=Fog::Lab||W.Flight||!W.Body.IsValid())return INDEX_NONE;
+        const FVector P=W.Body->FootPoint()-S.StreetBase();
+        const bool Inner=P.X>320;
+        const bool Sealed=S.LabTravel<1.f;
+        if(!Inner&&(Bank||W.Decision>=3))return INDEX_NONE;
+        if(Inner&&!Sealed&&(Bank||W.Decision>=4))return INDEX_NONE;
+
+        // Each row starts in its own room. En route between areas, a
+        // competitor picks a sector from its feet, never the player's track.
+        static constexpr int Sweeps[][5]={
+            {34,33,4,1,0},{29,28,2,3,1},{12,14,10,8,25},{21,18,22,23,20},
+            {31,32,1,4,33},{27,26,11,13,15},{30,3,1,2,28},{19,20,23,16,22}};
+        int Row=W.Id-1;
+        if(Row<0||Row>=int(UE_ARRAY_COUNT(Sweeps))||(Sweeps[Row][0]<28)!=Inner)
+            Row=Inner?(P.X>5580?(P.Y<0?3:7):(P.Y<0?5:2)):(P.Y<0?1:0);
+        // Reverse which adjoining room to inspect second on alternate raids.
+        int Index=W.Decision%5;
+        if((Index==1||Index==2)&&((uint32(S.Seed)>>(Row%5))&1u))Index=3-Index;
+        return Sweeps[Row][Index];
+    }
+}
 
 // Runners with a short shopping list share the same public packing lists,
 // capacity, gate rules and physical caches as the local player. No global
@@ -60,7 +88,7 @@ void AFogRun::Plan(int32 Id)
     const bool Ready=Who.Collected>=(6+Id%3*2)||Full||Who.Value()>=6100||TimeLeft()<55||ShouldBank;
     const bool Loaded=HasLoad(Who);
     const bool Return=Loaded&&(Ready||Who.Link<26+S.Level*7||Who.Decision>11);
-    int32 Goal=INDEX_NONE;
+    int32 Goal=LabCircuit(S,Who,Return);
     if(!S.City())
     {
         Goal=SupplyBid(Who,Reserve);
@@ -88,6 +116,7 @@ void AFogRun::Plan(int32 Id)
             {
                 if(Who.Visited.Contains(C.Serial))continue;
                 // The player has to scan in person. Reconsider the east half once the doors actually clear.
+                if(S.MapId==Fog::Lab&&(C.Serial==Fog::CoreCase||C.Serial==Fog::RecordsCase))continue;
                 if(S.MapId==Fog::Lab&&S.LabTravel<1.f&&(C.Serial==Fog::AccessDesk||C.Position.X>S.StreetBase().X+320))continue;
                 // Closed containers are indistinguishable. A competitor cannot inspect their stock at a distance.
                 const double D=FVector::Dist2D(Here,C.Position);
@@ -219,6 +248,18 @@ void AFogRun::TickPilot(FFogRunner& Who)
         }
     }
     if(S.Elapsed<Who.NextPlan)return;
+    if(S.MapId==Fog::Lab&&!Who.Flight&&!AI->IsRacing()&&Who.Target>=0&&Who.Target<Fog::Relay&&
+        FVector::DistSquared2D(Here,Spot(Who.Target))<205.*205.)
+    {
+        // Scan from the actual destination. The ordinary senses, damage
+        // and interrupts remain active for the entire watch.
+        const float Sweep=7.f+float((uint32(S.Seed)+Who.Id*7u+Who.Decision*3u)%8u);
+        if(S.Elapsed<Who.GoalStart+Sweep&&TimeLeft()>60.f)
+        {
+            AI->Watch();
+            Who.NextPlan=FMath::Min(S.Elapsed+.5f,Who.GoalStart+Sweep);return;
+        }
+    }
     const bool Stalled=S.Elapsed-Who.LastMoved>4.26f-.54f*AI->SkillRank||S.Elapsed-Who.GoalStart>35;
     if(Stalled&&AI->IsRacing())
     {
