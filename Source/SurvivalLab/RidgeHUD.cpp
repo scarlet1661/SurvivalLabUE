@@ -193,6 +193,7 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
                     if(MarketStamp!=V->Ledger.Revision)
                     {V->Report=TEXT("库存已变，请重新选择。");return true;}
                     if(B.Key==EKeys::F8)PC->SelectOffer(B.Index);
+                    else if(V->Cart.Open())V->Report=TEXT("退出多选后再撤单");
                     else if(V->RecallListing(B.Index,MarketStamp))
                     {PC->OfferRow=INDEX_NONE;PC->OfferRevision=V->Ledger.Revision;}
                     return true;

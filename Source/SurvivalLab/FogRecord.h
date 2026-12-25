@@ -695,6 +695,29 @@ struct FFogRound
     int32 Active()const;
 };
 
+// Selection refers to physical locker pieces in one ledger revision. It is
+// intentionally discarded when the market closes and never stored in a save.
+struct FFogMarketOrder
+{
+    static constexpr int Limit=8;
+    int Revision=INDEX_NONE;
+    TArray<FFogTile> Items;
+    bool Open()const{return Revision>=0;}
+    void Clear(){Revision=INDEX_NONE;Items.Reset();}
+    int Value()const;
+    bool NeedsParts(const FFogLedger& L)const;
+    bool Toggle(class UFogVoyage& V,int Row);
+    bool Apply(class UFogVoyage& V);
+    void Draw(class ARidgeHUD& H,const FFogLedger& L,float X,float Y)const;
+    void Confirm(class ARidgeHUD& H,const FFogLedger& L,float X,float Y)const;
+
+    // Only repeated activations of the same offer are suppressed.
+    int Recent=INDEX_NONE;
+    double At=-1.;
+    bool Purchase(class UFogVoyage& V,int Kind);
+};
+
+
 // Only the verified depot ledger carries gameplay state across process restarts.
 UCLASS()
 class SURVIVALLAB_API UFogVoyage : public UGameInstanceSubsystem
@@ -714,6 +737,8 @@ public:
     // The first fitting is reversible until deployment. These are temporary
     // reservations in the existing ledger, never a second source of items.
     TArray<FFogTile> FitClaims;
+    FFogMarketOrder Cart;
+    bool PrepareTrade(FFogLedger& Next,int32 K,int32 Index,bool bList);
     TArray<FFogTile> LockerItems()const;
     void RefreshClaims(int32 Preferred=INDEX_NONE);
     bool InspectRifle(int32 Row,int32 Mount,FFogGunTarget& Out)const;

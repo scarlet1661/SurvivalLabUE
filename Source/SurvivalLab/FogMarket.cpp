@@ -10,6 +10,7 @@ void ARidgeController::SelectOffer(int32 Row)
     auto* V=Voyage();
     if(Page!=EFogPage::Market||!V||V->Suspended())return;
     const auto& L=V->Ledger;
+    if(V->Cart.Open()){V->Cart.Toggle(*V,Row);return;}
     bSelling=true;
     OfferRevision=L.Revision;
     OfferRow=INDEX_NONE;
@@ -23,6 +24,33 @@ bool ARidgeController::MerchantKey(FKey K)
     auto* V=Voyage();
     if(Page!=EFogPage::Market||!V||V->Suspended())return false;
     const auto& L=V->Ledger;
+    if(V->Cart.Open()||K==EKeys::C)
+    {
+        auto& Batch=V->Cart;
+        if(K==EKeys::C||K==EKeys::Escape)
+        {
+            if(Batch.Open())Batch.Clear();
+            else Batch.Revision=L.Revision;
+            OfferRevision=L.Revision;OfferRow=INDEX_NONE;bSelling=true;
+            V->Report.Reset();
+            return true;
+        }
+        if(K==EKeys::Enter)
+        {
+            if(Batch.Revision!=L.Revision)V->Report=TEXT("库存已变，退出多选后重选");
+            else if(Batch.Items.IsEmpty())V->Report=TEXT("请先选择待售物品");
+            else
+            {
+                ViewPage(EFogPage::SellConfirm);
+                SaleItem=SaleRow=INDEX_NONE;SaleRevision=L.Revision;bConsigning=false;
+            }
+            return true;
+        }
+        if(K==EKeys::Y||K==EKeys::F4||K==EKeys::H||K==EKeys::V||K==EKeys::X)
+        {V->Report=TEXT("按 C 退出多选后再操作");return true;}
+        if(K==EKeys::SpaceBar)
+        {Batch.Toggle(*V,OfferRow);return true;}
+    }
     if(K==EKeys::Y)
     {
         if(!L.Quantity()){V->Report=TEXT("没有可回收的原料。");return true;}
@@ -47,7 +75,9 @@ bool ARidgeController::MerchantKey(FKey K)
             const int Row=L.Shelves.IsValidIndex(OfferRow)?Items.IndexOfByKey(L.Shelves[OfferRow]):
                 OfferRow==L.Shelves.Num()?Items.Num():Up?0:End-1;
             const int I=(Row+End+(Up?-1:1))%End;
-            SelectOffer(Items.IsValidIndex(I)?L.Shelves.IndexOfByKey(Items[I]):L.Shelves.Num());
+            const int To=Items.IsValidIndex(I)?L.Shelves.IndexOfByKey(Items[I]):L.Shelves.Num();
+            if(V->Cart.Open())OfferRow=To;
+            else SelectOffer(To);
         }
         return true;
     }
@@ -58,7 +88,7 @@ bool ARidgeController::MerchantKey(FKey K)
     const int Index=L.Shelves.IsValidIndex(OfferRow)?OfferRow:INDEX_NONE;
     const int Id=Index>=0&&V->LockerItems().Contains(L.Shelves[Index])?L.Shelves[Index].Kind:
         OfferRow==L.Shelves.Num()?L.OverflowKind():INDEX_NONE;
-    if(Id<0){V->Report=TEXT("请先选择待售物品");return true;}
+    if(Id<0){if(V->Report.IsEmpty())V->Report=TEXT("请先选择待售物品");return true;}
     const bool List=K==EKeys::H;
     if(L.LastPart(Id))
     {
@@ -154,6 +184,17 @@ void ARidgeHUD::Market(ARidgeController* PC)
             const float Tag=OriginY+ShelfBandY(Band)+Rows(Band)*Cell+9;
             const bool Hot=Over(U,B,W,H)||(!Personal&&Over(TagX+2,Tag-9,Bay*Cell-4,34));
             if(Hot)DrawTile(T,G.Width,A,Base,Cell,I==Focus,true,false,OriginY,Bottom);
+            if(Personal&&V->Cart.Open())
+            {
+                const int Order=V->Cart.Items.IndexOfByKey(T);
+                if(Order>=0)
+                {
+                    Panel(U+1,B+1,W-2,H-2,Opacity(Moss,.18f));
+                    Panel(U+1,B+1,W-2,2,Moss);
+                    Panel(U+2,B+2,19,19,Moss);
+                    Type(LexToString(Order+1),U+2,B+11,19,15,Carbon,Dial,.5f);
+                }
+            }
             const bool Gun=IsGear(T.Kind)&&SlotOf(T.Kind)==Primary;
             const FKey Button=Personal?EKeys::F8:Gun?EKeys::F10:EKeys::F9;
             const int Pick=Personal?L.Shelves.IndexOfByKey(T):Gun?GradeOf(T.Kind):Medicine?CounterRow(T.Kind):
@@ -188,7 +229,7 @@ void ARidgeHUD::Market(ARidgeController* PC)
     Type(FString::Printf(TEXT("%d / %d 格"),Stock.Used(),Stock.Capacity),Right+254,Y+109,106,16,Ash,Body,1);
     Show(Stock,Right,true,Shelf);
     Box(Right,Y+701,174,38,TEXT("Y   回收全部原料"),EKeys::Y);
-    Box(Right+182,Y+701,178,38,TEXT("E   配装"),EKeys::E);
+    Box(Right+182,Y+701,178,38,V->Cart.Open()?TEXT("C   退出多选"):TEXT("C   多选回收"),EKeys::C,V->Cart.Open());
     const float OrderY=Y+484;
     Panel(X,OrderY,Span,1,Rule);
     const int Ask=Fog::Requested(L);
@@ -219,13 +260,14 @@ void ARidgeHUD::Market(ARidgeController* PC)
         Box(A,T+69,116,29,TEXT("撤回"),EKeys::F11);
         Buttons.Last().Index=I;
     }
-    Type(Id<0?TEXT("交易明细"):Selling?TEXT("卖出   × 1"):TEXT("买入   × 1"),Mid,Y+108,202,23,Ivory,Heavy);
+    Type(V->Cart.Open()?TEXT("多选回收"):Id<0?TEXT("交易明细"):Selling?TEXT("卖出   × 1"):TEXT("买入   × 1 入柜"),Mid,Y+108,202,23,Ivory,Heavy);
     Box(Mid+221,Y+91,133,35,TEXT("K   穿戴升级"),EKeys::K);
     Box(Mid+362,Y+91,152,35,TEXT("L   枪匠与弹药"),EKeys::L);
     const float U=Mid+16,F=Y+140;
     LedgerLeaf(Mid,F,Center,512,Shade,Selling?Steel:Brass,.17f);
     Panel(Mid,F,Center,2,Selling?Steel:Brass);
-    if(Id>=0)
+    if(V->Cart.Open())V->Cart.Draw(*this,L,U,F);
+    else if(Id>=0)
     {
         const auto Spec=Piece?Piece->State:L.OverflowPiece(Id);
         const auto Dim=Shape(Id,Piece&&Piece->bTurned);
@@ -306,8 +348,9 @@ void ARidgeHUD::Market(ARidgeController* PC)
         Panel(U,F+301,482,1,Rule);
         if(Selling)
         {
-            const bool Can=Price>0&&Spec.Seated<0&&!Spec.HasFittings()&&!Spec.Sight&&!Spec.Loaded();
-            const FString Hint=Spec.Seated>=0?TEXT("请先卸下弹匣"):Spec.Loaded()?TEXT("请先取下插板"):Spec.HasFittings()||Spec.Sight?
+            const bool Using=Id>=Device&&Id<Gear&&V->Module==Id-Device&&L.Count(Id)<=1;
+            const bool Can=!Using&&Price>0&&Spec.Seated<0&&!Spec.HasFittings()&&!Spec.Sight&&!Spec.Loaded();
+            const FString Hint=Using?TEXT("最后一件正在使用，请在预设卸下"):Spec.Seated>=0?TEXT("请先卸下弹匣"):Spec.Loaded()?TEXT("请先取下插板"):Spec.HasFittings()||Spec.Sight?
                 TEXT("请先由枪匠取下瞄具和改件"):!Price?TEXT("此物品暂不收购"):
                 L.LastPart(Id)?TEXT("固定配方需要此物品，卖出前需确认"):TEXT("");
             if(!Hint.IsEmpty())Type(Hint,U,F+333,482,16,Warm);
@@ -318,7 +361,7 @@ void ARidgeHUD::Market(ARidgeController* PC)
             Box(U+248,F+419,234,40,FullBoard?FString(TEXT("寄售位已满")):!Can?FString(TEXT("暂不可寄售")):
                 FString(TEXT("H   寄售  +"))+Credit(ConsignValue(Id,Spec)),EKeys::H,Can&&!FullBoard);
             if(Can)Type(TEXT("回收后余额  ")+Credit(L.Credits+Price),U,F+483,234,16,Moss);
-            if(Can&&!FullBoard)Type(TEXT("到账前可撤回"),U+248,F+483,234,16,Moss);
+            if(Can&&!FullBoard)Type(TEXT("可撤回 · 余额  ")+Credit(L.Credits),U+248,F+483,234,16,Moss);
         }
         else
         {
@@ -364,5 +407,5 @@ void ARidgeHUD::Market(ARidgeController* PC)
     if(!V->Report.IsEmpty())Type(V->Report,Mid,Y+680,Center,16,Warm,Body,.5f);
     Box(Mid,Y+701,151,38,TEXT("N    制造"),EKeys::N);
     Box(Mid+160,Y+701,173,38,TEXT("Tab    储物柜"),EKeys::Tab);
-    Box(Mid+342,Y+701,172,38,TEXT("Esc    返回"),EKeys::Escape);
+    Box(Mid+342,Y+701,172,38,V->Cart.Open()?TEXT("Esc  退出多选"):TEXT("Esc    返回"),EKeys::Escape);
 }

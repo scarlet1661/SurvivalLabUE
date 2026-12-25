@@ -64,6 +64,7 @@ void ARidgeController::ViewPage(EFogPage NewPage)
     if(NewPage!=Page)
     {
         if(Page==EFogPage::Presets)if(auto* V=Voyage())V->PresetPane.Open=false;
+        if(NewPage!=EFogPage::SellConfirm&&NewPage!=EFogPage::Market)if(auto* V=Voyage())V->Cart.Clear();
         DepartureReason.Reset();
         AwaitingKey=EKeys::Invalid;KeyGroup=INDEX_NONE;bRestoreKeys=false;KeyFeedback.Reset();
         GunTarget={};GunStock.Reset();GunChoice=INDEX_NONE;bGunDrag=false;
@@ -590,20 +591,25 @@ bool ARidgeController::FogKey(FKey K)
         {
             if(Back||Ok)
             {
-                const bool Restore=Back&&V->Ledger.Revision==SaleRevision;
-                const bool Seller=bSelling;
+                const bool Same=V->Ledger.Revision==SaleRevision;
+                const bool Seller=bSelling,Multiple=V->Cart.Open();
                 const int Row=OfferRevision==SaleRevision?OfferRow:INDEX_NONE;
                 const int PreviousOfferChoice=Choice;
+                bool Success=false;
                 if(Ok)
                 {
-                    if(V->Ledger.Revision!=SaleRevision)V->Report=TEXT("库存已变，请重新选择。");
-                    else if(SaleItem>=0)V->Trade(SaleItem,SaleRow,bConsigning);
-                    else V->Sell(-1);
+                    if(!Same)V->Report=TEXT("库存已变，请重新选择。");
+                    else if(Multiple)Success=V->Cart.Apply(*V);
+                    else if(SaleItem>=0)Success=V->Trade(SaleItem,SaleRow,bConsigning);
+                    else Success=V->Sell(-1);
                 }
-                ViewPage(EFogPage::Market);
+                const bool Restore=Same&&!Success;
+                if(!Same)V->Cart.Clear();
                 const FString NoticeText=V->Report;
+                ViewPage(EFogPage::Market);
                 if(Restore)Choice=PreviousOfferChoice;
-                if(!Restore||Seller)SelectOffer(Restore?Row:INDEX_NONE);
+                if(Restore&&Multiple){bSelling=true;OfferRevision=V->Ledger.Revision;OfferRow=Row;}
+                else if(!Restore||Seller)SelectOffer(Restore?Row:INDEX_NONE);
                 if(Ok)V->Report=NoticeText;else V->Report.Reset();
             }
             return true;

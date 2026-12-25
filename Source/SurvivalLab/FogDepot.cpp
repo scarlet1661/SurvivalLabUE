@@ -238,12 +238,13 @@ void ARidgeHUD::Depot(ARidgeController* PC)
     const bool Settings=PC->Page==EFogPage::Settings;
     if(PC->EditingKeys()){KeyPanel(PC);return;}
     const bool Sale=PC->Page==EFogPage::SellConfirm,Single=Sale&&PC->SaleItem>=0;
-    const bool Protected=Single||(Sale&&L.Recipe>=0&&[&L](){
-        for(int K=0;K<FogStore::Device;++K)if(L.Count(K)>0&&L.Needed(K)>0)return true;
-        return false;
-    }());
+    if(Sale&&!Single)
+    {
+        V->Cart.Confirm(*this,L,(Width-810)*.5f,(Height-602)*.5f);
+        return;
+    }
     const float A=(Width-736)*.5f,U=(Height-(Settings?447:326))*.5f;
-    PaperWindow(A,U,736,Settings?447:326,Settings?TEXT("行动设置"):Single?TEXT("备料提醒"):Sale?TEXT("出售全部原料"):TEXT("退出游戏"),
+    PaperWindow(A,U,736,Settings?447:326,Settings?TEXT("行动设置"):Sale?TEXT("备料提醒"):TEXT("退出游戏"),
         Settings?TEXT("显示与操作"):Sale?(PC->bConsigning?TEXT("寄售"):TEXT("回收")):TEXT("请确认操作"));
     if(Settings)
     {
@@ -259,15 +260,14 @@ void ARidgeHUD::Depot(ARidgeController* PC)
     Glyph(Sale?Icon::Wallet:Icon::Alert,A+34,U+113,43,Warm);
     if(Sale)
     {
-        const bool Listing=Single&&PC->bConsigning;
+        const bool Listing=PC->bConsigning;
         const auto State=L.Shelves.IsValidIndex(PC->SaleRow)?L.Shelves[PC->SaleRow].State:L.OverflowPiece(PC->SaleItem);
-        const int Total=!Single?L.Value():Listing?FogStore::ConsignValue(PC->SaleItem,State):FogStore::Resale(PC->SaleItem,State);
-        Type(FString::Printf(TEXT("%s ×%d     +%s"),Single?*FogStore::Label(PC->SaleItem):TEXT("全部原料"),
-            Single?1:L.Quantity(),*Credit(Total)),A+97,U+119,606,21,Ivory,Heavy);
+        const int Total=Listing?FogStore::ConsignValue(PC->SaleItem,State):FogStore::Resale(PC->SaleItem,State);
+        Type(FString::Printf(TEXT("%s ×%d     +%s"),*FogStore::Label(PC->SaleItem),
+            1,*Credit(Total)),A+97,U+119,606,21,Ivory,Heavy);
         Type(Listing?TEXT("下场正式行动结束后到账    当前余额 ")+Credit(L.Credits):
             TEXT("立即到账 · 无法撤销    回收后余额 ")+Credit(L.Credits+Total),A+97,U+157,606,17,Warm);
-        Type(Protected?FString::Printf(TEXT("「%s」仍需这批材料"),*FogWorks::Plan(L,L.Recipe).Name):
-            TEXT("保留加工件、组件与装备"),A+97,U+197,603,17,Ash);
+        Type(FString::Printf(TEXT("「%s」仍需这批材料"),*FogWorks::Plan(L,L.Recipe).Name),A+97,U+197,603,17,Ash);
     }
     else
     {
@@ -275,5 +275,5 @@ void ARidgeHUD::Depot(ARidgeController* PC)
         Type(TEXT("已结算的物资和委托进度会保留"),A+97,U+185,603,17,Ash);
     }
     Box(A+34,U+238,265,53,TEXT("Esc  取消"),EKeys::Escape);
-    ActionButton(A+313,U+238,389,53,Single?(PC->bConsigning?TEXT("Enter  仍然寄售"):TEXT("Enter  仍然回收")):Sale?TEXT("Enter  确认全部回收"):TEXT("Enter  确认退出"),EKeys::Enter);
+    ActionButton(A+313,U+238,389,53,Sale?(PC->bConsigning?TEXT("Enter  仍然寄售"):TEXT("Enter  仍然回收")):TEXT("Enter  确认退出"),EKeys::Enter);
 }

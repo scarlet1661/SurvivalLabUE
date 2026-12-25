@@ -33,7 +33,7 @@ void ARidgeController::PickRow(int32 I)
         if(I>=0&&I<3){SelectService(ServicePage,I);ServiceNote.Reset();}
         return;
     }
-    if(Page==EFogPage::Market){OfferRow=OfferRevision=INDEX_NONE;bSelling=bConsigning=false;}
+    if(Page==EFogPage::Market){Voyage()->Cart.Clear();OfferRow=OfferRevision=INDEX_NONE;bSelling=bConsigning=false;}
     if(Page==EFogPage::Workshop&&Choice!=I){WorkMaterial=INDEX_NONE;WorkMore=0;}
     if(Page==EFogPage::Bench&&I==FogStore::Primary)I=FogStore::Pack;
     if(Page==EFogPage::Fabricate)
@@ -303,7 +303,7 @@ bool ARidgeController::OutfitKey(FKey K)
             else if(K==EKeys::Enter)
             {
                 if(!ShopCost(Id))V->Report=TEXT("仅可从行动中带出。");
-                else Did=V->Buy(Id);
+                else Did=V->Cart.Purchase(*V,Id);
             }
             else if(K==EKeys::V)
             {
@@ -438,7 +438,7 @@ bool ARidgeController::OutfitKey(FKey K)
             V->Report.Reset();return true;
         }
         if(Confirm&&FMath::IsWithin(Choice,0,N))
-            Changed=V->Buy(EquipmentOffer(Choice,CompareTier));
+            Changed=V->Cart.Purchase(*V,EquipmentOffer(Choice,CompareTier));
     }
     else if(Work)
     {

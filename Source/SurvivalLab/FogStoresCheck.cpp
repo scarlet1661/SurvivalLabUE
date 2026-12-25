@@ -145,6 +145,11 @@ void ARidgeController::StoresBench()
     {
         if(Stage==0&&!Test(V->SlotName(0).StartsWith(TEXT("Test_Fog_Stores_"))&&!V->bWriteBlocked,
                    TEXT("only isolated gear slots are accessible")))return;
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeCheckout")))
+        {
+#include "FogCheckoutCheck.inl"
+            return;
+        }
         if(FParse::Param(FCommandLine::Get(),TEXT("RidgeReceipt")))
         {
             const int K=Kind(Helmet,1);
