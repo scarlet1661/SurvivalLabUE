@@ -93,7 +93,12 @@ void ARidgeHUD::CabinUI(AFogCabin* Space)
         Box(355,28,125,54,TEXT("F3  个人状态"),EKeys::F3);
         Space->DrawDestinations(*this,42,90,438);
         if(UFogOrigin::CanInvite(*PC))
-            Box(Width-219,Height-114,177,37,PC->PersonalStory->Path?TEXT("K  补录呼号"):TEXT("K  补录当班经历"),EKeys::K);
+            Box(Width-219,Height-114,177,37,PC->PersonalStory->Bound()?TEXT("K  补录经历"):TEXT("K  补录登记名"),EKeys::K);
+        else if(!PC->PersonalStory&&V->Report==FogOrigin::ReadError)
+        {
+            Panel(Width*.5f-226,Height-141,452,39,Opacity(Carbon,.96f));
+            Type(V->Report,Width*.5f-216,Height-121,432,17,Warm,Heavy,.5f);
+        }
         Box(Width-219,Height-70,177,37,TEXT("Y  回看开场新闻"),EKeys::Y);
         if(!V->Suspended()&&PC->bDepartureHints&&!V->Ledger.Expeditions)
             Box(488,28,131,54,TEXT("O  行程图"),EKeys::O);

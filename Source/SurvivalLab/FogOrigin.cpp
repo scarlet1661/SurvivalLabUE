@@ -36,7 +36,7 @@ bool UFogOrigin::ValidRoute()const
 
 bool UFogOrigin::Bound()const
 {
-    if(!Identity.IsValid()||Alias.IsEmpty()||Alias.Len()>12)return false;
+    if(!Identity.IsValid()||Alias.IsEmpty()||Alias.Len()>FogOrigin::AliasLimit)return false;
     for(int I=0;I<Alias.Len();++I)
         if(!(Alias[I]>='A'&&Alias[I]<='Z')&&!(I>0&&Alias[I]>='0'&&Alias[I]<='9'))return false;
     return true;
@@ -107,7 +107,7 @@ void UFogOrigin::Restore(ARidgeController& PC)
         (Story&&(Story->Identity.IsValid()||!Story->Alias.IsEmpty())&&(!ID||ID->Identity!=Story->Identity||ID->Alias!=Story->Alias))||
         (ID&&ID->Path&&(!Story||Story->Path!=ID->Path||Story->Port!=ID->Port)))
     {
-        V->Report=TEXT("经历读档异常，原档保留，请重开游戏");
+        V->Report=FogOrigin::ReadError;
         return;
     }
     auto* Record=Story?Story:ID?ID:NewObject<UFogOrigin>();
@@ -267,7 +267,7 @@ void UFogOrigin::Key(ARidgeController& PC,FKey Button)
         Path=Proposed;Port=Selected;
         if(!Store(PC,false))
         {
-            Path=Port=0;Trouble=TEXT("档案未保存。确认存档可写，关闭其他窗口后重试。");
+            Path=Port=0;Trouble=TEXT("经历未保存，请重试。");
             return;
         }
         Leave(PC);

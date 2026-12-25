@@ -11,6 +11,8 @@ namespace FogOrigin
 {
     enum EPath : uint8 { Unknown, Technician, Leaver, Office };
     enum class EBeat : uint8 { Off, Enroll, Approve, Notice, Shift, LastCall, Home, Late, Outcome };
+    inline constexpr const TCHAR* ReadError=TEXT("个人档案读取失败，原档已保留。请重启游戏。");
+    inline constexpr int32 AliasLimit=12;
     inline constexpr float Decision=20,Watch=40;
     inline constexpr const TCHAR* Ports[]={TEXT(""),TEXT("榆灯港"),TEXT("远岬港"),TEXT("白沙港")};
     inline constexpr const TCHAR* Names[]={TEXT(""),TEXT("特遣"),TEXT("离岗员工"),TEXT("公司")};

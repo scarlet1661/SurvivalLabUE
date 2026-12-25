@@ -55,6 +55,37 @@ void UFogOrigin::Test(ARidgeController& PC)
         }
     };
     if(PC.Elapsed<.45f)return;
+    // Seed only a fresh test slot. The following process must take the same
+    // path as a returning player, without rewriting their old ledger.
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeSeedProfile")))
+    {
+        const auto Story=V->SlotName(0)+TEXT("_Origin");
+        if(!Plain()||UGameplayStatics::DoesSaveGameExist(V->SlotName(0)+TEXT("_Badge"),0)||UGameplayStatics::DoesSaveGameExist(Story,0)||(!Legacy&&!OldPath))
+        {Proof(false,TEXT("profile seed requires an unused isolated slot"));PC.EndBench();return;}
+        Proof(V->Commit(V->Ledger),TEXT("seed existing expedition ledger"));
+        if(OldPath)
+        {
+            auto* Prior=NewObject<UFogOrigin>();
+            Prior->Path=Technician;Prior->Port=2;
+            Proof(UGameplayStatics::SaveGameToSlot(Prior,Story,0),TEXT("pre-registration personal path"));
+        }
+        PC.EndBench();return;
+    }
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeProbeProfileRead")))
+    {
+        const auto From=V->SlotName(0)+TEXT("_Badge");
+        auto* Broken=NewObject<UFogOrigin>();
+        Broken->Alias=TEXT("1NO");Broken->Identity=FGuid::NewGuid();
+        TArray<uint8> Before,After;
+        if(!Plain()||UGameplayStatics::DoesSaveGameExist(From,0)||!UGameplayStatics::SaveGameToSlot(Broken,From,0)||
+            !UGameplayStatics::LoadDataFromSlot(Before,From,0))
+        {Proof(false,TEXT("fresh test slot for invalid profile"));PC.EndBench();return;}
+        PC.PersonalStory=nullptr;
+        Restore(PC);
+        Proof(!PC.PersonalStory&&!CanInvite(PC)&&V->Report.Contains(TEXT("读取失败"))&&
+            UGameplayStatics::LoadDataFromSlot(After,From,0)&&Before==After,TEXT("read error is separate, no reenrollment or overwrite"));
+        PC.EndBench();return;
+    }
     if((Legacy||OldPath)&&!PC.Stage&&!Bound()&&!Active())
     {
         if(!PC.Quarters||!PC.Quarters->Inside())return;
@@ -89,13 +120,27 @@ void UFogOrigin::Test(ARidgeController& PC)
         {
             if(Alias.IsEmpty())
             {
-                Tap(EKeys::One);Tap(EKeys::Enter);
+                Tap(EKeys::One);
+                Proof(Trouble.Contains(TEXT("首位")),TEXT("leading digit gives a specific hint"));
+                Tap(EKeys::Enter);
+                Proof(Trouble.Contains(TEXT("请填写")),TEXT("empty name reports missing input"));
                 Proof(Alias.IsEmpty()&&Beat==EBeat::Enroll&&!IDFile(),TEXT("reject numeric first letter and empty name"));
                 Tap(EKeys::S);Tap(EKeys::H);Tap(EKeys::O);Tap(EKeys::R);Tap(EKeys::E);
+                Tap(EKeys::SpaceBar);
+                Proof(Alias==TEXT("SHORE")&&Trouble.Contains(TEXT("只允许")),TEXT("invalid space preserves the name"));
                 Tap(EKeys::X);Tap(EKeys::BackSpace);Tap(EKeys::NumPadSeven);
+                Proof(Trouble.IsEmpty()&&Alias==TEXT("SHORE7"),TEXT("accepted input clears the error"));
                 for(int I=0;I<10;++I)Tap(EKeys::Q);
                 Proof(Alias==TEXT("SHORE7QQQQQQ"),TEXT("keyboard entry and length limit"));
+                Proof(Trouble.Contains(TEXT("12")),TEXT("overflow reports the limit without dropping valid letters"));
+                if(PC.Fails){PC.EndBench();return;}
+                if(Render)PC.TakeFrame(TEXT("register-full"));
+                return;
+            }
+            if(Alias==TEXT("SHORE7QQQQQQ"))
+            {
                 for(int I=0;I<6;++I)Tap(EKeys::BackSpace);
+                Proof(Trouble.IsEmpty(),TEXT("correction restores normal field"));
                 if(PC.Fails){PC.EndBench();return;}
                 return;
             }
@@ -107,6 +152,12 @@ void UFogOrigin::Test(ARidgeController& PC)
         }
         if(Age<.36f)return;
         if(Frame(TEXT("approve")))return;
+        {
+            TGuardValue<bool> Locked(V->bWriteBlocked,true);
+            Tap(EKeys::Enter);
+            Proof(Beat==EBeat::Approve&&Trouble.Contains(TEXT("未保存"))&&Alias==TEXT("SHORE7")&&!Bound()&&!IDFile(),
+                TEXT("write failure retains name and cannot grant an identity"));
+        }
         Tap(EKeys::Enter);
         Proof(Bound()&&IDFile()&&!Store(PC,true),TEXT("immutable registration persisted once"));
         if(OldPath)

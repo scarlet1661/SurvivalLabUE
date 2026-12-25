@@ -11,7 +11,6 @@ void UFogOrigin::EnrollKey(ARidgeController& PC,FKey Button)
 {
     using namespace FogOrigin;
     if(Bound())return;
-    Trouble.Reset();
     if(Beat==EBeat::Approve)
     {
         if(Button==EKeys::BackSpace||Button==EKeys::Escape){Move(EBeat::Enroll);return;}
@@ -21,7 +20,7 @@ void UFogOrigin::EnrollKey(ARidgeController& PC,FKey Button)
         if(!Store(PC,true))
         {
             Identity.Invalidate();
-            Trouble=TEXT("登记未确认，请检查存档权限后重试");
+            Trouble=TEXT("登记未保存，请重试。");
             return;
         }
         if(Path){Leave(PC);return;}
@@ -35,24 +34,43 @@ void UFogOrigin::EnrollKey(ARidgeController& PC,FKey Button)
     }
     if(Button==EKeys::Enter)
     {
-        if(Alias.IsEmpty())Trouble=TEXT("请先填入一个英文字母。");
+        if(Alias.IsEmpty())Trouble=TEXT("请填写登记名");
         else Move(EBeat::Approve);
         return;
     }
     if(Button==EKeys::BackSpace)
     {
-        if(!Alias.IsEmpty())Alias.LeftChopInline(1);
+        if(!Alias.IsEmpty())
+        {
+            Alias.LeftChopInline(1);
+            Trouble.Reset();
+        }
         return;
     }
-    if(Alias.Len()>=12)return;
     const auto Letter=Button.GetFName().ToString().ToUpper();
-    if(Letter.Len()==1&&Letter[0]>='A'&&Letter[0]<='Z')Alias+=Letter;
+    TCHAR C=0;
+    if(Letter.Len()==1&&Letter[0]>='A'&&Letter[0]<='Z')C=Letter[0];
     else for(int I=0;I<10;++I)if(Button==Digits[I]||Button==PadDigits[I])
     {
-        if(Alias.IsEmpty())Trouble=TEXT("请用英文字母开头。");
-        else Alias.AppendChar('0'+I);
+        if(Alias.IsEmpty()){Trouble=TEXT("首位须为英文字母");return;}
+        C='0'+I;
         break;
     }
+    if(!C)
+    {
+        const uint32 *Code=nullptr,*Character=nullptr;
+        FInputKeyManager::Get().GetCodesFromKey(Button,Code,Character);
+        if(Button==EKeys::SpaceBar||(Character&&*Character>=32&&*Character!=127))
+            Trouble=TEXT("只允许英文字母和数字");
+        return;
+    }
+    if(Alias.Len()>=AliasLimit)
+    {
+        Trouble=FString::Printf(TEXT("最多 %d 位"),AliasLimit);
+        return;
+    }
+    Trouble.Reset();
+    Alias.AppendChar(C);
 }
 
 void UFogOrigin::DrawEnrollment(ARidgeHUD& H,ARidgeController& PC)
@@ -82,14 +100,17 @@ void UFogOrigin::DrawEnrollment(ARidgeHUD& H,ARidgeController& PC)
     H.Type(TEXT("栖潮湾    船员登记联"),X+82,Y+39,333,23,Paper,Heavy);
     H.Type(TEXT("登记名"),X+35,Y+138,340,18,Ink,Heavy);
     H.Type(Alias.IsEmpty()?TEXT("未填写"):Alias,X+35,Y+202,364,39,Alias.IsEmpty()?Opacity(Ink,.45f):Ink,Heavy);
-    H.Panel(X+35,Y+241,360,2,Opacity(Ink,.65f));
-    H.Type(FString::Printf(TEXT("%d  /  12"),Alias.Len()),X+35,Y+270,360,16,Ink,Heavy,1);
-    H.Type(TEXT("此联留船，仅本人可见。"),X+35,Y+337,370,20,Ink);
+    const bool Warn=!Check&&!Trouble.IsEmpty();
+    const FLinearColor Rust(.28f,.03f,.012f);
+    H.Panel(X+35,Y+241,360,Warn?3:2,Warn?Rust:Opacity(Ink,.65f));
+    if(Warn)H.Type(Trouble,X+35,Y+270,272,18,Rust,Heavy);
+    H.Type(FString::Printf(TEXT("%d  /  %d"),Alias.Len(),FogOrigin::AliasLimit),X+315,Y+270,80,16,Ink,Heavy,1);
+    H.Type(TEXT("登记名仅保存在本机"),X+35,Y+337,370,20,Ink);
     for(int I=0;I<41;++I)H.Panel(X+13+I*10,Y+389,5,1,Opacity(Ink,.4f));
     H.Type(TEXT("泊灯号    /    档案室留存"),X+35,Y+432,370,17,Ink,Heavy);
     const float L=609;
-    H.Type(Check?TEXT("核对登记名"):TEXT("你希望怎么署名？"),L,182,645,33,Ivory,Heavy);
-    H.Type(Check?TEXT("确认后登记名与编号不可更改"):TEXT("用英文字母开头，可加数字。键盘输入或点选下方按键。"),L,240,655,19,Paper);
+    H.Type(Check?TEXT("核对登记名"):TEXT("填写登记名"),L,182,645,33,Ivory,Heavy);
+    H.Type(Check?TEXT("确认后登记名与编号不可更改"):FString::Printf(TEXT("英文字母开头，可加数字，最多 %d 位"),FogOrigin::AliasLimit),L,240,655,19,Paper);
     if(!Check)
     {
         constexpr auto Layout=TEXT("QWERTYUIOPASDFGHJKLZXCVBNM");
@@ -105,13 +126,13 @@ void UFogOrigin::DrawEnrollment(ARidgeHUD& H,ARidgeController& PC)
     {
         H.Panel(L,295,645,196,Opacity(SteelPlate,.6f));H.Panel(L,295,3,196,Warm);
         H.Type(TEXT("本机档案"),L+25,342,565,21,Warm,Heavy);
-        H.Type(TEXT("报到后只显示你的当班呼号。"),L+25,396,604,20,Ivory);
-        H.Type(bOptional?TEXT("保留现有经历、财物、装备和设置。"):TEXT("不影响配装，也不需要填写真实姓名。"),L+25,438,604,19,Paper);
+        H.Type(TEXT("报到后显示当班呼号。"),L+25,396,604,20,Ivory);
+        H.Type(bOptional?TEXT("保留原有经历、物资和设置。"):TEXT("无需真名，不影响配装。"),L+25,438,604,19,Paper);
     }
     Keycap(L,559,244,58,EKeys::BackSpace,Check?TEXT("退格    返回修改"):TEXT("退格    删一字"));
     Keycap(L+259,559,384,58,EKeys::Enter,Check?TEXT("Enter    确认登记"):TEXT("Enter    核对登记名"),true,Alias.IsEmpty());
     if(bOptional)Keycap(X,650,229,47,EKeys::End,TEXT("End    稍后补录"));
-    H.Type(Trouble,L,674,650,18,Alert,Heavy);
+    if(Check)H.Type(Trouble,L,674,650,18,Alert,Heavy);
     if(PC.bAway)
     {
         Targets.Reset();

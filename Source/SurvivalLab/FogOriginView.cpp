@@ -78,7 +78,7 @@ void UFogOrigin::Draw(ARidgeHUD& H,ARidgeController& PC)
         H.Type(TEXT("接收方          泊灯号    ·    技术组"),140,340,538,22,Black);
         H.Type(TEXT("母港"),140,440,134,22,Black);
         H.Type(Selected?Ports[Selected]:TEXT("待填"),289,440,344,30,Selected?Black:Rust,Heavy);
-        H.Type(TEXT("仅决定任职分部，不影响初始装备。"),140,539,546,18,Black);
+        H.Type(TEXT("只影响分部，不改装备。"),140,539,546,18,Black);
     }
     else if(Beat==EBeat::Outcome)
     {
@@ -125,8 +125,7 @@ void UFogOrigin::Draw(ARidgeHUD& H,ARidgeController& PC)
     }
     else if(Beat==EBeat::Home)
     {
-        H.Type(TEXT("填入你的母港"),X,182,472,30,Ivory,Heavy);
-        H.Type(TEXT("调令从哪个分部寄出？"),X,238,470,20,Paper);
+        H.Type(TEXT("选择母港"),X,182,472,30,Ivory,Heavy);
         for(int I=1;I<4;++I)Act(X,217+65*I,476,I==1?EKeys::One:I==2?EKeys::Two:EKeys::Three,
             FString::FromInt(I),FString(Ports[I])+(I==Selected?TEXT("     /    已选"):TEXT("")),I==Selected);
         Act(X,518,476,EKeys::Enter,TEXT("Enter"),TEXT("签收调令"),true,!Selected);
@@ -163,7 +162,7 @@ void UFogOrigin::Draw(ARidgeHUD& H,ARidgeController& PC)
         H.Type(Proposed==Technician?TEXT("调令到了，技术组在船上等你。"):
             Proposed==Leaver?TEXT("你赶上了接应，工牌还挂在颈上。"):TEXT("错过接应后，你在病床上醒来。"),X,254,478,22,Ivory);
         H.Type(Proposed==Office?TEXT("此后使用固定面容和潮标呼号。"):TEXT("你将从泊灯号开始第一次行动。"),X,307,475,20,Paper);
-        H.Type(TEXT("报到后经历将固定。"),X,374,474,19,Gold,Heavy);
+        H.Type(TEXT("报到后无法更改经历"),X,374,474,19,Gold,Heavy);
         Act(X,516,476,EKeys::Enter,TEXT("Enter"),TEXT("确认报到"),true);
     }
     if(OnDuty)
