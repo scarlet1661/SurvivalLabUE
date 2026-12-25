@@ -446,6 +446,7 @@ void AFogRun::EndRound(EFogOutcome Outcome)
             for(int I=0;I<Fog::Slots;++I)S.Pending.Stock[I]+=Me.ProtectedCount(I);
         }
     }
+    S.Receipt.Bill(S,Me,Voyage->Ledger);
     S.News(Won?TEXT("本次行动已撤离。"):TEXT("行动结束。"));
     Settle();
     Local->MessageEnd=0;

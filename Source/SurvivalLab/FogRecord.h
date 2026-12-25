@@ -584,6 +584,10 @@ struct FFogReceipt
     {
         int32 Kind=INDEX_NONE,Received=0,Lost=0,Shelf=0,Worn=0,Waiting=0,Safe=0;
     };
+    struct FCash { FString Label; int32 Amount; };
+    TArray<FCash> Cash;
+    int32 Opening=0,Net=0;
+    void Bill(const struct FFogRound& S,const FFogRunner& W,const FFogLedger& L);
     TArray<FRow> Rows;
     TArray<int32> Before;
     int32 Received=0,Lost=0,Shelf=0,Worn=0,Waiting=0,Borrowed=0;

@@ -2,12 +2,13 @@
 {
     using namespace FogProbe;
     int Scenario=0;
-    if(!FParse::Value(FCommandLine::Get(),TEXT("RidgeReceipt="),Scenario)||Scenario<1||Scenario>5||
+    if(!FParse::Value(FCommandLine::Get(),TEXT("RidgeReceipt="),Scenario)||Scenario<1||Scenario>6||
        !FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"))||
        !V->SlotName(0).StartsWith(TEXT("Test_Fog_Cabin_Slip")))
     {Check(false,TEXT("requires a separate receipt fixture"));return;}
     if(Overall>65){Check(false,TEXT("receipt trip timed out"));return;}
-    const bool Full=Scenario==2,Death=Scenario==3,Expired=Scenario==4,Empty=Scenario==5;
+    const bool Sale=Scenario==6;
+    const bool Full=Scenario==2||Sale,Death=Scenario==3,Expired=Scenario==4,Empty=Scenario==5;
     const bool Failed=Death||Expired;
     const auto& L=V->Ledger;
     auto& S=V->Round;
@@ -29,6 +30,10 @@
         FFogLedger Fixture;
         Fixture.Stock[0]=Full?Fixture.Capacity():1;
         Fixture.Cabin.Issued=0;
+        if(Sale)
+        {
+            for(int I:{FogStore::Helmet,FogStore::Vest})Fixture.Listings.Emplace(FogStore::Kind(I,1),INDEX_NONE);
+        }
         if(Death)
         {
             ++Fixture.Units(FogStore::Kind(FogStore::Safe,1));
@@ -36,6 +41,7 @@
         }
         if(!Check(V->Commit(Fixture)&&L.Revision==1&&!L.Waiting(),TEXT("known stock before departure")))return;
         V->bPractice=false;V->MapId=V->Kit=V->Level=0;V->Contract=V->Module=INDEX_NONE;
+        if(Sale)V->Kit=1;
         V->Selected={};
         if(Death)V->Selected.Rank[FogStore::Safe]=V->Selected.Rank[FogStore::Vest]=1;
         if(!Check(V->DepartureBlock(true).IsEmpty(),TEXT("eligible real expedition")))return;
@@ -57,6 +63,17 @@
                 if(Death)W.Vault.Emplace(0,0);
                 if(Expired)W.Protected=0;
             }
+            if(Death)W.Condition.Sim.S.Cause=TEXT("胸部重创");
+            if(Sale)
+            {
+                if(!Check(L.Credits==1560&&L.Listings.Num()==2&&S.Paid==240,TEXT("paid departure, both listings still pending")))return;
+                V->Expected=0;
+                for(const auto& T:L.Listings)
+                {
+                    const int Quote=FogStore::Resale(T.Kind,T.State);
+                    V->Expected+=Quote+Quote/4;
+                }
+            }
             W.Exit=Failed?INDEX_NONE:Fog::West;
             if(Full)V->bWriteBlocked=true;
             Session->EndRound(Death?EFogOutcome::Lost:Expired?EFogOutcome::Expired:EFogOutcome::Evacuated);
@@ -64,6 +81,8 @@
             if(Full)
             {
                 if(!Check(!S.bSaved&&L.Revision==2&&!Book.Received&&Book.Rows.IsEmpty(),TEXT("blocked save has no posted line")))return;
+                if(Sale&&!Check(L.Listings.Num()==2&&L.Credits==1560&&S.MarketIncome==V->Expected&&
+                    Book.Opening==1800&&Book.Net==V->Expected-60,TEXT("unposted receipt is a forecast only")))return;
                 Hotkey(EKeys::Tab);
                 if(!Check(!bChangingWorld&&Book.Destination==EFogPage::Field,TEXT("cannot leave an unposted receipt")))return;
             }
@@ -90,10 +109,19 @@
         if(Stage==2)
         {
             const int Items=Failed?1:Empty?0:Full?3:9;
+            const int Final=Sale?1740+V->Expected:Failed?1800:1980;
+            int Net=0,Sales=0;
+            for(const auto& Line:Book.Cash)
+            {
+                Net+=Line.Amount;
+                if(Line.Label.StartsWith(TEXT("寄售")))++Sales;
+            }
+            if(!Check(Book.Opening==1800&&Book.Net==Net&&Net+Book.Opening==Final&&L.Listings.IsEmpty()&&
+                Sales==(Sale?2:0)&&Book.Cash.Num()==(Sale?4:Failed?0:1),TEXT("all cash lines equal ledger change, receipts match listings")))return;
             if(!Check(S.bSaved&&Book.Received==Items&&Book.Lost==(Failed?(Death?3:2):0)&&
                 Book.Waiting==(Full?3:0)&&Book.Worn==0&&Book.Shelf+Book.Waiting==L.Total()&&
                 Book.Shelf==L.Shelves.Num()&&L.Waiting()==Book.Waiting&&L.Revision==3&&
-                L.Credits==(Failed?1800:1980)&&L.Returns==int(!Failed),
+                L.Credits==Final&&L.Returns==int(!Failed),
                 *FString::Printf(TEXT("balanced item and money totals receipt=%d lost=%d held=%d shelf=%d waiting=%d all=%d cr=%d"),
                     Book.Received,Book.Lost,Book.Worn,Book.Shelf,Book.Waiting,L.Total(),L.Credits)))return;
             const auto* First=Book.Rows.FindByPredicate([](const auto& Row){return Row.Kind==0;});
@@ -111,8 +139,9 @@
             if(Death&&!Check(L.Count(FogStore::Kind(FogStore::Safe,1))==1&&!L.Count(FogStore::Kind(FogStore::Vest,1)),
                 TEXT("personal safe remains; vest lost")))return;
             auto Key=L.Key();V->Expected=Book.Received;
+            const int Lines=Book.Cash.Num();
             Session->EndRound(EFogOutcome::Evacuated);
-            if(!Check(Session->Settle()&&Key==L.Key()&&Book.Received==V->Expected,TEXT("settlement retry is idempotent")))return;
+            if(!Check(Session->Settle()&&Key==L.Key()&&Book.Cash.Num()==Lines&&Book.Net==Net&&Book.Received==V->Expected,TEXT("settlement retry is idempotent")))return;
             Shot(TEXT("result"));
             if(Scenario==1)
             {
@@ -169,10 +198,10 @@
             }
             if(Scenario==1)
             {
-                Hotkey(EKeys::P);
+                Hotkey(EKeys::F4);
                 if(!Check(L.Revision==4&&L.Delivery==L.Returns&&L.Stock[0]==1&&L.Credits==2760,
                     TEXT("confirm order once for two units and 780 credits")))return;
-                Hotkey(EKeys::P);
+                Hotkey(EKeys::F4);
             }
             Advance();return;
         }
