@@ -383,6 +383,7 @@ void UFogVoyage::Load()
 {
     if(bLoaded)return;
     Ledger=FFogLedger{};Slot=-1;
+    LandingCover.Reset();
     int32 Unreadable=0;
     for(int I=0;I<2;++I)
     {
@@ -408,6 +409,21 @@ void UFogVoyage::Load()
         Report=TEXT("交接异常，物资仍在途中，请重开游戏");bWriteBlocked=true;
     }
 }
+// The old slot format already describes an interrupted raid. On admission
+// keep only insured units there, with no additional return or credits. The
+// active player keeps those same units in their pack, never in their locker.
+static bool WithLandingCover(FFogLedger& Disk,const TArray<int32>& Cover)
+{
+    if(Cover.IsEmpty())return true;
+    for(int Id:Cover)
+    {
+        if(!Disk.Stock.IsValidIndex(Id)||Disk.Stock[Id]>=100000)return false;
+        ++Disk.Stock[Id];
+    }
+    Disk.Streak=0;
+    Disk.Arrange();
+    return Disk.Valid()&&Disk.Placed();
+}
 bool UFogVoyage::Commit(FFogLedger Next)
 {
     Load();
@@ -427,6 +443,20 @@ bool UFogVoyage::Commit(FFogLedger Next)
     Next.Arrange();
     if(Next.Waiting()>Ledger.Waiting())Next.Arrange(true);
     if(!Next.Placed()){Report=TEXT("格位冲突，未保存，请整理储物柜再试");return false;}
+    auto CurrentDisk=Ledger;
+    if(!WithLandingCover(CurrentDisk,LandingCover)){Report=TEXT("无法核对保险物品");return false;}
+    const FString ExpectedStamp=CurrentDisk.Key();
+    TArray<int32> Cover;
+    if(Round.bFromHall&&!Round.bPractice&&!Round.bEnded&&Round.bStarted&&!Round.Runners.IsEmpty())
+    {
+        const auto& Traveller=Round.Runners[0];
+        for(int Id=0;Id<Fog::Slots;++Id)
+        {
+            const int Count=Traveller.ProtectedCount(Id);
+            if(Count>Traveller.Count(Id)){Report=TEXT("保险物品与背包不符，请核对后重试");return false;}
+            for(int N=0;N<Count;++N)Cover.Add(Id);
+        }
+    }
     // Pair the revision check with the write, even if two clients open the same depot.
     FSystemWideCriticalSection WriteLock(TEXT("SurvivalLab_")+SlotName(0));
     if(!WriteLock.IsValid()){Report=TEXT("其他窗口正在保存，请稍后重试");return false;}
@@ -435,7 +465,7 @@ bool UFogVoyage::Commit(FFogLedger Next)
     {
         auto* Existing=ReadFogSlot(SlotName(Slot));
         bLegacy=Existing&&Existing->Format<Next.SaveFormat();
-        if(!Existing||Existing->Stamp!=Ledger.Key()){Report=TEXT("存档已变化，未覆盖，请重开游戏");return false;}
+        if(!Existing||Existing->Stamp!=ExpectedStamp){Report=TEXT("存档已变化，未覆盖，请重开游戏");return false;}
     }
     else if(UGameplayStatics::DoesSaveGameExist(SlotName(0),0)||UGameplayStatics::DoesSaveGameExist(SlotName(1),0))
     {
@@ -447,7 +477,7 @@ bool UFogVoyage::Commit(FFogLedger Next)
     {
         auto* Old=ReadFogSlot(NewSlot);
         if(Old&&(Old->Ledger.Revision>Ledger.Revision||
-            (Old->Ledger.Revision==Ledger.Revision&&Old->Stamp!=Ledger.Key())))
+            (Old->Ledger.Revision==Ledger.Revision&&Old->Stamp!=ExpectedStamp)))
         {
             Report=TEXT("存档冲突，请重开游戏");return false;
         }
@@ -458,10 +488,13 @@ bool UFogVoyage::Commit(FFogLedger Next)
     }
     Next.Revision++;
     auto* Out=CastChecked<UFogSave>(UGameplayStatics::CreateSaveGameObject(UFogSave::StaticClass()));
-    Out->Format=Next.SaveFormat();Out->Ledger=Next;Out->Stamp=Next.Key();
+    Out->Format=Next.SaveFormat();Out->Ledger=Next;
+    if(!WithLandingCover(Out->Ledger,Cover)){Report=TEXT("保险物品无法入库，本次未保存");return false;}
+    Out->Stamp=Out->Ledger.Key();
     if(!UGameplayStatics::SaveGameToSlot(Out,NewSlot,0)){Report=TEXT("存档写入失败，请检查磁盘空间后重试");return false;}
     auto* ReadBack=ReadFogSlot(NewSlot);
-    if(!ReadBack||ReadBack->Format!=Next.SaveFormat()||ReadBack->Stamp!=Next.Key()){Report=TEXT("新档校验失败，请检查磁盘后重试");return false;}
+    if(!ReadBack||ReadBack->Format!=Next.SaveFormat()||ReadBack->Stamp!=Out->Stamp){Report=TEXT("新档校验失败，请检查磁盘后重试");return false;}
+    LandingCover=MoveTemp(Cover);
     Ledger=Next;Slot=Other;RefreshClaims();
     if(Selected.Borrowed()&&!CanBorrow())Selected=FFogEquipment{};
     Report.Reset();return true;

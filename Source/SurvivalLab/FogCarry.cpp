@@ -345,6 +345,10 @@ bool AFogRun::Protect(int32 Item,bool RemoveOnly,int32 BagTile,const FFogTile* P
     const int Rank=W.Worn.Rank[Safe];
     if(Place&&(!Rank||RemoveOnly||BagTile==INDEX_NONE||Place->Kind!=Item||W.ProtectedCount(Item)>=W.Count(Item)))return false;
     if(VaultTile!=INDEX_NONE&&(!Rank||!RemoveOnly||!W.Vault.IsValidIndex(VaultTile)||W.Vault[VaultTile].Kind!=Item))return false;
+    const bool Checkpoint=R().bFromHall&&!R().bPractice&&!SharedRound;
+    const auto PriorProtected=W.Protected;
+    const auto PriorVault=Checkpoint?W.Vault:TArray<FFogTile>{};
+    const auto PriorLayout=Checkpoint?W.Layout:TArray<FFogTile>{};
     if(!Rank)
     {
         if(!Voyage->Ledger.Locker&&!R().bPractice){Notify(0,TEXT("需要保险箱或解锁基地保险仓。"));return false;}
@@ -373,8 +377,13 @@ bool AFogRun::Protect(int32 Item,bool RemoveOnly,int32 BagTile,const FFogTile* P
             if(BagTile!=INDEX_NONE)W.Layout.RemoveAt(BagTile);
             W.Vault=MoveTemp(BoxGrid.Tiles);
         }
-        ApplyCargo(W);
     }
+    if(Checkpoint&&!Voyage->Commit(Voyage->Ledger))
+    {
+        W.Protected=PriorProtected;W.Vault=PriorVault;W.Layout=PriorLayout;
+        Notify(0,Voyage->Report);return false;
+    }
+    if(Rank)ApplyCargo(W);
     if(W.Body.IsValid())W.Body->ItemCue(Item,true);
     Notify(0,FString::Printf(TEXT("%s    已保护 %d 件"),Fog::Goods(Item).Title,W.ProtectedCount(Item)));
     return true;

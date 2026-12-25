@@ -49,6 +49,35 @@ bool AFogRun::CheckPassageBlocks()
 }
 
 // Only called from StreetTest after validating the isolated Cabin_ slot.
+bool AFogRun::CheckPendingArrival()
+{
+    const auto* Args=FCommandLine::Get();
+    if(!FParse::Param(Args,TEXT("RidgePassageRace"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||
+        !Voyage->SlotName(0).StartsWith(TEXT("Test_Fog_Cabin_Hall100")))return true;
+    auto& S=R();
+    const auto Stamp=Voyage->Ledger.Key();
+    for(auto Late:{EFogOutcome::Expired,EFogOutcome::Lost,EFogOutcome::Evacuated})EndRound(Late);
+    const bool HeldAtDoor=!S.bEnded&&!bReady&&!Settle()&&Player().IsActive()&&S.bIncoming&&
+        Voyage->CrossingReady()&&Voyage->Ledger.Key()==Stamp;
+    Local->Require(HeldAtDoor,TEXT("unadmitted traveller cannot settle pending transit"));
+    if(!HeldAtDoor){Local->EndBench();return false;}
+    if(FParse::Param(Args,TEXT("RidgeFaultLanding")))
+    {
+        bMapFault=true;
+        Local->Require(!Voyage->AcceptPassage()&&Voyage->CrossingReady()&&Voyage->Ledger.Key()==Stamp,
+            TEXT("destination asset failure keeps an unconsumed manifest"));
+        Voyage->Phase=761;
+        SendHome(false);
+        return false;
+    }
+    if(FParse::Param(Args,TEXT("RidgeHaltLanding")))
+    {
+        Local->EndBench();
+        return false;
+    }
+    return true;
+}
+
 bool ARidgeController::PassageTest(const FString& Route)
 {
     auto* V=Voyage();
@@ -58,6 +87,12 @@ bool ARidgeController::PassageTest(const FString& Route)
     const bool Legacy=FParse::Param(FCommandLine::Get(),TEXT("RidgeLegacyCase"));
     const bool LastSeconds=Loss&&FParse::Param(FCommandLine::Get(),TEXT("RidgeLastSeconds"));
     const bool Read=FParse::Param(FCommandLine::Get(),TEXT("RidgeCabinRead"));
+    const auto* Args=FCommandLine::Get();
+    const bool Race=FParse::Param(Args,TEXT("RidgePassageRace"));
+    const bool Cut=FParse::Param(Args,TEXT("RidgeCutAfterLanding"));
+    const bool TrainingPass=Route==TEXT("HallTrainingB");
+    static FString PracticeStamp;
+    const bool Death=FParse::Param(Args,TEXT("RidgeDeathAfterLanding"));
     auto Test=[&](bool OK,const TCHAR* Label)
     {
         Require(OK,Label);
@@ -78,6 +113,29 @@ bool ARidgeController::PassageTest(const FString& Route)
     if(!InFog())
     {
         if(Elapsed<.6f)return true;
+        if(TrainingPass&&Read)
+        {
+            Test(L.Revision==1&&!L.Expeditions&&!L.Returns&&!L.LastPassage&&L.Placed()&&
+                !V->CrossingReady()&&!V->Suspended(),TEXT("cold locker contains no practice voyage or handoff"));
+            EndBench();return true;
+        }
+        if(V->Phase==761)
+        {
+            Test(V->Suspended()&&V->CrossingReady()&&V->Round.bIncoming&&
+                !V->Round.bEnded&&!L.Returns&&L.Expeditions==1&&L.Credits==1560&&V->Round.Runners[0].Vault.Num()==1,
+                TEXT("failed destination returns to cabin, one protected cargo awaiting retry"));
+            EndBench();return true;
+        }
+        if(Read&&(Death||Cut))
+        {
+            int Count=0;for(int N:L.Stock)Count+=N;
+            Test(Count==1&&L.Credits==1560&&!L.Returns&&L.Expeditions==1&&L.LastPassage==1&&
+                L.Count(FogStore::Kind(FogStore::Safe,1))==1&&L.Placed()&&!V->CrossingReady()&&
+                !V->Suspended()&&!V->RecoverPassage()&&!V->AcceptPassage(),
+                TEXT("fresh process, single insured item only, no repeat arrival or duplicate charge"));
+            UE_LOG(LogTemp,Display,TEXT("EDGE_100 cold vault=%d rev=%d credits=%d"),Count,L.Revision,L.Credits);
+            EndBench();return true;
+        }
         if(Power&&Read&&!V->Phase&&V->CrossingReady())
         {
             if(!Test(V->Suspended()&&V->Round.bIncoming&&V->Round.Runners.Num()==1&&!L.Returns&&
@@ -102,19 +160,37 @@ bool ARidgeController::PassageTest(const FString& Route)
     if(Run->bMapFault){Test(false,TEXT("landing world ready"));return true;}
     if(!Run->bReady)return true;
     auto& S=Run->R();auto& W=Run->Player();
+    if(TrainingPass&&S.bFromHall)
+    {
+        if(!Test(S.bPractice&&S.Paid==0&&S.MapId==Fog::Lab&&!S.bIncoming&&!V->CrossingReady()&&
+            L.Key()==PracticeStamp&&W.Cargo.Num()==V->SampleCount&&W.Vault.Num()==1,
+            TEXT("trial carries real inventory through memory only")))return true;
+        if(!S.bEnded){S.Elapsed=S.Limit-.001f;return true;}
+        auto* Reader=NewObject<UFogVoyage>(GetGameInstance());Reader->Load();
+        Test(W.Outcome==EFogOutcome::Expired&&S.bSaved&&Run->Settle()&&L.Key()==PracticeStamp&&
+            Reader->Ledger.Key()==PracticeStamp&&!Reader->Suspended()&&!Reader->CrossingReady(),
+            TEXT("trial expiration and replay cannot deposit insured or ordinary goods"));
+        EndBench();return true;
+    }
     if(S.bEnded)
     {
         const auto Revision=L.Revision;
         const auto Stamp=L.Key();
+        if(Race)
+        {
+            const auto First=W.Outcome;
+            for(auto Late:{EFogOutcome::Evacuated,EFogOutcome::Lost,EFogOutcome::Expired})Run->EndRound(Late);
+            if(!Test(W.Outcome==First&&L.Key()==Stamp,TEXT("first completed outcome alone survives competing events")))return true;
+        }
         FString Stock;
         for(int N:L.Stock)Stock+=FString::Printf(TEXT("%d/"),N);
         if(!Test(S.bSaved&&S.bReceiptValid&&Run->Settle()&&L.Revision==Revision&&L.Key()==Stamp&&
             !V->CrossingReady()&&!V->RecoverPassage()&&!V->AcceptPassage()&&L.LastPassage==1,
             TEXT("no duplicate collection after final settlement or receipt replay")))return true;
-        if(Loss)
+        if(Loss||Death)
         {
             int Issued=0;for(int N:L.Stock)Issued+=N;
-            Test(W.Outcome==EFogOutcome::Expired&&!L.Returns&&W.Cargo.Num()>0&&Stock!=V->YardWitness&&
+            Test(W.Outcome==(Death?EFogOutcome::Lost:EFogOutcome::Expired)&&!L.Returns&&W.Cargo.Num()>0&&Stock!=V->YardWitness&&
                 Issued==1&&W.Vault.Num()==1&&L.Count(W.Vault[0].Kind)==1&&
                 L.Count(FogStore::Kind(FogStore::Safe,1))==1&&L.Credits==1560,
                 TEXT("failure inside the lab returns only the insured piece and retains one safe"));
@@ -138,6 +214,32 @@ bool ARidgeController::PassageTest(const FString& Route)
         if((Parcel||Legacy)&&!Test(W.bEcho&&W.bRelayRead==Parcel&&W.Layout.FilterByPredicate([](const FFogTile& T){return T.Kind==FogStore::Echo;}).Num()==1&&
             FMath::IsNearlyEqual(Runner()->Pack()->CargoKg,.1f*W.KgTenths()),
             TEXT("one task case reaches the laboratory with correct weight")))return true;
+        if(Race)
+        {
+            const int Kind=W.Vault[0].Kind;
+            auto RecoveryMatches=[&](int ExpectedCount)
+            {
+                auto* Reader=NewObject<UFogVoyage>(GetGameInstance());
+                Reader->Load();
+                auto& Cold=Reader->Ledger;
+                return !Reader->CrossingReady()&&!Reader->Suspended()&&!Reader->bWriteBlocked&&
+                    Cold.Revision==L.Revision&&!Cold.Returns&&Cold.Expeditions==1&&Cold.Credits==1560&&Cold.Placed()&&
+                    L.Count(Kind)==0&&Cold.Count(Kind)==ExpectedCount&&W.ProtectedCount(Kind)==ExpectedCount;
+            };
+            if(!Test(RecoveryMatches(1),TEXT("cold recovery covers only insured goods, absent from the live locker")))return true;
+            if(Cut)
+            {
+                const auto Before=L.Key();
+                V->bWriteBlocked=true;
+                const bool Changed=Run->Protect(Kind,true);
+                V->bWriteBlocked=false;
+                if(!Test(!Changed&&RecoveryMatches(1)&&L.Key()==Before,TEXT("failed insurance change rolls back layout and keeps coverage")))return true;
+                if(!Test(Run->Protect(Kind,true)&&RecoveryMatches(0)&&Run->Protect(Kind)&&RecoveryMatches(1),
+                    TEXT("actual remove and replace update the interrupted-landing receipt")))return true;
+                EndBench();return true;
+            }
+            if(Death){Run->EndRound(EFogOutcome::Lost);return true;}
+        }
         if(LastSeconds)
         {
             if(!Test(W.Order==2&&S.TrainAt==962.f&&S.AirAt==956.f&&Run->TimeLeft()>0.f&&Run->TimeLeft()<2.f&&
@@ -193,7 +295,15 @@ bool ARidgeController::PassageTest(const FString& Route)
         Hotkey(EKeys::M);Hotkey(EKeys::BackSpace);Hotkey(EKeys::M);
         if(!Test(S.bRouteMuted&&Run->Hint.IsEmpty()&&!Run->NextTurn.IsSet(),TEXT("cancel the new surface choice before sealing")))return true;
     }
+    if(TrainingPass)PracticeStamp=L.Key();
     Hotkey(EKeys::F);Hotkey(EKeys::Two);
+    if(TrainingPass)
+    {
+        Test(S.bPractice&&bChangingWorld&&V->CrossingReady()&&!V->PracticePassage.IsEmpty()&&
+            !L.LastPassage&&L.Crossing.IsEmpty()&&L.Key()==PracticeStamp&&L.Revision==1&&!L.Expeditions,
+            TEXT("training ticket is private to the rehearsal, no departure revision"));
+        return true;
+    }
     if(!Test(bChangingWorld&&V->CrossingReady()&&L.Revision==Rev+1&&L.LastPassage==1&&
         L.Stock==Stock&&L.Returns==0&&!V->SealPassage(W),TEXT("one durable in-transit copy, no premature deposit or second departure")))return true;
     auto* Shadow=NewObject<UFogVoyage>(GetGameInstance());
@@ -213,6 +323,19 @@ bool ARidgeController::PassageTest(const FString& Route)
         Copy.Condition.Sim.S.Water==78.25&&Copy.Condition.Sim.S.Clock==W.Condition.Sim.S.Clock,
         TEXT("all carried grids, mounted state and medical values read back before travel")))return true;
     UE_LOG(LogTemp,Display,TEXT("PASSAGE_HELD bytes=%d cargo=%d paid=%d rev=%d"),L.Crossing.Num(),W.Cargo.Num(),S.Paid,L.Revision);
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgePassageRace")))
+    {
+        const auto ManifestStamp=L.Key();
+        if(!Test(!Shadow->AcceptPassage()&&Shadow->Ledger.Key()==ManifestStamp,
+            TEXT("a cold reader cannot consume a manifest without a valid landing")))return true;
+        for(auto Late:{EFogOutcome::Lost,EFogOutcome::Expired,EFogOutcome::Evacuated})
+        {
+            Run->EndRound(Late);
+            if(!Test(!S.bEnded&&!S.bSaved&&W.IsActive()&&!Run->Settle()&&
+                bChangingWorld&&V->CrossingReady()&&L.Key()==ManifestStamp&&W.Cargo==Copy.Cargo,
+                TEXT("late callbacks cannot close the departed origin or deposit held cargo")))return true;
+        }
+    }
     if(Power||Route==TEXT("HallFailB"))
     {
         auto& PendingURL=GEngine->GetWorldContextFromWorldChecked(GetWorld()).TravelURL;

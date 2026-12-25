@@ -342,6 +342,10 @@ void AFogRun::EndRound(EFogOutcome Outcome)
 {
     auto& S=R();
     if(S.bEnded||!bReady||Outcome==EFogOutcome::Active)return;
+    // A handoff owns the runner from seal through admission. Callbacks queued
+    // on the outgoing world must never open a second report or drop the kit.
+    if(S.bAway||S.bIncoming||!Local||Local->bChangingWorld||
+        (!SharedRound&&(Voyage->ActiveRun.Get()!=this||Voyage->CrossingReady())))return;
     auto& Me=Player();
     S.ExitUsed=Me.Exit;
     S.bEnded=true;Me.Outcome=Outcome;Abort(Me);

@@ -752,6 +752,9 @@ public:
     bool CrossingReady()const{return !Ledger.Crossing.IsEmpty()||!PracticePassage.IsEmpty();}
     void TravelFailed(UWorld* World,ETravelFailure::Type Why,const FString& Reason);
     TArray<uint8> PracticePassage;
+    // Only the running client knows these insured units are reserved. The
+    // matching disk revision is already a valid, non-replayable loss outcome.
+    TArray<int32> LandingCover;
     // Bench state survives the same non-seamless travel boundaries as a normal session.
 #if !UE_BUILD_SHIPPING
     int32 Phase=0,CheckTotal=0,Rejected=0,Expected=0,SampleCount=0;

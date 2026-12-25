@@ -122,7 +122,7 @@ namespace
 bool UFogVoyage::SealPassage(const FFogRunner& Traveller)
 {
     if(!Round.bStarted||Round.MapId!=Fog::Hall||Round.bAway||Round.bEnded||CrossingReady()||
-       !Traveller.IsActive()||Traveller.Id!=0||Traveller.Activity!=EFogActivity::None)return false;
+       Round.Elapsed>=Round.Limit||Traveller.Exit>=0||!Traveller.IsActive()||Traveller.Id!=0||Traveller.Activity!=EFogActivity::None)return false;
     const int32 Trip=Round.bPractice?0:Ledger.Expeditions;
     if(!Round.bPractice&&(Trip<=0||Trip<Ledger.LastPassage||bWriteBlocked))return false;
     FFogRound Next;
@@ -165,6 +165,13 @@ bool UFogVoyage::RecoverPassage()
 bool UFogVoyage::AcceptPassage()
 {
     if(!Round.bIncoming||Round.MapId!=Fog::Lab||!CrossingReady())return false;
+    // Reading a slot is not admission. Only the actual destination can take
+    // possession, after binding the local runner and before enabling play.
+    const auto* Arrival=ActiveRun.Get();
+    if(!Arrival||Arrival->bMapFault||Arrival->bReady||!Arrival->Local||
+        Arrival->Voyage.Get()!=this||Fog::FieldId(Arrival->GetWorld()->GetMapName())!=Fog::Lab||
+        Round.Runners.IsEmpty()||!Round.Runners[0].IsActive()||!Round.Runners[0].Body.IsValid()||
+        Round.Runners[0].Body.Get()!=Arrival->Local->Runner())return false;
     if(Round.bPractice)
     {
         if(PracticePassage.IsEmpty())return false;
@@ -182,7 +189,7 @@ bool UFogVoyage::AcceptPassage()
 
 bool AFogRun::AtLabAccess()const
 {
-    return bReady&&!SharedRound&&!Sighting()&&R().MapId==Fog::Hall&&!R().bEnded&&
+    return bReady&&!SharedRound&&!Sighting()&&R().MapId==Fog::Hall&&!R().bEnded&&!R().bAway&&Local&&!Local->bChangingWorld&&!Voyage->CrossingReady()&&
         Player().IsActive()&&Player().Body.IsValid()&&Fog::FStreet::InsideLabDoor(Player().Body->FootPoint());
 }
 

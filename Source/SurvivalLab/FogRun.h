@@ -123,6 +123,7 @@ public:
     const TCHAR* LabGateBlocker()const;
 #if !UE_BUILD_SHIPPING
     bool CheckPassageBlocks();
+    bool CheckPendingArrival();
 #endif
     bool AtLabAccess()const;
     bool PassageFocused()const;

@@ -363,6 +363,9 @@ void AFogRun::Prepare()
     SetUp(Player(),Local->Runner(),Restore||Landing);
     for(int32 Id=1;Id<Round.Runners.Num();++Id)
         if(Round.Runners[Id].IsActive())RestorePilot(Id,Restore);
+#if !UE_BUILD_SHIPPING
+    if(Landing&&!bMapFault&&Local->bTesting&&!CheckPendingArrival())return;
+#endif
     if(Landing&&(bMapFault||!Voyage->AcceptPassage()))
     {
         bMapFault=true;return;

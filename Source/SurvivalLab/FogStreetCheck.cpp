@@ -29,6 +29,7 @@ void ARidgeController::StreetTest()
     FString Option;
     FParse::Value(FCommandLine::Get(),TEXT("Street="),Option);
     const bool Cross=Option.StartsWith(TEXT("Hall"))&&Option.Len()>5;
+    const bool TrainingPass=Option==TEXT("HallTrainingB");
     if(Cross&&PassageTest(Option))return;
     const bool Landing=Cross&&V->Round.bFromHall;
     const bool East=!Landing&&Option.EndsWith(TEXT("B"));
@@ -113,6 +114,7 @@ void ARidgeController::StreetTest()
             Advance();return;
         }
         if(Frame(TEXT("street-01-plan")))return;
+        if(TrainingPass)V->bPractice=true;
         Phase=1;Hotkey(EKeys::Enter);Proof(bChangingWorld,TEXT("departure through ordinary confirm"));return;
     }
     auto* Run=Fog();
@@ -223,7 +225,7 @@ void ARidgeController::StreetTest()
             Advance(Campus?70:Lab&&East?55:Hall?29:7);return;
         }
         if(Frame(TEXT("street-02-entry")))return;
-        if(!Proof(S.MapId==Map&&S.City()&&!S.bPractice&&Run->Points.Num()==37&&S.Caches.Num()==35&&
+        if(!Proof(S.MapId==Map&&S.City()&&S.bPractice==TrainingPass&&Run->Points.Num()==37&&S.Caches.Num()==35&&
             Run->YardLamps.Num()==(Campus?37:Lab?49:Hall?56:18)&&Run->IndoorPower.Num()==Run->YardLamps.Num()&&
             Run->NightPower.Num()==Run->YardLamps.Num()&&S.Limit==(Campus?930:Landing?960:Lab?780:Hall?960:870)&&S.Contract<0&&S.Line.bGone&&!S.Line.bScheduled&&S.Runners.Num()>1,
             TEXT("fixed 35 district cases, two gates, timed free raid with rivals, no trial schedule")))return;
