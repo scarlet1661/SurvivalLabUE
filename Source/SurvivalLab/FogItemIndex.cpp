@@ -113,54 +113,120 @@ namespace FogIndex
         if(IsBox(K))return FString(ShortGauge(K))+TEXT(" · ")+Series(Family(K)).Name+TEXT("弹");
         return Label(K);
     }
+    // The grid compares choices. The selected item's panel adds exact figures,
+    // handling and acquisition without copying a complete grid row.
     FString Benefit(int K)
     {
-        if(K==Echo)return TEXT("携带记录撤离，完成回声目标");
-        if(K==Mail)return TEXT("按当前复线路线运送中转箱");
-        if(K==Belt)return TEXT("行动内的随身弹药记录");
+        if(Section(K)==INDEX_NONE)return TEXT("物品未识别");
+        if(K==Echo)return TEXT("回声任务    携带记录撤离");
+        if(K==Mail)return TEXT("复线任务    沿指定路线交接");
+        if(K==Belt)return TEXT("随行动员进入行动，显示当前弹量");
         if(K<Device||IsPart(K))return FogWorks::Uses(K);
         if(K<Gear)return Fog::Recipe(K-Device).Effect;
-        if(Gale(K))return K==GaleH?TEXT("7.62×51   /   20 发    威力高，举枪较慢"):TEXT("5.56×45   /   30 发    举枪快，可用 12 和 20 发轻匣");
-        if(IsGear(K))return Effect(SlotOf(K),GradeOf(K));
-        if(IsMag(K))return FString::Printf(TEXT("%s    /    %d 发    /    同口径可混装"),GaugeName(K),ClipSize(K));
+        if(IsSidearm(K))return TEXT("单发    只装 5.56 短匣（12 发）");
+        if(IsGear(K))
+        {
+            const int Slot=SlotOf(K),Rank=GradeOf(K);
+            if(Slot==Safe)return FString::Printf(TEXT("保护格 %d × %d    撤离失败也保留"),SafeWidth(Rank),SafeCells(Rank)/SafeWidth(Rank));
+            if(Slot==Vest)return FString::Printf(TEXT("本体 %d 级    耐久 %d"),GuardClass(K),Endurance(K));
+            return Effect(Slot,Rank);
+        }
+        if(IsPlate(K))return FString::Printf(TEXT("%d 级    耐久 %d"),GuardClass(K),Endurance(K));
+        if(IsMag(K))
+        {
+            if(FitsWell(GaleH,K))return TEXT("岬风重型专用    放入胸挂长格");
+            if(FitsWell(Sidearms,K))return TEXT("手枪与轻口径步枪通用");
+            return TEXT("灰桥、山影、潮石、岬风轻型    放入胸挂长格");
+        }
         if(IsBox(K))
         {
             const auto& Round=Series(Family(K));
-            return FString::Printf(TEXT("%s   伤害 %d    穿透 %d    每叠 %d 发"),GaugeName(K),Round.Damage,Round.Penetration,LooseMax);
+            return FString::Printf(TEXT("伤害 %d    穿透 %d    每叠 %d 发"),Round.Damage,Round.Penetration,LooseMax);
         }
         return Status(K,{});
     }
+    FString Compare(int K)
+    {
+        if(Section(K)==INDEX_NONE)return TEXT("物品未识别");
+        if(K==Belt)return TEXT("弹药记录");
+        if(K<Device)
+        {
+            static constexpr const TCHAR* Use[]={TEXT("纺织耗材"),TEXT("订单凭证"),TEXT("电子供能"),TEXT("光学零件"),
+                TEXT("精密元件"),TEXT("电路元件"),TEXT("稀有隔热材料"),TEXT("稀有改造材料")};
+            static_assert(UE_ARRAY_COUNT(Use)==Device);
+            return Use[K];
+        }
+        if(IsSidearm(K))return K==ShoreSidearm(0)?TEXT("北岭备枪"):TEXT("沉泵湾备枪");
+        if(RifleGun(K))
+        {
+            static constexpr const TCHAR* Focus[]={TEXT("快速举枪"),TEXT("易控连射"),TEXT("高威力"),TEXT("轻型快瞄"),TEXT("重型强击")};
+            const int N=GradeOf(K)-1;
+            return FString(ShortGauge(K))+TEXT("  ")+(N>=0&&N<int(UE_ARRAY_COUNT(Focus))?Focus[N]:TEXT("步枪"));
+        }
+        if(IsBox(K))return Family(K)==1?TEXT("优先穿甲"):Family(K)==2?TEXT("对付轻装"):TEXT("均衡伤害");
+        if(IsLens(K))return K==Lenses?TEXT("近距快瞄"):TEXT("放大目标");
+        if(IsFitting(K))
+        {
+            static constexpr const TCHAR* Fit[]={TEXT("加快举枪"),TEXT("控枪优先"),TEXT("举枪与控枪"),TEXT("提高射速"),
+                TEXT("加快连射"),TEXT("稳定握持"),TEXT("轻装举枪"),TEXT("控枪与标记")};
+            static_assert(UE_ARRAY_COUNT(Fit)==WideMag-Fittings);
+            return Fit[K-Fittings];
+        }
+        switch(K)
+        {
+        case CareBrace:return TEXT("骨折固定");
+        case CareGauze:return TEXT("轻出血");
+        case CareSeal:return TEXT("重出血");
+        case CareRelief:return TEXT("持续镇痛");
+        case CareTobacco:return TEXT("镇定");
+        case CareSpirit:return TEXT("减恐与止痛");
+        case CareAntibiotic:return TEXT("消肿");
+        case CareTonic:return TEXT("加速恢复");
+        case Patch:return TEXT("应急止血");
+        case CareFlush:return TEXT("清洗重伤");
+        default:return Benefit(K);
+        }
+    }
+    FString Trade(int K)
+    {
+        if(K<0||K>=Owned||Resale(K)<=0)return TEXT("不可出售");
+        if(IsGear(K)&&SlotOf(K)==Vest)return TEXT("出售前先取下插板");
+        return FString(TEXT("基础回收价    "))+FogStyle::Credit(Resale(K));
+    }
     FString How(int K)
     {
-        if(IsBox(K))return TEXT("拖到弹匣上逐发压入，最后压入的先发射。");
-        if(HeavyShell(K))return TEXT("岬风重型专用，放在胸挂长格。右键可卸弹。");
-        if(IsMag(K))return LongShell(K)?TEXT("适配 5.56 步枪，放在胸挂长格。右键可卸弹。"):
-            TEXT("5.56 步枪和手枪通用。右键可卸弹。");
+        if(Section(K)==INDEX_NONE)return TEXT("请重新选择物品");
+        if(K==Belt)return TEXT("仅在行动中统计弹量");
+        if(IsBox(K))return HeavyLoose(K)?TEXT("拖到岬风重型弹匣装填，最后压入的先发射。"):
+            TEXT("可装短匣和轻口径长匣，最后压入的先发射。");
+        if(IsMag(K))return TEXT("可混装同口径弹药，右键弹匣可逐发卸弹。");
         if(IsCast(K))return TEXT("放入胸挂或口袋，取出后投掷。");
         if(IsCare(K))return FString::Printf(TEXT("%s    /    基础用时 %.1f 秒"),Product(K).Action,Product(K).Time);
         if(IsPlate(K))return TEXT("拖到防护背心安装，防具页可选择前板或后板。");
         if(IsLens(K)||IsFitting(K))
             return FString::Printf(TEXT("拖到步枪安装。整备时双击步枪，选择%s。"),
                 IsLens(K)?TEXT("瞄具"):SocketLabel((K-Fittings)/2));
-        if(IsSidearm(K))return TEXT("穿戴至手枪位，使用 12 发弹匣。卸匣后可存入枪柜抽屉。");
+        if(IsSidearm(K))return TEXT("卸下弹匣后，可收进枪柜抽屉。");
+        if(RifleGun(K))return K==GaleH?TEXT("只装 7.62×51 重型匣（20 发）。双击步枪改装。"):
+            TEXT("适配 5.56×45 弹匣（12、20、30 发）。双击步枪改装。");
         if(IsGear(K))
         {
             static const TCHAR* Tips[]={
-                TEXT("可同时携带两把主武器。双击库存步枪改装。"),
-                TEXT("物品必须完整放进格子，并满足负重限制。"),
+                TEXT(""),
+                TEXT("放下背包时，包内物品会一起落地。"),
                 TEXT("前后各装一块插板，单独计算耐久。可同时穿戴胸挂。"),
                 TEXT("仅提供快取格。长弹匣需要长格，插板装到背心上。"),
                 TEXT("头部防护随耐久下降。面罩与耳机分开穿戴。"),
-                TEXT("扩大听觉提示距离。可与头盔和面罩同时穿戴。"),
-                TEXT("可独立穿戴，减轻浓雾中的体力损耗，无防弹效果。"),
-                TEXT("将能装下的物品拖入保护格。")};
+                TEXT("可与头盔和面罩同时穿戴。"),
+                TEXT("可与耳机、头盔同戴，无法抵挡枪弹。"),
+                TEXT("仅能放行动物资，装备和任务箱不能放入。")};
             static_assert(UE_ARRAY_COUNT(Tips)==Slots);
             return Tips[SlotOf(K)];
         }
-        if(K<Device)return TEXT("可带回舰上加工，材料来源为可能出现的地点。");
+        if(K<Device)return TEXT("放进保险箱，撤离失败也能保留。");
         if(K<Gear)return TEXT("在行动预设中装配，正式出击消耗一件。");
-        if(IsPart(K))return TEXT("原料加工后用于装备制造和舰舱改造。");
-        if(K==Mail)return TEXT("接箱后按任务页提示运送，撤离前核对路线。");
+        if(IsPart(K))return TEXT("整备时选择配方，可追踪还缺多少材料。");
+        if(K==Mail)return TEXT("在任务页查看下一处中转点。");
         if(K==Echo)return TEXT("行动中查看任务页的回声状态。");
         return TEXT("仅在行动内显示。");
     }
@@ -170,7 +236,12 @@ namespace FogIndex
     }
     TPair<FString,FString> Sources(const FFogLedger& L,int K)
     {
-        if(K<Device)return {FogWorks::Supply(K,0),FogWorks::Supply(K,1)};
+        if(Section(K)==INDEX_NONE)return {TEXT("暂无来源"),FString()};
+        if(K<Device)
+        {
+            const FString North=FogWorks::Supply(K,0),Bay=FogWorks::Supply(K,1);
+            return {North,North==Bay?FString():Bay};
+        }
         if(K<Gear)
         {
             const auto& R=Fog::Recipe(K-Device);
@@ -178,7 +249,7 @@ namespace FogIndex
         }
         if(K==Mail)return {TEXT("复线运送"),TEXT("任务指定的中转点")};
         if(K==Echo)return {TEXT("行动区"),TEXT("回声记录点")};
-        if(K==Belt)return {TEXT("仅在行动中使用"),FString()};
+        if(K==Belt)return {TEXT("随身携带"),FString()};
         if(IsSidearm(K))return {K==ShoreSidearm(0)?TEXT("北岭转运站    /    货箱搜取"):TEXT("沉泵湾    /    货箱搜取"),
             TEXT("同箱有满装和半装短匣，放入快取区再换弹。")};
         if(IsMag(K)&&!LongShell(K))return {TEXT("行动区货箱搜取"),TEXT("每张图三处满装短匣，其中一处与手枪同箱。")};
@@ -238,6 +309,7 @@ bool ARidgeHUD::OpenIndex(ARidgeController* PC,int32 Kind)
         Page!=EFogPage::Health&&Page!=EFogPage::FieldOrders)return false;
     if(auto* Run=PC->Fog();Run&&(!Run->bReady||Run->R().bEnded||Run->R().Runners.IsEmpty()||
         Run->Player().Activity==EFogActivity::PackRounds))return false;
+    if(Kind<INDEX_NONE){PC->Notice(TEXT("物品未识别，请重新选择。"));return false;}
     int Chosen=Kind;
     if(Chosen<0&&ItemMenu.Open())Chosen=ItemMenu.Tile.Kind;
     if(Chosen<0&&PC->AtFittingDesk())
@@ -264,7 +336,8 @@ bool ARidgeHUD::OpenIndex(ARidgeController* PC,int32 Kind)
             Chosen=PC->Fog()->Player().Worn.Pouches[PC->ReservePick];
         else if(PC->BagPick>=0||PC->WearPick>=0||PC->SearchPick>=0)Chosen=PC->Choice;
     }
-    if(FogIndex::Section(Chosen)<0)Chosen=FogStore::Kind(FogStore::Primary,1);
+    if(Chosen==INDEX_NONE)Chosen=FogStore::Kind(FogStore::Primary,1);
+    if(FogIndex::Section(Chosen)<0){PC->Notice(TEXT("物品未识别，请重新选择。"));return false;}
     IndexItem=FogIndex::Design(Chosen);
     ItemMenu={};Buttons.Reset();
     LastRifleClick=-10.;
@@ -356,9 +429,7 @@ void ARidgeHUD::DrawIndex(ARidgeController* PC)
         if(Focus||Light>.01f)Panel(L,H,3,102,Focus?Brass:Opacity(Moss,Light));
         Model(FogStore::Model(Kind),L+9,H+5,92);
         Type(Title(Kind),L+110,H+34,Span-123,19,Focus?Warm:Ivory,Heavy);
-        const auto Size=FogStore::Shape(Kind);
-        const FString Note=Single?Benefit(Kind):FString::Printf(TEXT("%d × %d     %.2f kg"),Size.X,Size.Y,FogStore::Mass(Kind));
-        Type(Note,L+110,H+70,Span-126,15,Focus?Paper:Ash);
+        Type(Compare(Kind),L+110,H+70,Span-126,15,Focus?Paper:Ash);
         Buttons.Add({{L,H},{Span,102},EKeys::F2,Kind});
     }
     if(Group>=Carriers&&Group<=Respirators&&Items.Num()<=3)
@@ -399,8 +470,8 @@ void ARidgeHUD::DrawIndex(ARidgeController* PC)
     Type(FString::Printf(TEXT("%d × %d"),Size.X,Size.Y),C+355,T+24,84,17,Paper,Heavy,1);
     Type(Title(K),C+3,T+301,316,28,Ivory,Heavy);
     Type(FogStore::IsBox(K)?FString::Printf(TEXT("%.3f kg / 发"),FogStore::Mass(K)):FString::Printf(TEXT("%.2f kg"),FogStore::Mass(K)),C+321,T+304,131,18,Paper,Heavy,1);
-    FogText::Note(*this,Benefit(K),C+3,T+342,454,17,Warm,Heavy);
-    FogText::Note(*this,How(K),C+3,T+383,454,16,Paper,Body);
+    FogText::Note(*this,Single?How(K):Benefit(K),C+3,T+342,454,17,Warm,Heavy);
+    FogText::Note(*this,Single||K==FogStore::Belt?Trade(K):How(K),C+3,T+383,454,16,Paper,Body);
     Panel(C,T+408,458,1,Rule);
     const auto Source=Sources(Book,K);
     Panel(C+3,T+428,3,18,SeaGlass);
@@ -474,13 +545,15 @@ bool ARidgeHUD::AuditIndex(const ARidgeController* PC)const
                 Sources(Ledger,K).Key.IsEmpty()||!Samples.IsValidIndex(FogStore::Model(K)))return false;
             const auto Source=Sources(Ledger,K);
             const bool Single=List(I).Num()<=5;
-            const auto Dim=Shape(K);
+            const FString Card=Compare(K),First=Single?How(K):Benefit(K),Second=Single||K==Belt?Trade(K):How(K);
+            if(Card.IsEmpty()||First.IsEmpty()||Second.IsEmpty()||Card==First||First==Second||
+                Source.Key==Source.Value||((K>=Owned||Resale(K)<=0)&&Second!=TEXT("不可出售")))return false;
             Fit(K,Title(K),Single?428:148,19,FogStyle::Heavy);
-            Fit(K,Single?Benefit(K):FString::Printf(TEXT("%d × %d     %.2f kg"),Dim.X,Dim.Y,Mass(K)),Single?425:145,15,FogStyle::Body);
+            Fit(K,Card,Single?425:145,15,FogStyle::Body);
             Fit(K,Title(K),316,28,FogStyle::Heavy);
             Fit(K,IsBox(K)?FString::Printf(TEXT("%.3f kg / 发"),Mass(K)):FString::Printf(TEXT("%.2f kg"),Mass(K)),131,18,FogStyle::Heavy);
-            FitNote(K,Benefit(K),454,17,FogStyle::Heavy);
-            FitNote(K,How(K),454,16,FogStyle::Body);
+            FitNote(K,First,454,17,FogStyle::Heavy);
+            FitNote(K,Second,454,16,FogStyle::Body);
             Fit(K,Source.Key,454,17,FogStyle::Heavy);
             FitNote(K,Source.Value,454,16,FogStyle::Body);
             if(IsCare(K))
@@ -503,6 +576,15 @@ bool ARidgeHUD::AuditIndex(const ARidgeController* PC)const
         if(!Seen.Contains(Design(K))||Section(Design(K))!=Section(K)||Design(Design(K))!=Design(K))return false;
         if(Trace)UE_LOG(LogTemp,Display,TEXT("INDEX_ROUTE %d %d"),K,Design(K));
     }
+    if(!Benefit(0).Contains(TEXT("布卷"))||!Benefit(7).Contains(TEXT("甲板织机"))||
+        !Benefit(Kind(Safe,2)).Contains(TEXT("失败"))||!How(Kind(Safe,2)).Contains(TEXT("仅能放行动物资"))||
+        Trade(Echo)!=TEXT("不可出售")||Trade(Mail)!=TEXT("不可出售")||
+        !Benefit(Mag).Contains(TEXT("手枪"))||Benefit(WideMag).Contains(TEXT("手枪"))||
+        !Benefit(HeavyEmpty).Contains(TEXT("岬风重型"))||Compare(Sidearms)==Compare(Sidearms+1))return false;
+    constexpr int UnknownIds[]={INDEX_NONE,Kinds,Kinds+73};
+    for(const int Unknown:UnknownIds)
+        if(Section(Unknown)!=INDEX_NONE||Design(Unknown)!=INDEX_NONE||Compare(Unknown)!=TEXT("物品未识别")||
+            Trade(Unknown)!=TEXT("不可出售")||Sources(Ledger,Unknown).Key!=TEXT("暂无来源"))return false;
     // Check all advertised pairs against the actual loadout decoder. A plate
     // is an insert, never a separately wearable face or quick-access item.
     int Links=0,Supported=0;

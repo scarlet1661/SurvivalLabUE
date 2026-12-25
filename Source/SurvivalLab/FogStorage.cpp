@@ -143,7 +143,7 @@ namespace FogStore
         {
         case Primary:return Readout(Rank,{});
         case SideSlot:return TEXT("单发    /    12 发弹匣");
-        case Pack:return FString::Printf(TEXT("%d 格    %d kg"),PackSize(Rank),LoadKg(Rank));
+        case Pack:return FString::Printf(TEXT("容量 %d 格    限重 %d kg"),PackSize(Rank),LoadKg(Rank));
         case Vest:return FString::Printf(TEXT("本体 %d 级   耐久 %d    双插槽"),GuardClass(Kind(Vest,Rank)),Endurance(Kind(Vest,Rank)));
         case Rig:return FString::Printf(TEXT("快取空间  %d 格"),RigCells(Rank));
         case Helmet:return FString::Printf(TEXT("头部防护 %d 级    耐久 %d"),GuardClass(Kind(Helmet,Rank)),Endurance(Kind(Helmet,Rank)));

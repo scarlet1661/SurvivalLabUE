@@ -463,7 +463,7 @@ void ARidgeHUD::Armory(ARidgeController* PC)
     Model(FogStore::Model(K),A+165,H+77,220);
     const auto D=FogStore::Shape(K);
     Type(FString::Printf(TEXT("%d × %d 格"),D.X,D.Y),A+23,H+277,100,16,Ash);
-    Type(FString::Printf(TEXT("%.2f kg"),FogStore::Mass(K)),A+421,H+277,106,17,Ash,Body,1);
+    Type(FString::Printf(TEXT("自重 %.2f kg"),FogStore::Mass(K)),A+380,H+277,147,17,Ash,Body,1);
     Type(FogStore::Effect(I,Target),A+26,H+321,500,20,Paper,Heavy,.5f);
     Box(A+20,H+350,249,38,TEXT("2   标准  →  强化"),EKeys::Two,Target==2);
     Box(A+280,H+350,250,38,TEXT("3   强化  →  精制"),EKeys::Three,Target==3);

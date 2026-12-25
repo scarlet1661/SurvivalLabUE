@@ -361,10 +361,12 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
                 Worn&&Slot==FogStore::Pack&&Tier>0?TEXT("放下时包含包内所有物资"):
                 K>=0&&(Endurance(K)||((Slot==Primary||Slot==SideSlot)&&Gear))?FogStore::Status(K,Spec):
                 Worn||Gear?FogStore::Effect(Slot,Rank):
-                Goods?FString::Printf(TEXT("估值 %s    ·    持有 %d 件"),*Credit(Fog::Goods(K).Value),W.Count(K)):
+                Goods||IsPart(K)?FogWorks::Uses(K):
+                K>=Device&&K<FogStore::Gear?Fog::Recipe(K-Device).Effect:
                 ToPocket?FogStore::Status(K,Spec):IsInsert(K)&&InBag?FogStore::Status(K,Grid.Tiles[Pick].State):
                 IsCare(K)?Product(K).Effect:Heal?TEXT("处理单处伤情并恢复健康"):Drink?TEXT("补充水分和体力"):
-                K==FogStore::Echo?TEXT("需携带至交付点"):TEXT("中转箱可交接或放下");
+                K==FogStore::Echo?TEXT("回声任务    携带记录撤离"):K==FogStore::Mail?TEXT("复线任务    可交接或放下"):
+                K==FogStore::Belt?TEXT("随身弹量记录"):K>=0?TEXT("物品未识别"):TEXT("");
             Type(Effect,C,T+222,222,15,Info?Warm:Moss,Heavy,.5f);
             FString Note=K>=0?FogWorks::ShortGoal(PC->Voyage()->Ledger,&W,K):FString();
             if((Worn||InBag)&&Slot==Primary&&Rank>0)Note=Worn&&Rig.Rank[OtherPrimary]?
@@ -375,9 +377,9 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
             else if(IsPlate(K))Note=TEXT("拖到防弹衣    /    L 选前后板");
             else if(IsCast(K))Note=Quick?K==Wake?TEXT("侧键 1 / ")+PC->KeyName(EKeys::Five)+TEXT("   准备手雷"):TEXT("侧键 2 / ")+PC->KeyName(EKeys::Six)+TEXT("   准备闪光弹"):TEXT("移入胸挂或口袋后可用");
             else if(IsCare(K))Note=PC->KeyName(EKeys::B)+TEXT("   查看适用部位");
-            else if(Info&&Goods)Note=FogWorks::Uses(K);
-            else if(Info)Note=Gear&&!Worn?FString(TEXT("当前    "))+Variant(Slot,Rig.Rank[Slot]):
-                K>=0&&K<Owned?FString(TEXT("回收    "))+Credit(Resale(K,Spec)):FString(TEXT("不可出售"));
+            else if(Goods&&Note.IsEmpty())Note=FString::Printf(TEXT("估值 %s    ·    持有 %d 件"),*Credit(Fog::Goods(K).Value),W.Count(K));
+            else if(Info&&Note.IsEmpty())Note=Gear&&!Worn?FString(TEXT("当前    "))+Variant(Slot,Rig.Rank[Slot]):
+                K>=0&&K<Owned&&Resale(K,Spec)>0?FString(TEXT("回收    "))+Credit(Resale(K,Spec)):FString(TEXT("不可出售"));
             else if(Note.IsEmpty()&&StoragePick&&Slot==FogStore::Pack&&W.bHasPack)
                 Note=FString::Printf(TEXT("基础 %d    改造 %d    接力 %d    外挂 %d"),BaseSpace,PC->Voyage()->Ledger.Tier*3,
                     PC->Voyage()->Ledger.BonusSpace(),W.Module==Fog::Carrier?5:0);

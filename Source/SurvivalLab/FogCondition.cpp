@@ -78,7 +78,7 @@ namespace FogStore
         if(IsBox(K)&&Rounds(K))
         {
             const auto& S=Series(Family(K));
-            return FString::Printf(TEXT("%s    伤害 %d    穿透 %d"),S.Name,S.Damage,S.Penetration);
+            return FString::Printf(TEXT("伤害 %d    穿透 %d"),S.Damage,S.Penetration);
         }
         return {};
     }

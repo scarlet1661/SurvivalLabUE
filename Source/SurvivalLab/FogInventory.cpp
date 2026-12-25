@@ -273,12 +273,15 @@ void ARidgeHUD::SearchPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
         Type(FString::Printf(TEXT("%d×%d    %.2f kg"),Size.X,Size.Y,FogStore::Mass(K)+Tile.State.MassDelta()),X+235,Y+401,205,16,Paper,Body,1);
         FString Detail=FogStore::Status(K,Tile.State);
         if(Need>0)Detail=FogWorks::ShortGoal(L,&W,K);
-        else if(K==FogStore::Mail)Detail=TEXT("拖到背包接走中转箱");
+        else if(K==FogStore::Mail)Detail=TEXT("复线任务    拖入背包接箱");
+        else if(K==FogStore::Echo)Detail=TEXT("回声任务    携带记录撤离");
         else if(Slot==FogStore::Vest)Detail+=TEXT("    ")+FogStore::Inserts(Tile.State);
-        else if(K<FogStore::Device)Detail=FogWorks::Uses(K);
+        else if(K<0||K>=FogStore::Kinds)Detail=TEXT("物品未识别");
+        else if(K<FogStore::Device||FogStore::IsPart(K))Detail=FogWorks::Uses(K);
+        else if(K<FogStore::Gear)Detail=Fog::Recipe(K-FogStore::Device).Effect;
         else if(Detail.IsEmpty()&&Gear)Detail=FogStore::Effect(Slot,FogStore::GradeOf(K));
         else if(Detail.IsEmpty())Detail=Quick?TEXT("可放入快取区"):TEXT("拖入背包");
-        const bool Tag=K<FogStore::Owned;
+        const bool Tag=K>=0&&K<FogStore::Owned&&FogStore::Resale(K,Tile.State)>0;
         if(FogStore::IsMag(K)&&Need<=0)
         {
             AmmoTrack(K,Tile.State,X+147,Y+388,155,60);

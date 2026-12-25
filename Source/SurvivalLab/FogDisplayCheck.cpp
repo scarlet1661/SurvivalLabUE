@@ -1066,7 +1066,24 @@ void ARidgeController::DisplayBench()
     case 4557:
         Frame(H->IndexItem==0,TEXT("ui-19-index-raw"));break;
     case 4558:
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgePurpose")))
+        {
+            if(H->OpenIndex(this,7))Advance(455801);
+            break;
+        }
         Press(EKeys::Three);Advance(45581);break;
+    case 455801:Frame(H->IndexItem==7,TEXT("ui-purpose-rare"));break;
+    case 455802:if(H->OpenIndex(this,FogStore::Kind(FogStore::Safe,2)))Advance();break;
+    case 455803:Frame(H->IndexItem==FogStore::Kind(FogStore::Safe,2),TEXT("ui-purpose-safe"));break;
+    case 455804:if(H->OpenIndex(this,FogStore::HeavyEmpty))Advance();break;
+    case 455805:Frame(H->IndexItem==FogStore::HeavyEmpty,TEXT("ui-purpose-heavy"));break;
+    case 455806:if(H->OpenIndex(this,FogStore::Mail))Advance();break;
+    case 455807:Frame(H->IndexItem==FogStore::Mail,TEXT("ui-purpose-relay"));break;
+    case 455808:
+        if(!Check(!H->OpenIndex(this,FogStore::Kinds)&&H->IndexItem==FogStore::Mail,TEXT("unknown item refused without replacing last choice")))return;
+        Advance();break;
+    case 455809:Frame(H->IndexItem==FogStore::Mail,TEXT("ui-purpose-unknown"));break;
+    case 455810:Press(EKeys::Three);Advance(45581);break;
     case 45581:
         if(!Check(H->IndexItem==FogStore::Echo,TEXT("mission items are separate from materials")))return;
         Press(EKeys::Four);Advance(4559);break;
