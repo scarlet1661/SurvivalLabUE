@@ -164,14 +164,14 @@ bool AFogRun::OnBoardingPad(int32 Gate,const ARidgeCharacter& Body)const
     const auto* Point=Node(Gate);
     if(Gate<Fog::West||Gate>Fog::Air||!Point||Point->IsHidden())return false;
     const FVector Feet=Body.FootPoint(),At=Point->GetActorLocation(),Offset=Feet-At;
-    if(Offset.SizeSquared2D()>168.*168.||FMath::Abs(Offset.Z)>45.)return false;
-    // The paint reaches under the lintel. Stop at its outer edge, not in the road
-    // behind it. City A/B arches share yaw zero, even when the exit faces west.
-    if(Gate!=Fog::Air)
-    {
-        const double Out=Gate==Fog::West?-Offset.X:Gate==Fog::North?-Offset.Y:Gate==Fog::Train?Offset.Y:Offset.X;
-        if(Out>(R().City()?39.5:81.5))return false;
-    }
+    if(FMath::Abs(Offset.Z)>45.)return false;
+    const double Out=Gate==Fog::West?-Offset.X:Gate==Fog::North?-Offset.Y:Gate==Fog::Train?Offset.Y:Offset.X;
+    // Only a confirmed passenger may walk through the opening and remain
+    // checked in. Standing in the car or reaching its back never starts a trip.
+    const bool Inside=!R().City()&&!SharedRound&&Gate<=Fog::East&&
+        Player().Body.Get()==&Body&&Player().Exit==Gate&&Player().Waiting>0.f&&
+        DoorGap[Gate-Fog::West]>=46.f&&Out>0.&&Out<304.&&FMath::Abs(Offset.Y)<=96.;
+    if(!Inside&&(Offset.SizeSquared2D()>168.*168.||(Gate!=Fog::Air&&Out>(R().City()?39.5:81.5))))return false;
 
     // Keep the line of travel wide enough for this stance. The movement component
     // still owns walkability; carried patients can be grounded with movement disabled.

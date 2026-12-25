@@ -112,9 +112,10 @@ if (FParse::Param(FCommandLine::Get(),TEXT("RidgeYardWalk")))
                 const auto Offset=Part->GetComponentLocation()-Run->Spot(Fog::East);
                 if(FMath::Abs(Offset.Y)>180.||Offset.X<-.5||Offset.X>261.)continue;
                 const FString SourceName=Part->GetStaticMesh()->GetName();
-                const bool IsCoach=SourceName==TEXT("SM_ReturnCar");
-                if(!IsCoach&&SourceName!=TEXT("SM_RailLeaf"))continue;
-                const FString Key=TEXT("/Game/FoglineLocalFab/Yard/")+SourceName+TEXT(".")+SourceName;
+                const bool IsCoach=SourceName==TEXT("SM_ReturnCabin");
+                if(!IsCoach&&SourceName!=TEXT("SM_CabinLeaf"))continue;
+                const FString TrialName=IsCoach?TEXT("SM_ReturnCar"):TEXT("SM_RailLeaf");
+                const FString Key=TEXT("/Game/FoglineLocalFab/Yard/")+TrialName+TEXT(".")+TrialName;
                 auto* CoachPart=LoadObject<UStaticMesh>(nullptr,*Key);
                 if(!Test(CoachPart&&Part->SetStaticMesh(CoachPart)&&!Part->IsCollisionEnabled()&&
                     CoachPart->GetBoundingBox().Max.X<339.,TEXT("east platform keeps its own pivot and clears rail")))return;

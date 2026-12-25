@@ -7,6 +7,7 @@
 #include "FogPoint.h"
 #include "RidgeCharacter.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/BoxComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/AudioComponent.h"
 #include "Components/SkyLightComponent.h"
@@ -38,7 +39,7 @@ namespace Fog
 }
 void AFogRun::MountStations()
 {
-    // No changes to the editor map or navigation raster. These parts are visual followers.
+    // Boarding components follow the station, leaving the original perimeter intact.
     auto Mesh=[this](const TCHAR* Key,USceneComponent* Parent=nullptr)
     {
         auto* Shape=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Key,Key));
@@ -69,16 +70,48 @@ void AFogRun::MountStations()
         Part->SetWorldLocationAndRotation(Spot(Id),FRotator(0,Yaw,0));
         return Part;
     };
+    auto Bumper=[this](USceneComponent* Root,FVector At,FVector Half)
+    {
+        if(!Root)return;
+        auto* Box=NewObject<UBoxComponent>(this,NAME_None,RF_Transient);
+        Box->SetupAttachment(Root);
+        Box->SetRelativeLocation(At);
+        Box->SetBoxExtent(Half);
+        Box->SetCanEverAffectNavigation(false);
+        Box->CanCharacterStepUpOn=ECB_No;
+        Box->SetGenerateOverlapEvents(false);
+        Box->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+        Box->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+        Box->RegisterComponent();
+    };
     for(int Gate=Fog::West;Gate<=Fog::Air;++Gate)
     {
         Mount(TEXT("Checkpoint"),Gate);
-        Passes.Add(Mount(TEXT("Pass"),Gate));
-        Holds.Add(Mount(TEXT("Hold"),Gate));
+        const bool Cabin=Gate<=Fog::East&&!SharedRound;
+        Passes.Add(Mount(Cabin?TEXT("CabinPass"):TEXT("Pass"),Gate));
+        Holds.Add(Mount(Cabin?TEXT("CabinHold"):TEXT("Hold"),Gate));
         Frames.Add(Mount(TEXT("ScanFrame"),Gate));
         if(Gate<=Fog::North)
         {
-            Mount(TEXT("ReturnCar"),Gate);
-            for(int Leaf=0;Leaf<2;++Leaf)Leaves.Add(Mount(TEXT("RailLeaf"),Gate));
+            auto* Car=Mount(Cabin?TEXT("ReturnCabin"):TEXT("ReturnCar"),Gate);
+            if(Cabin)
+            {
+                // The rear remains inside even the easternmost 339 cm rail. Close
+                // both sides and the aisle ends, leaving the E1/E2 bypasses alone.
+                Bumper(Car,{321,0,154},{17,244,158});
+                Bumper(Car,{242,0,318},{92,244,56});
+                for(int Sign:{-1,1})
+                {
+                    Bumper(Car,{186,Sign*223.,145},{126,27,147});
+                    Bumper(Car,{240,Sign*152.,133},{76,41,135});
+                }
+            }
+            for(int Leaf=0;Leaf<2;++Leaf)
+            {
+                auto* Door=Mount(Cabin?TEXT("CabinLeaf"):TEXT("RailLeaf"),Gate);
+                Leaves.Add(Door);
+                if(Cabin)Bumper(Door,{-79,0,133},{13,55.5,130});
+            }
         }
     }
     for(int Id=Fog::Relay;Id<=Fog::Echo;++Id)
@@ -339,8 +372,24 @@ void AFogRun::UpdateStations(float Dt)
             if(Waiting)Part->SetWorldLocation(Spot(Gate)+Part->GetForwardVector()*FMath::Lerp(-132.f,182.f,Fraction));
         }
         if(Gate>Fog::North)continue;
-        const float Gap=FMath::SmoothStep(.58f,.978f,Fraction)*85.f;
+        const bool Cabin=Gate<=Fog::East&&!SharedRound;
+        float Gap=(Cabin?FMath::SmoothStep(.12f,.36f,Fraction):FMath::SmoothStep(.58f,.978f,Fraction))*85.f;
         const float Previous=DoorGap[I];
+        if(Cabin&&Gap<Previous)
+        {
+            // Interlock only after opening. A cancelled trip stops instantly,
+            // but passengers can walk out without a shutter clipping them.
+            for(const auto& Rider:S.Runners)if(Rider.Body.IsValid()&&Rider.IsActive())
+            {
+                const FVector P=Rider.Body->FootPoint()-Spot(Gate);
+                const double X=Gate==Fog::West?-P.X:P.X;
+                if(X>118.&&X<311.&&FMath::Abs(P.Y)<110.&&FMath::Abs(P.Z)<247.)
+                {
+                    Gap=Previous;
+                    break;
+                }
+            }
+        }
         DoorGap[I]=Previous<0.f?Gap:FMath::FInterpConstantTo(Previous,Gap,Dt,132.f);
         if(Previous>=0&&Previous==DoorGap[I])continue;
         if(Previous<=0&&Gap>0)FieldCue(TEXT("door"),.39f);

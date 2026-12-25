@@ -1,5 +1,5 @@
-"""Original trackside relay equipment for both districts. Centimetres, +X faces the outer perimeter.
-The doors sit against the existing perimeter collision. Runners stay on the marked side.
+"""Original trackside relay equipment. +X faces the outer perimeter.
+--field-coach reuses the recessed platform inside the existing perimeter.
 """
 import sys
 from pathlib import Path
@@ -51,6 +51,7 @@ for x in (-59,96,236):
 for d in (-1,1):
     box((18,d*112,2),(24,27,.85),slate)
     for x in range(3):box((x*6+12,d*112,2.6),(2,24,.4),carbon)
+coach='--field-coach' in sys.argv
 export('SM_Checkpoint')
 # Distinct shapes for "access granted" / "waiting" on all gate posts.
 for live,key in ((True,'SM_Pass'),(False,'SM_Hold')):
@@ -69,10 +70,15 @@ for live,key in ((True,'SM_Pass'),(False,'SM_Hold')):
         for i in range(8):
             angle=pi*(i+.5)/8
             box((cos(angle)*153,d*sin(angle)*153,1.7),(6,43,.65),c,'Glow',math.degrees(angle)*d)
-    export(key)
+        if coach:
+            # Recessed status windows beside the route sign. Arrow vs bar also works in grey.
+            if live:
+                for j in (-1,1):beam((177,163*d,306),(177,163*d+13*j,328),4,5,c,'Glow')
+            else:box((177,163*d,318),(4,31,6),c,'Glow')
+    export(('SM_CabinPass' if live else 'SM_CabinHold') if coach else key)
 # The return car docks behind the painted ring at the west/east and relay exits.
 # Chequerplate, spring catches and recessed rails frame two sliding shutters.
-yard='--yard-trial' in sys.argv
+yard=coach or '--yard-trial' in sys.argv
 if not yard:box((304,0,183),(23,504,366),carbon)
 box((304,0,378),(81,556,28),tar)
 box((299,0,394),(92,564,5),steel)
@@ -83,7 +89,8 @@ for k in range(-3,4):
 box((286,0,325),(46,471,74),spruce)
 box((262,0,322),(6,312,54),tar)
 box((260,0,320),(4,299,47),'1d2929','Glass')
-if yard:sign('东门   02    /    回港',(257,0,320),229,24,led,Y,Z,'Glow','DispatchHeavy')
+if coach:sign('回港接驳',(257,0,320),185,28,led,Y,Z,'Glow','DispatchHeavy')
+elif yard:sign('东门   02    /    回港',(257,0,320),229,24,led,Y,Z,'Glow','DispatchHeavy')
 else:sign('RETURN   /   06',(257,0,320),200,23,led,Y,Z,'Glow')
 box((288,0,280),(74,486,19),carbon)
 box((254,0,276),(10,354,7),ochre)
@@ -122,7 +129,10 @@ for d in (-1,1):box((223,118*d,2.6),(62,7,.8),ochre)
 if yard:
     from FabTrial.boarding import boarding, recess
     boarding()
-export('SM_ReturnCar')
+if coach:
+    from FabTrial.boarding import docking
+    docking()
+export('SM_ReturnCabin' if coach else 'SM_ReturnCar')
 # one leaf centred on its own local Y. Runtime mirrors the translation, not the normals.
 chamfer((0,0,133),(13,111,259),slate,cut=3)
 box((-6.2,0,133),(4,105,245),'52685f')
@@ -141,9 +151,13 @@ for i in range(6):box((-11,0,37+i*4),(3,49,2),slate)
 box((-13,0,122),(4,108,19),cream)
 box((-14,0,116),(4,108,6),ochre)
 box((-13,0,229),(4,53,13),carbon)
-sign('N R   0 6',(-15.2,0,229),37,6,light,Y,Z)
+if coach:sign('A U T O',(-15.2,0,229),31,6,light,Y,Z)
+else:sign('N R   0 6',(-15.2,0,229),37,6,light,Y,Z)
 if yard:recess()
-export('SM_RailLeaf')
+export('SM_CabinLeaf' if coach else 'SM_RailLeaf')
+if coach:
+    print('GATE_KIT_OK')
+    sys.exit(0)
 # Relay field unit. Add physical screen surrounds and a strip printer to both existing faces.
 # Offsets are measured from the shared console pivot in station_hardware.py.
 for s in (-1,1):

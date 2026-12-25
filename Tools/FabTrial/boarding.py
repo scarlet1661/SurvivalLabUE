@@ -56,3 +56,29 @@ def boarding():
     box((303,0,134),(3,107,2),ochre)
     for i in (-1,1):pipe((302,i*53,134),(300,i*53,134),3,led,'Glow')
     assert max(pt.x for vs,_,_,_ in planes for pt in vs)<339.
+
+def docking():
+    # Station break between the platform jambs and car, including the sides seen from E1/E2.
+    for s in (-1,1):
+        box((182,163*s,318),(5,44,36),tar)
+        box((118,222*s,146),(116,45,292),carbon)
+        box((122,246*s,147),(124,5,282),spruce)
+        for x in range(80,172,14):
+            box((x,198*s,145),(7,9,288),rub,'Rubber')
+        box((256,247*s,139),(142,5,274),spruce)
+        box((190,251*s,102),(266,3,16),ochre)
+        for x in (72,175,312):
+            box((x,251*s,139),(6,5,277),steel)
+        box((327,121*s,305),(14,242,86),slate)
+        for y in (62,175):
+            box((337,y*s,151),(3,97,92),tar)
+            box((338,y*s,151),(1,89,82),'273e41','Glass')
+            box((337,y*s,60),(3,91,43),steel)
+        box((337,117*s,99),(3,232,10),ochre)
+        for z in (318,340):box((337,s*198,z),(3,39,6),steel)
+    # Unbroken sill, rear window rail and weather cap stop before the closest fence.
+    box((331,0,18),(10,490,35),carbon)
+    box((279,0,359),(116,495,19),tar)
+    box((272,0,384),(65,324,62),spruce)
+    for i in range(15):box((305,i*20-140,384),(3,9,43),carbon)
+    assert max(pt.x for vs,_,_,_ in planes for pt in vs)<339.

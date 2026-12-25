@@ -3,8 +3,9 @@ from pathlib import Path
 import unreal as u
 
 root = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))
-src = root/'Saved/FabTrial/Yard'
-target = '/Game/FoglineLocalFab/Yard'
+coach = '-FieldCoach' in u.SystemLibrary.get_command_line()
+src = root/('Saved/GateCoach' if coach else 'Saved/FabTrial/Yard')
+target = '/Game/Ridge/Field' if coach else '/Game/FoglineLocalFab/Yard'
 tools, lib = u.AssetToolsHelpers.get_asset_tools(), u.EditorAssetLibrary
 
 
@@ -14,10 +15,12 @@ def put(obj, **kw):
     return obj
 
 
-for name in ('SM_ReturnCar', 'SM_RailLeaf'):
-    original = lib.load_asset('/Game/Ridge/Field/'+name)
+names = {'SM_ReturnCabin':'SM_ReturnCar','SM_CabinLeaf':'SM_RailLeaf','SM_CabinPass':'SM_Pass',
+         'SM_CabinHold':'SM_Hold'} if coach else {'SM_ReturnCar':'SM_ReturnCar','SM_RailLeaf':'SM_RailLeaf'}
+for name, base in names.items():
+    original = lib.load_asset('/Game/Ridge/Field/'+base)
     mats = {str(m.get_editor_property('material_slot_name')): m.get_editor_property('material_interface') for m in original.get_editor_property('static_materials')}
-    if name == 'SM_ReturnCar' and 'Rubber' not in mats:
+    if base == 'SM_ReturnCar' and 'Rubber' not in mats:
         mats['Rubber'] = lib.load_asset('/Game/Ridge/Materials/M_Rubber')
     assert all(mats.values())
     ui = put(u.FbxImportUI(), automated_import_should_detect_type=False,
