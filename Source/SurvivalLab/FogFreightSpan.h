@@ -14,6 +14,7 @@ class AFogFreightSpan final : public AActor
     GENERATED_BODY()
 public:
     AFogFreightSpan();
+    static constexpr double GateX=14900.;
     virtual void BeginPlay() override;
     virtual void Tick(float DeltaSeconds) override;
     bool IsOpen() const;

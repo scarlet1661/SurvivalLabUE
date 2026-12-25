@@ -14,6 +14,12 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFreightProbe")))
     if(!InFog())
     {
         if(bStartDepot||Elapsed<.69f||Stage)return;
+        if(V->Phase==798&&FParse::Param(Cmd,TEXT("FreightStay")))
+        {
+            if(!Guard(V->Suspended()&&S.bPractice&&S.Districts.Contains(Fog::Tiger),
+                TEXT("F6 suspended the same yard expedition")))return;
+            V->Phase=799;Deploy();return;
+        }
         if(!Guard(V->SlotName(0).StartsWith(TEXT("Test_Fog_Span"))&&Page==EFogPage::Depot&&
             V->Slot<0&&V->Ledger.Revision==0&&V->Selected.Empty()&&
             FParse::Param(Cmd,TEXT("RenderOffscreen"))&&FParse::Param(Cmd,TEXT("RidgeFreightPilot")),
@@ -58,6 +64,12 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFreightProbe")))
         {
             Other.Pilot->StopRace();Other.Pilot->SetActorTickEnabled(false);Other.NextPlan=1.e5f;
         }
+        if(V->Phase==799&&FParse::Param(Cmd,TEXT("FreightStay")))
+        {
+            if(!Guard(P.Span->IsOpen()&&Run->InFreightYard()&&!S.bAway,
+                TEXT("resident landing is safe before actor restoration")))return;
+            P.Last=Ch->FootPoint();Advance(38);return;
+        }
         Ch->GetCharacterMovement()->StopMovementImmediately();
         Ch->SetActorLocation({11400.,0.,92.},false,nullptr,ETeleportType::TeleportPhysics);
         Ch->View=ERidgeCamera::Eye;
@@ -70,8 +82,12 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFreightProbe")))
             TEXT("deadline expires through the return crossing with no extra settlement"));
         EndBench();return;
     }
+    const bool ReturnCase=FParse::Param(Cmd,TEXT("FreightRevisit"));
+    const bool Searching=ReturnCase&&(Stage==12||Stage==13);
+    const bool ExpectedPage=Searching?(Page==EFogPage::Transfer&&S.Cache(SearchId)&&
+        S.Districts.FindChecked(Fog::Tiger).Cases.FindChecked(1)==SearchId):Page==EFogPage::Field;
     if(!(P.Span.IsValid()&&P.World==GetWorld()&&P.Pawn==Ch&&S.MapId==0&&
-        !S.bEnded&&Run->Player().Body==Ch&&S.Elapsed>=P.Round&&Page==EFogPage::Field&&
+        !S.bEnded&&Run->Player().Body==Ch&&S.Elapsed>=P.Round&&ExpectedPage&&
         !bChangingWorld&&PlayerCameraManager&&PlayerCameraManager->FadeAmount<.98f))
     {
         Require(false,TEXT("one pawn, field, clock and uninterrupted camera"));EndBench();return;
@@ -90,9 +106,21 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFreightProbe")))
         if(CarryAcross&&!Guard(Manifest.Prepare(*Run)&&Total==2,TEXT("task items, mixed feeds, damaged plate, secure grid, clinical and excess load fixture")))return;
         if(Timeline&&!Guard(Total==2&&!CarryAcross&&Schedule.Prepare(*Run,ClockCase),
             TEXT("dispatch, receipt and air requests register once in the correct order")))return;
+        if(ReturnCase)
+        {
+            auto& Shopper=Run->Player();
+            Shopper.bEquipped=Shopper.bHasPack=Shopper.bMagazine=Ch->Pack()->bScanner=true;
+            Shopper.Worn.Rank[FogStore::Primary]=1;Shopper.Worn.Rank[FogStore::Pack]=2;
+            Shopper.Charge=12;Shopper.ActiveCapacity=12;Shopper.LoadedType=0;Shopper.LoadedLayers=0;
+            Run->UpdateCapacity(Shopper);
+            if(!Ch->Pack()->Pieces(ERidgeItem::Scanner)&&!Guard(Ch->Pack()->Change(ERidgeItem::Scanner,1),
+                TEXT("live primary issued for the receiver trial")))return;
+            Run->ApplyCargo(Shopper);Ch->RefreshFieldProp();
+        }
         P.Last=Feet;P.Clock=Now;P.Idle=P.Peak=FPlatformMemory::GetStats().UsedPhysical;
         Capture(TEXT("departure"));Advance();return;
     }
+    #include "FogRevisit.inl"
     const double Frame=(Now-P.Clock)*1000.;
     P.Clock=Now;
     P.Worst=FMath::Max(P.Worst,Frame);
@@ -115,6 +143,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFreightProbe")))
     {
         Require(false,TEXT("no loss or resets, one continuous action at the real floor seam"));EndBench();return;
     }
+
     P.Last=Feet;
     if(Stage==2)
     {

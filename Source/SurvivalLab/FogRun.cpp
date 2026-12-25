@@ -124,7 +124,10 @@ void AFogRun::BeginPlay()
 #if WITH_EDITOR
     if(!Field&&!SharedRound&&R().bPractice&&GetNetMode()==NM_Standalone&&
         FParse::Param(FCommandLine::Get(),TEXT("RidgeFreightPilot")))
-        GetWorld()->SpawnActor<AFogFreightSpan>();
+    {
+        if(auto* Span=GetWorld()->SpawnActor<AFogFreightSpan>())Span->SetOwner(this);
+        else bMapFault=true;
+    }
 #endif
 }
 void AFogRun::EndPlay(const EEndPlayReason::Type Why)
@@ -714,6 +717,15 @@ void AFogRun::Tick(float Dt)
             }
             return;
         }
+#if WITH_EDITOR
+        if(R().bAway&&R().bPractice&&!R().Runners.IsEmpty()&&Player().LastSafe.X>AFogFreightSpan::GateX-90.)
+            for(TActorIterator<AFogFreightSpan> It(GetWorld());It;++It)
+                if(!It->IsOpen())
+                {
+                    if(It->IsFailed())bMapFault=true;
+                    return;
+                }
+#endif
         Prepare();
         if(!bReady)return;
     }
@@ -753,6 +765,8 @@ void AFogRun::SendHome(bool Keep)
         {
             Local->Notice(TEXT("落地并结束动作后可暂存本局。"));return;
         }
+        SaveFreightDoors(Round.MapId,0);
+        if(InFreightYard())SaveFreightDoors(Fog::Tiger,2);
         for(auto& Who:Round.Runners)
         {
             if(!Who.IsActive()||!Who.Body.IsValid())continue;

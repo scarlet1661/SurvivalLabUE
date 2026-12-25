@@ -322,6 +322,11 @@ public:
     void Tag(int32 Victim,int32 From,EFogZone Zone=EFogZone::Front,int32 Family=0,int32 Rating=0,int32 Style=INDEX_NONE,int32 Site=INDEX_NONE,
         FVector Incoming=FVector::ZeroVector);
     float TimeLeft()const{return R().Limit-R().Elapsed;}
+    bool EnterFreightYard(ULevel& Chunk);
+    bool LeaveFreightYard();
+    bool InFreightYard()const{return FreightRoom.IsValid();}
+    bool FacingReceiver()const;
+    void StrikeReceiver(const FHitResult& Hit);
 
 private:
     struct FFreightDoor
@@ -332,7 +337,12 @@ private:
         double Side=0,Angle=0;
         bool Fold=false,Moving=false;
     };
-    FFreightDoor FreightDoors[2];
+    FFreightDoor FreightDoors[4];
+    TWeakObjectPtr<AActor> FreightRoom;
+    TWeakObjectPtr<class UBoxComponent> ReceiverHit;
+    TWeakObjectPtr<UStaticMeshComponent> ReceiverDial;
+    void SaveFreightDoors(int Map,int Base);
+    bool MakeFreightDoors(AActor& Host,const FTransform& Frame,int Map,int Base);
     void BuildFreightDoors(int Map);
     int FacingFreightDoor() const;
     void TickFreightDoors(float Dt);

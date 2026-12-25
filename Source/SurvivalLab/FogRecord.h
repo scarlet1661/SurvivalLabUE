@@ -590,6 +590,23 @@ struct FFogReceipt
     void Begin(const FFogLedger& L);
     void Seal(const FFogLedger& L,const FFogRunner& W);
 };
+// Passive data belongs to the expedition, never to an actor or a package.
+// Local furniture indices may repeat between districts. Mobile actors use
+// their existing round-wide runner id or cache serial even after a crossing.
+struct FFogDoorPose
+{
+    double Angle=0.;
+    bool Fold=false,Moving=false;
+};
+
+struct FFogDistrictVisit
+{
+    FFogDoorPose Wings[2];
+    TMap<int32,int32> Cases;
+    TArray<FFogCache> Away;
+    bool bReceiverOn=false,bReceiverBroken=false;
+};
+
 struct FFogRound
 {
     FFogReceipt Receipt;
@@ -627,6 +644,7 @@ struct FFogRound
     FVector Previous=FVector::ZeroVector;
     bool bSupply=false,bAnnounced=false;
     TArray<FFogCache> Caches;
+    TMap<int32,FFogDistrictVisit> Districts;
     TArray<FFogRunner> Runners;
     TArray<FFogPulse> Pulses;
     TArray<FFogFlight> Flights;

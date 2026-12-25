@@ -11,12 +11,13 @@
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
+#include "FogRun.h"
 #include "RidgeSession.h"
 #include "RidgeController.h"
 
 namespace
 {
-    constexpr double GateX=14900., OffsetX=20500.;
+    constexpr double OffsetX=20500.;
     constexpr auto WestPackage=TEXT("/Game/Developers/FoglineFreight/TigerWest");
     bool Probe(const TCHAR* Option)
     {
@@ -164,6 +165,7 @@ bool AFogFreightSpan::IsOpen() const
 
 void AFogFreightSpan::LockBack()
 {
+    if(auto* Run=Cast<AFogRun>(GetOwner());Run&&!Run->LeaveFreightYard())return;
     Block->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
     Admitted=Pending=Failed=Warned=false;
     Age=ReadyFor=0.f;
@@ -183,7 +185,11 @@ void AFogFreightSpan::Tick(float Dt)
     Super::Tick(Dt);
     auto* Pawn=UGameplayStatics::GetPlayerPawn(this,0);
     if(!Pawn||!Block)return;
-    const double X=Pawn->GetActorLocation().X;
+    // On a cabin resume the pawn is still at the North start. Preload the
+    // saved landing before restoring the pawn, never the unsupported reverse.
+    const auto* OwnerRun=Cast<AFogRun>(GetOwner());
+    const bool Resuming=OwnerRun&&!OwnerRun->bReady&&OwnerRun->R().bAway&&!OwnerRun->R().Runners.IsEmpty();
+    const double X=Resuming?OwnerRun->R().Runners[0].LastSafe.X:Pawn->GetActorLocation().X;
     // Hysteresis keeps one instance alive for U-turns in and near the tunnel.
     const double Lead=FMath::Clamp(Pawn->GetVelocity().X*8.,2750.,5900.);
     if(X<8100.&&(West.IsValid()||Pending||Failed))LockBack();
@@ -211,6 +217,11 @@ void AFogFreightSpan::Tick(float Dt)
                 ReadyFor+=Dt;
                 if(CanEnter())
                 {
+                    auto* Run=Cast<AFogRun>(GetOwner());
+                    if(!Run||!Run->EnterFreightYard(*West->GetLoadedLevel()))
+                    {
+                        Failed=true;Pending=false;return;
+                    }
                     ReadyMs=(FPlatformTime::Seconds()-StartSeconds)*1000.;
                     Pending=false;Admitted=true;
                     UE_LOG(LogTemp,Display,TEXT("FREIGHT_READY load_ms=%.2f ready_ms=%.2f x=%.1f samples=12"),LoadMs,ReadyMs,X);

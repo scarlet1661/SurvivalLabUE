@@ -8,7 +8,23 @@
 
 void AFogRun::BuildFreightDoors(int Map)
 {
-    const auto Frame=FogRoom::FreightFrame(Map);
+    if(!MakeFreightDoors(*this,FogRoom::FreightFrame(Map),Map,0))bMapFault=true;
+}
+
+void AFogRun::SaveFreightDoors(int Map,int Base)
+{
+    if(!FreightDoors[Base].Leaf.IsValid())return;
+    auto& Visit=R().Districts.FindOrAdd(Map);
+    for(int i=0;i<2;++i)
+    {
+        const auto& Door=FreightDoors[Base+i];
+        Visit.Wings[i]={Door.Angle,Door.Fold,Door.Moving};
+    }
+}
+
+bool AFogRun::MakeFreightDoors(AActor& Host,const FTransform& Frame,int Map,int Base)
+{
+    const auto& Visit=R().Districts.FindOrAdd(Map);
     auto Asset=[](const TCHAR* Name)
     {
         return LoadObject<UStaticMesh>(nullptr,*FString::Printf(
@@ -17,15 +33,19 @@ void AFogRun::BuildFreightDoors(int Map)
     UStaticMesh* Wings[]={Asset(TEXT("Left")),Asset(TEXT("Right"))};
     auto* Rod=Asset(TEXT("Rod"));
     auto* Guide=Asset(TEXT("Guide"));
-    if(!Wings[0]||!Wings[1]||!Rod||!Guide){bMapFault=true;return;}
+    if(!Wings[0]||!Wings[1]||!Rod||!Guide)return false;
     for(int i=0;i<2;++i)
     {
-        auto& Door=FreightDoors[i];
+        auto& Door=FreightDoors[Base+i];
+        Door=FFreightDoor{};
+        Door.Angle=Visit.Wings[i].Angle;
+        Door.Fold=Visit.Wings[i].Fold;
+        Door.Moving=Visit.Wings[i].Moving;
         Door.Side=i?1.:-1.;
         Door.Hinge=FTransform(FVector(-309,117*Door.Side,0))*Frame;
         auto Mesh=[&](UStaticMesh* Part,const FTransform& Pose,USceneComponent* Parent)
         {
-            auto* Face=NewObject<UStaticMeshComponent>(this,NAME_None,RF_Transient);
+            auto* Face=NewObject<UStaticMeshComponent>(&Host,NAME_None,RF_Transient);
             Face->SetMobility(EComponentMobility::Movable);
             Face->SetStaticMesh(Part);
             Face->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -36,10 +56,11 @@ void AFogRun::BuildFreightDoors(int Map)
             Face->RegisterComponent();
             return Face;
         };
-        Door.Leaf=Mesh(Wings[i],Door.Hinge,nullptr);
+        const auto Pose=FTransform(FRotator(0,Door.Side*Door.Angle,0))*Door.Hinge;
+        Door.Leaf=Mesh(Wings[i],Pose,nullptr);
         auto Block=[&](FVector Center,FVector Half)
         {
-            auto* Box=NewObject<UBoxComponent>(this,NAME_None,RF_Transient);
+            auto* Box=NewObject<UBoxComponent>(&Host,NAME_None,RF_Transient);
             Box->SetupAttachment(Door.Leaf.Get());
             Box->SetMobility(EComponentMobility::Movable);
             Box->SetRelativeLocation(Center);
@@ -61,18 +82,22 @@ void AFogRun::BuildFreightDoors(int Map)
             Block(P+FVector(-Door.Side*1.6,Door.Side*11,119.),{1.3,10.24,1.5});
         }
     }
+    return true;
 }
 
 int AFogRun::FacingFreightDoor() const
 {
     auto* Ch=Player().Body.Get();
-    if(!Ch||SharedRound||!FreightDoors[0].Leaf.IsValid())return INDEX_NONE;
+    if(!Ch||SharedRound)return INDEX_NONE;
     const FVector Eye=Ch->FieldEye();
-    if(FVector::DistSquared(Eye,FreightDoors[0].Hinge.GetLocation())>FMath::Square(580.))return INDEX_NONE;
+    if(!FreightDoors[0].Leaf.IsValid()||
+        (FVector::DistSquared(Eye,FreightDoors[0].Hinge.GetLocation())>FMath::Square(580.)&&
+        (!FreightDoors[2].Leaf.IsValid()||FVector::DistSquared(Eye,FreightDoors[2].Hinge.GetLocation())>FMath::Square(580.))))
+        return INDEX_NONE;
     FHitResult Hit;
     if(GetWorld()->LineTraceSingleByChannel(Hit,Eye,Eye+Ch->AimHeading().Vector()*180.,ECC_Visibility,
         FCollisionQueryParams(SCENE_QUERY_STAT(FreightAim),false,Ch)))
-        for(int i=0;i<2;++i)if(FreightDoors[i].Panels.ContainsByPredicate(
+        for(int i=0;i<int(UE_ARRAY_COUNT(FreightDoors));++i)if(FreightDoors[i].Panels.ContainsByPredicate(
             [&](const auto& Panel){return Panel.Get()==Hit.GetComponent();}))return i;
     return INDEX_NONE;
 }

@@ -447,6 +447,7 @@ void AFogRun::TickPulses(float Dt)
             {
                 ++S.Blocks;
                 if(ShotFX)ShotFX->Contact(Hit,TravelDirection);
+                if(InFreightYard())StrikeReceiver(Hit);
             }
             if(S.bEnded)return;
         }

@@ -347,6 +347,12 @@ FString AFogRun::Prompt()const
     }
     if(Id<0)
     {
+        if(FacingReceiver())
+        {
+            const auto& Relay=R().Districts.FindChecked(Fog::Tiger);
+            if(Relay.bReceiverBroken)return TEXT("货场电台已损坏");
+            return Relay.bReceiverOn?TEXT("F   关闭货场电台"):TEXT("F   接通货场电台");
+        }
         const int Door=FacingFreightDoor();
         if(Door>=0)
             return FreightDoors[Door].Fold?TEXT("F   展开货柜门"):TEXT("F   半掩货柜门");
@@ -592,6 +598,17 @@ void AFogRun::Use(int32 Id,bool Inspect)
     }
     if(Id==0&&Index<0&&!Inspect)
     {
+        if(FacingReceiver())
+        {
+            auto& Relay=S.Districts.FindChecked(Fog::Tiger);
+            if(!Relay.bReceiverBroken)
+            {
+                Relay.bReceiverOn=!Relay.bReceiverOn;
+                ReceiverDial->SetVisibility(Relay.bReceiverOn);
+                Notify(0,Relay.bReceiverOn?FString(TEXT("南线列车 · "))+GateNote(Fog::Train,Who):FString(TEXT("电台已关闭")));
+            }
+            return;
+        }
         const int Door=FacingFreightDoor();
         if(Door>=0)
         {
