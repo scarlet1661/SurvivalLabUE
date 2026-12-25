@@ -354,7 +354,7 @@ void ARidgeHUD::WorkDesk(ARidgeController* PC)
                 Panel(A+590,Q+23,232,1,Rule);
             };
             Fact(0,TEXT("用途"),Med.Action);
-            Fact(1,TEXT("使用时间"),FString::Printf(TEXT("%.1f s"),Med.Time));
+            Fact(1,TEXT("使用时间"),FString::Printf(TEXT("%.1f 秒"),Med.Time));
             Fact(2,TEXT("重量"),FString::Printf(TEXT("%.2f kg"),Med.Weight));
             Fact(3,TEXT("占用格数"),FString::Printf(TEXT("%d × %d"),Med.Size.X,Med.Size.Y));
         }

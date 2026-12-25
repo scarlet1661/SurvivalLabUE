@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogAmounts.h"
 #include "FogRun.h"
 #include "FogService.h"
 #include "FogMarkers.h"
@@ -40,7 +41,7 @@ void ARidgeHUD::FallenPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
     const float Span=453;
     Type(TEXT("搜身"),X,Y+19,93,21,Ivory,Heavy);
     Type(Reading?TEXT("正在检查"):TEXT("穿戴装备"),X+60,Y+20,188,16,Ash);
-    Type(Reading?FString::Printf(TEXT("%.1f s   /   %d %%"),FMath::Max(.1f,Run->Player().ActivityLeft),FMath::FloorToInt(Progress*100)):
+    Type(Reading?FString::Printf(TEXT("%.1f 秒   /   %d%%"),FogAmount::Tenths(Run->Player().ActivityLeft),FogAmount::Pending(Progress)):
         FString::Printf(TEXT("剩余  %d 件"),SearchItems.Num()),X+260,Y+20,193,16,Reading?Warm:Paper,Body,1);
     Meter(X,Y+38,Span,2,Reading?Progress:1.f,Reading?Brass:Rule);
     Wash(X,Y+45,Span,304,Shade,Carbon,true);
@@ -49,7 +50,7 @@ void ARidgeHUD::FallenPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
     if(Reading&&SearchItems.IsEmpty())
     {
         Panel(X,Y+358,Span,147,Shade);
-        Type(FString::Printf(TEXT("搜查随身物品     %.1f s"),FMath::Max(.1f,Run->Player().ActivityLeft)),X,Y+421,Span,18,Paper,Heavy,.5f);
+        Type(FString::Printf(TEXT("搜查随身物品     %.1f 秒"),FogAmount::Tenths(Run->Player().ActivityLeft)),X,Y+421,Span,18,Paper,Heavy,.5f);
         Meter(X+96,Y+447,Span-192,3,Progress,Brass);
         return;
     }

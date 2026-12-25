@@ -429,7 +429,7 @@ void ARidgeHUD::StreetMap(ARidgeController* PC,AFogRun* Run)
         LedgerLeaf(A,T,365,110,Selected?TabFill:Shade,Accent,(Selected?.14f:.042f)+Light*.12f);
         KeyTag(A+18,T+26,26,I?TEXT("2"):TEXT("1"),Hover||Selected);
         Type(Run->PlaceName(Gate),A+59,T+26,190,18,Selected?Accent:Ivory,Heavy);
-        Type(Below?FString(TEXT("1F")):FString::Printf(TEXT("%.0f m"),.01*FVector::Dist2D(Run->Player().Body->FootPoint(),Run->Spot(Gate))),A+254,T+26,96,18,Accent,Dial,1);
+        Type(Below?FString(TEXT("1F")):FString::Printf(TEXT("%.0f 米"),.01*FVector::Dist2D(Run->Player().Body->FootPoint(),Run->Spot(Gate))),A+254,T+26,96,18,Accent,Heavy,1);
         Type(Fog::FStreet::Advice(S.MapId,I!=0),A+17,T+61,332,15,Paper);
         Type(Run->GateNote(Gate,Run->Player()),A+17,T+87,322,15,Accent);
         Buttons.Add({{A,T},{365,110},I?EKeys::Two:EKeys::One});

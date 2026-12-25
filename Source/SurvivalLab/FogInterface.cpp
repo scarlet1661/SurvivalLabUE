@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogAmounts.h"
 #include "FogDistrict.h"
 #include "FogKeyHints.h"
 #include "FogChartMarks.h"
@@ -91,7 +92,7 @@ bool ARidgeHUD::DrawFog(ARidgeController* PC,ARidgeCharacter* Ch)
             const bool Moving=Exit>=0&&Run->GateReady(Exit,Rider);
             if(Moving)
             {
-                const float Remaining=FMath::Max(.1f,Run->GateTime(Exit)-Rider.Waiting);
+                const double Remaining=FogAmount::Tenths(Run->GateTime(Exit)-Rider.Waiting);
                 Status=Run->PlaceName(Exit)+FString::Printf(TEXT("   撤离 %.1f 秒   ·   %s 取消"),Remaining,*PC->KeyName(EKeys::F));
             }
             else if(Status.IsEmpty())
@@ -285,7 +286,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
             Panel(X-W,Y-W,2*W,2*W,Tint);
             if((Distance<650||Ping)&&!Ch->bClose)
             {
-                const FString Msg=FString::Printf(TEXT("%.0f m"),Distance*.01f);
+                const FString Msg=FString::Printf(TEXT("%.0f 米"),Distance*.01f);
                 Panel(X-26,Y-33,52,21,Shade);Label(Msg,X,Y-30,14,Ivory,true);
             }
         }
@@ -332,7 +333,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         }
         if(S.Decoder>=0&&S.EchoBy<0)
         {
-            Event(Icon::Echo,S.Decode>=12?TEXT("回声舱已解锁"):FString::Printf(TEXT("回声解码     %.1f / 12 s"),S.Decode),Warm);
+            Event(Icon::Echo,S.Decode>=12?TEXT("回声舱已解锁"):FString::Printf(TEXT("回声解码     %.1f / 12 秒"),FMath::FloorToInt(S.Decode*10)*.1),Warm);
             Meter(Edge,Row-6,316,2,S.Decode/12.f,Brass);
         }
         if(S.bAnnounced&&S.SupplyWave<3)
@@ -374,7 +375,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         Plate(Right,89,292,39,HoverMap?TabFill:Veil,6);
         KeyTag(Right+8,108,41,PC->KeyName(EKeys::M),HoverMap);
         Type(S.bRouteMuted?FString(TEXT("已取消追踪")):S.MarkNode>=0?FString(TEXT("地图标记")):Track(S.Focus),Right+55,108,153,16,Ivory);
-        if(Run->NextTurn.IsSet())Type(FString::Printf(TEXT("%.0f m"),D),Right+209,108,68,16,Moss,Heavy,1);
+        if(Run->NextTurn.IsSet())Type(FString::Printf(TEXT("%.0f 米"),D),Right+209,108,68,16,Moss,Heavy,1);
         Buttons.Add({{Right,89},{292,39},EKeys::M});
         if(Scanning||S.bPractice)
         {
@@ -420,7 +421,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
             const bool Tired=Ch->Vitals->Status.Stamina<FFogRunner::RushCost||Ch->Vitals->bExhausted;
             const auto Tint=On?Moss:Cooling||Tired?Ash:Paper;
             Glyph(Icon::Bolt,Right,B-27,18,Tint);
-            Type(On?FString::Printf(TEXT("急行   %.1f s"),Me.RushUntil-S.Elapsed):Cooling?TEXT("急行  ")+Fog::Time(Me.RushReady-S.Elapsed):
+            Type(On?FString::Printf(TEXT("急行   %.1f 秒"),FogAmount::Tenths(Me.RushUntil-S.Elapsed)):Cooling?TEXT("急行  ")+Fog::Time(Me.RushReady-S.Elapsed):
                 Tired?FString(TEXT("体力不足")):PC->KeyName(EKeys::X)+TEXT("  急行"),Right+26,B-18,130,15,Tint);
         }
         if(Me.bEquipped)
@@ -486,7 +487,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         {
             const bool Eastbound=PC->GetControlRotation().Vector().X>=0.;
             const int Metres=FMath::CeilToInt((Eastbound?12800.-WorldAt.X:WorldAt.X-5370.)*.01);
-            AreaText=FString::Printf(TEXT("南货运线   /   %s  %d m"),Eastbound?TEXT("远岬站"):TEXT("沉泵湾"),Metres);
+            AreaText=FString::Printf(TEXT("南货运线   /   %s  %d 米"),Eastbound?TEXT("远岬站"):TEXT("沉泵湾"),Metres);
         }
         else if(S.MapId==Fog::Campus)
         {
@@ -696,7 +697,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     {
         Plate(CX-222,B-34,444,38,Veil,7);
         Type(Prompt,CX-211,B-16,337,16,Ivory,Heavy);
-        Type(FString::Printf(TEXT("%.1f s"),Me.ActivityLeft),CX+129,B-16,81,17,Brass,Dial,1);
+        Type(FString::Printf(TEXT("%.1f 秒"),FogAmount::Tenths(Me.ActivityLeft)),CX+129,B-16,81,17,Brass,Heavy,1);
         Meter(CX-222,B+1,444,3,1.f-Me.ActivityLeft/FMath::Max(.01f,Me.ActivityTime),Brass);
     }
     const FString Stop=Run->BoardingInterruption();
@@ -716,14 +717,18 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         LedgerLeaf(CX-222,B+9,444,67,SeaInk,Moss,.10f);
         const FString Code=S.City()?FString(Me.Exit==Fog::West?TEXT("A"):TEXT("B")):
             FString::Printf(TEXT("%02d"),Me.Exit-Fog::West+1);
-        FogMarks::Exit(*this,{CX-187,B+41},*Code,Moss,false,true,true);
+        FogMarks::Exit(*this,{CX-187,B+41},*Code,Moss,false,false,true);
+        FString GateName=Run->PlaceName(Me.Exit);
+        if(S.City())GateName.RemoveFromStart(Code+TEXT(" "));
+        else GateName.RemoveFromEnd(TEXT(" ")+Code);
+        GateName.TrimStartAndEndInline();
         const bool Street=S.MapId==Fog::Tiger||S.MapId==Fog::Hall;
         const TCHAR* Ride=Street&&Me.Exit==Fog::West?TEXT("   候船中"):
             (Street||S.MapId==Fog::Campus)?TEXT("   候车中"):
             S.MapId==Fog::Lab?(Me.Exit==Fog::East?TEXT("   候梯中"):TEXT("   接引中")):TEXT("   撤离中");
-        Type(Run->PlaceName(Me.Exit)+FString(Ride),CX-159,B+29,243,20,Ivory,Heavy);
+        Type(GateName+Ride,CX-159,B+29,243,20,Ivory,Heavy);
         Type(PC->KeyName(EKeys::F)+TEXT(" 取消   ·   离开候乘区也会取消"),CX-159,B+55,243,15,Paper);
-        Type(FString::Printf(TEXT("%.1f s"),FMath::Max(.1f,Need-Me.Waiting)),CX+95,B+39,103,26,Moss,Dial,1);
+        Type(FString::Printf(TEXT("%.1f 秒"),FogAmount::Tenths(Need-Me.Waiting)),CX+95,B+39,103,26,Moss,Heavy,1);
         Meter(CX-222,B+72,444,5,Me.Waiting/Need,Moss);
     }
     else if(Run->GripSite>=0)

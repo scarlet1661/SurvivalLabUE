@@ -15,7 +15,7 @@ namespace
         const auto D=FogWatch::Desk(Map).Point()-PC.Runner()->FootPoint();
         const auto A=FMath::FindDeltaAngleDegrees(PC.GetControlRotation().Yaw,D.Rotation().Yaw);
         const auto* Side=FMath::Abs(A)<16.?TEXT("前方"):FMath::Abs(A)>130.?TEXT("后方"):A<0.?TEXT("左侧"):TEXT("右侧");
-        return FString::Printf(TEXT("%s   %d m"),Side,int32(FMath::CeilToInt(D.Size2D()*.01)));
+        return FString::Printf(TEXT("%s   %d 米"),Side,int32(FMath::CeilToInt(D.Size2D()*.01)));
     }
 }
 

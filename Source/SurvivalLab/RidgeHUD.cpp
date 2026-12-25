@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogAmounts.h"
 #include "FogVisit.h"
 #include "FogParty.h"
 #include "FogOrigin.h"
@@ -525,7 +526,7 @@ void ARidgeHUD::InField(ARidgeController* PC,ARidgeCharacter* Ch)
         if(Exam.Adrenaline>0.)
         {
             const auto IncomingLabel=Exam.bUnknown?TEXT("受到攻击    反引号检查"):TEXT("肾上腺素");
-            Type(FString::Printf(TEXT("%s    %.0f s"),IncomingLabel,Exam.Adrenaline),39,BaseY-27,310,16,Mono,Heavy);
+            Type(FString::Printf(TEXT("%s    %d 秒"),IncomingLabel,FMath::CeilToInt32(Exam.Adrenaline)),39,BaseY-27,310,16,Mono,Heavy);
         }
         else if(Exam.Bleeding()||Exam.bDead)Type(Exam.Status(),39,BaseY-27,265,16,Mono,Heavy);
         if(Bag.Profiles.IsValidIndex(State.Slot)&&Bag.Loaded.IsValidIndex(State.Slot))
@@ -536,7 +537,7 @@ void ARidgeHUD::InField(ARidgeController* PC,ARidgeCharacter* Ch)
             Type(Tool.Label,X,BaseY,148,18,Mono,Heavy);
             Type(FString::Printf(TEXT("%02d   /   %02d"),Bag.Loaded[State.Slot],Tool.Capacity),X+142,BaseY,186,24,Mono,Dial,1);
             const auto Info=State.bAction?FString(State.bFast?TEXT("快速换匣"):TEXT("换匣")):
-                FString::Printf(TEXT("瞄准   %.2f s     收回   %.2f s"),State.Measured,State.OutTime);
+                FString::Printf(TEXT("瞄准   %.2f 秒     收回   %.2f 秒"),State.Measured,State.OutTime);
             Type(Info,X,BaseY+26,268,15,Mono);
             Meter(X,BaseY+42,266,3,State.bAction?State.Phase:State.Focus,Mono);
             for(int I=0;I<32;I++)
@@ -560,7 +561,7 @@ void ARidgeHUD::InField(ARidgeController* PC,ARidgeCharacter* Ch)
             const float X=P.X/Scale,Y=P.Y/Scale;
             const FString S=It->Kind==ERidgeStation::Recorder?TEXT("中继"):It->Kind==ERidgeStation::Return?TEXT("起点"):It->Kind==ERidgeStation::Supply?TEXT("补给"):It->Kind==ERidgeStation::Locker?TEXT("负重"):It->Kind==ERidgeStation::Depot?TEXT("基地"):TEXT("人偶");
             Plate(X-56,Y-24,112,25,Shade,5);
-            Type(FString::Printf(TEXT("%s   %.0f m"),*S,(Loc-Ch->GetActorLocation()).Size2D()*.01),X-50,Y-12,100,15,It->Kind==Goal?Warm:Paper,Body,.5f);
+            Type(FString::Printf(TEXT("%s   %.0f 米"),*S,(Loc-Ch->GetActorLocation()).Size2D()*.01),X-50,Y-12,100,15,It->Kind==Goal?Warm:Paper,Body,.5f);
             Ink(X-5,Y+4,X,Y+10,Paper,2);Ink(X,Y+10,X+5,Y+4,Paper,2);
         }
     }
@@ -597,7 +598,7 @@ void ARidgeHUD::BagView(ARidgeController* PC,ARidgeCharacter* Ch)
     Glyph(Icon::Bag,A,Y+106,25,Brass);
     Type(FString::Printf(TEXT("%d / %d 格"),P->Occupied(),P->Capacity),A+38,Y+119,132,18,Ivory,Heavy);
     Meter(A+163,Y+115,171,8,float(P->Occupied())/FMath::Max(1,P->Capacity),Moss,10);
-    Type(FString::Printf(TEXT("%.1f  /  %.0f kg"),P->Kg(),P->MaxKg),A+342,Y+119,163,18,Paper,Body,1);
+    Type(FogAmount::Load(P->Kg(),P->MaxKg),A+342,Y+119,163,18,Paper,Body,1);
     const EFogGlyph Emblems[]={Icon::Water,Icon::Repair,Icon::Patch,Icon::File,Icon::Weight,Icon::Scan};
     for(int I=0;I<6;++I)
     {

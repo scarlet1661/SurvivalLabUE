@@ -1,4 +1,5 @@
 #include "FogCabin.h"
+#include "FogAmounts.h"
 #include "FogCabinStores.h"
 #include "FogService.h"
 #include "RidgeCharacter.h"
@@ -426,7 +427,7 @@ void ARidgeHUD::DrawerUI(AFogCabin* Space)
         Type(FogStore::Label(FogStore::Kind(FogStore::Pack,Level)),M,Y+93,150,19,Ivory,Heavy);
         Type(FString::Printf(TEXT("%d / %d 格"),Used,Layout.BagCells),M+149,Y+94,106,16,Moss,Heavy,1);
         Draw(TravelBag,Fit.Packed);
-        Type(FString::Printf(TEXT("%.1f / %d kg"),Fit.PackedKg(),L.BagKg(Level)),M+12,GridEnd+19,231,15,Paper,Heavy,.5f);
+        Type(FogAmount::Load(Fit.PackedKg(),L.BagKg(Level)),M+12,GridEnd+19,231,15,Paper,Heavy,.5f);
     }
     else Type(TEXT("未穿戴背包"),M,Y+93,232,17,Ash,Heavy);
     if(Detail)

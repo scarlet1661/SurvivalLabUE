@@ -1,4 +1,5 @@
 #include "FogService.h"
+#include "FogAmounts.h"
 #include "RidgeController.h"
 #include "FogWorkshop.h"
 #include "RidgeCharacter.h"
@@ -75,7 +76,7 @@ void ARidgeHUD::DistrictMap(ARidgeController* PC,AFogRun* Run)
     Plate(A,Y+281,421,55,Shade);
     Glyph(Icon::Target,A+12,Y+287,21,Moss);
     Type(S.bRouteMuted?FString(TEXT("已取消追踪")):(S.MarkNode<0?FString():FString(TEXT("标记    ")))+Name,A+42,Y+298,276,18,Moss,Heavy);
-    if(!S.bRouteMuted)Type(FString::Printf(TEXT("%.0f m"),.01*FVector::Dist2D(W.Body->FootPoint(),Run->Spot(Target))),A+319,Y+298,89,17,Moss,Heavy,1);
+    if(!S.bRouteMuted)Type(FString::Printf(TEXT("%.0f 米"),.01*FVector::Dist2D(W.Body->FootPoint(),Run->Spot(Target))),A+319,Y+298,89,17,Moss,Heavy,1);
     const auto Manifest=S.MarkNode>=0&&!W.Visited.Contains(Target)?FogService::Listing(S,Target):FString();
     const bool ShowOrder=FogGoal::Following(S,6);
     const bool ShowParcel=FogGoal::Following(S,7);
@@ -199,8 +200,8 @@ void ARidgeHUD::LineDisplay(ARidgeController* PC,AFogRun* Run)
         const bool ReturnToDesk=L.Leg==2&&!Waiting&&!Run->AtDesk(W);
         const float F=Waiting?S.Decode/12:L.Charge/4;
         Panel(CX-142,Height*.5f+83,284,46,Carbon);
-        const FString Progress=Waiting?FString::Printf(TEXT("回声解码     %.1f 秒"),12.f-S.Decode):
-            ReturnToDesk?FString(TEXT("已解码，回到舱边 4 米内")):FString::Printf(TEXT("中转核验       %.1f 秒"),4.f-L.Charge);
+        const FString Progress=Waiting?FString::Printf(TEXT("回声解码     %.1f 秒"),FogAmount::Tenths(12.f-S.Decode)):
+            ReturnToDesk?FString(TEXT("已解码，回到舱边 4 米内")):FString::Printf(TEXT("中转核验       %.1f 秒"),FogAmount::Tenths(4.f-L.Charge));
         Label(Progress,CX,Height*.5f+94,18,Ivory,true);
         Panel(CX-142,Height*.5f+127,284*F,3,Brass);
     }
@@ -294,10 +295,10 @@ void ARidgeHUD::DirectionCue(ARidgeController* PC,AFogRun* Run)
             {
                 const double NextYaw=(Run->Hint[1]-Run->Hint[0]).Rotation().Yaw;
                 const double Corner=FMath::FindDeltaAngleDegrees((Bend-Foot).Rotation().Yaw,NextYaw);
-                HintText=FString::Printf(TEXT("%.1f m %s"),Metres,FMath::Abs(Corner)<25.?TEXT("直行"):
+                HintText=FString::Printf(TEXT("%.1f 米 %s"),Metres,FMath::Abs(Corner)<25.?TEXT("直行"):
                     FMath::Abs(Corner)>150.?TEXT("回头"):Corner>0?TEXT("后右转"):TEXT("后左转"));
             }
-            else HintText=Gate?FString(Gate):FString::Printf(TEXT("前行  %.1f m"),Metres);
+            else HintText=Gate?FString(Gate):FString::Printf(TEXT("前行  %.1f 米"),Metres);
             Plate(X-101,88,202,32,Veil,7);
             if(Angle>40.f)Glyph(Turn>0?Icon::Next:Icon::Prev,X+(Turn>0?73:-91),95,18,Tint);
             Type(HintText,X-72,104,144,16,Ivory,Heavy,.5f);

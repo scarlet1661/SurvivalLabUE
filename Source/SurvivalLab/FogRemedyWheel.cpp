@@ -174,7 +174,7 @@ void ARidgeHUD::DrawRemedies(ARidgeController* PC,AFogRun* Run)
     else if(Hidden)Detail=PC->KeyName(EKeys::B)+TEXT("   检查伤势");
     else if(K<0)Detail=Hurt?State.Injuries[Focus].StateText():TEXT("移动鼠标选择");
     else if(Site<0)Detail=TEXT("当前不适用");
-    else Detail=FString::Printf(TEXT("%s    %.1f s"),Localised?B::Name(Site):FogStore::Product(K).Action,
+    else Detail=FString::Printf(TEXT("%s    %.1f 秒"),Localised?B::Name(Site):FogStore::Product(K).Action,
         FogStore::Product(K).Time*(W.Worn.Pouches.Contains(K)?.83f:1.f));
     Type(Headline,X-97,Y+84,194,21,K>=0?Ivory:Hurt?Warm:Paper,Heavy,.5f);
     Type(Detail,X-82,Y+109,164,16,Site>=0?Moss:Hurt?Warm:Ash,Body,.5f);

@@ -54,7 +54,7 @@ void ARidgeHUD::ChartMargin(AFogRun* Run,float X,float Y,float W,float Gap,float
             {
                 Glyph(Icon::Pin,X+W-163,A-10,20,Moss);
                 Type(FString::Printf(TEXT("前往   %03d°"),To),X+W-136,A,118,16,Moss,Heavy,1);
-                Type(FString::Printf(TEXT("沿路线约   %.0f m"),PathLength),X+W-212,B,194,16,Moss,Heavy,1);
+                Type(FString::Printf(TEXT("沿路线约   %.0f 米"),PathLength),X+W-212,B,194,16,Moss,Heavy,1);
             }
             // A full turn, always north up. The lower tick is the next segment
             // of the traced path. It can point away from the final destination.
@@ -80,7 +80,7 @@ void ARidgeHUD::ChartMargin(AFogRun* Run,float X,float Y,float W,float Gap,float
         {
             Type(Fog::FieldName(S.MapId),X+65,A,W-90,17,Ivory,Heavy);
         }
-        Type(FString::Printf(TEXT("已行   %.0f m"),S.Trip),X+W*.5f-84,B,168,16,Warm,Heavy,.5f);
+        Type(FString::Printf(TEXT("已行   %.0f 米"),S.Trip),X+W*.5f-84,B,168,16,Warm,Heavy,.5f);
     }
     else
     {
@@ -91,7 +91,7 @@ void ARidgeHUD::ChartMargin(AFogRun* Run,float X,float Y,float W,float Gap,float
     Type(TEXT("N"),X+29,A,18,18,Ivory,Dial);
     Panel(X+14,B-1,Ruler,2,Paper);
     for(int I=0;I<=4;++I)Panel(X+14+I*Ruler*.25f,B-(I%2==0?5:3),1.3f,I%2==0?8:5,Paper);
-    Type(TEXT("10 m"),X+24+Ruler,B,46,15,Paper);
+    Type(TEXT("10 米"),X+24+Ruler,B,46,15,Paper);
 }
 
 void ARidgeHUD::ChartPath(const TArray<FVector>& Path,FVector2D Centre,float K,FVector Here,bool Planned,bool Full)
@@ -424,6 +424,6 @@ void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W
         if(!Listed.IsEmpty())Type(FString(TEXT("常备   "))+Listed,TX+12,TY+Offset+40,196,14,Steel);
         Glyph(Icon::Pin,TX+8,TY+Offset+7,20,Brass);
         Type(Name,TX+34,TY+Offset+17,122,15,Ivory,Heavy);
-        Type(FString::Printf(TEXT("%.0f m"),.01*FVector::Dist2D(Here,Run->Spot(Hover))),TX+156,TY+Offset+17,54,15,Brass,Body,1);
+        Type(FString::Printf(TEXT("%.0f 米"),.01*FVector::Dist2D(Here,Run->Spot(Hover))),TX+156,TY+Offset+17,54,15,Brass,Body,1);
     }
 }

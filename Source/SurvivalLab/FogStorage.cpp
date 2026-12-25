@@ -147,7 +147,7 @@ namespace FogStore
         case Vest:return FString::Printf(TEXT("本体 %d 级   耐久 %d    双插槽"),GuardClass(Kind(Vest,Rank)),Endurance(Kind(Vest,Rank)));
         case Rig:return FString::Printf(TEXT("快取空间  %d 格"),RigCells(Rank));
         case Helmet:return FString::Printf(TEXT("头部防护 %d 级    耐久 %d"),GuardClass(Kind(Helmet,Rank)),Endurance(Kind(Helmet,Rank)));
-        case Headset:return FString::Printf(TEXT("听觉提示  %d m"),14+Rank*7);
+        case Headset:return FString::Printf(TEXT("听觉提示  %d 米"),14+Rank*7);
         case Mask:return FString::Printf(TEXT("浓雾时体力消耗  -%d%%"),Rank*20);
         case Safe:return FString::Printf(TEXT("保护  %d × %d 格    失败保留"),SafeWidth(Rank),SafeCells(Rank)/SafeWidth(Rank));
         default:return TEXT("");

@@ -98,7 +98,7 @@ void ARidgeHUD::FieldOrders(ARidgeController* PC,AFogRun* Run)
     const auto* Bin=S.Cache(Target);
     Glyph(Icon::Pin,A+22,Y+499,20,Moss);
     Type(S.bRouteMuted?FString(TEXT("选择任务可重新追踪")):Bin&&Bin->bSupply?FString(TEXT("到站补给")):Run->PlaceName(Target),A+59,Y+509,224,19,Moss,Heavy);
-    if(!S.bRouteMuted)Type(FString::Printf(TEXT("%.0f m"),.01*FVector::Dist2D(W.Body->FootPoint(),Run->Spot(Target))),A+285,Y+509,121,16,Paper,Dial,1);
+    if(!S.bRouteMuted)Type(FString::Printf(TEXT("%.0f 米"),.01*FVector::Dist2D(W.Body->FootPoint(),Run->Spot(Target))),A+285,Y+509,121,16,Paper,Heavy,1);
     Type(OnLine?Fog::LineDetail(S,W):OnJob?FString(Fog::ContractInfo(S.Contract,S.Chapter).Text):
         Signed?FString(TEXT("委托和复线可在同一局完成")):Fog::Condition(S),A+24,Y+552,386,17,Paper);
     Box(A+22,Y+587,389,49,PC->KeyName(EKeys::M)+TEXT("  查看地图与撤离条件"),EKeys::M,true);

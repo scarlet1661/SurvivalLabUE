@@ -1,4 +1,5 @@
 #include "FogRoom.h"
+#include "FogAmounts.h"
 #include "FogService.h"
 #include "RidgeController.h"
 #include "FogGridLayers.h"
@@ -126,7 +127,7 @@ void ARidgeHUD::FogInventory(ARidgeController* PC,AFogRun* Run)
         else if(W.Layout!=Grid.Tiles)W.Layout=Grid.Tiles;
         if(FromQuick||!Grid.Tiles.IsValidIndex(Pick)||Grid.Tiles[Pick].Kind!=Chosen)Pick=INDEX_NONE;
         Type(FString::Printf(TEXT("%d / %d 格"),Grid.Used(),Grid.Capacity),A+75,T+20,118,16,Paper);
-        Type(FString::Printf(TEXT("%.1f / %.0f kg"),Bag->Kg(),Bag->MaxKg),A+180,T+20,152,17,
+        Type(FogAmount::Load(Bag->Kg(),Bag->MaxKg),A+180,T+20,152,17,
             Bag->Kg()>=Bag->MaxKg-.6?Warm:Paper,Body,1);
         Meter(A,T+41,333,3,Bag->Kg()/FMath::Max(Bag->MaxKg,1.f),Moss);
         if(W.Activity!=EFogActivity::PackRounds)
@@ -219,7 +220,7 @@ void ARidgeHUD::SearchPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
         // Don't enumerate even the shape or the number of items while sealed.
         const float Progress=FMath::Clamp(Bin->Opening,0.f,1.f);
         Type(TEXT("搜索物资"),X,Y+19,270,21,Ivory,Heavy);
-        Type(FString::Printf(TEXT("%d %%"),FMath::FloorToInt(Progress*100)),X+310,Y+20,141,18,Brass,Dial,1);
+        Type(FString::Printf(TEXT("%d%%"),FogAmount::Pending(Progress)),X+310,Y+20,141,18,Brass,Dial,1);
         Meter(X,Y+41,451,3,Progress,Brass);
         Panel(X,Y+47,453,324,Shade);
         for(int J=0;J<5;++J)for(int I=0;I<7;++I)
@@ -228,7 +229,7 @@ void ARidgeHUD::SearchPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
             Panel(X+3+64*I,Y+49+64*J,62,62,Opacity(SteelPlate,.25f+.68f*Highlight));
         }
         Panel(X+106,Y+185,241,47,Carbon);
-        Type(FString::Printf(TEXT("正在搜索     %.1f s"),FMath::Max(.1f,W.ActivityLeft)),X+106,Y+208,241,19,Paper,Heavy,.5f);
+        Type(FString::Printf(TEXT("正在搜索     %.1f 秒"),FogAmount::Tenths(W.ActivityLeft)),X+106,Y+208,241,19,Paper,Heavy,.5f);
         Panel(X,Y+381,453,76,Opacity(SteelPlate,.84f));
         Type(TEXT("发现物资后即可拿取"),X+14,Y+419,428,18,Paper,Heavy);
         return;
@@ -251,7 +252,7 @@ void ARidgeHUD::SearchPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
     Type(Bin->bLabDisplay?TEXT("散放物资"):Bin->RoomSlot>=0?FogRoom::Source(Bin->RoomSlot):Bin->FallenId>=0?TEXT("遗留物品"):Dropped?TEXT("掉落物"):Bin->bSupply?TEXT("到站补给"):TEXT("容器"),X,Y+19,124,21,Ivory,Heavy);
     Type(Relay?TEXT("8    中转箱"):FString::Printf(TEXT("%d 件"),SearchBoard.Tiles.Num()),X+120,Y+19,151,16,Relay?Warm:Ash);
     if(Relay)Buttons.Add({{X+116,Y+2},{152,35},EKeys::Eight});
-    Type(Reading?FString::Printf(TEXT("搜索中    %.1f s"),FMath::Max(.1f,W.ActivityLeft)):
+    Type(Reading?FString::Printf(TEXT("搜索中    %.1f 秒"),FogAmount::Tenths(W.ActivityLeft)):
         FString::Printf(TEXT("%d / %d 格"),SearchBoard.Used(),SearchBoard.Capacity),X+270,Y+20,181,17,Reading?Warm:Paper,Body,1);
     Meter(X,Y+41,451,3,Reading?Bin->Opening:float(SearchBoard.Used())/SearchBoard.Capacity,Brass);
     Panel(X,Y+47,453,324,Shade);

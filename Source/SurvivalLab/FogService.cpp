@@ -1,4 +1,5 @@
 #include "FogService.h"
+#include "FogAmounts.h"
 #include "FogFitNote.h"
 #include "FogRun.h"
 #include "FogPoint.h"
@@ -136,11 +137,11 @@ namespace FogService
     }
     FString FBill::Label()const
     {
-        FString Out;
-        if(Units)Out=FString::Printf(TEXT("%s ×%d"),*FogStore::Label(Material),Units);
-        if(Extra)Out+=FString::Printf(TEXT("    %s ×%d"),*FogStore::Label(Other),Extra);
-        if(Fee)Out+=FString::Printf(TEXT("    %d CR"),Fee);
-        return Out.IsEmpty()?TEXT("免费"):Out;
+        TArray<FString,TInlineAllocator<3>> CostLines;
+        if(Units)CostLines.Add(FString::Printf(TEXT("%s ×%d"),*FogAmount::Name(FogStore::Label(Material)),Units));
+        if(Extra)CostLines.Add(FString::Printf(TEXT("%s ×%d"),*FogAmount::Name(FogStore::Label(Other)),Extra));
+        if(Fee)CostLines.Add(FString::Printf(TEXT("%d CR"),Fee));
+        return CostLines.IsEmpty()?FString(TEXT("免费")):FString::Join(CostLines,TEXT("    "));
     }
     bool FBill::Pay(FFogLedger& Next,FString& Reason)const
     {

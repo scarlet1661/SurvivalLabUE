@@ -1,4 +1,5 @@
 #include "ClinicCanvas.h"
+#include "FogAmounts.h"
 #include "Engine/World.h"
 
 void FClinicCanvas::Overlay()const
@@ -67,7 +68,7 @@ void FClinicCanvas::Overlay()const
     if(S.Job.Active()&&Control.Page!=Page::Self&&Control.Page!=Page::Course&&Control.Page!=Page::Care&&Control.Page!=Page::Supply)
     {
         Text(TEXT("人偶 · ")+Tables.Regions[S.Job.Region].Label+TEXT(" · ")+Tables.Remedies[S.Job.Item].Label+
-             FString::Printf(TEXT("  %.1f 秒"),S.Job.Remaining/S.WorkSpeed()),973,733,215,16,.94f,1);
+             FString::Printf(TEXT("  %.1f 秒"),FogAmount::Tenths(S.Job.Remaining/S.WorkSpeed())),973,733,215,16,.94f,1);
         Meter(978,751,208,1.-S.Job.Remaining/S.Job.Total,.91f,2);
         if(UI.Confirm<0&&!UI.bMenu)Button(1201,716,131,37,TEXT("停止处置"),Act::Cancel);
     }

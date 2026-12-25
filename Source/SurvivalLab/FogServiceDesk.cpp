@@ -1,4 +1,5 @@
 #include "RidgeCharacter.h"
+#include "FogAmounts.h"
 #include "RidgeController.h"
 #include "FogService.h"
 #include "FogAmmoReadout.h"
@@ -258,15 +259,15 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
         auto Score=[&](int I,const TCHAR* Key,float Before,float Value,bool Lower=false,bool Decimal=false)
         {
             const float U=M+17+(I%4)*135,V=T+406+42*(I/4);
-            const float Diff=Value-Before;
+            const int Now=FogAmount::Step(Value,Decimal),Diff=Now-FogAmount::Step(Before,Decimal);
             const auto DeltaTone=(Diff<0)==Lower?Moss:Warm;
             if(I%4)Panel(U-7,V-5,1,31,Rule);
-            if(FMath::Abs(Diff)>.004f)Wash(U-3,V-8,127,38,Opacity(DeltaTone,.12f),Opacity(DeltaTone,.02f));
-            Type(Key,U,V,119,14,FMath::Abs(Diff)>.004f?Paper:Ash);
-            Type(Decimal?FString::Printf(TEXT("%.2f"),Value):LexToString(FMath::RoundToInt(Value)),
+            if(Diff!=0)Wash(U-3,V-8,127,38,Opacity(DeltaTone,.12f),Opacity(DeltaTone,.02f));
+            Type(Key,U,V,119,14,Diff!=0?Paper:Ash);
+            Type(FogAmount::Figure(Now,Decimal),
                 U,V+19,60,20,Ivory,Dial);
-            if(FMath::Abs(Diff)>.004f)
-                Type(Decimal?FString::Printf(TEXT("%+.2f"),Diff):FString::Printf(TEXT("%+d"),FMath::RoundToInt(Diff)),
+            if(Diff!=0)
+                Type(FogAmount::Change(Diff,Decimal),
                     U+59,V+19,60,15,DeltaTone,Dial,1);
         };
         Score(0,TEXT("人机工效"),From.Ergonomics,To.Ergonomics);
@@ -347,7 +348,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
             Box(M,T+487,176,42,TEXT("Y   出击优先"),EKeys::Y);
             Box(M+185,T+487,187,42,TEXT("G   散装弹放快取"),EKeys::G);
             Box(M+381,T+487,180,42,TEXT("X   移回储物柜"),EKeys::X);
-            Type(FString::Printf(TEXT("储物柜空匣  %d 匣"),Stored.Empty),M+6,T+561,185,16,Ash);
+            Type(FString::Printf(TEXT("储物柜 · 空匣 ×%d"),Stored.Empty),M+6,T+561,185,16,Ash);
             const int First=GearSet.PlannedMagazine(Primary);
             if(GearSet.Rank[Primary])Type(TEXT("出击   ")+FogAmmo::Magazine(First),M+193,T+561,362,16,Moss,Body,1);
         }
@@ -422,8 +423,9 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
         {
             const int New=Effective(K,Items[PC->ServiceTile].State.Wear);
             const int Old=Insert.Rank?Effective(PlateKind(Insert.Rank),Insert.Wear):0;
-            Type(FString::Printf(TEXT("%s    %d 级  →  %d 级      穿戴  %+.2f kg"),Back?TEXT("后板"):TEXT("前板"),Old,New,
-                Mass(K)-(Insert.Rank?Mass(PlateKind(Insert.Rank)):0.f)),R,H+122,RW,17,Moss);
+            const int DeltaKg=FogAmount::Step(Mass(K),true)-FogAmount::Step(Insert.Rank?Mass(PlateKind(Insert.Rank)):0.f,true);
+            const FString Weight=DeltaKg?FogAmount::Change(DeltaKg,true)+TEXT(" kg"):FString(TEXT("不变"));
+            Type(FString::Printf(TEXT("%s    %d 级  →  %d 级      穿戴  %s"),Back?TEXT("后板"):TEXT("前板"),Old,New,*Weight),R,H+122,RW,17,Moss);
         }
         else if(!Rank)Type(TEXT("未穿戴防弹衣"),R,H+122,RW,17,Ash);
         else if(Insert.Rank)Type(FString(Back?TEXT("后板    "):TEXT("前板    "))+FogStore::Label(PlateKind(Insert.Rank))+

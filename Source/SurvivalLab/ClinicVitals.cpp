@@ -1,4 +1,5 @@
 #include "ClinicCanvas.h"
+#include "FogAmounts.h"
 #include "RidgeCharacter.h"
 #include "RidgeController.h"
 #include "RidgeSession.h"
@@ -85,7 +86,7 @@ void FClinicCanvas::Timers(float X,float Y,float W)const
     for(int I=0;I<8;I++)if(Time[I]>0)
     {
         const float At=X+(N%4)*(W*.25f);
-        Text(FString::Printf(TEXT("%s %.0f s"),Codes[I],Time[I]),At,Y+N/4*29,W*.25f-6,15,.825f);
+        Text(FString::Printf(TEXT("%s %d 秒"),Codes[I],FMath::CeilToInt32(Time[I])),At,Y+N/4*29,W*.25f-6,15,.825f);
         N++;
     }
     if(!N)Text(TEXT("无持续效果"),X,Y,W,15,.535f);
@@ -108,12 +109,12 @@ void FClinicCanvas::Personal()const
         Text(Max?FString::Printf(TEXT("%.0f / %d    ·    %d 级"),Plates[I],Max,Bag.Plate+2):TEXT("未安装"),1065,Top,267,16,.79f,1);
         Meter(941,Top+19,391,Max?Plates[I]/Max:0.,.89f,4,8);
     }
-    if(Player.Adrenaline>0)Text(FString::Printf(TEXT("肾上腺素    %.1f s"),Player.Adrenaline),427,206,462,18,.95f,1,true);
+    if(Player.Adrenaline>0)Text(FString::Printf(TEXT("肾上腺素    %.1f 秒"),FogAmount::Tenths(Player.Adrenaline)),427,206,462,18,.95f,1,true);
     if(Hidden)
     {
         Text(TEXT("未知"),427,242,259,46,.95f,0,true);
         Text(TEXT("检查进度"),427,322,352,19,.86f);
-        Number(FString::Printf(TEXT("%.0f%%"),Player.Inspection*100.),779,322,129,22,.93f);
+        Number(FString::Printf(TEXT("%d%%"),FogAmount::Pending(Player.Inspection)),779,322,129,22,.93f);
         Meter(427,349,481,Player.Inspection,.92f,6,32);
         Text(TEXT("离开会中断检查"),427,391,481,16,.66f);
     }

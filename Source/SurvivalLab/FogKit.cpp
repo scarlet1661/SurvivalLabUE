@@ -1,4 +1,5 @@
 #include "FogService.h"
+#include "FogAmounts.h"
 #include "RidgeController.h"
 #include "FogOrigin.h"
 #include "FogWorkshop.h"
@@ -229,7 +230,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
             FString::Printf(TEXT("本体 %d 格"),BaseSpace);
         Type(Added,U+17,T+254,178,15,Extra?Warm:Ash);
         Meter(U+17,T+271,172,3,Bag->Kg()/FMath::Max(Bag->MaxKg,1.f),PackTint);
-        Type(FString::Printf(TEXT("%.1f / %.0f kg"),Bag->Kg(),Bag->MaxKg),U+17,T+289,180,15,Paper);
+        Type(FogAmount::Load(Bag->Kg(),Bag->MaxKg),U+17,T+289,180,15,Paper);
         if(!SoundLayout)Type(TEXT("物资排布异常，请整理"),U+216,T+152,288,16,Alert,Body,.5f);
     }
     else

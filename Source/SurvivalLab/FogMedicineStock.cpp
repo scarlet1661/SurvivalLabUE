@@ -15,7 +15,7 @@ void ARidgeHUD::MedicineStock(ARidgeController* PC,float X,float Y)
     const auto& Dose=Product(K);
     const int Available=L.Count(K)-Outfit.Assigned(K);
     const auto Job=FogWorks::Plan(L,FogWorks::MedicalJob(K));
-    Type(FString::Printf(TEXT("背包 %.1f s   /   快取 %.1f s"),Dose.Time,Dose.Time*.83f),X,Y+325,259,15,Paper);
+    Type(FString::Printf(TEXT("背包 %.1f 秒   /   快取 %.1f 秒"),Dose.Time,Dose.Time*.83f),X,Y+325,259,15,Paper);
     Type(FString::Printf(TEXT("快取 %d / %d    可选 %d"),Outfit.Used(),RigCells(Outfit.Rank[Rig]),Available),
         X+260,Y+325,222,15,Ash,Body,1);
     if(Job.Usable())

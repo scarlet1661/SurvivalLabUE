@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogAmounts.h"
 #include "RidgeCharacter.h"
 #include "FogCareer.h"
 #include "FogService.h"
@@ -38,7 +39,7 @@ void ARidgeHUD::StageGrid(ARidgeController* PC,float X,float Y,float Span)
     const int Pick=PC->BagPick;
     const bool InBag=StagedBag.Tiles.IsValidIndex(Pick);
     Type(InBag?FogStore::Label(StagedBag.Tiles[Pick].Kind):TEXT("包内负重"),X,B,117,15,InBag?Warm:Ash);
-    Type(FString::Printf(TEXT("%.1f / %d kg"),Fit.PackedKg(),V->Ledger.BagKg(Level)),X+118,B,Span-118,15,Paper,Body,1);
+    Type(FogAmount::Load(Fit.PackedKg(),V->Ledger.BagKg(Level)),X+118,B,Span-118,15,Paper,Body,1);
     if(Capacity<=30)
         Type(InBag?TEXT("右键操作    /    Del  卸回"):TEXT("Ctrl  点击收纳    /    Alt  穿戴"),X,B+25,Span,14,Ash);
 }

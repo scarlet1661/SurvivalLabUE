@@ -6,7 +6,9 @@
 
 void FClinicCanvas::Experiment()const
 {
-    Group(844,149,488,TEXT("设置人偶伤情"),Tables.Regions[S.Selection].Label+TEXT("   /   ")+S.Flags(S.Selection));
+    const FString Flags=S.Flags(S.Selection).TrimStartAndEnd();
+    const FString Region=Tables.Regions[S.Selection].Label;
+    Group(844,149,488,TEXT("设置人偶伤情"),Flags.IsEmpty()?Region:Region+TEXT("   /   ")+Flags);
     Field(844,188,488,TEXT("全身生命"),S.HP,1,100,Act::Health);
     Field(844,227,488,TEXT("部位上限"),S.Parts[S.Selection].Maximum,1,200,Act::Integrity);
     Button(844,273,118,34,TEXT("轻出血"),Act::Wound);

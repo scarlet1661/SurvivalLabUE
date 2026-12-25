@@ -156,7 +156,7 @@ void FClinicCanvas::Course()const
     auto* PC=CastChecked<ARidgeController>(Control.GetOwner());
     auto* Actor=PC->Runner();
     auto* Pack=Actor->Pack();
-    Group(34,109,697,TEXT("课程背包"),FString::Printf(TEXT("%d / %d 格     %.1f kg"),Pack->Occupied(),Pack->Capacity,Pack->Kg()));
+    Group(34,109,697,TEXT("课程背包"),FString::Printf(TEXT("%d / %d 格     %.2f kg"),Pack->Occupied(),Pack->Capacity,Pack->Kg()));
     for(int I=0;I<int(ERidgeItem::Count);I++)
     {
         const auto Key=ERidgeItem(I);

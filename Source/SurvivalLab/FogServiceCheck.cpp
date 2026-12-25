@@ -5,6 +5,8 @@
 #include "RidgeSession.h"
 #include "FogRun.h"
 #include "FogService.h"
+#include "FogStyle.h"
+#include "FogAmounts.h"
 #include "FogAmmoReadout.h"
 #include "FogRoom.h"
 #include "FogWorkshop.h"
@@ -254,6 +256,34 @@ void ARidgeController::ServiceBench()
     const auto& L=V->Ledger;
     auto* Ch=Runner();
     const auto* Cmd=FCommandLine::Get();
+    if(FParse::Param(Cmd,TEXT("RidgeFigures")))
+    {
+        using namespace FogAmount;
+        using FogService::FBill;
+        Require(Name(TEXT("   "))==TEXT("物资")&&Name(TEXT(""),TEXT("撤离点"))==TEXT("撤离点"),TEXT("缺名和空白名不产生空段"));
+        int Longest=0;FString LongestLabel;
+        for(int K=0;K<Owned;++K)
+        {
+            const FString Item=FogStore::Label(K);
+            if(Item.Len()>LongestLabel.Len()){LongestLabel=Item;Longest=K;}
+        }
+        const FString Pair=FBill{Longest,1,Longest,60,150}.Label();
+        Require(!LongestLabel.IsEmpty()&&Pair==LongestLabel+TEXT(" ×1    ")+LongestLabel+TEXT(" ×60    150 CR"),TEXT("最长物品名及数量、金额依次显示"));
+        Require(FBill{}.Label()==TEXT("免费")&&FBill{-1,0,-1,0,1}.Label()==TEXT("1 CR"),TEXT("无材料和只收款没有前导分隔"));
+        Require(FBill{-1,0,Longest,1,0}.Label()==LongestLabel+TEXT(" ×1"),TEXT("只列第二项材料"));
+        Require(FogStyle::Credit(-1000)==TEXT("-1,000 CR")&&FogStyle::Credit(0)==TEXT("0 CR")&&
+            FogStyle::Credit(MIN_int32)==TEXT("-2,147,483,648 CR"),TEXT("带符号金额和最低整数"));
+        Require(Load(0,21)==TEXT("0.00 / 21 kg")&&Load(21,21)==TEXT("21.00 / 21 kg"),TEXT("空包和满载"));
+        Require(Load(21.01f,21)==TEXT("21.01 / 21 kg")&&Load(21.001f,21)==TEXT("> 21 kg")&&
+            Load(21.00005f,21)==TEXT("21.00 / 21 kg")&&Load(1,1.25f)==TEXT("1.00 / 1.25 kg"),TEXT("超重与可拾取范围分开"));
+        Require(Pending(-.005f)==0&&Pending(.01f)==1&&Pending(.998f)==99&&Pending(1.f)==99,TEXT("未完成检查不提前显示满进度"));
+        Require(Tenths(0)==0.&&Tenths(.001f)==.1&&Tenths(1.f)==1.&&FMath::IsNearlyEqual(Tenths(1.001f),1.1),TEXT("余时不足一位仍可读"));
+        Require(Change(Step(12.4f,false)-Step(12.f,false),false).IsEmpty()&&Change(Step(12.6f,false)-Step(12.4f,false),false)==TEXT("+1"),
+            TEXT("按显示指标计算增量，避免正零"));
+        Require(Change(-1,true)==TEXT("-0.01")&&Change(100,true)==TEXT("+1.00")&&Figure(128,true)==TEXT("1.28"),TEXT("小数增减保留符号和小数位"));
+        UE_LOG(LogTemp,Display,TEXT("FIGURES count=%d max=%d label=%s pair=%s"),Owned,LongestLabel.Len(),*LongestLabel,*Pair);
+        EndBench();return;
+    }
     const bool Render=!FParse::Param(Cmd,TEXT("RidgeNoFrames"));
     const bool Basin=FParse::Param(Cmd,TEXT("RidgeKitBasin"));
     const int Jacket=Kind(Vest,1),Cap=Kind(Helmet,1),Unit=Kind(Primary,1);

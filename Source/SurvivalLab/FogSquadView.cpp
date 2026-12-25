@@ -1,4 +1,5 @@
 #include "FogBuddy.h"
+#include "FogAmounts.h"
 #include "FogParty.h"
 #include "FogRun.h"
 #include "FogFieldFocus.h"
@@ -133,7 +134,7 @@ void ARidgeHUD::SquadView(ARidgeController* PC,ARidgeCharacter* Ch)
         }
         Panel(32,30,302,44,Veil);
         Glyph(Icon::Gate,46,42,20,Warm);
-        Type(FString::Printf(TEXT("%s侧撤离   %d m"),West?TEXT("西"):TEXT("东"),Metres),76,52,158,16,Ivory,Heavy);
+        Type(FString::Printf(TEXT("%s侧撤离   %d 米"),West?TEXT("西"):TEXT("东"),Metres),76,52,158,16,Ivory,Heavy);
         Type(Fog::Time(S.Limit-S.Elapsed),235,52,84,20,Warm,Dial,1);
         if(Here.bArmed&&Party&&!Here.bDown)Party->Brief.Field(*this,*PC,*Match);
         const float Y=Height-112;
@@ -159,7 +160,7 @@ void ARidgeHUD::SquadView(ARidgeController* PC,ARidgeCharacter* Ch)
         const int Crate=Target.Crate;
         const bool Copying=Ch->Buddy->Cargo.Copy>0&&Ch->Buddy->Cargo.Copy<100;
         const bool Offering=Info.Assistance.For(Near)&&!Ch->Buddy->Busy();
-        FString Tip=Copying?TEXT(""):Here.bLeaving?FString::Printf(TEXT("正在撤离    %.1f s    X  中止"),UFogBuddy::EvacSeconds*(1.-Info.Phase*.01)):
+        FString Tip=Copying?TEXT(""):Here.bLeaving?FString::Printf(TEXT("正在撤离    %.1f 秒    X  中止"),FogAmount::Tenths(UFogBuddy::EvacSeconds*(1.f-Info.Phase*.01f))):
             Here.CarriedBy>=0?TEXT("队友正在转运你    X  停止"):
             Here.Pulling>=0?(AtExit?TEXT("F  一起撤离    V  放下"):TEXT("转运队友    V  放下")):
             Here.Helping>=0||Info.Bandager>=0?FString():

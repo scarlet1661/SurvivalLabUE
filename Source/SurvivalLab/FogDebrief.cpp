@@ -117,11 +117,12 @@ void ARidgeHUD::ReturnBook(ARidgeController* PC,AFogRun* Run)
     if(W.Outcome==EFogOutcome::Lost)
     {
         Reason=W.Condition.Sim.S.Cause;
-        if(S.LastOpponent>0)Reason+=(Reason.IsEmpty()?TEXT("击败者 · "):TEXT(" · "))+S.NameOf(S.LastOpponent);
+        const FString Opponent=S.LastOpponent>0?S.NameOf(S.LastOpponent).TrimStartAndEnd():FString();
+        if(!Opponent.IsEmpty())Reason+=(Reason.IsEmpty()?TEXT("击败者 · "):TEXT(" · "))+Opponent;
         if(Reason.IsEmpty())Reason=TEXT("伤势过重");
     }
     Type(Reason,A+36,Y+114,246,21,Accent,Heavy);
-    const FString Findings[]={FString::Printf(TEXT("%.0f m"),S.Trip),FString::Printf(TEXT("%d 区"),W.CountAreas()),
+    const FString Findings[]={FString::Printf(TEXT("%.0f 米"),S.Trip),FString::Printf(TEXT("%d 区"),W.CountAreas()),
         FString::Printf(TEXT("%d 次淘汰"),W.Tags)};
     for(int I=0;I<3;++I)
     {
@@ -139,8 +140,8 @@ void ARidgeHUD::ReturnBook(ARidgeController* PC,AFogRun* Run)
     };
     if(Paid)
     {
-        Total(A,148,TEXT("本次带回"),FString::FromInt(Saved),Saved?Moss:Ash);
-        Total(A+157,145,TEXT("已失去"),FString::FromInt(Receipt.Lost),Receipt.Lost?Alert:Ash);
+        Total(A,148,TEXT("本次带回 · 件"),FString::FromInt(Saved),Saved?Moss:Ash);
+        Total(A+157,145,TEXT("已失去 · 件"),FString::FromInt(Receipt.Lost),Receipt.Lost?Alert:Ash);
     }
     else Total(A,302,S.bPractice?TEXT("演练估值"):TEXT("随身估值 · 未保存"),Credit(Val),Steel);
     Total(A+311,246,S.bPractice?TEXT("演练收益"):Paid?TEXT("本次净额"):TEXT("待保存净额"),

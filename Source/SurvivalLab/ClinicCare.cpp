@@ -1,4 +1,5 @@
 #include "ClinicCanvas.h"
+#include "FogAmounts.h"
 #include "RidgeCharacter.h"
 #include "RidgeController.h"
 #include "RidgeSession.h"
@@ -80,7 +81,7 @@ void FClinicCanvas::Therapy(bool Packed)const
             if(Lit)Box(X,Y,3,58,.93f);
             Icon(I,X+12,Y+14,30,.89f);
             Text(R.Label,X+55,Y+18,126,16,.95f,0,true);
-            Text(FString::Printf(TEXT("%d CR    /    %.0f s"),R.Cost,R.Duration),X+55,Y+41,167,14,.744f);
+            Text(FString::Printf(TEXT("%d CR    /    %.1f 秒"),R.Cost,R.Duration),X+55,Y+41,167,14,.744f);
             const auto Why=S.Reject(I,S.Selection,S.WoundId);
             if(Why.IsEmpty()&&S.Credit>=R.Cost)Box(X+220,Y+13,8,8,.95f);
             Register(X,Y,241,58,Tap::Supply,Act::None,I,0,0,0,Why);
@@ -95,7 +96,7 @@ void FClinicCanvas::Therapy(bool Packed)const
         const FString Source=Job.Stack?FString(TEXT("训练药品 ×1 · 已预留")):FString::Printf(TEXT("已扣 %d 训练 CR"),Job.Paid);
         Text(TEXT("人偶 · ")+Tables.Regions[Job.Region].Label+TEXT(" / ")+Tables.Remedies[Job.Item].Label+TEXT(" / ")+Source,
             844,614,408,16,.92f,0,true);
-        Text(FString::Printf(TEXT("%.1f 秒"),Left),1258,614,74,16,.94f,1);
+        Text(FString::Printf(TEXT("%.1f 秒"),FogAmount::Tenths(Left)),1258,614,74,16,.94f,1);
         Meter(844,631,488,1.-Job.Remaining/Job.Total,.93f,4);
         Button(844,650,488,41,Job.Stack?TEXT("停止处置 · 不扣药品"):TEXT("停止处置 · 费用不退"),Act::Cancel);
     }
@@ -128,8 +129,8 @@ void FClinicCanvas::Recovery()const
     const bool Running=S.Station>0.;
     Group(844,149,488,TEXT("输注站"),FString::Printf(TEXT("%d CR"),S.Credit));
     Text(FString::Printf(TEXT("已恢复 %.1f  /  60"),S.Restored),844,208,245,18,.93f,0,true);
-    Text(Running?FString::Printf(TEXT("%.1f s"),S.Station):S.Assisted>0?
-        FString::Printf(TEXT("辅助恢复 %.1f s"),S.Assisted):Why,1084,208,248,16,.81f,1);
+    Text(Running?FString::Printf(TEXT("%.1f 秒"),FogAmount::Tenths(S.Station)):S.Assisted>0?
+        FString::Printf(TEXT("辅助恢复 %.1f 秒"),FogAmount::Tenths(S.Assisted)):Why,1084,208,248,16,.81f,1);
     Meter(844,232,488,Running?1.-S.Station/30.:S.Restored/60.,.88f,5,24);
     Text(S.StationNote,844,260,488,16,.73f);
     Button(844,284,488,42,Running?TEXT("中断输注"):TEXT("输注 30 秒     −2,500 CR"),Act::Station,0,0,
@@ -141,7 +142,7 @@ void FClinicCanvas::Recovery()const
     Button(1169,400,163,39,TEXT("唤醒"),Act::Assist,0,0,false,TEXT("失去意识、生命至少 20 且定时昏迷已结束"),
         S.bHelp&&S.Alive()&&S.Awareness<25&&S.Blackout<=0&&S.HP>=20);
     const bool Exiting=S.Extract>0.;
-    Group(844,473,488,TEXT("撤离"),S.bExtracted?TEXT("已撤离"):Exiting?FString::Printf(TEXT("%.1f s"),S.Extract):TEXT("+500 CR"));
+    Group(844,473,488,TEXT("撤离"),S.bExtracted?TEXT("已撤离"):Exiting?FString::Printf(TEXT("%.1f 秒"),FogAmount::Tenths(S.Extract)):TEXT("+500 CR"));
     Meter(844,523,488,S.bExtracted?1.f:Exiting?1.f-S.Extract/15.:0.f,.93f,4,15);
     Button(844,553,488,42,Exiting?TEXT("中止撤离"):TEXT("开始撤离     15 秒"),Act::Evacuate,0,0,Exiting,
         TEXT("能自行移动或由队友背负时可撤离"),Exiting||(S.Alive()&&!S.Busy()&&(S.bCarried||S.Abilities().bMove)));

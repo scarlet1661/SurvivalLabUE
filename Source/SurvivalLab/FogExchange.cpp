@@ -1,4 +1,5 @@
 #include "FogRoom.h"
+#include "FogAmounts.h"
 #include "FogFieldFocus.h"
 #include "FogWatch.h"
 #include "Engine/World.h"
@@ -255,7 +256,9 @@ FString AFogRun::GateNote(int32 Gate,const FFogRunner& Who,bool Nearby)const
         {
             if(Arrival<0.f)return TEXT("列车尚未安排");
             if(Delay>0.f)return FString::Printf(TEXT("%d 秒后%s"),FMath::CeilToInt(Delay),Train?TEXT("到站"):TEXT("抵达"));
-            return FString::Printf(TEXT("余 %d 秒 · 需 %d 秒"),FMath::CeilToInt(Remaining),Seconds);
+            const double Dwell=FogAmount::Tenths(Need),Window=FogAmount::Tenths(Remaining);
+            return Window>Dwell?FString::Printf(TEXT("余 %.1f 秒 · 需 %.1f 秒"),Window,Dwell):
+                FString::Printf(TEXT("立即登乘 · 需 %.1f 秒"),Dwell);
         }
     }
     if(!Open(Gate,Who))
@@ -267,7 +270,7 @@ FString AFogRun::GateNote(int32 Gate,const FFogRunner& Who,bool Nearby)const
         {
             if(S.Freight==0)return Who.CountAreas()?TEXT("再去另一区取货"):TEXT("在两区各取一件物资");
             if(!Who.bRelayRead)return TEXT("到 R 登记中继 · ≤8 kg");
-            return FString::Printf(TEXT("卸重至 8 kg · 现 %.1f"),Who.KgTenths()*.1);
+            return FString::Printf(TEXT("卸重至 8 kg · 现 %.1f kg"),Who.KgTenths()*.1);
         }
         return TEXT("未开放");
     }
@@ -418,10 +421,10 @@ FString AFogRun::Prompt()const
     {
         if(R().EchoBy>=0)return Ch.bEcho?TEXT("已取得回声匣"):TEXT("回声匣已取走");
         if(R().Decoder<0)return TEXT("F    解码回声舱");
-        return R().Decode<12?TEXT("解码中     留在 14 m 内"):TEXT("F    取回回声匣");
+        return R().Decode<12?TEXT("解码中     留在 14 米内"):TEXT("F    取回回声匣");
     }
     if(Id>=Fog::West&&Id<=Fog::Air&&Ch.Exit<0&&GateReady(Id,Ch))
-        return FString::Printf(TEXT("F  登乘返航   /   %s   ·   %d 秒"),*PlaceName(Id),FMath::CeilToInt(GateTime(Id)));
+        return FString::Printf(TEXT("F  登乘返航   /   %s   ·   %d 秒"),*FogAmount::Name(PlaceName(Id),TEXT("撤离点")),FMath::CeilToInt(GateTime(Id)));
     const auto Detail=GateNote(Id,Ch,true);
     if(Detail.StartsWith(TEXT("F  ")))return Detail;
     return PlaceName(Id)+TEXT("   /   ")+Detail;
@@ -742,7 +745,7 @@ void AFogRun::Use(int32 Id,bool Inspect)
     else if(Index==Fog::Echo)
     {
         if(S.EchoBy>=0){if(!AtDesk(Who))Notify(Id,TEXT("回声匣已取出。"));return;}
-        if(S.Decoder<0){S.Decoder=Id;S.News(TEXT("回声舱开始解码。"));Notify(Id,TEXT("解码需 12 秒，请留在 14 m 内。"));}
+        if(S.Decoder<0){S.Decoder=Id;S.News(TEXT("回声舱开始解码。"));Notify(Id,TEXT("解码需 12 秒，请留在 14 米内。"));}
         else if(S.Decode>=12)
         {
             if(!CanTake(Who,-1)){Notify(Id,TEXT("回声匣需要 1 格和 0.7 kg 空间。"));return;}
@@ -938,7 +941,7 @@ void AFogRun::Tool(int32 Id)
     {
         R().LastPing=R().Elapsed;
         if(Who.Body->ActionDistance>28.f)Who.Body->LastCast=Who.Body->Clock();
-        Notify(0,Who.Module==Fog::Scope?TEXT("长波扫描    /    36 m 内物资显示 14 秒"):TEXT("扫描    /    附近物资显示 8 秒"));
+        Notify(0,Who.Module==Fog::Scope?TEXT("长波扫描    /    36 米内物资显示 14 秒"):TEXT("扫描    /    附近物资显示 8 秒"));
     }
     ++R().Actions;
 }

@@ -1,4 +1,5 @@
 #include "FogMarkers.h"
+#include "FogAmounts.h"
 #include "FogOrigin.h"
 #include "RidgeCharacter.h"
 #include "FogCareer.h"
@@ -242,7 +243,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         if(Player->bHasPack)
         {
             Type(TEXT("背包负重"),X,Y+709,92,16,Ash);
-            Type(FString::Printf(TEXT("%.1f / %.0f kg"),Bag->Kg(),Bag->MaxKg),X+95,Y+709,157,17,Paper,Body,1);
+            Type(FogAmount::Load(Bag->Kg(),Bag->MaxKg),X+95,Y+709,157,17,Paper,Body,1);
             Meter(X,Y+732,L,3,Bag->Kg()/FMath::Max(1.f,Bag->MaxKg),Mint);
         }
     }
@@ -303,7 +304,8 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
             return FogStore::Effect(I,Tier);
         };
         const auto PreviewPiece=Piece(Preview);
-        const float Weight=Mass(Preview),Diff=Weight-Mass(Rank);
+        const float Weight=Mass(Preview);
+        const int Diff=FogAmount::Step(Weight,true)-FogAmount::Step(Mass(Rank),true);
         const bool Compare=Rank&&!Worn;
         Type(Worn?(Rank<0?TEXT("借用"):TEXT("已穿戴")):Owned?(Run?TEXT("在包"):TEXT("柜内")):Run?TEXT("未携带"):TEXT("未持有"),
             R,Y+164,52,15,Worn?Mint:Owned?Paper:Ash,Heavy);
@@ -316,7 +318,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         if(Compare)
         {
             Type(I==FogStore::Vest?FogStore::Inserts(PreviewPiece):TEXT("现穿  ")+Detail(Rank),R,Y+339,L-75,14,Ash);
-            Type(FString::Printf(TEXT("%+.2f kg"),Diff),R+L-74,Y+339,74,14,Diff>0?Warm:Mint,Body,1);
+            Type(Diff?FogAmount::Change(Diff,true)+TEXT(" kg"):FString(TEXT("不变")),R+L-74,Y+339,74,14,Diff>0?Warm:Diff?Mint:Ash,Body,1);
         }
         else if(I==FogStore::Primary)Type(TEXT("Y   选择另一主武器槽"),R,Y+339,L,14,Ash);
         else if(I==FogStore::Vest&&Preview>0)Type(FogStore::Inserts(PreviewPiece),R,Y+339,L,14,PreviewPiece.Loaded()?Mint:Ash);

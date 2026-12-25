@@ -1,4 +1,5 @@
 #include "RidgeController.h"
+#include "FogAmounts.h"
 #include "FogOrigin.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
@@ -95,7 +96,7 @@ void ARidgeHUD::HealthView(ARidgeController* PC,AFogRun* Run,float X,float T)
     Wash(R-12,T,417,576,Opacity(SeaInk,.74f),Opacity(Carbon,.12f),true);
     const auto Call=W.Body.Get()==PC->Runner()?UFogOrigin::Badge(*PC,W.Body->IsSilver()?TEXT("SILVER H"):TEXT("行动员 06")):FString(TEXT("行动员"));
     Type(TEXT("本人  /  ")+Call,A+12,T+20,184,16,Paper,Heavy);
-    Type(FString::Printf(TEXT("%.1f kg"),W.WornMass()),A+204,T+20,88,17,Ash,Dial);
+    Type(FString::Printf(TEXT("%.1f kg"),W.WornMass()),A+204,T+20,88,17,Ash,Body);
     const auto& Record=State.Sim.S;
     const bool Hidden=State.Obscured();
     const float Loss=Hidden?0.f:float(Record.Drain()/60.);
@@ -113,7 +114,7 @@ void ARidgeHUD::HealthView(ARidgeController* PC,AFogRun* Run,float X,float T)
         Panel(R-15,T+4,1,574,Rule);
         Glyph(Icon::Pulse,R+2,T+179,26,Brass);
         Type(Record.bInspecting?TEXT("本人 · 检查中"):TEXT("本人 · 伤情未知"),R+42,T+192,247,27,Paper,Heavy);
-        if(Record.bInspecting)Type(FString::Printf(TEXT("%.0f%%"),100.*Record.Inspection),R+293,T+192,92,20,Paper,Dial,1);
+        if(Record.bInspecting)Type(FString::Printf(TEXT("%d%%"),FogAmount::Pending(Record.Inspection)),R+293,T+192,92,20,Paper,Dial,1);
         Meter(R+2,T+226,390,5,float(Record.Inspection),Brass);
         Type(Record.bInspecting?TEXT("伤情未知 · 离开会中断检查"):TEXT("等待检查"),R+2,T+263,385,17,Ash);
         return;
@@ -326,7 +327,7 @@ void ARidgeHUD::HealthSupply(ARidgeController* PC,AFogRun* Run,float R,float T)
     FString Timers;
     auto Append=[&](const TCHAR* Word,float Seconds)
     {
-        if(Seconds>0)Timers+=FString::Printf(TEXT("%s %ds    "),Word,FMath::CeilToInt(Seconds));
+        if(Seconds>0)Timers+=FString::Printf(TEXT("%s %d 秒    "),Word,FMath::CeilToInt(Seconds));
     };
     Append(TEXT("镇痛"),State.Analgesia);Append(TEXT("强化"),State.Boost);
     const FString Vision=State.VisionHint();
@@ -386,7 +387,7 @@ void ARidgeHUD::HealthSupply(ARidgeController* PC,AFogRun* Run,float R,float T)
             B::Name(W.DressingSite),W.bFromPocket?TEXT("快取"):TEXT("背包"),*FogStore::Label(W.DressingItem));
         Wash(R,T+432,396,136,SteelPlate,Carbon,true);
         Type(Current,R+8,T+460,380,17,Moss,Heavy);
-        Type(FString::Printf(TEXT("剩余 %.1f 秒    ·    完成扣 1 件，中断不扣"),W.ActivityLeft),R+8,T+503,380,16,Paper);
+        Type(FString::Printf(TEXT("剩余 %.1f 秒    ·    完成扣 1 件，中断不扣"),FogAmount::Tenths(W.ActivityLeft)),R+8,T+503,380,16,Paper);
         Meter(R+8,T+533,380,4,1.f-W.ActivityLeft/FMath::Max(.01f,W.ActivityTime),Moss);
         return;
     }
