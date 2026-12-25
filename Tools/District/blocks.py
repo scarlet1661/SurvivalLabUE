@@ -37,7 +37,9 @@ def screen(x,y,w,h=360,color='736f66',facing=0):
 def yard(x0=-5100,x1=10100,y0=-3680,y1=3680,well=None):
     if well is None:
         road(x0-65,x1+65,y0-65,y1+65)
-        box((0,0,-51),(41000,35000,68),'747365','Concrete')
+        if '--south' in sys.argv:
+            box(((x0+x1)/2,0,-315),(x1-x0+130,y1-y0+130,590),'747365','Concrete')
+        else:box((0,0,-51),(41000,35000,68),'747365','Concrete')
     else:
         # Neither a visible cap nor an invisible collision sheet crosses the stairwell.
         a,b,c,d=well
@@ -48,8 +50,9 @@ def yard(x0=-5100,x1=10100,y0=-3680,y1=3680,well=None):
     for x in (x0,x1):
         if x==x0 and '--freight-pilot' in sys.argv:
             assert x0==-5100 and y1==-y0
+            gap=300 if '--south' in sys.argv else 320
             for side in (-1,1):
-                screen(x,side*(y1+320)/2,y1-320,369,facing=1)
+                screen(x,side*(y1+gap)/2,y1-gap,369,facing=1)
         else:
             screen(x,(y1+y0)//2,y1-y0,369,facing=1)
     for y in (y0,y1):

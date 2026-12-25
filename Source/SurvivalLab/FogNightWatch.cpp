@@ -210,10 +210,10 @@ void AFogRun::PrepareNight(TFunctionRef<UStaticMeshComponent*(const TCHAR*)> Mak
 
     // The original shore faces the ship. The basin sees it from the west
     // across the eastern channel. Transform the entire site, including the
-    // split tank and its plumes, as one assembly. Water is at -19 cm.
-    // Keep the split tank in the open strip between the poplar crowns.
+    // split tank and its plumes, as one assembly. Keep the entire spit
+    // north of the south service bridge, with its feet at the new waterline.
     constexpr double Scale=1.32;
-    const FTransform Spit(FRotator(0,90,0),FVector(9940.-28492.*Scale,550.+3050.*Scale,1150.*Scale-19.),FVector(Scale));
+    const FTransform Spit(FRotator(0,90,0),FVector(9940.-28492.*Scale,-1750.,1150.*Scale-89.),FVector(Scale));
     auto Set=[&](const TCHAR* Key,FVector At=FVector::ZeroVector,double Yaw=0.,double Size=1.)
     {
         auto* Part=Make(Key);

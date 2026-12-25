@@ -97,14 +97,15 @@ for s in (-1,1):
     mass(0,s*3925,10760,18,317,'Quay rail',iron,'Enamel') if s<0 else collision((0,3925,156),(10760,18,312),'Platform screen')
     for t in (-1,1):
         mass(2685*t,s*3925,5370,27,94,'Rail plinth','5a5c53')
-    passage=s<0 and '--levee' in sys.argv
+    passage=(s<0 and '--levee' in sys.argv) or (s>0 and '--south' in sys.argv)
+    lo,hi=(-1860,-1480) if s<0 else (2100,2700)
     if passage:
-        for a,b in [(-3925,-1860),(-1480,3925)]:
+        for a,b in [(-3925,lo),(hi,3925)]:
             mass(s*5370,(a+b)/2,22,b-a,302,'Pumping dock wall','5b615a')
     else:mass(s*5370,0,22,7850,302,'Pumping dock wall','5b615a')
     for i in range(42):
         y=-3830+i*187
-        if passage and y+181>-1860 and y-6< -1480:continue
+        if passage and y+181>lo and y-6<hi:continue
         box((s*5361,y,166),(18,13,332),iron)
         for j in range(5):
             box((s*5353,y+94,135+j*28),(11,173,19),dye(marine,.8+j*.046))
@@ -437,6 +438,9 @@ for s in (-1,1):
         # The old backdrop started mid-channel at y=11100 and hid the
         # moving surface. Keep it only on the far side of the stop-wall.
         box((-8700,4080,-34),(5950,7040,30),'3b504e','Water')
+    elif s>0 and '--south' in sys.argv:
+        # Water below the service bridge ends at the campus retaining wall.
+        box((8700,0,-89),(5950,15200,30),'3b504e','Water')
     else:box((s*8700,0,-34),(5950,15200,30),'3b504e','Water')
 export('SM_BasinWorks')
 if levee:sys.exit(0)

@@ -444,12 +444,32 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         if(PC->Page==EFogPage::Field&&S.bManualTrack&&!S.bRouteMuted&&!PC->RemedyOpen()&&!Run->bLabChoice)
             DirectionCue(PC,Run);
     }
-    if(S.MapId==Fog::Campus&&!FocusedView&&!Ch->bClose&&Me.Exit<0&&PC->Page==EFogPage::Field)
+    if(!FocusedView&&!Ch->bClose&&Me.Exit<0&&PC->Page==EFogPage::Field)
     {
-        const auto At=Ch->FootPoint();
-        const FString LabelText=Fog::FStreet::Sector(S.MapId,At);
-        Plate(31,100,314,34,Veil,5);
-        Type(LabelText+(At.X>4230?TEXT("   /   M  5 货柜"):TEXT("   /   M  4 救济   6 招领")),42,117,294,16,Paper,Heavy);
+        // The original school hints have no meaning once the player leaves
+        // that district. Keep the sign tied to the physical road instead.
+        const auto WorldAt=Here-Run->BayOrigin()+AFogRun::BayAt();
+        const bool OnSouth=Run->bLeveeOpen&&WorldAt.X>=5370.&&WorldAt.X<=12800.&&
+            FMath::Abs(WorldAt.Y-21100.)<322.;
+        FString AreaText;
+        if(OnSouth)
+        {
+            const bool Eastbound=PC->GetControlRotation().Vector().X>=0.;
+            const int Metres=FMath::CeilToInt((Eastbound?12800.-WorldAt.X:WorldAt.X-5370.)*.01);
+            AreaText=FString::Printf(TEXT("南货运线   /   %s  %d m"),Eastbound?TEXT("远岬站"):TEXT("沉泵湾"),Metres);
+        }
+        else if(S.MapId==Fog::Campus)
+        {
+            if(Run->bLeveeOpen&&WorldAt.X<5370.)AreaText=WorldAt.X<-5370.?TEXT("检修堤"):WorldAt.Y<14600.?TEXT("北岭"):TEXT("沉泵湾");
+            else AreaText=FString(Fog::FStreet::Sector(S.MapId,Here))+(Here.X>4230?TEXT("   /   M  5 货柜"):TEXT("   /   M  4 救济   6 招领"));
+        }
+        else if(Run->bLeveeOpen&&WorldAt.X>12800.&&FMath::Abs(WorldAt.Y-21100.)<3680.)
+            AreaText=Fog::FStreet::Sector(Fog::Campus,WorldAt-AFogRun::CampusAt());
+        if(!AreaText.IsEmpty())
+        {
+            Plate(31,100,314,34,Veil,5);
+            Type(AreaText,42,117,294,16,Paper,Heavy);
+        }
     }
     if(S.MapId==Fog::Lab&&!FocusedView&&!Ch->bClose&&Me.Exit<0&&PC->Page==EFogPage::Field)
     {

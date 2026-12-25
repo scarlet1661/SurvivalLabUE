@@ -194,3 +194,81 @@ for offset in (-256,256):
 export('SM_Levee')
 (dst/'solids.json').write_text(json.dumps(solids,indent=1),'utf8')
 print('LEVEE_STATIC_OK',len(solids))
+
+# Road 04. The central guardrail separates a footpath from a recessed
+# freight siding. Terminate the rail outside both aprons, clear of live stock.
+if '--south' in sys.argv:
+    solids.clear()
+    for x,z in ((5370,-128),(12800,0)):
+        p=Vector((x,21100,z))
+        for t in (-1,1):
+            c=p+Y*t*300
+            structure(c-X*19+Z*216,c+X*19+Z*216,26,432,'Enamel',ink,'South post')
+            for h in (23,56,89,122):box(c+Z*h,(41,30,16),yellow)
+        box(p+Z*385,(30,631,101),ink)
+        enamel(p-X*16+Z*385,-X,'远岬站  南货场','CAPE STATION   /   FREIGHT',544,86,teal,'04')
+        enamel(p+X*16+Z*385,X,'沉泵湾  检修路','PUMP BAY   /   SERVICE',544,86,orange,'04')
+        box(p+Z*333,(26,436,4),ivory,'Glow')
+    for x,u,z,h in [(5599,8000,-128,-128),(8000,11200,-128,0),(11200,12736,0,0)]:
+        a,b=Vector((x,21100,z)),Vector((u,21100,h))
+        d=b-a;f=d.normalized()
+        structure(a-Z*25,b-Z*25,600,50,'Concrete',stone,'South deck')
+        for y in (-300,-68,300):
+            rail(a+Y*y,b+Y*y)
+            if y!=-68:beam(a+Y*(y*.92)-Z*103,b+Y*(y*.92)-Z*103,121,34,ink)
+        for y in (-276,-94,-38,276):
+            beam(a+Y*y+Z*.53,b+Y*y+Z*.53,.32,7,yellow,'RoadPaint')
+        for y in (44,186):
+            t=Y*y
+            beam(a+t+Z*.48,b+t+Z*.48,.44,14,ink)
+            beam(a+t+Z*1.3,b+t+Z*1.3,1.36,7,zinc)
+        n=round(d.length/83)
+        for i in range(n):
+            p=a+d*(i+.5)/n
+            for y in (44,186):
+                for s in (-1,1):
+                    box(p+Y*(y+s*11)+Z*.8,(10,6,1.3),ink)
+            if i%5:continue
+            beam(p-Y*281+Z*.34,p+Y*286+Z*.34,.2,3,ink,'RoadPaint')
+            for s in (-1,1):
+                t=p+Y*(-184+39*s)+Z*.9
+                beam(t-f*48*s,t+f*34*s,.26,9,ivory,'RoadPaint')
+                for k in (-1,1):beam(t+f*20*s+Y*20*k,t+f*52*s,.26,9,ivory,'RoadPaint')
+    for x,z in ((5600,-128),(6800,-128),(8000,-128),(9600,-64),(11200,0),(12735,0)):
+        for y in (-220,220):
+            p=Vector((x,21100+y,z))
+            box(p-Z*375,(96,91,526),stone,'Concrete')
+            box(p-Z*177,(119,139,38),zinc)
+        p=Vector((x,21420,z))
+        pipe(p-Z*90,p+Z*415,6,ink)
+        pipe(p+Z*415,p+Z*452-Y*181,5,zinc)
+        box(p+Z*451-Y*173,(42,96,14),ink)
+        box(p+Z*442-Y*173,(37,89,4),ivory,'Glow')
+    # Extend the apron fence to the ends of the bridge without fencing off the footpath.
+    for x,u,z in ((5370,5599,-128),(12736,12800,0)):
+        for y in (20800,21400):rail((x,y,z),(u,y,z))
+    for x,s,z in ((5644,1,-128),(12692,-1,0)):
+        c=Vector((x,21215,z))
+        for y in (-71,71):
+            t=c+Y*y
+            beam(t,t+Z*68+X*s*24,13,13,ink)
+            beam(t+Z*64+X*s*24,t+X*s*96,12,10,zinc)
+        structure(c-Y*96+Z*52,c+Y*96+Z*52,35,106,'Enamel',ink,'Rail buffer')
+        for y in (-72,-24,24,72):box(c+Y*y+Z*64,(40,22,37),orange)
+    # The flanking brick rows use the campus datum. Run their quay under
+    # every foundation, including the outboard row along both street returns.
+    for s in (-1,1):
+        box((19450,21100+s*3754,-307),(17200,6892,610),'63675f','Concrete')
+        box((10992,21100+s*3754,-9),(290,6892,22),stone,'Concrete')
+        box((10858,21100+s*3754,-104),(23,6892,48),'454c44','Concrete')
+        for k in range(12):
+            lip=Vector((10848,21100+s*(345+k*588),-3))
+            box(lip-X*16-Z*212,(49,51,427),zinc,'Concrete')
+            box(lip+X*6+Z*9,(100,73,28),stone,'Concrete')
+            box(lip-X*39-Z*66,(21,38,130),ink,'Concrete')
+            for z in (-19,-47):box(lip-X*51+Z*z,(6,40,11),yellow)
+    # A ledge under the end of the bridge, kept below its sloping underside.
+    box((11786,21100,-362),(1888,618,479),stone,'Concrete')
+    export('SM_SouthRoad')
+    (dst/'south.json').write_text(json.dumps(solids,indent=1),'utf8')
+    print('SOUTH_STATIC_OK',len(solids))

@@ -724,8 +724,9 @@ void AFogRun::Tick(float Dt)
             return;
         }
         if(!Sighting()&&R().bAway&&!R().Runners.IsEmpty()&&GetNetMode()==NM_Standalone&&
-            (R().MapId==0||R().MapId==1)&&
-            (Player().LastSafe.X<-5310||FMath::Abs(Player().LastSafe.Y)>9900.)&&!OpenLevee())
+            ((R().MapId==0&&(Player().LastSafe.X<-5310||FMath::Abs(Player().LastSafe.Y)>9900.))||
+             (R().MapId==1&&(FMath::Abs(Player().LastSafe.X)>5310||FMath::Abs(Player().LastSafe.Y)>9900.))||
+             (R().MapId==Fog::Campus&&Player().LastSafe.X<-5040))&&!OpenLevee())
         {
             if(bLeveeFailed)bMapFault=true;
             return;
@@ -746,9 +747,12 @@ void AFogRun::Tick(float Dt)
     if(bLabChoice&&(!AtLabAccess()||Local->Page!=EFogPage::Field))bLabChoice=false;
     if(R().bEnded){TickLoss(Dt);return;}
     if(!Local->LiveExpedition())return;
-    if(!bLeveeOpen&&!bLeveeFailed&&!Sighting()&&(R().MapId==0||R().MapId==1)&&
-        GetNetMode()==NM_Standalone&&(LeveeStarted>0||(Local->Runner()&&Local->Runner()->GetActorLocation().X<-2300)))
-        OpenLevee();
+    if(!bLeveeOpen&&!bLeveeFailed&&!Sighting()&&GetNetMode()==NM_Standalone&&Local->Runner())
+    {
+        const auto X=Local->Runner()->GetActorLocation().X;
+        if(LeveeStarted>0||(R().MapId==0&&X<-2300)||(R().MapId==1&&FMath::Abs(X)>2300)||
+            (R().MapId==Fog::Campus&&X<-1850))OpenLevee();
+    }
     TickFreightDoors(Dt);
     for(auto& W:R().Runners)if(W.IsActive())
     {

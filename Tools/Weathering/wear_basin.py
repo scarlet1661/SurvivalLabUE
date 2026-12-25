@@ -106,6 +106,9 @@ def build():
     def pick(f):
         pts,cols,uvs,mat,mesh,n,mid=f;x,y,z=mid;flat=abs(n.z)>.6;la,lb=(pts[1]-pts[0]).length,(pts[2]-pts[1]).length;big=max(la,lb);slim=min(la,lb);west=x<900
         if mesh=='SM_BasinQuay':
+            # Long faces come from the stock, unsplit perimeter. Keep the
+            # ordinary wall at both sides of each gate, never its old film.
+            if abs(x)>5320 and z>1 and (big>1100 or (x<0 and -2060<y<-1260) or (x>0 and 1895<y<2905)):return
             if n.z>.9:
                 if abs(z)<.01 and mat=='Concrete' and abs(y)<3850 and (abs(abs(x)-1800)>262 or abs(y)>2750):return floor,27 if west and abs(y)<2300 else 44,80
                 if mat=='Wood' and 21<z<23:return deck,9,60

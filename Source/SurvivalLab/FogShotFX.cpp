@@ -102,12 +102,11 @@ namespace FogStrike
 bool CheckLeveeSightline(UWorld* InWorld,FVector Mid,FVector Forward,double Range)
 {
     bool Clear=true;
-    for(TActorIterator<AStaticMeshActor> It(InWorld);It;++It)
+    auto Inspect=[&](UStaticMeshComponent* Part)
     {
-        auto* Part=It->GetStaticMeshComponent();
-        if(!Part||!Part->GetStaticMesh()||It->IsHidden()||!Part->IsVisible())continue;
+        if(!Part||!Part->IsRegistered()||!Part->GetStaticMesh()||!Part->IsVisible())return;
         auto* Body=Part->GetStaticMesh()->GetBodySetup();
-        if(!Body)continue;
+        if(!Body)return;
         if(Body->TriMeshGeometries.IsEmpty())Body->CreatePhysicsMeshes();
         FogStrike::FFace Surface;
         if(FogStrike::FaceAt(Part,Mid,Forward,Range,Surface)||FogStrike::FaceAt(Part,Mid,-Forward,Range,Surface))
@@ -115,6 +114,14 @@ bool CheckLeveeSightline(UWorld* InWorld,FVector Mid,FVector Forward,double Rang
             UE_LOG(LogTemp,Display,TEXT("LEVEE_OBSTACLE mesh=%s at=%s"),*Part->GetStaticMesh()->GetPathName(),*Surface.Point.ToString());
             Clear=false;
         }
+    };
+    for(TActorIterator<AStaticMeshActor> It(InWorld);It;++It)
+        if(!It->IsHidden())Inspect(It->GetStaticMeshComponent());
+    // Decals and the tank farm are run components, not level actors.
+    for(TActorIterator<AFogRun> It(InWorld);It;++It)
+    {
+        Inspect(It->Weathering);
+        for(auto& Part:It->ShoreParts)Inspect(Part);
     }
     return Clear;
 }

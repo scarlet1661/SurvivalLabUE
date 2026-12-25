@@ -79,8 +79,13 @@ def basin(east=False):
             # Move intact roots beyond the south pumping apron and the western spillway.
             if p.x<0:p.x-=1620.*min(1.,-p.x/1930.)
             if p.y>0:
-                f=max(0.,min(1.,(5560.-abs(p.x))/1670.))
-                p.y+=7080.*min(1.,p.y/1650.)*f*f*(3.-2.*f)
+                if '--south' in sys.argv and p.x>0:
+                    f=max(0.,min(1.,(p.y-1180.)/1380.))
+                    p.x+=7990.*min(1.,p.x/2200.)*f*f*(3.-2.*f)
+                    p.y+=7080.*min(1.,p.y/1650.)
+                else:
+                    f=max(0.,min(1.,(5560.-abs(p.x))/1670.))
+                    p.y+=7080.*min(1.,p.y/1650.)*f*f*(3.-2.*f)
         return p
     r=forest
     # Split ridges across a snow line. The side bearing the valley pass stays low.
