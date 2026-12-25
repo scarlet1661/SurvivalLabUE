@@ -105,3 +105,5 @@ if __name__=='__main__':
         body=piece(name,'FreightYard',q,normals(q,ix),uv[used],ix,.03)
         rods=piece(name+'Hinges','FreightYard',*hardware(name),.01)
         export('SM_Freight'+name,[body,rods])
+    for name in ('Rod','Guide'):
+        export('SM_Freight'+name,[piece(name,'FreightYard',*hardware(name),.01)])

@@ -122,7 +122,17 @@ def build(code):
         names=['FreightShell','FreightLeft','FreightRight']
         obs=[mesh_fbx(folder/f'SM_{name}.fbx')[0] for name in names]
         for o in obs:pbr(o.data.materials[0],folder,'FreightYard')
-        for side,o in zip([1,-1],obs[1:]):o.location=(-3.09,1.17*side,0.)
+        for side,o in zip([1,-1],obs[1:]):
+            o.location=(-3.09,1.17*side,0.)
+        for kind in ('FreightGuide','FreightRod'):
+            names.append(kind)
+            for side in (1,-1):
+                for offset in (.28,.84):
+                    obj=mesh_fbx(folder/f'SM_{kind}.fbx')[0]
+                    pbr(obj.data.materials[0],folder,'FreightYard')
+                    obj.location=(-3.02,side*(1.17+offset),0.)
+                    if kind=='FreightRod' and side<0:obj.rotation_euler.z=math.pi
+                    obs.append(obj)
     else:
         directory,prefix=MATERIAL[pre]
         tex=SAVED/directory

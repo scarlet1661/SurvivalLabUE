@@ -345,7 +345,13 @@ FString AFogRun::Prompt()const
         const auto* Bin=R().Cache(Id);
         if(!Bin||!Bin->bSearched||Bin->ClaimedBy>=0)return TEXT("F   搜索    /    按住 V 拖动箱子");
     }
-    if(Id<0)return WatchPrompt();
+    if(Id<0)
+    {
+        const int Door=FacingFreightDoor();
+        if(Door>=0)
+            return FreightDoors[Door].Fold?TEXT("F   展开货柜门"):TEXT("F   半掩货柜门");
+        return WatchPrompt();
+    }
     if(auto* Case=R().Cache(Id))
     {
         if(Case->ClaimedBy>0)return TEXT("其他行动员正在搜索");
@@ -583,6 +589,17 @@ void AFogRun::Use(int32 Id,bool Inspect)
         {PreviewSite=INDEX_NONE;Notify(0,TEXT("目标已变化，请重新对准。"));return;}
         if(const auto* Bin=S.Cache(Index);Bin&&Bin->Exposed()&&!MailAt(Index))
         {Pickup(Index);return;}
+    }
+    if(Id==0&&Index<0&&!Inspect)
+    {
+        const int Door=FacingFreightDoor();
+        if(Door>=0)
+        {
+            auto& Wing=FreightDoors[Door];
+            Wing.Fold=!Wing.Fold;
+            Wing.Moving=true;
+            return;
+        }
     }
     if(Id==0&&Index<0&&Transcribe())return;
     if(Index<0){Notify(Id,TEXT("靠近物资箱或终端再按 F。"));return;}

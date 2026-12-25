@@ -324,6 +324,18 @@ public:
     float TimeLeft()const{return R().Limit-R().Elapsed;}
 
 private:
+    struct FFreightDoor
+    {
+        TWeakObjectPtr<UStaticMeshComponent> Leaf;
+        TArray<TWeakObjectPtr<class UBoxComponent>> Panels;
+        FTransform Hinge;
+        double Side=0,Angle=0;
+        bool Fold=false,Moving=false;
+    };
+    FFreightDoor FreightDoors[2];
+    void BuildFreightDoors(int Map);
+    int FacingFreightDoor() const;
+    void TickFreightDoors(float Dt);
     // UI only, never carried to another raid.
     FString BoardingStop;
     float BoardingStopUntil=-1.f;

@@ -320,7 +320,8 @@ assert "CoastCloud" in set(map(str,u.MaterialEditingLibrary.get_scalar_parameter
 assert assets["Field/SM_CabinCoast06"].get_material(0)==assets["Materials/M_Peak"]
 u.log("[Ridge] COAST_READ two PBR assets, anchored layers and depth-tested smoke and fire")
 # O08. The 606 cm shell has three pairs of 8 cm hinge projections.
-for part,depth,width,height in (("Shell",614,244,259),("Left",8.69,118.47,245),("Right",8.69,118.47,245)):
+for part,depth,width,height in (("Shell",614,244,259),("Left",8.69,118.47,245),("Right",8.69,118.47,245),
+                                ("Guide",8.56,11,219),("Rod",4.94,23.244,238.6)):
     obj=assets["Field/SM_Freight"+part]
     assert obj.get_num_sections(0)==1 and obj.get_material(0)==assets["Materials/M_FreightYard"],part
     extent=obj.get_bounds().box_extent

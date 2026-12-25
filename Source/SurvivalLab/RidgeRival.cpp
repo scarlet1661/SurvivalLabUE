@@ -389,7 +389,12 @@ FVector ARidgeRivalController::Steer(ARidgeCharacter& Ch,FVector Heading,double 
         DetourUntil=0;
     }
     const float Speed=float(Ch.GetVelocity().Size2D());
-    const double Range=FMath::Min(Distance,double(144.f+Speed*.15f));
+    // For an interaction the last waypoint deliberately lies inside the
+    // stop radius of the prop. Steering beyond the real stopping point can
+    // misread the prop itself as a detour, especially at a low seat.
+    const bool Approach=Ch.bFieldRunner&&bManualStops&&Stops.Contains(RouteIndex);
+    const double Travel=Approach?FMath::Max(0.,Distance-StopRadius):Distance;
+    const double Range=FMath::Min(Travel,double(144.f+Speed*.15f));
     FHitResult Hit;
     if(!RidgeRace::Blocked(Ch,Heading*Range,Hit))
     {

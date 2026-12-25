@@ -71,7 +71,7 @@ if (FParse::Param(FCommandLine::Get(),TEXT("RidgeYardWalk")))
             {
                 TArray<FString> Names;
                 const FString Query=Prop?TEXT("Rack01 Rack02 Pallet01 Barrel01 Barrel04 Box02 CartonBox03 Tarp01 WaterTank01 Hose01"):
-                    TEXT("ConcreteWall FrontWall01 MetalWallPart_01 MetalWallPart_02 MetalWallPart_03 WallPart_01 Door_A_01 Door_A_02 Door_A_03 Door_A_04 Door_A_05 Door_A_06 Door_A_07 Door_A_08 GateDoor01 GateLeft02 GateRight02 MetalBeam01 MetalBeam02 MetalBeam03 MetalBeam04 MetalBeam05 MetalBeam12 MetalBeam17 MetalBeam18 RoofFrame01 RoofFrame02 ConcretePillar01 Column_02 Column_04 Platform_01 PlatformRailing_01 PlatformRailingSign_01");
+                    TEXT("Container01_01 Container01_02 ContainerP4_01 ContainerEngine EngineWithContainer WaterContainer01 WaterContainer02 ConcreteWall FrontWall01 MetalWallPart_01 MetalWallPart_02 MetalWallPart_03 WallPart_01 Door_A_01 Door_A_02 Door_A_03 Door_A_04 Door_A_05 Door_A_06 Door_A_07 Door_A_08 GateDoor01 GateLeft02 GateRight02 MetalBeam01 MetalBeam02 MetalBeam03 MetalBeam04 MetalBeam05 MetalBeam12 MetalBeam17 MetalBeam18 RoofFrame01 RoofFrame02 ConcretePillar01 Column_02 Column_04 Platform_01 PlatformRailing_01 PlatformRailingSign_01");
                 Query.ParseIntoArrayWS(Names);
                 for (const FString& Name:Names)
                 {

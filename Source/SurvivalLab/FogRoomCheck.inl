@@ -294,7 +294,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
             TEXT("looking down at the worktop cannot select stock hidden on the lower shelf")))return;
         Advance(400);return;
     }
-    if(Stage>=400&&Stage<=405)
+    if((Stage>=400&&Stage<410)||(Stage>=416&&Stage<=422))
     {
         #include "FogFreightCheck.inl"
     }

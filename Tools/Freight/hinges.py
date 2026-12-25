@@ -42,12 +42,19 @@ def hardware(part):
         q = np.array(q, float)
         n = np.cross(q[1]-q[0], q[-1]-q[0])
         n /= np.linalg.norm(n)
-        row, col = patch
+        row,col = patch[:2]
         uv = np.array([(0.,0.),(1.,0.),(1.,1.),(0.,1.)][:len(q)])
         if len(q) == 3:
             uv[-1] = (.5, 1.)
         offset = len(points)
-        texels.extend((uv*.76+[col+.12, 63.-row+.12])/64.)
+        if len(patch)==4:
+            # A continuous 4K atlas strip, with four pixels of border at both ends.
+            w,h=patch[2:]
+            if np.linalg.norm(q[1]-q[0])<np.linalg.norm(q[2]-q[1]):
+                uv=np.roll(uv,1,axis=0)
+            texels.extend((uv*[w-8,h-8]+[col+4,4096.-row-h+4])/4096.)
+        else:
+            texels.extend((uv*.76+[col+.12, 63.-row+.12])/64.)
         points.extend(q)
         normals.extend([n]*len(q))
         for i in range(1, len(q)-1):
@@ -75,6 +82,31 @@ def hardware(part):
             if not bore:
                 surface([at(i+1,*cross[0]),at(i,*cross[0]),at(0,0,-half)],finish)
                 surface([at(i,*cross[-1]),at(i+1,*cross[-1]),at(0,0,half)],finish)
+
+    def result():
+        return np.array(points),np.array(normals),np.array(texels),np.array(triangles)
+
+    # A rod has its own local Z axis. The brackets are attached to the door,
+    # never to the rotating shaft. Each is instanced twice per door.
+    if part == 'Rod':
+        turned((0,0,129.5),1.5,237.,steel)
+        for z in (12.,247.):
+            turned((0,0,z),1.94,3.6,bolt,count=12)
+            plate((0,1.94,z),(2.1,2.48,2.56),rim)
+        turned((0,0,119.),2.04,4.5,rim)
+        plate((1.54,4.6,119.),(1.83,10.1,2.94),steel)
+        turned((2.23,2.46,119.),.88,1.32,bolt,axis=0,count=8)
+        turned((1.6,14.3,119.),1.18,13.,dark,axis=1,count=12)
+        turned((1.6,20.8,119.),1.3,.87,rim,axis=1,count=12)
+        return result()
+    if part == 'Guide':
+        for z in (23.,93.,166.,236.):
+            plate((-4.61,0,z),(3.48,11.,6.),steel)
+            plate((-2.68,0,z),(1.83,5.8,4.58),rim)
+            turned((0,0,z),2.21,5.4,steel,1.68)
+            for end in (-4.,4.):
+                turned((-2.56,end,z),.68,.9,bolt,axis=0,count=6)
+        return result()
 
     for side in ([1,-1] if part=='Shell' else [1 if part=='Left' else -1]):
         if part == 'Shell':
@@ -117,4 +149,12 @@ def hardware(part):
                     turned((-4.46,side*r,z),.92,.74,bolt,axis=0,count=6)
     if part == "Shell":
         assert max(p[0] for p in points) < -290.
-    return np.array(points),np.array(normals),np.array(texels),np.array(triangles)
+        # Structural channels run uninterrupted between the end frames. The
+        # corrugations remain behind them and the sill stays flush at z=15.
+        for side in (-1,1):
+            for z in (6.,253.):
+                plate((0,side*119.,z),(606.,6.,12.),(3056,1480,720,32))
+                plate((0,side*120.8,z+(-1 if z>129 else 1)*6.4),(603.,2.,1.15),(3248,1520,504,32))
+            for x in (-298.,298.):
+                plate((x,side*119.1,129.5),(9.9,5.8,235.2),(752,2520,312,32))
+    return result()
