@@ -199,7 +199,7 @@ void ARidgeHUD::DrawShelf(ARidgeController* PC,const FFogGrid& Grid,float X,floa
     {
         if(PC->Voyage()->DeskPack.Goal)
         {
-            Type(TEXT("滚轮  /  方向键    调整数量"),X,Y+Tall+16,ShelfSpan,15,Paper,Body,.5f);
+            if(!PC->bAway)Type(PC->bPointerHints?TEXT("滚轮调整数量"):TEXT("方向键调整数量"),X,Y+Tall+16,ShelfSpan,15,Paper,Body,.5f);
             return;
         }
         Box(X,Y+Tall+2,121,28,PC->ShelfLabel(),EKeys::Seven,true);
@@ -209,7 +209,7 @@ void ARidgeHUD::DrawShelf(ARidgeController* PC,const FFogGrid& Grid,float X,floa
     }
     Type(FString::Printf(TEXT("%02d – %02d / %d 行"),First+1,First+ShelfPage,Lines),X,Y+Tall+15,120,14,Paper,Heavy);
     Type(FString::Printf(TEXT("前 %d 行免检"),L.ReadyRows()),X+121,Y+Tall+15,104,14,Moss,Body,.5f);
-    Type(TEXT("滚轮  /  PgUp  PgDn"),X+225,Y+Tall+15,135,14,Ash,Body,1);
+    if(!PC->bAway&&Lines>ShelfPage)Type(PC->bPointerHints?TEXT("滚轮翻行"):TEXT("PgUp / PgDn 翻页"),X+225,Y+Tall+15,135,14,Ash,Body,1);
 }
 
 void ARidgeHUD::Stockroom(ARidgeController* PC)
@@ -230,7 +230,7 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
     // The header doubles as a fixed magnifier. Never cover a cell or move
     // the selection/overflow action just because the pointer is passing by.
     const FVector2D At=(CursorPos-FVector2D(X,Y+136))/ShelfCell;
-    const int Hover=!Dragging()&&!V->DeskPack.Goal&&!Waiting&&At.X>=0&&At.X<Grid.Width&&At.Y>=0&&At.Y<ShelfPage?
+    const int Hover=!PC->bAway&&PC->bPointerHints&&!ItemMenu.Open()&&!Dragging()&&!V->DeskPack.Goal&&!Waiting&&At.X>=0&&At.X<Grid.Width&&At.Y>=0&&At.Y<ShelfPage?
         Grid.At(int(At.X)+(PC->ShelfTop+int(At.Y))*Grid.Width):INDEX_NONE;
     if(Grid.Tiles.IsValidIndex(Hover))
     {
@@ -279,7 +279,7 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
         Type(FString::Printf(TEXT("%d 发"),Job.Done),X+114,Start+55,132,21,Ivory,Heavy,.5f);
         Press(247,37,44,TEXT("+"),EKeys::Right);
         Press(296,37,64,TEXT("全部"),EKeys::End);
-        Press(0,81,147,TEXT("Esc  取消"),EKeys::Escape);
+        Press(0,81,147,PC->KeyName(EKeys::Escape)+TEXT("  取消"),EKeys::Escape);
         Press(153,81,207,TEXT("Enter  确认"),EKeys::Enter,true);
         return;
     }
@@ -315,15 +315,34 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
             Type(Round,X+Pad,CaptionY+25,Span-Pad,15,Paper);
         }
         else if(Room>48)Type(Effect,X+Pad,CaptionY+25,Span-Pad,15,Ash);
-        if(Large)
+        if(Large&&!Dragging()&&!ItemMenu.Open()&&!PC->bAway)
         {
-            const auto Note=Rifle?FString(TEXT("双击改装    /    拖入弹匣或配件")):Short?FString(TEXT("右键卸匣    /    拖入短弹匣")):FogStore::IsGear(Id)&&FogStore::SlotOf(Id)==FogStore::Vest?FString(TEXT("双击管理前后插板")):State.Loaded()?FogStore::Inserts(State):FogWorks::ShortGoal(L,nullptr,Id);
-            Type(Note.IsEmpty()?Stock?TEXT("右键操作    /    拖动时 R 旋转"):TEXT("已穿戴  /  右键卸回储物柜"):Note,X+Pad,CaptionY+51,Span-Pad,14,Moss);
+            const int Focus=Grid.Tiles.IsValidIndex(Hover)?Grid.Tiles[Hover].Kind:Id;
+            const bool InStock=Grid.Tiles.IsValidIndex(Hover)||Tile;
+            const bool CanModify=FogStore::RifleGun(Focus)||(FogStore::IsGear(Focus)&&FogStore::SlotOf(Focus)==FogStore::Vest);
+            FString Note;
+            if(Overflow)Note=TEXT("腾出空间后入库");
+            else if(InStock&&CanModify)Note=PC->bPointerHints?TEXT("双击改装    右键操作"):TEXT("双击改装");
+            else if(InStock)Note=PC->bPointerHints?TEXT("右键查看操作"):TEXT("F2 查看图鉴");
+            else if(State.Loaded())Note=FogStore::Inserts(State);
+            else Note=TEXT("右键卸回储物柜");
+            Type(Note,X+Pad,CaptionY+51,Span-Pad,14,Moss);
         }
     }
-    else if(Room>=40)Type(Waiting?TEXT("储物柜已满，物资等待入库"):TEXT("双击枪械、防弹衣改装    /    右键操作"),X,CaptionY,Span,16,Ash);
+    else if(Room>=40&&!Dragging()&&!PC->bAway&&!ItemMenu.Open())
+    {
+        if(Grid.Tiles.IsValidIndex(Hover))
+        {
+            const int Focus=Grid.Tiles[Hover].Kind;
+            const bool Modify=FogStore::RifleGun(Focus)||(FogStore::IsGear(Focus)&&FogStore::SlotOf(Focus)==FogStore::Vest);
+            Type(FogStore::Label(Focus),X,CaptionY,Span,17,Ivory,Heavy);
+            Type(Modify?TEXT("双击改装    右键操作"):TEXT("右键查看操作"),X,CaptionY+32,Span,15,Moss);
+        }
+        else Type(Waiting?TEXT("清出空间后入库"):Grid.Tiles.IsEmpty()?TEXT("储物柜为空"):TEXT("选中物品查看详情"),X,CaptionY,Span,16,Ash);
+    }
+    if(Dragging())Type(PC->GridDragHint(),X,CaptionY+51,Span,16,Warm,Heavy,1);
     const int Risk=CabinStock::Contraband(L,Grid.Tiles);
-    FString RuleText=Risk?TEXT("出击抽查 25%    ")+CabinStock::RiskText(Risk,L.Credits):FString(TEXT("弹药整件在免检线内可寄存，含枪内弹匣"));
+    FString RuleText=Risk?TEXT("出击抽查 25%    ")+CabinStock::RiskText(Risk,L.Credits):FString::Printf(TEXT("前 %d 行免检"),L.ReadyRows());
     auto RuleColor=Risk?Warm:Ash;
     if(Grid.Tiles.IsValidIndex(DragIndex)||DragQuick>=0||DragWear>=0||DragPacked>=0)
     {
@@ -336,8 +355,8 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
             RuleColor=Outside?Warm:Moss;
         }
     }
-    if(!Risk&&DragIndex<0&&DragQuick<0&&DragWear<0&&DragPacked<0)
-        RuleText=FString::Printf(TEXT("滚轮翻行    /    前 %d 行免检    /    与船舱同步"),L.ReadyRows());
+    if(!Risk&&!Dragging()&&!PC->bAway&&!ItemMenu.Open()&&Grid.Tiles.IsValidIndex(Hover))
+        Type(TEXT("Alt + 右键看图鉴"),X+150,End-11,Span-150,15,Paper,Body,1);
     Type(RuleText,X,End-11,Span,14,RuleColor,Heavy);
     if(Room>=149)
     {

@@ -326,7 +326,7 @@ void ARidgeHUD::DrawIndex(ARidgeController* PC)
         if(Focus)Panel(L,Y+74,161,3,Brass);
         Buttons.Add({{L,Y+1},{161,75},EKeys::F2,List(Chapters[I].First)[0]});
     }
-    Box(X+1123,Y+18,152,42,TEXT("Esc   返回"),EKeys::Escape);
+    Box(X+1123,Y+18,152,42,PC->KeyName(EKeys::Escape)+TEXT("   返回"),EKeys::Escape);
     Panel(X,Y+77,1298,1,Rule);
     Panel(B-13,T-8,1,552,Rule);Panel(C-15,T-8,1,552,Rule);
     int Visible=0,Row=0;
@@ -408,8 +408,21 @@ void ARidgeHUD::DrawIndex(ARidgeController* PC)
     Type(Source.Key,C+3,T+474,454,17,Ivory,Heavy);
     FogText::Note(*this,Source.Value,C+3,T+516,454,16,Paper,Body);
     Panel(A,Y+658,1253,1,Rule);
-    Type(FogStore::IsBox(K)?TEXT("方向键切换分类与物品    /    滚轮浏览    /    拖动弹药旋转"):
-        TEXT("方向键切换分类与物品    /    滚轮浏览    /    指向模型旋转"),A,Y+681,720,15,Ash);
+    if(!PC->bAway)
+    {
+        const bool Round=FogStore::IsBox(K);
+        const bool OnModel=Round?Over(C+12,T+34,434,218):Rifle?Over(C+19,T+35,420,225):Over(C+102,T+6,255,255);
+        const bool Mouse=PC->bPointerHints;
+        const bool Turning=Round&&bRoundGrab;
+        if(!Turning&&!(Mouse&&OnModel))
+        {
+            const auto Prompt=!Mouse?TEXT("左右切换分类，上下选择物品"):Over(A,T,188,540)?
+                TEXT("单击切换分类"):Over(B,T,561,540)?TEXT("滚轮浏览，单击查看"):TEXT("右键返回");
+            Type(Prompt,A,Y+681,675,16,Paper);
+        }
+        const auto Motion=Turning?TEXT("松开结束"):Round?TEXT("拖动旋转"):TEXT("左右移鼠标旋转");
+        Type(Motion,C+136,T+24,191,15,Turning||OnModel?Warm:Ash,Body,.5f);
+    }
     if(const auto* Run=PC->Fog())
         Type(FString::Printf(TEXT("行动进行中     /     %s"),*Fog::Time(Run->TimeLeft())),C,Y+681,452,16,Warm,Heavy,1);
     else Type(TEXT("图鉴显示基础属性"),C,Y+681,452,15,Ash,Body,1);

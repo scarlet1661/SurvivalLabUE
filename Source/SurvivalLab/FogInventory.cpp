@@ -138,7 +138,7 @@ void ARidgeHUD::FogInventory(ARidgeController* PC,AFogRun* Run)
                 Type(FogStore::Label(Id),A,T+495,191,17,Ivory,Heavy);
                 Type(FString::Printf(TEXT("%d×%d   %.2f kg"),Dim.X,Dim.Y,FogStore::Mass(Id)+Grid.Tiles[Pick].State.MassDelta()),A+180,T+495,156,16,Ash,Body,1);
             }
-            else Type(TEXT("拖动放置    /    拖动时 R 旋转"),A,T+494,333,16,Ash);
+            else if(!Dragging()&&!PC->bAway)Type(Grid.Tiles.IsEmpty()?TEXT("背包为空"):TEXT("选中物品查看详情"),A,T+494,333,16,Ash);
             Box(A,T+525,157,43,TEXT("O   整理"),EKeys::O);
             if(!FromQuick)Box(A+168,T+525,167,43,TEXT("Del   放回"),EKeys::Delete);
         }
@@ -160,9 +160,9 @@ void ARidgeHUD::FogInventory(ARidgeController* PC,AFogRun* Run)
         FromBox?SearchItems[PC->SearchPick].State:FFogSpec{};
     Type(TEXT("穿戴"),B,T+19,80,21,Ivory,Heavy);
     const bool FittingNow=(FromBag||FromBox)&&FogStore::IsInsert(Chosen);
-    Type(FittingNow?(FogStore::IsPlate(Chosen)?TEXT("拖到防弹衣加装"):TEXT("拖到指定主武器改装")):
+    Type(Dragging()?PC->GridDragHint():FittingNow?(FogStore::IsPlate(Chosen)?TEXT("拖到防弹衣加装"):TEXT("拖到指定主武器改装")):
         FromBag&&FogStore::IsGear(Chosen)&&(FogStore::SlotOf(Chosen)==FogStore::Vest||FogStore::RifleGun(Chosen))?
-        TEXT("双击改装    /    拖动换装"):Ready?TEXT("拖到对应位置换装"):W.Module<0?FString(TEXT("拖入穿戴    /    拖出卸下")):FString(Fog::Recipe(W.Module).Name),
+        TEXT("双击改装"):Ready?TEXT("拖到对应位置换装"):W.Module<0?FString():FString(Fog::Recipe(W.Module).Name),
         B+98,T+20,286,15,Ready||FittingNow?Moss:Ash,Body,1);
     for(int Card=0;Card<2;++Card)
     {
@@ -230,8 +230,7 @@ void ARidgeHUD::SearchPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
         Panel(X+106,Y+185,241,47,Carbon);
         Type(FString::Printf(TEXT("正在搜索     %.1f s"),FMath::Max(.1f,W.ActivityLeft)),X+106,Y+208,241,19,Paper,Heavy,.5f);
         Panel(X,Y+381,453,76,Opacity(SteelPlate,.84f));
-        Type(TEXT("拖到背包或对应穿戴栏"),X+14,Y+403,428,18,Paper,Heavy);
-        Type(TEXT("R  旋转    /    右键  取消    /    滚轮  选物品"),X+14,Y+434,428,15,Ash);
+        Type(TEXT("发现物资后即可拿取"),X+14,Y+419,428,18,Paper,Heavy);
         return;
     }
     if(!Bin||!SearchBoard.Capacity)
@@ -278,7 +277,7 @@ void ARidgeHUD::SearchPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
         else if(Slot==FogStore::Vest)Detail+=TEXT("    ")+FogStore::Inserts(Tile.State);
         else if(K<FogStore::Device)Detail=FogWorks::Uses(K);
         else if(Detail.IsEmpty()&&Gear)Detail=FogStore::Effect(Slot,FogStore::GradeOf(K));
-        else if(Detail.IsEmpty())Detail=Quick?TEXT("可放入快取区"):TEXT("拖动放置    /    R 旋转");
+        else if(Detail.IsEmpty())Detail=Quick?TEXT("可放入快取区"):TEXT("拖入背包");
         const bool Tag=K<FogStore::Owned;
         if(FogStore::IsMag(K)&&Need<=0)
         {
@@ -291,7 +290,8 @@ void ARidgeHUD::SearchPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
     else
     {
         Type(Out?TEXT("拖入容器"):TEXT("拖到背包或对应穿戴栏"),X+14,Y+403,428,18,Ivory,Heavy);
-        Type(TEXT("R  旋转    /    右键  取消    /    滚轮  选物品"),X+14,Y+434,428,15,Ash);
+        if(!PC->bAway&&!Dragging()&&!SearchItems.IsEmpty())
+            Type(PC->bPointerHints?TEXT("右键查看操作"):TEXT("滚轮选择物品"),X+14,Y+434,428,15,Ash);
     }
     int Extras=0;
     for(const auto& T:SearchItems)if(FogStore::IsGear(T.Kind))Extras|=1<<FogStore::SlotOf(T.Kind);

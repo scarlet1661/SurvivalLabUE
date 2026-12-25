@@ -381,7 +381,7 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
             else if(Note.IsEmpty()&&StoragePick&&Slot==FogStore::Pack&&W.bHasPack)
                 Note=FString::Printf(TEXT("基础 %d    改造 %d    接力 %d    外挂 %d"),BaseSpace,PC->Voyage()->Ledger.Tier*3,
                     PC->Voyage()->Ledger.BonusSpace(),W.Module==Fog::Carrier?5:0);
-            else if(Note.IsEmpty())Note=TEXT("右键打开菜单");
+            else if(Note.IsEmpty()&&!PC->bAway)Note=PC->bPointerHints?TEXT("Alt + 右键看图鉴"):TEXT("F2 查看图鉴");
             Type(Note,C,T+250,223,14,Ash,Body,.5f);
         }
         if(VaultSelected)Box(C,T+282,223,43,SafeRank?TEXT("Enter    放回背包"):TEXT("Enter    取消保护"),EKeys::Enter,true);
@@ -431,11 +431,16 @@ void ARidgeHUD::FieldKit(ARidgeController* PC,AFogRun* Run)
             if(W.bHasPack)
                 Meter(C,T+241,223,5,float(Grid.Capacity-Grid.Used())/FMath::Max(Grid.Capacity,1),Moss,Grid.Width);
         }
-        Type(TEXT("右键  操作"),C,T+284,112,15,Ash);
-        Type(TEXT("R  旋转物品"),C+113,T+284,110,15,Ash,Body,1);
+        if(!PC->bAway&&!Dragging())
+            Type(PC->bPointerHints?TEXT("右键物品查看操作"):TEXT("选中物品查看详情"),C,T+284,223,15,Ash);
     }
     if(!Busy)
     {
+        if(Dragging())
+        {
+            Panel(C,T+233,223,38,SteelPlate);
+            Type(PC->GridDragHint(),C,T+252,223,15,Warm,Heavy,.5f);
+        }
         DiscardAt={Right+44,T+340};
         if(CanDiscard)Box(DiscardAt.X,DiscardAt.Y,161,43,Worn&&Slot==FogStore::Pack?TEXT("Del   放下整包"):TEXT("Del   放下"),EKeys::Delete);
         else

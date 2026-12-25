@@ -278,6 +278,8 @@ public:
     // Game keys are mapped before UE accumulates movement axes. Buttons in
     // menus and desk shortcuts still address the logical operation directly.
     TMap<FKey,FKey> FieldBindings,PressedBindings;
+    bool bPointerHints=false;
+    FString GridDragHint()const;
     FKey AwaitingKey;
     int32 KeyGroup=INDEX_NONE;
     FString KeyFeedback;

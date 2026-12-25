@@ -279,7 +279,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
     else
     {
         Type(I==FogStore::Primary?FString::Printf(TEXT("主武器  0%d"),Edit==S.PrimaryAt(0)?1:2):FString(FogStore::Name(I)),R,Y+112,159,26,Ivory,Heavy);
-        Box(R+162,Y+94,90,36,TEXT("Esc  返回"),EKeys::Escape);
+        Box(R+162,Y+94,90,36,PC->KeyName(EKeys::Escape)+TEXT("  返回"),EKeys::Escape);
         Panel(R,Y+140,L,1,Rule);
         const bool Rifles=I==FogStore::Primary;
         const float Step=Rifles?39.f:63.f,H=Step-5.f;
@@ -406,7 +406,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
     {
         if(!Stock&&I==FogStore::Primary)Box(CX-292,Y+699,101,39,TEXT("K  改枪"),EKeys::K);
         else Box(CX-292,Y+699,101,39,TEXT("L  改装"),EKeys::L);
-        ActionButton(CX+194,Y+699,177,39,Stock?TEXT("Esc   完成配装"):TEXT("E   完成配装"),Stock?EKeys::Escape:EKeys::E);
+        ActionButton(CX+194,Y+699,177,39,Stock?PC->KeyName(EKeys::Escape)+TEXT("   完成配装"):FString(TEXT("E   完成配装")),Stock?EKeys::Escape:EKeys::E);
     }
 }
 
@@ -428,7 +428,7 @@ void ARidgeHUD::Armory(ARidgeController* PC)
     }
     Box(X+856,Y+91,139,43,TEXT("E    配装"),EKeys::E);
     Box(X+1006,Y+91,140,43,TEXT("R   组件"),EKeys::R);
-    Box(X+1157,Y+91,139,43,TEXT("Esc  返回"),EKeys::Escape);
+    Box(X+1157,Y+91,139,43,PC->KeyName(EKeys::Escape)+TEXT("  返回"),EKeys::Escape);
     const float A=X+744,H=Y+161;
     constexpr int Rows=4,First=FogStore::Pack;
     constexpr float Pitch=142.5f;

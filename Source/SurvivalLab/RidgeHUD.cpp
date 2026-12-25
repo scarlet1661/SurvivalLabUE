@@ -361,7 +361,9 @@ void ARidgeHUD::DrawHUD()
     Scale=FMath::Max(.35f,FMath::Min(Canvas->SizeX/1366.f,Canvas->SizeY/768.f));
     Width=Canvas->SizeX/Scale;Height=Canvas->SizeY/Scale;
     float X,Y;
-    CursorPos=PC->bShowMouseCursor&&PC->GetMousePosition(X,Y)?FVector2D(X/Scale,Y/Scale):FVector2D(-300,-300);
+    const FVector2D Before=CursorPos;
+    CursorPos=!PC->bAway&&PC->bShowMouseCursor&&PC->GetMousePosition(X,Y)?FVector2D(X/Scale,Y/Scale):FVector2D(-300,-300);
+    if(Before.X>=0&&CursorPos.X>=0&&(CursorPos-Before).SizeSquared()>=1.)PC->bPointerHints=true;
     StepPaper(PC->Page);
     if((PC->Page==EFogPage::Resolve||GetNetMode()!=NM_Standalone)&&PC->InFog())
         if(auto* Match=GetNetMode()==NM_Standalone?PC->Fog():UFogBuddy::Field(PC);Match&&Match->Ride.Showing())

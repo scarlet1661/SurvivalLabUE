@@ -180,9 +180,18 @@ void ARidgeController::KeyPanelAction(int32 Command)
         AwaitingKey=FieldKeys()[Command].Action;
     bRestoreKeys=false;
 }
+FString ARidgeController::GridDragHint()const
+{
+    // R is a grid command. The field reload binding does not apply here.
+    if(bAway)return {};
+    return TEXT("R 旋转    ")+(bPointerHints?FString(TEXT("右键")):KeyName(EKeys::Escape))+TEXT(" 取消");
+}
+
 bool ARidgeController::BindingEvent(const FInputKeyEventArgs& Event,FKey& Out)
 {
     const FKey K=Event.Key;
+    if(!bAway&&(Event.Event==IE_Pressed||Event.Event==IE_DoubleClick))
+        bPointerHints=K.IsMouseButton()||K==EKeys::MouseScrollUp||K==EKeys::MouseScrollDown;
     if(const auto* Down=PressedBindings.Find(K))
     {
         Out=*Down;
@@ -295,11 +304,11 @@ void ARidgeHUD::KeyPanel(ARidgeController* PC)
         Type(TEXT("当前版本未接入聊天频道。"),X+132,Y+282,600,18,Paper);
     }
     Panel(X+32,Y+555,868,1,Rule);
-    const FString Help=PC->AwaitingKey.IsValid()?TEXT("Esc 取消    /    Backspace 恢复此项    /    已占用的按键会互换"):
-        TEXT("点选操作后按新键    /    已占用的按键会互换    /    Tab 切换分类");
+    const FString Help=PC->AwaitingKey.IsValid()?TEXT("按新键，冲突时互换    Backspace 恢复此项    Esc 取消"):
+        PC->KeyGroup==3?TEXT("Tab 切换分类"):PC->bPointerHints?TEXT("点击要修改的操作"):TEXT("Tab 切换分类，点选操作改键");
     Type(PC->KeyFeedback.IsEmpty()?Help:PC->KeyFeedback,X+34,Y+576,862,16,PC->KeyFeedback.IsEmpty()?Paper:Warm);
     Box(X+32,Y+599,380,42,PC->bRestoreKeys?TEXT("确认恢复全部默认按键"):TEXT("恢复默认按键"),EKeys::F10,PC->bRestoreKeys);
     Buttons.Last().Index=-2;
-    Box(X+429,Y+599,471,42,PC->bRestoreKeys?TEXT("Esc   取消恢复"):TEXT("Esc   返回设置"),EKeys::F10);
+    Box(X+429,Y+599,471,42,PC->AwaitingKey.IsValid()?TEXT("按 Esc 取消改键"):PC->bRestoreKeys?TEXT("Esc   取消恢复"):TEXT("Esc   返回设置"),EKeys::F10);
     Buttons.Last().Index=-1;
 }

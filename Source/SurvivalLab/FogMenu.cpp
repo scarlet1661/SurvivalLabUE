@@ -23,7 +23,7 @@ void ARidgeHUD::FogMenu(ARidgeController* PC,AFogRun* Run)
             Type(FString::Printf(TEXT("保留已保管的 %d 件物资   ·   %d CR"),W.SafeCount(),W.SavedValue()),X+106,Y+165,564,17,Paper);
         else Type(S.bPractice?TEXT("下次演练将重新开始"):TEXT("本局没有已保管的物资"),X+106,Y+165,564,17,Paper);
         Panel(X+36,Y+208,632,1,Rule);
-        Box(X+36,Y+234,311,54,TEXT("Esc  取消，回暂停菜单"),EKeys::Escape,true);
+        Box(X+36,Y+234,311,54,PC->KeyName(EKeys::Escape)+TEXT("  回暂停菜单"),EKeys::Escape,true);
         Box(X+357,Y+234,311,54,S.bPractice?TEXT("Enter  结束演练"):TEXT("Enter  确认放弃"),EKeys::Enter);
         Panel(X+357,Y+286,311,2,Alert);
         Box(X+36,Y+302,632,41,TEXT("F6  暂存并回训练场    ·    退出游戏后暂存失效"),EKeys::F6);
@@ -47,7 +47,7 @@ void ARidgeHUD::FogMenu(ARidgeController* PC,AFogRun* Run)
             {Keys({EKeys::SpaceBar}),TEXT("按下即跳，近障长按翻越或攀爬")},
             {Keys({EKeys::Q,EKeys::E}),TEXT("探身    Alt + 左右移动可跨步")},
             {Keys({EKeys::MiddleMouseButton}),TEXT("自由观察    配合瞄准可单手指向")},
-            {Keys({EKeys::LeftMouseButton,EKeys::RightMouseButton}),TEXT("射击、瞄准    也可用 J 和 K")},
+            {Keys({EKeys::LeftMouseButton,EKeys::RightMouseButton}),TEXT("射击、瞄准")},
             {Keys({EKeys::H,EKeys::One,EKeys::Three,EKeys::Nine,EKeys::Zero}),TEXT("换手、射击模式、主武器、手枪、刀")},
             {Keys({EKeys::R}),TEXT("换匣    打空且无备用实弹匣时可逐发压弹")},
             {Keys({EKeys::Five,EKeys::Six}),TEXT("取出手雷或闪光弹    交互键收回")},
@@ -80,9 +80,10 @@ void ARidgeHUD::FogMenu(ARidgeController* PC,AFogRun* Run)
         }
         Panel(X+34,Y+557,1083,1,Rule);
         Glyph(Icon::Pin,X+37,Y+589,23,Moss);
-        Type(TEXT("双击 ")+PC->KeyName(EKeys::O)+TEXT("  区域与撤离口    L  锁定视角    ")+PC->KeyName(EKeys::N)+TEXT("  动作镜头    ")+PC->KeyName(EKeys::Escape)+TEXT("  返回"),X+72,Y+601,686,18,Ivory);
+        Type(TEXT("右键物品查看操作，Alt + 右键看图鉴。双击背包里的步枪或防弹衣改装。"),X+72,Y+585,700,17,Ivory);
+        Type(TEXT("双击 ")+PC->KeyName(EKeys::O)+TEXT(" 查看撤离口    L 锁定视角    ")+PC->KeyName(EKeys::N)+TEXT(" 动作镜头"),X+72,Y+613,700,16,Paper);
         if(PC->PanelReturn==EFogPage::Pause)
-            ActionButton(X+791,Y+576,325,51,TEXT("Esc  返回暂停菜单"),EKeys::Escape);
+            ActionButton(X+791,Y+576,325,51,PC->KeyName(EKeys::Escape)+TEXT("  返回暂停菜单"),EKeys::Escape);
         else ActionButton(X+791,Y+576,325,51,TEXT("Enter  返回行动"),EKeys::Enter);
         return;
     }
