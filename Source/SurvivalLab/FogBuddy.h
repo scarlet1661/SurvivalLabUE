@@ -67,6 +67,9 @@ struct FFogBuddyReport
     UPROPERTY() int32 ActiveItem=-1;
     UPROPERTY() bool bUnexamined=false;
     UPROPERTY() bool bAidStopped=false;
+    UPROPERTY() bool bAidDone=false;
+    UPROPERTY() bool bOwnSupply=false;
+    UPROPERTY() FFogAidPreview RecentAid;
     UPROPERTY() int32 Region=-1;
     UPROPERTY() int32 Bandager=-1;
     UPROPERTY() int32 Gate=-1;
@@ -128,6 +131,6 @@ public:
     int32 Bandager=-1;
     int32 Treatment=-1,Site=-1,Wound=-1,Cell=-1;
     float WakeTime=0.f;
-    double AidStoppedUntil=-1.;
+    double AidStoppedUntil=-1.,AidDoneUntil=-1.;
     bool bDressed=false;
 };

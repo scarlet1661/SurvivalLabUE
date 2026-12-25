@@ -51,23 +51,24 @@ void FClinicCanvas::Overlay()const
     }
     const bool Noted=Control.NoteUntil>Control.GetWorld()->GetRealTimeSeconds()&&!Control.Feedback.IsEmpty();
     const auto* Focus=UI.Tip>=0?UI.Find(Act::SelectPart,UI.Tip):nullptr;
-    FString Note=Focus?Focus->Hint:Noted?Control.Feedback:UI.Help;
+    FString Note=Noted?Control.Feedback:Focus?Focus->Hint:UI.Help;
     if(Note.IsEmpty())
     {
         if(Control.Page==Page::Gear)Note=TEXT("拖放    /    R 旋转    /    Ctrl 单击转移    /    Ctrl 拖动拆分    /    右键操作");
         else if(Control.Page==Page::Self)Note=TEXT("本人检查    /    反引号快速打开");
         else if(Control.Page==Page::Course)Note=TEXT("上下选择    /    Enter 使用    /    Del 放下");
-        else Note=TEXT("H 重出血     B 轻出血     F 骨折     S 肿胀     × 缺失     /     上下选择   Enter 确认");
+        else if(!S.Job.Active())Note=TEXT("上下选择部位    Enter 确认");
     }
     Text(Note,34,735,933,16,Noted?.99f:.77f);
     if(S.Job.Active()&&Control.Page!=Page::Self&&Control.Page!=Page::Course&&Control.Page!=Page::Care&&Control.Page!=Page::Supply)
     {
-        Text(TEXT("人偶 · ")+Tables.Remedies[S.Job.Item].Label+FString::Printf(TEXT("  %.1f s"),S.Job.Remaining/S.WorkSpeed()),982,733,197,16,.94f,1);
-        Meter(985,751,194,1.-S.Job.Remaining/S.Job.Total,.91f,2);
+        Text(TEXT("人偶 · ")+Tables.Regions[S.Job.Region].Label+TEXT(" · ")+Tables.Remedies[S.Job.Item].Label+
+             FString::Printf(TEXT("  %.1f 秒"),S.Job.Remaining/S.WorkSpeed()),973,733,215,16,.94f,1);
+        Meter(978,751,208,1.-S.Job.Remaining/S.Job.Total,.91f,2);
         if(UI.Confirm<0&&!UI.bMenu)Button(1201,716,131,37,TEXT("停止处置"),Act::Cancel);
     }
     else if(Control.Page==Page::Care)
-        Text(TEXT("仅用训练药品   /   不扣 CR"),980,735,352,16,.84f,1,true);
+        Text(S.Job.Active()?(S.Job.Stack?TEXT("完成扣 1 件 · 中断不扣"):TEXT("训练币已扣 · 停止不退")):TEXT("人偶用药 · 不扣训练币"),980,735,352,16,.84f,1,true);
     else if(Control.Page!=Page::Self&&Control.Page!=Page::Gear&&Control.Page!=Page::Course)
         Text(FString::Printf(TEXT("人偶诊疗    %d 训练 CR"),S.Credit),980,735,352,16,.84f,1,true);
 }

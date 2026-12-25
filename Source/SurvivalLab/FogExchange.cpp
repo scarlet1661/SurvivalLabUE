@@ -433,7 +433,8 @@ void AFogRun::Abort(FFogRunner& Who)
     if(Who.Activity==EFogActivity::Mend)
     {
         if(Who.Body.IsValid())Who.Body->Pose.Aid.bActive=false;
-        if(!Who.Id)Notify(0,FogStore::Label(Who.DressingItem)+TEXT(" · 本次处理已中断，未消耗"));
+        if(!Who.Id)Notify(0,FString::Printf(TEXT("本人 · %s · %s    已中断 · 未消耗"),
+            Who.Condition.Obscured()?TEXT("伤情待查"):FFogBodyState::Name(Who.DressingSite),*FogStore::Label(Who.DressingItem)));
     }
     if(Who.Activity==EFogActivity::Transcribe)
     {

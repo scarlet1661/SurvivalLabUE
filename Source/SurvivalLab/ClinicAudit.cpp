@@ -237,12 +237,16 @@ void Clinic::Audit(const FClinicTuning& Tables,TFunctionRef<void(bool,const TCHA
         TEXT("reject duplicate use, moving or discarding the reserved stack"));
     D.Interrupt(&Storage,TEXT("测试取消"));
     Test(Storage.Find(Roll)->Count==4&&!Storage.Find(Roll)->bReserved&&S.Credit==5000,TEXT("packed cancellation releases unused stock"));
+    Test(!S.Treated.IsEmpty()&&S.Treated[0].Contains(TEXT("人偶"))&&S.Treated[0].Contains(TEXT("未扣药")),
+         TEXT("training history distinguishes a cancelled reservation"));
     D.StartJob(Bandage,LeftArm,Second,&Storage,Roll);S.Selection=1;S.WoundId=-1;
     Run(D,3.,&Storage);
     Test(S.Parts[LeftArm].Wound(First)->bBleeding&&!S.Parts[LeftArm].Wound(Second)->bBleeding&&
         Storage.Find(Roll)->Count==3&&S.Credit==5000,TEXT("capture exact ID; changing selection cannot redirect payment or treatment"));
+    Test(!S.Treated.IsEmpty()&&S.Treated[0].Contains(TEXT("完成 · 药品 −1")),TEXT("treatment history marks actual consumption"));
     D.StartJob(Bandage,LeftArm,First);D.Interrupt(nullptr,TEXT("取消"));
     Test(S.Credit==4900&&S.Parts[LeftArm].Wound(First)->bBleeding,TEXT("clinic cancellation is paid at start"));
+    Test(!S.Treated.IsEmpty()&&S.Treated[0].Contains(TEXT("已扣100 CR")),TEXT("training history keeps the paid cancellation price"));
     S.Credit=99;
     Test(!D.StartJob(Bandage,LeftArm,First)&&S.Credit==99,TEXT("insufficient funds"));
     S.Credit=100;S.Confusion=S.Dizziness=100;

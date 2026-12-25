@@ -10,7 +10,7 @@ void FClinicCanvas::Wounds(float X,float Y,float W,int Count)const
     for(auto& Part:S.Parts)for(auto& Wound:Part.Wounds)Rows.Add(&Wound);
     Rows.Sort([](const FClinicWound& A,const FClinicWound& B){return A.Id>B.Id;});
     const int First=FMath::Clamp(UI.Scroll,0,FMath::Max(0,Rows.Num()-Count));
-    Group(X,Y,W,TEXT("伤口记录"),Rows.Num()?FString::Printf(TEXT("%d / %d    滚轮"),First+1,Rows.Num()):TEXT("0"));
+    Group(X,Y,W,TEXT("人偶伤口"),Rows.Num()?FString::Printf(TEXT("%d / %d    滚轮"),First+1,Rows.Num()):TEXT("0"));
     if(Rows.IsEmpty())Text(TEXT("没有伤口"),X,Y+58,W,16,.65f);
     for(int I=0;I<Count&&First+I<Rows.Num();I++)
     {
@@ -20,7 +20,7 @@ void FClinicCanvas::Wounds(float X,float Y,float W,int Count)const
         Box(X,T,W,39,On?.276f:Over(X,T,W,39)?.232f:.144f);
         if(On)Box(X,T,3,39,.99f);
         Text(FString::Printf(TEXT("#%d   %s"),Wound.Id,*Tables.Regions[Wound.Region].Label),X+10,T+19,106,16,.96f,0,true);
-        const FString State=Wound.bBleeding?FString::Printf(TEXT("%s   %.0f / min"),Wound.bHeavy?TEXT("重"):TEXT("轻"),Wound.Rate()):
+        const FString State=Wound.bBleeding?FString::Printf(TEXT("%s   %.1f / 分"),Wound.bHeavy?TEXT("重"):TEXT("轻"),Wound.Rate()):
             Wound.bHeavy?TEXT("重   已闭合"):TEXT("轻   已闭合");
         Text(State,X+123,T+19,112,15,.84f);
         const FString Result=Wound.bSwollen?TEXT("肿胀"):Wound.bProtected?TEXT("已保护"):
@@ -36,7 +36,7 @@ void FClinicCanvas::Therapy(bool Packed)const
     if(Packed)
     {
         Wounds(844,149,488,3);
-        Group(844,335,488,TEXT("我的训练药品"),TEXT("拖给人偶 · 完成后扣 1 件"));
+        Group(844,335,488,TEXT("训练药品"),TEXT("给人偶 · 完成扣 1 件"));
         // Physical stacks keep their own serial even when their kind matches.
         int I=0;
         const int First=FMath::Clamp(UI.Tab*12,0,FMath::Max(0,(Bag.Items.Num()-1)/12*12));
@@ -56,7 +56,7 @@ void FClinicCanvas::Therapy(bool Packed)const
         }
         if(!I)
         {
-            Text(TEXT("训练背包没有药品"),844,421,488,18,.746f,.5f);
+            Text(TEXT("缺药 · 从训练背包领取"),844,421,488,18,.746f,.5f);
             SetPage(953,454,270,TEXT("到训练背包领取"),Page::Gear);
         }
         if(Bag.Items.Num()>12)
@@ -95,9 +95,9 @@ void FClinicCanvas::Therapy(bool Packed)const
         const FString Source=Job.Stack?FString(TEXT("训练药品 ×1 · 已预留")):FString::Printf(TEXT("已扣 %d 训练 CR"),Job.Paid);
         Text(TEXT("人偶 · ")+Tables.Regions[Job.Region].Label+TEXT(" / ")+Tables.Remedies[Job.Item].Label+TEXT(" / ")+Source,
             844,614,408,16,.92f,0,true);
-        Text(FString::Printf(TEXT("%.1f s"),Left),1258,614,74,16,.94f,1);
+        Text(FString::Printf(TEXT("%.1f 秒"),Left),1258,614,74,16,.94f,1);
         Meter(844,631,488,1.-Job.Remaining/Job.Total,.93f,4);
-        Button(844,650,488,41,TEXT("停止处置"),Act::Cancel);
+        Button(844,650,488,41,Job.Stack?TEXT("停止处置 · 不扣药品"):TEXT("停止处置 · 费用不退"),Act::Cancel);
     }
     else if(Tables.Remedies.IsValidIndex(Kind))
     {
@@ -116,6 +116,8 @@ void FClinicCanvas::Therapy(bool Packed)const
     }
     else if(Packed)
     {
+        if(Tables.Regions.IsValidIndex(S.Selection))Text(TEXT("人偶 · ")+Tables.Regions[S.Selection].Label+
+            (Bag.Items.IsEmpty()?TEXT("    缺少训练药品"):TEXT("    请选择训练药品")),844,621,488,16,.88f,0,true);
         SetPage(844,650,488,TEXT("查看诊疗服务"),Page::Supply);
     }
 }

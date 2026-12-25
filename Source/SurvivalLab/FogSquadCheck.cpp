@@ -274,10 +274,12 @@ void ARidgeController::RescueBench()
         if(!Lead)Hotkey(EKeys::X);
         break;
     case 6:
-        Require(Report.bAidStopped&&Report.ActiveItem<0&&Report.Phase==0,
+        Require(Report.bAidStopped&&!Report.bAidDone&&Report.ActiveItem<0&&Report.Phase==0&&
+            Report.RecentAid.Patient==1&&Report.RecentAid.Region==Clinic::LeftArm&&
+            Report.RecentAid.Item==FogStore::Patch&&Report.bOwnSupply==Lead,
             TEXT("interruption clears progress and never leaves a current item"));
         Require(Report.Supplies==2&&Report.Bandager<0&&(Lead||Report.bBleed),TEXT("interruption preserves wound and resources"));
-        Hotkey(EKeys::X);
+        Capture(TEXT("stopped"));Hotkey(EKeys::X);
         break;
     case 21:
         Require(Lead&&Report.Assistance.For(Peer.Id),TEXT("helper can retry after both clients acknowledged stop"));
@@ -286,11 +288,14 @@ void ARidgeController::RescueBench()
     case 7:if(Lead)Hotkey(EKeys::G);break;
     case 8:
         Require(!Report.bBleed&&Report.Supplies==(Lead?1:2)&&(Lead?Peer.bDown:Me.bDown),TEXT("only the rescuer spent one dressing before wake"));
+        Require(Report.bAidDone&&!Report.bAidStopped&&Report.RecentAid.Patient==1&&Report.RecentAid.Region==Clinic::LeftArm&&
+            Report.RecentAid.Item==FogStore::Patch&&Report.bOwnSupply==Lead,TEXT("both receipts identify patient, site and actual payer"));
         if(Lead)
         {
             Require(Report.Assistance.For(Peer.Id)&&Report.Assistance.Item==FFogAidPreview::Wake,TEXT("wake explicitly costs no supply"));
             Capture(TEXT("wake"));Hotkey(EKeys::G);
         }
+        else Capture(TEXT("receipt"));
         break;
     case 9:
         Require(!(Lead?Peer.bDown:Me.bDown)&&(Lead||Report.Awareness>=30),TEXT("recover consciousness without dummy"));

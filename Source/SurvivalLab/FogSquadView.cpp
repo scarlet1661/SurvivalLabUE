@@ -140,7 +140,7 @@ void ARidgeHUD::SquadView(ARidgeController* PC,ARidgeCharacter* Ch)
     auto CareLine=[](int Item,int Region,bool Hidden)
     {
         if(Item<0)return FString(TEXT("唤醒 · 不耗物资"));
-        return FogStore::Label(Item)+TEXT(" ×1 · ")+(Hidden?TEXT("伤情待查"):FFogBodyState::Name(Region));
+        return FString(Hidden?TEXT("伤情待查"):FFogBodyState::Name(Region))+TEXT(" · ")+FogStore::Label(Item)+TEXT(" ×1");
     };
     if(Info.Personal.For(Here.Id)&&!Ch->Buddy->Busy())
     {
@@ -153,7 +153,8 @@ void ARidgeHUD::SquadView(ARidgeController* PC,ARidgeCharacter* Ch)
         Type(Info.bUnexamined?FString(TEXT("—")):FString::Printf(TEXT("%d"),Info.HP),82,Y+28,62,28,Ivory,Dial);
         Type(Info.bUnexamined?FString(TEXT("本人 · 伤情待查")):
             FString::Printf(TEXT("意识 %d  /  快取急救包 %d"),Info.Awareness,Info.Supplies),145,Y+27,206,16,Paper,Heavy);
-        Type(Solo?(Info.bBleed?TEXT("出血    B  自救"):TEXT("B  自救")):
+        Type(Here.bDown?(Solo?TEXT("无法自救"):Here.bAsking?TEXT("已呼叫支援    H  取消"):TEXT("H  呼叫支援")):
+            Solo?(Info.bBleed?TEXT("出血    B  自救"):TEXT("B  自救")):
             Here.bAsking?(Info.bBleed?TEXT("出血    已呼叫支援    H  取消"):TEXT("已呼叫支援    H  取消")):Info.bBleed?TEXT("出血    B  自救    H  呼叫支援"):TEXT("H  呼叫支援    B  自救"),48,Y+60,290,15,Info.bBleed?Alert:Steel,Heavy);
         const int Crate=Target.Crate;
         const bool Copying=Ch->Buddy->Cargo.Copy>0&&Ch->Buddy->Cargo.Copy<100;
@@ -176,7 +177,7 @@ void ARidgeHUD::SquadView(ARidgeController* PC,ARidgeCharacter* Ch)
                     FString::Printf(TEXT("队友 %02d 正在救治你"),Info.Bandager+1);
                 Tip+=TEXT("    ·    X 停止");
                 Detail=CareLine(Info.ActiveItem,Info.Region,Info.bUnexamined&&(!Giving||Here.Helping==Here.Id));
-                if(Info.ActiveItem>=0)Detail+=Giving?TEXT(" · 我的快取"):TEXT(" · 队友的快取");
+                if(Info.ActiveItem>=0)Detail+=Giving?TEXT(" · 完成扣我的快取"):TEXT(" · 完成扣队友快取");
             }
             else if(Offering)Detail=CareLine(Info.Assistance.Item,Info.Assistance.Region,false)+
                 (Info.Assistance.Item>=0?TEXT(" · 我的快取"):TEXT(""));
@@ -195,10 +196,20 @@ void ARidgeHUD::SquadView(ARidgeController* PC,ARidgeCharacter* Ch)
             Type(Tip,Mid-200,Y+41,400,18,Ivory,Heavy,.5f);
             if(Info.Phase>0)Panel(Mid-212,Y+63,4.24f*Info.Phase,3,Moss);
         }
-        if(!Ch->Buddy->Busy())
+        if(Info.bAidDone||Info.bAidStopped||!Ch->Buddy->Busy())
         {
             const float At=Y-(Detail.IsEmpty()?14:32);
-            if(Info.bAidStopped)Type(TEXT("本次救治中断 · 未扣物资"),Mid-220,At,440,16,Warm,Heavy,.5f);
+            if((Info.bAidStopped||Info.bAidDone)&&Info.RecentAid.Item>=0)
+            {
+                const auto& Last=Info.RecentAid;
+                const bool Self=Last.Patient==Here.Id;
+                const FString Who=Self?TEXT("本人"):FString::Printf(TEXT("队友 %02d"),Last.Patient+1);
+                const auto Site=Self&&Info.bUnexamined?TEXT("伤情待查"):FFogBodyState::Name(Last.Region);
+                const auto Result=Info.bAidStopped?TEXT("已中断 · 未扣物资"):Info.bOwnSupply?TEXT("已完成 · 我的快取 −1"):TEXT("已完成 · 队友快取 −1");
+                Panel(Mid-278,At-15,556,30,Veil);
+                Type(Who+TEXT(" · ")+Site+TEXT(" · ")+FogStore::Label(Last.Item)+TEXT("    ")+Result,
+                     Mid-278,At,556,16,Info.bAidStopped?Warm:Moss,Heavy,.5f);
+            }
             else if(PC->MessageEnd>GetWorld()->GetRealTimeSeconds())Type(PC->Message,Mid-300,At,600,16,Warm,Heavy,.5f);
         }
     }

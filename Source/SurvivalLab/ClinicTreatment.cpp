@@ -99,7 +99,15 @@ void FClinicSim::Interrupt(FClinicBag* Bag,const FString& Reason)
 {
     if(!S.Job.Active())return;
     if(S.Job.Stack&&Bag)Bag->Release(S.Job.Stack,false);
-    S.Report(Rules->Remedies[S.Job.Item].Label+TEXT("   已中断   ")+Reason,true);
+    const auto& Job=S.Job;
+    FString Note=Rules->Regions[Job.Region].Label+TEXT(" · ")+Rules->Remedies[Job.Item].Label+TEXT(" 中断 · ")+Reason;
+    if(S.bDummy)
+    {
+        if(Job.Stack)Note+=TEXT(" · 未扣药");
+        else if(Job.Paid)Note+=FString::Printf(TEXT(" · 已扣%d CR"),Job.Paid);
+        Note=TEXT("人偶 · ")+Note;
+    }
+    S.Report(Note,true);
     S.Job=FClinicJob();
 }
 
@@ -111,7 +119,7 @@ void FClinicSim::Complete(FClinicBag* Bag)
     FClinicWound* W=Part.Wound(Job.WoundId);
     if(Job.Item==Clinic::Splint&&(Part.bLost||Part.Fracture<=0))
     {
-        S.Credit+=Job.Paid;
+        S.Credit+=Job.Paid;S.Job.Paid=0;
         Interrupt(Bag,TEXT("固定目标失效   已退回"));return;
     }
     if(Job.WoundId>0&&(!W||!AcceptsWound(Job.Item,*W)))
@@ -139,6 +147,11 @@ void FClinicSim::Complete(FClinicBag* Bag)
     }
     const FString Where=Job.WoundId>0?FString::Printf(TEXT("   %s #%d"),*Rules->Regions[Job.Region].Label,Job.WoundId):
         Job.Item==Clinic::Splint?TEXT("   ")+Rules->Regions[Job.Region].Label:FString();
-    S.Report(Rules->Remedies[Job.Item].Label+Where+TEXT("   已完成"),true);
+    if(S.bDummy)
+    {
+        const auto Result=Job.Stack?FString(TEXT("完成 · 药品 −1")):FString::Printf(TEXT("完成 · 已扣%d CR"),Job.Paid);
+        S.Report(TEXT("人偶 · ")+Rules->Regions[Job.Region].Label+TEXT(" · ")+Rules->Remedies[Job.Item].Label+TEXT(" ")+Result,true);
+    }
+    else S.Report(Rules->Remedies[Job.Item].Label+Where+TEXT("   已完成"),true);
     S.Job=FClinicJob();
 }

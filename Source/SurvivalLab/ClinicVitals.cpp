@@ -26,10 +26,10 @@ FClinicCanvas::FIndicators FClinicCanvas::Indicators(const FClinicRecord& Record
     {
         if(N>0)Out.Add(FIndicator{N,Tag,Hint});
     };
-    Add(Heavy,TEXT("H 重出血"),TEXT("每个重伤单独流失生命，加压绷带每次处理一处"));
-    Add(Light,TEXT("B 轻出血"),TEXT("绷带每次处理一处轻出血"));
-    Add(Bones,TEXT("F 骨折"),TEXT("夹板每次减轻一级，断裂需要两次"));
-    Add(Swollen,TEXT("S 肿胀"),TEXT("此处暂停恢复，可选择对应伤口处理"));
+    Add(Heavy,TEXT("重出血"),TEXT("H · 每个重伤单独流失生命，加压绷带每次处理一处"));
+    Add(Light,TEXT("轻出血"),TEXT("B · 绷带每次处理一处轻出血"));
+    Add(Bones,TEXT("骨折"),TEXT("F · 夹板每次减轻一级，断裂需要两次"));
+    Add(Swollen,TEXT("肿胀"),TEXT("S · 此处暂停恢复，可选择对应伤口处理"));
     Add(Locks,TEXT("局部锁定"),TEXT("局部危急，需要辅助恢复至四分之一"));
     Add(Record.bGlobalLock,TEXT("全身锁定"),TEXT("全身恢复暂停，输注达到 25 生命后解除"));
     Add(Worst>10,TEXT("疼痛"),TEXT("局部疼痛会影响持枪"));
@@ -95,9 +95,9 @@ void FClinicCanvas::Personal()const
 {
     const bool Hidden=Player.bUnknown;
     Text(TEXT("个人生命体征"),34,107,330,24,.96f,0,true);
-    Text(TEXT("仅查看    /    训练药品用于人偶"),375,108,416,16,.67f);
+    Text(TEXT("本人只读 · 训练药品仅供人偶"),375,108,416,16,.67f);
     Text(Clinic::Time(Player.Clock),1141,106,191,20,.88f,1,true);
-    Group(427,149,481,TEXT("本人检查"),Hidden?TEXT("正在确认"):Player.Status());
+    Group(427,149,481,TEXT("本人检查"),Hidden?(Player.bInspecting?TEXT("检查中"):TEXT("待检查")):Player.Status());
     Group(941,149,391,TEXT("防弹插板"),Bag.Plate==2?TEXT("岩灰"):Bag.Plate==1?TEXT("标准"):TEXT("未穿戴"));
     const double Plates[]={double(Bag.Front),double(Bag.Rear)};
     for(int I=0;I<2;I++)
@@ -112,23 +112,23 @@ void FClinicCanvas::Personal()const
     if(Hidden)
     {
         Text(TEXT("未知"),427,242,259,46,.95f,0,true);
-        Text(TEXT("请保持此页打开"),427,322,352,19,.86f);
+        Text(TEXT("检查进度"),427,322,352,19,.86f);
         Number(FString::Printf(TEXT("%.0f%%"),Player.Inspection*100.),779,322,129,22,.93f);
         Meter(427,349,481,Player.Inspection,.92f,6,32);
-        Text(TEXT("离开页面会中止检查"),427,391,481,16,.66f);
+        Text(TEXT("离开会中断检查"),427,391,481,16,.66f);
     }
     else
     {
         Number(FString::Printf(TEXT("%.0f"),Player.HP),427,236,143,62,.99f,0);
-        Text(FString::Printf(TEXT("IS 消耗 %.1f    /    %s"),100.-Player.HP,
-            Player.bGlobalLock?TEXT("锁定"):Player.Drain()>0.?TEXT("流失"):TEXT("稳定")),588,249,320,16,.8f,1);
+        Text(FString::Printf(TEXT("已损失生命 %.1f    /    %s"),100.-Player.HP,
+            Player.bGlobalLock?TEXT("恢复锁定"):Player.Drain()>0.?TEXT("流失"):TEXT("稳定")),588,249,320,16,.8f,1);
         Meter(427,285,481,Player.HP*.01,.91f,6,16);
         const double Values[]={Player.Awareness,Player.Oxygen(),Player.Fatigue,Player.Shock,Player.Food,Player.Water,
             Player.Fear,Player.Dizziness,Player.Confusion,Player.Clarity,Player.Composure,Player.Abilities().Handling};
         const TCHAR* Names[]={TEXT("意识"),TEXT("氧气"),TEXT("疲劳"),TEXT("休克"),TEXT("饱腹"),TEXT("水分"),TEXT("恐惧"),
             TEXT("眩晕"),TEXT("混乱"),TEXT("清晰"),TEXT("镇定"),TEXT("操控")};
         for(int I=0;I<12;I++)Numeric(427+(I%3)*166,332+(I/3)*60,147,Names[I],Values[I]);
-        Group(427,574,481,TEXT("异常状态"),FString::Printf(TEXT("流失  %.1f / min"),Player.Drain()));
+        Group(427,574,481,TEXT("异常状态"),FString::Printf(TEXT("生命流失 %.1f / 分"),Player.Drain()));
         Conditions(427,612,481);
     }
     Group(941,355,391,TEXT("最近记录"),Hidden?TEXT("检查后可见"):TEXT("训练场"));
@@ -142,7 +142,7 @@ void FClinicCanvas::Personal()const
 void FClinicCanvas::Patient()const
 {
     const auto& Profile=Bag.Profiles[Bag.Profile];
-    Group(844,149,488,TEXT("命中模拟"),FString::Printf(TEXT("%s     P %d   /   D %d"),*Profile.Label,Profile.Pen,Profile.Damage));
+    Group(844,149,488,TEXT("人偶 · 命中模拟"),FString::Printf(TEXT("%s  穿透 %d  伤害 %d"),*Profile.Label,Profile.Pen,Profile.Damage));
     int Count=0;
     for(int I=0;I<=Clinic::Skin;I++)if(Clinic::Covers(S.Selection,I))Count++;
     const int Columns=FMath::Min(4,Count);
@@ -156,7 +156,12 @@ void FClinicCanvas::Patient()const
     Button(844,270,232,40,UI.bDirect?TEXT("点模型直接命中"):TEXT("点模型选择部位"),Act::None,0,0,
         UI.bDirect,TEXT("拖动只旋转，单击按真实网格判定"),true,Tap::Direct);
     Button(1083,270,249,40,TEXT("施加命中"),Act::Apply,0,0,true,{},S.Alive()&&S.Valid(S.Selection));
-    Group(844,335,488,TEXT("生命体征"),FString::Printf(TEXT("IS %.1f   /   流失 %.1f 每分"),100.-S.HP,S.Drain()));
+    if(S.bUnknown)
+    {
+        Group(844,335,488,TEXT("人偶 · 生命体征"),S.bInspecting?TEXT("检查中"):TEXT("伤情未知"));
+        return;
+    }
+    Group(844,335,488,TEXT("人偶 · 生命体征"),FString::Printf(TEXT("损失 %.1f · 流失 %.1f / 分"),100.-S.HP,S.Drain()));
     const double Values[]={S.Awareness,S.Oxygen(),S.Fatigue,S.Shock,S.Food,S.Water,S.Fear,S.Dizziness,S.Confusion,S.Clarity,S.Composure,S.Abilities().Handling};
     const TCHAR* Names[]={TEXT("意识"),TEXT("氧气"),TEXT("疲劳"),TEXT("休克"),TEXT("饱腹"),TEXT("水分"),TEXT("恐惧"),
         TEXT("眩晕"),TEXT("混乱"),TEXT("清晰"),TEXT("镇定"),TEXT("操控")};

@@ -65,8 +65,13 @@ bool AFogRun::BeginCare(int32 Id,int32 Site,int32 Item,int32 Index,bool Pocket)
     const int Use=W.Condition.Treatment(Item,Site,Wound);
     if(Use==INDEX_NONE||!W.AvailableCare(Item))
     {
-        Notify(Id,Item==FogStore::Water?W.AvailableCare(Item)?TEXT("水分充足。"):TEXT("没有饮水。"):
-            W.Condition.Obscured()?TEXT("按 B 检查伤势。"):TEXT("无适用的补给。按 B 查看伤情。"));
+        const auto Where=W.Condition.Obscured()?TEXT("伤情待查"):FFogBodyState::Name(Site);
+        FString Reason;
+        if(FogStore::IsCare(Item)&&!W.AvailableCare(Item))Reason=TEXT("缺少")+FogStore::Label(Item);
+        else if(Item==FogStore::Water)Reason=TEXT("当前无法饮水");
+        else if(W.Condition.Obscured())Reason=TEXT("按 B 检查伤势");
+        else Reason=FogStore::IsCare(Item)?FogStore::Label(Item)+TEXT("不适用"):FString(TEXT("无适用补给"));
+        Notify(Id,FString(TEXT("本人 · "))+Where+TEXT("    ")+Reason);
         return false;
     }
     if(Index==INDEX_NONE)
@@ -107,7 +112,12 @@ void AFogRun::FinishCare(FFogRunner& W)
     const int K=W.DressingItem,Site=W.DressingSite,Slot=W.DressingIndex;
     auto* Ch=W.Body.Get();
     if(!Ch||!Ch->Vitals||!Ch->Pack())return;
-    auto Reject=[&](){Notify(W.Id,TEXT("处理已取消，补给未消耗。"));};
+    auto Receipt=[&](const TCHAR* Result)
+    {
+        const auto Where=W.Condition.Obscured()?TEXT("伤情待查"):FFogBodyState::Name(Site);
+        Notify(W.Id,FString(TEXT("本人 · "))+Where+(W.bFromPocket?TEXT(" · 快取 "):TEXT(" · 背包 "))+Label(K)+Result);
+    };
+    auto Reject=[&](){Receipt(TEXT("    已取消 · 未消耗"));};
     auto& Sim=W.Condition.Sim;
     auto& S=Sim.S;
     const auto Job=S.Job;
@@ -131,5 +141,5 @@ void AFogRun::FinishCare(FFogRunner& W)
     Ch->Vitals->Status.Hydration=S.Water;
     if(K==Patch||K==CareSeal||K==CareGauze||K==CareBrace)++W.Saves;
     ApplyCargo(W);Ch->ItemCue(K,true);
-    Notify(W.Id,FString(W.bFromPocket?TEXT("本人快取 · "):TEXT("本人背包 · "))+Label(K)+TEXT(" −1"));
+    Receipt(TEXT(" −1    已完成"));
 }

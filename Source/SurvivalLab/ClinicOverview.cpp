@@ -106,9 +106,14 @@ void FClinicCanvas::Body()const
     {
         const auto& Part=Data.Parts[I];
         Info[I]=Tables.Regions[I].Label+TEXT("    ");
-        if(Data.bUnknown){Info[I]+=TEXT("未知");continue;}
+        if(Data.bUnknown){Info[I]+=Data.bInspecting?TEXT("检查中 · 未知"):TEXT("未知");continue;}
         const FString HP=Part.bLost?TEXT("×  缺失"):FString::Printf(TEXT("%.0f / %.0f"),Part.Health,Part.Maximum);
         Info[I]+=FString::Printf(TEXT("%s   功能 %.0f   疼痛 %.0f   创伤 %.0f   %s"),*HP,Data.Function(I),Data.Pain(I),Part.Trauma,*Data.Flags(I));
+        const auto Code=Data.Flags(I);
+        if(Code.Contains(TEXT("H")))Info[I]+=TEXT("  H 重出血");
+        if(Code.Contains(TEXT("B")))Info[I]+=TEXT("  B 轻出血");
+        if(Code.Contains(TEXT("F")))Info[I]+=TEXT("  F 骨折");
+        if(Code.Contains(TEXT("S")))Info[I]+=TEXT("  S 肿胀");
     }
     struct FSlice{float H,Inner,Outer;};
     auto Strip=[&](int Region,int Dir,std::initializer_list<FSlice> Shape)
@@ -195,7 +200,23 @@ void FClinicCanvas::Body()const
         if(UI.Tip==I)Box(At+(Side<0?-4:82),Mid-22,4,47,1.f);
         Text(Tables.Regions[I].Label,At+4,Mid-10,74,15,.98f,Side<0?0:1,true);
         Text(Health,At+4,Mid+8,74,14,Focus?.98f:.858f,Side<0?0:1);
-        if(!Data.bUnknown&&!Flags.IsEmpty())Text(Flags,At,Mid+31,82,13,.96f,Side<0?0:1,true);
+        if(!Data.bUnknown&&!Flags.IsEmpty())
+        {
+            // The body map names the most urgent condition. Hover retains every code and count.
+            TArray<FString> Marks;
+            Flags.ParseIntoArrayWS(Marks);
+            Marks.Remove(TEXT("×"));Marks.Remove(TEXT("0"));
+            if(!Marks.IsEmpty())
+            {
+                FString Badge=Marks[0];
+                Badge.ReplaceInline(TEXT("H"),TEXT("重出血"));
+                Badge.ReplaceInline(TEXT("B"),TEXT("轻出血"));
+                Badge.ReplaceInline(TEXT("F"),TEXT("骨折"));
+                Badge.ReplaceInline(TEXT("S"),TEXT("肿胀"));
+                if(Marks.Num()>1)Badge+=FString::Printf(TEXT(" +%d"),Marks.Num()-1);
+                Text(Badge,At,Mid+31,82,13,.96f,Side<0?0:1,true);
+            }
+        }
         Register(At,Mid-22,82,46,Tap::Part,Act::SelectPart,I,0,0,0,Info[I]);
     }
     Details(34,607,358);
@@ -208,7 +229,7 @@ void FClinicCanvas::Details(float X,float Y,float W)const
     if(!Data.Parts.IsValidIndex(Index))return;
     const auto& Part=Data.Parts[Index];
     Group(X,Y,W,Tables.Regions[Index].Label,Data.bUnknown?TEXT("未知"):Part.bLost?TEXT("缺失"):Part.Fracture==2?TEXT("断裂"):Part.Fracture?TEXT("骨折"):Part.bLocked?TEXT("恢复锁定"):Part.Rate()>0?TEXT("出血"):Part.Health<Part.Maximum?TEXT("受伤"):TEXT("完整"));
-    if(Data.bUnknown){Text(TEXT("检查中    /    数值暂不可见"),X,Y+57,W,16,.71f);return;}
+    if(Data.bUnknown){Text(Data.bInspecting?TEXT("检查中 · 暂无读数"):TEXT("伤情未知 · 待检查"),X,Y+57,W,16,.71f);return;}
     Numeric(X,Y+46,106,TEXT("功能"),Data.Function(Index));
     Numeric(X+125,Y+46,106,TEXT("疼痛"),Data.Pain(Index));
     Numeric(X+252,Y+46,106,TEXT("创伤"),Part.Trauma,160);

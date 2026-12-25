@@ -146,9 +146,9 @@ void ARidgeHUD::PersonalCard(ARidgeController* PC)
     }
     if(State.Obscured())
     {
-        Type(TEXT("检查伤势"),R,T+196,420,25,Paper,Heavy);
+        Type(S.bInspecting?TEXT("本人 · 检查中"):TEXT("本人 · 伤情未知"),R,T+196,420,25,Paper,Heavy);
         Meter(R,T+229,420,5,float(S.Inspection),Brass);
-        Type(TEXT("保持检查    /    离开中断"),R,T+264,420,17,Ash);
+        Type(S.bInspecting?TEXT("伤情未知 · 离开会中断检查"):TEXT("等待检查"),R,T+264,420,17,Ash);
         return;
     }
     Type(Away?TEXT("行动记录"):V->Ledger.Cabin.Fed?TEXT("已进食"):TEXT("出发时"),R+203,T+11,218,16,Ash,Body,1);

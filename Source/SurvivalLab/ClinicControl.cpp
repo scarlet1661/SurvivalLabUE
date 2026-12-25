@@ -356,7 +356,8 @@ bool UClinicControl::Process(const FClinicOrder& O,ARidgeCharacter& Self,ARidgeC
     }
     case Act::Cancel:
         if(!S.Job.Active()||Patient.Medic!=Self.Record())return false;
-        Answer(S.Job.Stack?TEXT("人偶用药已停止 · 训练药品未扣"):TEXT("人偶诊疗已停止 · 训练 CR 不退"));
+        Answer(TEXT("人偶 · ")+Tables.Regions[S.Job.Region].Label+TEXT(" · ")+Tables.Remedies[S.Job.Item].Label+
+            (S.Job.Stack?FString(TEXT("    已中断，训练药品未扣")):FString::Printf(TEXT("    已中断，%d 训练 CR 不退"),S.Job.Paid)));
         Sim.Interrupt(Patient.ReservedBag(),TEXT("手动停止"));break;
     case Act::Pause:S.bPaused=!S.bPaused;break;
     case Act::Speed:

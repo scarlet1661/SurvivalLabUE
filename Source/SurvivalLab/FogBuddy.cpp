@@ -275,6 +275,15 @@ void UFogBuddy::Request(AFogRun& Run,EFogAidOrder Action,int32 Target,int32 Prev
         Job.Total=Job.Remaining=FogStore::Product(Treatment).Time*.83;
     }
     AidStoppedUntil=Other->AidStoppedUntil=-1.;
+    // A free wake can follow immediately. It must not replace the receipt
+    // for the dressing before the other player has seen its cost.
+    if(Plan.Item!=FFogAidPreview::Wake)
+    {
+        AidDoneUntil=Other->AidDoneUntil=-1.;
+        Info.RecentAid=Other->Info.RecentAid=Plan;
+        Other->Info.bOwnSupply=Own;
+        Info.bOwnSupply=true;
+    }
     Ch->bClose=false;
     Mark.Helping=Patient->Id;Other->Bandager=Me.Id;
     Ch->ForceNetUpdate();Patient->Body->ForceNetUpdate();
@@ -360,6 +369,7 @@ void UFogBuddy::Step(AFogRun& Run,FFogRunner& W,float Dt)
                 Sim.Complete(nullptr);
                 Hurt->Condition.Project();
                 Run.ApplyCargo(W);
+                AidDoneUntil=Hurt->Body->Buddy->AidDoneUntil=Run.R().Elapsed+2.3;
                 if(Hurt!=&W)++W.Saves;
             }
         }
@@ -414,7 +424,8 @@ void UFogBuddy::Report(AFogRun& Run,FFogRunner& W)
     }
     const int32 Tick=FMath::FloorToInt(Run.R().Elapsed*10.f);
     Info.bUnexamined=W.Condition.Obscured()||S.bUnknown;
-    Info.bAidStopped=AidStoppedUntil>Run.R().Elapsed&&!Busy();
+    Info.bAidStopped=AidStoppedUntil>Run.R().Elapsed;
+    Info.bAidDone=AidDoneUntil>Run.R().Elapsed;
     if(Busy()||W.Activity!=EFogActivity::None)
     {
         Info.Personal={};Info.Assistance={};

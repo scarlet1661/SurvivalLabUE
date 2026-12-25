@@ -166,6 +166,7 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
         if(Size>=6.f&&!Hidden)
             for(int I=1;I<4;++I)Panel(L+I*.25f*Span-.75f,Y,1.5f,Size,Opacity(Dark,.59f));
     };
+    bool bHasCarePrompt=false;
     const auto Trace=Hidden?Stone:Me.Link<30?Alert:FLinearColor(.388f,.88f,.717f);
     if(PC->Page==EFogPage::Field&&!PC->RemedyOpen())
     {
@@ -174,6 +175,7 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
         const bool Warning=!Risk.IsEmpty();
         if(Warning)
         {
+            bHasCarePrompt=true;
             const auto Tint=Hidden?Orange:Alert;
             Plate(A-3,H-41,245,34,Opacity(Carbon,.91f),5);
             Panel(A-3,H-41,3,34,Tint);
@@ -204,7 +206,7 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
         const float Last=Centre-State.Sample(B::Points-1)*15.5f;
         Panel(A+166,Last-2,4,4,Trace);
     }
-    if(Hidden)Type(PC->KeyName(EKeys::B)+TEXT("    检查伤势"),A+87,H+18,172,18,Pearl,Heavy);
+    if(Hidden)Type(bHasCarePrompt?FString(TEXT("暂无读数")):PC->KeyName(EKeys::B)+TEXT("    检查伤势"),A+87,H+18,172,18,Pearl,Heavy);
     else Type(FString::FromInt(FMath::RoundToInt(State.Beat)),A+170,H+18,40,24,Trace,EFogFace::Watch,1);
     if(!Hidden)Type(TEXT("BPM"),A+216,H+20,37,15,Opacity(Trace,.95f),EFogFace::Watch);
     const float K0=A+2;

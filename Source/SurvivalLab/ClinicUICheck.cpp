@@ -192,10 +192,13 @@ void ARidgeController::ClinicUIBench()
         Require(Sim.Job.Active()&&Carry.Num()&&Carry[0].bReserved&&Carry[0].Count==2,TEXT("in treatment, reserved and not spent"));
         Require(Ui->Labels.ContainsByPredicate([](const FString& Label){return Label.Contains(TEXT("训练药品 ×1 · 已预留"));}),
             TEXT("treatment shows reserved training stack"));
+        Require(Ui->Labels.Contains(TEXT("停止处置 · 不扣药品")),TEXT("stopping a reservation shows no medicine charge"));
         TakeFrame(TEXT("care-08-treat"));Click(Op::Cancel);break;
     case 13:
         Require(!Sim.Job.Active()&&Carry.Num()&&!Carry[0].bReserved&&Carry[0].Count==2,TEXT("cancel without consuming"));
-        Require(Bay->Feedback.Contains(TEXT("训练药品未扣")),TEXT("cancel receipt only for this training stack"));
+        Require(Bay->Feedback.Contains(TEXT("人偶"))&&Bay->Feedback.Contains(TEXT("左小腿"))&&
+            Bay->Feedback.Contains(TEXT("绷带"))&&Bay->Feedback.Contains(TEXT("训练药品未扣")),TEXT("cancel receipt only for this training stack"));
+        TakeFrame(TEXT("care-08-cancelled"));
         BenchTaps.Add(EKeys::Tilde);Advance(133);return;
     case 133:
         Check(Panel::Self);
@@ -242,10 +245,14 @@ void ARidgeController::ClinicUIBench()
         Require(Human.bUnknown&&Human.bInspecting&&!Ui->Find(Op::Packed,Ui->Item),TEXT("read only inspection underway"));
         Require(!Ui->Controls.ContainsByPredicate([](const FClinicHot& Hit){return Hit.Tap==EClinicTap::Part&&!Hit.Hint.EndsWith(TEXT("未知"));}),
             TEXT("hidden patient has no numeric tooltip"));
+        Require(Ui->Labels.Contains(TEXT("检查中"))&&!Ui->Labels.Contains(TEXT("未发现异常"))&&
+            !Ui->Labels.Contains(TEXT("完整")),TEXT("inspection cannot imply an uninjured body"));
         TakeFrame(TEXT("care-12-unknown"));break;
     case 21:
         if(Human.bUnknown&&Elapsed<2.f)return;
         Require(!Human.bUnknown&&!Sim.Bleeding(),TEXT("continuous inspection reveals readings without treating"));
+        Require(Ui->Labels.ContainsByPredicate([](const FString& Label){return Label.StartsWith(TEXT("生命流失"))&&Label.EndsWith(TEXT("/ 分"));}),
+            TEXT("training presents losses per minute after inspection"));
         TakeFrame(TEXT("care-13-self"));BenchTaps.Add(EKeys::Tab);break;
     case 22:
         Require(!bBag&&Bay->Page==Panel::Closed&&!Ui->bReady&&!Ui->CanvasTarget,TEXT("close releases widget resources"));

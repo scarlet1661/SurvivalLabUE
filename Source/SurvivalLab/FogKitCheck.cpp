@@ -2100,6 +2100,7 @@ void ARidgeController::FieldKitBench()
     case 66:
         if(!Test(CarePick==CareGauze&&W.CanUseCare(CarePick,CareSite)&&W.Activity==EFogActivity::None,
             TEXT("selecting a region and item spends nothing while inspecting")))return;
+        if(!Test(FMath::IsNearlyEqual(W.Condition.Sim.S.Drain()/60.,.8,1.e-5),TEXT("two minor wounds cost 48 per minute or 0.80 per second")))return;
         Shot(TEXT("care"));Tap(EKeys::Enter);Advance();break;
     case 67:
         if(!Test(W.Activity==EFogActivity::Mend&&W.DressingItem==CareGauze&&W.DressingSite==FFogBodyState::ShinL&&
@@ -2107,7 +2108,11 @@ void ARidgeController::FieldKitBench()
         Run->Tag(0,1,EFogZone::Limb,0,1,0,FFogBodyState::ArmR);
         if(!Test(W.Activity==EFogActivity::None&&W.DressingItem<0&&W.AvailableCare(CareGauze)==2&&!Ch->Pose.Aid.bActive&&
             W.Condition.Injuries[FFogBodyState::ShinL].Small>0,TEXT("new contact cancels the active use and the supplies stay put")))return;
-        Tap(EKeys::Tab);Advance();break;
+        if(!Test(Message.Contains(TEXT("本人"))&&Message.Contains(Label(CareGauze))&&Message.Contains(TEXT("已中断 · 未消耗")),
+            TEXT("aborted self treatment identifies the item and is not billed")))return;
+        TakeFrame(TEXT("kit09-aid-stopped"));Advance(1067);break;
+    case 1067:
+        Tap(EKeys::Tab);Advance(68);break;
     case 68:
     {
         const int Pick=W.Layout.IndexOfByPredicate([](const auto& T){return T.Kind==CareGauze;});
@@ -2131,8 +2136,12 @@ void ARidgeController::FieldKitBench()
         if(!Test(W.AvailableCare(CareGauze)==1&&W.Layout.Contains(FFogTile(CareGauze,int(KitMin)))&&
             !W.Layout.Contains(FFogTile(CareGauze,int(KitPeak)))&&W.Condition.Injuries[FFogBodyState::ArmR].Small==1&&
             W.Condition.Injuries[FFogBodyState::ShinL].Small==1,TEXT("only the selected copy and one mark were consumed")))return;
+        if(!Test(Message.Contains(TEXT("本人"))&&Message.Contains(Label(CareGauze))&&Message.Contains(TEXT("−1"))&&Message.Contains(TEXT("已完成")),
+            TEXT("completed treatment identifies the player and the correct spent dressing")))return;
+        TakeFrame(TEXT("kit09-aid-done"));Advance(1071);break;
+    case 1071:
         if(!Test(Run->MoveReserve(CareGauze,INDEX_NONE)&&W.Worn.Pouches.Contains(CareGauze),TEXT("physical care supply fits a free quick pouch")))return;
-        Tap(EKeys::Tab);Advance();break;
+        Tap(EKeys::Tab);Advance(72);break;
     case 72:
     {
         const auto Quick=Point(EKeys::F7,W.Worn.Pouches.IndexOfByKey(CareGauze));
