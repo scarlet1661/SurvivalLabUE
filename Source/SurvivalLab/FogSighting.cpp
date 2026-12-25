@@ -288,14 +288,23 @@ void AFogRun::TickSighting(float Dt)
     }
 }
 
+int32 AFogRun::SightingSupply()const
+{
+    const auto& W=Player();
+    if(!W.Body.IsValid())return INDEX_NONE;
+    if(W.Body->bSideOut)return W.Worn.Rank[FogStore::SideSlot]?
+        FogStore::Supply(FogStore::Family(W.Worn.Details[FogStore::SideSlot].Seated),12):INDEX_NONE;
+    if(!W.bEquipped)return INDEX_NONE;
+    return W.Worn.GunAt(FogStore::Primary)==FogStore::GaleH?FogStore::BattleMag(W.LoadedType):FogStore::Rifle(W.LoadedType);
+}
+
 void AFogRun::SupplySighting()
 {
     auto& W=Player();
     if(W.Activity!=EFogActivity::None||!W.Body.IsValid()||W.Body->Pose.PistolReload>=0.f)return;
+    const int32 Shell=SightingSupply();
+    if(Shell==INDEX_NONE)return;
     const bool Pistol=W.Body->bSideOut;
-    if(Pistol?!W.Worn.Rank[FogStore::SideSlot]:!W.bEquipped)return;
-    const auto Shell=Pistol?FogStore::Supply(FogStore::Family(W.Worn.Details[FogStore::SideSlot].Seated),12):
-        W.Worn.GunAt(FogStore::Primary)==FogStore::GaleH?FogStore::BattleMag(W.LoadedType):FogStore::Rifle(W.LoadedType);
     if(!W.Worn.PutPocket(Shell))
     {
         const int Empty=W.Worn.Pouches.IndexOfByPredicate([Pistol,Shell](int K)

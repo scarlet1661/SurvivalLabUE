@@ -30,6 +30,8 @@
         if(Stage==2)
         {
             if(Elapsed<.85f)return;
+            if(!Test(Range->SightingSupply()==ExpectedFull&&Rounds(Range->SightingSupply())==Capacity,
+                TEXT("range refill label uses the actual 20 or 30 round issue")))return;
             if(!Test(Actor.MountedSupply(Primary)==ExpectedFull&&Actor.Charge==Capacity&&Actor.ActiveCapacity==Capacity&&
                 Actor.Worn.Assigned(ExpectedFull)==1&&Actor.Worn.Assigned(PacketLike(ExpectedFull,Capacity))==1&&
                 Actor.Worn.GunAt(Primary)==Kind(Primary,RifleRank),TEXT("matching fresh, reserve and loose training stock")))return;

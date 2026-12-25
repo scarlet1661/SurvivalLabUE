@@ -131,19 +131,23 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     {
         FieldVitals(PC,Run);
         const bool Safe=Ch->bRangeSafe;
-        Vignette(190,51,488,157,Opacity(Carbon,.84f));
-        Type(Safe?FString(TEXT("非射区    /    收枪")):FString::Printf(TEXT("试射   %02d 命中   /   %02d 发"),S.Hits,S.Sent),44,34,220,19,Safe?Warm:Ivory,Heavy);
+        // The three fixed target lanes are independent of the player's sight setting.
         const auto Drop=Run->Near(Me);
         Run->PreviewSite=INDEX_NONE;
         const FString Take=Drop>=Fog::FirstDrop&&PC->Page==EFogPage::Field?FogKeys::Prompt(PC,Run->PickupPrompt(Drop)):FString();
-        Panel(321,21,1,56,Opacity(Paper,.38f));
-        Type(FString::Printf(TEXT("归零   %d m"),Run->LaneZero),342,34,112,18,Brass,Heavy);
-        Type(TEXT("PgUp  /  PgDn"),342,64,112,15,Paper);
-        const FString Refill=Drop>=Fog::FirstDrop?TEXT("  查看地面物品"):Ch->bSideOut?TEXT("  补 12 发"):TEXT("  补 30 发");
+        const int32 Supply=Run->SightingSupply();
+        const FString Refill=!Take.IsEmpty()?Take:Drop>=Fog::FirstDrop?PC->KeyName(EKeys::F)+TEXT("  查看地面物品"):
+            Supply==INDEX_NONE?FString():PC->KeyName(EKeys::F)+FString::Printf(TEXT("  补 %d 发到快取"),FogStore::Rounds(Supply));
         const FString PrimaryKey=Me.bEquipped?PC->KeyName(EKeys::Three)+TEXT("  主武器    "):FString();
-        const FString Hint=!Take.IsEmpty()?Take:PC->KeyName(EKeys::F)+
-            Refill+TEXT("    ")+PrimaryKey+PC->KeyName(EKeys::Zero)+TEXT("  切刀    ")+PC->KeyName(EKeys::Escape)+TEXT("  回舱");
-        Type(Hint,44,64,269,15,Paper);
+        const FString Switch=PrimaryKey+PC->KeyName(EKeys::Zero)+TEXT("  切刀");
+        Panel(27,19,476,104,Opacity(Carbon,.80f));
+        Panel(27,19,3,104,Safe?Warm:Moss);
+        Type(Safe?TEXT("非射区 · 转向钢靶"):TEXT("击中钢靶    10 / 25 / 50 米"),44,41,245,19,Safe?Warm:Ivory,Heavy);
+        Type(FString::Printf(TEXT("命中 %d    /    射击 %d 发"),S.Hits,S.Sent),289,41,196,18,Moss,Heavy,1);
+        Type(FString::Printf(TEXT("归零 %d 米    Page Up / Page Down 调整"),Run->LaneZero),44,72,301,15,Paper);
+        Type(PC->KeyName(EKeys::Escape)+TEXT("  回舱再进清零"),349,72,136,15,Paper,Heavy,1);
+        Type(Refill,44,101,251,16,Brass,Heavy);
+        Type(Switch,300,101,185,15,Paper,Body,1);
         return;
     }
     const auto View=Ch->FieldEye();

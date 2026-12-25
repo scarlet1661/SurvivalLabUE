@@ -138,7 +138,7 @@ void FClinicCanvas::Gear()const
         Text(FString::Printf(TEXT("%d×%d   %d g"),Row.CellsX,Row.CellsY,Row.Grams),1095,Y+20,108,14,.68f);
         Button(1212,Y+4,69,33,Ready?TEXT("领取"):TEXT("已领"),Act::Pickup,I,0,false,
             Ready?TEXT("从补给架取一份放入可用空间"):TEXT("完整训练重置后补充"),Ready);
-        Button(1286,Y+4,42,33,TEXT("+"),Act::Extra,I,0,false,TEXT("测试专用    额外添加一份"));
+        Button(1286,Y+4,42,33,TEXT("+"),Act::Extra,I,0,false,TEXT("训练补给 · 再领一份"));
     }
     SetPage(948,654,384,TEXT("B    使用背包药品治疗人偶"),Page::Care);
     if(const auto* Unit=Bag.Find(UI.Item))

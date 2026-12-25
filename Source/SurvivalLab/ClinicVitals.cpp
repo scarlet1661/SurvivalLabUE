@@ -134,7 +134,7 @@ void FClinicCanvas::Personal()const
     Group(941,355,391,TEXT("最近记录"),Hidden?TEXT("检查后可见"):TEXT("训练场"));
     if(!Hidden)for(int I=0;I<FMath::Min(6,Player.Events.Num());I++)
         Text(Player.Events[I],941,410+I*32,391,15,.82f);
-    Group(941,604,391,TEXT("测试本人"),TEXT("人偶不受影响"));
+    Group(941,604,391,TEXT("模拟本人受伤"),TEXT("人偶不受影响"));
     Button(941,645,190,42,TEXT("模拟擦弹"),Act::SimNear,0,0,false,{},Player.Alive());
     Button(1141,645,191,42,TEXT("模拟受击"),Act::SimHit,0,0,false,{},Player.Alive());
 }
@@ -153,9 +153,9 @@ void FClinicCanvas::Patient()const
             I==Clinic::Skin?TEXT("裸露"):Tables.Armor[I].Label,Act::Surface,I,0,S.Surface==I);
         N++;
     }
-    Button(844,270,232,40,UI.bDirect?TEXT("点模型直接命中"):TEXT("点模型选择部位"),Act::None,0,0,
-        UI.bDirect,TEXT("拖动只旋转，单击按真实网格判定"),true,Tap::Direct);
-    Button(1083,270,249,40,TEXT("施加命中"),Act::Apply,0,0,true,{},S.Alive()&&S.Valid(S.Selection));
+    Button(844,270,232,40,UI.bDirect?TEXT("点人偶直接命中"):TEXT("点人偶选择部位"),Act::None,0,0,
+        UI.bDirect,TEXT("拖动旋转 · 点击切换选择或命中"),true,Tap::Direct);
+    Button(1083,270,249,40,TEXT("模拟命中"),Act::Apply,0,0,true,{},S.Alive()&&S.Valid(S.Selection));
     if(S.bUnknown)
     {
         Group(844,335,488,TEXT("人偶 · 生命体征"),S.bInspecting?TEXT("检查中"):TEXT("伤情未知"));

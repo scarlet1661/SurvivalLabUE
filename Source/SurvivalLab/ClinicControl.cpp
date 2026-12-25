@@ -235,7 +235,7 @@ bool UClinicControl::Process(const FClinicOrder& O,ARidgeCharacter& Self,ARidgeC
         LastAudit=GetWorld()->GetRealTimeSeconds();
         int Total=0,Errors=0;
         Clinic::Audit(Tables,[&](bool Good,const TCHAR* Name){Total++;if(!Good){Errors++;UE_LOG(LogTemp,Error,TEXT("Clinic check failed %s"),Name);}});
-        Answer(FString::Printf(TEXT("独立测试   %d 项通过   %d 项失败"),Total-Errors,Errors));
+        Answer(FString::Printf(TEXT("病例检查   %d 项通过   %d 项失败"),Total-Errors,Errors));
         return true;
     }
     case Act::Reset:

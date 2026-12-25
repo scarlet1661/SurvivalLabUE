@@ -99,8 +99,8 @@ void FClinicCanvas::ArmorView()const
     Field(430,655,402,TEXT("当前耐久"),Pad.Current,0,int(Pad.Maximum),Act::Durability,UI.Armor);
     Group(866,149,466,TEXT("弹药配置"),TEXT("训练场共用"));
     for(int I=0;I<Bag.Profiles.Num();I++)Button(866+157*I,191,152,38,Bag.Profiles[I].Label,Act::Profile,I,0,Bag.Profile==I);
-    Field(866,252,466,TEXT("穿透  P"),Profile.Pen,0,50,Act::Pen);
-    Field(866,297,466,TEXT("伤害  D"),Profile.Damage,1,80,Act::Damage);
+    Field(866,252,466,TEXT("穿透"),Profile.Pen,0,50,Act::Pen);
+    Field(866,297,466,TEXT("伤害"),Profile.Damage,1,80,Act::Damage);
     Field(866,342,466,TEXT("跳弹率 %"),S.Ricochet,0,100,Act::Ricochet);
     Button(866,391,466,37,S.bThrough?TEXT("穿体测试    开"):TEXT("穿体测试    关"),Act::Through,0,0,S.bThrough,
         TEXT("正反面穿透只对另一侧防具结算，不会重复造成伤口"));
@@ -108,5 +108,5 @@ void FClinicCanvas::ArmorView()const
     Text(S.Surface==Clinic::Skin?TEXT("裸露"):Tables.Armor[S.Surface].Label,866,528,270,22,.96f,0,true);
     Text(S.LastImpact,866,575,466,15,.78f);
     Button(866,647,221,43,TEXT("返回命中模拟"),Act::Page,int(Page::Range));
-    Button(1094,647,238,43,TEXT("施加命中"),Act::Apply,0,0,true,{},S.Alive()&&S.Valid(S.Selection));
+    Button(1094,647,238,43,TEXT("模拟命中"),Act::Apply,0,0,true,{},S.Alive()&&S.Valid(S.Selection));
 }

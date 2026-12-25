@@ -222,6 +222,7 @@ public:
     int32 LaneZero=25;
     bool Sighting()const{return SightingRound.IsValid();}
     bool LaneClear()const;
+    int32 SightingSupply()const;
     void SupplySighting();
     bool Hauling(int32 RunnerId=0)const{const auto* T=Tethers.Find(RunnerId);return T&&T->TowId!=INDEX_NONE;}
     int32 FindGrip(FVector& At,FName& Bone,int32 RunnerId=0)const;

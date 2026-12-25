@@ -147,6 +147,10 @@ void ARidgeController::ClinicUIBench()
                     Hit.Hint.Contains(TEXT("疼痛"))&&Hit.Hint.Contains(TEXT("创伤")))++Hits;
             Require(Hits>1,FString::Printf(TEXT("body and tag share named status %d"),I));
         }
+        Require(Ui->Labels.Contains(TEXT("实验与重置"))&&Ui->Labels.Contains(TEXT("模拟命中"))&&
+            !Ui->Find(Op::Test)&&!Ui->Labels.ContainsByPredicate([](const FString& L)
+            {return L.Contains(TEXT("项通过"))||L.Contains(TEXT("项失败"))||L.Contains(TEXT("/Game/"))||L.Contains(TEXT("坐标"));}),
+            TEXT("first panel points to reset without audit details"));
         TakeFrame(TEXT("care-03-range"));Click(Op::SelectPart,7);break;
     case 5:
         Require(Sim.Selection==7,TEXT("silhouette selects lower left leg"));TabTo(Panel::Armor);break;
@@ -340,6 +344,8 @@ void ARidgeController::ClinicUIBench()
     case 48:
         Require(Sim.Marks.Num()==1&&Sim.Marks[0].Region==Clinic::LeftThigh&&GearRig&&GearRig->Rim&&
             GearRig->Rim->GetInstanceCount()==1&&!Sim.LastImpact.IsEmpty(),TEXT("same pick adds a visible contact and report"));
+        Require(Sim.LastImpact.Contains(TEXT("部位损失"))&&!Sim.LastImpact.Contains(TEXT("("))&&Ui->Labels.Contains(Sim.LastImpact),
+            TEXT("live feedback gives local damage without world position"));
         TakeFrame(TEXT("clinic-mark-stand"));Click(Op::Pose,1);break;
     case 49:
     {
@@ -353,8 +359,31 @@ void ARidgeController::ClinicUIBench()
                 TEXT("dot moves with actual skin throughout crouch"));
         }
         else Require(false,TEXT("surviving contact available on crouch"));
-        TakeFrame(TEXT("clinic-mark-crouch"));TabTo(Panel::Lab);break;
+        TakeFrame(TEXT("clinic-mark-crouch"));TabTo(Panel::History);Advance(320);return;
     }
+    case 320:
+        Check(Panel::History);
+        Require(Ui->Labels.ContainsByPredicate([](const FString& L){return L.StartsWith(TEXT("坐标    X"));})&&
+            Ui->Labels.ContainsByPredicate([](const FString& L){return L.StartsWith(TEXT("骨骼    "));})&&
+            Sim.Events.ContainsByPredicate([&](const FString& L){return L.Contains(TEXT("    ("))&&Ui->Labels.Contains(L);}),
+            TEXT("history preserves detailed event, location and bone"));
+        TakeFrame(TEXT("teach-history"));TabTo(Panel::Lab);break;
+    case 321:
+        Check(Panel::Lab);Click(Op::Test);break;
+    case 322:
+        Require(Ui->Labels.ContainsByPredicate([](const FString& L){return L.StartsWith(TEXT("病例检查"))&&L.Contains(TEXT(" 0 项失败"));}),
+            TEXT("audit totals remain available at experiment desk"));
+        TakeFrame(TEXT("teach-audit"));TapAt({901,651});break;
+    case 323:
+        Require(Ui->Confirm==0&&Ui->Labels.Contains(TEXT("确认重置")),TEXT("experiment reset explains scope before changing state"));
+        TakeFrame(TEXT("teach-reset"));TapAt({527,445});break;
+    case 324:
+        Require(Ui->Confirm<0&&Sim.Marks.Num()==1,TEXT("cancel preserves the original patient"));
+        TabTo(Panel::Range);break;
+    case 325:
+        Require(!Ui->Labels.ContainsByPredicate([](const FString& L){return L.Contains(TEXT("项通过"))||L.Contains(TEXT("项失败"));}),
+            TEXT("leaving experiment removes its diagnostic result"));
+        TabTo(Panel::Lab);Advance(50);return;
     case 50:Click(Op::Wound);break;
     case 51:
         Require(GearRig&&!GearRig->NextDrop.IsEmpty()&&Sim.Bleeding(),TEXT("open wound creates emitter on rig"));

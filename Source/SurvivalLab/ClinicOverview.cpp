@@ -33,13 +33,13 @@ void FClinicCanvas::Tabs()const
         SetPage(297,88,142,TEXT("输注与撤离"),Page::Recovery);
         SetPage(445,88,120,TEXT("诊疗"),Page::Supply);
         SetPage(571,88,110,TEXT("事件记录"),Page::History);
-        SetPage(687,88,109,TEXT("测试台"),Page::Lab);
+        SetPage(687,88,109,TEXT("实验与重置"),Page::Lab);
         Text(S.Status(),824,106,87,17,.89f,1,true);
         Text(Clinic::Time(S.Clock),927,106,89,18,.8f,.5f);
         Button(1024,88,80,36,S.bPaused?TEXT("开始"):TEXT("暂停"),Act::Pause,0,0,!S.bPaused,{},S.Alive());
         const int Rate[]={1,5,20,60};
         for(int I=0;I<4;I++)Button(1109+I*43,88,40,36,FString::Printf(TEXT("%d×"),Rate[I]),Act::Speed,Rate[I],0,S.Speed==Rate[I],{},S.Alive());
-        Button(1282,88,50,36,TEXT("+5s"),Act::Step,0,0,false,TEXT("单独推进人偶五秒"),S.Alive());
+        Button(1282,88,50,36,TEXT("+5秒"),Act::Step,0,0,false,TEXT("单独推进人偶五秒"),S.Alive());
     }
     Box(34,704,1298,1,.25f);
 }
@@ -237,7 +237,7 @@ void FClinicCanvas::Details(float X,float Y,float W)const
 
 void FClinicCanvas::Live()const
 {
-    Group(420,149,392,TEXT("实景检查"),S.bDead?TEXT("已倒地"):S.bHidden?TEXT("已隐藏"):TEXT("拖动旋转   /   滚轮缩放"));
+    Group(420,149,392,TEXT("人偶观察"),S.bDead?TEXT("已倒地"):S.bHidden?TEXT("已隐藏"):TEXT("拖动旋转   /   滚轮缩放"));
     Box(420,183,392,422,.097f);
     if(UI.Scene&&!S.bHidden)
     {

@@ -208,7 +208,7 @@ void ARidgeHUD::FieldVitals(ARidgeController* PC,AFogRun* Run)
     }
     if(Hidden)Type(bHasCarePrompt?FString(TEXT("暂无读数")):PC->KeyName(EKeys::B)+TEXT("    检查伤势"),A+87,H+18,172,18,Pearl,Heavy);
     else Type(FString::FromInt(FMath::RoundToInt(State.Beat)),A+170,H+18,40,24,Trace,EFogFace::Watch,1);
-    if(!Hidden)Type(TEXT("BPM"),A+216,H+20,37,15,Opacity(Trace,.95f),EFogFace::Watch);
+    if(!Hidden)Type(Run->Sighting()?TEXT("次/分"):TEXT("BPM"),A+216,H+20,40,15,Opacity(Trace,.95f),Run->Sighting()?Heavy:EFogFace::Watch);
     const float K0=A+2;
     Panel(K0,H+44,15,5,Health);Panel(K0+5,H+39,5,15,Health);
     Rail(H+43,7,Hidden?0.f:Me.Link,Health);

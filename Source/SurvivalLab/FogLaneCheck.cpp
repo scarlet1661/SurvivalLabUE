@@ -113,6 +113,7 @@ void ARidgeController::LaneBench()
         {
             if(Elapsed<1.21f)return;
             if(Pair)Inject(EKeys::Nine,false);
+            if(!Test(Rounds(Fog()->SightingSupply())==12,TEXT("sidearm practice issues the displayed 12 rounds")))return;
             TakeFrame(Pair?TEXT("lane-side-drawn"):TEXT("lane-side-solo"));
             UE_LOG(LogTemp,Display,TEXT("LANE_SIDE pair=%d out=%d kind=%d draw=%.3f frame=%d packing=%d carry=%.2f sling=%.2f aim=%d fit=%d"),
                 int(Pair),int(Ch->bSideOut),int(Ch->Pose.Pistol),Ch->Pose.SideDraw,int(Ch->SideFrame!=nullptr),
@@ -177,6 +178,7 @@ void ARidgeController::LaneBench()
         if(Subtest==9)V->Selected.Rank[Primary]=V->Selected.Rank[Pack]=-1;
         if(Subtest==10)V->Selected.Rank[Primary]=V->Selected.Rank[Pack]=1;
         if(!Test(AFogRun::EnterSighting(this),TEXT("re-enter the live deck from the same cabin")))return;
+        if(!Test(!Fog()->R().Sent&&!Fog()->R().Hits,TEXT("re-entering from cabin resets both practice counters")))return;
         const FVector Goals[]={{1000,-210,150},{2500,0,150},{5000,210,150}};
         ProbeOrigin=Fog()->GetActorLocation()+Goals[Subtest%3];ClockProbe=0;
         Advance();return;

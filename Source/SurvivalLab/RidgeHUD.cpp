@@ -681,7 +681,7 @@ void ARidgeHUD::Guide(ARidgeController* PC,ARidgeCharacter* Ch)
         }
     }
     Panel(X+34,Y+577,1082,1,Rule);
-    Type(TEXT("换道会重置本圈计时，训练装备和最佳成绩保留。"),X+34,Y+609,679,16,Ash);
+    Type(TEXT("换道重置本圈计时，保留装备和最佳成绩。    F7  人偶实验与重置"),X+34,Y+609,679,16,Ash);
     if(GetNetMode()==NM_Standalone)
         Type(TEXT("关闭指南后按 F6 返回行动基地"),X+753,Y+609,362,16,Paper,Body,1);
 }

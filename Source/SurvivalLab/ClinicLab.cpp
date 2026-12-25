@@ -6,7 +6,7 @@
 
 void FClinicCanvas::Experiment()const
 {
-    Group(844,149,488,TEXT("人偶测试"),Tables.Regions[S.Selection].Label+TEXT("   /   ")+S.Flags(S.Selection));
+    Group(844,149,488,TEXT("设置人偶伤情"),Tables.Regions[S.Selection].Label+TEXT("   /   ")+S.Flags(S.Selection));
     Field(844,188,488,TEXT("全身生命"),S.HP,1,100,Act::Health);
     Field(844,227,488,TEXT("部位上限"),S.Parts[S.Selection].Maximum,1,200,Act::Integrity);
     Button(844,273,118,34,TEXT("轻出血"),Act::Wound);
@@ -28,9 +28,9 @@ void FClinicCanvas::Experiment()const
     Button(1213,491,119,33,TEXT("闪光测试"),Act::Pulse,1);
     Button(844,530,159,33,TEXT("镜像动作"),Act::Grip,0,0,CastChecked<ARidgeCharacter>(Control.Target(false)->GetOwner())->Mirrored!=nullptr);
     Button(1008,530,159,33,S.Gait==EClinicGait::Rest?TEXT("尝试行走"):TEXT("停止行走"),Act::Walk,S.Gait==EClinicGait::Rest?1:0);
-    Button(1172,530,160,33,TEXT("运行检查"),Act::Test,0,0,true,TEXT("独立病例核对，不消耗训练中的物品"));
+    Button(1172,530,160,33,TEXT("检查病例"),Act::Test,0,0,true,TEXT("检查实验规则 · 不消耗训练物品"));
     Group(844,588,488,TEXT("重置"),TEXT("保留实战与个人存档"));
-    const TCHAR* Reset[]={TEXT("医疗初始值"),TEXT("保留防具配置"),TEXT("完整训练")};
+    const TCHAR* Reset[]={TEXT("重置人偶"),TEXT("重置伤情 · 留防具"),TEXT("重置全部训练")};
     for(int I=0;I<3;I++)Button(844+164*I,632,159,43,Reset[I],Act::None,I,0,false,{},true,Tap::Confirm);
 }
 
@@ -62,8 +62,8 @@ void FClinicCanvas::History()const
     {
         const auto& Point=S.Marks.Last();
         Text(S.LastImpact,420,598,392,15,.91f);
-        Text(FString::Printf(TEXT("X %.1f     Y %.1f     Z %.1f"),Point.World.X,Point.World.Y,Point.World.Z),420,631,392,15,.77f);
-        Text(Point.Bone.ToString()+TEXT("   /   ")+(Point.Surface==Clinic::Skin?FString(TEXT("裸露")):Tables.Armor[Point.Surface].Label),420,664,392,15,.7f);
+        Text(FString::Printf(TEXT("坐标    X %.1f    Y %.1f    Z %.1f"),Point.World.X,Point.World.Y,Point.World.Z),420,631,392,15,.77f);
+        Text(TEXT("骨骼    ")+Point.Bone.ToString()+TEXT("   /   ")+(Point.Surface==Clinic::Skin?FString(TEXT("裸露")):Tables.Armor[Point.Surface].Label),420,664,392,15,.7f);
     }
     const TCHAR* TabsList[]={TEXT("全部事件"),TEXT("处置记录"),TEXT("所有伤口")};
     for(int I=0;I<3;I++)Button(844+164*I,148,159,38,TabsList[I],Act::None,I,0,UI.Tab==I,{},true,Tap::Log);

@@ -140,10 +140,11 @@ FClinicHit FClinicSim::Impact(FClinicContact Contact,double Pen,double Damage,FC
     Out.Residual=Pen;Out.Loss=Before-Local.Health;
     RecordImpact(Contact,Out.bBlocked,Damage,Original);
     const FString LayerName=Surface==Skin?TEXT("裸露"):Rules->Armor[Surface].Label;
-    S.LastImpact=FString::Printf(TEXT("%s  %s  %s  −%.2f    (%.0f, %.0f, %.0f)"),*Rules->Regions[I].Label,*LayerName,
-        Out.bBounce?TEXT("跳弹"):Out.bBlocked?TEXT("截停"):TEXT("穿过"),Out.Loss,
-        Contact.World.X,Contact.World.Y,Contact.World.Z);
-    S.Report(S.LastImpact);
+    const TCHAR* Result=Out.bBounce?TEXT("跳弹"):Out.bBlocked?TEXT("截停"):TEXT("穿过");
+    S.LastImpact=FString::Printf(TEXT("%s · %s · %s · 部位损失 %.1f"),*Rules->Regions[I].Label,*LayerName,Result,Out.Loss);
+    // Keep the precise value and the position for each history entry, even after marks are cleared.
+    S.Report(FString::Printf(TEXT("%s  %s  %s  −%.2f    (%.0f, %.0f, %.0f)"),*Rules->Regions[I].Label,*LayerName,
+        Result,Out.Loss,Contact.World.X,Contact.World.Y,Contact.World.Z));
     DeathCheck(Bag);
     return Out;
 }

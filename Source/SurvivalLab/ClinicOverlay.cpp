@@ -57,6 +57,10 @@ void FClinicCanvas::Overlay()const
         if(Control.Page==Page::Gear)Note=TEXT("拖放    /    R 旋转    /    Ctrl 单击转移    /    Ctrl 拖动拆分    /    右键操作");
         else if(Control.Page==Page::Self)Note=TEXT("本人检查    /    反引号快速打开");
         else if(Control.Page==Page::Course)Note=TEXT("上下选择    /    Enter 使用    /    Del 放下");
+        else if(Control.Page==Page::Range)Note=UI.bDirect?TEXT("点击人偶模拟命中 · 在事件记录查看结果，实验与重置可清除伤情"):
+            TEXT("选择人偶部位，再点模拟命中 · 在事件记录查看结果");
+        else if(Control.Page==Page::Lab)Note=TEXT("重置前可查看影响范围 · 检查病例不消耗物资");
+        else if(Control.Page==Page::History)Note=TEXT("按时间查看人偶记录 · 命中位置按 X、Y、Z 坐标显示");
         else if(!S.Job.Active())Note=TEXT("上下选择部位    Enter 确认");
     }
     Text(Note,34,735,933,16,Noted?.99f:.77f);
@@ -69,6 +73,6 @@ void FClinicCanvas::Overlay()const
     }
     else if(Control.Page==Page::Care)
         Text(S.Job.Active()?(S.Job.Stack?TEXT("完成扣 1 件 · 中断不扣"):TEXT("训练币已扣 · 停止不退")):TEXT("人偶用药 · 不扣训练币"),980,735,352,16,.84f,1,true);
-    else if(Control.Page!=Page::Self&&Control.Page!=Page::Gear&&Control.Page!=Page::Course)
+    else if(Control.Page==Page::Supply)
         Text(FString::Printf(TEXT("人偶诊疗    %d 训练 CR"),S.Credit),980,735,352,16,.84f,1,true);
 }
