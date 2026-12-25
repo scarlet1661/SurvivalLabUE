@@ -89,6 +89,34 @@ void AFogRun::MountStations()
     };
     if(R().City())
     {
+        auto Service=[&](const TCHAR* Bay,int Gate,bool Road)
+        {
+            auto* Stand=Mount(Bay,Gate);
+            // First riser is outside the last admissible capsule. Nothing on
+            // the through street or the adjacent service walk acquires a gate.
+            const int Count=Road?3:6;
+            for(int Step=0;Step<Count;++Step)
+            {
+                const double H=(Step+1)*(Road?21.5:104./6.);
+                Bumper(Stand,{Road?90.+37*Step:85.+23*Step,0,H*.5},{Road?18.5:11.5,92,H*.5});
+            }
+            for(double D:{-1.,1.})Bumper(Stand,{138,D*97,53},{60,4,53});
+            if(!Road)return;
+            if(auto* Wheels=Mount(TEXT("YardLane"),Gate))
+            {
+                if(auto* Bus=Mesh(TEXT("ReturnCabin"),Wheels))
+                    Bus->SetRelativeLocation(FVector(113,0,63));
+                Bumper(Wheels,{350,0,166},{120,317,167});
+            }
+        };
+        if(R().MapId==Fog::Campus)
+        {
+            // Both vehicles stand along the inside of the wall, pointing
+            // down the return lane to the outdoor link, never into the fence.
+            Service(TEXT("SchoolPickup"),Fog::West,true);
+            Service(TEXT("DockPickup"),Fog::East,true);
+            return;
+        }
         const bool Hall=R().MapId==Fog::Hall;
         if(!Hall&&R().MapId!=Fog::Tiger)return;
         // The two landings belong to the West Walk, even when viewed from
@@ -105,24 +133,8 @@ void AFogRun::MountStations()
         auto* Pier=Mount(Hall?TEXT("HallDock"):TEXT("TigerDock"),Fog::West);
         const double End=Hall?510.:570.;
         for(double D:{-1.,1.})Bumper(Pier,{End*.5+25,D*156,56},{End*.5-98,5,56});
-        auto* Stand=Mount(Hall?TEXT("HallCourt"):TEXT("TigerRail"),Fog::East);
-        // First riser is outside the last admissible capsule. Nothing on
-        // the through street or the adjacent service walk acquires a gate.
-        const int Count=Hall?3:6;
-        for(int Step=0;Step<Count;++Step)
-        {
-            const double H=(Step+1)*(Hall?21.5:104./6.);
-            Bumper(Stand,{Hall?90.+37*Step:85.+23*Step,0,H*.5},{Hall?18.5:11.5,92,H*.5});
-        }
-        for(double D:{-1.,1.})Bumper(Stand,{138,D*97,53},{60,4,53});
-        if(Hall)
-        {
-            auto* Wheels=Mount(TEXT("YardLane"),Fog::East);
-            if(auto* Bus=Mesh(TEXT("ReturnCabin"),Wheels))
-                Bus->SetRelativeLocation(FVector(113,0,63));
-            Bumper(Wheels,{350,0,166},{120,317,167});
-        }
-        else if(auto* Train=Mesh(TEXT("SouthSingle")))
+        Service(Hall?TEXT("HallCourt"):TEXT("TigerRail"),Fog::East,Hall);
+        if(auto* Train=Hall?nullptr:Mesh(TEXT("SouthSingle")))
         {
             Train->SetWorldLocationAndRotation(Spot(Fog::East)+FVector(375,0,1),FRotator(0,-90,0));
             Bumper(Train,{0,0,160},{742,167,161});

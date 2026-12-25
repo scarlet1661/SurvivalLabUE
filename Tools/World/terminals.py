@@ -94,13 +94,14 @@ def lane():
     box((350,0,53),(147,511,36),tar)
     export('SM_YardLane')
 
-def markers(hall,east):
+def markers(hall,east,campus=False):
     name=('后院车道' if hall else '南线接驳') if east else ('主楼渡口' if hall else '货站栈桥')
+    if campus:name='装卸站' if east else '校区西门'
     base=rust if east else tide
     # Face the natural walk-in, repeat on the actual boarding side. Leave headroom.
     for d in (-1,1):
         box((d*28,0,319),(4,444,70),base)
-        label(name,(d*30.6,52*d,319),219,44,-Y*d)
+        label(name,(d*30.6,52*d,319),219,44,-Y*d,'Glow' if campus else 'Enamel')
         box((d*31,-153*d,319),(3,88,56),tar)
         label('B' if east else 'A',(d*33,-153*d,319),38,43,-Y*d,'Glow')
         for y in (-207,207):box((d*32,y,319),(3,6,52),ice,'Glow')
@@ -112,10 +113,40 @@ def markers(hall,east):
             beam((row,0,1.37),(row-38,53*d,1.37),1,12,cream,'RoadPaint')
         # Repeat the service name on the side posts as seen looking back or across.
         box((0,d*218,169),(79,9,111),tar)
-        label('候车' if east else '候船',(0,d*212,195),61,28,-X*d,'Glow')
-        label('4 s' if east else '7 s',(0,d*212,149),48,23,-X*d)
+        label('候车' if east or campus else '候船',(0,d*212,195),61,28,-X*d,'Glow')
+        label('4 s' if east else '7 s',(0,d*212,149),48,23,-X*d,'Glow' if campus else 'Enamel')
         box((0,d*211,173),(65,2,3),gold)
-    if not east:
+    if campus:
+        # Bay runs parallel to the wall. Both vehicles head for the cross street at
+        # local -Y. Arrows on the street make it clear the ride is a side spur.
+        wall=744 if east else 494
+        for s in (-1,1):
+            for y in range(-2040,880,186):
+                box((350+s*130,y,1.6),(9,107,.55),cream,'RoadPaint')
+            for y in (-1640,-970,-494):
+                beam((350,y,1.7),(350+s*51,y+59,1.7),1,13,gold,'RoadPaint')
+        # Vehicle destination is legible beyond the posts from the diagonal approaches.
+        for y in (-697,697):
+            box((wall, y, 181),(16,336,87),tar)
+            label('回港接驳',(wall-9,y+32,187),183,38,Y,'Glow')
+            box((wall-9,y,151),(3,281,3),gold,'Glow')
+            box((wall-10,y-111,187),(3,65,5),ice,'Glow')
+            for d in (-1,1):
+                beam((wall-10,y-143,187),(wall-10,y-120,187+21*d),5,5,ice,'Glow')
+        # Two-sided lightbox. Front posts have a different silhouette in darkness.
+        for d in (-1,1):
+            box((0,d*216,248),(74,11,41),tar)
+            label('B' if east else 'A',(0,d*209,248),22,29,-X*d,'Glow')
+            for x in (-34,34):
+                box((x,d*211,180),(4,4,119),lamp,'Glow')
+        for y in (-48,48):
+            box((19,y,277),(26,79,7),steel)
+            box((19,y,272),(21,74,4),lamp,'Glow')
+        # Keep the car bridge separate from the moving vehicle.
+        box((204,0,60),(44,184,8),steel)
+        for d in (-1,1):
+            box((205,d*88,64),(43,7,2),gold)
+    if not east and not campus:
         # West Walk remains a two-way street. These light fittings stop at the chain.
         edge=510 if hall else 570
         for s in (-1,1):
@@ -139,9 +170,10 @@ def markers(hall,east):
             pipe((1092+edge,82*s,75),(1368+edge,82*s,90),4,gold)
         export('SM_HallDock' if hall else 'SM_TigerDock')
     else:
-        for s in (-1,1):
-            for y in range(-1570,1000,195):
-                box((375+133*s,y,1.3),(9,190 if not hall else 107,1),steel if not hall else cream)
+        if not campus:
+            for s in (-1,1):
+                for y in range(-1570,1000,195):
+                    box((375+133*s,y,1.3),(9,190 if not hall else 107,1),steel if not hall else cream)
         # Short rail service shares the original undercarriage spacing.
         if not hall:
             for y in range(-1660,1100,65):
@@ -157,11 +189,15 @@ def markers(hall,east):
             for x,z in ((80,100),(196,160 if hall else 196)):
                 pipe((x,97*s,0),(x,97*s,z),4,tar)
             pipe((80,97*s,100),(196,97*s,160 if hall else 196),5,gold)
-        export('SM_HallCourt' if hall else 'SM_TigerRail')
+        if campus:export('SM_DockPickup' if east else 'SM_SchoolPickup')
+        else:export('SM_HallCourt' if hall else 'SM_TigerRail')
 
-landing()
-shuttle(city=True)
-lane()
-for hall in (False,True):
-    for east in (False,True):markers(hall,east)
+if '--campus' in sys.argv:
+    for east in (False,True):markers(True,east,True)
+else:
+    landing()
+    shuttle(city=True)
+    lane()
+    for hall in (False,True):
+        for east in (False,True):markers(hall,east)
 print('PIER_KIT_OK')

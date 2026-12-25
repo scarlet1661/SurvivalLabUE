@@ -38,8 +38,14 @@ void AFogRun::PrepareNight(TFunctionRef<UStaticMeshComponent*(const TCHAR*)> Mak
     if(R().City())
     {
         for(int Gate=Fog::West;Gate<=Fog::East;++Gate)
-            Lamp(Spot(Gate)+FVector(0,0,274),-FVector::UpVector,
-                Gate==Fog::West?FLinearColor(.49f,1.f,.84f):FLinearColor(1.f,.68f,.36f),0.f,false,114.f);
+        {
+            const bool School=R().MapId==Fog::Campus;
+            const double Out=Gate==Fog::West?-1.:1.;
+            // Re-aim the existing fitting to wash the steps and the side door,
+            // retaining exactly one pool per gate on the night circuit.
+            Lamp(Spot(Gate)+FVector(0,0,274),FVector(School?.77*Out:0.,0,-1),
+                Gate==Fog::West?FLinearColor(.49f,1.f,.84f):FLinearColor(1.f,.68f,.36f),0.f,false,School?154.f:114.f);
+        }
         if(R().MapId==Fog::Campus)
         {
             auto Road=[&](double X,double Y){Lamp({X,Y,534},{0,0,-1},{1.f,.8f,.62f});};

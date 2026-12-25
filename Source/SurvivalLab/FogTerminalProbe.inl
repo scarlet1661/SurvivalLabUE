@@ -2,15 +2,17 @@
 int PortMap=-1;
 if(FParse::Value(FCommandLine::Get(),TEXT("RidgeTerminal="),PortMap))
 {
+    const bool School=PortMap==Fog::Campus;
+    const bool Dark=School&&FParse::Param(FCommandLine::Get(),TEXT("EveningPickup"));
     if(!InFog())
     {
         if(bStartDepot||Elapsed<.7f||Stage)return;
-        if(!Guard(V->SlotName(0).StartsWith(TEXT("Test_Fog_Bank111"))&&Page==EFogPage::Depot&&
-            V->Slot<0&&V->Ledger.Revision==0&&V->Selected.Empty()&&(PortMap==Fog::Tiger||PortMap==Fog::Hall)&&
+        if(!Guard(V->SlotName(0).StartsWith(School?TEXT("Test_Fog_Bank112"):TEXT("Test_Fog_Bank111"))&&Page==EFogPage::Depot&&
+            V->Slot<0&&V->Ledger.Revision==0&&V->Selected.Empty()&&(PortMap==Fog::Tiger||PortMap==Fog::Hall||School)&&
             FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")),TEXT("isolated city terminal")))return;
         V->bPractice=true;V->Contract=-1;V->Module=-1;V->Kit=0;V->MapId=PortMap;
         if(V->Shift==EFogShift::Live)V->CycleShift();
-        if(V->Shift==EFogShift::Night)V->CycleShift();
+        if(!Dark&&V->Shift==EFogShift::Night)V->CycleShift();
         Advance();Deploy();return;
     }
     if(!Run||!Run->bReady)return;
@@ -47,8 +49,9 @@ if(FParse::Value(FCommandLine::Get(),TEXT("RidgeTerminal="),PortMap))
     if(Elapsed<.26f)return;
     if(Stage==1)
     {
-        if(!Run->bWharfOpen&&!Run->bWharfFailed&&Elapsed<35)return;
-        if(!Guard(Run->bWharfOpen&&Run->GateTime(Gate)==Need,TEXT("West Walk loaded and original timer retained")))return;
+        const bool Joined=School?Run->bCourtOpen:Run->bWharfOpen;
+        if(!Joined&&!(School?Run->bCourtFailed:Run->bWharfFailed)&&Elapsed<35)return;
+        if(!Guard(Joined&&Run->GateTime(Gate)==Need,TEXT("through route loaded and original timer retained")))return;
         int Boats=0,Landings=0,Vehicle=0;
         TInlineComponentArray<UStaticMeshComponent*> Parts(Run);
         for(auto* Part:Parts)
@@ -57,11 +60,32 @@ if(FParse::Value(FCommandLine::Get(),TEXT("RidgeTerminal="),PortMap))
             const auto Name=GetNameSafe(Part->GetStaticMesh());
             const auto Pos=Part->GetComponentLocation();
             if(Name==TEXT("SM_BayFerry")&&FMath::IsNearlyEqual(Pos.X,-6665.,.1))++Boats;
+            if(School)
+            {
+                const bool Here=Pos.Equals(At,.2);
+                if(Name==(East?TEXT("SM_DockPickup"):TEXT("SM_SchoolPickup"))&&Here)++Landings;
+                if(Name==TEXT("SM_YardLane")&&Here&&Part->GetForwardVector().Dot(P(1,0)-At)>.99)++Vehicle;
+                continue;
+            }
             if(Name==(Hall?TEXT("SM_HallDock"):TEXT("SM_TigerDock"))&&Pos.Equals(Run->Spot(Fog::West),1.))++Landings;
             if(Name==(Hall?TEXT("SM_YardLane"):TEXT("SM_SouthSingle"))&&
                 Pos.Equals(Run->Spot(Fog::East)+(Hall?FVector::ZeroVector:FVector(375,0,1)),.2))++Vehicle;
         }
-        if(!Guard(Boats==2&&Landings==1&&Vehicle==1,TEXT("two boats, one active pier and correct district service")))return;
+        if(School)
+        {
+            if(!Guard(Boats==0&&Landings==1&&Vehicle==1&&V->Shift==(Dark?EFogShift::Night:EFogShift::Day),
+                TEXT("campus patrol side, boarding sign and selected shift")))return;
+            FCollisionQueryParams Query(SCENE_QUERY_STAT(PickupLane),false,Ch);
+            const auto Lane=FCollisionShape::MakeBox(FVector(114,65,146));
+            if(!Guard(!GetWorld()->SweepTestByChannel(P(350,-395,163),P(350,-1850,163),FQuat::Identity,
+                ECC_Pawn,Lane,Query),TEXT("outgoing coach lane clear to cross street")))return;
+            for(double Shoulder:{-625.,625.})for(double Depth:{-90.,180.,350.,East?653.:448.})
+            {
+                Stand(P(Depth,Shoulder),At);
+                if(!Guard(!Run->OnBoardingPad(Gate,W)&&Run->Near(W)!=Gate&&Idle(),TEXT("no pickup from wall or shoulder")))return;
+            }
+        }
+        else if(!Guard(Boats==2&&Landings==1&&Vehicle==1,TEXT("two boats, one active pier and correct district service")))return;
         Stand(P(-643,9),P(335,0,153));Advance();return;
     }
     if(Stage==2)
@@ -77,8 +101,8 @@ if(FParse::Value(FCommandLine::Get(),TEXT("RidgeTerminal="),PortMap))
         if(!Guard(Eye!=nullptr,TEXT("survey camera")))return;
         Eye->GetCameraComponent()->bConstrainAspectRatio=false;
         Eye->GetCameraComponent()->SetFieldOfView(80.f);SetViewTarget(Eye);
-        const FVector Look=East?P(-396,-815,482):P(983,1548,697);
-        Eye->SetActorLocationAndRotation(Look,((East?P(290,0,151):P(1766,0,82))-Look).Rotation());
+        const FVector Look=(School||East)?P(-396,-815,482):P(983,1548,697);
+        Eye->SetActorLocationAndRotation(Look,(((School||East)?P(290,0,151):P(1766,0,82))-Look).Rotation());
         Advance();return;
     }
     if(Stage==4){Capture(TEXT("02-vehicle"));Advance();return;}
