@@ -37,7 +37,7 @@ def screen(x,y,w,h=360,color='736f66',facing=0):
 def yard(x0=-5100,x1=10100,y0=-3680,y1=3680,well=None):
     if well is None:
         road(x0-65,x1+65,y0-65,y1+65)
-        if '--wharf' in sys.argv or '--south' in sys.argv:
+        if '--court' in sys.argv or '--wharf' in sys.argv or '--south' in sys.argv:
             box(((x0+x1)/2,0,-315),(x1-x0+130,y1-y0+130,590),'747365','Concrete')
         else:box((0,0,-51),(41000,35000,68),'747365','Concrete')
     else:
@@ -46,7 +46,7 @@ def yard(x0=-5100,x1=10100,y0=-3680,y1=3680,well=None):
         assert x0<a<b<x1 and y0<c<d<y1
         for clip in [(x0-65,a,y0-65,y1+65),(a,b,y0-65,c),(a,b,d,y1+65),(b,x1+65,y0-65,y1+65)]:
             road(*clip)
-        if '--wharf' in sys.argv:box(((x0+x1)/2,0,-470),(x1-x0+130,y1-y0+130,68),'747365','Concrete')
+        if '--court' in sys.argv or '--wharf' in sys.argv:box(((x0+x1)/2,0,-470),(x1-x0+130,y1-y0+130,68),'747365','Concrete')
         else:box((0,0,-470),(41000,35000,68),'747365','Concrete')
     for x in (x0,x1):
         if x==x0 and '--wharf' in sys.argv:
@@ -61,7 +61,10 @@ def yard(x0=-5100,x1=10100,y0=-3680,y1=3680,well=None):
         else:
             screen(x,(y1+y0)//2,y1-y0,369,facing=1)
     for y in (y0,y1):
-        if '--wharf' in sys.argv and y==(y0 if well else y1):
+        if '--court' in sys.argv and y==(y1 if well else y0):
+            mid=6800 if well else 9400
+            for lo,hi in ((x0,mid-260),(mid+260,x1)):screen((lo+hi)/2,y,hi-lo,366)
+        elif '--wharf' in sys.argv and y==(y0 if well else y1):
             mid=-2240 if well else -4350
             for lo,hi in ((x0,mid-215),(mid+215,x1)):screen((lo+hi)/2,y,hi-lo,366)
         else:screen((x0+x1)//2,y,x1-x0,366)

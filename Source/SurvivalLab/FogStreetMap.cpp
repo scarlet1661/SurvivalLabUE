@@ -42,6 +42,26 @@ void ARidgeHUD::StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,flo
     const auto Here=Me.Body->FootPoint();
     const int Goal=S.bEnded?S.ExitUsed:S.bRouteMuted?INDEX_NONE:Run->Objective();
     const bool Live=Full&&!S.bEnded;
+    if(Run->bCourtOpen&&Fog::FStreet::BeyondCourt(S.MapId,Here))
+    {
+        Panel(X,Y,W,H,Shade);
+        const float Unit=FMath::Min(W/21100.f,H/19300.f);
+        auto Yard=[&](double E,double N){return FVector2D(X+W*.5f+(E-1200.)*Unit,Y+H*.5f+(N-5150.)*Unit);};
+        for(int I=0;I<2;++I)
+        {
+            const auto Corner=Yard(I?-7700.:-5100.,I?6620.:-3680.);
+            Panel(Corner.X,Corner.Y,15200*Unit,7360*Unit,SteelPlate);
+            const auto Point=Yard(I?4050.:2000.,I?8880.:900.);
+            Panel(Point.X-3,Point.Y-3,6,6,Warm);
+            if(Full)Type(I?TEXT("校区   /   北货场"):TEXT("主楼   /   档案室"),Point.X-225,Point.Y,212,17,Ivory,Heavy,1);
+        }
+        const auto Verge=Yard(6652,3680);
+        Panel(Verge.X-3,Verge.Y,7,2940*Unit,Moss);
+        if(Full)Type(TEXT("后院校道"),Verge.X-205,Y+H*.5f,186,18,Moss,Heavy,1);
+        const auto P=Here+Fog::FStreet::CourtDelta(S.MapId);
+        ChartArrow(Yard(P.X,P.Y),Me.Body->AimHeading().Yaw,Full,S.bEnded);
+        return;
+    }
     if(Run->bWharfOpen&&Fog::FStreet::BeyondQuay(S.MapId,Here))
     {
         // Both shores on one north-up sheet. The far pier is a landmark, not a second extraction.
@@ -213,6 +233,7 @@ void ARidgeHUD::StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,flo
             Name(-500,1920,TEXT("操场"),Ivory);
             Name(4460,-594,TEXT("远岬站"),Warm);
             Name(6650,-2350,TEXT("18 玉米货柜"),Warm);
+            if(Run->bCourtOpen)Name(8840,-3360,TEXT("校道 · 主楼"),Moss);
         }
         else if(S.MapId==Fog::Lab)
         {
@@ -225,6 +246,7 @@ void ARidgeHUD::StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,flo
         else if(S.MapId==Fog::Hall)
         {
             if(Run->bWharfOpen)Name(-2240,-3400,TEXT("西堤 · 虎口"),Moss);
+            if(Run->bCourtOpen)Name(6800,3310,TEXT("校道 · 校区"),Moss);
             Name(-1580,-579,TEXT("主楼正门"),Ivory);
             Name(1270,-976,TEXT("1F 值班厅"),Ivory);
             Name(1270,976,TEXT("1F 档案室"),Ivory);
@@ -330,7 +352,9 @@ void ARidgeHUD::StreetMap(ARidgeController* PC,AFogRun* Run)
     const bool Orders=PC->Page==EFogPage::FieldOrders;
     const float X=(Width-1296)*.5f,Y=(Height-712)*.5f,A=X+906;
     PaperWindow(X,Y,1296,712,Orders?TEXT("行动路线"):TEXT("行动地图"),FString());
-    if(Run->bWharfOpen&&Fog::FStreet::BeyondQuay(S.MapId,Run->Player().Body->FootPoint()))
+    if(Run->bCourtOpen&&Fog::FStreet::BeyondCourt(S.MapId,Run->Player().Body->FootPoint()))
+        Type(TEXT("主楼   /   校区"),X+256,Y+27,228,18,Ivory,Heavy);
+    else if(Run->bWharfOpen&&Fog::FStreet::BeyondQuay(S.MapId,Run->Player().Body->FootPoint()))
         Type(TEXT("虎口   /   主楼"),X+256,Y+27,228,18,Ivory,Heavy);
     else Type(FString::Printf(TEXT("%02d   /   %s"),S.MapId+1,Fog::FieldName(S.MapId)),X+256,Y+27,228,18,Ivory,Heavy);
     Type(Fog::FStreet::Sector(S.MapId,Run->Player().Body->FootPoint()),X+256,Y+52,224,16,Steel);

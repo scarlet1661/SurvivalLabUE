@@ -72,8 +72,20 @@ namespace Fog
             return (Map==Tiger&&P.Y>3630.)||(Map==Hall&&P.Y< -3630.);
         }
         static FVector QuayDelta(int Map){return FVector(0,Map==Hall?10800.:0.,0);}
+        static FVector CourtDelta(int Map){return Map==Campus?FVector(-2600,10300,0):FVector::ZeroVector;}
+        static bool BeyondCourt(int Map,const FVector& P)
+        {
+            return (Map==Hall&&P.Y>3630.)||(Map==Campus&&P.X> -5100.&&P.Y< -3630.);
+        }
         static const TCHAR* Sector(int Map,const FVector& P)
         {
+            if(BeyondCourt(Map,P))
+            {
+                const FVector Q=P+CourtDelta(Map);
+                if(Q.Y<3630.)return Sector(Hall,Q);
+                if(Q.Y>6670.)return Sector(Campus,Q-CourtDelta(Campus));
+                return TEXT("后院校道");
+            }
             if(BeyondQuay(Map,P))
             {
                 const FVector Q=P+QuayDelta(Map);

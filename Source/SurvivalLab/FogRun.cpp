@@ -737,6 +737,12 @@ void AFogRun::Tick(float Dt)
             if(bWharfFailed)bMapFault=true;
             return;
         }
+        if(!Sighting()&&R().bAway&&!R().Runners.IsEmpty()&&GetNetMode()==NM_Standalone&&
+            Fog::FStreet::BeyondCourt(R().MapId,Player().LastSafe)&&!OpenCourt())
+        {
+            if(bCourtFailed)bMapFault=true;
+            return;
+        }
         if(R().bAway&&!R().Runners.IsEmpty()&&
             ((R().MapId==0&&Player().LastSafe.X>AFogFreightSpan::GateX-90.)||
              (R().MapId==Fog::Tiger&&Player().LastSafe.X<AFogFreightSpan::GateX+90.-AFogFreightSpan::TigerX)))
@@ -761,6 +767,8 @@ void AFogRun::Tick(float Dt)
     }
     if(!bWharfOpen&&!bWharfFailed&&(R().MapId==Fog::Tiger||R().MapId==Fog::Hall)&&
         !Sighting()&&GetNetMode()==NM_Standalone)OpenWharf();
+    if(!bCourtOpen&&!bCourtFailed&&!Sighting()&&GetNetMode()==NM_Standalone&&
+        ((R().MapId==Fog::Hall&&bWharfOpen)||(R().MapId==Fog::Campus&&bLeveeOpen)))OpenCourt();
     TickFreightDoors(Dt);
     for(auto& W:R().Runners)if(W.IsActive())
     {

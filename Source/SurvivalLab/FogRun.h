@@ -82,7 +82,13 @@ public:
     TWeakObjectPtr<class ULevelStreamingDynamic> Wharf;
     bool bWharfOpen=false,bWharfFailed=false;
     double WharfStarted=0;
-    bool OpenWharf();
+    TWeakObjectPtr<class ULevelStreamingDynamic> Court;
+    bool bCourtOpen=false,bCourtFailed=false;
+    double CourtStarted=0;
+    bool OpenFootway(bool School);
+    bool OpenWharf(){return OpenFootway(false);}
+    bool OpenCourt();
+    bool AdmitCourt(ULevel* Level);
     bool AdmitWharf(ULevel* Level);
     void TickSupply();
     UPROPERTY(Transient) TObjectPtr<class ARidgeBarrier> LabDoors[2];

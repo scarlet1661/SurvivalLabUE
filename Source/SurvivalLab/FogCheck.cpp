@@ -9,6 +9,7 @@
 #include "Components/SpotLightComponent.h"
 #include "FogPoint.h"
 #include "EngineUtils.h"
+#include "DrawDebugHelpers.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/SkeletalMesh.h"
 #include "Components/SkeletalMeshComponent.h"

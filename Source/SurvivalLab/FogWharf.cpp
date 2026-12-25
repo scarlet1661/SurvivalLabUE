@@ -14,41 +14,145 @@
 #include "Misc/PackageName.h"
 #include "Misc/CommandLine.h"
 
-bool AFogRun::OpenWharf()
+bool AFogRun::OpenFootway(bool School)
 {
-    if(bWharfOpen||bWharfFailed)return bWharfOpen;
-    if(!WharfStarted)
+    auto& Part=School?Court:Wharf;
+    auto& Ready=School?bCourtOpen:bWharfOpen;
+    auto& Failed=School?bCourtFailed:bWharfFailed;
+    auto& Since=School?CourtStarted:WharfStarted;
+    if(Ready||Failed)return Ready;
+    if(!Since)
     {
-        WharfStarted=FPlatformTime::Seconds();
+        Since=FPlatformTime::Seconds();
         const bool Hall=R().MapId==Fog::Hall;
-        const TCHAR* Target=Hall?TEXT("/Game/Ridge/Field/Wharf/WharfFromHall"):
+        const TCHAR* Target=School?
+            (Hall?TEXT("/Game/Ridge/Field/Court/CourtFromHall"):TEXT("/Game/Ridge/Field/Court/CourtFromCampus")):
+            Hall?TEXT("/Game/Ridge/Field/Wharf/WharfFromHall"):
             TEXT("/Game/Ridge/Field/Wharf/WharfFromTiger");
         bool Ok=false;
         if(FPackageName::DoesPackageExist(Target))
         {
             ULevelStreamingDynamic::FLoadLevelInstanceParams Args(GetWorld(),Target,
-                FTransform(-Fog::FStreet::QuayDelta(R().MapId)));
+                FTransform(School?-Fog::FStreet::CourtDelta(R().MapId):-Fog::FStreet::QuayDelta(R().MapId)));
             Args.bInitiallyVisible=true;
-            Wharf=ULevelStreamingDynamic::LoadLevelInstance(Args,Ok);
-            if(Ok&&Wharf.IsValid()){Wharf->bShouldBlockOnLoad=false;return false;}
+            Part=ULevelStreamingDynamic::LoadLevelInstance(Args,Ok);
+            if(Ok&&Part.IsValid()){Part->bShouldBlockOnLoad=false;return false;}
         }
     }
-    auto* Link=Wharf.Get();
+    auto* Link=Part.Get();
     if(Link&&Link->IsLevelVisible())
     {
-        if(AdmitWharf(Link->GetLoadedLevel()))
+        if(School?AdmitCourt(Link->GetLoadedLevel()):AdmitWharf(Link->GetLoadedLevel()))
         {
-            bWharfOpen=true;
-            UE_LOG(LogTemp,Display,TEXT("WHARF_OPEN origin=%d"),R().MapId);
+            // New shore shells arrive after the sky pass. They must inherit its solar angle.
+            for(TActorIterator<AStaticMeshActor> It(GetWorld());It;++It)
+            {
+                if(It->GetLevel()==GetWorld()->PersistentLevel||It->IsHidden())continue;
+                auto* C=It->GetStaticMeshComponent();
+                if(!C||!C->IsRegistered()||!C->GetStaticMesh())continue;
+                const int32 Peak=C->GetMaterialIndex(TEXT("Peak"));
+                if(FarLand&&Peak!=INDEX_NONE&&C->GetMaterial(Peak)!=FarLand)C->SetMaterial(Peak,FarLand);
+                const int32 Glass=C->GetMaterialIndex(TEXT("Glass"));
+                if(FieldGlazing&&Glass!=INDEX_NONE&&C->GetMaterial(Glass)&&C->GetMaterial(Glass)->GetFName()==TEXT("M_SaltGlass"))
+                    C->SetMaterial(Glass,FieldGlazing);
+            }
+            Ready=true;
+            UE_LOG(LogTemp,Display,TEXT("%s_OPEN origin=%d"),School?TEXT("COURT"):TEXT("WHARF"),R().MapId);
             return true;
         }
     }
     else if(Link&&Link->GetLevelStreamingState()!=ELevelStreamingState::FailedToLoad&&
-            FPlatformTime::Seconds()-WharfStarted<35.)return false;
+            FPlatformTime::Seconds()-Since<35.)return false;
     if(Link)Link->SetIsRequestingUnloadAndRemoval(true);
-    bWharfFailed=true;
-    UE_LOG(LogTemp,Warning,TEXT("WHARF_CLOSED Missing or incomplete route, original gates retained"));
+    Failed=true;
+    UE_LOG(LogTemp,Warning,TEXT("%s_CLOSED Missing or incomplete route, original gates retained"),School?TEXT("COURT"):TEXT("WHARF"));
     return false;
+}
+
+bool AFogRun::OpenCourt()
+{
+    // A single apron carries the new opening AND the prior waterfront or freight road.
+    const bool Hall=R().MapId==Fog::Hall;
+    if(!(Hall?OpenWharf():OpenLevee()))
+    {
+        if(Hall?bWharfFailed:bLeveeFailed)bCourtFailed=true;
+        return false;
+    }
+    return OpenFootway(true);
+}
+
+bool AFogRun::AdmitCourt(ULevel* Level)
+{
+    if(!Level)return false;
+#if WITH_EDITOR
+    if(FParse::Param(FCommandLine::Get(),TEXT("CourtNoFloor")))return false;
+#endif
+    const bool Hall=R().MapId==Fog::Hall;
+    const FVector Anchor=-Fog::FStreet::CourtDelta(R().MapId);
+    const auto* Previous=Hall?Wharf.Get():Levee.Get();
+    if(!Previous||!Previous->GetLoadedLevel())return false;
+    ARidgeBarrier* Screen=nullptr;
+    for(TActorIterator<ARidgeBarrier> Actor(GetWorld());Actor;++Actor)
+        if(Actor->GetLevel()==GetWorld()->PersistentLevel&&Actor->GetActorLocation().Equals(FVector(2500,Hall?3680:-3680,183),1.)&&
+           Actor->HalfSize.Equals(FVector(7600,20,183),1.))
+        {
+            if(Screen)return false;
+            Screen=*Actor;
+        }
+    TArray<AStaticMeshActor*> Hide;
+    int Aprons=0;
+    for(TActorIterator<AStaticMeshActor> A(GetWorld());A;++A)
+    {
+        const UStaticMesh* Mesh=A->GetStaticMeshComponent()->GetStaticMesh();
+        if(!Mesh)continue;
+        const auto Id=Mesh->GetFName();
+        const auto P=A->GetActorLocation();
+        if(A->GetLevel()==Previous->GetLoadedLevel()&&Id==(Hall?TEXT("SM_MainHall"):TEXT("SM_Campus")))
+        {
+            ++Aprons;Hide.Add(*A);
+        }
+        if(A->GetLevel()==GetWorld()->PersistentLevel&&Id==TEXT("SM_StreetRow")&&
+            (Hall?P.Y>3680.:P.Y< -3680.))Hide.Add(*A);
+    }
+    if(Aprons!=1||!Screen)return false;
+    int Sides=0,Covers=0,Floors=0;
+    bool Span=false;
+    for(auto& Entry:Level->Actors)
+    {
+        auto* A=Entry.Get();
+        if(!A)continue;
+        Sides+=A->ActorHasTag(TEXT("CourtEdge"));
+        Floors+=A->ActorHasTag(TEXT("CourtFloor"));
+        auto* Item=Cast<AStaticMeshActor>(A);
+        if(!Item)continue;
+        auto* C=Item->GetStaticMeshComponent();
+        if(!C->IsRegistered()||!C->IsVisible()||!C->GetStaticMesh())return false;
+        Covers+=A->ActorHasTag(TEXT("CourtCover"));
+        if(A->ActorHasTag(TEXT("CourtSpan")))Span=A->GetActorLocation().Equals(Anchor,1.);
+    }
+    if(!Span||Covers!=2||Floors!=1||Sides!=7)return false;
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(CourtFloor),false,this);
+    Query.AddIgnoredActor(UGameplayStatics::GetPlayerPawn(this,0));
+    for(double Y:{3840.,5150.,6460.})
+    {
+        const FVector P=Anchor+FVector(6652,Y,0.);
+        FHitResult Hit;
+        if(!GetWorld()->LineTraceSingleByChannel(Hit,P+FVector(0,0,50),P-FVector(0,0,50),ECC_Pawn,Query)||
+           !Hit.GetActor()||Hit.GetActor()->GetLevel()!=Level||!Hit.GetActor()->ActorHasTag(TEXT("CourtFloor"))||
+           FMath::Abs(Hit.ImpactPoint.Z)>.9||Hit.ImpactNormal.Z<.98)return false;
+    }
+    for(auto* A:Hide)
+    {
+        A->SetActorHiddenInGame(true);
+        A->GetStaticMeshComponent()->UnregisterComponent();
+    }
+    if(ShotFX)
+        for(auto& Entry:Level->Actors)
+            if(auto* A=Cast<AStaticMeshActor>(Entry.Get());A&&
+               (A->ActorHasTag(TEXT("CourtSpan"))||A->ActorHasTag(TEXT("CourtCover"))))
+                ShotFX->RegisterSurface(A->GetStaticMeshComponent());
+    Screen->SetActorEnableCollision(false);
+    return true;
 }
 
 bool AFogRun::AdmitWharf(ULevel* Level)
