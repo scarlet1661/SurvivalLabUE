@@ -1,4 +1,5 @@
 #include "FogRun.h"
+#include "FogFreightSpan.h"
 #include "FogPoint.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
@@ -30,6 +31,7 @@ bool AFogRun::EnterFreightYard(ULevel& Chunk)
     auto& S=R();
     if((!bReady&&!S.bAway)||S.bEnded||S.MapId!=0||Chunk.GetWorld()!=GetWorld())return false;
     if(FreightRoom.IsValid())return FreightRoom->GetLevel()==&Chunk;
+    if(!FitTiger(Chunk,FVector(AFogFreightSpan::TigerX,0,0)))return false;
     auto& Visit=S.Districts.FindOrAdd(Fog::Tiger);
     // Refuse a different owner for a parked serial rather than overwrite it.
     for(const auto& C:Visit.Away)if(S.Cache(C.Serial)||Node(C.Serial))return false;

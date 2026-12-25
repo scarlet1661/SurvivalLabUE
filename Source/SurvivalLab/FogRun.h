@@ -403,7 +403,10 @@ public:
         double Fraction=1.,Age=0.;
         bool Opening=false,Moving=false,Holding=false;
     };
-    FShopDoor ShopDoors[4];
+    // 0/1 service shed, 2/3 shopfronts, 4..7 Tiger receiving, sorting and customs.
+    FShopDoor ShopDoors[8];
+    void FitShopDoor(AActor& DoorHost,const FTransform& Frame,int Slot,int Map,bool Single);
+    bool FitTiger(ULevel& Chunk,FVector Offset);
     int FacingShopDoor() const;
 
 private:

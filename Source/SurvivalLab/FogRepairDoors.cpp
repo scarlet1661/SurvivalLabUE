@@ -16,12 +16,22 @@ FTransform AFogRun::FShopLeaf::Pose(double Fraction) const
 
 void AFogRun::BuildShopDoors(int Map)
 {
+    const auto Base=FogRoom::MapFrame(Map);
+    for(int I=0;I<2;++I)
+    {
+        const auto Frame=FTransform(FRotator(0,I?90:0,0),I?FVector(388.8,135,0):FVector(-205,-293.8,0))*Base;
+        FitShopDoor(*this,Frame,I,Map,I!=0);
+    }
+}
+
+void AFogRun::FitShopDoor(AActor& DoorHost,const FTransform& Frame,int Slot,int Map,bool Single)
+{
     auto Mesh=[&](const TCHAR* Name,const FTransform& Pose,USceneComponent* Parent=nullptr)
     {
         auto* Shape=LoadObject<UStaticMesh>(nullptr,*FString::Printf(
             TEXT("/Game/Ridge/Field/SM_Shop%s.SM_Shop%s"),Name,Name));
         if(!Shape)bMapFault=true;
-        auto* Part=NewObject<UStaticMeshComponent>(this,NAME_None,RF_Transient);
+        auto* Part=NewObject<UStaticMeshComponent>(&DoorHost,NAME_None,RF_Transient);
         Part->SetMobility(EComponentMobility::Movable);
         Part->SetStaticMesh(Shape);
         Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -34,7 +44,7 @@ void AFogRun::BuildShopDoors(int Map)
     };
     auto Block=[&](USceneComponent* Parent,FVector At,FVector Half)
     {
-        auto* Box=NewObject<UBoxComponent>(this,NAME_None,RF_Transient);
+        auto* Box=NewObject<UBoxComponent>(&DoorHost,NAME_None,RF_Transient);
         Box->SetupAttachment(Parent);
         Box->SetMobility(EComponentMobility::Movable);
         Box->SetRelativeLocation(At);
@@ -45,33 +55,28 @@ void AFogRun::BuildShopDoors(int Map)
         Box->RegisterComponent();
         return Box;
     };
-    const auto Base=FogRoom::MapFrame(Map);
-    const auto& Visit=R().Districts.FindOrAdd(Map);
-    for(int I=0;I<2;++I)
+    auto& Bay=ShopDoors[Slot];
+    Bay=FShopDoor{};
+    Bay.Fraction=R().Districts.FindOrAdd(Map).ShopTravel[Slot%4];
+    Bay.Opening=Bay.Fraction<.5;
+    if(Single)
     {
-        const auto Frame=FTransform(FRotator(0,I?90:0,0),I?FVector(388.8,135,0):FVector(-205,-293.8,0))*Base;
-        auto& Bay=ShopDoors[I];
-        Bay.Fraction=Visit.ShopTravel[I];
-        Bay.Opening=Bay.Fraction<.5;
-        if(I)
-        {
-            auto* Jamb=Mesh(TEXT("Jamb"),Frame);
-            for(double D:{-1.,1.})Block(Jamb,{79*D,0,125},{16,11,125});
-        }
-        for(int Side=0;Side<(I?1:2);++Side)
-        {
-            auto& Leaf=Bay.Leaves.AddDefaulted_GetRef();
-            const double D=Leaf.Hand=Side?-1.:1.;
-            const double Span=I?122.:92.;
-            Leaf.Pin=FTransform(FVector(-D*(I?61.:92.),-14.,0))*Frame;
-            Leaf.Face=Mesh(I?TEXT("Single"):(Side?TEXT("Right"):TEXT("Left")),Leaf.Pose(Bay.Fraction));
-            Leaf.Lever=Mesh(TEXT("Latch"),FTransform(FRotator(0,Side?180:0,0),
-                FVector(D*(Span-11),2.8,107)),Leaf.Face.Get());
-            Leaf.Panel=Block(Leaf.Face.Get(),{D*Span*.5,2.8,125},{Span*.5,3.6,124});
-            Leaf.Grip=Block(Leaf.Face.Get(),{D*(Span-18),2.8,105},{9,10.6,6});
-            Leaf.Panel->ComponentTags.Add(FogDoorway::Panel);
-            Leaf.Grip->ComponentTags.Add(FogDoorway::Panel);
-        }
+        auto* Jamb=Mesh(TEXT("Jamb"),Frame);
+        for(double D:{-1.,1.})Block(Jamb,{79*D,0,125},{16,11,125});
+    }
+    for(int Side=0;Side<(Single?1:2);++Side)
+    {
+        auto& Leaf=Bay.Leaves.AddDefaulted_GetRef();
+        const double D=Leaf.Hand=Side?-1.:1.;
+        const double Span=Single?122.:92.;
+        Leaf.Pin=FTransform(FVector(-D*(Single?61.:92.),-14.,0))*Frame;
+        Leaf.Face=Mesh(Single?TEXT("Single"):(Side?TEXT("Right"):TEXT("Left")),Leaf.Pose(Bay.Fraction));
+        Leaf.Lever=Mesh(TEXT("Latch"),FTransform(FRotator(0,Side?180:0,0),
+            FVector(D*(Span-11),2.8,107)),Leaf.Face.Get());
+        Leaf.Panel=Block(Leaf.Face.Get(),{D*Span*.5,2.8,125},{Span*.5,3.6,124});
+        Leaf.Grip=Block(Leaf.Face.Get(),{D*(Span-18),2.8,105},{9,10.6,6});
+        Leaf.Panel->ComponentTags.Add(FogDoorway::Panel);
+        Leaf.Grip->ComponentTags.Add(FogDoorway::Panel);
     }
 }
 
@@ -174,7 +179,8 @@ void AFogRun::TickShopDoors(float Dt)
             Bay.Fraction=Next;
         }
         for(const auto& Leaf:Bay.Leaves)Leaf.Face->SetWorldTransform(Leaf.Pose(Bay.Fraction));
-        R().Districts.FindChecked(I>=2?0:R().EntryMap()).ShopTravel[I]=Bay.Fraction;
+        const int Area=I>=4?Fog::Tiger:(I>=2?0:R().EntryMap());
+        R().Districts.FindChecked(Area).ShopTravel[I%4]=Bay.Fraction;
         if(Bay.Moving&&FMath::IsNearlyEqual(Bay.Fraction,Goal,1.e-8))
         {
             Bay.Opening=!Bay.Opening;

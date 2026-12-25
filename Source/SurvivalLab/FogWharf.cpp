@@ -215,6 +215,7 @@ bool AFogRun::AdmitWharf(ULevel* Level)
            !Hit.GetActor()||Hit.GetActor()->GetLevel()!=Level||!Hit.GetActor()->ActorHasTag(TEXT("QuayFloor"))||
            FMath::Abs(Hit.ImpactPoint.Z)>.9||Hit.ImpactNormal.Z<.98)return false;
     }
+    if(Hall&&!FitTiger(*Level,Anchor))return false;
     // Remove old static proxies from offscreen captures and surface tests too.
     for(auto* A:Old)
     {

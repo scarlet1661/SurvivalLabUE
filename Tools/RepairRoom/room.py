@@ -20,7 +20,8 @@ sys.path.insert(0, str(ROOT / 'Tools/Cabin'))
 from kit import *
 import kit
 
-NAME = 'SM_RepairShed'
+TICKET = '--receiving-window' in sys.argv
+NAME = 'SM_TigerStation' if TICKET else 'SM_RepairShed'
 W, D = 400., 305.            # outer planes of the cladding (ribs); the upstand stands 1.5 proud of them
 EAVE, RIDGE = 380., 440.     # top of the roof sheet over the wall line and at the ridge
 PL = 70.                     # concrete upstand
@@ -219,6 +220,8 @@ WINDOWS = {
     'E1': ('east', -215., -85., 225., 315., 'high'),
     'W1': ('west', -215., -115., 105., 180., 'low'), 'W2': ('west', 85., 215., 225., 315., 'high'),
 }
+if TICKET:
+    WINDOWS['S2'] = ('south', 185., 315., 102., 220., 'counter')
 
 
 def holes_of(wall, grow=0.):
@@ -330,6 +333,9 @@ def opening_frame(wall, u0, u1, z0, z1, seed, door):
         box([min(p0[i], p1[i]) for i in range(3)], [max(p0[i], p1[i]) for i in range(3)], lambda p: outer_paint(41)(p, 1.), b=.3, wear=.8, cell=30.)
         for u in (rng.choice((u0 - 2, u1 + 2)),):
             streak(wpoint(wall, u, z0 - t - 1.6, 0.), w['n'], 5., rng.uniform(25, 45), lambda q: outer_paint(seed)(q, 0.), .7, RUST, .25)
+        # The receiving window faces the pavement counter, not a barred clerestory.
+        if TICKET and wall == 'south' and u0 == 185.:
+            return
         # bars
         nb = max(2, round((u1 - u0) / 26))
         for i in range(1, nb + 1):
@@ -532,6 +538,11 @@ rubbing_rails(); partition(); conduit()
 pts = [p for pl in planes for p in pl[0]]
 LO = [round(min(p[i] for p in pts), 2) for i in range(3)]; HI = [round(max(p[i] for p in pts), 2) for i in range(3)]
 mesh = ship(NAME, reach=70., depth=.55)
+if TICKET:
+    # The street has its own surveyed blockers and furnishings. Do not emit
+    # the separate repair room's fixture layout in this variant.
+    print('TIGER_STATION_OK', NAME, mesh['triangles'], flush=True)
+    sys.exit(0)
 
 # ------------------------------------------------------------------------------------------------ collision boxes
 def wall_boxes():
