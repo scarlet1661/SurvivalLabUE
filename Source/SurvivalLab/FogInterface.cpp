@@ -485,9 +485,16 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
             Type(AreaText,42,117,294,16,Paper,Heavy);
         }
     }
-    if(S.MapId==Fog::Lab&&!FocusedView&&!Ch->bClose&&Me.Exit<0&&PC->Page==EFogPage::Field)
+    const bool OnLink=S.BetweenWards(Ch->FootPoint());
+    if(OnLink&&!FocusedView&&!Ch->bClose&&Me.Exit<0&&PC->Page==EFogPage::Field)
     {
-        const FString Room=Fog::FStreet::Sector(S.MapId,Ch->FootPoint());
+        Plate(31,100,311,34,Veil,5);
+        FogMarks::Passage(*this,{49,117},false,true);
+        Type(TEXT("西  主楼 1F    /    东  06 门禁台"),71,117,262,16,Moss,Heavy);
+    }
+    else if(S.MapId==Fog::Lab&&!FocusedView&&!Ch->bClose&&Me.Exit<0&&PC->Page==EFogPage::Field)
+    {
+        const FString Room=Fog::FStreet::Sector(S.MapId,Ch->FootPoint()-S.StreetBase());
         const TCHAR* GateHold=Run->LabGateBlocker();
         const FString Advice=!S.bLabAdmit?PC->KeyName(EKeys::M)+TEXT("  4   定位门禁台"):
             Me.Count(7)?FString(TEXT("黑匣在包   B 口可用")):PC->KeyName(EKeys::M)+TEXT("  5 档案   6 核心");
@@ -512,15 +519,15 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         Type(PC->KeyName(EKeys::F)+TEXT("  取消     ·     剩余 ")+Fog::Time(RaidRemaining)+TEXT("，换区不重置"),
             X+20,Y+101,382,14,RaidRemaining<90.f?Warm:Ash);
     }
-    if(S.MapId==Fog::Hall&&!Run->bLabChoice&&!FocusedView&&!Ch->bClose&&Me.Exit<0&&PC->Page==EFogPage::Field)
+    if(!OnLink&&S.MapId==Fog::Hall&&!Run->bLabChoice&&!FocusedView&&!Ch->bClose&&Me.Exit<0&&PC->Page==EFogPage::Field)
     {
-        const FVector Foot=Ch->FootPoint();
+        const FVector Foot=Ch->FootPoint()-S.StreetBase();
         if(Fog::FStreet::InWell(Foot)||Focus==Fog::LabAccess||(FMath::Abs(Foot.Y)<1775&&Foot.X> -375&&Foot.X<5200))
         {
             const bool Low=FogMarks::Below(S.MapId,Foot);
             const bool Arrival=Fog::FStreet::InsideLabDoor(Foot);
             const TCHAR* Blocker=Arrival&&Run->AtLabAccess()?Run->PassageBlocker():nullptr;
-            const FString LabelText=Arrival?FString(TEXT("B1  实验室入口")):
+            const FString LabelText=Arrival?FString(Run->bWalkOpen?TEXT("B1   直行去实验室 · 可原路返回"):TEXT("B1  实验室入口")):
                 Low?TEXT("B1   向东去实验室 · 向西回值班厅"):
                 FString(Fog::FStreet::Sector(S.MapId,Foot))+(Focus==Fog::LabAccess?TEXT("    /    沿黄线下楼"):TEXT("    /    ")+PC->KeyName(EKeys::M)+TEXT(" 路线"));
             Plate(31,100,311,34,Veil,5);

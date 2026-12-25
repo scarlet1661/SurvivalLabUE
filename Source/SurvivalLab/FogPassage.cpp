@@ -156,6 +156,25 @@ bool UFogVoyage::RecoverPassage()
     const bool Practice=!PracticePassage.IsEmpty();
     FCoastShift Clock;
     if(!UnpackCrossing(Practice?PracticePassage:Ledger.Crossing,Practice?0:Ledger.Expeditions,Next,Clock))return false;
+    // An in-process legacy F crossing can walk back into the rooms it left.
+    // Park the old district outside the arriving inventory. No actors go into the save.
+    if(Round.bStarted&&!Round.bEnded&&Round.MapId==Fog::Hall&&(Round.Seed^0x3be4a77f)==Next.Seed)
+    {
+        auto& Old=Next.Districts.FindOrAdd(Fog::Hall).Away;
+        for(auto& C:Round.Caches)if(C.Serial>=0&&C.Serial<Fog::Relay)
+        {
+            Old.Add(C);
+            Old.Last().Position+=Next.StreetBase(Fog::Hall)-Round.StreetBase();
+            Old.Last().ClaimedBy=INDEX_NONE;
+        }
+        if(Old.Num()!=Fog::Relay)Old.Reset();
+        if(!Round.Runners.IsEmpty())Next.Runners[0].OtherLevelVisited=Round.Runners[0].Visited;
+    }
+    else if(Round.bIncoming&&Round.Seed==Next.Seed)
+    {
+        Next.Districts=MoveTemp(Round.Districts);
+        if(!Round.Runners.IsEmpty())Next.Runners[0].OtherLevelVisited=Round.Runners[0].OtherLevelVisited;
+    }
     Shift=EFogShift(Clock.Mode);ShiftHours=Clock.Offset;
     Round=MoveTemp(Next);
     Report=TEXT("物资仍在途中，继续前往实验室。");
@@ -190,7 +209,7 @@ bool UFogVoyage::AcceptPassage()
 bool AFogRun::AtLabAccess()const
 {
     return bReady&&!SharedRound&&!Sighting()&&R().MapId==Fog::Hall&&!R().bEnded&&!R().bAway&&Local&&!Local->bChangingWorld&&!Voyage->CrossingReady()&&
-        Player().IsActive()&&Player().Body.IsValid()&&Fog::FStreet::InsideLabDoor(Player().Body->FootPoint());
+        Player().IsActive()&&Player().Body.IsValid()&&Fog::FStreet::InsideLabDoor(Player().Body->FootPoint()-R().StreetBase());
 }
 
 // The card and the actual transition evaluate the same, live condition.
@@ -218,7 +237,7 @@ const TCHAR* AFogRun::PassageBlocker()const
 bool AFogRun::PassageFocused()const
 {
     // A targeted object at the threshold takes precedence over the zone.
-    return AtLabAccess()&&(bLabChoice||Hauling()||Near(Player(),false)<0);
+    return AtLabAccess()&&!HasWalkHistory()&&(bLabChoice||Hauling()||Near(Player(),false)<0);
 }
 
 bool AFogRun::PassageKey(FKey Key)
@@ -226,6 +245,7 @@ bool AFogRun::PassageKey(FKey Key)
     if(!AtLabAccess()){bLabChoice=false;return false;}
     if(!bLabChoice)
     {
+        if(HasWalkHistory())return false;
         if(Key!=EKeys::F||Player().Activity!=EFogActivity::None||!PassageFocused())return false;
         bLabUnavailable=!FPackageName::DoesPackageExist(Fog::FieldLevel(Fog::Lab));
         bLabChoice=true;
@@ -233,6 +253,7 @@ bool AFogRun::PassageKey(FKey Key)
     }
     if(Key==EKeys::Two)
     {
+        if(HasWalkHistory()){bLabChoice=false;return true;}
         if(PassageBlocker())return true;
         if(!FPackageName::DoesPackageExist(Fog::FieldLevel(Fog::Lab))){bLabUnavailable=true;return true;}
     }

@@ -91,6 +91,15 @@ public:
     bool AdmitCourt(ULevel* Level);
     bool AdmitWharf(ULevel* Level);
     void TickSupply();
+    TWeakObjectPtr<ULevelStreamingDynamic> Underpass;
+    TMap<int32,TWeakObjectPtr<AFogPoint>> OtherWing;
+    double PassageSince=0.;
+    bool bWalkOpen=false,bWalkFault=false;
+    bool OpenUnderpass();
+    bool CheckUnderpass(ULevel* Level);
+    void BindWing(int32 Area);
+    void TickUnderpass();
+    bool HasWalkHistory()const{return R().Districts.Contains(Fog::Lab)||R().Districts.Contains(Fog::Hall)||R().bFromHall;}
     UPROPERTY(Transient) TObjectPtr<class ARidgeBarrier> LabDoors[2];
     void BuildLab();
     void ReadAccess(int Id,int Serial);

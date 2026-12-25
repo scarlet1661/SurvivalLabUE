@@ -62,7 +62,8 @@ for s in (-1,1):
     wall(2490,s*1660,2490,s*1790)
     # The two upper wings end in physical cabinets. Nothing passes over the B1 route.
     wall(2500,s*249,5178,s*249,z=-340,top=392,colour=tide)
-    wall(5178,s*249,5178,0,z=-340,top=392,colour=slate)
+    if '--b1-link' in sys.argv:wall(5178,s*249,5178,0,z=-38,top=392,colour=slate)
+    else:wall(5178,s*249,5178,0,z=-340,top=392,colour=slate)
 for x in (132,940,1670,2280):
     strip(x,0,385)
 return_line(-294,2440,93,tide)
@@ -94,15 +95,16 @@ for x in (3720,4380,4940):
         box((x,223*s,-145),(21,9,81),on,'Glow')
 return_line(3320,5020,95,tide,-320)
 sign('RETURN   /   1F',(4010,0,-318),277,46,tide,-Y,-X,'RoadPaint')
-placard(5110,0,-102,'B1   LABORATORY',slate,1,397)
+if '--b1-link' not in sys.argv:placard(5110,0,-102,'B1   LABORATORY',slate,1,397)
 placard(3347,0,-57,'1F   /   EXIT',tide,-1,271)
 decor.enamel(Vector((3342.4,0,-57)),-X,'实验室','LABORATORY',271,64,slate,'B1',False)
 for s in (-1,1):
     box((3368,s*103,-25),(55,6,10),trim)
     box((3378,s*103,-19),(16,12,12),trim)
-wicket(5160,0,2,445,1,base_z=-320)
-# Reuse the existing shutter/wicket module on its basement footing.
-wall(5200,-220,5200,220,z=-337,top=-21)
+if '--b1-link' not in sys.argv:
+    wicket(5160,0,2,445,1,base_z=-320)
+    # Reuse the existing shutter/wicket module on its basement footing.
+    wall(5200,-220,5200,220,z=-337,top=-21)
 decor.public_hall()
 gates=[exit_pad(-4590,-2280,40,'A   /   FERRY',tide),exit_pad(9390,2260,41,'B   /   COURT',oxide)]
 stock=[(-4310,0,0,'广场物资'),(-3810,-820,0,'候车亭'),(-1930,860,0,'报刊亭'),(-630,980,0,'门诊旧址'),

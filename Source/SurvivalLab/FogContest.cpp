@@ -88,7 +88,7 @@ void AFogRun::Plan(int32 Id)
             {
                 if(Who.Visited.Contains(C.Serial))continue;
                 // The player has to scan in person. Reconsider the east half once the doors actually clear.
-                if(S.MapId==Fog::Lab&&S.LabTravel<1.f&&(C.Serial==Fog::AccessDesk||C.Position.X>320))continue;
+                if(S.MapId==Fog::Lab&&S.LabTravel<1.f&&(C.Serial==Fog::AccessDesk||C.Position.X>S.StreetBase().X+320))continue;
                 // Closed containers are indistinguishable. A competitor cannot inspect their stock at a distance.
                 const double D=FVector::Dist2D(Here,C.Position);
                 if(C.Serial>=Fog::FirstDrop&&C.Serial!=S.NextFocus&&D>1150)continue;

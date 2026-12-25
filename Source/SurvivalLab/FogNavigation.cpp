@@ -257,8 +257,8 @@ void ARidgeHUD::DirectionCue(ARidgeController* PC,AFogRun* Run)
             }
         }
         const bool Downstairs=S.MapId==Fog::Hall&&Run->Objective()==Fog::LabAccess;
-        const bool Stairs=S.MapId==Fog::Hall&&(Fog::FStreet::InWell(Foot)||Fog::FStreet::InWell(Bend))&&
-            (Downstairs?Foot.X<3260.:Foot.X>=2500.);
+        const bool Stairs=S.MapId==Fog::Hall&&(Fog::FStreet::InWell(Foot-S.StreetBase())||Fog::FStreet::InWell(Bend-S.StreetBase()))&&
+            (Downstairs?Foot.X<S.StreetBase().X+3260.:Foot.X>=S.StreetBase().X+2500.);
         const auto* Gate=S.MapId==Fog::Lab&&S.MarkNode==Fog::AccessDesk?Run->LabGateBlocker():nullptr;
         const float Angle=FMath::Abs(Turn);
         if(Angle>40.f||Stairs||Gate||!Visible)

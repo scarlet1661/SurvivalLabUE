@@ -298,7 +298,7 @@ int32 AFogRun::Objective()const
     double D=DBL_MAX;int32 Best=-1;
     for(const auto& C:S.Caches)
     {
-        if(S.MapId==Fog::Lab&&S.LabTravel<1.f&&C.Position.X>320)continue;
+        if(S.MapId==Fog::Lab&&S.LabTravel<1.f&&C.Position.X>S.StreetBase().X+320)continue;
         if(!C.ChartedFor(Me)||C.ClaimedBy>0||(C.Contents.IsEmpty()&&!(C.Equipment&Me.MissingGear())))continue;
         if(!Me.bHasPack&&!(C.Equipment&Fog::FieldPack))continue;
         const double Dist=FVector::DistSquared2D(Me.Body->GetActorLocation(),C.Position);

@@ -23,6 +23,7 @@ class FFogPath
     bool Direct(int32 A,int32 B,bool bCanClimb,float Budget=0.f)const;
 public:
     TArray<FFogObstacle> Blocks;
+    FVector Datum=FVector::ZeroVector;
     void Gather(UWorld* World,bool bBasin);
     void SetWater(float WestDrag,float EastDrag)
     {

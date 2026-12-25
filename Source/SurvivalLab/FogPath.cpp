@@ -27,7 +27,8 @@ void FFogPath::Gather(UWorld* World,bool bBasin)
     for(TActorIterator<ARidgeBarrier> It(World);It;++It)
     {
         if(!It->GetActorEnableCollision())continue;
-        const auto& B=It->Shape->Bounds;
+        auto B=It->Shape->Bounds;
+        B.Origin-=Datum;
         if(B.Origin.Z+B.BoxExtent.Z<25||B.Origin.Z-B.BoxExtent.Z>176)continue;
         const bool CanClimb=It->ActorHasTag(TEXT("Obstacle"))&&B.Origin.Z+B.BoxExtent.Z<164;
         const FVector2D Centre(B.Origin),Half(B.BoxExtent);
@@ -94,9 +95,9 @@ bool FFogPath::Direct(int32 A,int32 B,bool bClimb,float Budget)const
 TArray<FVector> FFogPath::To(const FVector& P,const FVector& Target,bool bStopNear,bool bCanClimb)const
 {
     if(Cells.IsEmpty())return {};
-    const int32 Start=Nearby(P,0,310,P),End=Nearby(Target,bStopNear?101:0,bStopNear?145:105,P);
+    const int32 Start=Nearby(P-Datum,0,310,P-Datum),End=Nearby(Target-Datum,bStopNear?101:0,bStopNear?145:105,P-Datum);
     if(Start<0||End<0)return {};
-    if(Direct(Start,End,bCanClimb))return {Position(End)};
+    if(Direct(Start,End,bCanClimb))return {Position(End)+Datum};
     struct FEntry {int32 Id;float Weight;};
     auto ByWeight=[](const FEntry& A,const FEntry& B){return A.Weight<B.Weight;};
     TArray<float> Scores;
@@ -138,7 +139,7 @@ TArray<FVector> FFogPath::To(const FVector& P,const FVector& Target,bool bStopNe
     {
         int32 J=I-1;
         while(J>0&&Direct(Back[I],Back[J-1],bCanClimb,Scores[Back[J-1]]-Scores[Back[I]]))--J;
-        Way.Add(Position(Back[J]));I=J;
+        Way.Add(Position(Back[J])+Datum);I=J;
     }
     return Way;
 }

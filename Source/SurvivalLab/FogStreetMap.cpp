@@ -39,7 +39,32 @@ void ARidgeHUD::StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,flo
     using namespace FogStyle;
     const auto& S=Run->R();
     const auto& Me=Run->Player();
-    const auto Here=Me.Body->FootPoint();
+    const auto Base=S.StreetBase();
+    const auto Here=Me.Body->FootPoint()-Base;
+    if(S.BetweenWards(Me.Body->FootPoint()))
+    {
+        const double East=(Me.Body->FootPoint()-S.StreetBase(Fog::Hall)).X;
+        Panel(X,Y,W,H,Shade);
+        const float U=W/6650.f,Middle=Y+H*.5f;
+        auto AtX=[&](double E){return X+W*.5f+float(E-7875.)*U;};
+        Panel(AtX(5180),Middle-235*U,5390*U,470*U,SteelPlate);
+        for(int I=0;I<6;I++)Panel(AtX(5930+I*38),Middle-235*U,1.3f,470*U,Warm);
+        for(int End:{5180,10570})FogMarks::Passage(*this,{AtX(End),Middle},false,Full);
+        ChartArrow({AtX(East),Middle+float(Here.Y)*U},Me.Body->AimHeading().Yaw,Full,S.bEnded);
+        if(Full)
+        {
+            Type(TEXT("主楼  /  上行"),X+23,Middle-69,200,18,Paper,Heavy);
+            Type(TEXT("缓冲间"),X+W*.5-60,Middle+67,120,17,Moss,Heavy,.5f);
+            Type(TEXT("实验室  /  06"),X+W-220,Middle-69,193,18,Paper,Heavy,1);
+        }
+        return;
+    }
+    auto Relative=[&](const TArray<FVector>& Points)
+    {
+        TArray<FVector> LocalPath;
+        for(const auto& Point:Points)LocalPath.Add(Point-Base);
+        return LocalPath;
+    };
     const int Goal=S.bEnded?S.ExitUsed:S.bRouteMuted?INDEX_NONE:Run->Objective();
     const bool Live=Full&&!S.bEnded;
     if(Run->bCourtOpen&&Fog::FStreet::BeyondCourt(S.MapId,Here))
@@ -108,12 +133,12 @@ void ARidgeHUD::StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,flo
         for(int N=0;N<20;N+=Full?1:4)
             Panel(TopStep.X+N*38*Unit,TopStep.Y-Depth,Full?2:1,2*Depth,Opacity(Paper,.55f));
         TArray<FVector> Track;
-        for(int I=S.Trail.Num()-1;I>=0&&Fog::FStreet::InWell(S.Trail[I]);--I)Track.Add(S.Trail[I]);
+        for(int I=S.Trail.Num()-1;I>=0&&Fog::FStreet::InWell(S.Trail[I]-Base);--I)Track.Add(S.Trail[I]-Base);
         ChartPath(Track,Centre,Unit,Here,false,Full);
         if(!S.bEnded)
         {
             Track.Reset();
-            for(const auto& Way:Run->Hint)
+            for(const auto& Way:Relative(Run->Hint))
             {
                 if(!Fog::FStreet::InWell(Way))break;
                 Track.Add(Way);
@@ -184,20 +209,20 @@ void ARidgeHUD::StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,flo
             Occupied.Emplace(P-Extent,P+Extent);
         };
         for(const auto& Bin:S.Caches)
-            if(Bin.Serial<Fog::FirstDrop&&Bin.ChartedFor(Me))Reserve(At(Bin.Position),6);
+            if(Bin.Serial<Fog::FirstDrop&&Bin.ChartedFor(Me))Reserve(At(Bin.Position-Base),6);
         Reserve(At(Here),14);
-        for(int Gate:{Fog::West,Fog::East})Reserve(At(Run->Spot(Gate)),15);
+        for(int Gate:{Fog::West,Fog::East})Reserve(At(Run->Spot(Gate)-Base),15);
         if(S.MapId==Fog::Hall)Reserve(Steps,24);
         if(S.MapId==Fog::Lab)Reserve(Checkpoint,20);
-        if(Goal>=0)Reserve(At(Run->Spot(Goal)),24);
+        if(Goal>=0)Reserve(At(Run->Spot(Goal)-Base),24);
         // A route can cross a word even if both endpoints are far from it.
         auto Crosses=[&](const TArray<FVector>& Path,bool Planned,FVector2D P,FVector2D Extent)
         {
             if(Path.IsEmpty())return false;
-            FVector2D Prev=At(Planned?Here:Path[0]);
+            FVector2D Prev=At(Planned?Here:Path[0]-Base);
             for(const FVector& Point:Path)
             {
-                const auto Next=At(Point),D=(Next-Prev)*.5,M=(Prev+Next)*.5-P;
+                const auto Next=At(Point-Base),D=(Next-Prev)*.5,M=(Prev+Next)*.5-P;
                 Prev=Next;
                 if(FMath::Abs(M.X)>Extent.X+FMath::Abs(D.X)||FMath::Abs(M.Y)>Extent.Y+FMath::Abs(D.Y))continue;
                 if(FMath::Abs(M.X*D.Y-M.Y*D.X)<=Extent.X*FMath::Abs(D.Y)+Extent.Y*FMath::Abs(D.X))return true;
@@ -263,36 +288,36 @@ void ARidgeHUD::StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,flo
     }
     // A visit below 1F interrupts the surface trail. Never join both
     // ends across a hidden floor or paint the basement through the roof.
-    if(S.MapId==Fog::Hall&&S.Trail.ContainsByPredicate([](const FVector& Q){return FogMarks::Below(Fog::Hall,Q);}))
+    if(S.MapId==Fog::Hall&&S.Trail.ContainsByPredicate([&](const FVector& Q){return FogMarks::Below(Fog::Hall,Q-Base);}))
     {
         TArray<FVector> Segment;
-        for(const auto& Point:S.Trail)
+        for(const auto& Point:Relative(S.Trail))
         {
             if(!FogMarks::Below(S.MapId,Point)){Segment.Add(Point);continue;}
             if(!Segment.IsEmpty()){ChartPath(Segment,Origin,K,Here,false,Full);Segment.Reset();}
         }
         ChartPath(Segment,Origin,K,Here,false,Full);
     }
-    else ChartPath(S.Trail,Origin,K,Here,false,Full);
+    else ChartPath(Relative(S.Trail),Origin,K,Here,false,Full);
     if(!S.bEnded)
     {
         if(S.MapId==Fog::Hall&&Goal==Fog::LabAccess)
         {
             TArray<FVector> Approach;
-            for(const auto& Point:Run->Hint)
+            for(const auto& Point:Relative(Run->Hint))
             {
                 if(Fog::FStreet::InWell(Point)){Approach.Add(FVector(2500,0,0));break;}
                 Approach.Add(Point);
             }
             ChartPath(Approach,Origin,K,Here,true,Full);
         }
-        else ChartPath(Run->Hint,Origin,K,Here,true,Full);
+        else ChartPath(Relative(Run->Hint),Origin,K,Here,true,Full);
     }
     int Hover=-1;
     for(const auto& C:S.Caches)
     {
         if(!C.ChartedFor(Me)||C.Serial>=Fog::FirstDrop)continue;
-        const auto P=At(C.Position);
+        const auto P=At(C.Position-Base);
         const float R=Full?4.f:1.9f;
         Panel(P.X-R-1.7f,P.Y-R-1.7f,R*2+3.4f,R*2+3.4f,Dark);
         Panel(P.X-R,P.Y-R,R*2,R*2,C.Serial==Goal?Brass:Me.Visited.Contains(C.Serial)?Moss:Paper);
@@ -323,7 +348,7 @@ void ARidgeHUD::StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,flo
         FogMarks::Passage(*this,Follow(Checkpoint),Run->LabGateBlocker()!=nullptr,Full,Here.X>320);
     for(int Gate:{Fog::West,Fog::East})
     {
-        const auto Point=Follow(At(Run->Spot(Gate)));
+        const auto Point=Follow(At(Run->Spot(Gate)-Base));
         const bool Open=Run->Open(Gate,Me);
         FogMarks::Exit(*this,Point,Gate==Fog::West?TEXT("A"):TEXT("B"),
             Run->GateReady(Gate,Me)?Moss:Open?Brass:Ash,!Open,Me.Exit==Gate&&Me.Waiting>0,Full);
@@ -331,14 +356,14 @@ void ARidgeHUD::StreetPlan(ARidgeController* PC,AFogRun* Run,float X,float Y,flo
         if(Live)Buttons.Add({Point-FVector2D(16,16),{32,32},EKeys::F8,Gate});
     }
     if(Goal>=0&&Goal!=Fog::LabAccess&&Goal!=Fog::West&&Goal!=Fog::East)
-        ChartBeacon(At(Run->Spot(Goal)),Full,S.bEnded);
+        ChartBeacon(At(Run->Spot(Goal)-Base),Full,S.bEnded);
     if(!S.bEnded||Me.Outcome!=EFogOutcome::Evacuated)
         ChartArrow(P,Me.Body->AimHeading().Yaw,Full,S.bEnded);
     if(!Full)return;
     ChartMargin(Run,L,Y,U,T-Y,T+V,K);
     if(Hover>=0)
     {
-        const auto HPos=At(Run->Spot(Hover));
+        const auto HPos=At(Run->Spot(Hover)-Base);
         const float A=FMath::Clamp(float(HPos.X-87),X,X+W-174);
         Plate(A,HPos.Y-49,174,34,Carbon,5);
         Type(Run->PlaceName(Hover),A+9,HPos.Y-32,156,16,Paper,Heavy,.5f);
@@ -357,7 +382,7 @@ void ARidgeHUD::StreetMap(ARidgeController* PC,AFogRun* Run)
     else if(Run->bWharfOpen&&Fog::FStreet::BeyondQuay(S.MapId,Run->Player().Body->FootPoint()))
         Type(TEXT("虎口   /   主楼"),X+256,Y+27,228,18,Ivory,Heavy);
     else Type(FString::Printf(TEXT("%02d   /   %s"),S.MapId+1,Fog::FieldName(S.MapId)),X+256,Y+27,228,18,Ivory,Heavy);
-    Type(Fog::FStreet::Sector(S.MapId,Run->Player().Body->FootPoint()),X+256,Y+52,224,16,Steel);
+    Type(S.BetweenWards(Run->Player().Body->FootPoint())?TEXT("B1  /  换气缓冲间"):Fog::FStreet::Sector(S.MapId,Run->Player().Body->FootPoint()-S.StreetBase()),X+256,Y+52,224,16,Steel);
     Box(X+494,Y+17,199,42,S.bRouteMuted?TEXT("Backspace  恢复追踪"):TEXT("Backspace  取消追踪"),EKeys::BackSpace);
     Glyph(Icon::Clock,X+952,Y+26,24,Paper);
     Type(Fog::Time(Run->TimeLeft()),X+983,Y+38,88,25,Run->TimeLeft()<60?Alert:Moss,Dial,1);
@@ -366,7 +391,7 @@ void ARidgeHUD::StreetMap(ARidgeController* PC,AFogRun* Run)
         Box(X+1110,Y+17,162,42,TEXT("Esc   返回任务"),EKeys::Escape);
     else Box(X+1110,Y+17,162,42,TEXT("Enter   继续"),EKeys::Enter);
     StreetPlan(PC,Run,X+22,Y+95,859,514,true);
-    const bool Below=FogMarks::Below(S.MapId,Run->Player().Body->FootPoint());
+    const bool Below=FogMarks::Below(S.MapId,Run->Player().Body->FootPoint()-S.StreetBase());
     FogMarks::Legend(*this,X+22,Y+642,true);
     Type(Below?TEXT("地面撤离口在 1F"):TEXT("点击标记导航    /    空心箱已搜索"),X+22,Y+677,498,16,Paper);
     for(int I=0;I<2;++I)

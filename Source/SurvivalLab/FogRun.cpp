@@ -42,7 +42,7 @@ FString AFogRun::PlaceName(int32 Id)const
 }
 FVector AFogRun::Spot(int32 Id)const
 {
-    if(R().MapId==Fog::Hall&&Id==Fog::LabAccess)return Fog::FStreet::Lower();
+    if(R().MapId==Fog::Hall&&Id==Fog::LabAccess)return Fog::FStreet::Lower()+R().StreetBase();
     if(Id==FogWatch::Desk(R().MapId).Node)return FogWatch::Desk(R().MapId).Point();
     if(Id==Fog::Broadcast)return R().Line.Echo;
     if(Id==Fog::Forecast)return SupplyLocation();
@@ -93,7 +93,7 @@ void AFogRun::BeginPlay()
         if(!P||(I<Fog::Relay&&(!P->Frame->GetStaticMesh()||!P->Lid->GetStaticMesh()||!P->BundleAsset)))bMapFault=true;
     }
     if(!R().City()&&!Node(Fog::Shuttle))bMapFault=true;
-    if(Field==INDEX_NONE||Field!=R().MapId)bMapFault=true;
+    if(Field==INDEX_NONE||Field!=R().EntryMap())bMapFault=true;
     if(Field==1)
     {
         for(TActorIterator<AStaticMeshActor> It(GetWorld());It;++It)
@@ -213,7 +213,7 @@ void AFogRun::MakeCache(int32 Id,const FVector& At)
         }
     }
     auto& Random=Round.Random;
-    const int32 Bonus=Id>=Fog::FirstDrop?4:FMath::Abs(At.X)<1250?2:0;
+    const int32 Bonus=Id>=Fog::FirstDrop?4:FMath::Abs(At.X-Round.StreetBase().X)<1250?2:0;
     const int32 Count=Random.RandRange(2,3)+(Bonus>=2?1:0);
     for(int32 I=0;I<Count;++I)
     {
@@ -244,7 +244,7 @@ void AFogRun::MakeCache(int32 Id,const FVector& At)
     {
         // A single real black box. Picking up, dropping and recovering it all
         // use the same cargo stack. The approach has only ordinary supplies.
-        for(auto& Kind:C.Contents)Kind=FMath::Min(Kind,At.X<320?3:5);
+        for(auto& Kind:C.Contents)Kind=FMath::Min(Kind,At.X<320+Round.StreetBase().X?3:5);
         if(Id==Fog::RecordsCase)C.Contents[0]=6;
         if(Id==Fog::CoreCase)C.Contents[0]=7;
     }
@@ -307,7 +307,7 @@ void AFogRun::Prepare()
         Round.SupplySite=(Round.Seed&0x7fffffff)%3;
         for(int32 I=0;I<Fog::Relay;++I)MakeCache(I,Spot(I));
     }
-    if(Round.MapId==Fog::Lab){BuildLab();if(bMapFault)return;}
+    if((Round.MapId==Fog::Lab||Round.EntryMap()==Fog::Lab)&&!LabDoors[0]){BuildLab();if(bMapFault)return;}
     if(!Round.City()&&!FogRoom::ArrangeCases(*this,Restore))
     {
         bMapFault=true;
@@ -723,6 +723,11 @@ void AFogRun::Tick(float Dt)
             }
             return;
         }
+        if(R().bAway&&R().PassageHome!=INDEX_NONE&&!OpenUnderpass())
+        {
+            if(bWalkFault)bMapFault=true;
+            return;
+        }
         if(!Sighting()&&R().bAway&&!R().Runners.IsEmpty()&&GetNetMode()==NM_Standalone&&
             ((R().MapId==0&&(Player().LastSafe.X<-5310||FMath::Abs(Player().LastSafe.Y)>9900.))||
              (R().MapId==1&&(FMath::Abs(Player().LastSafe.X)>5310||FMath::Abs(Player().LastSafe.Y)>9900.))||
@@ -765,10 +770,15 @@ void AFogRun::Tick(float Dt)
         if(LeveeStarted>0||(R().MapId==0&&X<-2300)||(R().MapId==1&&FMath::Abs(X)>2300)||
             (R().MapId==Fog::Campus&&X<-1850))OpenLevee();
     }
-    if(!bWharfOpen&&!bWharfFailed&&(R().MapId==Fog::Tiger||R().MapId==Fog::Hall)&&
+    if(!bWharfOpen&&!bWharfFailed&&(R().MapId==Fog::Tiger||R().EntryMap()==Fog::Hall)&&
         !Sighting()&&GetNetMode()==NM_Standalone)OpenWharf();
     if(!bCourtOpen&&!bCourtFailed&&!Sighting()&&GetNetMode()==NM_Standalone&&
-        ((R().MapId==Fog::Hall&&bWharfOpen)||(R().MapId==Fog::Campus&&bLeveeOpen)))OpenCourt();
+        ((R().EntryMap()==Fog::Hall&&bWharfOpen)||(R().MapId==Fog::Campus&&bLeveeOpen)))OpenCourt();
+    if(!Sighting()&&GetNetMode()==NM_Standalone&&(R().EntryMap()==Fog::Lab||R().EntryMap()==Fog::Hall))
+    {
+        if(!bWalkOpen&&!bWalkFault)OpenUnderpass();
+        if(bWalkOpen)TickUnderpass();
+    }
     TickFreightDoors(Dt);
     for(auto& W:R().Runners)if(W.IsActive())
     {

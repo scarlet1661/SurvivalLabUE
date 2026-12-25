@@ -488,6 +488,7 @@ struct FFogRunner
     FVector Watched=FVector::ZeroVector;
     TArray<int32> Cargo;
     TSet<int32> Visited;
+    TSet<int32> OtherLevelVisited;
     EFogActivity Activity=EFogActivity::None;
     bool Chambering()const
     {
@@ -617,6 +618,21 @@ struct FFogRound
     bool bMessMeal=false,bExtraBox=false;
     int32 CarryStress=0;
     int32 Seed=0,Level=0,Kit=0,Focus=0,Bonus=0,Paid=0,ExitUsed=-1,MapId=0;
+    // The physical map remains fixed even if the runner is working in the other district.
+    int32 PassageHome=INDEX_NONE;
+    int32 EntryMap()const{return PassageHome==INDEX_NONE?MapId:PassageHome;}
+    FVector StreetBase(int32 Area)const
+    {
+        const FVector LabShift(15600.,0.,-416.);
+        return (Area==Fog::Lab?LabShift:FVector::ZeroVector)-(EntryMap()==Fog::Lab?LabShift:FVector::ZeroVector);
+    }
+    FVector StreetBase()const{return StreetBase(MapId);}
+    bool BetweenWards(FVector Feet)const
+    {
+        if(PassageHome==INDEX_NONE)return false;
+        const auto P=Feet-StreetBase(Fog::Hall);
+        return P.X>5165.&&P.X<10585.&&FMath::Abs(P.Y)<250.&&P.Z<-230.;
+    }
     int32 Contract=-1,Chapter=0,Outfit=-1,TaskReward=0,TravelReward=0;
     int32 MarketIncome=0;
     int32 Freight=0,SupplyWave=0,SupplySite=0,NextSite=0,CalledIn=0;

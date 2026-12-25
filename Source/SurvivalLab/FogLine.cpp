@@ -290,14 +290,14 @@ static TOptional<FVector> WalkCue(const AFogRun& Run,const FVector& Feet,int Map
         {
             for(double Edge:{2500.,3260.})
             {
-                const double Reach=(Edge-Feet.X)/Delta.X;
+                const double Reach=(Edge+Run.R().StreetBase().X-Feet.X)/Delta.X;
                 if(Reach>70.&&Reach<Span&&FMath::Abs(Feet.Y+Reach*Delta.Y)<235.)Span=Reach;
             }
         }
         for(;Span>=36.;Span-=75.)
         {
             FVector Ground=Feet+Delta*Span;
-            if(Map==Fog::Hall)Ground.Z=Fog::FStreet::Floor(Ground);
+            if(Map==Fog::Hall)Ground.Z=Fog::FStreet::Floor(Ground-Run.R().StreetBase())+Run.R().StreetBase().Z;
             FHitResult Support;
             if(!World->LineTraceSingleByChannel(Support,Ground+FVector(0,0,62),Ground-FVector(0,0,88),
                 ECC_Pawn,Query)||Support.ImpactNormal.Z<.68)continue;
@@ -332,7 +332,7 @@ void AFogRun::RefreshRoute()
     }
     else Hint=Path.To(Player().Body->FootPoint(),Spot(Id),Id<Fog::West||Id>=Fog::FirstDrop,false);
     if(R().MapId==Fog::Hall)
-        for(auto& P:Hint)P.Z=Fog::FStreet::Floor(P);
+        for(auto& P:Hint)P.Z=Fog::FStreet::Floor(P-R().StreetBase())+R().StreetBase().Z;
     NextTurn=WalkCue(*this,Player().Body->FootPoint(),R().MapId);
 }
 void AFogRun::Track(int32 Mode,int32 Mark,bool Manual)
@@ -346,7 +346,7 @@ void AFogRun::Track(int32 Mode,int32 Mark,bool Manual)
     auto& S=R();
     if(const auto* C=S.Cache(Mark);C&&!C->ChartedFor(Player())&&(!Local||!Local->DebugField()))return;
     S.BeyondLabGate=INDEX_NONE;
-    if(S.MapId==Fog::Lab&&S.LabTravel<1.f&&Node(Mark)&&Spot(Mark).X>320)
+    if(S.MapId==Fog::Lab&&S.LabTravel<1.f&&Node(Mark)&&Spot(Mark).X>S.StreetBase().X+320)
     {
         S.BeyondLabGate=Mark;
         Mark=Fog::AccessDesk;

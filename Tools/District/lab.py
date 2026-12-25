@@ -6,7 +6,11 @@ from halls import *
 
 road(-5030,9580,-2700,2700)
 hall_roof(-5040,9590,-2710,2710)
-wall(-5030,-2700,-5030,2700)
+if '--b1-link' in sys.argv:
+    for s in (-1,1):wall(-5030,2700*s,-5030,243*s)
+    solid((-5030,0,345),(28,500,94),slate,'Concrete','Return lintel')
+    decor.enamel(Vector((-5015,0,337)),X,'返回主楼','MAIN HALL',341,67,tide,'B1',False)
+else:wall(-5030,-2700,-5030,2700)
 wall(9580,-2700,9580,2700)
 for x0,x1,c in [(-5016,320,'a39e8e'),(320,5580,'909993'),(5580,9566,'888f94')]:
     paving(x0,x1,-2686,2686,colour=c,pitch=121)

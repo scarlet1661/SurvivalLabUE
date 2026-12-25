@@ -24,7 +24,7 @@ bool AFogRun::OpenFootway(bool School)
     if(!Since)
     {
         Since=FPlatformTime::Seconds();
-        const bool Hall=R().MapId==Fog::Hall;
+        const bool Hall=R().EntryMap()==Fog::Hall;
         const TCHAR* Target=School?
             (Hall?TEXT("/Game/Ridge/Field/Court/CourtFromHall"):TEXT("/Game/Ridge/Field/Court/CourtFromCampus")):
             Hall?TEXT("/Game/Ridge/Field/Wharf/WharfFromHall"):
@@ -33,7 +33,7 @@ bool AFogRun::OpenFootway(bool School)
         if(FPackageName::DoesPackageExist(Target))
         {
             ULevelStreamingDynamic::FLoadLevelInstanceParams Args(GetWorld(),Target,
-                FTransform(School?-Fog::FStreet::CourtDelta(R().MapId):-Fog::FStreet::QuayDelta(R().MapId)));
+                FTransform(School?-Fog::FStreet::CourtDelta(R().EntryMap()):-Fog::FStreet::QuayDelta(R().EntryMap())));
             Args.bInitiallyVisible=true;
             Part=ULevelStreamingDynamic::LoadLevelInstance(Args,Ok);
             if(Ok&&Part.IsValid()){Part->bShouldBlockOnLoad=false;return false;}
@@ -72,7 +72,7 @@ bool AFogRun::OpenFootway(bool School)
 bool AFogRun::OpenCourt()
 {
     // A single apron carries the new opening AND the prior waterfront or freight road.
-    const bool Hall=R().MapId==Fog::Hall;
+    const bool Hall=R().EntryMap()==Fog::Hall;
     if(!(Hall?OpenWharf():OpenLevee()))
     {
         if(Hall?bWharfFailed:bLeveeFailed)bCourtFailed=true;
@@ -87,8 +87,8 @@ bool AFogRun::AdmitCourt(ULevel* Level)
 #if WITH_EDITOR
     if(FParse::Param(FCommandLine::Get(),TEXT("CourtNoFloor")))return false;
 #endif
-    const bool Hall=R().MapId==Fog::Hall;
-    const FVector Anchor=-Fog::FStreet::CourtDelta(R().MapId);
+    const bool Hall=R().EntryMap()==Fog::Hall;
+    const FVector Anchor=-Fog::FStreet::CourtDelta(R().EntryMap());
     const auto* Previous=Hall?Wharf.Get():Levee.Get();
     if(!Previous||!Previous->GetLoadedLevel())return false;
     ARidgeBarrier* Screen=nullptr;
@@ -161,8 +161,8 @@ bool AFogRun::AdmitWharf(ULevel* Level)
 #if WITH_EDITOR
     if(FParse::Param(FCommandLine::Get(),TEXT("WharfNoFloor")))return false;
 #endif
-    const bool Hall=R().MapId==Fog::Hall;
-    const FVector Anchor=-Fog::FStreet::QuayDelta(R().MapId);
+    const bool Hall=R().EntryMap()==Fog::Hall;
+    const FVector Anchor=-Fog::FStreet::QuayDelta(R().EntryMap());
     ARidgeBarrier* Screen=nullptr;
     for(TActorIterator<ARidgeBarrier> A(GetWorld());A;++A)
         if(A->GetLevel()==GetWorld()->PersistentLevel&&A->GetActorLocation().Equals(FVector(2500,Hall?-3680:3680,183),1.)&&

@@ -424,11 +424,12 @@ void AFogRun::AnimateScene(float Dt)
     float Shelter=S.MapId==Fog::Lab?1.f:0.f;
     if(S.MapId==Fog::Hall&&Player().Body.IsValid())
     {
-        const FVector Eye=Player().Body->GetActorLocation();
+        const FVector Eye=Player().Body->GetActorLocation()-S.StreetBase();
         const double Depth=FMath::Min3(Eye.X+370.,5260.-Eye.X,1800.-FMath::Abs(Eye.Y));
         Shelter=FMath::SmoothStep(-92.,795.,Depth);
         if(Eye.Z<-60.&&Eye.X>2500.&&Eye.X<5200.&&FMath::Abs(Eye.Y)<250.)Shelter=1.f;
     }
+    if(Player().Body.IsValid()&&S.BetweenWards(Player().Body->FootPoint()))Shelter=1.f;
     const float Bounce=1.f-Shelter*FMath::Lerp(.37f,.83f,Tide.Day);
     if(auto* Key=Sun.Get())
     {

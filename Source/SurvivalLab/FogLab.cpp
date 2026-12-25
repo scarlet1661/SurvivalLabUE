@@ -15,7 +15,7 @@ void AFogRun::BuildLab()
     if(!Asset){bMapFault=true;return;}
     for(int I=0;I<2;++I)
     {
-        const FTransform Pose(Fog::FStreet::Leaf(I,R().LabTravel));
+        const FTransform Pose(R().StreetBase(Fog::Lab)+Fog::FStreet::Leaf(I,R().LabTravel));
         auto* Door=GetWorld()->SpawnActorDeferred<ARidgeBarrier>(ARidgeBarrier::StaticClass(),Pose,
             nullptr,nullptr,ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
         if(!Door){bMapFault=true;return;}
@@ -54,7 +54,7 @@ void AFogRun::TickLab(float Dt)
     auto& S=R();
     if(!S.bLabAdmit||S.LabTravel>=1.f)return;
     S.LabTravel=FMath::Min(1.f,S.LabTravel+Dt/1.65f);
-    for(int I=0;I<2;++I)LabDoors[I]->SetActorLocation(Fog::FStreet::Leaf(I,S.LabTravel));
+    for(int I=0;I<2;++I)LabDoors[I]->SetActorLocation(S.StreetBase(Fog::Lab)+Fog::FStreet::Leaf(I,S.LabTravel));
     if(S.LabTravel>=1.f)
     {
         Notify(0,TEXT("06 号门已开 · 沿档案走廊向东"));

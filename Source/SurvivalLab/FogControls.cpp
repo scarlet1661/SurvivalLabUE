@@ -178,7 +178,7 @@ void ARidgeController::Deploy()
     if(Quarters)Quarters->ClearPage();
     ViewPage(EFogPage::Field);
     bChangingWorld=true;
-    UGameplayStatics::OpenLevel(this,Fog::FieldLevel(V->Round.MapId));
+    UGameplayStatics::OpenLevel(this,Fog::FieldLevel(V->Round.EntryMap()));
 }
 // Quick selection wins over stale bag and container choices, including empty items.
 void ARidgeController::MarkCare(int32 Site)
