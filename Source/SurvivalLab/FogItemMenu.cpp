@@ -810,8 +810,8 @@ void ARidgeHUD::MagazineCard(int K,const FFogSpec& Spec,const FString& Parent,fl
     const FIntPoint Span=Shape(K,Turned);
     const float W=223.f;
     const bool Open=!ItemMenu.bSide||ItemMenu.Expanded;
-    Type(TEXT("弹匣"),X,Y+20,34,15,Ivory,Heavy);
-    Type(TEXT("/  ")+Parent,X+36,Y+20,79,14,Paper);
+    Type(ShortGauge(K),X,Y+20,36,15,Ivory,Heavy);
+    Type(TEXT("/  ")+Parent,X+39,Y+20,76,14,Paper);
     Type(FString::Printf(TEXT("%d×%d   %.2f kg"),Span.X,Span.Y,Mass(K)+Spec.MassDelta()),
         X+116,Y+20,107,14,Ash,Body,1);
     Panel(X,Y+38,W,1,Rule);

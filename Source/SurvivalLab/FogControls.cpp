@@ -877,7 +877,7 @@ bool ARidgeController::FogKey(FKey K)
             if(FogStore::IsBox(Choice))
             {
                 const bool Room=W.Worn.Pouches.ContainsByPredicate([&](int P)
-                {return FogStore::IsBox(P)&&FogStore::Family(P)==FogStore::Family(Choice)&&FogStore::Rounds(P)<FogStore::LooseMax;});
+                {return FogStore::SameRounds(P,Choice)&&FogStore::Rounds(P)<FogStore::LooseMax;});
                 const bool IntoRig=K==EKeys::V||(Ok&&(Room||FFogEquipment(W.Worn).PutPocket(Choice)));
                 if(Run->StackPacket(SearchId,EFogItemPlace::Cache,Piece,IntoRig?EFogItemPlace::Pocket:EFogItemPlace::Pack))PickRow(INDEX_NONE);
                 return true;

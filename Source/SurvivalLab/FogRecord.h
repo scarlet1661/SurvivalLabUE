@@ -223,6 +223,7 @@ public:
     UPROPERTY(SaveGame) int32 Format=1;
     UPROPERTY(SaveGame) FFogLedger Ledger;
     UPROPERTY(SaveGame) FString Stamp;
+    bool bExtendedAmmoTable=false; // runtime only, keep the original pair before replacing a legacy slot
 };
 
 struct FFogCache
@@ -728,6 +729,7 @@ public:
     bool WearPacked(int32 Index,int32 Mount);
     bool ChooseSet();
     bool Buy(int32 K);
+    bool MakePacket(int32 Key,int32 Revision);
     bool Forge(int32 Slot,int32 To);
     bool Trade(int32 K,int32 Index=INDEX_NONE,bool bList=false);
     bool RecallListing(int32 Index,int32 Revision);

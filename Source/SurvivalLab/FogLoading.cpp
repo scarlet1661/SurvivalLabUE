@@ -57,7 +57,7 @@ namespace
         int64 RoundOrder=Job.Mag.State.Layers;
         const int Type=Unseat(Next,RoundOrder);
         if(Type==INDEX_NONE)return false;
-        const int One=Supply(Type,1,true);
+        const int One=LooseRoundsFor(Type,1,Calibre(MagKind));
         const float Weight=Mass(One);
         for(bool Merge:{true,false})
         for(bool Bag:{Job.bBagTarget,!Job.bBagTarget})
@@ -70,11 +70,11 @@ namespace
                 const auto& Tiles=Bag?W.Layout:Ready.Tiles;
                 const auto* Stack=Tiles.FindByPredicate([&](const FFogTile& T)
                 {
-                    return IsBox(T.Kind)&&Family(T.Kind)==Type&&Rounds(T.Kind)<LooseMax&&T.State.Plain()&&Contains(W,T,Bag);
+                    return SameRounds(T.Kind,One)&&Rounds(T.Kind)<LooseMax&&T.State.Plain()&&Contains(W,T,Bag);
                 });
                 if(!Stack)continue;
                 auto To=*Stack;
-                Replace(W,To,Supply(Type,Rounds(To.Kind)+1,true),Bag);
+                Replace(W,To,PacketLike(To.Kind,Rounds(To.Kind)+1),Bag);
             }
             else if(Bag)
             {
@@ -191,7 +191,7 @@ bool AFogRun::StackPacket(int32 Id,EFogItemPlace Src,FFogTile From,EFogItemPlace
         }
         if(Limit>0)
         {
-            const int K=Supply(Family(From.Kind),Limit,true);
+            const int K=PacketLike(From.Kind,Limit);
             bool Added=false;
             if(Dest==Place::Pocket)Added=W.Worn.PutPocket(K);
             else
@@ -200,7 +200,7 @@ bool AFogRun::StackPacket(int32 Id,EFogItemPlace Src,FFogTile From,EFogItemPlace
                 if(Grid.Restore(W.Layout)&&Grid.Insert(K)&&W.ChangeBagPiece(K,1))
                 {W.Layout=MoveTemp(Grid.Tiles);Added=true;}
             }
-            if(Added)Remains=Supply(Family(From.Kind),Rounds(Remains)-Limit,true);
+            if(Added)Remains=PacketLike(From.Kind,Rounds(Remains)-Limit);
         }
     }
     const int Moved=Rounds(From.Kind)-Rounds(Remains);
@@ -210,7 +210,7 @@ bool AFogRun::StackPacket(int32 Id,EFogItemPlace Src,FFogTile From,EFogItemPlace
     if(Bin)if(auto* P=Node(Id))P->ShowStock(*Bin,Id>=Fog::FirstDrop&&!Bin->bSupply);
     W.Body->ItemCue(From.Kind,true);
     if(!Sighting()&&Src==Place::Cache)
-        FieldFeed.Collect(R().Elapsed,Supply(Family(From.Kind),1,true),
+        FieldFeed.Collect(R().Elapsed,PacketLike(From.Kind,1),
             FString(Series(Family(From.Kind)).Name)+TEXT("弹"),Moved,0,TEXT("发"));
     if(Sighting()||Src!=Place::Cache||Remains>=0)Notify(0,Remains<0?FString::Printf(TEXT("已移动 %d 发"),Moved):
         FString::Printf(TEXT("已移动 %d 发，原位剩余 %d 发"),Moved,Rounds(Remains)));
@@ -225,8 +225,8 @@ bool AFogRun::SplitPacket(FFogTile From,bool Bag)
     auto& W=Player();
     if(!W.IsActive()||!W.Body.IsValid()||!W.Body->Pack()||W.Activity!=EFogActivity::None||
         !Contains(W,From,Bag)||(Bag&&!W.bHasPack))return false;
-    const int Type=Family(From.Kind),N=Rounds(From.Kind)/2;
-    const int Half=Supply(Type,N,true);
+    const int N=Rounds(From.Kind)/2;
+    const int Half=PacketLike(From.Kind,N);
     if(Bag)
     {
         FFogGrid Next(BagWidth,W.Body->Pack()->Capacity);
@@ -234,7 +234,7 @@ bool AFogRun::SplitPacket(FFogTile From,bool Bag)
         W.Layout=MoveTemp(Next.Tiles);
     }
     else if(!W.Worn.PutPocket(Half))return false;
-    Replace(W,From,Supply(Type,Rounds(From.Kind)-N,true),Bag);
+    Replace(W,From,PacketLike(From.Kind,Rounds(From.Kind)-N),Bag);
     ApplyCargo(W);
     W.Body->ItemCue(Half,true);
     return true;
@@ -317,7 +317,7 @@ bool AFogRun::FillMag(FFogRunner& W,int32 Pocket,int32 Bag,int32 Preferred)
             {
                 const auto& Others=InBag?W.Layout:Ready.Tiles;
                 if(!Others.ContainsByPredicate([&](const FFogTile& T)
-                   {return Packet?CanTopUp(T.Kind,K):CanTopUp(K,T.Kind)&&(Preferred<0||Family(T.Kind)==Preferred);}))continue;
+                   {return Packet?CanTopUp(T.Kind,K):CanTopUp(K,T.Kind)&&(Preferred<0||AmmoKey(T.Kind)==Preferred);}))continue;
                 return Packet?BeginPacking(W,false,INDEX_NONE,Pick,InBag,!OnBelt):
                     BeginPacking(W,false,Pick,INDEX_NONE,!OnBelt,InBag,Preferred);
             }
@@ -325,7 +325,7 @@ bool AFogRun::FillMag(FFogRunner& W,int32 Pocket,int32 Bag,int32 Preferred)
             return false;
         }
     }
-    return BeginPacking(W,false);
+    return BeginPacking(W,false,INDEX_NONE,INDEX_NONE,false,false,Preferred);
 }
 
 bool AFogRun::BeginPacking(FFogRunner& W,bool Auto,int32 Target,int32 Source,bool BagTarget,bool BagSource,int32 Preferred)
@@ -357,7 +357,7 @@ bool AFogRun::BeginPacking(FFogRunner& W,bool Auto,int32 Target,int32 Source,boo
         {
             if(Source>=0&&I!=Source)continue;
             int AmmoId=Loose[I].Kind;
-            if(!CanTopUp(K,AmmoId)||!Loose[I].State.Plain()||(Preferred>=0&&Family(AmmoId)!=Preferred))continue;
+            if(!CanTopUp(K,AmmoId)||!Loose[I].State.Plain()||(Preferred>=0&&AmmoKey(AmmoId)!=Preferred))continue;
             Job.Packets.Add(Loose[I]);
             Job.Goal+=Feed(K,RoundOrder,AmmoId,RifleSize);
             if(Rounds(K)>=ClipSize(K))break;

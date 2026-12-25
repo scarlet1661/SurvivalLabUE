@@ -431,9 +431,18 @@ void ARidgeHUD::DrawPockets(ARidgeController* PC,const FFogEquipment& Rig,float 
         {
             const int N=FogStore::Rounds(K);
             FogSheet::FScope CountLayer(Canvas,FogSheet::Badge);
-            const float Badge=N>9?33:27;
+            if(QuickSide>=29.f&&D>=35.f)
+            {
+                const float Tag=FMath::Min(QuickSide,34.f);
+                Panel(A,B+3,Tag,15,Opacity(Dark,.89f));
+                Type(FogStore::ShortGauge(K),A+1,B+10.5f,Tag-2,14,
+                     FogStore::Calibre(K)==FogStore::ECalibre::Heavy?Warm:SeaGlass,Dial,.5f);
+            }
+            const bool FullReadout=FogStore::IsMag(K)&&QuickSide>=36.f;
+            const float Badge=FMath::Min(QuickSide,FullReadout?43.f:N>9?33.f:27.f);
+            const FString Amount=FullReadout?FString::Printf(TEXT("%d/%d"),N,FogStore::ClipSize(K)):LexToString(N)+TEXT("发");
             Panel(A+QuickSide-Badge,B+D-16,Badge,16,Veil);
-            Type(LexToString(N)+TEXT("发"),A+QuickSide-Badge,B+D-8,Badge,14,N?Ivory:Warm,Body,.5f);
+            Type(Amount,A+QuickSide-Badge,B+D-8,Badge,14,N?Ivory:Warm,Body,.5f);
         }
         Buttons.Add({{A,B},{QuickSide,D},EKeys::F7,I});
     }

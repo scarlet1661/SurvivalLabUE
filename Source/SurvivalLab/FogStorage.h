@@ -91,7 +91,19 @@ namespace FogStore
     // Keep every saved 1..12 round packet and magazine id. Only the new counts
     // use the appended range, so migrating a ledger never refills its ammo.
     inline constexpr int32 LooseMax=60,LegacyPacket=Box-Ammo+1,ExtraCounts=LooseMax-LegacyPacket;
-    inline constexpr int32 LargePacket=RifleMag+1+Families*RifleSize,Owned=LargePacket+Families*ExtraCounts;
+    // Every existing saved item (including the old 20-round well) keeps its id.
+    inline constexpr int32 LargePacket=RifleMag+1+Families*RifleSize,LegacyOwned=LargePacket+Families*ExtraCounts;
+    inline constexpr int32 HeavySize=20,HeavyEmpty=LegacyOwned,HeavyPacket=HeavyEmpty+1+Families*HeavySize;
+    inline constexpr int32 Owned=HeavyPacket+Families*LooseMax;
+    enum class ECalibre : uint8 { None, Light, Heavy };
+    enum class EFeed : uint8 { None, Compact, Standard, Heavy };
+    struct FWeaponLine
+    {
+        const TCHAR* Platform;
+        const TCHAR* ModelName;
+        ECalibre Calibre;
+        EFeed Feed;
+    };
     constexpr bool IsCast(int32 K){return K==Wake||K==Whitecap;}
     constexpr bool IsCare(int32 K){return K>=FirstCare&&K<EndCare;}
     struct FProduct
@@ -174,37 +186,86 @@ namespace FogStore
     constexpr int32 Levels(int32 Mount){return Mount==SideSlot?2:3;}
     constexpr bool IsWide(int32 Id){return Id>=WideMag&&Id<Sidearms;}
     constexpr bool IsRifleMag(int32 Id){return Id>=RifleMag&&Id<LargePacket;}
-    constexpr bool IsLargePacket(int32 Id){return Id>=LargePacket&&Id<Owned;}
-    constexpr bool LongShell(int32 Id){return IsWide(Id)||IsRifleMag(Id);}
+    constexpr bool IsLargePacket(int32 Id){return Id>=LargePacket&&Id<LegacyOwned;}
+    constexpr bool HeavyShell(int32 Id){return Id>=HeavyEmpty&&Id<HeavyPacket;}
+    constexpr bool HeavyLoose(int32 Id){return Id>=HeavyPacket&&Id<Owned;}
+    constexpr bool LongShell(int32 Id){return IsWide(Id)||IsRifleMag(Id)||HeavyShell(Id);}
     constexpr bool IsMag(int32 Id){return (Id>=Mag&&Id<=Full)||LongShell(Id)||(IsAlternate(Id)&&(Id-Special)%FamilySize<12);}
-    constexpr bool IsBox(int32 Id){return IsLargePacket(Id)||(Id>=Ammo&&Id<=Box)||(IsAlternate(Id)&&(Id-Special)%FamilySize>=12);}
-    // The original three rifles share one feed. Their 12-round adapter also
-    // fits sidearms. Family() describes the next round, never the interface.
+    constexpr bool IsBox(int32 Id){return HeavyLoose(Id)||IsLargePacket(Id)||(Id>=Ammo&&Id<=Box)||(IsAlternate(Id)&&(Id-Special)%FamilySize>=12);}
     constexpr bool RifleGun(int32 K){return IsGear(K)&&SlotOf(K)==Primary;}
-    constexpr const TCHAR* WellIssue(int32 Gun,int32 Shell)
+    constexpr FWeaponLine WeaponLine(int32 Gun)
     {
-        if(!RifleGun(Gun)&&!IsSidearm(Gun))return TEXT("请先装备武器");
-        if(!IsMag(Shell))return TEXT("请选择弹匣");
-        if(IsSidearm(Gun)&&LongShell(Shell))return TEXT("手枪仅适配 12 发短匣");
-        return nullptr;
+        if(RifleGun(Gun))
+        {
+            const auto Name=Gun==Gear?TEXT("灰桥"):Gun==Gear+1?TEXT("山影"):TEXT("潮石");
+            return {Name,Name,ECalibre::Light,EFeed::Standard};
+        }
+        if(IsSidearm(Gun))return {TEXT("短匣"),Gun==Sidearms?TEXT("潮铃"):TEXT("桥哨"),ECalibre::Light,EFeed::Compact};
+        return {TEXT(""),TEXT(""),ECalibre::None,EFeed::None};
     }
+    constexpr ECalibre Calibre(int32 K)
+    {
+        if(HeavyShell(K)||HeavyLoose(K))return ECalibre::Heavy;
+        return IsMag(K)||IsBox(K)?ECalibre::Light:WeaponLine(K).Calibre;
+    }
+    constexpr const TCHAR* GaugeName(ECalibre C)
+    {
+        return C==ECalibre::Light?TEXT("5.56×45"):C==ECalibre::Heavy?TEXT("7.62×51"):TEXT("");
+    }
+    constexpr const TCHAR* GaugeName(int32 K){return GaugeName(Calibre(K));}
+    constexpr const TCHAR* ShortGauge(int32 K)
+    {
+        return Calibre(K)==ECalibre::Light?TEXT("5.56"):Calibre(K)==ECalibre::Heavy?TEXT("7.62"):TEXT("");
+    }
+    constexpr EFeed FeedPattern(int32 Shell)
+    {
+        return !IsMag(Shell)?EFeed::None:HeavyShell(Shell)?EFeed::Heavy:LongShell(Shell)?EFeed::Standard:EFeed::Compact;
+    }
+    constexpr const TCHAR* PortIssue(FWeaponLine Gun,int32 Shell)
+    {
+        if(Gun.Feed==EFeed::None)return TEXT("请先装备武器");
+        if(!IsMag(Shell))return TEXT("请选择弹匣");
+        if(Gun.Calibre!=Calibre(Shell))return Gun.Calibre==ECalibre::Heavy?TEXT("需要 7.62×51 弹匣"):TEXT("需要 5.56×45 弹匣");
+        if(Gun.Feed==FeedPattern(Shell))return nullptr;
+        // Legacy compact adapters also fit standard rifles.
+        if(Gun.Feed==EFeed::Standard&&FeedPattern(Shell)==EFeed::Compact)return nullptr;
+        return Gun.Feed==EFeed::Compact?TEXT("手枪仅适配 12 发短匣"):TEXT("弹匣接口不同");
+    }
+    constexpr const TCHAR* WellIssue(int32 Gun,int32 Shell){return PortIssue(WeaponLine(Gun),Shell);}
     constexpr bool FitsWell(int32 Gun,int32 Shell){return WellIssue(Gun,Shell)==nullptr;}
     constexpr bool PocketItem(int32 K){return IsMag(K)||IsBox(K)||IsCare(K)||IsCast(K);}
-    constexpr int32 ClipSize(int32 Id){return IsRifleMag(Id)?RifleSize:IsWide(Id)?WideSize:12;}
-    constexpr int32 Family(int32 Id){return IsLargePacket(Id)?(Id-LargePacket)/ExtraCounts:IsRifleMag(Id)&&Id>RifleMag?(Id-RifleMag-1)/RifleSize:
-        IsWide(Id)&&Id>WideMag?(Id-WideMag-1)/WideSize:IsAlternate(Id)?1+(Id-Special)/FamilySize:0;}
+    constexpr int32 ClipSize(int32 Id){return HeavyShell(Id)?HeavySize:IsRifleMag(Id)?RifleSize:IsWide(Id)?WideSize:12;}
+    constexpr int32 Family(int32 Id)
+    {
+        if(HeavyLoose(Id))return (Id-HeavyPacket)/LooseMax;
+        if(HeavyShell(Id))return Id==HeavyEmpty?0:(Id-HeavyEmpty-1)/HeavySize;
+        return IsLargePacket(Id)?(Id-LargePacket)/ExtraCounts:IsRifleMag(Id)&&Id>RifleMag?(Id-RifleMag-1)/RifleSize:
+            IsWide(Id)&&Id>WideMag?(Id-WideMag-1)/WideSize:IsAlternate(Id)?1+(Id-Special)/FamilySize:0;
+    }
+    // Stack keys are for counts only. Layer digits and artwork use Family, including on a heavy magazine.
+    constexpr int32 RoundKinds=Families*2;
+    constexpr int32 AmmoKey(int32 Id){return Family(Id)+(Calibre(Id)==ECalibre::Heavy?Families:0);}
+    constexpr bool SameRounds(int32 A,int32 B){return IsBox(A)&&IsBox(B)&&AmmoKey(A)==AmmoKey(B);}
     constexpr int32 MagazineStyle(int32 Id){return IsMag(Id)?(LongShell(Id)?Families:0):INDEX_NONE;}
     constexpr int32 Rounds(int32 Id)
     {
+        if(HeavyLoose(Id))return 1+(Id-HeavyPacket)%LooseMax;
+        if(HeavyShell(Id))return Id==HeavyEmpty?0:1+(Id-HeavyEmpty-1)%HeavySize;
         if(IsLargePacket(Id))return LegacyPacket+1+(Id-LargePacket)%ExtraCounts;
         if(IsRifleMag(Id))return Id>RifleMag?1+(Id-RifleMag-1)%RifleSize:0;
         if(IsWide(Id))return Id>WideMag?1+(Id-WideMag-1)%WideSize:0;
         return IsAlternate(Id)?1+(Id-Special)%12:IsMag(Id)?Id-Mag:IsBox(Id)?Id-Ammo+1:0;
     }
     // Empty magazines have no family, but keep their shell. Empty packets disappear.
-    constexpr int32 Supply(int32 Type,int32 N,bool Loose=false,int32 Capacity=12)
+    constexpr int32 Supply(int32 Type,int32 N,bool Loose=false,int32 Capacity=12,ECalibre C=ECalibre::Light)
     {
         if(Type<0||Type>=Families||N<0)return INDEX_NONE;
+        if(C==ECalibre::Heavy)
+        {
+            if(Loose)return N>0&&N<=LooseMax?HeavyPacket+Type*LooseMax+N-1:INDEX_NONE;
+            return Capacity!=HeavySize||N>HeavySize?INDEX_NONE:N?HeavyEmpty+Type*HeavySize+N:HeavyEmpty;
+        }
+        if(C!=ECalibre::Light)return INDEX_NONE;
         if(Loose)
         {
             if(N==0||N>LooseMax)return INDEX_NONE;
@@ -220,17 +281,31 @@ namespace FogStore
     }
     constexpr int32 Rifle(int32 Type,int32 Count=RifleSize){return Supply(Type,Count,false,RifleSize);}
     static_assert(Rifle(0)==RifleFull&&Rifle(1,0)==RifleMag&&Rifle(2)==LargePacket-1);
-    static_assert(Supply(0,12,true)==Box&&Supply(0,13,true)==LargePacket&&Supply(2,60,true)==Owned-1);
+    constexpr int32 BattleMag(int32 Type,int32 Count=HeavySize){return Supply(Type,Count,false,HeavySize,ECalibre::Heavy);}
+    constexpr int32 LooseRoundsFor(int32 Type,int32 Count,ECalibre C){return Supply(Type,Count,true,12,C);}
+    constexpr int32 PacketLike(int32 K,int32 Count){return LooseRoundsFor(Family(K),Count,Calibre(K));}
+    constexpr int32 ShellLike(int32 K,int32 Type,int32 Count){return Supply(Type,Count,false,ClipSize(K),Calibre(K));}
+    constexpr int32 KeyPacket(int32 Key,int32 Count)
+    {
+        return Key<0||Key>=RoundKinds?INDEX_NONE:LooseRoundsFor(Key%Families,Count,Key<Families?ECalibre::Light:ECalibre::Heavy);
+    }
+    constexpr int32 StandardMag(ECalibre C,int32 Type,int32 Count)
+    {
+        return C==ECalibre::Heavy?BattleMag(Type,Count):C==ECalibre::Light?Rifle(Type,Count):INDEX_NONE;
+    }
+    static_assert(BattleMag(2,0)==HeavyEmpty&&BattleMag(2)==HeavyPacket-1&&LooseRoundsFor(2,60,ECalibre::Heavy)==Owned-1);
+    static_assert(!FitsWell(Gear,HeavyEmpty)&&FitsWell(Gear,WideMag)&&!FitsWell(Sidearms,WideMag));
+    static_assert(Supply(0,12,true)==Box&&Supply(0,13,true)==LargePacket&&Supply(2,60,true)==LegacyOwned-1);
     static_assert(Supply(0,61,true)==INDEX_NONE&&Supply(0,0,true)==INDEX_NONE);
     // Move only loose rounds of the same family. An empty source ceases to be a tile.
     constexpr int32 StackRounds(int32& Dest,int32& Source,int32 Limit=LooseMax)
     {
-        if(&Dest==&Source||!IsBox(Dest)||!IsBox(Source)||Family(Dest)!=Family(Source)||Limit<=0)return 0;
+        if(&Dest==&Source||!SameRounds(Dest,Source)||Limit<=0)return 0;
         const int32 Space=LooseMax-Rounds(Dest);
         const int32 Available=Rounds(Source)<Limit?Rounds(Source):Limit;
         const int32 Count=Space<Available?Space:Available;
-        Dest=Supply(Family(Dest),Rounds(Dest)+Count,true);
-        Source=Supply(Family(Source),Rounds(Source)-Count,true);
+        Dest=PacketLike(Dest,Rounds(Dest)+Count);
+        Source=PacketLike(Source,Rounds(Source)-Count);
         return Count;
     }
     // The kind still records shell size, count and the next round. Each
@@ -246,7 +321,7 @@ namespace FogStore
     }
     constexpr bool CanTopUp(int32 Target,int32 Packet)
     {
-        return IsMag(Target)&&IsBox(Packet)&&Rounds(Target)<ClipSize(Target);
+        return IsMag(Target)&&IsBox(Packet)&&Calibre(Target)==Calibre(Packet)&&Rounds(Target)<ClipSize(Target);
     }
     constexpr int32 Feed(int32& Target,int64& Layers,int32& Packet,int32 Limit=1)
     {
@@ -256,8 +331,8 @@ namespace FogStore
         while(Count<Limit&&CanTopUp(Target,Packet))
         {
             if(Rounds(Target))Layers=Layers*Families+(Family(Target)+Families-Type)%Families;
-            Target=Supply(Type,Rounds(Target)+1,false,ClipSize(Target));
-            Packet=Supply(Type,Rounds(Packet)-1,true);
+            Target=ShellLike(Target,Type,Rounds(Target)+1);
+            Packet=PacketLike(Packet,Rounds(Packet)-1);
             ++Count;
         }
         return Count;
@@ -266,7 +341,7 @@ namespace FogStore
     {
         if(!IsMag(Shell)||!Rounds(Shell)||!ValidLayers(Shell,Layers))return INDEX_NONE;
         const int32 Out=Family(Shell);
-        Shell=Supply((Out+int32(Layers%Families))%Families,Rounds(Shell)-1,false,ClipSize(Shell));
+        Shell=ShellLike(Shell,(Out+int32(Layers%Families))%Families,Rounds(Shell)-1);
         Layers/=Families;
         return Out;
     }
@@ -282,9 +357,10 @@ namespace FogStore
     // A magazine is carried by its int32 item id, never by its small display code.
     static_assert(RifleMag<249);
     static_assert(std::is_same_v<decltype(FFogTile::Kind),int32> &&
-        Kinds==RifleMag+1+Families*(RifleSize+ExtraCounts)+3 && Belt>Supply(2,60,true) && Mail>Echo);
+        LegacyOwned==RifleMag+1+Families*(RifleSize+ExtraCounts)&&Belt>LooseRoundsFor(2,60,ECalibre::Heavy)&&Mail>Echo);
     struct FSeries {const TCHAR* Name;int32 Damage,Penetration,Price;};
     const FSeries& Series(int32 Type);
+    int32 RepackFee(int32 Key);
     // The inspection lens and both hands use the same mesh identifiers.
     inline constexpr const TCHAR* RoundProps[]={TEXT("HandSupply"),TEXT("RoundFrost"),TEXT("RoundClay")};
     static_assert(UE_ARRAY_COUNT(RoundProps)==Families);

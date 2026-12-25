@@ -228,7 +228,7 @@ void ARidgeHUD::Market(ARidgeController* PC)
         if(IsBox(Id))
         {
             int Total=0;
-            for(int N=1;N<=LooseMax;++N)Total+=N*L.Count(Supply(Family(Id),N,true));
+            for(int N=1;N<=LooseMax;++N)Total+=N*L.Count(PacketLike(Id,N));
             OwnedText=FString::Printf(TEXT("同种散装  %d 发"),Total);
         }
         else if(IsMag(Id))OwnedText=FString::Printf(TEXT("同款  %d 匣"),L.Count(Id));

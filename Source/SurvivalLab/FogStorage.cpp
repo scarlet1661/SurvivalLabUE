@@ -46,6 +46,7 @@ namespace FogStore
         }
         if(IsLens(Id))return Id==Lenses?.21f:.43f;
         if(IsPlate(Id))return 1.1f+.45f*(Id-Plates);
+        if(HeavyShell(Id)||HeavyLoose(Id))return (HeavyShell(Id)?.35f:0.f)+.021f*Rounds(Id);
         if(IsMag(Id))return (LongShell(Id)?.31f:.19f)+.014f*Rounds(Id);
         if(IsBox(Id))return .014f*Rounds(Id);
         if(Id==Belt)return URidgePack::Mass(ERidgeItem::Scanner);
@@ -124,8 +125,8 @@ namespace FogStore
             static const TCHAR* Models[]={TEXT("港勤插板"),TEXT("巡行插板"),TEXT("岩灰插板")};
             return Models[Id-Plates];
         }
-        if(IsMag(Id))return FString::Printf(TEXT("%s %d/%d 发"),Rounds(Id)?(LongShell(Id)?TEXT("弹匣"):TEXT("短匣")):TEXT("空匣"),Rounds(Id),ClipSize(Id));
-        if(IsBox(Id))return FString::Printf(TEXT("%s弹  %d 发"),Series(Family(Id)).Name,Rounds(Id));
+        if(IsMag(Id))return FString::Printf(TEXT("%s %s %d/%d 发"),ShortGauge(Id),Rounds(Id)?(LongShell(Id)?TEXT("弹匣"):TEXT("短匣")):TEXT("空匣"),Rounds(Id),ClipSize(Id));
+        if(IsBox(Id))return FString::Printf(TEXT("%s %s弹  %d 发"),ShortGauge(Id),Series(Family(Id)).Name,Rounds(Id));
         return Id==Belt?TEXT("随身弹袋"):
             Id==Echo?TEXT("回声匣"):Id==Mail?TEXT("中转箱"):TEXT("");
     }
@@ -153,6 +154,11 @@ namespace FogStore
         static const int32 Prices[]={820,380,560,420,490,330,260,1450};
         return Slot>=0&&Slot<Slots?Prices[Slot]:0;
     }
+    int32 RepackFee(int32 Key)
+    {
+        if(Key<0||Key>=RoundKinds||Key%Families==0)return 0;
+        return Series(Key%Families).Price-Series(0).Price+(Key>=Families?35:0);
+    }
     int32 ShopCost(int32 Id)
     {
         if(IsGear(Id)&&SlotOf(Id)==Primary)return GradeOf(Id)==1?820:GradeOf(Id)==2?1140:1290;
@@ -163,6 +169,9 @@ namespace FogStore
             return PriceTag[Id-Fittings];
         }
         if(IsCare(Id))return Id==CareTonic?0:Product(Id).Cost;
+        if(Id==HeavyEmpty)return 160;
+        if(Id==BattleMag(0))return ShopCost(HeavyEmpty)+(ShopCost(LooseRoundsFor(0,12,ECalibre::Heavy))*HeavySize+11)/12;
+        if(HeavyLoose(Id)&&!Family(Id)&&Rounds(Id)==12)return 132;
         if(Id==RifleMag)return 105;
     if(Id==RifleFull)return ShopCost(RifleMag)+(Series(0).Price*RifleSize+11)/12;
     if(Id==Mag)return 70;

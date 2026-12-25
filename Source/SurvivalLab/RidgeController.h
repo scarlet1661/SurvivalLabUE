@@ -142,6 +142,7 @@ public:
     int32 ServiceSearch=INDEX_NONE;
     bool bRearPlate=false,bSightPage=false,bTrySight=false;
     int32 ServiceMount=FogStore::FrontEnd;
+    FogStore::ECalibre ServiceCalibre=FogStore::ECalibre::Light;
     bool bOtherService=false;
     FString ServiceNote;
     FFogGunTarget GunTarget;

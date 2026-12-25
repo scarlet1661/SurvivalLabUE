@@ -416,7 +416,7 @@ bool ARidgeHUD::PackDrag(ARidgeController* PC,FVector2D Point,bool Preview)
     const int Added=StackRounds(Next,LeftOver);
     const bool Accept=(Joining?Added>0:CanTopUp(End.Kind,PacketTile.Kind))&&
         !(Home&&V->Selected.Borrowed()&&(!IntoBag||!FromBag));
-    const auto Why=Joining?(Family(End.Kind)!=Family(PacketTile.Kind)?TEXT("不同弹种不能合并"):TEXT("无法继续堆叠")):
+    const auto Why=Calibre(End.Kind)!=Calibre(PacketTile.Kind)?TEXT("口径不符"):Joining?(Family(End.Kind)!=Family(PacketTile.Kind)?TEXT("不同弹种不能合并"):TEXT("无法继续堆叠")):
         Rounds(End.Kind)==ClipSize(End.Kind)?TEXT("弹匣已满"):TEXT("无法装入该弹匣");
     if(Preview)
     {
@@ -734,15 +734,25 @@ void ARidgeHUD::DrawTile(const FFogTile& T,int Cols,float X,float Y,float Side,b
         // A shelf column is 22.5 units. Keep a two-digit amount legible
         // there and put its unit on the fixed shelf readout instead.
         const bool Compact=Stock&&W<36.f;
-        const FString S=Stock?LexToString(FogStore::Rounds(T.Kind))+(Compact?TEXT(""):TEXT("发")):Max?LexToString(FogStore::Effective(T.Kind,T.State.Wear)):FString::ChrN(FogStore::GradeOf(T.Kind),'I');
-        const float Bar=FMath::Min(W,Stock?36.f:(Side<41?22.f:28.f));
+        const bool ShowCapacity=FogStore::IsMag(T.Kind)&&W>=42.f;
+        if(Stock&&W>=29.f&&H>=42.f)
+        {
+            const float LabelWidth=FMath::Min(W,34.f);
+            Panel(A,B+3,LabelWidth,15,Opacity(Dark,.89f));
+            Type(FogStore::ShortGauge(T.Kind),A+1,B+10.5f,LabelWidth-2,14,
+                FogStore::Calibre(T.Kind)==FogStore::ECalibre::Heavy?Warm:SeaGlass,Dial,.5f);
+        }
+        const FString S=ShowCapacity?FString::Printf(TEXT("%d/%d"),FogStore::Rounds(T.Kind),FogStore::ClipSize(T.Kind)):
+            Stock?LexToString(FogStore::Rounds(T.Kind))+(Compact?TEXT(""):TEXT("发")):
+            Max?LexToString(FogStore::Effective(T.Kind,T.State.Wear)):FString::ChrN(FogStore::GradeOf(T.Kind),'I');
+        const float Bar=FMath::Min(W,ShowCapacity?43.f:Stock?36.f:(Side<41?22.f:28.f));
         const float Cap=FMath::Min(H,Compact?(H<22?13.f:15.f):17.f);
         Panel(A+W-Bar,B+H-Cap,Bar,Cap,Opacity(Dark,.96f));
         Type(S,A+W-Bar+.5f,B+H-Cap*.5f,Bar-1,SizePx,Stock?Ivory:Warm,Stock&&!Compact?Body:Dial,.5f);
     }
-    if((W>94&&H>60)||(W>88&&H>=37&&!Stock))
+    if(!Stock&&W>88&&H>=37)
     {
-        const float Span=W-(Gear||Max||Stock?33:8);
+        const float Span=W-(Gear||Max?33:8);
         Panel(A+1,B+H-19,Span+4,19,Opacity(Dark,.79f));
         Type(FogStore::Label(T.Kind),A+4,B+H-10,Span,14,Paper,Body);
     }

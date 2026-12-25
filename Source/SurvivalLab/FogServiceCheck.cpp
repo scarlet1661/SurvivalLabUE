@@ -177,7 +177,7 @@ namespace
         Shelves.Add(Supply(2,20,false,20));
         int Mixed=Rifle(1,15),LooseRed=Supply(2,15,true);
         int64 Layers=0;
-        Test(Feed(Mixed,Layers,LooseRed,15)==15&&FogAmmo::Magazine(Mixed)==TEXT("弹匣 30/30 发 · 下一发 陶红"),
+        Test(Feed(Mixed,Layers,LooseRed,15)==15&&FogAmmo::Magazine(Mixed)==TEXT("5.56 弹匣 30/30 发 · 下一发 陶红"),
             TEXT("full mixed rifle magazine identifies the next actual round"));
         auto Total=Shelves;
         Total.Add(Mixed);
@@ -189,10 +189,10 @@ namespace
         for(int N=0;N<15;++N)SequenceOK&=Unseat(Mixed,Layers)==2;
         auto Half=Shelves;Half.Add(Mixed);
         Test(SequenceOK&&Half.ByType[2].Magazines==1&&Half.ByType[1].Magazines==1&&
-            Half.ByType[1].Loose==60&&FogAmmo::Magazine(Mixed)==TEXT("弹匣 15/30 发 · 下一发 霜蓝"),
+            Half.ByType[1].Loose==60&&FogAmmo::Magazine(Mixed)==TEXT("5.56 弹匣 15/30 发 · 下一发 霜蓝"),
             TEXT("unloading halfway changes only the top round count, not loose stack size"));
-        Test(FogAmmo::Magazine(INDEX_NONE)==TEXT("未装弹匣")&&FogAmmo::Magazine(RifleMag)==TEXT("空匣 0/30 发")&&
-            FogAmmo::Magazine(Mag)==TEXT("空匣 0/12 发")&&FogAmmo::Magazine(WideMag)==TEXT("空匣 0/20 发"),
+        Test(FogAmmo::Magazine(INDEX_NONE)==TEXT("未装弹匣")&&FogAmmo::Magazine(RifleMag)==TEXT("5.56 空匣 0/30 发")&&
+            FogAmmo::Magazine(Mag)==TEXT("5.56 空匣 0/12 发")&&FogAmmo::Magazine(WideMag)==TEXT("5.56 空匣 0/20 发"),
             TEXT("absent and empty wells never invent a default round"));
     }
     for(int Phase=0;Phase<Families;++Phase)
@@ -316,6 +316,11 @@ void ARidgeController::ServiceBench()
             L.Count(Cap)==1&&L.PreferredPiece(Cap).Wear==14&&L.Count(Unit)==1&&L.PreferredPiece(Unit).Mod==2&&
             L.Count(Blue)==1&&L.Count(Red)==1&&L.Count(RifleFull)==3;
     };
+    if(FParse::Param(Cmd,TEXT("RidgeBoreSeed"))||FParse::Param(Cmd,TEXT("RidgeBoreRead"))||
+       FParse::Param(Cmd,TEXT("RidgeBoreTest"))||FParse::Param(Cmd,TEXT("RidgeBoreDesk"))||FParse::Param(Cmd,TEXT("RidgeBoreField")))
+    {
+#include "FogBoreCheck.inl"
+    }
     if(!V->SlotName(0).StartsWith(TEXT("Test_Fog_Service_"))||V->bWriteBlocked)
     {Done(false,TEXT("only a writable playtest slot"));return;}
     if(!InFog())
@@ -978,7 +983,7 @@ void ARidgeController::ServiceBench()
         if(!Done(Page==EFogPage::Field&&W.LoadedType==2&&W.Charge==12&&W.ActiveCapacity==30&&W.Worn.Pouches.Contains(Blue)&&
             !W.Worn.Pouches.Contains(Red)&&W.NextSupply==INDEX_NONE&&W.Activity==EFogActivity::None,
             TEXT("same-fill family switch completes through the normal timed action")))return;
-        if(!Done(FogAmmo::Magazine(W.MountedSupply(Primary))==TEXT("弹匣 12/30 发 · 下一发 陶红"),
+        if(!Done(FogAmmo::Magazine(W.MountedSupply(Primary))==TEXT("5.56 弹匣 12/30 发 · 下一发 陶红"),
             TEXT("real reload updates magazine count, capacity and the first type")))return;
         const auto Old=Suit;
         const auto Guard=Head;

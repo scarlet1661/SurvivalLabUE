@@ -231,11 +231,14 @@ void AFogRun::MakeCache(int32 Id,const FVector& At)
         if(List==FogService::EManifest::Postal)
         {
             C.Extras.Add(FogStore::Supply(2,12,true));C.Extras.Add(FogStore::RifleMag);
+            C.Extras.Add(FogStore::HeavyEmpty);
+            C.Extras.Add(FogStore::LooseRoundsFor(2,12,FogStore::ECalibre::Heavy));
             C.Extras.Add(FogStore::Kind(FogStore::Helmet,1));
         }
         if(Id>=Fog::FirstDrop||List==FogService::EManifest::Express)
         {
             C.Extras.Add(FogStore::Rifle(1,Round.Level?FogStore::RifleSize:15));
+            C.Extras.Add(FogStore::BattleMag(1,Round.Level?FogStore::HeavySize:10));
             C.Extras.Add(FogService::ExpressPlate(Id,Round.Level));
         }
     }

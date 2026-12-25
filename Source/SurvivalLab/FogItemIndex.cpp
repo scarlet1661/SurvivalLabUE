@@ -24,14 +24,14 @@ namespace FogIndex
     static constexpr const TCHAR* Sections[]={
         TEXT("枪械"),TEXT("枪械配件"),TEXT("弹匣"),TEXT("防护衣身"),TEXT("防弹插板"),TEXT("带甲胸挂"),TEXT("快取胸挂"),
         TEXT("头盔本体"),TEXT("盔挂面罩"),TEXT("一体头盔"),TEXT("耳机"),TEXT("独立面罩"),TEXT("背包"),TEXT("保险箱"),TEXT("投掷物"),
-        TEXT("原料与杂物"),TEXT("加工材料"),TEXT("携行组件"),TEXT("行动任务"),TEXT("医疗用品"),TEXT("食物与饮水"),TEXT("通用弹药")};
+        TEXT("原料与杂物"),TEXT("加工材料"),TEXT("携行组件"),TEXT("行动任务"),TEXT("医疗用品"),TEXT("食物与饮水"),TEXT("步枪弹药")};
     static_assert(UE_ARRAY_COUNT(Sections)==SectionCount);
 
     int Design(int K)
     {
         if(K<0||K>=Kinds)return INDEX_NONE;
-        if(IsBox(K))return Supply(Family(K),1,true);
-        if(IsMag(K))return Supply(0,0,false,ClipSize(K));
+        if(IsBox(K))return PacketLike(K,1);
+        if(IsMag(K))return ShellLike(K,0,0);
         return K;
     }
     int Section(int K)
@@ -109,8 +109,8 @@ namespace FogIndex
     }
     FString Title(int K)
     {
-        if(IsMag(K))return FString::Printf(TEXT("%d 发弹匣"),ClipSize(K));
-        if(IsBox(K))return FString(Series(Family(K)).Name)+TEXT("弹");
+        if(IsMag(K))return FString::Printf(TEXT("%s · %d 发匣"),ShortGauge(K),ClipSize(K));
+        if(IsBox(K))return FString(ShortGauge(K))+TEXT(" · ")+Series(Family(K)).Name+TEXT("弹");
         return Label(K);
     }
     FString Benefit(int K)
@@ -121,11 +121,11 @@ namespace FogIndex
         if(K<Device||IsPart(K))return FogWorks::Uses(K);
         if(K<Gear)return Fog::Recipe(K-Device).Effect;
         if(IsGear(K))return Effect(SlotOf(K),GradeOf(K));
-        if(IsMag(K))return FString::Printf(TEXT("容量 %d 发    /    可按顺序混装"),ClipSize(K));
+        if(IsMag(K))return FString::Printf(TEXT("%s    /    %d 发    /    同口径可混装"),GaugeName(K),ClipSize(K));
         if(IsBox(K))
         {
             const auto& Round=Series(Family(K));
-            return FString::Printf(TEXT("伤害 %d    穿透 %d    每叠 %d 发"),Round.Damage,Round.Penetration,LooseMax);
+            return FString::Printf(TEXT("%s   伤害 %d    穿透 %d    每叠 %d 发"),GaugeName(K),Round.Damage,Round.Penetration,LooseMax);
         }
         return Status(K,{});
     }
@@ -180,6 +180,8 @@ namespace FogIndex
         if(IsSidearm(K))return {K==ShoreSidearm(0)?TEXT("北岭转运站    /    货箱搜取"):TEXT("沉泵湾    /    货箱搜取"),
             TEXT("同箱有满装和半装短匣，放入快取区再换弹。")};
         if(IsMag(K)&&!LongShell(K))return {TEXT("行动区货箱搜取"),TEXT("每张图三处满装短匣，其中一处与手枪同箱。")};
+        if(HeavyShell(K)||HeavyLoose(K))return {TEXT("枪匠    /    弹药    /    7.62×51"),
+            TEXT("标准弹和空匣可购买，霜蓝、陶红可委托制弹。")};
         if(IsWide(K))return {TEXT("原有库存    /    无固定售卖"),TEXT("可从已安装的步枪上卸下。")};
         if(K==CareTonic)return {TEXT("公共空投    /    无固定售卖"),FString()};
         if(IsCast(K))return {TEXT("行动区搜取"),FString()};
@@ -522,7 +524,7 @@ bool ARidgeHUD::AuditIndex(const ARidgeController* PC)const
     }
     UE_LOG(LogTemp,Display,TEXT("INDEX_ARMOR items=%d links=%d"),Supported,Links);
     // A shell absorbs its loaded states. A loose family keeps one count.
-    const int Expected=Kinds-Families*(ClipSize(Mag)+WideSize+RifleSize+LooseMax-1);
+    const int Expected=Kinds-Families*(ClipSize(Mag)+WideSize+RifleSize+HeavySize+2*(LooseMax-1));
     if(Trace)
     {
         FFogLedger Upgraded;
@@ -530,7 +532,8 @@ bool ARidgeHUD::AuditIndex(const ARidgeController* PC)const
         UE_LOG(LogTemp,Display,TEXT("INDEX_LOOM %s"),*Sources(Upgraded,Cloth).Value);
     }
     UE_LOG(LogTemp,Display,TEXT("INDEX_WIDTH designs=%d fields=%d tight=%d scale=%.3f"),Seen.Num(),Fields,TooTight,Scale);
-    return TooTight==0&&Seen.Num()==Expected&&List(Magazines).Num()==3&&List(Ball).Num()==Families&&
+    return TooTight==0&&Seen.Num()==Expected&&List(Magazines).Num()==4&&List(Ball).Num()==RoundKinds&&
+        Design(BattleMag(2,6))==HeavyEmpty&&Design(KeyPacket(4,60))==KeyPacket(4,1)&&
         List(Guns).Num()==Levels(Primary)+Levels(SideSlot)&&List(Attachments).Num()==WideMag-Lenses&&
         Design(Supply(2,LooseMax,true))==Supply(2,1,true)&&Design(Rifle(1,7))==RifleMag&&
         Design(INDEX_NONE)==INDEX_NONE&&Design(Kinds)==INDEX_NONE;

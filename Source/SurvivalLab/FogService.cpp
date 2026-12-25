@@ -60,13 +60,13 @@ namespace FogService
             return FString(Prefix)+Label(Piece);
         }
         const int Glass=GlassStock(Id,S.Line.CacheId,S.Level);
-        if(Glass==LensKind(1))return TEXT("头盔、陶红弹盒、空匣、港灯点镜");
+        if(Glass==LensKind(1))return TEXT("头盔、双口径陶红弹与空匣、港灯点镜");
         if(Id>=Fog::FirstDrop||Manifest(Id,S.Line.CacheId)==EManifest::Express)
             return Label(ExpressPlate(Id,S.Level))+(Glass==LensKind(2)?TEXT("、霜蓝弹、望潮低倍镜"):TEXT("、霜蓝弹"));
         switch(Manifest(Id,S.Line.CacheId))
         {
             case EManifest::Carrier:return TEXT("背心、港勤插板");
-            case EManifest::Postal:return TEXT("头盔、陶红弹盒与空匣");
+            case EManifest::Postal:return TEXT("头盔、双口径陶红弹与空匣");
             default:break;
         }
         const uint8 GearBits=BaseKit(Id,S);
@@ -98,7 +98,9 @@ namespace FogService
                 else if(!Sights&&Fitting(Mount,Choice)>=0)Valid=LooseFitting(S,Id)==Fitting(Mount,Choice);
                 else Valid=(Set&Fog::LinkUnit)!=0;
             }
-            if(Page==3)Valid=Choice==0?(Set&Fog::LinkUnit)!=0:Choice==1?
+            if(Page==3&&Choice>=Families)Valid=Choice==Families+1?Route==EManifest::Express||Point.bSupply:
+                Choice==Families+2&&Route==EManifest::Postal;
+            else if(Page==3)Valid=Choice==0?(Set&Fog::LinkUnit)!=0:Choice==1?
                 Route==EManifest::Express||Point.bSupply:Route==EManifest::Postal;
             if(Valid)Leads.Add(Id);
         }
@@ -120,7 +122,7 @@ namespace FogService
     int32 ItemForPage(int32 Page){return Page==0?Vest:Page==1?Helmet:Page==2?Primary:INDEX_NONE;}
     bool Match(int32 K,int32 Page,int32 Choice)
     {
-        return Page==0?K==PlateKind(Choice+1):Page==3?(IsMag(K)||IsBox(K))&&Family(K)==Choice:
+        return Page==0?K==PlateKind(Choice+1):Page==3?(IsMag(K)||IsBox(K))&&AmmoKey(K)==Choice:
             IsGear(K)&&SlotOf(K)==ItemForPage(Page)&&GradeOf(K)==Choice+1;
     }
     int32 CurrentModel(int32 K,const FFogSpec& State)
@@ -504,19 +506,19 @@ namespace FogService
 
     bool PickSupply(AFogRun& Run,int32 Type,FString& Result)
     {
-        if(!Run.bReady||Run.R().bEnded||Run.R().bAway||Run.R().Runners.IsEmpty()||Type<0||Type>=Families)return false;
+        if(!Run.bReady||Run.R().bEnded||Run.R().bAway||Run.R().Runners.IsEmpty()||Type<0||Type>=RoundKinds)return false;
         auto& W=Run.Player();
         if(!W.IsActive()||!W.Body.IsValid()||W.Activity!=EFogActivity::None||W.Body->Transit.IsBusy()||!W.bEquipped)
         {Result=TEXT("需要已装备的主武器和空闲状态。");return false;}
         auto& Rack=W.Worn.Pouches;
         int Chosen=INDEX_NONE;
         for(int I=0;I<Rack.Num();++I)
-            if(FitsWell(W.Worn.GunAt(Primary),Rack[I])&&Rounds(Rack[I])&&Family(Rack[I])==Type&&
+            if(FitsWell(W.Worn.GunAt(Primary),Rack[I])&&Rounds(Rack[I])&&AmmoKey(Rack[I])==Type&&
                 (Chosen<0||Rounds(Rack[I])>Rounds(Rack[Chosen])))Chosen=I;
         if(Chosen<0){Result=TEXT("快取区无匹配备用匣，请核对下一发弹种。");return false;}
         if(W.bLoanMagazine){Result=TEXT("救济配装不支持更换方案。");return false;}
         W.NextSupply=Rack[Chosen];
-        Result=FString(TEXT("已选备用匣 · 下一发 "))+Series(Type).Name+TEXT("弹");
+        Result=FString(TEXT("已选备用匣 · 下一发 "))+Series(Type%Families).Name+TEXT("弹");
         return true;
     }
 }

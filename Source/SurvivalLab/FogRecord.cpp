@@ -193,6 +193,22 @@ static UFogSave* ReadLedger(const FString& Path)
     auto* Data=Cast<UFogSave>(UGameplayStatics::LoadGameFromSlot(Path,0));
     if(!Data||Data->Format<1||Data->Format>18)return nullptr;
     auto& L=Data->Ledger;
+    // Formats 12..18 may still carry the pre-calibre stock table. Validate
+    // at its exact length, including a zero array omitted by the serializer.
+    if(Data->Format>=12)
+    {
+        constexpr int32 OldCount=FogStore::LegacyOwned-FogStore::Plates;
+        constexpr int32 CurrentCount=FogStore::Owned-FogStore::Plates;
+        const bool Omitted=L.Supplies.Num()==CurrentCount&&!L.Supplies.ContainsByPredicate([](int N){return N!=0;});
+        if(L.Supplies.Num()==OldCount||(Omitted&&Data->Stamp!=L.Key(Data->Format)))
+        {
+            L.Supplies.SetNum(OldCount);
+            if(Data->Stamp!=L.Key(Data->Format))return nullptr;
+            L.Supplies.SetNumZeroed(CurrentCount);
+            Data->Stamp=L.Key(Data->Format);
+            Data->bExtendedAmmoTable=true;
+        }
+    }
     if(Data->Format==18)return L.Transfer.Issued()&&L.Placed()&&Data->Stamp==L.Key(18)?Data:nullptr;
     if(L.Transfer.Issued()||!L.Transfer.Valid(L))return nullptr;
     if(Data->Format==17)return L.Camp.Pitched()&&L.Placed()&&Data->Stamp==L.Key(17)?Data:nullptr;
@@ -464,7 +480,7 @@ bool UFogVoyage::Commit(FFogLedger Next)
     if(Slot>=0)
     {
         auto* Existing=ReadFogSlot(SlotName(Slot));
-        bLegacy=Existing&&Existing->Format<Next.SaveFormat();
+        bLegacy=Existing&&(Existing->bExtendedAmmoTable||Existing->Format<Next.SaveFormat());
         if(!Existing||Existing->Stamp!=ExpectedStamp){Report=TEXT("存档已变化，未覆盖，请重开游戏");return false;}
     }
     else if(UGameplayStatics::DoesSaveGameExist(SlotName(0),0)||UGameplayStatics::DoesSaveGameExist(SlotName(1),0))

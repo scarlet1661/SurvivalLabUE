@@ -402,7 +402,7 @@ bool UFogVoyage::ConfirmDeskPack()
     {Report=TEXT("物品已变化，请重新选择。");return false;}
     if(Job.bUnload)return TransferRounds(&DeskTarget,!Job.bBagTarget,true,INDEX_NONE,nullptr,false,Job.Done);
     const FFogTile& Source=Job.Packets[0];
-    if(!TransferRounds(&DeskTarget,!Job.bBagTarget,false,Family(Source.Kind),&Source,!Job.bBagSource,Job.Done))return false;
+    if(!TransferRounds(&DeskTarget,!Job.bBagTarget,false,AmmoKey(Source.Kind),&Source,!Job.bBagSource,Job.Done))return false;
     Report=FString::Printf(TEXT("弹匣 %d / %d 发    散弹余 %d 发"),Rounds(Job.Mag.Kind),
         ClipSize(Job.Mag.Kind),Rounds(Source.Kind)-Job.Done);
     return true;
@@ -414,7 +414,7 @@ FFogTile UFogVoyage::DeskTile(FFogTile Tile,bool Shelf)const
     if(!DeskPack.Goal||!DeskPack.Done)return Tile;
     if(Shelf==DeskPack.bBagTarget&&Tile==DeskTarget)return DeskPack.Mag;
     if(!DeskPack.bUnload&&Shelf==DeskPack.bBagSource&&Tile==DeskPack.Packets[0])
-        Tile.Kind=Supply(Family(Tile.Kind),Rounds(Tile.Kind)-DeskPack.Done,true);
+        Tile.Kind=PacketLike(Tile.Kind,Rounds(Tile.Kind)-DeskPack.Done);
     return Tile;
 }
 
@@ -435,7 +435,7 @@ bool UFogVoyage::TransferRounds(const FFogTile* Object,bool bFromPocket,bool bSt
 {
     using namespace FogStore;
     const bool Stack=Object&&ExactPacket&&IsBox(Object->Kind);
-    if(!CanEditWatch()||Suspended()||DeskPack.Goal||Preferred<INDEX_NONE||Preferred>=Families||(!Object&&bStrip))return false;
+    if(!CanEditWatch()||Suspended()||DeskPack.Goal||Preferred<INDEX_NONE||Preferred>=RoundKinds||(!Object&&bStrip))return false;
     if(Stack||Split)
     {
         if(bStrip||!Object||!IsBox(Object->Kind)||!Object->State.Plain()||
@@ -500,33 +500,34 @@ bool UFogVoyage::TransferRounds(const FFogTile* Object,bool bFromPocket,bool bSt
     }
     else if(Split)
     {
-        const int N=Rounds(Target->K),Type=Family(Target->K);
+        const int N=Rounds(Target->K),Type=AmmoKey(Target->K);
         Count=N/2;
-        Target->K=Supply(Type,N-Count,true);
-        ++Next.Units(Supply(Type,Count,true));
+        Target->K=KeyPacket(Type,N-Count);
+        ++Next.Units(KeyPacket(Type,Count));
     }
     else if(bStrip)
     {
         if(Limit<=0)return false;
         Count=FMath::Min(Limit,Rounds(Target->K));
-        int Remaining[Families]={};
+        int Remaining[RoundKinds]={};
+        const int Offset=HeavyShell(Target->K)?Families:0;
         for(int I=0;I<Count;++I)
         {
             const int Type=Unseat(Target->K,Target->Layers);
             if(Type==INDEX_NONE)return false;
-            ++Remaining[Type];
+            ++Remaining[Offset+Type];
         }
         for(auto& P:Items)if(IsBox(P.K))
         {
-            const int Type=Family(P.K);
+            const int Type=AmmoKey(P.K);
             const int N=FMath::Min(LooseMax-Rounds(P.K),Remaining[Type]);
-            P.K=Supply(Type,Rounds(P.K)+N,true);
+            P.K=KeyPacket(Type,Rounds(P.K)+N);
             Remaining[Type]-=N;
         }
-        for(int Type=0;Type<Families;++Type)while(Remaining[Type]>0)
+        for(int Type=0;Type<RoundKinds;++Type)while(Remaining[Type]>0)
         {
             const int N=FMath::Min(LooseMax,Remaining[Type]);
-            ++Next.Units(Supply(Type,N,true));
+            ++Next.Units(KeyPacket(Type,N));
             Remaining[Type]-=N;
         }
     }
@@ -544,7 +545,7 @@ bool UFogVoyage::TransferRounds(const FFogTile* Object,bool bFromPocket,bool bSt
                     if(ExactPacket&&(Count>=Limit||(FromQuick?B.Slot!=PacketIndex:
                         B.Slot!=INDEX_NONE||!Ledger.Shelves.IsValidIndex(B.Shelf)||!(Ledger.Shelves[B.Shelf]==*ExactPacket))))continue;
                     if(!CanTopUp(M.K,B.K)||(Target&&IsBox(Target->Original)&&Target!=&B))continue;
-                    if(Preferred>=0&&Family(B.K)!=Preferred)continue;
+                    if(Preferred>=0&&AmmoKey(B.K)!=Preferred)continue;
                     if(!Pass&&Preferred<0&&Rounds(M.K)&&Family(B.K)!=Family(M.K))continue;
                     Count+=Feed(M.K,M.Layers,B.K,ExactPacket?Limit-Count:RifleSize);
                     if(Target&&IsBox(Target->Original)&&Count)break;

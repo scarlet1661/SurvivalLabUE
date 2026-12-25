@@ -14,11 +14,13 @@ namespace FogAmmo
     };
     struct FStock
     {
+        FogStore::ECalibre Filter=FogStore::ECalibre::Light;
         FCount ByType[FogStore::Families]{};
         int32 Empty=0;
         void Add(int32 K)
         {
             using namespace FogStore;
+            if(Calibre(K)!=Filter)return;
             if(IsBox(K))ByType[Family(K)].Loose+=Rounds(K);
             else if(IsMag(K))
             {

@@ -93,7 +93,7 @@ bool UFogVoyage::CanBorrow()const
     using namespace FogStore;
     int Need=(BestRank(Primary)?0:Price(Primary))+(BestRank(Pack)?0:Price(Pack));
     bool Magazine=false,Supply=false;
-    for(int K=Mag;K<Owned;++K)if((IsMag(K)||IsBox(K))&&Ledger.Count(K)){Magazine|=IsMag(K);Supply|=Rounds(K)>0;}
+    for(int K=Mag;K<Owned;++K)if((IsMag(K)||IsBox(K))&&Calibre(K)==ECalibre::Light&&Ledger.Count(K)){Magazine|=IsMag(K);Supply|=Rounds(K)>0;}
     Need+=!Magazine?(Supply?ShopCost(RifleMag):ShopCost(RifleFull)):!Supply?ShopCost(Box):0;
     return Ledger.Credits<Need;
 }
@@ -231,21 +231,16 @@ bool UFogVoyage::FitReady()const
     for(int K:Selected.Pouches)if(!PocketItem(K)||Selected.Assigned(K)>Ledger.Count(K))return false;
     return true;
 }
-bool UFogVoyage::Buy(int32 K)
+static bool StoreShipment(UFogVoyage& Voyage,FFogLedger& Next,int32 K,int32 Cost)
 {
     using namespace FogStore;
-    Load();
-    const int Cost=ShopCost(K);
-    if(Suspended()||Cost<=0||IsWide(K))return false;
-    if(Ledger.Credits<Cost){Report=TEXT("余额不足。出售库存或检查救济资格。");return false;}
-    auto Next=Ledger;
     int Incoming=K;
     if(IsBox(K))
     {
         // Do not fill a pile the player has reserved for deployment.
         for(auto& T:Next.Shelves)
         {
-            if(!T.State.Plain()||FitClaims.Contains(T))continue;
+            if(!T.State.Plain()||Voyage.FitClaims.Contains(T))continue;
             const int Old=T.Kind;
             if(StackRounds(T.Kind,Incoming)){--Next.Units(Old);++Next.Units(T.Kind);}
             if(Incoming<0)break;
@@ -254,8 +249,47 @@ bool UFogVoyage::Buy(int32 K)
     if(Incoming>=0&&!Next.Deposit(Incoming))return false;
     Next.Credits-=Cost;Next.Arrange();
     if(Next.Waiting())Next.Arrange(true);
-    if(Next.Waiting()){Report=TEXT("储物柜已满，请先整理或扩容");return false;}
-    if(!Commit(Next))return false;
+    if(Next.Waiting()){Voyage.Report=TEXT("储物柜已满，请先整理或扩容");return false;}
+    return Voyage.Commit(Next);
+}
+
+bool UFogVoyage::MakePacket(int32 Key,int32 Revision)
+{
+    using namespace FogStore;
+    Load();
+    const int Fee=RepackFee(Key);
+    if(!Fee||Ledger.Revision!=Revision||!CanEditWatch()||Suspended())return false;
+    auto Next=Ledger;
+    if(Next.Credits<Fee){Report=TEXT("制弹费用不足");return false;}
+    const auto Required=Calibre(KeyPacket(Key,1));
+    int Left=12;
+    for(auto& Cell:Next.Shelves)
+    {
+        if(!Left)break;
+        const auto K=Cell.Kind;
+        if(!IsBox(K)||Family(K)||Calibre(K)!=Required||!Cell.State.Plain()||FitClaims.Contains(Cell))continue;
+        const int Count=FMath::Min(Left,Rounds(K));
+        Cell.Kind=PacketLike(K,Rounds(K)-Count);
+        --Next.Units(K);
+        if(Cell.Kind>=0)++Next.Units(Cell.Kind);
+        Left-=Count;
+    }
+    if(Left){Report=FString::Printf(TEXT("还缺 %d 发 %s 标准弹"),Left,GaugeName(Required));return false;}
+    Next.Shelves.RemoveAll([](const auto& T){return T.Kind==INDEX_NONE;});
+    const int Output=KeyPacket(Key,12);
+    if(!StoreShipment(*this,Next,Output,Fee))return false;
+    Report=FString::Printf(TEXT("已制成 12 发 %s %s弹"),GaugeName(Output),Series(Family(Output)).Name);
+    return true;
+}
+bool UFogVoyage::Buy(int32 K)
+{
+    using namespace FogStore;
+    Load();
+    const int Cost=ShopCost(K);
+    if(Suspended()||Cost<=0||IsWide(K))return false;
+    if(Ledger.Credits<Cost){Report=TEXT("余额不足。出售库存或检查救济资格。");return false;}
+    auto Next=Ledger;
+    if(!StoreShipment(*this,Next,K,Cost))return false;
     Report=FString::Printf(TEXT("%s 已存入储物柜    −%d CR"),*Label(K),Cost);
     return true;
 }
