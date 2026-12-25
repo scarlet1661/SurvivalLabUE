@@ -17,6 +17,7 @@ void ARidgeController::StepBench()
     auto* Ch=Runner();
     auto* M=Ch->GetCharacterMovement();
     const bool Render=!FParse::Param(FCommandLine::Get(),TEXT("RidgeNoFrames"));
+    const bool Ballast=FParse::Param(FCommandLine::Get(),TEXT("RidgeBallast"));
     TStaticArray<ARidgeBarrier*,9> Wall{};
     for(auto& B:Wall)B=nullptr;
     for(TActorIterator<ARidgeBarrier> It(GetWorld());It;++It)
@@ -47,6 +48,12 @@ void ARidgeController::StepBench()
     {
         if(Elapsed<.5f||!M->IsMovingOnGround())return;
         Require(!bCaptured&&!Ch->Transit.IsBusy()&&Ch->Stance==ERidgeStance::Standing,TEXT("idle start"));
+        if(Ballast)
+        {
+            if(!Ch->Pack()||!Ch->Pack()->Change(ERidgeItem::Weight,3))
+            { Require(false,TEXT("equip step load"));EndBench();return; }
+            Require(Ch->Pack()->Kg()>=15.f,TEXT("15 kg across five steps"));
+        }
         UE_LOG(LogTemp,Display,TEXT("RIDGE_STEPS jump=%.2f gravity=%.2f rise=%.2f step=%.2f"),M->JumpZVelocity,M->GetGravityZ(),M->GetMaxJumpHeight(),M->MaxStepHeight);
         for(int I=0;I<5;++I)
         {
@@ -129,6 +136,8 @@ void ARidgeController::StepBench()
     if(Subtest>=UE_ARRAY_COUNT(Passes))
     {
         Require(!Ch->Transit.IsBusy()&&!(Ch->Record()->LaneBits&15)&&!bCaptured,TEXT("five boxes never credit a training wall"));
+        if(Ballast)
+            Require(Ch->Pack()->Change(ERidgeItem::Weight,-3),TEXT("return step load"));
         EndBench();return;
     }
     const auto& Pass=Passes[Subtest];
@@ -171,7 +180,10 @@ void ARidgeController::StepBench()
     const float X=Feet.X-Face.X;
     if(Stage==3)
     {
-        if(X<-Pass.Trigger&&Elapsed<1.9f)return;
+        // Same five landings, same clearances. A loaded runner has a
+        // shorter approach in the air, so launch closer to the edge.
+        const float TakeoffAt=Ballast&&Pass.Trigger>90.f?FMath::Min(Pass.Trigger,float(Ch->GetVelocity().Size2D())*.48f):Pass.Trigger;
+        if(X< -TakeoffAt&&Elapsed<1.9f)return;
         Require(M->IsMovingOnGround()&&FMath::Abs(Feet.Z-Face.Z+40)<2.f&&!Ch->Transit.IsBusy(),
                 FString::Printf(TEXT("%s step %d started from previous top"),Pass.Name,Index+1));
         Inject(EKeys::SpaceBar,true);ProbeOrigin=Feet;

@@ -29,6 +29,46 @@ if(Grid&&Stage<50)
         Ch->SetActorLocation({0,0,2692},false,nullptr,ETeleportType::TeleportPhysics);
         Subtest=0;Advance();return;
     }
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeBootTurns")))
+    {
+        // Repeat the full transfer on a planar floor and on the solid
+        // 11 degree grade. One observer changes sides, never the input.
+        if(Stage==2||Stage==15)
+        {
+            if(Elapsed<.65f)return;
+            Require(M->IsMovingOnGround()&&(Stage==2?FMath::Abs(Feet.Z-2600.)<4.:
+                M->CurrentFloor.HitResult.ImpactNormal.X<-.18),TEXT("support plane ready"));
+            Advance();return;
+        }
+        const int Phase=Stage>=16?Stage-16:Stage-3;
+        const int View=Phase/4,Posture=Phase%4;
+        const FVector Target=Feet+FVector(-28.*Ch->Pose.Prone,0,86.-30.*Ch->Pose.Crouch-63.*Ch->Pose.Prone);
+        const FVector Observer=Target+(View==0?FVector(208,65,59):View==1?FVector(0,250,37):FVector(-220,60,65));
+        if(Cam&&Cam!=Ch)Cam->SetActorLocationAndRotation(Observer,(Target-Observer).Rotation());
+        if(Draw&&!bObserved&&Elapsed>1.08f)
+        {
+            TakeFrame(FString::Printf(TEXT("feet-%02d"),Stage));bObserved=true;
+        }
+        if(Elapsed<1.27f)return;
+        if(Phase==11)
+        {
+            if(Stage<15)
+            {
+                Ch->SetActorLocation({6000,0,2693},false,nullptr,ETeleportType::TeleportPhysics);
+                Advance(15);
+            }
+            else
+            {
+                if(FParse::Param(FCommandLine::Get(),TEXT("RidgeBallast")))
+                    Require(Ch->Pack()->Change(ERidgeItem::Weight,-3),TEXT("return practice load"));
+                Advance(50);
+            }
+            return;
+        }
+        const ERidgeStance PoseNext=Posture==0?ERidgeStance::Low:Posture==1?ERidgeStance::Prone:ERidgeStance::Standing;
+        Require(Ch->SetPosture(PoseNext,false),TEXT("stand crouch prone rise"));
+        Advance();return;
+    }
     auto Axes=[&](int Index,bool On)
     {
         static const int Axis[][2]={{1,0},{1,1},{0,1},{-1,1},{-1,0},{-1,-1},{0,-1},{1,-1}};

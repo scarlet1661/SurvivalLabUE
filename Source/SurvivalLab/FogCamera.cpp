@@ -99,7 +99,14 @@ FVector FRidgePose::LocalEye(FVector Head)const
     const float Lift=FMath::Clamp(PackPitch,0.f,50.f);
     const FVector Offset=FRotator(Lift,0,0).RotateVector(FVector(10.,GripSide()*Relief,3.6+.122*FMath::Min(0.f,Bend)));
     const FVector Sight=Head+Offset;
-    const FVector Mounted=FMath::Lerp(FMath::Lerp(Normal,OnTread(Normal),Low),Sight,Weld);
+    FVector GroundEye=FMath::Lerp(Normal,OnTread(Normal),Low);
+    if(Stairs.Active())
+    {
+        const double Blend=Stairs.Weight();
+        GroundEye.Z=FMath::Lerp(GroundEye.Z,Head.Z+FMath::Lerp(5.4,-.8,double(Tucked)),Blend);
+        GroundEye+=Stairs.Inset*(Blend*FMath::SmoothStep(0.f,.37f,Prone));
+    }
+    const FVector Mounted=FMath::Lerp(GroundEye,Sight,Weld);
     return FMath::Lerp(Mounted,Face,Follow);
 }
 

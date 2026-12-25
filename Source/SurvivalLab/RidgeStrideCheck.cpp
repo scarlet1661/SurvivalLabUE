@@ -162,7 +162,7 @@ void ARidgeController::StrideBench()
             StrideData+=TEXT(",rollL,rollR,heelL,heelR,ballL,ballR,toeL,toeR,bendL,bendR,indexL,indexR,pinkyL,pinkyR,wristL,wristR,cuffL,cuffR,outerL,outerR,meshL,meshR,kneeL,kneeR,virtualTipL,virtualTipR");
         }
         if(WalkView)StrideData+=TEXT(",plantL,plantR,ankleL,ankleR");
-        if(Grid)StrideData+=TEXT(",kg,slope,load,forward,right,pivot,soleLx,soleLy,soleRx,soleRy,yawL,yawR");
+        if(Grid)StrideData+=TEXT(",kg,slope,load,forward,right,pivot,soleLx,soleLy,soleRx,soleRy,yawL,yawR,eye");
         StrideData+=TEXT("\n");
         Advance();return;
     }
@@ -263,10 +263,10 @@ void ARidgeController::StrideBench()
             }
         }
         if(Grid)
-            StrideData+=FString::Printf(TEXT(",%.3f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.3f,%.3f"),
+            StrideData+=FString::Printf(TEXT(",%.3f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.3f,%.3f,%.3f"),
                 Ch->Pack()?Ch->Pack()->Kg():-1.f,M->CurrentFloor.HitResult.ImpactNormal.X,
                 Ch->Pose.GearLoad,Ch->Pose.Forward,Ch->Pose.Right,Ch->Pose.Pivot,
-                Sole[0].X,Sole[0].Y,Sole[1].X,Sole[1].Y,Heading[0],Heading[1]);
+                Sole[0].X,Sole[0].Y,Sole[1].X,Sole[1].Y,Heading[0],Heading[1],Ch->FieldEye().Z);
     }
     StrideData+=TEXT("\n");
     auto Shot=[&](int When,int Index,float At)

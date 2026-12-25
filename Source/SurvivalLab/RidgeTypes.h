@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "RidgeSteps.h"
 #include "RidgeTypes.generated.h"
 
 // An angular impulse (pitch/yaw/roll), resolved analytically in seconds.
@@ -152,6 +153,7 @@ struct FRidgePose
     float BallPitch[2]{};
     FQuat TreadTilt=FQuat::Identity;
     double TreadZero=0.;
+    FRidgeSteps Stairs;
     FVector OnTread(const FVector& Position)const
     {
         return TreadTilt.RotateVector(Position)+FVector(0.,0.,TreadZero);

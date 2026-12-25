@@ -9,12 +9,21 @@
 #include "RidgeSession.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
+#if WITH_EDITOR
+#include "RidgeArticulation.h"
+#include "Rendering/SkeletalMeshRenderData.h"
+#include "Engine/SkeletalMesh.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Misc/FileHelper.h"
+#include "HAL/FileManager.h"
+#endif
 
 #if !UE_BUILD_SHIPPING
 void ARidgeController::StreetTest()
 {
     auto* V=Voyage();
-    if(bChangingWorld||bStartDepot||Elapsed<.1f)return;
+    if(bChangingWorld||bStartDepot||(Elapsed<.1f&&Stage<500))return;
     if(!bTesting||!V||!V->SlotName(0).StartsWith(TEXT("Test_Fog_Cabin_")))
     {Require(false,TEXT("street tests require their own cabin"));EndBench();return;}
     FString Option;
@@ -86,6 +95,12 @@ void ARidgeController::StreetTest()
             auto Seed=L;Seed.Cabin.Issued=Seed.Expeditions;
             if(!Proof(!L.Expeditions&&V->Commit(Seed),TEXT("fresh isolated ledger with departure allowance")))return;
             V->Kit=(Hall&&!East)||Cross?1:0;V->Contract=-1;V->Module=-1;V->Level=0;V->MapId=0;V->bPractice=false;
+            if(Hall&&FParse::Param(FCommandLine::Get(),TEXT("RidgeHallSteps"))&&
+                FParse::Param(FCommandLine::Get(),TEXT("RidgeBallast")))
+            {
+                V->Kit=1;
+                if(!Proof(V->Choose(FogStore::Pack,1),TEXT("bring a real patrol pack")))return;
+            }
             if(Cross&&!Proof(V->Choose(FogStore::Vest,1)&&V->Choose(FogStore::Safe,1),
                 TEXT("reserve a real stored vest and personal safe before deployment")))return;
             V->Shift=EFogShift::Live;V->CycleShift();if(!East)V->CycleShift();
@@ -153,6 +168,9 @@ void ARidgeController::StreetTest()
     // Both clearance comparisons need a living evacuee, with and without the proof.
     if(Cross||MoveTest||(Campus&&East)||(Lab&&East)||Option==TEXT("TigerRouteB")||Option==TEXT("HallB"))
         for(auto& Rival:S.Runners)if(Rival.Id>0)Rival.NextSignal=S.Limit;
+#if WITH_EDITOR
+#include "FogHallStepCheck.inl"
+#endif
     if(S.bEnded)
     {
         if(!Proof(S.bSaved&&S.bReceiptValid&&S.ExitUsed==Gate&&L.Returns==1&&W.Outcome==EFogOutcome::Evacuated&&

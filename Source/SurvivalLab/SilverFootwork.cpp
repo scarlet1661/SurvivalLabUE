@@ -179,8 +179,14 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
     P.Pace=FMath::FInterpTo(P.Pace,Soft((Speed-298.f)/246.f),Dt,12.f);
     P.Arc=FMath::FInterpTo(P.Arc,FMath::Clamp(float(GetVelocity().Z)/320.f,-1.f,1.f),Dt,17.f);
     const float Low=Soft(P.Crouch);
-    const float Length=StrideLength(P,Speed,Low);
-    P.Support=RidgeGait::Stance(P,Low);
+    const bool CheckSteps=bFieldRunner&&bGround&&!Transit.IsBusy()&&
+        ((Base.X>2340.&&Base.X<3420.)||(Base.X>8100.&&Base.X<11100.));
+    P.Stairs=CheckSteps?FRidgeSteps::At(Base,Facing,GetWorld()->GetMapName()):FRidgeSteps{};
+    const auto& Stairs=P.Stairs;
+    const float Flight=float(Stairs.Weight());
+    const float Ordinary=StrideLength(P,Speed,Low);
+    const float Length=FMath::Lerp(Ordinary,FMath::Min(Ordinary,float(2.*Stairs.Depth)*(1.f+.73f*P.Run)),Flight);
+    P.Support=FMath::Lerp(RidgeGait::Stance(P,Low),.56f-.19f*P.Run+.04f*Low,Flight);
     const bool Crawl=Stance==ERidgeStance::Prone;
     if(bRestart)
     {
@@ -230,11 +236,21 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
     const FPlane Surface=Gliding&&!Probe?KneeSurface:
         (bGround||Probe)&&FloorInfo.IsWalkableFloor()?FPlane(Hit.ImpactPoint,Hit.ImpactNormal):
             FPlane(Base,FVector::UpVector);
-    const bool Graded=Surface.Z>.68&&Surface.Z<.99999;
+    const bool Graded=!Stairs.Active()&&Surface.Z>.68&&Surface.Z<.99999;
     const FVector Normal=Graded?Facing.UnrotateVector(Surface.GetNormal()).GetSafeNormal():FVector::UpVector;
     const double Plane=Graded?-Surface.PlaneDot(Base):0.;
     P.TreadTilt=Graded?FQuat::FindBetweenNormals(FVector::UpVector,Normal):FQuat::Identity;
     P.TreadZero=FMath::Clamp(Plane/Normal.Z,-8.,8.);
+    if(Stairs.Active()&&P.Prone>0.f)
+    {
+        // Torso spans several nosings. Individual contacts below still
+        // use their own discrete treads rather than this inclined plane.
+        const double X=Stairs.Along;
+        const double Grade=(Stairs.Nose(X-54.)-Stairs.Nose(X+54.))/108.;
+        P.TreadTilt=FQuat::FindBetweenNormals(FVector::UpVector,
+            (FVector::UpVector+Stairs.Down*(Grade*Soft(P.Prone/.32f))).GetSafeNormal());
+        P.TreadZero=Stairs.Nose(X)*Soft(P.Prone/.32f);
+    }
     // On a pivot the advancing shoe opens into the turn before the hip
     // catches up. Predict a small part of the turn only during the step.
     // The partner keeps its original world heading through weight transfer.
@@ -283,6 +299,8 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
         auto& C=Contact[I];
         bool Strike=false,Shuffle=false;
         const float StartPitch=C.Pitch;
+        double Recovery=0.;
+        if(Stairs.Active()&&C.bPlanted)C.World.Z=Base.Z+AnkleHeight;
         const bool WasPlanted=C.bPlanted;
         if(Regular&&bMoving)
         {
@@ -302,6 +320,7 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
                 C.Duty=FMath::Min(C.Duty,Phase);
             const float T=FMath::Max(0.f,(Phase-C.Duty)/(1-C.Duty));
             const FVector Local=Path(P,Side,Length,Low,Phase,C.Duty,T);
+            Recovery=FMath::Sin(PI*T);
             const FVector Goal=Base+Facing.RotateVector(Local);
             const bool Touch=Phase<C.Duty;
             if(Touch)
@@ -380,14 +399,14 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
                 Local=Facing.UnrotateVector(Targets[I]-Base);
                 C.World=Targets[I];C.Heading=Yaw;
             }
-            if(Strike||(!Graded&&FMath::Abs(Delta.Z)>.5f))
+            if(Strike||(!Stairs.Active()&&!Graded&&FMath::Abs(Delta.Z)>.5f))
             {
                 FHitResult Floor;
                 if(GetWorld()->LineTraceSingleByChannel(Floor,C.World+FVector(0,0,14),C.World-FVector(0,0,28),
                     ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(SilverStep),false,this))&&Floor.ImpactNormal.Z>.68f)
                 {
                     if(Strike)Footfall(Shuffle,Floor.ImpactPoint,Floor.GetActor());
-                    if(!Graded&&FMath::Abs(Delta.Z)>.5f)
+                    if(!Stairs.Active()&&!Graded&&FMath::Abs(Delta.Z)>.5f)
                     {
                         C.World.Z=Floor.ImpactPoint.Z+AnkleHeight;
                         Local.Z=C.World.Z-Base.Z;
@@ -432,6 +451,11 @@ void ARidgeCharacter::UpdateFootwork(float Dt,const FVector& Delta,bool bMoving,
         }
         if(bGround&&!Transit.IsBusy())
             RidgeGait::FlexCrouch(P,I,Low*(1.f-Soft(P.Prone/.32f))*(1.f-P.Slide)*(1.f-P.Seat));
+        if(Stairs.Active()&&(Regular||Descending))
+        {
+            if(!bMoving&&!C.bPlanted)Recovery=FMath::Sin(PI*C.Progress);
+            Stairs.Place(P.Ankle[I],Local,Recovery);
+        }
         if(Graded)
         {
             const FVector Pivot(Local.X,Local.Y,0.);

@@ -157,6 +157,81 @@ namespace RidgeGait
         return .065-Bottom;
     }
 
+    // Height under the articulated shoe on a discontinuous surface. The
+    // horizontal support of the folded toe changes with the toe hinge too.
+    double StairSole(const FRidgeSteps& S,const FVector& At,const FQuat& Shoe,float Bend,bool Left,const FQuat* Shin)
+    {
+        const FVector V=Shoe.UnrotateVector(FVector::UpVector);
+        const FVector D=Shoe.UnrotateVector(S.Down);
+        const double X=S.U(At);
+        const auto Hinge=FRotator(Bend,0,0).Quaternion();
+        const FVector DV=Hinge.UnrotateVector(V)-V,DD=Hinge.UnrotateVector(D)-D;
+        // A flat support function misses the contact where an edge of
+        // the tread runs into the vertical face of a riser. Project the
+        // contact hull onto the run, then clip it to the higher tread.
+        FVector2D CrossSection[UE_ARRAY_COUNT(TreadSamples)+UE_ARRAY_COUNT(HemSamplesL)+UE_ARRAY_COUNT(HemSamplesR)];
+        int N=0;
+        double First=1.e6;
+        auto Sample=[&](double Along,double Height)
+        {
+            CrossSection[N++]={Along,Height};
+            First=FMath::Min(First,Along);
+        };
+        for(const auto& T:TreadSamples)
+        {
+            const FVector Pt(T[0],Left?T[1]:-T[1],T[2]);
+            Sample(X+(Pt|D)+T[3]*DD.X+T[4]*DD.Z,(Pt|V)+T[3]*DV.X+T[4]*DV.Z);
+        }
+        // The two trouser hems rotate with the calf, independently of the toe.
+        if(Shin)
+        {
+            const FVector Up=Shin->UnrotateVector(FVector::UpVector);
+            const FVector Run=Shin->UnrotateVector(S.Down);
+            auto Hem=[&](const auto& Points)
+            {
+                for(const auto& T:Points)
+                {
+                    const FVector Pt(T[0],T[1],T[2]);
+                    // Allow for the folded fabric between calf samples at
+                    // a sharp corner, without raising a shoe on flat ground.
+                    Sample(X+(Pt|Run)-.32,Pt|Up);
+                }
+            };
+            if(Left)Hem(HemSamplesL);else Hem(HemSamplesR);
+        }
+        // The boot spans less than one tread. Find the lowest point on
+        // each side, then the lower hull segment crossing the nosing.
+        const double Cut=FMath::Max(0.,S.Depth*(FMath::FloorToDouble(First/S.Depth)+1.));
+        FVector2D A(First,1.e6),B(Cut,1.e6);
+        for(int J=0;J<N;++J)
+        {
+            const FVector2D& Q=CrossSection[J];
+            auto& Side=Q.X<Cut?A:B;
+            if(Q.Y<Side.Y)Side=Q;
+        }
+        const double Lower=FMath::Min(A.Y,B.Y);
+        const double Top=S.Level(First);
+        if(A.Y<=B.Y||Cut>=S.Extent)return Top-Lower+.12;
+        for(int Pass=0;Pass<10;++Pass)
+        {
+            const double Slope=(B.Y-A.Y)/(B.X-A.X);
+            const double Edge=A.Y+(Cut-A.X)*Slope;
+            FVector2D Peak(Cut,Edge);
+            double Error=.001;
+            for(int J=0;J<N;++J)
+            {
+                const auto& Q=CrossSection[J];
+                const double Diff=Edge+(Q.X-Cut)*Slope-Q.Y;
+                if(Diff>Error){Error=Diff;Peak=Q;}
+            }
+            if(Error<=.001)break;
+            if(Peak.X<Cut)A=Peak;else B=Peak;
+        }
+        const double Touch=A.Y+(Cut-A.X)*(B.Y-A.Y)/(B.X-A.X);
+        // Leave two extra millimetres at sharp edges for lug relief.
+        return Top-FMath::Min(Touch,Lower+S.Rise)+.34;
+    }
+
     // Rotate about the planted rear tread, then the ball, not the ankle.
     // The moving ankle is only a pose target. Ground anchors, movement,
     // step audio and collision still use the unrolled world point.
