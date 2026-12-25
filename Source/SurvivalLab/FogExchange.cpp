@@ -353,7 +353,13 @@ FString AFogRun::Prompt()const
         if(Tow!=Id)return GripBone.IsNone()?TEXT("按住 V 拖动箱子"):TEXT("按住 V 拖动行动员");
         if(!GripBone.IsNone())return TEXT("F   搜身    /    按住 V 拖动行动员");
         const auto* Bin=R().Cache(Id);
-        if(!Bin||!Bin->bSearched||Bin->ClaimedBy>=0)return TEXT("F   搜索    /    按住 V 拖动箱子");
+        if(!Bin||!Bin->bSearched||Bin->ClaimedBy>=0)
+        {
+            const auto* P=Node(Id);
+            if(P&&P->Fixture!=EFogFixture::Freight)
+                return FString(TEXT("F   搜索 "))+P->FixtureName()+TEXT("    /    按住 V 拖动");
+            return TEXT("F   搜索    /    按住 V 拖动箱子");
+        }
     }
     if(Id<0)
     {
@@ -386,7 +392,8 @@ FString AFogRun::Prompt()const
         const bool ParcelHere=MailAt(Id);
         const auto Place=Case->FallenId>=0?FString(TEXT("行动员遗留装备")):ParcelHere?FString(TEXT("中转箱")):
             Case->RoomSlot>=0?FString(FogRoom::Source(Case->RoomSlot)):
-            Case->bSupply?FString(TEXT("到站补给")):Id>=Fog::FirstDrop?FString(TEXT("地面物资")):PlaceName(Id);
+            Case->bSupply?FString(TEXT("到站补给")):Id>=Fog::FirstDrop?FString(TEXT("地面物资")):
+            Node(Id)&&Node(Id)->Fixture!=EFogFixture::Freight?FString(Node(Id)->FixtureName()):PlaceName(Id);
         // Near already enforces reach and line of sight. Never infer a
         // sealed case's contents or identify the person who searched it.
         if(Case->bSearched&&!Case->bLabDisplay&&Case->FallenId<0&&Case->RoomSlot<0&&(Id<Fog::FirstDrop||Case->bSupply))

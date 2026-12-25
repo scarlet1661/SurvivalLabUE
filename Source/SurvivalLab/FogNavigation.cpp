@@ -65,7 +65,7 @@ void ARidgeHUD::DistrictMap(ARidgeController* PC,AFogRun* Run)
         Box(A+215*(I%2),Y+134+36*(I/2),206,32,FString::FromInt(I+1)+TEXT("   ")+Track(I),Keys[I],!S.bRouteMuted&&S.MarkNode<0&&S.Focus==I);
     const int Target=Run->Objective();
     const auto* Cache=S.Cache(Target);
-    const FString Name=Cache&&Cache->bSupply?FString(TEXT("到站补给")):Fog::Site(Target);
+    const FString Name=Cache&&Cache->bSupply?FString(TEXT("到站补给")):Run->PlaceName(Target);
     Plate(A,Y+281,421,55,Shade);
     Glyph(Icon::Target,A+12,Y+287,21,Moss);
     Type((S.MarkNode<0?FString():FString(TEXT("标记    ")))+Name,A+42,Y+298,276,18,Moss,Heavy);

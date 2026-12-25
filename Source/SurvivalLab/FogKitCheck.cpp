@@ -591,8 +591,10 @@ void ARidgeController::FieldKitBench()
             for(int Id=0;Id<35;++Id)
             {
                 auto* Crate=Run->Node(Id);
-                if(!Crate||!Crate->Lid||!Crate->Frame||
-                   !Crate->Lid->GetRelativeLocation().Equals(FVector(32,0,58),.05))continue;
+                if(!Crate||!Crate->Lid||!Crate->Frame)continue;
+                if(Crate->Fixture==EFogFixture::Freight&&!Crate->Lid->GetRelativeLocation().Equals(FVector(32,0,58),.05))continue;
+                if(Crate->Fixture!=EFogFixture::Freight&&(!Crate->CaseWall.IsValid()||
+                    !Crate->CaseWall->HalfSize.Equals(Crate->ShellHalf(),.05)))continue;
                 for(auto* Part:{Crate->Frame.Get(),Crate->Lid.Get()})
                 {
                     const UStaticMesh* Shape=Part->GetStaticMesh();
@@ -602,7 +604,7 @@ void ARidgeController::FieldKitBench()
                 }
             }
             if(!Test(Valid==70&&FVector::Dist(Ch->LastCam,KitOrigin)<4.,
-                FString::Printf(TEXT("hinged field parts with four LODs %d/70 forced=%d"),Valid,int(Phase==4))))return;
+                FString::Printf(TEXT("fixed and moving field parts with four LODs %d/70 forced=%d"),Valid,int(Phase==4))))return;
             Advance();return;
         }
         if(Stage==13&&FParse::Param(FCommandLine::Get(),TEXT("RidgeGateView")))

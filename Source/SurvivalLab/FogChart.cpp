@@ -415,7 +415,7 @@ void ARidgeHUD::FogMap(ARidgeController* PC,AFogRun* Run,float X,float Y,float W
         const float TX=FMath::Clamp(float(P.X)-110.f,L+4,L+U-224);
         const float TY=P.Y-57<T?P.Y+22:P.Y-57;
         auto* Cache=S.Cache(Hover);
-        FString Name=Cache&&Cache->bSupply?FString(TEXT("到站补给")):Fog::Site(Hover);
+        FString Name=Cache&&Cache->bSupply?FString(TEXT("到站补给")):Run->PlaceName(Hover);
         const int Known=FogWorks::Specialty(Hover);
         if(Known>=0&&LookingFor[Known]&&!Me.Visited.Contains(Hover))Name=FString::Printf(TEXT("%02d  常见 %s"),Hover+1,*FogStore::Label(Known));
         const auto Listed=Me.Visited.Contains(Hover)?FString():FogService::Listing(S,Hover);

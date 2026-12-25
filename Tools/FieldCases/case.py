@@ -259,7 +259,7 @@ def build_pair():
         for x0,x1 in ((-24,-13),(-11.5,1.5),(3.,9.),(12.5,21)):      # stripe worn through in places
             span(x0,x1,s*16-.95,s*16+.95,68.78,68.94,lambda p:dye(mix(SAND,LIDC,.5*ease(-.05,.4,nz(p,.2,122))),.86),b=.03,wear=0,cell=5)
     span(-18.5,20.5,-13.2,13.2,68.6,69.9,lambda p:mix(COAL,'57564c',.35*ease(0,.5,nz(p,.07,123))),b=.55,wear=.9,cell=7,skip=('-z',))
-    stencil('N R   09',(1,0,69.98),21,4.7,dye(PAPER,.8),Y,X)
+    stencil('N R',(1,0,69.98),14,5.4,dye(PAPER,.8),Y,X)
     for x in (-16.3,18.3):
         for y in (-11,11):hexbolt((x,y,69.9),Z,.7,h=.35)
     for _ in range(34):

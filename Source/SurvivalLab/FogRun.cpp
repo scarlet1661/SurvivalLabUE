@@ -41,6 +41,9 @@ FString AFogRun::PlaceName(int32 Id)const
         if(Id==Fog::West||Id==Fog::East)return Fog::FStreet::Exit(R().MapId,Id==Fog::East);
         if(Id>=0&&Id<Fog::Relay)if(const auto* P=Node(Id))return FString::Printf(TEXT("%02d    %s"),Id+1,*P->Caption);
     }
+    if(Id>=0&&Id<Fog::Relay)
+        if(const auto* P=Node(Id);P&&P->Fixture!=EFogFixture::Freight)
+            return FString::Printf(TEXT("%s %02d"),P->FixtureName(),Id+1);
     return Fog::Site(Id);
 }
 FVector AFogRun::Spot(int32 Id)const
@@ -161,12 +164,15 @@ void AFogRun::MakeCache(int32 Id,const FVector& At)
     // Deliberately do not consume the cargo/AI random stream.
     if(Id<Fog::Relay)
     {
-        C.Equipment=FogService::BaseKit(Id,Round.Line.CacheId);
-        if(Id!=0&&Id!=Round.Line.CacheId&&Id%3==0)
+        C.Equipment=FogService::BaseKit(Id,Round);
+        // Move the medic's helmet, bag and ammo to the nearby outfitting case.
+        // Use the original rank calculation. Leave the B1 display allocation untouched.
+        const int GearId=Round.MapId==Fog::Lab?Id:Id==6?INDEX_NONE:Id==7?6:Id;
+        if(GearId>0&&Id!=Round.Line.CacheId&&GearId%3==0)
         {
-            const int Slot=2+(Id/3)%5;
+            const int Slot=2+(GearId/3)%5;
             C.Equipment|=1<<Slot;
-            C.Rating.Rank[Slot]=Round.Level>0&&Id%2?2:1;
+            C.Rating.Rank[Slot]=Round.Level>0&&GearId%2?2:1;
         }
     }
     if(Id>=Fog::FirstDrop)
@@ -176,7 +182,8 @@ void AFogRun::MakeCache(int32 Id,const FVector& At)
         C.Rating.Rank[Slot]=2+(Round.Level==2);
     }
     if(C.Equipment&Fog::LinkUnit){C.Extras.Add(FogStore::RifleFull);C.Extras.Add(FogStore::RifleFull);}
-    else if(Id%3==0)C.Extras.Add(FogStore::Box);
+    else if(Id%3==0&&(Id!=6||Round.MapId==Fog::Lab))C.Extras.Add(FogStore::Box);
+    if(Id==7&&Round.MapId!=Fog::Lab)C.Extras.Add(FogStore::Box);
     // The entry first-aid cache and the contract stop retain their guaranteed set.
     // Supply, workshop and service stops have different, finite optional stock.
     if(Id!=0&&Id!=Round.Line.CacheId)
@@ -195,7 +202,7 @@ void AFogRun::MakeCache(int32 Id,const FVector& At)
         // No auto-credit, story cache or additional roll on a resumed trip.
         const uint32 SupplyRoute=uint32(Round.Seed)>>6;
         if(Id==4||Id==14+int(SupplyRoute%9))C.Extras.Add(FogStore::Whitecap);
-        if(Id==5||Id==23+int((SupplyRoute/9)%12))C.Extras.Add(FogStore::Wake);
+        if(Id==(Round.MapId==Fog::Campus?7:5)||Id==23+int((SupplyRoute/9)%12))C.Extras.Add(FogStore::Wake);
         if(Id==3)C.Extras.Append({FogStore::CareSeal,FogStore::CareBrace,FogStore::CareRelief});
         if(Id==6)C.Extras.Append({FogStore::CareGauze,FogStore::CareAntibiotic,FogStore::CareFlush});
         if(Id==9)C.Extras.Append({FogStore::CareRation,FogStore::CareTobacco,FogStore::Water,FogStore::CareSpirit});
@@ -256,6 +263,15 @@ void AFogRun::MakeCache(int32 Id,const FVector& At)
         for(auto& Kind:C.Contents)Kind=FMath::Min(Kind,At.X<320+Round.StreetBase().X?3:5);
         if(Id==Fog::RecordsCase)C.Contents[0]=6;
         if(Id==Fog::CoreCase)C.Contents[0]=7;
+    }
+    if(Id==7&&Round.MapId!=Fog::Lab&&!SharedRound)
+    {
+        // Keep one treatment-room spool on the medical shelf. Paperwork and
+        // equipment go in the adjoining dispatch stock, conserving the roll.
+        if(auto* Aid=Round.Cache(6);Aid&&Aid->Contents.RemoveSingle(0))
+        {
+            C.Contents.Append(Aid->Contents);Aid->Contents={0};
+        }
     }
     C.Contents.Sort([](int32 A,int32 B){return Fog::Goods(A).Value>Fog::Goods(B).Value;});
 }
@@ -340,6 +356,9 @@ void AFogRun::Prepare()
             Spares[Pick]->Extras.Add(FogStore::Full);
             Spares.RemoveAtSwap(Pick,1,EAllowShrinking::No);
         }
+        for(auto& C:Round.Caches)
+            if(!Node(C.Serial)||!Node(C.Serial)->FitHousing(C,Round.MapId,Round.Line.CacheId))
+            {bMapFault=true;UE_LOG(LogTemp,Error,TEXT("Invalid field fixture %d"),C.Serial);return;}
         if(Round.MapId==Fog::Lab)for(auto& C:Round.Caches)
             if(!Node(C.Serial)||!Node(C.Serial)->DisplayLab(C,Round.StreetBase(),true))
             {bMapFault=true;UE_LOG(LogTemp,Error,TEXT("Invalid B1 stock %d"),C.Serial);return;}
@@ -360,6 +379,9 @@ void AFogRun::Prepare()
             if(Cache.Serial>=Fog::FirstDrop)PlaceDrop(Cache);
             if(auto* P=Node(Cache.Serial))
             {
+                // The package travels. The fixture stays where it was built.
+                if(!P->FitHousing(Cache,Round.MapId,Round.City()?INDEX_NONE:Fog::LineNode(Round)))
+                {bMapFault=true;UE_LOG(LogTemp,Error,TEXT("Cannot restore field fixture %d"),Cache.Serial);return;}
                 if(Cache.bLabDisplay&&!P->DisplayLab(Cache,Round.StreetBase(),false))
                 {bMapFault=true;UE_LOG(LogTemp,Error,TEXT("Invalid B1 restore %d"),Cache.Serial);return;}
                 if(Cache.bRelocated&&!P->MoveCase(Cache,Cache.Position,Cache.CaseRotation))

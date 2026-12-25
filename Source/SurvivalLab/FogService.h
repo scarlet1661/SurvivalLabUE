@@ -5,7 +5,7 @@ class AFogRun;
 namespace FogService
 {
     enum class EManifest : uint8 { None, Carrier, Postal, Express };
-    uint8 BaseKit(int32 Id,int32 Contract);
+    uint8 BaseKit(int32 Id,const FFogRound& Round);
     EManifest Manifest(int32 Id,int32 Contract);
     int32 GlassStock(int32 Id,int32 Contract,int32 Level);
     int32 ExpressPlate(int32 Id,int32 Level);

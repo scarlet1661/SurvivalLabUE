@@ -77,6 +77,14 @@ void ARidgeController::FogBench()
 #include "FogAirProbe.inl"
 #include "FogTerminalProbe.inl"
 #include "FogLabLiftProbe.inl"
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFixtures")))
+    {
+        const TFunction<void()> InspectFixtures=[&]()
+        {
+#include "FogFixtureProbe.inl"
+        };
+        InspectFixtures();return;
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeLabSupply")))
     {
         const TFunction<void()> InspectLab=[&]()

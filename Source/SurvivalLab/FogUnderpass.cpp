@@ -128,7 +128,7 @@ bool AFogRun::CheckUnderpass(ULevel* Link)
             for(auto& C:Visit->Away)
             {
                 auto* N=Parked==Peer?Remote.FindRef(C.Serial).Get():Node(C.Serial);
-                if(!N||(C.bRelocated&&!N->MoveCase(C,C.Position,C.CaseRotation)))return false;
+                if(!N||!N->FitHousing(C,Parked,INDEX_NONE)||(C.bRelocated&&!N->MoveCase(C,C.Position,C.CaseRotation)))return false;
                 if(C.bLabDisplay&&!N->DisplayLab(C,S.StreetBase(Parked),false))return false;
                 N->SetOpening(C.Opening);
                 N->ShowStock(C,false,C.bSearched);
@@ -220,17 +220,19 @@ void AFogRun::TickUnderpass()
                 // Do not mint a fresh load of loot by walking back after a crash.
                 auto& Empty=S.Caches.AddDefaulted_GetRef();
                 Empty.Serial=i;Empty.Position=Spot(i);Empty.bSearched=true;Empty.Opening=1.f;
+                if(!Node(i)->FitHousing(Empty,Target,INDEX_NONE)){bMapFault=true;return;}
                 Node(i)->SetOpening(1.f);
                 Node(i)->ShowStock(Empty,false,true);
             }
             else
             {
                 MakeCache(i,Spot(i));
+                if(!Node(i)||!Node(i)->FitHousing(S.Caches.Last(),Target,INDEX_NONE)){bMapFault=true;return;}
                 if(Target==Fog::Lab&&(!Node(i)||!Node(i)->DisplayLab(S.Caches.Last(),S.StreetBase(),true)))
                 {bMapFault=true;UE_LOG(LogTemp,Error,TEXT("Invalid B1 arrival %d"),i);return;}
             }
         }
-        if(Target==Fog::Lab)Path.Gather(GetWorld(),false);
+        Path.Gather(GetWorld(),false);
     }
     else
     {

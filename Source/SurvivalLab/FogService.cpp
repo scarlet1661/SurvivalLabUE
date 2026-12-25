@@ -10,10 +10,12 @@ namespace FogService
     using namespace FogStore;
     // Public shipping lists, shared by spawning and map suggestions. A manifest
     // is not a peek at a cache. Live contents and rival visits never enter here.
-    uint8 BaseKit(int32 Id,int32 Contract)
+    uint8 BaseKit(int32 Id,const FFogRound& S)
     {
         if(Id<0||Id>=Fog::Relay)return 0;
-        if(Id==0||Id==Contract||Id==1||Id==8||Id==9||Id==13||Id==18||Id==22||Id==26||Id==33)
+        if(S.MapId!=Fog::Lab&&Id==6)return 0;
+        if(Id==0||Id==S.Line.CacheId||Id==1||Id==8||Id==9||Id==13||Id==18||Id==22||Id==26||Id==33||
+            (S.MapId!=Fog::Lab&&Id==7))
             return Fog::FieldSet;
         return Id%4==2?Fog::FieldPack:Id%4==3?Fog::LinkUnit:0;
     }
@@ -52,8 +54,9 @@ namespace FogService
         const int Piece=LooseFitting(S,Id);
         if(Piece>=0)
         {
-            const uint8 Kit=BaseKit(Id,S.Line.CacheId);
-            const auto Prefix=(Kit&Fog::LinkUnit)?TEXT("主武器、备弹匣、"):(Kit&Fog::FieldPack)?TEXT("背包、"):TEXT("");
+            const uint8 Kit=BaseKit(Id,S);
+            const auto Prefix=Kit==Fog::FieldSet?TEXT("背包、主武器、备弹匣、"):
+                (Kit&Fog::LinkUnit)?TEXT("主武器、备弹匣、"):(Kit&Fog::FieldPack)?TEXT("背包、"):TEXT("");
             return FString(Prefix)+Label(Piece);
         }
         const int Glass=GlassStock(Id,S.Line.CacheId,S.Level);
@@ -66,7 +69,7 @@ namespace FogService
             case EManifest::Postal:return TEXT("头盔、陶红弹盒与空匣");
             default:break;
         }
-        const uint8 GearBits=BaseKit(Id,S.Line.CacheId);
+        const uint8 GearBits=BaseKit(Id,S);
         if(GearBits==Fog::FieldSet)return TEXT("背包、主武器与备弹匣");
         if(GearBits&Fog::LinkUnit)return TEXT("主武器与备弹匣");
         if(GearBits&Fog::FieldPack)return TEXT("背包");
@@ -80,7 +83,7 @@ namespace FogService
             const int Id=Point.Serial;
             if(W.Visited.Contains(Id)||(Id>=Fog::Relay&&!Point.bSupply))continue;
             const auto Route=Manifest(Id,S.Line.CacheId);
-            const auto Set=BaseKit(Id,S.Line.CacheId);
+            const auto Set=BaseKit(Id,S);
             bool Valid=false;
             if(Page==0)
             {

@@ -6,6 +6,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "FogLabStock.h"
+#include "FogDistrict.h"
 #include "RidgeSession.h"
 #include "Components/BoxComponent.h"
 #include "EngineUtils.h"
@@ -64,6 +65,116 @@ AFogPoint::AFogPoint()
         Part->SetCanEverAffectNavigation(false);
     }
 }
+namespace
+{
+    UStaticMesh* StockShell(const TCHAR* Part)
+    {
+        return LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Part,Part));
+    }
+    // Only permanent stations define the fixture. Never infer it from what's
+    // left in the drawer, or entering the same district would reroll appearances.
+    EFogFixture FixtureFor(int Map,int Id,int Delivery)
+    {
+        using enum EFogFixture;
+        if(Id<0||Id>=Fog::Relay||Id==Delivery)return Freight;
+        if(Map==Fog::Lab)return Freight;
+        if((Map==Fog::Campus&&Id==Fog::AidHall)||Id==6)return Clinic;
+        switch(Id)
+        {
+            case 25:return Archive;
+            case 10:case 14:case 30:case 34:return Luggage;
+            case 17:return Map==Fog::Campus?Freight:Workshop;
+            case 20:case 21:case 29:case 32:return Workshop;
+            default:return Freight;
+        }
+    }
+}
+const TCHAR* AFogPoint::FixtureName()const
+{
+    switch(Fixture)
+    {
+        case EFogFixture::Clinic:return TEXT("急救柜");
+        case EFogFixture::Archive:return TEXT("档案抽屉");
+        case EFogFixture::Luggage:return TEXT("行李包");
+        case EFogFixture::Workshop:return TEXT("工具柜");
+        default:return TEXT("周转箱");
+    }
+}
+FVector AFogPoint::ShellHalf()const
+{
+    switch(Fixture)
+    {
+        case EFogFixture::Clinic:return FVector(24,29.5,54);
+        case EFogFixture::Archive:return FVector(28.5,27,38);
+        case EFogFixture::Luggage:return FVector(19,26,32);
+        case EFogFixture::Workshop:return FVector(29.5,44.2,44);
+        default:return CaseHalf();
+    }
+}
+bool AFogPoint::FitHousing(FFogCache& C,int Map,int Delivery)
+{
+    if(C.bLabDisplay||C.bSupply||C.RoomSlot>=0||C.FallenId>=0)return true;
+    const auto Style=FixtureFor(Map,C.Serial,Delivery);
+    if(Style==Fixture)return true;
+    if(Fixture!=EFogFixture::Freight||!FindCaseWall(C))return false;
+    UStaticMesh* Shell=nullptr;
+    UStaticMesh* Leaf=nullptr;
+    UStaticMesh* Second=nullptr;
+    switch(Style)
+    {
+        case EFogFixture::Clinic:
+            Shell=StockShell(TEXT("AidStand"));Leaf=StockShell(TEXT("AidLeft"));Second=StockShell(TEXT("AidRight"));break;
+        case EFogFixture::Archive:
+            Shell=StockShell(TEXT("FileStand"));Leaf=StockShell(TEXT("FileTray"));break;
+        case EFogFixture::Luggage:
+            Shell=StockShell(TEXT("FieldSatchel"));Leaf=StockShell(TEXT("SatchelCap"));break;
+        case EFogFixture::Workshop:
+            Shell=StockShell(TEXT("SpareBench"));Leaf=StockShell(TEXT("BenchPull"));Second=StockShell(TEXT("RollSlat"));break;
+        default:return false;
+    }
+    if(!Shell||!Leaf||(!Second&&(Style==EFogFixture::Clinic||Style==EFogFixture::Workshop)))return false;
+    Fixture=Style;
+    if(!C.ShelfLimit)C.ShelfLimit=(Style==EFogFixture::Workshop?4:Style==EFogFixture::Clinic?3:2)*7;
+    Frame->SetStaticMesh(Shell);
+    Lid->SetStaticMesh(Leaf);
+    if(Second)
+    {
+        const int Count=Style==EFogFixture::Clinic?1:8;
+        for(int I=0;I<Count;++I)
+        {
+            auto* Panel=NewObject<UStaticMeshComponent>(this,NAME_None,RF_Transient);
+            Panel->SetupAttachment(Frame);
+            Panel->SetMobility(EComponentMobility::Movable);
+            Panel->SetStaticMesh(Second);
+            Panel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Panel->SetGenerateOverlapEvents(false);Panel->SetCanEverAffectNavigation(false);
+            Panel->RegisterComponent();
+            Panels.Add(Panel);
+        }
+    }
+    auto* Wall=CaseWall.Get();
+    const FVector Half=ShellHalf();
+    // The store faces the open lane, not the wall. Ignore pawns and the old
+    // crate's own blocker. The saved rotation of a towed object takes precedence.
+    FCollisionQueryParams Q(SCENE_QUERY_STAT(FogStockApproach),false,Wall);
+    const auto Rot=GetActorQuat();
+    auto Clear=[&](FQuat Facing)
+    {
+        return !GetWorld()->OverlapAnyTestByObjectType(GetActorLocation()+Facing.RotateVector(FVector(-Half.X-43,0,60)),
+            Facing,FCollisionObjectQueryParams(ECC_WorldStatic),FCollisionShape::MakeBox(FVector(42,27,50)),Q);
+    };
+    if(!C.bRelocated&&!Clear(Rot))
+    {
+        const FQuat Back=Rot*FQuat(FVector::UpVector,PI);
+        if(Clear(Back))SetActorRotation(Back);
+    }
+    Wall->HalfSize=Half;
+    Wall->Shape->SetBoxExtent(Half);
+    Wall->SetActorLocationAndRotation(GetActorLocation()+GetActorUpVector()*Half.Z,GetActorQuat());
+    SetOpening(C.Opening);
+    return true;
+}
+
 void AFogPoint::CopyCase(const AFogPoint& Other)
 {
     Frame->SetStaticMesh(Other.Frame->GetStaticMesh());
@@ -90,7 +201,7 @@ void AFogPoint::ShowStock(const FFogCache& C,bool Loose,bool Reveal)
         Part->RegisterComponent();
         return Part;
     };
-    if(!Loose&&!Tray)
+    if(!Loose&&!Tray&&Fixture==EFogFixture::Freight)
     {
         Tray=Make(Frame);
         Tray->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/SM_StockCarrier.SM_StockCarrier")));
@@ -99,12 +210,16 @@ void AFogPoint::ShowStock(const FFogCache& C,bool Loose,bool Reveal)
     int Drawn=0;
     auto Next=[&]()
     {
-        if(Drawn==Inserts.Num())Inserts.Add(Make(Loose?Frame.Get():Tray.Get()));
+        if(Drawn==Inserts.Num())
+        {
+            auto* Parent=Fixture==EFogFixture::Archive?Lid.Get():!Loose&&Tray?Tray.Get():Frame.Get();
+            Inserts.Add(Make(Parent));
+        }
         auto* Part=Inserts[Drawn++].Get();
         Part->SetVisibility(true);return Part;
     };
     bool SeenPrimary=false;
-    auto Fit=[&](int K,double X,double Y,double SX,double SY,FRotator Rot=FRotator::ZeroRotator,const FFogTile* Display=nullptr,double BaseZ=0.)
+    auto Fit=[&](int K,double X,double Y,double SX,double SY,FRotator Rot=FRotator::ZeroRotator,const FFogTile* Display=nullptr,double BaseZ=0.,double Height=22.)
     {
         const bool Primary=FogStore::IsGear(K)&&FogStore::SlotOf(K)==FogStore::Primary;
         const auto State=Display?Display->State:Primary&&!SeenPrimary&&C.Rank(FogStore::Primary)==FogStore::GradeOf(K)?
@@ -119,7 +234,7 @@ void AFogPoint::ShowStock(const FFogCache& C,bool Loose,bool Reveal)
         const auto Bounds=Mesh->GetBounds().TransformBy(FTransform(Rot));
         auto Extent=Bounds.BoxExtent.ComponentMax(FVector(.1));
         double Scale=FMath::Min(1.0,FMath::Min(SX/(2*Extent.X),SY/(2*Extent.Y)));
-        Scale=FMath::Min(Scale,(Loose?35.:22.)/(2*Extent.Z));
+        Scale=FMath::Min(Scale,(Loose?35.:Height)/(2*Extent.Z));
         Part->SetRelativeTransform(FTransform(Rot,FVector(X,Y,BaseZ+Extent.Z*Scale+.35)-Bounds.Origin*Scale,FVector(Scale)));
     };
     TArray<int32,TInlineAllocator<20>> Gear;
@@ -188,6 +303,31 @@ void AFogPoint::ShowStock(const FFogCache& C,bool Loose,bool Reveal)
             else Fit(K,(I%2?1:-1)*(38.+(I/6)*33),((I/2)%3-1)*34.,31,31,Rot,&Stock[I]);
         }
     }
+    else if(Fixture!=EFogFixture::Freight)
+    {
+        Gear.Append(C.Contents);
+        // Each object sits on a real shelf in the model. The archive contents
+        // move with the drawer. The satchel has a sewn lining and a narrow opening.
+        const bool Aid=Fixture==EFogFixture::Clinic;
+        const bool File=Fixture==EFogFixture::Archive;
+        const bool Soft=Fixture==EFogFixture::Luggage;
+        const int Count=Gear.Num();
+        for(int I=0;I<Count;++I)
+        {
+            const int Level=Aid?I%2:0;
+            const int N=Aid?(Count+1-Level)/2:Count;
+            const int J=Aid?I/2:I;
+            const double D=Soft?18.:File?32.:Aid?25.:37.;
+            const double Width=Soft?34.:File?43.:Aid?51.:75.;
+            const int Cols=FMath::Clamp(FMath::CeilToInt(FMath::Sqrt(N*Width/D)),1,N);
+            const int Rows=(N+Cols-1)/Cols;
+            const double DX=D/Rows,DY=Width/Cols;
+            const double Bottom=Soft?48.:File?45.1:Aid?(Level?72.9:40.9):26.7;
+            const double Center=Soft?-1.:File?-7.:Aid?.5:-2.;
+            Fit(Gear[I],Center-D*.5+(J/Cols+.5)*DX,(-Cols*.5+J%Cols+.5)*DY,
+                DX-.6,DY-.6,FRotator(0,90,0),nullptr,Bottom,Soft?10.:File?16.:22.);
+        }
+    }
     else
     {
         double Edge=-35.;
@@ -212,6 +352,34 @@ void AFogPoint::SetOpening(float Fraction)
 {
     const float T=FMath::Clamp(Fraction,0.f,1.f);
     LidOpen=T;
-    Lid->SetRelativeRotation(FRotator(-104*T*T*(3-2*T),0,0));
-    if(Tray)Tray->SetRelativeLocation(FVector(0,0,FMath::Lerp(16.f,43.f,FMath::SmoothStep(.47f,1.f,T))));
+    const double Open=T*T*(3-2*T);
+    switch(Fixture)
+    {
+        case EFogFixture::Clinic:
+            Lid->SetRelativeLocationAndRotation(FVector(-19.75,26.35,0),FRotator(0,-109*Open,0));
+            Panels[0]->SetRelativeLocationAndRotation(FVector(-19.75,-26.35,0),FRotator(0,109*Open,0));
+            break;
+        case EFogFixture::Archive:
+            Lid->SetRelativeLocationAndRotation(FVector(-34*Open,0,0),FRotator::ZeroRotator);
+            break;
+        case EFogFixture::Luggage:
+            Lid->SetRelativeLocationAndRotation(FVector(12.616,0,57.766),FRotator(-115*Open,0,0));
+            break;
+        case EFogFixture::Workshop:
+        {
+            const double Rail=26.7+38.2*Open;
+            Lid->SetRelativeLocationAndRotation(FVector(-26.1,0,Rail),FRotator::ZeroRotator);
+            for(int I=0;I<Panels.Num();++I)
+            {
+                const double Z=Rail+5.8+5.*I;
+                Panels[I]->SetVisibility(Z<71.5);
+                if(Z<71.5)Panels[I]->SetRelativeTransform(FTransform(FRotator(0,-90,0),FVector(-26.1,0,Z),FVector(79.4/179.,.42,5.04/12.)));
+            }
+            break;
+        }
+        default:
+            Lid->SetRelativeRotation(FRotator(-104*Open,0,0));
+            if(Tray)Tray->SetRelativeLocation(FVector(0,0,FMath::Lerp(16.f,43.f,FMath::SmoothStep(.47f,1.f,T))));
+            break;
+    }
 }

@@ -56,7 +56,8 @@ bool AFogPoint::TowStep(FFogCache& Cache,FVector Delta)
         // Sample the whole footprint. Stop before crossing an unsupported
         // edge or tall riser and lift over small seams without sinking a corner.
         double Rise=0;
-        for(const double X:{-30.,30.})for(const double Y:{-43.,43.})
+        const auto Box=ShellHalf();
+        for(const double X:{4.-Box.X,Box.X-4.})for(const double Y:{4.-Box.Y,Box.Y-4.})
         {
             const FVector Foot=Next+Rotation.RotateVector(FVector(X,Y,0));
             FHitResult Under;
@@ -67,14 +68,14 @@ bool AFogPoint::TowStep(FFogCache& Cache,FVector Delta)
         }
         Next.Z+=Rise;
         if(FMath::Abs(Next.Z-Old.Z)>18.)return false;
-        const auto End=Next+Up*33.;
-        auto Begin=Old+Site->GetActorUpVector()*33.;
+        const auto End=Next+Up*Box.Z;
+        auto Begin=Old+Site->GetActorUpVector()*Box.Z;
         // Sweep horizontally from the higher base, then check the entire
         // destination. Keep pawns (including the puller) and walls solid.
         if(Up.Z>.999&&Site->GetActorUpVector().Z>.999)Begin.Z=End.Z;
         FCollisionQueryParams Q(SCENE_QUERY_STAT(HaulClearance),false,Site);
         Q.AddIgnoredActor(Site->CaseWall.Get());
-        const auto Shape=FCollisionShape::MakeBox(Half-FVector(.65,.65,1.35));
+        const auto Shape=FCollisionShape::MakeBox(Box-FVector(.65,.65,1.35));
         auto* World=Site->GetWorld();
         if(World->SweepTestByChannel(Begin,End,Rotation,ECC_Pawn,Shape,Q)||
             World->OverlapBlockingTestByChannel(End,Rotation,ECC_Pawn,Shape,Q))return false;
@@ -114,7 +115,7 @@ bool AFogPoint::FindCaseWall(const FFogCache& C)
 bool AFogPoint::MoveCase(FFogCache& C,FVector At,FQuat Rotation)
 {
     if(!FindCaseWall(C))return false;
-    const auto WallCentre=At+Rotation.RotateVector(FVector(0,0,33));
+    const auto WallCentre=At+Rotation.RotateVector(FVector(0,0,ShellHalf().Z));
     auto* Wall=CaseWall.Get();
     const auto Previous=Wall->GetActorTransform();
     Wall->SetActorLocationAndRotation(WallCentre,Rotation,false,nullptr,ETeleportType::TeleportPhysics);
@@ -174,7 +175,7 @@ int32 AFogRun::FindGrip(FVector& At,FName& Bone,int32 RunnerId)const
         else for(const auto& Grip:Haul::Anchors)
         {
             const auto& BaseFrame=Site->GetActorTransform();
-            const FVector Location=BaseFrame.TransformPosition(Grip);
+            const FVector Location=BaseFrame.TransformPosition(Grip*(Site->ShellHalf()/Haul::Half));
             const FVector Normal=BaseFrame.TransformVectorNoScale(Grip.GetSafeNormal2D());
             if((Eye-Location).Dot(Normal)>0.)Consider(Location,NAME_None,22.);
         }

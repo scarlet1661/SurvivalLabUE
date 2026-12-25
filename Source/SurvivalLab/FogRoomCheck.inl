@@ -103,6 +103,19 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
         if(!Test(!S.bAway&&W.Layout.Num()==V->SampleCount+1&&W.Layout.ContainsByPredicate(
             [&](const FFogTile& T){return T.Kind==V->Expected;}),TEXT("F6 restores the picked item exactly once")))return;
         if(!Test(CheckYard(true),TEXT("F6 restores outdoor positions and the same seven permeable gaps")))return;
+        if(!Test(S.Line.CacheId==20&&Run->Node(20)&&Run->Node(20)->Fixture==EFogFixture::Workshop&&
+            Run->Node(10)&&Run->Node(10)->Fixture==(S.Line.Leg==1?EFogFixture::Freight:EFogFixture::Luggage),
+            TEXT("moving the mail never changes the original housing or the receiving cabinet on F6")))return;
+        for(int Id:{6,14})
+        {
+            const auto* Record=S.Cache(Id);
+            const auto* Housing=Run->Node(Id);
+            if(!Test(Record&&Record->bSearched&&Housing&&Housing->LidOpen>.999f&&
+                Housing->Fixture==(Id==6?EFogFixture::Clinic:EFogFixture::Luggage)&&
+                (Record->StockPieces(false).IsEmpty()==(Id==14))&&
+                Housing->Inserts.FilterByPredicate([](const auto& Mesh){return Mesh&&Mesh->IsVisible();}).Num()==Record->StockPieces(false).Num(),
+                TEXT("F6 preserves a stocked open clinic and an emptied open bag with the right visible contents")))return;
+        }
         TSet<int> Sites;
         for(int I=0;I<FogRoom::Stocked(S.MapId);++I)
         {
@@ -330,6 +343,25 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
         {
             if(!Test(UniqueShelfSet(),FString::Printf(TEXT("count physical shelves and supplies before F6 serial=%d wave=%d t=%.2f"),
                 S.NextSerial,S.SupplyWave,S.Elapsed)))return;
+            // Leave one searched, stocked clinic and one looted bag in the same trip.
+            for(int Id:{6,14})
+            {
+                auto* Record=S.Cache(Id);
+                auto* Housing=Run->Node(Id);
+                if(!Test(Record&&Housing&&!Record->StockPieces(false).IsEmpty(),TEXT("stocked before return")))return;
+                if(Id==14)
+                {
+                    Record->Contents.Reset();Record->Equipment=0;Record->Extras.Reset();
+                    Record->ExtraDetails.Reset();Record->Placement.Reset();
+                }
+                Record->bSearched=true;Record->Opening=1.f;
+                Housing->SetOpening(1.f);Housing->ShowStock(*Record,false,true);
+            }
+            // Model a transfer of the consignment to an existing workshop cabinet.
+            if(!Test(S.Cache(20)&&Run->Node(20)&&Run->Node(20)->Fixture==EFogFixture::Workshop&&
+                Run->Node(10)&&Run->Node(10)->Fixture==(S.Line.Leg==1?EFogFixture::Freight:EFogFixture::Luggage),
+                TEXT("initial delivery point and workshop before handover")))return;
+            S.Line.CacheId=20;S.Line.Echo=S.Cache(20)->Position;
             V->CheckClock=float(S.NextSerial);
             V->Phase=781;
             V->Expected=Subtest;V->Sample=S.Cache(First)->Position;

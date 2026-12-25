@@ -7,6 +7,7 @@
 class UStaticMeshComponent;
 class UStaticMesh;
 struct FFogCache;
+enum class EFogFixture : uint8 { Freight, Clinic, Archive, Luggage, Workshop };
 
 // Stable indices are also used by the map, the objectives and same-session suspension.
 UCLASS()
@@ -26,6 +27,11 @@ public:
     TArray<FFogTile> ExposedItems;
     void SetOpening(float Fraction);
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Tray;
+    UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Panels;
+    EFogFixture Fixture=EFogFixture::Freight;
+    const TCHAR* FixtureName()const;
+    FVector ShellHalf()const;
+    bool FitHousing(FFogCache& Cache,int Map,int Delivery);
     float LidOpen=0;
     void ShowStock(const FFogCache& Cache,bool Loose,bool Reveal=true);
     void CopyCase(const AFogPoint& Other);
