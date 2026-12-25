@@ -15,7 +15,7 @@
 
 namespace FogRoom
 {
-    enum class EPlace : uint8 {Counter,Lower,Rail,Long,Base,Upper,Seat,Under,Passage,Market,Office,Cabinet,Drawer,TableGun};
+    enum class EPlace : uint8 {Counter,Lower,Rail,Long,Base,Upper,Seat,Under,Passage,Market,Office,Cabinet,Drawer,TableGun,Hardware,Timepiece};
     struct FRoomMap
     {
         FVector Origin;
@@ -45,9 +45,21 @@ namespace FogRoom
     constexpr int FirstBasin=FirstNorth+UE_ARRAY_COUNT(YardNorthSlots);
     constexpr int FirstFreight=FirstBasin+UE_ARRAY_COUNT(YardBasinSlots);
     constexpr int FirstArm=FirstFreight+UE_ARRAY_COUNT(FreightSlots);
-    constexpr int EndSlots=FirstArm+UE_ARRAY_COUNT(ArmsSlots);
+    // Append only. Older saves retain the original yard, container and weapon indices.
+    constexpr int FirstMarket=FirstArm+UE_ARRAY_COUNT(ArmsSlots);
+    static FRoomSlot ShopShelf(EPlace Site,bool Rear)
+    {
+        const FVector P=Rear?FVector(-133,-248,105):FVector(-263,310,94);
+        return {Site,-1,P,FVector(0,Rear?90.:-90.,0),P-FVector(37,27,0),P+FVector(37,27,51),
+            P+FVector(0,Rear?72.:-80.,-P.Z)};
+    }
+    const FRoomSlot ShopShelves[]={
+        ShopShelf(EPlace::Hardware,false),ShopShelf(EPlace::Hardware,true),
+        ShopShelf(EPlace::Timepiece,false),ShopShelf(EPlace::Timepiece,true)};
+    constexpr int EndSlots=FirstMarket+UE_ARRAY_COUNT(ShopShelves);
     const FRoomSlot& SlotAt(int Index)
     {
+        if(Index>=FirstMarket)return ShopShelves[Index-FirstMarket];
         if(Index>=FirstArm)return ArmsSlots[Index-FirstArm];
         if(Index>=FirstFreight)return FreightSlots[Index-FirstFreight];
         if(Index<FirstNorth)return Slots[Index];
@@ -55,6 +67,7 @@ namespace FogRoom
     }
     FTransform SlotFrame(int Map,int Slot)
     {
+        if(Slot>=FirstMarket)return FTransform(FVector(SlotAt(Slot).Area==EPlace::Hardware?8520.:9430.,-2600.,0.));
         if(Slot>=FirstArm)return LockupFrame(Map);
         if(Slot>=FirstFreight)return FreightFrame(Map);
         return Slot<FirstNorth?Places[Map].Frame():FTransform::Identity;
@@ -69,6 +82,7 @@ namespace FogRoom
     int Width(int Slot){return RifleMount(SlotAt(Slot).Area)?4:2;}
     const TCHAR* Source(int Slot)
     {
+        if(Slot>=FirstMarket)return SlotAt(Slot).Area==EPlace::Hardware?TEXT("东街五金"):TEXT("钟表修理");
         if(Slot>=FirstArm)
         {
             const auto Area=SlotAt(Slot).Area;
@@ -338,6 +352,15 @@ void AFogRun::StockRepairRoom()
             Put(FogRoom::FirstArm+Drawer,{ShoreSidearm(Round.MapId)},Arms)&&
             Put(FogRoom::FirstArm+Table,{Kind(Primary,Loose)},Arms);
     };
+    auto Shops=[&]()
+    {
+        if(Round.MapId!=0)return true;
+        FRandomStream Retail(int32(uint32(Round.Seed)^0x241bb431u));
+        return Put(FogRoom::FirstMarket,{Clasps,Regulator},Retail)&&
+            Put(FogRoom::FirstMarket+1,{Regulator,Cloth},Retail)&&
+            Put(FogRoom::FirstMarket+2,{Lenses,Optics},Retail)&&
+            Put(FogRoom::FirstMarket+3,{Optics,Lenses,Cloth},Retail);
+    };
     const int Grade=Rng.RandRange(0,5)<Round.Level+1?2:1;
     const bool Ready=Stock(EPlace::Counter,{Clasps,Regulator,Optics,Cloth})&&
         Stock(EPlace::Lower,{0,2,3,CareGauze,Cloth})&&
@@ -349,7 +372,7 @@ void AFogRun::StockRepairRoom()
             Stock(EPlace::Market,{CareGauze,CareRelief,CareSeal})&&
             Stock(EPlace::Office,{Clasps,Regulator,Lenses})))&&Yard()&&
         Put(FogRoom::FirstFreight+Outside.RandRange(0,int(UE_ARRAY_COUNT(FogRoom::FreightSlots))-1),
-            {0,1,2,Cloth,Clasps,Regulator},Outside)&&Armory();
+            {0,1,2,Cloth,Clasps,Regulator},Outside)&&Armory()&&Shops();
     if(!Ready)
     {
         bMapFault=true;
@@ -443,7 +466,7 @@ bool FogRoom::CheckMap(AFogRun& Run)
             ++Cases;
             continue;
         }
-        if(C.RoomSlot>=EndSlots||(C.RoomSlot>=FirstNorth&&C.RoomSlot<FirstFreight&&int(C.RoomSlot>=FirstBasin)!=S.MapId)||
+        if(C.RoomSlot>=EndSlots||(S.MapId!=0&&C.RoomSlot>=FirstMarket)||(C.RoomSlot>=FirstNorth&&C.RoomSlot<FirstFreight&&int(C.RoomSlot>=FirstBasin)!=S.MapId)||
             Used.Contains(C.RoomSlot)||
             C.Serial<Fog::FirstDrop||C.Contents.Num()+C.Extras.Num()!=1||C.Equipment||
             P->Inserts.Num()!=1||!P->Inserts[0]->IsVisible()||!P->Inserts[0]->GetStaticMesh()||

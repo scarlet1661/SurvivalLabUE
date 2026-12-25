@@ -77,11 +77,11 @@ void AFogRun::BuildShopDoors(int Map)
 
 int AFogRun::FacingShopDoor() const
 {
-    if(ShopDoors[0].Leaves.IsEmpty())return INDEX_NONE;
+    if(SharedRound)return INDEX_NONE;
     const auto* Ch=Player().Body.Get();
     if(!Ch)return INDEX_NONE;
     const FVector Eye=Ch->FieldEye();
-    for(int I=0;I<2;++I)
+    for(int I=0;I<UE_ARRAY_COUNT(ShopDoors);++I)
     {
         const auto& Panels=ShopDoors[I].Leaves;
         if(Panels.IsEmpty()||FVector::DistSquared(Eye,Panels[0].Pin.GetLocation())>FMath::Square(430.))continue;
@@ -106,10 +106,12 @@ void AFogRun::TouchShopDoor(int Index)
 
 void AFogRun::TickShopDoors(float Dt)
 {
-    for(int I=0;I<2;++I)
+    for(int I=0;I<UE_ARRAY_COUNT(ShopDoors);++I)
     {
         auto& Bay=ShopDoors[I];
         if(!Bay.Moving)continue;
+        if(Bay.Leaves.IsEmpty()||!Bay.Leaves[0].Panel.IsValid()||!Bay.Leaves[0].Panel->IsRegistered())
+        {Bay.Moving=false;continue;}
         Bay.Age+=Dt;
         const auto* Ch=Player().Body.Get();
         const bool Held=Local&&Local->Held.Contains(EKeys::F);
@@ -172,7 +174,7 @@ void AFogRun::TickShopDoors(float Dt)
             Bay.Fraction=Next;
         }
         for(const auto& Leaf:Bay.Leaves)Leaf.Face->SetWorldTransform(Leaf.Pose(Bay.Fraction));
-        R().Districts.FindChecked(R().EntryMap()).ShopTravel[I]=Bay.Fraction;
+        R().Districts.FindChecked(I>=2?0:R().EntryMap()).ShopTravel[I]=Bay.Fraction;
         if(Bay.Moving&&FMath::IsNearlyEqual(Bay.Fraction,Goal,1.e-8))
         {
             Bay.Opening=!Bay.Opening;

@@ -114,6 +114,7 @@ public:
     };
     FStoreGate SouthCurtain;
     bool MountStore(ULevel& Level,double Shift);
+    bool OpenStreetShops(ULevel& Level,double Shift);
     void TickStore(float Dt);
     int FacingGateControl()const;
     FString GateControlText(int Control)const;
@@ -402,7 +403,7 @@ public:
         double Fraction=1.,Age=0.;
         bool Opening=false,Moving=false,Holding=false;
     };
-    FShopDoor ShopDoors[2];
+    FShopDoor ShopDoors[4];
     int FacingShopDoor() const;
 
 private:

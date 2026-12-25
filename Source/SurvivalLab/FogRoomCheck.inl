@@ -18,7 +18,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
     auto Visible=[](const AFogPoint* Spot)
     {return Spot&&Spot->Inserts.Num()==1&&Spot->Inserts[0]->IsVisible();};
     const int First=Fog::FirstDrop;
-    const int ArmId=First+FogRoom::Stocked(S.MapId)-FogRoom::ArmCount;
+    const int ArmId=First+FogRoom::Stocked(S.MapId)-FogRoom::MarketCount(S.MapId)-FogRoom::ArmCount;
     const int CargoId=ArmId-FogRoom::FreightCount;
     const int YardStart=CargoId-FogRoom::YardCount;
     auto CheckYard=[&](bool Restored)
@@ -77,6 +77,26 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
         if(!Restored)V->YardWitness=Key;
         return Key==V->YardWitness;
     };
+    // The full north circuit now spans the first supply flight. Match every
+    // extra serial to a real supply crate on both sides of the F6 boundary.
+    auto UniqueShelfSet=[&]()
+    {
+        const int End=First+FogRoom::Stocked(S.MapId);
+        int Goods=0,Crates=0;
+        for(const auto& Cache:S.Caches)
+        {
+            if(Cache.RoomSlot>=0)++Goods;
+            if(Cache.bSupply)
+            {
+                if(Cache.RoomSlot>=0||Cache.Serial<End||Cache.Serial>=S.NextSerial)return false;
+                ++Crates;
+            }
+        }
+        if(Goods!=FogRoom::Stocked(S.MapId)||S.NextSerial!=End+Crates||Crates!=S.SupplyWave)return false;
+        for(int I=End;I<S.NextSerial;++I)
+            if(!S.Cache(I)||!S.Cache(I)->bSupply||!Run->Node(I))return false;
+        return true;
+    };
     if(V->Phase==782)
     {
         if(Elapsed<.55f)return;
@@ -94,8 +114,9 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
                 Visible(Stand)==Occupied,TEXT("F6 shelf position and content agree after leaving")))return;
             Sites.Add(Bin->RoomSlot);
         }
-        if(!Test(S.Cache(First)->Position.Equals(V->Sample,.1)&&S.NextSerial==First+FogRoom::Stocked(S.MapId),
-            TEXT("repair room re-entry does not respawn or duplicate supplies")))return;
+        if(!Test(S.Cache(First)->Position.Equals(V->Sample,.1)&&S.NextSerial==int(V->CheckClock)&&UniqueShelfSet(),
+            FString::Printf(TEXT("F6 restores exactly the same shelves and supplies serial=%d/%d wave=%d"),
+                S.NextSerial,int(V->CheckClock),S.SupplyWave)))return;
         V->Phase=783;Advance(200);return;
     }
     if(V->Phase==783)
@@ -307,6 +328,9 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
     {
         if(Stage==(FogRoom::Stocked(S.MapId)+1)*10)
         {
+            if(!Test(UniqueShelfSet(),FString::Printf(TEXT("count physical shelves and supplies before F6 serial=%d wave=%d t=%.2f"),
+                S.NextSerial,S.SupplyWave,S.Elapsed)))return;
+            V->CheckClock=float(S.NextSerial);
             V->Phase=781;
             V->Expected=Subtest;V->Sample=S.Cache(First)->Position;
             Tap(EKeys::F6);Advance();return;

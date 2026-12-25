@@ -76,6 +76,11 @@ void ARidgeController::FogBench()
 #include "FogTerminalProbe.inl"
 #include "FogLabLiftProbe.inl"
 #include "FogHingeProbe.inl"
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeTrades")))
+    {
+        extern void FogTradeCheck(ARidgeController& PC);
+        FogTradeCheck(*this);return;
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeDoorSense")))
     {
         extern void FogDoorCheck(ARidgeController& PC);

@@ -84,7 +84,7 @@ bool AFogRun::MountStore(ULevel& Chunk,double Shift)
     for(int I=0;I<20;++I)Gate.Slats.Add(Mesh(Plate));
     Gate.Apply(R().Districts.FindOrAdd(0).ParcelShutter);
     Gate.Rising=Gate.Gap<235.;
-    return true;
+    return OpenStreetShops(Chunk,Shift);
 }
 
 int AFogRun::FacingGateControl() const
