@@ -28,6 +28,7 @@
 #include "ClinicBody.h"
 #include "SceneView.h"
 #include "SceneViewExtension.h"
+#include "FogFreightCarry.h"
 
 void ARidgeController::FogBench()
 {

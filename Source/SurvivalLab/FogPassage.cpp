@@ -30,11 +30,16 @@ namespace
     {
         FObjectAndNameAsStringProxyArchive Ar(Bytes,false);
         Ar.ArNoDelta=true;
-        // Write the original format unless a player explicitly turned guidance off.
-        int32 Schema=S.bRouteMuted?4:3,Serial=Trip,From=Fog::Hall,To=Fog::Lab;
+        // Keep reading 3/4 and keep writing them for unchanged manifests.
+        // Mission items are physical tiles. Only the facts not represented
+        // by those tiles and a selected reload need the extended record.
+        const bool Extended=Ar.IsSaving()&&S.Runners.ContainsByPredicate([](const FFogRunner& P){
+            return P.bRelayRead||P.bSpecial||P.bRecycled||P.AreaMask||P.NextSupply>=0;
+        });
+        int32 Schema=Extended?5:S.bRouteMuted?4:3,Serial=Trip,From=Fog::Hall,To=Fog::Lab;
         Ar<<Schema<<Serial<<From<<To;
-        if((Schema!=3&&Schema!=4)||Serial!=Trip||From!=Fog::Hall||To!=Fog::Lab)return false;
-        if(Schema==4)Ar<<S.bRouteMuted;
+        if(Schema<3||Schema>5||Serial!=Trip||From!=Fog::Hall||To!=Fog::Lab)return false;
+        if(Schema>=4)Ar<<S.bRouteMuted;
         if(Ar.IsLoading())S.bManualTrack=S.bRouteMuted;
         Ar<<Clock.Mode<<Clock.Offset;
         if(Clock.Mode<0||Clock.Mode>int(EFogShift::Day)||!FMath::IsFinite(Clock.Offset)||
@@ -61,6 +66,16 @@ namespace
           <<W.OtherMagazine<<W.LoadedLayers<<W.OtherLayers<<W.bOtherLoan<<W.ActiveCapacity
           <<W.LoadedType<<W.bLeft<<W.bEquipped<<W.bHasPack<<W.bStockIssued<<W.Charge
           <<W.Link<<W.Module<<W.Collected<<W.MarkedTags<<W.Tags<<W.Actions<<W.Saves<<W.Repacked;
+        if(Schema>=5)Ar<<W.bRelayRead<<W.bSpecial<<W.bRecycled<<W.AreaMask<<W.NextSupply;
+        int Mail=0,Echo=0;
+        for(const auto& Tile:W.Layout)
+        {
+            Mail+=Tile.Kind==FogStore::Mail;
+            Echo+=Tile.Kind==FogStore::Echo;
+        }
+        if(Mail>1||Echo>1||((Mail||Echo)&&!W.bHasPack))return false;
+        if(Ar.IsSaving()&&(Mail!=int(W.bMail)||Echo!=int(W.bEcho)))return false;
+        if(Ar.IsLoading()){W.bMail=Mail!=0;W.bEcho=Echo!=0;}
         Field(Ar,W.Fitness);
         auto& C=W.Condition;
         auto& M=C.Sim;

@@ -54,6 +54,8 @@ bool ARidgeController::PassageTest(const FString& Route)
     auto* V=Voyage();
     auto& L=V->Ledger;
     const bool Power=Route==TEXT("HallPowerB"),Loss=Route==TEXT("HallLossB");
+    const bool Parcel=FParse::Param(FCommandLine::Get(),TEXT("RidgeCrossLoad"));
+    const bool Legacy=FParse::Param(FCommandLine::Get(),TEXT("RidgeLegacyCase"));
     const bool Read=FParse::Param(FCommandLine::Get(),TEXT("RidgeCabinRead"));
     auto Test=[&](bool OK,const TCHAR* Label)
     {
@@ -132,6 +134,9 @@ bool ARidgeController::PassageTest(const FString& Route)
         if(!Test(W.LoadedLayers==5&&W.Worn.Details[FogStore::Vest].Front.Wear==9&&
             W.Condition.Sim.S.Clock>15&&W.Condition.Sim.S.Water<81&&W.Condition.Injuries[FFogBodyState::ArmL].Small==1,
             TEXT("mixed feed, worn plate, wound, hydration and clinical time survive travel")))return true;
+        if((Parcel||Legacy)&&!Test(W.bEcho&&W.bRelayRead==Parcel&&W.Layout.FilterByPredicate([](const FFogTile& T){return T.Kind==FogStore::Echo;}).Num()==1&&
+            FMath::IsNearlyEqual(Runner()->Pack()->CargoKg,.1f*W.KgTenths()),
+            TEXT("one task case reaches the laboratory with correct weight")))return true;
         if(Frames&&!bObserved){TakeFrame(TEXT("passage-04-landing"));bObserved=true;return true;}
         UE_LOG(LogTemp,Display,TEXT("PASSAGE_IN shift=night trip=%d cargo=%d seconds=%.2f water=%.2f rev=%d"),L.Expeditions,
             W.Cargo.Num(),W.Condition.Sim.S.Clock,W.Condition.Sim.S.Water,L.Revision);
@@ -152,6 +157,13 @@ bool ARidgeController::PassageTest(const FString& Route)
     if(!Test(W.Charge>=3&&W.Worn.Rank[FogStore::Vest]>0,TEXT("loaded kit for transit fixture")))return true;
     if(!Test(W.Cargo.Num()>=2&&Run->Protect(W.Cargo[0])&&W.Vault.Num()==1,
         TEXT("one insured piece plus one ordinary item cross together")))return true;
+    if(Parcel)
+    {
+        W.bEcho=W.bRelayRead=true;
+        Run->ApplyCargo(W);
+        if(!Test(W.Layout.ContainsByPredicate([](const FFogTile& T){return T.Kind==FogStore::Echo;}),
+            TEXT("task case occupies one actual bag cell before sealing")))return true;
+    }
     W.LoadedLayers=5;
     auto& Plate=W.Worn.Details[FogStore::Vest].Front;Plate.Rank=1;Plate.Wear=9;
     W.Condition.Sim.S.Water=Runner()->Vitals->Status.Hydration=78.25f;
@@ -175,6 +187,9 @@ bool ARidgeController::PassageTest(const FString& Route)
     if(!Test(Shadow->Suspended()&&Shadow->Round.Runners.Num()==1&&Shadow->Round.bRouteMuted==S.bRouteMuted&&Shadow->Ledger.Key()==L.Key(),
         TEXT("new ledger reader sees same manifest")))return true;
     auto& Copy=Shadow->Round.Runners[0];
+    if(!Test(Copy.bEcho==W.bEcho&&Copy.bMail==W.bMail&&Copy.bRelayRead==W.bRelayRead&&
+        Copy.KgTenths()==W.KgTenths()&&Copy.Fitness.Stamina==Runner()->Vitals->Status.Stamina,
+        TEXT("manifest preserves mission goods, mass and stamina before unloading the origin")))return true;
     if(!Test(Copy.Cargo==W.Cargo&&Copy.Worn.Pouches==W.Worn.Pouches&&Copy.Worn.PocketCells==W.Worn.PocketCells&&
         Copy.Vault==W.Vault&&Copy.Layout==W.Layout&&Copy.Spares==W.Spares&&Copy.Worn.Details[FogStore::Vest].Front==Plate&&
         Copy.OtherLayers==W.OtherLayers&&Copy.Charge==W.Charge&&Copy.LoadedLayers==5&&Copy.Link==W.Link&&

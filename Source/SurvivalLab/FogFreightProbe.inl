@@ -5,6 +5,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFreightProbe")))
     const auto* Cmd=FCommandLine::Get();
     const bool Whole=FParse::Param(Cmd,TEXT("FreightWhole"));
     const bool Sprint=FParse::Param(Cmd,TEXT("FreightSprint"));
+    const bool CarryAcross=FParse::Param(Cmd,TEXT("FreightCarry"));
     const bool Delay=FParse::Param(Cmd,TEXT("FreightSlow"));
     const bool AbortLoad=FParse::Param(Cmd,TEXT("FreightNoPackage"))||FParse::Param(Cmd,TEXT("FreightNoFloor"));
     const bool Turn=FParse::Param(Cmd,TEXT("FreightTurn"));
@@ -38,6 +39,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFreightProbe")))
         bool WasLoading=false,Blocked=false,SawLock=false;
     };
     static FProbe P;
+    static FFogCarryProbe Manifest;
     if(!Stage)
     {
         if(!Guard(S.MapId==(Whole?2:0)&&S.bPractice&&!S.bEnded&&Began>0.,TEXT("correct rehearsal round")))return;
@@ -76,6 +78,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFreightProbe")))
         if(Elapsed<.55f)return;
         if(!Guard(Feet.X>11360.&&Feet.X<11440.&&FMath::Abs(Feet.Z)<4.&&
             !Bridge.IsOpen()&&Bridge.Requests==0,TEXT("standing on source street before request")))return;
+        if(CarryAcross&&!Guard(Manifest.Prepare(*Run)&&Total==2,TEXT("task items, mixed feeds, damaged plate, secure grid, clinical and excess load fixture")))return;
         P.Last=Feet;P.Clock=Now;P.Idle=P.Peak=FPlatformMemory::GetStats().UsedPhysical;
         Capture(TEXT("departure"));Advance();return;
     }
@@ -92,6 +95,10 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFreightProbe")))
     {
         UE_LOG(LogTemp,Display,TEXT("FREIGHT_BREAK feet=%s last=%s gap=%.1f"),*Feet.ToString(),*P.Last.ToString(),P.MaxGap);
         Require(false,TEXT("ground, contiguous position, open path and no evacuation"));EndBench();return;
+    }
+    if(CarryAcross&&!Manifest.Sample(*Run,P.Leg))
+    {
+        Require(false,TEXT("no loss or resets, one continuous action at the real floor seam"));EndBench();return;
     }
     P.Last=Feet;
     if(Stage==2)
@@ -140,6 +147,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFreightProbe")))
         return;
     }
     if(Elapsed<.6f)return;
+    if(CarryAcross&&!Guard(Manifest.Complete(),TEXT("both floors crossed mid-action, one swapped pair and one spent dressing")))return;
     if(!Guard(Bridge.Requests==(Turn?0:1)&&(!Delay||Turn||P.Blocked)&&(!AbortLoad||(P.Blocked&&Bridge.IsFailed()))&&
         (!Turn||(!Bridge.IsPending()&&!Bridge.HasChunk()))&&Feet.X<=11402&&
         P.Leg==Total&&P.Frames>300,TEXT("single instance or safe cancellation, returned to source")))return;
