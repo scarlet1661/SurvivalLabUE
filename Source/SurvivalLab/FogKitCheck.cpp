@@ -27,6 +27,11 @@
 #include "Misc/FileHelper.h"
 #include "Misc/App.h"
 #include "Camera/PlayerCameraManager.h"
+#if WITH_EDITOR
+#include "Misc/PackageName.h"
+#include "PhysicsEngine/BodySetup.h"
+#include "StaticMeshResources.h"
+#endif
 
 #if !UE_BUILD_SHIPPING
 namespace
@@ -206,6 +211,7 @@ void ARidgeController::FieldKitBench()
         Advance();Deploy();return;
     }
     auto* Run=Fog();if(!Run||!Run->bReady)return;
+    #include "FogYardCheck.inl"
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeAcoustics"))){AcousticBench();return;}
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeWeather")))
     {

@@ -72,7 +72,8 @@ for live,key in ((True,'SM_Pass'),(False,'SM_Hold')):
     export(key)
 # The return car docks behind the painted ring at the west/east and relay exits.
 # Chequerplate, spring catches and recessed rails frame two sliding shutters.
-box((304,0,183),(23,504,366),carbon)
+yard='--yard-trial' in sys.argv
+if not yard:box((304,0,183),(23,504,366),carbon)
 box((304,0,378),(81,556,28),tar)
 box((299,0,394),(92,564,5),steel)
 box((302,0,410),(66,518,29),spruce)
@@ -82,12 +83,13 @@ for k in range(-3,4):
 box((286,0,325),(46,471,74),spruce)
 box((262,0,322),(6,312,54),tar)
 box((260,0,320),(4,299,47),'1d2929','Glass')
-sign('RETURN   /   06',(257,0,320),200,23,led,Y,Z,'Glow')
+if yard:sign('东门   02    /    回港',(257,0,320),229,24,led,Y,Z,'Glow','DispatchHeavy')
+else:sign('RETURN   /   06',(257,0,320),200,23,led,Y,Z,'Glow')
 box((288,0,280),(74,486,19),carbon)
 box((254,0,276),(10,354,7),ochre)
 box((257,0,271),(11,205,4),led,'Glow')
-box((280,0,135),(17,301,268),tar)
-for z in (18,226):
+if not yard:box((280,0,135),(17,301,268),tar)
+for z in (() if yard else (18,226)):
     box((269,0,z),(8,304,13),steel)
     for i in range(-8,9):cap(264,i*16,z,1.45)
 for d in (-1,1):
@@ -117,6 +119,9 @@ for d in (-1,1):
 box((246,0,1),(96,265,2),steel)
 for i in range(12):box((202+i*6,0,2.34),(3,238,.5),rub)
 for d in (-1,1):box((223,118*d,2.6),(62,7,.8),ochre)
+if yard:
+    from FabTrial.boarding import boarding, recess
+    boarding()
 export('SM_ReturnCar')
 # one leaf centred on its own local Y. Runtime mirrors the translation, not the normals.
 chamfer((0,0,133),(13,111,259),slate,cut=3)
@@ -137,6 +142,7 @@ box((-13,0,122),(4,108,19),cream)
 box((-14,0,116),(4,108,6),ochre)
 box((-13,0,229),(4,53,13),carbon)
 sign('N R   0 6',(-15.2,0,229),37,6,light,Y,Z)
+if yard:recess()
 export('SM_RailLeaf')
 # Relay field unit. Add physical screen surrounds and a strip printer to both existing faces.
 # Offsets are measured from the shared console pivot in station_hardware.py.
