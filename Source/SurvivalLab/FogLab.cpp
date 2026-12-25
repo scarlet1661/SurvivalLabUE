@@ -1,4 +1,5 @@
 #include "FogRun.h"
+#include "FogDoorway.h"
 #include "RidgeSession.h"
 #include "RidgeCharacter.h"
 #include "Engine/World.h"
@@ -21,6 +22,7 @@ void AFogRun::BuildLab()
         if(!Door){bMapFault=true;return;}
         Door->HalfSize=FVector(8,62,107);
         Door->Shape->SetMobility(EComponentMobility::Movable);
+        Door->Shape->ComponentTags.Add(FogDoorway::Panel);
         Door->FinishSpawning(Pose);
         auto* Panel=NewObject<UStaticMeshComponent>(Door,NAME_None,RF_Transient);
         Panel->SetupAttachment(Door->Shape);
@@ -57,6 +59,7 @@ void AFogRun::BuildLab()
         Box->SetupAttachment(Parent);Box->SetRelativeLocation(At);Box->SetBoxExtent(Size);
         Box->SetCanEverAffectNavigation(false);Box->SetGenerateOverlapEvents(false);
         Box->CanCharacterStepUpOn=ECB_No;Box->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+        if(Parent==ShaftDoors[0].Get()||Parent==ShaftDoors[1].Get())Box->ComponentTags.Add(FogDoorway::Panel);
         Box->SetCollisionEnabled(ECollisionEnabled::QueryOnly);Box->RegisterComponent();
     };
     auto* Stair=Fixture(TEXT("LabCorridor"),false);

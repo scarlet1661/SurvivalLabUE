@@ -1,4 +1,5 @@
 #include "RidgeRival.h"
+#include "FogDoorway.h"
 #include "RidgeCharacter.h"
 #include "RidgeSession.h"
 #include "ClinicBody.h"
@@ -400,6 +401,13 @@ FVector ARidgeRivalController::Steer(ARidgeCharacter& Ch,FVector Heading,double 
     {
         if(!Stuck)return Heading;
     }
+    else if(Ch.bFieldRunner&&Hit.GetComponent()&&Hit.GetComponent()->ComponentHasTag(FogDoorway::Panel))
+    {
+        // Keep the current waypoint. Do not spend the next few frames
+        // sidestepping into its jamb once the opening becomes passable.
+        DetourUntil=0;
+        return FVector::ZeroVector;
+    }
     else if(const auto* Barrier=Cast<ARidgeBarrier>(Hit.GetActor()))
     {
         const float Rise=Barrier->GetActorLocation().Z+Barrier->HalfSize.Z-Ch.FootPoint().Z;
@@ -706,7 +714,17 @@ void ARidgeRivalController::Tick(float Dt)
     bool bClimb=false;
     FVector Heading=Delta.GetSafeNormal2D();
     if(Ch->GetCharacterMovement()->IsMovingOnGround())
+    {
         Heading=Steer(*Ch,Heading,Distance,Now,bClimb);
+        if(Heading.IsNearlyZero()&&Ch->bFieldRunner)
+        {
+            Face(*Ch,VisibleRunner.IsValid()?ObservedPoint-RidgeRace::Eyes(*Ch):Delta,Dt);
+            Ch->Modifiers(false,false,0,0,false);
+            Sights(*Ch,Now,true);
+            TrySignal(*Ch,Now);
+            return;
+        }
+    }
     Drive(*Ch,Heading,Distance,Now,Dt,bClimb);
     if(Ch->Transit.IsBusy())Sights(*Ch,Now,false);
     if(!bClimb)TrySignal(*Ch,Now);

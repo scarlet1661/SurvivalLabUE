@@ -1,4 +1,5 @@
 #include "FogRun.h"
+#include "FogDoorway.h"
 #include "RidgeSession.h"
 #include "RidgeCharacter.h"
 #include "Components/BoxComponent.h"
@@ -17,7 +18,7 @@ void AFogRun::FStoreGate::Apply(double Height)
     for(int I=0;I<Slats.Num();++I)
     {
         const double Bottom=5.+I*12.+Gap;
-        Slats[I]->SetVisibility(Bottom<240.);
+        Slats[I]->SetVisibility(Bottom<240.,true);
         if(Bottom<240.)Slats[I]->SetWorldLocation(Origin+FVector(0,0,Bottom));
     }
     Curtain->SetBoxExtent({89.,4.7,(240.-Gap)*.5},false);
@@ -78,6 +79,7 @@ bool AFogRun::MountStore(ULevel& Chunk,double Shift)
         Gate.Buttons.Add(Box({118.,18.*D,125},{11,5,26}));
     }
     Gate.Curtain=Box({0,0,237.5},{89.,4.7,2.5});
+    Gate.Curtain->ComponentTags.Add(FogDoorway::Panel);
     Gate.Edge=Mesh(Lip);
     for(int I=0;I<20;++I)Gate.Slats.Add(Mesh(Plate));
     Gate.Apply(R().Districts.FindOrAdd(0).ParcelShutter);

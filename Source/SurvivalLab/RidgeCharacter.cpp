@@ -208,7 +208,11 @@ void ARidgeCharacter::Cue(FName Name,float Gain,float Rate)const
     else if(PC&&PC->Runner())
     {
         const float D=FVector::Distance(GetActorLocation(),PC->Runner()->GetActorLocation());
-        if(D<1600)UGameplayStatics::PlaySoundAtLocation(this,Wave,GetActorLocation(),Gain*.6f*FMath::Square(1-D/1600),Rate);
+        if(D>=1600)return;
+        const float Level=Gain*.6f*FMath::Square(1-D/1600);
+        if(const auto* Run=PC->Fog();Run&&bFieldRunner)
+            Run->RemoteCue(*this,*PC->Runner(),Wave,Level,Rate);
+        else UGameplayStatics::PlaySoundAtLocation(this,Wave,GetActorLocation(),Level,Rate);
     }
 }
 void ARidgeCharacter::MulticastCollect_Implementation(ARidgeStation* UsedStation)

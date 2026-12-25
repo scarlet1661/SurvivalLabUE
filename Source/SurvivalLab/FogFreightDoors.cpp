@@ -1,4 +1,5 @@
 #include "FogRun.h"
+#include "FogDoorway.h"
 #include "FogRoom.h"
 #include "RidgeCharacter.h"
 #include "Components/BoxComponent.h"
@@ -68,6 +69,7 @@ bool AFogRun::MakeFreightDoors(AActor& Host,const FTransform& Frame,int Map,int 
             Box->SetCanEverAffectNavigation(false);
             Box->SetGenerateOverlapEvents(false);
             Box->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+            Box->ComponentTags.Add(FogDoorway::Panel);
             Box->RegisterComponent();
             Door.Panels.Add(Box);
         };

@@ -284,6 +284,7 @@ public:
     bool HasCargoSpace(const FFogRunner& W)const;
     void FireSound(FFogRunner& Source,FVector From);
     bool CaseSound(const FHitResult& Hit,float Speed,uint32 Take)const;
+    void RemoteCue(const ARidgeCharacter& Source,const ARidgeCharacter& Listener,USoundWave* Wave,float Gain,float Rate)const;
     void FieldCue(FName Sound,float Volume=1.f,float Pitch=1.f)const;
     void MountStations();
     void SetUpScene();
@@ -447,6 +448,7 @@ private:
     void StrikePlate(const FHitResult& Hit);
     void LoadFieldSounds();
     UPROPERTY(Transient) TObjectPtr<class USoundAttenuation> ReportFalloff;
+    UPROPERTY(Transient) TObjectPtr<class USoundAttenuation> FootFalloff;
     void Prepare();
     void MakeCache(int32 Id,const FVector& At);
     void SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool bRestore);

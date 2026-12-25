@@ -1,4 +1,6 @@
 #include "FogShotFX.h"
+#include "FogDoorway.h"
+#include "Components/BoxComponent.h"
 #include "FogRun.h"
 #include "FogPoint.h"
 #include "FogBasin.h"
@@ -222,15 +224,49 @@ void UFogShotFX::Contact(const FHitResult& Hit,FVector Direction)
     const double Distance=FVector::DistSquared(Player->GetActorLocation(),Hit.ImpactPoint);
     if(Distance>8500.*8500.)return;
     FFace Surface;
-    for(const auto& Object:Surfaces)
-        FaceAt(Object.Get(),Hit.ImpactPoint,Direction,24.,Surface);
-    if(!Surface.Part)
+    const auto* Collider=Hit.GetComponent();
+    const bool Door=Collider&&Collider->ComponentHasTag(FogDoorway::Panel);
+    if(Door)
+    {
+        // Query only the leaf that stopped the pulse. The jamb, floor, and
+        // wall behind it must not receive a mark meant for the moving skin.
+        auto Inspect=[&](UStaticMeshComponent* Piece)
+        {
+            if(!IsValid(Piece)||!Piece->IsVisible()||!Piece->GetStaticMesh()||
+                !Piece->Bounds.GetBox().ExpandBy(18.).IsInsideOrOn(Hit.ImpactPoint))return;
+            auto* Body=Piece->GetStaticMesh()->GetBodySetup();
+            if(Body&&Body->TriMeshGeometries.IsEmpty())Body->CreatePhysicsMeshes();
+            if(!FogStrike::FaceAt(Piece,Hit.ImpactPoint,Direction,18.,Surface))
+                FogStrike::FaceAt(Piece,Hit.ImpactPoint,-Hit.ImpactNormal,8.,Surface);
+        };
+        if(Collider==Run->SouthCurtain.Curtain.Get())
+        {
+            Inspect(Run->SouthCurtain.Edge.Get());
+            for(const auto& Plate:Run->SouthCurtain.Slats)Inspect(Plate.Get());
+        }
+        else if(auto* Skin=Cast<UStaticMeshComponent>(Collider->GetAttachParent()))
+            Inspect(Skin);
+        else for(const auto& Child:Collider->GetAttachChildren())
+            Inspect(Cast<UStaticMeshComponent>(Child));
+    }
+    else
     {
         for(const auto& Object:Surfaces)
-            FaceAt(Object.Get(),Hit.ImpactPoint,-Hit.ImpactNormal,12.,Surface);
+            FaceAt(Object.Get(),Hit.ImpactPoint,Direction,24.,Surface);
+        if(!Surface.Part)
+            for(const auto& Object:Surfaces)
+                FaceAt(Object.Get(),Hit.ImpactPoint,-Hit.ImpactNormal,12.,Surface);
     }
-    if(!Surface.Part)return;
+    if(!Surface.Part)
+    {
+        // A joint can physically stop the bullet while providing no single
+        // triangle to support a mark. Only short-lived feedback is safe here.
+        if(Door)for(int I=0;I<3;++I)Spark(Hit.ImpactPoint+Hit.ImpactNormal*.6,
+            Grain.VRandCone(Hit.ImpactNormal,.82f)*Grain.FRandRange(305.f,710.f));
+        return;
+    }
     auto Type=Kind(Surface.Slot);
+    if(Door&&Type==Stone)Type=Steel; // Painted and bare sheets share floor material slots.
     FVector At=Surface.Point;
     FVector Normal=Surface.Normal;
     float SurfaceZ=0;

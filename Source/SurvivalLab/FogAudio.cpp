@@ -1,4 +1,6 @@
 #include "FogRun.h"
+#include "FogDoorway.h"
+#include "Engine/World.h"
 #include "FogCabin.h"
 #include "FogCabinLayout.h"
 #include "FogBasin.h"
@@ -22,6 +24,54 @@ namespace
     }
 }
 
+namespace FogDoorway
+{
+    FPath Listen(const ARidgeCharacter& Source,const ARidgeCharacter& Listener)
+    {
+        const FVector From=Source.FootPoint()+FVector(0,0,24);
+        const FVector Ear=Listener.FieldEye();
+        const FVector Mid=(Ear+From)*.5;
+        const FVector Side=(Ear-From).GetSafeNormal2D().RotateAngleAxis(90,FVector::UpVector);
+        FCollisionQueryParams Query(SCENE_QUERY_STAT(FootAcoustic),false,&Source);
+        Query.AddIgnoredActor(&Listener);
+        const UWorld* World=Source.GetWorld();
+        auto Clear=[&](FVector A,FVector B){return !World->LineTraceTestByChannel(A,B,ECC_Visibility,Query);};
+        // Sample the direct path and short paths around it. A narrow gap
+        // transmits some of the high end, unlike a solid steel leaf.
+        const double Width=FMath::Clamp(FVector::Dist2D(Ear,From)*.22,8.,65.);
+        const bool Direct=Clear(From,Ear);
+        int Weight=Direct?4:0;
+        FVector Portal=FVector::ZeroVector;
+        int Open=0;
+        for(const FVector& Offset:{Side*Width,-Side*Width,FVector(0,0,58),FVector(0,0,-52)})
+        {
+            const FVector Bend=Mid+Offset;
+            if(Clear(From,Bend)&&Clear(Bend,Ear)){++Open;Portal+=Bend;}
+        }
+        Weight+=Open;
+        const float Exposure=Weight*.125f;
+        FVector Origin=From;
+        if(!Direct&&Open)
+        {
+            // Bend toward the audible gap without moving the source closer.
+            Origin=Ear+(Portal/Open-Ear).GetSafeNormal()*FVector::Dist(Ear,From);
+        }
+        return {Origin,.19f+.81f*Exposure,820.f+17580.f*Exposure*Exposure};
+    }
+}
+
+void AFogRun::RemoteCue(const ARidgeCharacter& Source,const ARidgeCharacter& Listener,USoundWave* Wave,float Gain,float Rate)const
+{
+    if(!FootFalloff)return;
+    const auto MixPath=FogDoorway::Listen(Source,Listener);
+    if(auto* Sound=UGameplayStatics::SpawnSoundAtLocation(this,Wave,MixPath.Origin,FRotator::ZeroRotator,
+        Gain*MixPath.Gain,Rate,0.f,FootFalloff.Get()))
+    {
+        Sound->SetLowPassFilterEnabled(true);
+        Sound->SetLowPassFilterFrequency(MixPath.Cutoff);
+    }
+}
+
 void AFogRun::LoadFieldSounds()
 {
     for(auto* Key:{TEXT("accept"),TEXT("award"),TEXT("return"),TEXT("loss"),TEXT("rail"),TEXT("lift"),TEXT("ridgewind"),TEXT("ping"),
@@ -37,6 +87,10 @@ void AFogRun::LoadFieldSounds()
     }
     // The other player's report is a mono source in world space. The
     // engine filters its upper band with distance and direct occlusion.
+    FootFalloff=NewObject<USoundAttenuation>(this);
+    FootFalloff->Attenuation.bSpatialize=true;
+    FootFalloff->Attenuation.bAttenuate=false; // Cue already applies its on-foot distance law.
+    FootFalloff->Attenuation.bEnableOcclusion=false; // The portal samples account for this once.
     ReportFalloff=NewObject<USoundAttenuation>(this);
     auto& A=ReportFalloff->Attenuation;
     A.bSpatialize=true;

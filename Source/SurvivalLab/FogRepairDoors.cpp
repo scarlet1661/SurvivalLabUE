@@ -1,4 +1,5 @@
 #include "FogRun.h"
+#include "FogDoorway.h"
 #include "FogRoom.h"
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
@@ -68,6 +69,8 @@ void AFogRun::BuildShopDoors(int Map)
                 FVector(D*(Span-11),2.8,107)),Leaf.Face.Get());
             Leaf.Panel=Block(Leaf.Face.Get(),{D*Span*.5,2.8,125},{Span*.5,3.6,124});
             Leaf.Grip=Block(Leaf.Face.Get(),{D*(Span-18),2.8,105},{9,10.6,6});
+            Leaf.Panel->ComponentTags.Add(FogDoorway::Panel);
+            Leaf.Grip->ComponentTags.Add(FogDoorway::Panel);
         }
     }
 }

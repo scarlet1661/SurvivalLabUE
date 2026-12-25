@@ -1,4 +1,5 @@
 #include "FogRun.h"
+#include "FogDoorway.h"
 #include "ClinicBody.h"
 #include "FogCareer.h"
 #include "FogPoint.h"
@@ -140,7 +141,11 @@ void AFogRun::TickRunner(FFogRunner& Who,float Dt)
             const float Range=(1400+Headset*700)*(Body->Stance==ERidgeStance::Low?.55f:1.f);
             if(Distance<Range&&(S.Elapsed-Listener.FootstepAt>.34f||Distance<Listener.FootstepDistance))
             {
-                Listener.FootstepAt=S.Elapsed;Listener.HeardFrom=Here;Listener.FootstepDistance=Distance;
+                const auto MixPath=FogDoorway::Listen(*Body,*Listener.Body.Get());
+                if(Distance<Range*FMath::Sqrt(MixPath.Gain))
+                {
+                    Listener.FootstepAt=S.Elapsed;Listener.HeardFrom=MixPath.Origin;Listener.FootstepDistance=Distance;
+                }
             }
         }
     }
