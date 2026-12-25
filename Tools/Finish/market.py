@@ -36,7 +36,7 @@ NAMES={
   "FIRST AID": "临时救济点",
   "GRAIN": "远岬站",
   "MAIZE": "玉米货柜",
-  "SCHOOL": "西校门"
+  "SCHOOL": "校区西门"
 }
 
 # Illustration cells are (train, port, headland, arcade), read from top left.
@@ -88,7 +88,8 @@ def heading(p,r,n,key,tone):
     letter(num,p+n*1.35-r*165,41 if len(num)==2 else 26,46,milk,r)
     bracket(p+n*.41-r*105,r,n,3,58,bone,1.)
     letter(label,p+n*.93+r*48+Z*8,len(label)*44.8,41,milk,r)
-    letter(name,p+n*1.03+r*48-Z*21.6,len(name)*6.25,10,'e7d6a9',r)
+    legend='SOUTH SHUTTLE' if num=='B' and name=='RAIL' else name
+    letter(legend,p+n*1.03+r*48-Z*21.6,len(legend)*6.25,10,'e7d6a9',r)
     for side in (-1,1):
         for dz in (-26,26):
             corner_fastener(p+r*side*219+Z*dz+n*1.75,n)

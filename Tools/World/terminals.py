@@ -214,7 +214,7 @@ def markers(hall,east,campus=False):
             for z in (49,105):pipe((124,156*s,z),(edge-74,156*s,z),3,steel)
             box((edge-32,s*175,187),(13,14,167),tar)
         box((edge-32,0,253),(16,359,53),tar)
-        label('西堤渡口',(edge-41,0,253),176,33,Y,'Glow')
+        label(name,(edge-41,0,253),176,33,Y,'Glow')
         for s in (-1,1):
             box((edge-42,135*s,253),(3,44,6),gold,'Glow')
         # Pier tip is at -6270. Deck edge faces it at -6438.

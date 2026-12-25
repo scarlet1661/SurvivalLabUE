@@ -1,0 +1,133 @@
+#include "RidgeController.h"
+#include "RidgeCharacter.h"
+#include "RidgeSession.h"
+#include "RidgeRival.h"
+#include "FogRun.h"
+#include "FogPoint.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "GameFramework/HUD.h"
+#include "Engine/Level.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Engine/World.h"
+
+#if !UE_BUILD_SHIPPING
+void FogSignSurvey(ARidgeController& PC)
+{
+    int Field=-1;FParse::Value(FCommandLine::Get(),TEXT("SignMap="),Field);
+    auto* V=PC.Voyage();
+    auto* Run=PC.Fog();
+    auto* Ch=PC.Runner();
+    auto& S=V->Round;
+    const int Phase=PC.Stage;
+    const auto Wait=PC.Elapsed;
+    auto Advance=[&](){PC.Advance();};
+    auto Guard=[&](bool Ok,const FString& Msg)
+    {
+        PC.Require(Ok,Msg);
+        if(!Ok)PC.EndBench();
+        return Ok;
+    };
+    const bool Night=FParse::Param(FCommandLine::Get(),TEXT("SignNight"));
+    if(!PC.InFog())
+    {
+        if(PC.bStartDepot||Wait<.6f||Phase)return;
+        if(!Guard(Field>=0&&Field<6&&PC.Page==EFogPage::Depot&&V->Slot<0&&V->SlotName(0).StartsWith(TEXT("Test_Fog_Bank34"))&&
+            !V->Ledger.Revision&&V->Selected.Empty()&&FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")),TEXT("isolated wayfinding route")))return;
+        V->bPractice=false;V->Contract=-1;V->Module=-1;V->Kit=0;V->MapId=Field;
+        auto Fixture=V->Ledger;Fixture.Stock[0]=1;Fixture.Cabin.Issued=0;
+        if(!Guard(V->Commit(Fixture)&&V->Choose(FogStore::Pack,1)&&V->Choose(FogStore::Rig,1)&&V->Choose(FogStore::Primary,1)&&
+            V->FitReady()&&V->DepartureBlock(true).IsEmpty(),TEXT("issue carried rifle for optical sign test")))return;
+        const auto TargetShift=Night?EFogShift::Night:EFogShift::Day;
+        for(int I=0;I<2&&V->Shift!=TargetShift;++I)V->CycleShift();
+        Advance();PC.Deploy();return;
+    }
+    if(!Run||!Run->bReady||S.Runners.IsEmpty())return;
+    if(!Phase)
+    {
+        if(Wait<.66f)return;
+        if(!Guard(S.MapId==Field&&V->Shift==(Night?EFogShift::Night:EFogShift::Day)&&Run->Node(Fog::West)&&Run->Node(Fog::East),TEXT("district, gate pair and lighting")))return;
+        for(auto& R:S.Runners)if(R.Id&&R.Pilot.IsValid())
+        {R.Pilot->StopRace();R.Pilot->SetActorTickEnabled(false);R.NextPlan=1.e5f;}
+        Ch->View=ERidgeCamera::Eye;
+        Advance();return;
+    }
+    struct FPost {const TCHAR* Label; FVector Feet,Board; bool Sight=false;};
+    TArray<FPost,TInlineAllocator<14>> Shots;
+    const FVector West=Run->Spot(Fog::West),East=Run->Spot(Fog::East);
+    Shots.Add({TEXT("01-west"),West+FVector(Field<2?1320:729,0,0),West+FVector(0,0,311)});
+    Shots.Add({TEXT("02-east"),East-FVector(Field<2?1320:754,0,0),East+FVector(0,0,311)});
+    Shots.Add({TEXT("03-aim"),East-FVector(Field<2?1320:754,0,0),East+FVector(0,0,311),true});
+    if(Field==0||Field==1)
+    {
+        Shots.Add({TEXT("04-relay"),{0,-2550,0},{0,-3570,241}});
+        Shots.Add({TEXT("05-train"),{606,3010,0},{0,3570,224}});
+        Shots.Add({TEXT("06-air"),{4090,3050,0},{4830,3180,182}});
+        if(!Field)
+        {
+            Shots.Add({TEXT("07-fork"),{3880,-410,0},{4520,-670,258}});
+            Shots.Add({TEXT("08-fork-back"),{4980,-403,0},{4520,-670,258}});
+            Shots.Add({TEXT("09-market"),{6890,0,0},{7900,-712,310}});
+            Shots.Add({TEXT("10-passage"),{6020,0,0},{5380,0,301}});
+        }
+        else
+        {
+            Shots.Add({TEXT("07-pump"),{1110,0,0},{0,0,310}});
+            Shots.Add({TEXT("08-pier"),{-3920,-1910,0},{-4660,-1680,201}});
+        }
+    }
+    else if(Field==Fog::Hall)
+    {
+        Shots.Add({TEXT("04-floor"),{446,-72,0},{1035,-153,12}});
+        Shots.Add({TEXT("05-up"),{1710,77,0},{1035,163,12}});
+        Shots.Add({TEXT("06-stair"),{1770,0,0},{2503,0,248}});
+        Shots.Add({TEXT("07-return"),{4640,0,-320},{3680,0,-202}});
+        Shots.Add({TEXT("08-turn"),{2254,0,0},{3347,0,-69}});
+        Shots.Add({TEXT("09-upper"),{-512,-701,0},{-509,-1669,433}});
+    }
+    else if(Field==Fog::Lab)
+    {
+        Shots.Add({TEXT("04-archive"),{-482,0,0},{281,0,286}});
+        Shots.Add({TEXT("05-return"),{1034,0,0},{361,0,286}});
+        Shots.Add({TEXT("06-corridor"),{3280,0,0},{4920,212,237}});
+    }
+    else if(Field==Fog::Tiger)
+    {
+        Shots.Add({TEXT("04-westroad"),{-2790,0,0},{-2790,-420,10}});
+        Shots.Add({TEXT("05-eastroad"),{930,0,0},{930,420,10}});
+        Shots.Add({TEXT("06-goods"),{4700,0,0},{5380,0,302}});
+        Shots.Add({TEXT("07-platform"),{7890,2010,0},{8490,2010,12}});
+    }
+    else
+    {
+        Shots.Add({TEXT("04-ground"),{-4850,0,0},{-4420,-3,27}});
+        Shots.Add({TEXT("05-inbound"),{780,0,0},{160,4,26}});
+        Shots.Add({TEXT("06-stop"),{3220,-100,0},{3400,-950,233}});
+    }
+    if(Field==Fog::Hall||Field==Fog::Tiger)
+        Shots.Add({TEXT("10-wharf"),West-FVector(110,0,0),West+FVector(-540,0,244)});
+    const int I=(Phase-1)/2;
+    if(I>=Shots.Num()){PC.EndBench();return;}
+    auto& P=Shots[I];
+    if(Phase%2)
+    {
+        Ch->GetCharacterMovement()->StopMovementImmediately();
+        Ch->SetActorLocation(P.Feet+FVector(0,0,92),false,nullptr,ETeleportType::TeleportPhysics);
+        PC.SetControlRotation((P.Board-(P.Feet+FVector(0,0,162))).Rotation());Ch->ResetCamera();
+        if(P.Sight)PC.Inject(EKeys::RightMouseButton,true);
+        Advance();return;
+    }
+    PC.SetControlRotation((P.Board-Ch->FieldEye()).Rotation());
+    if(Wait<(P.Sight?1.36f:1.04f))return;
+    const auto Feet=Ch->FootPoint();
+    UE_LOG(LogTemp,Display,TEXT("SIGN_SHOT map=%d night=%d key=%s at=%s dist=%.2f focus=%.2f"),Field,int(Night),P.Label,*Feet.ToString(),
+        FVector::Dist(Feet,P.Board)/100.,Ch->Pose.Focus);
+    if(!Guard(S.MapId==Field&&!S.bEnded&&PC.Page==EFogPage::Field&&(!P.Sight||(Ch->bClose&&Ch->Pose.Focus>.96f)),FString::Printf(TEXT("first person sight line %s"),P.Label)))return;
+    PC.TakeFrame(P.Label);
+    if(P.Sight)PC.Inject(EKeys::RightMouseButton,false);
+    Advance();
+}
+#endif

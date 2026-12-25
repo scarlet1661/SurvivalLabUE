@@ -32,8 +32,8 @@ for x in (-1300,140,1530,3710):
     screen(x,830,650,146,tide)
     for y in (920,745):seat(x,y,90 if y<830 else -90)
 for x in (-4420,160,3960,5740):
-    sign('A   /   GATE',(x,-163,.63),197,36,tide,-Y,-X,'RoadPaint')
-    sign('B   /   DOCK',(x,169,.63),207,36,ochre,Y,X,'RoadPaint')
+    ground_route((x,-122,.83),'A','校区西门',-Y,-X,'89e3c7',213,True)
+    ground_route((x,122,.83),'B','装卸站',Y,X,'ffc459',213,True)
 
 # Relief hall. A covered queue, dosing counter, keeper's wall of slips,
 # lost property, two field aisles and a rear service passage.

@@ -154,14 +154,13 @@ def harbour():
     wires(B,71)
     if '--freight-pilot' in sys.argv:crossing(A[0],B[0],'货运栈台','FREIGHT YARD','03',rust,True)
     else:crossing(A[0],B[0],'虎口','TIGER MOUTH','03',rust)
-    crossing(A[3],B[3],'南线接驳','SOUTH RAIL','B',rust)
+    crossing(A[3],B[3],'南线接驳','SOUTH SHUTTLE','B',rust)
     for s,y in ((1,-2770),(-1,2850)):
         for x in (-3370,192,4670,8450):fixture((x,y,0),s)
     for x,y,s in ((-4450,-2750,1),(-4450,-1960,-1)):
         p=Vector((x,y+23*s,151))
         n=Y*s
-        if '--original-quay' in sys.argv:enamel(p,n,'西堤渡口','WEST QUAY',321,78,tide,'A')
-        else:enamel(p,n,'货站栈桥','FREIGHT PIER',321,78,tide,'A')
+        enamel(p,n,'货站栈桥','FREIGHT PIER',321,78,tide,'A')
         for k in (-1,1):paper(p+X*(k*246)+n*3-Z*30,X*s,n,74,1 if k<0 else 2)
     for a,b,y,s in ((-4780,-3650,465,1),(-3050,340,461,1),(-2840,510,-458,-1),
                    (1620,3970,-505,-1),(5190,6950,468,1),(7110,7960,-450,-1)):

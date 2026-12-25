@@ -88,8 +88,29 @@ def lane(x0,x1,y,w,col):
         residue(x+60,y+w-86,129)
         track((x-200,y-w/2,.17),(x+270,y-w/2+19,.17))
 
+def ground_route(at,code,words,right,forward,tone,width,arrow=False):
+    """Floor print read along the approach. Keep the arrow off the lettering."""
+    p=Vector(at)
+    assert forward.cross(right).dot(Z)>.999
+    paint='RoadPaint'
+    scale=width/200
+    def ink(x,y,z,w,h,col):
+        obox(p+scale*(right*x+forward*y)+Z*z,forward*(scale*h),right*(scale*w),Z*.14,col,paint)
+    ink(0,0,0,200,103,'142324')
+    ink(-69,0,.18,48,82,tone)
+    ink(94,0,.18,3,82,tone)
+    sign(code,p-right*(69*scale)+Z*.37,(37 if len(code)>1 else 24)*scale,56*scale,
+         '122223',right,forward,paint,'BarlowCondensed-Bold')
+    sign(words,p+right*(24*scale)+Z*.37,123*scale,61*scale,'fff2d6',right,forward,paint,'DispatchHeavy')
+    if arrow:
+        for s in (-1,1):
+            beam(p+(right*(s*57)+forward*59)*scale,p+forward*(86*scale),.18,10*scale,'162726',paint)
+            beam(p+(right*(s*56)+forward*59)*scale+Z*.22,p+forward*(86*scale)+Z*.22,.18,6*scale,tone,paint)
+
 def exit_pad(x,y,k,caption,color):
-    lintel(y,caption,color,x,caption)
+    # The old layout keys survive in saved routes. Only the visible destination changes.
+    display=caption.replace('QUAY','FERRY' if x==-4590 else 'PIER')
+    lintel(y,display,color,x,display)
     for dx in (-201,211):
         box((x+dx,y,.6),(11,400,.2),color,'RoadPaint')
     return dict(id=k,p=[x,y,0],kind='exit',label=caption,yaw=0)

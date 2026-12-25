@@ -155,7 +155,7 @@ def worktop(x,y,angle):
 PLACARDS={
     'LAB': '实验室',
     'LABORATORY':'实验室入口',
-    'EXIT':'返回大厅',
+    'EXIT':'值班厅',
     'ARCHIVE':'档案走廊',
     'RETURN':'返回通道',
     'CORE':'核心区',
@@ -171,7 +171,7 @@ def panel(x,y,z,label,colour,view,span):
     if len(parts)==2 and parts[1] in PLACARDS:
         code,place=parts
         n=-X*view
-        enamel(Vector((x,y,z))+n*4.52,n,PLACARDS[place],place,span,64,colour,code,False)
+        enamel(Vector((x,y,z))+n*4.52,n,PLACARDS[place],'MAIN HALL' if place=='EXIT' else place,span,64,colour,code,False)
     else:sign(label,(x-view*5,y,z),span*.9,31,cream,Y*view,Z)
     box((x-view*5,y,z+31),(8,span,4),lead)
 

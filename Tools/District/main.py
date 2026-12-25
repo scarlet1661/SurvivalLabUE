@@ -66,11 +66,11 @@ for s in (-1,1):
     else:wall(5178,s*249,5178,0,z=-340,top=392,colour=slate)
 for x in (132,940,1670,2280):
     strip(x,0,385)
-return_line(-294,2440,93,tide)
-box((1030,-92,.95),(2475,13,.38),ochre,'RoadPaint')
-for x in (36,1035,1940):
-    sign('B1  >',(x,-153,1.45),148,43,ochre,Y,X,'RoadPaint')
-    sign('1F  EXIT',(x,163,1.45),175,43,tide,-Y,-X,'RoadPaint')
+for direction,y,code,destination,paint in [(1,-111,'B1','实验室','ffc459'),(-1,111,'1F','值班厅','89e3c7')]:
+    for x in (36,1035,1940):
+        ground_route((x,y,1.11),code,destination,Y*direction,X*direction,paint,181,True)
+    for x1,x2 in ((-262,-64),(136,935),(1135,1840),(2040,2426)):
+        box(((x1+x2)/2,y,.91),(x2-x1,9,.17),paint,'RoadPaint')
 # 20 physical 16 cm risers, no invisible ramp and no trigger teleport.
 for y in (-102,102):pipe((2503,y,310),(2503,y,392),3,trim)
 placard(2503,0,293,'B1   /   LAB',slate)
@@ -93,8 +93,8 @@ for x in (3720,4380,4940):
     for s in (-1,1):
         box((x,231*s,-156),(57,12,294),trim)
         box((x,223*s,-145),(21,9,81),on,'Glow')
-return_line(3320,5020,95,tide,-320)
-sign('RETURN   /   1F',(4010,0,-318),277,46,tide,-Y,-X,'RoadPaint')
+for x in (3645,4600):
+    ground_route((x,0,-318.85),'1F','值班厅',-Y,-X,'89e3c7',222,True)
 if '--b1-link' not in sys.argv:placard(5110,0,-102,'B1   LABORATORY',slate,1,397)
 placard(3347,0,-57,'1F   /   EXIT',tide,-1,271)
 decor.enamel(Vector((3342.4,0,-57)),-X,'实验室','LABORATORY',271,64,slate,'B1',False)

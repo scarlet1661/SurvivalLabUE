@@ -62,6 +62,11 @@ void ARidgeController::FogBench()
         return Condition;
     };
     auto& S=V->Round;
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeSignSurvey")))
+    {
+        extern void FogSignSurvey(ARidgeController&);
+        FogSignSurvey(*this);return;
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeHudPriority")))
     {
         const TFunction<void()> InspectFieldFeed=[&]()
