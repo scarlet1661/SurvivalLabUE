@@ -54,7 +54,9 @@ for s in (-1,1):
         box((i*430,s*3896,95),(422,64,5),ink)
         for j in [-1,1]:
             pipe((i*430+j*121,s*3896,95),(i*430+j*121,s*3896,256),3.2,iron,n=6)
-    for z in [133,183,250]:pipe((-5360,s*3896,z),(5360,s*3896,z),3.1,iron,n=7)
+    for z in [133,183,250]:
+        for a,b in ([(-5360,-121),(121,5360)] if s>0 else [(-5360,5360)]):
+            pipe((a,s*3896,z),(b,s*3896,z),3.1,iron,n=7)
     collision((0,s*3925,175),(10950,15,350),'Platform rail')
     # The eastern perimeter has two service passages. Keep the same cuts
     # through all three rails, their concrete feet and the movement shell.
@@ -82,6 +84,9 @@ for x in [-4510,-1860,960,3800]:
     for s in [-1,1]:sign('NORTH  RIDGE',(x,246*s,.62),285,37,dye(pale,.84),X*s,-Y*s)
 apron(False)
 export('SM_TransferGround')
+if '--stop-deck' in sys.argv:
+    print('STOP_DECK_OK')
+    sys.exit(0)
 if '--east-street' in sys.argv:
     from EastStreet.street import street
     street(freight,guard,lamp)
@@ -253,42 +258,9 @@ for i,(x,y) in enumerate(case_centres):
     for t in (-1,1):
         sign('%02d'%(i+1),(x+t*75,y,1.07),24,12,pale,-Y*t,-X*t)
 export('SM_CacheMarks')
-# Original electric shuttle. Separate mesh origin allows scripted approach and departure.
-for i in range(-1,2):
-    cx=i*1560
-    box((cx,0,71),(1484,280,55),ink)
-    box((cx,0,157),(1493,319,134),'d2d6ca')
-    box((cx,0,239),(1497,310,80),tar)
-    box((cx,0,300),(1481,296,51),'d5dad2')
-    box((cx,0,332),(1278,244,24),grey)
-    for j in [-1,1]:
-        box((cx+j*680,0,343),(83,214,28),ink)
-        box((cx,158*j,121),(1491,6,48),teal)
-        box((cx,161*j,150),(1490,4,8),amber)
-        box((cx,150*j,294),(1492,3,9),iron)
-        for k in range(-5,6):
-            x=cx+k*126
-            if abs(k)==3:
-                box((x,159*j,199),(136,7,208),ink)
-                for t in [-1,1]:
-                    box((x+t*31,164*j,199),(59,3,197),ochre)
-                    box((x+t*31,167*j,224),(48,3,71),tar,'Glass')
-            else:
-                box((x,156*j,236),(107,6,63),'5d8288','Glass')
-                box((x,160*j,252),(105,2,9),'dbb789','Glow')
-        for k in [-1,1]:
-            for n in [-1,1]:
-                x=cx+454*k+n*74
-                pipe((x,116*j,45),(x,153*j,45),44,tar,'Rubber',12)
-                pipe((x,153*j,45),(x,157*j,45),20,iron,n=9)
-        sign('NORTH  09',(cx,162*j,172),190,20,ink,X*j,Z)
-    if i!=1:box((cx+780,0,181),(75,280,255),iron,'Rubber')
-    if i:
-        x=cx+746*i
-        slab((x,147,316),(x,-147,316),(x+i*73,147,148),navy,'Glass',11)
-        box((x+i*34,0,132),(89,276,62),teal)
-        for j in (-1,1):box((x+i*78,101*j,144),(11,37,18),'fff1b7','Glow')
-export('SM_NorthShuttle')
+# The two end cars use the original stock. Refit the middle bay for the platform.
+from World.south_train import shuttle
+shuttle()
 
 # Rail side, overhead lines and dispatch towers make the two ends recognisable without the HUD.
 for j in [-1,1]:

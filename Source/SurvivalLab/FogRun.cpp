@@ -865,13 +865,25 @@ void AFogRun::TickTransport()
 {
     if(auto* Train=Node(Fog::Shuttle))
     {
+        constexpr float Closing=.65f;
+        const float Dwell=R().Elapsed-R().TrainAt;
         float Offset=12800.f;
+        float Opening=0.f;
         if(R().TrainAt>=0)
         {
-            const float Remain=R().TrainAt-R().Elapsed;
-            if(Remain>0)Offset=12800.f*FMath::Square(FMath::Min(1.f,Remain/9.f));
-            else Offset=-12800.f*FMath::Square(FMath::Clamp((-Remain-60)/9.f,0.f,1.f));
+            if(Dwell<0)Offset*=FMath::Square(FMath::Min(1.f,-Dwell/9.f));
+            else
+            {
+                // Keep all 60 seconds usable. The car moves only after the leaves meet.
+                Offset*=-FMath::Square(FMath::Clamp((Dwell-60.f-Closing)/(9.f-Closing),0.f,1.f));
+                Opening=FMath::SmoothStep(0.f,Closing,Dwell)*(1.f-FMath::SmoothStep(60.f,60.f+Closing,Dwell));
+            }
         }
         Train->SetActorLocation(FVector(Offset,4330,0));
+        for(int I=0;I<2;++I)if(auto* Leaf=TrainLeaves[I].Get())
+        {
+            const FVector P((I?1.:-1.)*(39.+80.*Opening),-169.,0.);
+            if(!Leaf->GetRelativeLocation().Equals(P,.001))Leaf->SetRelativeLocation(P);
+        }
     }
 }

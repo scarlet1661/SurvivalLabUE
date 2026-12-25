@@ -91,6 +91,23 @@ void AFogRun::MountStations()
         Passes.Add(Mount(Cabin?TEXT("CabinPass"):TEXT("Pass"),Gate));
         Holds.Add(Mount(Cabin?TEXT("CabinHold"):TEXT("Hold"),Gate));
         Frames.Add(Mount(TEXT("ScanFrame"),Gate));
+        if(Gate==Fog::Train)
+        {
+            // The check line is on solid ground. Never arm boarding on the tracks.
+            if(auto* Stop=Mesh(TEXT("SouthStop")))
+            {
+                Stop->SetWorldLocation(Spot(Gate));
+                Bumper(Stop,{0,133,50},{113,15,50});
+                Bumper(Stop,{0,224,51},{108,76,52});
+                for(int Side:{-1,1})
+                {
+                    Bumper(Stop,{141.*Side,132,73},{34,20,74});
+                    Bumper(Stop,{153.*Side,226,88},{8,79,88});
+                }
+            }
+            if(auto* Carriage=Node(Fog::Shuttle))
+                for(auto& Leaf:TrainLeaves)Leaf=Mesh(TEXT("SouthLeaf"),Carriage->Frame);
+        }
         if(Gate<=Fog::North)
         {
             const bool Relay=Gate==Fog::North&&!SharedRound;

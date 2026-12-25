@@ -229,7 +229,8 @@ FString AFogRun::GateNote(int32 Gate,const FFogRunner& Who,bool Nearby)const
         // Do not promise the permanent east gate if even its dwell cannot fit.
         auto Alternative=[&](const TCHAR* Reason)
         {
-            return TimeLeft()>GateTime(Fog::East)?FString(Reason)+TEXT(" · 可选 02"):FString(Reason);
+            if(TimeLeft()<=GateTime(Fog::East))return FString(Reason);
+            return FString(Reason)+(Train?TEXT(" · 可选 02 东门"):TEXT(" · 可选 02"));
         };
         if(Arrival>=0.f&&Remaining<=0.f)return Alternative(Train?TEXT("已离站"):TEXT("已离场"));
         if(Arrival>=0.f&&Remaining<=Need)return Alternative(TEXT("来不及登乘"));

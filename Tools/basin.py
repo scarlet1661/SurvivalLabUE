@@ -111,16 +111,24 @@ for s in (-1,1):
             box((s*5353,y+94,135+j*28),(11,173,19),dye(marine,.8+j*.046))
     for i in range(62):
         x=-5335+i*175
-        box((x,s*3925,196),(9,16,245),iron)
+        if s<0 or abs(x)>120:box((x,s*3925,196),(9,16,245),iron)
         if s>0:
-            for k in range(4):box((x+k*44,s*3925,208),(2,5,224),iron)
-    for z in (105,214,311):box((0,s*3925,z),(10760,9,7),galv)
+            for k in range(4):
+                if abs(x+k*44)>120:box((x+k*44,s*3925,208),(2,5,224),iron)
+    for z in (105,214,311):
+        for a,b in ([(-5380,-120),(120,5380)] if s>0 else [(-5380,5380)]):
+            box(((a+b)/2,s*3925,z),(b-a,9,7),galv)
+    if s>0:
+        for x in (-120,120):box((x,3925,199),(10,16,245),iron)
     for i in range(14):
         x=-4930+i*750
         if s<0:
             for k in (-1,1):box((x+175*k,s*3909,184),(292,21,138),'445351','Glass')
             box((x,s*3907,295),(738,27,41),rust)
 export('SM_BasinQuay')
+if '--stop-deck' in sys.argv:
+    print('STOP_DECK_OK')
+    sys.exit(0)
 levee='--levee' in sys.argv
 # Exact 520 x 5500 cm water footprint. One moving component per channel.
 for j in range(-11,11):
