@@ -3,6 +3,7 @@
 #include "RidgeSession.h"
 #include "RidgeCharacter.h"
 #include "Components/BoxComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
@@ -72,6 +73,41 @@ bool AFogRun::MountStore(ULevel& Chunk,double Shift)
         C->RegisterComponent();
         return C;
     };
+    // The apron belongs to this streamed shed. It shares the original sill
+    // coordinates and never adds a second interactive door or collision plane.
+    bool Dress=true;
+#if WITH_EDITOR
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeYardWalk"))&&
+       (FParse::Param(FCommandLine::Get(),TEXT("RidgeYardBare"))||
+        FParse::Param(FCommandLine::Get(),TEXT("RidgeYardFab"))))Dress=false;
+#endif
+    if(Dress)
+    {
+        auto* Porch=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/SM_ParcelPorch.SM_ParcelPorch"));
+        if(!Porch)return false;
+        auto* Cover=Mesh(Porch);
+        Cover->ComponentTags.Add(TEXT("ParcelCanopy"));
+        auto Lamp=[&](FVector At, FVector Aim,float Reach,float Angle,float Cd)
+        {
+            auto* C=NewObject<USpotLightComponent>(Host,NAME_None,RF_Transient);
+            C->SetMobility(EComponentMobility::Movable);
+            C->SetWorldLocationAndRotation(Gate.Origin+At,Aim.Rotation());
+            C->SetCastShadows(false);
+            C->SetIntensityUnits(ELightUnits::Candelas);
+            C->SetIntensity(Cd);
+            C->SetSourceRadius(6.f);
+            C->SetSourceLength(35.f);
+            C->SetInnerConeAngle(Angle*.5f);
+            C->SetOuterConeAngle(Angle);
+            C->SetAttenuationRadius(Reach);
+            C->SetLightColor(FLinearColor(1.f,.79f,.56f));
+            C->SetMaxDrawDistance(3600.f);
+            C->SetMaxDistanceFadeRange(800.f);
+            C->RegisterComponent();
+        };
+        Lamp({0,-108,310},{0,.04,-1},372.f,53.f,16.f);
+        Lamp({0,43,288},{0,.76,-1},447.f,46.f,36.f);
+    }
     Mesh(Frame);
     for(double D:{-1.,1.})
     {

@@ -4,6 +4,8 @@ if (FParse::Param(FCommandLine::Get(),TEXT("RidgeYardWalk")))
 {
     auto& S=Run->R();
     const bool Upgraded=FParse::Param(FCommandLine::Get(),TEXT("RidgeYardFab"));
+    const bool Sample=FParse::Param(FCommandLine::Get(),TEXT("RidgeYardSample"));
+    const bool Bare=FParse::Param(FCommandLine::Get(),TEXT("RidgeYardBare"));
     const bool Survey=FParse::Param(FCommandLine::Get(),TEXT("RidgeYardMeasure"));
     auto Catalog=[](bool Prop,const FString& Name)
     {
@@ -46,7 +48,8 @@ if (FParse::Param(FCommandLine::Get(),TEXT("RidgeYardWalk")))
         if (!Test(V->bPractice&&S.bPractice&&S.MapId==0&&V->Slot<0&&V->SlotName(0).StartsWith(TEXT("Test_Fog_Yard"))&&
                   GetWorld()->GetNetMode()==NM_Standalone&&FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")),
                   TEXT("local yard comparison, no career slot")))return;
-        if (Survey||Upgraded)
+        if(!Test((int(Sample)+int(Bare)+int(Upgraded))<=1,TEXT("one yard comparison at a time")))return;
+        if (Survey||Upgraded||Sample)
         {
             const FString Packs=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("FabTrial/FabInbox/FreePacks"));
             for (const FString Folder:{TEXT("Materials"),TEXT("Textures"),TEXT("Meshes"),TEXT("IndustryPropsPack6")})
@@ -99,29 +102,32 @@ if (FParse::Param(FCommandLine::Get(),TEXT("RidgeYardWalk")))
         if (!Test(Site&&Bin&&!Bin->bSearched&&!Run->MailAt(Parcel)&&Bin->ClaimedBy<0&&
                   Site->MoveCase(*Bin,{9582,1665,0},FQuat(FRotator(0,180,0)))&&Mouth(),
                   TEXT("one real untouched shipping case, aisle stays clear")))return;
-        if (Upgraded)
+        if (Upgraded||Sample)
         {
-            // Same two moving leaves and station timer. Only the east gate gets the cutaway
-            // and the recessed boarding platform from our original station source.
-            int Trim=0,Shutters=0;
-            TArray<UStaticMeshComponent*> GateMeshes;
-            Run->GetComponents(GateMeshes);
-            for(auto* Part:GateMeshes)
+            if(Upgraded)
             {
-                if(!Part->GetStaticMesh())continue;
-                const auto Offset=Part->GetComponentLocation()-Run->Spot(Fog::East);
-                if(FMath::Abs(Offset.Y)>180.||Offset.X<-.5||Offset.X>261.)continue;
-                const FString SourceName=Part->GetStaticMesh()->GetName();
-                const bool IsCoach=SourceName==TEXT("SM_ReturnCabin");
-                if(!IsCoach&&SourceName!=TEXT("SM_CabinLeaf"))continue;
-                const FString TrialName=IsCoach?TEXT("SM_ReturnCar"):TEXT("SM_RailLeaf");
-                const FString Key=TEXT("/Game/FoglineLocalFab/Yard/")+TrialName+TEXT(".")+TrialName;
-                auto* CoachPart=LoadObject<UStaticMesh>(nullptr,*Key);
-                if(!Test(CoachPart&&Part->SetStaticMesh(CoachPart)&&!Part->IsCollisionEnabled()&&
-                    CoachPart->GetBoundingBox().Max.X<339.,TEXT("east platform keeps its own pivot and clears rail")))return;
-                if(IsCoach)++Trim;else ++Shutters;
+                // Same two moving leaves and station timer. Only the east gate gets the cutaway
+                // and the recessed boarding platform from our original station source.
+                int Trim=0,Shutters=0;
+                TArray<UStaticMeshComponent*> GateMeshes;
+                Run->GetComponents(GateMeshes);
+                for(auto* Part:GateMeshes)
+                {
+                    if(!Part->GetStaticMesh())continue;
+                    const auto Offset=Part->GetComponentLocation()-Run->Spot(Fog::East);
+                    if(FMath::Abs(Offset.Y)>180.||Offset.X<-.5||Offset.X>261.)continue;
+                    const FString SourceName=Part->GetStaticMesh()->GetName();
+                    const bool IsCoach=SourceName==TEXT("SM_ReturnCabin");
+                    if(!IsCoach&&SourceName!=TEXT("SM_CabinLeaf"))continue;
+                    const FString TrialName=IsCoach?TEXT("SM_ReturnCar"):TEXT("SM_RailLeaf");
+                    const FString Key=TEXT("/Game/FoglineLocalFab/Yard/")+TrialName+TEXT(".")+TrialName;
+                    auto* CoachPart=LoadObject<UStaticMesh>(nullptr,*Key);
+                    if(!Test(CoachPart&&Part->SetStaticMesh(CoachPart)&&!Part->IsCollisionEnabled()&&
+                        CoachPart->GetBoundingBox().Max.X<339.,TEXT("east platform keeps its own pivot and clears rail")))return;
+                    if(IsCoach)++Trim;else ++Shutters;
+                }
+                if(!Test(Trim==1&&Shutters==2,TEXT("one east carriage and two independently animated leaves")))return;
             }
-            if(!Test(Trim==1&&Shutters==2,TEXT("one east carriage and two independently animated leaves")))return;
             auto Place=[&](bool Prop,const TCHAR* Key,FVector Mid,FRotator Facing=FRotator::ZeroRotator,
                            FVector Size=FVector::OneVector)->UStaticMeshComponent*
             {
@@ -139,39 +145,63 @@ if (FParse::Param(FCommandLine::Get(),TEXT("RidgeYardWalk")))
                 ++Trial.Props;
                 return Part;
             };
-            // Rail-mounted leaves slide clear of the 190 cm opening. Cut steel sections
-            // to length along their stock axis. Front supports sit behind the road marking.
-            for(int Sign:{-1,1})
+            if(Sample)
             {
-                const int LeafIndex=Sign>0;
-                auto* Leaf=Place(false,TEXT("GateDoor01"),{9665.+Sign*62.6,1456,124},FRotator(0,LeafIndex?180:0,0));
-                if (!Test(Leaf&&Place(false,TEXT("MetalBeam04"),{9665.+Sign*188.,1240.,146.},{0,90,0},{1,1,.365}),
-                          TEXT("door guide and post installed")))return;
-                Trial.Leaves[LeafIndex]=Leaf;Trial.Closed[LeafIndex]=Leaf->GetComponentLocation();
+                // Only the delivery stack is from the two locally licensed packs.
+                // It stays outside the jambs and never doubles the shutter or its switch.
+                if(!Test(Place(true,TEXT("Pallet01"),{10060,1403,7.3},{0,-4,0})&&
+                         Place(true,TEXT("Barrel01"),{10027,1405,60.4},{0,27,0})&&
+                         Place(true,TEXT("Barrel01"),{10089,1401,60.4},{0,-19,0})&&
+                         Place(true,TEXT("WaterTank01"),{10262,1380,73.},{0,4,0})&&
+                         Place(true,TEXT("Hose01"),{10247,1260,19.},{0,-18,0})&&
+                         Place(true,TEXT("CartonBox03"),{9331,1393,32.3},{0,6,0})&&
+                         Place(true,TEXT("Box02"),{9247,1256,47.2},{0,-7,0}),
+                         TEXT("local delivery supplies tucked against shed, controls stay clear")))return;
+                if(!Test(Trial.Props==7&&Mouth()&&Clear({9783,1190,0},{9783,1400,0})&&
+                    Clear({10200,1883,0},{10460,1883,0}),TEXT("sample preserves control reach and both entries")))return;
             }
-            if (!Test(Place(false,TEXT("MetalBeam04"),{9665,1240,309},{90,0,0},{1,1,.53})&&
-                Place(false,TEXT("MetalBeam04"),{9665,1456,269},{90,0,0},{.72,.82,.645})&&
-                Place(false,TEXT("MetalWallPart_01"),{9665,1413,335},{90,90,0})&&
-                Place(false,TEXT("MetalWallPart_01"),{9665,1288,335},{90,90,0})&&
-                Place(false,TEXT("ConcreteWall"),{9220,1456,100})&&
-                Place(true,TEXT("Pallet01"),{9220,1361,7.3})&&
-                Place(true,TEXT("Barrel01"),{9191,1354,60.4})&&
-                Place(true,TEXT("Barrel01"),{9249,1368,60.4})&&
-                Place(true,TEXT("WaterTank01"),{8940,1433,73.})&&
-                Place(true,TEXT("Hose01"),{8936,1318,19.})&&
-                Place(true,TEXT("Box02"),{10100,1370,47.2},{0,-3,0})&&
-                Place(true,TEXT("CartonBox03"),{10012,1597,32.3},{0,3,0})&&
-                Place(false,TEXT("PlatformRailing_01"),{4775,288,63.5},{0,90,0})&&
-                Place(false,TEXT("PlatformRailing_01"),{4775,-288,63.5},{0,-90,0}),
-                TEXT("shelter, loading bay, separated waiting area with measured parts")))return;
-            if (!Test(!Mouth()&&Clear({10200,1883,0},{10460,1883,0})&&!Clear({9380,1820,0},{9620,1820,0}),
-                      TEXT("closed leaf blocks entry, side exit and window unchanged")))return;
+            else
+            {
+                // Rail-mounted leaves slide clear of the 190 cm opening. Cut steel sections
+                // to length along their stock axis. Front supports sit behind the road marking.
+                for(int Sign:{-1,1})
+                {
+                    const int LeafIndex=Sign>0;
+                    auto* Leaf=Place(false,TEXT("GateDoor01"),{9665.+Sign*62.6,1456,124},FRotator(0,LeafIndex?180:0,0));
+                    if (!Test(Leaf&&Place(false,TEXT("MetalBeam04"),{9665.+Sign*188.,1240.,146.},{0,90,0},{1,1,.365}),
+                              TEXT("door guide and post installed")))return;
+                    Trial.Leaves[LeafIndex]=Leaf;Trial.Closed[LeafIndex]=Leaf->GetComponentLocation();
+                }
+                if (!Test(Place(false,TEXT("MetalBeam04"),{9665,1240,309},{90,0,0},{1,1,.53})&&
+                    Place(false,TEXT("MetalBeam04"),{9665,1456,269},{90,0,0},{.72,.82,.645})&&
+                    Place(false,TEXT("MetalWallPart_01"),{9665,1413,335},{90,90,0})&&
+                    Place(false,TEXT("MetalWallPart_01"),{9665,1288,335},{90,90,0})&&
+                    Place(false,TEXT("ConcreteWall"),{9220,1456,100})&&
+                    Place(true,TEXT("Pallet01"),{9220,1361,7.3})&&
+                    Place(true,TEXT("Barrel01"),{9191,1354,60.4})&&
+                    Place(true,TEXT("Barrel01"),{9249,1368,60.4})&&
+                    Place(true,TEXT("WaterTank01"),{8940,1433,73.})&&
+                    Place(true,TEXT("Hose01"),{8936,1318,19.})&&
+                    Place(true,TEXT("Box02"),{10100,1370,47.2},{0,-3,0})&&
+                    Place(true,TEXT("CartonBox03"),{10012,1597,32.3},{0,3,0})&&
+                    Place(false,TEXT("PlatformRailing_01"),{4775,288,63.5},{0,90,0})&&
+                    Place(false,TEXT("PlatformRailing_01"),{4775,-288,63.5},{0,-90,0}),
+                    TEXT("shelter, loading bay, separated waiting area with measured parts")))return;
+                if (!Test(!Mouth()&&Clear({10200,1883,0},{10460,1883,0})&&!Clear({9380,1820,0},{9620,1820,0}),
+                          TEXT("closed leaf blocks entry, side exit and window unchanged")))return;
+            }
         }
         if (!Test(Clear({4910,-920,0},{8080,-920,0})&&Clear({4910,920,0},{8080,920,0})&&
             !Clear({5270,0,0},{5720,0,0})&&!Clear({6700,-800,0},{6700,800,0})&&
             Clear({4290,0,0},{5010,0,0})&&Clear({9560,1040,0},{10500,1040,0})&&
             Clear({9665,1730,0},{10170,1730,0})&&!Clear({9760,1925,0},{9850,1925,0}),
             TEXT("E1 E2 lanes, dividing rail, hall, service counter and exit walkable as before")))return;
+        int32 Porches=0;
+        for(TObjectIterator<UStaticMeshComponent> It;It;++It)
+            if(It->GetWorld()==GetWorld()&&It->IsRegistered()&&It->ComponentHasTag(TEXT("ParcelCanopy"))&&
+               It->GetStaticMesh()&&!It->IsCollisionEnabled()&&
+               It->GetComponentLocation().Equals(FVector(9665,1496.2,0),.1))++Porches;
+        if(!Test(Porches==((Bare||Upgraded)?0:1),TEXT("one native canopy and no extra threshold blocker")))return;
         Ch->GetCharacterMovement()->StopMovementImmediately();
         Ch->SetActorLocation({4700.,950.,92.},false,nullptr,ETeleportType::TeleportPhysics);
         Ch->View=ERidgeCamera::Eye;
@@ -273,7 +303,14 @@ if (FParse::Param(FCommandLine::Get(),TEXT("RidgeYardWalk")))
     case 16:
         if(Elapsed<1.05f)return;
         if(!Test((!Upgraded||(!Mouth()&&Trial.Gap==0))&&Clear({10200,1883,0},{10460,1883,0}),TEXT("door closed safely behind visitor with side passage available")))return;
-        Trial.Shut=true;Advance();break;
+        Trial.Shut=true;
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgeYardInterior")))Advance(48);
+        else Advance();
+        break;
+    case 48:
+        SetControlRotation({-1.,-158.,0});
+        if(Elapsed<1.)return;
+        Photo(TEXT("06-return"));Advance(17);break;
     case 17:if(Walk(10180,1883))Advance();break;
     case 18:PoseHere(-4.,0.,.42,TEXT("07-service"));break;
     case 19:if(Walk(10460,1883)){Trial.Passed=true;Advance();}break;
@@ -299,6 +336,12 @@ if (FParse::Param(FCommandLine::Get(),TEXT("RidgeYardWalk")))
         Trial.Times.Sort();
         {
             const int N=Trial.Times.Num();
+            const auto CVar=[](const TCHAR* Name){auto* C=IConsoleManager::Get().FindConsoleVariable(Name);return C?C->GetInt():-1;};
+            const auto Slow=Trial.Times.FilterByPredicate([](double Ms){return Ms>33.33;});
+            UE_LOG(LogTemp,Display,TEXT("YARD_PROFILE sample=%d porch=%d GI=%d AA=%d PoolMB=%d scaling=%d DF=%d Nanite=%d slow=%d"),
+                Sample,!Bare&&!Upgraded,CVar(TEXT("r.DynamicGlobalIlluminationMethod")),CVar(TEXT("r.AntiAliasingMethod")),
+                CVar(TEXT("r.Streaming.PoolSize")),CVar(TEXT("r.ScreenPercentage")),CVar(TEXT("r.GenerateMeshDistanceFields")),
+                CVar(TEXT("r.Nanite.ProjectEnabled")),Slow.Num());
             double Sum=0.;
             for(double FrameMs:Trial.Times)Sum+=FrameMs;
             UE_LOG(LogTemp,Display,TEXT("YARD_DONE fab=%d parts=%d distance_cm=%.1f peakstep=%.1f item=%d frames=%d mean_ms=%.3f p50=%.3f p95=%.3f peak=%.3f"),
