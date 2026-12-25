@@ -21,10 +21,46 @@ def middle_bay(city=False):
         box((d*112,0,194),(60,318,209),'d2d6ca')
         box((d*85,-158,200),(9,15,205),ink)
         box((d*79,-11,202),(7,264,196),teal)
-        box((d*65,84,134),(24,109,20),green)
+        box((d*54,84,144),(44,69,15),green)
+        box((d*70,84,177),(8,68,63),teal)
+        box((d*58,84,124),(15,44,39),iron)
         pipe((d*68,-75,106),(d*68,-75,290),2.5,gold,n=12)
         box((d*75,-153,199),(4,6,184),light,'Glow')
         box((d*128,-160,213),(35,4,71),tar,'Glass')
+        # A raised grab rail and detachable seat cushions line the return bay.
+        # Keep the entire central boarding lane and passenger eye path clear.
+        for z,h,col in ((115,16,ink),(162,7,amber),(253,4,rim),(280,18,ink)):
+            box((d*75,-10,z),(4,258,h),col)
+        for y in (-133,-48,35,117):
+            box((d*74,y,206),(2.5,2,88),ink)
+        for y in (-91,-7,76):
+            box((d*74,y,210),(3.4,78,85),'a5a795')
+            box((d*72,y,175),(2,66,3),rim)
+            for n in (-1,1):
+                for z in (171,248):
+                    pipe((d*71.5,y+n*35,z),(d*72.7,y+n*35,z),.82,iron,n=7)
+        for z in (107,162,201,273):
+            pipe((d*68,-75,z),(d*68,-75,z+5),3.12,rim,n=11)
+        pipe((d*61,22,109),(d*61,22,281),1.65,gold,n=10)
+        for h in (132,212,248):
+            pipe((d*61,22,h),(d*76,22,h),1.56,iron,n=10)
+            pipe((d*61,22,h-2),(d*61,22,h+2),2.4,rim,n=10)
+        pipe((d*64,-134,270),(d*64,121,270),2.2,amber,n=10)
+        box((d*71,-13,282),(8,228,3),light,'Glow')
+        for y in (68,101):
+            box((d*51,y,152),(38,31,5),'324645','Rubber')
+            box((d*65,y,181),(5,31,52),green,'Rubber')
+            box((d*32,y,146),(2,30,4),amber)
+        box((d*61,122,188),(5,5,109),iron)
+        for z in (108,286):
+            box((d*64,3,z),(11,260,6),navy)
+        for y in (-54,-17):
+            for i in range(5):
+                box((d*72,y,261+2*i),(3,29,1),ink)
+    for side in (-1,1):
+        for j in range(4):
+            box((side*(50+5*j),-1,104.3),(2,281,.5),rim)
+        box((0,side*71,104.4),(133,3,.7),iron)
     box((0,149,193),(280,22,215),'ced0bf')
     box((0,132,188),(144,14,116),green)
     text('B' if city else '04',(0,123,218),74,40)
@@ -32,7 +68,11 @@ def middle_bay(city=False):
     box((0,0,101),(294,327,6),step)
     box((0,-155,104),(147,15,3),gold)
     box((0,0,309),(1481,296,33),'d5dad2')
-    box((0,-30,291),(113,209,5),light,'Glow')
+    box((0,-30,291),(113,209,5),iron)
+    for x in (-36,36):
+        box((x,-30,287),(18,192,5),light,'Glow')
+        for y in (-113,54):
+            box((x,y,284),(20,2,3),iron)
     box((0,-161,308),(226,9,22),teal)
     text('B   接驳' if city else '04   南线',(0,-167,308),119,16)
 
@@ -66,8 +106,8 @@ def shuttle(city=False):
             for k in [-1,1]:
                 for n in [-1,1]:
                     x=cx+454*k+n*74
-                    pipe((x,116*j,45),(x,153*j,45),44,tar,'Rubber',12)
-                    pipe((x,153*j,45),(x,157*j,45),20,iron,n=9)
+                    # Split bogies, with a wheel at each end. Rail level is z=0.
+                    pipe((x,112*j,45),(x,125*j,45),13,iron,n=12)
             if i:sign('NORTH  09',(cx,162*j,172),190,20,ink,X*j,Z)
         if not city and i!=1:box((cx+780,0,181),(75,280,255),iron,'Rubber')
         for end in ((-1,1) if city else ((i,) if i else ())):

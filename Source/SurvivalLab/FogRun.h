@@ -10,6 +10,7 @@
 
 class ARidgeController;
 class AFogPoint;
+class UStaticMeshComponent;
 enum class EFogItemPlace : uint8;
 namespace FogLossTime
 {
@@ -28,6 +29,31 @@ struct FFogTether
     float TowAge=0,TowProgress=0;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> TowWeb;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> TowHook;
+};
+
+// All transforms below belong to the local presentation. Neither the drive clock
+// nor the camera can move a pawn or decide an extraction.
+struct FFogVehicle
+{
+    enum EKind : uint8 { Platform, Coach, Rail, Ferry };
+    EKind Kind=Platform;
+    TWeakObjectPtr<UStaticMeshComponent> Body,Door[2],Bridge,Chain;
+    TArray<TWeakObjectPtr<UStaticMeshComponent>> Wheels;
+    bool IsTrain()const{return Kind==Rail;}
+};
+
+struct FFogRide
+{
+    FFogVehicle Stops[4]; // west, east, relay (no vehicle), train
+    int32 Index=INDEX_NONE;
+    float Age=0,Walk=0,DoorTime=0,PullTime=0,End=0,Stroke=0,Metres=0;
+    TArray<TWeakObjectPtr<AActor>> Occluders;
+    FVector Seat=FVector::ZeroVector,Start=FVector::ZeroVector;
+    FRotator Facing=FRotator::ZeroRotator;
+    FTransform Station=FTransform::Identity,Vehicle=FTransform::Identity;
+    FVector Eye=FVector::ZeroVector;
+    FRotator Gaze=FRotator::ZeroRotator;
+    bool Showing()const{return Index!=INDEX_NONE&&Age<End;}
 };
 
 // The standalone round is authoritative. Human and AI issue identical requests.
@@ -62,6 +88,11 @@ public:
     void BeginLoss();
     void TickLoss(float Dt);
     void LossCamera(struct FMinimalViewInfo& Shot)const;
+    FFogRide Ride;
+    void BeginRide(int32 Gate);
+    void TickRide(float Dt);
+    void FinishRide();
+    bool RideCamera(FMinimalViewInfo& Shot)const;
     FFogPath Path;
     FFogCircuit Circuit;
     TWeakObjectPtr<class AStaticMeshActor> Water[2];

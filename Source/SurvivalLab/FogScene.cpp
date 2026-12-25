@@ -87,6 +87,34 @@ void AFogRun::MountStations()
         Box->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
         Box->RegisterComponent();
     };
+    // A single local wheel has +X as its axle. Mount the outside face out,
+    // leaving the road surface, running radius and rail gauge independent.
+    auto WheelsAt=[&](FFogVehicle& Stop,int Cars)
+    {
+        if(!Stop.Body.IsValid())return;
+        const bool Rail=Stop.IsTrain(),Road=Stop.Kind==FFogVehicle::Coach;
+        const double Radius=Rail?44.:Road?46.:30.;
+        for(int Car=-Cars;Car<=Cars;++Car)for(int Side:{-1,1})for(int End:{-1,1})
+            for(int Bogie=0;Bogie<(Rail?2:1);++Bogie)
+            {
+                auto* Rim=Mesh(TEXT("RideTyre"),Stop.Body.Get());
+                if(!Rim)continue;
+                const FVector Pos=Rail?FVector(Car*1560.+End*454.+(Bogie?74.:-74.),Side*133.,45.):
+                    Road?FVector(350.+Side*83.,End*178.,47.):FVector(255.+Side*54.,End*280.,31.);
+                Rim->SetRelativeLocationAndRotation(Pos,FRotator(0,Rail?Side*90.:Side<0?180.:0.,0));
+                Rim->SetRelativeScale3D(FVector(Radius/46.));
+                Stop.Wheels.Add(Rim);
+            }
+    };
+    auto DoorsAt=[&](FFogVehicle& Stop)
+    {
+        for(auto& Leaf:Stop.Door)
+            if(auto* Part=Mesh(TEXT("RideLeaf"),Stop.Body.Get()))
+            {
+                Leaf=Part;
+                Part->SetVisibility(false);
+            }
+    };
     if(R().City())
     {
         auto Service=[&](const TCHAR* Bay,int Gate,bool Road)
@@ -104,8 +132,10 @@ void AFogRun::MountStations()
             if(!Road)return;
             if(auto* Wheels=Mount(TEXT("YardLane"),Gate))
             {
-                if(auto* Bus=Mesh(TEXT("ReturnCabin"),Wheels))
-                    Bus->SetRelativeLocation(FVector(113,0,63));
+                auto& Stop=Ride.Stops[Gate-Fog::West];
+                Stop.Body=Wheels;Stop.Kind=FFogVehicle::Coach;
+
+                DoorsAt(Stop);WheelsAt(Stop,0);
                 Bumper(Wheels,{350,0,166},{120,317,167});
             }
         };
@@ -126,6 +156,19 @@ void AFogRun::MountStations()
             if(auto* Hull=Mesh(TEXT("BayFerry")))
             {
                 Hull->SetWorldLocation(FVector(-6665,Y,0)-Fog::FStreet::QuayDelta(R().MapId));
+                const FVector Shift=Fog::FStreet::QuayDelta(R().MapId);
+                auto* Chain=Mesh(TEXT("RideChain"));
+                auto* Bridge=Mesh(TEXT("RideBridge"));
+                if(Chain)Chain->SetWorldLocation(FVector(-5100,Y,0)-Shift);
+                if(Bridge)Bridge->SetWorldLocation(FVector(-6192,Y,0)-Shift);
+                if(auto* Ramp=Mesh(TEXT("RideSill"),Hull))Ramp->SetRelativeLocation(FVector(0,0,-7.6));
+                if(Hall==(Y>0.))
+                {
+                    auto& Stop=Ride.Stops[0];
+                    Stop.Body=Hull;Stop.Kind=FFogVehicle::Ferry;
+                    Stop.Chain=Chain;Stop.Bridge=Bridge;
+                    DoorsAt(Stop);
+                }
                 if(auto* Saloon=Mesh(TEXT("ReturnCabin"),Hull))
                     Saloon->SetRelativeLocationAndRotation(FVector(218,0,-7.6),FRotator(0,180,0));
             }
@@ -137,6 +180,9 @@ void AFogRun::MountStations()
         if(auto* Train=Hall?nullptr:Mesh(TEXT("SouthSingle")))
         {
             Train->SetWorldLocationAndRotation(Spot(Fog::East)+FVector(375,0,1),FRotator(0,-90,0));
+            auto& Stop=Ride.Stops[1];
+            Stop.Body=Train;Stop.Kind=FFogVehicle::Rail;
+            DoorsAt(Stop);WheelsAt(Stop,0);
             Bumper(Train,{0,0,160},{742,167,161});
             for(double D:{-1.,1.})Bumper(Train,{D*777,0,180},{36,143,78});
         }
@@ -145,7 +191,7 @@ void AFogRun::MountStations()
     for(int Gate=Fog::West;Gate<=Fog::Air;++Gate)
     {
         Mount(TEXT("Checkpoint"),Gate);
-        const bool Cabin=Gate<=Fog::East&&!SharedRound;
+        const bool Cabin=Gate<=Fog::East;
         Passes.Add(Mount(Cabin?TEXT("CabinPass"):TEXT("Pass"),Gate));
         Holds.Add(Mount(Cabin?TEXT("CabinHold"):TEXT("Hold"),Gate));
         Frames.Add(Mount(Gate==Fog::Air?TEXT("AirLift"):TEXT("ScanFrame"),Gate));
@@ -169,7 +215,13 @@ void AFogRun::MountStations()
                 }
             }
             if(auto* Carriage=Node(Fog::Shuttle))
+            {
+                auto& Stop=Ride.Stops[Gate-Fog::West];
+                Stop.Body=Carriage->Frame;Stop.Kind=FFogVehicle::Rail;
+                WheelsAt(Stop,1);
                 for(auto& Leaf:TrainLeaves)Leaf=Mesh(TEXT("SouthLeaf"),Carriage->Frame);
+                DoorsAt(Stop);
+            }
         }
         if(Gate<=Fog::North)
         {
@@ -202,7 +254,13 @@ void AFogRun::MountStations()
                     Sign->SetVisibility(State==int(R().RelayBy>=0),true);
                 }
             }
-            if(Cabin)
+            if(Cabin&&Car)
+            {
+                auto& Stop=Ride.Stops[Gate-Fog::West];
+                Stop.Body=Car;Stop.Kind=FFogVehicle::Platform;
+                Mesh(TEXT("RidePods"),Car);DoorsAt(Stop);WheelsAt(Stop,0);
+            }
+            if(Cabin&&!SharedRound)
             {
                 // The rear remains inside even the easternmost 339 cm rail. Close
                 // both sides and the aisle ends, leaving the E1/E2 bypasses alone.
@@ -218,7 +276,7 @@ void AFogRun::MountStations()
             {
                 auto* Door=Mount(Cabin||Relay?TEXT("CabinLeaf"):TEXT("RailLeaf"),Gate);
                 Leaves.Add(Door);
-                if(Cabin||Relay)Bumper(Door,{-79,0,133},{13,55.5,130});
+                if((Cabin&&!SharedRound)||Relay)Bumper(Door,{-79,0,133},{13,55.5,130});
             }
         }
     }
@@ -491,6 +549,7 @@ void AFogRun::UpdateStations(float Dt)
     for(int I=0;I<Passes.Num();++I)
     {
         const int Gate=Fog::West+I;
+        if(Ride.Index==I)continue;
         const bool Pass=GateReady(Gate,W);
         const bool Waiting=W.Exit==Gate&&Pass;
         const float Fraction=Waiting?FMath::Clamp(W.Waiting/GateTime(Gate),0.f,1.f):0.f;
@@ -502,7 +561,7 @@ void AFogRun::UpdateStations(float Dt)
             if(Waiting)Part->SetWorldLocation(Spot(Gate)+Part->GetForwardVector()*FMath::Lerp(-132.f,Gate==Fog::Air?96.f:182.f,Fraction));
         }
         if(Gate>Fog::North)continue;
-        const bool Cabin=Gate<=Fog::East&&!SharedRound;
+        const bool Cabin=Gate<=Fog::East;
         const bool Relay=Gate==Fog::North&&!SharedRound;
         // The relay powers the gate for everyone. Cargo and consent govern
         // only the individual departure ring and never close the passage.

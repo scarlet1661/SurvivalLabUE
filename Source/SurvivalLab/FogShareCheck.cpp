@@ -8,6 +8,7 @@
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Misc/FileHelper.h"
+#include "Kismet/GameplayStatics.h"
 
 #if !UE_BUILD_SHIPPING
 // Called only from the two isolated loopback seats in UFogParty::Test.
@@ -197,6 +198,14 @@ bool UFogParty::TradeTest(ARidgeController& PC)
     case 8:
     {
         if(!Loot.bReceipt||!Aid.Mark.Outcome||Age<14.7)return false;
+        if(M->Ride.Index==INDEX_NONE&&Age<17.)return false;
+        if(M->Ride.Showing())
+        {
+            if(M->Ride.Age>M->Ride.PullTime+.8f)Frame(Host?TEXT("WestRide"):TEXT("EastRide"));
+            return false;
+        }
+        if(!Check(M->Ride.Index==Exit-Fog::West&&M->Ride.Metres>9.f&&Aid.Info.Gate==Exit&&
+            !UGameplayStatics::IsGamePaused(&PC),TEXT("each owner completed an independent ride in a live world")))return false;
         auto Bad=Loot.Last;
         ++Bad.Award;
         if(!Check(!Bad.Valid(),TEXT("reject inflated receipt even with a matching manifest")))return false;

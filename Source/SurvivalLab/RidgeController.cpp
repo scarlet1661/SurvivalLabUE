@@ -457,6 +457,11 @@ void ARidgeController::Key(FKey K)
     if(NewsAt>=0){NewsKey(K);return;}
     auto* Ch=Runner();
     if(!Ch||bStartDepot)return;
+    if(auto* Run=UFogBuddy::Field(this);Run&&Run->Ride.Showing())
+    {
+        if(K==EKeys::SpaceBar||K==EKeys::Enter||K==EKeys::Escape)Run->FinishRide();
+        return;
+    }
     if(auto* Room=UFogParty::Get(GetWorld());Room&&Room->Input(*this,K))return;
     if(auto* Call=UFogVisit::Get(GetWorld());Call&&Call->Together(GetWorld())&&Call->Key(*this,K))return;
     if(GetNetMode()!=NM_Standalone&&InFog())

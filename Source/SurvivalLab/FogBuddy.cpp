@@ -435,7 +435,9 @@ void UFogBuddy::Report(AFogRun& Run,FFogRunner& W)
     Info.bMove=S.Abilities().bMove;
     Info.Rescues=W.Saves;
     Info.Bandager=Bandager;
-    Info.Gate=W.Exit;
+    // Release clears a cancelled hold. Retain the accepted stop only in
+    // the private report sent to the withdrawn rider (including a tow).
+    Info.Gate=W.Outcome==EFogOutcome::Evacuated?LeavingAt:W.Exit;
     Info.Bonus=S.bExtracted?int32(S.Credit):0;
     const auto& Care=Mark.Helping>=0?Run.R().Runners[Mark.Helping].Condition.Sim.S.Job:S.Job;
     Info.Region=Care.Active()?Care.Region:-1;

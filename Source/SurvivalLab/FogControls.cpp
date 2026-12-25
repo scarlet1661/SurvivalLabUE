@@ -146,7 +146,7 @@ void ARidgeController::ViewPage(EFogPage NewPage)
     BagPick=ReservePick=WearPick=SearchPick=INDEX_NONE;VaultPick={};bItemInfo=false;UpgradeTo=2;
     MessageEnd=0;
     auto* Match=NewPage==EFogPage::Resolve?Fog():nullptr;
-    const bool Falling=Match&&Match->ShowingLoss();
+    const bool Falling=Match&&(Match->ShowingLoss()||Match->Ride.Showing());
     if(Match&&!Falling&&Match->BookStart<0.)Match->BookStart=GetWorld()->GetRealTimeSeconds();
     if(GetNetMode()==NM_Standalone)
         UGameplayStatics::SetGamePaused(this,!Falling&&!LiveExpedition());
@@ -709,6 +709,11 @@ bool ARidgeController::FogKey(FKey K)
     if(Page==EFogPage::Resolve)
     {
         if(Run->ShowingLoss())return true;
+        if(Run->Ride.Showing())
+        {
+            if(Ok||Back||K==EKeys::SpaceBar)Run->FinishRide();
+            return true;
+        }
         if(!Run->R().bSaved)
         {
             if(Ok&&!Run->Settle())Notice(V->Report);

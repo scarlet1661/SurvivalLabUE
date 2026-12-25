@@ -13,6 +13,9 @@ def recess():
 
 def boarding():
     recess()
+    saloon()
+
+def saloon():
     box((265,0,1),(138,490,4),steel)
     box((265,0,3.25),(136,482,.5),rub,'Rubber')
     box((210,0,3.6),(7,212,.3),ochre)
@@ -61,13 +64,12 @@ def docking():
     # Station break between the platform jambs and car, including the sides seen from E1/E2.
     for s in (-1,1):
         box((182,163*s,318),(5,44,36),tar)
-        box((118,222*s,146),(116,45,292),carbon)
-        box((122,246*s,147),(124,5,282),spruce)
-        for x in range(80,172,14):
-            box((x,198*s,145),(7,9,288),rub,'Rubber')
+        # The fixed station throat stays behind when the saloon departs.
+        box((192,222*s,146),(26,45,292),carbon)
+        box((188,246*s,147),(32,5,282),spruce)
         box((256,247*s,139),(142,5,274),spruce)
-        box((190,251*s,102),(266,3,16),ochre)
-        for x in (72,175,312):
+        box((254,251*s,102),(156,3,16),ochre)
+        for x in (177,245,312):
             box((x,251*s,139),(6,5,277),steel)
         box((327,121*s,305),(14,242,86),slate)
         for y in (62,175):
@@ -81,4 +83,8 @@ def docking():
     box((279,0,359),(116,495,19),tar)
     box((272,0,384),(65,324,62),spruce)
     for i in range(15):box((305,i*20-140,384),(3,9,43),carbon)
+    # Flatten the old checkpoint housing to the height of the saloon's service roof.
+    for verts, _, _, _ in planes:
+        for v in verts:
+            if v.z>266.:v.z=266.+(v.z-266.)*.35
     assert max(pt.x for vs,_,_,_ in planes for pt in vs)<339.

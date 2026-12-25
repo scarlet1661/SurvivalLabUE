@@ -751,7 +751,11 @@ void AFogRun::Tick(float Dt)
         if(!bMapFault&&Dt>0)
         {
             if(HasAuthority()&&GetNetMode()!=NM_Client)StepCrew(Dt);
-            if(GetNetMode()!=NM_DedicatedServer)DrawCrew(Dt);
+            if(GetNetMode()!=NM_DedicatedServer)
+            {
+                DrawCrew(Dt);
+                TickRide(Dt);
+            }
         }
         return;
     }
@@ -815,7 +819,7 @@ void AFogRun::Tick(float Dt)
     }
     if(!Local||Local->bChangingWorld||R().bAway||Dt<=0)return;
     if(bLabChoice&&(!AtLabAccess()||Local->Page!=EFogPage::Field))bLabChoice=false;
-    if(R().bEnded){TickLoss(Dt);return;}
+    if(R().bEnded){TickLoss(Dt);TickRide(Dt);return;}
     if(!Local->LiveExpedition())return;
     if(!bLeveeOpen&&!bLeveeFailed&&!Sighting()&&GetNetMode()==NM_Standalone&&Local->Runner())
     {

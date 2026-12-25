@@ -679,6 +679,11 @@ void ARidgeCharacter::CalcCamera(float Dt,FMinimalViewInfo& Out)
     const FVector Anchor=Feet+FVector::UpVector*(H*.70f+1)+Right*(Pose.Reach*47+Pose.Lean*9);
     const float Zoom=bClose?1.f:0.f;
     const auto* OwnerPC=Cast<ARidgeController>(Controller);
+    if(OwnerPC&&(OwnerPC->Page==EFogPage::Resolve||GetNetMode()!=NM_Standalone))
+        if(const auto* Run=GetNetMode()==NM_Standalone?OwnerPC->Fog():UFogBuddy::Field(this);Run&&Run->RideCamera(Out))
+        {
+            LastCam=Out.Location;LastHeading=Out.Rotation;return;
+        }
     if(OwnerPC&&OwnerPC->Page==EFogPage::Resolve)
         if(const auto* Run=OwnerPC->Fog();Run&&Run->LossAge>=0.f)
         {

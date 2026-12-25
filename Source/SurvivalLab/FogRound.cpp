@@ -452,6 +452,7 @@ void AFogRun::EndRound(EFogOutcome Outcome)
     Me.Body->Cue(Won?TEXT("seal"):TEXT("thud"),.38f);
     if(Outcome==EFogOutcome::Lost)BeginLoss();
     else FieldCue(Won?TEXT("return"):TEXT("loss"),.47f);
+    if(Won)BeginRide(S.ExitUsed);
     Local->ViewPage(EFogPage::Resolve);
     UE_LOG(LogTemp,Display,TEXT("FOG_RESULT status=%d exit=%d practice=%d saved=%d time=%.2f loot=%d AI_goods=%d AI_hits=%d AI_out=%d"),
         int32(Outcome),S.ExitUsed,S.bPractice,S.bSaved,S.Elapsed,Me.Value(),S.AILoot,S.AIHits,S.Escaped);

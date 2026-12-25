@@ -348,7 +348,7 @@ if (FParse::Param(FCommandLine::Get(),TEXT("RidgeYardWalk")))
                 Upgraded,Trial.Props,Trial.Travel,Trial.Longest,Trial.Kind,N,Sum/N,Trial.Times[N/2],Trial.Times[N*95/100],Trial.Times.Last());
         }
         Advance();break;
-    case 28:if(Elapsed>.55f){Photo(TEXT("10-home"));Advance();}break;
+    case 28:if(Run->ReportAge()>.55f){Photo(TEXT("10-home"));Advance();}break;
     case 29:if(Elapsed>.45f)EndBench();break;
     default:Test(false,TEXT("unexpected yard stage"));break;
     }

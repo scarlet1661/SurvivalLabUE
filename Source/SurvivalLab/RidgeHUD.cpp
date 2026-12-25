@@ -5,6 +5,7 @@
 #include "FogCabin.h"
 #include "ClinicBoard.h"
 #include "FogRun.h"
+#include "FogBuddy.h"
 #include "FogStyle.h"
 #include "RidgeSession.h"
 #include "RidgeCharacter.h"
@@ -362,6 +363,14 @@ void ARidgeHUD::DrawHUD()
     float X,Y;
     CursorPos=PC->bShowMouseCursor&&PC->GetMousePosition(X,Y)?FVector2D(X/Scale,Y/Scale):FVector2D(-300,-300);
     StepPaper(PC->Page);
+    if((PC->Page==EFogPage::Resolve||GetNetMode()!=NM_Standalone)&&PC->InFog())
+        if(auto* Match=GetNetMode()==NM_Standalone?PC->Fog():UFogBuddy::Field(PC);Match&&Match->Ride.Showing())
+        {
+            const auto& Ride=Match->Ride;
+            if(Ride.Age>.65f&&Ride.Age<Ride.End-.32f)
+                Type(TEXT("空格  跳过"),Width-176,Height-48,145,15,FLinearColor(.82f,.85f,.81f,.8f),FogStyle::Body,1.f);
+            return;
+        }
     if(PC->NewsAt>=0){DrawNews(PC);return;}
     if(PC->PersonalStory&&PC->PersonalStory->Active()){PC->PersonalStory->Draw(*this,*PC);return;}
     if(PC->bStartDepot){Panel(0,0,Width,Height,FLinearColor::Black);return;}

@@ -113,15 +113,13 @@ for j,y in enumerate((-2360,8520)):
     for k in range(24):
         x=-5189-46*k
         box((x,y,-28),(45,378,16),'7f6b50' if k%3 else '756450','Wood')
-    for k in range(20):
-        p=Vector((-5100,y-179+17.9*k,89-28*sin(math.pi*k/20)))
-        pipe(p,Vector((-5100,p.y+17.9,89-28*sin(math.pi*(k+1)/20))),2.5,yellow,n=7)
+    # The admission chain is a separate component. Keep a person-wide aisle.
     if j:
-        box((-5860,y,165),(517,376,18),teal)
+        box((-5860,y,219),(517,376,18),teal)
         for dx in (-227,227):
-            for dy in (-155,155):pipe((-5860+dx,y+dy,-22),(-5860+dx,y+dy,166),6,ink)
+            for dy in (-155,155):pipe((-5860+dx,y+dy,-22),(-5860+dx,y+dy,220),6,ink)
     else:
         for k in range(3):
-            box((-5910-106*k,y+53,-2),(99,123,35),'7a6953','Wood')
+            box((-5910-106*k,y+118,-2),(99,73,35),'7a6953','Wood')
 export('SM_WestWalk')
 (dst/'solids.json').write_text(json.dumps(solids,indent=1),'utf8')

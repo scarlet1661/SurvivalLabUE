@@ -72,26 +72,84 @@ def landing():
     export('SM_BayFerry')
 
 def lane():
-    # The yard shuttle uses the same return saloon as the ridge gates.
+    # Rigid saloon. Keep the platform height, door path and tyre pivots fixed.
+    # Only the seats and interior lining are shared with the narrow ridge cars.
+    from FabTrial.boarding import saloon
+    from field_mesh import planes, chamfer
+    assert not planes
+    saloon()
+    for verts, _, _, _ in planes:
+        for v in verts:
+            v.x+=117
+            v.z=63+v.z*.78
+    paint='236460'; stripe='d7b35f'; pale='deded0'; seal='191f21'
+    pane='294553'
+    chamfer((350,0,283),(225,627,26),pale,cut=11)
+    box((350,0,271),(224,581,5),tar)
+    chamfer((350,12,300),(150,253,12),steel,cut=5)
+    for i in range(10):
+        box((350,48+7*i,306),(121,3,1.4),tar)
+    box((350,0,52),(142,568,38),seal)
+    box((277,0,61),(82,230,7),steel)
+    for x in (242,257,276,294,312):
+        box((x,0,65),(5,220,1),stripe if x==242 else seal)
+    box((243,0,50),(12,248,20),paint)
+    box((273,0,269),(62,220,8),seal)
+    box((269,0,264),(44,198,3),lamp,'Glow')
     for s in (-1,1):
-        box((350,s*278,166),(222,59,210),tide)
-        box((350,s*281,283),(218,69,38),steel)
-        box((350,s*308,186),(207,8,127),tar)
-        for x in (298,402):
-            box((x,s*314,186),(98,5,115),'345460','Glass')
-            box((x,s*317,221),(97,2,11),'839594')
-            beam((x-35,s*319,132),(x+27,s*319,174),4,3,tar)
-            box((x,s*315,93),(41,9,16),lamp if s<0 else 'e14635','Glow')
-        box((350,s*312,115),(219,9,8),gold)
-        box((350,s*295,55),(233,53,23),tar,'Rubber')
-        box((350,s*322,60),(109,4,17),steel)
-        for x in (230,470):
-            box((x,s*264,183),(9,35,116),tar,'Glass')
-            box((x,s*264,112),(11,47,9),gold)
-        for x in (281,419):
-            pipe((x-23,s*178,48),(x+23,s*178,48),46,tar,'Rubber',18)
-            pipe((x-25,s*178,48),(x+25,s*178,48),26,steel,n=14)
-    box((350,0,53),(147,511,36),tar)
+        # Continuous side structure around the sliding aperture and bogie wells.
+        for x in (244,456):
+            left=x<350
+            side=-1 if left else 1
+            box((x,s*195,185),(13,167,166),paint)
+            box((x+side*7,s*197,187),(4,165,121),seal)
+            for y,w in ((152,64),(233,77)):
+                box((x+side*10,y*s,188),(4,w,105),pane,'Glass')
+                box((x+side*12,y*s,221),(1,w,4),'657982')
+            box((x+side*9,196*s,121),(4,167,7),stripe)
+            box((x+side*8,197*s,108),(4,163,9),pale)
+            box((x+side*6,s*268,68),(8,49,61),paint)
+            box((x+side*11,s*251,64),(3,7,6),gold,'Glow')
+            # Arch follows the spinning tire. The raised lip never rotates.
+            for j in range(14):
+                def at(k):
+                    a=k*math.pi/14
+                    return (x+side*6, s*(178+55*math.cos(a)), 47+55*math.sin(a))
+                beam(at(j),at(j+1),10,10,seal)
+            box((x,s*178,99),(22,109,8),seal)
+            for edge in (123,233):
+                box((x+side*6,s*edge,48),(10,10,34),seal)
+        box((268,s*115,161),(61,9,209),tar)
+        box((243,s*114,178),(10,9,145),pale)
+        pipe((291,s*107,70),(291,s*107,237),1.8,stripe)
+        # Curved corners, deep rubber fender, glazed head and distinct tail lights.
+        chamfer((350,s*285,153),(224,59,236),paint,cut=13)
+        chamfer((350,s*287,188),(223,60,136),seal,cut=12)
+        for x in (300,400):
+            box((x,s*317,184),(96,4,106),pane,'Glass')
+            box((x,s*319.5,221),(95,1,5),'66828d')
+            if s<0:
+                beam((x-32,-323,135),(x+26,-323,173),3,3,seal)
+                beam((x-16,-324,144),(x+27,-324,173),4,2,seal)
+        box((350,s*315,111),(197,3,6),stripe)
+        for x in (270,430):
+            chamfer((x,s*315,85),(47,9,26),seal,cut=4)
+            box((x,s*320,86),(36,3,11),lamp if s<0 else 'd83a25','Glow')
+            box((x,s*320,76),(36,3,4),stripe,'Glow')
+            box((x,s*306,265),(21,15,5),gold if s<0 else 'd83a25','Glow')
+        for z in range(67,103,6):
+            box((350,s*316,z),(88,5,3),tar)
+        chamfer((350,s*296,48),(220,52,25),seal,'Rubber',9)
+        box((350,s*322,53),(61,3,15),steel)
+        if s<0:
+            box((350,-317,248),(119,5,19),tar)
+            sign('回港接驳',(350,-320,248),87,13,lamp,X,Z,'Glow','DispatchHeavy')
+    # Far wall hides the back of the lining even when the camera looks along the lane.
+    box((458,0,157),(9,232,222),paint)
+    box((464,0,189),(5,232,122),tar)
+    for y in (-57,57):
+        box((467,y,189),(2,107,107),pane,'Glass')
+    box((464,0,121),(4,232,7),stripe)
     export('SM_YardLane')
 
 def markers(hall,east,campus=False):
@@ -160,14 +218,7 @@ def markers(hall,east,campus=False):
         for s in (-1,1):
             box((edge-42,135*s,253),(3,44,6),gold,'Glow')
         # Pier tip is at -6270. Deck edge faces it at -6438.
-        for i in range(13):
-            x=6192+i*23-5100+edge
-            z=-18+1.24*i
-            box((x,0,z),(24,172,9),steel if i%3 else gold)
-            if i%4==0:
-                for d in (-1,1):pipe((x,82*d,z),(x,82*d,z+93),3,tar)
-        for s in (-1,1):
-            pipe((1092+edge,82*s,75),(1368+edge,82*s,90),4,gold)
+        # The moving boarding plate is fitted at the pier tip by the level.
         export('SM_HallDock' if hall else 'SM_TigerDock')
     else:
         if not campus:

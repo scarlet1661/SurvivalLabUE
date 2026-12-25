@@ -71,6 +71,7 @@ void ARidgeController::FogBench()
 #include "FogLeveeProbe.inl"
 #include "FogWharfProbe.inl"
 #include "FogUnderpassProbe.inl"
+#include "FogRideProbe.inl"
 #include "FogCoachProbe.inl"
 #include "FogRelayProbe.inl"
 #include "FogTrainProbe.inl"
@@ -412,6 +413,7 @@ void ARidgeController::FogBench()
         }
         if(Stage==2&&S.bEnded)
         {
+            if(Won&&Run->Ride.Showing())return;
             if(!Guard(S.bSaved&&S.bReceiptValid&&Me.Outcome==Expected&&Page==EFogPage::Resolve&&
                 V->Ledger.Revision==2&&V->Ledger.Expeditions==1&&V->Ledger.Returns==int(Won),TEXT("one matching final receipt")))return;
             if(Death)
@@ -930,6 +932,6 @@ void ARidgeController::BasinBench()
             S.AILoot>0,TEXT("timed basin exit and autonomous looting completed")))return;
         Frame(TEXT("basin-06-return"));Advance();return;
     }
-    if(Stage==6){V->Phase=4;Press(EKeys::Enter);Advance();}
+    if(Stage==6&&!Run->Ride.Showing()){V->Phase=4;Press(EKeys::Enter);Advance();}
 }
 #endif
