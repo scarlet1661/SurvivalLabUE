@@ -1,5 +1,6 @@
 #include "FogRun.h"
 #include "FogEdge.h"
+#include "FogRivalKit.h"
 #include "FogRoom.h"
 #include "FogHallDeck.h"
 #include "ClinicBody.h"
@@ -294,7 +295,7 @@ void AFogRun::Prepare()
         if(Local->bTesting)
         {
             int32 Seed=44131;
-            if(FParse::Param(FCommandLine::Get(),TEXT("RidgeLabSupply"))||FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair"))||FParse::Param(FCommandLine::Get(),TEXT("RidgeLabPace")))
+            if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRivalKit"))||FParse::Param(FCommandLine::Get(),TEXT("RidgeLabSupply"))||FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair"))||FParse::Param(FCommandLine::Get(),TEXT("RidgeLabPace")))
                 FParse::Value(FCommandLine::Get(),TEXT("RidgeYardSeed="),Seed);
             if(FParse::Param(FCommandLine::Get(),TEXT("RidgeVisitor")))
             {
@@ -454,6 +455,7 @@ void AFogRun::SetUp(FFogRunner& Who,ARidgeCharacter* Body,bool Restore)
             if(Rare||Who.Id%3==2)Gear.Rank[FogStore::Mask]=Tier;
             Gear.Pouches.Init(FogStore::RifleFull,FMath::Min(2+Tier,FogStore::DeepPockets(Tier)));
             if(Rare||R().Level>0&&Who.Id%2==1)Gear.Pouches.Last()=FogStore::Rifle(Rare?1:2);
+            if(!Rare)FogRivalKit::Refit(Gear,Who.Id,Who.Flight,R().MapId,R().Level,R().Seed);
             // The visitor carries one finite flash. Ordinary rivals have to
             // recover their throws from opened field supplies.
             if(Rare)verify(Gear.PutPocket(FogStore::Whitecap));

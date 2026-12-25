@@ -33,6 +33,7 @@
 #include "FogFreightCarry.h"
 #include "FogFreightClock.h"
 #include "FogLabStock.h"
+#include "FogRivalKit.h"
 
 void ARidgeController::FogBench()
 {
@@ -91,6 +92,14 @@ void ARidgeController::FogBench()
 #include "FogRateProbe.inl"
         };
         InspectRate();return;
+    }
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRivalKit")))
+    {
+        const TFunction<void()> InspectDuty=[&]()
+        {
+#include "FogRivalProbe.inl"
+        };
+        InspectDuty();return;
     }
 #include "FogPaceProbe.inl"
 #include "FogHingeProbe.inl"

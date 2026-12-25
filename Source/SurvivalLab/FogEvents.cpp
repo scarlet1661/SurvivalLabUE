@@ -1,5 +1,6 @@
 #include "FogRun.h"
 #include "FogRoom.h"
+#include "FogRivalKit.h"
 #include "FogWatch.h"
 #include "FogBasin.h"
 #include "Engine/StaticMeshActor.h"
@@ -158,9 +159,10 @@ int32 AFogRun::RivalContract(FFogRunner& W,float Reserve)
 {
     auto& S=R();
     if(Reserve<32||W.Link+W.SafetyMargin()<35||W.Switches>=5||W.Decision==0)return -1;
-    const bool Courier=W.Id==3||W.Id==6;
-    const bool Survey=W.Id==2||W.Id==8;
-    const bool Collector=W.Id==4||W.Id==7||W.Id==S.Visitor;
+    const auto DutyType=FogRivalKit::Job(W.Id);
+    const bool Courier=DutyType==FogRivalKit::Duty::Courier;
+    const bool Survey=DutyType==FogRivalKit::Duty::Survey;
+    const bool Collector=DutyType==FogRivalKit::Duty::Collector||W.Id==S.Visitor;
     if(Collector)
     {
         const int TargetWave=W.Id==7?1:0;
