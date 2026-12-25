@@ -169,7 +169,7 @@ void ARidgeHUD::FallenPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
         Panel(U,V,D,49,Focus||Fresh?SelectedInk:SteelPlate);
         Panel(U,V+(Row?0:47),D,Focus?2:1,Focus?Warm:Rule);
         const float Art=Long?D*.46f:D>140?48.f:36.f;
-        if(DragSearch!=Pick)TileModel(FogService::CurrentModel(K,Item.State),U+2,V+3,Art,43,false);
+        if(DragSearch!=Pick)TileModel(FogService::CurrentModel(K,Item.State),U+2,V+3,Art,43,false,false,Item.State.Seated);
         Type(FogStore::Label(K),U+Art+5,V+15,D-Art-9,15,Focus?Warm:Ivory,Heavy);
         const int End=FogStore::Endurance(K);
         Type(End?FString::Printf(TEXT("%d/%d"),FMath::Max(0,End-Item.State.Wear),End):
@@ -199,7 +199,7 @@ void ARidgeHUD::FallenPanel(ARidgeController* PC,AFogRun* Run,float X,float Y)
     if(SearchItems.IsValidIndex(Read))
     {
         const auto& Item=SearchItems[Read];
-        TileModel(FogService::CurrentModel(Item.Kind,Item.State),Close+7,Base+6,107,78,false);
+        TileModel(FogService::CurrentModel(Item.Kind,Item.State),Close+7,Base+6,107,78,false,false,Item.State.Seated);
         Type(FogStore::Label(Item.Kind),Close+4,Base+99,113,15,Paper,Heavy,.5f);
     }
     else

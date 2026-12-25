@@ -42,6 +42,7 @@ public:
     UPROPERTY(Transient) TObjectPtr<class UPoseableMeshComponent> Rest;
     UPROPERTY(Transient) TArray<TObjectPtr<class USkeletalMeshComponent>> WornLayers;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> FallenProp;
+    UStaticMeshComponent* ShowSeated(UStaticMeshComponent* Parent,int32 Shell);
     float FallAge=0,StillTime=0;
     bool bTowed=false;
     bool WakeFall(const FFogCache& C);

@@ -878,7 +878,12 @@ void ARidgeController::AmmoBench()
             Case->StockCount(Whitecap)==1,TEXT("field case holds one sealed packet and a flash")))return;
         Rival.Pilot->StopRace();Rival.Target=4;Rival.Visited.Remove(4);
         auto* Peer=Rival.Body.Get();
-        const auto Stop=Run->Spot(4)-FVector(128,0,0);
+        // The west face can be flush against a wall. Use the same walkable
+        // approach as the pilot's planner, keeping the actual interaction stop.
+        const auto Access=Run->Path.To(Ch->FootPoint(),Run->Spot(4),true,false);
+        if(!Check(!Access.IsEmpty()&&FVector::Dist2D(Access.Last(),Run->Spot(4))<=145.,
+                  TEXT("pilot can reach the current packet fixture")))return;
+        const auto Stop=Access.Last();
         auto* Move=Peer->GetCharacterMovement();
         Move->StopMovementImmediately();
         Peer->SetActorLocationAndRotation(Stop+FVector(0,0,95),FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
@@ -899,7 +904,8 @@ void ARidgeController::AmmoBench()
             if(Rival.Activity!=EFogActivity::Search&&Elapsed<3.f)return;
             if(!Check(Rival.Activity==EFogActivity::Search&&Run->Near(Rival)==4&&Bin->ClaimedBy==1&&
                 !Bin->bSearched&&Bin->StockCount(Packet)==1&&Rival.Worn.Pouches.IsEmpty(),
-                TEXT("opponent waits through a real interaction stop before seeing the ammunition")))return;
+                FString::Printf(TEXT("opponent waits through a real interaction stop before seeing the ammunition, near=%d target=%d at=%s feet=%s activity=%d searched=%d owner=%d"),
+                    Run->Near(Rival),Rival.Target,*Run->Spot(4).ToCompactString(),*Rival.Body->FootPoint().ToCompactString(),int(Rival.Activity),Bin->bSearched,Bin->ClaimedBy)))return;
             Advance();return;
         }
         if(Stage==22)

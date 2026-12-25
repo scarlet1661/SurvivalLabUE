@@ -710,8 +710,8 @@ void ARidgeHUD::DrawTile(const FFogTile& T,int Cols,float X,float Y,float Side,b
     float D=FMath::Min(W,H)-2;
     const float Shift=H>W*1.25f?6.f:0.f;
     if(T.bTurned||(Gear&&(FogStore::IsSidearm(T.Kind)||FogStore::SlotOf(T.Kind)==FogStore::Primary)))
-        TileModel(FogService::CurrentModel(T.Kind,T.State),A+2,B+2,W-4,H-4,T.bTurned);
-    else Model(FogService::CurrentModel(T.Kind,T.State),A+(W-D)*.5f,B+(H-D)*.5f-Shift,D);
+        TileModel(FogService::CurrentModel(T.Kind,T.State),A+2,B+2,W-4,H-4,T.bTurned,false,T.State.Seated);
+    else Model(FogService::CurrentModel(T.Kind,T.State),A+(W-D)*.5f,B+(H-D)*.5f-Shift,D,T.State.Seated);
     FogSheet::FScope Captions(Canvas,FogSheet::Badge);
     constexpr int SizePx=14;
     if(Gear&&(FogStore::IsSidearm(T.Kind)||FogStore::SlotOf(T.Kind)==FogStore::Primary)&&T.State.Seated>=0&&W>=54&&H>=42)
@@ -846,14 +846,14 @@ void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float
             }
             else
             {
-                Model(FogService::CurrentModel(T.Kind,T.State),CursorPos.X-21,CursorPos.Y-21,42);
+                Model(FogService::CurrentModel(T.Kind,T.State),CursorPos.X-21,CursorPos.Y-21,42,T.State.Seated);
                 Panel(SafeAt.X+At%SafeBoard.Width*SafeSide,SafeAt.Y+At/SafeBoard.Width*SafeSide,SafeSide-1,SafeSide-1,Opacity(Hue,.43f));
             }
             return;
         }
         if(OverDiscard(CursorPos)||AtWearSlot(CursorPos,T.Kind)||(OverQuick(CursorPos)&&FogStore::PocketItem(T.Kind)))
         {
-            Model(FogService::CurrentModel(T.Kind,T.State),CursorPos.X-26,CursorPos.Y-26,52);
+            Model(FogService::CurrentModel(T.Kind,T.State),CursorPos.X-26,CursorPos.Y-26,52,T.State.Seated);
             return;
         }
         const bool Fits=Grid.Fits(T,DragIndex)&&DragWear!=FogStore::Pack&&DragWear!=FogStore::Safe;

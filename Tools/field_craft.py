@@ -23,7 +23,7 @@ def badge(x,y,z,w=2.2,h=.35,ink='b4af97'):
         box(f,(w*l,.018,h if a!=.43 else .63*h),ink,'Rubber')
 
 
-def coating():
+def coating(wear=1.):
     vertices=[];polys=[]
     for pts,*_ in planes:
         i=len(vertices);vertices.extend(pts);polys.append(tuple(range(i,len(vertices))))
@@ -59,7 +59,7 @@ def coating():
             oc=occlusion(q,n)*(1-.63*broad)+.63*broad*occlusion(mid,n)
             patina=noise.noise(q*1.46+Y*.43)
             luma=.29*c[0]+.54*c[1]+.17*c[2]
-            wearing=slim*max(0.,.58+patina)*(1-oc)**2
+            wearing=wear*slim*max(0.,.58+patina)*(1-oc)**2
             if mat=='Enamel':shift=.18*wearing;high=linear('98968a')
             else:shift=.27*wearing;high=tuple(.74*t+.97*luma for t in c)
             gain=(1+.092*patina+.125*noise.noise(q*.27))*(1-.65*oc)
@@ -68,13 +68,15 @@ def coating():
 
 
 def fitting(name):
-    coating()
+    coating(.40 if name.startswith(('SM_Magazine','SM_LongCase')) else 1.)
     export(name)
 
 
 def skin_panels(style,solid,x0,x1):
     """Asymmetric painted side stampings around the existing action aperture."""
     from field_mesh import sign
+    from magazine_mesh import liner
+    if style in (2,3):liner(style)
     lip=('4e5148','444b42','695941','434b49')[style]
     casing=('605744','4f5a54','765e45','394446')[style]
     ash=('9a8c73','858773','9b865e','758383')[style]
@@ -103,11 +105,20 @@ def skin_panels(style,solid,x0,x1):
                (11.82,5.13),(6.81,5.09)],.31,casing,'Enamel',s*2.35)
         solid([(5.0,4.66),(5.19,2.28),(6.06,1.28),(11.31,1.13),(11.85,3.51),
                (11.37,4.65)],.21,lip,'Enamel',s*2.493)
-        for j in range(3):
-            x=6.84+j*1.48
-            a=(x-.4,s*2.60,1.77);b=(x+.17,s*2.60,4.12)
-            beam(a,b,.83,.097,rubber,'Rubber')
-            beam(a,b,.39,.18,lip,'Enamel')
+        if style==3:
+            solid([(5.41,4.18),(5.56,3.37),(6.37,1.81),(10.77,1.64),
+                   (11.32,3.71),(10.9,4.18)],.092,rubber,'Rubber',s*2.598)
+            for j in range(4):
+                x=6.72+j*1.15
+                beam((x-.49,s*2.65,2.02),(x+.25,s*2.65,3.97),.48,.122,casing)
+        else:
+            for j in range(3):
+                x=6.84+j*1.48
+                a=(x-.4,s*2.60,1.77);b=(x+.17,s*2.60,4.12)
+                beam(a,b,.83,.097,rubber,'Rubber')
+                beam(a,b,.39,.18,lip,'Enamel')
+        for x in (5.67,11.22):
+            stamped(x,4.38,2.612*s,.207)
         beam((5.92,s*2.56,1.07),(11.68,s*2.56,.95),.24,.115,ash)
         chamfer((-1.89,s*2.455,4.54),(3.82,.27,1.29),rubber,cut=.112)
         sign(('F06','L32','S09','T19')[style],(-1.93,2.606*s,4.54),2.31,.58,

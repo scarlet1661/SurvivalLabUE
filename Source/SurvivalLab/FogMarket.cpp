@@ -207,7 +207,7 @@ void ARidgeHUD::Market(ARidgeController* PC)
         Panel(A,T,116,98,Shade);
         if(!L.Listings.IsValidIndex(I)){Type(TEXT("空位"),A,T+49,116,15,Ash,Body,.5f);continue;}
         const auto& Offer=L.Listings[I];
-        TileModel(FogService::CurrentModel(Offer.Kind,Offer.State),A+5,T+5,106,39,false);
+        TileModel(FogService::CurrentModel(Offer.Kind,Offer.State),A+5,T+5,106,39,false,false,Offer.State.Seated);
         Type(Credit(ConsignValue(Offer.Kind,Offer.State)),A,T+55,116,16,Warm,Dial,.5f);
         Box(A,T+69,116,29,TEXT("撤回"),EKeys::F11);
         Buttons.Last().Index=I;

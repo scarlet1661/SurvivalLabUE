@@ -297,7 +297,7 @@ void ARidgeHUD::Stockroom(ARidgeController* PC)
         const float Pad=Section?FMath::Min(Span*.38f,Room*1.54f):Large?86:0;
         if(Section)AmmoTrack(Id,State,X,Start+5,Pad-8,FMath::Min(Room-9,65.f));
         else if(Large&&FogStore::IsBox(Id))RoundDetail(FogStore::Family(Id),X,Start,80,68);
-        else if(Large)Model(FogService::CurrentModel(Id,State),X,Start,80);
+        else if(Large)Model(FogService::CurrentModel(Id,State),X,Start,80,State.Seated);
         Type(FogStore::Label(Id),X+Pad,CaptionY,Span-Pad-116,Section?15:17,Ivory,Heavy);
         Type(FString::Printf(TEXT("%d×%d   %.2f kg"),Dim.X,Dim.Y,FogStore::Mass(Id)+State.MassDelta()+(Fitted>=0&&State.Seated<0?FogStore::Mass(Fitted):0.f)),
             X+Span-122,CaptionY,122,15,Paper,Body,1);

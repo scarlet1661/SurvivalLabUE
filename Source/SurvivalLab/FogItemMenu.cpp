@@ -923,7 +923,7 @@ void ARidgeHUD::RenderItemMenu(ARidgeController* PC)
         if(Round>=0)RoundDetail(Round,X+D-64,Y+M.Header,48,28);
     }
     if(FogStore::IsBox(K))RoundDetail(FogStore::Family(K),X+6,Y+5,55,50);
-    else Model(FogService::CurrentModel(K,M.Tile.State),X+7,Y+6,49);
+    else Model(FogService::CurrentModel(K,M.Tile.State),X+7,Y+6,49,M.Tile.State.Seated);
     Type(FogStore::Label(K),X+63,Y+23,D-95,17,Ivory,Heavy);
     const FIntPoint Cells=FogStore::Shape(K,M.Tile.bTurned);
     Type(FString::Printf(TEXT("%s     %d×%d     %.2f kg"),Source,Cells.X,Cells.Y,

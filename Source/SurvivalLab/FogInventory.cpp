@@ -39,7 +39,7 @@ void ARidgeHUD::PrimaryCard(const FFogEquipment& Outfit,const FFogRunner* W,int3
     if(Tier)
     {
         const int ModelId=FogStore::OutfitModel(FogStore::Primary,Tier,Spec.Mod,Spec.Sight);
-        TileModel(ModelId,X+5,Y+(Small?24:26),D-10,H-(Small?29:50),false);
+        TileModel(ModelId,X+5,Y+(Small?24:26),D-10,H-(Small?29:50),false,false,Ammo);
         if(!Small)
         {
             Type(FogStore::Variant(FogStore::Primary,Tier),X+11,Y+H-16,86,16,Ivory,Heavy);

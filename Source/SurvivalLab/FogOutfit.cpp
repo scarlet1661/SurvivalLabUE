@@ -151,7 +151,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         }
         if(Q)
         {
-            Model(FogStore::OutfitModel(J,Q,S.RifleStyle(),S.ViewStyle()),A+13,B-1,80);
+            Model(FogStore::OutfitModel(J,Q,S.RifleStyle(),S.ViewStyle()),A+13,B-1,80,J==FogStore::Primary?S.Attached(J):INDEX_NONE);
             Panel(A+1,B+74,104,23,Veil);
             Type(FogStore::Variant(J,Q),A+4,B+85,98,15,Ivory,Body,.5f);
             if(Q>0)for(int Tick=0;Tick<Q;++Tick)Panel(A+97-4*Tick,B+7,2.2f,9,Tone);
@@ -306,7 +306,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
         Type(Worn?(Rank<0?TEXT("借用"):TEXT("已穿戴")):Owned?(Run?TEXT("在包"):TEXT("柜内")):Run?TEXT("未携带"):TEXT("未持有"),
             R,Y+164,52,15,Worn?Mint:Owned?Paper:Ash,Heavy);
         Type(FogStore::Grade(Preview),R+196,Y+164,56,15,Ash,Body,1);
-        if(I==FogStore::Primary)TileModel(FogStore::OutfitModel(I,Preview,PreviewPiece.Mod,PreviewPiece.Sight),R+7,Y+177,238,102,false);
+        if(I==FogStore::Primary)TileModel(FogStore::OutfitModel(I,Preview,PreviewPiece.Mod,PreviewPiece.Sight),R+7,Y+177,238,102,false,false,PreviewPiece.Seated);
         else Model(FogStore::OutfitModel(I,Preview,PreviewPiece.Mod,PreviewPiece.Sight),R+61,Y+149,130);
         Type(FogStore::Variant(I,Preview),R,Y+291,L-91,21,Warm,Heavy);
         Type(FString::Printf(TEXT("%.2f kg"),Weight),R+167,Y+291,85,16,Paper,Body,1);
@@ -330,7 +330,7 @@ void ARidgeHUD::Outfit(ARidgeController* PC)
             Panel(R,B,L,58,Active?SelectedInk:Hover||Comparing?TabFill:Slate);
             Panel(R,B,2,58,Active?Honey:Comparing?Paper:N?Mint:Rule);
             KeyTag(R+8,B+29,20,LexToString(J),Active);
-            Model(FogStore::OutfitModel(I,J,Piece(J).Mod,Piece(J).Sight),R+30,B+2,54);
+            Model(FogStore::OutfitModel(I,J,Piece(J).Mod,Piece(J).Sight),R+30,B+2,54,Piece(J).Seated);
             Type(FogStore::Label(K),R+89,B+17,120,16,Active?Warm:N?Ivory:Ash,Heavy);
             Type(Detail(J),R+89,B+40,156,14,N||Active?Paper:Ash);
             if(Active)Glyph(Icon::Check,R+226,B+9,16,Warm);

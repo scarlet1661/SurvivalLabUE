@@ -470,8 +470,8 @@ public:
     TArray<TWeakObjectPtr<class UTexture2D>> RackRequests;
     void BuildDisplays();
     void FinishDisplays();
-    void Model(int32 Index,float X,float Y,float D);
-    void TileModel(int32 Index,float X,float Y,float W,float H,bool Turned,bool MuzzleUp=false);
+    void Model(int32 Index,float X,float Y,float D,int32 Load=INDEX_NONE);
+    void TileModel(int32 Index,float X,float Y,float W,float H,bool Turned,bool MuzzleUp=false,int32 Load=INDEX_NONE);
     void PrimaryCard(const FFogEquipment& Outfit,const struct FFogRunner* W,int32 Card,float X,float Y,float D,float H,bool Focus,bool Target,bool Plan=false);
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> Symbols;
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> TideChart;

@@ -254,8 +254,8 @@ def socket_finish():
     for s in (-1,1):
         fm.pipe((-9.81,s*1.59,7.58),(-9.81,s*2.14,7.58),.39,'404645',n=16)
         fm.pipe((-9.81,s*2.14,7.58),(-9.81,s*2.161,7.58),.18,'131818',n=6)
-    # The detachable magazine shows a narrow dark seam, not daylight.
-    fm.chamfer((8.51,0,.177),(7.51,3.935,.97),'282f2f','Rubber',.292)
+    from magazine_mesh import liner
+    liner(1)
 
 def assemble(shell):
     group=report['parts']

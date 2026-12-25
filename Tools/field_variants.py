@@ -81,7 +81,7 @@ def model_character(style,solid):
         chamfer((29,0,4.16),(11,3.91,1.36),coal,'Rubber',.55)
 
 def made(solid,clipblock):
-    from magazine_mesh import long_profile,case_wrap
+    from field_craft import fitting as finish_case
     first=len(files)
     for alt in (0,1):
         # Shared socket stays attached to the body when the factory shell is hidden.
@@ -231,10 +231,8 @@ def made(solid,clipblock):
                 obox(39.61*X+(2.23+.44*alt)*b+8*Z,.45*X,.105*b,.17*d,'474842')
         export('SM_'+('MistTrim','EchoTrim')[alt])
     for name,tint in [('LongCase','4e574d'),('LongCaseBlue','4c6773'),('LongCaseRed','855040')]:
-        clipblock()
-        case_wrap(tint)
-        long_profile()
-        export('SM_'+name)
+        clipblock(tint=tint)
+        finish_case('SM_'+name)
     for alt in (0,1):
         tone='72614d' if alt else '434e4f'
         chamfer((0,0,4.87),(17.96+alt*2.22,3.47,3.76),tone,cut=.53)

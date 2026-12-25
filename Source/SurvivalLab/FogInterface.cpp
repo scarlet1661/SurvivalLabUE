@@ -415,7 +415,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         }
         if(Me.bEquipped)
         {
-            Model(FogStore::OutfitModel(FogStore::Primary,Me.Worn.Rank[FogStore::Primary],Me.Worn.RifleStyle(),Me.Worn.ViewStyle()),Right-67,B-13,55);
+            Model(FogStore::OutfitModel(FogStore::Primary,Me.Worn.Rank[FogStore::Primary],Me.Worn.RifleStyle(),Me.Worn.ViewStyle()),Right-67,B-13,55,Me.MountedSupply(FogStore::Primary));
             Type(Quiet?FString(TEXT("静默")):Me.ToolReady<=S.Elapsed?PC->KeyName(EKeys::Y)+TEXT("  扫描"):Fog::Time(Me.ToolReady-S.Elapsed),Right+167,B-18,124,15,Paper,Body,1);
             Type(FogStore::Variant(FogStore::Primary,Me.Worn.Rank[0]),Right,B+15,79,19,Ivory,Heavy);
             const bool Seated=Me.bMagazine;

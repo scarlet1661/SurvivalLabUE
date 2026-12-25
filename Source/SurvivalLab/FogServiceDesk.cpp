@@ -47,7 +47,7 @@ void ARidgeHUD::ServiceDesk(ARidgeController* PC,AFogRun* Run)
     auto Bill=[&](ETask Task){return FogService::Price(Task,Item,Spec,C).Label();};
     auto Display=[&](int K,const FFogSpec& State,float U,float H,float D)
     {
-        if(K>=0)Model(FogService::CurrentModel(K,State),U,H,D);
+        if(K>=0)Model(FogService::CurrentModel(K,State),U,H,D,State.Seated);
     };
     auto WearLine=[&](int K,int Wear,float U,float H,float Span)
     {

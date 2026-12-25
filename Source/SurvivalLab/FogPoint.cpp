@@ -1,5 +1,6 @@
 #include "FogPoint.h"
 #include "FogRoom.h"
+#include "RidgeTypes.h"
 #include "FogService.h"
 #include "FogRecord.h"
 #include "FogStockModels.h"
@@ -187,6 +188,38 @@ void AFogPoint::CopyCase(const AFogPoint& Other)
     Lid->SetStaticMesh(Other.Lid->GetStaticMesh());
     BundleAsset=Other.BundleAsset;
 }
+// This child belongs to the displayed gun. It must never occupy a separate
+// loot index or respond to pickup traces, even when the parent is reused.
+UStaticMeshComponent* AFogPoint::ShowSeated(UStaticMeshComponent* Parent,int32 Shell)
+{
+    static const FName Tag(TEXT("SeatedDisplay"));
+    UStaticMeshComponent* Unit=nullptr;
+    for(USceneComponent* Child:Parent->GetAttachChildren())
+        if(Child&&Child->ComponentHasTag(Tag)){Unit=Cast<UStaticMeshComponent>(Child);break;}
+    if(!FogStore::IsMag(Shell))
+    {
+        if(Unit)Unit->DestroyComponent();
+        return nullptr;
+    }
+    const auto* Name=Dispatch::Names[FogStore::Model(Shell)];
+    auto* Asset=LoadObject<UStaticMesh>(nullptr,*Dispatch::ExhibitPath(Name));
+    if(!ensure(Asset))return nullptr;
+    if(!Unit)
+    {
+        Unit=NewObject<UStaticMeshComponent>(this,NAME_None,RF_Transient);
+        Unit->SetupAttachment(Parent);
+        Unit->SetMobility(EComponentMobility::Movable);
+        Unit->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Unit->SetGenerateOverlapEvents(false);Unit->SetCanEverAffectNavigation(false);
+        Unit->SetRelativeLocation(FRidgePose::MagazineHome());
+        Unit->ComponentTags.Add(Tag);
+        Unit->RegisterComponent();
+    }
+    Unit->SetStaticMesh(Asset);
+    Unit->SetVisibility(true);
+    return Unit;
+}
+
 void AFogPoint::ShowStock(const FFogCache& C,bool Loose,bool Reveal)
 {
     Loose|=C.bLabDisplay;
@@ -237,7 +270,10 @@ void AFogPoint::ShowStock(const FFogCache& C,bool Loose,bool Reveal)
         if(!ensure(Mesh))return;
         auto* Part=Next();Part->SetStaticMesh(Mesh);
         if(Display)ExposedItems.Add(*Display);
-        const auto Bounds=Mesh->GetBounds().TransformBy(FTransform(Rot));
+        auto Footprint=Mesh->GetBounds();
+        if(const auto* Shell=ShowSeated(Part,Primary?State.Seated:INDEX_NONE))
+            Footprint=Footprint+Shell->GetStaticMesh()->GetBounds().TransformBy(Shell->GetRelativeTransform());
+        const auto Bounds=Footprint.TransformBy(FTransform(Rot));
         auto Extent=Bounds.BoxExtent.ComponentMax(FVector(.1));
         double Scale=FMath::Min(1.0,FMath::Min(SX/(2*Extent.X),SY/(2*Extent.Y)));
         Scale=FMath::Min(Scale,(Loose?35.:Height)/(2*Extent.Z));
@@ -256,7 +292,11 @@ void AFogPoint::ShowStock(const FFogCache& C,bool Loose,bool Reveal)
                 C.Rating.Details[FogStore::SlotOf(K)]:C.PeekExtra(K);
             auto* Part=Next();
             if(!ensure(FogRoom::Fit(C.RoomSlot,K,Spec,Part)))Part->SetVisibility(false);
-            else ExposedItems.Emplace(K,INDEX_NONE,false,Spec);
+            else
+            {
+                ShowSeated(Part,FogStore::RifleGun(K)?Spec.Seated:INDEX_NONE);
+                ExposedItems.Emplace(K,INDEX_NONE,false,Spec);
+            }
         }
     }
     else if(C.bLabDisplay)
@@ -294,19 +334,32 @@ void AFogPoint::ShowStock(const FFogCache& C,bool Loose,bool Reveal)
             if(!ensure(T.Cell>=0))continue;
             const auto Pos=LabStock::Place(Bay,T.Cell);
             const bool Flat=FogStore::IsGear(K)&&(FogStore::SlotOf(K)==1||FogStore::SlotOf(K)==2);
-            Fit(K,Pos.X,Pos.Y,Pos.Depth,Pos.Width,FRotator(Flat?-90.:0.,T.Cell==LabStock::LongSlot?90.:(T.Cell%3-1)*4.,0.),&T,Pos.Z);
+            Fit(K,Pos.X,Pos.Y,Pos.Depth,Pos.Width,FRotator(Flat?-90.:0.,T.Cell==LabStock::LongSlot?90.:(T.Cell%3-1)*4.,FogStore::RifleGun(K)?90.:0.),&T,Pos.Z);
         }
     }
     else if(Loose)
     {
         const auto Stock=C.StockPieces(false);
+        // A long weapon lies on its side. Separate lanes outside the
+        // small-loot grid preserve full scale without masking nearby items.
+        int LongCount=0,SmallCount=0;
         for(int I=0;I<Stock.Num()&&I<12;++I)
         {
             const int K=Stock[I].Kind;
+            if(FogStore::RifleGun(K))
+            {
+                Fit(K,0.,LongCount++*42.,116.,41.,FRotator(0,0,90),&Stock[I]);
+                continue;
+            }
             const bool Flat=FogStore::IsGear(K)&&(FogStore::SlotOf(K)==1||FogStore::SlotOf(K)==2);
-            const auto Rot=Flat?FRotator(-90,0,0):FRotator::ZeroRotator;
+            const auto Rot=Flat?FRotator(-90,0,0):FogStore::IsMag(K)?FRotator(0,0,90):FRotator::ZeroRotator;
             if(Stock.Num()==1)Fit(K,0.,0.,88.,62.,Rot,&Stock[I]);
-            else Fit(K,(I%2?1:-1)*(38.+(I/6)*33),((I/2)%3-1)*34.,31,31,Rot,&Stock[I]);
+            else
+            {
+                const int J=SmallCount++;
+                const bool WithLong=Stock.ContainsByPredicate([](const auto& Piece){return FogStore::RifleGun(Piece.Kind);});
+                Fit(K,(J%2?1:-1)*(38.+(J/6)*33),((J/2)%3-1)*34.-(WithLong?75.:0.),31,31,Rot,&Stock[I]);
+            }
         }
     }
     else if(Fixture!=EFogFixture::Freight)
@@ -352,7 +405,7 @@ void AFogPoint::ShowStock(const FFogCache& C,bool Loose,bool Reveal)
         for(int I=0;I<N;++I)
             Fit(Gear[I],-22.+(I%Columns+.5)*SX,Edge+(I/Columns+.5)*SY,SX-1.,SY-1.);
     }
-    for(int I=Drawn;I<Inserts.Num();++I)Inserts[I]->SetVisibility(false);
+    for(int I=Drawn;I<Inserts.Num();++I)Inserts[I]->SetVisibility(false,true);
 }
 void AFogPoint::SetOpening(float Fraction)
 {

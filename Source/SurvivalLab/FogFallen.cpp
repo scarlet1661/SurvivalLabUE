@@ -352,7 +352,7 @@ void AFogPoint::ShowRemains(const FFogCache& C)
     // inventory can give it to a player, and looting it removes its visual.
     if(!C.Rank(Primary))
     {
-        if(FallenProp){FallenProp->DestroyComponent();FallenProp=nullptr;}
+        if(FallenProp){ShowSeated(FallenProp,INDEX_NONE);FallenProp->DestroyComponent();FallenProp=nullptr;}
         return;
     }
     if(!FallenProp)
@@ -366,6 +366,7 @@ void AFogPoint::ShowRemains(const FFogCache& C)
     auto* Model=LoadObject<UStaticMesh>(nullptr,*Dispatch::ExhibitPath(Key));
     if(!ensure(Model))return;
     FallenProp->SetStaticMesh(Model);
+    ShowSeated(FallenProp,C.Rating.Details[Primary].Seated);
     SetFallenProp(Leader,C);
 }
 void AFogPoint::SetFallenProp(USkinnedMeshComponent* Leader,const FFogCache& C)

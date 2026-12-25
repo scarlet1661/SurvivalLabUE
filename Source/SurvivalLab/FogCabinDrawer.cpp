@@ -356,7 +356,7 @@ void ARidgeHUD::DrawerUI(AFogCabin* Space)
             Panel(B.X+1,B.Y+1,B.W-1,B.H-1,Lit?SelectedInk:TabFill);
             Panel(B.X+1,B.Y,B.W-1,2,Lit?Warm:Moss);
             const int Style=FogService::CurrentModel(T.Kind,T.State);
-            TileModel(Style,B.X+2,B.Y+(Mounted?16:2),B.W-4,B.H-(Mounted?46:4),Mounted?(Cabinet&&!Short):T.bTurned,Mounted&&Cabinet&&!Short);
+            TileModel(Style,B.X+2,B.Y+(Mounted?16:2),B.W-4,B.H-(Mounted?46:4),Mounted?(Cabinet&&!Short):T.bTurned,Mounted&&Cabinet&&!Short,T.State.Seated);
             if(Area==Locker&&!Lit&&!Space->PC->ShelfMatches(T.Kind))
                 Panel(B.X+1,B.Y,B.W-1,B.H-1,Opacity(Carbon,.73f));
             if(Shared(Area)&&AtRisk(L,T))Panel(B.X+1,B.Y+1,3,B.H-2,Alert);
@@ -388,7 +388,7 @@ void ARidgeHUD::DrawerUI(AFogCabin* Space)
             const bool Hover=Over(A,B,337,47);
             Panel(A,B,337,47,Match&&Hover?SelectedInk:Rank||Hover?SteelPlate:Shade);
             Panel(A,B,2,47,Match?Brass:Rank?Moss:Rule);
-            if(Rank)TileModel(FogService::CurrentModel(KindId,Fit.Details[Mount]),A+9,B+3,91,41,false);
+            if(Rank)TileModel(FogService::CurrentModel(KindId,Fit.Details[Mount]),A+9,B+3,91,41,false,false,Fit.Attached(Mount));
             else {Panel(A+48,B+23,13,1,Rule);Panel(A+54,B+17,1,13,Rule);}
             const auto Caption=FamilySlot(Mount)==Primary?FString::Printf(TEXT("主武器 0%d"),J+1):Mount==Safe?FString(TEXT("安全箱")):FString(Name(Mount));
             Type(Caption,A+110,B+23,95,16,Mount==Safe?Moss:Rank?Paper:Ash,Mount==Safe?Heavy:Body);
@@ -434,7 +434,7 @@ void ARidgeHUD::DrawerUI(AFogCabin* Space)
         const int K=Detail->Kind;
         const auto D=FogStore::Shape(K,Picked?Space->bTurning:Detail->bTurned);
         const float ModelY=Packed?GridEnd+36:Y+140;
-        if(NameY-ModelY>65)TileModel(FogService::CurrentModel(K,Detail->State),M+20,ModelY,215,NameY-ModelY-19,false);
+        if(NameY-ModelY>65)TileModel(FogService::CurrentModel(K,Detail->State),M+20,ModelY,215,NameY-ModelY-19,false,false,Detail->State.Seated);
         Type(FogStore::Label(K),M+17,NameY,221,20,Ivory,Heavy,.5f);
         const int Max=FogStore::Endurance(K);
         FString Stats=FString::Printf(TEXT("%d × %d"),D.X,D.Y);

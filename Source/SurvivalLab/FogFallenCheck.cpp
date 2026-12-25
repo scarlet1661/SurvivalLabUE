@@ -224,6 +224,15 @@ void ARidgeController::FallenBench()
         for(int Id=1;Id<=3;++Id)
         {
             auto& R=S.Runners[Id];
+            // Patrol jobs choose a mixture of supplies. This duplicate-item drag
+            // probe needs exactly two identical magazines in adjacent cells.
+            if(Id==1)
+            {
+                auto& RigSet=R.Worn;
+                while(!RigSet.Pouches.IsEmpty())RigSet.RemovePocket(RigSet.Pouches.Num()-1);
+                if(!Check(RigSet.PutPocket(RifleFull,0)&&RigSet.PutPocket(RifleFull,1),
+                   TEXT("two matching magazines fit in the defeated runner's rig")))return;
+            }
             const int Before=R.Bullets()+(R.bMagazine?R.Charge:0);
             R.Link=1;
             if(Id>1)R.Body->GetCharacterMovement()->Velocity=FVector(72,0,0);
@@ -235,6 +244,8 @@ void ARidgeController::FallenBench()
                P->Falling->GetPhysicsAsset()->SkeletalBodySetups.Num()==16&&
                P->Falling->GetPhysicsAsset()->ConstraintSetup.Num()==15,
                TEXT("one physical skeleton at the site, no substitute box")))return;
+            if(Id==1&&!Check(C->Rating.Pouches.Num()==2&&C->Rating.Pouches[0]==RifleFull&&
+                C->Rating.Pouches[1]==RifleFull,TEXT("the two physical rig magazines survive the drop")))return;
             int Sum=0;
             for(int K:C->Extras)if(IsMag(K)||IsBox(K))Sum+=Rounds(K);
             for(int K:C->Rating.Pouches)Sum+=Rounds(K);

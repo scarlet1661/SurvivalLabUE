@@ -113,7 +113,23 @@ void ARidgeController::DisplayBench()
         {
         case 0:
             if(!Check(Page==EFogPage::Depot&&V->Slot<0&&V->Ledger.Revision==0&&!bCaptured,TEXT("fresh isolated desktop-free display proof")))return;
-            if(!Check(H->DispatchFont&&H->Symbols&&H->TideChart&&H->ReadoutFalloff&&H->RidgePlan&&H->BasinPlan&&H->RackSurface&&H->CloseSurface&&H->Rack&&H->Samples.Num()==110&&UE_ARRAY_COUNT(Dispatch::Names)==110&&H->Views.Num()==4&&H->DetailLens,TEXT("all cooked display assets resolved")))return;
+            if(!Check(H->DispatchFont&&H->Symbols&&H->TideChart&&H->ReadoutFalloff&&H->RidgePlan&&H->BasinPlan&&H->RackSurface&&H->CloseSurface&&H->Rack&&H->Samples.Num()==166&&Dispatch::SourceCells==110&&UE_ARRAY_COUNT(Dispatch::Names)==110&&H->Views.Num()==4&&H->DetailLens,TEXT("all cooked display assets resolved")))return;
+            for(int J=0;J<UE_ARRAY_COUNT(Dispatch::PrimaryCells);++J)
+            {
+                const int Source=Dispatch::PrimaryCells[J];
+                const auto* Bare=H->Samples[Source].Get();
+                if(!Check(Bare&&Bare->GetAttachChildren().IsEmpty(),FString::Printf(TEXT("bare rack %d has no phantom magazine"),Source)))return;
+                for(int Form=0;Form<2;++Form)
+                {
+                    const auto* Loaded=H->Samples[110+2*J+Form].Get();
+                    const auto* Shell=Loaded&&Loaded->GetAttachChildren().Num()==1?
+                        Cast<UStaticMeshComponent>(Loaded->GetAttachChildren()[0]):nullptr;
+                    if(!Check(Shell&&Loaded->GetStaticMesh()==Bare->GetStaticMesh()&&
+                        Shell->GetStaticMesh()==H->Samples[Form?91:22]->GetStaticMesh()&&
+                        Shell->GetRelativeLocation().Equals(FRidgePose::MagazineHome(),.01),
+                        FString::Printf(TEXT("one matched magazine rack %d form %d"),Source,Form)))return;
+                }
+            }
             // Check the displayed mesh, not just an FBX on disk. A stale asset
             // can still pass a non-empty thumbnail check after a stock update.
             struct FToolSize { int Id; const TCHAR* Name; double Long,Short; };
@@ -622,16 +638,25 @@ void ARidgeController::DisplayBench()
     case 6:
         if(!Check(S.MarkNode==0&&Run->Objective()==0,TEXT("clicking the entry crate replaces the gate")))return;
         if(Click(EKeys::M))Advance();break;
-    case 7: Inject(EKeys::W,true);Advance();break;
+    case 7:
+        SetControlRotation(FRotator(-2.,(Run->Spot(0)-Ch->FootPoint()).Rotation().Yaw,0.));
+        Inject(EKeys::W,true);Advance();break;
     case 8:
-        if(Ch->GetActorLocation().X<-4240)
+        // The supply stop can move sideways with the district fixtures.
+        // Walk to the measured stop and verify that the real prompt wins.
+        if(FVector::Dist2D(Ch->FootPoint(),Run->Spot(0))>168.)
         {
-            if(Elapsed>4)Check(false,TEXT("cannot reach crate"));return;
+            if(Elapsed>5)Check(false,FString::Printf(TEXT("cannot reach crate %s from %s"),
+                *Run->Spot(0).ToCompactString(),*Ch->FootPoint().ToCompactString()));
+            return;
         }
         Inject(EKeys::W,false);Advance();break;
     case 9:
         if(Elapsed<.39f)return;
-        if(!Check(Run->Near(Me)==0&&Empty()&&!Run->EquipFound(0,Fog::FieldSet),TEXT("an unopened crate grants nothing")))return;
+        if(!Check(Run->Near(Me)==0,FString::Printf(TEXT("sealed case in reach: near=%d feet=%s at=%s heading=%s"),
+            Run->Near(Me),*Ch->FootPoint().ToCompactString(),*Run->Spot(0).ToCompactString(),*Ch->AimHeading().ToCompactString())))return;
+        if(!Check(Empty(),TEXT("no cargo before interacting with sealed case"))||
+           !Check(!Run->EquipFound(0,Fog::FieldSet),TEXT("an unopened crate grants nothing")))return;
         if(!Check(FieldBindings.IsEmpty()&&V->SlotName(0).StartsWith(TEXT("Test_Fog_")),TEXT("isolated interaction keys")))return;
         FieldBindings.Add(EKeys::F,EKeys::NumPadZero);
         Press(EKeys::F);Advance(3900);break;

@@ -156,9 +156,20 @@ namespace Dispatch
         const auto Q=RackView.Quaternion();
         return RackCentre+Q.GetAxisY()*(Index%Side-(Side-1)*.5)*Cell+Q.GetAxisZ()*((Side-1)*.5-Index/Side)*Cell;
     }
+    // The source ids also index world meshes. Extra cells belong only
+    // to the private UI atlas, never to inventory or saved game data.
+    int ShelfCell(int Base,int Load)
+    {
+        if(!FogStore::IsMag(Load))return Base;
+        for(int N=0;N<UE_ARRAY_COUNT(PrimaryCells);++N)
+            if(PrimaryCells[N]==Base)return SourceCells+N*2+int(FogStore::LongShell(Load));
+        return Base;
+    }
     bool IsPrimary(int I)
     {
-        return I==13||I==26||I==34||I==42||(I>=52&&I<=57)||(I>=65&&I<=82);
+        if(I>=SourceCells)return I<RackCells;
+        for(int Base:PrimaryCells)if(I==Base)return true;
+        return false;
     }
     void Frame(UStaticMeshComponent* Part,int I,int Degrees)
     {
@@ -322,14 +333,14 @@ void ARidgeHUD::BuildDisplays()
     BenchStockMask=StockMask();
     // One projection for all small cells. No per-frame capture is enabled.
     Studio=Stage(GetWorld());
-    Rack=Screen(this,Side*320,Side*320,true);
+    Rack=Screen(this,Side*280,Side*280,true);
     RackSurface=Composite(this,Rack,.84f);
     auto* Group=Camera(Studio,Rack,true);
     Group->OrthoWidth=Cell*Side;
     Group->SetWorldLocationAndRotation(RackCentre-RackView.Vector()*700,RackView);
-    // The rack is 13.2 m wide. Small lamps at arm's length used to sit
-    // behind the top cells, and glance off the lowest rows. Broad, distant
-    // sources keep the same modelling across all 110 cells and the bench.
+    // Give every gun three static portraits with the same view and lighting.
+    // The two extra states use the existing one-shot capture and the same
+    // materials. No live scene capture per inventory slot.
     // Confine them to the channel-1 rig below the night cabin.
     auto Softbox=[this](const FVector& From,float Power,FLinearColor Color)
     {
@@ -345,13 +356,15 @@ void ARidgeHUD::BuildDisplays()
     Softbox({-2280,2030,460},4.5f,{.74f,.87f,1.f});
     Softbox({1860,1550,2320},10.8f,{.86f,.93f,1.f});
     Softbox({-1290,-930,-2750},1.8f,{.70f,.83f,.91f});
-    for(int I=0;I<UE_ARRAY_COUNT(Names);++I)
+    for(int I=0;I<RackCells;++I)
     {
-        auto* Part=Piece(Studio,Group,Names[I],Position(I),FRotator::ZeroRotator,true);
+        const int Base=I<SourceCells?I:PrimaryCells[(I-SourceCells)/2];
+        auto* Part=Piece(Studio,Group,Names[Base],Position(I),FRotator::ZeroRotator,true);
         if(!Part)return;
-        if(IsPrimary(I))
+        if(I>=SourceCells)
         {
-            auto* Extra=Piece(Studio,Group,TEXT("Magazine"),Position(I),FRotator::ZeroRotator,true);
+            const TCHAR* Key=(I-SourceCells)%2?TEXT("LongCase"):TEXT("Magazine");
+            auto* Extra=Piece(Studio,Group,Key,Position(I),FRotator::ZeroRotator,true);
             if(!Extra)return;
             Extra->AttachToComponent(Part,FAttachmentTransformRules::SnapToTargetIncludingScale);
             Extra->SetRelativeLocation(FRidgePose::MagazineHome());
@@ -460,7 +473,7 @@ void ARidgeHUD::FinishDisplays()
         // registered lights and final transforms. Give it a render boundary.
         for(int I=0;I<Samples.Num();++I)Dispatch::Frame(Samples[I],I,0);
         // A one-shot, distant capture does not look like a player camera
-        // to texture streaming. Request a 1K sheet for the 320px cells,
+        // to texture streaming. Request a 1K sheet for the 280px cells,
         // not a permanent load of the entire collection of 4K originals.
         TSet<const UMaterialInterface*> Seen;
         TSet<UTexture2D*> Sheets;
@@ -493,7 +506,7 @@ void ARidgeHUD::FinishDisplays()
     for(auto& Lens:PendingDisplays)
         if(auto* CaptureHost=Lens->GetOwner();IsValid(CaptureHost)&&CaptureHost!=Studio)CaptureHost->Destroy();
     PendingDisplays.Reset();
-    UE_LOG(LogTemp,Display,TEXT("DISPATCH_3D models=%d district_views=%d"),Samples.Num(),Views.Num());
+    UE_LOG(LogTemp,Display,TEXT("DISPATCH_3D models=%d district_views=%d"),Dispatch::SourceCells,Views.Num());
 }
 
 // A small, isolated still life. Re-render only when a returned slip, the
@@ -700,12 +713,13 @@ void ARidgeHUD::EndPlay(const EEndPlayReason::Type Reason)
 }
 // Sample only the centre band of the square, in-engine model atlas.
 // The UV and destination aspect agree, including when a grid item is turned.
-void ARidgeHUD::TileModel(int32 I,float X,float Y,float W,float H,bool Turned,bool MuzzleUp)
+void ARidgeHUD::TileModel(int32 I,float X,float Y,float W,float H,bool Turned,bool MuzzleUp,int32 Load)
 {
+    I=Dispatch::ShelfCell(I,Load);
     if(!PendingDisplays.IsEmpty()||!RackSurface||!Samples.IsValidIndex(I)||W<=0||H<=0)return;
     FogSheet::FScope Image(Canvas,FogSheet::Icon);
     const float A=Turned?H:W,B=Turned?W:H;
-    const float Aspect=Dispatch::IsPrimary(I)?2.06f:I==22||I==58||I==60?.53f:I>=91&&I<=93?.46f:1.f;
+    const float Aspect=Dispatch::IsPrimary(I)?1.85f:I==22||I==58||I==60?.70f:I>=91&&I<=93?.55f:1.f;
     const float Span=FMath::Min(A,B*Aspect);
     const float Tall=Span/Aspect;
     constexpr float Tile=1.f/Dispatch::Side;
@@ -716,8 +730,9 @@ void ARidgeHUD::TileModel(int32 I,float X,float Y,float W,float H,bool Turned,bo
         1.f,false,Turned?(MuzzleUp?-90.f:90.f):0.f,FVector2D(.5f,.5f));
 }
 
-void ARidgeHUD::Model(int32 I,float X,float Y,float D)
+void ARidgeHUD::Model(int32 I,float X,float Y,float D,int32 Load)
 {
+    I=Dispatch::ShelfCell(I,Load);
     if(PendingDisplays.Num()||!RackSurface||!CloseSurface||!Samples.IsValidIndex(I)||D<=0)return;
     FogSheet::FScope Image(Canvas,FogSheet::Icon);
     if(DetailLens&&D>=75.f&&Over(X,Y,D,D))

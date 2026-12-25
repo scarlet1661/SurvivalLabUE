@@ -1,5 +1,6 @@
 #include "RidgeController.h"
 #include "RidgeArticulation.h"
+#include "FogPoint.h"
 #include "FogRun.h"
 #include "FogShotFX.h"
 #include "FogCareer.h"
@@ -620,7 +621,7 @@ void ARidgeController::MotionBench()
             Subject->bClose=true;
             Subject->Modifiers(false,false,0,0,false);
             Subject->GetMesh()->SetForcedLOD(1);
-            Subtest=0;Advance(320);return;
+            Subtest=FParse::Param(FCommandLine::Get(),TEXT("RidgeSleeve"))?1:0;Advance(320);return;
         }
         if(FParse::Param(FCommandLine::Get(),TEXT("RidgeSingleArm")))
         {
@@ -671,6 +672,7 @@ void ARidgeController::MotionBench()
         Advance();break;
     }
     // Inspect the same actual field assembly at eye, shoulder and glove distance.
+#include "FogSleeveCheck.inl"
     // One relief rifle and three primary families with factory and two accessory sets.
     case 320: case 321: case 322: case 323: case 324: case 325: case 326:
     {
@@ -733,7 +735,11 @@ void ARidgeController::MotionBench()
             const FVector Orbit=Model.TransformVectorNoScale(Stage==322?FVector(5,145,12):FVector(25,-64,13));
             Lens->SetActorLocationAndRotation(Point+Orbit,(-Orbit).Rotation());
         }
-        if(Stage==323)TakeFrame(FString::Printf(TEXT("form-side-%02d"),Subtest));
+        if(Stage==323)
+        {
+            TakeFrame(FString::Printf(TEXT("form-side-%02d"),Subtest));
+            if(FParse::Param(FCommandLine::Get(),TEXT("RidgeSleeve"))){Advance(330);return;}
+        }
         if(Stage==325)TakeFrame(FString::Printf(TEXT("form-detail-%02d"),Subtest));
         if(Stage==326)
         {

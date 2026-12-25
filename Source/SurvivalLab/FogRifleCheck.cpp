@@ -40,7 +40,9 @@ void ARidgeController::RifleBenchCheck()
         }
         return OK;
     };
-    const int K=Kind(Primary,2),Mixed=Supply(1,7,false,30),Alt=Supply(2,11,false,12);
+    int32 ViewGrade=0;
+    FParse::Value(FCommandLine::Get(),TEXT("RidgeStockView="),ViewGrade);
+    const int K=Kind(Primary,ViewGrade>=1&&ViewGrade<=3?ViewGrade:2),Mixed=Supply(1,7,false,30),Alt=Supply(2,11,false,12);
     const auto Twist=FFogSpec::Magazine(37);
     auto Find=[&](int Item){return L.Shelves.IndexOfByPredicate([&](const auto& T){return T.Kind==Item;});};
     auto First=[&]() {return L.Shelves.IndexOfByPredicate([&](const auto& T){return T.Kind==K&&T.State.Plain();});};
@@ -106,7 +108,7 @@ void ARidgeController::RifleBenchCheck()
         }
         if(!Test(V->Slot<0&&L.Revision==0&&!V->bWriteBlocked&&Fixture.Deposit(K)&&Fixture.Deposit(K)&&
             Fixture.Deposit(Mixed,Twist)&&Fixture.Deposit(RifleMag)&&Fixture.Deposit(Alt)&&
-            Fixture.Deposit(LensKind(1))&&Fixture.Deposit(LensKind(2))&&Fixture.Deposit(Kind(Primary,1)),
+            Fixture.Deposit(LensKind(1))&&Fixture.Deposit(LensKind(2))&&Fixture.Deposit(Kind(Primary,ViewGrade==1?2:1)),
             TEXT("seed two equal rifles, one other model and loose interchangeable equipment")))return;
         for(int I=0;I<Mounts;++I)for(int J=1;J<=2;++J)
             if(!Test(Fixture.Deposit(Fitting(I,J)),TEXT("seed one fitting")))return;
@@ -237,11 +239,20 @@ void ARidgeController::RifleBenchCheck()
         if(!Test(Id>=0&&Hit(EKeys::F9,Id),TEXT("select a mixed magazine from the compatible shelf")))return;
         Advance(4);return;
     }
+    if(Stage==611){if(Elapsed>.18f)Finish();return;}
     if(Stage==4)
     {
         if(!Test(H->BenchMag->IsVisible()&&L.Revision==V->Expected&&L.Count(Mixed)==1&&First()>=0&&Modified()<0,
             TEXT("preview model shows a magazine without actually taking it")))return;
         TakeFrame(TEXT("rifle-01-preview"));
+        if(ViewGrade)
+        {
+            if(!Test(H->BenchProp->GetStaticMesh()&&H->BenchMag->GetStaticMesh()&&
+                H->BenchMag->GetStaticMesh()->GetName()==TEXT("SM_LongCase")&&
+                H->BenchMag->GetRelativeLocation().Equals(FRidgePose::MagazineHome(),.01),
+                TEXT("preview uses actual separate long mesh in the common well")))return;
+            Advance(611);return;
+        }
         const int Pick=GunChoice;
         GunOrigin=FVector2D(GunYaw,GunTilt);bGunDrag=true;GunYaw+=21.f;
         Hotkey(EKeys::Escape);

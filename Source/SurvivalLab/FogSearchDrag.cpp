@@ -123,7 +123,7 @@ void ARidgeHUD::DrawSearchDrag(ARidgeController* PC)
     if(!ToBox&&!ToBag)
     {
         const float D=AtWearSlot(CursorPos,Piece.Kind)||OverQuick(CursorPos)?46.f:62.f;
-        Model(FogService::CurrentModel(Piece.Kind,Piece.State),CursorPos.X-D*.5f,CursorPos.Y-D*.5f,D);
+        Model(FogService::CurrentModel(Piece.Kind,Piece.State),CursorPos.X-D*.5f,CursorPos.Y-D*.5f,D,Piece.State.Seated);
         return;
     }
     const FFogGrid& Grid=ToBox?SearchBoard:Board;
