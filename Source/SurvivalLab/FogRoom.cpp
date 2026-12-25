@@ -15,7 +15,7 @@
 
 namespace FogRoom
 {
-    enum class EPlace : uint8 {Counter,Lower,Rail,Long,Base,Upper,Seat,Under,Passage,Market,Office,Cabinet,Drawer,TableGun,Hardware,Timepiece};
+    enum class EPlace : uint8 {Counter,Lower,Rail,Long,Base,Upper,Seat,Under,Passage,Market,Office,Cabinet,Drawer,TableGun,Hardware,Timepiece,PumpOffice,PumpBench};
     struct FRoomMap
     {
         FVector Origin;
@@ -38,6 +38,7 @@ namespace FogRoom
             P-FVector(37,27,0),P+FVector(37,27,58),P+FVector(0,Front*79,-91)};
     }
     #include "FogRoomLayout.inl"
+    #include "FogPumpWalk.inl"
     #include "FogYardLayout.inl"
     #include "FogFreight.inl"
     #include "FogLockup.inl"
@@ -56,9 +57,18 @@ namespace FogRoom
     const FRoomSlot ShopShelves[]={
         ShopShelf(EPlace::Hardware,false),ShopShelf(EPlace::Hardware,true),
         ShopShelf(EPlace::Timepiece,false),ShopShelf(EPlace::Timepiece,true)};
-    constexpr int EndSlots=FirstMarket+UE_ARRAY_COUNT(ShopShelves);
+    constexpr int FirstPump=FirstMarket+UE_ARRAY_COUNT(ShopShelves);
+    const FRoomSlot PumpShelves[]={
+        {EPlace::PumpOffice,118,{-96,81,314},{0,-90,0},{-133,54,314},{-59,108,369},{-96,5,224}},
+        {EPlace::PumpBench,119,{52,-78,314},{0,90,0},{15,-105,314},{89,-51,368},{52,-2,224}}};
+    constexpr int EndSlots=FirstPump+UE_ARRAY_COUNT(PumpShelves);
+    FTransform PumpHall(int Index)
+    {
+        return FTransform(FVector(3480.,Index?1340.:-1330.,0.));
+    }
     const FRoomSlot& SlotAt(int Index)
     {
+        if(Index>=FirstPump)return PumpShelves[Index-FirstPump];
         if(Index>=FirstMarket)return ShopShelves[Index-FirstMarket];
         if(Index>=FirstArm)return ArmsSlots[Index-FirstArm];
         if(Index>=FirstFreight)return FreightSlots[Index-FirstFreight];
@@ -67,6 +77,7 @@ namespace FogRoom
     }
     FTransform SlotFrame(int Map,int Slot)
     {
+        if(Slot>=FirstPump)return PumpHall(Slot-FirstPump);
         if(Slot>=FirstMarket)return FTransform(FVector(SlotAt(Slot).Area==EPlace::Hardware?8520.:9430.,-2600.,0.));
         if(Slot>=FirstArm)return LockupFrame(Map);
         if(Slot>=FirstFreight)return FreightFrame(Map);
@@ -82,6 +93,7 @@ namespace FogRoom
     int Width(int Slot){return RifleMount(SlotAt(Slot).Area)?4:2;}
     const TCHAR* Source(int Slot)
     {
+        if(Slot>=FirstPump)return Slot==FirstPump?TEXT("泵房值班台"):TEXT("检修备件柜");
         if(Slot>=FirstMarket)return SlotAt(Slot).Area==EPlace::Hardware?TEXT("东街五金"):TEXT("钟表修理");
         if(Slot>=FirstArm)
         {
@@ -236,6 +248,19 @@ void AFogRun::BuildRepairRoom(int Map)
     if(Map==0)Build(FTransform::Identity,FogRoom::YardNorthModels,FogRoom::YardNorthSolids);
     else Build(FTransform::Identity,FogRoom::YardBasinModels,FogRoom::YardBasinSolids);
     if(!bMapFault)Build(FogRoom::FreightFrame(Map),FogRoom::FreightModels,FogRoom::FreightSolids());
+    if(Map==1&&!bMapFault)
+    {
+        const auto Install=[&](FTransform Origin,const TCHAR* Name,const auto& Walls)
+        {
+            const FogRoom::FRoomMesh Parts[]={{Name,FVector::ZeroVector,0,true}};
+            if(!bMapFault)Build(Origin,Parts,Walls);
+        };
+        Install(FTransform::Identity,TEXT("SM_BasinMains"),FogRoom::BasinMainsWalls);
+        for(int I=0;I<2;++I)
+            Install(FogRoom::PumpHall(I),TEXT("SM_BasinService"),FogRoom::BasinServiceWalls);
+        Install(FogRoom::PumpHall(0),TEXT("SM_BasinOffice"),FogRoom::BasinOfficeWalls);
+        Install(FogRoom::PumpHall(1),TEXT("SM_BasinToolDesk"),FogRoom::BasinToolDeskWalls);
+    }
     const auto Lockup=FogRoom::LockupFrame(Map);
     if(!bMapFault)Build(Lockup,FogRoom::LockupModels,FogRoom::LockupSolids());
     if(!bMapFault)FogRoom::LightLockers(*this,Lockup);
@@ -352,8 +377,14 @@ void AFogRun::StockRepairRoom()
             Put(FogRoom::FirstArm+Drawer,{ShoreSidearm(Round.MapId)},Arms)&&
             Put(FogRoom::FirstArm+Table,{Kind(Primary,Loose)},Arms);
     };
-    auto Shops=[&]()
+    auto Worksites=[&]()
     {
+        if(Round.MapId==1)
+        {
+            FRandomStream Pump(int32(uint32(Round.Seed)^0x664510b1u));
+            return Put(FogRoom::FirstPump,{Lenses,Cloth},Pump)&&
+                Put(FogRoom::FirstPump+1,{Regulator,Clasps},Pump);
+        }
         if(Round.MapId!=0)return true;
         FRandomStream Retail(int32(uint32(Round.Seed)^0x241bb431u));
         return Put(FogRoom::FirstMarket,{Clasps,Regulator},Retail)&&
@@ -372,7 +403,7 @@ void AFogRun::StockRepairRoom()
             Stock(EPlace::Market,{CareGauze,CareRelief,CareSeal})&&
             Stock(EPlace::Office,{Clasps,Regulator,Lenses})))&&Yard()&&
         Put(FogRoom::FirstFreight+Outside.RandRange(0,int(UE_ARRAY_COUNT(FogRoom::FreightSlots))-1),
-            {0,1,2,Cloth,Clasps,Regulator},Outside)&&Armory()&&Shops();
+            {0,1,2,Cloth,Clasps,Regulator},Outside)&&Armory()&&Worksites();
     if(!Ready)
     {
         bMapFault=true;
@@ -466,7 +497,7 @@ bool FogRoom::CheckMap(AFogRun& Run)
             ++Cases;
             continue;
         }
-        if(C.RoomSlot>=EndSlots||(S.MapId!=0&&C.RoomSlot>=FirstMarket)||(C.RoomSlot>=FirstNorth&&C.RoomSlot<FirstFreight&&int(C.RoomSlot>=FirstBasin)!=S.MapId)||
+        if(C.RoomSlot>=EndSlots||(C.RoomSlot>=FirstMarket&&int(C.RoomSlot>=FirstPump)!=S.MapId)||(C.RoomSlot>=FirstNorth&&C.RoomSlot<FirstFreight&&int(C.RoomSlot>=FirstBasin)!=S.MapId)||
             Used.Contains(C.RoomSlot)||
             C.Serial<Fog::FirstDrop||C.Contents.Num()+C.Extras.Num()!=1||C.Equipment||
             P->Inserts.Num()!=1||!P->Inserts[0]->IsVisible()||!P->Inserts[0]->GetStaticMesh()||

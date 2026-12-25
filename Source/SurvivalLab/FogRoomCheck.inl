@@ -18,7 +18,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeRepair")))
     auto Visible=[](const AFogPoint* Spot)
     {return Spot&&Spot->Inserts.Num()==1&&Spot->Inserts[0]->IsVisible();};
     const int First=Fog::FirstDrop;
-    const int ArmId=First+FogRoom::Stocked(S.MapId)-FogRoom::MarketCount(S.MapId)-FogRoom::ArmCount;
+    const int ArmId=First+FogRoom::Stocked(S.MapId)-FogRoom::WorksiteCount(S.MapId)-FogRoom::ArmCount;
     const int CargoId=ArmId-FogRoom::FreightCount;
     const int YardStart=CargoId-FogRoom::YardCount;
     auto CheckYard=[&](bool Restored)

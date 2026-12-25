@@ -12,8 +12,8 @@ struct FFogSpec;
 namespace FogRoom
 {
     inline constexpr int32 YardCount=4, FreightCount=1, ArmCount=3, VacantCases=7;
-    inline constexpr int32 MarketCount(int Map){return Map==0?4:0;}
-    inline constexpr int32 Stocked(int Map){return (Map==0?9:6)+YardCount+FreightCount+ArmCount+MarketCount(Map);}
+    inline constexpr int32 WorksiteCount(int Map){return Map==0?4:(Map==1?2:0);}
+    inline constexpr int32 Stocked(int Map){return (Map==0?9:6)+YardCount+FreightCount+ArmCount+WorksiteCount(Map);}
     bool ArrangeCases(AFogRun& Run,bool Restore);
     int Width(int Slot);
     const TCHAR* Source(int Slot);
