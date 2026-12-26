@@ -477,8 +477,8 @@ TArray<FVector> FogRoom::Route(const AFogRun& Run,const FVector& Start,int Id,bo
 
 // Verify the authored caches separately from the floor displays. This also
 // catches a missing mesh or a second item pushed into the same slot.
-#if !UE_BUILD_SHIPPING
 FTransform FogRoom::MapFrame(int Map){return Places[Map].Frame();}
+#if !UE_BUILD_SHIPPING
 FVector FogRoom::StandAt(int Map,int Slot){return SlotFrame(Map,Slot).TransformPosition(SlotAt(Slot).Stand);}
 bool FogRoom::CheckMap(AFogRun& Run)
 {
