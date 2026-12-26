@@ -134,8 +134,10 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         const bool Safe=Ch->bRangeSafe;
         // The three fixed target lanes are independent of the player's sight setting.
         const auto Drop=Run->Near(Me);
-        Run->PreviewSite=INDEX_NONE;
         const FString Take=Drop>=Fog::FirstDrop&&PC->Page==EFogPage::Field?FogKeys::Prompt(PC,Run->PickupPrompt(Drop)):FString();
+        // PickupPrompt compares against the previous frame while the head leans.
+        // Clear only after it has had the chance to confirm this exact drop.
+        if(Take.IsEmpty()||Run->PreviewSite!=Drop||Run->PreviewFrame!=GFrameCounter)Run->PreviewSite=INDEX_NONE;
         const int32 Supply=Run->SightingSupply();
         const FString Refill=!Take.IsEmpty()?Take:Drop>=Fog::FirstDrop?PC->KeyName(EKeys::F)+TEXT("  查看地面物品"):
             Supply==INDEX_NONE?FString():PC->KeyName(EKeys::F)+FString::Printf(TEXT("  补 %d 发到快取"),FogStore::Rounds(Supply));
