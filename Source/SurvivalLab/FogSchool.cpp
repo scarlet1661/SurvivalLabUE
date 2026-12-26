@@ -31,7 +31,20 @@ bool AFogRun::FitSchool(ULevel& Chunk,FVector Origin)
     M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     if(!M->SetStaticMesh(Wing))return false;
     Params.bDeferConstruction=true;
-    for(const auto& Part:FogSchool::Parts)
+    // Each set culls separately. All five sets share the wing's schoolyard datum.
+    for(const TCHAR* Name:{TEXT("Belfry"),TEXT("Goals"),TEXT("Intake"),TEXT("Lesson"),TEXT("Stores")})
+    {
+        const FString TrimPath=FString::Printf(TEXT("/Game/Ridge/Field/SM_School%s.SM_School%s"),Name,Name);
+        auto* Trim=LoadObject<UStaticMesh>(nullptr,*TrimPath);
+        if(!Trim)return false;
+        auto* Piece=NewObject<UStaticMeshComponent>(Host,NAME_None,RF_Transient);
+        Piece->SetMobility(EComponentMobility::Movable);
+        Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        if(!Piece->SetStaticMesh(Trim))return false;
+        Piece->SetupAttachment(M);
+        Piece->RegisterComponent();
+    }
+    auto Block=[&](const FogSchool::FPart& Part)
     {
         const FTransform Pose(Origin+Part.Center);
         auto* Wall=GetWorld()->SpawnActor<ARidgeBarrier>(ARidgeBarrier::StaticClass(),Pose,Params);
@@ -39,6 +52,14 @@ bool AFogRun::FitSchool(ULevel& Chunk,FVector Origin)
         Wall->HalfSize=Part.Half;
         Wall->Lane=INDEX_NONE;
         Wall->FinishSpawning(Pose);
+        return true;
+    };
+    for(const auto& Part:FogSchool::Parts)if(!Block(Part))return false;
+    for(int Side:{-1,1})
+    {
+        const double X=-330.+1460.*Side;
+        if(!Block({{X+155.*Side,1750,154},{18,18,154}})||
+           !Block({{X-120.*Side,1750,345},{4,90,54}}))return false;
     }
     for(const auto& P:FogSchool::Lamps)
     {

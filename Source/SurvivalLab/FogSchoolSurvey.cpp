@@ -10,6 +10,8 @@
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/World.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/Level.h"
 
 #if !UE_BUILD_SHIPPING
 void FogSchoolSurvey(ARidgeController& PC)
@@ -68,6 +70,24 @@ void FogSchoolSurvey(ARidgeController& PC)
                 FString::Printf(TEXT("school tread height and clearance %d"),I)))return;
         }
         for(auto& P:S.Runners)if(P.Body.IsValid())Q.AddIgnoredActor(P.Body.Get());
+        int32 Fittings=0;
+        for(const AActor* A:PC.GetWorld()->PersistentLevel->Actors)
+        {
+            if(!IsValid(A)||!A->ActorHasTag(TEXT("SchoolWing")))continue;
+            TInlineComponentArray<UStaticMeshComponent*> Parts(A);
+            for(const auto* Part:Parts)if(Part->GetStaticMesh()&&Part->IsRegistered()&&Part->IsVisible()&&
+                Part->GetStaticMesh()->GetName().StartsWith(TEXT("SM_School"))&&Part->GetComponentLocation().IsNearlyZero())++Fittings;
+        }
+        if(!Guard(Fittings==6,TEXT("single campus wing with five visible aligned fittings")))return;
+        FHitResult Support;
+        if(!Guard(PC.GetWorld()->LineTraceSingleByChannel(Support,{1285,1610,165},{1285,1770,165},ECC_Pawn,Q)&&
+                  FMath::Abs(Support.ImpactPoint.Y-1732)<.5,TEXT("padded eastern goalpost blocks on its visible face")))return;
+        for(double X:{-1350.,-1520.})
+        {
+            FHitResult Block;
+            if(!Guard(!PC.GetWorld()->SweepSingleByChannel(Block,{X,-302,114},{X,-1015,114},FQuat::Identity,ECC_Pawn,
+                       FCollisionShape::MakeBox(FVector(58,110,107)),Q),TEXT("stretcher clears the relief entrance and the queue")))return;
+        }
         const FVector Dock[]={{4110,-355,70},{4110,-1450,70},{2920,-1450,70},{2920,-2120,70}};
         for(int I=1;I<4;++I)
         {
@@ -84,7 +104,7 @@ void FogSchoolSurvey(ARidgeController& PC)
     Last=Here;
     struct FStop{FVector At;const TCHAR* Frame=nullptr;FVector View=FVector::ZeroVector;bool bDoor=false;};
     const FStop Route[]={
-        {{-4650,170,0}},{{-1350,170,0},TEXT("01-aid"),{-1350,-1020,232}},{{-1350,-715,0},TEXT("02-register"),{-1340,-2190,149}},
+        {{-4650,170,0},TEXT("00-approach"),{2060,-760,336}},{{-1350,170,0},TEXT("01-aid"),{-1350,-1020,232}},{{-1350,-715,0},TEXT("02-register"),{-1340,-2190,149}},
         {{-1350,0,0}},{{2020,0,0},TEXT("03-school"),{3050,-942,340}},{{3030,0,0}},
         {{3030,-1410,0},TEXT("04-stores"),{2960,-2400,194}},{{2910,-1410,0}},{{2910,-1925,0},TEXT("05-racks"),{3430,-2460,167}},
         {{2910,-1445,0},TEXT("06-dock"),{3990,-1320,195}},{{1707,-1445,0},TEXT("07-stairs"),{1707,-2290,362}},
@@ -93,7 +113,10 @@ void FogSchoolSurvey(ARidgeController& PC)
         {{2650,-1956,432},TEXT("11-class"),{3620,-2190,578}},{{3700,-1956,432},TEXT("12-seats"),{2640,-2110,531}},
         {{2650,-1956,432}},{{2650,-1280,432},TEXT("13-window"),{2650,-700,514}},
         {{1996,-1280,432},TEXT("14-down"),{1996,-2210,522}},{{1996,-2360,216}},{{1707,-2360,216}},{{1707,-1450,0}},
-        {{3020,-1450,0},TEXT("15-exit"),{3000,-912,211}},{{3020,0,0}},{{3020,1000,0},TEXT("16-yard"),{810,1490,153}}
+        {{3020,-1450,0},TEXT("15-exit"),{3000,-912,211}},{{3020,0,0}},{{3020,1000,0},TEXT("16-yard"),{810,1490,153}},
+        {{2830,1570,0},TEXT("17-clock"),{2855,-1066,518}},
+        {{2000,1420,0},TEXT("18-basket"),{681,1720,214}},
+        {{-355,1420,0},TEXT("19-return"),{-1272,-670,187}}
     };
     if(Phase>int(UE_ARRAY_COUNT(Route)))
     {
