@@ -202,6 +202,52 @@ void FogSignSurvey(ARidgeController& PC)
         if(Phase==1)for(const auto& C:S.Caches)
             UE_LOG(LogTemp,Display,TEXT("CARGO_SITE id=%d at=%s"),C.Serial,*C.Position.ToString());
     }
+    const bool Hall=Field==Fog::Hall&&FParse::Param(FCommandLine::Get(),TEXT("HallSurvey"));
+    if(Hall)
+    {
+        if(Phase==1)
+        {
+            int Lining=0,Shades=0;
+            for(const auto& Entry:PC.GetWorld()->PersistentLevel->Actors)
+            {
+                auto* A=Entry.Get();
+                if(!IsValid(A)||!A->ActorHasTag(TEXT("DispatchUpper")))continue;
+                TInlineComponentArray<UStaticMeshComponent*> Panels(A);
+                for(auto* Part:Panels)if(Part->ComponentHasTag(TEXT("HallLining")))
+                {
+                    ++Lining;
+                    if(!Guard(Part->IsRegistered()&&Part->GetStaticMesh()&&Part->IsVisible()&&!Part->IsCollisionEnabled()&&
+                        Part->GetRelativeTransform().Equals(FTransform::Identity),TEXT("lining seated clear of collision")))return;
+                }
+                TInlineComponentArray<USpotLightComponent*> Spots(A);
+                for(auto* Lamp:Spots)if(Lamp->ComponentHasTag(TEXT("DispatchTube")))
+                {
+                    ++Shades;
+                    if(!Guard(Lamp->GetForwardVector().Z<-.94&&(Lamp->GetComponentLocation().X< -400.?
+                        (Lamp->CastShadows||Lamp->AttenuationRadius<=187.f):Lamp->GetComponentLocation().Z-Lamp->AttenuationRadius>392.),
+                        TEXT("upper cones do not reach the floor below")))return;
+                }
+            }
+            if(!Guard(Lining==3&&Shades==24,TEXT("one set of three floors and 24 shielded lamps")))return;
+        }
+        Shots.Reset();
+        Shots.Add({TEXT("01-lobby"),{-210,0,0},{1020,0,136}});
+        Shots.Add({TEXT("02-wicket"),{312,-32,0},{1150,590,138}});
+        Shots.Add({TEXT("03-card"),{1180,80,0},{1970,590,134}});
+        Shots.Add({TEXT("04-file"),{2221,1430,0},{3230,1360,119}});
+        Shots.Add({TEXT("05-down"),{2110,0,0},{3220,0,-126}});
+        Shots.Add({TEXT("06-half"),{2861,-20,-160},{3710,65,-199}});
+        Shots.Add({TEXT("07-below"),{3540,-6,-320},{4810,0,-192}});
+        Shots.Add({TEXT("08-return"),{4610,59,-320},{3350,-20,-151}});
+        Shots.Add({TEXT("09-up"),{3535,0,-320},{2460,0,126}});
+        Shots.Add({TEXT("10-rail"),{2785,14,-128},{2430,-170,158}});
+        Shots.Add({TEXT("11-above"),{-511,-718,0},{-509,-1460,371}});
+        Shots.Add({TEXT("12-landing"),{-718,-1510,252},{-740,-940,631}});
+        Shots.Add({TEXT("13-dispatch"),{-150,-660,504},{1100,-750,595}});
+        Shots.Add({TEXT("14-glazing"),{475,-1109,504},{860,-1790,640}});
+        Shots.Add({TEXT("15-back"),{-725,-705,504},{-726,-1450,339}});
+        Shots.Add({TEXT("16-below"),{-508,-1517,252},{-505,-778,86}});
+    }
     const bool Port=Field==Fog::Tiger&&FParse::Param(FCommandLine::Get(),TEXT("PortSurvey"));
     if(Port)
     {
@@ -331,6 +377,8 @@ void FogSignSurvey(ARidgeController& PC)
         if(FParse::Param(FCommandLine::Get(),TEXT("SurveyBeam"))&&
             !Guard(Ch->FindComponentByTag<USpotLightComponent>(TEXT("InspectionBeam"))!=nullptr,TEXT("lamp follows view")))return;
     }
+    if(Hall&&!Guard(FVector::Dist2D(Feet,P.Feet)<9.&&FMath::Abs(Feet.Z-P.Feet.Z)<10.&&Ch->GetCharacterMovement()->IsMovingOnGround(),
+        FString::Printf(TEXT("dispatch floor and headroom %s"),P.Label)))return;
     if(Port&&!Guard(FVector::Dist2D(Feet,P.Feet)<10.&&Ch->GetCharacterMovement()->IsMovingOnGround(),FString::Printf(TEXT("port street can be stood on %s"),P.Label)))return;
     if(Cargo&&!Guard(FVector::Dist2D(Feet,P.Feet)<8.&&Ch->GetCharacterMovement()->IsMovingOnGround()&&
         (I!=Shots.Num()-1||Ch->Stance==ERidgeStance::Prone),FString::Printf(TEXT("yard viewpoint %s"),P.Label)))return;

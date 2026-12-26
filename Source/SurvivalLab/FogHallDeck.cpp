@@ -1,7 +1,7 @@
 #include "FogHallDeck.h"
 #include "FogRun.h"
 #include "RidgeSession.h"
-#include "Components/PointLightComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Level.h"
 #include "Engine/World.h"
@@ -53,16 +53,45 @@ namespace FogHall
             B->HalfSize=Part.Half;B->Lane=INDEX_NONE;
             B->FinishSpawning(Pose);
         }
+        // Only the persistent hall host owns the trim. The street, quay, court
+        // and laboratory can all stream it at a different world offset.
+        for(const TCHAR* Asset:{TEXT("/Game/Ridge/Field/SM_HallRegister.SM_HallRegister"),
+                               TEXT("/Game/Ridge/Field/SM_HallSump.SM_HallSump"),
+                               TEXT("/Game/Ridge/Field/SM_HallGallery.SM_HallGallery")})
+        {
+            auto* Detail=LoadObject<UStaticMesh>(nullptr,Asset);
+            if(!Detail){UE_LOG(LogTemp,Warning,TEXT("HALL_FINISH missing %s"),Asset);continue;}
+            auto* Part=NewObject<UStaticMeshComponent>(Host,NAME_None,RF_Transient);
+            Part->SetMobility(EComponentMobility::Movable);
+            Part->SetupAttachment(M);
+            Part->SetStaticMesh(Detail);
+            Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Part->SetGenerateOverlapEvents(false);
+            Part->SetCanEverAffectNavigation(false);
+            Part->ComponentTags.Add(TEXT("HallLining"));
+            Part->RegisterComponent();
+        }
         for(const FVector& P:Lamps)
         {
-            auto* L=NewObject<UPointLightComponent>(Host,NAME_None,RF_Transient);
+            const bool Stair=P.X< -400;
+            const bool Wall=Stair&&P.Y< -880&&P.Y> -1350;
+            auto* L=NewObject<USpotLightComponent>(Host,NAME_None,RF_Transient);
             L->SetMobility(EComponentMobility::Movable);
-            L->SetCastShadows(false);
-            L->SetLightColor(FLinearColor(.93f,.96f,.88f));
-            L->SetIntensity(P.X< -400?1250.f:2590.f);
-            L->SetAttenuationRadius(P.X< -400?458.f:704.f);
-            L->SetSourceRadius(16.f);
-            L->SetWorldLocation(Offset+P);
+            // Short, downward pools. West stair sconces stop at their own
+            // flight, upper tubes stop short of the room below.
+            L->SetCastShadows(Stair&&!Wall);
+            L->SetLightColor(Stair?FLinearColor(.89f,.96f,1.f):FLinearColor(1.f,.87f,.68f));
+            L->SetIntensityUnits(ELightUnits::Candelas);
+            L->SetIntensity(Wall?(P.X > -612. ? 24.f : 13.f):Stair?68.f:185.f);
+            L->SetAttenuationRadius(Wall?187.f:Stair?414.f:372.f);
+            L->SetInnerConeAngle(Wall?34.f:Stair?35.f:48.f);
+            L->SetOuterConeAngle(Wall?63.f:Stair?62.f:70.f);
+            L->SetSourceRadius(8.f);
+            L->SetSourceLength(Wall?24.f:74.f);
+            L->SetSpecularScale(.33f);
+            const FVector Direction(Wall?(P.X> -612.? .34:-.34):0.,0.,-1.);
+            L->SetWorldLocationAndRotation(Offset+P,Direction.Rotation());
+            L->ComponentTags.Add(TEXT("DispatchTube"));
             L->RegisterComponent();
         }
         for(auto* A:Rows)

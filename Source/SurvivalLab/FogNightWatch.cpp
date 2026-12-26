@@ -103,13 +103,15 @@ void AFogRun::PrepareNight(TFunctionRef<UStaticMeshComponent*(const TCHAR*)> Mak
             auto In=[&](double X,double Y,double Z)
             {
                 const bool Wing=Y!=0.;
-                Lamp({X,Y,Z},{0,Wing?.24*FMath::Sign(Y):0.,-1},{1.f,.92f,.79f},
-                    Z<0?32.f:Wing?44.f:65.f,Y==0.&&(X==132.||X==2280.||X==4380.));
+                const auto Colour=Z<0?FLinearColor(.68f,.9f,1.f):Y>0.?FLinearColor(1.f,.79f,.53f):FLinearColor(1.f,.94f,.82f);
+                Lamp({X,Y,Z},{0,Wing?.16*FMath::Sign(Y):0.,-1},Colour,
+                    Z<0?52.f:Wing?62.f:58.f,Y==0.&&(X==132.||X==2280.||X==4380.));
                 auto* Tube=YardLamps.Last().Get();
                 Tube->SetSourceLength(84.f);
                 Tube->SetOuterConeAngle(Wing?71.f:61.f);
                 Tube->SetInnerConeAngle(Wing?39.f:27.f);
-                Tube->SetAttenuationRadius(Z<0?502.f:Wing?934.f:724.f);
+                Tube->SetAttenuationRadius(Z<0?478.f:Wing?764.f:681.f);
+                Tube->SetSpecularScale(.33f);
             };
             In(-660,0,363);
             for(int X:{132,940,1670,2280})In(X,0,360);
@@ -133,7 +135,14 @@ void AFogRun::PrepareNight(TFunctionRef<UStaticMeshComponent*(const TCHAR*)> Mak
                 Guide({1150.,1130.*Side,352.},{1270.,1784.*Side,189.},48,959);
             }
             Guide({4850,0,-59},{5110,0,-108},21,460);
-            for(int Side:{-1,1})Guide({334,0,369},{475.,542.*Side,319.},71,816);
+            for(int Side:{-1,1})
+            {
+                Guide({334,0,369},{475.,542.*Side,304.},71,816);
+                // Both entrances must be readable on the way back from B1.
+                Lamp({1670,0,353},{300.,533.*Side,-252.},Side>0?FLinearColor(1.f,.74f,.44f):FLinearColor(.8f,.95f,1.f),148.f);
+                YardLamps.Last()->SetOuterConeAngle(30.f);
+                YardLamps.Last()->SetAttenuationRadius(921.f);
+            }
             auto Street=[&](double X,double Y,int Side){Lamp({X,Y-108.*Side,534.},{0,-.34*Side,-1.},{1.f,.78f,.53f});};
             for(int Side:{-1,1})
             {
