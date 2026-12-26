@@ -66,6 +66,7 @@ void ARidgeController::ViewPage(EFogPage NewPage)
         if(Page==EFogPage::Presets)if(auto* V=Voyage())V->PresetPane.Open=false;
         if(NewPage!=EFogPage::SellConfirm&&NewPage!=EFogPage::Market)if(auto* V=Voyage())V->Cart.Clear();
         DepartureReason.Reset();
+        VideoSheet.Close(*this);CancelKeyExchange();
         AwaitingKey=EKeys::Invalid;KeyGroup=INDEX_NONE;bRestoreKeys=false;KeyFeedback.Reset();
         GunTarget={};GunStock.Reset();GunChoice=INDEX_NONE;bGunDrag=false;
     }
@@ -346,7 +347,8 @@ bool ARidgeController::FogKey(FKey K)
     }
     if(EditingKeys()&&K!=EKeys::LeftMouseButton)
     {
-        if(K==EKeys::Escape||K==EKeys::K)KeyPanelAction(-1);
+        if(SwapFrom.IsValid()&&K==EKeys::Enter)KeyPanelAction(-3);
+        else if(K==EKeys::Escape||K==EKeys::K)KeyPanelAction(-1);
         else if(K==EKeys::Tab)KeyPanelAction(-10-(KeyGroup+1)%4);
         return true;
     }
@@ -622,13 +624,8 @@ bool ARidgeController::FogKey(FKey K)
         }
         if(Page==EFogPage::Settings)
         {
-            if(ViewKey(K))return true;
-            if(K==EKeys::O)CompassSetting(true);
-            else if(Back||Ok||K==EKeys::P)ViewPage(EFogPage::Depot);
+            if(Back||Ok||K==EKeys::P)ViewPage(EFogPage::Depot);
             else if(K==EKeys::Home)ViewPage(EFogPage::ExitGame);
-            else if(Prev||Next)StepSensitivity(Next);
-            else if(Up||Down)SetMix(Volume+(Down?-.1f:.1f));
-            V->Volume=Volume;
             return true;
         }
         if(Page==EFogPage::Contracts)
@@ -816,13 +813,9 @@ bool ARidgeController::FogKey(FKey K)
         }
         if(Page==EFogPage::Pause)
         {
-            if(ViewKey(K))return true;
-            if(K==EKeys::O)CompassSetting(true);
-            else if(Ok)ViewPage(EFogPage::Field);
+            if(Ok)ViewPage(EFogPage::Field);
             else if(K==EKeys::F1)ViewPage(EFogPage::Instructions);
             else if(K==EKeys::Home)ViewPage(EFogPage::Confirm);
-            else if(Prev||Next)StepSensitivity(Next);
-            else if(Up||Down)SetMix(Volume+(Down?-.1f:.1f));
             return true;
         }
         if(K==EKeys::Tab||K==EKeys::M||K==EKeys::F1||K==EKeys::B||K==EKeys::U)

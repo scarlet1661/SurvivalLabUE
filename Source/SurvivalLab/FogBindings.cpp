@@ -164,11 +164,30 @@ bool ARidgeController::SaveBindings(const TMap<FKey,FKey>& Proposed)
     UE_LOG(LogTemp,Warning,TEXT("Could not save field key bindings"));
     return false;
 }
+void ARidgeController::CancelKeyExchange()
+{
+    SwapFrom=SwapWith=SwapPhysical=EKeys::Invalid;
+}
+
 void ARidgeController::KeyPanelAction(int32 Command)
 {
     if(Page!=EFogPage::Pause&&Page!=EFogPage::Settings)return;
     KeyFeedback.Reset();
     AwaitingKey=EKeys::Invalid;
+    if(SwapFrom.IsValid())
+    {
+        if(Command==-3&&Assigned(FieldBindings,SwapWith)==SwapPhysical)
+        {
+            const FKey Original=Assigned(FieldBindings,SwapFrom);
+            auto Candidate=FieldBindings;
+            auto MoveKey=[&](FKey A,FKey B){if(A==B)Candidate.Remove(A);else Candidate.Add(A,B);};
+            MoveKey(SwapFrom,SwapPhysical);MoveKey(SwapWith,Original);
+            if(!SaveBindings(Candidate))KeyFeedback=TEXT("保存失败，保留原按键。");
+            else KeyFeedback=FString(Definition(SwapFrom)->Name)+TEXT("   ")+Caption(SwapPhysical)+
+                TEXT("     /     ")+Definition(SwapWith)->Name+TEXT("   ")+Caption(Original);
+        }
+        CancelKeyExchange();return;
+    }
     if(Command==-2)
     {
         if(!bRestoreKeys){bRestoreKeys=true;KeyFeedback=TEXT("再次点恢复默认，重置全部操作。");return;}
@@ -226,19 +245,18 @@ bool ARidgeController::BindingEvent(const FInputKeyEventArgs& Event,FKey& Out)
             KeyFeedback=TEXT("请使用未占用的小键盘数字或标点。Esc 保留。");
             return true;
         }
-        auto Set=[&](FKey Action,FKey Physical)
+        if(Other&&Other->Action!=AwaitingKey)
         {
-            if(Action==Physical)Next.Remove(Action);
-            else Next.Add(Action,Physical);
-        };
-        const bool SwapKeys=Other&&Other->Action!=AwaitingKey;
-        if(SwapKeys)Set(Other->Action,Old);
-        Set(AwaitingKey,NewKey);
-        if(Old!=NewKey&&!SaveBindings(Next))KeyFeedback=TEXT("保存失败，保留原按键。");
+            SwapFrom=AwaitingKey;SwapWith=Other->Action;SwapPhysical=NewKey;
+            KeyFeedback=Caption(NewKey)+TEXT(" 已用于「")+Other->Name+TEXT("」。交换后    ")+
+                Definition(SwapFrom)->Name+TEXT("  ")+Caption(NewKey)+TEXT("     /     ")+Other->Name+TEXT("  ")+Caption(Old);
+        }
         else
         {
-            KeyFeedback=FString(Definition(AwaitingKey)->Name)+TEXT("   ")+Caption(NewKey);
-            if(SwapKeys)KeyFeedback+=TEXT("     /     ")+FString(Other->Name)+TEXT("   ")+Caption(Old);
+            if(AwaitingKey==NewKey)Next.Remove(AwaitingKey);
+            else Next.Add(AwaitingKey,NewKey);
+            if(Old!=NewKey&&!SaveBindings(Next))KeyFeedback=TEXT("保存失败，保留原按键。");
+            else KeyFeedback=FString(Definition(AwaitingKey)->Name)+TEXT("   ")+Caption(NewKey);
         }
         AwaitingKey=EKeys::Invalid;
         return true;
@@ -304,7 +322,17 @@ void ARidgeHUD::KeyPanel(ARidgeController* PC)
         Type(TEXT("当前版本未接入聊天频道。"),X+132,Y+282,600,18,Paper);
     }
     Panel(X+32,Y+555,868,1,Rule);
-    const FString Help=PC->AwaitingKey.IsValid()?TEXT("按新键，冲突时互换    Backspace 恢复此项    Esc 取消"):
+    if(PC->SwapFrom.IsValid())
+    {
+        Buttons.Reset();
+        Type(PC->KeyFeedback,X+34,Y+576,862,17,Warm,Heavy);
+        Box(X+32,Y+599,380,42,TEXT("Esc   保留原按键"),EKeys::F10);
+        Buttons.Last().Index=-1;
+        Box(X+429,Y+599,471,42,TEXT("Enter   交换两项并保存"),EKeys::F10,true);
+        Buttons.Last().Index=-3;
+        return;
+    }
+    const FString Help=PC->AwaitingKey.IsValid()?TEXT("按新键，冲突时需确认    Backspace 恢复此项    Esc 取消"):
         PC->KeyGroup==3?TEXT("Tab 切换分类"):PC->bPointerHints?TEXT("点击要修改的操作"):TEXT("Tab 切换分类，点选操作改键");
     Type(PC->KeyFeedback.IsEmpty()?Help:PC->KeyFeedback,X+34,Y+576,862,16,PC->KeyFeedback.IsEmpty()?Paper:Warm);
     Box(X+32,Y+599,380,42,PC->bRestoreKeys?TEXT("确认恢复全部默认按键"):TEXT("恢复默认按键"),EKeys::F10,PC->bRestoreKeys);

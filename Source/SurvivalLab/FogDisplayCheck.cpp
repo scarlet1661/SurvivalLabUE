@@ -90,6 +90,7 @@ void ARidgeController::DisplayBench()
         if(!Check(GetWorld()->GetGameViewport()&&!GetWorld()->GetGameViewport()->EngineShowFlags.Wireframe,TEXT("ordinary shaded view")))return;
         TakeFrame(Name);Advance(NextStage);
     };
+#include "FogScreenCheck.inl"
     if(!InFog())
     {
         if(Stage==0&&Elapsed<.69f)return;

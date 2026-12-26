@@ -90,6 +90,7 @@ void ARidgeController::BeginPlay()
 }
 void ARidgeController::EndPlay(const EEndPlayReason::Type Why)
 {
+    VideoSheet.Close(*this);
     CloseNews(false);
     StopPlayback();
     if(IsValid(Quarters)&&!bChangingWorld&&Why!=EEndPlayReason::LevelTransition)Quarters->TrackPage(true);
@@ -149,6 +150,8 @@ void ARidgeController::CompassSetting(bool Toggle)
     if(!FPaths::FileExists(Path))return;
     FConfigFile File;
     File.Read(Path);
+    int32 Percent=0;
+    if(File.GetInt(TEXT("Display"),TEXT("MixPercent"),Percent)&&Percent>=0&&Percent<=100)Volume=Percent/100.f;
     File.GetBool(TEXT("Display"),TEXT("Compass"),bCompass);
     File.GetBool(TEXT("Display"),TEXT("LargePrint"),bLargePrint);
     File.GetBool(TEXT("Display"),TEXT("DepartureHints"),bDepartureHints);
@@ -174,10 +177,11 @@ void ARidgeController::StepSensitivity(bool Increase,bool ShowValue)
     SaveDisplay();
 }
 
-void ARidgeController::SaveDisplay()
+bool ARidgeController::SaveDisplay()
 {
+    bSettingsUnsaved=true;
     const FString Base=AppearanceFile();
-    if(Base.IsEmpty())return;
+    if(Base.IsEmpty())return false;
     const FString Path=FPaths::ChangeExtension(Base,TEXT("hud.ini"));
     FConfigFile File,ReadBack;
     if(FPaths::FileExists(Path))File.Read(Path);
@@ -187,10 +191,12 @@ void ARidgeController::SaveDisplay()
     File.SetInt64(TEXT("Display"),TEXT("HorizontalFOV"),ViewDegrees);
     const int32 Tick=FMath::RoundToInt(Sensitivity*10.f);
     File.SetInt64(TEXT("Display"),TEXT("MouseTenths"),Tick);
+    const int32 Mix=FMath::RoundToInt(Volume*100.f);
+    File.SetInt64(TEXT("Display"),TEXT("MixPercent"),Mix);
     FString Contents;
     File.WriteToString(Contents);
     bool Check=!bCompass,Show=!bDepartureHints,Large=!bLargePrint;
-    int32 Lens=0,Mouse=0;
+    int32 Lens=0,Mouse=0,ReadMix=-1;
     const FString Temp=Path+TEXT(".tmp");
     auto& Files=IFileManager::Get();
     const bool Saved=!Contents.IsEmpty()&&FFileHelper::SaveStringToFile(Contents,*Temp,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
@@ -200,12 +206,16 @@ void ARidgeController::SaveDisplay()
         !ReadBack.GetBool(TEXT("Display"),TEXT("DepartureHints"),Show)||Show!=bDepartureHints||
        !ReadBack.GetInt(TEXT("Display"),TEXT("HorizontalFOV"),Lens)||Lens!=ViewDegrees||
        !ReadBack.GetInt(TEXT("Display"),TEXT("MouseTenths"),Mouse)||Mouse!=Tick||
+       !ReadBack.GetInt(TEXT("Display"),TEXT("MixPercent"),ReadMix)||ReadMix!=Mix||
        !Files.Move(*Path,*Temp,true))
     {
         Files.Delete(*Temp,false);
         Notice(TEXT("设置已生效，但未能保存到本机。"));
         UE_LOG(LogTemp,Warning,TEXT("Failed to persist display choices"));
+        return false;
     }
+    bSettingsUnsaved=false;
+    return true;
 }
 
 void ARidgeController::SetViewDegrees(int32 Angle)
@@ -281,6 +291,8 @@ void ARidgeController::CycleAppearance()
 void ARidgeController::OnUnPossess(){ResetHeld();Super::OnUnPossess();}
 void ARidgeController::LostFocus()
 {
+    if(VideoSheet.Preview())VideoSheet.Undo(*this,TEXT("切换窗口，已还原"));
+    if(SwapFrom.IsValid()){CancelKeyExchange();KeyFeedback.Reset();}
     if(bTesting)return;
     NewsFocus(true);
     Bay->TrackFocus(false);
@@ -317,6 +329,7 @@ void ARidgeController::SetMix(float Level)
 {
     if(!FMath::IsFinite(Level))return;
     Volume=FMath::Clamp(Level,0.f,1.f);
+    if(auto* V=Voyage())V->Volume=Volume;
     if(auto Device=GetWorld()->GetAudioDevice())Device->SetTransientPrimaryVolume(Volume);
 }
 void ARidgeController::SetupInputComponent()
@@ -473,6 +486,8 @@ void ARidgeController::Key(FKey K)
         if((PersonalVitals||K==EKeys::F3)&&PersonalKey(K))return;
         if(Quarters&&Quarters->Route(K))return;
         if(Bay&&Bay->Key(K,true))return;
+        // The locker and party overlays also set bMenu. They route their own keys first.
+        if((Page==EFogPage::Settings||Page==EFogPage::Pause||bMenu)&&!EditingKeys()&&SettingsInput(K))return;
         if(FogKey(K))return;
     }
     if(K==EKeys::Escape)
@@ -490,10 +505,7 @@ void ARidgeController::Key(FKey K)
     if(K==EKeys::Tab&&!bMenu){ToggleBag();return;}
     if(bMenu)
     {
-        if(ViewKey(K))return;
         if(K==EKeys::Enter){SetMenu(false);}
-        if(K==EKeys::Left||K==EKeys::Right)StepSensitivity(K==EKeys::Right);
-        if(K==EKeys::Down||K==EKeys::Up)SetMix(Volume+(K==EKeys::Down?-.1f:.1f));
         if(K==EKeys::Home){SetMenu(false);Ch->ServerResetLane(-1);}
         if(K==EKeys::F){UKismetSystemLibrary::QuitGame(this,this,EQuitPreference::Quit,false);}
         return;
@@ -738,6 +750,7 @@ void ARidgeController::ApplyLook(float Dt)
 void ARidgeController::TickActor(float Dt,ELevelTick Kind,FActorTickFunction& Fn)
 {
     Super::TickActor(Dt,Kind,Fn);
+    if(VideoSheet.Open()&&IsLocalController())VideoSheet.Update(*this);
     if(NewsAt<0&&(!PersonalStory||!PersonalStory->Active())&&Quarters&&IsLocalController()&&!bChangingWorld)Quarters->TrackPage();
     if(Kind==LEVELTICK_PauseTick&&IsLocalController()&&!bChangingWorld&&!InFog()&&
         (Page==EFogPage::Depot||Page==EFogPage::Loadout||Page==EFogPage::Warehouse))

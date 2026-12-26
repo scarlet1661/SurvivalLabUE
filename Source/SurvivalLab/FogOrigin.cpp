@@ -219,8 +219,7 @@ void UFogOrigin::Key(ARidgeController& PC,FKey Button)
     {
         if(Button==EKeys::Left||Button==EKeys::Right)
         {
-            PC.SetMix(PC.Volume+(Button==EKeys::Left?-.05f:.05f));
-            if(PC.Voyage())PC.Voyage()->Volume=PC.Volume;
+            PC.StepMix(Button==EKeys::Left?-.05f:.05f);
         }
         return;
     }

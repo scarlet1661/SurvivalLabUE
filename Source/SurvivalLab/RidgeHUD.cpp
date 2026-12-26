@@ -657,15 +657,18 @@ void ARidgeHUD::Guide(ARidgeController* PC,ARidgeCharacter* Ch)
     using namespace FogStyle;
     if(PC->bMenu)
     {
-        const float X=(Width-718)*.5f,Y=(Height-443)*.5f;
-        PaperWindow(X,Y,718,443,TEXT("基地设置"),TEXT("训练计时继续"));
+        if(PC->VideoSheet.Open()){ScreenPanel(PC);return;}
+        const float X=(Width-718)*.5f,Y=(Height-493)*.5f;
+        PaperWindow(X,Y,718,493,TEXT("基地设置"),TEXT("训练计时继续"));
         Controls(X+38,Y+96,642,PC);
         Panel(X+38,Y+249,642,1,Rule);
         Box(X+38,Y+270,409,52,TEXT("Esc  继续训练并释放鼠标"),EKeys::Escape,true);
         Box(X+457,Y+270,223,52,PC->bLargePrint?TEXT("T  文字    加大"):TEXT("T  文字    标准"),EKeys::T,PC->bLargePrint);
         Box(X+38,Y+333,315,45,TEXT("Home  重置本圈"),EKeys::Home);
         Box(X+365,Y+333,315,45,TEXT("F  退出游戏"),EKeys::F);
-        Type(TEXT("点击空地或按 L 再次控制视角。"),X+39,Y+409,607,16,Ash);
+        Box(X+38,Y+391,315,42,TEXT("F4   窗口与分辨率"),EKeys::F4);
+        Box(X+365,Y+391,315,42,TEXT("R   恢复常规设置…"),EKeys::R);
+        Type(TEXT("调整后立即保存    /    点击空地或按 L 再次控制视角"),X+39,Y+462,641,16,Ash);
         return;
     }
     const float X=(Width-1152)*.5f,Y=(Height-650)*.5f;

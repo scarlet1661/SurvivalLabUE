@@ -6,6 +6,7 @@
 #include "FogStyle.h"
 #include "FogStorage.h"
 #include "FogDuty.h"
+#include "FogScreen.h"
 #include "RidgeController.generated.h"
 class ARidgeCharacter;
 class AFogRun;
@@ -254,7 +255,11 @@ public:
     bool ViewKey(FKey K);
     float LensDegrees(float AtDefault)const;
     void StepSensitivity(bool Increase,bool ShowValue=false);
-    void SaveDisplay();
+    bool SaveDisplay();
+    bool bSettingsUnsaved=false;
+    FFogScreen VideoSheet;
+    bool SettingsInput(FKey Key);
+    void StepMix(float Step);
     double OverviewFirst=-1.,OverviewEnd=-1.;
     void MapDoubleTap();
     bool OverviewVisible()const;
@@ -280,7 +285,8 @@ public:
     TMap<FKey,FKey> FieldBindings,PressedBindings;
     bool bPointerHints=false;
     FString GridDragHint()const;
-    FKey AwaitingKey;
+    FKey AwaitingKey,SwapFrom,SwapWith,SwapPhysical;
+    void CancelKeyExchange();
     int32 KeyGroup=INDEX_NONE;
     FString KeyFeedback;
     bool bRestoreKeys=false;
@@ -503,6 +509,8 @@ public:
     void Plate(float X,float Y,float W,float H,FLinearColor Tint,float Cut=10.f);
     void Controls(float X,float Y,float W,ARidgeController* PC);
     void KeyPanel(ARidgeController* PC);
+    void Preferences(ARidgeController* PC,AFogRun* Run);
+    void ScreenPanel(ARidgeController* PC);
     void NavBar(ARidgeController* PC,float X,float Y,float W);
     void StatusBand(float X,float Y,float W,const FString& S,FLinearColor Color);
     void StockArt(int32 Kind,float X,float Y,float Size);

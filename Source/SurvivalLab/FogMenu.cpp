@@ -87,20 +87,5 @@ void ARidgeHUD::FogMenu(ARidgeController* PC,AFogRun* Run)
         else ActionButton(X+791,Y+576,325,51,TEXT("Enter  返回行动"),EKeys::Enter);
         return;
     }
-    const float X=(Width-756)*.5f,Y=(Height-590)*.5f;
-    PaperWindow(X,Y,756,590,TEXT("行动暂停"),S.bPractice?TEXT("无损演练"):TEXT("正式行动"));
-    Glyph(Icon::Clock,X+37,Y+107,23,Brass);
-    Type(Location,X+74,Y+119,329,19,Ivory,Heavy);
-    Type(FString::Printf(TEXT("%d 件物资    /    %d 区"),W.Cargo.Num(),W.CountAreas()),X+422,Y+119,295,17,Paper,Body,1);
-    ActionButton(X+37,Y+161,682,60,TEXT("Enter  继续行动"),EKeys::Enter);
-    Box(X+37,Y+233,290,48,TEXT("F6  暂存本局并回训练场"),EKeys::F6);
-    Box(X+338,Y+233,184,48,TEXT("F1  操作指南"),EKeys::F1);
-    Box(X+533,Y+233,186,48,TEXT("K  按键设置"),EKeys::K);
-    Type(TEXT("暂存只在本次运行中有效。"),X+40,Y+308,280,16,Ash);
-    Box(X+322,Y+291,188,37,PC->bLargePrint?TEXT("T  文字    加大"):TEXT("T  文字    标准"),EKeys::T,PC->bLargePrint);
-    Box(X+520,Y+291,198,37,PC->bCompass?TEXT("O  指南针    开"):TEXT("O  指南针    关"),EKeys::O,PC->bCompass);
-    Panel(X+37,Y+338,682,1,Rule);
-    Controls(X+39,Y+343,678,PC);
-    Panel(X+37,Y+500,682,1,Rule);
-    Box(X+37,Y+510,682,51,TEXT("Home  放弃行动…"),EKeys::Home);
+    Preferences(PC,Run);
 }

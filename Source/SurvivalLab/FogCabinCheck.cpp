@@ -1243,9 +1243,12 @@ void ARidgeController::CabinBench()
             Drag(Ready(Cell+16),Ready(Cell+16));
             if(!Check(Room->InHand.Kind==Mag&&V->Selected.Packed.IsEmpty(),TEXT("simple click in drawer only selects")))return;
             Hotkey(EKeys::F4);
-            if(!Check(Room->Panel==ECabinPage::Drawer&&Room->InHand.Kind==Mag&&V->Selected.Packed.IsEmpty(),
+            if(!Check(!VideoSheet.Open()&&Room->Panel==ECabinPage::Drawer&&Room->InHand.Kind==Mag&&V->Selected.Packed.IsEmpty(),
                 TEXT("desk shortcut cannot drop a selected magazine")))return;
-            Drag(Ready(Cell+16),Bag);
+            PointerDownAt=(Start+Ready(Cell+16))*H->Scale;Key(EKeys::LeftMouseButton);
+            if(!Check(Room->InHand.Kind==Mag&&Room->bPressed&&Room->Offset.Y==1,
+                TEXT("grab second row after refusing to open the desk")))return;
+            PointerUpAt=(Start+Bag)*H->Scale;KeyUp(EKeys::LeftMouseButton);
             if(!Check(V->Selected.Packed.Contains(FFogTile{Mag,8,false})&&V->LockerItems().Num()==8&&
                 V->FitReady(),TEXT("lower half of a magazine lands at the exact cell in the travel bag")))return;
             Advance();return;
@@ -1325,6 +1328,11 @@ void ARidgeController::CabinBench()
             Inject(EKeys::Escape,true);Inject(EKeys::Escape,false);
             if(!Check(!AwaitingKey.IsValid()&&EditingKeys()&&!FieldBindings.Num(),TEXT("escape cancels capture only")))return;
             KeyPanelAction(0);Inject(EKeys::Z,true);Inject(EKeys::Z,false);
+            if(!Check(SwapFrom==EKeys::Zero&&SwapWith==EKeys::Z&&FieldBindings.IsEmpty()&&
+                KeyFeedback.Contains(TEXT("拔刀"))&&KeyFeedback.Contains(TEXT("趴")),TEXT("name both actions before swapping")))return;
+            Hotkey(EKeys::Escape);
+            if(!Check(EditingKeys()&&!SwapFrom.IsValid()&&FieldBindings.IsEmpty(),TEXT("cancel does not change bindings")))return;
+            KeyPanelAction(0);Inject(EKeys::Z,true);Inject(EKeys::Z,false);Hotkey(EKeys::Enter);
             if(!Check(FieldBindings.Num()==2&&FieldBindings.FindRef(EKeys::Zero)==EKeys::Z&&FieldBindings.FindRef(EKeys::Z)==EKeys::Zero&&
                 !AwaitingKey.IsValid()&&!PressedBindings.Num(),TEXT("a conflict exchanges the exact pair and consumes the release")))return;
             Advance();return;
