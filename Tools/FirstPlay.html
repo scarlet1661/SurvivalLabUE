@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>雾线撤离 · 初次游玩观察</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10191b;color:#e5f0ed;font:16px/1.6 "Microsoft YaHei",sans-serif}main{max-width:960px;margin:auto;padding:4vh 4vw}small,p,label{color:#b4c8c7}header,.row,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,footer{justify-content:space-between}section{background:#182528;border:1px solid #385054;border-radius:10px;padding:20px;margin:16px 0}h1,h2,p{margin:4px 0 14px}h1{font-size:23px}h2{font-size:clamp(19px,3vw,27px)}strong,output{color:#efcd8e}output{font-size:21px;font-variant-numeric:tabular-nums}button,input,select{background:#162123;color:inherit;padding:10px;border:1px solid #607b7d;border-radius:6px;font:inherit;max-width:100%}button{cursor:pointer}button:hover,button[aria-pressed=true]{background:#315153;border-color:#97d0c7}button:disabled{opacity:.55;cursor:default}button.primary{background:#edcc90;color:#1c2526;font-weight:700}label{display:block;margin:8px 0}label input:not([type=checkbox]),select{display:block;width:100%}input[type=checkbox]{width:19px;height:19px;vertical-align:middle;accent-color:#edcc90}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #efd7ae;outline-offset:3px}nav{display:flex;gap:5px;flex-wrap:wrap}nav button{flex:1;white-space:nowrap;padding:6px 8px;font-size:14px}nav button.seen{color:#9bdcc5}.alert{color:#ffc199}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}details{margin:12px 0;color:#accaC6}summary{cursor:pointer}#state{font-size:14px}#progress{font-size:15px}#next{margin-left:auto}@media(max-width:600px){.two{grid-template-columns:1fr}section{padding:13px}main{padding:12px}}[hidden]{display:none!important}
+</style>
+<main>
+<header><h1>雾线撤离　<small>初次游玩观察</small></h1><span id="state" role="status"></span></header>
+<p>只给观察者使用。每轮用同一个游戏版本，请三位或更多不熟悉它的玩家分别从关闭的游戏起步。一次只读出一道目标，等玩家先动手，不提示位置、按键或路径。操作观察表的时间不计入游戏耗时。</p>
+<div class="row"><input aria-label="游戏版本" id="build" placeholder="记录本轮游戏版本" maxlength="64"><select id="person" aria-label="匿名场次" style="width:auto"></select><button id="another">增加玩家</button></div>
+<label><input type="checkbox" id="cold"> 本场为不同的新玩家，已从冷启动开始，无预先教学</label>
+<nav aria-label="本场目标" id="tabs"></nav>
+<section>
+<header><strong id="tag"></strong><div class="row"><output id="clock">00:00</output><button id="toggle">开始计时</button></div></header>
+<h2 id="goal"></h2>
+<div class="two"><label>第一次操作或点击<input id="first" maxlength="160" placeholder="没动手也照实记录"></label><label>走错的地方<input id="wrong" maxlength="220" placeholder="没有则留空"></label></div>
+<div class="two"><label>求助点与实际提示<input id="help" maxlength="220" placeholder="没有则留空"></label><label>本项结果<select id="result"><option value="">尚未记录</option><option value="solo">独立完成</option><option value="prompt">提示后完成</option><option value="miss">未完成或放弃</option></select></label></div>
+<label>卡点简称　相同困难使用同一个简称，以便统计<input id="blocker" maxlength="48" placeholder="顺利通过可留空"></label>
+<footer><label>实际用时（秒，可校正）<input type="number" id="elapsed" min="1" max="86400" step="1" style="width:135px"></label><button id="next" class="primary">记录并继续</button></footer>
+<p id="hint" role="alert" class="alert"></p>
+</section>
+<div id="progress" aria-live="polite"></div>
+<details><summary>观察者复核要点</summary>独立完成需无外部提示。若玩家卡住，先记下第一次选择和具体困难，再帮助他进入后续环节。留意玩家能否分辨出生地、预览和行程，能否在未进局前反悔，以及过区后装备是否还在。初次样本不与复测混用。每项至少有一位独立完成，无提示成功率至少八成。重复卡点需修改后另开新轮请新人复测。表格不替项目签收。</details>
+<footer><button id="save">导出本轮记录</button><button id="reset">另开复测轮次</button></footer>
+<small>本页离线工作，记录只保存在本机此浏览器。请勿填姓名或账号。换设备、清理缓存或另开轮次之前先导出。</small>
+</main>
+<script>
+'use strict';
+const tasks=[
+ ['训练','你想先练习射击，试一次，然后回到准备出发的地方。'],
+ ['委托','找一份你想接的差事，接下它并说出要做什么。'],
+ ['改装','为带出门的武器换一件合适的配件，确认它装好了。'],
+ ['材料','挑一件想做的东西，看看还缺什么，去哪里能补齐。'],
+ ['跨区','计划从北岭附近出发。说出你现在会从哪里出发，看看别处再回来。出发后走到另一个地区。'],
+ ['治疗','遇到伤情后，找出哪里受了伤，处理它并判断是否好转。'],
+ ['撤离','带上一件找到的东西，找一条可信的路安全离开。'],
+ ['入柜','把刚带回的东西留在基地，离开后再把它找出来。'],
+ ['再出发','准备下一趟，需要的东西带在身上，再出发一次。']
+];
+const key='fogline.firstplay.v1', $=s=>document.getElementById(s);
+const fields=['first','wrong','help','blocker','result','elapsed'];
+const empty=()=>({cold:false,rows:tasks.map(()=>({first:'',wrong:'',help:'',blocker:'',result:'',elapsed:''}))});
+const fresh=()=>({version:1,build:'',sessions:[empty(),empty(),empty()]});
+let data=fresh(),writable=true,person=0,i=0,started=0,offset=0;
+try{
+ const raw=localStorage.getItem(key);
+ if(raw!==null){
+  const d=JSON.parse(raw);
+  if(d.version!==1||!Array.isArray(d.sessions)||d.sessions.length<3||
+    !d.sessions.every(s=>s.rows?.length===tasks.length&&s.rows.every(r=>fields.every(f=>typeof r[f]==='string')))) throw Error();
+  data=d;
+ }
+}catch{writable=false}
+const current=()=>data.sessions[person].rows[i];
+function check(r){
+ if(!r.first.trim())return '请记录第一次操作，未动手也可注明。';
+ if(!Number.isInteger(+r.elapsed)||+r.elapsed<1||+r.elapsed>86400)return '请输入有效的实测秒数。';
+ if(!['solo','prompt','miss'].includes(r.result))return '请记录本项结果。';
+ if(r.result==='prompt'&&!r.help.trim())return '请记录提供了什么提示。';
+ if(r.result==='solo'&&r.help.trim())return '有求助记录，请复核结果。';
+ if((r.result!=='solo'||r.wrong.trim())&&!r.blocker.trim())return '请给困难写一个简短名称，便于复测。';
+ return '';
+}
+function report(){
+ const qualified=data.sessions.filter(s=>s.cold), attempts=qualified.flatMap(s=>s.rows).filter(r=>!check(r));
+ const counts=new Map();
+ for(const s of qualified){
+  for(const name of new Set(s.rows.filter(r=>!check(r)).map(r=>r.blocker.trim()).filter(Boolean)))counts.set(name,(counts.get(name)||0)+1);
+ }
+ const repeat=[...counts].filter(([,n])=>n>1).map(([name])=>name);
+ const uncovered=tasks.filter((_,k)=>!qualified.some(s=>!check(s.rows[k])&&s.rows[k].result==='solo')).map(t=>t[0]);
+ const pass=attempts.filter(r=>r.result==='solo').length,total=data.sessions.length*tasks.length;
+ const ready=!!data.build.trim()&&qualified.length>=3&&attempts.length===total&&!started;
+ const eligible=ready&&!uncovered.length&&pass*5>=4*total&&!repeat.length;
+ return {total,valid:attempts.length,pass,uncovered,repeat,ready,eligible};
+}
+function progress(){
+ const r=report();
+ $('progress').textContent='有效记录 '+r.valid+' / '+r.total+'　独立完成 '+r.pass+
+ (r.ready?'（'+(100*r.pass/r.total).toFixed(1)+'%）':'　样本尚未齐全')+
+ (r.uncovered.length?'　还缺独立完成记录　'+r.uncovered.join('、'):'')+
+ (r.repeat.length?'　重复卡点，修订后另找新人复测　'+r.repeat.join('、'):'')+
+ (r.ready?(r.eligible?'　达到数值条件，待人工复核':'　尚未达到复核条件'):'');
+ [...$('tabs').children].forEach((b,k)=>{b.classList.toggle('seen',!check(data.sessions[person].rows[k]));b.setAttribute('aria-pressed',String(k===i))});
+}
+function save(){
+ if(writable)try{localStorage.setItem(key,JSON.stringify(data))}catch{writable=false}
+ $('state').textContent=writable?'已在本机保存':'无法保存，请及时导出';
+ progress();
+}
+function draw(){
+ $('build').value=data.build;
+ $('person').replaceChildren(...data.sessions.map((s,n)=>new Option('玩家 '+(n+1),String(n))));
+ $('person').value=String(person);$('cold').checked=data.sessions[person].cold;
+ $('tag').textContent=(i+1)+' / '+tasks.length+'　'+tasks[i][0];$('goal').textContent=tasks[i][1];
+ for(const f of fields)$(f).value=current()[f];
+ $('next').textContent=i===tasks.length-1?'核对本场':'记录并继续';
+ $('hint').textContent='';tick();progress();
+}
+function capture(){
+ for(const f of fields)current()[f]=$(f).value;
+ $('hint').textContent='';save();
+}
+function tick(){
+ const sec=started?Math.floor(offset+(Date.now()-started)/1000):Math.floor(+$('elapsed').value||0);
+ $('clock').textContent=[Math.floor(sec/60),sec%60].map(n=>String(n).padStart(2,'0')).join(':');
+}
+function toggle(){
+ if(started){
+  $('elapsed').value=String(Math.max(1,Math.round(offset+(Date.now()-started)/1000)));started=0;
+ }else{
+  offset=+$('elapsed').value||0;started=Date.now();
+ }
+ $('toggle').textContent=started?'停表':'开始计时';
+ for(const el of document.querySelectorAll('#person,#another,#tabs button,#elapsed,#save,#reset'))el.disabled=!!started;
+ tick();capture();
+}
+$('toggle').onclick=toggle;
+setInterval(tick,350);
+for(const f of fields)$(f).oninput=capture;
+$('build').oninput=()=>{data.build=$('build').value;save()};
+$('cold').onchange=()=>{data.sessions[person].cold=$('cold').checked;save()};
+$('person').onchange=()=>{person=+$('person').value;i=0;draw()};
+$('another').onclick=()=>{data.sessions.push(empty());person=data.sessions.length-1;i=0;draw();save()};
+tasks.forEach(([name],k)=>{
+ const b=document.createElement('button');b.textContent=name;
+ b.onclick=()=>{i=k;draw()};$('tabs').append(b);
+});
+$('next').onclick=()=>{
+ if(started)toggle();
+ capture();
+ const msg=check(current());
+ if(msg){$('hint').textContent=msg;return}
+ if(i<tasks.length-1){i++;draw();$('toggle').focus();return}
+ const missing=data.sessions[person].rows.findIndex(r=>check(r));
+ if(missing>=0){i=missing;draw();$('hint').textContent='请补全本场遗漏的项目。';return}
+ $('hint').textContent=data.sessions[person].cold?'本场记录齐全。请换下一位或导出本轮。':'请核实冷启动和独立新玩家条件。';
+};
+function download(){
+ const reportData={...data,tasks:tasks.map(t=>t[0]),summary:report()};
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(reportData,null,2)],{type:'application/json'}));
+ a.download='雾线-初玩-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+}
+$('save').onclick=download;
+$('reset').onclick=()=>{
+ if(!confirm('请先确认上一轮已导出并保存。另开复测会清空本页记录，使用不同的玩家。是否继续？'))return;
+ person=i=0;data=fresh();draw();save();
+};
+draw();save();
+</script>
+</html>

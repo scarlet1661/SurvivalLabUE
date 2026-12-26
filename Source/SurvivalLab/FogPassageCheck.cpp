@@ -1,6 +1,7 @@
 #include "RidgeController.h"
 #include "RidgeCharacter.h"
 #include "FogRun.h"
+#include "FogLabStock.h"
 #include "RidgeSession.h"
 #include "Engine/World.h"
 #include "Engine/Engine.h"
@@ -202,8 +203,23 @@ bool ARidgeController::PassageTest(const FString& Route)
     }
     if(S.bFromHall&&Stage==0&&Elapsed>=.55f)
     {
+        // The entrance bench now holds loose stock. Verify the fresh lab layout,
+        // including every still-sealed container, before the player interacts.
+        int OpenStock=0;
+        for(int Id=0;Id<Fog::Relay;++Id)
+        {
+            const FFogCache* Site=S.Cache(Id);
+            const bool Display=LabStock::Find(Id,Fog::Lab)!=nullptr;
+            if(!Test(Site&&Site->Serial==Id&&Site->bLabDisplay==Display&&Site->bSearched==Display&&
+                Site->Exposed()==Display&&(Display?Site->Opening==1.f:Site->Opening==0.f),
+                *FString::Printf(TEXT("lab arrival resets sealed and loose stock at %d"),Id)))return true;
+            OpenStock+=Display?1:0;
+        }
+        if(!Test(OpenStock==UE_ARRAY_COUNT(LabStock::Bays)&&OpenStock<Fog::Relay&&
+            S.Cache(0)->Exposed()&&!S.Cache(0)->StockPieces(false).IsEmpty()&&!S.Cache(5)->bSearched,
+            TEXT("entrance bench is stocked and access register still requires a search")))return true;
         if(!Test(V->Shift==EFogShift::Night&&V->ShiftHours>0&&L.Credits==1560&&S.Paid==240&&W.Vault.Num()==1&&!S.bIncoming&&S.MapId==Fog::Lab&&!S.bAway&&S.Limit==960&&S.Elapsed>15.f&&Fog::RaidLimit(Fog::Lab)==780&&!L.Returns&&L.Expeditions==1&&
-            W.bHasPack&&W.Cargo.Num()==V->SampleCount&&W.Visited.IsEmpty()&&!S.Cache(0)->bSearched&&
+            W.bHasPack&&W.Cargo.Num()==V->SampleCount&&W.Visited.IsEmpty()&&
             S.Trip>85&&!S.bLabAdmit&&!V->CrossingReady()&&!V->AcceptPassage()&&!V->RecoverPassage(),
             TEXT("real lab arrival keeps prior loot, resets map and consumes one ticket")))return true;
         UE_LOG(LogTemp,Display,TEXT("PASSAGE_WITNESS layers=%lld wear=%d clock=%.3f water=%.2f"),W.LoadedLayers,
