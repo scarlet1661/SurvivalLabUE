@@ -89,6 +89,7 @@ bool AFogCabin::Open(ARidgeController* Controller)
     Door=Mesh(TEXT("SM_CabinDoor06"));
     auto* WaterView=Mesh(TEXT("SM_CabinSea06"));
     if(!Door||!WaterView||!Mesh(TEXT("SM_Cabin06"))||!Mesh(TEXT("SM_LivedIn06")))return false;
+    if(!Mesh(TEXT("SM_WatchPassage06"))||!Mesh(TEXT("SM_WatchLockers06")))return false;
     // The close-up and the set players approach are the same two meshes.
     auto* Receiver=Mesh(TEXT("SM_WatchSet"));
     RadioScale=Mesh(TEXT("SM_WatchIllum"));
@@ -169,13 +170,13 @@ bool AFogCabin::Open(ARidgeController* Controller)
     // Broad reflected light from the port ledge and starboard locker
     // lamps. A fixed pair in cabin space, including during a turntable
     // inspection. Keep their falloff inside the 06 bulkheads.
-    auto Bounce=[this](const TCHAR* Name,FVector At,FVector Toward,FLinearColor Tint,float Flux,float ReachCm)
+    auto Bounce=[this](const TCHAR* Name,FVector At,FVector Toward,FLinearColor Tint,float Flux,float ReachCm,FVector2D EmittingSize=FVector2D(105,86))
     {
         auto* PanelLight=NewObject<URectLightComponent>(this,Name);
         PanelLight->SetupAttachment(GetRootComponent());
         PanelLight->SetRelativeLocationAndRotation(At,(Toward-At).Rotation());
-        PanelLight->SetSourceWidth(105.f);
-        PanelLight->SetSourceHeight(86.f);
+        PanelLight->SetSourceWidth(EmittingSize.X);
+        PanelLight->SetSourceHeight(EmittingSize.Y);
         PanelLight->SetAttenuationRadius(ReachCm);
         PanelLight->SetIntensityUnits(ELightUnits::Candelas);
         PanelLight->SetIntensity(Flux);
@@ -186,6 +187,10 @@ bool AFogCabin::Open(ARidgeController* Controller)
     };
     Bounce(TEXT("PortReturn"),{10,-135,175},{-105,-16,131},{1.f,.823f,.662f},3.45f,303.f);
     Bounce(TEXT("LockerReturn"),{-161,122,195},{-95,0,126},{.43f,.706f,1.f},2.49f,249.f);
+    // Hoods cast down on the board and the locker handles. Both are fixed
+    // to the hull; they cannot follow the fitted figure or the sliding leaf.
+    Bounce(TEXT("LogShade"),{276,-145,175},{256,-145,94},{1.f,.62f,.28f},3.2f,138.f,{63,4});
+    Bounce(TEXT("LockerBar"),{-127,136,219},{-127,148,124},{.6f,.86f,1.f},5.4f,169.f,{119,4});
     // The warm passage return falls off before it reaches the armourer's face.
     Bounce(TEXT("GateReturn"),{559,12,158},{732,-5,126},{1.f,.83f,.59f},4.2f,274.f);
     if(!OpenCrossing())return false;

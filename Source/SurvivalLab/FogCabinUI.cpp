@@ -1,4 +1,6 @@
 #include "FogCabin.h"
+#include "FogCabinLayout.h"
+#include "GameFramework/Pawn.h"
 #include "FogRecord.h"
 #include "RidgeController.h"
 #include "FogOrigin.h"
@@ -89,7 +91,24 @@ void ARidgeHUD::CabinUI(AFogCabin* Space)
         Type(TEXT("整备与出击"),90,67,93,14,Paper);
         KeyTag(169,55,33,TEXT("Esc"),true);
         Buttons.Add({{42,28},{171,54},EKeys::Escape});
-        Box(221,28,126,54,TEXT("Tab  储物柜"),EKeys::Tab);
+        // The storage doors are just behind the right shoulder at spawn.
+        // Orient the hint to the real doors; Tab still works across the cabin.
+        const bool OnLocker=Over(221,28,126,54);
+        Plate(221,28,126,54,OnLocker?SelectedInk:Opacity(Carbon,.94f),6);
+        Panel(221,29,3,52,SeaGlass);
+        Type(TEXT("储物柜"),234,45,66,18,OnLocker?Warm:Ivory,Heavy);
+        KeyTag(298,55,37,TEXT("Tab"),OnLocker);
+        if(const APawn* PawnInCabin=PC->GetPawn())
+        {
+            const auto ToLocker=Space->GetActorLocation()+Cabin06::Interact[8].At-PawnInCabin->GetActorLocation();
+            const double Bearing=FMath::FindDeltaAngleDegrees(PC->GetControlRotation().Yaw,ToLocker.Rotation().Yaw);
+            const double AngleAbs=FMath::Abs(Bearing);
+            const TCHAR* DirectionHint=AngleAbs<22.?TEXT("正前方"):AngleAbs>=158.?TEXT("正后方"):
+                AngleAbs<65.?(Bearing>0?TEXT("右前方"):TEXT("左前方")):
+                AngleAbs<98.?(Bearing>0?TEXT("右侧"):TEXT("左侧")):(Bearing>0?TEXT("右后方"):TEXT("左后方"));
+            Type(DirectionHint,234,67,66,14,SeaGlass);
+        }
+        Buttons.Add({{221,28},{126,54},EKeys::Tab});
         Box(355,28,125,54,TEXT("F3  个人状态"),EKeys::F3);
         Space->DrawDestinations(*this,42,90,438);
         if(UFogOrigin::CanInvite(*PC))
