@@ -194,13 +194,16 @@ void ARidgeHUD::LedgerLeaf(float X,float Y,float W,float H,FLinearColor Base,FLi
 void ARidgeHUD::StepPaper(EFogPage Page)
 {
     const int32 Next=int32(Page)+(IndexItem>=0?256:0);
+    const auto* LocalPC=Cast<ARidgeController>(PlayerOwner);
+    ItemSignals.Next(GetWorld()->GetRealTimeSeconds(),LocalPC&&LocalPC->bReduceMotion,SheetId!=Next);
     if(SheetId!=Next)
     {
         HotEdges.Reset();
         OpenPaper=0.f;
         SheetId=Next;
     }
-    OpenPaper=FMath::Min(1.f,OpenPaper+float(FApp::GetDeltaTime())*4.4f);
+    if(ItemSignals.bReduced){OpenPaper=1.f;HotEdges.Reset();return;}
+    OpenPaper=FMath::Min(1.f,OpenPaper+float(FApp::GetDeltaTime())*7.f);
     for(int32 I=HotEdges.Num()-1;I>=0;--I)
     {
         if(HotEdges[I].Seen)HotEdges[I].Seen=false;
@@ -210,6 +213,7 @@ void ARidgeHUD::StepPaper(EFogPage Page)
 
 float ARidgeHUD::Highlight(float X,float Y,bool Inside)
 {
+    if(ItemSignals.bReduced)return Inside?1.f:0.f;
     const FVector2D At(X,Y);
     const float Dt=float(FApp::GetDeltaTime());
     for(auto& Edge:HotEdges)

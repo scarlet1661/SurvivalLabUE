@@ -38,6 +38,14 @@ void ARidgeHUD::KitTabs(ARidgeController* PC,float X,float Y)
     if(Pending||(!Body&&Patient&&Patient->Sim.S.Bleeding()))
         Panel(X+980,Y+58,151,2,Pending?FogStyle::Brass:FogStyle::Alert);
     Box(X+1139,Y+18,135,42,PC->KeyName(EKeys::U)+TEXT("  任务"),EKeys::U,Orders);
+    // The hit rectangles and key labels never travel with the accent.
+    if(Kit||Body||Orders)
+    {
+        const float Span=Kit?130.f:Body?151.f:135.f;
+        const float Start=X+(Kit?842:Body?980:1139);
+        const float Shown=Span*(.22f+.78f*FMath::SmoothStep(0.f,1.f,OpenPaper));
+        Panel(Start+(Span-Shown)*.5f,Y+18,Shown,3,FogStyle::Brass);
+    }
 }
 
 void ARidgeHUD::FieldOrders(ARidgeController* PC,AFogRun* Run)

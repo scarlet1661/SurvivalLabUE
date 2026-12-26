@@ -46,7 +46,7 @@
             if(Elapsed<.7f)return;
             if(Cold)
             {
-                if(!Check(Across&&Volume==.95f&&Swapped()&&!bSettingsUnsaved,TEXT("new process retained field volume, FOV, pointing, swapped keys and aids")))return;
+                if(!Check(bReduceMotion&&Across&&Volume==.95f&&Swapped()&&!bSettingsUnsaved,TEXT("new process retained field volume, FOV, pointing, swapped keys and aids")))return;
                 if(!ScreenOnly&&!Check(Current==Sample,FString::Printf(TEXT("restart uses confirmed window %s"),*Current.Label())))return;
             }
             else if(!Check(Fresh&&FieldBindings.IsEmpty(),TEXT("clean player settings")))return;
@@ -64,14 +64,18 @@
             StepMix(-.05f);if(Click(EKeys::Equals,100))Advance();return;
         case 4:
             if(!Check(Across&&Volume==.85f&&!bSettingsUnsaved,TEXT("all regular settings change and persist")))return;
-            if(Click(EKeys::R))Advance();return;
+            if(Click(EKeys::Y))Advance(401);return;
+        case 401:
+            if(!Check(bReduceMotion&&H->ItemSignals.bReduced&&H->OpenPaper==1.f&&H->HotEdges.IsEmpty(),TEXT("reduced motion snaps controls and avoids hover tween")))return;
+            TakeFrame(TEXT("settings-motion"));Advance(402);return;
+        case 402:if(Click(EKeys::R))Advance(5);return;
         case 5:Frame(Panel.Open()&&Across,TEXT("settings-restore"));return;
         case 6:
             Hotkey(EKeys::Escape);
             if(!Check(!Panel.Open()&&Across&&Volume==.85f,TEXT("cancel leaves preferences untouched")))return;
             Hotkey(EKeys::R);Hotkey(EKeys::Enter);Advance();return;
         case 7:
-            if(!Check(!Panel.Open()&&Fresh&&!bSettingsUnsaved,TEXT("confirm restores defaults")))return;
+            if(!Check(bReduceMotion&&!Panel.Open()&&Fresh&&!bSettingsUnsaved,TEXT("confirm restores defaults")))return;
             Hotkey(EKeys::T);Hotkey(EKeys::H);Hotkey(EKeys::O);Hotkey(EKeys::Down);StepMix(-.05f);Hotkey(EKeys::Right);
             for(int32 I=0;I<4;++I)Hotkey(EKeys::Equals);
             if(Click(EKeys::K))Advance();return;

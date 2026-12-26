@@ -558,7 +558,15 @@ void ARidgeController::DisplayBench()
         case 7: if(Click(EKeys::M,-1,true))Advance();break;
         case 8: Frame(Page==EFogPage::LinePlan,TEXT("ui-04-line"));break;
         case 9: if(Click(EKeys::P,-1,true))Advance();break;
-        case 10:Frame(Page==EFogPage::Settings,TEXT("ui-05-settings"));break;
+        case 10:
+            if(FParse::Param(FCommandLine::Get(),TEXT("RidgeQuietUI")))
+            {
+                if(Click(EKeys::Y))Advance(7180);
+                break;
+            }
+            Frame(Page==EFogPage::Settings,TEXT("ui-05-settings"));break;
+        case 7180:
+            Frame(Page==EFogPage::Settings&&bReduceMotion&&H->OpenPaper==1.f,TEXT("ui-05-settings"),11);break;
         case 11:if(Check(ViewDegrees==80,TEXT("default is horizontal 80"))&&Click(EKeys::Equals))Advance(630);break;
         case 630:if(Check(ViewDegrees==85,TEXT("one click changes the view by five degrees"))&&Click(EKeys::Equals,105))Advance();break;
         case 631:if(Check(ViewDegrees==105,TEXT("direct FOV scale selection"))) {Press(EKeys::Escape);Advance(12);}break;
@@ -815,6 +823,8 @@ void ARidgeController::DisplayBench()
     case 590:
         if(!Check(H->Board.Tiles.Contains(FFogTile(1,19))&&H->SearchBoard.At(16)<0&&Me.Count(1)==1&&Me.CountAreas()==1,
             TEXT("precise drag also grants the genuine discovery")))return;
+        if(!Check(H->ItemSignals.Strength(FFogLanding::Bag,{1,19})>0.f&&H->ItemSignals.VisibleMarks>0,
+            TEXT("feedback is painted on exact bag cell 19")))return;
         TakeFrame(TEXT("ui-12b-loaded"));Advance();break;
     case 591:
         if(Check(Drag(Satchel(19),Crate(15)),TEXT("return over a neighbouring object")))Advance();
@@ -827,11 +837,15 @@ void ARidgeController::DisplayBench()
     case 593:
         if(!Check(H->Board.At(19)<0&&H->SearchBoard.Tiles.Contains(FFogTile(1,34))&&Me.Count(1)==0&&
             S.Caches[0].Returned.Contains(1),TEXT("container and backpack share one physical item and no duplicate stamp")))return;
+        if(!Check(H->ItemSignals.Strength(FFogLanding::Container,{1,34})>0.f&&H->ItemSignals.VisibleMarks>0,
+            TEXT("return marks the chosen container cell")))return;
+        TakeFrame(TEXT("ui-12c-return"));
         if(Check(Drag(Crate(34),Satchel(0)),TEXT("attempt world-to-bag placement over an occupied cell")))Advance();
         break;
     case 594:
         if(!Check(H->SearchBoard.Tiles.Contains(FFogTile(1,34))&&Me.Count(1)==0&&S.Caches[0].StockCount(1)==Subtest,
             TEXT("invalid bag target leaves the world item in its chosen cell")))return;
+        if(!Check(H->ItemSignals.Strength(FFogLanding::Bag,{1,0})==0.f,TEXT("reject never lights an invalid target")))return;
         Press(EKeys::F);Advance(595);
         break;
     case 595:
@@ -842,6 +856,8 @@ void ARidgeController::DisplayBench()
     case 596:
         if(!Check(Me.Count(1)==1&&H->SearchBoard.At(34)<0&&H->Board.At(18)>=0&&H->Board.At(19)<0,
             TEXT("selected cargo is in the bag before closing")))return;
+        if(!Check(H->ItemSignals.Strength(FFogLanding::Bag,{1,18})>0.f&&H->ItemSignals.VisibleMarks>0,
+            TEXT("exit command accepted while arrival indicator is live")))return;
         if(Click(EKeys::G))Advance(17);
         break;
     case 17:
@@ -884,7 +900,25 @@ void ARidgeController::DisplayBench()
     case 382:
         if(!Check(Me.Worn.Pouches==TArray<int32>{FogStore::RifleFull}&&Me.Worn.Used()==2&&!Me.Spares.Contains(FogStore::RifleFull)&&
             H->Board.At(14)==INDEX_NONE&&H->Board.At(19)==INDEX_NONE&&!H->Dragging(),TEXT("one physical item after a drag round trip")))return;
+        if(!Check(H->ItemSignals.VisibleMarks>0&&!H->ItemSignals.Zones[FFogLanding::Quick].Marks.IsEmpty(),
+            TEXT("quick slot highlights actual returned magazine")))return;
+        TakeFrame(TEXT("ui-13-pocket"));
+        if(FParse::Param(FCommandLine::Get(),TEXT("RidgePulse")))
+        {
+            for(int32 I=0;I<6;++I){Hotkey(EKeys::B);Hotkey(EKeys::Tab);}
+            if(!Check(Page==EFogPage::Inventory&&Me.Count(1)==1&&Me.Worn.Pouches.Num()==1&&!H->Dragging(),
+                TEXT("rapid tab changes retain focus and single items")))return;
+            Hotkey(EKeys::B);Advance(7181);break;
+        }
         V->CheckClock=S.Elapsed;V->Sample=Ch->GetActorLocation();Press(EKeys::E);Advance(191);break;
+    case 7181:
+        if(!Check(Page==EFogPage::Health&&H->ItemSignals.VisibleMarks==0&&(!bReduceMotion||H->OpenPaper==1.f),
+                TEXT("other page has no stale arrivals")))return;
+        Hotkey(EKeys::Escape);Advance();break;
+    case 7182:
+        if(!Check(Page==EFogPage::Field&&Me.Count(1)==1&&Me.Worn.Pouches.Num()==1&&H->ItemSignals.VisibleMarks==0,
+                TEXT("rapid exit has no deferred commands")))return;
+        EndBench();break;
     case 191:
         if(!Check(Page==EFogPage::Loadout&&Ch->Pose.bFirst&&H->Stand&&H->FitSurface&&H->StandItem&&
             H->Stand->GetSocketTransform(TEXT("Head")).GetScale3D().GetMin()>.001&&

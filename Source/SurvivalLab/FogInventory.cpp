@@ -416,6 +416,7 @@ void ARidgeHUD::DrawPockets(ARidgeController* PC,const FFogEquipment& Rig,float 
         Type(TEXT("小袋"),Small,Y+QuickSide*1.5f+10,X+QuickWidth-Small,14,Ash,Body,.5f);
     }
     const int Hover=PocketCellAt(CursorPos);
+    ItemSignals.Observe(FFogLanding::Quick,Grid,Grid.Width);
     const bool CountOnly=QuickSide<29.f&&(Home||Length-QuickWidth>=79.f);
     bool CountShown=false;
     const int Anchor=Rig.PocketAnchor(Kind,Hover);
@@ -433,6 +434,7 @@ void ARidgeHUD::DrawPockets(ARidgeController* PC,const FFogEquipment& Rig,float 
         else Panel(A,B,QuickSide,2,Ink);
         if(Pick){Panel(A,B,2,D,Ink);Panel(A+QuickSide-2,B,2,D,Ink);Panel(A,B+D-2,QuickSide,2,Ink);}
         TileModel(FogStore::Model(K),A+1,B+2,QuickSide-2,D-4,Tile.bTurned);
+        DrawArrivalMark(FFogLanding::Quick,Tile,A,B,QuickSide,D);
         if(FogStore::IsMag(K)||FogStore::IsBox(K))
         {
             const int N=FogStore::Rounds(K);

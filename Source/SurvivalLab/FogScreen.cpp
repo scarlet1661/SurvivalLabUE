@@ -219,6 +219,7 @@ bool ARidgeController::SettingsInput(FKey K)
         return true;
     }
     if(K==EKeys::F4||K==EKeys::R)VideoSheet.Begin(*this,K==EKeys::R);
+    else if(K==EKeys::Y){bReduceMotion=!bReduceMotion;SaveDisplay();}
     else if(K==EKeys::O)CompassSetting(true);
     else if(K==EKeys::H){bDepartureHints=!bDepartureHints;SaveDisplay();}
     else if(K==EKeys::Left||K==EKeys::Right)StepSensitivity(K==EKeys::Right);
@@ -234,7 +235,7 @@ void ARidgeHUD::Preferences(ARidgeController* PC,AFogRun* Run)
     if(PC->VideoSheet.Open()){ScreenPanel(PC);return;}
     const float X=(Width-1040)*.5f,Y=(Height-596)*.5f,L=X+34,R=X+692;
     const auto Marked=[&](float At,float Row,FString LabelText,bool On,FKey Key)
-    {Box(At,Y+Row,196,43,LabelText+(On?TEXT("    开"):TEXT("    关")),Key,On);};
+    {Box(At,Y+Row,146,43,LabelText+(On?TEXT("  开"):TEXT("  关")),Key,On);};
     PaperWindow(X,Y,1040,596,Run?TEXT("行动暂停"):TEXT("行动设置"),
         Run?(Run->R().bPractice?TEXT("无损演练"):TEXT("正式行动")):TEXT("船舱"));
     Type(TEXT("操作与声音"),L,Y+114,211,20,Ivory,Heavy);
@@ -243,8 +244,9 @@ void ARidgeHUD::Preferences(ARidgeController* PC,AFogRun* Run)
     Panel(L,Y+303,610,1,Rule);
     Type(TEXT("辅助显示"),L,Y+329,173,19,Ivory,Heavy);
     Marked(L,351,TEXT("O   指南针"),PC->bCompass,EKeys::O);
-    Box(L+206,Y+351,197,43,PC->bLargePrint?TEXT("T   文字    加大"):TEXT("T   文字    标准"),EKeys::T,PC->bLargePrint);
-    Marked(L+414,351,TEXT("H   出发提示"),PC->bDepartureHints,EKeys::H);
+    Box(L+154,Y+351,146,43,PC->bLargePrint?TEXT("T   文字    加大"):TEXT("T   文字    标准"),EKeys::T,PC->bLargePrint);
+    Marked(L+308,351,TEXT("H   出发提示"),PC->bDepartureHints,EKeys::H);
+    Box(L+462,Y+351,148,43,PC->bReduceMotion?TEXT("Y   动效   减少"):TEXT("Y   动效   标准"),EKeys::Y,PC->bReduceMotion);
     Panel(L,Y+412,610,1,Rule);
     Type(TEXT("窗口与分辨率"),L,Y+442,250,19,Ivory,Heavy);
     Type(FFogScreen::Current(*PC).Label(),L+255,Y+442,353,18,Paper,Heavy,1);
@@ -289,7 +291,7 @@ void ARidgeHUD::ScreenPanel(ARidgeController* PC)
     {
         Type(TEXT("灵敏度 1.0     /     音量 100%     /     视野 80°"),A,Y+123,708,20,Ivory,Heavy);
         Type(TEXT("标准文字，开启指南针和出发提示"),A,Y+164,708,18,Paper);
-        Type(TEXT("保留自定义按键和画面尺寸"),A,Y+205,708,17,Moss);
+        Type(TEXT("保留按键、画面尺寸与动效选择"),A,Y+205,708,17,Moss);
         Box(A,Y+254,307,54,TEXT("Esc   取消"),EKeys::Escape);
         ActionButton(A+323,Y+254,386,54,TEXT("Enter   确认恢复"),EKeys::Enter);
         return;

@@ -454,7 +454,15 @@ void ARidgeHUD::DrawHUD()
     const float Start=Width*.5f-W*.5f;
     const float Band=InGuide?(SourcePath.IsEmpty()?23.f:18.f):33.f;
     Plate(Start,At,W,Band,FogStyle::Carbon,5);
-    Panel(Start,At,3,Band,FogStyle::Brass);
+    const bool Stopped=Run&&Run->bReady&&Run->FieldFeed.Stopped(Run->R().Elapsed)&&Banner==Run->FieldFeed.Stop;
+    const auto Accent=Stopped?FogStyle::Alert:FogStyle::Brass;
+    Panel(Start,At,3,Band,Accent);
+    if(Stopped)
+    {
+        const float Life=ItemSignals.bReduced?0.f:FMath::SmoothStep(0.f,.23f,float(2.-Run->FieldFeed.StopUntil+Run->R().Elapsed));
+        Panel(Start+W-3,At,3,Band,Accent);
+        if(!ItemSignals.bReduced)Panel(Start,At+Band-2,W*(1.f-Life),2,Accent);
+    }
     Type(Banner,Start+15,At+Band*.5f,W-30,16,FogStyle::Paper,FogStyle::Body,.5f);
 }
 bool ARidgeHUD::ShowLedge(ARidgeCharacter* Ch,float Y)

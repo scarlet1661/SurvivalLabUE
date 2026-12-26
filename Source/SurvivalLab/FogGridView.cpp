@@ -799,6 +799,16 @@ void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float
     int Hot=-1;
     const bool Search=&Grid==&SearchBoard;
     const bool Staged=&Grid==&StagedBag;
+    using FCueZone=FFogLanding;
+    const auto Area=Search?FCueZone::Container:Staged?FCueZone::Bag:Interactive?
+        (PC->AtFittingDesk()?FCueZone::Locker:FCueZone::Bag):
+        (&Grid==&SafeBoard||PC->Page==EFogPage::Transfer)?FCueZone::Secure:FCueZone::AreaCount;
+    if(Area!=FCueZone::AreaCount)
+    {
+        const auto* Job=PC->Fog();
+        const bool Revealing=Search&&Job&&Job->bReady&&!Job->R().Runners.IsEmpty()&&Job->Player().Activity==EFogActivity::Search;
+        ItemSignals.Observe(Area,Grid,Search?SearchSerial:Grid.Width,Revealing);
+    }
     if(Interactive||Search||Staged||(SafeSide>0 && &Grid==&SafeBoard))
     {
         const auto Rel=(CursorPos-FVector2D(X,Y))/Side;
@@ -818,6 +828,13 @@ void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float
             continue;
         }
         DrawTile(Grid.Tiles[I],Grid.Width,X,Y,Side,I==Chosen,I==Hot,false,TopY,BottomY);
+        if(Area!=FCueZone::AreaCount&&!ItemSignals.Zones[Area].Marks.IsEmpty())
+        {
+            const auto Size=FogStore::Shape(Piece.Kind,Piece.bTurned);
+            const float TopCell=Y+Side*Row,FromY=FMath::Max(TopCell,TopY);
+            DrawArrivalMark(Area,Piece,X+Side*(Piece.Cell%Grid.Width),FromY,Side*Size.X-1,
+                FMath::Min(BottomY,TopCell+Side*Size.Y)-FromY-1);
+        }
         if(Search&&PC->Fog())
         {
             const auto* Bin=PC->Fog()->R().Cache(SearchSerial);
@@ -828,8 +845,8 @@ void ARidgeHUD::DrawGrid(ARidgeController* PC,const FFogGrid& Grid,float X,float
                 FogSheet::FScope Highlight(Canvas,FogSheet::Reveal);
                 const auto Dim=FogStore::Shape(Found.Kind,Found.bTurned);
                 const float A=X+Side*(Found.Cell%Grid.Width),B=Y+Side*(Found.Cell/Grid.Width);
-                Panel(A,B,Side*Dim.X-1,Side*Dim.Y-1,Opacity(Brass,Glow*.62f));
-                Panel(A,B,Side*Dim.X-1,2,Opacity(Warm,Glow*3.1f));
+                if(!ItemSignals.bReduced)Panel(A,B,Side*Dim.X-1,Side*Dim.Y-1,Opacity(Brass,Glow*.62f));
+                Panel(A,B,Side*Dim.X-1,2,Opacity(Warm,ItemSignals.bReduced?1.f:Glow*3.1f));
             }
         }
     }

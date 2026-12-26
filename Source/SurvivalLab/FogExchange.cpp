@@ -462,6 +462,8 @@ void AFogRun::Abort(FFogRunner& Who)
         const auto& Job=Who.Pressing;
         if(!Who.Id&&Who.Activity==EFogActivity::PackRounds&&Job.Done<Job.Goal)
             FieldFeed.PackingStopped(R().Elapsed,Job);
+        if(!Who.Id&&Who.Activity==EFogActivity::Charge&&Who.ActivityLeft>0.f&&Who.IsActive())
+            FieldFeed.Interrupted(R().Elapsed,Who.MagPass.bSeated?TEXT("换匣中断 · 已装入"):TEXT("换匣中断 · 已还原"));
         RestoreSwap(Who);
         if(auto* Ch=Who.Body.Get())
         {
@@ -622,7 +624,8 @@ void AFogRun::Use(int32 Id,bool Inspect)
     if((Id==0&&Who.Activity==EFogActivity::Search)||Who.Activity==EFogActivity::PickShelf)return;
     if(Who.Activity!=EFogActivity::None)
     {
-        const bool Receipt=Who.Activity==EFogActivity::Mend||Who.Activity==EFogActivity::PackRounds;
+        const bool Receipt=Who.Activity==EFogActivity::Mend||Who.Activity==EFogActivity::PackRounds||
+            (!Id&&Who.Activity==EFogActivity::Charge&&Who.ActivityLeft>0.f);
         Abort(Who);
         if(!Receipt)Notify(Id,TEXT("操作已取消。"));
         return;

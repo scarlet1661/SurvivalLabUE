@@ -694,7 +694,7 @@ void ARidgeController::AmmoBench()
         if(!Check(W.Activity==EFogActivity::None&&Webbing.Pouches[0]==Supply(2,3,false,WideSize)&&Webbing.Pouches[1]==Supply(2,3,true)&&W.Bullets()==15,
             TEXT("interruption retains three loaded and three loose, without repeating the last step")))return;
         Tap(EKeys::R);
-        if(!Check(W.Activity==EFogActivity::Charge&&W.Charge==0,TEXT("partially loaded spare takes priority on R")))return;
+        if(!Check(W.Activity==EFogActivity::Charge&&W.Charge==0&&!Run->FieldFeed.Stopped(Run->R().Elapsed),TEXT("partially loaded spare takes priority on R and clears the previous stop")))return;
         Advance();return;
     }
     if(Stage==6)

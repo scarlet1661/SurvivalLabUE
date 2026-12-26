@@ -891,7 +891,7 @@ void ARidgeHUD::PackingBar(const FFogPacking& Work,float Progress,float X,float 
     const FString Hint=Controller&&Controller->Fog()?FogKeys::Prompt(Controller,Work.Prompt()):Work.Prompt();
     const FString Prompt=Compact?Hint.Replace(TEXT("    "),TEXT("  ")).Replace(TEXT(" / "),TEXT("/")):Hint;
     Type(Prompt,BX+4,BY+BH*.5f,BW-8,Compact?14:16,Ivory,Heavy,.5f);
-    Meter(X,Y+H-3,W,3,Progress,Brass);
+    ActionTrack(X,Y+H-3,W,3,Progress,Brass);
 }
 
 void ARidgeHUD::RenderItemMenu(ARidgeController* PC)

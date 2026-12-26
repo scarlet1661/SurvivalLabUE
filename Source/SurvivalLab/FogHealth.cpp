@@ -388,7 +388,7 @@ void ARidgeHUD::HealthSupply(ARidgeController* PC,AFogRun* Run,float R,float T)
         Wash(R,T+432,396,136,SteelPlate,Carbon,true);
         Type(Current,R+8,T+460,380,17,Moss,Heavy);
         Type(FString::Printf(TEXT("剩余 %.1f 秒    ·    完成扣 1 件，中断不扣"),FogAmount::Tenths(W.ActivityLeft)),R+8,T+503,380,16,Paper);
-        Meter(R+8,T+533,380,4,1.f-W.ActivityLeft/FMath::Max(.01f,W.ActivityTime),Moss);
+        ActionTrack(R+8,T+533,380,4,1.f-W.ActivityLeft/FMath::Max(.01f,W.ActivityTime),Moss);
         return;
     }
     FString Info;

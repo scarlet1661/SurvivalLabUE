@@ -7,6 +7,7 @@
 #include "FogStorage.h"
 #include "FogDuty.h"
 #include "FogScreen.h"
+#include "FogLanding.h"
 #include "RidgeController.generated.h"
 class ARidgeCharacter;
 class AFogRun;
@@ -246,6 +247,7 @@ public:
     bool DebugField()const;
     bool bCompass=true;
     bool bLargePrint=false;
+    bool bReduceMotion=false;
     bool bDepartureHints=true;
     int32 PreviewField=0;
     FString DepartureReason;
@@ -490,6 +492,9 @@ public:
     void StepPaper(EFogPage Page);
     float Highlight(float X,float Y,bool Inside);
     float OpenPaper=0.f;
+    FFogLanding ItemSignals;
+    void DrawArrivalMark(FFogLanding::EArea Area,const FFogTile& Item,float X,float Y,float W,float H);
+    void ActionTrack(float X,float Y,float W,float H,float Progress,FLinearColor InkColor);
     struct FHotEdge {FVector2D Position;float Light;bool Seen;};
     TArray<FHotEdge,TInlineAllocator<6>> HotEdges;
     int32 SheetId=INDEX_NONE;

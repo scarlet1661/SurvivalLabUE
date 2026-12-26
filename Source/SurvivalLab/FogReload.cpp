@@ -131,7 +131,11 @@ bool AFogRun::RefitMagazine(int32 Slot,const FFogTile* Source,bool Pocket,FStrin
 bool AFogRun::StartMagazine(FFogRunner& W,int32 Pocket,const FFogTile* PackSource)
 {
     if(!PrepareSwap(W,Pocket,PackSource))return false;
-    if(W.Id==0&&Local)Local->MessageEnd=0;
+    if(W.Id==0)
+    {
+        FieldFeed.StopUntil=-1.;
+        if(Local)Local->MessageEnd=0;
+    }
     W.ActivityLeft=W.ActivityTime=(W.Module==Fog::Coupler?1.20f:1.55f)*(W.bMagazine?1.f:.55f)+W.MagPass.RackTime();
     W.Body->Cue(TEXT("links"),.32f);
     W.Activity=EFogActivity::Charge;

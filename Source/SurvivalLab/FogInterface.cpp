@@ -698,7 +698,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
         Plate(CX-222,B-34,444,38,Veil,7);
         Type(Prompt,CX-211,B-16,337,16,Ivory,Heavy);
         Type(FString::Printf(TEXT("%.1f 秒"),FogAmount::Tenths(Me.ActivityLeft)),CX+129,B-16,81,17,Brass,Heavy,1);
-        Meter(CX-222,B+1,444,3,1.f-Me.ActivityLeft/FMath::Max(.01f,Me.ActivityTime),Brass);
+        ActionTrack(CX-222,B+1,444,3,1.f-Me.ActivityLeft/FMath::Max(.01f,Me.ActivityTime),Brass);
     }
     const FString Stop=Run->BoardingInterruption();
     if(!Stop.IsEmpty()&&!Prompt.StartsWith(TEXT("F  "))&&Me.Activity==EFogActivity::None)
@@ -749,7 +749,7 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
             Plate(CX-224,B+40,448,46,Veil,8);
             Type(FogKeys::Prompt(PC,Prompt),CX-214,B+63,428,17,Paper,Heavy,.5f);
         }
-        if(Me.Activity!=EFogActivity::None&&Me.Activity!=EFogActivity::Toss)Meter(CX-224,B+83,448,3,1-Me.ActivityLeft/FMath::Max(Me.ActivityTime,.001f),Brass);
+        if(Me.Activity!=EFogActivity::None&&Me.Activity!=EFogActivity::Toss)ActionTrack(CX-224,B+83,448,3,1-Me.ActivityLeft/FMath::Max(Me.ActivityTime,.001f),Brass);
     }
     else if(Ch->Transit.IsClimb())Meter(CX-80,B+64,160,3,Ch->TransitAlpha(),Paper);
     else if(!ShowLedge(Ch,B+40)&&Debug&&!PC->bCaptured&&!Ch->Transit.IsBusy())
