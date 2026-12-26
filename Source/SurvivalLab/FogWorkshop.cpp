@@ -274,7 +274,16 @@ namespace FogWorks
         TArray<int32,TInlineAllocator<32>> Leads;
         for(const auto& C:S.Caches)
         {
-            const int Listed=Specialty(C.Serial);
+            int Listed=Specialty(C.Serial);
+            // District manifests override some of the ordinary case labels.
+            // Use the published initial placement, not rival activity or current contents.
+            if(S.MapId==Fog::Lab)
+            {
+                if(C.Serial==Fog::RecordsCase)Listed=6;
+                else if(C.Serial==Fog::CoreCase)Listed=7;
+                else if(C.Position.X<S.StreetBase().X+320)Listed=FMath::Min(Listed,3);
+            }
+            if(S.MapId==Fog::Campus&&C.Serial==Fog::Maize)Listed=5;
             if(Listed>=0&&Missing[Listed]&&!W.Visited.Contains(C.Serial))Leads.Add(C.Serial);
         }
         if(Leads.IsEmpty())return INDEX_NONE;

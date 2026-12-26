@@ -4,6 +4,7 @@
 #include "FogCareer.h"
 #include "FogStyle.h"
 #include "FogChartMarks.h"
+#include "FogWorkshop.h"
 #include "Engine/Texture2D.h"
 
 UTexture2D* ARidgeHUD::SiteImage(int32 Map,bool Floor)
@@ -402,12 +403,20 @@ void ARidgeHUD::StreetMap(ARidgeController* PC,AFogRun* Run)
         FogMarks::Legend(*this,X+22,Y+642,true);
         Type(Below?TEXT("地面撤离口在 1F"):TEXT("点击标记导航    /    空心箱已搜索"),X+22,Y+677,498,16,Paper);
     }
+    const auto& Book=PC->Voyage()->Ledger;
+    const int Marker=Book.Recipe>=0&&!Across?FogWorks::NextLead(Book,S,Run->Player(),Foot):INDEX_NONE;
+    if(Marker>=0)
+    {
+        const auto Hint=FString::Printf(TEXT("V   备料   /   %02d   余量未知"),Marker+1);
+        Box(X+548,Y+660,322,39,Hint,EKeys::V,S.MarkNode==Marker||S.BeyondLabGate==Marker);
+    }
+    const float LegendY=Marker>=0?Y+635:Y+654;
     for(int I=0;I<2;++I)
     {
         const float U=X+590+145*I;
-        Ink(U,Y+654,U+27,Y+654,I?Warm:Moss,I?2:3);
-        if(!I)for(int Sign:{-1,1})Ink(U+14,Y+649+10*(Sign>0),U+21,Y+654,Ivory,2);
-        Type(I?TEXT("已走过"):TEXT("导航"),U+39,Y+654,85,16,Paper);
+        Ink(U,LegendY,U+27,LegendY,I?Warm:Moss,I?2:3);
+        if(!I)for(int Sign:{-1,1})Ink(U+14,LegendY-5+10*(Sign>0),U+21,LegendY,Ivory,2);
+        Type(I?TEXT("已走过"):TEXT("导航"),U+39,LegendY,85,16,Paper);
     }
     const int Goal=S.bRouteMuted?INDEX_NONE:Run->Objective();
     LedgerLeaf(A,Y+95,365,123,SeaInk,Moss,.084f);

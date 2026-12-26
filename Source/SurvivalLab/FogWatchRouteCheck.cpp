@@ -141,6 +141,19 @@ void ARidgeController::WatchRouteBench()
         return;
     }
     if(Elapsed<.33f)return;
+    if(Stage==7&&East)
+    {
+        // The arrival platform is south of the pump radio's reception area.
+        // Keep the original waypoint, then walk to the signed pump cases.
+        if(!Check(Goal==30&&Run->Near(W)==30,TEXT("arrived at the marked southern platform, not the north spool case")))return;
+        Tap(EKeys::M);Go(71);return;
+    }
+    if(Stage==71)
+    {
+        if(!Check(Page==EFogPage::District&&FVector::Dist2D(Run->Spot(27),Desk.Mount)<1000.&&Mark(27),
+            TEXT("choose the pump store inside radio range via the normal map")))return;
+        Tap(EKeys::Enter);Go(6);return;
+    }
     if(Stage==2||Stage==7)
     {
         if(!Check(Run->Near(W)==(Stage==2?0:1),TEXT("walked into reach of the chosen case")))return;
@@ -254,6 +267,12 @@ void ARidgeController::WatchRouteBench()
             TEXT("actual timed exit preserves the correct record and stock or discards practice data")))return;
         Frame(TEXT("route-earned"));Go(17);return;
     }
-    if(Stage==17){V->Phase=3;Tap(EKeys::Enter);Go(18);}
+    if(Stage==17)
+    {
+        if(Run->Ride.Showing()&&Elapsed<25.f)return;
+        if(!Check(!Run->Ride.Showing()&&Page==EFogPage::Resolve&&S.bSaved&&
+            W.Outcome==EFogOutcome::Evacuated,TEXT("departure ends at the saved manifest before returning to berth")))return;
+        Frame(TEXT("route-receipt"));V->Phase=3;Tap(EKeys::Enter);Go(18);
+    }
 }
 #endif

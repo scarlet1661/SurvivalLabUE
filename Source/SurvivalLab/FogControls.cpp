@@ -950,6 +950,12 @@ bool ARidgeController::FogKey(FKey K)
                 }
                 return true;
             }
+            if(K==EKeys::V)
+            {
+                const int NextBox=FogWorks::NextLead(V->Ledger,S,Run->Player(),Ch->FootPoint());
+                if(NextBox>=0)Run->Track(0,NextBox,true);
+                return true;
+            }
             if(S.City())
             {
                 if(Prev||Next||Up||Down||K==EKeys::One||K==EKeys::Two)
@@ -964,12 +970,6 @@ bool ARidgeController::FogKey(FKey K)
                 }
                 if(K==EKeys::Four&&S.MapId==Fog::Hall)Run->Track(0,Fog::LabAccess,true);
                 if(Ok){ViewPage(EFogPage::Field);if(bWasActive)SetCapture(true);}
-                return true;
-            }
-            if(K==EKeys::V)
-            {
-                const int NextBox=FogWorks::NextLead(V->Ledger,S,Run->Player(),Ch->FootPoint());
-                if(NextBox>=0)Run->Track(0,NextBox,true);
                 return true;
             }
             if(K==EKeys::J&&FogWatch::CanMark(S,V->Ledger))Run->Track(0,FogWatch::Desk(S.MapId).Node,true);

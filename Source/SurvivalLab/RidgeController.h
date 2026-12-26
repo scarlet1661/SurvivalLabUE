@@ -510,6 +510,16 @@ public:
     TArray<FHotspot> Buttons;
     FFogItemMenu ItemMenu;
     int32 IndexItem=INDEX_NONE;
+    // Search belongs to the current overlay. Keep the original page and its
+    // selection intact, even when returning through a repeated dependency.
+    struct FSourceStep
+    {
+        int Item=INDEX_NONE,Order=INDEX_NONE,Map=0,FirstUse=0;
+    };
+    TArray<FSourceStep> SourcePath;
+    void LookUp(const struct FFogLedger& Book,int Item,int Order=INDEX_NONE);
+    bool SourceKey(ARidgeController* PC,FKey Key,int Pick=INDEX_NONE);
+    void DrawSources(ARidgeController* PC);
     bool OpenIndex(ARidgeController* PC,int32 Kind=INDEX_NONE);
     bool IndexKey(ARidgeController* PC,FKey Key);
     void DrawIndex(ARidgeController* PC);

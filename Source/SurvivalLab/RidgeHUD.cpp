@@ -89,6 +89,8 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
         {
             const auto D=Point-B.P;
             if(D.X<0||D.Y<0||D.X>=B.Size.X||D.Y>=B.Size.Y)continue;
+            if(!SourcePath.IsEmpty())return SourceKey(OwnerPC,B.Key,B.Index);
+            if(B.Key==EKeys::G)return IndexKey(OwnerPC,B.Key);
             if(B.Key==EKeys::F2&&B.Index>=0)IndexItem=B.Index;
             else if(B.Key==EKeys::Escape)IndexKey(OwnerPC,B.Key);
             break;

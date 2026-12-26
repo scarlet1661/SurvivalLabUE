@@ -302,10 +302,40 @@ namespace FogIndex
     }
 }
 
+#include "FogSourcePath.inl"
+
 bool ARidgeHUD::OpenIndex(ARidgeController* PC,int32 Kind)
 {
     if(!PC||!PC->Voyage()||PC->bChangingWorld||Dragging()||PC->bFitDrag||bRoundGrab||PC->Voyage()->DeskPack.Goal)return false;
     const auto Page=PC->Page;
+    SourcePath.Reset();
+    if(Page==EFogPage::Fabricate||Page==EFogPage::Workshop||Page==EFogPage::Bench)
+    {
+        if(PC->WorkPending>=0)return false;
+        int WorkId=INDEX_NONE;
+        if(Page==EFogPage::Fabricate)
+        {
+            const auto Orders=PC->WorkOrders();
+            if(Orders.IsValidIndex(PC->Choice))WorkId=Orders[PC->Choice];
+        }
+        else if(Page==EFogPage::Workshop&&PC->Choice>=0&&PC->Choice<Fog::Devices)
+            WorkId=FogStore::Device+PC->Choice;
+        else if(Page==EFogPage::Bench&&PC->Choice>0&&PC->Choice<FogStore::Slots&&PC->UpgradeTo>=2&&PC->UpgradeTo<=3)
+            WorkId=FogStore::Kind(PC->Choice,PC->UpgradeTo);
+        const auto& Book=PC->Voyage()->Ledger;
+        const auto Job=FogWorks::Plan(Book,WorkId);
+        if(!Job.Usable()||Job.IsSalvage())return false;
+        IndexItem=Job.Output>=0?Job.Output:Job.Inputs[0].Kind;
+        LookUp(Book,Job.Output,Job.Id);
+        if(PC->WorkMaterial>=0)
+        {
+            const int K=PC->WorkMaterial;
+            if(Job.Inputs.ContainsByPredicate([K](const auto& Row){return Row.Kind==K;})||
+                FogWorks::Materials(Book,Job).ContainsByPredicate([K](const auto& Row){return Row.Kind==K;}))LookUp(Book,K);
+        }
+        ItemMenu={};Buttons.Reset();RoundSize=FVector2D::ZeroVector;
+        return true;
+    }
     if(Page!=EFogPage::Depot&&!PC->AtFittingDesk()&&Page!=EFogPage::Inventory&&Page!=EFogPage::Transfer&&
         Page!=EFogPage::Health&&Page!=EFogPage::FieldOrders)return false;
     if(auto* Run=PC->Fog();Run&&(!Run->bReady||Run->R().bEnded||Run->R().Runners.IsEmpty()||
@@ -349,9 +379,16 @@ bool ARidgeHUD::IndexKey(ARidgeController* PC,FKey Key)
 {
     using namespace FogIndex;
     if(IndexItem<0)return Key==EKeys::F2&&OpenIndex(PC);
+    if(Key==EKeys::LeftMouseButton){PC->OnClick();return true;}
+    if(!SourcePath.IsEmpty())return SourceKey(PC,Key);
+    if(Key==EKeys::G&&!bRoundGrab)
+    {
+        LookUp(PC->Voyage()->Ledger,IndexItem);
+        RoundSize=FVector2D::ZeroVector;Buttons.Reset();
+        return true;
+    }
     if(Key==EKeys::Escape||Key==EKeys::F2||Key==EKeys::RightMouseButton||Key==EKeys::Tab||Key==EKeys::BackSpace)
     {IndexItem=INDEX_NONE;bRoundGrab=false;RoundSize=FVector2D::ZeroVector;Buttons.Reset();return true;}
-    if(Key==EKeys::LeftMouseButton){PC->OnClick();return true;}
     const int Group=Section(IndexItem);
     const FKey Tabs[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five};
     for(int I=0;I<int(UE_ARRAY_COUNT(Tabs));++I)
@@ -374,6 +411,7 @@ void ARidgeHUD::DrawIndex(ARidgeController* PC)
 {
     using namespace FogStyle;
     using namespace FogIndex;
+    if(!SourcePath.IsEmpty()){DrawSources(PC);return;}
     const int K=IndexItem,Group=Section(K),Tab=Chapter(Group);
     const auto& Current=Chapters[Tab];
     const auto& Items=List(Group);
@@ -496,8 +534,9 @@ void ARidgeHUD::DrawIndex(ARidgeController* PC)
         Type(Motion,C+136,T+24,191,15,Turning||OnModel?Warm:Ash,Body,.5f);
     }
     if(const auto* Run=PC->Fog())
-        Type(FString::Printf(TEXT("行动进行中     /     %s"),*Fog::Time(Run->TimeLeft())),C,Y+681,452,16,Warm,Heavy,1);
-    else Type(TEXT("图鉴显示基础属性"),C,Y+681,452,15,Ash,Body,1);
+        Type(FString::Printf(TEXT("行动进行中     /     %s"),*Fog::Time(Run->TimeLeft())),C+145,Y+681,307,16,Warm,Heavy,1);
+    Box(A+708,Y+661,222,40,TEXT("G   来源与配方"),EKeys::G,true);
+    if(!PC->Fog())Type(TEXT("图鉴显示基础属性"),C+145,Y+681,307,15,Ash,Body,1);
 }
 
 #if !UE_BUILD_SHIPPING

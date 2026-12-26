@@ -33,6 +33,7 @@
 #include "FogFreightCarry.h"
 #include "FogFreightClock.h"
 #include "FogLabStock.h"
+#include "FogWorkshop.h"
 #include "FogRivalKit.h"
 
 void ARidgeController::FogBench()
@@ -97,6 +98,10 @@ void ARidgeController::FogBench()
 #include "FogFixtureProbe.inl"
         };
         InspectFixtures();return;
+    }
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeSupplyTrail")))
+    {
+#include "FogSupplyTrail.inl"
     }
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeLabSupply")))
     {

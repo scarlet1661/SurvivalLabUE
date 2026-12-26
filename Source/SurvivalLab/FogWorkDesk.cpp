@@ -459,6 +459,7 @@ void ARidgeHUD::WorkDesk(ARidgeController* PC)
          A+24,T+462,797,17,Review||!Ready?Warm:Paper,Heavy);
     Type(Ready?TEXT("完成后余额"):TEXT("可用余额"),A+25,T+496,265,14,Ash);
     Type(Balance,A+25,T+524,251,23,Ivory,Dial);
+    if(!Review&&!Scrap)Box(A+282,T+487,193,54,TEXT("F2  查来源"),EKeys::F2);
     if(Review&&Ready)
     {
         Box(A+286,T+487,197,54,TEXT("Esc  取消加工"),EKeys::Escape);

@@ -128,6 +128,10 @@ void ARidgeController::FabricationBench()
     }
     if(!V->SlotName(0).StartsWith(TEXT("Test_Fog_Fabrication_"))||V->bWriteBlocked)
     {Check(false,TEXT("fabrication requires an isolated slot"));return;}
+    if(FParse::Param(Cmd,TEXT("RidgeLookup")))
+    {
+#include "FogLookupCheck.inl"
+    }
     if(FParse::Param(Cmd,TEXT("RidgeMedStock")))
     {
         if(FParse::Param(Cmd,TEXT("RidgeFabricationRead")))
