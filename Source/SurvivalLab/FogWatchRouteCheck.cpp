@@ -46,9 +46,18 @@ void ARidgeController::WatchRouteBench()
         {
             if(!Check(Page==EFogPage::Depot&&L.Revision==0&&V->Slot<0&&V->Selected.Empty()&&!V->bPractice&&
                 V->SlotName(0).StartsWith(TEXT("Test_Fog_Call")),TEXT("ordinary watch route starts in a fresh empty outfit")))return;
-            V->Phase=1;
+            V->Phase=10;
             Tap(EKeys::N);Tap(EKeys::Down);Tap(EKeys::Z);Tap(EKeys::Escape);
             Tap(EKeys::J);Tap(East?EKeys::Two:EKeys::One);
+            Go(10);return;
+        }
+        if(V->Phase==10)
+        {
+            if(!Check(Page==EFogPage::Itinerary&&PreviewField==int(East)&&V->MapId==0&&
+                !L.Expeditions&&!S.bStarted&&L.Revision==1,TEXT("watch preview highlights the chosen station before committing")))return;
+            Frame(TEXT("route-preview"));
+            V->Phase=1;
+            Tap(EKeys::Enter);
             if(Practice)Tap(EKeys::G);
             Go(1);return;
         }
@@ -105,6 +114,10 @@ void ARidgeController::WatchRouteBench()
     if(Stage==1||Stage==6||Stage==12||Stage==15)
     {
         const bool ToDesk=Stage==12,ToGate=Stage==15;
+        // The eastern route crosses open ground. Use the normal sprint toggle
+        // until approaching the marked platform, with the same stamina limits.
+        if(East&&Stage==6&&Goal==30&&bSprintLock&&FVector::Dist2D(Here,Run->Spot(Goal))<425.)
+            Hotkey(EKeys::CapsLock);
         if(East&&Stage==6&&S.Watch.bCalled)
         {
             Inject(EKeys::W,false);Tap(EKeys::M);Go(10);return;
@@ -197,7 +210,9 @@ void ARidgeController::WatchRouteBench()
             TEXT("cycling leads explicitly switches cases")))return;
         if(!Check(Page==EFogPage::District&&(East||S.Watch.bCalled)&&Mark(East?30:1),
             TEXT("normal map selection after first search, existing tracking remains optional")))return;
-        Frame(TEXT("route-manifest"));Tap(EKeys::Enter);Go(6);return;
+        Frame(TEXT("route-manifest"));Tap(EKeys::Enter);
+        if(East&&!bSprintLock)Tap(EKeys::CapsLock);
+        Go(6);return;
     }
     if(Stage==10&&!East)
     {

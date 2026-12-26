@@ -29,7 +29,7 @@ void FFogFirst::Departure(ARidgeHUD& H,ARidgeController& PC,bool Short,bool Clip
     }
     else if(!(Learned&Prepare)&&!L.Expeditions)
     {
-        LastLine=Register?TEXT("Enter  去枪匠处按 4 领取配给"):TEXT("E  检查配装    /    O  选择起点");
+        LastLine=Register?TEXT("Enter  去枪匠处按 4 领取配给"):TEXT("E  检查配装");
     }
     if(!LastLine.IsEmpty())H.StatusBand(H.Width*.5f-226,(H.Height-768)*.5f+87,452,LastLine,FogStyle::Moss);
 }

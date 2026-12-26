@@ -105,12 +105,15 @@ void ARidgeController::StreetTest()
             if(Cross&&!Proof(V->Choose(FogStore::Vest,1)&&V->Choose(FogStore::Safe,1),
                 TEXT("reserve a real stored vest and personal safe before deployment")))return;
             V->Shift=EFogShift::Live;V->CycleShift();if(!East)V->CycleShift();
-            ViewPage(EFogPage::Depot);Hotkey(EKeys::PageDown);
-            if(!Proof(V->MapId==Fog::Tiger&&Page==EFogPage::Depot,TEXT("PgDn selects Tiger Mouth from depot")))return;
-            Hotkey(EKeys::D);
-            if(!Proof(V->MapId==0,TEXT("D returns to the original trial maps")))return;
-            for(int I=Fog::Tiger;I<=Map;++I)Hotkey(EKeys::PageDown);
-            if(!Proof(V->MapId==Map,TEXT("reached desired map using only depot keys")))return;
+            ViewPage(EFogPage::Depot);Hotkey(EKeys::PageDown);Hotkey(EKeys::D);
+            if(!Proof(V->MapId==0&&Page==EFogPage::Depot,TEXT("retired shortcuts do not change departure")))return;
+            Hotkey(EKeys::O);Hotkey(EKeys::Three);
+            if(!Proof(V->MapId==0&&Page==EFogPage::Itinerary&&PreviewField==Fog::Tiger,TEXT("Tiger Mouth preview does not set the departure")))return;
+            Hotkey(EKeys::Escape);Hotkey(EKeys::O);
+            for(int I=0;I<Map;++I)Hotkey(EKeys::Right);
+            if(!Proof(PreviewField==Map&&V->MapId==0,TEXT("fresh preview starts from the actual origin")))return;
+            Hotkey(EKeys::Enter);
+            if(!Proof(Page==EFogPage::Depot&&V->MapId==Map&&!bChangingWorld,TEXT("reached desired origin using only itinerary keys")))return;
             Advance();return;
         }
         if(Frame(TEXT("street-01-plan")))return;

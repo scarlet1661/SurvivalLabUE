@@ -1,3 +1,90 @@
+if(FParse::Param(FCommandLine::Get(),TEXT("RidgeOriginPicker")))
+{
+    const bool Read=FParse::Param(FCommandLine::Get(),TEXT("RidgePickerRead"));
+    const bool Mouse=FParse::Param(FCommandLine::Get(),TEXT("RidgePickerMouse"));
+    const FKey Fields[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six};
+    static_assert(UE_ARRAY_COUNT(Fields)==Fog::FieldCount);
+    if(!Check(V->SlotName(0).StartsWith(TEXT("Test_Fog_View_Pick"))&&!V->bWriteBlocked&&
+        V->Ledger.Expeditions==int(Read)&&V->Ledger.Returns==int(Read)&&
+        V->Ledger.Revision==int(Read)&&V->Ledger.Credits==1800&&!V->Round.bStarted&&!bChangingWorld,
+        TEXT("only a fresh or previously saved test account, never charged during preview")))return;
+    auto Act=[&](FKey K){if(Mouse)return Click(K);Press(K);return true;};
+    auto Count=[&](FKey K){int N=0;for(auto& B:H->Buttons)N+=B.Key==K;return N;};
+    if(Stage==0)
+    {
+        if(!Check(Page==EFogPage::Depot&&V->MapId==0,TEXT("single entry starts at North Ridge")))return;
+        V->Contract=1;V->Kit=1;V->Level=1;
+        if(V->Shift==EFogShift::Live)Press(EKeys::T);
+        if(bDepartureHints==Read)Press(EKeys::H);
+        Advance();return;
+    }
+    if(!Check(V->Contract==1&&V->Kit==1&&V->Level==1&&V->Shift==EFogShift::Night&&bDepartureHints!=Read,
+        TEXT("same contract, kit, risk, shift and preference")))return;
+    const int Step=(Stage-1)/9;
+    if(Step<Fog::FieldCount)
+    {
+        const int Target=(Step+1)%Fog::FieldCount;
+        switch((Stage-1)%9)
+        {
+        case 0:
+            if(!Check(Page==EFogPage::Depot&&V->MapId==Step&&Count(EKeys::O)==1&&Count(EKeys::T)==1&&
+                Count(EKeys::Enter)==1&&!Count(EKeys::D)&&!Count(EKeys::PageDown),TEXT("one picker, one clock, one deploy")))return;
+            Press(EKeys::D);Press(EKeys::PageDown);
+            break;
+        case 1:
+            if(!Check(Page==EFogPage::Depot&&V->MapId==Step,TEXT("retired keys cannot silently change or open a map")))return;
+            if(!Act(EKeys::O))return;
+            break;
+        case 2:case 5:
+            if(!Check(Page==EFogPage::Itinerary&&PreviewField==Step&&V->MapId==Step,TEXT("reopen at committed start")))return;
+            for(auto K:Fields)if(!Check(Count(K)==1,TEXT("all six choices are unique")))return;
+            if(!Act(Fields[Target]))return;
+            break;
+        case 3:
+            if(!Check(PreviewField==Target&&V->MapId==Step&&Page==EFogPage::Itinerary,TEXT("preview only")))return;
+            if(!Act(EKeys::Escape))return;
+            break;
+        case 4:
+            if(!Check(Page==EFogPage::Depot&&V->MapId==Step,TEXT("cancel leaves origin intact")))return;
+            if(!Act(EKeys::O))return;
+            break;
+        case 6:
+            if(!Check(PreviewField==Target&&V->MapId==Step,TEXT("second preview is still uncommitted")))return;
+            for(const auto& B:H->Buttons)if(B.Key==EKeys::Enter)ProbeOrigin=FVector(B.P+B.Size*.5,0.);
+            if(!Act(EKeys::Enter))return;
+            break;
+        case 7:
+            if(!Check(Page==EFogPage::Depot&&V->MapId==Target,TEXT("confirmed once, still at base")))return;
+            if(Mouse)
+            {
+                const auto P=Physical(FVector2D(ProbeOrigin));
+                if(!Check(ProbePointer(GetWorld(),P,EProbe::Down,P)&&ProbePointer(GetWorld(),P,EProbe::Up,P),
+                    TEXT("second pointer tap at old confirm position")))return;
+            }
+            break;
+        case 8:
+            Frame(Page==EFogPage::Depot&&V->MapId==Target&&!FirstSteps.bGuide,
+                *FString::Printf(TEXT("chosen-%d"),Target));return;
+        }
+        Advance();return;
+    }
+    switch(Stage-9*Fog::FieldCount)
+    {
+    case 1:
+        Press(EKeys::J);Press(EKeys::Two);Advance();return;
+    case 2:
+        if(!Check(Page==EFogPage::Itinerary&&PreviewField==1&&!V->MapId,TEXT("watch opens a preview without changing the departure")))return;
+        Press(EKeys::Escape);Advance();return;
+    case 3:
+        if(!Check(Page==EFogPage::Depot&&!V->MapId,TEXT("watch preview also cancels")))return;
+        if(!Read)
+        {
+            auto Next=V->Ledger;Next.Returns=Next.Expeditions=1;
+            if(!Check(V->Commit(Next),TEXT("write isolated returning-player fixture once")))return;
+        }
+        EndBench();return;
+    }
+}
 if(FParse::Param(FCommandLine::Get(),TEXT("RidgeTripTest")))
 {
     if(!Check(V->Slot<0&&V->Ledger.Revision==0&&V->SlotName(0).StartsWith(TEXT("Test_Fog_"))&&
@@ -157,7 +244,8 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeHomeRoutes")))
     };
     if(Stage==0)
     {
-        if(!Check(Page==EFogPage::Depot&&Count(EKeys::Enter)==1,TEXT("one departure action")))return;
+        if(!Check(Page==EFogPage::Depot&&Count(EKeys::Enter)==1&&Count(EKeys::O)==1&&
+            !Count(EKeys::D)&&!Count(EKeys::PageDown),TEXT("one departure and one starting-point action")))return;
         bool Unique=true;
         for(FKey K:Keys)
         {
@@ -199,7 +287,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeHomeRoutes")))
         return;
     case 4:
         if(!Check(!bChangingWorld&&V->Ledger.Credits==230&&DepartureReason.Contains(TEXT("10 CR")),TEXT("shortfall without debit")))return;
-        Press(EKeys::Up);Press(EKeys::PageDown);Advance();return;
+        Press(EKeys::Up);Press(EKeys::O);Press(EKeys::Three);Press(EKeys::Enter);Advance();return;
     case 5:
         Frame(Fog::DistrictRaid(V->MapId)&&DepartureReason.IsEmpty(),TEXT("home-street"));return;
     case 6:
@@ -207,7 +295,8 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeHomeRoutes")))
         V->Round.Limit=840;V->Round.Elapsed=130;Advance();return;
     case 7:
         for(FKey K:Keys)if(!Check(Count(K)==(K==EKeys::F6?1:0),TEXT("no locked action ")+K.ToString()))return;
-        Frame(Count(EKeys::Enter)==1,TEXT("home-resume"));return;
+        Frame(Count(EKeys::Enter)==1&&!Count(EKeys::O)&&!Count(EKeys::T)&&!Count(EKeys::D)&&
+            !Count(EKeys::PageDown),TEXT("home-resume"));return;
     case 8:
         V->Round=FFogRound{};V->Kit=0;V->MapId=0;
         V->bCabinFlow=true;V->Ledger.Cabin.Issued=INDEX_NONE;

@@ -64,7 +64,11 @@ bool ARidgeController::NightKey(FKey K)
         ViewPage(EFogPage::Depot);V->Report.Reset();
         if(K==EKeys::One||K==EKeys::Two)
         {
-            if(V->MapId!=(K==EKeys::Two?1:0))Hotkey(EKeys::D);
+            if(!V->Suspended())
+            {
+                Hotkey(EKeys::O);
+                if(Page==EFogPage::Itinerary)PreviewField=K==EKeys::Two?1:0;
+            }
         }
         else Hotkey(K);
         return true;
@@ -145,7 +149,7 @@ void ARidgeHUD::NightDesk(ARidgeController* PC)
         Type(Filed?Ready?SiteId?TEXT("昨日  17:40    已签收"):TEXT("昨日  17:40    无人接班"):
              SiteId?TEXT("17:40    交班回执"):TEXT("17:40    十七码头频段"):
              SiteId?TEXT("在东窗台拓印回执"):TEXT("在旧录音机抄下频段"),B+18,A+61,408,22,Filed?Ivory:Paper,Heavy);
-        Type(Filed?Desk(SiteId).Recording:SiteId?TEXT("选择沉泵湾    /    带着回执撤离"):TEXT("选择北岭    /    抄录后撤离"),B+19,A+90,397,15,Ash);
+        Type(Filed?Desk(SiteId).Recording:SiteId?TEXT("预览沉泵湾    /    带着回执撤离"):TEXT("预览北岭    /    抄录后撤离"),B+19,A+90,397,15,Ash);
         Buttons.Add({{B,A},{444,111},SiteId?EKeys::Two:EKeys::One});
     }
     Panel(B,T+240,444,152,Shade);

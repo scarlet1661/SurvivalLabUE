@@ -73,8 +73,7 @@ void ARidgeHUD::Departure(ARidgeController* PC)
     const float T=Y+104;
     // Destination, risk, and the return rule are a single decision.
     const bool City=Fog::DistrictRaid(Map);
-    // Keep the horizon and approach route clear. The three actions live in
-    // their own strip so changing watches cannot cover the time or the name.
+    // Keep one starting-point action with the photo and the watch with its clock.
     const float Photo=Saved?233.f:186.f;
     if(City)StreetCard(Map,X,T,W,Photo);
     else Scenic(Map,X,T,W,Photo,Map?.61f:.57f);
@@ -94,11 +93,16 @@ void ARidgeHUD::Departure(ARidgeController* PC)
     Type(Fog::FieldName(Map),X+16,T+Photo-32,W-31,36,Ivory,Heavy);
     if(!Saved)
     {
-        const int Street=City?(Map+1<Fog::FieldCount?Map+1:0):Fog::Tiger;
         const auto Next=V->Shift==EFogShift::Live?TEXT("T  转夜班"):V->Shift==EFogShift::Night?TEXT("T  转日班"):TEXT("T  同步");
-        Box(X,T+187,90,40,TEXT("D  起点"),EKeys::D);
-        Box(X+94,T+187,162,40,FString(TEXT("PgDn  "))+Fog::FieldName(Street),EKeys::PageDown,City);
-        Box(X+260,T+187,108,40,Next,EKeys::T,V->Shift!=EFogShift::Live);
+        Box(X+W-130,T+46,130,36,Next,EKeys::T,V->Shift!=EFogShift::Live);
+        const float Row=T+186;
+        const bool Hot=Over(X,Row,W,42);
+        const float Light=Highlight(X,Row,Hot);
+        LedgerLeaf(X,Row,W,42,FMath::Lerp(SeaInk,SelectedInk,Light),SeaGlass,.09f+.14f*Light);
+        KeyTag(X+14,Row+21,32,TEXT("O"),Hot);
+        Type(TEXT("选择起点"),X+61,Row+21,W-112,21,Hot?Warm:Ivory,Heavy);
+        Glyph(Icon::Next,X+W-34,Row+12,18,Hot?Warm:SeaGlass);
+        Buttons.Add({{X,Row},{W,42},EKeys::O});
     }
     const auto Risk=Rank==0?Moss:Rank==1?Warm:Alert;
     LedgerLeaf(X,T+233,W,118,SeaInk,Risk,.066f);
@@ -262,16 +266,7 @@ void ARidgeHUD::Departure(ARidgeController* PC)
         Type(Detail?Reason:FString(TEXT("查看出击条件")),B+29,Y+634,W-29,17,Warm,Heavy);
     }
     ActionButton(B,Y+655,W,62,S.bIncoming?TEXT("Enter  继续前往实验室"):Saved?TEXT("Enter  继续行动"):Practice?TEXT("Enter  开始演练"):Register?TEXT("Enter  去枪匠报到"):TEXT("Enter  出击"),EKeys::Enter);
-    if(!Saved)
-    {
-        const float Base=Y+655;
-        const bool Hot=Over(X,Base,W,62);
-        LedgerLeaf(X,Base,W,62,Hot?SelectedInk:SeaInk,SeaGlass,Hot?.18f:.06f);
-        KeyTag(X+16,Base+31,32,TEXT("O"),Hot);
-        Type(TEXT("行程图"),X+64,Base+31,93,22,Hot?Warm:Ivory,Heavy);
-        Type(PC->bDepartureHints&&!L.Expeditions?TEXT("先看起点与返航口"):TEXT("选择起点"),X+151,Base+31,W-171,16,Paper,Body,1);
-        Buttons.Add({{X,Base},{W,62},EKeys::O});
-    }
+
     PC->FirstSteps.Departure(*this,*PC,Short,Clip,Register);
     if(!V->Report.IsEmpty())StatusBand(Mid-226,Y+87,452,V->Report,Warm);
     const bool InCabin=PC->Quarters&&PC->Quarters->Inside();
@@ -331,14 +326,16 @@ void ARidgeHUD::Itinerary(ARidgeController* PC)
     Glyph(Icon::Route,X,Y+43,35,Brass);
     Type(TEXT("行程图"),X+50,Y+60,161,35,Ivory,Heavy);
     Type(FString(TEXT("当前起点    /    "))+Fog::FieldName(V->MapId),X+209,Y+64,437,18,Paper);
-    Type(TEXT("1 - 6    /    左右切换"),X+954,Y+63,342,17,Paper,Body,1);
+    Type(TEXT("1 - 6    /    左右预览"),X+954,Y+63,342,17,Paper,Body,1);
     for(int I=0;I<Fog::FieldCount;++I)
     {
         const float A=X+I*218;
         const bool Hot=Over(A,Y+108,206,56);
         LedgerLeaf(A,Y+108,206,56,Map==I?SelectedInk:Shade,Map==I?Warm:Ash,Hot?.26f:.08f);
         KeyTag(A+13,Y+136,27,FString::FromInt(I+1),Hot||Map==I);
-        Type(Fog::FieldName(I),A+53,Y+136,145,21,Map==I?Warm:Ivory,Heavy);
+        const bool Current=I==V->MapId;
+        Type(Fog::FieldName(I),A+53,Y+136,Current?109:145,21,Map==I?Warm:Ivory,Heavy);
+        if(Current)Type(TEXT("当前"),A+163,Y+136,36,15,SeaGlass,Heavy,.5f);
         if(Map==I)Panel(A,Y+161,206,3,Brass);
         Buttons.Add({{A,Y+108},{206,56},Keys[I]});
     }
@@ -380,7 +377,10 @@ void ARidgeHUD::Itinerary(ARidgeController* PC)
     Ink(X+W-49,T+54,X+W-41,T+39,Brass,3);
     Ink(X+W-41,T+39,X+W-33,T+54,Brass,3);
     LedgerLeaf(A,T,424,H,Shade,SeaGlass,.045f);
-    Type(Fog::FieldName(Map),A+20,T+38,383,29,Ivory,Heavy);
+    Type(Fog::FieldName(Map),A+20,T+38,274,29,Ivory,Heavy);
+    const bool Chosen=Map==V->MapId;
+    Plate(A+304,T+21,100,34,Chosen?SeaGlass:Brass,5);
+    Type(Chosen?TEXT("当前起点"):TEXT("预览"),A+304,T+38,100,17,Dark,Heavy,.5f);
     Panel(A+20,T+70,384,1,Rule);
     Glyph(Icon::Compass,A+21,T+89,23,Brass);
     Type(Place,A+58,T+100,334,21,Warm,Heavy);
@@ -395,9 +395,10 @@ void ARidgeHUD::Itinerary(ARidgeController* PC)
     Glyph(Icon::File,A+21,T+352,23,Ash);
     Type(Job.Name,A+58,T+364,344,21,Ivory,Heavy);
     Type(Street&&Commission?TEXT("本区自由行动，保留原委托"):Job.Text,A+58,T+404,346,17,Street&&Commission?Warm:Paper);
-    Box(X,Y+669,186,52,TEXT("Esc  返回"),EKeys::Escape);
-    Type(TEXT("仅选择起点，回到整备后出击"),X+221,Y+695,553,17,Paper);
-    ActionButton(X+946,Y+665,350,60,TEXT("Enter  选为起点"),EKeys::Enter);
+    // A second tap must hit empty space on the underlying departure screen.
+    Box(X,Y+669,122,52,TEXT("Esc  返回"),EKeys::Escape);
+    ActionButton(X+134,Y+665,234,60,TEXT("Enter  选为起点"),EKeys::Enter);
+    Type(TEXT("仅选择起点，回到整备后出击"),X+398,Y+695,550,17,Paper);
 }
 
 void ARidgeHUD::LinePlan(ARidgeController* PC)

@@ -41,7 +41,7 @@ void ARidgeHUD::Depot(ARidgeController* PC)
         if(Contract)
         {
             Type(TEXT("按委托要求撤离交付 · 可同时做复线"),X+573,Y+122,334,16,SeaGlass);
-            if(!Dormant)Box(X+925,Y+96,209,42,TEXT("O  行程图"),EKeys::O);
+            if(!Dormant)Box(X+925,Y+96,209,42,TEXT("O  选择起点"),EKeys::O);
         }
         if(Workshop&&!Preset)
         {
@@ -215,7 +215,7 @@ void ARidgeHUD::Depot(ARidgeController* PC)
                     if(Required>V->Level)DeliveryTerms+=TEXT("  ·  回整备调难度");
                 }
                 if(!DeliveryTerms.IsEmpty())Type(DeliveryTerms,B+33,T+355,472,17,Required>V->Level?Warm:Paper);
-                if(Street)Type(TEXT("行程图换至北岭或沉泵湾"),B+509,T+355,290,16,Warm,Heavy,1);
+                if(Street)Type(TEXT("按 O 选北岭或沉泵湾"),B+509,T+355,290,16,Warm,Heavy,1);
                 else if(OrderPick.Current)Type(FString(TEXT("行动中  "))+PC->KeyName(EKeys::Seven)+TEXT("  追踪委托"),B+509,T+355,290,16,Ash,Body,1);
                 else if(OrderPick.Replacing)Type(FString(TEXT("将替换  "))+Fog::ContractInfo(V->Contract,L.Completed[V->Contract]).Name,B+509,T+355,290,16,Warm,Body,1);
                 Wash(B+18,T+405,389,83,Opacity(Moss,.078f),Ghost);

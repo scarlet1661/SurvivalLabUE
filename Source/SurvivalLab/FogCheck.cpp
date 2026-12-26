@@ -738,7 +738,7 @@ void ARidgeController::BasinBench()
         {
             if(!Verify(V->Shift==EFogShift::Live&&V->ShiftHours==0,TEXT("return to UTC without changing the machine clock")))return;
             if(Night)Press(EKeys::T);
-            Press(EKeys::D);Press(EKeys::G);Advance(1);return;
+            Press(EKeys::O);Press(EKeys::Two);Press(EKeys::Enter);Press(EKeys::G);Advance(1);return;
         }
         if(V->Phase==0&&Stage==1)
         {
@@ -750,7 +750,7 @@ void ARidgeController::BasinBench()
         {
             if(!Verify(Page==EFogPage::Field&&Ch->Partner()&&V->Suspended()&&S.MapId==1,
                 TEXT("return to training floor keeps basin round")))return;
-            Press(EKeys::F6);Press(EKeys::D);Press(EKeys::Right);Press(EKeys::T);Advance();return;
+            Press(EKeys::F6);Press(EKeys::D);Press(EKeys::PageDown);Press(EKeys::O);Press(EKeys::Right);Press(EKeys::T);Advance();return;
         }
         if(V->Phase==2&&Stage==1)
         {
@@ -762,7 +762,7 @@ void ARidgeController::BasinBench()
         if(V->Phase==4&&Stage==0&&Elapsed>.45f)
         {
             if(!Verify(Page==EFogPage::Depot&&!V->Suspended()&&V->MapId==1,TEXT("basin return retains selection")))return;
-            Press(EKeys::D);Advance();return;
+            Press(EKeys::O);Press(EKeys::One);Press(EKeys::Enter);Advance();return;
         }
         if(V->Phase==4&&Stage==1)
         {
@@ -835,15 +835,17 @@ void ARidgeController::BasinBench()
         }
         if(Stage==3)
         {
+            SetControlRotation(FRotator(-2.,(Run->Spot(0)-Ch->FootPoint()).Rotation().Yaw,0.));
             Inject(EKeys::W,true);Advance(30);return;
         }
-        if(Stage==30&&Ch->FootPoint().X>=-4315)
+        if(Stage==30&&FVector::Dist2D(Ch->FootPoint(),Run->Spot(0))<=168.)
         {
             Inject(EKeys::W,false);Advance(31);return;
         }
         if(Stage==31&&Elapsed>.42f)
         {
             if(!Verify(Run->Near(Me)==0&&Me.Cargo.IsEmpty(),TEXT("reach the first basin case on foot")))return;
+            Frame(TEXT("basin-02-arrival"));
             Press(EKeys::F);Advance(32);return;
         }
         if(Stage==32&&Elapsed>.98f&&Me.Activity!=EFogActivity::Search)

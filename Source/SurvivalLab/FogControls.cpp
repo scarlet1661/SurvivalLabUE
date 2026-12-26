@@ -708,26 +708,14 @@ bool ARidgeController::FogKey(FKey K)
             if(Quarters&&Quarters->Inside())Quarters->UpdateCoast();
             return true;
         }
-        if(Prev||Next||Up||Down||K==EKeys::G||K==EKeys::D)DepartureReason.Reset();
-        if(K==EKeys::PageDown&&Page==EFogPage::Depot)
-        {
-            V->MapId=Fog::DistrictRaid(V->MapId)?(V->MapId+1<Fog::FieldCount?V->MapId+1:0):Fog::Tiger;
-            V->bTrackLine=false;
-            V->Report.Reset();DepartureReason.Reset();
-            return true;
-        }
+        if(Prev||Next||Up||Down||K==EKeys::G)DepartureReason.Reset();
         if(Fog::DistrictRaid(V->MapId)&&K==EKeys::M)
         {
-            V->Report=TEXT("街区自由出击，原委托保留。按 D 返回试验区。");
+            V->Report=TEXT("原委托保留。按 O 选北岭或沉泵湾查看复线。");
             return true;
         }
         if(K==EKeys::M){ViewPage(EFogPage::LinePlan);return true;}
-        if(K==EKeys::D)
-        {
-            V->MapId=V->MapId==0?1:0;
-            if(Fog::LineJob(V->Ledger.LineRuns%3).Field>=0)V->bTrackLine=false;
-            V->Report.Reset();return true;
-        }
+
         if(K==EKeys::Tab){OpenLocker();return true;}
         if(K==EKeys::Q){ViewPage(EFogPage::Contracts);Choice=V->Contract<0?Fog::Guilds:V->Contract;return true;}
         if(K==EKeys::R){V->Report.Reset();ViewPage(EFogPage::Presets);Choice=FMath::Max(0,V->Module);return true;}
