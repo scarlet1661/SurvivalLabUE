@@ -123,16 +123,9 @@ def build():
         c=mix(c,'26231f',.6*ease(-.05,.35,w))
         c=mix(c,'6d4631',.8*ease(.26,.46,w+.25*N(p.x*.08,p.y*.08)))
         return mix(c,'8f8a77',.6*ease(.03,.0,abs(w-.24)))
-    def crate(p,n,c):
-        a=across(p,n) if abs(n.z)<.5 else p.x
-        c=bleach(c,.26+.25*N(a*.02,p.z*.03,p.y*.01))
-        if n.z>.5:return mix(c,'4c463b',.45*ease(.0,.5,N(p.x*.02,p.y*.02,3)))
-        c=mix(c,'43372c',.7*ease(30+16*N(a*.05,2),2,p.z))
-        return mix(c,OLD,.7*ease(.34,.5,N(a*.06,p.x*.01,p.z*.07)+.25*N(a*.15,1,p.z*.14)))
     def cargo_at(p):
         for x,y,w,lv in CARGO:
             if abs(p.x-x)<w*.5+9 and abs(p.y-y)<137 and lv*266-.1<=p.z<=lv*266+266.1:return x,y,w,lv
-    crates=[b for b in sc.boxes if b[6].startswith('Measured crate')]
 
     # ---- causes first, so the films below can pick them up ----
     for s in (-1,1):
@@ -176,10 +169,8 @@ def build():
                 base=got[3]*266;hot=x<200 or abs(y)<1500
                 return cargo(base,got[0]*.013+got[1]*.007+got[3]*5,cols[0][0]>cols[0][2]*1.9),6 if hot else 13,48
             if mat=='Concrete' and z>0 and not flat:return cast,8,48
-            for b in crates:
-                if b[0]-1<x<b[1]+1 and b[2]-1<y<b[3]+1 and z<=b[5]+.6:
-                    if flat and (n.z<0 or z<b[5]-2):return
-                    return crate,6.5 if x<600 else 12,44
+            # Pallet lots now carry their own tint. The old continuous lid film
+            # would hang in the air over fork openings and between parcels.
             return
         if mesh=='SM_ExchangeHalls':
             if mat=='Wood' and z<115:return bench,9,40

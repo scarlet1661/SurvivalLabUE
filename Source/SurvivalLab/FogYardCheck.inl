@@ -202,6 +202,24 @@ if (FParse::Param(FCommandLine::Get(),TEXT("RidgeYardWalk")))
                It->GetStaticMesh()&&!It->IsCollisionEnabled()&&
                It->GetComponentLocation().Equals(FVector(9665,1496.2,0),.1))++Porches;
         if(!Test(Porches==((Bare||Upgraded)?0:1),TEXT("one native canopy and no extra threshold blocker")))return;
+        if(!Bare&&!Upgraded)
+        {
+            int32 Loads=0,Racks=0;
+            for(TObjectIterator<UStaticMeshComponent> It;It;++It)
+                if(It->GetWorld()==GetWorld()&&It->IsRegistered()&&It->ComponentHasTag(TEXT("ParcelFreight"))&&
+                   It->GetStaticMesh()&&It->GetStaticMesh()->GetFName()==TEXT("SM_ParcelLoads")&&!It->IsCollisionEnabled()&&
+                   It->GetComponentLocation().Equals(FVector(9665,1496.2,0),.1))++Loads;
+            for(TObjectIterator<UBoxComponent> It;It;++It)
+                if(It->GetWorld()==GetWorld()&&It->IsRegistered()&&It->ComponentHasTag(TEXT("ParcelLot"))&&
+                   It->GetCollisionResponseToChannel(ECC_Pawn)==ECR_Block)++Racks;
+            if(!Test(Loads==1&&Racks==4,TEXT("one freight group, four backed loads, no duplicate volumes")))return;
+            for(const double X:{9953.,10092.})
+                if(!Test(!Clear({X,1220,0},{X,1382,0})&&!Clear({X,1710,0},{X,1610,0}),
+                       TEXT("solid bay and covered pile at each occupied pallet")))return;
+            if(!Test(Clear({9410,1140,0},{10214,1140,0})&&Clear({9580,1200,0},{9770,1200,0})&&
+                     Clear({9665,1700,0},{10200,1700,0})&&Clear({10200,1700,0},{10200,1883,0})&&
+                     Clear({10200,1883,0},{10460,1883,0}),TEXT("main aisle, turn and side doorway unblocked by freight")))return;
+        }
         Ch->GetCharacterMovement()->StopMovementImmediately();
         Ch->SetActorLocation({4700.,950.,92.},false,nullptr,ETeleportType::TeleportPhysics);
         Ch->View=ERidgeCamera::Eye;

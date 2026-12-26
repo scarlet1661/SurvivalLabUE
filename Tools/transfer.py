@@ -5,17 +5,13 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from field_mesh import *
 from Finish.signals import fork,hall_board,platform_name,tower_caps,letter
 sign=letter
-from industrial import field_case,load_unit,measured,apron,gantry_works,wicket
+from industrial import field_case,load_unit,apron,gantry_works,wicket
+from Freight.north import north as freight_bank
 ink='292e2d'; tar='232828'; iron='5f6059'; white='dcd3b6'; sun='b76d36'; mint='a6b89a'
 navy='444f54'; ochre='874936'; teal='585f47'; grey='88897f'; pale='bcbbac'; amber='c18a45'
 dark='141918'; stone='88877a'; rust='723824'
-nodes=[];vaults=0
+nodes=[]
 from quay_kit import solid, stripes, guard, lamp, freight
-def high(x,y,w,d,h,col=iron,axis=0):
-    global vaults
-    vaults+=1
-    collision((x,y,h*.5),(w,d,h),'Measured crate',4+vaults,axis)
-    measured(x,y,w,d,h,col,axis,4+vaults)
 def mark(index,p,kind='cache',label='',yaw=0):
     assert index not in [n['id'] for n in nodes]
     nodes.append(dict(id=index,p=p,kind=kind,label=label,yaw=yaw))
@@ -190,36 +186,7 @@ for j in range(9):
     box((-1200+j*300,0,1023),(287,393,7),'718c94','Glass')
 gantry_works()
 export('SM_ExchangeHalls')
-# Freight lanes, visible alternate routes through the central shed and low parapets.
-for s in (-1,1):
-    for t in (-1,1):
-        freight(t*3680,s*1300,teal if s==1 else ochre,w=617)
-        freight(t*3680,s*1300,navy,w=617,level=1)
-        freight(t*1450,s*1397,iron,w=510)
-        freight(t*4230,s*2730,navy if s*t==1 else ochre,w=580)
-        freight(t*940,s*3210,teal if s*t==-1 else ochre,w=670)
-        freight(t*940,s*3210,navy,w=670,level=1)
-        high(t*2440,s*850,143,336,112,'687675')
-        high(t*3180,s*540,93,244,79,teal)
-        high(t*3890,s*3380,368,104,129,'737f82')
-        high(t*361,s*1460,114,388,119,iron)
-        high(t*852,s*2270,89,276,58,ochre)
-        high(t*1510,s*468,107,196,97,navy)
-    high(s*137,731*s,200,203,123,iron)
-    high(s*1916,0,168,380,94 if s==-1 else 117,navy if s==-1 else ochre)
-# Walls, with a continuous slit of glazing at eye height, shape the east and west halls.
-for x in (-4560,4560):
-    for s in (-1,1):
-        y=1810*s
-        solid((x,y,145),(51,875,290),'8d928a','Concrete','East shelter')
-        for i in range(-3,4):
-            for k in (-1,1):
-                box((x+26*k,y+i*118,183),(6,110,91),'384e54','Glass')
-                box((x+28*k,y+i*118,138),(15,118,9),pale)
-        box((x,y,329),(596,1062,33),iron)
-        for i in (-1,1):beam((x,y+i*383,215),(x+258*i,y+i*383,327),14,16,ink)
-        for t in (-1,1):sign('货运',(x+33*t,y,81),128,57,ink,-Y*t,Z)
-export('SM_NorthFreight')
+freight_bank()
 
 # The five exits use physical floor insets and gate number pylons. Blue/orange are the two branches.
 from station_hardware import gate,terminal

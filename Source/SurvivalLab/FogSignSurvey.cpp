@@ -180,6 +180,24 @@ void FogSignSurvey(ARidgeController& PC)
     }
     if(Field==Fog::Hall||Field==Fog::Tiger)
         Shots.Add({TEXT("10-wharf"),West-FVector(110,0,0),West+FVector(-540,0,244)});
+    const bool Cargo=Field==0&&FParse::Param(FCommandLine::Get(),TEXT("CargoSurvey"));
+    if(Cargo)
+    {
+        Shots.Reset();
+        Shots.Add({TEXT("01-unload"),{-2825,107,0},{-2440,850,53}});
+        Shots.Add({TEXT("02-shed"),{1270,172,0},{2040,45,75}});
+        Shots.Add({TEXT("03-stock"),{-2885,-431,0},{-3090,-515,51}});
+        Shots.Add({TEXT("04-return"),{3286,-2783,0},{3890,-3380,52}});
+        Shots.Add({TEXT("05-hold"),{-1360,127,0},{-60,721,73}});
+        Shots.Add({TEXT("06-sort"),{3981,-392,0},{2931,-802,46}});
+        Shots.Add({TEXT("07-gate"),{8732,902,0},{9706,1456,116}});
+        Shots.Add({TEXT("08-bay"),{9725,1746,0},{10165,1551,63}});
+        Shots.Add({TEXT("09-back"),{10178,1883,0},{9673,2087,66}});
+        Shots.Add({TEXT("10-corner"),{2181,451,0},{2478,793,67}});
+        Shots.Add({TEXT("11-floor"),{-2675,649,0},{-2430,855,30}});
+        if(Phase==1)for(const auto& C:S.Caches)
+            UE_LOG(LogTemp,Display,TEXT("CARGO_SITE id=%d at=%s"),C.Serial,*C.Position.ToString());
+    }
     const int I=(Phase-1)/2;
     if(I>=Shots.Num()){PC.EndBench();return;}
     auto& P=Shots[I];
@@ -188,6 +206,7 @@ void FogSignSurvey(ARidgeController& PC)
         Ch->GetCharacterMovement()->StopMovementImmediately();
         Ch->SetActorLocation(P.Feet+FVector(0,0,92),false,nullptr,ETeleportType::TeleportPhysics);
         PC.SetControlRotation((P.Board-(P.Feet+FVector(0,0,162))).Rotation());Ch->ResetCamera();
+        if(Cargo&&I==Shots.Num()-1)Ch->PressProne();
         if(P.Sight)PC.Inject(EKeys::RightMouseButton,true);
         Advance();return;
     }
@@ -197,6 +216,8 @@ void FogSignSurvey(ARidgeController& PC)
     UE_LOG(LogTemp,Display,TEXT("SIGN_SHOT map=%d night=%d key=%s at=%s dist=%.2f focus=%.2f"),Field,int(Night),P.Label,*Feet.ToString(),
         FVector::Dist(Feet,P.Board)/100.,Ch->Pose.Focus);
     if(!Guard(S.MapId==Field&&!S.bEnded&&PC.Page==EFogPage::Field&&(!P.Sight||(Ch->bClose&&Ch->Pose.Focus>.96f)),FString::Printf(TEXT("first person sight line %s"),P.Label)))return;
+    if(Cargo&&!Guard(FVector::Dist2D(Feet,P.Feet)<8.&&Ch->GetCharacterMovement()->IsMovingOnGround()&&
+        (I!=Shots.Num()-1||Ch->Stance==ERidgeStance::Prone),FString::Printf(TEXT("yard viewpoint %s"),P.Label)))return;
     PC.TakeFrame(P.Label);
     if(P.Sight)PC.Inject(EKeys::RightMouseButton,false);
     Advance();

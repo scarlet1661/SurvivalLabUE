@@ -87,6 +87,33 @@ bool AFogRun::MountStore(ULevel& Chunk,double Shift)
         if(!Porch)return false;
         auto* Cover=Mesh(Porch);
         Cover->ComponentTags.Add(TEXT("ParcelCanopy"));
+        auto* Cargo=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/SM_ParcelLoads.SM_ParcelLoads"));
+        if(!Cargo)return false;
+        Mesh(Cargo)->ComponentTags.Add(TEXT("ParcelFreight"));
+        // In cm from the shutter. Tools/Freight/north.py reads these same lots.
+        struct FLot { double X,Y,W,D,H; };
+        constexpr FLot Loads[]={
+            {288, -89, 120, 80, 131},
+            {427, -89, 120, 80, 87},
+            {288, 95, 120, 80, 104},
+            {427, 95, 120, 80, 72},
+        };
+        // The path grid collects ARidgeBarrier actors. A plain box would
+        // stop players while still directing a runner through the load.
+        FActorSpawnParameters Params;
+        Params.OverrideLevel=&Chunk;
+        Params.bDeferConstruction=true;
+        Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+        for(const FLot& Lot:Loads)
+        {
+            const FTransform Pose(Gate.Origin+FVector(Lot.X,Lot.Y,Lot.H*.5));
+            auto* Stack=Chunk.GetWorld()->SpawnActor<ARidgeBarrier>(ARidgeBarrier::StaticClass(),Pose,Params);
+            if(!Stack)return false;
+            Stack->HalfSize=FVector(Lot.W,Lot.D,Lot.H)*.5;
+            Stack->FinishSpawning(Pose);
+            Stack->Shape->CanCharacterStepUpOn=ECB_No;
+            Stack->Shape->ComponentTags.Add(TEXT("ParcelLot"));
+        }
         auto Lamp=[&](FVector At, FVector Aim,float Reach,float Angle,float Cd)
         {
             auto* C=NewObject<USpotLightComponent>(Host,NAME_None,RF_Transient);
@@ -107,6 +134,9 @@ bool AFogRun::MountStore(ULevel& Chunk,double Shift)
         };
         Lamp({0,-108,310},{0,.04,-1},372.f,53.f,16.f);
         Lamp({0,43,288},{0,.76,-1},447.f,46.f,36.f);
+        // The inner end of the strip shines across the strapped loads
+        // towards the picking side of the counter. No global exposure lift.
+        Lamp({44,43,288},{.85,.60,-.74},576.f,35.f,52.f);
     }
     Mesh(Frame);
     for(double D:{-1.,1.})
