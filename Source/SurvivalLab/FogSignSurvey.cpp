@@ -9,6 +9,7 @@
 #include "GameFramework/HUD.h"
 #include "Engine/Level.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -201,6 +202,49 @@ void FogSignSurvey(ARidgeController& PC)
         if(Phase==1)for(const auto& C:S.Caches)
             UE_LOG(LogTemp,Display,TEXT("CARGO_SITE id=%d at=%s"),C.Serial,*C.Position.ToString());
     }
+    const bool Port=Field==Fog::Tiger&&FParse::Param(FCommandLine::Get(),TEXT("PortSurvey"));
+    if(Port)
+    {
+        if(Phase==1)
+        {
+            int Count=0,Instances=0;
+            for(const auto& Entry:PC.GetWorld()->PersistentLevel->Actors)
+            {
+                auto* A=Entry.Get();
+                if(!IsValid(A))continue;
+                TInlineComponentArray<UInstancedStaticMeshComponent*> Parts(A);
+                for(auto* Part:Parts)if(Part->ComponentHasTag(TEXT("TigerStreetFittings")))
+                {
+                    ++Count;Instances+=Part->GetInstanceCount();
+                    if(!Guard(Part->GetStaticMesh()&&Part->IsRegistered()&&Part->IsVisible()&&
+                        !Part->IsCollisionEnabled()&&Part->Bounds.GetBox().Min.Z>250.,
+                        FString::Printf(TEXT("harbour detail above travel lane %s"),*GetNameSafe(Part->GetStaticMesh()))))return;
+                }
+            }
+            if(!Guard(Count==8&&Instances==25,TEXT("one lantern, customs and gantry, thirteen extended shades, nine service bays")))return;
+        }
+        Shots.Reset();
+        Shots.Add({TEXT("01-west"),{-4640,0,0},{-2720,-1180,1570}});
+        Shots.Add({TEXT("02-fork"),{-3875,-1770,0},{-2720,-1180,1570}});
+        Shots.Add({TEXT("03-canal"),{-1110,-2335,0},{-2720,-1180,1570}});
+        Shots.Add({TEXT("04-custom-turn"),{4510,-2380,0},{-2720,-1180,1570}});
+        Shots.Add({TEXT("05-dockback"),{8090,-2390,0},{-2720,-1180,1570}});
+        Shots.Add({TEXT("06-east"),{9170,2375,0},{-2720,-1180,1570}});
+        Shots.Add({TEXT("07-yard-turn"),{4490,2320,0},{-2720,-1180,1570}});
+        Shots.Add({TEXT("08-shed"),{-1165,2340,0},{-2720,-1180,1570}});
+        Shots.Add({TEXT("09-south"),{-3740,2130,0},{-2720,-1180,1570}});
+        Shots.Add({TEXT("10-arcade"),{-3230,-2130,0},{-1840,-2900,378}});
+        Shots.Add({TEXT("11-shop"),{-980,-2184,0},{-340,-2790,252}});
+        Shots.Add({TEXT("12-awning"),{1650,2085,0},{2470,2790,278}});
+        Shots.Add({TEXT("13-customs"),{362,30,0},{2020,-736,450}});
+        Shots.Add({TEXT("14-inspection"),{1810,-310,0},{2750,-746,290}});
+        Shots.Add({TEXT("15-span"),{4380,410,0},{5420,0,370}});
+        Shots.Add({TEXT("16-stack"),{5335,619,0},{6110,1470,170}});
+        Shots.Add({TEXT("17-wharf"),{6840,411,0},{5880,-1190,175}});
+        Shots.Add({TEXT("18-southfront"),{8580,2260,0},{7225,2890,368}});
+        Shots.Add({TEXT("19-clock"),{-3130,-2060,0},{-2720,-1180,1510}});
+        Shots.Add({TEXT("20-clock-gate"),{-1800,-592,0},{-2720,-1180,890}});
+    }
     const bool Bay=Field==1&&FParse::Param(FCommandLine::Get(),TEXT("BasinSurvey"));
     if(Bay)
     {
@@ -287,6 +331,7 @@ void FogSignSurvey(ARidgeController& PC)
         if(FParse::Param(FCommandLine::Get(),TEXT("SurveyBeam"))&&
             !Guard(Ch->FindComponentByTag<USpotLightComponent>(TEXT("InspectionBeam"))!=nullptr,TEXT("lamp follows view")))return;
     }
+    if(Port&&!Guard(FVector::Dist2D(Feet,P.Feet)<10.&&Ch->GetCharacterMovement()->IsMovingOnGround(),FString::Printf(TEXT("port street can be stood on %s"),P.Label)))return;
     if(Cargo&&!Guard(FVector::Dist2D(Feet,P.Feet)<8.&&Ch->GetCharacterMovement()->IsMovingOnGround()&&
         (I!=Shots.Num()-1||Ch->Stance==ERidgeStance::Prone),FString::Printf(TEXT("yard viewpoint %s"),P.Label)))return;
     PC.TakeFrame(P.Label);

@@ -3,6 +3,7 @@
 #include "FogStockSites.h"
 #include "RidgeSession.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/StaticMesh.h"
@@ -117,6 +118,54 @@ bool AFogRun::FitTiger(ULevel& Chunk,FVector Offset)
     };
     if(!Install(*Office,In,Receiving,TigerReceivingWalls)||!Install(*Depot,Out,Sorting,TigerSortingWalls)||
         !Install(*Office,Customs,Offset,TigerInspectionWalls))return false;
+    // One group per material set on this level's street. Authored local
+    // poses follow the level offset on arrival from either connecting road.
+    auto Group=[&](const TCHAR* Name)
+    {
+        auto* Shape=Asset(Name);
+        if(!Shape)return static_cast<UInstancedStaticMeshComponent*>(nullptr);
+        auto* Parts=NewObject<UInstancedStaticMeshComponent>(Office,NAME_None,RF_Transient);
+        Parts->SetMobility(EComponentMobility::Movable);
+        Parts->SetStaticMesh(Shape);
+        Parts->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Parts->SetGenerateOverlapEvents(false);
+        Parts->SetCanEverAffectNavigation(false);
+        Parts->ComponentTags.Add(TEXT("TigerStreetFittings"));
+        Parts->SetWorldLocation(Offset);
+        return Parts;
+    };
+    auto* Lantern=Group(TEXT("Lantern"));
+    auto* Bond=Group(TEXT("CustomLines"));
+    auto* Reader=Group(TEXT("FreightArch"));
+    auto* Fan=Group(TEXT("ShopAir"));
+    UInstancedStaticMeshComponent* Sail[]={Group(TEXT("SailRed")),Group(TEXT("SailPine")),
+        Group(TEXT("SailBlue")),Group(TEXT("SailClay"))};
+    if(!Lantern||!Bond||!Reader||!Fan||!Sail[0]||!Sail[1]||!Sail[2]||!Sail[3])return false;
+    const FVector Tower(-2720,-1180,0);
+    Lantern->AddInstance(FTransform(Tower));
+    Bond->AddInstance(FTransform::Identity);
+    Reader->AddInstance(FTransform(FVector(5380,0,0)));
+    // -1 leaves the rolled shade visible. Each bay still owns its old shutter.
+    struct FShop { int X,Style;bool Service; };
+    constexpr FShop North[]={{-3910,2,true},{-2992,-1,false},{-2074,0,false},{-1156,1,true},
+        {-238,-1,true},{680,3,false},{1598,0,true},{6450,-1,false},{7368,1,true},{8286,3,false}};
+    constexpr FShop South[]={{-3090,3,true},{-2172,1,false},{1540,-1,true},{2458,2,false},
+        {3376,0,true},{6270,1,false},{7188,-1,false},{8106,2,true}};
+    auto Shops=[&](const auto& Row,bool FacingSouth)
+    {
+        for(const auto& Bay:Row)
+        {
+            const FTransform Pose(FRotator(0,FacingSouth?0:180,0),FVector(Bay.X,FacingSouth?-3210:3220,0));
+            if(Bay.Style>=0)Sail[Bay.Style]->AddInstance(Pose);
+            if(Bay.Service)Fan->AddInstance(Pose);
+        }
+    };
+    Shops(North,true);Shops(South,false);
+    for(auto* Part:{Lantern,Bond,Reader,Fan,Sail[0],Sail[1],Sail[2],Sail[3]})
+    {
+        Part->RegisterComponent();
+        if(!Part->IsRegistered()||Part->GetInstanceCount()<1||Part->IsCollisionEnabled())return false;
+    }
     auto Lamp=[](AActor& Host,FVector Pos)
     {
         auto* Source=NewObject<UPointLightComponent>(&Host,NAME_None,RF_Transient);
@@ -128,6 +177,10 @@ bool AFogRun::FitTiger(ULevel& Chunk,FVector Offset)
         Source->SetSourceRadius(18.f);
         Source->SetWorldLocation(Pos);Source->RegisterComponent();
     };
+    for(const FVector& Axis:{FVector::ForwardVector,FVector::RightVector,-FVector::ForwardVector,-FVector::RightVector})
+        Lamp(*Office,Offset+Tower+Axis*491+FVector(0,0,1380));
+    Lamp(*Depot,Offset+FVector(5380,0,413));
+    for(int X:{1260,3420})Lamp(*Office,Offset+FVector(X,-551,407));
     Lamp(*Office,Receiving+FVector(-200,-71,282));
     Lamp(*Office,Receiving+FVector(170,65,280));
     Lamp(*Depot,Sorting+FVector(64,-51,301));

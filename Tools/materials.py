@@ -1034,6 +1034,8 @@ for key in list(surface_sets)+list(cutouts)+['Glass','Peak','Glow','Sky','Leaf',
     coastal=key.startswith('Coast')
     name=key.removeprefix('Coast').removeprefix('Solar')
     m=mat('M_'+key)
+    if key in ('Enamel','Glow','Twill'):
+        m.set_editor_property('used_with_instanced_static_meshes',True)
     v=node('VertexColor',-1250,-420)
     base=v
     if name in ('Sky','Glow','Peak'):
