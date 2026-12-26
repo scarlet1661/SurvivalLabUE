@@ -1239,7 +1239,18 @@ void ARidgeController::DisplayBench()
         if(!Check(Page==EFogPage::Field&&!S.bEnded&&PressedBindings.IsEmpty(),TEXT("bare Escape stays available")))return;
         Press(EKeys::F1);Advance();break;
     case 3910:Frame(Page==EFogPage::Instructions,TEXT("bindings-guide"));break;
-    case 3911:Press(EKeys::Escape);Advance();break;
+    case 3911:
+        if(!FParse::Param(FCommandLine::Get(),TEXT("RidgeFirstHelp"))){Press(EKeys::Escape);Advance();break;}
+        if(Click(EKeys::PageDown))Advance(3913);
+        break;
+    case 3913:
+        if(!Check(FirstSteps.bGuide&&Page==EFogPage::Instructions&&KeyName(EKeys::F)==TEXT("V")&&
+            KeyName(EKeys::M)==KeyName(EKeys::NumPadTwo),TEXT("four steps in action use current key bindings")))return;
+        TakeFrame(TEXT("steps-bound"));Advance(3914);break;
+    case 3914:Press(EKeys::Escape);Advance(3915);break;
+    case 3915:
+        if(!Check(!FirstSteps.bGuide&&Page==EFogPage::Instructions,TEXT("dismiss guide without dismissing controls")))return;
+        Press(EKeys::Escape);Advance(3912);break;
     case 3912:
         if(!Check(Page==EFogPage::Field&&!S.bEnded,TEXT("closing the guide cannot abandon")))return;
         FieldBindings.Reset();

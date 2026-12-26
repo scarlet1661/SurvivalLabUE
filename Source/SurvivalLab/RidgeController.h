@@ -8,6 +8,7 @@
 #include "FogDuty.h"
 #include "FogScreen.h"
 #include "FogLanding.h"
+#include "FogFirst.h"
 #include "RidgeController.generated.h"
 class ARidgeCharacter;
 class AFogRun;
@@ -249,6 +250,7 @@ public:
     bool bLargePrint=false;
     bool bReduceMotion=false;
     bool bDepartureHints=true;
+    FFogFirst FirstSteps;
     int32 PreviewField=0;
     FString DepartureReason;
     void CompassSetting(bool Toggle);

@@ -437,7 +437,8 @@ void ARidgeHUD::DrawHUD()
     {
         const auto& Self=Run->Player();
         Banner=Run->FieldFeed.Banner(Run->R().Elapsed,Banner,Carry,
-            Self.Activity!=EFogActivity::None||!FFogFieldFeed::Danger(Self).IsEmpty());
+            Self.Activity!=EFogActivity::None||!FFogFieldFeed::Danger(Self).IsEmpty()||
+            (!Carry&&!PC->FirstSteps.LastLine.IsEmpty()));
     }
     if(Banner.IsEmpty())return;
     if(PC->Page!=EFogPage::Field&&!Carry&&PC->Page!=EFogPage::District)return;

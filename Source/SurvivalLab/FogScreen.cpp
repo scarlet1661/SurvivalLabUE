@@ -245,7 +245,7 @@ void ARidgeHUD::Preferences(ARidgeController* PC,AFogRun* Run)
     Type(TEXT("辅助显示"),L,Y+329,173,19,Ivory,Heavy);
     Marked(L,351,TEXT("O   指南针"),PC->bCompass,EKeys::O);
     Box(L+154,Y+351,146,43,PC->bLargePrint?TEXT("T   文字    加大"):TEXT("T   文字    标准"),EKeys::T,PC->bLargePrint);
-    Marked(L+308,351,TEXT("H   出发提示"),PC->bDepartureHints,EKeys::H);
+    Marked(L+308,351,TEXT("H   行动提示"),PC->bDepartureHints,EKeys::H);
     Box(L+462,Y+351,148,43,PC->bReduceMotion?TEXT("Y   动效   减少"):TEXT("Y   动效   标准"),EKeys::Y,PC->bReduceMotion);
     Panel(L,Y+412,610,1,Rule);
     Type(TEXT("窗口与分辨率"),L,Y+442,250,19,Ivory,Heavy);

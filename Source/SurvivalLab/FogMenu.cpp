@@ -31,6 +31,7 @@ void ARidgeHUD::FogMenu(ARidgeController* PC,AFogRun* Run)
     }
     if(PC->Page==EFogPage::Instructions)
     {
+        if(PC->FirstSteps.bGuide){PC->FirstSteps.Guide(*this,*PC);return;}
         const float X=(Width-1152)*.5f,Y=(Height-652)*.5f;
         PaperWindow(X,Y,1152,652,TEXT("行动指南"),Location);
         struct FLine { FString Key,Task; };
@@ -80,8 +81,9 @@ void ARidgeHUD::FogMenu(ARidgeController* PC,AFogRun* Run)
         }
         Panel(X+34,Y+557,1083,1,Rule);
         Glyph(Icon::Pin,X+37,Y+589,23,Moss);
-        Type(TEXT("右键物品查看操作，Alt + 右键看图鉴。双击背包里的步枪或防弹衣改装。"),X+72,Y+585,700,17,Ivory);
-        Type(TEXT("双击 ")+PC->KeyName(EKeys::O)+TEXT(" 查看撤离口    L 锁定视角    ")+PC->KeyName(EKeys::N)+TEXT(" 动作镜头"),X+72,Y+613,700,16,Paper);
+        Type(TEXT("右键操作，Alt + 右键看图鉴。双击步枪或防弹衣改装。"),X+72,Y+585,510,17,Ivory);
+        Type(TEXT("双击 ")+PC->KeyName(EKeys::O)+TEXT(" 查看撤离口    L 锁定视角    ")+PC->KeyName(EKeys::N)+TEXT(" 动作镜头"),X+72,Y+613,510,16,Paper);
+        Box(X+600,Y+576,175,51,TEXT("PgDn  行动提示"),EKeys::PageDown);
         if(PC->PanelReturn==EFogPage::Pause)
             ActionButton(X+791,Y+576,325,51,PC->KeyName(EKeys::Escape)+TEXT("  返回暂停菜单"),EKeys::Escape);
         else ActionButton(X+791,Y+576,325,51,TEXT("Enter  返回行动"),EKeys::Enter);

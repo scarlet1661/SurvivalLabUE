@@ -1,3 +1,4 @@
+#include "FogLanding.h"
 #include "RidgeController.h"
 #include "FogGridLayers.h"
 

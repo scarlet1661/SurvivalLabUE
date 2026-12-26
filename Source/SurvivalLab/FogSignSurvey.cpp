@@ -58,6 +58,77 @@ void FogSignSurvey(ARidgeController& PC)
     struct FPost {const TCHAR* Label; FVector Feet,Board; bool Sight=false;};
     TArray<FPost,TInlineAllocator<14>> Shots;
     const FVector West=Run->Spot(Fog::West),East=Run->Spot(Fog::East);
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFirstHelp")))
+    {
+        auto& W=Run->Player();
+        auto Place=[&](FVector Feet,float Yaw=0.f)
+        {
+            Ch->GetCharacterMovement()->StopMovementImmediately();
+            Ch->SetActorLocation(Feet+FVector(0,0,92),false,nullptr,ETeleportType::TeleportPhysics);
+            PC.SetControlRotation(FRotator(0,Yaw,0));Ch->ResetCamera();
+            Advance();
+        };
+        if(Wait<.42)return;
+        const FVector Pad=West+FVector(103,0,0);
+        const FVector Between(13800,0,0);
+        auto& Tips=PC.FirstSteps;
+        if(Phase==1)
+        {
+            if(!Guard(Field==0&&S.bIntroduction&&Tips.Learned==FFogFirst::Prepare&&PC.bDepartureHints,
+                TEXT("deployment saved only preparation through level switch")))return;
+            PC.FieldBindings={{EKeys::M,EKeys::NumPadTwo},{EKeys::F,EKeys::V},{EKeys::V,EKeys::F}};
+            Place(Between);return;
+        }
+        if(Phase==2)
+        {
+            if(!Guard(Tips.LastLine.StartsWith(PC.KeyName(EKeys::M))&&Tips.LastLine.Contains(TEXT("换区"))&&
+                !(Tips.Learned&FFogFirst::Cross),TEXT("first connector uses bound chart key without marking arrival")))return;
+            if(!Guard(Run->FieldFeed.Banner(S.Elapsed,Run->FieldFeed.Welcome,false,!Tips.LastLine.IsEmpty()).IsEmpty(),
+                TEXT("early contextual line supersedes stale arrival hint")))return;
+            PC.TakeFrame(TEXT("11-passage"));Advance();return;
+        }
+        if(Phase==3){if(Wait<3.f)return;Place(FVector(15980,0,0));return;}
+        if(Phase==4)
+        {
+            if(!Guard((Tips.Learned&FFogFirst::Cross)&&Tips.LastLine.IsEmpty(),TEXT("arrival clears connector advice")))return;
+            Place(Between);return;
+        }
+        if(Phase==5)
+        {
+            if(!Guard(Tips.LastLine.IsEmpty(),TEXT("same crossing no longer nags")))return;
+            PC.TakeFrame(TEXT("12-return"));Advance();return;
+        }
+        if(Phase==6){Place(Pad,180);return;}
+        if(Phase==7)
+        {
+            if(!Guard(Run->Near(W)==Fog::West&&Tips.LastLine.IsEmpty()&&!Run->GateReady(Fog::West,W),
+                TEXT("empty cargo shows requirement, no false boarding instruction")))return;
+            W.Cargo.Add(1);Run->ApplyCargo(W);Advance();return;
+        }
+        if(Phase==8)
+        {
+            if(!Guard(Run->GateReady(Fog::West,W)&&Tips.LastLine.StartsWith(TEXT("V "))&&Tips.LastLine.Contains(TEXT("留在范围"))&&!(Tips.Learned&FFogFirst::Exit),
+                TEXT("eligible passenger sees the current bound use key")))return;
+            PC.TakeFrame(TEXT("13-boarding"));Advance();return;
+        }
+        if(Phase==9){PC.Hotkey(EKeys::F);Advance();return;}
+        if(Phase==10)
+        {
+            if(!Guard(W.Exit==Fog::West&&W.Waiting>0&&Tips.LastLine.IsEmpty(),TEXT("progress replaces the suggestion")))return;
+            PC.Hotkey(EKeys::F);Advance();return;
+        }
+        if(Phase==11)
+        {
+            if(Wait<1.8f)return;
+            if(!Guard(W.Exit<0&&!S.bEnded&&!(Tips.Learned&FFogFirst::Exit)&&Tips.LastLine.StartsWith(TEXT("V ")),
+                TEXT("cancel keeps advice until a real evacuation")))return;
+            PC.Hotkey(EKeys::F);Advance();return;
+        }
+        if(!S.bEnded&&Wait<23.f)return;
+        Guard(S.bEnded&&W.Outcome==EFogOutcome::Evacuated&&(Tips.Learned&FFogFirst::Exit)&&V->Ledger.Returns==1,
+            TEXT("only evacuation completes exit tip"));
+        PC.EndBench();return;
+    }
     Shots.Add({TEXT("01-west"),West+FVector(Field<2?1320:729,0,0),West+FVector(0,0,311)});
     Shots.Add({TEXT("02-east"),East-FVector(Field<2?1320:754,0,0),East+FVector(0,0,311)});
     Shots.Add({TEXT("03-aim"),East-FVector(Field<2?1320:754,0,0),East+FVector(0,0,311),true});

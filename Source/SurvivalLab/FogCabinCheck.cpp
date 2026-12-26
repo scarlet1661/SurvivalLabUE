@@ -193,6 +193,82 @@ void ARidgeController::CabinBench()
     auto& LockerSave=L.Cabin;
     const bool Reading=FParse::Param(FCommandLine::Get(),TEXT("RidgeCabinRead"));
 #include "FogSortProbe.inl"
+    if(FParse::Param(FCommandLine::Get(),TEXT("RidgeFirstHelp")))
+    {
+        using namespace FogProbe;
+        if(Elapsed<(Stage==0?.95f:.29f))return;
+        auto* H=Cast<ARidgeHUD>(GetHUD());
+        if(!Check(H&&V->SlotName(0).StartsWith(TEXT("Test_Fog_Cabin_"))&&Room->Inside()&&
+            FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")),TEXT("isolated on-board guide")))return;
+        auto Tap=[&](FKey K)
+        {
+            const auto* B=H->Buttons.FindByPredicate([&](const auto& A){return A.Key==K;});
+            if(!Check(B&&B->Size.X>=80,TEXT("review control remains visible")))return false;
+            const auto P=FVector2D(H->Left,H->Top)+(B->P+B->Size*.5)*H->Scale;
+            return Check(ProbePointer(GetWorld(),P,EProbe::Down,P)&&ProbePointer(GetWorld(),P,EProbe::Up,P),
+                TEXT("guide handles the viewport click"));
+        };
+        static FString Profile;
+        auto Tag=[&](){return PersonalStory?PersonalStory->Identity.ToString()+PersonalStory->Alias+PersonalStory->Signal():FString(TEXT("guest"));};
+        if(Stage==0)
+        {
+            Profile=Tag();
+            if(!Check(Page==EFogPage::Field&&Reading!=bDepartureHints&&FirstSteps.Learned==0,TEXT("fresh or cold-skipped steps, no forged completions")))return;
+            V->Expected=L.Revision;
+            Hotkey(EKeys::Escape);Advance();return;
+        }
+        if(Stage==1)
+        {
+            if(!Check(Page==EFogPage::Depot&&(Reading?FirstSteps.LastLine.IsEmpty():FirstSteps.LastLine.Contains(TEXT("4"))),
+                TEXT("first issue tip at registration only, cold skip starts quiet")))return;
+            Shot(Reading?TEXT("06-hidden"):TEXT("01-issue"));
+            if(Tap(EKeys::F1))Advance();
+            return;
+        }
+        if(Stage==2)
+        {
+            if(!Check(FirstSteps.bGuide&&L.Revision==V->Expected&&!bChangingWorld,TEXT("replay remains available without leaving action desk")))return;
+            Shot(Reading?TEXT("07-revisit"):TEXT("02-review"));
+            if(Tap(EKeys::Home))Advance();
+            return;
+        }
+        if(Stage==3)
+        {
+            if(!Check(bDepartureHints==Reading&&FirstSteps.bGuide,TEXT("hide and restore in the guide")))return;
+            if(Tap(EKeys::Escape))Advance();
+            return;
+        }
+        if(Stage==4)
+        {
+            if(!Check(!FirstSteps.bGuide&&FirstSteps.Learned==0&&Page==EFogPage::Depot&&Tag()==Profile&&L.Revision==V->Expected&&
+                FirstSteps.LastLine.IsEmpty()!=Reading,TEXT("guide back returns once, registration and identity remain unchanged")))return;
+            if(!Reading){EndBench();return;}
+            V->bPractice=false;V->Module=0;L.Modules[0]=0;
+            Advance();return;
+        }
+        if(Stage==5)
+        {
+            if(!Check(FirstSteps.bMissing&&FirstSteps.LastLine.StartsWith(TEXT("R ")),TEXT("missing component points directly to the preset")))return;
+            Shot(TEXT("08-repair"));Advance(91);return;
+        }
+        if(Stage==91){Hotkey(EKeys::R);Advance(6);return;}
+        if(Stage==6)
+        {
+            if(!Check(Page==EFogPage::Presets,TEXT("recommendation opens the actual preset screen")))return;
+            Hotkey(EKeys::Enter);Hotkey(EKeys::Escape);Advance();return;
+        }
+        if(Stage==7)
+        {
+            if(!Check(Page==EFogPage::Depot&&V->Module<0&&!FirstSteps.bMissing&&V->Report.Contains(TEXT("已卸下"))&&L.Revision==V->Expected,
+                TEXT("after removing missing component the next valid action returns")))return;
+            // Old progress without a guide section: do not erase or reissue anything.
+            L.Expeditions=4;L.Returns=3;V->Report.Reset();
+            Advance();return;
+        }
+        Require(FirstSteps.LastLine.IsEmpty()&&Tag()==Profile&&!bChangingWorld&&L.Revision==V->Expected&&L.Expeditions==4&&L.Returns==3,
+            TEXT("returning player does not see first-fit advice"));
+        Shot(TEXT("09-seasoned"));EndBench();return;
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("RidgeDestinations")))
     {
         using namespace FogProbe;

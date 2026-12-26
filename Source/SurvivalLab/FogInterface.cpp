@@ -672,6 +672,12 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     }
     const float B=CentreBottom;
     const FString Prompt=Run->Prompt();
+    const bool CanHelp=!FocusedView&&!Ch->bClose&&PC->Page==EFogPage::Field&&
+        Run->PreviewFrame!=GFrameCounter&&PC->bDepartureHints&&!Run->SharedRound&&!Run->Sighting()&&!PC->RemedyOpen();
+    auto& Tips=PC->FirstSteps;
+    if(CanHelp&&Prompt.IsEmpty()&&!(Tips.Learned&FFogFirst::Cross))
+        Tips.Field(*this,*PC,*Run,OnLink||FFogCircuit::Region(Location)<0,B+1);
+    else Tips.LastLine.Reset();
     if(Run->PreviewSite>=0&&Run->PreviewFrame==GFrameCounter&&Me.Exit<0&&Me.Activity==EFogActivity::None)
     {
         const auto* Site=Run->Node(Run->PreviewSite);
@@ -741,7 +747,18 @@ void ARidgeHUD::FogField(ARidgeController* PC,AFogRun* Run)
     {
         if(Prompt.StartsWith(TEXT("F"))||Me.Activity==EFogActivity::Search||Me.Activity==EFogActivity::Transcribe)
         {
-            const FString Action=FogKeys::Prompt(PC,Prompt);
+            FString Action=FogKeys::Prompt(PC,Prompt);
+            // Use the existing interaction row. Never print a second use key.
+            if(CanHelp&&Me.Activity==EFogActivity::None&&Me.Exit<0&&!Run->bLabChoice&&
+                !(Tips.Learned&FFogFirst::Exit)&&!PC->Voyage()->Ledger.Returns)
+            {
+                const int Gate=Run->Near(Me);
+                if(Gate>=Fog::West&&Gate<=Fog::Air&&Run->GateReady(Gate,Me))
+                {
+                    Action+=TEXT("   ·   留在范围内等候");
+                    Tips.LastLine=Action;
+                }
+            }
             Box(CX-224,B+40,448,46,Action,EKeys::F,true);
         }
         else

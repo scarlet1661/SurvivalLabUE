@@ -21,6 +21,7 @@ void ARidgeHUD::BeginPlay()
 void ARidgeHUD::Departure(ARidgeController* PC)
 {
     using namespace FogStyle;
+    if(PC->FirstSteps.bGuide){PC->FirstSteps.Guide(*this,*PC);return;}
     const auto* V=PC->Voyage();
     const auto& L=V->Ledger;
     const auto& S=V->Round;
@@ -271,6 +272,7 @@ void ARidgeHUD::Departure(ARidgeController* PC)
         Type(PC->bDepartureHints&&!L.Expeditions?TEXT("先看起点与返航口"):TEXT("选择起点"),X+151,Base+31,W-171,16,Paper,Body,1);
         Buttons.Add({{X,Base},{W,62},EKeys::O});
     }
+    PC->FirstSteps.Departure(*this,*PC,Short,Clip,Register);
     if(!V->Report.IsEmpty())StatusBand(Mid-226,Y+87,452,V->Report,Warm);
     const bool InCabin=PC->Quarters&&PC->Quarters->Inside();
     const float Bottom=InCabin?Y+594:Y+668;
@@ -284,9 +286,10 @@ void ARidgeHUD::Departure(ARidgeController* PC)
         Glyph(Icon::Mouse,Mid+110,Tip+11,19,PC->bFitDrag?Warm:Paper);
         Type(TEXT("拖动旋转"),Mid+137,Tip+22,94,15,Paper);
     }
-    if(!Saved)Box(InCabin?Mid-246:Mid-240,Card,InCabin?164:132,42,PC->bDepartureHints?
+    Box(InCabin?Mid-70:Mid-124,Card,InCabin?140:91,42,TEXT("F1  指南"),EKeys::F1);
+    if(!Saved)Box(InCabin?Mid-246:Mid-258,Card,InCabin?164:128,42,PC->bDepartureHints?
         TEXT("H  隐藏提示"):TEXT("H  恢复提示"),EKeys::H);
-    const float ActorX=InCabin?Mid+82:Mid-98,ActorW=InCabin?164:196;
+    const float ActorX=InCabin?Mid+82:Mid-26,ActorW=InCabin?164:127;
     if(PC->PersonalStory&&PC->PersonalStory->Fixed())
         Type(TEXT("面容已固定"),ActorX,Card+21,ActorW,17,Paper,Heavy,.5f);
     else

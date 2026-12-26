@@ -66,6 +66,7 @@ void ARidgeController::ViewPage(EFogPage NewPage)
         if(Page==EFogPage::Presets)if(auto* V=Voyage())V->PresetPane.Open=false;
         if(NewPage!=EFogPage::SellConfirm&&NewPage!=EFogPage::Market)if(auto* V=Voyage())V->Cart.Clear();
         DepartureReason.Reset();
+        FirstSteps.bGuide=false;FirstSteps.LastLine.Reset();
         VideoSheet.Close(*this);CancelKeyExchange();
         AwaitingKey=EKeys::Invalid;KeyGroup=INDEX_NONE;bRestoreKeys=false;KeyFeedback.Reset();
         GunTarget={};GunStock.Reset();GunChoice=INDEX_NONE;bGunDrag=false;
@@ -173,12 +174,15 @@ void ARidgeController::Deploy()
         Quarters->MessageUntil=GetWorld()->GetTimeSeconds()+5.f;
         return;
     }
+    const bool Launch=!V->Suspended();
     if(!V->Start(&DepartureReason))
     {
         if(DepartureReason.IsEmpty())Notice(V->Report);
         else V->Report.Reset();
         return;
     }
+    if(Launch)FirstSteps.Learn(*this,FFogFirst::Prepare|
+        ((FirstSteps.bHadMissing&&!FirstSteps.bMissing)?FFogFirst::Repair:0));
     V->Volume=Volume;V->Sensitivity=Sensitivity;
     if(Quarters)Quarters->ClearPage();
     ViewPage(EFogPage::Field);
@@ -469,6 +473,20 @@ bool ARidgeController::FogKey(FKey K)
         if(bCaptured&&Run&&Page==EFogPage::Field){PressTrigger(*Run,K);}
         else OnClick();
         return true;
+    }
+    if(Page==EFogPage::Depot||Page==EFogPage::Instructions)
+    {
+        if(FirstSteps.bGuide)
+        {
+            if(K==EKeys::Home){bDepartureHints=!bDepartureHints;SaveDisplay();}
+            else if(Back||Ok||K==EKeys::F1||K==EKeys::PageDown)FirstSteps.bGuide=false;
+            return true;
+        }
+        if(!bFitDrag&&K==(Page==EFogPage::Depot?EKeys::F1:EKeys::PageDown))
+        {
+            FirstSteps.bGuide=true;
+            return true;
+        }
     }
     if(Page==EFogPage::Depot&&K==EKeys::Home)
     {

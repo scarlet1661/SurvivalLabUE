@@ -43,6 +43,12 @@ void AFogRun::TickRound(float Dt)
     TickFlights(Dt);
     if(S.bEnded)return;
     const FVector Here=Player().Body->FootPoint();
+    if(Local&&!SharedRound&&!(Local->FirstSteps.Learned&FFogFirst::Cross)&&!S.BetweenWards(Here))
+    {
+        // Adjacent roads stream independently of the six-area circuit.
+        const int In=FFogCircuit::Region(Here+FFogCircuit::Origin(S.EntryMap()));
+        if(In>=0&&In!=S.EntryMap())Local->FirstSteps.Learn(*Local,FFogFirst::Cross);
+    }
     S.Trip+=FVector::Dist2D(Here,S.Previous)*.01f;
     S.Previous=Here;
     if(S.Trail.IsEmpty()||FVector::DistSquared2D(Here,S.Trail.Last())>70*70)S.Trail.Add(Here);
@@ -364,6 +370,7 @@ void AFogRun::EndRound(EFogOutcome Outcome)
     S.Pending=Voyage->Ledger;
     if(!S.bPractice)S.Receipt.Begin(Voyage->Ledger);
     const bool Won=Outcome==EFogOutcome::Evacuated;
+    if(Won&&!SharedRound)Local->FirstSteps.Learn(*Local,FFogFirst::Exit);
     if(!S.bPractice)
     {
         S.MarketIncome=S.Pending.SettleListings();

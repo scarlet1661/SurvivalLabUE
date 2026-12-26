@@ -156,6 +156,9 @@ void ARidgeController::CompassSetting(bool Toggle)
     File.GetBool(TEXT("Display"),TEXT("LargePrint"),bLargePrint);
     File.GetBool(TEXT("Display"),TEXT("ReduceMotion"),bReduceMotion);
     File.GetBool(TEXT("Display"),TEXT("DepartureHints"),bDepartureHints);
+    int32 Learned=0;
+    if(File.GetInt(TEXT("Display"),TEXT("FirstSteps"),Learned)&&Learned>=0&&Learned<=FFogFirst::All)
+        FirstSteps.Learned=Learned;
     int32 Loaded=0;
     if(File.GetInt(TEXT("Display"),TEXT("HorizontalFOV"),Loaded)&&Loaded>=70&&Loaded<=110&&Loaded%5==0)
         ViewDegrees=Loaded;
@@ -190,6 +193,7 @@ bool ARidgeController::SaveDisplay()
     File.SetBool(TEXT("Display"),TEXT("LargePrint"),bLargePrint);
     File.SetBool(TEXT("Display"),TEXT("ReduceMotion"),bReduceMotion);
     File.SetBool(TEXT("Display"),TEXT("DepartureHints"),bDepartureHints);
+    File.SetInt64(TEXT("Display"),TEXT("FirstSteps"),FirstSteps.Learned);
     File.SetInt64(TEXT("Display"),TEXT("HorizontalFOV"),ViewDegrees);
     const int32 Tick=FMath::RoundToInt(Sensitivity*10.f);
     File.SetInt64(TEXT("Display"),TEXT("MouseTenths"),Tick);
@@ -198,7 +202,7 @@ bool ARidgeController::SaveDisplay()
     FString Contents;
     File.WriteToString(Contents);
     bool Check=!bCompass,Show=!bDepartureHints,Large=!bLargePrint,Reduced=!bReduceMotion;
-    int32 Lens=0,Mouse=0,ReadMix=-1;
+    int32 Lens=0,Mouse=0,ReadMix=-1,ReadSteps=-1;
     const FString Temp=Path+TEXT(".tmp");
     auto& Files=IFileManager::Get();
     const bool Saved=!Contents.IsEmpty()&&FFileHelper::SaveStringToFile(Contents,*Temp,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
@@ -207,6 +211,7 @@ bool ARidgeController::SaveDisplay()
        !ReadBack.GetBool(TEXT("Display"),TEXT("LargePrint"),Large)||Large!=bLargePrint||
        !ReadBack.GetBool(TEXT("Display"),TEXT("ReduceMotion"),Reduced)||Reduced!=bReduceMotion||
         !ReadBack.GetBool(TEXT("Display"),TEXT("DepartureHints"),Show)||Show!=bDepartureHints||
+       !ReadBack.GetInt(TEXT("Display"),TEXT("FirstSteps"),ReadSteps)||ReadSteps!=FirstSteps.Learned||
        !ReadBack.GetInt(TEXT("Display"),TEXT("HorizontalFOV"),Lens)||Lens!=ViewDegrees||
        !ReadBack.GetInt(TEXT("Display"),TEXT("MouseTenths"),Mouse)||Mouse!=Tick||
        !ReadBack.GetInt(TEXT("Display"),TEXT("MixPercent"),ReadMix)||ReadMix!=Mix||
