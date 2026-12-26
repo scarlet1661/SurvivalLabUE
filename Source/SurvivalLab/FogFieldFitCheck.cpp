@@ -260,6 +260,8 @@ void FieldFit(ARidgeController& PC,ARidgeHUD& H,AFogRun& Run)
         const auto P=Pixel(Pt);
         return ProbePointer(PC.GetWorld(),P,EProbe::DoubleDown,P)&&ProbePointer(PC.GetWorld(),P,EProbe::Up,P);
     };
+    const bool IndexTest=Exact&&FParse::Param(FCommandLine::Get(),TEXT("RidgeFieldIndex"));
+    #include "FogFieldIndexCheck.inl"
     if(Exact&&PC.Stage>=140)
     {
         const int Slot=FFogGunTarget::Glass;
@@ -429,6 +431,13 @@ void FieldFit(ARidgeController& PC,ARidgeHUD& H,AFogRun& Run)
         if(!Check(PC.Page==EFogPage::Transfer&&W.Activity==EFogActivity::Search&&Hidden&&Bin->Conceals(*Hidden)&&
             !FogService::Refit(Run,Vest,0,Hidden,Note,0)&&Coat.Front.Left()==29&&Bin->HasExtra(Hard,SecondPlate),
             TEXT("a still hidden piece cannot be fitted through the visible item of the same type")))return;
+        if(IndexTest)
+        {
+            // Simulate a stale popup with an item outside the visible prefix.
+            H.ItemMenu={};H.ItemMenu.Place=EFogItemPlace::Cache;H.ItemMenu.Container=PC.SearchId;H.ItemMenu.Tile=*Hidden;
+            if(!Check(H.IndexKey(&PC,EKeys::F2)&&H.IndexItem<0&&!H.ItemMenu.Open()&&Bin->Conceals(*Hidden)&&
+                !Bin->bSearched&&W.Activity==EFogActivity::Search,TEXT("stale guide cannot reveal hidden duplicate or advance search")))return;
+        }
         PC.Advance(51);return;
     }
     case 51:
@@ -560,15 +569,21 @@ void FieldFit(ARidgeController& PC,ARidgeHUD& H,AFogRun& Run)
             };
             FFogSpec ExtraGun;ExtraGun.Seated=Supply(1,7,false,30);ExtraGun.SeatedLayers=37;
             FFogSpec ExtraVest;ExtraVest.Front.Rank=2;ExtraVest.Front.Wear=39;
-            if(!Check(Add(Gun,ExtraGun)&&Add(SpareVest,ExtraVest)&&Add(Hard,WornPlate)&&Add(Dot,{}),
-                *FString::Printf(TEXT("matching spare gun, armor, plate and lens in live backpack, capacity %d"),Grid.Capacity)))return;
+            if(!Check(Add(Gun,ExtraGun)&&(IndexTest?Add(Hard,SecondPlate):Add(SpareVest,ExtraVest))&&Add(Hard,WornPlate)&&Add(Dot,{}),
+                *FString::Printf(TEXT("matching spare gun, protection and lens in live backpack, capacity %d"),Grid.Capacity)))return;
             for(const auto& T:Issued)
             {
                 if(!Check(Grid.Insert(T.Kind),TEXT("preserve all issued stock while staging large items first")))return;
                 Grid.Tiles.Last().State=T.State;
             }
+            if(IndexTest)
+            {
+                if(!Check(Add(HeavyEmpty+6,{})&&Add(CareBrace,{})&&Add(HeavyPacket+8,{})&&
+                    Grid.Insert(FogStore::Echo),*FString::Printf(TEXT("fit additional items after all plates (%d/30)"),Grid.Used())))return;
+                W.bEcho=true;
+            }
             W.Layout=Grid.Tiles;Run.ApplyCargo(W);
-            PC.Advance(140);return;
+            PC.Advance(IndexTest?700:140);return;
         }
         PC.ServiceKey(EKeys::Tab);PC.ViewPage(EFogPage::Field);
         if(!Check(Run.SelectPrimary(false),TEXT("begin timed real weapon switch")))return;

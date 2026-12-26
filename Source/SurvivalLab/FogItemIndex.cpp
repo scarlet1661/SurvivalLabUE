@@ -107,6 +107,39 @@ namespace FogIndex
         auto Separate=[](int G){return G==Helmets||G==Hearing||G==Respirators;};
         return X!=Y&&Separate(X)&&Separate(Y);
     }
+    // Link the designs which actually fit a socket, regardless of current stock.
+    bool Mates(int A,int B)
+    {
+        int X=Section(A),Y=Section(B);
+        if(X<0||Y<0||X==Y)return false;
+        if(X>Y){Swap(X,Y);Swap(A,B);}
+        if(X==Guns&&(Y==Magazines||Y==Attachments))
+        {
+            FFogGunTarget Gun;
+            Gun.Piece.Kind=A;
+            if(Y==Magazines)return Gun.Matches(FFogGunTarget::Well,B);
+            return Gun.Matches(IsLens(B)?FFogGunTarget::Glass:(B-Fittings)/2,B);
+        }
+        if(X==Magazines&&Y==Ball)return CanTopUp(A,B);
+        return false;
+    }
+    const TArray<int>& Partners(int K)
+    {
+        static const auto Data=[]
+        {
+            TMap<int,TArray<int>> Result;
+            for(int G=0;G<SectionCount;++G)for(int A:List(G))
+            {
+                auto& Out=Result.Add(A);
+                for(int Other:{Magazines,Guns,Ball,Attachments})
+                    for(int B:List(Other))if(Mates(A,B))Out.Add(B);
+            }
+            return Result;
+        }();
+        static const TArray<int> Empty;
+        const auto* Entry=Data.Find(K);
+        return Entry?*Entry:Empty;
+    }
     FString Title(int K)
     {
         if(IsMag(K))return FString::Printf(TEXT("%s · %d 发匣"),ShortGauge(K),ClipSize(K));
@@ -308,7 +341,6 @@ bool ARidgeHUD::OpenIndex(ARidgeController* PC,int32 Kind)
 {
     if(!PC||!PC->Voyage()||PC->bChangingWorld||Dragging()||PC->bFitDrag||bRoundGrab||PC->Voyage()->DeskPack.Goal)return false;
     const auto Page=PC->Page;
-    SourcePath.Reset();
     if(Page==EFogPage::Fabricate||Page==EFogPage::Workshop||Page==EFogPage::Bench)
     {
         if(PC->WorkPending>=0)return false;
@@ -325,6 +357,7 @@ bool ARidgeHUD::OpenIndex(ARidgeController* PC,int32 Kind)
         const auto& Book=PC->Voyage()->Ledger;
         const auto Job=FogWorks::Plan(Book,WorkId);
         if(!Job.Usable()||Job.IsSalvage())return false;
+        SourcePath.Reset();IndexPair=IndexOrigin=INDEX_NONE;
         IndexItem=Job.Output>=0?Job.Output:Job.Inputs[0].Kind;
         LookUp(Book,Job.Output,Job.Id);
         if(PC->WorkMaterial>=0)
@@ -369,7 +402,8 @@ bool ARidgeHUD::OpenIndex(ARidgeController* PC,int32 Kind)
     }
     if(Chosen==INDEX_NONE)Chosen=FogStore::Kind(FogStore::Primary,1);
     if(FogIndex::Section(Chosen)<0){PC->Notice(TEXT("物品未识别，请重新选择。"));return false;}
-    IndexItem=FogIndex::Design(Chosen);
+    SourcePath.Reset();IndexPair=INDEX_NONE;
+    IndexOrigin=IndexItem=FogIndex::Design(Chosen);
     ItemMenu={};Buttons.Reset();
     LastRifleClick=-10.;
     return true;
@@ -378,9 +412,39 @@ bool ARidgeHUD::OpenIndex(ARidgeController* PC,int32 Kind)
 bool ARidgeHUD::IndexKey(ARidgeController* PC,FKey Key)
 {
     using namespace FogIndex;
-    if(IndexItem<0)return Key==EKeys::F2&&OpenIndex(PC);
+    if(IndexItem<0)
+    {
+        if(Key!=EKeys::F2)return false;
+        if(ItemMenu.Open())return ItemMenuKey(PC,Key);
+        return OpenIndex(PC);
+    }
     if(Key==EKeys::LeftMouseButton){PC->OnClick();return true;}
     if(!SourcePath.IsEmpty())return SourceKey(PC,Key);
+    if(bRoundGrab&&Key!=EKeys::Escape&&Key!=EKeys::F2&&Key!=EKeys::Tab&&Key!=EKeys::RightMouseButton)return true;
+    if(Key==EKeys::Home&&IndexOrigin>=0)
+    {
+        IndexItem=IndexOrigin;IndexPair=INDEX_NONE;
+        Buttons.Reset();RoundSize=FVector2D::ZeroVector;return true;
+    }
+    if(Key==EKeys::V||IndexPair>=0)
+    {
+        const auto& Related=Partners(IndexItem);
+        if(Key==EKeys::V||(IndexPair>=0&&(Key==EKeys::Escape||Key==EKeys::RightMouseButton||Key==EKeys::BackSpace)))
+        {
+            IndexPair=IndexPair>=0||Related.IsEmpty()?INDEX_NONE:0;
+            Buttons.Reset();return true;
+        }
+        if(Related.IsValidIndex(IndexPair))
+        {
+            const bool Up=Key==EKeys::Up||Key==EKeys::MouseScrollUp;
+            if(Up||Key==EKeys::Down||Key==EKeys::MouseScrollDown)
+            {
+                IndexPair=(IndexPair+Related.Num()+(Up?-1:1))%Related.Num();return true;
+            }
+            if(Key==EKeys::Enter){IndexItem=Related[IndexPair];IndexPair=INDEX_NONE;Buttons.Reset();return true;}
+        }
+        IndexPair=INDEX_NONE;
+    }
     if(Key==EKeys::G&&!bRoundGrab)
     {
         LookUp(PC->Voyage()->Ledger,IndexItem);
@@ -458,40 +522,61 @@ void ARidgeHUD::DrawIndex(ARidgeController* PC)
     }
     const bool Single=Items.Num()<=5;
     const float Span=Single?551:271;
-    for(int I=0;I<Items.Num();++I)
+    const auto& Related=Partners(K);
+    if(IndexPair>=0)
     {
-        const int Kind=Items[I];
-        const float L=B+(Single?0:(I%2)*280),H=T+(Single?I:I/2)*110;
-        const bool Focus=K==Kind,Hover=Over(L,H,Span,102);
-        const float Light=Highlight(L,H,Hover);
-        Wash(L,H,Span,102,Focus?SelectedInk:FMath::Lerp(SteelPlate,TabFill,Light),Shade);
-        if(Focus||Light>.01f)Panel(L,H,3,102,Focus?Brass:Opacity(Moss,Light));
-        Model(FogStore::Model(Kind),L+9,H+5,92);
-        Type(Title(Kind),L+110,H+34,Span-123,19,Focus?Warm:Ivory,Heavy);
-        Type(Compare(Kind),L+110,H+70,Span-126,15,Focus?Paper:Ash);
-        Buttons.Add({{L,H},{Span,102},EKeys::F2,Kind});
-    }
-    if(Group>=Carriers&&Group<=Respirators&&Items.Num()<=3)
-    {
-        int Matches=0;
-        for(int I=Carriers;I<=Respirators;++I)for(int Other:List(I))
+        Type(Title(K)+TEXT("   /   可搭配"),B+2,T+16,392,18,Warm,Heavy);
+        Type(TEXT("点击查看"),B+393,T+16,156,15,Ash,Body,1);
+        for(int I=0;I<Related.Num();++I)
         {
-            if(!Pairs(K,Other))continue;
-            const float L=B+(Matches%3)*185,H=T+384+(Matches/3)*74;
-            if(!Matches)
+            const int Other=Related[I];
+            const float L=B+(I%2)*280,H=T+38+(I/2)*72;
+            const bool Hover=Over(L,H,271,67),Hot=Hover||(!PC->bPointerHints&&I==IndexPair);
+            Wash(L,H,271,67,Hot?SelectedInk:SteelPlate,Shade);
+            if(Hot)Panel(L,H,3,67,Brass);
+            Model(FogStore::Model(Other),L+5,H+3,61);
+            Type(Sections[Section(Other)],L+74,H+19,186,14,Ash);
+            Type(Title(Other),L+74,H+45,186,17,Hot?Warm:Ivory,Heavy);
+            Buttons.Add({{L,H},{271,67},EKeys::F2,Other});
+        }
+    }
+    else
+    {
+        for(int I=0;I<Items.Num();++I)
+        {
+            const int Kind=Items[I];
+            const float L=B+(Single?0:(I%2)*280),H=T+(Single?I:I/2)*110;
+            const bool Focus=K==Kind,Hover=Over(L,H,Span,102);
+            const float Light=Highlight(L,H,Hover);
+            Wash(L,H,Span,102,Focus?SelectedInk:FMath::Lerp(SteelPlate,TabFill,Light),Shade);
+            if(Focus||Light>.01f)Panel(L,H,3,102,Focus?Brass:Opacity(Moss,Light));
+            Model(FogStore::Model(Kind),L+9,H+5,92);
+            Type(Title(Kind),L+110,H+34,Span-123,19,Focus?Warm:Ivory,Heavy);
+            Type(Compare(Kind),L+110,H+70,Span-126,15,Focus?Paper:Ash);
+            Buttons.Add({{L,H},{Span,102},EKeys::F2,Kind});
+        }
+        if(Group>=Carriers&&Group<=Respirators&&Items.Num()<=3)
+        {
+            int Matches=0;
+            for(int I=Carriers;I<=Respirators;++I)for(int Other:List(I))
             {
-                Panel(B,T+338,551,1,Rule);
-                Type(Group==InsertsGroup?TEXT("可安装到"):Group==Carriers?TEXT("可装插板与搭配胸挂"):TEXT("可同时穿戴"),
-                    B+2,T+360,342,16,Moss,Heavy);
-                Type(TEXT("点击查看详情"),B+343,T+360,207,15,Ash,Body,1);
+                if(!Pairs(K,Other))continue;
+                const float L=B+(Matches%3)*185,H=T+384+(Matches/3)*74;
+                if(!Matches)
+                {
+                    Panel(B,T+338,551,1,Rule);
+                    Type(Group==InsertsGroup?TEXT("可安装到"):Group==Carriers?TEXT("可装插板与搭配胸挂"):TEXT("可同时穿戴"),
+                        B+2,T+360,342,16,Moss,Heavy);
+                    Type(TEXT("点击查看详情"),B+343,T+360,207,15,Ash,Body,1);
+                }
+                const bool Hover=Over(L,H,180,68);
+                Panel(L,H,180,68,Hover?TabFill:SteelPlate);
+                Model(FogStore::Model(Other),L+4,H+4,60);
+                Type(Sections[I],L+69,H+20,106,14,Ash);
+                Type(Title(Other),L+69,H+45,106,16,Hover?Warm:Paper,Heavy);
+                Buttons.Add({{L,H},{180,68},EKeys::F2,Other});
+                ++Matches;
             }
-            const bool Hover=Over(L,H,180,68);
-            Panel(L,H,180,68,Hover?TabFill:SteelPlate);
-            Model(FogStore::Model(Other),L+4,H+4,60);
-            Type(Sections[I],L+69,H+20,106,14,Ash);
-            Type(Title(Other),L+69,H+45,106,16,Hover?Warm:Paper,Heavy);
-            Buttons.Add({{L,H},{180,68},EKeys::F2,Other});
-            ++Matches;
         }
     }
     const auto Size=FogStore::Shape(K);
@@ -528,13 +613,18 @@ void ARidgeHUD::DrawIndex(ARidgeController* PC)
         {
             const auto Prompt=!Mouse?TEXT("左右切换分类，上下选择物品"):Over(A,T,188,540)?
                 TEXT("单击切换分类"):Over(B,T,561,540)?TEXT("滚轮浏览，单击查看"):TEXT("右键返回");
-            Type(Prompt,A,Y+681,675,16,Paper);
+            if(K==IndexOrigin&&IndexPair<0)Type(Prompt,A,Y+681,438,16,Paper);
         }
         const auto Motion=Turning?TEXT("松开结束"):Round?TEXT("拖动旋转"):TEXT("左右移鼠标旋转");
         Type(Motion,C+136,T+24,191,15,Turning||OnModel?Warm:Ash,Body,.5f);
     }
     if(const auto* Run=PC->Fog())
         Type(FString::Printf(TEXT("行动进行中     /     %s"),*Fog::Time(Run->TimeLeft())),C+145,Y+681,307,16,Warm,Heavy,1);
+    if(IndexOrigin>=0&&K!=IndexOrigin)
+        Box(A,Y+661,398,40,TEXT("Home   回到 ")+Title(IndexOrigin),EKeys::Home);
+    else if(IndexPair>=0)Type(TEXT("上下选择，确认查看"),A,Y+681,430,16,Paper);
+    if(Related.Num())
+        Box(A+450,Y+661,240,40,IndexPair>=0?FString(TEXT("V   返回本类")):FString::Printf(TEXT("V   可搭配   %d"),Related.Num()),EKeys::V,IndexPair>=0);
     Box(A+708,Y+661,222,40,TEXT("G   来源与配方"),EKeys::G,true);
     if(!PC->Fog())Type(TEXT("图鉴显示基础属性"),C+145,Y+681,307,15,Ash,Body,1);
 }
@@ -621,9 +711,22 @@ bool ARidgeHUD::AuditIndex(const ARidgeController* PC)const
         Trade(Echo)!=TEXT("不可出售")||Trade(Mail)!=TEXT("不可出售")||
         !Benefit(Mag).Contains(TEXT("手枪"))||Benefit(WideMag).Contains(TEXT("手枪"))||
         !Benefit(HeavyEmpty).Contains(TEXT("岬风重型"))||Compare(Sidearms)==Compare(Sidearms+1))return false;
+    for(int K:Seen)
+    {
+        const auto& Related=Partners(K);
+        if(Related.Num()>14||Related.Contains(K))return false;
+        for(int Other:Related)if(!Seen.Contains(Other)||!Partners(Other).Contains(K))return false;
+        for(int Other:Seen)
+        {
+            const int G=Section(K),J=Section(Other);
+            if(G==Guns&&J==Magazines&&FitsWell(K,Other)!=Related.Contains(Other))return false;
+            if(G==Magazines&&J==Ball&&CanTopUp(K,Other)!=Related.Contains(Other))return false;
+            if(G==Attachments&&J==Guns&&RifleGun(Other)!=Related.Contains(Other))return false;
+        }
+    }
     constexpr int UnknownIds[]={INDEX_NONE,Kinds,Kinds+73};
     for(const int Unknown:UnknownIds)
-        if(Section(Unknown)!=INDEX_NONE||Design(Unknown)!=INDEX_NONE||Compare(Unknown)!=TEXT("物品未识别")||
+        if(!Partners(Unknown).IsEmpty()||Section(Unknown)!=INDEX_NONE||Design(Unknown)!=INDEX_NONE||Compare(Unknown)!=TEXT("物品未识别")||
             Trade(Unknown)!=TEXT("不可出售")||Sources(Ledger,Unknown).Key!=TEXT("暂无已知来源"))return false;
     // Check all advertised pairs against the actual loadout decoder. A plate
     // is an insert, never a separately wearable face or quick-access item.

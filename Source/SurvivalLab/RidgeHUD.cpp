@@ -90,10 +90,11 @@ bool ARidgeHUD::DispatchClick(float X,float Y,bool Context)
             const auto D=Point-B.P;
             if(D.X<0||D.Y<0||D.X>=B.Size.X||D.Y>=B.Size.Y)continue;
             if(!SourcePath.IsEmpty())return SourceKey(OwnerPC,B.Key,B.Index);
-            if(B.Key==EKeys::G)return IndexKey(OwnerPC,B.Key);
-            if(B.Key==EKeys::F2&&B.Index>=0)IndexItem=B.Index;
-            else if(B.Key==EKeys::Escape)IndexKey(OwnerPC,B.Key);
-            break;
+            if(B.Key==EKeys::F2&&B.Index>=0)
+            {
+                IndexItem=B.Index;IndexPair=INDEX_NONE;RoundSize=FVector2D::ZeroVector;Buttons.Reset();return true;
+            }
+            return IndexKey(OwnerPC,B.Key);
         }
         return true;
     }
@@ -445,13 +446,16 @@ void ARidgeHUD::DrawHUD()
     const bool Feeding=PC->Page==EFogPage::Field&&!PC->bBag&&Run&&
         (Ch->Pose.PackStyle>=0||Ch->Pose.PressHold>0.f);
     if(Run&&PC->Page==EFogPage::Field&&!Run->Sighting()&&(Ch->bClose||PC->RemedyOpen()))return;
-    const float At=Carry?Height*.5f+306:PC->Page==EFogPage::District?Height*.5f-342:
+    // A live notice must not cover a guide action. Both headers reserve a gap.
+    const bool InGuide=IndexItem>=0;
+    const float At=InGuide?Height*.5f+(SourcePath.IsEmpty()?-274.f:-255.f):Carry?Height*.5f+306:PC->Page==EFogPage::District?Height*.5f-342:
         PC->bBag?Height-57:Feeding?198.f:Run?Height-153:Height-142;
     const float W=FMath::Clamp(Banner.Len()*16.f+62.f,274.f,Carry?705.f:508.f);
     const float Start=Width*.5f-W*.5f;
-    Plate(Start,At,W,33,FogStyle::Carbon,5);
-    Panel(Start,At,3,33,FogStyle::Brass);
-    Type(Banner,Start+15,At+16.5f,W-30,16,FogStyle::Paper,FogStyle::Body,.5f);
+    const float Band=InGuide?(SourcePath.IsEmpty()?23.f:18.f):33.f;
+    Plate(Start,At,W,Band,FogStyle::Carbon,5);
+    Panel(Start,At,3,Band,FogStyle::Brass);
+    Type(Banner,Start+15,At+Band*.5f,W-30,16,FogStyle::Paper,FogStyle::Body,.5f);
 }
 bool ARidgeHUD::ShowLedge(ARidgeCharacter* Ch,float Y)
 {

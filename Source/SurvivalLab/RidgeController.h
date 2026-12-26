@@ -21,7 +21,7 @@ enum class EFogItemPlace : uint8 { None, Pack, Pocket, Outfit, Vault, Cache, Loc
 enum class EFogItemOp : uint8
 {
     Inspect, Strip, Reload, Equip, First, Second, Take, MoveQuick, Stow, Use, Ready, Protect, Unprotect,
-    Switch, Service, Return, Discard, DiscardPack, Back, Recipe, Split, Unseat, ToPack, Offer
+    Switch, Service, Return, Discard, DiscardPack, Back, Recipe, Split, Unseat, ToPack, Offer, Guide
 };
 struct FFogItemLine
 {
@@ -509,7 +509,8 @@ public:
     struct FHotspot{FVector2D P,Size; FKey Key; int32 Index=-1; bool bNav=false,bPin=false;};
     TArray<FHotspot> Buttons;
     FFogItemMenu ItemMenu;
-    int32 IndexItem=INDEX_NONE;
+    int32 IndexItem=INDEX_NONE,IndexOrigin=INDEX_NONE;
+    int32 IndexPair=INDEX_NONE;
     // Search belongs to the current overlay. Keep the original page and its
     // selection intact, even when returning through a repeated dependency.
     struct FSourceStep

@@ -70,7 +70,7 @@ namespace
         {
             if(L.Risk())return 5;
             if(L.Separate())return 4;
-            if(L.Op==EOp::Inspect)return 3;
+            if(L.Op==EOp::Inspect||L.Op==EOp::Guide)return 3;
             if(!L.Enabled)return 2;
             if(L.Op==EOp::Reload||L.Op==EOp::Use||L.Op==EOp::Take||L.Op==EOp::Ready||
                 (L.Op==EOp::Service&&FogStore::IsInsert(M.Tile.Kind)))return 0;
@@ -141,6 +141,7 @@ namespace
         auto Add=[&](EOp Op,EIcon Mark,const FString& Name,const FString& Tip=FString(),bool Valid=true)
         {M.Lines.Add({Op,Mark,Name,Tip,Valid});};
         Add(EOp::Inspect,EIcon::Eye,TEXT("查看详情"));
+        Add(EOp::Guide,EIcon::File,TEXT("查看图鉴"),TEXT("Alt + 右键"));
         if(M.Place==EPlace::Vault)
         {
             Add(EOp::Unprotect,EIcon::Bag,M.Index<0?TEXT("取消保护"):TEXT("放回背包"));
@@ -284,6 +285,7 @@ bool ARidgeHUD::OpenLockerMenu(ARidgeController* PC,FVector2D Point)
     auto Add=[&](EOp Op,EIcon Mark,const FString& Name,const FString& Tip=FString(),bool Valid=true)
     {M.Lines.Add({Op,Mark,Name,Tip,Valid});};
     Add(EOp::Inspect,EIcon::Eye,TEXT("查看详情"));
+    Add(EOp::Guide,EIcon::File,TEXT("查看图鉴"),TEXT("Alt + 右键"));
     if(Shelf||Bag)
     {
         PC->Choice=Bag?Pack:M.Index;
@@ -411,6 +413,11 @@ bool ARidgeHUD::OpenItemMenu(ARidgeController* PC,FVector2D Point)
 bool ARidgeHUD::ItemMenuKey(ARidgeController* PC,FKey Key)
 {
     auto& M=ItemMenu;
+    if(Key==EKeys::F2)
+    {
+        if(!ItemValid(*PC,M)){M={};PC->PickRow(INDEX_NONE);PC->Notice(TEXT("物品位置已变，请重新选择"));return true;}
+        OpenIndex(PC,M.Tile.Kind);return true;
+    }
     if(Key==EKeys::LeftMouseButton||Key==EKeys::RightMouseButton)return false;
     if(Key==EKeys::Escape)
     {
@@ -474,6 +481,7 @@ void ARidgeHUD::ChooseItemAction(ARidgeController* PC,int32 Row)
     }
     const auto& Line=M.Lines[Row];
     if(!Line.Enabled)return;
+    if(Line.Op==EOp::Guide){OpenIndex(PC,M.Tile.Kind);return;}
     if(!M.bHome&&PC->Fog()->Player().Activity==EFogActivity::Search&&M.Place!=EPlace::Cache&&Line.Op!=EOp::Inspect)return;
     const auto Op=Line.Op;
     if(Op==EOp::Inspect)
@@ -951,7 +959,7 @@ void ARidgeHUD::RenderItemMenu(ARidgeController* PC)
         const auto& L=M.Lines[I];
         const float R=Y+M.Top()+I*M.Step;
         const bool Danger=L.Risk();
-        const bool Busy=Reading&&L.Op!=EOp::Inspect;
+        const bool Busy=Reading&&L.Op!=EOp::Inspect&&L.Op!=EOp::Guide;
         const bool Enabled=L.Enabled&&!Busy;
         const bool Hot=Enabled&&I==(M.Active>=0?M.Active:Hover);
         const float Gap=L.Separate()?5.f:0.f;
