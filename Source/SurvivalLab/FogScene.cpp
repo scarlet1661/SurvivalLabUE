@@ -62,6 +62,7 @@ void AFogRun::MountStations()
         // deliberately add no collision, navigation, cover or searchable stock.
         Weathering=Mesh(R().MapId==1?TEXT("WearBasin"):TEXT("WearNorth"));
         if(Weathering)Weathering->SetCastShadow(false);
+        if(R().MapId==1&&!FitBasinDrains())bMapFault=true;
     }
     // Mechanical parts use each real site's pivot. The mesh for the return
     // car sits over the existing boundary, beyond the player trigger.

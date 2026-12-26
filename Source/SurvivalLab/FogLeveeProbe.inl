@@ -165,6 +165,20 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeLeveeProbe")))
     Low=FMath::Min(Low,WaterZ);High=FMath::Max(High,WaterZ);
     const double West=Run->Water[0]->GetActorLocation().Z-Offset.Z;
     const double East=Run->Water[1]->GetActorLocation().Z-Offset.Z;
+    // A school start translates both X and Z. Check actual water actors, not
+    // just the clock used to calculate their expected positions.
+    auto* Surface=Run->BasinDrains.Get();
+    auto* Trace=Run->EbbTrace.Get();
+    const auto Depth=Trace?Trace->K2_GetVectorParameterValue(TEXT("BasinDepth")):FLinearColor::Transparent;
+    const auto BayCentre=Run->BayOrigin();
+    if(!Surface||!Trace||Surface->IsCollisionEnabled()||!Surface->IsVisible()||
+       !Surface->GetComponentLocation().Equals(BayCentre,.02)||
+       FMath::Abs(Depth.B-BayCentre.X)>.02||FMath::Abs(Depth.R-West-Offset.Z)>.05||
+       FMath::Abs(Depth.G-East-Offset.Z)>.05)
+    {
+        Capture(TEXT("tide-contact"));Guard(false,TEXT("wet marks must follow both loaded water planes"));return;
+    }
+    if(Frames==1)UE_LOG(LogTemp,Display,TEXT("LEVEE_DAMP at=%s height=%.2f,%.2f"),*BayCentre.ToString(),Depth.R,Depth.G);
     if(South)
     {
         auto& W=Run->Player();

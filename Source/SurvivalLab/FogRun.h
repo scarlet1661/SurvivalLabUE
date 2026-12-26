@@ -99,6 +99,9 @@ public:
     TWeakObjectPtr<class UMaterialInstanceDynamic> WaterSkin[2];
     int32 WakeCursor[2]={};
     TArray<int32> LastFootfall;
+    TWeakObjectPtr<class UStaticMeshComponent> BasinDrains;
+    TWeakObjectPtr<class UMaterialInstanceDynamic> EbbTrace;
+    bool FitBasinDrains();
     void TickTide();
     // Roads 04 and 05 share the North Ridge datum and a single tide clock.
     TWeakObjectPtr<class ULevelStreamingDynamic> Levee;

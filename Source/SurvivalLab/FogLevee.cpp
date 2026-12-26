@@ -153,6 +153,7 @@ bool AFogRun::AdmitLevee(ULevel* Level)
         const int Slot=Sheet->GetMaterialIndex(TEXT("Water"));
         if(Slot==INDEX_NONE||!(Skins[I]=Sheet->CreateDynamicMaterialInstance(Slot)))return false;
     }
+    if(!FitBasinDrains())return false;
     if(!Bay)for(int I=0;I<2;++I){Water[I]=Sheets[I];WaterSkin[I]=Skins[I];}
     LeveeCanal=Sheets[2];CanalSkin=Skins[2];
     // Remove old static proxies from offscreen captures and surface tests too.

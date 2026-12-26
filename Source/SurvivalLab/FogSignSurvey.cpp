@@ -10,6 +10,9 @@
 #include "Engine/Level.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/SpotLightComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "FogBasin.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/World.h"
@@ -198,9 +201,63 @@ void FogSignSurvey(ARidgeController& PC)
         if(Phase==1)for(const auto& C:S.Caches)
             UE_LOG(LogTemp,Display,TEXT("CARGO_SITE id=%d at=%s"),C.Serial,*C.Position.ToString());
     }
+    const bool Bay=Field==1&&FParse::Param(FCommandLine::Get(),TEXT("BasinSurvey"));
+    if(Bay)
+    {
+        Shots.Reset();
+        Shots.Add({TEXT("01-motor"),{3320,-915,0},{3105,-1040,113}});
+        Shots.Add({TEXT("02-gallery"),{3470,-1340,0},{3869,-1540,95}});
+        Shots.Add({TEXT("03-drip"),{3148,-1450,0},{3043,-1214,31}});
+        Shots.Add({TEXT("04-east"),{3480,1914,0},{3110,1636,87}});
+        Shots.Add({TEXT("05-mark"),{1810,2364,0},{1991,2725,58}});
+        Shots.Add({TEXT("06-spill"),{1420,2213,0},{1772,2678,73}});
+        Shots.Add({TEXT("07-cross"),{1396,445,0},{1672,150,23}});
+        Shots.Add({TEXT("08-dock"),{-4540,-927,0},{-4880,-1103,70}});
+        Shots.Add({TEXT("09-slip"),{-3570,-2453,0},{-3260,-2237,43}});
+        Shots.Add({TEXT("10-road"),{-2836,858,0},{-3260,1103,87}});
+        Shots.Add({TEXT("11-west"),{-1670,-2290,0},{-1991,-2725,50}});
+        Shots.Add({TEXT("12-board"),{-1380,-1193,0},{-1820,-1610,8}});
+        if(FParse::Param(FCommandLine::Get(),TEXT("SurveyRepeat")))
+        {
+            // Hold each angle again at walking distance for sub-pixel swimming
+            // on the pan, contact edge, walkway and post. Keep head motion on.
+            Shots.Reset();
+            for(const auto* Name:{TEXT("01-drain-a"),TEXT("02-drain-b"),TEXT("03-drain-c")})
+                Shots.Add({Name,{3148,-1450,0},{3043,-1214,31}});
+            for(const auto* Name:{TEXT("04-spill-a"),TEXT("05-spill-b"),TEXT("06-spill-c")})
+                Shots.Add({Name,{1810,2364,0},{1991,2725,58}});
+            for(const auto* Name:{TEXT("07-road-a"),TEXT("08-road-b"),TEXT("09-road-c")})
+                Shots.Add({Name,{-2836,858,0},{-3260,1103,87}});
+            for(const auto* Name:{TEXT("10-step-a"),TEXT("11-step-b"),TEXT("12-step-c")})
+                Shots.Add({Name,{1396,445,0},{1672,150,23}});
+        }
+        if(Phase==1&&FParse::Param(FCommandLine::Get(),TEXT("SurveyOvercast")))S.Elapsed=41.f;
+        if(Phase==1&&FParse::Param(FCommandLine::Get(),TEXT("SurveyBeam")))
+        {
+            // Inspection lamp for a grazing-light test only. No player equipment change.
+            auto* Beam=NewObject<USpotLightComponent>(Ch,NAME_None,RF_Transient);
+            Beam->ComponentTags.Add(TEXT("InspectionBeam"));
+            Beam->SetMobility(EComponentMobility::Movable);
+            Beam->SetCastShadows(true);
+            Beam->SetSourceRadius(3);
+            Beam->SetAttenuationRadius(1100.f);
+            Beam->SetInnerConeAngle(12.f);Beam->SetOuterConeAngle(25.f);
+            Beam->SetIntensityUnits(ELightUnits::Candelas);
+            Beam->SetIntensity(FParse::Param(FCommandLine::Get(),TEXT("SurveyDiffuse"))?15.f:215.f);
+            Beam->RegisterComponent();
+        }
+    }
     const int I=(Phase-1)/2;
     if(I>=Shots.Num()){PC.EndBench();return;}
     auto& P=Shots[I];
+    if(Bay&&FParse::Param(FCommandLine::Get(),TEXT("SurveyBeam")))
+    {
+        auto* Beam=Ch->FindComponentByTag<USpotLightComponent>(TEXT("InspectionBeam"));
+        if(!Beam){Guard(false,TEXT("inspection lamp unavailable"));return;}
+        const FVector Eye=P.Feet+FVector(0,0,158);
+        const FVector Ray=(P.Board-Eye).GetSafeNormal();
+        Beam->SetWorldLocationAndRotation(Eye+Ray*47.+FVector::CrossProduct(FVector::UpVector,Ray)*29.,Ray.Rotation());
+    }
     if(Phase%2)
     {
         Ch->GetCharacterMovement()->StopMovementImmediately();
@@ -216,6 +273,20 @@ void FogSignSurvey(ARidgeController& PC)
     UE_LOG(LogTemp,Display,TEXT("SIGN_SHOT map=%d night=%d key=%s at=%s dist=%.2f focus=%.2f"),Field,int(Night),P.Label,*Feet.ToString(),
         FVector::Dist(Feet,P.Board)/100.,Ch->Pose.Focus);
     if(!Guard(S.MapId==Field&&!S.bEnded&&PC.Page==EFogPage::Field&&(!P.Sight||(Ch->bClose&&Ch->Pose.Focus>.96f)),FString::Printf(TEXT("first person sight line %s"),P.Label)))return;
+    if(Bay)
+    {
+        auto* Details=Run->BasinDrains.Get();
+        auto* Damp=Run->EbbTrace.Get();
+        if(!Guard(Details&&Details->IsRegistered()&&Details->IsVisible()&&!Details->IsCollisionEnabled()&&Damp&&
+            Details->GetComponentLocation().Equals(Run->BayOrigin(),.1)&&FVector::Dist2D(Feet,P.Feet)<9.,
+            FString::Printf(TEXT("loaded and accessible %s"),P.Label)))return;
+        const auto Depth=Damp->K2_GetVectorParameterValue(TEXT("BasinDepth"));
+        if(!Guard(FMath::Abs(Depth.R-Fog::Basin::Height(Fog::Basin::Flow(0,S.Elapsed)))<.11f&&
+                  FMath::Abs(Depth.G-Fog::Basin::Height(Fog::Basin::Flow(1,S.Elapsed)))<.11f,
+            FString::Printf(TEXT("contact depth %.2f / %.2f at %s"),Depth.R,Depth.G,P.Label)))return;
+        if(FParse::Param(FCommandLine::Get(),TEXT("SurveyBeam"))&&
+            !Guard(Ch->FindComponentByTag<USpotLightComponent>(TEXT("InspectionBeam"))!=nullptr,TEXT("lamp follows view")))return;
+    }
     if(Cargo&&!Guard(FVector::Dist2D(Feet,P.Feet)<8.&&Ch->GetCharacterMovement()->IsMovingOnGround()&&
         (I!=Shots.Num()-1||Ch->Stance==ERidgeStance::Prone),FString::Printf(TEXT("yard viewpoint %s"),P.Label)))return;
     PC.TakeFrame(P.Label);

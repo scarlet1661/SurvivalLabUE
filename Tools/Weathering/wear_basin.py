@@ -30,6 +30,10 @@ def build():
     # ---- colour by height: silt below the surge line, salt on it, rust where metal stayed wet ----
     def line(p):return SURGE+3.2*N(p.x*.0013,p.y*.0013)+1.6*N(p.x*.021,p.y*.021)
     def tide(p,c,metal=False):
+        # Old flood deposits survive on the sluice, not on every shelf at
+        # the same height. Inside the sheds only seepage at the foot remains.
+        source=ease(580,65,bank(p.x,p.y))
+        original=c
         z=p.z;d=z-line(p);k=N(p.x*.05,p.y*.05,p.z*.012);k2=N(p.x*.13,p.y*.13,p.z*.05)
         c=mix(c,'3b3930',.34*ease(64,6,d)*ease(-4,6,d)*(.9+.5*k))                    # capillary damp above
         if metal:c=mix(c,RUST,.82*ease(.02,.3,.5*k+.55*N(p.x*.045,p.y*.045,p.z*.05+9)+.22*ease(44,0,abs(d+4))-.1)*ease(58,20,abs(d+8)))
@@ -37,7 +41,8 @@ def build():
         c=mix(c,'33312a',.62*ease(26+9*k2,0,z))
         top=9+15*max(0,k+.12);c=mix(c,CRUST,.6*ease(top,top*.35,d)*ease(-7,-1,d)*(.72+.6*k2))
         for q,w in ((36.,.34),(103.,.3),(118.,.2)):c=mix(c,CRUST,w*ease(3.4,.4,abs(z-q-2.*k2))*ease(-.2,.15,k))
-        return c
+        foot=ease(13+8*k,0,z)
+        return mix(original,c,max(source,foot*.64))
     def cast(p,n,c):
         a=N(p.x*.045,p.y*.045,p.z*.0055)+.35*N(p.x*.13,p.y*.13,p.z*.012)
         c=mix(c,'2e302a',.62*ease(0,.46,a));c=mix(c,'a8a493',.42*ease(.3,.52,N(p.x*.05+7,p.y*.05,p.z*.009)))
@@ -74,7 +79,9 @@ def build():
         x,y=p.x,p.y;g=near(x,y);q=bank(x,y);lo=field(x,y)
         if g<86:c=mix(c,MUD,.78*ease(76+26*N(x*.013,y*.013),0,g)*(.8+.6*N(x*.03,y*.03,4)))
         if 0<=q<520:c=mix(c,'4a4234',.86*ease(470+260*N(y*.0042,abs(x)*.0016),20,q)*(.85+.45*N(x*.012,y*.03)))
-        c=mix(c,'504a3a',.72*ease(.0,.26,lo))
+        # Absorbent dust stays pale inside the covered work areas.
+        runoff=max(ease(770,35,q),ease(55,0,g))
+        c=mix(c,'504a3a',(.15+.57*runoff)*ease(.0,.26,lo))
         return mix(c,'2f2e29',.4*ease(.3,.62,N(x*.009,y*.016,6)))
 
     # ---- causes ----
@@ -165,8 +172,9 @@ def build():
                 dx,dy={752:(4,2),592:(4.5,2.5),539:(3,3)}[h]      # painted casing stands proud of the column
                 for nrm,c,l in ((X*e,Vector((x+e*(w/2+dx+.12),y,0)),d),(Y*e,Vector((x,y+e*(d/2+dy+.12),0)),w)):
                     r=Z.cross(nrm)*l*.47
-                    p=c+Z*(SURGE+4)
-                    mask.strip(p-r,p+r,rng.uniform(9,14),nrm,'989484',.05,rng.uniform(44,70))
+                    face_damp=bank(x,y)<255
+                    p=c+Z*(SURGE+4 if face_damp else 12)
+                    mask.strip(p-r,p+r,rng.uniform(9,14),nrm,'989484' if face_damp else '4f493d',.05,rng.uniform(44,70))
     with count('drying rings'):
         # Contours of the same field that colours the floor: where a puddle stood, stopped and shrank.
         g=15.
@@ -235,7 +243,7 @@ def build():
             for i in range(60):weed(rng.uniform(-5250,5250),s*rng.uniform(3899,3906),rng.uniform(12,26),2,rng.random()<.7)
         for x,y,w,d,h in columns:
             for e in (-1,1):
-                if rng.random()<.7:tangle((x+e*(w/2+7),y,SURGE-6),(e,0,0),d*.8,7)
+                if rng.random()<.7:tangle((x+e*(w/2+7),y,SURGE-6 if bank(x,y)<255 else 9),(e,0,0),d*.8,7)
         for cx in (-1800,1800):
             for ya in (-1,1):
                 for i in range(34):

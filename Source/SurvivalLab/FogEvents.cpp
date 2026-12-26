@@ -14,6 +14,30 @@
 #include "RidgeSession.h"
 #include "Components/StaticMeshComponent.h"
 
+bool AFogRun::FitBasinDrains()
+{
+    // A route from North Ridge or school loads the basin at a different datum.
+    // Attach it to the same round that owns the two canal skins, exactly once.
+    if(EbbTrace.IsValid())return true;
+    auto* Mesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/SM_EbbWorks.SM_EbbWorks"));
+    if(!Mesh)return false;
+    auto* Part=NewObject<UStaticMeshComponent>(this,NAME_None,RF_Transient);
+    Part->SetMobility(EComponentMobility::Movable);
+    Part->SetStaticMesh(Mesh);
+    Part->SetWorldLocation(BayOrigin());
+    Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Part->SetGenerateOverlapEvents(false);
+    Part->SetCanEverAffectNavigation(false);
+    Part->SetCastShadow(false);
+    const int32 Slot=Part->GetMaterialIndex(TEXT("EbbTrace"));
+    if(Slot==INDEX_NONE)return false;
+    EbbTrace=Part->CreateDynamicMaterialInstance(Slot);
+    if(!EbbTrace.IsValid())return false;
+    Part->RegisterComponent();
+    BasinDrains=Part;
+    return true;
+}
+
 void AFogRun::TickTide()
 {
     const auto& S=R();
@@ -37,6 +61,9 @@ void AFogRun::TickTide()
             }
         }
     }
+    if(auto* Trace=EbbTrace.Get())
+        Trace->SetVectorParameterValue(TEXT("BasinDepth"),FLinearColor(
+            float(Origin.Z)+Fog::Basin::Height(Level[1]),float(Origin.Z)+Fog::Basin::Height(Level[2]),float(Origin.X)));
     if(auto* Canal=LeveeCanal.Get())
     {
         if(auto* Skin=CanalSkin.Get())

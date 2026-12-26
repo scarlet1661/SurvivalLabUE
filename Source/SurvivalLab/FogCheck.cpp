@@ -787,7 +787,12 @@ void ARidgeController::BasinBench()
     const auto AtHeight=[&](int I,float H)
     {
         const auto* Actor=Run->Water[I].Get();
-        return Actor&&FMath::Abs(Actor->GetActorLocation().Z-H)<.08;
+        auto* Trace=Run->EbbTrace.Get();
+        auto* Drain=Run->BasinDrains.Get();
+        if(!Trace||!Drain||!Drain->IsRegistered()||Drain->IsCollisionEnabled()||
+            !Drain->GetComponentLocation().Equals(Run->BayOrigin(),.02))return false;
+        const FLinearColor Depth=Trace->K2_GetVectorParameterValue(TEXT("BasinDepth"));
+        return Actor&&FMath::Abs(Actor->GetActorLocation().Z-H)<.08&&FMath::Abs((I?Depth.G:Depth.R)-H)<.08;
     };
     const FVector From(-2304,288,0),To(-1296,288,0);
     auto& Me=Run->Player();

@@ -210,9 +210,21 @@ void AFogRun::PrepareNight(TFunctionRef<UStaticMeshComponent*(const TCHAR*)> Mak
     // Positions correspond to the existing luminaires in Tools/basin.py.
     for(double Y:{-1330.,1340.})
         for(int Side:{-1,1})
-            Lamp({3480.+194*Side,Y,483},{0.,0.,-1.},{1.f,.72f,.45f},0.f,Side<0);
+        {
+            // Use the near end of each long strip to rake the vertical faces.
+            // Use fill on both diffuse strips. An individual hard shadow here
+            // blackens the entire staff on the side behind the overhead lines.
+            Lamp({3480.+194*Side,Y+133*Side,464},{.46*Side,-.38*Side,-1.},{1.f,.83f,.65f},0.f,false,97.f);
+            auto* Tube=YardLamps.Last().Get();
+            Tube->SetSourceLength(130.f);
+            Tube->SetSpecularScale(.4f);
+            Tube->SetOuterConeAngle(62.f);
+            Tube->SetInnerConeAngle(36.f);
+        }
     for(int X:{-1,1})for(int Y:{-1,1})
-        Lamp({820.*X,1010.*Y,408},{-.23*X,-.50*Y,-1.},{1.f,.68f,.37f});
+        // The two lights on the crossing side of the west control booths
+        // retain moving shadows on the approach to the wet bridge deck.
+        Lamp({820.*X,1010.*Y,408},{-.23*X,-.50*Y,-1.},{1.f,.68f,.37f},0.f,X<0);
 
     // The original shore faces the ship. The basin sees it from the west
     // across the eastern channel. Transform the entire site, including the
