@@ -6,6 +6,7 @@
 #include "FogCabin.h"
 #include "FogOrigin.h"
 #include "Components/SpotLightComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "RidgeSession.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -531,6 +532,13 @@ void ARidgeController::StreetTest()
             const auto Shelf=S.Cache(Id)->Shelf(false);
             const int I=Shelf.Tiles.IndexOfByPredicate([&](const auto& A){return A.Kind==Kind;});
             if(!Proof(Page==EFogPage::Transfer&&SearchId==Id&&I>=0&&S.Cache(Id)->bSearched,TEXT("real archive and core articles on shelf")))return false;
+            if(Id==Fog::CoreCase)
+            {
+                const auto* Case=Run->Node(Id);
+                if(!Proof(Case&&Case->LidOpen>.93f&&Case->Lid->GetRelativeRotation().Vector().Z<-.9&&
+                    Case->Lid->GetRelativeLocation().Equals(FVector(32,0,58),.1),
+                    TEXT("recorder cover actually pivots clear before retrieving the single item")))return false;
+            }
             const int Before=W.Count(Kind);
             PickRow(Kind);SearchPick=I;Hotkey(EKeys::Three);
             if(!Proof(W.Count(Kind)==Before+1&&!S.Cache(Id)->Contents.Contains(Kind),TEXT("take unique article via ordinary inventory")))return false;
@@ -799,9 +807,7 @@ void ARidgeController::StreetTest()
         if(LabFlow){Navigate({-3320,833,0},710);return;}
         if(Lab&&East)
         {
-            auto* Desk=Run->Node(Fog::AccessDesk);
-            if(!Proof(Desk!=nullptr,TEXT("registration counter present")))return;
-            Navigate(Run->Spot(Fog::AccessDesk)-Desk->GetActorForwardVector()*121.,40);return;
+            ApproachLabFace(Fog::AccessDesk,40);return;
         }
         if(!Hall)
         {

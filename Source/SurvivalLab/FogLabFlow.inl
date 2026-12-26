@@ -21,6 +21,14 @@
         }
         return Open;
     };
+    // Approach the actual cabinet from the public aisle. The wall layout
+    // moved both caches farther back than the pre-fit floor marks.
+    auto ApproachLabFace=[&](int Id,int Next)
+    {
+        auto* Desk=Run->Node(Id);
+        if(!Proof(Desk!=nullptr,Id==Fog::AccessDesk?TEXT("registration counter present"):TEXT("recorder cradle present")))return;
+        Navigate(Run->Spot(Id)-Desk->GetActorForwardVector()*121.,Next);
+    };
     if(LabFlow&&Stage>=710&&Stage<=727)
     {
         auto AimAt=[&](FVector P){SetControlRotation((P-Runner()->FieldEye()).Rotation());};
@@ -47,7 +55,7 @@
             if(Elapsed<.5f||Frame(TEXT("work-03-queue")))return;
             if(!Proof(!S.bLabAdmit&&CartRoute(false)&&Run->Path.To(Here,Run->Spot(17),true,false).IsEmpty(),
                 TEXT("locked 06 blocks both the swept cart and staff detours")))return;
-            Navigate({-300,224,0},40);return;
+            ApproachLabFace(Fog::AccessDesk,40);return;
         }
         if(Stage==721)
         {
@@ -82,7 +90,7 @@
                 !S.Cache(17)->bSearched&&S.Cache(17)->Contents.Contains(7),TEXT("F behind window gives no recorder or search")))return;
             Navigate({6933,-690,0},724);return;
         }
-        if(Stage==725){Navigate({6770,-1056,0},726);return;}
+        if(Stage==725){ApproachLabFace(Fog::CoreCase,726);return;}
         if(Stage==726){if(Walk())Advance();return;}
         if(Stage==727)
         {

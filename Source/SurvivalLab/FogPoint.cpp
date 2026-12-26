@@ -129,6 +129,16 @@ bool AFogPoint::FitHousing(FFogCache& C,int Map,int Delivery,const FVector& Base
     const auto Style=C.Serial==Delivery?EFogFixture::Freight:Site.Kind;
     const FVector At(Base.X+Site.X,Base.Y+Site.Y,GetActorLocation().Z);
     if(C.Serial==0&&!ArrivalBench(*this,At+FVector(156,0,0)))return false;
+    // This is the numbered housing of site 18, not another collectible.
+    // It follows the case when towed. The contents remain the sole reward.
+    if(Map==Fog::Lab&&C.Serial==Fog::CoreCase&&Style==EFogFixture::Freight)
+    {
+        auto* Housing=StockShell(TEXT("LabRecorder"));
+        auto* Cover=StockShell(TEXT("LabRecorderLid"));
+        if(!Housing||!Cover)return false;
+        Frame->SetStaticMesh(Housing);
+        Lid->SetStaticMesh(Cover);
+    }
     if(Style!=Fixture)
     {
         if(Fixture!=EFogFixture::Freight)return false;

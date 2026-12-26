@@ -8,6 +8,7 @@
 #include "Camera/CameraComponent.h"
 #include "GameFramework/HUD.h"
 #include "Engine/Level.h"
+#include "Engine/StaticMesh.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/BoxComponent.h"
@@ -291,6 +292,48 @@ void FogSignSurvey(ARidgeController& PC)
         Shots.Add({TEXT("19-clock"),{-3130,-2060,0},{-2720,-1180,1510}});
         Shots.Add({TEXT("20-clock-gate"),{-1800,-592,0},{-2720,-1180,890}});
     }
+    const bool Lab=Field==Fog::Lab&&FParse::Param(FCommandLine::Get(),TEXT("LabSurvey"));
+    if(Lab)
+    {
+        if(Phase==1)
+        {
+            auto* Core=Run->Node(Fog::CoreCase);
+            auto* Entry=Run->Node(Fog::AccessDesk);
+            if(!Guard(Core&&Entry&&Core->Frame->GetStaticMesh()&&Core->Lid->GetStaticMesh()&&
+                Core->Frame->GetStaticMesh()->GetName()==TEXT("SM_LabRecorder")&&
+                Core->Lid->GetStaticMesh()->GetName()==TEXT("SM_LabRecorderLid")&&
+                Core->Lid->GetAttachParent()==Core->Frame&&Core->Lid->GetRelativeLocation().Equals(FVector(32,0,58),.1)&&
+                Entry->Frame->GetStaticMesh()!=Core->Frame->GetStaticMesh()&&S.Cache(17)&&S.Cache(17)->Contents.Contains(7),
+                TEXT("identified recorder is one closed hinged cache, separate from admission")))return;
+            TInlineComponentArray<UStaticMeshComponent*> Interiors(Run);
+            TSet<FName> Trim;
+            for(auto* Part:Interiors)if(Part->ComponentHasTag(TEXT("LabInterior")))
+            {
+                if(!Guard(Part->GetStaticMesh()&&Part->IsRegistered()&&Part->IsVisible()&&!Part->IsCollisionEnabled()&&
+                   Part->GetComponentLocation().IsNearlyZero(.1),TEXT("lab fixtures on room datum")))return;
+                Trim.Add(Part->GetStaticMesh()->GetFName());
+            }
+            if(!Guard(Trim.Num()==4&&Trim.Contains(TEXT("SM_LabAdmission"))&&Trim.Contains(TEXT("SM_LabStation"))&&
+                Trim.Contains(TEXT("SM_LabDock")),TEXT("original shell and all three service zones")))return;
+        }
+        Shots.Reset();
+        Shots.Add({TEXT("01-lobby"),{-2150,40,0},{-1490,933,147}});
+        Shots.Add({TEXT("02-wait"),{-1745,755,0},{-1140,1230,140}});
+        Shots.Add({TEXT("03-entry"),{-1300,40,0},{-118,300,170}});
+        Shots.Add({TEXT("04-reader"),{-443,139,0},{-300,357,133}});
+        Shots.Add({TEXT("05-archive"),{1580,-741,0},{1990,-1220,128}});
+        Shots.Add({TEXT("06-run"),{4665,67,0},{6355,40,205}});
+        Shots.Add({TEXT("07-booth"),{6670,-102,0},{6770,-1180,178}});
+        Shots.Add({TEXT("08-side"),{6933,-1180,0},{6770,-1180,119}});
+        Shots.Add({TEXT("09-side"),{6602,-1144,0},{6770,-1180,119}});
+        Shots.Add({TEXT("10-case"),{6770,-832,0},{6770,-1180,119}});
+        Shots.Add({TEXT("11-inner"),{6770,-1056,0},{6878,-886,150}});
+        Shots.Add({TEXT("12-work"),{6060,-650,0},{6530,-1135,163}});
+        Shots.Add({TEXT("13-load"),{7790,56,0},{8420,437,113}});
+        Shots.Add({TEXT("14-lift"),{8044,1377,0},{8870,2040,148}});
+        Shots.Add({TEXT("15-pick"),{7547,2010,0},{8770,2020,125}});
+        Shots.Add({TEXT("16-reverse"),{8637,1864,0},{7970,460,110}});
+    }
     const bool Bay=Field==1&&FParse::Param(FCommandLine::Get(),TEXT("BasinSurvey"));
     if(Bay)
     {
@@ -322,6 +365,9 @@ void FogSignSurvey(ARidgeController& PC)
                 Shots.Add({Name,{1396,445,0},{1672,150,23}});
         }
         if(Phase==1&&FParse::Param(FCommandLine::Get(),TEXT("SurveyOvercast")))S.Elapsed=41.f;
+    }
+    if(Bay||Lab)
+    {
         if(Phase==1&&FParse::Param(FCommandLine::Get(),TEXT("SurveyBeam")))
         {
             // Inspection lamp for a grazing-light test only. No player equipment change.
@@ -340,7 +386,7 @@ void FogSignSurvey(ARidgeController& PC)
     const int I=(Phase-1)/2;
     if(I>=Shots.Num()){PC.EndBench();return;}
     auto& P=Shots[I];
-    if(Bay&&FParse::Param(FCommandLine::Get(),TEXT("SurveyBeam")))
+    if((Bay||Lab)&&FParse::Param(FCommandLine::Get(),TEXT("SurveyBeam")))
     {
         auto* Beam=Ch->FindComponentByTag<USpotLightComponent>(TEXT("InspectionBeam"));
         if(!Beam){Guard(false,TEXT("inspection lamp unavailable"));return;}
@@ -377,6 +423,8 @@ void FogSignSurvey(ARidgeController& PC)
         if(FParse::Param(FCommandLine::Get(),TEXT("SurveyBeam"))&&
             !Guard(Ch->FindComponentByTag<USpotLightComponent>(TEXT("InspectionBeam"))!=nullptr,TEXT("lamp follows view")))return;
     }
+    if(Lab&&!Guard(FVector::Dist2D(Feet,P.Feet)<9.&&FMath::Abs(Feet.Z-P.Feet.Z)<10.&&Ch->GetCharacterMovement()->IsMovingOnGround(),
+        FString::Printf(TEXT("walkable room at %s"),P.Label)))return;
     if(Hall&&!Guard(FVector::Dist2D(Feet,P.Feet)<9.&&FMath::Abs(Feet.Z-P.Feet.Z)<10.&&Ch->GetCharacterMovement()->IsMovingOnGround(),
         FString::Printf(TEXT("dispatch floor and headroom %s"),P.Label)))return;
     if(Port&&!Guard(FVector::Dist2D(Feet,P.Feet)<10.&&Ch->GetCharacterMovement()->IsMovingOnGround(),FString::Printf(TEXT("port street can be stood on %s"),P.Label)))return;

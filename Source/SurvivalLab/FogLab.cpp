@@ -47,15 +47,19 @@ void AFogRun::BuildLab()
     // the hall. Resolve the laboratory datum even when the hall owns Points.
     // Offset from the persistent map also when approached from either coast.
     // Same datum for direct deployment and walking through the hall link.
-    auto* Dressing=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Ridge/Field/SM_LabRooms.SM_LabRooms"));
-    if(!Dressing){bMapFault=true;return;}
-    auto* Rooms=NewObject<UStaticMeshComponent>(this,NAME_None,RF_Transient);
-    Rooms->SetMobility(EComponentMobility::Movable);
-    Rooms->SetStaticMesh(Dressing);
-    Rooms->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Rooms->SetCanEverAffectNavigation(false);
-    Rooms->SetWorldLocation(Origin);
-    Rooms->RegisterComponent();
+    for(const TCHAR* Mesh:{TEXT("LabRooms"),TEXT("LabAdmission"),TEXT("LabStation"),TEXT("LabDock")})
+    {
+        auto* Dressing=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Ridge/Field/SM_%s.SM_%s"),Mesh,Mesh));
+        if(!Dressing){bMapFault=true;return;}
+        auto* Rooms=NewObject<UStaticMeshComponent>(this,NAME_None,RF_Transient);
+        Rooms->SetMobility(EComponentMobility::Movable);
+        Rooms->SetStaticMesh(Dressing);
+        Rooms->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Rooms->SetCanEverAffectNavigation(false);
+        Rooms->SetWorldLocation(Origin);
+        Rooms->ComponentTags.Add(TEXT("LabInterior"));
+        Rooms->RegisterComponent();
+    }
     for(const auto& Part:LabFit::Parts)
     {
         const FTransform Pose(Origin+Part.At);
@@ -69,9 +73,9 @@ void AFogRun::BuildLab()
     // Practical fill beside work surfaces. Keep the sealed rooms separate
     // and the centre run in shadow between existing ceiling fixtures.
     const FVector WorkLights[]={
-        {-4370,342,222},{-3900,-350,232},{-2080,-275,228},{-165,-280,227},
+        {-4370,342,222},{-3900,-350,232},{-407,486,147},{-193,486,147},
         {1940,1120,238},{2480,-1190,222},{3930,1090,232},{4640,1130,229},
-        {6100,300,226},{6950,-2380,224},{7840,1040,238},{8440,-286,233},{8420,275,236},
+        {6100,300,226},{6950,-2380,224},{7840,1040,238},{8410,-417,253},{8410,417,253},
         {8810,2340,236},{940,-2350,234},{-1180,-2350,237},{-1290,2360,229},
         {-4660,-2370,240},{-4660,2360,240}
     };
@@ -81,9 +85,11 @@ void AFogRun::BuildLab()
         TaskLamp->SetMobility(EComponentMobility::Movable);
         TaskLamp->SetWorldLocation(Origin+P);
         TaskLamp->SetLightColor(FLinearColor(.92f,.97f,1.f));
-        TaskLamp->SetIntensity(2880.f);
-        TaskLamp->SetSourceRadius(25.f);
-        TaskLamp->SetAttenuationRadius(413.f);
+        const bool Reader=P.Y==486.;
+        TaskLamp->SetIntensity(Reader?380.f:2880.f);
+        TaskLamp->SetSourceRadius(Reader?9.f:25.f);
+        TaskLamp->SetSpecularScale(Reader?.11f:.68f);
+        TaskLamp->SetAttenuationRadius(Reader?163.f:413.f);
         TaskLamp->SetCastShadows(false);
         TaskLamp->SetMaxDrawDistance(2200.f);
         TaskLamp->RegisterComponent();
@@ -119,12 +125,16 @@ void AFogRun::BuildLab()
     auto Barrier=[&](USceneComponent* Parent,FVector At,FVector Size)
     {
         auto* Box=NewObject<UBoxComponent>(this,NAME_None,RF_Transient);
-        Box->SetupAttachment(Parent);Box->SetRelativeLocation(At);Box->SetBoxExtent(Size);
+        if(Parent)Box->SetupAttachment(Parent);
+        Box->SetRelativeLocation(At);Box->SetBoxExtent(Size);
         Box->SetCanEverAffectNavigation(false);Box->SetGenerateOverlapEvents(false);
         Box->CanCharacterStepUpOn=ECB_No;Box->SetCollisionProfileName(TEXT("BlockAllDynamic"));
-        if(Parent==ShaftDoors[0].Get()||Parent==ShaftDoors[1].Get())Box->ComponentTags.Add(FogDoorway::Panel);
+        if(Parent&&(Parent==ShaftDoors[0].Get()||Parent==ShaftDoors[1].Get()))Box->ComponentTags.Add(FogDoorway::Panel);
         Box->SetCollisionEnabled(ECollisionEnabled::QueryOnly);Box->RegisterComponent();
     };
+    // Keep the reader/storage counters solid without bridging the gap in
+    // front of the searchable 06 chest. The top brace clears the open lid.
+    for(double X:{-407.,-193.})Barrier(nullptr,Origin+FVector(X,510,47),{51,38,47});
     auto* Stair=Fixture(TEXT("LabCorridor"),false);
     auto* Cab=Fixture(TEXT("LabCage"),true);
     if(!Stair||!Cab)return;
