@@ -1,5 +1,6 @@
 #include "FogRun.h"
 #include "FogPoint.h"
+#include "FogStockSites.h"
 #include "RidgeSession.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
@@ -131,7 +132,9 @@ bool AFogRun::FitTiger(ULevel& Chunk,FVector Offset)
     Lamp(*Office,Receiving+FVector(170,65,280));
     Lamp(*Depot,Sorting+FVector(64,-51,301));
     Lamp(*Depot,Sorting+FVector(-202,120,315));
-    for(double Y:{-980.,-1481.})Lamp(*Office,Offset+FVector(151,Y,282));
+    // Both rows of fluorescent fixtures are built into TigerInspection.
+    for(double Y:{-980.,-1481.})
+        for(double X:{151.,598.})Lamp(*Office,Offset+FVector(X,Y,282));
 
     FitShopDoor(*Office,FTransform(Receiving+FVector(-205,-293.8,0)),4,Fog::Tiger,false);
     FitShopDoor(*Depot,FTransform(Sorting+FVector(-205,-293.8,0)),5,Fog::Tiger,false);
@@ -140,16 +143,15 @@ bool AFogRun::FitTiger(ULevel& Chunk,FVector Offset)
     if(bMapFault)return false;
     if(&Chunk==GetWorld()->PersistentLevel)
     {
-        // Pair the existing point with its original blocker before moving.
-        // Restoring a hauled case in Prepare still takes precedence.
-        auto Stow=[&](int Id,FVector At)
+        // Bind the original blocker before play. FitHousing and route previews
+        // read the same local pose. Saved player moves still win in Prepare.
+        for(int Id:{2,17,28})
         {
+            const auto& Site=FogStock::Sites[Fog::Tiger][Id];
             auto* P=Node(Id);
             FFogCache Initial;Initial.Serial=Id;
-            return P&&P->MoveCase(Initial,At,P->GetActorQuat());
-        };
-        if(!Stow(2,Receiving+FVector(85,150,0))||!Stow(17,Sorting+FVector(220,-78,0))||
-            !Stow(28,Offset+FVector(678,-1384,0)))return false;
+            if(!P||!P->MoveCase(Initial,Offset+FVector(Site.X,Site.Y,0),FRotator(0,Site.Yaw,0).Quaternion()))return false;
+        }
     }
     Office->Tags.Add(TEXT("TigerFitted"));
     UE_LOG(LogTemp,Display,TEXT("TIGER_FIT street=%d at %s"),&Chunk==GetWorld()->PersistentLevel,*Offset.ToString());

@@ -34,7 +34,10 @@ void FogTigerWork(ARidgeController& PC)
     };
     const int Site=FParse::Param(FCommandLine::Get(),TEXT("TigerShed"))?1:(FParse::Param(FCommandLine::Get(),TEXT("TigerLane"))?2:0);
     const int Id=Site==1?17:Site?28:2;
-    const int Bay=Site==1?6:7;
+    const int Bay=Site==1?6:Site?7:4;
+    const bool Carry=FParse::Param(FCommandLine::Get(),TEXT("TigerCarry"));
+    static FVector Hauled;
+    const FVector Staged=Site==1?FVector(6146,1432,0):Site?FVector(612,-1384,0):FVector(-1041,1465,0);
     if(!PC.InFog())
     {
         if(PC.bStartDepot||Wait<.6f||Phase)return;
@@ -50,6 +53,11 @@ void FogTigerWork(ARidgeController& PC)
         if(!Guard(V->Commit(Seed),TEXT("fresh balance")))return;
         V->bPractice=false;V->Kit=1;V->Contract=-1;V->Module=-1;V->Level=0;V->MapId=Fog::Tiger;
         if(!Guard(V->Choose(FogStore::Pack,1),TEXT("equip a stored backpack before searching away from spawn")))return;
+        const bool Night=FParse::Param(FCommandLine::Get(),TEXT("TigerNight"));
+        const auto Shift=Night?EFogShift::Night:EFogShift::Day;
+        for(int I=0;I<2&&V->Shift!=Shift;++I)V->CycleShift();
+        if(!Guard(V->Shift==Shift&&FMath::IsNearlyEqual(V->CoastHour(),Night?22.f:9.f,.05f),
+            FString::Printf(TEXT("departure clock %.2f"),V->CoastHour())))return;
         Advance();PC.Deploy();return;
     }
     if(!Run||!Run->bReady||S.Runners.IsEmpty())return;
@@ -62,16 +70,17 @@ void FogTigerWork(ARidgeController& PC)
         if(Wait<.65f)return;
         if(!Guard(S.MapId==Fog::Tiger&&S.Caches.Num()==35&&Run->Points.Num()==37&&
             S.Cache(Id)&&Run->Node(Id)->CaseWall.IsValid()&&Gate.Leaves.Num()==(Bay==6?1:2),TEXT("correct room, cases and paired leaves")))return;
-        if(V->Phase==2)
+        if(V->Phase==2||V->Phase==4)
         {
-            if(Guard(S.Cache(Id)->bSearched&&Gate.Fraction>=.999&&W.Cargo.Num()==V->SampleCount&&S.Cache(Id)->Contents.IsEmpty()&&
-                S.Cache(Id)->bRelocated&&Run->Spot(Id).Equals(Site==1?FVector(6146,1432,0):FVector(612,-1384,0),1.)&&
-                Run->Spot(Id).Equals(S.Cache(Id)->Position,1.),TEXT("return keeps door, number of supplies and physical position")))PC.EndBench();
-            return;
+            if(!Guard(S.Cache(Id)->bSearched&&Gate.Fraction>=.999&&W.Cargo.Num()==V->SampleCount&&S.Cache(Id)->Contents.IsEmpty()&&
+                S.Cache(Id)->bRelocated&&Run->Spot(Id).Equals(Carry?Hauled:Staged,1.)&&
+                Run->Spot(Id).Equals(S.Cache(Id)->Position,1.),TEXT("return keeps door, number of supplies and physical position")))return;
+            if(Carry&&V->Phase==2){V->Phase=3;PC.Advance(0);return;}
+            PC.EndBench();return;
         }
         for(auto& P:S.Runners)if(P.Id&&P.Pilot.IsValid())
         {P.Pilot->StopRace();P.Pilot->SetActorTickEnabled(false);P.NextPlan=1.e5f;}
-        if(!Guard(Gate.Fraction<.001&&Run->ShopDoors[4].Fraction>.999&&Run->ShopDoors[5].Fraction>.999,
+        if(!Guard(Run->ShopDoors[Site==1?6:7].Fraction<.001&&Run->ShopDoors[4].Fraction>.999&&Run->ShopDoors[5].Fraction>.999,
             TEXT("closed unloading and alley doors, open reception and sorting")))return;
         Ch->GetCharacterMovement()->StopMovementImmediately();
         const FVector Start=Site==1?FVector(5655,963,92):Site?FVector(-664,-430,92):FVector(-1800,-410,92);
@@ -146,13 +155,38 @@ void FogTigerWork(ARidgeController& PC)
             TEXT("completed ordinary search in open transfer page")))return;
         if(!Guard(PC.PackCaseForBench()&&S.Cache(Id)->Contents.IsEmpty(),TEXT("take the contents from the assigned case")))return;
         V->SampleCount=W.Cargo.Num();
-        if(Site)
+        if(Carry){Hauled=Run->Spot(Id);PC.Advance(31);return;}
         {
             auto* P=Run->Node(Id);
-            const FVector Staged=Site==1?FVector(6146,1432,0):FVector(612,-1384,0);
             if(!Guard(P->MoveCase(*S.Cache(Id),Staged,P->GetActorQuat()),TEXT("stage empty shell and collision together before resume")))return;
         }
         PC.Advance(Site==1?20:Site?22:24);return;
+    }
+    if(Phase==31)
+    {
+        const auto* P=Run->Node(Id);
+        Look(P->GetActorTransform().TransformPosition(FVector(-34,0,30)*(P->ShellHalf()/AFogPoint::CaseHalf())));
+        if(Wait>.6f){PC.Inject(EKeys::V,true);Advance();}
+        return;
+    }
+    if(Phase==32)
+    {
+        if(Wait<.55f)return;
+        if(!Guard(Run->Hauling(),TEXT("hold V on the emptied indoor case")))return;
+        PC.Inject(EKeys::S,true);Advance();return;
+    }
+    if(Phase==33)
+    {
+        if(Wait<1.6f&&FVector::Dist2D(Hauled,Run->Spot(Id))<35.)return;
+        PC.Inject(EKeys::S,false);PC.Inject(EKeys::V,false);Advance();return;
+    }
+    if(Phase==34)
+    {
+        // Observe the release after the input frame has been consumed.
+        const double Moved=FVector::Dist2D(Hauled,Run->Spot(Id));
+        if(!Guard(!Run->Hauling()&&!Run->Node(Id)->bTowed&&S.Cache(Id)->ClaimedBy<0&&S.Cache(Id)->bRelocated&&Moved>20.,
+            FString::Printf(TEXT("pulled empty case %d by %.1f cm"),Id,Moved)))return;
+        Hauled=Run->Spot(Id);PC.Advance(Site==1?20:Site?22:24);return;
     }
     if(Phase==12)
     {
@@ -188,7 +222,6 @@ void FogTigerWork(ARidgeController& PC)
         if(Wait<.55f)return;
         if(!Guard(PC.Page==EFogPage::Field&&FMath::Abs(Here.Y)<310&&Ch->Stance==ERidgeStance::Standing&&
             !S.bEnded,TEXT("continuous walk returns to main street via the other entrance")))return;
-        if(!Site){PC.EndBench();return;}
         V->Phase=1;PC.Hotkey(EKeys::F6);Advance();return;
     }
 }

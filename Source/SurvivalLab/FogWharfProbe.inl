@@ -1,5 +1,7 @@
 // Roads 02 and 03. Place once, then walk both ways using normal input.
-if(FParse::Param(FCommandLine::Get(),TEXT("RidgeWharfProbe"))||FParse::Param(FCommandLine::Get(),TEXT("RidgeCourtProbe")))
+const bool TigerReturn=V->Phase==3&&FParse::Param(FCommandLine::Get(),TEXT("RidgeTigerWork"))&&
+    FParse::Param(FCommandLine::Get(),TEXT("TigerCarry"));
+if(TigerReturn||FParse::Param(FCommandLine::Get(),TEXT("RidgeWharfProbe"))||FParse::Param(FCommandLine::Get(),TEXT("RidgeCourtProbe")))
 {
     const auto* Options=FCommandLine::Get();
     const bool School=FParse::Param(Options,TEXT("RidgeCourtProbe"));
@@ -150,6 +152,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("RidgeWharfProbe"))||FParse::Param(FCo
             Mark,Frames,Weight,Peak,Gap,Dry,Elapsed);
         Require(FVector::Dist2D(Here,Stops[Reverse?Last:0].Point)<80.&&S.MapId==Home&&
             FMath::Abs(Run->Player().WornMass()+Ch->Pack()->Kg()-Weight)<.05f,TEXT("walked both ways with same load"));
+        if(TigerReturn){V->Phase=4;Advance(0);return;}
         EndBench();return;
     }
     const int Stop=Reverse?FMath::Abs(Last-Mark):Last-FMath::Abs(Last-Mark);
