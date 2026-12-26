@@ -8,6 +8,14 @@
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
+bool AFogRun::SameDeckAim(int32 Id,const FFogTile& Item,const FVector& Feet,const FVector& Axis)const
+{
+    return Id>=Fog::FirstDrop&&PreviewSite==Id&&GFrameCounter-PreviewFrame<=1&&
+        Local&&Local->Page==EFogPage::Field&&Sighting()&&FogStore::IsMag(Item.Kind)&&
+        Item.Kind==PreviewItem.Kind&&Item.State==PreviewItem.State&&
+        FVector::DistSquared(Feet,DeckPreviewFeet)<=4.&&DeckPreviewAxis.Dot(Axis)>=.99996;
+}
+
 // Score actual exposed meshes and keep inspection of sealed cases separate.
 // The only obstruction exception is a shelf's own lip, resolved by FogRoom.
 int32 AFogRun::AimPiece(const AFogPoint& Site,const FFogCache& Bin,double& Score)const
@@ -40,7 +48,18 @@ int32 AFogRun::AimPiece(const AFogPoint& Site,const FFogCache& Bin,double& Score
         // The head stops at -76 degrees. Allow a deliberate downward look
         // to reach an item resting right underneath the character.
         const bool AtFeet=!Fixture&&Radius<=32.&&View.Pitch<=-63.;
-        if(!AtFeet&&Miss>FMath::Max(6.,Forward*.095))continue;
+        if(!AtFeet&&Miss>FMath::Max(6.,Forward*.095))
+        {
+            // Looking down moves the eyes forward over the rig. Keep the first
+            // sight line only for that motion, never to acquire a new target.
+            if(Fixture||Site.ExposedItems.Num()!=1||!SameDeckAim(Bin.Serial,Site.ExposedItems[I],Feet,Axis))continue;
+            const FVector Shift=Eye-DeckPreviewEye;
+            const double Advance=Shift.Dot(Axis.GetSafeNormal2D());
+            if(Advance<=0.||Advance>28.||Shift.SizeSquared()-Advance*Advance>9.)continue;
+            const double Depth=Axis.Dot(Centre-DeckPreviewEye);
+            const FVector Prior=DeckPreviewEye+Axis*Depth;
+            if(Depth<1.||FVector::Distance(Prior,Bounds.GetClosestPointTo(Prior))>FMath::Max(6.,Depth*.095))continue;
+        }
         if(!Fixture&&GetWorld()->LineTraceTestByChannel(Eye,Centre,ECC_Visibility,Query))continue;
         const double Cost=-400.+Miss+30.*(1.-Axis.Dot(Ray.GetSafeNormal()))+(Bin.bLabDisplay?.001:.03)*Radius;
         if(Match<0||Cost<Score){Score=Cost;Match=I;}
@@ -56,8 +75,21 @@ FString AFogRun::PickupPrompt(int32 Id)const
     if(Bin->ClaimedBy>=0)return TEXT("已有行动员正在拿取");
     double Score=0.;
     const int32 At=AimPiece(*Stand,*Bin,Score);
-    if(At<0)return {};
-    PreviewItem=Stand->ExposedItems[At];
+    if(At<0){DeckPreviewAxis=FVector::ZeroVector;return {};}
+    const auto& Shown=Stand->ExposedItems[At];
+    if(Sighting()&&Id>=Fog::FirstDrop&&Stand->ExposedItems.Num()==1&&FogStore::IsMag(Shown.Kind))
+    {
+        const auto* Body=Player().Body.Get();
+        const FVector Feet=Body->FootPoint(),Axis=Body->AimHeading().Vector();
+        if(!SameDeckAim(Id,Shown,Feet,Axis))
+        {
+            DeckPreviewEye=Body->FieldEye();
+            DeckPreviewFeet=Feet;
+            DeckPreviewAxis=Axis;
+        }
+    }
+    else DeckPreviewAxis=FVector::ZeroVector;
+    PreviewItem=Shown;
     PreviewItem.Cell=At; // Display index, never a storage address.
     PreviewSite=Id;PreviewFrame=GFrameCounter;
     const int32 K=PreviewItem.Kind;

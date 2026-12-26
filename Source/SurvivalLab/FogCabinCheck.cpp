@@ -1060,6 +1060,15 @@ void ARidgeController::CabinBench()
         {
             if(Elapsed<.3f)return;
             if(!Check(Range->PickupPrompt(Range->Near(W)).Contains(TEXT("拾取")),TEXT("aimed deck prompt is pickup")))return;
+            Shot(TEXT("deck-mag-aligned"));
+            const auto Aligned=GetControlRotation();
+            const auto& Ground=Range->R().Caches[0];
+            const auto* Visual=Range->Node(Ground.Serial);
+            SetControlRotation(FRotator(-8.,Aligned.Yaw+55.,0.));
+            double AwayScore=0.;
+            const bool Released=Visual&&Range->AimPiece(*Visual,Ground,AwayScore)<0;
+            SetControlRotation(Aligned);
+            if(!Check(Released,TEXT("turning away releases the deck magazine immediately")))return;
             const auto Previous=W.Worn.Pouches.Num();
             Key(EKeys::F);Key(EKeys::F);KeyUp(EKeys::F);
             if(!Check(Page==EFogPage::Field&&W.Worn.Pouches.Num()==Previous+1&&

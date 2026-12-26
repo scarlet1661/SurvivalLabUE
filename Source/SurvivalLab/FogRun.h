@@ -395,6 +395,9 @@ public:
     mutable int32 PreviewSite=INDEX_NONE;
     mutable FFogTile PreviewItem;
     mutable uint64 PreviewFrame=0;
+    // Initial view of a single magazine, valid only during a continuous deck preview.
+    mutable FVector DeckPreviewEye{},DeckPreviewFeet{},DeckPreviewAxis{};
+    bool SameDeckAim(int32 Id,const FFogTile& Item,const FVector& Feet,const FVector& Axis)const;
     void Action(int32 Id,EFogActivity Kind,int32 ExactMag=INDEX_NONE);
     bool BeginCare(int32 Id,int32 Site=INDEX_NONE,int32 Item=INDEX_NONE,int32 Index=INDEX_NONE,bool Pocket=false);
     void FinishCare(FFogRunner& W);
